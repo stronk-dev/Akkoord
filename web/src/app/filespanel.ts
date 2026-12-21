@@ -11,7 +11,7 @@ interface Files { files:FileRow[]; total:number }
 
 const names:Record<string,string> = {
   original:'Origineel', proxy:'Luisterkopie', rlow:'Zuinige luisterkopie', peaks:'Golfvorm', short:'Ingekorte versie', chapter:'Hoofdstuk-downloads',
-  parts:'Partijen', takes:'Gepubliceerde takes', display:'Weergave', thumb:'Miniatuur', poster:'Poster', stream:'Videokopie', low:'Zuinige videokopie',
+  parts:'Sporen', takes:'Gepubliceerde takes', display:'Weergave', thumb:'Miniatuur', poster:'Poster', stream:'Videokopie', low:'Zuinige videokopie',
 };
 // What each file is for, as a tooltip.
 const tips:Record<string,string> = {

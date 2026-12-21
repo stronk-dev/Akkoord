@@ -1,3 +1,4 @@
+import { t as musicText } from './i18n.ts';
 // Opnames starts per song, with shortcuts to recent sessions and loose pieces.
 // Each scope has a bounded server page. Growth lines appear as rows enter view.
 // A row (or one of its dots) opens the song's one takes panel: the same as
@@ -22,7 +23,7 @@ export interface Overview { counts?: Record<OverviewScope, number>; scope?: Over
 
 // Pure (no app core), so it is unit-tested (recsongs.test.ts): its own escape.
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar' };
+const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', get oefenen(){return musicText('songs.stOefenen')}, klaar: 'Klaar' };
 const dayFmt = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) => d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', o) : '';
 const clock = (s: number) => { const t = Math.round(s), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), x = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}` };
 const norm = (s: string) => s.toLocaleLowerCase('nl').normalize('NFD').replace(/[̀-ͯ]/g, '');

@@ -342,12 +342,12 @@ async function loadTracks(want: number) {
       if (media) media.label = takeLabel(mediaId, current);
     }
     if (takePart !== 'all' && !activeTake.parts_ready) {
-      unavailable('Deze partijen zijn niet meer beschikbaar. Kies de volledige take of een andere geluidsbron.');
+      unavailable('Deze sporen zijn niet meer beschikbaar. Kies de volledige take of een andere geluidsbron.');
       return;
     }
   }
   if (old && takePart !== 'all' && !tracks.find(t => t.id === mediaId)?.tracks[0].parts_ready) {
-    unavailable('Deze partijen zijn niet meer beschikbaar. Kies de volledige opname.'); return;
+    unavailable('Deze sporen zijn niet meer beschikbaar. Kies de volledige opname.'); return;
   }
   // A stem group can survive the withdrawal of an individual track.
   if (old && !tracks.some(t => t.id === mediaId && old.tracks.every(a => t.tracks.some(b => a.id === b.id)))) {
@@ -606,7 +606,7 @@ function takePicker() {
   }).join('');
   return `<div class="dk-picks">${choices}
     <select id="dkTake" aria-label="Een specifieke take kiezen"><option value="">Kies een take (${takes.length})…</option>${takes.map(t =>
-      `<option value="${esc(specific(t))}"${specific(t)===mediaId ? ' selected' : ''}>${esc(takeDescription(t))}${t.parts_ready ? ' · Partijen' : ''}</option>`).join('')}</select>
+      `<option value="${esc(specific(t))}"${specific(t)===mediaId ? ' selected' : ''}>${esc(takeDescription(t))}${t.parts_ready ? ' · Sporen' : ''}</option>`).join('')}</select>
   </div>`;
 }
 // "YouTube of Spotify…" for a song without such a link: the song's own Link toevoegen (search in a new tab, paste the link).
@@ -630,10 +630,10 @@ const TRACK_TIP: Record<TrackSource['kind'], string> = {
   backing: 'Instrumentale versie, geüpload bij dit liedje: speel of zing zelf mee.',
   karaoke: 'Karaokeversie, geüpload bij dit liedje: zing mee (Meezingen).',
   home: 'Een thuisopname van iemand uit de band.',
-  stem: 'Eén partij.',
-  parts: 'De vier partijen van het origineel. Speel mee met je eigen mix.',
+  stem: 'Eén spoor.',
+  parts: 'De vier sporen van het origineel. Speel mee met je eigen mix.',
   'no-vocals': 'Het origineel zonder zang, met dezelfde tijdlijn.',
-  stems: 'De partijen los (stems): zet er een uit of speel er een alleen.',
+  stems: 'De sporen los (stems): zet er een uit of speel er een alleen.',
 };
 function drawTempo() {
   if (!dock) return;
@@ -746,9 +746,9 @@ function drawMix() {
   el.hidden = false;
   if (el.dataset.src !== mediaId) {
     el.dataset.src = mediaId;
-    el.innerHTML = `<span class="small dk-mixt">${icon('sliders')} Partijen</span>` + mix.stems.map((st, i) => `<span class="dk-stem" data-i="${i}"><b>${esc(st.label)}</b>` +
+    el.innerHTML = `<span class="small dk-mixt">${icon('sliders')} Sporen</span>` + mix.stems.map((st, i) => `<span class="dk-stem" data-i="${i}"><b>${esc(st.label)}</b>` +
       `<button class="sm" data-a="mute" aria-label="${esc(st.label)} uit" data-tip="Uitzetten (mute)">M</button>` +
-      `<button class="sm" data-a="solo" aria-label="${esc(st.label)} alleen" data-tip="Alleen deze partij (solo)">S</button>` +
+      `<button class="sm" data-a="solo" aria-label="${esc(st.label)} alleen" data-tip="Alleen dit spoor (solo)">S</button>` +
       `<input type="range" min="0" max="1" step="0.05" value="${st.vol}" data-vol="${i}" aria-label="Volume ${esc(st.label)}"></span>`).join('');
   }
   const g = mix.gains();
@@ -898,14 +898,14 @@ function useTake(id: string, t: PracticeTake, part: PartPreset, lesson?: Lesson)
   for (const el of rack.querySelectorAll('audio')) el.addEventListener('error', () => {
     if (gen !== session) return;
     if (takePart !== 'all') {
-      unavailable('Deze partijen laden niet. Kies de volledige take of een andere geluidsbron.');
+      unavailable('Deze sporen laden niet. Kies de volledige take of een andere geluidsbron.');
     } else unavailable();
     if (refFor) void loadTracks(refFor);
   }, { once: true });
   if (position) media.seek(position);
   if (resume) media.play();
   draw();
-  if (takePart !== part) note(icon('warn') + ' Deze take heeft nog geen partijen. Je hoort de volledige take.');
+  if (takePart !== part) note(icon('warn') + ' Deze take heeft nog geen sporen. Je hoort de volledige take.');
   startWanted();
 }
 
@@ -946,7 +946,7 @@ async function choose(id: string, pick = false, part?: PartPreset) {
     const label=tracks.find(t=>t.id===mediaId)?.label ?? tr.label;
     const url = (rid: number) => bp(`/api/recordings/${rid}/audio`);
     const base = url(original.id);
-    // A group of uploaded stems has several envelopes. Partijen share the
+    // A group of uploaded stems has several envelopes. Sporen share the
     // original recording's timeline and stored waveform.
     waveforms = tr.tracks.map(track => ({ id: track.id, duration: track.duration || 0 }));
     if (takePart === 'mix') {
@@ -961,7 +961,7 @@ async function choose(id: string, pick = false, part?: PartPreset) {
       for (const el of rack.querySelectorAll('audio')) el.addEventListener('error', () => {
         if (gen !== g) return;
         stopAll(); draw();
-        toast('Partijen laden lukte niet. Kies een andere versie.');
+        toast('Sporen laden lukte niet. Kies een andere versie.');
       }, { once: true });
     }
     $('plAudio').addEventListener('seeked', tick);

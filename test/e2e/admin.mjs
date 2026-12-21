@@ -653,7 +653,7 @@ try {
   check(await A.until(`const b=(await (await fetch('/api/admin/bands/${current}')).json()).band; return !b.overrides?.parts && b.effective.parts==='auto'`),'reset inherits the plan');
   await A.go('/beheer?tab=bands&band=1');
   check(await A.until(`return document.querySelectorAll('#admExceptions [name=parts]').length===1 && !document.querySelector('#admPartPolicy') &&
-    !!document.querySelector('#admExceptions a[href*="admPartPolicy"]')&&document.querySelector('#admBandParts')?.textContent.includes('uit op de server')`),'one Partijen selector on the band page');
+    !!document.querySelector('#admExceptions a[href*="admPartPolicy"]')&&document.querySelector('#admBandParts')?.textContent.includes('uit op de server')`),'one Sporen selector on the band page');
   await A.click('#admExceptions a[href*="admPartPolicy"]');
   check(await A.until(`return document.querySelector('#admPartPolicy [name=scope]')?.value==='1' &&
     document.querySelector('[data-parts-queue]')?.textContent.includes('uit op de server')`),'server rule opens on the selected band and explains disabled processing');

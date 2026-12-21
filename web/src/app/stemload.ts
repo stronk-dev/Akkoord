@@ -62,7 +62,7 @@ function profile(d:Device, slot:number) {
 
 function row(d:Device, s:StemLoad, open:boolean) {
   const running = s.active && d.id===s.device;
-  const why = running ? s.model==='checking'?'Modelcontrole':'Partijen maken' : reasons[d.reason] || 'Beschikbaar';
+  const why = running ? s.model==='checking'?'Modelcontrole':'Sporen maken' : reasons[d.reason] || 'Beschikbaar';
   const stats = d.reason==='unknown' ? '' : d.busy+'% belast · '+(d.free/1024).toLocaleString('nl-NL',{maximumFractionDigits:1})+
     ' GiB vrij'+(d.id==='cpu'?'':` · video in ${d.decode}% / uit ${d.encode}%`);
   let next = '';
@@ -78,7 +78,7 @@ function row(d:Device, s:StemLoad, open:boolean) {
 }
 
 export function drawStemLoad(el: HTMLElement, s: StemInfo, reload:()=>Promise<StemInfo | null>) {
-  el.innerHTML = `<div class="admrow"><h4 class="grow">${icon('wave')} Partijen · wachtrij en apparaten</h4><button class="sm">Vernieuwen</button></div><div id="admStemList"></div>`;
+  el.innerHTML = `<div class="admrow"><h4 class="grow">${icon('wave')} Sporen · wachtrij en apparaten</h4><button class="sm">Vernieuwen</button></div><div id="admStemList"></div>`;
   const list=el.querySelector<HTMLElement>('#admStemList')!;
   const open=new Set<string>();
   function paint({stems: status, stems_worker:w, stems_queue: q}: StemInfo) {
@@ -89,12 +89,12 @@ export function drawStemLoad(el: HTMLElement, s: StemInfo, reload:()=>Promise<St
       else open.delete(d.dataset.card!);
     }
     if (!status) {
-      const why=w?.paused?'Machine gepauzeerd':w?.stale?'Laatste contact verlopen':w?.model==='missing'?'Model ontbreekt':w?.model==='failed'?'Modelcontrole mislukt':'Geen verbinding met de machine voor Partijen';
+      const why=w?.paused?'Machine gepauzeerd':w?.stale?'Laatste contact verlopen':w?.model==='missing'?'Model ontbreekt':w?.model==='failed'?'Modelcontrole mislukt':'Geen verbinding met de machine voor Sporen';
       list.innerHTML = queue+`<p role="status">${why}. Taken blijven in de wachtrij staan.</p>`;
       return;
     }
     const {device,active,short,progress} = status;
-    const label = status.model==='checking'?'Modelcontrole bezig.':status.scratch_blocked?'Controleer de werkruimte.':active ? `Partijen maken op ${deviceName(device)} · ${Math.round(progress*100)}%` :
+    const label = status.model==='checking'?'Modelcontrole bezig.':status.scratch_blocked?'Controleer de werkruimte.':active ? `Sporen maken op ${deviceName(device)} · ${Math.round(progress*100)}%` :
       !device ? 'Wacht op vrije capaciteit.' : short ? `${deviceName(device)} is vrij voor opnames tot 10 minuten.` : `${deviceName(device)} staat klaar voor de volgende opname.`;
     list.innerHTML = `${queue}<div role="status">${label}${active&&status.model!=='checking'?`<progress value="${progress}" aria-label="Voortgang"></progress>`:''}</div>
       <p class="small">Open een apparaat voor het weekprofiel. Bij drukte pauzeert de verwerking na het huidige fragment.</p>

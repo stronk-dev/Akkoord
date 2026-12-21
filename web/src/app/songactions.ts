@@ -1,3 +1,4 @@
+import { t as musicText } from './i18n.ts';
 // What you can do with a song, grouped by the band's loop (docs/UX.md, "The
 // band's way of working", and §4ah): the status is the loop position and
 // comes first, then Spelen (Podium stays the primary action), then
@@ -30,7 +31,7 @@ export const SONG_GROUPS: SongGroup[] = [
   { id: 'status', label: 'Status', acts: [
     { id: 'st:suggestie', label: 'Suggestie', hint: 'Een idee: zullen we dit doen?', icon: 'bulb', where: ['row'] },
     { id: 'st:uitzoeken', label: 'Uitzoeken', hint: 'Blad, toonsoort en wie wat speelt', icon: 'search', where: ['row'] },
-    { id: 'st:oefenen', label: 'Oefenen', hint: 'De vorm staat, nu oefenen tot het zit', icon: 'repeat', where: ['row'] },
+    { id: 'st:oefenen', get label(){return musicText('songs.stOefenen')}, hint: 'De vorm staat, nu oefenen tot het zit', icon: 'repeat', where: ['row'] },
     { id: 'st:klaar', label: 'Klaar', hint: 'Kan op de setlijst', icon: 'check', where: ['row'] },
     { id: 'st:nietmeer', label: 'Niet meer', hint: 'We spelen het niet meer; blijft in Liedjes', icon: 'archive', where: ['row'] },
   ] },
@@ -49,7 +50,7 @@ export const SONG_GROUPS: SongGroup[] = [
     { id: 'practice', label: 'Op mijn werklijst', hint: 'Voor jezelf: hier moet je nog aan werken', icon: 'list', where: ['row', 'page'] },
     { id: 'learn', label: 'Op leerlijst van…', hint: 'Voor een nieuw lid of een invaller', icon: 'people', lid: true, where: ['row', 'page'] },
     { id: 'train', label: 'Grepen oefenen', hint: 'Akkoordwissels van dit liedje trainen', icon: 'chords', needs: 'chords', where: ['row', 'page'] },
-    { id: 'tune', label: 'Stemmen', hint: 'Stemming van je instrument', icon: 'note', needs: 'tuning', where: ['row', 'page'] },
+    { id: 'tune', get label(){return musicText('set.tune')}, hint: 'Stemming van je instrument', icon: 'note', needs: 'tuning', where: ['row', 'page'] },
   ] },
   // Step 5 (Spelen): a setlist, the stage, paper.
   { id: 'play', label: 'Spelen', acts: [

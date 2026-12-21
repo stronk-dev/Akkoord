@@ -144,7 +144,7 @@ try {
     console.log(`song ${w} ` + JSON.stringify(s));
     check(!s.topH && s.objhead > 0 && s.title === 'Zomerregen', `${w}: song: no top bar, the object header names the song`, s);
     check(s.backs.length === 1, `${w}: song: one back control`, s.backs);
-    check(s.chip && /Oefenen|Klaar|Uitzoeken|Suggestie/.test(s.chip.text) && s.chip.row, `${w}: song: the status chip shares the header row with the title`, s.chip);
+    check(s.chip && /Instuderen|Klaar|Uitzoeken|Suggestie/.test(s.chip.text) && s.chip.row, `${w}: song: the status chip shares the header row with the title`, s.chip);
     check(s.podium && s.podium.h >= 40 && s.podium.bottom <= s.barTop, `${w}: song: Podium is a big visible action`, s.podium);
     check(!s.sideways.length && !s.pageX, `${w}: song: nothing scrolls sideways`, s);
     check(s.sheetTop <= 160 && s.contentShare >= 70, `${w}: song: the sheet starts high (content ${s.contentShare}%)`, s);

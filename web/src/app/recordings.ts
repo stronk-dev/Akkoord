@@ -1,3 +1,4 @@
+import { t as musicText } from './i18n.ts';
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
 import { showGone, goneLine, isGone } from './gone.ts';
 import { processSource, appointment, sessionGroups, type SessionGroups, mountSession, resolveNight, sectionOf, type Appointment } from './sessionpage.ts';
@@ -1087,7 +1088,7 @@ function formHtml() {
     ${p.length ? `<p class="rnote">${icon('warn')} Onderbroken: ${p.map(x => `<b>${esc(x.name)}</b>`).join(', ')}. Kies hetzelfde bestand om verder te gaan.</p>` : ''}
     <b class="rq">Wat is het?</b>
     ${originPicker(o || (k === 'session' ? 'avond' : ''), AVOND_SET.has(o as Origin) ? o as Origin : '')}
-    <details class="rmorek small"${k === 'backing' || k === 'karaoke' || (k === 'stem' && o !== 'studio') ? ' open' : ''}><summary>Iets anders: instrumentaal, karaoke of losse partijen</summary>${kindPicker(k, ['backing', 'karaoke', 'stem'])}</details>
+    <details class="rmorek small"${k === 'backing' || k === 'karaoke' || (k === 'stem' && o !== 'studio') ? ' open' : ''}><summary>Iets anders: instrumentaal, karaoke of losse sporen</summary>${kindPicker(k, ['backing', 'karaoke', 'stem'])}</details>
     ${f.guessed ? '<p class="small rnote">Gekozen: een avond. Klopt dat niet? Kies hierboven wat het is.</p>' : ''}
     <label class="rpick"><input type="file" id="rFile" accept="${ACCEPT}" multiple><span>${icon('upload')} ${pick}</span></label>
     ${caps.max_file?`<span class="small">Maximaal ${fmtBytes(caps.max_file)} per bestand.</span>`:''}
@@ -1190,7 +1191,7 @@ function chapterRow(c: RChapter, i: number, t: number) {
   const loopOn = isLoop(c);
   const loopBtn = `<button class="sm" data-a="cloop" aria-pressed="${loopOn}" aria-label="Herhalen" data-tip="Dit hoofdstuk herhalen om mee te oefenen (snelheid kies je bij Snelheid)">${icon('repeat')}</button>`;
   return `<li data-i="${i}" class="${playing ? 'now' : ''}"><button class="sm" data-a="cplay" aria-label="Afspelen vanaf hier">${icon('play')}</button>
-    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${full()&&!cur!.read_only&&song&&c.id?` <a class="small" href="/liedjes/${c.song}?${c.version?`versie=${c.version}&amp;`: ''}uitlijnen=${cur!.id}:${esc(c.id)}">Timing…</a>`:''}${take ? ` <a href="/opnames/${take}" class="small" aria-label="Naar de take met partijen" data-tip="Partijen beschikbaar in de take">${icon('sliders')}</a>` : ''}${song ? ` <a href="/liedjes/${song.id}${c.version ? `?versie=${c.version}` : ''}" class="small">liedje</a>${verTag(c.song, c.version)}` : c.song ? ' <span class="small">verwijderd liedje</span>' : ''}</span>
+    <span class="n">${i + 1}</span><span class="rt">${nameHtml(chName(c))}${full()&&!cur!.read_only&&song&&c.id?` <a class="small" href="/liedjes/${c.song}?${c.version?`versie=${c.version}&amp;`: ''}uitlijnen=${cur!.id}:${esc(c.id)}">Timing…</a>`:''}${take ? ` <a href="/opnames/${take}" class="small" aria-label="Naar de take met sporen" data-tip="Sporen beschikbaar in de take">${icon('sliders')}</a>` : ''}${song ? ` <a href="/liedjes/${song.id}${c.version ? `?versie=${c.version}` : ''}" class="small">liedje</a>${verTag(c.song, c.version)}` : c.song ? ' <span class="small">verwijderd liedje</span>' : ''}</span>
     ${favHtml(c)}${loopBtn}<span class="small rtime">${clock(c.start)} · ${clock(c.end - c.start)}</span>${marksHtml(c, i)}${c.song && !cur!.take && cur!.visibility === 'band' ? `<span data-jchapter="${esc(c.id)}">${ratingLine(judged(cur!.id, c.id))}</span>` : ''}</li>`;
 }
 const isLoop = (s: Span) => { const l = P.currentLoop(); return mine() && !!l && Math.abs(l.start - s.start) < 0.01 && Math.abs(l.end - s.end) < 0.01 };
@@ -1697,7 +1698,7 @@ function drawSongPane(m: HTMLElement) {
   m.querySelector<HTMLButtonElement>('.rsp-work')?.addEventListener('click', () => void practiceLater(song));
   void songRecordings(m.querySelector<HTMLElement>('#rSongRecs')!, songCur, 0, undefined, { sel: songSel });
 }
-const STATUS_NL: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar' };
+const STATUS_NL: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', get oefenen(){return musicText('songs.stOefenen')}, klaar: 'Klaar' };
 /** The editor waits, hidden, outside the page while nobody edits (redrawing the page must not take it along). */
 function parkEditor() { const ed = document.getElementById('recEd'); if (ed && ed.parentElement !== $('vRec')) $('vRec').append(ed) }
 /**

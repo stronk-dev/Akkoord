@@ -36,7 +36,7 @@ try {
     sql(`UPDATE jobs SET state='failed',failures=3,error='Secret source' WHERE kind='proxy'`);
   }
   execFileSync(bin,['admin','grant','-account',sql('SELECT id FROM accounts LIMIT 1'),'-data',db]);
-  // A linked machine with the Partijen duty sends synthetic telemetry on
+  // A linked machine with the Sporen duty sends synthetic telemetry on
   // the real jobs lane (mutual TLS). Its key stays outside the browser.
   machine = fakeMachine(bin, db, 'kelder', ['parts']);
   await machine.ready();
@@ -51,8 +51,8 @@ try {
     devices:[card('cuda:0',active?'':'video'),card('cuda:1','memory'),card('cpu','disabled')]
   });
   // Beheer → Machines holds the machine cards, the device load and the
-  // storage choice; Beheer → Server keeps the Partijen policy and the queue.
-  // The device load sits in the Details of the machine that makes Partijen.
+  // storage choice; Beheer → Server keeps the Sporen policy and the queue.
+  // The device load sits in the Details of the machine that makes Sporen.
   const openLoad = () => p.ev(`const d=document.getElementById('admLoad')?.closest('details');if(d)d.open=true;return !!d`);
   const tab = async name => {
     const group=name==='taken'?'bewaken':name==='partijen'?'inrichten':name;
@@ -78,7 +78,7 @@ try {
   await tab('machines');
   await p.click('#admLoad button');
   check(await p.until(`return document.querySelector('#admLoad dd')?.textContent==='${ff?1:0}' &&
-    document.querySelector('#admLoad')?.textContent.includes('Videoverwerking bezig')`),'Partijen shows aggregate backlog and live veto');
+    document.querySelector('#admLoad')?.textContent.includes('Videoverwerking bezig')`),'Sporen shows aggregate backlog and live veto');
   await p.click('#admLoad summary');
   check(await p.ev(`return document.querySelectorAll('#admLoad details[open] .admweek i').length===168 &&
     document.querySelector('#admLoad details[open]').textContent.includes('di 22:00')`),'hourly week and next quiet slot');
@@ -153,7 +153,7 @@ try {
     await p.size(w,h);
     await p.ev(`document.getElementById('admLoad').scrollIntoView({block:'center',behavior:'instant'})`);
     await sleep(160);
-    check(await p.ev(`const chart=document.querySelector('#admLoad details[open] .admweek');return chart && chart.offsetHeight<=190 && chart.querySelectorAll('i').length===168 && [...chart.querySelectorAll('i')].every(e=>e.offsetWidth>=5 && e.offsetWidth<42 && e.offsetHeight===13) && [...document.querySelectorAll('#admLoad, #admLoad dl, #admLoad details[open] .admweek, #admLoad summary')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'Partijen queue and profile fit at '+w);
+    check(await p.ev(`const chart=document.querySelector('#admLoad details[open] .admweek');return chart && chart.offsetHeight<=190 && chart.querySelectorAll('i').length===168 && [...chart.querySelectorAll('i')].every(e=>e.offsetWidth>=5 && e.offsetWidth<42 && e.offsetHeight===13) && [...document.querySelectorAll('#admLoad, #admLoad dl, #admLoad details[open] .admweek, #admLoad summary')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'Sporen queue and profile fit at '+w);
     if(shots) await p.shot(shots+'/stems-'+w+'.png');
     await p.ev(`document.getElementById('admStorage').scrollIntoView({block:'center',behavior:'instant'})`);
     await sleep(160);
@@ -183,11 +183,11 @@ try {
   check(await p.until(`const root=document.querySelector('#admStorage');return root.querySelector('[data-storage-state]')?.textContent==='zolder · Verbonden'&&
     root.querySelector('[data-protection]')?.textContent.includes('Akkoord versleutelt de bestanden vóór verzending')&&!root.querySelector('[name=policy],:disabled')&&
     root.textContent.includes('kies je bij Opnames op de kaart van zolder')`),'app encrypts before sending; the choice lives on zolder\'s card, not here');
-  // The Partijen state is in the Partijen row of kelder's card.
+  // The Sporen state is in the Sporen row of kelder's card.
   const partsRow=`[data-machine="${machine.id}"] [data-row="job:parts"]`;
   const showRole = async (sample,expected)=>{
     check(await p.until(`return document.querySelector('${partsRow} [data-parts-state]')?.textContent==='${expected}' &&
-      !document.querySelector('#admMachines').textContent.includes('Secret')`),sample+' shows in the Partijen row without private data',
+      !document.querySelector('#admMachines').textContent.includes('Secret')`),sample+' shows in the Sporen row without private data',
       await p.ev(`return document.querySelector('${partsRow}')?.textContent`));
     for(const [w,h] of sizes){
       await p.size(w,h);

@@ -1,3 +1,4 @@
+import { t as musicText } from './i18n.ts';
 // The server computes preview and eligibility. Admins see counts, never recording names.
 import { esc, toast, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
@@ -33,8 +34,8 @@ export const partPolicyCSS = `
 export async function drawPartPolicy(box: HTMLElement,
   adm: <T>(method: string, path: string, body?: unknown) => Promise<ApiRes<T>>,
   size: (bytes: number) => string, onSaved: () => void, initialBand=0) {
-  box.innerHTML = `<div class="admrow"><h3>${icon('sliders')} Partijen maken</h3>
-    <button class="sm" type="button" data-refresh>Vernieuwen</button></div><p class="small">Deze selectie geldt voor bands met automatische partijen. Plan en uitzonderingen bepalen of dat mag.</p><form>
+  box.innerHTML = `<div class="admrow"><h3>${icon('sliders')} ${musicText('music.create')}</h3>
+    <button class="sm" type="button" data-refresh>Vernieuwen</button></div><p class="small">Deze selectie geldt voor bands met automatische sporen. Plan en uitzonderingen bepalen of dat mag.</p><form>
       <div class="field-pair"><label class="field"><span>Geldt voor</span><select name="scope"></select></label>
       <label class="field"><span>Automatisch verwerken</span><select name="rule" aria-describedby="admRuleHint"></select></label></div>
       <p class="small" id="admRuleHint"></p><p class="small" data-parts-queue></p><p class="small" data-counts></p>
@@ -123,7 +124,7 @@ export async function drawPartPolicy(box: HTMLElement,
       ${p.resume ? impact(p.resume, p.resume_bytes, 'extra in de wachtrij', 'meer') : ''}
       ${!p.defer && !p.resume ? '<p>De wachtrij blijft gelijk.</p>' : ''}
       ${p.unknown ? `<p class="small">Duur onbekend voor ${recordings(p.unknown)}. Die tellen niet mee in de schatting.</p>` : ''}
-      <p class="small">Bestaande partijen blijven bewaard. Deze keuze verandert lopende taken en handmatige aanvragen niet.</p>
+      <p class="small">Bestaande sporen blijven bewaard. Deze keuze verandert lopende taken en handmatige aanvragen niet.</p>
       <div class="admrow"><button type="button" class="sm">Annuleren</button><button type="submit" class="sm pri">Toepassen</button></div>
       </div>`;
     status.querySelector('button')!.onclick = () => { selectScope(); rule.focus({ preventScroll: true }) };
@@ -144,7 +145,7 @@ export async function drawPartPolicy(box: HTMLElement,
       }
       show(saved.j, change.band);
       rule.focus({ preventScroll: true });
-      toast('Instelling voor partijen bewaard.', 3000, 'nod');
+      toast('Instelling voor sporen bewaard.', 3000, 'nod');
       onSaved();
     };
   }

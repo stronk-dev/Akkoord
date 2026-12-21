@@ -48,15 +48,15 @@ try {
     !/Nu alleen hier/.test(document.querySelector('${card('app')}').textContent)`),
     'only Locatie weghalen and Duur en formaat lezen are fixed; video copies, preparation and timing can move',
     await p.ev(`return [...document.querySelectorAll('${card('app')} [data-fixed]')].map(r=>r.dataset.row)`));
-  check(await p.ev(`return !document.querySelector('${row('app', 'job:parts')} input')&&document.querySelector('${row('app', 'job:parts')} [data-why]').textContent.includes('geen Partijen-model')`),
-    'Partijen: cannot, with the reason and who can');
+  check(await p.ev(`return !document.querySelector('${row('app', 'job:parts')} input')&&document.querySelector('${row('app', 'job:parts')} [data-why]').textContent.includes('geen Sporen-model')`),
+    'Sporen: cannot, with the reason and who can');
   check(await p.ev(`return document.querySelectorAll('${card('app')} [data-why]').length===new Set([...document.querySelectorAll('${card('app')} [data-why]')].map(e=>e.closest('[data-row]').dataset.row)).size`), 'one reason per row');
   check(await p.ev(`const t=document.querySelector('${card('app')} [data-space]')?.textContent||'';return /^\\d+(,\\d)? (kB|MB|GB|TB) vrij op schijf/.test(t)&&!/[KMGT]iB/.test(document.getElementById('admMachines').textContent)`),
     'sizes are decimal and say vrij op schijf', await p.ev(`return document.querySelector('${card('app')} [data-space]')?.textContent`));
   check(await p.ev(`return !document.querySelector('#admCompute,#admMirror,#admPlacement,#admLinked,#admThis,#admWhere,[data-where-rows]')&&
     !/Wat draait waar|Gekoppelde machines|Wat staat waar|Bewerkingen op machines|Opslag op een machine|terugval|Bewerkingsmachine|werker|Wacht op capaciteit|Eerste meting loopt/i.test(document.getElementById('admMachines').textContent)`),
     'the old role cards, Wat draait waar and Gekoppelde machines are gone');
-  check(await p.until(`const b=document.querySelector('#admMove #admStorage');return b?.querySelector('[data-durable]')?.textContent.includes('Partijen')&&b.querySelector('[data-space]')?.textContent.includes('reserve')`), 'permanent bytes and remaining reserve before a machine is linked');
+  check(await p.until(`const b=document.querySelector('#admMove #admStorage');return b?.querySelector('[data-durable]')?.textContent.includes('Sporen')&&b.querySelector('[data-space]')?.textContent.includes('reserve')`), 'permanent bytes and remaining reserve before a machine is linked');
   check(await p.ev(`return !!document.querySelector('#admMove #admStorage')&&!document.querySelector('#admMove [name=policy],#admMove #admCatWhere')&&!!document.querySelector('#admAllJobs')&&!document.querySelector('#admJobs')`),
     'Verplaatsen shows progress only, no choices; links to the one job list');
   check(await p.until(`return !!document.querySelector('${card('app')} [data-machine-jobs=app]')`),
@@ -142,21 +142,21 @@ try {
     'kelder is now the last holder: refused');
   await tapWhenThere(p, `${row('app', 'job:peaks')} input`);
   check(await p.until(`return document.querySelector('${row('app', 'job:peaks')} input')?.checked`, 8000) && sql(`SELECT mode FROM placement WHERE subject='job:peaks'`) === 'auto', 'Deze server back as reserve');
-  // Partijen: no holder, then kelder.
+  // Sporen: no holder, then kelder.
   await tapWhenThere(p, `${row(kid, 'job:parts')} input`);
   check(await p.until(`return document.querySelector('#admOverview tr[data-subject=parts] [data-cell="${kid}"]')?.dataset.mark==='does'&&document.querySelector('#admOverview tr[data-subject=parts] [data-cell=app]')?.textContent.includes('geen model')`, 8000),
-    'Partijen: kelder does them, Deze server has no model');
-  // The device load sits in the Details of the machine that makes Partijen.
+    'Sporen: kelder does them, Deze server has no model');
+  // The device load sits in the Details of the machine that makes Sporen.
   const device = { id: 'cpu', reason: '', busy: 10, encode: 0, decode: 0, free: 8192, week: Array(168).fill(5) };
   check((await machine.jobs('POST', '/status', JSON.stringify({ version: 'v2026.12.18.1', model: 'ready', device: 'cpu', slot: 3, active: false, short: false, progress: 0, devices: [device] }),
-    { 'X-Model': 'mel-ht-v1', 'Content-Type': 'application/json' })).status === 204, 'kelder reports its Partijen device');
+    { 'X-Model': 'mel-ht-v1', 'Content-Type': 'application/json' })).status === 204, 'kelder reports its Sporen device');
   await p.go('/beheer?tab=machines');
   // The card draws #admLoad empty; the device load (and its button) fills it after.
   await p.until(`return !!document.querySelector('${card(kid)} #admLoad button')`, 10000);
   // Open and click in one step: a card redrawn in between would lose both.
   await p.until(`const d=document.querySelector('${card(kid)} details[data-details]'),b=d?.querySelector('#admLoad button');if(!b)return false;d.open=true;b.click();return true`, 10000);
   check(await p.until(`return !!document.querySelector('${card(kid)} details[open] #admLoad #admStemList')&&!!document.querySelector('${row(kid, 'job:parts')} [data-parts-state]')`, 10000),
-    'devices in the Details of kelder, its Partijen state in its row', await p.ev(`return document.querySelector('${card(kid)}')?.textContent`));
+    'devices in the Details of kelder, its Sporen state in its row', await p.ev(`return document.querySelector('${card(kid)}')?.textContent`));
 
   // ---- fits, and screenshots at 1440 and 390 ----
   for (const [w, h] of [[1440, 900], [390, 844]]) {
@@ -187,7 +187,7 @@ try {
   // ---- J5: a pause, in the summary and on the card ----
   await p.click(`${card(kid)} [data-machine-pause]`);
   check(await p.until(`const t=(${summary.replace('return ', '')});return document.getElementById('admMachSummary').dataset.level==='warn'&&t.startsWith('kelder is gepauzeerd sinds')&&
-    t.includes('Deze server neemt golfvormen over na 5 min')&&t.includes('Partijen wachten')`, 10000), 'the summary names the pause and what happens meanwhile', await p.ev(summary));
+    t.includes('Deze server neemt golfvormen over na 5 min')&&t.includes('Sporen wachten')`, 10000), 'the summary names the pause and what happens meanwhile', await p.ev(summary));
   check(await p.ev(`const c=document.querySelector('${card(kid)}');return !!c.querySelector('[data-paused]')&&c.querySelector('[data-consequences]')?.textContent.includes('Deze server neemt golfvormen over na 5 min')`),
     'the card lists the consequence per duty');
   if (shots) { await p.ev(`document.getElementById('admMachines').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(150); await p.shot(`${shots}/machines-paused-1440.png`) }
@@ -196,7 +196,7 @@ try {
   await p.go('/beheer');
   check(await p.until(`return (document.querySelector('#admSummary [data-machines-line]')?.textContent||'').includes('kelder is gepauzeerd')`, 10000), 'Overzicht: the same summary line',
     await p.ev(`return document.querySelector('#admSummary')?.textContent`));
-  check(await p.until(`return document.querySelector('#admSetup [data-journey=partijen] [data-setup-action]')?.getAttribute('href').includes('tab=machines')`), 'Server inrichten: Bewerkingen en Partijen opens Machines');
+  check(await p.until(`return document.querySelector('#admSetup [data-journey=partijen] [data-setup-action]')?.getAttribute('href').includes('tab=machines')`), 'Server inrichten: Bewerkingen en Sporen opens Machines');
   await p.click('#admSummary [data-machines-line] a');
   check(await p.until(`return location.search.includes('tab=machines')&&document.activeElement?.id==='admMachSummary'`, 10000), 'and opens the Machines summary');
   await p.click(`${card(kid)} [data-machine-pause]`);

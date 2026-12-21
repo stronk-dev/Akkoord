@@ -336,7 +336,7 @@ export const JOURNEYS = c => {
     // SC16: a lid's third bar slot is the Scene by default, so Oefenen is Meer → Oefenen at 390 (2 taps) until
     // they put it back with one tap ("Oefenen in de balk zetten", lid-bar-swap); an invaller keeps Oefenen in the bar (inv-learn, 1).
     // U99b: the ring counts my own ticks ("Jij: 2 van 7 afgevinkt"); *Klaar* is the song status only, the band's readiness lives on Band → Overzicht.
-    J('lid-ready', 'lid', 'daily', 'phone', 'How far am I for the next gig? (U62)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Oefenen → the ring "Jij: … afgevinkt" beside Start sessie',
+    J('lid-ready', 'lid', 'daily', 'phone', 'How far am I for the next gig? (U62)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Oefenen → the ring "Jij: … afgevinkt" beside Oefenronde',
       steps: [nav('oefenen')], goal: '#prReady .prRingN' }),
     J('lid-playalong', 'lid', 'weekly', 'desk', 'Play along with a song (Meespelen)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Song → Meespelen', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '[data-play]' }),
@@ -918,11 +918,11 @@ export const JOURNEYS = c => {
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal:'#sPrint' }),
     // With one hand on the instrument, closing needs one tap. Opening practice via Meer on a phone and starting the tuner are preparation. Never auto-start the microphone.
     J('lid-dialoog-sluiten', 'lid', 'weekly', 'phone', 'Close the tuner and return to practice without using the microphone', {
-      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Oefenen → Stemmen → Sluiten',
+      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Oefenen → Stemapparaat → Sluiten',
       steps: [nav('oefenen'), tap('#prTune')].map(step=>({...step,pre:true})),
       trigger: {kind: 'the tuner in practice', path: '/oefenen', steps: [tap('#prTune', {pre: true})]},
       goal: '#tunerDlg[open] .ovClose[aria-label="Sluiten"]', act: true }),
-    J('lid-tuner', 'lid', 'weekly', 'phone', 'Tune my instrument', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Oefenen → Stemmen (U52)', act: true,
+    J('lid-tuner', 'lid', 'weekly', 'phone', 'Tune my instrument', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Oefenen → Stemapparaat (U52)', act: true,
       steps: [nav('oefenen')], goal: '#prTune' }),
     J('lid-members', 'lid', 'monthly', 'desk', 'Who is in the band and who plays what?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Leden',
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '[data-person]' }),

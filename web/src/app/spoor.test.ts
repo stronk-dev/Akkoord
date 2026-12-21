@@ -26,14 +26,14 @@ test('six stations, each a link to its home, songs one tap to the song', () => {
   assert.ok(h.includes('Jouw volgende stap') && h.includes('href="/liedjes/31" class="btn pri lpgo"'), 'the call-out and its button');
   assert.ok(/class="lpst you" data-step="uitzoeken"/.test(h), 'the step of the call-out is yours');
   assert.ok(h.includes('10 van 12 klaar · 4 ja, 1 open') && h.includes('width:83.3%'), 'the set card with its readiness bar');
-  assert.ok(h.includes('takes gaan terug naar Oefenen') && h.includes('class="lptrav"'), 'the return and the traveller');
+  assert.ok(h.includes('takes gaan terug naar Instuderen') && h.includes('class="lptrav"'), 'the return and the traveller');
   assert.ok(h.includes('Muziek maken · Wacht op je'));
 });
 
 test('an invaller has three stations; an empty band a ghost line; another band keeps its path', () => {
   const inv = spoor({ ...lid, mode: 'invaller', steps: lid.steps.filter(s => ['oefenen', 'spelen', 'terug'].includes(s.id)) });
   assert.equal((inv.match(/class="lpst/g) ?? []).length, 3);
-  assert.ok(inv.includes('takes gaan terug naar Oefenen') && !inv.includes('class="lptrav"'), 'no Klaar station, so no traveller');
+  assert.ok(inv.includes('takes gaan terug naar Instuderen') && !inv.includes('class="lptrav"'), 'no Klaar station, so no traveller');
   const ghost = spoor({ ...lid, mode: 'ghost', next: undefined, calm: { key: 'Zo werkt de lus', title: 'Hier lopen straks jullie liedjes rond' }, steps: lid.steps.map(s => ({ ...s, count: 0, songs: [], gig: undefined, more: 0 })) });
   assert.equal((ghost.match(/class="lpdot dim"/g) ?? []).length, 6);
   assert.ok(!ghost.includes('lpchip') && !ghost.includes('lptrav') && ghost.includes('<b class="lpn">—</b>') && !ghost.includes('Jouw volgende stap'));

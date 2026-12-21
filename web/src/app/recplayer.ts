@@ -313,7 +313,7 @@ function stopMix() {
 function partsFailed() {
   if (preset === 'all') return;
   selectPartPreset('all',false);
-  toast('Partijen laden lukte niet. Je hoort weer de hele opname.');
+  toast('Sporen laden lukte niet. Je hoort weer de hele opname.');
 }
 export function selectPartPreset(next: PartPreset, remember = true) {
   if (!rec || follow || preset === next || (next !== 'all' && (!owner() || !full() || srcOverride || edit))) return;

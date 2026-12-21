@@ -1,3 +1,4 @@
+import { t as musicText } from './i18n.ts';
 import { partsSlot } from './recparts.ts';
 // "Nu speelt": the mini player, expanded. Tap the mini player's chevron (or,
 // on a phone, the mini player itself) and it grows into a panel docked where
@@ -266,7 +267,7 @@ export function mountAlong(folded:boolean) {
         </span>
         <span class="dk-klik"><span class="vc-l" aria-hidden="true">Klik</span><input type="range" id="dkVol" min="0" max="1" step="0.05" aria-label="Volume van de klik" data-tip="Volume van de klik (de metronoom en het aftellen)"></span>
       </div>
-      <label id="dkPartLabel" hidden>Partijen <select id="dkTakePart">${Object.entries(PRESETS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('')}</select></label>
+      <label id="dkPartLabel" hidden>${musicText('music.stems')} <select id="dkTakePart">${Object.entries(PRESETS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('')}</select></label>
       <div class="dk-row dk-mix" id="dkMix" hidden></div>
     </div>`,
   });

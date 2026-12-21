@@ -1,3 +1,4 @@
+import { t as musicText } from './i18n.ts';
 // What the server does with a recording, photo or video, in words a
 // musician understands (DESIGN §9, "Verwerking"): the step, its state, a
 // rounded estimate and a failure's reason. Never where a step runs or how
@@ -18,7 +19,7 @@ export function stepOf(kind: string, media?: 'photo' | 'video' | ''): { name: st
     case 'short': return { name: 'Ingekorte versie', tip: 'De opname zonder de stukken die je overslaat, voor de band' };
     case 'chapter': return { name: 'Hoofdstuk-download', tip: 'Eén nummer als los bestand om te downloaden' };
     case 'publish': return { name: 'Takes maken', tip: 'Van elk gekozen nummer een losse take voor de band' };
-    case 'parts': return { name: 'Partijen', tip: 'De opname gesplitst in zang, bas, drums en de rest' };
+    case 'parts': return { name: musicText('music.stems'), tip: 'De opname gesplitst in zang, bas, drums en de rest' };
     case 'align': return { name: 'Timingvoorstel', tip: 'Schatten wanneer de regels van het liedje beginnen' };
     case 'align-vocal': return { name: 'Timingvoorstel met zang', tip: 'De timing verder verfijnen met de losse zangpartij' };
     case 'mclean': return { name: 'Locatie weghalen', tip: 'De plek waar het gemaakt is uit het bestand halen, voordat er iets anders mee gebeurt' };
@@ -83,7 +84,7 @@ export function summaryNL(js: Work[]): string {
   return parts.length ? parts.join(', ') : 'klaar';
 }
 
-/** Partijen has its own visibility and retry policy. A deferred request or
+/** Sporen has its own visibility and retry policy. A deferred request or
  * an unavailable separator is not a running task. */
 export function partsStep(s?: { state: 'deferred' | 'queued' | 'running' | 'failed' | 'ready'; available: boolean; progress: number; retry: boolean; reason?: string }): (Work & { retry: boolean }) | undefined {
   if (!s || s.state === 'deferred' || s.reason === 'plan' || (!s.available && s.state === 'queued')) return;

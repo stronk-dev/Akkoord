@@ -1,3 +1,4 @@
+import { t as musicText } from './i18n.ts';
 // Band → Instellingen → Plan en gebruik (DESIGN §6.4): the band's plan in the
 // operator's words, what it uses against its limits, which features the
 // plan includes, the plan period, and "Meer nodig?": a request to the
@@ -66,7 +67,7 @@ function features(p: BandPlan) {
   const f = p.features, a = p.available;
   // Live is not built yet: no band reads it as something their plan lacks.
   return `<ul class="bplfeat" aria-label="Wat jullie plan bevat">
-    ${row(f.parts !== 'off', a.parts, 'Partijen', PARTS[f.parts])}
+    ${row(f.parts !== 'off', a.parts, musicText('music.stems'), PARTS[f.parts])}
     ${row(f.video, a.video, 'Video’s verwerken')}
     ${row(f.alignment, a.alignment, 'Automatisch uitlijnen')}
     ${a.live ? row(f.live, a.live, 'Live uitzenden') : ''}
@@ -120,9 +121,9 @@ export async function bandPlanPane(el: HTMLElement): Promise<BandPlan | null> {
     ${p.plan.description ? `<p class="bpldesc" data-plan-desc>${esc(p.plan.description)}</p>` : ''}
     ${period(p)}
     <div class="bplbars">${bar('Leden', p.members, p.max_members, false)}${bar('Opslag', p.storage, p.storage_max)}${bar('Foto’s en video’s', p.media, p.media_max)}</div>
-    ${full ? `<p class="bplnote" data-full>${icon('warn')} De opslag is vol. Nieuwe opnames, foto’s en partijen wachten tot er ruimte is. Ruim oude opnames op of vraag hieronder meer ruimte. Alles wat er al is blijft werken.</p>`
+    ${full ? `<p class="bplnote" data-full>${icon('warn')} De opslag is vol. Nieuwe opnames, foto’s en sporen wachten tot er ruimte is. Ruim oude opnames op of vraag hieronder meer ruimte. Alles wat er al is blijft werken.</p>`
       : near ? `<p class="bplnote" data-near>${icon('warn')} Bijna vol. Meer nodig? Vraag het hieronder aan.</p>` : ''}
-    <p class="small" style="margin:0">Opslag telt opnames, partijen en media samen.${p.max_file_mb ? ` Per bestand hoogstens ${p.max_file_mb} MB.` : ''}</p>
+    <p class="small" style="margin:0">Opslag telt opnames, sporen en media samen.${p.max_file_mb ? ` Per bestand hoogstens ${p.max_file_mb} MB.` : ''}</p>
     ${features(p)}
     ${request(p)}
   </section>`;

@@ -105,7 +105,7 @@ const docId = (c: { id: number; v?: number }) => c.v || c.id;
 
 // Funnel order: an idea, then working it out (parts, roles), then rehearsing a fixed form, then ready;
 // last Niet meer: out of the repertoire, still in Liedjes, never in the pickers (K38).
-export const STATUSES: [string, string][] = [['suggestie', 'Suggestie'], ['uitzoeken', 'Uitzoeken'], ['oefenen', 'Oefenen'], ['klaar', 'Klaar'], ['nietmeer', 'Niet meer']];
+export const STATUSES: [string, string][] = [['suggestie', 'Suggestie'], ['uitzoeken', 'Uitzoeken'], ['oefenen', tr('songs.stOefenen')], ['klaar', 'Klaar'], ['nietmeer', 'Niet meer']];
 /** Songs that are offered for setlists, practice and other pickers: every status but Niet meer. */
 export const inPlay = <S extends { status?: string }>(s: S) => s.status !== 'nietmeer';
 /** A Status: value from the text, as a funnel status (Dutch or English). */
@@ -2633,11 +2633,11 @@ async function historyPanel() {
   if (cur !== c) return;
   const b = inspector('Versies en geschiedenis', () => { if (!viewing?.trying) leaveViewing() });
   const merges = (versionList()?.merges ?? []).filter(m => m.undoable);
-  const opt = (v: RevInfo, i: number) => `<option value="${v.id}">${esc(revWhen(v.created_at))}${i === 0 ? ' (huidig)' : ''} · ${esc(revWhat(v))}</option>`;
+  const opt = (v: RevInfo, i: number) => `<option value="${v.id}">${esc(tr('music.revision',{date:revWhen(v.created_at)}))}${i === 0 ? ' (huidig)' : ''} · ${esc(revWhat(v))}</option>`;
   b.innerHTML = (sv ? `<p class="small">De geschiedenis van de versie ${esc(sv.name)}${sv.band ? ' (de bandversie)' : ''}. Elke versie heeft zijn eigen geschiedenis.</p>` : '') +
     (merges.length ? `<ul class="verlist">${merges.map(m => `<li><span class="vn">${icon('merge')}<span>${esc(m.name)} samengevoegd</span></span><span class="small">${esc(m.by || '?')} · ${esc(revWhen(m.at))}</span><span class="vm"><button class="sm" data-unmerge="${m.id}">${icon('undo')} Weer apart zetten</button></span></li>`).join('')}</ul>` : '') +
     `<ul class="hist">${revs.map((v, i) => `<li><button data-r="${v.id}" data-l="${esc(revWhen(v.created_at) + ' · ' + (v.author || '?'))}" data-kind="${esc(v.kind)}">` +
-    `<span>${esc(revWhen(v.created_at))}${i === 0 ? ' (huidig)' : ''}</span><span class="small">${esc(v.author || '?')} · <span class="hk k-${esc(v.kind)}">${esc(revWhat(v))}</span></span></button></li>`).join('')}</ul>
+    `<span>${esc(tr('music.revision',{date:revWhen(v.created_at)}))}${i === 0 ? ' (huidig)' : ''}</span><span class="small">${esc(v.author || '?')} · <span class="hk k-${esc(v.kind)}">${esc(revWhat(v))}</span></span></button></li>`).join('')}</ul>
     <div id="histCmp" hidden><h3>Vergelijken</h3>
       <div class="row small"><span id="histFrom"></span> <label>met <select id="histTo">${revs.map(opt).join('')}</select></label></div>
       <div id="histDiff"></div><div id="histGrips"></div></div>`;
@@ -4202,7 +4202,7 @@ function bind() {
     };
     const [note] = kantItems(hr,true) as SecItem[];
     return { ...titleAt(s,hr), note:kant.ofHead(hr)?.text, groups:[{label:'',items:[
-      ...(drill ? [{...practice, top:tr('rail.oefenen')}] : []),
+      ...(drill ? [{...practice, top:practice===drill?tr('learn.sequence'):tr('lesson.repeat')}] : []),
       ...(work ? [{...work, top:'Werklijst', ...practiceTile(s,openParts ?? [])}] : []),
       ...(note ? [{...note, top:'Kanttekening'}] : []),
       ...(edHost.editable() ? [{...tabItem(hr),top:'Tab hieronder'}] : []),
