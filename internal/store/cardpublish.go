@@ -106,10 +106,22 @@ func (s *Store) SaveCardRelease(ctx context.Context, x Release) (Release, error)
 		}
 	} else {
 		at := nowMS()
-		err = s.DB.QueryRowContext(ctx, `INSERT INTO releases(account_id,card_recording_id,title,note,day,cover,audience,download,own_work,replies,created_at,updated_at,kind)
+		max := s.CardReleaseMax(ctx)
+		var notify []int64
+		err = s.tx(ctx, func(tx *sql.Tx) error {
+			if err := tx.QueryRowContext(ctx, `INSERT INTO releases(account_id,card_recording_id,title,note,day,cover,audience,download,own_work,replies,created_at,updated_at,kind)
     SELECT account_id,id,?,?,?,?,?,?,?,?,?,?,? FROM card_recordings WHERE id=? AND account_id=? AND state='ready'
     AND (SELECT count(*) FROM releases WHERE account_id=? AND state='live')<?
-    ON CONFLICT DO NOTHING RETURNING id`, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, at, at, x.Kind, x.CardRecording, x.Account, x.Account, s.CardReleaseMax(ctx)).Scan(&x.ID)
+    ON CONFLICT DO NOTHING RETURNING id`, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, at, at, x.Kind, x.CardRecording, x.Account, x.Account, max).Scan(&x.ID); err != nil {
+				return err
+			}
+			return writeReleaseInfo(ctx, tx, x.ID, x, &notify)
+		})
+		if err == nil {
+			for _, acct := range notify {
+				s.noticed(acct, 0, 0)
+			}
+		}
 		if err == sql.ErrNoRows {
 			return Release{}, ErrConflict
 		}

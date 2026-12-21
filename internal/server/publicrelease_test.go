@@ -34,7 +34,7 @@ func newPublicFixture(t *testing.T) *publicFixture {
 	want(t, a.do("PUT", "/api/band/page", map[string]any{"public": map[string]any{"on": true, "bio": true, "takes": true}}, &page), 200)
 	f.slug = page.Public.Slug
 	code, rel := f.release(map[string]any{"recording": f.take, "title": "Nachtbus", "note": "Opgenomen in december.",
-		"audience": "public", "own_work": true, "download": true})
+		"audience": "public", "rights": true, "own_work": true, "download": true})
 	if code != 201 || rel["audience"] != "public" {
 		t.Fatalf("public release = %d %v", code, rel)
 	}

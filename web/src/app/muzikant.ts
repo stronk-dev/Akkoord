@@ -10,7 +10,7 @@ import { guide, subLabel } from './guide.ts';
 // picture of the first band on the card (served by a card-scoped route,
 // never an account-level picture); other bands only when ticked.
 
-import { $, api, app, bp, esc, modal, toast, nav, uid, may, suggestedInstruments } from './core.ts';
+import { $, api, app, bp, esc, modal, toast, nav, uid, may, homeOnly, musician, suggestedInstruments } from './core.ts';
 import { icon } from './icons.ts';
 import { instSelect, instValue, instStyle, wireInst, instOptions, OTHER } from './instpick.ts';
 import { partWord } from '../music/instruments.ts';
@@ -20,6 +20,7 @@ import { avatarColor, avatarUrl, initials } from './avatar.ts';
 import { regionOptions, regionName, loadRegions } from './regions.ts';
 import { reportButton } from './report.ts';
 import { followButton } from './volgen.ts';
+import { bindChannel } from './releaseinfo.ts';
 import { cardMusic, publishPanel, type CardChannel } from './cardpublish.ts';
 import { playedHint } from './samen.ts';
 import { cardPrikbord, postItems, type Post } from './prikbord.ts';
@@ -76,6 +77,7 @@ const MK_CSS = `
   .mplayout .mpchannel{border-left:1px solid var(--line);padding-left:24px}
 }
 .mpchannel{display:grid;gap:18px;min-width:0;overflow-wrap:anywhere;align-content:start}
+@container (max-width:759px){.mplayout:has(#mpChannel [data-channel-play]) #mpChannel{order:-1}}
 .mpchannel h3,.mpchannel p{margin:0}
 .mpchannel :is(button,.btn){min-height:44px}
 .mpchannel select,.mpchannel textarea{width:100%;min-width:0}
@@ -157,6 +159,16 @@ const KIND_NL: Record<string, string> = { optreden: 'Optreden', repetitie: 'Repe
 
 /** Scene → Muzikanten → a name: the musician's page. */
 export async function showMusician(main: HTMLElement, id: number) {
+  if (!musician() && !homeOnly()) {
+    const r = await api<{ name: string; followed: boolean; posts: CardChannel['channel_posts']; releases: CardChannel['releases']; public_url?: string }>('GET', `/api/muzikanten/${id}/channel`, undefined, true);
+    if (!main.isConnected) return;
+    main.innerHTML = `<header><a class="sm btn tkback" href="/scene/luisteren" aria-label="Terug naar Luisteren">${icon('back')}</a><h2>${esc(r.ok ? r.j.name : 'Muzikant')}</h2></header>`;
+    if (!r.ok) { main.insertAdjacentHTML('beforeend', '<p>Hier is geen muziek of bericht voor je beschikbaar.</p>'); return }
+    css();
+    main.insertAdjacentHTML('beforeend', followButton('card', id, r.j.followed, r.j.name) + cardMusic({ ...r.j, channel_posts: r.j.posts }));
+    bindChannel(main, r.j.releases, r.j.followed);
+    return;
+  }
   css();
   const back = `<a class="sm btn tkback" href="/scene/muzikanten" aria-label="Terug naar Muzikanten">${icon('back')}</a>`;
   main.innerHTML = `<header>${back}${icon('user')}<h2>Muzikant</h2></header><p class="small">Laden…</p>`;
@@ -188,6 +200,7 @@ export async function showMusician(main: HTMLElement, id: number) {
       <p class="mpfine">${c.mine ? 'Je kiest zelf wat je hier deelt.' : 'Op de kaart staat wat ' + esc(c.name) + ' zelf deelt.'} Beschikbaarheid is alleen te zien voor wie inlogt.</p>
       </div>${cardMusic(p)}</div>
     </div>`;
+  bindChannel(main, p.releases, c.followed);
   if (p.inval) $('mpInval').onclick = () => askInval(c.id, c.name, p);
   if (p.contact) $('mpContact').onclick = () => contact(c);
 }

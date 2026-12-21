@@ -24,7 +24,7 @@ export function cardMusic(c: CardChannel) {
   const visible = c.releases.filter(x => !!x.audio && !x.hidden);
   if (!c.public_url && !visible.length && !c.channel_posts.length) return '';
   return `<section class="mpchannel" id="mpChannel" aria-label="Kanaal">${webLink(c.public_url)}
-    ${visible.length ? `<section><h3>Uitgaven</h3>${visible.map(x => `<div class="mptrack" data-release="${x.id}">${coverHtml(x)}
+    ${visible.length ? `<section><div class="row"><h3>Luisteren</h3><button data-channel-play>${icon('play')} Alles afspelen</button></div>${visible.map(x => `<div class="mptrack" data-release="${x.id}">${coverHtml(x)}
       <span class="grow"><a href="${esc(x.page)}"><b>${esc(x.title)}</b></a></span>
       <audio controls preload="none" aria-label="${esc(x.title)}" src="${esc(bp(x.audio!))}"></audio></div>`).join('')}</section>` : ''}
     ${posts(c.channel_posts)}</section>`;

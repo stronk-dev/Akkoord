@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0167 stores release links and credits. A credit requires consent per musician and role. Public attribution requires separate consent. New public releases require an explicit agreement from the publisher.
+
 - Migration 0166 adds release kinds and account-private saves. The authenticated Scene listening feed checks the current audience at each page and playback request.
 
 - Musician channels and original recordings can appear on an opt-in `/muzikant/{slug}` page and RSS feed. Migration 0165 adds the publication settings and allows a musician-owned channel without a band. `akkoord admin set musician_pages off` disables all public musician pages. Personal uploads exceeding the account quota now return HTTP 507.

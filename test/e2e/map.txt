@@ -1624,3 +1624,17 @@ web/src/app/recplayer.ts            luisteren
 web/src/app/volgen.ts               luisteren
 web/src/app/ikopnames.ts            luisteren
 internal/db/migrations/0166_listening.sql luisteren
+
+internal/server/releaseinfo.go      release publicrelease muzikantpagina luisteren
+internal/store/releaseinfo.go       release publicrelease muzikantpagina luisteren
+internal/server/publicrelease.go    release publicrelease muzikantpagina luisteren
+internal/server/releases.go         release publicrelease muzikantpagina luisteren
+internal/store/social.go            release publicrelease muzikantpagina luisteren
+web/src/app/releaseinfo.ts          release publicrelease muzikantpagina luisteren
+web/src/app/releases.ts             release publicrelease muzikantpagina luisteren
+web/src/app/kanaal.ts               release publicrelease muzikantpagina luisteren
+web/src/app/cardpublish.ts          release publicrelease muzikantpagina luisteren
+web/src/app/muzikant.ts             release publicrelease muzikantpagina luisteren
+web/src/app/luisteren.ts            release publicrelease muzikantpagina luisteren
+web/src/app/talkview.ts             release publicrelease muzikantpagina luisteren
+internal/db/migrations/0167_release_info.sql release publicrelease muzikantpagina luisteren
