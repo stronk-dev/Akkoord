@@ -1,5 +1,4 @@
 // Two independent members, plus a second device. Start in an empty band.
-import { writeFileSync } from 'node:fs';
 import { sources } from './song-actions.mjs';
 import {page, check, finish, sleep} from './cdp.mjs';
 const [base,invite,second]=process.argv.slice(2);
@@ -561,12 +560,6 @@ try {
     if(shots)for(const [p,n] of devices)await p.shot(`${shots}/chunks-${n}.png`);
     for(const [p,n] of devices){const off=await p.ev('return '+OFF);check(!off,`nothing off-screen on the ${n}`,off)}
     // The phone reads on with its own turns while the laptop shows the whole song; it keeps following.
-    await b.ev(`const d=Object.getOwnPropertyDescriptor(Node.prototype,'textContent');
-      window.turns=[];
-      Object.defineProperty(stageP,'textContent',{configurable:true,get:d.get,set(v){
-        if(v!==this.textContent) turns.push([v,stage.dataset.chunks,stage.dataset.cur,stage.dataset.chunkSong,samen.dataset.mode,new Error().stack]);
-        d.set.call(this,v);
-      }});`);
     const ahead=()=>b.ev('return [stageP.textContent,stageNow.hidden,stageNow.offsetWidth,stagePlay.offsetWidth,samen.hidden,stage.dataset.cur,stage.dataset.chunks,stage.className]');
     const turns=[];
     for(let j=2;j<=samen.phone.pages;j++){
@@ -578,8 +571,6 @@ try {
     }
     check(await status(b,'Volgt Lars')&&await b.until('return !stageNow.hidden&&stageNow.offsetWidth>0&&!stagePlay.offsetWidth'),'a follower reads ahead and keeps following',
       [...turns,await ahead()]);
-    const trace=await b.ev('delete stageP.textContent;return window.turns');
-    if(shots)writeFileSync(shots+'/phone-turns.json',JSON.stringify(trace));
     await b.click('#stageNow');
     check(await b.until("return stageNow.hidden&&stageP.textContent.startsWith('1/')"),'Naar nu returns to the leader\'s place');
     // The phone leads (Overnemen, one menu tap): each turn moves one phone screen, the laptop and tablet mark the chunk it is on.

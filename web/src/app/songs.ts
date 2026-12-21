@@ -2760,8 +2760,12 @@ function chunkGo(d: number): boolean {
   if (scrolling) { $('stage').scrollBy({ top: d * 0.8 * innerHeight, behavior: 'instant' }); return true }
   const to = stagePage + d;
   if (to >= 0 && to < stagePages) {
+    // Anchor inside the page. A boundary row can move onto the preceding
+    // page when a joining device changes the fit by a single line.
+    const [start, end] = chunkScr[to], chunks = chunkSet.chunks;
+    const row = Math.floor((chunks[start][0] + chunks[end - 1][1]) / 2);
     localTurn = to === screenAt(chunkScr, chunkCur) ? undefined :
-      { song: chunkSet.song, leader: chunkSet.chunks[chunkCur][0], row: chunkSet.chunks[chunkScr[to][0]][0] };
+      { song: chunkSet.song, leader: chunks[chunkCur][0], row };
     turnTo(to);
   }
   return true;
