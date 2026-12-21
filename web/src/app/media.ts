@@ -20,7 +20,7 @@ import { verb } from './touch.ts';
 export { nightKey, isTonight };
 
 export interface MItem {
-  source_stream?: number; source_encoder?: boolean; source_moment?: number; session_recording?: number; can_clip?: boolean;
+  source_stream?: number; source_encoder?: boolean; source_moment?: number; session_recording?: number; can_clip?: boolean; can_public?: boolean;
   id: number; night: { day: string; part?: string; event?: number }; uploader: number; uploaded_by: string;
   kind: 'photo' | 'video' | ''; state: 'uploading' | 'processing' | 'ready' | 'failed'; shared_at?: number;
   name: string; ext: string; size: number; received: number; taken_at: number; taken_src: string;
