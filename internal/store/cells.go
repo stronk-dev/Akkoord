@@ -29,7 +29,7 @@ type cellBoundary interface {
 	busyDays(ctx context.Context, band int64, from, to string) ([]busyDay, error)
 	linkedBands(ctx context.Context, band int64) ([]int64, error)
 	freeOn(ctx context.Context, acct int64, day, part string) bool
-	bandAgenda(ctx context.Context, acct int64, from, to string) ([]MyEvent, error)
+	bandAgenda(ctx context.Context, acct int64, from, to, today string) ([]MyEvent, error)
 	Notices(ctx context.Context, member Member) ([]Notice, error)
 	seenAccountNotices(ctx context.Context, acct int64, ids []int64) error
 	otherDrills(ctx context.Context, acct, exclude, since int64) ([]PracticeEntry, error)

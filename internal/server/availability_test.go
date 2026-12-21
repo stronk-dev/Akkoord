@@ -386,3 +386,80 @@ func TestAutoAnswersIgnoreAanhangBands(t *testing.T) {
 		t.Fatalf("as aanhang in De Wolven: %+v", a)
 	}
 }
+
+func TestOpenAgendaAcrossBands(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	a, _ := st.CreateWorkspace(ctx, "De Wolven")
+	b, _ := st.CreateWorkspace(ctx, "Koperkapel")
+	wa, wb := slugOf(t, st, a), slugOf(t, st, b)
+	alice := joined(t, ts, st, a, "Anna")
+	ben := joined(t, ts, st, b, "Ben")
+	if code := joinWith(t, alice, st, b, "Anna"); code != 200 {
+		t.Fatalf("join: %d", code)
+	}
+	second := meIDin(alice, wb)
+	const day = "2027-03-01"
+	makeEvent := func(c *client, slug, d, part, start string) store.Event {
+		t.Helper()
+		var e store.Event
+		if code := c.do("POST", "/api/b/"+slug+"/planner/events", map[string]any{"day": d, "part": part, "kind": "optreden", "start": start, "place": "Oefenhok", "state": "bevestigd"}, &e); code != 201 {
+			t.Fatalf("event %s %s: %d", slug, d, code)
+		}
+		return e
+	}
+	makeEvent(alice, wa, day, "avond", "21:00")
+	evening := makeEvent(alice, wa, day, "avond", "19:00")
+	afternoon := makeEvent(alice, wa, day, "middag", "14:00")
+	other := makeEvent(ben, wb, day, "avond", "20:00")
+	edge := makeEvent(ben, wb, "2027-03-31", "avond", "20:00")
+	makeEvent(ben, wb, "2027-04-01", "avond", "20:00")
+	makeEvent(ben, wb, "2027-02-28", "avond", "20:00")
+	cancelled := makeEvent(ben, wb, "2027-03-14", "avond", "20:00")
+	if code := setState(t, ben, wb, &cancelled, "geschrapt"); code != 200 {
+		t.Fatalf("cancel: %d", code)
+	}
+	const path = "/api/me/agenda?open=" + day
+	expect := func(c *client, want ...store.Event) {
+		t.Helper()
+		var got []store.AgendaAsk
+		if code := c.do("GET", path, nil, &got); code != 200 || len(got) != len(want) {
+			t.Fatalf("agenda %d: %+v, want %d", code, got, len(want))
+		}
+		for i, e := range want {
+			if got[i].ID != e.ID || got[i].Slug == "" || got[i].Band == "" || got[i].Day != e.Day || got[i].Part != e.Part {
+				t.Fatalf("ask %d: %+v want %d", i, got[i], e.ID)
+			}
+		}
+	}
+	expect(alice, afternoon, evening, other, edge)
+	expect(ben, other, edge)
+	if code := alice.do("GET", "/api/me/agenda?open=2027-02-30", nil, nil); code != 400 {
+		t.Fatalf("bad date: %d", code)
+	}
+	// Hand answers are scoped to one band and day part. Automatic busy
+	// markers from the other band never answer a question on my behalf.
+	if code := alice.do("PUT", "/api/b/"+wa+"/planner/availability", map[string]any{"day": day, "part": "avond", "answer": "kan"}, nil); code != 204 {
+		t.Fatalf("answer: %d", code)
+	}
+	expect(alice, afternoon, other, edge)
+	var band struct{ Asks []store.OpenAsk }
+	if code := alice.do("GET", "/api/b/"+wa+"/planner/open?today="+day, nil, &band); code != 200 || len(band.Asks) != 1 || band.Asks[0].Event != afternoon.ID {
+		t.Fatalf("band list: %d %+v", code, band)
+	}
+	for _, tier := range []string{"invaller", "aanhang", "wacht", "lid"} {
+		if _, err := st.DB.Exec("UPDATE members SET tier=? WHERE id=?", tier, second); err != nil {
+			t.Fatal(err)
+		}
+		if tier == "invaller" || tier == "lid" {
+			expect(alice, afternoon, other, edge)
+		} else {
+			expect(alice, afternoon)
+		}
+	}
+	if _, err := st.DB.Exec("UPDATE members SET removed_at=unixepoch() WHERE id=?", second); err != nil {
+		t.Fatal(err)
+	}
+	expect(alice, afternoon)
+	expect(ben, other, edge)
+}

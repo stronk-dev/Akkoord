@@ -1,7 +1,7 @@
-import { commitmentLabel, commitmentPath, type Commitment } from './destinations.ts';
+import { agendaAnswerPath, type AgendaAsk, commitmentLabel, commitmentPath, type Commitment } from './destinations.ts';
 // One person, several bands (docs/BANDS.md): the band chip in the top bar and
 // its menu, switching (a full page load into /b/{slug}/…), starting a band,
-// joining another one with a code, the read-only agenda over all bands,
+// joining another one with a code, the personal agenda over all bands,
 // linking two accounts, and copying a song to another band of yours.
 
 import { afterJoin } from './secondway.ts';
@@ -22,6 +22,14 @@ const CSS = `
 #bandBtn .bdot{min-width:16px;height:16px;border-radius:8px;background:var(--acc);color:#fff;font-size:10px;line-height:16px;text-align:center;padding:0 4px}
 .bmark{--s:22px;width:var(--s);height:var(--s);border-radius:6px;flex:none;display:inline-grid;place-items:center;background:#6b645c;color:#fff;font-size:11px;font-weight:700;object-fit:cover}
 .agFeed{margin:8px 0 12px}.agFeed summary{cursor:pointer;font-weight:600;display:flex;gap:6px;align-items:center}.agFeed textarea{width:100%;min-height:3.2em}
+#agOpen:empty{display:none}
+#agOpen{margin:12px 0}
+#agOpen summary{cursor:pointer;min-height:44px;padding-block:10px;color:var(--accent-text)}
+#agOpen .agQuestions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:6px}
+#agOpen a{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 12px;color:var(--ink);border:1px solid var(--line);border-radius:10px;background:var(--card);text-decoration:none}
+#agOpen a:hover,#agOpen a:focus-visible{border-color:var(--accent-text)}
+#agOpen a>span{display:grid;min-width:0;overflow-wrap:anywhere}
+#agOpen a>.ic{margin-left:auto;color:var(--accent-text);flex:none}
 .agList{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .agList li{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--card)}
 .agList .agd{font-variant-numeric:tabular-nums;min-width:92px;font-weight:600}
@@ -179,7 +187,7 @@ addEventListener('keydown', e => {
   if (b.slug !== band()) switchTo(b.slug);
 });
 
-// ---------- Ik → Agenda: all my bands, read only ----------
+// ---------- Ik → Agenda: all my bands ----------
 type MyEvent = Commitment;
 const bookingKey = (e: MyEvent) => e.slug || e.source + ':' + (e.request || e.id);
 /** What a booking does to your answer in your other bands (docs/BANDS.md §13). */
@@ -188,13 +196,28 @@ const parts = (): Record<string, string> => ({ ochtend: t('agenda.morning'), mid
 const states = (): Record<string, string> => ({ voorstel: t('agenda.proposal'), optie: t('agenda.option'), bevestigd: t('agenda.confirmed'), geschrapt: t('agenda.cancelled') });
 const effects = (): Record<string, string> => ({ 'kan niet': t('agenda.fxNo'), misschien: t('agenda.fxMaybe') });
 
+async function agendaQuestions(host: HTMLElement, today: string) {
+  const r = await api<AgendaAsk[]>('GET', '/api/me/agenda?open=' + today, undefined, true);
+  if (!r.ok) { host.textContent = t('agenda.asksHead') + ' ' + t('agenda.loadFailed'); return }
+  if (!r.j.length) return;
+  const labels = parts();
+  const links = r.j.map(e => {
+    const day = new Date(e.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
+    const kind = e.kind === 'optreden' ? t('agenda.gig') : e.kind === 'repetitie' ? t('agenda.rehearsal') : e.kind;
+    return `<a data-band-link data-askday="${e.day}" href="${esc(agendaAnswerPath(e))}"><span><strong>${esc(e.band)}</strong><span class="small">${esc([day, labels[e.part], e.start, kind].filter(Boolean).join(' · '))}</span></span>${icon('right')}</a>`;
+  });
+  const more = links.length > 4 ? `<details><summary>${t('agenda.asksMore', { n: links.length - 4 })}</summary><div class="agQuestions">${links.slice(4).join('')}</div></details>` : '';
+  host.innerHTML = `<h3 class="agwh">${icon('open')} ${t('agenda.asksHead')}</h3><nav aria-label="${esc(t('agenda.asksLabel'))}"><div class="agQuestions">${links.slice(0, 4).join('')}</div>${more}</nav>`;
+}
+
 export async function showAgenda(root: HTMLElement) {
   style();
   const from = new Date(), to = new Date(); to.setDate(to.getDate() + 90);
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  root.innerHTML = `<h2>${t('agenda.mine')}</h2><p class="small">${t('agenda.mineIntro')}</p>
+  root.innerHTML = `<h2>${t('agenda.mine')}</h2><div id="agOpen"></div><p class="small">${t('agenda.mineIntro')}</p>
     <p class="small agHow">${icon('auto')} ${t('agenda.mineHow')}</p>
     <details id="agFeed" class="agFeed"><summary>${icon('calendar')} Abonneren in je agenda-app</summary><div id="agFeedB" class="small">${t('common.loading')}</div></details><div id="agBody" class="small">${t('common.loading')}</div>`;
+  void agendaQuestions(root.querySelector<HTMLElement>('#agOpen')!, iso(from));
   feedPanel(root.querySelector<HTMLDetailsElement>('#agFeed')!);
   const r = await api<MyEvent[]>('GET', `/api/me/agenda?from=${iso(from)}&to=${iso(to)}`);
   const body = root.querySelector('#agBody')!;

@@ -15,6 +15,17 @@ export interface Commitment {
   /** A voorstel or optie whose day part you have not answered yet. */
   waits?: boolean;
 }
+export type AgendaAsk = Pick<Commitment, 'id' | 'day' | 'part' | 'kind' | 'start' | 'band' | 'slug'>;
+export function agendaAnswerPath(e: AgendaAsk) {
+  return '/b/' + e.slug + eventPath(e.day, e.id) + '&antwoord=' + e.part + '&van=mijnagenda';
+}
+/** A personal round may start anywhere. Keep going that day, even in
+ *  another band, then wrap to any earlier questions still unanswered. */
+export function nextAgendaAsk(asks: AgendaAsk[], current: Pick<AgendaAsk, 'day' | 'part' | 'slug' | 'start'>) {
+  const others = asks.filter(e => e.day !== current.day || e.part !== current.part || e.slug !== current.slug);
+  return others.find(e => e.day > current.day || (e.day === current.day && (e.part === current.part
+    ? (e.start ?? '') >= (current.start ?? '') : current.part === 'middag'))) ?? others[0];
+}
 export function commitmentPath(e: Commitment) {
   if (e.source === 'scene') return '/scene/' + e.id;
   if (e.source === 'invaller') return '/scene?vraag=' + e.request;

@@ -320,6 +320,22 @@ func (s *server) plannerUnseen(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 }
 
+// myAgendaOpen belongs to /api/me/agenda only. A band's own planner and
+// badge never receive the names or appointments of the other bands.
+func (s *server) myAgendaOpen(w http.ResponseWriter, r *http.Request) {
+	today := r.URL.Query().Get("open")
+	if !validDay(today) {
+		writeErr(w, http.StatusBadRequest, "bad today")
+		return
+	}
+	asks, err := s.st.MyOpenAgenda(r.Context(), member(r).Account, today)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, asks)
+}
+
 // plannerOpen: the day parts that still need my answer (store.OpenAsks) and
 // how many (the bar badge: only what needs you, never changes since a visit;
 // Komend's line "Nog jouw antwoord" and the day sheet's Volgende). The client sends its own

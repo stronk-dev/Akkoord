@@ -1156,6 +1156,7 @@
   "agenda.noSet": "Noch keine Setlist",
   "agenda.youAnswered": "Du: {answer}",
   "agenda.yourAnswer": "Deine Antwort fehlt noch",
+  "agenda.nextAsk": "Weiter",
   "agenda.asksHead": "Noch zu beantworten:",
   "agenda.asksMore": "und noch {n}",
   "agenda.asksLabel": "Termine, für die deine Antwort noch fehlt",

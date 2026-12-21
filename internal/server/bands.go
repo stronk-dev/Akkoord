@@ -221,6 +221,10 @@ var isoDay = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
 // myAgenda: the events of all my bands (read only, only for me).
 func (s *server) myAgenda(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Has("open") {
+		s.myAgendaOpen(w, r)
+		return
+	}
 	from, to := r.URL.Query().Get("from"), r.URL.Query().Get("to")
 	if !isoDay.MatchString(from) || !isoDay.MatchString(to) || to < from {
 		writeErr(w, http.StatusBadRequest, "from and to: YYYY-MM-DD")
