@@ -1667,3 +1667,7 @@ internal/db/migrations/0167_release_info.sql release publicrelease muzikantpagin
 internal/db/migrations/0171_release_recs.sql luisteren volgen trust reach
 internal/store/recs.go             luisteren volgen trust reach
 web/src/app/recommend.ts           luisteren volgen trust reach
+internal/db/migrations/0172_release_comments.sql release kanaal trust reach
+internal/store/releasecomments.go   release kanaal trust reach
+internal/server/releasecomments.go  release kanaal trust reach
+web/src/app/releasecomments.ts      release kanaal trust reach

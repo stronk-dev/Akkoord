@@ -824,6 +824,9 @@ export const JOURNEYS = c => {
       home: 'Scene → Voor jou', steps: [nav('scene')], goal: '#scCalls .fyrow, #scWeek a' }),
     J('lid-luisteren', 'lid', 'daily', 'phone', 'Hear the latest music from people I follow', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:2, home:'Scene → Voor jou → Nieuw van wie je volgt',
       prep:c.listenFollow?.(true), steps:[nav('scene'),tap('#scMusic [data-play-release]')], goal:'#recNow .np-links a[href*="/r/"]' }),
+    J('lid-tijdreactie', 'lid', 'monthly', 'phone', 'Pick a moment on a followed musician’s waveform and comment under my name', {
+      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, act:true, home:'Scene → Voor jou → recent release → choose a moment on the waveform → comment',
+      prep:c.listenFollow?.(true), steps:[nav('scene'),tap(`#scMusic [data-release="${c.listeningRelease}"] a.lslink`),tap('.relScrub input')], goal:'#releaseComments form:not([hidden]) textarea' }),
     J('lid-aanraden', 'lid', 'monthly', 'phone', 'Recommend a recent track to our followers as the band', {
       moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, act:true, home:'Scene → Voor jou → Nieuw van wie je volgt → Aanraden → confirm the name',
       prep:c.listenFollow?.(true), steps:[nav('scene'),tap(`#scMusic [data-release="${c.listeningRelease}"] [data-ls-options]`),tap(`#scMusic [data-recommend="${c.listeningRelease}"]`)], goal:'#recDlg[open] [type=submit]' }),

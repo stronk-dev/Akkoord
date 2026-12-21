@@ -167,6 +167,7 @@ var homeRoutes = []string{
 	// person (store.ReleaseVisible decides per account: aanhang of the band
 	// see its aanhang releases, everyone else signed in its scene releases).
 	"GET /api/scene/luisteren", "PUT /api/releases/{id}/credit", "PUT /api/releases/{id}/save", "PUT /api/releases/{id}/recommend", "DELETE /api/releases/{id}/recommend/{rec}",
+	"GET /api/releases/{id}/comments", "POST /api/releases/{id}/comments", "PUT /api/releases/{id}/comments/{msg}", "DELETE /api/releases/{id}/comments/{msg}",
 	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/cover",
 	"GET /api/releases/{id}/download",
 	// A band's channel (posts.go): reading a post as the person. Replying
@@ -216,6 +217,7 @@ var aanhangRoutes = []string{
 	// Releases and publisher channels: what the
 	// release rule admits; a reply goes through POST /api/convs/{id}/messages.
 	"GET /api/scene/luisteren", "PUT /api/releases/{id}/credit", "PUT /api/releases/{id}/save", "PUT /api/releases/{id}/recommend", "DELETE /api/releases/{id}/recommend/{rec}",
+	"GET /api/releases/{id}/comments", "POST /api/releases/{id}/comments", "PUT /api/releases/{id}/comments/{msg}", "DELETE /api/releases/{id}/comments/{msg}",
 	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/cover",
 	"GET /api/releases/{id}/download", "GET /api/posts/{id}",
 	// The scene (social.go): the hub agenda, Volgen, an event page trimmed to

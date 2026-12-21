@@ -625,7 +625,7 @@ async function fixture() {
   // One real, playable release outside the listener's band. Set follows
   // before each trip so following from the player remains repeatable.
   let listeningCard = 0, listeningRelease = 0;
-  if (!ONLY.length || ONLY.some(id => ['lid-luisteren', 'lid-aanraden', 'aan-luisteren-bus', 'nieuw-ontdekken'].includes(id))) {
+  if (!ONLY.length || ONLY.some(id => ['lid-luisteren', 'lid-tijdreactie', 'lid-aanraden', 'aan-luisteren-bus', 'nieuw-ontdekken'].includes(id))) {
     listeningCard = (await must(M, 'GET', '/api/me/muzikantkaart')).card.id;
     const upload = await M.ev(`${MAKE_WAV}
       const headers={'X-Akkoord':'1','Content-Type':'application/json'};
@@ -633,7 +633,7 @@ async function fixture() {
       await fetch('/api/me/opnames/'+x.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
       return x.id`);
     await must(M, 'POST', '/api/me/opnames/'+upload+'/complete', { duration:12 });
-    listeningRelease = (await must(M, 'POST', '/api/me/releases', { recording:upload, title:'De heuvel', own_work:true, audience:'scene' })).id;
+    listeningRelease = (await must(M, 'POST', '/api/me/releases', { recording:upload, title:'De heuvel', own_work:true, audience:'scene', replies:'on' })).id;
   }
   const listenFollow = on => p => must(p, 'PUT', '/api/muzikanten/'+listeningCard+'/follow', { on });
   await park('Marit');

@@ -15,6 +15,7 @@
 import { $, api, esc, toast, arm, bp, may } from './core.ts';
 import { answerCredit, bindChannel, readDetails, releaseInfo, shareRelease, suggestions, type Credit, type ExternalLink } from './releaseinfo.ts';
 import { icon } from './icons.ts';
+import { releaseWave, bindDiscussion, discussionHtml } from './releasecomments.ts';
 import { previewHtml } from './preview.ts';
 import { recommend, recButton, recLines, type RecOwner, type Recommendation } from './recommend.ts';
 import { reportButton } from './report.ts';
@@ -25,6 +26,7 @@ import { lastWeeks, playsLine, summary, type BandNumbers } from './cijfers.ts';
 
 export const releaseKinds = { demo: 'Demo', live: 'Live', studio: 'Studio' } as const;
 export interface Release {
+  comment_mode?: 'on' | 'aanhang';
   recommendable?: boolean; rec_owners?: RecOwner[]; recs?: Recommendation[];
   credits?: Credit[]; links?: ExternalLink[]; wave?: string; cover_only?: boolean;
   kind?: keyof typeof releaseKinds | ''; saved?: boolean;
@@ -67,6 +69,25 @@ const CSS = `
 #relRights[hidden]{display:none}
 #relPage section h3{margin:8px 0}
 #relPage .relwave{color:var(--accent-text);display:block}
+.relTimeline{display:grid;gap:6px;--pos:0%}
+.relPins,.relScrub{height:44px;position:relative}
+.relPins button{position:absolute;top:0;transform:translateX(-50%);width:44px;display:grid;place-items:center}
+.relScrub{height:56px;background:var(--bg);border-radius:8px;overflow:hidden}
+.relScrub:focus-within{outline:2px solid var(--accent-text);outline-offset:2px}
+.relScrub svg{height:100%;opacity:.78}
+.relScrub input{position:absolute;inset:0;width:100%;height:100%;background:transparent;appearance:none;border:0;padding:0;cursor:pointer;margin:0}
+.relScrub input::-webkit-slider-thumb{appearance:none;width:12px;height:12px;background:var(--ink);border-radius:50%}
+.relScrub input::-moz-range-thumb{width:12px;height:12px;background:var(--ink);border:0;border-radius:50%}
+.relScrub input::-moz-range-track{background:transparent}
+.relScrub i,.relScrub em{position:absolute;pointer-events:none;top:0;bottom:0;left:var(--pos);width:3px;background:var(--ink)}
+.relScrub em{width:3px;bottom:auto;height:14px;background:var(--accent-text)}
+#releaseComments{display:grid;gap:10px;border-top:1px solid var(--line);margin-top:8px;overflow-wrap:anywhere}
+#releaseComments form{display:grid;gap:8px}
+#releaseComments textarea{width:100%;font-size:16px;resize:vertical}
+#releaseComments article{padding:10px 0;border-top:1px solid var(--line);display:grid;gap:6px}
+#releaseComments article p{margin:0;white-space:pre-wrap}
+#releaseComments article:focus{outline:2px solid var(--accent-text);outline-offset:2px}
+#releaseComments button{white-space:normal}
 
 #relPublicWarn{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:6px 0 0;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--accent,#ff744e) 14%,transparent)}
 #relPublicWarn[hidden]{display:none}
@@ -145,6 +166,9 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
       ${options}
       <label class="check"><input type="checkbox" name="own"${own ? ' checked' : ''}> <span>${person ? 'Ik heb de muziek en opname zelf gemaakt' : 'Eigen werk: de band maakte dit zelf'}<span class="small" id="relCoverNote"></span></span></label>
       <label class="check"><input type="checkbox" name="down"${rel?.allow_download ? ' checked' : ''}> <span>Downloaden toestaan<span class="small">Alleen voor eigen werk. Standaard uit.</span></span></label>
+      <label class="dlgf"><span>Reacties op de opname</span>
+        <select name="replies">${[['on','Ingelogde luisteraars'], ...(person ? [] : [['aanhang','Band en aanhang']]), ['off','Uit']].map(([value,label]) => `<option value="${value}"${(rel?.replies ?? (person ? 'off' : 'on')) === value ? ' selected' : ''}>${label}</option>`).join('')}</select>
+        <span class="small">Alleen voor wie de uitgave mag horen. Reacties staan nooit op de openbare pagina.</span></label>
       ${rel ? '' : `<label class="check"><input type="checkbox" name="announce" checked> <span>Aankondigen op het kanaal<span class="small">${person ? 'Je volgers krijgen één melding. Je kunt reacties aanzetten bij het bericht.' : 'Een bericht van de band met een link naar de uitgave, voor hetzelfde publiek. Reageren kan, tenzij jullie dat uitzetten.'}</span></span></label>`}
       ${take.newCard ? `<p>Je maakt een Muzikantkaart met de naam <b>${esc(take.newCard)}</b>. Mensen met een account kunnen je kaart en deze uitgave zien.</p>` : ''}
       <div class="dlga"><button type="button" data-rel="no">Annuleren</button><button class="pri" id="relSave">${take.newCard ? 'Kaart aanzetten en uitbrengen' : rel ? 'Bewaren' : 'Uitbrengen'}</button></div></form>`;
@@ -203,7 +227,7 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
         return;
       }
       const body: Record<string, unknown> = {
-        ...readDetails(f), rights: el('rights').checked,
+        ...readDetails(f), rights: el('rights').checked, replies: el<HTMLSelectElement>('replies').value,
         title: el('title').value.trim(), kind: el<HTMLSelectElement>('kind').value, note: el<HTMLTextAreaElement>('note').value, day: el('day').value,
         audience: f.querySelector<HTMLInputElement>('[name=aud]:checked')?.value ?? 'aanhang',
         own_work: el('own').checked, download: el('down').checked,
@@ -269,6 +293,7 @@ export async function showRelease(main: HTMLElement, band: number, id: number, c
         <h2 id="relTitle">${esc(x.title)}</h2>
         <p class="small"><a href="${backTo}">${esc(x.band_name)}</a> · ${esc(longDay(x.day))}${x.kind ? ' · ' + releaseKinds[x.kind] : ''} · ${icon('eye')} ${esc(AUD[x.audience])}${x.updated ? ' · <span class="rbadge" id="relUpdated" data-tip="De band heeft de take sindsdien opnieuw geknipt">Bijgewerkt</span>' : ''}</p>
         ${x.audio ? previewHtml(bp(x.audio), x.title, x.band_name, x.duration ?? 0, true) : ''}
+        ${releaseWave(x)}
         ${releaseInfo(x)}
         ${x.public_url ? `<p class="small" id="relPublic">${icon('globe')} Openbaar: <a href="${esc(x.public_url)}" target="_blank" rel="noopener">${esc(location.origin + x.public_url)}</a></p>` : ''}
         <p class="row">${x.download ? `<a class="btn sm" href="${esc(bp(x.download))}" download>${icon('download')} Downloaden</a>` : ''}
@@ -278,9 +303,11 @@ export async function showRelease(main: HTMLElement, band: number, id: number, c
           ${x.mine ? `<a class="btn sm" href="${card ? '/ik/muzikantkaart#mkChannel' : '/band/bandpagina#uitgaven'}">${icon('pencil')} Bewerken of intrekken</a>` : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</p>
         ${recLines(x, true)}
         ${x.post ? `<a class="btn" href="${esc(x.post)}">${icon('chat')} Bericht en reacties</a>` : ''}
+        ${discussionHtml(x)}
       </div>
     </div>`;
   main.querySelector<HTMLButtonElement>('[data-rel-share]')!.onclick = () => shareRelease(x);
+  bindDiscussion(main, x);
   const tip = main.querySelector<HTMLButtonElement>('[data-recommend]');
   if (tip) tip.onclick = () => recommend(x, () => { if (main.contains(tip)) void showRelease(main, band, id, card) });
   const ownCredit = x.credits?.find(c => c.request);
