@@ -6,7 +6,7 @@
 // once, waarschijnlijk ones per song; each song gets one source-only
 // revision on the base it was read at. A song changed meanwhile is skipped
 // and reported, never overwritten. YouTube stays on the song's own card.
-import { $, api, esc, full, app } from './core.ts';
+import { formDialog, $, api, esc, full, app } from './core.ts';
 import { icon } from './icons.ts';
 import { lookupStatus, type LookupStatus } from './bronnen.ts';
 import { fmtClock, parseSong, type Song } from '../song/parse.ts';
@@ -65,7 +65,7 @@ export async function openBulkSources(o: { title: string; ids: number[]; onSaved
   if (!app.me || !full() || document.getElementById('bulkSources')) return;
   if (!document.getElementById('bulkCss')) document.head.insertAdjacentHTML('beforeend', `<style id="bulkCss">${CSS}</style>`);
   const ids = [...new Set(o.ids)].filter(id => id > 0);
-  const dialog = document.createElement('dialog');
+  const { dialog, show: showForm } = formDialog('panel');
   dialog.id = 'bulkSources';
   dialog.setAttribute('aria-labelledby', 'bsTitle');
   dialog.innerHTML = `<div class="imWrap">
@@ -73,7 +73,7 @@ export async function openBulkSources(o: { title: string; ids: number[]; onSaved
     <p class="small" id="bsWhat">${esc(o.title)} · ${ids.length} ${ids.length === 1 ? 'liedje' : 'liedjes'}</p>
     <div id="bsBody"><p class="small" role="status">Liedjes laden…</p></div></div>`;
   document.body.append(dialog);
-  dialog.showModal();
+  showForm({head:dialog.querySelector<HTMLElement>('.row')!});
   let rows: Row[] = [], status: LookupStatus | null = null, running = false, stop = false, note = '', started = false;
   const chosen = new Set<BulkService>();
   let saved = false;

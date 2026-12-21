@@ -1,6 +1,6 @@
 // Pass references only. The server validates visibility, produces the scat
 // rendition and checks membership again when the card is opened.
-import { api, esc, actToast, toast, nav, full, app, owner } from './core.ts';
+import { formDialog, api, esc, actToast, toast, nav, full, app, owner } from './core.ts';
 import { icon } from './icons.ts';
 
 type SharedKind = 'recording'|'song'|'setlist';
@@ -39,7 +39,7 @@ export async function shareCard(anchor: HTMLElement, kind: SharedKind, id:number
     actToast('Er is nog geen gedeelde ruimte met een actief kanaal.', [{ label: 'Ruimte maken', run: () => nav(create) }], 15000);
     return;
   }
-  const d = document.createElement('dialog');
+  const { dialog: d, show: showForm } = formDialog('ask');
   d.id = 'rXshare'; d.className = 'dlg';
   d.innerHTML = `<form method="dialog" class="rReviewBody"><h2>${icon('space')} ${esc(title || label)} delen met andere band</h2>
     ${meta}
@@ -59,5 +59,5 @@ export async function shareCard(anchor: HTMLElement, kind: SharedKind, id:number
     else toast('Delen lukte niet. Controleer de rechten en de ruimte.',5000,'shake');
   };
 
-  d.showModal();
+  showForm();
 }

@@ -7,7 +7,7 @@
 // niet uit, the tally, who has not reacted yet and the conversation. The
 // status is the decision: Naar Uitzoeken, or Niet meer.
 
-import { api, esc, app, toast, nav, may, arm, uid } from './core.ts';
+import { formDialog, api, esc, app, toast, nav, may, arm, uid } from './core.ts';
 import { icon } from './icons.ts';
 import { avatar } from './avatar.ts';
 import { ago } from './quorum.ts';
@@ -29,7 +29,7 @@ export function proposeSong(pre: Proposal = {}): Promise<number | null> {
   if (!may('beheer')) { toast('Alleen leden stellen liedjes voor aan de band.', 5000); return Promise.resolve(null) }
   const back = document.activeElement as HTMLElement | null;
   return new Promise(resolve => {
-    const d = document.createElement('dialog'), id = 'dlg' + uid();
+    const { dialog: d, show: showForm } = formDialog('ask'), id = 'dlg' + uid();
     d.className = 'dlg kzdlg'; d.setAttribute('aria-labelledby', id);
     d.innerHTML = `<form><h2 id="${id}">${icon('bulb')}<span>Liedje voorstellen</span></h2>
       <p class="small">Het komt als <b>Suggestie</b> in Liedjes. De band luistert, reageert en kiest.</p>
@@ -58,7 +58,7 @@ export function proposeSong(pre: Proposal = {}): Promise<number | null> {
       refreshTalk();
       if (r.j.song) nav(`/liedjes/${r.j.song}`);
     };
-    d.showModal();
+    showForm();
     const first = f.querySelector<HTMLInputElement>(pre.title ? (pre.link ? 'textarea' : '[name=link]') : '[name=title]');
     first?.focus();
   });

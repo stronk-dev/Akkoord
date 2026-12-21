@@ -2,7 +2,7 @@
 // chosen before the first render, changed under Ik → Instellingen → Taal (and
 // on the landing page), with "Vertaling verbeteren" for the machine
 // translations (a suggestion to the server's admin, like Probleem melden).
-import { $, api, app, esc, settings, setSetting, toast } from './core.ts';
+import { formDialog, $, api, app, esc, settings, setSetting, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { t, lang, negotiate, loadLanguage, LANGS, LANG_NAME, MACHINE, type Dict, type Lang } from './i18n.ts';
 import { redactedRoute } from './datarights.ts';
@@ -65,7 +65,7 @@ export function wireLanguage(root: HTMLElement) {
 /** "Vertaling verbeteren": where, what it says, what it should say. Goes to the admin as a problem report. */
 export function improveTranslation() {
   if (!app.me) { toast(t('lang.signInFirst')); return }
-  const d = document.createElement('dialog');
+  const { dialog: d, show: showForm } = formDialog('ask');
   d.className = 'dlg'; d.id = 'langDlg'; d.setAttribute('aria-labelledby', 'langDlgH');
   d.innerHTML = `<form method="dialog"><h2 id="langDlgH">${icon('pencil')}<span>${esc(t('lang.improveH'))} · ${esc(LANG_NAME[lang()])}</span></h2>
     <p class="small">${esc(t('lang.improveNote'))}</p>
@@ -87,6 +87,6 @@ export function improveTranslation() {
     end();
     toast(t('lang.sent'), 5000, 'nod');
   };
-  d.showModal();
+  showForm();
   $('langWhere').focus();
 }

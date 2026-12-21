@@ -2,7 +2,7 @@
 
 Status (Dec 2026): **phase 2 built** — vormen, bronnen, the trainer with three
 drills on any bron, personal collecties, *Bewaar als collectie*, the entry
-points and collectie → songs coverage (§3–§7). The band leader's decisions are
+points (§3–§7). The band leader's decisions are
 in §8. *Gebruik in liedje* is not decided: §9 is the ideation for it. §1–§2 describe
 the app as it was before this work.
 
@@ -106,7 +106,7 @@ Bron (source)   anything that yields vormen, wissels and reeksen, with counts:
 
 Code: `web/src/music/vorm.ts` (keys), `web/src/music/bron.ts` (`songBron`,
 `collectieBron`, `mergeBronnen`, `gigSong`, `mixWalk`, `rememberedTempo`,
-`oldShapes`, `coverage`), pure with Node tests (`bron.test.ts`). Derived
+`oldShapes`), pure with Node tests (`bron.test.ts`). Derived
 bronnen are computed in the browser from the parsed song and never written
 back. A chord whose grip is unknown counts by name.
 
@@ -136,14 +136,8 @@ the browser by resolving the song as it is now (`oldShapes`).
 - *Song → set*: every song, section, setlist and the next gig *is* a bron.
   *Bewaar als collectie* makes a personal snapshot ("Grepen uit Havenlicht",
   the grips in order of first use, provenance kept in `source_json`).
-- *Set → songs*: Grepen → collectie → *Liedjes* lists every band song's
-  **coverage by this collectie**: the share of its chord occurrences (play
-  order, my instrument's grips) whose vorm is in the collectie. *Speelbaar*
-  (100%), *Bijna* (one or two chords missing, named), *Deels* (the rest that
-  share at least one chord). A chord with the same name but another grip
-  counts as missing. "Klaar om te leren" (from measured mastery) is dropped
-  with the mastery itself.
-- *Set → song sheet*: not decided, see §9.
+- *Set → song sheet*: the collection shows only its grips. *Waar zit deze
+  reeks?* looks for a particular sequence on request (`9).
 
 ## 4. Who sees what
 
@@ -167,8 +161,8 @@ the browser by resolving the song as it is now (`oldShapes`).
 - **Setlist**: *Oefenen* → `/oefenen?bron=setlist:N`, with each song's gig
   transpose and capo ("Eén liedje getransponeerd of met capo, zoals op het
   optreden.").
-- **Grepen → Collecties**: *Oefenen* → `/oefenen?bron=coll:<id>`; *Liedjes*
-  (coverage, in the inspector); *Waar zit deze reeks?* and *Nieuw liedje*
+- **Grepen → Collecties**: *Oefenen* → `/oefenen?bron=coll:<id>`.
+  *Waar zit deze reeks?* and *Nieuw liedje*
   (§9 B and C); a line says whether it is yours or the band's.
 - **Trainer on a collectie**: *Waar zit deze reeks?* (same panel as Grepen).
 - **Section context menu**: *Grepen uit collectie…* (§9 B for one section).
@@ -196,12 +190,12 @@ the browser by resolving the song as it is now (`oldShapes`).
   personal: false}` shares; lists carry `personal`. `POST
   /api/practice/drills {song?, sheet?, section, kind, change, shapes, bpm,
   seconds}`; `GET /api/practice` drills carry `sheet`, `kind`, `shapes`.
-- Offline: bronnen, coverage and tempo memory are computed from cached songs
+- Offline: bronnen and tempo memory are computed from cached songs
   and the practice GET; drills queue offline as before.
 
 ## 7. Hard rules, checked
 
-- **No lyrics leak.** Bronnen, collecties, coverage and drills carry chord
+- **No lyrics leak.** Bronnen, collecties and drills carry chord
   names, shapes, section and song titles only. A snapshot stores grips; its
   share link sends name + grips as before.
 - **Plain text stays the source of truth.** Derived sets are computed at

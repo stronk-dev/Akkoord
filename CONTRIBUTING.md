@@ -106,3 +106,14 @@ The hosted test job checks vet and unit tests at the exact event commit. Review 
 ### Repository settings for maintainers
 
 Require review and the hosted test on master. Require an independent maintainer for deployment, workflow and release changes. Restrict creation of version tags to publishers and prohibit tag updates and deletions. The operator configures these protections separately. A commit ID or a sign-off trailer alone cannot prove independent approval. Publishers need no access to the application host.
+
+### Local release proof
+
+Use a clean checkout of the reviewed annotated tag on a build host with Go, Node and tar. The draft must be a new directory outside the checkout. Supply a reviewed JSON file with integer schemaBefore, schemaAfter and minimumUpdater, an images object with full and slim OCI index digests (sha256 followed by a colon and 64 hex digits), and a models array of SHA-256 hex digests for separately verified weights. Review any change to that list and its processing cost before approving the manifest.
+
+    make release-package DRAFT="$dir" TAG="$tag" REVIEWED_SHA="$sha" COMPATIBILITY="$json"
+    make release-verify DRAFT="$dir" TAG="$tag" REVIEWED_SHA="$sha" MANIFEST_SHA256="$approved"
+
+Build once per Linux architecture (amd64 and arm64). Each package contains the app, both service templates and the role guide. Processing and storage use the same executable in machine mode. Keep the two packages, the developer section for this tag, the reviewed Dutch news feed, SHA256SUMS and manifest.json together. Check the printed manifest digest through the independent review channel against the build provenance, image digests, dependency lock, schema and worker protocols. Verify a downloaded copy against that approved digest. A digest supplied only by the download site gives no independent assurance.
+
+These commands have no publishing credentials. The local alias plan models an operator holding the publication lock after verifying the complete immutable release. It accepts a newer published calendar tag and refuses drafts, branch builds, late versions and retries. The existing registry workflow is separate. This rehearsal does not enable automated publication or installation.

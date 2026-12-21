@@ -15,6 +15,6 @@ export async function newTab(p) {
 }
 export async function partChoice(p,label) {
   if(await p.ev("return document.getElementById('edFold').offsetWidth>0")) await p.click('#edFold');
-  else {await p.click('#edMore');await chooseEditorItem(p,'Partijen')}
+  else await p.click('#edMore');
   await chooseEditorItem(p,label);
 }

@@ -5,13 +5,14 @@
 // in the plan's description. Lids only (the routes are lid-only).
 
 import { esc, api, toast, arm } from './core.ts';
+import { t as planText } from './i18n.ts';
 import { icon } from './icons.ts';
 
 type Parts = 'auto' | 'request' | 'off';
 interface Offer { key: string; label: string; description?: string }
 interface Request { id: number; plan: string; plan_label: string; note: string; state: 'open' | 'approved' | 'rejected' | 'withdrawn'; by: string; created: number; decided_at?: number; decision_note?: string }
 export interface BandPlan {
-  plan: Offer; until?: number; grace_until?: number; fallback: string;
+  plan: Offer; until?: number; grace_until?: number; fallback: string; fallback_label: string;
   status: { state: string; reason?: string };
   members: number; max_members: number; storage: number; storage_max: number; media: number; media_max: number;
   features: { parts: Parts; video: boolean; alignment: boolean; live: boolean };
@@ -78,10 +79,9 @@ function period(p: BandPlan) {
   if (!p.until) return '';
   const grace = p.status.state === 'grace' && p.status.reason === 'plan';
   const back = p.grace_until ? lastDay(p.grace_until + 1) : '';
-  return `<p class="bplnote" data-period>${icon(grace ? 'warn' : 'calendar')} ${grace
-    ? `Het plan liep tot en met ${lastDay(p.until)}. Alles werkt nog. Vanaf ${back} gaat de band terug naar Basis, tenzij de beheerder het plan verlengt.`
-    : `Dit plan loopt tot en met ${lastDay(p.until)}. Daarna werkt alles nog even. Vanaf ${back} gaat de band terug naar Basis, tenzij de beheerder het plan verlengt.`}
-    Er gaat niets verloren: wat jullie hebben blijft, afspelen en alles downloaden blijft werken. Alleen nieuwe extra’s stoppen.</p>`;
+  const period = planText(grace ? 'plans.expired' : 'plans.ends', {date:lastDay(p.until)});
+  const next = p.plan.key === p.fallback ? '' : planText('plans.back',{date:back,plan:p.fallback_label});
+  return `<p class="bplnote" data-period>${icon(grace ? 'warn' : 'calendar')} ${esc(period)} ${esc(next)} ${esc(planText('plans.stays'))}</p>`;
 }
 
 function request(p: BandPlan) {

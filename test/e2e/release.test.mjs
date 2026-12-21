@@ -1,6 +1,7 @@
 // make release's README image decision (deploy/release.sh --shots-plan) in a
 // throwaway repository: refresh only when a gallery input changed since the
 // last commit that touched docs/img, and never with RELEASE_SHOTS=0.
+import { prepare, verify, aliasPlan } from '../../deploy/package.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
@@ -94,6 +95,16 @@ test('reviewed release keeps one immutable tag when two maintainers race', async
   copyFileSync(script,join(a,'deploy/release.sh'));
   writeFileSync(join(a,'Makefile'),'.PHONY: test\ntest:\n\t@test "$$BROKEN" != 1\n');
   writeFileSync(join(a,'docs/CHANGELOG.md'),'## Onuitgebracht\n\n- A rehearsal view\n');
+  for (const [file,body] of Object.entries({
+    'internal/db/migrations/0003_room.sql':'SELECT 1;',
+    'internal/version/version.go':'const ComputeProtocol = "v1"\nconst StorageProtocol = "v2"\nconst JobsProtocol = "v3"',
+    'internal/machine/link.go':'const LinkProtocol = 1',
+    'web/changelog.json':'[{"id":"demo","title":"Samen oefenen"}]',
+    'deploy/akkoord.service.in':'app','deploy/machine/akkoord-machine.service.in':'machine',
+    'deploy/ROLES.md':'app, compute, storage','go.sum':'dependency lock'
+  })){
+    mkdirSync(dirname(join(a,file)),{recursive:true});writeFileSync(join(a,file),body);git(a,'add',file);
+  }
   git(a,'add','Makefile','deploy/release.sh','docs/CHANGELOG.md');
   git(a,'commit','-qsm','A rehearsal view');
   git(a,'push','-q','origin','master');
@@ -133,4 +144,37 @@ test('reviewed release keeps one immutable tag when two maintainers race', async
     assert.match(retry.stdout,/already has/);
   }
   assert.equal(git(remote,'rev-parse',tag),published);
+
+  // Verify a fresh clone of the winning annotated tag, including all roles.
+  const reader=clone('Reader'), cwd=process.cwd();
+  try {
+    process.chdir(reader);
+    const dir=join(root,'draft');
+    const config={schemaBefore:2,schemaAfter:3,minimumUpdater:1,models:[],
+      images:{full:'sha256:'+'1'.repeat(64),slim:'sha256:'+'2'.repeat(64)}};
+    const built=[];
+    const pin=prepare(dir,tag,sha,config,(path,arch,v)=>{
+      built.push(arch);writeFileSync(path,v+' '+arch,{mode:0o755});
+    });
+    assert.deepEqual(built,['amd64','arm64']);
+    const manifest=verify(dir,tag,sha,pin);
+    for(const arch of built){
+      const path=join(dir,'akkoord-linux-'+arch+'.tar.gz');
+      assert.equal(execFileSync('tar',['-xOzf',path,'akkoord'],{encoding:'utf8'}),tag+' '+arch);
+      assert.match(execFileSync('tar',['-tzf',path],{encoding:'utf8'}),/akkoord-machine.service.in/);
+    }
+    const published={published:true,ref:'refs/tags/'+tag,current:null};
+    assert.deepEqual(aliasPlan(manifest,published),{latest:config.images.full,slim:config.images.slim});
+    for(const options of [{published:false},{ref:'refs/heads/master'},{current:tag},{current:tag+'.2'}])
+      assert.equal(aliasPlan(manifest,{...published,...options}),null);
+    const newer={...manifest,tag:tag+'.10'};
+    assert(aliasPlan(newer,{...published,ref:'refs/tags/'+newer.tag,current:tag+'.9'}));
+    assert.throws(()=>verify(dir,tag,sha,'wrong'));
+    assert.throws(()=>verify(dir,tag,start,pin));
+    assert.throws(()=>prepare(dir,tag,sha,config));
+    writeFileSync(join(dir,'developers.md'),'changed');
+    assert.throws(()=>verify(dir,tag,sha,pin),/developers.md/);
+    rmSync(join(dir,'akkoord-linux-arm64.tar.gz'));
+    assert.throws(()=>verify(dir,tag,sha,pin),/arm64/);
+  } finally { process.chdir(cwd) }
 });

@@ -1,7 +1,7 @@
 // A match or a place on the lineup is not permission to read the band.
 // Use the ordinary Invaller link, number check and second approval flow.
 // Never post a bearer link automatically or into a shared conversation.
-import { api, app, copy, esc, owner, may } from './core.ts';
+import { formDialog, api, app, copy, esc, owner, may } from './core.ts';
 import { icon } from './icons.ts';
 import { refusedText } from './badges.ts';
 import { dayAfter } from './lineuppure.ts';
@@ -14,7 +14,7 @@ const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL'
 export function offerTrial(button: HTMLElement, who: string, conv?: number, date?: ForDate) {
   if (!may('beheer') || !app.me || document.getElementById('trialInvite')) return;
   const member = owner(), band = app.me.workspace.name;
-  const d = document.createElement('dialog');
+  const { dialog: d, show: showForm } = formDialog('ask');
   d.id = 'trialInvite';
   d.className = 'dlg';
   d.setAttribute('aria-labelledby', 'trialTitle');
@@ -66,5 +66,5 @@ export function offerTrial(button: HTMLElement, who: string, conv?: number, date
     copyLink.focus();
   };
   window.addEventListener('popstate', () => d.close(), {once:true,signal:controller.signal});
-  d.showModal();
+  showForm();
 }

@@ -2,7 +2,7 @@
 // or source session. A suggestion becomes visible only after a separate reply.
 import { expand } from './nowplaying.ts';
 import { playQueue, type QItem } from './recplayer.ts';
-import { api, bp, copy, esc, toast } from './core.ts';
+import { formDialog, api, bp, copy, esc, toast } from './core.ts';
 import { previewLinks } from './releasesecret.ts';
 import { qrSvg } from './qr.ts';
 import { icon } from './icons.ts';
@@ -76,7 +76,7 @@ function embedCode(x: Release) {
 
 export function shareRelease(x: Release) {
   if (document.getElementById('relShare')) return;
-  const d = document.createElement('dialog'), back = document.activeElement as HTMLElement | null;
+  const { dialog: d, show: showForm } = formDialog('ask'), back = document.activeElement as HTMLElement | null;
   d.className = 'dlg'; d.id = 'relShare'; d.setAttribute('aria-labelledby', 'relShareTitle');
   const inside = new URL(x.page, location.origin).href;
   const outside = x.public_url && new URL(x.public_url, location.origin).href;
@@ -107,5 +107,5 @@ export function shareRelease(x: Release) {
     }
   };
   d.onclose = () => { d.remove(); if (back?.isConnected) back.focus({ preventScroll: true }) };
-  d.showModal();
+  showForm();
 }

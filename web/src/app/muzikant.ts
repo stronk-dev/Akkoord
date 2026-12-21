@@ -14,7 +14,7 @@ import { guide, subLabel } from './guide.ts';
 // picture of the first band on the card (served by a card-scoped route,
 // never an account-level picture); other bands only when ticked.
 
-import { $, api, app, bp, esc, modal, toast, nav, uid, may, homeOnly, musician, suggestedInstruments } from './core.ts';
+import { formDialog, $, api, app, bp, esc, modal, toast, nav, uid, may, homeOnly, musician, suggestedInstruments } from './core.ts';
 import { icon } from './icons.ts';
 import { storedInstrument, instSelect, instValue, instStyle, wireInst, instOptions, OTHER } from './instpick.ts';
 import { partWord } from '../music/instruments.ts';
@@ -230,7 +230,7 @@ export async function showMusician(main: HTMLElement, id: number) {
 
 /** Contact from a musician's page: one message; the other accepts, ignores or blocks. */
 function contact(c: PublicCard) {
-  const d = document.createElement('dialog'), hid = 'mpc' + uid();
+  const { dialog: d, show: showForm } = formDialog('ask'), hid = 'mpc' + uid();
   d.className = 'dlg'; d.setAttribute('aria-labelledby', hid);
   d.innerHTML = `<form method="dialog" id="mpContactForm"><h2 id="${hid}">${icon('chat')}<span>${tx('firstcard.contact', { name: esc(c.name) })}</span></h2>
     <p class="small">${tx('firstcard.consent', { name: esc(c.name) })}</p>
@@ -238,7 +238,7 @@ function contact(c: PublicCard) {
     <div class="dlga"><button type="button" value="">${tx('firstsub.cancel')}</button><button class="pri" value="ok">${icon('send')} ${tx('firstcard.send')}</button></div></form>`;
   document.body.append(d);
   const f = d.querySelector('form')!, end = () => { if (d.open) d.close(); d.remove() };
-  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { void surface.dismiss() };
   d.onclose = () => d.remove();
   f.onsubmit = async e => {
     e.preventDefault();
@@ -250,7 +250,7 @@ function contact(c: PublicCard) {
       : r.j?.reach ? invalReason(r.j, tx('firstcard.sendFail')) : r.j?.closed ? tx('firstcard.noContact', { name: c.name }) : r.j?.already ? tx('firstcard.already')
       : r.j?.sent ? tx('firstcard.repeat') : r.status === 429 ? tx('firstcard.max') : tx('firstcard.sendFail'), 6000, r.ok ? 'nod' : 'shake');
   };
-  d.showModal();
+  const surface = showForm();
   f.querySelector('textarea')!.focus();
 }
 
@@ -268,7 +268,7 @@ async function askInval(id: number, name: string, page?: Page) {
   for (const x of c.instruments) for (const y of listOf(x, iv.instruments).slice(0, 1)) picked.add(y);
   if (picked.size > 1) { const first = [...picked][0]; picked.clear(); picked.add(first) }
   const chips = [...new Set([...c.instruments.flatMap(x => listOf(x, iv.instruments))])];
-  const d = document.createElement('dialog'), hid = 'mpi' + uid();
+  const { dialog: d, show: showForm } = formDialog('ask'), hid = 'mpi' + uid();
   d.className = 'dlg'; d.setAttribute('aria-labelledby', hid);
   const evs = iv.events;
   const body = !iv.can.ok ? `<p class="small" id="mpInvalWhy">${esc(invalReason(iv.can, tx('firstcard.notNow')))}</p>`
@@ -285,7 +285,7 @@ async function askInval(id: number, name: string, page?: Page) {
     <div class="dlga"><button type="button" value="">${iv.can.ok && evs.length ? tx('firstsub.cancel') : tx('firstcard.close')}</button>${iv.can.ok && evs.length ? `<button class="pri" value="ok">${icon('send')} ${tx('firstsub.ask')}</button>` : !evs.length && iv.can.ok ? `<a class="btn pri" href="/planner">${icon('calendar')} ${tx('firstcard.planner')}</a>` : ''}</div></form>`;
   document.body.append(d);
   const f = d.querySelector('form')!, end = () => { if (d.open) d.close(); d.remove() };
-  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { void surface.dismiss() };
   d.onclose = () => d.remove();
   f.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-chip]');
@@ -315,7 +315,7 @@ async function askInval(id: number, name: string, page?: Page) {
     toast(tx('firstcard.asked'), 6000, 'nod');
     nav(eventPath(day, ev));
   };
-  d.showModal();
+  const surface = showForm();
 }
 
 // ---------- Ik → Muzikantkaart ----------

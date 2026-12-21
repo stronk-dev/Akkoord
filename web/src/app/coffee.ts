@@ -1,6 +1,6 @@
 // A personal invitation. A card, a shared stage or mutual interest
 // identifies the person. The server checks that context again on send.
-import { app, api, esc, toast } from './core.ts';
+import { formDialog, app, api, esc, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { t } from './i18n.ts';
 
@@ -31,7 +31,7 @@ export function initCoffee() {
 }
 
 function invite(name: string, target: Recipient) {
-  const d = document.createElement('dialog');
+  const { dialog: d, show: showForm } = formDialog('ask');
   d.className = 'dlg'; d.id = 'coffeeDlg'; d.setAttribute('aria-labelledby', 'coffeeTitle');
   d.innerHTML = `<form id="coffeeForm">
     <h2 id="coffeeTitle">${esc(t('coffee.ask', { name }))}</h2>
@@ -63,5 +63,5 @@ function invite(name: string, target: Recipient) {
     error.hidden = false;
     error.textContent = r.j?.reach ? r.j.message : t(r.status === 429 ? 'coffee.limit' : r.status === 400 ? 'coffee.invalid' : r.j?.closed ? 'coffee.closed' : 'coffee.failed');
   };
-  d.showModal();
+  showForm();
 }
