@@ -492,8 +492,11 @@ func (s *Store) libGroups(ctx context.Context, ws, viewer int64, with string, ar
 			}
 			for _, id := range batches[k] {
 				b := LibBatch{ID: id}
-				s.DB.QueryRowContext(ctx, `SELECT coalesce(m.display_name, ''), b.text, coalesce(b.processed_at IS NOT NULL AND b.uploader_id=?3,0) FROM publish_batches b LEFT JOIN members m ON m.id = b.uploader_id
-					WHERE b.id = ? AND b.workspace_id = ?`, id, ws, viewer).Scan(&b.UploadedBy, &b.Text, &b.Processed)
+				err := s.DB.QueryRowContext(ctx, `SELECT coalesce(m.display_name, ''), b.text, coalesce(b.processed_at IS NOT NULL AND b.uploader_id=?3,0) FROM publish_batches b LEFT JOIN members m ON m.id = b.uploader_id
+					WHERE b.id = ?1 AND b.workspace_id = ?2`, id, ws, viewer).Scan(&b.UploadedBy, &b.Text, &b.Processed)
+				if err != nil {
+					return nil, err
+				}
 				g.Batches = append(g.Batches, b)
 				if g.Text == "" {
 					g.Text = b.Text
