@@ -57,6 +57,7 @@ Switches (never sign-in, passkeys, passwords or reclaim):
                                 off: only notifications while Akkoord is open in a tab
   set public_agenda on|off      the public agenda /uitagenda with its iCal and RSS feeds;
                                 off: they answer 404 and bands cannot mark events Openbaar
+  set public_discover on|off    public own-work releases at /luisteren and its RSS feed (default off)
   set mail on|off               e-mail through the configured relay (Beheer → Server → E-mail);
                                 off: nothing is sent and recovery by e-mail stops; addresses stay
 The bar on every page (deploy.sh sets one during a deploy):
@@ -313,8 +314,8 @@ func admin(args []string) error {
 		return st.SetAccess(ctx, a, *mode)
 	case "set":
 		if rest := words; len(rest) > 0 {
-			if len(rest) != 2 || rest[0] != "push" && rest[0] != "public_agenda" && rest[0] != "mail" && rest[0] != "musician_pages" && rest[0] != "release_covers" || rest[1] != "on" && rest[1] != "off" {
-				return errors.New("set push on|off, set public_agenda on|off, set mail on|off, set musician_pages on|off, or set release_covers on|off")
+			if len(rest) != 2 || rest[0] != "push" && rest[0] != "public_agenda" && rest[0] != "public_discover" && rest[0] != "mail" && rest[0] != "musician_pages" && rest[0] != "release_covers" || rest[1] != "on" && rest[1] != "off" {
+				return errors.New("set push on|off, set public_agenda on|off, set public_discover on|off, set mail on|off, set musician_pages on|off, or set release_covers on|off")
 			}
 			if rest[0] == "release_covers" {
 				if _, err := st.SetReleaseCovers(ctx, a, rest[1] == "on"); err != nil {
@@ -326,6 +327,9 @@ func admin(args []string) error {
 			set := st.SetPush
 			if rest[0] == "musician_pages" {
 				set = st.SetMusicianPages
+			}
+			if rest[0] == "public_discover" {
+				set = st.SetPublicDiscover
 			}
 			if rest[0] == "public_agenda" {
 				set = st.SetPublicAgenda

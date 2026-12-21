@@ -77,8 +77,9 @@ var adminRoutes = []string{
 	"PUT /api/admin/accounts/{id}/mediator", // mediation.go
 	"POST /api/admin/accounts/{id}/delete",  // next of kin (memoriam.go)
 	"POST /api/admin/accounts/{id}/delete-inactive",
-	"PUT /api/admin/push",          // push.go
-	"PUT /api/admin/public-agenda", // publicagenda.go
+	"PUT /api/admin/push",            // push.go
+	"PUT /api/admin/public-discover", // publicdiscover.go
+	"PUT /api/admin/public-agenda",   // publicagenda.go
 	// shutdown.go
 	"GET /api/admin/lifecycle", "PUT /api/admin/shutdown", "DELETE /api/admin/shutdown", "GET /api/admin/settings-export", "POST /api/admin/handover",
 	// machines.go
@@ -125,9 +126,10 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		// Data rights and operator pages (datarights.go).
 		"GET /api/admin/problems": s.adminProblems, "PUT /api/admin/problems/{id}": s.adminProblem,
 		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
-		"PUT /api/admin/push":           s.adminPush,          // browser notifications (push.go)
-		"PUT /api/admin/public-agenda":  s.adminPublicAgenda,  // the public agenda (publicagenda.go)
-		"PUT /api/admin/release-covers": s.adminReleaseCovers, // Covers uitbrengen binnen de server (releases.go)
+		"PUT /api/admin/push":            s.adminPush, // browser notifications (push.go)
+		"PUT /api/admin/public-discover": s.adminPublicDiscover,
+		"PUT /api/admin/public-agenda":   s.adminPublicAgenda,  // the public agenda (publicagenda.go)
+		"PUT /api/admin/release-covers":  s.adminReleaseCovers, // Covers uitbrengen binnen de server (releases.go)
 		// Enrolled machines (machines.go).
 		"GET /api/admin/machines": s.adminMachines, "GET /api/admin/machines/overview": s.adminMachinesOverview, "POST /api/admin/machines/codes": s.adminMachineCode, "POST /api/admin/machines/{id}/revoke": s.adminRevokeMachine,
 		"GET /api/admin/video-placement": s.adminVideoPlacement, "PUT /api/admin/video-placement": s.adminVideoPlacement,

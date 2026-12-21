@@ -34,6 +34,7 @@ test('notifications and old bookmarks keep the intended section', () => {
     'tab=server&focus=admAccess': 'toelaten',
     'tab=overzicht&focus=admPauses': 'toelaten',
     'tab=server&focus=admAgendaBox': 'publiek/agenda',
+    'tab=publiek&focus=admDiscoverBox': 'publiek/luisteren',
     'tab=server&focus=admCoversBox': 'publiek/covers',
     'tab=overzicht&focus=admNotice': 'publiek/informatie',
     'tab=server&focus=admPushBox': 'inrichten/meldingen',

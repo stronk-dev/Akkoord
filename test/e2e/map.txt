@@ -1192,6 +1192,8 @@ internal/server/policy.go             publicrelease
 internal/server/trust.go              publicrelease
 internal/store/trust.go               publicrelease
 internal/server/invallerend.go        publicrelease
+internal/server/publicdiscover.go     publicrelease luisteren admin
+internal/store/publicdiscover.go      publicrelease luisteren admin
 test/e2e/publicrelease.mjs            SELF
 # ---- Band opheffen (U16) ----
 internal/store/bandclose.go     bandclose lineup

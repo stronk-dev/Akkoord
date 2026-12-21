@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Beheer → Publiek → Luisteren and `akkoord admin set public_discover on|off` enable `/luisteren` and `/luisteren/feed.rss`. Both start off and list only public original releases.
+
 - Migration 0171 adds named band and musician recommendations to the signed-in listening feed. PUT and DELETE under `/api/releases/{id}/recommend` check the signing identity. Recommendations use the existing `volgen` notification preference and the `rec` moderation kind. No recommendations during probation.
 
 - Samen on Podium reports visible line numbers per follower tab for the current cue. Only the leader's tab receives them, in memory for the session lease.

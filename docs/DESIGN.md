@@ -863,7 +863,7 @@ person's answer under a post. A *follower* is an account that ticked *Volgen*.
 - **Notices**: `scene_notices` kinds `scene-release` and `scene-post`, one row per follower per
   owner per day (a second item that day updates the row and its line, it does not add one).
   `reports` gains the category `auteursrecht` and the kinds `release` and `post`.
-- **Server settings**: `release_covers` (on), `musician_pages` (on), `card_quota_mb` (200),
+- **Server settings**: `release_covers` (on), `musician_pages` (on), `public_discover` (off), `card_quota_mb` (200),
   `release_max` (100 live releases per owner). Plans keep `may_public` for bands.
 
 #### Who sees what
@@ -963,6 +963,8 @@ pagina*. A take's menu in Opnames gains *Uitbrengen…* next to *Op de bandpagin
 Public (the public pages' rate limiter, `html/template`, no script, CSP as §6.6):
 
 ```
+GET  /luisteren                       public own-work releases, newest first, with region, genre and kind filters
+GET  /luisteren/feed.rss              latest 48 public own-work releases and signed enclosures
 GET  /p/{slug}/r/{rid}                 a public release: cover, title, band, date, note, <audio>, share link, embed code
 GET  /p/{slug}/r/{rid}/audio?e=&t=     signed like /take (HMAC, about 6 h), Range, no-store; counts a play
 GET  /p/{slug}/r/{rid}/download?e=&t=  only while download and own_work
@@ -976,7 +978,14 @@ GET  /melden?lesbrief=<report_id>      the same form for a Lesbrief (§13a)
 GET  /melden/{code}                    the notice's state by its reference
 ```
 
-`/muzikant/` is a server route: the service worker leaves it alone, as `/p/`. Unknown, off,
+Beheer → Publiek → Luisteren (`PUT /api/admin/public-discover {on}` or `akkoord admin set
+public_discover on|off`) controls both discovery routes. Both return 404 by default and whenever
+public pages are disabled. They recheck the owner’s public page and the current original-work
+and audience rules of each release. The page shows 20 visible releases at a time, ordered by
+publication time and id. No posts, reactions or counts. Disabling the directory leaves each
+owner’s public page and feed available.
+
+The service worker bypasses `/luisteren`, `/muzikant/` and `/p/`. Unknown, off,
 withdrawn, hidden and refused items all give the same 404.
 
 #### Following and telling
