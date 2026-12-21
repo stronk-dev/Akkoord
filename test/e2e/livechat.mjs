@@ -1,0 +1,106 @@
+// Real broadcast setup and participant controls. Only media transport and
+// camera access are simulated; no provider sees a chat message.
+import {execFileSync} from 'node:child_process';
+import {page,check,finish} from './cdp.mjs';
+import {fake} from './live-rtc.mjs';
+const [base,invite,second,third,bin,db]=process.argv.slice(2);
+const sql=q=>execFileSync('sqlite3',['-cmd','.timeout 5000',db,q],{encoding:'utf8'}).trim();
+const post=(p,url,body)=>p.ev(`const r=await fetch(${JSON.stringify(url)},{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify(${JSON.stringify(body)})});return {status:r.status,j:await r.json().catch(()=>null)}`);
+const front=p=>p.send('Page.bringToFront');
+const visible=(p,sel)=>p.until(`return !!document.querySelector(${JSON.stringify(sel)})?.offsetWidth`,12000);
+const menu=(p,action)=>p.click(`.pop.ctx button[data-a="${action}"]`);
+const controls=async(p,action)=>{
+  await front(p);
+  await visible(p,'.liveChat [data-controls-chat]');
+  await p.click('.liveChat [data-controls-chat]');
+  await menu(p,action);
+};
+const message=async(p,body)=>{
+  await front(p);
+  await visible(p,'.liveChat form input');
+  await p.type('.liveChat form input',body);
+  await p.click('.liveChat form [type=submit]');
+  return p.until(`return [...document.querySelectorAll('.liveChat [data-line]')].find(e=>e.innerText.includes(${JSON.stringify(body)}))?.dataset.line`);
+};
+const sees=async(p,id,gone=false)=>{
+  await front(p);
+  return p.until(`return Boolean(document.querySelector('.liveChat [data-line="${id}"]'))!==${gone}`,12000);
+};
+const moderate=async(p,id,action)=>{
+  await front(p);
+  await p.click(`.liveChat [data-line="${id}"] button`);
+  await menu(p,action);
+};
+const fits=p=>p.ev(`const chat=document.querySelector('.liveChat'),log=chat.querySelector('.lc-log'),send=chat.querySelector('form button');
+  return chat.scrollWidth<=chat.clientWidth+1&&log.scrollWidth<=log.clientWidth+1&&log.clientHeight>=48&&
+    document.documentElement.scrollWidth<=innerWidth+1&&send.offsetWidth>=44&&send.offsetHeight>=44`);
+try{
+  const host=await page(base),mod=await page(base),viewer=await page(base),guest=await page(base);
+  const clients=[host,mod,viewer];
+  for(const p of clients)await p.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+fake.toString()+')()'});
+  await host.join(invite,'Noor');await mod.join(second,'Ari');await viewer.join(third,'Tess');
+  await guest.go('/');
+  execFileSync(bin,['admin','grant','-account',sql('SELECT min(id) FROM accounts'),'-data',db]);
+  check((await post(host,'/api/admin/frameworks',{action:'connect',endpoint:'https://frameworks.test/graphql',token:'fake',rev:0,confirm:true})).status===200,'in-process broadcast transport connected');
+  sql("UPDATE plans SET live=1,video=1,may_public=1 WHERE key='basis'");
+  const ev=await post(host,'/api/planner/events',{day:sql("SELECT date('now','localtime')"),kind:'repetitie',part:'avond',state:'bevestigd'});
+  check(ev.status===201,'host creates the rehearsal');
+  await host.size(390,844);await host.go('/afspraak/'+ev.j.id);
+  await visible(host,'[data-bc=settings]');await host.click('[data-bc=settings]');
+  await host.click('.bc [name=enabled]');await host.click('.bc [data-start]');
+  await visible(host,'[data-bc=open]');await host.click('[data-bc=open]');
+  await host.until(`return !document.querySelector('.bc [data-start]')?.disabled&&window.constraints?.video`);
+  await host.click('.bc [data-start]');
+  check(await host.until(`return !!document.querySelector('.bc-air .liveChat form input')?.offsetWidth`,26000),'host chat appears with the real live signal');
+  const id=Number(sql("SELECT max(id) FROM live_streams WHERE state='live'"));
+  const path=`/api/live/streams/${id}/chat`;
+  check(await guest.ev(`return (await fetch('${path}')).status===401`),'a signed-out viewer cannot read the chat');
+  for(const p of [mod,viewer]){await p.go('/live/'+id);check(await visible(p,'.liveChat form input'),'viewer opens the signed-in chat')}
+  const help=await message(mod,'Ik help met de chat');
+  check(await sees(host,help),'the host sees the volunteer');
+  await controls(host,'moderators');
+  await visible(host,'.pop.ctx button[data-a=assign]');await menu(host,'assign');
+  await front(mod);
+  check(await visible(mod,'.liveChat [data-controls-chat]'),'the appointed viewer can moderate');
+  check(await mod.ev(`return !(await(await fetch('/api/live/streams/${id}')).json()).viewers&&!document.querySelector('#vLive [data-count]')`),'a moderator receives no audience count');
+  for(const [w,h] of [[390,844],[1440,960]]){
+    for(const p of clients)await p.size(w,h);
+    const line=await message(viewer,'Hoe klinkt het? '+w+' '+'bas'.repeat(43));
+    check(line&&await sees(mod,line)&&await sees(host,line),w+' both moderators see the message');
+    for(const [p,role] of [[host,'host'],[mod,'moderator'],[viewer,'viewer']]){
+      await front(p);
+      check(await fits(p),w+' '+role+' chat wraps without horizontal scrolling and composer has a full touch target');
+      if(process.env.E2E_SHOTS)await p.shot(`${process.env.E2E_SHOTS}/livechat-${role}-${w}.png`);
+    }
+    await moderate(viewer,help,'report');
+    await visible(viewer,'#reportSend');await viewer.click('#reportSend');
+    check(await viewer.until(`return !document.querySelector('#reportSend')`),w+' the regular report dialog sends the message');
+    check(Number(sql("SELECT count(*) FROM reports WHERE kind='live_chat' AND target_id="+help))>0,w+' the report reached moderation');
+    await moderate(mod,line,'remove');
+    check(await sees(viewer,line,true)&&await sees(host,line,true),w+' removing a message retracts it for sender and host');
+  }
+  await controls(mod,'slow');
+  await front(viewer);
+  check(await viewer.until(`return document.querySelector('.liveChat [data-slow]')?.textContent==='Langzaam'`,10000),'a moderator can enable slow mode');
+  sql(`UPDATE live_chat SET at=unixepoch() WHERE account=(SELECT account_id FROM members WHERE display_name='Tess')`);
+  check((await post(viewer,path,{action:'post',body:'te snel'})).status===429,'the server enforces slow mode even after removal');
+  await controls(mod,'slow');
+  await front(viewer);
+  await viewer.until(`return !document.querySelector('.liveChat [data-slow]').textContent`,10000);
+  const mute=await message(viewer,'Tijdelijk stil');
+  check(await sees(mod,mute),'viewer can write after slow mode is turned off');
+  await moderate(mod,mute,'mute');
+  await front(viewer);
+  check(await viewer.until(`return document.querySelector('.liveChat .lc-notice')?.textContent.includes('gedempt')`,10000),'the muted viewer sees the remaining time');
+  await controls(host,'switch');
+  await front(viewer);
+  check(await viewer.until(`return document.querySelector('.liveChat form').hidden&&document.querySelector('.liveChat .lc-notice').textContent.includes('uitgezet')`,10000)&&await sees(viewer,help),'turning chat off keeps posted messages visible');
+  await controls(host,'switch');
+  await front(host);
+  await host.until(`return !document.querySelector('.liveChat form').hidden`);
+  await moderate(host,mute,'block');
+  await visible(host,'dialog[open] [value=ok]');
+  await host.click('dialog[open] [value=ok]');
+  check(await host.until(`return (await (await fetch('/api/me/privacy')).json()).live_blocks.some(b=>b.name==='Tess')`),'a block is listed under the host’s privacy settings');
+  finish();
+}catch(e){finish(e)}

@@ -10,6 +10,7 @@ What bands see in the app is not listed here.
   scoped replacements. The source remains in the browser until acceptance.
   A stale song revision requires reselecting the spot on the latest text.
 - A cover lookup reuses the recording search and local chart result in one preview with independent lyrics, chords and source choices. Local-only lookups omit the optional online Spotify chart search.
+- Migration 0180 adds signed-in live chat, per-room moderation and reversible host blocks. The regular report queue receives only the reported line. See `docs/LIVE.md` for retention and the release chat contract.
 - Migration 0179 keeps live marks and clip selections private to their creator. Signed-in event streaming uses WHIP or a separate encoder and a short-lived HLS or WHEP grant for playback.
 - `GET /api/video/{id}/play` resolves an optional native HLS stream after
   checking media visibility and the band's delivery policy. Musician videos
