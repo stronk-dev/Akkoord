@@ -971,8 +971,16 @@ Replies are posted through `POST /api/convs/{id}/messages` with `parent`, gated 
 everywhere, `mayReach(…, "link")`). App routes: `/scene/bands/{id}` gains *Berichten van de band*,
 `/scene/bands/{id}/r/{rid}` (release) and `/scene/bands/{id}/bericht/{pid}` (post);
 `/scene/muzikanten/{id}` with `/r/{rid}` and `/bericht/{pid}`; Band → Bandpagina (`/band/bandpagina`) gains *Releases*
-and *Berichten*; Ik → Muzikantkaart (`/ik/muzikantkaart`) gains *Opnames*, *Releases*, *Berichten* and *Openbare
-pagina*. A take's menu in Opnames gains *Uitbrengen…* next to *Op de bandpagina*.
+and *Berichten*. Ik → Muzikantkaart owns the public profile and posts. Ik → Mijn opnames
+(`/ik/opnames#releases`) owns personal release management. Owner links use `#release-{id}`
+in the corresponding workspace. The id belongs to the release. A personal upload uses `#upload-{id}`.
+
+Scene → Luisteren → Van jou and Band → Bandpagina → Releases share a searchable picker of
+the band's published takes. Choosing an existing or scheduled release opens its management
+row. Choosing another take opens `/opnames/{id}?uitbrengen=1`. Opnames consumes the hint once
+and checks the loaded take and current membership before showing the audience confirmation.
+The picker and confirmation are read-only. Only a successful release submission starts the
+remaining audience changes on the take. The server checks each write independently.
 
 Public (the public pages' rate limiter, `html/template`, no script, CSP as §6.6):
 

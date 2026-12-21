@@ -1,9 +1,9 @@
 import { t as uiText } from './i18n.ts';
 // A personal upload stays private until the musician confirms the audience.
-import { api, esc, nav, toast } from './core.ts';
+import { api, app, esc, nav, toast } from './core.ts';
 import { icon } from './icons.ts';
-import { uploadOwn } from './ikopnames.ts';
-import { releaseDialog, type TakeRef } from './releases.ts';
+import { publishPersonal, uploadOwn } from './ikopnames.ts';
+import type { TakeRef } from './releases.ts';
 
 export const demoButton = (label: string) => `<div class="row"><button type="button" class="pri" data-demo>${icon('upload')} ${esc(label)}</button>
   <input data-demo-file type="file" accept="audio/*" hidden><span class="small" role="status" data-demo-status></span></div>`;
@@ -31,22 +31,19 @@ export function bindDemo(root: HTMLElement) {
     input.value = '';
     button.disabled = true;
     try {
-      const id = await uploadOwn(file, t => { status.textContent = t });
+      const account = app.me?.account;
+      const active = () => status.isConnected && account === app.me?.account;
+      const id = await uploadOwn(file, t => { if (active()) status.textContent = t }, account);
+      if (account !== app.me?.account) return;
       if (!id) { status.textContent = uiText('uiLanding.uploadNietVoltooid'); return }
-      const [x, c, page] = await Promise.all([
-        ready(id, status),
-        api<{ card: { on: boolean; id?: number; name: string } }>('GET', '/api/me/muzikantkaart'),
-        api<{ covers_on: boolean; public_url?: string }>('GET', '/api/me/releases'),
-      ]);
-      if (!status.isConnected) { toast(uiText('uiLanding.jeOpnameStaatInIk')); return }
-      status.innerHTML = `${uiText('uiLanding.jeOpnameIsPriveBewaard')} <a href="/ik/muzikantkaart#mkChannel-` + id + `">${uiText('uiLanding.verderOpJeMuzikantkaart')}</a>`;
-      if (!x || !x.shareable || !c.ok || !page.ok) return;
-      if (!c.j.card.on && c.j.card.id) {
-        status.innerHTML = `${uiText('uiLanding.jeOpnameIsPriveBewaard')} <a href="/ik/muzikantkaart">${uiText('uiLanding.zetJeMuzikantkaartWeerAan')}</a>`;
-        return;
-      }
-      const saved = await releaseDialog({ ...x, newCard: c.j.card.on ? undefined : c.j.card.name }, undefined, page.j.covers_on, page.j.public_url, true);
-      if (saved) nav(saved.page);
+      const x = await ready(id, status);
+      if (!active()) { if (account === app.me?.account) toast(uiText('uiLanding.jeOpnameStaatInIk')); return }
+      status.innerHTML = `${uiText('uiLanding.jeOpnameIsPriveBewaard')} <a href="/ik/opnames#upload-${id}">${uiText('firstchannel.go')}</a>`;
+      if (!x || !x.shareable) return;
+      const saved = await publishPersonal(x, active, () => {
+        status.innerHTML = `${uiText('uiLanding.jeOpnameIsPriveBewaard')} <a href="/ik/muzikantkaart#mkPublish-${id}">${uiText('uiLanding.zetJeMuzikantkaartWeerAan')}</a>`;
+      });
+      if (saved && active()) nav(saved.page);
     } finally { button.disabled = false }
   };
 }

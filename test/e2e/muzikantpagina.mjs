@@ -104,10 +104,16 @@ try {
     const input=document.querySelector('#ownFile');input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await a.until(`const r=(await (await fetch('/api/me/opnames')).json()).recordings[0];return r?.shareable&&!r.working`, 30000), 'personal upload ready');
   await a.go('/ik/opnames');
-  check(await find(a, '#ownRecs a[href*="#mkChannel-"]'), 'the upload leads to publishing');
-  await a.click('#ownRecs a[href*="#mkChannel-"]');
-  check(await find(a, '#mkPublish button'), 'ready to choose a recording');
-  await placement(a, '#mkPublish button', 'publisher');
+  const publisher = '#ownRecs [data-upload="true"] [data-publish]';
+  check(await find(a, publisher), 'ready uploads offer a direct release action');
+  const upload = await a.ev(`return Number(document.querySelector('${publisher}').dataset.publish)`);
+  await placement(a, publisher, 'publisher');
+  await a.click(publisher);
+  check(await find(a,'#relDlg[open] [value=scene]:checked'), 'the selected personal file opens the audience dialog directly');
+  await a.click('#relDlg [data-rel=no]');
+  check(await a.until(`return !document.querySelector('#relDlg[open]') && location.pathname.endsWith('/ik/opnames')`), 'cancel leaves the private file in the library');
+  await a.click('#ikOpnames .otop a[href*="/ik/muzikantkaart"]');
+  check(await find(a, '#mkPublic summary'), 'public consent stays with the card');
   await a.click('#mkPublic summary');
   check(await find(a, '#mkPublic [name=on]:not(:checked)'), 'separate public consent');
   await a.click('#mkPublic [name=on]');
@@ -130,7 +136,10 @@ try {
   const saved='/b/voorbeeld'+url;
   const recovered=await fetch(BASE+saved);
   check(recovered.ok&&recovered.url===BASE+url,'a saved band-prefixed profile link reaches the public page');
-  await a.click('#mkPublish button');
+  await a.go('/ik/muzikantkaart#mkChannel-'+upload);
+  check(await a.until(`return location.pathname.endsWith('/ik/opnames') && location.hash==='#upload-${upload}' &&
+    document.activeElement?.id==='upload-${upload}' && !!document.querySelector('#upload-${upload} [data-publish]')`), 'a legacy card bookmark selects the account upload without releasing it');
+  await a.click('#upload-'+upload+' [data-publish]');
   check(await find(a, '#relDlg[open] [value=scene]:checked') && await find(a, '#relDlg [value=public]:disabled'), 'signed-in by default and covers cannot be public');
   await a.type('#relDlg [name=title]', 'Golfslag');
   await a.click('#relDlg [name=own]');
@@ -139,7 +148,40 @@ try {
   await a.click('#relSave');
   check(await find(a, '#relShare[open] #relQR svg'), 'a personal release opens Delen');
   await a.click('#relShare .dlga button');
-  check(await find(a, '#mkChannel [data-release]') && await find(a, '#mkChannel .knopen'), 'release and announcement on the card');
+  check(await find(a, '#releases [data-release]'), 'release manager opens after sharing');
+  const rid = await a.ev(`return Number(document.querySelector('#releases [data-release]').dataset.release)`);
+  const row = '#releases [data-release="'+rid+'"]';
+  const focused = () => a.until(`return location.pathname.endsWith('/ik/opnames') && location.hash==='#release-${rid}' &&
+    document.activeElement===document.querySelector('${row}') && document.activeElement.textContent.includes('Golfslag')`);
+  check(await focused(), 'the new release receives focus');
+  const scene = '[data-listen=eigen] [data-release="'+rid+'"]';
+  for (const w of [390,1440]) {
+    await a.size(w,w===390?844:900);
+    await a.go('/scene/luisteren');
+    check(await find(a,scene+' [data-manage-release]'),w+' personal release is manageable from Scene');
+    if (w===390) await a.click(scene+' [data-manage-release]');
+    else {
+      await a.click(scene+' a.lslink');
+      const fromDetail='#relPage a[href$="/ik/opnames#release-'+rid+'"]';
+      check(await find(a,fromDetail),'release detail points to this personal release');
+      await a.click(fromDetail);
+    }
+    check(await focused(),w+' exact release is focused in Mijn opnames');
+    check(await a.ev(`const r=document.querySelector('${row}'),p=document.getElementById('vIk'),b=r.getBoundingClientRect();
+      return p.scrollWidth<=p.clientWidth+1&&b.top>=0&&b.bottom<=innerHeight&&[...r.querySelectorAll('button')].every(x=>x.offsetHeight>=44)`),
+      w+' release row fits the actual pane with reachable controls');
+  }
+  await a.click(row+' [data-edit]');
+  check(await a.until(`return document.querySelector('#relDlg[open] [name=title]')?.value==='Golfslag'`),'edit reopens the selected personal release');
+  await a.type('#relDlg [name=note]','Eerste uitvoering');
+  await a.click('#relSave');
+  check(await focused() && await a.until(`return (await (await fetch('/api/me/releases')).json()).releases.find(x=>x.id===${rid})?.note==='Eerste uitvoering'`),'edit persists and returns to the same release');
+  await a.go('/ik/opnames#release-999999999');
+  check(await a.until(`return document.activeElement?.id==='ownReleaseHeading' && !document.querySelector('#releases [data-edit]')`),'a stale release id never selects a different item');
+  await a.go('/ik/muzikantkaart#mkChannel-'+upload);
+  check(await focused(),'legacy recording link now finds the release');
+  await a.click('#releases a[href*="/ik/muzikantkaart"]');
+  check(await find(a,'#mkChannel .knopen') && await find(a,'#mkReleases') && !await a.ev(`return !!document.querySelector('#mkChannel [data-edit]')`),'the card has the announcement and a shortcut, without a second editor');
   check((await a.text('#mkNumbers')).includes('1 volger'), 'only the owner gets private totals');
   await a.type('#mkCompose textarea', 'Wie komt er oefenen?');
   await a.click('#mkCompose [name=replies]');
@@ -182,12 +224,31 @@ try {
   await a.click('#mkPublic summary');
   await a.click('#mkPublic [name=on]');
   await a.click('#mkPublic button');
-  check(await a.until(`return !document.querySelector('#mkChannel a[href^="/muzikant/"]')&&!!document.querySelector('#mkChannel [data-withdraw]')`), 'turning off the page keeps the signed-in release');
+  check(await a.until(`return !document.querySelector('#mkChannel a[href^="/muzikant/"]')&&!!document.querySelector('#mkPublic [name=on]:not(:checked)')`), 'turning off the page keeps the signed-in release');
   for (const path of [url, saved, url + '/feed.rss', release]) check((await guest(path)).status === 404, 'public off revokes ' + path);
-  await a.click('#mkChannel [data-withdraw]');
-  await a.click('#mkChannel [data-withdraw]');
-  check(await find(a, '#mkPublish button'), 'withdrawing keeps the recording');
+  await a.click('#mkReleases');
+  check(await find(a,row+' [data-withdraw]') && await a.ev(`return location.hash==='#releases' && !!document.querySelector('${row} a')`),'card shortcut reaches the signed-in release');
+  await a.click(row+' [data-withdraw]');
+  await a.click(row+' [data-withdraw]');
+  check(await a.until(`return location.hash==='#upload-${upload}' && document.activeElement?.id==='upload-${upload}' &&
+    !!document.querySelector('#upload-${upload} [data-publish]') && !document.querySelector('${row}')`),'withdrawal returns to the private recording');
   await b.go(channel);
   check(await find(b, '#mpChannel .knopen') && !(await b.ev(`return !!document.querySelector('#mpChannel [data-release]')`)), 'the standalone post stays');
+  // The card survives leaving the last band. Its band-only photo editor does not.
+  const guestCard = await page(BASE);
+  const api = (p, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:'${body ? 'POST' : 'GET'}',
+    headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});
+    if(!r.ok)throw Error('fixture request failed: '+r.status); return r.json().catch(()=>null)`);
+  await guestCard.go('/liedjes');
+  const invite = await api(a,'/api/invites',{tier:'aanhang'});
+  const pending = await api(guestCard,'/api/join',{token:invite.token,name:'Rosa',age16:true});
+  const request = (await api(a,'/api/requests')).find(r=>r.name==='Rosa');
+  await api(a,'/api/requests/'+request.id,{approve:true});
+  await api(guestCard,'/api/claim',pending);
+  await guestCard.go('/agenda');
+  await api(guestCard,'/api/band/leave',{});
+  await guestCard.go('/ik/muzikantkaart');
+  check(await find(guestCard,'#mkForm') && await guestCard.ev(`return !document.querySelector('#mkPhotoSet') &&
+    !!document.querySelector('#mkReleases') && (await (await fetch('/api/me')).json()).tier==='geen'`),'without a band the card offers personal releases but no unavailable profile link');
   finish();
 } catch (e) { finish(e) }

@@ -108,7 +108,7 @@ function straks(next: Commitment[], ribbon = false): Tile {
     // The set of what comes next, one tap from the start page (the gig pack's setlist, UX §4ad).
     // The tile opens the appointment's page (K47), which holds the rehearsal's programme too.
     extra: (first.setlist ? `<div class="row">${first.setlist
-      ? `<a class="btn sm" href="/b/${esc(first.slug)}/setlijsten/${first.setlist}" data-band-link data-setlist="${first.setlist}"${first.setlist_name ? ` aria-label="${esc(tr('firstday.setlist'))} ${esc(first.setlist_name)}" data-tip="${esc(first.setlist_name)}"` : ''}>${icon('list')} ${tr('agenda.setlist')}</a>` : ''}</div>` : '') +
+      ? `<a class="btn sm" href="/b/${esc(first.slug)}/setlijsten/${first.setlist}?event=${first.id}" data-band-link data-setlist="${first.setlist}"${first.setlist_name ? ` aria-label="${esc(tr('firstday.setlist'))} ${esc(first.setlist_name)}" data-tip="${esc(first.setlist_name)}"` : ''}>${icon('list')} ${tr('agenda.setlist')}</a>` : ''}</div>` : '') +
       nextRows(rest.slice(0, 2).map(e => ({ day: e.day, href: commitmentPath(e), title: cap(commitmentLabel(e)) + (e.start ? ' ' + e.start : ''), sub: [waitsText(e), e.band, e.place ?? ''] })), ribbon),
     more: { href: '/ik/agenda', label: tr('firstday.diary') },
   };

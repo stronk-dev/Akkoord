@@ -106,6 +106,9 @@ try {
   await A.go('/scene/luisteren');
   check(await find(A,`[data-listen=eigen] [data-release="${hidden.id}"]`),'band owner manages their releases');
   await target(A,'#scListenOwn [data-demo]','owner');
+  check(await find(A, '#scListenOwn a[href$="/ik/opnames#releases"]'), 'my releases opens personal recordings');
+  await A.click(`[data-listen=eigen] [data-release="${hidden.id}"] [data-manage-release]`);
+  check(await A.until(`return location.hash==='#release-${hidden.id}' && document.activeElement?.id==='bRelease-${hidden.id}'`), 'Van jou goes directly to management of the chosen band release');
   // A new band cannot recommend a release yet, even without a link.
   const owner=(await X.ev(req('GET','/api/me'))).j;
   const path=`/api/releases/${open.id}/recommend`;

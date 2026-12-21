@@ -67,6 +67,12 @@ let tab: Pane = 'overzicht';
 const GROUP_URL: Partial<Record<IkTab, GroupId>> = { profiel: 'jij', account: 'account', privacy: 'privacy' };
 
 export function showIk(want: IkTab) {
+  // The former card publisher addressed an upload, never a release or a retained band recording.
+  const legacy = want === 'muzikantkaart' && /^#mkChannel(?:-(\d+))?$/.exec(location.hash);
+  if (legacy && app.me) {
+    want = 'opnames';
+    history.replaceState(history.state, '', '/ik/opnames' + (legacy[1] ? '#upload-' + legacy[1] : '#releases'));
+  }
   // The old profile anchors (/ik#prRoles, /ik#prBrings) are rows of Jij in {band} now.
   if (want === 'overzicht' && /^#pr[A-Z]/.test(location.hash)) { history.replaceState(history.state, '', '/ik/profiel' + location.hash); want = 'profiel' }
   // Signed out: only Instellingen (this device, the account). In no band

@@ -521,7 +521,7 @@ function learnLine(e: Ev) {
   const mine = learn.event === e.id ? learn.items : learn.items.filter(i => set.has(i.song));
   if (!mine.length) return '';
   const todo = mine.filter(i => !i.done).length;
-  return `<a class="small pllearn" href="${e.setlist ? `/oefenen?voor=setlist:${e.setlist}` : '/oefenen?lijst=1#prLearnG'}" data-tip="${esc(tr('firstday.line'))}">${icon('flag')} ${e.kind === 'optreden' ? tr('agenda.learnGig') : tr('firstday.rehearse')} · ${todo ? tr('agenda.toLearn', { n:todo }) : tr('agenda.learned').toLowerCase()}</a>`;
+  return `<a class="small pllearn" href="${e.setlist ? `/oefenen?voor=setlist:${e.setlist}#prLearnG` : '/oefenen?lijst=1#prLearnG'}" data-tip="${esc(tr('firstday.line'))}">${icon('flag')} ${e.kind === 'optreden' ? tr('agenda.learnGig') : tr('firstday.rehearse')} · ${todo ? tr('agenda.toLearn', { n:todo }) : tr('agenda.learned').toLowerCase()}</a>`;
 }
 const norm = (r: string) => r.trim().toLocaleLowerCase('nl');
 const SLOT_ORDER: (Answer | 'geen')[] = ['kan', 'misschien', 'geen', 'niet'];

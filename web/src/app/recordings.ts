@@ -1380,9 +1380,9 @@ function ladderHtml(r: Rec) {
   const at = stepAt(r), pub = r.band_page === 'public';
   const steps = STEPS.map((s, i) => {
     const on = stepOn(r, s.k), here = i === at, plan = here ? { ops: [] } : ladderPlan(r, i);
-    const label = s.k === 'bandpagina' && pub ? 'Bandpagina, openbaar' : s.label;
+    const label = s.k === 'release' && !r.release ? uiText('uiIk.uitbrengen') : s.k === 'bandpagina' && pub ? 'Bandpagina, openbaar' : s.label;
     const cls = `lad-step${on ? ' on' : ''}${here ? ' here' : ''}`;
-    if (s.k === 'release' && r.release) return `<a class="btn sm ${cls}" id="rReleased" href="/band/bandpagina#uitgaven"${here ? ' aria-current="step"' : ''} data-tip="${uiAttribute('uiOpnames.uitgebrachtBewerkenOfIntrekkenOnder')}">${icon(on ? 'check' : s.icon)} ${label}</a>`;
+    if (s.k === 'release' && r.release) return `<a class="btn sm ${cls}" id="rReleased" href="/band/bandpagina#release-${r.release}"${here ? ' aria-current="step"' : ''} data-tip="${uiAttribute('uiOpnames.uitgebrachtBewerkenOfIntrekkenOnder')}">${icon(on ? 'check' : s.icon)} ${label}</a>`;
     const tip = here ? `${uiText('uiLiedjes.nu')} ${hearers(k => stepOn(r, k), pub)}` : plan.why ?? `${uiText('uiOpnames.kiezenDaarnaVoor')} ${hearers(k => STEPS.findIndex(x => x.k === k) <= i, pub && i >= 3)}`;
     return `<button type="button" class="sm ${cls}" data-a="ladder" data-step="${s.k}"${here ? ' aria-current="step"' : ''}${!here && plan.why ? ' disabled' : ''} data-tip="${esc(tip)}">${icon(on ? 'check' : s.icon)} ${label}</button>`;
   }).join('<span class="lad-sep" aria-hidden="true"></span>');
@@ -1414,15 +1414,17 @@ function askLadder(r: Rec, i: number): Promise<boolean> {
 }
 /** Choose a step: release first (its dialog can still be cancelled), then the other steps up or down. */
 async function chooseStep(c: Rec, k: Step) {
-  const i = STEPS.findIndex(s => s.k === k), plan = ladderPlan(c, i);
+  const who = owner(), i = STEPS.findIndex(s => s.k === k), plan = ladderPlan(c, i);
   if (plan.why) { toast(plan.why + '.', 4500); return }
   if (!plan.ops.length) return;
   if (plan.ops.some(o => o.on && (o.k === 'bandpagina' || o.k === 'release')) && !await askLadder(c, i)) return;
   const releasing = plan.ops.some(o => o.k === 'release');
+  if (who !== owner() || (releasing && !await releaseTake(c))) return;
   for (const o of plan.ops) {
+    if (who !== owner()) return;
     if (o.k === 'release') continue;
     if (o.k === 'bandpagina') {
-      if (!await markTake(c.id, o.on ? 'bands' : '', takeLine(nameOf(c)))) break;
+      if (!await markTake(c.id, o.on ? 'bands' : '', takeLine(nameOf(c)), !releasing)) break;
       c.band_page = o.on ? 'bands' : '';
       continue;
     }
@@ -1431,16 +1433,15 @@ async function chooseStep(c: Rec, k: Step) {
     if (o.k === 'aanhang') { c.aanhang = !!r.j.aanhang; const l = list.find(x => x.id === c.id); if (l) l.aanhang = c.aanhang }
     else c.hub = !!r.j.hub;
   }
-  // Release last: its dialog says where the release goes (its own toast); the steps below it are on by then, as the question said.
-  if (releasing) { drawMain(); if (!await releaseTake(c)) toast(`${uiText('uiOpnames.nietUitgebrachtDezeTakeIs')} ${hearers(x => stepOn(c, x), c.band_page === 'public')}.`, 4500) }
-  else toast(`${uiText('uiOpnames.dezeTakeIsNuVoor')} ${hearers(x => stepOn(c, x), c.band_page === 'public')}.`, 4500, stepAt(c) >= i ? 'nod' : undefined);
+  if (!releasing) toast(`${uiText('uiOpnames.dezeTakeIsNuVoor')} ${hearers(x => stepOn(c, x), c.band_page === 'public')}.`, 4500, stepAt(c) >= i ? 'nod' : undefined);
   drawMain();
 }
 /** Uitbrengen…: the release dialog; true once released. */
 async function releaseTake(c: Rec) {
-  const opts = await releaseOptions();
+  const who = owner(), opts = await releaseOptions();
+  if (owner() !== who || !active() || cur?.id !== c.id || cur.release) return false;
   const rel = await releaseDialog({ id: c.id, name: takeLine(nameOf(c)), day: c.day, kind: c.event ? 'live' : 'demo', own_work: !!c.own_work || c.band_page === 'public' }, undefined, opts.covers, opts.publicPage);
-  if (!rel) return false;
+  if (!rel || who !== owner()) return false;
   c.release = rel.id;
   if (cur && cur.id === c.id) cur.release = rel.id; // the library may have reloaded meanwhile
   return true;
@@ -3190,6 +3191,20 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   P.setViewing(cur?.id ?? 0);
   if (newForm && !cur) document.title = uiText('uiOpnames.opnameToevoegenAkkoord'); else pageTitle();
   drawList(); drawMain();
+  if (q.get('uitbrengen') === '1' && id && current()) {
+    const url = new URL(location.href);
+    url.searchParams.delete('uitbrengen');
+    history.replaceState(history.state, '', url);
+    if (cur?.id !== id || !cur.take || cur.visibility !== 'band' || !may('beheer')) {
+      toast(translate('publish.unavailable'));
+      return;
+    }
+    const step = document.querySelector<HTMLElement>('#rMain [data-step=release], #rReleased');
+    step?.scrollIntoView({ block: 'center' });
+    step?.focus({ preventScroll: true });
+    if (!cur.release) void chooseStep(cur, 'release');
+    return;
+  }
   if (q.get('delen')==='1' && id && cur?.id===id && cur.visibility==='band' && (cur.take || isLoose(cur) && mayLeave(cur))) {
     history.replaceState(history.state,'','/opnames/'+id);
     if (cur.take && !moreOpen) { moreOpen = true; drawMain() } // a take keeps Delen met andere band under ⋯

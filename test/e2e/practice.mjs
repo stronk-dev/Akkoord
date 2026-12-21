@@ -499,6 +499,8 @@ try {
   const who=await A.ev("return (await(await fetch('/api/me')).json()).id");
   const otherPlayer=await B.ev("return (await(await fetch('/api/me')).json()).id");
   const put=async(path,body)=>A.ev(`const r=await fetch(${JSON.stringify(path)},{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${JSON.stringify(JSON.stringify(body))}});return {ok:r.ok,data:await r.json()}`);
+  const chart=await A.ev(`return (await fetch('/api/songs/${acoustic.id}')).json()`);
+  check((await put('/api/songs/'+acoustic.id,{base:chart.rev,body:'Title: Nachtbus\nTempo: 107\n\n[Couplet]\nDm Am\n'})).ok,'give the pinned arrangement its own chords');
   check((await put('/api/planner/roles',{roles:['bas'],usual:['bas']})).ok,'fixed bass for the ordinary set');
   const roleUrl=`/api/songroles/${sid}?version=${acoustic.id}&set=${concert.id}&event=${rehearsal.id}`;
   const roster=await A.ev(`return (await fetch('${roleUrl}')).json()`);
@@ -544,6 +546,23 @@ try {
     check(await A.until(`return prDate.dataset.event==='${show.id}'&&document.querySelector('${row}')?.href.includes('oefenmix=no-bass')&&!prDate.textContent.includes('${voice}')`),'other date retains fixed bass '+w);
     await A.click('#prDate [data-train-set]');
     check(await A.until(`return !prWissel.hidden&&prBron.value==='setlist:${concert.id}'`),'explicit trainer available '+w);
+    await A.click('#prWissel [data-mode="wissels"]');
+    check(await A.until(`const pairs=[...document.querySelectorAll('#prChanges .prpair')].map(p=>[...p.querySelectorAll('b')].map(b=>b.textContent).sort().join('-'));
+      return pairs.includes('C-G')&&pairs.includes('Am-Dm')`),'the same song contributes both the regular and pinned chord changes '+w);
+    await A.click('#prWissel [data-mode="reeks"]');
+    check(await A.until(`const rows=[...document.querySelectorAll('#prReeksen li')];
+      return rows.length===2 && rows[0].querySelector('.small').textContent==='C G' &&
+        rows[1].textContent.includes('Akoestische') && rows[1].querySelector('.small').textContent==='Dm Am'`),
+      'same-name verses stay distinct by version '+w);
+    await A.click('#prReeksen [data-reeks-go="1"]');
+    check(await A.until(`return document.querySelector('#prBpm')?.textContent==='107' &&
+      document.querySelector('#prBig .prnow')?.dataset.sym==='Dm'`),'the drill starts on the pinned chart and its own tempo '+w);
+    await A.click('#prClose');
+    await A.click('#prWissel .prbron a');
+    check(await A.until(`const a=document.querySelector('#lItems a.t');
+      return vSets.classList.contains('active') && new URLSearchParams(location.search).get('event')==='${show.id}' &&
+        a && new URL(a.href).searchParams.get('event')==='${show.id}'`),
+      'the trainer returns to the selected date of the repeated set '+w);
   }
   check(JSON.stringify(await workItems())===before,'date, role and trainer visits leave all private work intact');
   await A.go('/afspraak/'+rehearsal.id);

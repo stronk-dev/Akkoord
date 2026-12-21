@@ -343,15 +343,18 @@ const list = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);
 
 export async function showCardEditor() {
   css();
-  const el = $('ikCard');
+  const el = $('ikCard'), account = app.me?.account;
+  const publish = /^#mkPublish(?:-(release-)?(\d+))?$/.exec(location.hash);
   const [r] = await Promise.all([api<{ card: MyCard; bands: { id: number; name: string }[]; samples: Sample[]; own?: Own }>('GET', '/api/me/muzikantkaart?library=1'), loadRegions(), settingsReady()]);
+  if (account !== app.me?.account || el.hidden) return;
   if (!r.ok) { el.innerHTML = `<h2>${tx('ik.tabCard')}</h2><p class="small">${tx('firstcard.wait')}</p>`; return }
   const c = r.j.card, bands = r.j.bands, samples = r.j.samples ?? [];
   const own = r.j.own;
   const levels: Record<string, Level> = { ...(c.levels ?? {}) };
   el.innerHTML = `<h2>${tx('ik.tabCard')}</h2>
+    <a class="btn" id="mkReleases" href="/ik/opnames#releases">${icon('send')} ${tx('publish.myReleases')}</a>
     <span id="mkLive" hidden></span><p class="small">${tx('firstcard.intro')}</p>
-    <div class="mplayout"><div>${!c.on && location.hash.startsWith('#mkChannel') ? `<p id="mkPublishHint">${tx('firstcard.publishFirst')}</p>` : ''}
+    <div class="mplayout"><div>${!c.on && publish ? `<p id="mkPublishHint">${tx('firstcard.publishFirst')}</p>` : ''}
     <form id="mkForm" class="form">
       <label class="check"><input type="checkbox" name="on" id="mkOn"${c.on ? ' checked' : ''}><span>${tx('firstcard.show')}<span class="small">${tx('firstcard.hidden')}</span></span></label>
       <div class="field-pair">
@@ -374,7 +377,7 @@ export async function showCardEditor() {
       <fieldset class="mkbands"><legend class="small">${tx('firstcard.bands')}</legend>${bands.map(b => `<label class="check"><input type="checkbox" name="band" value="${b.id}"${c.bands.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>
       <label class="field" id="mkSampleField"><span>${tx('firstcard.sound')}</span><select name="sample" id="mkSample"></select><span class="small" id="mkSampleHint"></span></label>
       ${own ? `<div id="mkListen"></div><a id="mkLibrary" href="/ik/opnames">${tx('firstcard.library')}</a>` : ''}
-      <label class="check"><input type="checkbox" name="photo" id="mkPhoto"${c.photo ? ' checked' : ''}><span>${tx('firstcard.photo')}<span class="small">${tx('firstcard.photoSource')} <a href="/ik/profiel" id="mkPhotoSet">${tx('firstcard.photoEdit')}</a> ${tx('firstcard.photoAt')}</span></span></label>
+      <label class="check"><input type="checkbox" name="photo" id="mkPhoto"${c.photo ? ' checked' : ''}><span>${tx('firstcard.photo')}<span class="small">${tx('firstcard.photoSource')}${app.me && app.me.tier !== 'geen' ? ` <a href="/ik/profiel" id="mkPhotoSet">${tx('firstcard.photoEdit')}</a> ${tx('firstcard.photoAt')}` : ''}</span></span></label>
       <div class="actions"><button class="pri">${icon('check')} ${tx('firstcard.save')}</button></div>
     </form>
     ${c.id ? `<p class="small mkdelp"><button type="button" class="sm" id="mkDelete">${icon('x')} ${tx('firstcard.removeCard')}</button> ${tx('firstcard.keep')}</p>` : ''}
@@ -386,7 +389,7 @@ export async function showCardEditor() {
     <section id="ivOptIn" class="mkinval" hidden></section>
     <section id="rpOwnBox" hidden></section>
     <section id="mkPrikbord" class="mkprik" hidden></section>`;
-  void publishPanel($('mkChannel'), c.on, own?.recordings ?? []);
+  void publishPanel($('mkChannel'), c.on);
   mountCardLive($('mkLive'),true,undefined,c.on);
   mountVideos($('mkVideos'), 'card');
   const f0 = $<HTMLFormElement>('mkForm');
@@ -506,9 +509,14 @@ export async function showCardEditor() {
       levels: Object.fromEntries(Object.entries(levels).filter(([k]) => insts.includes(k))),
       sample: v('sample').startsWith('r:') ? +v('sample').slice(2) : 0, sample_own: v('sample').startsWith('d:') ? +v('sample').slice(2) : 0, sample_rec: v('sample').startsWith('o:') ? +v('sample').slice(2) : 0 };
     const s = await api('PUT', '/api/me/muzikantkaart', body);
+    if (account !== app.me?.account) return;
     toast(s.ok ? (body.on ? tx('firstcard.on') : tx('firstcard.off')) : tx('firstsub.saveFailed'), 3500, s.ok ? 'nod' : 'shake');
     if (s.ok) void refreshMusician(); // the card on makes a musician: the Scene's Pleinen (sceneview.ts)
-    if (s.ok) { mountCardLive($('mkLive'),true,undefined,body.on); mountVideos($('mkVideos'), 'card'); if (body.on) document.getElementById('mkPublishHint')?.remove(); void publishPanel($('mkChannel'), body.on, own?.recordings ?? []); cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]) }
+    if (s.ok && body.on && publish && location.hash === publish[0] && !el.hidden) {
+      nav('/ik/opnames' + (publish[2] ? '#' + (publish[1] || 'upload-') + publish[2] : '#releases'));
+      return;
+    }
+    if (s.ok) { mountCardLive($('mkLive'),true,undefined,body.on); mountVideos($('mkVideos'), 'card'); if (body.on) document.getElementById('mkPublishHint')?.remove(); void publishPanel($('mkChannel'), body.on); cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]) }
   };
 }
 

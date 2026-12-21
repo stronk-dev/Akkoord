@@ -392,6 +392,11 @@ try {
     // No pill reveals the source: none points at it, none names it.
     const hrefs = await B.ev(`return [...document.querySelectorAll('.tpill[data-href]')].map(p=>p.dataset.href)`);
     check(hrefs.length && !hrefs.some(h => h.startsWith('/opnames/${id}')) && !(await B.ev(`return [...document.querySelectorAll('.tpill')].some(p=>p.textContent.includes(${JSON.stringify(src.name)}+' ')||p.textContent===${JSON.stringify(src.name)})`)), 'no pill points at or names the source', hrefs);
+    await B.click('#rMain .rpills .tpill[data-href^="/planner/"]');
+    check(await B.until(`const event=document.querySelector('#inspB .plev[data-ev="${ev.id}"]');
+      return location.pathname.endsWith('/planner/${DAY.slice(0,7)}') && new URLSearchParams(location.search).get('event')==='${ev.id}' &&
+        event?.offsetWidth>0 && event.querySelector('a[data-afspraak="${ev.id}"]')?.offsetWidth>0`),
+      'the take’s date opens the original rehearsal on its day sheet');
     // The sessie page and the card.
     await B.go('/opnames/sessie/' + batch);
     check(await B.until(`return /\\/afspraak\\/\\d+$/.test(location.pathname)&&new URLSearchParams(location.search).get('fase')==='erna'`, 10000), 'an old batch URL opens the evening\'s page (K27 step 2)');

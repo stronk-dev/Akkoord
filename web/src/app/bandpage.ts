@@ -105,6 +105,7 @@ export function pageFacts(p: Page | null) {
 }
 
 const CSS = `
+.bppicklist .grow{overflow-wrap:anywhere;white-space:normal}
 .bped{display:grid;gap:12px;min-width:0}
 .bpbar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
 .bpbar h3{margin:0 auto 0 0;display:flex;gap:6px;align-items:center;font-size:16px}.bpbar h3 .ic{width:18px;height:18px;color:var(--accent-text)}
@@ -570,12 +571,12 @@ export function initBandPage(el: HTMLElement) {
 export type PageMark = '' | 'bands' | 'public';
 
 /** Puts a published take on the band page, makes it Openbaar (after askPublic) or takes it off. */
-export async function markTake(id: number, to: PageMark, name = ''): Promise<boolean> {
+export async function markTake(id: number, to: PageMark, name = '', announce = true): Promise<boolean> {
   if (to === 'public' && !await askPublic(name)) return false;
   const body = to === 'public' ? { pinned: true, public: true, own_work: true } : to === 'bands' ? { pinned: true, public: false } : { pinned: false, public: false };
   const r = await api('PUT', `/api/band/page/takes/${id}`, body);
   if (!r.ok) { toast(r.status === 403 ? uiText('uiBand.alleenLedenPassenDeBandpagina') : uiText('firstday.failedAction'), 4000, 'shake'); return false }
-  toast(to === 'public' ? uiText('uiBand.openbaarUitzettenKanAltijd') : to === 'bands' ? uiText('uiBand.opDeBandpaginaVoorIngelogde') : uiText('uiBand.vanDeBandpaginaGehaaldEen'), 4000, to ? 'nod' : undefined);
+  if (announce) toast(to === 'public' ? uiText('uiBand.openbaarUitzettenKanAltijd') : to === 'bands' ? uiText('uiBand.opDeBandpaginaVoorIngelogde') : uiText('uiBand.vanDeBandpaginaGehaaldEen'), 4000, to ? 'nod' : undefined);
   return true;
 }
 
@@ -604,44 +605,87 @@ export function askPublic(name = ''): Promise<boolean> {
   });
 }
 
-/** "Take kiezen…": search the band's published takes (newest first) and put one on the page for signed-in bands. on: the takes already on it. */
-export function pickTake(on: number[]): Promise<boolean> {
-  const back = document.activeElement as HTMLElement | null;
+/** Pick and pin a take for the band's signed-in visitors. */
+export async function pickTake(on: number[]): Promise<boolean> {
+  return !!await takePicker({ purpose: 'page', on });
+}
+
+/** Read-only selection. The caller opens the take or manages its existing release. */
+export async function chooseReleaseTake(existing: ReadonlySet<number>): Promise<{ id: number; name: string; day: string } | null> {
+  const take = await takePicker({ purpose: 'release', existing });
+  return take && { id: take.id, name: take.name, day: take.day };
+}
+
+type TakePicker = { purpose: 'page'; on: number[] } | { purpose: 'release'; existing: ReadonlySet<number> };
+
+function takePicker(mode: TakePicker): Promise<Take | null> {
+  const who = owner(), url = location.href, release = mode.purpose === 'release';
+  if (!who || !lid() || document.getElementById('bpPick')) return Promise.resolve(null);
+  style();
   return new Promise(resolve => {
     const { dialog: d, show: showForm } = formDialog('ask');
-    d.className = 'dlg bppick'; d.id = 'bpPick'; d.setAttribute('aria-labelledby', 'bpPickT');
-    d.innerHTML = `<form method="dialog"><h2 id="bpPickT">${icon('plus')}<span>${uiText('uiBand.takeKiezen')}</span></h2>
+    d.className = 'dlg bppick'; d.id = 'bpPick'; d.dataset.purpose = mode.purpose;
+    d.setAttribute('aria-labelledby', 'bpPickT');
+    d.innerHTML = `<form method="dialog"><h2 id="bpPickT">${icon(release ? 'send' : 'plus')}<span>${release ? uiText('uiScene.eenTakeVanDeBand') : uiText('uiBand.takeKiezen')}</span></h2>
       <label class="dlgf"><span>${uiText('uiBand.zoekenOpNaamLiedjeOf')}</span><input id="bpPickQ" type="search" maxlength="200" autocomplete="off" placeholder="${uiAttribute('uiBand.bvLantaarnOfDecember')}"></label>
       <ul class="bppicklist" id="bpPickList" aria-live="polite"></ul>
-      <p class="small">${uiText('uiBand.gekozenTakesKunnenAndereBands')}</p>
+      <p class="small">${release ? uiText('publish.bandPickerHint') : uiText('uiBand.gekozenTakesKunnenAndereBands')}</p>
       <div class="dlga"><button type="button" data-bp="pickno">${uiText('firstcard.close')}</button></div></form>`;
-    document.body.append(d);
     const q = d.querySelector<HTMLInputElement>('#bpPickQ')!, list = d.querySelector<HTMLElement>('#bpPickList')!;
-    let done = false, seq = 0, timer = 0;
-    const end = (v: boolean) => { if (done) return; done = true; clearTimeout(timer); if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }); resolve(v) };
-    const search = async () => {
-      const n = ++seq;
-      const r = await api<Take[]>('GET', `/api/band/page/takes?limit=20&q=${encodeURIComponent(q.value.trim())}`, undefined, true);
-      if (n !== seq || done) return;
-      if (!r.ok) { list.innerHTML = `<li class="small">${uiText('uiBand.zoekenLukteNiet')}</li>`; return }
-      list.innerHTML = r.j.length ? r.j.map(t => {
-        const has = on.includes(t.id) || t.pinned || t.public;
-        return `<li><button type="button" data-pick="${t.id}"${has ? ' disabled aria-disabled="true"' : ''}><span class="grow"><b>${esc(t.name)}</b>${t.subtitle ? ` <span class="small">${esc(t.subtitle)}</span>` : ''}<br><span class="small">${esc(day(t.day))}</span></span>${has ? `<span class="small bpon">${icon('check')} ${uiText('uiBand.staatErop')}</span>` : icon('plus')}</button></li>`;
-      }).join('') : `<li class="small">${q.value.trim() ? uiText('uiBand.geenGepubliceerdeTakeGevonden') : uiText('uiBand.nogGeenGepubliceerdeTakesPubliceer')}</li>`;
+    const events = new AbortController();
+    let seq = 0, timer = 0, rows: Take[] = [];
+    const current = () => d.open && d.isConnected && who === owner() && lid() && location.href === url;
+    const end = (take: Take | null) => {
+      if (events.signal.aborted) return;
+      events.abort(); clearTimeout(timer);
+      if (d.open) d.close();
+      d.remove(); resolve(take);
     };
-    q.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(search, 150) });
-    list.addEventListener('click', async e => {
-      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-pick]');
-      if (!b || b.disabled) return;
-      b.disabled = true;
-      if (await markTake(+b.dataset.pick!, 'bands')) end(true); else b.disabled = false;
+    const cancel = () => end(null);
+    for (const event of ['popstate', 'hashchange', 'pagehide']) addEventListener(event, cancel, { signal: events.signal });
+    const search = async (n: number) => {
+      if (!current()) return cancel();
+      const query = q.value.trim();
+      const r = await api<Take[]>('GET', `/api/band/page/takes?limit=20&q=${encodeURIComponent(query)}`, undefined, true);
+      if (n !== seq || events.signal.aborted) return;
+      if (!current()) return cancel();
+      list.removeAttribute('aria-busy');
+      if (!r.ok) { list.innerHTML = `<li class="small">${uiText('uiBand.zoekenLukteNiet')}</li>`; return }
+      rows = r.j;
+      if (!rows.length) {
+        const open = release && !query ? ` <a class="btn sm" data-pick-recordings href="/opnames">${uiText('rail.opnames')} ${icon('right')}</a>` : '';
+        list.innerHTML = `<li class="small">${query ? uiText('uiBand.geenGepubliceerdeTakeGevonden') : uiText('uiBand.nogGeenGepubliceerdeTakesPubliceer')}${open}</li>`;
+        return;
+      }
+      list.innerHTML = rows.map(t => {
+        const pinned = mode.purpose === 'page' && (mode.on.includes(t.id) || t.pinned || t.public);
+        const manage = mode.purpose === 'release' && mode.existing.has(t.id);
+        const action = pinned ? `<span class="small bpon">${icon('check')} ${uiText('uiBand.staatErop')}</span>`
+          : manage ? `<span class="small bpon">${uiText('firstday.manage')} ${icon('right')}</span>` : icon(release ? 'right' : 'plus');
+        return `<li><button type="button" data-pick="${t.id}"${pinned ? ' disabled aria-disabled="true"' : ''}${manage ? ' data-manage' : ''}><span class="grow"><b>${esc(t.name)}</b>${t.subtitle ? ` <span class="small">${esc(t.subtitle)}</span>` : ''}<br><span class="small">${esc(day(t.day))}</span></span>${action}</button></li>`;
+      }).join('');
+    };
+    q.addEventListener('input', () => {
+      // Invalidate immediately, including while the new query is debouncing.
+      const n = ++seq;
+      rows = []; list.replaceChildren(); list.setAttribute('aria-busy', 'true');
+      clearTimeout(timer); timer = window.setTimeout(() => void search(n), 150);
     });
-    d.querySelector<HTMLButtonElement>('[data-bp=pickno]')!.onclick = () => end(false);
+    list.addEventListener('click', async e => {
+      const t = e.target as HTMLElement;
+      if (!current() || t.closest('[data-pick-recordings]')) return cancel();
+      const b = t.closest<HTMLButtonElement>('[data-pick]');
+      if (!b || b.disabled) return;
+      const take = rows.find(row => row.id === Number(b.dataset.pick));
+      if (!take) return;
+      if (release) return end(take);
+      b.disabled = true;
+      if (await markTake(take.id, 'bands')) end(current() ? take : null); else b.disabled = false;
+    });
+    d.querySelector<HTMLButtonElement>('[data-bp=pickno]')!.onclick = cancel;
     d.querySelector('form')!.onsubmit = e => e.preventDefault();
-    d.onclose = () => end(false);
-    d.addEventListener('pointerdown', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) end(false) } });
+    d.onclose = cancel;
     showForm();
-    q.focus();
-    void search();
+    void search(seq);
   });
 }

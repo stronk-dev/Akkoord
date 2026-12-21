@@ -1,5 +1,5 @@
 // Browser test of a band release (DESIGN §7.0.5, P1): a lid turns a
-// published take into a release from the take's menu in Opnames (title,
+// published take into a release from Van jou or the take in Opnames (title,
 // cover image, note, audience); a note that quotes a line of the song is
 // refused. A bandmate and an aanhang member see it on the band page and on
 // its own page; a musician of another band gets the 404 page until the
@@ -63,6 +63,12 @@ try {
   check((await G.ev(req('GET', '/api/me'))).j?.tier === 'aanhang', 'the fan is aanhang');
 
   check((await B.ev(req('PUT','/api/me/muzikantkaart',{on:true,name:'Baslijn',instruments:['bas']}))).status===200,'a bandmate has an active card');
+  await A.go('/scene/luisteren');
+  const start = '#scListenOwn [data-band-release]';
+  await A.until(`return !!document.querySelector('${start}')`);
+  await A.click(start);
+  check(await A.until(`return !!document.querySelector('#bpPick[data-purpose=release] [data-pick-recordings][href$="/opnames"]')`), 'an empty chooser offers the recordings library');
+  await A.click('#bpPick [data-bp=pickno]');
   // ----- the take: a song with lyrics, a recording, one published chapter -----
   await A.go('/opnames');
   const song = await A.ev(req('POST', '/api/songs', { body: `Title: Lantaarn\n\n[Couplet]\nAm      F       C\n${LYRIC}\n` }));
@@ -77,11 +83,33 @@ try {
   const take = await A.until(`const l=await (await fetch('/api/recordings')).json();return l.find(r=>r.take&&r.state!=='uploading')`, 30000);
   check(take?.id > 0, 'the take exists', take);
 
-  // ----- Uitbrengen… from the take's menu -----
+  // Start at the original call to action. Neither picking a take nor leaving
+  // the release editor may widen access, even after the audience explanation.
+  const pick = `#bpPickList [data-pick="${take.id}"]`;
+  for (const width of [390, 1440]) {
+    await A.size(width, width === 390 ? 844 : 1000);
+    await A.go('/scene/luisteren');
+    await A.until(`return !!document.querySelector('${start}')`);
+    await A.click(start);
+    check(await A.until(`return document.querySelectorAll('#bpPickList [data-pick]').length===1 && !!document.querySelector('${pick}')`), 'only the shared take is offered at ' + width);
+    if (width === 390) {
+      await A.type('#bpPickQ', 'Lantaarn');
+      await A.until(`return !!document.querySelector('${pick}')`);
+    }
+    if (SHOTS) await A.shot(`${SHOTS}/release-picker-${width}.png`);
+    await A.click(pick);
+    check(await A.until(`return location.pathname.endsWith('/opnames/${take.id}') && !location.search.includes('uitbrengen') && document.querySelector('#ladAsk[open]')?.textContent.includes('Lantaarn')`), 'choosing a take carries the release action to that recording at ' + width);
+    await A.click('#ladAsk [data-lad=ok]');
+    await A.until(`return !!document.querySelector('#relDlg[open]')`);
+    await A.click('#relDlg [data-rel=no]');
+    check(await A.until(`return !document.querySelector('#relDlg') && document.querySelector('#rMain .lad-step.here')?.dataset.step==='band'`), 'cancel returns to that take');
+    const before = (await A.ev(req('GET', `/api/recordings/${take.id}`))).j;
+    check(before && !before.aanhang && !before.hub && !before.band_page && !before.release, 'cancelling leaves the audience unchanged at ' + width);
+  }
   await A.go(`/opnames/${take.id}`);
   check(await A.until(`const w=document.querySelector('#rMain .rwave'),l=document.querySelector('#rMain .rladder');return w&&l&&!!(w.compareDocumentPosition(l)&Node.DOCUMENT_POSITION_FOLLOWING)&&document.querySelector('#rMain .lad-step.here')?.dataset.step==='band'`, 10000),
     'the take leads with its waveform; Wie hoort dit? stands at Band');
-  check(await A.until(`return document.querySelector('#rMain [data-step=release]:not([disabled])')`), 'the ladder offers Uitgebracht');
+  check(await A.until(`return !document.querySelector('#ladAsk') && document.querySelector('#rMain [data-step=release]:not([disabled])')?.textContent.includes('Uitbrengen')`), 'a normal visit offers Uitbrengen and waits for a choice');
   await A.click('#rMain [data-step=release]');
   check(await A.until(`return document.getElementById('ladAsk')?.open&&/wie de release kan openen/.test(ladAsk.textContent)`), 'Uitbrengen asks first, naming who can hear it');
   await A.click('#ladAsk [data-lad=ok]');
@@ -142,6 +170,10 @@ try {
   // ----- Band → Bandpagina → Releases: to the scene -----
   await A.go('/band/bandpagina');
   check(await A.until(`return document.querySelector('#bRelList [data-release="${rel.id}"]')&&!document.getElementById('uitgaven').hidden`, 8000), 'Band → Bandpagina lists the release');
+  await A.click('#uitgaven [data-band-release]');
+  check(await A.until(`return !!document.querySelector('${pick}[data-manage]:enabled')`), 'a pinned released take can be managed from the chooser');
+  await A.click(pick);
+  check(await A.until(`return location.hash==='#release-${rel.id}' && document.activeElement?.id==='bRelease-${rel.id}' && !document.querySelector('#ladAsk')`), 'the existing release gets focus instead of creating a duplicate');
   await shot(A, 'uitgaven', '#uitgaven');
   await A.click(`#bRelList [data-release="${rel.id}"] [data-rel=edit]`);
   await A.until(`return document.getElementById('relDlg')?.open`);

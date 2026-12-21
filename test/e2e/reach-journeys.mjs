@@ -1205,7 +1205,9 @@ export const JOURNEYS = c => {
       steps: [nav('band'), tap('[data-tab=bandpagina]'), tap('#overdeband [data-bp=edit][data-blk=hero]')], goal: '[data-bp=photo]' }),
     J('leider-geheime-link', 'leider', 'monthly', 'phone', 'Make a private preview link from a release', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:4, act:true, home:'Release → Delen → Geheime link maken → Kopiëren',
       start:`/scene/bands/1/r/${c.secretID}`, steps:[tap('[data-rel-share]'),tap('#relSecret [data-secret-create]')],goal:'#relSecret [data-secret-copy]' }),
-    J('leider-release', 'leider', 'rare', 'desk', 'Release a take to the public', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Opnames → take → Wie hoort dit? → Uitgebracht (U56 #7)', act: true,
+    J('leider-release-choose', 'leider', 'rare', 'desk', 'Choose a band take from Van jou and review its audience', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:6, home:'Scene → Luisteren → Van jou → take → audience', act:true,
+      steps:[nav('scene'),tap('#scTabs [data-tab=luisteren]'),tap('#scListenOwn [data-band-release]'),tap(`#bpPickList [data-pick="${c.take}"]`)], goal:'#ladAsk [data-lad=ok]' }),
+    J('leider-release', 'leider', 'rare', 'desk', 'Release a take to the public', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Opnames → take → Wie hoort dit? → Uitbrengen (U56 #7)', act: true,
       steps: [...songTakes(), takePage], goal: '[data-step=release]' }),
     // The band leader must hear which take is selected, confirm the expanded audience, then opt into scheduling before choosing a local time.
     J('leider-release-plan', 'leider', 'rare', 'desk', 'Choose the local time to release a take', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:6, home:'Opnames → take → Uitbrengen → Inplannen', act:true,

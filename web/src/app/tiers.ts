@@ -185,9 +185,9 @@ async function showBandAgenda(tick?: Set<string>) {
     const progress = r.j.gigs?.[e.id];
     const ready = progress && progress.total > 0 ? t('agenda.ready', { done: progress.klaar, total:progress.total }) : '';
     const load = e.kind === 'optreden' ? [e.details?.load_in && t('agenda.loadIn',{time:e.details.load_in}), e.details?.address].filter(Boolean).join(' · ') : '';
-    const set = e.setlist ? `<a class="agset" href="/setlijsten/${e.setlist}" data-setlist="${e.setlist}">${icon('list')}<span>${esc(e.setlist_name ? t('agenda.setlistNamed', { name: e.setlist_name }) : t('agenda.setlist'))}${ready ? ` · ${esc(ready)}` : ''}</span></a>`
+    const set = e.setlist ? `<a class="agset" href="/setlijsten/${e.setlist}?event=${e.id}" data-setlist="${e.setlist}">${icon('list')}<span>${esc(e.setlist_name ? t('agenda.setlistNamed', { name: e.setlist_name }) : t('agenda.setlist'))}${ready ? ` · ${esc(ready)}` : ''}</span></a>`
       : e.kind === 'optreden' ? `<span class="small agnoset">${t('agenda.noSet')}</span>` : '';
-    const learn = progress?.to_learn === undefined ? '' : `<a class="aglearn small" href="${e.setlist ? `/oefenen?voor=setlist:${e.setlist}` : '/oefenen?lijst=1#prLearnG'}">${icon('flag')} ${esc(t('agenda.learnGig'))} · ${esc(progress.to_learn ? t('agenda.toLearn',{n:progress.to_learn}) : t('agenda.learned'))}</a>`;
+    const learn = progress?.to_learn === undefined ? '' : `<a class="aglearn small" href="${e.setlist ? `/oefenen?voor=setlist:${e.setlist}#prLearnG` : '/oefenen?lijst=1#prLearnG'}">${icon('flag')} ${esc(t('agenda.learnGig'))} · ${esc(progress.to_learn ? t('agenda.toLearn',{n:progress.to_learn}) : t('agenda.learned'))}</a>`;
     const k = e.day + ' ' + e.part, hand = conf.has(k), old = hand && isOld(k);
     const needsAnswer = !ans && asking.has(k);
     const you = ans ? `<span class="small agmine${old ? ' old' : ''}">${esc(t('agenda.youAnswered', { answer: answerWord(ans) }))}${hand ? ` · ${esc(since(conf.get(k)!))}` : ''}</span>` : '';

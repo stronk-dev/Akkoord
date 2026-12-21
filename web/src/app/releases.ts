@@ -14,7 +14,7 @@ import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // for the band's lids only, never who (numbers.go).
 
 import { releaseURL, forgetTravel } from './travel.ts';
-import { formDialog, $, api, esc, toast, arm, bp, may, owner } from './core.ts';
+import { formDialog, $, api, esc, toast, arm, bp, may, owner, app, nav } from './core.ts';
 import { answerCredit, bindChannel, readDetails, releaseInfo, shareRelease, suggestions, type Credit, type ExternalLink } from './releaseinfo.ts';
 import { icon } from './icons.ts';
 import { releaseWave, bindDiscussion, discussionHtml } from './releasecomments.ts';
@@ -24,7 +24,7 @@ import { recommend, recButton, recLines, type RecOwner, type Recommendation } fr
 import { reportButton } from './report.ts';
 import { uploadPicture } from './profile.ts';
 import { followButton } from './volgen.ts';
-import { publicPageOn } from './bandpage.ts';
+import { publicPageOn, chooseReleaseTake } from './bandpage.ts';
 import { lastWeeks, playsLine, summary, type BandNumbers } from './cijfers.ts';
 
 import { t } from './i18n.ts';
@@ -138,7 +138,7 @@ function css() {
   document.head.append(Object.assign(document.createElement('style'), { id: 'releaseCss', textContent: CSS }));
 }
 
-const planned = (x: Release) => x.release_at ? (x.premiere ? `${uiText('uiOpnames.premiereOp')} ` : `${uiText('uiOpnames.ingeplandVoor')} `) + new Date(x.release_at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : '';
+export const planned = (x: Release) => x.release_at ? (x.premiere ? `${uiText('uiOpnames.premiereOp')} ` : `${uiText('uiOpnames.ingeplandVoor')} `) + new Date(x.release_at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : '';
 const localDateTime = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map(w => [...w][0]).join('').toUpperCase() || '♪';
@@ -375,7 +375,7 @@ export async function showRelease(main: HTMLElement, band: number, id: number, c
           ${x.audio ? saveButton(x) + recButton(x) : ''}
           <button class="sm" data-rel-share>${icon('link')} ${uiText('setlist.share')}</button>
           ${x.followed !== undefined ? followButton(card ? 'card' : 'band', card || x.band, x.followed, x.band_name) : ''}
-          ${x.mine ? `<a class="btn sm" href="${card ? '/ik/muzikantkaart#mkChannel' : '/band/bandpagina#uitgaven'}">${icon('pencil')} ${uiText('uiOpnames.bewerkenOfIntrekken')}</a>` : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</p>
+          ${x.mine ? `<a class="btn sm" href="${esc(manageReleasePath(x))}">${icon('pencil')} ${uiText('uiOpnames.bewerkenOfIntrekken')}</a>` : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</p>
         ${recLines(x, true)}
         ${x.post ? `<a class="btn" href="${esc(x.post)}">${icon('chat')} ${uiText('uiOpnames.berichtEnReacties')}</a>` : ''}
         ${discussionHtml(x)}
@@ -419,6 +419,33 @@ export async function bandReleases(el: HTMLElement, band: number): Promise<{ nam
 let ownList: Release[] = [];
 let ownCovers = true, ownPublicPage = '';
 
+/** A listener can represent several bands. Keep management in the release's workspace. */
+export function manageReleasePath(x: Release) {
+  if (x.card) return `/ik/opnames#release-${x.id}`;
+  const slug = app.me?.bands?.find(b => b.id === x.band)?.slug;
+  const prefix = slug && app.me?.workspace.id !== x.band ? '/b/' + slug : '';
+  return `${prefix}/band/bandpagina#release-${x.id}`;
+}
+
+export async function startBandRelease(button: HTMLButtonElement) {
+  if (!may('beheer') || button.disabled) return;
+  const who = owner(), url = location.href;
+  const current = () => who === owner() && location.href === url && button.isConnected;
+  button.disabled = true;
+  const r = await api<{ releases: Release[] }>('GET', '/api/band/releases');
+  button.disabled = false;
+  if (!current() || !r.ok) return;
+  const existing = new Map<number, Release>();
+  for (const x of r.j.releases) {
+    if (x.recording && x.state !== 'withdrawn' && !x.media_id && !x.video_locked) existing.set(x.recording, x);
+  }
+  button.focus({ preventScroll: true });
+  const take = await chooseReleaseTake(new Set(existing.keys()));
+  if (!take || !current()) return;
+  const release = existing.get(take.id);
+  nav(release ? manageReleasePath(release) : `/opnames/${take.id}?uitbrengen=1`);
+}
+
 /** The band's own releases (lids): edit, cover and withdraw. */
 export async function showOwnReleases(el: HTMLElement) {
   css();
@@ -440,12 +467,13 @@ export async function showOwnReleases(el: HTMLElement) {
   const row = (x: Release) => {
     const gone = x.state === 'withdrawn';
     const why = x.hidden ? uiText('uiOpnames.verborgenDoorBeheer') : gone ? (x.take_gone ? uiText('uiOpnames.ingetrokkenDeTakeIsNiet') : 'Ingetrokken') : AUD[x.audience] + (x.chosen && x.chosen !== x.audience ? ` ${uiText('uiOpnames.eenCoverBlijftOpDeze2')}` : '');
-    return `<li data-release="${x.id}" class="${gone ? 'gone' : ''}">${coverHtml(x, 48)}<span class="grow">${gone ? `<b>${esc(x.title)}</b>` : `<a class="relt" href="${esc(x.page)}">${esc(x.title)}</a>`}
+    return `<li data-release="${x.id}" id="bRelease-${x.id}" tabindex="-1" class="${gone ? 'gone' : ''}">${coverHtml(x, 48)}<span class="grow">${gone ? `<b>${esc(x.title)}</b>` : `<a class="relt" href="${esc(x.page)}">${esc(x.title)}</a>`}
       <br><span class="small">${esc(planned(x) || longDay(x.day))} · ${esc(why)}${x.own_work ? ' · Eigen werk' : ' · Cover'}${x.updated && !gone ? ' · Bijgewerkt' : ''}${x.public_url && !gone ? ` · <a href="${esc(x.public_url)}" target="_blank" rel="noopener">${uiText('firstchannel.public')}</a>` : ''}</span>${plays(x)}</span>
       ${gone ? '' : `<span class="acts">${x.video_locked ? '' : `<button type="button" class="sm" data-rel="edit">${icon('pencil')} ${uiText('firstchannel.edit')}</button>`}<button type="button" class="sm" data-rel="withdraw">${icon('x')} ${uiText('firstchannel.withdraw')}</button></span>`}</li>`;
   };
   const sum = nums && summary(nums);
   el.innerHTML = `<h3 id="uitgavenH">${icon('send')} ${t('firstchannel.releases')}</h3>
+    <button type="button" data-band-release>${icon('send')} ${t('uiScene.eenTakeVanDeBand')}</button>
     <p class="small">${t('publish.start')}</p>
     ${sum ? `<div id="relNums" role="group" aria-label="${esc(t('plays.title'))}"><span id="relFollowers">${icon('users')} <b>${esc(sum.followers)}</b></span><span id="relWeek">${icon('play')} <b>${esc(sum.week)}</b></span></div>
     <p class="small" id="relNumsWhy">${esc(t('plays.why'))}</p>` : ''}
@@ -454,8 +482,9 @@ export async function showOwnReleases(el: HTMLElement) {
 
 export function initOwnReleases(el: HTMLElement) {
   el.addEventListener('click', async e => {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-rel]');
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-rel], [data-band-release]');
     if (!b) return;
+    if (b.hasAttribute('data-band-release')) return startBandRelease(b);
     const id = +b.closest<HTMLElement>('[data-release]')!.dataset.release!, x = ownList.find(r => r.id === id);
     if (!x) return;
     if (b.dataset.rel === 'edit') {

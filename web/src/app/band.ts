@@ -142,7 +142,13 @@ export async function showBand(t: BandTab | 'profiel' | 'statistiek' | 'podiumpl
       if (profile) memberPanel(profile);
     }
   }
-  if (section && open()) { if (tt === 'instellingen') settingsAt(section); else toSection(section); section = '' }
+  const release = tt === 'bandpagina' && /^release-(\d+)$/.exec(hash);
+  if (release && tab === tt && open() && location.hash === '#' + hash && may('beheer')) {
+    const row = document.getElementById('bRelease-' + release[1]);
+    if (row) row.focus({ preventScroll: true });
+    else toast(titleText('publish.unavailable'));
+    toSection(row?.id ?? 'uitgaven');
+  } else if (section && open()) { if (tt === 'instellingen') settingsAt(section); else toSection(section); section = '' }
   else if (tt === 'instellingen' && open()) settingsAt('');
 }
 

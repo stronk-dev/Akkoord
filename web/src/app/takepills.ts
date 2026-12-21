@@ -17,6 +17,7 @@ import { locale, t as uiText, uiTable } from './i18n.ts';
 // (click, Enter or Space) before the row sees the click.
 
 import { esc, nav } from './core.ts';
+import { eventPath } from './destinations.ts';
 import { icon } from './icons.ts';
 import { takeLine, type TakeName } from '../music/takename.ts';
 import { nightKey } from './mediapure.ts';
@@ -55,7 +56,7 @@ export function takePills(c: TakeCtx, omit: PillKind[] = []): string {
     out.push(c.reference ? pill('flag', uiText('learn.reference'), `/liedjes/${c.song}`, `${uiText('uiOpnames.deReferentieVanDeBand3')} ${c.song_title}${uiText('uiOpnames.naarHetLiedje2')}`, 'ref')
       : pill('note', c.song_title, `/liedjes/${c.song}`, uiText('uiOpnames.naarHetLiedje3')));
   if (c.batch && c.day && !no('sessie')) out.push(pill('wave', `${uiText('uiOpnames.sessie2')} ${short(c.day)}`, sessieHref(c), uiText('uiOpnames.naarDeSessieAlleTakes')));
-  if (c.event && c.day && !no('event')) out.push(pill('calendar', `${KIND[c.event_kind ?? ''] ?? uiText('firstday.event')} ${short(c.day)}`, `/planner/${c.day.slice(0, 7)}`, uiText('uiOpnames.naarDeAgenda')));
+  if (c.event && c.day && !no('event')) out.push(pill('calendar', `${KIND[c.event_kind ?? ''] ?? uiText('firstday.event')} ${short(c.day)}`, eventPath(c.day, c.event), uiText('uiOpnames.naarDeAgenda')));
   if (c.setlist && c.setlist_name && !no('setlist')) out.push(pill('list', c.setlist_name, `/setlijsten/${c.setlist}`, uiText('uiOpnames.naarDeSetlijst')));
   if (c.kept && !no('kept')) out.push(pill('heart', 'Bewaard', '', uiText('uiOpnames.bewaardGaatNooitNaarHet')));
   if (c.faved && !no('faved')) out.push(pill('star', 'Favoriet', '', uiText('uiOpnames.iemandKoosDitAlsFavoriete')));

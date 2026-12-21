@@ -8,7 +8,7 @@ import { api, esc, homeOnly, may, musician, onCtx, settings, setSetting } from '
 import { icon } from './icons.ts';
 import { bindDemo, demoButton } from './demo.ts';
 import { recommend, recButton, recLines } from './recommend.ts';
-import { coverHtml, releaseKinds, saveButton, saveRelease, type Release } from './releases.ts';
+import { manageReleasePath, startBandRelease, coverHtml, releaseKinds, saveButton, saveRelease, type Release } from './releases.ts';
 import { reportButton } from './report.ts';
 import { shareRelease, queueItem } from './releaseinfo.ts';
 import { expand } from './nowplaying.ts';
@@ -49,7 +49,9 @@ const CSS = `
 .lskeep{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .lskeep small{flex:1 1 152px}
 .lsoptions[hidden]{display:none}
-#scListenOwn{display:grid;gap:8px}
+#scListenOwn{display:grid;gap:12px}
+#scListenOwn>div,.lsmanage{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap}
+.lsmanage{grid-column:1/-1}
 @media(min-width:1060px){#scListening{grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr);gap:26px}}
 `;
 function style() {
@@ -70,7 +72,7 @@ function row(x: ListenItem, list = false, offline = false) {
     ${play}
     <button data-ls-options aria-expanded="false" aria-label="${uiAttribute('uiScene.meerVoor')} ${esc(x.title)}">⋯</button>
     ${recLines(x)}
-    ${x.mine ? `<button class="sm" style="grid-column:1/-1" data-ls-share>${uiText('setlist.share')}</button>` : ''}
+    ${x.mine ? `<div class="lsmanage"><a class="btn sm" href="${esc(manageReleasePath(x))}" data-manage-release>${uiText('setlist.manage')}</a><button class="sm" data-ls-share>${uiText('setlist.share')}</button></div>` : ''}
     <div class="lsoptions" hidden>${keep}${saveButton(x)}${recButton(x)}${x.mine ? '' : `<button class="sm" data-ls-share>${icon('link')} ${uiText('setlist.share')}</button>`}
       ${x.mine ? '' : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</div></li>`;
 }
@@ -106,6 +108,7 @@ function bindList(root: HTMLElement, page: Page, query: string, onSave?: (x: Lis
       { label: uiText('context.play'), icon: 'play', run: run('[data-play-release]') },
       ...travel,
       { label: liveText('publish.open'), run: run('.lslink') },
+      ...(li.querySelector('[data-manage-release]') ? [{ label: uiText('setlist.manage'), run: run('[data-manage-release]') }] : []),
       { label: saved ? uiText('uiScene.uitJouwLijstHalen') : uiText('firstcard.save'), run: run('[data-save-release]') },
       ...(li.querySelector('[data-recommend]') ? [{ label: uiText('copy.recommend'), run: run('[data-recommend]') }] : []),
       { label: uiText('setlist.share'), icon: 'link', run: run('[data-ls-share]') },
@@ -228,12 +231,14 @@ export function showListening(main: HTMLElement) {
     ${part === 'nieuw' ? `<div id="scListenFilters"><select name="region" aria-label="${uiAttribute('firstsub.region')}"><option value="mijn">${uiText('uiScene.mijnRegioS')}</option><option value="overal">${uiText('firstguide.anywhere')}</option></select>
       <input type="search" name="genre" aria-label="${uiAttribute('uiScene.genre')}" placeholder="${uiAttribute('uiScene.alleGenres')}" list="lsGenres" maxlength="60"><datalist id="lsGenres"></datalist>
       <select name="kind" aria-label="${uiAttribute('firstday.type')}"><option value="">${uiText('uiScene.alleSoorten')}</option>${Object.entries(releaseKinds).map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select></div>` : ''}
-    ${part === 'eigen' ? `<div id="scListenOwn">${demoButton(uiText('uiScene.ietsUitbrengen'))}<a href="/ik/muzikantkaart#mkChannel">${liveText('publish.myReleases')}</a>
-      ${may('beheer') ? `<a href="/opnames">${uiText('uiScene.eenTakeVanDeBand')}</a><a href="/band/bandpagina#uitgaven">${liveText('publish.bandReleases')}</a>` : ''}</div>` : ''}
+    ${part === 'eigen' ? `<div id="scListenOwn"><div>${demoButton(uiText('uiScene.ietsUitbrengen'))}<a href="/ik/opnames#releases">${liveText('publish.myReleases')}</a></div>
+      ${may('beheer') ? `<div><button type="button" data-band-release>${icon('send')} ${uiText('uiScene.eenTakeVanDeBand')}</button><a href="/band/bandpagina#uitgaven">${liveText('publish.bandReleases')}</a></div>` : ''}</div>` : ''}
     ${part==='live'?'<div id="lsLive" hidden></div>':''}<div class="lsbody" aria-live="polite"></div></section>`;
   main.innerHTML = `<div id="scListening"><div>${section('live')}${section('volg')}${section('nieuw')}</div><div>${section('lijst')}${owner ? section('eigen') : ''}</div></div>`;
   mountSceneLive(main.querySelector<HTMLElement>('#lsLive')!,main.querySelector<HTMLElement>('[data-listen=live]')!);
   bindDemo(main);
+  const release = main.querySelector<HTMLButtonElement>('[data-band-release]');
+  if (release) release.onclick = () => void startBandRelease(release);
   const field = (name: string) => main.querySelector<HTMLInputElement | HTMLSelectElement>(`#scListenFilters [name="${name}"]`)!;
   const remembered = settings.listeningFilter ?? {};
   const filters = { region: remembered.region === 'overal' ? 'overal' : 'mijn', genre: remembered.genre || '', kind: remembered.kind || '' };
