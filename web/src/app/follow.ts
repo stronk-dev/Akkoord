@@ -16,6 +16,8 @@ import { $, app, on, owner, esc, api, load, settings, store, removeStored, toast
 import * as P from './recplayer.ts';
 import { mountAlong, unmountAlong, listenAlong, expand, collapse, alongRepeat } from './nowplaying.ts';
 import { icon } from './icons.ts';
+import { practiceClick } from './audioClick.ts';
+import { lessonSpan, type Lesson } from '../music/workplay.ts';
 import { parseSong, arranged, fmtClock, type Song } from '../song/parse.ts';
 import { rhythmTrack, rhythmAt, type RhythmCue } from '../song/rhythm.ts';
 import { timeline, spanAt, type TimelineOpts, type Span } from '../song/timeline.ts';
@@ -62,7 +64,14 @@ let hooks: FollowHooks;
 let setSource: Shown | null = null;
 let stageOccurrence = '', stagePreloaded = false;
 let runSlot: P.QItem | undefined;
-const shownSource = () => setSource ?? hooks.shown();
+let exercise: { song: number; bpm?: number } | undefined;
+const shownSource = () => {
+  const s = setSource ?? hooks.shown();
+  // Only the tempo belongs to the gig. Keep the member’s own key for
+  // practice, and never write the set tempo to the song or to the stage.
+  return exercise?.bpm && s && s.song === exercise.song && s.stage == null && s.transpose == null
+    ? { ...s, bpm: exercise.bpm } : s;
+};
 let dock: HTMLElement | null = null;
 // Keep the audio rack outside of the panel. Moving an HTMLMediaElement
 // into or out of a full-screen dialog can interrupt playback on Safari.
@@ -201,7 +210,7 @@ function stopAll() {
   leaveMatchedKey();
   dismissTiming();
   closeMeetikken();
-  pendingStart = undefined;
+  pendingStart = undefined; exercise = undefined;
   cancelCount();
   loop = null;
   if (metro) { metro.stop(); metro = null }
@@ -303,6 +312,7 @@ export function openSource(source: string, align = false) {
 
 // ---------- the song ----------
 let trackRequest = 0, sourcesLoaded = false;
+let timingReady = Promise.resolve();
 function unavailable(message = 'Deze opname is niet meer beschikbaar. Kies een andere geluidsbron.') {
   wantPlay = false;
   stopAll(); closeSing(); if (!runSlot) remember('');
@@ -394,7 +404,7 @@ function sync(s = shownSource()): boolean {
   if (path !== mappingPath || s.rev !== mappedRev || (!s.dirty && s.body !== body)) {
     mappedRev=s.rev;
     mappingPath=path; mappings=[]; mapChange++;
-    void refreshMappings();
+    timingReady = refreshMappings();
   }
   let patternChanged = false;
   if (s.body !== body) {
@@ -858,10 +868,16 @@ function external(l: { m: Media; label: string }, why: string, open: boolean) {
   if (dock?.classList.contains('np-folded')) expand();
 }
 
-function useTake(id: string, t: PracticeTake, part: PartPreset) {
+function useTake(id: string, t: PracticeTake, part: PartPreset, lesson?: Lesson) {
   const same = !!activeTake && sameTake(activeTake, t);
+  const keepTempo = same ? exercise : undefined;
   const position = same ? now() : 0, resume = same && playing(), previousLoop = same ? loop : null;
   stopAll();
+  exercise = keepTempo;
+  if (lesson) {
+    exercise = { song: refFor, bpm: lesson.bpm };
+    rate = prefs().rate('song', audioRates, 0.8);
+  }
   activeTake = t; mediaId = id; mode = 'media'; loop = previousLoop;
   const base = bp(`/api/recordings/${t.recording}/audio`), label = takeLabel(id, t);
   takePart = t.parts_ready ? part : 'all';
@@ -1134,7 +1150,40 @@ function drawRepeat(live: boolean) {
 }
 
 /** Open the dock; it starts this device's pick for the song (or its first link, embedded). min: folded away (stage). */
-export function openDock(o: { prepared?:boolean; pickOnly?:boolean; min?: boolean; play?: boolean; source?: string; align?: boolean } = {}) {
+export function openLesson(lesson: Lesson) {
+  if (!full() || !hooks.shown()?.song || stageOpen()) return;
+  if (dock) closeDock();
+  openDock({ lesson });
+}
+
+function prepareLesson(lesson: Lesson) {
+  // A worklist is not a request for a provider, a private round or the
+  // previous pick. Re-resolve the band's reference on every visit.
+  const take = takeFor(takes, 'ref');
+  if (!take) {
+    wantPlay = false;
+    note(esc(tr('lesson.noRef')));
+    expand(); showSources(true);
+    return;
+  }
+  const start = wantPlay;
+  wantPlay = false;
+  manualSelection = true;
+  useTake('ref', take, take.parts_ready ? lesson.part : 'all', lesson);
+  const index = lessonSpan(lesson, tl, passes);
+  const looped = index >= 0 && !!tl[index] && P.repeatSection(index) === index;
+  const audio = rack.querySelector<HTMLAudioElement>('#plAudio');
+  if (audio) practiceClick(audio, bpm, loop?.a ?? 0);
+  const warnings = [];
+  if (!looped) warnings.push(tr('lesson.noSection'));
+  if (!take.parts_ready && lesson.part !== 'all') warnings.push(tr('lesson.noParts'));
+  if (take.parts_ready && lesson.part === 'no-rest') warnings.push(tr('lesson.rest'));
+  if (warnings.length) note(esc(warnings.join(' ')));
+  if (lesson.part === 'no-vocals' && canSing()) sing();
+  if (start && looped) void play();
+}
+
+export function openDock(o: { lesson?: Lesson; prepared?:boolean; pickOnly?:boolean; min?: boolean; play?: boolean; source?: string; align?: boolean } = {}) {
   if(detached())closeDock();
   if (dock) { if (!o.min) { expand(); draw() } dock.querySelector<HTMLElement>('#dkPlay')?.focus({ preventScroll: true }); return }
   P.beginFollow({
@@ -1261,6 +1310,7 @@ export function openDock(o: { prepared?:boolean; pickOnly?:boolean; min?: boolea
     if (pendingStart !== start) return;
     pendingStart = undefined;
     if (!dock || mode !== 'none') return;
+    if (o.lesson) { prepareLesson(o.lesson); return }
     if(requested){
       const index = mediaLinks().findIndex(l => l.clock === requested);
       const id = index >= 0 ? 'm' + index : requested;
@@ -1288,6 +1338,20 @@ export function openDock(o: { prepared?:boolean; pickOnly?:boolean; min?: boolea
     }
     else if (wantPlay) { wantPlay = false; expand(); draw(); showSources(true) }
   };
+  if (o.lesson) {
+    // The aligned performance may have reordered or omitted sections.
+    // Wait for that clock as well as the authorised audio list. stopAll()
+    // invalidates both callbacks on navigation or a manual source pick.
+    const whenReady = () => {
+      void timingReady.then(() => {
+        if (pendingStart !== whenReady) return;
+        pendingStart = start;
+        start();
+      });
+    };
+    pendingStart = whenReady;
+    return;
+  }
   pendingStart = start;
   // Keep the link fallback on slow connections. Never substitute an
   // external player for a saved take awaiting fresh permissions.

@@ -42,7 +42,7 @@ export function reorderWork(all:WorkItem[], visible:WorkItem[], id:number, dir:n
 
 export type SessionEntry = {item:number; created:number} | {set:number; index:number; song:number};
 export interface Session { entries:SessionEntry[]; pos:number }
-export type SetItem = {song?:number; transpose?:number; capo?:number; version?:number};
+export type SetItem = {bpm?:number; song?:number; transpose?:number; capo?:number; version?:number};
 export type SetSource = {id:number; name:string; items:SetItem[]};
 /** A bookmark, never a copy of the user's songs or notes. Preserve every
  * occurrence of a gig song (including a second appearance in another key). */

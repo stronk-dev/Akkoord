@@ -62,7 +62,7 @@ try {
   await A.join(invite,'Noor'); await B.join(second,'Bas'); await C.join(outside,'Kees');
   const helper = (await get(B,'/api/me')).json.id;
   await request(A,'PUT','/api/planner/roles',{roles:['bas']});
-  const song = (await request(A,'POST','/api/songs',{body:'Title: De blauwe trein\n\n[Intro @0:00]\nC G Am F\n\n[Refrein @0:12]\nF G C\n'})).json;
+  const song = (await request(A,'POST','/api/songs',{body:'Title: De blauwe trein\nKey: C\nTempo: 110\n\n[Intro @0:00]\nC G Am F\nDe blauwe trein dendert door\n\n[Refrein @0:12]\nF G C\n'})).json;
   const share = (await request(A,'POST','/api/songs/'+song.id+'/share',{})).json;
   await A.size(1440,900);
   await A.go('/opnames');
@@ -196,6 +196,40 @@ try {
   await click(B,'#recNow.np-along [data-a=close]');
   await audience(true);
   await request(A,'PUT','/api/recordings/refs',{song:song.id,recording:+id,chapter:draft.chapters[0].id});
+  // The earlier chapter has a skip. The faster set tempo must not
+  // override the singer's own key with the performance transposition.
+  const rehearsal = (await request(A,'POST','/api/setlists',{name:'Koptelefoon',items:[{song:song.id,bpm:125,transpose:4}]})).json;
+  const gigDay = new Date(Date.now()+3*86400000).toISOString().slice(0,10);
+  check((await request(A,'POST','/api/planner/events',{day:gigDay,part:'avond',kind:'optreden',setlist:rehearsal.id})).ok,'a gig with a faster set tempo');
+  for(const [instrument,section] of [['drums','Refrein'],['zang','Intro']]) {
+    check((await request(B,'POST','/api/practice/work',{song:song.id,section,part:'role:'+instrument,part_label:instrument,instrument})).ok,'worklist '+instrument);
+  }
+  const personal = semis => request(B,'PUT','/api/songs/'+song.id+'/myview',{semis,capo:null});
+  check((await personal(2)).ok,'personal key D');
+  for (const [w,h] of [[390,844],[1440,900]]) {
+    await B.size(w,h);
+    await B.go('/oefenen?lijst=1');
+    await click(B,'#prWork [data-lesson][href*="no-drums"]');
+    check(await B.until(`return plAudio.readyState>0&&decodeURIComponent(plAudio.src).includes('/recordings/${id}/audio?v=part:no-drums')&&
+      plAudio.playbackRate===.8&&dkSec.getAttribute('aria-pressed')==='true'&&dkSec.textContent.includes('Refrein')&&dkBpm.textContent==='125'&&
+      [...document.querySelectorAll('[data-audio-click].on')].some(b=>b.textContent.includes('125'))`),w+' drums muted, repeat chorus, 80% with the 125 BPM set click');
+    await shot(B,'drums-'+w);
+    await click(B,'#dkPlay');
+    check(await B.until('return !plAudio.paused&&plAudio.currentTime>8&&plAudio.currentTime<18',6000),w+' chorus starts in the reference chapter');
+    await B.ev('plAudio.currentTime=17.85');
+    check(await B.until('return !plAudio.paused&&plAudio.currentTime>8&&plAudio.currentTime<17.5'),w+' the chorus loops within the chapter');
+    await click(B,'#recNow.np-along [data-a=close]');
+    await B.go('/oefenen?lijst=1');
+    await click(B,'#prWork [data-lesson][href*="no-vocals"]');
+    check(await B.until(`return document.querySelector('#sing [data-sg=play]')?.offsetWidth>0&&
+      plAudio.readyState>0&&decodeURIComponent(plAudio.src).includes('part:no-vocals')&&plAudio.playbackRate===.8&&
+      dkSec.getAttribute('aria-pressed')==='true'&&sMine.dataset.tip.includes('C → D')`),w+' vocals muted, Meezingen in the personal key');
+    await shot(B,'vocals-'+w);
+    await click(B,'#sing [data-sg=close]');
+    await click(B,'#recNow.np-along [data-a=close]');
+  }
+  await personal(0);
+  await B.go('/liedjes/'+song.id);
   const votes = (await get(B,'/api/recordings/judge')).json.takes;
   const secondRun = votes.find(t=>t.chapter===draft.chapters[1].id);
   check((await request(B,'PUT','/api/recordings/judge',{key:secondRun.key,rating:1,rev:0})).ok,'the listener rated the second take Goed');

@@ -115,6 +115,12 @@ try {
   await A.go('/oefenen');
   let l = await A.until(`return document.querySelectorAll('#prWork li').length===2 && 1`) && await list();
   check(l && l[0] === 'Wissel|Refrein|wissel naar Bm|optreden over 3 dagen' && l[1].startsWith('Wissel|Couplet||'), 'werklijst: both items, note and gig cue', l);
+  await A.click('#prWork [data-lesson]');
+  check(await A.until(`return !dkNote.hidden&&dkNote.textContent.includes('geen referentietake')&&
+    document.querySelector('#dkSrc [data-src=metro]')?.offsetWidth>0&&!document.querySelector('#plAudio')`),
+    'without a reference, a visible metronome choice and no automatic recording');
+  await A.click('#recNow.np-along [data-a=close]');
+  await A.go('/oefenen');
   // Klaar voor: a ring per upcoming gig, only my own ticks; the first beside Start sessie.
   check(await A.until(`const g=[...document.querySelectorAll('#prReady .prGig')];return g.length===2&&/^Jij: 0 van 1 afgevinkt voor /.test(g[0].querySelector('.prGigT b').textContent)&&/setlijst Kerst/.test(g[0].textContent)&&!!g[0].querySelector('#prStart')&&/^Jij: 0 van 1 afgevinkt voor /.test(g[1].querySelector('.prGigT b').textContent)&&!g[1].querySelector('#prStart')`), 'two gigs, two rings: Jij: 0 van 1 afgevinkt, Start sessie beside the first',
     await A.ev(`return document.getElementById('prReady')?.innerText`));

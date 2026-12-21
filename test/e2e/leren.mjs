@@ -80,6 +80,8 @@ try {
     await V.ev(`return document.getElementById('prLijst').textContent.slice(0,300)`));
   check(await V.ev(`return /^Voor .+ · van Anna$/.test(document.querySelector('#prLearnH').textContent.trim())`), 'Oefenen: in her words, Voor {gig} · van Anna',
     await V.ev(`return document.querySelector('#prLearnH')?.textContent`));
+  check(await V.ev(`return document.querySelectorAll('#prLearnG li[data-learn] [data-lesson][href*="oefenmix="]').length===2`),
+    'both assigned songs offer direct play-along practice');
   check(await V.ev(`return !document.getElementById('prLearn')&&!document.querySelector('[data-learn-tick]')`), 'Oefenen: no second leerlijst card, no second kind of tick');
   check(await V.ev(`const r=document.querySelector('#prLearnG [data-done]').getBoundingClientRect();return r.bottom<=innerHeight&&r.width>0`), 'Oefenen: the first tick above the fold at 390');
   check(await V.ev(`return !document.querySelector('#prLearnG [data-del]')&&!document.querySelector('#prLearnG [data-move]')`), 'Oefenen: the band\'s songs are ticked, not removed or reordered');

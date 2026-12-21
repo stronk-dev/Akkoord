@@ -121,6 +121,18 @@ export function setAudioClick(src: ClickSource | null) {
 function caption(s: Session) {
   return s.active ? 'Klik · ' + s.pulse.bpm : s.interrupted ? 'Opnieuw tikken' : 'Klik';
 }
+// Arm only the current authorised audio clock. Choosing another part,
+// song or device must not start a click on unrelated playback.
+export function practiceClick(audio: HTMLAudioElement, bpm: number, anchor: number) {
+  const s = current;
+  if (!s || s.src.audio !== audio || s.member !== owner()) return;
+  stop();
+  s.pulse = { ...defaults(s.src), bpm: clampBpm(bpm), anchor };
+  s.active = true;
+  s.interrupted = false;
+  start(); paint(true);
+}
+
 export const hasAudioClick = () => current != null;
 export function audioClickSlot(recording?: number) {
   const s = !recording || recording === current?.src.recording ? current : null;

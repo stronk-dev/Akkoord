@@ -65,7 +65,8 @@ import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag, dividerItems } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
 import { objectHead, dropObjectHead, phoneWidth } from './objectpage.ts';
-import { initFollow, alignTake, openSource, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken } from './follow.ts';
+import { lessonFrom, practicePart } from '../music/workplay.ts';
+import { initFollow, alignTake, openSource, openLesson, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken } from './follow.ts';
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading, BARE_FILTER } from './bulkbronnen.ts';
 import { shareCard } from './spaceshare.ts';
@@ -4193,9 +4194,15 @@ function bind() {
   const tabItem = (row:number): SecItem => ({label:'Tab hieronder', icon:'plus', run:()=>insertTab(row)});
   const readModel = (hr:number, s:string): SecModel => {
     const [work, drill] = practiceCtx(s) as SecItem[];
+    const current = playing(openParts);
+    const part = practicePart(...laneChoices(openParts).mine);
+    const practice = sheetGrips(current) && part !== 'no-drums' && part !== 'no-vocals' ? drill : {
+      label:tr('lesson.repeat'), icon:'repeat', hint:tr('lesson.open'),
+      run: () => openLesson({ section:s, part }),
+    };
     const [note] = kantItems(hr,true) as SecItem[];
     return { ...titleAt(s,hr), note:kant.ofHead(hr)?.text, groups:[{label:'',items:[
-      ...(drill ? [{...drill, top:'Oefenen'}] : []),
+      ...(drill ? [{...practice, top:tr('rail.oefenen')}] : []),
       ...(work ? [{...work, top:'Werklijst', ...practiceTile(s,openParts ?? [])}] : []),
       ...(note ? [{...note, top:'Kanttekening'}] : []),
       ...(edHost.editable() ? [{...tabItem(hr),top:'Tab hieronder'}] : []),
@@ -4716,6 +4723,15 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
     if ($('pLay').getAttribute('aria-expanded') !== 'true') $('pLay').click();
     else setLayTab('screen');
     $('pTabScreen').focus({ preventScroll: true });
+  }
+  const lesson = lessonFrom(route.searchParams);
+  if (lesson && !following && id && cur?.kind === 'band' && cur.id === id && $('vSongs').classList.contains('active')) {
+    route.searchParams.delete('oefenmix');
+    route.searchParams.delete('settempo');
+    history.replaceState(history.state, '', route);
+    renderNow();
+    openLesson(lesson);
+    return;
   }
   const part = route.searchParams.get('bronnen');
   if (part && id && cur?.kind === 'band' && cur.id === id) {
