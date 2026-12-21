@@ -3,7 +3,7 @@ import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Aanvullen: the review of one proposal for the whole song (docs/AANVULLEN.md
 // §5.2, A2). It takes the place of the text field in the editor while it is
 // open: the song as a diff, every change inline (old struck through, new in the
-// suggestion colour, a bar to check dashed with a "?"), with Overnemen and Laten
+// suggestion colour, a bar to check dashed with a "?"), with Kiezen and Overslaan
 // per change and per section, filter chips per kind, Vorige and Volgende, and
 // Alleen een deel. The sheet beside it shows the song as it would be saved.
 // Saving (Selectie opslaan in the Proberen bar), undo and a stale base belong
@@ -21,7 +21,7 @@ import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Gereedschap (A5, gereedschap.ts, song/tools.ts): a tool's changes for one
 // spot join an open proposal (they replace what they overlap, with a margin
 // marker), or open this review on their own: then the Proberen bar's
-// Overnemen saves them at once as a revision with undo.
+// Selectie opslaan saves the chosen changes as one revision with undo.
 
 import { t as labelText } from './i18n.ts';
 import { esc } from './core.ts';

@@ -243,7 +243,9 @@ Am7 Dmaj7 Am7 E7sus4 Am7 Dmaj7 E7sus4
 1. *Aanvullen*. The proposal holds one group *Maatstrepen* per instrumental
    section, plus `Time: 4/4` when it was missing. The plan line says
    "Gebruikt: referentie-opname · regeltijden. Maatsoort geschat: 4/4 (zeker)."
-   Sung sections are not touched.
+   Choose *Maatstrepen boven tekst voorstellen* for the chord lines above
+   the words. When only these suggestions remain, they appear immediately.
+   Each checkbox shows the chord row with the words directly underneath.
 2. The sheet shows:
 
 ```
@@ -259,7 +261,7 @@ Am7 Dmaj7 Am7 E7sus4 Am7 Dmaj7 E7sus4
    not ticked (decided).
 3. *Selectie opslaan*.
 
-Taps from the song page: 3; from `/` 5 at 1440 and at 390.
+From the open song, a preselected high-confidence change takes three taps to save. An estimate needs one more tap to select it.
 
 Without a take or line times the plan line offers *Meetikken* (play the
 reference or a link and tap each first beat) next to *Geteld uit Tempo en
@@ -341,7 +343,7 @@ button in the tab editor is not built yet.)
 |---|---|---|
 | J1 Tekst alleen | Chords per section from the take or the catalogue | 3 (default), 5–7 reviewed |
 | J2 Akkoorden alleen | Words from LRCLIB or paste, merged | 5 |
-| J3 Geen maatstrepen | Bars on chord rows, `Time:` | 3 |
+| J3 Geen maatstrepen | Chord bars, optional `Time:`, review guesses | 3–4 |
 | J4 Geen tekst | As J2; keep bars above words by default | 5 |
 | J5 Eén sectie fout | Tool *Akkoorden hier opnieuw* on the section | 4 |
 | J6 Capo-akkoorden | Sounding chords; shapes + `Capo:` one tap | 3–4 |
