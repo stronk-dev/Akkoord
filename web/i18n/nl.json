@@ -1,4 +1,8 @@
 {
+  "setpreview.next": "Eerstvolgende setlijst",
+  "setpreview.open": "Setlijst openen",
+  "setpreview.go": "Naar deze plek in de setlijst",
+  "setpreview.change": "Na {song} gaat het tempo van {from} naar {to} bpm.",
   "tabsheet.for": "Voor",
   "tabsheet.where": "Waar",
   "tabsheet.strings": "Snaren",

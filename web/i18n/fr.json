@@ -1,4 +1,8 @@
 {
+  "setpreview.next": "Prochaine setlist",
+  "setpreview.open": "Ouvrir la setlist",
+  "setpreview.go": "Aller à cet endroit dans la setlist",
+  "setpreview.change": "Après {song}, le tempo passe de {from} à {to} bpm.",
   "tabsheet.for": "Pour",
   "tabsheet.where": "Emplacement",
   "tabsheet.strings": "Cordes",

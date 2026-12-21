@@ -371,7 +371,7 @@ web/src/app/lineup.ts           lineup
 internal/server/scat.go         songs review versions
 internal/scat/**                songs review lesbrief kant
 internal/server/setlists.go     songs practice review played recordings tiers songrecs editview
-internal/store/setlists.go      songs practice review played recordings tiers songrecs
+internal/store/setlists.go      setphone reach songs practice review played recordings tiers songrecs
 internal/server/practice.go     practice reeks tiers
 internal/store/practice.go      practice reeks tiers
 internal/server/played.go       played songs
@@ -952,7 +952,7 @@ web/src/song/rhythm.ts             tempo songs layout gig play kant review reach
 testdata/rhythm.json               NONE
 web/src/app/sethints.ts           tempo
 web/src/app/setlists.ts           tempo
-internal/server/setlists.go       tempo
+internal/server/setlists.go       tempo setphone reach
 web/src/app/draaiboek.ts          tempo
 web/src/app/songs.ts              tempo layout
 web/src/app/follow.ts             tempo tracksplay gig play followset player setphone reach judge recordings playerfull pitch pitchnofx

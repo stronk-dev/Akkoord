@@ -1024,6 +1024,10 @@ export const JOURNEYS = c => {
     J('leider-lesbrief', 'leider', 'rare', 'desk', 'Make a Lesbrief link for pupils', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Setlijst → Meer → Lesbrief… (phone: ⋯ → Lesbrief, U89)', act: true,
       steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), setMore],
       goal: { t: '^Lesbrief', sel: '[data-a=lesbrief],.pop [role=menuitem]' } }),
+    J('leider-welke-set', 'leider', 'weekly', 'desk', 'Which set fits the next show? Compare its tempo outline with the others', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Setlijsten → Eerstvolgende setlijst',
+      steps: [nav('setlijsten', { vp: 1440 }), agenda, tap('#vAgenda [data-agseg=sets]', { vp: 390 })],
+      goal: '#lNext .verloop svg[role=img], #lList .setarc[role=img]' }),
     // J53-1: ordering the set at the desk, "does it flow?": Het verloop draws the set as a tempo map where the duration strip was (0 taps
     // in the page); a member on the phone finds the same drawing under the running order. A block opens its song, as the row does.
     J('leider-set-flow', 'leider', 'weekly', 'desk', 'Does the set flow? Tempo jumps and keys at a glance (J53-1)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Setlijst → Het verloop (where the duration strip was)',
