@@ -71,6 +71,7 @@ type FWObject struct {
 	OnlyCopy                             bool
 	VideoRole                            string
 	Attempts                             int
+	AudGen                               int64
 }
 
 // TrackFW is the source boundary for future upload and stream jobs. It
@@ -144,7 +145,7 @@ func (s *Store) FWUsage(ctx context.Context) ([]FWUsage, error) {
 }
 
 func (s *Store) FWObjects(ctx context.Context, work bool) ([]FWObject, error) {
-	q := `SELECT id,kind,remote_id,remote_name,state,bytes,seconds,attempts,only_copy,video_role,coalesce(media_id,0) FROM fw_objects WHERE state<>'gone'`
+	q := `SELECT id,kind,remote_id,remote_name,state,bytes,seconds,attempts,only_copy,video_role,coalesce(media_id,0),aud_gen FROM fw_objects WHERE state<>'gone'`
 	var args []any
 	if work {
 		q += ` AND state IN ('pending','deleting') AND due<=? ORDER BY state,due,id LIMIT 1`
@@ -158,7 +159,7 @@ func (s *Store) FWObjects(ctx context.Context, work bool) ([]FWObject, error) {
 	var out []FWObject
 	for rows.Next() {
 		var o FWObject
-		if err = rows.Scan(&o.ID, &o.Kind, &o.Remote, &o.Name, &o.State, &o.Bytes, &o.Seconds, &o.Attempts, &o.OnlyCopy, &o.VideoRole, &o.Media); err != nil {
+		if err = rows.Scan(&o.ID, &o.Kind, &o.Remote, &o.Name, &o.State, &o.Bytes, &o.Seconds, &o.Attempts, &o.OnlyCopy, &o.VideoRole, &o.Media, &o.AudGen); err != nil {
 			return nil, err
 		}
 		out = append(out, o)

@@ -61,7 +61,7 @@ func (s *server) resolveVideo(w http.ResponseWriter, r *http.Request, read func(
 	}
 	fresh, err := s.st.Frameworks(ctx)
 	now, ok := s.st.FWPlayable(ctx, current.ID)
-	if err != nil || !fresh.Ready() || c.Rev != fresh.Rev || !ok || v.ID != now.ID || v.Name != now.Name || v.Remote != now.Remote || v.Workspace != now.Workspace || v.Account != now.Account {
+	if err != nil || !fresh.Ready() || c.Rev != fresh.Rev || !ok || v.ID != now.ID || v.Audience() != now.Audience() || v.Remote != now.Remote || v.Workspace != now.Workspace || v.Account != now.Account {
 		writeJSON(w, 200, local)
 		return
 	}
@@ -80,7 +80,7 @@ func (s *server) videoGrant(parent context.Context, c store.FWConfig, v store.FW
 		return videoGrant{}
 	}
 	now := time.Now()
-	token, err := k.Signing.Mint(v.Name, now)
+	token, err := k.Signing.Mint(v.Audience(), now)
 	if err != nil {
 		return videoGrant{}
 	}

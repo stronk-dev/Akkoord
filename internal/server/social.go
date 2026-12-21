@@ -414,6 +414,14 @@ func (s *server) getScene(w http.ResponseWriter, r *http.Request) {
 		"profile":  map[string]any{"name": m.DisplayName, "band": m.Workspace.Name, "tier": tier},
 		"can_play": (e.Kind == "jam" || e.Kind == "open") && player,
 	}
+	if e.State == "bevestigd" {
+		if settings, err := s.st.LiveSettings(ctx, e.ID); err == nil && settings.Enabled {
+			out["live_notice"] = true
+			record := settings.Record
+			_ = s.st.DB.QueryRowContext(ctx, `SELECT record FROM live_streams WHERE event_id=? AND NOT trial AND state IN ('starting','live','interrupted')`, e.ID).Scan(&record)
+			out["live_recording"] = record
+		}
+	}
 	if v.acting {
 		// Openbaar (the public agenda): offered when the server and the band's
 		// plan allow it; page_gig: a gig already Openbaar on the band page.
