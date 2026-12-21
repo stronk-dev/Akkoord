@@ -11,7 +11,7 @@
 // usage: node test/e2e/adminnoband.mjs <baseURL> <invite> <direct1> <akkoord binary> <db>   (see runner.mjs)
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { page as newPage, check, finish, sleep } from './cdp.mjs';
+import { page as newPage, check, finish } from './cdp.mjs';
 const [BASE, INV, D1, BIN, DB] = process.argv.slice(2);
 const page = () => newPage(BASE);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
@@ -32,10 +32,12 @@ try {
   // ---- setup: Olaf stops following his only band, then the CLI makes him admin ----
   const oid = (await call(O, 'GET', '/api/me')).j.id;
   const oacct = (await call(O, 'GET', '/api/me')).j.account;
+  // Both role changes reload an open band workspace. Keep this session on
+  // a same-origin page without a live subscription until leaving completes.
+  await O.send('Page.navigate', {url:BASE+'/healthz'});
+  if(!await O.until("return location.pathname==='/healthz' && document.readyState==='complete'"))throw Error('setup navigation');
   check((await call(A, 'PUT', `/api/members/${oid}/tier`, { tier: 'aanhang' })).status < 300, 'setup: Olaf is aanhang');
-  // Leaving reloads his page (the tier changed), possibly before the answer arrives.
-  await call(O, 'POST', '/api/band/leave').catch(() => null);
-  await sleep(1500);
+  check((await call(O, 'POST', '/api/band/leave')).status === 200, 'setup: left the last band');
   await O.go('/');
   check((await call(O, 'GET', '/api/me')).j?.tier === 'geen', 'setup: Olaf follows no band any more');
   cli('grant', '-account', String(oacct));
