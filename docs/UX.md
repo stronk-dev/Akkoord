@@ -336,7 +336,7 @@ page, retires the offer on this device for that band member and keeps
 
 **Measured by.** `new-first`, `new-tour`, `new-roles`, `new-recovery`, `new-next`,
 `new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
-`new-invite-learn`, `new-invite-set`, `vis-login`, `vis-getin`, `lid-me`, `lid-bar-swap`, `lid-recovery`,
+`new-invite-learn`, `new-invite-set`, `vis-login`, `vis-getin`, `lid-me`, `lid-account-veilig`, `lid-bar-swap`, `lid-recovery`,
 `lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,
 `lid-video-zuinig`, `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`, `lid-report` (step 6).
@@ -4533,10 +4533,13 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
   - *Geld*: your net balance in Wie betaalde wat, then the line to check.
   - *Opslag*: your own recordings and photos across bands.
   - *Muzikantkaart*: off or visible, with what is on it.
-  - *Je account*: three checks (herstelcode, a second sign-in way, the
-    e-mail address when mail is on), the device count and the
-    notification state. It opens Instellingen at the first group with
-    something missing.
+  - *Je account* shows a tuner beside the recovery code, another way to
+    sign in, a confirmed address when mail is enabled, and a second device.
+    Each missing item moves the needle 15° towards flat. With all in place
+    it reads *Zuiver*. The heading and needle open the first missing
+    setting. Each string opens its own setting. The same tuner sits above
+    Instellingen → Account. Device count and notifications stay in the tile.
+    The summary counts the visible strings. Vandaag counts tasks separately.
   - Later, *Volgers*: the follower total of your Muzikantkaart, shown
     only to you (§7.0.5).
   - Aanhang: *Nieuw om te horen* replaces *Opslag*.
@@ -4546,8 +4549,9 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
 
 Since U92 (U78 M8) no tab strip on a phone (up to 700 px): the sections are a
 list under the Kop, a live line each, and a section opens with *‹ Ik*. The
-tiles the list already answers (Geld, Kaart, Account) step aside; Mijn bands
-and Opslag stay. Inside a group of Instellingen only the group's own back shows.
+tiles for Geld and Kaart step aside. Mijn bands, Opslag and Je account stay.
+The tuner puts its strings under the needle as tappable chips. Inside a
+group of Instellingen only the group's own back shows.
 
 ```text
 ┌──────────────────────────────┐

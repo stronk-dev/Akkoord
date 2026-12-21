@@ -12,7 +12,7 @@ import { createPasskey, getAssertion, passkeysHere, deviceName } from './passkey
 import { openSecondWay } from './secondway.ts';
 
 export interface Passkey { id: number; name: string; synced: boolean; created: number; last_used?: number }
-export interface Acc { recovery: boolean; username?: string; password?: number; passkeys: Passkey[]; fresh?: number; first?: boolean; second_way?: SecondWay; recovering?: boolean }
+export interface Acc { recovery: boolean; devices?: unknown[]; username?: string; password?: number; passkeys: Passkey[]; fresh?: number; first?: boolean; second_way?: SecondWay; recovering?: boolean }
 export interface Reclaim {
   id: number; state: string; side: 'lid' | 'old' | 'new' | 'peer'; band?: string; band_slug?: string; member?: number; member_name: string;
   started_by?: string; approvals?: { name: string; at: number }[]; need?: number; created: number; code_until?: number; redeemed?: number; due?: number;
@@ -103,10 +103,16 @@ export const forgot = (none = FORGOT) => methods?.mail_recovery
   ? 'Kom binnen via je e-mail (Account herstellen → Via e-mail), met een passkey, je herstelcode, een ander ingelogd apparaat, of als laatste met een terugzetcode van de beheerder.'
   : none;
 
+// The account indicator follows sign-in changes without another fetch.
+type SigninState = { recovery: boolean; second_way: boolean; devices: number };
+let updateSignin: ((state: SigninState) => void) | undefined;
+export function onSigninState(update: (state: SigninState) => void) { updateSignin = update }
+
 /** account.ts calls this with /api/account. */
 export async function drawSignin(a: Acc) {
   acc = a;
   if (!document.getElementById('aSignin')) return;
+  if (a.devices && a.second_way) updateSignin?.({ recovery: a.recovery, second_way: a.second_way.ok, devices: a.devices.length });
   const pk = await serverPasskeys();
   const box = document.getElementById('aSignin'); // after the await: the page may have been redrawn
   if (!box) return;

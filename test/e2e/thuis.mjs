@@ -80,6 +80,8 @@ try {
   // The same Ik as anyone's (UX §4ad): Overzicht, without a band; the ways back in stay on the start page.
   check(await J.until(`return location.pathname==='/ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='overzicht'&&/geen band/.test(document.querySelector('#ikOverview .tkctx')?.textContent||'')&&!!document.getElementById('ovAccount')`), 'no band: Ik opens on Overzicht, who you are and your account', await J.ev(`return location.pathname`));
   check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`) === 'overzicht,agenda,wiebetaaldwat,muzikantkaart,uitnodigen,instellingen', 'no band: Ik includes the personal agenda and shared expenses');
+  check(await J.ev(`return document.querySelector('#ovAccount [data-string=recovery][data-tuned=false]')?.offsetWidth>0 &&
+    !!document.querySelector('#ovAccount [data-string=device]')`), 'no band: the account tuner is personal');
   // The home in no band (U35): the card editor, and Scene → Prikbord as themselves.
   await refused();
   await J.click('#ikTabs a[data-tab=muzikantkaart]');
@@ -110,10 +112,16 @@ try {
   await refused();
   await J.go('/ik/account');
   check(await J.until(`return !!document.getElementById('generate')`), 'no band: Account offers Herstelcode maken');
+  await J.until(`return !!document.querySelector('#accountTuner [data-string=recovery]')`);
+  await J.click('#accountTuner [data-string=recovery]');
+  check(await J.until(`return document.getElementById('generate')?.offsetWidth>0`), 'no band: the recovery string opens the editor');
   await J.click('#generate');
   check(await J.until(`return !!document.getElementById('activate')&&document.querySelectorAll('#draft .words span').length===12`), 'no band: the twelve words show');
   await J.click('#activate');
   check(await J.until(`return (await (await fetch('/api/account')).json()).recovery===true`), 'no band: the recovery code is saved', await J.ev(`return document.querySelector('#draft [role=alert]')?.textContent`));
+  check(await J.until(`return !!document.querySelector('#accountTuner [data-string=recovery][data-tuned=true]') &&
+    document.querySelector('#accountTuner .tuneGauge')?.getAttribute('href').endsWith('/ik/account?tweede=1')`),
+    'no band: recovery is now in tune, the needle now opens the second way in');
   await J.go('/ik/instellingen');
   await J.until(`return !document.getElementById('ikSettings').hidden&&!!document.querySelector('#ikSettings select, #ikSettings input')`);
   await sleep(800);
