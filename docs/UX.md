@@ -6495,7 +6495,12 @@ wide nothing changes: the top bar, the page's own header and its links stay.
   - **Title** on one line, **sub** (the meta line) under it.
   - **⋯** (44 px) calls `more()` and opens its items as a bottom sheet
     (core.ts `menu(…, { sheet: true })`, `CtxItem` headings for groups).
-    Without `more` there is no ⋯.
+    When band search is available, this sheet also opens the existing
+    search dialog. With neither page actions nor search, ⋯ stays hidden.
+  - **Status** uses the second line of the title while offline or in a
+    shared session. A follower can tap the session for controls or
+    *Weer volgen* to catch up directly after a pause. The status survives
+    scrolling and does not add a toolbar above the music.
 - **The header is the flag.** While the active view holds an `.objhead`, CSS
   hides `header.top` at 700 px and below (`body:has(.view.active .objhead)`).
   Leaving the view, or redrawing it without a header (a list, a form), gives
