@@ -373,6 +373,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   box.addEventListener('pointerup', e => {
     if (!d || e.pointerId !== d.pid) return;
     const x = d; reset();
+    if (!can()) { eatClick(); return } // The editor may have closed during the drag.
     if (!x.on) {
       if (x.touch && x.armed && x.kind !== 'chord') { eatClick(); h.menu?.(x.el, e.clientX, e.clientY); return } // a long press without moving
       if (x.kind !== 'chord') grab(x.el); // a click: the keyboard can nudge it now

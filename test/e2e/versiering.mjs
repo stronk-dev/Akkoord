@@ -33,6 +33,7 @@ try {
   const before = await srcVal(A);
   const revs0 = await A.ev(`return (await (await fetch('/api/songs/${id}/revisions')).json()).length`);
 
+  if(await A.ev("return vSongs.dataset.edit!=='1'"))await A.click('#pEdit');
   // Tap 1: the chord on the sheet. Its versieringen are listed, open, in view.
   await A.ev(`document.querySelector('#pages .ak-c[data-c="Am7"]').click()`);
   await A.until(`return document.getElementById('inspT').textContent.startsWith('Am7')`);
@@ -92,7 +93,10 @@ try {
   await B.size(390, 844); await B.go(`/liedjes/${id}`); await B.until(`return document.querySelectorAll('#pages .ak-c').length > 10`);
   check(await B.until(`const d=document.querySelector('#pages .ak-dg[data-sym="Am7"][data-orn]');return !!d && /data-hp="[hp]"/.test(d.innerHTML)`, 8000), 'a bandmate sees the mark on the sheet');
   await B.ev(`document.querySelector('#pages .ak-c[data-c="Am7"]').click()`);
-  check(await B.until(inView('#inspB .orn [data-o="0"]')), 'phone: one tap on the chord shows the list in view (390)');
+  check(await B.until(`return !!document.querySelector('#chordLook svg [data-hp]')&&!document.querySelector('#inspB [data-o]')`),
+    'phone: reading shows the band mark without a switch to change it');
+  await B.click('#chordLook button');
+  check(await B.until(inView('#inspB .orn [data-o="0"]')), 'phone: the grip chooser shows the list in view (390)');
   check(await B.ev(`return document.querySelector('#inspB [data-o="0"]').getAttribute('aria-pressed')==='true'`), 'phone: the one on is ticked');
   await shot(B, 'panel-390');
   await B.ev(`document.getElementById('inspX')?.click()`); await sleep(300);

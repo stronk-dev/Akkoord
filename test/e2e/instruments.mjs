@@ -54,6 +54,10 @@ try {
   // The song page follows the same rule; Grepen keeps my band's instrument.
   await B.go('/liedjes/' + s2);
   check(await B.until(`return sRoles.textContent.includes('Jij: Zang')&&!document.querySelector('#pages .ak-grips svg')`, 8000), 'song page: Nachtbus, "Jij: Zang", no grips');
+  await B.click('#pages .ak-c[data-c="C"]');
+  check(await B.until(`return chordLook.querySelector('strong').textContent==='C'&&chordLook.textContent.includes('C · E · G')&&
+    !chordLook.querySelector('svg,button')`),'the singer sees the notes of the chord without a guitar picker');
+  await B.click('#inspX');
   await B.go('/liedjes/' + s1);
   check(await B.until(`return sRoles.textContent.includes('Jij: Bas')&&!!document.querySelector('#pages .ak-grips svg')`, 8000), 'song page: Havenlicht, "Jij: Bas", grips');
 

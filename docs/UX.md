@@ -76,7 +76,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
-`lid-drill`, `lid-grip`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`, `inv-learn`,
+`lid-drill`, `lid-grip`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`.
 Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`, `lid-agenda-last`, `lid-chart`, `lid-opmaak-letters`, `lid-mijn-partij-tik`, `lid-luister-youtube-telefoon`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
@@ -6660,9 +6660,10 @@ hammer-on or pull-off; the chord name stays.
 - *Guitarist working out the song at home* (Uitzoeken, step 2). Guitar on
   the lap, laptop or tablet on the desk, the recording playing. He hears a
   hammer-on over the Am and wants the band's sheet to say so. Both hands go
-  back to the guitar between taps, so the act is short: tap the chord on the
-  sheet, the list is already open beside the diagram, tick (2 taps at 1440
-  and at 390). The diagram in the panel and in the strip shows the mark at
+  back to the guitar between taps. In Bewerken a tap on the chord
+  opens the list beside the diagram. In reading mode the first tap shows
+  the chosen grip, its source and any blue marks. *Andere greep kiezen…*
+  opens the full picker before any changes to the band's arrangement. The diagram in the panel and in the strip shows the mark at
   once; the toast says it is on for the band, with undo.
 - *Bandmate reading on stage* (Spelen, step 5). Instrument on, no free
   hand, a glance at the sheet or Podium between lines. She never operates
@@ -6670,6 +6671,13 @@ hammer-on or pull-off; the chord name stays.
   diagram, next to the chord's own black dots, readable without a legend,
   and in black and white on paper thanks to the letter. Podium's diagrams are small, so the letter is repeated under the diagram (`h B2`) at a readable size. One short legend
   line under the grips on paper and in the strip.
+
+**Reading a chord.** A tap on a symbol or its strip diagram opens a
+read-only card in the existing inspector. Use the song's assigned instrument
+first. Show the grip for this section and its source for a guitarist, or the
+chord name and available notes for a singer. A personal key and a set
+remain read-only. Dragging a chord, bar or section on the sheet requires
+Bewerken. A deliberate hold can still open the text at the marked spot.
 
 **Existing screens checked.** The chord panel (tap a chord on the sheet or
 in the strip) already answers "what is this chord and how do I grip it";
