@@ -4200,7 +4200,7 @@ line or a link to the home, never a second copy.
 | member of two bands | What is on this week in both bands? | **Vandaag** (across bands) | Ik → Agenda |
 | member of two bands | Which band am I in now, and how do I switch? | **band chip** | Ik's *Mijn bands* tile |
 | member of two bands | Do I have the same roles in both? | **Ik → Instellingen → Jij in {band}** (per band, with a switch link) | — |
-| anyone | Who wrote to me? | **Overleg → Inbox** (Overleg always lands there, unread on top; U99c) | bell; Vandaag shows only what needs an answer, and its *Wie schreef me* tile ends in *Alle gesprekken* (the inbox) |
+| anyone | Who wrote to me? | **Overleg → Inbox** (Overleg always lands there, unread on top; U99c) | The bell links to a message. The *Wie schreef me* tile on Vandaag links to *Alle gesprekken* (the inbox) |
 | anyone | How do I leave a band? | **Ik → Instellingen → Ingrijpend** | band menu (aanhang, wacht); my row in Leden |
 
 ### One job per page
@@ -5533,7 +5533,7 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 | `practise` | Oefen vandaag | lid, invaller | What should I practise? | never; Rustig, raised to Binnenkort when a setlist song for a gig ≤ 7 days has your status *nog niet* | card | hide | **1 → play-along** (the song with *Meespelen* open) | 3 | new (replaces *Oefenen* names) |
 | `decide` | Beslissen | lid | Who wants in? What do we vote on? | Nu: a vote or request deadline ≤ 24 h; else Binnenkort | wide, card, row | hide | 1 inline *Ja/Nee*; 1 → Leden | 2 | from Te doen |
 | `todo` | Te doen | everyone | What waits for me? | per row: deadline ≤ 24 h lifts that row into a Nu strip | wide (list) | Kop says "niets" | 1 → home | 3 | built |
-| `chat` | Wie schreef me | lid, invaller, aanhang; no band: Gesprekken | Did my band say something? | Binnenkort while unread; Nu when you are @named | card, row | hide | 1 → the channel at the first unread | 3 | from Te doen / channel line |
+| `chat` | Wie schreef me | lid, invaller, aanhang, Gesprekken without a band | Who wrote to me? | Binnenkort while unread, Nu when you are @named | card, row | hide | 1 → the channel or conversation | 3 | built |
 | `loop` | Muziek maken | lid, invaller (one tile, a band switcher for more bands) | Where are our songs in the loop, and what is my next step? | never; Wacht op je while its call-out is an undated action for you, else Rustig | wide (full width) | ghost line for an only or just-founded band without songs | 1 → each step's home; 1 → the next step | 4 | built (U96, §4ao) |
 | `takes` | Nieuw om te horen | aanhang | Is there anything new to hear? | Rustig | card, wide | hide | **1 play inline** (mini player); 1 → the take | 4 | built (text only) |
 | `mytake` | Jouw opname | uploader | Did the band hear my take? | Rustig | row | hide | 1 → the take | 6 | new |
@@ -5650,7 +5650,7 @@ the right column folds under the left.
 │ │ Café De Ruif · 20:30 · 14 liedjes               │ │ za zo ma di wo do vr            │ │
 │ │ Setlijst ████████████░░ 12 klaar · 2 nog niet   │ │ ●     ●        ●  ●             │ │
 │ │ (SV)(JB)(AK)(MR) 4 ja · 1 open · geluid: open   │ └─────────────────────────────── › ┘ │
-│ │ Gig pack ›                                      │ ┌ Kanaal · 3 nieuw ───────────────┐ │
+│ │ Gig pack ›                                      │ ┌ Wie schreef me · 3 nieuw ───────┐ │
 │ └─────────────────────────────────────────────────┘ │ Algemeen · Sanne: "Wie neemt…"  │ │
 │ ┌ Te doen · 2 ────────────────────────────────────┐ └─────────────────────────────── › ┘ │
 │ │ De Wolven · Beslissen                           │ ┌ Oefen vandaag ──────────────────┐ │
@@ -5680,7 +5680,7 @@ the right column folds under the left.
 │ │ (SV)(JB)(AK) 4 ja·1 open │ │
 │ └──────────────────────── › │
 │ Te doen · 2                › │
-│ ┌ Kanaal · 3 nieuw ────────┐ │
+│ ┌ Wie schreef me · 3 nieuw ┐ │
 │ │ Sanne: "Wie neemt…"      │ │
 │ └──────────────────────── › │
 └──────────────────────────────┘
@@ -5745,12 +5745,12 @@ the right column folds under the left.
 │ ┌ Volgend optreden · do 24 dec ───────────────────┐ ┌ Deze week ──────────────────────┐ │
 │ │ De Werf · 20:30 · om 19:00 · 12 liedjes         │ │ ●  ·  ●  ·  ·  ●  ·             │ │
 │ │ Gig pack ›                                      │ └─────────────────────────────────┘ │
-│ └─────────────────────────────────────────────────┘ ┌ Kanaal · 1 nieuw ───────────────┐ │
+│ └─────────────────────────────────────────────────┘ ┌ Wie schreef me · 1 nieuw ───────┐ │
 │ ┌ Kun je? za 21 dec repetitie [Ja][Mis.][Nee] ────┐ │ Algemeen · Bram: "Tot zaterdag" │ │
 │ └─────────────────────────────────────────────────┘ └─────────────────────────────────┘ │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 
-390: Leren voor (lead) · Volgend optreden · Kun je? · Kanaal · Deze week
+390: Leren voor (lead) · Volgend optreden · Kun je? · Wie schreef me · Deze week
 ```
 
 #### Aanhang
@@ -5763,7 +5763,7 @@ the right column folds under the left.
 │ ┌ Optredens · morgen 21:30 ─────────────────────────────────────────────────────────────┐│
 │ │ Café De Ruif · 14 liedjes · Kom je? [Ja, ik kom] [Nee]    Daarna: za 11 jan · Het Huis ││
 │ └───────────────────────────────────────────────────────────────────────── Alle optredens›┘│
-│ ┌ Nieuw om te horen ──────────────────────────────┐ ┌ Kanaal Aanhang · 3 nieuw ───────┐ │
+│ ┌ Nieuw om te horen ──────────────────────────────┐ ┌ Wie schreef me · 3 nieuw ───────┐ │
 │ │ ▶ Avondrood (live) · 4:40                       │ │ Sanne: "Morgen deuren om 21:00" │ │
 │ │ ▶ Zwerver · 3:55                                │ └─────────────────────────────── › ┘ │
 │ └─────────────────────────────────────────────────┘ ┌ Te doen ────────────────────────┐ │
@@ -5771,7 +5771,7 @@ the right column folds under the left.
 │                                                     └─────────────────────────────────┘ │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 
-390: Optredens (lead, RSVP inline) · Te doen · Nieuw om te horen · Kanaal Aanhang
+390: Optredens (lead, RSVP inline) · Te doen · Nieuw om te horen · Wie schreef me
 ```
 
 No lyrics, rehearsals, practice, readiness or other members' answers, in
@@ -5790,7 +5790,7 @@ any widget.
 │ ┌ Te doen ────────────────────────────────────────┐ ┌ Muzikantkaart ──────────────────┐ │
 │ │ Koperkapel vraagt: invallen za 11 jan (bas)?  › │ │ Zichtbaar · bas · Utrecht       │ │
 │ │ 2 reacties op je Beschikbaar                  › │ └─────────────────────────────── › ┘ │
-│ └─────────────────────────────────────────────────┘ ┌ Gesprekken · 1 nieuw ───────────┐ │
+│ └─────────────────────────────────────────────────┘ ┌ Wie schreef me · 1 nieuw ───────┐ │
 │                                                     │ Sanne                         › │ │
 │                                                     └─────────────────────────────────┘ │
 │                                                     ┌ Afscheid · De Wolven ───────────┐ │
@@ -5798,7 +5798,7 @@ any widget.
 │                                                     └─────────────────────────────────┘ │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 
-390: Erbij komen (lead) · Te doen · Gesprekken · Muzikantkaart · Afscheid
+390: Erbij komen (lead) · Te doen · Wie schreef me · Muzikantkaart · Afscheid
 ```
 
 #### Two bands (lid in De Wolven, invaller in Koperkapel)
@@ -5816,13 +5816,13 @@ any widget.
 │ └─────────────────────────────────────────────────┘ │ do vr za zo ma di wo            │ │
 │ ┌ Te doen ────────────────────────────────────────┐ │    ●     ●        ●             │ │
 │ │ De Wolven · Beslissen                           │ └─────────────────────────────────┘ │
-│ │  Stem: "Winter" · sluit vr 12:00   [Ja] [Nee]   │ ┌ Kanaal ─────────────────────────┐ │
+│ │  Stem: "Winter" · sluit vr 12:00   [Ja] [Nee]   │ ┌ Wie schreef me ─────────────────┐ │
 │ │ Koperkapel                                      │ │ De Wolven · 3  Koperkapel · 1   │ │
 │ │  Spullen: monitor terug · za   (wisselt band) › │ └─────────────────────────────────┘ │
 │ └─────────────────────────────────────────────────┘                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 
-390: Klaar voor (lead) · Te doen (Nu row first) · Leren voor · Deze week · Kanaal
+390: Klaar voor (lead) · Te doen (Nu row first) · Leren voor · Deze week · Wie schreef me
 ```
 
 ### Performance
