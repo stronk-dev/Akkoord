@@ -1,3 +1,4 @@
+import { t as msg, tn, locale } from './i18n.ts';
 // Oefenen: the member's one list (Werklijst: the band's Leerlijst as a
 // group, then the member's own items; one tick each, UX §4ap) and the trainer (Wissel-
 // trainer, docs/PRACTICE.md) over any bron: a song or section, a setlist or
@@ -26,8 +27,9 @@ import { changeWork, overlay, syncWork, workState } from './workqueue.ts';
 import { claimPlayback } from './playback.ts';
 import { filterHtml, practiceParts, partSelect } from './workparts.ts';
 import { snapshot as partSnapshot, sectionWork, type PracticePart, plan, partOf, matches, resolveEntry, visibleWork, reorderWork, type Session, type PracticeParts, type SetItem, type SetSource } from '../music/workplan.ts';
-import { gigLabel, gigCue, daysBetween, dayKey, splitWork, readiness, type WorkItem, type Drill, type PGig, type Ready } from '../music/practice.ts';
-import { verb } from './touch.ts';
+import { daysBetween, dayKey, splitWork, readiness, type WorkItem, type Drill, type PGig, type Ready } from '../music/practice.ts';
+import { changeHint, levelKey } from './practicecopy.ts';
+import { byPointer } from './touch.ts';
 import { installStaffCss } from './staff.ts';
 import { METER_CSS, practiceStaff } from './oefenmaten.ts';
 
@@ -59,8 +61,8 @@ async function fetchAll(): Promise<boolean> {
   if(who!==owner()) return false;
   parts=roles;
   if (p.ok) { data = p.j; data.work=overlay(data.work); }
-  if (s.ok) songs = s.j.map(x => ({ id: x.id, title: x.title || 'Naamloos', status: x.status ?? '' })).sort((a, b) => a.title.localeCompare(b.title, 'nl'));
-  if (l.ok) setlists = l.j.map(x => ({ id: x.id, name: x.name || 'Setlijst', items: x.items ?? [] }));
+  if (s.ok) songs = s.j.map(x => ({ id: x.id, title: x.title || msg('songs.untitled'), status: x.status ?? '' })).sort((a, b) => a.title.localeCompare(b.title, locale()));
+  if (l.ok) setlists = l.j.map(x => ({ id: x.id, name: x.name || msg('agenda.setlist'), items: x.items ?? [] }));
   return p.ok;
 }
 /** Drills not sent yet count too. */
@@ -72,8 +74,8 @@ async function sendDrill(body: Drill): Promise<boolean> {
   const r = await api('POST', '/api/practice/drills', body);
   if (!who || owner() !== who) return false;
   if (r.ok) { data.drills.push(body); return true }
-  if (r.status === 0) { pending.push({ path: '/api/practice/drills', body }); if (!store(pendingKey(), pending)) { toast('Opslag vol. Houd deze pagina open.', 5000, 'shake'); return false } toast('Offline: bewaard op dit apparaat, wordt verstuurd zodra er verbinding is.'); return true }
-  toast('Niet bewaard: ' + (r.j?.error ?? r.status), 5000, 'shake');
+  if (r.status === 0) { pending.push({ path: '/api/practice/drills', body }); if (!store(pendingKey(), pending)) { toast(msg('learn.full'), 5000, 'shake'); return false } toast(msg('learn.offline')); return true }
+  toast(msg('learn.fail', {error:r.j?.error ?? r.status}), 5000, 'shake');
   return false;
 }
 let flushing = false;
@@ -112,7 +114,7 @@ async function setDone(id: number, done: boolean) {
   return !!it;
 }
 
-const songTitle = (id: number) => songs.find(s => s.id === id)?.title ?? 'Liedje';
+const songTitle = (id: number) => songs.find(s => s.id === id)?.title ?? msg('songs.add');
 const songHref = (id: number, section: string) => `/liedjes/${id}?oefen=${encodeURIComponent(section)}`;
 const openItem = (song: number, section: string) => data.work.find(w => !w.done && !w.change && !w.shapes && !w.sheet && w.song === song && w.section === section && (w.part||'')===$<HTMLSelectElement>('prBarPart').value);
 
@@ -125,7 +127,7 @@ const gigSet=()=>setlists.find(s=>s.id===data.gig?.setlist);
 const visible=(w:WorkItem)=>visibleWork(w,parts,filter,app.me?.id??0);
 const includeGig=(id:number)=>matches(parts.get(id)??[],filter,app.me?.id??0);
 const linked=(w:WorkItem)=>!!(w.song||w.sheet);
-const workTitle=(w:WorkItem)=>w.song?songTitle(w.song):w.sheet?w.collection||'Collectie':'Collectie niet beschikbaar';
+const workTitle=(w:WorkItem)=>w.song?songTitle(w.song):w.sheet?w.collection||msg('learn.collection'):msg('learn.gone');
 const targetText=(w:WorkItem)=>[w.part_label,w.change?.replace('>',' → ')].filter(Boolean).join(' · ');
 const workHref=(w:WorkItem)=>!w.song||w.change?`/oefenen?item=${w.id}`:songHref(w.song,w.section)+'&partij='+encodeURIComponent(w.part||'');
 function readSession():Session|null {
@@ -145,12 +147,12 @@ function sessionHtml(open:WorkItem[], inline=false) {
   if (!count&&!session) return '';
   const mine=open.some(linked), next=gigSet()?.items.some(i=>i.song&&includeGig(i.song));
   return `<div class="prSession${inline?' inline':''}">
-    ${session?`<span><b>Oefensessie</b> · ${session.pos+1} van ${session.entries.length}</span>
-      <button class="sm" id="prEnd">Beëindigen</button><button class="sm pri" id="prResume">${icon('play')} Verder</button>`:
-    `<label class="small" for="prSource">Oefensessie</label>
-      <select id="prSource">${mine&&next?'<option value="both">Werklijst en optreden</option>':''}
-        ${mine?'<option value="list">Werklijst</option>':''}${next?'<option value="gig">Volgende optreden</option>':''}</select>
-      <button class="sm pri" id="prStart">${icon('play')} Start sessie</button>`}</div>`;
+    ${session?`<span><b>${msg('learn.session')}</b> · ${msg('learn.progress',{position:session.pos+1, total:session.entries.length})}</span>
+      <button class="sm" id="prEnd">${msg('learn.end')}</button><button class="sm pri" id="prResume">${icon('play')} ${msg('learn.resume')}</button>`:
+    `<label class="small" for="prSource">${msg('learn.session')}</label>
+      <select id="prSource">${mine&&next?`<option value="both">${msg('learn.both')}</option>`:''}
+        ${mine?`<option value="list">${msg('learn.list')}</option>`:''}${next?`<option value="gig">${msg('learn.nextGig')}</option>`:''}</select>
+      <button class="sm pri" id="prStart">${icon('play')} ${msg('learn.start')}</button>`}</div>`;
 }
 function trainerTarget(w?:WorkItem) {
   focusWork=w;
@@ -183,12 +185,12 @@ function sessionClick(t:HTMLElement) {
       return true;
     }
     session.pos+=direction;
-    if(session.pos<0){session.pos=previous;toast('De vorige oefening is niet meer beschikbaar.');return true}
+    if(session.pos<0){session.pos=previous;toast(msg('learn.lost'));return true}
   }
   session=null;
   saveSession();
   setTab('lijst');
-  toast('Einde van de sessie. Je werklijst is ongewijzigd.');
+  toast(msg('learn.endSession'));
   return true;
 }
 function progressHtml() {
@@ -197,10 +199,10 @@ function progressHtml() {
   const title=focusWork?workTitle(focusWork):songTitle(gigItem?.song??0);
   const target=[title,focusWork?.section,focusWork?.part_label].filter(Boolean).join(' · ');
   return `<div class="prSession prProgress" aria-live="polite">
-    <span><b>${current} van ${total}</b> · ${esc(target)}</span>
-    <div class="row"><button id="prBack" class="sm" aria-label="Vorige" ${current===1?'disabled':''}>${icon('left')}</button>
-      <button id="prPause" class="sm">Pauzeren</button>
-      <button id="prSkip" class="sm">${current===total?'Afronden':'Volgende'} ${icon('right')}</button></div>
+    <span><b>${msg('learn.progress',{position:current, total})}</b> · ${esc(target)}</span>
+    <div class="row"><button id="prBack" class="sm" aria-label="${esc(msg('learn.previous'))}" ${current===1?'disabled':''}>${icon('left')}</button>
+      <button id="prPause" class="sm">${msg('learn.pause')}</button>
+      <button id="prSkip" class="sm">${current===total?msg('learn.finish'):msg('tour.next')} ${icon('right')}</button></div>
     <progress max="${total}" value="${current}"></progress></div>`;
 }
 
@@ -215,11 +217,11 @@ export function initPractice() {
   meterSize.addEventListener('change', drawMeter);
   document.head.append(st);
   const v = $('vPrac');
-  v.innerHTML = `<div class="prwrap"><div class="prhead"><h2>Oefenen</h2><div class="seg" role="tablist" aria-label="Oefenen">
-    <button data-tab="lijst" data-tip="Jouw lijst: wat de band je gaf om te leren en wat je zelf wilt oefenen. Vink af wat klaar is">Werklijst</button>
-    <button data-tab="wissels" data-tip="Oefen de grepen van een liedje, setlijst, optreden, je werklijst of een collectie: wissels, reeksen of door elkaar">Trainer</button></div>
-    <span class="prtools"><a class="btn sm" id="prGrips" href="/grepen" data-tip="Zoek op hoe je een akkoord grijpt">${icon('chords')} Grepen</a>
-    <button class="sm" id="prTune" data-tip="Stem je instrument met de microfoon van dit apparaat">${icon('note')} Stemmen</button></span></div>
+  v.innerHTML = `<div class="prwrap"><div class="prhead"><h2 data-i18n="rail.oefenen">${msg('rail.oefenen')}</h2><div class="seg" role="tablist" aria-label="${esc(msg('rail.oefenen'))}" data-i18n-label="rail.oefenen">
+    <button data-tab="lijst" data-i18n="learn.list" data-i18n-tip="learn.listHint" data-tip="${esc(msg('learn.listHint'))}">${msg('learn.list')}</button>
+    <button data-tab="wissels" data-i18n="learn.trainer" data-i18n-tip="learn.trainerHint" data-tip="${esc(msg('learn.trainerHint'))}">${msg('learn.trainer')}</button></div>
+    <span class="prtools"><a class="btn sm" id="prGrips" data-i18n="rail.grepen" data-i18n-tip="learn.findShape" href="/grepen" data-tip="${esc(msg('learn.findShape'))}">${icon('chords')} ${msg('rail.grepen')}</a>
+    <button class="sm" id="prTune" data-i18n="set.tune" data-i18n-tip="learn.tuneHint" data-tip="${esc(msg('learn.tuneHint'))}">${icon('note')} ${msg('set.tune')}</button></span></div>
     <section id="prLijst"></section><section id="prWissel" hidden></section></div>`;
   v.addEventListener('click', e => {
     const t = e.target as HTMLElement;
@@ -304,7 +306,7 @@ function setTab(t: Tab) {
 }
 
 export async function showPractice() {
-  document.title = 'Oefenen · Akkoord';
+  document.title = msg('rail.oefenen')+' · Akkoord';
   const q = new URLSearchParams(location.search);
   // ?bron=song:N|setlist:N|gig|lijst|coll:<id> [&sectie=…] [&oefening=wissels|reeks|mix]; old ?wissel=N|lijst still works.
   if (q.has('wissel')) { const w = q.get('wissel')!; bronSel = w === 'lijst' || w === 'rij' ? 'lijst' : 'song:' + w; bronSec = undefined; tab = 'wissels' }
@@ -313,7 +315,7 @@ export async function showPractice() {
   const om = q.get('oefening');
   if (om === 'wissels' || om === 'reeks' || om === 'mix') mode = om;
   if (!app.me) {
-    $('prLijst').innerHTML = `<div class="empty"><akkoord-mascot></akkoord-mascot><p>Oefenen werkt binnen een band: meld je eerst aan.</p></div>`;
+    $('prLijst').innerHTML = `<div class="empty"><akkoord-mascot></akkoord-mascot><p>${msg('learn.signIn')}</p></div>`;
     setTab('lijst'); return;
   }
   await flushPending();
@@ -324,7 +326,7 @@ export async function showPractice() {
   if(q.has('item')) {
     const item=data.work.find(x=>x.id===Number(q.get('item')));
     if(item&&linked(item)){trainerTarget(item); return}
-    tab='lijst';toast('Deze oefening is niet meer beschikbaar.');
+    tab='lijst';toast(msg('learn.missing'));
   }
   if (q.has('voor')) openFor(q.get('voor')!);
   else if (location.hash === '#prLearnG') focusTarget = '#prLearnG';
@@ -342,11 +344,11 @@ function learnHtml(open: WorkItem[]): string {
   const l = data.learn, all = data.work.filter(w => w.learn);
   if (!l || !all.length) return '';
   const done = all.filter(w => w.done).length, day = l.event_day && l.event_day >= dayKey(now()) ? gigDay(l.event_day) : '';
-  const title = [day ? `Voor ${day}` : 'Van de band', l.made_by ? `van ${l.made_by}` : ''].filter(Boolean).join(' · ');
+  const title = [day ? msg('learn.forDay', {day}) : msg('learn.band'), l.made_by ? msg('learn.by', {name:l.made_by}) : ''].filter(Boolean).join(' · ');
   return `<section class="prGroup" id="prLearnG" aria-labelledby="prLearnH">
-    <div class="jhead"><h3 id="prLearnH">${icon('flag')} ${esc(title)}</h3>${trainSet(learnGig()?.setlist)}<span class="small" id="prLearnLeft">${done < all.length ? `${done} van ${all.length} afgevinkt` : 'alles afgevinkt'}</span></div>
-    ${open.length ? `<ol class="prq" id="prLearnL">${open.map((w, i) => itemHtml(w, i, open.length)).join('')}</ol>` : `<p class="small">${done < all.length ? 'Geen open liedjes met deze partij.' : 'Alles van de band is afgevinkt.'}</p>`}
-    <label class="chk small"><input type="checkbox" id="prLearnShare"${l.share ? ' checked' : ''}> De band laten zien hoe ver ik ben <span class="small">alleen “${done} van ${all.length} afgevinkt”, nooit welke</span></label></section>`;
+    <div class="jhead"><h3 id="prLearnH">${icon('flag')} ${esc(title)}</h3>${trainSet(learnGig()?.setlist)}<span class="small" id="prLearnLeft">${done < all.length ? msg('learn.checked', {done, total:all.length}) : msg('learn.allChecked')}</span></div>
+    ${open.length ? `<ol class="prq" id="prLearnL">${open.map((w, i) => itemHtml(w, i, open.length)).join('')}</ol>` : `<p class="small">${done < all.length ? msg('learn.noPart') : msg('learn.doneBand')}</p>`}
+    <label class="chk small"><input type="checkbox" id="prLearnShare"${l.share ? ' checked' : ''}> ${msg('learn.share')} <span class="small">${msg('learn.shareHint',{count:msg('learn.checked',{done, total:all.length})})}</span></label></section>`;
 }
 /** The upcoming gig the Leerlijst was made for (its day), else the first
  *  upcoming gig whose set holds one of its songs. */
@@ -355,7 +357,7 @@ const learnGig = () => {
   return (data.learn?.event_day ? gigs.find(g => g.day === data.learn!.event_day) : undefined) ?? gigs.find(g => g.songs.some(x => songs.includes(x)));
 };
 /** The trainer one tap from the group: the grips of that gig's set. */
-const trainSet = (setlist?: number) => setlist ? `<button class="sm" data-train-set="${setlist}" data-tip="De wissels en reeksen van de setlijst, in de toonsoort en met de capo van het optreden">${icon('repeat')} Grepen oefenen</button>` : '';
+const trainSet = (setlist?: number) => setlist ? `<button class="sm" data-train-set="${setlist}" data-tip="${esc(msg('learn.trainHint'))}">${icon('repeat')} ${msg('learn.train')}</button>` : '';
 /** "Oefen het optreden" from anywhere (the setlist, the session page, the gig
  *  sheet) lands here (UX §4ap): the band's group when the member's Leerlijst
  *  is for that gig or holds its songs, else that gig's ring opened with its
@@ -377,7 +379,7 @@ async function shareLearn(t: HTMLInputElement) {
   t.disabled = true;
   const r = await api('PUT', '/api/leerlijst/share', { on: t.checked });
   t.disabled = false;
-  if (!r.ok) { t.checked = !t.checked; toast('Opslaan lukte niet.'); return }
+  if (!r.ok) { t.checked = !t.checked; toast(msg('learn.saveFail')); return }
   if (data.learn) data.learn.share = t.checked;
 }
 
@@ -385,8 +387,9 @@ async function shareLearn(t: HTMLInputElement) {
 // Klaar voor het optreden: one ring per upcoming gig, counting only this
 // member's own ticks for it (the Leerlijst for that day when there is one,
 // else every song on its setlist); never compared with anyone.
-const READY: Record<Ready, string> = { klaar: 'afgevinkt', leren: 'op je leerlijst', werk: 'op je werklijst', open: 'nog niet afgevinkt' };
-const gigDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+const READY: Record<Ready, string> = { klaar: 'learn.ready', leren: 'learn.learning', werk: 'learn.working', open: 'learn.open' };
+const whenGig = (days: number) => days <= 0 ? msg('learn.today') : days === 1 ? msg('learn.tomorrow') : msg('learn.days', { n: days });
+const gigDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
 const openRings = new Set<string>();
 function gigReady(g: Gig) {
   // One store: the ring counts the ticks of the one list (UX §4ap).
@@ -402,20 +405,20 @@ const upcomingGigs = () => (data.gigs?.length ? data.gigs : data.gig ? [data.gig
 function readyHtml(open: WorkItem[]): string {
   const gigs = upcomingGigs();
   if (!gigs.length) return sessionHtml(open);
-  return `<section id="prReady" class="prReady" aria-label="Jouw voorbereiding">${gigs.map((g, n) => {
+  return `<section id="prReady" class="prReady" aria-label="${esc(msg('learn.prep'))}">${gigs.map((g, n) => {
     const { forDay, rows } = gigReady(g), done = rows.filter(r => r.state === 'klaar').length, key = g.day + ':' + g.setlist;
     const d = daysBetween(dayKey(now()), g.day), opened = openRings.has(key), id = 'prRing' + n;
-    const label = rows.length ? `Jij: ${done} van ${rows.length} afgevinkt voor ${gigDay(g.day)}` : `Optreden ${gigDay(g.day)}`;
-    const sub = [g.place, g.setlist_name ? 'setlijst ' + g.setlist_name : '', gigLabel(d).replace('optreden ', '')].filter(Boolean).join(' · ');
+    const label = rows.length ? msg('learn.forGig',{done,total:rows.length,day:gigDay(g.day)}) : msg('learn.gig',{day:gigDay(g.day)});
+    const sub = [g.place, g.setlist_name ? msg('learn.set',{name:g.setlist_name}) : '', whenGig(d)].filter(Boolean).join(' · ');
     const list = !forDay && rows.length ? `<ul class="prReadyL" id="${id}"${opened ? '' : ' hidden'}>${rows.map(r => `<li data-state="${r.state}">
         <span class="prst" aria-hidden="true">${icon(r.state === 'klaar' ? 'check' : r.state === 'open' ? 'maybe' : 'list')}</span>
-        <a href="/liedjes/${r.song}">${esc(songTitle(r.song))}</a><span class="small">${READY[r.state]}</span>
-        ${r.state === 'open' || r.state === 'leren' ? `<button class="sm" data-tickready="${r.song}" data-state="${r.state}" aria-label="Afvinken: ${esc(songTitle(r.song))}">${icon('check')} Afvinken</button>` : ''}</li>`).join('')}
+        <a href="/liedjes/${r.song}">${esc(songTitle(r.song))}</a><span class="small">${msg(READY[r.state])}</span>
+        ${r.state === 'open' || r.state === 'leren' ? `<button class="sm" data-tickready="${r.song}" data-state="${r.state}" aria-label="${msg('context.done')}: ${esc(songTitle(r.song))}">${icon('check')} ${msg('context.done')}</button>` : ''}</li>`).join('')}
         <li class="prTrainRow">${trainSet(g.setlist)}</li></ul>` : '';
     const ringEl = `<span class="prRingN">${ring(done, rows.length, n ? 40 : 60)}<b>${done}/${rows.length}</b></span>`;
     return `<div class="prGig${n ? '' : ' first'}" data-gig="${esc(key)}">
       ${list ? `<button class="prRing" data-ring="${key}" aria-expanded="${opened}" aria-controls="${id}">${ringEl}<span class="prGigT"><b>${esc(label)}</b><span class="small">${esc(sub)}</span></span></button>`
-        : `<div class="prRing">${ringEl}<span class="prGigT"><b>${esc(label)}</b><span class="small">${esc(sub)}${forDay ? ' · <a href="#prLearnG">de liedjes van de band</a>' : ''}</span></span></div>`}
+        : `<div class="prRing">${ringEl}<span class="prGigT"><b>${esc(label)}</b><span class="small">${esc(sub)}${forDay ? ` · <a href="#prLearnG">${msg('learn.assigned')}</a>` : ''}</span></span></div>`}
       ${n ? '' : sessionHtml(open, true)}${list}</div>`;
   }).join('')}</section>`;
 }
@@ -435,28 +438,29 @@ async function tickReady(b: HTMLButtonElement) {
   } else {
     const it = await addWork(song, '', '');
     if (!it || !await setDone(it.id, true)) { b.disabled = false; return }
-    toast(`${songTitle(song)} afgevinkt. Het staat onder Klaar in je lijst.`, 4000, 'nod');
+    toast(msg('learn.moved', {title:songTitle(song)}), 4000, 'nod');
   }
   drawList();
-  if (row && !data.work.some(w => w.learn && !w.done)) toast('Alles afgevinkt. Klaar voor de gig!', 4000, 'nod');
+  if (row && !data.work.some(w => w.learn && !w.done)) toast(msg('learn.allDone'), 4000, 'nod');
 }
-const day = (t: number) => new Date(t * 1000).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+const day = (t: number) => new Date(t * 1000).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
 function itemHtml(w: WorkItem, i: number, n: number): string {
-  const title = workTitle(w), cue = gigCue(w.song, data.gig, now());
+  const title = workTitle(w), days = data.gig?.songs.includes(w.song) ? daysBetween(dayKey(now()), data.gig.day) : -1;
+  const cue = days < 0 ? '' : msg('learn.cue', {when:whenGig(days)});
   // A song from the band: its reference take and the predecessor's part next to it; ticked, never removed.
   const li = w.learn ? data.learn?.items?.find(x => x.song === w.song) : undefined;
-  const extra = w.learn ? `${li?.part ? `<a class="btn sm" href="/liedjes/${w.song}" data-tip="De inktlaag van je voorganger: in het liedje onder Lagen">${icon('layers')} ${esc(li.part_label ?? '')}</a>` : ''}
-      <span class="small">Van de band: vink af wat je kunt.</span>`
-    : `<button class="sm" data-move="-1"${i === 0 ? ' disabled' : ''}>${icon('up')} Omhoog</button>
-      <button class="sm" data-move="1"${i === n - 1 ? ' disabled' : ''}>${icon('down')} Omlaag</button>
-      <button class="sm" data-del="${w.id}">Weghalen</button>`;
-  return `<li data-id="${w.id}"${w.learn ? ' data-learn' : ''}><button class="sm prtick" data-done="${w.id}" aria-label="Afvinken: ${esc(title)}${w.section ? ' ' + esc(w.section) : ''}" data-tip="Klaar? Vink af">${icon('check')}</button>
+  const extra = w.learn ? `${li?.part ? `<a class="btn sm" href="/liedjes/${w.song}" data-tip="${esc(msg('learn.layer'))}">${icon('layers')} ${esc(li.part_label ?? '')}</a>` : ''}
+      <span class="small">${msg('learn.assignedHint')}</span>`
+    : `<button class="sm" data-move="-1"${i === 0 ? ' disabled' : ''}>${icon('up')} ${msg('setlist.up')}</button>
+      <button class="sm" data-move="1"${i === n - 1 ? ' disabled' : ''}>${icon('down')} ${msg('setlist.down')}</button>
+      <button class="sm" data-del="${w.id}">${msg('setlist.remove')}</button>`;
+  return `<li data-id="${w.id}"${w.learn ? ' data-learn' : ''}><button class="sm prtick" data-done="${w.id}" aria-label="${msg('context.done')}: ${esc(title)}${w.section ? ' ' + esc(w.section) : ''}" data-tip="${esc(msg('learn.tick'))}">${icon('check')}</button>
     <a ${linked(w)?`href="${workHref(w)}"`:""} class="prq-a"><span class="t"><b>${esc(title)}</b>${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${cue ? ` <span class="prcue">${icon('flag')} ${esc(cue)}</span>` : ''}
       ${targetText(w)?`<span class="prsec">${esc(targetText(w))}</span>`:''}
       <span class="small prnote">${esc(w.note)}</span></span></a>
-    <span class="prbtns">${li?.reference ? `<a class="btn sm" href="/opnames/${li.reference}" aria-label="Referentie: ${esc(title)}" data-tip="De referentie-opname van dit liedje">${icon('listen')} Referentie</a>` : ''}<button class="sm" data-note="${w.id}" aria-label="Notitie" data-tip="Notitie bewerken">${icon('pencil')}</button>
-      ${w.song&&!w.change?`<button class="sm" data-wissel="${w.song}" data-sec="${esc(w.section)}" aria-label="Oefenen: ${esc(title)}" data-tip="Trainer: de wissels en reeksen van ${w.section ? 'dit stuk' : 'dit liedje'}">${icon('repeat')}</button>`:''}
-      <button class="sm" data-more aria-controls="prExtra${w.id}" aria-expanded="false" aria-label="Meer voor ${esc(title)}">${icon('dots')}</button></span>
+    <span class="prbtns">${li?.reference ? `<a class="btn sm" href="/opnames/${li.reference}" aria-label="${msg('learn.reference')}: ${esc(title)}" data-tip="${esc(msg('learn.referenceHint'))}">${icon('listen')} ${msg('learn.reference')}</a>` : ''}<button class="sm" data-note="${w.id}" aria-label="${esc(msg('setlist.note'))}" data-tip="${esc(msg('context.editNote'))}">${icon('pencil')}</button>
+      ${w.song&&!w.change?`<button class="sm" data-wissel="${w.song}" data-sec="${esc(w.section)}" aria-label="${msg('rail.oefenen')}: ${esc(title)}" data-tip="${esc(msg(w.section ? 'learn.partDrill' : 'learn.songDrill'))}">${icon('repeat')}</button>`:''}
+      <button class="sm" data-more aria-controls="prExtra${w.id}" aria-expanded="false" aria-label="${esc(msg('learn.more',{title}))}">${icon('dots')}</button></span>
     <div class="prExtra" id="prExtra${w.id}" hidden>
       ${extra}</div></li>`;
 }
@@ -464,7 +468,7 @@ const meterSize = matchMedia('(min-width:1100px)');
 function drawMeter() {
   const el = document.getElementById('prMaten');
   if (!el || !app.me) return;
-  const start = document.getElementById('prStart') ? 'Start sessie' : document.getElementById('prResume') ? 'Verder met je sessie' : '';
+  const start = document.getElementById('prStart') ? msg('learn.start') : document.getElementById('prResume') ? msg('learn.continue') : '';
   el.innerHTML = practiceStaff(data.work.filter(visible), dayKey(now()), upcomingGigs()[0]?.day, meterSize.matches ? 5 : 3, start);
 }
 function openNextGig() {
@@ -482,7 +486,7 @@ function openLog(day: string) {
   const items = [...log.querySelectorAll<HTMLElement>('.prlog li')];
   for (const item of items) item.hidden = !!day && item.dataset.day !== day;
   const count = items.filter(item => !item.hidden).length;
-  heading.textContent = `Klaar (${count})${day ? ' · ' + gigDay(day) : ''}`;
+  heading.textContent = `${msg('setlist.done')} (${count})${day ? ' · ' + gigDay(day) : ''}`;
   log.querySelector<HTMLElement>('[data-om-log]')!.hidden = !day;
   log.open = true;
   heading.focus({preventScroll:true});
@@ -496,29 +500,29 @@ function drawList() {
   const own = open.filter(w => !w.learn), fromBand = open.filter(w => w.learn), group = learnHtml(fromBand);
   const options=filterHtml(available,'prFilter',filter);
   // Naar Spotify (spotify.ts): only while the admin offers a member's own Spotify.
-  const spot=app.me.spotify&&own.length?`<button class="sm" data-spotify-werk data-tip="Je werklijst als afspeellijst in je eigen Spotify, niet op je profiel">${icon('listen')} Naar Spotify</button>`:'';
+  const spot=app.me.spotify&&own.length?`<button class="sm" data-spotify-werk data-tip="${esc(msg('learn.personalSpotify'))}">${icon('listen')} ${msg('setlist.spotify')}</button>`:'';
   const sheets=collecties().filter(c=>c.sid&&!c.loc&&c.chords.length);
   const sync=workState();
   $('prLijst').innerHTML = `${sync.count?`<div class="prSession" role="status">${sync.conflict?`
-    <span>Je werklijst is veranderd of de bron ontbreekt. ${sync.draft?'Je notitie · '+esc(sync.draft):''}</span>
-    <button class="sm" id="prDiscard">Lokale wijziging laten vallen</button>`:`<span>Nog te versturen · ${sync.count}</span>`}
-    <button class="sm" id="prRetry">Opnieuw proberen</button></div>`:''}${readyHtml(open)}
-    <section id="prMaten" aria-label="Oefenmaten"></section>
-    ${group}${group ? `<h3 class="prGroupH">${icon('list')} Mijn werklijst</h3>` : ''}
-    <form id="prAdd" class="pradd${addPick ? ' picked' : ''}" role="search"><div class="prAddQ">${icon('search')}<input id="prAddQ" autocomplete="off" placeholder="Iets op je werklijst zetten: liedje of collectie" aria-label="Liedje of collectie zoeken" aria-controls="prAddRes" value="${esc(addPick ? pickTitle(addPick) : '')}"${songs.length||sheets.length ? '' : ' disabled'}>
-      ${addPick ? `<button type="button" class="sm" id="prAddX" aria-label="Andere kiezen">${icon('x')}</button>` : ''}</div>
+    <span>${msg('learn.conflict')} ${sync.draft?msg('learn.yourNote')+' · '+esc(sync.draft):''}</span>
+    <button class="sm" id="prDiscard">${msg('learn.discard')}</button>`:`<span>${msg('learn.pending',{count:sync.count})}</span>`}
+    <button class="sm" id="prRetry">${msg('learn.retry')}</button></div>`:''}${readyHtml(open)}
+    <section id="prMaten" aria-label="${esc(msg('learn.meter'))}"></section>
+    ${group}${group ? `<h3 class="prGroupH">${icon('list')} ${msg('learn.mine')}</h3>` : ''}
+    <form id="prAdd" class="pradd${addPick ? ' picked' : ''}" role="search"><div class="prAddQ">${icon('search')}<input id="prAddQ" autocomplete="off" placeholder="${esc(msg('learn.find'))}" aria-label="${esc(msg('learn.search'))}" aria-controls="prAddRes" value="${esc(addPick ? pickTitle(addPick) : '')}"${songs.length||sheets.length ? '' : ' disabled'}>
+      ${addPick ? `<button type="button" class="sm" id="prAddX" aria-label="${esc(msg('learn.other'))}">${icon('x')}</button>` : ''}</div>
       <div id="prAddRes" class="prAddRes" role="listbox" hidden></div>
-      <div class="prAddMore"${addPick ? '' : ' hidden'}><select id="prAddPart" hidden aria-label="Partij"></select>
-      <select id="prAddSec" aria-label="Welk stuk"><option value="">het hele liedje</option></select>
-      <input id="prAddNote" maxlength="200" placeholder="Notitie, bv. bridge: wissel naar F#m" aria-label="Notitie">
-      <button id="prAddGo" class="pri">${icon('plus')} Op werklijst</button></div></form>
-    ${options||spot?`<div class="jhead"><span class="small">${own.length} te oefenen</span>${options}${spot}</div>`:''}
+      <div class="prAddMore"${addPick ? '' : ' hidden'}><select id="prAddPart" hidden aria-label="${esc(msg('learn.part'))}"></select>
+      <select id="prAddSec" aria-label="${esc(msg('learn.which'))}"><option value="">${msg('learn.whole')}</option></select>
+      <input id="prAddNote" maxlength="200" placeholder="${esc(msg('learn.example'))}" aria-label="${esc(msg('setlist.note'))}">
+      <button id="prAddGo" class="pri">${icon('plus')} ${msg('learn.add')}</button></div></form>
+    ${options||spot?`<div class="jhead"><span class="small">${msg('learn.left',{count:own.length})}</span>${options}${spot}</div>`:''}
     ${own.length ? `<ol class="prq" id="prWork">${own.map((w, i) => itemHtml(w, i, own.length)).join('')}</ol>`
-    : filter?`<p class="small">Geen open oefeningen met deze partij.</p>`: group ? `<p class="small">Nog niets van jezelf. Zet hierboven een liedje of een stuk op.</p>` : `<div class="empty"><akkoord-mascot></akkoord-mascot><p>Je werklijst is leeg.</p><p class="small">Zet hier een liedje of een stuk op. In een liedje kan het ook: met ${icon('list')} in de balk, of ${verb('clickLow')} op een sectiekop. En vanuit de Wisseltrainer.</p></div>`}
-    ${done.length ? `<details id="prDone"><summary>Klaar (${done.length})</summary><button class="sm" data-om-log="" hidden>Alle dagen</button><ul class="prlog">${done.map(w => `<li data-id="${w.id}" data-day="${dayKey(w.done!)}"><span class="small">${esc(day(w.done!))}</span>
+    : filter?`<p class="small">${msg('learn.noWorkPart')}</p>`: group ? `<p class="small">${msg('learn.noPersonal')}</p>` : `<div class="empty"><akkoord-mascot></akkoord-mascot><p>${msg('learn.empty')}</p><p class="small">${msg('learn.emptyHint',{icon:icon('list'),action:byPointer(msg('learn.click'),msg('learn.tap'))})}</p></div>`}
+    ${done.length ? `<details id="prDone"><summary>${msg('setlist.done')} (${done.length})</summary><button class="sm" data-om-log="" hidden>${msg('learn.allDays')}</button><ul class="prlog">${done.map(w => `<li data-id="${w.id}" data-day="${dayKey(w.done!)}"><span class="small">${esc(day(w.done!))}</span>
       <a ${linked(w)?`href="${workHref(w)}"`:""}>${esc(workTitle(w))}</a>${targetText(w)?` <span class="prsec">${esc(targetText(w))}</span>`:""}${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${w.note ? ` <span class="small">${esc(w.note)}</span>` : ''}
-      ${w.learn ? ' <span class="small">van de band</span>' : ''}<span class="sp"></span><button class="sm" data-reopen="${w.id}">${icon('undo')} Heropenen</button>${w.learn ? '' : `<button class="sm" data-del="${w.id}" aria-label="Verwijderen">${icon('x')}</button>`}</li>`).join('')}</ul></details>` : ''}
-    <p class="small">${group ? 'Alleen jij ziet je lijst. Van de liedjes van de band ziet de band alleen het aantal, en alleen als je dat deelt.' : 'Alleen jij ziet je werklijst.'}</p>`;
+      ${w.learn ? ` <span class="small">${msg('learn.band').toLocaleLowerCase(locale())}</span>` : ''}<span class="sp"></span><button class="sm" data-reopen="${w.id}">${icon('undo')} ${msg('learn.reopen')}</button>${w.learn ? '' : `<button class="sm" data-del="${w.id}" aria-label="${esc(msg('setlist.delete'))}">${icon('x')}</button>`}</li>`).join('')}</ul></details>` : ''}
+    <p class="small">${group ? msg('learn.private') : msg('learn.privateOwn')}</p>`;
   drawMeter();
   if (addPick) fillTarget();
   // The tab's badge (tiers.ts) counts the band's songs still open: keep it current while ticking.
@@ -529,11 +533,11 @@ function drawList() {
 // its part, section and note, and Op werklijst.
 let addPick = '';
 const sheetList = () => collecties().filter(c => c.sid && !c.loc && c.chords.length);
-const pickTitle = (v: string) => v.startsWith('c') ? sheetList().find(c => 'c' + c.sid === v)?.name || 'Collectie' : songTitle(+v);
+const pickTitle = (v: string) => v.startsWith('c') ? sheetList().find(c => 'c' + c.sid === v)?.name || msg('learn.collection') : songTitle(+v);
 const fold = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 function drawPicks() {
   const q = fold($<HTMLInputElement>('prAddQ').value.trim()), box = $('prAddRes');
-  const all = [...songs.map(s => ({ v: String(s.id), t: s.title, k: 'Liedje' })), ...sheetList().map(c => ({ v: 'c' + c.sid, t: c.name || 'Naamloos', k: 'Collectie' }))];
+  const all = [...songs.map(s => ({ v: String(s.id), t: s.title, k: msg('songs.add') })), ...sheetList().map(c => ({ v: 'c' + c.sid, t: c.name || msg('songs.untitled'), k: msg('learn.collection') }))];
   const hits = q ? all.filter(x => fold(x.t).includes(q)).slice(0, 12) : all.slice(0, 8);
   box.hidden = !hits.length || addPick !== '';
   box.innerHTML = hits.map((x, i) => `<button type="button" role="option" data-addpick="${x.v}" class="${i ? '' : 'on'}"><b>${esc(x.t)}</b><span class="small">${x.k}</span></button>`).join('');
@@ -545,7 +549,7 @@ function pick(v: string) {
   $<HTMLInputElement>('prAddQ').value = pickTitle(v);
   $('prAddRes').hidden = true;
   form.querySelector<HTMLElement>('.prAddMore')!.hidden = false;
-  if (!document.getElementById('prAddX')) form.querySelector('.prAddQ')!.insertAdjacentHTML('beforeend', `<button type="button" class="sm" id="prAddX" aria-label="Andere kiezen">${icon('x')}</button>`);
+  if (!document.getElementById('prAddX')) form.querySelector('.prAddQ')!.insertAdjacentHTML('beforeend', `<button type="button" class="sm" id="prAddX" aria-label="${esc(msg('learn.other'))}">${icon('x')}</button>`);
   fillTarget();
   $('prAddNote').focus();
 }
@@ -571,7 +575,7 @@ async function fillSections(sel: HTMLSelectElement, song: number, want: string) 
   if(!sel.isConnected||+addPick!==song)return;
   const secs = [...new Set((d?.song.sections ?? []).map(s => s.name).filter(Boolean))];
   if (want && !secs.includes(want)) secs.push(want);
-  sel.innerHTML = `<option value="">het hele liedje</option>${secs.map(s => `<option${s === want ? ' selected' : ''}>${esc(s)}</option>`).join('')}`;
+  sel.innerHTML = `<option value="">${msg('learn.whole')}</option>${secs.map(s => `<option${s === want ? ' selected' : ''}>${esc(s)}</option>`).join('')}`;
 }
 
 async function submitAdd() {
@@ -603,7 +607,7 @@ async function listClick(t: HTMLElement) {
     li!.classList.add('ticking');
     const ok = await setDone(id, true);
     drawList();
-    if (ok && li!.hasAttribute('data-learn') && !data.work.some(w => w.learn && !w.done)) toast('Alles afgevinkt. Klaar voor de gig!', 4000, 'nod');
+    if (ok && li!.hasAttribute('data-learn') && !data.work.some(w => w.learn && !w.done)) toast(msg('learn.allDone'), 4000, 'nod');
     return;
   }
   if (t.closest('[data-reopen]')) { await setDone(id, false); drawList(); return }
@@ -624,7 +628,7 @@ async function listClick(t: HTMLElement) {
   }
   const del = t.closest<HTMLButtonElement>('[data-del]');
   if (del) {
-    if (!del.classList.contains('armed')) { del.classList.add('armed'); del.innerHTML = 'Weghalen?'; setTimeout(() => { if (del.isConnected) { del.classList.remove('armed'); del.textContent = 'Weghalen' } }, 4000); return }
+    if (!del.classList.contains('armed')) { del.classList.add('armed'); del.innerHTML = msg('learn.remove'); setTimeout(() => { if (del.isConnected) { del.classList.remove('armed'); del.textContent = msg('setlist.remove') } }, 4000); return }
     if (await work('DELETE', `/${id}`)) { data.work = data.work.filter(w => w.id !== id); drawList() }
     return;
   }
@@ -635,8 +639,8 @@ function editNote(li: HTMLElement, id: number) {
   const w = data.work.find(x => x.id === id), span = li.querySelector<HTMLElement>('.prnote');
   if (!w || !span) return;
   const inp = document.createElement('input');
-  inp.className = 'prnote-in'; inp.maxLength = 200; inp.value = w.note; inp.setAttribute('aria-label', 'Notitie');
-  inp.placeholder = 'bv. tempo 100 halen';
+  inp.className = 'prnote-in'; inp.maxLength = 200; inp.value = w.note; inp.setAttribute('aria-label', msg('setlist.note'));
+  inp.placeholder = msg('learn.noteGoal');
   const link = li.querySelector('.prq-a')!;
   link.replaceWith(inp);
   inp.focus();
@@ -706,12 +710,12 @@ function bronOptions(): string {
   const o = (v: string, l: string) => `<option value="${esc(v)}"${v === bronSel ? ' selected' : ''}>${esc(l)}</option>`;
   const open = splitWork(data.work).open, colls = collecties().filter(c => c.chords.length);
   const inOef = songs.filter(s => s.status === 'oefenen');
-  return (data.gig ? o('gig', `Volgende optreden: ${data.gig.setlist_name ?? 'setlijst'}`) : '')
-    + (open.length ? o('lijst', 'Alles van mijn werklijst') : '')
-    + (colls.length ? `<optgroup label="Collecties">${colls.map(c => o('coll:' + c.id, c.name || 'Naamloos')).join('')}</optgroup>` : '')
-    + (setlists.length ? `<optgroup label="Setlijsten">${setlists.map(s => o('setlist:' + s.id, s.name || 'Setlijst')).join('')}</optgroup>` : '')
-    + (inOef.length ? `<optgroup label="Liedjes in Oefenen">${inOef.map(s => o('song:' + s.id, s.title)).join('')}</optgroup>` : '')
-    + `<optgroup label="Alle liedjes">${songs.filter(s => s.status !== 'oefenen').map(s => o('song:' + s.id, s.title)).join('')}</optgroup>`;
+  return (data.gig ? o('gig', `${msg('learn.nextGig')}: ${data.gig.setlist_name ?? msg('agenda.setlist').toLocaleLowerCase(locale())}`) : '')
+    + (open.length ? o('lijst', msg('learn.allWork')) : '')
+    + (colls.length ? `<optgroup label="${msg('search.collections')}">${colls.map(c => o('coll:' + c.id, c.name || msg('songs.untitled'))).join('')}</optgroup>` : '')
+    + (setlists.length ? `<optgroup label="${msg('rail.setlijsten')}">${setlists.map(s => o('setlist:' + s.id, s.name || msg('agenda.setlist'))).join('')}</optgroup>` : '')
+    + (inOef.length ? `<optgroup label="${msg('learn.practising')}">${inOef.map(s => o('song:' + s.id, s.title)).join('')}</optgroup>` : '')
+    + `<optgroup label="${msg('learn.allSongs')}">${songs.filter(s => s.status !== 'oefenen').map(s => o('song:' + s.id, s.title)).join('')}</optgroup>`;
 }
 
 /** Build the chosen bron. */
@@ -737,7 +741,7 @@ async function loadBron() {
   let note = '';
   if (kind === 'song') {
     bron = await songPart(id, bronSec,gigItem?.transpose??0,gigItem?.capo??null);
-    if(gigItem?.transpose||gigItem?.capo!=null) note='In de toonsoort en met de capo van het optreden.';
+    if(gigItem?.transpose||gigItem?.capo!=null) note=msg('learn.gigKey');
     bronRef = { song: id, sheet: 0, snap: { kind: 'song', id } };
   } else if (kind === 'setlist' || kind === 'gig') {
     const sid = kind === 'gig' ? data.gig?.setlist ?? 0 : id;
@@ -750,20 +754,20 @@ async function loadBron() {
       const b = await songPart(it.song, undefined, it.transpose ?? 0, it.capo ?? null);
       if (b) parts.push(b);
     }
-    bron = sl ? mergeBronnen(kind === 'gig' ? `Optreden: ${sl.name}` : sl.name, parts) : null;
+    bron = sl ? mergeBronnen(kind === 'gig' ? `${msg('learn.show')}: ${sl.name}` : sl.name, parts) : null;
     bronRef = { song: 0, sheet: 0, snap: { kind, id: sid } };
-    if (moved) note = `${moved === 1 ? 'Eén liedje' : moved + ' liedjes'} getransponeerd of met capo, zoals op het optreden.`;
+    if (moved) note = tn('learn.movedForGig', moved);
   } else if (kind === 'lijst') {
     const parts: Bron<Grip>[] = [];
     for (const w of splitWork(data.work).open) { const b = await fromWork(w); if (b) parts.push(b) }
-    bron = mergeBronnen('Mijn werklijst', parts);
+    bron = mergeBronnen(msg('learn.mine'), parts);
   } else if (kind === 'coll') {
     const c = collecties().find(x => x.id === idS);
     useTuning(TUNINGS[0]);
     const mine = (c?.chords ?? []).filter(g => instOf(g) === instrument().id);
     bron = c ? collectieBron(c.name, mine as Grip[], c.id) : null;
     bronRef = { song: 0, sheet: c && !c.loc && c.sid ? c.sid : 0 };
-    if (c && mine.length < c.chords.length) note = `${c.chords.length - mine.length} grepen voor een ander instrument doen niet mee.`;
+    if (c && mine.length < c.chords.length) note = msg('learn.otherInstrument',{n:c.chords.length-mine.length});
   } else bron = null;
   await rekey();
   return {note,bron,bronRef};
@@ -786,18 +790,18 @@ async function drawWissel() {
     bronSel = q.length ? 'lijst' : songs[0] ? 'song:' + songs[0].id : '';
   }
   const origin = /^(song|setlist):(\d+)$/.exec(bronSel);
-  const back = origin?.[1] === 'song' ? `<a class="btn sm" href="/liedjes/${origin[2]}${bronSec ? '?sectie='+encodeURIComponent(bronSec) : ''}">Liedblad</a>`
-    : origin ? `<a class="btn sm" href="/setlijsten/${origin[2]}">Setlijst</a>` : '';
-  el.innerHTML = `${progressHtml()}<div class="row prbron"><label for="prBron">Oefen</label><select id="prBron" ${inSession?'disabled':''}>${bronOptions()}</select>${back}
-    ${bronSec !== undefined ? `<span class="prsec">${esc(bronSec || 'zonder naam')}</span><button class="sm" data-a="whole" data-tip="Het hele liedje">${icon('x')}</button>` : ''}
-    <span class="sp"></span><button class="sm" id="prAddColl" hidden>${icon('list')} Op werklijst</button><button class="sm" id="prFind" hidden data-tip="Waar zit deze volgorde in de liedjes? Daar de grepen gebruiken, of een nieuw liedje ermee beginnen">Waar zit deze reeks?</button><button class="sm" id="prSnap" hidden data-tip="Deze grepen bewaren als je eigen collectie (alleen akkoorden, nooit tekst)">${icon('plus')} Bewaar als collectie</button></div>
-    <p class="small" id="prBronNote">Grepen zoeken…</p>
-    <div class="seg prmodes" role="tablist" aria-label="Soort oefening">
-      <button data-mode="wissels" data-tip="Twee grepen heen en weer op de tik, lastigste eerst">Wissels</button>
-      <button data-mode="reeks" data-tip="De akkoorden in de volgorde waarin je ze speelt, als lus">Reeks</button>
-      <button data-mode="mix" data-tip="Willekeurige wissels uit deze bron; lastige en vaak voorkomende vaker">Door elkaar</button></div>
+  const back = origin?.[1] === 'song' ? `<a class="btn sm" href="/liedjes/${origin[2]}${bronSec ? '?sectie='+encodeURIComponent(bronSec) : ''}">${msg('learn.sheet')}</a>`
+    : origin ? `<a class="btn sm" href="/setlijsten/${origin[2]}">${msg('agenda.setlist')}</a>` : '';
+  el.innerHTML = `${progressHtml()}<div class="row prbron"><label for="prBron">${msg('learn.source')}</label><select id="prBron" ${inSession?'disabled':''}>${bronOptions()}</select>${back}
+    ${bronSec !== undefined ? `<span class="prsec">${esc(bronSec || msg('learn.unnamed'))}</span><button class="sm" data-a="whole" data-tip="${esc(msg('learn.wholeSong'))}">${icon('x')}</button>` : ''}
+    <span class="sp"></span><button class="sm" id="prAddColl" hidden>${icon('list')} ${msg('learn.add')}</button><button class="sm" id="prFind" hidden data-tip="${esc(msg('learn.whereHint'))}">${msg('learn.where')}</button><button class="sm" id="prSnap" hidden data-tip="${esc(msg('learn.saveHint'))}">${icon('plus')} ${msg('learn.save')}</button></div>
+    <p class="small" id="prBronNote">${msg('learn.lookup')}</p>
+    <div class="seg prmodes" role="tablist" aria-label="${esc(msg('learn.type'))}">
+      <button data-mode="wissels" data-tip="${esc(msg('learn.changesHint'))}">${msg('learn.changes')}</button>
+      <button data-mode="reeks" data-tip="${esc(msg('learn.sequenceHelp'))}">${msg('learn.series')}</button>
+      <button data-mode="mix" data-tip="${esc(msg('learn.shuffleHint'))}">${msg('learn.shuffle')}</button></div>
     <div id="prDrillBox"></div><div id="prList"></div>`;
-  if (!bronSel) { $('prBronNote').textContent = 'Nog geen liedjes of collecties.'; return }
+  if (!bronSel) { $('prBronNote').textContent = msg('learn.noSources'); return }
   const want = bronSel + '|' + bronSec;
   const source = await loadBron();
   if (who!==owner()||render!==generation||tab!=='wissels'||want !== bronSel + '|' + bronSec || !$('prBronNote')) return;
@@ -809,21 +813,21 @@ async function drawWissel() {
   $('prAddColl').onclick=async()=>{
     if(!bronRef.sheet)return;
     const it=await addWork(0,'','',{sheet:bronRef.sheet});
-    if(it&&render===generation){$('prAddColl').hidden=true;toast('Collectie op je werklijst.')}
+    if(it&&render===generation){$('prAddColl').hidden=true;toast(msg('learn.collectionAdded'))}
   };
   $('prFind').hidden = !b || !bronSel.startsWith('coll:');
-  $('prBronNote').textContent = b ? `${b.grips.length} ${b.grips.length === 1 ? 'greep' : 'grepen'} · ${b.wissels.length} ${b.wissels.length === 1 ? 'wissel' : 'wissels'} · ${b.reeksen.length} ${b.reeksen.length === 1 ? 'reeks' : 'reeksen'}${note ? '. ' + note : ''}` : 'Niet gevonden.';
+  $('prBronNote').textContent = b ? `${tn('learn.grips',b.grips.length)} · ${tn('learn.changes',b.wissels.length)} · ${tn('learn.series',b.reeksen.length)}${note ? '. ' + note : ''}` : msg('learn.notFound');
   drawMode();
   if(!b) return;
   if(focusWork?.change) {
     const target=focusWork;
     const pair=findPair(b.wissels,target);
     if(pair)openDrill(wisselSpec(pair));
-    else $('prBronNote').textContent='Deze wissel is gewijzigd of ontbreekt. Kies een nieuwe wissel.';
+    else $('prBronNote').textContent=msg('learn.stale');
   } else if (inSession) {
     if(b.reeksen.length) openDrill(reeksSpec(b.reeksen[0]));
     else if(b.wissels.length)openDrill(wisselSpec(b.wissels[0]));
-    else $('prBronNote').textContent='Geen oefenreeks beschikbaar. Open het liedblad of ga verder.';
+    else $('prBronNote').textContent=msg('learn.noExercise');
   }
 }
 
@@ -835,21 +839,21 @@ function drawMode() {
   if (mode === 'wissels') {
     el.innerHTML = b.wissels.length ? `<ol class="prch" id="prChanges">${b.wissels.map((w, i) => `<li data-key="${esc(w.key)}">
       <span class="prpair"><span class="dg">${small(w.a.grip, w.a.sym)}</span><b>${esc(w.a.sym)}</b>${icon('repeat')}<b>${esc(w.b.sym)}</b><span class="dg">${small(w.b.grip, w.b.sym)}</span></span>
-      <span class="t"><span><span class="lv lv-${w.cost.level}">${w.cost.level}</span> ${w.count}×${whereText(w) ? ' · ' + esc(whereText(w)) : ''}</span>
-        <span class="small">${w.cost.hints.map(esc).join(' · ')}</span>${tempo(tempoOf(shapesOf([w.a, w.b], false), `${w.a.sym}>${w.b.sym}`))}</span>
-      <button class="sm pri" data-drill="${i}">${icon('play')} Oefenen</button></li>`).join('')}</ol>`
-      : `<p class="small">Geen akkoordwissels hier.</p>`;
+      <span class="t"><span><span class="lv lv-${w.cost.level}">${msg(levelKey[w.cost.level])}</span> ${w.count}×${whereText(w) ? ' · ' + esc(whereText(w)) : ''}</span>
+        <span class="small">${w.cost.hints.map(changeHint).map(esc).join(' · ')}</span>${tempo(tempoOf(shapesOf([w.a, w.b], false), `${w.a.sym}>${w.b.sym}`))}</span>
+      <button class="sm pri" data-drill="${i}">${icon('play')} ${msg('rail.oefenen')}</button></li>`).join('')}</ol>`
+      : `<p class="small">${msg('learn.noChanges')}</p>`;
   } else if (mode === 'reeks') {
     el.innerHTML = b.reeksen.length ? `<ol class="prch prreeks" id="prReeksen">${b.reeksen.map((r, i) => `<li data-reeks="${esc(r.id)}">
       <span class="t"><b>${esc(r.name)}</b> <span class="small">${r.steps.map(s => esc(s.sym)).join(' ')}</span>${tempo(tempoOf(shapesOf(r.steps, true), r.steps.map(s => s.sym).join(' ')))}</span>
       <span class="prchain">${r.steps.slice(0, 8).map(s => `<span class="dg">${small(s.grip, s.sym)}</span>`).join('')}</span>
-      <button class="sm pri" data-reeks-go="${i}">${icon('play')} Oefenen</button></li>`).join('')}</ol>`
-      : `<p class="small">Geen reeks met minstens twee akkoorden.</p>`;
+      <button class="sm pri" data-reeks-go="${i}">${icon('play')} ${msg('rail.oefenen')}</button></li>`).join('')}</ol>`
+      : `<p class="small">${msg('learn.noSeries')}</p>`;
   } else {
     const t = tempoOf(mixShapes(b), 'mix:' + b.title);
-    el.innerHTML = b.wissels.length ? `<div class="prmix"><p>Door elkaar: telkens een wissel uit <b>${esc(b.title)}</b>, de volgende greep staat er al. Lastige en vaak voorkomende wissels komen vaker.</p>
-      <p class="small">${b.grips.length} grepen, ${b.wissels.length} wissels.${t ? ` Vorige keer ${t} BPM.` : ''}</p>
-      <button class="pri" id="prMixGo">${icon('play')} Oefenen</button></div>` : `<p class="small">Geen akkoordwissels hier.</p>`;
+    el.innerHTML = b.wissels.length ? `<div class="prmix"><p>${msg('learn.shuffleHelp',{name:esc(b.title)})}</p>
+      <p class="small">${tn('learn.grips',b.grips.length)}, ${tn('learn.changes',b.wissels.length)}.${t ? ` ${msg('learn.lastTempo',{bpm:t})}` : ''}</p>
+      <button class="pri" id="prMixGo">${icon('play')} ${msg('rail.oefenen')}</button></div>` : `<p class="small">${msg('learn.noChanges')}</p>`;
   }
 }
 /** Door elkaar remembers its tempo for this set of shapes. */
@@ -873,17 +877,17 @@ function openDrill(spec: DrillSpec, bpm = defaultBpm(spec)) {
   drill = { spec, seq: spec.steps(), start: 0, secs: pref.seconds, timer: 0, click: null, running: false, bpm, shown: -1 };
   const box = $('prDrillBox');
   box.innerHTML = `<div class="prdrill" id="prDrill">
-    <p class="prdtitle"><b>${esc(spec.kind === 'mix' ? 'Door elkaar' : spec.kind === 'reeks' ? 'Reeks' : 'Wissel')}</b> <span class="small">${esc(spec.label)}</span></p>
+    <p class="prdtitle"><b>${esc(spec.kind === 'mix' ? msg('learn.shuffle') : spec.kind === 'reeks' ? msg('learn.series') : msg('learn.change'))}</b> <span class="small">${esc(spec.label)}</span></p>
     <div class="prbig" id="prBig"></div>
     <div class="prbeat" id="prBeat" aria-hidden="true"></div>
     <div class="row prctl">
-      <span class="dk-grp"><button class="sm" data-b="-4" aria-label="Langzamer">−</button><b id="prBpm">${bpm}</b> BPM<button class="sm" data-b="4" aria-label="Sneller">+</button></span>
-      <select id="prBeats" aria-label="Tellen per akkoord">${[1, 2, 4, 8].map(n => `<option value="${n}"${n === pref.beats ? ' selected' : ''}>${n} ${n === 1 ? 'tel' : 'tellen'} per akkoord</option>`).join('')}</select>
-      <label class="chk"><input type="checkbox" id="prClick"${pref.click ? ' checked' : ''}> tik</label>
-      <select id="prSecs" aria-label="Duur">${[30, 60, 120, 300].map(s => `<option value="${s}"${s === pref.seconds ? ' selected' : ''}>${s === 30 ? '30 seconden' : s === 60 ? '1 minuut' : s / 60 + ' minuten'}</option>`).join('')}</select>
+      <span class="dk-grp"><button class="sm" data-b="-4" aria-label="${esc(msg('learn.slower'))}">−</button><b id="prBpm">${bpm}</b> BPM<button class="sm" data-b="4" aria-label="${esc(msg('learn.faster'))}">+</button></span>
+      <select id="prBeats" aria-label="${esc(msg('learn.beats'))}">${[1, 2, 4, 8].map(n => `<option value="${n}"${n === pref.beats ? ' selected' : ''}>${tn('learn.beatCount',n)}</option>`).join('')}</select>
+      <label class="chk"><input type="checkbox" id="prClick"${pref.click ? ' checked' : ''}> ${msg('learn.clickTrack')}</label>
+      <select id="prSecs" aria-label="${esc(msg('setlist.duration'))}">${[30, 60, 120, 300].map(s => `<option value="${s}"${s === pref.seconds ? ' selected' : ''}>${s===30 ? tn('learn.seconds',s) : tn('learn.minutes',s/60)}</option>`).join('')}</select>
     </div>
-    <div class="row prgo"><button class="pri" id="prGo">${icon('play')} Start</button><button id="prStop" hidden>Stoppen</button><span class="sp"></span><button id="prClose" aria-label="${inSession?'Andere oefeningen':'Sluiten'}">${inSession?'Andere oefeningen':icon('x')}</button></div>
-    <p id="prLeft" class="small prleft">Wissel op de tik naar de greep die aan de beurt is.</p>
+    <div class="row prgo"><button class="pri" id="prGo">${icon('play')} ${msg('learn.begin')}</button><button id="prStop" hidden>${msg('learn.stop')}</button><span class="sp"></span><button id="prClose" aria-label="${inSession?msg('learn.otherExercises'):msg('common.close')}">${inSession?msg('learn.otherExercises'):icon('x')}</button></div>
+    <p id="prLeft" class="small prleft">${msg('learn.switchHint')}</p>
     <p id="prRes" class="prres" hidden></p></div>`;
   showStep(0);
   box.querySelector<HTMLElement>('#prDrill')!.onclick = e => {
@@ -908,7 +912,7 @@ function showStep(i: number) {
   if (!drill) return;
   const seq = drill.seq, cur = seq[i % seq.length], next = seq[(i + 1) % seq.length];
   drill.shown = i;
-  const big = (s: Step<Grip>) => s.grip ? dia({ ...s.grip, n: s.sym }, look()) : `<div class="prq-unk big">${esc(s.sym)}<span class="small">Geen greep gevonden</span></div>`;
+  const big = (s: Step<Grip>) => s.grip ? dia({ ...s.grip, n: s.sym }, look()) : `<div class="prq-unk big">${esc(s.sym)}<span class="small">${msg('learn.noGrip')}</span></div>`;
   $('prBig').innerHTML = `<div class="prnow" data-sym="${esc(cur.sym)}">${big(cur)}</div><span class="arr">${icon('right')}</span><div class="prnext" data-sym="${esc(next.sym)}">${big(next)}</div>`;
 }
 
@@ -929,12 +933,12 @@ function startDrill() {
   const tick = () => {
     if (!drill?.running) return;
     const t = (performance.now() - d.start) / 1000;
-    if (t < 0) $('prLeft').textContent = `Aftellen… ${Math.ceil(-t / beatS)}`;
+    if (t < 0) $('prLeft').textContent = msg('learn.countdown',{n:Math.ceil(-t / beatS)});
     else {
       const beat = Math.floor(t / beatS), i = Math.floor(beat / per);
       if (i !== d.shown) showStep(i);
       $('prBeat').innerHTML = Array.from({ length: per }, (_, k) => `<i class="${k === beat % per ? 'on' : ''}"></i>`).join('');
-      $('prLeft').textContent = `nog ${Math.max(0, Math.ceil(d.secs - t))} s`;
+      $('prLeft').textContent = msg('learn.remaining',{n:Math.max(0,Math.ceil(d.secs-t))});
     }
     if (t >= d.secs) { stopDrill(true); return }
     d.timer = window.setTimeout(tick, 40);
@@ -951,23 +955,23 @@ async function stopDrill(keep: boolean) {
   if (!$('prDrill')) return;
   for (const x of $('prDrill').querySelectorAll<HTMLButtonElement>('[data-b], #prBeats')) x.disabled = false;
   $('prGo').hidden = false; $('prStop').hidden = true; $('prBeat').innerHTML = '';
-  if (!keep || secs < 5) { $('prLeft').textContent = 'Gestopt (te kort om te bewaren).'; return }
-  $('prLeft').textContent = 'Klaar.';
+  if (!keep || secs < 5) { $('prLeft').textContent = msg('learn.tooShort'); return }
+  $('prLeft').textContent = msg('learn.done');
   const body: Drill = { song: d.spec.song, sheet: bronRef.sheet || undefined, section: d.spec.section, kind: d.spec.kind, change: d.spec.label.slice(0, 200), shapes: d.spec.shapes, bpm: d.bpm, seconds: secs, at: now() };
   if (!await sendDrill(body)) return;
   if(drill!==d||!$('prRes'))return;
   drawMode(); // the remembered tempo shows in the list
   const step = d.bpm < 100 ? 4 : 5, res = $('prRes');
   res.hidden = false;
-  res.innerHTML = `${secs >= 60 && secs % 60 === 0 ? secs / 60 + (secs === 60 ? ' minuut' : ' minuten') : secs + ' seconden'} op ${d.bpm} BPM. Nog een keer:
+  res.innerHTML = `${msg('learn.repeatAt',{duration:secs >= 60 && secs % 60 === 0 ? tn('learn.minutes',secs/60) : tn('learn.seconds',secs), bpm:d.bpm})}
     <button class="sm" data-again="${d.bpm - step}">${d.bpm - step}</button><button class="sm" data-again="${d.bpm}">${d.bpm}</button><button class="sm pri" data-again="${d.bpm + step}">${d.bpm + step} BPM</button>
     ${d.spec.kind === 'drill' && (d.spec.song||bronRef.sheet) ? addChangeBtn(d.spec) : ''}`;
   mascot('nod');
 }
 
 const onList = (spec: DrillSpec) => data.work.some(w => !w.done && (w.part||'')===(focusWork?.part||'') && w.song === spec.song && w.section === spec.section && (w.sheet||0)===bronRef.sheet && (spec.shapes?w.shapes===spec.shapes:w.change===spec.label));
-const addChangeBtn = (spec: DrillSpec) => onList(spec) ? `<span class="small">op je werklijst</span>`
-  : `<button class="sm" data-addchange data-tip="Zet deze wissel op je werklijst">${icon('list')} Op werklijst</button>`;
+const addChangeBtn = (spec: DrillSpec) => onList(spec) ? `<span class="small">${msg('learn.working')}</span>`
+  : `<button class="sm" data-addchange data-tip="${esc(msg('learn.addChange'))}">${icon('list')} ${msg('learn.add')}</button>`;
 /** A wissel from the trainer onto the work list, independent of the source note. */
 async function addChange(spec: DrillSpec, btn: HTMLButtonElement) {
   btn.disabled = true;
@@ -975,7 +979,7 @@ async function addChange(spec: DrillSpec, btn: HTMLButtonElement) {
     sheet:bronRef.sheet||undefined, change:spec.label,shapes:spec.shapes,
     ...(focusWork?.part?partSnapshot(partOf(focusWork)[0]):{}),
   });
-  if (it) btn.outerHTML = `<span class="small">op je werklijst</span>`; else btn.disabled = false;
+  if (it) btn.outerHTML = `<span class="small">${msg('learn.working')}</span>`; else btn.disabled = false;
 }
 
 function wisselSpec(w: Wissel<Grip>): DrillSpec {
@@ -996,10 +1000,10 @@ function mixSpec(b: Bron<Grip>): DrillSpec {
 function snapshot() {
   const b = bron;
   if (!b) return;
-  const name = `Grepen uit ${b.title}`.slice(0, 60);
+  const name = msg('learn.shapesFrom',{name:b.title}).slice(0, 60);
   const id = saveSnapshot(name, b.grips.filter(g => g.grip).map(g => ({ ...g.grip!, n: g.sym })), bronRef.snap ?? { kind: 'song', id: 0 });
   $('prSnap').hidden = true;
-  $('prBronNote').insertAdjacentHTML('beforeend', ` <span class="prsaved">${icon('check')} Bewaard als collectie “${esc(name)}” (alleen voor jou). <a href="/oefenen?bron=coll:${esc(id)}">Die oefenen</a> · <a href="/grepen">Naar Grepen</a></span>`);
+  $('prBronNote').insertAdjacentHTML('beforeend', ` <span class="prsaved">${icon('check')} ${esc(msg('learn.saved',{name}))} <a href="/oefenen?bron=coll:${esc(id)}">${msg('learn.trainCollection')}</a> · <a href="/grepen">${msg('learn.toShapes')}</a></span>`);
   mascot('nod');
 }
 
@@ -1019,28 +1023,28 @@ function trainerClick(t: HTMLElement): boolean {
 
 /** Collectie → songs: which band songs these grips cover (by vorm, for my instrument). */
 export async function coveragePanel(c: { name: string; chords: Grip[] }) {
-  const b = inspector(`Liedjes met “${c.name || 'Naamloos'}”`);
-  if (!app.me) { b.innerHTML = '<p class="small">Meld je aan om de liedjes van de band te zien.</p>'; return }
-  b.innerHTML = '<p class="small">Liedjes nakijken…</p>';
+  const b = inspector(msg('learn.songsWith',{name:c.name || msg('songs.untitled')}));
+  if (!app.me) { b.innerHTML = `<p class="small">${msg('learn.login')}</p>`; return }
+  b.innerHTML = `<p class="small">${msg('learn.checking')}</p>`;
   const have = new Set(c.chords.filter(g => instOf(g) === instrument().id).map(g => vormKey(g)));
   const r = await api<any[]>('GET', '/api/songs');
-  if (!r.ok) { b.innerHTML = '<p class="small">Liedjes laden lukte niet.</p>'; return }
+  if (!r.ok) { b.innerHTML = `<p class="small">${msg('learn.loadFail')}</p>`; return }
   const rows: { id: number; title: string; pct: number; missing: Step<Grip>[] }[] = [];
   for (const s of r.j) {
     const d = await songDoc(s.id);
     if (!d || !d.song.chords.length) continue;
     const cv = coverage(have, d.song, resolver(d.song, d.sheet));
-    if (cv.covered) rows.push({ id: s.id, title: s.title || 'Naamloos', pct: Math.round(100 * cv.covered / cv.total), missing: cv.missing });
+    if (cv.covered) rows.push({ id: s.id, title: s.title || msg('songs.untitled'), pct: Math.round(100 * cv.covered / cv.total), missing: cv.missing });
   }
   useTuning(TUNINGS[0]);
   const all = rows.filter(x => !x.missing.length), near = rows.filter(x => x.missing.length && x.missing.length <= 2).sort((p, q) => q.pct - p.pct);
   const part = rows.filter(x => x.missing.length > 2).sort((p, q) => q.pct - p.pct);
-  const li = (x: typeof rows[0]) => `<li><a href="/liedjes/${x.id}">${esc(x.title)}</a> <span class="small">${x.pct}%${x.missing.length ? ` · mist ${x.missing.map(m => esc(m.sym)).join(', ')}` : ''}</span></li>`;
-  b.innerHTML = `<p class="small">Per liedje: hoeveel akkoorden (in speelvolgorde, met jouw grepen voor ${esc(instrument().name.toLowerCase())}) precies een greep uit deze collectie zijn.</p>
-    <h3>Speelbaar (${all.length})</h3>${all.length ? `<ul class="prcov">${all.map(li).join('')}</ul>` : '<p class="small">Nog geen liedje helemaal.</p>'}
-    <h3>Bijna (${near.length})</h3>${near.length ? `<ul class="prcov">${near.map(li).join('')}</ul>` : '<p class="small">Geen liedje dat op één of twee grepen na lukt.</p>'}
-    ${part.length ? `<h3>Deels (${part.length})</h3><ul class="prcov">${part.slice(0, 12).map(li).join('')}</ul>` : ''}
-    <p class="small">Een akkoord met dezelfde naam maar een andere greep telt als “mist”.</p>`;
+  const li = (x: typeof rows[0]) => `<li><a href="/liedjes/${x.id}">${esc(x.title)}</a> <span class="small">${x.pct}%${x.missing.length ? ` · ${esc(msg('learn.missingChords',{names:x.missing.map(m=>m.sym).join(', ')}))}` : ''}</span></li>`;
+  b.innerHTML = `<p class="small">${esc(msg('learn.coverage',{instrument:msg('instrument.'+instrument().id).toLocaleLowerCase(locale())}))}</p>
+    <h3>${msg('learn.playable')} (${all.length})</h3>${all.length ? `<ul class="prcov">${all.map(li).join('')}</ul>` : `<p class="small">${msg('learn.noMatch')}</p>`}
+    <h3>${msg('learn.nearly')} (${near.length})</h3>${near.length ? `<ul class="prcov">${near.map(li).join('')}</ul>` : `<p class="small">${msg('learn.noNear')}</p>`}
+    ${part.length ? `<h3>${msg('learn.partly')} (${part.length})</h3><ul class="prcov">${part.slice(0, 12).map(li).join('')}</ul>` : ''}
+    <p class="small">${msg('learn.coverageHint')}</p>`;
 }
 
 /** Space or Enter (or a foot pedal sending PageDown/arrows) starts and stops a drill. */
@@ -1066,16 +1070,16 @@ export function practiceSong(id: number | null, sections: () => string[]) {
   const bar = $('vSongs').querySelector('#sPrepare');
   if (!btn && bar) {
     btn = document.createElement('button');
-    btn.id = 'sPractice'; btn.className = 'sm'; btn.innerHTML = icon('list'); btn.setAttribute('aria-label', 'Op mijn werklijst');
-    btn.dataset.tip = 'Op je werklijst: dit liedje of een stuk eruit moet nog werk hebben';
+    btn.id = 'sPractice'; btn.className = 'sm'; btn.innerHTML = icon('list'); btn.setAttribute('aria-label', msg('context.myList'));
+    btn.dataset.tip = msg('learn.myListHint');
     btn.onclick = () => { const b = document.getElementById('prBar'); if (b && !b.hidden) b.hidden = true; else if (barSong) openBar('') };
     bar.append(btn);
   }
   let tr = document.getElementById('sTrain');
   if (!tr && bar) {
     tr = document.createElement('button');
-    tr.id = 'sTrain'; tr.className = 'sm'; tr.innerHTML = icon('repeat'); tr.setAttribute('aria-label', 'Oefen deze grepen');
-    tr.dataset.tip = 'Oefen de grepen van dit liedje: wissels, reeksen per sectie of door elkaar';
+    tr.id = 'sTrain'; tr.className = 'sm'; tr.innerHTML = icon('repeat'); tr.setAttribute('aria-label', msg('learn.theseChords'));
+    tr.dataset.tip = msg('learn.trainSong');
     tr.onclick = () => { if (barSong) nav(`/oefenen?bron=song:${barSong}`) };
     bar.append(tr);
   }
@@ -1096,8 +1100,8 @@ export function practiceSong(id: number | null, sections: () => string[]) {
 export function practiceCtx(section: string): CtxItem[] {
   if (!barSong || !app.me) return [];
   const song = barSong;
-  return [{ label: 'Op mijn werklijst', icon: 'list', hint: 'Voor jezelf: deze sectie moet je nog oefenen', run: () => openBar(section) },
-    { label: 'Oefen de reeks van deze sectie', icon: 'repeat', hint: 'De akkoordwissels van deze sectie trainen', run: () => nav(`/oefenen?bron=song:${song}&sectie=${encodeURIComponent(section)}&oefening=reeks`) }];
+  return [{ label: msg('context.myList'), icon: 'list', hint: msg('learn.sectionHint'), run: () => openBar(section) },
+    { label: msg('learn.sequence'), icon: 'repeat', hint: msg('learn.sequenceHint'), run: () => nav(`/oefenen?bron=song:${song}&sectie=${encodeURIComponent(section)}&oefening=reeks`) }];
 }
 
 // The section panel asks for my list only when opened. Do not feed this
@@ -1131,7 +1135,7 @@ async function openBar(section: string, fromTile = false, selected?: string) {
   let bar = document.getElementById('prBar');
   if (!bar) {
     bar = document.createElement('form');
-    bar.id = 'prBar'; bar.setAttribute('aria-label', 'Op je werklijst');
+    bar.id = 'prBar'; bar.setAttribute('aria-label', msg('learn.bar'));
     $('vSongs').querySelector('.song')!.append(bar);
     bar.addEventListener('click', e => {
       const t = e.target as HTMLElement;
@@ -1143,12 +1147,12 @@ async function openBar(section: string, fromTile = false, selected?: string) {
   }
   const secs = [...new Set(sectionsOf().filter(Boolean))];
   if (section && !secs.includes(section)) secs.push(section);
-  bar.innerHTML = `<span class="lbl">${icon('list')} Werklijst</span><select id="prBarSec" aria-label="Welk stuk"><option value="">het hele liedje</option>${secs.map(s => `<option${s === section ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>
-    <select id="prBarPart" aria-label="Partij" hidden></select>
-    <input id="prBarNote" autocomplete="off" maxlength="200" placeholder="Notitie (mag leeg)" aria-label="Notitie">
-    <button class="pri" id="prBarAdd" disabled>Laden…</button>
+  bar.innerHTML = `<span class="lbl">${icon('list')} ${msg('learn.list')}</span><select id="prBarSec" aria-label="${esc(msg('learn.which'))}"><option value="">${msg('learn.whole')}</option>${secs.map(s => `<option${s === section ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>
+    <select id="prBarPart" aria-label="${esc(msg('learn.part'))}" hidden></select>
+    <input id="prBarNote" autocomplete="off" maxlength="200" placeholder="${esc(msg('learn.optional'))}" aria-label="${esc(msg('setlist.note'))}">
+    <button class="pri" id="prBarAdd" disabled>${msg('common.loading')}</button>
     <span class="small" role="status" id="prBarMsg"></span>
-    <button type="button" class="sm" data-x aria-label="Sluiten">${icon('x')}</button>`;
+    <button type="button" class="sm" data-x aria-label="${esc(msg('common.close'))}">${icon('x')}</button>`;
   bar.hidden = false;
   const id=barSong, who=owner(), add=$<HTMLButtonElement>('prBarAdd');
   if (fromTile) $('prBarNote').focus();
@@ -1171,8 +1175,8 @@ function barState(soft = false) {
   if (!barSong || $<HTMLButtonElement>('prBarAdd').disabled) return;
   const it = openItem(barSong, $<HTMLSelectElement>('prBarSec').value), note = $<HTMLInputElement>('prBarNote');
   if (!soft || !note.value) note.value = it?.note ?? '';
-  $('prBarAdd').textContent = it ? 'Notitie bewaren' : 'Op werklijst';
-  $('prBarMsg').innerHTML = it ? `Staat op je werklijst. <button type="button" class="sm" data-bdone>${icon('check')} Klaar</button>` : '';
+  $('prBarAdd').textContent = it ? msg('learn.saveNote') : msg('learn.add');
+  $('prBarMsg').innerHTML = it ? `${msg('learn.inList')} <button type="button" class="sm" data-bdone>${icon('check')} ${msg('setlist.done')}</button>` : '';
 }
 async function saveBar(done: boolean) {
   const add = $<HTMLButtonElement>('prBarAdd');
@@ -1197,7 +1201,7 @@ async function saveBar(done: boolean) {
   }
   if (who !== owner() || barSong !== id || !add.isConnected) return;
   barState();
-  $('prBarMsg').innerHTML = `<b>${done ? 'Afgevinkt.' : 'Op je werklijst.'}</b> <a href="/oefenen" class="prnext">Naar werklijst ${icon('right')}</a>`;
+  $('prBarMsg').innerHTML = `<b>${done ? msg('learn.checkedOff') : msg('learn.added')}</b> <a href="/oefenen" class="prnext">${msg('learn.goList')} ${icon('right')}</a>`;
 }
 
 const CSS = `

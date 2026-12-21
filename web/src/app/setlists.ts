@@ -1,3 +1,4 @@
+import { t as msg, tn, locale } from './i18n.ts';
 import { openSpotifyPlaylist } from './spotify.ts';
 import { showGone, isGone } from './gone.ts';
 import { shareCard } from './spaceshare.ts';
@@ -58,7 +59,7 @@ async function loadLearnOwners() {
 const learnFaces = (song?: number) => {
   const who = song ? learnOwners[song] ?? [] : [];
   if (!who.length) return '';
-  const text = 'op leerlijst van ' + who.join(', ');
+  const text = msg('setlist.onLearn', { names: who.join(', ') });
   return `<span class="lrnof" data-tip="${esc(text[0].toUpperCase() + text.slice(1))}">${avatarStack(who.map((n, i) => roster.get(n) ?? { id: -1 - i, name: n }), 20, 3)}<span class="vh">${esc(text)}</span></span>`;
 };
 let saveT = 0, saving: Promise<void> | null = null, serial = 0, opening = 0, dirty = false, conflict: SetDoc | null = null;
@@ -115,17 +116,18 @@ function listenLine(it: Item) {
   const via = listening.get(it);
   // Nothing to play yet: Bronnen opens at Koppelen to link a source.
   const path = '/liedjes/' + it.song + '?bronnen=' + (via ? '1' : 'koppelen') + (it.version ? '&amp;versie=' + it.version : '');
-  const buttons = links.map((l,i) => `<button type="button" class="sm" data-a="listenlink" data-link-index="${i}">${icon('listen')} ${l.label}${links.length>1?' '+(i+1):''} afspelen</button>`).join('');
-  return `<div class="listen-via small"><strong>${via ? 'In de rij · ' + via : links.length ? 'Los afspelen · geen bandtake' : 'Geen opname of afspeellink'}</strong>
-    ${it.transpose ? `<span>Setlijst ${fmtSteps(it.transpose)} · Opnames van de band volgen de setlijst. YouTube en Spotify blijven in de oorspronkelijke toonsoort.</span>` : ''}
-    ${buttons || `<a href="${path}">Bronnen</a>`}</div>`;
+  const buttons = links.map((l,i) => `<button type="button" class="sm" data-a="listenlink" data-link-index="${i}">${icon('listen')} ${esc(msg('setlist.playLink',{name:l.label+(links.length>1?' '+(i+1):'')}))}</button>`).join('');
+  return `<div class="listen-via small"><strong>${via ? esc(msg('setlist.queued',{source:via})) : links.length ? msg('setlist.noTake') : msg('setlist.noAudio')}</strong>
+    ${it.transpose ? `<span>${msg('setlist.transposeNote',{steps:fmtSteps(it.transpose)})}</span>` : ''}
+    ${buttons || `<a href="${path}">${msg('songs.sources')}</a>`}</div>`;
 }
 let fillMin = 45, fillSugg: Candidate[] | null = null; // "vul aan tot N minuten"
 const hintHtml = (hs: string[]) => hs.length ? `<li class="lhint">${hs.map(h => `<span>${icon('warn')} ${esc(h)}</span>`).join('')}</li>` : '';
 
 const songOf = (id?: number) => songs.find(s => s.id === id);
-const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar', nietmeer: 'Niet meer' };
-const fmtDate = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const STATUS: Record<string, string> = { suggestie: 'songs.stSuggestie', uitzoeken: 'songs.stUitzoeken', oefenen: 'songs.stOefenen', klaar: 'songs.stKlaar', nietmeer: 'songs.stNietmeer' };
+const statusLabel = (k: string) => STATUS[k] ? msg(STATUS[k]) : k;
+const fmtDate = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
 // ---------- data ----------
 async function refresh() {
@@ -166,14 +168,14 @@ function queueSave(delay = 600) {
   if (!c) return;
   dirty = true; ++serial; drawPoint(); drawList(); clearTimeout(saveT);
   saveT = window.setTimeout(() => { if (cur === c) void save() }, delay);
-  $('lState').textContent = checkpoint(c) ? 'Niet opgeslagen…' : 'Lokale kopie mislukt. Houd de pagina open.';
+  $('lState').textContent = checkpoint(c) ? msg('setlist.pending') : msg('setlist.copyFail');
 }
 async function save() {
   if (saving) return saving;
   if (!cur || !dirty || conflict || !app.me) return;
   clearTimeout(saveT);
   const c = cur, version = serial, key = draftKey(c.id), snapshot = JSON.stringify(c);
-  $('lState').textContent = 'Opslaan…';
+  $('lState').textContent = msg('setlist.saving');
   const request = api<SetDoc>('PUT', `/api/setlists/${c.id}`, { name: c.name, date: c.date, place: c.place, items: c.items, rev: c.rev });
   saving = request.then(() => {});
   const r = await request;
@@ -183,12 +185,12 @@ async function save() {
     c.rev = r.j.rev; c.updated_at = r.j.updated_at;
     if (version !== serial) { queueSave(0); return }
     if (JSON.stringify(load(key, null)) === snapshot) removeStored(key);
-    dirty = false; $('lState').textContent = 'Opgeslagen voor de band.'; drawList();
+    dirty = false; $('lState').textContent = msg('setlist.saved'); drawList();
     roleSummary($('lRoles'),c.id,Number(new URLSearchParams(location.search).get('event'))||undefined);
   } else if (r.status === 409) { conflict = r.j.current; drawMain() }
   else {
     queueSave(5000);
-    $('lState').textContent = checkpoint(c) ? 'Lokaal bewaard. Ik probeer het opnieuw.' : 'Opslaan mislukt. Houd de pagina open.';
+    $('lState').textContent = checkpoint(c) ? msg('setlist.local') : msg('setlist.saveFail');
   }
 }
 
@@ -199,19 +201,19 @@ function bandEdit(label: string, change: (c: SetDoc) => void) {
   const before = JSON.stringify(c.items);
   change(c); const after=JSON.stringify(c.items); queueSave(); drawMain();
   undoToast(label, () => {
-    if (cur !== c) { toast('Kan niet meer: een andere setlijst is open.'); return }
-    if (JSON.stringify(c.items)!==after) { toast('De setlijst is intussen gewijzigd.'); return }
-    c.items = JSON.parse(before); queueSave(); drawMain(); toast('Ongedaan gemaakt.', 2500);
+    if (cur !== c) { toast(msg('setlist.otherOpen')); return }
+    if (JSON.stringify(c.items)!==after) { toast(msg('setlist.changed')); return }
+    c.items = JSON.parse(before); queueSave(); drawMain(); toast(msg('setlist.undone'), 2500);
   });
 }
-const titleOf = (it?: Item) => (it?.song ? songOf(it.song)?.title || 'Liedje' : 'Pauze');
+const titleOf = (it?: Item) => (it?.song ? songOf(it.song)?.title || msg('songs.add') : msg('context.pause'));
 
 // ---------- list ----------
 function drawList() {
   $('lList').innerHTML = app.me
-    ? (sets.length ? `<ul>${sets.map(s => `<li><button data-id="${s.id}" class="${cur?.id === s.id ? 'cur' : ''}"><b>${esc(s.name || 'Naamloos')}${offBadge('set', s.id, true)}</b><span class="small">${esc([fmtDate(s.date), s.place, `${s.items.filter(i => i.song).length} liedjes`].filter(Boolean).join(' · '))}</span></button></li>`).join('')}</ul>`
-      : `<p class="small pad">Nog geen setlijsten. Een setlijst is de volgorde van de liedjes voor een optreden of repetitie. Begin er een met <b>Nieuwe setlijst</b>.</p>`)
-    : '<p class="small pad">Setlijsten zijn van de band. Meld je aan met een uitnodiging (Band).</p>';
+    ? (sets.length ? `<ul>${sets.map(s => `<li><button data-id="${s.id}" class="${cur?.id === s.id ? 'cur' : ''}"><b>${esc(s.name || msg('songs.untitled'))}${offBadge('set', s.id, true)}</b><span class="small">${esc([fmtDate(s.date), s.place, tn('setlist.songs', s.items.filter(i => i.song).length)].filter(Boolean).join(' · '))}</span></button></li>`).join('')}</ul>`
+      : `<p class="small pad">${msg('setlist.empty')}</p>`)
+    : `<p class="small pad">${msg('setlist.join')}</p>`;
   $('lNew').hidden = !app.me;
 }
 
@@ -228,40 +230,40 @@ const openRows = new Set<number>();
 /** One row of the running order: read first (number, title, key, tempo,
  *  duration, whose Leerlijst it is on), its controls one tap away. */
 function rowHtml(it: Item, i: number, n: number) {
-  const name = it.break ? 'Pauze' : titleOf(it), open = openRows.has(i);
-  const handle = `<button type="button" class="hd" data-a="grab" aria-label="Verplaatsen: ${esc(name)}" aria-describedby="lMoveHelp" data-tip="Slepen, of pijltjes omhoog en omlaag">${icon('move')}</button>`;
-  const toggle = `<button type="button" class="lx" data-a="expand" aria-expanded="${open}" aria-controls="lEd${i}" aria-label="Aanpassen: ${esc(name)}" data-tip="Toonsoort, capo, versie, notitie, verplaatsen">${icon('down')}</button>`;
-  const move = `<span class="mv"><button data-a="mvup" aria-label="Omhoog" data-tip="Eén plek omhoog"${i === 0 ? ' disabled' : ''}>${icon('up')}</button><button data-a="mvdn" aria-label="Omlaag" data-tip="Eén plek omlaag"${i === (cur?.items.length ?? 1) - 1 ? ' disabled' : ''}>${icon('down')}</button></span>`;
-  const rm = `<button data-a="rm" class="rm" data-tip="Van de setlijst halen (het liedje blijft bestaan)">${icon('x')} Weghalen</button>`;
-  const note = `<label class="lnote"><span class="vh">Notitie</span><input data-a="note" value="${esc(it.note ?? '')}" placeholder="${it.break ? 'Pauze, bv. 15 min' : 'Notitie, bv. drumtrack'}"></label>`;
+  const name = it.break ? msg('context.pause') : titleOf(it), open = openRows.has(i);
+  const handle = `<button type="button" class="hd" data-a="grab" aria-label="${msg('setlist.move')}: ${esc(name)}" aria-describedby="lMoveHelp" data-tip="${esc(msg('setlist.drag'))}">${icon('move')}</button>`;
+  const toggle = `<button type="button" class="lx" data-a="expand" aria-expanded="${open}" aria-controls="lEd${i}" aria-label="${msg('setlist.edit')}: ${esc(name)}" data-tip="${esc(msg('setlist.editHint'))}">${icon('down')}</button>`;
+  const move = `<span class="mv"><button data-a="mvup" aria-label="${esc(msg('setlist.up'))}" data-tip="${esc(msg('setlist.oneUp'))}"${i === 0 ? ' disabled' : ''}>${icon('up')}</button><button data-a="mvdn" aria-label="${esc(msg('setlist.down'))}" data-tip="${esc(msg('setlist.oneDown'))}"${i === (cur?.items.length ?? 1) - 1 ? ' disabled' : ''}>${icon('down')}</button></span>`;
+  const rm = `<button data-a="rm" class="rm" data-tip="${esc(msg('setlist.removeHint'))}">${icon('x')} ${msg('setlist.remove')}</button>`;
+  const note = `<label class="lnote"><span class="vh">${msg('setlist.note')}</span><input data-a="note" value="${esc(it.note ?? '')}" placeholder="${it.break ? msg('setlist.breakHint') : msg('setlist.noteHint')}"></label>`;
   const noteLine = it.note ? `<span class="lnoteline">${esc(it.note)}</span>` : '';
-  if (it.break) return `<li class="brk${open ? ' open' : ''}" draggable="true" data-i="${i}">${handle}<span class="n"></span><span class="t">${it.note ? (/^pauze/i.test(it.note.trim()) ? esc(it.note) : 'Pauze · ' + esc(it.note)) : 'Pauze'}</span>${toggle}
+  if (it.break) return `<li class="brk${open ? ' open' : ''}" draggable="true" data-i="${i}">${handle}<span class="n"></span><span class="t">${it.note ? (/^pauze/i.test(it.note.trim()) ? esc(it.note) : msg('context.pause') + ' · ' + esc(it.note)) : msg('context.pause')}</span>${toggle}
     <div class="led" id="lEd${i}"${open ? '' : ' hidden'}>${note}${move}${rm}</div></li>`;
   const s = songOf(it.song);
   const tr = it.transpose ?? 0;
   const vs = vers.get(it.song!) ?? [];
   const sec = duration(it.song);
-  const ver = vs.length > 1 || it.version ? `<label class="cp ver" data-tip="Welke versie van het liedje op dit optreden. Bandversie: volgt wat de band als bandversie kiest.">versie <select data-a="ver"><option value="">bandversie${(n => n ? ` (${esc(n)})` : '')(vs.find(v => v.band)?.name)}</option>${vs.filter(v => !v.band && (!v.old || v.id === it.version)).map(v => `<option value="${v.id}"${it.version === v.id ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>` : '';
-  const status = s ? `<i class="dot st-${s.status}" aria-hidden="true"></i><span class="vh">${STATUS[s.status] ?? ''}</span>` : '';
+  const ver = vs.length > 1 || it.version ? `<label class="cp ver" data-tip="${esc(msg('setlist.verHint'))}">${msg('setlist.version')} <select data-a="ver"><option value="">${msg('setlist.bandVersion')}${(n => n ? ` (${esc(n)})` : '')(vs.find(v => v.band)?.name)}</option>${vs.filter(v => !v.band && (!v.old || v.id === it.version)).map(v => `<option value="${v.id}"${it.version === v.id ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>` : '';
+  const status = s ? `<i class="dot st-${s.status}" aria-hidden="true"></i><span class="vh">${esc(statusLabel(s.status))}</span>` : '';
   return `<li class="${open ? 'open' : ''}" draggable="true" data-i="${i}">${handle}<span class="n">${n}</span>
-    <span class="tw"><span class="tl"><a class="t" href="/liedjes/${it.song}" data-tip="Open het liedje">${status}<b>${esc(s?.title || 'Verwijderd liedje')}</b></a>${learnFaces(it.song)}</span><span class="small lsub">${esc(s?.artist ?? '')}${it.version ? ` · <span class="vertag">${icon('branch')}${esc(vs.find(v => v.id === it.version)?.name ?? 'versie')}</span>` : ''}${noteLine ? (s?.artist || it.version ? ' · ' : '') + noteLine : ''}</span></span>
-    <span class="lmeta"><span class="ktr" data-tip="Halve toon voor dit optreden, voor de hele band"><button type="button" data-a="dn" aria-label="Halve toon omlaag voor dit optreden: ${esc(s?.title || 'liedje')}">−½</button><button type="button" data-a="up" aria-label="Halve toon omhoog voor dit optreden: ${esc(s?.title || 'liedje')}">+½</button></span><button type="button" class="key slotKey" data-a="keyopen" aria-controls="lEd${i}" data-tip="Toonsoort bij dit optreden; tik om te transponeren">${keyFor(it) || '<span class="small">–</span>'}${it.capo ? ` <span class="small">capo ${it.capo}</span>` : ''}</button>${tempoButton(it)}<span class="dur" data-tip="Duur">${sec ? clock(sec) : '–:–'}</span></span>${toggle}
+    <span class="tw"><span class="tl"><a class="t" href="/liedjes/${it.song}" data-tip="${esc(msg('setlist.openSong'))}">${status}<b>${esc(s?.title || msg('setlist.gone'))}</b></a>${learnFaces(it.song)}</span><span class="small lsub">${esc(s?.artist ?? '')}${it.version ? ` · <span class="vertag">${icon('branch')}${esc(vs.find(v => v.id === it.version)?.name ?? msg('setlist.version'))}</span>` : ''}${noteLine ? (s?.artist || it.version ? ' · ' : '') + noteLine : ''}</span></span>
+    <span class="lmeta"><span class="ktr" data-tip="${esc(msg('setlist.stepHint'))}"><button type="button" data-a="dn" aria-label="${msg('setlist.stepDown')}: ${esc(s?.title || msg('setlist.song'))}">−½</button><button type="button" data-a="up" aria-label="${msg('setlist.stepUp')}: ${esc(s?.title || msg('setlist.song'))}">+½</button></span><button type="button" class="key slotKey" data-a="keyopen" aria-controls="lEd${i}" data-tip="${esc(msg('setlist.keyHint'))}">${keyFor(it) || '<span class="small">–</span>'}${it.capo ? ` <span class="small">capo ${it.capo}</span>` : ''}</button>${tempoButton(it)}<span class="dur" data-tip="${esc(msg('setlist.duration'))}">${sec ? clock(sec) : '–:–'}</span></span>${toggle}
     <div class="led" id="lEd${i}"${open ? '' : ' hidden'}>
-      <span class="tr" data-tip="Voor dit optreden transponeren, voor de hele band; het liedje zelf blijft zoals het is. Op het podium volgt de opname deze toonsoort. Je eigen capo bepaalt de grepen."><button data-a="dn" aria-label="Halve toon omlaag voor dit optreden">−½</button><b data-tip="${tr ? `${Math.abs(tr)} halve ${Math.abs(tr) === 1 ? 'toon' : 'tonen'} ${tr > 0 ? 'hoger' : 'lager'}` : 'Originele toonsoort'}">${tr ? fmtSteps(tr) : 'orig'}</b><button data-a="up" aria-label="Halve toon omhoog voor dit optreden">+½</button></span>
-      ${ver}<label class="cp" data-tip="Capo voor dit optreden (de grepen schuiven mee)">capo <select data-a="capo"><option value="">liedje</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? 'geen' : c}</option>`).join('')}</select></label>
-      ${note}<button data-a="play" data-tip="Op het podium, vanaf dit liedje">${icon('play')} Vanaf hier</button>${move}${rm}
-      <p class="small lcolhelp">Toonsoort, capo en tempo gelden voor dit optreden en voor de hele band; het liedje zelf blijft zoals het is.</p></div>${listenLine(it)}</li>`;
+      <span class="tr" data-tip="${esc(msg('setlist.transpose'))}"><button data-a="dn" aria-label="${esc(msg('setlist.stepDown'))}">−½</button><b data-tip="${tr ? msg(tr > 0 ? 'setlist.higher' : 'setlist.lowerBy', {steps:tn('setlist.steps',Math.abs(tr))}) : msg('setlist.orig')}">${tr ? fmtSteps(tr) : 'orig'}</b><button data-a="up" aria-label="${esc(msg('setlist.stepUp'))}">+½</button></span>
+      ${ver}<label class="cp" data-tip="${esc(msg('setlist.capoHint'))}">capo <select data-a="capo"><option value="">${msg('setlist.song')}</option>${[0, 1, 2, 3, 4, 5, 6, 7].map(c => `<option value="${c}"${it.capo === c ? ' selected' : ''}>${c === 0 ? msg('setlist.none') : c}</option>`).join('')}</select></label>
+      ${note}<button data-a="play" data-tip="${esc(msg('setlist.stageFrom'))}">${icon('play')} ${msg('setlist.from')}</button>${move}${rm}
+      <p class="small lcolhelp">${msg('setlist.gigHint')}</p></div>${listenLine(it)}</li>`;
 }
 function tempoButton(it:Item) {
   const song = factsOf(it.version || it.song!)?.tempo;
   const bpm = it.bpm ?? song;
-  const source = it.bpm ? 'Settempo' : song ? 'Liedtempo' : 'Tempo onbekend';
-  return `<button type="button" class="slotTempo" data-a="tempo" data-custom="${!!it.bpm}" aria-haspopup="dialog" aria-label="${source}${bpm ? ' '+bpm+' BPM' : ''} wijzigen" data-tip="${source}. Alleen voor deze plek op de setlijst.">${it.bpm?'Set · ':''}${bpm ?? '–'} bpm</button>`;
+  const source = it.bpm ? msg('setlist.setTempo') : song ? msg('setlist.songTempo') : msg('setlist.unknown');
+  return `<button type="button" class="slotTempo" data-a="tempo" data-custom="${!!it.bpm}" aria-haspopup="dialog" aria-label="${esc(msg('setlist.tempoEdit',{tempo: source+(bpm ? ' '+bpm+' BPM' : '')}))}" data-tip="${source}. ${msg('setlist.tempoHere')}">${it.bpm?'Set · ':''}${bpm ?? '–'} bpm</button>`;
 }
 function compareTempos(c:SetDoc, other:SetDoc) {
   if (![...c.items,...other.items].some(it=>it.bpm)) return '';
-  const list = (s:SetDoc) => s.items.map((it,i)=>`<li>${i+1}. ${esc(titleOf(it))}${it.break?'':' · '+(it.bpm ? it.bpm+' bpm' : 'liedtempo')}${it.version?' · '+esc(vers.get(it.song!)?.find(v=>v.id===it.version)?.name || 'versie '+it.version):''}</li>`).join('');
-  return `<details><summary>Volgorde en tempo’s vergelijken</summary><div class="row"><div>Jouw invoer<ul>${list(c)}</ul></div><div>Nu bij de band<ul>${list(other)}</ul></div></div></details>`;
+  const list = (s:SetDoc) => s.items.map((it,i)=>`<li>${i+1}. ${esc(titleOf(it))}${it.break?'':' · '+(it.bpm ? it.bpm+' bpm' : msg('setlist.songTempo').toLocaleLowerCase(locale()))}${it.version?' · '+esc(vers.get(it.song!)?.find(v=>v.id===it.version)?.name || msg('setlist.version')+' '+it.version):''}</li>`).join('');
+  return `<details><summary>${msg('setlist.compare')}</summary><div class="row"><div>${msg('setlist.mine')}<ul>${list(c)}</ul></div><div>${msg('setlist.theirs')}<ul>${list(other)}</ul></div></div></details>`;
 }
 /** Het verloop (J53-1): the set as a tempo map, replacing the duration strip. The set tempo wins over the
  *  song's; a song without one stays neutral. Each block links to the song, as the row's title does. */
@@ -269,7 +271,7 @@ function curveItems(c: SetDoc): CurveItem[] {
   return c.items.map((it, pos) => {
     if (it.break) return { pos, brk: true, note: it.note };
     const s = songOf(it.song), f = it.song ? factsOf(it.version || it.song) : null;
-    return { pos, song: it.song, title: s?.title || 'Liedje', key: s?.key ? (it.transpose ? transposeKey(s.key, it.transpose) : s.key) : '',
+    return { pos, song: it.song, title: s?.title || msg('songs.add'), key: s?.key ? (it.transpose ? transposeKey(s.key, it.transpose) : s.key) : '',
       from: s?.key && it.transpose ? s.key : '', bpm: it.bpm ?? f?.tempo ?? null, sec: duration(it.song), status: s?.status, capo: it.capo ?? f?.capo ?? 0 };
   });
 }
@@ -293,7 +295,7 @@ function fitCurve() {
 function drawMain() {
   const m = $('lMain');
   if (!cur) {
-    m.innerHTML = `<div class="lempty"><akkoord-mascot follow></akkoord-mascot><p>${app.me ? 'Kies een setlijst of maak een nieuwe.' : 'Setlijsten zijn van de band.'}</p></div>`;
+    m.innerHTML = `<div class="lempty"><akkoord-mascot follow></akkoord-mascot><p>${app.me ? msg('setlist.choose') : msg('setlist.band')}</p></div>`;
     head();
     return;
   }
@@ -301,46 +303,46 @@ function drawMain() {
   let n = 0;
   const fromEvent = Number(new URLSearchParams(location.search).get('event'));
   const logNow = !!app.me && (fromEvent > 0 || !!c.date && c.date <= today());
-  const logButton = `<button data-a="played" data-tip="Vastleggen wat jullie echt speelden">${icon('check')} Gespeeld</button>`;
+  const logButton = `<button data-a="played" data-tip="${esc(msg('setlist.playedHint'))}">${icon('check')} ${msg('setlist.played')}</button>`;
   const total = c.items.reduce((a, it) => a + duration(it.song), 0), known = c.items.filter(it => it.song && duration(it.song)).length, count = c.items.filter(i => i.song).length;
   m.innerHTML = `
-    ${conflict ? `<div class="banner"><span>Iemand anders heeft deze setlijst intussen aangepast.</span>${compareTempos(c,conflict)}<span class="row"><button data-a="theirs">Hun versie laden</button><button data-a="mine">Mijn versie erover</button></span></div>` : ''}
+    ${conflict ? `<div class="banner"><span>${msg('setlist.conflict')}</span>${compareTempos(c,conflict)}<span class="row"><button data-a="theirs">${msg('setlist.load')}</button><button data-a="mine">${msg('setlist.replace')}</button></span></div>` : ''}
     <div class="lhead">
-      <input id="lName" class="lname" value="${esc(c.name)}" placeholder="Naam, bv. Café de Zon" aria-label="Naam van de setlijst">
+      <input id="lName" class="lname" value="${esc(c.name)}" placeholder="${esc(msg('setlist.nameHint'))}" aria-label="${esc(msg('setlist.name'))}">
       <div class="row">
-        <input type="date" id="lDate" value="${esc(c.date)}" aria-label="Datum" data-tip="Datum van het optreden of de repetitie">
-        <input id="lPlace" value="${esc(c.place)}" placeholder="Plaats" aria-label="Plaats">
+        <input type="date" id="lDate" value="${esc(c.date)}" aria-label="${esc(msg('setlist.date'))}" data-tip="${esc(msg('setlist.dateHint'))}">
+        <input id="lPlace" value="${esc(c.place)}" placeholder="${esc(msg('setlist.place'))}" aria-label="${esc(msg('setlist.place'))}">
         <div class="lplay">
-        <button class="pri" data-a="playall" data-tip="Alle liedjes achter elkaar op het podium; pijltjes of tikken bladeren door, aan het eind naar het volgende liedje">${icon('play')} Podium</button>
-        ${app.me ? `<button data-a="listen" aria-label="Luisteren: band-takes" data-tip="De opnames van de band achter elkaar beluisteren: per liedje de referentie-take (zonder referentie: de nieuwste take), in de speler onderin. Per liedje zie je wat speelt en welke links je apart kunt openen.">${icon('listen')} <span>Luisteren<span class="listen-label">: band-takes</span></span></button>` : ''}
+        <button class="pri" data-a="playall" data-tip="${esc(msg('setlist.stageHint'))}">${icon('play')} ${msg('songs.stage')}</button>
+        ${app.me ? `<button data-a="listen" aria-label="${esc(msg('setlist.listen'))}" data-tip="${esc(msg('setlist.listenHint'))}">${icon('listen')} <span>${msg('set.listen')}<span class="listen-label">${msg('setlist.takes')}</span></span></button>` : ''}
         ${logNow ? logButton : ''}
-        <button data-a="train" data-tip="Naar Oefenen: wat jij voor dit optreden nog moet afvinken, met Grepen oefenen erbij">${icon('repeat')} Oefenen</button>
-        <button data-a="options" aria-expanded="${optionsOpen}" aria-controls="lOptions">${optionsOpen ? 'Minder' : 'Meer'} ${icon('down')}</button>
-        <button class="pri lklaar" data-a="arrangedone" data-tip="Klaar met aanpassen: terug naar de setlijst om te lezen">${icon('check')} Klaar</button>
+        <button data-a="train" data-tip="${esc(msg('setlist.practiceHint'))}">${icon('repeat')} ${msg('rail.oefenen')}</button>
+        <button data-a="options" aria-expanded="${optionsOpen}" aria-controls="lOptions">${optionsOpen ? msg('setlist.less') : msg('rail.more')} ${icon('down')}</button>
+        <button class="pri lklaar" data-a="arrangedone" data-tip="${esc(msg('setlist.doneHint'))}">${icon('check')} ${msg('setlist.done')}</button>
         </div>
       </div>
       <div id="lOptions" ${optionsOpen ? '' : 'hidden'}>
-        ${app.me ? `<button data-a="discuss">${icon('chat')} Overleg</button>${canPropose()&&c.id?`<button data-a="proposal">${icon('calendar')} Voorstel met deadline</button>`:''}<button data-a="space">${icon('space')} Met andere band delen…</button>` : ''}
+        ${app.me ? `<button data-a="discuss">${icon('chat')} ${msg('rail.overleg')}</button>${canPropose()&&c.id?`<button data-a="proposal">${icon('calendar')} ${msg('setlist.proposal')}</button>`:''}<button data-a="space">${icon('space')} ${msg('setlist.shareBand')}…</button>` : ''}
         ${logNow ? '' : logButton}
-        ${app.me && full() && count ? `<button data-a="sources" data-tip="Zoekt voor alle liedjes op deze setlijst de ontbrekende Spotify, Deezer en MusicBrainz, liedje voor liedje. Je kijkt alles na voor er iets bewaard wordt.">${icon('link')} Bronnen aanvullen</button>` : ''}
-        ${app.me && may('beheer') && c.id ? `<button data-a="lesbrief" data-tip="Voor de leerlingen en ouders van je lesband, zonder account: tijden, plaats, akkoorden per instrument en je oefenopnames. Nooit songteksten of namen.">${icon('link')} Lesbrief…</button>` : ''}
-        <button data-a="print" data-tip="Overzicht en alle liedjes in één keer afdrukken (met de transpose en capo van deze setlijst)">Afdrukken</button>
-        ${app.me?.spotify && c.id ? `<button data-a="spotify" data-tip="Deze setlijst als afspeellijst in je eigen Spotify (niet op je profiel), in deze volgorde. Nog een keer werkt dezelfde lijst bij.">${icon('listen')} Naar Spotify</button>` : ''}
-        <button data-a="del" data-tip="Setlijst verwijderen (de liedjes blijven)">Verwijderen</button>
+        ${app.me && full() && count ? `<button data-a="sources" data-tip="${esc(msg('setlist.sourcesHint'))}">${icon('link')} ${msg('setlist.sources')}</button>` : ''}
+        ${app.me && may('beheer') && c.id ? `<button data-a="lesbrief" data-tip="${esc(msg('setlist.lessonHint'))}">${icon('link')} ${msg('setlist.lesson')}…</button>` : ''}
+        <button data-a="print" data-tip="${esc(msg('setlist.printHint'))}">${msg('songs.print')}</button>
+        ${app.me?.spotify && c.id ? `<button data-a="spotify" data-tip="${esc(msg('setlist.spotifyHint'))}">${icon('listen')} ${msg('setlist.spotify')}</button>` : ''}
+        <button data-a="del" data-tip="${esc(msg('setlist.deleteHint'))}">${msg('setlist.delete')}</button>
       </div>
       ${count > 1 ? `<div class="vlwrap" id="lCurve">${curveHtml(c)}</div>` : ''}
-      <p class="small">${count} liedje${count === 1 ? '' : 's'}${total ? ` · ongeveer ${Math.round(total / 60)} min${known < count ? ` (van ${known} met een Duur:)` : ''}` : ''} · <span id="lState">${dirty ? 'Niet opgeslagen…' : 'Opgeslagen voor de band.'}</span> ${offBadge('set', c.id)}</p>
+      <p class="small">${tn('setlist.songs', count)}${total ? ` · ${msg('setlist.durationMin',{n:Math.round(total/60)})}${known < count ? ` (${msg('setlist.known',{n:known})})` : ''}` : ''} · <span id="lState">${dirty ? msg('setlist.pending') : msg('setlist.saved')}</span> ${offBadge('set', c.id)}</p>
     </div>
     <div id="lRoles"></div>
-    <ol class="litems" id="lItems" aria-label="Volgorde">${(() => { const hs = transitions(c.items, factsOf); return c.items.map((it, i) => hintHtml(hs[i]) + rowHtml(it, i, it.song ? ++n : 0)).join('') })() || '<li class="small pad">Nog leeg. Voeg hieronder liedjes toe.</li>'}</ol>
+    <ol class="litems" id="lItems" aria-label="${esc(msg('setlist.order'))}">${(() => { const hs = transitions(c.items, factsOf); return c.items.map((it, i) => hintHtml(hs[i]) + rowHtml(it, i, it.song ? ++n : 0)).join('') })() || `<li class="small pad">${msg('setlist.addBelow')}</li>`}</ol>
     <div class="ladd">
-      <div class="lsearch"><input id="lAdd" placeholder="Liedje toevoegen… (titel, artiest of toonsoort)" autocomplete="off" aria-label="Liedje toevoegen"><div id="lAddRes" class="lres" hidden></div></div>
-      <button data-a="brk" data-tip="Een pauze tussen twee sets">${icon('plus')} Pauze</button>
+      <div class="lsearch"><input id="lAdd" placeholder="${esc(msg('setlist.find'))}" autocomplete="off" aria-label="${esc(msg('songs.addLabel'))}"><div id="lAddRes" class="lres" hidden></div></div>
+      <button data-a="brk" data-tip="${esc(msg('setlist.breakHelp'))}">${icon('plus')} ${msg('context.pause')}</button>
     </div>
-    <div class="lfill"><span data-tip="Stelt Klaar-liedjes voor die lang niet gespeeld zijn, tot de set zo lang is (met de Duur: van elk liedje)">Vul aan tot</span>
-      <input type="number" id="lFillMin" min="5" max="300" step="5" value="${fillMin}" aria-label="Minuten"> min <button class="sm" data-a="fill">Voorstellen</button></div>
-    ${fillSugg ? `<div class="lsugg">${fillSugg.length ? fillSugg.map(f => `<button class="sm" data-add="${f.id}" data-tip="${esc(f.last ? 'Laatst gespeeld ' + fmtDate(f.last) : 'Nog nooit gespeeld')}">${icon('plus')} ${esc(f.title || 'Naamloos')} <span class="small">${Math.floor(f.duration / 60)}:${String(f.duration % 60).padStart(2, '0')}</span></button>`).join('') + `<button class="sm" data-a="fillall">Alles toevoegen</button>` : '<span class="small">Niets voor te stellen: de set is al zo lang, of er zijn geen Klaar-liedjes met een Duur: die er nog niet op staan.</span>'}<button class="sm" data-a="fillx" aria-label="Voorstellen sluiten">${icon('x')}</button></div>` : ''}
-    <p id="lMoveHelp" hidden>Pijltje omhoog of omlaag verplaatst het nummer één plek.</p>`;
+    <div class="lfill"><span data-tip="${esc(msg('setlist.fillHint'))}">${msg('setlist.fill')}</span>
+      <input type="number" id="lFillMin" min="5" max="300" step="5" value="${fillMin}" aria-label="${esc(msg('setlist.minutes'))}"> min <button class="sm" data-a="fill">${msg('setlist.suggest')}</button></div>
+    ${fillSugg ? `<div class="lsugg">${fillSugg.length ? fillSugg.map(f => `<button class="sm" data-add="${f.id}" data-tip="${esc(f.last ? msg('setlist.last',{day:fmtDate(f.last)}) : msg('setlist.never'))}">${icon('plus')} ${esc(f.title || msg('songs.untitled'))} <span class="small">${Math.floor(f.duration / 60)}:${String(f.duration % 60).padStart(2, '0')}</span></button>`).join('') + `<button class="sm" data-a="fillall">${msg('setlist.addAll')}</button>` : `<span class="small">${msg('setlist.nothing')}</span>`}<button class="sm" data-a="fillx" aria-label="${esc(msg('setlist.close'))}">${icon('x')}</button></div>` : ''}
+    <p id="lMoveHelp" hidden>${msg('setlist.moveHint')}</p>`;
   fitCurve();
   drawPoint();
   head();
@@ -358,8 +360,8 @@ function head() {
   host.classList.toggle('arrange', arrange || !c.items.length);
   host.classList.toggle('can-done', arrange && !!c.items.length);
   objectHead(host, {
-    title: c.name || 'Setlijst', back: '/setlijsten', backLabel: 'Setlijsten', more: sheetItems, moreLabel: 'Meer bij deze setlijst',
-    sub: [fmtDate(c.date), c.place, count + ' liedje' + (count === 1 ? '' : 's'), total ? Math.round(total / 60) + ' min' : ''].filter(Boolean).join(' · '),
+    title: c.name || msg('agenda.setlist'), back: '/setlijsten', backLabel: msg('rail.setlijsten'), more: sheetItems, moreLabel: msg('setlist.more'),
+    sub: [fmtDate(c.date), c.place, tn('setlist.songs', count), total ? Math.round(total / 60) + ' min' : ''].filter(Boolean).join(' · '),
   });
 }
 function setArrange(on: boolean) {
@@ -380,25 +382,25 @@ function sheetItems(): CtxItem[] {
     return it.lead ? it : { ...it, lead: undefined, icon: ic };
   };
   const group = (label: string, items: (CtxItem | null)[]) => { const xs = items.filter((x): x is CtxItem => !!x); if (xs.length) out.push({ label }, ...xs) };
-  group('Spelen', [px('played', 'check', 'Gespeeld')]);
-  group('Voorbereiden', [px('train', 'repeat', 'Oefenen'), px('sources', 'link', 'Bronnen aanvullen')]);
-  group('Aanpassen', [
-    px('proposal','calendar','Voorstel met deadline'),
-    { label: 'Volgorde aanpassen', icon: 'move', hint: 'Slepen, weghalen, pauzes', on: arrange, run: () => setArrange(!arrange) },
-    { label: 'Liedje toevoegen', icon: 'plus', run: () => { setArrange(true); const a = $<HTMLInputElement>('lAdd'); a.scrollIntoView({ block: 'center' }); a.focus() } },
-    { label: 'Pauze toevoegen', icon: 'pause', run: () => { setArrange(true); document.querySelector<HTMLElement>('#lMain [data-a=brk]')?.click() } },
-    { label: 'Naam, datum en plaats', icon: 'pencil', run: () => { setArrange(true); const n = $<HTMLInputElement>('lName'); n.scrollIntoView({ block: 'center' }); n.focus() } },
+  group(msg('setlist.play'), [px('played', 'check', msg('setlist.played'))]);
+  group(msg('setlist.prepare'), [px('train', 'repeat', msg('rail.oefenen')), px('sources', 'link', msg('setlist.sources'))]);
+  group(msg('setlist.edit'), [
+    px('proposal','calendar',msg('setlist.proposal')),
+    { label: msg('setlist.arrange'), icon: 'move', hint: msg('setlist.arrangeHint'), on: arrange, run: () => setArrange(!arrange) },
+    { label: msg('songs.addLabel'), icon: 'plus', run: () => { setArrange(true); const a = $<HTMLInputElement>('lAdd'); a.scrollIntoView({ block: 'center' }); a.focus() } },
+    { label: msg('setlist.addBreak'), icon: 'pause', run: () => { setArrange(true); document.querySelector<HTMLElement>('#lMain [data-a=brk]')?.click() } },
+    { label: msg('setlist.fields'), icon: 'pencil', run: () => { setArrange(true); const n = $<HTMLInputElement>('lName'); n.scrollIntoView({ block: 'center' }); n.focus() } },
   ]);
-  group('Delen', [px('lesbrief', 'link', 'Lesbrief'), px('space', 'space', 'Met andere band delen'), px('spotify', 'listen', 'Naar Spotify'), px('print', 'page', 'Afdrukken'), px('discuss', 'chat', 'Overleg')]);
-  if (app.me) group('Beheren', [{ label: 'Verwijderen', icon: 'x', hint: 'De liedjes blijven', danger: true, run: () => void confirmRemove(c) }]);
+  group(msg('setlist.share'), [px('lesbrief', 'link', msg('setlist.lesson')), px('space', 'space', msg('setlist.shareBand')), px('spotify', 'listen', msg('setlist.spotify')), px('print', 'page', msg('songs.print')), px('discuss', 'chat', msg('rail.overleg'))]);
+  if (app.me) group(msg('setlist.manage'), [{ label: msg('setlist.delete'), icon: 'x', hint: msg('setlist.keep'), danger: true, run: () => void confirmRemove(c) }]);
   return out;
 }
 async function removeSet(c: SetDoc) {
-  if (!(await api('DELETE', `/api/setlists/${c.id}`)).ok) { toast('Verwijderen mislukt.'); return }
-  removeStored(draftKey(c.id)); sets = sets.filter(s => s.id !== c.id); dirty = false; await openSet(null); toast('Setlijst verwijderd.');
+  if (!(await api('DELETE', `/api/setlists/${c.id}`)).ok) { toast(msg('setlist.fail')); return }
+  removeStored(draftKey(c.id)); sets = sets.filter(s => s.id !== c.id); dirty = false; await openSet(null); toast(msg('setlist.deleted'));
 }
 async function confirmRemove(c: SetDoc) {
-  if (!await modal({ title: 'Setlijst verwijderen?', icon: 'x', note: `${c.name || 'Deze setlijst'} verdwijnt voor de hele band. De liedjes zelf blijven.`, ok: 'Verwijderen' })) return;
+  if (!await modal({ title: msg('setlist.confirm'), icon: 'x', note: msg('setlist.confirmNote',{name:c.name || msg('setlist.this')}), ok: msg('setlist.delete') })) return;
   if (cur === c) await removeSet(c);
 }
 /** Lower case, no accents: "Café" finds "cafe". */
@@ -407,8 +409,8 @@ const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u
  *  Klaar first, then alphabetical; songs already on the set last. Never a song on Niet meer (K38). */
 export function songMatches(all: SongInfo[], q: string, onSet: (id: number) => boolean = () => false): SongInfo[] {
   const words = fold(q).split(/\s+/).filter(Boolean);
-  return all.filter(s => s.status !== 'nietmeer').filter(s => { const hay = fold([s.title, s.artist, s.key, STATUS[s.status] ?? s.status].join(' ')); return words.every(w => hay.includes(w)) })
-    .sort((a, b) => (+onSet(a.id) - +onSet(b.id)) || (+(b.status === 'klaar') - +(a.status === 'klaar')) || a.title.localeCompare(b.title, 'nl'));
+  return all.filter(s => s.status !== 'nietmeer').filter(s => { const hay = fold([s.title, s.artist, s.key, statusLabel(s.status), s.status].join(' ')); return words.every(w => hay.includes(w)) })
+    .sort((a, b) => (+onSet(a.id) - +onSet(b.id)) || (+(b.status === 'klaar') - +(a.status === 'klaar')) || a.title.localeCompare(b.title, locale()));
 }
 function drawResults() {
   const q = $<HTMLInputElement>('lAdd').value.trim();
@@ -423,7 +425,7 @@ function drawResults() {
     box.classList.toggle('above', above > below);
     box.style.maxHeight = Math.min(340, Math.max(50, above, below) - 10) + 'px';
   }
-  box.innerHTML = res.map((s, i) => `<button data-add="${s.id}" class="${i === 0 ? 'on' : ''}"><i class="dot st-${s.status}"></i><b>${esc(s.title || 'Naamloos')}</b><span class="small">${esc([s.artist, s.key, STATUS[s.status]].filter(Boolean).join(' · '))}${cur?.items.some(it => it.song === s.id) ? ' · staat er al op' : ''}</span></button>`).join('');
+  box.innerHTML = res.map((s, i) => `<button data-add="${s.id}" class="${i === 0 ? 'on' : ''}"><i class="dot st-${s.status}"></i><b>${esc(s.title || msg('songs.untitled'))}</b><span class="small">${esc([s.artist, s.key, statusLabel(s.status)].filter(Boolean).join(' · '))}${cur?.items.some(it => it.song === s.id) ? ' · '+msg('setlist.already') : ''}</span></button>`).join('');
 }
 function addSong(id: number) {
   if (!cur) return;
@@ -447,7 +449,7 @@ function stageEntries(c: SetDoc, from: number, docs: Map<number, SongDoc>, views
   return c.items.slice(from).flatMap((it,index): SetEntry[] => {
     if (it.break) return [{ kind: 'break', note: it.note ?? '' }];
     const d = docs.get(it.version || it.song!);
-    return d ? [{ kind: 'song', id: it.song, version:it.version,rev:d.rev, bpm:it.bpm,occurrence:`${c.id}:${c.rev}:${from+index}`, title: title(it.song!) || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '', mine: mine.get(it.song!) }] : [];
+    return d ? [{ kind: 'song', id: it.song, version:it.version,rev:d.rev, bpm:it.bpm,occurrence:`${c.id}:${c.rev}:${from+index}`, title: title(it.song!) || msg('songs.untitled'), body: d.body, chords: d.sheet?.chords ?? [], transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '', mine: mine.get(it.song!) }] : [];
   });
 }
 
@@ -460,7 +462,7 @@ export async function liveSong(id:number, version?:number){
   ]);
   if(!doc.ok || !views.ok || doc.j.id!==(version||id) || (version && doc.j.version_of!==id))return;
   const entry:Extract<SetEntry,{kind:'song'}>={
-    kind:'song',id,version,rev:doc.j.rev,title:doc.j.title||'Naamloos',body:doc.j.body,
+    kind:'song',id,version,rev:doc.j.rev,title:doc.j.title||msg('songs.untitled'),body:doc.j.body,
     chords:doc.j.sheet?.chords??[],transpose:0,capo:null,note:'',mine:views.j?.find(v=>v.song===id)
   };
   return entry;
@@ -506,7 +508,7 @@ export async function openSet(id: number | null, push = true) {
     }
   }
   if (push) history.pushState(null, '', cur ? `/setlijsten/${cur.id}` : '/setlijsten');
-  document.title = `${cur ? cur.name || 'Setlijst' : 'Setlijsten'} · Akkoord`;
+  document.title = `${cur ? cur.name || msg('agenda.setlist') : msg('rail.setlijsten')} · Akkoord`;
   $('vSets').classList.toggle('has-set', !!cur);
   drawList(); drawMain();
   // Opened: a newcomer's Begin hier on Vandaag drops "De set voor …" (startbegin.go).
@@ -530,14 +532,14 @@ function moveRow(i: number, j: number): boolean {
   openRows.delete(i); openRows.delete(j); if (a) openRows.add(j); if (b) openRows.add(i);
   queueSave(); drawMain();
   const live = document.getElementById('lLive');
-  if (live) live.textContent = `${titleOf(c.items[j])}: plek ${j + 1} van ${c.items.length}.`;
+  if (live) live.textContent = msg('setlist.position',{title:titleOf(c.items[j]), pos:j+1, total:c.items.length});
   return true;
 }
 /** Drag and drop (mouse, or the handle on a touch screen): one band edit with undo. */
 function dropRow(f: number, to: number) {
   if (!cur || f === to) return;
   openRows.clear();
-  bandEdit(`${titleOf(cur.items[f])} verplaatst.`, c => { const [x] = c.items.splice(f, 1); c.items.splice(to, 0, x) });
+  bandEdit(msg('setlist.moved',{title:titleOf(cur.items[f])}), c => { const [x] = c.items.splice(f, 1); c.items.splice(to, 0, x) });
 }
 
 function bind() {
@@ -546,7 +548,7 @@ function bind() {
   window.addEventListener('resize', updateResults);
   $('lNew').onclick = async () => {
     const r = await api<SetDoc>('POST', '/api/setlists', { name: '', items: [] });
-    if (!r.ok) { toast('Maken lukte niet.', 5000, 'shake'); return }
+    if (!r.ok) { toast(msg('setlist.createFail'), 5000, 'shake'); return }
     sets.unshift(r.j); await openSet(r.j.id); $('lName').focus();
   };
   $('lList').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-id]'); if (b) openSet(+b.dataset.id!) });
@@ -566,12 +568,12 @@ function bind() {
     if (cur && t.dataset.a === 'ver') {
       const i = +t.closest<HTMLElement>('[data-i]')!.dataset.i!, v = +t.value, it = cur.items[i];
       const name = vers.get(it.song!)?.find(x => x.id === v)?.name;
-      bandEdit(`${titleOf(it)}: ${v ? `versie ${name}` : 'de bandversie'} voor dit optreden.`, c => { const x = c.items[i]; if (v) x.version = v; else delete x.version });
+      bandEdit(msg('setlist.gigChange',{title:titleOf(it), change:v ? `${msg('setlist.version')} ${name}` : msg('setlist.versionGig')}), c => { const x = c.items[i]; if (v) x.version = v; else delete x.version });
       void loadDocs(itemDocs(cur.items)).then(drawMain);
     }
     if (cur && t.dataset.a === 'capo') {
       const i = +t.closest<HTMLElement>('[data-i]')!.dataset.i!, v = t.value;
-      bandEdit(`${titleOf(cur.items[i])}: ${v === '' ? 'capo van het liedje' : +v ? `capo ${v}` : 'geen capo'} voor dit optreden.`, c => { const it = c.items[i]; if (v === '') delete it.capo; else it.capo = +v });
+      bandEdit(msg('setlist.gigChange',{title:titleOf(cur.items[i]), change:v === '' ? msg('setlist.capoSong') : +v ? `capo ${v}` : msg('setlist.noCapo')}), c => { const it = c.items[i]; if (v === '') delete it.capo; else it.capo = +v });
     }
   });
   m.addEventListener('focusin', e => { if ((e.target as HTMLElement).id === 'lAdd') drawResults() });
@@ -634,13 +636,13 @@ function bind() {
       case 'tempo': {
         const original = factsOf(it.version || it.song!)?.tempo;
         const v = await modal({title: `Tempo · ${titleOf(it)}`, icon:'metro',
-          note: `Alleen voor plek ${i+1} op deze setlijst. Laat leeg om het liedtempo${original ? ' ('+original+' bpm)' : ''} te volgen.`,
-          field:{label:'Tempo in bpm (30–300)', type:'number', optional:true, min:30, max:300, value:String(it.bpm ?? '')}, ok:'Toepassen'});
+          note: msg('setlist.tempoHint',{pos:i+1,bpm:original ? ' ('+original+' bpm)' : ''}),
+          field:{label:msg('setlist.bpm'), type:'number', optional:true, min:30, max:300, value:String(it.bpm ?? '')}, ok:msg('setlist.apply')});
         if (typeof v !== 'string') break;
-        if (c!==cur || c.items[i]!==it) { toast('De setlijst is veranderd. Kies de plek opnieuw.'); break }
+        if (c!==cur || c.items[i]!==it) { toast(msg('setlist.changedPos')); break }
         const value = v ? Number(v) : undefined;
         if (value===it.bpm) break;
-        bandEdit(`${titleOf(it)} · ${value ? value+' bpm' : 'liedtempo'} voor deze plek.`, () => {
+        bandEdit(msg('setlist.slotTempo',{title:titleOf(it), tempo:value ? value+' bpm' : msg('setlist.songTempo').toLocaleLowerCase(locale())}), () => {
           if (value) it.bpm=value; else delete it.bpm;
         });
         break;
@@ -658,30 +660,30 @@ function bind() {
         b.setAttribute('aria-expanded', String(open));
         optionsOpen = open;
         $('lOptions').hidden = !open;
-        b.innerHTML = `${open ? 'Minder' : 'Meer'} ${icon('down')}`;
+        b.innerHTML = `${open ? msg('setlist.less') : msg('rail.more')} ${icon('down')}`;
         break;
       }
       case 'up': case 'dn': {
         const n = Math.max(-11, Math.min(11, (it.transpose ?? 0) + (b.dataset.a === 'up' ? 1 : -1)));
-        bandEdit(`${titleOf(it)}: ${n ? `${fmtSteps(n)} (${(k => k ? 'in ' + k : Math.abs(n) + ' halve ' + (Math.abs(n) === 1 ? 'toon' : 'tonen'))(songOf(it.song)?.key ? transposeKey(songOf(it.song)!.key, n) : '')})` : 'originele toonsoort'} voor dit optreden.`, c => { const x = c.items[i]; x.transpose = n; if (!x.transpose) delete x.transpose });
+        bandEdit(msg('setlist.gigChange',{title:titleOf(it),change:n ? `${fmtSteps(n)} (${(k => k ? 'in ' + k : tn('setlist.steps', Math.abs(n)))(songOf(it.song)?.key ? transposeKey(songOf(it.song)!.key, n) : '')})` : msg('setlist.orig').toLocaleLowerCase(locale())}), c => { const x = c.items[i]; x.transpose = n; if (!x.transpose) delete x.transpose });
         // Keep focus on the step that was tapped: inline in the read row (wide) or in the open row.
         const inline = !!b.closest('.ktr');
         document.querySelector<HTMLElement>(`#lItems [data-i="${i}"] ${inline ? '.ktr' : '.led'} [data-a="${b.dataset.a}"]`)?.focus(); break;
       }
       case 'mvup': case 'mvdn': { const j = i + (b.dataset.a === 'mvup' ? -1 : 1); if (!moveRow(i, j)) return; const f = document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a="${b.dataset.a}"]`); (f && !(f as HTMLButtonElement).disabled ? f : document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a=expand]`))?.focus(); break }
-      case 'rm': openRows.clear(); bandEdit(`${titleOf(it)} van de setlijst gehaald.`, c => { c.items.splice(i, 1) }); break;
+      case 'rm': openRows.clear(); bandEdit(msg('setlist.removed',{title:titleOf(it)}), c => { c.items.splice(i, 1) }); break;
       case 'brk': c.items.push({ break: true }); queueSave(); drawMain(); break;
-      case 'play': { ++listenRequest; const es = await entries(); const before=es.findIndex(x=>x.kind==='song' && x.occurrence===`${c.id}:${c.rev}:${i}`); if(before<0){toast('Deze versie is niet beschikbaar.');break} playSet(es, before, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
-      case 'playall': { ++listenRequest; const es = await entries(); if (!es.length) toast('Nog geen liedjes op deze setlijst.'); else playSet(es, 0, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
+      case 'play': { ++listenRequest; const es = await entries(); const before=es.findIndex(x=>x.kind==='song' && x.occurrence===`${c.id}:${c.rev}:${i}`); if(before<0){toast(msg('setlist.unavailable'));break} playSet(es, before, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
+      case 'playall': { ++listenRequest; const es = await entries(); if (!es.length) toast(msg('setlist.noSongs')); else playSet(es, 0, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
       case 'space': void shareCard(b,'setlist',c.id,c.name); break;
       case 'proposal': void proposeChange({setlist:c.id}); break;
-      case 'discuss': void discuss('setlist', c.id, c.name || 'Setlijst'); break;
+      case 'discuss': void discuss('setlist', c.id, c.name || msg('agenda.setlist')); break;
       case 'played': {
         const id = Number(new URLSearchParams(location.search).get('event'));
         let event: EventLike | undefined;
         if (id > 0) {
           const linked = await api<EventLike>('GET', '/api/planner/events/' + id);
-          if (!linked.ok || linked.j.setlist !== c.id) { toast('Deze afspraak hoort niet meer bij de setlijst of is niet bereikbaar.'); break }
+          if (!linked.ok || linked.j.setlist !== c.id) { toast(msg('setlist.eventGone')); break }
           event = linked.j;
         }
         if (cur === c) await markPlayed({setlist:c, event});
@@ -689,7 +691,7 @@ function bind() {
       }
       // One place to practise a gig (UX §4ap): its group on Oefenen, the trainer one tap from there.
       case 'train': nav(`/oefenen?voor=setlist:${c.id}`); break;
-      case 'sources': void openBulkSources({ title: c.name ? 'Setlijst ' + c.name : 'Setlijst', ids: c.items.flatMap(x => x.song ? [x.version || x.song] : []) }); break;
+      case 'sources': void openBulkSources({ title: c.name ? msg('agenda.setlist') + ' ' + c.name : msg('agenda.setlist'), ids: c.items.flatMap(x => x.song ? [x.version || x.song] : []) }); break;
       case 'fill': {
         const onSet = c.items.flatMap(x => x.song ? [x.song] : []);
         b.setAttribute('disabled', '');
@@ -735,18 +737,18 @@ function bind() {
         listenSet(run, r.items);
         listenStep();
         drawMain();
-        toast(r.n ? `${r.n} ${r.n === 1 ? 'take' : 'takes'} van de band in de rij${r.missing ? ' · ' + r.missing + ' nog geen opname' : ''}. Zie de bron per liedje.` : 'Geen bandtakes in de rij. Kies per liedje een bron.', 5500, r.n ? 'nod' : undefined);
+        toast(r.n ? tn('setlist.queuedTakes', r.n, {gap:r.missing ? ' · '+msg('setlist.gap',{n:r.missing}) : ''}) : msg('setlist.noTakes'), 5500, r.n ? 'nod' : undefined);
         break;
       }
       case 'lesbrief': void openLesbrief(c); break;
       case 'spotify': if (c.id) void openSpotifyPlaylist('setlist', c.id); break;
       case 'print': printSet(c.name, [fmtDate(c.date), c.place].filter(Boolean).join(' · '), await entries(), c.id ?? undefined); break;
-      case 'del': arm(b, 'Echt verwijderen?', () => void removeSet(c)); break;
+      case 'del': arm(b, msg('setlist.really'), () => void removeSet(c)); break;
       case 'arrangedone': setArrange(false); break;
       case 'theirs': if (conflict) { removeStored(draftKey(c.id)); Object.assign(c, conflict); conflict = null; dirty = false; drawMain(); drawList() } break;
       case 'mine': if (conflict) {
         const other = conflict;
-        if ([...c.items,...other.items].some(x=>x.bpm) && !await modal({title:'Hele setlijst vervangen?',note:'Je bewaart je eigen volgorde, tempo’s en notities. Wijzigingen van anderen in deze setlijst gaan verloren.',ok:'Mijn setlijst bewaren'})) break;
+        if ([...c.items,...other.items].some(x=>x.bpm) && !await modal({title:msg('setlist.overwrite'),note:msg('setlist.overwriteHint'),ok:msg('setlist.saveMine')})) break;
         if (other!==conflict || c!==cur) break;
         c.rev = conflict.rev; conflict = null; checkpoint(c); await save(); drawMain() } break;
     }
@@ -770,26 +772,26 @@ function bind() {
   onCtx(m, t => {
     const li = t.closest<HTMLElement>('#lItems [data-i]'); if (!li || !cur) return null;
     const c = cur, i = +li.dataset.i!, it = c.items[i], n = c.items.length;
-    const move = (j: number) => { openRows.clear(); bandEdit(`${titleOf(it)} verplaatst.`, c => { const [x] = c.items.splice(i, 1); c.items.splice(j, 0, x) }) };
+    const move = (j: number) => { openRows.clear(); bandEdit(msg('setlist.moved',{title:titleOf(it)}), c => { const [x] = c.items.splice(i, 1); c.items.splice(j, 0, x) }) };
     const items: CtxItem[] = [];
-    if (it.song) items.push({ label: 'Speel vanaf hier', icon: 'play', run: () => act(i, 'play') },
-      { label: 'Liedje openen', icon: 'open', run: () => { nav('/liedjes/' + it.song) } },
-      ...(may('beheer') ? [{ label: 'Op leerlijst van…', icon: 'people', hint: learnOwners[it.song!]?.length ? 'Nu: ' + learnOwners[it.song!].join(', ') : undefined,
+    if (it.song) items.push({ label: msg('setlist.playHere'), icon: 'play', run: () => act(i, 'play') },
+      { label: msg('context.song'), icon: 'open', run: () => { nav('/liedjes/' + it.song) } },
+      ...(may('beheer') ? [{ label: msg('context.assign'), icon: 'people', hint: learnOwners[it.song!]?.length ? msg('setlist.current', {names: learnOwners[it.song!].join(', ')}) : undefined,
         run: () => void assignSong(it.song!, titleOf(it)).then(async () => { await loadLearnOwners(); drawMain() }) }] : []),
-      { label: 'Halve toon omhoog', icon: 'up', run: () => act(i, 'up') }, { label: 'Halve toon omlaag', icon: 'down', run: () => act(i, 'dn') }, '-');
-    items.push({ label: 'Naar boven', icon: 'up', off: i === 0, run: () => move(0) },
-      { label: 'Naar beneden', icon: 'down', off: i === n - 1, run: () => move(n - 1) },
-      { label: 'Pauze hierna', icon: 'pause', run: () => { openRows.clear(); c.items.splice(i + 1, 0, { break: true }); queueSave(); drawMain() } });
-    if (it.song) items.push({ label: 'Dubbel (nog een keer)', icon: 'copy', run: () => { openRows.clear(); bandEdit(`${titleOf(it)} nog een keer op de setlijst.`, c => { c.items.splice(i + 1, 0, { ...it }) }) } });
-    items.push('-', { label: 'Weghalen', icon: 'x', danger: true, run: () => act(i, 'rm') });
+      { label: msg('setlist.raise'), icon: 'up', run: () => act(i, 'up') }, { label: msg('setlist.lower'), icon: 'down', run: () => act(i, 'dn') }, '-');
+    items.push({ label: msg('setlist.moveUp'), icon: 'up', off: i === 0, run: () => move(0) },
+      { label: msg('setlist.moveDown'), icon: 'down', off: i === n - 1, run: () => move(n - 1) },
+      { label: msg('setlist.after'), icon: 'pause', run: () => { openRows.clear(); c.items.splice(i + 1, 0, { break: true }); queueSave(); drawMain() } });
+    if (it.song) items.push({ label: msg('setlist.double'), icon: 'copy', run: () => { openRows.clear(); bandEdit(msg('setlist.again',{title:titleOf(it)}), c => { c.items.splice(i + 1, 0, { ...it }) }) } });
+    items.push('-', { label: msg('setlist.remove'), icon: 'x', danger: true, run: () => act(i, 'rm') });
     return items;
   });
   onCtx($('lList'), t => {
     const b = t.closest<HTMLElement>('[data-id]'); if (!b) return null;
     const id = +b.dataset.id!;
-    return [{ label: 'Openen', icon: 'open', run: () => openSet(id) },
-      { label: 'Podium', icon: 'play', run: () => openSet(id).then(() => document.querySelector<HTMLElement>('#lMain [data-a="playall"]')?.click()) },
-      { label: 'Afdrukken', icon: 'page', run: () => openSet(id).then(() => document.querySelector<HTMLElement>('#lMain [data-a="print"]')?.click()) }];
+    return [{ label: msg('set.open'), icon: 'open', run: () => openSet(id) },
+      { label: msg('songs.stage'), icon: 'play', run: () => openSet(id).then(() => document.querySelector<HTMLElement>('#lMain [data-a="playall"]')?.click()) },
+      { label: msg('songs.print'), icon: 'page', run: () => openSet(id).then(() => document.querySelector<HTMLElement>('#lMain [data-a="print"]')?.click()) }];
   });
 }
 
@@ -860,6 +862,10 @@ const PHONE_CSS = `
   .setl:has(>.objhead) .lplay button{min-height:48px;font-size:16px;white-space:nowrap;width:auto;padding:0 10px}
   /* Oefenen for this gig beside Podium and Luisteren (K29); on the day itself Gespeeld takes its place (Oefenen stays in ⋯). */
   .setl:has(>.objhead) .lplay:has([data-a=played]) [data-a=train]{display:none}
+  /* Keep the longer practice and listening labels legible on a phone. */
+  html:not(:lang(nl)) .setl:has(>.objhead) .lplay button{padding-inline:4px;white-space:normal;overflow-wrap:anywhere;hyphens:auto}
+  html:lang(fr) .setl:has(>.objhead) .lplay [data-a=train]{font-size:14px}
+  html:lang(fr) .setl:has(>.objhead) .lplay [data-a=train] .ic{display:none}
   .setl.can-done .lplay>:not(.lklaar){display:none}
   .setl.can-done .lplay .lklaar{display:inline-flex}
   /* Read mode: number, title, key, tempo and length; notes under the title. */

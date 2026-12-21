@@ -1051,6 +1051,12 @@ internal/store/admin_pages.go   bemiddeling
 
 # ---- interface languages (I04/I06) ----
 web/src/app/i18n.ts             ALL
+web/src/app/practicecopy.ts     practice leren i18n
+web/src/app/practice.ts         i18n
+web/src/app/oefenmaten.ts       i18n
+web/src/app/setlists.ts         i18n
+web/src/app/setcurve.ts         i18n
+web/src/app/stagepack.ts        i18n
 web/src/app/language.ts         i18n signedout band
 web/src/app/recoverywords.ts    i18n signin bands
 web/i18n/nl.json                ALL

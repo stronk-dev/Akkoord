@@ -2690,8 +2690,8 @@ function stageQueueInfo() {
   skip.disabled = !next;
   $('stageQ').textContent = `${qi + 1}/${queue.length}`;
   $('stageNextTitle').textContent = next?.title || '';
-  skip.dataset.tip = next ? 'Volgende · ' + next.title : 'Laatste liedje';
-  skip.setAttribute('aria-label', `${qi + 1} van ${queue.length} · ${next ? 'Volgende: ' + next.title : 'Laatste liedje'}`);
+  skip.dataset.tip = next ? tr('tour.next') + ' · ' + next.title : tr('chart.last');
+  skip.setAttribute('aria-label', `${tr('learn.progress', {position:qi+1,total:queue.length})} · ${next ? tr('tour.next') + ': ' + next.title : tr('chart.last')}`);
   clockEnter(qi);
   nextShow();
 }
@@ -2818,13 +2818,13 @@ export function toggleOverlap() {
   store(OVERLAP, !overlapOn());
   if (chunkMode() !== 'lead') return;
   leadChunks(curView(), true); stageRender(); stageMoved(false);
-  toast(overlapOn() ? 'Overlapregel aan: elk stuk begint met de laatste regel van het vorige.' : 'Overlapregel uit.', 3500);
+  toast(overlapOn() ? tr('chart.overlap') : tr('chart.noOverlap'), 3500);
 }
 /** Leader: a joined screen the current breaks do not fit (it scrolls inside a chunk until the next song). */
 export function chunkMisfit(): string | undefined {
   if (chunkMode() !== 'lead' || !chunkSet) return;
   const v = curView(), env = chunkEnv(v);
-  for (const s of leaderScreens()) if (chunkSet.chunks.some((c, i) => !fitScreen(env, s, [c], i === 0).ok)) return screenLabel(s) + ' past niet helemaal: het volgende nummer telt het mee, of deel nu opnieuw in';
+  for (const s of leaderScreens()) if (chunkSet.chunks.some((c, i) => !fitScreen(env, s, [c], i === 0).ok)) return tr('chart.misfit',{device:screenLabel(s)});
 }
 export function regroupChunks() { if (chunkMode() !== 'lead') return; leadChunks(curView(), true); stageRender(); stageMoved(false) }
 /** Leader: the session's screens changed; before the first turn of a song the breaks follow them. */
@@ -2958,7 +2958,7 @@ function chunkText(): string {
   if (!chunkSet) return '';
   // This device's own screens, as alone: the shared chunk is only how the band keeps in step.
   const base = `${stagePage + 1}/${stagePages}`;
-  return chunkMode() === 'lead' && innerWidth >= 600 ? `${base} · maat: ${chunkSet.binding}` : base;
+  return chunkMode() === 'lead' && innerWidth >= 600 ? `${base} · ${tr('chart.size',{device:chunkSet.binding})}` : base;
 }
 /** Follower, on a cue that carries chunks: take the leader's breaks and current chunk. */
 function chunkCue(p: { chunk?: number; chunks?: string }): boolean {
@@ -3000,7 +3000,7 @@ function jumpToCue(p:{index:number;page:number;section:number;scroll?:number;chu
 }
 /** Next or previous song of the set (a pedal or the card), from any page. */
 function stageSong(d: number) {
-  if (!queue) { toast('Geen set: speel een setlijst om met je pedaal naar het volgende liedje te gaan.', 3000); return }
+  if (!queue) { toast(tr('chart.noSet'), 3000); return }
   const to = qi + d;
   if (to < 0 || to >= queue.length) return;
   const st = $('stage');
@@ -3028,8 +3028,8 @@ export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { 
  */
 export async function printSet(name: string, sub: string, entries: SetEntry[], set?: number) {
   // My paper first, the same rows as Opmaak → Papier: the binder is set up here too.
-  const asked = modal({ title: 'Setlijst afdrukken', icon: 'page', ok: 'Afdrukken',
-    note: `<span class="small">Voor jou, op al je apparaten; ook bij Opmaak → Papier van elk liedje.</span><div class="laybar paperrows" id="setPaper">${paperRowsHtml('sp')}</div>` });
+  const asked = modal({ title: tr('chart.setPrint'), icon: 'page', ok: tr('songs.print'),
+    note: `<span class="small">${tr('chart.paperNote')}</span><div class="laybar paperrows" id="setPaper">${paperRowsHtml('sp')}</div>` });
   drawLayPrefs();
   if (!await asked) return;
   const pp = paperPrefs(), songs = entries.filter((e): e is Extract<SetEntry, { kind: 'song' }> => e.kind === 'song');
@@ -3045,8 +3045,8 @@ export async function printSet(name: string, sub: string, entries: SetEntry[], s
   if (settings.setIndex) {
     let n = 0;
     const rows = entries.map(e => e.kind === 'break'
-      ? `<li class="brk">Pauze${e.note ? ' · ' + esc(e.note) : ''}</li>`
-      : `<li><b>${++n}. ${esc(e.title || 'Naamloos')}</b>${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${e.capo ? ` <span>capo ${e.capo}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
+      ? `<li class="brk">${tr('context.pause')}${e.note ? ' · ' + esc(e.note) : ''}</li>`
+      : `<li><b>${++n}. ${esc(e.title || tr('songs.untitled'))}</b>${(e.bpm ?? facts(e.body).tempo) ? ` <span>${e.bpm ?? facts(e.body).tempo} bpm</span>` : ''}${e.transpose ? ` <span>${fmtSteps(e.transpose)}</span>` : ''}${e.capo ? ` <span>capo ${e.capo}</span>` : ''}${e.note ? ` <i>${esc(e.note)}</i>` : ''}</li>`).join('');
     const pad = `padding:${fr0.margin}pt ${fr0.width - pageLeft(fr0, 0) - contentWidth(fr0)}pt ${fr0.margin}pt ${pageLeft(fr0, 0)}pt`;
     html += `<div class="ak-page ak-cover" style="width:${fr0.width}pt;height:${fr0.height}pt;${pad}"><h1>${esc(name || 'Setlijst')}</h1><p>${esc(sub)}</p><ol>${rows}</ol></div>`;
     if (blankAfter[k++]) html += blank;
@@ -3082,7 +3082,7 @@ function stageRender() {
     const st = $('stage'); st.classList.remove('scroll');
     stopGlide(); off = 0; st.classList.remove('moving');
     delete st.dataset.chunks; delete st.dataset.cur;
-    st.innerHTML = `<div class="ak-pause"><b>Pauze</b>${e.note ? `<span>${esc(e.note)}</span>` : ''}</div>`;
+    st.innerHTML = `<div class="ak-pause"><b>${tr('context.pause')}</b>${e.note ? `<span>${esc(e.note)}</span>` : ''}</div>`;
     $('stageP').textContent = ''; stagePages = 1; drawDots(); stageQueueInfo(); stageSource(); return 1;
   }
   const v = e ? entryView(e, viewSemis) : makeView(viewSemis);
@@ -3093,7 +3093,7 @@ function stageRender() {
   const own = (e ? entrySteps(e) : trying ? 0 : sheetGig()?.transpose ?? mine.semis) + viewSemis;
   const key = (e ? parsed.get(e.body) ?? parseSong(e.body) : song).meta.key;
   $('stageT').textContent = fmtSemis(own);
-  $('stageKeyName').textContent = key ? 'klinkt in ' + transposeKey(key, own) : '';
+  $('stageKeyName').textContent = key ? tr('chart.sounds',{key:transposeKey(key,own)}) : '';
   if (chunkMode()) {
     const n = chunkStage(v);
     stageQueueInfo(); stageSource();
@@ -3115,7 +3115,7 @@ function stageRender() {
   if (scrolling) st.scrollTop = top;
   stagePages = f.pages;
   if (!scrolling) showStagePage();
-  else { $('stageP').textContent = 'Scrollen'; drawDots() }
+  else { $('stageP').textContent = tr('set.scroll'); drawDots() }
   stageQueueInfo(); stageSource();
   if (!remoteTurn) stageReflow();
   return f.pages;
@@ -3201,7 +3201,7 @@ function showLabel() {
   const cm = chunkMode();
   if (cm) updateSight();
   $('stageP').textContent = cm ? chunkText() : `${stagePage + 1}/${stagePages}`;
-  $('stageP').title = cm === 'lead' && chunkSet ? 'Binnen het kader ziet iedereen dezelfde regels. De maat komt van ' + chunkSet.binding : '';
+  $('stageP').title = cm === 'lead' && chunkSet ? tr('chart.bound',{device:chunkSet.binding}) : '';
   const away = cm === 'follow' && !!chunkSet && !scrolling && stagePage !== screenAt(chunkScr, chunkCur);
   $('stageNow').hidden = !away;
   $('stagePlay').hidden = away;
@@ -3213,7 +3213,7 @@ function drawDots() {
   const el = $('stageDots'), n = scrolling || $('stage').hidden || chunkMode() ? 0 : stagePages;
   el.hidden = n < 2;
   if (n < 2) return;
-  if (el.childElementCount !== n + 1) el.innerHTML = Array.from({ length: n }, (_, i) => `<button data-pg="${i}" aria-label="Pagina ${i + 1}"></button>`).join('') + '<span role="status"></span>';
+  if (el.childElementCount !== n + 1) el.innerHTML = Array.from({ length: n }, (_, i) => `<button data-pg="${i}" aria-label="${tr('chart.page',{n:i+1})}"></button>`).join('') + '<span role="status"></span>';
   el.querySelector('span')!.textContent = `${stagePage + 1} / ${n}`;
   el.querySelectorAll('button').forEach((b, i) => {
     b.classList.toggle('on', i === stagePage);
@@ -3325,12 +3325,19 @@ function stagePlan(): Plan {
   const bpm = (e?.kind === 'song' ? e.bpm : sheetGig()?.bpm) || parseTempo(s.meta.tempo);
   return sectionPlan(s, { bpm, beats: parseMeter(s.meta.time).beats });
 }
+function stageBasis(plan: Plan) {
+  return basisText(plan, {
+    estimate: tr('chart.guess'), sections: tr('chart.stamps'), length: tr('chart.length'),
+    bars: bpm => tr('chart.bars', { bpm }),
+    follow: parts => tr('chart.follows', { sources: parts.join(` ${tr('chart.and')} `) }),
+  });
+}
 function drawAuto() {
   const turn = $('stagePlay');
   const on = !!auto || autoSet;
   if (turn.getAttribute('aria-pressed') !== String(on)) {
     // Reserve playback symbols for the source player beside this action.
-    turn.textContent = on ? 'Pauze' : 'Bladeren';
+    turn.textContent = on ? tr('context.pause') : tr('chart.turn');
     turn.setAttribute('aria-pressed', String(on));
     showStageBar();
   }
@@ -3443,9 +3450,9 @@ function autoStart(wait = false) {
   const now = nowS();
   autoClock = startClock(now, wait ? 0 : autoFrom(plan), speed());
   autoWait = wait ? now + BETWEEN : 0;
-  if (wait) toast(`Volgende liedje begint over ${BETWEEN} s. Pedaal of → start het nu.`, BETWEEN * 1000);
+  if (wait) toast(tr('chart.nextDelay',{n:BETWEEN}), BETWEEN * 1000);
   autoLast = now; auto = window.setInterval(autoTick, scrolling ? 50 : 200);
-  $('stagePlay').dataset.tip = 'Het blad loopt vanzelf mee: ' + basisText(plan) + '. Pedaal of → bij een nieuwe sectie stelt het bij.';
+  $('stagePlay').dataset.tip = tr('chart.autoHint',{basis:stageBasis(plan)});
   autoTick();
 }
 function autoStop() { clearInterval(auto); auto = 0; autoPlan = null; autoClock = null; autoWait = 0; autoCue = -1; markNow(null); drawAuto() }
@@ -3453,7 +3460,7 @@ function autoStop() { clearInterval(auto); auto = 0; autoPlan = null; autoClock 
 function autoToggle() {
   if (auto || autoSet) { autoSet = false; autoStop(); store(AUTO_KEY, false); return }
   autoSet = true; autoStart(); store(AUTO_KEY, true);
-  if (autoPlan) toast('Bladeren ' + basisText(autoPlan) + '.', 3500);
+  if (autoPlan) toast(tr('chart.autoOn',{basis:stageBasis(autoPlan)}), 3500);
 }
 /** A new song of the set started: Bladeren carries on when chosen (not while following, the leader turns). */
 function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart(autoLeadIn) }
@@ -4211,7 +4218,7 @@ function bind() {
   $('stageLay').onclick = () => {
     setSetting('stageLayout', scrolling ? 'pages' : 'scroll');
     const was = !!auto; autoStop(); stagePage = 0; autoP = 0; $('stage').scrollTop = 0; stageRender(); if (was) autoStart();
-    toast({ auto: 'Automatisch: bladeren op elk scherm, het scherm vol.', pages: 'Pagina’s: het scherm vol, bladeren met pijltjes of tikken.', scroll: 'Scrollen: één kolom, van boven naar beneden.' }[settings.stageLayout], 3500);
+    toast({ auto: tr('chart.autoPages'), pages: tr('chart.pagesHint'), scroll: tr('chart.scrollHint') }[settings.stageLayout], 3500);
   };
   $('stagePlay').onclick = autoToggle;
   initSongFiles({ body: () => src().value, set: (b: string) => { if (viewing || cur?.kind !== 'band') return false; src().value = b; src().dispatchEvent(new Event('input')); return true }, title: () => song.title });
