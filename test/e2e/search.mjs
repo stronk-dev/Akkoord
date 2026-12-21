@@ -80,6 +80,16 @@ try {
   await A.ev(key('Escape'));
   check(await A.until(`return document.getElementById('srch').hidden`), 'Esc closes it');
 
+  // The setting Instrument also matches all four words. Exact titles
+  // should still win both a settled search and a quick Enter.
+  const title = 'Snaren voor de bas';
+  const named = (await call(A, 'POST', '/api/songs', { body: `Title: ${title}\n\n[Intro]\nG Em\n` })).j;
+  await A.click('#srchBtn');
+  await A.ev(typeQ(title));
+  check(await A.until(`return !!document.querySelector('#srch .sropt[href^="/ik/instellingen"]') && !!document.querySelector('#srch .sropt[aria-selected=true][href="/liedjes/${named.id}"]')`), 'an exact title is selected ahead of a setting keyword');
+  await A.ev(`${typeQ(title)};${key('Enter')}`);
+  check(await A.until(`return document.getElementById('srch').hidden&&location.pathname.endsWith('/liedjes/${named.id}')`), 'fast Enter opens the exact title ahead of settings');
+
   // Replace a settled conversation query and submit in the same event turn.
   // The earlier choice must not open while the new query is still waiting.
   await A.go('/planner');

@@ -8,7 +8,7 @@ import { $, esc, api, app, on, may } from './core.ts';
 import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
 import { takePills, type TakeCtx } from './takepills.ts';
-import { placeHits, land, type Place } from './places.ts';
+import { placeHits, preferredHit, land, type Place } from './places.ts';
 import { libraryChord } from './grepen.ts';
 import { proposeSong } from './kiezen.ts';
 
@@ -49,14 +49,14 @@ const CSS = `
 
 let el: HTMLElement, inp: HTMLInputElement, list: HTMLElement;
 let timer = 0, seq = 0, hits: Hit[] = [], sel = 0, back: HTMLElement | null = null;
-let pending = false, openWhenReady = false;
+let pending = false, openWhenReady = false, navigated = false;
 
 // Invalidate the previous query as soon as the text changes. A fast Enter
 // can arrive during the debounce or while the previous request is in flight.
 function cancelQuery() {
   clearTimeout(timer);
   seq++;
-  pending = openWhenReady = false;
+  pending = openWhenReady = navigated = false;
 }
 
 function gripGroups(q: string): Res['groups'] {
@@ -114,13 +114,17 @@ async function run() {
   const r = await api<Res>('GET', `/api/search?q=${encodeURIComponent(q)}`, undefined, true);
   if (me !== seq || el.hidden) return; // a newer query or closed meanwhile
   const groups = [...local, ...(r.ok ? r.j.groups : [])];
+  const picked = navigated ? hits[sel] : undefined;
   pending = false;
   draw({ q, groups }, !r.ok && !local.length);
-  // Before seeing the results, Enter can only choose an unambiguous match.
-  // Never start proposing a new song on the strength of an empty search.
-  if (openWhenReady) {
-    const matches = hits.filter(h => h.href !== PROPOSE);
-    if (matches.length === 1) go(matches[0].href, matches[0].place);
+  // A local setting can match a word in the exact title of a topic.
+  // Wait for the complete list unless the user already picked a result.
+  // A fast Enter must never propose a new song or resolve a tie.
+  const preferred = preferredHit(q, hits.filter(h => h.href !== PROPOSE));
+  if (picked && hits.includes(picked)) move(hits.indexOf(picked) - sel);
+  else if (preferred) {
+    if (openWhenReady) go(preferred.href, preferred.place);
+    else if (preferred !== hits[sel]) move(hits.indexOf(preferred) - sel);
   }
 }
 
@@ -150,6 +154,7 @@ function draw(res: Res | null, failed = false) {
 
 function move(d: number) {
   if (!hits.length) return;
+  navigated = true;
   list.querySelector(`#sro${sel}`)?.setAttribute('aria-selected', 'false');
   sel = (sel + d + hits.length) % hits.length;
   const o = list.querySelector<HTMLElement>(`#sro${sel}`);
@@ -183,8 +188,8 @@ export function initSearch() {
     else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1) }
     else if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
-      if (hits[sel]) go(hits[sel].href, hits[sel].place);
-      else if (pending) openWhenReady = true;
+      if (pending && !navigated) openWhenReady = true;
+      else if (hits[sel]) go(hits[sel].href, hits[sel].place);
     }
   });
   list.addEventListener('click', e => {
