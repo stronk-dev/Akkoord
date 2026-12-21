@@ -1956,3 +1956,5 @@ internal/server/publicwatch.go premiere
 internal/server/releasevideo.go premiere
 web/src/watch.ts premiere
 test/e2e/video-standalone.mjs premiere
+internal/db/migrations/0191_invaller_fee.sql invaller invallerend invaldatum pot prikbord
+internal/db/migrations/0192_room_choices.sql needs pot wbw agenda
