@@ -63,7 +63,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 
 **Measured by.** Kiezen: `lid-propose`, `lid-react-listen`, `lid-vote`, `lid-topic`, `lid-songs-state`,
 `drummer-status`. Uitzoeken: `lid-addsong`, `lid-import-chordlist`, `lid-editsong`, `lid-tab-new`, `lid-part-lane`,
-`lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
+`lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
@@ -6245,6 +6245,11 @@ twice, earlier in the song, other grips, and practice at home.
   *Deze sectie* (Herhalen, Dupliceren, Aanvullen in …, Uitlijnen…),
   *Verplaatsen* (Sectie omhoog, Sectie omlaag, the boundary a line earlier
   or later). Every item has a hint.
+- *Recall a private note.* Werklijst shows my note for this section when
+  the exercise is open. The tile opens the same exercise for editing. A
+  specific part in the link wins, then my single assigned part, a general
+  section item, or the first matching exercise in my list. The note stays
+  in this panel and my work list, outside the chart, print and shared views.
 - *Rename or comment.* The title is the name and edits in place: tap it, type,
   Enter (J40). The pencil beside it opens two fields, *Naam* and *Opmerking
   achter de kop*; Bewaren writes `[Chorus] vol gas`.
