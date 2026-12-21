@@ -82,3 +82,43 @@ The live scheduler polls due rows independently of file transfers. No
 provider checks run for idle broadcasts. The in-memory transport simulates
 ingest, disconnects, recordings and viewer counts. The focused checks are
 `go test ./internal/server -run '^TestBroadcast'`.
+
+## Signed-in event controls
+
+The appointment is the band's entry point. The server supplies the local
+event window. A member can enable live, narrow the audience and choose
+recording, chat, session and replay settings. The start panel uses those
+defaults. A trial has no audience, recording or chat. Opening an encoder
+preview pauses the camera. Closing the preview ends the reservation.
+
+The browser uses one 720p capture and the microphone from that capture.
+The optional device recording uses a clone of its audio track, so stopping
+the camera or replacing a failed peer leaves the ordinary private recorder
+and its local recovery journal intact. The optional encoder uses a prepared
+RTMP or SRT address. Only the publisher can resolve a destination via
+`POST /streams/{id}/ingest` with the original key and the chosen protocol.
+Do not log, store, or share the response. A recording starts on a fresh
+encoder connection after the preview. Holding the stop button for one
+second ends the show. Space and Enter have the same hold requirement.
+
+Signed-in viewers open `/live/{id}`. For an HLS or WHEP destination, pass
+`protocol=HLS` or `protocol=WHEP` to the playback grant. Renew the grant
+before expiry, including for a recording part. The edge sees only the
+short-lived media token. Live picture and the mini player use one media
+clock. Switching to another player closes that peer.
+
+### Marks and clip selections
+
+`POST /streams/{id}/moments` accepts Unix milliseconds `from` and `to`.
+Equal endpoints mark a moment. A range is a private selection for cutting
+from the archive once the source is ready. Both ends must be within the
+recorded portion of the live broadcast. The limit is 50 of each per
+person per broadcast. Recording off leaves only the local recorder mark.
+Current audience checks and full membership in the host band are required,
+or the publisher themselves. The status exposes only the caller's own
+selections. Migration 0179 deletes them with the account or stream.
+
+The browser journey uses the in-memory connector and synthetic camera,
+microphone, WHIP and WHEP peers. It checks interaction and the server
+contract. It cannot certify hardware permissions, codecs, real encoder
+placement or seek support on a particular edge.

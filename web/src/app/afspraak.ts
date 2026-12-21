@@ -1,3 +1,4 @@
+import { mountLive } from './broadcast.ts';
 import { eventName, eventState } from './firstday.ts';
 import { t as tr, locale, tn } from './i18n.ts';
 import { announceButton, gigSheet } from './gigannounce.ts';
@@ -164,6 +165,7 @@ function draw() {
   // A phase with nothing for the main column reads as one column.
   v.innerHTML = `<div class="afwrap${main.length ? '' : ' one'}">
     <header class="afhead"></header>
+    <div class="row bc-event" hidden></div>
     ${agreement(e)}
     ${e.state === 'geschrapt' ? `<p class="afgone">${icon('x')} ${esc(tr('firstday.cancelEvent', { kind:eventName(e.kind).toLowerCase() }))}</p>` : ''}
     <div class="afphase" role="tablist" aria-label="${esc(tr('firstday.phase'))}">${PHASES.map(p => `<button type="button" role="tab" id="afT-${p}" data-fase="${p}" aria-selected="${p === phase}" aria-controls="afPanel"${p === phase ? '' : ' tabindex="-1"'}>${tr(p === 'voor' ? 'firstday.before' : p === 'dag' ? 'firstday.day' : 'firstday.after')}</button>`).join('')}</div>
@@ -175,6 +177,7 @@ function draw() {
       <div class="afside">${aside.map(b => sec(b)).join('')}</div>
     </div></div>`;
   head();
+  void mountLive(v.querySelector<HTMLElement>('.bc-event')!,e);
   v.querySelector('#afAgreement')?.addEventListener('toggle', loadAgreement);
   const slot = (b: Block) => v.querySelector<HTMLElement>(`[data-b="${b}"]`);
   const key = nightKey(e.day, e.part, e.id);

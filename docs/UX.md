@@ -4,6 +4,12 @@ The workflow map below is the index of everything Akkoord does: every
 domain, step, persona flow and measured journey. The rest of this file and
 the other docs ([README](README.md)) are the detail behind it.
 
+**Live event.** At a confirmed rehearsal or gig, *Live instellen* sets the
+audience and recording defaults. During the event an eligible band member
+can use *Live gaan* with a phone or encoder. Viewers open *Nu live* on
+the same appointment. A recorded stream offers *Vanaf het begin*, a
+timeline, and a return to the live edge. See [Live video](LIVE.md).
+
 **Usual roles.** Open *Mijn vaste rollen* from Bezetting or use *Ik → Mijn
 profiel*. Choose *Vast* for default assignments and automatic planner coverage,
 *Soms* for skills available on request, and *Niet* to remove a profile role.

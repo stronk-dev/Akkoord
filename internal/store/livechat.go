@@ -10,7 +10,7 @@ import (
 // viewer are account IDs and never part of a chat response. Until is Unix time.
 type LiveChatRoom struct {
 	Kind                              string
-	ID, Host, Until                   int64
+	ID, Host, Until, Organiser        int64
 	Manager, Closed, Public, Disabled bool
 }
 
@@ -22,6 +22,7 @@ type LiveChatMessage struct {
 	Mine      bool   `json:"mine,omitempty"`
 	Host      bool   `json:"host,omitempty"`
 	Moderator bool   `json:"moderator,omitempty"`
+	Candidate bool   `json:"candidate,omitempty"`
 	Account   int64  `json:"-"`
 }
 type ChatPerson struct {
@@ -93,13 +94,18 @@ func (s *Store) LiveChat(ctx context.Context, r LiveChatRoom, viewer int64) (v L
 		return v, err
 	}
 	defer rows.Close()
+	seen := map[int64]bool{}
 	for rows.Next() {
 		var x LiveChatMessage
 		if err = rows.Scan(&x.ID, &x.Name, &x.Body, &x.At, &x.Account, &x.Moderator); err != nil {
 			return
 		}
 		x.Mine = x.Account == viewer
-		x.Host = x.Account == r.Host
+		x.Host = x.Account == r.Host || x.Account == r.Organiser
+		// Only mark the most recent contribution from each candidate. There is
+		// no stable speaker handle for correlating different events or aliases.
+		x.Candidate = v.Manager && !x.Mine && !x.Host && !x.Moderator && !seen[x.Account]
+		seen[x.Account] = true
 		v.Messages = append(v.Messages, x)
 	}
 	return v, rows.Err()
