@@ -8,7 +8,7 @@ import { t as msg, tn, locale } from './i18n.ts';
 // drill only remembers its tempo. Bronnen, wissels and reeksen are pure
 // (music/bron.ts); this file only fetches, draws and times.
 
-import { $, esc, api, app, owner, full, band, load, store, look, toast, on, mascot, inspector, nav, type CtxItem } from './core.ts';
+import { $, esc, api, app, owner, full, band, load, store, look, toast, on, mascot, nav, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { openSpotifyPlaylist } from './spotify.ts';
 import { openTuner } from './tuner.ts';
@@ -17,8 +17,7 @@ import { parseSong, type Song } from '../song/parse.ts';
 import { resolve, type Grip } from '../song/resolve.ts';
 import { useTuning, parseTuning, TUNINGS } from '../music/tuning.ts';
 import { instOf, instrument } from '../music/instrument.ts';
-import { vormKey } from '../music/vorm.ts';
-import { songBron, collectieBron, mergeBronnen, gigSong, mixWalk, rememberedTempo, oldShapes, coverage, shapesOf, type Bron, type Wissel, type Reeks, type Step } from '../music/bron.ts';
+import { songBron, collectieBron, mergeBronnen, gigSong, mixWalk, rememberedTempo, oldShapes, shapesOf, type Bron, type Wissel, type Reeks, type Step } from '../music/bron.ts';
 import { collecties, saveSnapshot } from './grepen.ts';
 import { findPanel } from './reeks.ts';
 import { parseMeter, parseTempo, clampBpm, barLen } from '../music/beat.ts';
@@ -1026,32 +1025,6 @@ function trainerClick(t: HTMLElement): boolean {
   return false;
 }
 
-/** Collectie → songs: which band songs these grips cover (by vorm, for my instrument). */
-export async function coveragePanel(c: { name: string; chords: Grip[] }) {
-  const b = inspector(msg('learn.songsWith',{name:c.name || msg('songs.untitled')}));
-  if (!app.me) { b.innerHTML = `<p class="small">${msg('learn.login')}</p>`; return }
-  b.innerHTML = `<p class="small">${msg('learn.checking')}</p>`;
-  const have = new Set(c.chords.filter(g => instOf(g) === instrument().id).map(g => vormKey(g)));
-  const r = await api<any[]>('GET', '/api/songs');
-  if (!r.ok) { b.innerHTML = `<p class="small">${msg('learn.loadFail')}</p>`; return }
-  const rows: { id: number; title: string; pct: number; missing: Step<Grip>[] }[] = [];
-  for (const s of r.j) {
-    const d = await songDoc(s.id);
-    if (!d || !d.song.chords.length) continue;
-    const cv = coverage(have, d.song, resolver(d.song, d.sheet));
-    if (cv.covered) rows.push({ id: s.id, title: s.title || msg('songs.untitled'), pct: Math.round(100 * cv.covered / cv.total), missing: cv.missing });
-  }
-  useTuning(TUNINGS[0]);
-  const all = rows.filter(x => !x.missing.length), near = rows.filter(x => x.missing.length && x.missing.length <= 2).sort((p, q) => q.pct - p.pct);
-  const part = rows.filter(x => x.missing.length > 2).sort((p, q) => q.pct - p.pct);
-  const li = (x: typeof rows[0]) => `<li><a href="/liedjes/${x.id}">${esc(x.title)}</a> <span class="small">${x.pct}%${x.missing.length ? ` · ${esc(msg('learn.missingChords',{names:x.missing.map(m=>m.sym).join(', ')}))}` : ''}</span></li>`;
-  b.innerHTML = `<p class="small">${esc(msg('learn.coverage',{instrument:msg('instrument.'+instrument().id).toLocaleLowerCase(locale())}))}</p>
-    <h3>${msg('learn.playable')} (${all.length})</h3>${all.length ? `<ul class="prcov">${all.map(li).join('')}</ul>` : `<p class="small">${msg('learn.noMatch')}</p>`}
-    <h3>${msg('learn.nearly')} (${near.length})</h3>${near.length ? `<ul class="prcov">${near.map(li).join('')}</ul>` : `<p class="small">${msg('learn.noNear')}</p>`}
-    ${part.length ? `<h3>${msg('learn.partly')} (${part.length})</h3><ul class="prcov">${part.slice(0, 12).map(li).join('')}</ul>` : ''}
-    <p class="small">${msg('learn.coverageHint')}</p>`;
-}
-
 /** Space or Enter (or a foot pedal sending PageDown/arrows) starts and stops a drill. */
 function drillKey(e: KeyboardEvent) {
   if (tab!=='wissels'||!$('vPrac').classList.contains('active')||!drill || !$('prDrill') || e.repeat || (e.target as HTMLElement).closest?.('input,select,textarea,button:not(#prGo):not(#prStop)')) return;
@@ -1310,7 +1283,6 @@ button.prRing{cursor:pointer}button.prRing:hover .prGigT>b{text-decoration:under
 .prbig .prnow svg,.prbig .prnext svg{display:block;width:100%;height:auto}
 .prbeat{display:flex;gap:8px;justify-content:center;min-height:14px}.prbeat i{width:12px;height:12px;border-radius:50%;background:var(--line)}.prbeat i.on{background:var(--acc)}
 .prgo{position:sticky;bottom:0;background:var(--card);padding:6px 0}.prleft{text-align:center;margin:0;overflow-wrap:anywhere}
-.prcov{margin:4px 0 10px;padding-left:18px;display:grid;gap:3px}.prcov a{color:inherit;font-weight:600}
 .prdrill{background:var(--card);border:2px solid var(--acc);border-radius:16px;padding:12px;display:grid;gap:10px;margin-top:8px}
 .prbig{display:flex;align-items:center;justify-content:center;gap:8px}
 .prbig .arr .ic{width:30px;height:30px;color:var(--mut)}
