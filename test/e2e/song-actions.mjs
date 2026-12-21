@@ -1,6 +1,13 @@
 // Follow the same visible action menu on the sheet and the phone header.
 export async function songMenu(p) {
-  const selector = await p.until(`return ['#sInfo','#vSongs .objmore'].find(s=>document.querySelector(s)?.offsetWidth)`);
+  const menu = "['#sInfo','#vSongs .objmore'].find(s=>document.querySelector(s)?.offsetWidth)";
+  let selector = await p.until(`return ${menu} || (document.querySelector('#vSongs.active.has-song #pEditX')?.offsetWidth && '#pEditX')`);
+  if (selector === '#pEditX') {
+    // On a phone the full-screen editor owns the toolbar. Return to the
+    // sheet through its visible close button before opening song actions.
+    await p.click(selector);
+    selector = await p.until(`return ${menu}`);
+  }
   if (!selector) throw Error('No visible song menu');
   await p.click(selector);
   if (!await p.until(`return !!document.querySelector('.pop [role=menuitem][data-a]')?.offsetWidth`))
