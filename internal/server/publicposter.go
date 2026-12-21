@@ -142,7 +142,8 @@ audio{display:block;width:100%;min-width:0;height:44px}
 <h1>{{.Name}}</h1>
 {{if .Genres}}<ul class="chips" aria-label="Genres">{{range .Genres}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Bio}}<p class="bio" id="bio">{{.Bio}}</p>{{end}}
-{{if or .Takes .Gigs .Boekbaar .Ask}}<nav class="actions" aria-label="Op deze pagina">
+{{if or .Streams .Takes .Gigs .Boekbaar .Ask}}<nav class="actions" aria-label="Op deze pagina">
+{{range .Streams}}<a class="btn" href="/kijken/{{.Key}}">Nu live kijken</a>{{end}}
 {{if .Takes}}<a class="btn" href="#takes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg>Luisteren</a>{{end}}
 {{if .Gigs}}<a class="btn" href="#gigs"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>Optredens</a>{{end}}
 {{if .Boekbaar}}<a class="btn" id="avond" href="/avond?via={{.Name}}&amp;band={{.Name}}" title="Een bemiddelaar belt je en vraagt deze band en andere bands die passen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Deze band vragen voor een avond</a>{{end}}
@@ -154,6 +155,8 @@ audio{display:block;width:100%;min-width:0;height:44px}
 </div></header>
 <main class="wrap">
 {{if .Links}}<nav class="links" aria-label="Links">{{range .Links}}<a href="{{.Href}}" rel="noopener noreferrer nofollow" target="_blank" data-kind="{{.Kind}}">{{template "linkicon" .Kind}}<span>{{.Label}}</span></a>{{end}}</nav>{{end}}
+{{if .Replays}}<section class="program-full" style="margin-top:clamp(28px,4vw,48px)"><h2>Eerder live</h2>
+<div class="actions">{{range .Replays}}<a class="btn" href="/kijken/{{.Key}}">Terugkijken{{if .Date}} · {{.Date}}{{else if .Title}} · {{.Title}}{{end}}</a>{{end}}</div></section>{{end}}
 {{if .Releases}}<section id="uitgaven" class="releases program-full" style="margin-top:clamp(28px,4vw,48px)"><h2 style="margin-bottom:16px">Uitgaven</h2><ul class="rels">{{range .Releases}}<li class="rel">
 {{if .Cover}}<img src="{{.Cover}}" alt="" width="64" height="64">{{else}}<span class="ini" aria-hidden="true">{{$.Initials}}</span>{{end}}
 <div><a href="{{.Href}}">{{.Title}}</a><span>{{.Date}}</span></div></li>{{end}}</ul>
