@@ -25,6 +25,7 @@ import { drawServerTab } from './about.ts';
 import { drawFrameworks } from './adminframeworks.ts';
 import { drawMailAdmin } from './adminmail.ts';
 import { drawLifecycle, lifecycleCards, lifecycleCSS, type Shutdown } from './adminlifecycle.ts';
+import { drawUpdate, updateCSS } from './adminupdate.ts';
 import { drawBackup } from './adminbackup.ts';
 
 interface Pause { on: boolean; message: string }
@@ -139,6 +140,7 @@ ${lifecycleCSS}
 .admswitch .small{font-weight:400}
 .admcard.on{border-color:var(--acc)}
 .admgrid>.admwide{grid-column:1/-1}
+${updateCSS}
 .admver{flex-direction:row!important;flex-wrap:wrap;align-items:baseline;gap:4px 14px!important}.admver p{margin:0}
 .admstrip{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
 .admstripword{display:inline-flex;gap:6px;align-items:center;font-weight:700}
@@ -1685,11 +1687,12 @@ async function drawHealth(body: HTMLElement) {
         ${meter('media', "Foto's en video's", h.media, 'Originelen en afgeleide bestanden.')}
         </div>
         <p class="small admlegend"><span><i class="mine"></i> ${uiText('uiBeheer.ditOnderdeel')}</span><span><i class="rest"></i> ${uiText('uiBeheer.deRestVanDieSchijf')}</span><span><i class="free"></i> vrij</span></p></div>
-      <div class="admcard admwide admver"><p><b>${uiText('uiLiedjes.akkoord')}</b> versie <b id="admVersion">${esc(h.version)}</b></p><p class="small">${uiText('uiBeheer.draaitSinds')} ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? 'aan' : 'uit'}</p></div>
+      <div class="admcard admwide admver"><p><b>${uiText('uiLiedjes.akkoord')}</b> ${uiText('setlist.version')} <b id="admVersion">${esc(h.version)}</b></p><p class="small">${uiText('uiBeheer.draaitSinds')} ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? uiText('firstchannel.on') : uiText('firstchannel.off')}</p><div id="admUpdates" hidden></div></div>
     </div>
     <div id="admUsage" class="admrow"><span class="small grow">${uiText('uiBeheer.verbruikVanOpnamesEnMedia')}</span>${link(uiText('uiBeheer.bekijkPerBand'),'bands',{sort:'size'},'admjump')}</div>`;
   const mb = body.querySelector<HTMLElement>('[data-machine-backup]');
   if (mb) void drawBackup(mb, adm, { size, day, ago });
+  drawUpdate(body.querySelector<HTMLElement>('#admUpdates')!,adm,day);
 }
 
 // ---------- browser notifications (push.go) ----------
@@ -1980,7 +1983,7 @@ let admBtn: HTMLButtonElement | null = null;
 // unsaved fields, a search in progress or an open editing dialog.
 function editingPanel(panel: HTMLElement) {
   if (document.querySelector('#admStateDlg[open],#admBadgeDlg[open],#admMachineDlg[open]') ||
-      panel.querySelector('#admChain details[open],input:focus,select:focus,textarea:focus')) return true;
+      panel.querySelector('#admChain details[open],#admUpdates details[open],input:focus,select:focus,textarea:focus')) return true;
   return [...panel.querySelectorAll('input,textarea,select')].some(el => {
     if (el instanceof HTMLSelectElement) {
       const initial = [...el.options].findIndex(o => o.defaultSelected);

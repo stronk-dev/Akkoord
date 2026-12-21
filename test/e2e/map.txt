@@ -102,6 +102,11 @@ internal/server/backup_test.go  NONE
 internal/store/backups.go       backups
 internal/dbbackup/**            backups
 web/src/app/adminbackup.ts      backups
+web/src/app/adminupdate.ts      updates
+internal/store/update.go        updates
+internal/store/updatequiet.go   updates
+internal/server/update.go       updates
+cmd/akkoord/update.go           updates
 test/e2e/fakemachine.mjs        jobs machines
 internal/server/machines.go     machinelink machines backups
 internal/server/machinefolders.go machinelink machines catworker backups
@@ -224,7 +229,7 @@ web/src/app/offlineplan.ts      offline offlinenext
 web/src/app/install.ts          install
 web/src/app/ik.ts               install
 test/e2e/install.mjs            SELF
-web/src/app/beheer.ts           machines machinelink jobs workerjobs catworker admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans bestanden backups
+web/src/app/beheer.ts           updates machines machinelink jobs workerjobs catworker admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans bestanden backups
 web/src/app/adminlists.ts       machines admin about trust pleinen datarights journeys
 web/src/app/adminroute.ts       admin adminnoband jobs machines machinelink workerjobs about trust pleinen datarights plans bemiddeling spotify catworker mail backups shutdown bestanden reach
 web/src/app/admindashboard.ts   machines admin jobs datarights journeys plans
