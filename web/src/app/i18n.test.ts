@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { negotiate, format, pseudo, lookup, pluralKey, useLanguage, t, tn, loadLanguage, LANGS, type Dict, type Lang } from './i18n.ts';
+import { negotiate, format, pseudo, lookup, pluralKey, useLanguage, t, tn, loadLanguage, LANGS, MACHINE, type Dict, type Lang } from './i18n.ts';
 
 const root = new URL('../../i18n/', import.meta.url);
 const cat = (l: string): Dict => JSON.parse(readFileSync(new URL(l + '.json', root), 'utf8'));
@@ -177,6 +177,20 @@ test('t and tn: active language, then English, then Dutch; the pseudo-locale wra
   assert.equal(t('login.title'), 'Inloggen');
   assert.equal(t('no.such.key'), 'no.such.key');
   assert.equal(lookup([{}, { a: 'b' }], 'a'), 'b');
+});
+
+test('context actions distinguish opening a row from opening a new tab in each language', () => {
+  for (const language of LANGS) {
+    const catalogue = cat(language);
+    const actions = ['context.openChat', 'context.recording', 'context.newTab', 'context.copyLink', 'context.play'];
+    assert.equal(new Set(actions.map(k => catalogue[k])).size, actions.length, language);
+    if (language !== 'nl') {
+      assert.ok(MACHINE.has(language));
+      for (const k of actions) assert.notEqual(catalogue[k], nl[k], language + ' ' + k);
+    }
+    const name = 'Studio & Gitaar';
+    assert.ok(format(catalogue['context.silenced'], { name }).includes(name));
+  }
 });
 
 test('loadLanguage: fetches the catalogue (and English as fallback); failing, Dutch', async () => {
