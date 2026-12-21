@@ -929,8 +929,10 @@ func (s *Store) Follows(ctx context.Context, acct int64) (map[int64]bool, error)
 // AgendaItem is an event in the hub agenda.
 type AgendaItem struct {
 	SceneEvent
-	Match  string   `json:"match,omitempty"`  // first open instrument the viewer plays
-	Genres []string `json:"genres,omitempty"` // listed band genres only
+	LiveNotice    bool     `json:"live_notice,omitempty"`
+	LiveRecording bool     `json:"live_recording,omitempty"`
+	Match         string   `json:"match,omitempty"`  // first open instrument the viewer plays
+	Genres        []string `json:"genres,omitempty"` // listed band genres only
 
 	Followed bool   `json:"followed"`
 	Mine     string `json:"mine,omitempty"` // my answer's status
@@ -988,7 +990,10 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string, musici
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+sceneCols+`,
 		coalesce((SELECT r.status FROM event_rsvps r WHERE r.event_id = e.id AND r.account_id = ?1), ''),
 		coalesce((SELECT r.show_name FROM event_rsvps r WHERE r.event_id = e.id AND r.account_id = ?1), 0),
-		EXISTS(SELECT 1 FROM event_series_follows f WHERE f.account_id=?1 AND f.series_id=e.series_id)`+sceneFrom+`
+		EXISTS(SELECT 1 FROM event_series_follows f WHERE f.account_id=?1 AND f.series_id=e.series_id),
+        EXISTS(SELECT 1 FROM live_settings l WHERE l.event_id=e.id AND l.enabled AND e.state='bevestigd'),
+        coalesce((SELECT record FROM live_streams WHERE event_id=e.id AND NOT trial AND state IN ('starting','live','interrupted')),
+            (SELECT record FROM live_settings WHERE event_id=e.id AND enabled AND e.state='bevestigd'),0)`+sceneFrom+`
 		WHERE se.visibility IN ('aanhang', 'hub') AND e.day >= ?2 AND e.state != 'geschrapt' ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id LIMIT 1000`, acct, from)
 	if err != nil {
 		return nil, err
@@ -1002,7 +1007,7 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string, musici
 		var showMine, following bool
 		err := rows.Scan(&e.ID, &e.Band, &e.BandName, &e.Day, &e.Part, &e.Start, &e.PlanKind, &e.State, &e.Visibility, &e.Kind,
 			&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public, &e.Rev, &e.SceneRev, &anchor, &e.Level, &e.Venue, &e.City,
-			&a.Mine, &showMine, &following)
+			&a.Mine, &showMine, &following, &a.LiveNotice, &a.LiveRecording)
 		if err != nil {
 			return nil, err
 		}

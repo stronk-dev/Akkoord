@@ -18,6 +18,7 @@ import (
 // The file token is pinned to the operator's endpoint. A browser cannot
 // redirect it, even when it belongs to a signed-in administrator.
 type fwLink struct {
+	publicRate     attempts
 	mu             sync.Mutex
 	broadcast      sync.Mutex
 	endpoint, file string
@@ -385,7 +386,7 @@ func (s *server) fwCheck(ctx context.Context, c store.FWConfig, token, action st
 }
 
 func fwObject(o store.FWObject) fw.Object {
-	return fw.Object{ID: o.Remote, Name: o.Name, Kind: o.Kind, Bytes: o.Bytes, Seconds: o.Seconds}
+	return fw.Object{ID: o.Remote, Name: o.Audience(), Kind: o.Kind, Bytes: o.Bytes, Seconds: o.Seconds}
 }
 func (s *server) fwDisconnect(ctx context.Context, c store.FWConfig, a store.Actor) error {
 	api, k, err := s.fwClient(c, "")
@@ -481,6 +482,9 @@ func (s *server) fwTick(ctx context.Context) {
 			}
 			return
 		}
+	}
+	if c.Ready() && s.revokeAudience(ctx, c) {
+		return
 	}
 	jobs, err := s.st.FWObjects(ctx, true)
 	if err != nil {
