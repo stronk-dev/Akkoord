@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { penState, penSeen, penAround, paletteDue, dwell, dwellMove, dwellDue, dwellReset, isStroke, penErases, FingerTaps, gum, gumTap, gumUsed, palettePlace, near } from './inkpen.ts';
+import { previewPoints, validPreview, penState, penSeen, penAround, paletteDue, dwell, dwellMove, dwellDue, dwellReset, isStroke, penErases, FingerTaps, gum, gumTap, gumUsed, palettePlace, near } from './inkpen.ts';
 
 test('pen around for 15 minutes, palette for 4 seconds', () => {
   const s = penState();
@@ -103,4 +103,22 @@ test('a pinch the browser cancels is never an undo', () => {
   assert.equal(f.cancel(2), null);
   f.down(1, 0, 0, 1000); f.down(2, 50, 0, 1020); f.up(1, 1100);
   assert.equal(f.up(2, 1110), 'undo');
+});
+
+test('live previews retain both ends without pressure, including a one-point mark', () => {
+  const points = Array.from({ length: 12000 }, (_, i) => [i * .2, i % 53, .9]);
+  const line = previewPoints(points);
+  assert.equal(line.length, 256);
+  assert.deepEqual(line[0], [0,0]);
+  assert.deepEqual(line.at(-1),points.at(-1)!.slice(0,2));
+  assert.deepEqual(previewPoints([[4,5,.3]]), [[4,5]]);
+  assert.equal(points[0].length,3);
+  assert.ok(JSON.stringify(line).length < 14000);
+});
+
+test('reject malformed or remote paint in a relayed stroke', () => {
+  const st = { id:'stamp', tool:'hl', color:'#f5c400', w:.8, s:'Refrein', o:1, k:'abc', p:[[1,-4]] };
+  assert.ok(validPreview(st));
+  for (const bad of [{p:[['x',4]]}, {color:'url(https://example.com)'}, {w:Infinity}, {p:[]}, {o:-1}, {p:Array(513).fill([0,1])}])
+    assert.equal(validPreview({...st,...bad}),false);
 });

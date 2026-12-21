@@ -38,8 +38,8 @@ export function showSight(stage: HTMLElement, views: string[] | null | undefined
     layer = document.createElement('div');
     layer.id = 'stageSight';
     layer.setAttribute('role','status');
-    stage.after(layer);
   }
+  if (stage.nextElementSibling !== layer) stage.after(layer);
   const visible = measure(stage);
   const common = views && together(visible.map(r=>r.unit),views);
   const shared = visible.filter(r=>common?.has(r.unit));

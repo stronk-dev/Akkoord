@@ -276,13 +276,16 @@ type sessionScreen struct {
 // Reject stale positions and anything except bounded numeric offsets.
 // A follower may retain its own page between two turns of the leader.
 func (s sessionScreen) current(p *presentation) bool {
-	if p.Target == nil || p.Target.Chunks == "" || s.Seq != p.Seq || len(s.Visible) > 2000 {
+	if p.Target == nil || p.Target.Chunks == "" && p.Target.View != "song" || s.Seq != p.Seq || len(s.Visible) > 2000 {
 		return false
 	}
 	if s.Visible == "" {
 		return true
 	}
-	limit, _ := strconv.Atoi(p.Target.Chunks[strings.LastIndexByte(p.Target.Chunks, '-')+1:])
+	limit := 9999 // an ordinary sheet has the same row keys, but no chunk plan
+	if p.Target.Chunks != "" {
+		limit, _ = strconv.Atoi(p.Target.Chunks[strings.LastIndexByte(p.Target.Chunks, '-')+1:])
+	}
 	prev := -1
 	for _, span := range strings.Split(s.Visible, ",") {
 		a, b, ok := strings.Cut(span, "-")
@@ -319,6 +322,39 @@ type bandSessions struct {
 	seq    int64
 	active map[int64]*presentation
 }
+type inkLook struct {
+	Session int64 `json:"session"`
+	Seq     int64 `json:"seq"`
+	Song    int64 `json:"song"`
+	Unit    *int  `json:"unit"`
+}
+
+func (l *bandSessions) inkViewers(now time.Time, ws, who int64, client string, c inkLook) map[int64]bool {
+	l.Lock()
+	defer l.Unlock()
+	p := l.active[c.Session]
+	if p == nil || p.band != ws || p.Leader != who || p.client != client || !now.Before(p.until) || p.Seq != c.Seq || p.Target == nil {
+		return nil
+	}
+	switch p.Target.View {
+	case "song":
+		if p.Target.ID != c.Song {
+			return nil
+		}
+	case "slot":
+		// The receiving page also checks which song this slot opened.
+	default:
+		return nil
+	}
+	ids := map[int64]bool{}
+	for k, w := range p.watching {
+		if now.Before(w.until) {
+			ids[k.member] = true
+		}
+	}
+	return ids
+}
+
 type sessionCommand struct {
 	Action  string         `json:"action"`
 	Session int64          `json:"session"`

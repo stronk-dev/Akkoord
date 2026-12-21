@@ -306,3 +306,38 @@ func TestBandSessionChunks(t *testing.T) {
 		want(t, a.do("POST", path, beat, nil), 404)
 	}
 }
+
+func TestDrawingCue(t *testing.T) {
+	ts, st, _ := setupRec(t, 1<<20)
+	ws, _ := st.CreateWorkspace(context.Background(), "Harbour")
+	a := joined(t, ts, st, ws, "A")
+	b := newClient(t, ts.URL)
+	inviteAs(t, a, a, b, "invaller", "B")
+	var song struct{ ID int64 }
+	want(t, a.do("POST", "/api/songs", map[string]any{"body": "Title: Berken\n\n[Intro]\nG D\n"}, &song), 201)
+	var sessions []sessionView
+	const ep = "/api/live/sessions?client=sheet"
+	want(t, a.do("POST", ep, sessionCommand{Action: "start", Target: &destination{View: "song", ID: song.ID}}, &sessions), 200)
+	s := sessions[0]
+	want(t, b.do("POST", ep, sessionCommand{Action: "follow", Session: s.Session, Screen: &sessionScreen{W: 390, H: 740, K: 1, M: 12, CW: .6, D: 1, Seq: s.Seq, Visible: "0-2"}}, nil), 200)
+	want(t, a.do("GET", ep+"&session="+itoa(s.Session), nil, &sessions), 200)
+	if len(sessions[0].Screens) != 1 || sessions[0].Screens[0].Visible != "0-2" {
+		t.Fatalf("sheet visibility: %+v", sessions)
+	}
+	type obj = map[string]any
+	point := obj{"kind": "ink-look", "seq": s.Seq, "session": s.Session, "song": song.ID, "unit": 0, "other": "not relayed"}
+	body := obj{"data": point}
+	const path = "/api/live?client=sheet"
+	want(t, b.do("POST", path, body, nil), 409)
+	want(t, a.do("POST", "/api/live?client=another", body, nil), 409)
+	point["unit"] = -1
+	want(t, a.do("POST", path, body, nil), 400)
+	point["unit"] = 0
+	point["seq"] = s.Seq + 1
+	want(t, a.do("POST", path, body, nil), 409)
+	point["seq"] = s.Seq
+	point["song"] = song.ID + 1
+	want(t, a.do("POST", path, body, nil), 409)
+	point["song"] = song.ID
+	want(t, a.do("POST", path, body, nil), 204)
+}

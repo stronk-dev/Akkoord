@@ -123,3 +123,24 @@ export function palettePlace(x: number, y: number, w: number, h: number, W: numb
 /** Does a rect (with a margin) contain the point? The palette steps aside when the pen writes into it. */
 export const near = (r: { left: number; top: number; right: number; bottom: number }, x: number, y: number, m = 24) =>
   x >= r.left - m && x <= r.right + m && y >= r.top - m && y <= r.bottom + m;
+
+// A live update is a self-contained snapshot. If one POST is late or lost
+// the next one still describes the whole stroke. Leave the local line alone.
+export function previewPoints(points: readonly number[][]) {
+  const size = Math.min(points.length, 256);
+  return Array.from({ length: size }, (_, i) => {
+    const [x,y] = points[Math.round(i * (points.length - 1) / Math.max(1,size - 1))];
+    return [x,y];
+  });
+}
+
+/** Ink is relayed as opaque data. Never put an unvalidated path or paint
+ *  value into an SVG. In particular, paints cannot reference remote URLs. */
+export function validPreview(st: any): boolean {
+  return !!st && typeof st.id === 'string' && /^[a-z0-9]{1,32}$/.test(st.id) &&
+    (st.tool === 'pen' || st.tool === 'hl') && typeof st.color === 'string' && /^#[a-f0-9]{6}$/i.test(st.color) &&
+    Number.isFinite(st.w) && st.w > 0 && st.w <= 1 &&
+    typeof st.s === 'string' && st.s.length < 512 && typeof st.k === 'string' && st.k.length < 512 &&
+    Number.isSafeInteger(st.o) && st.o >= 0 && Array.isArray(st.p) && st.p.length > 0 && st.p.length <= 512 &&
+    st.p.every((p: unknown) => Array.isArray(p) && p.length === 2 && p.every(n => Number.isFinite(n) && Math.abs(n) < 10000));
+}

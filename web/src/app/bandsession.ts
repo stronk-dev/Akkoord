@@ -1,11 +1,11 @@
 // The band shell owns the lease and the opt-in. Podium only supplies
 // position and rendering callbacks while this device is reading there.
 import { $, api, app, bp, clientId, full, here, menu, nav, on, owner, toast, type CtxItem } from './core.ts';
-import { onLive, onLiveOpen, liveConnected, presenceItems, presence, memberName, onPresence, watchLocation, withholdPresence } from './live.ts';
+import { onLive, onLiveOpen, relay, liveConnected, presenceItems, presence, memberName, onPresence, watchLocation, withholdPresence } from './live.ts';
 import { withPanes, followLayout, followPositions, resetPanes, watchPanes } from './sessionpanes.ts';
 import { destination, describe, readPath, type Destination } from './sessionroute.ts';
 import { liveEntries, liveSong, setBusy, setPoint, showSetPoint } from './setlists.ts';
-import { playSet, songBusy, closeStage, presentSong, followGig, sheetPoint, sheetSelection, positionSheet, podiumScreen, visibleUnits, screensChanged, stageRoleChanged, overlapOn, toggleOverlap, chunkMisfit, regroupChunks, type SetEntry } from './songs.ts';
+import { playSet, songBusy, closeStage, presentSong, followGig, sheetPoint, sheetSelection, positionSheet, podiumScreen, lookAtInk, visibleUnits, screensChanged, stageRoleChanged, overlapOn, toggleOverlap, chunkMisfit, regroupChunks, type SetEntry } from './songs.ts';
 import { recordingBusy,recordingPoint,showRecordingPoint,clearRecordingPoint } from './recordings.ts';
 import { clockAnchor } from './stagepack.ts';
 import { sharedCollection } from './grepen.ts';
@@ -14,7 +14,7 @@ import { rehearsalBusy } from './repetitie.ts';
 import { pickRequest, type RequestSong } from './tussendoor.ts';
 import { localSources, sessionPlayback } from './follow.ts';
 import { recorderBusy } from './recrecord.ts';
-import { inkSession } from './ink.ts';
+import { inkSession, inkDrawing, showsInkSong } from './ink.ts';
 
 /** A joined screen as the server keeps it for the leader (song/chunks.ts Screen). */
 export interface SessionScreen {member:number; w:number; h:number; k:number; m:number; cw:number; d:number; seq?:number; visible?:string}
@@ -412,7 +412,7 @@ async function apply(s:Session){
     applied=s.seq;unavailable=false;
   }finally{if(token===generation){
     applying=0;joining=false;paint();
-    if (d.chunks && applied===s.seq) reportScreen();
+    if ((d.chunks || d.view==='song') && applied===s.seq) reportScreen();
   }}
 }
 async function refresh(renew=false){
@@ -462,11 +462,11 @@ export function stageView(stage?:Stage){
 }
 export function sheetRendered(){
   if(navigating||reading)return;
-  if(mode==='lead'){schedule();return}
+  if(mode==='lead'){screensChanged();schedule();return}
   const d=current()?.target;
   if(mode==='follow'&&d&&applied===current()?.seq&&(d.view==='song'||d.view==='slot')){
     positionSheet({page:d.page??0,section:d.section??0,scroll:d.scroll});
-    if (d.chunks) reportScreen();
+    reportScreen();
   }
 }
 /** This device's part in the selected session: watch, lead, follow or paused. */
@@ -478,7 +478,7 @@ export function sessionScreens():SessionScreen[]{
 }
 function screenReport() {
   const size=podiumScreen(), s=current();
-  if (!s?.target?.chunks || applied!==s.seq) return size;
+  if (!s?.target || (!s.target.chunks && s.target.view!=='song') || applied!==s.seq) return size;
   if (!reading) {
     const sheet=sheetSelection(), target=s.target;
     const entry=target.view==='slot' ? cache?.entries[target.index??0] : target;
@@ -492,7 +492,7 @@ function screenReport() {
 // of one follower may have the same size but be on different pages.
 export function sharedViews(): string[] | null | undefined {
   const s=current(), screens=sessionScreens();
-  if (!s?.followers?.length || mode!=='lead' || !s.target?.chunks || privateLook || unavailable || !reading) return;
+  if (!s?.followers?.length || mode!=='lead' || !s.target || (!s.target.chunks && s.target.view!=='song') || privateLook || unavailable) return;
   const d=local();
   if (!d || d.view!==s.target.view || d.id!==s.target.id || (d.index??0)!==(s.target.index??0) || (d.rev??0)!==(s.target.rev??0) || (d.version??0)!==(s.target.version??0) || d.chunks!==s.target.chunks || (d.chunk??0)!==(s.target.chunk??0)) return;
   if (!online() || s.followers.some(m=>!screens.some(x=>x.member===m)) || screens.some(x=>x.seq!==s.seq)) return null;
@@ -539,7 +539,12 @@ function reset(){
 export function initSamen(render:(current:()=>boolean)=>Promise<void>){
   route=render;
   // In a session (leading, following or paused) the pen palette puts Aanwijzen first (P58 B9).
-  inkSession(()=>samenRole()!=='watch');
+  const leadsSheet=()=>samenRole()==='lead' && !privateLook && !unavailable && ['song','slot'].includes(current()?.target?.view??'');
+  inkSession(()=>samenRole()!=='watch', leadsSheet, (song,unit)=>{
+    const s=current();
+    if(!s || !leadsSheet() || !online() || !s.followers?.length)return toast('Er volgt nu niemand.');
+    relay({kind:'ink-look',session:s.session,seq:s.seq,song,unit});
+  });
   const b=button();
   b.onclick=()=>openControl(b);
   $('samenResume').onclick=()=>{const s=current();if(s)join(s)};
@@ -547,6 +552,15 @@ export function initSamen(render:(current:()=>boolean)=>Promise<void>){
   watchPanes(schedule,pause);
   on('me',reset);
   onLive(e=>{
+    if(e.type==='relay' && e.topic==='ink-look'){
+      // An invitation to this line is transient. Never queue a jump for
+      // someone editing, drawing, paused or still opening the score.
+      const s=current(), cue=e.data;
+      if(samenRole()==='follow' && s?.target && s.leader===e.member && cue?.session===s.session &&
+        cue.seq===s.seq && applied===s.seq && !joining && !unavailable && !inkDrawing() &&
+        !blocked(s.target) && showsInkSong(cue.song)) lookAtInk(cue.unit);
+      return;
+    }
     if(e.type==='session'||(selected&&e.type==='changed'&&['members','setlists','recordings','songs','planner'].includes(e.topic||'')))void refresh();
   });
   onLiveOpen(()=>{paint();void refresh(true);if(mode==='lead')schedule()});

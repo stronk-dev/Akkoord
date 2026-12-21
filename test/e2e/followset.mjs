@@ -533,11 +533,11 @@ try {
         return {s,r,second:!!sec,first:[...document.querySelectorAll('#stage section.ak-b[data-s="Refrein"][data-o="0"]')].every(x=>!x.closest('.ak-chunk').querySelector('path[data-id="r1"]')||x.closest('.ak-chunk').querySelector('section.ak-b[data-s="Refrein"][data-o="1"]'))}`);
       check(ink&&ink.s.length===1&&ink.r.length===1&&ink.second&&ink.first,'ink from the sheet shows once, at its own line, on the '+n,ink);
     }
+    const penA=(type,x,y,o={})=>a.send('Input.dispatchMouseEvent',{type,x,y,pointerType:'pen',clickCount:1,button:o.hover?'none':'left',buttons:o.hover||type==='mouseReleased'?0:1,force:o.hover||type==='mouseReleased'?0:0.5});
     // P58 B9, the moment: the leader, guitar on, points at a bar with the pen and it shows on everyone's
     // screen. In the session Aanwijzen comes first in the pen palette (one tap); the stroke shows on the
     // phone and the tablet with his name, fades after a few seconds, turns no chunk and is never saved.
     {
-      const penA=(type,x,y,o={})=>a.send('Input.dispatchMouseEvent',{type,x,y,pointerType:'pen',clickCount:1,button:o.hover?'none':'left',buttons:o.hover||type==='mouseReleased'?0:1,force:o.hover||type==='mouseReleased'?0:0.5});
       const ln=await a.until(`const e=[...document.querySelectorAll('#stage .ak-screen:not([hidden]) .ak-chunk[data-chunk="0"] .ak-ly')].find(x=>x.textContent.trim()&&x.getClientRects().length);if(!e)return;
         const r=e.getBoundingClientRect(),x=r.left+8,y=r.top+r.height/2;if(!document.elementFromPoint(x,y)?.closest('.ak-page'))return;return {x,y}`);
       await penA('mouseMoved',ln.x,ln.y,{hover:true});
@@ -605,6 +605,40 @@ try {
     await t.click('#stageNow');
     check(await t.until('return stageNow.hidden') && await settled(t),'the phone returns with Naar nu');
     check(String(await frame('the tablet frame returns automatically'))===String(initial),'the initial intersection is restored');
+    // Keep a pen on the glass. The first phone must see a real stroke
+    // before lift, while the other can keep reading ahead until invited.
+    {
+      await key(t,'ArrowRight');
+      check(await t.until('return !stageNow.hidden') && await settled(t),'the second phone reads ahead again');
+      const line=await a.until(`const rows=[...stage.querySelectorAll('.ak-screen:not([hidden]) .ak-ly[data-unit]')];
+        for(const row of rows){
+          const unit=+row.dataset.unit;
+          if(!${JSON.stringify(initial)}.includes(unit)||${JSON.stringify(moved)}.includes(unit))continue;
+          const r=row.getBoundingClientRect(), x=r.left+8,y=r.top+r.height/2;
+          if(document.elementFromPoint(x,y)?.closest('.ak-page'))return {x,y,unit};
+        }`);
+      check(!!line,'the leader can draw on a line now missing from the second phone');
+      const {x,y,unit}=line;
+      await penA('mouseMoved',x,y,{hover:true});
+      await a.click('#penPal .sw');
+      await penA('mousePressed',x,y);
+      for(let i=1;i<=8;i++)await penA('mouseMoved',x+i*8,y+(i%2?3:-3));
+      const preview=await b.until(`const g=stage.querySelector('.ak-screen:not([hidden]) svg.ak-ink g[data-preview]');
+        return g?.textContent.includes('Lars')&&g.dataset.g.split(':')[1]`,3500);
+      check(!!preview,'the first phone sees a named live pen stroke before the pen lifts');
+      const count=()=>a.ev(`return (await (await fetch('/api/ink/${mid.id}')).json()).reduce((n,l)=>n+l.strokes.length,0)`);
+      check(await count()===2 && await t.ev('return !stageNow.hidden'),'preview is transient and never moves another reader');
+      await penA('mouseReleased',x+64,y);
+      await a.click('#penPal [data-a=look]');
+      check(await t.until(`return stageNow.hidden && !!stage.querySelector('.ak-screen:not([hidden]) [data-unit="${unit}"][data-ink-look]')`) && await settled(t),
+        'Kijk hier brings the second phone to the marked line in its own layout');
+      check(await b.until(`return !!stage.querySelector('path[data-id="${preview}"]')&&!stage.querySelector('g[data-preview]')`) && await count()===3,
+        'after lift exactly one saved line replaces the preview');
+      await penA('mouseMoved',x,y,{hover:true});
+      await a.click('#penPal [data-a=undo]');
+      check(await b.until(`return !stage.querySelector('path[data-id="${preview}"]')`) && await count()===2,'undo clears the saved stroke everywhere');
+      check(String(await frame('the cue restored the common frame'))===String(initial),'both phones still follow the leader');
+    }
     await a.size(1440,900);await t.size(1180,820);
     check(await t.until(`return stage.querySelector('.ak-screen:not([hidden]) .ak-chunk')?.dataset.last>0`),'the second phone rotates back to the wider tablet layout');
     // The phone leads (Overnemen, one menu tap): each turn moves one phone screen, the laptop and tablet mark the chunk it is on.
