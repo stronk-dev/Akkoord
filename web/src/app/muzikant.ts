@@ -14,7 +14,7 @@ import { guide, subLabel } from './guide.ts';
 
 import { $, api, app, bp, esc, modal, toast, nav, uid, may, homeOnly, musician, suggestedInstruments } from './core.ts';
 import { icon } from './icons.ts';
-import { showInst, instSelect, instValue, instStyle, wireInst, instOptions, OTHER } from './instpick.ts';
+import { storedInstrument, instSelect, instValue, instStyle, wireInst, instOptions, OTHER } from './instpick.ts';
 import { partWord } from '../music/instruments.ts';
 import { settingsReady } from './prefs.ts';
 import { roleIcon } from './roleicon.ts';
@@ -123,7 +123,7 @@ function css() {
 export function musicianCard(c: PublicCard, preview = false, page = false) {
   css();
   const lv = c.levels ?? {};
-  const chips = [...c.instruments.map(x => `<span>${esc(showInst(x))}${page ? '' : dots(lv[x]?.step ?? '')}</span>`), c.region_name ? `<span class="mkreg">${esc(c.region_name)}</span>` : ''].join('');
+  const chips = [...c.instruments.map(x => `<span>${esc(storedInstrument(x))}${page ? '' : dots(lv[x]?.step ?? '')}</span>`), c.region_name ? `<span class="mkreg">${esc(c.region_name)}</span>` : ''].join('');
   const levels = page ? c.instruments.filter(x => lv[x]) : [];
   const name = `<b class="mkn">${esc(c.name)}</b>`;
   const ask = !c.mine && !preview && !page && may('beheer') ? `<button type="button" class="sm" data-mk="inval" data-card="${c.id}" data-name="${esc(c.name)}">${icon('users')} ${tx('firstcard.ask')}</button>` : '';
@@ -131,7 +131,7 @@ export function musicianCard(c: PublicCard, preview = false, page = false) {
     : `<span class="av mkav" aria-hidden="true" style="--s:48px;--av:${avatarColor(-1000 - c.id)}">${esc(initials(c.name))}</span>`}
     <span class="grow">${preview || page || !c.id ? name : `<a class="mkname" href="/scene/muzikanten/${c.id}">${name}</a>`}${c.mine ? ` <span class="small">${tx('firstcard.me')}</span>` : ''}${playedHint(c.played_with)}
     ${chips ? `<span class="mkchips">${chips}</span>` : ''}
-    ${levels.length ? `<ul class="mklevels" aria-label="${esc(tx('firstcard.levels'))}">${levels.map(x => `<li><span>${esc(showInst(x))}</span>${dots(lv[x].step)}<span class="small">${esc(stepWord(lv[x].step))}${lv[x].line ? ` · ${esc(lv[x].line)}` : ''}</span></li>`).join('')}</ul>` : ''}
+    ${levels.length ? `<ul class="mklevels" aria-label="${esc(tx('firstcard.levels'))}">${levels.map(x => `<li><span>${esc(storedInstrument(x))}</span>${dots(lv[x].step)}<span class="small">${esc(stepWord(lv[x].step))}${lv[x].line ? ` · ${esc(lv[x].line)}` : ''}</span></li>`).join('')}</ul>` : ''}
     ${c.genres.length ? `<span class="small mkline">${esc(c.genres.join(', '))}</span>` : ''}
     ${c.availability ? `<span class="small mkline">${icon('calendar')} ${esc(c.availability)}</span>` : ''}${c.about ? `<span class="small mkline">${esc(c.about)}</span>` : ''}
     ${c.bands.length ? `<span class="small mkline">${tx('firstcard.plays')} ${c.bands.map(b => `<a href="/scene/bands/${b.id}">${esc(b.name)}</a>`).join(', ')}</span>` : ''}</span>${c.mine || preview || page ? '' : `<span class="acts">${ask}${coffeeButton(c.name, { card: c.id })}${followButton('card', c.id, !!c.followed, c.name)}${reportButton('card', c.id).replace('class="ctxi"', 'class="sm"')}</span>`}</div>`;
@@ -256,7 +256,7 @@ async function askInval(id: number, name: string, page?: Page) {
     : !evs.length ? `<p class="small" id="mpInvalNone">${tx('firstcard.noDate', { band: esc(iv.band) })}</p>`
     : `<div class="ivcard">
       <label>${tx('firstcard.when')}<select name="event">${evs.map(e => `<option value="${e.id}" data-day="${esc(e.day)}">${esc(e.kind === 'optreden' ? tx('firstsub.gig') : e.kind === 'repetitie' ? tx('firstsub.rehearsal') : e.kind)} · ${esc(longDay(e.day))}${e.start ? ` ${esc(e.start)}` : `, ${esc(e.part === 'middag' ? tx('firstsub.afternoon') : e.part === 'avond' ? tx('firstsub.evening') : e.part)}`}${e.place ? ` · ${esc(e.place)}` : ''}</option>`).join('')}</select></label>
-      <fieldset class="mklvedit"><legend>${tx('firstcard.which')}</legend><div class="ivchips" role="group">${chips.map(x => `<button type="button" class="ivchip" data-chip="${esc(x)}" aria-pressed="${picked.has(x)}">${esc(showInst(x))}</button>`).join('')}
+      <fieldset class="mklvedit"><legend>${tx('firstcard.which')}</legend><div class="ivchips" role="group">${chips.map(x => `<button type="button" class="ivchip" data-chip="${esc(x)}" aria-pressed="${picked.has(x)}">${esc(storedInstrument(x))}</button>`).join('')}
         <select data-more aria-label="${esc(tx('firstsub.other'))}"><option value="">${tx('firstsub.otherOption')}</option>${instOptions(iv.instruments.filter(x => !chips.includes(x)))}</select></div></fieldset>
       <label>${tx('firstsub.region')}<select name="region">${iv.regions.map(x => `<option value="${esc(x.id)}"${x.id === iv.region ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
       <label>${tx('firstsub.extra')} <span class="small">${tx('firstsub.optional')}</span><textarea name="note" rows="2" maxlength="200" placeholder="${esc(tx('firstsub.note'))}"></textarea></label>
@@ -374,11 +374,11 @@ export async function showCardEditor() {
     const offer = $('mkSuggest');
     offer.hidden = !remaining.length || insts.length >= 12;
     offer.innerHTML = `<span class="small">${tx('firstcard.fromProfile')}</span>${remaining.map(x =>
-      `<button type="button" class="sm" data-addinst="${esc(x)}">${icon('plus')} ${esc(showInst(x))}</button>`).join('')}`;
-    $('mkInsts').innerHTML = insts.map(x => `<span class="mkinst" role="listitem">${roleIcon(x)}${esc(showInst(x))}<button type="button" class="sm" data-rminst="${esc(x)}" aria-label="${esc(tx('firstcard.remove', { item: showInst(x) }))}">${icon('x')}</button></span>`).join('') || `<span class="small">${tx('firstcard.emptyInstruments')}</span>`;
-    $('mkLevels').innerHTML = insts.length ? `<legend>${tx('firstcard.levels')} <span class="small">${tx('firstcard.optional')}</span></legend>${insts.map(x => `<div class="mklvrow" data-lvinst="${esc(x)}"><b>${esc(showInst(x))}</b>
-      <select data-lv="step" aria-label="${esc(tx('firstcard.levelOf', { instrument: showInst(x) }))}"><option value="">${tx('firstcard.skip')}</option>${STEPS.map(([k, w]) => `<option value="${k}"${levels[x]?.step === k ? ' selected' : ''}>${esc(tx(w))}</option>`).join('')}</select>
-      <input data-lv="line" maxlength="60" aria-label="${esc(tx('firstcard.aboutInst', { instrument: showInst(x) }))}" placeholder="${esc(tx('firstcard.notesPh'))}" value="${esc(levels[x]?.line ?? '')}"${levels[x]?.step ? '' : ' hidden'}></div>`).join('')}` : '';
+      `<button type="button" class="sm" data-addinst="${esc(x)}">${icon('plus')} ${esc(storedInstrument(x))}</button>`).join('')}`;
+    $('mkInsts').innerHTML = insts.map(x => `<span class="mkinst" role="listitem">${roleIcon(x)}${esc(storedInstrument(x))}<button type="button" class="sm" data-rminst="${esc(x)}" aria-label="${esc(tx('firstcard.remove', { item: storedInstrument(x) }))}">${icon('x')}</button></span>`).join('') || `<span class="small">${tx('firstcard.emptyInstruments')}</span>`;
+    $('mkLevels').innerHTML = insts.length ? `<legend>${tx('firstcard.levels')} <span class="small">${tx('firstcard.optional')}</span></legend>${insts.map(x => `<div class="mklvrow" data-lvinst="${esc(x)}"><b>${esc(storedInstrument(x))}</b>
+      <select data-lv="step" aria-label="${esc(tx('firstcard.levelOf', { instrument: storedInstrument(x) }))}"><option value="">${tx('firstcard.skip')}</option>${STEPS.map(([k, w]) => `<option value="${k}"${levels[x]?.step === k ? ' selected' : ''}>${esc(tx(w))}</option>`).join('')}</select>
+      <input data-lv="line" maxlength="60" aria-label="${esc(tx('firstcard.aboutInst', { instrument: storedInstrument(x) }))}" placeholder="${esc(tx('firstcard.notesPh'))}" value="${esc(levels[x]?.line ?? '')}"${levels[x]?.step ? '' : ' hidden'}></div>`).join('')}` : '';
   };
   // Preview only the selected recording. The two sources have independent ids.
   const key = (x: OwnRec) => (x.upload ? 'o:' : 'd:') + x.id;

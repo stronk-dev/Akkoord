@@ -113,9 +113,13 @@ try {
   check(await a.until(`return document.querySelector('#ikTabs a.on')?.dataset.tab==='instellingen'&&!document.getElementById('ikTabs').offsetWidth&&document.getElementById('ikSet')?.dataset.at==='account'&&document.querySelector('.sgroup.sgat .sgback')?.offsetWidth>0&&document.scrollingElement.scrollWidth<=innerWidth+1`),'phone: no personal tab strip (U92); /ik/account opens the Account group with its own back');
   await a.go(song);
   check(await a.until(`const buttons=[...songButtons.querySelectorAll('button')].filter(e=>e.offsetWidth);
-    return buttons.length===4 && new Set(buttons.map(b=>Math.round(b.getBoundingClientRect().top))).size===1 &&
-      buttons.every(b=>b.getBoundingClientRect().right<=innerWidth && b.offsetHeight>=44)`),
-    'phone: the four song actions fit one row with full tap targets');
+    const rects=buttons.map(b=>b.getBoundingClientRect());
+    return ['sStage','pEdit','pLay','sPrint','sPractice','sTrain'].every(id=>buttons.some(b=>b.id===id)) &&
+      new Set(rects.map(r=>Math.round(r.top))).size===2 && rects.every((r,i)=>
+        r.left>=0 && r.right<=innerWidth && r.width>=44 && r.height>=44 &&
+        buttons[i].contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)))`),
+    '320px: all six song actions use two rows with reachable full-size targets',
+    await a.ev(`return [...songButtons.querySelectorAll('button')].filter(e=>e.offsetWidth).map(b=>[b.id,b.offsetWidth,b.offsetHeight,b.offsetTop])`));
   await a.size(1366,800);
   const scope=await call('POST','/api/songs',{body:'Title: Proef\nKey: C\n\n[A]\nC    G\n\n[B]\nF    C\n'},201);
   await a.go('/liedjes/'+scope.id);
