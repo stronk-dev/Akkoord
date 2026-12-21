@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync, symlinkSync, readdirSync, linkSync} from 'node:fs';
+import {renameSync, existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync, rmSync, symlinkSync, readdirSync, linkSync} from 'node:fs';
 import {installTarget,verifyCandidate} from './install.mjs';
 
 const hash=v=>createHash('sha256').update(v).digest('hex');
@@ -219,4 +219,53 @@ test('Compose uses only a preloaded pinned image and the existing volumes and va
   assert.equal((await installTarget(ref,compose,approve)).state,'current');
   assert.equal(readFileSync(join(root,'compose.yaml'),'utf8'),'services: {}');
   assert.equal(calls().split(' up ').length,2);
+});
+
+import {update} from './update.mjs';
+
+// A second invocation uses the on-disk plan and a fresh adapter. Exercise
+// operator verification, real staging logic and receipts as one operation.
+for (const mode of ['native','compose']) test('operator handover with '+mode+' and a disabled worker',async t=>{
+  const {root,ref,manifest,compose,payload,calls}=fixture(t);
+  const local=(path,data)=>writeFileSync(join(root,path),JSON.stringify(data),{mode:0o600});
+  mkdirSync(join(root,'releases'));
+  renameSync(ref.dir,join(root,'releases',tag));
+  local('desired.json',{tag,commit,pin:ref.pin,expires:Math.floor(Date.now()/1000)+3600});
+  local('installation.json',{installation:'isolated',targets:[
+    {id:'web',enabled:true,service:mode==='compose'?compose:app},
+    {id:'worker',enabled:true,service:machine},
+    {id:'spare',enabled:false,service:{...machine,host:'spare.invalid'}},
+  ]});
+  const unknown=join(root,'app','unknown');
+  writeFileSync(unknown,'keep');
+  const plan='e'.repeat(64);
+  const before='v2026.12.21';
+  const adapter=()=>{
+    const probe=target=>{
+      const container=target==='web'&&mode==='compose';
+      const role=target==='web'?app:machine;
+      const updated=container?existsSync(join(root,'image')):readFileSync(join(root,role.kind,'running'),'utf8')===payload(role.arch);
+      const digest=container?images.slim:'sha256:'+manifest.files['akkoord-linux-'+role.arch+'.tar.gz'];
+      return {enabled:true,reachable:true,schema:updated?3:2,tag:updated?tag:before,models:[],protocols:manifest.protocols,space:true,
+        recoverable:true,inventory:true,healthy:true,digest:updated?digest:'old'};
+    };
+    const bridge=(action,data)=>{
+      const state=action==='publish'?{plan,targets:data.targets.map(target=>({target,state:'pending'}))}:JSON.parse(readFileSync(join(root,'receipt')));
+      if(action==='reserve'||action==='confirm')return {ready:true,reservation:'private',switch_by:Math.floor(Date.now()/1000)+20};
+      if(action==='finish')Object.assign(state.targets.find(x=>x.target===data.results[0].target),data.results[0]);
+      local('receipt',state);
+      return state;
+    };
+    return {bridge,probe};
+  };
+  await update(root,'plan',[],adapter());
+  assert.doesNotMatch(calls(),/restart| up /);
+  await update(root,'offer',[],adapter());
+  assert.equal((await update(root,'run',[],adapter())).state,'complete');
+  const log=calls();
+  assert.equal((await update(root,'run',[],adapter())).state,'complete');
+  assert.equal(calls(),log);
+  assert.equal(readFileSync(unknown,'utf8'),'keep');
+  assert.equal(readFileSync(join(root,'machine','unit'),'utf8'),'operator override');
+  assert.equal((await update(root,'local',[],adapter())).targets[2].state,'disabled');
 });

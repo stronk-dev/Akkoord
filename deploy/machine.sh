@@ -48,6 +48,9 @@ devices=${DEVICES:-}
 stems=
 # shellcheck source=deploy/env.sh
 source deploy/env.sh
+if [[ -n ${AKKOORD_UPDATE_HOME:-} && $action == upgrade ]]; then
+  usage_error "Managed installation. Select the affected target with the update command, then resume the verified plan."
+fi
 GOARCH="${GOARCH:-amd64}"
 
 case "$action" in install|upgrade|plan|status|uninstall) ;; *) usage_error 'ACTION must be install, upgrade, plan, status or uninstall' ;; esac
