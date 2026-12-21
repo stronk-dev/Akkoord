@@ -126,7 +126,7 @@ test('golden: the chord size scales the grip strip, and the fit gives the text t
   assert.deepEqual(parseLayout('geen grepen · grepen 70%').layout, { chords: 70 });
   assert.equal(fmtLayout({ chords: 0, pages: 1 }), '1 pagina · akkoorden uit');
   assert.equal(gripScale({ chords: 0 }), 0);
-  assert.deepEqual(stepLayout({ chords: 50 }, 'chords', -1, { pages: 1, columns: 1 }), { chords: 0 }, 'below the smallest: off');
+  assert.deepEqual(stepLayout({ chords: 50 }, 'chords', -1, { pages: 1, columns: 1 }), { chords: 50 }, 'the diagram stepper stops at the minimum');
   assert.deepEqual(stepLayout({ chords: 0 }, 'chords', 1, { pages: 1, columns: 1 }), { chords: 50 });
   assert.deepEqual(stepLayout({ chords: 0 }, 'chords', -1, { pages: 1, columns: 1 }), { chords: 0 });
   assert.deepEqual(pickLayout({ pages: 2, columns: 1 }, 'pages', undefined), { columns: 1 });

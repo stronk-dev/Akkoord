@@ -22,7 +22,7 @@ try {
   await A.join(INV, 'Anna');
   const song = await A.ev(`return (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(SONG)}})})).json()`);
   check(song && song.id > 0, 'song created', song);
-  await A.ev(`localStorage.setItem('akkoord.songs.view', JSON.stringify({sheet:'paper',edit:true,prev:true,tab:'text',list:false}))`);
+  await A.ev(`localStorage.setItem('akkoord.songs.view', JSON.stringify({edit:true,prev:true,tab:'text',list:false}))`);
   await A.go(`/liedjes/${song.id}`);
   await A.until(`return document.getElementById('src').value.includes('Hello world') && document.querySelectorAll('#pages .ak-c').length===4`);
 
@@ -142,8 +142,8 @@ try {
   // Papier, Pagina: a short song grows to fill its page instead of sitting in the top-left corner.
   const short = await A.ev(`return await (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:'Titel: Kort\\n\\n[Couplet]\\nC         G\\nEen korte regel hier\\nAm        F\\nen nog een regel daar'})})).json()`);
   await A.go(`/liedjes/${short.id}`); await sleep(600);
-  await A.ev(`document.querySelector('.pctl [data-sv=paper]')?.click()`); await sleep(300);
-  await A.ev(`document.querySelector('.pctl [data-pf=page]')?.click()`); await sleep(400);
+  await A.click('#pLay'); await A.click('#pTabPaper'); await sleep(300);
+  await A.ev(`document.querySelector('#pFit [data-pf=page]')?.click()`); await sleep(400);
   const fill = await A.ev(`const p=document.querySelector('#pages .pw:not([hidden])').getBoundingClientRect();let mx=0;document.querySelectorAll('#pages .pw:not([hidden]) .ak-b').forEach(e=>{mx=Math.max(mx,e.getBoundingClientRect().right-p.left)});return {w:mx/p.width,info:document.getElementById('pInfo').textContent}`);
   check(fill.w > 0.6 && !/· 16pt/.test(fill.info), 'papier: a short song fills its page (no 16pt cap)', fill);
 

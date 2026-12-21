@@ -79,7 +79,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`.
-Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`, `lid-agenda-last`, `lid-chart`, `lid-mijn-partij-tik`, `lid-luister-youtube-telefoon`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
+Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`, `lid-agenda-last`, `lid-chart`, `lid-opmaak-letters`, `lid-mijn-partij-tik`, `lid-luister-youtube-telefoon`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
 `lid-stage-next`, `lid-stage-letters`, `lid-stage-donker`, `lid-stage-slot`,
 `lid-stage-key`, `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
@@ -2142,15 +2142,14 @@ On a phone, the default song player is one row. Play, source, Meer and close rem
 
 ## 4b2. Sheet view — Scherm and Papier (Dec 2026)
 
-*Bladopties* opens the display controls: Scherm or
-Papier, the stage layout and how pages fit the pane. Grip placement, text
-size and margins are in *Opmaak* (§4b4). *Tekenen* stays beside the disclosure. *Podium* opens
+*Opmaak* (`4b4) opens the display controls, the band's song layout
+and the paper preview. *Tekenen* lives in the song menu. *Podium* opens
 the full-screen stage.
 
 **Scherm** shares Auto, Pagina’s and Scrollen with the full-screen stage.
 Auto uses a continuous column on a tall screen or in a tall editor pane.
 A paged preview scales the stage screen into the pane so the page turns
-match. Opmaak → Scherm → Letters selects the stage size, Opmaak → Papier → Letters the print size.
+match. Opmaak → Dit scherm → Letters selects the stage size, Opmaak → Papier → Letters the print size.
 
 The stage measures one to three columns and reserves space for the controls.
 A row may wrap at word boundaries with its chord anchors. A tab staff has a
@@ -2171,22 +2170,12 @@ together. Neither layout rewrites the song text.
 
 ## 4b4. Opmaak: the sheet's settings in one panel (P56, 19 Dec 2026)
 
-Before P56 the knobs that shape a sheet sat in four places: the song's
-Opmaak panel (pages, columns, text, grip diagrams, for the band), Bladopties
-on the sheet (grip placement, A−/A+), Ik → Instellingen → Blad (grip
-placement, text size, pages, columns, tabs, paper, margins) and Podium
-(stage size). Margins and paper hid in Instellingen, far from the sheet they
-change, and nothing knew about a binder.
-
 **Journeys.**
-- **(a) A guitarist sets up a song for the tablet.** On the song page he
-  taps *Opmaak* (on a phone the layout icon beside ⋯ in the song's header,
-  J40). Its *Blad* tab holds the band's layout first: *Tekst +* makes the text
-  bigger for everyone (2 taps). Under it, *Scherm* is for himself: *Letters*
-  is his zoom here, *Rand* gives the sheet room from the tablet's edge (*Ruim*:
-  Opmaak → Ruim, 2 taps from the song at 1440 and at 390). Changing a
-  this-screen setting shows the screen layout, so he sees it change. *Scherm*
-  stays on this tablet; his phone keeps its own.
+- **(a) A guitarist sets up a song for the tablet.** *Opmaak* always
+  starts on *Dit scherm*. One more tap on *Letters +* enlarges the sheet
+  here. *Rand → Ruim* gives it room from the tablet's edge. The phone
+  keeps its own settings. For larger diagrams across the band, the
+  guitarist opens *Voor de band*, tries *Diagrammen +* and taps *Bewaren*.
 - **(b) The band leader prints the set for the binder.** In the setlist,
   *Meer* (phone: ⋯) → *Afdrukken* opens *Setlijst afdrukken* with the Papier
   rows: he picks *4 gaten* and *Dubbelzijdig* and taps *Afdrukken* (5 taps
@@ -2196,40 +2185,33 @@ change, and nothing knew about a binder.
   new sheet (a blank back where needed), so a song can be moved in the
   binder. Single-sided, the holes are always left. The running order prints
   first, unless *Setlijst* is off.
-- **(c) Someone prints one song single-sided.** *Liedacties* (phone: ⋯) →
-  *Afdrukken* (2 taps) prints with their Papier settings; *Opmaak → Papier*
-  shows the same page with the holes drawn in the preview and has its own
-  *Afdrukken*.
+- **(c) Someone prints one song single-sided.** *Afdrukken* is in the
+  desktop row and the phone menu. *Opmaak → Papier* shows the preview
+  with the holes drawn in the margin and has its own *Afdrukken*.
 
-**One panel, three scopes.** *Opmaak* opens one panel, each scope saying
-for whom it is. The names stay: members just learned *Opmaak* and
-*Bladopties*, so only the inside changes. Since J40 (20 Dec 2026) Liedje and
-Scherm share the first tab, *Blad*, one under the other with their own
-heading: the sheet's settings that are not about paper are on the panel that
-opens, without a tab between (a tab for Scherm made the margin and Solonoten
-a fifth tap from Liedjes). *Papier* keeps its own tab, because it switches
-the preview to paper.
+**One panel, three tabs.** Ik → Instellingen links to the song.
 
-| Scope | For whom, where | Knobs |
+| Tab | Scope | Controls |
 |---|---|---|
-| Liedje (tab Blad) | the band, saved in the song's `Opmaak:` line (a revision): every screen, Podium, paper, setlists | pages on paper, columns, text, grip diagrams |
-| Scherm (tab Blad, under Liedje) | this device only: the sheet here and Podium | Letters (stage size), Rand (8, 18 or 36 px), and for me everywhere: Grepen (Boven, Per sectie, Geen), Tabs and Solonoten (only a solo's tab, DESIGN §4 *Solos*) |
-| Papier (tab Papier) | me, on all my devices: printing a song and a setlist | Formaat (A4, Letter), Letters (text size), Hoogstens (pages per song unless the song sets its own), Marges, Map (geen gaten, 2 gaten, 4 gaten, 23 ringen), Enkel- of dubbelzijdig, Onderaan (page number, the title from page 2), Setlijst (the running order first) |
+| Dit scherm | This device, applied immediately | Letters, Indeling, Rand, Grepen, Tabs, Solonoten, Mijn partij when needed, Andere partijen and the pane buttons |
+| Voor de band | One song, saved in the `Opmaak:` line as a revision | Pages on paper, columns, text and diagram size |
+| Papier | Personal print settings on the account | Preview fit, default page limit and columns, paper, margins, holes, duplex, footer, set index and printing |
 
-Opening *Papier* switches the preview to paper; back on *Blad*, or changing
-*Letters* or *Rand*, switches it to the screen, so every knob changes what
-is on screen. *Bladopties* keeps only
-how you look at the sheet now: Scherm or Papier, Auto/Pagina's/Scrollen,
-and Pagina/Alles/Breedte. Ik → Instellingen keeps one row, *Blad en
-afdrukken*, that says where these went and leads to Liedjes; the search
-finds it by marges, papier, gaten, dubbelzijdig and the rest.
+The diagram stepper stops at 50%. Grepen → Geen on Dit scherm hides
+diagrams. A song that already says `akkoorden uit` keeps that setting until
+someone changes its diagram size or resets the song layout. The preview
+fit itself is local. Switching from Papier or closing the panel brings
+back the screen layout. On a phone the panel uses 45% of the viewport
+when space allows. The song above scrolls at reading width on both
+Dit scherm and Voor de band, even when the member usually turns pages.
+On larger screens the panel sits beside or above the song.
 
 **Solonoten (K81).** The moment: a singer or rhythm guitarist on stage, both
 hands on the instrument or the microphone, eyes on the sheet for words and
 changes. A lead part's solo tab is clutter to them; the riff they play
 themselves is not. So this is a choice made once, at home or at rehearsal,
 never on stage: Opmaak → *Solonoten: Verbergen*, next to *Tabs*. It
-follows the account like *Tabs* and *Grepen* and applies to every song on
+stays on this device like *Tabs* and *Grepen* and applies to every song on
 the sheet, Podium and the member's own paper and setlist prints. Only the
 staves of a solo go (DESIGN §4 *Solos*: a `[Solo]` section, or under a
 `Solo:` line); the header (marked *solonoten verborgen*), its chords, bars

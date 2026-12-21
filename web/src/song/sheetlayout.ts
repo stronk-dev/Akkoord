@@ -110,9 +110,10 @@ export function stepLayout(l: SheetLayout, what: 'pages' | 'text' | 'chords' | '
   else if (what === 'columns') next.columns = clamp('columns', (l.columns ?? shown.columns) + d);
   else if (what === 'text') next.text = clamp('text', (l.text ?? 100) + 10 * d);
   else {
-    // The diagrams step by 10% down to the smallest size, then off; up from off starts at the smallest.
-    const c = l.chords ?? 100, min = LIMITS.chords[0];
-    next.chords = c === GRIPS_OFF ? (d > 0 ? min : GRIPS_OFF) : c + 10 * d < min ? GRIPS_OFF : clamp('chords', c + 10 * d);
+    // Preserve a legacy "akkoorden uit" until the musician sizes it up.
+    // The editor only changes size. Visibility belongs to Grepen on this device.
+    const c = l.chords ?? 100;
+    next.chords = c === GRIPS_OFF && d <= 0 ? GRIPS_OFF : clamp('chords', c + 10 * d);
   }
   if (next.text === 100) delete next.text;
   if (next.chords === 100) delete next.chords;
