@@ -3250,7 +3250,7 @@
   "venue.stale": "Termin geändert. Aktuelle Angaben prüfen.",
   "venue.retry": "Speichern fehlgeschlagen. Angaben prüfen und erneut versuchen.",
   "venue.cost": "Raum bezahlt? Kosten eintragen",
-  "venue.paid": "Kosten bereits erfasst. Unter Abschluss prüfen.",
+  "venue.paid": "Kosten bereits erfasst. Unter „Abschließen“ prüfen.",
   "venue.pending": "Antwort ausstehend",
   "venue.confirmed": "Bestätigt",
   "venue.details": "Zentrum · pro Probe. Zugang und Verfügbarkeit erfragen.",

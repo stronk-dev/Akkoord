@@ -3297,7 +3297,7 @@
   "venue.stale": "Répétition modifiée. Vérifiez les informations à jour.",
   "venue.retry": "Échec de l’enregistrement. Vérifiez les détails et réessayez.",
   "venue.cost": "Salle payée ? Saisir la dépense",
-  "venue.paid": "Dépense déjà saisie. Vérifiez le bilan.",
+  "venue.paid": "Dépense déjà saisie. Vérifiez dans « Finaliser ».",
   "venue.pending": "En attente de réponse",
   "venue.confirmed": "Confirmé",
   "venue.details": "Centre · par répétition. Vérifiez l’accès et la disponibilité.",
