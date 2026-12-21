@@ -133,6 +133,11 @@ try {
   check(await A.ev(`return [...document.querySelectorAll('#rMain button.lad-step')].every(b=>b.disabled)`), 'below a release the steps wait until it is withdrawn');
   const rel = (await A.ev(req('GET', '/api/band/releases'))).j?.releases?.[0];
   check(rel?.title === 'Lantaarn (live)' && rel.cover === 'image' && rel.audience === 'aanhang', 'stored: title, image cover, aanhang', rel);
+  const sourceAccess = async label => {
+    const r = (await A.ev(req('GET', `/api/recordings/${take.id}`))).j;
+    check(r && !r.aanhang && !r.hub && !r.band_page, label + ' keeps the take band-only', {aanhang:r?.aanhang,hub:r?.hub,band_page:r?.band_page});
+  };
+  await sourceAccess('immediate release');
   const page = `/scene/bands/1/r/${rel?.id}`;
 
   check(await A.until(`return document.querySelector('#relShare[open]')?.textContent.includes('cover')&&!document.querySelector('#relEmbed')&&!!document.querySelector('#relSecret')`),'a cover can have a private preview but no public embed');
