@@ -3,6 +3,7 @@
 import { expand } from './nowplaying.ts';
 import { playQueue, type QItem } from './recplayer.ts';
 import { api, bp, copy, esc, toast } from './core.ts';
+import { previewLinks } from './releasesecret.ts';
 import { qrSvg } from './qr.ts';
 import { icon } from './icons.ts';
 import type { Release } from './releases.ts';
@@ -87,13 +88,16 @@ export function shareRelease(x: Release) {
     <button type="button" data-copy="${esc(url)}">${icon('link')} Link kopiëren</button>`;
   d.innerHTML = `<form method="dialog"><h2 id="relShareTitle">${esc(x.title)} delen</h2>
     ${navigator.share ? '<button type="button" class="pri" data-share-native>Delen…</button>' : ''}
-    ${outside ? link(outside,'Openbare link') : `<p class="small">${x.cover_only ? 'Dit is een cover. De uitgave blijft binnen Akkoord en heeft geen openbare link.' : 'Deze uitgave is alleen te horen binnen Akkoord.'}</p>`}
+    ${outside ? link(outside,'Openbare link') : `<p class="small">${x.cover_only ? 'Dit is een cover. Er is geen openbare link of insluitcode.' : 'Deze uitgave heeft geen openbare link.'}</p>`}
     ${link(inside, 'Link voor ingelogde luisteraars met toegang')}
     ${outside ? `<details id="relEmbed"><summary>Speler insluiten</summary><textarea readonly rows="4" aria-label="Insluitcode">${esc(embedCode(x))}</textarea>
       <button type="button" data-copy="${esc(embedCode(x))}">Code kopiëren</button></details>` : ''}
     ${qr ? `<details id="relQR"><summary>QR-code${outside ? '' : ' voor ingelogde luisteraars'}</summary>${qr}</details>` : ''}
-    <div class="dlga"><button>Sluiten</button></div></form>`;
+    ${x.mine && x.state!=='withdrawn' && !x.hidden && !x.take_gone ? '<section id="relSecret" style="min-width:0">Geheime links laden…</section>' : ''}
+    <div class="dlga"><button formnovalidate>Sluiten</button></div></form>`;
   document.body.append(d);
+  const preview=d.querySelector<HTMLElement>('#relSecret');
+  if (preview) void previewLinks(preview,x);
   d.onclick = async e => {
     const b = (e.target as Element).closest<HTMLElement>('button');
     if (!b) return;

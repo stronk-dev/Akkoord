@@ -1009,6 +1009,8 @@ export const JOURNEYS = c => {
       steps: [nav('band'), tap('[data-tab=bandpagina]')], goal: '#overdeband [data-bp=edit]' }),
     J('leider-bandphoto', 'leider', 'rare', 'desk', 'Put our group photo on the band page', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Bandpagina → the pencil on the page itself', now: 'no band photo (only a logo)', act: true,
       steps: [nav('band'), tap('[data-tab=bandpagina]'), tap('#overdeband [data-bp=edit][data-blk=hero]')], goal: '[data-bp=photo]' }),
+    J('leider-geheime-link', 'leider', 'monthly', 'phone', 'Make a private preview link from a release', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:4, act:true, home:'Uitgave → Delen → Geheime link maken → Kopiëren',
+      start:`/scene/bands/1/r/${c.secretID}`, steps:[tap('[data-rel-share]'),tap('#relSecret [data-secret-create]')],goal:'#relSecret [data-secret-copy]' }),
     J('leider-release', 'leider', 'rare', 'desk', 'Release a take to the public', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Opnames → take → Wie hoort dit? → Uitgebracht (U56 #7)', act: true,
       steps: [...songTakes(), takePage], goal: '[data-step=release]' }),
     J('leider-audience', 'leider', 'monthly', 'desk', 'Listen to a take, then decide who may hear it', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Opnames → take: waveform first, then Wie hoort dit? (U56 #7)', act: true,
@@ -1415,6 +1417,8 @@ export const JOURNEYS = c => {
       start: '/avond', steps: [tap('[data-q=delete]')], goal: '[data-q=delyes]' }),
 
     // ---------------- signed-out visitor ----------------
+    J('vis-geheime-link','bezoeker','rare','desk','Listen to a private preview without an account',{moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:6,act:true,home:'Geheime link → afspelen',
+      start:c.secretPath,steps:[],goal:'audio[controls][preload=none]' }),
     J('vis-gig', 'bezoeker', 'rare', 'phone', "When does the band play next? (from the poster's QR)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 6, home: '/p/{slug}',
       start: `/p/${c.slug}`, steps: [], goal: '#gigs li.show' }),
     J('vis-ics', 'bezoeker', 'rare', 'phone', "Put the band's gigs in my calendar", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 6, home: '/p/{slug} → agenda (.ics)', act: true,

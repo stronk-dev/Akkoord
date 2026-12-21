@@ -99,8 +99,9 @@ type Config struct {
 	Access        string           `json:"access"`
 	BandsPerWeek  int              `json:"bands_per_week"`
 	PowBits       int              `json:"pow_bits"`
-	Push          bool             `json:"push"`           // Web Push on (push.go); off: only notifications in an open tab
-	PublicAgenda  bool             `json:"public_agenda"`  // the public agenda /uitagenda and its feeds (publicagenda.go)
+	Push          bool             `json:"push"`          // Web Push on (push.go); off: only notifications in an open tab
+	PublicAgenda  bool             `json:"public_agenda"` // the public agenda /uitagenda and its feeds (publicagenda.go)
+	SecretCaps    SecretCaps       `json:"secret_caps"`
 	ReleaseCovers bool             `json:"release_covers"` // covers may reach beyond the band's aanhang (releases.go)
 	DefaultPlan   string           `json:"default_plan"`   // the plan new bands get (plans.go)
 	GraceDays     int              `json:"plan_grace_days"`
@@ -110,7 +111,7 @@ type Config struct {
 }
 
 func (s *Store) Config(ctx context.Context) Config {
-	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx), PublicAgenda: !s.PublicAgendaOff(ctx), ReleaseCovers: s.ReleaseCoversOn(ctx),
+	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx), PublicAgenda: !s.PublicAgendaOff(ctx), ReleaseCovers: s.ReleaseCoversOn(ctx), SecretCaps: s.SecretCaps(ctx),
 		DefaultPlan: s.DefaultPlan(ctx), GraceDays: s.PlanGraceDays(ctx), InactiveMonths: s.InactiveMonths(ctx)}
 	for _, p := range Pauses {
 		on, msg := s.switchOn(ctx, p)

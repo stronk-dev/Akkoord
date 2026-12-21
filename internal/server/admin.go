@@ -55,6 +55,7 @@ import (
 //	POST   /api/account/admin-offer  {accept}  the first lid of a fresh server, once
 
 var adminRoutes = []string{
+	"PUT /api/admin/secret-links",
 	"GET /api/admin/catalogue", "PUT /api/admin/catalogue", "POST /api/admin/catalogue/refresh",
 	"POST /api/admin/catalogue/location", "POST /api/admin/catalogue/check", "POST /api/admin/catalogue/remove-local", "POST /api/admin/catalogue/retry", // cataloguework.go
 	"GET /api/admin/song-lookup", "PUT /api/admin/song-lookup", "POST /api/admin/network-check", // netcheck.go
@@ -125,8 +126,9 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		// Data rights and operator pages (datarights.go).
 		"GET /api/admin/problems": s.adminProblems, "PUT /api/admin/problems/{id}": s.adminProblem,
 		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
-		"PUT /api/admin/push":           s.adminPush,          // browser notifications (push.go)
-		"PUT /api/admin/public-agenda":  s.adminPublicAgenda,  // the public agenda (publicagenda.go)
+		"PUT /api/admin/push":           s.adminPush,         // browser notifications (push.go)
+		"PUT /api/admin/public-agenda":  s.adminPublicAgenda, // the public agenda (publicagenda.go)
+		"PUT /api/admin/secret-links":   s.adminSecretCaps,
 		"PUT /api/admin/release-covers": s.adminReleaseCovers, // Covers uitbrengen binnen de server (releases.go)
 		// Enrolled machines (machines.go).
 		"GET /api/admin/machines": s.adminMachines, "GET /api/admin/machines/overview": s.adminMachinesOverview, "POST /api/admin/machines/codes": s.adminMachineCode, "POST /api/admin/machines/{id}/revoke": s.adminRevokeMachine,

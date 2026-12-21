@@ -310,7 +310,7 @@ async function best(p, j, vp, from, tag) {
 }
 
 async function arrive(p, j, vp, from, tag, all) {
-  const out = { from, steps: [], taps: 0, momentTaps: 0, ok: false };
+  const out = { from:from.startsWith('/geheim/')?'/geheim/…':from, steps: [], taps: 0, momentTaps: 0, ok: false };
   try {
     await p.size(vp[0], vp[1]);
     if (j.darkTheme) await p.send('Emulation.setEmulatedMedia', { features:[{name:'prefers-color-scheme', value:'dark'}] });
@@ -335,7 +335,7 @@ async function arrive(p, j, vp, from, tag, all) {
         out.momentTaps += (j.act ? 1 : 0);
       }
     }
-    out.url = await p.ev('return location.pathname+location.search');
+    out.url = from.startsWith('/geheim/') ? '/geheim/…' : await p.ev('return location.pathname+location.search');
     const pres = await inPage(p, `return {h:hscroll(),text:sample(),title:document.title,h1:(document.querySelector('.view.active h1,.view.active h2,main h1,h1')?.textContent||'').trim().slice(0,80),inViewTaps:[...document.querySelectorAll(CLICKABLE)].filter(e=>shown(e)&&inView(e)).length}`).catch(() => ({}));
     out.hscroll = pres.h; out.title = pres.title; out.heading = pres.h1; out.onScreen = pres.text; out.words = (pres.text || '').split(/\s+/).filter(Boolean).length; out.tappable = pres.inViewTaps;
     out.hidden = out.steps.some(s => ['menu', 'details', 'select'].includes(s.where) && s.taps);
@@ -707,9 +707,12 @@ async function fixture() {
   // A published take of Zomerregen (the take page's own journeys, U90).
   const takeRec = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen);
   const take = takeRec?.id ?? 0;
-  if (!ONLY.length || ONLY.includes('lid-delen-insta')) {
+  let secretPath='', secretID=0;
+  if (!ONLY.length || ['lid-delen-insta','leider-geheime-link','vis-geheime-link'].some(id=>ONLY.includes(id))) {
     const second = (await must(S, 'GET', '/api/recordings')).find(r => r.take && r.song === demo.ids.lantaarn);
-    await must(S, 'POST', '/api/band/releases', { recording: second.id, audience: 'public', own_work: true, rights: true, title: 'Lantaarn' });
+    const own=await must(S, 'POST', '/api/band/releases', { recording: second.id, audience: 'public', own_work: true, rights: true, title: 'Lantaarn' });
+    secretID=own.id;
+    if (!ONLY.length || ONLY.includes('vis-geheime-link')) secretPath=(await must(S,'POST','/api/band/releases/secret-links/'+secretID,{})).path;
   }
   // K27: "that take from October": the month of the fixture's take, as a member would type it.
   const takeMonth = takeRec?.day ? ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'][+takeRec.day.slice(5, 7) - 1] : '';
@@ -763,7 +766,7 @@ async function fixture() {
   // Straks leads Vandaag. The journeys marked gigDay run on that day, after all others.
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
-  return { demo, slug, listeningRelease, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh, waitingPhone };
+  return { demo, slug, secretID, secretPath, listeningRelease, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh, waitingPhone };
 }
 
 // ---------------------------------------------------------------------------
