@@ -211,3 +211,70 @@ func TestUpdateAdmissionRace(t *testing.T) {
 		t.Fatalf("granted %t, admission %v", granted, err)
 	}
 }
+
+func TestUpdateSwitchDeadline(t *testing.T) {
+	ctx := t.Context()
+	s, _, _ := jobFixture(t)
+	now := time.Date(2031, 4, 1, 1, 20, 0, 0, time.UTC)
+	s.Now = func() time.Time { return now }
+	c := UpdateCommand{UpdateOffer: UpdateOffer{Tag: "v2031.04.01", Installation: "k", Commit: strings.Repeat("0", 40), Manifest: strings.Repeat("a", 64), Artifact: strings.Repeat("b", 64), Targets: []string{"app"}, Expires: now.Add(4 * time.Minute).Unix()}}
+	invoke := func(action string) any {
+		t.Helper()
+		c.Action = action
+		if err := s.UpdatePulse(ctx, func() string { return "" }); err != nil {
+			t.Fatal(err)
+		}
+		v, err := s.Update(ctx, CLI, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	c.Plan = invoke("publish").(UpdateStatus).Plan
+	invoke("approve")
+	c.Target = "app"
+	reserve := func() {
+		t.Helper()
+		g := invoke("reserve").(UpdateGrant)
+		if !g.Ready || g.SwitchBy != 0 {
+			t.Fatal("reservation is not a switch", g)
+		}
+		c.Reservation = g.Reservation
+	}
+	deny := func(reason string) {
+		t.Helper()
+		g := invoke("confirm").(UpdateGrant)
+		if g.Ready || g.SwitchBy != 0 || g.Reason != reason {
+			t.Fatalf("expected %s, got %+v", reason, g)
+		}
+	}
+	reserve()
+	now = now.Add(-time.Second)
+	deny("unknown")
+	now = now.Add(time.Second)
+	deny("busy")
+	reserve()
+	now = now.Add(90 * time.Second)
+	deny("busy")
+	now = time.Unix(c.Expires-30, 0)
+	reserve()
+	now = now.Add(11 * time.Second)
+	deny("expired")
+	c.Expires = now.Add(time.Minute).Unix()
+	c.Plan = invoke("publish").(UpdateStatus).Plan
+	invoke("approve")
+	reserve()
+	now = now.Add(40 * time.Second)
+	g := invoke("confirm").(UpdateGrant)
+	if !g.Ready || g.SwitchBy != now.Unix()+20 || g.SwitchBy != c.Expires {
+		t.Fatal("wrong deadline", g)
+	}
+	now = time.Unix(g.SwitchBy-1, 0)
+	if err := s.AdmitActivity(ctx, "recording"); !errors.Is(err, ErrUpdateBusy) {
+		t.Fatal("premature admission", err)
+	}
+	now = now.Add(time.Second)
+	if err := s.AdmitActivity(ctx, "recording"); err != nil {
+		t.Fatal("expired gate blocked a recording", err)
+	}
+}

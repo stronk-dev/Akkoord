@@ -114,7 +114,7 @@ func (s *Store) AdmitActivity(ctx context.Context, reason string) error {
 		return err
 	}
 	now := s.clock()
-	if u.Confirmed > 0 && now < u.Confirmed+20 {
+	if u.Confirmed > 0 && now < u.Confirmed+switchSeconds {
 		return ErrUpdateBusy
 	}
 	if u.Offer.Expires <= now {
@@ -146,7 +146,7 @@ func (s *Store) AdmitActivity(ctx context.Context, reason string) error {
 func updateDraining(ctx context.Context, tx *sql.Tx, now int64) (bool, error) {
 	u, err := readUpdate(ctx, tx)
 
-	return u.Token != "" && (u.Confirmed == 0 && u.Reserved+90 > now || u.Confirmed > 0 && u.Confirmed+20 > now), err
+	return u.Token != "" && (u.Confirmed == 0 && u.Reserved+reserveSeconds > now || u.Confirmed > 0 && u.Confirmed+switchSeconds > now), err
 }
 
 // Removing an admin grant also removes the local designation. Re-granting

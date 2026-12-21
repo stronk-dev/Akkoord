@@ -19,7 +19,12 @@ import (
 	"unicode/utf8"
 )
 
-const updateKey = "installation_update"
+const (
+	updateKey      = "installation_update"
+	switchSeconds  = 20 // single target, deadline exclusive
+	reserveSeconds = 90
+	receiptSeconds = 15 * 60
+)
 
 var ErrUpdateRequest = errors.New("invalid update request")
 var ErrUpdateBusy = errors.New("update in progress")
@@ -82,6 +87,8 @@ type UpdateStatus struct {
 }
 
 type UpdateGrant struct {
+	// Unix seconds, only on the final permission, never on a reservation.
+	SwitchBy    int64    `json:"switch_by,omitempty"`
 	Ready       bool     `json:"ready"`
 	Reason      string   `json:"reason,omitempty"`
 	Reservation string   `json:"reservation,omitempty"`
@@ -190,13 +197,13 @@ func (u *updateState) target(id string) *UpdateResult {
 	return nil
 }
 func (u *updateState) expire(now int64) {
-	if u.Confirmed != 0 && now >= u.Confirmed+900 {
+	if u.Confirmed != 0 && now >= u.Confirmed+receiptSeconds {
 		// A lost receipt may mean a successful switch. Never retry by timer.
 		if r := u.target(u.Target); r != nil {
 			r.State = "failed"
 		}
 		u.clear()
-	} else if u.Confirmed == 0 && now >= u.Reserved+90 {
+	} else if u.Confirmed == 0 && now >= u.Reserved+reserveSeconds {
 		u.clear()
 	}
 }
@@ -234,7 +241,7 @@ func (u *updateState) reason(ctx context.Context, q queryer, now int64, approved
 		}
 		return "complete"
 	}
-	if now >= u.Offer.Expires {
+	if now+switchSeconds > u.Offer.Expires {
 		return "expired"
 	}
 	if u.Policy.Hold {
@@ -248,7 +255,7 @@ func (u *updateState) reason(ctx context.Context, q queryer, now int64, approved
 		return "unknown"
 	}
 	local := time.Unix(now, 0).In(loc)
-	if !u.Policy.open(local) || !u.Policy.open(local.Add(20*time.Second)) {
+	if !u.Policy.open(local) || !u.Policy.open(local.Add(switchSeconds*time.Second)) {
 		return "window"
 	}
 	return updateActivity(ctx, q, local, u.Plan)
@@ -300,12 +307,18 @@ func (s *Store) Update(ctx context.Context, a Actor, c UpdateCommand) (any, erro
 			g.Reason = "busy"
 			return g, nil
 		}
+		backwards := now < u.Reserved
 		if c.Action == "confirm" {
 			u.clear()
 		}
 		v, err := u.status(ctx, tx, a, now)
 		if err != nil {
 			return nil, err
+		}
+		if backwards {
+			// A new heartbeat could already reflect the adjusted clock. Retire
+			// the old ticket even if the operator immediately restores the time.
+			v.Reason = "unknown"
 		}
 		if v.Reason != "" {
 			g.Reason = v.Reason
@@ -320,6 +333,7 @@ func (s *Store) Update(ctx context.Context, a Actor, c UpdateCommand) (any, erro
 		u.Target, u.Reserved, u.Token = c.Target, now, rand.Text()
 		if c.Action == "confirm" {
 			u.Confirmed, u.Token = now, c.Reservation
+			g.SwitchBy = now + switchSeconds
 		}
 		if err = s.saveUpdate(ctx, tx, a, &u, c.Action); err != nil {
 			return nil, err
