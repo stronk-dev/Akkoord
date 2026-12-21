@@ -70,6 +70,13 @@ try{
     for(const [p,role] of [[host,'host'],[mod,'moderator'],[viewer,'viewer']]){
       await front(p);
       check(await fits(p),w+' '+role+' chat wraps without horizontal scrolling and composer has a full touch target');
+      if(p===host&&w===390){
+        const row=await p.ev(`const keys=document.querySelector('.bc-air .bc-keys'),stop=keys.querySelector('[data-stop]');
+          const grid=keys.getBoundingClientRect(),r=stop.getBoundingClientRect();
+          return {buttons:[...keys.children].filter(b=>b.offsetWidth).length,width:r.width,available:grid.width,
+            hit:stop.contains(document.elementFromPoint(r.left+r.width*.75,r.top+r.height/2))}`);
+        check(row.buttons===3&&row.width>=row.available-1&&row.hit,'390: with three visible controls, Stoppen fills the last row and accepts a tap on its right half',row);
+      }
       if(process.env.E2E_SHOTS)await p.shot(`${process.env.E2E_SHOTS}/livechat-${role}-${w}.png`);
     }
     await moderate(viewer,help,'report');
