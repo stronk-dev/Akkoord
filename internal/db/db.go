@@ -356,6 +356,17 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_crew_seats.sql") {
+		// Crew helpers gain a second, mutually exclusive owner. Existing
+		// rows and the helper id sequence stay intact.
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"crew_helpers", `member_id INTEGER NOT NULL REFERENCES`, `member_id INTEGER REFERENCES`},
+			{"crew_helpers", `'pending','confirmed','declined')`, `'pending','confirmed','declined','asked')`},
+			{"scene_notices", `'live', 'spotify')`, `'live', 'spotify', 'crew')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_spotify_slots.sql") {
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"scene_notices", `'release_comment', 'live')`, `'release_comment', 'live', 'spotify')`},

@@ -503,6 +503,9 @@ func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pingLinkedBands(r)
+	if e.Kind == "optreden" && e.State == "bevestigd" {
+		s.pingCrewDates(r)
+	}
 	writeJSON(w, http.StatusCreated, e)
 }
 
@@ -550,6 +553,9 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 		if social {
 			s.sceneChanged(r, before, false)
 		}
+		if (old.Kind == "optreden" && old.State == "bevestigd") || (cur.Kind == "optreden" && cur.State == "bevestigd") {
+			s.pingCrewDates(r)
+		}
 		if old.Day != cur.Day || old.Part != cur.Part || old.Start != cur.Start || old.Place != cur.Place {
 			s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "moved")) // the band's bell (and push)
 			if old.Kind == "optreden" && old.State == "bevestigd" {
@@ -557,7 +563,7 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 				// notice in the same transaction that changed the appointment.
 				ids, err := crewIDs(r.Context(), s.st.DB, `SELECT DISTINCT h.member_id
                     FROM crew_jobs j JOIN crew_active h ON h.job_id=j.id
-                    WHERE j.workspace_id=? AND j.event_id=? AND h.state IN ('pending','confirmed')`, member(r).Workspace.ID, id)
+                    WHERE j.workspace_id=? AND j.event_id=? AND h.member_id IS NOT NULL AND h.state IN ('pending','confirmed')`, member(r).Workspace.ID, id)
 				if err == nil && len(ids) > 0 {
 					s.hub.publishMembers(ids, liveEvent{Type: "changed", Topic: "crew", Client: clientID(r)})
 					s.pingNotices(r, ids)
@@ -610,6 +616,9 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 	default:
 		if social {
 			s.sceneChanged(r, before, false)
+		}
+		if old.Kind == "optreden" && (old.State == "bevestigd" || req.State == "bevestigd") {
+			s.pingCrewDates(r)
 		}
 		if req.State == "geschrapt" {
 			s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "cancelled"))
@@ -811,6 +820,9 @@ func (s *server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 		}
 		eventErr(w, err)
 		return
+	}
+	if old.Kind == "optreden" && old.State == "bevestigd" {
+		s.pingCrewDates(r)
 	}
 	old.ID = 0 // gone: the notice keeps its day and kind
 	s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "cancelled"))

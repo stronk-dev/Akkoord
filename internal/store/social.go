@@ -1125,7 +1125,16 @@ func (s *Store) HostAccounts(ctx context.Context, ws int64) []int64 {
 // live and not hidden: a withdrawn release is never announced (nor pushed or
 // mailed, which read this list). An operator notice (opsnotices.go) only
 // while the person is still an admin.
-const sceneNoticeShown = `(n.kind!='reply' OR n.what NOT IN ('first-post','unanswered') OR ` + firstPostVisible + `)
+const sceneNoticeShown = `(n.kind <> 'crew' OR EXISTS (
+ SELECT 1 FROM crew_visible_seats cs WHERE cs.id=n.crew_seat AND cs.state='active' AND cs.account_id=n.account_id
+ AND (n.what IN ('ended','accepted') OR EXISTS (
+   SELECT 1 FROM crew_active ah JOIN crew_jobs cj ON cj.id=ah.job_id
+   JOIN events ce ON ce.id=cj.event_id AND ce.workspace_id=cs.workspace_id
+   WHERE ah.id=n.crew_helper AND ah.seat_id=cs.id AND ce.kind='optreden' AND ce.state='bevestigd'
+   AND unixepoch(ce.day,'+1 day','+12 hours','utc')>unixepoch()
+   AND (n.what=ah.state||':'||cj.id OR (ah.state='confirmed' AND n.what='changed:'||cj.id)
+      OR (ah.state<>'declined' AND n.what='moved:'||cj.id))))))
+    AND (n.kind!='reply' OR n.what NOT IN ('first-post','unanswered') OR ` + firstPostVisible + `)
     AND (n.kind <> 'event' OR n.what <> 'announced' OR EXISTS (
     SELECT 1 FROM events e JOIN social_events se ON se.event_id=e.id
     WHERE e.id=n.event_id AND e.state='bevestigd' AND se.visibility='hub'))
@@ -1165,8 +1174,14 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 		EXISTS (SELECT 1 FROM band_follows f WHERE f.account_id = n.account_id AND f.workspace_id = n.workspace_id)
 			OR EXISTS (SELECT 1 FROM card_follows f WHERE f.account_id = n.account_id AND f.card_account_id = n.owner_account),
 		coalesce(n.conversation_id, 0), coalesce(n.message_id, 0), coalesce(am.display_name, msg.author_label, ''), coalesce(msg.body, ''),
-		coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL OR coalesce(msg.mod_hidden, 0)
+		coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL OR coalesce(msg.mod_hidden, 0),
+        coalesce(crew_w.name,''),coalesce(crew_e.day,''),coalesce(crew_e.part,''),coalesce(crew_e.start,'')
 		FROM scene_notices n LEFT JOIN invaller_requests q ON q.id = n.request_id LEFT JOIN workspaces w ON w.id = q.workspace_id
+        LEFT JOIN crew_seats crew_s ON crew_s.id=n.crew_seat
+        LEFT JOIN workspaces crew_w ON crew_w.id=crew_s.workspace_id
+        LEFT JOIN crew_helpers crew_h ON crew_h.id=n.crew_helper
+        LEFT JOIN crew_jobs crew_j ON crew_j.id=crew_h.job_id
+        LEFT JOIN events crew_e ON crew_e.id=crew_j.event_id
 		LEFT JOIN musician_cards mc ON mc.account_id = n.owner_account
 		LEFT JOIN workspaces host ON host.id=n.workspace_id AND n.stream_id IS NOT NULL
 		LEFT JOIN messages msg ON msg.id = n.message_id LEFT JOIN members am ON am.id = msg.author_id
@@ -1178,15 +1193,22 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 	own := false // a notice about the person's own conversation: checked below
 	for rows.Next() {
 		var n Notice
-		var home, slug, detail string
+		var home, slug, detail, crewBand, crewDay, crewPart, crewStart string
 		var release int64
 		var following, gone bool
 		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.Event, &n.What, &n.Count, &n.Day, &n.Band, &n.Post, &n.Request, &home, &slug,
-			&n.FollowBand, &n.FollowCard, &release, &n.stream, &detail, &following, &n.Conv, &n.Message, &n.By, &n.Excerpt, &gone); err != nil {
+			&n.FollowBand, &n.FollowCard, &release, &n.stream, &detail, &following, &n.Conv, &n.Message, &n.By, &n.Excerpt, &gone, &crewBand, &crewDay, &crewPart, &crewStart); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		n.ID = -n.ID
+		if n.Kind == "crew" {
+			if strings.HasPrefix(n.What, "moved:") {
+				n.Day, n.CrewPart, n.CrewStart = crewDay, crewPart, crewStart
+			}
+			out = append(out, BandNotice{Notice: n, Home: crewBand})
+			continue
+		}
 		if n.Conv != 0 { // a mention, reply or opening in a Gesprek or a plein
 			if gone {
 				n.Excerpt = ""

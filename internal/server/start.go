@@ -323,6 +323,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 	var ps []provider
 	ps = append(ps, provider{"roles", func(o *startOut) { s.startRoles(rc, acct, o) }})
 	ps = append(ps, provider{"account", func(o *startOut) { s.startAccount(rc, acct, bands, waiting, now, o) }})
+	ps = append(ps, provider{"crew seats", func(o *startOut) { s.startSeats(rc, me.Account, now, o) }})
 	if crewSlug := firstOf(append(append([]store.MyBand{}, full...), fans...)); crewSlug != "" {
 		ps = append(ps, provider{"crew", func(o *startOut) { s.startCrew(rc, crewSlug, slugOf, now, o) }})
 	}
@@ -715,6 +716,29 @@ func (s *server) startAccount(r *http.Request, acct string, bands, waiting []sto
 		if len(bands) > 1 {
 			todo(startTodo{Kind: "wacht", Icon: "users", Title: "Wacht op goedkeuring van " + b.Name, Hint: "Een tweede lid keurt het goed.", Href: "/b/" + b.Slug + "/band"})
 		}
+	}
+}
+
+// startSeats projects confirmed seat jobs only. No membership or host
+// slug is implied, even if another joined band happens to have the same name.
+func (s *server) startSeats(r *http.Request, account int64, now time.Time, out *startOut) {
+	rows, err := s.st.DB.QueryContext(r.Context(), `SELECT j.id,j.role,e.day,w.name FROM crew_helpers h
+ JOIN crew_visible_seats s ON s.id=h.seat_id AND s.state='active' AND s.account_id=h.account_id
+ JOIN crew_jobs j ON j.id=h.job_id AND j.workspace_id=s.workspace_id AND j.role=s.role
+ JOIN events e ON e.id=j.event_id AND e.workspace_id=j.workspace_id JOIN workspaces w ON w.id=j.workspace_id
+ WHERE h.account_id=? AND h.state='confirmed' AND e.kind='optreden' AND e.state='bevestigd' AND e.day>=?
+ ORDER BY e.day,e.start,j.id`, account, now.Format(time.DateOnly))
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var role, day, band string
+		if rows.Scan(&id, &role, &day, &band) != nil {
+			return
+		}
+		out.Todo = append(out.Todo, startTodo{Kind: "crew", Band: band, Icon: "flag", Details: &startDetails{Kind: role, Day: day}, Title: "Taak bij het optreden · " + dayNL(day, now), Hint: "Ik → Mijn taken", Href: fmt.Sprintf("/ik?crew=%d", id)})
 	}
 }
 

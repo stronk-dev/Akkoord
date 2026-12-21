@@ -143,6 +143,8 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
   WHERE m.account_id=? AND m.removed_at IS NULL AND m.tier='lid' ORDER BY l.id`, acct)
 	q("brings", `SELECT w.name AS band, b.role, b.kind FROM member_brings b JOIN members m ON m.id=b.member_id
   JOIN workspaces w ON w.id=m.workspace_id WHERE m.account_id=? ORDER BY w.name, b.role, b.kind`, acct)
+	q("crew_seats", `SELECT w.name AS band,s.role,s.name,s.state FROM crew_visible_seats s
+		JOIN workspaces w ON w.id=s.workspace_id WHERE s.account_id=? ORDER BY s.id`, acct)
 	q("crew", `SELECT j.role,e.day,h.state FROM crew_helpers h JOIN crew_jobs j ON j.id=h.job_id
         JOIN events e ON e.id=j.event_id WHERE h.account_id=? ORDER BY e.day`, acct)
 	// A temporary rate limit, exported without the pool fingerprint.

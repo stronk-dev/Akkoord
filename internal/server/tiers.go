@@ -114,6 +114,12 @@ var personalRoutes = []string{
 	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link", "POST /api/spotify/slot", "DELETE /api/spotify/slot/{id}",
 }
 
+// Seat invitations and assignments belong to the account, even without a home.
+var personalCrewRoutes = []string{
+	"GET /api/me/crew", "POST /api/me/crew", "GET /api/me/crew/{id}/plot",
+	"GET /api/me/crew/{id}/media/{asset}", "GET /api/me/crew/seats/{id}/events/{event}/plot",
+}
+
 // homeRoutes: the account's own scene tools (see the top of this file).
 // Each handler acts for the person: nothing of the open band is reachable
 // through them for TierHome (no band posts, no Interesse, no spaces).
@@ -293,13 +299,13 @@ var (
 	// tier; the handlers themselves answer 404 to non-admins.
 	// ownRecRoutesList (ownrec.go): recordings and media without a band are
 	// the account's own, whatever its tier anywhere, and in no band at all.
-	wachtGate   = gateMux(personalRoutes, ownRecRoutesList, adminRoutes, mediatorRoutes)
-	aanhangGate = gateMux(personalRoutes, ownRecRoutesList, adminRoutes, mediatorRoutes, aanhangRoutes)
+	wachtGate   = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes)
+	aanhangGate = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, aanhangRoutes)
 	lidGate     = gateMux(lidOnly)
-	oudLidGate  = gateMux(personalRoutes, ownRecRoutesList, adminRoutes, mediatorRoutes, oudLidRoutes)
+	oudLidGate  = gateMux(personalRoutes, ownRecRoutesList, personalCrewRoutes, adminRoutes, mediatorRoutes, oudLidRoutes)
 	homeGate    = gateMux(homeRoutes)
 	// An account in no band at all (store.TierNone): only Ik, and its Gesprekken.
-	bandlessGate = gateMux(bandlessRoutes, ownRecRoutesList)
+	bandlessGate = gateMux(bandlessRoutes, ownRecRoutesList, personalCrewRoutes)
 	gesprekGate  = gateMux(bandlessGesprekRoutes)
 )
 

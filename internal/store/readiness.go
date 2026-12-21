@@ -180,7 +180,7 @@ func (s *Store) Readiness(ctx context.Context, m Member, today string) (*Readine
 
 	if ev.Kind == "optreden" && ev.State == "bevestigd" {
 		roles, err := column(ctx, s.DB, `SELECT j.role FROM crew_jobs j WHERE j.workspace_id = ? AND j.event_id = ?
-			AND NOT EXISTS (SELECT 1 FROM crew_helpers h WHERE h.job_id = j.id AND h.state = 'confirmed') ORDER BY j.id`, ws, ev.ID)
+			AND NOT EXISTS (SELECT 1 FROM crew_active h WHERE h.job_id = j.id AND h.state = 'confirmed') ORDER BY j.id`, ws, ev.ID)
 		if err != nil {
 			return nil, err
 		}

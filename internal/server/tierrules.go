@@ -73,6 +73,7 @@ var tierRules = []tierRule{
 			"PUT /api/planner/events/{id}/needs", "POST /api/planner/events/{id}/needs/asked", "PUT /api/needs/profile",
 			"GET /api/planner/events/{id}/venue", "PUT /api/planner/events/{id}/venue", "GET /api/needs/tasks", "PUT /api/rooms/{id}/gear",
 			"POST /api/threads/part", "POST /api/threads/change", "POST /api/threads/{id}/decision",
+			"GET /api/crew/seats", "POST /api/crew/seats",
 			"POST /api/invites", "GET /api/links", "DELETE /api/links/{ref}",
 			"POST /api/requests/{id}", "DELETE /api/members/{id}", "POST /api/members/{id}/merge", "PUT /api/members/{id}/tier",
 			"POST /api/approvals/{id}",
