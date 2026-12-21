@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0190 adds revocable organiser agreements on direct bookings. Only signed-in band members can prepare the title and composer list.
+- Migration 0191 links an optional stand-in fee to the invitation. Choosing a player prepares a proposal for the band fund.
 - Migration 0192 adds private room choices and a single cost reference per rehearsal. Only test fixtures populate the empty pilot table.
 
 - Band exports include room needs and the band’s default needs profile in `index.json`.
