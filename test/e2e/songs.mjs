@@ -506,14 +506,23 @@ try {
   await A.ev(`document.getElementById('inspX').click()`); await sleep(200);
   check(!(await A.ev(`return document.body.classList.contains('insp-dock')`)), 'matrix: closing the panel brings the sheet back');
   // The title and status share one row, facts and actions the next.
+  for(const w of [390,1440]){
+    await A.size(w,w===390?844:900);await sleep(250);
+    const tools=await A.ev(`return ['#sDn','#sUp','#sStage','#sLinks [data-play]','#pEdit','#pLay','#sPrint','#sPractice','#sTrain'].map(sel=>{
+      const b=document.querySelector(sel),r=b.getBoundingClientRect();
+      return {sel,w:r.width,h:r.height,shown:r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
+    })`);
+    check(tools.every(t=>t.shown&&t.w>=(w===390?44:32)&&t.h>=(w===390?44:32)), 'song tools visible and reachable at '+w, tools);
+  }
+  await A.size(1500,950);await sleep(250);
   const bar = await A.ev(`const r=id=>document.getElementById(id).getBoundingClientRect(), mid=b=>b.top+b.height/2;
-    const acts=['sStage','pEdit','pLay','sPrint','sTalk'].map(r), facts=['sTranspose','sRoles'].map(r);
-    return {acts:acts.map(mid), facts:facts.map(mid), title:mid(r('sInfo')), hidden:['sRecBtn','sTrain','sPractice'].map(id=>document.getElementById(id)?.offsetWidth||0)}`);
+    const acts=['sStage','pEdit','pLay','sPrint','sTalk','sPractice','sTrain'].map(r), facts=['sTranspose','sRoles'].map(r);
+    return {acts:acts.map(mid), facts:facts.map(mid), title:mid(r('sInfo')), hidden:['sRecBtn'].map(id=>document.getElementById(id)?.offsetWidth||0)}`);
   check(Math.max(...bar.acts) - Math.min(...bar.acts) < 6 && Math.max(...bar.facts) - Math.min(...bar.facts) < 6 && bar.facts[0] > bar.title + 20 && bar.hidden.every(w => !w),
     'song bar: labelled actions below the title, secondary actions in the menu', bar);
   await A.click('#sInfo');
   const menu = await A.ev(`return {groups:[...document.querySelectorAll('.pop .ctxh')].map(e=>e.textContent).join(','), acts:[...document.querySelectorAll('.pop [data-a]')].map(b=>b.dataset.a)}`);
-  check(menu.groups==='Spelen,Voorbereiden,Oefenen,Samen,Versies,Delen' && ['sources','practice','setlist','versions','merge','del'].every(a => menu.acts.includes(a)) && !['talk','print','stage','edit','along'].some(a => menu.acts.includes(a)) && menu.acts.length===new Set(menu.acts).size,
+  check(menu.groups==='Spelen,Voorbereiden,Oefenen,Samen,Versies,Delen' && ['sources','setlist','versions','merge','del'].every(a => menu.acts.includes(a)) && !['talk','print','practice','train','stage','edit','along'].some(a => menu.acts.includes(a)) && menu.acts.length===new Set(menu.acts).size,
     'Liedacties groups each action once and leaves out the visible row', menu);
   await A.click('.pop [data-a=sources]');
   await A.until(`return !!document.querySelector('#inspB .bron[data-slot=youtube] [data-act=search]')`);

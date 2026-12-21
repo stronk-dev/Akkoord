@@ -1,4 +1,3 @@
-import { songAction } from './song-actions.mjs';
 // Browser test of Oefenen: put a song and sections on the personal work list
 // from the song view (song bar and section context menu) and from the list
 // itself (one search field that opens part, section and note), reorder,
@@ -61,7 +60,7 @@ try {
       }
       return original(...args)
     }`);
-  await songAction(A,'practice');
+  await A.click('#sPractice');
   check(await A.until(`const b=document.getElementById('prBar');return b&&!b.hidden`), 'werklijst bar opens');
   await A.type('#prBarSec', 'Refrein');
   await A.type('#prBarNote', 'wissel naar Bm');
@@ -253,7 +252,7 @@ try {
   // Song → practice: the song bar's button opens the trainer on this song.
   await A.go(`/liedjes/${song.id}`);
   check(await A.until(`return !document.getElementById('sTrain').hidden`), 'song bar: Oefen deze grepen');
-  await songAction(A,'train');
+  await A.click('#sTrain');
   check(await A.until(`return location.search==='?bron=song:${song.id}' && document.querySelectorAll('#prChanges li').length===6 && 1`), 'song → trainer: 6 wissels (A⇄B and B⇄A are one)', await A.ev(`return [location.href, document.querySelectorAll('#prChanges li').length]`));
   const ws = await syms(A);
   check(ws[0].includes('Bm') && ws.every(x => x.split('-').length === 2), 'wissels: the barre wissel first', ws);

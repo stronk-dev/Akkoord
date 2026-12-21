@@ -1391,7 +1391,7 @@ export const karaokeLink = (title: string, artist: string) => app.me && full() &
   : '';
 
 /** The "Meespelen" button next to the song's links. */
-export const playButton = () => `<button class="sm lnk" data-play data-tour="along" aria-label="Luisteren" data-tip="${esc(tr('tour.alongTip'))}">${icon('metro')}<span class="lbl"> Luisteren</span></button>`;
+export const playButton = () => `<button class="sm lnk" data-play data-tour="along" aria-label="Meespelen" data-tip="${esc(tr('tour.alongTip'))}">${icon('metro')}<span class="lbl"> Meespelen</span></button>`;
 
 export function initFollow(h: FollowHooks) {
   alongRepeat({ repeat: () => repeatSection(), slower });
