@@ -239,7 +239,7 @@ self.addEventListener('push', e => {
   if (!a || typeof a.title !== 'string') return;
   const path = typeof a.path === 'string' && a.path.startsWith('/') ? a.path : '/';
   e.waitUntil(self.registration.showNotification(a.title, {
-    body: String(a.body || ''), tag: String(a.tag || ''), icon: '/brand/icon-192.png', badge: '/brand/icon-192.png', lang: 'nl', data: { path },
+    body: String(a.body || ''), tag: String(a.tag || ''), icon: '/brand/icon-192.png', badge: '/brand/icon-192.png', lang: a.lang || 'nl', data: { path },
   }));
 });
 

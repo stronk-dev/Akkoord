@@ -37,7 +37,7 @@ const visible = (ks: string[]) => ks.filter(k => k !== 'beheer' || !!app.me?.adm
 export const KIND_LABEL: Record<string, string> = Object.fromEntries(NOTIFY_KINDS.map(([k, l]) => [k, l]));
 
 interface Pref { on: boolean; kinds: string[]; ann?: boolean }
-interface Alert { kind: string; title: string; body: string; path: string; tag: string }
+interface Alert { lang?: string; kind: string; title: string; body: string; path: string; tag: string }
 interface PushInfo { push: boolean; paused?: boolean; key: string; subscribed: boolean; kinds: string[] }
 
 const KEY = 'akkoord.notify';
@@ -173,7 +173,7 @@ export function openPath(path: string) {
 }
 
 async function show(a: Alert) {
-  const opts = { body: a.body, tag: a.tag, icon: '/brand/icon-192.png', badge: '/brand/icon-192.png', data: { path: a.path }, lang: 'nl' } as NotificationOptions;
+  const opts = { body: a.body, tag: a.tag, icon: '/brand/icon-192.png', badge: '/brand/icon-192.png', data: { path: a.path }, lang: a.lang || 'nl' } as NotificationOptions;
   const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration('/').catch(() => undefined) : undefined;
   if (reg) { try { await reg.showNotification(a.title, opts); return } catch { /* fall back */ } }
   try {
