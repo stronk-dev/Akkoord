@@ -5,7 +5,7 @@ import { onLive, onLiveOpen, liveConnected, presenceItems, presence, memberName,
 import { withPanes, followLayout, followPositions, resetPanes, watchPanes } from './sessionpanes.ts';
 import { destination, describe, readPath, type Destination } from './sessionroute.ts';
 import { liveEntries, liveSong, setBusy, setPoint, showSetPoint } from './setlists.ts';
-import { playSet, songBusy, closeStage, presentSong, followGig, sheetPoint, sheetSelection, positionSheet, podiumScreen, screensChanged, stageRoleChanged, overlapOn, toggleOverlap, chunkMisfit, regroupChunks, type SetEntry } from './songs.ts';
+import { playSet, songBusy, closeStage, presentSong, followGig, sheetPoint, sheetSelection, positionSheet, podiumScreen, visibleUnits, screensChanged, stageRoleChanged, overlapOn, toggleOverlap, chunkMisfit, regroupChunks, type SetEntry } from './songs.ts';
 import { recordingBusy,recordingPoint,showRecordingPoint,clearRecordingPoint } from './recordings.ts';
 import { clockAnchor } from './stagepack.ts';
 import { sharedCollection } from './grepen.ts';
@@ -17,7 +17,7 @@ import { recorderBusy } from './recrecord.ts';
 import { inkSession } from './ink.ts';
 
 /** A joined screen as the server keeps it for the leader (song/chunks.ts Screen). */
-export interface SessionScreen {member:number; w:number; h:number; k:number; m:number; cw:number; d:number}
+export interface SessionScreen {member:number; w:number; h:number; k:number; m:number; cw:number; d:number; seq?:number; visible?:string}
 interface Session {session:number; leader:number; seq:number; followers?:number[]; screens?:SessionScreen[]; target?:Destination; return?:Destination; review?:number}
 interface Point {index:number; page:number; section:number;scroll?:number;chunk?:number;chunks?:string}
 interface Stage {id?:number; rev?:number; next:()=>string|undefined; song?:{id:number;version?:number}; position:()=>Point; jump:(p:Point)=>void}
@@ -150,7 +150,7 @@ function openControl(anchor:HTMLElement){
     if(reading)items.push({label:overlapOn()?'Overlapregel uit':'Overlapregel aan',hint:'De laatste regel van een stuk staat ook bovenaan het volgende stuk',icon:'repeat',run:toggleOverlap});
     const misfit=reading?chunkMisfit():undefined;
     if(misfit)items.push({label:'Stukken opnieuw indelen',hint:misfit,run:regroupChunks});
-    items.push({label:privateLook?'Verder leiden':'Privé kijken',hint:privateLook?'Deel weer de volgende bandpagina':'Houd de gedeelde pagina vast',run:()=>{privateLook=!privateLook;paint();schedule()}},
+    items.push({label:privateLook?'Verder leiden':'Privé kijken',hint:privateLook?'Deel weer de volgende bandpagina':'Houd de gedeelde pagina vast',run:()=>{privateLook=!privateLook;paint();screensChanged();schedule()}},
       {label:'Stoppen',danger:true,run:()=>void send('stop')});
   }else if(s){
     items.push({label:name(s.leader)+' leidt · '+describe(s.target)});
@@ -410,13 +410,16 @@ async function apply(s:Session){
     if(dest.view==='song')positionSheet(point);
     if(dest.view==='recording')showRecordingPoint(dest.id!,dest.offset??0);
     applied=s.seq;unavailable=false;
-  }finally{if(token===generation){applying=0;joining=false;paint()}}
+  }finally{if(token===generation){
+    applying=0;joining=false;paint();
+    if (d.chunks && applied===s.seq) reportScreen();
+  }}
 }
 async function refresh(renew=false){
   if(!active()||!online()||document.hidden){paint();return}
   const ticket=++refreshing, id=selected;
   const watching=renew&&mode==='follow'&&!!id;
-  const r=watching?await api<Session[]>('POST',url,{action:'follow',session:id,screen:podiumScreen()},true):
+  const r=watching?await api<Session[]>('POST',url,{action:'follow',session:id,screen:screenReport()},true):
     await api<Session[]>('GET',url+(id?'?session='+id:''),undefined,true);
   if(ticket!==refreshing||id!==selected||!active()||!online())return;
   if(!r.ok){
@@ -463,6 +466,7 @@ export function sheetRendered(){
   const d=current()?.target;
   if(mode==='follow'&&d&&applied===current()?.seq&&(d.view==='song'||d.view==='slot')){
     positionSheet({page:d.page??0,section:d.section??0,scroll:d.scroll});
+    if (d.chunks) reportScreen();
   }
 }
 /** This device's part in the selected session: watch, lead, follow or paused. */
@@ -471,6 +475,28 @@ export const samenRole=():Mode=>active()?mode:'watch';
 export function sessionScreens():SessionScreen[]{
   const s=current();
   return mode==='lead'&&s?.leader===app.me?.id?s.screens??[]:[];
+}
+function screenReport() {
+  const size=podiumScreen(), s=current();
+  if (!s?.target?.chunks || applied!==s.seq) return size;
+  if (!reading) {
+    const sheet=sheetSelection(), target=s.target;
+    const entry=target.view==='slot' ? cache?.entries[target.index??0] : target;
+    if (!sheet || !entry || ('kind' in entry && entry.kind!=='song') || !('id' in entry) || entry.id!==sheet.id || (entry.version??0)!==(sheet.version??0)) return size;
+  }
+  const visible=visibleUnits();
+  if (visible===undefined) return size;
+  return {...size,seq:applied,visible};
+}
+// Never infer the common frame from just the smallest screen. Two tabs
+// of one follower may have the same size but be on different pages.
+export function sharedViews(): string[] | null | undefined {
+  const s=current(), screens=sessionScreens();
+  if (!s?.followers?.length || mode!=='lead' || !s.target?.chunks || privateLook || unavailable || !reading) return;
+  const d=local();
+  if (!d || d.view!==s.target.view || d.id!==s.target.id || (d.index??0)!==(s.target.index??0) || (d.rev??0)!==(s.target.rev??0) || (d.version??0)!==(s.target.version??0) || d.chunks!==s.target.chunks || (d.chunk??0)!==(s.target.chunk??0)) return;
+  if (!online() || s.followers.some(m=>!screens.some(x=>x.member===m)) || screens.some(x=>x.seq!==s.seq)) return null;
+  return screens.map(x=>x.visible??'');
 }
 export const screenOwner=(id:number)=>name(id);
 // Report this screen again soon (rotation, a resized window): the leader fits it in.
@@ -535,7 +561,7 @@ export function initSamen(render:(current:()=>boolean)=>Promise<void>){
     if(target?.closest?.('#recNow,#recMini,#stageSrc'))return;
     if(joining||event==='input'||target?.closest?.('textarea,[contenteditable=true]'))pause();
   },true);
-  addEventListener('offline',()=>{if(mode==='follow')pause();paint()});
+  addEventListener('offline',()=>{if(mode==='follow')pause();if(mode==='lead')screensChanged();paint()});
   addEventListener('pagehide',()=>{
     const s=current();
     if(s&&(mode==='lead'||mode==='follow'))release(s,mode==='lead'?'stop':'leave',true);

@@ -70,7 +70,8 @@ import { shareCard } from './spaceshare.ts';
 import { listenInto, recSong, songTakeCounts } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord, fmtSteps } from '../song/chord.ts';
-import { stageView, stopStageSession, stageMoved, stageReflow, sheetRendered, samenRole, sessionScreens, screenOwner, reportScreen } from './bandsession.ts';
+import { clearSight, readSight, showSight } from './stagesight.ts';
+import { stageView, stopStageSession, stageMoved, stageReflow, sheetRendered, samenRole, sharedViews, sessionScreens, screenOwner, reportScreen } from './bandsession.ts';
 import { units as chunkUnits, cut as chunkCut, chordsIn, breaks as chunkBreaks, screens as chunkScreens, screenAt, fitScreen, head as chunkHead, encode as chunkEncode, decode as chunkDecode, screenOfSize, stageOpts, floorOf, READABLE, type Env as ChunkEnv, type Range as ChunkRange, type Screen as ChunkScreen, type Head as ChunkHeadT } from '../song/chunks.ts';
 import { stageParts, stageAllParts, initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, lockHint, showStageBar, toggleStageBar, openPedal, nextCard, clockStart, clockEnter, clockStop } from './stagepack.ts';
 import { openTuner } from './tuner.ts';
@@ -428,6 +429,18 @@ function sectionStrips(v: View, w: number, unit: 'pt' | 'px') {
   };
 }
 /** Pages for a frame, with grips on top / per section / not at all. */
+function sightUnits(secs: ChunkEnv['secs'], offset: number) {
+  // Ink and the session use the same whole-song anchors, including on
+  // a continuation, a repeated section and a lyrics-only projection.
+  const units = new Map<number, Map<string, number>>();
+  let index = 0;
+  secs.forEach((s, seq) => {
+    const keys = new Map<string, number>();
+    lineKeys(s.lines).forEach((key, li) => { if (s.lines[li].kind !== 'blank') keys.set(key, index++) });
+    units.set(seq + offset, keys);
+  });
+  return units;
+}
 function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: number, scroll = false, paperOpts: Pick<RenderOpts, 'foot' | 'holes'> = {}) {
   // The song's Akkoorden (Opmaak) sizes the grip diagrams, or leaves them off;
   // the strip's real height counts in the fit, so smaller diagrams free room for text.
@@ -461,7 +474,9 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
   const head = headInfo(v.song);
   if (v.note) head.sub = [head.sub, v.note].filter(Boolean).join(' · ');
   if (v.part && unit === 'px' && !$('stage').hidden) head.sub = [head.sub, v.part].filter(Boolean).join(' · ');
-  return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { flow: f.flow, head, strip: topHtml, notation: n, sectionStrip: secStrip, seqBase: nsec ? -1 : 0, ...paperOpts }) };
+  // A follower can leave Podium and keep reading on the song sheet.
+  const units = samenRole() === 'follow' ? sightUnits(nsec ? [nsec, ...body] : body, nsec ? -1 : 0) : undefined;
+  return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { flow: f.flow, units, head, strip: topHtml, notation: n, sectionStrip: secStrip, seqBase: nsec ? -1 : 0, ...paperOpts }) };
 }
 
 let last: { f: Fit; frame: Frame; o: FitOptions } | null = null;
@@ -2691,6 +2706,7 @@ export function regroupChunks() { if (chunkMode() !== 'lead') return; leadChunks
 /** Samen role changed (started, took over, followed, stopped): Podium switches between chunks and its own pages. */
 export function stageRoleChanged() { if ($('stage').hidden) return; roleRender = true; try { stageRender() } finally { roleRender = false } }
 export function screensChanged() {
+  if (chunkMode() === 'lead') updateSight();
   if (chunkMode() !== 'lead' || !chunkSet || chunkSet.turned) return;
   const sizes = leaderScreens().map(sizeKey).sort().join('|');
   if (sizes !== chunkSet.sizes) { stageRender(); stageMoved(false) }
@@ -2723,6 +2739,7 @@ function chunkStage(v: View): number {
     const title = h.title ? `<div class="ak-ct"><div class="ak-t" style="font-size:${(row * 1.7 / 1.2).toFixed(1)}px;line-height:${(row * 1.7).toFixed(1)}px">${esc(hi.title || 'Naamloos')}</div><div class="ak-s" style="font-size:${(row / 1.2).toFixed(1)}px;line-height:${row.toFixed(1)}px">${esc(hi.sub)}</div></div>` : '';
     return `<div class="ak-chead${h.plan.inline ? ' inline' : ''}" style="height:${h.height.toFixed(1)}px;padding:${(me.m / 2).toFixed(1)}px ${me.m}px 0">${title}${st ? `<div class="ak-cs"${h.plan.inline ? ` style="width:${h.plan.width}px"` : ''}>${st.html}</div>` : ''}</div>`;
   };
+  const units = sightUnits(env.secs, env.seqOff ?? 0);
   const screenHtml = (j: number) => {
     const [x, y] = scr[j], rs = cs.slice(x, y), c = chunkCut(env.secs, env.us, rs[0]?.[0] ?? 0, rs[rs.length - 1]?.[1] ?? 0), h = chunkHead(env, me, width, rs, x === 0);
     if (env.project) c.sections = env.project(c.sections);
@@ -2732,7 +2749,7 @@ function chunkStage(v: View): number {
     // A screen smaller than the breaks were cut for: the smallest text first, then it scrolls inside this page.
     if (f.over || f.pages > 1) f = stageFit(c.sections, frame, { ...o, maxFont: floorOf(me.k) }, false, env.extra, nt);
     const over = f.over || f.pages > 1;
-    const page = renderPages(v.song, f, { ...frame, height: over ? Math.max(frame.height, f.height) : frame.height }, o, 'px', { flow: f.flow, notation: nt, seqBase: c.seqBase + (env.seqOff ?? 0), foot: false, sectionStrip: env.strips })
+    const page = renderPages(v.song, f, { ...frame, height: over ? Math.max(frame.height, f.height) : frame.height }, o, 'px', { flow: f.flow, notation: nt, seqBase: c.seqBase + (env.seqOff ?? 0), units, foot: false, sectionStrip: env.strips })
       .replace(/class="ak-page/g, 'class="ak-cp ak-page').replace(/ data-page="\d+"/g, '');
     const cur = chunkCur >= x && chunkCur < y;
     return `<div class="ak-chunk${cur ? ' cur' : ''}${over ? ' over' : ''}" data-chunk="${x}" data-last="${y - 1}">${headHtml(h, rs)}<div class="ak-cb">${page}</div></div>`;
@@ -2921,6 +2938,7 @@ export async function printSet(name: string, sub: string, entries: SetEntry[], s
 }
 
 function stageRender() {
+  clearSight();
   const e = curEntry();
   // Reserve the same space across page turns. The clock and next-song
   // cue must never obscure a chord even when the last page is full.
@@ -3033,10 +3051,32 @@ function showStagePage() {
   placePages();
   showLabel();
 }
+// Do not measure the sliding strip. Its two transient pages are not a
+// follower's reading position. A late small screen can scroll inside a page.
+let sightTimer = 0;
+function updateSight() {
+  const st = $('stage');
+  if (chunkMode() === 'follow') { reportScreen(); return }
+  if (chunkMode() !== 'lead' || sightTimer) return;
+  sightTimer = window.setTimeout(() => {
+    sightTimer = 0;
+    if (chunkMode() !== 'lead') return;
+    if (st.classList.contains('moving')) { clearSight(); updateSight(); return }
+    showSight(st, sharedViews());
+  }, 50);
+}
+export function visibleUnits() {
+  const st = $('stage');
+  if (st.hidden) return readSight($('pages'));
+  if (chunkMode() !== 'follow') return;
+  if (st.classList.contains('moving')) { reportScreen(); return }
+  return readSight(st);
+}
 function showLabel() {
   const cm = chunkMode();
+  if (cm) updateSight();
   $('stageP').textContent = cm ? chunkText() : `${stagePage + 1}/${stagePages}`;
-  $('stageP').title = cm === 'lead' && chunkSet ? 'Alles boven de volgende grens ziet iedereen. De maat komt van ' + chunkSet.binding : '';
+  $('stageP').title = cm === 'lead' && chunkSet ? 'Binnen het kader ziet iedereen dezelfde regels. De maat komt van ' + chunkSet.binding : '';
   const away = cm === 'follow' && !!chunkSet && !scrolling && stagePage !== screenAt(chunkScr, chunkCur);
   $('stageNow').hidden = !away;
   $('stagePlay').hidden = away;
@@ -3397,6 +3437,7 @@ function requestStageClose() {
   overlay({kind:'ask', root:d, focusHeading:true});
 }
 function stageClose() {
+  clearSight();
   localTurn = undefined;
   (document.getElementById('stageLeave') as HTMLDialogElement | null)?.close();
   leaveStageRun();
@@ -4033,6 +4074,7 @@ function bind() {
   initSongFiles({ body: () => src().value, set: (b: string) => { if (viewing || cur?.kind !== 'band') return false; src().value = b; src().dispatchEvent(new Event('input')); return true }, title: () => song.title });
   addEventListener('akkoord:songs', () => { void refreshList() });
   $('stage').addEventListener('scroll', () => stageMoved(false), {passive:true});
+  $('stage').addEventListener('scroll', updateSight, { passive:true, capture:true });
   for (const event of ['wheel','touchmove']) $('stage').addEventListener(event, () => { if (scrolling && chunkMode() !== 'follow') stageMoved() }, {passive:true});
   $('stageNow').onclick = () => { remoteTurn = true; try { chunkShow() } finally { remoteTurn = false } };
   initStagePack({ page: stageGo, section: sectionStep, song: stageSong, auto: autoToggle, open: () => !$('stage').hidden });
@@ -4192,7 +4234,7 @@ function bind() {
   for(const event of ['touchmove','wheel'])$('pages').addEventListener(event,()=>{
     if($('stage').hidden && !$('pages').querySelector('.pnav'))stageMoved();
   },{passive:true});
-  $('pages').addEventListener('scroll',()=>{if($('stage').hidden)stageMoved(false)},{passive:true});
+  $('pages').addEventListener('scroll',()=>{if($('stage').hidden){ stageMoved(false); reportScreen() }},{passive:true});
   // Wheel / swipe over the preview flips screens too.
   let wheelT = 0;
   $('pages').addEventListener('wheel', e => {
