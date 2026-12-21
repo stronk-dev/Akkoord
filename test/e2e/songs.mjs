@@ -404,8 +404,8 @@ try {
         const r=b?.getBoundingClientRect(),q=t?.getBoundingClientRect();
         return !!r&&r.width>0&&Math.abs((r.top+r.bottom)/2-(q.top+q.bottom)/2)<14&&/Oefenen/.test(b.textContent)`), 'status chip in the song header at 390');
       await A.click('.view.active .objhead [data-objchip]');
-      check(await A.until(`return [...document.querySelectorAll('.pop.sheet [role=menuitem]')].some(b=>/Klaar/.test(b.textContent))`), 'one tap on the status chip opens the choice at 390');
-      await A.ev(`document.querySelector('.pop.sheet [role=menuitem]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+      check(await A.until(`return [...document.querySelectorAll('.pop.sheet [role=menuitemradio]')].some(b=>/Klaar/.test(b.textContent))`), 'one tap on the status chip opens the choice at 390');
+      await A.ev(`document.querySelector('.pop.sheet [role=menuitemradio]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     }
     if(process.env.E2E_SHOTS) await A.shot(`${process.env.E2E_SHOTS}/verse-${w}.png`);
   }

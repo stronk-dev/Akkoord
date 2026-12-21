@@ -63,6 +63,8 @@ const SONG = `const shown=e=>{if(!e)return false;const r=e.getBoundingClientRect
     contentShare:Math.round(100*Math.max(0,barTop-sheetTop)/innerHeight),
     objhead:shown(oh)?Math.round(oh.getBoundingClientRect().height):0,
     title:(shown(ot)?ot:document.getElementById('sTitle')).textContent.trim(),chip,podium,sideways,
+    overflow:{sheet:[song.clientWidth,song.scrollWidth],root:[innerWidth,document.scrollingElement.scrollWidth],
+      wide:[...song.querySelectorAll('*')].filter(e=>shown(e)&&!pg.contains(e)&&e.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(e=>[e.id||e.className,e.getBoundingClientRect().right])},
     pageX:song.scrollWidth>song.clientWidth+1||document.scrollingElement.scrollWidth>innerWidth}`;
 const measure = p => p.ev(MEASURE);
 const settle = async p => { await sleep(500); await p.until(`const n=document.body.innerHTML.length;await new Promise(r=>setTimeout(r,250));return document.body.innerHTML.length===n`, 5000) };
@@ -148,8 +150,8 @@ try {
     check(s.sheetTop <= 160 && s.contentShare >= 70, `${w}: song: the sheet starts high (content ${s.contentShare}%)`, s);
     // The status chip opens the status choice.
     await A.click('.view.active .objhead [data-objchip]');
-    check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&m.querySelectorAll('[role=menuitem]').length===5&&/Oefenen|Klaar|Uitzoeken|Suggestie/.test(m.querySelector('[aria-current=true]')?.textContent)`), `${w}: song: the status chip opens the four steps and Niet meer as a sheet, the current one marked`);
-    await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&m.querySelectorAll('[role=menuitemradio]').length===5&&/Oefenen|Klaar|Uitzoeken|Suggestie/.test(m.querySelector('[aria-checked=true]')?.textContent)`), `${w}: song: the status chip opens the four steps and Niet meer as a sheet, the current one marked`);
+    await A.ev(`document.querySelector('.pop.sheet [role=menuitemradio]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     await A.until(`return !document.querySelector('.pop.sheet')`);
     const row = results[`songrow-${w}`] = await A.ev(`return [...document.querySelectorAll('#songButtons button')].filter(e=>e.checkVisibility())
         .map(e=>{const r=e.getBoundingClientRect();return {text:e.innerText.trim(),w:Math.round(r.width),h:Math.round(r.height),top:Math.round(r.top),right:Math.round(r.right),fits:e.scrollWidth<=e.clientWidth+1}})`);
