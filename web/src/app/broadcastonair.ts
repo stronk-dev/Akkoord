@@ -6,7 +6,7 @@ import {txt,path,sheet,mark,clip,hold,type Status} from './broadcastcontrols.ts'
 import {clock,retryDelay} from './broadcastpure.ts';
 import {connectPeer,health} from './broadcastrtc.ts';
 
-export interface Publisher {id:number;key:string;record:boolean;trial:boolean;chat:boolean;signal?:boolean}
+export interface Publisher {event?:number;id:number;key:string;record:boolean;trial:boolean;chat:boolean;signal?:boolean}
 type Recorder=Awaited<ReturnType<typeof recordBroadcast>>;
 
 export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder,refresh:()=>void,reconnect:boolean){
@@ -74,7 +74,7 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
     info('live.stopping');
     const r=await api('POST',url+'/stop',undefined,true);
     if(!r.ok&&r.status!==404){closing=false;info('live.stopFailed');return}
-    clean();toast(txt(pub.record?'live.endedRecorded':'live.ended'));
+    clean();toast(txt(pub.record ? pub.event ? 'archive.endedNight' : 'archive.endedCard' : 'live.ended'),6000);
   };
   const tick=window.setInterval(draw,1000);
   draw();
