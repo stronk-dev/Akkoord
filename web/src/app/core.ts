@@ -862,7 +862,9 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
   setTimeout(() => { if (!stack.length) return; document.addEventListener('pointerdown', out, true); addEventListener('blur', onBlur); addEventListener('resize', onBlur); addEventListener('scroll', onScroll, true) });
   addEventListener('popstate', onBlur);
   opts.dialog?.addEventListener('close', onBlur);
-  ctxClose = () => close();
+  // A mounted view can dispose its old menu after another view opened one.
+  // Never clear the new menu's closer in that case.
+  ctxClose = () => { if (stack.length) close() };
   return ctxClose;
 }
 /** Context menu at a point (right click, or long press on touch). */

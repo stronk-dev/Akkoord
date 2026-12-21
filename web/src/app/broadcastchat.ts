@@ -1,6 +1,6 @@
 // Only speakers appear here. The stream and listening-party APIs share the
 // same room controls, without embedding a provider chat or a viewer list.
-import {api, esc, menu, modal, owner as identity, toast, type CtxItem} from './core.ts';
+import {api, esc, onCtx, openMenu, modal, owner as identity, toast, type CtxItem} from './core.ts';
 import {icon} from './icons.ts';
 import {t} from './i18n.ts';
 import {openReport} from './report.ts';
@@ -42,7 +42,7 @@ export function mountBroadcastChat(el:HTMLElement,id:number,owner:boolean,enable
   el.setAttribute('aria-label',t('live.chat'));
   el.innerHTML=`<style>${style}</style>
     <header><b>${t('live.chat')}</b><span class="small" data-slow></span>
-      <button type="button" aria-label="${t('livechat.controls')}" data-controls-chat hidden>${icon('dots')}</button></header>
+      <button type="button" aria-label="${t('livechat.controls')}" data-controls-chat aria-haspopup="menu" hidden>${icon('dots')}</button></header>
     <div class="lc-log" role="log" tabindex="0" aria-label="${t('live.chat')}" aria-live="polite" aria-relevant="additions"></div>
     <button class="lc-last" type="button" hidden>${t('livechat.new')}</button>
     <p class="lc-notice small" role="status">${t(enabled?'livechat.loading':'livechat.off')}</p>
@@ -68,7 +68,16 @@ export function mountBroadcastChat(el:HTMLElement,id:number,owner:boolean,enable
     send.disabled=sending||wait>0||!input.value.trim();
     get('.lc-public').hidden=!chat.public||form.hidden;
   }
+  // A menu may live outside the log (on the document or a host dialog).
+  // A new poll can retract a message or revoke its actions while it is open.
+  let closeMenu:(()=>void)|undefined, menuFor=0;
+  function dismissMenu(){closeMenu?.();closeMenu=undefined;menuFor=0}
   function draw(v:Chat) {
+    if(closeMenu&&chat){
+      const before=chat.messages.find(x=>x.id===menuFor),after=v.messages.find(x=>x.id===menuFor);
+      if(chat.moderate!==v.moderate||chat.manager!==v.manager||chat.closed!==v.closed||
+        menuFor&&(!after||after.moderator!==before?.moderator||after.host!==before?.host))dismissMenu();
+    }
     chat=v;
     until=Date.now()+v.wait*1000;
     controls.hidden=!v.moderate||v.closed;
@@ -87,7 +96,7 @@ export function mountBroadcastChat(el:HTMLElement,id:number,owner:boolean,enable
       if(!show)node.querySelector('button')?.remove();
       else if(!node.querySelector('button')){
         const btn=document.createElement('button');
-        btn.type='button';btn.setAttribute('aria-label',t('livechat.options',{name:x.name}));
+        btn.type='button';btn.setAttribute('aria-haspopup','menu');btn.setAttribute('aria-label',t('livechat.options',{name:x.name}));
         btn.innerHTML=icon('dots');btn.onclick=()=>messageMenu(btn,x.id);node.append(btn);
       }
     }
@@ -95,9 +104,17 @@ export function mountBroadcastChat(el:HTMLElement,id:number,owner:boolean,enable
     status();
     if(bottom)latest();else if(added)last.hidden=false;
   }
-  function messageMenu(btn:HTMLElement,id:number){
+  // Use the rendered overflow button as the source of availability. Keep
+  // keyboard focus on that same button when the context menu is dismissed.
+  const trigger=(t:HTMLElement)=>t.closest('[data-line]')?.querySelector<HTMLButtonElement>('button');
+  onCtx(log,(target,point)=>{
+    const btn=trigger(target);
+    if(!btn)return null;
+    return messageMenu(btn,Number(btn.closest<HTMLElement>('[data-line]')!.dataset.line),point);
+  },undefined,{pressWhen:target=>!!trigger(target)});
+  function messageMenu(btn:HTMLElement,id:number,point?:{x:number;y:number}):true|null {
     const c=chat,x=c?.messages.find(m=>m.id===id);
-    if(!c||!x)return;
+    if(!current()||!c||!x)return null;
     const items:CtxItem[]=[{label:x.name,icon:'chat',hint:x.body.slice(0,130)}];
     if(c.moderate){
       items.push({action:'remove',label:t('livechat.remove'),icon:'x',run:()=>void update('remove',id)});
@@ -110,7 +127,11 @@ export function mountBroadcastChat(el:HTMLElement,id:number,owner:boolean,enable
       }
     }
     if(!x.mine)items.push({action:'report',label:t('livechat.report'),icon:'flag',run:()=>void openReport('live_chat',id,{label:x.name})});
-    menu(btn,items,t('livechat.options',{name:x.name}),'end',{dialog});
+    if(items.length===1)return null;
+    if(point)btn.focus({preventScroll:true});
+    menuFor=id;
+    closeMenu=openMenu(items,point??{anchor:btn,align:'end'},t('livechat.options',{name:x.name}),{dialog});
+    return true;
   }
   controls.onclick=()=>{
     const c=chat;
@@ -132,7 +153,8 @@ export function mountBroadcastChat(el:HTMLElement,id:number,owner:boolean,enable
       items.push({action:'moderators',label:t('livechat.moderators'),badge:mods.length+'/3',icon:'users',sub:people},
         {action:'switch',label:t(c.enabled?'livechat.disable':'livechat.enable'),run:()=>void update(c.enabled?'disable':'enable')});
     }
-    menu(controls,items,t('livechat.controls'),'end',{dialog});
+    menuFor=0;
+    closeMenu=openMenu(items,{anchor:controls,align:'end'},t('livechat.controls'),{dialog});
   };
   async function update(action='',target=0,body=''){
     if(!current()||sending)return;
@@ -151,7 +173,7 @@ export function mountBroadcastChat(el:HTMLElement,id:number,owner:boolean,enable
       else if(action==='mute'||action==='remove'||action==='block'||action==='assign'||action==='unassign')
         toast(t('livechat.done'));
     }else if(!action||res.status===401||res.status===404){
-      chat=undefined;log.replaceChildren();controls.hidden=form.hidden=last.hidden=get('.lc-public').hidden=true;
+      dismissMenu();chat=undefined;log.replaceChildren();controls.hidden=form.hidden=last.hidden=get('.lc-public').hidden=true;
       get('[data-slow]').textContent='';
       notice.textContent=t(owner&&res.status===404?'livechat.loading':'livechat.unavailable');
     }else{
@@ -165,5 +187,5 @@ export function mountBroadcastChat(el:HTMLElement,id:number,owner:boolean,enable
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)void update()},{signal});
   const tick=window.setInterval(status,1000);
   void update();
-  return ()=>{dead=true;life.abort();clearTimeout(timer);clearInterval(tick);el.replaceChildren();el.classList.remove('liveChat')};
+  return ()=>{dead=true;dismissMenu();life.abort();clearTimeout(timer);clearInterval(tick);el.replaceChildren();el.classList.remove('liveChat')};
 }

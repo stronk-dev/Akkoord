@@ -75,6 +75,12 @@ try {
   await c.go(plan.page);
   check(await c.until(`return document.querySelector('${chat} .lc-log')?.textContent.includes('Wat een begin!')`), 'late arrival sees the room');
   check(await c.ev(fits),'chat and player fit on desktop');
+  check(await c.ev(`const row=document.querySelector('${chat} [data-line]'),r=row.getBoundingClientRect();
+    const handled=!row.querySelector('div').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:r.x+12,clientY:r.y+12}));
+    const actions=[...document.querySelectorAll('.pop.ctx [role=menuitem]')].map(b=>b.dataset.a);
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    return handled&&actions.join(',')==='report'&&document.activeElement===row.querySelector('button')&&!document.querySelector('.pop.ctx')`),
+    'a listener can report another message and return to it without moderator controls');
   await c.click(join);
   check(await c.until(`const x=await (await fetch('${url}')).json(), t=${position};return t>2&&Math.abs(t-(x.server_now-x.premiere_start)/1000)<2`), 'late playback starts at the shared position');
   await c.click('ak-premiere [data-restart]');
