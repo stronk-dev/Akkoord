@@ -336,7 +336,6 @@ internal/server/netcheck.go     admin
 internal/netcheck/**            admin
 internal/server/songlookup*.go  admin import embed sources bulksources spotify
 internal/server/spotify*.go     spotify
-internal/store/spotify_slots.go spotify notify datarights
 internal/server/fakespotify.go  spotify
 internal/sealed/**              spotify
 web/src/app/spotify*.ts         spotify
@@ -1082,7 +1081,7 @@ internal/store/nightlink.go              sessies sessionpage
 internal/store/nightindex.go             sessies sessionpage
 
 # Object pages on a phone (U90): the compact header, the session and the take
-web/src/app/objectpage.ts                objectpage sessionpage nightpage reach offline followset
+web/src/app/objectpage.ts                objectpage sessionpage nightpage reach
 web/src/app/recordings.ts                objectpage
 web/src/app/sessionpage.ts               objectpage
 web/src/app/reclib.ts                    objectpage
@@ -1099,12 +1098,8 @@ testdata/keysig/**                       NONE
 # Gig assignments and manual participation reminders
 internal/server/crew*.go         crew tiers availability
 internal/store/crew.go           crew availability
-web/src/app/crew.ts              crew ik
-web/src/app/firstday.ts          crew
-web/src/app/today.ts             crew tiers
-internal/server/start.go         crew
-internal/server/overzicht.go     crew
 internal/db/migrations/0188_move_crew.sql crew availability
+web/src/app/crew.ts              crew
 test/e2e/crew.mjs                SELF
 web/src/app/ik.ts                crew notify
 web/src/app/planner.ts           crew notify
@@ -1167,7 +1162,6 @@ web/src/app/today.ts            gear
 web/src/app/bandplan.ts         plans
 internal/server/plans.go        plans admin
 internal/store/plans.go         plans admin partijen jobs
-internal/db/migrations/0187_plan_order.sql plans admin
 test/e2e/plans.mjs              SELF
 # plan notices (bell and push): the decision and the end-date reminder
 internal/store/notices.go       plans notify

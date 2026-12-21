@@ -1,5 +1,5 @@
 // Finite answers for the planner, independent of the standing rehearsal rule.
-import { formDialog, api, esc, owner, toast } from './core.ts';
+import { api, esc, owner, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { addMonths, monthGrid, parseMonth, type Answer } from './quorum.ts';
 import { rangeDays, rangePreview, sixWeeks, type DateAnswer, type RangePart } from './availabilitypure.ts';
@@ -33,7 +33,7 @@ const css = `
 
 export function openAvailabilityRange(start: string, member: number, refresh: () => Promise<void>) {
   const identity = owner(), weekdays = new Set<number>();
-  const { dialog: d, show: showForm } = formDialog('ask');
+  const d = document.createElement('dialog');
   d.className = 'dlg plrange';
   d.setAttribute('aria-labelledby', 'rangeTitle');
   d.innerHTML = `<style>${css}</style><form>
@@ -116,9 +116,6 @@ export function openAvailabilityRange(start: string, member: number, refresh: ()
   function step(content: string) {
     d.querySelector('form')!.remove();
     d.insertAdjacentHTML('beforeend', `<form>${content}</form>`);
-    const title = d.querySelector('form h2')!;
-    d.querySelector('.ovHead h2')!.replaceChildren(...title.childNodes);
-    title.remove();
     d.scrollTop = 0;
     const h = d.querySelector('h2')!;
     h.tabIndex = -1; h.focus();
@@ -179,5 +176,5 @@ export function openAvailabilityRange(start: string, member: number, refresh: ()
   d.onclose = () => d.remove();
   drawMonth(); update();
   document.body.append(d);
-  showForm({busy:()=>pending});
+  d.showModal();
 }

@@ -1,7 +1,7 @@
 // Partijen live with the recording player, not a particular view. The three
 // controls share one status and one dialog. Nothing is shown without a worker
 // (previously completed parts still play).
-import { formDialog, api, app, bp, esc, full, modal, on, owner, settings, toast } from './core.ts';
+import { api, app, bp, esc, full, modal, on, owner, settings, toast } from './core.ts';
 import { partsStep } from './work.ts';
 import { icon } from './icons.ts';
 import { onLive, onLiveOpen } from './live.ts';
@@ -106,8 +106,7 @@ function open(id: number, anchor: string) {
   const r = P.playing(), s = states.get(id);
   if (!allowed() || !r || r.id !== id || s?.state !== 'ready' || dialog?.open) return;
   const me = withoutMe(app.me?.roles ?? [], app.me?.instrument || settings.instrument);
-  const { dialog: box, show: showPanel } = formDialog('panel');
-  dialog = box;
+  const box = dialog = document.createElement('dialog');
   box.id = 'parts';
   box.dataset.recording = String(id);
   box.setAttribute('aria-labelledby', 'partsTitle');
@@ -171,7 +170,7 @@ function open(id: number, anchor: string) {
   });
   document.body.append(box);
   draw(box);
-  showPanel({head:box.querySelector('header')!});
+  box.showModal();
 }
 function draw(box: HTMLDialogElement) {
   const play = box.querySelector('button[data-pplay]')!;

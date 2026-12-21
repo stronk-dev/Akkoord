@@ -14,8 +14,6 @@ import { rehearsalBusy } from './repetitie.ts';
 import { pickRequest, type RequestSong } from './tussendoor.ts';
 import { localSources, sessionPlayback } from './follow.ts';
 import { recorderBusy } from './recrecord.ts';
-import { objectSession } from './objectpage.ts';
-import { t } from './i18n.ts';
 import { inkSession, inkDrawing, showsInkSong } from './ink.ts';
 
 /** A joined screen as the server keeps it for the leader (song/chunks.ts Screen). */
@@ -108,7 +106,7 @@ function paint(){
   const path=here();
   withholdPresence(!b.hidden && mode==='lead' && (privateLook||!local()||unavailable||
     /^\/(?:opnames|scene|overleg)\//.test(path)));
-  if(b.hidden){objectSession();return}
+  if(b.hidden)return;
   const leader=s||sessions[0];
   const subject=leader?name(leader.leader):'';
   const detail=mode==='lead'&&(privateLook||!local()||unavailable);
@@ -117,21 +115,12 @@ function paint(){
     mode==='paused'?'Weer volgen':
     mode==='follow'?(unavailable?'Niet beschikbaar':'Volgt '+subject):
     sessions.length>1?sessions.length+' sessies':leader?subject+' leidt':'Samen';
-  const resume=mode==='paused'&&online();
-  if(mode==='watch'||!online())objectSession();
-  else objectSession({
-    label:resume?t('object.resume'):joining?t('object.joining'):
-      mode==='lead'?t(detail?'object.private':'object.leading'):
-      unavailable?t('object.missing'):t('object.following',{name:subject}),
-    resume,
-    run:resume?()=>$('samenResume').click():openControl,
-  });
   b.textContent=label;
   b.setAttribute('aria-label','Samen · '+label);
   b.dataset.mode=mode==='watch'&&leader?'invite':startHere()?'start':mode;
   if(startHere())b.dataset.tip='De band volgt jouw blad: wie Samen kiest, ziet steeds wat jij nu speelt. Tik hier en je leidt.';else delete b.dataset.tip;
   b.dataset.private=String(!!detail);
-  $('samenResume').hidden=!resume;
+  $('samenResume').hidden=mode!=='paused'||!online();
   if(mode==='paused'&&online()){b.textContent='▾';b.setAttribute('aria-label','Samen · Meer opties')}
 }
 /** On Podium, with nobody leading: the first tap on Samen starts leading this page (P54b), no menu in between. */

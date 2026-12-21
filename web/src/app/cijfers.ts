@@ -3,8 +3,6 @@
 // Pure helpers; the section itself is releases.ts (showOwnReleases).
 // Counts only: the server never says who listened or who follows.
 
-import { t, tn } from './i18n.ts';
-
 export interface WeekPlays { week: string; plays: number }
 export interface ReleaseNumbers { id: number; total: number; weeks: WeekPlays[] }
 export interface BandNumbers { followers: number; week: string; releases: ReleaseNumbers[] }
@@ -30,24 +28,25 @@ export function lastWeeks(weeks: WeekPlays[], now: Date, n = 12): { week: string
   return out;
 }
 
-// A file request may be an automatic podcast download. It does not prove listening.
+const times = (n: number) => n === 1 ? '1 keer' : `${n} keer`;
+
+/** The quiet line on a release's row: "30 keer beluisterd · 12 deze week". */
 export function playsLine(r: ReleaseNumbers | undefined, week: string): string {
-  if (!r?.total) return t('plays.empty');
+  if (!r || !r.total) return 'Nog niet beluisterd';
   const now = r.weeks.find(w => w.week === week)?.plays ?? 0;
-  const total = tn('plays.total', r.total);
-  return now ? total + ' · ' + t('plays.week', { n: now }) : total;
+  return `${times(r.total)} beluisterd${now ? ` · ${now} deze week` : ''}`;
 }
 
 /** The two figures above the list. */
 export function summary(n: BandNumbers): { followers: string; week: string } {
   const week = n.releases.reduce((s, r) => s + (r.weeks.find(w => w.week === n.week)?.plays ?? 0), 0);
   return {
-    followers: tn('plays.followers', n.followers),
-    week: week ? t('plays.thisWeek', { total: tn('plays.total', week) }) : t('plays.quiet'),
+    followers: n.followers === 1 ? '1 volger' : `${n.followers} volgers`,
+    week: week ? `${times(week)} beluisterd deze week` : 'Deze week nog niet beluisterd',
   };
 }
 
-/** The overview and phone summaries only indicate activity in the current week. */
+/** The overview tile's extra line ('' when nothing was played this week). */
 export function weekTileLine(plays: number | undefined): string {
-  return plays ? t('plays.new') : '';
+  return plays ? `${times(plays)} beluisterd deze week` : '';
 }
