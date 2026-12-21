@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Optional [verified updates](../deploy/UPDATES.md) use operator-pinned artifacts, a designated administrator, quiet windows and per-role recovery. The installed `admin update` command records permissions and receipts. No new public listener or automatic download.
+
 - Lesson links preserve recording positions after removal and recheck the recording origin and lesson consent at playback.
 - Member notices, push and account mail follow the recipient’s explicit language setting. Automatic, unknown and unset preferences fall back to Dutch for delivery. The band chronicle now includes display arguments alongside its original fallback text.
 

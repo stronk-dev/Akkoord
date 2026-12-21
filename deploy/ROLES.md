@@ -49,6 +49,8 @@ The disposable check `go test ./internal/server -run '^TestThreeRoleRecovery$' -
 
 ## Deploy and retry
 
+When `AKKOORD_UPDATE_HOME` is set, [verified upgrades](UPDATES.md) take over `make deploy-plan` and `make deploy`. Use the installation file and the verified plan for all enabled roles. The direct commands below describe the default checkout workflow.
+
 Use `make machine HOST=… ACTION=plan` before adding a machine. Routine deployment upgrades the machines listed in `MACHINE_HOSTS` and never adds one or changes duties. Keep the same checkout and deployment settings for a retry.
 
 | Command on the management machine | Effect |

@@ -384,6 +384,8 @@ Until the last day has passed you can cancel (*Afblazen*, `akkoord admin shutdow
 
 ## Upgrades and migrations
 
+For operator-managed installations see [verified upgrades](deploy/UPDATES.md). The operator stages a pinned release and configures local checks. A designated administrator can then approve it in Beheer after signing in again. Automatic approval requires an explicit maintenance window. Keep this process on hold during performances. Use the same management command for retries. The direct upgrade steps below are for installations outside that process.
+
 ```sh
 git pull
 make build
