@@ -1,6 +1,6 @@
 // Gig tasks stay out of the cached planner. Only the server knows whether a
 // member or invited musician may still see a task and its handover.
-import { $, api, app, bp, copy, esc, here, modal, on, owner } from './core.ts';
+import { formDialog, $, api, app, bp, copy, esc, here, modal, on, owner } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive, onLiveOpen } from './live.ts';
 
@@ -129,7 +129,7 @@ function openBoard(event?:EventRef, target=0, token='') {
   closeCrew();
   const who = owner();
   if (!who) return;
-  const dialog = document.createElement('dialog');
+  const {dialog,show}=formDialog('panel');
   dialog.className = 'dlg';
   dialog.id = 'crewDialog';
   dialog.setAttribute('aria-labelledby','crewTitle');
@@ -303,7 +303,7 @@ function openBoard(event?:EventRef, target=0, token='') {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-crew]');
     const action = b?.dataset.crew;
     if (!action || action==='save') return;
-    if (action==='close') { if (await discard()) close(); return }
+    if (action==='close') return; // the overlay checks for edits
     if (action==='retry') { void refresh(); return }
     if (!view || busy) return;
     const j = view.jobs.find(j=>j.id===Number(b!.closest<HTMLElement>('[data-crew-job]')?.dataset.crewJob));
@@ -345,9 +345,8 @@ function openBoard(event?:EventRef, target=0, token='') {
     await write({action,id:j.id,rev:j.rev,...(person?{person}:{}),...(token && action==='apply'?{token}:{})});
   };
   active = {close, hide, refresh};
-  dialog.oncancel = e=>{ if (!draft?.changed) return; e.preventDefault(); void discard().then(go=>{ if (go) close() }) };
   dialog.onclose = close;
-  dialog.showModal();
+  show({head:dialog.querySelector('header')!,busy:()=>busy,dirty:()=>false,onDismiss:()=>{void discard().then(go=>{if(go)close()})}});
   title.textContent = 'Taken bij optredens';
   msg.textContent = 'Taken laden…';
   void refresh();

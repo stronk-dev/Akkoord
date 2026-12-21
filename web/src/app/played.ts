@@ -5,7 +5,7 @@
 
 import { afspraakPath } from './afspraakpure.ts';
 import { fmtSteps } from '../song/chord.ts';
-import { $, esc, api, app, toast, arm, modal, on, inspector, closeInspector, full } from './core.ts';
+import { formDialog, $, esc, api, app, toast, arm, modal, on, inspector, closeInspector, full } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { isoLocal } from './quorum.ts';
@@ -234,7 +234,7 @@ async function replaceRows(d: Draft, rows: Row[]) {
 
 function openDetails(d: Draft, i: number) {
   const row = d.rows[i], next = d.rows[i+1], old = row.performance;
-  const dialog = document.createElement('dialog');
+  const { dialog, show: showForm } = formDialog('ask');
   dialog.className = 'dlg'; dialog.id = 'pfDetail'; dialog.setAttribute('aria-labelledby', 'pfTitle');
   dialog.innerHTML = `<header><h2 id="pfTitle">${i+1}. ${esc(row.title)}</h2><button type="button" aria-label="Sluiten" autofocus>${icon('x')}</button></header>
     <form>
@@ -283,7 +283,7 @@ function openDetails(d: Draft, i: number) {
     close(); drawForm();
     document.querySelector<HTMLElement>(`#pfItems [data-i="${i}"] [data-a="detail"]`)?.focus({ preventScroll: true });
   };
-  dialog.showModal();
+  showForm({head:dialog.querySelector('header')!,busy:()=>busy});
 }
 
 async function formClick(e: MouseEvent) {

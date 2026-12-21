@@ -5,7 +5,7 @@
 // the rehearsal. Only the evening's changes are stored. The copied text for the room
 // has counts and kinds, never names.
 import { t as msg } from './i18n.ts';
-import { api, app, esc, full, owner, toast, copy, modal, may } from './core.ts';
+import { formDialog, api, app, esc, full, owner, toast, copy, modal, may } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { roleIcon } from './roleicon.ts';
@@ -127,14 +127,14 @@ async function send(box: HTMLElement, op: NeedsOp): Promise<boolean> {
 }
 
 function sheet(title: string, body: string) {
-  const d = document.createElement('dialog');
+  const { dialog: d, show: showForm } = formDialog('panel');
   d.className = 'dlg ndSheet';
   d.setAttribute('aria-label', title);
   d.innerHTML = `<header class="jhead"><h2>${esc(title)}</h2><button type="button" aria-label="Sluiten" data-s="close">${icon('x')}</button></header>${body}`;
   document.body.append(d);
   d.onclose = () => d.remove();
   d.querySelector('[data-s=close]')!.addEventListener('click', () => d.close());
-  d.showModal();
+  showForm({head:d.querySelector<HTMLElement>('header')!});
   return d;
 }
 const memberOptions = (v: NeedsView, sel = 0) => v.members.map(m => `<option value="${m.id}"${m.id === sel ? ' selected' : ''}>${esc(m.name)}</option>`).join('');

@@ -26,7 +26,7 @@ try {
   // ---------- Verhuizen naar Akkoord: a zip ----------
   check(await A.ev(`return !document.getElementById('sBulk').hidden`), 'Verhuizen naar Akkoord on the Liedjes list');
   await A.click('#sAdd'); await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Hele map of zip')).click()`);
-  check(await A.until(`return document.getElementById('bulkImport')?.open`), 'song create: Hele map of zip opens Verhuizen naar Akkoord');
+  check(await A.until(`return !!document.querySelector('#bulkImport[open][data-overlay=panel] .ovClose')?.offsetWidth`), 'song create: Hele map of zip opens Verhuizen naar Akkoord');
   // Build the zip in the page (zip.ts writes deflated entries) and hand it to the file input.
   const files = [
     { name: 'Charts/kade.onsong', data: fx('kade.onsong') }, { name: 'Charts/fiets.txt', data: fx('fiets.txt') },
@@ -84,7 +84,7 @@ try {
   await sources(A);
   check(await A.until(`return document.querySelector('#sFiles [data-file]')`), 'the song shows its PDF');
   await A.click('#sFiles [data-file]');
-  check(await A.until(`const f=document.querySelector('#pdfSplit iframe');return f&&/\\/api\\/b\\/[a-z0-9-]+\\/songs\\/${pdfSong.id}\\/files\\/\\d+$/.test(f.getAttribute('src'))`), 'overtypen: the PDF in a frame beside the text', await A.ev(`return document.querySelector('#pdfSplit iframe')?.getAttribute('src')`));
+  check(await A.until(`const f=document.querySelector('#pdfSplit[data-overlay=panel] iframe');return f&&/\\/api\\/b\\/[a-z0-9-]+\\/songs\\/${pdfSong.id}\\/files\\/\\d+$/.test(f.getAttribute('src'))`), 'overtypen: the PDF in a frame beside the text', await A.ev(`return document.querySelector('#pdfSplit iframe')?.getAttribute('src')`));
   await A.ev(`const t=document.getElementById('psText');t.value=t.value.replace('[Couplet]\\n','[Couplet]\\nC        G\\nde regel uit de PDF\\n');t.dispatchEvent(new Event('input',{bubbles:true}))`);
   await A.click('#pdfSplit [data-o=save]');
   check(await A.until(`const r=await (await fetch('/api/songs/${pdfSong.id}')).json();return r.body.includes('de regel uit de PDF')`, 8000), 'Bewaren writes it into the song (a new revision)');
