@@ -36,6 +36,7 @@ const sessionCookie = "ak_s"
 type server struct {
 	// api: the API mux behind the band prefix, for the start page's sub-requests (start.go).
 	api http.Handler
+	availabilityUndo sync.Map // member id → *rangeUndo
 	reportForm    bool // the signed-out report form (/melden) is served: Lesbrief links to it
 	catalogueDir  string
 	// lookupHTTP paces the song lookup hosts for every caller.

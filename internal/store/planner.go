@@ -547,12 +547,24 @@ func (s *Store) SetAvailability(ctx context.Context, m Member, day, part, answer
 		return tx.Commit()
 	case old == answer:
 		return nil // nothing to clear
+	}
+	if err := writeAvailability(ctx, tx, m, Availability{Day: day, Part: part, Answer: answer, Updated: t, Confirmed: t, setMS: nowMS()}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// A cleared date falls back to the current rehearsal default.
+func writeAvailability(ctx context.Context, tx *sql.Tx, m Member, a Availability) error {
+	day, part, answer := a.Day, a.Part, a.Answer
+	var err error
+	switch {
 	case answer == "":
 		_, err = tx.ExecContext(ctx, `DELETE FROM availability WHERE member_id = ? AND day = ? AND part = ?`, m.ID, day, part)
 	default:
 		_, err = tx.ExecContext(ctx, `INSERT INTO availability(workspace_id, member_id, day, part, answer, updated_at, confirmed_at, set_ms) VALUES (?,?,?,?,?,?,?,?)
 		ON CONFLICT(member_id, day, part) DO UPDATE SET answer = excluded.answer, updated_at = excluded.updated_at, confirmed_at = excluded.confirmed_at, set_ms = excluded.set_ms, weekly=0`,
-			m.Workspace.ID, m.ID, day, part, answer, t, t, nowMS())
+			m.Workspace.ID, m.ID, day, part, answer, a.Updated, a.Confirmed, a.setMS)
 	}
 	if err != nil {
 		return err
@@ -564,10 +576,7 @@ func (s *Store) SetAvailability(ctx context.Context, m Member, day, part, answer
 			return err
 		}
 	}
-	if err := logChange(ctx, tx, m, day, part, what, ""); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return logChange(ctx, tx, m, day, part, what, "")
 }
 
 func (s *Store) replaceRoles(ctx context.Context, del, ins string, key int64, roles []string) error {

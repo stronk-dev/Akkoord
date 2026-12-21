@@ -565,6 +565,8 @@ test/e2e/pleinen.mjs            SELF
 # ---- planner, availability, overleg, talk ------------------------------------
 web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam gig editview wbw invaller widescreen offlinenext walkthrough
 web/src/app/agenda.ts           overleg availability tiers
+web/src/app/availability*.ts    availability agenda tiers reach
+internal/store/availabilityrange.go availability agenda tiers reach
 web/src/app/demaat.ts           agenda availability afspraak sessies widescreen reach
 web/src/app/repetitie.ts        overleg availability walkthrough
 web/src/app/quorum.ts           overleg availability played social compleet
