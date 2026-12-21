@@ -3,7 +3,7 @@
 import { blocks, fit, pack, roomy, ROWS, textWidth, kantOver, contentWidth, type Block, type Extra, type Fit, type FitOptions, type Frame, type Placed } from './layout.ts';
 import { spread, retext, type Spread } from './anchor.ts';
 import { showChord, PLAIN, type Notation } from './display.ts';
-import { tokenize, bareToken } from './chord.ts';
+import { tokenize, bareToken, isBarMark } from './chord.ts';
 import { partStacks, type Aligned, type Stack } from './partview.ts';
 import { rowOf, kantsOn, sameHead, type Line, type Section } from './parse.ts';
 import { staffGroups, staffSlices } from './staff.ts';
@@ -164,19 +164,37 @@ interface Candidate extends StageFit {
 
 // A repeat is a musical break, even if the lyric and chord spacing differ.
 // Never infer a break through a staff, note, or separately labelled passage.
-function repeatBreak(lines: Line[]) {
+function repeatBreak(lines: Line[], phrases?: Set<number>) {
   if (lines.length < 4) return 0;
   const rows: number[] = [], pattern: string[] = [];
-  const starts = new Map<number, number>();
+  const starts = new Map<number, number>(), bars: number[] = [];
   for (const [i, l] of lines.entries()) {
     if (l.kind === 'blank') continue;
     if (l.kind !== 'pair' && l.kind !== 'chords' && l.kind !== 'lyric') return 0;
     rows.push(i);
     if (l.kind === 'lyric') continue;
     starts.set(pattern.length, rows.length - 1);
-    for (const token of tokenize(l.chords)) if (token.chord) pattern.push(bareToken(token.text));
+    const tokens = tokenize(l.chords);
+    if (phrases && tokens.some(t => isBarMark(t.text))) bars.push(i);
+    for (const token of tokens) if (token.chord) pattern.push(bareToken(token.text));
   }
   if (rows.length < 4) return 0;
+  if (phrases) {
+    // All complete cycles, including three or five repetitions. A cycle
+    // boundary inside a sung line is not a legal column break.
+    for (let period = 1; period * 2 <= pattern.length; period++) {
+      if (pattern.length % period || !pattern.every((s, i) => s === pattern[i % period])) continue;
+      for (let i = period; i < pattern.length; i += period) {
+        const at = starts.get(i);
+        if (at !== undefined && at >= 2 && rows.length - at >= 2) phrases.add(rows[at]);
+      }
+      break;
+    }
+    // With no repeat, keep written groups of bars on whole lines.
+    if (!phrases.size) for (const i of bars) {
+      if (i >= rows[2] && i <= rows[rows.length - 2]) phrases.add(i);
+    }
+  }
   const mid = pattern.length / 2;
   const pivot = starts.get(mid);
   // A line with no chord can belong to the preceding phrase. Count the
@@ -339,12 +357,19 @@ function splitFit(
   const floor = print ? o.minFont : Math.ceil(o.readable * 0.85);
   const stacks = source.map(b => partStacks(b.section, n, k));
   const staves = source.map(b => staffStarts(b.section.lines));
-  const midpoints = source.map((b,i) => scroll || stacks[i].size ? 0 : repeatBreak(b.section.lines));
+  const phrases = source.map(() => new Set<number>());
+  const midpoints = source.map((b,i) => scroll || stacks[i].size ? 0 : repeatBreak(b.section.lines, print ? undefined : phrases[i]));
+  const musical = phrases.map((cuts, i) => {
+    const center = source[i].section.lines.length / 2;
+    let at = midpoints[i];
+    for (const cut of cuts) if (!at || Math.abs(cut-center) < Math.abs(at-center)) at = cut;
+    return at;
+  });
   const breaks = new Map<Block, Break>();
   // fill: a section that does not fit what is left of a column may split there
   // (at a blank line, between pairs, never inside a staff) so the column is used
   // instead of left blank; its continuation opens the next column of the same screen.
-  function trySize(font: number, columns: number, collect = false, fill = false): Candidate | null {
+  function trySize(font: number, columns: number, collect = false, fill = false, byPhrase = false): Candidate | null {
     const col = (width - (columns - 1) * frame.gutter) / columns, tcol = textWidth(col, font, o.charWidth, frame);
     const cap = Math.max(1, Math.floor(tcol / (font * o.charWidth)));
     if (columns > 1 && cap < 24) return null;
@@ -367,6 +392,7 @@ function splitFit(
     for (const [index, b] of source.entries()) {
       const expanded = stacks[index].size ? stackRows(b, stacks[index], cap, flow) : undefined;
       const lines = expanded?.lines ?? b.section.lines;
+      const preferred = (at: number) => byPhrase && phrases[index].has(at);
       const systems = expanded ? staffStarts(lines) : staves[index];
       const sizes = lines.map((l) => {
         if (l.kind === 'blank') return ROWS.blank;
@@ -413,7 +439,7 @@ function splitFit(
             used += sizes[i];
             if (used + above > limit) break;
             if (!breakable(i)) continue;
-            const distance = (!part && i + 1 === midpoints[index] ? -3 : 0) + Math.abs(used - target) - (lines[i].kind === 'blank' ? 2 : 0);
+            const distance = (preferred(i + 1) || (!part && i + 1 === midpoints[index]) ? -3 : 0) + Math.abs(used - target) - (lines[i].kind === 'blank' ? 2 : 0);
             if (distance < best) {
               best = distance;
               to = i + 1;
@@ -434,7 +460,7 @@ function splitFit(
             if (above + used > room) break;
             // At least two rows on each side of the break.
             if (!breakable(i) || used < 2 || remaining - used < 2) continue;
-            const score = used + (lines[i].kind === 'blank' ? 2 : 0);
+            const score = used + (preferred(i + 1) ? 3 : lines[i].kind === 'blank' ? 2 : 0);
             if (score > best) { best = score; cut = i + 1; tail = used }
           }
           if (cut) { to = cut; h = above + tail; filled = true }
@@ -459,7 +485,7 @@ function splitFit(
         bs.push({ ...b, section, rows: h, keys: (expanded?.keys ?? b.keys)?.slice(from, to), part, inkOcc: b.occ, at: part ? undefined : b.at });
         if (gluedNext) glued.add(bs[bs.length - 1]);
         gluedNext = filled;
-        const mid = midpoints[index];
+        const mid = (byPhrase ? musical : midpoints)[index];
         if (collect && mid && !part && to === lines.length) {
           breaks.set(bs[bs.length - 1], { line: mid, rows: above + sizes.slice(0, mid).reduce((a, v) => a + v, 0) });
         }
@@ -525,7 +551,22 @@ function splitFit(
     const fallback = stageFit(sections, frame, o, true, extra, n);
     return { ...fallback, over: true };
   }
-  if (best.columns > 1 && midpoints.some(Boolean)) best = trySize(best.font, best.columns, true, best.fill)!;
+  // Compare at the winning size so phrase boundaries never shrink the
+  // text or cost an extra page. Shared screens use the same source units.
+  let byPhrase = false;
+  if (phrases.some(p => p.size)) {
+    for (const columns of o.columns) {
+      if (columns > best.columns) continue;
+      for (const fill of columns > 1 ? [false,true] : [false]) {
+        const c = trySize(best.font, columns, false, fill, true);
+        if (!c || (fill && !c.glued?.size) || c.pages > best.pages || c.cost > best.cost) continue;
+        best = c;
+        byPhrase = true;
+      }
+    }
+  }
+  if (best.columns > 1 && (byPhrase ? musical : midpoints).some(Boolean))
+    best = trySize(best.font, best.columns, true, best.fill, byPhrase)!;
   balance(best, breaks);
   return best;
 }
