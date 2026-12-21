@@ -91,14 +91,14 @@ try {
     await G.ev(`return [...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent.trim())`));
   check(await G.until(`return document.getElementById('vTalk').textContent.includes('Welkom bij de aanhang')`), 'aanhang: reads the Aanhang channel');
   check(!(await G.ev(`return !!document.querySelector('#vTalk .cvshare')`)), 'aanhang: no "Delen…" for cards');
-  // Scene (UX §4n): aanhang without a Muzikantkaart get the agenda only, without the tab bar; Pleinen, Prikbord,
+  // Scene (UX §4n): aanhang without a Muzikantkaart get Luisteren and Spelen; Pleinen, Prikbord,
   // Muzikanten and the band directory are for musicians.
   await G.click('nav.rail a[data-nav=scene]');
   const scTabs = `return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`;
-  check(await G.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scAgenda')`) && (await G.ev(path)) === '/scene' && await G.ev(`return document.getElementById('scTabs').hidden`), 'aanhang: Scene shows the agenda only, without a tab bar', [await G.ev(path), await G.ev(scTabs)]);
+  check(await G.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scListening')`) && (await G.ev(path)) === '/scene' && (await G.ev(scTabs)) === 'luisteren,agenda', 'aanhang: Scene opens on Luisteren with Spelen next to it', [await G.ev(path), await G.ev(scTabs)]);
   for (const to of ['/scene/prikbord', '/scene/muzikanten', '/scene/pleinen', '/overleg/pleinen', '/scene/bands', '/overleg/banden']) {
     await G.go(to);
-    check(await G.until(`${path}==='/scene'&&!!document.getElementById('scAgenda')`), `aanhang: ${to} lands on the scene agenda`, await G.ev(path));
+    check(await G.until(`${path}==='/scene'&&!!document.getElementById('scListening')`), `aanhang: ${to} lands on Luisteren`, await G.ev(path));
   }
   // The server refuses them too (tiers.go musicianRoutes, store.PleinReader), not only the app.
   const refusedApi = [];

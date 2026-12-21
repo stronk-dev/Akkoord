@@ -21,7 +21,9 @@ import { followButton } from './volgen.ts';
 import { publicPageOn } from './bandpage.ts';
 import { lastWeeks, playsLine, summary, type BandNumbers } from './cijfers.ts';
 
+export const releaseKinds = { demo: 'Demo', live: 'Live', studio: 'Studio' } as const;
 export interface Release {
+  kind?: keyof typeof releaseKinds | ''; saved?: boolean;
   card?: number;
   id: number; band: number; band_name: string; title: string; note?: string; day: string;
   cover: 'none' | 'logo' | 'image'; cover_url?: string; audio?: string; download?: string; duration?: number;
@@ -34,7 +36,19 @@ export interface Release {
   public_url?: string;
 }
 /** The take a release is made from. */
-export interface TakeRef { id: number; name: string; day: string; own_work?: boolean }
+export interface TakeRef { newCard?: string; kind?: Release['kind']; id: number; name: string; day: string; own_work?: boolean }
+
+export function saveButton(x: Release) {
+  return `<button type="button" class="sm" data-save-release="${x.id}" aria-pressed="${!!x.saved}">${icon(x.saved ? 'check' : 'plus')} ${x.saved ? 'Bewaard' : 'Bewaren'}</button>`;
+}
+
+export async function saveRelease(x: Release) {
+  const r = await api<{ saved: boolean }>('PUT', `/api/releases/${x.id}/save`, { on: !x.saved });
+  if (!r.ok) return false;
+  x.saved = r.j.saved;
+  toast(x.saved ? 'Bewaard in Jouw lijst in Luisteren.' : 'Uit Jouw lijst gehaald.');
+  return true;
+}
 
 const AUD: Record<string, string> = { aanhang: 'Band en aanhang', scene: 'Iedereen die is ingelogd', public: 'Iedereen, ook zonder account' };
 
@@ -92,6 +106,7 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true, publi
     d.innerHTML = `<form method="dialog" novalidate><h2 id="relDlgT">${icon('send')}<span>${rel ? 'Uitgave bewerken' : `${esc(take.name)} uitbrengen`}</span></h2>
       <p class="small">Een uitgave krijgt een eigen pagina met hoes, titel en toelichting. Nooit songtekst, akkoorden, de setlijst, andere takes of namen van leden.</p>
       <label class="dlgf"><span>Titel</span><input name="title" maxlength="80" value="${esc(rel?.title ?? take.name)}" required></label>
+      <label class="dlgf"><span>Soort</span><select name="kind"><option value="">Geen soort</option>${Object.entries(releaseKinds).map(([v, label]) => `<option value="${v}"${v === (rel?.kind ?? take.kind ?? (person ? 'demo' : '')) ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
       <label class="dlgf"><span>Toelichting (niet verplicht)</span><textarea name="note" maxlength="1000" rows="3" placeholder="Waar en wanneer opgenomen, wie er meespeelde…">${esc(rel?.note ?? '')}</textarea>
         <span class="small">Geen songtekst: een regel uit het liedje kan hier niet in.</span></label>
       <label class="dlgf"><span>Datum</span><input name="day" type="date" value="${esc(rel?.day ?? take.day)}"></label>
@@ -113,7 +128,8 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true, publi
       <label class="check"><input type="checkbox" name="own"${own ? ' checked' : ''}> <span>${person ? 'Ik heb de muziek en opname zelf gemaakt' : 'Eigen werk: de band maakte dit zelf'}<span class="small" id="relCoverNote"></span></span></label>
       <label class="check"><input type="checkbox" name="down"${rel?.allow_download ? ' checked' : ''}> <span>Downloaden toestaan<span class="small">Alleen voor eigen werk. Standaard uit.</span></span></label>
       ${rel ? '' : `<label class="check"><input type="checkbox" name="announce" checked> <span>Aankondigen op het kanaal<span class="small">${person ? 'Je volgers krijgen één melding. Je kunt reacties aanzetten bij het bericht.' : 'Een bericht van de band met een link naar de uitgave, voor hetzelfde publiek. Reageren kan, tenzij jullie dat uitzetten.'}</span></span></label>`}
-      <div class="dlga"><button type="button" data-rel="no">Annuleren</button><button class="pri" id="relSave">${rel ? 'Bewaren' : 'Uitbrengen'}</button></div></form>`;
+      ${take.newCard ? `<p>Je maakt een Muzikantkaart met de naam <b>${esc(take.newCard)}</b>. Mensen met een account kunnen je kaart en deze uitgave zien.</p>` : ''}
+      <div class="dlga"><button type="button" data-rel="no">Annuleren</button><button class="pri" id="relSave">${take.newCard ? 'Kaart aanzetten en uitbrengen' : rel ? 'Bewaren' : 'Uitbrengen'}</button></div></form>`;
     document.body.append(d);
     const f = d.querySelector('form')!;
     const el = <T extends Element = HTMLInputElement>(n: string) => f.elements.namedItem(n) as unknown as T;
@@ -163,7 +179,7 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true, publi
       const file = el('file').files?.[0];
       if (coverPick === 'image' && !file && rel?.cover !== 'image') { toast('Kies eerst een afbeelding voor de hoes.', 5000, 'shake'); return }
       const body: Record<string, unknown> = {
-        title: el('title').value.trim(), note: el<HTMLTextAreaElement>('note').value, day: el('day').value,
+        title: el('title').value.trim(), kind: el<HTMLSelectElement>('kind').value, note: el<HTMLTextAreaElement>('note').value, day: el('day').value,
         audience: f.querySelector<HTMLInputElement>('[name=aud]:checked')?.value ?? 'aanhang',
         own_work: el('own').checked, download: el('down').checked,
       };
@@ -171,6 +187,17 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true, publi
       if (!rel) body.recording = take.id;
       if (!rel && el('announce').checked) body.post = '';
       save.disabled = true;
+      if (take.newCard) {
+        const c = await api<{ card: { id?: number } }>('GET', '/api/me/muzikantkaart');
+        if (!c.ok || c.j.card.id || !(await api('PUT', '/api/me/muzikantkaart', { on: true, name: take.newCard })).ok) {
+          toast('Controleer je Muzikantkaart voordat je de opname uitbrengt.');
+          end(null);
+          return;
+        }
+        take.newCard = undefined;
+        save.textContent = 'Uitbrengen';
+        toast('Je Muzikantkaart staat aan.');
+      }
       const r = await api<Release & { lyrics?: boolean; covers?: boolean; own_work?: boolean; release?: number; max?: number }>(rel ? 'PUT' : 'POST', rel ? `${endpoint}/${rel.id}` : endpoint, body);
       save.disabled = false;
       if (!r.ok) {
@@ -218,10 +245,18 @@ export async function showRelease(main: HTMLElement, band: number, id: number, c
         ${x.public_url ? `<p class="small" id="relPublic">${icon('globe')} Openbaar: <a href="${esc(x.public_url)}" target="_blank" rel="noopener">${esc(location.origin + x.public_url)}</a></p>` : ''}
         ${x.public_url && x.mine ? `<label class="dlgf" id="relEmbed"><span class="small">Insluiten op ${card ? 'je' : 'jullie'} eigen site</span><textarea readonly rows="3" class="small">${esc(embedCode(x))}</textarea></label>` : ''}
         <p class="row">${x.download ? `<a class="btn sm" href="${esc(bp(x.download))}" download>${icon('download')} Downloaden</a>` : ''}
+          ${x.audio ? saveButton(x) : ''}
           ${x.followed !== undefined ? followButton(card ? 'card' : 'band', card || x.band, x.followed, x.band_name) : ''}
           ${x.mine ? `<a class="btn sm" href="${card ? '/ik/muzikantkaart#mkChannel' : '/band/bandpagina#uitgaven'}">${icon('pencil')} Bewerken of intrekken</a>` : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</p>
       </div>
     </div>`;
+  main.addEventListener('click', async e => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('[data-save-release]');
+    if (!b) return;
+    b.disabled = true;
+    if (await saveRelease(x)) b.outerHTML = saveButton(x);
+    else b.disabled = false;
+  });
 }
 
 /** The iframe code for a public release's player. */

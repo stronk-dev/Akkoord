@@ -63,6 +63,7 @@ var startCatalogue = []startDecl{
 	{ID: "takes", Base: 4, Sizes: []string{"card", "wide"}, Hideable: true, Empty: "hide"},
 	{ID: "afscheid", Base: 4, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
 	{ID: "missed", Base: 5, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
+	{ID: "demo", Base: 5, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
 	{ID: "card", Base: 5, Sizes: []string{"card"}, Hideable: true, Empty: "hide"},
 	{ID: "join", Base: 1, Sizes: []string{"lead", "wide"}, Fill: "buttons", Empty: "always"},
 	{ID: "account", Base: 6, Sizes: []string{"row", "card"}, Fill: "rows", Hideable: true, Empty: "hide"},
@@ -340,6 +341,7 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		mine(add("join", uSoon, 99, map[string]any{"prikbord": h.Prikbord}))
 		if h.Card != nil {
 			add("card", uCalm, 99, h.Card)
+			add("demo", uCalm, 99, h.Card)
 		}
 		if h.Afscheid != nil {
 			u := uCalm

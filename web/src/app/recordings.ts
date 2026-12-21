@@ -1435,7 +1435,7 @@ async function chooseStep(c: Rec, k: Step) {
 /** Uitbrengen…: the release dialog; true once released. */
 async function releaseTake(c: Rec) {
   const opts = await releaseOptions();
-  const rel = await releaseDialog({ id: c.id, name: takeLine(nameOf(c)), day: c.day, own_work: !!c.own_work || c.band_page === 'public' }, undefined, opts.covers, opts.publicPage);
+  const rel = await releaseDialog({ id: c.id, name: takeLine(nameOf(c)), day: c.day, kind: c.event ? 'live' : 'demo', own_work: !!c.own_work || c.band_page === 'public' }, undefined, opts.covers, opts.publicPage);
   if (!rel) return false;
   c.release = rel.id;
   if (cur && cur.id === c.id) cur.release = rel.id; // the library may have reloaded meanwhile

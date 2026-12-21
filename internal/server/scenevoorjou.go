@@ -240,7 +240,12 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 	if (home || full) && r.URL.Query().Get("welkom") != "0" {
 		welcome = s.firstSceneSteps(r, m, card, mine)
 	}
-	writeJSON(w, 200, map[string]any{"welcome": welcome, "waiting": waiting, "questions": questions, "calls": calls, "tip": tip, "week": week[:min(len(week), 5)], "region": regionName(region)})
+	music, err := s.listeningPage(ctx, m, listenFilter{part: "volg", size: 3})
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"music": music.Items, "welcome": welcome, "waiting": waiting, "questions": questions, "calls": calls, "tip": tip, "week": week[:min(len(week), 5)], "region": regionName(region)})
 }
 
 func scenePostLabel(p store.Post) string {

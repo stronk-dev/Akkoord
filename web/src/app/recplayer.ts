@@ -52,6 +52,8 @@ import { listenCtx, listenResume, mediaNode, busIn, manage, volHtml } from './li
 /** baked: rendered by the server, chapter gains and normalising are in the audio. */
 export interface PShort { id: number; duration: number; cuts: Span[]; baked?: boolean }
 export interface PRec {
+  // Releases have a separate, audience-checked source and never expose a band's recording.
+  release?: { url: string; page: string; owner: string; band: number; card?: number; followed?: boolean };
   rev?: number;
   id: number; name: string; day: string; duration: number; chapters: (Chapter & { gain?: number; id?: string; marks?: { t: number; label: string }[] })[]; skips: Span[]; short?: PShort | null;
   proxy?: boolean; // the server made a light, normalised listening copy
@@ -153,7 +155,7 @@ export function playPreview(item: Preview) {
   setSrc(item.start || 0);
   media(); play(); emit('state'); drawMini();
 }
-let srcOverride = ''; // a local file (the uploader listens while uploading)
+let srcOverride = ''; // a local file during upload, or an audience-checked release
 let shortOn = false;
 let all = load('akkoord.rec.all', false);
 let speed = 1;
@@ -369,7 +371,7 @@ export function queueTo(i: number, start = false) {
   const r = queue[i];
   if (!r) return;
   if (follow && runEntry) { qi = i; runEntry(i, start); return }
-  qi = -1; speedScope = ''; loadRec(r); qi = i;
+  qi = -1; speedScope = ''; loadRec(r, r.release?.url); qi = i;
   seek(r.qs ?? 0); bound = r.qe != null ? { start: r.qs ?? 0, end: r.qe } : null; play(); emit('state'); drawMini();
 }
 /** Next (1) or previous (-1) in the queue; false when there is none. */
@@ -724,7 +726,7 @@ function media() {
   try {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: follow ? rec.name : i >= 0 ? rec.chapters[i].title || `Nummer ${i + 1}` : rec.name || 'Opname',
-      artist: 'Akkoord', album: follow?.source() || preview?.context || rec.name || rec.day,
+      artist: rec.release?.owner ?? 'Akkoord', album: follow?.source() || preview?.context || rec.name || rec.day,
       artwork: [{ src: '/brand/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
     });
   } catch { /* old browsers */ }
@@ -851,6 +853,11 @@ function bindAudio(el: HTMLAudioElement) {
   });
   const bind = (type: string, f: () => void) => el.addEventListener(type, () => { if (el === au && !follow) f() });
   bind('error', () => {
+    if (el.error && rec?.release) {
+      if (!queueStep(1)) closePlayer();
+      toast('Deze uitgave is niet beschikbaar.');
+      return;
+    }
     if (el.error && preview) { closePlayer(); toast('Dit fragment is niet beschikbaar.'); return }
     if (el.error && singleFile(preset)) partsFailed();
   });

@@ -17,6 +17,7 @@ import { partsSlot } from './recparts.ts';
 // work anywhere (space, ←/→, J/K/L, [ ], , .) and double-tap ±10 s on the
 // expanded waveform.
 
+import { followButton } from './volgen.ts';
 import { $, esc, inspectorOpen, tipHide, toast } from './core.ts';
 import { pedalPractice } from './stagepack.ts';
 import { slowerRate } from '../music/recmarks.ts';
@@ -99,9 +100,15 @@ function describe(r: P.PRec, l: Line): { ctx: string; title: string; links: stri
     default: ctx = `${r.skips.length ? 'Hele opname, ook de overgeslagen stukken' : 'Hele opname'}${r.chapters.length ? ` · ${recLink}` : ''}`; title = here && here !== title ? here : title;
   }
   const preview = P.currentPreview();
+  if (r.release) ctx = esc(r.release.owner);
   if (preview) ctx = esc(preview.context);
   if (inQ) ctx = `${q.at + 1} van ${q.items.length} in de rij · ` + ctx;
   const links: string[] = [];
+  if (r.release) {
+    const x = r.release;
+    links.push(`<a href="${esc(x.page)}" data-np="go">Naar de uitgave</a>`);
+    if (x.followed === false) links.push(followButton(x.card ? 'card' : 'band', x.card || x.band, false, x.owner));
+  }
   if (r.id > 0) links.push(`<a href="/opnames/${r.id}" data-np="go">${icon('wave')} ${kind === 'take' ? 'Naar de take' : 'Naar de opname'}</a>`);
   if (r.id > 0 && r.day && (full || kind !== 'take')) links.push(`<a href="/opnames/sessie/${nightKey(r.day, r.part, r.event)}" data-np="go">${icon('calendar')} Sessie</a>`);
   const song = kind === 'chapter' ? (r.chapters[P.boundChapter()] as { song?: number } | undefined)?.song : kind === 'take' ? r.song : undefined;
@@ -349,7 +356,7 @@ function draw() {
   const key = `${r.id}:${l.lo}:${l.hi}:${q.at}`;
   if (contextKey !== key) { resetTaps(); abA = null; drag = null; contextKey = key }
   const ov = kind === 'chapter' && r.chapters.length > 1 && P.duration() > 0;
-  const unit = P.currentPreview() ? '' : inQ ? 'take' : kind === 'take' ? '' : 'hoofdstuk';
+  const unit = P.currentPreview() ? '' : r.release ? (inQ ? 'uitgave' : '') : inQ ? 'take' : kind === 'take' ? '' : 'hoofdstuk';
   // A redraw keeps the keyboard focus on the same control.
   const f = document.activeElement as HTMLElement | null;
   const fk = f && el.contains(f) ? (f.id === 'npRate' ? '#npRate' : f.classList.contains('np-wave') ? '.np-wave' : f.dataset.n ? `[data-n="${f.dataset.n}"]${f.dataset.i ? `[data-i="${f.dataset.i}"]` : ''}${f.dataset.v ? `[data-v="${f.dataset.v}"]` : ''}` : '') : '';
@@ -362,7 +369,7 @@ function draw() {
     }).join('')}<i class="np-ovh"></i></div>` : '',
     time:`<span class="np-pos" data-tip=""></span><span class="np-len"></span>${full ? '<span class="pf-hint">Sleep om te herhalen</span>' : ''}<span class="np-rem"></span>`,
     options:`${audioOptions(l)}
-      ${full ? '' : partsSlot(r.id, 'npParts')}
+      ${full || r.release ? '' : partsSlot(r.id, 'npParts')}
       ${volHtml({ id: 'npVol', kind: full ? 'inline' : 'auto' })}
       ${r.skips.length || r.short ? `<label class="chk small" data-tip="Ook de overgeslagen stukken (praten, stilte) afspelen: de tijdlijn is dan de hele opname"><input type="checkbox" data-n="all"${P.playAll() ? ' checked' : ''}> Alles afspelen</label>` : ''}`,
     extra:`${d.links ? `<nav class="np-links small" aria-label="Naar">${d.links}</nav>` : ''}
@@ -927,6 +934,12 @@ body>#recNow .np-ctl,.rtrans .np-ctl{container-type:inline-size;container-name:t
 @media print{#recNow,#npBub{display:none!important}}`;
 
 export function initNowPlaying() {
+  document.addEventListener('ak-follow', e => {
+    const { kind, id, on } = (e as CustomEvent).detail;
+    for (const { release: x } of P.queueItems()) {
+      if (x && (x.card ? 'card' : 'band') === kind && (x.card || x.band) === id) x.followed = on;
+    }
+  });
   el = Object.assign(document.createElement('section'), { id: 'recNow', hidden: true });
   el.setAttribute('aria-label', 'Nu speelt');
   el.dataset.lvScope = ''; // ↑/↓ (not on the scrubber, which seeks with them): the volume (listen.ts)

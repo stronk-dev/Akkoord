@@ -65,7 +65,7 @@ try {
   await S.send('Page.bringToFront');
   await S.go('/scene');
   await S.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scForYou')`);
-  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Voor jou', 'Pleinen', 'Prikbord', 'Spelen', 'Gids']), 'Scene: tabs Voor jou, Pleinen, Prikbord, Spelen, Gids', await S.ev(`return document.getElementById('scTabs')?.textContent`));
+  check(JSON.stringify(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.textContent.trim())`)) === JSON.stringify(['Voor jou', 'Luisteren', 'Pleinen', 'Prikbord', 'Spelen', 'Gids']), 'Scene: tabs Voor jou, Luisteren, Pleinen, Prikbord, Spelen, Gids', await S.ev(`return document.getElementById('scTabs')?.textContent`));
   await S.click('#scTabs a[data-tab=pleinen]');
   check(await S.until(`return document.querySelectorAll('#plAll .plcard').length===3&&document.querySelector('#scTabs a.on')?.dataset.tab==='pleinen'`) && await S.ev(`return location.pathname.endsWith('/scene/pleinen')`), 'musician: Scene → Pleinen at /scene/pleinen, both pleinen, the tab lit');
   check(await S.ev(`return document.getElementById('plAll').textContent.includes('Sanne · De Wolven')`), 'overview: says who you speak as');
@@ -153,13 +153,13 @@ try {
   await L.send('Page.bringToFront');
   await L.until(`return document.getElementById('who')?.textContent.includes('Lotte')`, 15000);
   await L.go('/scene/pleinen');
-  check(await L.until(`return location.pathname.endsWith('/scene')&&!!document.getElementById('scAgenda')`) && await L.ev(`return document.getElementById('scTabs').hidden`), 'aanhang: /scene/pleinen lands on the agenda, without a tab bar (UX §4n)', await L.ev(`return [location.pathname, document.getElementById('scTabs')?.hidden]`));
+  check(await L.until(`return location.pathname.endsWith('/scene')&&!!document.getElementById('scListening')`) && await L.ev(`return [...document.querySelectorAll('#scTabs a:not([hidden])')].map(a=>a.dataset.tab).join()==='luisteren,agenda'`), 'aanhang: /scene/pleinen lands on Luisteren with Spelen available (UX §4n)', await L.ev(`return [location.pathname, document.getElementById('scTabs')?.hidden]`));
   check((await pleinen(L)).length === 0, 'aanhang: no plein');
   check((await call(L, 'GET', `/api/convs/${gear.conv}/messages`)).status >= 400 && (await call(L, 'GET', `/api/convs/${utrecht.conv}/messages`)).status >= 400, 'aanhang: the pleinen are closed to her');
   check(await L.ev(`return (await fetch(${JSON.stringify(m0.pic.replace(/^\/api\/b\/[^/]+/, '/api'))})).status`) === 403, 'aanhang: 403 on the picture of a plein');
   check((await call(L, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Lotte', instruments: ['zang'], region: 'utrecht' })).status === 200, 'aanhang: puts her Muzikantkaart on');
   await L.go('/scene');
-  check(await L.until(`return !document.getElementById('scTabs').hidden&&[...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()==='voorjou,pleinen,prikbord,agenda,gids'`), 'aanhang with a card: a musician, so Agenda, Pleinen, Prikbord and Muzikanten', await L.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()`));
+  check(await L.until(`return !document.getElementById('scTabs').hidden&&[...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()==='voorjou,luisteren,pleinen,prikbord,agenda,gids'`), 'aanhang with a card: a musician, so Agenda, Pleinen, Prikbord and Muzikanten', await L.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join()`));
   await L.click('#scTabs a[data-tab=pleinen]');
   check(await L.until(`return document.querySelectorAll('#plAll .plcard').length===3`), 'aanhang with a card: both pleinen');
   await L.go(`/scene/plein/${utrecht.id}`);

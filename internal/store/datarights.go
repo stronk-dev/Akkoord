@@ -190,9 +190,10 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		WHERE r.owner_account = ? AND r.state != 'uploading' AND r.parent_id IS NULL ORDER BY r.id`, acct)
 	// Own recordings on the Muzikantkaart (cardrec.go): never a band's;
 	// zo_klinkt_het marks the one the card plays. created_at is unix ms.
+	q("release_saves", `SELECT release_id,saved_at FROM release_saves WHERE account_id=? ORDER BY saved_at DESC`, acct)
 	q("card_follows", `SELECT c.name,f.created_at FROM card_follows f JOIN musician_cards c ON c.account_id=f.card_account_id AND c.shown WHERE f.account_id=?`, acct)
 	q("musician_page", `SELECT public_on, public_slug, public_photo, indexable FROM musician_cards WHERE account_id=?`, acct)
-	q("card_releases", `SELECT id,card_recording_id,title,note,day,audience,download,own_work,replies,state,created_at,updated_at FROM releases WHERE account_id=? ORDER BY id`, acct)
+	q("card_releases", `SELECT id,card_recording_id,title,note,day,kind,audience,download,own_work,replies,state,created_at,updated_at FROM releases WHERE account_id=? ORDER BY id`, acct)
 	q("card_posts", `SELECT c.id,c.post_audience,c.replies,c.release_id,m.body,m.created_at,m.edited_at FROM conversations c JOIN messages m ON m.conversation_id=c.id AND m.parent_id IS NULL WHERE c.scope='kanaal' AND c.workspace_id IS NULL AND c.owner_account=? AND m.deleted=0 ORDER BY c.id`, acct)
 	q("card_recordings", `SELECT c.id, c.name, c.created_at, c.duration, c.ext, c.mime, c.size,
 		coalesce(mc.sample_recording = c.id, 0) AS zo_klinkt_het
@@ -603,6 +604,7 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			`DELETE FROM push_subscriptions WHERE account_id = ?`,
 			// The personal agenda feed (agendafeed.go): its link stops.
 			`DELETE FROM account_feeds WHERE account_id = ?`,
+			`DELETE FROM release_saves WHERE account_id=?`,
 			`DELETE FROM musician_cards WHERE account_id = ?`,
 			`DELETE FROM card_follows WHERE account_id = ?`,
 			`DELETE FROM events WHERE owner_account = ?`,

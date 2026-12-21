@@ -19,6 +19,7 @@ export function followButton(kind: 'band' | 'card', id: number, on: boolean, nam
 export async function setFollow(kind: 'band' | 'card', id: number, on: boolean, name: string): Promise<boolean> {
   const r = await api('PUT', kind === 'band' ? `/api/scene/follow/${id}` : `/api/muzikanten/${id}/follow`, { on }, true);
   if (!r.ok) { toast('Dat lukte niet.', 4000, 'shake'); return false }
+  document.dispatchEvent(new CustomEvent('ak-follow', { detail: { kind, id, on } }));
   toast(on ? `Je volgt ${name}. Nieuwe uitgaven komen in je meldingen en je weekoverzicht.` : `Je volgt ${name} niet meer.`, 3500, 'nod');
   return true;
 }
