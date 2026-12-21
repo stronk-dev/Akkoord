@@ -559,10 +559,11 @@ async function fixture() {
   // Bo asked to join as lid through Jules's invite (persona 2.5). A band invite needs approval: the join
   // gives Bo a check number and no session (store.Join) until a lid lets him in; until then his request
   // waits under Band → Leden → Wacht op jullie (leider-requests), and reopening Akkoord shows it (J36).
-  let bo = false;
+  let bo = false, bandInvite = '';
   try {
     const inv = await must(people.Jules, 'POST', '/api/invites', { tier: 'lid' });
     const B = await person('Bo');
+    bandInvite = inv.path;
     await B.go(inv.path);
     await B.until(`return !!document.querySelector('#inbA .pri')`, 15000);
     await B.type('#inbName', 'Bo');
@@ -626,7 +627,7 @@ async function fixture() {
   // Straks leads Vandaag. The journeys marked gigDay run on that day, after all others.
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
-  return { demo, slug, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh };
+  return { demo, slug, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh };
 }
 
 // ---------------------------------------------------------------------------

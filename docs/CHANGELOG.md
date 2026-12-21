@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Band invitation confirmations can supply `expected_account`. A stale session returns 409 and the invitation remains valid.
+
 - Plein moderators can lock, move, pin and rename topics. Readers get a separate moderation log. Authors may appeal a hidden message to administrators.
 - Forum first-post and unanswered-topic prompts use the account bell and
   the existing delayed-delivery queue. No schema change.

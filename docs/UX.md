@@ -231,7 +231,12 @@ ex-member (2.8), invaller looking for work (2.3).
 | 5. Meerdere bands | One availability answer, clashes marked, switch band. | Vandaag (day ribbon, across bands); Ik → Agenda; band chip |
 | 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Opnames zonder band* |
 
-**Measured by.** `nob-join`, `nob-join-via-invite`, `lid-invite-musician`, `nob-card`, `nob-card-delete`, `nob-prikbord`,
+A band invitation offers *Heb je al een Akkoord-account? Log in* before
+asking for a new name. After sign-in, confirm the invitation with the
+existing account. If two accounts already exist, use *Ik → Account →
+Accounts koppelen* for both shared and separate bands.
+
+**Measured by.** `nob-join`, `nob-join-via-invite`, `visitor-second-band`, `lid-invite-musician`, `nob-card`, `nob-card-delete`, `nob-prikbord`,
 `nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-own-recordings`, `nob-asked`, `lid-musician`, `lid-instrument`,
 `lid-card-instrument`, `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
@@ -4801,7 +4806,7 @@ today.
 | Naar Beheer | `/ik/account` | admin | — | **dropped** (the header lock is home) |
 | Maak mij beheerder, claim code | `/ik/account` | first lid; folded | once | **I· Account** (folded); V · D for the one-time offer |
 | My devices, pairing, *Uitloggen op dit apparaat* | `/ik/account` | all | rare | **I· Apparaten**; the avatar menu keeps *Uitloggen* |
-| Accounts koppelen, Twee accounts? | `/ik/account` | all | once | **I· Account** (folded) |
+| Accounts koppelen | `/ik/account` | all | once | **I· Account** (folded) |
 | Mijn gegevens downloaden, Probleem melden, policies | `/ik/account` | all | rare | **I· Je gegevens en hulp**; the avatar menu keeps *Probleem melden* |
 | Account verwijderen | `/ik/account` (middle) | all | once | **I· Ingrijpend** (last) |
 | Account herstellen (signed out) | `/ik/account` | signed out | rare | **I· Account** |
