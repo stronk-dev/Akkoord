@@ -1,3 +1,4 @@
+import { t as uiText, uiTable } from './i18n.ts';
 // Offline: the service worker (/sw.js) serves the app and the last known band
 // data when the network is gone; this module registers it, shows when you are
 // looking at an offline copy, and keeps the cache filled while online.
@@ -62,8 +63,8 @@ async function measureStorage(request: boolean) {
       requested = true;
       durable = await storage.persist();
     }
-    persistInfo = durable ? 'Blijft bewaard.' : 'De browser kan dit opruimen. Zet Akkoord op je beginscherm.';
-  } catch { persistInfo = 'De browser kan dit opruimen.' }
+    persistInfo = durable ? uiText('uiIk.blijftBewaard') : uiText('uiIk.deBrowserKanDitOpruimen');
+  } catch { persistInfo = uiText('uiIk.deBrowserKanDitOpruimen2') }
   try {
     const bytes = (await storage.estimate()).usage;
     capacity = bytes == null ? '' : (bytes / 1e6).toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB';
@@ -253,7 +254,7 @@ export function setAuto(enabled: boolean) {
 type Kind = 'set' | 'ev';
 function stateOf(kind: Kind, id: number): { st: 'klaar' | 'bezig' | 'deels'; reason: string } | null {
   if (!app.me || !full() || !autoOn() || !phase) return null;
-  if (phase === 'geen') return { st: 'deels', reason: 'Deze browser bewaart hier niets offline' };
+  if (phase === 'geen') return { st: 'deels', reason: uiText('uiIk.dezeBrowserBewaartHierNiets') };
   if (!saved) return null;
   const kept = kind === 'set' ? saved.keep.sets.includes(id) : saved.keep.events.some(e => e.id === id);
   if (!kept) return null;
@@ -262,16 +263,16 @@ function stateOf(kind: Kind, id: number): { st: 'klaar' | 'bezig' | 'deels'; rea
   if (!m) return null;
   return m.total ? { st: 'deels', reason: reasonText(m, saved.why) } : { st: 'klaar', reason: '' };
 }
-const TIP = {
-  set: 'Deze setlijst en de liedjes erop (tekst, akkoorden, grepen, jouw eigen weergave) staan op dit apparaat: ze werken ook zonder internet.',
-  ev: 'Dit staat op dit apparaat, met de agenda, het draaiboek en de setlijst: het werkt ook zonder internet.',
-};
+const TIP = uiTable(() => ({
+  set: uiText('uiIk.dezeSetlijstEnDeLiedjes'),
+  ev: uiText('uiIk.ditStaatOpDitApparaat'),
+}));
 function inner(kind: Kind, id: number, compact: boolean): [string, string] {
   const s = stateOf(kind, id);
   if (!s) return ['', ''];
-  const label = s.st === 'klaar' ? (offline ? 'Offline beschikbaar' : 'Klaar voor offline') : s.st === 'bezig' ? 'Bezig…' : 'Niet alles offline';
+  const label = s.st === 'klaar' ? (offline ? uiText('uiIk.offlineBeschikbaar') : uiText('uiIk.klaarVoorOffline')) : s.st === 'bezig' ? uiText('uiBeheer.bezig') : uiText('uiIk.nietAllesOffline');
   const ic = s.st === 'klaar' ? 'devok' : s.st === 'bezig' ? 'devdl' : 'devpart';
-  const tip = s.st === 'klaar' ? TIP[kind] : s.st === 'bezig' ? 'Wordt nu op dit apparaat bewaard, voor als er geen internet is.' : `${s.reason}. Open de app nog eens met internet om het aan te vullen.`;
+  const tip = s.st === 'klaar' ? TIP[kind] : s.st === 'bezig' ? uiText('uiIk.wordtNuOpDitApparaat') : `${s.reason}${uiText('uiIk.openDeAppNogEens')}`;
   if (compact) return s.st === 'bezig' ? ['bezig', ''] : [s.st, `<span class="offb-i" role="img" aria-label="${esc(label)}" data-tip="${esc(label + (s.reason ? ': ' + s.reason : ''))}">${icon(ic)}</span>`];
   return [s.st, `<span class="offb-t" data-tip="${esc(tip)}">${icon(ic)}<span>${label}</span></span>${s.reason ? `<span class="offr">${esc(s.reason)}</span>` : ''}`];
 }
@@ -293,17 +294,18 @@ function paint() {
 }
 
 const mark = (st: string, ic: string) => `<span class="offb" data-st="${st}">${icon(ic)}</span>`;
+export const offlineReady = () => autoOn() && !!app.me && full() && !!saved && phase === 'klaar';
 export function offlineSummary(): string {
-  if (!autoOn()) return 'Uit op dit apparaat.';
+  if (!autoOn()) return uiText('uiIk.uitOpDitApparaat');
   if (!app.me || !full()) return '';
-  if (phase === 'geen') return `${mark('deels', 'devpart')}Deze browser bewaart hier niets offline (alleen via https).`;
-  if (phase === 'bezig') return `${mark('bezig', 'devdl')}Bezig met bewaren…`;
+  if (phase === 'geen') return `${mark('deels', 'devpart')}${uiText('uiIk.dezeBrowserBewaartHierNiets2')}`;
+  if (phase === 'bezig') return `${mark('bezig', 'devdl')}${uiText('uiScene.bezigMetBewaren')}`;
   if (!saved || !phase) return '';
-  const count = `${storedSongs} liedje${storedSongs === 1 ? '' : 's'}, ${storedSets} setlijst${storedSets === 1 ? '' : 'en'}`;
-  const what = `Offline in deze band: ${count}.`;
-  const usage = [capacity && `Akkoord gebruikt ongeveer ${capacity} op dit apparaat.`, persistInfo].filter(Boolean).join(' ');
-  const status = phase === 'klaar' ? `${mark('klaar','devok')}Klaar voor offline` :
-    `${mark('deels','devpart')}Niet alles offline · ${esc(reasonText(ready.get('all')!,saved.why))}`;
+  const count = uiText('copy.offlineTotals', {songs: storedSongs, sets: storedSets});
+  const what = `${uiText('uiIk.offlineInDezeBand')} ${count}.`;
+  const usage = [capacity && uiText('copy.disk', {size: capacity}), persistInfo].filter(Boolean).join(' ');
+  const status = phase === 'klaar' ? `${mark('klaar','devok')}${uiText('uiIk.klaarVoorOffline')}` :
+    `${mark('deels','devpart')}${uiText('uiIk.nietAllesOffline2')} ${esc(reasonText(ready.get('all')!,saved.why))}`;
   return `<strong>${status}</strong><br>${what}${usage ? '<br>'+esc(usage) : ''}`;
 }
 

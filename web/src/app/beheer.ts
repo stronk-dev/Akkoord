@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Operator views. The server verifies both admin rights and a fresh credential.
 // Never fetch band content to explain access or account state here.
 import { sectionHome } from './sectionlinks.ts';
@@ -55,12 +56,12 @@ interface Policy { key: string; title: string; text: string; updated: number; te
 function privacyChecks(p:Policy) {
   if (!p.destinations) return '';
   const count=p.destinations.filter(d=>d.enabled).length;
-  return `${p.differences?.length ? `<section data-policy-diff><h4>Controleer je privacytekst</h4>
+  return `${p.differences?.length ? `<section data-policy-diff><h4>${uiText('uiBeheer.controleerJePrivacytekst')}</h4>
     <ul>${p.differences.map(d=>`<li>${esc(d)}</li>`).join('')}</ul>
-    <details><summary>Vergelijk met het huidige sjabloon</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(p.template)}</pre></details>
-    <p class="small">Je eigen tekst blijft staan totdat je zelf een wijziging opslaat.</p></section>`:''}
-    <details data-policy-hosts><summary>Uitgaande verbindingen · ${count} actief</summary>
-      <p class="small">Deze instellingen bepalen welke diensten de server kan gebruiken. Deze lijst start geen verbindingstest. Spelers in de browser en eigen opslag staan hier los van.</p>
+    <details><summary>${uiText('uiBeheer.vergelijkMetHetHuidigeSjabloon')}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(p.template)}</pre></details>
+    <p class="small">${uiText('uiBeheer.jeEigenTekstBlijftStaan')}</p></section>`:''}
+    <details data-policy-hosts><summary>${uiText('uiBeheer.uitgaandeVerbindingen')} ${count} actief</summary>
+      <p class="small">${uiText('uiBeheer.dezeInstellingenBepalenWelkeDiensten')}</p>
       <ul style="overflow-wrap:anywhere">${p.destinations.map(d=>`<li>${esc(d.label)} · <code>${esc(d.host)}</code> · ${d.enabled?'aan':'uit'}</li>`).join('')}</ul>
     </details>`;
 }
@@ -68,26 +69,26 @@ interface Disk { total?:number; path?: string; bytes: number; free?: number }
 interface Health extends StemInfo { version: string; go: string; started: number; uptime: number; db: Disk; recordings: Disk; media: Disk; ffmpeg: boolean; open_problems: number;
   bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; machine?: string; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
 
-const PAUSES: [string, string, string][] = [
-  ['invites', 'Nieuwe uitnodigingen', 'Niemand kan nog iemand uitnodigen (Band → Leden, Ik → Uitnodigen).'],
-  ['join', 'Aansluiten met een uitnodiging', 'Bestaande uitnodigingslinks, ook die van muzikanten, werken even niet.'],
-  ['bands', 'Nieuwe bands beginnen', 'Niemand kan via het bandmenu een band beginnen.'],
-  ['requests', 'Band aanvragen', 'Het openbare formulier zegt “Aanmelden is even gesloten”.'],
-];
-const ACTION: Record<string, string> = {
-  band_capabilities:'uitzonderingen van band', public_agenda:'openbare agenda', public_discover:'openbare luisterpagina', release_covers:'covers uitbrengen', release_secret_caps:'geheime luisterlinks', push:'webpush',
-  storage_revoke: 'toegang van opslagmachine ingetrokken', storage: 'opslagkeuze gewijzigd',
-  job_retry: 'verwerking opnieuw gestart', parts_policy: 'automatische verwerking van sporen gewijzigd',
-  pause: 'pauze aan', unpause: 'pauze uit', access: 'toegang', set: 'instelling', plan: 'plan', plan_delete: 'plan verwijderd',
-  band_plan: 'plan van band', band_allow: 'band toegestaan', band_disallow: 'band niet meer toegestaan', band_status: 'status van band',
+const PAUSES: [string, string, string][] = uiTable(() => ([
+  ['invites', uiText('uiBeheer.nieuweUitnodigingen'), uiText('uiBeheer.niemandKanNogIemandUitnodigen')],
+  ['join', uiText('uiBeheer.aansluitenMetEenUitnodiging'), uiText('uiBeheer.bestaandeUitnodigingslinksOokDieVan')],
+  ['bands', uiText('uiBeheer.nieuweBandsBeginnen'), uiText('uiBeheer.niemandKanViaHetBandmenu')],
+  ['requests', uiText('uiBeheer.bandAanvragen'), uiText('uiBeheer.hetOpenbareFormulierZegtAanmelden')],
+]));
+const ACTION: Record<string, string> = uiTable(() => ({
+  band_capabilities:uiText('uiBeheer.uitzonderingenVanBand'), public_agenda:'openbare agenda', public_discover:'openbare luisterpagina', release_covers:'covers uitbrengen', release_secret_caps:'geheime luisterlinks', push:'webpush',
+  storage_revoke: uiText('uiBeheer.toegangVanOpslagmachineIngetrokken'), storage: uiText('uiBeheer.opslagkeuzeGewijzigd'),
+  job_retry: uiText('uiBeheer.verwerkingOpnieuwGestart'), parts_policy: uiText('uiBeheer.automatischeVerwerkingVanSporenGewijzigd'),
+  pause: uiText('uiBeheer.pauzeAan'), unpause: uiText('uiBeheer.pauzeUit'), access: 'toegang', set: 'instelling', plan: 'plan', plan_delete: 'plan verwijderd',
+  band_plan: uiText('uiBeheer.planVanBand'), band_allow: 'band toegestaan', band_disallow: uiText('uiBeheer.bandNietMeerToegestaan'), band_status: uiText('uiBeheer.statusVanBand'),
   band_badges: 'badges', admin_grant: 'beheerder gemaakt', admin_revoke: 'beheerder ingetrokken', admin_claim_code: 'beheerderscode gemaakt',
   request_approve: 'aanvraag goedgekeurd', request_reject: 'aanvraag afgewezen',
-  catalogue:'muziekcatalogus',song_lookup:'zoekdiensten',spotify_link:'spotify koppelen per lid',about: 'over deze server', notice: 'mededeling', notice_clear: 'mededeling weg',
+  catalogue:'muziekcatalogus',song_lookup:'zoekdiensten',spotify_link:uiText('uiBeheer.spotifyKoppelenPerLid'),about: uiText('uiBeheer.overDezeServer'), notice: 'mededeling', notice_clear: 'mededeling weg',
   'plein-create': 'plein gemaakt', 'plein-open': 'plein goedgekeurd', 'plein-afgewezen': 'plein afgewezen', 'plein-update': 'plein bijgewerkt',
-  account_delete: 'account verwijderd (door zichzelf)', account_delete_kin: 'account verwijderd (voor nabestaanden)', account_delete_inactive: 'account verwijderd (lang niet gebruikt)', band_memoriam: 'in memoriam gezet', band_memoriam_undo: 'in memoriam teruggedraaid', band_orphaned: 'band zonder lid, alleen-lezen', band_closed: 'band opgeheven en gewist', policy: 'beleid gewijzigd', policy_reset: 'beleid terug naar sjabloon',
-  problem_done: 'melding afgehandeld', problem_open: 'melding weer open',
-  shutdown: 'server stoppen gepland', shutdown_cancel: 'server stoppen afgeblazen', admin_handover: 'beheer overgedragen',
-};
+  account_delete: uiText('uiBeheer.accountVerwijderdDoorZichzelf'), account_delete_kin: uiText('uiBeheer.accountVerwijderdVoorNabestaanden'), account_delete_inactive: uiText('uiBeheer.accountVerwijderdLangNietGebruikt'), band_memoriam: 'in memoriam gezet', band_memoriam_undo: 'in memoriam teruggedraaid', band_orphaned: uiText('uiBeheer.bandZonderLidAlleenLezen'), band_closed: 'band opgeheven en gewist', policy: uiText('uiBeheer.beleidGewijzigd'), policy_reset: uiText('uiBeheer.beleidTerugNaarSjabloon'),
+  problem_done: uiText('uiBeheer.meldingAfgehandeld'), problem_open: uiText('uiBeheer.meldingWeerOpen'),
+  shutdown: 'server stoppen gepland', shutdown_cancel: 'server stoppen afgeblazen', admin_handover: uiText('uiBeheer.beheerOvergedragen'),
+}));
 
 const CSS = `
 ${listStyle}
@@ -357,7 +358,7 @@ function updateNavigation() {
   const paused = PAUSES.filter(([k])=>ov!.config.pauses[k]?.on);
   const warning = root.querySelector<HTMLElement>('#admIncident')!;
   warning.hidden = !paused.length;
-  warning.innerHTML = paused.length ? `${icon('warn')}<b>Gepauzeerd · ${paused.map(([,label])=>label).join(' · ')}</b> ${link('Pauzes beheren','toelaten',{focus:'admPauses'})}` : '';
+  warning.innerHTML = paused.length ? `${icon('warn')}<b>${uiText('uiBeheer.gepauzeerd2')} ${paused.map(([,label])=>label).join(' · ')}</b> ${link('Pauzes beheren','toelaten',{focus:'admPauses'})}` : '';
   for (const [k,label] of tabs) {
     const n=count(ov,k);
     root.querySelector('#admTab-'+k)!.innerHTML=label+(n?` <span class="admpill warn">${n}</span>`:'');
@@ -369,25 +370,25 @@ export async function showBeheer() {
   style();
   const ticket=++sequence;
   tab = route().tab;
-  document.title = 'Beheer · Akkoord';
+  document.title = uiText('uiBeheer.beheerAkkoord');
   const root = $('admWrap');
-  const missing = () => { ov=null; root.innerHTML = '<section><h2>Niet gevonden</h2><p>Deze pagina bestaat niet.</p></section>' };
+  const missing = () => { ov=null; root.innerHTML = `<section><h2>${uiText('uiBeheer.nietGevonden')}</h2><p>${uiText('uiBeheer.dezePaginaBestaatNiet')}</p></section>` };
   if (!app.me?.admin) { missing(); return }
   const r = await adm<Overview>('GET', '/api/admin');
   if (ticket!==sequence) return;
   if (r.status === 404 || !app.me?.admin) { missing(); return }
   if (!r.ok) {
-    root.innerHTML = `<section><h2>${icon('lock')} Beheer</h2><p>${r.status===403?'Bevestig eerst dat jij het bent (een passkey, je wachtwoord of je herstelcode). Heb je die nog niet? Voeg er een toe onder <a href="/ik/account">Ik → Instellingen → Account</a>.':'Beheer laden lukte niet. Controleer je verbinding.'}</p>
-      <div class="admrow"><button class="pri" id="admRetry">Opnieuw proberen</button></div></section>`;
+    root.innerHTML = `<section><h2>${icon('lock')} ${uiText('firstday.admin')}</h2><p>${r.status===403?`${uiText('uiBeheer.bevestigEerstDatJijHet')} <a href="/ik/account">${uiText('uiBeheer.ikInstellingenAccount')}</a>.`:uiText('uiBeheer.beheerLadenLukteNietControleer')}</p>
+      <div class="admrow"><button class="pri" id="admRetry">${uiText('learn.retry')}</button></div></section>`;
     $('admRetry').onclick = () => showBeheer();
     return;
   }
   ov = r.j;
-  root.innerHTML = `<div class="admrow"><h2 id="admH" class="grow">${icon('key')} Beheer</h2>
-    <span class="small">Wijzigingen staan in het logboek.</span></div>
+  root.innerHTML = `<div class="admrow"><h2 id="admH" class="grow">${icon('key')} ${uiText('firstday.admin')}</h2>
+    <span class="small">${uiText('uiBeheer.wijzigingenStaanInHetLogboek')}</span></div>
     <div role="alert" id="admIncident" hidden></div>
-    <label class="admSelect">Onderdeel<select aria-label="Beheeronderdeel">${tabs.map(([k,l])=>`<option value="${k}"${k===tab?' selected':''}>${l}</option>`).join('')}</select></label>
-    <div class="admtabs" role="tablist" aria-label="Beheer">${tabs.map(([k,l])=>`<button role="tab" id="admTab-${k}" aria-controls="admBody" tabindex="${k===tab?0:-1}" data-tab="${k}" aria-selected="${k===tab}">${l}</button>`).join('')}</div>
+    <label class="admSelect">${uiText('uiBeheer.onderdeel')}<select aria-label="${uiAttribute('uiBeheer.beheeronderdeel')}">${tabs.map(([k,l])=>`<option value="${k}"${k===tab?' selected':''}>${l}</option>`).join('')}</select></label>
+    <div class="admtabs" role="tablist" aria-label="${uiAttribute('firstday.admin')}">${tabs.map(([k,l])=>`<button role="tab" id="admTab-${k}" aria-controls="admBody" tabindex="${k===tab?0:-1}" data-tab="${k}" aria-selected="${k===tab}">${l}</button>`).join('')}</div>
     <div id="admBody"></div>`;
   $('vAdmin').scrollTop=0;
   updateNavigation();
@@ -426,7 +427,7 @@ async function drawTab() {
   const {view,params} = route();
   const sub = views[tab];
   const counts:Record<string,number> = {taken:ov.attention?.failed_jobs||0,meldingen:tab==='moderatie'?ov.open_reports:0,problemen:ov.open_problems};
-  if (sub) body.innerHTML=`<nav class="admsubs" aria-label="Onderdeel">${sub.map(([k,label])=>`<a data-view="${k}" href="${esc(path(tab,{view:k}))}"${k===view?' aria-current="page"':''}>${esc(k==='overdragen'?planText('terms.lifecycle'):label)}${counts[k]?' ('+counts[k]+')':''}</a>`).join('')}</nav>`;
+  if (sub) body.innerHTML=`<nav class="admsubs" aria-label="${uiAttribute('uiBeheer.onderdeel')}">${sub.map(([k,label])=>`<a data-view="${k}" href="${esc(path(tab,{view:k}))}"${k===view?' aria-current="page"':''}>${esc(k==='overdragen'?planText('terms.lifecycle'):label)}${counts[k]?' ('+counts[k]+')':''}</a>`).join('')}</nav>`;
   const panel=document.createElement('div');
   panel.className='admpanel';
   body.append(panel);
@@ -530,23 +531,23 @@ async function reload() {
   if (panel?.isConnected) { updateNavigation(); await drawTab() }
 }
 
-function saved(r: ApiRes, ok = 'Opgeslagen.') {
+function saved(r: ApiRes, ok = uiText('livepub.saved')) {
   if (r.ok) { toast(ok, 3000, 'nod'); return true }
-  toast(r.j?.last_admin ? 'De laatste beheerder kan niet weg.' : r.j?.in_use ? 'Dit plan is nog in gebruik.' : r.status === 409 ? 'Iemand wijzigde dit intussen. Herlaad en controleer de nieuwe gegevens.' : r.status === 400 ? 'Dat klopt niet: ' + (r.j?.error ?? '') : 'Opslaan lukte niet.', 6000, 'shake');
+  toast(r.j?.last_admin ? uiText('uiBeheer.deLaatsteBeheerderKanNiet') : r.j?.in_use ? uiText('uiBeheer.ditPlanIsNogIn') : r.status === 409 ? uiText('uiBeheer.iemandWijzigdeDitIntussenHerlaad') : r.status === 400 ? `${uiText('uiBeheer.datKloptNiet')} ` + (r.j?.error ?? '') : uiText('firstday.failedSave'), 6000, 'shake');
   return false;
 }
 
 // ---------- pauses, access, plans ----------
 function drawPauses(body: HTMLElement) {
   const c = ov!.config;
-  body.innerHTML = `<div class="admheading"><h3>${icon('pause')} Pauzes</h3>
-    <p class="small">Een wijziging werkt meteen. Inloggen en accountherstel blijven mogelijk. Je kunt het bericht ook apart opslaan.</p></div>
+  body.innerHTML = `<div class="admheading"><h3>${icon('pause')} ${uiText('uiBeheer.pauzes')}</h3>
+    <p class="small">${uiText('uiBeheer.eenWijzigingWerktMeteenInloggen')}</p></div>
     <div class="admgrid" id="admPauses">${PAUSES.map(([k, l, d]) => `<form class="admcard form${c.pauses[k]?.on ? ' on' : ''}" data-pause="${k}">
       <label class="admswitch"><input type="checkbox" name="on"${c.pauses[k]?.on ? ' checked' : ''}> ${esc(l)}</label>
       <p class="small">${esc(d)}</p>
-      <div class="admmessage"><label class="field"><span>Bericht tijdens de pauze</span>
-      <input id="pm-${k}" name="message" maxlength="300" value="${esc(c.pauses[k]?.message ?? '')}" placeholder="Bijv. tot maandag dicht"></label>
-      <button class="sm">Bericht opslaan</button></div></form>`).join('')}</div>
+      <div class="admmessage"><label class="field"><span>${uiText('uiBeheer.berichtTijdensDePauze')}</span>
+      <input id="pm-${k}" name="message" maxlength="300" value="${esc(c.pauses[k]?.message ?? '')}" placeholder="${uiAttribute('uiBeheer.bijvTotMaandagDicht')}"></label>
+      <button class="sm">${uiText('uiBeheer.berichtOpslaan')}</button></div></form>`).join('')}</div>
 `;
   // These forms are independent. Updating one must leave drafts and focus in the others alone.
   body.querySelectorAll<HTMLFormElement>('[data-pause]').forEach(f => {
@@ -571,16 +572,16 @@ function drawPauses(body: HTMLElement) {
 }
 function drawAccess(body:HTMLElement) {
   const c=ov!.config;
-  body.innerHTML=`    <section><h3>${icon('lock')} Toegang</h3>
-      <div class="admchoices" role="radiogroup" aria-label="Toegang">
-        <label class="check"><input type="radio" name="access" value="open"${c.access === 'open' ? ' checked' : ''}><span><b>Open</b>
-          <span class="small">Elke band mag uitnodigen. Elk goedgekeurd lid mag een band beginnen.</span></span></label>
-        <label class="check"><input type="radio" name="access" value="allowlist"${c.access === 'allowlist' ? ' checked' : ''}><span><b>Alleen toegestane bands</b>
-          <span class="small">Alleen de bands die je op de toegangslijst zet mogen mensen uitnodigen en nieuwe bands beginnen. De andere werken gewoon door.</span></span></label>
+  body.innerHTML=`    <section><h3>${icon('lock')} ${uiText('bandset.access')}</h3>
+      <div class="admchoices" role="radiogroup" aria-label="${uiAttribute('bandset.access')}">
+        <label class="check"><input type="radio" name="access" value="open"${c.access === 'open' ? ' checked' : ''}><span><b>${uiText('uiBeheer.open')}</b>
+          <span class="small">${uiText('uiBeheer.elkeBandMagUitnodigenElk')}</span></span></label>
+        <label class="check"><input type="radio" name="access" value="allowlist"${c.access === 'allowlist' ? ' checked' : ''}><span><b>${uiText('uiBeheer.alleenToegestaneBands')}</b>
+          <span class="small">${uiText('uiBeheer.alleenDeBandsDieJe')}</span></span></label>
       </div>
-      <form id="admNums"><label class="field"><span>Nieuwe bands per persoon per week</span><input type="number" name="bands_per_week" min="0" max="100" required value="${c.bands_per_week}"></label>
-        <label class="field"><span>Rekenwerk tegen bots (bits)</span><input type="number" name="pow_bits" min="8" max="28" required value="${c.pow_bits}"></label><button class="sm">Opslaan</button></form>
-      <p class="small">Bij 16 bits rekent een telefoon een paar tellen om een band aan te vragen. Elke extra bit verdubbelt die tijd.</p></section>
+      <form id="admNums"><label class="field"><span>${uiText('uiBeheer.nieuweBandsPerPersoonPer')}</span><input type="number" name="bands_per_week" min="0" max="100" required value="${c.bands_per_week}"></label>
+        <label class="field"><span>${uiText('uiBeheer.rekenwerkTegenBotsBits')}</span><input type="number" name="pow_bits" min="8" max="28" required value="${c.pow_bits}"></label><button class="sm">${uiText('firstday.save')}</button></form>
+      <p class="small">${uiText('uiBeheer.bij16BitsRekentEen')}</p></section>
 `;
   const access = body.querySelectorAll<HTMLInputElement>('[name=access]');
   access.forEach(x => x.onchange = async () => {
@@ -600,14 +601,14 @@ function drawAccess(body:HTMLElement) {
 function drawPlans(body:HTMLElement) {
   const c=ov!.config;
   body.innerHTML=`<section class="admcard" id="admPlanReqs" tabindex="-1" hidden></section>
-    <section class="admplans"><h3>${icon('layers')} Plannen</h3>
-      <form class="admrow" id="admPlanDefaults"><label class="field"><span>Nieuwe bands krijgen</span><select name="default_plan">${ov!.plans.map(p=>`<option value="${esc(p.key)}"${p.key===c.default_plan?' selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
-        <label class="field"><span>Respijt na einddatum (dagen)</span><input type="number" name="grace_days" min="0" max="365" required value="${c.plan_grace_days}"></label>
-        <button class="sm">Opslaan</button></form>
+    <section class="admplans"><h3>${icon('layers')} ${uiText('uiBeheer.plannen')}</h3>
+      <form class="admrow" id="admPlanDefaults"><label class="field"><span>${uiText('uiBeheer.nieuweBandsKrijgen')}</span><select name="default_plan">${ov!.plans.map(p=>`<option value="${esc(p.key)}"${p.key===c.default_plan?' selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
+        <label class="field"><span>${uiText('uiBeheer.respijtNaEinddatumDagen')}</span><input type="number" name="grace_days" min="0" max="365" required value="${c.plan_grace_days}"></label>
+        <button class="sm">${uiText('firstday.save')}</button></form>
       <p class="small">Opslag is het totaal van opnames, sporen en media. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische sporen volgen de selectie onder Inrichten → Sporen.
         Bands zien hun plan, de beschrijving en hun gebruik onder Band → Instellingen → Plan en gebruik. Akkoord toont geen prijzen: zet eventuele voorwaarden zelf in de beschrijving.
         ${esc(planText('plans.order'))}</p>
-      ${ov!.ceilings.live?'':'<p class="small" data-live-later>Live via FrameWorks staat uit. Lokale video blijft beschikbaar. Kijk bij <a href="/beheer?tab=inrichten&amp;view=video">Video en live</a> voor de verbinding.</p>'}
+      ${ov!.ceilings.live?'':`<p class="small" data-live-later>${uiText('uiBeheer.liveViaFrameWorksStaatUit')} <a href="/beheer?tab=inrichten&amp;view=video">${uiText('uiBeheer.videoEnLive')}</a> ${uiText('uiBeheer.voorDeVerbinding')}</p>`}
       <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0, rev:0, parts:'off', max_file_mb:0, video:false, alignment:false, live:false, description:'', offered:true })}</div></section>`;
   drawPlanRequests(body.querySelector<HTMLElement>('#admPlanReqs')!);
   const defaults=body.querySelector<HTMLFormElement>('#admPlanDefaults')!;
@@ -657,7 +658,7 @@ function drawPlans(body:HTMLElement) {
       const key = f.dataset.plan || val('key').value.trim().toLowerCase();
       if (!key) { val('key').focus(); return }
       if (!f.dataset.plan && ov?.plans.some(p => p.key === key)) {
-        toast('Dit plan bestaat al. Pas het aan in de rij hierboven.', 5000, 'shake');
+        toast(uiText('uiBeheer.ditPlanBestaatAlPas'), 5000, 'shake');
         val('key').focus(); return;
       }
       const r = await adm('PUT', '/api/admin/plans/' + encodeURIComponent(key), {
@@ -685,38 +686,38 @@ async function drawPlanRequests(box:HTMLElement) {
   const label=(k:string)=>ov!.plans.find(p=>p.key===k)?.label||k;
   const states:Record<string,string>={approved:'goedgekeurd',rejected:'afgewezen',withdrawn:'ingetrokken'};
   box.innerHTML=`<h3>${icon('bell')} Planaanvragen${open.length?` (${open.length})`:''}</h3>
-    ${open.length?'':'<p class="small">Geen open aanvragen.</p>'}
-    ${open.map(x=>`<form class="admcard" data-plan-req="${x.id}"><h3>${link(x.band_name,'bands',{band:x.band})} <span class="small">van ${esc(label(x.current_plan))} naar <b>${esc(x.plan_label)}</b></span></h3>
+    ${open.length?'':`<p class="small">${uiText('uiScene.geenOpenAanvragen')}</p>`}
+    ${open.map(x=>`<form class="admcard" data-plan-req="${x.id}"><h3>${link(x.band_name,'bands',{band:x.band})} <span class="small">${uiText('uiBeheer.van')} ${esc(label(x.current_plan))} ${uiText('uiBeheer.naar')} <b>${esc(x.plan_label)}</b></span></h3>
       <p class="small">${esc(x.by)}, ${day(x.created)}</p>${x.note?`<p>“${esc(x.note)}”</p>`:''}
-      <div class="admrow"><label class="field"><span>Loopt tot en met (mag leeg)</span><input type="date" name="until"></label>
-        <label class="field grow"><span>Bericht voor de band (mag leeg)</span><input name="note" maxlength="300"></label></div>
-      <div class="admrow"><button class="pri sm" type="submit" data-approve>${icon('check')} Goedkeuren</button><button class="sm" type="button" data-reject>Afwijzen</button></div></form>`).join('')}
-    ${done.length?`<details><summary class="small">Eerder</summary>${done.map(x=>`<p class="small">${esc(x.band_name)} · ${esc(x.plan_label)} · ${states[x.state]||esc(x.state)}${x.decided_by?' door '+esc(x.decided_by):''}${x.decided_at?', '+day(x.decided_at):''}${x.decision_note?' · “'+esc(x.decision_note)+'”':''}</p>`).join('')}</details>`:''}`;
+      <div class="admrow"><label class="field"><span>${uiText('uiBeheer.looptTotEnMetMag')}</span><input type="date" name="until"></label>
+        <label class="field grow"><span>${uiText('uiBeheer.berichtVoorDeBandMag')}</span><input name="note" maxlength="300"></label></div>
+      <div class="admrow"><button class="pri sm" type="submit" data-approve>${icon('check')} ${uiText('uiBeheer.goedkeuren')}</button><button class="sm" type="button" data-reject>${uiText('uiBeheer.afwijzen')}</button></div></form>`).join('')}
+    ${done.length?`<details><summary class="small">${uiText('agenda.earlier')}</summary>${done.map(x=>`<p class="small">${esc(x.band_name)} · ${esc(x.plan_label)} · ${states[x.state]||esc(x.state)}${x.decided_by?' door '+esc(x.decided_by):''}${x.decided_at?', '+day(x.decided_at):''}${x.decision_note?' · “'+esc(x.decision_note)+'”':''}</p>`).join('')}</details>`:''}`;
   box.querySelectorAll<HTMLFormElement>('[data-plan-req]').forEach(f=>{
     const decide=async(approve:boolean)=>{
       const v=(k:string)=>(f.elements.namedItem(k) as HTMLInputElement).value;
       const until=untilOf(v('until'));
       const res=await adm('POST','/api/admin/plan-requests/'+f.dataset.planReq,{approve,note:v('note'),...(approve&&until?{until}:{})});
-      if(saved(res,approve?'Goedgekeurd. De band heeft het nieuwe plan.':'Afgewezen.'))await reload();
+      if(saved(res,approve?uiText('uiBeheer.goedgekeurdDeBandHeeftHet'):'Afgewezen.'))await reload();
     };
     f.onsubmit=e=>{e.preventDefault();decide(true)};
     f.querySelector<HTMLButtonElement>('[data-reject]')!.onclick=()=>decide(false);
   });
 }
 
-const partsText:Record<Parts,string>={auto:'Automatisch',request:'Op aanvraag',off:'Uit'};
-const features:Record<keyof Features,string>={parts:'Sporen',video:'Videoverwerking',alignment:'Automatisch uitlijnen',live:'Live via Frameworks'};
+const partsText:Record<Parts,string>=uiTable(() => ({auto:uiText('set.spAuto'),request:'Op aanvraag',off:uiText('firstday.off')}));
+const features:Record<keyof Features,string>=uiTable(() => ({parts:uiText('uiBeheer.sporen'),video:'Videoverwerking',alignment:'Automatisch uitlijnen',live:'Live via Frameworks'}));
 const partsOptions=(key?:Parts)=>Object.entries(partsText).map(([v,label])=>`<option value="${v}"${key===v?' selected':''}>${label}</option>`).join('');
-const capText=(value:boolean|Parts)=>typeof value==='boolean'?value?'Aan':'Uit':partsText[value] || 'Uit';
+const capText=(value:boolean|Parts)=>typeof value==='boolean'?value?uiText('common.on'):uiText('firstday.off'):partsText[value] || uiText('firstday.off');
 const keys=Object.keys(features) as (keyof Features)[];
-const numeric=(n:number)=>n?n+' MB':'geen limiet';
+const numeric=(n:number)=>n?n+' MB':uiText('uiBeheer.geenLimiet');
 const smaller=(a:number,b:number)=>a&&b?Math.min(a,b):a||b||0;
 function ceiling(k:keyof Features) {
   const c=ov!.ceilings;
   if (k==='parts' && c.parts && !c.parts_online) return 'Machine offline';
-  if (k==='video' && c.media && !c.video) return 'Uit op de server · geen ffmpeg hier en geen machine voor videowerk';
-  if (k==='alignment' && !c.alignment) return 'Uit op de server · geen ffmpeg hier en geen machine voor uitlijnen';
-  return c[k]?'':k==='live'?'FrameWorks staat uit':'Uit op de server';
+  if (k==='video' && c.media && !c.video) return uiText('uiBeheer.uitOpDeServerGeen');
+  if (k==='alignment' && !c.alignment) return uiText('uiBeheer.uitOpDeServerGeen2');
+  return c[k]?'':k==='live'?uiText('uiBeheer.frameworksStaatUit'):uiText('uiBeheer.uitOpDeServer');
 }
 
 function planRow(p:Plan) {
@@ -725,25 +726,25 @@ function planRow(p:Plan) {
     <span>${label}${note?`<small class="small">${note}</small>`:''}</span></label>`;
   const standard=p.key&&p.key===ov!.config.default_plan;
   return `<form class="admcard form" data-plan="${esc(p.key)}" data-rev="${p.rev}"${p.key==='basis'?' id="admBasis"':''}>
-    <div class="admrow"><h3 class="grow">${esc(p.key || 'Nieuw plan')}${standard?' <span class="admpill">Standaard</span>':''}${p.key==='basis'?' <span class="admpill">Terugval</span>':''}</h3>
+    <div class="admrow"><h3 class="grow">${esc(p.key || uiText('uiBeheer.nieuwPlan'))}${standard?` <span class="admpill">${uiText('uiOpnames.standaard')}</span>`:''}${p.key==='basis'?` <span class="admpill">${uiText('uiBeheer.terugval')}</span>`:''}</h3>
       ${p.key?link(p.bands+' band'+(p.bands===1?'':'s'),'bands',{plan:p.key}):''}</div>
-    <div class="admplanname">${p.key?'':'<label class="field"><span>Plancode</span><input name="key" maxlength="24" placeholder="bijv. plus" required></label>'}
-      <label class="field"><span>Naam</span><input name="label" maxlength="40" value="${esc(p.label)}"></label>
+    <div class="admplanname">${p.key?'':`<label class="field"><span>${uiText('uiBeheer.plancode')}</span><input name="key" maxlength="24" placeholder="bijv. plus" required></label>`}
+      <label class="field"><span>${uiText('set.name')}</span><input name="label" maxlength="40" value="${esc(p.label)}"></label>
       <label class="field"><span>${esc(planText('plans.rank'))}</span><input name="rank" type="number" step="1" min="${p.key==='basis'?0:1}" max="1000000000" value="${p.rank??''}" ${p.key==='basis'?'disabled':p.key?'required':''}></label>
-      <label class="field"><span>Sporen ${ceiling('parts')?'· '+ceiling('parts'):''}</span><select name="parts">${partsOptions(p.parts)}</select></label></div>
+      <label class="field"><span>${uiText('uiBeheer.sporen')} ${ceiling('parts')?'· '+ceiling('parts'):''}</span><select name="parts">${partsOptions(p.parts)}</select></label></div>
     <div class="admplanfields">
-      ${num('max_members','Leden',p.max_members)}${num('storage_mb','Opslag (MB)',p.storage_mb)}
+      ${num('max_members',uiText('bandtab.leden'),p.max_members)}${num('storage_mb','Opslag (MB)',p.storage_mb)}
       ${num('media_mb','Media (MB)',p.media_mb)}${num('max_file_mb','Per bestand (MB)',p.max_file_mb)}
     </div>
     <div class="admplanopts">
-      ${toggle('may_invite','Uitnodigen',p.may_invite)}${toggle('may_public','Openbare bandpagina',p.may_public!==false)}
+      ${toggle('may_invite',uiText('ik.tabInvite'),p.may_invite)}${toggle('may_public','Openbare bandpagina',p.may_public!==false)}
       ${(['video','alignment'] as const).map(k=>toggle(k,features[k],p[k],ceiling(k))).join('')}
       ${ov!.ceilings.live?toggle('live',features.live,p.live):`<input type="checkbox" name="live" hidden${p.live?' checked':''}>`}
-      ${toggle('offered','Bands kunnen dit plan aanvragen',p.offered!==false)}
+      ${toggle('offered',uiText('uiBeheer.bandsKunnenDitPlanAanvragen'),p.offered!==false)}
     </div>
-    <label class="field admplandesc"><span>Beschrijving voor bands</span><textarea name="description" maxlength="600" rows="2" placeholder="Wat zit erin, en waar staan je voorwaarden">${esc(p.description||'')}</textarea></label>
-    <div class="admplanfoot"><div class="admrow">${p.key&&p.key!=='basis'?'<button type="button" class="sm" data-del>Verwijderen</button>':''}
-      <button type="submit" class="sm pri">${p.key?'Opslaan':'Toevoegen'}</button></div></div></form>`;
+    <label class="field admplandesc"><span>${uiText('uiBeheer.beschrijvingVoorBands')}</span><textarea name="description" maxlength="600" rows="2" placeholder="${uiAttribute('uiBeheer.watZitErinEnWaar')}">${esc(p.description||'')}</textarea></label>
+    <div class="admplanfoot"><div class="admrow">${p.key&&p.key!=='basis'?`<button type="button" class="sm" data-del>${uiText('firstday.delete')}</button>`:''}
+      <button type="submit" class="sm pri">${p.key?uiText('firstday.save'):uiText('firstbook.add')}</button></div></div></form>`;
 }
 
 // ---------- the request queue ----------
@@ -765,29 +766,29 @@ async function admissionDecision(owner:HTMLElement,draw:(section:HTMLElement)=>P
 async function drawRequests(body: HTMLElement) {
   const r = await adm<Req[]>('GET', '/api/admin/requests');
   if (!body.isConnected) return;
-  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
-  const ui=list({scope:'aanvragen',title:'Aanvragen van bands en muzikanten',placeholder:'Band, muzikant, instrument of regio',category:'open',categories:{open:'Open',done:'Eerder',all:'Alle'}});
+  if (!r.ok) { body.textContent = uiText('firstday.load'); return }
+  const ui=list({scope:'aanvragen',title:uiText('uiBeheer.aanvragenVanBandsEnMuzikanten'),placeholder:uiText('uiBeheer.bandMuzikantInstrumentOfRegio'),category:'open',categories:{open:uiText('uiBeheer.open'),done:uiText('agenda.earlier'),all:uiText('songs.all')}});
   const rows=ui.local(r.j,x=>({at:x.created,category:x.state==='open'?'open':'done',terms:[x.name,x.band,x.note,x.contact,x.region,x.instruments?.join(' ')]}));
-  const card = (x: Req) => `<div class="admcard" data-req="${x.id}"><h3>${x.region ? `Muzikant · ${esc(x.name)}` : `${esc(x.band)} <span class="small">van ${esc(x.name)}</span>`}${x.state !== 'open' ? ` <span class="admpill">${esc(x.state)}</span>` : ''}</h3>
-    ${x.region ? `<p>${esc(x.instruments?.join(', ') || '')} · ${esc(x.region)}</p>${x.known ? `<p class="small">Kent hier al iemand · ${esc(x.known)}</p>` : ''}` : ''}
-    <p>${esc(x.note)}</p>${x.contact ? `<p class="small">Contact: ${esc(x.contact)}</p>` : ''}
-    <p class="small">Verstuurd ${day(x.created)} · ${x.same_client > 1 ? `<b>${x.same_client} aanvragen vanaf hetzelfde netwerk</b> (30 dagen)` : 'de enige vanaf dit netwerk'}${x.state === 'open' ? ` · vervalt ${day(x.expires)}` : ''}</p>
+  const card = (x: Req) => `<div class="admcard" data-req="${x.id}"><h3>${x.region ? `${uiText('uiBeheer.muzikant')} ${esc(x.name)}` : `${esc(x.band)} <span class="small">${uiText('uiBeheer.van')} ${esc(x.name)}</span>`}${x.state !== 'open' ? ` <span class="admpill">${esc(x.state)}</span>` : ''}</h3>
+    ${x.region ? `<p>${esc(x.instruments?.join(', ') || '')} · ${esc(x.region)}</p>${x.known ? `<p class="small">${uiText('uiBeheer.kentHierAlIemand')} ${esc(x.known)}</p>` : ''}` : ''}
+    <p>${esc(x.note)}</p>${x.contact ? `<p class="small">${uiText('uiLanding.contact')} ${esc(x.contact)}</p>` : ''}
+    <p class="small">${uiText('uiBeheer.verstuurd')} ${day(x.created)} · ${x.same_client > 1 ? `<b>${x.same_client} aanvragen vanaf hetzelfde netwerk</b> (30 dagen)` : uiText('uiBeheer.deEnigeVanafDitNetwerk')}${x.state === 'open' ? ` · vervalt ${day(x.expires)}` : ''}</p>
     ${x.decided_by ? `<p class="small">${esc(x.decided_by)}, ${day(x.decided_at)}${x.decision_note ? ': “' + esc(x.decision_note) + '”' : ''}</p>` : ''}
-    ${x.state === 'open' ? `<div class="admrow"><button class="pri sm" data-approve="${x.id}"${x.region ? ' data-musician' : ''}>${icon('check')} ${x.region ? 'Toelaten…' : 'Goedkeuren'}</button><button class="sm" data-reject="${x.id}">Afwijzen…</button></div>` : ''}</div>`;
-  body.innerHTML=`${ui.controls(rows)}<p class="small">De aanvrager ziet je besluit via een privélink of code. Een muzikant krijgt een eigen account zonder band. Jij staat dan als uitnodiger vermeld.</p>
+    ${x.state === 'open' ? `<div class="admrow"><button class="pri sm" data-approve="${x.id}"${x.region ? ' data-musician' : ''}>${icon('check')} ${x.region ? 'Toelaten…' : 'Goedkeuren'}</button><button class="sm" data-reject="${x.id}">${uiText('uiBeheer.afwijzen2')}</button></div>` : ''}</div>`;
+  body.innerHTML=`${ui.controls(rows)}<p class="small">${uiText('uiBeheer.deAanvragerZietJeBesluit')}</p>
     <div class="admgrid" id="admReqs">${rows.items.map(card).join('')}</div>${ui.paging(rows)}`;
   ui.bind(body);
   body.onclick = async e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-approve],[data-reject]');
     if (!t) return;
     if (t.hasAttribute('data-musician')) {
-      const note = await modal({ title: 'Muzikant toelaten', icon: 'check', ok: 'Toelaten', field: { label: 'Bericht voor de aanvrager (optioneel)', optional: true }, note: 'De aanvrager leest je bericht via de privélink.' });
+      const note = await modal({ title: uiText('uiBeheer.muzikantToelaten'), icon: 'check', ok: 'Toelaten', field: { label: uiText('uiBeheer.berichtVoorDeAanvragerOptioneel'), optional: true }, note: uiText('uiBeheer.deAanvragerLeestJeBericht') });
       if (note === null) return;
       if (saved(await adm('POST', `/api/admin/requests/${t.dataset.approve}`, { approve: true, note: note === true ? '' : note }), 'Toegelaten.')) await admissionDecision(body,drawRequests);
       return;
     }
     if (t.dataset.approve) { if (saved(await adm('POST', `/api/admin/requests/${t.dataset.approve}`, { approve: true }), 'Goedgekeurd.')) await admissionDecision(body,drawRequests); return }
-    const note = await modal({ title: 'Aanvraag afwijzen', icon: 'x', ok: 'Afwijzen', field: { label: 'Bericht voor de aanvrager (optioneel)', optional: true }, note: 'Dit bericht ziet alleen de aanvrager, op zijn eigen pagina.' });
+    const note = await modal({ title: uiText('uiBeheer.aanvraagAfwijzen'), icon: 'x', ok: 'Afwijzen', field: { label: uiText('uiBeheer.berichtVoorDeAanvragerOptioneel'), optional: true }, note: uiText('uiBeheer.ditBerichtZietAlleenDe') });
     if (note === null) return;
     if (saved(await adm('POST', `/api/admin/requests/${t.dataset.reject}`, { approve: false, note: note === '-' || note === true ? '' : note }), 'Afgewezen.')) await admissionDecision(body,drawRequests);
   };
@@ -804,21 +805,21 @@ const capacity=(name:string,used:number,max:number,bytes=true)=>{
 function usage(b: ABand) {
   const p=ov!.plans.find(x=>x.key===b.plan);
   const media=smaller(p?.media_mb||0,ov!.ceilings.media_quota_mb);
-  return capacity('Leden',b.members,p?.max_members||0,false)+capacity('Opslag',b.storage,(p?.storage_mb||0)*1048576)+capacity('Media',b.media,media*1048576);
+  return capacity(uiText('bandtab.leden'),b.members,p?.max_members||0,false)+capacity(uiText('ov.storage'),b.storage,(p?.storage_mb||0)*1048576)+capacity('Media',b.media,media*1048576);
 }
 const bandHeading=(b:ABand)=>`${badgePills(b.badges)}${stateLabel(b.status)?`<span class="admpill warn" data-state="${b.status.state}">${stateLabel(b.status)}</span>`:''}`;
 
 async function drawBands(body:HTMLElement,access=false) {
-  const ui=list(access?{scope:'toegangslijst',form:'admAllowedFind',title:'Toegangslijst per band',placeholder:'Naam of code',
-    categories:{'':'Alle',allowed:'Toegestaan',blocked:'Niet op lijst'},sorts:{name:'Naam',newest:'Nieuwste eerst'}}:{title:'Bands',placeholder:'Naam of code',plans:ov!.plans,
-    categories:{'':'Alle',active:'Actief',grace:'Plan loopt af',readonly:'Alleen-lezen',allowed:'Toegestaan',blocked:'Niet op lijst',usage:'Vanaf 80%',parts:'Sporen',video:'Video'},
-    sorts:{name:'Naam',activity:'Laatst actief',size:'Meeste opslag',newest:'Nieuwste eerst'}});
+  const ui=list(access?{scope:'toegangslijst',form:'admAllowedFind',title:uiText('uiBeheer.toegangslijstPerBand'),placeholder:uiText('uiBeheer.naamOfCode'),
+    categories:{'':uiText('songs.all'),allowed:'Toegestaan',blocked:uiText('uiBeheer.nietOpLijst')},sorts:{name:uiText('set.name'),newest:uiText('uiOpnames.nieuwsteEerst')}}:{title:uiText('firstguide.bands'),placeholder:uiText('uiBeheer.naamOfCode'),plans:ov!.plans,
+    categories:{'':uiText('songs.all'),active:'Actief',grace:uiText('uiBeheer.planLooptAf'),readonly:'Alleen-lezen',allowed:'Toegestaan',blocked:uiText('uiBeheer.nietOpLijst'),usage:uiText('uiBeheer.vanaf80'),parts:uiText('uiBeheer.sporen'),video:uiText('uiLiedjes.video')},
+    sorts:{name:uiText('set.name'),activity:'Laatst actief',size:'Meeste opslag',newest:'Nieuwste eerst'}});
   const r=await adm<Page<ABand>>('GET','/api/admin/bands?'+ui.query);
   if (!body.isConnected)return;
-  if (!r.ok){body.textContent='Bands laden lukte niet.';return}
+  if (!r.ok){body.textContent=uiText('uiBeheer.bandsLadenLukteNiet');return}
   if(access){
     body.innerHTML=`${ui.controls(r.j)}
-      <p class="small">Deze lijst geldt alleen als je bij Toegang kiest voor ‘Alleen toegestane bands’.</p>
+      <p class="small">${uiText('uiBeheer.dezeLijstGeldtAlleenAls')}</p>
       <div class="admallow">${r.j.items.map(b=>`<div class="admrow"><label class="admswitch grow">
         <input type="checkbox" data-allow-band="${b.id}"${b.allowed?' checked':''}> ${esc(b.name)}</label>
         ${link('Band bekijken','bands',{band:b.id})}</div>`).join('')}</div>${ui.paging(r.j)}`;
@@ -836,7 +837,7 @@ async function drawBands(body:HTMLElement,access=false) {
   body.innerHTML=`${ui.controls(r.j)}
     <div id="admBands">${r.j.items.map(b=>`<a class="admbandrow" data-band="${b.id}" href="${esc(path('bands',{...ui.fields,band:b.id}))}">
       <div><h3>${esc(b.name)} ${bandHeading(b)}</h3>
-      <span class="small">${esc(b.plan)} · ${b.allowed?'op toegangslijst':'niet op lijst'} · ${b.last_active?'actief '+day(b.last_active):'nog geen activiteit'}</span></div>
+      <span class="small">${esc(b.plan)} · ${b.allowed?'op toegangslijst':uiText('uiBeheer.nietOpLijst2')} · ${b.last_active?'actief '+day(b.last_active):uiText('uiBeheer.nogGeenActiviteit')}</span></div>
       ${usage(b)}${icon('right')}</a>`).join('')}</div>
     ${ui.paging(r.j)}`;
   ui.bind(body);
@@ -849,63 +850,63 @@ interface BandDetail {
 function bandParts({band,parts_policy,parts_processors}:BandDetail){
   const mode=band.effective.parts;
   const source=band.overrides?.parts ? 'banduitzondering' : link('plan','plannen');
-  const rule=parts_policy==='takes'?'takes en liedtracks':'alle opnames';
-  const by=parts_processors.map(m=>link(m.id==='app'?'deze server':m.name||m.id,'machines',{card:m.id})).join(', ');
-  const reason=!ov!.ceilings.parts?'uit op de server':mode==='off'?'uit':
-    `${partsText[mode]}${mode==='auto'?' · '+rule:''} · ${by?'via '+by:link('wacht op een machine','machines')}`;
-  return `Sporen · ${reason} (${source}) · ${link('Selectie wijzigen','inrichten',{view:'partijen',focus:'admPartPolicy',band:band.id})}`;
+  const rule=parts_policy==='takes'?'takes en liedtracks':uiText('uiBeheer.alleOpnames');
+  const by=parts_processors.map(m=>link(m.id==='app'?uiText('uiBeheer.dezeServer2'):m.name||m.id,'machines',{card:m.id})).join(', ');
+  const reason=!ov!.ceilings.parts?uiText('uiBeheer.uitOpDeServer2'):mode==='off'?'uit':
+    `${partsText[mode]}${mode==='auto'?' · '+rule:''} · ${by?'via '+by:link(uiText('uiBeheer.wachtOpEenMachine'),'machines')}`;
+  return `${uiText('uiBeheer.sporen2')} ${reason} (${source}) · ${link(uiText('uiBeheer.selectieWijzigen'),'inrichten',{view:'partijen',focus:'admPartPolicy',band:band.id})}`;
 }
 async function drawBand(body:HTMLElement,id:number) {
   const params=route().params;
-  const back=link('Alle bands','bands',Object.fromEntries(['page','q','sort','category','plan'].map(k=>[k,params.get(k)||''])),'admjump');
+  const back=link(uiText('uiOverleg.alleBands'),'bands',Object.fromEntries(['page','q','sort','category','plan'].map(k=>[k,params.get(k)||''])),'admjump');
   const r=await adm<BandDetail>('GET','/api/admin/bands/'+id);
   if(!body.isConnected)return;
-  if(!r.ok){body.innerHTML=`<div>${back}</div><p>${r.status===404?'Deze band bestaat niet meer.':'Band laden lukte niet.'}</p>`;return}
+  if(!r.ok){body.innerHTML=`<div>${back}</div><p>${r.status===404?uiText('uiBeheer.dezeBandBestaatNietMeer'):uiText('uiBeheer.bandLadenLukteNiet')}</p>`;return}
   const {band:b,members,max_recording_mb,max_media_mb}=r.j;
   const plan=ov!.plans.find(p=>p.key===b.plan);
-  if(!plan){body.textContent='Het plan is gewijzigd. Herlaad deze pagina.';return}
+  if(!plan){body.textContent=uiText('uiBeheer.hetPlanIsGewijzigdHerlaad');return}
   const select=(k:keyof Features)=>{
     const choice=b.overrides?.[k];
     const value=b.effective[k];
     const unavailable=ceiling(k);
     const inherited=capText(plan[k]);
     return `<label class="field"><span>${features[k]}</span><select name="${k}">
-      <option value=""${choice==null?' selected':''}>Plan · ${inherited}</option>
-      ${k==='parts'?partsOptions(choice as Parts):`<option value="on"${choice===true?' selected':''}>Aan</option><option value="off"${choice===false?' selected':''}>Uit</option>`}
-      </select><small class="small">${unavailable || 'Nu · '+capText(value)}${choice==null?'':' · eigen keuze'}</small></label>`;
+      <option value=""${choice==null?' selected':''}>${uiText('uiBeheer.plan2')} ${inherited}</option>
+      ${k==='parts'?partsOptions(choice as Parts):`<option value="on"${choice===true?' selected':''}>${uiText('common.on')}</option><option value="off"${choice===false?' selected':''}>${uiText('firstday.off')}</option>`}
+      </select><small class="small">${unavailable || `${uiText('uiLiedjes.nu4')} `+capText(value)}${choice==null?'':' · eigen keuze'}</small></label>`;
   };
-  body.innerHTML=`<div class="admrow">${back}<span class="small">Band ${id} · sinds ${day(b.created)} · ${b.last_active?'laatst actief '+day(b.last_active):'nog geen activiteit'}</span></div>
+  body.innerHTML=`<div class="admrow">${back}<span class="small">${uiText('rail.band')} ${id} · sinds ${day(b.created)} · ${b.last_active?'laatst actief '+day(b.last_active):uiText('uiBeheer.nogGeenActiviteit')}</span></div>
     <section class="admcard" id="admBand" data-band="${id}">
       <div class="admrow"><h2 class="grow">${esc(b.name)} ${bandHeading(b)}</h2>
-      <button class="sm" data-statebtn>${icon('lock')} Status…</button><button class="sm" data-badges>${icon('star')} Badges…</button></div>
+      <button class="sm" data-statebtn>${icon('lock')} ${uiText('uiBeheer.status')}</button><button class="sm" data-badges>${icon('star')} ${uiText('uiBeheer.badges')}</button></div>
       ${b.status.note?`<p>${esc(b.status.note)} · ${day(b.status.since)}</p>`:''}
-      <div class="admbandplan"><label class="field"><span>Plan</span><select data-plan>${ov!.plans.map(p=>`<option value="${esc(p.key)}"${p.key===b.plan?' selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
+      <div class="admbandplan"><label class="field"><span>${uiText('uiBeheer.plan')}</span><select data-plan>${ov!.plans.map(p=>`<option value="${esc(p.key)}"${p.key===b.plan?' selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
         <label class="admswitch"><input type="checkbox" data-allow${b.allowed?' checked':''}> Op toegangslijst</label></div>
-      <form class="admrow" id="admUntil"><label class="field"><span>Plan loopt tot en met</span><input type="date" name="until" value="${untilValue(b.plan_until)}"></label>
-        <button class="sm" type="submit">Einddatum opslaan</button>${b.plan_until?'<button class="sm" type="button" data-until-clear>Geen einddatum</button>':''}</form>
-      <p class="small" data-plan-next>${b.plan_until?esc(b.plan==='basis'?planText('plans.ends',{date:lastDay(b.plan_until)}):planText('plans.back',{date:lastDay(b.plan_until+ov!.config.plan_grace_days*86400+1),plan:ov!.plans[Math.max(0,ov!.plans.findIndex(p=>p.key===b.plan)-1)]?.label??''})):'Geen einddatum: het plan loopt door tot je het wijzigt.'}</p>
-      <p class="small">${ov!.config.access==='allowlist'?'Alleen bands op de lijst mogen groeien.':'De server staat open. De toegangslijst geldt pas als je die inschakelt.'}
-        ${link('Toegang wijzigen','toelaten',{focus:'admAccess'})}</p>
-      ${b.invite_review?`<p class="small" data-review>Nieuwe uitnodigingen van deze band wachten op goedkeuring. ${link('Bekijken','toelaten',{view:'uitnodigingen'})} <button class="sm" data-unreview>Weer vrijgeven</button></p>`:''}
+      <form class="admrow" id="admUntil"><label class="field"><span>${uiText('uiBeheer.planLooptTotEnMet')}</span><input type="date" name="until" value="${untilValue(b.plan_until)}"></label>
+        <button class="sm" type="submit">${uiText('uiBeheer.einddatumOpslaan')}</button>${b.plan_until?`<button class="sm" type="button" data-until-clear>${uiText('uiBand.geenEinddatum')}</button>`:''}</form>
+      <p class="small" data-plan-next>${b.plan_until?esc(b.plan==='basis'?planText('plans.ends',{date:lastDay(b.plan_until)}):planText('plans.back',{date:lastDay(b.plan_until+ov!.config.plan_grace_days*86400+1),plan:ov!.plans[Math.max(0,ov!.plans.findIndex(p=>p.key===b.plan)-1)]?.label??''})):uiText('uiBeheer.geenEinddatumHetPlanLoopt')}</p>
+      <p class="small">${ov!.config.access==='allowlist'?uiText('uiBeheer.alleenBandsOpDeLijst'):uiText('uiBeheer.deServerStaatOpenDe')}
+        ${link(uiText('uiBeheer.toegangWijzigen'),'toelaten',{focus:'admAccess'})}</p>
+      ${b.invite_review?`<p class="small" data-review>${uiText('uiBeheer.nieuweUitnodigingenVanDezeBand')} ${link(uiText('set.view'),'toelaten',{view:'uitnodigingen'})} <button class="sm" data-unreview>${uiText('uiBeheer.weerVrijgeven')}</button></p>`:''}
       <div class="admusage">${usage(b)}</div>
-      <p class="small">Opnames ${size(b.recordings)} · Sporen ${size(b.parts_bytes || 0)} · media ${size(b.media)}</p>
-      <p class="small">Per opname ${numeric(smaller(max_recording_mb,plan.max_file_mb))} · per mediabestand ${numeric(smaller(max_media_mb,plan.max_file_mb))}</p>
+      <p class="small">${uiText('rail.opnames')} ${size(b.recordings)} · Sporen ${size(b.parts_bytes || 0)} · media ${size(b.media)}</p>
+      <p class="small">${uiText('uiBeheer.perOpname')} ${numeric(smaller(max_recording_mb,plan.max_file_mb))} · per mediabestand ${numeric(smaller(max_media_mb,plan.max_file_mb))}</p>
     </section>
-    <form class="admcard" id="admExceptions"><h3>Rechten en uitzonderingen</h3>
-      ${!ov!.ceilings.live && b.effective.live?'<p class="small">Live toegestaan voor deze band. FrameWorks staat uit.</p>':''}
-      <p class="small">${esc(plan.label)} · uitnodigen ${capText(plan.may_invite)} · openbare bandpagina ${capText(plan.may_public!==false)}. De server bepaalt wat beschikbaar is.</p>
+    <form class="admcard" id="admExceptions"><h3>${uiText('uiBeheer.rechtenEnUitzonderingen')}</h3>
+      ${!ov!.ceilings.live && b.effective.live?`<p class="small">${uiText('uiBeheer.liveToegestaanVoorDezeBand')}</p>`:''}
+      <p class="small">${esc(plan.label)} ${uiText('uiBeheer.uitnodigen')} ${capText(plan.may_invite)} · openbare bandpagina ${capText(plan.may_public!==false)}${uiText('uiBeheer.deServerBepaaltWatBeschikbaar')}</p>
       <div class="admfeature">${keys.map(k=>k!=='live'||ov!.ceilings.live?select(k):`<select name="live" hidden><option value=""${b.overrides?.live==null?' selected':''}></option><option value="on"${b.overrides?.live===true?' selected':''}></option><option value="off"${b.overrides?.live===false?' selected':''}></option></select>`).join('')}</div>
       <p class="small" id="admBandParts">${bandParts(r.j)}</p>
-      <div class="admrow"><button class="sm pri" disabled>Uitzonderingen opslaan</button>
-        <button type="button" class="sm" data-inherit>Alles volgens plan</button></div>
+      <div class="admrow"><button class="sm pri" disabled>${uiText('uiBeheer.uitzonderingenOpslaan')}</button>
+        <button type="button" class="sm" data-inherit>${uiText('uiBeheer.allesVolgensPlan')}</button></div>
       <p role="status" class="small"></p>
     </form>
-    <section class="admcard"><div class="admrow"><h3 class="grow">Leden (${members.length})</h3>
+    <section class="admcard"><div class="admrow"><h3 class="grow">${uiText('uiBeheer.leden')}${members.length})</h3>
       ${link('Accounts bekijken','mensen',{band:id})}</div>
       <div class="admmembers">${members.map(m=>`<div>${m.account?link(m.name,'mensen',{account:m.account,band:id}):esc(m.name)} <span class="small">${esc(m.tier)}</span></div>`).join('')}</div>
     </section>
     <section class="admcard" id="admStorage"></section>
-    <section><div class="admrow"><h3 class="grow">Laatste wijzigingen</h3>${link('Volledig logboek','logboek',{band:id})}</div><div id="admBandLog"></div></section>`;
+    <section><div class="admrow"><h3 class="grow">${uiText('uiBeheer.laatsteWijzigingen')}</h3>${link(uiText('uiBeheer.volledigLogboek'),'logboek',{band:id})}</div><div id="admBandLog"></div></section>`;
   const box=body.querySelector<HTMLElement>('#admBand')!;
   const form=body.querySelector<HTMLFormElement>('#admExceptions')!;
   const apply=form.querySelector('button')!;
@@ -913,13 +914,13 @@ async function drawBand(body:HTMLElement,id:number) {
   const changed=()=>controls.some(x=>x.value!==[...x.options].find(o=>o.defaultSelected)?.value);
   form.onchange=()=>{apply.disabled=!changed()};
   form.querySelector<HTMLButtonElement>('[data-inherit]')!.onclick=()=>{for(const x of controls)x.value='';apply.disabled=!changed()};
-  const put=async(data:object,message='Opgeslagen.')=>{
+  const put=async(data:object,message=uiText('livepub.saved'))=>{
     const res=await adm('PUT','/api/admin/bands/'+id,{...data,rev:b.rev});
     if (saved(res,message)) {
       if (body.isConnected) await reload();
       return true;
     }
-    if (res.status===409) form.querySelector('[role=status]')!.textContent='De rechten veranderden intussen. Herlaad en controleer je keuze.';
+    if (res.status===409) form.querySelector('[role=status]')!.textContent=uiText('uiBeheer.deRechtenVeranderdenIntussenHerlaad');
     return false;
   };
   form.onsubmit=async e=>{
@@ -948,11 +949,11 @@ async function drawBand(body:HTMLElement,id:number) {
   const log=$('admBandLog');
   await Promise.all([drawStorage($('admStorage'),id,true),
     adm<Page<Entry>>('GET','/api/admin/log?page=1&band='+id).then(res=>{
-      log.innerHTML=res.ok?logRows(res.j.items.slice(0,5)):'Logboek laden lukte niet.';
+      log.innerHTML=res.ok?logRows(res.j.items.slice(0,5)):uiText('uiBeheer.logboekLadenLukteNiet');
     })]);
 }
 
-const stateLabel = (s: BandState) => s.state === 'grace' ? 'Plan loopt af' : s.state === 'readonly' ? (s.reason === 'plan' ? 'Alleen-lezen: plan verlopen' : s.reason === 'rustend' ? 'Rustend (door de band)' : s.reason === 'opheffen' ? `Wordt opgeheven${s.closes ? ' op ' + new Date(s.closes).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : ''} (Actief draait het terug)` : 'Alleen-lezen: gepauzeerd') : '';
+const stateLabel = (s: BandState) => s.state === 'grace' ? uiText('uiBeheer.planLooptAf') : s.state === 'readonly' ? (s.reason === 'plan' ? uiText('uiBeheer.alleenLezenPlanVerlopen') : s.reason === 'rustend' ? uiText('uiBeheer.rustendDoorDeBand') : s.reason === 'opheffen' ? `${uiText('uiBeheer.wordtOpgeheven')}${s.closes ? ' op ' + new Date(s.closes).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : ''} ${uiText('uiBeheer.actiefDraaitHetTerug')}` : uiText('uiBeheer.alleenLezenGepauzeerd')) : '';
 
 /** A band's state: active, grace (the plan runs out; it still works) or
  *  read-only (paused by the admin, or the plan expired). One state, one reason. */
@@ -960,14 +961,14 @@ function stateDialog(b: ABand, save: (s: BandState) => void) {
   const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg'; d.id = 'admStateDlg'; d.setAttribute('aria-labelledby', d.id + 'Title');
   const s = b.status, opt = (v: string, l: string, hint: string) => `<label class="admswitch"><input type="radio" name="state" value="${v}"${s.state === v ? ' checked' : ''}> <span>${l}<br><span class="small">${hint}</span></span></label>`;
-  d.innerHTML = `<form method="dialog"><h2 id="${d.id}Title">${icon('lock')}<span>Status van ${esc(b.name)}</span></h2>
-    ${s.reason === 'opheffen' ? `<p class="small" id="admStateClose">De leden heffen deze band op${s.closes ? ` (gewist op ${new Date(s.closes).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })})` : ''}. Een andere status draait dat terug; de band blijft dan bestaan.</p>` : ''}
-    ${opt('active', 'Actief', 'Alles werkt.')}
-    ${opt('grace', 'Plan loopt af', 'Alles werkt nog; de leden zien een melding.')}
-    ${opt('readonly', 'Alleen-lezen', 'De hele band: niets wijzigen, uploaden of uitnodigen. Lezen, afspelen, downloaden en inloggen werken; er wordt niets verwijderd.')}
-    <div class="field"><label for="admStateWhy">Reden</label><select id="admStateWhy" name="reason"><option value="admin"${s.reason !== 'plan' ? ' selected' : ''}>Gepauzeerd door de beheerder</option><option value="plan"${s.reason === 'plan' ? ' selected' : ''}>Plan verlopen</option></select></div>
-    <div class="field"><label for="admStateNote">Bericht voor de leden (niet verplicht)</label><input id="admStateNote" name="note" maxlength="300" value="${esc(s.note ?? '')}"></div>
-    <div class="dlga"><button type="button" value="">Annuleren</button><button class="pri" value="ok">Opslaan</button></div></form>`;
+  d.innerHTML = `<form method="dialog"><h2 id="${d.id}Title">${icon('lock')}<span>${uiText('uiBeheer.statusVan')} ${esc(b.name)}</span></h2>
+    ${s.reason === 'opheffen' ? `<p class="small" id="admStateClose">${uiText('uiBeheer.deLedenHeffenDezeBand')}${s.closes ? ` (gewist op ${new Date(s.closes).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })})` : ''}${uiText('uiBeheer.eenAndereStatusDraaitDat')}</p>` : ''}
+    ${opt('active', 'Actief', uiText('uiBeheer.allesWerkt'))}
+    ${opt('grace', 'Plan loopt af', uiText('uiBeheer.allesWerktNogDeLeden'))}
+    ${opt('readonly', 'Alleen-lezen', uiText('uiBeheer.deHeleBandNietsWijzigen'))}
+    <div class="field"><label for="admStateWhy">${uiText('uiScene.reden')}</label><select id="admStateWhy" name="reason"><option value="admin"${s.reason !== 'plan' ? ' selected' : ''}>${uiText('uiBeheer.gepauzeerdDoorDeBeheerder')}</option><option value="plan"${s.reason === 'plan' ? ' selected' : ''}>${uiText('uiBeheer.planVerlopen')}</option></select></div>
+    <div class="field"><label for="admStateNote">${uiText('uiBeheer.berichtVoorDeLedenNiet')}</label><input id="admStateNote" name="note" maxlength="300" value="${esc(s.note ?? '')}"></div>
+    <div class="dlga"><button type="button" value="">${uiText('firstsub.cancel')}</button><button class="pri" value="ok">${uiText('firstday.save')}</button></div></form>`;
   document.body.append(d);
   const f = d.querySelector('form')!;
   const end = () => { if (d.open) d.close(); d.remove() };
@@ -987,13 +988,13 @@ function badgeDialog(b: ABand, done: () => void) {
   d.className = 'dlg'; d.id = 'admBadgeDlg'; d.setAttribute('aria-labelledby', d.id + 'Title');
   const has = new Set(b.badges.map(x => x.key));
   const custom = b.badges.filter(x => !ov!.badges.some(y => y.key === x.key));
-  d.innerHTML = `<form method="dialog"><h2 id="${d.id}Title">${icon('star')}<span>Badges van ${esc(b.name)}</span></h2>
-    <p class="small">Te zien in de bandgids, op de bandpagina, in ruimtes en bij “Bezet bij”. Alleen beheerders zetten ze; bands kunnen dat niet zelf. “Beheer” is de band van de beheerders: die staat in de bandgids als <i>Contact met beheer</i>.</p>
+  d.innerHTML = `<form method="dialog"><h2 id="${d.id}Title">${icon('star')}<span>${uiText('uiBeheer.badgesVan')} ${esc(b.name)}</span></h2>
+    <p class="small">${uiText('uiBeheer.teZienInDeBandgids')} <i>${uiText('uiBeheer.contactMetBeheer')}</i>.</p>
     ${ov!.badges.map(x => `<label class="admswitch"><input type="checkbox" name="b" value="${x.key}"${has.has(x.key) ? ' checked' : ''}> ${badgePills([x])}</label>`).join('')}
     <div id="admCustom">${custom.map(x => `<label class="admswitch"><input type="checkbox" name="c" value="${esc(JSON.stringify(x))}" checked> ${badgePills([x])}</label>`).join('')}</div>
-    <fieldset><legend class="small">Eigen badge</legend><div class="field-pair"><label class="field"><span>Tekst</span><input name="label" maxlength="24" placeholder="bijv. Huisband" aria-label="Tekst van de badge"></label>
-      <label class="field"><span>Pictogram</span><select name="icon" aria-label="Pictogram">${ov!.badge_icons.map(i => `<option value="${i}">${i}</option>`).join('')}</select></label></div></fieldset>
-    <div class="dlga"><button type="button" value="">Annuleren</button><button class="pri" value="ok">Opslaan</button></div></form>`;
+    <fieldset><legend class="small">${uiText('uiBeheer.eigenBadge')}</legend><div class="field-pair"><label class="field"><span>${uiText('songs.textTab')}</span><input name="label" maxlength="24" placeholder="${uiAttribute('uiBeheer.bijvHuisband')}" aria-label="${uiAttribute('uiBeheer.tekstVanDeBadge')}"></label>
+      <label class="field"><span>${uiText('uiBeheer.pictogram')}</span><select name="icon" aria-label="${uiAttribute('uiBeheer.pictogram')}">${ov!.badge_icons.map(i => `<option value="${i}">${i}</option>`).join('')}</select></label></div></fieldset>
+    <div class="dlga"><button type="button" value="">${uiText('firstsub.cancel')}</button><button class="pri" value="ok">${uiText('firstday.save')}</button></div></form>`;
   document.body.append(d);
   const f = d.querySelector('form')!;
   const end = () => { if (d.open) d.close(); d.remove() };
@@ -1021,13 +1022,13 @@ async function drawChain(body: HTMLElement) {
   const url = '/api/admin/invite-chain';
   const first = positive(route().params.get('account'));
   let rows: ChainEntry[] = [], shown = 50;
-  body.innerHTML = `<h3>Uitnodigingsketen</h3>
-    <p class="small">Onder elke muzikant staan de mensen die via diegene binnenkwamen. Rood betekent twee of meer maatregelen in die tak.</p>
-    <label class="field"><span>Zoek op naam, band of accountnummer</span><input type="search" id="admChainQ"></label>
-    <div id="admChain">Laden…</div>`;
+  body.innerHTML = `<h3>${uiText('uiBeheer.uitnodigingsketen')}</h3>
+    <p class="small">${uiText('uiBeheer.onderElkeMuzikantStaanDe')}</p>
+    <label class="field"><span>${uiText('uiBeheer.zoekOpNaamBandOf')}</span><input type="search" id="admChainQ"></label>
+    <div id="admChain">${uiText('firstguide.loading')}</div>`;
   const query = body.querySelector<HTMLInputElement>('#admChainQ')!;
   const tree = body.querySelector<HTMLElement>('#admChain')!;
-  const name = (x: ChainEntry) => (x.deleted ? 'Verwijderd' : x.name || 'Account') + ' #' + x.id;
+  const name = (x: ChainEntry) => (x.deleted ? 'Verwijderd' : x.name || uiText('menu.account')) + ' #' + x.id;
   const count = (n: number) => n + (n === 1 ? ' maatregel' : ' maatregelen');
   const render = (focus?: number) => {
     const byId = new Map(rows.map((x, i) => [x.id, i]));
@@ -1036,22 +1037,22 @@ async function drawChain(body: HTMLElement) {
     if (focus) shown = Math.max(shown, 1 + matches.findIndex(x => x.id === focus));
     tree.innerHTML = matches.slice(0, shown).map(x => {
       const parent = x.parent && rows[byId.get(x.parent)!];
-      const origin = x.via === 'request' ? 'Aanvraag goedgekeurd' : parent ? 'Uitgenodigd' : x.via === 'band' ? (x.band_inviter ? 'Banduitnodiging van ' + esc(x.band_inviter) : 'Via band') : 'Via beheer';
+      const origin = x.via === 'request' ? uiText('uiBeheer.aanvraagGoedgekeurd') : parent ? 'Uitgenodigd' : x.via === 'band' ? (x.band_inviter ? `${uiText('uiBeheer.banduitnodigingVan')} ` + esc(x.band_inviter) : uiText('uiBeheer.viaBand')) : uiText('uiBeheer.viaBeheer');
       return `<details data-chain="${x.id}"${x.total >= 2 ? ' data-flag' : ''} style="margin-left:${needle ? 0 : Math.min(x.depth, 6)*12}px">
         <summary><b>${esc(name(x))}</b> ${x.total ? `<span class="admpill${x.total >= 2 ? ' warn' : ''}">${count(x.total)} in tak</span>` : ''}
-          ${x.paused ? '<span class="admpill">Uitnodigingen stil</span>' : ''}${x.frozen ? '<span class="admpill">Bevroren</span>' : ''}
+          ${x.paused ? `<span class="admpill">${uiText('uiBeheer.uitnodigingenStil')}</span>` : ''}${x.frozen ? `<span class="admpill">${uiText('uiBeheer.bevroren')}</span>` : ''}
           <span class="small">${origin}${parent ? ' door '+esc(name(parent)) : ''}${x.band ? ' · '+esc(x.band) : ''} · ${day(x.created)}</span>
-          <span class="small">${x.deleted ? 'Verwijderd' : x.probation ? 'Proeftijd tot '+day(x.probation) : 'Geen proeftijd'} · ${count(x.actions)} voor dit account</span></summary>
-        ${x.deleted ? '<p class="small">Dit account is verwijderd.</p>' : `<div class="admrow">
+          <span class="small">${x.deleted ? 'Verwijderd' : x.probation ? `${uiText('uiBeheer.proeftijdTot')} `+day(x.probation) : uiText('uiBeheer.geenProeftijd')} · ${count(x.actions)} ${uiText('uiBeheer.voorDitAccount')}</span></summary>
+        ${x.deleted ? `<p class="small">${uiText('uiBeheer.ditAccountIsVerwijderd')}</p>` : `<div class="admrow">
           ${link('Account bekijken','mensen',{account:x.id},'admjump')}
-          <button data-switch>Uitnodigingen ${x.paused ? 'hervatten' : 'pauzeren'}</button>
-          <button class="danger" data-freeze>Tak bevriezen…</button></div>
-          <form class="admrow"><label>Maximaal open uitnodigingen <input type="number" min="0" max="9007199254740991" required name="quota" value="${x.quota}"></label>
-            <button type="submit">Limiet opslaan</button></form>`}</details>`;
-    }).join('') || '<p>Geen accounts gevonden.</p>';
+          <button data-switch>${uiText('uiBeheer.uitnodigingen')} ${x.paused ? 'hervatten' : 'pauzeren'}</button>
+          <button class="danger" data-freeze>${uiText('uiBeheer.takBevriezen')}</button></div>
+          <form class="admrow"><label>${uiText('uiBeheer.maximaalOpenUitnodigingen')} <input type="number" min="0" max="9007199254740991" required name="quota" value="${x.quota}"></label>
+            <button type="submit">${uiText('uiBeheer.limietOpslaan')}</button></form>`}</details>`;
+    }).join('') || `<p>${uiText('uiBeheer.geenAccountsGevonden')}</p>`;
     if (shown < matches.length) {
       const more = document.createElement('button');
-      more.textContent = 'Meer tonen (' + (matches.length - shown) + ')';
+      more.textContent = uiText('uiBeheer.meerTonen') + (matches.length - shown) + ')';
       more.onclick = () => { shown += 50; render() };
       tree.append(more);
     }
@@ -1077,9 +1078,9 @@ async function drawChain(body: HTMLElement) {
           const y = rows[i];
           if (!y.deleted && !y.frozen && (y === x || y.probation)) targets.push(y);
         }
-        if (!targets.length) { toast('Geen accounts meer om te bevriezen in deze tak.'); return }
-        const note = `Dit blokkeert berichten in gedeelde plekken en uitnodigingen tot je de bevriezing bij Accounts opheft. Het geldt voor het gekozen account en voor wie in deze tak nog in de proeftijd zit. Ook de uitnodigingen van hun uitnodigers komen stil te staan.<br><br><b>${targets.length} te bevriezen</b><br>${targets.map(y => esc(name(y))).join('<br>')}`;
-        if (await modal({title:'Tak van '+name(x)+' bevriezen?', ok:'Tak bevriezen', note})) {
+        if (!targets.length) { toast(uiText('uiBeheer.geenAccountsMeerOmTe')); return }
+        const note = `${uiText('uiBeheer.ditBlokkeertBerichtenInGedeelde')}<br><br><b>${targets.length} te bevriezen</b><br>${targets.map(y => esc(name(y))).join('<br>')}`;
+        if (await modal({title:`${uiText('uiBeheer.takVan')} `+name(x)+' bevriezen?', ok:uiText('uiBeheer.takBevriezen2'), note})) {
           await save({action:'freeze', accounts:targets.map(y => y.id)}, 'Tak bevroren.');
         }
       };
@@ -1088,7 +1089,7 @@ async function drawChain(body: HTMLElement) {
   async function load(focus?: number) {
     const r = await adm<ChainEntry[]>('GET', url);
     if (!body.isConnected) return;
-    if (!r.ok) { tree.textContent = 'Laden lukte niet.'; return }
+    if (!r.ok) { tree.textContent = uiText('firstday.load'); return }
     rows = r.j;
     render(focus);
   }
@@ -1098,54 +1099,54 @@ async function drawChain(body: HTMLElement) {
 
 // ---------- admins ----------
 async function drawAdmins(body: HTMLElement) {
-  const ui=list({title:'Accounts',form:'admAcctQ',placeholder:'Naam, gebruikersnaam of band',band:true,account:true,
-    categories:{'':'Alle',admin:'Beheerders',probation:'Proeftijd',frozen:'Bevroren',mediator:'Bemiddelaars',member:'Geen beheerder',inactive:'Lang niet gebruikt'},sorts:{name:'Naam',activity:'Laatst actief',newest:'Nieuwste eerst'}});
+  const ui=list({title:'Accounts',form:'admAcctQ',placeholder:uiText('uiBeheer.naamGebruikersnaamOfBand'),band:true,account:true,
+    categories:{'':uiText('songs.all'),admin:'Beheerders',probation:'Proeftijd',frozen:'Bevroren',mediator:'Bemiddelaars',member:uiText('uiBeheer.geenBeheerder'),inactive:uiText('uiBeheer.langNietGebruikt')},sorts:{name:uiText('set.name'),activity:uiText('uiBeheer.laatstActief'),newest:uiText('uiOpnames.nieuwsteEerst')}});
   const r=await adm<Page<Acct>>('GET','/api/admin/accounts?'+ui.query);
   if (!body.isConnected) return;
-  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
+  if (!r.ok) { body.textContent = uiText('firstday.load'); return }
   const idle = ui.fields.category === 'inactive', months = ov!.config.inactive_months;
   // Lang niet gebruikt (U17): nothing goes on its own; the admin decides per account.
-  const idleNote = `<div class="admcard" id="admIdle"><p class="small">Accounts waarop ${months} maanden niemand is ingelogd of iets heeft geopend. Er verdwijnt niets vanzelf: jij beslist per account. Verwijderen werkt als Account verwijderen: wat iemand voor een band maakte, blijft bij die band onder diens naam. Dit getal staat ook in je privacytekst (${link('Publiek → Beleid','publiek',{view:'beleid'})}).</p>
-      <form class="admrow" id="admIdleForm"><label class="field"><span>Na hoeveel maanden</span><input type="number" name="months" min="3" max="120" required value="${months}"></label><button class="sm">Opslaan</button></form></div>`;
-  body.innerHTML = `${ui.controls(r.j)}${idle ? idleNote : '<p class="small">Beheerders kunnen elkaar toevoegen en intrekken. De laatste beheerder blijft. Iedereen die dit aangaat krijgt een melding.</p>'}
-    <div class="admgrid" id="admAccts">${r.j.items.map(a => `<div class="admcard" data-acct="${a.id}"><h3>${esc(a.name)}${a.admin ? ' <span class="admpill warn">Beheerder</span>' : ''}${a.mediator ? ' <span class="admpill" data-mediator-pill>Bemiddelaar</span>' : ''}${a.id === ov!.me ? ' <span class="admpill">jij</span>' : ''}${a.deleted ? ' <span class="admpill" data-deleted>verwijderd</span>' : ''}</h3>
-      <p class="small">${esc(a.bands.join(', ') || 'geen band')}${a.names.length > 1 ? ' · ook bekend als ' + esc(a.names.slice(1).join(', ')) : ''}${a.username ? ' · gebruikersnaam ' + esc(a.username) : ''} · account ${a.id}</p>
-      <p class="small">${a.passkeys||0} passkeys · ${a.has_password?'wachtwoord ingesteld':'geen wachtwoord'}${a.email?` · e-mail <span data-email>${esc(a.email)}</span>`:''}${a.last_active?` · <span data-last-active>${idle?'laatst gebruikt':'actief'} ${day(a.last_active)}</span>`:''} · ${link('Logboek','logboek',{account:a.id})} · ${link('Keten','mensen',{view:'keten',account:a.id})}</p>
-      ${idle && a.last_lid?.length ? `<p class="small" data-last-lid>Laatste lid van ${esc(a.last_lid.join(', '))}: verwijderen zet die band op alleen-lezen.</p>` : ''}
+  const idleNote = `<div class="admcard" id="admIdle"><p class="small">${uiText('uiBeheer.accountsWaarop')} ${months} ${uiText('uiBeheer.maandenNiemandIsIngelogdOf')}${link('Publiek → Beleid','publiek',{view:'beleid'})}).</p>
+      <form class="admrow" id="admIdleForm"><label class="field"><span>${uiText('uiBeheer.naHoeveelMaanden')}</span><input type="number" name="months" min="3" max="120" required value="${months}"></label><button class="sm">${uiText('firstday.save')}</button></form></div>`;
+  body.innerHTML = `${ui.controls(r.j)}${idle ? idleNote : `<p class="small">${uiText('uiBeheer.beheerdersKunnenElkaarToevoegenEn')}</p>`}
+    <div class="admgrid" id="admAccts">${r.j.items.map(a => `<div class="admcard" data-acct="${a.id}"><h3>${esc(a.name)}${a.admin ? ` <span class="admpill warn">${uiText('landing.rAdmH')}</span>` : ''}${a.mediator ? ` <span class="admpill" data-mediator-pill>${uiText('uiBeheer.bemiddelaar')}</span>` : ''}${a.id === ov!.me ? ` <span class="admpill">${uiText('uiBeheer.jij')}</span>` : ''}${a.deleted ? ' <span class="admpill" data-deleted>verwijderd</span>' : ''}</h3>
+      <p class="small">${esc(a.bands.join(', ') || uiText('uiBeheer.geenBand'))}${a.names.length > 1 ? ` ${uiText('uiBeheer.ookBekendAls')} ` + esc(a.names.slice(1).join(', ')) : ''}${a.username ? ' · gebruikersnaam ' + esc(a.username) : ''} · account ${a.id}</p>
+      <p class="small">${a.passkeys||0} passkeys · ${a.has_password?uiText('uiBeheer.wachtwoordIngesteld'):uiText('uiBeheer.geenWachtwoord')}${a.email?` · e-mail <span data-email>${esc(a.email)}</span>`:''}${a.last_active?` · <span data-last-active>${idle?'laatst gebruikt':'actief'} ${day(a.last_active)}</span>`:''} · ${link('Logboek','logboek',{account:a.id})} · ${link('Keten','mensen',{view:'keten',account:a.id})}</p>
+      ${idle && a.last_lid?.length ? `<p class="small" data-last-lid>${uiText('uiBeheer.laatsteLidVan')} ${esc(a.last_lid.join(', '))}${uiText('uiBeheer.verwijderenZetDieBandOp')}</p>` : ''}
       ${trustLine(a)}
-      <label class="check small admmed" data-tip="Bemiddelaar: ziet aanvragen van organisatoren via /avond, vraagt boekbare bands en stelt de afspraken van de avond op. Los van beheerder."><input type="checkbox" data-mediator="${a.id}"${a.mediator ? ' checked' : ''}> Bemiddelaar</label>
-      <div class="admrow">${a.admin ? `<button class="sm" data-revoke="${a.id}">Intrekken</button>` : `<button class="sm pri" data-grant="${a.id}">Beheerder maken</button>`}${a.trust?.probation_until ? `<button class="sm" data-lift="${a.id}">Proeftijd opheffen</button>` : ''}${a.trust?.frozen_until ? `<button class="sm" data-unfreeze="${a.id}">Bevriezing opheffen</button>` : ''}${a.trust?.invites_paused ? `<button class="sm" data-resume="${a.id}">Uitnodigingen hervatten</button>` : ''}${idle && a.id !== ov!.me && !a.deleted ? `<button class="sm danger" data-idle="${a.id}">Verwijderen…</button>` : ''}${a.id !== ov!.me && !a.deleted ? `<button class="sm" data-recover="${a.id}" data-tip="Laatste redmiddel als iemand er op geen enkele manier meer in komt">Terugzetcode…</button><button class="sm danger" data-kin="${a.id}" data-tip="Als iemand is overleden en nabestaanden erom vragen">Verwijderen voor nabestaanden…</button>` : ''}</div></div>`).join('')}</div>${ui.paging(r.j)}`;
+      <label class="check small admmed" data-tip="${uiAttribute('uiBeheer.bemiddelaarZietAanvragenVanOrganisatoren')}"><input type="checkbox" data-mediator="${a.id}"${a.mediator ? ' checked' : ''}> ${uiText('uiBeheer.bemiddelaar')}</label>
+      <div class="admrow">${a.admin ? `<button class="sm" data-revoke="${a.id}">${uiText('firstchannel.withdraw')}</button>` : `<button class="sm pri" data-grant="${a.id}">${uiText('uiBeheer.beheerderMaken')}</button>`}${a.trust?.probation_until ? `<button class="sm" data-lift="${a.id}">${uiText('uiBeheer.proeftijdOpheffen')}</button>` : ''}${a.trust?.frozen_until ? `<button class="sm" data-unfreeze="${a.id}">${uiText('uiBeheer.bevriezingOpheffen')}</button>` : ''}${a.trust?.invites_paused ? `<button class="sm" data-resume="${a.id}">${uiText('uiBeheer.uitnodigingenHervatten')}</button>` : ''}${idle && a.id !== ov!.me && !a.deleted ? `<button class="sm danger" data-idle="${a.id}">${uiText('firstmovie.delete')}</button>` : ''}${a.id !== ov!.me && !a.deleted ? `<button class="sm" data-recover="${a.id}" data-tip="${uiAttribute('uiBeheer.laatsteRedmiddelAlsIemandEr')}">${uiText('uiBeheer.terugzetcode')}</button><button class="sm danger" data-kin="${a.id}" data-tip="${uiAttribute('uiBeheer.alsIemandIsOverledenEn')}">${uiText('uiBeheer.verwijderenVoorNabestaanden')}</button>` : ''}</div></div>`).join('')}</div>${ui.paging(r.j)}`;
   void drawRecoveries(body);
   ui.bind(body);
   // The Bemiddelaar role: a plain switch, separate from admin (mediation.go).
   body.querySelectorAll<HTMLInputElement>('[data-mediator]').forEach(c => c.onchange = async () => {
     const on = c.checked;
     c.disabled = true;
-    if (saved(await adm('PUT', `/api/admin/accounts/${c.dataset.mediator}/mediator`, { on }), on ? 'Bemiddelaar gemaakt.' : 'Geen bemiddelaar meer.')) drawAdmins(body);
+    if (saved(await adm('PUT', `/api/admin/accounts/${c.dataset.mediator}/mediator`, { on }), on ? uiText('uiBeheer.bemiddelaarGemaakt') : uiText('uiBeheer.geenBemiddelaarMeer'))) drawAdmins(body);
     else { c.checked = !on; c.disabled = false }
   });
   const idleForm = body.querySelector<HTMLFormElement>('#admIdleForm');
   if (idleForm) idleForm.onsubmit = async e => {
     e.preventDefault();
     const n = +(idleForm.elements.namedItem('months') as HTMLInputElement).value;
-    if (saved(await adm('PUT', '/api/admin/numbers', { inactive_months: n }), 'Opgeslagen.')) { ov!.config.inactive_months = n; drawAdmins(body) }
+    if (saved(await adm('PUT', '/api/admin/numbers', { inactive_months: n }), uiText('livepub.saved'))) { ov!.config.inactive_months = n; drawAdmins(body) }
   };
   body.onclick = async e => {
     const gone = (e.target as HTMLElement).closest<HTMLElement>('[data-idle]');
     if (gone) {
       const a = r.j.items.find(x => x.id === +gone.dataset.idle!);
       if (!a) return;
-      const v = await modal({ title: `${a.name} verwijderen?`, icon: 'warn', ok: 'Account verwijderen', field: { label: 'Typ verwijderen om te bevestigen' },
-        note: `${esc(a.name)} kan daarna niet meer inloggen. Naam, liedjes, opnames en berichten blijven bij de bands.${a.last_lid?.length ? ' ' + esc(a.last_lid.join(', ')) + ' heeft dan geen lid meer en wordt alleen-lezen.' : ''} Dit kan niet terug.` });
+      const v = await modal({ title: `${a.name} ${uiText('uiOpnames.verwijderen')}`, icon: 'warn', ok: uiText('uiBeheer.accountVerwijderen'), field: { label: uiText('copy.confirmPrompt', { word: uiText('copy.confirmWord') }) },
+        note: `${esc(a.name)} ${uiText('uiBeheer.kanDaarnaNietMeerInloggen')}${a.last_lid?.length ? ' ' + esc(a.last_lid.join(', ')) + ` ${uiText('uiBeheer.heeftDanGeenLidMeer')}` : ''} ${uiText('uiBeheer.ditKanNietTerug')}` });
       if (typeof v !== 'string') return;
-      if (saved(await adm('POST', `/api/admin/accounts/${a.id}/delete-inactive`, { confirm: v }), 'Account verwijderd. Het staat in het logboek.')) drawAdmins(body);
+      if (saved(await adm('POST', `/api/admin/accounts/${a.id}/delete-inactive`, { confirm: v.trim().toLowerCase() === uiText('copy.confirmWord') ? 'verwijderen' : '' }), uiText('uiBeheer.accountVerwijderdHetStaatIn'))) drawAdmins(body);
       return;
     }
     const rc = (e.target as HTMLElement).closest<HTMLElement>('[data-recover]');
     if (rc) { const a = r.j.items.find(x => x.id === +rc.dataset.recover!); if (a) recoverDialog(a, () => drawRecoveries(body)); return }
     const rs = (e.target as HTMLElement).closest<HTMLElement>('[data-rcvstop]');
     if (rs) {
-      arm(rs, 'Echt stoppen?', async () => { if (saved(await adm('POST', `/api/admin/recoveries/${rs.dataset.rcvstop}/stop`), 'Gestopt. Het staat in het logboek.')) drawRecoveries(body) });
+      arm(rs, uiText('uiBeheer.echtStoppen'), async () => { if (saved(await adm('POST', `/api/admin/recoveries/${rs.dataset.rcvstop}/stop`), uiText('uiBeheer.gestoptHetStaatInHet'))) drawRecoveries(body) });
       return;
     }
     const kin = (e.target as HTMLElement).closest<HTMLElement>('[data-kin]');
@@ -1160,8 +1161,8 @@ async function drawAdmins(body: HTMLElement) {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-grant],[data-revoke]');
     if (!t) return;
     const id = +(t.dataset.grant ?? t.dataset.revoke!), on = !!t.dataset.grant;
-    arm(t, on ? 'Echt beheerder maken?' : 'Echt intrekken?', async () => {
-      if (saved(await adm('PUT', `/api/admin/accounts/${id}/admin`, { on }), on ? 'Beheerder gemaakt.' : 'Ingetrokken.')) {
+    arm(t, on ? uiText('uiBeheer.echtBeheerderMaken') : uiText('uiBeheer.echtIntrekken'), async () => {
+      if (saved(await adm('PUT', `/api/admin/accounts/${id}/admin`, { on }), on ? 'Beheerder gemaakt.' : uiText('request.withdrawn'))) {
         if (!on && id === ov!.me) { location.reload(); return }
         drawAdmins(body);
       }
@@ -1172,7 +1173,7 @@ async function drawAdmins(body: HTMLElement) {
 // ---------- getting an account back: the admin's return code (DESIGN §6.3) ----------
 
 interface Rcv { id: number; state: string; account: number; account_name: string; made_by: string; note: string; created: number; code_until?: number; redeemed?: number; due?: number; ended?: number; ended_by?: string; ended_how?: string; can_stop?: boolean; code?: string }
-const RCV_STATE: Record<string, string> = { code: 'code nog niet gebruikt', waiting: 'gebruikt: 72 uur wachten', done: 'teruggezet', cancelled: 'gestopt', expired: 'verlopen' };
+const RCV_STATE: Record<string, string> = uiTable(() => ({ code: uiText('uiBeheer.codeNogNietGebruikt'), waiting: 'gebruikt: 72 uur wachten', done: 'teruggezet', cancelled: 'gestopt', expired: 'verlopen' }));
 const rcvWhen = (s?: number) => s ? new Date(s * 1000).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 
 /** Beheer → Accounts: open return codes first, then the last that ended. */
@@ -1182,20 +1183,20 @@ async function drawRecoveries(body: HTMLElement) {
   const r = await adm<Rcv[]>('GET', '/api/admin/recoveries');
   if (!r.ok || !box.isConnected) return;
   box.hidden = !r.j.length;
-  box.innerHTML = r.j.length ? `<div class="admcard"><h3>Terugzetcodes</h3><p class="small">Voor wie er op geen enkele manier meer in komt (geen apparaat, passkey, wachtwoord, e-mail of herstelcode). Na het gebruik van de code wacht het 72 uur; alle apparaten en het bevestigde e-mailadres van het account krijgen een melding, en alleen een passkey, wachtwoord of herstelcode van dat account kan het stoppen. Jij ziet nooit wat er in de bands staat.</p>
-    ${r.j.map(x => `<div class="admrow" data-rcv="${x.id}" data-state="${x.state}"><span class="small"><b>${esc(x.account_name)}</b> · ${esc(RCV_STATE[x.state] ?? x.state)}${x.state === 'waiting' && x.due ? ' tot ' + rcvWhen(x.due) : x.state === 'code' && x.code_until ? ' (geldig tot ' + rcvWhen(x.code_until) + ')' : x.ended ? ' op ' + rcvWhen(x.ended) + (x.ended_by ? ' door ' + esc(x.ended_by) : '') : ''} · gemaakt door ${esc(x.made_by)} op ${rcvWhen(x.created)} · ${esc(x.note)}</span>
-      ${x.can_stop ? `<button class="sm" data-rcvstop="${x.id}">Stoppen</button>` : ''}</div>`).join('')}</div>` : '';
+  box.innerHTML = r.j.length ? `<div class="admcard"><h3>${uiText('uiBeheer.terugzetcodes')}</h3><p class="small">${uiText('uiBeheer.voorWieErOpGeen')}</p>
+    ${r.j.map(x => `<div class="admrow" data-rcv="${x.id}" data-state="${x.state}"><span class="small"><b>${esc(x.account_name)}</b> · ${esc(RCV_STATE[x.state] ?? x.state)}${x.state === 'waiting' && x.due ? ' tot ' + rcvWhen(x.due) : x.state === 'code' && x.code_until ? ' (geldig tot ' + rcvWhen(x.code_until) + ')' : x.ended ? ' op ' + rcvWhen(x.ended) + (x.ended_by ? ' door ' + esc(x.ended_by) : '') : ''} ${uiText('uiBeheer.gemaaktDoor')} ${esc(x.made_by)} op ${rcvWhen(x.created)} · ${esc(x.note)}</span>
+      ${x.can_stop ? `<button class="sm" data-rcvstop="${x.id}">${uiText('learn.stop')}</button>` : ''}</div>`).join('')}</div>` : '';
 }
 
 /** Terugzetcode…: the note for the audit log, then the code, shown once. */
 function recoverDialog(a: Acct, done: () => void) {
   const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg'; d.id = 'admRecoverDlg'; d.setAttribute('aria-labelledby', 'admRecoverH');
-  d.innerHTML = `<form method="dialog"><h2 id="admRecoverH">${icon('key')}<span>Terugzetcode voor ${esc(a.name)}</span></h2>
-    <p class="small">Alleen als ${esc(a.name)} er op geen enkele manier meer in komt en het je zelf vraagt. Lukt het met een passkey, het e-mailadres of de herstelcode, dan is dat beter. ${esc(a.name)} typt de code (24 uur geldig) op een nieuw apparaat in het vak Inloggen. Daarna wacht het 72 uur; alle apparaten en het bevestigde e-mailadres van dit account krijgen een melding, en alleen een passkey, wachtwoord of herstelcode van dit account kan het stoppen. Na de wachttijd zijn de oude apparaten uitgelogd en de oude inloggegevens gewist.</p>
-    <label class="dlgf"><span>Hoe heb je gecontroleerd dat het ${esc(a.name)} is? (komt in het logboek; geen contactgegevens)</span><textarea id="admRecoverNote" rows="3" maxlength="300" required></textarea></label>
+  d.innerHTML = `<form method="dialog"><h2 id="admRecoverH">${icon('key')}<span>${uiText('uiBeheer.terugzetcodeVoor')} ${esc(a.name)}</span></h2>
+    <p class="small">${uiText('uiBeheer.alleenAls')} ${esc(a.name)} ${uiText('uiBeheer.erOpGeenEnkeleManier')} ${esc(a.name)} ${uiText('uiBeheer.typtDeCode24Uur')}</p>
+    <label class="dlgf"><span>${uiText('uiBeheer.hoeHebJeGecontroleerdDat')} ${esc(a.name)} ${uiText('uiBeheer.isKomtInHetLogboek')}</span><textarea id="admRecoverNote" rows="3" maxlength="300" required></textarea></label>
     <div id="admRecoverOut" role="status"></div>
-    <div class="dlga"><button type="button" value="">Sluiten</button><button class="pri" id="admRecoverGo" disabled>Code maken</button></div></form>`;
+    <div class="dlga"><button type="button" value="">${uiText('firstcard.close')}</button><button class="pri" id="admRecoverGo" disabled>${uiText('uiBeheer.codeMaken')}</button></div></form>`;
   document.body.append(d);
   const f = d.querySelector('form')!, note = d.querySelector<HTMLTextAreaElement>('#admRecoverNote')!, go = d.querySelector<HTMLButtonElement>('#admRecoverGo')!;
   note.oninput = () => { go.disabled = !note.value.trim() };
@@ -1207,10 +1208,10 @@ function recoverDialog(a: Acct, done: () => void) {
     if (go.disabled) return;
     go.disabled = true;
     const r = await adm<Rcv>('POST', `/api/admin/accounts/${a.id}/recover`, { note: note.value.trim() });
-    if (!r.ok) { toast(r.status === 409 ? 'Voor dit account loopt al een terugzetcode.' : 'Code maken lukte niet.', 6000, 'shake'); go.disabled = false; return }
+    if (!r.ok) { toast(r.status === 409 ? uiText('uiBeheer.voorDitAccountLooptAl') : uiText('uiBeheer.codeMakenLukteNiet'), 6000, 'shake'); go.disabled = false; return }
     note.disabled = true; go.hidden = true; surface.clean();
-    d.querySelector('#admRecoverOut')!.innerHTML = `<p class="small">Geef deze code zelf aan ${esc(a.name)} (niet via een kanaal waar een ander meeleest). Je ziet hem maar één keer. Geldig tot ${rcvWhen(r.j.code_until)}.</p>
-      <strong class="plate" id="admRecoverCode">${esc(r.j.code ?? '')}</strong> <button type="button" class="sm" id="admRecoverCopy">Kopiëren</button>`;
+    d.querySelector('#admRecoverOut')!.innerHTML = `<p class="small">${uiText('uiBeheer.geefDezeCodeZelfAan')} ${esc(a.name)} ${uiText('uiBeheer.nietViaEenKanaalWaar')} ${rcvWhen(r.j.code_until)}.</p>
+      <strong class="plate" id="admRecoverCode">${esc(r.j.code ?? '')}</strong> <button type="button" class="sm" id="admRecoverCopy">${uiText('gigsub.copy')}</button>`;
     d.querySelector<HTMLButtonElement>('#admRecoverCopy')!.onclick = async () => toast(await copy(r.j.code ?? '') ? 'Code gekopieerd.' : 'Kopieer de code hierboven.');
   };
   const surface = show();
@@ -1222,14 +1223,14 @@ function recoverDialog(a: Acct, done: () => void) {
 function kinDialog(a: Acct, done: () => void) {
   const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg'; d.id = 'admKinDlg'; d.setAttribute('aria-labelledby', 'admKinH');
-  d.innerHTML = `<form method="dialog"><h2 id="admKinH">${icon('heart')}<span>${esc(a.name)} verwijderen voor nabestaanden</span></h2>
-    <p class="small">Doe dit alleen op verzoek van nabestaanden, nadat je het hebt gecontroleerd (bijvoorbeeld via een lid van de band). ${esc(a.name)} kan daarna niet meer inloggen. Naam, opnames, liedjes, berichten en sporen blijven bij de bands. Een band waarvan dit het laatste lid was, wordt alleen-lezen.</p>
-    <label class="dlgf"><span>Wie vroeg het, en hoe heb je het gecontroleerd? (komt in het logboek; geen contactgegevens)</span><textarea id="admKinNote" rows="3" maxlength="300" required></textarea></label>
-    <label class="dlgf"><span>Typ <b>verwijderen</b> om te bevestigen</span><input id="admKinWord" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20"></label>
-    <div class="dlga"><button type="button" value="">Annuleren</button><button class="pri danger" id="admKinGo" disabled>Account verwijderen</button></div></form>`;
+  d.innerHTML = `<form method="dialog"><h2 id="admKinH">${icon('heart')}<span>${esc(a.name)} ${uiText('uiBeheer.verwijderenVoorNabestaanden2')}</span></h2>
+    <p class="small">${uiText('uiBeheer.doeDitAlleenOpVerzoek')} ${esc(a.name)} ${uiText('uiBeheer.kanDaarnaNietMeerInloggen2')}</p>
+    <label class="dlgf"><span>${uiText('uiBeheer.wieVroegHetEnHoe')}</span><textarea id="admKinNote" rows="3" maxlength="300" required></textarea></label>
+    <label class="dlgf"><span>${uiText('copy.confirmPrompt', {word: `<b>${uiText('copy.confirmWord')}</b>`})}</span><input id="admKinWord" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20"></label>
+    <div class="dlga"><button type="button" value="">${uiText('firstsub.cancel')}</button><button class="pri danger" id="admKinGo" disabled>${uiText('uiBeheer.accountVerwijderen')}</button></div></form>`;
   document.body.append(d);
   const f = d.querySelector('form')!, note = d.querySelector<HTMLTextAreaElement>('#admKinNote')!, word = d.querySelector<HTMLInputElement>('#admKinWord')!, go = d.querySelector<HTMLButtonElement>('#admKinGo')!;
-  const ready = () => { go.disabled = !note.value.trim() || word.value.trim().toLowerCase() !== 'verwijderen' };
+  const ready = () => { go.disabled = !note.value.trim() || word.value.trim().toLowerCase() !== uiText('copy.confirmWord') };
   note.oninput = ready; word.oninput = ready;
   const end = () => { if (d.open) d.close(); d.remove() };
   f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { void surface.dismiss() };
@@ -1238,7 +1239,7 @@ function kinDialog(a: Acct, done: () => void) {
     e.preventDefault();
     if (go.disabled) return;
     go.disabled = true;
-    if (saved(await adm('POST', `/api/admin/accounts/${a.id}/delete`, { confirm: word.value, note: note.value.trim() }), 'Account verwijderd. Het staat in het logboek.')) { end(); done() }
+    if (saved(await adm('POST', `/api/admin/accounts/${a.id}/delete`, { confirm: word.value.trim().toLowerCase() === uiText('copy.confirmWord') ? 'verwijderen' : '', note: note.value.trim() }), uiText('uiBeheer.accountVerwijderdHetStaatIn'))) { end(); done() }
     else go.disabled = false;
   };
   const surface = show();
@@ -1249,8 +1250,8 @@ function trustLine(a: Acct) {
   const t = a.trust;
   if (!t) return '';
   const bits = [
-    t.invited_by?.length ? 'uitgenodigd door ' + esc(t.invited_by.join(', ')) : '',
-    t.musician_invited_by ? 'als muzikant binnen via ' + esc(t.musician_invited_by) : '',
+    t.invited_by?.length ? `${uiText('uiBeheer.uitgenodigdDoor')} ` + esc(t.invited_by.join(', ')) : '',
+    t.musician_invited_by ? `${uiText('uiBeheer.alsMuzikantBinnenVia')} ` + esc(t.musician_invited_by) : '',
     t.invites_paused ? '<span class="admpill warn" data-invpaused>uitnodigingen staan stil</span>' : '',
     t.probation_until ? `<span class="admpill" data-probation>proeftijd tot ${day(t.probation_until)}</span>` : '',
     t.frozen_until ? `<span class="admpill warn" data-frozen>bevroren${t.frozen_until < 253402300000 ? ' tot ' + day(t.frozen_until) : ''}</span>` : '',
@@ -1260,32 +1261,32 @@ function trustLine(a: Acct) {
 }
 
 // ---------- reports (Melden), held invites, the moderation log ----------
-const CAT: Record<string, string> = { spam: 'Spam of reclame', oplichting: 'Oplichting', intimidatie: 'Intimidatie', onwettig: 'Onwettig (DSA)', anders: 'Anders', jonger16: 'Jonger dan 16', auteursrecht: 'Auteursrecht' };
-const MOD: Record<string, string> = { hide: 'verborgen', freeze: 'bevroren', readonly: 'band alleen-lezen', dismiss: 'afgewezen', unfreeze: 'bevriezing opgeheven', lift_probation: 'proeftijd opgeheven',
+const CAT: Record<string, string> = uiTable(() => ({ spam: 'Spam of reclame', oplichting: 'Oplichting', intimidatie: 'Intimidatie', onwettig: 'Onwettig (DSA)', anders: uiText('uiAgenda.anders'), jonger16: 'Jonger dan 16', auteursrecht: 'Auteursrecht' }));
+const MOD: Record<string, string> = uiTable(() => ({ hide: 'verborgen', freeze: 'bevroren', readonly: uiText('uiBeheer.bandAlleenLezen'), dismiss: 'afgewezen', unfreeze: 'bevriezing opgeheven', lift_probation: 'proeftijd opgeheven',
   invite_review: 'uitnodigingen ter controle', invite_review_off: 'uitnodigingen weer vrij', invite_approve: 'uitnodiging goedgekeurd', invite_reject: 'uitnodiging geweigerd', remove: 'account verwijderd',
-  invites_paused: 'uitnodigingen stilgezet', invites_resumed: 'uitnodigingen hervat', invite_quota: 'uitnodigingslimiet gewijzigd' };
+  invites_paused: 'uitnodigingen stilgezet', invites_resumed: 'uitnodigingen hervat', invite_quota: uiText('uiBeheer.uitnodigingslimietGewijzigd') }));
 
 async function drawReports(body: HTMLElement) {
   const r = await adm<Report[]>('GET','/api/admin/reports');
   if (!body.isConnected) return;
-  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
-  const ui=list({title:'Meldingen',placeholder:'Naam, band of categorie',category:'open',categories:{open:'Open',actioned:'Maatregel',dismissed:'Afgewezen',all:'Alle'}});
+  if (!r.ok) { body.textContent = uiText('firstday.load'); return }
+  const ui=list({title:uiText('shell.noticesLabel'),placeholder:uiText('uiBeheer.naamBandOfCategorie'),category:'open',categories:{open:uiText('uiBeheer.open'),actioned:'Maatregel',dismissed:uiText('myCrew.declined'),all:uiText('songs.all')}});
   const rows=ui.local(r.j,x=>({at:x.at,category:x.state,terms:[x.id,x.target_label,x.target_band,x.reporter,x.category,CAT[x.category],x.note]}));
   const card = (x: Report) => `<div class="admcard${x.state === 'open' ? ' on' : ''}" data-report-card="${x.id}"><h3>${esc(x.target_label || x.kind)} <span class="admpill">${esc(CAT[x.category] ?? x.category)}</span>
-      ${x.probation ? '<span class="admpill">nieuw account</span>' : ''}${x.hidden ? '<span class="admpill">verborgen</span>' : ''}${x.frozen_until ? '<span class="admpill">bevroren</span>' : ''}${x.state !== 'open' ? ` <span class="admpill">${x.state === 'dismissed' ? 'afgewezen' : 'afgehandeld'}</span>` : ''}</h3>
-    <p class="small">Gemeld door ${esc(x.reporter)} · ${day(x.at)} · ${esc(({ message: 'bericht', member: 'persoon', band: 'band', release: planText('publish.releaseItem'), secret_link:'geheime luisterlink', rec: 'aanbeveling', release_comment: planText('publish.comment'), live_chat:'livechat' } as Record<string, string>)[x.kind] ?? x.kind)}${x.target_band ? ' · band ' + esc(x.target_band) : ''}</p>
+      ${x.probation ? `<span class="admpill">${uiText('uiBeheer.nieuwAccount')}</span>` : ''}${x.hidden ? '<span class="admpill">verborgen</span>' : ''}${x.frozen_until ? '<span class="admpill">bevroren</span>' : ''}${x.state !== 'open' ? ` <span class="admpill">${x.state === 'dismissed' ? 'afgewezen' : 'afgehandeld'}</span>` : ''}</h3>
+    <p class="small">${uiText('uiBeheer.gemeldDoor')} ${esc(x.reporter)} · ${day(x.at)} · ${esc(({ message: 'bericht', member: 'persoon', band: 'band', release: planText('publish.releaseItem'), secret_link:'geheime luisterlink', rec: 'aanbeveling', release_comment: planText('publish.comment'), live_chat:'livechat' } as Record<string, string>)[x.kind] ?? x.kind)}${x.target_band ? ' · band ' + esc(x.target_band) : ''}</p>
     ${x.note ? `<p>“${esc(x.note)}”</p>` : ''}
-    ${x.notice ? `<p class="small" data-notice="${esc(x.notice.code)}">Melding zonder account, kenmerk <b>${esc(x.notice.code)}</b>${x.notice.role ? ` · ${x.notice.role === 'rechthebbende' ? 'de rechthebbende' : 'namens de rechthebbende'}` : ''}${x.notice.name || x.notice.contact ? ` · ${esc(x.notice.name ?? '')} (${esc(x.notice.contact ?? '')})` : ' · contact verlopen'}. Je toelichting en de beslissing staan op /melden/${esc(x.notice.code)}${x.notice.contact?.includes('@') ? ' en gaan per mail als mail aanstaat' : ''}.</p>` : ''}
+    ${x.notice ? `<p class="small" data-notice="${esc(x.notice.code)}">${uiText('uiBeheer.meldingZonderAccountKenmerk')} <b>${esc(x.notice.code)}</b>${x.notice.role ? ` · ${x.notice.role === 'rechthebbende' ? 'de rechthebbende' : 'namens de rechthebbende'}` : ''}${x.notice.name || x.notice.contact ? ` · ${esc(x.notice.name ?? '')} (${esc(x.notice.contact ?? '')})` : ' · contact verlopen'}${uiText('uiBeheer.jeToelichtingEnDeBeslissing')}${esc(x.notice.code)}${x.notice.contact?.includes('@') ? ` ${uiText('uiBeheer.enGaanPerMailAls')}` : ''}.</p>` : ''}
     <ol class="admsnap">${x.snapshot.map(s => `<li${s.reported ? ' class="rep"' : ''}><b>${esc(s.who ?? '')}</b> ${esc(s.text)}</li>`).join('')}</ol>
     ${x.decided_by ? `<p class="small">${esc(x.decided_by)}, ${day(x.decided_at)}</p>` : ''}
-    <label class="field admreason"><span>Toelichting voor de persoon (niet verplicht)</span><input data-why maxlength="500" aria-label="Toelichting"></label>
+    <label class="field admreason"><span>${uiText('uiBeheer.toelichtingVoorDePersoonNiet')}</span><input data-why maxlength="500" aria-label="${uiAttribute('uiScene.toelichting')}"></label>
     <div class="admrow">
-      ${!x.hidden && x.kind !== 'band' ? `<button class="sm pri" data-act="hide">Verbergen</button>` : ''}
-      ${x.kind !== 'band' && !x.frozen_until ? `<button class="sm" data-act="freeze">Bevriezen…</button>` : ''}
-      ${x.target_band && x.band_state !== 'readonly' ? `<button class="sm" data-act="readonly">Band alleen-lezen</button>` : ''}
-      ${x.category === 'jonger16' && x.kind !== 'band' && x.state === 'open' ? `<button class="sm" data-act="remove">Account verwijderen…</button>` : ''}
-      ${x.state === 'open' ? `<button class="sm" data-act="dismiss">Afwijzen</button>` : ''}</div></div>`;
-  body.innerHTML=`${ui.controls(rows)}<p class="small">Je ziet alleen het meegestuurde fragment. Een maatregel gaat met uitleg en een bezwaarroute naar de betrokkene. De melder blijft voor die persoon geheim.</p>
+      ${!x.hidden && x.kind !== 'band' ? `<button class="sm pri" data-act="hide">${uiText('uiAgenda.verbergen')}</button>` : ''}
+      ${x.kind !== 'band' && !x.frozen_until ? `<button class="sm" data-act="freeze">${uiText('uiBeheer.bevriezen')}</button>` : ''}
+      ${x.target_band && x.band_state !== 'readonly' ? `<button class="sm" data-act="readonly">${uiText('uiBeheer.bandAlleenLezen2')}</button>` : ''}
+      ${x.category === 'jonger16' && x.kind !== 'band' && x.state === 'open' ? `<button class="sm" data-act="remove">${uiText('uiBeheer.accountVerwijderen2')}</button>` : ''}
+      ${x.state === 'open' ? `<button class="sm" data-act="dismiss">${uiText('uiBeheer.afwijzen')}</button>` : ''}</div></div>`;
+  body.innerHTML=`${ui.controls(rows)}<p class="small">${uiText('uiBeheer.jeZietAlleenHetMeegestuurde')}</p>
     <div class="admgrid" id="admReports">${rows.items.map(card).join('')}</div>${ui.paging(rows)}`;
   ui.bind(body);
   body.onclick=async e=>{
@@ -1295,16 +1296,16 @@ async function drawReports(body: HTMLElement) {
     const action = b.dataset.act!, reason = c.querySelector<HTMLInputElement>('[data-why]')!.value;
     let days = 0;
     if (action === 'freeze') {
-      const v = await modal({ title: 'Bevriezen', icon: 'lock', ok: 'Bevriezen', field: { label: 'Aantal dagen (0 = tot je het opheft)', value: '7', type: 'number' }, note: 'De persoon kan dan niets plaatsen in gedeelde plekken (ruimtes, contactverzoeken, de sociale onderdelen). In de eigen band werkt alles door.' });
+      const v = await modal({ title: 'Bevriezen', icon: 'lock', ok: 'Bevriezen', field: { label: uiText('uiBeheer.aantalDagen0TotJe'), value: '7', type: 'number' }, note: uiText('uiBeheer.dePersoonKanDanNiets') });
       if (v === null) return;
       days = Math.max(0, Math.floor(+v || 0));
     }
     if (action === 'remove') { // reported as younger than 16 (U12): the same removal as Account verwijderen
-      const ok = await modal({ title: 'Account verwijderen?', icon: 'warn', ok: 'Verwijderen',
-        note: 'Verwijderen haalt de inloggegevens, apparaten en sessies weg en beëindigt elk lidmaatschap, net als Account verwijderen. Wat de persoon voor een band maakte blijft bij die band. Was dit het laatste lid, dan gaat die band op alleen-lezen. Dit kan niet terug.' });
+      const ok = await modal({ title: uiText('uiBeheer.accountVerwijderen3'), icon: 'warn', ok: uiText('firstday.delete'),
+        note: uiText('uiBeheer.verwijderenHaaltDeInloggegevensApparaten') });
       if (ok !== true) return;
     }
-    const msg: Record<string, string> = { hide: 'Verborgen. De persoon krijgt uitleg.', freeze: 'Bevroren. De persoon krijgt uitleg.', readonly: 'De band staat op alleen-lezen.', dismiss: 'Afgewezen.', remove: 'Het account is verwijderd.' };
+    const msg: Record<string, string> = { hide: uiText('uiBeheer.verborgenDePersoonKrijgtUitleg'), freeze: uiText('uiBeheer.bevrorenDePersoonKrijgtUitleg'), readonly: uiText('uiBeheer.deBandStaatOpAlleen'), dismiss: 'Afgewezen.', remove: uiText('uiBeheer.hetAccountIsVerwijderd') };
     if (saved(await adm('POST', `/api/admin/reports/${c.dataset.reportCard}`, { action, days, reason }), msg[action])) reload();
   };
 }
@@ -1312,13 +1313,13 @@ async function drawReports(body: HTMLElement) {
 async function drawHeld(body:HTMLElement) {
   const h=await adm<Held[]>('GET','/api/admin/invites');
   if(!body.isConnected)return;
-  if(!h.ok){body.textContent='Uitnodigingen laden lukte niet.';return}
-  const ui=list({scope:'uitnodigingen',form:'admCheckFind',title:'Uitnodigingen ter controle',placeholder:'Band of maker',categories:{'':'Alle',lid:'Leden',invaller:'Invallers',aanhang:'Aanhang'}});
+  if(!h.ok){body.textContent=uiText('uiBeheer.uitnodigingenLadenLukteNiet');return}
+  const ui=list({scope:'uitnodigingen',form:'admCheckFind',title:'Uitnodigingen ter controle',placeholder:'Band of maker',categories:{'':uiText('songs.all'),lid:'Leden',invaller:uiText('firstguide.sub'),aanhang:uiText('gigsub.fan')}});
   const rows=ui.local(h.j,x=>({at:x.created,category:x.tier,terms:[x.band,x.by,x.tier]}));
   body.innerHTML=`${ui.controls(rows)}
     <section id="admHeld">
-      <p class="small">Van bands waarvan twee mensen die één lid uitnodigde een maatregel kregen. De link werkt pas na goedkeuring.</p>
-      ${rows.items.map(x => `<div class="admrow" data-held="${esc(x.ref)}"><span class="grow"><b>${link(x.band,'bands',{band:x.band_id})}</b> · ${esc(x.by || '?')} · ${esc(x.tier)} · ${day(x.created)}</span><button class="sm pri" data-held-ok="${esc(x.ref)}">Goedkeuren</button><button class="sm" data-held-no="${esc(x.ref)}">Weigeren</button></div>`).join('')}</section>
+      <p class="small">${uiText('uiBeheer.vanBandsWaarvanTweeMensen')}</p>
+      ${rows.items.map(x => `<div class="admrow" data-held="${esc(x.ref)}"><span class="grow"><b>${link(x.band,'bands',{band:x.band_id})}</b> · ${esc(x.by || '?')} · ${esc(x.tier)} · ${day(x.created)}</span><button class="sm pri" data-held-ok="${esc(x.ref)}">${uiText('uiBeheer.goedkeuren')}</button><button class="sm" data-held-no="${esc(x.ref)}">${uiText('uiBeheer.weigeren')}</button></div>`).join('')}</section>
     ${ui.paging(rows)}`;
   ui.bind(body);
   body.onclick = async e => {
@@ -1326,7 +1327,7 @@ async function drawHeld(body:HTMLElement) {
     const hb = t.closest<HTMLElement>('[data-held-ok],[data-held-no]');
     if (hb) {
       const ok = !!hb.dataset.heldOk;
-      if (saved(await adm('POST', `/api/admin/invites/${encodeURIComponent(hb.dataset.heldOk ?? hb.dataset.heldNo!)}`, { approve: ok }), ok ? 'Uitnodiging werkt nu.' : 'Uitnodiging verwijderd.')) await admissionDecision(body,drawHeld);
+      if (saved(await adm('POST', `/api/admin/invites/${encodeURIComponent(hb.dataset.heldOk ?? hb.dataset.heldNo!)}`, { approve: ok }), ok ? uiText('uiBeheer.uitnodigingWerktNu') : uiText('uiBeheer.uitnodigingVerwijderd'))) await admissionDecision(body,drawHeld);
       return;
     }
   };
@@ -1340,23 +1341,23 @@ function issueText(p: Problem) {
 async function drawProblems(body: HTMLElement) {
   const r = await adm<Problem[]>('GET', '/api/admin/problems');
   if (!body.isConnected) return;
-  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
-  const ui=list({title:'Problemen',placeholder:'Naam, pagina of versie',category:'open',categories:{open:'Open',done:'Afgehandeld',all:'Alle'}});
+  if (!r.ok) { body.textContent = uiText('firstday.load'); return }
+  const ui=list({title:'Problemen',placeholder:uiText('uiBeheer.naamPaginaOfVersie'),category:'open',categories:{open:uiText('uiBeheer.open'),done:'Afgehandeld',all:uiText('songs.all')}});
   const rows=ui.local(r.j,p=>({at:p.created,category:p.done?'done':'open',terms:[p.name,p.route,p.version,p.note,p.browser]}));
   const card = (p: Problem) => `<div class="admcard${p.done ? '' : ' on'}" data-prob="${p.id}"><h3>${esc(p.name || 'Iemand')} <span class="small">${day(p.created)}</span>${p.done ? ` <span class="admpill">afgehandeld</span>` : ''}</h3>
     <p>${esc(p.note)}</p>
-    <p class="small">Pagina <code>${esc(p.route || '–')}</code> · versie ${esc(p.version)} · ${esc(p.browser)}${p.screen ? ' · ' + esc(p.screen) : ''}</p>
+    <p class="small">${uiText('places.page')} <code>${esc(p.route || '–')}</code> · versie ${esc(p.version)} · ${esc(p.browser)}${p.screen ? ' · ' + esc(p.screen) : ''}</p>
     ${p.errors ? `<pre class="small admerr">${esc(p.errors)}</pre>` : ''}
-    ${p.done ? `<p class="small">Afgehandeld door ${esc(p.done_by ?? '')}, ${day(p.done)}</p>` : ''}
-    <div class="admrow">${p.done ? `<button class="sm" data-reopen="${p.id}">Weer open</button>` : `<button class="sm pri" data-done="${p.id}">${icon('check')} Afgehandeld</button>`}
-      <button class="sm" data-issue="${p.id}">${icon('copy')} Kopiëren als GitHub-issue</button></div></div>`;
-  body.innerHTML=`${ui.controls(rows)}<p class="small">Technische problemen van leden. Controleer de inhoud op persoonlijke gegevens voordat je een gekopieerde melding buiten Akkoord deelt.</p>
+    ${p.done ? `<p class="small">${uiText('uiBeheer.afgehandeldDoor')} ${esc(p.done_by ?? '')}, ${day(p.done)}</p>` : ''}
+    <div class="admrow">${p.done ? `<button class="sm" data-reopen="${p.id}">${uiText('uiBeheer.weerOpen')}</button>` : `<button class="sm pri" data-done="${p.id}">${icon('check')} ${uiText('uiBeheer.afgehandeld')}</button>`}
+      <button class="sm" data-issue="${p.id}">${icon('copy')} ${uiText('uiBeheer.kopierenAlsGitHubIssue')}</button></div></div>`;
+  body.innerHTML=`${ui.controls(rows)}<p class="small">${uiText('uiBeheer.technischeProblemenVanLedenControleer')}</p>
     <div class="admgrid" id="admProbs">${rows.items.map(card).join('')}</div>${ui.paging(rows)}`;
   ui.bind(body);
   body.onclick = async e => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-done],[data-reopen],[data-issue]');
     if (!t) return;
-    if (t.dataset.issue) { const p = r.j.find(x => x.id === +t.dataset.issue!)!; toast(await copy(issueText(p)) ? 'Gekopieerd als GitHub-issue.' : 'Kopiëren lukte niet.', 4000, 'nod'); return }
+    if (t.dataset.issue) { const p = r.j.find(x => x.id === +t.dataset.issue!)!; toast(await copy(issueText(p)) ? uiText('uiBeheer.gekopieerdAlsGitHubIssue') : uiText('uiBeheer.kopierenLukteNiet'), 4000, 'nod'); return }
     const id = t.dataset.done ?? t.dataset.reopen;
     if (saved(await adm('PUT', '/api/admin/problems/' + id, { done: !!t.dataset.done }), t.dataset.done ? 'Afgehandeld.' : 'Weer open.')) reload();
   };
@@ -1365,20 +1366,20 @@ async function drawProblems(body: HTMLElement) {
 // ---------- policy pages ----------
 async function drawPolicies(body: HTMLElement, savedForm?: HTMLFormElement) {
   const r = await adm<Policy[]>('GET', '/api/admin/policies');
-  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
+  if (!r.ok) { body.textContent = uiText('firstday.load'); return }
   if (savedForm && !body.contains(savedForm)) return;
   const target = savedForm ? document.createElement('div') : body;
-  target.innerHTML = `<section><h3>${icon('file')} Beleid</h3>
-    <p class="small">Deze pagina's zijn voor iedereen te lezen, ook zonder in te loggen, en staan onder het inlogvak. Ze beginnen als sjabloon dat past bij wat Akkoord echt bewaart. Vul de stukken tussen <code>[[ ]]</code> in (wie je bent, waar de server staat, hoe lang back-ups blijven) en pas de rest aan. Opmaak: <code>## kop</code>, <code>- punt</code>, <code>1. punt</code>, <code>**vet**</code>, een lege regel tussen alinea's. Geen juridisch advies.</p></section>
+  target.innerHTML = `<section><h3>${icon('file')} ${uiText('uiBeheer.beleid')}</h3>
+    <p class="small">${uiText('uiBeheer.dezePaginaSZijnVoor')} <code>[[ ]]</code> ${uiText('uiBeheer.inWieJeBentWaar')} <code>## kop</code>, <code>- punt</code>, <code>1. punt</code>, <code>**vet**</code>${uiText('uiBeheer.eenLegeRegelTussenAlinea')}</p></section>
     ${r.j.map(p => `<form class="admcard" data-policy="${p.key}"><h3>${esc(p.title)} <a class="small" href="/${p.key}" target="_blank" rel="noopener">/${p.key}</a>
-        <span class="admpill${p.updated ? '' : ' warn'}">${p.updated ? 'laatst gewijzigd ' + day(p.updated) : 'nog het sjabloon'}</span></h3>
+        <span class="admpill${p.updated ? '' : ' warn'}">${p.updated ? `${uiText('uiBeheer.laatstGewijzigd')} ` + day(p.updated) : uiText('uiBeheer.nogHetSjabloon')}</span></h3>
       ${privacyChecks(p)}
-      <textarea name="text" rows="14" maxlength="30000" aria-label="Tekst van ${esc(p.title)}">${esc(p.text || p.template)}</textarea>
-      <div class="admrow"><button class="pri sm">Opslaan</button>${p.updated ? '<button type="button" class="sm" data-reset>Terug naar het sjabloon</button>' : ''}</div></form>`).join('')}`;
+      <textarea name="text" rows="14" maxlength="30000" aria-label="${uiAttribute('uiBeheer.tekstVan')} ${esc(p.title)}">${esc(p.text || p.template)}</textarea>
+      <div class="admrow"><button class="pri sm">${uiText('firstday.save')}</button>${p.updated ? `<button type="button" class="sm" data-reset>${uiText('uiBeheer.terugNaarHetSjabloon')}</button>` : ''}</div></form>`).join('')}`;
   target.querySelectorAll<HTMLFormElement>('[data-policy]').forEach(f => {
     const key = f.dataset.policy!;
     f.onsubmit = async e => { e.preventDefault(); if (saved(await adm('PUT', '/api/admin/policies/' + key, { text: (f.elements.namedItem('text') as HTMLTextAreaElement).value }))) drawPolicies(body, f) };
-    f.querySelector<HTMLButtonElement>('[data-reset]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, 'Echt terug?', async () => { if (saved(await adm('PUT', '/api/admin/policies/' + key, { text: '' }), 'Terug naar het sjabloon.')) drawPolicies(body, f) }));
+    f.querySelector<HTMLButtonElement>('[data-reset]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, uiText('uiBeheer.echtTerug'), async () => { if (saved(await adm('PUT', '/api/admin/policies/' + key, { text: '' }), uiText('uiBeheer.terugNaarHetSjabloon2'))) drawPolicies(body, f) }));
     if (savedForm?.dataset.policy === key) savedForm.replaceWith(f);
   });
 }
@@ -1387,7 +1388,7 @@ async function drawPolicies(body: HTMLElement, savedForm?: HTMLFormElement) {
 const ago = (s: number) => s < 90 ? `${s} seconden` : s < 5400 ? `${Math.round(s / 60)} minuten` : s < 129600 ? `${Math.round(s / 3600)} uur` : `${Math.round(s / 86400)} dagen`;
 
 const storageProtection=(w:StorageWorker)=>w.encrypted?
-  'Akkoord versleutelt de bestanden vóór verzending.':'De opslagbeheerder kan ook privéopnames en Sporen beluisteren en foto’s en video’s bekijken.';
+  uiText('uiBeheer.akkoordVersleuteltDeBestandenVoor'):uiText('uiBeheer.deOpslagbeheerderKanOokPriveopnames');
 
 type FileGroup={files:number;bytes:number};
 interface LocalAudit {
@@ -1405,15 +1406,15 @@ function bindStorageAudit(box:HTMLElement) {
     const r=await adm<LocalAudit>('GET','/api/admin/storage?audit=local');
     if(!button.isConnected)return;
     button.disabled=false;
-    if(!r.ok){results.textContent='Controle niet afgerond. Probeer het later opnieuw.';return}
+    if(!r.ok){results.textContent=uiText('uiBeheer.controleNietAfgerondProbeerHet');return}
     const a=r.j;
     const line=(label:string,g:FileGroup)=>`<div>${label} · ${g.files} · ${storageSize(g.bytes)}</div>`;
     const issues=a.missing+a.size_mismatch+a.unknown.files;
-    results.innerHTML=`<b>${issues?'Controleer de afwijkingen':'Geen afwijkingen gevonden'}</b>
-      <div class="admStorageUsage"><div>${line('Originelen',a.originals)}${line('Sporen',a.parts)}${line('Afgeleide bestanden',a.derived)}</div>
-      <div>${line('Tijdelijk',a.temporary)}${line('Op te ruimen',a.retiring)}${line('Onbekend',a.unknown)}</div></div>
+    results.innerHTML=`<b>${issues?uiText('uiBeheer.controleerDeAfwijkingen'):uiText('uiBeheer.geenAfwijkingenGevonden')}</b>
+      <div class="admStorageUsage"><div>${line('Originelen',a.originals)}${line(uiText('uiBeheer.sporen'),a.parts)}${line('Afgeleide bestanden',a.derived)}</div>
+      <div>${line('Tijdelijk',a.temporary)}${line('Op te ruimen',a.retiring)}${line(uiText('uiBeheer.onbekend'),a.unknown)}</div></div>
       <span>${a.missing} ontbreken · ${a.size_mismatch} met afwijkende grootte</span>
-      <span>Momentopname van de lokale opnamemap. De controle vergelijkt namen en groottes met het register en verwijdert niets.${issues?' Controleer opnieuw als het kopiëren klaar is.':''}</span>`;
+      <span>${uiText('uiBeheer.momentopnameVanDeLokaleOpnamemap')}${issues?` ${uiText('uiBeheer.controleerOpnieuwAlsHetKopieren')}`:''}</span>`;
   };
 }
 // The Sporen machine's state, from the last health snapshot: its Sporen
@@ -1504,25 +1505,25 @@ function derivedLine(d:DerivedBand|undefined) {
   if(!d)return '';
   const parts:[string,number][]=[['Luisterkopieën',d.proxy],['Golfvormen',d.peaks],['Ingekorte versies',d.short],['Hoofdstuk-downloads',d.chapter],['Videokopieën',d.video],['Weergaven, miniaturen en posters',d.images]];
   const total=parts.reduce((n,[,b])=>n+b,0);
-  return `<b>Afgeleide bestanden van deze band · ${storageSize(total)}</b>
+  return `<b>${uiText('uiBeheer.afgeleideBestandenVanDezeBand')} ${storageSize(total)}</b>
     <span>${parts.map(([l,b])=>`${l} ${storageSize(b)}`).join(' · ')}</span>
-    <span>Blijven op deze server. Akkoord maakt ze opnieuw uit de originelen.</span>
-    <span><button type="button" class="sm" data-derive>Opnieuw maken wat ontbreekt</button></span>`;
+    <span>${uiText('uiBeheer.blijvenOpDezeServerAkkoord')}</span>
+    <span><button type="button" class="sm" data-derive>${uiText('uiBeheer.opnieuwMakenWatOntbreekt')}</button></span>`;
 }
 async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:PlacementReport|null)=>void) {
   const derivedReq=fixed?null:adm<{bands:DerivedBand[]}>('GET','/api/admin/storage/derived');
   const r=await adm<PlacementReport>('GET','/api/admin/storage');
   const derived=derivedReq?(await derivedReq):null;
   report?.(r.ok?r.j:null);
-  if(!r.ok){box.textContent='Opnameopslag laden lukte niet.';return}
+  if(!r.ok){box.textContent=uiText('uiBeheer.opnameopslagLadenLukteNiet');return}
   const data=r.j;
   const {space, transfers:t,worker}=data;
   if(fixed) {
     data.bands=data.bands.filter(b=>b.id===band);
-    if(!data.bands.length){box.textContent='Opslag van deze band is niet beschikbaar.';return}
+    if(!data.bands.length){box.textContent=uiText('uiBeheer.opslagVanDezeBandIs');return}
   }
-  const problems=[t.access && `${t.access} geen toegang`, t.checksum && `${t.checksum} afwijkende inhoud`,
-    t.target && `${t.target} andere bestemming`, t.generation && `${t.generation} verouderde versie`, t.other && `${t.other} overige fouten`].filter(Boolean);
+  const problems=[t.access && `${t.access} ${uiText('uiBeheer.geenToegang')}`, t.checksum && `${t.checksum} afwijkende inhoud`,
+    t.target && `${t.target} ${uiText('uiBeheer.andereBestemming')}`, t.generation && `${t.generation} verouderde versie`, t.other && `${t.other} overige fouten`].filter(Boolean);
   // Legacy worker-first mirrors have exactly the same durable copies.
   if(worker){
     if(data.default==='s3+local')data.default='local+s3';
@@ -1532,51 +1533,51 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
   const copies=(label:string,total:number,verified:number,bytes:number,verifiedBytes:number)=>`
     <div><b>${label} · ${storageSize(bytes)}</b>
     <progress aria-label="${label} gecontroleerd" max="${Math.max(bytes,1)}" value="${verifiedBytes}"></progress>
-    <span class="small">${verified} van ${total} gecontroleerd · ${storageSize(verifiedBytes)}</span></div>`;
+    <span class="small">${verified} ${uiText('uiBeheer.van')} ${total} gecontroleerd · ${storageSize(verifiedBytes)}</span></div>`;
   const on=worker?.name?'op '+worker.name:'op de opslagmachine';
   const labels:Record<string,string>=worker?
-    {local:'Alleen lokaal','local+s3':'Lokaal + kopie '+on,s3:'Alleen '+on}:
-    {local:'Alleen lokaal','local+s3':'Lokaal + kopie in S3',s3:'Alleen S3','s3+local':'S3 + lokale kopie'};
+    {local:uiText('uiLiedjes.alleenLokaal'),'local+s3':`${uiText('uiBeheer.lokaalKopie')} `+on,s3:`${uiText('uiBeheer.alleen')} `+on}:
+    {local:uiText('uiLiedjes.alleenLokaal'),'local+s3':uiText('uiBeheer.lokaalKopieInS3'),s3:uiText('uiBeheer.alleenS3'),'s3+local':uiText('uiBeheer.s3LokaleKopie')};
   // Only choices that can be made now; a choice that cannot is left out
   // (S3 without a bucket), never shown disabled.
   const can=(v:string)=>!v.includes('s3')||data.s3||key0===v;
   const key0=data.default;
-  const pick=(key:string,inherit=false)=>`<label class="small"><span>${inherit?'Opslag voor deze band':'Standaardopslag'}</span><select name="policy">
-    ${inherit?`<option value="">Standaard · ${labels[data.default]}</option>`:''}
+  const pick=(key:string,inherit=false)=>`<label class="small"><span>${inherit?uiText('uiBeheer.opslagVoorDezeBand'):'Standaardopslag'}</span><select name="policy">
+    ${inherit?`<option value="">${uiText('uiBeheer.standaard')} ${labels[data.default]}</option>`:''}
     ${Object.entries(labels).filter(([v])=>can(v)||key===v).map(([v,label])=>`<option value="${v}" ${key===v?'selected':''}>${label}</option>`).join('')}</select></label>`;
   // With a storage machine the choice lives on its card (Opnames); here
   // only progress, and in a band's page a line with a link to that row.
   const onCard=!!worker?.machine;
-  const words:Record<string,string>={local:'Niet op de machine','local+s3':'Kopie '+on,'s3+local':'Kopie '+on,s3:'Alleen '+on};
+  const words:Record<string,string>={local:uiText('uiBeheer.nietOpDeMachine'),'local+s3':'Kopie '+on,'s3+local':'Kopie '+on,s3:`${uiText('uiBeheer.alleen')} `+on};
   const cardLink=(title:string)=>worker?.machine?link(title,'machines',{card:worker.machine,row:'class:recordings'}):link(title,'machines');
-  const save='<button class="sm" hidden>Opslaan</button>';
+  const save=`<button class="sm" hidden>${uiText('firstday.save')}</button>`;
   const [stLabel,stHint,stWarn]=storageState(data);
-  box.innerHTML=`<div class="admrow"><h3 class="grow">${icon('wave')} Opslag van opnames</h3>${fixed?'':`<span class="admpill${stWarn?' warn':''}" data-storage-state>${esc(worker?.name&&worker.machine?worker.name+' · ':'')}${esc(stLabel)}</span>`}<button class="sm" data-refresh>Vernieuwen</button></div>
+  box.innerHTML=`<div class="admrow"><h3 class="grow">${icon('wave')} ${uiText('uiBeheer.opslagVanOpnames')}</h3>${fixed?'':`<span class="admpill${stWarn?' warn':''}" data-storage-state>${esc(worker?.name&&worker.machine?worker.name+' · ':'')}${esc(stLabel)}</span>`}<button class="sm" data-refresh>${uiText('uiLiedjes.vernieuwen')}</button></div>
     ${!fixed&&stHint?`<p class="small admworkerhint${stWarn?' warn':''}" data-storage-hint>${stHint}</p>`:''}
     ${!fixed&&worker?.machine?`<p class="small" data-protection>${storageProtection(worker)}</p>`:''}
-    ${!fixed?`<p class="small" data-durable><b>${esc(labels[data.default]||'Op deze server')}</b> · ${storageSize(totals('LocalBytes'))} aan opnames en ${storageSize(totals('LocalPartBytes'))} aan Sporen lokaal. ${worker?.machine?`Afspeelcache ${storageSize(worker.cache)} van maximaal ${storageSize(worker.limit)}.`:''}</p>`:''}
-    <p class="small" data-space>${space.known?size(space.free)+' vrij':'Vrije ruimte onbekend'} · ${size(space.reserve)} reserve · ${size(space.pending)} voor lopende uploads</p>
-    ${space.paused?'<p role="alert">Weinig schijfruimte. Verwerking wacht tot er weer ruimte is. Maak ruimte vrij voor nieuwe uploads.</p>':''}
-    ${(worker||data.s3)&&totals('Total','Media')?`<h4>${worker?'Op '+(worker.name||'de opslagmachine'):'In S3'} · ${fixed?'deze band':'alle bands'}</h4>
+    ${!fixed?`<p class="small" data-durable><b>${esc(labels[data.default]||uiText('uiOverleg.opDezeServer'))}</b> · ${storageSize(totals('LocalBytes'))} ${uiText('uiBeheer.aanOpnamesEn')} ${storageSize(totals('LocalPartBytes'))} ${uiText('uiBeheer.aanSporenLokaal')} ${worker?.machine?`Afspeelcache ${storageSize(worker.cache)} ${uiText('uiBeheer.vanMaximaal')} ${storageSize(worker.limit)}.`:''}</p>`:''}
+    <p class="small" data-space>${space.known?size(space.free)+' vrij':uiText('ov.noFree')} · ${size(space.reserve)} reserve · ${size(space.pending)} ${uiText('uiBeheer.voorLopendeUploads')}</p>
+    ${space.paused?`<p role="alert">${uiText('uiBeheer.weinigSchijfruimteVerwerkingWachtTot')}</p>`:''}
+    ${(worker||data.s3)&&totals('Total','Media')?`<h4>${worker?'Op '+(worker.name||'de opslagmachine'):uiText('uiBeheer.inS3')} · ${fixed?uiText('uiBand.dezeBand'):uiText('uiBeheer.alleBands')}</h4>
     <div class="admStorageUsage">
     ${copies('Originelen',totals('Total'),totals('Remote'),totals('OriginalBytes'),totals('RemoteBytes'))}
-    ${copies('Sporen',totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
+    ${copies(uiText('uiBeheer.sporen'),totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
     ${totals('Media')?copies('Foto’s en video’s',totals('Media'),totals('RemoteMedia'),totals('MediaBytes'),totals('RemoteMediaBytes')):''}
-    </div><p class="small">Lokale bestanden · ${storageSize(totals('LocalBytes','LocalPartBytes','LocalMediaBytes'))} aan originelen, sporen, foto’s en video’s. De telling omvat ook opnames die alleen lokaal blijven.</p>`:''}
-    ${worker?`<p class="small">Bij een dubbele kopie speelt Akkoord eerst het lokale bestand af. De cache is tijdelijke ruimte voor afspelen via de opslagmachine.</p>`:''}
+    </div><p class="small">${uiText('uiBeheer.lokaleBestanden')} ${storageSize(totals('LocalBytes','LocalPartBytes','LocalMediaBytes'))} ${uiText('uiBeheer.aanOriginelenSporenFotoS')}</p>`:''}
+    ${worker?`<p class="small">${uiText('uiBeheer.bijEenDubbeleKopieSpeelt')}</p>`:''}
 
-    ${worker||data.s3||t.queued+t.waiting+t.running?`<p class="small">Kopieën · ${t.running} bezig · ${t.queued} in de wachtrij · ${t.waiting} wachten op een nieuwe poging</p>`:''}
-    ${problems.length?`<p class="small" role="alert">Kopiëren mislukt · ${problems.join(' · ')}. Controleer de opslag en probeer het opnieuw bij Verwerking.</p>`:''}
-    <p class="small">${onCard?`Waar de originelen staan, kies je bij Opnames op de kaart van ${esc(worker!.name||'de opslagmachine')}. ${cardLink('Naar Opnames')}`:data.s3?'De keuze geldt voor originelen en sporen van alle opnames en voor originele foto’s en video’s. Wie ze kan beluisteren of bekijken in Akkoord blijft gelijk. Luisterkopieën, weergaven en videokopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':`Alles staat op deze server. Een machine met een opslagmap kan een kopie bewaren of alles bewaren: ${link('Machine toevoegen','machines')}.`}</p>
-    ${data.foreign?`<p class="small" role="alert">${data.foreign} bestanden horen bij een andere of niet-bereikbare opslag. Controleer de serverinstellingen.</p>`:''}
-    ${data.pending_delete?`<p class="small">Nog op te ruimen · ${data.pending_delete}</p>`:''}
-    ${!fixed?`<div class="admrow"><button class="sm" type="button" data-audit>Lokale bestanden controleren</button></div><div class="small" aria-live="polite" data-audit-results></div>`:''}
-    ${data.s3&&!onCard?`<form class="admpl"><div><b>Hele server</b><span class="small">Voor bands zonder eigen keuze</span></div>${pick(data.default)}${save}</form>`:''}
-    ${data.bands.length&&!fixed?`<form class="admpl"><label class="small"><span>Band</span><select name="band">${data.bands.map(b=>`<option value="${b.id}" ${b.id===band?'selected':''}>${esc(b.band)}</option>`).join('')}</select></label>
+    ${worker||data.s3||t.queued+t.waiting+t.running?`<p class="small">${uiText('uiBeheer.kopieen')} ${t.running} ${uiText('uiLiedjes.bezig')} ${t.queued} in de wachtrij · ${t.waiting} ${uiText('uiBeheer.wachtenOpEenNieuwePoging')}</p>`:''}
+    ${problems.length?`<p class="small" role="alert">${uiText('uiBeheer.kopierenMislukt2')} ${problems.join(' · ')}${uiText('uiBeheer.controleerDeOpslagEnProbeer')}</p>`:''}
+    <p class="small">${onCard?`${uiText('uiBeheer.waarDeOriginelenStaanKies')} ${esc(worker!.name||'de opslagmachine')}. ${cardLink(uiText('uiBeheer.naarOpnames'))}`:data.s3?uiText('uiBeheer.deKeuzeGeldtVoorOriginelen'):`${uiText('uiBeheer.allesStaatOpDezeServer')} ${link(uiText('uiBeheer.machineToevoegen'),'machines')}.`}</p>
+    ${data.foreign?`<p class="small" role="alert">${data.foreign} ${uiText('uiBeheer.bestandenHorenBijEenAndere')}</p>`:''}
+    ${data.pending_delete?`<p class="small">${uiText('uiBeheer.nogOpTeRuimen')} ${data.pending_delete}</p>`:''}
+    ${!fixed?`<div class="admrow"><button class="sm" type="button" data-audit>${uiText('uiBeheer.lokaleBestandenControleren')}</button></div><div class="small" aria-live="polite" data-audit-results></div>`:''}
+    ${data.s3&&!onCard?`<form class="admpl"><div><b>${uiText('uiBeheer.heleServer')}</b><span class="small">${uiText('uiBeheer.voorBandsZonderEigenKeuze')}</span></div>${pick(data.default)}${save}</form>`:''}
+    ${data.bands.length&&!fixed?`<form class="admpl"><label class="small"><span>${uiText('rail.band')}</span><select name="band">${data.bands.map(b=>`<option value="${b.id}" ${b.id===band?'selected':''}>${esc(b.band)}</option>`).join('')}</select></label>
     <div></div>${data.s3&&!onCard?save:''}</form>`:''}
     ${fixed?`<p data-band-storage>${(()=>{const b=data.bands[0];const k=b.override||data.default;
-      return onCard?`Opslag van deze band: <b>${esc(words[k]||labels[k]||k)}</b> · ${b.override?'eigen keuze':'zoals de server'}. ${cardLink('Wijzigen bij '+(worker!.name||'de opslagmachine'))}`
-        :data.s3?'':`Opslag van deze band: <b>op deze server</b>. ${link('Machines','machines')}`})()}</p>${data.s3&&!onCard?`<form class="admpl"><div></div><div></div>${save}</form>`:''}`:''}
+      return onCard?`${uiText('uiBeheer.opslagVanDezeBand')} <b>${esc(words[k]||labels[k]||k)}</b> · ${b.override?'eigen keuze':'zoals de server'}. ${cardLink(`${uiText('uiBeheer.wijzigenBij')} `+(worker!.name||'de opslagmachine'))}`
+        :data.s3?'':`${uiText('uiBeheer.opslagVanDezeBand')} <b>${uiText('uiLiedjes.opDezeServer')}</b>. ${link('Machines','machines')}`})()}</p>${data.s3&&!onCard?`<form class="admpl"><div></div><div></div>${save}</form>`:''}`:''}
     <p class="small" role="status"></p><p class="small admderived" data-derived></p>`;
   bindStorageAudit(box);
   const forms=[...box.querySelectorAll<HTMLFormElement>('form')];
@@ -1611,7 +1612,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
     if(!b)return;
     const slot=one.querySelector('div');
     if(slot&&data.s3&&!onCard){slot.innerHTML=pick(b.override,true);bind(one,b.id,b.override)}
-    box.querySelector('[role=status]')!.textContent=`${b.Total} ${b.Total===1?'opname':'opnames'} · ${b.Local} lokaal · ${b.Remote} gecontroleerd ${worker?'op '+(worker.name||'de opslagmachine'):data.s3?'in S3':'elders'}`+(b.Failed?` · ${b.Failed} mislukt, zie Verwerking`:'');
+    box.querySelector('[role=status]')!.textContent=`${b.Total} ${b.Total===1?'opname':'opnames'} · ${b.Local} lokaal · ${b.Remote} gecontroleerd ${worker?'op '+(worker.name||'de opslagmachine'):data.s3?'in S3':'elders'}`+(b.Failed?` · ${b.Failed} ${uiText('uiBeheer.misluktZieVerwerking')}`:'');
     const extra=box.querySelector<HTMLElement>('[data-derived]');
     if(extra&&derived?.ok){
       extra.innerHTML=derivedLine(derived.j.bands.find(d=>d.id===b.id));
@@ -1619,7 +1620,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
       if(again)again.onclick=async()=>{
         again.hidden=true;
         const res=await adm('POST','/api/admin/storage/derived',{});
-        toast(res.ok?'Ontbrekende bestanden worden gemaakt. Bekijk de voortgang bij Taken.':'Dat lukte niet. Probeer het later opnieuw.');
+        toast(res.ok?uiText('uiBeheer.ontbrekendeBestandenWordenGemaaktBekijk'):uiText('uiBeheer.datLukteNietProbeerHet'));
       };
     }
   };
@@ -1634,20 +1635,20 @@ function updateQueue(panel: HTMLElement) {
   if (!ov) return;
   const c=ov.ceilings;
   const w=healthSeen.get(panel.closest<HTMLElement>('.admpanel')!)?.stems_worker;
-  const detail=w?.paused?'machine gepauzeerd':w?.stale?'contact verlopen':w?.model==='missing'?'model ontbreekt':w?.model==='failed'?'modelcontrole mislukt':'machine offline';
-  const reason=!c.parts?'Sporen staan uit op de server':!c.parts_online?'Sporen wachten · '+detail:'';
+  const detail=w?.paused?'machine gepauzeerd':w?.stale?'contact verlopen':w?.model==='missing'?'model ontbreekt':w?.model==='failed'?uiText('uiBeheer.modelcontroleMislukt2'):'machine offline';
+  const reason=!c.parts?uiText('uiBeheer.sporenStaanUitOpDe'):!c.parts_online?`${uiText('uiBeheer.sporenWachten')} `+detail:'';
   for (const note of panel.querySelectorAll<HTMLElement>('[data-parts-queue]')) {
     note.hidden=!reason;
     note.textContent=reason ? reason+'. Taken blijven in de wachtrij staan.' : '';
   }
   for (const badge of panel.querySelectorAll<HTMLElement>('[data-parts-wait]')) {
-    badge.textContent=!c.parts?'Wacht · uit op de server':!c.parts_online?'Wacht · '+detail:'Wacht';
+    badge.textContent=!c.parts?uiText('uiBeheer.wachtUitOpDeServer'):!c.parts_online?`${uiText('uiBeheer.wacht3')} `+detail:uiText('uiBeheer.wacht2');
   }
 }
 
 async function drawHealth(body: HTMLElement) {
   const r = await adm<Health>('GET', '/api/admin/health');
-  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
+  if (!r.ok) { body.textContent = uiText('firstday.load'); return }
   const h = r.j, b = h.backup;
   // Disk use as labelled meters: this store, the rest of that disk, what is free.
   const meter = (key: string, label: string, d: Disk, hint: string) => {
@@ -1658,28 +1659,28 @@ async function drawHealth(body: HTMLElement) {
     return `<div class="admmeter${level}" id="admDisk-${key}" role="group" aria-label="${esc(label)}">
       <div class="admmeterhead"><b>${esc(label)}</b><span class="admmeternum">${size(d.bytes)}</span></div>
       ${known ? `<div class="admbar" role="meter" aria-label="${esc(label)}: schijf ${pct}% bezet" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i class="mine" style="width:${mine.toFixed(1)}%"></i><i class="rest" style="width:${rest.toFixed(1)}%"></i></div>
-      <p class="small">${pct}% van die schijf bezet · <b>${size(d.free!)}</b> vrij van ${size(total)}${pct >= 90 ? ' · maak ruimte vrij' : ''}</p>` : '<p class="small">Vrije ruimte onbekend.</p>'}
+      <p class="small">${pct}${uiText('uiBeheer.vanDieSchijfBezet')} <b>${size(d.free!)}</b> ${uiText('uiBeheer.vrijVan')} ${size(total)}${pct >= 90 ? ' · maak ruimte vrij' : ''}</p>` : `<p class="small">${uiText('uiBeheer.vrijeRuimteOnbekend')}</p>`}
       <p class="small admmeterhint">${hint}${d.path ? ` <span class="admpath">${esc(d.path)}</span>` : ''}</p></div>`;
   };
   // The backup as a status strip: one word for the state, then the last run.
   const strip = (state: 'ok' | 'warn' | 'none', word: string, last: string) => `<div class="admstrip" data-state="${state}" data-backup-strip><span class="admstripword">${state === 'ok' ? icon('check') : icon('warn')} ${word}</span><span class="admstriplast">${last}</span></div>`;
-  const backup = b.machine !== undefined ? `<div data-machine-backup><p class="small">Back-ups laden…</p></div>`
-    : !b.configured ? `${strip('none', 'Niet ingesteld', 'Nog geen back-up bekend')}<p class="small">Vink op de kaart van een gekoppelde machine <b>Back-ups van de database</b> aan bij ${link('Machines','machines')}: dan maakt Akkoord zelf elke 15 minuten een versleutelde back-up. Of start de server met <code>-backup-stamp /pad/naar/laatste-backup</code> en laat je eigen back-up (Litestream, rsync van opnames en media) dat bestand aanraken na elke geslaagde run (<code>touch</code>).</p>`
-    : b.missing ? `${strip('warn', 'Nog nooit', 'Het stempelbestand bestaat (nog) niet')}<p class="small">Draait de back-up wel?</p>`
-    : `${strip(b.stale ? 'warn' : 'ok', b.stale ? 'Te oud' : 'In orde', `Laatste: <b>${ago(b.age ?? 0)} geleden</b> · ${day(b.at)}`)}${b.stale ? `<p class="small">Ouder dan ${Math.round(b.stale_after / 3600)} uur: kijk of de back-up nog draait.</p>` : ''}`;
-  body.innerHTML = `<section><h3>${icon('device')} Server</h3><p class="small">Een momentopname; herlaad dit tabblad voor nieuwe cijfers. Er gaat niets naar buiten. Wat elke machine bewaart en maakt staat bij ${link('Machines','machines')}.</p></section>
+  const backup = b.machine !== undefined ? `<div data-machine-backup><p class="small">${uiText('uiBeheer.backUpsLaden')}</p></div>`
+    : !b.configured ? `${strip('none', uiText('uiBeheer.nietIngesteld'), uiText('uiBeheer.nogGeenBackUpBekend'))}<p class="small">${uiText('uiBeheer.vinkOpDeKaartVan')} <b>${uiText('uiBeheer.backUpsVanDeDatabase')}</b> ${uiText('uiBeheer.aanBij')} ${link('Machines','machines')}${uiText('uiBeheer.danMaaktAkkoordZelfElke')} <code>${uiText('uiBeheer.backupStampPadNaarLaatste')}</code> ${uiText('uiBeheer.enLaatJeEigenBack')}<code>touch</code>).</p>`
+    : b.missing ? `${strip('warn', uiText('uiBeheer.nogNooit'), uiText('uiBeheer.hetStempelbestandBestaatNogNiet'))}<p class="small">${uiText('uiBeheer.draaitDeBackUpWel')}</p>`
+    : `${strip(b.stale ? 'warn' : 'ok', b.stale ? uiText('uiBeheer.teOud') : uiText('ov.accOk'), `${uiText('uiBeheer.laatste')} <b>${ago(b.age ?? 0)} geleden</b> · ${day(b.at)}`)}${b.stale ? `<p class="small">${uiText('uiBeheer.ouderDan')} ${Math.round(b.stale_after / 3600)} ${uiText('uiBeheer.uurKijkOfDeBack')}</p>` : ''}`;
+  body.innerHTML = `<section><h3>${icon('device')} ${uiText('uiBeheer.server')}</h3><p class="small">${uiText('uiBeheer.eenMomentopnameHerlaadDitTabblad')} ${link('Machines','machines')}.</p></section>
     <div class="admgrid" id="admHealth">
       <div class="admcard admwide${b.configured && !b.stale ? '' : ' on'}" id="admBackup" data-stale="${!!b.stale}"><h3>${icon('archive')} Back-up</h3>${backup}</div>
-      <div class="admcard admwide" id="admDisks"><h3>Schijfruimte</h3>
+      <div class="admcard admwide" id="admDisks"><h3>${uiText('uiBeheer.schijfruimte')}</h3>
         <div class="admmeters">
-        ${meter('db', 'Database', h.db, 'Met het WAL-bestand.')}
-        ${meter('recordings', 'Opnames', h.recordings, 'Originelen, afgeleide bestanden en takes.')}
+        ${meter('db', 'Database', h.db, uiText('uiBeheer.metHetWALBestand'))}
+        ${meter('recordings', uiText('rail.opnames'), h.recordings, 'Originelen, afgeleide bestanden en takes.')}
         ${meter('media', "Foto's en video's", h.media, 'Originelen en afgeleide bestanden.')}
         </div>
-        <p class="small admlegend"><span><i class="mine"></i> dit onderdeel</span><span><i class="rest"></i> de rest van die schijf</span><span><i class="free"></i> vrij</span></p></div>
-      <div class="admcard admwide admver"><p><b>Akkoord</b> versie <b id="admVersion">${esc(h.version)}</b></p><p class="small">Draait sinds ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? 'aan' : 'uit'}</p></div>
+        <p class="small admlegend"><span><i class="mine"></i> ${uiText('uiBeheer.ditOnderdeel')}</span><span><i class="rest"></i> ${uiText('uiBeheer.deRestVanDieSchijf')}</span><span><i class="free"></i> vrij</span></p></div>
+      <div class="admcard admwide admver"><p><b>${uiText('uiLiedjes.akkoord')}</b> versie <b id="admVersion">${esc(h.version)}</b></p><p class="small">${uiText('uiBeheer.draaitSinds')} ${day(h.started)} (${ago(h.uptime)}) · Go ${esc(h.go)} · ffmpeg ${h.ffmpeg ? 'aan' : 'uit'}</p></div>
     </div>
-    <div id="admUsage" class="admrow"><span class="small grow">Verbruik van opnames en media per band, met de limieten van het plan.</span>${link('Bekijk per band','bands',{sort:'size'},'admjump')}</div>`;
+    <div id="admUsage" class="admrow"><span class="small grow">${uiText('uiBeheer.verbruikVanOpnamesEnMedia')}</span>${link(uiText('uiBeheer.bekijkPerBand'),'bands',{sort:'size'},'admjump')}</div>`;
   const mb = body.querySelector<HTMLElement>('[data-machine-backup]');
   if (mb) void drawBackup(mb, adm, { size, day, ago });
 }
@@ -1687,14 +1688,14 @@ async function drawHealth(body: HTMLElement) {
 // ---------- browser notifications (push.go) ----------
 function drawPush(box: HTMLElement) {
   const c = ov!.config;
-  box.innerHTML = `<section><h3>${icon('bell')} Meldingen via pushdiensten</h3>
-    <form class="admcard form${c.push ? '' : ' on'}" id="admPush"><label class="admswitch"><input type="checkbox" name="push"${c.push ? ' checked' : ''}> Web Push aan</label>
-    <p class="small">Mensen die op hun apparaat meldingen aanzetten krijgen die ook als Akkoord dicht is. De server stuurt ze versleuteld naar de pushdienst van de browsermaker (Google, Mozilla, Apple of Microsoft): die ziet dat er iets binnenkomt, niet wat. Uit: alle apparaten worden afgemeld en meldingen komen alleen nog zolang Akkoord open is. Ook met <code>akkoord admin set push off</code>.</p></form></section>`;
+  box.innerHTML = `<section><h3>${icon('bell')} ${uiText('uiBeheer.meldingenViaPushdiensten')}</h3>
+    <form class="admcard form${c.push ? '' : ' on'}" id="admPush"><label class="admswitch"><input type="checkbox" name="push"${c.push ? ' checked' : ''}> ${uiText('uiBeheer.webPushAan')}</label>
+    <p class="small">${uiText('uiBeheer.mensenDieOpHunApparaat')} <code>akkoord admin set push off</code>.</p></form></section>`;
   const t = box.querySelector<HTMLInputElement>('[name=push]')!;
   t.onchange = async () => {
     t.disabled = true;
     try {
-      if (saved(await adm('PUT', '/api/admin/push', { on: t.checked }), t.checked ? 'Web Push staat aan.' : 'Web Push staat uit.')) { c.push = t.checked; t.closest('form')!.classList.toggle('on', !c.push) }
+      if (saved(await adm('PUT', '/api/admin/push', { on: t.checked }), t.checked ? uiText('uiBeheer.webPushStaatAan') : uiText('uiBeheer.webPushStaatUit'))) { c.push = t.checked; t.closest('form')!.classList.toggle('on', !c.push) }
       else t.checked = c.push;
     } finally { t.disabled = false }
   };
@@ -1703,14 +1704,14 @@ function drawPush(box: HTMLElement) {
 // ---------- the public agenda (publicagenda.go) ----------
 function drawPublicAgenda(box: HTMLElement) {
   const c = ov!.config;
-  box.innerHTML = `<section><h3>${icon('calendar')} Openbare agenda</h3>
-    <form class="admcard form${c.public_agenda ? '' : ' on'}" id="admAgenda"><label class="admswitch"><input type="checkbox" name="agenda"${c.public_agenda ? ' checked' : ''}> Openbare agenda aan</label>
-    <p class="small">Bands kunnen een bevestigd evenement op de scene <b>Openbaar</b> maken: dan staat het op <a href="/uitagenda" target="_blank" rel="noopener">/uitagenda</a> en in de iCal- en RSS-feeds, ook voor mensen zonder account. Soort, band, dag, regio en tekst; nooit het adres of wie er komen. Uit: die pagina en feeds geven 404 en bands zien het vinkje niet. Ook met <code>akkoord admin set public_agenda off</code>.</p></form></section>`;
+  box.innerHTML = `<section><h3>${icon('calendar')} ${uiText('uiBeheer.openbareAgenda')}</h3>
+    <form class="admcard form${c.public_agenda ? '' : ' on'}" id="admAgenda"><label class="admswitch"><input type="checkbox" name="agenda"${c.public_agenda ? ' checked' : ''}> ${uiText('uiBeheer.openbareAgendaAan')}</label>
+    <p class="small">${uiText('uiBeheer.bandsKunnenEenBevestigdEvenement')} <b>${uiText('firstchannel.everyone')}</b> ${uiText('uiBeheer.makenDanStaatHetOp')} <a href="/uitagenda" target="_blank" rel="noopener">/uitagenda</a> ${uiText('uiBeheer.enInDeICalEn')} <code>akkoord admin set public_agenda off</code>.</p></form></section>`;
   const t = box.querySelector<HTMLInputElement>('[name=agenda]')!;
   t.onchange = async () => {
     t.disabled = true;
     try {
-      if (saved(await adm('PUT', '/api/admin/public-agenda', { on: t.checked }), t.checked ? 'De openbare agenda staat aan.' : 'De openbare agenda staat uit.')) { c.public_agenda = t.checked; t.closest('form')!.classList.toggle('on', !c.public_agenda) }
+      if (saved(await adm('PUT', '/api/admin/public-agenda', { on: t.checked }), t.checked ? uiText('uiBeheer.deOpenbareAgendaStaatAan') : uiText('uiBeheer.deOpenbareAgendaStaatUit'))) { c.public_agenda = t.checked; t.closest('form')!.classList.toggle('on', !c.public_agenda) }
       else t.checked = c.public_agenda;
     } finally { t.disabled = false }
   };
@@ -1718,19 +1719,19 @@ function drawPublicAgenda(box: HTMLElement) {
 
 function drawPublicDiscover(box: HTMLElement) {
   const c = ov!.config;
-  box.innerHTML = `<section><h3>Openbare luisterpagina</h3>
+  box.innerHTML = `<section><h3>${uiText('uiBeheer.openbareLuisterpagina')}</h3>
     <form class="admcard form" id="admDiscover">
-      <label class="admswitch"><input type="checkbox" name="discover"${c.public_discover ? ' checked' : ''}> Luisterpagina en RSS-feed aan</label>
+      <label class="admswitch"><input type="checkbox" name="discover"${c.public_discover ? ' checked' : ''}> ${uiText('uiBeheer.luisterpaginaEnRSSFeedAan')}</label>
       <p class="small">${planText('publish.discover')}</p>
-      <p class="small">Als je dit uitzet, blijven de eigen pagina’s van bands en muzikanten bereikbaar.</p>
-      <div class="admrow"${c.public_discover ? '' : ' hidden'}><a class="btn" href="/luisteren" target="_blank" rel="noopener">Luisterpagina openen</a>
+      <p class="small">${uiText('uiBeheer.alsJeDitUitzetBlijven')}</p>
+      <div class="admrow"${c.public_discover ? '' : ' hidden'}><a class="btn" href="/luisteren" target="_blank" rel="noopener">${uiText('uiBeheer.luisterpaginaOpenen')}</a>
         <a class="btn" href="/luisteren/feed.rss" target="_blank" rel="noopener">RSS-feed openen</a></div>
     </form></section>`;
   const t = box.querySelector<HTMLInputElement>('[name=discover]')!;
   t.onchange = async () => {
     t.disabled = true;
     try {
-      if (saved(await adm('PUT', '/api/admin/public-discover', { on: t.checked }), t.checked ? 'De openbare luisterpagina staat aan.' : 'De openbare luisterpagina staat uit.')) {
+      if (saved(await adm('PUT', '/api/admin/public-discover', { on: t.checked }), t.checked ? uiText('uiBeheer.deOpenbareLuisterpaginaStaatAan') : uiText('uiBeheer.deOpenbareLuisterpaginaStaatUit'))) {
         c.public_discover = t.checked;
         box.querySelector<HTMLElement>('.admrow')!.hidden = !t.checked;
       } else t.checked = c.public_discover;
@@ -1741,17 +1742,17 @@ function drawPublicDiscover(box: HTMLElement) {
 // ---------- covers in releases (releases.go) ----------
 function drawReleaseCovers(box: HTMLElement) {
   const c = ov!.config;
-  box.innerHTML = `<section><h3>${icon('send')} Covers uitbrengen</h3>
-    <form class="admcard form${c.release_covers ? '' : ' on'}" id="admCovers"><label class="admswitch"><input type="checkbox" name="covers"${c.release_covers ? ' checked' : ''}> Covers uitbrengen binnen de server</label>
+  box.innerHTML = `<section><h3>${icon('send')} ${uiText('uiBeheer.coversUitbrengen')}</h3>
+    <form class="admcard form${c.release_covers ? '' : ' on'}" id="admCovers"><label class="admswitch"><input type="checkbox" name="covers"${c.release_covers ? ' checked' : ''}> ${uiText('uiBeheer.coversUitbrengenBinnenDeServer')}</label>
     <p class="small">${planText('publish.covers')} ${planText('publish.adminCommand')} <code>akkoord admin set release_covers off</code>.</p></form>
-    <form class="admcard form" id="admSecretCaps"><h3>Geheime luisterlinks</h3>
+    <form class="admcard form" id="admSecretCaps"><h3>${uiText('uiBeheer.geheimeLuisterlinks')}</h3>
     <p class="small">${planText('publish.previewLimit')}</p>
     <div class="admrow">
-      <label class="field"><span>Maximaal aantal dagen</span><input required name="days" type="number" min="1" max="90" value="${c.secret_caps.days}"></label>
-      <label class="field"><span>Maximaal aantal luisterbeurten</span><input required name="plays" type="number" min="1" max="500" value="${c.secret_caps.plays}"></label>
+      <label class="field"><span>${uiText('uiBeheer.maximaalAantalDagen')}</span><input required name="days" type="number" min="1" max="90" value="${c.secret_caps.days}"></label>
+      <label class="field"><span>${uiText('uiBeheer.maximaalAantalLuisterbeurten')}</span><input required name="plays" type="number" min="1" max="500" value="${c.secret_caps.plays}"></label>
     </div>
-    <p class="small">Lagere limieten gelden meteen voor bestaande links. Verhogen verlengt alleen nieuwe links.</p>
-    <button class="sm" type="submit">Limieten opslaan</button><span class="small" role="status"></span></form></section>`;
+    <p class="small">${uiText('uiBeheer.lagereLimietenGeldenMeteenVoor')}</p>
+    <button class="sm" type="submit">${uiText('uiBeheer.limietenOpslaan')}</button><span class="small" role="status"></span></form></section>`;
   const caps = box.querySelector<HTMLFormElement>('#admSecretCaps')!;
   caps.onsubmit=async e=>{
     e.preventDefault();
@@ -1761,51 +1762,51 @@ function drawReleaseCovers(box: HTMLElement) {
     try {
       const result=await adm('PUT','/api/admin/secret-links',{...next,base:c.secret_caps});
       if(result.ok)c.secret_caps=next;
-      caps.querySelector('[role=status]')!.textContent=result.ok?'Limieten opgeslagen.':result.status===409?'De limieten zijn gewijzigd. Open deze pagina opnieuw.':'Opslaan is niet gelukt.';
+      caps.querySelector('[role=status]')!.textContent=result.ok?uiText('uiBeheer.limietenOpgeslagen'):result.status===409?uiText('uiBeheer.deLimietenZijnGewijzigdOpen'):uiText('uiBeheer.opslaanIsNietGelukt');
     } finally {button.disabled=false}
   };
   const t = box.querySelector<HTMLInputElement>('[name=covers]')!;
   t.onchange = async () => {
     t.disabled = true;
     try {
-      if (saved(await adm('PUT', '/api/admin/release-covers', { on: t.checked }), t.checked ? 'Covers mogen de hele server bereiken.' : 'Covers blijven bij de eigen aanhang van de band.')) { c.release_covers = t.checked; t.closest('form')!.classList.toggle('on', !c.release_covers) }
+      if (saved(await adm('PUT', '/api/admin/release-covers', { on: t.checked }), t.checked ? uiText('uiBeheer.coversMogenDeHeleServer') : uiText('uiBeheer.coversBlijvenBijDeEigen'))) { c.release_covers = t.checked; t.closest('form')!.classList.toggle('on', !c.release_covers) }
       else t.checked = c.release_covers;
     } finally { t.disabled = false }
   };
 }
 
 // ---------- the audit log ----------
-const auditKinds:Record<string,string>={'':'Alle',access:'Toegang',bands:'Bands',plans:'Plannen',moderation:'Moderatie',server:'Server',cli:'CLI'};
+const auditKinds:Record<string,string>=uiTable(() => ({'':uiText('songs.all'),access:uiText('bandset.access'),bands:uiText('firstguide.bands'),plans:uiText('uiBeheer.plannen'),moderation:'Moderatie',server:'Server',cli:'CLI'}));
 function logDetail(e: Entry) {
   if(e.action!=='band_capabilities')return e.detail;
   try {
     const data=JSON.parse(e.detail || '{}');
-    return keys.filter(k=>data[k]!=null).map(k=>features[k]+' '+capText(data[k])).join(', ') || 'Alles volgens plan';
+    return keys.filter(k=>data[k]!=null).map(k=>features[k]+' '+capText(data[k])).join(', ') || uiText('uiBeheer.allesVolgensPlan');
   }catch{return e.detail}
 }
 function logRows(items:Entry[]) {
   return `<ul class="admlog" id="admLog">${items.map(e=>`<li><span class="small">${day(e.at)}</span><b>${esc(e.actor)}</b>
-    <span><span class="admpill">${esc(auditKinds[e.category]||e.category)}</span> ${esc(ACTION[e.action] || MOD[e.action] || e.action)}${e.target?' · '+esc(e.target):''}${e.detail?` <span class="small">(${esc(logDetail(e))})</span>`:''}</span></li>`).join('') || '<li>Nog niets.</li>'}</ul>`;
+    <span><span class="admpill">${esc(auditKinds[e.category]||e.category)}</span> ${esc(ACTION[e.action] || MOD[e.action] || e.action)}${e.target?' · '+esc(e.target):''}${e.detail?` <span class="small">(${esc(logDetail(e))})</span>`:''}</span></li>`).join('') || `<li>${uiText('uiOverleg.nogNiets')}</li>`}</ul>`;
 }
 async function drawLog(body:HTMLElement) {
-  const ui=list({title:'Logboek',placeholder:'Wie of wat',band:true,account:true,categories:auditKinds});
+  const ui=list({title:'Logboek',placeholder:uiText('uiBeheer.wieOfWat'),band:true,account:true,categories:auditKinds});
   const r=await adm<Page<Entry>>('GET','/api/admin/log?'+ui.query);
   if(!body.isConnected)return;
-  if(!r.ok){body.textContent='Logboek laden lukte niet.';return}
+  if(!r.ok){body.textContent=uiText('uiBeheer.logboekLadenLukteNiet');return}
   body.innerHTML=`${ui.controls(r.j)}${r.j.items.length?logRows(r.j.items):''}${ui.paging(r.j)}`;
   ui.bind(body);
 }
 async function drawHistory(body:HTMLElement) {
-  const categories:Record<string,string>={'':'Alle',reports:'Meldingen',accounts:'Accounts',bands:'Bands',pleinen:'Pleinen',problems:'Problemen',other:'Overig'};
-  const ui=list({title:'Moderatiegeschiedenis',placeholder:'Naam, actie of reden',categories});
+  const categories:Record<string,string>={'':uiText('songs.all'),reports:uiText('shell.noticesLabel'),accounts:'Accounts',bands:uiText('firstguide.bands'),pleinen:uiText('talk.pleinen'),problems:'Problemen',other:'Overig'};
+  const ui=list({title:'Moderatiegeschiedenis',placeholder:uiText('uiBeheer.naamActieOfReden'),categories});
   const r=await adm<Page<History>>('GET','/api/admin/moderation?'+ui.query);
   if(!body.isConnected)return;
-  if(!r.ok){body.textContent='Geschiedenis laden lukte niet.';return}
+  if(!r.ok){body.textContent=uiText('uiBeheer.geschiedenisLadenLukteNiet');return}
   body.innerHTML=`${ui.controls(r.j)}<ul class="admlog" id="admModLog">${r.j.items.map(e=>`<li>
-    <span class="small">${day(e.at)}</span><b>${esc(e.actor||'Beheer')}</b>
+    <span class="small">${day(e.at)}</span><b>${esc(e.actor||uiText('firstday.admin'))}</b>
     <span><span class="admpill">${esc(categories[e.category]||e.category)}</span> ${esc(MOD[e.action] || ACTION[e.action] || e.action)}
-    ${e.target?' · '+esc(e.target):''}${e.report?' · melding '+e.report:''}
-    ${e.reason?' · '+esc(e.reason):''}${e.snapshot?`<details><summary>Fragment</summary>${esc(e.snapshot)}</details>`:''}</span></li>`).join('')}</ul>${ui.paging(r.j)}`;
+    ${e.target?' · '+esc(e.target):''}${e.report?` ${uiText('uiBeheer.melding')} `+e.report:''}
+    ${e.reason?' · '+esc(e.reason):''}${e.snapshot?`<details><summary>${uiText('uiBeheer.fragment')}</summary>${esc(e.snapshot)}</details>`:''}</span></li>`).join('')}</ul>${ui.paging(r.j)}`;
   ui.bind(body);
 }
 
@@ -1814,39 +1815,39 @@ async function drawHistory(body:HTMLElement) {
 async function drawPleinen(body: HTMLElement) {
   const r = await adm<{ pleinen: Plein[]; people: ForumPerson[] }>('GET', '/api/admin/pleinen');
   if (!body.isConnected) return;
-  if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
+  if (!r.ok) { body.textContent = uiText('firstday.load'); return }
   const label = (m: ForumPerson) => m.band ? `${m.name} · ${m.band}` : m.name;
-  const mods = (p: Plein) => p.moderators.map(label).join(', ') || 'nog niemand';
-  const ui=list({title:'Pleinen',placeholder:'Naam, soort of moderator',
-    categories:{'':'Alle',voorgesteld:'Voorstellen',open:'Open',gesloten:'Gesloten'},
-    sorts:{newest:'Nieuwste eerst',oldest:'Oudste eerst',name:'Naam'}});
+  const mods = (p: Plein) => p.moderators.map(label).join(', ') || uiText('uiAgenda.nogNiemand');
+  const ui=list({title:uiText('talk.pleinen'),placeholder:uiText('uiBeheer.naamSoortOfModerator'),
+    categories:{'':uiText('songs.all'),voorgesteld:uiText('uiBeheer.voorstellen'),open:uiText('uiBeheer.open'),gesloten:'Gesloten'},
+    sorts:{newest:'Nieuwste eerst',oldest:'Oudste eerst',name:uiText('set.name')}});
   const rows=ui.local(r.j.pleinen.filter(p=>['voorgesteld','open','gesloten'].includes(p.state)),p=>({
     at:p.id,category:p.state,name:p.title,terms:[p.title,p.kind,p.about,mods(p)]}));
   const prop=rows.items.filter(p=>p.state==='voorgesteld'),live=rows.items.filter(p=>p.state!=='voorgesteld');
   const owners = r.j.people;
   const options = (chosen?: number) => owners.map(m => `<option value="${m.id}"${m.id === chosen ? ' selected' : ''}>${esc(label(m))}</option>`).join('');
-  body.innerHTML = `${ui.controls(rows)}<details class="admcard" id="admCreatePlein"><summary>Een plein klaarzetten</summary>
-    <p class="small">Kies wie het plein beheert. De eerste moderator kan zelf anderen toevoegen, tot vijf personen in totaal.</p>
+  body.innerHTML = `${ui.controls(rows)}<details class="admcard" id="admCreatePlein"><summary>${uiText('uiBeheer.eenPleinKlaarzetten')}</summary>
+    <p class="small">${uiText('uiBeheer.kiesWieHetPleinBeheert')}</p>
     <form class="form" id="admPlein">
-      <div class="field-pair"><label class="field"><span>Naam</span><input name="title" maxlength="60" required></label>
-        <label class="field"><span>Soort</span><select name="kind" id="admPKind"><option value="genre">Genre</option><option value="instrument">Instrument</option><option value="onderwerp" selected>Onderwerp</option></select></label></div>
-      <label class="field"><span>Waarover</span><input name="about" maxlength="280"></label>
-      <p class="small">Een plein is alleen voor muzikanten: leden en invallers, en wie zijn Muzikantkaart aan heeft. De aanhang ziet het niet.</p>
-      ${owners.length ? `<label class="field"><span>Eerste moderator</span><select name="owner">${options(app.me?.id)}</select></label>`
-        : '<p class="small" id="admPNoModerator">Er is nog geen muzikant die dit plein kan beheren.</p>'}
-      <div class="admrow"><button class="pri"${owners.length ? '' : ' disabled'}>Klaarzetten</button></div></form></details>
-    <section${prop.length?'':' hidden'}><h3>Voorstellen van muzikanten (${prop.length})</h3><div class="admgrid" id="admPProps">${prop.map(p => `<div class="admcard" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span></h3>
-      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Eerste moderator: ${esc(mods(p))}</p>
-      <div class="admrow"><button class="pri sm" data-papprove="${p.id}">${icon('check')} Goedkeuren</button><button class="sm" data-preject="${p.id}">Afwijzen…</button></div></div>`).join('') || '<p class="small">Geen open voorstellen.</p>'}</div></section>
-    <section${live.length?'':' hidden'}><h3>Pleinen (${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => p.kind==='cafe' ? '<div class="admcard"><h3>Café</h3><p>Iedere muzikant doet mee en kan het Café dempen.</p></div>' : p.kind==='regio' ? `<div class="admcard"><h3>${esc(p.title)}</h3><button data-archive-plein="${p.id}">Archiveren in Café</button></div>` : `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}${p.orphan ? ' <span class="admpill warn">geen moderator</span>' : ''}</h3>
-      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Moderatie: ${esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}${p.offer_to ? ` · ${esc(planText('terms.pleinOffer', {name:p.offer_to}))}` : ''}</p>
-      ${p.state === 'open' && owners.length ? `<form class="admrow" data-passign><label class="field"><span>${p.orphan ? 'Moderator kiezen' : 'Moderatoren vervangen door'}</span><select name="moderator" required><option value="">Kies een muzikant</option>${options()}</select></label>
-        <button class="sm${p.orphan ? ' pri' : ''}">Toewijzen</button></form>` : ''}
-      <form class="admpedit" data-pedit hidden><label>Naam <input name="title" maxlength="60" required value="${esc(p.title)}"></label>
-        <label>Waarover <textarea name="about" maxlength="280" rows="2">${esc(p.about ?? '')}</textarea></label>
-        <div class="admrow"><button class="pri sm">Bewaren</button><button type="button" class="sm" data-pcancel>Annuleren</button></div></form>
-        <div class="admrow"><button class="sm" data-pedit-open>${icon('pencil')} Bewerken</button>
-        <button class="sm" data-pstate="${p.state === 'gesloten' ? 'open' : 'gesloten'}">${p.state === 'gesloten' ? 'Weer openen' : 'Sluiten (alleen-lezen)'}</button></div></div>`).join('') || '<p class="small">Nog geen pleinen.</p>'}</div></section>
+      <div class="field-pair"><label class="field"><span>${uiText('set.name')}</span><input name="title" maxlength="60" required></label>
+        <label class="field"><span>${uiText('firstday.type')}</span><select name="kind" id="admPKind"><option value="genre">${uiText('uiScene.genre')}</option><option value="instrument">${uiText('firstguide.instrument')}</option><option value="onderwerp" selected>${uiText('daypanel.topic')}</option></select></label></div>
+      <label class="field"><span>${uiText('uiBeheer.waarover')}</span><input name="about" maxlength="280"></label>
+      <p class="small">${uiText('uiBeheer.eenPleinIsAlleenVoor')}</p>
+      ${owners.length ? `<label class="field"><span>${uiText('uiBeheer.eersteModerator')}</span><select name="owner">${options(app.me?.id)}</select></label>`
+        : `<p class="small" id="admPNoModerator">${uiText('uiBeheer.erIsNogGeenMuzikant')}</p>`}
+      <div class="admrow"><button class="pri"${owners.length ? '' : ' disabled'}>${uiText('live.prepare')}</button></div></form></details>
+    <section${prop.length?'':' hidden'}><h3>${uiText('uiBeheer.voorstellenVanMuzikanten')}${prop.length})</h3><div class="admgrid" id="admPProps">${prop.map(p => `<div class="admcard" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span></h3>
+      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">${uiText('uiBeheer.eersteModerator2')} ${esc(mods(p))}</p>
+      <div class="admrow"><button class="pri sm" data-papprove="${p.id}">${icon('check')} ${uiText('uiBeheer.goedkeuren')}</button><button class="sm" data-preject="${p.id}">${uiText('uiBeheer.afwijzen2')}</button></div></div>`).join('') || `<p class="small">${uiText('uiBeheer.geenOpenVoorstellen')}</p>`}</div></section>
+    <section${live.length?'':' hidden'}><h3>${uiText('uiBeheer.pleinen')}${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => p.kind==='cafe' ? `<div class="admcard"><h3>${uiText('uiBeheer.cafe')}</h3><p>${uiText('uiBeheer.iedereMuzikantDoetMeeEn')}</p></div>` : p.kind==='regio' ? `<div class="admcard"><h3>${esc(p.title)}</h3><button data-archive-plein="${p.id}">${uiText('uiBeheer.archiverenInCafe')}</button></div>` : `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}${p.orphan ? ` <span class="admpill warn">${uiText('uiOverleg.geenModerator2')}</span>` : ''}</h3>
+      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">${uiText('uiBeheer.moderatie')} ${esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}${p.offer_to ? ` · ${esc(planText('terms.pleinOffer', {name:p.offer_to}))}` : ''}</p>
+      ${p.state === 'open' && owners.length ? `<form class="admrow" data-passign><label class="field"><span>${p.orphan ? uiText('uiBeheer.moderatorKiezen') : uiText('uiBeheer.moderatorenVervangenDoor')}</span><select name="moderator" required><option value="">${uiText('uiBeheer.kiesEenMuzikant')}</option>${options()}</select></label>
+        <button class="sm${p.orphan ? ' pri' : ''}">${uiText('chart.assign')}</button></form>` : ''}
+      <form class="admpedit" data-pedit hidden><label>${uiText('set.name')} <input name="title" maxlength="60" required value="${esc(p.title)}"></label>
+        <label>${uiText('uiBeheer.waarover')} <textarea name="about" maxlength="280" rows="2">${esc(p.about ?? '')}</textarea></label>
+        <div class="admrow"><button class="pri sm">${uiText('firstcard.save')}</button><button type="button" class="sm" data-pcancel>${uiText('firstsub.cancel')}</button></div></form>
+        <div class="admrow"><button class="sm" data-pedit-open>${icon('pencil')} ${uiText('firstchannel.edit')}</button>
+        <button class="sm" data-pstate="${p.state === 'gesloten' ? 'open' : 'gesloten'}">${p.state === 'gesloten' ? uiText('uiBeheer.weerOpenen') : uiText('uiBeheer.sluitenAlleenLezen')}</button></div></div>`).join('') || `<p class="small">${uiText('uiBeheer.nogGeenPleinen')}</p>`}</div></section>
     ${ui.paging(rows)}`;
   ui.bind(body);
   const f = $<HTMLFormElement>('admPlein');
@@ -1862,15 +1863,15 @@ async function drawPleinen(body: HTMLElement) {
     const t = e.target as HTMLElement;
     const archive = t.closest<HTMLElement>('[data-archive-plein]');
     if (archive) {
-      if (await modal({title:'Archiveren in Café?', note:'De chat en de onderwerpen verhuizen naar het Café. Ze zijn daarna alleen nog te lezen. Dit kun je niet terugdraaien.', ok:'Archiveren'})) {
+      if (await modal({title:uiText('uiBeheer.archiverenInCafe2'), note:uiText('uiBeheer.deChatEnDeOnderwerpen'), ok:uiText('talk.archive')})) {
         if (saved(await adm('POST', `/api/admin/pleinen/${archive.dataset.archivePlein}/archive`, {}), 'Gearchiveerd in Café.')) drawPleinen(body);
       }
       return;
     }
     const ap = t.closest<HTMLElement>('[data-papprove]'), rj = t.closest<HTMLElement>('[data-preject]'), st = t.closest<HTMLElement>('[data-pstate]');
-    if (ap) { if (saved(await adm('POST', `/api/admin/pleinen/${ap.dataset.papprove}`, { approve: true }), 'Goedgekeurd: het plein is open.')) drawPleinen(body); return }
+    if (ap) { if (saved(await adm('POST', `/api/admin/pleinen/${ap.dataset.papprove}`, { approve: true }), uiText('uiBeheer.goedgekeurdHetPleinIsOpen'))) drawPleinen(body); return }
     if (rj) {
-      const note = await modal({ title: 'Voorstel afwijzen', icon: 'x', ok: 'Afwijzen', field: { label: 'Waarom (de band ziet dit; mag leeg: typ een streepje)' } });
+      const note = await modal({ title: 'Voorstel afwijzen', icon: 'x', ok: 'Afwijzen', field: { label: uiText('uiBeheer.waaromDeBandZietDit') } });
       if (note === null) return;
       if (saved(await adm('POST', `/api/admin/pleinen/${rj.dataset.preject}`, { approve: false, note: note === '-' || note === true ? '' : note }), 'Afgewezen.')) drawPleinen(body);
       return;
@@ -1889,7 +1890,7 @@ async function drawPleinen(body: HTMLElement) {
     if (as) {
       e.preventDefault();
       const moderator = +(as.elements.namedItem('moderator') as HTMLSelectElement).value;
-      if (moderator && saved(await adm('PUT', `/api/admin/pleinen/${as.closest<HTMLElement>('[data-plein]')!.dataset.plein}/owner`, { moderator }), 'De nieuwe moderator beheert het plein nu.')) drawPleinen(body);
+      if (moderator && saved(await adm('PUT', `/api/admin/pleinen/${as.closest<HTMLElement>('[data-plein]')!.dataset.plein}/owner`, { moderator }), uiText('uiBeheer.deNieuweModeratorBeheertHet'))) drawPleinen(body);
       return;
     }
     const f = (e.target as HTMLElement).closest<HTMLFormElement>('[data-pedit]');
@@ -1897,7 +1898,7 @@ async function drawPleinen(body: HTMLElement) {
     e.preventDefault();
     const id = f.closest<HTMLElement>('[data-plein]')!.dataset.plein;
     const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
-    if (saved(await adm('PUT', `/api/admin/pleinen/${id}`, { title: v('title'), about: v('about') }), 'Bewaard.')) drawPleinen(body);
+    if (saved(await adm('PUT', `/api/admin/pleinen/${id}`, { title: v('title'), about: v('about') }), uiText('firstsub.saved'))) drawPleinen(body);
   };
 }
 
@@ -1908,16 +1909,16 @@ export function drawAdminBox() {
   if (!box || !app.me) return;
   const me = app.me;
   // Beheer itself is the header lock; this row only says it, or offers it.
-  const html = me.admin ? row({ id: 'admin', label: 'Beheer', value: `${icon('key')} Je bent beheerder van deze server`, words: 'beheer beheerder admin' })
-    : me.admin_offer ? row({ id: 'admin', label: 'Beheerder worden', value: 'Jij bent de eerste op deze server', open: true, words: 'beheer beheerder admin',
-      editor: `<div class="accountBox" id="admOffer"><b>${icon('key')} Jij bent de eerste op deze server</b>
-      <span class="small">Er is nog geen beheerder. Wil jij het worden? Dan kun je uitnodigen pauzeren, aanvragen voor nieuwe bands goedkeuren en bands beheren. Dit wordt je maar één keer gevraagd; later kan het met <code>akkoord admin claim</code> op de server.</span>
-      <div class="row"><button class="pri" data-adm="accept">Maak mij beheerder</button><button data-adm="decline">Niet nu</button></div></div>` })
-    : row({ id: 'admin', label: 'Beheerder van deze server worden', more: 'Openen', attrs: 'id="admClaim"', words: 'beheer beheerder admin claim code',
+  const html = me.admin ? row({ id: 'admin', label: uiText('firstday.admin'), value: `${icon('key')} ${uiText('uiBeheer.jeBentBeheerderVanDeze')}`, words: uiText('uiBeheer.beheerBeheerderAdmin') })
+    : me.admin_offer ? row({ id: 'admin', label: uiText('uiBeheer.beheerderWorden'), value: uiText('uiBeheer.jijBentDeEersteOp'), open: true, words: uiText('uiBeheer.beheerBeheerderAdmin'),
+      editor: `<div class="accountBox" id="admOffer"><b>${icon('key')} ${uiText('uiBeheer.jijBentDeEersteOp')}</b>
+      <span class="small">${uiText('uiBeheer.erIsNogGeenBeheerder')} <code>akkoord admin claim</code> op de server.</span>
+      <div class="row"><button class="pri" data-adm="accept">${uiText('uiBeheer.maakMijBeheerder')}</button><button data-adm="decline">${uiText('common.notNow')}</button></div></div>` })
+    : row({ id: 'admin', label: uiText('uiBeheer.beheerderVanDezeServerWorden'), more: uiText('set.open'), attrs: 'id="admClaim"', words: uiText('uiBeheer.beheerBeheerderAdminClaimCode'),
       editor: `<form class="accountBox" id="admClaimForm">
-      <span class="small">Draai op de server <code>akkoord admin claim</code> (of <code>make admin ARGS=claim</code>): dat geeft een code van 12 tekens, 10 minuten geldig. Typ hem hier. Je bevestigt eerst dat jij het bent.</span>
-      <label for="admCode">Beheerderscode</label><input id="admCode" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" required placeholder="K7QM-3XPA-H4KD">
-      <div class="row"><button class="pri">Beheerder worden</button></div><span class="small" role="alert" id="admClaimMsg"></span></form>` });
+      <span class="small">${uiText('uiBeheer.draaiOpDeServer')} <code>akkoord admin claim</code> (of <code>make admin ARGS=claim</code>${uiText('uiBeheer.datGeeftEenCodeVan')}</span>
+      <label for="admCode">${uiText('uiBeheer.beheerderscode')}</label><input id="admCode" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" required placeholder="K7QM-3XPA-H4KD">
+      <div class="row"><button class="pri">${uiText('uiBeheer.beheerderWorden')}</button></div><span class="small" role="alert" id="admClaimMsg"></span></form>` });
   if (box.dataset.html === html) return;
   box.dataset.html = html; box.innerHTML = html;
   box.querySelector('[data-adm=accept]')?.addEventListener('click', () => offer(true));
@@ -1927,7 +1928,7 @@ export function drawAdminBox() {
     const msg = $('admClaimMsg');
     let r = await api('POST', '/api/account/admin-claim', { code: $<HTMLInputElement>('admCode').value });
     if (r.status === 403 && r.j?.reauth) { if (!await reauth()) return; r = await api('POST', '/api/account/admin-claim', { code: $<HTMLInputElement>('admCode').value }) }
-    if (!r.ok) { msg.textContent = r.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : 'Die code klopt niet, is al gebruikt of verlopen.'; mascot('shake'); return }
+    if (!r.ok) { msg.textContent = r.status === 429 ? uiText('uiLanding.teVeelPogingenWachtEen') : uiText('uiBeheer.dieCodeKloptNietIs'); mascot('shake'); return }
     await becameAdmin();
   });
 }
@@ -1935,13 +1936,13 @@ export function drawAdminBox() {
 async function offer(accept: boolean) {
   let r = await api('POST', '/api/account/admin-offer', { accept });
   if (r.status === 403 && r.j?.reauth) { if (!await reauth()) return; r = await api('POST', '/api/account/admin-offer', { accept }) }
-  if (!r.ok) { toast('Dat lukte niet.', 5000, 'shake'); return }
+  if (!r.ok) { toast(uiText('firstsub.failed'), 5000, 'shake'); return }
   if (accept) await becameAdmin();
   else if (app.me) { app.me.admin_offer = false; drawAdminBox() }
 }
 
 async function becameAdmin() {
-  toast('Je bent nu beheerder van deze server.', 6000, 'nod');
+  toast(uiText('uiBeheer.jeBentNuBeheerderVan'), 6000, 'nod');
   await refreshMe();
 }
 
@@ -1962,7 +1963,7 @@ function drawPausedBar() {
   if (!el) { el = document.createElement('div'); el.id = 'bandPausedBar'; el.setAttribute('role', 'status'); $('inbox').after(el) }
   el.hidden = false;
   el.dataset.state = p.state;
-  el.innerHTML = `${icon(p.state === 'grace' ? 'warn' : 'lock')}<span>${esc(bandStateText(p))}${p.note && p.reason !== 'shutdown' ? ` Bericht van de beheerder: “${esc(p.note)}”` : ''}</span>`; // shutdown: its notice is in the bar on top (about.ts)
+  el.innerHTML = `${icon(p.state === 'grace' ? 'warn' : 'lock')}<span>${esc(bandStateText(p))}${p.note && p.reason !== 'shutdown' ? ` ${uiText('uiIk.berichtVanDeBeheerder')}${esc(p.note)}”` : ''}</span>`; // shutdown: its notice is in the bar on top (about.ts)
 }
 
 // The header button for admins (16 Dec): a lock icon
@@ -1999,13 +2000,13 @@ async function drawAdmBtn(refresh = false) {
   const n = r.ok ? attentionCount(r.j) : 0;
   b.querySelector('.nb')?.remove();
   if (n) b.insertAdjacentHTML('beforeend', `<span class="nb" aria-hidden="true">${n > 99 ? '99+' : n}</span>`);
-  b.setAttribute('aria-label', n ? `Beheer: ${n} ${n === 1 ? 'ding wacht' : 'dingen wachten'}` : 'Beheer');
+  b.setAttribute('aria-label', n ? `${uiText('uiBeheer.beheer')} ${n} ${n === 1 ? uiText('uiBeheer.dingWacht') : 'dingen wachten'}` : uiText('firstday.admin'));
 }
 export function initBeheer() {
   style();
   admBtn = Object.assign(document.createElement('button'), { id: 'admBtn', hidden: true, type: 'button' });
-  admBtn.dataset.tip = 'Beheer van deze server: aanvragen, meldingen, bands, pauzes';
-  admBtn.setAttribute('aria-label', 'Beheer');
+  admBtn.dataset.tip = uiText('uiBeheer.beheerVanDezeServerAanvragen');
+  admBtn.setAttribute('aria-label', uiText('firstday.admin'));
   admBtn.innerHTML = icon('lock');
   (document.getElementById('srchBtn') ?? $('noticeBtn')).before(admBtn);
   admBtn.onclick = () => nav(sectionHome('/beheer'));

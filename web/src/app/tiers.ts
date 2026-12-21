@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Tiers in the client (docs/UX.md §4i). The server decides what each tier
 // may see (internal/server/tiers.go). What a lid and an invaller may do is
 // one table, the server's tierRules (internal/server/tierrules.go; DESIGN
@@ -313,7 +314,7 @@ export async function showWait() {
       <h2 id="waitTitle" data-none>${t('wait.noneTitle')}</h2>
       <p>${t('wait.noneBody')}</p>
       <p class="small" id="waitBack">${t('wait.noneBack')}</p>
-      <p><a class="btn pri" href="/ik" id="waitIk">Ik</a></p>`;
+      <p><a class="btn pri" href="/ik" id="waitIk">${uiText('rail.ik')}</a></p>`;
     return;
   }
   const r = await api<{ tier: Tier; asker?: string; via?: string }[]>('GET', '/api/approvals');

@@ -1,3 +1,4 @@
+import { t as uiText, uiTable } from './i18n.ts';
 // "Server inrichten": per journey what is on, what is missing and what it
 // needs, derived only from the server's own settings and status. Pure, so the
 // states can be tested without a browser. Every action opens an existing
@@ -43,12 +44,12 @@ const TO = {
 };
 export { bytes } from './units.ts';
 import { bytes } from './units.ts';
-const names:Record<string,string> = {musicbrainz:'Lokale MusicBrainz-index', chordonomicon:'Akkoorden uit Chordonomicon', choco:'Akkoorden uit ChoCo'};
-const adds:Record<string,string> = {
-  musicbrainz:'Extra: zoeken zonder externe dienst en sneller koppelen aan opnames.',
-  chordonomicon:'Extra: akkoordschema’s zoeken bij een Spotify-link.',
-  choco:'Extra: akkoordschema’s zoeken op titel.',
-};
+const names:Record<string,string> = uiTable(() => ({musicbrainz:uiText('uiBeheer.lokaleMusicBrainzIndex'), chordonomicon:uiText('uiBeheer.akkoordenUitChordonomicon'), choco:uiText('uiBeheer.akkoordenUitChoCo')}));
+const adds:Record<string,string> = uiTable(() => ({
+  musicbrainz:uiText('uiBeheer.extraZoekenZonderExterneDienst'),
+  chordonomicon:uiText('uiBeheer.extraAkkoordschemaSZoekenBij'),
+  choco:uiText('uiBeheer.extraAkkoordschemaSZoekenOp'),
+}));
 
 // Catalogue datasets are optional extras. One that is off is proposed with
 // the same disk check a refresh applies; it is never started from here. When
@@ -61,23 +62,23 @@ function dataset(c:NonNullable<SetupFacts['catalogue']>, id:string):SetupItem {
   const enabled = !!c.config[id as keyof typeof c.config];
   const base = {label:names[id], optional:true, need:'schijfruimte' as Need, to:TO.index, action:'Catalogus bekijken'};
   if (where === 'off' && enabled) return {...base, on:false, to:TO.where, action:'Plek kiezen',
-    note:'Uit: de opslagmachine is ingetrokken. Kies waar de catalogus staat; zoeken gebruikt intussen de online bronnen.'};
-  if (!remote && c.available === false) return {...base, on:false, note:'Niet beschikbaar: de server draait zonder datamap.'};
+    note:uiText('uiBeheer.uitDeOpslagmachineIsIngetrokken')};
+  if (!remote && c.available === false) return {...base, on:false, note:uiText('uiBeheer.nietBeschikbaarDeServerDraait')};
   const at = remote ? ' · op de opslagmachine' : '';
   // A network cause points to the connection test (a local build only:
   // the storage machine's own reachability is not this server's).
   const net = !remote && NETWORK.has(d?.cause ?? '') ? {action:'Verbinding testen', to:TO.net} : {};
   const busy = d?.running ? short(d as DatasetStatus) : '';
   if (enabled && d?.rows) return {...base, on:true, note:d.rows.toLocaleString('nl-NL') + ' items' + at +
-    (busy ? ' · wordt bijgewerkt: ' + busy : d.error ? ' · laatste update mislukt: ' + d.error : '')};
+    (busy ? ` ${uiText('uiBeheer.wordtBijgewerkt')} ` + busy : d.error ? ` ${uiText('uiBeheer.laatsteUpdateMislukt')} ` + d.error : '')};
   if (enabled) return {...base, on:false, ...(d?.error && !d.running ? net : {}),
-    note: d?.running ? 'Aangezet · ' + (busy || 'eerste download bezig') + '.' : d?.error ? 'Aangezet · nog niet gelukt: ' + d.error : 'Aangezet · wacht op de eerste download.'};
+    note: d?.running ? `${uiText('uiBeheer.aangezet')} ` + (busy || uiText('uiBeheer.eersteDownloadBezig')) + '.' : d?.error ? `${uiText('uiBeheer.aangezetNogNietGelukt')} ` + d.error : uiText('uiBeheer.aangezetWachtOpDeEerste')};
   const need = d?.need ?? 0;
   const head = `${adds[id]} Download ca. ${bytes(d?.download ?? 0)} · vraagt ${bytes(need)} vrij`;
   if (free == null) return {...base, on:false, to:TO.health, action:'Schijfruimte controleren',
-    note:`${head} · vrije ruimte onbekend, dus een download start niet.`};
+    note:`${head} ${uiText('uiBeheer.vrijeRuimteOnbekendDusEen')}`};
   if (free < need) return {...base, on:false, to:remote ? TO.index : TO.health, action:remote ? 'Catalogus bekijken' : 'Schijfruimte bekijken',
-    note:`${head} · ${bytes(free)} vrij${at} · maak nog ${bytes(need - free)} vrij.`};
+    note:`${head} · ${bytes(free)} vrij${at} ${uiText('uiBeheer.maakNog')} ${bytes(need - free)} vrij.`};
   return {...base, on:false, action:'Download voorstellen', note:`${head} · ${bytes(free)} vrij${at} · past.`};
 }
 
@@ -100,7 +101,7 @@ function journey(id:string, title:string, items:SetupItem[], fallback:{label:str
 // link their own account (DESIGN §7.0c). The app runs in Spotify's personal
 // tier: its owner needs Premium, and each member who links is added by hand.
 export function spotifyHint(origin?:string) {
-  return `Maak een app op developer.spotify.com en kies Web API. Vul als redirect-URI ${origin ? origin.replace(/\/$/, '') : 'het adres van deze server'}/api/oauth/spotify/callback in en kopieer Client ID en Client Secret. De eigenaar van de app heeft Spotify Premium nodig, anders stopt ook het zoeken. Leden koppelen hun eigen Spotify pas als je Spotify koppelen per lid aanzet en hun account toevoegt bij User Management in het dashboard.`;
+  return `Maak een app op developer.spotify.com en kies Web API. Vul als redirect-URI ${origin ? origin.replace(/\/$/, '') : uiText('uiBeheer.hetAdresVanDezeServer')}/api/oauth/spotify/callback in en kopieer Client ID en Client Secret. De eigenaar van de app heeft Spotify Premium nodig, anders stopt ook het zoeken. Leden koppelen hun eigen Spotify pas als je Spotify koppelen per lid aanzet en hun account toevoegt bij User Management in het dashboard.`;
 }
 
 // Which journey a probed host serves, and whether that part is in use.
@@ -120,71 +121,71 @@ function serves(f:SetupFacts, use:string, group:string):string|undefined {
 function reach(f:SetupFacts, id:string):SetupItem[] {
   const bad = (f.net ?? []).filter(r => r.cause !== 'ok' && serves(f, r.use, r.group) === id);
   if (!f.net) return [];
-  return bad.length ? [{label:'Verbinding', on:false, need:'netwerk', note:bad.map(r => r.text).join(' '), to:TO.net, action:'Verbinding testen'}] : [];
+  return bad.length ? [{label:uiText('live.protocol'), on:false, need:'netwerk', note:bad.map(r => r.text).join(' '), to:TO.net, action:'Verbinding testen'}] : [];
 }
 
 export function journeys(f:SetupFacts):Journey[] {
   const l = f.lookup, c = f.catalogue, h = f.health, s = f.storage;
   const songs:SetupItem[] = [
-    {label:'MusicBrainz en iTunes', on:true, note:'Zonder sleutel, als een lid zoekt.', to:TO.lookup, action:'Zoekdiensten bekijken'},
-    {label:'Deezer', on:!!l?.deezer, need:'instelling', note:l?.deezer ? 'Zonder sleutel.' : 'Uitgezet. Werkt zonder sleutel.', to:TO.lookup, action:'Deezer aanzetten'},
-    {label:'Spotify', on:!!l?.spotify, optional:true, need:'sleutel', note:l?.spotify ? 'Sleutels ingesteld.' : 'Extra: Spotify-links en -spelers bij zoekresultaten. ' + spotifyHint(f.origin), to:url('inrichten','admSpotifyKeys'), action:'Spotify-sleutels invullen'},
-    {label:'YouTube zoeken', on:!!l?.youtube, optional:true, need:'sleutel',
-      note:l?.youtube ? 'Sleutel ingesteld.' : 'Extra: video’s zoeken vanuit Akkoord. Geplakte YouTube-links werken zonder sleutel.', to:TO.lookup, action:'YouTube-sleutel invullen'},
+    {label:uiText('uiBeheer.musicbrainzEnITunes'), on:true, note:uiText('uiBeheer.zonderSleutelAlsEenLid'), to:TO.lookup, action:'Zoekdiensten bekijken'},
+    {label:'Deezer', on:!!l?.deezer, need:'instelling', note:l?.deezer ? uiText('uiBeheer.zonderSleutel') : uiText('uiBeheer.uitgezetWerktZonderSleutel'), to:TO.lookup, action:'Deezer aanzetten'},
+    {label:'Spotify', on:!!l?.spotify, optional:true, need:'sleutel', note:l?.spotify ? uiText('uiBeheer.sleutelsIngesteld') : `${uiText('uiBeheer.extraSpotifyLinksEnSpelers')} ` + spotifyHint(f.origin), to:url('inrichten','admSpotifyKeys'), action:'Spotify-sleutels invullen'},
+    {label:uiText('uiBeheer.youtubeZoeken'), on:!!l?.youtube, optional:true, need:'sleutel',
+      note:l?.youtube ? uiText('uiBeheer.sleutelIngesteld') : uiText('uiBeheer.extraVideoSZoekenVanuit'), to:TO.lookup, action:'YouTube-sleutel invullen'},
     ...(c ? [dataset(c,'musicbrainz')] : []), ...reach(f, 'liedjes'),
   ];
   const chords:SetupItem[] = [
-    {label:'Grepen, bladen en transponeren', on:true, note:'Werkt altijd, zonder downloads.', to:TO.index, action:'Catalogus bekijken'},
+    {label:uiText('uiBeheer.grepenBladenEnTransponeren'), on:true, note:uiText('uiBeheer.werktAltijdZonderDownloads'), to:TO.index, action:'Catalogus bekijken'},
     ...(c ? [dataset(c,'chordonomicon'), dataset(c,'choco')] : []), ...reach(f, 'akkoorden'),
   ];
   const push:SetupItem[] = [
-    {label:'Meldingen in een open tabblad', on:true, note:'Zonder externe dienst.', to:TO.push, action:'Meldingen bekijken'},
-    {label:'Web Push', on:f.push, optional:true, need:'instelling', note:f.push ? 'Ook als Akkoord dicht is, als iemand het op een apparaat aanzet.' : 'Extra: meldingen ook als Akkoord dicht is. Nu alleen zolang Akkoord open is.', to:TO.push, action:'Web Push aanzetten'},
+    {label:uiText('uiBeheer.meldingenInEenOpenTabblad'), on:true, note:uiText('uiBeheer.zonderExterneDienst'), to:TO.push, action:'Meldingen bekijken'},
+    {label:uiText('uiBeheer.webPush'), on:f.push, optional:true, need:'instelling', note:f.push ? uiText('uiBeheer.ookAlsAkkoordDichtIs') : uiText('uiBeheer.extraMeldingenOokAlsAkkoord'), to:TO.push, action:'Web Push aanzetten'},
     ...reach(f, 'meldingen'),
   ];
   const worker = s?.worker;
   const recordings:SetupItem[] = [
-    {label:'ffmpeg', on:!!h?.ffmpeg, need:'serverprogramma', note:h?.ffmpeg ? 'Afspeelkopieën, golfvormen en renders.' : 'Nodig voor afspeelkopieën en golfvormen. Installeer ffmpeg op de server.', to:TO.health, action:'ffmpeg controleren'},
+    {label:'ffmpeg', on:!!h?.ffmpeg, need:'serverprogramma', note:h?.ffmpeg ? uiText('uiBeheer.afspeelkopieenGolfvormenEnRenders') : uiText('uiBeheer.nodigVoorAfspeelkopieenEnGolfvormen'), to:TO.health, action:'ffmpeg controleren'},
     {label:'Back-up', on:!!h && h.backup.configured && !h.backup.stale && !h.backup.missing, need:'instelling',
-      note:!h?.backup.configured ? 'Nodig: -backup-stamp, aangeraakt na elke geslaagde back-up.' : h.backup.missing ? 'Nog nooit gemeld.' : h.backup.stale ? 'Te oud.' : 'Recent.', to:TO.backup, action:'Back-up instellen'},
+      note:!h?.backup.configured ? uiText('uiBeheer.nodigBackupStampAangeraaktNa') : h.backup.missing ? uiText('uiBeheer.nogNooitGemeld') : h.backup.stale ? uiText('uiBeheer.teOud2') : 'Recent.', to:TO.backup, action:'Back-up instellen'},
     // Local storage is complete on its own; a paired storage machine is an
     // extra, but once paired an unreachable or revoked one is a real problem.
     worker?.machine
-      ? {label:'Opslagmachine', on:worker.healthy, need:'machine', note:(worker.name ? worker.name+': ' : '')+(worker.healthy ? 'verbonden.' : 'niet bereikbaar.'), to:TO.mirror, action:'Opslagmachine controleren'}
-      : {label:'Opslag', on:!!s, note:!s ? 'Onbekend.' : s.s3 ? 'S3-opslag ingesteld.' : 'Op deze server. Een machine met Kopie van opnames aangevinkt is een optionele extra kopie.', to:TO.storage, action:'Opslag bekijken'},
+      ? {label:'Opslagmachine', on:worker.healthy, need:'machine', note:(worker.name ? worker.name+': ' : '')+(worker.healthy ? 'verbonden.' : uiText('uiBeheer.nietBereikbaar3')), to:TO.mirror, action:'Opslagmachine controleren'}
+      : {label:uiText('ov.storage'), on:!!s, note:!s ? 'Onbekend.' : s.s3 ? uiText('uiBeheer.s3OpslagIngesteld') : uiText('uiBeheer.opDezeServerEenMachine'), to:TO.storage, action:'Opslag bekijken'},
   ];
   const pub:SetupItem[] = [
-    {label:'Naam en contact', on:!!(f.about?.operator_name && f.about.operator_contact), need:'instelling', note:f.about?.operator_name && f.about.operator_contact ? 'Staat op de publieke pagina’s.' : 'Nodig: wie de server beheert en hoe je die bereikt.', to:TO.about, action:'Contact invullen'},
-    {label:'Openbare agenda', on:f.agenda, optional:true, need:'instelling', note:f.agenda ? 'Bands kunnen een evenement openbaar maken.' : 'Extra: bands maken evenementen openbaar op /uitagenda en in feeds. Nu uit.', to:TO.agenda, action:'Agenda aanzetten'},
+    {label:uiText('uiBeheer.naamEnContact'), on:!!(f.about?.operator_name && f.about.operator_contact), need:'instelling', note:f.about?.operator_name && f.about.operator_contact ? uiText('uiBeheer.staatOpDePubliekePagina') : uiText('uiBeheer.nodigWieDeServerBeheert'), to:TO.about, action:'Contact invullen'},
+    {label:uiText('uiBeheer.openbareAgenda'), on:f.agenda, optional:true, need:'instelling', note:f.agenda ? uiText('uiBeheer.bandsKunnenEenEvenementOpenbaar') : uiText('uiBeheer.extraBandsMakenEvenementenOpenbaar'), to:TO.agenda, action:'Agenda aanzetten'},
   ];
   const m = f.mail;
   const mail:SetupItem[] = [
     {label:'Mailserver', on:!!m?.configured, need:'instelling', to:TO.mail, action:'E-mail instellen',
-      note:!m?.configured ? 'Nodig: de mailserver (SMTP) van je mailprovider of hoster. Akkoord bezorgt nooit zelf.' : m.env ? 'Ingesteld op de server.' : 'Ingesteld in Beheer.'},
+      note:!m?.configured ? uiText('uiBeheer.nodigDeMailserverSMTPVan') : m.env ? uiText('uiBeheer.ingesteldOpDeServer2') : uiText('uiBeheer.ingesteldInBeheer')},
     {label:'Testmail', on:!!m?.configured && m.test_ok, need:'instelling', to:TO.mail, action:'Testmail sturen',
-      note:m?.test_ok ? 'Aangekomen bij de mailserver.' : 'Nodig: een testmail die de mailserver aanneemt.'},
-    ...(m?.configured && !m.on ? [{label:'E-mail aan', on:false, need:'instelling' as Need, to:TO.mail, action:'E-mail aanzetten', note:'Uitgezet: er gaat niets de deur uit.'}] : []),
-    {label:'Meldingen per e-mail', on:!!m?.notices, optional:true, need:'instelling', to:TO.mail, action:'Meldingen aanzetten', note:m?.notices ? 'Leden kiezen zelf welke.' : 'Extra: meldingen per mail voor wie dat kiest.'},
-    {label:'Weekoverzicht', on:!!m?.digest, optional:true, need:'instelling', to:TO.mail, action:'Weekoverzicht aanzetten', note:m?.digest ? 'Maandag 8:00.' : 'Extra: maandagochtend een overzicht van de week.'},
-    {label:'Herstellen per e-mail', on:!!m?.recovery, optional:true, need:'instelling', to:TO.mail, action:'Herstellen aanzetten', note:m?.recovery ? 'Een herstellink logt meteen in.' : 'Extra: weer inloggen met een link per mail.'},
+      note:m?.test_ok ? uiText('uiBeheer.aangekomenBijDeMailserver') : uiText('uiBeheer.nodigEenTestmailDieDe')},
+    ...(m?.configured && !m.on ? [{label:uiText('uiBeheer.eMailAan'), on:false, need:'instelling' as Need, to:TO.mail, action:'E-mail aanzetten', note:uiText('uiBeheer.uitgezetErGaatNietsDe')}] : []),
+    {label:uiText('uiBeheer.meldingenPerEMail'), on:!!m?.notices, optional:true, need:'instelling', to:TO.mail, action:'Meldingen aanzetten', note:m?.notices ? uiText('uiBeheer.ledenKiezenZelfWelke') : uiText('uiBeheer.extraMeldingenPerMailVoor')},
+    {label:'Weekoverzicht', on:!!m?.digest, optional:true, need:'instelling', to:TO.mail, action:'Weekoverzicht aanzetten', note:m?.digest ? uiText('uiBeheer.maandag800') : uiText('uiBeheer.extraMaandagochtendEenOverzichtVan')},
+    {label:uiText('uiBeheer.herstellenPerEMail'), on:!!m?.recovery, optional:true, need:'instelling', to:TO.mail, action:'Herstellen aanzetten', note:m?.recovery ? uiText('uiBeheer.eenHerstellinkLogtMeteenIn') : uiText('uiBeheer.extraWeerInloggenMetEen')},
   ];
   const w = h?.stems_worker;
   const partsOn = f.parts.available && f.parts.online && !w?.stale && w?.model !== 'missing' && w?.model !== 'failed';
   const parts:SetupItem[] = [
-    {label:'Machine voor Sporen', on:partsOn, need:'machine', to:TO.compute, action:f.parts.available ? 'Machine controleren' : 'Machine koppelen',
-      note:!f.parts.available ? 'Nodig: een gekoppelde machine met de taak Sporen (Beheer → Machines). Zonder werkt alles behalve Sporen.'
-        : w?.stale ? 'Contact verlopen.' : w?.model === 'missing' ? 'Model ontbreekt.' : w?.model === 'failed' ? 'Modelcontrole mislukt.'
-        : f.parts.online ? 'Verbonden. Splitst opnames in sporen.' : 'Offline.'},
+    {label:uiText('uiBeheer.machineVoorSporen'), on:partsOn, need:'machine', to:TO.compute, action:f.parts.available ? uiText('uiBeheer.machineControleren') : uiText('uiBeheer.machineKoppelen'),
+      note:!f.parts.available ? uiText('uiBeheer.nodigEenGekoppeldeMachineMet')
+        : w?.stale ? uiText('uiBeheer.contactVerlopen2') : w?.model === 'missing' ? uiText('uiBeheer.modelOntbreekt') : w?.model === 'failed' ? uiText('uiBeheer.modelcontroleMislukt3')
+        : f.parts.online ? uiText('uiBeheer.verbondenSplitstOpnamesInSporen') : 'Offline.'},
   ];
   return [
-    journey('liedjes', 'Liedjes vinden', songs, {label:'Zoekdiensten bekijken', to:TO.lookup}, !!l),
-    journey('akkoorden', 'Akkoorden', chords, {label:'Catalogus bekijken', to:TO.index}, !!c),
-    journey('meldingen', 'Meldingen', push, {label:'Meldingen bekijken', to:TO.push}),
+    journey('liedjes', uiText('uiBeheer.liedjesVinden'), songs, {label:uiText('uiBeheer.zoekdienstenBekijken'), to:TO.lookup}, !!l),
+    journey('akkoorden', uiText('uiBeheer.akkoorden'), chords, {label:'Catalogus bekijken', to:TO.index}, !!c),
+    journey('meldingen', uiText('shell.noticesLabel'), push, {label:'Meldingen bekijken', to:TO.push}),
     journey('email', 'E-mail', mail, {label:'E-mail bekijken', to:TO.mail}, !!m),
-    journey('video', 'Video en live', [{label:'FrameWorks', on:!!f.frameworks?.ready, need:'instelling', to:TO.frameworks, action:f.frameworks?.connected?'Verbinding controleren':'FrameWorks koppelen',
-      note:!f.frameworks?.connected?'Voor live en extern afspelen. Lokale video werkt ook zonder koppeling.':f.frameworks.failures>=3?'De verbinding is verstoord.':!f.frameworks.verified?'Het account is nog niet geverifieerd.':f.frameworks.ready?'Gekoppeld en geverifieerd.':'De koppeling staat uit.'},...reach(f,'video')],
+    journey('video', uiText('uiBeheer.videoEnLive'), [{label:'FrameWorks', on:!!f.frameworks?.ready, need:'instelling', to:TO.frameworks, action:f.frameworks?.connected?uiText('uiBeheer.verbindingControleren'):uiText('uiBeheer.frameworksKoppelen'),
+      note:!f.frameworks?.connected?uiText('uiBeheer.voorLiveEnExternAfspelen'):f.frameworks.failures>=3?uiText('uiBeheer.deVerbindingIsVerstoord'):!f.frameworks.verified?uiText('uiBeheer.hetAccountIsNogNiet'):f.frameworks.ready?uiText('uiBeheer.gekoppeldEnGeverifieerd'):uiText('uiBeheer.deKoppelingStaatUit')},...reach(f,'video')],
       {label:'Video en live bekijken', to:TO.frameworks}, !!f.frameworks),
-    journey('opnames', 'Opnames en opslag', recordings, {label:'Opslag bekijken', to:TO.storage}, !!h && !!s),
+    journey('opnames', uiText('uiBeheer.opnamesEnOpslag'), recordings, {label:uiText('uiBeheer.opslagBekijken'), to:TO.storage}, !!h && !!s),
     journey('publiek', 'Publieke pagina’s', pub, {label:'Publiek bekijken', to:TO.about}, !!f.about),
     journey('partijen', 'Bewerkingen en Sporen', parts, {label:'Machines bekijken', to:TO.runs}),
   ];

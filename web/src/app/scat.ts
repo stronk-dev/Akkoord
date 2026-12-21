@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Songs shared without lyrics: a member makes a public scat link from a song;
 // anyone with the link sees a read-only sheet whose text the server already
 // replaced by scat (DESIGN §6). Nothing here ever holds the real lyrics.
@@ -49,12 +50,12 @@ export function showScat(s: Scat, close: () => void) {
   document.getElementById('scatView')?.remove();
   const v = Object.assign(document.createElement('div'), { id: 'scatView' });
   v.setAttribute('role', 'dialog');
-  v.setAttribute('aria-label', 'Gedeelde versie zonder songtekst');
-  v.innerHTML = `<div class="bar">${icon('page')}<div class="grow"><b>Gedeelde versie zonder songtekst</b>
-    <span class="small">Akkoorden en opbouw van “${esc(song.title || s.title || 'Naamloos')}”. De tekst is vervangen door scat.</span></div>
-    <button id="scatPrint">Afdrukken</button><button id="scatX" aria-label="Sluiten">${icon('x')}</button></div><div class="pages"></div>`;
+  v.setAttribute('aria-label', uiText('uiShell.gedeeldeVersieZonderSongtekst'));
+  v.innerHTML = `<div class="bar">${icon('page')}<div class="grow"><b>${uiText('uiShell.gedeeldeVersieZonderSongtekst')}</b>
+    <span class="small">${uiText('uiShell.akkoordenEnOpbouwVan')}${esc(song.title || s.title || uiText('firstday.untitled'))}${uiText('uiShell.deTekstIsVervangenDoor')}</span></div>
+    <button id="scatPrint">${uiText('songs.print')}</button><button id="scatX" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></div><div class="pages"></div>`;
   document.body.append(v);
-  document.title = (song.title || s.title || 'Liedje') + ' · Akkoord';
+  document.title = (song.title || s.title || uiText('uiShell.liedje')) + ' · Akkoord';
 
   const pages = v.querySelector<HTMLElement>('.pages')!;
   const draw = () => {
@@ -83,11 +84,11 @@ export async function shareScat(songId: number, button: HTMLButtonElement, out: 
   button.disabled = true;
   const r = await api('POST', `/api/songs/${songId}/share`, { days, ...(version ? { version } : {}) });
   button.disabled = false;
-  if (!r.ok) { toast('Link maken lukte niet.', 4000, 'shake'); return }
+  if (!r.ok) { toast(uiText('firstday.noLink'), 4000, 'shake'); return }
   const url = location.origin + r.j.path;
   const copied = await copy(url);
   out.hidden = false;
   out.innerHTML = `<a class="small" id="scatLink" href="${esc(r.j.path)}" target="_blank" rel="noopener">${esc(url)}</a>
-    <span class="small">${days ? `${days} dagen geldig` : 'Geldig tot je hem intrekt'} · ${version ? 'volgt deze versie' : 'volgt de bandversie'} · kenmerk ${esc(r.j.ref.slice(0, 4))} · intrekken onder Band → Leden → Actieve links</span>`;
-  toast(copied ? 'Link gekopieerd. Wie hem opent ziet akkoorden, geen songtekst.' : 'Kopieer de link hieronder.', 5000, 'nod');
+    <span class="small">${days ? `${days} dagen geldig` : uiText('uiShell.geldigTotJeHemIntrekt')} · ${version ? uiText('uiShell.volgtDezeVersie') : 'volgt de bandversie'} · kenmerk ${esc(r.j.ref.slice(0, 4))} ${uiText('uiShell.intrekkenOnderBandLedenActieve')}</span>`;
+  toast(copied ? uiText('uiShell.linkGekopieerdWieHemOpent') : uiText('uiShell.kopieerDeLinkHieronder'), 5000, 'nod');
 }

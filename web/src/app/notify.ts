@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Browser notifications on this device (DESIGN §10.8, band leader's decision
 // of 16 Dec 2026). Off by default and per device (localStorage, never the
 // account): Ik → Instellingen → "Meldingen op dit apparaat", with a switch
@@ -19,17 +20,17 @@ import { icon } from './icons.ts';
 import { mailColumn, saveMailKinds, onMailInfo, MAIL_DEFAULT } from './mail.ts';
 
 /** The kinds a device can switch on: [key, label, hint]. */
-export const NOTIFY_KINDS: [string, string, string][] = [
-  ['talk', 'Berichten aan jou', 'Een bericht in een gesprek met z\'n tweeën, iemand noemt je (@naam) of antwoordt op je bericht.'],
-  ['mededeling', 'Mededelingen van je band', 'Een bandlid wil dat iedereen het nu weet ("repetitie gaat niet door"). Ook als je het kanaal of de band stil hebt gezet. Hooguit één per bandlid per dag.'],
-  ['requests', 'Invalverzoeken en beschikbaarheidsvragen', 'Ook: liedjes op je leerlijst, iemand wil erbij in je band of mee naar je jam, en nieuws over het plan van je band.'],
-  ['events', 'Optreden of repetitie verplaatst of afgelast', ''],
-  ['reminders', 'Herinneringen van je band', 'Als je nog niet hebt gestemd of je beschikbaarheid nog niet hebt ingevuld.'],
-  ['wbw', 'Wie betaalde wat', 'Een uitgave met jou erin, een Betaling om te bevestigen.'],
-  ['volgen', 'Nieuw van wie je volgt', 'Een band of muzikant die je volgt brengt iets uit of gaat live. Niet tussen 23:00 en 9:00.'],
+export const NOTIFY_KINDS: [string, string, string][] = uiTable(() => ([
+  ['talk', uiText('uiIk.berichtenAanJou'), uiText('uiIk.eenBerichtInEenGesprek')],
+  ['mededeling', uiText('uiIk.mededelingenVanJeBand'), uiText('uiIk.eenBandlidWilDatIedereen')],
+  ['requests', uiText('uiIk.invalverzoekenEnBeschikbaarheidsvragen'), uiText('uiIk.ookLiedjesOpJeLeerlijst')],
+  ['events', uiText('uiIk.optredenOfRepetitieVerplaatstOf'), ''],
+  ['reminders', uiText('uiIk.herinneringenVanJeBand'), uiText('uiIk.alsJeNogNietHebt')],
+  ['wbw', uiText('ik.tabWbw'), uiText('uiIk.eenUitgaveMetJouErin')],
+  ['volgen', uiText('uiIk.nieuwVanWieJeVolgt'), uiText('uiIk.eenBandOfMuzikantDie')],
   // The server calls its admins (server/opsnotices.go): only admins see the row or get any.
-  ['beheer', 'Serverpunten (beheer)', 'Een bandaanvraag of melding wacht, er is geen of een te oude back-up, een schijf raakt vol of een machine is offline.'],
-];
+  ['beheer', uiText('uiIk.serverpuntenBeheer'), uiText('uiIk.eenBandaanvraagOfMeldingWacht')],
+]));
 /** The kinds this person can get: Serverpunten only for an admin. */
 export const shownKinds = () => NOTIFY_KINDS.filter(k => k[0] !== 'beheer' || !!app.me?.admin);
 const visible = (ks: string[]) => ks.filter(k => k !== 'beheer' || !!app.me?.admin);
@@ -118,15 +119,15 @@ export async function syncPush(resume = false) {
 /** The switch (only this tap asks the browser). */
 export async function setNotify(onNow: boolean) {
   if (onNow) {
-    if (!supported()) { toast('Deze browser kan geen meldingen tonen.', 5000, 'shake'); return }
+    if (!supported()) { toast(uiText('uiIk.dezeBrowserKanGeenMeldingen'), 5000, 'shake'); return }
     const p = permission() === 'granted' ? 'granted' : await Notification.requestPermission();
-    if (p !== 'granted') { setPref({ ...pref(), on: false }); tell(); toast('Je browser staat geen meldingen toe voor Akkoord.', 6000, 'shake'); return }
+    if (p !== 'granted') { setPref({ ...pref(), on: false }); tell(); toast(uiText('uiIk.jeBrowserStaatGeenMeldingen'), 6000, 'shake'); return }
     setPref({ ...pref(), on: true });
     primed = false; await check(); // what is in the bell now stays quiet
   } else setPref({ ...pref(), on: false });
   reopenLive();
   await syncPush(onNow);
-  toast(onNow ? 'Meldingen staan aan op dit apparaat.' : 'Meldingen staan uit op dit apparaat.', 3000, 'nod');
+  toast(onNow ? uiText('uiIk.meldingenStaanAanOpDit') : uiText('uiIk.meldingenStaanUitOpDit'), 3000, 'nod');
 }
 
 export async function setNotifyKind(kind: string, onNow: boolean) {
@@ -227,17 +228,17 @@ export function notifySummary(): string {
 /** "Op dit apparaat": the editor of its row (ik.ts puts it in Meldingen). */
 export function notifyHtml(): string {
   const p = pref(), perm = permission();
-  if (!app.me) return `<p class="small" id="ntNote">Meld je aan om meldingen te krijgen.</p>`;
-  if (!supported()) return `<p class="small" id="ntNote">Deze browser kan geen meldingen tonen.</p>`;
+  if (!app.me) return `<p class="small" id="ntNote">${uiText('uiIk.meldJeAanOmMeldingen')}</p>`;
+  if (!supported()) return `<p class="small" id="ntNote">${uiText('uiIk.dezeBrowserKanGeenMeldingen')}</p>`;
   const on = p.on && perm === 'granted';
-  const note = perm === 'denied' ? `${icon('warn')} Je browser blokkeert meldingen van Akkoord. Sta ze toe in de site-instellingen van je browser en zet dit daarna weer aan.`
-    : info && !info.push ? `${icon('lock')} <b>Uitgezet door de beheerder</b>: je krijgt alleen meldingen zolang Akkoord open is, ook op de achtergrond.`
-    : !pushable() ? `Deze browser geeft alleen meldingen zolang Akkoord open is. Op iPhone en iPad: zet Akkoord eerst op je beginscherm.`
-    : `Ook als Akkoord dicht is: de melding gaat dan versleuteld via de pushdienst van je browsermaker (Google, Mozilla of Apple), die ziet dat er iets binnenkomt maar niet wat.`;
+  const note = perm === 'denied' ? `${icon('warn')} ${uiText('uiIk.jeBrowserBlokkeertMeldingenVan')}`
+    : info && !info.push ? `${icon('lock')} <b>${uiText('uiIk.uitgezetDoorDeBeheerder')}</b>${uiText('uiIk.jeKrijgtAlleenMeldingenZolang')}`
+    : !pushable() ? `${uiText('uiIk.dezeBrowserGeeftAlleenMeldingen')}`
+    : `${uiText('uiIk.ookAlsAkkoordDichtIs')}`;
   return `<div class="ntbox" id="ntBox">
-    <label class="ntsw"><input type="checkbox" id="ntOn"${on ? ' checked' : ''}> <span><b>Meldingen van je browser</b><br><span class="small">Standaard uit; geldt alleen voor deze browser op dit apparaat.</span></span></label>
+    <label class="ntsw"><input type="checkbox" id="ntOn"${on ? ' checked' : ''}> <span><b>${uiText('uiIk.meldingenVanJeBrowser')}</b><br><span class="small">${uiText('uiIk.standaardUitGeldtAlleenVoor')}</span></span></label>
     <p class="small" id="ntNote" data-admin-off="${info && !info.push ? 1 : 0}">${note}</p>
-    <p class="small">Welke soorten komen, kies je bij <b>Wat komt waar</b>. Nooit: momentkaarten, weekoverzichten of reclame.</p></div>`;
+    <p class="small">${uiText('uiIk.welkeSoortenKomenKiesJe')} <b>${uiText('uiIk.watKomtWaar')}</b>${uiText('uiIk.nooitMomentkaartenWeekoverzichtenOfReclame')}</p></div>`;
 }
 
 // ---------- Wat komt waar: kinds × channels ----------
@@ -245,14 +246,14 @@ export function notifyHtml(): string {
 // (this device: open tab and push share one choice; e-mail per account),
 // with "Zoals standaard" on top. The bell itself always lists everything.
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every(k => b.includes(k));
-const short: Record<string, string> = { talk: 'vermeldingen', mededeling: 'mededelingen', requests: 'verzoeken', events: 'verplaatst', reminders: 'herinneringen', wbw: 'wie betaalde wat', volgen: 'volgen', beheer: 'serverpunten' };
+const short: Record<string, string> = uiTable(() => ({ talk: 'vermeldingen', mededeling: 'mededelingen', requests: 'verzoeken', events: 'verplaatst', reminders: 'herinneringen', wbw: uiText('uiIk.wieBetaaldeWat'), volgen: 'volgen', beheer: 'serverpunten' }));
 
 /** The value of the Wat komt waar row: "Dit apparaat 4 · e-mail 2". */
 export function gridSummary(): string {
   if (!app.me) return '';
   const p = pref(), m = mailColumn();
-  const dev = !supported() ? 'apparaat kan niet' : p.on && permission() === 'granted' ? `dit apparaat ${visible(p.kinds).length}` : 'dit apparaat uit';
-  const mail = !m ? '' : !m.verified ? 'e-mail: geen adres' : `e-mail ${visible(m.kinds).length}`;
+  const dev = !supported() ? uiText('uiIk.apparaatKanNiet') : p.on && permission() === 'granted' ? `${uiText('set.deviceTag')} ${visible(p.kinds).length}` : uiText('uiIk.ditApparaatUit');
+  const mail = !m ? '' : !m.verified ? uiText('uiIk.eMailGeenAdres') : `e-mail ${visible(m.kinds).length}`;
   return [dev, mail].filter(Boolean).join(' · ');
 }
 
@@ -261,21 +262,21 @@ export function notifyGridHtml(): string {
   if (!app.me) return '';
   const p = pref(), m = mailColumn();
   const devOn = supported() && p.on && permission() === 'granted';
-  const devHead = !supported() ? '<span class="small">kan niet in deze browser</span>'
-    : devOn ? '<span class="small">aan</span>'
-    : `<span class="small">uit</span> <button type="button" class="sm" data-ntgo>Aanzetten</button>`;
-  const mailHead = !m ? '' : m.verified ? `<span class="small ntaddr" title="${esc(m.address)}">${esc(m.address)}</span>` : '<a class="small" href="/ik/account#aMail">Adres toevoegen</a>';
+  const devHead = !supported() ? `<span class="small">${uiText('uiIk.kanNietInDezeBrowser')}</span>`
+    : devOn ? `<span class="small">${uiText('uiBeheer.aan')}</span>`
+    : `<span class="small">${uiText('uiShell.uit')}</span> <button type="button" class="sm" data-ntgo>${uiText('uiIk.aanzetten')}</button>`;
+  const mailHead = !m ? '' : m.verified ? `<span class="small ntaddr" title="${esc(m.address)}">${esc(m.address)}</span>` : `<a class="small" href="/ik/account#aMail">${uiText('uiIk.adresToevoegen')}</a>`;
   const std = (col: 'device' | 'mail', ok: boolean, can: boolean) => ok ? `<span class="ntstd">${icon('check')} ja</span>`
-    : `<button type="button" class="sm" data-ntstd="${col}"${can ? '' : ' disabled'} aria-label="Terug naar standaard ${col === 'device' ? 'op dit apparaat' : 'per e-mail'}">Herstel</button>`;
+    : `<button type="button" class="sm" data-ntstd="${col}"${can ? '' : ' disabled'} aria-label="${uiAttribute('uiIk.terugNaarStandaard')} ${col === 'device' ? uiText('uiIk.opDitApparaat') : 'per e-mail'}">${uiText('uiIk.herstel')}</button>`;
   const cell = (attr: string, k: string, l: string, on: boolean, can: boolean, where: string) =>
     `<td><input type="checkbox" ${attr}="${k}"${on ? ' checked' : ''}${can ? '' : ' disabled'} aria-label="${esc(l)} ${where}"></td>`;
   return `<table class="ntgrid" id="ntGrid"${devOn ? '' : ' data-devoff="1"'}>
-    <thead><tr><th scope="col" class="ntk"><span class="small">Soort</span></th><th scope="col">Dit apparaat<br>${devHead}</th>${m ? `<th scope="col">E-mail<br>${mailHead}</th>` : ''}</tr></thead>
-    <tbody><tr class="ntdef"><th scope="row" class="ntk">Zoals standaard<span class="small">Apparaat: alles behalve ${short.reminders} en ${short.volgen}.${m ? ' E-mail: verplaatst en vragen aan jou.' : ''}</span></th>
+    <thead><tr><th scope="col" class="ntk"><span class="small">${uiText('firstday.type')}</span></th><th scope="col">${uiText('set.device')}<br>${devHead}</th>${m ? `<th scope="col">E-mail<br>${mailHead}</th>` : ''}</tr></thead>
+    <tbody><tr class="ntdef"><th scope="row" class="ntk">${uiText('uiIk.zoalsStandaard')}<span class="small">${uiText('uiIk.apparaatAllesBehalve')} ${short.reminders} ${uiText('uiBeheer.en')} ${short.volgen}.${m ? ` ${uiText('uiIk.eMailVerplaatstEnVragen')}` : ''}</span></th>
       <td>${std('device', sameSet(visible(p.kinds), visible(DEVICE_DEFAULT)), supported())}</td>${m ? `<td>${std('mail', sameSet(visible(m.kinds), MAIL_DEFAULT), m.verified)}</td>` : ''}</tr>
     ${shownKinds().map(([k, l, h]) => `<tr data-ntrow="${k}"><th scope="row" class="ntk">${esc(l)}${h ? `<span class="small">${esc(h)}</span>` : ''}</th>
-      ${cell('data-ntkind', k, l, p.kinds.includes(k), supported(), 'op dit apparaat')}${m ? cell('data-mailkind', k, l, m.kinds.includes(k), m.verified, 'per e-mail') : ''}</tr>`).join('')}</tbody></table>
-    <p class="small ntfoot">${icon('bell')} De bel in Akkoord toont altijd alles. ${devOn ? '' : 'Dit apparaat staat uit: je keuzes blijven bewaard tot je het aanzet.'}</p>`;
+      ${cell('data-ntkind', k, l, p.kinds.includes(k), supported(), uiText('uiIk.opDitApparaat'))}${m ? cell('data-mailkind', k, l, m.kinds.includes(k), m.verified, 'per e-mail') : ''}</tr>`).join('')}</tbody></table>
+    <p class="small ntfoot">${icon('bell')} ${uiText('uiIk.deBelInAkkoordToont')} ${devOn ? '' : uiText('uiIk.ditApparaatStaatUitJe')}</p>`;
 }
 
 /** Draw the grid again where it is (after a change, or once mail loaded). */
@@ -321,7 +322,7 @@ export function wireNotify(root: HTMLElement, redraw: () => void, refreshDevices
     else if (t.dataset.ntkind) { await setNotifyKind(t.dataset.ntkind, t.checked); redrawStd() }
     else if (t.dataset.mailkind && t.closest('#ntGrid')) {
       const kinds = [...root.querySelectorAll<HTMLInputElement>('#ntGrid [data-mailkind]')].filter(c => c.checked).map(c => c.dataset.mailkind!);
-      toast(await saveMailKinds(kinds) ? 'Opgeslagen.' : 'Opslaan lukte niet.', 2000, 'nod');
+      toast(await saveMailKinds(kinds) ? uiText('livepub.saved') : uiText('firstday.failedSave'), 2000, 'nod');
       redrawStd();
     }
   });
@@ -338,14 +339,14 @@ export function wireNotify(root: HTMLElement, redraw: () => void, refreshDevices
     const go = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ntgo],[data-ntstd]');
     if (go) {
       if (go.hasAttribute('data-ntgo')) { go.disabled = true; await setNotify(true); redraw() }
-      else if (go.dataset.ntstd === 'device') { await resetNotifyKinds(); redrawGrid(); toast('Dit apparaat staat weer zoals standaard.', 2500, 'nod') }
+      else if (go.dataset.ntstd === 'device') { await resetNotifyKinds(); redrawGrid(); toast(uiText('uiIk.ditApparaatStaatWeerZoals'), 2500, 'nod') }
       else { if (await saveMailKinds(MAIL_DEFAULT.slice())) toast('E-mail staat weer zoals standaard.', 2500, 'nod'); redrawGrid() }
       return;
     }
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-pushdel]');
     if (!b) return;
     const r = await api('DELETE', `/api/push/devices/${b.dataset.pushdel}`);
-    toast(r.ok ? 'Verwijderd: dat apparaat krijgt geen meldingen meer als Akkoord dicht is.' : 'Lukte niet.', 4000);
+    toast(r.ok ? uiText('uiIk.verwijderdDatApparaatKrijgtGeen') : uiText('firstday.failedAction'), 4000);
     if (r.ok && b.hasAttribute('data-current')) await forgetDevice(); // this device: its switch goes off too
     refreshDevices();
   });

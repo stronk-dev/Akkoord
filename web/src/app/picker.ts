@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Chord library UI pieces, shared by the song inspector and the Grepen view:
 // grip grid (families), detail (big diagram, notes, embellishments) and the fret editor.
 
@@ -22,21 +23,21 @@ export function chooserHtml(root: number, q: string): string {
   <div class="quals">${[...new Set(QUAL.map((x: any) => x[3]))].map(cat => `<div class="qcat"><span class="small">${cat}</span>${QUAL.filter((x: any) => x[3] === cat).map((x: any) =>
     `<button data-q="${esc(x[0])}" class="${x[0] === q ? 'on' : ''}" aria-pressed="${x[0] === q}">${esc(NOTES[root] + x[1])}</button>`).join('')}</div>`).join('')}` +
     // A searched name outside the table (Cm7add4) gets its own chip.
-    (QUAL.some((x: any) => x[0] === q) ? '' : `<div class="qcat"><span class="small">Gezocht</span><button data-q="${esc(q)}" class="on" aria-pressed="true">${esc(NOTES[root] + q)}</button></div>`) + `</div>`;
+    (QUAL.some((x: any) => x[0] === q) ? '' : `<div class="qcat"><span class="small">${uiText('landing.pinWanted')}</span><button data-q="${esc(q)}" class="on" aria-pressed="true">${esc(NOTES[root] + q)}</button></div>`) + `</div>`;
 }
 
 /** Grip grid with family tabs. Returns the items; clicks come back via data-i / data-fm. */
 export function gridHtml(items: LibItem[], fam: string, selected: Grip | null, rename?: string): string {
   const fams = ['Alle', ...new Set(items.map(x => x.fam))];
   if (!fams.includes(fam)) fam = 'Alle';
-  let h = `<div class="chips fams">${fams.map(f => `<button data-fm="${esc(f)}" class="${f === fam ? 'on' : ''}" aria-pressed="${f === fam}" title="${esc(f === 'Alle' ? 'Alle grepen' : (FAM as any)[f][1])}">${esc(f === 'Alle' ? 'Alle' : (FAM as any)[f][0])} <span class="small">${f === 'Alle' ? items.length : items.filter(x => x.fam === f).length}</span></button>`).join('')}</div>`;
+  let h = `<div class="chips fams">${fams.map(f => `<button data-fm="${esc(f)}" class="${f === fam ? 'on' : ''}" aria-pressed="${f === fam}" title="${esc(f === 'Alle' ? uiText('uiShell.alleGrepen') : (FAM as any)[f][1])}">${esc(f === 'Alle' ? uiText('songs.all') : (FAM as any)[f][0])} <span class="small">${f === 'Alle' ? items.length : items.filter(x => x.fam === f).length}</span></button>`).join('')}</div>`;
   if (fam !== 'Alle') h += `<p class="small">${esc((FAM as any)[fam][1])}</p>`;
   let last = '';
   items.forEach((x, i) => {
     if (fam !== 'Alle' && x.fam !== fam) return;
     if (x.grp !== last) { h += (last ? '</div>' : '') + `<div class="grp">${esc(x.grp)}</div><div class="hs">`; last = x.grp }
     const c = rename ? { ...x.c, n: rename } : x.c;
-    const simple = x.c.dropped?.length ? `vereenvoudigd, zonder ${x.c.dropped.join(' en ')}` : '';
+    const simple = x.c.dropped?.length ? `${uiText('uiShell.vereenvoudigdZonder')} ${x.c.dropped.join(' en ')}` : '';
     h += `<button class="gb${sameShape(x.c, selected) ? ' cur' : ''}" data-i="${i}"${simple ? ` title="${esc(simple)}"` : ''} aria-label="${esc(c.n)}, ${esc(x.grp)}, ${esc(simple || x.cap)}">${dia(c, { ...look(), title: false })}<span class="cap">${esc(x.cap)}</span></button>`;
   });
   return h + (last ? '</div>' : '');
@@ -111,7 +112,7 @@ export class Detail {
         if (this.inSong()) {
           const why = this.o.song!.lock();
           if (why) { toast(why, 5000); return }
-          if (!this.on(i) && this.count() >= ORN_MAX) { toast(`Hooguit ${ORN_MAX} versieringen per akkoord: zet er eerst een uit.`, 5000); return }
+          if (!this.on(i) && this.count() >= ORN_MAX) { toast(`Hooguit ${ORN_MAX} ${uiText('uiShell.versieringenPerAkkoordZetEr')}`, 5000); return }
           this.o.song!.toggle({ s: this.emb[i].s, f: this.emb[i].f }); return;
         }
         this.pin.has(i) ? this.pin.delete(i) : this.pin.add(i);
@@ -144,39 +145,39 @@ export class Detail {
   drawDia() { const d = this.el.querySelector('.bigdia'); if (d) d.innerHTML = dia(this.g, { ...look(), title: false, ghost: this.ghosts() }) }
   draw() {
     if (this.inSong()) { this.drawSong(); return }
-    const song = this.inSong(), lock = song ? this.o.song!.lock() : '', open = this.o.open ?? { label: 'Openen als eigen greep', hint: 'Opent de greep met deze noot erbij als een greep op zich.' };
+    const song = this.inSong(), lock = song ? this.o.song!.lock() : '', open = this.o.open ?? { label: uiText('uiShell.openenAlsEigenGreep'), hint: uiText('uiShell.opentDeGreepMetDeze') };
     const n = this.emb.filter((_, i) => this.on(i)).length, stale = song ? this.o.song!.stale() : [];
     const intro = song
-      ? (lock ? `Voorgesteld in dit liedje staat aangevinkt. ${esc(lock)}`
-        : 'Vink een versiering aan om hem voor te stellen bij dit akkoord in dit liedje. De greep blijft; de extra noot staat als blauwe ring op het blad, het podium en papier.')
-      : this.o.song ? 'Aanvinken laat hem alleen hier op het diagram zien: versieringen voorstellen in een liedje kan voor gitaar.'
-      : 'Aanvinken laat hem op het diagram hierboven zien (alleen bekijken).';
+      ? (lock ? `${uiText('uiShell.voorgesteldInDitLiedjeStaat')} ${esc(lock)}`
+        : uiText('uiShell.vinkEenVersieringAanOm'))
+      : this.o.song ? uiText('uiShell.aanvinkenLaatHemAlleenHier')
+      : uiText('uiShell.aanvinkenLaatHemOpHet');
     this.el.innerHTML = `<div class="bigdia"></div><div class="nts">${notesHtml(this.g)}</div>` +
-      (this.emb.length || stale.length ? `<details class="orn"><summary>Versieringen <span class="small">(${this.emb.length}${song && n ? ` · ${n} voorgesteld` : ''})</span></summary>
+      (this.emb.length || stale.length ? `<details class="orn"><summary>${uiText('uiShell.versieringen')} <span class="small">(${this.emb.length}${song && n ? ` · ${n} voorgesteld` : ''})</span></summary>
         <p class="small">${intro}</p>
-        <button class="sm${this.all ? ' on' : ''}" data-ornall aria-pressed="${this.all}" title="Laat alle versieringen op het diagram hierboven zien. Alleen bekijken: er wordt niets opgeslagen.">Alles op diagram <span class="small">(alleen bekijken)</span></button>
-        <div class="ornl">${this.emb.map((e, i) => { const on = this.on(i); return `<div class="oi${on ? ' pin' : ''}"><button type="button" style="text-align:left;white-space:normal;flex:1" data-o="${i}" aria-pressed="${on}"${song && lock ? ' aria-disabled="true"' : ''}><b>${on ? icon('check') + ' ' : ''}${esc(e.lab)}</b>${song && on ? ' <span class="small" style="color:var(--sup)">voorgesteld in dit liedje</span>' : ''}<span class="small">${esc(e.txt)}</span></button>` +
+        <button class="sm${this.all ? ' on' : ''}" data-ornall aria-pressed="${this.all}" title="${uiAttribute('uiShell.laatAlleVersieringenOpHet')}">${uiText('uiShell.allesOpDiagram')} <span class="small">${uiText('uiShell.alleenBekijken')}</span></button>
+        <div class="ornl">${this.emb.map((e, i) => { const on = this.on(i); return `<div class="oi${on ? ' pin' : ''}"><button type="button" style="text-align:left;white-space:normal;flex:1" data-o="${i}" aria-pressed="${on}"${song && lock ? ' aria-disabled="true"' : ''}><b>${on ? icon('check') + ' ' : ''}${esc(e.lab)}</b>${song && on ? ` <span class="small" style="color:var(--sup)">${uiText('uiShell.voorgesteldInDitLiedje')}</span>` : ''}<span class="small">${esc(e.txt)}</span></button>` +
           (song && lock ? '' : `<button class="sm" data-ou="${i}" title="${esc(open.hint)}">${esc(open.label)}</button>`) + `</div>` }).join('')}</div>` +
-        (stale.length ? `<p class="small">Voorgesteld, maar past niet bij deze greep: ${stale.map(x => `<b>${esc(x)}</b>`).join(', ')}.${lock ? '' : ` ${stale.map(x => `<button class="sm" data-ornrm="${esc(staleKey(x))}">${esc(x)} weghalen</button>`).join(' ')}`}</p>` : '') +
-        `<p class="small">Blauw = versiering: een extra noot bij het akkoord, h hammer-on, p pull-off.${song && !lock ? ` ${esc(open.hint)}` : ''}</p></details>` : '');
+        (stale.length ? `<p class="small">${uiText('uiShell.voorgesteldMaarPastNietBij')} ${stale.map(x => `<b>${esc(x)}</b>`).join(', ')}.${lock ? '' : ` ${stale.map(x => `<button class="sm" data-ornrm="${esc(staleKey(x))}">${esc(x)} weghalen</button>`).join(' ')}`}</p>` : '') +
+        `<p class="small">${uiText('uiShell.blauwVersieringEenExtraNoot')}${song && !lock ? ` ${esc(open.hint)}` : ''}</p></details>` : '');
     const d = this.el.querySelector('details'); if (d && (ornOpen || n || this.all || stale.length)) d.open = true;
     this.drawDia();
   }
   /** A song panel: the chord's diagram with its versieringen beside it, always open. */
   drawSong() {
     const lock = this.o.song!.lock(), n = this.count(), stale = this.o.song!.stale(), full = n >= ORN_MAX;
-    const intro = lock ? `Aangevinkt staat bij dit akkoord in dit liedje. ${esc(lock)}`
-      : `Vink er hooguit ${ORN_MAX} aan: zo kun je met dit akkoord spelen. Het akkoord en de greep blijven; de extra noot staat blauw op het diagram, met h (hammer-on) of p (pull-off), op het blad, Podium en papier.`;
+    const intro = lock ? `${uiText('uiShell.aangevinktStaatBijDitAkkoord')} ${esc(lock)}`
+      : `Vink er hooguit ${ORN_MAX} ${uiText('uiShell.aanZoKunJeMet')}`;
     const rows = this.emb.map((e, i) => {
       const on = this.on(i), off = !!lock || (full && !on);
       return `<div class="oi${on ? ' pin' : ''}"><button type="button" style="text-align:left;white-space:normal" data-o="${i}" aria-pressed="${on}"${off ? ' aria-disabled="true"' : ''}>` +
-        `<b>${on ? icon('check') + ' ' : ''}${esc(ornTitle(e))}</b>${on ? ' <span class="small" style="color:var(--sup)">aan bij dit akkoord</span>' : ''}<span class="small">${esc(e.txt)}</span></button></div>`;
+        `<b>${on ? icon('check') + ' ' : ''}${esc(ornTitle(e))}</b>${on ? ` <span class="small" style="color:var(--sup)">${uiText('uiShell.aanBijDitAkkoord')}</span>` : ''}<span class="small">${esc(e.txt)}</span></button></div>`;
     }).join('');
     this.el.innerHTML = `<div class="ornwrap"><div class="ornbig"><div class="bigdia"></div><div class="nts">${notesHtml(this.g)}</div></div>` +
-      (this.emb.length || stale.length ? `<section class="orn" aria-label="Versieringen"><h3>Versieringen <span class="small">${n} van ${ORN_MAX} aan</span></h3>
+      (this.emb.length || stale.length ? `<section class="orn" aria-label="${uiAttribute('uiShell.versieringen')}"><h3>${uiText('uiShell.versieringen')} <span class="small">${n} ${uiText('uiBeheer.van')} ${ORN_MAX} ${uiText('uiBeheer.aan')}</span></h3>
         <p class="small">${intro}</p><div class="ornl">${rows}</div>` +
-        (full && !lock ? `<p class="small">Twee is het maximum: zet er een uit om een andere te kiezen.</p>` : '') +
-        (stale.length ? `<p class="small">Aangevinkt, maar past niet bij deze greep: ${stale.map(x => `<b>${esc(x)}</b>`).join(', ')}.${lock ? '' : ` ${stale.map(x => `<button class="sm" data-ornrm="${esc(staleKey(x))}">${esc(x)} weghalen</button>`).join(' ')}`}</p>` : '') +
+        (full && !lock ? `<p class="small">${uiText('uiShell.tweeIsHetMaximumZet')}</p>` : '') +
+        (stale.length ? `<p class="small">${uiText('uiShell.aangevinktMaarPastNietBij')} ${stale.map(x => `<b>${esc(x)}</b>`).join(', ')}.${lock ? '' : ` ${stale.map(x => `<button class="sm" data-ornrm="${esc(staleKey(x))}">${esc(x)} weghalen</button>`).join(' ')}`}</p>` : '') +
         `</section>` : '') + `</div>`;
     this.drawDia();
   }
@@ -192,13 +193,13 @@ export class FretEditor {
   onChange: (g: Grip) => void;
   constructor(el: HTMLElement, g: Grip, onChange: (g: Grip) => void) {
     this.el = el; this.ed = cpGrip(g); this.onChange = onChange;
-    el.innerHTML = `<label class="small">Naam <input class="nm" autocomplete="off" spellcheck="false"></label>
-      <div class="big" aria-label="Fretboard: tik om een vinger te zetten, sleep om te verplaatsen"></div>
+    el.innerHTML = `<label class="small">${uiText('set.name')} <input class="nm" autocomplete="off" spellcheck="false"></label>
+      <div class="big" aria-label="${uiAttribute('uiShell.fretboardTikOmEenVinger')}"></div>
       <div class="row fing"></div>
-      <div class="row"><button class="sm rootT">Grondtoon aanwijzen</button>
-        <span class="small">Startfret</span><button class="sm" data-k="bm" aria-label="Startfret omlaag">−</button><b class="bv"></b><button class="sm" data-k="bp" aria-label="Startfret omhoog">+</button>
-        <button class="sm" data-k="tm" title="Hele greep halve toon omlaag">−½</button><button class="sm" data-k="tp" title="Hele greep halve toon omhoog">+½</button><button class="sm" data-k="clr">Leeg</button></div>
-      <p class="small">Tik een vak om een vinger te zetten, nogmaals om te wissen; sleep een stip om hem te verplaatsen. Tik boven de kam voor open of gedempt.</p>`;
+      <div class="row"><button class="sm rootT">${uiText('uiShell.grondtoonAanwijzen')}</button>
+        <span class="small">${uiText('uiShell.startfret')}</span><button class="sm" data-k="bm" aria-label="${uiAttribute('uiShell.startfretOmlaag')}">−</button><b class="bv"></b><button class="sm" data-k="bp" aria-label="${uiAttribute('uiShell.startfretOmhoog')}">+</button>
+        <button class="sm" data-k="tm" title="${uiAttribute('uiShell.heleGreepHalveToonOmlaag')}">−½</button><button class="sm" data-k="tp" title="${uiAttribute('uiShell.heleGreepHalveToonOmhoog')}">+½</button><button class="sm" data-k="clr">${uiText('uiShell.leeg')}</button></div>
+      <p class="small">${uiText('uiShell.tikEenVakOmEen')}</p>`;
     const nm = el.querySelector<HTMLInputElement>('.nm')!;
     nm.value = this.ed.n;
     nm.addEventListener('input', () => { this.ed.n = nm.value; this.changed() });
@@ -271,16 +272,16 @@ export class FretEditor {
   draw() {
     this.el.querySelector('.big')!.innerHTML = dia(this.ed, { ...look(), edit: true, title: false });
     this.el.querySelector('.bv')!.textContent = String(this.ed.b);
-    this.el.querySelector('.fing')!.innerHTML = '<span class="small">Vinger</span>' + FN.map(([v, l, a]) => `<button class="sm${this.pf === v ? ' on' : ''}" data-f="${v}" aria-pressed="${this.pf === v}" aria-label="Vinger: ${a}">${l}</button>`).join('');
+    this.el.querySelector('.fing')!.innerHTML = `<span class="small">${uiText('uiShell.vinger')}</span>` + FN.map(([v, l, a]) => `<button class="sm${this.pf === v ? ' on' : ''}" data-f="${v}" aria-pressed="${this.pf === v}" aria-label="${uiAttribute('uiShell.vinger2')} ${a}">${l}</button>`).join('');
     const rt = this.el.querySelector<HTMLElement>('.rootT')!;
-    rt.classList.toggle('on', this.rootMode); rt.textContent = this.rootMode ? 'Tik nu de grondtoon…' : 'Grondtoon aanwijzen';
+    rt.classList.toggle('on', this.rootMode); rt.textContent = this.rootMode ? uiText('uiShell.tikNuDeGrondtoon') : uiText('uiShell.grondtoonAanwijzen');
   }
 }
 
 /** Small settings row used in several places: hand + dot labels. */
 export function lookControls(): string {
-  return `<div class="row"><button class="sm${!settings.lefty ? ' on' : ''}" data-hand="r">Rechtshandig</button><button class="sm${settings.lefty ? ' on' : ''}" data-hand="l">Linkshandig</button>
-    <select data-lab aria-label="In de stippen">${[['g', 'Vingers'], ['i', 'Intervallen'], ['n', 'Noten'], ['-', 'Niets']].map(([v, l]) => `<option value="${v}"${settings.lab === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`;
+  return `<div class="row"><button class="sm${!settings.lefty ? ' on' : ''}" data-hand="r">${uiText('set.rightHanded')}</button><button class="sm${settings.lefty ? ' on' : ''}" data-hand="l">${uiText('set.leftHanded')}</button>
+    <select data-lab aria-label="${uiAttribute('set.dots')}">${[['g', uiText('set.dotsFingers')], ['i', uiText('set.dotsIntervals')], ['n', uiText('set.dotsNotes')], ['-', uiText('set.dotsNone')]].map(([v, l]) => `<option value="${v}"${settings.lab === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`;
 }
 export function bindLook(el: HTMLElement) {
   el.addEventListener('click', e => { const h = (e.target as HTMLElement).closest<HTMLElement>('[data-hand]'); if (h) setSetting('lefty', h.dataset.hand === 'l') });

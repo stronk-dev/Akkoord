@@ -1,9 +1,10 @@
+import { t as uiText, uiTable } from './i18n.ts';
 // Beheer → Machines → Taken in words: the views, a run's length and its
 // attempts. Pure, so the sentences are tested.
 
 export type RunView = 'running'|'queued'|'failed'|'today';
 /** The Taken views, in the order the page shows them. */
-export const runViews:[RunView,string][] = [['running','Bezig'],['queued','Wachtend'],['failed','Mislukt'],['today','Klaar vandaag']];
+export const runViews:[RunView,string][] = uiTable(() => ([['running',uiText('uiBeheer.bezig2')],['queued','Wachtend'],['failed',uiText('uiLiedjes.mislukt')],['today',uiText('uiBeheer.klaarVandaag')]]));
 /** What kind of subject a job works on; never which one. */
 export const classLabels:Record<string,string> = { recording:'opname', photo:'foto', video:'video' };
 
@@ -25,11 +26,11 @@ export interface JobTimes { state:string; since:number; updated?:number; started
 /** How long a job has taken, which attempt it is on and when a waiting
  *  retry starts, each '' when there is nothing to say. */
 export function jobTimes(j:JobTimes, now:number) {
-  const took=j.state==='leased'&&j.started?`bezig sinds ${duration(now-j.started)}`
+  const took=j.state==='leased'&&j.started?`${uiText('uiBeheer.bezigSinds2')} ${duration(now-j.started)}`
     :j.state==='queued'?`wacht ${duration(now-(j.updated||j.since))}`
     :j.state==='done'&&j.ran_ms?`duurde ${duration(j.ran_ms)}`
     :j.state==='failed'&&j.ran_ms?`stopte na ${duration(j.ran_ms)}`:'';
   const tries=j.attempt>1?`Poging ${j.attempt}`:'';
-  const next=j.state==='queued'&&j.next&&j.next>now?`${j.attempt>0?'volgende poging':'begint'} over ${duration(j.next-now)}`:'';
+  const next=j.state==='queued'&&j.next&&j.next>now?`${j.attempt>0?uiText('uiBeheer.volgendePoging'):'begint'} ${uiText('uiBeheer.over')} ${duration(j.next-now)}`:'';
   return {took,tries,next};
 }

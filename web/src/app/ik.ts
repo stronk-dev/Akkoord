@@ -1,3 +1,4 @@
+import { localizeLabel, t as uiText } from './i18n.ts';
 // Ik: everything personal, a rail item of its own (at the bottom, apart from
 // the band's work; on a phone under Meer). One page with tabs and routes:
 //   /ik                 Overzicht      (ikoverzicht.ts: you as a person, no task list)
@@ -32,7 +33,7 @@ import { secListHtml, setSums, secPhone, type SecRow } from './seclist.ts';
 import { type Commitment } from './destinations.ts';
 import { showAccount, refreshAccount, initAccount, logout, accountRowsHtml, devicesRowsHtml } from './account.ts';
 import { syncStatus, onSync } from './prefs.ts';
-import { clearOffline, autoOn, setAuto, offlineSummary, onOfflineChange, refreshNext } from './offline.ts';
+import { clearOffline, autoOn, setAuto, offlineReady, offlineSummary, onOfflineChange, refreshNext } from './offline.ts';
 import { initInstall, installHtml, safariAdvice } from './install.ts';
 import { showAgenda, leaveCurrent, switchTo } from './bands.ts';
 import { startDeparture } from './lineup.ts';
@@ -324,7 +325,8 @@ const penLine = () => `<p class="small" id="penPlatform" data-words="pen stylus 
 /** Blad: the sheet's settings moved to the song's Opmaak panel; this row only leads there. */
 const sheetRow = () => row({ id: 'blad', label: t('set.sheetRow'), hint: t('set.sheetRowHint'), words: SHEET_WORDS,
   action: `<a class="sm btn" href="/liedjes?opmaak=scherm" data-blad>${t('set.sheetRowOpen')} ›</a>` });
-const SHEET_WORDS = 'blad podium zoom scrollen tekstgrootte dit scherm voor de band indeling opmaak letters lettergrootte grepen grepenbalk liedjeslijst diagrammen andere partijen tabs solo solonoten kolommen pagina papier a4 letter marges marge afdrukken printen map perforatie gaten ringen dubbelzijdig paginanummers';
+let SHEET_WORDS: string;
+localizeLabel(() => { SHEET_WORDS = uiText('uiIk.bladPodiumZoomScrollenTekstgrootte') });
 /** One display setting as a row: value in words, the segmented control unfolds. */
 function fieldRow([k, label, opts, hint]: Field): string {
   const local = k in device, v = k === 'bar3' ? bar3() : settings[k]; // the bar's slot: by role until chosen
@@ -341,9 +343,9 @@ function fieldRow([k, label, opts, hint]: Field): string {
  *  device's switch, the other devices, e-mail, reminders per band, tips. */
 function meldingenHtml(): string {
   const grid = notifyGridHtml();
-  return row({ id: 'soorten', label: t('set.whereRow'), value: esc(gridSummary()), open: true, words: 'meldingen soorten kanalen apparaat e-mail mail push standaard raster wat komt waar', editor: `<div id="ntGridBox" data-html="${esc(grid)}">${grid}</div>` })
-    + row({ id: 'notify', label: t('set.notifyRow'), labelId: 'ntHead', value: notifySummary(), device: true, words: 'meldingen notificaties push browser dit apparaat', editor: `<div id="ikNotify">${notifyHtml()}</div>` })
-    + '<p class="small"><a href="/ik/instellingen#devices" id="ntDevices">Meldingen op andere apparaten bekijken of uitzetten</a></p>'
+  return row({ id: 'soorten', label: t('set.whereRow'), value: esc(gridSummary()), open: true, words: uiText('uiIk.meldingenSoortenKanalenApparaatE'), editor: `<div id="ntGridBox" data-html="${esc(grid)}">${grid}</div>` })
+    + row({ id: 'notify', label: t('set.notifyRow'), labelId: 'ntHead', value: notifySummary(), device: true, words: uiText('uiIk.meldingenNotificatiesPushBrowserDit'), editor: `<div id="ikNotify">${notifyHtml()}</div>` })
+    + `<p class="small"><a href="/ik/instellingen#devices" id="ntDevices">${uiText('uiIk.meldingenOpAndereApparatenBekijken')}</a></p>`
     + '<div id="ikMailRow"></div>'
     + '<div id="ikPleinRow"></div>'
     + talkMuteRow()
@@ -357,7 +359,7 @@ function deviceHtml(): string {
   const seg = (on: boolean, yes: string, no: string, label: string) => `<div class="seg" role="group" aria-label="${label}"><button class="${on ? 'on' : ''}" data-ik="${yes}" aria-pressed="${on}">${t('common.on')}</button><button class="${on ? '' : 'on'}" data-ik="${no}" aria-pressed="${!on}">${t('common.off')}</button></div>`;
   const install = installHtml();
   return (install ? row({ id: 'install', label: t('set.install'), words: 'app beginscherm installeren homescreen', action: install }) : '')
-    + row({ id: 'offline', label: t('set.offline'), value: t(auto ? 'common.on' : 'common.off'), cls: 'fullonly ikoff', words: 'offline zonder internet bewaren cache opslag',
+    + row({ id: 'offline', label: t('set.offline'), value: t(auto ? 'common.on' : 'common.off'), cls: 'fullonly ikoff', words: uiText('uiIk.offlineZonderInternetBewarenCache'),
       editor: `${seg(auto, 'autoOn', 'autoOff', t('set.offlineLabel'))}
       <span class="small">${t('set.offlineHint')}</span>
       <p class="small ikoffst" id="ikOff" role="status">${offlineSummary()}</p>
@@ -380,7 +382,7 @@ function dangerHtml(): string {
       : tr === 'aanhang' ? [t('set.unfollow', { band: n }), t('set.unfollowHint'), t('set.unfollowGo')]
       : tr === 'wacht' ? [t('set.withdraw', { band: n }), t('set.withdrawHint'), t('set.withdrawGo')] : ['', '', ''];
     if (!label) return '';
-    return row({ id: 'leave-' + b.slug, label, danger: true, value: here ? hint : `${hint} ${t('set.leaveSwitch', { band: n })}`, words: 'vertrekken uit de band stoppen uit de aanhang intrekken overdracht',
+    return row({ id: 'leave-' + b.slug, label, danger: true, value: here ? hint : `${hint} ${t('set.leaveSwitch', { band: n })}`, words: uiText('uiIk.vertrekkenUitDeBandStoppen'),
       action: `<button class="sm" data-leave="${esc(b.slug)}">${go}</button>` });
   }).join('');
   return rows + (rows ? '<hr class="sdiv">' : '') + deleteRowHtml();
@@ -486,22 +488,22 @@ function places(): Place[] {
   const own = (title: string, g: GroupId, at: string, words: string): Place => ({ title, where: P(groupInfo(g).title), href: '/ik/instellingen#' + g, at, words });
   return [
     ...[grepen, blad, akkoorden, podium, penGroup].flatMap(x => fields(x, t('set.gWeergave'), 'weergave')),
-    { title: t('set.sheetRow'), where: [t('rail.liedjes'), 'Opmaak'].join(' → '), href: '/liedjes?opmaak=scherm', words: SHEET_WORDS },
+    { title: t('set.sheetRow'), where: [t('rail.liedjes'), uiText('uiIk.opmaak')].join(' → '), href: '/liedjes?opmaak=scherm', words: SHEET_WORDS },
     ...fields([t('set.gLuisteren'), listen[1]], t('set.gLuisteren'), 'luisteren').map(p => ({ ...p, where: P(t('set.gLuisteren')) })),
     own(t('lang.h'), 'weergave', '#langField', 'taal language vertaling'),
-    own(t('set.whereRow'), 'meldingen', '[data-row=soorten]', 'wat komt waar meldingen soorten e-mail apparaat standaard'),
-    own(t('set.notifyRow'), 'meldingen', '[data-row=notify]', 'meldingen op dit apparaat notificaties push browser'),
+    own(t('set.whereRow'), 'meldingen', '[data-row=soorten]', uiText('uiIk.watKomtWaarMeldingenSoorten')),
+    own(t('set.notifyRow'), 'meldingen', '[data-row=notify]', uiText('uiIk.meldingenOpDitApparaatNotificaties')),
     own(t('account.devicesH'), 'apparaten', '[data-row=devices]', 'pushdienst apparaten meldingen'),
-    own('Bandgesprekken stil', 'meldingen', '[data-row=talkmute]', 'stil dempen mute kanaal band gesprekken vermeldingen mededelingen'),
-    own(t('set.remindersRow'), 'meldingen', '[data-row=reminders]', 'herinneringen herinneren stemmen beschikbaarheid'),
-    own('Rust en weekoverzicht', 'meldingen', '[data-row=pleinrust]', 'pleinen rust stille uren weekoverzicht uit je pleinen'),
-    own(t('set.signinRow'), 'account', '#signinH', 'passkey wachtwoord gebruikersnaam inloggen'),
-    own(t('set.linkRow'), 'account', '[data-row=link]', 'koppelen koppelcode twee accounts'),
-    own(pairRow.label(), pairRow.group, `[data-row=${pairRow.id}]`, 'ander apparaat inloggen koppelen goedkeuren'),
+    own(uiText('uiIk.bandgesprekkenStil'), 'meldingen', '[data-row=talkmute]', uiText('uiIk.stilDempenMuteKanaalBand')),
+    own(t('set.remindersRow'), 'meldingen', '[data-row=reminders]', uiText('uiIk.herinneringenHerinnerenStemmenBeschikbaarheid')),
+    own(uiText('uiIk.rustEnWeekoverzicht'), 'meldingen', '[data-row=pleinrust]', uiText('uiIk.pleinenRustStilleUrenWeekoverzicht')),
+    own(t('set.signinRow'), 'account', '#signinH', uiText('uiIk.passkeyWachtwoordGebruikersnaamInloggen')),
+    own(t('set.linkRow'), 'account', '[data-row=link]', uiText('uiIk.koppelenKoppelcodeTweeAccounts')),
+    own(pairRow.label(), pairRow.group, `[data-row=${pairRow.id}]`, uiText('uiIk.anderApparaatInloggenKoppelenGoedkeuren')),
     own(t('set.test'), 'dit-apparaat', '[data-ik=pedal]', 'pedaal pedal testen'),
-    own('Mijn gegevens downloaden', 'gegevens', '#aExport', 'download export zip gegevens'),
-    own('Account verwijderen', 'ingrijpend', '#aDelete', 'account verwijderen opzeggen'),
-    own(t('set.gIngrijpend'), 'ingrijpend', '#ikDanger', 'vertrekken uit de band uit de aanhang intrekken'),
+    own(uiText('uiIk.mijnGegevensDownloaden'), 'gegevens', '#aExport', 'download export zip gegevens'),
+    own(uiText('uiBeheer.accountVerwijderen'), 'ingrijpend', '#aDelete', uiText('uiIk.accountVerwijderenOpzeggen')),
+    own(t('set.gIngrijpend'), 'ingrijpend', '#ikDanger', uiText('uiIk.vertrekkenUitDeBandUit')),
   ];
 }
 
@@ -585,7 +587,7 @@ export function initIk() {
       a.disabled = true;
       await refreshNext();
       a.disabled = false;
-      if (autoOn() && offlineSummary().includes('Klaar voor offline')) toast(t('set.offlineReady'), 5000, 'nod');
+      if (autoOn() && offlineReady()) toast(t('set.offlineReady'), 5000, 'nod');
     }
     if (a?.dataset.ik === 'widths') {
       const w = load<Record<string, number>>('akkoord.widths', {});

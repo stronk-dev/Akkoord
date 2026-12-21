@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Signing in without this device (DESIGN §6.3), the signed-in side:
 //   - Ik → Account: passkeys (add, list, remove) and a username + password;
 //   - re-auth before a credential change (a passkey, the current password or
@@ -43,39 +44,39 @@ export async function serverPasskeys() {
 // ---------- re-auth ----------
 
 /** Ask the person to prove it is them (passkey, password or phrase). True when done. */
-export async function reauth(acc?: Acc, why = 'Inloggegevens wijzigen mag alleen kort na het inloggen.'): Promise<boolean> {
+export async function reauth(acc?: Acc, why = uiText('uiIk.inloggegevensWijzigenMagAlleenKort')): Promise<boolean> {
   if (!acc) { const r = await api<Acc>('GET', '/api/account'); if (!r.ok) return false; acc = r.j }
   const pk = acc.passkeys.length > 0 && await serverPasskeys();
   const back = document.activeElement as HTMLElement | null;
   return new Promise(resolve => {
     const { dialog: d, show: showForm } = formDialog('ask'), id = 'dlg' + uid();
     d.className = 'dlg'; d.id = 'reauthDlg'; d.setAttribute('aria-labelledby', id);
-    d.innerHTML = `<form method="dialog"><h2 id="${id}">${icon('lock')}<span>Bevestig dat jij het bent</span></h2>
-      <p class="small">${esc(why)} Bevestig met ${[pk && 'een passkey', acc!.password && 'je wachtwoord', 'je herstelcode'].filter(Boolean).join(' of ')}.</p>
-      ${pk ? `<button type="button" class="pri" data-r="pk">${icon('key')} Met passkey bevestigen</button>` : ''}
-      ${acc!.password ? `<label class="dlgf"><span>Huidig wachtwoord</span><input name="pw" type="password" autocomplete="current-password" maxlength="256"></label>` : ''}
-      <details${acc!.password ? '' : ' open'}><summary class="small">Met herstelcode</summary><label class="dlgf"><span>Je 12 woorden</span><input name="ph" type="password" autocomplete="off" maxlength="256"></label>
-        <p class="small">De code blijft geldig: bevestigen gebruikt hem niet op.</p></details>
+    d.innerHTML = `<form method="dialog"><h2 id="${id}">${icon('lock')}<span>${uiText('uiIk.bevestigDatJijHetBent')}</span></h2>
+      <p class="small">${esc(why)} ${uiText('uiIk.bevestigMet')} ${[pk && uiText('uiIk.eenPasskey'), acc!.password && uiText('uiIk.jeWachtwoord'), uiText('uiIk.jeHerstelcode')].filter(Boolean).join(' of ')}.</p>
+      ${pk ? `<button type="button" class="pri" data-r="pk">${icon('key')} ${uiText('uiIk.metPasskeyBevestigen')}</button>` : ''}
+      ${acc!.password ? `<label class="dlgf"><span>${uiText('uiIk.huidigWachtwoord')}</span><input name="pw" type="password" autocomplete="current-password" maxlength="256"></label>` : ''}
+      <details${acc!.password ? '' : ' open'}><summary class="small">${uiText('uiIk.metHerstelcode')}</summary><label class="dlgf"><span>${uiText('uiIk.je12Woorden')}</span><input name="ph" type="password" autocomplete="off" maxlength="256"></label>
+        <p class="small">${uiText('uiIk.deCodeBlijftGeldigBevestigen')}</p></details>
       <p class="small" role="alert" data-r="msg"></p>
-      <div class="dlga"><button type="button" value="" data-r="no">Annuleren</button><button class="pri" value="ok">Bevestigen</button></div></form>`;
+      <div class="dlga"><button type="button" value="" data-r="no">${uiText('firstsub.cancel')}</button><button class="pri" value="ok">${uiText('agenda.confirm')}</button></div></form>`;
     document.body.append(d);
     let done = false;
     const end = (v: boolean) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }); resolve(v) };
     const msg = (t: string) => { d.querySelector<HTMLElement>('[data-r=msg]')!.textContent = t };
     const answer = (r: ApiRes<unknown>) => {
       if (r.ok) { end(true); return }
-      msg(r.status === 429 ? 'Te veel pogingen. Wacht even.' : 'Dat klopt niet. Probeer het opnieuw.');
+      msg(r.status === 429 ? uiText('uiShell.teVeelPogingenWachtEven') : uiText('uiIk.datKloptNietProbeerHet'));
     };
     d.querySelector<HTMLButtonElement>('[data-r=no]')!.onclick = () => end(false);
     d.querySelector<HTMLButtonElement>('[data-r=pk]')?.addEventListener('click', async () => {
       const o = await api('POST', '/api/account/reauth/options');
-      if (!o.ok) { msg('Passkey bevestigen lukt nu niet.'); return }
-      try { answer(await api('POST', '/api/account/reauth/passkey', await getAssertion(o.j))) } catch { msg('Geen passkey gebruikt.') }
+      if (!o.ok) { msg(uiText('uiIk.passkeyBevestigenLuktNuNiet')); return }
+      try { answer(await api('POST', '/api/account/reauth/passkey', await getAssertion(o.j))) } catch { msg(uiText('uiShell.geenPasskeyGebruikt')) }
     });
     d.querySelector('form')!.onsubmit = async e => {
       e.preventDefault();
       const f = d.querySelector('form')!, pw = (f.elements.namedItem('pw') as HTMLInputElement | null)?.value ?? '', ph = (f.elements.namedItem('ph') as HTMLInputElement).value;
-      if (!pw && !ph) { msg(acc!.password ? 'Vul je wachtwoord in.' : 'Vul je herstelcode in.'); return }
+      if (!pw && !ph) { msg(acc!.password ? uiText('uiIk.vulJeWachtwoordIn') : uiText('uiIk.vulJeHerstelcodeIn')); return }
       answer(await api('POST', '/api/account/reauth', pw ? { password: pw } : { phrase: ph }));
     };
     d.onclose = () => end(false);
@@ -118,21 +119,21 @@ export async function drawSignin(a: Acc) {
   const box = document.getElementById('aSignin'); // after the await: the page may have been redrawn
   if (!box) return;
   const keys = a.passkeys.map(p => `<div class="grant" data-pk="${p.id}"><div><b>${icon('key')} ${esc(p.name || 'Passkey')}</b>
-      <span class="small">Toegevoegd ${day(p.created)}${p.synced ? ' · gesynchroniseerd, ook op je nieuwe telefoon' : ' · alleen op dit apparaat'} · ${p.last_used ? 'laatst gebruikt ' + esc(when(p.last_used)) : 'nog niet gebruikt'}</span></div>
-      <button class="sm" data-pkrm="${p.id}" aria-label="Passkey ${esc(p.name)} verwijderen">Verwijderen</button></div>`).join('');
+      <span class="small">${uiText('uiIk.toegevoegd')} ${day(p.created)}${p.synced ? ` ${uiText('uiIk.gesynchroniseerdOokOpJeNieuwe')}` : ` ${uiText('uiIk.alleenOpDitApparaat')}`} · ${p.last_used ? 'laatst gebruikt ' + esc(when(p.last_used)) : uiText('uiIk.nogNietGebruikt')}</span></div>
+      <button class="sm" data-pkrm="${p.id}" aria-label="${uiAttribute('uiShell.passkey')} ${esc(p.name)} ${uiAttribute('uiIk.verwijderen')}">${uiText('firstday.delete')}</button></div>`).join('');
   const html = `<p class="small" id="accountRecoveryGuide">${esc(recoveryGuide(true))}</p>
-    <div class="accountBox" id="pkBox"><b>Passkeys</b>
-      <span class="small">${pk ? 'Een passkey bewaart je apparaat of wachtwoordmanager; inloggen gaat met je vingerafdruk, gezicht of pincode. Voeg er alleen een toe op een apparaat dat van jou is.' : 'Deze browser of server kan (nog) geen passkeys.'}</span>
-      <div id="pkList">${keys || '<span class="small">Nog geen passkey.</span>'}</div>
-      ${pk ? `<div class="row"><button data-b="pkAdd"${a.passkeys.length ? '' : ' class="pri"'}>${icon('plus')} Passkey toevoegen</button></div>` : ''}</div>
-    <form class="accountBox" id="pwForm" autocomplete="on"><b>Gebruikersnaam en wachtwoord</b>
-      <span class="small">${a.password ? `Ingesteld als <b>${esc(a.username ?? '')}</b> sinds ${day(a.password)}.` : 'Nog niet ingesteld. Een gebruikersnaam is uniek op deze server; hoofdletters tellen niet.'}</span>
+    <div class="accountBox" id="pkBox"><b>${uiText('uiIk.passkeys')}</b>
+      <span class="small">${pk ? uiText('uiIk.eenPasskeyBewaartJeApparaat') : uiText('uiIk.dezeBrowserOfServerKan')}</span>
+      <div id="pkList">${keys || `<span class="small">${uiText('uiIk.nogGeenPasskey')}</span>`}</div>
+      ${pk ? `<div class="row"><button data-b="pkAdd"${a.passkeys.length ? '' : ' class="pri"'}>${icon('plus')} ${uiText('uiIk.passkeyToevoegen')}</button></div>` : ''}</div>
+    <form class="accountBox" id="pwForm" autocomplete="on"><b>${uiText('uiShell.gebruikersnaamEnWachtwoord')}</b>
+      <span class="small">${a.password ? `${uiText('uiIk.ingesteldAls')} <b>${esc(a.username ?? '')}</b> sinds ${day(a.password)}.` : uiText('uiIk.nogNietIngesteldEenGebruikersnaam')}</span>
       <div class="field-pair">
-        <div class="field"><label for="pwUser">Gebruikersnaam</label><input id="pwUser" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="32" value="${esc(a.username ?? '')}" required></div>
-        <div class="field"><label for="pwNew">${a.password ? 'Nieuw wachtwoord' : 'Wachtwoord'}</label><input id="pwNew" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="256" required></div>
+        <div class="field"><label for="pwUser">${uiText('login.username')}</label><input id="pwUser" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="32" value="${esc(a.username ?? '')}" required></div>
+        <div class="field"><label for="pwNew">${a.password ? uiText('uiIk.nieuwWachtwoord') : uiText('login.password')}</label><input id="pwNew" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="256" required></div>
       </div>
-      <span class="small">Minstens 10 tekens. ${methods?.mail_recovery ? '' : esc(t('account.noMailRecovery'))}</span>
-      <div class="row"><button class="pri">${a.password ? 'Wachtwoord wijzigen' : 'Opslaan'}</button>${a.password ? '<button type="button" data-b="pwRm">Verwijderen</button>' : ''}</div>
+      <span class="small">${uiText('uiIk.minstens10Tekens')} ${methods?.mail_recovery ? '' : esc(t('account.noMailRecovery'))}</span>
+      <div class="row"><button class="pri">${a.password ? uiText('uiIk.wachtwoordWijzigen') : uiText('firstday.save')}</button>${a.password ? `<button type="button" data-b="pwRm">${uiText('firstday.delete')}</button>` : ''}</div>
       <span role="alert" id="pwMsg" class="small"></span></form>
     <div id="secList"></div>`;
   if (box.dataset.html !== html && !box.contains(document.activeElement)) { box.dataset.html = html; box.innerHTML = html }
@@ -150,13 +151,13 @@ export async function makePasskey(a?: Acc): Promise<Acc | null> {
   if (!a) { const r = await api<Acc>('GET', '/api/account'); if (!r.ok) return null; a = r.j }
   const o = await changing(a, () => api('POST', '/api/passkeys/options'));
   if (!o) return null;
-  if (o.status === 409 && (o.j as any)?.recovering) { toast('Er loopt een terugzetcode voor dit account: tot die klaar of gestopt is, kun je geen inlogmanier toevoegen.', 8000, 'shake'); return null }
-  if (!o.ok) { toast('Passkey toevoegen lukt nu niet.', 5000, 'shake'); return null }
+  if (o.status === 409 && (o.j as any)?.recovering) { toast(uiText('uiIk.erLooptEenTerugzetcodeVoor'), 8000, 'shake'); return null }
+  if (!o.ok) { toast(uiText('uiIk.passkeyToevoegenLuktNuNiet'), 5000, 'shake'); return null }
   let made;
-  try { made = await createPasskey(o.j) } catch { toast('Geen passkey gemaakt.'); return null }
+  try { made = await createPasskey(o.j) } catch { toast(uiText('uiIk.geenPasskeyGemaakt')); return null }
   const r = await api<Acc>('POST', '/api/passkeys', { name: deviceName(), ...made });
-  if (r.status === 409) { toast('Deze passkey staat er al.'); return null }
-  if (!r.ok) { toast('De passkey is niet geaccepteerd.', 5000, 'shake'); return null }
+  if (r.status === 409) { toast(uiText('uiIk.dezePasskeyStaatErAl')); return null }
+  if (!r.ok) { toast(uiText('uiIk.dePasskeyIsNietGeaccepteerd'), 5000, 'shake'); return null }
   return r.j;
 }
 
@@ -166,7 +167,7 @@ async function addPasskey(b: HTMLButtonElement) {
   try {
     const r = await makePasskey(acc);
     if (!r) return;
-    toast('Passkey toegevoegd. Je andere apparaten krijgen een melding.', 5000, 'nod');
+    toast(uiText('uiIk.passkeyToegevoegdJeAndereApparaten'), 5000, 'nod');
     acc = r; refresh();
   } finally { b.disabled = false }
 }
@@ -175,7 +176,7 @@ async function removePasskey(id: number) {
   if (!acc) return;
   const r = await changing(acc, () => api<Acc>('DELETE', '/api/passkeys/' + id));
   if (!r) return;
-  toast(r.ok ? 'Passkey verwijderd.' : 'Verwijderen lukte niet.', 4000, r.ok ? 'nod' : 'shake');
+  toast(r.ok ? uiText('uiIk.passkeyVerwijderd') : uiText('uiIk.verwijderenLukteNiet'), 4000, r.ok ? 'nod' : 'shake');
   refresh();
 }
 
@@ -183,18 +184,18 @@ async function savePassword(f: HTMLFormElement) {
   if (!acc) return;
   const user = $<HTMLInputElement>('pwUser').value.trim(), pw = $<HTMLInputElement>('pwNew').value;
   const msg = (t: string) => { $('pwMsg').textContent = t };
-  if (pw.length < 10) { msg('Kies een wachtwoord van minstens 10 tekens.'); return }
+  if (pw.length < 10) { msg(uiText('uiIk.kiesEenWachtwoordVanMinstens')); return }
   const had = !!acc.password;
   const r = await changing(acc, () => api<any>('PUT', '/api/account/password', { username: user, password: pw }));
   if (!r) return;
-  if (r.status === 409 && r.j?.recovering) { msg('Er loopt een terugzetcode voor dit account: tot die klaar of gestopt is, kun je geen inlogmanier toevoegen.'); return }
+  if (r.status === 409 && r.j?.recovering) { msg(uiText('uiIk.erLooptEenTerugzetcodeVoor')); return }
   if (!r.ok) {
-    msg(r.j?.taken ? 'Die gebruikersnaam is al in gebruik.' : r.j?.username ? 'Een gebruikersnaam heeft 3 tot 32 letters, cijfers, punt, streep of liggend streepje.'
-      : r.j?.password ? 'Kies een wachtwoord van minstens 10 tekens, dat niet je gebruikersnaam is.' : 'Opslaan lukte niet.');
+    msg(r.j?.taken ? uiText('uiIk.dieGebruikersnaamIsAlIn') : r.j?.username ? uiText('uiIk.eenGebruikersnaamHeeft3Tot')
+      : r.j?.password ? uiText('uiIk.kiesEenWachtwoordVanMinstens2') : uiText('firstday.failedSave'));
     return;
   }
   f.reset();
-  toast(had ? 'Wachtwoord gewijzigd.' : 'Gebruikersnaam en wachtwoord ingesteld. Je kunt nu overal inloggen.', 5000, 'nod');
+  toast(had ? uiText('uiIk.wachtwoordGewijzigd') : uiText('uiIk.gebruikersnaamEnWachtwoordIngesteldJe'), 5000, 'nod');
   refresh();
 }
 
@@ -202,7 +203,7 @@ async function removePassword() {
   if (!acc) return;
   const r = await changing(acc, () => api('DELETE', '/api/account/password'));
   if (!r) return;
-  toast(r.ok ? 'Gebruikersnaam en wachtwoord verwijderd.' : 'Verwijderen lukte niet.');
+  toast(r.ok ? uiText('uiIk.gebruikersnaamEnWachtwoordVerwijderd') : uiText('uiIk.verwijderenLukteNiet'));
   refresh();
 }
 
@@ -211,8 +212,8 @@ export function signinClick(b: HTMLButtonElement): boolean {
   if (b.dataset.b === 'pkAdd') { addPasskey(b); return true }
   if (b.dataset.pkrm) {
     if (b.dataset.armed) { delete b.dataset.armed; removePasskey(+b.dataset.pkrm); return true }
-    b.dataset.armed = '1'; b.textContent = 'Echt verwijderen?';
-    setTimeout(() => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = 'Verwijderen' } }, 4000);
+    b.dataset.armed = '1'; b.textContent = uiText('setlist.really');
+    setTimeout(() => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = uiText('firstday.delete') } }, 4000);
     return true;
   }
   if (b.dataset.b === 'pwRm') { removePassword(); return true }
@@ -232,61 +233,61 @@ let alerts: Alert[] = [];
 const hidden = new Set<number>();
 
 function alertText(a: Alert): string {
-  const r = a.reclaim, who = esc(r?.member_name ?? ''), band = esc(r?.band ?? 'de band'), due = r?.due ? esc(when(r.due)) : '';
+  const r = a.reclaim, who = esc(r?.member_name ?? ''), band = esc(r?.band ?? uiText('firstday.theBand')), due = r?.due ? esc(when(r.due)) : '';
   switch (a.kind) {
-    case 'passkey_added': return `Er is een passkey toegevoegd aan je account: “${esc(a.detail)}”. Was jij dit niet? Verwijder hem onder Ik → Instellingen → Account en log onbekende apparaten uit.`;
-    case 'passkey_removed': return `Er is een passkey van je account verwijderd: “${esc(a.detail)}”.`;
-    case 'password_set': return `Er is een gebruikersnaam en wachtwoord ingesteld voor je account (${esc(a.detail)}).`;
-    case 'password_changed': return 'Het wachtwoord van je account is gewijzigd.';
-    case 'password_removed': return 'De gebruikersnaam en het wachtwoord van je account zijn verwijderd.';
-    case 'accounts_linked': return `Een ander account is met dit account samengevoegd (${esc(a.detail === 'herstelcode' ? 'met de 12 woorden' : a.detail === 'beheer' ? 'door de beheerder' : 'met een koppelcode')}). Alles van beide staat nu hier. Was jij dit niet? Log onbekende apparaten uit onder Ik → Instellingen → Apparaten.`;
+    case 'passkey_added': return `${uiText('uiIk.erIsEenPasskeyToegevoegd')}${esc(a.detail)}${uiText('uiIk.wasJijDitNietVerwijder')}`;
+    case 'passkey_removed': return `${uiText('uiIk.erIsEenPasskeyVan')}${esc(a.detail)}”.`;
+    case 'password_set': return `${uiText('uiIk.erIsEenGebruikersnaamEn')}${esc(a.detail)}).`;
+    case 'password_changed': return uiText('uiIk.hetWachtwoordVanJeAccount');
+    case 'password_removed': return uiText('uiIk.deGebruikersnaamEnHetWachtwoord');
+    case 'accounts_linked': return `${uiText('uiIk.eenAnderAccountIsMet')}${esc(a.detail === 'herstelcode' ? 'met de 12 woorden' : a.detail === 'beheer' ? uiText('uiIk.doorDeBeheerder') : uiText('uiIk.metEenKoppelcode'))}${uiText('uiIk.allesVanBeideStaatNu')}`;
     case 'reclaim_target': return r?.state === 'waiting'
-      ? `Leden van <b>${band}</b> zetten jouw plek in de band (${who}) over naar een nieuw account, omdat je je toegang kwijt zou zijn. Dat gebeurt ${due}. Alleen ${band} gaat mee; je andere bands, persoonlijke collecties, instellingen, herstelcode, passkeys en wachtwoord blijven van dit account.`
-      : `Het overzetten van jouw plek in ${band} ${r?.state === 'done' ? 'is gebeurd' : 'is gestopt'}.`;
+      ? `${uiText('uiBand.ledenVan')} <b>${band}</b> ${uiText('uiIk.zettenJouwPlekInDe')}${who}${uiText('uiIk.overNaarEenNieuwAccount')} ${due}${uiText('uiOpnames.alleen2')} ${band} ${uiText('uiIk.gaatMeeJeAndereBands')}`
+      : `${uiText('uiIk.hetOverzettenVanJouwPlek')} ${band} ${r?.state === 'done' ? 'is gebeurd' : 'is gestopt'}.`;
     case 'reclaim_peer': return r?.state === 'waiting'
-      ? `In een andere band wordt de plek van <b>${who}</b> overgezet naar een nieuw account (${due}), omdat ${who} de toegang kwijt zou zijn. Klopt dat niet, stop het dan. Jullie band verandert er niet door.`
-      : `Het overzetten van ${who} in een andere band ${r?.state === 'done' ? 'is gebeurd' : 'is gestopt'}.`;
+      ? `${uiText('uiIk.inEenAndereBandWordt')} <b>${who}</b> ${uiText('uiIk.overgezetNaarEenNieuwAccount')}${due}), omdat ${who} ${uiText('uiIk.deToegangKwijtZouZijn')}`
+      : `${uiText('uiIk.hetOverzettenVan')} ${who} ${uiText('uiIk.inEenAndereBand')} ${r?.state === 'done' ? 'is gebeurd' : 'is gestopt'}.`;
     case 'reclaim_ask': return r?.asked
-      ? `${who} vraagt de plek in <b>${band}</b> terug, vanaf het account waar een andere band de plek van ${who} al naartoe zette. Klopt dat? Keur het goed in Band → Leden; daarna wacht het 72 uur.`
-      : `${esc(r?.started_by ?? 'Een lid')} wil ${who} terugkoppelen aan een nieuw account. Kijk in Band → Leden.`;
-    case 'reclaim_wait': return `${who} heeft de terugkoppelcode gebruikt. ${due ? 'Op ' + due + ' gaat de plek over.' : ''}`;
-    case 'reclaim_new': return `Je hebt de terugkoppelcode gebruikt. ${due ? 'Op ' + due + ' ' : 'Na 72 uur '}krijg je je plek in <b>${band}</b> terug als ${who}.`;
-    case 'reclaim_done': return r?.side === 'old' ? `Je plek in <b>${band}</b> (${who}) is overgezet naar een nieuw account. Je andere bands en de rest van je account blijven hier.`
-      : r?.side === 'new' ? `Welkom terug in <b>${band}</b> als ${who}. Zat je oude account ook in andere bands? Elke band beslist zelf: vraag je plek terug op de pagina Band.` : `${who} is overgezet naar een nieuw account.`;
-    case 'recover_admin': return `${esc(a.detail)} Je ziet het onder Beheer → Accounts → Terugzetcodes en kunt het daar stoppen.`;
+      ? `${who} vraagt de plek in <b>${band}</b> ${uiText('uiIk.terugVanafHetAccountWaar')} ${who} ${uiText('uiIk.alNaartoeZetteKloptDat')}`
+      : `${esc(r?.started_by ?? uiText('uiAgenda.eenLid'))} wil ${who} ${uiText('uiIk.terugkoppelenAanEenNieuwAccount')}`;
+    case 'reclaim_wait': return `${who} ${uiText('uiIk.heeftDeTerugkoppelcodeGebruikt')} ${due ? 'Op ' + due + ` ${uiText('uiIk.gaatDePlekOver')}` : ''}`;
+    case 'reclaim_new': return `${uiText('uiIk.jeHebtDeTerugkoppelcodeGebruikt')} ${due ? 'Op ' + due + ' ' : 'Na 72 uur '}${uiText('uiIk.krijgJeJePlekIn')} <b>${band}</b> ${uiText('uiIk.terugAls')} ${who}.`;
+    case 'reclaim_done': return r?.side === 'old' ? `${uiText('uiIk.jePlekIn')} <b>${band}</b> (${who}${uiText('uiIk.isOvergezetNaarEenNieuw')}`
+      : r?.side === 'new' ? `${uiText('uiIk.welkomTerugIn')} <b>${band}</b> ${uiText('uiIk.als')} ${who}${uiText('uiIk.zatJeOudeAccountOok')}` : `${who} ${uiText('uiIk.isOvergezetNaarEenNieuw2')}`;
+    case 'recover_admin': return `${esc(a.detail)} ${uiText('uiIk.jeZietHetOnderBeheer')}`;
     case 'recover_target': { const x = a.recovery; return x?.state === 'waiting'
-      ? `Iemand heeft een <b>terugzetcode van de beheerder</b> gebruikt voor dit account. ${x.due ? 'Op ' + esc(when(x.due)) : 'Na 72 uur'} wordt dat nieuwe account met dit account samengevoegd en worden alle apparaten, passkeys, het wachtwoord en de herstelcode van dit account gewist. ${x.credential ? 'Was jij dit niet? Stop het: je bevestigt met je passkey, wachtwoord of herstelcode.' : 'Dit account heeft geen passkey, wachtwoord of herstelcode om het mee te stoppen: neem contact op met de beheerder als jij dit niet was.'}`
-      : `De terugzetcode voor dit account ${x?.state === 'done' ? 'is gebruikt: het account is teruggezet' : 'is gestopt'}.` }
-    case 'recover_new': { const x = a.recovery; return `Je hebt de terugzetcode gebruikt. ${x?.due ? 'Op ' + esc(when(x.due)) : 'Na 72 uur'} krijg je je account${x?.account_name ? ' (' + esc(x.account_name) + ')' : ''} terug, met al je bands. Het oude account krijgt een melding en kan het alleen stoppen met een passkey, wachtwoord of herstelcode.` }
-    case 'recover_done': return 'Je account is teruggezet. De oude apparaten zijn uitgelogd en de oude passkeys, het wachtwoord en de herstelcode werken niet meer. Zorg nu voor een tweede manier om in te loggen.';
-    case 'recover_stopped': return `De terugzetcode is gestopt${a.recovery?.ended_how === 'admin' ? ' door de beheerder' : a.recovery?.ended_how === 'old_account' ? ' vanaf het account zelf' : ''}.`;
-    case 'second_way_gig': return `Morgen speel je met <b>${esc(a.detail || 'je band')}</b>. Raak je je telefoon kwijt, kom je er dan nog in? Regel nu een tweede manier: een passkey die meegaat naar je nieuwe telefoon, je e-mailadres of je herstelcode.`;
-    case 'admin_granted': return `Je account is nu <b>beheerder van deze server</b> (door ${esc(a.detail)}). Was jij dit niet? Vraag een andere beheerder het in te trekken en log onbekende apparaten uit.`;
-    case 'admin_revoked': return `Je account is geen beheerder van deze server meer (door ${esc(a.detail)}).`;
-    case 'admin_changed': return `Beheer van deze server: ${esc(a.detail)}.`;
+      ? `${uiText('uiIk.iemandHeeftEen')} <b>${uiText('uiIk.terugzetcodeVanDeBeheerder')}</b> ${uiText('uiIk.gebruiktVoorDitAccount')} ${x.due ? 'Op ' + esc(when(x.due)) : uiText('uiIk.na72Uur')} ${uiText('uiIk.wordtDatNieuweAccountMet')} ${x.credential ? uiText('uiIk.wasJijDitNietStop') : uiText('uiIk.ditAccountHeeftGeenPasskey')}`
+      : `${uiText('uiIk.deTerugzetcodeVoorDitAccount')} ${x?.state === 'done' ? uiText('uiIk.isGebruiktHetAccountIs') : 'is gestopt'}.` }
+    case 'recover_new': { const x = a.recovery; return `${uiText('uiIk.jeHebtDeTerugzetcodeGebruikt')} ${x?.due ? 'Op ' + esc(when(x.due)) : 'Na 72 uur'} ${uiText('uiIk.krijgJeJeAccount')}${x?.account_name ? ' (' + esc(x.account_name) + ')' : ''} ${uiText('uiIk.terugMetAlJeBands')}` }
+    case 'recover_done': return uiText('uiIk.jeAccountIsTeruggezetDe');
+    case 'recover_stopped': return `${uiText('uiIk.deTerugzetcodeIsGestopt')}${a.recovery?.ended_how === 'admin' ? ` ${uiText('uiIk.doorDeBeheerder')}` : a.recovery?.ended_how === 'old_account' ? ` ${uiText('uiIk.vanafHetAccountZelf')}` : ''}.`;
+    case 'second_way_gig': return `${uiText('uiIk.morgenSpeelJeMet')} <b>${esc(a.detail || uiText('login.yourBand'))}</b>${uiText('uiIk.raakJeJeTelefoonKwijt')}`;
+    case 'admin_granted': return `${uiText('uiIk.jeAccountIsNu')} <b>${uiText('uiIk.beheerderVanDezeServer')}</b> ${uiText('uiIk.door')} ${esc(a.detail)}${uiText('uiIk.wasJijDitNietVraag')}`;
+    case 'admin_revoked': return `${uiText('uiIk.jeAccountIsGeenBeheerder')} ${esc(a.detail)}).`;
+    case 'admin_changed': return `${uiText('uiIk.beheerVanDezeServer')} ${esc(a.detail)}.`;
     case 'contact_request': return t('chatlabels.contact', {name:`<b>${esc(a.detail)}</b>`});
     case 'mod_action': return esc(a.detail);
     case 'server_shutdown': return esc(a.detail); // the server stops: the reminders to download (shutdown.go)
-    case 'mail_added': return `Er is een e-mailadres bevestigd voor je account (${esc(a.detail)}).`;
-    case 'mail_changed': return `Het e-mailadres van je account is gewijzigd (nu ${esc(a.detail)}). Was jij dit niet? Verwijder het onder Ik → Instellingen → Account.`;
-    case 'mail_removed': return `Het e-mailadres van je account is verwijderd (${esc(a.detail)}).`;
-    case 'mail_recovered': return `Iemand is ingelogd op je account met een herstellink uit je e-mail (${esc(a.detail || 'onbekend apparaat')}). Was jij dit niet? Log dat apparaat uit onder Ik → Instellingen → Apparaten en verwijder of wijzig je e-mailadres.`;
-    case 'invites_paused': return 'Je uitnodigingen staan stil tot de beheerder ze hervat. Je account blijft bruikbaar.';
-    case 'invites_resumed': return 'Je kunt weer muzikanten uitnodigen (Ik → Uitnodigen).';
-    case 'invite_review': return `Nieuwe uitnodigingen van <b>${esc(a.detail)}</b> gaan voorlopig eerst langs beheer. Dat gebeurt automatisch na een paar meldingen over mensen die via jouw link binnenkwamen; je hoeft niets te doen.`;
+    case 'mail_added': return `${uiText('uiIk.erIsEenEMailadres')}${esc(a.detail)}).`;
+    case 'mail_changed': return `${uiText('uiIk.hetEMailadresVanJe2')} ${esc(a.detail)}${uiText('uiIk.wasJijDitNietVerwijder2')}`;
+    case 'mail_removed': return `${uiText('uiIk.hetEMailadresVanJe3')}${esc(a.detail)}).`;
+    case 'mail_recovered': return `${uiText('uiIk.iemandIsIngelogdOpJe')}${esc(a.detail || 'onbekend apparaat')}${uiText('uiIk.wasJijDitNietLog')}`;
+    case 'invites_paused': return uiText('uiIk.jeUitnodigingenStaanStilTot');
+    case 'invites_resumed': return uiText('uiIk.jeKuntWeerMuzikantenUitnodigen');
+    case 'invite_review': return `${uiText('uiIk.nieuweUitnodigingenVan')} <b>${esc(a.detail)}</b> ${uiText('uiIk.gaanVoorlopigEerstLangsBeheer')}`;
     case 'memoriam': return a.memoriam?.active
-      ? `Leden van <b>${esc(a.memoriam.band)}</b> hebben je op <b>In memoriam</b> gezet: ze denken dat je bent overleden. Je naam en opnames blijven, maar de band vraagt je niets meer. Klopt dat niet? Tot ${esc(day(a.memoriam.until))} kun je het hier terugdraaien.`
-      : `In memoriam in <b>${esc(a.memoriam?.band ?? 'een band')}</b> ${a.memoriam?.until ? 'kan niet meer worden teruggedraaid.' : 'is teruggedraaid.'}`;
-    case 'reclaim_stopped': return `Het terugkoppelen van ${who} is gestopt${r?.ended_by ? ' door ' + esc(r.ended_by) : r?.ended_how === 'expired' ? ': de code of goedkeuring verliep' : ''}.`;
+      ? `${uiText('uiBand.ledenVan')} <b>${esc(a.memoriam.band)}</b> ${uiText('uiIk.hebbenJeOp')} <b>${uiText('uiIk.inMemoriam')}</b> ${uiText('uiIk.gezetZeDenkenDatJe')} ${esc(day(a.memoriam.until))} ${uiText('uiIk.kunJeHetHierTerugdraaien')}`
+      : `${uiText('uiIk.inMemoriamIn')} <b>${esc(a.memoriam?.band ?? uiText('uiIk.eenBand'))}</b> ${a.memoriam?.until ? uiText('uiIk.kanNietMeerWordenTeruggedraaid') : 'is teruggedraaid.'}`;
+    case 'reclaim_stopped': return `${uiText('uiIk.hetTerugkoppelenVan')} ${who} is gestopt${r?.ended_by ? ' door ' + esc(r.ended_by) : r?.ended_how === 'expired' ? ': de code of goedkeuring verliep' : ''}.`;
   }
-  return 'Er is iets aan je account veranderd.';
+  return uiText('uiIk.erIsIetsAanJe');
 }
 
 const stoppable = (a: Alert) => !!a.reclaim?.can_cancel && a.reclaim.state === 'waiting' && (a.kind === 'reclaim_target' || a.kind === 'reclaim_peer')
   || a.kind === 'memoriam' && !!a.memoriam?.active
   || a.kind === 'recover_target' && !!a.recovery?.can_stop;
 
-function stopLabel(a: Alert) { return a.kind === 'memoriam' ? 'Klopt niet, terugdraaien' : a.kind === 'reclaim_target' || a.kind === 'recover_target' ? 'Dit ben ik niet, stoppen' : 'Klopt niet, stoppen' }
+function stopLabel(a: Alert) { return a.kind === 'memoriam' ? uiText('uiIk.kloptNietTerugdraaien') : a.kind === 'reclaim_target' || a.kind === 'recover_target' ? uiText('uiIk.ditBenIkNietStoppen') : uiText('uiIk.kloptNietStoppen') }
 function stopButton(a: Alert, cls = '') {
   return a.memoriam ? `<button class="${cls}danger" data-undo-memoriam="${a.memoriam.id}">${stopLabel(a)}</button>`
     : a.recovery ? `<button class="${cls}danger" data-stop-recovery="${a.recovery.id}">${stopLabel(a)}</button>`
@@ -336,14 +337,14 @@ function drawBanner() {
   const mine = [...new Set([a.id, ...same])].join(',');
   el.innerHTML = `<div class="secA${stop ? ' urgent' : ''}" data-alert="${a.id}" data-kind="${a.kind}">${icon(stop || a.kind === 'mod_action' ? 'warn' : a.kind === 'contact_request' ? 'chat' : 'lock')}<p>${alertText(a)}</p>
     <div class="row">${stop ? stopButton(a) : ''}
-    ${a.kind === 'second_way_gig' ? `<button class="pri" data-second-way="1" data-seen="${mine}">Nu regelen</button>` : ''}
-    ${a.kind === 'recover_admin' ? `<button data-go="/beheer?tab=mensen" data-seen="${mine}">Naar Beheer</button>` : ''}
-    ${a.kind === 'reclaim_done' && a.reclaim?.side === 'new' ? `<button data-go="${a.reclaim.band_slug ? '/b/' + esc(a.reclaim.band_slug) : ''}/band" data-seen="${mine}">Naar Band</button>` : ''}
-    ${a.kind === 'reclaim_ask' ? `<button data-go="${a.reclaim?.band_slug ? '/b/' + esc(a.reclaim.band_slug) : ''}/band/leden" data-seen="${mine}">Naar Leden</button>` : ''}
-    ${a.kind === 'contact_request' ? `<button class="pri" data-go="/overleg/inbox#pvIn" data-seen="${mine}">Bekijken</button>` : ''}
+    ${a.kind === 'second_way_gig' ? `<button class="pri" data-second-way="1" data-seen="${mine}">${uiText('uiIk.nuRegelen')}</button>` : ''}
+    ${a.kind === 'recover_admin' ? `<button data-go="/beheer?tab=mensen" data-seen="${mine}">${uiText('uiIk.naarBeheer')}</button>` : ''}
+    ${a.kind === 'reclaim_done' && a.reclaim?.side === 'new' ? `<button data-go="${a.reclaim.band_slug ? '/b/' + esc(a.reclaim.band_slug) : ''}/band" data-seen="${mine}">${uiText('uiIk.naarBand')}</button>` : ''}
+    ${a.kind === 'reclaim_ask' ? `<button data-go="${a.reclaim?.band_slug ? '/b/' + esc(a.reclaim.band_slug) : ''}/band/leden" data-seen="${mine}">${uiText('uiIk.naarLeden')}</button>` : ''}
+    ${a.kind === 'contact_request' ? `<button class="pri" data-go="/overleg/inbox#pvIn" data-seen="${mine}">${uiText('set.view')}</button>` : ''}
     ${a.kind === 'mail_recovered' ? `<button class="pri" data-go="/ik/account" data-seen="${mine}">${t('account.devicesH')}</button>` : ''}
-    ${rest.length ? `<button data-seen="${[a.id, ...rest.map(x => x.id)].join(',')}" data-all>Alles gezien (${rest.length + 1})</button>` : ''}
-    <button data-seen="${mine}">${stop ? 'Later' : 'Gezien'}</button></div></div>`;
+    ${rest.length ? `<button data-seen="${[a.id, ...rest.map(x => x.id)].join(',')}" data-all>${uiText('uiIk.allesGezien')}${rest.length + 1})</button>` : ''}
+    <button data-seen="${mine}">${stop ? uiText('uiScene.later') : uiText('firstday.seen')}</button></div></div>`;
   placeBanner(el);
 }
 
@@ -361,7 +362,7 @@ function placeBanner(el = document.getElementById('secAlerts')) {
 function drawAlertList() {
   const box = document.getElementById('secList');
   if (!box) return;
-  const html = alerts.length ? `<h3>Meldingen over je account</h3>` + alerts.map(a => `<div class="grant" data-alert="${a.id}"><div><span class="small">${esc(when(a.at))}${a.mine ? ' · dit apparaat' : ''}</span><p>${alertText(a)}</p></div>
+  const html = alerts.length ? `<h3>${uiText('uiIk.meldingenOverJeAccount')}</h3>` + alerts.map(a => `<div class="grant" data-alert="${a.id}"><div><span class="small">${esc(when(a.at))}${a.mine ? ` ${uiText('uiIk.ditApparaat')}` : ''}</span><p>${alertText(a)}</p></div>
     ${stoppable(a) ? stopButton(a, 'sm ') : ''}</div>`).join('') : '';
   if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html }
 }
@@ -370,11 +371,11 @@ function drawAlertList() {
 async function undoMemoriam(id: number, b: HTMLButtonElement) {
   b.disabled = true;
   // The tier change reloads the page (live), maybe before the answer: say it after the reload.
-  const hello = 'Teruggedraaid. Je bent weer gewoon lid van de band.';
+  const hello = uiText('uiIk.teruggedraaidJeBentWeerGewoon');
   sessionStorage.setItem('akkoord.hello', hello);
   const r = await api('POST', `/api/account/memoriam/${id}/undo`);
   b.disabled = false;
-  if (!r.ok) { sessionStorage.removeItem('akkoord.hello'); toast(r.status === 409 ? 'De 30 dagen zijn voorbij. Vraag een lid van de band om je opnieuw uit te nodigen.' : 'Terugdraaien lukte niet. Probeer het opnieuw.', 7000, 'shake'); loadAlerts(); return }
+  if (!r.ok) { sessionStorage.removeItem('akkoord.hello'); toast(r.status === 409 ? uiText('uiIk.de30DagenZijnVoorbij') : uiText('uiIk.terugdraaienLukteNietProbeerHet'), 7000, 'shake'); loadAlerts(); return }
   location.reload(); // your tier in that band changed
 }
 
@@ -384,11 +385,11 @@ async function stopRecovery(id: number, b: HTMLButtonElement) {
   b.disabled = true;
   let r = await api('POST', `/api/account/recoveries/${id}/stop`);
   if (r.status === 403 && (r.j as any)?.reauth) {
-    if (!await reauth(undefined, 'Om de terugzetcode te stoppen, bevestig je dat jij het bent.')) { b.disabled = false; return }
+    if (!await reauth(undefined, uiText('uiIk.omDeTerugzetcodeTeStoppen'))) { b.disabled = false; return }
     r = await api('POST', `/api/account/recoveries/${id}/stop`);
   }
   b.disabled = false;
-  toast(r.ok ? 'Gestopt. Er verandert niets aan je account.' : r.status === 409 ? 'Dat was al afgerond of gestopt.' : r.status === 403 ? 'Stoppen lukt alleen met je passkey, wachtwoord of herstelcode.' : 'Stoppen lukte niet. Probeer het opnieuw.', 7000, r.ok ? 'nod' : 'shake');
+  toast(r.ok ? uiText('uiIk.gestoptErVerandertNietsAan') : r.status === 409 ? uiText('uiIk.datWasAlAfgerondOf') : r.status === 403 ? uiText('uiIk.stoppenLuktAlleenMetJe') : uiText('uiIk.stoppenLukteNietProbeerHet'), 7000, r.ok ? 'nod' : 'shake');
   loadAlerts();
 }
 
@@ -396,7 +397,7 @@ async function stopReclaim(id: number, b: HTMLButtonElement) {
   b.disabled = true;
   const r = await api('POST', `/api/reclaims/${id}/cancel`);
   b.disabled = false;
-  toast(r.ok ? 'Gestopt. Er verandert niets aan je account of de band.' : r.status === 409 ? 'Dat was al afgerond of gestopt.' : 'Stoppen lukte niet. Probeer het opnieuw.', 6000, r.ok ? 'nod' : 'shake');
+  toast(r.ok ? uiText('uiIk.gestoptErVerandertNietsAan2') : r.status === 409 ? uiText('uiIk.datWasAlAfgerondOf') : uiText('uiIk.stoppenLukteNietProbeerHet'), 6000, r.ok ? 'nod' : 'shake');
   loadAlerts();
 }
 

@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Query strings are the only list state. Links, history, reload and the mobile
 // selector all resolve the same route. Only send fields supported by this list.
 import { esc, nav } from './core.ts';
@@ -60,26 +61,26 @@ export function list(options: Options) {
   }
   function controls(result: {total:number;page:number}) {
     const extra = (name:string, label:string, id?:number, value?:string) => `<label class="field"><span>${label}</span>
-      <input type="search" maxlength="100" name="${name}" value="${id?'#'+id:esc(value || '')}" placeholder="Naam of #nummer"></label>`;
+      <input type="search" maxlength="100" name="${name}" value="${id?'#'+id:esc(value || '')}" placeholder="${uiAttribute('uiBeheer.naamOfNummer')}"></label>`;
     const filters = Object.entries(categories).map(([v,label])=>`<button type="button" class="sm" data-category="${esc(v)}" aria-pressed="${v===category}">${esc(label)}</button>`).join('');
     return `<div class="admfilters"><h3>${esc(options.title)} <span class="admpill" role="status">${result.total}</span></h3>
       <form class="admfind" data-search id="${options.form ?? 'admFind'}">
-        <label class="field"><span>Zoeken</span><input type="search" name="q" maxlength="100" value="${esc(q)}" placeholder="${esc(options.placeholder || options.title)}"></label>
-        ${options.plans ? `<label class="field"><span>Plan</span><select name="plan">${choices({'':'Alle plannen',...Object.fromEntries(options.plans.map(p=>[p.key,p.label]))},plan || '')}</select></label>` : ''}
-        ${options.band ? extra('bandName','Band',band,bandName) : ''}
-        ${options.account && tab==='logboek' ? extra('accountName','Account',account,accountName) : ''}
-        <label class="field"><span>Sorteren</span><select name="sort">${choices(sorts,sort)}</select></label>
-        <button class="sm pri" type="submit">Zoeken</button>
-      </form><div class="admrow admchips" role="group" aria-label="Filter">${filters}
+        <label class="field"><span>${uiText('search.label')}</span><input type="search" name="q" maxlength="100" value="${esc(q)}" placeholder="${esc(options.placeholder || options.title)}"></label>
+        ${options.plans ? `<label class="field"><span>${uiText('uiBeheer.plan')}</span><select name="plan">${choices({'':uiText('uiBeheer.allePlannen'),...Object.fromEntries(options.plans.map(p=>[p.key,p.label]))},plan || '')}</select></label>` : ''}
+        ${options.band ? extra('bandName',uiText('rail.band'),band,bandName) : ''}
+        ${options.account && tab==='logboek' ? extra('accountName',uiText('menu.account'),account,accountName) : ''}
+        <label class="field"><span>${uiText('uiBeheer.sorteren')}</span><select name="sort">${choices(sorts,sort)}</select></label>
+        <button class="sm pri" type="submit">${uiText('search.label')}</button>
+      </form><div class="admrow admchips" role="group" aria-label="${uiAttribute('uiBeheer.filter')}">${filters}
       ${account && tab==='mensen' ? link('Account #'+account+' ×',tab,{view,...fields,account:undefined,page:1}) : ''}
-      ${q || category !== (options.category||'') || band || bandName || account || accountName || plan || page>1 || sort!==Object.keys(sorts)[0] ? link('Wissen',tab,{view}) : ''}</div></div>`;
+      ${q || category !== (options.category||'') || band || bandName || account || accountName || plan || page>1 || sort!==Object.keys(sorts)[0] ? link(uiText('firstday.erase'),tab,{view}) : ''}</div></div>`;
   }
   function paging(result: {total:number;page:number}) {
-    if (!result.total) return '<p class="small admempty" role="status">Geen resultaten. Kies een ander filter of wis je zoekopdracht.</p>';
+    if (!result.total) return `<p class="small admempty" role="status">${uiText('uiBeheer.geenResultatenKiesEenAnder')}</p>`;
     const n = Math.ceil(result.total/limit), i = result.page;
     if (n<=1) return '';
-    return `<nav class="admpager" aria-label="Bladeren">${i>1?`<a href="${esc(url({page:i-1}))}" rel="prev">Vorige</a>`:''}
-      <span>Pagina ${i} van ${n}</span>${i<n?`<a href="${esc(url({page:i+1}))}" rel="next">Volgende</a>`:''}</nav>`;
+    return `<nav class="admpager" aria-label="${uiAttribute('uiBeheer.bladeren')}">${i>1?`<a href="${esc(url({page:i-1}))}" rel="prev">${uiText('firstmovie.prev')}</a>`:''}
+      <span>${uiText('places.page')} ${i} ${uiText('uiBeheer.van')} ${n}</span>${i<n?`<a href="${esc(url({page:i+1}))}" rel="next">${uiText('firstmovie.next')}</a>`:''}</nav>`;
   }
   function bind(body:HTMLElement) {
     const form=body.querySelector<HTMLFormElement>('form[data-search]')!;

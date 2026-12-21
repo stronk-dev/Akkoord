@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Signing in on a device (docs/BANDS.md §15). Signed out, the app shell
 // renders the requested page as skeleton blocks (skeleton.ts) and one modal
 // "Inloggen" dialog sits over it (docs/UX.md §3): a single Code field (a
@@ -293,11 +294,11 @@ function drawWait(w = waiting()) {
   stopAutofill();
   if (w.kind === 'account') {
     $('loginCard').innerHTML = `<div class="lc" id="reclaimWait" data-kind="account">
-    <h2 id="loginH">${icon('key')} Je account komt terug</h2>
-    <p>Met de terugzetcode van de beheerder komt je account${w.name ? ' (' + esc(w.name) + ')' : ''} naar dit apparaat, met al je bands, je Muzikantkaart en je opnames. Om misbruik te voorkomen wacht dat 72 uur:</p>
+    <h2 id="loginH">${icon('key')} ${uiText('uiLanding.jeAccountKomtTerug')}</h2>
+    <p>${uiText('uiLanding.metDeTerugzetcodeVanDe')}${w.name ? ' (' + esc(w.name) + ')' : ''} ${uiText('uiLanding.naarDitApparaatMetAl')}</p>
     <div class="due" id="reclaimDue">${waitDisplay(w.due)}</div>
-    <p class="small">In die tijd krijgen al je oude apparaten en je bevestigde e-mailadres een melding. Alleen iemand met je passkey, wachtwoord of herstelcode kan het stoppen.</p>
-    <p class="small">Daarna zijn je oude apparaten uitgelogd en werken je oude passkeys, wachtwoord en herstelcode niet meer. Maak dan meteen een nieuwe.</p>
+    <p class="small">${uiText('uiLanding.inDieTijdKrijgenAl')}</p>
+    <p class="small">${uiText('uiLanding.daarnaZijnJeOudeApparaten')}</p>
     <p class="small">${t('login.waitLeave')}</p>
     <div id="loginMsg" role="alert"></div>
     <div class="alt"><button type="button" data-l="form">${t('login.otherWay')}</button><button type="button" data-l="forget">${t('login.forget')}</button></div>
@@ -325,7 +326,7 @@ async function pollWait() {
   if (!w || app.me || !document.getElementById('reclaimWait')) return;
   const kind = w.kind === 'account' ? 'recover' : 'reclaim';
   const r = await api<Reclaim>('POST', `/api/${kind}/status`, { ticket: w.ticket }, true);
-  if (r.status === 404) { forgetReclaim(); drawForm(); say(w.kind === 'account' ? 'Het terugzetten is gestopt of verlopen. Vraag de beheerder om hulp als je je toegang echt kwijt bent.' : t('login.reclaimGone')); return }
+  if (r.status === 404) { forgetReclaim(); drawForm(); say(w.kind === 'account' ? uiText('uiLanding.hetTerugzettenIsGestoptOf') : t('login.reclaimGone')); return }
   if (r.ok && r.j.state === 'done') {
     const c = await api<Me>('POST', `/api/${kind}/claim`, { ticket: w.ticket });
     forgetReclaim();
@@ -333,7 +334,7 @@ async function pollWait() {
   }
   if (r.ok && (r.j.state === 'cancelled' || r.j.state === 'expired')) {
     forgetReclaim(); drawForm();
-    say(w.kind === 'account' ? 'Het terugzetten is gestopt. Je hebt geen toegang gekregen.' : r.j.ended_by ? t('login.reclaimStoppedBy', { name: r.j.ended_by }) : t('login.reclaimStopped'));
+    say(w.kind === 'account' ? uiText('uiLanding.hetTerugzettenIsGestoptJe') : r.j.ended_by ? t('login.reclaimStoppedBy', { name: r.j.ended_by }) : t('login.reclaimStopped'));
     return;
   }
   const d = document.getElementById('reclaimDue');

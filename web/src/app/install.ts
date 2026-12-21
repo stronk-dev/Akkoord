@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Home Screen installation belongs to this browser. Downloading band data
 // and enabling notifications remain separate choices in the installed app.
 import { t } from './i18n.ts';
@@ -20,11 +21,11 @@ const eligible = () => mobile && window.isSecureContext && !installed && !standa
   !(navigator as Navigator & { standalone?: boolean }).standalone;
 
 export function installHtml() {
-  return eligible() ? `<button data-ik="install">${icon('download')} Akkoord installeren</button>` : '';
+  return eligible() ? `<button data-ik="install">${icon('download')} ${uiText('uiIk.akkoordInstalleren')}</button>` : '';
 }
 
 export function safariAdvice() {
-  return apple && eligible() ? `<p class="small" data-ios-offline>Safari kan de kopieën na zeven dagen zonder gebruik wissen. <button class="sm" data-ik="install">Zet Akkoord op je beginscherm</button></p>` : '';
+  return apple && eligible() ? `<p class="small" data-ios-offline>${uiText('uiIk.safariKanDeKopieenNa')} <button class="sm" data-ik="install">${uiText('uiIk.zetAkkoordOpJeBeginscherm')}</button></p>` : '';
 }
 
 function hideTip() {
@@ -39,15 +40,15 @@ function instructions() {
   d.innerHTML = `<form method="dialog">
     <h2 id="installTitle">${icon('device')}${t('set.install')}</h2>
     <ol class="install-steps">${apple ? `
-      <li>Open Akkoord in <b>Safari</b> en tik op <b>Deel</b> (soms onder <b>Meer</b>).</li>
-      <li>Kies <b>Zet op beginscherm</b>. Scrol zo nodig omlaag.</li>
-      <li>Zet <b>Open als webapp</b> aan als je die optie ziet en tik op <b>Voeg toe</b>.</li>` : `
-      <li>Open Akkoord in <b>Chrome</b> en tik op <b>⋮</b> naast de adresbalk.</li>
-      <li>Kies <b>Installeren en snelkoppeling maken</b> of <b>Toevoegen aan startscherm</b>.</li>
-      <li>Tik op <b>Installeren</b> en volg de stappen.</li>`}
+      <li>${uiText('uiIk.openAkkoordIn')} <b>${uiText('uiIk.safari')}</b> en tik op <b>${uiText('uiIk.deel')}</b> (soms onder <b>${uiText('firstday.more')}</b>).</li>
+      <li>${uiText('uiIk.kies')} <b>${uiText('uiIk.zetOpBeginscherm')}</b>${uiText('uiIk.scrolZoNodigOmlaag')}</li>
+      <li>${uiText('uiLiedjes.zet')} <b>${uiText('uiIk.openAlsWebapp')}</b> ${uiText('uiIk.aanAlsJeDieOptie')} <b>${uiText('uiIk.voegToe')}</b>.</li>` : `
+      <li>${uiText('uiIk.openAkkoordIn')} <b>${uiText('uiIk.chrome')}</b> en tik op <b>⋮</b> naast de adresbalk.</li>
+      <li>${uiText('uiIk.kies')} <b>${uiText('uiIk.installerenEnSnelkoppelingMaken')}</b> of <b>${uiText('uiIk.toevoegenAanStartscherm')}</b>.</li>
+      <li>${uiText('uiIk.tikOp')} <b>${uiText('uiIk.installeren')}</b> en volg de stappen.</li>`}
     </ol>
-    ${app.me && full() ? '<p class="small">Open Akkoord via het nieuwe icoon met internet. Controleer daarna <b>Ik → Instellingen → Wat er komt offline</b>.</p>' : ''}
-    <div class="dlga"><button class="pri">Begrepen</button></div>
+    ${app.me && full() ? `<p class="small">${uiText('uiIk.openAkkoordViaHetNieuwe')} <b>${uiText('uiIk.ikInstellingenWatErKomt')}</b>.</p>` : ''}
+    <div class="dlga"><button class="pri">${uiText('uiIk.begrepen')}</button></div>
   </form>`;
   d.onclose = () => d.remove();
   document.body.append(d);

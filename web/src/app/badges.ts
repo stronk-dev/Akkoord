@@ -1,3 +1,4 @@
+import { t as uiText, uiTable } from './i18n.ts';
 // Band badges set by the server admin (Beheer, Officieel, Geverifieerd,
 // custom ones), and the words for what the server's rules refuse (pauses,
 // the allowlist, plans, a paused band). DESIGN §6.4.
@@ -19,52 +20,52 @@ const CSS = `
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
 
-const TIP: Record<string, string> = {
-  beheer: 'De band van de beheerders van deze server',
-  officieel: 'Door de beheerder van deze server als officieel gemarkeerd',
-  geverifieerd: 'Door de beheerder van deze server gecontroleerd',
-};
+const TIP: Record<string, string> = uiTable(() => ({
+  beheer: uiText('uiIk.deBandVanDeBeheerders'),
+  officieel: uiText('uiIk.doorDeBeheerderVanDeze'),
+  geverifieerd: uiText('uiIk.doorDeBeheerderVanDeze2'),
+}));
 
 /** Pills for a band's badges ('' for none). */
 export function badgePills(bs?: Badge[] | null): string {
   if (!bs?.length) return '';
   style();
-  return `<span class="bdgs">${bs.map(b => `<span class="bdg b-${esc(b.key)}" data-badge="${esc(b.key)}" data-tip="${esc(TIP[b.key] ?? 'Gegeven door de beheerder van deze server')}">${icon(b.icon)}${esc(b.label)}</span>`).join('')}</span>`;
+  return `<span class="bdgs">${bs.map(b => `<span class="bdg b-${esc(b.key)}" data-badge="${esc(b.key)}" data-tip="${esc(TIP[b.key] ?? uiText('uiIk.gegevenDoorDeBeheerderVan'))}">${icon(b.icon)}${esc(b.label)}</span>`).join('')}</span>`;
 }
 
-const PAUSE: Record<string, string> = {
-  invites: 'Nieuwe uitnodigingen maken staat op deze server even stil.',
-  join: 'Aansluiten bij een band met een uitnodiging staat op deze server even stil.',
-  bands: 'Nieuwe bands beginnen staat op deze server even stil.',
+const PAUSE: Record<string, string> = uiTable(() => ({
+  invites: uiText('uiBand.nieuweUitnodigingenMakenStaatOp'),
+  join: uiText('uiIk.aansluitenBijEenBandMet'),
+  bands: uiText('uiIk.nieuweBandsBeginnenStaatOp'),
   requests: 'Aanmelden is even gesloten.',
-};
+}));
 
 /** A band's state (grace or read-only) and why, in words. */
 export function bandStateText(s: { state: string; reason?: string; closes?: number; fallback?: string }): string {
   if (s.reason === 'opheffen') {
-    const when = s.closes ? `op ${new Date(s.closes).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })}` : 'over 30 dagen';
+    const when = s.closes ? `${uiText('uiBeheer.op')} ${new Date(s.closes).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })}` : uiText('uiIk.over30Dagen');
     const t = tier();
-    if (t === 'aanhang') return `Deze band wordt ${when} opgeheven. Tot dan kun je alles nog lezen en beluisteren; daarna verdwijnt de band, ook uit je lijst met bands.`;
-    return `Deze band wordt ${when} opgeheven: alles is alleen-lezen. Daarna wordt alles van de band gewist: liedjes, opnames, foto's en video's, en alle kanalen. Bewaar wat je wilt houden: je eigen gegevens onder Ik → Instellingen → Je gegevens en hulp${t === 'lid' ? ', alles van de band met Exporteren' : ''}. ${t === 'lid' ? 'Terugdraaien kan tot die dag onder Band → Instellingen.' : 'Een lid kan het tot die dag terugdraaien.'}`;
+    if (t === 'aanhang') return `${uiText('uiIk.dezeBandWordt')} ${when} ${uiText('uiIk.opgehevenTotDanKunJe')}`;
+    return `${uiText('uiIk.dezeBandWordt')} ${when} opgeheven: alles is alleen-lezen. Daarna wordt alles van de band gewist: liedjes, opnames, foto's en video's, en alle kanalen. Bewaar wat je wilt houden: je eigen gegevens onder Ik → Instellingen → Je gegevens en hulp${t === 'lid' ? uiText('uiIk.allesVanDeBandMet') : ''}. ${t === 'lid' ? uiText('uiIk.terugdraaienKanTotDieDag') : uiText('uiIk.eenLidKanHetTot')}`;
   }
   if (s.state === 'grace') return planText('plans.grace',{plan:s.fallback??'Basis'});
-  if (s.reason === 'rustend') return 'Deze band rust: alles is alleen-lezen. Lezen, afspelen, de Bandkroniek en alles downloaden werkt; twee leden van toen (of het enige lid) kunnen de band wekken onder Band → Instellingen → Ingrijpend.';
-  if (s.reason === 'shutdown') return 'Deze server stopt: alle bands zijn alleen-lezen. Lezen, afspelen en downloaden werkt nog tot en met de laatste dag.';
-  if (s.reason === 'plan') return 'Het plan van deze band is verlopen: de band is alleen-lezen. Lezen, afspelen en downloaden werkt nog, er gaat niets verloren; wijzigen, uploaden en uitnodigen kan pas weer als de beheerder de band weer aanzet.';
-  return 'De beheerder van deze server heeft deze band op pauze gezet: de band is alleen-lezen. Lezen, afspelen en downloaden werkt nog, er gaat niets verloren; wijzigen, uploaden en uitnodigen kan even niet.';
+  if (s.reason === 'rustend') return uiText('uiIk.dezeBandRustAllesIs');
+  if (s.reason === 'shutdown') return uiText('uiIk.dezeServerStoptAlleBands');
+  if (s.reason === 'plan') return uiText('uiIk.hetPlanVanDezeBand');
+  return uiText('uiIk.deBeheerderVanDezeServer');
 }
 
 /** What the server's rules said no to, in words (null: not such an answer). */
 export function refusedText(j: any): string | null {
   if (!j) return null;
-  const msg = j.message ? ` Bericht van de beheerder: “${esc(j.message)}”` : '';
+  const msg = j.message ? ` ${uiText('uiIk.berichtVanDeBeheerder')}${esc(j.message)}”` : '';
   if (j.paused && PAUSE[j.paused]) return PAUSE[j.paused] + msg;
   if (j.readonly || j.refused === 'readonly') return bandStateText({ state: 'readonly', reason: j.reason }) + msg;
-  if (j.refused === 'allowlist') return 'Deze server laat alleen toegestane bands groeien. Deze band staat (nog) niet op die lijst: vraag de beheerder van de server.';
-  if (j.refused === 'plan') return 'Het plan van deze band staat geen nieuwe mensen toe. Meer nodig? Band → Instellingen → Plan en gebruik.';
-  if (j.refused === 'members') return 'Deze band heeft het maximum aantal leden van zijn plan bereikt. Meer nodig? Band → Instellingen → Plan en gebruik.';
-  if (j.waiting) return 'Je wacht nog op goedkeuring in je band. Daarna kun je zelf een band beginnen.';
-  if (j.limit) return `Je kunt ${j.per_week ?? 3} nieuwe bands per week beginnen. Probeer het later opnieuw.`;
-  if (j.quota) return 'De opslag van deze band is vol (het plan van de band). Ruim oude opnames op of vraag meer ruimte onder Band → Instellingen → Plan en gebruik.';
+  if (j.refused === 'allowlist') return uiText('uiIk.dezeServerLaatAlleenToegestane');
+  if (j.refused === 'plan') return uiText('uiIk.hetPlanVanDezeBand2');
+  if (j.refused === 'members') return uiText('uiIk.dezeBandHeeftHetMaximum');
+  if (j.waiting) return uiText('uiIk.jeWachtNogOpGoedkeuring');
+  if (j.limit) return `${uiText('uiIk.jeKunt')} ${j.per_week ?? 3} ${uiText('uiIk.nieuweBandsPerWeekBeginnen')}`;
+  if (j.quota) return uiText('uiIk.deOpslagVanDezeBand');
   return null;
 }

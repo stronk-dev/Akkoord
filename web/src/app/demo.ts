@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // A personal upload stays private until the musician confirms the audience.
 import { api, esc, nav, toast } from './core.ts';
 import { icon } from './icons.ts';
@@ -13,7 +14,7 @@ async function ready(id: number, status: HTMLElement) {
     const own = await api<{ recordings: Candidate[] }>('GET', '/api/me/opnames', undefined, true);
     const x = own.ok && own.j.recordings.find(r => r.id === id);
     if (!x || !x.working || x.shareable) return x;
-    status.textContent = 'Luisterversie maken…';
+    status.textContent = uiText('uiLanding.luisterversieMaken');
     await new Promise(resolve => setTimeout(resolve, 2000));
   }
 }
@@ -31,17 +32,17 @@ export function bindDemo(root: HTMLElement) {
     button.disabled = true;
     try {
       const id = await uploadOwn(file, t => { status.textContent = t });
-      if (!id) { status.textContent = 'Upload niet voltooid.'; return }
+      if (!id) { status.textContent = uiText('uiLanding.uploadNietVoltooid'); return }
       const [x, c, page] = await Promise.all([
         ready(id, status),
         api<{ card: { on: boolean; id?: number; name: string } }>('GET', '/api/me/muzikantkaart'),
         api<{ covers_on: boolean; public_url?: string }>('GET', '/api/me/releases'),
       ]);
-      if (!status.isConnected) { toast('Je opname staat in Ik, Opnames.'); return }
-      status.innerHTML = 'Je opname is privé bewaard. <a href="/ik/muzikantkaart#mkChannel-' + id + '">Verder op je Muzikantkaart</a>';
+      if (!status.isConnected) { toast(uiText('uiLanding.jeOpnameStaatInIk')); return }
+      status.innerHTML = `${uiText('uiLanding.jeOpnameIsPriveBewaard')} <a href="/ik/muzikantkaart#mkChannel-` + id + `">${uiText('uiLanding.verderOpJeMuzikantkaart')}</a>`;
       if (!x || !x.shareable || !c.ok || !page.ok) return;
       if (!c.j.card.on && c.j.card.id) {
-        status.innerHTML = 'Je opname is privé bewaard. <a href="/ik/muzikantkaart">Zet je Muzikantkaart weer aan om haar uit te brengen.</a>';
+        status.innerHTML = `${uiText('uiLanding.jeOpnameIsPriveBewaard')} <a href="/ik/muzikantkaart">${uiText('uiLanding.zetJeMuzikantkaartWeerAan')}</a>`;
         return;
       }
       const saved = await releaseDialog({ ...x, newCard: c.j.card.on ? undefined : c.j.card.name }, undefined, page.j.covers_on, page.j.public_url, true);

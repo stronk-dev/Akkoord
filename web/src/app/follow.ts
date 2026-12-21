@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Play along: a mode in Nu speelt with shared transport, count-in,
 // tempo and metronome over a local file, a permitted take or chapter, the song's
 // YouTube/Spotify link (embedded player, or a new tab with a manual clock when
@@ -255,7 +256,7 @@ function copies(){
     if(!old.length)return [];
     const t=takes.find(t=>specific(t)===m.source);
     const link=mediaLinks().find(l=>l.m.kind+':'+l.m.id===m.source);
-    return [{name:m.stale?'Vorige indeling · controleer de secties':t?takeLabel(m.source,t):tracks.find(x=>x.id===m.source)?.label??(link?link.label+' · '+link.m.id:m.source),blocks:old}];
+    return [{name:m.stale?uiText('uiShell.vorigeIndelingControleerDeSecties'):t?takeLabel(m.source,t):tracks.find(x=>x.id===m.source)?.label??(link?link.label+' · '+link.m.id:m.source),blocks:old}];
   });
 }
 function bindMap(opts:TimelineOpts,duration:number){
@@ -274,7 +275,7 @@ function bindMap(opts:TimelineOpts,duration:number){
   if(!dock)return; // Stage also resolves a source before the panel is mounted.
   const show=!!k&&!!refFor&&!!plain.length;
   $('dkTiming').hidden=!show;
-  $('dkTiming').textContent=activeMap&&!compatible?'Sla het liedje op en open het opnieuw':timingStatus();
+  $('dkTiming').textContent=activeMap&&!compatible?uiText('uiShell.slaHetLiedjeOpEn'):timingStatus();
   $('dkAlign').hidden=!show||!activeMap?.writable||!compatible;
   $('dkAlign').dataset.tip=tr('timing.question');
   $('dkCopyTiming').hidden=$('dkAlign').hidden||!copies().length;
@@ -284,7 +285,7 @@ function saveTiming(a:Alignment){
   mappingEpoch++;
   mappings=mappings.map(m=>m.source===a.source?a:m);
   mapChange++;loop=null;draw();
-  toast(a.private?'Timing voor jou opgeslagen.':'Timing opgeslagen voor de band.',3000,'nod');
+  toast(a.private?uiText('uiShell.timingVoorJouOpgeslagen'):uiText('uiShell.timingOpgeslagenVoorDeBand'),3000,'nod');
   void refreshMappings();
 }
 function alignSource(copy=false,fromSing?:Block[]){
@@ -313,7 +314,7 @@ export function openSource(source: string, align = false) {
 // ---------- the song ----------
 let trackRequest = 0, sourcesLoaded = false;
 let timingReady = Promise.resolve();
-function unavailable(message = 'Deze opname is niet meer beschikbaar. Kies een andere geluidsbron.') {
+function unavailable(message = uiText('uiShell.dezeOpnameIsNietMeer')) {
   wantPlay = false;
   stopAll(); closeSing(); if (!runSlot) remember('');
   if (!dock) return;
@@ -342,12 +343,12 @@ async function loadTracks(want: number) {
       if (media) media.label = takeLabel(mediaId, current);
     }
     if (takePart !== 'all' && !activeTake.parts_ready) {
-      unavailable('Deze sporen zijn niet meer beschikbaar. Kies de volledige take of een andere geluidsbron.');
+      unavailable(uiText('uiShell.dezeSporenZijnNietMeer'));
       return;
     }
   }
   if (old && takePart !== 'all' && !tracks.find(t => t.id === mediaId)?.tracks[0].parts_ready) {
-    unavailable('Deze sporen zijn niet meer beschikbaar. Kies de volledige opname.'); return;
+    unavailable(uiText('uiShell.dezeSporenZijnNietMeer2')); return;
   }
   // A stem group can survive the withdrawal of an individual track.
   if (old && !tracks.some(t => t.id === mediaId && old.tracks.every(a => t.tracks.some(b => a.id === b.id)))) {
@@ -422,7 +423,7 @@ function sync(s = shownSource()): boolean {
         wantPlay = false;
         stopAll(); closeSing();
         if (dock) {
-          note('Deze link staat niet meer op het blad. Kies een andere geluidsbron.');
+          note(uiText('uiShell.dezeLinkStaatNietMeer'));
           showSources(true); draw();
         }
       }
@@ -512,7 +513,7 @@ function detached(){
   return sessionRole!=='watch' && !!dock && (mode!=='none'||!!pendingStart) && refFor!==shownSource()?.song;
 }
 export function localSources(){
-  if(!shownSource()?.song){toast('Kies eerst een liedje.');return}
+  if(!shownSource()?.song){toast(uiText('uiShell.kiesEerstEenLiedje'));return}
   if(detached())closeDock();
   if(!dock)openDock({pickOnly:true});
   else expand();
@@ -533,7 +534,7 @@ function tick() {
   const independent=detached();
   if (!independent && shown && (shown.semis !== pitchKey?.semis || shown.stage !== pitchKey?.stage ||
     shown.transpose !== pitchKey?.transpose || shown.occurrence !== pitchKey?.occurrence || shown.song !== pitchKey?.song)) practicePitch(shown);
-  if ((!independent || mode==='metro' || !shown) && !sync(shown)) { secLabel('Pauze'); P.tickFollow(); return }
+  if ((!independent || mode==='metro' || !shown) && !sync(shown)) { secLabel(uiText('uiLiedjes.pauze')); P.tickFollow(); return }
   const t = now(), i = mode === 'none' ? -1 : spanAt(tl, t);
   if (i !== cur) { cur = i; paint() }
   // The loop: back to its start at its end (the media's own seek: no tick from inside a tick).
@@ -552,12 +553,12 @@ function tick() {
   }
   const sp = tl[cur];
   secLabel(sp ? sp.name + (sp.occ ? ` (${sp.occ + 1}e keer)` : '') + (sp.timed ? '' : ' ~') : '');
-  $('dkSec').title = sp && !sp.timed ? 'Geschat uit de akkoorden en het tempo.' : '';
+  $('dkSec').title = sp && !sp.timed ? uiText('uiShell.geschatUitDeAkkoordenEn') : '';
   const p = playingOrPending();
   const pb = $('dkPlay');
   if (lastDuration !== (d || 0) || lastActive !== p || shownKey !== timelineKey) updateTransport();
   P.tickFollow();
-  if (pb.dataset.on !== String(p)) { pb.dataset.on = String(p); pb.innerHTML = icon(p ? 'pause' : 'play'); pb.setAttribute('aria-label', p ? 'Pauze' : 'Afspelen') }
+  if (pb.dataset.on !== String(p)) { pb.dataset.on = String(p); pb.innerHTML = icon(p ? 'pause' : 'play'); pb.setAttribute('aria-label', p ? uiText('uiLiedjes.pauze') : uiText('context.play')) }
 }
 
 let shownKey = '';
@@ -566,9 +567,9 @@ function updateTransport() {
   shownKey = timelineKey;
   lastDuration = media?.duration() || 0;
   lastActive = playingOrPending();
-  const title = song.title || sourceName() || 'Meespelen';
+  const title = song.title || sourceName() || uiText('uiShell.meespelen');
   dock.querySelector<HTMLElement>('.np-title')!.textContent = title;
-  $('dkSources').querySelector<HTMLElement>('.np-ctx')!.textContent = mode === 'none' ? 'Kies geluidsbron' : activeTake ? sourceName() : 'Meespelen · ' + sourceName();
+  $('dkSources').querySelector<HTMLElement>('.np-ctx')!.textContent = mode === 'none' ? uiText('uiShell.kiesGeluidsbron') : activeTake ? sourceName() : `${uiText('uiShell.meespelen2')} ` + sourceName();
   const choice = mode === 'none' ? '' : mediaId || mode;
   if (dock.dataset.choice !== choice) {
     dock.dataset.choice = choice;
@@ -593,7 +594,7 @@ const takeDay = (t: PracticeTake) => takeDate.format(new Date(t.day + 'T12:00'))
 const takeLabel = (id: string, t: PracticeTake) => aliases[id as keyof typeof aliases] || 'Take · ' + takeDay(t);
 function takeDescription(t: PracticeTake) {
   const kind = t.kind === 'take' ? 'Gepubliceerde take' : t.kind === 'home' ? 'Thuisopname' : 'Hoofdstuk';
-  return [t.helping ? 'Meekijken' : t.private ? 'Eigen ronde' : kind, takeDay(t), t.title || t.name,
+  return [t.helping ? uiText('premfilm.join') : t.private ? 'Eigen ronde' : kind, takeDay(t), t.title || t.name,
     fmtClock(t.start) + '–' + fmtClock(t.end)].filter(Boolean).join(' · ');
 }
 function takePicker() {
@@ -601,11 +602,11 @@ function takePicker() {
   const choices = Object.entries(aliases).map(([id,label]) => {
     const t = takeFor(takes, id);
     if (!t) return '';
-    const hint = id === 'favourite' ? 'Nieuwste take die je Goed vond. ' : '';
+    const hint = id === 'favourite' ? `${uiText('uiShell.nieuwsteTakeDieJeGoed')} ` : '';
     return `<button class="sm" data-src="${id}" aria-pressed="${mediaId === id && !!activeTake && sameTake(activeTake, t)}" data-tip="${esc(hint + takeDescription(t))}">${esc(label)}</button>`;
   }).join('');
   return `<div class="dk-picks">${choices}
-    <select id="dkTake" aria-label="Een specifieke take kiezen"><option value="">Kies een take (${takes.length})…</option>${takes.map(t =>
+    <select id="dkTake" aria-label="${uiAttribute('uiShell.eenSpecifiekeTakeKiezen')}"><option value="">${uiText('uiShell.kiesEenTake')}${takes.length})…</option>${takes.map(t =>
       `<option value="${esc(specific(t))}"${specific(t)===mediaId ? ' selected' : ''}>${esc(takeDescription(t))}${t.parts_ready ? ' · Sporen' : ''}</option>`).join('')}</select>
   </div>`;
 }
@@ -613,34 +614,34 @@ function takePicker() {
 let awaitLink = -1;
 function addLinkButton(links: number) {
   if (links || !app.me || !shownSource()?.editable) return '';
-  return `<button class="sm" data-src="addlink" data-tip="Nog geen YouTube- of Spotify-link bij dit liedje. Zoek een afspeellink of plak er zelf een. Kies Bewaar en speel om mee te spelen.">${icon('plus')} YouTube of Spotify…</button>`;
+  return `<button class="sm" data-src="addlink" data-tip="${uiAttribute('uiShell.nogGeenYouTubeOfSpotify')}">${icon('plus')} ${uiText('uiShell.youtubeOfSpotify')}</button>`;
 }
 function drawSources() {
   const links = mediaLinks(), emb = embedsAllowed();
   $('dkSrc').innerHTML = links.map(({ label }, i) =>
-    `<button class="sm" data-src="m${i}" aria-pressed="${mediaId === 'm' + i}" data-tip="${emb ? `${label} speelt hier, ingesloten. Het blad volgt de speler.` : `Open ${label} in een nieuw tabblad. Start de klok zelf.${app.me ? ' (Insluiten staat uit in Instellingen.)' : ''}`}">${icon(emb ? 'play' : 'listen')} ${esc(label)}${emb ? '' : ' ↗'}</button>`).join('') +
+    `<button class="sm" data-src="m${i}" aria-pressed="${mediaId === 'm' + i}" data-tip="${emb ? `${label} ${uiText('uiShell.speeltHierIngeslotenHetBlad')}` : `${uiText('uiBeheer.open')} ${label} ${uiText('uiShell.inEenNieuwTabbladStart')}${app.me ? ` ${uiText('uiShell.insluitenStaatUitInInstellingen')}` : ''}`}">${icon(emb ? 'play' : 'listen')} ${esc(label)}${emb ? '' : ' ↗'}</button>`).join('') +
     tracks.map(t => `<button class="sm" data-src="${esc(t.id)}" aria-pressed="${mediaId === t.id}" data-tip="${esc(TRACK_TIP[t.kind])}">${icon(t.kind === 'parts' ? 'sliders' : t.kind === 'stems' ? 'list' : 'wave')} ${esc(t.label)}</button>`).join('') +
     takePicker() +
     addLinkButton(links.length) +
-    `<button class="sm" data-src="file" aria-pressed="${mediaId === 'file'}" data-tip="Een opname van dit apparaat. Blijft hier, wordt niet geüpload.">${icon('file')} Bestand…</button>` +
-    `<button class="sm" data-src="metro" aria-pressed="${mode === 'metro'}" data-tip="Klik in het tempo van het liedje; werkt zonder internet">${icon('metro')} Metronoom</button>`;
+    `<button class="sm" data-src="file" aria-pressed="${mediaId === 'file'}" data-tip="${uiAttribute('uiShell.eenOpnameVanDitApparaat')}">${icon('file')} ${uiText('uiShell.bestand')}</button>` +
+    `<button class="sm" data-src="metro" aria-pressed="${mode === 'metro'}" data-tip="${uiAttribute('uiShell.klikInHetTempoVan')}">${icon('metro')} ${uiText('uiShell.metronoom')}</button>`;
 }
-const TRACK_TIP: Record<TrackSource['kind'], string> = {
-  original: 'Het origineel, geüpload bij dit liedje (alleen voor de band). Tijden die je markeert horen bij deze opname.',
-  backing: 'Instrumentale versie, geüpload bij dit liedje: speel of zing zelf mee.',
-  karaoke: 'Karaokeversie, geüpload bij dit liedje: zing mee (Meezingen).',
-  home: 'Een thuisopname van iemand uit de band.',
+const TRACK_TIP: Record<TrackSource['kind'], string> = uiTable(() => ({
+  original: uiText('uiShell.hetOrigineelGeuploadBijDit'),
+  backing: uiText('uiShell.instrumentaleVersieGeuploadBijDit'),
+  karaoke: uiText('uiShell.karaokeversieGeuploadBijDitLiedje'),
+  home: uiText('uiShell.eenThuisopnameVanIemandUit'),
   stem: 'Eén spoor.',
-  parts: 'De vier sporen van het origineel. Speel mee met je eigen mix.',
-  'no-vocals': 'Het origineel zonder zang, met dezelfde tijdlijn.',
-  stems: 'De sporen los (stems): zet er een uit of speel er een alleen.',
-};
+  parts: uiText('uiShell.deVierSporenVanHet'),
+  'no-vocals': uiText('uiShell.hetOrigineelZonderZangMet'),
+  stems: uiText('uiShell.deSporenLosStemsZet'),
+}));
 function drawTempo() {
   if (!dock) return;
   $('dkBpm').textContent = tempoScope ? String(bpm) : '–';
   const target=shownSource();
   const inherited=slotBpm ?? parseTempo(song.meta.tempo);
-  $('dkTempoFrom').textContent = !tempoScope ? 'Pauze' : bpmSet ? 'Tijdelijk' : slotBpm ? 'Settempo' : inherited ? 'Liedtempo' : 'Startwaarde';
+  $('dkTempoFrom').textContent = !tempoScope ? uiText('uiLiedjes.pauze') : bpmSet ? 'Tijdelijk' : slotBpm ? uiText('setlist.setTempo') : inherited ? uiText('setlist.songTempo') : 'Startwaarde';
   // Full screen moves the song tools from the dock to its side panel.
   const actions=$('dkTempoActions');
   const reset=actions.querySelector<HTMLButtonElement>('[data-a=tempo-reset]')!;
@@ -651,7 +652,7 @@ function drawTempo() {
   actions.querySelector<HTMLButtonElement>('[data-a=pattern]')!.hidden=!editable;
   save.hidden=!(editable && (bpmSet || pendingTempo));
   actions.querySelector<HTMLButtonElement>('[data-a=tempo-forget]')!.hidden=save.hidden || !pendingTempo;
-  save.textContent=!bpmSet && pendingTempo ? `Controleer ${pendingTempo} bpm…` : 'Als liedtempo bewaren…';
+  save.textContent=!bpmSet && pendingTempo ? `Controleer ${pendingTempo} bpm…` : uiText('uiShell.alsLiedtempoBewaren');
   $('dkMeter').textContent = `${meter.beats}/${meter.unit}`;
   const groups = accentGroups(meter);
   const pattern = [groups.length > 1 ? groups.join('+') : '', meter.subdivision===3 ? 'triolen' : meter.subdivision===2 ? 'twee per tel' : ''].filter(Boolean).join(' · ');
@@ -676,8 +677,8 @@ const volKind = () => (mode === 'media' && media ? media.volume ?? 'full' : 'ful
 export function volFor(k: 'full' | 'capped' | 'none', label?: string, kind: 'auto' | 'pop' = 'auto') {
   return volHtml({
     label, kind,
-    cap: k === 'capped' ? (media?.kind === 'spotify' ? 'Spotify kan niet harder dan 100 %.' : 'YouTube kan niet harder dan 100 %.') : undefined,
-    off: k === 'none' ? (media?.kind === 'spotify' ? 'Spotify laat het volume niet instellen: gebruik het volume in de Spotify-speler of op je apparaat.' : 'De muziek speelt buiten Akkoord: zet het volume daar.') : undefined,
+    cap: k === 'capped' ? (media?.kind === 'spotify' ? uiText('uiShell.spotifyKanNietHarderDan') : uiText('uiShell.youtubeKanNietHarderDan')) : undefined,
+    off: k === 'none' ? (media?.kind === 'spotify' ? uiText('uiShell.spotifyLaatHetVolumeNiet') : uiText('uiShell.deMuziekSpeeltBuitenAkkoord')) : undefined,
   });
 }
 function drawVol() {
@@ -746,10 +747,10 @@ function drawMix() {
   el.hidden = false;
   if (el.dataset.src !== mediaId) {
     el.dataset.src = mediaId;
-    el.innerHTML = `<span class="small dk-mixt">${icon('sliders')} Sporen</span>` + mix.stems.map((st, i) => `<span class="dk-stem" data-i="${i}"><b>${esc(st.label)}</b>` +
-      `<button class="sm" data-a="mute" aria-label="${esc(st.label)} uit" data-tip="Uitzetten (mute)">M</button>` +
-      `<button class="sm" data-a="solo" aria-label="${esc(st.label)} alleen" data-tip="Alleen dit spoor (solo)">S</button>` +
-      `<input type="range" min="0" max="1" step="0.05" value="${st.vol}" data-vol="${i}" aria-label="Volume ${esc(st.label)}"></span>`).join('');
+    el.innerHTML = `<span class="small dk-mixt">${icon('sliders')} ${uiText('uiBeheer.sporen')}</span>` + mix.stems.map((st, i) => `<span class="dk-stem" data-i="${i}"><b>${esc(st.label)}</b>` +
+      `<button class="sm" data-a="mute" aria-label="${esc(st.label)} ${uiAttribute('uiShell.uit')}" data-tip="${uiAttribute('uiShell.uitzettenMute')}">M</button>` +
+      `<button class="sm" data-a="solo" aria-label="${esc(st.label)} ${uiAttribute('uiShell.alleen')}" data-tip="${uiAttribute('uiShell.alleenDitSpoorSolo')}">S</button>` +
+      `<input type="range" min="0" max="1" step="0.05" value="${st.vol}" data-vol="${i}" aria-label="${uiAttribute('uiShell.volume')} ${esc(st.label)}"></span>`).join('');
   }
   const g = mix.gains();
   for (const sp of el.querySelectorAll<HTMLElement>('.dk-stem')) {
@@ -793,7 +794,7 @@ export function meetikken(done?: (r: DockTaps) => void) {
   if (!full()) return;
   if (!dock || mode !== 'media' || !media) {
     openDock({ pickOnly: true });
-    toast('Kies wat er speelt en tik dan op Meetikken.', 4000);
+    toast(uiText('uiShell.kiesWatErSpeeltEn'), 4000);
     return;
   }
   const s = shownSource();
@@ -802,7 +803,7 @@ export function meetikken(done?: (r: DockTaps) => void) {
   if (!detached()) sync(s);
   const sheet = body, gen0 = gen, source = sourceName(), blocks = passesReal ? passes : [];
   void openMeetikken({
-    time: now, playing, toggle: P.toggle, source, title: song.title || 'Liedje',
+    time: now, playing, toggle: P.toggle, source, title: song.title || uiText('uiShell.liedje'),
     ...(song.meta.time ? { meter: parseMeter(song.meta.time) } : {}),
   }).then(r => {
     if (!r || gen0 !== gen || sheet !== body) return;
@@ -815,8 +816,8 @@ export function meetikken(done?: (r: DockTaps) => void) {
     const rows = writeBars(sheet, withText(sheet, t.inputs)).edits.length;
     const bars = r.taps.length - 1;
     toast(`${bars} ${bars === 1 ? 'maat' : 'maten'} getikt. ` + (rows
-      ? `Maatstrepen voor ${rows} ${rows === 1 ? 'akkoordregel' : 'akkoordregels'} staan klaar voor Aanvullen in de editor.`
-      : 'Er is geen akkoordregel zonder maatstrepen om in te delen.'), 6000, 'nod');
+      ? `${uiText('uiShell.maatstrepenVoor')} ${rows} ${rows === 1 ? 'akkoordregel' : 'akkoordregels'} ${uiText('uiShell.staanKlaarVoorAanvullenIn')}`
+      : uiText('uiShell.erIsGeenAkkoordregelZonder')), 6000, 'nod');
   });
 }
 function sing() {
@@ -838,7 +839,7 @@ function sing() {
     correct: lines => {
       const blocks=corrected(passes,lines,sourceLength);
       if(!validBlocks(blocks,arranged(song).length,sourceLength)){
-        toast('De correctie valt buiten de opname. Pas de secties aan bij Timing.');return;
+        toast(uiText('uiShell.deCorrectieValtBuitenDe'));return;
       }
       closeSing();alignSource(false,blocks);
     },
@@ -855,7 +856,7 @@ function note(html: string) {
   const n = $('dkNote');
   n.innerHTML = html; n.hidden = !html;
 }
-const tabLink = (url: string) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" data-a="tab">${icon('open')} Openen in nieuw tabblad</a>`;
+const tabLink = (url: string) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" data-a="tab">${icon('open')} ${uiText('context.newTab')}</a>`;
 /** The link plays outside Akkoord: a manual clock here, and the way to open it. */
 function external(l: { m: Media; label: string }, why: string, open: boolean) {
   if (open) window.open(l.m.url, '_blank', 'noopener,noreferrer');
@@ -863,8 +864,8 @@ function external(l: { m: Media; label: string }, why: string, open: boolean) {
   media = manualClock(l.label + (why ? ' (handmatig)' : '')); mode = 'media';
   if (l.m.kind === 'youtube' && l.m.start) media.seek(l.m.start);
   $('dkMedia').innerHTML = why
-    ? `<div class="dk-fail" role="status">${icon('warn')} <span><b>${esc(why)}</b> ${tabLink(l.m.url)} en start de klok hier zelf (afspelen hieronder).</span></div>`
-    : `<span class="small">${esc(l.label)} opent apart. Start de klok hier zelf. <a href="${esc(l.m.url)}" target="_blank" rel="noopener noreferrer">Opnieuw openen ↗</a></span>`;
+    ? `<div class="dk-fail" role="status">${icon('warn')} <span><b>${esc(why)}</b> ${tabLink(l.m.url)} ${uiText('uiShell.enStartDeKlokHier')}</span></div>`
+    : `<span class="small">${esc(l.label)} ${uiText('uiShell.opentApartStartDeKlok')} <a href="${esc(l.m.url)}" target="_blank" rel="noopener noreferrer">${uiText('uiShell.opnieuwOpenen')}</a></span>`;
   if (dock?.classList.contains('np-folded')) expand();
 }
 
@@ -898,14 +899,14 @@ function useTake(id: string, t: PracticeTake, part: PartPreset, lesson?: Lesson)
   for (const el of rack.querySelectorAll('audio')) el.addEventListener('error', () => {
     if (gen !== session) return;
     if (takePart !== 'all') {
-      unavailable('Deze sporen laden niet. Kies de volledige take of een andere geluidsbron.');
+      unavailable(uiText('uiShell.dezeSporenLadenNietKies'));
     } else unavailable();
     if (refFor) void loadTracks(refFor);
   }, { once: true });
   if (position) media.seek(position);
   if (resume) media.play();
   draw();
-  if (takePart !== part) note(icon('warn') + ' Deze take heeft nog geen sporen. Je hoort de volledige take.');
+  if (takePart !== part) note(icon('warn') + ` ${uiText('uiShell.dezeTakeHeeftNogGeen')}`);
   startWanted();
 }
 
@@ -952,7 +953,7 @@ async function choose(id: string, pick = false, part?: PartPreset) {
     if (takePart === 'mix') {
       media = stemsSource(Object.entries(PARTS).map(([k, label]) => ({ url: base + '?v=part:' + k, label })), label, rack);
     } else if (tr.kind === 'stems') {
-      media = stemsSource(tr.tracks.map(t => ({ url: url(t.id), label: t.stem_label || t.name || 'Stem' })), tr.label, rack);
+      media = stemsSource(tr.tracks.map(t => ({ url: url(t.id), label: t.stem_label || t.name || uiText('uiShell.stem') })), tr.label, rack);
     } else media = urlSource(base + (takePart !== 'all' ? '?v=part:' + takePart : ''), label, rack);
     if (media.mix) choice.bind(media.mix,tr.kind==='stems' ? tr.tracks.map(t=>'track.'+t.id) : Object.keys(PARTS));
     mode = 'media'; media.setRate?.(rate);
@@ -961,7 +962,7 @@ async function choose(id: string, pick = false, part?: PartPreset) {
       for (const el of rack.querySelectorAll('audio')) el.addEventListener('error', () => {
         if (gen !== g) return;
         stopAll(); draw();
-        toast('Sporen laden lukte niet. Kies een andere versie.');
+        toast(uiText('uiShell.sporenLadenLukteNietKies'));
       }, { once: true });
     }
     $('plAudio').addEventListener('seeked', tick);
@@ -979,13 +980,13 @@ async function choose(id: string, pick = false, part?: PartPreset) {
   if (pick) remember(l.m.url.trim());
   stopAll(); mediaId = id; draw();
   if (!embedsAllowed()) { external(l, '', true); draw(); return }
-  if (!navigator.onLine) { external(l, `Geen internet: ${l.label} kan hier niet spelen.`, false); draw(); return }
+  if (!navigator.onLine) { external(l, `${uiText('uiShell.geenInternet')} ${l.label} ${uiText('uiShell.kanHierNietSpelen')}`, false); draw(); return }
   const g = gen, box = $('dkMedia');
-  box.innerHTML = `<span class="small">${esc(l.label)} laden…</span>`;
+  box.innerHTML = `<span class="small">${esc(l.label)} ${uiText('uiShell.laden')}</span>`;
   const problem = (p: EmbedProblem & { open?: string }) => {
     if (g !== gen || !dock) return;
     if (p.preview) { void previewHint(l, g); return }
-    if (p.open) { spotifyNote(`${esc(p.msg)} <a href="${esc(p.open)}" target="_blank" rel="noopener noreferrer" data-a="sp-open">${icon('open')} Spotify openen</a> <button type="button" class="sm" data-a="sp-retry">Opnieuw</button>`); return }
+    if (p.open) { spotifyNote(`${esc(p.msg)} <a href="${esc(p.open)}" target="_blank" rel="noopener noreferrer" data-a="sp-open">${icon('open')} ${uiText('uiShell.spotifyOpenen')}</a> <button type="button" class="sm" data-a="sp-retry">${uiText('uiBeheer.opnieuw')}</button>`); return }
     if (!p.fatal) { note(`${icon('warn')} <span>${esc(p.msg)} ${tabLink(l.m.url)}</span>`); expand(); draw(); return }
     media?.destroy(); media = null;
     external(l, p.msg, false); draw();
@@ -1012,7 +1013,7 @@ async function choose(id: string, pick = false, part?: PartPreset) {
     draw(); startWanted();
   } catch {
     if (g !== gen || !dock || media) return;
-    external(l, `${l.label} laadt niet: geen verbinding, of de browser houdt de speler tegen.`, false); draw();
+    external(l, `${l.label} ${uiText('uiShell.laadtNietGeenVerbindingOf')}`, false); draw();
   }
 }
 // ---------- whole Spotify songs (spotifyplay.ts decides, player.ts plays) ----------
@@ -1074,8 +1075,8 @@ async function previewHint(l: { m: Media; label: string }, g: number) {
   const offer = previewOffer({ enabled: !!s?.enabled && !!s.ready, state: s?.state ?? 'none', granted: playGranted(s), on: settings.spPlay, track: m.type === 'track' });
   const b = thisBrowser();
   const last = `<span class="small">${esc(cookieHint(b))}</span> ${tabLink(m.url)}`;
-  if (offer === 'link') spotifyNote(`Spotify speelt hier alleen een fragment van 30 seconden. Koppel je eigen Spotify (Premium) om hele nummers te horen. <button type="button" class="sm pri" data-a="sp-link">Spotify koppelen</button> ${last}`);
-  else if (offer === 'switch' || offer === 'grant') spotifyNote(`Spotify speelt hier alleen een fragment van 30 seconden. Via je eigen Spotify (Premium) hoor je het hele nummer. <button type="button" class="sm pri" data-a="sp-whole">Zet Hele nummers aan</button> ${last}`);
+  if (offer === 'link') spotifyNote(`${uiText('uiShell.spotifySpeeltHierAlleenEen')} <button type="button" class="sm pri" data-a="sp-link">${uiText('uiShell.spotifyKoppelen')}</button> ${last}`);
+  else if (offer === 'switch' || offer === 'grant') spotifyNote(`${uiText('uiShell.spotifySpeeltHierAlleenEen2')} <button type="button" class="sm pri" data-a="sp-whole">${uiText('uiShell.zetHeleNummersAan')}</button> ${last}`);
   else spotifyNote(`${esc(previewNote(b))} ${tabLink(m.url)}`);
 }
 
@@ -1115,20 +1116,20 @@ function secLabel(text: string) {
 }
 /** One action repeats a section: a tap on its name (sheet, the dock, full screen), the pedal or R. */
 export function repeatSection(index?: number) {
-  if (!dock || mode !== 'media' || !media?.synced) { toast('Herhalen kan met een opname, bestand of video als bron.', 3000); return }
+  if (!dock || mode !== 'media' || !media?.synced) { toast(uiText('uiShell.herhalenKanMetEenOpname'), 3000); return }
   const was = repeating(), r = P.repeatSection(index);
-  if (r === undefined) { toast(index === undefined ? 'Speel eerst even, dan herhaalt Akkoord de sectie die op dat moment klinkt.' : 'Deze sectie valt buiten de opname.', 3000); return }
+  if (r === undefined) { toast(index === undefined ? uiText('uiShell.speelEerstEvenDanHerhaalt') : uiText('uiOpnames.dezeSectieValtBuitenDe'), 3000); return }
   const sp = tl[r];
-  if (r < 0) toast(was >= 0 ? `${tl[was].name} niet meer herhalen: het speelt door.` : 'Herhalen staat uit: het speelt door.', 2200);
-  else if (sp) toast(`${sp.name} herhaalt. Tik nog eens op de naam om door te spelen.`, 2500, 'nod');
+  if (r < 0) toast(was >= 0 ? `${tl[was].name} ${uiText('uiShell.nietMeerHerhalenHetSpeelt')}` : uiText('uiOpnames.herhalenStaatUitHetSpeelt'), 2200);
+  else if (sp) toast(`${sp.name} ${uiText('uiShell.herhaaltTikNogEensOp')}`, 2500, 'nod');
 }
 /** One step slower among what the source offers (pitch kept); from the slowest back to normal. */
 export function slower() {
   const sel = document.getElementById('dkRate') as HTMLSelectElement | null;
-  if (!dock || !sel || sel.disabled) { toast('Deze bron laat de snelheid niet aanpassen.', 2500); return }
+  if (!dock || !sel || sel.disabled) { toast(uiText('uiShell.dezeBronLaatDeSnelheid'), 2500); return }
   const rates = [...sel.options].filter(o => !o.disabled).map(o => +o.value);
   const next = slowerRate(+sel.value || 1, rates);
-  if (next === +sel.value) { toast('Deze bron laat de snelheid niet aanpassen.', 2500); return }
+  if (next === +sel.value) { toast(uiText('uiShell.dezeBronLaatDeSnelheid'), 2500); return }
   sel.value = String(next);
   sel.dispatchEvent(new Event('change', { bubbles: true }));
 }
@@ -1137,7 +1138,7 @@ function drawRepeat(live: boolean) {
   const b = $('dkSec'), sl = $('dkSlow'), i = repeating();
   b.setAttribute('aria-pressed', String(!!loop));
   b.toggleAttribute('disabled', !live && !loop);
-  b.dataset.tip = loop ? (i >= 0 ? `${tl[i].name} herhaalt: tik om door te spelen (R)` : 'Herhalen uitzetten (R)') : 'Herhaal deze sectie (R)';
+  b.dataset.tip = loop ? (i >= 0 ? `${tl[i].name} ${uiText('uiShell.herhaaltTikOmDoorTe')}` : uiText('uiShell.herhalenUitzettenR')) : uiText('uiShell.herhaalDezeSectieR');
   const range = b.querySelector<HTMLElement>('.dk-secr')!;
   range.textContent = loop ? `${i < 0 ? 'Herhaalt ' : ''}${fmtClock(loop.a)}–${fmtClock(loop.b)}` : '';
   range.hidden = !range.textContent;
@@ -1214,7 +1215,7 @@ export function openDock(o: { lesson?: Lesson; prepared?:boolean; pickOnly?:bool
       if (r && (now() < r.start || now() >= r.end)) seek(r.start);
       draw();
     },
-    source() { return mode === 'none' ? 'Meespelen' : this.bandSlot()?.via || sourceName() },
+    source() { return mode === 'none' ? uiText('uiShell.meespelen') : this.bandSlot()?.via || sourceName() },
     volume: () => mode === 'metro' ? '' : volFor(volKind(), undefined, 'pop'),
     destroy: unmount,
   });
@@ -1322,7 +1323,7 @@ export function openDock(o: { lesson?: Lesson; prepared?:boolean; pickOnly?:bool
         if(!dock||openGen!==gen||mediaId!==id)return;
         await refreshMappings();
         if(!dock||openGen!==gen)return;
-        if(!activeMap?.writable){toast('Je kunt de timing van deze uitvoering niet aanpassen.');return}
+        if(!activeMap?.writable){toast(uiText('uiShell.jeKuntDeTimingVan'));return}
         alignSource();
       });
       return;
@@ -1331,10 +1332,10 @@ export function openDock(o: { lesson?: Lesson; prepared?:boolean; pickOnly?:bool
     if (first) void choose(first);
     else if (isTakePick(selected)) {
       if (!sourcesLoaded) {
-        note(icon('warn') + ' Je bewaarde take kon niet worden opgehaald. Controleer je verbinding of kies een andere geluidsbron.');
+        note(icon('warn') + ` ${uiText('uiShell.jeBewaardeTakeKonNiet')}`);
         wantPlay = false; expand();
       }
-      else unavailable('Je bewaarde take is niet meer beschikbaar. Kies een andere geluidsbron.');
+      else unavailable(uiText('uiShell.jeBewaardeTakeIsNiet'));
     }
     else if (wantPlay) { wantPlay = false; expand(); draw(); showSources(true) }
   };
@@ -1378,7 +1379,7 @@ function prepareEntry(s: Shown, slot?: P.QItem, start = false, first = false) {
     const source = slot ? take && specific(take)
       : chosen ? pickId() : take ? specific(take) : pickId();
     if (!source || source.startsWith('m')) {
-      if (slot) unavailable('Deze take is niet meer beschikbaar. Kies een andere bron of ga naar het volgende liedje.');
+      if (slot) unavailable(uiText('uiShell.dezeTakeIsNietMeer'));
       else drawStage(); // No automatic contact with a provider.
       return;
     }
@@ -1455,7 +1456,7 @@ export const dockOpen = () => !!dock;
  * the video they pick as the song's link; it then plays embedded in Meespelen.
  */
 export const karaokeLink = (title: string, artist: string) => app.me && full() && title.trim()
-  ? `<a class="sm lnk kar" href="${esc(karaokeSearch(title, artist))}" target="_blank" rel="noopener noreferrer" data-karaoke data-tip="Zoekt een karaokeversie op YouTube, in een nieuw tabblad. Akkoord haalt zelf niets op. Kies een video en plak hem als link bij dit liedje: dan speelt hij hier mee.">${icon('search')} Zoek karaoke op YouTube ↗</a>`
+  ? `<a class="sm lnk kar" href="${esc(karaokeSearch(title, artist))}" target="_blank" rel="noopener noreferrer" data-karaoke data-tip="${uiAttribute('uiShell.zoektEenKaraokeversieOpYouTube')}">${icon('search')} ${uiText('uiShell.zoekKaraokeOpYouTube')}</a>`
   : '';
 
 /** The "Meespelen" button next to the song's links. */
@@ -1521,8 +1522,8 @@ export function initFollow(h: FollowHooks) {
   }, true);
   // On stage: a button to open the dock.
   const sb = document.createElement('button');
-  sb.id = 'stagePlayAlong'; sb.innerHTML = icon('metro') + 'Meespelen'; sb.setAttribute('aria-label', 'Meespelen');
-  sb.dataset.tip = 'Meespelen: opname of metronoom, het blad volgt';
+  sb.id = 'stagePlayAlong'; sb.innerHTML = icon('metro') + uiText('uiShell.meespelen'); sb.setAttribute('aria-label', uiText('uiShell.meespelen'));
+  sb.dataset.tip = uiText('uiShell.meespelenOpnameOfMetronoomHet');
   sb.onclick = e => {
     e.stopPropagation();
     if (dock?.classList.contains('np-folded')) expand();
@@ -1533,7 +1534,7 @@ export function initFollow(h: FollowHooks) {
   // On stage: the source by name, with play/pause and the time. The dock may be folded away; it keeps playing.
   const ss = document.createElement('span');
   ss.id = 'stageSrc'; ss.className = 'grp'; ss.hidden = true;
-  ss.innerHTML = `<button data-ss="play" aria-label="Afspelen"></button><button data-ss="name" class="ss-name"><b></b><span class="ss-t"></span></button>${pitchSlot()}`;
+  ss.innerHTML = `<button data-ss="play" aria-label="${uiAttribute('context.play')}"></button><button data-ss="name" class="ss-name"><b></b><span class="ss-t"></span></button>${pitchSlot()}`;
   ss.onclick = e => {
     e.stopPropagation();
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ss]');
@@ -1550,7 +1551,7 @@ export function initFollow(h: FollowHooks) {
   };
   const opts = document.createElement('span');
   opts.id = 'stageAudio'; opts.className = 'grp'; opts.hidden = true;
-  opts.setAttribute('role','group'); opts.setAttribute('aria-label','Geluid van de speler');
+  opts.setAttribute('role','group'); opts.setAttribute('aria-label',uiText('uiShell.geluidVanDeSpeler'));
   $('stageTransport').append(ss, opts);
 }
 
@@ -1592,12 +1593,12 @@ function drawStage() {
   if (!name) return;
   const p = playingOrPending(), live = !!dock && mode !== 'none';
   const pb = ss.querySelector<HTMLElement>('[data-ss=play]')!, nb = ss.querySelector<HTMLElement>('[data-ss=name]')!;
-  if (pb.dataset.on !== String(p)) { pb.dataset.on = String(p); pb.innerHTML = icon(p ? 'pause' : 'play'); pb.setAttribute('aria-label', p ? 'Pauze' : `${name} afspelen`) }
+  if (pb.dataset.on !== String(p)) { pb.dataset.on = String(p); pb.innerHTML = icon(p ? 'pause' : 'play'); pb.setAttribute('aria-label', p ? uiText('uiLiedjes.pauze') : `${name} afspelen`) }
   nb.querySelector('b')!.textContent = name;
   nb.querySelector('.ss-t')!.textContent = live ? fmtClock(Math.max(0, now())) : '';
   const shown = !!dock && !dock.classList.contains('np-folded');
   nb.setAttribute('aria-expanded', String(shown));
-  nb.dataset.tip = shown ? `${name}: speler inklappen (blijft spelen)` : `${name}: de speler tonen`;
+  nb.dataset.tip = shown ? `${name}${uiText('uiShell.spelerInklappenBlijftSpelen')}` : `${name}: de speler tonen`;
 }
 /** Called when the stage draws (another song, opened): refresh the source control. */
 export const stageSource = () => {
