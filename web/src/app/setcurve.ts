@@ -9,6 +9,7 @@
 // gets the minimum width, like the duration strip before it. The blocks are
 // links to the song, as the row's title is; they add no new tap target type.
 
+import { t as msg } from './i18n.ts';
 import { TEMPO_JUMP } from './sethints.ts';
 import { INK, MUT, LINE, statusColour, staffSvg, caesura, finalBar } from './staff.ts';
 import { keyLabel } from '../music/keysig.ts';
@@ -90,16 +91,16 @@ const r1 = (v: number) => String(Math.round(v * 10) / 10);
 const pct = (v: number, W: number) => r1(v / W * 100) + '%';
 
 /** What a block's link says: number, title, key, tempo, length, and where it goes. */
-export function blockLabel(b: Block): string {
+export function blockLabel(b: Block, inSet = false): string {
   return [`${b.n}. ${b.title || 'Liedje'}`, b.key ? keyLabel(b.key) + (b.from ? ` (van ${keyLabel(b.from)})` : '') : 'toonsoort onbekend',
-    b.bpm ? `${b.bpm} bpm` : 'tempo onbekend', b.sec ? clock(b.sec) : 'duur onbekend'].join(' · ') + '. Open het liedje';
+    b.bpm ? `${b.bpm} bpm` : 'tempo onbekend', b.sec ? clock(b.sec) : 'duur onbekend'].join(' · ') + (inSet ? '. ' + msg('setpreview.go') : '. Open het liedje');
 }
 
 /**
  * The visual: the SVG (role img, named in words) with one link per song laid
  * over its block. `motion` is the data-motion value (staff.ts motion()).
  */
-export function draw(c: Curve, motion: 'on' | 'off' = 'off'): string {
+export function draw(c: Curve, motion: 'on' | 'off' = 'off', setId?: number): string {
   const { W, H, top, bot, desk } = c;
   let grid = '', fill = '', none = '', keys = '', marks = '', foot = '', links = '';
   for (const g of c.guides) grid += `<line x1="4" x2="${r1(W - 4)}" y1="${r1(g.y)}" y2="${r1(g.y)}" stroke="${LINE}" stroke-dasharray="2 4"/>` + (desk ? `<text x="6" y="${r1(g.y - 3)}" font-size="9.5" fill="${MUT}">${g.bpm}</text>` : '');
@@ -126,7 +127,7 @@ export function draw(c: Curve, motion: 'on' | 'off' = 'off'): string {
     if (desk) foot += `<text x="${r1(cx + 2)}" y="${r1(bot + 18)}" text-anchor="middle" font-size="11" font-weight="700" fill="${MUT}">${b.n}</text>`;
     if (desk && wide > 70) foot += `<text x="${r1(cx)}" y="${r1(bot + 31)}" text-anchor="middle" font-size="10" fill="${MUT}">${esc(b.title.length > 14 ? b.title.slice(0, 13) + '…' : b.title)}</text>`;
     if (b.y === null && wide > 16) foot += `<text x="${r1(cx)}" y="${r1(bot - 7)}" text-anchor="middle" font-size="${desk ? 10 : 8.5}" fill="${MUT}">${desk && wide > 60 ? 'geen tempo' : '?'}</text>`;
-    links += `<a class="vlb${b.bpm ? '' : ' none'}" href="/liedjes/${b.song}" data-pos="${b.pos}" data-bpm="${b.bpm ?? ''}" style="left:${pct(b.x0, W)};width:${pct(b.x1 - b.x0, W)}" aria-label="${esc(blockLabel(b))}" data-tip="${esc(blockLabel(b).replace(/\. Open het liedje$/, ''))}"></a>`;
+    links += `<a class="vlb${b.bpm ? '' : ' none'}" href="${setId ? `/setlijsten/${setId}#set-${b.pos}` : `/liedjes/${b.song}`}" data-pos="${b.pos}" data-bpm="${b.bpm ?? ''}" style="left:${pct(b.x0, W)};width:${pct(b.x1 - b.x0, W)}" aria-label="${esc(blockLabel(b, !!setId))}" data-tip="${esc(blockLabel(b).replace(/\. Open het liedje$/, ''))}"></a>`;
     prev = b;
   }
   if (run) runs.push(run);
@@ -149,7 +150,42 @@ export function legend(c: Curve): string {
   return `<div class="vlhead"><span><b>Het verloop</b> · ${range}</span>${c.desk ? '<span class="vlhow">breedte = duur · hoogte = tempo · boven: toonsoort</span>' : ''}${c.jumps.length ? `<span class="vlj">${tri} tempo springt (${TEMPO_JUMP}+)</span>` : ''}</div>`;
 }
 
+/** A compact, non-interactive outline inside the row's single button.
+ * Reserve space for every song, even in a long set or without a duration. */
+export function silhouette(items: CurveItem[]): string {
+  const c = layout(items, Math.max(440, 50 * items.length + 16));
+  if (!c.blocks.length) return '';
+  const bars = c.blocks.map(b => {
+    const h = b.y === null ? 3 : 5 + 17 * (c.bot - b.y) / (c.bot - c.top);
+    return `<rect x="${r1(b.x0)}" y="${r1(23-h)}" width="${r1(b.x1-b.x0-3)}" height="${r1(h)}" rx="2" fill="${b.bpm ? statusColour(b.status) : MUT}"/>`;
+  }).join('');
+  const gaps = c.breaks.map(b => caesura(b.x, 13, 9, INK)).join('');
+  return `<svg class="setarc" role="img" aria-label="${esc(c.words)}" viewBox="0 0 ${c.W} 24" preserveAspectRatio="none">${bars}${gaps}</svg>`;
+}
+
+export function biggestChange(items: CurveItem[]) {
+  let jump: { a: string; from: number; to: number } | undefined;
+  for (let i=1; i<items.length; i++) {
+    const a=items[i-1], b=items[i];
+    if (a.brk || b.brk || !a.bpm || !b.bpm) continue;
+    const from = Math.round(a.bpm), to = Math.round(b.bpm);
+    if (Math.abs(to-from) > (jump ? Math.abs(jump.to-jump.from) : 0)) jump = { a: a.title || '', from, to };
+  }
+  return jump;
+}
+
+export function nextDated<T extends { date: string }>(sets: T[], day: string) {
+  return sets.reduce<T | undefined>((pick, s) => s.date >= day && (!pick || s.date < pick.date) ? s : pick, undefined);
+}
+
 export const CURVE_CSS = `
+#lList .setarc{display:block;width:100%;height:24px;margin-top:3px;grid-column:1/-1}
+#lNext{padding:16px 0;overflow-wrap:anywhere}
+#lNext h2{margin:6px 0}
+#lNext .vlwrap{margin:22px 0 14px;overflow-x:auto}
+#lNext + .lempty{display:none}
+@media(max-width:1099px){#lNext{display:none}#lNext + .lempty{display:grid}}
+
 .vlwrap{margin:4px 0 2px}
 .vlhead{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:center;font-size:12.5px;color:var(--mut);margin:0 2px 2px}
 .vlhead b{color:var(--ink);font-family:Archivo,Inter,sans-serif}
