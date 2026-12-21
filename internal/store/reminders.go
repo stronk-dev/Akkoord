@@ -45,6 +45,10 @@ func (s *Store) SetRemindersEnabled(ctx context.Context, m Member, enabled bool)
 // Only whole-band proposals. No private conversations, recording anchors,
 // regular messages, shared spaces or proposals that have already been decided.
 func openReminderProposal(c Conv) bool {
+	if d := c.Decision; d != nil {
+		return c.Scope == ScopeInternal && c.Kind == KindTopic && c.Recording == 0 && c.Archived == 0 &&
+			c.ClosedAt == 0 && d.State == "pending" && d.Deadline > nowMS()
+	}
 	return isProposal(c) && c.Scope == ScopeInternal && c.Recording == 0 && c.Archived == 0 &&
 		c.ClosedAt == 0 && c.Result == ResultOpen && (c.Kind != KindDrop || (c.Song != 0 && !c.SongArchived))
 }
@@ -83,7 +87,8 @@ const waitingForReminder = `
 func (q Reminder) waiting() (string, []any) {
 	if q.Conv != 0 {
 		return waitingForReminder + ` AND sender.tier='lid' AND m.tier='lid'
-            AND NOT EXISTS (SELECT 1 FROM conversation_votes WHERE conversation_id=? AND member_id=m.id)`, []any{q.Conv}
+            AND NOT EXISTS (SELECT 1 FROM conversation_votes WHERE conversation_id=? AND member_id=m.id)
+            AND NOT EXISTS (SELECT 1 FROM conversation_reads WHERE conversation_id=? AND member_id=m.id AND muted)`, []any{q.Conv, q.Conv}
 	}
 	// Whoever may edit the event may remind (MayManageEvent): a lid, or the
 	// invaller who planned it.
@@ -133,6 +138,12 @@ func (q Reminder) check(ctx context.Context, tx *sql.Tx, ws int64) error {
 			return ErrNotFound
 		}
 		return nil
+	}
+	var decision bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM conversations
+	 WHERE workspace_id=? AND id=? AND scope='internal' AND kind='topic' AND recording_id IS NULL
+	 AND closed_at IS NULL AND archived_at IS NULL AND decision_state='pending' AND decision_due>?)`, ws, q.Conv, nowMS()).Scan(&decision); err != nil || decision {
+		return err
 	}
 	var ja, nee, neutral, total int
 	err := tx.QueryRowContext(ctx, `SELECT count(*) FILTER(WHERE v.choice='ja'),count(*) FILTER(WHERE v.choice='nee'),

@@ -197,9 +197,15 @@ func (s *Store) SetSongRef(ctx context.Context, m Member, song, rec int64, chapt
 	if tier, err := s.MemberTier(ctx, m); err != nil || tier != TierLid {
 		return errors.Join(err, ErrForbidden)
 	}
+	return setSongRef(ctx, s.DB, m, song, rec, chapter)
+}
+
+// Callers have checked active membership. A decision and its reference
+// must commit under the same lock as a direct reference edit.
+func setSongRef(ctx context.Context, db queryExec, m Member, song, rec int64, chapter string) error {
 	// Select the precise visible chapter and its version in the write itself.
 	// Older clients omitted chapter and picked the first run-through.
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO song_refs(workspace_id, song_id, recording_id, set_by, set_at, version_id, chapter)
+	res, err := db.ExecContext(ctx, `INSERT INTO song_refs(workspace_id, song_id, recording_id, set_by, set_at, version_id, chapter)
 		SELECT r.workspace_id, ?2, r.id, ?4, ?5, coalesce(json_extract(j.value, '$.version'), r.version_id),
 		  coalesce(json_extract(j.value, '$.id'), '')
 		FROM recordings r, json_each(r.chapters_json) j

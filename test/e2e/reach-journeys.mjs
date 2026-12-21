@@ -468,6 +468,8 @@ export const JOURNEYS = c => {
       steps: [T('Luister en stem: Vlinder', { sel: 'a' })], alts: [[...songs, T('Vlinder', { sel: '[data-k]' })]],
       goal: '#sKiezen [data-kz-vote=ja]',
       trigger: { kind: 'Vandaag (already open)', path: '/vandaag', steps: [T('Luister en stem: Vlinder', { sel: 'a' })] } }),
+    J('lid-change-deadline', 'lid', 'monthly', 'desk', 'Agree on a key or a set change before rehearsal', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Overleg → Onderwerpen → Voorstel met deadline',
+      steps:[nav('overleg'),tap('#tTopics'),tap('#bTalk [data-new=change]')], alts:[[nav('overleg'),tap('.tkback',{vp:390}),tap('#tTopics'),tap('#bTalk [data-new=change]')]], goal:'.tkChange[open] [name=target]' }),
     J('lid-topic', 'lid', 'monthly', 'desk', 'Start a topic or proposal', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Overleg → Onderwerpen', act: true,
       steps: [nav('overleg'), tap('#tTopics')], alts: [[nav('overleg'), tap('.tkback', { vp: 390 }), tap('#tTopics')]], goal: '#bTalk [data-new=topic]' }),
     J('lid-agenda', 'lid', 'weekly', 'desk', 'See all my appointments', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Ik → Agenda',

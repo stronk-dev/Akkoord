@@ -18,6 +18,7 @@
 // Bodies are plain text: convtext.ts escapes them. Who may read what is
 // decided on the server (Store.CanSeeConversation).
 
+import { proposeChange, canPropose } from './changeproposal.ts';
 import { t as tr } from './i18n.ts';
 import { esc, api, app, owner, toast, copy, onCtx, menu, nav, full, bp, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
@@ -51,6 +52,7 @@ export interface Msg {
   announce?: boolean;
 }
 export interface ConvInfo {
+  song?: number; setlist?: number;
   id: number; scope: string; kind: string; title: string; space?: number; space_name?: string; archived_at?: number; recording?: number; plein?: number;
   /** A 1-on-1 across bands (scope direct): my hat there (the member I speak as, in every band), the other's "Naam · Band" and hat, the space opened later, the other left Akkoord. */
   self?: number; other?: string; other_member?: number; band_space?: number; gone?: boolean;
@@ -716,6 +718,10 @@ function items(v: View, m: Msg): CtxItem[] {
     { label: 'Tekst kopiëren', icon: 'copy', run: () => { copy(m.body).then(ok => toast(ok ? 'Gekopieerd.' : 'Kopiëren lukte niet.', 2000)) } },
     { label: 'Link naar bericht kopiëren', icon: 'link', run: () => { copy(link).then(ok => toast(ok ? 'Link gekopieerd.' : 'Kopiëren lukte niet.', 2000)) } },
   ];
+  // Start a separate members-only proposal. The message, its replies
+  // and its audience stay in their own conversation.
+  if (v.info && ['band','internal'].includes(v.info.scope) && !v.info.recording && !v.info.archived_at && !v.lockedTopic && canPropose())
+    out.push({ label:'Voorstel met deadline', icon:'calendar', run:()=>void proposeChange(v.info??{}) });
   if (m.card && !m.card.gone) {
     out.push('-');
     if (m.card.href) out.push({ label: `${KIND_LABEL[m.card.kind]} openen`, icon: 'open', run: () => nav(m.card!.href!) });
