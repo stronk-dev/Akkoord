@@ -477,6 +477,9 @@ try {
     await N.type('#loginCode', code.toLowerCase());
     await N.ev(`document.getElementById('loginForm').requestSubmit()`);
     check(await N.until(`return document.querySelector('#reclaimWait[data-kind=account]')?.textContent.includes('72 uur')`), 'new phone: the admin code starts the 72-hour wait for the whole account');
+    check(await N.until(`const d=document.querySelector('#reclaimDue');return d?.querySelectorAll('svg.waitBars rect').length===3 &&
+      d.querySelector('.st-now') && d.querySelector('time')?.textContent.includes(':') && d.textContent.includes('Nog 3 dagen') &&
+      d.scrollWidth<=d.clientWidth+1`), 'return code: three days, a playhead and the exact local due time fit the dialog');
     check(await N.ev(`const t=document.getElementById('reclaimWait').textContent;return t.includes('al je bands')&&t.includes('passkey, wachtwoord of herstelcode')&&document.documentElement.scrollWidth<=innerWidth+1`), 'new phone: what comes back and who can stop it, at 390');
     // The old phone: the notice, and a stop that needs the password (a thief with the unlocked phone cannot).
     await R.send('Page.bringToFront');
