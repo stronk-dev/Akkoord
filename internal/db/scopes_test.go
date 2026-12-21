@@ -39,6 +39,7 @@ webauthn_challenges
 
 // Each row lives in the cell that owns its workspace_id.
 const bandTables = `
+venue_pilot
 agendas archived_nights availability weekly_answers band_lineup chart_rejections band_closure_votes band_closures band_exports band_needs band_agreements boekbaar band_page_gigs band_page_names
 band_page_takes band_pages band_parts band_rest calendar_feeds crew_jobs departures event_needs event_series
 event_lineup gear_items hub_takes invites learn_lists media_nights members memoriam night_links part_policies planner_changes played
@@ -60,6 +61,8 @@ const ownedTables = `events media recordings`
 type bandKey struct{ column, parent, target string }
 
 var bandChildren = map[string]bandKey{
+	"event_invaller_fees":   {"event_id", "events", "id"},
+	"venue_choices":         {"event_id", "events", "id"},
 	"gear_revisions":        {"item_id", "gear_items", "id"},
 	"gear_loans":            {"item_id", "gear_items", "id"},
 	"crew_helpers":          {"job_id", "crew_jobs", "id"},
