@@ -42,11 +42,11 @@ function totals(v:VideoReport,x:Size){
   return `${bytes(x.local)} op deze server${x.remote||v.target?` · ${bytes(x.remote)} op ${targetName(v)}`:''}${x.kept?` · ${x.kept} met locatiegegevens blijven hier`:''}`;
 }
 
-export function videoRow(v:VideoReport){
+export function videoRow(v:VideoReport, warning=''){
   const r=v.default;
   const rule=r.policy==='follow'?v.recordings:r.policy, where=rule==='local'?'Deze server':targetName(v)+(rule.includes('+')?' en deze server':'');
   return `<div class="admduty admrec" data-row="class:video">
-    <strong>Video’s</strong>
+    <strong>Video’s</strong>${warning}
     <p class="small">${esc(label(v,r.policy))}${r.policy==='follow'?` (${esc(where)})`:''} · Via Akkoord · ${r.small&&v.encoder?'met zuinige kopie':'zonder zuinige kopie'}</p>
     <p class="small">${esc(totals(v,v))}</p>
     <div class="admacts"><button type="button" class="sm" data-video-settings>Video’s instellen</button>
