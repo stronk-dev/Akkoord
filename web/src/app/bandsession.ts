@@ -1,7 +1,7 @@
 import { t as uiText } from './i18n.ts';
 // The band shell owns the lease and the opt-in. Podium only supplies
 // position and rendering callbacks while this device is reading there.
-import { $, api, app, bp, clientId, full, here, menu, nav, on, owner, toast, type CtxItem } from './core.ts';
+import { $, api, app, modal, esc, bp, clientId, full, here, menu, nav, on, owner, toast, type CtxItem } from './core.ts';
 import { onLive, onLiveOpen, relay, liveConnected, presenceItems, presence, memberName, onPresence, watchLocation, withholdPresence } from './live.ts';
 import { withPanes, followLayout, followPositions, resetPanes, watchPanes } from './sessionpanes.ts';
 import { destination, describe, readPath, type Destination } from './sessionroute.ts';
@@ -13,7 +13,8 @@ import { sharedCollection } from './grepen.ts';
 import { plannerBusy, plannerDay } from './planner.ts';
 import { rehearsalBusy } from './repetitie.ts';
 import { pickRequest, type RequestSong } from './tussendoor.ts';
-import { localSources, sessionPlayback } from './follow.ts';
+import { playbackOwner } from './playback.ts';
+import { localSources, sessionPlayback, soundToPause } from './follow.ts';
 import { recorderBusy } from './recrecord.ts';
 import { objectSession } from './objectpage.ts';
 import { t } from './i18n.ts';
@@ -182,8 +183,8 @@ function openControl(anchor:HTMLElement){
   if(mode!=='lead'&&online()){
     for(const l of sessions){
       const who=name(l.leader);
-      if(l!==s)items.push({label:who+' leidt'},{label:uiText('uiBand.volgen2'),hint: uiText('copy.follow') + ' '+who,run:()=>join(l)});
-      if(d)items.push({label:uiText('songKey.use'),hint:`${uiText('uiBand.neemHetOverVan')} `+who+' bij '+describe(d),run:()=>void send('take',l)});
+      if(l!==s)items.push({label:who+' leidt'},{label:uiText('roomPlay.silent'),hint: uiText('copy.follow') + ' '+who,run:()=>join(l)});
+      if(d)items.push({label:uiText('songKey.use'),hint:`${uiText('uiBand.neemHetOverVan')} `+who+' bij '+describe(d),run:()=>void takeOver(l,d)});
     }
     if(!sessions.some(x=>x.leader===app.me?.id))items.push(d?
       {label:uiText('uiBand.sessieStarten'),hint:describe(d)+` ${uiText('uiBand.ledenEnInvallersKunnenVolgen')}`,run:()=>void send('start')}:
@@ -282,9 +283,36 @@ function leave(){
   if(s&&mode==='follow')release(s,'leave');
   choose();
 }
-function join(l:Session){
-  if(!active()||!online()||mode==='lead'||!sessions.some(x=>x.session===l.session))return;
-  if(blocked()){toast(uiText('uiBand.rondEerstJeBewerkingOf'));return}
+async function takeOver(l:Session, target:Destination){
+  if(playbackOwner()==='click'){toast(uiText('uiBand.rondEerstJeBewerkingOf'));return}
+  const before=generation, playing=soundToPause();
+  const ok=await modal({title:uiText('roomPlay.takeOver',{name:name(l.leader)}),
+    note:esc(describe(target))+'<br>'+esc(uiText('roomPlay.checkSpeaker'))+
+      (playing?'<br>'+esc(uiText('roomPlay.pauseHere')):''),
+    ok:playing?uiText('roomPlay.pauseLead'):uiText('songKey.use')});
+  if(!ok||before!==generation||!active()||!online())return;
+  const valid=()=>before===generation&&active()&&online()&&
+    sessions.some(x=>x.session===l.session&&x.seq===l.seq)&&
+    JSON.stringify(local())===JSON.stringify(target);
+  if(!valid()){toast(uiText('uiBand.deSessieIsVeranderdKijk'));return}
+  if(playing&&!await playing()){toast(uiText('roomPlay.check'));return}
+  if(!valid()||soundToPause()){toast(uiText('uiBand.deSessieIsVeranderdKijk'));return}
+  await send('take',l);
+}
+
+async function join(l:Session){
+  const before=generation;
+  const valid=()=>before===generation&&active()&&online()&&mode!=='lead'&&sessions.some(x=>x.session===l.session);
+  if(!valid())return;
+  if(blocked()||playbackOwner()==='click'){toast(uiText('uiBand.rondEerstJeBewerkingOf'));return}
+  const playing=soundToPause();
+  if(playing){
+    const ok=await modal({title:uiText('roomPlay.join',{name:name(l.leader)}),
+      note:esc(uiText('roomPlay.pauseHere')),ok:uiText('roomPlay.pauseFollow')});
+    if(!ok||!valid())return;
+    if(!await playing()){toast(uiText('roomPlay.check'));return}
+    if(!valid()||blocked()||soundToPause())return;
+  }
   const previous=selected===l.session?presentation:'auto';
   leave();choose(l,'follow');presentation=previous;joining=true;paint();
   void refresh(true);
