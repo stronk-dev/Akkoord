@@ -1,13 +1,6 @@
-// The section panel (UX §4ai, P53): what a tap on a section header opens.
-// One panel for one section: its name (and comment) as the title, the four
-// things a player does with a section as tiles (Kanttekening, Werklijst,
-// Oefenen, Grepen), then the rest in small labelled groups. It never covers the
-// section it is about: at 1440 it stands beside the page or above or below the
-// section; on a phone it is a bottom sheet, the section scrolled up above it
-// (or a top sheet when the section cannot move). The section is lit while it
-// is open. A long press or right click still gives the full menu, built from
-// the same groups (secMenu).
-
+// The section panel stays clear of the section it describes. Reading shows
+// personal practice and annotation tiles. Editing exposes the title,
+// comment and arrangement actions in the same position.
 import { esc, menu, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 

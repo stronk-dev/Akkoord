@@ -94,6 +94,12 @@ func (s *Store) CreateRoom(ctx context.Context, m Member, name string, rent int6
 
 // Rooms lists the rooms m's band shares (without bookings).
 func (s *Store) Rooms(ctx context.Context, m Member) ([]Room, error) {
+	return s.RoomsOn(ctx, m, "")
+}
+
+// RoomsOn includes the shared slots for just this rehearsal day. The usual
+// membership and private-note checks apply to every room.
+func (s *Store) RoomsOn(ctx context.Context, m Member, day string) ([]Room, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT r.id FROM rooms r JOIN room_bands b ON b.room_id = r.id WHERE b.workspace_id = ? ORDER BY r.name, r.id`, m.Workspace.ID)
 	if err != nil {
 		return nil, err
@@ -110,7 +116,7 @@ func (s *Store) Rooms(ctx context.Context, m Member) ([]Room, error) {
 	rows.Close()
 	out := []Room{}
 	for _, id := range ids {
-		r, err := s.Room(ctx, m, id, "", "")
+		r, err := s.Room(ctx, m, id, day, day)
 		if err != nil {
 			return nil, err
 		}

@@ -1,7 +1,7 @@
 // Personal sheet views leave the band's source symbols, concert pitch and
 // audio settings alone. The capo on the source converts shapes to sound.
 import { writtenSemis, type Inst } from '../music/instruments.ts';
-import { parseChord, prefersFlats, transposeKey } from './chord.ts';
+import { hasRhythm, rhythmMark, parseChord, prefersFlats, transposeKey } from './chord.ts';
 import type { Notation } from './display.ts';
 import { inkIdentity } from './layout.ts';
 import { kantsOn, rowOf, sameHead, type Section, type Line } from './parse.ts';
@@ -41,6 +41,19 @@ export function lyricsOnly(sections: Section[]): Section[] {
   return sections.map(s => {
     const lines: Line[] = [], id = inkIdentity.get(s), keys: string[] = [];
     s.lines.forEach((l, i) => {
+      // A vocal rest is just as important as a sung line. Keep the
+      // rhythm grid and lyric anchors, dropping the chord names.
+      if ('chords' in l && hasRhythm(l.chords)) {
+        const chords = l.chords.replace(/\S+/g, t => rhythmMark(t) || /^[|:.%]+$/.test(t)
+          ? t : t.replace(/[^|]/g, ' '));
+        const copy = {...l, chords};
+        const row = rowOf.get(l), kant = kantsOn.get(l);
+        if (row !== undefined) rowOf.set(copy, row);
+        if (kant) kantsOn.set(copy, kant);
+        if (id) keys.push(id.keys[i]);
+        lines.push(copy);
+        return;
+      }
       if (l.kind === 'chords' || l.kind === 'tab') return;
       if (id) keys.push(id.keys[i]);
       if (l.kind !== 'pair') { lines.push(l); return }

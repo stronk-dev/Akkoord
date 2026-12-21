@@ -10,14 +10,15 @@
 import type { Notation } from './display.ts';
 import { stageFit } from './stage.ts';
 import { hasKant, kantMargin, inkIdentity, lineKeys, type Extra, type FitOptions, type Frame } from './layout.ts';
-import { sameHead, type Line, type Section } from './parse.ts';
+import { rowOf, sameHead, type Line, type Section } from './parse.ts';
 import { sectionChords } from './resolve.ts';
 import { planHead, type HeadPlan } from './strip.ts';
 
 /** A screen as a device reports it: stage area (px), text scale, margin, character width (em), diagram scale. */
 export interface Screen { w: number; h: number; k: number; m: number; cw: number; d: number; who?: number }
-/** One non-blank line of the arranged song, in play order. */
-export interface Unit { seq: number; li: number }
+/** One musical row in play order. A chord row carries all the staves
+ * anchored to it, even on a device that only shows one of the parts. */
+export interface Unit { seq: number; li: number; end?: number }
 export type Range = [number, number];
 
 /** Stage fit options at scale k: the solo Podium's own (songs.ts stageLayout), its floor ceil(readable * 0.85). */
@@ -30,7 +31,22 @@ const GUTTER = 32;
 
 export function units(secs: Section[]): Unit[] {
   const out: Unit[] = [];
-  secs.forEach((s, seq) => s.lines.forEach((l, li) => { if (l.kind !== 'blank') out.push({ seq, li }) }));
+  secs.forEach((s, seq) => {
+    const labels = new Map(s.lanes?.map(l => [l.lines[0], l]));
+    for (let li = 0; li < s.lines.length; li++) {
+      const l = s.lines[li];
+      if (l.kind === 'blank') continue;
+      const row = rowOf.get(l);
+      let end = li+1;
+      while (row !== undefined && end < s.lines.length) {
+        const part = labels.get(s.lines[end]);
+        if (!part || part.anchor !== row) break;
+        end += part.lines.length;
+      }
+      out.push(end === li+1 ? {seq, li} : {seq, li, end});
+      li = end-1;
+    }
+  });
   return out;
 }
 
@@ -42,7 +58,7 @@ export function cut(secs: Section[], us: Unit[], a: number, b: number): { sectio
     const seq = us[i].seq, s = secs[seq];
     let j = i;
     while (j < b && us[j].seq === seq) j++;
-    const from = us[i].li, to = us[j - 1].li + 1;
+    const from = us[i].li, to = us[j - 1].end ?? us[j - 1].li + 1;
     const lines: Line[] = s.lines.slice(from, to);
     const cont = i === a && a > 0 && us[a - 1].seq === seq;
     const part: Section = { ...s, lines, name: cont && s.name ? s.name + ' (vervolg)' : s.name };

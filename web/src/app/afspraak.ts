@@ -15,6 +15,7 @@ import { mountKom, refreshKom } from './planner.ts';
 import { bandCard } from './boekbaar.ts';
 import { mountDraaiboek, type Details } from './draaiboek.ts';
 import { showRehearsal, rehearsalPanel } from './repetitie.ts';
+import { rehearsalRooms } from './potrooms.ts';
 import { needsSlot, showNeeds } from './needs.ts';
 import { roleSummary } from './songroles.ts';
 import { dayRecordings, eveningStrook, studioCard } from './recordings.ts';
@@ -51,6 +52,10 @@ export function initAfspraak() {
   onLive(e => {
     if (e.type !== 'changed' || !ev || !active()) return;
     if (e.topic === 'planner') void reload();
+    if (e.topic === 'rooms') {
+      const room=v.querySelector<HTMLElement>('#afRooms');
+      if (room && !room.contains(document.activeElement)) void rehearsalRooms(room,ev);
+    }
     if (e.topic === 'talk') { const t = v.querySelector<HTMLElement>('[data-b=overleg]'); if (t) void eventTopics(t, ev.id, label(ev)) }
   });
   addEventListener('visibilitychange', () => { if (!document.hidden && active() && ev) void reload() });
@@ -171,24 +176,36 @@ function draw() {
   v.querySelector('#afAgreement')?.addEventListener('toggle', loadAgreement);
   const slot = (b: Block) => v.querySelector<HTMLElement>(`[data-b="${b}"]`);
   const key = nightKey(e.day, e.part, e.id);
+  const beforeNeeds: Promise<unknown>[] = [];
   let sheet: ReturnType<typeof mountDraaiboek> | undefined;
   let takes: ReturnType<typeof drawTakes> | undefined;
   for (const b of blocks) {
     const el = slot(b)!;
-    if (b === 'kom') void mountKom(el, e.id, e.day);
+    if (b === 'kom') beforeNeeds.push(mountKom(el, e.id, e.day));
     if (b === 'draaiboek') sheet = mountDraaiboek(el, { ...e, start: e.start ?? '', place: e.place ?? '', note: e.note ?? '' });
     if (b === 'set') void drawSet(el, e);
     if (b === 'agenda') {
       el.innerHTML = `<h3>${icon('list')} ${agendaTitle(phase)}</h3>`;
       const panel = rehearsalPanel();
       el.append(panel); panel.classList.add('active');
-      void showRehearsal(e.id).then(() => {
+      beforeNeeds.push(showRehearsal(e.id).then(() => {
         // Erna: the summary (what was done, Doorschuiven) opens by itself.
         const sum = panel.querySelector<HTMLDetailsElement>('#rSum');
         if (phase === 'erna' && sum && el.contains(panel)) sum.open = true;
+      }));
+    }
+    if (b === 'needs') {
+      el.innerHTML = (may('oefenruimte') ? '<div id="afRooms"></div>' : '') + needsSlot(e.id);
+      const rooms = el.querySelector<HTMLElement>('#afRooms');
+      const needs = el.querySelector<HTMLElement>('.ndBox')!;
+      if (rooms) beforeNeeds.push(rehearsalRooms(rooms, e));
+      beforeNeeds.push(showNeeds(needs));
+      // The room bookings and their equipment can push the list below
+      // the viewport. Land once, after those blocks have their height.
+      if (location.hash === '#needs') void Promise.allSettled(beforeNeeds).then(() => {
+        if (active() && needs.isConnected && location.hash === '#needs') needs.scrollIntoView({ block: 'start' });
       });
     }
-    if (b === 'needs') { el.innerHTML = needsSlot(e.id); void showNeeds(el.querySelector<HTMLElement>('.ndBox')!) }
     if (b === 'opnemen') el.innerHTML = `<h3>${icon('mic')} Opnemen</h3><p class="small">Neem de avond op of maak een foto; ze komen vanzelf bij deze afspraak.</p>
       <div class="row"><a class="btn sm pri" href="/opnames?dag=${e.day}&amp;event=${e.id}&amp;microfoon=1">${icon('mic')} Opnemen</a>${shotButton(key, true)}<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="Een bestand toevoegen in Opnames, bij deze avond">${icon('upload')} Toevoegen</a></div>`;
     if (b === 'strook') { el.hidden = true; void eveningStrook(el, key, +(new URLSearchParams(location.search).get('take') ?? 0)) }
@@ -385,7 +402,19 @@ const CSS = `
 #vAfspraak .afb>h3,#vAfspraak .aftakes>h3{margin:0;font-size:16px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #vAfspraak .afb .row{display:flex;flex-wrap:wrap;gap:6px}
 #vAfspraak .afb p{margin:0}
-#vAfspraak .afb[data-b=needs]{padding:0;border:0}
+#vAfspraak .afb[data-b=needs]{padding:0;border:0;display:grid;gap:12px}
+#afRooms{display:grid;gap:8px;min-width:0;padding:14px;border:1px solid var(--line);border-radius:14px;scroll-margin-top:70px;overflow-wrap:anywhere}
+#afRooms :is(p,h3,h4,ul){margin:0}
+#afRooms :is(ul,li){padding:0;list-style:none;display:grid;gap:8px;min-width:0;grid-template-columns:minmax(0,1fr)}
+#afRooms .potroom{border-top:1px solid var(--line);padding-top:10px}
+#afRooms .potbook li{display:flex;flex-wrap:wrap;align-items:center;font-size:14px}
+#afRooms .roomBook{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end}
+#afRooms .roomBook label{display:grid;min-width:0;font-size:13px}
+#afRooms .roomBook label:last-of-type{grid-column:1/-1}
+#afRooms .roomBook input{min-width:0;width:100%;box-sizing:border-box}
+#afRooms .roomBook button{grid-column:1/-1}
+#afRooms :is(input,button){min-height:44px}
+#afRooms .potclash,.potclashtxt{color:var(--warn,#b3541e)}
 #vAfspraak .afb[data-b=needs] .ndBox{margin:0}
 #vAfspraak .afb[data-b=agenda] #vReh .rAgendaHead h3{display:none}
 @media (max-width:640px){

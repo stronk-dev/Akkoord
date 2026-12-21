@@ -5,6 +5,7 @@
 // out, a title added as a los nummer) sticks and "Terug naar opname" undoes
 // it; "Maak er een liedje van"; stats count it; Toegift is gone.
 // usage: node test/e2e/played.mjs <baseURL> <invite1> <invite2> [screenshot dir]
+import { songMenu } from './song-actions.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2, SHOTS] = process.argv.slice(2);
 const DAY = '2026-12-12';
@@ -144,9 +145,11 @@ try {
     if(process.env.E2E_SHOTS)await B.shot(process.env.E2E_SHOTS+'/played-rhythm-'+w+'.png');
   }
   await B.go('/liedjes/' + een);
-  check(await B.until(`return document.querySelector('#sFacts [data-fact=played]')?.textContent.includes('1× gespeeld')`), 'song bar: a played chip', await B.ev(`return document.getElementById('sFacts').innerHTML`));
-  await B.click('#sFacts [data-fact=played]');
-  check(await B.until(`return document.querySelector('#insp [data-played] .pfcount')?.textContent.includes('1× gespeeld')`), 'the played chip opens the history');
+  await B.until(`return document.getElementById('sTitle')?.textContent.trim()`);
+  await songMenu(B);
+  check(await B.until(`return document.querySelector('.pop [data-a=played]')?.textContent.includes('1×')`), 'song menu shows the played count');
+  await B.click('.pop [data-a=played]');
+  check(await B.until(`return document.querySelector('#insp [data-played] .pfcount')?.textContent.includes('1× gespeeld')`), 'the played action opens the history');
   await B.ev(`document.getElementById('inspX')?.click()`);
   await B.ev(req('DELETE', `/api/played/${old.j.id}`));
 

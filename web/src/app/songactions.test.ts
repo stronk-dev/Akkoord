@@ -50,9 +50,23 @@ test('no roles or one we cannot place folds nothing; a guitarist sees all', () =
 test('Liedacties leaves out what the song page shows elsewhere; lid-only items follow the tier', () => {
   const g = songGroups('page', { lid: false, plays: playsFrom([]), status: 'klaar', has: id => id !== 'train' });
   assert.deepEqual(ids(g), [
-    'play: setlist print',
+    'play: setlist print played',
+    'prepare: sources fill kant ink lyrics',
     'practise: practice tune',
-    'prepare: kant lyrics',
-    'manage: merge versions fork hist del',
+    'together: talk merge',
+    'versions: versions',
+    'share: link copyto scat space toband chordpro',
+    'manage: del',
   ]);
+});
+
+test('the page menu only offers printing and discussion when their header buttons are absent', () => {
+  for (const phone of [false, true]) {
+    const groups = songGroups('page', { lid: true, plays: playsFrom(['zang']), has: id => phone || !['print', 'talk'].includes(id) });
+    const all = groups.flatMap(g => [...g.acts, ...g.more].map(a => a.id));
+    assert.equal(all.length, new Set(all).size);
+    for (const id of ['edit','along','stage','roles']) assert.equal(all.includes(id), false);
+    for (const id of ['talk','print']) assert.equal(all.includes(id), phone);
+    assert.equal(all.at(-1), 'del');
+  }
 });

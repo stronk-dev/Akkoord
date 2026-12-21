@@ -190,6 +190,22 @@ export function parseStaff(lines: string[], kinds: number[] = lines.map(() => 1)
   return { rows, width, head, cuts: cuts.filter(c => c < last - 1), soft };
 }
 
+/** Move complete measures onto a shared ruler. Keep the written row
+ * (including its original fret columns) intact for accessibility and edits. */
+export function alignStaff(staff: Staff, from: number[], grid: number[]): Staff {
+  const move = (at: number) => {
+    let i = from.length - 1;
+    while (i > 0 && at < from[i]) i--;
+    return at + grid[i] - from[i];
+  };
+  return {...staff, head: grid[0], width: move(staff.width), cuts: grid.slice(1,-1), soft: [],
+    rows: staff.rows.map(row => ({...row, start: move(row.start), end: move(row.end),
+      tail: row.tail && {...row.tail, col: move(row.tail.col)},
+      marks: row.marks.map(m => 'from' in m ? {...m, col: move(m.col), from: move(m.from), to: move(m.to)}
+        : {...m, col: move(m.col)})
+    }))};
+}
+
 export interface StaffGroup {
   /** Index range [from, to) of the section's lines, the chord line above included. */
   from: number;
@@ -279,7 +295,7 @@ const svg = (cls: string, col: number, len: number, view: string, body: string, 
  * with the sheet's font and matches the chord line's columns. The original
  * line stays in the row as its text alternative.
  */
-export function staffRowHtml(st: Staff, r: number, start = 0, end = st.width): string {
+export function staffRowHtml(st: Staff, r: number, start = 0, end = st.width, sourceRow?: number): string {
   const row = st.rows[r], strings = st.rows.filter(x => !x.annot);
   const si = strings.indexOf(row), first = si === 0, last = si === strings.length - 1;
   const lead = start ? st.head : 0, x = (c: number) => c - start + lead;
@@ -330,7 +346,7 @@ export function staffRowHtml(st: Staff, r: number, start = 0, end = st.width): s
     }
     if (!inside(m.col)) continue;
     switch (m.k) {
-      case 'fret': h += `<span class="ak-sf" style="${at(x(m.col), m.len)}">${esc(m.text)}</span>`; break;
+      case 'fret': h += `<span class="ak-sf"${sourceRow === undefined ? '' : ` data-fret-row="${sourceRow}" data-col="${m.col}"`} style="${at(x(m.col), m.len)}">${esc(m.text)}</span>`; break;
       case 'mute': h += svg('ak-sx', x(m.col), 1, '0 0 10 12', '<path d="M3 4L7 8M7 4L3 8"/>'); break;
       case 'rep': h += `<span class="ak-sp" style="${at(x(m.col))}"></span>`; break;
       case 'glyph': h += `<span class="ak-sg2" style="${at(x(m.col))}">${esc(m.text)}</span>`; break;
@@ -381,6 +397,7 @@ export const STAFF_CSS = `
 .ak-sl{top:50%!important;height:0!important;border-top:max(var(--ak-px,0px),calc(var(--ak-sw,1) * .075em)) solid #8f877d}
 .ak-sb{width:0!important;border-left:max(var(--ak-px,0px),calc(var(--ak-sw,1) * .09em)) solid #141210}.ak-sbh{border-left-width:max(var(--ak-px,0px),calc(var(--ak-sw,1) * .22em))}
 .ak-sf{color:#141210;font-weight:600}
+#pages .ak-sf[data-fret-row]{cursor:pointer;pointer-events:auto}
 .ak-sk>span{position:relative;top:-.05em;font-size:.6em;font-style:italic;color:#6b645c}
 .ak-sg2{color:#6b645c}
 .ak-sp::after{content:"";position:absolute;left:50%;top:50%;width:.22em;height:.22em;margin:-.11em;border-radius:50%;background:#141210}

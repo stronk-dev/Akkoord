@@ -85,6 +85,7 @@ try {
   await A.go('/ik/account');
   check(await A.until(`return document.getElementById('signinH')?.textContent.includes('Inloggen zonder dit apparaat')`), 'account: "Inloggen zonder dit apparaat" section');
   check(await A.until(`return !!document.querySelector('[data-b=pkAdd]')`), 'account: Passkey toevoegen offered (server has a public URL)');
+  check(await A.ev(`const text=accountRecoveryGuide.textContent;return /passkey/.test(text)&&/12 herstelwoorden/.test(text)&&/72 uur/.test(text)&&!/bevestigde e-mailadres/.test(text)`), 'account shows a backup sign-in method and the admin wait without offering unavailable email');
   await A.click('[data-b=pkAdd]');
   check(await A.until(`return document.querySelectorAll('#pkList .grant').length===1`, 9000), 'passkey: added and listed', await A.ev(`return document.getElementById('pkList')?.textContent`));
   check(await A.until(`return /Toegevoegd .*nog niet gebruikt/.test(document.querySelector('#pkList .grant').textContent)`), 'passkey: named, with date and "last used"');
@@ -186,7 +187,7 @@ try {
     await A.send('Page.bringToFront');
     await A.go(`/b/${slug1}/band/leden`);
     await A.until(`return !!document.querySelector('#bLeden [data-mid="${tId}"]')`);
-    await A.ev(`const e=document.querySelector('#bLeden li[data-mid="${tId}"]');const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.left+20,clientY:r.top+10}))`);
+    await A.ev(`const e=document.querySelector('#bLeden li[data-mid="${tId}"]');const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+10}))`);
     const item = await A.until(`return [...document.querySelectorAll('.ctx button')].find(b=>b.textContent.includes('Lid terugkoppelen'))?.textContent`);
     check(!!item, 'Leden: the member menu has "Lid terugkoppelen"', item);
     await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.includes('Lid terugkoppelen')).click()`);
@@ -474,6 +475,10 @@ try {
   await M.go('/liedjes');
   await M.until(`return !document.getElementById('loginPasskey')?.hidden`);
   check(await inView(M, '#loginPasskey') && await inView(M, '#loginCode'), 'phone: code field and passkey button on screen');
+  // A fresh device has no passkey to answer conditional sign-in before help opens.
+  await M.click('#loginHelp summary');
+  check(await M.ev(`return loginHelp.open&&loginForgot.offsetHeight>0&&/12 herstelwoorden/.test(loginForgot.textContent)&&/72 uur/.test(loginForgot.textContent)&&/alleen je plek/.test(loginForgot.textContent)&&!loginPw.open`), 'help is available without opening the password form and distinguishes a band seat');
+  await M.click('#loginHelp summary');
   await M.ev(`document.getElementById('loginPw').open=true`);
   check(await M.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&document.getElementById('loginUser').getBoundingClientRect().right<=innerWidth`), 'phone: the password form fits');
   await T.size(390, 844);

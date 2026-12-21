@@ -235,6 +235,13 @@ func (s *Store) setDutyTx(ctx context.Context, tx *sql.Tx, a Actor, id, subject 
 	}
 	if on {
 		if isClass {
+			var removing bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM machine_folders WHERE machine_id=? AND class=? AND state='removing')`, id, strings.TrimPrefix(subject, "class:")).Scan(&removing); err != nil {
+				return err
+			}
+			if removing {
+				return ErrStale
+			}
 			var holder string
 			err := tx.QueryRowContext(ctx, `SELECT machine_id FROM placement_machines WHERE subject=?`, subject).Scan(&holder)
 			if err == nil && holder != id {
@@ -284,14 +291,15 @@ func (s *Store) setDutyTx(ctx context.Context, tx *sql.Tx, a Actor, id, subject 
 }
 
 const remotePolicies = `SELECT EXISTS(SELECT 1 FROM server_settings WHERE key=? AND value!='local')
- OR EXISTS(SELECT 1 FROM recording_policies WHERE policy!='local')`
+ OR EXISTS(SELECT 1 FROM recording_policies WHERE policy!='local')
+ OR EXISTS(SELECT 1 FROM video_policies WHERE policy IN ('worker','worker+local'))`
 
 // RecordingsInUse is SetDuty's check for class:recordings: a band or the
 // server keeps copies (or originals) on the machine.
 func RecordingsInUse(ctx context.Context) func(*sql.Tx) (bool, error) {
 	return func(tx *sql.Tx) (bool, error) {
 		var inUse bool
-		err := tx.QueryRowContext(ctx, remotePolicies, storageSetting).Scan(&inUse)
+		err := tx.QueryRowContext(ctx, remotePolicies+` OR EXISTS(SELECT 1 FROM media_copies WHERE target LIKE 'worker-%')`, storageSetting).Scan(&inUse)
 		return inUse, err
 	}
 }

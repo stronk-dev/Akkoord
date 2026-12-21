@@ -9,6 +9,7 @@
 // own layer or the band layer. The pointer tool is never saved: it is relayed
 // over the live channel and fades out.
 
+import { bottomTool } from './bottom.ts';
 import { $, api, app, esc, toast, actToast, on, settings } from './core.ts';
 import { avatar } from './avatar.ts';
 import { icon } from './icons.ts';
@@ -777,6 +778,7 @@ function ensurePal(): HTMLElement {
   palEl.id = 'penPal'; palEl.hidden = true;
   palEl.setAttribute('role', 'toolbar'); palEl.setAttribute('aria-label', 'Pen');
   document.body.append(palEl);
+  bottomTool(palEl, 'floating');
   palEl.addEventListener('click', e => { barClick(e); palAlive() });
   palEl.addEventListener('change', e => { barChange(e, palEl!); palAlive() });
   return palEl;

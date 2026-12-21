@@ -94,7 +94,11 @@ try {
   check(await A.until(`return document.querySelector('#sList [data-k="b${a.id}"] .vercount')?.textContent==='2 versies'`), 'the list says 2 versies');
   check(await A.ev(`return !document.querySelector('#sList .dupehint')`), 'no suggestion any more');
   await A.click('#sVer');
-  check(await A.until(`const m=document.querySelector('.pop.ctx[aria-label=Versies]');return m && [...m.querySelectorAll('button .mi-l')].map(e=>e.firstChild.textContent).slice(0,2).join(',')==='Elektrisch,Akoestisch'`), 'the switcher lists both versions');
+  check(await A.until(`const m=document.getElementById('inspB');return m.querySelector('[data-va=history]') && [...m.querySelectorAll('[data-ver] .vn>span:first-of-type')].map(e=>e.textContent).join(',')==='Elektrisch,Akoestisch'`), 'the switcher lists both versions with the history tab');
+  await A.click('#inspB [data-va=history]');
+  check(await A.until(`return !!document.querySelector('#inspB ul.hist [data-r]')`), 'the same panel shows revision history');
+  await A.click('#inspB [data-va=versions]');
+  check(await A.until(`return !!document.querySelector('#inspB [data-va=fork]')`), 'Versions has the option to make a new version');
   if (SHOTS) await A.shot(SHOTS + '/versions-switcher.png');
   await esc(A);
   if (SHOTS) { await A.go('/liedjes'); await A.until(`return !!document.querySelector('#sList .vercount')`); await A.shot(SHOTS + '/versions-list.png') }
@@ -120,8 +124,6 @@ try {
   check(v2.band === b.id && v2.versions.find(v => v.name === 'Elektrisch')?.old, 'Elektrisch is under Oude versies', v2.versions);
   // Oude versies in the panel.
   await A.click('#sVer');
-  await A.until(`return !!document.querySelector('.pop.ctx[aria-label=Versies]')`);
-  await A.ev(`[...document.querySelectorAll('.pop.ctx[aria-label=Versies] button')].find(b=>b.textContent.includes('Alle versies')).click()`);
   check(await A.until(`const b=document.getElementById('inspB');return [...b.querySelectorAll('h3')].some(h=>h.textContent==='Oude versies') && [...b.querySelectorAll('.verlist li')].some(l=>l.textContent.includes('Elektrisch')&&l.querySelector('[data-va=back]'))`), 'Oude versies lists Elektrisch, with Terughalen');
   if (SHOTS) await A.shot(SHOTS + '/versions-old.png');
   await A.go(`/setlijsten/${set.id}`);
@@ -139,8 +141,6 @@ try {
   await A.go(`/liedjes/${a.id}`);
   await A.until(`return document.getElementById('src').value.includes('eerste licht')`);
   await A.click('#sVer');
-  await A.until(`return !!document.querySelector('.pop.ctx[aria-label=Versies]')`);
-  await A.ev(`[...document.querySelectorAll('.pop.ctx[aria-label=Versies] button')].find(b=>b.textContent.includes('Alle versies')).click()`);
   await A.until(`return !!document.querySelector('#inspB [data-va=split]')`);
   await A.click('#inspB [data-va=split]');
   check(await A.until(`return (await (await fetch('/api/songs')).json()).length===2`), 'undo splits it back into two songs');

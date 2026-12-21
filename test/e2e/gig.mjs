@@ -5,6 +5,7 @@
 // lock), the stage plot with a read-only link seen signed out and revoked, and
 // the tuner on a fake microphone reading A4.
 // usage: node test/e2e/gig.mjs <baseURL> <invite> <bass> <wind> <kit> <sub> [screenshot dir]
+import { sources } from './song-actions.mjs';
 import { readFileSync } from 'node:fs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV, BASS, WIND, KIT, SUB, SHOTS] = process.argv.slice(2);
@@ -78,6 +79,7 @@ try {
 
   // ---------- overtypen beside the PDF ----------
   await A.go('/liedjes/' + pdfSong.id);
+  await sources(A);
   check(await A.until(`return document.querySelector('#sFiles [data-file]')`), 'the song shows its PDF');
   await A.click('#sFiles [data-file]');
   check(await A.until(`const f=document.querySelector('#pdfSplit iframe');return f&&/\\/api\\/b\\/[a-z0-9-]+\\/songs\\/${pdfSong.id}\\/files\\/\\d+$/.test(f.getAttribute('src'))`), 'overtypen: the PDF in a frame beside the text', await A.ev(`return document.querySelector('#pdfSplit iframe')?.getAttribute('src')`));
@@ -130,6 +132,14 @@ try {
   check(await A.ev(`return document.getElementById('stage').dataset.light==='red'`), 'and red');
   if (SHOTS) await A.shot(SHOTS + '/gig-stage-red.png');
   await A.click('#stageLight');
+  check(await A.ev(`return stage.dataset.light==='dark'`), 'a white-on-black stage is also available');
+  await A.click('#stageLight');
+  check(await A.ev(`return stage.dataset.light==='normal' && stagePrev.disabled && !stageSkip.disabled`), 'back to normal at the start of the set');
+  await A.click('#stageSkip');
+  check(await A.until(`return stageQ.textContent.startsWith('2/')&&!stagePrev.disabled`), 'one tap skips the rest of the song');
+  await A.click('#stageSkip');
+  check(await A.until(`return stageQ.textContent.startsWith('4/')&&stageSkip.disabled`), 'the next song arrow skips a break and stops at the last song');
+  await A.click('#stagePrev'); await A.click('#stagePrev');
 
   // ---------- pedal: map a key to "volgend liedje" ----------
   const key = async (k, code, vk) => { await A.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk }); await A.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }) };
@@ -147,6 +157,11 @@ try {
   await key('b', 'KeyB', 66);
   check(await A.until(`return document.getElementById('stageQ').textContent.startsWith('2/4')`), 'the pedal key goes to the next song', await A.ev(q));
 
+  check(await A.until(`return stageNav.classList.contains('dimmed') && getComputedStyle(stageQ).visibility==='visible' &&
+    getComputedStyle(stageX).visibility==='hidden'`, 5500), 'the pedal dims the bar and leaves the set position visible');
+  await A.ev(`stage.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:innerWidth/2}))`);
+  check(await A.until(`return !stageNav.classList.contains('dimmed')`), 'a middle tap brings the controls back');
+
   // ---------- the performance lock ----------
   await A.click('#stageLockBtn');
   check(await A.until(`return !document.getElementById('stageLock').hidden`), 'locked: the lock covers the stage');
@@ -158,6 +173,13 @@ try {
   check(await A.ev(`return !document.getElementById('stage').hidden&&document.getElementById('stageQ').textContent.startsWith('2/4')`), 'taps (page turn, Sluiten) do nothing while locked', await A.ev(q));
   await key('Escape', 'Escape', 27); await sleep(200);
   check(await A.ev(`return !document.getElementById('stage').hidden`), 'Esc does not close the locked stage');
+  await A.click('#stageX');
+  check(await A.ev(`Object.defineProperty(document,'fullscreenElement',{configurable:true,value:document.documentElement});
+    document.dispatchEvent(new Event('fullscreenchange'));
+    Object.defineProperty(document,'fullscreenElement',{configurable:true,value:null});
+    document.dispatchEvent(new Event('fullscreenchange'));delete document.fullscreenElement;
+    return !stage.hidden&&!stageLock.hidden&&stageNav.inert&&toast.textContent.includes('Op slot')`),
+    'neither a close action nor a browser fullscreen exit bypasses the lock');
   await key('b', 'KeyB', 66);
   check(await A.until(`return document.getElementById('stageQ').textContent.startsWith('3/4')`), 'the pedal still works while locked', await A.ev(q));
   const u = await A.ev(`const r=document.getElementById('stageUnlock').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`);
