@@ -286,7 +286,7 @@ async function showInbox(main: HTMLElement) {
       const face = r.who && r.by ? avatar({ id: r.who, name: r.by.split(' · ')[0] }, 36) : `<span class="tkixic" aria-hidden="true">${icon(r.icon)}</span>`;
       const count = r.unread ? (r.dot ? `<b class="tkixn dot" aria-label="${tr('talk.new')}">${tr('talk.new')}</b>` : `<b class="tkixn" aria-label="${tr('talk.newCount', { n: r.unread })}">${r.unread > 99 ? '99+' : r.unread}</b>`) : '';
       const line = r.body ? `${r.by ? `${esc(r.by.split(' · ')[0])}: ` : ''}${esc(r.body.split('\n')[0])}` : r.by ? `${esc(r.by.split(' · ')[0])}` : '';
-      return `<a class="jdrow tkix${r.unread ? ' unread' : ''}" href="${esc(r.path)}">${face}<span class="tkixm"><span class="tkixt"><b>${esc(r.title)}</b>${count}<time class="small">${esc(shortWhen(r.at, now))}</time></span>
+      return `<a class="jdrow tkix${r.unread ? ' unread' : ''}" href="${esc(r.path)}">${face}<span class="tkixm"><span class="tkixt"><b>${esc(r.title)}</b>${count}</span><time class="small">${esc(shortWhen(r.at, now))}</time>
         ${line ? `<span class="small tkixl">${line}</span>` : ''}<small>${esc(r.audience)}</small></span></a>`;
     }).join('') || `<p class="small">${tr('talk.noneSelected')}</p>`;
     if (threads && !threads.ok) results.insertAdjacentHTML('beforeend',`<p class="small">${tr('talk.topicsFailed')}</p>`);

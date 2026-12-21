@@ -10,6 +10,17 @@ What bands see in the app is not listed here.
   mediated gigs, preserving manual edits. Bookings with crew assignments
   keep their existing times and places. Check those against the agreement
   on the gig before changing them, as a move invalidates crew assignments.
+- Migration 0153 tracks a 480p playback copy in `media.low_copy`. Local and linked `mstream` workers can produce it, served at `v=z` with the same visibility and range support as the regular video.
+- Machines previews the space, copies, exceptions and rollback for a recording storage change. Keeping originals only on a linked machine requires a fresh preview and explicit backup confirmation.
+- Departure and band closure retain never-shared rounds and tray items in the owner's personal library. Account deletion removes these files. Closure now cleans up media files after the transaction commits.
+- Both players share the device’s song-specific mix and practice speed. Existing personal presets migrate on use. Setlist and stage runs start at normal speed.
+- Song metadata accepts a subdivision in `Tempo` and a grouping in `Maat`. The metronome and count-in schedule the same pattern on the audio clock.
+- Song rows derive the last eight evenings from a shared played-log
+  snapshot. Both song headers use the displayed key and the existing
+  metronome, with a static reduced-motion state.
+- Migration 0152 extends event series to weekly rehearsals. Planner creation accepts `repeat_until`, availability accepts `weekly`, and `preview=middag|avond` returns counts for the selected date range.
+- Migration 0151 adds coffee invitations to the contact inbox. The server checks the personal introduction, probation, silent refusal, expiry and rate limits. Acceptance opens a one-on-one conversation.
+- Find support bands and anonymous jam or session availability in Spelen. Request an opening band when announcing a gig.
 
 - Plein moderators can lock, move, pin and rename topics. Readers get a separate moderation log. Authors may appeal a hidden message to administrators.
 - Forum first-post and unanswered-topic prompts use the account bell and

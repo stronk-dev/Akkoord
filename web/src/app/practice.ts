@@ -874,7 +874,8 @@ function showStep(i: number) {
 let releaseClick:(()=>void)|undefined;
 function startDrill() {
   if (!drill) return;
-  const d = drill, m = parseMeter(d.spec.song ? docs.get(d.spec.song)?.song.meta.time : undefined);
+  const d = drill, meta = d.spec.song ? docs.get(d.spec.song)?.song.meta : undefined;
+  const m = parseMeter(meta?.time, meta?.tempo);
   const lead = pref.click ? barLen(d.bpm, m) : 0; // one bar to count in
   if (d.spec.kind === 'mix') d.seq = d.spec.steps(); // a fresh walk every time
   d.running = true; d.secs = pref.seconds; d.start = performance.now() + lead * 1000;

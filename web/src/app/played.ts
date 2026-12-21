@@ -9,7 +9,7 @@ import { $, esc, api, app, toast, arm, modal, on, inspector, closeInspector, ful
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { isoLocal } from './quorum.ts';
-import { songHistory, staleSongs, lastPlayed, playSummary, longAgo, changedTransitions, performanceText, unplayed, type PerformanceDetail, type PlayedItem, type Played, type Kind, type SongLite } from './playlog.ts';
+import { songHistory, staleSongs, lastPlayed, playSummary, rhythms, longAgo, changedTransitions, performanceText, unplayed, type PerformanceDetail, type PlayedItem, type Played, type Kind, type SongLite } from './playlog.ts';
 import { facts, fillTo, type Candidate, type SongFacts } from './sethints.ts';
 import { playQueue, type PRec } from './recplayer.ts';
 
@@ -490,14 +490,18 @@ export function staleList<S extends BandSong>(filter: string, band: S[], redraw:
  * whether that is "lang niet" (STALE_MONTHS). Null until the log is loaded;
  * `redraw` runs once it is there.
  */
-let summary: { of: Played[]; m: Map<number, { n: number; last: string; stale: boolean }> } | null = null;
+let summary: { of: Played[]; rhythms: ReturnType<typeof rhythms>; m: Map<number, { n: number; last: string; stale: boolean }> } | null = null;
 export function playedSummary(redraw: () => void) {
   if (!log) { playedLog().then(() => { if (log) redraw() }); return null }
   if (summary?.of !== log) {
     const t = today();
-    summary = { of: log, m: new Map([...playSummary(log)].map(([id, x]) => [id, { ...x, stale: longAgo(x.last, t, STALE_MONTHS) }])) };
+    summary = { of: log, rhythms: rhythms(log), m: new Map([...playSummary(log)].map(([id, x]) => [id, { ...x, stale: longAgo(x.last, t, STALE_MONTHS) }])) };
   }
   return summary.m;
+}
+/** Read from the same snapshot as the count. No separate fetch per row. */
+export function playedRhythm(id: number) {
+  return summary && summary.of === log ? summary.rhythms.get(id) ?? summary.rhythms.get(0)! : [];
 }
 
 // ---------- setlist helpers ----------

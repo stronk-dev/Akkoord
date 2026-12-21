@@ -21,7 +21,7 @@ import (
 //	GET  /api/account/export   Mijn gegevens downloaden: a zip of the person's own data
 //	GET  /api/account/delete   what Account verwijderen would do (bands where you are the last lid; per band the farewell choices)
 //	POST /api/account/delete   {confirm: "verwijderen", orphan_ok, bands: {band id: {name, ink: {song: choice}}}}:
-//	                           the farewell per band, then everything stays, only the login goes
+//	                           the farewell per band, preserving shared work and deleting personal files
 //	POST /api/problems         Probleem melden {note, route, screen?, errors?}
 //	GET  /privacy, /huisregels, /cookies   the operator's pages, signed out (policy.go)
 //

@@ -1,4 +1,4 @@
-import { listenShots, MAKE_WAV } from './listenshots.mjs';
+import { listenShots, uploadRound } from './listenshots.mjs';
 // Browser test of band transitions (docs/DESIGN.md §10.2b, UX §4q): Bandafspraken
 // accepted by the lids; a member
 // leaves through the Overdracht (keeps one part as a band layer, takes one
@@ -33,13 +33,10 @@ try {
   await call(A, 'POST', '/api/planner/events', { day: day(7), part: 'avond', kind: 'optreden', place: 'Paradiso', setlist: sl.id });
   for (const [i, song] of songs.slice(0, 2).entries()) await call(S, 'PUT', `/api/ink/${song}/${sid}`, { base: 0, strokes: [stroke('s' + i)] });
 
-  // The departing member should only be able to listen to their own upload.
-  const source = await S.ev(`${MAKE_WAV}
-    const headers={'X-Akkoord':'1','Content-Type':'application/json'};
-    const r=await (await fetch('/api/recordings',{method:'POST',headers,body:JSON.stringify({name:'Thuisopname',day:'2026-03-10',part:'avond',size:b.length,type:'audio/wav'})})).json();
-    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
-    return await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers})).json()`);
-  check(!!source.id, 'a private upload for the farewell folder');
+  // A shared upload can go in the farewell folder. A private one stays with its owner.
+  const source = await uploadRound(S, 'Repetitie');
+  const solo = await uploadRound(S, 'Thuisopname');
+  check(source.id && solo.id && (await call(S, 'POST', `/api/recordings/${source.id}/share`, { band: true })).status < 300, 'one shared and one private upload');
 
   // ---- Bandafspraken: Anna proposes, Bas and Nina accept (3 of 4 lids) ----
   await A.size(1280, 860);
@@ -77,6 +74,7 @@ try {
   check(await S.until(`return document.querySelector('#depList')?.textContent.includes('kies wat je achterlaat')`), 'leave: the leaver sees "Jij vertrekt" in Leden');
   await S.click('#depList [data-open-dep]');
   await S.until(`return !!document.getElementById('depPanel')`);
+  check(await S.ev(`return document.querySelector('#depOwn a')?.getAttribute('href') === '/ik/opnames'`), 'leave: Overdracht links to the personal library');
   await S.type('#depPart', 'drums');
   await S.ev(`document.querySelector('#depPanel li[data-song="${songs[1]}"] [data-choice=take]').click()`);
   check(await S.until(`return document.querySelector('#depPanel li[data-song="${songs[1]}"] [data-choice=take]').classList.contains('on')`), 'leave: the leaver picks "Meenemen"');
@@ -97,6 +95,11 @@ try {
   await S.click('#byeMap [data-listen]');
   check(await S.until(`const a=document.querySelector('#recAudio');return a.currentTime>0 && a.src.includes('/recordings/${source.id}/audio') && document.querySelector('#recMini .rmvia')?.textContent.includes('Afscheidsmap')`), 'oud-lid: own recording plays through the shared controls');
   await listenShots(S, 'farewell', '#byeMap ak-preview');
+  check(await S.ev(`return !document.querySelector('#byeMap [data-rec="${solo.id}"]')`), 'the personal round is outside the farewell folder');
+  await S.click('#byeOwn');
+  check(await S.until(`return location.pathname.endsWith('/ik/opnames') && !!document.querySelector('#ownRecs [data-rec="${solo.id}"] audio')`), 'farewell links to the private recording');
+  check(await S.ev(`return (await fetch(document.querySelector('#ownRecs audio').src)).ok`), 'the departed owner still hears the private recording');
+  check((await call(A, 'GET', `/api/recordings/${solo.id}/audio`)).status === 404, 'the former band has no access to the private original');
   await S.go('/liedjes');
   check(await S.until(`${path}==='/afscheid'`), 'oud-lid: Liedjes leads to the farewell page');
   // The kept part is a labelled band layer; the taken one left.
