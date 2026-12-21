@@ -2710,7 +2710,7 @@ async function applyRestore() {
     if (c.rev !== restored || dirty) { toast(uiText('uiLiedjes.kanNietMeerHetLiedje3'), 7000, 'shake'); return }
     // Undo is a new revision with the text and grips from before, on the restored one.
     src().value = prev.body;
-    const u = await commitBand({ body: prev.body, chords: prev.chords, kind: 'restore', label: 'Terugzetten ongedaan gemaakt', base: restored });
+    const u = await commitBand({ body: prev.body, chords: prev.chords, kind: 'restore', label: uiText('copy.undoRestore'), base: restored });
     if (!u.ok && cur === c) { src().value = saved; rerender() }
     if (u.ok) { if (cur === c) setText(u.doc.body); toast(uiText('uiLiedjes.ongedaanGemaaktAlsNieuweVersie'), 5000, 'nod') }
     else if (u.status === 409) toast(`${uiText('uiLiedjes.kanNietMeer')} ${u.current?.updated_by || 'iemand'} ${uiText('uiLiedjes.heeftIntussenGewijzigdBekijkDe')}`, 7000, 'shake');
@@ -3890,8 +3890,8 @@ function gripCtx(sym: string, sec: string | null): CtxItem[] {
     { label: uiText('uiLiedjes.greepKiezenVoorHetHele'), icon: 'chords', run: () => chordPanel(sym, null) }];
   if (sec) items.push({ label: `${uiText('uiLiedjes.andereGreepAlleenIn')} ${sec}`, icon: 'pencil', run: () => chordPanel(sym, sec, true) });
   if (own) items.push({ label: `${uiText('uiLiedjes.terugNaarHeleLiedje')}`, icon: 'undo', run: () => { saveSheet(c => pick(c, sym, null, sec), `${sym} in ${sec}${uiText('uiLiedjes.weerZoalsInHetHele')}`) } });
-  if (r.source === 'library' && r.grip) items.push({ label: 'Voorstel vastzetten', icon: 'check', run: () => { saveSheet(c => pick(c, sym, r.grip!, null), `${sym}: vastgezet.`) } });
-  if (r.grip && sec && !own) items.push({ label: `${uiText('uiLiedjes.dezeGreepInAlleSecties')}`, hint: 'Afwijkingen per sectie wissen', icon: 'repeat', run: () => { saveSheet(c => c.filter(g => !(g.n === sym && g.s)), `${sym}${uiText('uiLiedjes.overalDezelfdeGreep')}`) } });
+  if (r.source === 'library' && r.grip) items.push({ label: uiText('copy.pin'), icon: 'check', run: () => { saveSheet(c => pick(c, sym, r.grip!, null), `${sym}: vastgezet.`) } });
+  if (r.grip && sec && !own) items.push({ label: `${uiText('uiLiedjes.dezeGreepInAlleSecties')}`, hint: uiText('copy.clearSections'), icon: 'repeat', run: () => { saveSheet(c => c.filter(g => !(g.n === sym && g.s)), `${sym}${uiText('uiLiedjes.overalDezelfdeGreep')}`) } });
   if (sec) items.push('-', { label: `${sec} ${uiText('uiLiedjes.inDeGrepenTabel')}`, icon: 'layout', run: () => { view.focus = sec; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } });
   return items;
 }
@@ -3900,14 +3900,14 @@ function matrixCtx(t: HTMLElement): CtxItem[] | null {
   if (!td) return null;
   const r = +td.dataset.r!, c = +td.dataset.c!;
   const inSel = gmSel && r >= gmSel.r0 && r <= gmSel.r1 && c >= gmSel.c0 && c <= gmSel.c1 && (gmSel.r0 !== gmSel.r1 || gmSel.c0 !== gmSel.c1);
-  if (inSel) return [{ label: 'Selectie' },
+  if (inSel) return [{ label: uiText('copy.selection') },
     { label: uiText('uiLiedjes.greepKiezen'), icon: 'chords', off: gmSel!.r0 !== gmSel!.r1, hint: gmSel!.r0 !== gmSel!.r1 ? uiText('uiLiedjes.kanAlleenBinnenEenRij') : '', run: () => gmApply('pick') },
     { label: uiText('uiLiedjes.terugNaarHeleLiedje'), icon: 'undo', run: () => gmApply('reset') },
-    { label: 'Voorstellen vastzetten', icon: 'check', run: () => gmApply('fix') },
-    { label: 'Selectie opheffen', icon: 'x', run: () => gmApply('x') }];
+    { label: uiText('copy.pins'), icon: 'check', run: () => gmApply('fix') },
+    { label: uiText('uiLiedjes.selectieOpheffen'), icon: 'x', run: () => gmApply('x') }];
   const sym = gmModel.syms[r], sec = gmSec(c);
-  const row: CtxItem[] = [{ label: 'Hele rij selecteren', icon: 'layout', run: () => { gmSel = { r0: r, r1: r, c0: 0, c1: gmModel.secs.length }; gmPaint() } }];
-  if (c > 0) row.push({ label: 'Hele kolom selecteren', icon: 'layout', run: () => { gmSel = { r0: 0, r1: gmModel.syms.length - 1, c0: c, c1: c }; gmPaint() } });
+  const row: CtxItem[] = [{ label: uiText('copy.row'), icon: 'layout', run: () => { gmSel = { r0: r, r1: r, c0: 0, c1: gmModel.secs.length }; gmPaint() } }];
+  if (c > 0) row.push({ label: uiText('copy.column'), icon: 'layout', run: () => { gmSel = { r0: 0, r1: gmModel.syms.length - 1, c0: c, c1: c }; gmPaint() } });
   return [...chordCtx(sym, sec, false).filter(x => x === '-' || !x.label.endsWith(uiText('uiLiedjes.inDeGrepenTabel'))), '-', ...row];
 }
 
@@ -3985,7 +3985,7 @@ function bind() {
     const m = (e.target as HTMLElement).closest<HTMLElement>('[data-fmore]');
     if (m) {
       const chips = [...$('sFilter').querySelectorAll<HTMLElement>(`[data-f="${STALE_FILTER}"],[data-f="${BARE_FILTER}"]`)];
-      menu(m, [{ label: 'Filter' }, ...chips.map(c => ({ label: c.textContent!.trim(), icon: c.dataset.f === STALE_FILTER ? 'calendar' : 'wave', hint: c.dataset.tip, on: c.classList.contains('on'), run: () => { view.filter = view.filter === c.dataset.f ? '' : c.dataset.f!; saveView(); drawList() } }))], 'Filter', 'end', { sheet: true });
+      menu(m, [{ label: uiText('uiBeheer.filter') }, ...chips.map(c => ({ label: c.textContent!.trim(), icon: c.dataset.f === STALE_FILTER ? 'calendar' : 'wave', hint: c.dataset.tip, on: c.classList.contains('on'), run: () => { view.filter = view.filter === c.dataset.f ? '' : c.dataset.f!; saveView(); drawList() } }))], 'Filter', 'end', { sheet: true });
       return;
     }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-f]');
@@ -4170,15 +4170,15 @@ function bind() {
   /** Kanttekening items for a header or line: add, or edit and remove the one it has. Locked: one line that says why. */
   const kantItems = (row: number, head: boolean): CtxItem[] => {
     const why = kantLock(), has = head ? kant.ofHead(row) : kant.ofLine(row);
-    if (why) return [{ label: 'Kanttekening', icon: 'pencil', hint: why, off: true }];
+    if (why) return [{ label: uiText('uiLiedjes.kanttekening'), icon: 'pencil', hint: why, off: true }];
     if (has) return [{ label: uiText('uiLiedjes.kanttekeningBewerken'), icon: 'pencil', hint: has.text, run: () => kant.edit(has.row) },
-      { label: 'Kanttekening weghalen', icon: 'x', danger: true, run: () => sheetEdit(removeKant(src().value, has.row)) }];
-    return [{ label: 'Kanttekening', icon: 'pencil', hint: head ? uiText('uiLiedjes.eenNotitieInDeKantlijn2') : uiText('uiLiedjes.eenNotitieInDeKantlijn3'), run: () => kant.start(row) }];
+      { label: uiText('copy.removeNote'), icon: 'x', danger: true, run: () => sheetEdit(removeKant(src().value, has.row)) }];
+    return [{ label: uiText('uiLiedjes.kanttekening'), icon: 'pencil', hint: head ? uiText('uiLiedjes.eenNotitieInDeKantlijn2') : uiText('uiLiedjes.eenNotitieInDeKantlijn3'), run: () => kant.start(row) }];
   };
   const titleAt = (name:string, row:number) => ({
     name, remark: song.sections.find(x => headRow.get(x) === row)?.remark,
   });
-  const tabItem = (row:number): SecItem => ({label:'Tab hieronder', icon:'plus', run:()=>insertTab(row)});
+  const tabItem = (row:number): SecItem => ({label: uiText('copy.tab'), icon:'plus', run:()=>insertTab(row)});
   const readModel = (hr:number, s:string): SecModel => {
     const [work, drill] = practiceCtx(s) as SecItem[];
     const current = playing(openParts);
@@ -4199,7 +4199,7 @@ function bind() {
     const own: SecItem[] = [
         tabItem(hr),
         { label: uiText('uiLiedjes.herhalen'), icon: 'repeat', hint: uiText('uiLiedjes.directErnaNogEenKeer'), run: () => { const n = repeatSection(src().value, hr); if (n) sheetEdit(n); else toast(uiText('uiLiedjes.dezeSectieKanHierNiet'), 4000) } },
-        { label: 'Dupliceren', icon: 'copy', hint: uiText('uiLiedjes.eenKopieEronderOmAan'), run: () => { const n = duplicateSection(src().value, hr); if (n) sheetEdit(n) } },
+        { label: uiText('copy.duplicate'), icon: 'copy', hint: uiText('uiLiedjes.eenKopieEronderOmAan'), run: () => { const n = duplicateSection(src().value, hr); if (n) sheetEdit(n) } },
     ];
     const move = (dir: -1 | 1): SecItem[] => moveSection(src().value, hr, dir) !== null
       ? [{ label: dir < 0 ? uiText('uiLiedjes.sectieOmhoog') : uiText('uiLiedjes.sectieOmlaag'), icon: dir < 0 ? 'up' : 'down', hint: dir < 0 ? uiText('uiLiedjes.dezeSectieVoorDeVorige') : uiText('uiLiedjes.dezeSectieNaDeVolgende'), run: () => { const n = moveSection(src().value, hr, dir); if (n) sheetEdit(n) } }] : [];

@@ -13,7 +13,7 @@ export async function assignSong(song: number, title: string) {
   if (!who) return;
   const r = await api('POST','/api/leerlijsten',{member:who.id,song});
   if (!r.ok) { toast(uiText('uiLiedjes.toevoegenAanDeLeerlijstLukte')); return }
-  actToast(`${title} ${uiText('uiLiedjes.staatOpDeLeerlijstVan')} ${who.name}.`, [{label:'Leerlijsten',run:()=>nav('/band/leerlijst')}]);
+  actToast(`${title} ${uiText('uiLiedjes.staatOpDeLeerlijstVan')} ${who.name}.`, [{label: uiText('copy.lists'),run:()=>nav('/band/leerlijst')}]);
 }
 
 export async function practiceLater(song: number, section = '', part?:PracticePart) {

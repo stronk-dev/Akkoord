@@ -7,8 +7,8 @@ import { esc, type ApiRes } from './core.ts';
 export interface ProbeResult { host:string; group:string; label:string; use:string; cause:string; status?:number; ms:number; text:string }
 type Admin = <T=any>(method:string, path:string, body?:unknown) => Promise<ApiRes<T>>;
 
-const GROUPS:Record<string,string> = uiTable(() => ({catalogue:'Muziekcatalogus', lookup:uiText('uiBeheer.liedjesZoeken'), push:uiText('uiBeheer.meldingenWebPush'), frameworks:uiText('uiBeheer.videoEnLive')}));
-const PILL:Record<string,string> = {ok:'Bereikbaar', dns:'DNS', blocked:'Geblokkeerd?', tls:'TLS', http:'HTTP-fout', redirect:'Doorverwijzing', other:'Fout'};
+const GROUPS:Record<string,string> = uiTable(() => ({catalogue:uiText('copy.catalogue'), lookup:uiText('uiBeheer.liedjesZoeken'), push:uiText('uiBeheer.meldingenWebPush'), frameworks:uiText('uiBeheer.videoEnLive')}));
+const PILL:Record<string,string> = uiTable(() => ({ok: uiText('copy.reachable'), dns:'DNS', blocked:uiText('copy.blocked'), tls:'TLS', http:uiText('copy.http'), redirect:uiText('copy.redirect'), other:uiText('copy.error')}));
 
 export const netCheckStyle = `
 [data-netcheck] ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}

@@ -30,7 +30,7 @@ export async function spotifyAdmin(box:HTMLElement,adm:Admin,saved:(r:ApiRes,ok?
     ${c.linked.length?`<div class="admrow"><button data-spa-all>${uiText('uiBeheer.alleKoppelingenVerbreken')}</button></div>`:''}`;
   const $=(s:string)=>box.querySelector<HTMLElement>(s);
   $('[data-spa-toggle]')!.onclick=async()=>{
-    if(c.on&&(c.linked.length||$('[data-spa-done]'))&&!await modal({title:uiText('uiBeheer.koppelenPerLidUitzetten'),ok:'Uitzetten',note:esc(t('slot.disable'))}))return;
+    if(c.on&&(c.linked.length||$('[data-spa-done]'))&&!await modal({title:uiText('uiBeheer.koppelenPerLidUitzetten'),ok: uiText('copy.disable'),note:esc(t('slot.disable'))}))return;
     if(saved(await adm('PUT','/api/admin/spotify',{rev:c.rev,on:!c.on}),c.on?uiText('uiBeheer.koppelenPerLidStaatUit'):uiText('uiBeheer.koppelenPerLidStaatAan')))await draw();
   };
   const seats=$('[data-spa-seats]') as HTMLInputElement;
@@ -42,7 +42,7 @@ export async function spotifyAdmin(box:HTMLElement,adm:Admin,saved:(r:ApiRes,ok?
   $('[data-spa-copy]')!.onclick=async()=>toast(await copy(c.redirect)?uiText('uiBeheer.redirectURIGekopieerd'):uiText('uiBeheer.kopierenLukteNiet'),3000);
   const all=$('[data-spa-all]');
   if(all)all.onclick=async()=>{
-    if(!await modal({title:uiText('uiBeheer.alleSpotifyKoppelingenVerbreken'),ok:'Verbreken',note:uiText('uiBeheer.gebruikDitAlsJeDe')}))return;
+    if(!await modal({title:uiText('uiBeheer.alleSpotifyKoppelingenVerbreken'),ok: uiText('copy.disconnect'),note:uiText('uiBeheer.gebruikDitAlsJeDe')}))return;
     if(saved(await adm('POST','/api/admin/spotify/unlink-all',{}),uiText('uiBeheer.alleKoppelingenVerbroken')))await draw();
   };
   if(!c.on)return;

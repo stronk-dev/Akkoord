@@ -714,10 +714,10 @@ function items(v: View, m: Msg): CtxItem[] {
   const link = `${location.origin}${v.info?.recording ? `/opnames/${v.info.recording}` : `/overleg/${m.conv}`}#m${m.id}`;
   const react = !v.lockedTopic && (app.me?.tier !== 'geen' || !!app.me.home); // in no band without a home: read and write, no reactions
   const out: CtxItem[] = [
-    ...(react ? [{ label: 'Reageren', icon: 'smile', hint: QUICK.join(' '), run: () => { const li = v.el.querySelector<HTMLElement>(`li[data-c="${m.id}"]`); emojiPicker(li?.querySelector('.cvbar [data-a=reactpick]') ?? li ?? v.el, em => v.react(m, em, true), uiText('uiOverleg.reagerenMetEenEmoji')) } } as CtxItem,
+    ...(react ? [{ label: uiText('uiOpnames.reageren'), icon: 'smile', hint: QUICK.join(' '), run: () => { const li = v.el.querySelector<HTMLElement>(`li[data-c="${m.id}"]`); emojiPicker(li?.querySelector('.cvbar [data-a=reactpick]') ?? li ?? v.el, em => v.react(m, em, true), uiText('uiOverleg.reagerenMetEenEmoji')) } } as CtxItem,
       ...QUICK.map((e): CtxItem => ({ label: `${e}  ${nameOf(e)}`, on: !!m.reactions?.some(r => reactKey(r.key) === e && r.mine), run: () => { v.react(m, e) } })),
       '-' as CtxItem] : []),
-    ...(!v.lockedTopic ? [{ label: 'Antwoorden', icon: 'reply', run: () => v.reply(m) } as CtxItem] : []),
+    ...(!v.lockedTopic ? [{ label: uiText('uiOpnames.antwoorden'), icon: 'reply', run: () => v.reply(m) } as CtxItem] : []),
     { label: uiText('uiOverleg.tekstKopieren'), icon: 'copy', run: () => { copy(m.body).then(ok => toast(ok ? uiText('firstday.copied') : uiText('uiBand.kopierenLukteNiet'), 2000)) } },
     { label: uiText('uiOverleg.linkNaarBerichtKopieren'), icon: 'link', run: () => { copy(link).then(ok => toast(ok ? uiText('context.copied') : uiText('uiBand.kopierenLukteNiet'), 2000)) } },
   ];

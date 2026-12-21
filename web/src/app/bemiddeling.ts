@@ -107,7 +107,7 @@ function slotsOf(q: Req, asks: Ask[], card?: EveningCard): Slot[] {
   // Techniek first: "Geluidsman" is a person for the sound, not the PA.
   const tech = other('techniek', 'Techniek', 'technicus', uiText('uiScene.organisatorRegeltHet'));
   return [...bands,
-    q.has_place ? { key: 'plek', label: 'Plek', by: q.place || uiText('uiScene.eigenPlekVanDeOrganisator'), who: 'organisator' } : { key: 'plek', label: 'Plek' },
+    q.has_place ? { key: 'plek', label: uiText('copy.location'), by: q.place || uiText('uiScene.eigenPlekVanDeOrganisator'), who: 'organisator' } : { key: 'plek', label: uiText('copy.location') },
     other('geluid', uiText('myCrew.sound'), 'pa', uiText('uiScene.organisatorHeeftEenPA')), tech, other('podium', uiText('songs.stage'), 'podium', uiText('uiScene.organisatorHeeftEenPodium'))];
 }
 

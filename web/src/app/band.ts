@@ -849,7 +849,7 @@ export function initBand() {
     if (!m) return null;
     const me = m.id === app.me?.id;
     return [{ label: m.name },
-      { label: 'Profiel bekijken', icon: 'user', run: () => memberPanel(m) },
+      { label: uiText('copy.profile'), icon: 'user', run: () => memberPanel(m) },
       { label: uiText('uiBand.naamKopieren'), icon: 'copy', run: async () => toast(await copy(m.name) ? uiText('uiBand.naamGekopieerd') : uiText('uiBand.kopierenLukteNiet')) },
       '-',
       ...memberActions(m),

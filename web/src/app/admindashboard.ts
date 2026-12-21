@@ -26,16 +26,16 @@ function tasks(o: Attention):Task[] {
   const disks:Record<string,string> = {db:'Database',recordings:uiText('rail.opnames'),media:'Foto’s en video’s'};
   const list:Task[] = [
     {n:o.open_musicians||0,title:uiText('uiBeheer.aanvragenVanMuzikanten'),url:path('toelaten',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'musicians'},
-    {n:o.open_requests-(o.open_musicians||0),title:'Bandaanvragen',url:path('toelaten',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'requests'},
-    {n:o.open_plan_requests||0,title:'Planaanvragen',url:path('plannen',{focus:'admPlanReqs'}),key:'plans'},
-    {n:o.held_invites,title:'Uitnodigingen controleren',url:path('toelaten',{view:'uitnodigingen'}),key:'held'},
-    {n:o.open_reports,title:'Meldingen beoordelen',url:path('moderatie',{view:'meldingen',category:'open',focus:'admReports'}),key:'reports'},
-    {n:o.open_problems,title:'Problemen uitzoeken',url:path('bewaken',{view:'problemen',category:'open'}),key:'problems'},
-    {n:a?.failed_jobs,title:'Mislukte taken',url:path('bewaken',{view:'taken',focus:'admRuns',jobs:'failed'}),key:'failed'},
+    {n:o.open_requests-(o.open_musicians||0),title: uiText('copy.requests'),url:path('toelaten',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'requests'},
+    {n:o.open_plan_requests||0,title: uiText('copy.plans'),url:path('plannen',{focus:'admPlanReqs'}),key:'plans'},
+    {n:o.held_invites,title: uiText('copy.reviewInvites'),url:path('toelaten',{view:'uitnodigingen'}),key:'held'},
+    {n:o.open_reports,title: uiText('copy.reports'),url:path('moderatie',{view:'meldingen',category:'open',focus:'admReports'}),key:'reports'},
+    {n:o.open_problems,title: uiText('copy.issues'),url:path('bewaken',{view:'problemen',category:'open'}),key:'problems'},
+    {n:a?.failed_jobs,title: uiText('copy.jobs'),url:path('bewaken',{view:'taken',focus:'admRuns',jobs:'failed'}),key:'failed'},
     ...(a?.offline_machines || []).map(m=>({n:1,flag:true,title:`${m.name||uiText('uiBeheer.eenMachine')} is offline`,url:path('machines',{focus:'admMachSummary'}),key:'machine'})),
     {n:a?.no_backup?1:0,flag:true,title:uiText('uiBeheer.geenBackUpIngesteld'),url:path('bewaken',{focus:'admBackup'}),key:'backup_none'},
-    {n:a?.stale_backup?1:0,flag:true,title:'Back-up te oud',url:path('bewaken',{focus:'admBackup'}),key:'backup_stale'},
-    ...(a?.disks || []).map(k=>({n:1,flag:true,title:'Schijf boven 80% · '+(disks[k]||k),url:path('bewaken',{focus:'admDisk-'+k}),key:'disk'})),
+    {n:a?.stale_backup?1:0,flag:true,title: uiText('copy.age'),url:path('bewaken',{focus:'admBackup'}),key:'backup_stale'},
+    ...(a?.disks || []).map(k=>({n:1,flag:true,title: uiText('copy.diskLimit') + ' '+(disks[k]||k),url:path('bewaken',{focus:'admDisk-'+k}),key:'disk'})),
   ];
   return list.filter(x=>x.n>0);
 }

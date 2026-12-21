@@ -52,11 +52,11 @@ export { ORIGIN_NL };
 /** The first question of Toevoegen: what is it? (an evening first asks which kind of evening). */
 export const ORIGIN_KINDS: { o: Origin | 'avond'; label: string; ic: string; tip: string }[] = uiTable(() => ([
   { o: 'avond', label: uiText('uiOpnames.eenAvond'), ic: 'calendar', tip: uiText('uiOpnames.repetitieOptredenJamOfSoundcheck') },
-  { o: 'studio', label: 'Studio', ic: 'layers', tip: uiText('uiOpnames.eenStudiodagMixenOfLosse') },
-  { o: 'idee', label: 'Idee', ic: 'bulb', tip: uiText('uiOpnames.eenRiffOfSpraakmemoMag') },
-  { o: 'thuis', label: 'Thuis', ic: 'mic', tip: uiText('uiOpnames.thuisIngespeeldAlleenOfTegen') },
-  { o: 'les', label: 'Les', ic: 'user', tip: uiText('uiOpnames.vanJeDocentOfEen') },
-  { o: 'referentie', label: 'Origineel', ic: 'note', tip: uiText('uiOpnames.hetOrigineelOfEenReferentie') },
+  { o: 'studio', label: uiText('uiOpnames.studio'), ic: 'layers', tip: uiText('uiOpnames.eenStudiodagMixenOfLosse') },
+  { o: 'idee', label: uiText('uiOpnames.idee'), ic: 'bulb', tip: uiText('uiOpnames.eenRiffOfSpraakmemoMag') },
+  { o: 'thuis', label: uiText('copy.home'), ic: 'mic', tip: uiText('uiOpnames.thuisIngespeeldAlleenOfTegen') },
+  { o: 'les', label: uiText('copy.lesson'), ic: 'user', tip: uiText('uiOpnames.vanJeDocentOfEen') },
+  { o: 'referentie', label: uiText('uiOpnames.origineel'), ic: 'note', tip: uiText('uiOpnames.hetOrigineelOfEenReferentie') },
 ]));
 export const AVOND_TIP: Record<string, string> = uiTable(() => ({
   repetitie: uiText('uiOpnames.eenRepetitie'), optreden: uiText('uiOpnames.eenOptreden'), jam: uiText('uiOpnames.eenJamZonderPlan'), soundcheck: uiText('uiOpnames.eenSoundcheck'),

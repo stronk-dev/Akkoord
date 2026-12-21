@@ -203,7 +203,7 @@ export async function versionsPanel() {
     if (a === 'open') { await host.open(c.id, v.band ? undefined : v.id); draw() }
     else if (a === 'band') { closeInspector(); void makeBand(v.id) }
     else if (a === 'rename') {
-      const n = await modal({ title: 'Versie hernoemen', icon: 'pencil', field: { label: uiText('set.name'), value: v.name }, ok: uiText('firstday.save') });
+      const n = await modal({ title: uiText('copy.rename'), icon: 'pencil', field: { label: uiText('set.name'), value: v.name }, ok: uiText('firstday.save') });
       if (typeof n === 'string' && n !== v.name && await patch({ name: n })) { drawVersions(); toast(`${uiText('uiLiedjes.hernoemdNaar')} ${n}.`, 3000, 'nod') }
     } else if (a === 'old') {
       if (await patch({ old: true })) {

@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Skeletons for signed-out pages (docs/UX.md §3): the shell renders the
 // requested page as grey placeholder blocks shaped like its real content,
 // under the Inloggen dialog. Nothing is fetched: band content needs sign-in.
@@ -18,20 +19,20 @@ export type Block =
 export interface Shape { title: string; side: number; main: Block[] }
 
 export const SHAPES: Record<string, Shape> = {
-  vandaag: { title: 'Vandaag', side: 0, main: [{ k: 'head' }, { k: 'cards', n: 4 }] },
-  liedjes: { title: 'Liedjes', side: 11, main: [{ k: 'head' }, { k: 'sheet', n: 18 }] },
-  setlijsten: { title: 'Setlijsten', side: 6, main: [{ k: 'head' }, { k: 'rows', n: 12, lead: true }] },
-  planner: { title: 'Agenda', side: 0, main: [{ k: 'head' }, { k: 'grid', cols: 7, rows: 5 }] },
-  oefenen: { title: 'Oefenen', side: 0, main: [{ k: 'head' }, { k: 'cards', n: 6 }] },
-  opnames: { title: 'Opnames', side: 7, main: [{ k: 'head' }, { k: 'wave', n: 7 }] },
-  repetitie: { title: 'Repetitie', side: 0, main: [{ k: 'head' }, { k: 'rows', n: 9, lead: true }] },
-  afspraak: { title: 'Afspraak', side: 0, main: [{ k: 'head' }, { k: 'cards', n: 4 }] },
-  overleg: { title: 'Overleg', side: 8, main: [{ k: 'head' }, { k: 'chat', n: 7 }] },
-  scene: { title: 'Scene', side: 0, main: [{ k: 'head' }, { k: 'rows', n: 8, lead: true }] },
-  band: { title: 'Band', side: 0, main: [{ k: 'head' }, { k: 'cards', n: 4 }] },
-  ik: { title: 'Ik', side: 0, main: [{ k: 'head' }, { k: 'cards', n: 3 }] },
-  agenda: { title: 'Agenda', side: 0, main: [{ k: 'head' }, { k: 'rows', n: 8, lead: true }] },
-  beheer: { title: 'Beheer', side: 0, main: [{ k: 'head' }, { k: 'cards', n: 4 }] },
+  vandaag: { get title() { return uiText('rail.vandaag') }, side: 0, main: [{ k: 'head' }, { k: 'cards', n: 4 }] },
+  liedjes: { get title() { return uiText('rail.liedjes') }, side: 11, main: [{ k: 'head' }, { k: 'sheet', n: 18 }] },
+  setlijsten: { get title() { return uiText('rail.setlijsten') }, side: 6, main: [{ k: 'head' }, { k: 'rows', n: 12, lead: true }] },
+  planner: { get title() { return uiText('landing.bs2H') }, side: 0, main: [{ k: 'head' }, { k: 'grid', cols: 7, rows: 5 }] },
+  oefenen: { get title() { return uiText('landing.bs3H') }, side: 0, main: [{ k: 'head' }, { k: 'cards', n: 6 }] },
+  opnames: { get title() { return uiText('landing.bs4H') }, side: 7, main: [{ k: 'head' }, { k: 'wave', n: 7 }] },
+  repetitie: { get title() { return uiText('landing.stE') }, side: 0, main: [{ k: 'head' }, { k: 'rows', n: 9, lead: true }] },
+  afspraak: { get title() { return uiText('firstday.event') }, side: 0, main: [{ k: 'head' }, { k: 'cards', n: 4 }] },
+  overleg: { get title() { return uiText('landing.bs5H') }, side: 8, main: [{ k: 'head' }, { k: 'chat', n: 7 }] },
+  scene: { get title() { return uiText('rail.scene') }, side: 0, main: [{ k: 'head' }, { k: 'rows', n: 8, lead: true }] },
+  band: { get title() { return uiText('rail.band') }, side: 0, main: [{ k: 'head' }, { k: 'cards', n: 4 }] },
+  ik: { get title() { return uiText('rail.ik') }, side: 0, main: [{ k: 'head' }, { k: 'cards', n: 3 }] },
+  agenda: { get title() { return uiText('landing.bs2H') }, side: 0, main: [{ k: 'head' }, { k: 'rows', n: 8, lead: true }] },
+  beheer: { get title() { return uiText('firstday.admin') }, side: 0, main: [{ k: 'head' }, { k: 'cards', n: 4 }] },
 };
 
 /** The page's shape; an unknown view falls back to Liedjes (the home page). */

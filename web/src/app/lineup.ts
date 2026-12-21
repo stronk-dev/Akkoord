@@ -111,7 +111,7 @@ export async function openDeparture(id: number) {
     <p>${me ? uiText('uiAgenda.watJeInDeLiedjes')
       : `${esc(d.name)} ${uiText('uiAgenda.kiestPerLiedjeWatEr')}`}</p>
     <label class="small" for="depPart">${uiText('uiAgenda.partijOfInstrument')}</label>
-    ${instSelect({ name: 'depPart', as: 'part', value: d.part, empty: uiText('uiAgenda.geen'), label: 'Partij of instrument' }).replace('<select ', `<select id="depPart"${me || lid ? '' : ' disabled'} `)}
+    ${instSelect({ name: 'depPart', as: 'part', value: d.part, empty: uiText('uiAgenda.geen'), label: uiText('uiAgenda.partijOfInstrument') }).replace('<select ', `<select id="depPart"${me || lid ? '' : ' disabled'} `)}
     <p class="small">${uiText('uiAgenda.eenBewaardeLaagHeetDan')} ${esc(d.name)}${d.part ? ' (' + esc(d.part) + ')' : ''}”.</p>
     ${d.items.length ? `<ul class="depitems">${d.items.map(it => `<li data-song="${it.song}"><b>${esc(it.title)}</b> <span class="small">${it.strokes} ${it.strokes === 1 ? 'streek' : 'streken'}</span>
       <span class="seg" role="radiogroup" aria-label="${esc(it.title)}">${CHOICES.map(([c, l, hint]) =>

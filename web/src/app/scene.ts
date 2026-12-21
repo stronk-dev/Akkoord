@@ -804,7 +804,7 @@ function wireHost(form: HTMLFormElement) {
 async function saveHost(f: HTMLFormElement, event: Ev, cancel: boolean) {
   const val = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
   const checked = (n: string) => !!(f.elements.namedItem(n) as HTMLInputElement | null)?.checked;
-  if (cancel && !await modal({title:uiText('uiScene.dezeAvondAfgelasten'),note:uiText('uiScene.iedereenDieZichAanmelddeKrijgt'),ok:'Afgelasten'})) return;
+  if (cancel && !await modal({title:uiText('uiScene.dezeAvondAfgelasten'),note:uiText('uiScene.iedereenDieZichAanmelddeKrijgt'),ok: uiText('copy.cancelEvent')})) return;
   kindFields(f);
   const instruments: Record<string, number> = Object.create(null);
   if (val('kind') === 'jam') for (const li of f.querySelectorAll<HTMLElement>('.scinst')) {

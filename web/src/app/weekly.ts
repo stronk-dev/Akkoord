@@ -67,7 +67,7 @@ export async function drawWeekly() {
   let p = r.j;
   if (box.dataset.prefs === JSON.stringify(p)) return;
   box.dataset.prefs = JSON.stringify(p);
-  box.innerHTML = row({ id: 'pleinrust', label: 'Rust en weekoverzicht', labelId: 'plRustH', value: esc(summary(p)), valueId: 'plRustV',
+  box.innerHTML = row({ id: 'pleinrust', label: uiText('uiIk.rustEnWeekoverzicht'), labelId: 'plRustH', value: esc(summary(p)), valueId: 'plRustV',
     words: 'pleinen scene band rust stille uren weekoverzicht mail meldingen', editor: form(p) });
   const f = box.querySelector<HTMLFormElement>('form')!;
   const el = (name: string) => f.elements.namedItem(name) as HTMLInputElement;

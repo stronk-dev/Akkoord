@@ -223,7 +223,7 @@ async function replaceRows(d: Draft, rows: Row[]) {
   if (removal || edges.length) {
     const note = [removal && uiText('uiAgenda.deDetailsVanDitLiedje'),
       edges.length && uiText('uiAgenda.eenOvergangNaarEenAnder')].filter(Boolean).join(' ');
-    if (!await modal({ title: 'Details wissen?', note, ok: 'Doorgaan' })) return false;
+    if (!await modal({ title: uiText('copy.clearDetails'), note, ok: uiText('copy.proceed') })) return false;
   }
   if (draft !== d || busy) return false;
   for (const r of edges) {

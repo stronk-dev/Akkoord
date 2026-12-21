@@ -475,7 +475,7 @@ async function drawTab() {
       const queue=params.get('jobs');
       if(queue&&['running','queued','failed','today'].includes(queue))jobs.dataset.view=queue;
       jobs.dataset.machine=params.get('machine')||'';
-      await withQueue(panel,drawRuns(jobs,{adm,ago,title:'Taken',after:updateQueue},params.get('kind')||''));
+      await withQueue(panel,drawRuns(jobs,{adm,ago,title: uiText('uiBand.taken'),after:updateQueue},params.get('kind')||''));
       break;
     }
     case 'inrichten': {
@@ -783,13 +783,13 @@ async function drawRequests(body: HTMLElement) {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-approve],[data-reject]');
     if (!t) return;
     if (t.hasAttribute('data-musician')) {
-      const note = await modal({ title: uiText('uiBeheer.muzikantToelaten'), icon: 'check', ok: 'Toelaten', field: { label: uiText('uiBeheer.berichtVoorDeAanvragerOptioneel'), optional: true }, note: uiText('uiBeheer.deAanvragerLeestJeBericht') });
+      const note = await modal({ title: uiText('uiBeheer.muzikantToelaten'), icon: 'check', ok: uiText('copy.admit'), field: { label: uiText('uiBeheer.berichtVoorDeAanvragerOptioneel'), optional: true }, note: uiText('uiBeheer.deAanvragerLeestJeBericht') });
       if (note === null) return;
       if (saved(await adm('POST', `/api/admin/requests/${t.dataset.approve}`, { approve: true, note: note === true ? '' : note }), 'Toegelaten.')) await admissionDecision(body,drawRequests);
       return;
     }
     if (t.dataset.approve) { if (saved(await adm('POST', `/api/admin/requests/${t.dataset.approve}`, { approve: true }), 'Goedgekeurd.')) await admissionDecision(body,drawRequests); return }
-    const note = await modal({ title: uiText('uiBeheer.aanvraagAfwijzen'), icon: 'x', ok: 'Afwijzen', field: { label: uiText('uiBeheer.berichtVoorDeAanvragerOptioneel'), optional: true }, note: uiText('uiBeheer.ditBerichtZietAlleenDe') });
+    const note = await modal({ title: uiText('uiBeheer.aanvraagAfwijzen'), icon: 'x', ok: uiText('uiLiedjes.afwijzen'), field: { label: uiText('uiBeheer.berichtVoorDeAanvragerOptioneel'), optional: true }, note: uiText('uiBeheer.ditBerichtZietAlleenDe') });
     if (note === null) return;
     if (saved(await adm('POST', `/api/admin/requests/${t.dataset.reject}`, { approve: false, note: note === '-' || note === true ? '' : note }), 'Afgewezen.')) await admissionDecision(body,drawRequests);
   };
@@ -1100,7 +1100,7 @@ async function drawChain(body: HTMLElement) {
 
 // ---------- admins ----------
 async function drawAdmins(body: HTMLElement) {
-  const ui=list({title:'Accounts',form:'admAcctQ',placeholder:uiText('uiBeheer.naamGebruikersnaamOfBand'),band:true,account:true,
+  const ui=list({title: uiText('copy.accounts'),form:'admAcctQ',placeholder:uiText('uiBeheer.naamGebruikersnaamOfBand'),band:true,account:true,
     categories:{'':uiText('songs.all'),admin:'Beheerders',probation:'Proeftijd',frozen:'Bevroren',mediator:'Bemiddelaars',member:uiText('uiBeheer.geenBeheerder'),inactive:uiText('uiBeheer.langNietGebruikt')},sorts:{name:uiText('set.name'),activity:uiText('uiBeheer.laatstActief'),newest:uiText('uiOpnames.nieuwsteEerst')}});
   const r=await adm<Page<Acct>>('GET','/api/admin/accounts?'+ui.query);
   if (!body.isConnected) return;
@@ -1297,7 +1297,7 @@ async function drawReports(body: HTMLElement) {
     const action = b.dataset.act!, reason = c.querySelector<HTMLInputElement>('[data-why]')!.value;
     let days = 0;
     if (action === 'freeze') {
-      const v = await modal({ title: 'Bevriezen', icon: 'lock', ok: 'Bevriezen', field: { label: uiText('uiBeheer.aantalDagen0TotJe'), value: '7', type: 'number' }, note: uiText('uiBeheer.dePersoonKanDanNiets') });
+      const v = await modal({ title: uiText('copy.freeze'), icon: 'lock', ok: uiText('copy.freeze'), field: { label: uiText('uiBeheer.aantalDagen0TotJe'), value: '7', type: 'number' }, note: uiText('uiBeheer.dePersoonKanDanNiets') });
       if (v === null) return;
       days = Math.max(0, Math.floor(+v || 0));
     }
@@ -1315,7 +1315,7 @@ async function drawHeld(body:HTMLElement) {
   const h=await adm<Held[]>('GET','/api/admin/invites');
   if(!body.isConnected)return;
   if(!h.ok){body.textContent=uiText('uiBeheer.uitnodigingenLadenLukteNiet');return}
-  const ui=list({scope:'uitnodigingen',form:'admCheckFind',title:'Uitnodigingen ter controle',placeholder:'Band of maker',categories:{'':uiText('songs.all'),lid:'Leden',invaller:uiText('firstguide.sub'),aanhang:uiText('gigsub.fan')}});
+  const ui=list({scope:'uitnodigingen',form:'admCheckFind',title: uiText('copy.invites'),placeholder: uiText('copy.creator'),categories:{'':uiText('songs.all'),lid:'Leden',invaller:uiText('firstguide.sub'),aanhang:uiText('gigsub.fan')}});
   const rows=ui.local(h.j,x=>({at:x.created,category:x.tier,terms:[x.band,x.by,x.tier]}));
   body.innerHTML=`${ui.controls(rows)}
     <section id="admHeld">
@@ -1343,7 +1343,7 @@ async function drawProblems(body: HTMLElement) {
   const r = await adm<Problem[]>('GET', '/api/admin/problems');
   if (!body.isConnected) return;
   if (!r.ok) { body.textContent = uiText('firstday.load'); return }
-  const ui=list({title:'Problemen',placeholder:uiText('uiBeheer.naamPaginaOfVersie'),category:'open',categories:{open:uiText('uiBeheer.open'),done:'Afgehandeld',all:uiText('songs.all')}});
+  const ui=list({title: uiText('copy.problems'),placeholder:uiText('uiBeheer.naamPaginaOfVersie'),category:'open',categories:{open:uiText('uiBeheer.open'),done:'Afgehandeld',all:uiText('songs.all')}});
   const rows=ui.local(r.j,p=>({at:p.created,category:p.done?'done':'open',terms:[p.name,p.route,p.version,p.note,p.browser]}));
   const card = (p: Problem) => `<div class="admcard${p.done ? '' : ' on'}" data-prob="${p.id}"><h3>${esc(p.name || 'Iemand')} <span class="small">${day(p.created)}</span>${p.done ? ` <span class="admpill">afgehandeld</span>` : ''}</h3>
     <p>${esc(p.note)}</p>
@@ -1790,7 +1790,7 @@ function logRows(items:Entry[]) {
     <span><span class="admpill">${esc(auditKinds[e.category]||e.category)}</span> ${esc(ACTION[e.action] || MOD[e.action] || e.action)}${e.target?' · '+esc(e.target):''}${e.detail?` <span class="small">(${esc(logDetail(e))})</span>`:''}</span></li>`).join('') || `<li>${uiText('uiOverleg.nogNiets')}</li>`}</ul>`;
 }
 async function drawLog(body:HTMLElement) {
-  const ui=list({title:'Logboek',placeholder:uiText('uiBeheer.wieOfWat'),band:true,account:true,categories:auditKinds});
+  const ui=list({title: uiText('uiOverleg.logboek'),placeholder:uiText('uiBeheer.wieOfWat'),band:true,account:true,categories:auditKinds});
   const r=await adm<Page<Entry>>('GET','/api/admin/log?'+ui.query);
   if(!body.isConnected)return;
   if(!r.ok){body.textContent=uiText('uiBeheer.logboekLadenLukteNiet');return}
@@ -1799,7 +1799,7 @@ async function drawLog(body:HTMLElement) {
 }
 async function drawHistory(body:HTMLElement) {
   const categories:Record<string,string>={'':uiText('songs.all'),reports:uiText('shell.noticesLabel'),accounts:'Accounts',bands:uiText('firstguide.bands'),pleinen:uiText('talk.pleinen'),problems:'Problemen',other:'Overig'};
-  const ui=list({title:'Moderatiegeschiedenis',placeholder:uiText('uiBeheer.naamActieOfReden'),categories});
+  const ui=list({title: uiText('copy.history'),placeholder:uiText('uiBeheer.naamActieOfReden'),categories});
   const r=await adm<Page<History>>('GET','/api/admin/moderation?'+ui.query);
   if(!body.isConnected)return;
   if(!r.ok){body.textContent=uiText('uiBeheer.geschiedenisLadenLukteNiet');return}
@@ -1872,7 +1872,7 @@ async function drawPleinen(body: HTMLElement) {
     const ap = t.closest<HTMLElement>('[data-papprove]'), rj = t.closest<HTMLElement>('[data-preject]'), st = t.closest<HTMLElement>('[data-pstate]');
     if (ap) { if (saved(await adm('POST', `/api/admin/pleinen/${ap.dataset.papprove}`, { approve: true }), uiText('uiBeheer.goedgekeurdHetPleinIsOpen'))) drawPleinen(body); return }
     if (rj) {
-      const note = await modal({ title: 'Voorstel afwijzen', icon: 'x', ok: 'Afwijzen', field: { label: uiText('uiBeheer.waaromDeBandZietDit') } });
+      const note = await modal({ title: uiText('copy.reject'), icon: 'x', ok: uiText('uiLiedjes.afwijzen'), field: { label: uiText('uiBeheer.waaromDeBandZietDit') } });
       if (note === null) return;
       if (saved(await adm('POST', `/api/admin/pleinen/${rj.dataset.preject}`, { approve: false, note: note === '-' || note === true ? '' : note }), 'Afgewezen.')) drawPleinen(body);
       return;

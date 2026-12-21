@@ -606,11 +606,11 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     if (kind === 'chords') {
       let chart;
       try { chart = chartFromPaste(text) } catch (e) { st.msg = (e as Error).message; draw(); return }
-      const list = [...(sources.chords?.list ?? []).filter(x => x.id !== 'paste'), { id: 'paste', label: 'Geplakt', chart }];
+      const list = [...(sources.chords?.list ?? []).filter(x => x.id !== 'paste'), { id: 'paste', label: uiText('copy.pasted'), chart }];
       acceptSource({ ...sources, chords: { list, pick: 'paste', bySection: {}, shapes: false } }, 'chords');
       return;
     }
-    const list = [...(sources.text?.list ?? []).filter(x => x.id !== 'paste'), { id: 'paste', label: 'Geplakt', lyrics: text }];
+    const list = [...(sources.text?.list ?? []).filter(x => x.id !== 'paste'), { id: 'paste', label: uiText('copy.pasted'), lyrics: text }];
     acceptSource({ ...sources, text: { list, pick: 'paste', bySection: {} } }, 'lyrics');
   }
 

@@ -382,7 +382,7 @@ function finished() {
   if (quick.length) {
     const k = quick[quick.length - 1].key, one = quick.length === 1, what = one ? (quick[0].file.type.startsWith('video/') ? uiText('uiLiedjes.video') : uiText('set.photo')) : `${quick.length} foto's/video's`;
     actToast(`${what} ${uiText('uiOpnames.inJeUploadsVan')} ${isTonight(k, new Date()) ? 'vanavond' : nightLabel(k)}${uiText('uiOpnames.alleenJijZiet')} ${one ? 'hem' : 'ze'} ${uiText('uiOpnames.totJeDeelt')}`, [
-      { label: 'Bekijk album', icon: 'image', run: () => nav(`/opnames/album/${k}`) },
+      { label: uiText('copy.album'), icon: 'image', run: () => nav(`/opnames/album/${k}`) },
       { label: uiText('uiOpnames.nogEen'), icon: 'camera', run: () => quickShot(k), cls: 'mshot-again' },
     ], 12000, 'nod');
     if (!bad) { ups.length = 0; drawPanel() } // the toast says it; the panel would cover it on a phone

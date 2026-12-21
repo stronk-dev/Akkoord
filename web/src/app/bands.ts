@@ -353,7 +353,7 @@ const RIGHTS = 'rightsSeen';
 /** Shows the rights notice once per account (kept in the account's settings). */
 async function rightsOnce(): Promise<boolean> {
   if ((account as any)[RIGHTS]) return true;
-  const ok = await modal({ title: uiText('uiBand.liedjesDelenTussenBands'), icon: 'warn', ok: 'Begrepen',
+  const ok = await modal({ title: uiText('uiBand.liedjesDelenTussenBands'), icon: 'warn', ok: uiText('uiIk.begrepen'),
     note: `${uiText('uiBand.eenKopieGaatMetTekst')} <b>${uiText('uiBand.jeBentZelfVerantwoordelijkVoor')}</b> ${uiText('uiBand.opWatJeDeelt')}` }) === true;
   if (ok) setSetting(RIGHTS as any, true as any);
   return ok;

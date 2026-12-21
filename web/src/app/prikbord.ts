@@ -463,7 +463,7 @@ async function showPost(main: HTMLElement, id: number) {
       ${card(p, false)}
       ${p.mine ? ownerHtml(cur) : viewerHtml(cur)}
     </div>`;
-  $('pkMore')?.addEventListener('click', e => menu(e.currentTarget as HTMLElement, [{ label: 'Melden…', icon: 'flag', hint: uiText('uiScene.naarBeheerJeZietDit'), run: async () => { if (await openReport('prikbord', p.id, { label: postTitle(p) })) go('/scene/prikbord') } }], uiText('firstday.more'), 'end'));
+  $('pkMore')?.addEventListener('click', e => menu(e.currentTarget as HTMLElement, [{ label: uiText('uiIk.melden'), icon: 'flag', hint: uiText('uiScene.naarBeheerJeZietDit'), run: async () => { if (await openReport('prikbord', p.id, { label: postTitle(p) })) go('/scene/prikbord') } }], uiText('firstday.more'), 'end'));
   const root = $('pkPost');
   root.onclick = e => click(e, main);
   root.onsubmit = e => submit(e, main);
@@ -571,7 +571,7 @@ async function click(e: MouseEvent, main: HTMLElement) {
     if (acc && p.kind === 'support') mode = 'bands';
     else if (acc) {
       const x = c.reactions?.find(y => y.id === +acc.dataset.accept!);
-      mode = await choosePair({ title: `${uiText('uiScene.kennismakenMet')} ${x?.who ?? uiText('uiScene.dezeMuzikant')}`, other: x?.who ?? uiText('uiScene.dezeMuzikant'), mine: app.me?.workspace.name ?? uiText('firstsub.yourBand'), theirs: x?.who.split(' · ').slice(1).join(' · '), ok: 'Kennismaken', note: uiText('uiScene.deReactieStaatErAls') });
+      mode = await choosePair({ title: `${uiText('uiScene.kennismakenMet')} ${x?.who ?? uiText('uiScene.dezeMuzikant')}`, other: x?.who ?? uiText('uiScene.dezeMuzikant'), mine: app.me?.workspace.name ?? uiText('firstsub.yourBand'), theirs: x?.who.split(' · ').slice(1).join(' · '), ok: uiText('copy.meet'), note: uiText('uiScene.deReactieStaatErAls') });
       if (!mode) return;
     }
     const r = await api<PairRes>('POST', `/api/prikbord/${p.id}/reactions/${(acc ?? ign)!.dataset.accept ?? ign!.dataset.ignore}`, acc ? { action: 'accept', mode } : { action: 'ignore' });
@@ -594,8 +594,8 @@ async function click(e: MouseEvent, main: HTMLElement) {
     const x = c.reactions?.find(y => y.id === +more.dataset.rmore!);
     if (!x) return;
     menu(more, [
-      { label: 'Melden…', icon: 'flag', hint: uiText('uiScene.naarBeheerMetDezeReactie'), run: () => { openReport('prikbord-reactie', x.id, { label: x.who }) } },
-      { label: 'Blokkeren…', icon: 'x', danger: true, hint: uiText('uiScene.jeZietDezePersoonNiet'), run: () => { blockPerson(x.member, x.who).then(ok => { if (ok) reload() }) } },
+      { label: uiText('uiIk.melden'), icon: 'flag', hint: uiText('uiScene.naarBeheerMetDezeReactie'), run: () => { openReport('prikbord-reactie', x.id, { label: x.who }) } },
+      { label: uiText('copy.block'), icon: 'x', danger: true, hint: uiText('uiScene.jeZietDezePersoonNiet'), run: () => { blockPerson(x.member, x.who).then(ok => { if (ok) reload() }) } },
     ], uiText('firstday.more'), 'end');
   }
   async function close(outcome: string) {

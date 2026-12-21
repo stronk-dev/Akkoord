@@ -36,12 +36,12 @@ export function reportButton(kind: string, id: number): string {
 
 /** "Melden…" as a menu item for menu()/ctxMenu(). */
 export function reportItem(kind: string, id: number, o: ReportOpts = {}): CtxItem {
-  return { label: 'Melden…', icon: 'flag', hint: uiText('uiShell.naarBeheerMetWatJij'), run: () => { openReport(kind, id, o) } };
+  return { label: uiText('uiIk.melden'), icon: 'flag', hint: uiText('uiShell.naarBeheerMetWatJij'), run: () => { openReport(kind, id, o) } };
 }
 
 /** "Blokkeren…" as a menu item: the person behind this member. */
 export function blockItem(member: number, name: string, done?: () => void): CtxItem {
-  return { label: 'Blokkeren…', icon: 'x', danger: true, hint: uiText('uiScene.jeZietDezePersoonNiet'), run: () => { blockPerson(member, name).then(ok => { if (ok) done?.() }) } };
+  return { label: uiText('copy.block'), icon: 'x', danger: true, hint: uiText('uiScene.jeZietDezePersoonNiet'), run: () => { blockPerson(member, name).then(ok => { if (ok) done?.() }) } };
 }
 
 export async function blockPerson(member: number, name: string): Promise<boolean> {

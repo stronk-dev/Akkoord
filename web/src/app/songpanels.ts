@@ -38,7 +38,7 @@ export function metadataPanel(text:string, parts: readonly string[], apply:(s:st
     data.links=fd.getAll('url').map((url,i)=>({url:String(url),label:String(labels[i])}));
     return writeMeta(text,data,parts);
   };
-  const panel=overlay({root:d,kind:'panel',title:'Gegevens',dirty:()=>next()!==text});
+  const panel=overlay({root:d,kind:'panel',title: uiText('uiLiedjes.gegevens'),dirty:()=>next()!==text});
   d.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>void panel.dismiss();
   d.onclose=()=>d.remove();
   form.onsubmit=e=>{

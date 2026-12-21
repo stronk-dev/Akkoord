@@ -146,12 +146,12 @@ export function journeys(f:SetupFacts):Journey[] {
   const worker = s?.worker;
   const recordings:SetupItem[] = [
     {label:'ffmpeg', on:!!h?.ffmpeg, need:'serverprogramma', note:h?.ffmpeg ? uiText('uiBeheer.afspeelkopieenGolfvormenEnRenders') : uiText('uiBeheer.nodigVoorAfspeelkopieenEnGolfvormen'), to:TO.health, action:'ffmpeg controleren'},
-    {label:'Back-up', on:!!h && h.backup.configured && !h.backup.stale && !h.backup.missing, need:'instelling',
+    {label: uiText('copy.backup'), on:!!h && h.backup.configured && !h.backup.stale && !h.backup.missing, need:'instelling',
       note:!h?.backup.configured ? uiText('uiBeheer.nodigBackupStampAangeraaktNa') : h.backup.missing ? uiText('uiBeheer.nogNooitGemeld') : h.backup.stale ? uiText('uiBeheer.teOud2') : 'Recent.', to:TO.backup, action:'Back-up instellen'},
     // Local storage is complete on its own; a paired storage machine is an
     // extra, but once paired an unreachable or revoked one is a real problem.
     worker?.machine
-      ? {label:'Opslagmachine', on:worker.healthy, need:'machine', note:(worker.name ? worker.name+': ' : '')+(worker.healthy ? 'verbonden.' : uiText('uiBeheer.nietBereikbaar3')), to:TO.mirror, action:'Opslagmachine controleren'}
+      ? {label: uiText('copy.storage'), on:worker.healthy, need:'machine', note:(worker.name ? worker.name+': ' : '')+(worker.healthy ? 'verbonden.' : uiText('uiBeheer.nietBereikbaar3')), to:TO.mirror, action:'Opslagmachine controleren'}
       : {label:uiText('ov.storage'), on:!!s, note:!s ? 'Onbekend.' : s.s3 ? uiText('uiBeheer.s3OpslagIngesteld') : uiText('uiBeheer.opDezeServerEenMachine'), to:TO.storage, action:'Opslag bekijken'},
   ];
   const pub:SetupItem[] = [
@@ -160,13 +160,13 @@ export function journeys(f:SetupFacts):Journey[] {
   ];
   const m = f.mail;
   const mail:SetupItem[] = [
-    {label:'Mailserver', on:!!m?.configured, need:'instelling', to:TO.mail, action:'E-mail instellen',
+    {label: uiText('uiBeheer.mailserver'), on:!!m?.configured, need:'instelling', to:TO.mail, action:'E-mail instellen',
       note:!m?.configured ? uiText('uiBeheer.nodigDeMailserverSMTPVan') : m.env ? uiText('uiBeheer.ingesteldOpDeServer2') : uiText('uiBeheer.ingesteldInBeheer')},
-    {label:'Testmail', on:!!m?.configured && m.test_ok, need:'instelling', to:TO.mail, action:'Testmail sturen',
+    {label: uiText('copy.testMail'), on:!!m?.configured && m.test_ok, need:'instelling', to:TO.mail, action:'Testmail sturen',
       note:m?.test_ok ? uiText('uiBeheer.aangekomenBijDeMailserver') : uiText('uiBeheer.nodigEenTestmailDieDe')},
     ...(m?.configured && !m.on ? [{label:uiText('uiBeheer.eMailAan'), on:false, need:'instelling' as Need, to:TO.mail, action:'E-mail aanzetten', note:uiText('uiBeheer.uitgezetErGaatNietsDe')}] : []),
     {label:uiText('uiBeheer.meldingenPerEMail'), on:!!m?.notices, optional:true, need:'instelling', to:TO.mail, action:'Meldingen aanzetten', note:m?.notices ? uiText('uiBeheer.ledenKiezenZelfWelke') : uiText('uiBeheer.extraMeldingenPerMailVoor')},
-    {label:'Weekoverzicht', on:!!m?.digest, optional:true, need:'instelling', to:TO.mail, action:'Weekoverzicht aanzetten', note:m?.digest ? uiText('uiBeheer.maandag800') : uiText('uiBeheer.extraMaandagochtendEenOverzichtVan')},
+    {label: uiText('uiAgenda.weekoverzicht'), on:!!m?.digest, optional:true, need:'instelling', to:TO.mail, action:'Weekoverzicht aanzetten', note:m?.digest ? uiText('uiBeheer.maandag800') : uiText('uiBeheer.extraMaandagochtendEenOverzichtVan')},
     {label:uiText('uiBeheer.herstellenPerEMail'), on:!!m?.recovery, optional:true, need:'instelling', to:TO.mail, action:'Herstellen aanzetten', note:m?.recovery ? uiText('uiBeheer.eenHerstellinkLogtMeteenIn') : uiText('uiBeheer.extraWeerInloggenMetEen')},
   ];
   const w = h?.stems_worker;
@@ -179,14 +179,14 @@ export function journeys(f:SetupFacts):Journey[] {
   ];
   return [
     journey('liedjes', uiText('uiBeheer.liedjesVinden'), songs, {label:uiText('uiBeheer.zoekdienstenBekijken'), to:TO.lookup}, !!l),
-    journey('akkoorden', uiText('uiBeheer.akkoorden'), chords, {label:'Catalogus bekijken', to:TO.index}, !!c),
-    journey('meldingen', uiText('shell.noticesLabel'), push, {label:'Meldingen bekijken', to:TO.push}),
-    journey('email', 'E-mail', mail, {label:'E-mail bekijken', to:TO.mail}, !!m),
+    journey('akkoorden', uiText('uiBeheer.akkoorden'), chords, {label: uiText('copy.viewCat'), to:TO.index}, !!c),
+    journey('meldingen', uiText('shell.noticesLabel'), push, {label: uiText('copy.viewNotices'), to:TO.push}),
+    journey('email', 'E-mail', mail, {label: uiText('copy.viewMail'), to:TO.mail}, !!m),
     journey('video', uiText('uiBeheer.videoEnLive'), [{label:'FrameWorks', on:!!f.frameworks?.ready, need:'instelling', to:TO.frameworks, action:f.frameworks?.connected?uiText('uiBeheer.verbindingControleren'):uiText('uiBeheer.frameworksKoppelen'),
       note:!f.frameworks?.connected?uiText('uiBeheer.voorLiveEnExternAfspelen'):f.frameworks.failures>=3?uiText('uiBeheer.deVerbindingIsVerstoord'):!f.frameworks.verified?uiText('uiBeheer.hetAccountIsNogNiet'):f.frameworks.ready?uiText('uiBeheer.gekoppeldEnGeverifieerd'):uiText('uiBeheer.deKoppelingStaatUit')},...reach(f,'video')],
-      {label:'Video en live bekijken', to:TO.frameworks}, !!f.frameworks),
+      {label: uiText('copy.viewVideo'), to:TO.frameworks}, !!f.frameworks),
     journey('opnames', uiText('uiBeheer.opnamesEnOpslag'), recordings, {label:uiText('uiBeheer.opslagBekijken'), to:TO.storage}, !!h && !!s),
-    journey('publiek', 'Publieke pagina’s', pub, {label:'Publiek bekijken', to:TO.about}, !!f.about),
-    journey('partijen', 'Bewerkingen en Sporen', parts, {label:'Machines bekijken', to:TO.runs}),
+    journey('publiek', 'Publieke pagina’s', pub, {label: uiText('copy.viewPublic'), to:TO.about}, !!f.about),
+    journey('partijen', 'Bewerkingen en Sporen', parts, {label: uiText('copy.viewMachines'), to:TO.runs}),
   ];
 }
