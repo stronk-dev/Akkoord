@@ -1,3 +1,4 @@
+import { songAction, sources } from './song-actions.mjs';
 import { listenShots } from './listenshots.mjs';
 // An import must remain a draft until the user applies it.
 import { readFileSync } from 'node:fs';
@@ -9,7 +10,7 @@ const lrc = '[ti:Fietspad]\n[ar:Voorbeeld]\n[00:04.10][00:14.10]Rood licht\n[00:
 try {
   const a = await page(base);
   // Tekst importeren → the words' card → Bestand, audio of hele tekst: the whole importer on an existing song.
-  const toImporter = async () => { await a.click('#sInfo'); await a.click('[data-a=lyrics]'); await a.until(`return !!document.querySelector('#fillPane [data-importer]')`); await a.click('#fillPane [data-importer]'); await a.until(`return !!document.querySelector('#songImport')`) };
+  const toImporter = async () => { await songAction(a,'lyrics'); await a.until(`return !!document.querySelector('#fillPane [data-importer]')`); await a.click('#fillPane [data-importer]'); await a.until(`return !!document.querySelector('#songImport')`) };
   await a.go('/liedjes');
   check(await a.ev(`return document.querySelector('#sLookup').hidden`),'lookup: signed out stays local');
   // Song create: one + Liedje button; its menu says what each way in does.
@@ -52,7 +53,7 @@ try {
     }`);
   // Tekst importeren on an existing song (A11): the editor's Aanvullen proposal with the words' card first,
   // filtered to Tekst; the whole importer is one tap from that card.
-  await a.click('#sInfo'); await a.click('[data-a=lyrics]');
+  await songAction(a,'lyrics');
   check(await a.until(`return document.querySelector('#fillPane .fsrc')?.dataset.card==='lyrics' && document.querySelector('#fillPane [data-ff=lyrics]')?.getAttribute('aria-pressed')==='true' && !document.querySelector('#songImport')`), 'Tekst importeren opens the proposal with Tekst erbij first, filtered to Tekst');
   check(await a.ev(`return !calls.length && document.querySelector('#fillPane [data-card=lyrics] .fsrch').textContent.includes('Nog zonder tekst')`), 'the card opens without a request and names the sections without words');
   await a.click('#fillPane [data-importer]');
@@ -368,11 +369,13 @@ try {
   check(await a.ev(`const s=await (await fetch('/api/songs/${id}')).json();
     return (await fetch('/api/songs/${id}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(keys)}+s.body,base:s.rev})})).status`)===200,'sources: keys saved as a normal revision');
   await a.go('/liedjes/'+id);
-  const chips = await a.until(`const c=[...document.querySelectorAll('#sLinks a[data-link]')].map(x=>x.textContent.trim()+'|'+(x.target||'')+'|'+x.hasAttribute('data-inapp'));return c.length>=3&&c`);
+  await sources(a);
+  const chips = await a.until(`const c=[...document.querySelectorAll('#sourceLinks a[data-link]')].map(x=>x.textContent.trim()+'|'+(x.target||'')+'|'+x.hasAttribute('data-inapp'));return c.length>=3&&c`);
   check(chips && chips.includes('Deezer · studio ↗|_blank|false') && chips.some(c=>c.startsWith('YouTube · live')&&c.endsWith('|true')),'sources: a Deezer link is an outbound chip; a label follows the service name',chips);
   check(await a.ev(`const t=document.getElementById('pages').textContent;return !!t.trim() && !/NLAAA|aaaaaaaa|studio|deezer/i.test(t)`),'sources: ISRC, MusicBrainz and labels stay off the sheet');
   if(process.env.E2E_SHOTS){for(const [w,h] of [[1440,900],[390,844]]){await a.size(w,h);await a.shot(process.env.E2E_SHOTS+'/sources-chips-'+w+'.png')}}
-  await a.click('#sInfo'); await a.click('#inspB [data-a=scat]');
+  await a.click('#inspX');
+  await songAction(a,'scat'); await a.click('#inspB [data-a=scat]');
   const scatPath = await a.until(`return document.getElementById('scatLink')?.getAttribute('href')`);
   const shared = await a.ev(`return (await (await fetch('/api/s/${(scatPath||'').slice(3)}')).json()).body||''`);
   check(/^\/s\//.test(scatPath||'') && shared.includes('Fietspad') && !/NLAAA|aaaaaaaa|deezer|youtube|studio|· live|ISRC|MusicBrainz/i.test(shared),'sources: a share without lyrics carries no ids, links or labels',shared.slice(0,400));

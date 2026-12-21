@@ -1,3 +1,4 @@
+import { sceneAction, sceneResult } from './scene-check.mjs';
 import { listenShots } from './listenshots.mjs';
 // Browser test of social events and the open jam (DESIGN §7.0.2, UX §4n).
 // De Wolven host a jam tonight; Sanne (Koperkapel) signs up on guitar and
@@ -120,8 +121,10 @@ try {
   check(await S.until(`return !!document.querySelector('#scSeries [data-series][aria-pressed=false]')`) && !(await prompts()).length, 'unfollow the series on a single date');
   check(!(await S.ev(`return document.getElementById('scEvent').textContent.includes('Kerkstraat')`)), 'Sanne before signing up: no address');
   await S.ev(`const f=document.getElementById('scRsvp');f.querySelector('[name=cat][value=meespelen]').click();f.querySelector('[name=instrument]').value='gitaar';
-    f.querySelector('[name=rules]').checked=true;f.requestSubmit()`);
+    f.querySelector('[name=rules]').checked=true`);
+  await sceneAction(S, 'join', '#scRsvp [type=submit]');
   check(await S.until(`return document.getElementById('scStatus')?.textContent.includes('Je bent aangemeld')`), 'Sanne: signed up on guitar');
+  await sceneResult(S, 'join', '#scStatus', 'Je bent aangemeld');
   check(await S.until(`return document.getElementById('scAddress')?.textContent==='Kerkstraat 12'`), 'Sanne (accepted): sees the address');
   const later = (await call(S, 'GET', '/api/scene/events/'+dates.find(id=>+id!==ev.id))).j;
   check(later?.event?.kind==='jam' && !later.mine && !later.event.address && later.instruments.some(x=>x.instrument==='gitaar' && x.cap===2 && !x.going), 'next evening has the same places and independent signup and address access');

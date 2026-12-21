@@ -28,6 +28,7 @@ func (s *Store) CheckTarget(ctx context.Context, target string) error {
 		var inUse bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM server_settings WHERE key=? AND value!='local')
  OR EXISTS(SELECT 1 FROM recording_policies WHERE policy!='local')
+ OR EXISTS(SELECT 1 FROM video_policies WHERE policy NOT IN ('local','follow'))
  OR EXISTS(SELECT 1 FROM recording_copies)
  OR EXISTS(SELECT 1 FROM media_copies)
  OR EXISTS(SELECT 1 FROM recording_parts WHERE target!='')
@@ -139,7 +140,8 @@ func (s *Store) LogRemoteOnly(ctx context.Context, a Actor, on bool) error {
 func (s *Store) RemoteOnlyInUse(ctx context.Context) (bool, error) {
 	var inUse bool
 	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM server_settings WHERE key=? AND value='s3')
- OR EXISTS(SELECT 1 FROM recording_policies WHERE policy='s3')`, storageSetting).Scan(&inUse)
+ OR EXISTS(SELECT 1 FROM recording_policies WHERE policy='s3')
+ OR EXISTS(SELECT 1 FROM video_policies WHERE policy='worker')`, storageSetting).Scan(&inUse)
 	return inUse, err
 }
 

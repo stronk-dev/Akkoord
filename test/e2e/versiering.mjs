@@ -83,9 +83,9 @@ try {
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300);
 
   // Paper.
-  await A.ev(`localStorage.setItem('akkoord.songs.view', JSON.stringify({sheet:'paper'}))`);
   await A.go(`/liedjes/${id}`); await A.until(`return document.querySelectorAll('#pages .ak-c').length > 10`);
-  check(await A.until(`const d=document.querySelector('#pages .ak-dg[data-sym="Am7"][data-orn]');return !!d && /data-hp="[hp]"/.test(d.innerHTML) && !!document.querySelector('#pages .ak-orn')`), 'paper shows the mark and the legend line');
+  await A.click('#pLay'); await A.click('#pTabPaper');
+  check(await A.until(`const d=document.querySelector('#pages:not(.screen) .ak-dg[data-sym="Am7"][data-orn]');return !!d && /data-hp="[hp]"/.test(d.innerHTML) && !!document.querySelector('#pages .ak-orn')`), 'paper shows the mark and the legend line');
   await shot(A, 'paper-1440');
 
   // A bandmate on a phone reads the same mark, and reaches the list in one tap.

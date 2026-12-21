@@ -80,6 +80,19 @@ try {
   await A.ev(key('Escape'));
   check(await A.until(`return document.getElementById('srch').hidden`), 'Esc closes it');
 
+  // Replace a settled conversation query and submit in the same event turn.
+  // The earlier choice must not open while the new query is still waiting.
+  await A.go('/planner');
+  await A.click('#srchBtn');
+  await A.ev(typeQ('capodaster'));
+  check(await A.until(`return document.querySelector('#srch .sropt')?.textContent.includes('Algemeen')`), 'a conversation is selected before replacing the query');
+  await A.ev(`${typeQ('zoutwater')};${key('Enter')}`);
+  check(await A.until(`return document.getElementById('srch').hidden&&location.pathname.endsWith('/liedjes/${song.id}')`), 'a quick Enter opens only the new match');
+  await A.click('#srchBtn');
+  await A.ev(`${typeQ('onvindbaarxyz')};${key('Enter')}`);
+  check(await A.until(`return !document.getElementById('srch').hidden&&document.querySelector('#srch .sropt[href="#voorstellen"]')`), 'a quick Enter without a match leaves proposing a song to the member');
+  await A.ev(key('Escape'));
+
   // Phone: the magnifier in the top bar opens it, the dialog fits the screen.
   await A.size(390, 844);
   await A.go('/liedjes');

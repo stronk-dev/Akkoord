@@ -121,7 +121,7 @@ try {
   await A.ev(req('PUT', `/api/sheets/${sh.id}`, { name: '', chords: sh.chords.filter(g => g.s !== 'Refrein'), rev: sh.rev }));
   await A.go(`/liedjes/${song.id}`);
   await A.until(`return document.querySelector('#pages [data-sec="Refrein"]')`);
-  await A.ev(`const s=document.querySelector('#pages [data-sec="Refrein"]');const r=s.getBoundingClientRect();s.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.x+5,clientY:r.y+5}))`);
+  await A.ev(`const s=document.querySelector('#pages [data-sec="Refrein"]');const r=s.getBoundingClientRect();s.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.x+5,clientY:r.y+5}))`);
   check(await A.until(`return [...document.querySelectorAll('.ctx button')].some(b=>/Grepen uit collectie/.test(b.textContent))`), 'section menu: Grepen uit collectie…');
   await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>/Grepen uit collectie/.test(b.textContent)).click()`);
   check(await A.until(`return /Vier/.test(document.querySelector('#rkList .rkm')?.textContent)`), 'section panel: the collectie that fits');

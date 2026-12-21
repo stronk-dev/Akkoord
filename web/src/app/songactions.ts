@@ -2,13 +2,13 @@
 // band's way of working", and §4ah): the status is the loop position and
 // comes first, then Spelen (Podium stays the primary action), then
 // Voorbereiden and Oefenen in loop order, then Delen and Beheren. One model for the Liedjes row menu (⋯, right click, long
-// press) and the song page's Liedacties panel, so both say the same thing in
+// press) and the song page's Liedacties menu, so both say the same thing in
 // the same order. Pure: songs.ts gives each item its action, the tests in
 // songactions.test.ts pin the groups, the order and the role rule.
 
 import { roleKind } from './stagefill.ts';
 
-export type GroupId = 'status' | 'prepare' | 'practise' | 'play' | 'share' | 'manage';
+export type GroupId = 'status' | 'prepare' | 'practise' | 'play' | 'together' | 'versions' | 'share' | 'manage';
 /** Where an item shows: the row menu in Liedjes, or Liedacties on the song page. */
 export type Where = 'row' | 'page';
 export interface SongAct {
@@ -24,7 +24,7 @@ export interface SongAct {
 export interface SongGroup { id: GroupId; label: string; acts: SongAct[] }
 
 /** The groups. On the song page the status chip owns the status, and Podium,
- *  Meespelen, Bewerken, Bronnen and Bezetting have their own buttons there, so
+ *  Luisteren, Bewerken and Bezetting have their own buttons there, so
  *  those are row-only (one owner, UX §4ad). */
 export const SONG_GROUPS: SongGroup[] = [
   { id: 'status', label: 'Status', acts: [
@@ -37,10 +37,11 @@ export const SONG_GROUPS: SongGroup[] = [
   // Step 2 (Uitzoeken): the sheet, the sources, who plays what.
   { id: 'prepare', label: 'Voorbereiden', acts: [
     { id: 'edit', label: 'Bewerken', icon: 'pencil', where: ['row'] },
-    { id: 'sources', label: 'Bronnen', hint: 'Opnames en links om naar te luisteren', icon: 'wave', where: ['row'] },
-    { id: 'fill', label: 'Aanvullen', hint: 'Ontbrekende akkoorden of tekst laten voorstellen', icon: 'fill', where: ['row'] },
+    { id: 'sources', label: 'Bronnen', hint: 'Opnames en links om naar te luisteren', icon: 'wave', where: ['row', 'page'] },
+    { id: 'fill', label: 'Aanvullen', hint: 'Ontbrekende akkoorden of tekst laten voorstellen', icon: 'fill', where: ['row', 'page'] },
     { id: 'roles', label: 'Bezetting', hint: 'Wie speelt en zingt wat', icon: 'users', where: ['row'] },
     { id: 'kant', label: 'Kanttekening…', hint: 'Een notitie in de kantlijn naast een sectie of een paar regels', icon: 'pencil', where: ['page'] },
+    { id: 'ink', label: 'Tekenen op het blad', icon: 'pencil', where: ['page'] },
     { id: 'lyrics', label: 'Tekst importeren', icon: 'upload', where: ['page'] },
   ] },
   // Step 3 (Oefenen): at home, and someone else's leerlijst.
@@ -56,15 +57,26 @@ export const SONG_GROUPS: SongGroup[] = [
     { id: 'stage', label: 'Op het podium', hint: 'Groot blad om van te spelen', icon: 'play', where: ['row'] },
     { id: 'setlist', label: 'Op setlijst…', icon: 'plus', where: ['row', 'page'] },
     { id: 'print', label: 'Afdrukken', icon: 'page', where: ['row', 'page'] },
+    { id: 'played', label: 'Gespeeld', icon: 'calendar', where: ['page'] },
+  ] },
+  { id: 'together', label: 'Samen', acts: [
+    { id: 'talk', label: 'Overleg', icon: 'chat', where: ['page'] },
+    { id: 'merge', label: 'Samenvoegen met…', hint: 'Twee keer hetzelfde liedje in de lijst', icon: 'merge', where: ['page'] },
+  ] },
+  { id: 'versions', label: 'Versies', acts: [
+    { id: 'versions', label: 'Versies en geschiedenis…', icon: 'layers', where: ['page'] },
   ] },
   { id: 'share', label: 'Delen', acts: [
-    { id: 'link', label: 'Link kopiëren', icon: 'link', where: ['row'] },
+    { id: 'link', label: 'Link kopiëren', icon: 'link', where: ['row', 'page'] },
+    { id: 'copyto', label: 'Kopie naar…', icon: 'copy', where: ['page'] },
+    { id: 'scat', label: 'Delen zonder tekst…', icon: 'link', where: ['page'] },
+    { id: 'space', label: 'Bandversie met andere band delen…', icon: 'space', where: ['page'] },
+    { id: 'toband', label: 'Naar de band', icon: 'people', where: ['page'] },
+    { id: 'chordpro', label: 'ChordPro', icon: 'file', where: ['page'] },
   ] },
   { id: 'manage', label: 'Beheren', acts: [
-    { id: 'merge', label: 'Samenvoegen met…', hint: 'Twee keer hetzelfde liedje in de lijst', icon: 'merge', where: ['row', 'page'] },
-    { id: 'versions', label: 'Versies', icon: 'layers', where: ['row', 'page'] },
-    { id: 'fork', label: 'Nieuwe versie', hint: 'Een kopie om mee te spelen; de bandversie blijft', icon: 'branch', where: ['page'] },
-    { id: 'hist', label: 'Geschiedenis', icon: 'undo', where: ['page'] },
+    { id: 'merge', label: 'Samenvoegen met…', hint: 'Twee keer hetzelfde liedje in de lijst', icon: 'merge', where: ['row'] },
+    { id: 'versions', label: 'Versies', icon: 'layers', where: ['row'] },
     { id: 'del', label: 'Liedje verwijderen', icon: 'x', danger: true, where: ['page'] },
   ] },
 ];
@@ -99,7 +111,7 @@ export interface Shown { id: GroupId; label: string; acts: SongAct[]; more: Song
  *  acts shown and the ones under Meer. has(id) says whether an action applies
  *  to this song now (no Grepen oefenen without chords); empty groups go. */
 export function songGroups(where: Where, o: { lid: boolean; plays: Plays; status?: string; has?: (id: string) => boolean }): Shown[] {
-  const order: GroupId[] = ['status', ...stepOrder(o.status), 'share', 'manage'];
+  const order: GroupId[] = where === 'page' ? ['play', 'prepare', 'practise', 'together', 'versions', 'share', 'manage'] : ['status', ...stepOrder(o.status), 'share', 'manage'];
   const out: Shown[] = [];
   for (const id of order) {
     const g = SONG_GROUPS.find(x => x.id === id)!;
