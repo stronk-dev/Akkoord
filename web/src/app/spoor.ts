@@ -1,4 +1,4 @@
-import { t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
+import { t as uiText, tn, lang, uiAttribute, uiTable } from './i18n.ts';
 // Muziek maken on Vandaag (UX §4ao, the Spoor): the band's song loop as a
 // metro line. Six stations (an invaller's three) with the band's own songs
 // as chips above them, the count and the member's hint below, the set and
@@ -11,10 +11,11 @@ import { t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 import { dayText, eventName } from './firstday.ts';
 import { icon } from './icons.ts';
 
-export interface LoopSong { id?: number; title: string; status?: string; me?: boolean; done?: boolean; href?: string }
+interface LoopPrompt { kind: string; title?: string; part?: string; day?: string; titles?: string[]; n?: number }
+export interface LoopSong { recording_day?: string; id?: number; title: string; status?: string; me?: boolean; done?: boolean; href?: string }
 export interface LoopGig { day: string; set?: string; set_id?: number; klaar: number; oefenen: number; total: number; kan: number; open: number }
-export interface LoopStep { details?: { day?: string; kind?: string }; id: string; count: number; unit: string; hint: string; href: string; label: string; songs: LoopSong[]; more?: number; mine?: boolean; gig?: LoopGig }
-export interface LoopNext { step: string; title: string; line?: string; href: string; label: string; waits?: boolean }
+export interface LoopStep { prompt?: LoopPrompt; details?: { day?: string; kind?: string }; id: string; count: number; unit: string; hint: string; href: string; label: string; songs: LoopSong[]; more?: number; mine?: boolean; gig?: LoopGig }
+export interface LoopNext { prompt?: LoopPrompt; step: string; title: string; line?: string; href: string; label: string; waits?: boolean }
 export interface LoopCalm { details?: { kind?: string; n?: number; ready?: number }; key: string; title: string; line?: string; href?: string; label?: string }
 export interface Loop { slug: string; band: string; mode: 'full' | 'invaller' | 'explain' | 'ghost'; multi?: boolean; alts?: Loop[]; steps: LoopStep[]; next?: LoopNext; calm?: LoopCalm }
 
@@ -60,6 +61,72 @@ function station(s: LoopStep) {
   }
 }
 
+// Names stay opaque. A list includes only the two names in the original
+// prompt, independent of the station's chips or the band's total song count.
+function names(p: LoopPrompt) {
+  const [a = '', b] = p.titles ?? [];
+  if (!b) return a;
+  return (p.n ?? 0) > 2 ? uiText('journeyToday.more', { a, b, n: p.n! - 2 }) : uiText('journeyToday.both', { a, b });
+}
+const vote = (n: number) => uiText('journeyToday.vote', { proposals: tn('journeyToday.proposals', n) });
+const recording = (day?: string) => day ? uiText('journeyToday.recorded', { day: dayText(day) }) : uiText('firstday.take');
+
+function nextAction(n: LoopNext) {
+  const p = n.prompt;
+  if (!p || lang() === 'nl') return n;
+  const title = p.title ?? '', count = p.n ?? 0, day = p.day ? dayText(p.day) : '';
+  switch (p.kind) {
+    case 'vote': return { ...n, title: vote(count), line: names(p), label: uiText('uiOverleg.stemmen') };
+    case 'part': return { ...n, title: uiText('journeyToday.part', { title }),
+      line: uiText('journeyToday.available', { part: p.part ?? '' }), label: uiText('journeyToday.openSong') };
+    case 'learnTake':
+    case 'setTake': return { ...n, title: uiText('journeyToday.hear', { title }),
+      line: recording(p.day) + ' · ' + (p.kind === 'learnTake' ? uiText('learn.learning') : uiText('journeyToday.incomplete')),
+      label: uiText('set.listen') };
+    case 'learn': return { ...n, title: uiText('journeyToday.learnSong', { title: p.titles?.[0] ?? '' }),
+      line: uiText('journeyToday.remaining', { songs: names(p) }), label: uiText('rail.oefenen') };
+    case 'set': return { ...n, title: uiText('journeyToday.review', { day }),
+      line: [title, tn('firstday.song', count)].filter(Boolean).join(' · '), label: uiText('journeyToday.openSet') };
+    case 'setSong':
+    case 'work': return { ...n, title: uiText('journeyToday.practiceSong', { title }),
+      line: p.kind === 'setSong' ? uiText('journeyToday.notReady', { day }) : uiText('learn.bar'), label: uiText('rail.oefenen') };
+    case 'recording': return { ...n, title: day ? uiText('journeyToday.hearDate', { day }) : uiText('journeyToday.hearNew'),
+      line: tn('firstday.takes', count), label: uiText('set.listen') };
+    default: return n;
+  }
+}
+
+function memberHint(s: LoopStep, fallback: string) {
+  if (lang() === 'nl') return s.hint;
+  const p = s.prompt, n = p?.n ?? 0, d = s.details;
+  switch (p?.kind) {
+    case 'vote': return n ? vote(n) : s.count ? uiText('journeyToday.voted') : uiText('journeyToday.propose', { talk: uiText('rail.overleg') });
+    case 'part': return uiText('journeyToday.openPart', { title: p.title ?? '', part: p.part ?? '' });
+    case 'arrange': return s.count ? fallback : uiText('journeyToday.noArrangement');
+    case 'work': return n ? tn('journeyToday.items', n) : fallback;
+    case 'setSong': return uiText('journeyToday.setHint', { title: p.title ?? '', day: p.day ? dayText(p.day) : '' });
+    case 'learn': return uiText('journeyToday.learned', { done: s.count - n, total: s.count })
+      + (n ? ' · ' + uiText('journeyToday.left', { songs: names(p) }) : '');
+  }
+  if (s.id === 'klaar') return uiText('journeyToday.repertoireCount', { n: s.count });
+  if (s.id === 'spelen') {
+    if (!s.gig) return uiText('journeyToday.noSet');
+    const status = s.mine ? uiText('journeyToday.notOpened') : uiText('journeyToday.progress', { ready: s.gig.klaar, total: s.gig.total });
+    return (d?.day ? dayText(d.day) : s.gig.day) + ' · ' + status;
+  }
+  if (s.id === 'terug') {
+    const first = s.songs[0];
+    if (first?.me) return uiText('journeyToday.hear', { title: first.title });
+    if (s.count) return tn('firstday.takes', s.count);
+    if (d?.day) {
+      const event = [eventName(d.kind ?? ''), dayText(d.day)].filter(Boolean).join(' · ');
+      return s.href.startsWith('/afspraak/') ? uiText('journeyToday.lastNight', { event }) : uiText('firstday.last') + ' · ' + event;
+    }
+    if (s.href === '/opnames') return uiText('journeyToday.noRecordings');
+  }
+  return s.hint;
+}
+
 /** One link; another band's loop keeps its band in the path (data-band-link). */
 const A = (l: Loop, href: string, inner: string, cls = '', extra = '') =>
   `<a href="${esc(l.multi ? `/b/${l.slug}${href}` : href)}"${l.multi ? ' data-band-link' : ''}${cls ? ` class="${cls}"` : ''}${extra}>${inner}</a>`;
@@ -69,8 +136,10 @@ function chip(l: Loop, s: LoopSong, step: string): string {
   const st = step === 'terug' ? 'take' : s.status || ({ kiezen: 'suggestie', uitzoeken: 'uitzoeken', oefenen: 'oefenen', klaar: 'klaar' } as Record<string, string>)[step] || 'klaar';
   const href = s.href ?? (s.id ? `/liedjes/${s.id}` : '');
   if (!href) return '';
-  return A(l, href, `<i class="lpsd lp-${esc(st)}${s.done ? ' done' : ''}" aria-hidden="true"></i><span>${esc(s.title)}</span>`, `lpchip${s.me ? ' me' : ''}`,
-    ` title="${esc(s.title)}${s.me ? ` ${uiText('uiOpnames.wachtOpJou')}` : ''}${s.done ? ` · ${uiAttribute('songs.learnDone')}` : ''}"`);
+  const title = s.recording_day ? recording(s.recording_day) :
+    href === '/agenda/geweest' ? uiText('journeyToday.nights', { past: uiText('agenda.past') }) : s.title;
+  return A(l, href, `<i class="lpsd lp-${esc(st)}${s.done ? ' done' : ''}" aria-hidden="true"></i><span>${esc(title)}</span>`, `lpchip${s.me ? ' me' : ''}`,
+    ` title="${esc(title)}${s.me ? ` ${uiText('uiOpnames.wachtOpJou')}` : ''}${s.done ? ` · ${uiAttribute('songs.learnDone')}` : ''}"`);
 }
 
 /** What sits above a station: up to two songs and the rest as a count; the set card at Spelen; a small wave at Terugluisteren. */
@@ -92,7 +161,7 @@ function top(l: Loop, s: LoopStep): string {
 
 /** The call-out: Jouw volgende stap (a button to it), or the quiet box. */
 function callout(l: Loop): string {
-  const n = l.next;
+  const n = l.next && nextAction(l.next);
   if (n) return `<div class="lpcall${n.waits ? ' waits' : ''}" data-step="${esc(n.step)}"><div class="lpct"><small>${uiText('uiOpnames.jouwVolgendeStap')}</small><b>${esc(n.title)}</b>${n.line ? `<span>${esc(n.line)}</span>` : ''}</div>
     ${A(l, n.href, `${esc(n.label)} ${icon('right')}`, 'btn pri lpgo', ` data-next="${esc(n.step)}"`)}</div>`;
   if (!l.calm) return '';
@@ -108,6 +177,10 @@ function callout(l: Loop): string {
     title: uiText('journeyToday.empty'),
     line: d.kind === 'founder' ? uiText('journeyToday.founder', { start: uiText('tour.begin') })
       : uiText('journeyToday.suggest', { talk: uiText('rail.overleg') }),
+  } : d?.kind === 'done' ? {
+    key: uiText('uiOpnames.jouwVolgendeStap'), title: uiText('ov.waitsNone'),
+    line: l.calm.href ? tn('journeyToday.playable', d.n ?? 0) : undefined,
+    href: l.calm.href, label: uiText('journeyToday.repertoire'),
   } : l.calm;
   return `<div class="lpcall calm"><div class="lpct"><small>${esc(c.key)}</small><b>${esc(c.title)}</b>${c.line ? `<span>${esc(c.line)}</span>` : ''}</div>
     ${c.href ? A(l, c.href, `${esc(c.label ?? '')} ${icon('right')}`, 'btn lpgo') : ''}</div>`;
@@ -132,7 +205,7 @@ function view(l: Loop, shown: boolean): string {
   const trav = !ghost && oi >= 0 && ki >= 0 ? `<span class="lptrav" aria-hidden="true" style="--a:${((oi + .5) / n * 100).toFixed(2)}%;--b:${((ki + .5) / n * 100).toFixed(2)}%"></span>` : '';
   const st = l.steps.map(s => {
     const st = station(s);
-    const me = s.id === you, hint = `${s.mine && !me && !ghost && l.mode !== 'explain' ? `<span class="lpmine">${uiText('uiLiedjes.jij')} </span>` : ''}${esc(ghost || l.mode === 'explain' ? st.hint : s.hint)}`;
+    const me = s.id === you, hint = `${s.mine && !me && !ghost && l.mode !== 'explain' ? `<span class="lpmine">${uiText('uiLiedjes.jij')} </span>` : ''}${esc(ghost || l.mode === 'explain' ? st.hint : memberHint(s, st.hint))}`;
     const name = `${esc(STEP_NAME[s.id] ?? s.id)}${me ? ` <span class="lpjij">${uiText('uiOpnames.jij')}</span>` : ''}`;
     const count = ghost ? '—' : String(s.count);
     return `<div role="listitem" class="lpst${me ? ' you' : ''}" data-step="${esc(s.id)}">

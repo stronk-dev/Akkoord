@@ -450,3 +450,29 @@ func TestStartYoursFirst(t *testing.T) {
 		}
 	}
 }
+
+func TestLoopPromptScope(t *testing.T) {
+	f := bram()
+	f.Proposals = append(f.Proposals, loopProposal{ID: 99, Kind: "drop", Title: "Not in preview"})
+	n := pickLoop(loopCandidates(f), nil)
+	if n.Prompt.Kind != "vote" || n.Prompt.N != 3 || len(n.Prompt.Titles) != 2 || strings.Contains(n.Line, "Not in preview") {
+		t.Fatalf("proposal preview: %+v", n)
+	}
+	n = pickLoop(loopCandidates(f), map[string]bool{"decide": true})
+	if n.Prompt.Kind != "part" || n.Prompt.Title != "Papieren vliegers" || n.Prompt.Part != "gitaar" {
+		t.Fatalf("role: %+v", n)
+	}
+	f.Tier = store.TierInvaller
+	for _, c := range loopCandidates(f) {
+		if c.Prompt == nil || c.Prompt.Kind == "part" || c.Prompt.Kind == "vote" {
+			t.Fatalf("guest: %+v", c)
+		}
+	}
+	f.Tier = store.TierLid
+	f.Newcomer = true
+	for _, s := range buildLoop(f).Steps {
+		if s.Prompt != nil {
+			t.Errorf("member prompt in newcomer view: %+v", s)
+		}
+	}
+}

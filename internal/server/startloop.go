@@ -46,12 +46,13 @@ var loopExplain = map[string]string{
 }
 
 type loopSong struct {
-	ID     int64  `json:"id,omitempty"`
-	Title  string `json:"title"`
-	Status string `json:"status,omitempty"`
-	Me     bool   `json:"me,omitempty"`   // waits for this member
-	Done   bool   `json:"done,omitempty"` // ticked (the leerlijst)
-	Href   string `json:"href,omitempty"` // when not the song (a proposal, a take)
+	RecordingDay string `json:"recording_day,omitempty"`
+	ID           int64  `json:"id,omitempty"`
+	Title        string `json:"title"`
+	Status       string `json:"status,omitempty"`
+	Me           bool   `json:"me,omitempty"`   // waits for this member
+	Done         bool   `json:"done,omitempty"` // ticked (the leerlijst)
+	Href         string `json:"href,omitempty"` // when not the song (a proposal, a take)
 }
 
 // loopGig: the Spelen station's set, with the band's readiness for it.
@@ -66,7 +67,23 @@ type loopGig struct {
 	Open    int    `json:"open"`
 }
 
+// loopPrompt carries only the facts already shown in a member's prompt.
+// Keep the Dutch text for older clients and never send the rest of a list.
+type loopPrompt struct {
+	Kind   string   `json:"kind"`
+	Title  string   `json:"title,omitempty"`
+	Part   string   `json:"part,omitempty"`
+	Day    string   `json:"day,omitempty"`
+	N      int      `json:"n,omitempty"`
+	Titles []string `json:"titles,omitempty"`
+}
+
+func loopList(kind string, names []string) *loopPrompt {
+	return &loopPrompt{Kind: kind, N: len(names), Titles: names[:min(2, len(names))]}
+}
+
 type loopStep struct {
+	Prompt  *loopPrompt   `json:"prompt,omitempty"`
 	Details *startDetails `json:"details,omitempty"`
 	ID      string        `json:"id"`
 	Count   int           `json:"count"`
@@ -83,13 +100,14 @@ type loopStep struct {
 // loopNext: Jouw volgende stap. Waits: an undated action for you (the tile
 // is Wacht op je); cover: the widget that already shows it, if any.
 type loopNext struct {
-	Step  string `json:"step"`
-	Title string `json:"title"`
-	Line  string `json:"line,omitempty"`
-	Href  string `json:"href"`
-	Label string `json:"label"`
-	Waits bool   `json:"waits,omitempty"`
-	cover string
+	Prompt *loopPrompt `json:"prompt,omitempty"`
+	Step   string      `json:"step"`
+	Title  string      `json:"title"`
+	Line   string      `json:"line,omitempty"`
+	Href   string      `json:"href"`
+	Label  string      `json:"label"`
+	Waits  bool        `json:"waits,omitempty"`
+	cover  string
 }
 
 // loopCalm: the quiet box when nothing waits (a newcomer, an empty band, a member who is all caught up).
@@ -283,7 +301,7 @@ func loopCandidates(f *loopFacts) []loopNext {
 		if len(vs) == 1 {
 			href = fmt.Sprintf("/overleg/%d", vs[0].ID)
 		}
-		out = append(out, loopNext{Step: stepKiezen, Title: "Stem over " + plural(len(vs), "voorstel", "voorstellen"), Line: titles(ts, 2),
+		out = append(out, loopNext{Prompt: loopList("vote", ts), Step: stepKiezen, Title: "Stem over " + plural(len(vs), "voorstel", "voorstellen"), Line: titles(ts, 2),
 			Href: href, Label: "Stemmen", Waits: true, cover: "decide"})
 	}
 	if !inv {
@@ -294,20 +312,20 @@ func loopCandidates(f *loopFacts) []loopNext {
 		sort.Slice(ids, func(i, j int) bool { return f.title(ids[i]) < f.title(ids[j]) })
 		if len(ids) > 0 {
 			id := ids[0]
-			out = append(out, loopNext{Step: stepUitzoeken, Title: "Kies je partij in " + f.title(id), Line: cap1(f.OpenParts[id]) + " nog open · de band zoekt het uit",
+			out = append(out, loopNext{Prompt: &loopPrompt{Kind: "part", Title: f.title(id), Part: f.OpenParts[id]}, Step: stepUitzoeken, Title: "Kies je partij in " + f.title(id), Line: cap1(f.OpenParts[id]) + " nog open · de band zoekt het uit",
 				Href: fmt.Sprintf("/liedjes/%d", id), Label: "Naar het liedje", Waits: true})
 		}
 	}
 	if t := f.TakeOfMine; t != nil {
-		why := "staat op je leerlijst"
+		why, kind := "staat op je leerlijst", "learnTake"
 		if f.myState(t.Song) != "leren" {
-			why = "staat op de set · jij nog niet"
+			why, kind = "staat op de set · jij nog niet", "setTake"
 		}
 		line := "Opname"
 		if t.Day != "" {
 			line += " van " + f.day(t.Day)
 		}
-		out = append(out, loopNext{Step: stepTerug, Title: "Hoor hoe " + f.title(t.Song) + " klonk", Line: line + " · " + why,
+		out = append(out, loopNext{Prompt: &loopPrompt{Kind: kind, Title: f.title(t.Song), Day: t.Day}, Step: stepTerug, Title: "Hoor hoe " + f.title(t.Song) + " klonk", Line: line + " · " + why,
 			Href: fmt.Sprintf("/opnames/%d", t.ID), Label: "Luisteren", Waits: true})
 	}
 	if lo := f.learnOpen(); len(lo) > 0 {
@@ -315,16 +333,16 @@ func loopCandidates(f *loopFacts) []loopNext {
 		for _, it := range lo {
 			ts = append(ts, it.Title)
 		}
-		out = append(out, loopNext{Step: stepOefenen, Title: "Leer " + lo[0].Title, Line: "Op je leerlijst: nog " + titles(ts, 2),
+		out = append(out, loopNext{Prompt: loopList("learn", ts), Step: stepOefenen, Title: "Leer " + lo[0].Title, Line: "Op je leerlijst: nog " + titles(ts, 2),
 			Href: "/oefenen?lijst=1", Label: "Oefenen", cover: "learn"})
 	}
 	if g := f.Gig; g != nil && !f.SetSeen && !inv {
-		out = append(out, loopNext{Step: stepSpelen, Title: "Loop de set van " + f.day(g.Day) + " door", Line: g.Name + " · " + plural(len(g.Songs), "nummer", "nummers"),
+		out = append(out, loopNext{Prompt: &loopPrompt{Kind: "set", Title: g.Name, Day: g.Day, N: len(g.Songs)}, Step: stepSpelen, Title: "Loop de set van " + f.day(g.Day) + " door", Line: g.Name + " · " + plural(len(g.Songs), "nummer", "nummers"),
 			Href: fmt.Sprintf("/setlijsten/%d", g.Setlist), Label: "Naar de setlijst"})
 	}
 	if nr := f.setNotReady(); len(nr) > 0 && f.Gig != nil {
 		id := nr[0]
-		c := loopNext{Step: stepOefenen, Title: "Oefen " + f.title(id), Line: "Staat " + f.day(f.Gig.Day) + " op de set · jij nog niet",
+		c := loopNext{Prompt: &loopPrompt{Kind: "setSong", Title: f.title(id), Day: f.Gig.Day}, Step: stepOefenen, Title: "Oefen " + f.title(id), Line: "Staat " + f.day(f.Gig.Day) + " op de set · jij nog niet",
 			Href: fmt.Sprintf("/liedjes/%d", id), Label: "Oefenen"}
 		switch f.myState(id) {
 		case "werk":
@@ -336,7 +354,7 @@ func loopCandidates(f *loopFacts) []loopNext {
 	}
 	for _, w := range f.Work {
 		if !w.Done && w.Song != 0 && f.title(w.Song) != "" {
-			out = append(out, loopNext{Step: stepOefenen, Title: "Oefen " + f.title(w.Song), Line: "Op je werklijst",
+			out = append(out, loopNext{Prompt: &loopPrompt{Kind: "work", Title: f.title(w.Song)}, Step: stepOefenen, Title: "Oefen " + f.title(w.Song), Line: "Op je werklijst",
 				Href: fmt.Sprintf("/oefenen?item=%d", w.ID), Label: "Oefenen", cover: "practise"})
 			break
 		}
@@ -347,7 +365,7 @@ func loopCandidates(f *loopFacts) []loopNext {
 		if u.Day != "" {
 			title = "Luister de opname van " + f.day(u.Day) + " terug"
 		}
-		out = append(out, loopNext{Step: stepTerug, Title: title, Line: plural(f.Unread, "nieuwe opname", "nieuwe opnames"),
+		out = append(out, loopNext{Prompt: &loopPrompt{Kind: "recording", Day: u.Day, N: f.Unread}, Step: stepTerug, Title: title, Line: plural(f.Unread, "nieuwe opname", "nieuwe opnames"),
 			Href: fmt.Sprintf("/opnames/%d", u.ID), Label: "Luisteren", cover: "takes"})
 	}
 	return out
@@ -458,20 +476,25 @@ func buildLoop(f *loopFacts) *startLoop {
 	}
 	kiezen := step(stepKiezen, len(kz), unitOf(len(kz), "voorstel", "voorstellen"), kHint, "/overleg/onderwerpen", "Overleg · Onderwerpen", kz)
 	kiezen.Mine = votes > 0
+	kiezen.Prompt = &loopPrompt{Kind: "vote", N: votes}
 
 	// Uitzoeken: your instrument's open parts first.
 	uz := plain("uitzoeken", func(id int64) bool { _, ok := f.OpenParts[id]; return ok })
+	partPrompt := &loopPrompt{Kind: "arrange"}
 	uHint := "Blad, toonsoort en wie speelt wat"
 	if len(byStatus["uitzoeken"]) == 0 {
 		uHint = "Niets om uit te zoeken"
 	}
 	for _, s := range uz {
 		if p, ok := f.OpenParts[s.ID]; ok {
+			partPrompt = &loopPrompt{Kind: "part", Title: s.Title, Part: p}
 			uHint = s.Title + ": " + p + " nog open"
 			break
 		}
 	}
 	uitzoeken := step(stepUitzoeken, len(uz), unitOf(len(uz), "liedje", "liedjes"), uHint, "/liedjes?status=uitzoeken", "Liedjes · Uitzoeken", uz)
+
+	uitzoeken.Prompt = partPrompt
 
 	// Oefenen: the set songs you have not ticked first. An invaller's is the leerlijst.
 	var oefenen loopStep
@@ -494,6 +517,7 @@ func buildLoop(f *loopFacts) *startLoop {
 		}
 		_ = open
 		oefenen = step(stepOefenen, len(ls), "op je leerlijst", hint, "/oefenen?lijst=1", "Oefenen · Mijn leerlijst", ls)
+		oefenen.Prompt = loopList("learn", names)
 	} else {
 		oz := plain("oefenen", func(id int64) bool { return notReady[id] })
 		hint := "Thuis met Meespelen, samen op de repetitie"
@@ -506,10 +530,13 @@ func buildLoop(f *loopFacts) *startLoop {
 		if work > 0 {
 			hint = plural(work, "ding", "dingen") + " op je werklijst"
 		}
+		practice := &loopPrompt{Kind: "work", N: work}
 		if nr := f.setNotReady(); len(nr) > 0 && f.Gig != nil {
+			practice = &loopPrompt{Kind: "setSong", Title: f.title(nr[0]), Day: f.Gig.Day}
 			hint = f.title(nr[0]) + ": jij nog niet, staat " + f.day(f.Gig.Day) + " op de set"
 		}
 		oefenen = step(stepOefenen, len(oz), unitOf(len(oz), "liedje", "liedjes"), hint, "/oefenen", "Oefenen", oz)
+		oefenen.Prompt = practice
 		oefenen.Mine = oefenen.Mine || work > 0 || len(f.setNotReady()) > 0
 	}
 
@@ -561,11 +588,11 @@ func buildLoop(f *loopFacts) *startLoop {
 		if f.TakeOfMine != nil && u.ID == f.TakeOfMine.ID {
 			continue
 		}
-		name := u.Name
-		if name == "" {
-			name = "Opname van " + f.day(u.Day)
+		chip := loopSong{Title: u.Name, Href: fmt.Sprintf("/opnames/%d", u.ID)}
+		if chip.Title == "" {
+			chip.Title, chip.RecordingDay = "Opname van "+f.day(u.Day), u.Day
 		}
-		tk = append(tk, loopSong{Title: name, Href: fmt.Sprintf("/opnames/%d", u.ID)})
+		tk = append(tk, chip)
 	}
 	tHint, tHref, tLabel := "Nog geen opnames", "/opnames", "Opnames"
 	switch {
@@ -587,6 +614,8 @@ func buildLoop(f *loopFacts) *startLoop {
 	terug := step(stepTerug, f.Unread, unitOf(f.Unread, "nieuwe opname", "nieuwe opnames"), tHint, tHref, tLabel, tk)
 	if f.LastTake != nil {
 		terug.Details = &startDetails{Day: f.LastTake.Day, Kind: f.LastTake.Kind}
+	} else if n := f.LastNight; n != nil && tHref != "/opnames" {
+		terug.Details = &startDetails{Day: n.Day, Kind: n.Kind}
 	}
 
 	l.Steps = []loopStep{kiezen, uitzoeken, oefenen, klaar, spelen, terug}
@@ -598,6 +627,7 @@ func buildLoop(f *loopFacts) *startLoop {
 	case "ghost":
 		for i := range l.Steps {
 			s := &l.Steps[i]
+			s.Prompt = nil
 			s.Count, s.Songs, s.More, s.Mine, s.Gig, s.Hint = 0, []loopSong{}, 0, false, nil, loopExplain[s.ID]
 		}
 		details := &startDetails{}
@@ -609,6 +639,7 @@ func buildLoop(f *loopFacts) *startLoop {
 		l.Calm = &loopCalm{Details: details, Key: "Zo werkt de lus", Title: "Hier lopen straks jullie liedjes rond", Line: line}
 	case "explain":
 		for i := range l.Steps {
+			l.Steps[i].Prompt = nil
 			l.Steps[i].Hint, l.Steps[i].Mine = loopExplain[l.Steps[i].ID], false
 		}
 		l.Calm = &loopCalm{Details: &startDetails{N: len(f.Songs), Ready: len(kl)}, Key: "Zo werkt de band", Title: fmt.Sprintf("%s, %d klaar om te spelen", plural(len(f.Songs), "liedje", "liedjes"), len(kl)),
@@ -753,11 +784,11 @@ func (s *server) startLoop(r *http.Request, b store.MyBand, o *startOut, now tim
 func loopAllDone(l *startLoop) *loopCalm {
 	for _, s := range l.Steps {
 		if s.ID == stepKlaar {
-			return &loopCalm{Key: "Jouw volgende stap", Title: "Niets dat op je wacht", Line: fmt.Sprintf("%s klaar om te spelen", plural(s.Count, "liedje", "liedjes")),
+			return &loopCalm{Details: &startDetails{Kind: "done", N: s.Count}, Key: "Jouw volgende stap", Title: "Niets dat op je wacht", Line: fmt.Sprintf("%s klaar om te spelen", plural(s.Count, "liedje", "liedjes")),
 				Href: s.Href, Label: "Het repertoire"}
 		}
 	}
-	return &loopCalm{Key: "Jouw volgende stap", Title: "Niets dat op je wacht"}
+	return &loopCalm{Details: &startDetails{Kind: "done"}, Key: "Jouw volgende stap", Title: "Niets dat op je wacht"}
 }
 
 // keepLoops: the loops a page shows. A band with songs always; the empty
