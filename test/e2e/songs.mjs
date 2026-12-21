@@ -761,8 +761,9 @@ try {
   const cpId = await A.until(`const m=/^\\/liedjes\\/(\\d+)$/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&+m[1]!==${id}&&document.getElementById('src').value.startsWith('Title: Nieuw liedje')&&+m[1]`);
   check(!!cpId, 'song create: Leeg liedblad opens a new song sheet');
   await A.ev(`const t=document.getElementById('src'),d=new DataTransfer();d.setData('text/plain',${JSON.stringify(cho)});
-    t.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));
-    t.value=${JSON.stringify(cho)};t.dispatchEvent(new Event('input'))`);
+    const paste=new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true});
+    t.dispatchEvent(paste); return paste.defaultPrevented`);
+  check(await A.ev(`return document.getElementById('src').value.startsWith('Title: Nieuw liedje')`), 'chordpro: no text changes before acceptance');
   check(await A.until(`return !document.getElementById('cpOffer')?.hidden`), 'chordpro: paste offers to convert');
   await A.click('#cpOffer [data-cp=yes]');
   check(await A.until(`const v=document.getElementById('src').value;return v.startsWith('Title: Fietsbel')&&v.includes('[Refrein]')&&!v.includes('{')`), 'chordpro: converted to Akkoord text', await srcVal(A));

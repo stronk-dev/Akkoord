@@ -4,36 +4,39 @@
 // the canonical aligned staff (song/tabgrid.ts); nothing is written when
 // nothing was edited, so a hand-typed staff stays as it was.
 
-import { namesForPart, capital } from '../song/lanes.ts';
-import { familyOf } from '../music/instruments.ts';
-import { esc, uid } from './core.ts';
+import { capital } from '../song/lanes.ts';
+import { INSTS, familyOf, partWord } from '../music/instruments.ts';
+import { app, esc, overlay, toast } from './core.ts';
+import { lang, t as tr } from './i18n.ts';
+import { showInst } from './instpick.ts';
 import { icon } from './icons.ts';
 import {
-  addMeasure, clearCell, copyMeasure, fullness, removeMeasure, setCell, setChords, shiftCell, slotsFor, typeInto, writeGrid,
+  addMeasure, clearCell, copyMeasure, fullness, newGrid, removeMeasure, setCell, setChords, shiftCell, slotsFor, typeInto, writeGrid,
   readGrid, type Grid, type Resolution,
 } from '../song/tabgrid.ts';
+import { normalizeTab } from '../song/tabpaste.ts';
+import { defaultNames, stringsFor, usesNotes, type TabTarget } from '../song/tabcard.ts';
+import { rowMeasures, staffGrid } from '../song/tabinsert.ts';
+import { parseStaff, staffRowHtml } from '../song/staff.ts';
+import { parseChord } from '../song/chord.ts';
 
 export interface TabEditOpen {
-  /** The staff's lines (strings and palm-mute lines) and their kinds (1 string, 2 palm mute); empty for a new staff. */
   lines: string[];
   kinds: number[];
-  /** The chord line directly above, if any. */
   chord: string | null;
-  /** Maat: of the song. */
   time?: string;
-  /** String names for a new staff. */
   names: string[];
-  /** The new text (chord line, palm-mute lines and strings). Not called without an edit. */
   parts: {mine:string[];names:string[]};
   part?: string;
-  done(lines: string[], part:string): void;
-  /** A staff the person just asked for (Tab invoegen at a spot): Klaar writes it also without an edit. */
-  fresh?: boolean;
-  /** Where it goes, for the title ("Intro"). */
-  where?: string;
+  paste?: string;
+  targets?: TabTarget[];
+  selected?: number;
+  grip?: (chord: string, section: string) => (number | null)[] | null;
+  fret?: { value: string; name: string; measure: number };
+  done(lines: string[], part: string, target?: TabTarget): void;
 }
 
-const RES: [Resolution, string][] = [[8, 'Achtsten'], [16, 'Zestienden'], [3, 'Triolen']];
+const RES: [Resolution, string][] = [[8, 'tabsheet.eighths'], [16, 'tabsheet.sixteenths'], [3, 'tabsheet.triplets']];
 const PAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'x', 'h', 'p', 'b', 's', '~'];
 const CSS = `
 dialog.dlg.tg{width:min(980px,calc(var(--safe-w) - 24px))}
@@ -58,160 +61,431 @@ dialog.dlg.tg{width:min(980px,calc(var(--safe-w) - 24px))}
 .tg .tgbar,.tg .tgpad{display:flex;flex-wrap:wrap;gap:6px}
 .tg .tgpad button{flex:1 0 42px;min-height:40px;font:600 16px/1 ui-monospace,Menlo,monospace}
 .tg .tgbar button .ic{width:16px;height:16px}
-@media(max-width:700px){.tg .tgw{padding:14px 10px calc(14px + var(--safe-b))}.tg .tgm{flex-basis:100%}.tg .tgbar button span{display:none}}
+
+#tabEdit .ovHead h2{flex:1;margin:0;font-size:17px}
+#tabEdit .ovHead [data-a=ok]{min-height:44px}
+#tabEdit .tgw{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px}
+.tgtop label{display:grid;gap:4px;min-width:0;flex:1 1 155px;font-size:13px;font-weight:600}
+.tgtop select{width:100%;text-overflow:ellipsis}
+.tgmode,.tgline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tgmode button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tg .tgpad{flex:none;padding:10px 14px calc(10px + var(--safe-b));background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(auto-fit,minmax(45px,1fr));gap:4px}
+#tabEdit .tgpad[hidden]{display:none}
+.tg .tgpad button{padding:0;min-width:0;min-height:44px}
+.tg .tgx{touch-action:pan-y}.tg .tgx.drag{background:var(--acc)}
+.tg .tgscore{--ak-px:1px;background:white;color:#141210;padding:8px;margin-top:8px;width:max-content;min-width:100%;font:14px/1.2 ui-monospace,Menlo,monospace;white-space:pre}
+.tg .tgpreview{padding:10px;border:1px solid var(--line);border-radius:10px;overflow:auto;min-width:0}
+.tg pre,.tg textarea{font:14px/1.35 ui-monospace,Menlo,monospace;white-space:pre;margin:4px 0}
+.tg textarea{width:100%;max-width:100%;overflow:auto}
+.tg .tgwarn{color:var(--warn-text,#a15c00);border-inline-start:3px solid currentColor;padding-inline-start:8px;overflow-wrap:anywhere}
+.tg .tgwarn:empty{display:none}
+.tg .tgmh input{min-width:0;flex:1}
+.tg .tgops{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+.tg .tgops button{flex:1 1 100px;min-height:42px}
+.tg .tgmh button{min-width:40px;min-height:40px}
+.tg .tgsel{font-size:32px;text-align:center;padding:12px}
+.tg .tgm{max-width:100%}
+.tg .tgg{overflow:auto;scrollbar-width:thin}
+@media(max-width:700px){
+ #tabEdit.dlg[open]{margin:0;inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);width:var(--safe-w);height:var(--safe-h);max-height:var(--safe-h);max-width:var(--safe-w);border:0;border-radius:0}
+ #tabEdit.dlg.tgfix[open]{height:auto;max-height:var(--safe-h);margin:auto 0 0;border-radius:16px 16px 0 0}
+ #tabEdit .ovHead{padding:6px 10px;gap:6px}
+ #tabEdit .ovBack{display:none}
+ #tabEdit .tgw{padding:10px;gap:8px}
+ .tg .tgtop{display:grid;grid-template-columns:1fr 1fr}
+ .tg .tgtop label:nth-child(2){grid-column:1/-1;grid-row:2}
+ .tg .tgms{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:thin}
+ .tg .tgm{flex:0 0 100%;box-sizing:border-box;scroll-snap-align:start}
+ .tg .tgbar button span{display:none}
+ .tg .tgpad{grid-template-columns:repeat(8,minmax(0,1fr));padding-inline:8px}
+ .tg .tgx{min-height:36px}
+ .tg .tgpad[data-small]{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
 `;
 
+const tuningOptions = () => [
+  ['4 · E A D G','G D A E'], ['5 · B E A D G','G D A E B'], ['6 · '+tr('tabsheet.standard'),'e B G D A E'],
+  ['6 · drop D','e B G D A D'], ['7 · B E A D G B E','e B G D A E B'], ['8 · F♯ B E A D G B E','e B G D A E B F#'],
+];
+const NOTES = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B','.'];
 let styled = false;
 
-/** Open the editor over a staff (or a new one). */
 export function openTabEditor(o: TabEditOpen) {
   if (!styled) { const s = document.createElement('style'); s.textContent = CSS; document.head.append(s); styled = true }
-  const isNew = !o.lines.length || !!o.fresh;
-  let part = o.part ?? (isNew ? o.parts.mine[0] ?? '' : '');
-  const options = [...new Set([part,...o.parts.mine,...o.parts.names,'Bas','5-snarige bas','Gitaar','Drums','Blazers','Toetsen'].filter(Boolean).map(capital))];
-  part=capital(part);
-  let res: Resolution = 8;
-  const slots = () => slotsFor(o.time, res);
-  const read = () => (o.lines.length ? readGrid(o.lines, o.chord, slots(), o.kinds) : null);
-  let g: Grid = read() ?? { names: o.names, bare: false, slots: slots(), measures: [], tails: o.names.map(() => ''), open: '|', close: '|', above: [], below: [] };
-  if (!g.measures.length) g = addMeasure(addMeasure(g));
-  const freshRows = () => {
-    if(!isNew || g.measures.some(m=>m.cells.some(r=>r.some(Boolean))))return;
-    const names=namesForPart(part,o.names);
-    g={...g,names,bare:false,tails:names.map(()=>''),measures:g.measures.map(m=>({...m,cells:names.map(()=>Array(g.slots).fill(''))}))};
-  };
-  freshRows();
-  let dirty = isNew;
-  const undo: Grid[] = [];
-  let sel = { m: 0, s: 0, i: 0 }, typed = '';
-
-  const back = document.activeElement as HTMLElement | null;
+  const fresh = !o.lines.length, fix = o.fret;
   const d = document.createElement('dialog');
-  const id = 'dlg' + uid();
-  d.className = 'dlg tg'; d.id = 'tabEdit'; d.setAttribute('aria-labelledby', id);
-  document.body.append(d);
-
-  const edit = (next: Grid) => { undo.push(g); if (undo.length > 100) undo.shift(); g = next; dirty = true; typed = ''; draw() };
-  const cellLabel = (m: number, s: number, i: number) => `${g.names[s] || 'snaar ' + (s + 1)}, maat ${m + 1}, plek ${i + 1}`;
-  const perBeat = () => (res === 16 ? 4 : res === 3 ? 3 : 2);
-
-  const drums = () => familyOf(part)==='drums'||g.names.some(n=>n==='HH'||n==='SD'||n==='BD');
-  function draw() {
-    const meas = g.measures.map((me, m) => {
-      const f = fullness(g, m), n = me.cells[0].length;
-      const hint = f.over ? `${f.over} ${f.over === 1 ? 'plek' : 'plekken'} over` : f.full ? 'vol' : '';
-      const cells = me.cells.map((row, s) => `<span class="tgn">${esc(g.names[s] || '·')}</span>` + row.map((c, i) =>
-        `<button type="button" class="tgx${i % perBeat() === 0 ? ' beat' : ''}${i >= g.slots ? ' extra' : ''}${sel.m === m && sel.s === s && sel.i === i ? ' on' : ''}" data-m="${m}" data-s="${s}" data-i="${i}" aria-label="${esc(cellLabel(m, s, i))}${c ? ': ' + esc(c) : ''}" tabindex="${sel.m === m && sel.s === s && sel.i === i ? 0 : -1}">${c ? `<span>${esc(c)}</span>` : ''}</button>`).join('')).join('');
-      return `<section class="tgm" data-m="${m}" aria-label="Maat ${m + 1}">
-        <div class="tgmh"><b>Maat ${m + 1}</b><input data-chord="${m}" aria-label="Akkoorden boven maat ${m + 1}" placeholder="Akkoord" value="${esc(me.chords.map(c => c.name).join(' '))}" autocomplete="off" autocapitalize="off" spellcheck="false">
-          <span class="tgh${f.over ? ' over' : ''}">${hint}</span>
-          <button type="button" data-a="copy" data-m="${m}" aria-label="Maat ${m + 1} kopiëren" data-tip="Kopie van deze maat erachter">${icon('copy')}</button>
-          <button type="button" data-a="del" data-m="${m}" aria-label="Maat ${m + 1} weghalen" data-tip="Maat weghalen">${icon('x')}</button></div>
-        <div class="tgg" style="grid-template-columns:auto repeat(${n},minmax(0,1fr))">${cells}</div></section>`;
+  d.className = 'dlg tg' + (fix ? ' tgfix' : ''); d.id = 'tabEdit';
+  d.innerHTML = `<header><h2>${fix ? 'Noot aanpassen' : fresh ? 'Tab invoegen' : 'Tab bewerken'}</h2><button class="pri" data-a="ok">${fix ? 'Bewaar' : 'Klaar'}</button><button data-a="cancel" aria-label="Sluiten">${icon('x')}</button></header>
+    <div class="ovBody tgw"></div><div class="tgpad" role="group" aria-label="Noten invoeren"></div>`;
+  const body = d.querySelector<HTMLElement>('.tgw')!, pad = d.querySelector<HTMLElement>('.tgpad')!;
+  const ok = d.querySelector<HTMLButtonElement>('[data-a=ok]')!;
+  let chosen = o.selected ?? 0;
+  const target = () => o.targets?.[chosen];
+  const options = [...new Set([...(o.part ? [o.part] : []), ...o.parts.mine, ...o.parts.names, 'Bas', 'Gitaar', 'Drums', 'Blazers',
+    ...INSTS.map(i => partWord(i.word))].filter(Boolean).map(capital))];
+  let part = capital(o.part ?? o.parts.mine[0] ?? ''), chosenPart = !fresh;
+  let res: Resolution = 8, dirty = false, textMode = false, raw = '', kept = false;
+  const slots = () => slotsFor(o.time, res);
+  const notes = () => usesNotes(part);
+  const drums = () => familyOf(part) === 'drums';
+  const fallback = () => fresh && o.names.length && !drums() && part === capital(o.parts.mine[0] ?? '')
+    ? o.names : stringsFor(part, defaultNames);
+  const blank = (names = fallback(), grips = false) => {
+    const where = target();
+    const measures = rowMeasures(where?.chord ?? '');
+    if (notes()) return newGrid(['Noot'], 4, measures.length || 1);
+    const g = staffGrid({ names, measures, time:o.time, grip:grips ? sym => o.grip?.(sym, where?.section || '') ?? null : undefined }, res);
+    // The existing chord line stays above the lyric. Never duplicate it inside the part.
+    for (const m of g.measures) m.chords = [];
+    return g;
+  };
+  const readNotes = (text: string) => {
+    const bars = text.trim().split('|').map(x => x.trim()).filter(Boolean).map(x => x.split(/\s+/));
+    if (!bars.length || bars.some(b => b.some(n => n !== '.' && n !== '%' && !parseChord(n)))) return null;
+    const g = newGrid(['Noot'], 4, bars.length);
+    bars.forEach((b, m) => { g.measures[m].cells[0] = b.map(x => x === '.' ? '' : x) });
+    return g;
+  };
+  const initial = [...(o.chord ? [o.chord] : []), ...o.lines];
+  const read = () => notes() ? readNotes(o.lines.join('\n')) : readGrid(o.lines, o.chord, slots(), o.kinds);
+  const original = fresh ? null : read();
+  let g = original ?? blank();
+  if (g.bare) { g.names = o.names.length === g.names.length ? o.names : fallback(); g.bare = false }
+  if (!fresh && !original) { raw = initial.join('\n'); textMode = true }
+  let typed = '', sel = {m:0, s:0, i:0}, fret = fix?.value ?? '', menu = -1;
+  let changedGrid = false;
+  const undo: Grid[] = [];
+  const output = () => !changedGrid && !fresh ? initial : notes()
+    ? ['| ' + g.measures.map(m => m.cells[0].map(n => n || '.').join(' ')).join(' | ') + ' |']
+    : writeGrid(g);
+  const textResult = () => {
+    const role = part || 'Iedereen';
+    const result = normalizeTab(raw,{part:role});
+    if (result.parts.length === 1 && result.parts[0].strings.length === g.names.length) {
+      return normalizeTab(raw,{part:role,strings:g.names});
+    }
+    return result;
+  };
+  function pasteText(text:string) {
+    const result = normalizeTab(text);
+    if (result.parts.length === 1) {
+      const first = result.parts[0];
+      if (!chosenPart && options.includes(first.part)) part=first.part;
+      if (first.strings.length && !notes()) g=blank(first.strings);
+    }
+    raw=text; textMode=true; dirty=true; kept=false; draw();
+  }
+  const oneSystem = () => {
+    if (notes()) return readNotes(raw);
+    const result = textResult(), systems = result.parts.flatMap(p => p.systems);
+    if (systems.length !== 1 || result.shared.length || result.warnings.length) return null;
+    const system = systems[0];
+    return readGrid(system.lines, system.chord, slots(), system.kinds);
+  };
+  function preview() {
+    const t = target();
+    const p = body.querySelector<HTMLElement>('.tgpreview')!;
+    const grid = textMode ? oneSystem() : g;
+    const offer = textMode && !notes() ? textResult() : undefined;
+    const error = body.querySelector<HTMLElement>('.tgwarn')!;
+    const mixed = !!offer?.shared.length && offer.parts.reduce((n,p)=>n+p.systems.length,0)<2;
+    const invalid = textMode && !grid && (!offer?.parts.length || offer.warnings.length > 0 || mixed);
+    const keep = 'Als tekst houden';
+    error.innerHTML = invalid ? `<b>Deze regels lezen niet als tab</b>
+      ${(offer?.shared ?? []).map(l => `<div>${esc(l)}</div>`).join('')}
+      ${(offer?.warnings ?? []).map(w => `<div>${esc(w)}</div>`).join('')}
+      <div class="tgline"><button data-a="keep" aria-pressed="${kept}">${kept ? 'Tekst blijft staan' : keep}</button>
+      <button data-a="remove">Weghalen</button></div>` : '';
+    ok.disabled = !!(textMode && dirty && (!raw.trim() || invalid && !kept));
+    const show = textMode ? offer?.text ?? raw : output().join('\n');
+    let picture = `<pre>${esc((t?.chord ? t.chord + '\n' : '') + show)}</pre>`;
+    if (grid && !notes()) {
+      // Render with the same drawing primitives as the song sheet.
+      const out = writeGrid(grid), hasChord = grid.measures.some(m=>m.chords.length);
+      const above = hasChord ? out.shift() : t?.chord;
+      const kinds = out.map((_,i)=>i<grid.above.length || i>=out.length-grid.below.length ? 2 : 1);
+      const staff = parseStaff(out,kinds);
+      if (staff) picture = `<div class="tgscore">${above ? esc(above) : ''}${staff.rows.map((_,i)=>
+        `<div class="ak-st" style="width:${staff.width}ch;height:1.2em">${staffRowHtml(staff,i)}</div>`).join('')}</div>`;
+    }
+    p.innerHTML = `<b>Zo ziet ${esc(app.me?.name || 'de band')} het</b>${picture}`;
+    const raster = body.querySelector<HTMLButtonElement>('[data-a=raster]')!;
+    raster.disabled = textMode && !grid;
+    if (textMode && !grid && !invalid) error.textContent = 'Meerdere systemen of tekst ertussen. Klaar neemt alles op de getoonde plek over.';
+  }
+  function draw(focus = true) {
+    if (fix) {
+      body.innerHTML = `<div class="tgsel">${esc(fix.name)} · maat ${fix.measure} · <b>${esc(fret || '–')}</b></div><div class="tgline"><button data-a="clear">Noot weghalen</button><button data-a="undo">Herstellen</button></div>`;
+      pad.innerHTML = PAD.slice(0,10).map(k => `<button data-k="${k}">${k}</button>`).join('');
+      return;
+    }
+    const grid = g.measures.map((me,m) => {
+      const n = me.cells[0].length, f = fullness(g,m);
+      const cells = me.cells.map((row,s) => `<span class="tgn">${esc(g.names[s])}</span>` + row.map((c,i) =>
+        `<button type="button" class="tgx${i % 2 === 0 ? ' beat' : ''}${sel.m === m && sel.s === s && sel.i === i ? ' on' : ''}" data-m="${m}" data-s="${s}" data-i="${i}" aria-label="${esc(g.names[s])}, maat ${m+1}, plek ${i+1}${c ? ': ' + esc(c) : ''}" tabindex="${sel.m === m && sel.s === s && sel.i === i ? 0 : -1}">${c ? `<span>${esc(c)}</span>` : ''}</button>`).join('')).join('');
+      return `<section class="tgm" data-m="${m}" aria-label="Maat ${m+1}">
+        <div class="tgmh"><b>Maat ${m+1}</b>${notes() ? '' : `<input data-chord="${m}" aria-label="Akkoorden boven maat ${m+1}" placeholder="Akkoord" value="${esc(me.chords.map(c=>c.name).join(' '))}">`}
+          <span class="tgh">${f.over ? f.over + ' over' : f.full ? 'vol' : ''}</span>
+          <button data-a="menu" data-m="${m}" aria-expanded="${menu===m}" aria-label="Maat ${m+1} aanpassen">${icon('dots')}</button></div>
+        ${menu===m ? `<div class="tgops">${[['before','Maat ervoor'],['after','Maat erna'],['copy','Kopie erna'],['del','Weg']].map(([a,l]) => `<button data-a="${a}" data-m="${m}">${l}</button>`).join('')}</div>` : ''}
+        <div class="tgg" style="grid-template-columns:auto repeat(${n},minmax(${n>8?'32px':'0'},1fr))">${cells}</div></section>`;
     }).join('');
-    d.innerHTML = `<div class="tgw"><h2 id="${id}">${icon('hash')}<span>${isNew ? 'Tab invoegen' : 'Tab bewerken'}${o.where ? ` · ${esc(o.where)}` : ''}</span></h2>
-      <div class="tgtop"><label>Voor <select id="tgPart"><option value="">Iedereen</option>${options.map(n=>`<option value="${esc(n)}"${n===part?' selected':''}>${esc(n)}${o.parts.mine.some(p=>capital(p)===n)?' (jij)':''}</option>`).join('')}</select></label>
-        ${!part && !isNew && /^GDAEB?$/.test(g.names.join(''))?'<button type="button" class="sm" data-a="bass">Koppelen aan Bas</button>':''}
-        <div class="seg" role="group" aria-label="Verdeling van een maat">${RES.map(([r, l]) => `<button type="button" data-res="${r}" class="${r === res ? 'on' : ''}" aria-pressed="${r === res}">${l}</button>`).join('')}</div>
-        <span class="small">${esc(o.time || '4/4')} · ${g.slots} plekken per maat</span></div>
-      <div class="tgms">${meas}</div>
-      <div class="tgbar">
-        <button type="button" data-a="add">${icon('plus')} Maat</button>
-        <button type="button" data-a="left" aria-label="Noot een plek naar links" data-tip="Noot een plek naar links">${icon('left')}<span> Links</span></button>
-        <button type="button" data-a="right" aria-label="Noot een plek naar rechts" data-tip="Noot een plek naar rechts">${icon('right')}<span> Rechts</span></button>
-        <button type="button" data-a="clear" aria-label="Plek leegmaken" data-tip="Plek leegmaken (Delete)">${icon('eraser')}<span> Leeg</span></button>
-        <button type="button" data-a="undo" aria-label="Ongedaan maken" data-tip="Ongedaan maken (Ctrl+Z)"${undo.length ? '' : ' disabled'}>${icon('undo')}<span> Terug</span></button>
-      </div>
-      <div class="tgpad" role="group" aria-label="Fret of teken">${(drums() ? ['x','o'] : PAD).map(k => `<button type="button" data-k="${k}">${k}</button>`).join('')}</div>
-      <p class="small">${drums() ? 'Tik op een plek. Gebruik x voor de hi-hat en o voor een slag.' : 'Tik een plek en typ een fret (0 tot 24), x voor gedempt, h p b s ~ erachter voor hammer-on, pull-off, bend, slide of vibrato. Pijltjes en Tab gaan naar de volgende plek.'}</p>
-      <div class="dlga"><button type="button" data-a="cancel">Annuleren</button><button type="button" class="pri" data-a="ok">Klaar</button></div></div>`;
-    if (d.open) d.querySelector<HTMLElement>('.tgx.on')?.focus({ preventScroll: false });
+    const current = g.names.join(' '), tunings = tuningOptions();
+    const targetLabel = (t:TabTarget) => t.loose ? tr('tabsheet.loose',{section:t.section}) :
+      t.lyric ? tr('tabsheet.under',{row:t.lyric}) : tr('tabsheet.header',{section:t.section});
+    const partLabel = (n:string) => lang()==='nl' || o.parts.names.includes(n) ? n : showInst(n);
+    const presets = tunings.some(([,v])=>v===current) ? tunings : [[g.names.slice().reverse().join(' '), current], ...tunings];
+    body.innerHTML = `<div class="tgtop"><label>${esc(tr('tabsheet.for'))}<select id="tgPart"><option value="">${esc(tr('tabsheet.everyone'))}</option>${options.map(n=>`<option value="${esc(n)}"${n===part?' selected':''}>${esc(partLabel(n))}${o.parts.mine.some(p=>capital(p)===n)?' '+esc(tr('tabsheet.you')):''}</option>`).join('')}</select></label>
+      ${o.targets ? `<label>${esc(tr('tabsheet.where'))}<select id="tgWhere">${o.targets.map((t,i)=>`<option value="${i}"${i===chosen?' selected':''}>${esc(targetLabel(t))}</option>`).join('')}</select></label>` : ''}
+      ${notes() || drums() ? '' : `<label>${esc(tr('tabsheet.strings'))}<select id="tgStrings">${presets.map(([l,v])=>`<option value="${esc(v)}"${v===current?' selected':''}>${esc(l)}</option>`).join('')}<option value="custom">${esc(tr('tabsheet.custom'))}</option></select></label>`}</div>
+      <div class="tgmode"><button data-a="raster" aria-pressed="${!textMode}">Raster</button><button data-a="text" aria-pressed="${textMode}">Tekst</button>
+      ${!textMode && !notes() ? `<select id="tgRes" aria-label="${esc(tr('tabsheet.resolution'))}">${RES.map(([r,l])=>`<option value="${r}"${res===r?' selected':''}>${esc(tr(l))}</option>`).join('')}</select>` : ''}
+      ${fresh && !textMode && !notes() && !drums() && target()?.chord && !changedGrid ? '<button data-a="grips">Uit de grepen</button>' : ''}</div>
+      ${textMode ? `<textarea id="tgText" rows="9" spellcheck="false" aria-label="Tab als tekst">${esc(raw)}</textarea>` :
+      `<div class="tgms">${grid}</div><div class="tgbar">
+        <button data-a="add">${icon('plus')} Maat</button>
+        <button data-a="left" aria-label="Noot naar links">${icon('left')}</button>
+        <button data-a="right" aria-label="Noot naar rechts">${icon('right')}</button>
+        <button data-a="clear" aria-label="Plek leegmaken">${icon('eraser')}</button>
+        <button data-a="undo" aria-label="Ongedaan maken"${undo.length?'':' disabled'}>${icon('undo')}</button></div>`}
+      <div class="tgwarn" role="status"></div><div class="tgpreview"></div>`;
+    const keys = notes() ? NOTES : drums() ? ['x','o'] : PAD;
+    pad.hidden = textMode; pad.toggleAttribute('data-small', drums());
+    pad.innerHTML = keys.map(k=>`<button data-k="${k}">${k}</button>`).join('');
+    preview();
+    if (d.open && focus) {
+      const on = body.querySelector<HTMLElement>('.tgx.on');
+      on?.focus({preventScroll:true});
+      if (on) on.scrollIntoView({block:'nearest',inline:'nearest'});
+      else body.querySelector('textarea')?.focus({preventScroll:true});
+    }
   }
 
-  const move = (dm: number, ds: number, di: number) => {
-    let { m, s, i } = sel;
-    s = Math.max(0, Math.min(g.names.length - 1, s + ds));
-    i += di;
-    if (dm) { m = Math.max(0, Math.min(g.measures.length - 1, m + dm)); i = Math.min(i, g.measures[m].cells[0].length - 1) }
-    while (i < 0 && m > 0) { m--; i += g.measures[m].cells[0].length }
-    while (i >= g.measures[m].cells[0].length && m < g.measures.length - 1) { i -= g.measures[m].cells[0].length; m++ }
-    i = Math.max(0, Math.min(g.measures[m].cells[0].length - 1, i));
-    sel = { m, s, i }; typed = ''; draw();
+  const edit = (next: Grid, m = sel.m) => {
+    undo.push(g); if (undo.length > 100) undo.shift();
+    g = next; dirty = changedGrid = true; typed = ''; menu = -1;
+    sel.m = Math.min(m, g.measures.length-1);
+    sel.s = Math.min(sel.s, g.names.length-1);
+    sel.i = Math.min(sel.i, g.measures[sel.m].cells[0].length-1);
+    draw();
   };
   const key = (k: string) => {
-    const { m, s, i } = sel, cur = g.measures[m].cells[s][i];
-    const next = drums() ? (/^[xo]$/i.test(k)?k.toLowerCase():cur) : typeInto(cur, k, typed !== `${m}:${s}:${i}`);
-    if (next === cur) return;
-    const t = `${m}:${s}:${i}`;
-    edit(setCell(g, m, s, i, next));
-    typed = /^\d$/.test(k) ? t : '';
-  };
-  const act = (a: string, m = sel.m) => {
-    if (a === 'add') { edit(addMeasure(g)); sel = { m: g.measures.length - 1, s: sel.s, i: 0 }; draw() }
-    else if (a === 'copy') { edit(copyMeasure(g, m)); sel = { m: m + 1, s: sel.s, i: sel.i }; draw() }
-    else if (a === 'del') { edit(removeMeasure(g, m)); sel = { m: Math.min(sel.m, g.measures.length - 1), s: sel.s, i: 0 }; draw() }
-    else if (a === 'left' || a === 'right') {
-      const r = shiftCell(g, sel.m, sel.s, sel.i, a === 'left' ? -1 : 1);
-      if (r.grid !== g) { sel = { ...sel, i: r.slot }; edit(r.grid) }
+    if (fix) {
+      if (/^\d$/.test(k)) {
+        fret = typeInto(fret, k, !typed); typed = 'fret'; dirty = fret !== fix.value; draw();
+      }
+      return;
     }
-    else if (a === 'clear') { if (g.measures[sel.m].cells[sel.s][sel.i]) edit(clearCell(g, sel.m, sel.s, sel.i)) }
-    else if (a === 'undo') { const u = undo.pop(); if (u) { g = u; typed = ''; dirty = true; sel.m = Math.min(sel.m, g.measures.length - 1); sel.i = Math.min(sel.i, g.measures[sel.m].cells[0].length - 1); draw() } }
-    else if (a === 'bass') { part = 'Bas'; dirty=true; draw() }
-    else if (a === 'cancel') end(false);
-    else if (a === 'ok') end(true);
+    const {m,s,i} = sel, cur = g.measures[m].cells[s][i];
+    const next = notes() ? (k === '.' ? '' : NOTES.includes(k.toUpperCase()) ? k.toUpperCase() : NOTES.includes(k) ? k : cur)
+      : drums() ? (/^[xo]$/i.test(k) ? k.toLowerCase() : cur) : typeInto(cur,k,!typed);
+    if (next !== cur) edit(setCell(g,m,s,i,next));
+    typed = /^\d$/.test(k) ? 'digit' : '';
   };
-  let closed = false;
-  function end(ok: boolean) {
-    if (closed) return; closed = true;
-    if (d.open) d.close();
-    d.remove();
-    back?.focus?.({ preventScroll: true });
-    if (ok && dirty) o.done(!isNew && !undo.length && res===8 ? [...(o.chord?[o.chord]:[]), ...o.lines] : writeGrid(g),part);
+  const retune = (names:string[]) => {
+    if (textMode) {
+      const current = oneSystem();
+      if (!current) { toast('Pas de snaren van deze regels aan in het tekstvak.'); draw(); return }
+      g=current;
+    }
+    const shorter = g.names.length > names.length;
+    const lost = shorter && g.measures.some(m=>m.cells.slice(names.length).some(r=>r.some(Boolean)));
+    if (lost) { toast('Op de snaren die wegvallen staan nog noten. Maak ze eerst leeg.'); draw(); return }
+    const next = {...g,names,bare:false,tails:names.map((_,i)=>g.tails[i] ?? ''),
+      measures:g.measures.map(m=>({...m,cells:names.map((_,i)=>m.cells[i] ?? Array(m.cells[0].length).fill(''))}))};
+    textMode=false;
+    edit(next);
+  };
+  function save() {
+    if (ok.disabled) return;
+    let result = output(), label = part;
+    if (fix) result = [fret];
+    else if (textMode && dirty) {
+      if (kept) { result = raw.split('\n'); label = '' }
+      else if (notes()) { g = oneSystem()!; changedGrid = true; result = output() }
+      else {
+        const parsed = textResult();
+        const all = parsed.parts.flatMap(p=>p.systems);
+        if (all.length === 1 && !parsed.shared.length) {
+          const s = all[0];
+          result = [...(s.chord ? [s.chord] : []), ...s.lines];
+        } else {
+          result = parsed.text.replace(/\n$/, '').split('\n'); label = '';
+        }
+      }
+    }
+    d.close(); d.remove();
+    if (dirty) o.done(result,label,target());
+  }
+  function act(a:string,m = sel.m) {
+    if (a === 'ok') { save(); return }
+    if (fix) {
+      if (a==='clear' || a==='undo') {
+        fret = a === 'clear' ? '' : fix.value; typed=''; dirty = fret !== fix.value; draw();
+      }
+      return;
+    }
+    if (a === 'menu') {
+      menu = menu === m ? -1 : m; sel.m=m; sel.i=0; draw(false);
+      body.querySelector(`[data-m="${m}"].tgm`)?.scrollIntoView({block:'nearest',inline:'nearest'});
+      return;
+    }
+    menu = -1;
+    if (a === 'text' && !textMode) {
+      raw = output().join('\n'); textMode = true; kept = false; draw(); body.querySelector('textarea')?.select();
+    } else if (a === 'raster' && textMode) {
+      const next = oneSystem();
+      if (next) { g = next; textMode=false; kept=false; changedGrid ||= dirty; sel={m:0,s:0,i:0}; draw() }
+    } else if (a === 'keep') { kept = true; preview() }
+    else if (a === 'remove') {
+      const remove = new Set(textResult().shared);
+      raw = raw.split('\n').filter(l=>!remove.has(l)).join('\n');
+      dirty = true; kept=false; draw();
+    } else if (a === 'grips') edit(blank(g.names, true));
+    else if (a === 'before') edit(addMeasure(g,m-1),m);
+    else if (a === 'after') edit(addMeasure(g,m),m+1);
+    else if (a === 'add') edit(addMeasure(g),g.measures.length);
+    else if (a === 'copy') edit(copyMeasure(g,m),m+1);
+    else if (a === 'del') edit(removeMeasure(g,m),m);
+    else if (a === 'left' || a === 'right') {
+      const r=shiftCell(g,sel.m,sel.s,sel.i,a==='left'?-1:1);
+      if (r.grid!==g) { sel.i=r.slot; edit(r.grid) }
+    } else if (a === 'clear' && g.measures[sel.m].cells[sel.s][sel.i]) edit(clearCell(g,sel.m,sel.s,sel.i));
+    else if (a === 'undo' && undo.length) {
+      g=undo.pop()!; typed=''; sel.m=Math.min(sel.m,g.measures.length-1);
+      sel.s=Math.min(sel.s,g.names.length-1);
+      sel.i=Math.min(sel.i,g.measures[sel.m].cells[0].length-1); draw();
+    }
   }
 
-  d.addEventListener('click', e => {
-    const t = e.target as HTMLElement;
-    const c = t.closest<HTMLElement>('.tgx');
-    if (c) { sel = { m: +c.dataset.m!, s: +c.dataset.s!, i: +c.dataset.i! }; typed = ''; draw(); return }
-    const r = t.closest<HTMLElement>('[data-res]');
-    if (r) {
-      res = +r.dataset.res! as Resolution;
-      // A new resolution: a fresh staff starts over, an untouched one is read again as written,
-      // an edited one is read back from its text so its notes keep their order.
-      if (!o.lines.length && !undo.length) g = addMeasure(addMeasure({ ...g, slots: slots(), measures: [] }));
-      else if (!dirty || (o.fresh && !undo.length)) g = read() ?? g;
-      else {
-        const out = writeGrid(g), chord = g.measures.some(m => m.chords.length);
-        const body = chord ? out.slice(1) : out;
-        const ks = body.map((_, i) => (i < g.above.length || i >= body.length - g.below.length ? 2 : 1));
-        g = readGrid(body, chord ? out[0] : null, slots(), ks) ?? g;
-      }
-      sel = { m: 0, s: sel.s, i: 0 }; draw(); return;
+  type Cell = {m:number;s:number;i:number};
+  const cellOf = (c: HTMLElement):Cell => ({m:+c.dataset.m!,s:+c.dataset.s!,i:+c.dataset.i!});
+  let held: HTMLElement | null = null, hold = 0, swiped = 0;
+  let start: { x:number; y:number } | undefined;
+  body.addEventListener('pointerdown', e => {
+    const c=(e.target as HTMLElement).closest<HTMLElement>('.tgx');
+    if (!c || !e.isPrimary) return;
+    start={x:e.clientX,y:e.clientY};
+    if (!c.textContent) return;
+    hold=window.setTimeout(()=>{ held=c; c.classList.add('drag'); c.setPointerCapture(e.pointerId) },380);
+  });
+  const unhold = () => { clearTimeout(hold); held?.classList.remove('drag'); held=null };
+  body.addEventListener('pointermove',e=>{
+    if (start && !held && Math.hypot(start.x-e.clientX,start.y-e.clientY)>8) clearTimeout(hold);
+  });
+  body.addEventListener('pointercancel',()=>{ start=undefined; unhold() });
+  body.addEventListener('pointerup', e => {
+    const from = held && cellOf(held), dx = start ? start.x-e.clientX : 0;
+    start=undefined;
+    unhold();
+    const strip=body.querySelector<HTMLElement>('.tgms');
+    if (!from && strip && strip.scrollWidth>strip.clientWidth && Math.abs(dx)>32) {
+      swiped=Date.now();
+      strip.scrollBy({left:Math.sign(dx)*strip.clientWidth,behavior:'smooth'});
+      return;
     }
-    const k = t.closest<HTMLElement>('[data-k]');
-    if (k) { key(k.dataset.k!); return }
-    const a = t.closest<HTMLElement>('[data-a]');
-    if (a) act(a.dataset.a!, a.dataset.m !== undefined ? +a.dataset.m : sel.m);
+    const c = document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('.tgx');
+    if (!from || !c) return;
+    const to = cellOf(c);
+    if (g.measures[to.m].cells[to.s][to.i]) return;
+    const value = g.measures[from.m].cells[from.s][from.i];
+    sel=to;
+    edit(setCell(clearCell(g,from.m,from.s,from.i),to.m,to.s,to.i,value));
   });
-  d.addEventListener('change', e => {
-    const inp = e.target as HTMLInputElement;
-    if (inp.id==='tgPart') {part=inp.value; dirty=true; freshRows(); sel.s=0; draw(); return}
-    if (inp.dataset.chord !== undefined) edit(setChords(g, +inp.dataset.chord, inp.value));
+  d.addEventListener('click', e=>{
+    const t=e.target as HTMLElement, c=t.closest<HTMLElement>('.tgx');
+    if (c) { if (Date.now()-swiped>250) { sel=cellOf(c); typed=''; draw() } return }
+    const b=t.closest<HTMLElement>('button');
+    if (b?.dataset.k) key(b.dataset.k);
+    else if (b?.dataset.a) act(b.dataset.a, b.dataset.m===undefined ? sel.m : +b.dataset.m);
   });
-  d.addEventListener('keydown', e => {
-    if ((e.target as HTMLElement).closest('input,select')) return;
-    if (e.key === 'Escape') { e.preventDefault(); end(false); return }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); act('undo'); return }
+  d.addEventListener('paste', e=>{
+    if (fix || (e.target as Element).matches('input,select')) return;
+    if (textMode) {
+      const box = body.querySelector('textarea')!;
+      if (box.selectionStart!==0 || box.selectionEnd!==box.value.length) return;
+    }
+    const text=e.clipboardData?.getData('text/plain');
+    if (!text) return;
+    e.preventDefault(); pasteText(text);
+  });
+  body.addEventListener('input',e=>{
+    const t=e.target as HTMLInputElement;
+    if (t.id==='tgText') { raw=t.value; dirty=true; kept=false; preview() }
+    if (t.dataset.chord !== undefined) {
+      const m = +t.dataset.chord;
+      const next=setChords(g,m,t.value);
+      undo.push(g); if (undo.length > 100) undo.shift();
+      dirty=changedGrid=true; g=next; preview();
+    }
+  });
+  body.addEventListener('change',e=>{
+    const t=e.target as HTMLInputElement;
+    if (t.id==='tgWhere') {
+      chosen=+t.value;
+      if (!changedGrid) { g=blank(g.names); sel={m:0,s:0,i:0} }
+      draw(false); return;
+    }
+    if (t.id==='tgPart') {
+      if (g.measures.some(m=>m.cells.some(r=>r.some(Boolean))) && (usesNotes(t.value)!==notes() || (familyOf(t.value)==='drums')!==drums())) {
+        toast('Maak de noten eerst leeg om van soort raster te wisselen.'); t.value=part; return;
+      }
+      chosenPart=true; part=t.value; sel={m:0,s:0,i:0}; typed='';
+      if (!fresh) dirty=true;
+      if (!g.measures.some(m=>m.cells.some(r=>r.some(Boolean)))) { g=blank(); undo.length=0 }
+      draw(false); return;
+    }
+    if (t.id==='tgStrings') {
+      if (t.value==='custom') {
+        const f=document.createElement('form'); f.className='tgline';
+        f.innerHTML=`<label>Laag naar hoog <input value="${esc(g.names.slice().reverse().join(' '))}" required></label><button>Gebruiken</button>`;
+        body.querySelector('.tgtop')!.after(f);
+        const field=f.querySelector('input')!;
+        field.focus();field.select();
+        f.onsubmit=event=>{
+          event.preventDefault();
+          const names=field.value.trim().split(/\s+/).reverse();
+          if (names.length<2 || names.length>8 || names.some(n=>!/^[A-Ga-g][#b]?$/.test(n))) {
+            field.setCustomValidity('Geef 2 tot 8 noten, met een spatie ertussen.'); field.reportValidity(); return;
+          }
+          retune(names);
+        };
+        field.oninput=()=>field.setCustomValidity('');
+      } else retune(t.value.split(' '));
+      return;
+    }
+    if (t.id==='tgRes') {
+      res=+t.value as Resolution;
+      const out=output(), chord=g.measures.some(m=>m.chords.length);
+      const lines=chord ? out.slice(1) : out;
+      const kinds=lines.map((_,i)=>i<g.above.length || i>=lines.length-g.below.length ? 2 : 1);
+      const next=readGrid(lines,chord ? out[0] : null,slots(),kinds);
+      if (next) edit(next);
+    }
+    if (t.dataset.chord!==undefined && g.measures[+t.dataset.chord].chords.map(c=>c.name).join(' ')!==t.value.trim()) edit(setChords(g,+t.dataset.chord,t.value));
+  });
+  d.addEventListener('keydown',e=>{
+    if (e.key==='Escape') return;
+    if ((e.target as HTMLElement).closest('input,select,textarea')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='z') { e.preventDefault();act('undo');return }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (fix && /^\d$/.test(e.key)) { e.preventDefault(); key(e.key); return }
     if (!(e.target as HTMLElement).closest('.tgx')) return;
-    const nav: Record<string, [number, number, number]> = { ArrowLeft: [0, 0, -1], ArrowRight: [0, 0, 1], ArrowUp: [0, -1, 0], ArrowDown: [0, 1, 0] };
-    if (nav[e.key]) { e.preventDefault(); move(...nav[e.key]); return }
-    if (e.key === 'Tab') { e.preventDefault(); move(0, 0, e.shiftKey ? -1 : 1); return }
-    if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); act('clear'); return }
-    if (e.key.length === 1 && /[0-9xXoOhpbsr~\/\\]/.test(e.key)) { e.preventDefault(); key(e.key) }
+    if (e.key==='Backspace' || e.key==='Delete') { e.preventDefault(); act('clear'); return }
+    if (['Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) {
+      e.preventDefault(); typed='';
+      if (e.key==='ArrowUp' || e.key==='ArrowDown') sel.s=Math.max(0,Math.min(g.names.length-1,sel.s+(e.key==='ArrowUp'?-1:1)));
+      else {
+        sel.i+=e.key==='ArrowLeft'||e.key==='Tab'&&e.shiftKey?-1:1;
+        if (sel.i<0 && sel.m>0) sel.i=g.measures[--sel.m].cells[0].length-1;
+        else if (sel.i>=g.measures[sel.m].cells[0].length && sel.m<g.measures.length-1) {sel.m++;sel.i=0}
+        sel.i=Math.max(0,Math.min(sel.i,g.measures[sel.m].cells[0].length-1));
+      }
+      draw();
+    } else if (e.key.length===1) { e.preventDefault(); key(e.key) }
   });
-  d.addEventListener('cancel', e => { e.preventDefault(); end(false) });
-  draw();
-  d.showModal();
-  d.querySelector<HTMLElement>('.tgx.on')?.focus();
+  if (o.paste) pasteText(o.paste); else draw();
+  d.addEventListener('close',()=>{unhold();d.remove()},{once:true});
+  overlay({kind: fix ? 'ask' : 'page',root:d,head:d.querySelector('header')!,dirty:()=>dirty,focusHeading:true});
+  if (!fix) body.querySelector<HTMLElement>('.tgx.on')?.focus({preventScroll:true});
 }

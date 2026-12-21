@@ -119,7 +119,7 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
         if (l.kind === 'chords') { h += ln(k === 1 ? 'ak-cl' : 'ak-cl ak-sc', chordSliceHtml(l.chords, n, slice, g.staff.head), k); return }
         if (l.kind === 'tab') {
           const ri = i - g.from - (g.chord !== undefined ? 1 : 0);
-          h += ln(g.staff.rows[ri].annot ? 'ak-tb ak-st ak-pm' : 'ak-tb ak-st', staffRowHtml(g.staff, ri, slice?.start ?? 0, slice?.end));
+          h += ln(g.staff.rows[ri].annot ? 'ak-tb ak-st ak-pm' : 'ak-tb ak-st', staffRowHtml(g.staff, ri, slice?.start ?? 0, slice?.end, sr));
           return;
         }
       }

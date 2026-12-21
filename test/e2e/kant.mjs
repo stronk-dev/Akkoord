@@ -106,23 +106,23 @@ try {
   await p.click('#sMineX'); await p.until("return !document.getElementById('vSongs').classList.contains('transformed')", 3000);
 
   // P53: a tap on a header opens the section panel (not the generic menu): the name as title,
-  // its kanttekening under it, three tiles and no editing actions; it stands clear of the section.
+  // its kanttekening under it, four tiles and no arrangement actions; it stands clear of the section.
   await p.ev(`${header('Refrein')}.click()`);
   const pan = await p.until(`const b=document.getElementById('secBar'); if(!b||b.hidden) return;
     const sec=document.querySelector('#pages .ak-ssel'), r=sec?.getBoundingClientRect(), q=b.getBoundingClientRect();
     return {ctx:!!document.querySelector('.ctx'), edit:!!b.querySelector('[contenteditable], [data-sb=name], .sb-chip'), name:b.querySelector('.sb-n')?.textContent, note:b.querySelector('.sb-k')?.textContent,
       tiles:[...b.querySelectorAll('.sb-tile')].map(t=>t.textContent.trim()), groups:[...b.querySelectorAll('.sb-gh')].map(g=>g.textContent),
       lit:sec?.dataset.sec, clear:!!r && (q.right<=r.left||q.left>=r.right||q.bottom<=r.top||q.top>=r.bottom), emoji:/\\p{Extended_Pictographic}/u.test(b.textContent), svgs:b.querySelectorAll('svg').length}`, 3000);
-  check(pan && !pan.ctx && pan.name === 'Refrein' && pan.note === 'Fuzz aan · ingetogen, bouwt op' && pan.tiles.join('|') === 'Oefenen|Werklijst|Kanttekening'
+  check(pan && !pan.ctx && pan.name === 'Refrein' && pan.note === 'Fuzz aan · ingetogen, bouwt op' && pan.tiles.join('|') === 'Oefenen|Werklijst|Kanttekening|Tab hieronder'
     && !pan.groups.length && !pan.edit && pan.lit === 'Refrein' && pan.clear && !pan.emoji && pan.svgs >= 4,
-    'at 1440 a header tap opens the section panel: title, note, three reading tiles, line icons; the section is lit and not covered', pan);
+    'at 1440 a header tap opens the section panel: title, note, four reading tiles, line icons; the section is lit and not covered', pan);
   console.log('section panel at 1440:', JSON.stringify(pan) ?? JSON.stringify(await p.ev("const b=document.getElementById('secBar');return {bar:!!b,hidden:b?.hidden,ctx:document.querySelector('.ctx')?.textContent.slice(0,80),html:b?.innerHTML.slice(0,200),lit:document.querySelector('#pages .ak-ssel')?.dataset.sec,style:b?.getAttribute('style')}")));
   await shot('panel-1440');
   await p.ev(`const h=${header('Refrein')};h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'mouse'}));h.click()`);
   check(await p.until("return document.getElementById('secBar').hidden && !document.querySelector('#pages .ak-ssel')", 2000), 'a second tap on the header closes it');
   // The secondary gesture opens the same reading panel.
   await p.ev(`const h=${header('Refrein')},r=h.getBoundingClientRect();h.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.left+5,clientY:r.top+5}))`);
-  check(await p.until(`const b=document.querySelector('#secBar:not([hidden])');return b&&!document.querySelector('.ctx')&&!b.querySelector('[contenteditable],.sb-chip')&&[...b.querySelectorAll('.sb-tile')].map(e=>e.textContent.trim()).join('|')==='Oefenen|Werklijst|Kanttekening'`),'right click opens the same three reading actions');
+  check(await p.until(`const b=document.querySelector('#secBar:not([hidden])');return b&&!document.querySelector('.ctx')&&!b.querySelector('[contenteditable],.sb-chip')&&[...b.querySelectorAll('.sb-tile')].map(e=>e.textContent.trim()).join('|')==='Oefenen|Werklijst|Kanttekening|Tab hieronder'`),'right click opens the same four reading actions');
   await p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))"); await sleep(200);
   // A long press (here: right click) in the section's body keeps the section's own menu (P50 regression).
   await p.ev(`const l=${lyric('Laat maar komen')},r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.left+5,clientY:r.top+5}))`);
@@ -189,7 +189,7 @@ try {
   await p.until(`return document.getElementById('vSongs').dataset.edit==='1'&&!!${header('Couplet 1')}`);
   const panelBtn = label => `[...document.querySelectorAll('#secBar:not([hidden]) button')].find(b=>b.textContent.trim()===${JSON.stringify(label)})`;
   await p.ev(`${header('Couplet 1')}.click()`);
-  check(await p.until(`const b=document.querySelector('#secBar:not([hidden])');return b&&b.querySelector('.sb-nm[contenteditable]')&&!b.querySelector('.sb-tile')&&!/Grepen|Uitlijnen|Aanvullen/.test(b.textContent)&&['Herhalen','Dupliceren','Sectie omlaag'].every(k=>b.textContent.includes(k))`),'the editing panel contains arrangement and naming actions only');
+  check(await p.until(`const b=document.querySelector('#secBar:not([hidden])');return b&&b.querySelector('.sb-nm[contenteditable]')&&!b.querySelector('.sb-tile')&&!/Grepen|Uitlijnen|Aanvullen/.test(b.textContent)&&['Tab hieronder','Herhalen','Dupliceren','Sectie omlaag'].every(k=>b.textContent.includes(k))`),'the editing panel contains arrangement, tab and naming actions');
   check(await p.until("const b=document.querySelector('#secBar [data-sb=name]');if(b){b.click();return true}", 3000), 'the panel offers Naam en opmerking');
   await p.ev(`const f=document.querySelector('#secBar form');f.n.value='Couplet';f.r.value='zacht';f.requestSubmit(f.querySelector('.pri'))`);
   check(await saved(id, '[Couplet] zacht\n>> zacht beginnen'), 'renaming writes the header with its new name and comment');

@@ -145,6 +145,10 @@ export const JOURNEYS = c => {
   const startStage = tap('[data-a=playall]', { pre: true, wait: 8000 });
   const nextSong = [startStage, tap('#stagePlay', { pre: true, opt: true }),
     pedalTo("return document.getElementById('stageQ').textContent.startsWith('2/')")];
+  const bassLine = [ctx({t:'In de avond',sel:'#pages .ak-ly'}),menu('Tab hieronder'),tap('#tabEdit .tgpad [data-k="3"]')];
+  const fixFret = [tap('#pages .ak-sf[data-fret-row="12"][data-col="3"]'),tap('#tabEdit.tgfix [data-k="5"]')];
+  const horns = [tap('#pEdit',{opt:true}),tap('#edTab'),tap('#tabEdit .tgpad [data-k="F#"]')];
+  const pasteTab = [tap('#pEdit',{opt:true}),tap('#src'),{op:'paste',spec:'#src',text:'G|-----|\nD|-----|\nA|-3---|\nE|-----|'}];
   const leadSection = [startStage, tap('#samen[data-mode=start]', { pre: true }), pedalTo(leadTurned, 6)];
   const openSet = { kind: 'the open setlist before the first song', path: `/setlijsten/${c.demo.set}` };
   const J = (id, persona, freq, device, title, o) => {
@@ -547,10 +551,30 @@ export const JOURNEYS = c => {
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#pEdit' }),
     // Rare (UX §4ae, U70): a tab staff is written once per riff, while arranging a song.
     J('lid-tab-new', 'lid', 'rare', 'desk', 'Write a new tab staff in a grid (P32)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Song → Bewerken → Tab', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#edTab')], goal: { t: 'Tab invoegen', in: 'dialog', sel: 'h2' } }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#edTab')], goal: '#tabEdit .tgx.on' }),
     J('lid-part-lane', 'lid', 'rare', 'desk', 'Choose who plays a new staff without splitting the song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken → Tab → Voor', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#edTab')], goal: '#tabEdit #tgPart',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#edTab')] } }),
+    J('lid-bas-onder-regel','lid','rare','desk','Write a bass note under the second lyric and keep the following sung line',{
+      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Song → line menu → Tab hieronder → note → Klaar',prep:c.sheetShown,act:true,
+      steps:[...songs,T('Bastonen',{sel:'[data-k]'}),...bassLine],
+      trigger:{kind:'the open song',path:`/liedjes/${c.ids.bastonen}`,steps:bassLine},
+      goal:'#tabEdit:has(#tgPart option[value="Bas"]:checked):has(.tgx.on span) [data-a=ok]:enabled'}),
+    J('lid-tab-plakken','lid','rare','desk','Paste a bass tab into an open song and review its instrument before adding it',{
+      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Song → Bewerken → cursor → paste → Toevoegen voor Bas',act:true,
+      steps:[...songs,T('Bastonen',{sel:'[data-k]'}),...pasteTab],
+      trigger:{kind:'the open song',path:`/liedjes/${c.ids.bastonen}`,steps:pasteTab},
+      goal:see('Toevoegen voor Bas',{sel:'#cpOffer [data-cp=yes]'})}),
+    J('lid-fret-op-telefoon','lid','rare','phone','Fix one fret on the chart between takes, bass in hand',{
+      moment:'one-hand',hands:'one',eyes:'chart',noise:'rehearsal',momentBudget:3,home:'Song → fret → number → Bewaar',prep:c.sheetShown,act:true,
+      steps:[...songs,T('Bastonen',{sel:'[data-k]'}),...fixFret],
+      trigger:{kind:'the chart already open',path:`/liedjes/${c.ids.bastonen}`,steps:fixFret},
+      goal:'#tabEdit.tgfix [data-a=ok]:enabled'}),
+    J('lid-blazers-raster','lid','rare','desk','Write an alto sax note directly in the bar grid',{
+      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Song → Bewerken → Tab → note → Klaar',act:true,
+      steps:[...songs,T('Blazerstraat',{sel:'[data-k]'}),...horns],
+      trigger:{kind:'the open song',path:`/liedjes/${c.ids.blazerstraat}`,steps:horns},
+      goal:'#tabEdit:has(.tgx.on span):not(:has(#tgStrings)) [data-a=ok]:enabled'}),
     J('lid-zangregel-na-partij', 'lid', 'weekly', 'phone', 'Read the next sung line with the bass part collapsed', {
       moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0, home:'Liedjes → Waterpoort',
       prep:c.sheetShown, steps:[...songs,T('Waterpoort',{sel:'[data-k]'})].map(step=>({...step,pre:true})),
@@ -593,9 +617,9 @@ export const JOURNEYS = c => {
     J('lid-aanvullen-tool', 'lid', 'monthly', 'desk', 'Fix one spot with a tool: wipe, bar lines, transpose or align a line or section (Gereedschap, P39)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken (beside Podium on a phone, U93) → Gereedschap (next to Aanvullen; at the bottom on a phone)', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=erase]')], goal: { t: 'Wissen', sel: '#toolOpt b' },
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=erase]')] } }),
-    J('lid-aanvullen-tab', 'lid', 'rare', 'desk', 'Put a tab staff under the chord row of a riff, with its measures, and fill it in the tab editor (Tab invoegen, P42)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Song → Bewerken (beside Podium on a phone, U93) → Gereedschap → Tab invoegen, then tap the chord row', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=tab]')], goal: { t: 'Tab invoegen', sel: '#toolOpt b' },
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=tab]')] } }),
+    J('lid-aanvullen-tab', 'lid', 'rare', 'desk', 'Put a tab staff under the chord row of a riff, with its measures, and fill it in the tab editor (Tab invoegen, P42)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Song → Bewerken → Tab → Waar', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#edTab')], goal: '#tabEdit #tgWhere',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#edTab')] } }),
     // Count choosing Plakken on the lyrics card. Merely seeing its heading
     // would not establish that the desk editor can actually import words.
     J('lid-aanvullen-import', 'lid', 'monthly', 'desk', 'Bring in the words of a song from Liedacties → Tekst importeren, reviewed per section in the editor (P42)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Liedacties → Tekst importeren (opens Bewerken → Aanvullen with Tekst erbij)', act: true,

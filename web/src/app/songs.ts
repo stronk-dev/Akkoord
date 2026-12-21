@@ -48,11 +48,10 @@ import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, inkTook, refitAfterInk } from './ink.ts';
 import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, refreshFolds, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTabAt, tabNames, caretAt } from './editor.ts';
+import { initEditor, refreshFolds, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl, type ToolRun } from './aanvullen.ts';
 import { initTools, type ToolOptions, type ToolsCtl } from './gereedschap.ts';
-import { readPasted, staffLines, tabPlace } from '../song/tabinsert.ts';
 import { chartFromProgression } from '../song/fill.ts';
 import { alignRow, runTool, spotAt, spotName, TOOL_NAME, type ToolId } from '../song/tools.ts';
 import type { Card as FillCard, Scope as FillScope, Sources as FillSources } from '../song/proposal.ts';
@@ -1169,7 +1168,6 @@ function toolApply(tool: ToolId, row: number, end: number | undefined, o: ToolOp
   if (trying && !trying.fill) { tools.say('Rond eerst het transponeren af: Terug of Toepassen.'); return }
   if (!trying && (viewing || sheetGig() || !edHost.editable())) { tools.say('Gereedschap werkt op de tekst van de band. Die staat nu op slot (een oude versie, je eigen weergave of de set).'); return }
   const base = trying?.fill ? trying.before : src().value;
-  if (tool === 'tab') { tabHere(base, row, o); return }
   const spot = spotAt(base, row, end);
   if (!spot) { tools.say('Tik een regel met akkoorden of tekst, of een sectiekop.'); return }
   if (tool === 'align') {
@@ -1184,34 +1182,6 @@ function toolApply(tool: ToolId, row: number, end: number | undefined, o: ToolOp
   if (!r.changes.length) { tools.say(r.note ?? 'Hier valt niets te doen.'); return }
   const run: ToolRun = { title: `${TOOL_NAME[tool]} · ${spotName(spot)}`, changes: r.changes };
   if (trying?.fill) trying.fill.tool(run); else void fillStart({}, undefined, run);
-}
-/**
- * Tab invoegen (AANVULLEN.md §7.4): a staff under the tapped row, empty, with
- * the band's grips or pasted, opened in the tab editor; Klaar puts it in the
- * text as one undoable edit, saved like any other edit. A tapped staff (or
- * one right under the row) opens to be edited instead.
- */
-function tabHere(base: string, row: number, o: ToolOptions) {
-  if (!tools) return;
-  if (trying) { tools.say('Tab invoegen kan weer na Overnemen of Terug.'); return }
-  const place = tabPlace(base, row);
-  if (!place) { tools.say('Tik een akkoordregel, een regel met tekst of een sectiekop.'); return }
-  if (place.staff !== undefined) { editTabAt(place.staff); return }
-  const where = place.where || undefined, under = place.row >= 0;
-  if (o.tab === 'paste') {
-    const p = readPasted(o.paste);
-    if (!p) { tools.say(o.paste.trim() ? 'Hierin staat geen tab. Plak een regel per snaar, zoals e|--3--5--|.' : 'Plak eerst een tab in het vak.'); return }
-    insertTabAt(place.after, p, { underChords: under, ...(where ? { where } : {}) });
-    return;
-  }
-  const s = parseSong(base), sec = where ?? null;
-  // From the grips: the grip each chord has in this song (section, song, text, else the library's suggestion).
-  const grip = o.tab === 'grips' ? (c: string) => resolve(c, sec, sheet.chords, s).grip?.f ?? null : undefined;
-  const lines = staffLines({ names: tabNames(base), ...(s.meta.time ? { time: s.meta.time } : {}), measures: place.measures, ...(grip ? { grip } : {}) });
-  const chord = lines.length && place.measures.some(m => m.chords.length) ? lines[0] : null;
-  const strings = chord ? lines.slice(1) : lines;
-  if (o.tab === 'grips' && !place.measures.some(m => m.chords.length)) tools.say('Hier staan geen akkoorden: een lege tab.');
-  insertTabAt(place.after, { lines: strings, kinds: strings.map(() => 1), chord }, { underChords: under, ...(where ? { where } : {}) });
 }
 /** Alles overnemen: the taken changes as one labelled revision, with one undo. A stale base keeps the proposal. */
 async function fillApply() {
@@ -3532,6 +3502,8 @@ function bind() {
   initFollow({ shown: shownSong, playerKey, saveTempo, stageFollow, addLink: linkPop });
   initEditor({
     parts: () => laneChoices(openParts),
+    tabEdit: next => sheetEdit(next),
+    tabGrip: (sym,sec) => resolve(sym,sec||null,sheet.chords,song).grip?.f ?? null,
     grip(sym, sec) {
       const r = resolve(sym, sec, sheet.chords, song);
       const orn = songOrn(song, sym, r.grip).fit;
@@ -3675,6 +3647,7 @@ function bind() {
   const titleAt = (name:string, row:number) => ({
     name, remark: song.sections.find(x => headRow.get(x) === row)?.remark,
   });
+  const tabItem = (row:number): SecItem => ({label:'Tab hieronder', icon:'plus', run:()=>insertTab(row)});
   const readModel = (hr:number, s:string): SecModel => {
     const [work, drill] = practiceCtx(s) as SecItem[];
     const [note] = kantItems(hr,true) as SecItem[];
@@ -3682,10 +3655,12 @@ function bind() {
       ...(drill ? [{...drill, top:'Oefenen'}] : []),
       ...(work ? [{...work, top:'Werklijst', ...practiceTile(s,openParts ?? [])}] : []),
       ...(note ? [{...note, top:'Kanttekening'}] : []),
+      ...(edHost.editable() ? [{...tabItem(hr),top:'Tab hieronder'}] : []),
     ]}] };
   };
   const editModel = (hr:number, s:string, extra:CtxItem[]): SecModel => {
     const own: SecItem[] = [
+        tabItem(hr),
         { label: 'Herhalen', icon: 'repeat', hint: 'Direct erna nog een keer spelen, zonder de regels opnieuw te schrijven', run: () => { const n = repeatSection(src().value, hr); if (n) sheetEdit(n); else toast('Deze sectie kan hier niet herhaald worden.', 4000) } },
         { label: 'Dupliceren', icon: 'copy', hint: 'Een kopie eronder om aan te passen, zoals een tweede couplet', run: () => { const n = duplicateSection(src().value, hr); if (n) sheetEdit(n) } },
     ];
@@ -3743,6 +3718,7 @@ function bind() {
     const s = t.closest<HTMLElement>('[data-sec]')?.dataset.sec;
     const kt: CtxItem[] = row !== undefined ? kantItems(row, false) : [];
     const ed = edHost.editable(), fl = ed ? fixLine(t) : null;
+    if (ed && row !== undefined) kt.push(tabItem(row));
     const c = chordOf(t); if (c && !$('vSongs').classList.contains('transformed')) {
       // A chord over a lyric: also move it, rename it, remove it, or open Uitlijnen.
       const el = t.closest<HTMLElement>('.ak-c[data-t]'), ln = el?.closest<HTMLElement>('.ak-cl[data-ln],.ak-cl[data-r]');
@@ -3806,6 +3782,10 @@ function bind() {
       const r = k.getBoundingClientRect();
       ctxMenu(r.left, r.bottom + 4, [{ label: sp.text, icon: 'pencil', hint: k.closest('#stage') ? '' : why }], 'Kanttekening');
       return;
+    }
+    const fret = t.closest<HTMLElement>('#pages .ak-sf[data-fret-row]');
+    if (fret && !kant.open && !e.defaultPrevented && !document.body.matches('.inking,.tooling') && edHost.editable()) {
+      e.preventDefault(); editTabAt(+fret.dataset.fretRow!, +fret.dataset.col!); return;
     }
     const sh = t.closest<HTMLElement>('#pages .ak-sh[data-hr]');
     // An editing tool (body.tooling) takes a header tap as its target: no panel then.

@@ -27,9 +27,6 @@ async function openGrid(row) {
   // Scroll the row into view first so the tap lands on it.
   await p.ev(`const ta=document.getElementById('src');ta.scrollTop=Math.max(0,${r}*parseFloat(getComputedStyle(ta).lineHeight)-40)`);
   await tapRow(r);
-  const pop = await p.until(`return !!document.querySelector('.pop [data-a=tabEdit]')`, 3000);
-  check(pop, 'a tap on a staff line offers Tab bewerken');
-  await p.click('.pop [data-a=tabEdit]');
   return p.until(`return !!document.querySelector('#tabEdit[open] .tgx')`, 3000);
 }
 const cell = (m, s, i) => `#tabEdit .tgx[data-m="${m}"][data-s="${s}"][data-i="${i}"]`;
@@ -77,6 +74,7 @@ try {
     await p.click('#tabEdit [data-a=undo]');
     check(await p.ev(`return document.querySelector('${cell(0, 0, 3)}').textContent==='0'`), 'undo puts it back at ' + w);
     await p.ev(`const i=document.querySelector('#tabEdit [data-chord="0"]');i.value='D5';i.dispatchEvent(new Event('change',{bubbles:true}))`);
+    await p.click('#tabEdit [data-a=menu][data-m="0"]');
     await p.click('#tabEdit [data-a=copy][data-m="0"]');
     check(await p.ev(`return document.querySelectorAll('#tabEdit .tgm').length===2 && document.querySelector('#tabEdit [data-chord="1"]').value==='D5'`), 'a measure is copied with its chord at ' + w);
     const fit = await p.ev(`const d=document.getElementById('tabEdit');
