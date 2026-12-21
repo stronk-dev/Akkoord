@@ -212,6 +212,9 @@ async function act(p, spec, how, value) {
   return inPage(p, `let e=find(${JSON.stringify(spec)});if(!e)throw Error('target disappeared');let scrolled=false;
     // A person scrolls, then taps: let the scroll settle so it cannot close a menu the tap opens.
     if(!inView(e)){e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});scrolled=true;await new Promise(r=>setTimeout(r,100))}
+    // A point menu closes on any subsequent scroll. Under load a timer
+    // can finish before Chrome has dispatched the scroll at the next paint.
+    if(scrolled && ${how === 'ctx'}) await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     // A live refresh can replace the scrolled element before the tap.
     if(!e.isConnected) e=find(${JSON.stringify(spec)});
     if(!e)throw Error('target disappeared after scrolling');
