@@ -376,8 +376,8 @@ export const JOURNEYS = c => {
       steps: [nav('vandaag')], goal: '#jdCatchup .jdrow, #jdCatchup p' }),
     J('lid-missed-topic', 'lid', 'weekly', 'phone', 'Find the new discussion of a song I play without a mention', {
       moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:2, home:'Vandaag → Wat heb ik gemist? → onderwerp',
-      steps:[tap(`#jdCatchup [data-news=topic][href="/overleg/${c.songTopic}"]`)],
-      goal:{ in:'#tConv', sel:'.cvm', t:'Wie geeft het teken voor het slot' } }),
+      steps:[tap(`#jdCatchup [data-news=topic][href="/overleg/onderwerpen?onderwerp=${c.songTopic}"]`)],
+      goal:{ in:'#inspB', sel:'.cvm', t:'Wie geeft het teken voor het slot' } }),
     J('lid-missed-take', 'lid', 'weekly', 'phone', 'Open the new take at the exact place in its evening', {
       moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:1, home:'Vandaag → Wat heb ik gemist? → nieuwe take',
       prep:c.newTake, steps:[tap(`#jdCatchup [data-news=recording][href$="take=${c.take}"]`)],

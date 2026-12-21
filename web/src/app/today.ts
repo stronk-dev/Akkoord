@@ -560,7 +560,7 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
     if (it.kind === 'role') return `<button type="button" class="jdrow" data-change="${i}"><span><b>${esc(name)}</b><small>${esc(hint)}</small></span>${icon('right')}</button>`;
     // Open the evening strip at the take or recording for that date.
     // References and standalone recordings open at the exact chapter.
-    const href = it.thread ? `/overleg/${it.thread}`
+    const href = it.thread ? `/overleg/onderwerpen?onderwerp=${it.thread}`
       : it.kind === 'recording' && it.event ? `/afspraak/${it.event}?fase=erna&take=${it.recording}`
       : `/opnames/${it.recording}?t=${it.start || 0}`;
     return `<a class="jdrow" data-news="${it.kind}" href="${esc(href)}"><span><b>${esc(name)}</b><small>${esc(hint)}</small></span>${icon('right')}</a>`;

@@ -62,7 +62,7 @@ try{
   check(!(await call(b,'GET','/api/catchup')).items.length&&(await call(a,'GET','/api/catchup')).items.length>0,'only this member moved on');
   // A topic about my song needs no mention. A mention remains personal.
   const thread=await call(a,'POST','/api/convs',{kind:'topic',song,title:'Einde na de brug?',text:'Gaan we meteen naar het slot?'});
-  const news=`#jdCatchup a[data-news=topic][href="/overleg/${thread.id}"]`;
+  const news=`#jdCatchup a[data-news=topic][href="/overleg/onderwerpen?onderwerp=${thread.id}"]`;
   for (const [w,h] of [[1440,900],[390,844]]) {
     await b.size(w,h);
     await b.go('/vandaag');
@@ -71,10 +71,10 @@ try{
       return links.length===1&&el.textContent.includes('Zomerregen')&&el.textContent.includes('Einde na de brug?')&&
         !el.textContent.includes('Gaan we meteen')&&el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1`),'song, topic and no private message preview at '+w);
     await b.click(news);
-    check(await b.until(`return location.pathname==='/overleg/onderwerpen'&&new URLSearchParams(location.search).get('onderwerp')==='${thread.id}'&&
+    check(await b.until(`return location.pathname.endsWith('/overleg/onderwerpen')&&new URLSearchParams(location.search).get('onderwerp')==='${thread.id}'&&
       document.querySelector('#inspB .tkh')?.textContent.includes('Einde na de brug?')&&
       document.querySelector('#inspB .cvl')?.textContent.includes('Gaan we meteen naar het slot?')&&
-      document.querySelector('#inspB .cvl').getBoundingClientRect().width>0`),'opens the actual discussion at '+w);
+      document.querySelector('#inspB .cvl').getBoundingClientRect().width>0`),'opens the actual discussion at '+w,await b.ev(`return [location.pathname,location.search,document.querySelector('#inspB')?.innerText.slice(0,200),document.querySelector('#vTalk')?.innerText.slice(-130)]`));
   }
   await b.go('/vandaag');
   const personal=await call(a,'POST','/api/convs/'+thread.id+'/messages',{text:'@Pim kun jij beginnen?'});
