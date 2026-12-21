@@ -137,7 +137,7 @@ const shortName = (label: string) => label.split(' · ')[0] || label;
 const DOUBT: ReadonlySet<Verdict> = new Set(['twijfelachtig', 'past niet']);
 
 /** A change of a source (fill.ts FillEdit); a doubtful chart makes it Nakijken. */
-function fromEdit(e: FillEdit, source: string, doubt: boolean): Change {
+export function fromEdit(e: FillEdit, source: string, doubt: boolean): Change {
   const level = doubt ? 'Nakijken' : e.level, take = doubt ? false : e.taken;
   const id = e.kind === 'field' ? `field:${e.after[0].split(':')[0].trim().toLowerCase()}` : `${e.kind}:${e.from}${e.from === e.to ? '+' : ''}`;
   const bars = doubt ? e.bars.map(b => ({ ...b, level: 'Nakijken' as Level })) : e.bars;

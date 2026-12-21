@@ -163,10 +163,11 @@ try {
     check(await ln(6) === '| Em |  C   | D |', 'editor bar: Alt+← on a chord-only line, one column', await ln(6));
 
     // Section header: hover, then drag [Refrein] up a line; "| G | C |" joins Refrein.
-    await hoverE(at(9, 3)); await sleep(450);
+    check(await A.ev(`return [...document.querySelectorAll('#srcHl .h-s')].some(s=>s.textContent==='[Refrein]'&&s.querySelector('.h-boundary')?.offsetWidth>20)&&!document.querySelector('#srcHl .h-s')?.querySelector('.h-boundary')`), 'a movable boundary has a grip before hover, the first heading does not');
+    await hoverE(at(9, 12)); await sleep(450);
     check(await A.ev(`return getComputedStyle(document.getElementById('src')).cursor==='ns-resize' && !!document.querySelector('#srcHl .h-s.h-hot') && getComputedStyle(document.querySelector('#srcHl .h-s.h-hot'),'::before').content!=='none'`), 'editor header: hover shows a resize cursor and a grip');
     const before = await val(), SEC_UP = before.replace('| G | C |\n\n[Refrein]\n', '\n[Refrein]\n| G | C |\n');
-    p = at(9, 3);
+    p = at(9, 12);
     await mouse('mousePressed', p);
     for (let i = 1; i <= 6; i++) await mouse('mouseMoved', { x: p.x, y: p.y + (geo.y + 7 * geo.lh - p.y) * i / 6 });
     check(await A.ev(`const g=document.getElementById('akSecGo');return !!g && /Refrein begint hier/.test(g.textContent)`), 'editor section drag: live preview line "Refrein begint hier"');

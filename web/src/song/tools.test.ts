@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { alignRow, barsHere, eraseHere, runTool, spotAt, spotName, transposeHere } from './tools.ts';
+import { chartFromPaste } from './fill.ts';
+import { alignRow, sourceHere, barsHere, eraseHere, runTool, spotAt, spotName, transposeHere } from './tools.ts';
 import { applyProposal, baseRow, buildProposal, proposalLabel, toolProposal, withTool } from './proposal.ts';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/bars');
@@ -110,4 +111,58 @@ test('Maatstrepen hier on a staff that does not divide evenly hands off to the t
   assert.equal(r.changes.length, 0);
   assert.equal(r.tabEditor, 5);
   assert.match(r.note!, /tab-editor/);
+});
+
+const full = ['Title: Duinen', '', '[Couplet]', 'C       G', 'Kleine rivieren', 'G     C', 'bij de duinen', '', '[Brug]', 'F      C', 'Wit zand', ''].join('\n');
+const fragment = (lyrics: string) => ({ id: 'paste', label: 'Geplakt', lyrics });
+const chart = (body: string) => ({ id: 'paste', label: 'Geplakt', chart: chartFromPaste(body) });
+
+test('rework one sung line even in a complete sheet, with both chords of a short fragment', () => {
+  const spot = spotAt(full, 6)!;
+  const { changes } = sourceHere(full, spot, chart('A  Em'));
+  assert.equal(changes.length, 1);
+  const c = changes[0];
+  assert.deepEqual(c.before, ['G     C', 'bij de duinen']);
+  assert.deepEqual(c.after[0].trim().split(/\s+/), ['A', 'Em']);
+  assert.equal(c.after[1], 'bij de duinen');
+  assert.equal(c.take, false, 'a doubtful source needs explicit acceptance');
+  const review = toolProposal(full, changes);
+  assert.equal(applyProposal(review, new Map()), full);
+  assert.equal(applyProposal(review, new Map([[c.id, true]])), full.replace('G     C', c.after[0]));
+});
+
+test('a lyric fragment replaces the second pair alone, keeping the chords and CRLF', () => {
+  const src = full.replaceAll('\n', '\r\n');
+  const spot = spotAt(src, 5)!;
+  const { changes } = sourceHere(src, spot, fragment('Hier danst de maan'));
+  assert.equal(changes.length, 1);
+  const c = changes[0];
+  assert.equal(c.after[1], 'Hier danst de maan\r');
+  assert.deepEqual(c.after[0].trim().split(/\s+/), ['G', 'C']);
+  assert.equal(applyProposal(toolProposal(src, changes), new Map()), src.replace(c.before.join('\n'), c.after.join('\n')));
+  assert.equal(sourceHere(src, spotAt(src, 4, 6)!, fragment('Geen halve regels')).changes.length, 0);
+});
+
+test('a complete record matches the chosen section and never appends unused stanzas', () => {
+  const lyrics = fragment('[Couplet]\nMijn eerste reis\nOver de horizon\n\n[Brug]\nDe zon komt boven');
+  const { changes } = sourceHere(full, spotAt(full, 8)!, lyrics);
+  assert.deepEqual(changes.map(c => [c.from, c.to, c.after[1]]), [[9, 11, 'De zon komt boven']]);
+  assert.equal(buildProposal(full, {}, { text: { list: [lyrics], pick: 'paste' } }).changes.some(c => c.to > c.from), false, 'ordinary fill stays gap only');
+});
+
+test('selected words use a pasted chart for placement without copying its words or changing the key', () => {
+  const { changes } = sourceHere(full, spotAt(full, 3, 7)!, chart('Am   F\nAndere tekst\nF    C\nExtra woorden'));
+  assert.equal(changes.length, 2);
+  assert.deepEqual(changes.map(c => c.after[1]), ['Kleine rivieren', 'bij de duinen']);
+  assert.ok(changes.every(c => c.from >= 3 && c.to <= 7 && c.kind === 'chords'));
+});
+
+test('a chord-only row can be repaired and a tab and its chord row stay untouched', () => {
+  const base = '[Intro]\nAm F C G\n\n[Solo]\nEm\ne|--0--|\nB|--0--|\nG|--0--|\nD|--2--|\nA|--2--|\nE|--0--|';
+  assert.equal(sourceHere(base, spotAt(base, 1)!, chart('D   G')).changes.length, 1);
+  for (const source of [chart('D   G'), fragment('Boven het water')]) {
+    const res = sourceHere(base, spotAt(base, 3)!, source);
+    assert.deepEqual(res.changes, []);
+    assert.ok(res.note);
+  }
 });
