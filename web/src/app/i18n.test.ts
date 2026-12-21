@@ -149,6 +149,7 @@ test('the personal tabs, account settings and Spotify request use their glossary
         assert.equal(c[key], glossary[term], `${l}: ${key}`);
       }
     }
+    assert.ok(c['landing.a1'].includes(c['bandset.plan']), `${l}: the plan label matches the FAQ`);
     assert.equal(c['landing.title'].replace(/<\/?em>/g, ''), c['landing.docTitle']);
   }
 });

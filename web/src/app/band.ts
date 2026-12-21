@@ -479,49 +479,52 @@ function ledenPane(me: NonNullable<typeof app.me>) {
 function secondLidRow() {
   const on = !!band?.second_lid;
   const opt = (v: boolean, title: string, hint: string) => `<label><input type="radio" name="secondLid" value="${v ? 1 : 0}"${on === v ? ' checked' : ''}><b>${title}</b><span class="small">${hint}</span></label>`;
-  return row({ id: 'nieuweleden', label: 'Nieuwe leden en invallers', labelId: 'nieuweLeden', value: on ? 'Een tweede lid keurt goed' : 'Wie uitnodigt, beslist',
+  return row({ id: 'nieuweleden', label: titleText('bandset.new'), labelId: 'nieuweLeden', value: on ? titleText('bandset.second') : titleText('bandset.one'),
     words: 'goedkeuring tweede lid toelaten keuren uitnodigen beslist',
-    editor: `<fieldset class="tiersel" id="secondLid"><legend class="small">Wie laat iemand toe als lid of invaller?</legend>
-    ${opt(false, 'Wie uitnodigt, beslist', 'Eén lid is genoeg: een uitnodiging laat iemand meteen binnen, een andere soort geldt meteen.')}
-    ${opt(true, 'Een tweede lid keurt goed', 'Beschermt tegen één overgenomen account dat zomaar iemand binnenlaat. Terugzetten vraagt ook een tweede lid.')}</fieldset>
-    <p class="small">Aanhang is altijd meteen binnen. De band houdt altijd minstens één lid.</p>` });
+    editor: `<fieldset class="tiersel" id="secondLid"><legend class="small">${esc(titleText('bandset.who'))}</legend>
+    ${opt(false, titleText('bandset.one'), titleText('bandset.oneHint'))}
+    ${opt(true, titleText('bandset.second'), titleText('bandset.secondHint'))}</fieldset>
+    <p class="small">${esc(titleText('bandset.limits'))}</p>` });
 }
 
 function nameRow() {
   const name = band?.name ?? app.me?.workspace.name ?? '';
   // Renaming the band is a lid's (PATCH /api/band is lidOnly): an invaller reads the name.
-  if (!may('bandnaam')) return row({ id: 'bandnaam', label: 'Bandnaam', value: esc(name), words: 'naam hernoemen', hint: 'Een lid past de naam aan.' });
-  return row({ id: 'bandnaam', label: 'Bandnaam', value: esc(name), words: 'naam hernoemen',
-    editor: `<div class="row"><input id="bNameIn" maxlength="60" value="${esc(name)}" aria-label="Bandnaam"></div>
-    <p class="small">Bestaande uitnodigingen blijven werken; nieuwe gebruiken de nieuwe naam.</p>` });
+  if (!may('bandnaam')) return row({ id: 'bandnaam', label: titleText('bandset.name'), value: esc(name), words: 'naam hernoemen', hint: titleText('bandset.nameMember') });
+  return row({ id: 'bandnaam', label: titleText('bandset.name'), value: esc(name), words: 'naam hernoemen',
+    editor: `<div class="row"><input id="bNameIn" maxlength="60" value="${esc(name)}" aria-label="${esc(titleText('bandset.name'))}"></div>
+    <p class="small">${esc(titleText('bandset.nameHint'))}</p>` });
 }
 
-const SET_GROUPS: (Group & { id: SetGroup; lid?: boolean })[] = [
-  { id: 'band', title: 'Band', intro: 'De naam van de band.' },
-  { id: 'toegang', title: 'Toegang', intro: 'Wie nieuwe leden en invallers binnenlaat.', lid: true },
-  { id: 'plan', title: 'Plan en gebruik', intro: 'Wat jullie plan bevat en hoeveel ruimte jullie gebruiken.', lid: true },
-  { id: 'gegevens', title: 'Je gegevens', intro: 'Alles van de band in één zip.', lid: true },
-  { id: 'ingrijpend', title: 'Ingrijpend', intro: 'Dingen die je niet zomaar terugdraait. Elke stap vraagt nog om bevestiging.', danger: true },
-];
-const setGroups = () => SET_GROUPS.filter(g => !g.lid || may('beheer'));
+function setGroups() {
+  const groups: (Group & { id: SetGroup; lid?: boolean })[] = [
+    { id: 'band', title: titleText('rail.band'), intro: titleText('bandset.bandIntro') },
+    { id: 'toegang', title: titleText('bandset.access'), intro: titleText('bandset.accessIntro'), lid: true },
+    { id: 'plan', title: titleText('bandset.plan'), intro: titleText('bandset.planIntro'), lid: true },
+    { id: 'gegevens', title: titleText('bandset.data'), intro: titleText('bandset.dataIntro'), lid: true },
+    { id: 'ingrijpend', title: titleText('set.gIngrijpend'), intro: titleText('set.gIngrijpendIntro'), danger: true },
+  ];
+  return groups.filter(g => !g.lid || may('beheer'));
+}
 
 /** Instellingen: built once per member and tier; rows that change are filled in by draw(). */
 function confPane() {
   settingsCss();
+  const groups = setGroups();
   const body: Record<SetGroup, string> = {
     band: '<div id="bgBand"></div>',
     toegang: '<div id="bgToegang"></div><div id="oneLidReq" aria-live="polite" hidden></div>',
-    plan: row({ id: 'plan', label: 'Plan', valueId: 'bPlanVal', value: '…', words: 'opslag ruimte leden abonnement meer nodig aanvragen',
+    plan: row({ id: 'plan', label: titleText('bandset.currentPlan'), valueId: 'bPlanVal', value: '…', words: 'opslag ruimte leden abonnement meer nodig aanvragen',
       editor: '<div class="bslot" data-slot="plan-settings" hidden></div><!-- bandplan.ts: Plan en gebruik -->' }),
-    gegevens: row({ id: 'exporteren', label: 'Exporteren', words: 'export backup download zip verhuizen',
-      hint: 'Elk liedje met al zijn versies, de setlijsten, de agenda, wat er gespeeld is, de opnames en takes die de hele band hoort, de gedeelde foto’s en video’s en de bandafspraken. Privé-opnames van leden zitten er niet in. Songteksten zijn alleen voor de band: deel het bestand niet openbaar.',
-      action: `<a class="btn sm" id="bExport" href="${bp('/api/band/export')}" download>${icon('download')} Alles downloaden</a>` }),
+    gegevens: row({ id: 'exporteren', label: titleText('bandset.export'), words: 'export backup download zip verhuizen',
+      hint: titleText('bandset.exportHint'),
+      action: `<a class="btn sm" id="bExport" href="${bp('/api/band/export')}" download>${icon('download')} ${esc(titleText('bandset.download'))}</a>` }),
     ingrijpend: '<div id="rustBox" class="bpane"></div><div id="closeBox" class="bpane"></div>',
   };
   return `<div class="ikset bset" id="bSet" data-at="">
-    <div class="iksethead"><h2>Instellingen van de band</h2></div>
-    <div class="iksetbody"><nav class="ikjump" id="bJump" aria-label="Instellingen van de band">${jumpList(setGroups(), '/band/instellingen')}</nav>
-      <div class="ikgroups" id="bGroups">${setGroups().map(g => group(g, body[g.id], '', '/band/instellingen')).join('')}</div></div></div>`;
+    <div class="iksethead"><h2>${esc(titleText('bandset.title'))}</h2></div>
+    <div class="iksetbody"><nav class="ikjump" id="bJump" aria-label="${esc(titleText('bandset.title'))}">${jumpList(groups, '/band/instellingen')}</nav>
+      <div class="ikgroups" id="bGroups">${groups.map(g => group(g, body[g.id], '', '/band/instellingen')).join('')}</div></div></div>`;
 }
 
 // Re-render only what changed: keeps focus, armed buttons and open forms.
