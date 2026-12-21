@@ -1610,9 +1610,9 @@ dialog.pdfsplit:not([open]){display:none}
 .laybar .ltabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
 .laybar .lpane{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
 .laybar .lpane[hidden],.laybar[data-tab=screen] #pLayNow,.laybar:not([data-tab=screen]) #pInfo .psum{display:none}
-.laybar #paperDefaults{display:grid;gap:6px}
-.laybar #paperDefaults label{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600}
-.laybar #paperDefaults select{min-width:7rem}
+.laybar #pScreenSync{font-size:13px}
+.laybar #pScreenSync summary{cursor:pointer;line-height:1.35;padding:10px 0}
+.laybar #pScreenSync button{min-height:44px;white-space:normal}
 .laybar .ll{overflow-wrap:anywhere}
 .laybar .lstep button:disabled{opacity:.45}
 @media(max-width:700px){
@@ -1994,9 +1994,11 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 #songTitleRow,.song-tools{width:100%}
 .song-tools{justify-content:space-between;flex-wrap:wrap}
 #songButtons button,#sFacts button{min-height:36px;padding:0 9px;white-space:nowrap;justify-content:center}
+#songButtons{flex-wrap:wrap}
 #songButtons #sTalk .tkl{display:inline}
 #songButtons #sTalk[hidden],.prev .pinfo:has(#pPart[hidden]){display:none}
-#songButtons #sLinks [data-play]{display:flex;width:100%;align-items:center;margin:0;gap:4px;background:var(--card);border:1px solid var(--line);color:inherit}
+#songButtons .compactLabel{display:none}
+#songButtons #sLinks [data-play]{display:flex;min-height:36px;width:100%;align-items:center;margin:0;gap:4px;background:var(--card);border:1px solid var(--line);color:inherit}
 #sTranspose,#sRoles{border-radius:999px}
 #sTranspose{align-items:center;gap:0;border:1px solid var(--line);background:var(--card)}
 #sFacts #sTranspose button{border:0;background:transparent;padding-inline:4px;border-radius:999px}
@@ -2014,12 +2016,17 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
   #vSongs .song>.objhead{margin:0;padding-block:var(--safe-t,0px) 0}
   #vSongs .objsub{display:none}
   #vSongs #songButtons button::after,#vSongs #sFacts button::after{inset:0}
-  #vSongs #songTitleRow :is(#sBack,.strow,#sSub,#sState,#sInfo,.sp),#songButtons :is(#sTalk,#sPrint){display:none}
+  #vSongs #songTitleRow :is(#sBack,.strow,#sSub,#sState,#sInfo,.sp),#songButtons #sTalk{display:none}
   #vSongs:not([data-edit="1"]) #songTitleRow:not(:has(.warn)){display:none}
   #vSongs .sbar{flex:none;padding:4px 6px;gap:4px}
-  #vSongs #songButtons{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1.1fr) minmax(0,1.15fr) minmax(0,1fr);width:100%}
+  #vSongs #songButtons{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(44px,1fr);grid-template-columns:minmax(58px,1.35fr) minmax(44px,1fr);width:100%;gap:2px}
   #vSongs #songButtons button,#vSongs #sFacts button{min-height:44px;padding-inline:3px;min-width:0}
   #vSongs #songButtons button{width:100%;font-size:clamp(12px,3.55vw,15px)}
+  #vSongs #songButtons :is(#pEdit,#pLay,#sPrint,#sPractice,#sTrain){font-size:0;gap:0}
+  #vSongs #songButtons :is(#pEdit,#pLay,#sPrint,#sPractice,#sTrain,#sLinks) .ic{display:inline-block;width:20px;height:20px;font-size:20px;margin:0}
+  #vSongs #songButtons button:not(#sStage){flex-direction:column;gap:2px;line-height:1;align-items:center}
+  #vSongs #songButtons #sLinks .lbl{display:none}
+  #vSongs #songButtons button .compactLabel{display:block;font-weight:600;font-size:10px;line-height:1.1;letter-spacing:-.25px}
   #vSongs #sFacts{flex:1 1 100%;justify-content:space-between}
   #vSongs #sFacts .score-key{height:24px}
   #vSongs #sFacts :is(#sTranspose,#scoreTime) button{min-width:44px}
@@ -2040,6 +2047,12 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 }
 @media(max-width:390px){
   #vSongs #sFacts .score-key{display:none}
+  #vSongs #songButtons{grid-template-columns:66px minmax(44px,1fr)}
+}
+@media(max-width:355px){
+  #vSongs #songButtons{grid-auto-flow:row;grid-template-columns:repeat(4,minmax(44px,1fr))}
+}
+@media(max-width:390px){
   #vSongs #sFacts :is(.fchip,#sRoles){font-size:12px}
   #vSongs #sFacts .score-note{width:12px}
 }
@@ -2226,7 +2239,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   <a href="/bemiddeling" data-nav="bemiddeling" id="railMed" hidden data-tip="Bemiddeling: aanvragen van organisatoren, bands vragen, afspraken" data-i18n="rail.bemiddeling" data-i18n-tip="rail.bemiddelingTip"><span data-ic="calendar"></span>Bemiddeling</a>
   <a href="/agenda" data-nav="agenda" data-i18n="rail.agenda"><span data-ic="calendar"></span>Agenda<span id="gigBadge" hidden></span></a>
   <a href="/band" data-nav="band" data-i18n="rail.band"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.8 0 5 2.2 5 5"/></svg>Band<span id="requestBadge" hidden></span></a>
-  <a href="/ik" data-nav="ik" id="railIk" data-tip="Ik: profiel, agenda, account en instellingen" data-i18n="rail.ik" data-i18n-tip="rail.ikTip"><span class="railav" aria-hidden="true"><span data-ic="user"></span></span>Ik</a>
+  <a href="/ik" data-nav="ik" id="railIk" data-tip="Ik · Overzicht, agenda en instellingen" data-i18n="rail.ik" data-i18n-tip="rail.ikTip"><span class="railav" aria-hidden="true"><span data-ic="user"></span></span>Ik</a>
   <button id="railMore" aria-haspopup="menu" aria-label="Meer onderdelen" data-i18n="rail.more" data-i18n-label="rail.moreLabel"><span data-ic="dots"></span>Meer</button>
 </nav>
 
@@ -2272,9 +2285,9 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           </div>
           <div id="songButtons">
             <button class="pri" id="sStage" data-tip="Volledig scherm om van te spelen: grote letters, bladeren met pijltjes of automatisch" data-i18n="songs.stage" data-i18n-tip="songs.stageTip">Podium</button><span id="sLinks"></span>
-            <button id="pEdit" data-i18n="songs.editLabel" aria-pressed="false" aria-label="Bewerken" data-tip="Bewerken tonen of verbergen: tekst en grepen (alleen op dit apparaat)" data-i18n-tip="songs.editTip" data-i18n-label="songs.editLabel"><span data-ic="editor"></span> Bewerken</button>
-            <button class="sm" id="pLay" aria-controls="pLayBar" aria-expanded="false" data-tip="Opmaak: dit liedje voor de band, jouw scherm en jouw papier (marges, gaten voor de map, dubbelzijdig)"><span data-ic="layout"></span> Opmaak</button>
-            <button id="sPrint" class="sm" data-tip="Afdrukken of als PDF bewaren, precies zoals het blad hier" data-i18n="songs.print" data-i18n-tip="songs.printTip">Afdrukken</button>
+            <button id="pEdit" data-i18n="songs.editLabel" aria-pressed="false" aria-label="Bewerken" data-tip="Bewerken tonen of verbergen: tekst en grepen (alleen op dit apparaat)" data-i18n-tip="songs.editTip" data-i18n-label="songs.editLabel"><span data-ic="editor"></span> Bewerken<span class="compactLabel" aria-hidden="true" data-i18n="songs.editShort">Bewerk</span></button>
+            <button class="sm" id="pLay" data-i18n="songs.layoutShort" aria-controls="pLayBar" aria-expanded="false" data-tip="Opmaak: dit liedje voor de band, jouw scherm en jouw papier (marges, gaten voor de map, dubbelzijdig)"><span data-ic="layout"></span> Opmaak<span class="compactLabel" aria-hidden="true" data-i18n="songs.layoutShort">Opmaak</span></button>
+            <button id="sPrint" class="sm" data-tip="Afdrukken of als PDF bewaren, precies zoals het blad hier" data-i18n="songs.print" data-i18n-tip="songs.printTip"><span data-ic="printer"></span> Afdrukken<span class="compactLabel" aria-hidden="true" data-i18n="songs.printShort">Print</span></button>
           </div>
         </div>
         <span id="sMine" class="minechip" hidden><span id="sMineT"></span><button id="sMineX" aria-label="Terug naar de toonsoort van de band" data-tip="Terug naar de toonsoort van de band" data-i18n-tip="songs.mineBackTip" data-i18n-label="songs.mineBackTip">×</button></span><button id="sApply" class="sm" hidden data-tip="Eerst proberen: je ziet de nieuwe tekst met de gewijzigde akkoorden gemarkeerd, en kiest dan of het voor de hele band wordt" data-i18n="songs.applyBand" data-i18n-tip="songs.applyBandTip">Toepassen voor de band…</button>
@@ -2337,8 +2350,15 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           <span id="pInfo" class="small"></span>
           <div class="lpane" id="pLpScreen" role="tabpanel" aria-labelledby="pTabScreen" data-lpane="screen">
           <p class="lsub">Alleen op dit apparaat. Je ziet je wijzigingen meteen.</p>
-          <div class="lg"><span class="ll" id="pLlScale">Letters<small>jouw zoom op dit scherm</small></span><span class="lstep" role="group" aria-labelledby="pLlScale"><button data-pstep="stageScale" data-d="-1" aria-label="Letters kleiner">−</button><b data-pv="stageScale"></b><button data-pstep="stageScale" data-d="1" aria-label="Letters groter">+</button></span></div>
-          <label class="lg"><span class="ll">Indeling<small>Auto past zich aan de ruimte op het blad aan.</small></span><select id="pLayout" aria-label="Indeling" data-tip="Auto kiest scrollen bij een hoog, smal blad en bladeren bij een breed blad (alleen op dit apparaat)"><option value="pages">Pagina’s</option><option value="scroll">Scrollen</option><option value="auto">Auto</option></select></label>
+          <div class="lg"><span class="ll" id="pLlScale">Letters<small>op dit scherm, ook in Podium</small></span><span class="lstep" role="group" aria-labelledby="pLlScale"><button data-pstep="stageScale" data-d="-1" aria-label="Letters kleiner">−</button><b data-pv="stageScale"></b><button data-pstep="stageScale" data-d="1" aria-label="Letters groter">+</button></span></div>
+          <label class="lg"><span class="ll">Indeling<small>Auto volgt de vorm van het blad. In Podium blader je dan per pagina.</small></span><select id="pLayout" aria-label="Indeling" data-tip="Auto kiest scrollen bij een hoog, smal blad en bladeren bij een breed blad (alleen op dit apparaat)"><option value="pages">Pagina’s</option><option value="scroll">Scrollen</option><option value="auto">Auto</option></select></label>
+          <details id="pScreenSync" hidden>
+            <summary data-i18n="set.screenChoices">Letters en indeling op andere apparaten</summary>
+            <div class="row">
+              <button type="button" class="sm" data-screen-default="save" data-i18n="set.screenSave">Als mijn standaard bewaren</button>
+              <button type="button" class="sm" data-screen-default="restore" data-i18n="set.screenRestore">Weer mijn standaard volgen</button>
+            </div>
+          </details>
           <div class="lg"><span class="ll" id="pLlRand">Rand<small>ruimte rond het blad</small></span><span class="seg" role="group" aria-labelledby="pLlRand"><button data-ps="screenMargin" data-v="narrow">Smal</button><button data-ps="screenMargin" data-v="normal">Normaal</button><button data-ps="screenMargin" data-v="wide">Ruim</button></span></div>
           <div class="lg"><span class="ll" id="pLlGrips">Grepen<small>waar de diagrammen staan, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlGrips"><button data-ps="grips" data-v="top">Boven</button><button data-ps="grips" data-v="sections">Per sectie</button><button data-ps="grips" data-v="off">Geen</button></span></div>
           <div class="lg"><span class="ll" id="pLlTabs">Tabs<small>notenbalken met fretnummers, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlTabs"><button data-ps="hideTabs" data-v="false">Tonen</button><button data-ps="hideTabs" data-v="true">Verbergen</button></span></div>
@@ -2363,11 +2383,6 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           <div class="lpane" id="pLpPaper" role="tabpanel" aria-labelledby="pTabPaper" data-lpane="paper">
           <p class="lsub">Voor jou, op al je apparaten. Bij het afdrukken van een liedje of setlijst.</p>
           <div class="lg"><span class="ll">Voorbeeld</span><span class="seg" role="group" aria-label="Pagina's in beeld" id="pFit"><button data-pf="page" data-tip="Eén hele pagina in beeld; bladeren met de pijltjes of het scrollwiel (alleen op dit apparaat)">Pagina</button><button data-pf="all" data-tip="Alle pagina's naast elkaar in beeld (alleen op dit apparaat)">Alles</button><button data-pf="width" data-tip="Paginabreedte; scrollen door de pagina's (alleen op dit apparaat)">Breedte</button></span></div>
-          <div class="row small" id="paperDefaults">
-            <label>Max. pagina's <select data-v="maxPages"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
-            <label>Kolommen <select data-v="columns"><option value="auto">Automatisch</option><option>1</option><option>2</option></select></label>
-            <span>Voor liedjes zonder eigen opmaak.</span>
-          </div>
           <div class="paperrows" id="pPaperRows"></div>
           <div class="lfoot"><span class="small lmine">Afdrukken van je browser: kies daar geen extra marges en "Werkelijke grootte".</span><button class="pri" data-ly="print"><span data-ic="page"></span> Afdrukken</button></div>
           </div>

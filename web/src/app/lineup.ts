@@ -96,7 +96,7 @@ export async function openDeparture(id: number) {
     ${lid ? `<label class="chk"><input type="checkbox" id="depAfscheid"${d.afscheid ? ' checked' : ''}> Afscheidsmap openlaten <span class="small">${esc(d.name)} houdt toegang tot eigen opnames, foto’s en video’s die bij de band blijven</span></label>` : ''}
     <details class="lnagree"${agreed ? ' open' : ''}><summary>Wat we afspraken</summary>${agreed ? `<pre class="lnbody">${esc(agreed.body)}</pre><p class="small">Versie ${agreed.version}, aangenomen ${msDay(agreed.accepted_at!)}.</p>`
       : '<p class="small">De band heeft (nog) geen bandafspraken. <a href="/band/leden#afspraken">Bandafspraken</a></p>'}</details>
-    <div class="row"><button class="pri" data-dep="finish">${me ? 'Afscheid nemen' : 'Afronden'}</button><button data-dep="cancel">${me ? 'Toch niet' : 'Annuleren'}</button></div>
+    <div class="row"><button class="pri" data-dep="finish">${me ? 'Afscheid nemen' : 'Vertrek voltooien'}</button><button data-dep="cancel">${me ? 'Toch niet' : 'Annuleren'}</button></div>
     <p class="small">Daarna is ${me ? 'je' : esc(d.name)} oud-lid: ${me ? 'je ziet' : 'ziet'} niets meer van de band, behalve een afscheidsmap als de band die openlaat. Wat ${me ? 'je' : 'hij of zij'} deed, blijft op naam staan.</p>
   </div>`;
   b.onclick = async e => {
@@ -110,9 +110,9 @@ export async function openDeparture(id: number) {
       return;
     }
     const a = t.closest<HTMLElement>('[data-dep]')?.dataset.dep;
-    if (a === 'finish') arm(t.closest('button')!, me ? 'Echt afscheid nemen?' : 'Echt afronden?', async () => {
+    if (a === 'finish') arm(t.closest('button')!, me ? 'Echt afscheid nemen?' : 'Vertrek echt voltooien?', async () => {
       const r = await api<Departure>('POST', `/api/departures/${d.id}/finish`, lid ? { afscheid: ($('depAfscheid') as HTMLInputElement | null)?.checked ?? d.afscheid } : undefined);
-      if (!r.ok) { toast(r.j?.last_lid ? 'De band houdt minstens één lid.' : r.j?.readonly ? 'De band is alleen-lezen.' : 'Afronden lukte niet.', 6000, 'shake'); return }
+      if (!r.ok) { toast(r.j?.last_lid ? 'De band houdt minstens één lid.' : r.j?.readonly ? 'De band is alleen-lezen.' : 'Het vertrek voltooien lukte niet.', 6000, 'shake'); return }
       closeInspector();
       toast(me ? 'Je hebt afscheid genomen. Bedankt voor alles!' : `${d.name} is nu oud-lid.`, 6000, 'nod');
       emit('band');

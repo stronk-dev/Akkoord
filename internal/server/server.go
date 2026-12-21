@@ -280,6 +280,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// Member API.
 	mux.Handle("GET /api/account", s.auth(s.account))
+	mux.Handle("GET /api/me/notifications", s.auth(s.notificationPrefs))
+	mux.Handle("PUT /api/me/notifications", s.auth(s.notificationPrefs))
+	mux.Handle("GET /api/me/week", s.auth(s.weekOverview))
 	mux.Handle("DELETE /api/devices/{ref}", s.auth(s.revokeDevice))
 	mux.Handle("POST /api/account/preview", s.auth(s.previewRecovery))
 	mux.Handle("POST /api/account/activate", s.auth(s.activateRecovery))

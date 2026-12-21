@@ -1316,11 +1316,8 @@ func (s *Store) SceneUnread(ctx context.Context, acct int64) int {
 	return n
 }
 
-// MaybeDigest makes the weekly "Deze week in de scene" notice: once a week
-// (the first time the person comes by after Monday 00:00), the new events of
-// bands they follow that they may see. In-app only and made when the person
-// opens the app, so it respects any quiet hours by construction (the app has
-// no other quiet-hours setting yet). The first visit only starts the clock.
+// MaybeDigest adds at most one bell entry a week on the first visit after
+// Monday. The first visit starts the clock. The overview itself is read live.
 func (s *Store) MaybeDigest(ctx context.Context, acct int64, now time.Time) (bool, error) {
 	var last int64
 	err := s.DB.QueryRowContext(ctx, `SELECT last_at FROM scene_digests WHERE account_id = ?`, acct).Scan(&last)
@@ -1336,24 +1333,19 @@ func (s *Store) MaybeDigest(ctx context.Context, acct int64, now time.Time) (boo
 	if last >= monday.UnixMilli() {
 		return false, nil
 	}
-	if _, err := s.DB.ExecContext(ctx, `UPDATE scene_digests SET last_at = ? WHERE account_id = ?`, now.UnixMilli(), acct); err != nil {
-		return false, err
-	}
-	items, err := s.SceneAgenda(ctx, acct, now.Format("2006-01-02"), false)
+	w, err := s.Week(ctx, acct, now, last, false)
 	if err != nil {
 		return false, err
 	}
-	n := 0
-	for _, a := range items {
-		if a.Followed && !a.Host && a.SharedAt > last && !(a.Kind == "jam" && a.Series != nil && a.Series.Following) {
-			n++
-		}
+	res, err := s.DB.ExecContext(ctx, `UPDATE scene_digests SET last_at=? WHERE account_id=? AND last_at=?`, now.UnixMilli(), acct, last)
+	if err != nil {
+		return false, err
 	}
-	// The prikbord's saved searches add a line (what: how many matches).
-	matches := s.prikMatchesSince(ctx, acct, last)
-	// Nieuw van wie je volgt: up to five lines, owner and title (following.go).
-	lines, _ := s.followedSince(ctx, acct, last)
-	if n == 0 && matches == 0 && len(lines) == 0 {
+	if changed, _ := res.RowsAffected(); changed == 0 {
+		return false, nil
+	}
+	n, matches, lines := w.Upcoming, w.Matches, w.Lines
+	if n == 0 && matches == 0 && len(lines) == 0 && w.ActivePleinen == 0 && len(w.Events) == 0 {
 		return false, nil
 	}
 	what := ""

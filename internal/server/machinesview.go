@@ -411,7 +411,7 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 	if storage {
 		session = s.vault.session
 	}
-	return map[string]any{"video": video, "listener": listener, "listen": listen, "storage": storage, "storage_session": session, "summary": sum,
+	return map[string]any{"video": video, "listener": listener, "listen": listen, "storage": storage, "storage_session": session, "storage_encrypted": storage && s.vault.encrypted(), "summary": sum,
 		"machines": machines, "subjects": subjects, "attention": attention, "remote": remote}, nil
 }
 

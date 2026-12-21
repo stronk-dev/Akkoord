@@ -26,16 +26,17 @@ import { assignSong } from './prepare.ts';
 import { following, onPlayer, queueItems, queueState, type QItem } from './recplayer.ts';
 import { listenSongs } from './recordings.ts';
 import { transposeKey, fmtSteps } from '../song/chord.ts';
-import { parseSong } from '../song/parse.ts';
+import { parseTempo } from '../music/beat.ts';
+import { parseClock, parseSong } from '../song/parse.ts';
 import type { Grip } from '../song/resolve.ts';
 import { markPlayed, suggestFill, factsOfBody, today, type EventLike } from './played.ts';
 import { transitions } from './sethints.ts';
-import { layout as curveLayout, draw as curveDraw, legend as curveLegend, CURVE_CSS, type CurveItem } from './setcurve.ts';
+import { biggestChange, silhouette, nextDated, layout as curveLayout, draw as curveDraw, legend as curveLegend, CURVE_CSS, type CurveItem } from './setcurve.ts';
 import { installStaffCss, motion } from './staff.ts';
 import type { Candidate } from './sethints.ts';
 
 interface Item { bpm?:number; song?: number; version?: number; break?: boolean; transpose?: number; capo?: number; note?: string }
-interface SetDoc { id: number; name: string; rev: number; date: string; place: string; items: Item[]; updated_at: number }
+interface SetDoc { timing?: Record<number, {tempo?: string; duration?: string}>; id: number; name: string; rev: number; date: string; place: string; items: Item[]; updated_at: number }
 interface SongInfo { rev:number; id: number; title: string; artist: string; key: string; status: string; versions?: number }
 type VerName = { id: number; name: string; band: boolean; old?: number }
 interface SongDoc { title?: string; id: number; rev:number; body: string; sheet: { chords: Grip[] } | null }
@@ -124,7 +125,8 @@ function listenLine(it: Item) {
 let fillMin = 45, fillSugg: Candidate[] | null = null; // "vul aan tot N minuten"
 const hintHtml = (hs: string[]) => hs.length ? `<li class="lhint">${hs.map(h => `<span>${icon('warn')} ${esc(h)}</span>`).join('')}</li>` : '';
 
-const songOf = (id?: number) => songs.find(s => s.id === id);
+let songIndex = new Map<number, SongInfo>();
+const songOf = (id?: number) => id ? songIndex.get(id) : undefined;
 const STATUS: Record<string, string> = { suggestie: 'songs.stSuggestie', uitzoeken: 'songs.stUitzoeken', oefenen: 'songs.stOefenen', klaar: 'songs.stKlaar', nietmeer: 'songs.stNietmeer' };
 const statusLabel = (k: string) => STATUS[k] ? msg(STATUS[k]) : k;
 const fmtDate = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -132,9 +134,10 @@ const fmtDate = (d: string) => d ? new Date(d + 'T12:00').toLocaleDateString(loc
 // ---------- data ----------
 async function refresh() {
   if (!app.me) { sets = []; return }
-  const [r, s] = await Promise.all([api<SetDoc[]>('GET', '/api/setlists'), loadBandSongs(), loadLearnOwners()]);
+  const [r, s] = await Promise.all([api<SetDoc[]>('GET', navigator.onLine ? '/api/setlists?timing=1' : '/api/setlists'), loadBandSongs(), loadLearnOwners()]);
   if (r.ok) sets = r.j;
   songs = s as any;
+  songIndex = new Map(songs.map(song => [song.id, song]));
   vers.clear();
   for (const [id,doc] of docs) if (songOf(id)?.rev !== doc.rev) docs.delete(id);
 }
@@ -211,7 +214,7 @@ const titleOf = (it?: Item) => (it?.song ? songOf(it.song)?.title || msg('songs.
 // ---------- list ----------
 function drawList() {
   $('lList').innerHTML = app.me
-    ? (sets.length ? `<ul>${sets.map(s => `<li><button data-id="${s.id}" class="${cur?.id === s.id ? 'cur' : ''}"><b>${esc(s.name || msg('songs.untitled'))}${offBadge('set', s.id, true)}</b><span class="small">${esc([fmtDate(s.date), s.place, tn('setlist.songs', s.items.filter(i => i.song).length)].filter(Boolean).join(' · '))}</span></button></li>`).join('')}</ul>`
+    ? (sets.length ? `<ul>${sets.map(s => `<li><button data-id="${s.id}" class="${cur?.id === s.id ? 'cur' : ''}"><b>${esc(s.name || msg('songs.untitled'))}${offBadge('set', s.id, true)}</b><span class="small">${esc([fmtDate(s.date), s.place, tn('setlist.songs', s.items.filter(i => i.song).length)].filter(Boolean).join(' · '))}</span>${silhouette(curveItems(s, true))}</button></li>`).join('')}</ul>`
       : `<p class="small pad">${msg('setlist.empty')}</p>`)
     : `<p class="small pad">${msg('setlist.join')}</p>`;
   $('lNew').hidden = !app.me;
@@ -267,12 +270,15 @@ function compareTempos(c:SetDoc, other:SetDoc) {
 }
 /** Het verloop (J53-1): the set as a tempo map, replacing the duration strip. The set tempo wins over the
  *  song's; a song without one stays neutral. Each block links to the song, as the row's title does. */
-function curveItems(c: SetDoc): CurveItem[] {
+function curveItems(c: SetDoc, preview = false): CurveItem[] {
   return c.items.map((it, pos) => {
     if (it.break) return { pos, brk: true, note: it.note };
-    const s = songOf(it.song), f = it.song ? factsOf(it.version || it.song) : null;
+    const id = it.version || it.song, s = songOf(it.song);
+    const raw = id && preview ? c.timing?.[id] : undefined;
+    const f = id && !raw ? factsOf(id) : null;
     return { pos, song: it.song, title: s?.title || msg('songs.add'), key: s?.key ? (it.transpose ? transposeKey(s.key, it.transpose) : s.key) : '',
-      from: s?.key && it.transpose ? s.key : '', bpm: it.bpm ?? f?.tempo ?? null, sec: duration(it.song), status: s?.status, capo: it.capo ?? f?.capo ?? 0 };
+      from: s?.key && it.transpose ? s.key : '', bpm: it.bpm ?? f?.tempo ?? parseTempo(raw?.tempo),
+      sec: raw ? Math.round(parseClock(raw.duration ?? '') ?? 0) : f?.duration ?? 0, status: s?.status, capo: it.capo ?? f?.capo ?? 0 };
   });
 }
 /** The set whose curve was drawn last: the line draws itself once per set opened, not on every edit. */
@@ -287,15 +293,30 @@ function curveHtml(c: SetDoc, width?: number) {
 }
 /** Redraw the curve at its real width when the page width changed (rotation, a wider window). */
 function fitCurve() {
+  if (!cur && $('vSets').classList.contains('active')) { drawMain(); return }
   const box = document.getElementById('lCurve'), drawn = box?.querySelector<HTMLElement>('.verloop');
   if (!box || !drawn || !cur) return;
   const w = box.clientWidth;
   if (w && Math.abs(w - Number(drawn.dataset.w)) > Math.max(24, w * .06)) box.innerHTML = curveHtml(cur, w);
 }
+function nextPreview() {
+  const next = nextDated(sets, today());
+  if (!next || !app.me || !matchMedia('(min-width:1100px)').matches) return '';
+  const items = curveItems(next, true);
+  const c = curveLayout(items, Math.max($('lMain').clientWidth, 56 * items.length + 20));
+  const jump = biggestChange(items);
+  return `<section id="lNext" data-next="${next.id}">
+    <div class="small">${msg('setpreview.next')} · ${esc([fmtDate(next.date), next.place].filter(Boolean).join(' · '))}</div>
+    <h2>${esc(next.name || msg('songs.untitled'))}</h2>
+    ${c.blocks.length ? `<div class="vlwrap">${curveLegend(c)}${curveDraw(c, 'off', next.id)}</div>` : ''}
+    ${jump ? `<p>${esc(msg('setpreview.change', {song:jump.a, from:jump.from, to:jump.to}))}</p>` : ''}
+    <button class="pri" data-open-set>${msg('setpreview.open')} ${icon('right')}</button>
+  </section>`;
+}
 function drawMain() {
   const m = $('lMain');
   if (!cur) {
-    m.innerHTML = `<div class="lempty"><akkoord-mascot follow></akkoord-mascot><p>${app.me ? msg('setlist.choose') : msg('setlist.band')}</p></div>`;
+    m.innerHTML = nextPreview() + `<div class="lempty"><akkoord-mascot follow></akkoord-mascot><p>${app.me ? msg('setlist.choose') : msg('setlist.band')}</p></div>`;
     head();
     return;
   }
@@ -616,7 +637,16 @@ function bind() {
   });
   m.addEventListener('click', async e => {
     const t = e.target as HTMLElement, c = cur;
-    if (!c) return;
+    if (!c) {
+      const preview = t.closest<HTMLElement>('#lNext');
+      const target = t.closest<HTMLElement>('[data-pos],[data-open-set]');
+      if (!preview || !target || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      const id = Number(preview.dataset.next), pos = target.dataset.pos;
+      await openSet(id);
+      if (pos !== undefined) focusPosition(id, pos);
+      return;
+    }
     const add = t.closest<HTMLElement>('[data-add]');
     if (add) { addSong(+add.dataset.add!); return }
     const b = t.closest<HTMLElement>('[data-a]');
@@ -798,6 +828,13 @@ function bind() {
 export function setBusy(id?:number){
   return !!(dirty || saving || conflict || (id && load<SetDoc|null>(draftKey(id),null)));
 }
+function focusPosition(id: number, pos: string) {
+  if (cur?.id !== id || !/^\d+$/.test(pos)) return;
+  const row = document.querySelector<HTMLElement>(`#lItems li[data-i="${pos}"] a.t`);
+  row?.focus({ preventScroll: true });
+  row?.scrollIntoView({ block: 'center' });
+}
+
 export async function showSets(id: number | null, following?:()=>boolean) {
   // Agenda on a phone (U85): Komend, Maand and Setlijsten switch above the list.
   if (!document.querySelector('#vSets .slist .agseg')) $('lNew').insertAdjacentHTML('beforebegin', agendaTabs('sets'));
@@ -806,6 +843,7 @@ export async function showSets(id: number | null, following?:()=>boolean) {
   openRows.clear();
   if (id !== (cur?.id ?? null) || !cur) await openSet(id, false);
   else { await loadDocs(itemDocs(cur.items)); drawList(); drawMain() }
+  if (id && location.hash.startsWith('#set-')) focusPosition(id, location.hash.slice(5));
   if (id && cur?.id === id && new URLSearchParams(location.search).get('delen')==='1') {
     history.replaceState(null,'','/setlijsten/'+id);
     if (!optionsOpen) document.querySelector<HTMLElement>('#lMain [data-a=options]')?.click();
@@ -819,12 +857,13 @@ export function initSets() {
   addEventListener('resize', () => { clearTimeout(fitT); fitT = window.setTimeout(fitCurve, 150) });
   bind();
   onPlayer(e=>{if(e==='state'&&(listenPlan||linkCue))queueMicrotask(listenStep)});
-  on('me', () => { ++opening; clearTimeout(saveT); dirty = false; conflict = null; localRow=sharedRow=listenPlan=linkCue=undefined; cur = null; sets = []; docs.clear(); vers.clear(); drawList(); drawMain() });
+  on('me', () => { ++opening; clearTimeout(saveT); dirty = false; conflict = null; localRow=sharedRow=listenPlan=linkCue=undefined; cur = null; sets = []; songs = []; songIndex.clear(); docs.clear(); vers.clear(); drawList(); drawMain() });
   addEventListener('online', () => { if (dirty) void save() });
   addEventListener('beforeunload', e => { if (dirty && cur && !checkpoint(cur)) e.preventDefault() });
   const pull = async (changed?:Event|string) => {
     if (document.hidden || !app.me || !$('vSets').classList.contains('active')) return;
     await refresh(); drawList();
+    if (!cur) { drawMain(); return }
     if (cur && changed!=='setlists' && !dirty && !saving && !$('lMain').contains(document.activeElement)) { await loadDocs(itemDocs(cur.items)); drawMain() }
     if (dirty || saving || !cur) return;
     const r = await api<SetDoc>('GET', `/api/setlists/${cur.id}`);
