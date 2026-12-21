@@ -1,0 +1,13 @@
+[Couplet]
+Bas: voorspel
+G|-----|
+D|-----|
+A|-3---|
+E|---3-|
+Am
+Ik veeg de brug weer schoon
+Bas:
+G|-----|
+D|---5-|
+A|-----|
+E|-5---|

@@ -12,7 +12,7 @@ What bands see in the app is not listed here.
   `POST /api/scene/avonden` creates an evening. Changes, cancellation and calls use
   the organizer account. Existing event URLs, RSVPs and reports carry over.
 
-- Agenda links appointments and empty weeks from a rhythm strip. The optional `maat=1` planner query marks dates with a recording visible to the requesting member.
+- Agenda links appointments and empty weeks from a rhythm strip that puts the current week back in view on resize. The optional `maat=1` planner query marks dates with a recording visible to the requesting member.
 - Setlist listening and stage playback now use the same Meespelen transport. Manual turns prepare a paused source per occurrence and recheck recording access.
 
 - Migration 0156 adds `musician_cards.sample_own` for a retained private recording. `GET /api/me/recordings?library=1` combines account uploads and retained rounds, identified by `upload` and `id`. No files change location.
@@ -26,7 +26,9 @@ What bands see in the app is not listed here.
   on the gig before changing them, as a move invalidates crew assignments.
 - Migration `0158_person_roles` adds the main role and voice requirement to standing and date parts. Profile and band edits share usual roles. The planner accepts base slots to detect conflicting edits and records a notice and audit entry for changes to another member.
 - Migration 0159 allows an edited stage plan per gig. The plot, printout and optional briefing section follow the line-up and retain channel edits.
+- Named parts now carry string and tuning specifications, anchors and riff references. Repeated parts merge by occurrence. ChordPro preserves parts between lines of a section. No migration is needed.
 
+- Fix: a part lane ends at the first line that is not staff, drum, timing or grid notation (DESIGN §4). A chord line and lyric written right after a lane, without a blank line, are shared sung lines again on the sheet, Podium, print, the editor fold and in scat. The web parser and the scat renderer share `testdata/lanes/cases.json`. Stored songs need no migration.
 - Migration 0153 tracks a 480p playback copy in `media.low_copy`. Local and linked `mstream` workers can produce it, served at `v=z` with the same visibility and range support as the regular video.
 - Machines previews the space, copies, exceptions and rollback for a recording storage change. Keeping originals only on a linked machine requires a fresh preview and explicit backup confirmation.
 - Departure and band closure retain never-shared rounds and tray items in the owner's personal library. Account deletion removes these files. Closure now cleans up media files after the transaction commits.
