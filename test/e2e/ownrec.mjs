@@ -1,7 +1,7 @@
 // Browser test of recordings without a band (ownership step 5; DESIGN §9
 // *Without a band*, UX §8 *Opnames zonder band*):
-//   - Anna's private round loses its band context (as ownership step 6 will
-//     do when she leaves; here in the database). Ik → Overzicht shows the
+//   - Anna's private round loses its band context (simulated here while
+//     she is still a member, exercised on departure below and in lineup.mjs). Ik → Overzicht shows the
 //     tile *Opnames zonder band*; it opens /ik/opnames with the recording,
 //     a player that plays, and Naam / Downloaden / Verwijderen.
 //   - The band never sees it: not in Bas's list, not in Anna's own band list,
@@ -90,12 +90,10 @@ try {
   check(await A.ev(`return !document.getElementById('ovOwn')&&!document.querySelector('#ikSecs [data-tab="opnames"]')`), 'Ik → Overzicht: no tile and no list row when nothing is left');
 
   // ---- in no band at all ----
-  const fAcct = (await call(F, 'GET', '/api/me')).j.account;
+  const fr = await upload(F, 'Solo van Femke');
+  check(fr.done === 200, 'setup: Femke completes her own private round');
   const fid = (await call(F, 'GET', '/api/me')).j.id;
   check((await call(A, 'PUT', `/api/members/${fid}/tier`, { tier: 'aanhang' })).status < 300, 'setup: Femke is aanhang');
-  const fr = await upload(A, 'x'); // a file on disk to copy for Femke's row
-  check(fr.done === 200, 'setup: a second file');
-  sql(`UPDATE recordings SET workspace_id = NULL, owner_account = ${fAcct}, uploaded_by = NULL, name = 'Solo van Femke' WHERE id = ${fr.id}`);
   const left = await call(F, 'POST', '/api/band/leave');
   check(left.status === 200 && left.j?.bandless === true, 'Femke stops following her only band: in no band', left);
   for (const w of [390, 1440]) {

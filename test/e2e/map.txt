@@ -747,7 +747,7 @@ web/src/app/setlists.ts         followset
 web/src/app/draaiboek.ts        followset
 
 web/src/app/preview.ts           jam profile import lineup
-test/e2e/listenshots.mjs         jam profile import lineup photos recedit
+test/e2e/listenshots.mjs         jam profile import lineup photos recedit reach
 web/src/app/playback.ts          player playerfull tracksplay practice photos
 web/src/app/trialinvite.ts       prikbord invaller tiers
 test/e2e/songroles.mjs            SELF
@@ -1336,8 +1336,8 @@ internal/server/planner.go       phonebar
 internal/store/planner.go        phonebar
 # ---- recordings and media without a band (ownership step 5, U36) ----
 internal/db/migrations/0127_bandless_recordings.sql ownrec recordings photos datarights
-internal/store/ownrec.go         ownrec
-internal/server/ownrec.go        ownrec
+internal/store/ownrec.go         ownrec lineup bandclose datarights
+internal/server/ownrec.go        ownrec bandclose datarights
 internal/server/ownrec_test.go   NONE
 web/src/app/ikopnames.ts         ownrec
 test/e2e/ownrec.mjs              SELF
