@@ -74,6 +74,24 @@ try{
     check(await b.until(`return location.pathname.endsWith('/live/${id}')&&window.edges.some(e=>e.host==='playback.test'&&e.safe&&e.token)&&!document.querySelector('#vLive [data-count]')`,9000),w+' WHEP with short grant, no count');
     check(await fit(b,'#vLive .bc-stage'),w+' viewer fits');
     await shot(b,'watch',w);
+    if(w===1440){
+      // Check the usable areas, including overflow inside the player.
+      for(const [width,height] of [[1366,768],[1536,864],[1920,1080],[1440,900]]){
+        await b.size(width,height);
+        const box=await b.ev(`await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+          const stage=document.querySelector('#vLive .bc-stage'), q=s=>stage.querySelector(s);
+          const main=q('.bc-main'), screen=q('.bc-screen'), chat=q('.liveChat'), bar=q('[data-seek] input');
+          const video=screen.getBoundingClientRect(), panel=chat.getBoundingClientRect(), track=bar.getBoundingClientRect();
+          const hit=el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
+          return {fit:[stage,main,chat,q('[data-controls]')].every(e=>e.scrollWidth<=e.clientWidth+1),
+            monitor:Math.round(video.width/main.clientWidth*100),height:video.height,track:Math.round(track.width/main.clientWidth*100),
+            alongside:panel.left>=video.right&&panel.top<video.top&&panel.bottom>=track.bottom,
+            reachable:[bar,q('[data-play]'),q('[data-back]'),q('[data-clip]'),q('.liveChat input')].every(hit)}`);
+        check(box.fit&&box.monitor>=98&&box.height>=height*.48&&box.track>=96&&box.alongside&&box.reachable,
+          width+' viewer uses both columns with timeline, clip and composer in reach',box);
+        await shot(b,'workspace',width);
+      }
+    }
     await b.click('#vLive [data-unmute]');
     await b.click('#vLive [data-first]');
     check(await b.until(`return Number(window.edges.at(-1)?.offset)<=-175`),w+' start from the beginning');

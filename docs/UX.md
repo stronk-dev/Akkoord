@@ -9,7 +9,9 @@ audience and recording defaults. During the event an eligible band member
 can use *Live gaan* with a phone or encoder. Viewers open *Nu live* on
 the same appointment. A recorded stream offers *Vanaf het begin*, a
 timeline, and a return to the live edge. Signed-in viewers chat next to
-the video on a desktop or beneath it on a phone. A musician about to start
+the video on a desktop or beneath it on a phone. On a monitor the video
+uses the space above the controls. Seek across the player width and keep
+the conversation composer accessible without scrolling. A musician about to start
 a song can ask a viewer to post a message, then choose *Chat beheren →
 Moderatoren* to hand off moderation. Each message has a menu for reporting
 abuse. See [Live video](LIVE.md).
