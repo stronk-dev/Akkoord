@@ -901,7 +901,11 @@ try {
       if (j.none) { nones.push(j); console.log(`NONE ${j.id} (${who}${j.who ? ' ' + j.who : ''}, ${j.moment}): ${j.none}`) }
       else (LENIENT ? (ok, m, x) => console.log(`${ok ? 'ok  ' : 'BRK '} ${m}${ok ? '' : ' :: ' + x}`) : check)(!brk.length && !busy.length, `${j.id} (${who}, ${j.moment}): ${['start-390', 'start-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/')} taps${r['trigger-390'] ? ', from ' + j.trigger.kind + ' ' + ['trigger-390', 'trigger-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/') : ''}`, why);
     }
-    if (last) await browserSend('Target.disposeBrowserContext', { browserContextId: last.ctx });
+    if (last) {
+      await browserSend('Target.disposeBrowserContext', { browserContextId: last.ctx });
+      // Later phases can resume this persona from its original snapshot.
+      if (people[n] === last) delete people[n];
+    }
   };
   const queue = [...lanes];
   await Promise.all([0, 1].map(async () => { while (queue.length) await work(queue.shift()) }));

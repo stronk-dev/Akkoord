@@ -407,8 +407,11 @@ try {
   await a.type('#imRaw',extra);await a.click('#imShow');
   check(await b.ev("return stageQ.textContent.startsWith('2/4')"),'an instrumental preview stays private');
   await a.click('#imSave');
-  check(await b.until("return !stage.hidden&&stage.textContent.includes('Los zand')"),'explicit save and call reaches the phone');
+  // Wait for the shared breaks before choosing a return point. The initial
+  // cue can already show the title while its pagination is still in flight.
+  check(await b.until("return !stage.hidden&&stage.textContent.includes('Los zand')&&!!stage.dataset.chunks&&!!stage.querySelector('.ak-chunk')"),'explicit save and call reaches the phone with the shared breaks');
   await action(a,'Verder met 3');
+  check(await a.until("return stageQ.textContent.startsWith('3/4')&&stage.textContent.includes('Water')"),'the leader resumes at the planned break');
   check(await b.until("return stageQ.textContent.startsWith('3/4')&&stage.textContent.includes('Water')"),'next planned slot preserves breaks');
   await key(a,'ArrowRight');
   check(await b.until("return stageQ.textContent.startsWith('4/4')"),'pedal continues from the break');

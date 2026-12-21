@@ -953,6 +953,9 @@ export function initEditor(h: EditorHooks) {
       else if (ud && !e.shiftKey && nudgeHead(ud as 1 | -1)) e.preventDefault();
     }
   });
+  // Restoring focus at the previous range need not fire selectionchange.
+  ta.addEventListener('focus', () => requestAnimationFrame(caretMoved));
+  ta.addEventListener('selectionchange', caretMoved);
   document.addEventListener('selectionchange', () => { if (document.activeElement === ta) caretMoved() });
   ta.addEventListener('blur', () => setHot('caret', null));
   // Esc while dragging: nothing changes (the click that ends it does nothing either).

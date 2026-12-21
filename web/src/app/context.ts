@@ -2,7 +2,7 @@
 // handler gets first refusal. Never synthesize a click merely from arbitrary
 // row text, inspect hidden commands, or derive a URL from the current page.
 import { t as tr } from './i18n.ts';
-import { app, copy, onCtx, pagePath, toast, type CtxItem } from './core.ts';
+import { app, band, copy, onCtx, pagePath, toast, type CtxItem } from './core.ts';
 
 type Action = [selector: string, key: string, icon: string];
 const available = (b: HTMLElement) => b.isConnected && !b.matches(':disabled,[aria-disabled=true]') &&
@@ -78,7 +78,10 @@ const pressTargets = rows.map(([selector]) => selector).join(',') + ',' + rowLin
 function discoveryActions(row: Element, link?: HTMLAnchorElement | null) {
   const a = row.matches('a') ? row as HTMLAnchorElement : row.querySelector<HTMLAnchorElement>('.grow > a[href], :scope > span > a[href]');
   if (!a || (link && link !== a)) return null;
-  const href = a.getAttribute('href') || '';
+  // Focus and pointer events may already have scoped this tab's links.
+  const path = a.getAttribute('href') || '';
+  const mine = '/b/' + band();
+  const href = band() && path.startsWith(mine + '/') ? path.slice(mine.length) : path;
   if (/^\/live\/[1-9]\d*$/.test(href)) return contextLink(a, tr('live.look'), 'play');
   if (row.matches('.bc-next') && /^\/scene\/[1-9]\d*$/.test(href)) return contextLink(a, tr('context.event'), 'calendar');
   if (/^\/scene\/(bands|muzikanten)\/[1-9]\d*\/r\/[1-9]\d*$/.test(href)) return contextLink(a, tr('set.open'));
