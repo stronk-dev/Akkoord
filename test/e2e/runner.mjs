@@ -10,7 +10,7 @@
 //
 // Env: E2E_JOBS (lanes; default min(4, cpus/2); 1 = serial), PORT (server
 // base, default 18100), CDP_PORT (browser base, default 19100; lane k uses
-// PORT+16k and CDP_PORT+16k), E2E_TIMEOUT (seconds per script, default 600),
+// PORT+10k and CDP_PORT+10k), E2E_TIMEOUT (seconds per script, default 600),
 // E2E_ALLOW_FLAKY=1 (a script that fails and then passes alone does not fail
 // the run), CHROME (browser binary, as in cdp.mjs).
 import { catalogue, selection, partition, combine, changedJourneys } from './reach-plan.mjs';
@@ -61,7 +61,7 @@ const JOBS = {
   recordingdates: { est: 16,  setup: c => [c.newBand('Opnameband')] },
   walkthrough:    { est: 21, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   practice:       { est: 31,  setup: c => [c.newBand('Oefenband'), c.direct(1)] },
-  widescreen:     { est: 145, setup: c => [c.newBand('Breedband'), c.db] },
+  widescreen:     { est: 30,  setup: c => [c.newBand('Breedband')] },
   catchup:        { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   sessies:        { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   sessionpage:     { est:  9,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
@@ -149,7 +149,7 @@ const JOBS = {
   signedout:      { est: 25,  setup: c => [c.newBand('Wolven')] },
   // The landing page (J63): a band to seed a public gig, the admin CLI for Band aanvragen and the operator's name.
   landing:        { est: 30,  setup: c => [c.newBand('De Wolven'), c.bin, c.db] },
-  i18n:           { est: 60,  setup: c => [c.newBand('Talen'), c.direct(1), c.direct(1), c.direct(1), c.bin, c.db] },
+  i18n:           { est: 40,  setup: c => [c.newBand('Talen'), c.direct(1), c.direct(1), c.direct(1)] },
   jam:            { est: 30,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1), c.direct(2), c.bin, c.db] } },
   bemiddeling:    { est: 45,  setup: c => [c.newBand('De Kraaien'), c.newBand('Bluesbus'), c.newBand('Bemiddelband'), c.bin, c.db] },
   invaller:       { est: 40,  setup: c => { const w = c.newBand('De Wolven'), k = c.newBand('Koperkapel'), u = c.newBand('Uilen'), v = c.newBand('Vossen'); return [w, k, u, v, c.direct(4), c.bin, c.db] } },
@@ -169,7 +169,6 @@ const JOBS = {
   versions:       { est: 40,  setup: c => [c.newBand('Versieband')] },
   // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS §2.4–2.6).
   // The phone bar per tier and the chat landing (U50); the db sets the tiers.
-  sectiontabs:    { est: 22,  setup: c => [c.newBand('Wolven'), c.newBand('Koperkapel'), c.bin, c.db] },
   phonebar:       { est: 40,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.db] },
   targets:        { est: 60,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   thuis:          { est: 60,  setup: c => [c.newBand('Thuisband'), c.direct(1), c.direct(1), c.newBand('Buurband')] },
@@ -268,9 +267,7 @@ let seq = 0;
 async function runOne(name, lane, slot, tag = '') {
   const job = JOBS[name], id = `${name}${tag}`, dir = join(TMP, `${id}-${++seq}`);
   mkdirSync(join(dir, 'tmp'), { recursive: true });
-  // Ten rotating HTTP ports, plus the private machine listener at HTTP+3.
-  // Keep the last slots clear of the next lane's first HTTP servers.
-  const port = PORT + 16 * lane + slot, cdp = CDP + 16 * lane + slot;
+  const port = PORT + 10 * lane + slot, cdp = CDP + 10 * lane + slot;
   const host = job.host || '127.0.0.1', base = `http://${host}:${port}`, addr = `127.0.0.1:${port}`, db = join(dir, 'db');
   const log = createWriteStream(join(LOGS, `${id}.log`));
   const started = Date.now();
@@ -447,8 +444,7 @@ async function main() {
       const report = combine(requested, shards.map(n => JSON.parse(readFileSync(join(dest, n + '.json'), 'utf8'))));
       writeFileSync(join(dest, 'reach.json'), JSON.stringify(report, null, 1));
       for (const s of report.shards) console.log(`${s.name}: ${s.journeys} journeys, peak RSS ${s.peakMiB} MiB`);
-      for (const j of report.journeys) if (j.noPath) console.log(`noPath ${j.id} (${j.persona}, ${j.moment}): ${j.noPath}`);
-      console.log(`reach: ${report.journeys.length} journeys, ${report.pageErrors.length} page errors, ${report.journeys.filter(j => j.flaky).length} flaky, ${report.exclusions} runtime exclusions`);
+      console.log(`reach: ${report.journeys.length} journeys, ${report.pageErrors.length} page errors, ${report.journeys.filter(j => j.flaky).length} flaky`);
     } catch (e) {
       if (!failed.some(s => shards.includes(s))) throw e;
       console.error(e.message);

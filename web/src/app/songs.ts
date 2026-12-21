@@ -249,7 +249,7 @@ const bandKind = () => cur?.kind === 'band' && !!app.me;
 // ---------- measuring + pages ----------
 const MONO = 'ui-monospace,Menlo,Consolas,"Courier New",monospace';
 let CW = 0.6;
-import { initSongRoles, songRoles, showMyParts, onSongParts, songPartsReady, type SongPart } from './songroles.ts';
+import { initSongRoles, songRoles, showMyParts, onSongParts, type SongPart } from './songroles.ts';
 import { setSongParts, playing, sheetGrips, laneChoices } from './core.ts';
 /** The open song's Bezetting parts, and on stage each set song's (J57): the sheet plays my part. */
 let openParts: readonly SongPart[] | null = null;
@@ -1482,30 +1482,8 @@ function showSong(on: boolean) {
   songHead();
 }
 
-// The previous sheet stays on screen beside the library until the new
-// chart, personal settings and versions arrive together. Its menu still
-// targets the old song and its inspector would close as the load commits.
-// Keep the library usable, including choosing a different song meanwhile.
-function switchingSheet(busy: boolean) {
-  const panel = document.querySelector<HTMLElement>('#vSongs .song');
-  if (!panel) return;
-  panel.inert = busy;
-  if (busy) panel.setAttribute('aria-busy', 'true');
-  else panel.removeAttribute('aria-busy');
-}
-
 export async function openBand(id: number, push = true, v?: number, following?:()=>boolean) {
-  const seq = ++opening;
-  switchingSheet(push && !!cur);
-  try {
-    await loadSelectedSong(seq, id, push, v, following);
-  } finally {
-    if (seq === opening) switchingSheet(false);
-  }
-}
-
-async function loadSelectedSong(seq: number, id: number, push: boolean, v?: number, following?:()=>boolean) {
-  const who = owner();
+  const seq = ++opening, who = owner();
   prevPage = 0;
   if (!await flush() || seq !== opening || who !== owner()) return;
   const [r, my, vs] = await Promise.all([api<Doc>('GET', `/api/songs/${v || id}`), loadMine(id), loadVersions(id)]);
@@ -1546,7 +1524,7 @@ async function loadSelectedSong(seq: number, id: number, push: boolean, v?: numb
 function openLocal(lid: string, push = true) {
   const s = local.find(x => x.lid === lid);
   if (!s) return;
-  ++opening; switchingSheet(false);
+  ++opening;
   if (dirty && !checkpoint()) return;
   clearVersions();
   void save();
@@ -3990,10 +3968,6 @@ function bind() {
   initEditor({
     metadata: editData,
     parts: () => laneChoices(openParts),
-    partsReady: async () => {
-      const song = cur;
-      return await songPartsReady() && song === cur && $('vSongs').matches('.active.has-song');
-    },
     tabEdit: next => sheetEdit(next),
     tabGrip: (sym,sec) => resolve(sym,sec||null,sheet.chords,song).grip?.f ?? null,
     grip(sym, sec) {
@@ -4573,7 +4547,7 @@ function bind() {
   let identity = '';
   on('me', () => {
     if (identity && identity !== owner() && cur?.kind === 'band') {
-      ++opening; switchingSheet(false); clearTimeout(saveT); conflict = null; cur = null; sheet = { id: null, rev: 0, chords: [] };
+      ++opening; clearTimeout(saveT); conflict = null; cur = null; sheet = { id: null, rev: 0, chords: [] };
       document.querySelector<HTMLDialogElement>('#edData')?.close();
       document.querySelector<HTMLDialogElement>('#stageFix')?.close();
       fixedKey=''; previewCaret=null;
