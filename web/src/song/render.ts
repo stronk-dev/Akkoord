@@ -1,7 +1,8 @@
 // Fit -> HTML. Every block is absolutely positioned where layout.ts placed it,
 // so what prints is exactly what was measured.
 
-import { tokenize, bareToken, isBarMark } from './chord.ts';
+import { roleIcon } from '../app/roleicon.ts';
+import { tokenize, bareToken, isBarMark, rhythmMark, type RhythmMark } from './chord.ts';
 import { fmtClock, rowOf, headRow, sectionKants, kantsOn, type Song, type Section } from './parse.ts';
 import { spread, fillRuns, retext, sourceCol } from './anchor.ts';
 import { ROWS, noteRows, roomy, kantRows, KANT_SIZE, contentWidth, pageLeft, isFront, type Fit, type FitOptions, type Block } from './layout.ts';
@@ -12,7 +13,15 @@ import { staffGroups, staffRowHtml, STAFF_CSS, type StaffGroup } from './staff.t
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** A non-chord token on a chord line; a bar line ("|", "||", "|:") is marked so the sheet can move it. */
-const markHtml = (text: string, tok: number) => `<span class="ak-m${isBarMark(text) ? ' ak-bar' : ''}" data-t="${tok}">${esc(text)}</span>`;
+const direction: Record<RhythmMark, string> = {
+  HIT: 'Samen aanslaan', STOP: 'Samen stoppen', PUSH: 'Net vóór de tel inzetten',
+  'N.C.': 'Geen akkoord', TACET: 'Niet spelen', FERMATE: 'Aanhouden tot het teken',
+};
+function markHtml(text: string, tok: number) {
+  const cue = rhythmMark(text);
+  if (cue) return `<span class="ak-rhythm" data-rhythm="${cue}" data-t="${tok}" title="${direction[cue]}">${esc(text.toUpperCase())}</span>`;
+  return `<span class="ak-m${isBarMark(text) ? ' ak-bar' : ''}" data-t="${tok}">${esc(text)}</span>`;
+}
 
 /** Chord line with chord symbols wrapped for styling; spacing kept verbatim. */
 export function chordLineHtml(line: string, n: Notation = PLAIN): string {
@@ -58,11 +67,13 @@ function chordSliceHtml(line: string, n: Notation, slice: Slice | undefined, hea
  */
 export function pairHtml(chords: string, lyric: string, n: Notation = PLAIN, slice?:Slice, k = 1, cw = 0.6): { chords: string; lyric: string; offset?: number } {
   // Chords drawn k times the text size (cw: one char in em) sit in a box as wide as the room the spread kept (roomy).
-  const sp = spread(chords, lyric, roomy(t => retext(t, b => showChord(b, n)), k));
+  const sp = slice?.pair ?? spread(chords, lyric, roomy(t => retext(t, b => showChord(b, n)), k));
   const toks = tokenize(chords);
+  const lead = ' '.repeat(slice?.lead ?? 0);
   let c = '', w = slice?.start??0;
   for (const x of sp.chords) {
     if (slice && (x.col<slice.start || x.col>=slice.end)) continue;
+    if (slice?.pair && x.col === slice.wordsEnd && !isBarMark(x.text)) continue;
     c += ' '.repeat(Math.max(0, x.col - w)); w = x.col + x.text.length;
     if (x.chord) {
       const bare = bareToken(toks[x.tok].text), name = k === 1 ? x.text : x.text.trimEnd();
@@ -71,14 +82,14 @@ export function pairHtml(chords: string, lyric: string, n: Notation = PLAIN, sli
     } else c += markHtml(x.text, x.tok);
   }
   const offset = slice?.start ? sourceCol(sp.lyric, slice.start) : 0;
-  if (slice) sp.lyric = sp.lyric.slice(slice.start, slice.end);
-  let l = '', at = 0;
-  for (const [a, b, inside] of fillRuns(sp.lyric)) {
-    l += esc(sp.lyric.slice(at, a)) + `<span class="ak-f">${(inside ? '-' : ' ').repeat(b - a)}</span>`;
+  const words = slice ? sp.lyric.slice(slice.start, slice.wordsEnd ?? slice.end) : sp.lyric;
+  let l = lead, at = 0;
+  for (const [a, b, inside] of fillRuns(words)) {
+    l += esc(words.slice(at, a)) + `<span class="ak-f">${(inside ? '-' : ' ').repeat(b - a)}</span>`;
     at = b;
   }
-  l += esc(sp.lyric.slice(at));
-  return { chords: c, lyric: l, ...(offset ? { offset } : {}) };
+  l += esc(words.slice(at));
+  return { chords: c && lead + c, lyric: l, ...(offset ? { offset } : {}) };
 }
 
 const PENCIL = `<svg viewBox="0 0 24 24" style="width:.95em;height:.95em;vertical-align:-.12em;margin-right:.3em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg>`;
@@ -99,8 +110,8 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
   // A comment after the header ("[Refrein] fuzz aan"), quieter than the name.
   const remark = s.remark && first ? ` <span class="ak-rm">${esc(s.remark)}</span>` : '';
   const showParts = s.hiddenParts?.length && first ? ` <button type="button" class="ak-showparts" data-showparts="${hr??-1}" aria-label="Toon ${esc(s.hiddenParts.join(', '))} in ${esc(s.name)}">${esc(s.hiddenParts.join(', '))} verborgen</button>` : '';
-  let h = s.name ? `<div class="ak-sh"${hr !== undefined ? ` data-hr="${hr}"` : ''} style="height:${r(ROWS.header)};line-height:${r(ROWS.header)}">${esc(s.name)}${remark}${badge}${chip}${showParts}</div>` : showParts;
-  let y = s.name ? ROWS.header : 0;
+  let h = s.name || showParts ? `<div class="ak-sh"${hr !== undefined ? ` data-hr="${hr}"` : ''} style="height:${r(ROWS.header)};line-height:${r(ROWS.header)}">${esc(s.name)}${remark}${badge}${chip}${showParts}</div>` : showParts;
+  let y = s.name || showParts ? ROWS.header : 0;
   if (strip?.height) { h += `<div class="ak-sg" style="height:${strip.height.toFixed(2)}${unit}">${strip.html}</div>`; y += strip.height / row }
   // Drawn staves render system by system: with a wrapped staff, every piece
   // shows all its strings (and the chord line above) before the next piece.
@@ -114,12 +125,16 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
       // Every source line carries its row (data-r; a chord line over a lyric: data-ln) so the sheet can edit the text.
       const sr = l.kind !== 'pair' && l.kind !== 'blank' ? rowOf.get(l) : undefined, r0 = sr !== undefined && !slice?.start ? ` data-r="${sr}"` : '';
       const ln = (cls: string, html: string, rows = 1) => { y += rows; return `<div class="${cls}"${key}${r0} style="${scale}height:${r(rows)};line-height:${r(rows)}">${html}</div>` };
+      if (slice?.pair && l.kind === 'chords') {
+        h += ln('ak-cl', pairHtml(l.chords, '', n, slice, k, cw).chords, k);
+        return;
+      }
       if (g?.staff) {
         // Over a staff the chords keep the text size so they stay over their frets; the line keeps the k rows the layout counted.
         if (l.kind === 'chords') { h += ln(k === 1 ? 'ak-cl' : 'ak-cl ak-sc', chordSliceHtml(l.chords, n, slice, g.staff.head), k); return }
         if (l.kind === 'tab') {
           const ri = i - g.from - (g.chord !== undefined ? 1 : 0);
-          h += ln(g.staff.rows[ri].annot ? 'ak-tb ak-st ak-pm' : 'ak-tb ak-st', staffRowHtml(g.staff, ri, slice?.start ?? 0, slice?.end));
+          h += ln(g.staff.rows[ri].annot ? 'ak-tb ak-st ak-pm' : 'ak-tb ak-st', staffRowHtml(slice?.staff ?? g.staff, ri, slice?.start ?? 0, slice?.end, sr));
           return;
         }
       }
@@ -134,7 +149,13 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
         }
         case 'chords': h += ln('ak-cl', k === 1 ? chordLineHtml(l.chords, n) : pairHtml(l.chords, '', n, undefined, k, cw).chords, k); break;
         case 'lyric': h += ln('ak-ly', esc(l.lyric.slice(slice?.start,slice?.end))); break;
-        case 'label': h += ln('ak-lb', esc(l.text)); break;
+        case 'label': {
+          const lane = s.lanes?.find(p => p.row === sr);
+          if (!lane) { h += ln('ak-lb', esc(l.text)); break }
+          const hint = lane.remark ? `<span>${esc(lane.remark)}</span>` : '';
+          h += ln('ak-lb ak-part', `<b>${roleIcon(lane.part)}${esc(lane.part)}</b>${hint}`);
+          break;
+        }
         case 'note': h += `<div class="ak-nt"${key}${r0} style="min-height:${r(1)};line-height:${r(1)};height:${r(wrap(l.text))}">` + `<span>${PENCIL}${esc(l.text)}</span></div>`; y += wrap(l.text); break;
         case 'tab': h += ln('ak-tb', esc(l.text)); break;
         case 'blank': h += `<div style="height:${r(ROWS.blank)}"></div>`; y += ROWS.blank; break;
@@ -291,10 +312,17 @@ export const PAGE_CSS = `
 .ak-b>div{white-space:pre;overflow:hidden}
 .ak-showparts{max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;font-size:.75em;color:var(--accent-text);background:var(--bg);border:1px solid var(--line);border-radius:1em;padding:0 .6em;min-height:1.55em;line-height:1.5}
 .ak-sh{font-weight:700;color:#6b645c;font-family:Archivo,Inter,system-ui,sans-serif}
+.ak-rhythm{color:var(--ak-chord,#b63521);font-weight:800;text-decoration:underline;text-underline-offset:.12em}
+.ak-rhythm[data-rhythm=STOP],.ak-rhythm[data-rhythm=TACET]{outline:.08em solid currentColor;outline-offset:.04em;text-decoration:none}
+@media print{.ak-rhythm{color:black}}
 .ak-cl{color:var(--ak-chord,#e2462c)}.ak-c{font-weight:var(--ak-chord-w,700)}
 .ak-ck .ak-cl:not(.ak-sc) .ak-c{display:inline-block;vertical-align:top;font-size:calc(var(--ak-ck,1) * 1em);overflow:visible;white-space:pre}
 .ak-sg{display:flex;flex-wrap:wrap;align-content:flex-start;overflow:hidden}.ak-sg svg{display:block;height:auto}.ak-m{color:#6b645c;font-weight:400}
 .ak-lb{font-style:italic;color:#6b645c}
+.ak-part{display:flex;align-items:center;gap:.45em;font:normal 1em Archivo,Inter,system-ui,sans-serif;overflow:hidden}
+.ak-part b{display:inline-flex;align-items:center;gap:.27em;flex:none;border:1px solid currentColor;border-radius:1em;font-size:.73em;padding:0 .45em;line-height:1.28}
+.ak-part svg{width:1.08em;height:1.08em}
+.ak-part>span{font-size:.77em;overflow:hidden;text-overflow:ellipsis}
 .ak-dg{display:inline-block;cursor:pointer}
 .ak-page .ak-b .ak-nt,.ak-page .ak-b .ak-nt span{white-space:normal;overflow-wrap:anywhere}.ak-nt{overflow:hidden}.ak-nt span{display:block;width:fit-content;max-width:100%;line-height:inherit;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",cursive,sans-serif;font-size:.92em;color:#2f5fa7;background:#2f5fa714;border-radius:.3em;padding:0 .35em}
 .ak-tb{color:#6b645c}

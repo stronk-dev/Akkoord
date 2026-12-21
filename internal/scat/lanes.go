@@ -120,7 +120,7 @@ func laneLine(lines []string, tabs []int, header func(string) (string, bool), i 
 	if i+2 < len(lines) && tabs[i+2] == 1 && timingLine(l) && isChordLine(lines[i+1]) {
 		return true
 	}
-	if !isChordLine(l) {
+	if !isChordLine(l) || hasRhythm(l) {
 		return false
 	}
 	if i+1 < len(lines) && tabs[i+1] != 0 {

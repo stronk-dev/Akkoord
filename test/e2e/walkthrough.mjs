@@ -31,7 +31,7 @@ async function run() {
     await p.shot(`${shots}/walk-${name}.png`);
   }
   const nativeMenu = sel => p.ev(`return ${q(sel)}.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:80,clientY:120,button:2}))`);
-  async function menu(sel, mobile) {
+  async function menu(sel, mobile, action) {
     await focus(sel);
     if (mobile) {
       // Only a stationary primary contact may activate a long press.
@@ -45,7 +45,7 @@ async function run() {
       await visible('.pop.ctx');
       check(await p.ev(`const t=${q(sel)};t.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerType:'touch'}));return !t.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:1}))`),'release does not also activate the row');
     } else {
-      check(!await nativeMenu(sel),'right click opens the session actions');
+      check(!await nativeMenu(sel),`right click offers ${action}`);
       await visible('.pop.ctx');
       await key(p,'Escape');
       for (const type of ['rawKeyDown','keyUp']) await p.send('Input.dispatchKeyEvent',{type, key:'F10',code:'F10',windowsVirtualKeyCode:121,modifiers:8});
@@ -53,10 +53,11 @@ async function run() {
     await visible('.pop.ctx button:focus');
     const actions = await p.ev(`const menu=document.querySelector('.pop.ctx'),r=menu.getBoundingClientRect();
       return r.left>=0 && r.right<=innerWidth+1 && r.top>=0 && r.bottom<=innerHeight+1 && [...menu.querySelectorAll('button')].map(b=>b.textContent.trim())`);
-    check(actions && actions.includes('Bekijken'),'session menu fits and can open the night', actions);
-    await shot(mobile?'touch':'keyboard');
+    check(actions && actions.includes(action),`menu fits and offers ${action}`, actions);
+    const mode=mobile?'touch':'keyboard';
+    await shot(mode+'-'+action.toLowerCase().replace(/[^a-z]+/g,'-'));
     await key(p,'Escape');
-    check(await p.ev(`return !document.querySelector('.pop.ctx') && document.activeElement===${q(sel)}`),'Escape restores session focus');
+    check(await p.ev(`return !document.querySelector('.pop.ctx') && document.activeElement===${q(sel)}`),'Escape restores row focus');
   }
   for (const [width,height] of [[1440,900],[390,844]]) {
     await p.size(width,height);
@@ -73,7 +74,49 @@ async function run() {
     check(!/nog geen takes/i.test(await p.text(width===390 ? '#vRec .rnight>.objhead' : '#rnHead')),'shared chapters are not described as an empty session');
     check(await p.ev(`return location.pathname.endsWith('/opnames/sessie/${night}')`),'session opens the seeded rehearsal');
     await shot('night-'+width);
-    await p.go('/overleg/'+channel);
+    await p.go('/opnames');
+    const recordingSong=`#rList .rs-row[data-song="${song}"]`;
+    await menu(recordingSong, width===390, 'Takes bekijken');
+    check(!await nativeMenu(recordingSong), 'song recording row opens take actions');
+    await visible('.pop.ctx button:focus');
+    await enter();
+    await visible('#vRec .sr-t [data-rp]');
+    await menu('#vRec .sr-t [data-rp]', width===390, 'Meespelen');
+    // The full index has its own row menu. Never copy the preview into
+    // the popup. Keyboard and a stationary press must reach the same actions.
+    await p.go('/overleg/inbox');
+    const row=`#talkIndex a.tkix[href$="/overleg/${channel}"]`;
+    await menu(row, width===390, 'Gesprek openen');
+    check(await nativeMenu('#talkIndex input'), 'conversation search keeps native editing');
+    check(!await nativeMenu('#talkIndex'), 'unoccupied panel offers the shell shortcuts');
+    await visible('.pop.ctx');
+    check(await p.ev(`return /Zoeken in Akkoord/.test(document.querySelector('.pop.ctx').textContent)`), 'background actions include search');
+    await key(p,'Escape');
+    check(!await nativeMenu(row), 'All conversations opens a channel menu');
+    await visible('.pop.ctx [aria-haspopup=menu]');
+    check(await p.ev(`const m=document.querySelector('.pop.ctx').textContent, line=${q(row)}.querySelector('.tkixl')?.textContent;
+      return m.includes('Link kopiëren') && m.includes('nieuw tabblad') && m.includes('Meldingen van dit kanaal') && (!line || !m.includes(line))`),'channel menu preserves link actions without message text');
+    await p.click('.pop.ctx [aria-haspopup=menu]');
+    await visible('.pop.ctx [aria-current=true]');
+    check(await p.ev(`const m=document.querySelector('.pop.ctx [aria-current=true]'),r=m.getBoundingClientRect();
+      return r.left>=0 && r.right<=innerWidth+1 && r.top>=0 && r.bottom<=innerHeight+1 && m.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`),
+      'the current notification option is visible and receives pointer events at '+width);
+    await shot('inbox-alerts-'+width);
+    if(width===390) {
+      check(await p.ev(`const sheets=[...document.querySelectorAll('.pop.ctx.sheet')].filter(s=>s.offsetWidth);
+        return sheets.length===1 && !!sheets[0].querySelector('.ovBack[aria-label="Terug"]') && sheets[0].querySelectorAll('.ovClose').length===1`),
+        'only the notification level is visible with one close and one back button');
+      await p.click('.pop.ctx:not([hidden]) .ovBack');
+      check(await p.ev(`return document.activeElement.matches('.pop.ctx [aria-haspopup=menu]')`),'Back restores the channel action');
+      await enter();
+      await visible('.pop.ctx [aria-current=true]');
+    }
+    await key(p,'Escape');
+    check(await p.ev(`return document.activeElement.matches('.pop.ctx [aria-haspopup=menu]')`),'Escape from notification levels restores its trigger');
+    await key(p,'Home');
+    await enter();
+    await visible('#tConv .cvf textarea');
+    check(await p.ev(`return location.pathname.endsWith('/overleg/${channel}')`),'open leads to the chosen channel');
     const input='#tConv .cvf textarea';
     await focus(input);
     check(await nativeMenu(input),'composer keeps the native edit menu');
@@ -85,6 +128,9 @@ async function run() {
     await p.type(input,'');
     const msg='#tConv li[data-c] .cvbody';
     await visible(msg);
+    await p.ev(`const r=document.createRange(),s=getSelection();r.selectNodeContents(${q(msg)});s.removeAllRanges();s.addRange(r)`);
+    check(await nativeMenu(msg),'selected message text keeps native copying');
+    await p.ev(`getSelection().removeAllRanges()`);
     check(!await nativeMenu(msg),'message offers its own actions');
     await visible('.pop.ctx');
     await key(p,'Escape');
@@ -95,6 +141,11 @@ async function run() {
   const cell=`.pday[data-day="${day}"]`, answer=cell+' .pp[data-part=avond]';
   await visible(answer);
   check(await p.ev(`return [...document.querySelectorAll('.pday .pp')].every(b=>b.getBoundingClientRect().right<=b.parentElement.getBoundingClientRect().right+1 && (!b.querySelector('.cnt')||b.querySelector('.cnt').getBoundingClientRect().right<=b.getBoundingClientRect().right+1))`),'planner counts stay in their own day');
+  await focus(cell+' .dn');
+  check(!await nativeMenu(cell+' .dn'),'day number opens day actions');
+  await visible('.pop.ctx button:focus');
+  check(await p.ev(`return document.querySelector('.pop.ctx').textContent.includes('Dag openen')`),'day actions include opening the day');
+  await key(p,'Escape');
   await focus(answer);
   await shot('planner');
   check(!await nativeMenu(answer) && await p.until(`return ${q(answer)}.dataset.mine!=='kan'`),'planner keeps reverse answer on right click');
@@ -113,6 +164,7 @@ async function run() {
   const item='.ritem .jlinks';
   await visible(item);
   check(await nativeMenu('.ritem .rtitle a'),'rehearsal preserves native song link actions');
+  await menu(item+' [data-a=work]',false,'Op mijn werklijst');
   await shot('agenda');
   await focus(item+' [data-a=work]');
   await enter();
@@ -121,6 +173,7 @@ async function run() {
   const li=`#prWork li:has([data-wissel="${song}"])`;
   await visible(li+' [data-note]');
   check(await p.ev(`return document.querySelectorAll('${li}').length===2`),'rehearsal song and earlier section coexist on the work list');
+  await menu(li+' [data-note]',false,'Notitie bewerken');
   await focus(li+' [data-note]');
   await enter();
   if (!await p.until(`return !!document.querySelector('.prnote-in')?.getClientRects().length`, 3000))

@@ -1,0 +1,14 @@
+{
+  "kind": "tab",
+  "text": "G|-----|\nD|----|\nA|-3---|\nE|---3-|\n",
+  "parts": [],
+  "shared": [
+    "G|-----|",
+    "D|----|",
+    "A|-3---|",
+    "E|---3-|"
+  ],
+  "warnings": [
+    "Regels 1 tot 4 lezen niet als tab"
+  ]
+}

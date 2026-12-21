@@ -1,3 +1,4 @@
+import { editorTool } from './editor-ui.mjs';
 // Browser test of lyric/chord alignment (docs/ANCHORING.md §6): sheet drag
 // snaps to syllables (mouse on desktop, touch on iPad), the chord context
 // menu, the Uitlijnen mode (keyboard nudge by syllable and letter, chip drag,
@@ -200,9 +201,9 @@ try {
     check(await A.until(`return document.getElementById('src').value.split('\\n')[${r10}]==='Am       F'`), 'editor menu on a bar: remove it', await ln(r10));
     const hr = (await val()).split('\n').indexOf('[Refrein]');
     await right(at(hr, 3));
-    it = await ctxItems();
+    it = await A.until(`return document.querySelector('#secBar:not([hidden])')&&[...document.querySelectorAll('#secBar button')].map(b=>b.textContent)`);
     check(['Sectie een regel eerder laten beginnen', 'Sectie een regel later laten beginnen'].every(x => it?.some(i => i.startsWith(x))), 'editor menu on a header: start a line earlier / later', it);
-    await pick('Sectie een regel later');
+    await A.ev(`[...document.querySelectorAll('#secBar button')].find(b=>b.textContent.startsWith('Sectie een regel later')).click()`);
     check(await A.until(`return document.getElementById('src').value===${JSON.stringify(SEC_UP)}`), 'editor menu: the section starts a line later', await val());
     await right(at(9, 11));
     it = await ctxItems();
@@ -246,7 +247,7 @@ try {
 
     // Uitlijnen (opened from the editor): a bar chip moves like a bar, to the gap before a word.
     await caretAt(4, 0);
-    await A.ev(`document.getElementById('edAlign').click()`);
+    await editorTool(A,'Uitlijnen');
     await A.until(`return document.getElementById('alignDlg')?.open`);
     check(await A.ev(`return document.querySelectorAll('#alignDlg .alChip.bar').length===2`), 'Uitlijnen: bar lines are bar chips');
     await A.ev(`document.querySelector('#alignDlg .alChip[data-t="2"]').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:11}));document.getElementById('alignDlg').dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:11}))`);
@@ -409,7 +410,7 @@ try {
   await A.go(`/liedjes/${song.id}`);
   await A.until(`return document.querySelectorAll('#pages .ak-c[data-t]').length===12`);
   await A.ev(`document.getElementById('src').setSelectionRange(0,0)`);
-  await A.ev(`document.getElementById('edAlign').click()`);
+  await editorTool(A,'Uitlijnen');
   check(await A.until(`return document.getElementById('alignDlg')?.open && document.getElementById('alignDlg').getBoundingClientRect().width>=380`), 'phone: Uitlijnen opens full width from the editor toolbar');
   c0 = await chip(1); const s5 = await syl(5);
   await A.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: c0.x, y: c0.y, id: 2 }] });
@@ -426,10 +427,10 @@ try {
   await A.ev("if(document.getElementById('vSongs').dataset.edit!=='1')document.getElementById('pEdit').click()");
   await A.click('#textTab');
   check(await A.until("return document.getElementById('src').clientHeight>=180"), 'small phone: enough room to edit multiple lines',
-    await A.ev(`return ['src','textPane','toolDock','toolPal','toolOpt','edTools','sActions','pOptions','pLay','edMore','pages'].map(id=>{const e=document.getElementById(id);return id+':'+(e&&e.getClientRects().length?Math.round(e.getBoundingClientRect().height):0)}).concat([...document.querySelectorAll('header.top,nav.rail,.tooldock,.objhead,#secBar,.kantbar')].map(e=>(e.id||e.className).toString().slice(0,20)+':'+Math.round(e.getBoundingClientRect().height))).join(' ')`));
-  await A.click('#edMore');
-  check(await A.ev("return document.getElementById('edSec').offsetWidth>=90 && document.getElementById('edNote').offsetWidth>0"), 'small phone: section and note tools usable together');
-  await A.click('#edMore');
+    await A.ev(`return ['src','textPane','toolDock','toolPal','toolOpt','edTools','songButtons','pLayBar','pTabScreen','pLay','edMore','pages'].map(id=>{const e=document.getElementById(id);return id+':'+(e&&e.getClientRects().length?Math.round(e.getBoundingClientRect().height):0)}).concat([...document.querySelectorAll('header.top,nav.rail,.tooldock,.objhead,#secBar,.kantbar')].map(e=>(e.id||e.className).toString().slice(0,20)+':'+Math.round(e.getBoundingClientRect().height))).join(' ')`));
+  await A.click('#edAdd');
+  check(await A.until(`return [...document.querySelectorAll('.ctx [role=menuitem] .mi-l')].map(e=>e.firstChild.textContent).join('|')==='Sectie|Tab|Notitie|Veld'`),'small phone: the four insertions share one menu');
+  await A.click('.ctx .ovClose');
   await A.click('#gripTab');
   check(await A.until("const row=document.querySelector('#gm tbody tr'), head=document.querySelector('#gm th.sym'); return row && head.offsetHeight<55 && row.getBoundingClientRect().top<innerHeight-100"), 'small phone: grip column labels and first row visible together');
   await A.click('#pEditX');
@@ -519,6 +520,13 @@ try {
     check(await A.until(`return document.getElementById('src').value.split('\\n')[6]==='| Em |  C   | D |'`), 'bar drag on a chord-only line: one column left, C and D keep their columns', await row(6));
 
     // Section boundary: drag the [Refrein] header up one line; "| G | C |" joins Refrein.
+    if (await A.ev("return document.getElementById('vSongs').dataset.edit!=='1'")) {
+      const readHead=await el('#pages .ak-sh[data-hr="9"]');
+      await mouse('mouseMoved',readHead,0);
+      check(await A.ev(`const h=document.querySelector('#pages .ak-sh[data-hr="9"]');return getComputedStyle(h).cursor!=='ns-resize'`),'reading has no section drag handle');
+      await A.click('#pEdit');
+      await A.until("return document.getElementById('vSongs').dataset.edit==='1'");
+    }
     let hd = await el('#pages .ak-sh[data-hr="9"]');
     check(await A.until(`const h=document.querySelector('#pages .ak-sh[data-hr="9"]');return !!h && getComputedStyle(h).userSelect==='none'`), 'section header: not text-selectable (a drag handle)');
     await mouse('mouseMoved', hd, 0); await sleep(150);
@@ -553,14 +561,14 @@ try {
     check(await A.until(`return document.getElementById('src').value.split('\\n')[10]==='Am       F'`), 'menu on a bar: remove it', await row(10));
     hd = await el('#pages .ak-sh[data-hr="8"]');
     await mouse('mousePressed', hd, 2, 'right'); await mouse('mouseReleased', hd, 0, 'right');
-    const hItems = await A.until(`return document.querySelector('.ctx') && [...document.querySelectorAll('.ctx button')].map(b=>b.textContent)`);
+    const hItems = await A.until(`return document.querySelector('#secBar:not([hidden])') && [...document.querySelectorAll('#secBar button')].map(b=>b.textContent)`);
     check(['Sectie een regel eerder laten beginnen', 'Sectie een regel later laten beginnen'].every(x => hItems?.some(i => i.startsWith(x))), 'menu on a section header: start a line earlier / later', hItems);
-    await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Sectie een regel later')).click()`);
+    await A.ev(`[...document.querySelectorAll('#secBar button')].find(b=>b.textContent.startsWith('Sectie een regel later')).click()`);
     check(await A.until(`return document.getElementById('src').value.split('\\n')[9]==='[Refrein]'`), 'menu: the section starts a line later', await src());
     check(await saved2(), 'menu edits: saved');
 
-    // Touch (iPad): a long press picks the header up, then it drags; and a bar.
-    await A.size(1024, 1366);
+    // Landscape tablet with both the editor and sheet visible. A held header or bar can be dragged.
+    await A.size(1366, 1024);
     await A.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await sleep(400);
     hd = await el('#pages .ak-sh[data-hr="9"]');
@@ -671,7 +679,7 @@ try {
   await A.go('/liedjes/'+fixture.id);
   await A.until(`return document.getElementById('src').value.includes('Bij elke paal')`);
   await A.ev('document.getElementById("src").setSelectionRange(0,0)');
-  await A.click('#edAlign');
+  await editorTool(A,'Uitlijnen');
   await A.until(`return document.querySelectorAll('#alignDlg .alChip').length===3`);
   const fonts=[];
   for(const [w,h] of [[1920,1080],[1440,900],[1024,768],[820,1180],[390,844]]){

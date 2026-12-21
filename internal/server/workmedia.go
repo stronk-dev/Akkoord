@@ -66,13 +66,14 @@ func (s *server) claimMedia(w http.ResponseWriter, ctx context.Context, m store.
 		}
 		recipe["photo"] = true
 	case c.Kind == "mprep" && it.Kind == "video":
-		recipe["poster"] = !it.Poster
+		keep, _ := s.st.VideoCopies(ctx, it.ID)
+		recipe["poster"] = !it.Poster && keep
 		recipe["at"] = min(1, it.Duration/3)
 	case c.Kind == "mprep":
 		done() // a JPEG, PNG or WebP was made ready at upload
 		return
 	case c.Kind == "mstream":
-		main, low := streamTargets(it, c.Input.By)
+		main, low := s.streamTargets(ctx, it, c.Input.By)
 		recipe["low"] = low
 		recipe["lowOnly"] = !main
 		if !main && !low {
@@ -252,7 +253,7 @@ func (s *server) workMediaInstall(ctx context.Context, a *stemAttempt, m workMan
 	var remove, next string
 	switch {
 	case a.kind == "mstream":
-		main, low := streamTargets(it, a.claim.Input.By)
+		main, low := s.streamTargets(ctx, it, a.claim.Input.By)
 		take := func(path, name string, small bool) error {
 			if !isMP4(path) {
 				return errInvariant
@@ -331,7 +332,7 @@ func (s *server) workMediaInstall(ctx context.Context, a *stemAttempt, m workMan
 		if it.Stream == "" && playsAsIs(vm, it.Ext) {
 			it.Stream = "orig"
 		}
-		if it.Stream == "" || !it.LowCopy {
+		if main, low := s.streamTargets(ctx, it, a.claim.Input.By); main || low {
 			next = "mstream"
 		}
 	}

@@ -15,6 +15,7 @@
 // bar or header: ←/→ (bar) or ↑/↓ (header) nudge it, Delete removes a bar.
 // Sheet edits have their own undo (Ctrl/Cmd+Z, Ctrl+Y, and a button).
 
+import { bottomTool } from './bottom.ts';
 import { FILL, sourceCol, unfill } from '../song/anchor.ts';
 import { snapCol, syllables } from '../song/syllable.ts';
 import { tokenize } from '../song/chord.ts';
@@ -25,6 +26,7 @@ import { icon } from './icons.ts';
 export interface SheetDragHooks {
   /** Whether the text may be changed now (own text, not a transposed or old version, not drawing). */
   can(): boolean;
+  canHeader(): boolean;
   /** Move token `tok` of the chord line at source row `row` to lyric column `to`. */
   move(row: number, tok: number, to: number): void;
   /** The song text (source of truth). */
@@ -118,6 +120,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   undoBtn.innerHTML = `${icon('undo')} Ongedaan maken`;
   undoBtn.onclick = () => back();
   document.body.append(undoBtn);
+  bottomTool(undoBtn);
   const showUndo = () => {
     undoBtn.hidden = false;
     clearTimeout(undoT); undoT = window.setTimeout(() => { undoBtn.hidden = true }, 8000);
@@ -197,7 +200,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
     const t = e.target as HTMLElement;
     const chord = t.closest<HTMLElement>('.ak-cl[data-ln] .ak-c[data-t]'), bar = t.closest<HTMLElement>('.ak-bar[data-t]'), sec = t.closest<HTMLElement>('.ak-sh[data-hr]');
     if (!chord && !bar && !sec) return;
-    const ok = can();
+    const ok = can() && (!sec || h.canHeader());
     box.classList.toggle('ak-movable', ok);
     if (!ok) return;
     const mouse = e.pointerType === 'mouse';
@@ -288,7 +291,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   box.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' || !can()) return;
     const el = (e.target as HTMLElement).closest<HTMLElement>('.ak-bar[data-t],.ak-sh[data-hr]');
-    if (!el) return;
+    if (!el || (el.matches(".ak-sh") && !h.canHeader())) return;
     e.stopPropagation();
     reset();
     d = begin(e, el);
@@ -303,7 +306,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
   box.addEventListener('pointerdown', e => {
     if (e.button !== 0 || !can() || e.pointerType !== 'mouse' && !(e.target as HTMLElement).closest('.ak-c[data-t]')) return;
     const el = (e.target as HTMLElement).closest<HTMLElement>('.ak-cl[data-ln] .ak-c[data-t],.ak-bar[data-t],.ak-sh[data-hr]');
-    if (!el) return;
+    if (!el || (el.matches('.ak-sh') && !h.canHeader())) return;
     if (e.pointerType === 'mouse') e.preventDefault(); // no text selection while dragging
     reset();
     d = begin(e, el);
@@ -419,7 +422,7 @@ export function bindSheetDrag(box: HTMLElement, h: SheetDragHooks) {
       } else if (e.key === 'Escape') el.blur();
       return;
     }
-    if (el.matches('.ak-sh[data-hr]') && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    if (h.canHeader() && el.matches('.ak-sh[data-hr]') && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault();
       const m = moveBoundary(h.text(), +el.dataset.hr!, e.key === 'ArrowUp' ? -1 : 1);
       if (!m || !edit(m.text, headSel(m.row), true)) toast('Verder kan niet: een sectie houdt minstens één regel.', 2500);

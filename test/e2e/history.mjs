@@ -51,7 +51,9 @@ try {
   const gripsRev = r[2].id;
 
   // History: kinds are shown; compare the first grips revision with the current one.
-  await A.click('#sInfo'); await A.click('#inspB [data-a=hist]');
+  await A.click('#sInfo'); await A.click('.pop [data-a=versions]');
+  await A.until(`return !!document.querySelector('#inspB [data-va=history]')`);
+  await A.click('#inspB [data-va=history]');
   check(await A.until(`return document.querySelectorAll('#inspB [data-r]').length===4`), 'history lists four revisions');
   check(await A.ev(`return [...document.querySelectorAll('#inspB .hk')].map(e=>e.textContent).join(',')`) === 'Grepen,Tekst,Grepen,Tekst', 'history shows each revision kind');
   await A.click(`#inspB [data-r="${gripsRev}"]`);
@@ -71,7 +73,9 @@ try {
   // Terug leaves it as it was; try again.
   await A.click('#histNote [data-h=back]');
   check(await A.until(`return document.getElementById('histNote').hidden && document.getElementById('src').value===${JSON.stringify(CHANGED)}`), 'Terug: back to the current version');
-  await A.click('#sInfo'); await A.click('#inspB [data-a=hist]');
+  await A.click('#sInfo'); await A.click('.pop [data-a=versions]');
+  await A.until(`return !!document.querySelector('#inspB [data-va=history]')`);
+  await A.click('#inspB [data-va=history]');
   await A.until(`return !!document.querySelector('#inspB [data-r="${gripsRev}"]')`);
   await A.click(`#inspB [data-r="${gripsRev}"]`);
   await A.until(`return document.getElementById('src').readOnly`);

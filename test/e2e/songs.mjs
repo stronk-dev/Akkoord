@@ -17,10 +17,23 @@ const pickIn = (p, re) => p.ev(`const b=[...document.querySelectorAll('#inspB .g
 try {
   const A = await page(), B = await page(), C = await page();
   await A.join(INV1, 'Anna'); await B.join(INV2, 'Bas');
-  // Most sheet checks below are about paper pages (print preview).
-  for (const P of [A, B]) await P.ev(`localStorage.setItem('akkoord.songs.view', JSON.stringify({sheet:'paper'}))`);
+  const paperPreview = async () => {
+    if (await A.ev(`return document.getElementById('pLay').getAttribute('aria-expanded')!=='true'`)) await A.click('#pLay');
+    await A.click('#pTabPaper');
+    const visible = await A.until(`return document.querySelector('#pages:not(.screen) .pw:not([hidden]) .ak-page')?.checkVisibility() &&
+      document.getElementById('pLpPaper').checkVisibility() && pTabPaper.ariaSelected==='true'`);
+    check(visible, 'Opmaak → Papier opens the page preview', visible || await A.ev(`
+      const trace=[];
+      for(let el=pages;el;el=el.parentElement) trace.push([el.id||el.className,el.offsetWidth,getComputedStyle(el).display]);
+      return [location.pathname,innerWidth,pLpPaper.offsetWidth,pTabPaper.ariaSelected,trace];`));
+  };
 
+  // The empty library opens its template next to the list on desktop.
+  // At phone widths the same route shows only the list.
+  await A.size(1300, 900);
   await A.go('/liedjes');
+  await A.click('#pEdit');
+  check(await A.until(`return document.getElementById('src').checkVisibility()`), 'the blank song opens for editing');
   check((await srcVal(A)).startsWith('Title: Nieuw liedje'), 'empty band: editor holds a template');
   await setSrc(A, song);
   const list0 = await A.until(`const l=await (await fetch('/api/songs')).json();return l.length===1&&l[0].title==='Zomerregen'&&l`);
@@ -29,15 +42,20 @@ try {
   check(await A.ev(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`) === `/liedjes/${id}`, 'URL points at the song');
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body===${JSON.stringify(song.replace(/\r\n/g, '\n'))}`), 'autosave stored the exact text (LF)');
 
+  await A.click('#pEditX');
   // The autosave response can arrive before the first preview frame.
   await A.until(`return document.querySelectorAll('#pages .ak-c').length > 10`);
+  await paperPreview();
   const pages = await A.ev(`return document.querySelectorAll('#pages .ak-page').length`);
   const chords = await A.ev(`return document.querySelectorAll('#pages .ak-c').length`);
   check(pages === 1 && chords > 10, 'sheet: one A4 page with chords', { pages, chords });
   check(await A.ev(`return [...document.querySelectorAll('#pages .ak-sh')].map(e=>e.textContent).join('|')`) ===
     'Intro|Couplet 1|Refrein|Couplet 2|Refrein|Outro', 'sheet follows Order:');
 
+  await A.click('#pTabScreen');
   await A.ev(`document.getElementById('vSongs').dataset.strip==='1' || document.getElementById('pStrip').click()`);
+  await A.click('#pLay');
+  await A.until(`return !!document.querySelector('#pages.screen .ak-page')`);
   // Chord strip: every chord once, grips from the text's grip table, else a suggestion.
   const strip = await A.ev(`return [...document.querySelectorAll('#strip .sc')].map(b=>b.dataset.sym+':'+b.className.match(/src-(\\w+)/)[1])`);
   check(strip.join(' ') === 'Am7:text Dmaj7:text E7sus4:text C:library G/B:library F:library E:library', 'strip: chords with grip sources', strip);
@@ -102,7 +120,9 @@ try {
   check(body && body.includes('Tempo: 94'), 'mine-over saved my version');
 
   // History in the inspector; restore Bas's version.
-  await A.click('#sInfo'); await A.click('#inspB [data-a=hist]');
+  await A.click('#sInfo'); await A.click('.pop [data-a=versions]');
+  await A.until(`return !!document.querySelector('#inspB [data-va=history]')`);
+  await A.click('#inspB [data-va=history]');
   const revs = await A.until(`return document.querySelectorAll('#inspB [data-r]').length`);
   check(revs >= 3, 'history lists revisions', revs);
   await A.ev(`[...document.querySelectorAll('#inspB [data-r]')].find(b=>b.textContent.includes('Bas')).click()`);
@@ -210,10 +230,11 @@ try {
   await A.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`); await A.click('.ptabs [data-tab=text]');
   const long = song.replace(/^Order:.*\r?\n/m, '').replace(/\[Outro\][^]*$/, '') + Array.from({ length: 10 }, (_, i) => `[Extra]\nAm7    Dmaj7\nla la la la la ${i}\nC   G\nla la la\n`).join('\n');
   await setSrc(A, long); await sleep(400);
+  await paperPreview();
   check(/2 kolommen|2 pagina/.test(await A.text('#pInfo')), 'long song uses columns/pages', await A.text('#pInfo'));
   const ph = await A.until(`const pg=[...document.querySelectorAll('#pages .ak-page')];const on=pg.filter(p=>p.querySelector('svg.ak-ink path[data-id=phantom1]'));const own=pg.filter(p=>[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Extra'&&b.dataset.o==='9'));const ex=pg.filter(p=>[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Extra'));return on.length&&{pages:pg.length,on:on.map(p=>pg.indexOf(p)),own:own.map(p=>pg.indexOf(p)),extra:ex.map(p=>pg.indexOf(p))}`, 5000);
   check(ph && ph.on.length === 1 && ph.own.includes(ph.on[0]), 'ink: a mark on a repeated section is drawn once, on its own page', ph);
-  // Stage: swipe the page to turn it; a tap in the middle does nothing.
+  // Stage: swipe the page to turn it; a middle tap toggles the bar without turning the page.
   await A.click('#sStage'); await sleep(500);
   await A.size(900, 420); await sleep(400); // a small landscape stage: the song needs several pages
   const lay0 = await A.text('#stageLay');
@@ -229,6 +250,14 @@ try {
     check((await A.text('#stageP')).startsWith('2/'), 'stage: swipe turns the page', await A.text('#stageP'));
     await sm('mousePressed', W / 2, H / 2); await sm('mouseReleased', W / 2, H / 2); await sleep(300);
     check((await A.text('#stageP')).startsWith('2/'), 'stage: a tap in the middle does not turn');
+    check(await A.ev("return stageNav.classList.contains('dimmed')&&!stageX.checkVisibility({visibilityProperty:true})"), 'a middle tap hides controls');
+    const stageTap = async f => { await sm('mousePressed', W*f, H/2); await sm('mouseReleased', W*f, H/2); await sleep(350) };
+    await stageTap(.5);
+    check(await A.ev("return !stageNav.classList.contains('dimmed')"), 'a second middle tap restores them');
+    await stageTap(.30);
+    check((await A.text('#stageP')).startsWith('1/'), 'the full left third turns back');
+    await stageTap(.70);
+    check((await A.text('#stageP')).startsWith('2/'), 'the full right third turns forward');
     const dots = await A.ev(`const d=document.getElementById('stageDots');return {shown:!d.hidden,n:d.querySelectorAll('button').length,on:[...d.querySelectorAll('button')].findIndex(b=>b.classList.contains('on')),t:d.querySelector('span').textContent,pages:document.getElementById('stage').children.length}`);
     check(dots.shown && dots.n === dots.pages && dots.on === 1 && dots.t.startsWith('2 /'), 'stage: page dots show how many pages and which one', dots);
     const same = await A.ev(`window.__pg=document.querySelector('#stage .ak-page');return true`);
@@ -258,7 +287,7 @@ try {
       return page.isConnected && page.offsetWidth > 0`);
     check(settled, `stage carousel (${tag}): pages rendered for the new viewport`);
     let bumps = 0;
-    for (; bumps < 3 && !(await pg()); bumps++) { await A.ev(`document.querySelector('[data-ts="1"]').click()`); await sleep(400) }
+    for (; bumps < 3 && !((+(await pg()).split('/')[1]) > 1); bumps++) { await A.ev(`document.querySelector('[data-ts="1"]').click()`); await sleep(400) }
     const n = +(await pg()).split('/')[1] || 1;
     // The stage controls never overlap each other (or the dots) and stay on screen.
     const lay = await A.ev(`const nav=document.getElementById('stageNav');const els=[...nav.children].filter(e=>e.offsetParent&&e.getBoundingClientRect().width>0);
@@ -352,20 +381,21 @@ try {
   await A.ev(`delete document.fullscreenElement`);
   if (!(await A.ev(`return document.getElementById('stage').hidden`))) { await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`); await sleep(300) }
   // Papier: Pagina shows one whole page (arrows flip), Alles every page, Breedte scrolls.
+  await paperPreview();
   if (/2 pagina/.test(await A.text('#pInfo'))) {
-    await A.click('.pctl [data-pf=page]'); await sleep(300);
+    await A.click('#pFit [data-pf=page]'); await sleep(300);
     const vis = () => A.ev(`return [...document.querySelectorAll('#pages .pw')].filter(x=>!x.hidden).length`);
     check(await vis() === 1 && !!(await A.ev(`return document.querySelector('#pages .pnav')`)), 'papier: one page in view with arrows');
     await A.click('#pages .pnav [data-pg="1"]'); await sleep(300);
     check((await A.text('#pages .pnav span')).startsWith('2'), 'papier: arrow flips to page 2');
-    await A.click('.pctl [data-pf=all]'); await sleep(300);
+    await A.click('#pFit [data-pf=all]'); await sleep(300);
     check(await vis() === 2, 'papier: alles shows every page');
-    await A.click('.pctl [data-pf=page]'); await sleep(200);
+    await A.click('#pFit [data-pf=page]'); await sleep(200);
   }
   // Podium view: the stage layout for this screen, scaled into the pane.
-  if(await A.ev("return document.getElementById('pOptions').getAttribute('aria-expanded')==='false'")) await A.click('#pOptions');
-  check(await A.ev("return !!document.querySelector('.pctl [data-sv=screen]').offsetWidth"),'screen layout reachable from Bladopties');
-  await A.click('.pctl [data-sv=screen]'); await sleep(400);
+  if(await A.ev("return document.getElementById('pLay').getAttribute('aria-expanded')==='false'")) await A.click('#pLay');
+  check(await A.ev("return !!document.querySelector('#pTabScreen').offsetWidth"),'screen layout reachable from Opmaak');
+  await A.click('#pTabScreen'); await A.click('#pLay'); await sleep(400);
   check((await A.text('#pInfo')).startsWith('Scherm'), 'screen view in the sheet pane', await A.text('#pInfo'));
   await A.click('#sStage'); await sleep(400);
   const stageCols = await A.ev(`return document.querySelectorAll('#stage .ak-page:not([hidden]) .ak-b').length`);
@@ -376,7 +406,7 @@ try {
     '[Refrein]\n' + 'G   F\nZing nog eens mee\n'.repeat(3) + '[Solo]\n' + 'F G C\n'.repeat(7);
   await setSrc(A, cycles);
   await A.ev(`document.getElementById('pEditX').click();
-    if(document.getElementById('pOptions').getAttribute('aria-expanded')==='true')document.getElementById('pOptions').click()`);
+    if(document.getElementById('pLay').getAttribute('aria-expanded')==='true')document.getElementById('pLay').click()`);
   await A.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
   for (const [w,h] of [[1440,900],[1024,768],[390,844]]) {
     await A.size(w,h);
@@ -395,14 +425,14 @@ try {
         const r=b?.getBoundingClientRect(),q=t?.getBoundingClientRect();
         return !!r&&r.width>0&&Math.abs((r.top+r.bottom)/2-(q.top+q.bottom)/2)<14&&/Oefenen/.test(b.textContent)`), 'status chip in the song header at 390');
       await A.click('.view.active .objhead [data-objchip]');
-      check(await A.until(`return [...document.querySelectorAll('.pop.sheet [role=menuitem]')].some(b=>/Klaar/.test(b.textContent))`), 'one tap on the status chip opens the choice at 390');
-      await A.ev(`document.querySelector('.pop.sheet [role=menuitem]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+      check(await A.until(`return [...document.querySelectorAll('.pop.sheet [role=menuitemradio]')].some(b=>/Klaar/.test(b.textContent))`), 'one tap on the status chip opens the choice at 390');
+      await A.ev(`document.querySelector('.pop.sheet [role=menuitemradio]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     }
     if(process.env.E2E_SHOTS) await A.shot(`${process.env.E2E_SHOTS}/verse-${w}.png`);
   }
   await A.size(1300,900);
   await A.ev(`document.getElementById('pEdit').click();
-    if(document.getElementById('pOptions').getAttribute('aria-expanded')==='false')document.getElementById('pOptions').click()`);
+    if(document.getElementById('pLay').getAttribute('aria-expanded')==='false')document.getElementById('pLay').click()`);
   await setSrc(A,long); await sleep(400);
   const previewLayout = mode => A.ev(`const s=document.querySelector('#pLayout');s.value=${JSON.stringify(mode)};s.dispatchEvent(new Event('change'))`);
   await previewLayout('scroll');
@@ -411,8 +441,9 @@ try {
   check(await A.until(`return document.querySelectorAll('#stage.scroll .ak-page').length === 1`), 'stage shares the preview layout setting');
   await A.click('#stageX');
   await previewLayout('auto');
-  await A.click('.pctl [data-sv=paper]'); await sleep(400);
+  await A.click('#pTabPaper'); await sleep(400);
 
+  await A.click('#pLay');
   // Grips view: matrix of chords x sections; "=" picks a section-only grip, × resets it.
   await setSrc(A, 'Title: M\nStatus: Klaar\n[V]\nC      G\nla la la\n[R]\n> allemaal stil\nC\nlo lo\n'); await sleep(400);
   check(await A.until(`return [...document.querySelectorAll('#sList .stw[data-st=klaar]')].some(d=>d.textContent.trim()==='Klaar'&&d.querySelector('svg'))`), 'Status: line in the text sets the status, shown as icon and word in the list');
@@ -472,21 +503,17 @@ try {
   check(!!gsheet, 'matrix: one grip saved for every selected section', [gsym, gsheet]);
   await A.ev(`document.getElementById('inspX').click()`); await sleep(200);
   check(!(await A.ev(`return document.body.classList.contains('insp-dock')`)), 'matrix: closing the panel brings the sheet back');
-  // Link toevoegen: paste a YouTube Music link; it lands as a Link: line and shows in the header.
-  // U56: one row of actions (Podium, Meespelen, Bewerken … ⋯), then a row of facts; Afdrukken, Oefenen and Werklijst under ⋯.
-  const bar = await A.ev(`const r=id=>document.getElementById(id)?.getBoundingClientRect(), mid=b=>b?b.top+b.height/2:-1;
-    const acts=['sStage','pEdit','sInfo'].map(r), facts=['sTranspose','sRecBtn'].map(r);
-    return {acts:acts.map(mid), facts:facts.map(mid), hidden:['sPrint','sTrain','sPractice'].map(id=>document.getElementById(id)?.offsetWidth||0), key:document.getElementById('sKeyT').textContent}`);
-  check(Math.max(...bar.acts) - Math.min(...bar.acts) < 6 && Math.max(...bar.facts) - Math.min(...bar.facts) < 6 && bar.facts[0] > bar.acts[0] + 20 && bar.hidden.every(w => !w),
-    'song bar: one row of actions, then the facts; the rest under ⋯', bar);
+  // The title and status share one row, facts and actions the next.
+  const bar = await A.ev(`const r=id=>document.getElementById(id).getBoundingClientRect(), mid=b=>b.top+b.height/2;
+    const acts=['sStage','pEdit','pLay','sPrint','sTalk'].map(r), facts=['sTranspose','sRoles'].map(r);
+    return {acts:acts.map(mid), facts:facts.map(mid), title:mid(r('sInfo')), hidden:['sRecBtn','sTrain','sPractice'].map(id=>document.getElementById(id)?.offsetWidth||0)}`);
+  check(Math.max(...bar.acts) - Math.min(...bar.acts) < 6 && Math.max(...bar.facts) - Math.min(...bar.facts) < 6 && bar.facts[0] > bar.title + 20 && bar.hidden.every(w => !w),
+    'song bar: labelled actions below the title, secondary actions in the menu', bar);
   await A.click('#sInfo');
-  // U77: Liedacties has the row menu's groups minus what the song bar owns (status chip, Podium, Bewerken, Bronnen, Bezetting).
-  const insp = await A.until(`const g=[...document.querySelectorAll('#inspB [data-group]')];return g.length&&{groups:g.map(x=>x.dataset.group).join(),acts:[...document.querySelectorAll('#inspB [data-a]')].map(b=>b.dataset.a)}`);
-  check(insp && /^play,(prepare,practise|practise,prepare),share,manage$/.test(insp.groups) && ['print', 'train', 'practice', 'setlist', 'merge', 'del'].every(a => insp.acts.includes(a)) && !['sources', 'stage', 'edit'].some(a => insp.acts.includes(a)),
-    'Liedacties: grouped by the loop, Spelen first, Afdrukken, Grepen oefenen and Werklijst inside, nothing the song bar has', insp);
-  await A.ev(`document.getElementById('inspX').click()`);
-  // Header Bronnen: Koppelen's YouTube slot, paste.
-  await A.click('#sRecBtn');
+  const menu = await A.ev(`return {groups:[...document.querySelectorAll('.pop .ctxh')].map(e=>e.textContent).join(','), acts:[...document.querySelectorAll('.pop [data-a]')].map(b=>b.dataset.a)}`);
+  check(menu.groups==='Spelen,Voorbereiden,Oefenen,Samen,Versies,Delen' && ['sources','practice','setlist','versions','merge','del'].every(a => menu.acts.includes(a)) && !['talk','print','stage','edit','along'].some(a => menu.acts.includes(a)) && menu.acts.length===new Set(menu.acts).size,
+    'Liedacties groups each action once and leaves out the visible row', menu);
+  await A.click('.pop [data-a=sources]');
   await A.until(`return !!document.querySelector('#inspB .bron[data-slot=youtube] [data-act=search]')`);
   await A.click('#inspB .bron[data-slot=youtube] [data-act=search]');
   await A.until(`return !!document.querySelector('#inspB [data-paste] input')`);
@@ -494,21 +521,22 @@ try {
   await A.ev(`document.querySelector('#inspB [data-paste]').requestSubmit()`);
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Link: https://music.youtube.com/watch?v=dQw4w9WgXcQ')`), 'link added through the header');
   // The card saves through the open song; the header redraws once the save returns.
-  check(await A.until(`return document.getElementById('sLinks').textContent.includes('YouTube Music')`), 'header shows YouTube Music', await A.text('#sLinks'));
-  check(await A.until(`return /▸/.test(document.querySelector('#sLinks a[data-inapp]')?.textContent||'')`), 'header chip: YouTube Music ▸ (plays here, embedded)');
+  check(await A.until(`return document.getElementById('sourceLinks').textContent.includes('YouTube Music')`), 'Bronnen shows YouTube Music', await A.text('#sourceLinks'));
+  check(await A.until(`return /▸/.test(document.querySelector('#sourceLinks a[data-inapp]')?.textContent||'')`), 'source chip: YouTube Music ▸ (plays here, embedded)');
   // With embeds switched off in Instellingen, the link opens outside Akkoord (embed.mjs covers the embedded player).
   await A.go('/ik/instellingen');
   await A.until(`return document.querySelector('[data-set=embeds][data-v=false]')`);
   await A.click('[data-set=embeds][data-v=false]');
   await A.go('/liedjes/' + id);
-  await A.until(`return document.querySelector('#sLinks a[data-inapp]')`);
+  await A.until(`return document.querySelector('#sourceLinks a[data-inapp]')`);
   await A.ev(`window.open=(...args)=>{window.link=args}`);
-  await A.click('#sLinks a[data-inapp]');
+  await A.click('#sInfo'); await A.click('.pop [data-a=sources]');
+  await A.click('#sourceLinks a[data-inapp]');
   check(await A.until(`return window.link?.[0]?.includes('dQw4w9WgXcQ') && !document.querySelector('#dkMedia iframe') && !!document.querySelector('#dkMedia a[target="_blank"]')`), 'link opens outside Akkoord with a manual clock and reopen link');
   await A.ev(`document.querySelector('#recNow.np-along [data-a=close]')?.click()`); await sleep(200);
   await A.go('/ik/instellingen'); await A.until(`return document.querySelector('[data-set=embeds][data-v=true]')`);
   await A.click('[data-set=embeds][data-v=true]');
-  await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sLinks a[data-inapp]')`);
+  await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sourceLinks a[data-inapp]')`);
   // U77: a second song for the row menu: status set in one tap from the list, without leaving the open song.
   const other = await A.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:'Title: Rijtjeshuis\\n\\n[Couplet]\\nC   G\\nla la la'})})).json()).id`);
   await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sList [data-song-menu="${other}"]')`);
@@ -541,7 +569,7 @@ try {
   check(await A.until(`return document.activeElement?.closest('.pop.ctx')&&document.activeElement.textContent.startsWith('Grepen oefenen')`), 'drummer: Meer opens them in place, focus on Grepen oefenen');
   await A.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200);
   await A.ev(`await fetch('/api/planner/roles',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({roles:[]})});await fetch('/api/songs/${other}',{method:'DELETE',headers:{'X-Akkoord':'1'}})`);
-  await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sLinks a[data-inapp]')`);
+  await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sourceLinks a[data-inapp]')`);
   // Right click on a song in the list: "Op setlijst…" appends it to a setlist.
   const ctxSet = await A.ev(`return (await (await fetch('/api/setlists',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Ctx set',items:[]})})).json()).id`);
   const rcp = await A.ev(`const b=document.querySelector('#sList [data-k="b${id}"]').getBoundingClientRect();return {x:b.left+20,y:b.top+10}`);
@@ -565,7 +593,7 @@ try {
   await A.click('#sStage'); await sleep(300);
   await A.click('#stageUp'); await sleep(100);
   check(await A.ev(`return [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent).join(' ')`) === 'Eb Bb' && (await A.text('#stageT')) === '+½', 'stage: view-only transpose', await A.ev(`return [[...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent), document.getElementById('stageT').textContent]`));
-  await A.click('#stageLay'); await A.click('#stageLay'); await sleep(200);
+  await A.click('#stageLay'); await sleep(200);
   check(await A.ev(`return document.getElementById('stage').classList.contains('scroll')`), 'stage: scroll layout');
   await A.click('#stageLay'); await sleep(100);
   await A.click('#stagePlay');
@@ -620,7 +648,7 @@ try {
     // Scrolling: the sheet glides along with the section that plays.
     await A.size(1024, 768); await A.go('/liedjes/' + run); await A.until(`return document.getElementById('src').value.includes('Meeloper')`);
     await A.click('#sStage'); await A.until(`return !document.getElementById('stage').hidden`);
-    await A.click('#stageLay'); await A.click('#stageLay'); await sleep(200);
+    await A.click('#stageLay'); await sleep(200);
     check(await A.ev(`return document.getElementById('stage').classList.contains('scroll')`), 'bladeren: scroll layout');
     await A.ev(`document.getElementById('stagePlay').click()`);
     for (let k = 0; k < 8; k++) await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}))`);
@@ -749,7 +777,7 @@ try {
   await A.click('#pfForm button[type=submit]');
   check(await A.until(`const l=await (await fetch('/api/played')).json();return l.length===1&&l[0].items[0].transpose===2&&l[0].setlist_name==='Café de Zon'`), 'played: saved as a snapshot');
   await A.go('/liedjes/' + id);
-  await A.click('#sInfo');
+  await A.click('#sInfo'); await A.click('.pop [data-a=played]');
   check(await A.until(`return document.querySelector('#inspB [data-played]')?.textContent.includes('1× gespeeld')`), 'played: song panel shows 1× gespeeld',
     await A.ev(`return document.querySelector('#inspB [data-played]')?.textContent`));
   await A.go('/band/statistiek');
@@ -762,16 +790,17 @@ try {
   const cpId = await A.until(`const m=/^\\/liedjes\\/(\\d+)$/.exec(location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''));return m&&+m[1]!==${id}&&document.getElementById('src').value.startsWith('Title: Nieuw liedje')&&+m[1]`);
   check(!!cpId, 'song create: Leeg liedblad opens a new song sheet');
   await A.ev(`const t=document.getElementById('src'),d=new DataTransfer();d.setData('text/plain',${JSON.stringify(cho)});
-    t.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));
-    t.value=${JSON.stringify(cho)};t.dispatchEvent(new Event('input'))`);
+    const paste=new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true});
+    t.dispatchEvent(paste); return paste.defaultPrevented`);
+  check(await A.ev(`return document.getElementById('src').value.startsWith('Title: Nieuw liedje')`), 'chordpro: no text changes before acceptance');
   check(await A.until(`return !document.getElementById('cpOffer')?.hidden`), 'chordpro: paste offers to convert');
   await A.click('#cpOffer [data-cp=yes]');
   check(await A.until(`const v=document.getElementById('src').value;return v.startsWith('Title: Fietsbel')&&v.includes('[Refrein]')&&!v.includes('{')`), 'chordpro: converted to Akkoord text', await srcVal(A));
   check(await A.until(`return (await (await fetch('/api/songs/${cpId}')).json()).title==='Fietsbel'`), 'chordpro: converted song saved');
-  await A.click('#sInfo');
+  await A.click('#sInfo'); await A.click('.pop [data-a=chordpro]');
   const choOut = await A.ev(`const o=URL.createObjectURL;let b;URL.createObjectURL=x=>{b=x;return o(x)};document.querySelector('#inspB [data-a=cpOut]').click();URL.createObjectURL=o;return b&&await b.text()`);
   check(typeof choOut === 'string' && choOut.startsWith('{title: Fietsbel}') && choOut.includes('{start_of_chorus: Refrein}'), 'chordpro: download as .cho', choOut);
-  await A.click('#inspB [data-a=del]'); await A.click('#inspB [data-a=del]');
+  await A.click('#inspX'); await A.click('#sInfo'); await A.click('.pop [data-a=del]'); await A.click('#inspB [data-a=del]');
   await A.until(`return (await (await fetch('/api/songs')).json()).length===1`);
   // Presence detail (16 Dec): Bas sees which song Anna has open, that she
   // edits it (and the editor says so), only "Opnames" for her private
@@ -813,7 +842,7 @@ try {
   await A.go(`/liedjes/${id}`);
   await setSrc(A, 'Title: Geheimpje\nKey: Am\nNotes: fluistertoon\n\n[Couplet]\nAm          F\nZonnebloemen dansen traag\n> stilletjes\nC       G\nboven het kanaal\n');
   await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Zonnebloemen')`);
-  await A.click('#sInfo'); await A.click('#inspB [data-a=scat]');
+  await A.click('#sInfo'); await A.click('.pop [data-a=scat]'); await A.click('#inspB [data-a=scat]');
   const scatPath = await A.until(`return document.getElementById('scatLink')?.getAttribute('href')`);
   check(/^\/s\/[\w-]+$/.test(scatPath || ''), 'scat: "Delen zonder tekst" makes a link', scatPath);
   const D = await page();
@@ -832,7 +861,7 @@ try {
 
   // Delete (two clicks) from the "meer" panel.
   await A.go(`/liedjes/${id}`);
-  await A.click('#sInfo'); await A.click('#inspB [data-a=del]'); await A.click('#inspB [data-a=del]');
+  await A.click('#sInfo'); await A.click('.pop [data-a=del]'); await A.click('#inspB [data-a=del]');
   check(await A.until(`return (await (await fetch('/api/songs')).json()).length===0`), 'delete removes it from the band list', await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), !!document.querySelector('#inspB [data-a=del]'), document.getElementById('inspT').textContent, (await (await fetch('/api/songs')).json()).length]`));
   finish();
 } catch (e) {
