@@ -117,6 +117,32 @@ func TestSongRoles(t *testing.T) {
 	}
 }
 
+func TestSongRolesFarewell(t *testing.T) {
+	for choice, label := range map[string]string{"keep": "Vera", "oud-lid": "Oud-lid"} {
+		t.Run(choice, func(t *testing.T) {
+			ts, st := setup(t)
+			ws, _ := st.CreateWorkspace(t.Context(), "Trio")
+			a, b := joined(t, ts, st, ws, "Vera"), joined(t, ts, st, ws, "Pim")
+			song, _ := mkSong(t, a, "Title: Avondlicht\n\n[Vers]\nC\n")
+			root := "/api/songroles/" + itoa(song)
+			var before, after store.SongRoles
+			want(t, a.do("GET", root, nil, &before), 200)
+			part := store.SongPart{Label: "Tweede stem", Instrument: "zang", State: "assigned", Players: []store.SongPlayer{{ID: meID(a)}}}
+			want(t, a.do("PUT", root, store.RoleEdit{Base: before.Base, Part: &part}, nil), 200)
+			bands := map[string]any{itoa(ws): map[string]string{"name": choice}}
+			want(t, a.do("POST", "/api/account/delete", map[string]any{"confirm": "verwijderen", "bands": bands}, nil), 200)
+			want(t, b.do("GET", root, nil, &after), 200)
+			if len(after.Parts) != 1 || after.Parts[0].State != "open" || !after.Parts[0].Review || len(after.Parts[0].Players) != 0 || len(after.Members) != 1 || len(after.History) != 1 {
+				t.Fatal(after)
+			}
+			h := after.History[0]
+			if h.Author != 0 || h.AuthorName != label || h.After == nil || len(h.After.Players) != 1 || h.After.Players[0].ID != 0 || h.After.Players[0].FormerName != label {
+				t.Fatal(h, h.After)
+			}
+		})
+	}
+}
+
 func TestSongRolesArrangements(t *testing.T) {
 	ts, st := setup(t)
 	ws, _ := st.CreateWorkspace(t.Context(), "Trio")
