@@ -125,7 +125,7 @@ func TestArchivePersonalStaysHidden(t *testing.T) {
 		t.Fatalf("missing private home %+v", library)
 	}
 	item := library.Items[0]
-	if item.Src["o"] == "" || item.Src["s"] != "" {
+	if !item.SourceEncoder || item.Src["o"] == "" || item.Src["s"] != "" {
 		t.Fatal("chapter should only be downloadable")
 	}
 	want(t, f.visitor.do("GET", item.Src["o"], nil, nil), 404)
