@@ -1,4 +1,4 @@
-import { t as uiText } from './i18n.ts';
+import { locale, t as uiText } from './i18n.ts';
 import { formDialog, api, app, esc, owner, may } from './core.ts';
 import { avatar } from './avatar.ts';
 import { roleIcon } from './roleicon.ts';
@@ -6,7 +6,7 @@ import { icon } from './icons.ts';
 import { byChoice, decisionLabel, type Thread } from './threads.ts';
 import { songRolesPath, type SongPart, type SongRoles } from './songroles.ts';
 
-const date=(at:number)=>esc(new Date(at).toLocaleString('nl-NL',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}));
+const date=(at:number)=>esc(new Date(at).toLocaleString(locale(),{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}));
 const person=(id:number,name:string,offer=false)=>`<span class="tkPerson">${avatar({id,name},24)}<span>${esc(name)}${offer?' · aanbod':''}</span></span>`;
 function partLine(p:SongPart,names:Record<number,string>) {
   const players=p.players.map(a=>person(a.id,names[a.id]||'Oud-lid',a.offer)).join('');

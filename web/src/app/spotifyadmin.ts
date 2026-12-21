@@ -1,4 +1,4 @@
-import { t as uiText } from './i18n.ts';
+import { locale, t as uiText } from './i18n.ts';
 // Beheer → Inrichten → Spotify → Spotify koppelen per lid (DESIGN §7.0c): the
 // switch, the number of seats Spotify allows and who uses one (name and
 // dates only: never tokens, Spotify ids or anyone's playlists).
@@ -9,7 +9,7 @@ interface Slot {id:number;name:string;email:string}
 interface Linked {name:string;linked_at:number;expires_at:number;ended_at?:number}
 interface Cfg {rev:number;on:boolean;seats:number;ready:boolean;used:number;redirect:string;linked:Linked[]}
 type Admin=<T=any>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
-const day=(t:number)=>new Date(t*1000).toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:'numeric'});
+const day=(t:number)=>new Date(t*1000).toLocaleDateString(locale(),{day:'numeric',month:'short',year:'numeric'});
 
 export async function spotifyAdmin(box:HTMLElement,adm:Admin,saved:(r:ApiRes,ok?:string)=>boolean){
   const r=await adm<Cfg>('GET','/api/admin/spotify');

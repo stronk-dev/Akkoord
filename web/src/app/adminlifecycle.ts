@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Beheer → Inrichten → Server overdragen of stoppen, and the nudge on Overzicht
 // (DESIGN §6.4; server/shutdown.go). Two things an operator rarely needs:
 // giving the server to someone else, and stopping it properly. Every step
@@ -28,7 +28,7 @@ export const lifecycleCSS = `
 #admShutdownState{font-weight:600}
 `;
 
-export const longDay = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+export const longDay = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** What the plan means now, in one sentence. */
 export function shutdownState(sd: Shutdown) {

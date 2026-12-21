@@ -1,5 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // Musicians invite musicians (DESIGN §6.4, internal/server/accountinvites.go).
 //
 // Ik → Uitnodigen (/ik/uitnodigen): "Ken je een muzikant die er nog niet
@@ -26,8 +26,8 @@ interface Open { ref: string; note?: string; created: number; expires: number }
 interface Invitee { name: string; since: number; probation?: number; gone?: boolean }
 interface Mine { quota: number; free: number; open: Open[]; invitees: Invitee[]; invited_by?: string; paused?: boolean; probation?: number; frozen?: boolean; no_home?: boolean }
 
-const day = (s: number) => new Date(s * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
-const dayLong = (s: number) => new Date(s * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' });
+const day = (s: number) => new Date(s * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
+const dayLong = (s: number) => new Date(s * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
 
 const CSS = `
 #ikInvite .ivslots{display:flex;gap:6px;align-items:center;flex-wrap:wrap}

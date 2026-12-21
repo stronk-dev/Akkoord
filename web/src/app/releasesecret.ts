@@ -1,4 +1,4 @@
-import { t as uiText } from './i18n.ts';
+import { locale, t as uiText } from './i18n.ts';
 import { t as pubText } from './i18n.ts';
 // Only a successful creation returns the bearer URL. Reopening the share
 // sheet lets the owner revoke links without ever fetching that URL again.
@@ -15,7 +15,7 @@ export async function previewLinks(box: HTMLElement, x: Release) {
   if (!box.isConnected) return;
   if (!r.ok) { box.textContent = uiText('uiOpnames.geheimeLinksLadenLuktNu'); return }
   const { caps, links, reason } = r.j;
-  const date = (s: number) => new Date(s*1000).toLocaleString('nl-NL', { dateStyle:'short', timeStyle:'short' });
+  const date = (s: number) => new Date(s*1000).toLocaleString(locale(), { dateStyle:'short', timeStyle:'short' });
   box.innerHTML = `<h3>${uiText('uiOpnames.priveLatenLuisteren')}</h3>
     ${reason ? `<p class="small">${esc(reason)}</p>` : `<p class="small">${pubText('publish.secret')}</p>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">

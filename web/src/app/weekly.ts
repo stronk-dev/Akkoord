@@ -1,4 +1,4 @@
-import { t as uiText } from './i18n.ts';
+import { locale, t as uiText } from './i18n.ts';
 import { t as pubText } from './i18n.ts';
 // One account schedule for on-screen, push and mail notifications, and
 // one weekly overview. Address consent stays with the verified address.
@@ -136,7 +136,7 @@ export async function showWeek(box: HTMLElement) {
     ...(w.lines ?? []).map(l => `${esc(l.owner)} · ${esc(l.title)}`),
   ].filter(Boolean);
   const html = [
-    w.events?.length ? `<h3><a href="/ik/agenda">${uiText('uiAgenda.dezeWeekMetJeBand')}</a></h3>${list(w.events.map(e => [esc(e.band), esc(new Date(e.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' })), esc(e.kind), esc(e.start)].filter(Boolean).join(' · ')))}` : '',
+    w.events?.length ? `<h3><a href="/ik/agenda">${uiText('uiAgenda.dezeWeekMetJeBand')}</a></h3>${list(w.events.map(e => [esc(e.band), esc(new Date(e.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })), esc(e.kind), esc(e.start)].filter(Boolean).join(' · ')))}` : '',
     scene.length ? `<h3><a href="/scene">${uiText('rail.scene')}</a></h3>${list(scene)}` : '',
     ...(w.pleinen ?? []).map(p => `<h3><a href="/scene/plein/${p.id}">${esc(p.title)}</a></h3>${list(p.lines.map(l => `${esc(l.by)} · ${esc(l.text)}`))}`),
   ].join('');

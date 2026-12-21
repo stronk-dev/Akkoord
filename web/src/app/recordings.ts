@@ -212,7 +212,7 @@ export function clock(s: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
 }
 const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) =>
-  d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', o) : '';
+  d ? new Date(d + 'T12:00').toLocaleDateString(locale(), o) : '';
 export const fmtBytes = (n: number) => n >= 1 << 30 ? (n / (1 << 30)).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' GB' : Math.max(1, Math.round(n / (1 << 20))) + ' MB';
 const isoDay = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
 // Match validDay in the planner API. Native date inputs can emit a change
@@ -1449,7 +1449,7 @@ async function releaseTake(c: Rec) {
 function refHtml(r: Rec) {
   if (!r.take) return '';
   const x = refs.find(y => y.recording === r.id && y.song === takeSong(r));
-  return x ? `<p class="small rref">${icon('flag')} ${uiText('uiOpnames.deReferentieVanDeBand3')} ${esc(songTitle(x.song) || uiText('uiLiedjes.ditLiedje'))}${uiText('uiOpnames.gekozenDoor')} ${esc(x.set_by_name || 'iemand')} ${uiText('uiLiedjes.op')} ${esc(new Date(x.set_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }))}.</p>` : '';
+  return x ? `<p class="small rref">${icon('flag')} ${uiText('uiOpnames.deReferentieVanDeBand3')} ${esc(songTitle(x.song) || uiText('uiLiedjes.ditLiedje'))}${uiText('uiOpnames.gekozenDoor')} ${esc(x.set_by_name || 'iemand')} ${uiText('uiLiedjes.op')} ${esc(new Date(x.set_at).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }))}.</p>` : '';
 }
 /** Old links to a publish batch (/opnames/sessie/{batch}): its night's page, that publisher's group highlighted. */
 export async function openBatch(id: number) {
@@ -2861,7 +2861,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
       const vs = h.chapter ? by.get(takeKey(h)) ?? [] : [], me = vs.some(v => v.member === app.me?.id);
       const isL = P.playing()?.id === h.r.id && !!lp && Math.abs(lp.start - h.c.start) < 0.01;
       const g = group(h), title = grouped && g !== last ? (g === 'ref'
-        ? `<li class="sr-g rrefh">${icon('flag')} <b>${uiText('learn.reference')}</b><span>${uiText('uiOpnames.gekozenDoor2')} ${esc(ref!.set_by_name || 'iemand')}, ${esc(new Date(ref!.set_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }))}</span></li>`
+        ? `<li class="sr-g rrefh">${icon('flag')} <b>${uiText('learn.reference')}</b><span>${uiText('uiOpnames.gekozenDoor2')} ${esc(ref!.set_by_name || 'iemand')}, ${esc(new Date(ref!.set_at).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }))}</span></li>`
         : g === 'ranked' ? `<li class="sr-g">${icon('check')} <b>${uiText('uiOpnames.bestBeoordeeld')}</b></li>`
         : g === 'fav' ? `<li class="sr-g">${icon('star')} <b>${uiText('uiOpnames.favorieten')}</b></li>` : `<li class="sr-g">${icon('calendar')} <b>${uiText('uiOpnames.nieuwsteEerst')}</b></li>`) : '';
       last = g;

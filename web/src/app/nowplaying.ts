@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 import { t as pubText } from './i18n.ts';
 import { partsSlot } from './recparts.ts';
@@ -80,7 +80,7 @@ const phone = matchMedia('(max-width:700px)');
 export const nowOpen = () => open;
 
 // ---------- the context, in words ----------
-const dayText = (d: string) => { const x = new Date(d + 'T12:00'); return isNaN(+x) ? d : x.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) };
+const dayText = (d: string) => { const x = new Date(d + 'T12:00'); return isNaN(+x) ? d : x.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }) };
 const chTitle = (r: P.PRec, i: number) => r.chapters[i]?.title || `${uiText('uiLiedjes.nummer')} ${i + 1}`;
 const recName = (r: P.PRec) => r.name || (r.day ? `${uiText('firstcard.recording')} ${dayText(r.day)}` : uiText('firstcard.recording'));
 

@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { dateFormatter, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // The band's evenings (GET /api/sessions): Agenda → Geweest, the past half of
 // the agenda (band leader's decision of 20 Dec 2026, after the K27 journeys);
 // Vandaag's Afronden reminder; and the dialog that logs an evening the planner
@@ -31,7 +31,7 @@ interface Row {
 }
 interface Page { next: Row[]; past: Row[]; more:boolean }
 
-const when = new Intl.DateTimeFormat('nl-NL',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+const when = dateFormatter({weekday:'short',day:'numeric',month:'short',year:'numeric'});
 const date = (day:string) => when.format(new Date(day+'T12:00'));
 // Afronden is one list, on the evening's page (K47, Erna; K27 step 2).
 const path = (key:string, section:string) => '/opnames/sessie/'+encodeURIComponent(key)+'?deel='+section;
@@ -98,7 +98,7 @@ function line(r:Row, upcoming=false) {
   return !r.event&&!upcoming&&app.me?.band_status?.state!=='readonly'
     ? `<div class="snLoose">${a}<button class="sm lidonly" data-link-night="${esc(r.key)}">${icon('calendar')} ${uiText('context.newEvent')}</button></div>` : a;
 }
-const monthName=new Intl.DateTimeFormat('nl-NL',{month:'long',year:'numeric'});
+const monthName=dateFormatter({month:'long',year:'numeric'});
 /** The past as a timeline: a month heading whenever the month changes. */
 function timeline(rows:Row[]) {
   let month='';

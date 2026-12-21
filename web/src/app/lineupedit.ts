@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // Band and date share one editor. The wire format remains a list of parts,
 // so moving someone for one evening never rewrites their profile.
 import { t as labelText } from './i18n.ts';
@@ -227,7 +227,7 @@ function peopleHtml(p: PlanLite, today:string, lid:boolean){
     const gaps=resolved.filter(s=>s.state==='open');
     const waiting=new Set(resolved.filter(s=>s.state==='wacht'||s.state==='misschien').map(s=>s.member));
     const verdict=complete?uiText('agenda.complete'):gaps.length?'Mist '+gaps.map(s=>s.role||p.members.find(m=>m.id===s.member)?.name||'speler').join(', '):`${uiText('uiAgenda.wachtOp')} `+waiting.size;
-    return `<a class="lnbar ${complete?'lnok':gaps.length?'lnopen':''}" href="${afspraakPath(event.id)}"><span>${new Date(event.day+'T12:00').toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})}</span><b>${esc(verdict)}</b></a>`;
+    return `<a class="lnbar ${complete?'lnok':gaps.length?'lnopen':''}" href="${afspraakPath(event.id)}"><span>${new Date(event.day+'T12:00').toLocaleDateString(locale(),{weekday:'short',day:'numeric',month:'short'})}</span><b>${esc(verdict)}</b></a>`;
   }).join('');
   return `<div class="lnpeople">${people}</div><div class="lndates">${dates}</div>`;
 }

@@ -1,4 +1,4 @@
-import { t as uiText } from './i18n.ts';
+import { locale, t as uiText } from './i18n.ts';
 // Song versions (DESIGN §4b): one song, several named versions, each with
 // its own text, grips and history. One is the Bandversie: what the song's
 // id reads (setlists, Podium and Meespelen from a setlist, share links). The
@@ -34,7 +34,7 @@ export const liveVersions = () => (vl?.versions ?? []).filter(v => !v.old);
 const oldVersions = () => (vl?.versions ?? []).filter(v => v.old);
 const nameOf = (id: number) => vl?.versions.find(v => v.id === id)?.name ?? '';
 const bandName = () => vl?.versions.find(v => v.band)?.name ?? uiText('setlist.versionGig');
-const when = (t: number) => new Date(t * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+const when = (t: number) => new Date(t * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** The version on screen (null: the song has no versions). */
 export function shownVersion(): Version | null {

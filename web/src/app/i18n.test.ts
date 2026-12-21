@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { negotiate, format, pseudo, lookup, pluralKey, useLanguage, t, tn, uiAttribute, uiTable, loadLanguage, LANGS, MACHINE, type Dict, type Lang } from './i18n.ts';
+import { dateFormatter, negotiate, format, pseudo, lookup, pluralKey, useLanguage, t, tn, uiAttribute, uiTable, loadLanguage, LANGS, MACHINE, type Dict, type Lang } from './i18n.ts';
 
 const root = new URL('../../i18n/', import.meta.url);
 const cat = (l: string): Dict => JSON.parse(readFileSync(new URL(l + '.json', root), 'utf8'));
@@ -444,6 +444,17 @@ test('recording and upload counters track the chosen language and number', () =>
           assert.ok(label.includes(String(n)) && label !== key && !label.includes('{'), language + ' ' + key);
         }
       }
+    }
+  } finally { useLanguage('nl', null) }
+});
+
+test('dates created before sign-in follow the selected language without a reload', () => {
+  const month = dateFormatter({ month: 'long' });
+  const date = new Date(2026, 9, 20, 12);
+  try {
+    for (const language of LANGS) {
+      useLanguage(language, cat(language));
+      assert.equal(month.format(date), { nl: 'oktober', en: 'October', de: 'Oktober', fr: 'octobre' }[language]);
     }
   } finally { useLanguage('nl', null) }
 });

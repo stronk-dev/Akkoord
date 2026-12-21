@@ -1,7 +1,8 @@
+import { dateFormatter } from './i18n.ts';
 // Each result page owns at most this many players or thumbnails. Search
 // always covers the entire private index, including the other file type.
 const pageSize = 12;
-const dayFmt = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+const dayFmt = dateFormatter({ day: 'numeric', month: 'long', year: 'numeric' });
 export const day = (d: string) => d ? dayFmt.format(new Date(d + 'T12:00')) : '';
 
 interface Entry { name: string; day: string }

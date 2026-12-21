@@ -1,4 +1,4 @@
-import { localizeLabel, t as uiText } from './i18n.ts';
+import { locale, localizeLabel, t as uiText } from './i18n.ts';
 // Ik: everything personal, a rail item of its own (at the bottom, apart from
 // the band's work; on a phone under Meer). One page with tabs and routes:
 //   /ik                 Overzicht      (ikoverzicht.ts: you as a person, no task list)
@@ -141,7 +141,7 @@ async function loadAgendaSum() {
   const r = await api<Commitment[]>('GET', `/api/me/agenda?from=${iso(d)}&to=${iso(to)}`, undefined, true);
   if (!r.ok || app.me?.id !== me.id) return;
   const next = r.j.filter(e => e.state !== 'geschrapt').sort((a, b) => a.day.localeCompare(b.day) || (a.start ?? '').localeCompare(b.start ?? ''))[0];
-  const day = next && new Date(next.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+  const day = next && new Date(next.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
   agendaSum = { who: me.id, at: Date.now(), text: next ? t('ik.secNext', { when: [day, next.band].filter(Boolean).join(' · ') }) : t('agenda.nothing') };
   const list = document.getElementById('ikSecs');
   if (list) setSums(list, { agenda: agendaSum.text });

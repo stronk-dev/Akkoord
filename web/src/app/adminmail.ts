@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Beheer → Server → E-mail (DESIGN §10.15): the operator's own mail server
 // (SMTP relay), a test mail, and the uses members can then switch on. The
 // password is write-only: the page only knows whether one is set.
@@ -71,7 +71,7 @@ export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: Api
   let s = r.j;
   // A redraw of the tab (live admin events) keeps the last test's answer.
   const draw = (result = last && last.at === s.test_at ? last.html : '') => {
-    const day = s.test_at ? new Date(s.test_at * 1000).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    const day = s.test_at ? new Date(s.test_at * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
     const relay = s.env
       ? `<p class="small">${icon('lock')} <b>${uiText('uiBeheer.ingesteldOpDeServer')}</b> (-smtp): ${esc(s.host)}:${s.port} · ${esc(MODES.find(m => m[0] === s.mode)?.[1] ?? s.mode)} · afzender ${esc(s.from)}${uiText('uiBeheer.wijzigenDoeJeDaar')}</p>`
       : `<form id="admMailRelay"><div class="mailgrid">

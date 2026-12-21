@@ -1,5 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 import { t as tx } from './i18n.ts';
 // "Nog eens spelen?" (DESIGN §7.0.3, UX §4n): the quiet card on a
 // jam's page the day after, for the people who played, and the "Speelde al
@@ -57,7 +57,7 @@ export function playedHint(on: boolean | undefined) {
   return `<span class="smhint" title="${esc(tx('firstguide.playAgain'))}">${icon('note')}${tx('firstguide.played')}</span>`;
 }
 
-const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
 
 function row(p: SamenPerson, open: boolean, jam: number) {
   const av = `<span class="av" aria-hidden="true" style="--s:36px;--av:${avatarColor(-2000 - p.member)}">${esc(initials(p.name))}</span>`;

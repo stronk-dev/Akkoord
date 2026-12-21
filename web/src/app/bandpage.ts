@@ -1,5 +1,5 @@
 import { saveProblem } from './serverproblem.ts';
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 import {mountChannelLive} from './scenelive.ts';
 // The band page (DESIGN §6.6), edited in the page itself: Band → Bandpagina
 // shows the page as visitors see it, block by block, with a pencil per block
@@ -66,7 +66,7 @@ export const factChips = (items: string[], id = '') => items.length ? `<p class=
 /** A gig's date block: weekday, day, month. */
 function dateTile(day: string) {
   const d = new Date(day + 'T12:00');
-  const wd = d.toLocaleDateString('nl-NL', { weekday: 'short' }), mon = d.toLocaleDateString('nl-NL', { month: 'short' }).replace('.', '');
+  const wd = d.toLocaleDateString(locale(), { weekday: 'short' }), mon = d.toLocaleDateString(locale(), { month: 'short' }).replace('.', '');
   return `<time datetime="${esc(day)}"><small>${esc(wd)}</small><b>${d.getDate()}</b><small>${esc(mon)}</small></time>`;
 }
 
@@ -93,7 +93,7 @@ let view: 'bands' | 'public' | '' = '';
 /** The block whose fields are open in place: the hero (logo, photo, bio, region, genres) or the links. */
 let editing: '' | 'hero' | 'links' = '';
 
-const day = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+const day = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 const lid = () => may('beheer');
 
 /** The band's region, genres and links as one line of HTML (the band header). */

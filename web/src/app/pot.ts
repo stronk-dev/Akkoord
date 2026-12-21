@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Pot (/band/pot): the band's money as a ledger (DESIGN §10.6). Income per
 // gig split among who played (minus that gig's costs first), costs (room,
 // gear, studio, driving), balances per member and "verrekend" (a settlement
@@ -56,7 +56,7 @@ let who = 0;
 
 const lid = () => may('beheer');
 const name = (id: number) => id === 0 ? uiText('uiBand.dePot') : pot?.names[String(id)] ?? (id < 0 ? uiText('uiLiedjes.iemandAnders') : 'oud lid');
-const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
 const evName = (e: Ev) => `${fmtDay(e.day)} · ${e.kind === 'optreden' ? uiText('firstsub.gig') : e.kind === 'studio' ? uiText('agenda.studio') : uiText('uiBand.repetitie')}${e.place ? ' ' + e.place : ''}`;
 
 /** Draw the pot into el (the Band view's Pot tab). */

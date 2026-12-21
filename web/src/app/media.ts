@@ -1,4 +1,4 @@
-import { tn, localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, tn, localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as mediaText } from './i18n.ts';
 import { bindArchive } from './archiveclip.ts';
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
@@ -50,10 +50,10 @@ const PARTS: Record<string, string> = { middag: 'middag', avond: 'avond' };
 export function nightLabel(key: string, long = false) {
   const n = parseNight(key);
   if (!n) return key;
-  const d = new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', long ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' });
+  const d = new Date(n.day + 'T12:00').toLocaleDateString(locale(), long ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' });
   return [d, PARTS[n.part]].filter(Boolean).join(' · ');
 }
-const when = (ms: number) => new Date(ms).toLocaleString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const when = (ms: number) => new Date(ms).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 // ---------- data ----------
 async function loadAlbum(key: string, quiet = true) {
@@ -99,7 +99,7 @@ function drawAlbums(key: string) {
   }
   drawPage();
 }
-export const videoExpiry=(it:MItem)=>it.fw_expires?`<span class="small">${uiText('uiOpnames.verdwijntOp')} ${new Date(it.fw_expires*1000).toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:'numeric'})}</span>`:'';
+export const videoExpiry=(it:MItem)=>it.fw_expires?`<span class="small">${uiText('uiOpnames.verdwijntOp')} ${new Date(it.fw_expires*1000).toLocaleDateString(locale(),{day:'numeric',month:'short',year:'numeric'})}</span>`:'';
 
 function tile(it: MItem, tray: boolean, key: string) {
   const t = srcOf(it.src.t || it.src.p);

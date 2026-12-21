@@ -1,4 +1,4 @@
-import { t as uiText, uiTable } from './i18n.ts';
+import { dateFormatter, t as uiText, uiTable } from './i18n.ts';
 // "Afspraken van de avond": the agreement card of a mediated evening
 // (store/mediation.go). One line per party; each party confirms only its
 // own line, a change clears only that line's confirmation and shows old →
@@ -37,9 +37,9 @@ export const PRESENT: Record<string, string> = uiTable(() => ({ pa: uiText('uiAg
 
 const money = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', trailingZeroDisplay: 'stripIfInteger' });
 export const euro = (cents: number) => money.format(cents / 100);
-const dayFmt = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const dayFmt = dateFormatter({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 export const eveningDay = (d: string) => dayFmt.format(new Date(d + 'T12:00'));
-const changedFmt = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const changedFmt = dateFormatter({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 /** "Gewijzigd op 12 dec. 14:05" for the card's head ('' before any change). */
 export const changedOn = (at?: number) => at ? `${uiText('uiAgenda.gewijzigdOp')} ${changedFmt.format(new Date(at * 1000))}` : '';
 

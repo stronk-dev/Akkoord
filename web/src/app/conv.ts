@@ -1,5 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { hookKeyboard } from './keyboard.ts';
 // The conversation component: one implementation for every discussion (a band
 // channel, a subject thread, a proposal's discussion, a space channel, a
@@ -111,7 +111,7 @@ type Ac = { kind: 'mention'; start: number; q: string; list: Person[]; i: number
 export function nextAnnText(ms: number): string {
   const d = new Date(ms), now = new Date(), t = d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
   const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 864e5);
-  return days <= 0 ? `vanaf ${t}` : days === 1 ? `morgen vanaf ${t}` : `vanaf ${d.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' })} ${t}`;
+  return days <= 0 ? uiText('copy.fromTime', {time: t}) : days === 1 ? uiText('copy.fromTomorrow', {time: t}) : uiText('copy.fromDate', {date: d.toLocaleDateString(locale(), {weekday:'long', day:'numeric', month:'long'}), time: t});
 }
 /** The composer's Mededeling button; within the brake it says when the next may go. */
 function annButton(next: number): string {
@@ -299,9 +299,9 @@ class View implements ConvView {
   msgHtml(m: Msg, cont: boolean): string {
     const me = this.meId(), mine = this.isMine(m) && !m.deleted;
     const react = !this.lockedTopic && (app.me?.tier !== 'geen' || !!app.me.home); // in no band: reacting as the person, for anyone ever let in (U35)
-    const name = m.author_name || 'Oud lid', full = new Date(m.created_at).toLocaleString('nl-NL', { dateStyle: 'full', timeStyle: 'short' });
+    const name = m.author_name || uiText('uiOpnames.oudLid'), full = new Date(m.created_at).toLocaleString(locale(), { dateStyle: 'full', timeStyle: 'short' });
     const time = new Date(m.created_at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
-    const edited = m.edited_at ? ` <span class="cvedited" data-tip="${uiAttribute('uiOverleg.bewerkt')} ${esc(new Date(m.edited_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }))}">(bewerkt)</span>` : '';
+    const edited = m.edited_at ? ` <span class="cvedited" data-tip="${uiAttribute('uiOverleg.bewerkt')} ${esc(new Date(m.edited_at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }))}">(${uiText('copy.edited')})</span>` : '';
     const who = m.as_band ? { id: -1 - (m.band_id ?? 0), name } : { id: m.author, name };
     if (m.announce) cont = false;
     const gutter = cont ? `<time class="cvgt" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>` : this.o.scopedPics ? picAvatar(m.pic ? bp(m.pic) : '', who, 34, m.as_band ? 'band' : '') : avatar(who, 34);

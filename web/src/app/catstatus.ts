@@ -1,4 +1,4 @@
-import { t as uiText } from './i18n.ts';
+import { locale, t as uiText } from './i18n.ts';
 // Words for a catalogue dataset's build: which step, how far, since when and
 // why it stopped. Pure, so every state is unit tested. Only measured numbers
 // are shown; an estimate only where bytes move at a measured rate.
@@ -32,7 +32,7 @@ export function span(s:number) {
   return h ? `${h} u${m ? ' ' + m + ' min' : ''}` : `${m} min`;
 }
 const clock = (t:number) => new Date(t*1000).toLocaleTimeString('nl-NL', {hour:'2-digit', minute:'2-digit'});
-const day = (t:number) => new Date(t*1000).toLocaleString('nl-NL', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+const day = (t:number) => new Date(t*1000).toLocaleString(locale(), {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
 const rows = (n:number) => n >= 1e6 ? nl(n/1e6) + ' mln. regels' : n.toLocaleString('nl-NL') + ' regels';
 
 export interface Line {

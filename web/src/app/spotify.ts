@@ -1,4 +1,4 @@
-import { localizeLabel, t as uiText, uiTable } from './i18n.ts';
+import { locale, localizeLabel, t as uiText, uiTable } from './i18n.ts';
 // A member's own Spotify (DESIGN §7.0c), shown only while the administrator
 // offers it (Beheer → Zoekdiensten → Spotify):
 //   Ik → Instellingen → Diensten   link, unlink, expiry (this file: spotifyHtml/wireSpotify)
@@ -22,7 +22,7 @@ interface Status {
   slot?: number;
 }
 
-const day = (t?: number) => t ? new Date(t * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const day = (t?: number) => t ? new Date(t * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 let status: Status | null = null;
 let styled = false;
 function style() {

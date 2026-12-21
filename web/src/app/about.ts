@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Over Akkoord (/over), Huisregels van de server (/afspraken) and Wat is nieuw (/nieuw):
 // one page with tabs, readable signed out (docs/UX.md §4k). Also the bars that
 // /api/status drives: the server-wide message from /beheer (or deploy.sh), and
@@ -66,7 +66,7 @@ function style() { if (styled) return; styled = true; const s = document.createE
 const store = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v) } catch { /* storage off */ } };
 const stored = (k: string) => { try { return localStorage.getItem(k) } catch { return null } };
 const outLink = (href: string, label: string, ic = 'open', cls = '') => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer"${cls ? ` class="${cls}"` : ''}>${icon(ic)} ${esc(label)}</a>`;
-const longDate = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+const longDate = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 /** Text the operator typed: escaped; http(s) addresses become links. */
 const linkify = (t: string) => esc(t).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
 /** Plain text with "- " lines as a list. */
@@ -207,7 +207,7 @@ function drawNotice(n: Broadcast | null | undefined) {
   const key = n ? n.message + '|' + (n.until ?? 0) : '';
   if (!n || (n.until && n.until * 1000 <= Date.now()) || stored(CLOSED) === key) { bar.hidden = true; return }
   bar.dataset.key = key;
-  $('noticeText').textContent = n.message + (n.until ? ` (tot ${new Date(n.until * 1000).toLocaleString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})` : '');
+  $('noticeText').textContent = n.message + (n.until ? ` (tot ${new Date(n.until * 1000).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})` : '');
   bar.hidden = false;
   if (n.until) endT = window.setTimeout(() => { bar.hidden = true }, Math.min(n.until * 1000 - Date.now(), 2 ** 31 - 1));
 }

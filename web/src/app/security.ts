@@ -32,7 +32,7 @@ interface Memoriam { id: number; band: string; until: number; active: boolean }
 interface Alert { id: number; kind: string; detail?: string; at: number; seen: boolean; mine?: boolean; reclaim?: Reclaim; memoriam?: Memoriam; recovery?: Recovery }
 
 export const when = (s: number) => new Date(s * 1000).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-const day = (s: number) => new Date(s * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+const day = (s: number) => new Date(s * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 
 let methods: { passkeys: boolean; mail_recovery?: boolean } | null = null;
 /** Does the server do passkeys (it needs its public address)? */

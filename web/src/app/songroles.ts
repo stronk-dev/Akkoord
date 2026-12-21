@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { roleIcon } from './roleicon.ts';
 // Bezetting. One editor for a song, its arrangements, a set and one night.
 // An edit always addresses the scope that was on screen when it started.
@@ -324,7 +324,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
         ${secondary?`<button class="sm" data-role="more" aria-controls="srExtra${i}" aria-expanded="false" aria-label="${uiAttribute('uiLiedjes.meerVoor')} ${esc(p.label)}">${icon('dots')}</button>`:''}
         </div><template>${secondary}</template><div id="srExtra${i}" class="srActions srExtra"></div></section>`;
     };
-    const recent=r.history?.filter(h=>h.key).map(h=>`<div class="small"><strong>${esc(h.author_name||name(r,h.author))}</strong> · ${esc(new Date(h.at*1000).toLocaleString('nl-NL'))}<br>${esc(describe(r,h.before))} → ${esc(describe(r,h.after))}</div>`).join('');
+    const recent=r.history?.filter(h=>h.key).map(h=>`<div class="small"><strong>${esc(h.author_name||name(r,h.author))}</strong> · ${esc(new Date(h.at*1000).toLocaleString(locale()))}<br>${esc(describe(r,h.before))} → ${esc(describe(r,h.after))}</div>`).join('');
     const unsaved=pending?`<div class="srDraft"><strong>${uiText('uiLiedjes.nietOpgeslagen')}</strong>
       <p class="small">${uiText('uiLiedjes.nu4')} ${esc(describe(r,r.parts.find(p=>p.key===pending!.key)))}</p><p>${uiText('uiLiedjes.jouwKeuze')} ${esc(describe(r,pending.part))}</p>
       <div class="srActions"><button class="sm" data-role="retry">${pending.base===r.base?uiText('learn.retry'):uiText('uiLiedjes.keuzeBekijken')}</button><button class="sm" data-role="discard">${uiText('uiLiedjes.verwerpen')}</button></div></div>`:'';

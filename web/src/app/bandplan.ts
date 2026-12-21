@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // Band → Instellingen → Plan en gebruik (DESIGN §6.4): the band's plan in the
 // operator's words, what it uses against its limits, which features the
@@ -49,7 +49,7 @@ function css() {
 const size = (n: number) => n >= 1 << 30 ? (n / (1 << 30)).toFixed(1) + ' GB' : (n / (1 << 20)).toFixed(n < 10 << 20 && n > 0 ? 1 : 0) + ' MB';
 /** A period end is exclusive: the last day that counts is the day before. */
 export const lastDay = (t: number) => fmtDate(t - 1, { day: 'numeric', month: 'long', year: 'numeric' });
-const when = (t: number) => new Date(t * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+const when = (t: number) => new Date(t * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
 
 function bar(name: string, used: number, max: number, bytes = true) {
   const fmt = (n: number) => bytes ? size(n) : String(n);

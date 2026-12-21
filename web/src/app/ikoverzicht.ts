@@ -1,4 +1,4 @@
-import { t as uiText } from './i18n.ts';
+import { dateFormatter, t as uiText } from './i18n.ts';
 import {mountCardLive} from './broadcast.ts';
 // Ik → Overzicht (/ik, UX §4ad): you as a person. Your bands and roles, your
 // own figures (Wie betaalde wat, storage, the Muzikantkaart), the state of
@@ -34,7 +34,7 @@ export interface Overzicht {
   crew_count: number;
 }
 
-const short = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short' });
+const short = dateFormatter({ day: 'numeric', month: 'short' });
 /** "t/m 30 dec, daarna aanhang": an invaller's last day and what follows. */
 export const untilLine = (b: Pick<OvBand, 'until' | 'after'>) => b.until
   ? t('ov.until', { day: short.format(new Date(b.until + 'T12:00')).replace('.', ''), after: t(b.after === 'oud-lid' ? 'ov.afterOud' : 'ov.afterAanhang') }) : '';

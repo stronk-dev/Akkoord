@@ -1,5 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Bemiddeling (/bemiddeling): the mediator's screen (store/mediation.go).
 // Only accounts with the Bemiddelaar role reach it; everyone else gets a
 // 404 from the server. The queue shows one row per request with what is
@@ -195,7 +195,7 @@ async function detail() {
   const cands = closed ? '' : v.candidates.map(x => `<div class="medband"><label><input type="checkbox" data-pick="${x.band}"${sel.has(x.band) ? ' checked' : ''}${q.state === 'nieuw' ? ' disabled' : ''}> ${esc(x.name)}</label>
       <span class="small">${esc(reason(x, q))}</span></div>`).join('') || `<p class="small">${uiText('uiScene.geenBoekbareBandIn')} ${esc(regions[q.region] ?? q.region)} is vrij op ${esc(eveningDay(q.day))}${uiText('uiScene.belDeOrganisatorRuimereRegio')}</p>`;
   const askRows = asks.map(a => `<div class="medband" data-ask="${a.band}"><b>${esc(a.name)}</b>
-      <span class="small">${a.answer === 'interesse' ? `<span class="int">${uiText('uiScene.interesse')}</span>${a.availability ? ` · <span class="medFree">${t('mediation.free', { count: a.availability.yes, total: a.availability.total })}</span>` : ''}${a.note ? ' · “' + esc(a.note) + '”' : ''}` : `${uiText('uiScene.gevraagdWachtTot')} ` + esc(new Date(a.deadline * 1000).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }))}
+      <span class="small">${a.answer === 'interesse' ? `<span class="int">${uiText('uiScene.interesse')}</span>${a.availability ? ` · <span class="medFree">${t('mediation.free', { count: a.availability.yes, total: a.availability.total })}</span>` : ''}${a.note ? ' · “' + esc(a.note) + '”' : ''}` : `${uiText('uiScene.gevraagdWachtTot')} ` + esc(new Date(a.deadline * 1000).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }))}
       ${a.role === 'gekozen' ? ` ${uiText('uiScene.inHetVoorstel2')}` : a.role === 'reserve' ? (a.again ? ` ${uiText('uiScene.reservelijstNogSteedsVrijGevraagd')}` : ' · reservelijst') : ''} · ${euro(a.fee_low)}–${euro(a.fee_high)} p.p.</span></div>`).join('');
   const compose = !c && interest.length && !closed ? `<section class="medcol" id="medCompose"><h2>${icon('list')} ${uiText('firstday.proposal')}</h2>
       <p class="small">${uiText('uiScene.kiesBandsDieInteresseHebben')}</p>
@@ -214,7 +214,7 @@ async function detail() {
       ${q.answer === 'anders' && q.answer_note ? `<p><b>${uiText('uiScene.deOrganisatorWilIetsAnders')}</b> “${esc(q.answer_note)}”</p>` : ''}</section>` : '';
   // Gebeld and its note: before the call nothing else can happen (bands are asked only after it), so a request that
   // still waits for its call shows them first, under its state (J40); once called they follow the facts.
-  const callBlock = closed ? '' : `<div style="display:grid;gap:6px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="medCalled"${q.called ? ' checked disabled' : ''}> <b>${uiText('uiScene.gebeld')}</b> ${q.called ? `<span class="small">${uiText('uiScene.door')} ${esc(q.mediator ?? '')}, ${esc(new Date(q.called * 1000).toLocaleDateString('nl-NL'))}</span>` : `<span class="small">${uiText('uiScene.pasNaEenGesprekKun')}</span>`}</label>
+  const callBlock = closed ? '' : `<div style="display:grid;gap:6px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="medCalled"${q.called ? ' checked disabled' : ''}> <b>${uiText('uiScene.gebeld')}</b> ${q.called ? `<span class="small">${uiText('uiScene.door')} ${esc(q.mediator ?? '')}, ${esc(new Date(q.called * 1000).toLocaleDateString(locale()))}</span>` : `<span class="small">${uiText('uiScene.pasNaEenGesprekKun')}</span>`}</label>
         <input id="medCallNote" maxlength="600" placeholder="${uiAttribute('uiScene.notitieBijHetGesprekAlleen')}" value="${esc(q.call_note ?? '')}" style="min-height:40px">
         ${q.state === 'nieuw' || q.state === 'gebeld' && !q.asked ? `<details><summary class="small">${uiText('uiScene.afwijzen')}</summary><input id="medRejectNote" maxlength="600" placeholder="${uiAttribute('uiScene.redenDeOrganisatorZietDie')}"><button class="sm" id="medReject">${uiText('uiScene.afwijzen')}</button></details>` : ''}</div>`;
   box.innerHTML = `<section><h2>${esc(KIND[q.kind] ?? q.kind)} · ${esc(eveningDay(q.day))} · ${esc(q.town)}</h2>

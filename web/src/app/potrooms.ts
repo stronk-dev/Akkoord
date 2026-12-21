@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // Shared rehearsal rooms (DESIGN 10.6). Rent and membership are managed
 // in the Pot. Members and stand-ins book the date from the rehearsal.
 import { showVenue } from './venue.ts';
@@ -14,7 +14,7 @@ interface Room { id: number; name: string; rent: number; note: string; gear?: un
 
 const codes = new Map<number, string>();
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
 let reload: () => void = () => {};
 
 /** Draw the band's shared rooms into el (a lid's Pot tab). */

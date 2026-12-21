@@ -1,4 +1,4 @@
-import { t as uiText, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiTable } from './i18n.ts';
 // Context pills on takes (UX §4d): small chips that say where a take comes
 // from and navigate there: its sessie, its song (or "Referentie"), the
 // planner event, the setlist, Bewaard / Favoriet and who published it. One
@@ -33,7 +33,7 @@ export type PillKind = 'sessie' | 'song' | 'event' | 'setlist' | 'kept' | 'faved
 
 const KIND: Record<string, string> = uiTable(() => ({ repetitie: uiText('uiOpnames.repetitie'), optreden: uiText('firstsub.gig') }));
 const STATUS: Record<string, string> = uiTable(() => ({ suggestie: uiText('songs.stSuggestie'), uitzoeken: uiText('songs.stUitzoeken'), oefenen: uiText('songs.stOefenen'), klaar: uiText('songs.stKlaar'), nietmeer: uiText('songs.stNietmeer') }));
-const short = (d: string) => { const t = new Date(d + 'T12:00:00'); return isNaN(+t) ? d : t.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }).replace('.', '') };
+const short = (d: string) => { const t = new Date(d + 'T12:00:00'); return isNaN(+t) ? d : t.toLocaleDateString(locale(), { day: 'numeric', month: 'short' }).replace('.', '') };
 
 function pill(ic: string, label: string, href: string, tip: string, cls = '') {
   const h = href ? ` data-href="${esc(href)}" role="link" tabindex="0"` : '';

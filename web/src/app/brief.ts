@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // Event brief links (docs/DESIGN.md §13, docs/UX.md Draaiboek): on the day
 // sheet of a confirmed gig a lid makes a read-only link for crew or an
 // organiser without an account. Times, place, address and parking always; the
@@ -37,7 +37,7 @@ export async function briefSection(host: HTMLElement, ev: Ev) {
       </fieldset>
       <button data-b="make">${icon('link')} ${uiText('uiAgenda.linkMaken')}</button>
       ${fresh ? `<p class="row"><input id="gbUrl" readonly value="${esc(fresh)}" aria-label="${uiAttribute('uiAgenda.nieuweLink')}"><button class="sm" data-b="copy">${icon('copy')} ${uiText('gigsub.copy')}</button></p><p class="small">${uiText('uiAgenda.dezeLinkZieJeMaar')}</p>` : ''}
-      <ul class="pplinks" id="gbLinks">${links.map(l => `<li data-ref="${esc(l.ref)}"><span>${icon('link')} ${uiText('uiAgenda.linkVan')} ${esc(l.by || 'onbekend')}, ${new Date(l.created_at * 1000).toLocaleDateString('nl-NL')} · ${esc(parts(l))}</span><button class="sm" data-b="revoke" data-ref="${esc(l.ref)}">${uiText('firstchannel.withdraw')}</button></li>`).join('') || `<li class="small">${uiText('uiAgenda.nogGeenLinks')}</li>`}</ul>`;
+      <ul class="pplinks" id="gbLinks">${links.map(l => `<li data-ref="${esc(l.ref)}"><span>${icon('link')} ${uiText('uiAgenda.linkVan')} ${esc(l.by || 'onbekend')}, ${new Date(l.created_at * 1000).toLocaleDateString(locale())} · ${esc(parts(l))}</span><button class="sm" data-b="revoke" data-ref="${esc(l.ref)}">${uiText('firstchannel.withdraw')}</button></li>`).join('') || `<li class="small">${uiText('uiAgenda.nogGeenLinks')}</li>`}</ul>`;
   };
   draw();
   host.addEventListener('click', async e => {

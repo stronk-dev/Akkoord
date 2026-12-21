@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // The physical handover is deliberately separate from a reservation.
 import { api, app, arm, esc, owner, may } from './core.ts';
 import { icon } from './icons.ts';
@@ -26,7 +26,7 @@ const confirm:Record<string,string> = uiTable(() => ({
   handover:'Echt meegegeven?', return:'Weer in handen?', archive:'Echt archiveren?',
   decline:uiText('uiBand.echtAfwijzen'), cancel:uiText('uiAgenda.echtAnnuleren')
 }));
-const day=(d:string)=>new Date(d+'T12:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:d.slice(0,4)===String(new Date().getFullYear())?undefined:'numeric'});
+const day=(d:string)=>new Date(d+'T12:00').toLocaleDateString(locale(),{day:'numeric',month:'short',year:d.slice(0,4)===String(new Date().getFullYear())?undefined:'numeric'});
 const dates=(l:Loan)=>l.from===l.until?day(l.from):day(l.from)+' t/m '+day(l.until);
 const current=(l:Loan)=>['asked','reserved','out'].includes(l.state);
 const buttons=(actions:string[]|null)=> (actions||[]).filter(a=>a!=='ask').map(a=>
@@ -72,7 +72,7 @@ function card(g:Item,b:GearBoard,date:string) {
       <button class="pri">${uiText('uiBand.aanvragen')}</button><span class="small" role="status"></span></form>
     </details>`:''}
     ${past.length?`<details class="gearPast"><summary>${uiText('uiBand.recenteAanvragen')}</summary>${past.sort((a,b)=>b.at-a.at).map(l=>
-      `<p>${esc(l.who)} · ${dates(l)}<br><span class="small">${names[l.state]}${l.by?' door '+esc(l.by):''} · ${new Date(l.at*1000).toLocaleDateString('nl-NL')}</span></p>`).join('')}</details>`:''}
+      `<p>${esc(l.who)} · ${dates(l)}<br><span class="small">${names[l.state]}${l.by?' door '+esc(l.by):''} · ${new Date(l.at*1000).toLocaleDateString(locale())}</span></p>`).join('')}</details>`:''}
     ${buttons(g.actions)?`<div class="gearMoves">${buttons(g.actions)}</div>`:''}
   </article>`;
 }

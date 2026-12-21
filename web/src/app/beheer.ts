@@ -335,7 +335,7 @@ body:has(#bandPausedBar:not([hidden])) nav.rail,body:has(#bandPausedBar:not([hid
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
 
-const day = (t?: number) => t ? new Date(t * 1000).toLocaleString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–';
+const day = (t?: number) => t ? new Date(t * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–';
 const size = bytes;
 
 /** An admin call; a stale sign-in asks "Bevestig dat jij het bent" once. */
@@ -957,7 +957,7 @@ async function drawBand(body:HTMLElement,id:number) {
     })]);
 }
 
-const stateLabel = (s: BandState) => s.state === 'grace' ? uiText('uiBeheer.planLooptAf') : s.state === 'readonly' ? (s.reason === 'plan' ? uiText('uiBeheer.alleenLezenPlanVerlopen') : s.reason === 'rustend' ? uiText('uiBeheer.rustendDoorDeBand') : s.reason === 'opheffen' ? `${uiText('uiBeheer.wordtOpgeheven')}${s.closes ? ' op ' + new Date(s.closes).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : ''} ${uiText('uiBeheer.actiefDraaitHetTerug')}` : uiText('uiBeheer.alleenLezenGepauzeerd')) : '';
+const stateLabel = (s: BandState) => s.state === 'grace' ? uiText('uiBeheer.planLooptAf') : s.state === 'readonly' ? (s.reason === 'plan' ? uiText('uiBeheer.alleenLezenPlanVerlopen') : s.reason === 'rustend' ? uiText('uiBeheer.rustendDoorDeBand') : s.reason === 'opheffen' ? `${uiText('uiBeheer.wordtOpgeheven')}${s.closes ? ' op ' + new Date(s.closes).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : ''} ${uiText('uiBeheer.actiefDraaitHetTerug')}` : uiText('uiBeheer.alleenLezenGepauzeerd')) : '';
 
 /** A band's state: active, grace (the plan runs out; it still works) or
  *  read-only (paused by the admin, or the plan expired). One state, one reason. */
@@ -966,7 +966,7 @@ function stateDialog(b: ABand, save: (s: BandState) => void) {
   d.className = 'dlg'; d.id = 'admStateDlg'; d.setAttribute('aria-labelledby', d.id + 'Title');
   const s = b.status, opt = (v: string, l: string, hint: string) => `<label class="admswitch"><input type="radio" name="state" value="${v}"${s.state === v ? ' checked' : ''}> <span>${l}<br><span class="small">${hint}</span></span></label>`;
   d.innerHTML = `<form method="dialog"><h2 id="${d.id}Title">${icon('lock')}<span>${uiText('uiBeheer.statusVan')} ${esc(b.name)}</span></h2>
-    ${s.reason === 'opheffen' ? `<p class="small" id="admStateClose">${uiText('uiBeheer.deLedenHeffenDezeBand')}${s.closes ? ` (gewist op ${new Date(s.closes).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })})` : ''}${uiText('uiBeheer.eenAndereStatusDraaitDat')}</p>` : ''}
+    ${s.reason === 'opheffen' ? `<p class="small" id="admStateClose">${uiText('uiBeheer.deLedenHeffenDezeBand')}${s.closes ? ` (gewist op ${new Date(s.closes).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })})` : ''}${uiText('uiBeheer.eenAndereStatusDraaitDat')}</p>` : ''}
     ${opt('active', 'Actief', uiText('uiBeheer.allesWerkt'))}
     ${opt('grace', 'Plan loopt af', uiText('uiBeheer.allesWerktNogDeLeden'))}
     ${opt('readonly', 'Alleen-lezen', uiText('uiBeheer.deHeleBandNietsWijzigen'))}
@@ -1178,7 +1178,7 @@ async function drawAdmins(body: HTMLElement) {
 
 interface Rcv { id: number; state: string; account: number; account_name: string; made_by: string; note: string; created: number; code_until?: number; redeemed?: number; due?: number; ended?: number; ended_by?: string; ended_how?: string; can_stop?: boolean; code?: string }
 const RCV_STATE: Record<string, string> = uiTable(() => ({ code: uiText('uiBeheer.codeNogNietGebruikt'), waiting: 'gebruikt: 72 uur wachten', done: 'teruggezet', cancelled: 'gestopt', expired: 'verlopen' }));
-const rcvWhen = (s?: number) => s ? new Date(s * 1000).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const rcvWhen = (s?: number) => s ? new Date(s * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 
 /** Beheer → Accounts: open return codes first, then the last that ended. */
 async function drawRecoveries(body: HTMLElement) {

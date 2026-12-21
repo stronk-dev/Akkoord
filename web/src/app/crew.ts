@@ -88,7 +88,7 @@ function jobCard(j:Job, host:boolean, own:boolean) {
       <strong class="crewState" data-state="${j.mine??''}">${state}</strong></div>
     ${own ? `<p><b>${esc(j.band)}</b><br>${esc(when(j))}</p>` : ''}
     ${host || j.mine==='confirmed' ? details(j) : ''}
-    ${j.mine==='confirmed'?`<p class="small">${uiText('uiBand.beschikbaarTot')} ${esc(new Date(j.expires*1000).toLocaleString('nl-NL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}))}.</p>`:''}
+    ${j.mine==='confirmed'?`<p class="small">${uiText('uiBand.beschikbaarTot')} ${esc(new Date(j.expires*1000).toLocaleString(locale(),{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}))}.</p>`:''}
     ${j.mine==='pending' || j.mine==='confirmed' ? `<div>${button('withdraw',j.mine==='pending'?'Aanmelding intrekken':'Afmelden')}</div>` :
       !j.mine ? `<div>${button('apply',j.filled?uiText('uiBand.alsReserveAanmelden'):host?uiText('uiBand.mezelfAanmelden'):uiText('uiBand.ikHelpMee'),!host)}</div>` : ''}
     ${host ? hostControls(j) : ''}

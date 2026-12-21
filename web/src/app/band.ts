@@ -1,4 +1,4 @@
-import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Band: the band as a whole (UX §4ad, U40d). Header (logo, name, bio) and tabs:
 //   /band                    Overzicht    tiles (bandoverzicht.ts): Klaar voor {dag}?, Leden (the faces), Dit jaar,
 //                                         Releases and Plan en opslag; then #kroniek: the band's timeline (lineup.ts)
@@ -212,7 +212,7 @@ export function bandLogo(b: { id: number; name: string; logo?: number }, size: n
 
 const online = () => new Set(presence().filter(h => h.state !== 'left').map(h => h.member)); // a hidden tab still counts, net nog hier does not
 const isNew = (m: Member) => !!m.joined && Date.now() / 1000 - m.joined < NEW_DAYS * 86400;
-const date = (s: number) => new Date(s * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+const date = (s: number) => new Date(s * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 
 function roleText(m:Member){
   if(!m.roles?.length)return uiText('firstday.noRoles');
@@ -261,8 +261,8 @@ function tierWord(m: Member) {
 
 // ---------- an invaller until a date (store/invallerend.go) ----------
 let untilOpen = 0; // the member whose end date form is open
-const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: d.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric' });
-const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' });
+const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: d.slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric' });
+const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const untilText = (m: Member) => m.invaller_until ? `t/m ${shortDay(m.invaller_until)}, daarna ${m.invaller_after === 'oud-lid' ? 'oud-lid' : 'aanhang'}` : '';
 
