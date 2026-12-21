@@ -979,7 +979,7 @@ Scene → Luisteren → Van jou and Band → Bandpagina → Releases share a sea
 the band's published takes. Choosing an existing or scheduled release opens its management
 row. Choosing another take opens `/opnames/{id}?uitbrengen=1`. Opnames consumes the hint once
 and checks the loaded take and current membership before showing the audience confirmation.
-The picker and confirmation are read-only. Only a successful release submission starts the
+The picker and confirmation are read-only. Only an immediate, successful release submission starts the
 remaining audience changes on the take. The server checks each write independently.
 
 Public (the public pages' rate limiter, `html/template`, no script, CSP as §6.6):
@@ -1063,7 +1063,8 @@ card uploads follow their existing local listening-copy pipeline.
 #### Scheduled releases
 
 The date printed on the release and the optional publication time are independent.
-A future `release_at` (UTC milliseconds) reserves the take. Until publication only
+A future `release_at` (UTC milliseconds) reserves the take. Scheduling preserves its
+existing shares and grants no additional access to the source recording. Until publication only
 the musician or band lids may open the release in the app. A preview invitation
 is a separate permission. The editor can reschedule or withdraw a pending release.
 On startup and once a minute, the server checks the current take and audience.

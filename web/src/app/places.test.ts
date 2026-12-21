@@ -21,6 +21,13 @@ test('contact requests open the inbox while block settings stay in Privacy', () 
   assert.equal(placeHits('geblokkeerd')[0]?.href, '/ik/privacy');
 });
 
+test('the release search separates my recordings from the band channel', () => {
+  assert.equal(placeHits('mijn releases')[0]?.href, '/ik/opnames#releases');
+  assert.equal(placeHits('take uitbrengen')[0]?.href, '/band/bandpagina#uitgaven');
+  const hits = placeHits('uitbrengen').map(p => p.href);
+  assert.ok(hits.includes('/ik/opnames#releases') && hits.includes('/band/bandpagina#uitgaven'));
+});
+
 test('settings from Ik register themselves', () => {
   registerPlaces([{ title: 'Podiumlicht', where: 'Ik → Instellingen → Podium en app', href: '/ik/instellingen', at: '[data-field="stageLight"]', words: 'Amber op zwart' }]);
   assert.equal(placeHits('podiumlicht')[0]?.title, 'Podiumlicht');

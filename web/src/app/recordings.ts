@@ -127,7 +127,8 @@ export interface Rec {
   aanhang?: boolean; // a take shared with entourage (tiers: the only recordings aanhang sees)
   hub?: boolean; // a take the band put "in de hub": plein cards may carry it (pleinen)
   band_page?: '' | 'bands' | 'public'; // a published take on the band page (bandpage.ts): signed-in bands, or Openbaar too
-  release?: number; // its live release (releases.ts)
+  release?: number;
+  release_at?: number; // a reservation is visible only to release managers
   // a take's name, derived by the server (takename.go): its song's live title and the chapter's own title as subtitle
   song?: number; song_title?: string; subtitle?: string;
   // what it is (migration 0040, tracks.ts): a session, a home take or a track of song; stems share a group
@@ -1353,14 +1354,14 @@ const STEPS: { k: Step; label: string; icon: string }[] = uiTable(() => ([
   { k: 'band', label: uiText('rail.band'), icon: 'users' }, { k: 'aanhang', label: uiText('gigsub.fan'), icon: 'heart' }, { k: 'hub', label: 'Hub', icon: 'space' },
   { k: 'bandpagina', label: uiText('bandtab.bandpagina'), icon: 'globe' }, { k: 'release', label: uiText('copy.released'), icon: 'send' },
 ]));
-const stepOn = (r: Rec, k: Step) => k === 'band' ? true : k === 'aanhang' ? !!r.aanhang : k === 'hub' ? !!r.hub : k === 'bandpagina' ? !!r.band_page : !!r.release;
+const stepOn = (r: Rec, k: Step) => k === 'band' ? true : k === 'aanhang' ? !!r.aanhang : k === 'hub' ? !!r.hub : k === 'bandpagina' ? !!r.band_page : !!r.release && !r.release_at;
 const stepAt = (r: Rec) => STEPS.reduce((top, s, i) => stepOn(r, s.k) ? i : top, 0);
 /** Who hears a take with these steps on, in words. */
 function hearers(on: (k: Step) => boolean, pub: boolean): string {
   const w = [uiText('firstday.theBand')];
-  if (on('aanhang')) w.push('de aanhang');
-  if (on('hub')) w.push('muzikanten in pleinen');
-  if (on('bandpagina')) w.push(pub ? uiText('uiOpnames.iedereenMetDeLinkVan') : 'ingelogde bands op jullie bandpagina');
+  if (on('aanhang')) w.push(translate('socialMsg.theEntourage'));
+  if (on('hub')) w.push(translate('publish.hub'));
+  if (on('bandpagina')) w.push(pub ? uiText('uiOpnames.iedereenMetDeLinkVan') : translate('publish.bandPage'));
   if (on('release')) w.push(translate('publish.who'));
   return w.length > 1 ? `${w.slice(0, -1).join(', ')} ${uiText('uiOpnames.en')} ${w[w.length - 1]}` : w[0];
 }
@@ -1380,9 +1381,11 @@ function ladderHtml(r: Rec) {
   const at = stepAt(r), pub = r.band_page === 'public';
   const steps = STEPS.map((s, i) => {
     const on = stepOn(r, s.k), here = i === at, plan = here ? { ops: [] } : ladderPlan(r, i);
-    const label = s.k === 'release' && !r.release ? uiText('uiIk.uitbrengen') : s.k === 'bandpagina' && pub ? 'Bandpagina, openbaar' : s.label;
+    const label = s.k === 'release' && r.release_at ? translate('publish.scheduled')
+      : s.k === 'release' && !r.release ? uiText('uiIk.uitbrengen')
+      : s.k === 'bandpagina' && pub ? s.label + ', ' + uiText('live.public').toLowerCase() : s.label;
     const cls = `lad-step${on ? ' on' : ''}${here ? ' here' : ''}`;
-    if (s.k === 'release' && r.release) return `<a class="btn sm ${cls}" id="rReleased" href="/band/bandpagina#release-${r.release}"${here ? ' aria-current="step"' : ''} data-tip="${uiAttribute('uiOpnames.uitgebrachtBewerkenOfIntrekkenOnder')}">${icon(on ? 'check' : s.icon)} ${label}</a>`;
+    if (s.k === 'release' && r.release) return `<a class="btn sm ${cls}" id="rReleased" href="/band/bandpagina#release-${r.release}"${here ? ' aria-current="step"' : ''} data-tip="${uiAttribute('uiOpnames.bewerkenOfIntrekken')}">${icon(on ? 'check' : s.icon)} ${label}</a>`;
     const tip = here ? `${uiText('uiLiedjes.nu')} ${hearers(k => stepOn(r, k), pub)}` : plan.why ?? `${uiText('uiOpnames.kiezenDaarnaVoor')} ${hearers(k => STEPS.findIndex(x => x.k === k) <= i, pub && i >= 3)}`;
     return `<button type="button" class="sm ${cls}" data-a="ladder" data-step="${s.k}"${here ? ' aria-current="step"' : ''}${!here && plan.why ? ' disabled' : ''} data-tip="${esc(tip)}">${icon(on ? 'check' : s.icon)} ${label}</button>`;
   }).join('<span class="lad-sep" aria-hidden="true"></span>');
@@ -1398,8 +1401,9 @@ function askLadder(r: Rec, i: number): Promise<boolean> {
   return new Promise(resolve => {
     const { dialog: d, show: showForm } = formDialog('ask');
     d.className = 'dlg'; d.id = 'ladAsk'; d.setAttribute('aria-labelledby', 'ladAskT');
-    d.innerHTML = `<form method="dialog"><h2 id="ladAskT">${icon(s.icon)}<span>${s.k === 'release' ? 'Uitbrengen' : 'Op de bandpagina zetten'}</span></h2>
-      <p>${uiText('uiOpnames.daarnaKunnen')} <b>${esc(who)}</b> ${esc(takeLine(nameOf(r)))} ${uiText('uiOpnames.horenGezongenWoordenZijnTe')}</p>
+    d.innerHTML = `<form method="dialog"><h2 id="ladAskT">${icon(s.icon)}<span>${s.k === 'release' ? translate('publish.action') : uiText('livepub.page')}</span></h2>
+      <p><b>${esc(takeLine(nameOf(r)))}</b></p>
+      <p>${translate('publish.hear')} <b>${esc(who)}</b>. ${translate('publish.sung')}</p>
       ${s.k === 'release' ? `<p class="small">${translate('publish.next')}</p>` : `<p class="small">${uiText('uiOpnames.eenStapTerugOpDe')}</p>`}
       <div class="dlga"><button type="button" data-lad="no">${uiText('firstsub.cancel')}</button><button class="pri" data-lad="ok">${s.k === 'release' ? uiText('uiAgenda.verder') : uiText('livepub.page')}</button></div></form>`;
     document.body.append(d);
@@ -1419,7 +1423,13 @@ async function chooseStep(c: Rec, k: Step) {
   if (!plan.ops.length) return;
   if (plan.ops.some(o => o.on && (o.k === 'bandpagina' || o.k === 'release')) && !await askLadder(c, i)) return;
   const releasing = plan.ops.some(o => o.k === 'release');
-  if (who !== owner() || (releasing && !await releaseTake(c))) return;
+  if (who !== owner()) return;
+  if (releasing) {
+    if (!await releaseTake(c)) return;
+    // A scheduled release reserves the take. It must not publish the
+    // audio early through the hub, the band page or a fan's library.
+    if (c.release_at) { drawMain(); return }
+  }
   for (const o of plan.ops) {
     if (who !== owner()) return;
     if (o.k === 'release') continue;
@@ -1442,8 +1452,9 @@ async function releaseTake(c: Rec) {
   if (owner() !== who || !active() || cur?.id !== c.id || cur.release) return false;
   const rel = await releaseDialog({ id: c.id, name: takeLine(nameOf(c)), day: c.day, kind: c.event ? 'live' : 'demo', own_work: !!c.own_work || c.band_page === 'public' }, undefined, opts.covers, opts.publicPage);
   if (!rel || who !== owner()) return false;
-  c.release = rel.id;
-  if (cur && cur.id === c.id) cur.release = rel.id; // the library may have reloaded meanwhile
+  const saved = { release: rel.id, release_at: rel.release_at };
+  Object.assign(c, saved);
+  if (cur?.id === c.id) Object.assign(cur, saved); // the library may have reloaded meanwhile
   return true;
 }
 /** A take's place as the band's reference for its song: who picked it and when. */
@@ -3191,8 +3202,11 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   P.setViewing(cur?.id ?? 0);
   if (newForm && !cur) document.title = uiText('uiOpnames.opnameToevoegenAkkoord'); else pageTitle();
   drawList(); drawMain();
-  if (q.get('uitbrengen') === '1' && id && current()) {
+  // openRec owns a newer nightRequest. Check the live route and account
+  // after it returns, then consume the request before opening any dialog.
+  if (q.get('uitbrengen') === '1' && id && active() && owner() === who) {
     const url = new URL(location.href);
+    if (url.searchParams.get('uitbrengen') !== '1' || !url.pathname.endsWith('/opnames/' + id)) return;
     url.searchParams.delete('uitbrengen');
     history.replaceState(history.state, '', url);
     if (cur?.id !== id || !cur.take || cur.visibility !== 'band' || !may('beheer')) {

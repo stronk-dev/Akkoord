@@ -561,10 +561,11 @@ type recView struct {
 	SourceRef  *takeRef     `json:"source,omitempty"`    // a take's source, for its uploader only (the editor's "Editie van")
 	ReadOnly   bool         `json:"read_only,omitempty"` // a take the viewer may not edit (only markers and comments)
 	Disk       int64        `json:"disk,omitempty"`
-	Hub        bool         `json:"hub,omitempty"`       // a take the band put in the hub (pleinen.go): plein cards may carry it
-	BandPage   string       `json:"band_page,omitempty"` // a published take on the band page (bandpage.go): "bands" (signed in) or "public"
-	Release    int64        `json:"release,omitempty"`   // its live release (releases.go), for the band's lids and invallers
-	File       *fileMeta    `json:"file_meta,omitempty"` // what the recorder wrote in the file, only in the uploader's /complete answer
+	Hub        bool         `json:"hub,omitempty"`        // a take the band put in the hub (pleinen.go): plein cards may carry it
+	BandPage   string       `json:"band_page,omitempty"`  // a published take on the band page (bandpage.go): "bands" (signed in) or "public"
+	Release    int64        `json:"release,omitempty"`    // a live release, or a reservation for lids only
+	ReleaseAt  int64        `json:"release_at,omitempty"` // scheduled time for that reservation
+	File       *fileMeta    `json:"file_meta,omitempty"`  // what the recorder wrote in the file, only in the uploader's /complete answer
 }
 
 // takeRef names a take or a take's source.
@@ -618,7 +619,7 @@ func (s *server) fullView(r *http.Request, rec store.Recording) recView {
 		} else if pinned {
 			v.BandPage = "bands"
 		}
-		v.Release = s.st.LiveRelease(r.Context(), rec.ID, m.Tier == store.TierLid)
+		v.Release, v.ReleaseAt = s.st.TakeRelease(r.Context(), rec.ID, m.Tier == store.TierLid)
 	}
 	v.ReadOnly = !s.mayEditTake(r.Context(), rec, m.ID)
 	if rec.Take && rec.Source != 0 && rec.Uploader == m.ID {

@@ -2,7 +2,7 @@ import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Releases (DESIGN §7.0.5): a lid turns a published take into a release
 // with its own page: a title, a cover, a note, a day and who hears it.
 //
-//   releaseDialog(take, rel?)   Uitbrengen… from a take's menu in Opnames, and Bewerken in Band → Profiel
+//   releaseDialog(take, rel?)   Uitbrengen… from a recording, and Bewerken in Mijn opnames or Bandpagina
 //   showRelease(main, band, id) the release page /scene/bands/{band}/r/{id}
 //   bandReleases(el, band)      Releases on a band's page (what the viewer may see)
 //   showOwnReleases(el)         Band → Bandpagina → Releases: the band's own list (lids),
@@ -184,7 +184,7 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
     const { dialog: d, show: showForm } = formDialog('ask');
     d.className = 'dlg'; d.id = 'relDlg'; d.setAttribute('aria-labelledby', 'relDlgT');
     const aud = rel?.chosen ?? (person ? 'scene' : 'aanhang'), cover = rel?.cover ?? 'none';
-    d.innerHTML = `<form method="dialog" novalidate><h2 id="relDlgT">${icon('send')}<span>${rel ? t('publish.edit') : `${esc(take.name)} uitbrengen`}</span></h2>
+    d.innerHTML = `<form method="dialog" novalidate><h2 id="relDlgT">${icon('send')}<span>${rel ? t('publish.edit') : esc(t('publish.newTitle', { name: take.name }))}</span></h2>
       ${video ? `<p class="small">${esc(t('relfilm.info'))}</p>` : ''}
       <p class="small">${t('publish.about')}</p>
       <label class="dlgf"><span>${uiText('firstbook.title')}</span><input name="title" maxlength="80" value="${esc(rel?.title ?? take.name)}" required></label>
@@ -220,18 +220,19 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
       <label class="check"><input type="checkbox" name="own"${own ? ' checked' : ''}> <span>${person ? uiText('uiOpnames.ikHebDeMuziekEn') : uiText('uiOpnames.eigenWerkDeBandMaakte')}<span class="small" id="relCoverNote"></span></span></label>
       <label class="check"><input type="checkbox" name="down"${rel?.allow_download ? ' checked' : ''}> <span>${video ? esc(t('relfilm.download')) : uiText('uiOpnames.downloadenToestaan')}<span class="small">${uiText('uiOpnames.alleenVoorEigenWerkStandaard')}</span></span></label>
       <label class="dlgf"><span>${uiText('uiOpnames.reactiesOpDeOpname')}</span>
-        <select name="replies">${[['on','Ingelogde luisteraars'], ...(person ? [] : [['aanhang',uiText('talk.audAanhang')]]), ['off',uiText('firstday.off')]].map(([value,label]) => `<option value="${value}"${(rel?.replies ?? (person ? 'off' : 'on')) === value ? ' selected' : ''}>${label}</option>`).join('')}</select>
+        <select name="replies">${[['on',t('publish.listeners')], ...(person ? [] : [['aanhang',uiText('talk.audAanhang')]]), ['off',uiText('firstday.off')]].map(([value,label]) => `<option value="${value}"${(rel?.replies ?? (person ? 'off' : 'on')) === value ? ' selected' : ''}>${label}</option>`).join('')}</select>
         <span class="small">${t('publish.comments')}</span></label>
       ${rel ? '' : `<label class="check"><input type="checkbox" name="announce" checked> <span>${t('publish.announce')}<span class="small">${person ? uiText('uiOpnames.jeVolgersKrijgenEenMelding') : t('publish.announceBand')}</span></span></label>`}
       ${take.newCard ? `<p>${t('publish.newCard', { name: '<b>'+esc(take.newCard)+'</b>' })}</p>` : ''}
-      <div class="dlga"><button type="button" data-rel="no">${uiText('firstsub.cancel')}</button><button class="pri" id="relSave">${take.newCard ? uiText('uiOpnames.kaartAanzettenEnUitbrengen') : rel ? uiText('firstcard.save') : 'Uitbrengen'}</button></div></form>`;
+      ${!person && !video && !rel ? `<p class="small">${t('publish.also')}</p>` : ''}
+      <div class="dlga"><button type="button" data-rel="no">${uiText('firstsub.cancel')}</button><button class="pri" id="relSave">${take.newCard ? uiText('uiOpnames.kaartAanzettenEnUitbrengen') : rel ? uiText('firstcard.save') : t('publish.action')}</button></div></form>`;
     document.body.append(d);
     const f = d.querySelector('form')!;
     const el = <T extends Element = HTMLInputElement>(n: string) => f.elements.namedItem(n) as unknown as T;
     if (!rel) el('schedule').onchange = () => {
       const later = el('schedule').checked;
       $('relPlan').hidden = !later;
-      $('relSave').textContent = later ? (take.newCard ? 'Kaart aanzetten en inplannen' : 'Inplannen') : (take.newCard ? 'Kaart aanzetten en uitbrengen' : 'Uitbrengen');
+      $('relSave').textContent = later ? t(take.newCard ? 'publish.scheduleCard' : 'uiBand.inplannen') : t(take.newCard ? 'uiOpnames.kaartAanzettenEnUitbrengen' : 'publish.action');
       if (later) el('release_at').focus();
     };
     const sync = () => {
@@ -313,7 +314,7 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
           return;
         }
         take.newCard = undefined;
-        save.textContent = 'Uitbrengen';
+        save.textContent = t(body.release_at ? 'uiBand.inplannen' : 'publish.action');
         toast(uiText('firstcard.on'));
       }
       const r = await api<Release & { video_audio?: boolean; no_duration?: boolean; lyrics?: boolean; covers?: boolean; own_work?: boolean; release?: number; max?: number }>(rel ? 'PUT' : 'POST', rel ? `${endpoint}/${rel.id}` : endpoint, body);
@@ -466,9 +467,9 @@ export async function showOwnReleases(el: HTMLElement) {
   ownList = r.j.releases; ownCovers = r.j.covers; ownPublicPage = r.j.public_page ?? '';
   const row = (x: Release) => {
     const gone = x.state === 'withdrawn';
-    const why = x.hidden ? uiText('uiOpnames.verborgenDoorBeheer') : gone ? (x.take_gone ? uiText('uiOpnames.ingetrokkenDeTakeIsNiet') : 'Ingetrokken') : AUD[x.audience] + (x.chosen && x.chosen !== x.audience ? ` ${uiText('uiOpnames.eenCoverBlijftOpDeze2')}` : '');
+    const why = x.hidden ? uiText('uiOpnames.verborgenDoorBeheer') : gone ? (x.take_gone ? uiText('uiOpnames.ingetrokkenDeTakeIsNiet') : t('publish.withdrawn')) : AUD[x.audience] + (x.chosen && x.chosen !== x.audience ? ` ${uiText('uiOpnames.eenCoverBlijftOpDeze2')}` : '');
     return `<li data-release="${x.id}" id="bRelease-${x.id}" tabindex="-1" class="${gone ? 'gone' : ''}">${coverHtml(x, 48)}<span class="grow">${gone ? `<b>${esc(x.title)}</b>` : `<a class="relt" href="${esc(x.page)}">${esc(x.title)}</a>`}
-      <br><span class="small">${esc(planned(x) || longDay(x.day))} · ${esc(why)}${x.own_work ? ' · Eigen werk' : ' · Cover'}${x.updated && !gone ? ' · Bijgewerkt' : ''}${x.public_url && !gone ? ` · <a href="${esc(x.public_url)}" target="_blank" rel="noopener">${uiText('firstchannel.public')}</a>` : ''}</span>${plays(x)}</span>
+      <br><span class="small">${esc(planned(x) || longDay(x.day))} · ${esc(why)} · ${t(x.own_work ? 'uiOpnames.eigenWerk' : 'publish.coverSong')}${x.updated && !gone ? ' · ' + t('uiOpnames.bijgewerkt') : ''}${x.public_url && !gone ? ` · <a href="${esc(x.public_url)}" target="_blank" rel="noopener">${uiText('firstchannel.public')}</a>` : ''}</span>${plays(x)}</span>
       ${gone ? '' : `<span class="acts">${x.video_locked ? '' : `<button type="button" class="sm" data-rel="edit">${icon('pencil')} ${uiText('firstchannel.edit')}</button>`}<button type="button" class="sm" data-rel="withdraw">${icon('x')} ${uiText('firstchannel.withdraw')}</button></span>`}</li>`;
   };
   const sum = nums && summary(nums);

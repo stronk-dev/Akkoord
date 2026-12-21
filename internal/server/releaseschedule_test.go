@@ -18,6 +18,20 @@ func TestReleaseSchedule(t *testing.T) {
 	if r["release_at"] != float64(when) || r["post"] != nil || r["public_url"] != nil {
 		t.Fatalf("scheduled: %v", r)
 	}
+	checkTake := func(at int64) {
+		t.Helper()
+		var view recView
+		want(t, f.a.do("GET", "/api/recordings/"+itoa(f.take), nil, &view), 200)
+		if view.Release != int64(r["id"].(float64)) || view.ReleaseAt != at {
+			t.Fatalf("take release %d scheduled for %d, want %d", view.Release, view.ReleaseAt, at)
+		}
+		if at != 0 {
+			if id, plan := f.st.TakeRelease(ctx, f.take, false); id != 0 || plan != 0 {
+				t.Fatal("reservation visible without permission")
+			}
+		}
+	}
+	checkTake(when)
 	id := relID(r)
 	page := "/api/releases/" + id
 	want(t, f.b.do("GET", page, nil, nil), 200)
@@ -55,6 +69,7 @@ func TestReleaseSchedule(t *testing.T) {
 	s.publishScheduled(ctx)
 	s.publishScheduled(ctx)
 	checkPosts(1)
+	checkTake(0)
 	if notices := followNotices(t, f.fan); len(notices) != 1 || notices[0].Count != 1 {
 		t.Fatalf("expected one launch notice: %+v", notices)
 	}
