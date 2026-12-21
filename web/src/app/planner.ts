@@ -586,7 +586,7 @@ function waitLine(open: QMember[], e: Ev, allowed: boolean) {
   const others = open.filter(m => m.id !== me());
   return `<div class="plwait"><span class="plwaitf">${avatarStack(others, 22, 6)}</span><span class="small"><b>${others.length}</b> ${tr(others.length === 1 ? 'firstday.noReply' : 'firstday.noReplies')}</span>${reminderButton(e.id, false, allowed)}</div>`;
 }
-/** Who comes, per answer: faces and names (the day sheet's Wie kan er?, also on the afspraak page). */
+/** Who comes, per answer: faces and names (the day sheet's Wie komt er?, also on the afspraak page). */
 function whoHtml(day: string, part: Part) {
   const c = cov(day, part);
   return `<dl class="plwho">${(['kan', 'misschien', 'niet', 'geen'] as const).filter(a => c.by[a].length).map(a => `<dt class="a-${a}">${icon(ANSWER_IC[a])} ${a === 'geen' ? tr('firstday.noAnswer') : answerLabels()[a]}</dt><dd>${a === 'geen' ? `<span class="plfaces">${c.by.geen.map(m => `<span class="pname" data-tip="${esc(m.name)}">${avatar(m, 26)}<span class="plfn">${esc(m.name)}${m.id === me() ? ` (${tr('firstday.youName')})` : ''}</span></span>`).join('')}</span>` : names(c.by[a], day, part)}</dd>`).join('')}</dl>`;

@@ -521,10 +521,11 @@ try {
   check(Math.max(...bar.acts) - Math.min(...bar.acts) < 6 && Math.max(...bar.facts) - Math.min(...bar.facts) < 6 && bar.facts[0] > bar.title + 20 && bar.hidden.every(w => !w),
     'song bar: labelled actions below the title, secondary actions in the menu', bar);
   check(await A.ev(`return document.querySelector('#sState').getAttribute('aria-label')?.startsWith('Status:')
-    && document.querySelector('#sInfo').getAttribute('aria-label')==='Meer opties'`),
+    && document.querySelector('#sInfo').getAttribute('aria-label')==='Meer'`),
     'desktop status and more controls have distinct accessible names');
   await A.click('#sInfo');
   const menu = await A.ev(`return {groups:[...document.querySelectorAll('.pop .ctxh')].map(e=>e.textContent).join(','), acts:[...document.querySelectorAll('.pop [data-a]')].map(b=>b.dataset.a)}`);
+  check(await A.ev(`return document.querySelector('.pop [data-a=link]')?.textContent.includes('Link naar dit liedje')`), 'a song link is distinct from a recording link');
   check(menu.groups==='Spelen,Voorbereiden,Oefenen,Samen,Versies,Delen' && ['sources','setlist','versions','merge','del'].every(a => menu.acts.includes(a)) && !['talk','print','practice','train','stage','edit','along','kant','fill'].some(a => menu.acts.includes(a)) && menu.acts.length===new Set(menu.acts).size,
     'Liedacties groups each action once and leaves out the visible row', menu);
   await A.click('.pop [data-a=sources]');

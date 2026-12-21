@@ -211,7 +211,7 @@ try {
   check(await Kp.until(`return document.getElementById('inspT').textContent.includes('16')&&!!document.querySelector('#inspB .plpart')`), 'planner: another day opens straight from an open one (was blank)');
   check(await Kp.until(`const dl=document.querySelector('#inspB .plpart[data-part=avond] .plwho');return dl&&dl.querySelector('dt.a-misschien').nextElementSibling.textContent.includes('Bezet bij De Wolven')`, 8000), 'rehearsal in De Wolven: misschien in De Kraaien', await who(Kp, 'misschien'));
   if (SHOTS) await Kp.shot(`${SHOTS}/avail-kraaien.png`);
-  check(await Kp.ev(`return !!document.querySelector('#inspB h4.plwhoh')&&document.querySelector('#inspB h4.plwhoh').textContent==='Wie kan er?'`), '"Wie kan er?" heads the answers');
+  check(await Kp.ev(`return !!document.querySelector('#inspB h4.plwhoh')&&document.querySelector('#inspB h4.plwhoh').textContent==='Wie komt er?'`), '"Wie komt er?" heads the answers');
 
   // ---------- Ruimte vragen from the band page ----------
   await Kp.ev(`document.querySelector('#inspB .plpart[data-part=avond] .plauto a').click()`);

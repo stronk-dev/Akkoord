@@ -1,7 +1,7 @@
 import { listenShots, uploadRound } from './listenshots.mjs';
 // Browser test of band transitions (docs/DESIGN.md §10.2b, UX §4q): Bandregels
 // accepted by the lids; a member
-// leaves through the Overdracht (keeps one part as a band layer, takes one
+// leaves through the Vertrek (keeps one part as a band layer, takes one
 // along) and becomes oud-lid; a newcomer gets a Leerlijst with the
 // predecessor's part and ticks it off (shared as a count only); the band goes
 // Rustend (edits refused, the export downloads, the Kroniek shows); two
@@ -61,7 +61,7 @@ try {
   const item = await A.until(`return [...document.querySelectorAll('.pop.ctx button')].find(b=>b.textContent.includes('Sanne vertrekt'))?.textContent`);
   check(!!item, 'leave: a lid has "Sanne vertrekt…" on her row', item);
   await A.ev(`[...document.querySelectorAll('.pop.ctx button')].find(b=>b.textContent.includes('Sanne vertrekt')).click()`);
-  check(await A.until(`return document.getElementById('depPanel')&&document.getElementById('inspT').textContent.includes('Sanne vertrekt')`), 'leave: the Overdracht opens for the lid');
+  check(await A.until(`return document.getElementById('depPanel')&&document.getElementById('inspT').textContent.includes('Sanne vertrekt')`), 'leave: the Vertrek opens for the lid');
   check(await A.ev(`return [...document.querySelectorAll('#depPanel [data-choice]')].every(b=>b.disabled)&&document.querySelectorAll('#depPanel .depitems li').length===2`), 'leave: the lid sees her two songs, the choices are hers');
   check(await A.ev(`return document.querySelector('#depPanel .lnagree')?.textContent.includes('Een maand van tevoren')`), 'afspraken: shown when someone leaves');
 
@@ -75,7 +75,7 @@ try {
   check(await S.until(`return document.querySelector('#depList')?.textContent.includes('kies wat je achterlaat')`), 'leave: the leaver sees "Jij vertrekt" in Leden');
   await S.click('#depList [data-open-dep]');
   await S.until(`return !!document.getElementById('depPanel')`);
-  check(await S.ev(`return document.querySelector('#depOwn a')?.getAttribute('href') === '/ik/opnames'`), 'leave: Overdracht links to the personal library');
+  check(await S.ev(`return document.querySelector('#depOwn a')?.getAttribute('href') === '/ik/opnames'`), 'leave: Vertrek links to the personal library');
   await S.type('#depPart', 'drums');
   await S.ev(`document.querySelector('#depPanel li[data-song="${songs[1]}"] [data-choice=take]').click()`);
   check(await S.until(`return document.querySelector('#depPanel li[data-song="${songs[1]}"] [data-choice=take]').classList.contains('on')`), 'leave: the leaver picks "Meenemen"');

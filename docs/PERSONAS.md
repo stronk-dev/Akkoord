@@ -525,7 +525,7 @@ Decided 18 Dec 2026: Akkoord is for people of 16 and older (DESIGN §10.5a). The
    - bootstrap through a setup link or `admin claim`;
    - shutdown terms on Over Akkoord (`store.DefaultShutdown`);
    - an orphaned band gets an admin log entry;
-   - the *Je bent de enige beheerder* nudge on Overzicht, and *Overdragen of stoppen* (hand the server over, or announce a shutdown with read-only and a last day) in Beheer → Server, each with a CLI twin (`web/src/app/adminlifecycle.ts`, `server/shutdown.go`);
+   - the *Je bent de enige beheerder* nudge on Overzicht, and *Server overdragen of stoppen* (hand the server over, or announce a shutdown with read-only and a last day) in Beheer → Server, each with a CLI twin (`web/src/app/adminlifecycle.ts`, `server/shutdown.go`);
    - e-mail through one SMTP relay, off by default (DESIGN §10.15);
    - Beheer → Machines (UX §4ac, `web/src/app/adminmachines.ts`).
 6. **How we can improve.**

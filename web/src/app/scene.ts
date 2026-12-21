@@ -537,7 +537,7 @@ function whoHtml(p: Page) {
   }
   const audience = groups.get('Publiek');
   if (audience) { groups.delete('Publiek'); groups.set('Publiek', audience) }
-  return `<section class="scsec" id="scWho"><h3>${icon('people')} Wie komt er</h3>
+  return `<section class="scsec" id="scWho"><h3>${icon('people')} ${liveText('firstday.whoCan')}</h3>
     ${groups.size ? `<div id="scPeople">${[...groups].map(([label, people]) =>
       `<div class="scgroup"><h4>${esc(label)}</h4><ul class="scppl">${people.map(x => `<li class="scpill">${esc([x.name,x.band].filter(Boolean).join(" · "))}${playedHint(x.played_with)}</li>`).join('')}</ul></div>`).join('')}</div>` : ''}
     ${p.audience ? '<div id="scAudience">Ook publiek</div>' : ''}
