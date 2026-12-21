@@ -1,0 +1,122 @@
+// One isolated app database. Exercise the real CLI and signed-in UI without
+// a package, installer, external requests or service restarts.
+import { execFileSync } from 'node:child_process';
+import { page, check, finish } from './cdp.mjs';
+
+const [base, invite, bin, db] = process.argv.slice(2);
+const admin = (args, body) => execFileSync(bin, ['admin', ...args, '-data', db], {
+  encoding: 'utf8', input: JSON.stringify(body), stdio: ['pipe', 'pipe', 'pipe'],
+});
+const cli = (action, body) => JSON.parse(admin(['update', action], body));
+const notes = 'Sneller opstarten.\nOok voor <b>alle</b> machines.';
+const publish = tag => cli('publish', {
+  installation: 'test', tag, commit: 'a'.repeat(40), manifest: 'b'.repeat(64), artifact: 'c'.repeat(64),
+  targets: ['app', 'disk'], expires: Math.floor(Date.now()/1000) + 3600, newer: true, notes,
+});
+const route = '/beheer?tab=bewaken&view=status';
+const dialog = 'dialog.dlg[open]';
+const button = action => `#admUpdates [data-update="${action}"]`;
+
+try {
+  const p = await page(base);
+  const api = () => p.ev(`return (await fetch('/api/admin/update')).json()`);
+  const wait = async (test, label) => check(await p.until(test),label,await p.ev(`return document.getElementById('admUpdates')?.textContent`));
+  const ask = async (action, part) => {
+    await p.click(button(action));
+    await wait(`return document.querySelector('${dialog}')?.textContent.includes(${JSON.stringify(part)})`, action+' asks about '+part);
+  };
+  const yes = () => p.click(dialog+' .pri');
+  const open = async tag => {
+    await p.go(route);
+    await wait(`return document.querySelector('#admUpdates summary')?.textContent.includes('${tag}')`, 'offer shown next to the running version');
+    await p.click('#admUpdates summary');
+  };
+  await p.join(invite, 'Robin');
+  const account = Number(execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, 'SELECT min(id) FROM accounts'], {encoding:'utf8'}));
+  admin(['grant','-account',String(account)]);
+  await p.size(390,844);
+  await p.go(route);
+  await wait(`const box=document.getElementById('admUpdates');return box?.dataset.state==='empty' && box.hidden && !!document.getElementById('admVersion')?.textContent`,
+    'an unconfigured installation shows only the existing version');
+  cli('designate',{account});
+  const first = publish('v2031.01.01');
+  await open(first.tag);
+  const initial = await api();
+  check(initial.designated && !initial.auto && !initial.approved && initial.plan===first.plan && initial.reason==='approval',
+    'automatic approval is opt-in and the CLI and app identify the same plan');
+  check(['artifact','manifest','commit','installation','reservation'].every(k => !(k in initial)),
+    'the browser sees no installation details or reservation');
+  check(await p.text('.upNotes')===notes && await p.ev("return !document.querySelector('.upNotes b')"), 'release notes are plain text');
+  for (const w of [390,1440]) {
+    await p.size(w, w===390?844:920);
+    const geometry = await p.until(`
+      const box=document.getElementById('admUpdates');
+      if(!box?.querySelector('details[open]') || innerWidth!==${w})return;
+      box.scrollIntoView({block:'start',behavior:'instant'});
+      const cols=Array.from(box.querySelectorAll('.upCols>*'),x=>x.getBoundingClientRect());
+      const fits=Array.from(box.querySelectorAll('summary,button,input:not([type=checkbox]),.admswitch'),x=>x.getBoundingClientRect())
+        .every(r=>r.height>=44 && r.left>=0 && r.right<=innerWidth+1);
+      return {fits,overflow:box.scrollWidth>box.clientWidth+1,rows:new Set(cols.map(c=>Math.round(c.top))).size,columns:cols.length};`);
+    check(geometry?.fits && !geometry.overflow && geometry.columns===3 && geometry.rows===(w===390?3:1),
+      w+': offer, targets and policy fit with usable controls',geometry);
+    if(process.env.E2E_SHOTS)await p.shot(`${process.env.E2E_SHOTS}/updates-${w}.png`);
+  }
+  await p.size(390,844);
+  await ask('approve',first.tag);
+  await p.click(dialog+' [value=""]');
+  check(!(await api()).approved,'cancelling leaves the decision untouched');
+  await ask('approve',first.tag);
+  const second=publish('v2031.01.02');
+  await yes();
+  await wait(`return document.querySelector('#admUpdates details[open] summary')?.textContent.includes('${second.tag}')`,
+    'replacing the offer during confirmation requires fresh review');
+  check(!(await api()).approved,'stale consent never carries over');
+  await ask('approve',second.tag);
+  await yes();
+  await wait(`return !!document.querySelector('${button('withdraw')}')`,'approved version can be withdrawn');
+  check((await api()).approved,'approval persisted');
+  await ask('withdraw',second.tag);
+  await yes();
+  await wait(`return !!document.querySelector('${button('approve')}')`,'withdrawal restores the manual choice');
+
+  await p.size(1440,920);
+  const time = delta => new Date(Date.now()+delta*3600000).toISOString().slice(11,16);
+  const from=time(-1), until=time(1);
+  for(const [name,value] of Object.entries({from,until,timezone:'UTC'}))await p.type(`#admUpdates [name=${name}]`,value);
+  await p.click('#admUpdates [name=auto]');
+  await p.click('#admUpdates [name=hold]');
+  await ask('policy','UTC');
+  await yes();
+  await wait("return !!document.querySelector('#admUpdates [name=hold][checked]')", 'changes persist after confirmation');
+  const paused=await api();
+  check(paused.auto && paused.hold && paused.reason==='hold' && !paused.approved &&
+    paused.from===from && paused.until===until && paused.timezone==='UTC',
+    'a new schedule preserves withdrawal and pauses all updates');
+  const third=publish('v2031.01.03');
+  await open(third.tag);
+  const held=await api();
+  check(held.approved && held.reason==='hold', 'a newer offer can be approved automatically but still waits');
+  await p.click('#admUpdates [name=hold]');
+  await ask('policy','UTC');
+  await yes();
+  await wait("return !!document.querySelector('#admUpdates [name=hold]:not([checked])')", 'resuming rechecks the quiet window');
+
+  // Record an offline result without confirming a switch or running an installer.
+  const grant=cli('reserve',{plan:third.plan,target:'disk'});
+  check(grant.ready, 'quiet disposable installation permits reservation',grant.reason);
+  if(grant.ready){
+    cli('finish',{plan:third.plan,reservation:grant.reservation,results:[{target:'disk',state:'offline'}]});
+    await p.click(button('refresh'));
+    await wait(`return document.querySelectorAll('${button('retry')}').length===1 && document.querySelector('${button('retry')}').dataset.target==='disk'`,
+      'retry is available for the offline target only');
+    await ask('retry','disk');
+    await yes();
+    await wait(`return !document.querySelector('${button('retry')}') && !!document.querySelector('#admUpdates details[open]')`,'retry keeps the status open');
+    check((await api()).targets.every(x=>x.state==='pending'), 'retry queues the offline target');
+  }
+  cli('designate',{account:0});
+  await open(third.tag);
+  check(!(await api()).designated && await p.ev(`return !document.querySelector('#admUpdates form,#admUpdates button:not([data-update=refresh])') &&
+    document.querySelectorAll('#admUpdates li').length===2`),'other admins can read results but cannot change them');
+  finish();
+} catch(e) { finish(e) }

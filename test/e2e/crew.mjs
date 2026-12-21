@@ -1,3 +1,4 @@
+import { regularCrew } from './crewstanding.mjs';
 // An outside musician uses an assignment link. Nothing changes in either
 // membership, and losing the assignment closes access on an open device.
 import { page, check, finish, sleep } from './cdp.mjs';
@@ -114,5 +115,6 @@ try {
   check(await g.until("return document.getElementById('crewBody')?.innerText.length>0 && !document.querySelector('.crewBrief')"),'returning guest loses access');
   await g.go(link.slice(base.length));
   check(await g.until("return document.getElementById('crewBody')?.textContent.includes('ongeldig')"),'consumed link cannot be used to sign up again');
+  await regularCrew({base,h,g,day,wait,press,capture});
   finish();
 } catch(e) { finish(e) }

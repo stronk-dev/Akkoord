@@ -118,6 +118,7 @@ var personalRoutes = []string{
 var personalCrewRoutes = []string{
 	"GET /api/me/crew", "POST /api/me/crew", "GET /api/me/crew/{id}/plot",
 	"GET /api/me/crew/{id}/media/{asset}", "GET /api/me/crew/seats/{id}/events/{event}/plot",
+	"GET /api/me/crew/seats/{id}/events/{event}/gear",
 }
 
 // homeRoutes: the account's own scene tools (see the top of this file).

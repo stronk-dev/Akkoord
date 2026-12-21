@@ -74,6 +74,16 @@ exit "${MACHINE:-0}"
         self.assertNotIn('AKM1-fixture', result.stdout)
         return calls.read_text().splitlines(), result.stdout
 
+    def test_managed_installation_uses_one_operator_plan(self):
+        self.script('bin/node', 'echo "$@" >> calls')
+        settings = {'AKKOORD_UPDATE_HOME': '/private/plan'}
+        for args, action in [(('--plan',), 'plan'), ((), 'run')]:
+            calls, _ = self.invoke(*args, **settings)
+            self.assertEqual(calls, ['deploy/update.mjs /private/plan ' + action])
+        for args, roles in [(('different',), 'app,machines'), ((), 'machines'), ((), 'app')]:
+            calls, _ = self.invoke(*args, DEPLOY_ROLES=roles, status=2, **settings)
+            self.assertEqual(calls, [])
+
     def test_preview_and_no_restart(self):
         calls, output = self.invoke('--plan')
         self.assertEqual(calls, ['build', 'inspect', 'machine plan kelder', 'machine plan root@zolder'])

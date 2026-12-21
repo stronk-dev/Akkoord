@@ -212,7 +212,7 @@ function draw() {
       }));
     }
     if (b === 'needs') {
-      el.innerHTML = (may('oefenruimte') ? '<div id="afRooms"></div>' : '') + needsSlot(e.id);
+      el.innerHTML = (e.kind==='repetitie' && may('oefenruimte') ? '<div id="afRooms"></div>' : '') + needsSlot(e.id);
       const rooms = el.querySelector<HTMLElement>('#afRooms');
       const needs = el.querySelector<HTMLElement>('.ndBox')!;
       if (rooms) beforeNeeds.push(rehearsalRooms(rooms, e));

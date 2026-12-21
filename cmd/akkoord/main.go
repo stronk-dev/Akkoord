@@ -1,6 +1,7 @@
 // Command akkoord serves the Akkoord web app.
 //
 //	akkoord [-addr 127.0.0.1:8080] [-data akkoord.db] [-public-url https://host] [-recordings dir] [-max-recording-mb 2048] [-ffmpeg path|none] [-ffprobe path|none]   serve
+//	akkoord preview-band [-sha256 HEX] bundle.zip   check a local preview package without opening an installation
 //	akkoord -check-migrations -data db    rehearse an upgrade on a temporary copy
 //	akkoord -version                      print the version (set at build time, internal/version)
 //	akkoord invite -data db -base-url https://host [-workspace-id N | -new-workspace NAME]
@@ -31,12 +32,15 @@ import (
 	"github.com/stronk-dev/akkoord/internal/server"
 	"github.com/stronk-dev/akkoord/internal/sqlitetmp"
 	"github.com/stronk-dev/akkoord/internal/store"
+	"github.com/stronk-dev/akkoord/internal/transfer"
 	"github.com/stronk-dev/akkoord/internal/version"
 )
 
 func main() {
 	var err error
-	if len(os.Args) > 1 && os.Args[1] == "invite" {
+	if len(os.Args) > 1 && os.Args[1] == "preview-band" {
+		err = transfer.PreviewBand(os.Args[2:], os.Stdout)
+	} else if len(os.Args) > 1 && os.Args[1] == "invite" {
 		err = invite(os.Args[2:])
 	} else if len(os.Args) > 1 && os.Args[1] == "link-accounts" {
 		err = linkAccounts(os.Args[2:])

@@ -886,6 +886,7 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   crew: n => n.what?.startsWith('moved:') ? esc(n.crew_start
     ? tr('crew.moved', {day: n.day ?? '', time: n.crew_start})
     : tr('crew.movedPart', {day: n.day ?? '', part: partName(n.crew_part ?? '')})) : ({
+    seat: tr('crewSeat.awaiting'), asked: tr('crewSeat.askedNotice'), accepted: tr('crewSeat.accepted'),
     host: uiText('uiOverleg.deAanmeldingenVoorEenTaak'),
     confirmed: uiText('uiOverleg.jeHelptMeeBijEen'),
     declined: uiText('uiOverleg.jeBentNietIngedeeldVoor'),

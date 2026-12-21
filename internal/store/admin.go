@@ -340,6 +340,9 @@ func (s *Store) SetAdmin(ctx context.Context, a Actor, acct int64, on bool) erro
 			if n <= 1 {
 				return ErrLastAdmin
 			}
+			if err := s.revokeUpdater(ctx, tx, a, acct); err != nil {
+				return err
+			}
 			if _, err := tx.ExecContext(ctx, `UPDATE accounts SET admin_at = NULL WHERE id = ?`, acct); err != nil {
 				return err
 			}

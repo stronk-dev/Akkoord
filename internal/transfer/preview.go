@@ -1,0 +1,335 @@
+package transfer
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"unicode"
+
+	"github.com/stronk-dev/akkoord/internal/db"
+)
+
+type counts struct {
+	People      int   `json:"claims_required"`
+	Songs       int   `json:"songs"`
+	Versions    int   `json:"versions"`
+	Revisions   int   `json:"revisions"`
+	Setlists    int   `json:"setlists"`
+	Slots       int   `json:"slots"`
+	Pins        int   `json:"pins"`
+	Attachments int   `json:"attachments"`
+	Recordings  int   `json:"recordings"`
+	Photos      int   `json:"photos"`
+	Videos      int   `json:"videos"`
+	Files       int   `json:"files_checked"`
+	Bytes       int64 `json:"bytes_checked"`
+}
+
+type report struct {
+	Status       string     `json:"status"`
+	Verification string     `json:"manifest_verification"`
+	Digest       string     `json:"manifest_sha256,omitempty"`
+	Schema       int        `json:"schema,omitempty"`
+	Counts       *counts    `json:"counts,omitempty"`
+	Omitted      *omissions `json:"source_omissions,omitempty"`
+	Blocked      *conflicts `json:"source_conflicts,omitempty"`
+	Policy       []string   `json:"policy"`
+	Error        string     `json:"error,omitempty"`
+}
+
+// PreviewBand runs before service startup. Its only inputs are a regular
+// archive and an optional independently obtained digest of manifest.json.
+// Do not accept a target, run migrations, extract files or log input data.
+func PreviewBand(args []string, out io.Writer) error {
+	const usage = "usage: akkoord preview-band [-sha256 HEX] bundle.zip"
+	var expected string
+	if len(args) == 3 && args[0] == "-sha256" {
+		expected = strings.ToLower(args[1])
+		if !hexDigest(expected) {
+			return errors.New("provide a 64-digit SHA-256 digest of manifest.json")
+		}
+		args = args[2:]
+	}
+	if len(args) != 1 || args[0] == "" || strings.HasPrefix(args[0], "-") {
+		return errors.New(usage)
+	}
+	info, err := os.Lstat(args[0])
+	if err != nil || !info.Mode().IsRegular() {
+		return errors.New("choose a regular local bundle file")
+	}
+	f, err := os.Open(args[0])
+	if err != nil {
+		return errors.New("cannot open the local bundle for reading")
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(info, opened) || !opened.Mode().IsRegular() {
+		return errors.New("bundle file changed while opening it")
+	}
+	r := report{Status: "rejected", Verification: "unverified", Policy: []string{
+		"Read-only preview. No target access, import, grant or redirection.",
+		"Require an explicit target claim for each person. Never match by name or email.",
+		"Private recordings stay behind without separate owner consent. No private bytes are accepted.",
+		"Cross-band history stays on the source.",
+		"Source revocation takes precedence. Never revive access links. Old public URLs may redirect only temporarily, then return 404.",
+		"Source counts and consent cannot be independently established from this file.",
+	}}
+	err = r.inspect(f, opened.Size(), expected)
+	if err != nil {
+		r.Error = err.Error()
+	} else {
+		r.Status = "checked"
+	}
+	if e := json.NewEncoder(out).Encode(r); e != nil {
+		return errors.New("could not write preview report")
+	}
+	return err
+}
+
+func (r *report) inspect(input io.ReaderAt, size int64, expected string) error {
+	files, err := inventory(input, size)
+	if err != nil {
+		return err
+	}
+	var raw bytes.Buffer
+	entry := files["manifest.json"]
+	if entry.UncompressedSize64 > maxManifest {
+		return errors.New("manifest.json exceeds the 2 MiB limit")
+	}
+	if err := readEntry(entry, &raw); err != nil {
+		return errors.New("cannot verify manifest.json length and CRC")
+	}
+	delete(files, "manifest.json")
+	r.Digest = fmt.Sprintf("%x", sha256.Sum256(raw.Bytes()))
+	if expected != "" {
+		if expected != r.Digest {
+			return errors.New("manifest SHA-256 mismatch: check the source and obtain a fresh bundle")
+		}
+		r.Verification = "matched supplied digest"
+	}
+	var m manifest
+	if err := json.Unmarshal(raw.Bytes(), &m); err != nil {
+		return errors.New("invalid manifest.json: check JSON types and required fields")
+	}
+	if m.Format != format || m.Version != version {
+		return fmt.Errorf("unsupported format: supply %s version %d", format, version)
+	}
+	r.Schema = m.Schema
+	if m.Schema != db.Latest() {
+		return fmt.Errorf("incompatible source schema %d: this preview accepts only %d", m.Schema, db.Latest())
+	}
+	// Require the single compact encoding of the typed structure. This also
+	// rejects duplicate keys, aliases, unrecognized fields, omitted counters,
+	// explicit null for an optional ID and trailing data.
+	canonical, err := json.Marshal(m)
+	if err != nil || !bytes.Equal(raw.Bytes(), canonical) {
+		return errors.New("invalid manifest shape: use the compact v2 encoding with exact keys and complete counts")
+	}
+	if !validLabel(m.Band) || len(m.People) == 0 || m.Songs == nil || m.Revisions == nil || m.Setlists == nil || m.Assets == nil {
+		return errors.New("supply one band, its people and all object arrays")
+	}
+	o, b := m.Omitted, m.Blocked
+	for _, n := range []int64{o.PrivateRecordings, o.UnsharedMedia, o.Personal, o.CrossBand, o.ActiveLinks, o.KnownRevoked, o.Derived, o.ReadState,
+		b.Missing, b.Unsupported, b.Departures, b.Reclaims, b.Closures, b.TierChanges, b.Uploads, b.Jobs} {
+		if n < 0 {
+			return errors.New("omission and conflict counts cannot be negative")
+		}
+	}
+	r.Omitted, r.Blocked = &o, &b
+	if b != (conflicts{}) {
+		return errors.New("source conflicts: restore missing files, resolve unsupported objects and finish pending activity before creating a new snapshot")
+	}
+	var c counts
+	if err := m.validate(&c); err != nil {
+		return err
+	}
+	r.Counts = &c
+	for _, v := range m.Revisions {
+		if err := files.verify(v.ID, v.File, &c); err != nil {
+			return err
+		}
+	}
+	for _, a := range m.Assets {
+		if err := files.verify(a.ID, a.File, &c); err != nil {
+			return err
+		}
+	}
+	if len(files) != 0 {
+		return errors.New("unexpected payload: remove all unreferenced files")
+	}
+	return nil
+}
+
+func validLabel(s string) bool {
+	return strings.TrimSpace(s) != "" && strings.IndexFunc(s, unicode.IsControl) < 0
+}
+
+func (m manifest) validate(c *counts) error {
+	ids := map[int64]bool{}
+	add := func(id int64) error {
+		if id <= 0 {
+			return errors.New("missing or nonpositive bundle ID")
+		}
+		if ids[id] {
+			return fmt.Errorf("duplicate bundle ID %d: assign a distinct ID to every object", id)
+		}
+		ids[id] = true
+		return nil
+	}
+	people := map[int64]bool{}
+	for _, p := range m.People {
+		if err := add(p.ID); err != nil {
+			return err
+		}
+		if !validLabel(p.Name) {
+			return fmt.Errorf("person %d: missing display name", p.ID)
+		}
+		switch p.Tier {
+		case "lid", "invaller", "aanhang", "oud-lid":
+		default:
+			return fmt.Errorf("person %d: unsupported membership tier", p.ID)
+		}
+		people[p.ID] = true
+	}
+	c.People = len(people)
+	songs := map[int64]song{}
+	for _, s := range m.Songs {
+		if err := add(s.ID); err != nil {
+			return err
+		}
+		if !validLabel(s.Title) {
+			return fmt.Errorf("song %d: missing title", s.ID)
+		}
+		songs[s.ID] = s
+	}
+	revs := map[int64]revision{}
+	parents := map[int64]int64{}
+	for _, v := range m.Revisions {
+		if err := add(v.ID); err != nil {
+			return err
+		}
+		if !people[v.Author] {
+			return fmt.Errorf("revision %d: missing author", v.ID)
+		}
+		if s, ok := songs[v.Song]; !ok || s.BandRow != 0 {
+			return fmt.Errorf("revision %d: supply the owning arrangement", v.ID)
+		}
+		revs[v.ID] = v
+		parents[v.ID] = v.Parent
+	}
+	c.Revisions = len(revs)
+	for _, v := range m.Revisions {
+		if v.Parent != 0 && revs[v.Parent].Song != v.Song {
+			return fmt.Errorf("revision %d: missing parent in this arrangement", v.ID)
+		}
+	}
+	if cyclic(parents) {
+		return errors.New("revision history contains a cycle")
+	}
+	forks := map[int64]int64{}
+	for _, s := range m.Songs {
+		if s.VersionOf == 0 {
+			c.Songs++
+			if s.ForkRow != 0 || s.ForkRev != 0 || s.VersionName != "" {
+				return fmt.Errorf("song %d: only an arrangement can have fork fields or a version name", s.ID)
+			}
+			if s.BandRow != 0 {
+				v := songs[s.BandRow]
+				if v.VersionOf != s.ID || v.Head != s.Head {
+					return fmt.Errorf("song %d: missing or mismatched band version", s.ID)
+				}
+				continue
+			}
+		} else {
+			c.Versions++
+			root := songs[s.VersionOf]
+			if root.VersionOf != 0 || root.BandRow == 0 || s.BandRow != 0 || !validLabel(s.VersionName) {
+				return fmt.Errorf("version %d: missing root or invalid version metadata", s.ID)
+			}
+			if s.ForkRow != 0 || s.ForkRev != 0 {
+				if s.ForkRow == 0 || songs[s.ForkRow].VersionOf != s.VersionOf || revs[s.ForkRev].Song != s.ForkRow {
+					return fmt.Errorf("version %d: missing sibling or fork revision", s.ID)
+				}
+				forks[s.ID] = s.ForkRow
+			}
+		}
+		if revs[s.Head].Song != s.ID {
+			return fmt.Errorf("song %d: missing head revision in this arrangement", s.ID)
+		}
+	}
+	if cyclic(forks) {
+		return errors.New("arrangement history contains a cycle")
+	}
+	c.Setlists = len(m.Setlists)
+	for _, l := range m.Setlists {
+		if err := add(l.ID); err != nil {
+			return err
+		}
+		if !validLabel(l.Name) || l.Items == nil {
+			return fmt.Errorf("setlist %d: supply a name and ordered items", l.ID)
+		}
+		for i, item := range l.Items {
+			c.Slots++
+			if root, ok := songs[item.Song]; !ok || root.VersionOf != 0 {
+				return fmt.Errorf("setlist %d item %d: missing song root", l.ID, i+1)
+			}
+			if item.Version != 0 {
+				if songs[item.Version].VersionOf != item.Song {
+					return fmt.Errorf("setlist %d item %d: pinned version missing or belongs to another song", l.ID, i+1)
+				}
+				c.Pins++
+			}
+		}
+	}
+	for _, a := range m.Assets {
+		if err := add(a.ID); err != nil {
+			return err
+		}
+		if !people[a.Owner] || a.Scope != "band" {
+			return fmt.Errorf("asset %d: remove private material or supply the band owner reference", a.ID)
+		}
+		if a.Kind != "attachment" && a.Song != 0 {
+			return fmt.Errorf("asset %d: unexpected song reference", a.ID)
+		}
+		switch a.Kind {
+		case "attachment":
+			if _, ok := songs[a.Song]; !ok {
+				return fmt.Errorf("attachment %d: missing owning song", a.ID)
+			}
+			c.Attachments++
+		case "recording":
+			c.Recordings++
+		case "photo":
+			c.Photos++
+		case "video":
+			c.Videos++
+		default:
+			return fmt.Errorf("asset %d: unsupported kind", a.ID)
+		}
+	}
+	return nil
+}
+
+// Walk each parent edge once, without recursion on untrusted histories.
+func cyclic(parent map[int64]int64) bool {
+	state := map[int64]byte{}
+	for id := range parent {
+		cur := id
+		for cur != 0 && state[cur] == 0 {
+			state[cur] = 1
+			cur = parent[cur]
+		}
+		if state[cur] == 1 {
+			return true
+		}
+		for cur = id; state[cur] == 1; cur = parent[cur] {
+			state[cur] = 2
+		}
+	}
+	return false
+}

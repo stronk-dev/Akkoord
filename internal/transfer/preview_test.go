@@ -1,0 +1,188 @@
+package transfer
+
+import (
+	"archive/zip"
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Call the real command from the target's directory. Even an accidental
+// default open of akkoord.db, or creation of keys or media, must be visible.
+func TestPreviewBand(t *testing.T) {
+	f := instances(t)
+	t.Chdir(f.target)
+	file := filepath.Join(t.TempDir(), "synthetic.zip")
+	run := func(t *testing.T, b []byte, expected, problem string) report {
+		t.Helper()
+		defer f.unchanged(t)
+		check(t, os.WriteFile(file, b, 0600))
+		args := []string{file}
+		if expected != "" {
+			args = []string{"-sha256", expected, file}
+		}
+		var out bytes.Buffer
+		err := PreviewBand(args, &out)
+		if !bytes.Equal(b, readFile(t, file)) {
+			t.Fatal("preview edited its input")
+		}
+		if problem == "" {
+			check(t, err)
+		} else if err == nil || !strings.Contains(err.Error(), problem) {
+			t.Fatalf("expected %q, got %v", problem, err)
+		}
+		for _, secret := range []string{"Robin", "Light", "River", "score.pdf", "audio-original", "private-mix", file} {
+			if strings.Contains(out.String(), secret) {
+				t.Fatalf("preview exposed %q", secret)
+			}
+		}
+		var r report
+		check(t, json.Unmarshal(out.Bytes(), &r))
+		if (problem == "" && r.Status != "checked") || (problem != "" && (r.Status != "rejected" || r.Error != err.Error())) {
+			t.Fatalf("inconsistent validation result: %+v", r)
+		}
+		return r
+	}
+	good := f.bundle(t)
+	raw, err := json.Marshal(f.m)
+	check(t, err)
+	digest := fmt.Sprintf("%x", sha256.Sum256(raw))
+	valid := run(t, good, "", "")
+	var size int64
+	for _, b := range f.files {
+		size += int64(len(b))
+	}
+	want := counts{People: 2, Songs: 1, Versions: 2, Revisions: 3, Setlists: 1, Slots: 2, Pins: 1, Attachments: 1, Recordings: 1, Photos: 1, Files: 6, Bytes: size}
+	if valid.Verification != "unverified" || valid.Digest != digest || valid.Counts == nil || *valid.Counts != want || valid.Omitted == nil || *valid.Omitted != f.m.Omitted || valid.Blocked == nil || *valid.Blocked != (conflicts{}) {
+		t.Fatalf("unexpected report: %+v counts %+v", valid, valid.Counts)
+	}
+	policy := strings.Join(valid.Policy, " ")
+	for _, part := range []string{"explicit target claim", "owner consent", "Cross-band history stays", "temporarily", "404", "revocation", "No target access"} {
+		if !strings.Contains(policy, part) {
+			t.Errorf("missing transfer rule %q", part)
+		}
+	}
+	verified := run(t, good, digest, "")
+	if verified.Verification != "matched supplied digest" {
+		t.Fatal(verified)
+	}
+	run(t, good, strings.Repeat("0", 64), "manifest SHA-256 mismatch")
+	run(t, f.v1, "", "readable v1")
+	run(t, good[:len(good)-10], "", "directory")
+	run(t, []byte("not an archive"), "", "ZIP32")
+	for _, tc := range []struct {
+		name, want string
+		change     func(*manifest)
+	}{
+		{"wrong format", "unsupported format", func(m *manifest) { m.Format = "sql" }},
+		{"version", "unsupported format", func(m *manifest) { m.Version++ }},
+		{"newer", "incompatible source schema", func(m *manifest) { m.Schema++ }},
+		{"older", "incompatible source schema", func(m *manifest) { m.Schema-- }},
+		{"people", "duplicate bundle ID", func(m *manifest) { m.People[1].ID = 11 }},
+		{"objects", "duplicate bundle ID", func(m *manifest) { m.Assets[0].ID = 21 }},
+		{"unknown member", "unsupported membership", func(m *manifest) { m.People[0].Tier = "admin" }},
+		{"author", "missing author", func(m *manifest) { m.Revisions[0].Author = 999 }},
+		{"revision parent", "missing parent", func(m *manifest) { m.Revisions[1].Parent = 33 }},
+		{"revision cycle", "cycle", func(m *manifest) { m.Revisions[0].Parent = 32 }},
+		{"fork revision", "fork revision", func(m *manifest) { m.Songs[2].ForkRev = 33 }},
+		{"fork cycle", "cycle", func(m *manifest) { m.Songs[1].ForkRow = 23; m.Songs[1].ForkRev = 33 }},
+		{"root", "band version", func(m *manifest) { m.Songs[0].BandRow = 999 }},
+		{"mirror", "band version", func(m *manifest) { m.Songs[0].Head = 31 }},
+		{"head", "head revision", func(m *manifest) { m.Songs[2].Head = 32 }},
+		{"setlist", "item 2: missing", func(m *manifest) { m.Setlists[0].Items[1].Song = 23 }},
+		{"pin", "item 2: pinned", func(m *manifest) { m.Setlists[0].Items[1].Version = 111 }},
+		{"foreign pin", "item 2: pinned", func(m *manifest) {
+			m.Songs = append(m.Songs, song{ID: 24, Title: "Other", Head: 34})
+			m.Revisions = append(m.Revisions, revision{ID: 34, Song: 24, Author: 11})
+			m.Setlists[0].Items[1].Song = 24
+		}},
+		{"attachment reference", "missing owning song", func(m *manifest) { m.Assets[0].Song = 999 }},
+		{"attachment owner", "owner reference", func(m *manifest) { m.Assets[0].Owner = 99 }},
+		{"attachment length", "wrong byte length", func(m *manifest) { m.Assets[0].File.Size++ }},
+		{"attachment swap", "own blobs", func(m *manifest) { m.Assets[0].File = m.Assets[1].File }},
+		{"media upload length", "wrong byte length", func(m *manifest) { m.Assets[2].File.Size = 99 }},
+		{"missing hash", "lowercase SHA", func(m *manifest) { m.Assets[1].File.SHA256 = "" }},
+		{"revision hash", "SHA-256 mismatch", func(m *manifest) { m.Revisions[0].File.SHA256 = strings.Repeat("0", 64) }},
+		{"private recording", "private material", func(m *manifest) { m.Assets[1].Scope = "private" }},
+		{"unknown asset", "unsupported kind", func(m *manifest) { m.Assets[1].Kind = "session" }},
+		{"negative counts", "cannot be negative", func(m *manifest) { m.Omitted.PrivateRecordings = -1 }},
+		{"in flight", "source conflicts", func(m *manifest) { m.Blocked = conflicts{1, 1, 1, 1, 1, 1, 1, 1} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var m manifest
+			check(t, json.Unmarshal(raw, &m))
+			tc.change(&m)
+			altered := fixture{m: m, files: f.files}
+			r := run(t, altered.bundle(t), "", tc.want)
+			if m.Blocked != (conflicts{}) && (r.Blocked == nil || *r.Blocked != m.Blocked) {
+				t.Fatal("lost in-flight counts")
+			}
+		})
+	}
+	t.Run("payloads", func(t *testing.T) {
+		for _, path := range []string{"../outside", "/root", "./blobs/51", "blobs/../51", "blobs//51", "blobs/051", "blobs\\51", "C:/archive", "blobs/CON", "blobs/7\x00"} {
+			run(t, archive(t, map[string][]byte{"manifest.json": raw, path: []byte("x")}), "", "path")
+		}
+		files := map[string][]byte{"manifest.json": raw}
+		for n, b := range f.files {
+			files[n] = b
+		}
+		files["blobs/999"] = []byte("extra")
+		run(t, archive(t, files), "", "unreferenced")
+		delete(files, "blobs/999")
+		delete(files, "blobs/51")
+		run(t, archive(t, files), digest, "object 51: missing file")
+		files["blobs/51"] = bytes.Repeat([]byte{'a'}, len(score))
+		run(t, archive(t, files), digest, "object 51: SHA-256 mismatch")
+	})
+	t.Run("typed manifest", func(t *testing.T) {
+		for _, extra := range []string{`"version":2,`, `"account_id":7,`, `"Version":2,`, `"token":"private",`, `"consent":true,`} {
+			run(t, archive(t, map[string][]byte{"manifest.json": []byte("{" + extra + string(raw[1:]))}), "", "manifest shape")
+		}
+		run(t, archive(t, map[string][]byte{"manifest.json": bytes.Repeat([]byte("x"), maxManifest+1)}), "", "2 MiB")
+	})
+	t.Run("headers", func(t *testing.T) {
+		// Supply an inconsistent local filename while retaining the safe central name.
+		bad := bytes.Clone(good)
+		bad[30] = '/'
+		run(t, bad, "", "local path mismatch")
+		oversized := bytes.Clone(good)
+		directory := binary.LittleEndian.Uint32(oversized[len(oversized)-6:])
+		binary.LittleEndian.PutUint32(oversized[directory+24:], maxFile+1)
+		run(t, oversized, "", "over 2 GiB")
+		for _, symlink := range []bool{false, true} {
+			var buf bytes.Buffer
+			z := zip.NewWriter(&buf)
+			for i := 0; i < 2; i++ {
+				h := &zip.FileHeader{Name: "manifest.json", Method: zip.Store}
+				if symlink {
+					h.SetMode(os.ModeSymlink | 0777)
+				}
+				w, err := z.CreateHeader(h)
+				check(t, err)
+				_, err = w.Write(raw)
+				check(t, err)
+			}
+			check(t, z.Close())
+			if symlink {
+				run(t, buf.Bytes(), "", "regular files")
+			} else {
+				run(t, buf.Bytes(), "", "duplicate path")
+			}
+		}
+	})
+	t.Run("no target flags", func(t *testing.T) {
+		for _, args := range [][]string{{}, {"-data", f.target, file}, {"-sha256", "xyz", file}, {file, f.target}, {f.target}} {
+			if err := PreviewBand(args, &bytes.Buffer{}); err == nil {
+				t.Fatal("unexpected argument accepted")
+			}
+			f.unchanged(t)
+		}
+	})
+}

@@ -188,7 +188,7 @@ export async function showOverview(root: HTMLElement, list: (o?: Overzicht) => s
   if (!r.ok) { root.innerHTML = kop({ pic, title: me.name, summary: t('ov.unavailable') }) + list(); return }
   const o = r.j, sum = summaryOf(o);
   const wait = `<p class="ovwait" id="ovWait"><a href="/vandaag">${o.todo_count ? tn('ov.waits', o.todo_count) : t('ov.waitsNone')} · ${t('ov.toToday')} ›</a></p>`;
-  const crew = ['lid','invaller','aanhang'].includes(me.tier ?? 'lid') ? `<button type="button" id="ikCrew" aria-haspopup="dialog">
+  const crew = !!me.account ? `<button type="button" id="ikCrew" aria-haspopup="dialog">
     ${icon('flag')}<b>${esc(t('myCrew.title'))}</b>
     <span class="small">${esc(o.crew_count ? t('myCrew.count', { n: o.crew_count }) : t('myCrew.gigs'))}</span>${icon('right')}</button>` : '';
   const machines=(o.machines??[]).map(m=>`<section class="ovmachine" data-my-machine>

@@ -44,13 +44,13 @@ export function blocksFor(kind: string, phase: Phase, state = 'bevestigd'): Bloc
   const out: Block[] = [];
   if (phase === 'voor') {
     out.push('kom');
-    if (gig) out.push('set', 'draaiboek');
+    if (gig) out.push('set', 'draaiboek', 'needs');
     else if (studio) out.push('agenda', 'set');
     else out.push('agenda', 'needs', 'set');
   } else if (phase === 'dag') {
     if (gig) out.push('draaiboek', 'opnemen', 'kom');
     else out.push('agenda', 'opnemen', 'kom');
-    if (kind === 'repetitie') out.push('needs');
+    if (gig || kind === 'repetitie') out.push('needs');
     out.push('takes');
   } else {
     // K27: the evening as a strip (songs as blocks, talk hatched) on top, then its takes and the one Afronden.

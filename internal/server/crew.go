@@ -80,6 +80,7 @@ func (s *server) crewRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/me/crew", s.auth(s.myCrew))
 	mux.Handle("GET /api/me/crew/{id}/plot", s.auth(s.crewPlot(true)))
 	mux.Handle("GET /api/me/crew/{id}/media/{asset}", s.auth(s.crewMedia(true)))
+	mux.Handle("GET /api/me/crew/seats/{id}/events/{event}/gear", s.auth(s.seatEquipment))
 	mux.Handle("GET /api/me/crew/seats/{id}/events/{event}/plot", s.auth(s.sharedSeatPlot))
 	mux.Handle("GET /api/crew", s.auth(s.showCrew))
 	mux.Handle("POST /api/crew/preview", s.auth(s.showCrew))

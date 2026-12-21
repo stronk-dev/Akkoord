@@ -526,6 +526,12 @@ func (s *server) bandSession(w http.ResponseWriter, r *http.Request) {
 	} else {
 		a.Session, _ = strconv.ParseInt(r.URL.Query().Get("session"), 10, 64)
 	}
+	if a.Action == "start" || a.Action == "take" {
+		if !s.admitActivity(w, r, "session") {
+			return
+		}
+		defer s.admissions.Add(-1)
+	}
 	list, changed, ok := s.presenting.update(time.Now(), m.Workspace.ID, m.ID, clientID(r), a)
 	if !ok {
 		writeErr(w, 409, "session")

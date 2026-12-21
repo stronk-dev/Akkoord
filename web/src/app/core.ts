@@ -40,7 +40,7 @@ export function setBand(slug: string) { bandSlug = slug }
 /** location.pathname without the /b/{slug} prefix. */
 export const here = () => location.pathname.replace(BAND_RE, '') || '/';
 /** Paths that are the person's, not a band's: never prefixed. */
-const ACCOUNT_API = /^\/api\/(b\/|account|devices|recover|logout|bands(?:\/|$|\?)|me\/settings|me\/agenda|join|claim|invites\/|s\/|pair)/;
+const ACCOUNT_API = /^\/api\/(b\/|account|devices|recover|logout|bands(?:\/|$|\?)|me\/settings|me\/agenda|me\/crew(?:\/|$|\?)|join|claim|invites\/|s\/|pair)/;
 /** An /api path for this tab's band: /api/b/{slug}/… */
 export function bp(path: string): string {
   if (!bandSlug || !path.startsWith('/api/') || ACCOUNT_API.test(path)) return path;

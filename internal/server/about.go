@@ -89,8 +89,6 @@ func (s *server) aboutRoutes(mux *http.ServeMux) {
 	go s.watchNotice()
 }
 
-
-
 func contributors() []string {
 	b, _ := fs.ReadFile(web.Files, "contributors.txt")
 	out := []string{}
@@ -229,6 +227,7 @@ func (s *server) watchNotice() {
 		case <-s.streams.closing:
 			return
 		case <-t.C:
+			s.updateSignal(contextBG())
 			s.shutdownSweep(contextBG())
 			if now := stamp(); now != last {
 				last = now

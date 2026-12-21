@@ -125,6 +125,8 @@ func instances(t *testing.T) fixture {
 	if n != 0 {
 		t.Fatal("non-empty target")
 	}
+	check(t, empty.DB.QueryRow("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*'").Scan(&n))
+	t.Logf("Synthetic instance schema %d, %d application tables", db.Latest(), n)
 	check(t, empty.DB.Close())
 	f := fixture{target: target, before: fingerprint(t, target), files: map[string][]byte{}}
 	source, st := instance(t)
