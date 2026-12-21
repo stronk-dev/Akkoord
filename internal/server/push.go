@@ -210,7 +210,7 @@ func alertOf(n store.BandNotice) *Alert {
 		if n.Event == 0 && n.Day != "" {
 			a.Path += "?dag=" + n.Day
 		}
-		a.Body = what + " van " + nlDay(n.Day) + map[bool]string{true: " is afgelast", false: " is verplaatst"}[n.What == "cancelled"]
+		a.Body = what + " van " + nlDay(n.Day) + map[string]string{"cancelled": " is afgelast", "changed": " is gewijzigd", "moved": " is verplaatst"}[n.What]
 		if n.By != "" {
 			a.Body += " (door " + n.By + ")"
 		}

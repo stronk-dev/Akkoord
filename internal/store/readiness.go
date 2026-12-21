@@ -169,7 +169,7 @@ func (s *Store) Readiness(ctx context.Context, m Member, today string) (*Readine
 	states, complete := ResolveLineup(slots, lineupPlayers(ms), func(id int64) string { return answer[id] }, subs)
 	out.Lineup = ReadyLineup{Complete: complete, Parts: len(states), Missing: []string{}}
 	for _, x := range states {
-		if x.State != SlotPlays && x.State != SlotOver && x.State != SlotSub {
+		if x.State != SlotOptional && x.State != SlotPlays && x.State != SlotOver && x.State != SlotSub {
 			role := x.Role
 			if role == "" {
 				role = "speler"

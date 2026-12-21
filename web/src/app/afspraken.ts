@@ -19,6 +19,7 @@ export interface CardLine {
   fee_hidden?: boolean;
 }
 export interface EveningCard {
+  wishes?: string;
   request: number; kind: string; day: string; start: string; end: string; town: string; place: string; state: string; rev: number; answer: string;
   buma: string; cancel_terms: string; mediator: string; lines: CardLine[]; waiting: number; total: number; rond_at?: number; cancelled_at?: number;
   replace_needed?: boolean; cancel_cost?: string[];
@@ -117,7 +118,8 @@ export function cardHtml(c: EveningCard, o: CardOpts = {}): string {
     ${reopened(c) ? `<p class="afreopen" data-reopened>${icon('check')} Was rond. De optredens blijven bevestigd in de agenda; alleen ${c.waiting === 1 ? 'de gewijzigde regel vraagt' : 'de gewijzigde regels vragen'} een nieuwe bevestiging.</p>` : ''}
     ${lines}
     <div class="affoot">
-      <span>${c.own_only ? `Jullie gage: <b id="afOwnFee">${euro(c.total)}</b>` : `Totaal: <b>${euro(c.total)}</b>`} · ${esc(c.start)}–${esc(c.end)}${c.place ? ' · ' + esc(c.place) : ''}</span>
+      <span>${c.own_only ? `Jullie gage: <b id="afOwnFee">${euro(c.total)}</b>` : `Totaal: <b>${euro(c.total)}</b>`} · Hele avond ${esc(c.start)}–${esc(c.end)}${c.place ? ' · ' + esc(c.place) : ''}</span>
+      ${c.wishes ? `<span>Wensen van de organisator: ${esc(c.wishes)}</span>` : ''}
       ${c.own_only ? '<span class="small" id="afOwnOnly">Je ziet alleen jullie eigen gage. De organisator en de bemiddelaar zien alle bedragen.</span>' : ''}
       <span>Buma/Sena: ${esc(BUMA[c.buma] ?? c.buma)}</span>
       <span>Annuleren: ${esc(TERMS[c.cancel_terms] ?? c.cancel_terms)}</span>

@@ -63,6 +63,7 @@ const catalogueWhereKey = "catalogue_location"
 // canary queries taken from the serving index when the move started.
 type CatalogueLocation struct {
 	Where   string            `json:"where"`
+	Release string            `json:"release,omitempty"`
 	Pending string            `json:"pending,omitempty"`
 	Probes  []catalogue.Probe `json:"probes,omitempty"`
 	Since   int64             `json:"since,omitempty"`
@@ -93,6 +94,39 @@ func (s *Store) CatalogueLocation(ctx context.Context) (CatalogueLocation, error
 // admins or the switch loop cannot step over each other. Each step is
 // written to the admin log.
 func (s *Store) MoveCatalogue(ctx context.Context, a Actor, prior, next CatalogueLocation, event string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		return s.moveCatalogueTx(ctx, tx, a, prior, next, event)
+	})
+}
+
+// MoveMachineCatalogue commits the location and holder together. While
+// returning, the worker stays assigned until the local canaries pass.
+func (s *Store) MoveMachineCatalogue(ctx context.Context, a Actor, id string, rev int64, config catalogue.Config, prior, next CatalogueLocation) (int64, error) {
+	var updated int64
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		cur, err := loadCatalogue(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if cur != config {
+			return ErrStale
+		}
+		keep := next.Where == "worker" || next.Pending == "worker"
+		if !keep || next.Where == "worker" {
+			var holder string
+			if err := tx.QueryRowContext(ctx, "SELECT machine_id FROM placement_machines WHERE subject='class:catalogue'").Scan(&holder); err != nil || holder != id {
+				return ErrStale
+			}
+		}
+		if err := s.setDutyTx(ctx, tx, a, id, "class:catalogue", keep, rev, nil, &updated); err != nil {
+			return err
+		}
+		return s.moveCatalogueTx(ctx, tx, a, prior, next, "machine move")
+	})
+	return updated, err
+}
+
+func (s *Store) moveCatalogueTx(ctx context.Context, tx *sql.Tx, a Actor, prior, next CatalogueLocation, event string) error {
 	if !next.valid() {
 		return ErrConflict
 	}
@@ -104,27 +138,26 @@ func (s *Store) MoveCatalogue(ctx context.Context, a Actor, prior, next Catalogu
 	if err != nil {
 		return err
 	}
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		var value string
-		err := tx.QueryRowContext(ctx, "SELECT value FROM server_settings WHERE key=?", catalogueWhereKey).Scan(&value)
-		if errors.Is(err, sql.ErrNoRows) {
-			value, err = `{"where":"local"}`, nil
-		}
-		if err != nil {
-			return err
-		}
-		var cur CatalogueLocation
-		if json.Unmarshal([]byte(value), &cur) != nil {
-			return ErrConflict
-		}
-		if c, _ := json.Marshal(cur); string(c) != string(old) {
-			return ErrStale
-		}
-		if err = s.setSetting(ctx, tx, catalogueWhereKey, string(b)); err != nil {
-			return err
-		}
-		return s.logTx(ctx, tx, a, "catalogue", event, next.Where+" "+next.Pending)
-	})
+
+	var value string
+	err = tx.QueryRowContext(ctx, "SELECT value FROM server_settings WHERE key=?", catalogueWhereKey).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		value, err = `{"where":"local"}`, nil
+	}
+	if err != nil {
+		return err
+	}
+	var cur CatalogueLocation
+	if json.Unmarshal([]byte(value), &cur) != nil {
+		return ErrConflict
+	}
+	if c, _ := json.Marshal(cur); string(c) != string(old) {
+		return ErrStale
+	}
+	if err = s.setSetting(ctx, tx, catalogueWhereKey, string(b)); err != nil {
+		return err
+	}
+	return s.logTx(ctx, tx, a, "catalogue", event, next.Where+" "+next.Pending)
 }
 
 // LogCatalogue records a catalogue step that changes no setting.

@@ -6,6 +6,7 @@
 // row with Afspraak van maken. A row opens the evening's page on Erna. Search
 // text stays in this member's tab, outside the route and shared navigation.
 import { $, api, app, esc, full, here, load, nav, on, owner, removeStored, store, undoToast } from './core.ts';
+import { positionMaat } from './demaat.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { nightKey, parseNight, sessionDay } from './mediapure.ts';
@@ -140,13 +141,14 @@ const blank = () => ({q:'',song:'',place:'',who:'',open:false});
 let filter=blank(), offset=0, expanded=false, filterOwner='';
 let refresh: (()=>void)|undefined;
 /** Agenda → Geweest: the past evenings, newest first, by month, with search and filters. */
-export async function showGeweest(box:HTMLElement, tabs:string) {
+export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promise<string>) {
   const who=owner();
   if(filterOwner!==who){filterOwner=who;filter=blank();offset=0;expanded=false}
   const ro=app.me?.band_status?.state==='readonly';
   box.innerHTML=`${tabs}<div id="gw" class="jdwrap">
     <div class="jhead"><h2 id="agTitle">Geweest</h2>
       ${ro?'':`<button class="sm lidonly" id="snNew" data-tip="Een avond vastleggen die niet in de planner stond, zoals een jam">${icon('plus')} Avond vastleggen</button>`}</div>
+    <div id="snRhythm" hidden></div>
     <form role="search" id="snForm" autocomplete="off">
       <div class="snSearch">
         <input type="search" name="q" maxlength="100" placeholder="Zoek in wat geweest is" aria-label="Zoek in wat geweest is">
@@ -228,7 +230,18 @@ export async function showGeweest(box:HTMLElement, tabs:string) {
   form.oninput=e=>search(e.target===field('open')?0:250);
   form.onsubmit=e=>{e.preventDefault();search()};
   $('snReset').onclick=()=>{filter=blank();filters();search();field('q').focus()};
-  refresh=()=>void draw();
+  const strip = $('snRhythm');
+  let score = 0;
+  async function overview() {
+    const id = ++score, html = await rhythm();
+    if (!current() || id !== score) return;
+    const offset = strip.querySelector('.deMaat')?.scrollLeft;
+    strip.hidden = !html;
+    strip.innerHTML = html;
+    if (html) positionMaat(strip, offset);
+  }
+  refresh=()=>{void overview();void draw()};
+  void overview();
   await draw();
 }
 

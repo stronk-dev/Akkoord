@@ -198,82 +198,89 @@ func (s *Store) SetDuty(ctx context.Context, a Actor, id, subject string, on boo
 	}
 	var next int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		var state string
-		var mrev int64
-		err := tx.QueryRowContext(ctx, `SELECT state,rev FROM machines WHERE id=?`, id).Scan(&state, &mrev)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if state != "active" || rev >= 0 && rev != mrev {
-			return ErrStale
-		}
-		var known bool
-		if err := tx.QueryRowContext(ctx, `SELECT true FROM placement WHERE subject=?`, subject).Scan(&known); errors.Is(err, sql.ErrNoRows) {
-			return ErrDuty
-		} else if err != nil {
-			return err
-		}
-		var has bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM placement_machines WHERE subject=? AND machine_id=?)`, subject, id).Scan(&has); err != nil {
-			return err
-		}
-		if has == on {
-			next = mrev
-			return nil
-		}
-		if on {
-			if isClass {
-				var holder string
-				err := tx.QueryRowContext(ctx, `SELECT machine_id FROM placement_machines WHERE subject=?`, subject).Scan(&holder)
-				if err == nil && holder != id {
-					return ErrDutyHeld
-				}
-				if _, err := tx.ExecContext(ctx, `UPDATE placement SET mode='machine',rev=rev+1 WHERE subject=?`, subject); err != nil {
-					return err
-				}
-			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO placement_machines(subject,machine_id,created_at) VALUES(?,?,?)`, subject, id, s.clock()); err != nil {
-				return err
-			}
-			if isJob {
-				if err := deriveMode(ctx, tx, subject); err != nil {
-					return err
-				}
-			}
-		} else {
-			if isClass && inUse != nil {
-				busy, err := inUse(tx)
-				if err != nil {
-					return err
-				}
-				if busy {
-					return ErrDutyInUse
-				}
-			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM placement_machines WHERE subject=? AND machine_id=?`, subject, id); err != nil {
-				return err
-			}
-			if isClass {
-				if _, err := tx.ExecContext(ctx, `UPDATE placement SET mode='app',rev=rev+1 WHERE subject=?`, subject); err != nil {
-					return err
-				}
-			} else if err := deriveMode(ctx, tx, subject); err != nil {
-				return err
-			}
-		}
-		if err := tx.QueryRowContext(ctx, `UPDATE machines SET rev=rev+1 WHERE id=? RETURNING rev`, id).Scan(&next); err != nil {
-			return err
-		}
-		what := "off"
-		if on {
-			what = "on"
-		}
-		return s.logTx(ctx, tx, a, "machine duty", id, subject+" "+what)
+		return s.setDutyTx(ctx, tx, a, id, subject, on, rev, inUse, &next)
 	})
 	return next, err
+}
+
+func (s *Store) setDutyTx(ctx context.Context, tx *sql.Tx, a Actor, id, subject string, on bool, rev int64, inUse func(*sql.Tx) (bool, error), next *int64) error {
+	isJob := strings.HasPrefix(subject, "job:")
+	isClass := !isJob
+
+	var state string
+	var mrev int64
+	err := tx.QueryRowContext(ctx, `SELECT state,rev FROM machines WHERE id=?`, id).Scan(&state, &mrev)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if state != "active" || rev >= 0 && rev != mrev {
+		return ErrStale
+	}
+	var known bool
+	if err := tx.QueryRowContext(ctx, `SELECT true FROM placement WHERE subject=?`, subject).Scan(&known); errors.Is(err, sql.ErrNoRows) {
+		return ErrDuty
+	} else if err != nil {
+		return err
+	}
+	var has bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM placement_machines WHERE subject=? AND machine_id=?)`, subject, id).Scan(&has); err != nil {
+		return err
+	}
+	if has == on {
+		*next = mrev
+		return nil
+	}
+	if on {
+		if isClass {
+			var holder string
+			err := tx.QueryRowContext(ctx, `SELECT machine_id FROM placement_machines WHERE subject=?`, subject).Scan(&holder)
+			if err == nil && holder != id {
+				return ErrDutyHeld
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE placement SET mode='machine',rev=rev+1 WHERE subject=?`, subject); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO placement_machines(subject,machine_id,created_at) VALUES(?,?,?)`, subject, id, s.clock()); err != nil {
+			return err
+		}
+		if isJob {
+			if err := deriveMode(ctx, tx, subject); err != nil {
+				return err
+			}
+		}
+	} else {
+		if isClass && inUse != nil {
+			busy, err := inUse(tx)
+			if err != nil {
+				return err
+			}
+			if busy {
+				return ErrDutyInUse
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM placement_machines WHERE subject=? AND machine_id=?`, subject, id); err != nil {
+			return err
+		}
+		if isClass {
+			if _, err := tx.ExecContext(ctx, `UPDATE placement SET mode='app',rev=rev+1 WHERE subject=?`, subject); err != nil {
+				return err
+			}
+		} else if err := deriveMode(ctx, tx, subject); err != nil {
+			return err
+		}
+	}
+	if err := tx.QueryRowContext(ctx, `UPDATE machines SET rev=rev+1 WHERE id=? RETURNING rev`, id).Scan(next); err != nil {
+		return err
+	}
+	what := "off"
+	if on {
+		what = "on"
+	}
+	return s.logTx(ctx, tx, a, "machine duty", id, subject+" "+what)
 }
 
 const remotePolicies = `SELECT EXISTS(SELECT 1 FROM server_settings WHERE key=? AND value!='local')

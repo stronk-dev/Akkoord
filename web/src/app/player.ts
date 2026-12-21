@@ -95,7 +95,7 @@ export function urlSource(url: string, name: string, box: HTMLElement): Source {
  * adapter sees file time. The transport, mixer, lyrics, section loops and
  * lock screen all see chapter time with the band's skips removed. */
 export function chapterSource(raw: Source, clock: HTMLAudioElement, take: PracticeTake,
-  repeat: () => { a: number; b: number } | null): Source {
+  repeat: () => { a: number; b: number } | null, onEnd?: () => void): Source {
   const l = takeLine(take);
   let alive = true, timer = 0;
   const time = () => toV(l, raw.time());
@@ -115,8 +115,10 @@ export function chapterSource(raw: Source, clock: HTMLAudioElement, take: Practi
       return;
     }
     if (at >= l.hi - 0.001) {
+      const advance = !loop && (raw.playing() || clock.ended);
       raw.pause();
       if (at > l.hi + 0.001) seek(l.length);
+      if (advance) onEnd?.();
       return;
     }
     const gap = l.gaps.find(g => g.end > at + 0.001);

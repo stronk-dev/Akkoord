@@ -501,7 +501,7 @@ async function fixture() {
   const supportCall = await must(M, 'POST', '/api/prikbord', { kind:'support', as:'band', region:'utrecht', title:'Een avond delen', text:'Wie opent met een korte set?' });
   // Another band's recurring jam. Keep the demo band's own jam single so its host can still set up a series.
   const regularJam = await must(M, 'POST', '/api/planner/events', { day: day(15), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:00' });
-  await must(M, 'PUT', `/api/scene/events/${regularJam.id}`, { visibility: 'hub', kind: 'jam', region: 'utrecht', instruments: {gitaar: 3, bas: 2, drums: 2, zang: 3}, rev: regularJam.rev, scene_rev: 0, monthly_count: 2 });
+  await must(M, 'PUT', `/api/scene/events/${regularJam.id}`, { level: 'beginners', visibility: 'hub', kind: 'jam', region: 'utrecht', instruments: {gitaar: 3, bas: 2, drums: 2, zang: 3}, rev: regularJam.rev, scene_rev: 0, monthly_count: 2 });
   // Same jam, different visibility for the host and a fan.
   await must(M, 'PUT', `/api/scene/events/${demo.jam}/rsvp`, { category: 'meespelen', instrument: 'gitaar', show_name: true, rules: true });
   // The Werf gig is public: on the poster page and on the uitagenda.
@@ -514,6 +514,9 @@ async function fixture() {
   const slug = (await call(S, 'GET', '/api/band/page')).j?.page?.public?.slug || '';
   // A post for everyone, also without an account (U47): under Berichten on the public page.
   await call(S, 'POST', '/api/band/posts', { body: 'Zaterdag spelen we in de Kade. Kom langs!', audience: 'public', as_band: true });
+  // The engineer has the gig's own plan through the brief, without a login.
+  await must(S, 'PUT', `/api/stageplot?event=${announcedGig.id}`, {rev:0,body:{items:[{k:'drums',x:50,y:20}],inputs:[{ch:1,src:'Kick',who:'Jules',mic:'Beta 52'}]}});
+  const engineerBrief = (await must(S,'POST',`/api/planner/events/${announcedGig.id}/briefs`,{plot:true})).path;
   // A Lesbrief from the setlist (the teacher's path, as lesbrief.mjs).
   let lesbrief = '';
   try {
@@ -527,6 +530,21 @@ async function fixture() {
     await S.click('#lbPanel [data-b=make]');
     lesbrief = new URL(await S.until(`return document.getElementById('lbUrl')?.value`, 8000)).pathname;
   } catch (e) { console.log('note: no Lesbrief link', e.message) }
+  // Separate, already composed evenings, outside the regular rehearsal
+  // window. The mediator's fresh request below stays untouched.
+  const booking = expired => {
+    const date = expired ? day(-350) : day(95);
+    const event = +sql(`INSERT INTO events(workspace_id,day,part,kind,start,place,state,details)
+      VALUES(${ws},'${date}','avond','optreden','22:15','${expired ? 'Bunnik' : 'Zaal De Ster'}','optie','{"set_start":"22:15"}') RETURNING id`);
+    const request = +sql(`INSERT INTO evening_requests(status_hash,state,kind,day,start,end_time,place,town,name,phone,created_at,expires_at,proposal_at,card_rev,deleted_at,purged_at)
+      VALUES(randomblob(32),'voorstel','feest','${date}','20:00','23:59','${expired ? '' : 'Zaal De Ster'}','Bunnik','','',1,2,1,1,${expired ? '3,3' : 'NULL,NULL'}) RETURNING id`);
+    sql(`INSERT INTO evening_asks(request_id,workspace_id,asked_at,deadline,answer,role,event_id)
+       VALUES(${request},${ws},1,2,'interesse','gekozen',${event});
+      INSERT INTO evening_lines(request_id,workspace_id,party,label,set_start,set_end,fee)
+       SELECT ${request},id,'band',name,'22:15','23:15',40000 FROM workspaces WHERE id=${ws}`);
+    return event;
+  };
+  const mediatedGig = booking(false), expiredGig = booking(true);
   // An organiser's request through /avond, with its private code.
   await park('Marit');
   console.log(`${shard}: lesson link ready`);
@@ -564,10 +582,11 @@ async function fixture() {
   // Bo asked to join as lid through Jules's invite (persona 2.5). A band invite needs approval: the join
   // gives Bo a check number and no session (store.Join) until a lid lets him in; until then his request
   // waits under Band → Leden → Wacht op jullie (leider-requests), and reopening Akkoord shows it (J36).
-  let bo = false;
+  let bo = false, bandInvite = '';
   try {
     const inv = await must(people.Jules, 'POST', '/api/invites', { tier: 'lid' });
     const B = await person('Bo');
+    bandInvite = inv.path;
     await B.go(inv.path);
     await B.until(`return !!document.querySelector('#inbA .pri')`, 15000);
     await B.type('#inbName', 'Bo');
@@ -631,7 +650,7 @@ async function fixture() {
   // Straks leads Vandaag. The journeys marked gigDay run on that day, after all others.
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
-  return { demo, slug, supportCall:supportCall.id, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh };
+  return { demo, slug, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh };
 }
 
 // ---------------------------------------------------------------------------

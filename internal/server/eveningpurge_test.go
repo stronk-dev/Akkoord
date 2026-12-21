@@ -34,6 +34,10 @@ func TestEveningRequestPurgedAfterTerm(t *testing.T) {
 		t.Fatal("no gig in the planner to begin with")
 	}
 
+	want(t, w.marit.do("POST", "/api/bemiddeling/"+itoa(w.request)+"/voorstel", map[string]any{"bands": []map[string]any{{"band": w.ws["De Kraaien"], "set_start": "21:15"}}}, nil), 200)
+	if gig, err := st.Event(ctx, w.ws["De Kraaien"], event); err != nil || gig.Place != "Feestkeet Verloopplek" {
+		t.Fatalf("before expiry: %+v %v", gig, err)
+	}
 	// The evening is 40 days ahead. On the last day of the term nothing goes.
 	day, _ := time.ParseInLocation(time.DateOnly, w.day, time.Local)
 	skip(time.Until(day.AddDate(0, 0, store.EveningKeepDays)) + time.Hour)
@@ -73,6 +77,9 @@ func TestEveningRequestPurgedAfterTerm(t *testing.T) {
 	st.DB.QueryRow(`SELECT state FROM events WHERE id = ?`, event).Scan(&evState)
 	if evState == "" || evState == "geschrapt" {
 		t.Fatalf("the gig after the purge = %q", evState)
+	}
+	if gig, err := st.Event(ctx, w.ws["De Kraaien"], event); err != nil || gig.Place != "Houten" || gig.Agreement != "verlopen" || gig.Start != "21:15" {
+		t.Fatalf("after expiry: %+v %v", gig, err)
 	}
 	// De Kraaien sees it as expired, with its details gone.
 	var kees int64

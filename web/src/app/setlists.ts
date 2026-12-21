@@ -18,7 +18,7 @@ import { icon } from './icons.ts';
 import { agendaTabs } from './tiers.ts';
 import { avatarStack, type AvMember } from './avatar.ts';
 import { loadBandSongs, playSet, printSet, type SetEntry } from './songs.ts';
-import { playSetLink } from './follow.ts';
+import { listenSet, playSetLink, type Shown } from './follow.ts';
 import { linkSources } from './sources.ts';
 import { assignSong } from './prepare.ts';
 import { following, onPlayer, queueItems, queueState, type QItem } from './recplayer.ts';
@@ -669,8 +669,8 @@ function bind() {
       case 'mvup': case 'mvdn': { const j = i + (b.dataset.a === 'mvup' ? -1 : 1); if (!moveRow(i, j)) return; const f = document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a="${b.dataset.a}"]`); (f && !(f as HTMLButtonElement).disabled ? f : document.querySelector<HTMLElement>(`#lItems [data-i="${j}"] [data-a=expand]`))?.focus(); break }
       case 'rm': openRows.clear(); bandEdit(`${titleOf(it)} van de setlijst gehaald.`, c => { c.items.splice(i, 1) }); break;
       case 'brk': c.items.push({ break: true }); queueSave(); drawMain(); break;
-      case 'play': { const es = await entries(); const before=es.findIndex(x=>x.kind==='song' && x.occurrence===`${c.id}:${c.rev}:${i}`); if(before<0){toast('Deze versie is niet beschikbaar.');break} playSet(es, before, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
-      case 'playall': { const es = await entries(); if (!es.length) toast('Nog geen liedjes op deze setlijst.'); else playSet(es, 0, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
+      case 'play': { ++listenRequest; const es = await entries(); const before=es.findIndex(x=>x.kind==='song' && x.occurrence===`${c.id}:${c.rev}:${i}`); if(before<0){toast('Deze versie is niet beschikbaar.');break} playSet(es, before, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
+      case 'playall': { ++listenRequest; const es = await entries(); if (!es.length) toast('Nog geen liedjes op deze setlijst.'); else playSet(es, 0, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
       case 'space': void shareCard(b,'setlist',c.id,c.name); break;
       case 'discuss': void discuss('setlist', c.id, c.name || 'Setlijst'); break;
       case 'played': {
@@ -720,9 +720,16 @@ function bind() {
         if (!r || !current()) break;
         listening = new Map(entries.map((it,i) => [it, r.via[i]]));
         const rows=c.items.flatMap((it,index)=>listening.get(it)?[{id:c.id,rev:c.rev,index}]:[]);
+        const run = rows.map(({ index }): Shown => {
+          const it = c.items[index], doc = docs.get(it.version || it.song!);
+          const occurrence = `${c.id}:${c.rev}:${index}`;
+          return { key:'b'+it.song, song:it.song, version:it.version, body:doc?.body ?? '', rev:doc?.rev, bpm:it.bpm,
+            occurrence, editable:false, transpose:it.transpose ?? 0 };
+        });
         linkCue=undefined;
         listenPlan=rows.length?{items:r.items,rows,at:-1}:undefined;
         localRow=undefined;
+        listenSet(run, r.items);
         listenStep();
         drawMain();
         toast(r.n ? `${r.n} ${r.n === 1 ? 'take' : 'takes'} van de band in de rij${r.missing ? ' · ' + r.missing + ' nog geen opname' : ''}. Zie de bron per liedje.` : 'Geen bandtakes in de rij. Kies per liedje een bron.', 5500, r.n ? 'nod' : undefined);
