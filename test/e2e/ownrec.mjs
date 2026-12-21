@@ -94,6 +94,9 @@ try {
   check(fr.done === 200, 'setup: Femke completes her own private round');
   const fid = (await call(F, 'GET', '/api/me')).j.id;
   check((await call(A, 'PUT', `/api/members/${fid}/tier`, { tier: 'aanhang' })).status < 300, 'setup: Femke is aanhang');
+  // A tier change reloads this browser. Never send a leave request from the old page.
+  check(await F.until(`return document.body?.dataset.tier==='aanhang' && document.body.dataset.ready==='1'`,15000),
+    'the follower session is ready before leaving');
   const left = await call(F, 'POST', '/api/band/leave');
   check(left.status === 200 && left.j?.bandless === true, 'Femke stops following her only band: in no band', left);
   for (const w of [390, 1440]) {
