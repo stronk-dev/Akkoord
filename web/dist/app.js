@@ -6294,7 +6294,7 @@ Artist: ${R.me?.workspace.name??""}
 .rhead-after{margin-top:4px}
 @container (max-width:680px){
   .lad-steps{gap:6px}.lad-sep{display:none}
-  .lad-steps .lad-step{flex:1 1 calc((100% - 12px)/3);min-width:min-content;max-width:100%;min-height:44px;padding:5px 7px;font-size:13px;white-space:normal;overflow-wrap:normal;line-height:1.25}
+  .rladder .lad-steps .lad-step{flex:1 1 calc((100% - 12px)/3);min-width:min-content;max-width:100%;min-height:44px;padding:5px 7px;font-size:13px;white-space:normal;overflow-wrap:normal;line-height:1.25}
   .lad-steps .lad-step .ic{flex-shrink:0}
 }
 .rbar .rfav .avs{margin-left:4px}
