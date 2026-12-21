@@ -81,7 +81,9 @@ import * as V from '../music/viewport.ts';
 import { markTake } from './bandpage.ts';
 import { releaseDialog, releaseOptions } from './releases.ts';
 import { verb } from './touch.ts';
-import { parseQuery, layout as growthLayout, growthSvg, legendSvg, legendOf, ratingLevel, songColour, songInk } from './growth.ts';
+import { takeRoll, rollWave } from './takenrol.ts';
+import { fermata, installStaffCss } from './staff.ts';
+import { parseQuery, layout as growthLayout, growthSvg, ratingLevel, songColour } from './growth.ts';
 import { strookLayout, strookHtml, STROOK_CSS, type Strook, type StrookSeg, type StrookLane } from './strook.ts';
 import { parseSong, arranged } from '../song/parse.ts';
 import { originOf, ORIGIN_NL, originPicker, kindOfOrigin, ORIGIN_KINDS, type Origin } from './tracks.ts';
@@ -2691,22 +2693,48 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
   const dotLine = (h: Hit) => [fmtDay(h.r.day, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), ORIGIN_NL[originOf(h.r)], rateWords(h),
     isReference(h) ? 'referentie van de band' : '', h.r.master ? 'master' : '', h.r.unread ? 'nieuw' : ''].filter(Boolean).join(' · ');
   const canMaster = (h: Hit) => tier() === 'lid' && h.r.visibility === 'band' && (!!h.r.take || h.r.kind === 'home' || h.r.kind === 'stem');
-  const growthHtml = () => {
-    const w = Math.round(Math.max(280, Math.min(760, (box.clientWidth || el.clientWidth || 340) - 4)));
-    const gt = all.filter(h => originOf(h.r) !== '').map(h => ({ key: key(h), day: h.r.day, origin: originOf(h.r), rating: ratingLevel(judged(h.recording, h.chapter)),
-      ref: isReference(h), master: !!h.r.master, fresh: !!h.r.unread }));
+  installStaffCss();
+  let rollWidth = 0;
+  const measureRoll = () => Math.max(180, (box.clientWidth || el.clientWidth || 340) - 22);
+  const rollArt = (h: Hit, w: number, height: number) => {
+    const wave = waves.get(`${h.r.id}:${h.r.rev}`);
+    const peaks = wave && typeof wave !== 'symbol' ? waveBars(wave.peaks, wave.duration, h.c.start, h.c.end, Math.round(w / 3)) : [];
+    return rollWave({ w, h: height, gig: originOf(h.r) === 'optreden', ref: isReference(h) }, peaks);
+  };
+  const rollHtml = (by: Map<string, TakeVote[]>) => {
+    rollWidth = measureRoll();
+    const gt = hits.filter(h => originOf(h.r) !== '').map(h => {
+      const t = judged(h.recording, h.chapter);
+      return { key: key(h), day: h.day, recording: h.recording, start: h.c.start, duration: h.c.end - h.c.start,
+        rating: ratingLevel(t), rated: !!t && t.good + t.ok + t.bad > 0, gig: originOf(h.r) === 'optreden',
+        ref: isReference(h), favourite: !!by.get(takeKey(h))?.some(v => v.member === app.me?.id) };
+    });
     if (!gt.length) return '';
-    const lay = growthLayout(gt, { width: w, height: 104, base: 4.5, step: 2.4, pad: 20, today: isoDay(Date.now()), axis: 18 });
-    const byKey = new Map(all.map(h => [key(h), h]));
-    const svg = growthSvg(lay, songInk(songId), { sel: gsel, big: true, label: d => esc(dotLine(byKey.get(d.key)!)) });
+    const { marks, span, latest, ref: base, since } = takeRoll(gt, rollWidth);
+    const byKey = new Map(hits.map(h => [key(h), h]));
+    const date = (day: string) => esc(fmtDay(day, { day: 'numeric', month: 'short' }).replace(/\.$/, ''));
+    const buttons = marks.map(t => {
+      const item = byKey.get(t.key)!;
+      const label = [on(item) ? 'Pauze' : 'Afspelen', dotLine(item), clock(t.duration), t.latest && 'nieuwste', t.favourite && 'mijn favoriet'].filter(Boolean).join(' · ');
+      return `<button type="button" class="gl-dot" data-dot="${esc(t.key)}"${gsel === t.key ? ' aria-current="true"' : ''}${t.latest ? ' data-latest' : ''} style="left:${t.x - 28}px" aria-label="${esc(label)}" aria-pressed="${on(item)}" data-tip="${esc(label)}">
+        <span aria-hidden="true">${t.latest ? 'nieuw' : ''}${t.favourite ? ' ★' : ''}</span>
+        <span data-art="${t.w}" data-height="${t.h}">${rollArt(item, t.w, t.h)}</span>
+        <span class="gl-ax">${date(t.day)}</span></button>`;
+    }).join('');
+    const comparison = base && latest && since.length ? `<div class="small roll-compare">Sinds de referentie van ${date(base.day)} · ${since.length} ${since.length === 1 ? 'take' : 'takes'} · ${since.filter(t => t.rated).length} beoordeeld · nieuwste ${esc(rateWords(byKey.get(latest.key)!))}
+      <button class="sm" data-latest-ab="${esc(latest.key)}" data-base="${esc(base.key)}">Vergelijk ${date(latest.day)} met de referentie</button></div>` : '';
     const h = gsel ? byKey.get(gsel) : undefined;
     const tip = h ? `<div class="gl-tip" role="group" aria-label="${esc(dotLine(h))}"><b>${esc(fmtDay(h.r.day, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</b> · ${esc(dotLine(h).split(' · ').slice(1).join(' · '))}
         <div class="row"><button class="sm pri" data-gplay="${esc(key(h))}">${icon(on(h) ? 'pause' : 'play')} ${on(h) ? 'Pauze' : 'Spelen'}</button>
         <button class="sm" data-gmee="${esc(key(h))}" data-tip="Open het liedje en speel mee met deze take">${icon('metro')} Meespelen</button>
         <a class="btn sm" href="${esc(herkomst(h))}" data-tip="Waar hij vandaan komt: de avond, op deze plek">${icon('calendar')} Naar de herkomst</a>
         <button class="sm" data-gab="${esc(key(h))}" aria-pressed="${ab.includes(key(h))}" data-tip="Vergelijk met een andere take op dezelfde plek">A/B</button></div></div>`
-      : `<p class="small gl-hint">Tik op een stip om die take te horen.</p>`;
-    return `<div class="gl-wrap"><p class="small gl-h"><b>Groeilijn</b> · ${gt.length} ${gt.length === 1 ? 'take' : 'takes'} sinds ${esc(fmtDay(lay.dots[0]?.day ?? '', { month: 'long', year: 'numeric' }))}</p><div class="gl-big" data-gl>${svg}</div>${legendSvg(legendOf(lay.dots))}${tip}</div>`;
+      : '';
+    return `<div class="gl-wrap"><p class="small gl-h"><b>De takenrol</b> · ${marks.length < gt.length ? 'laatste 5 van ' : ''}${gt.length} ${gt.length === 1 ? 'take' : 'takes'}</p>
+      <div class="gl-big"><div class="roll-track" style="width:${span}px">${buttons}</div></div>
+      <div class="gl-legend small"><span>Breder is langer · hoger is beter beoordeeld</span>
+      ${marks.some(t => t.gig) ? '<span>❯ optreden</span>' : ''}${marks.some(t => t.ref) ? `<span><svg width="18" height="14" aria-hidden="true">${fermata(9,11)}</svg> referentie</span>` : ''}${marks.some(t => t.favourite) ? '<span>★ favoriet</span>' : ''}</div>
+      ${comparison}${tip}</div>`;
   };
   const along = (h: Hit) => {
     if (ctx && panel) { closeInspector(); openSource('take:' + key(h)); return }
@@ -2791,6 +2819,8 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
         if (waves.get(k) !== request) return;
         waves.set(k, w);
         for (const x of hits) if (`${x.r.id}:${x.r.rev}` === k) {
+          const art = box.querySelector<HTMLElement>(`[data-dot="${CSS.escape(key(x))}"] [data-art]`);
+          if (art) art.innerHTML = rollArt(x, Number(art.dataset.art), Number(art.dataset.height));
           for (const slot of box.querySelectorAll<HTMLElement>('.sr-wave[data-wk]')) if (slot.dataset.wk === key(x)) slot.innerHTML = waveHtml(x);
         }
       });
@@ -2812,7 +2842,10 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     const group = (h: Hit) => isReference(h) ? 'ref' : rated ? 'ranked' : (by.get(takeKey(h))?.length ?? 0) ? 'fav' : 'rest';
     const grouped = hits.some(h => group(h) !== 'rest');
     let last = '';
-    box.innerHTML = `${head}${growthHtml()}${panel?.summary ?? ''}${suggestions(songId)}${revealButton(ranked.hidden, show)}${abBar}<ol class="rsong rtl">${hits.map((h, i) => {
+    const oldTrack = box.querySelector('.gl-big');
+    const previous = oldTrack && oldTrack.scrollWidth - oldTrack.clientWidth - oldTrack.scrollLeft > 1 ? oldTrack.scrollLeft : undefined;
+    const focus = box.contains(document.activeElement) ? (document.activeElement as HTMLElement)?.dataset.dot : undefined;
+    box.innerHTML = `${head}${rollHtml(by)}${panel?.summary ?? ''}${suggestions(songId)}${revealButton(ranked.hidden, show)}${abBar}<ol class="rsong rtl">${hits.map((h, i) => {
       const vs = h.chapter ? by.get(takeKey(h)) ?? [] : [], me = vs.some(v => v.member === app.me?.id);
       const isL = P.playing()?.id === h.r.id && !!lp && Math.abs(lp.start - h.c.start) < 0.01;
       const g = group(h), title = grouped && g !== last ? (g === 'ref'
@@ -2822,9 +2855,19 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
       last = g;
       return title + lineHtml(h, i, vs.length, me, vs, isL);
     }).join('')}</ol>`;
+    const track = box.querySelector<HTMLElement>('.gl-big');
+    if (track) {
+      track.scrollLeft = previous ?? track.scrollWidth;
+      if (focus) track.querySelector<HTMLElement>(`[data-dot="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+    }
     fillWaves();
   };
   draw();
+  const resizeRoll = new ResizeObserver(() => {
+    if (!box.isConnected) { resizeRoll.disconnect(); return }
+    if (box.clientWidth && measureRoll() !== rollWidth) draw();
+  });
+  resizeRoll.observe(box);
   const start = async (i: number | Hit, loop: boolean, offset = 0) => {
     const h = typeof i === 'number' ? hits[i] : i;
     const g = await api<Rec>('GET', `/api/recordings/${h.r.id}`);
@@ -2865,10 +2908,20 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
   el.onclick = async e => {
     if ((e.target as Element).closest('[data-jshow]')) { show = !show; draw(); box.querySelector<HTMLElement>('[data-jshow]')?.focus({ preventScroll: true }); return }
     if (await sporenClick(e)) return;
-    const dot = (e.target as Element).closest<SVGElement>('[data-dot]');
+    const pair = (e.target as Element).closest<HTMLElement>('[data-latest-ab]');
+    if (pair) {
+      ab = [pair.dataset.base!, pair.dataset.latestAb!];
+      draw();
+      box.querySelector<HTMLElement>('[data-abx]')?.focus();
+      return;
+    }
+    const dot = (e.target as Element).closest<HTMLElement>('[data-dot]');
     if (dot) {
-      gsel = gsel === dot.dataset.dot ? '' : dot.dataset.dot!; draw();
-      box.querySelector<HTMLElement>('li.sr-t.glsel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      const h = hits[at(dot.dataset.dot!)];
+      if (!h) return;
+      gsel = key(h); draw();
+      if (on(h)) { P.pause(); return }
+      looping = ''; await start(h, false);
       return;
     }
     const g = (e.target as HTMLElement).closest<HTMLElement>('[data-gplay],[data-gmee],[data-gab],[data-rm]');
@@ -3125,7 +3178,13 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
 const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
 .gl-wrap{margin:4px 0 14px;padding:10px 10px 8px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
 .gl-h{margin:0 0 2px;color:var(--mut)}.gl-h b{color:var(--ink)}
-.gl-big{overflow:hidden}.gl-big svg{display:block;max-width:100%;height:auto;overflow:visible}
+.gl-big{overflow-x:auto;max-width:100%;contain:inline-size}.gl-big svg{display:block;max-width:100%;height:auto;overflow:visible}
+.roll-track{position:relative;height:106px;background:repeating-linear-gradient(to bottom,var(--st-line) 0 1px,transparent 1px 5px) center / 100% 21px no-repeat}
+.roll-track button.gl-dot{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:0;position:absolute;top:2px;width:56px;min-width:0;height:102px;border:0;padding:0;background:transparent;color:var(--ink);font-size:11px;font-weight:600;line-height:17px;white-space:nowrap;box-shadow:none}
+.roll-track .gl-dot span:first-child{height:17px}
+.roll-track button.gl-dot:is(:hover,:focus-visible,[aria-pressed=true],[aria-current=true]){background:var(--card);outline:2px solid var(--sup);outline-offset:-2px}
+.gl-wrap .gl-legend,.roll-compare{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;color:var(--mut)}
+.roll-compare{margin-top:8px}.roll-compare button{min-height:44px;white-space:normal}
 .gl-dot{cursor:pointer}.gl-dot:focus-visible{outline:none}.gl-dot:hover circle:not([fill=transparent]){filter:brightness(1.1)}
 .gl-tip{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--card);margin:6px 0 4px;font-size:13.5px}
 .gl-tip .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.gl-tip .sm,.gl-tip .btn{min-height:36px}
