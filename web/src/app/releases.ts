@@ -13,7 +13,7 @@
 // for the band's lids only, never who (numbers.go).
 
 import { releaseURL, forgetTravel } from './travel.ts';
-import { $, api, esc, toast, arm, bp, may } from './core.ts';
+import { $, api, esc, toast, arm, bp, may, owner } from './core.ts';
 import { answerCredit, bindChannel, readDetails, releaseInfo, shareRelease, suggestions, type Credit, type ExternalLink } from './releaseinfo.ts';
 import { icon } from './icons.ts';
 import { releaseWave, bindDiscussion, discussionHtml } from './releasecomments.ts';
@@ -26,8 +26,13 @@ import { followButton } from './volgen.ts';
 import { publicPageOn } from './bandpage.ts';
 import { lastWeeks, playsLine, summary, type BandNumbers } from './cijfers.ts';
 
+import { t } from './i18n.ts';
+import { mountReleaseVideo } from './videos.ts';
+import type { MItem } from './media.ts';
+
 export const releaseKinds = { demo: 'Demo', live: 'Live', studio: 'Studio' } as const;
 export interface Release {
+  media_id?: number; video_locked?: boolean; video?: string; low_video?: string;
   comment_mode?: 'on' | 'aanhang';
   recommendable?: boolean; rec_owners?: RecOwner[]; recs?: Recommendation[];
   credits?: Credit[]; links?: ExternalLink[]; wave?: string; cover_only?: boolean;
@@ -46,7 +51,7 @@ export interface Release {
   public_url?: string;
 }
 /** The take a release is made from. */
-export interface TakeRef { newCard?: string; kind?: Release['kind']; id: number; name: string; day: string; own_work?: boolean }
+export interface TakeRef { video?: boolean; newCard?: string; kind?: Release['kind']; id: number; name: string; day: string; own_work?: boolean }
 
 export function saveButton(x: Release) {
   return `<button type="button" class="sm" data-save-release="${x.id}" aria-pressed="${!!x.saved}">${icon(x.saved ? 'check' : 'plus')} ${x.saved ? 'Bewaard' : 'Bewaren'}</button>`;
@@ -99,6 +104,7 @@ const CSS = `
 .relcov{width:var(--s,56px);height:var(--s,56px);flex:none;border-radius:10px;object-fit:cover;background:var(--accent-soft,#e8e2d6);display:inline-grid;place-items:center;font:700 calc(var(--s,56px)*.36)/1 var(--display,inherit);color:var(--ink);letter-spacing:.02em;overflow:hidden}
 .relpage{display:grid;gap:14px;grid-template-columns:minmax(0,220px) minmax(0,1fr);align-items:start}
 .relpage .relcov{--s:220px;width:100%;height:auto;aspect-ratio:1}
+.relmeta video{display:block;width:100%;max-height:56svh;aspect-ratio:16/9;background:#111;border-radius:12px}
 .relmeta{display:grid;gap:8px;min-width:0}.relmeta h2{margin:0;overflow-wrap:anywhere}
 .relmeta p a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .relpick{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 0 26px;min-width:0}.relpick .small{overflow-wrap:anywhere}
@@ -120,8 +126,8 @@ ak-premiere [data-premiere-clock]{font-variant-numeric:tabular-nums}
 ak-premiere .liveChat{flex:2 1 19rem;max-height:min(420px,65svh)}
 ak-premiere[data-live]+ak-preview:not([data-current]){display:none}
 #relPlan:not([hidden]){display:grid;gap:6px}
-@media (max-width:700px){.relpage:has(ak-premiere) .relcov{max-width:80px}}
-#relDlg form{display:grid;gap:12px}#relDlg textarea{width:100%;font:inherit;min-height:88px}
+@media (max-width:700px){.relpage:has(ak-premiere,video) .relcov{max-width:80px}}
+#relDlg form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}#relDlg fieldset,#relDlg label{min-width:0}#relDlg h2{overflow-wrap:anywhere}#relDlg textarea{width:100%;font:inherit;min-height:88px}
 #relDlg fieldset{border:0;padding:0;margin:0;display:grid;gap:4px}#relDlg legend{font-size:13px;font-weight:600;color:var(--mut);margin-bottom:4px}
 @media (max-width:700px){.relpage{grid-template-columns:1fr}.relpage .relcov{max-width:260px}.rellist li{flex-wrap:wrap}}
 `;
@@ -142,19 +148,42 @@ export function coverHtml(r: Release, size = 56) {
     : `<span class="relcov" style="--s:${size}px" aria-hidden="true">${esc(initials(r.band_name))}</span>`;
 }
 
+// Both libraries open the same editor. Existing releases of this video
+// reopen for editing, even when an unrelated take has the same number.
+export async function releaseVideo(it: MItem) {
+  const who = owner(), person = !!it.card_video;
+  const [page, card] = await Promise.all([
+    api<{ releases: Release[]; covers?: boolean; public_page?: string; covers_on?: boolean; public_url?: string }>('GET', person ? '/api/me/releases' : '/api/band/releases'),
+    person ? api<{ card: { on: boolean; id?: number; name: string } }>('GET', '/api/me/muzikantkaart') : null
+  ]);
+  if (owner() !== who) return;
+  if (!page.ok || card && !card.ok) { toast(t('firstmovie.load')); return }
+  const profile = card?.j.card;
+  if (profile?.id && !profile.on) { toast(t('relfilm.card')); return }
+  const rel = page.j.releases?.find(x => x.media_id === it.id && x.state === 'live');
+  const ref: TakeRef = { video: true, id: it.id, day: it.night?.day || localDateTime(Date.now()).slice(0, 10),
+    name: it.name.replace(/\.[a-z0-9]{2,5}$/i, '') || 'Video', kind: it.source_stream || it.night?.event ? 'live' : 'demo',
+    newCard: profile && !profile.on ? profile.name : undefined };
+  await releaseDialog(ref, rel, person ? page.j.covers_on : page.j.covers, person ? page.j.public_url : page.j.public_page, person);
+}
+
 /** Uitbrengen… (or Bewerken when rel is given). Resolves the saved release, or null.
  *  covers: this server lets covers go beyond the aanhang; publicPage: the band's public page slug ("" = off). */
 export async function releaseDialog(take: TakeRef, rel?: Release, covers = true, publicPage = '', person = false): Promise<Release | null> {
   css();
   const endpoint = person ? '/api/me/releases' : '/api/band/releases';
   const back = document.activeElement as HTMLElement | null;
-  const options = await suggestions(take.id, person, rel?.id);
+  const video = !!(take.video || rel?.media_id);
+  const who = owner();
+  const options = await suggestions(take.id, person, rel?.id, video);
+  if (who !== owner()) return null;
   const own = rel ? !!rel.own_work : !!take.own_work;
   return new Promise(resolve => {
     const d = document.createElement('dialog');
     d.className = 'dlg'; d.id = 'relDlg'; d.setAttribute('aria-labelledby', 'relDlgT');
     const aud = rel?.chosen ?? (person ? 'scene' : 'aanhang'), cover = rel?.cover ?? 'none';
     d.innerHTML = `<form method="dialog" novalidate><h2 id="relDlgT">${icon('send')}<span>${rel ? 'Uitgave bewerken' : `${esc(take.name)} uitbrengen`}</span></h2>
+      ${video ? `<p class="small">${esc(t('relfilm.info'))}</p>` : ''}
       <p class="small">Een uitgave krijgt een eigen pagina met hoes, titel en toelichting. Nooit songtekst, akkoorden, de setlijst, andere takes of namen van leden.</p>
       <label class="dlgf"><span>Titel</span><input name="title" maxlength="80" value="${esc(rel?.title ?? take.name)}" required></label>
       <label class="dlgf"><span>Soort</span><select name="kind"><option value="">Geen soort</option>${Object.entries(releaseKinds).map(([v, label]) => `<option value="${v}"${v === (rel?.kind ?? take.kind ?? (person ? 'demo' : '')) ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
@@ -165,9 +194,9 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
         ${!rel ? '<label class="check"><input type="checkbox" name="schedule"> Inplannen voor later</label>' : ''}
         <div id="relPlan"${rel ? '' : ' hidden'}><label class="dlgf"><span>Datum en tijd (${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)})</span>
         <input name="release_at" type="datetime-local" value="${rel?.release_at ? localDateTime(rel.release_at) : ''}">
-        <span class="small">Tot dan is de uitgave alleen voor ${person ? 'jou' : 'bandleden'} en mensen met een geheime link.</span></label>
-        <label class="check"><input type="checkbox" name="premiere"${rel?.premiere ? ' checked' : ''}> Als première</label>
-        <span class="small">Bij een première krijgen je volgers een melding. Wie de uitgave mag horen, kan ingelogd samen luisteren en chatten zolang het nummer speelt.</span>
+        <span class="small">Tot dan is de uitgave alleen voor ${person ? 'jou' : 'bandleden'}${video ? '' : ' en mensen met een geheime link'}.</span></label>
+        ${video ? '' : `<label class="check"><input type="checkbox" name="premiere"${rel?.premiere ? ' checked' : ''}> Als première</label>
+        <span class="small">Bij een première krijgen je volgers een melding. Wie de uitgave mag horen, kan ingelogd samen luisteren en chatten zolang het nummer speelt.</span>`}
         </div></fieldset>` : ''}
       <fieldset><legend>Hoes</legend>
         <label class="check"><input type="radio" name="cover" value="none"${cover === 'none' ? ' checked' : ''}> ${person ? "Mijn initialen" : "Initialen van de band"}</label>
@@ -184,10 +213,10 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
         <p class="relwarn" id="relPublicWarn" role="status" hidden>${icon('lock')} <span>Jullie openbare bandpagina staat uit. Zolang die uit staat, zien alleen ingelogde mensen deze uitgave.</span>
           ${!person && may('beheer') ? `<button type="button" class="sm" data-rel="pubon">${icon('globe')} Openbare bandpagina aanzetten</button>` : ''}</p>
       </fieldset>
-      <label class="check" id="relRights" hidden><input type="checkbox" name="rights"${aud === 'public' ? ' checked' : ''}> Iedereen die te horen is, vindt het goed dat dit openbaar is</label>
+      <label class="check" id="relRights" hidden><input type="checkbox" name="rights"${aud === 'public' ? ' checked' : ''}> ${video ? esc(t('relfilm.rights')) : 'Iedereen die te horen is, vindt het goed dat dit openbaar is'}</label>
       ${options}
       <label class="check"><input type="checkbox" name="own"${own ? ' checked' : ''}> <span>${person ? 'Ik heb de muziek en opname zelf gemaakt' : 'Eigen werk: de band maakte dit zelf'}<span class="small" id="relCoverNote"></span></span></label>
-      <label class="check"><input type="checkbox" name="down"${rel?.allow_download ? ' checked' : ''}> <span>Downloaden toestaan<span class="small">Alleen voor eigen werk. Standaard uit.</span></span></label>
+      <label class="check"><input type="checkbox" name="down"${rel?.allow_download ? ' checked' : ''}> <span>${video ? esc(t('relfilm.download')) : 'Downloaden toestaan'}<span class="small">Alleen voor eigen werk. Standaard uit.</span></span></label>
       <label class="dlgf"><span>Reacties op de opname</span>
         <select name="replies">${[['on','Ingelogde luisteraars'], ...(person ? [] : [['aanhang','Band en aanhang']]), ['off','Uit']].map(([value,label]) => `<option value="${value}"${(rel?.replies ?? (person ? 'off' : 'on')) === value ? ' selected' : ''}>${label}</option>`).join('')}</select>
         <span class="small">Alleen voor wie de uitgave mag horen. Reacties staan nooit op de openbare pagina.</span></label>
@@ -245,12 +274,13 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
     d.onclose = () => end(null);
     f.onsubmit = async e => {
       e.preventDefault();
+      if (who !== owner()) { end(null); return }
       const save = $('relSave') as HTMLButtonElement;
       const coverPick = (f.querySelector<HTMLInputElement>('[name=cover]:checked')?.value ?? 'none') as Release['cover'];
       const file = el('file').files?.[0];
       if (coverPick === 'image' && !file && rel?.cover !== 'image') { toast('Kies eerst een afbeelding voor de hoes.', 5000, 'shake'); return }
       if (!$('relRights').hidden && !el('rights').checked) {
-        toast('Vraag eerst toestemming aan iedereen die te horen is.');
+        toast(video ? t('relfilm.rights') : 'Vraag eerst toestemming aan iedereen die te horen is.');
         el('rights').focus();
         return;
       }
@@ -267,10 +297,10 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
           toast('Kies een geldige datum en tijd in de toekomst.'); input.focus(); return;
         }
         body.release_at = at;
-        body.premiere = el('premiere').checked;
+        if (!video) body.premiere = el('premiere').checked;
       }
       if (coverPick !== 'image') body.cover = coverPick;
-      if (!rel) body.recording = take.id;
+      if (!rel) body[video ? 'media_id' : 'recording'] = take.id;
       if (!rel && el('announce').checked) body.post = '';
       save.disabled = true;
       if (take.newCard) {
@@ -284,13 +314,15 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
         save.textContent = 'Uitbrengen';
         toast('Je Muzikantkaart staat aan.');
       }
-      const r = await api<Release & { no_duration?: boolean; lyrics?: boolean; covers?: boolean; own_work?: boolean; release?: number; max?: number }>(rel ? 'PUT' : 'POST', rel ? `${endpoint}/${rel.id}` : endpoint, body);
+      const r = await api<Release & { video_audio?: boolean; no_duration?: boolean; lyrics?: boolean; covers?: boolean; own_work?: boolean; release?: number; max?: number }>(rel ? 'PUT' : 'POST', rel ? `${endpoint}/${rel.id}` : endpoint, body);
+      if (who !== owner() || !d.open) { end(null); return }
       save.disabled = false;
       if (!r.ok) {
         const j = r.j;
+        if (j?.video_audio) { toast(t('relfilm.failed'), 6000, 'shake'); return }
         if (j?.no_duration) { toast('Voor een première moet de duur van de opname bekend zijn.'); return }
         if (j?.details) { toast('Controleer de links en de gekozen muzikanten.'); return }
-        if (j?.rights) { toast('Vraag eerst toestemming aan iedereen die te horen is.'); return }
+        if (j?.rights) { toast(video ? t('relfilm.rights') : 'Vraag eerst toestemming aan iedereen die te horen is.'); return }
         if (j?.lyrics) { toast('Geen songtekst in de toelichting: daar staat een regel uit het liedje in.', 7000, 'shake'); el<HTMLTextAreaElement>('note').focus(); return }
         toast(person && j?.max ? `Je kunt maximaal ${j.max} uitgaven tegelijk tonen. Trek eerst een uitgave in.` : person && r.status === 409 ? 'Deze opname is al uitgebracht.' : j?.covers ? 'Op deze server blijft een cover bij jullie aanhang.' : j?.own_work ? 'Downloaden kan alleen bij eigen werk.'
           : r.status === 409 && j?.release ? 'Deze take is al uitgebracht. Bewerk die uitgave onder Band, Profiel.'
@@ -331,6 +363,7 @@ export async function showRelease(main: HTMLElement, band: number, id: number, c
       <div class="relmeta">
         <h2 id="relTitle">${esc(x.title)}</h2>
         <p class="small"><a href="${backTo}">${esc(x.band_name)}</a> · ${esc(planned(x) || longDay(x.day))}${x.kind ? ' · ' + releaseKinds[x.kind] : ''} · ${icon('eye')} ${esc(AUD[x.audience])}${x.updated ? ' · <span class="rbadge" id="relUpdated" data-tip="De band heeft de take sindsdien opnieuw geknipt">Bijgewerkt</span>' : ''}</p>
+        ${x.video ? `<div data-release-video></div><strong>${esc(t('relfilm.sound'))}</strong>` : ''}
         ${x.premiere ? '<ak-premiere></ak-premiere>' : ''}
         ${x.audio ? previewHtml(releaseURL(x.audio), x.title, x.band_name, x.duration ?? 0, true) : ''}
         ${releaseWave(x)}
@@ -347,6 +380,9 @@ export async function showRelease(main: HTMLElement, band: number, id: number, c
       </div>
     </div>`;
   main.querySelector<HTMLButtonElement>('[data-rel-share]')!.onclick = () => shareRelease(x);
+  if (x.video) mountReleaseVideo(main.querySelector<HTMLElement>('[data-release-video]')!, {
+    name: x.title, src: { s: x.video, z: x.low_video || '', play: '/api/releases/' + x.id + '/play' },
+  });
   mountPremiere(main, x, sent, () => { void showRelease(main, band, id, card) });
   bindDiscussion(main, x);
   const tip = main.querySelector<HTMLButtonElement>('[data-recommend]');
@@ -404,11 +440,11 @@ export async function showOwnReleases(el: HTMLElement) {
     const why = x.hidden ? 'Verborgen door beheer' : gone ? (x.take_gone ? 'Ingetrokken: de take is niet meer van de band' : 'Ingetrokken') : AUD[x.audience] + (x.chosen && x.chosen !== x.audience ? ' (een cover blijft op deze server bij de aanhang)' : '');
     return `<li data-release="${x.id}" class="${gone ? 'gone' : ''}">${coverHtml(x, 48)}<span class="grow">${gone ? `<b>${esc(x.title)}</b>` : `<a class="relt" href="${esc(x.page)}">${esc(x.title)}</a>`}
       <br><span class="small">${esc(planned(x) || longDay(x.day))} · ${esc(why)}${x.own_work ? ' · Eigen werk' : ' · Cover'}${x.updated && !gone ? ' · Bijgewerkt' : ''}${x.public_url && !gone ? ` · <a href="${esc(x.public_url)}" target="_blank" rel="noopener">Openbare pagina</a>` : ''}</span>${plays(x)}</span>
-      ${gone ? '' : `<span class="acts"><button type="button" class="sm" data-rel="edit">${icon('pencil')} Bewerken</button><button type="button" class="sm" data-rel="withdraw">${icon('x')} Intrekken</button></span>`}</li>`;
+      ${gone ? '' : `<span class="acts">${x.video_locked ? '' : `<button type="button" class="sm" data-rel="edit">${icon('pencil')} Bewerken</button>`}<button type="button" class="sm" data-rel="withdraw">${icon('x')} Intrekken</button></span>`}</li>`;
   };
   const sum = nums && summary(nums);
   el.innerHTML = `<h3 id="uitgavenH">${icon('send')} Uitgaven</h3>
-    <p class="small">Takes die jullie uitbrachten, elk met een eigen pagina. Uitbrengen doe je in Opnames, in het menu van een gepubliceerde take.</p>
+    <p class="small">Kies Uitbrengen bij een video of een gepubliceerde take in Opnames. Elke uitgave krijgt een eigen pagina.</p>
     ${sum ? `<div id="relNums" role="group" aria-label="Jullie cijfers"><span id="relFollowers">${icon('users')} <b>${esc(sum.followers)}</b></span><span id="relWeek">${icon('play')} <b>${esc(sum.week)}</b></span></div>
     <p class="small" id="relNumsWhy">Alleen leden zien deze cijfers. Akkoord telt per week hoe vaak een uitgave werd gestart, zonder te bewaren wie; jullie eigen luisteren telt niet mee. Wie jullie volgt, zie je nooit.</p>` : ''}
     ${ownList.length ? `<ul class="rellist" id="bRelList">${ownList.map(row).join('')}</ul>` : '<p class="small" id="bRelNone">Nog niets uitgebracht.</p>'}`;
@@ -421,7 +457,7 @@ export function initOwnReleases(el: HTMLElement) {
     const id = +b.closest<HTMLElement>('[data-release]')!.dataset.release!, x = ownList.find(r => r.id === id);
     if (!x) return;
     if (b.dataset.rel === 'edit') {
-      if (await releaseDialog({ id: x.recording ?? 0, name: x.take_name ?? x.title, day: x.day }, x, ownCovers, ownPublicPage)) showOwnReleases(el);
+      if (await releaseDialog({ id: x.media_id ?? x.recording ?? 0, name: x.take_name ?? x.title, day: x.day }, x, ownCovers, ownPublicPage)) showOwnReleases(el);
       return;
     }
     if (b.dataset.rel === 'withdraw') arm(b, 'Echt intrekken?', async () => {

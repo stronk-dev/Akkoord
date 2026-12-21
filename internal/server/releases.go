@@ -22,7 +22,7 @@ import (
 // viewer may not see is a 404, the same as an unknown id.
 //
 //	GET  /api/band/releases               the band's releases, withdrawn ones too (lids)
-//	POST /api/band/releases               {recording, title?, note?, day?, audience, download?, replies?, own_work?, cover?}
+//	POST /api/band/releases               {recording or media_id, title?, note?, day?, audience, download?, replies?, own_work?, cover?}
 //	PUT  /api/band/releases/{id}          the same fields; {state: "withdrawn"} = Intrekken
 //	PUT  /api/band/releases/{id}/cover    an image body (JPEG, PNG, WebP, ≤ 2 MB), or {cover: none|logo}
 //	GET  /api/directory/{id}/channel      a band's releases the viewer may see, newest first
@@ -49,6 +49,8 @@ func (s *server) releaseRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/band/releases/{id}/cover", s.auth(s.putReleaseCover))
 	mux.Handle("GET /api/directory/{id}/channel", s.auth(s.bandChannel))
 	mux.Handle("GET /api/releases/{id}", s.auth(s.getRelease))
+	mux.Handle("GET /api/releases/{id}/video", s.auth(s.releaseVideo))
+	mux.Handle("GET /api/releases/{id}/play", s.auth(s.releaseVideoPlay))
 	mux.Handle("GET /api/releases/{id}/audio", s.auth(s.releaseAudio))
 	mux.Handle("GET /api/releases/{id}/cover", s.auth(s.releaseCoverImage))
 	mux.Handle("GET /api/releases/{id}/download", s.auth(s.releaseDownload))
@@ -68,6 +70,10 @@ const (
 // releaseView is a release as a viewer sees it. The lid fields are only
 // filled for the band's own lids.
 type releaseView struct {
+	VideoLocked   bool   `json:"video_locked,omitempty"`
+	MediaID       int64  `json:"media_id,omitempty"`
+	Video         string `json:"video,omitempty"`
+	LowVideo      string `json:"low_video,omitempty"`
 	Premiere      bool   `json:"premiere,omitempty"`
 	PremiereStart int64  `json:"premiere_start,omitempty"`
 	PremiereUntil int64  `json:"premiere_until,omitempty"`
@@ -122,15 +128,17 @@ type releaseView struct {
 
 // releaseCtx is one release with what the rules need.
 type releaseCtx struct {
-	take    store.CardRecording
-	card    store.MusicianCard
-	x       store.Release
-	rec     store.Recording
-	recOK   bool // the take is still a published take of the band
-	own     bool // the take's eigen werk tick now
-	aud     string
-	tier    string // the viewer's tier in the band
-	blocked bool
+	videoEditor bool
+	video       store.Media
+	take        store.CardRecording
+	card        store.MusicianCard
+	x           store.Release
+	rec         store.Recording
+	recOK       bool // the take is still a published take of the band
+	own         bool // the take's eigen werk tick now
+	aud         string
+	tier        string // the viewer's tier in the band
+	blocked     bool
 }
 
 func (c releaseCtx) live() bool { return c.x.State == "live" && !c.x.ModHidden && c.recOK }
@@ -150,29 +158,37 @@ func (s *server) loadRelease(ctx context.Context, m store.Member, id int64) (rel
 }
 
 func (s *server) releaseContext(ctx context.Context, m store.Member, x store.Release, tiers map[int64]string) (releaseCtx, error) {
-	c := releaseCtx{x: x}
+	c := releaseCtx{x: x, videoEditor: x.Account != 0 && x.Account == m.Account || x.Band != 0 && m.Workspace.ID == x.Band && m.ID != 0 && m.ID == x.CreatedBy}
 	if x.Account != 0 {
 		c.card, _ = s.st.Card(ctx, x.Account)
-		c.take, _ = s.st.CardRecording(ctx, x.CardRecording)
+		if x.MediaID != 0 {
+			s.loadReleaseVideo(ctx, &c)
+		} else {
+			c.take, _ = s.st.CardRecording(ctx, x.CardRecording)
+		}
 		c.own, c.aud = x.OwnWork, x.Audience
-		c.recOK = s.st.ReleaseShownTo(ctx, m.Account, "", x)
+		c.recOK = (x.MediaID == 0 || c.recOK) && s.st.ReleaseShownTo(ctx, m.Account, "", x)
 		if m.Account == x.Account {
 			c.tier = store.TierLid
 		}
 		return c, nil
 	}
-	if x.Recording != 0 {
+	if x.MediaID != 0 {
+		s.loadReleaseVideo(ctx, &c)
+	} else if x.Recording != 0 {
 		if rec, err := s.st.Recording(ctx, x.Band, x.Recording); err == nil && rec.Published() {
 			c.rec, c.recOK = rec, true
 		}
 	}
-	if !c.recOK && x.State == "live" {
+	if !c.recOK && x.MediaID == 0 && x.State == "live" {
 		if err := s.st.WithdrawRelease(ctx, x.ID); err != nil {
 			return c, err
 		}
 		c.x.State = "withdrawn"
 	}
-	c.own = c.recOK && s.st.TakeOwnWork(ctx, x.Band, c.rec)
+	if x.MediaID == 0 {
+		c.own = c.recOK && s.st.TakeOwnWork(ctx, x.Band, c.rec)
+	}
 	c.aud = store.EffectiveAudience(x.Audience, c.own, s.st.ReleaseCoversOn(ctx))
 	if tiers == nil {
 		var err error
@@ -207,7 +223,13 @@ func (s *server) releaseOut(ctx context.Context, c releaseCtx, bandName string) 
 			v.Cover = "none"
 		}
 	}
-	if c.recOK {
+	if c.live() {
+		if c.video.ID != 0 {
+			v.Video = "/api/releases/" + id + "/video?v=s"
+			if c.video.LowCopy {
+				v.LowVideo = "/api/releases/" + id + "/video?v=z"
+			}
+		}
 		v.Audio, v.Duration = "/api/releases/"+id+"/audio", c.rec.Duration
 		v.Updated = x.TakeRev > 0 && c.rec.SourceRev > x.TakeRev
 		if x.Download && c.own {
@@ -215,6 +237,11 @@ func (s *server) releaseOut(ctx context.Context, c releaseCtx, bandName string) 
 		}
 	}
 	if tierMay(c.tier, ruleBeheer) {
+		if c.videoEditor {
+			v.MediaID = x.MediaID
+		} else if x.MediaID != 0 {
+			v.VideoLocked = true
+		}
 		v.ReleaseAt = x.ReleaseAt
 		v.Mine, v.Recording, v.Chosen, v.OwnWork, v.AllowDown, v.Replies, v.State, v.Hidden, v.Gone =
 			true, x.Recording, x.Audience, c.own, x.Download, x.Replies, x.State, x.ModHidden, !c.recOK
@@ -267,6 +294,7 @@ func (s *server) publicSlug(ctx context.Context, ws int64) string {
 // releaseReq is the form; a field left out keeps its value (on a new
 // release: its default).
 type releaseReq struct {
+	MediaID   int64                 `json:"media_id"`
 	Premiere  *bool                 `json:"premiere"`
 	ReleaseAt *int64                `json:"release_at"`
 	Rights    bool                  `json:"rights"`
@@ -305,6 +333,9 @@ func refuseRelease(w http.ResponseWriter, why string) {
 // applyRelease merges req into x for take rec and checks the rules. It
 // returns the reason a save is refused ("" when it may be saved).
 func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Release, rec store.Recording, req releaseReq) (string, error) {
+	if req.MediaID != 0 && req.MediaID != x.MediaID || x.MediaID != 0 && (req.Recording != 0 || req.Premiere != nil && *req.Premiere) {
+		return "", errBadAudience
+	}
 	if req.ReleaseAt != nil && *req.ReleaseAt != x.ReleaseAt {
 		if x.ID != 0 && x.ReleaseAt == 0 || *req.ReleaseAt <= s.now().UnixMilli() || *req.ReleaseAt > 253402300799999 {
 			return "", errBadAudience
@@ -330,7 +361,7 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 	// The eigen werk tick as it would be after this save; it is stored
 	// only when the save is not refused.
 	own := x.OwnWork
-	if x.Account == 0 {
+	if x.Account == 0 && x.MediaID == 0 {
 		own = s.st.TakeOwnWork(ctx, m.Workspace.ID, rec)
 	}
 	if req.OwnWork != nil {
@@ -410,6 +441,8 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 		return "own_work", nil
 	case !own && x.Audience != store.AudAanhang && !s.st.ReleaseCoversOn(ctx):
 		return "covers", nil
+	case x.MediaID != 0 && x.Account == 0 && s.quotesAnySong(ctx, m.Workspace.ID, x.Title):
+		return "lyrics", nil
 	case x.Account != 0 && s.cardQuote(ctx, x.Account, x.Title, x.Note), x.Account == 0 && s.quotesAnySong(ctx, m.Workspace.ID, x.Note):
 		return "lyrics", nil
 	}
@@ -419,7 +452,7 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 	if why, err := s.releaseDetails(ctx, m, x, req); err != nil || why != "" {
 		return why, err
 	}
-	if x.Account == 0 && req.OwnWork != nil {
+	if x.Account == 0 && x.MediaID == 0 && req.OwnWork != nil {
 		if err := s.st.SetTakeOwnWork(ctx, m, rec.ID, *req.OwnWork); err != nil {
 			return "", err
 		}
@@ -455,12 +488,19 @@ func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	rec, err := s.st.Recording(ctx, m.Workspace.ID, req.Recording)
-	if err != nil || !rec.Published() {
+	x := store.Release{Band: m.Workspace.ID, CreatedBy: m.ID, Recording: req.Recording, MediaID: req.MediaID, Audience: store.AudAanhang, Replies: "on"}
+	var rec store.Recording
+	var err error
+	if x.MediaID != 0 {
+		_, rec, err = s.videoSource(ctx, x)
+	} else {
+		rec, err = s.st.Recording(ctx, m.Workspace.ID, req.Recording)
+	}
+	if err != nil || x.MediaID == 0 && !rec.Published() {
 		writeErr(w, http.StatusNotFound, "not a published take of the band")
 		return
 	}
-	x := store.Release{Band: m.Workspace.ID, Recording: rec.ID, Audience: store.AudAanhang, Replies: "on", TakeRev: rec.SourceRev}
+	x.TakeRev = rec.SourceRev
 	why, err := s.applyRelease(ctx, m, &x, rec, req)
 	if errors.Is(err, errBadAudience) {
 		writeErr(w, http.StatusBadRequest, "audience aanhang|scene|public, replies on|aanhang|off, cover none|logo")
@@ -502,10 +542,17 @@ func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
 		x.ScheduledPost = postBody
 		postBody = ""
 	}
+	if !s.prepareVideoRelease(w, r, x) {
+		return
+	}
 	x, err = s.st.CreateRelease(ctx, m, x)
 	switch {
 	case errors.Is(err, store.ErrConflict):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "this take already has a release", "release": s.st.LiveRelease(ctx, rec.ID, true)})
+		existing := s.st.LiveRelease(ctx, rec.ID, true)
+		if req.MediaID != 0 {
+			existing = s.st.LiveVideoRelease(ctx, req.MediaID)
+		}
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "already released", "release": existing})
 		return
 	case err != nil:
 		serverErr(w, err)
@@ -581,8 +628,18 @@ func (s *server) putRelease(w http.ResponseWriter, r *http.Request) {
 				s.tellFollowers(ctx, y, before)
 			}
 		}()
-		rec, err := s.st.Recording(ctx, m.Workspace.ID, x.Recording)
-		if err != nil || !rec.Published() {
+		var rec store.Recording
+		var err error
+		if x.MediaID != 0 {
+			_, rec, err = s.videoSource(ctx, x)
+			if err != nil || x.CreatedBy != m.ID {
+				writeErr(w, 404, "video")
+				return
+			}
+		} else {
+			rec, err = s.st.Recording(ctx, m.Workspace.ID, x.Recording)
+		}
+		if err != nil || x.MediaID == 0 && !rec.Published() {
 			s.st.WithdrawRelease(ctx, x.ID)
 			writeErr(w, http.StatusConflict, "withdrawn")
 			return
@@ -761,7 +818,7 @@ func (s *server) getRelease(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) releaseAudio(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.visibleRelease(w, r)
-	if !ok || s.recDir == "" {
+	if !ok || s.recDir == "" && c.video.ID == 0 {
 		if ok {
 			writeErr(w, http.StatusNotFound, "not found")
 		}
@@ -775,8 +832,12 @@ func (s *server) releaseDownload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !c.x.Download || !c.own || s.recDir == "" {
+	if !c.x.Download || !c.own || s.recDir == "" && c.video.ID == 0 {
 		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if c.video.ID != 0 {
+		s.serveReleaseSound(w, r, c, true)
 		return
 	}
 	if c.x.Account != 0 {

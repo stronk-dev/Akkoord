@@ -93,7 +93,7 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(suffix, "/download") {
 				route = "download"
 			}
-			if s.recDir == "" || !s.signedRel(r, -card.ID, id, route) {
+			if s.recDir == "" && c.video.ID == 0 || !s.signedRel(r, -card.ID, id, route) {
 				notFoundPage(w)
 				return
 			}
@@ -103,6 +103,10 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 			}
 			if !c.x.Download {
 				notFoundPage(w)
+				return
+			}
+			if c.video.ID != 0 {
+				s.serveReleaseSound(w, r, c, true)
 				return
 			}
 			s.cardDownload(w, r, c)
@@ -123,7 +127,11 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 				h.Set("Content-Security-Policy", publicCSP("*"))
 				h.Set("X-Robots-Tag", "noindex, nofollow")
 			}
-			if err := t.Execute(w, s.releasePublicView(r, c, card.Name, slug, p.Indexable)); err != nil {
+			page := s.releasePublicView(r, c, card.Name, slug, p.Indexable)
+			if t == pubReleaseTmpl {
+				s.publicReleaseVideo(r, c, &page)
+			}
+			if err := t.Execute(w, page); err != nil {
 				serverErr(w, err)
 			}
 		default:

@@ -1837,3 +1837,12 @@ web/src/app/releases.ts                 luisterenoffline
 web/src/app/offline.ts                  luisterenoffline
 web/sw.js                               luisterenoffline
 test/e2e/luisteren-offline.mjs          luisterenoffline
+
+# Video releases, shared editor, independent watch scope and audio fallback.
+internal/db/migrations/0185_release_video.sql livearchive videostandalone release publicrelease reach
+internal/server/releasevideo.go livearchive videostandalone release publicrelease
+internal/server/releasevideo_test.go NONE
+internal/store/releasevideo.go livearchive videostandalone release publicrelease
+web/src/app/archiveclip.ts livearchive videostandalone release publicrelease reach
+web/src/app/releases.ts livearchive videostandalone release publicrelease reach
+test/e2e/video-standalone.mjs livearchive videostandalone release publicrelease

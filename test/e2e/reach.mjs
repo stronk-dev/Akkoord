@@ -464,6 +464,12 @@ async function fixture() {
   check(kask?.status === 201 && (fq.j ?? []).length > 0, 'fixture: Bemiddelband asks Femke (no band) to stand in', { ev: kev.status, ask: kask?.status, askj: kask?.j, vragen: fq?.status, n: fq?.j?.length });
   const card = (await must(people.Femke, 'GET', '/api/me/muzikantkaart')).card;
   await must(M, 'POST', '/api/contact', { card: card.id, text: 'Heb je zin om gitaar te spelen?' });
+  // Reach runs without encoders. Seed a ready private video for the
+  // editor route. livearchive and videostandalone exercise actual files.
+  sql(`INSERT INTO media(owner_account,card_video,day,kind,state,name,ext,mime,size,received,duration,created_at,updated_at)
+      SELECT account_id,1,'','video','ready','Avondlicht.mp4','mp4','video/mp4',200,200,12,1,1 FROM musician_cards WHERE id=${card.id};
+    INSERT INTO card_recordings(kind,account_id,media_id,name,size,received,state,duration,ext,mime,derived,created_at,updated_at)
+      SELECT 'video',owner_account,id,name,size,received,state,duration,ext,mime,1,1,1 FROM media WHERE id=last_insert_rowid()`);
   await park('Femke');
   console.log(`${shard}: stand-in ready`);
   // Last rehearsal's agenda: a note under Zomerregen · Refrein, carried to the next rehearsal with "Naar volgende repetitie" (U97b).

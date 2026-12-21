@@ -198,7 +198,7 @@ func (s *server) saveCardRelease(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	x := store.Release{Account: m.Account, CardRecording: req.Recording, Audience: store.AudScene, Replies: store.RepliesOff}
+	x := store.Release{Account: m.Account, CardRecording: req.Recording, MediaID: req.MediaID, Audience: store.AudScene, Replies: store.RepliesOff}
 	create := r.Method == "POST"
 	if !create {
 		var ok bool
@@ -215,12 +215,22 @@ func (s *server) saveCardRelease(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	rec, err := s.st.CardRecording(ctx, x.CardRecording)
-	if err != nil || rec.Account != m.Account || !rec.Shareable() || !s.st.CardChannelVisible(ctx, m.Account, m.Account) {
+	var source store.Recording
+	var err error
+	if x.MediaID != 0 {
+		_, source, err = s.videoSource(ctx, x)
+	} else {
+		rec, e := s.st.CardRecording(ctx, x.CardRecording)
+		if e != nil || rec.Account != m.Account || !rec.Shareable() {
+			err = store.ErrNotFound
+		}
+		source = store.Recording{Name: rec.Name, Duration: rec.Duration, Day: time.Now().Format(time.DateOnly)}
+	}
+	if err != nil || !s.st.CardChannelVisible(ctx, m.Account, m.Account) {
 		writeErr(w, 404, "not found")
 		return
 	}
-	why, err := s.applyRelease(ctx, m, &x, store.Recording{Name: rec.Name, Duration: rec.Duration, Day: time.Now().Format(time.DateOnly)}, req)
+	why, err := s.applyRelease(ctx, m, &x, source, req)
 	if err != nil || x.Audience == store.AudAanhang || x.Replies == store.RepliesAanhang || x.Cover == "logo" {
 		writeErr(w, 400, "invalid release")
 		return
@@ -259,6 +269,9 @@ func (s *server) saveCardRelease(w http.ResponseWriter, r *http.Request) {
 	if x.ReleaseAt != 0 && create {
 		x.ScheduledPost = announcement
 		announcement = ""
+	}
+	if create && !s.prepareVideoRelease(w, r, x) {
+		return
 	}
 	x, err = s.st.SaveCardRelease(ctx, x)
 	if err == store.ErrConflict && create {

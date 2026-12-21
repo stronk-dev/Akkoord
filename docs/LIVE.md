@@ -319,3 +319,26 @@ the five-minute grant with `POST /api/kijken/{key}/play`. A change of edge
 requires a new page policy. Withdrawing the performance removes the
 listing and prevents new grants. The viewer drops playback on withdrawal
 or when the page closes. Recording parts have their own playback grants.
+
+## Release a video
+
+A band member can select *Uitbrengen…* on their own ready video in the
+evening tray, on a clip, or in the video library. A musician without a band
+can do the same from *Ik → Opnames* through their musician card. The release
+editor chooses title, credits, cover, date and audience. This publishes
+only the selected item. The original, the rest of the night, stream marks,
+replay and chat keep their existing permissions. A cover requires sign-in.
+Only original work with consent from everyone seen or heard can go public.
+
+A release references exactly one source. A move to another owner, deletion
+or return to a private tray withdraws the release. A separate AAC listening
+copy contains just the audio track. Creating one requires a usable audio
+stream and local ffmpeg and ffprobe. The video stays private if conversion
+fails. The download setting applies only to the audio.
+
+Signed-in release playback checks the audience rather than opening a tray
+URL. It uses the normal and low data video paths and the operator’s delivery
+choice. Public pages offer audio and link to the public viewer only while
+a Frameworks copy is playable. The viewing key belongs to this release
+alone. Opening the page does not request an edge. Playback and renewal
+recheck the publisher page, permissions, rights and delivery object.
