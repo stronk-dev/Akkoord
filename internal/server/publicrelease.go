@@ -52,7 +52,7 @@ const feedURLLife = 7 * 24 * time.Hour
 // publicRelease: release id of band ws when it is public now.
 func (s *server) publicRelease(ctx context.Context, ws, id int64) (releaseCtx, bool) {
 	x, err := s.st.ReleaseByID(ctx, id)
-	if err != nil || x.Band != ws {
+	if err != nil || x.Band != ws || x.ReleaseAt != 0 {
 		return releaseCtx{}, false
 	}
 	c := releaseCtx{x: x}

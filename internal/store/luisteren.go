@@ -81,7 +81,7 @@ func (s *Store) ListeningCandidates(ctx context.Context, acct int64, part, kind 
   LEFT JOIN release_saves l ON l.release_id=x.id AND l.account_id=?1
   LEFT JOIN band_follows f ON f.workspace_id=x.workspace_id AND f.account_id=?1
   LEFT JOIN card_follows cf ON cf.card_account_id=x.account_id AND cf.account_id=?1
-  `+join+` WHERE x.state='live' AND x.mod_hidden=0 AND (?2='' OR x.kind=?2)
+  `+join+` WHERE x.release_at IS NULL AND x.state='live' AND x.mod_hidden=0 AND (?2='' OR x.kind=?2)
   AND (?3=0 OR (`+stamp+`,x.id)<(?3,?4))`+filter+`
   ORDER BY `+stamp+` DESC,x.id DESC LIMIT ?5`, acct, kind, before, id, FeedBatch)
 	if err != nil {

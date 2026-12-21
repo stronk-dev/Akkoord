@@ -109,10 +109,10 @@ func (s *Store) SaveCardRelease(ctx context.Context, x Release) (Release, error)
 		max := s.CardReleaseMax(ctx)
 		var notify []int64
 		err = s.tx(ctx, func(tx *sql.Tx) error {
-			if err := tx.QueryRowContext(ctx, `INSERT INTO releases(account_id,card_recording_id,title,note,day,cover,audience,download,own_work,replies,created_at,updated_at,kind)
-    SELECT account_id,id,?,?,?,?,?,?,?,?,?,?,? FROM card_recordings WHERE id=? AND account_id=? AND state='ready' AND kind='audio'
+			if err := tx.QueryRowContext(ctx, `INSERT INTO releases(account_id,card_recording_id,title,note,day,cover,audience,download,own_work,replies,created_at,updated_at,kind,release_at,scheduled_post)
+    SELECT account_id,id,?,?,?,?,?,?,?,?,?,?,?,?,? FROM card_recordings WHERE id=? AND account_id=? AND state='ready' AND kind='audio'
     AND (SELECT count(*) FROM releases WHERE account_id=? AND state='live')<?
-    ON CONFLICT DO NOTHING RETURNING id`, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, at, at, x.Kind, x.CardRecording, x.Account, x.Account, max).Scan(&x.ID); err != nil {
+    ON CONFLICT DO NOTHING RETURNING id`, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, at, at, x.Kind, nullable(x.ReleaseAt), x.ScheduledPost, x.CardRecording, x.Account, x.Account, max).Scan(&x.ID); err != nil {
 				return err
 			}
 			return writeReleaseInfo(ctx, tx, x.ID, x, &notify)
@@ -190,43 +190,51 @@ func (s *Store) SaveCardPost(ctx context.Context, acct, id int64, p ChannelPostI
 	if acct == 0 || p.Audience != AudScene && p.Audience != AudPublic || p.Replies != RepliesOn && p.Replies != RepliesOff {
 		return 0, ErrBadChoice
 	}
+	var result int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		at := nowMS()
-		if id != 0 {
-			var root int64
-			if err := tx.QueryRowContext(ctx, `SELECT min(m.id) FROM conversations c JOIN messages m ON m.conversation_id=c.id WHERE c.id=? AND c.workspace_id IS NULL AND c.scope='kanaal' AND c.owner_account=? AND m.parent_id IS NULL`, id, acct).Scan(&root); err != nil {
-				return ErrNotFound
-			}
-			if _, err := tx.ExecContext(ctx, `UPDATE conversations SET replies=?,post_audience=? WHERE id=?`, p.Replies, p.Audience, id); err != nil {
-				return err
-			}
-			_, err := tx.ExecContext(ctx, `UPDATE messages SET body=?,edited_at=?,updated_at=? WHERE id=?`, p.Body, at, at, root)
-			return err
-		}
-		var name string
-		if err := tx.QueryRowContext(ctx, `SELECT name FROM musician_cards WHERE account_id=? AND shown`, acct).Scan(&name); err != nil {
-			return ErrNotFound
-		}
-		if p.Release != 0 {
-			var ok bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM releases WHERE id=? AND account_id=? AND state='live')`, p.Release, acct).Scan(&ok); err != nil || !ok {
-				return ErrNotFound
-			}
-		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO conversations(scope,owner_account,kind,title,created_at,last_at,post_audience,replies,release_id)
-    VALUES ('kanaal',?,'post','Kanaal',?,?,?,?,?) RETURNING id`, acct, at, at, p.Audience, p.Replies, nullable(p.Release)).Scan(&id); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO messages(conversation_id,author_account,author_label,body,created_at,updated_at) VALUES (?,?,?,?,?,?)`, id, acct, name, p.Body, at, at); err != nil {
-			return err
-		}
-		if p.Release != 0 {
-			_, err := tx.ExecContext(ctx, `UPDATE releases SET post_id=? WHERE id=? AND post_id IS NULL`, id, p.Release)
-			return err
-		}
-		return nil
+		var err error
+		result, err = writeSaveCardPost(ctx, tx, acct, id, p)
+		return err
 	})
-	return id, err
+	return result, err
+}
+
+func writeSaveCardPost(ctx context.Context, tx *sql.Tx, acct, id int64, p ChannelPostIn) (int64, error) {
+
+	at := nowMS()
+	if id != 0 {
+		var root int64
+		if err := tx.QueryRowContext(ctx, `SELECT min(m.id) FROM conversations c JOIN messages m ON m.conversation_id=c.id WHERE c.id=? AND c.workspace_id IS NULL AND c.scope='kanaal' AND c.owner_account=? AND m.parent_id IS NULL`, id, acct).Scan(&root); err != nil {
+			return id, ErrNotFound
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE conversations SET replies=?,post_audience=? WHERE id=?`, p.Replies, p.Audience, id); err != nil {
+			return id, err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE messages SET body=?,edited_at=?,updated_at=? WHERE id=?`, p.Body, at, at, root)
+		return id, err
+	}
+	var name string
+	if err := tx.QueryRowContext(ctx, `SELECT name FROM musician_cards WHERE account_id=? AND shown`, acct).Scan(&name); err != nil {
+		return id, ErrNotFound
+	}
+	if p.Release != 0 {
+		var ok bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM releases WHERE id=? AND account_id=? AND state='live' AND release_at IS NULL)`, p.Release, acct).Scan(&ok); err != nil || !ok {
+			return id, ErrNotFound
+		}
+	}
+	if err := tx.QueryRowContext(ctx, `INSERT INTO conversations(scope,owner_account,kind,title,created_at,last_at,post_audience,replies,release_id)
+    VALUES ('kanaal',?,'post','Kanaal',?,?,?,?,?) RETURNING id`, acct, at, at, p.Audience, p.Replies, nullable(p.Release)).Scan(&id); err != nil {
+		return id, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO messages(conversation_id,author_account,author_label,body,created_at,updated_at) VALUES (?,?,?,?,?,?)`, id, acct, name, p.Body, at, at); err != nil {
+		return id, err
+	}
+	if p.Release != 0 {
+		_, err := tx.ExecContext(ctx, `UPDATE releases SET post_id=? WHERE id=? AND post_id IS NULL`, id, p.Release)
+		return id, err
+	}
+	return id, nil
 }
 
 func (s *Store) DeleteCardPost(ctx context.Context, acct, id int64) error {

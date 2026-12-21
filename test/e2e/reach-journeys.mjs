@@ -1011,6 +1011,8 @@ export const JOURNEYS = c => {
       steps: [nav('band'), tap('[data-tab=bandpagina]'), tap('#overdeband [data-bp=edit][data-blk=hero]')], goal: '[data-bp=photo]' }),
     J('leider-release', 'leider', 'rare', 'desk', 'Release a take to the public', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Opnames → take → Wie hoort dit? → Uitgebracht (U56 #7)', act: true,
       steps: [...songTakes(), takePage], goal: '[data-step=release]' }),
+    J('leider-release-plan', 'leider', 'rare', 'desk', 'Choose the local time to release a take', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:6, home:'Opnames → take → Uitbrengen → Inplannen', act:true,
+      steps:[...songTakes(),takePage,tap('#rMain [data-step=release]'),tap('#ladAsk [data-lad=ok]'),tap('#relDlg [name=schedule]')], goal:'#relPlan input', trigger:{kind:'on the take page',path:`/opnames/${c.take}`, steps:[tap('#rMain [data-step=release]'),tap('#ladAsk [data-lad=ok]'),tap('#relDlg [name=schedule]')]} }),
     J('leider-audience', 'leider', 'monthly', 'desk', 'Listen to a take, then decide who may hear it', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Opnames → take: waveform first, then Wie hoort dit? (U56 #7)', act: true,
       steps: [...songTakes(), takePage], alts: [[...songs, tap(rowTakes(c.ids.zomerregen)), tap('#sRecs .sr-t[data-take] .sr-o')]],
       goal: '.rladder [data-step=aanhang]',

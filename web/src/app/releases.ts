@@ -35,6 +35,7 @@ export interface Release {
   recording?: number; take_name?: string; chosen?: string; own_work?: boolean; allow_download?: boolean;
   replies?: string; state?: 'live' | 'withdrawn'; hidden?: boolean; take_gone?: boolean;
   followed?: boolean; // outside the band: whether you follow it (Volgen)
+  release_at?: number;
   post?: string; // the announcing post's page, right after Uitbrengen
   /** The page for people without an account, while public and the band's public page is on. */
   public_url?: string;
@@ -97,6 +98,8 @@ function css() {
   document.head.append(Object.assign(document.createElement('style'), { id: 'releaseCss', textContent: CSS }));
 }
 
+const planned = (x: Release) => x.release_at ? 'Ingepland voor ' + new Date(x.release_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+const localDateTime = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map(w => [...w][0]).join('').toUpperCase() || '♪';
 
@@ -125,7 +128,12 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
       <label class="dlgf"><span>Soort</span><select name="kind"><option value="">Geen soort</option>${Object.entries(releaseKinds).map(([v, label]) => `<option value="${v}"${v === (rel?.kind ?? take.kind ?? (person ? 'demo' : '')) ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
       <label class="dlgf"><span>Toelichting (niet verplicht)</span><textarea name="note" maxlength="1000" rows="3" placeholder="Waar en wanneer opgenomen, wie er meespeelde…">${esc(rel?.note ?? '')}</textarea>
         <span class="small">Geen songtekst: een regel uit het liedje kan hier niet in.</span></label>
-      <label class="dlgf"><span>Datum</span><input name="day" type="date" value="${esc(rel?.day ?? take.day)}"></label>
+      <label class="dlgf"><span>Datum op de uitgave</span><input name="day" type="date" value="${esc(rel?.day ?? take.day)}"></label>
+      ${!rel || rel.release_at ? `<fieldset><legend>Wanneer uitbrengen?</legend>
+        ${!rel ? '<label class="check"><input type="checkbox" name="schedule"> Inplannen voor later</label>' : ''}
+        <label class="dlgf" id="relPlan"${rel ? '' : ' hidden'}><span>Datum en tijd (${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)})</span>
+        <input name="release_at" type="datetime-local" value="${rel?.release_at ? localDateTime(rel.release_at) : ''}">
+        <span class="small">Tot dan is de uitgave alleen voor ${person ? 'jou' : 'bandleden'} en mensen met een geheime link.</span></label></fieldset>` : ''}
       <fieldset><legend>Hoes</legend>
         <label class="check"><input type="radio" name="cover" value="none"${cover === 'none' ? ' checked' : ''}> ${person ? "Mijn initialen" : "Initialen van de band"}</label>
         ${person ? '' : `<label class="check"><input type="radio" name="cover" value="logo"${cover === 'logo' ? ' checked' : ''}> Logo van de band</label>`}
@@ -151,6 +159,12 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
     document.body.append(d);
     const f = d.querySelector('form')!;
     const el = <T extends Element = HTMLInputElement>(n: string) => f.elements.namedItem(n) as unknown as T;
+    if (!rel) el('schedule').onchange = () => {
+      const later = el('schedule').checked;
+      $('relPlan').hidden = !later;
+      $('relSave').textContent = later ? (take.newCard ? 'Kaart aanzetten en inplannen' : 'Inplannen') : (take.newCard ? 'Kaart aanzetten en uitbrengen' : 'Uitbrengen');
+      if (later) el('release_at').focus();
+    };
     const sync = () => {
       const isOwn = el('own').checked;
       const down = el('down');
@@ -208,6 +222,14 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
         audience: f.querySelector<HTMLInputElement>('[name=aud]:checked')?.value ?? 'aanhang',
         own_work: el('own').checked, download: el('down').checked,
       };
+      if (rel?.release_at || (!rel && el('schedule').checked)) {
+        const input = el('release_at');
+        const at = new Date(input.value).getTime();
+        if (!Number.isFinite(at) || at <= Date.now() || localDateTime(at) !== input.value) {
+          toast('Kies een geldige datum en tijd in de toekomst.'); input.focus(); return;
+        }
+        body.release_at = at;
+      }
       if (coverPick !== 'image') body.cover = coverPick;
       if (!rel) body.recording = take.id;
       if (!rel && el('announce').checked) body.post = '';
@@ -240,7 +262,7 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
         const up = await uploadPicture(file, `${endpoint}/${saved.id}/cover`);
         if (up) { const again = await api<Release>('GET', `/api/releases/${saved.id}`, undefined, true); if (again.ok) saved = { ...saved, ...again.j } }
       }
-      toast(rel ? 'Uitgave bewaard.' : `Uitgebracht voor ${AUD[saved.audience].toLowerCase()}.`, 4000, 'nod');
+      toast(planned(saved) || (rel ? 'Uitgave bewaard.' : `Uitgebracht voor ${AUD[saved.audience].toLowerCase()}.`), 4000, 'nod');
       end(saved);
       if (!rel) shareRelease(saved);
     };
@@ -267,7 +289,7 @@ export async function showRelease(main: HTMLElement, band: number, id: number, c
       ${coverHtml(x, 220)}
       <div class="relmeta">
         <h2 id="relTitle">${esc(x.title)}</h2>
-        <p class="small"><a href="${backTo}">${esc(x.band_name)}</a> · ${esc(longDay(x.day))}${x.kind ? ' · ' + releaseKinds[x.kind] : ''} · ${icon('eye')} ${esc(AUD[x.audience])}${x.updated ? ' · <span class="rbadge" id="relUpdated" data-tip="De band heeft de take sindsdien opnieuw geknipt">Bijgewerkt</span>' : ''}</p>
+        <p class="small"><a href="${backTo}">${esc(x.band_name)}</a> · ${esc(planned(x) || longDay(x.day))}${x.kind ? ' · ' + releaseKinds[x.kind] : ''} · ${icon('eye')} ${esc(AUD[x.audience])}${x.updated ? ' · <span class="rbadge" id="relUpdated" data-tip="De band heeft de take sindsdien opnieuw geknipt">Bijgewerkt</span>' : ''}</p>
         ${x.audio ? previewHtml(bp(x.audio), x.title, x.band_name, x.duration ?? 0, true) : ''}
         ${releaseInfo(x)}
         ${x.public_url ? `<p class="small" id="relPublic">${icon('globe')} Openbaar: <a href="${esc(x.public_url)}" target="_blank" rel="noopener">${esc(location.origin + x.public_url)}</a></p>` : ''}
@@ -335,7 +357,7 @@ export async function showOwnReleases(el: HTMLElement) {
     const gone = x.state === 'withdrawn';
     const why = x.hidden ? 'Verborgen door beheer' : gone ? (x.take_gone ? 'Ingetrokken: de take is niet meer van de band' : 'Ingetrokken') : AUD[x.audience] + (x.chosen && x.chosen !== x.audience ? ' (een cover blijft op deze server bij de aanhang)' : '');
     return `<li data-release="${x.id}" class="${gone ? 'gone' : ''}">${coverHtml(x, 48)}<span class="grow">${gone ? `<b>${esc(x.title)}</b>` : `<a class="relt" href="${esc(x.page)}">${esc(x.title)}</a>`}
-      <br><span class="small">${esc(longDay(x.day))} · ${esc(why)}${x.own_work ? ' · Eigen werk' : ' · Cover'}${x.updated && !gone ? ' · Bijgewerkt' : ''}${x.public_url && !gone ? ` · <a href="${esc(x.public_url)}" target="_blank" rel="noopener">Openbare pagina</a>` : ''}</span>${plays(x)}</span>
+      <br><span class="small">${esc(planned(x) || longDay(x.day))} · ${esc(why)}${x.own_work ? ' · Eigen werk' : ' · Cover'}${x.updated && !gone ? ' · Bijgewerkt' : ''}${x.public_url && !gone ? ` · <a href="${esc(x.public_url)}" target="_blank" rel="noopener">Openbare pagina</a>` : ''}</span>${plays(x)}</span>
       ${gone ? '' : `<span class="acts"><button type="button" class="sm" data-rel="edit">${icon('pencil')} Bewerken</button><button type="button" class="sm" data-rel="withdraw">${icon('x')} Intrekken</button></span>`}</li>`;
   };
   const sum = nums && summary(nums);

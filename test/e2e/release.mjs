@@ -177,5 +177,14 @@ try {
   check(await G.until(`return document.getElementById('tCardName')||document.querySelector('.tkpanel')`, 8000) && !(await G.ev(`return !!document.querySelector('#tCardReleases')`)), 'and from the band page for the aanhang');
   await A.go(`/opnames/${take.id}`);
   check(await A.until(`return document.querySelector('#rMain button[data-step=release]:not([disabled])')&&!document.getElementById('rReleased')`, 10000), 'the take can be released again');
+  // Reserve the withdrawn take again, without showing it to the previous audience.
+  await A.click('#rMain [data-step=release]');
+  await A.click('#ladAsk [data-lad=ok]');
+  await A.click('#relDlg [name=schedule]');
+  check(await A.ev(`const e=document.querySelector('#relPlan input');if (!e?.offsetWidth) return false;
+    const d=new Date(Date.now()+86400000); e.value=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);return true`), 'a local release time');
+  await A.click('#relSave');
+  const scheduled=await A.until(`return (await (await fetch('/api/band/releases')).json()).releases?.find(x=>x.release_at>Date.now())`);
+  check(scheduled && !scheduled.public_url && (await G.ev(req('GET', '/api/releases/'+scheduled.id))).status===404,'only the band sees the scheduled release');
   finish();
 } catch (e) { finish(e) }
