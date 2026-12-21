@@ -372,6 +372,9 @@ async function firstDay(admin, p) {
       document.querySelector('#ivListH')?.textContent.includes(${JSON.stringify(c['firstsub.list'])}) &&
       document.querySelector('#ivRegion option[value=""]')?.textContent.trim()==='Choisis ta région…'`), `fr: musician card and stand-in list at ${w}`);
     if (w === 1440) {
+      await p.ev(`const f=document.querySelector('#mkForm');f.instruments.value='bas';f.dispatchEvent(new Event('input',{bubbles:true}))`);
+      check(await p.until(`return document.querySelector('#mkPreview .mkchips span')?.textContent===${JSON.stringify(c['instrument.bass'])}
+        && !!document.querySelector('#mkLevels [data-lvinst=bas]')`),'fr: translate the bass label without changing the saved role key');
       await p.click('#srchBtn');
       await p.ev(typeQ('Studio Repetitie'));
       check(await p.until(`return [...document.querySelectorAll('#srch .sropt')].some(a=>a.querySelector('b')?.textContent===
