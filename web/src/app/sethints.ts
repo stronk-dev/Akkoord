@@ -1,3 +1,4 @@
+import { t as msg, locale } from './i18n.ts';
 // Setlist flow hints (pure): what changes between two consecutive songs
 // (retune, capo, a big tempo jump), and "vul aan tot N minuten" suggestions
 // that favour songs not played for a while.
@@ -40,8 +41,8 @@ export function transitions(items: HintItem[], factsOf: (id: number) => SongFact
     const capo = it.capo ?? f.capo;
     if (prev) {
       const h = out[i];
-      if (prev.f.tuning !== f.tuning) h.push(`Omstemmen: ${prev.f.tuningName} → ${f.tuningName}`);
-      if (prev.capo !== capo) h.push(capo ? (prev.capo ? `Capo ${prev.capo} → ${capo}` : `Capo op ${capo}`) : `Capo eraf`);
+      if (prev.f.tuning !== f.tuning) h.push(`${msg('setlist.tune')}: ${prev.f.tuningName} → ${f.tuningName}`);
+      if (prev.capo !== capo) h.push(capo ? (prev.capo ? `Capo ${prev.capo} → ${capo}` : msg('setlist.capoOn', {fret:capo})) : msg('setlist.capoOff'));
       if (prev.f.tempo && f.tempo && Math.abs(prev.f.tempo - f.tempo) >= TEMPO_JUMP) h.push(`Tempo ${Math.round(prev.f.tempo)} → ${Math.round(f.tempo)} BPM`);
     }
     prev = { f, capo };
@@ -57,7 +58,7 @@ export interface Candidate { id: number; title: string; status: string; duration
  */
 export function fillTo(cands: Candidate[], onSet: Set<number>, need: number): Candidate[] {
   const pool = cands.filter(c => c.status === 'klaar' && c.duration > 0 && !onSet.has(c.id))
-    .sort((a, b) => (a.last ?? '').localeCompare(b.last ?? '') || a.title.localeCompare(b.title, 'nl'));
+    .sort((a, b) => (a.last ?? '').localeCompare(b.last ?? '') || a.title.localeCompare(b.title, locale()));
   const out: Candidate[] = [];
   let left = need;
   for (const c of pool) {

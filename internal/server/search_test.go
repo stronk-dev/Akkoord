@@ -12,6 +12,7 @@ type searchRes struct {
 		Kind string
 		Hits []struct {
 			Kind, Title, Sub, Hit, Href string
+			Event                       *struct{ Kind, Place, Day, Time, Note string }
 			ID                          int64
 			T                           *float64
 			Take                        bool
@@ -65,6 +66,10 @@ func TestSearchPrivacy(t *testing.T) {
 	results, _ := searchFor(t, b, "vlinder")
 	if results.kinds("event") != 1 || results.Groups[0].Hits[0].Href != "/planner/2026-12?event="+itoa(ev.ID) {
 		t.Fatalf("search should open the actual appointment: %+v", results)
+	}
+
+	if label := results.Groups[0].Hits[0].Event; label == nil || label.Kind != "repetitie" || label.Place != "Studio Vlinder" || label.Day != "2026-12-12" || label.Time != "avond" {
+		t.Fatalf("missing appointment label facts: %+v", label)
 	}
 
 	// A recording shared with the band, with a marker and a timed comment.

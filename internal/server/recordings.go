@@ -1338,7 +1338,15 @@ func (s *server) recordingAudio(w http.ResponseWriter, r *http.Request) {
 		s.servePart(w, r, rec, name)
 		return
 	}
-	if r.URL.Query().Get("v") != "proxy" {
+	if r.URL.Query().Get("v") == "rlow" {
+		if rec.RLow && s.serveListeningFile(w, r, s.derivedPath(rec.ID, "rlow.webm")) {
+			return
+		}
+		if rec.Proxy == "" {
+			s.serveTakeFile(w, r, rec)
+			return
+		}
+	} else if r.URL.Query().Get("v") != "proxy" {
 		s.serveTakeFile(w, r, rec)
 		return
 	}

@@ -10,13 +10,13 @@ export interface FileRow { kind:string; count?:number; bytes:number; where:'serv
 interface Files { files:FileRow[]; total:number }
 
 const names:Record<string,string> = {
-  original:'Origineel', proxy:'Luisterkopie', peaks:'Golfvorm', short:'Ingekorte versie', chapter:'Hoofdstuk-downloads',
+  original:'Origineel', proxy:'Luisterkopie', rlow:'Zuinige luisterkopie', peaks:'Golfvorm', short:'Ingekorte versie', chapter:'Hoofdstuk-downloads',
   parts:'Partijen', takes:'Gepubliceerde takes', display:'Weergave', thumb:'Miniatuur', poster:'Poster', stream:'Videokopie', low:'Zuinige videokopie',
 };
 // What each file is for, as a tooltip.
 const tips:Record<string,string> = {
   original:'Het bestand zoals het is geüpload. Dit blijft altijd bewaard; hier verandert niets aan.',
-  proxy:'Een lichte, gelijkmatig luide kopie om snel te beluisteren.',
+  rlow:'Kleinere kopie voor onderweg (Opus, 48 kbit/s).', proxy:'Een lichte, gelijkmatig luide kopie om snel te beluisteren.',
   peaks:'De golfvorm boven de opname, in drie zoomniveaus.',
   short:'De versie zonder stiltes en gepraat, waar de band naar luistert.',
   chapter:'Losse nummers die iemand downloadde. Ze worden na een dag vanzelf opgeruimd en opnieuw gemaakt als iemand ze weer downloadt.',

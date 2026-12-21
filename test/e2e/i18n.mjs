@@ -182,6 +182,7 @@ try {
     check(await B.until(`return document.documentElement.lang==='en'&&document.getElementById('langH')?.textContent==='Language'`, 12000), 'back to automatic: English from the browser');
   }
 
+  const set = (await call(A, 'POST', '/api/setlists', { name: 'Ochtendzon', items: [{song:song.id, note:'Stilte na het refrein'}] })).j;
   // ---------- the shell in the member's language (I07) ----------
   for (const lang of ['de', 'en', 'fr']) {
     const P = members[lang], c = cat(lang);
@@ -225,6 +226,41 @@ try {
     check(await P.until(`const ta=document.querySelector('#vTalk .cvf textarea');return !!ta&&ta.placeholder.startsWith(${JSON.stringify(c['talk.messageTo'].split('{name}')[0])})&&document.querySelector('#vTalk .cvsend')?.ariaLabel===${JSON.stringify(c['talk.send'])}&&document.querySelector('#vTalk [data-a=people] .lbl')?.textContent.trim()===${JSON.stringify(c['talk.readers'])}`), `${lang}: a channel's header and composer`);
     await shot(P, `${lang}-overleg-1440`);
 
+    // A set from the band, a stage view and the same song assigned for practice.
+    // The title, note and section belong to the band and keep their original text.
+    const member = (await call(P, 'GET', '/api/me')).j;
+    check((await call(A, 'POST', '/api/leerlijsten', {member:member.id, song:song.id})).status === 204,
+      `${lang}: the band assigns a song to the learning list`);
+    await P.size(390, 844);
+    await P.go('/setlijsten/' + set.id);
+    check(await P.until(`return ${own('#lMain [data-a=train]')}===${JSON.stringify(c['rail.oefenen'])}
+      && document.querySelector('#lItems .lnoteline')?.textContent==='Stilte na het refrein'
+      && document.querySelector('#lItems a.t')?.textContent.includes('Maanlied')
+      && document.querySelector('#lMain [data-a=listen]')?.ariaLabel===${JSON.stringify(c['setlist.listen'])}`),
+      `${lang}: set list labels and original band note`);
+    const setFit = await fits(P,'#lMain .lplay');
+    check(setFit===true, `${lang}: setlist controls fit at 390`, setFit);
+    await P.click('#lMain [data-a=playall]');
+    check(await P.until(`return !stage.hidden && stagePlay.textContent===${JSON.stringify(c['chart.turn'])}
+      && stageMore.ariaLabel===${JSON.stringify(c['chart.more'])}`), `${lang}: turn pages on stage`);
+    await P.click('#stageMore');
+    check(await P.until(`return document.querySelector('#stageSheetTools h3')?.textContent===${JSON.stringify(c['songs.sheetLabel'])}
+      && stageBigger.ariaLabel===${JSON.stringify(c['chart.larger'])} && stageBigger.offsetWidth>0`),
+      `${lang}: stage sheet and zoom controls`);
+    await P.click('#stageMore');
+    await P.click('#stageX');
+    await P.go('/oefenen?lijst=1');
+    check(await P.until(`return ${own('#vPrac [data-tab=lijst]')}===${JSON.stringify(c['learn.list'])}
+      && document.querySelector('#prLearnL .prq-a b')?.textContent==='Maanlied'
+      && document.querySelector('#prLearnL [data-done]')?.ariaLabel===${JSON.stringify(c['context.done']+': Maanlied')}
+      && document.getElementById('prLearnShare')?.parentElement.textContent.includes(${JSON.stringify(c['learn.share'])})`),
+      `${lang}: learning list, tick action and progress sharing in the reader’s language`);
+    await shot(P,`${lang}-learning-390`);
+    await P.click('#prLearnL [data-done]');
+    check(await P.until(`return document.getElementById('prLearnLeft')?.textContent===${JSON.stringify(c['learn.allChecked'])}
+      && document.querySelector('#prDone [data-reopen]')?.textContent.includes(${JSON.stringify(c['learn.reopen'])})`),
+      `${lang}: completed item can be reopened`);
+
     // A member checking the next rehearsal on a phone needs the same
     // navigation vocabulary across band, personal and scene screens.
     await P.size(390, 844);
@@ -243,10 +279,16 @@ try {
         ${own('[data-nav=oefenen]')} === ${JSON.stringify(c['rail.oefenen'])}`),
         `${lang}: ${area} keeps calendar and practice labels and fits at 390`,
         await P.ev(`return [location.pathname, document.querySelector('.view.active')?.id, document.documentElement.scrollWidth]`));
+      if (area === 'scene' && lang === 'fr') {
+        check(await P.until(`const w=document.querySelector('#scWelcome'), s=document.querySelector('#scWeek');
+          return w?.innerText.includes(${JSON.stringify(c['firstscene.show'])}) && w.querySelector('summary')?.innerText.includes('Période d’essai') &&
+            s?.innerText.includes(${JSON.stringify(c['agenda.nextWeek'])}) && w.scrollWidth<=w.clientWidth+1`), 'fr: welcome, probation and upcoming events on a phone');
+      }
       await shot(P, `${lang}-${area}-390`);
     }
   }
 
+  await firstDay(A, members.fr);
   // ---------- the band's song is untouched ----------
   check(await revs() === before.revs && (await call(A, 'GET', `/api/songs/${song.id}`)).j?.body === before.body, 'the song: same text, no new revision', { revs: await revs() });
 
@@ -282,3 +324,59 @@ try {
   }
   finish();
 } catch (e) { finish(e) }
+
+// A new stand-in follows an actual invitation to rehearse. Every label can
+// change. The place, event id and answer stored for the band must not.
+async function firstDay(admin, p) {
+  const who = (await call(p, 'GET', '/api/me')).j;
+  check((await call(admin, 'PUT', `/api/members/${who.id}/tier`, { tier:'invaller' })).status === 200, 'fr: stand-in in the same band');
+  const c = cat('fr'), place = 'Studio Repetitie & Co';
+  const day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+  const event = (await call(admin, 'POST', '/api/planner/events', { day, kind:'repetitie', part:'avond', state:'bevestigd', place })).j;
+  check(!!event?.id, 'fr: scheduled rehearsal');
+  const ask = '#jdBegin a[data-kind=begin_planner]', panel = '#inspB .plkom';
+  const labels = ['can','maybe','cannot'].map(k => c['agenda.' + k]);
+  for (const [w,h] of [[390,844],[1440,900]]) {
+    await p.size(w,h);
+    await p.go('/vandaag');
+    check(await p.until(`const a=document.querySelector('${ask}'); return !!a && a.innerText.includes(${JSON.stringify(c['agenda.rehearsal'])}) &&
+      a.innerText.includes(${JSON.stringify(c['agenda.answerLink'])}) && a.href.includes('event=${event.id}') &&
+      document.querySelector('#vToday .tkop h2')?.textContent.startsWith(${JSON.stringify(c['firstday.welcome'].split('{name}')[0])})`), `fr: welcome and rehearsal on Today at ${w}`);
+    check(await fits(p,'#jdBegin') === true, `fr: first steps fit at ${w}`, await fits(p,'#jdBegin'));
+    await shot(p, `fr-welcome-${w}`);
+    await p.click(ask);
+    check(await p.until(`const a=document.querySelector('${panel}'); return a?.dataset.ev==='${event.id}' &&
+      a.innerText.includes(${JSON.stringify(place)}) && a.innerText.includes(${JSON.stringify(c['agenda.answerLink'])}) &&
+      JSON.stringify([...a.querySelectorAll('[data-ans]')].map(b=>b.textContent.trim()))===${JSON.stringify(JSON.stringify(labels))}`), `fr: real planner replies and unmodified venue at ${w}`);
+    check(await fits(p,panel) === true, `fr: replies fit at ${w}`, await fits(p,panel));
+    await shot(p, `fr-planner-${w}`);
+    if (w === 1440) {
+      await p.click(panel+' [data-ans=kan]');
+      check(await p.until(`const r=await (await fetch('/api/planner?from=${day}&to=${day}')).json();
+        return r.availability?.some(a=>a.member===${who.id} && a.day==='${day}' && a.part==='avond' && a.answer==='kan')`),
+        'fr: translated choice stored under the original answer code');
+    }
+    await p.click(`#inspB [data-afspraak="${event.id}"]`);
+    check(await p.until(`return document.querySelector('#vAfspraak.active #afT-voor')?.textContent===${JSON.stringify(c['firstday.before'])} &&
+      document.querySelector('#vAfspraak .plkom')?.innerText.includes(${JSON.stringify(c['agenda.rehearsal'])})`), `fr: open rehearsal and phases at ${w}`);
+    check(await p.until(`const root = document.querySelector('#vAfspraak.active');
+      const answers = [...root.querySelectorAll('.plkans button')];
+      return answers.length===3 && answers.every(b=> b.scrollWidth<=b.clientWidth+1 && b.scrollHeight<=b.clientHeight+1 && b.offsetHeight>=44)`),
+      `fr: the full text of every rehearsal answer fits at ${w}`);
+    check(await p.until(`const text=document.querySelector('#vAfspraak.active').innerText;
+      return ${JSON.stringify(['daypanel.empty','daypanel.map','daypanel.gear','daypanel.counts','daypanel.summary'].map(k=>c[k]))}.every(s=>text.includes(s))`),
+      `fr: agenda, room and gear panels use the stand-in's language at ${w}`);
+    await shot(p, `fr-rehearsal-${w}`);
+    await p.go('/ik/muzikantkaart');
+    check(await p.until(`return document.querySelector('#mkOn')?.closest('label')?.textContent.includes(${JSON.stringify(c['firstcard.show'])}) &&
+      document.querySelector('#ivListH')?.textContent.includes(${JSON.stringify(c['firstsub.list'])}) &&
+      document.querySelector('#ivRegion option[value=""]')?.textContent.trim()==='Choisis ta région…'`), `fr: musician card and stand-in list at ${w}`);
+    if (w === 1440) {
+      await p.click('#srchBtn');
+      await p.ev(typeQ('Studio Repetitie'));
+      check(await p.until(`return [...document.querySelectorAll('#srch .sropt')].some(a=>a.querySelector('b')?.textContent===
+        ${JSON.stringify(c['agenda.rehearsal']+' · '+place)} && a.innerText.includes(${JSON.stringify(c['agenda.evening'])}))`),
+        'fr: appointment title in search preserves the venue and localises the day part');
+    }
+  }
+}

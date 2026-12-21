@@ -130,7 +130,7 @@ func workerApp(t *testing.T) (*server, *httptest.Server, fakeWorker, string) {
 	t.Helper()
 	recDir := filepath.Join(t.TempDir(), "recordings")
 	r := machineSetup(t, WithRecordings(recDir, 1<<20))
-	kinds := []string{"peaks", "proxy", "short", "chapter", "publish", "parts"}
+	kinds := []string{"peaks", "proxy", "rlow", "short", "chapter", "publish", "parts"}
 	id, lane := r.fakeMachine("kelder", kinds...)
 	for _, k := range kinds {
 		r.duty(id, "job:"+k, true, 200)
@@ -203,7 +203,8 @@ func TestWorkerDerivations(t *testing.T) {
 	}
 
 	// A current worker that advertises audio: missing derivations are queued.
-	w.status(`,"caps":{"jobs":"` + version.JobsProtocol + `","kinds":["peaks","proxy"],"slots":{"audio":2}}`)
+	w.status(`,"caps":{"jobs":"` + version.JobsProtocol + `","kinds":["peaks","proxy","rlow"],"slots":{"audio":2}}`)
+	waitFor(t, "low copy queued", func() bool { return queued("rlow") == 1 })
 	waitFor(t, "proxy queued", func() bool { return queued("proxy") == 1 })
 	if a.do("GET", "/api/recordings/caps", nil, &caps); caps.FFmpeg {
 		t.Fatal("renders reported while the worker makes only waveform and listening copy")
@@ -279,6 +280,17 @@ func TestWorkerDerivations(t *testing.T) {
 		t.Fatal("proxy not installed")
 	}
 
+	low, code := w.claim("rlow")
+	if code != 200 || low.Kind != "rlow" {
+		t.Fatalf("low copy claim %d %+v", code, low)
+	}
+	want(t, w.complete(low.Lease, []output{{"rlow.webm", webm}}, map[string]any{"duration": 2.05}, false), 204)
+	if rec, _ := s.st.Recording(ctx, ws, id); !rec.RLow {
+		t.Fatal("low copy not installed")
+	}
+	if code, body, h := a.raw("GET", "/api/recordings/"+itoa(id)+"/audio?v=rlow", nil, map[string]string{"Range": "bytes=0-3"}); code != 206 || len(body) != 4 || h.Get("Content-Type") != "audio/webm" {
+		t.Fatalf("low copy range %d, %d bytes", code, len(body))
+	}
 	// Deleting the recording during a job: 410, rows gone, no staged files.
 	_, id2 := partUpload(t, a, partFixture())
 	waitFor(t, "second peaks", func() bool { return queued("peaks") == 1 })

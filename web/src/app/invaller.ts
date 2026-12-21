@@ -1,3 +1,5 @@
+import { invalReason } from './invalreason.ts';
+import { t as tx, locale } from './i18n.ts';
 import { offerTrial } from './trialinvite.ts';
 import { revealRequest, may } from './core.ts';
 // Invaller zoeken, the invallerlijst and the jam-oproep (DESIGN §10.11,
@@ -16,7 +18,7 @@ import { revealRequest, may } from './core.ts';
 // in (internal/server/invaller.go). This file only draws and sends.
 
 import { esc, api, toast, arm, app, tier, nav, uid } from './core.ts';
-import { instOptions } from './instpick.ts';
+import { instOptions, showInst } from './instpick.ts';
 import { icon } from './icons.ts';
 import { avatarColor, initials } from './avatar.ts';
 import { playedHint } from './samen.ts';
@@ -43,10 +45,10 @@ export { listOf };
 /** The pills the ask form shows first; the rest sit under "Ander instrument". */
 const COMMON = ['zang', 'gitaar', 'basgitaar', 'drums', 'toetsen', 'percussie', 'saxofoon', 'trompet'];
 
-const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
-const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
+const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
 const isToday = (d: string) => d === new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-const PART = (p: string, d: string) => isToday(d) ? (p === 'middag' ? 'vanmiddag' : 'vanavond') : p;
+const PART = (p: string, d: string) => isToday(d) ? (p === 'middag' ? tx('firstsub.thisAfternoon') : tx('firstsub.tonight')) : p === 'middag' ? tx('firstsub.afternoon') : p === 'avond' ? tx('firstsub.evening') : p;
 const av = (name: string, seed: number, s = 34) => `<span class="av" aria-hidden="true" style="--s:${s}px;--av:${avatarColor(-3000 - seed)}">${esc(initials(name))}</span>`;
 
 const CSS = `
@@ -134,32 +136,32 @@ function css() {
 function questionHtml(q: Question) {
   const d = new Date(q.day + 'T12:00');
   const jam = q.kind === 'jam';
-  const kicker = jam ? `${icon('people')} Jam-oproep` : q.last_minute ? `${icon('warn')} Invallerlijn · ${esc(PART(q.part, q.day))}` : `${icon('users')} Invalvraag`;
-  const title = jam ? `Speel je mee op ${esc(shortDay(q.day))}?` : `Kan jij op ${esc(shortDay(q.day))}?`;
-  const what = jam ? `<b>${esc(q.band)}</b> zoekt <b>${esc(q.instrument)}</b> voor de open jam.` : `<b>${esc(q.band)}</b> zoekt een invaller: <b>${esc(q.instrument)}</b>.`;
-  const facts = [jam ? 'Open jam' : q.event_kind === 'repetitie' ? 'Repetitie' : 'Optreden', `${PART(q.part, q.day)}${q.start ? ' ' + q.start : ''}`, q.place, q.region_name].filter(Boolean).map(x => esc(x)).join(' · ');
+  const kicker = jam ? `${icon('people')} ${tx('firstsub.jam')}` : q.last_minute ? `${icon('warn')} ${tx('firstsub.line')} · ${esc(PART(q.part, q.day))}` : `${icon('users')} ${tx('firstsub.question')}`;
+  const title = jam ? tx('firstsub.play', { day: esc(shortDay(q.day)) }) : tx('firstsub.free', { day: esc(shortDay(q.day)) });
+  const what = jam ? tx('firstsub.needJam', { band: esc(q.band), instrument: esc(showInst(q.instrument)) }) : tx('firstsub.need', { band: esc(q.band), instrument: esc(showInst(q.instrument)) });
+  const facts = [jam ? tx('firstsub.open') : q.event_kind === 'repetitie' ? tx('firstsub.rehearsal') : tx('firstsub.gig'), `${PART(q.part, q.day)}${q.start ? ' ' + q.start : ''}`, q.place, q.region_name].filter(Boolean).map(x => esc(x)).join(' · ');
   let acts: string;
   if (q.picked) {
-    acts = `<span class="ivstate kan">${icon('check')} ${esc(q.band)} koos jou.</span>${q.conv ? `<button class="sm pri" data-iv="conv" data-conv="${q.conv}">${icon('chat')} Naar jullie gesprek</button>` : ''}`;
+    acts = `<span class="ivstate kan">${icon('check')} ${tx('firstsub.chosen', { band: esc(q.band) })}</span>${q.conv ? `<button class="sm pri" data-iv="conv" data-conv="${q.conv}">${icon('chat')} ${tx('firstsub.yourChat')}</button>` : ''}`;
   } else if (q.answer === 'kan') {
-    acts = `<span class="ivstate kan">${icon('check')} Je zei Kan.</span><span class="ivfine">${jam ? 'Je staat bij de aanmeldingen.' : 'De band kiest; je hoort het hier en in je meldingen.'}</span>
-      <button class="sm" data-iv="niet" data-q="${q.id}">Toch niet</button>${jam && q.event ? `<a class="btn sm" href="/scene/${q.event}">${icon('calendar')} De jam</a>` : ''}`;
+    acts = `<span class="ivstate kan">${icon('check')} ${tx('firstsub.yes')}</span><span class="ivfine">${jam ? tx('firstsub.signed') : tx('firstsub.bandPicks')}</span>
+      <button class="sm" data-iv="niet" data-q="${q.id}">${tx('firstsub.noAfterAll')}</button>${jam && q.event ? `<a class="btn sm" href="/scene/${q.event}">${icon('calendar')} ${tx('firstsub.theJam')}</a>` : ''}`;
   } else if (q.answer === 'niet') {
-    acts = `<span class="ivstate">${icon('x')} Je zei Kan niet.</span><button class="sm" data-iv="kan" data-q="${q.id}">Toch wel</button>`;
+    acts = `<span class="ivstate">${icon('x')} ${tx('firstsub.no')}</span><button class="sm" data-iv="kan" data-q="${q.id}">${tx('firstsub.yesAfterAll')}</button>`;
   } else {
-    acts = `<button class="pri" data-iv="kan" data-q="${q.id}">${icon('check')} ${jam ? 'Ik speel mee' : 'Kan'}</button><button data-iv="niet" data-q="${q.id}">${icon('x')} Kan niet</button>`;
+    acts = `<button class="pri" data-iv="kan" data-q="${q.id}">${icon('check')} ${jam ? tx('firstsub.join') : tx('firstsub.can')}</button><button data-iv="niet" data-q="${q.id}">${icon('x')} ${tx('firstsub.cant')}</button>`;
   }
   return `<article class="ivq${q.last_minute ? ' lm' : ''}${q.picked || q.answer === 'niet' ? ' done' : ''}" data-q="${q.id}">
-    <div class="ivqdate" aria-hidden="true"><span>${esc(d.toLocaleDateString('nl-NL', { weekday: 'short' }))}</span><b>${d.getDate()}</b><span>${esc(d.toLocaleDateString('nl-NL', { month: 'short' }))}</span></div>
+    <div class="ivqdate" aria-hidden="true"><span>${esc(d.toLocaleDateString(locale(), { weekday: 'short' }))}</span><b>${d.getDate()}</b><span>${esc(d.toLocaleDateString(locale(), { month: 'short' }))}</span></div>
     <div class="ivqbody">
       <div class="ivkick">${kicker}</div>
       <h3>${title}</h3>
       <p class="ivwhat">${what}</p>
       <p class="ivfacts">${facts}</p>
       ${q.note ? `<p class="ivquote">${esc(q.note)}</p>` : ''}
-      ${jam && q.rules ? `<p class="ivfacts"><b>Huisregels:</b> ${esc(q.rules)}</p>` : ''}
+      ${jam && q.rules ? `<p class="ivfacts"><b>${tx('firstsub.rules')}</b> ${esc(q.rules)}</p>` : ''}
       <div class="ivqacts">${acts}</div>
-      ${q.picked ? '' : `<p class="ivfine">Je antwoordt als ${esc(q.as)}. ${jam ? 'Met Ik speel mee meld je je aan om mee te spelen (bij een volle plek op de wachtlijst)' + (q.rules ? ' en ga je akkoord met de huisregels' : '') + '.' : 'De band ziet alleen wie Kan zegt, als naam en instrument. Niets zeggen telt als nee.'}</p>`}
+      ${q.picked ? '' : `<p class="ivfine">${tx('firstsub.as', { name: esc(q.as) })} ${jam ? tx('firstsub.signUp') + (q.rules ? tx('firstsub.agree') : '') + '.' : tx('firstsub.private')}</p>`}
     </div></article>`;
 }
 
@@ -178,11 +180,11 @@ export async function showQuestions(el: HTMLElement, initial?: Question[]) {
     const id = +b.dataset.q!, answer = b.dataset.iv as 'kan' | 'niet';
     b.closest('.ivqacts')?.querySelectorAll('button').forEach(x => (x as HTMLButtonElement).disabled = true);
     const res = await api<{ status: string }>('POST', `/api/invaller/vragen/${id}`, { answer });
-    if (!res.ok) { toast(res.j?.message ?? (res.status === 409 ? 'Deze vraag is al gesloten.' : 'Dat lukte niet.'), 4000, 'shake'); showQuestions(el); return }
+    if (!res.ok) { toast(invalReason(res.j, res.status === 409 ? tx('firstsub.closed') : tx('firstsub.failed')), 4000, 'shake'); showQuestions(el); return }
     const q = r.j.find(x => x.id === id);
-    toast(answer === 'niet' ? 'Doorgegeven. De band ziet niets van een nee.'
-      : q?.kind === 'jam' ? (res.j.status === 'waitlist' ? 'Je staat op de wachtlijst voor de jam.' : 'Je bent aangemeld om mee te spelen.')
-        : `${q?.band ?? 'De band'} ziet nu dat je kunt.`, 4000, answer === 'kan' ? 'nod' : undefined);
+    toast(answer === 'niet' ? tx('firstsub.declined')
+      : q?.kind === 'jam' ? (res.j.status === 'waitlist' ? tx('firstsub.wait') : tx('firstsub.joined'))
+        : tx('firstsub.answered', { band: q?.band ?? tx('firstsub.band') }), 4000, answer === 'kan' ? 'nod' : undefined);
     showQuestions(el);
   };
 }
@@ -202,21 +204,21 @@ export async function showOptIn(el: HTMLElement, cardInstruments: string[]) {
   for (const x of extra) shown.add(x);
   const rows = [...shown].sort((a, b) => res.instruments.indexOf(a) - res.instruments.indexOf(b));
   const blocked = !res.can.ok, any = o.instruments.length > 0;
-  const sw = (inst: string) => `<li><label class="ivsw${blocked && !o.instruments.includes(inst) ? ' dim' : ''}"><span><b>Beschikbaar als invaller: <span class="ivinst">${esc(inst)}</span></b></span>
-    <input type="checkbox" class="ivtg" role="switch" data-inst="${esc(inst)}"${o.instruments.includes(inst) ? ' checked' : ''}${blocked && !o.instruments.includes(inst) ? ' disabled' : ''} aria-label="Beschikbaar als invaller: ${esc(inst)}"></label></li>`;
+  const sw = (inst: string) => `<li><label class="ivsw${blocked && !o.instruments.includes(inst) ? ' dim' : ''}"><span><b>${tx('firstsub.available')} <span class="ivinst">${esc(showInst(inst))}</span></b></span>
+    <input type="checkbox" class="ivtg" role="switch" data-inst="${esc(inst)}"${o.instruments.includes(inst) ? ' checked' : ''}${blocked && !o.instruments.includes(inst) ? ' disabled' : ''} aria-label="${tx('firstsub.available')} ${esc(showInst(inst))}"></label></li>`;
   el.innerHTML = `<section class="ivsec" id="ivList" aria-labelledby="ivListH">
-    <h3 id="ivListH">${icon('users')} Invallerlijst</h3>
-    <p class="ivlead">Zoekt een band in je regio een invaller, dan krijg je een vraag: <i>Kan jij op 21 dec?</i> Alleen als je die dag in al je bands vrij bent; wie bezet is, wordt niet gevraagd en de band ziet daar niets van. De band ziet je pas als je Kan zegt, als naam en instrument. Standaard staat alles uit.</p>
-    ${blocked ? `<p class="ivnote ivwarn" id="ivRefused">${icon('lock')}<span>${esc(res.can.message ?? 'Dat kan niet vanuit dit account.')}</span></p>` : ''}
+    <h3 id="ivListH">${icon('users')} ${tx('firstsub.list')}</h3>
+    <p class="ivlead">${tx('firstsub.intro')}</p>
+    ${blocked ? `<p class="ivnote ivwarn" id="ivRefused">${icon('lock')}<span>${esc(invalReason(res.can, tx('firstsub.forbidden')))}</span></p>` : ''}
     <div class="ivfields">
-      <label>Regio<select id="ivRegion"${blocked ? ' disabled' : ''}><option value="">Kies je regio…</option>${res.regions.map(x => `<option value="${esc(x.id)}"${x.id === o.region ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-      ${res.hats.length > 1 ? `<label>Je reageert als<select id="ivHat"${blocked ? ' disabled' : ''}>${res.hats.map(h => `<option value="${h.id}"${h.id === o.member ? ' selected' : ''}>${esc(h.label)}</option>`).join('')}</select></label>` : ''}
+      <label>${tx('firstsub.region')}<select id="ivRegion"${blocked ? ' disabled' : ''}><option value="">${tx('firstsub.chooseRegion')}</option>${res.regions.map(x => `<option value="${esc(x.id)}"${x.id === o.region ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      ${res.hats.length > 1 ? `<label>${tx('firstsub.hat')}<select id="ivHat"${blocked ? ' disabled' : ''}>${res.hats.map(h => `<option value="${h.id}"${h.id === o.member ? ' selected' : ''}>${esc(h.label)}</option>`).join('')}</select></label>` : ''}
     </div>
     ${rows.length ? `<ul class="ivsws" id="ivSws">${rows.map(sw).join('')}</ul>` : ''}
-    <div class="ivadd"><select id="ivAdd" aria-label="Instrument toevoegen"${blocked ? ' disabled' : ''}><option value="">${rows.length ? 'Ander instrument toevoegen…' : 'Kies een instrument…'}</option>${instOptions(res.instruments.filter(x => !shown.has(x)))}</select></div>
-    <ul class="ivsws"><li><label class="ivsw${!any ? ' dim' : ''}"><span><b>Ook last-minute (binnen 48 uur)</b><span class="small">Voor noodgevallen: een band die vandaag of morgen nog iemand zoekt.</span></span>
-      <input type="checkbox" class="ivtg" role="switch" id="ivLast"${o.last_minute ? ' checked' : ''}${!any || blocked ? ' disabled' : ''} aria-label="Ook last-minute, binnen 48 uur"></label></li></ul>
-    <p class="ivfine">Per vraag worden hoogstens ${res.ask_max} muzikanten gevraagd, en een band vraagt voor hoogstens 3 dagen per week. Akkoord bewaart niet of je vrij was; je antwoorden verdwijnen als de vraag voorbij is. Uitzetten kan altijd.</p>
+    <div class="ivadd"><select id="ivAdd" aria-label="${esc(tx('firstsub.add'))}"${blocked ? ' disabled' : ''}><option value="">${rows.length ? tx('firstsub.more') : tx('firstsub.choose')}</option>${instOptions(res.instruments.filter(x => !shown.has(x)))}</select></div>
+    <ul class="ivsws"><li><label class="ivsw${!any ? ' dim' : ''}"><span><b>${tx('firstsub.last')}</b><span class="small">${tx('firstsub.urgent')}</span></span>
+      <input type="checkbox" class="ivtg" role="switch" id="ivLast"${o.last_minute ? ' checked' : ''}${!any || blocked ? ' disabled' : ''} aria-label="${esc(tx('firstsub.lastLabel'))}"></label></li></ul>
+    <p class="ivfine">${tx('firstsub.privacy', { max: res.ask_max })}</p>
   </section>`;
   // From a moment card (moments.ts): /ik/muzikantkaart#invallerlijst lands here.
   if (location.hash === '#invallerlijst') { history.replaceState(null, '', location.pathname); requestAnimationFrame(() => document.getElementById('ivList')?.scrollIntoView({ block: 'start', behavior: 'smooth' })) }
@@ -224,7 +226,7 @@ export async function showOptIn(el: HTMLElement, cardInstruments: string[]) {
     const body: OptIn = { ...o, ...next };
     const s = await api<OptIn>('PUT', '/api/me/invaller', body);
     if (!s.ok) {
-      toast(s.j?.message ?? 'Bewaren lukte niet.', 4000, 'shake');
+      toast(invalReason(s.j, tx('firstsub.saveFailed')), 4000, 'shake');
       showOptIn(el, cardInstruments);
       return;
     }
@@ -234,21 +236,21 @@ export async function showOptIn(el: HTMLElement, cardInstruments: string[]) {
   el.onchange = e => {
     const t = e.target as HTMLInputElement | HTMLSelectElement;
     if (t.id === 'ivAdd' && t.value) { el.dataset.extra = [...extra, t.value].join(','); showOptIn(el, cardInstruments); return }
-    if (t.id === 'ivRegion') { save({ region: t.value }, () => 'Regio bewaard.'); return }
-    if (t.id === 'ivHat') { save({ member: +t.value }, () => 'Bewaard.'); return }
-    if (t.id === 'ivLast') { save({ last_minute: (t as HTMLInputElement).checked }, x => x.last_minute ? 'Je krijgt ook vragen voor vandaag en morgen.' : 'Geen last-minute vragen meer.'); return }
+    if (t.id === 'ivRegion') { save({ region: t.value }, () => tx('firstsub.regionSaved')); return }
+    if (t.id === 'ivHat') { save({ member: +t.value }, () => tx('firstsub.saved')); return }
+    if (t.id === 'ivLast') { save({ last_minute: (t as HTMLInputElement).checked }, x => x.last_minute ? tx('firstsub.urgentOn') : tx('firstsub.urgentOff')); return }
     const inst = (t as HTMLElement).dataset.inst;
     if (!inst) return;
     const on = (t as HTMLInputElement).checked;
     if (on && !o.region && !(document.getElementById('ivRegion') as HTMLSelectElement)?.value) {
       (t as HTMLInputElement).checked = false;
-      toast('Kies eerst je regio.', 3500, 'shake');
+      toast(tx('firstsub.regionFirst'), 3500, 'shake');
       document.getElementById('ivRegion')?.focus();
       return;
     }
     const insts = on ? [...o.instruments, inst] : o.instruments.filter(x => x !== inst);
     save({ instruments: insts, region: o.region || (document.getElementById('ivRegion') as HTMLSelectElement).value, last_minute: insts.length ? o.last_minute : false },
-      () => on ? `Je staat op de invallerlijst voor ${inst}.` : insts.length ? `Niet meer voor ${inst}.` : 'Je staat niet meer op de invallerlijst.');
+      () => on ? tx('firstsub.listed', { instrument: showInst(inst) }) : insts.length ? tx('firstsub.removed', { instrument: showInst(inst) }) : tx('firstsub.left'));
   };
 }
 
@@ -313,26 +315,26 @@ async function loadSlot(el: HTMLElement, id: number) {
 }
 
 function answerRow(q: Req, a: Answer, res: BandRes) {
-  const who = `<span class="who"><b>${esc(a.name)} · ${esc(a.instrument)}</b>${playedHint(a.played_with) || a.knows ? `<span class="ivhints">${playedHint(a.played_with)}${knowsHint(a.knows)}</span>` : ''}
-    ${a.picked ? `<span class="small">Gekozen${a.picked_by ? ` door ${esc(a.picked_by)}` : ''}</span>` : ''}</span>`;
+  const who = `<span class="who"><b>${esc(a.name)} · ${esc(showInst(a.instrument))}</b>${playedHint(a.played_with) || a.knows ? `<span class="ivhints">${playedHint(a.played_with)}${knowsHint(a.knows)}</span>` : ''}
+    ${a.picked ? `<span class="small">${a.picked_by ? tx('firstsub.pickedBy', { name: esc(a.picked_by) }) : tx('firstsub.picked')}</span>` : ''}</span>`;
   let acts = '';
   if (a.picked) {
-    acts = `${a.conv ? `<button class="sm pri" data-iv="conv" data-conv="${a.conv}">${icon('chat')} Naar het gesprek</button>` : a.space ? `<button class="sm" data-iv="space" data-space="${a.space}">${icon('space')} Naar de ruimte</button>` : ''}
-      ${res.lid ? `<button class="sm" data-iv="invite" data-name="${esc(a.name)}" data-conv="${a.conv || 0}" data-ev="${q.event || 0}" data-role="${esc(q.instrument)}" data-day="${esc(q.day)}" data-tip="Een uitnodigingslink als invaller voor deze datum: stuur hem in jullie gesprek">${icon('link')} Uitnodigen als invaller</button>` : ''}`;
+    acts = `${a.conv ? `<button class="sm pri" data-iv="conv" data-conv="${a.conv}">${icon('chat')} ${tx('firstsub.chat')}</button>` : a.space ? `<button class="sm" data-iv="space" data-space="${a.space}">${icon('space')} ${tx('firstsub.space')}</button>` : ''}
+      ${res.lid ? `<button class="sm" data-iv="invite" data-name="${esc(a.name)}" data-conv="${a.conv || 0}" data-ev="${q.event || 0}" data-role="${esc(q.instrument)}" data-day="${esc(q.day)}" data-tip="${esc(tx('firstsub.inviteHint'))}">${icon('link')} ${tx('firstsub.invite')}</button>` : ''}`;
   } else if (q.state === 'open') {
-    acts = `<button class="sm pri" data-iv="pick" data-req="${q.id}" data-ask="${a.id}" data-name="${esc(a.name)}">${icon('check')} Kiezen</button>`;
+    acts = `<button class="sm pri" data-iv="pick" data-req="${q.id}" data-ask="${a.id}" data-name="${esc(a.name)}">${icon('check')} ${tx('firstsub.pick')}</button>`;
   }
   return `<li class="ivp">${av(a.name, a.id)}${who}<span class="acts">${acts}</span></li>`;
 }
 
 function reqHtml(q: Req, res: BandRes) {
-  const pill = q.state === 'found' ? `<span class="ivpill found">${icon('check')} Gevonden</span>` : q.last_minute ? '<span class="ivpill lm">Invallerlijn</span>' : '<span class="ivpill">Loopt</span>';
+  const pill = q.state === 'found' ? `<span class="ivpill found">${icon('check')} ${tx('firstsub.found')}</span>` : q.last_minute ? `<span class="ivpill lm">${tx('firstsub.line')}</span>` : `<span class="ivpill">${tx('firstsub.active')}</span>`;
   const list = q.answers.length ? `<ul class="ivppl">${q.answers.map(a => answerRow(q, a, res)).join('')}</ul>`
-    : `<p class="ivwait"><span class="dot"></span> Gevraagd in ${esc(q.region_name ?? q.region)}. Wie kan, verschijnt hier.</p>`;
+    : `<p class="ivwait"><span class="dot"></span> ${tx('firstsub.waiting', { region: esc(q.region_name ?? q.region) })}</p>`;
   return `<div class="ivreq" data-req="${q.id}">
-    <div class="ivhead"><h4>${esc(q.instrument)}</h4>${pill}</div>
+    <div class="ivhead"><h4>${esc(showInst(q.instrument))}</h4>${pill}</div>
     ${list}
-    <div class="ivfoot"><span>Gevraagd door ${esc(q.asked_by)}${q.note ? ` · “${esc(q.note)}”` : ''}</span><span class="sp"></span>${q.state === 'open' ? `<button class="sm" data-iv="close" data-req="${q.id}">Niet meer nodig</button>` : ''}</div>
+    <div class="ivfoot"><span>${tx('firstsub.asked', { name: esc(q.asked_by) })}${q.note ? ` · “${esc(q.note)}”` : ''}</span><span class="sp"></span>${q.state === 'open' ? `<button class="sm" data-iv="close" data-req="${q.id}">${tx('firstsub.stop')}</button>` : ''}</div>
   </div>`;
 }
 
@@ -343,16 +345,16 @@ function formHtml(id: number, res: BandRes) {
   const datesLeft = lim.dates_max - lim.dates.length;
   const lm = res.last_minute;
   return `<form class="ivform${lm ? ' lm' : ''}" data-ivform="${id}">
-    ${lm ? `<p class="ivnote ivwarn">${icon('warn')}<span><b>Invallerlijn</b>: dit is binnen 48 uur. Alleen wie last-minute aanzette, krijgt de vraag. Eén keer per week.</span></p>` : ''}
-    <fieldset><legend>Welk instrument missen jullie?</legend>
-      <div class="ivchips" role="group">${pills.map(x => `<button type="button" data-chip="${esc(x)}" class="ivchip${st.picked.has(x) ? ' on' : ''}" aria-pressed="${st.picked.has(x)}"${taken.has(x) ? ' disabled data-tip="Hiervoor loopt al een vraag"' : ''}>${esc(x)}</button>`).join('')}
-        <select data-iv="more" aria-label="Ander instrument"><option value="">Ander…</option>${instOptions(res.instruments.filter(x => !pills.includes(x)))}</select></div>
+    ${lm ? `<p class="ivnote ivwarn">${icon('warn')}<span><b>${tx('firstsub.line')}</b>: ${tx('firstsub.soon')}</span></p>` : ''}
+    <fieldset><legend>${tx('firstsub.which')}</legend>
+      <div class="ivchips" role="group">${pills.map(x => `<button type="button" data-chip="${esc(x)}" class="ivchip${st.picked.has(x) ? ' on' : ''}" aria-pressed="${st.picked.has(x)}"${taken.has(x) ? ` disabled data-tip="${esc(tx('firstsub.already'))}"` : ''}>${esc(showInst(x))}</button>`).join('')}
+        <select data-iv="more" aria-label="${esc(tx('firstsub.other'))}"><option value="">${tx('firstsub.otherOption')}</option>${instOptions(res.instruments.filter(x => !pills.includes(x)))}</select></div>
     </fieldset>
-    <label class="f"><span>Regio</span><select name="region">${res.regions.map(x => `<option value="${esc(x.id)}"${x.id === (st.region ?? res.region) ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-    <label class="f"><span>Erbij zeggen <span class="ivopt">(optioneel)</span></span><textarea name="note" rows="2" maxlength="200" placeholder="bv. covers, twee sets, soundcheck 19:00">${esc(st.note ?? '')}</textarea></label>
-    <p class="ivhow">We vragen alleen muzikanten op de invallerlijst voor dit instrument in deze regio die die dag vrij zijn in hun eigen agenda, hoogstens ${res.ask_max} per instrument. Jullie zien alleen wie Kan zegt; nooit wie bezet is of in welke band iemand speelt.
-      ${lim.dates.length ? ` Deze week nog ${Math.max(0, datesLeft)} van de ${lim.dates_max} datums.` : ` Hoogstens ${lim.dates_max} datums per week.`}</p>
-    <div class="row"><button class="pri" type="submit">${icon('send')} ${lm ? 'Invallerlijn bellen' : 'Vragen'}</button><button type="button" data-iv="cancel">Annuleren</button></div>
+    <label class="f"><span>${tx('firstsub.region')}</span><select name="region">${res.regions.map(x => `<option value="${esc(x.id)}"${x.id === (st.region ?? res.region) ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+    <label class="f"><span>${tx('firstsub.extra')} <span class="ivopt">${tx('firstsub.optional')}</span></span><textarea name="note" rows="2" maxlength="200" placeholder="${esc(tx('firstsub.note'))}">${esc(st.note ?? '')}</textarea></label>
+    <p class="ivhow">${tx('firstsub.audience', { max: res.ask_max })}
+      ${lim.dates.length ? tx('firstsub.leftDates', { left: Math.max(0, datesLeft), max: lim.dates_max }) : tx('firstsub.maxDates', { max: lim.dates_max })}</p>
+    <div class="row"><button class="pri" type="submit">${icon('send')} ${lm ? tx('firstsub.call') : tx('firstsub.ask')}</button><button type="button" data-iv="cancel">${tx('firstsub.cancel')}</button></div>
   </form>`;
 }
 
@@ -363,11 +365,11 @@ function drawSlot(el: HTMLElement, id: number) {
   el.hidden = false;
   const reqs = res.requests;
   const canAsk = res.can.ok;
-  const head = `<div class="ivhead"><h4>${icon('users')} Invaller zoeken</h4>${res.last_minute ? '<span class="ivpill lm">Binnen 48 uur</span>' : ''}</div>`;
+  const head = `<div class="ivhead"><h4>${icon('users')} ${tx('firstsub.search')}</h4>${res.last_minute ? `<span class="ivpill lm">${tx('firstsub.soonLabel')}</span>` : ''}</div>`;
   let body = reqs.map(q => reqHtml(q, res)).join('');
   if (st!.open) body += formHtml(id, res);
-  else if (canAsk) body += `<div class="row"><button class="sm" data-iv="open" data-tip="Muzikanten van de invallerlijst vragen die die dag vrij zijn">${icon('plus')} ${reqs.length ? 'Nog een instrument' : res.last_minute ? 'Invallerlijn vanavond' : 'Invaller zoeken'}</button></div>`;
-  else if (!reqs.length) body += `<p class="ivfine">${esc(res.can.message ?? '')}</p>`;
+  else if (canAsk) body += `<div class="row"><button class="sm" data-iv="open" data-tip="${esc(tx('firstsub.searchHint'))}">${icon('plus')} ${reqs.length ? tx('firstsub.another') : res.last_minute ? tx('firstsub.tonightCall') : tx('firstsub.search')}</button></div>`;
+  else if (!reqs.length) body += `<p class="ivfine">${esc(invalReason(res.can, tx('firstsub.forbidden')))}</p>`;
   el.innerHTML = (reqs.length || st!.open ? head : '') + body;
 }
 
@@ -386,9 +388,9 @@ async function slotClick(e: MouseEvent, el: HTMLElement, id: number) {
     case 'space': nav(`/overleg/ruimte/${b.dataset.space}`); return;
     // For this date (K47 step 3): until the day after, on the part, with the set as leerlijst.
     case 'invite': return offerTrial(b, b.dataset.name || '', +b.dataset.conv!, +b.dataset.ev! ? { event: +b.dataset.ev!, role: b.dataset.role!, day: b.dataset.day! } : undefined);
-    case 'close': arm(b, 'Echt intrekken?', async () => {
+    case 'close': arm(b, tx('firstsub.withdraw'), async () => {
       const r = await api('POST', `/api/invaller/verzoeken/${b.dataset.req}/close`);
-      toast(r.ok ? 'Ingetrokken. Wie de vraag kreeg, hoort dat het niet meer nodig is.' : 'Dat lukte niet.', 4000, r.ok ? 'nod' : 'shake');
+      toast(r.ok ? tx('firstsub.withdrawn') : tx('firstsub.failed'), 4000, r.ok ? 'nod' : 'shake');
       loadSlot(el, id);
     }); return;
     case 'pick': return pick(el, id, +b.dataset.req!, +b.dataset.ask!, b.dataset.name!);
@@ -416,14 +418,14 @@ async function slotSubmit(e: SubmitEvent, el: HTMLElement, id: number) {
   const st = state.get(id)!;
   keepForm(el, st);
   const instruments = [...st.picked].filter(x => !st.res!.requests.some(q => q.state === 'open' && q.instrument === x));
-  if (!instruments.length) { toast('Kies welk instrument jullie missen.', 3500, 'shake'); return }
+  if (!instruments.length) { toast(tx('firstsub.select'), 3500, 'shake'); return }
   const btn = f.querySelector<HTMLButtonElement>('[type=submit]')!;
   btn.disabled = true;
   const r = await api('POST', `/api/planner/events/${id}/invaller`, { instruments, region: st.region, note: st.note ?? '' });
   btn.disabled = false;
-  if (!r.ok) { toast(r.j?.message ?? 'Vragen lukte niet.', 6000, 'shake'); return }
+  if (!r.ok) { toast(invalReason(r.j, tx('firstsub.askFailed')), 6000, 'shake'); return }
   st.open = false; st.picked.clear(); st.extra = []; st.note = '';
-  toast(`Gevraagd. Wie kan, zie je hier${instruments.length > 1 ? ' per instrument' : ''}.`, 4500, 'nod');
+  toast(tx(instruments.length > 1 ? 'firstsub.sentMany' : 'firstsub.sent'), 4500, 'nod');
   loadSlot(el, id);
 }
 
@@ -433,11 +435,11 @@ function pick(el: HTMLElement, id: number, req: number, ask: number, name: strin
   const d = document.createElement('dialog');
   const hid = 'ivd' + uid();
   d.className = 'dlg pairdlg'; d.setAttribute('aria-labelledby', hid);
-  d.innerHTML = `<form method="dialog" id="ivPick"><h2 id="${hid}">${icon('check')}<span>${esc(name)} kiezen</span></h2>
-    <p class="small">Voor ${esc(q ? longDay(q.day) : 'die dag')}${q ? ` (${esc(q.instrument)})` : ''}. ${esc(name)} krijgt jullie bericht; de anderen die de vraag kregen, horen dat er al iemand gevonden is en de vraag sluit.</p>
-    ${pairFields({ other: name, mine: app.me?.workspace.name ?? 'jullie band' })}
-    <label class="dlgf">Eerste bericht<textarea name="text" rows="3" maxlength="500" required>Hoi ${esc(name)}! Fijn dat je kunt op ${esc(q ? longDay(q.day) : 'die dag')}. Zullen we de details doorspreken?</textarea></label>
-    <div class="dlga"><button type="button" value="">Annuleren</button><button class="pri" value="ok">${icon('send')} Kiezen en versturen</button></div></form>`;
+  d.innerHTML = `<form method="dialog" id="ivPick"><h2 id="${hid}">${icon('check')}<span>${tx('firstsub.chooseName',{name: esc(name)})}</span></h2>
+    <p class="small">${tx('firstsub.forDay',{day: esc(q ? longDay(q.day) : tx('firstsub.day'))})}${q ? ` (${esc(showInst(q.instrument))})` : ''}. ${tx('firstsub.notify', { name: esc(name) })}</p>
+    ${pairFields({ other: name, mine: app.me?.workspace.name ?? tx('firstsub.yourBand') })}
+    <label class="dlgf">${tx('firstsub.first')}<textarea name="text" rows="3" maxlength="500" required>${tx('firstsub.greeting', { name: esc(name), day: esc(q ? longDay(q.day) : tx('firstsub.day')) })}</textarea></label>
+    <div class="dlga"><button type="button" value="">${tx('firstsub.cancel')}</button><button class="pri" value="ok">${icon('send')} ${tx('firstsub.send')}</button></div></form>`;
   document.body.append(d);
   const f = d.querySelector('form')!;
   const end = () => { if (d.open) d.close(); d.remove() };
@@ -451,9 +453,9 @@ function pick(el: HTMLElement, id: number, req: number, ask: number, name: strin
     btn.disabled = true;
     const r = await api<PairRes>('POST', `/api/invaller/verzoeken/${req}/pick`, { ask, text, mode: pairOf(f) });
     btn.disabled = false;
-    if (!r.ok) { toast(r.j?.message ?? 'Kiezen lukte niet.', 5000, 'shake'); end(); loadSlot(el, id); return }
+    if (!r.ok) { toast(invalReason(r.j, tx('firstsub.pickFail')), 5000, 'shake'); end(); loadSlot(el, id); return }
     end();
-    toast(r.j.mode === 'pair' ? `${name} is gekozen. Jullie gesprek staat onder Overleg → Gesprekken.` : `${name} is gekozen. Er is een gedeelde ruimte tussen jullie bands.`, 6000, 'nod');
+    toast(r.j.mode === 'pair' ? tx('firstsub.pair', { name }) : tx('firstsub.room', { name }), 6000, 'nod');
     nav(pairPath(r.j));
   };
   d.showModal();
@@ -477,18 +479,18 @@ export function jamCallHtml(insts: JamInst[], callable: string[] | undefined, ca
   const done = new Set(calls.map(c => c.instrument));
   const offer = insts.filter(i => callable.includes(i.instrument));
   const btn = (i: JamInst) => done.has(i.instrument)
-    ? `<button class="sm" disabled data-tip="Eén oproep per instrument per jam">${icon('check')} Oproep: ${esc(i.instrument)} gedaan</button>`
-    : `<button class="sm${i.cap && i.going < i.cap ? ' pri' : ''}" data-sc="call" data-inst="${esc(i.instrument)}"${can && !can.ok ? ' disabled' : ''}>${icon('send')} Oproep: ${esc(i.instrument)}${i.cap ? ` <span class="small">(${i.going}/${i.cap})</span>` : ''}</button>`;
-  return `<section class="scsec" id="scCall"><h3>${icon('people')} Oproep per instrument</h3>
-    <p class="small">Zes gitaristen en geen drummer? Vraag muzikanten van de invallerlijst in deze regio die die avond vrij zijn. Wie meedoet, staat bij de aanmeldingen; wie niet reageert, zie je nooit. Eén oproep per instrument${limits ? `; telt als een van jullie ${limits.dates_max} datums per week` : ', maximaal drie oproepen per zeven dagen'}.</p>
-    ${can && !can.ok ? `<p class="ivnote ivwarn">${icon('lock')}<span>${esc(can.message ?? '')}</span></p>` : ''}
+    ? `<button class="sm" disabled data-tip="${esc(tx('firstsub.once'))}">${icon('check')} ${tx('firstsub.done', { instrument: esc(showInst(i.instrument)) })}</button>`
+    : `<button class="sm${i.cap && i.going < i.cap ? ' pri' : ''}" data-sc="call" data-inst="${esc(i.instrument)}"${can && !can.ok ? ' disabled' : ''}>${icon('send')} ${tx('firstsub.callLabel', { instrument: esc(showInst(i.instrument)) })}${i.cap ? ` <span class="small">(${i.going}/${i.cap})</span>` : ''}</button>`;
+  return `<section class="scsec" id="scCall"><h3>${icon('people')} ${tx('firstsub.calls')}</h3>
+    <p class="small">${tx('firstsub.jamHow')}${limits ? tx('firstsub.counts', { max: limits.dates_max }) : tx('firstsub.limit')}.</p>
+    ${can && !can.ok ? `<p class="ivnote ivwarn">${icon('lock')}<span>${esc(invalReason(can, tx('firstsub.forbidden')))}</span></p>` : ''}
     <div class="ivcalls">${offer.map(btn).join('')}</div></section>`;
 }
 
 /** The host taps Oproep: drums. */
 export async function jamCall(ev: number, inst: string, personal = false): Promise<boolean> {
   const r = await api('POST', `/api/scene/${personal ? 'avonden' : 'events'}/${ev}/oproep`, { instrument: inst });
-  toast(r.ok ? `Oproep verstuurd: ${inst}. Wie meedoet, komt bij de aanmeldingen.` : r.j?.message ?? 'Dat lukte niet.', 5000, r.ok ? 'nod' : 'shake');
+  toast(r.ok ? tx('firstsub.called', { instrument: showInst(inst) }) : invalReason(r.j, tx('firstsub.failed')), 5000, r.ok ? 'nod' : 'shake');
   return r.ok;
 }
 

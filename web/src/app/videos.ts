@@ -1,7 +1,8 @@
+import { t as tx } from './i18n.ts';
 // Standalone videos share the album uploader and playback policy. A personal
 // video is visible on the musician's page only after an explicit selection.
 import { api, app, esc, full, modal, onCtx, owner, settings, toast } from './core.ts';
-import { addFiles, bindVideos, changed, loadNights, nightKey, nightLabel, srcOf, type MItem } from './media.ts';
+import { addFiles, bindVideos, changed, loadNights, nightKey, nightLabel, srcOf, videoExpiry, type MItem } from './media.ts';
 import { preferLowVideo, type VideoConnection } from './mediapure.ts';
 import { claimPlayback } from './playback.ts';
 import { choose } from './choose.ts';
@@ -41,7 +42,7 @@ function players(root:HTMLElement) {
     v.onpause = () => { release?.(); release = undefined };
     v.onerror = () => {
       const url = v.dataset.fallback;
-      if (!url) { toast('Deze video is nu niet beschikbaar.', 5000); return }
+      if (!url) { toast(tx('firstmovie.playFail'), 5000); return }
       delete v.dataset.fallback;
       const at = v.currentTime, resume = !v.paused;
       v.onloadedmetadata = () => { if (at) v.currentTime = at; if (resume) void v.play().catch(()=>{}) };
@@ -52,7 +53,7 @@ function players(root:HTMLElement) {
 
 export function mountShown(root:HTMLElement,items:ShownVideo[]) {
   root.classList.add('videos');
-  root.innerHTML = `<h3>${icon('video')} Video's</h3><div class="vgrid">${items.map(it=>`<div class="vitem">${player(it)}<b>${esc(it.name)}</b></div>`).join('')}</div>`;
+  root.innerHTML = `<h3>${icon('video')} ${tx('firstmovie.videos')}</h3><div class="vgrid">${items.map(it=>`<div class="vitem">${player(it)}<b>${esc(it.name)}</b></div>`).join('')}</div>`;
   players(root);
 }
 
@@ -60,19 +61,19 @@ const videoName = (it:MItem) => it.name || 'Video';
 const action = (id:string,label:string,pri=false) => `<button type="button" class="sm${pri?' pri':''}" data-video-action="${id}">${label}</button>`;
 function tile(it:MItem,lib:Library) {
   const own = !!it.card_video, ready = it.state==='ready' && !it.warn;
-  const state = it.warn ? 'Locatiegegevens konden niet worden verwijderd. Alleen jij kunt deze video zien.'
-    : it.state==='failed' ? 'Verwerken mislukt.' : !ready ? 'Wordt verwerkt…'
-    : own ? it.shown ? lib.on ? 'Op je Muzikantkaart' : 'Gekozen voor je kaart · kaart staat uit' : 'Alleen jij'
+  const state = it.warn ? tx('firstmovie.warn')
+    : it.state==='failed' ? tx('firstmovie.error') : !ready ? tx('firstmovie.working')
+    : own ? it.shown ? lib.on ? tx('firstmovie.card') : tx('firstmovie.off') : tx('firstmovie.private')
     : it.shared ? `Gedeeld door ${esc(it.uploaded_by || 'oud lid')}` : 'Mijn uploads · alleen jij';
   const actions:string[] = [];
-  if (ready && own && lib.card) actions.push(action('show',it.shown ? 'Van mijn kaart halen' : 'Op mijn kaart tonen',!it.shown));
-  if (ready && own && !lib.card) actions.push('<a class="small" href="/ik/muzikantkaart">Bewaar je kaart om de video erop te tonen</a>');
+  if (ready && own && lib.card) actions.push(action('show',it.shown ? tx('firstmovie.unshow') : tx('firstmovie.show'),!it.shown));
+  if (ready && own && !lib.card) actions.push(`<a class="small" href="/ik/muzikantkaart">${tx('firstmovie.saveCard')}</a>`);
   if (ready && !own && !it.shared) actions.push(action('share','Delen met band',true));
   if (ready && !own && (it.mine || !it.song)) actions.push(action('song', it.song ? 'Liedje wijzigen' : 'Koppelen aan een liedje'));
-  if (ready && it.mine && full()) actions.push(action('move','Verplaatsen naar…'));
-  if (it.can_delete) actions.push(action('delete','Verwijderen…'));
+  if (ready && it.mine && full()) actions.push(action('move',tx('firstmovie.move')));
+  if (it.can_delete) actions.push(action('delete',tx('firstmovie.delete')));
   return `<article class="vitem" data-video-id="${it.id}">
-    ${it.src.s ? player(it) : ''}<b>${esc(videoName(it))}</b><span class="small">${state} · ${bytes(it.size)}</span>
+    ${it.src.s ? player(it) : ''}<b>${esc(videoName(it))}</b><span class="small">${state} · ${bytes(it.size)}</span>${videoExpiry(it)}
     ${it.song ? `<a class="small" href="/liedjes/${it.song}">Naar het liedje</a>` : ''}
     ${it.night.day ? `<a class="small" href="/opnames/sessie/${nightKey(it.night.day,it.night.part,it.night.event)}">${esc(nightLabel(nightKey(it.night.day,it.night.part,it.night.event)))}</a>` : ''}
     <div class="vactions">${actions.join('')}</div></article>`;
@@ -106,7 +107,7 @@ function refresh() {
 export function mountVideos(root:HTMLElement,scope:Scope) {
   const account=scope==='card', song=typeof scope==='number' ? scope : 0;
   const who=owner(), url=account ? '/api/me/videos' : '/api/videos'+(song ? '?song='+song : '');
-  const title=account ? (root.id==='mkVideos' ? 'Eigen opnames' : "Mijn video's") : song ? 'Video bij dit nummer' : "Video's";
+  const title=account ? (root.id==='mkVideos' ? tx('firstmovie.own') : tx('firstmovie.myVideos')) : song ? 'Video bij dit nummer' : "Video's";
   let query='', page=1, seq=0;
   root.classList.add('videos');
   root.innerHTML='';
@@ -114,7 +115,7 @@ export function mountVideos(root:HTMLElement,scope:Scope) {
     const n=++seq, r=await api<Library>('GET',url,undefined,true);
     if (!root.isConnected || mounts.get(root)!==load || n!==seq || owner()!==who) return;
     if (!r.ok) {
-      root.innerHTML = r.status===503 || r.status===403 ? '' : '<p class="small">Video’s laden lukte niet.</p>';
+      root.innerHTML = r.status===503 || r.status===403 ? '' : `<p class="small">${tx('firstmovie.load')}</p>`;
       return;
     }
     const lib = r.j;
@@ -122,14 +123,14 @@ export function mountVideos(root:HTMLElement,scope:Scope) {
       const use=document.getElementById('ownUse');
       if (use) use.textContent=`Uploads · ${bytes(lib.used??0)} van ${bytes(lib.quota)}`;
     }
-    const label=scope==='band' ? 'Toevoegen' : 'Video toevoegen';
-    const note=account ? 'Alleen jij ziet een nieuwe video tot je hem op je Muzikantkaart toont.'
+    const label=scope==='band' ? 'Toevoegen' : tx('firstmovie.add');
+    const note=account ? tx('firstmovie.intro')
       : !lib.caps.video ? 'Video uploaden staat uit voor deze band.'
       : song ? 'Voeg een uitleg of voorbeeld toe. Deel je upload zodra die klaar is.' : 'Voor uitleg, covers en demo’s zonder vaste avond. Deel je upload zodra die klaar is.';
     root.innerHTML=`<div class="vbar"><h3>${icon('video')} ${title}</h3>
       ${lib.caps.video?`<label class="btn sm pri vadd">${icon('plus')} ${label}<input type="file" accept="video/*,.mov,.mp4" multiple aria-label="${label}"></label>`:''}
       ${song ? action('link','Bestaande video kiezen') : ''}</div>
-      <p class="small">${note}</p>${lib.items.length>12||query ? `<input type="search" aria-label="Video’s zoeken" placeholder="Zoek op naam of maker" value="${esc(query)}">` : ''}
+      <p class="small">${note}</p>${lib.items.length>12||query ? `<input type="search" aria-label="${esc(tx('firstmovie.search'))}" placeholder="${esc(tx('firstmovie.find'))}" value="${esc(query)}">` : ''}
       <div class="vlist"></div>`;
     const input=root.querySelector<HTMLInputElement>('[type=file]');
     if (input) input.onchange=()=>{
@@ -143,7 +144,7 @@ export function mountVideos(root:HTMLElement,scope:Scope) {
       const max=Math.max(1,Math.ceil(rows.length/12));
       page=Math.min(max,page);
       list.innerHTML=`<div class="vgrid">${rows.slice((page-1)*12,page*12).map(it=>tile(it,lib)).join('')}</div>
-        ${max>1 ? `<div class="vbar">${page>1?action('prev','Vorige'):''}<span role="status">${page} van ${max}</span>${page<max?action('next','Volgende'):''}</div>` : query&&!rows.length ? '<p role="status">Geen video’s gevonden.</p>' : ''}`;
+        ${max>1 ? `<div class="vbar">${page>1?action('prev',tx('firstmovie.prev')):''}<span role="status">${tx('firstmovie.page', { page, max })}</span>${page<max?action('next',tx('firstmovie.next')):''}</div>` : query&&!rows.length ? `<p role="status">${tx('firstmovie.none')}</p>` : ''}`;
       players(list);
     };
     draw();
@@ -171,7 +172,7 @@ async function existing(song:number) {
   if(!r.ok)return;
   const candidates=r.j.items.filter(x=>x.state==='ready'&&!x.warn&&!x.song);
   if(!candidates.length){toast('Er zijn geen video’s zonder liedje om te koppelen.');return}
-  const picked=await choose('Bestaande video kiezen',candidates.map(x=>({id:x.id,name:videoName(x),detail:x.shared ? x.uploaded_by : 'Alleen jij'})));
+  const picked=await choose('Bestaande video kiezen',candidates.map(x=>({id:x.id,name:videoName(x),detail:x.shared ? x.uploaded_by : tx('firstmovie.private')})));
   if(picked) await link(picked.id,song,0);
 }
 async function link(id:number,song:number,previous:number) {
@@ -201,7 +202,7 @@ async function move(it:MItem) {
   const choices=[{id:1,name:'Bij een avond',detail:band}];
   if(it.card_video||it.night.day)choices.unshift({id:2,name:"Video's van de band",detail:band});
   if(!it.card_video&&!it.shared)choices.push({id:3,name:'Mijn opnames',detail:'Privé, buiten de band'});
-  const pick=await choose('Verplaatsen naar…',choices);
+  const pick=await choose(tx('firstmovie.move'),choices);
   if(!pick)return;
   const to=pick.id===1?'night':pick.id===2?'band':'card', night=to==='night'?await pickNight(it):'';
   if(to==='night'&&!night)return;
@@ -234,14 +235,14 @@ async function act(it:MItem,a:string,card?:number) {
     const r=await api('POST','/api/media/share',{ids:[it.id]},true);
     toast(r.ok&&r.j.shared?.includes(it.id)?'Video gedeeld met de band.':'Delen lukte niet.');
   } else if(a==='show'){
-    if(!it.shown&&!await modal({title:'Op mijn kaart tonen?',ok:'Tonen',note:`${name} wordt zichtbaar voor ingelogde muzikanten die je kaart mogen bekijken zodra je kaart aanstaat.`}))return;
+    if(!it.shown&&!await modal({title:tx('firstmovie.confirmShow'),ok:tx('firstmovie.confirm'),note:tx('firstmovie.audience', { name })}))return;
     if(who!==owner())return;
     const r=await api('PUT',`/api/me/videos/${it.id}/show`,{card:it.shown?0:card},true);
-    toast(r.ok?it.shown?'Video van je kaart gehaald.':'Video gekozen voor je kaart.':'Bewaar je kaart en probeer het opnieuw.');
+    toast(r.ok?it.shown?tx('firstmovie.removed'):tx('firstmovie.chosen'):tx('firstmovie.retry'));
   } else if(a==='delete'){
-    if(!await modal({title:'Video verwijderen?',ok:'Definitief verwijderen',icon:'warn',note:`${name} gaat definitief weg${it.shown?', ook van je Muzikantkaart':it.shared?', ook voor de band':''}.`})||who!==owner())return;
+    if(!await modal({title:tx('firstmovie.deleteAsk'),ok:tx('firstmovie.deleteNow'),icon:'warn',note:tx(it.shown?'firstmovie.deleteShown':it.shared?'firstmovie.deleteShared':'firstmovie.deletePrivate', { name })})||who!==owner())return;
     const r=await api('DELETE',`${it.card_video?'/api/me/media':'/api/media'}/${it.id}`,undefined,true);
-    toast(r.ok?'Video verwijderd.':'Verwijderen lukte niet.');
+    toast(r.ok?tx('firstmovie.deleted'):tx('firstmovie.deleteError'));
   }
   refresh();
 }

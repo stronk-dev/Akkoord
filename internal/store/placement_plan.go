@@ -22,25 +22,26 @@ type PlacementException struct {
 }
 
 type PlacementPlan struct {
-	From         string               `json:"from"`
-	To           string               `json:"to"`
-	Band         string               `json:"band,omitempty"`
-	Exceptions   []PlacementException `json:"exceptions"`
-	Originals    PlacementSize        `json:"originals"`
-	Parts        PlacementSize        `json:"parts"`
-	Media        PlacementSize        `json:"media"`
-	ToLocal      int64                `json:"to_local"`
-	ToRemote     int64                `json:"to_remote"`
-	Verify       int64                `json:"verify"`
-	Retain       int64                `json:"retain"`
-	RetireLocal  int64                `json:"retire_local"`
-	RetireRemote int64                `json:"retire_remote"`
-	LocalPeak    int64                `json:"local_peak"`
-	MediaPeak    int64                `json:"media_peak"`
-	RemotePeak   int64                `json:"remote_peak"`
-	Running      int64                `json:"running"`
-	Queued       int64                `json:"queued"`
-	Unsafe       bool                 `json:"unsafe"`
+	FromFrameworks bool                 `json:"-"`
+	From           string               `json:"from"`
+	To             string               `json:"to"`
+	Band           string               `json:"band,omitempty"`
+	Exceptions     []PlacementException `json:"exceptions"`
+	Originals      PlacementSize        `json:"originals"`
+	Parts          PlacementSize        `json:"parts"`
+	Media          PlacementSize        `json:"media"`
+	ToLocal        int64                `json:"to_local"`
+	ToRemote       int64                `json:"to_remote"`
+	Verify         int64                `json:"verify"`
+	Retain         int64                `json:"retain"`
+	RetireLocal    int64                `json:"retire_local"`
+	RetireRemote   int64                `json:"retire_remote"`
+	LocalPeak      int64                `json:"local_peak"`
+	MediaPeak      int64                `json:"media_peak"`
+	RemotePeak     int64                `json:"remote_peak"`
+	Running        int64                `json:"running"`
+	Queued         int64                `json:"queued"`
+	Unsafe         bool                 `json:"unsafe"`
 	// Internal only. Includes the source generation, receipt, destination
 	// and policy revision. Equal file sizes alone cannot authorize a move.
 	Stamp   [32]byte `json:"-"`

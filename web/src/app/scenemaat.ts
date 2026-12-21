@@ -1,3 +1,4 @@
+import { t, locale } from './i18n.ts';
 import { accent, esc, head, INK, restQ, ring, STATUS_COLOUR, stem } from './staff.ts';
 
 export interface Evening {
@@ -22,7 +23,7 @@ function eventLink(e: Evening) {
   const ink = e.host ? INK : STATUS_COLOUR.oefenen;
   const note = head(20, 29, { open: e.kind === 'podium', fill: ink }) + stem(26, 29, 17, ink);
   const mark = e.going ? ring(22, 23, 18, 'var(--accent-text)') : e.spot ? ring(22, 23, 18, 'var(--ok)') : '';
-  const label = [e.title, e.hint, e.going ? 'Je gaat' : e.spot ? 'Plek voor jou' : ''].filter(Boolean).join(' · ');
+  const label = [e.title, e.hint, e.going ? t('firstscene.going') : e.spot ? t('firstscene.spot') : ''].filter(Boolean).join(' · ');
   return `<a href="${esc(e.path)}" aria-label="${esc(label)}" data-tip="${esc(label)}"${e.spot ? ' data-spot' : ''}${e.going ? ' data-going' : ''}>
     <small>${esc(e.place || '')}</small><svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">${note}${mark}${e.kind === 'optreden' ? accent(19, 12, ink) : ''}</svg></a>`;
 }
@@ -31,9 +32,9 @@ export function sceneMusic(rows: Evening[], today: string) {
   const bars = sceneBars(rows, today);
   const measure = (from: number, name: string) => `<div class="scene-measure"><b>${name}</b>
     <div>${bars.slice(from, from+7).map(d => `<div>
-      <time datetime="${d.day}">${d.date.toLocaleDateString('nl-NL', {weekday:'short', timeZone:'UTC'})} ${d.date.getUTCDate()}</time>
-      ${d.events.map(eventLink).join('') || `<svg width="44" height="44" viewBox="0 0 44 44" aria-label="Geen avond" role="img">${restQ(22,22)}</svg>`}
-      ${d.more ? `<a href="/scene/spelen" aria-label="Nog ${d.more} avonden in Spelen">+${d.more}</a>` : ''}</div>`).join('')}</div></div>`;
-  return `<div class="scene-score"><div>${measure(0,'Deze week')}${measure(7,'Volgende week')}</div>
-    <p class="small">${rows.some(r=>r.spot) ? '<b class="spot">○ Plek voor jou</b> · ' : ''}${rows.some(r=>r.going) ? '<b class="going">○ Je gaat</b> · ' : ''}Noot voor een jam · accent voor een optreden · open noot voor een open repetitie</p></div>`;
+      <time datetime="${d.day}">${d.date.toLocaleDateString(locale(), {weekday:'short', timeZone:'UTC'})} ${d.date.getUTCDate()}</time>
+      ${d.events.map(eventLink).join('') || `<svg width="44" height="44" viewBox="0 0 44 44" aria-label="${t('firstscene.empty')}" role="img">${restQ(22,22)}</svg>`}
+      ${d.more ? `<a href="/scene/spelen" aria-label="${t('firstscene.more',{n:d.more})}">+${d.more}</a>` : ''}</div>`).join('')}</div></div>`;
+  return `<div class="scene-score"><div>${measure(0,t('agenda.thisWeek'))}${measure(7,t('agenda.nextWeek'))}</div>
+    <p class="small">${rows.some(r=>r.spot) ? `<b class="spot">○ ${t('firstscene.spot')}</b> · ` : ''}${rows.some(r=>r.going) ? `<b class="going">○ ${t('firstscene.going')}</b> · ` : ''}${t('firstscene.legend')}</p></div>`;
 }
