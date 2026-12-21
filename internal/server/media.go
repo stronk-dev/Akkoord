@@ -473,6 +473,15 @@ func (s *server) serveMediaFile(w http.ResponseWriter, r *http.Request, it store
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
+	if it.Kind == "video" && it.State == "ready" && (v == "s" || v == "z" && it.LowCopy) && r.Method == http.MethodGet {
+		if fresh, err := s.st.PlayVideo(r.Context(), it.ID); err == nil && fresh && s.jobs != nil {
+			if !it.Poster && s.derives("mprep") {
+				s.jobs.addMedia(it.Workspace, it.ID, "mprep")
+			} else if s.derives("mstream") {
+				s.jobs.addMedia(it.Workspace, it.ID, "mstream")
+			}
+		}
+	}
 	name, mime := "", ""
 	switch v {
 	case "t":
@@ -1391,11 +1400,15 @@ func firstStep(it store.Media) string {
 
 // streamTargets keeps a browser-ready original as the normal stream.
 // Only an explicit remake replaces existing copies.
-func streamTargets(it store.Media, by int64) (main, low bool) {
+func (s *server) streamTargets(ctx context.Context, it store.Media, by int64) (main, low bool) {
 	if it.Kind != "video" {
 		return false, false
 	}
-	return it.Stream == "" || it.Stream == "copy" && by != 0, !it.LowCopy || by != 0
+	keep, small := s.st.VideoCopies(ctx, it.ID)
+	if !keep && by == 0 {
+		return false, false
+	}
+	return it.Stream == "" || it.Stream == "copy" && by != 0, small && (!it.LowCopy || by != 0)
 }
 
 // runMediaJob: "mclean" removes the location (always here) and queues
@@ -1533,7 +1546,8 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 		if vm.Duration > 0 {
 			it.Duration = vm.Duration
 		}
-		if !it.Poster {
+		keep, _ := s.st.VideoCopies(ctx, it.ID)
+		if !it.Poster && keep {
 			p := staged(mPoster(it.ID))
 			defer os.Remove(p)
 			defer os.Remove(staged(mThumb(it.ID)))
@@ -1548,9 +1562,10 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 		if it.Stream == "" && playsAsIs(vm, it.Ext) {
 			it.Stream = "orig"
 		}
-		stream = it.Stream == "" || !it.LowCopy
+		main, low := s.streamTargets(ctx, it, q.by)
+		stream = main || low
 	case "mstream":
-		main, low := streamTargets(it, q.by)
+		main, low := s.streamTargets(ctx, it, q.by)
 		if !main && !low {
 			return nil
 		}

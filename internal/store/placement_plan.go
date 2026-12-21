@@ -112,7 +112,7 @@ func placementPlan(ctx context.Context, tx *sql.Tx, target string, band int64, p
  FROM recording_parts b JOIN recordings r ON b.recording_id=r.id AND b.audio_rev=r.audio_rev WHERE `+originalsSQL+`
  UNION ALL SELECT 'media',m.id,m.workspace_id,0,coalesce(c.size,m.size),coalesce(c.local_ok,1),coalesce(c.s3_ok,0),
  coalesce(c.target,''),coalesce(c.object_key,''),coalesce(c.digest,''),''
- FROM media m LEFT JOIN media_copies c ON c.media_id=m.id WHERE `+mediaPlacedSQL+`
+ FROM media m LEFT JOIN media_copies c ON c.media_id=m.id WHERE `+mediaPlacedSQL+` AND `+followsRecordings+`
  ) x LEFT JOIN recording_policies o ON o.workspace_id=x.ws
  WHERE x.ws IS NOT NULL AND ((?1=0 AND o.workspace_id IS NULL) OR x.ws=?1)
  ORDER BY x.kind,x.id`, band)

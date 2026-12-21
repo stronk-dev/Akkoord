@@ -1,0 +1,216 @@
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"fmt"
+	"strings"
+)
+
+// Video policies name the backend the administrator approved. Only the
+// existing transfer engine translates the one configured target to "s3".
+type VideoPolicy struct {
+	Policy    string `json:"policy"`
+	Small     bool   `json:"small"`
+	Temporary bool   `json:"temporary"`
+}
+
+func (p VideoPolicy) Valid() bool {
+	switch p.Policy {
+	case "follow", "local", "worker", "worker+local", "s3", "s3+local":
+		return true
+	}
+	return false
+}
+
+type VideoBand struct {
+	VideoPolicy
+	Band       int64  `json:"band"`
+	Name       string `json:"name"`
+	Override   bool   `json:"override"`
+	Recordings string `json:"recordings"`
+	Local      int64  `json:"local"`
+	Remote     int64  `json:"remote"`
+	Kept       int64  `json:"kept"`
+}
+type VideoReport struct {
+	Rev        int64       `json:"rev"`
+	Default    VideoPolicy `json:"default"`
+	Bands      []VideoBand `json:"bands"`
+	Local      int64       `json:"local"`
+	Remote     int64       `json:"remote"`
+	Kept       int64       `json:"kept"`
+	Exceptions int         `json:"exceptions"`
+}
+
+const videoRule = `coalesce((SELECT policy FROM video_policies WHERE workspace_id=m.workspace_id),(SELECT policy FROM video_policies WHERE workspace_id=0))`
+const followsRecordings = `(m.kind!='video' OR ` + videoRule + `='follow')`
+const videoSmall = `coalesce((SELECT small FROM video_policies WHERE workspace_id=m.workspace_id),(SELECT small FROM video_policies WHERE workspace_id=0))`
+const videoTemporary = `coalesce((SELECT temporary FROM video_policies WHERE workspace_id=m.workspace_id),(SELECT temporary FROM video_policies WHERE workspace_id=0))`
+const videoCache = `(NOT ` + videoTemporary + ` OR m.video_used_at>unixepoch()-2592000)`
+
+func (s *Store) mediaPlacementSQL() string {
+	// NULL workspaces are retained private items, never enrolled by a band move.
+	rule := `CASE WHEN m.kind!='video' OR m.workspace_id IS NULL THEN ` + ruleSQL + ` ELSE CASE ` + videoRule + `
+ WHEN 'follow' THEN ` + ruleSQL + ` WHEN 'worker' THEN 's3' WHEN 'worker+local' THEN 'local+s3' ELSE ` + videoRule + ` END END`
+	if s.MirrorOnly() {
+		return `(CASE WHEN (` + rule + `)='s3' THEN 'local+s3' ELSE ` + rule + ` END)`
+	}
+	return rule
+}
+
+// VideoReport returns sizes and band names only. A copy counts as remote
+// only after read-back on the configured target.
+func (s *Store) VideoReport(ctx context.Context, target string) (out VideoReport, err error) {
+	err = s.snapshot(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `SELECT p.rev,d.policy,d.small,d.temporary FROM placement p,video_policies d WHERE p.subject='class:video' AND d.workspace_id=0`).Scan(&out.Rev, &out.Default.Policy, &out.Default.Small, &out.Default.Temporary); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT w.id,w.name,v.workspace_id IS NOT NULL,coalesce(v.policy,d.policy),coalesce(v.small,d.small),coalesce(v.temporary,d.temporary),`+s.placementSQL()+`,
+ coalesce(sum(CASE WHEN coalesce(c.local_ok,1) THEN coalesce(c.size,m.size) END),0),
+ coalesce(sum(CASE WHEN c.s3_ok AND c.target=? THEN c.size END),0),
+ count(*) FILTER(WHERE m.warn!='')
+ FROM workspaces w JOIN video_policies d ON d.workspace_id=0
+ LEFT JOIN video_policies v ON v.workspace_id=w.id
+ LEFT JOIN recording_policies p ON p.workspace_id=w.id
+ LEFT JOIN media m ON m.workspace_id=w.id AND m.kind='video' AND m.state='ready'
+ LEFT JOIN media_copies c ON c.media_id=m.id
+ GROUP BY w.id ORDER BY w.name,w.id`, target)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var b VideoBand
+			if err := rows.Scan(&b.Band, &b.Name, &b.Override, &b.Policy, &b.Small, &b.Temporary, &b.Recordings, &b.Local, &b.Remote, &b.Kept); err != nil {
+				return err
+			}
+			out.Local += b.Local
+			out.Remote += b.Remote
+			out.Kept += b.Kept
+			if b.Override {
+				out.Exceptions++
+			}
+			out.Bands = append(out.Bands, b)
+		}
+		return rows.Err()
+	})
+	return
+}
+
+func (s *Store) PreviewVideo(ctx context.Context, target string, band, rev int64, next VideoPolicy) (out PlacementPlan, err error) {
+	err = s.snapshot(ctx, func(tx *sql.Tx) error {
+		var e error
+		out, e = videoPlan(ctx, tx, target, band, rev, next)
+		return e
+	})
+	return
+}
+
+// Account for recording overrides band by band when returning to follow.
+// The review binds each source generation and receipt, including equal-size replacements.
+func videoPlan(ctx context.Context, tx *sql.Tx, target string, band, rev int64, next VideoPolicy) (p PlacementPlan, err error) {
+	p.target = target
+	var current, recordingRev int64
+	var def, rec string
+	var exists bool
+	if err = tx.QueryRowContext(ctx, `SELECT rev,(SELECT policy FROM video_policies WHERE workspace_id=0),
+ coalesce((SELECT max(id) FROM admin_log WHERE action='storage'),0),
+ coalesce((SELECT value FROM server_settings WHERE key='recording_storage'),'local'),
+ EXISTS(SELECT 1 FROM workspaces WHERE id=?) FROM placement WHERE subject='class:video'`, band).Scan(&current, &def, &recordingRev, &rec, &exists); err != nil {
+		return
+	}
+	if rev != current {
+		return p, ErrStale
+	}
+	if band != 0 && !exists {
+		return p, ErrNotFound
+	}
+	if !next.Valid() && !(band > 0 && next.Policy == "") {
+		return p, ErrConflict
+	}
+	if next.Policy == "" {
+		next.Policy = def
+	}
+	p.To = next.Policy
+	h := sha256.New()
+	fmt.Fprintf(h, "%q %d %d %d %q %+v\n", target, band, rev, recordingRev, rec, next)
+	rows, e := tx.QueryContext(ctx, `SELECT m.id,m.workspace_id,m.sha256,`+ruleSQL+`,coalesce(c.size,m.size),coalesce(c.local_ok,1),coalesce(c.s3_ok,0),
+ coalesce(c.target,''),coalesce(c.object_key,''),coalesce(c.digest,'')
+ FROM media m LEFT JOIN recording_policies p ON p.workspace_id=m.workspace_id LEFT JOIN media_copies c ON c.media_id=m.id
+ WHERE m.kind='video' AND m.workspace_id IS NOT NULL AND `+mediaPlacedSQL+` AND ((?1=0 AND NOT EXISTS(SELECT 1 FROM video_policies WHERE workspace_id=m.workspace_id)) OR m.workspace_id=?1)
+ ORDER BY m.id`, band)
+	if e != nil {
+		return p, e
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, ws, n int64
+		var local, remote bool
+		var source, rule, dest, key, digest string
+		if err = rows.Scan(&id, &ws, &source, &rule, &n, &local, &remote, &dest, &key, &digest); err != nil {
+			return
+		}
+		fmt.Fprintf(h, "%d %d %s %d %t %t %q %q %q %q\n", id, ws, rule, n, local, remote, dest, key, digest, source)
+		if dest != "" && dest != target || remote && (digest == "" || dest != target) || !local && !remote {
+			p.Unsafe = true
+		}
+		switch next.Policy {
+		case "follow":
+			p.To = rule
+		case "worker":
+			p.To = "s3"
+		case "worker+local":
+			p.To = "local+s3"
+		}
+		p.add("media", n, local, remote && digest != "" && dest == target, false)
+	}
+	p.To = next.Policy
+	copy(p.Stamp[:], h.Sum(nil))
+	return p, rows.Err()
+}
+
+func (s *Store) SetVideoPolicy(ctx context.Context, a Actor, band, rev int64, next VideoPolicy, plan PlacementPlan) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		check, err := videoPlan(ctx, tx, plan.target, band, rev, next)
+		if err != nil {
+			return err
+		}
+		if plan.Stamp != check.Stamp || check.Unsafe {
+			return ErrStale
+		}
+		if strings.HasPrefix(check.To, "worker") {
+			var ok bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM placement_machines d JOIN machines m ON m.id=d.machine_id
+ WHERE d.subject='class:recordings' AND m.state='active' AND m.paused_at=0 AND m.cert_not_after>?)`, s.clock()).Scan(&ok); err != nil {
+				return err
+			}
+			if !ok {
+				return ErrStale
+			}
+		}
+		if next.Policy == "" {
+			_, err = tx.ExecContext(ctx, `DELETE FROM video_policies WHERE workspace_id=?`, band)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO video_policies(workspace_id,policy,small,temporary) VALUES(?,?,?,?)
+ ON CONFLICT(workspace_id) DO UPDATE SET policy=excluded.policy,small=excluded.small,temporary=excluded.temporary`, band, next.Policy, next.Small, next.Temporary)
+		}
+		if err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE placement SET rev=rev+1,mode=CASE (SELECT policy FROM video_policies WHERE workspace_id=0)
+ WHEN 'follow' THEN (SELECT mode FROM placement WHERE subject='class:recordings')
+ WHEN 'local' THEN 'app' ELSE 'machine' END WHERE subject='class:video'`); err != nil {
+			return err
+		}
+		// Fence only affected video transfers. Keep other bands' overrides,
+		// photos, audio and exhausted processing retries intact.
+		if _, err = tx.ExecContext(ctx, `DELETE FROM jobs WHERE media_id IN (SELECT m.id FROM media m WHERE m.kind='video' AND m.workspace_id IS NOT NULL AND
+ ((?1=0 AND NOT EXISTS(SELECT 1 FROM video_policies v WHERE v.workspace_id=m.workspace_id)) OR m.workspace_id=?1))
+ AND (kind='storage' OR (kind IN ('mprep','mstream') AND state='done'))`, band); err != nil {
+			return err
+		}
+		return s.logTx(ctx, tx, a, "video storage", fmt.Sprint(band), next.Policy)
+	})
+}

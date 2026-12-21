@@ -304,7 +304,7 @@ plein moderator for escalation (2.17), providers (2.22).
 | 6. Stoppen | Shutdown per the terms; bands go read-only and download. | Over Akkoord; Beheer |
 
 **Measured by.** `adm-attention`, `adm-no-band`, `adm-requests`, `adm-request`, `adm-recover`, `adm-chain`, `adm-plan`, `adm-health`,
-`adm-backup`, `adm-machines`, `adm-machine-folders`, `adm-move-review`, `adm-storage`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
+`adm-backup`, `adm-machines`, `adm-machine-folders`, `adm-video-placement`, `adm-move-review`, `adm-storage`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
 `adm-mediator`, `lid-report`; the operator's moments (K06): `adm-call-request`, `adm-call-report`,
 `adm-call-backup`, `adm-call-disk`, `adm-call-machine`. Without a path yet (`none`): `adm-setup` (step 1), `adm-stop`
 (step 6), `machine-first` (2.20), `nabestaand-often` (2.25), `minder-report`
@@ -3796,6 +3796,13 @@ exact command: "Geef kelder eerst schijfruimte: `make machine HOST=…@kelder
 ACTION=upgrade SPACES=/srv` [Kopiëren]". *Mappen* in the card details lists
 each folder with *Budget wijzigen* and, when nothing is kept there,
 *Weghalen*.
+
+**Video originals.** In *Deze server → Bewaren → Video’s*, the administrator
+sees the current location and bytes at each destination. *Video’s instellen*
+chooses the default for originals, 480p and the playback cache. *Per band
+anders…* shows a band’s own choice and returns it to inheritance. The preview
+counts what must move and what will be removed after read-back. Members
+continue playing through Akkoord. Photos follow the recording policy.
 
 ### The page at 1440
 

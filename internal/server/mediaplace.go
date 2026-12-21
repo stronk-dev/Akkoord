@@ -1,8 +1,8 @@
 package server
 
 // Session photo and video originals on the placement rules (DESIGN §9b,
-// "Storage"). They ride on the recording placement: the same policy per
-// server and band, the same target (the S3 bucket or the machine holding
+// "Storage"). Photos follow recordings. Videos have a separate policy per
+// server and band. Both share the target (the S3 bucket or the machine holding
 // class:recordings, whose store is one pool of opaque keys), the same
 // read-back verification and the same retirement. Only an original whose
 // location was removed (state ready, warn '') ever leaves this server; one
@@ -65,7 +65,7 @@ func (s *server) mediaOriginal(ctx context.Context, it store.Media) (io.ReadSeek
 		if p.Local {
 			return local()
 		}
-		if isVaultTarget(p.Target) {
+		if p.Remote || isVaultTarget(p.Target) {
 			return nil, recstore.ErrUnavailable
 		}
 		return nil, os.ErrNotExist

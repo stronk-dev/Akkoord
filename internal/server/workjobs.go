@@ -733,7 +733,7 @@ func (s *server) workInstall(ctx context.Context, a *stemAttempt, m workManifest
 	want := workOutputs[a.kind]
 	if a.kind == "mstream" {
 		// Older processing machines only deliver the normal stream.
-		main, low := streamTargets(a.media, a.claim.Input.By)
+		main, low := s.streamTargets(ctx, a.media, a.claim.Input.By)
 		if _, ok := staged["low.mp4"]; !ok || !low {
 			want = []string{"stream.mp4"}
 		} else if !main {

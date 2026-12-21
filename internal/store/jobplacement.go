@@ -291,14 +291,15 @@ func (s *Store) setDutyTx(ctx context.Context, tx *sql.Tx, a Actor, id, subject 
 }
 
 const remotePolicies = `SELECT EXISTS(SELECT 1 FROM server_settings WHERE key=? AND value!='local')
- OR EXISTS(SELECT 1 FROM recording_policies WHERE policy!='local')`
+ OR EXISTS(SELECT 1 FROM recording_policies WHERE policy!='local')
+ OR EXISTS(SELECT 1 FROM video_policies WHERE policy IN ('worker','worker+local'))`
 
 // RecordingsInUse is SetDuty's check for class:recordings: a band or the
 // server keeps copies (or originals) on the machine.
 func RecordingsInUse(ctx context.Context) func(*sql.Tx) (bool, error) {
 	return func(tx *sql.Tx) (bool, error) {
 		var inUse bool
-		err := tx.QueryRowContext(ctx, remotePolicies, storageSetting).Scan(&inUse)
+		err := tx.QueryRowContext(ctx, remotePolicies+` OR EXISTS(SELECT 1 FROM media_copies WHERE target LIKE 'worker-%')`, storageSetting).Scan(&inUse)
 		return inUse, err
 	}
 }

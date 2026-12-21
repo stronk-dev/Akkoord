@@ -2,6 +2,8 @@
 // cells and the checklist rows, worded from the fixed codes of
 // GET /api/admin/machines/overview. Pure, so the sentences are tested.
 
+import type { VideoReport } from './adminvideo.ts';
+
 export interface OvRow { subject:string; group:'keep'|'make'; held:boolean; can:boolean; fixed?:boolean; with?:string; why?:string; reserve_s?:number; fallback_s?:number; rev?:number;
   status?:string; mode?:'none'|'copy'|'only'|'returning'; bands?:number; left?:number; cleanup?:number; running?:number; counts?:{queued:number;leased:number;failed:number}; p50_ms?:number; p50_hour_ms?:number }
 export interface OvFolder { class:string; disk_free:number; total?:number; ok:boolean; reason?:string }
@@ -13,18 +15,18 @@ export interface OvCell { mark:'does'|'reserve'|'can'|'fixed'|'off'|'no'; delay_
 export interface OvSubject { subject:string; group:'keep'|'make'; waiting?:number; cells:Record<string,OvCell> }
 export interface OvSummary { only_app:boolean; problems:{machine:string;name:string;code:'unreachable'|'expired'|'paused';since?:number;consequences:OvConsequence[]}[];
   waiting:OvSubject[]; does:{machine:string;name:string;subjects:string[]}[]; reserve:string[] }
-export interface Overview { listener:'on'|'off'|'failed'; listen:string[]; storage:boolean; storage_session?:string; summary:OvSummary; machines:OvMachine[]; subjects:OvSubject[];
+export interface Overview { video?:VideoReport; listener:'on'|'off'|'failed'; listen:string[]; storage:boolean; storage_session?:string; summary:OvSummary; machines:OvMachine[]; subjects:OvSubject[];
   attention:{code:string;subject:string;n:number}[] }
 
 /** Overview rows (merged kinds), as titles. */
 export const subjectTitles:Record<string,string> = {
-  db:'Database en sleutels', recordings:'Opnames en Partijen', media:'Foto’s en video’s', catalogue:'Catalogus', backups:'Back-ups van de database',
+  db:'Database en sleutels', recordings:'Opnames en Partijen', media:'Foto’s', video_original:'Video’s', catalogue:'Catalogus', backups:'Back-ups van de database',
   audio:'Golfvormen en luisterkopieën', renders:'Ingekorte versies, hoofdstukken en takes', parts:'Partijen', video:'Videokopieën',
   align:'Timing en zang uitlijnen', mprep:'Foto’s en video’s klaarmaken', mclean:'Locatie weghalen', probe:'Duur en formaat lezen',
 };
 // The same subjects inside a sentence.
 const subjectWords:Record<string,string> = {
-  db:'de database', recordings:'kopieën van opnames', media:'foto’s en video’s', catalogue:'de catalogus', backups:'back-ups van de database',
+  db:'de database', recordings:'kopieën van opnames', media:'foto’s', video_original:'video’s', catalogue:'de catalogus', backups:'back-ups van de database',
   audio:'golfvormen en luisterkopieën', renders:'ingekorte versies en takes', parts:'Partijen', video:'videokopieën',
   align:'timing', mprep:'foto’s en video’s', mclean:'locatie weghalen', probe:'duur en formaat',
 };
@@ -41,7 +43,7 @@ export const subjectTitle = (sub:string) => subjectTitles[sub] || rowTitle({subj
 export function rowTitle(r:Pick<OvRow,'subject'>, builtin:boolean) {
   const t:Record<string,string> = {
     'class:db':'Database en sleutels', 'class:recordings':builtin?'Originelen van opnames en Partijen':'Kopie van opnames en Partijen',
-    'class:media':builtin?'Foto’s en video’s':'Kopie van foto’s en video’s', 'class:catalogue':'Catalogus', 'class:backups':'Back-ups van de database',
+    'class:media':builtin?'Foto’s':'Kopie van foto’s', 'class:video':'Video’s', 'class:catalogue':'Catalogus', 'class:backups':'Back-ups van de database',
     'job:peaks':'Golfvormen', 'job:proxy':'Luisterkopieën', 'job:short':'Ingekorte versies', 'job:chapter':'Hoofdstukken om te downloaden',
     'job:publish':'Takes', 'job:parts':'Partijen', 'job:mstream':'Videokopieën', 'job:align':'Timing schatten', 'job:align-vocal':'Zang uitlijnen',
     'job:mprep':'Foto’s en video’s klaarmaken', 'job:mclean':'Locatie weghalen', 'job:probe':'Duur en formaat lezen',
@@ -54,7 +56,7 @@ export function whyText(why:string|undefined, subject:string, name:string) {
   switch (why) {
     case 'always': return 'Altijd hier: hier draait Akkoord.';
     case 'originals': return 'Hier, tot een machine met een opslagmap de opnames bewaart: kies dat bij Opnames op de kaart van die machine.';
-    case 'media': return 'Hier. Foto’s en video’s zonder locatie gaan mee met Opnames op een machine.';
+    case 'media': return 'Hier. Foto’s zonder locatie gaan mee met Opnames op een machine.';
     case 'storage_choice': return subject==='class:media'
       ? 'Staan hier; zonder locatie gaan ze mee met Opnames op de machine.'
       : 'Originelen staan hier.';
@@ -153,7 +155,7 @@ export function summaryText(o:Pick<Overview,'summary'>, now=Date.now()/1000): {l
   });
   const waiting = s.waiting.map(w => `${subjectTitle(w.subject)} wachten (${w.waiting}): geen machine kan ze nu maken.`);
   const does = s.does.map(d => {
-    const isKeep = (x:string) => ['recordings','catalogue','media','db','backups'].includes(x) || x.startsWith('class:');
+    const isKeep = (x:string) => ['recordings','catalogue','media','video_original','db','backups'].includes(x) || x.startsWith('class:');
     const keep = d.subjects.filter(isKeep).map(words), make = d.subjects.filter(x => !isKeep(x)).map(words);
     const parts = [keep.length?'bewaart '+list(keep):'', make.length?'maakt '+list(make):''].filter(Boolean);
     return parts.length ? `${d.name} ${parts.join(' en ')}` : `${d.name} doet nog niets`;

@@ -160,7 +160,7 @@ func (s *Store) SetPlannedPlacement(ctx context.Context, a Actor, ws int64, poli
 		}
 		// Fence a running worker even if its old policy already matched its last
 		// report. A worker must recheck the exact lease before changing files.
-		if _, err = tx.ExecContext(ctx, `DELETE FROM jobs WHERE kind='storage' AND (?1=0 AND NOT EXISTS(SELECT 1 FROM recording_policies p WHERE p.workspace_id=jobs.workspace_id) OR workspace_id=?1)`, ws); err != nil {
+		if _, err = tx.ExecContext(ctx, `DELETE FROM jobs WHERE kind='storage' AND NOT EXISTS(SELECT 1 FROM media m WHERE m.id=jobs.media_id AND NOT `+followsRecordings+`) AND (?1=0 AND NOT EXISTS(SELECT 1 FROM recording_policies p WHERE p.workspace_id=jobs.workspace_id) OR workspace_id=?1)`, ws); err != nil {
 			return err
 		}
 		return s.logTx(ctx, tx, a, "storage", strconv.FormatInt(ws, 10), policy)

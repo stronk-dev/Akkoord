@@ -197,6 +197,10 @@ func (j *jobRunner) work() {
 			j.s.cleanRetiredMedia(j.ctx)
 			j.s.returnSweep(j.ctx)
 		}
+		if j == j.s.jobs && time.Now().After(nextSweep) {
+			nextSweep = time.Now().Add(time.Hour)
+			j.s.expireVideoCopies(j.ctx)
+		}
 		if j == j.s.jobs {
 			j.s.refreshFeatures(j.ctx)
 		}

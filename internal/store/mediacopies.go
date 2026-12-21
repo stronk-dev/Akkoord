@@ -8,7 +8,7 @@ import (
 // Session photo and video originals follow the recording placement (DESIGN
 // §9b): the same server and band policy, the same target and the same
 // verified-copy rules. Only a ready original whose location was removed
-// (warn = '') is ever placed. Anything else stays in the local media folder.
+// (warn = ”) is ever placed. Anything else stays in the local media folder.
 const mediaPlacedSQL = `m.state='ready' AND m.warn=''`
 
 // MediaPlacement is one media original's placement, like Placement.
@@ -21,7 +21,7 @@ type MediaPlacement struct {
 }
 
 func (s *Store) MediaPlacement(ctx context.Context, id int64) (p MediaPlacement, err error) {
-	err = s.DB.QueryRowContext(ctx, `SELECT `+s.placementSQL()+`,coalesce(c.object_key,''),coalesce(c.target,''),coalesce(c.digest,''),
+	err = s.DB.QueryRowContext(ctx, `SELECT `+s.mediaPlacementSQL()+`,coalesce(c.object_key,''),coalesce(c.target,''),coalesce(c.digest,''),
  coalesce(c.ext,m.ext),coalesce(c.size,0),coalesce(c.local_ok,1),coalesce(c.s3_ok,0)
  FROM media m LEFT JOIN recording_policies p ON p.workspace_id=m.workspace_id LEFT JOIN media_copies c ON c.media_id=m.id
  WHERE m.id=?`, id).Scan(&p.Policy, &p.Key, &p.Target, &p.Digest, &p.Ext, &p.Size, &p.Local, &p.Remote)
@@ -36,7 +36,7 @@ func (s *Store) ScheduleMediaStorage(ctx context.Context, id int64) error {
  LEFT JOIN recording_policies p ON p.workspace_id=m.workspace_id
  LEFT JOIN media_copies c ON c.media_id=m.id
  WHERE (?2=0 OR m.id=?2) AND m.workspace_id IS NOT NULL AND `+mediaPlacedSQL+` AND
- (CASE `+s.placementSQL()+` WHEN 'local' THEN c.object_key IS NOT NULL
+ (CASE `+s.mediaPlacementSQL()+` WHEN 'local' THEN c.object_key IS NOT NULL
  WHEN 's3' THEN coalesce(c.local_ok,1) OR NOT coalesce(c.s3_ok,0)
  ELSE NOT coalesce(c.s3_ok,0) OR NOT coalesce(c.local_ok,1) END)
  ON CONFLICT(media_id,kind) DO UPDATE SET state='queued',failures=0,error='',not_before=0,updated_at=?1 WHERE jobs.state='done'`, nowMS(), id)
@@ -58,7 +58,7 @@ func (s *Store) ReserveMediaCopy(ctx context.Context, ws, id int64, p MediaPlace
 func (s *Store) UpdateMediaCopy(ctx context.Context, id int64, p MediaPlacement, install func() error) error {
 	return CommitJobOutput(ctx, s.DB, func(tx *sql.Tx) error {
 		var policy string
-		err := tx.QueryRowContext(ctx, `SELECT `+s.placementSQL()+` FROM media m LEFT JOIN recording_policies p ON p.workspace_id=m.workspace_id
+		err := tx.QueryRowContext(ctx, `SELECT `+s.mediaPlacementSQL()+` FROM media m LEFT JOIN recording_policies p ON p.workspace_id=m.workspace_id
    JOIN media_copies c ON c.media_id=m.id WHERE m.id=? AND c.object_key=? AND c.digest=?`, id, p.Key, p.Digest).Scan(&policy)
 		if err != nil {
 			return err
@@ -166,7 +166,7 @@ func (s *Store) mediaCopyStats(ctx context.Context, target string) (map[int64]Me
  coalesce(sum(coalesce(c.size,m.size)) FILTER(WHERE `+mediaPlacedSQL+`),0),
  coalesce(sum(coalesce(c.size,m.size)) FILTER(WHERE `+mediaPlacedSQL+` AND coalesce(c.local_ok,1)),0),
  coalesce(sum(c.size) FILTER(WHERE `+mediaPlacedSQL+` AND c.s3_ok AND c.target=?1),0)
- FROM media m LEFT JOIN media_copies c ON c.media_id=m.id GROUP BY coalesce(m.workspace_id, 0)`, target)
+ FROM media m LEFT JOIN media_copies c ON c.media_id=m.id WHERE `+followsRecordings+` GROUP BY coalesce(m.workspace_id, 0)`, target)
 	if err != nil {
 		return nil, err
 	}
