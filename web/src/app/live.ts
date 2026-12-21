@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Live channel: one EventSource per device and band, shared by its tabs
 // (below: the leader tab holds it). A hidden device stays connected for
 // presence ("away": the band sees a dimmed avatar, never where or doing) until
@@ -239,9 +240,9 @@ async function lookup(kind: NonNullable<Spot['kind']>, id: number): Promise<stri
   const one = async <T,>(url: string, f: (j: T) => string | undefined) => { const r = await api<T>('GET', url, undefined, true); return r.ok ? f(r.j) || null : r.status === 403 || r.status === 404 ? null : undefined };
   const list = async <T extends { id: number },>(url: string, f: (x: T) => string, pick: (j: any) => T[] = j => j) => one<any>(url, j => { const x = (pick(j) ?? []).find((x: T) => x.id === id); return x ? f(x) : '' });
   switch (kind) {
-    case 'song': return one<{ title?: string }>(`/api/songs/${id}`, j => j.title || 'Naamloos');
-    case 'set': return one<{ name?: string }>(`/api/setlists/${id}`, j => j.name || 'Naamloos');
-    case 'rec': return one<{ name?: string }>(`/api/recordings/${id}`, j => j.name || 'Naamloos');
+    case 'song': return one<{ title?: string }>(`/api/songs/${id}`, j => j.title || uiText('firstday.untitled'));
+    case 'set': return one<{ name?: string }>(`/api/setlists/${id}`, j => j.name || uiText('firstday.untitled'));
+    case 'rec': return one<{ name?: string }>(`/api/recordings/${id}`, j => j.name || uiText('firstday.untitled'));
     case 'conv': return list<{ id: number; title: string }>('/api/convs?kind=channel', x => x.title); // the band's channels this viewer is in
     case 'plein': return list<{ id: number; title: string }>('/api/pleinen', x => x.title, j => j.pleinen);
     case 'space': return list<{ id: number; name: string }>('/api/spaces', x => x.name);
@@ -287,7 +288,7 @@ function drawPresence() {
   const list = others();
   el.hidden = !list.length;
   // One button for the whole row (SC16): a 44 px target on a phone, the faces as they were; each face keeps its own tip.
-  const tips = list.map(o => lineOf(o) + (o.same ? ' (op deze pagina)' : ''));
+  const tips = list.map(o => lineOf(o) + (o.same ? ` ${uiText('uiScene.opDezePagina')}` : ''));
   el.setAttribute('aria-label', t('shell.hereLabel', { names: tips.join(', ') }));
   el.innerHTML = list.map((o, i) =>
     `<span class="hdot${o.same ? ' same' : ''}${o.state ? ' pr-' + o.state : ''}" data-member="${o.id}" data-tip="${esc(tips[i])}">${avatar(o, 24)}</span>`).join('');
@@ -297,17 +298,17 @@ function drawPresence() {
 export function presenceItems(): CtxItem[] {
   const list = others();
   if (!list.length) return [];
-  const items: CtxItem[] = [{ label: 'Nu in Akkoord' }, ...list.map(o => {
+  const items: CtxItem[] = [{ label: uiText('uiScene.nuInAkkoord') }, ...list.map(o => {
     const t = o.state ? null : titleFor(o.where), to = o.state ? '' : goTarget(o.where, t);
     const it: CtxItem = { label: lineOf(o), lead: o.state ? `<span class="hstate pr-${o.state}">${avatar(o, 20)}</span>` : avatar(o, 20) };
     if (to && to !== path()) Object.assign(it, { hint: 'Ga erheen', run: () => nav(to) });
-    else if (o.same) it.hint = 'Op deze pagina';
+    else if (o.same) it.hint = uiText('landing.navLabel');
     return it;
   })];
   return items;
 }
 function openHere(anchor: HTMLElement) {
-  menu(anchor, presenceItems(), 'Wie er nu in Akkoord is', 'end');
+  menu(anchor, presenceItems(), uiText('uiScene.wieErNuInAkkoord'), 'end');
 }
 
 // Another page: editing was about the last one (audio keeps playing across pages).

@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Aanhang worden (/aanhang/{slug}, DESIGN §10.2): the public band page's
 // button lands here. A visitor asks to follow the band as aanhang; a lid
 // approves in Band → Leden. Signed out, the request makes an account and
@@ -40,37 +41,37 @@ export async function showFanJoin() {
   style();
   document.title = 'Aanhang worden · Akkoord';
   const root = $('fjWrap'), slug = slugOf();
-  root.innerHTML = '<section><p class="small">Laden…</p></section>';
+  root.innerHTML = `<section><p class="small">${uiText('firstguide.loading')}</p></section>`;
   const r = await api<Form>('GET', '/api/fan-requests/form?band=' + encodeURIComponent(slug), undefined, true);
-  if (r.status === 404 || !slug) { root.innerHTML = `<section><h2 id="fjH">${icon('warn')} Deze band vind je hier niet</h2><p>De bandpagina bestaat niet (meer), of staat niet open.</p></section>`; return }
-  if (!r.ok) { root.innerHTML = '<section><p>Geen verbinding. Probeer het zo opnieuw.</p></section>'; return }
+  if (r.status === 404 || !slug) { root.innerHTML = `<section><h2 id="fjH">${icon('warn')} ${uiText('uiBand.dezeBandVindJeHier')}</h2><p>${uiText('uiBand.deBandpaginaBestaatNietMeer')}</p></section>`; return }
+  if (!r.ok) { root.innerHTML = `<section><p>${uiText('common.offline')}</p></section>`; return }
   form = r.j; fetched = Date.now();
   const band = esc(form.band);
-  const intro = `<h2 id="fjH">${icon('heart')} Aanhang worden van ${band}</h2>
-    <p>Als aanhang zie je de optredens van ${band} met de liedjes op de setlijst, praat je mee in het kanaal Aanhang en hoor je de opnames die de band met je deelt. Teksten en repetities blijven van de band.</p>`;
+  const intro = `<h2 id="fjH">${icon('heart')} ${uiText('uiBand.aanhangWordenVan')} ${band}</h2>
+    <p>${uiText('uiBand.alsAanhangZieJeDe')} ${band} ${uiText('uiBand.metDeLiedjesOpDe')}</p>`;
   if (form.member) {
     const waiting = form.member === 'wacht';
-    root.innerHTML = `<section>${intro}<p id="fjIn">${waiting ? 'Je vroeg het al. Een lid van de band moet het nog goedkeuren.' : 'Je zit al bij deze band.'}</p>
-      <p><a class="btn pri" href="/b/${esc(form.slug)}/agenda" data-band-link>Naar ${band}</a></p></section>`;
+    root.innerHTML = `<section>${intro}<p id="fjIn">${waiting ? uiText('uiBand.jeVroegHetAlEen') : uiText('uiBand.jeZitAlBijDeze')}</p>
+      <p><a class="btn pri" href="/b/${esc(form.slug)}/agenda" data-band-link>${uiText('uiLiedjes.naar')} ${band}</a></p></section>`;
     return;
   }
   if (!form.open) {
-    root.innerHTML = `<section>${intro}<p id="fjClosed"><b>${icon('lock')} Aanmelden kan nu niet.</b></p>${form.message ? `<p>${esc(form.message)}</p>` : ''}</section>`;
+    root.innerHTML = `<section>${intro}<p id="fjClosed"><b>${icon('lock')} ${uiText('uiBand.aanmeldenKanNuNiet')}</b></p>${form.message ? `<p>${esc(form.message)}</p>` : ''}</section>`;
     return;
   }
   work = solve(form.challenge, form.bits); // runs while the person types
   root.innerHTML = `<section>${intro}
     <form id="fjForm" autocomplete="on">
-      <label for="fjName">Je naam</label><input id="fjName" name="name" maxlength="40" required autocomplete="name" value="${esc(form.name ?? '')}">
-      <label for="fjNote">Hoe ken je de band? (niet verplicht)</label><textarea id="fjNote" name="note" maxlength="300" placeholder="Bijvoorbeeld: ik kom naar elk optreden, of ik ben de zus van de drummer."></textarea>
+      <label for="fjName">${uiText('invite.namePlaceholder')}</label><input id="fjName" name="name" maxlength="40" required autocomplete="name" value="${esc(form.name ?? '')}">
+      <label for="fjNote">${uiText('uiBand.hoeKenJeDeBand')}</label><textarea id="fjNote" name="note" maxlength="300" placeholder="${uiAttribute('uiBand.bijvoorbeeldIkKomNaarElk')}"></textarea>
       ${app.me ? '' : `<label class="check" id="fjAge"><input type="checkbox" id="fjAgeBox" name="age16" required> ${labelText('invite.age16')} <a href="/afspraken" target="_blank" rel="noopener">${labelText('invite.age16Terms')}</a></label>`}
-      <div class="hp" aria-hidden="true"><label for="fjSite">Website</label><input id="fjSite" name="website" tabindex="-1" autocomplete="off"></div>
+      <div class="hp" aria-hidden="true"><label for="fjSite">${uiText('uiAgenda.website')}</label><input id="fjSite" name="website" tabindex="-1" autocomplete="off"></div>
       <ul class="fjlist small">
-        <li>Een lid van de band keurt je verzoek goed. Tot dan zie je nog niets van de band.</li>
-        <li>${app.me ? `Je doet het als <b>${esc(app.me.name)}</b>, met je account. Je andere bands blijven zoals ze zijn.` : 'Je krijgt meteen een account op dit apparaat. Maak daarna onder Ik een wachtwoord of passkey, zodat je ook elders kunt inloggen.'}</li>
-        <li>Je kunt het verzoek intrekken en later stoppen met volgen.</li>
+        <li>${uiText('uiBand.eenLidVanDeBand')}</li>
+        <li>${app.me ? `${uiText('uiBand.jeDoetHetAls')} <b>${esc(app.me.name)}</b>${uiText('uiBand.metJeAccountJeAndere')}` : uiText('uiBand.jeKrijgtMeteenEenAccount')}</li>
+        <li>${uiText('uiBand.jeKuntHetVerzoekIntrekken')}</li>
       </ul>
-      <button class="pri" id="fjSend">${icon('send')} Verzoek versturen</button>
+      <button class="pri" id="fjSend">${icon('send')} ${uiText('uiBand.verzoekVersturen')}</button>
       <div id="fjMsg" role="alert"></div>
     </form></section>`;
   $<HTMLFormElement>('fjForm').onsubmit = e => { e.preventDefault(); send(root) };
@@ -88,8 +89,8 @@ async function send(root: HTMLElement, retry = true) {
     const r = await api<Me & { waiting?: boolean }>('POST', '/api/fan-requests', { band: form!.slug, challenge: form!.challenge, nonce, name: v('name'), note: v('note'), website: v('website'), age16: !!(document.getElementById('fjAgeBox') as HTMLInputElement | null)?.checked });
     if (r.ok) {
       mascot('nod');
-      if (!r.j.workspace) { root.innerHTML = '<section><p>Verstuurd.</p></section>'; return }
-      sessionStorage.setItem('akkoord.hello', `Je verzoek staat bij ${r.j.workspace.name}. Een lid keurt het goed.`);
+      if (!r.j.workspace) { root.innerHTML = `<section><p>${uiText('uiBand.verstuurd')}</p></section>`; return }
+      sessionStorage.setItem('akkoord.hello', `${uiText('uiBand.jeVerzoekStaatBij')} ${r.j.workspace.name}${uiText('uiBand.eenLidKeurtHetGoed')}`);
       location.assign('/b/' + r.j.workspace.slug + '/liedjes'); // the waiting screen (tiers.ts showWait)
       return;
     }
@@ -97,9 +98,9 @@ async function send(root: HTMLElement, retry = true) {
       const g = await api<Form>('GET', '/api/fan-requests/form?band=' + encodeURIComponent(form!.slug));
       if (g.ok) { form = g.j; fetched = Date.now(); work = solve(form.challenge, form.bits); await send(root, false); return }
     }
-    msg.textContent = r.j?.age16 ? 'Vink aan dat je 16 jaar of ouder bent.' : r.j?.member ? 'Je zit al bij deze band.' : refusedText(r.j) ?? (r.status === 423 ? r.j?.message ?? 'Aanmelden kan nu niet.'
-      : r.status === 429 ? (r.j?.busy ? 'Er wachten bij deze band nu te veel verzoeken. Probeer het later opnieuw.' : 'Te veel verzoeken vanaf dit adres. Probeer het morgen opnieuw.')
-      : r.j?.too_long ? 'Je naam of je bericht is te lang.' : !r.status || r.status >= 500 ? 'Geen verbinding. Probeer het zo opnieuw.' : 'Versturen lukte niet. Vul je naam in.');
+    msg.textContent = r.j?.age16 ? uiText('uiBand.vinkAanDatJe16') : r.j?.member ? uiText('uiBand.jeZitAlBijDeze') : refusedText(r.j) ?? (r.status === 423 ? r.j?.message ?? uiText('uiBand.aanmeldenKanNuNiet')
+      : r.status === 429 ? (r.j?.busy ? uiText('uiBand.erWachtenBijDezeBand') : uiText('uiBand.teVeelVerzoekenVanafDit'))
+      : r.j?.too_long ? uiText('uiBand.jeNaamOfJeBericht') : !r.status || r.status >= 500 ? uiText('common.offline') : uiText('uiBand.versturenLukteNietVulJe'));
     mascot('shake');
   } finally { if (btn.isConnected) btn.disabled = false }
 }

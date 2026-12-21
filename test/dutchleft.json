@@ -65,51 +65,5 @@
     "web/src/app/netcheckview.ts": 4,
     "web/src/app/serversetup.ts": 50,
     "web/src/app/spotifyadmin.ts": 14
-  },
-  "Scene": {
-    "web/src/app/askline.ts": 1,
-    "web/src/app/bemiddeling.ts": 50,
-    "web/src/app/boekbaar.ts": 39,
-    "web/src/app/live.ts": 4,
-    "web/src/app/luisteren.ts": 37,
-    "web/src/app/places.ts": 36,
-    "web/src/app/prikbord.ts": 162,
-    "web/src/app/regionmap.ts": 4,
-    "web/src/app/regions.ts": 1,
-    "web/src/app/scene.ts": 137,
-    "web/src/app/scenevoorjou.ts": 2
-  },
-  "Band": {
-    "web/src/app/band.ts": 81,
-    "web/src/app/bandclose.ts": 25,
-    "web/src/app/bandoverzicht.ts": 24,
-    "web/src/app/bandpage.ts": 89,
-    "web/src/app/bandplan.ts": 19,
-    "web/src/app/bands.ts": 39,
-    "web/src/app/bandsession.ts": 44,
-    "web/src/app/costnotice.ts": 3,
-    "web/src/app/crew.ts": 55,
-    "web/src/app/fanjoin.ts": 24,
-    "web/src/app/gear.ts": 29,
-    "web/src/app/growth.ts": 3,
-    "web/src/app/pot.ts": 65,
-    "web/src/app/potrooms.ts": 30,
-    "web/src/app/stats.ts": 32,
-    "web/src/app/uitnodigen.ts": 42,
-    "web/src/app/wbw.ts": 74,
-    "web/src/app/wbwmoney.ts": 1
-  },
-  "Overleg": {
-    "web/src/app/conv.ts": 53,
-    "web/src/app/convcards.ts": 15,
-    "web/src/app/convpop.ts": 14,
-    "web/src/app/filespanel.ts": 27,
-    "web/src/app/gesprek.ts": 3,
-    "web/src/app/kanaal.ts": 69,
-    "web/src/app/overleg.ts": 90,
-    "web/src/app/pleinen.ts": 122,
-    "web/src/app/talkmute.ts": 3,
-    "web/src/app/talkview.ts": 206,
-    "web/src/app/threads.ts": 14
   }
 }

@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Bemiddeling (/bemiddeling): the mediator's screen (store/mediation.go).
 // Only accounts with the Bemiddelaar role reach it; everyone else gets a
 // 404 from the server. The queue shows one row per request with what is
@@ -59,7 +60,7 @@ ${CARD_CSS}`;
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
 
-const STATE: Record<string, string> = { nieuw: 'Nieuw', gebeld: 'Gebeld', voorstel: 'Voorstel', afspraken: 'Afspraken', rond: 'Rond', afgezegd: 'Afgezegd', afgewezen: 'Afgewezen' };
+const STATE: Record<string, string> = uiTable(() => ({ nieuw: uiText('uiLiedjes.nieuw2'), gebeld: 'Gebeld', voorstel: uiText('firstday.proposal'), afspraken: uiText('search.events'), rond: 'Rond', afgezegd: 'Afgezegd', afgewezen: uiText('myCrew.declined') }));
 let regions: Record<string, string> = {};
 let current = 0, live = false;
 const sel = new Set<number>();
@@ -69,26 +70,26 @@ const sel = new Set<number>();
 // by the organiser (already there), a band (a card line, chosen, or
 // Interesse while nothing is chosen) or a production line on the card.
 interface Slot { key: string; label: string; by?: string; who?: 'band' | 'organisator' | 'productie'; tentative?: boolean; note?: string }
-const PROD: [string, string, RegExp][] = [
+const PROD: [string, string, RegExp][] = uiTable(() => ([
   ['techniek', 'Techniek', /techn|geluidsman|geluidsvrouw|mixer|licht/i],
-  ['geluid', 'Geluid', /\bpa\b|geluid|speaker|versterk/i],
-  ['podium', 'Podium', /podium|stage/i],
-];
+  ['geluid', uiText('myCrew.sound'), /\bpa\b|geluid|speaker|versterk/i],
+  ['podium', uiText('songs.stage'), /podium|stage/i],
+]));
 function slotsOf(q: Req, asks: Ask[], card?: EveningCard): Slot[] {
   const bands: Slot[] = [];
   const lines = (card?.lines ?? []).filter(l => !l.cancelled_at);
   const onCard = lines.filter(l => l.party === 'band');
-  for (const l of onCard) bands.push({ key: 'band', label: 'Band', by: l.label, who: 'band', note: l.confirmed_at ? 'bevestigd' : 'wacht op bevestiging' });
-  for (const a of asks.filter(a => a.role === 'gekozen' && !onCard.some(l => l.band === a.band))) bands.push({ key: 'band', label: 'Band', by: a.name, who: 'band', note: 'in het voorstel' });
+  for (const l of onCard) bands.push({ key: 'band', label: uiText('rail.band'), by: l.label, who: 'band', note: l.confirmed_at ? 'bevestigd' : uiText('uiScene.wachtOpBevestiging') });
+  for (const a of asks.filter(a => a.role === 'gekozen' && !onCard.some(l => l.band === a.band))) bands.push({ key: 'band', label: uiText('rail.band'), by: a.name, who: 'band', note: uiText('uiScene.inHetVoorstel') });
   const keen = asks.filter(a => a.answer === 'interesse' && a.role !== 'gekozen' && a.role !== 'reserve' && !onCard.some(l => l.band === a.band));
   const waiting = asks.filter(a => !a.answer && !a.role).length;
   const want = Math.max(q.bands, 1);
   while (bands.length < want) {
     const k = keen.shift();
-    bands.push(k ? { key: 'band', label: 'Band', by: k.name, who: 'band', tentative: true, note: 'heeft interesse' }
-      : { key: 'band', label: 'Band', note: waiting ? `${waiting} gevraagd` : undefined });
+    bands.push(k ? { key: 'band', label: uiText('rail.band'), by: k.name, who: 'band', tentative: true, note: uiText('uiScene.heeftInteresse') }
+      : { key: 'band', label: uiText('rail.band'), note: waiting ? `${waiting} gevraagd` : undefined });
   }
-  bands.forEach((b, i) => { if (want > 1) b.label = `Band ${i + 1}` });
+  bands.forEach((b, i) => { if (want > 1) b.label = `${uiText('rail.band')} ${i + 1}` });
   const prod = lines.filter(l => l.party === 'productie');
   const used = new Set<number>();
   const fromProd = (key: string) => {
@@ -100,27 +101,27 @@ function slotsOf(q: Req, asks: Ask[], card?: EveningCard): Slot[] {
   const other = (key: string, label: string, present: string, org: string): Slot => {
     if (q.present.includes(present)) return { key, label, by: org, who: 'organisator' };
     const l = fromProd(key);
-    return l ? { key, label, by: l.label, who: 'productie', note: l.confirmed_at ? 'bevestigd' : 'wacht op bevestiging' } : { key, label };
+    return l ? { key, label, by: l.label, who: 'productie', note: l.confirmed_at ? 'bevestigd' : uiText('uiScene.wachtOpBevestiging') } : { key, label };
   };
   // Techniek first: "Geluidsman" is a person for the sound, not the PA.
-  const tech = other('techniek', 'Techniek', 'technicus', 'Organisator regelt het');
+  const tech = other('techniek', 'Techniek', 'technicus', uiText('uiScene.organisatorRegeltHet'));
   return [...bands,
-    q.has_place ? { key: 'plek', label: 'Plek', by: q.place || 'Eigen plek van de organisator', who: 'organisator' } : { key: 'plek', label: 'Plek' },
-    other('geluid', 'Geluid', 'pa', 'Organisator heeft een PA'), tech, other('podium', 'Podium', 'podium', 'Organisator heeft een podium')];
+    q.has_place ? { key: 'plek', label: 'Plek', by: q.place || uiText('uiScene.eigenPlekVanDeOrganisator'), who: 'organisator' } : { key: 'plek', label: 'Plek' },
+    other('geluid', uiText('myCrew.sound'), 'pa', uiText('uiScene.organisatorHeeftEenPA')), tech, other('podium', uiText('songs.stage'), 'podium', uiText('uiScene.organisatorHeeftEenPodium'))];
 }
 
 function slotsHtml(slots: Slot[]): string {
   const open = slots.filter(s => !s.by || s.tentative).length;
   const by: Record<string, string> = { band: 'band', organisator: 'organisator', productie: 'productie' };
-  return `<div class="medslots" id="medSlots" aria-label="Plekken van de avond">
-    <p class="small medslotsum">${open ? `Nog ${open} van ${slots.length} plekken open` : `Alle ${slots.length} plekken gevuld`}</p>
+  return `<div class="medslots" id="medSlots" aria-label="${uiAttribute('uiScene.plekkenVanDeAvond')}">
+    <p class="small medslotsum">${open ? `${uiText('uiOpnames.nog')} ${open} ${uiText('uiBand.van')} ${slots.length} plekken open` : `${uiText('songs.all')} ${slots.length} plekken gevuld`}</p>
     <ul>${slots.map(s => `<li class="medslot${s.by && !s.tentative ? ' fill' : s.tentative ? ' maybe' : ''}" data-slot-key="${s.key}">
       <span class="medslotl">${esc(s.label)}</span>
-      ${s.by ? `<b>${s.tentative ? '' : icon('check') + ' '}${esc(s.by)}</b>` : '<b class="medslotopen">Nog open</b>'}
+      ${s.by ? `<b>${s.tentative ? '' : icon('check') + ' '}${esc(s.by)}</b>` : `<b class="medslotopen">${uiText('talk.openVotes')}</b>`}
       <span class="small">${[s.who ? by[s.who] : '', s.note ?? ''].filter(Boolean).map(esc).join(' · ')}</span></li>`).join('')}</ul></div>`;
 }
 
-const stateOf = (r: Req) => r.purged_at ? 'Verlopen; gegevens gewist' : r.deleted_at ? 'Verwijderd door de organisator' : r.cancelled_at ? 'Afgezegd' : r.replace_needed ? 'Vervanging nodig' : r.state === 'gebeld' && r.asked ? 'Vragen uit' : r.state === 'afspraken' ? `Afspraken ${r.confirmed}/${r.lines}` : STATE[r.state] ?? r.state;
+const stateOf = (r: Req) => r.purged_at ? uiText('firstday.expired') : r.deleted_at ? uiText('uiScene.verwijderdDoorDeOrganisator') : r.cancelled_at ? 'Afgezegd' : r.replace_needed ? uiText('uiScene.vervangingNodig') : r.state === 'gebeld' && r.asked ? uiText('uiScene.vragenUit') : r.state === 'afspraken' ? `${uiText('search.events')} ${r.confirmed}/${r.lines}` : STATE[r.state] ?? r.state;
 
 export async function showBemiddeling() {
   style();
@@ -134,7 +135,7 @@ export async function showBemiddeling() {
 async function refresh() {
   const root = $('medWrap');
   const r = await api<{ requests: Req[]; regions: { id: string; name: string }[] }>('GET', '/api/bemiddeling', undefined, true);
-  if (!r.ok) { root.innerHTML = `<section class="medq"><p>${r.status === 404 ? 'Bemiddeling is er alleen voor bemiddelaars.' : 'Niet bereikbaar. Probeer het zo opnieuw.'}</p></section>`; return }
+  if (!r.ok) { root.innerHTML = `<section class="medq"><p>${r.status === 404 ? uiText('uiScene.bemiddelingIsErAlleenVoor') : uiText('uiScene.nietBereikbaarProbeerHetZo')}</p></section>`; return }
   regions = Object.fromEntries(r.j.regions.map(x => [x.id, x.name]));
   const reqs = r.j.requests;
   if (!current && reqs.length && innerWidth > 900) current = reqs[0].id;
@@ -143,10 +144,10 @@ async function refresh() {
       <b>${esc(eveningDay(x.day))} · ${esc(x.town)}</b><span>${esc(KIND[x.kind] ?? x.kind)} · ${esc(stateOf(x))}</span>
       <span class="mqs">${x.missing.length && x.state !== 'rond' ? 'Ontbreekt: ' + esc(x.missing.join(', ')) : ''}</span></button>`;
   const nieuw = open.filter(x => x.state === 'nieuw').length;
-  root.innerHTML = `<aside class="medq" aria-label="Aanvragen"><h2>${icon('calendar')} Aanvragen</h2>
-      <p class="small">${nieuw ? `${nieuw} nieuw` : 'Niets nieuws'} · <a href="/avond" target="_blank" rel="noopener">Het formulier</a></p>
-      ${open.map(row).join('') || '<p class="small">Geen open aanvragen.</p>'}
-      ${closed.length ? `<details><summary class="small">Afgesloten (${closed.length})</summary>${closed.map(row).join('')}</details>` : ''}</aside>
+  root.innerHTML = `<aside class="medq" aria-label="${uiAttribute('uiBand.aanvragen')}"><h2>${icon('calendar')} ${uiText('uiBand.aanvragen')}</h2>
+      <p class="small">${nieuw ? `${nieuw} ${uiText('plays.new')}` : uiText('firstday.nothing')} · <a href="/avond" target="_blank" rel="noopener">${uiText('uiScene.hetFormulier')}</a></p>
+      ${open.map(row).join('') || `<p class="small">${uiText('uiScene.geenOpenAanvragen')}</p>`}
+      ${closed.length ? `<details><summary class="small">${uiText('uiScene.afgesloten')}${closed.length})</summary>${closed.map(row).join('')}</details>` : ''}</aside>
     <div class="medd" id="medDetail"></div>`;
   root.querySelectorAll<HTMLButtonElement>('[data-req]').forEach(b => b.onclick = () => {
     current = +b.dataset.req!; sel.clear();
@@ -160,61 +161,61 @@ async function refresh() {
 async function act(path: string, body: object = {}, method = 'POST') {
   const r = await api<View>(method, `/api/bemiddeling/${current}${path}`, body, true);
   if (r.ok) { mascot('nod'); await refresh(); return true }
-  toast(r.j?.message ?? (r.status === 409 ? 'Er is intussen iets veranderd. Opnieuw geladen.' : 'Dat lukte niet.'), 6000, 'shake');
+  toast(r.j?.message ?? (r.status === 409 ? uiText('uiScene.erIsIntussenIetsVeranderd') : uiText('firstsub.failed')), 6000, 'shake');
   if (r.status === 409) await refresh();
   return false;
 }
 
 function reason(c: Cand, r: Req) {
-  const fee = r.for_fun ? 'voor de lol ✓' : `${euro(c.fee_low)}–${euro(c.fee_high)} p.p. ✓`;
-  return [KIND[r.kind] ?? r.kind, regions[c.region] ?? c.region, fee, c.own_pa ? `eigen PA tot ${c.own_pa}` : '', c.set_length, c.wider ? 'speelt ook buiten de regio' : ''].filter(Boolean).join(' · ');
+  const fee = r.for_fun ? uiText('uiScene.voorDeLol') : `${euro(c.fee_low)}–${euro(c.fee_high)} p.p. ✓`;
+  return [KIND[r.kind] ?? r.kind, regions[c.region] ?? c.region, fee, c.own_pa ? `eigen PA tot ${c.own_pa}` : '', c.set_length, c.wider ? uiText('uiScene.speeltOokBuitenDeRegio') : ''].filter(Boolean).join(' · ');
 }
 
 async function detail() {
   const box = $('medDetail');
   const r = await api<View>('GET', '/api/bemiddeling/' + current, undefined, true);
-  if (!r.ok) { box.innerHTML = '<section><p>Deze aanvraag is niet (meer) te openen.</p></section>'; return }
+  if (!r.ok) { box.innerHTML = `<section><p>${uiText('uiScene.dezeAanvraagIsNietMeer')}</p></section>`; return }
   const v = r.j, q = v.request, c = v.card;
   const closed = !!q.cancelled_at || q.state === 'afgewezen';
   const facts: [string, string][] = [
-    ['Wanneer', `${eveningDay(q.day)} · ${q.start}–${q.end}${q.recurring ? ' · terugkerend' : ''}`],
-    ['Waar', `${q.has_place ? q.place || 'eigen plek' : 'nog geen plek'} · ${q.town} (${regions[q.region] ?? q.region}) · ${q.indoor ? 'binnen' : 'buiten'} · ${q.guests} gasten`],
-    ['Is er al', q.present.map(p => PRESENT[p] ?? p).join(', ') || 'niets'],
-    ['Avond', `${KIND[q.kind] ?? q.kind}${q.style ? ' · ' + q.style : ''} · ${q.bands} band${q.bands > 1 ? 's' : ''}`],
-    ['Budget', q.for_fun ? 'Voor de lol: eten en drinken' : euro(q.budget) + ' voor alle muziek'],
+    [uiText('firstcard.when'), `${eveningDay(q.day)} · ${q.start}–${q.end}${q.recurring ? ' · terugkerend' : ''}`],
+    [uiText('tabsheet.where'), `${q.has_place ? q.place || 'eigen plek' : uiText('uiScene.nogGeenPlek')} · ${q.town} (${regions[q.region] ?? q.region}) · ${q.indoor ? 'binnen' : 'buiten'} · ${q.guests} gasten`],
+    [uiText('uiScene.isErAl'), q.present.map(p => PRESENT[p] ?? p).join(', ') || 'niets'],
+    [uiText('firstday.evening'), `${KIND[q.kind] ?? q.kind}${q.style ? ' · ' + q.style : ''} · ${q.bands} band${q.bands > 1 ? 's' : ''}`],
+    ['Budget', q.for_fun ? uiText('uiAgenda.voorDeLolEtenEn') : euro(q.budget) + ` ${uiText('uiScene.voorAlleMuziek')}`],
     ['Wensen', q.wishes ? q.wishes.split('\n').join(' · ') : '–'],
-    ['Organisator', q.purged_at ? 'Verlopen: naam, telefoon en wensen zijn gewist.' : q.deleted_at ? 'Verwijderd door de organisator: naam, telefoon en wensen zijn weg.' : `${q.name}${q.org ? ' (' + q.org + ')' : ''} · ${q.phone}${q.email ? ` · ${q.email}` : ''}${q.via ? ' · via ' + q.via : ''}${q.same_client > 1 ? ` · ${q.same_client} aanvragen van dit netwerk in 30 dagen` : ''}`],
+    [uiText('booking.organiser'), q.purged_at ? uiText('uiScene.verlopenNaamTelefoonEnWensen') : q.deleted_at ? uiText('uiScene.verwijderdDoorDeOrganisatorNaam') : `${q.name}${q.org ? ' (' + q.org + ')' : ''} · ${q.phone}${q.email ? ` · ${q.email}` : ''}${q.via ? ' · via ' + q.via : ''}${q.same_client > 1 ? ` · ${q.same_client} ${uiText('uiScene.aanvragenVanDitNetwerkIn')}` : ''}`],
   ];
   if (!q.deleted_at && v.call_organiser && ['voorstel','afspraken','rond','afgewezen'].includes(q.state)) {
-    facts.push(['Nieuws doorgeven', 'Bel de organisator om het nieuws door te geven.']);
+    facts.push([uiText('uiScene.nieuwsDoorgeven'), uiText('uiScene.belDeOrganisatorOmHet')]);
   }
   const asks = v.asks, interest = asks.filter(a => a.answer === 'interesse');
   const askedLeft = v.ask_max - q.asked;
   const cands = closed ? '' : v.candidates.map(x => `<div class="medband"><label><input type="checkbox" data-pick="${x.band}"${sel.has(x.band) ? ' checked' : ''}${q.state === 'nieuw' ? ' disabled' : ''}> ${esc(x.name)}</label>
-      <span class="small">${esc(reason(x, q))}</span></div>`).join('') || `<p class="small">Geen boekbare band in ${esc(regions[q.region] ?? q.region)} is vrij op ${esc(eveningDay(q.day))}. Bel de organisator: ruimere regio, een andere datum of voor de lol?</p>`;
+      <span class="small">${esc(reason(x, q))}</span></div>`).join('') || `<p class="small">${uiText('uiScene.geenBoekbareBandIn')} ${esc(regions[q.region] ?? q.region)} is vrij op ${esc(eveningDay(q.day))}${uiText('uiScene.belDeOrganisatorRuimereRegio')}</p>`;
   const askRows = asks.map(a => `<div class="medband" data-ask="${a.band}"><b>${esc(a.name)}</b>
-      <span class="small">${a.answer === 'interesse' ? `<span class="int">Interesse</span>${a.availability ? ` · <span class="medFree">${t('mediation.free', { count: a.availability.yes, total: a.availability.total })}</span>` : ''}${a.note ? ' · “' + esc(a.note) + '”' : ''}` : 'Gevraagd · wacht tot ' + esc(new Date(a.deadline * 1000).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }))}
-      ${a.role === 'gekozen' ? ' · in het voorstel' : a.role === 'reserve' ? (a.again ? ' · reservelijst: nog steeds vrij? gevraagd' : ' · reservelijst') : ''} · ${euro(a.fee_low)}–${euro(a.fee_high)} p.p.</span></div>`).join('');
-  const compose = !c && interest.length && !closed ? `<section class="medcol" id="medCompose"><h2>${icon('list')} Voorstel</h2>
-      <p class="small">Kies bands die Interesse hebben, zet tijden en gage per regel. Niet gekozen bands komen op de reservelijst.</p>
+      <span class="small">${a.answer === 'interesse' ? `<span class="int">${uiText('uiScene.interesse')}</span>${a.availability ? ` · <span class="medFree">${t('mediation.free', { count: a.availability.yes, total: a.availability.total })}</span>` : ''}${a.note ? ' · “' + esc(a.note) + '”' : ''}` : `${uiText('uiScene.gevraagdWachtTot')} ` + esc(new Date(a.deadline * 1000).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }))}
+      ${a.role === 'gekozen' ? ` ${uiText('uiScene.inHetVoorstel2')}` : a.role === 'reserve' ? (a.again ? ` ${uiText('uiScene.reservelijstNogSteedsVrijGevraagd')}` : ' · reservelijst') : ''} · ${euro(a.fee_low)}–${euro(a.fee_high)} p.p.</span></div>`).join('');
+  const compose = !c && interest.length && !closed ? `<section class="medcol" id="medCompose"><h2>${icon('list')} ${uiText('firstday.proposal')}</h2>
+      <p class="small">${uiText('uiScene.kiesBandsDieInteresseHebben')}</p>
       ${interest.map(a => `<div class="medcompose" data-comp="${a.band}"><label><input type="checkbox" data-use="${a.band}"> <b>${esc(a.name)}</b></label>
-        <div class="row"><input class="t" data-k="set_start" type="time" aria-label="Begin set" value="${esc(q.start)}"><input class="t" data-k="set_end" type="time" aria-label="Einde set">
-        <input class="f" data-k="fee" type="number" min="0" step="1" inputmode="numeric" aria-label="Gage in euro" placeholder="€"><input class="n" data-k="fee_note" aria-label="Gage-afspraak" placeholder="Bijv. 4 × €100 of voor de lol"></div>
-        <input class="n" data-k="included" aria-label="Inbegrepen" placeholder="Inbegrepen: geluid, eten…"></div>`).join('')}
-      <h3 class="small">Productie (vrije tekst en bedrag)</h3>
-      <div id="medProd"></div><button class="sm" id="medProdAdd">${icon('plus')} Regel toevoegen</button>
-      <button class="pri" id="medSend">${icon('send')} Voorstel sturen</button></section>` : '';
+        <div class="row"><input class="t" data-k="set_start" type="time" aria-label="${uiAttribute('booking.start')}" value="${esc(q.start)}"><input class="t" data-k="set_end" type="time" aria-label="${uiAttribute('booking.end')}">
+        <input class="f" data-k="fee" type="number" min="0" step="1" inputmode="numeric" aria-label="${uiAttribute('uiScene.gageInEuro')}" placeholder="€"><input class="n" data-k="fee_note" aria-label="${uiText('copy.feeTerms')}" placeholder="${uiAttribute('uiScene.bijv4100OfVoor')}"></div>
+        <input class="n" data-k="included" aria-label="${uiAttribute('booking.included')}" placeholder="${uiAttribute('uiScene.inbegrepenGeluidEten')}"></div>`).join('')}
+      <h3 class="small">${uiText('uiScene.productieVrijeTekstEnBedrag')}</h3>
+      <div id="medProd"></div><button class="sm" id="medProdAdd">${icon('plus')} ${uiText('uiScene.regelToevoegen')}</button>
+      <button class="pri" id="medSend">${icon('send')} ${uiText('uiScene.voorstelSturen')}</button></section>` : '';
   const cardBox = c ? `<section class="medcol" style="padding:0;border:0;background:none">${cardHtml(c, { editable: !c.cancelled_at, canConfirm: l => l.party === 'productie', links: true })}
       ${c.cancelled_at ? '' : `<div class="avrow" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-        ${q.replace_needed ? `<button class="pri" id="medReserve">Reservelijst vragen</button>` : ''}
-        ${interest.filter(a => a.role !== 'gekozen').map(a => `<button class="sm" data-addband="${a.band}">${icon('plus')} ${esc(a.name)} toevoegen</button>`).join('')}
-        <button class="sm" id="medCancel">Avond afzeggen (na overleg)</button></div>`}
-      ${q.answer === 'anders' && q.answer_note ? `<p><b>De organisator wil iets anders:</b> “${esc(q.answer_note)}”</p>` : ''}</section>` : '';
+        ${q.replace_needed ? `<button class="pri" id="medReserve">${uiText('uiScene.reservelijstVragen')}</button>` : ''}
+        ${interest.filter(a => a.role !== 'gekozen').map(a => `<button class="sm" data-addband="${a.band}">${icon('plus')} ${esc(a.name)} ${uiText('uiScene.toevoegen')}</button>`).join('')}
+        <button class="sm" id="medCancel">${uiText('uiScene.avondAfzeggenNaOverleg')}</button></div>`}
+      ${q.answer === 'anders' && q.answer_note ? `<p><b>${uiText('uiScene.deOrganisatorWilIetsAnders')}</b> “${esc(q.answer_note)}”</p>` : ''}</section>` : '';
   // Gebeld and its note: before the call nothing else can happen (bands are asked only after it), so a request that
   // still waits for its call shows them first, under its state (J40); once called they follow the facts.
-  const callBlock = closed ? '' : `<div style="display:grid;gap:6px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="medCalled"${q.called ? ' checked disabled' : ''}> <b>Gebeld</b> ${q.called ? `<span class="small">door ${esc(q.mediator ?? '')}, ${esc(new Date(q.called * 1000).toLocaleDateString('nl-NL'))}</span>` : '<span class="small">Pas na een gesprek kun je bands vragen.</span>'}</label>
-        <input id="medCallNote" maxlength="600" placeholder="Notitie bij het gesprek (alleen voor bemiddelaars)" value="${esc(q.call_note ?? '')}" style="min-height:40px">
-        ${q.state === 'nieuw' || q.state === 'gebeld' && !q.asked ? `<details><summary class="small">Afwijzen</summary><input id="medRejectNote" maxlength="600" placeholder="Reden (de organisator ziet die)"><button class="sm" id="medReject">Afwijzen</button></details>` : ''}</div>`;
+  const callBlock = closed ? '' : `<div style="display:grid;gap:6px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="medCalled"${q.called ? ' checked disabled' : ''}> <b>${uiText('uiScene.gebeld')}</b> ${q.called ? `<span class="small">${uiText('uiScene.door')} ${esc(q.mediator ?? '')}, ${esc(new Date(q.called * 1000).toLocaleDateString('nl-NL'))}</span>` : `<span class="small">${uiText('uiScene.pasNaEenGesprekKun')}</span>`}</label>
+        <input id="medCallNote" maxlength="600" placeholder="${uiAttribute('uiScene.notitieBijHetGesprekAlleen')}" value="${esc(q.call_note ?? '')}" style="min-height:40px">
+        ${q.state === 'nieuw' || q.state === 'gebeld' && !q.asked ? `<details><summary class="small">${uiText('uiScene.afwijzen')}</summary><input id="medRejectNote" maxlength="600" placeholder="${uiAttribute('uiScene.redenDeOrganisatorZietDie')}"><button class="sm" id="medReject">${uiText('uiScene.afwijzen')}</button></details>` : ''}</div>`;
   box.innerHTML = `<section><h2>${esc(KIND[q.kind] ?? q.kind)} · ${esc(eveningDay(q.day))} · ${esc(q.town)}</h2>
       <div class="medchips"><span>${esc(stateOf(q))}</span>${c ? `<span>${esc(cardState(c))}</span>` : ''}</div>
       ${q.called ? '' : callBlock}
@@ -222,24 +223,24 @@ async function detail() {
       <dl class="medfacts">${facts.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('')}</dl>
       ${q.called ? callBlock : ''}</section>
     <div class="medcols">
-      <section class="medcol" id="medBands"><h2>${icon('users')} Bands · vrij · passend</h2>
+      <section class="medcol" id="medBands"><h2>${icon('users')} ${uiText('uiScene.bandsVrijPassend')}</h2>
         ${closed || c ? '' : cands}
-        ${!closed && !c ? `<button class="pri" id="medAsk" disabled>Vragen</button><p class="small">Nog ${askedLeft} van ${v.ask_max} vragen voor deze aanvraag; een band hooguit 3 keer per week. Niet antwoorden telt als nee.</p>` : ''}
-        ${askRows ? `<h3 class="small">Gevraagd</h3>${askRows}` : ''}</section>
+        ${!closed && !c ? `<button class="pri" id="medAsk" disabled>${uiText('firstsub.ask')}</button><p class="small">${uiText('uiOpnames.nog')} ${askedLeft} ${uiText('uiBand.van')} ${v.ask_max} ${uiText('uiScene.vragenVoorDezeAanvraagEen')}</p>` : ''}
+        ${askRows ? `<h3 class="small">${uiText('uiScene.gevraagd')}</h3>${askRows}` : ''}</section>
       ${compose}${cardBox}
     </div>`;
   const ask = document.getElementById('medAsk') as HTMLButtonElement | null;
-  const syncAsk = () => { if (ask) { ask.disabled = !sel.size || q.state === 'nieuw'; ask.textContent = sel.size ? `Vragen (${sel.size} geselecteerd)` : 'Vragen' } };
+  const syncAsk = () => { if (ask) { ask.disabled = !sel.size || q.state === 'nieuw'; ask.textContent = sel.size ? `Vragen (${sel.size} geselecteerd)` : uiText('firstsub.ask') } };
   syncAsk();
   box.querySelectorAll<HTMLInputElement>('[data-pick]').forEach(b => b.onchange = () => { if (b.checked) sel.add(+b.dataset.pick!); else sel.delete(+b.dataset.pick!); syncAsk() });
-  if (ask) ask.onclick = async () => { if (await act('/vragen', { bands: [...sel] })) { sel.clear(); toast('Gevraagd. Interesse komt hier binnen.') } };
+  if (ask) ask.onclick = async () => { if (await act('/vragen', { bands: [...sel] })) { sel.clear(); toast(uiText('uiScene.gevraagdInteresseKomtHierBinnen')) } };
   const called = document.getElementById('medCalled') as HTMLInputElement | null;
   if (called && !q.called) called.onchange = () => { if (called.checked) void act('/gebeld', { note: $<HTMLInputElement>('medCallNote').value }) };
   document.getElementById('medReject')?.addEventListener('click', () => act('/afwijzen', { note: $<HTMLInputElement>('medRejectNote').value }));
   const prod = document.getElementById('medProd');
   document.getElementById('medProdAdd')?.addEventListener('click', () => {
     const d = document.createElement('div'); d.className = 'medcompose';
-    d.innerHTML = `<div class="row"><input class="n" data-p="label" placeholder="Bijv. Geluidsman" aria-label="Wat"><input class="f" data-p="fee" type="number" min="0" step="1" inputmode="numeric" placeholder="€" aria-label="Bedrag in euro"></div><input class="n" data-p="included" placeholder="Toelichting" aria-label="Toelichting">`;
+    d.innerHTML = `<div class="row"><input class="n" data-p="label" placeholder="${uiAttribute('uiScene.bijvGeluidsman')}" aria-label="${uiAttribute('uiAgenda.wat')}"><input class="f" data-p="fee" type="number" min="0" step="1" inputmode="numeric" placeholder="€" aria-label="${uiAttribute('uiScene.bedragInEuro')}"></div><input class="n" data-p="included" placeholder="${uiAttribute('uiScene.toelichting')}" aria-label="${uiAttribute('uiScene.toelichting')}">`;
     prod!.append(d); d.querySelector('input')!.focus();
   });
   document.getElementById('medSend')?.addEventListener('click', () => {
@@ -247,7 +248,7 @@ async function detail() {
       const g = (k: string) => el.querySelector<HTMLInputElement>(`[data-k=${k}]`)!.value.trim();
       return { band: +el.dataset.comp!, set_start: g('set_start'), set_end: g('set_end'), fee: Math.round((+g('fee') || 0) * 100), fee_note: g('fee_note'), included: g('included') };
     });
-    if (!bands.length) { toast('Kies minstens één band met Interesse.'); return }
+    if (!bands.length) { toast(uiText('uiScene.kiesMinstensEenBandMet')); return }
     const production = [...(prod?.children ?? [])].map(el => {
       const g = (k: string) => el.querySelector<HTMLInputElement>(`[data-p=${k}]`)!.value.trim();
       return { label: g('label'), fee: Math.round((+g('fee') || 0) * 100), included: g('included') };
@@ -264,7 +265,7 @@ function bindCard(box: HTMLElement, c: EveningCard, q: Req) {
   box.querySelectorAll<HTMLButtonElement>('[data-addband]').forEach(b => b.onclick = () => act('/bands', { band: +b.dataset.addband!, set_start: q.start }));
   document.getElementById('medCancel')?.addEventListener('click', e => {
     const b = e.currentTarget as HTMLButtonElement;
-    if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Zeker? Alle bands worden geschrapt'; return }
+    if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = uiText('uiScene.zekerAlleBandsWordenGeschrapt'); return }
     void act('/afzeggen');
   });
 }
@@ -274,11 +275,11 @@ function editLine(c: EveningCard, l: CardLine) {
   if (!row || row.querySelector('form')) return;
   const f = document.createElement('form');
   f.className = 'medcompose'; f.style.gridColumn = '1/-1';
-  const fields: [keyof CardLine, string, string][] = [['set_start', 'Begin', 'time'], ['set_end', 'Einde', 'time'], ['fee', 'Gage (€)', 'number'], ['fee_note', 'Gage-afspraak', 'text'],
-    ['vat', 'Btw', 'text'], ['included', 'Inbegrepen', 'text'], ['fee_form', 'Gageverklaring', 'text'], ['pay_status', 'Betaalstatus', 'text']];
+  const fields: [keyof CardLine, string, string][] = [['set_start', uiText('live.from'), 'time'], ['set_end', uiText('firstday.end'), 'time'], ['fee', uiText('booking.fee'), 'number'], ['fee_note', 'Gage-afspraak', 'text'],
+    ['vat', uiText('booking.vat'), 'text'], ['included', uiText('booking.included'), 'text'], ['fee_form', uiText('booking.form'), 'text'], ['pay_status', uiText('booking.status'), 'text']];
   const shown = l.party === 'bemiddeling' ? fields.filter(x => x[0] === 'pay_status') : fields;
   f.innerHTML = shown.map(([k, label, t]) => `<label class="small">${esc(label)} <input name="${k}" type="${t}" ${t === 'number' ? 'min="0" step="1"' : ''} value="${esc(k === 'fee' ? (l.fee / 100 || '') : l[k] ?? '')}"></label>`).join('') +
-    `<div class="row"><button class="pri sm">Opslaan</button><button type="button" class="sm" data-x>Annuleren</button></div><p class="small">Wijzigen vraagt deze partij opnieuw te bevestigen (de betaalstatus niet).</p>`;
+    `<div class="row"><button class="pri sm">${uiText('firstday.save')}</button><button type="button" class="sm" data-x>${uiText('firstsub.cancel')}</button></div><p class="small">${uiText('uiScene.wijzigenVraagtDezePartijOpnieuw')}</p>`;
   row.append(f);
   f.querySelector<HTMLButtonElement>('[data-x]')!.onclick = () => f.remove();
   f.onsubmit = e => {

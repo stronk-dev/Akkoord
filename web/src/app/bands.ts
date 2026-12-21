@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 import { agendaAnswerPath, type AgendaAsk, commitmentLabel, commitmentPath, type Commitment } from './destinations.ts';
 // One person, several bands (docs/BANDS.md): the band chip in the top bar and
 // its menu, switching (a full page load into /b/{slug}/…), starting a band,
@@ -95,13 +96,13 @@ export function drawChip() {
   }
   const cur = { ...(bands().find(b => b.slug === band()) ?? { id: me.workspace.id, slug: band(), member: me.id, unread: 0 }), name: me.workspace.name };
   const elsewhere = otherBands().reduce((n, b) => n + b.unread, 0);
-  el.innerHTML = `${mark(cur)}<span class="bn">${esc(cur.name)}</span>${elsewhere ? `<span class="bdot" aria-label="${elsewhere} ongelezen in je andere bands">${elsewhere}</span>` : ''}${icon('down')}`;
-  el.setAttribute('aria-label', `Band: ${cur.name}${bands().length > 1 ? ` (een van je ${bands().length} bands)` : ''}. Menu`);
-  el.dataset.tip = bands().length > 1 ? 'Wissel van band (Alt+1…9)' : 'Je band; hier begin je ook een nieuwe of sluit je je bij een andere aan';
+  el.innerHTML = `${mark(cur)}<span class="bn">${esc(cur.name)}</span>${elsewhere ? `<span class="bdot" aria-label="${elsewhere} ${uiAttribute('uiBand.ongelezenInJeAndereBands')}">${elsewhere}</span>` : ''}${icon('down')}`;
+  el.setAttribute('aria-label', `Band: ${cur.name}${bands().length > 1 ? ` ${uiText('uiBand.eenVanJe')} ${bands().length} bands)` : ''}. Menu`);
+  el.dataset.tip = bands().length > 1 ? uiText('uiBand.wisselVanBandAlt1') : uiText('uiBand.jeBandHierBeginJe');
 }
 
 export function bandMenu(anchor: HTMLElement) {
-  const items: CtxItem[] = [{ label: 'Mijn bands' }];
+  const items: CtxItem[] = [{ label: uiText('ov.bands') }];
   bands().forEach((b, i) => items.push({
     label: b.name, lead: mark(b, 20), on: b.slug === band(),
     badge: b.slug !== band() && b.unread ? (b.unread > 99 ? '99+' : b.unread) : undefined,
@@ -110,13 +111,13 @@ export function bandMenu(anchor: HTMLElement) {
     run: () => { if (b.slug !== band()) switchTo(b.slug) },
   }));
   items.push('-',
-    { label: 'Agenda van al je bands', icon: 'calendar', run: () => { history.pushState(null, '', '/ik/agenda'); dispatchEvent(new PopStateEvent('popstate')) } },
+    { label: uiText('uiBand.agendaVanAlJeBands'), icon: 'calendar', run: () => { history.pushState(null, '', '/ik/agenda'); dispatchEvent(new PopStateEvent('popstate')) } },
     { label: t('firstday.join'), icon: 'link', hint: t('terms.joinHint'), run: joinWithCode });
   if (app.me?.band_start === 'direct') items.push({ label: t('bandStart.title'), icon: 'plus', hint: t('bandStart.direct'), run: newBand });
   // Entourage members leave the band; someone waiting withdraws (lid and invaller leave through Vertrek).
   if (tier() === 'aanhang') items.push('-', { label: t('set.unfollow', { band: app.me!.workspace.name }), icon: 'leave', danger: true, run: leaveCurrent });
   if (tier() === 'wacht') items.push('-', { label: t('wait.withdraw') + '…', icon: 'x', danger: true, run: leaveCurrent });
-  menu(anchor, items, 'Je bands');
+  menu(anchor, items, uiText('uiBand.jeBands'));
 }
 
 /** A small modal with one field (core.ts modal). Resolves with the value, or null. */
@@ -131,7 +132,7 @@ export async function joinWithCode() {
     note: t('terms.joinNote') });
   if (!v) return;
   const p = codePath(v);
-  if (!p || !p.startsWith('/i/')) { toast('Dat is geen uitnodiging. Gebruik bij een code ook de bandnaam.', 6000, 'shake'); return }
+  if (!p || !p.startsWith('/i/')) { toast(uiText('uiBand.datIsGeenUitnodigingGebruik'), 6000, 'shake'); return }
   location.assign(p);
 }
 
@@ -140,8 +141,8 @@ export async function newBand() {
     note: t('bandStart.note', { name: esc(app.me?.name ?? '') }) });
   if (!name) return;
   const r = await api<{ slug: string }>('POST', '/api/bands', { name });
-  if (!r.ok) { toast(refusedText(r.j) ?? 'Band beginnen lukte niet.', 8000, 'shake'); return }
-  sessionStorage.setItem('akkoord.hello', `Welkom in ${name}! Nodig je bandleden uit onder Leden.`);
+  if (!r.ok) { toast(refusedText(r.j) ?? uiText('uiBand.bandBeginnenLukteNiet'), 8000, 'shake'); return }
+  sessionStorage.setItem('akkoord.hello', `Welkom in ${name}${uiText('uiBand.nodigJeBandledenUitOnder')}`);
   sessionStorage.setItem('akkoord.joined', '1');
   switchTo(r.j.slug, '/band/leden');
 }
@@ -149,7 +150,7 @@ export async function newBand() {
 /** Uit de aanhang or Verzoek intrekken (waiting): out of this band
  *  only, after a confirmation. The account stays signed in. */
 export async function leaveCurrent() {
-  const name = app.me?.workspace.name ?? 'deze band', waiting = tier() === 'wacht';
+  const name = app.me?.workspace.name ?? uiText('uiBand.dezeBand'), waiting = tier() === 'wacht';
   const others = otherBands().length;
   const ok = await modal(waiting
     ? { title: t('wait.withdrawAsk', { band: name }), icon: 'x', note: t('wait.withdrawNote'), ok: t('wait.withdraw') }
@@ -157,11 +158,11 @@ export async function leaveCurrent() {
       note: t('publish.leaveNote', { band: esc(name) }) + ' ' + t(others ? 'publish.leaveOthers' : 'publish.leaveLast') });
   if (!ok) return;
   const r = await api<{ bandless: boolean }>('POST', '/api/band/leave');
-  if (!r.ok) { toast(r.status === 409 ? t('terms.leavePath') : 'Dat lukte niet. Probeer het zo opnieuw.', 6000, 'shake'); return }
+  if (!r.ok) { toast(r.status === 409 ? t('terms.leavePath') : uiText('uiAgenda.datLukteNietProbeerHet'), 6000, 'shake'); return }
   const slug = band();
   if (localStorage.getItem('akkoord.band') === slug) localStorage.removeItem('akkoord.band');
   clearOffline(slug); dropDrafts(slug); dropBandCollecties(slug);
-  sessionStorage.setItem('akkoord.hello', waiting ? t('wait.withdrawn') : `Je volgt ${name} niet meer.`);
+  sessionStorage.setItem('akkoord.hello', waiting ? t('wait.withdrawn') : `${uiText('uiBand.jeVolgt')} ${name} ${uiText('uiBand.nietMeer')}`);
   location.replace('/liedjes'); // bare: the server picks a band of mine, or the empty home
 }
 
@@ -171,7 +172,7 @@ export function bandGone(slug: string) {
   clearOffline(slug);
   dropDrafts(slug);
   dropBandCollecties(slug);
-  sessionStorage.setItem('akkoord.hello', 'Je bent geen lid (meer) van die band. Wat dit apparaat ervan bewaarde is gewist.');
+  sessionStorage.setItem('akkoord.hello', uiText('uiBand.jeBentGeenLidMeer'));
   location.replace('/liedjes'); // bare: the server picks a band of mine (or none)
 }
 
@@ -196,10 +197,10 @@ addEventListener('keydown', e => {
 type MyEvent = Commitment;
 const bookingKey = (e: MyEvent) => e.slug || e.source + ':' + (e.request || e.id);
 /** What a booking does to your answer in your other bands (docs/BANDS.md §13). */
-const autoEffect = (e: MyEvent) => e.state === 'optie' || e.state === 'bevestigd' ? (e.kind === 'optreden' && e.state === 'bevestigd' ? 'kan niet' : 'misschien') : '';
+const autoEffect = (e: MyEvent) => e.state === 'optie' || e.state === 'bevestigd' ? (e.kind === 'optreden' && e.state === 'bevestigd' ? 'no' : 'maybe') : '';
 const parts = (): Record<string, string> => ({ ochtend: t('agenda.morning'), middag: t('agenda.afternoon'), avond: t('agenda.evening'), dag: t('agenda.allDay') });
 const states = (): Record<string, string> => ({ voorstel: t('agenda.proposal'), optie: t('agenda.option'), bevestigd: t('agenda.confirmed'), geschrapt: t('agenda.cancelled') });
-const effects = (): Record<string, string> => ({ 'kan niet': t('agenda.fxNo'), misschien: t('agenda.fxMaybe') });
+const effects = (): Record<string, string> => ({ no: t('agenda.fxNo'), maybe: t('agenda.fxMaybe') });
 
 async function agendaQuestions(host: HTMLElement, today: string) {
   const r = await api<AgendaAsk[]>('GET', '/api/me/agenda?open=' + today, undefined, true);
@@ -290,17 +291,17 @@ function feedPanel(d: HTMLDetailsElement) {
   const b = d.querySelector<HTMLElement>('#agFeedB')!;
   const draw = () => {
     const path = url ? new URL(url).pathname : '';
-    b.innerHTML = `<p>Met deze geheime link zet je de afspraken van al je bands in je eigen agenda-app: per band wat je daar mag zien (als aanhang alleen bevestigde optredens, nooit voorstellen), plus de scene-afspraken waar je bij bent en je invalbeurten. Wie de link heeft, ziet die afspraken (geen liedteksten).</p>
+    b.innerHTML = `<p>${uiText('uiBand.metDezeGeheimeLinkZet')}</p>
       ${url ? `<textarea class="code" readonly id="agFeedUrl" aria-label="Agenda-link">${esc(url)}</textarea>
-        <div class="row"><button class="pri" data-af="copy">${icon('copy')} Kopiëren</button><a href="webcal://${esc(location.host + path)}">Openen in agenda-app</a></div>
-        <p>Bewaar hem nu: we tonen hem maar één keer. Kwijt? Maak een nieuwe; de oude stopt dan.</p>`
-        : on ? `<p>${icon('check')} Er is een actieve agenda-link.</p>` : `<p>Er is nog geen agenda-link.</p>`}
-      <div class="row"><button data-af="new"${on ? '' : ' class="pri"'}>${on ? 'Nieuwe link maken' : 'Link maken'}</button>${on ? `<button data-af="revoke" data-tip="Elke agenda die deze link gebruikt, krijgt niets meer">Intrekken</button>` : ''}</div>`;
+        <div class="row"><button class="pri" data-af="copy">${icon('copy')} ${uiText('gigsub.copy')}</button><a href="webcal://${esc(location.host + path)}">${uiText('firstday.launch')}</a></div>
+        <p>${uiText('firstday.storeLink')}</p>`
+        : on ? `<p>${icon('check')} ${uiText('firstday.active')}</p>` : `<p>${uiText('firstday.noFeed')}</p>`}
+      <div class="row"><button data-af="new"${on ? '' : ' class="pri"'}>${on ? uiText('firstday.newFeed') : uiText('uiBand.linkMaken')}</button>${on ? `<button data-af="revoke" data-tip="${uiAttribute('firstday.stopFeed')}">${uiText('firstchannel.withdraw')}</button>` : ''}</div>`;
   };
   d.addEventListener('toggle', async () => {
     if (!d.open || d.dataset.loaded) return;
     const r = await api<{ on: boolean }>('GET', '/api/me/agenda/feed');
-    if (!r.ok) { b.textContent = 'Laden lukte niet.'; return }
+    if (!r.ok) { b.textContent = uiText('firstday.load'); return }
     d.dataset.loaded = '1'; on = r.j.on; draw();
   });
   b.onclick = async e => {
@@ -308,42 +309,42 @@ function feedPanel(d: HTMLDetailsElement) {
     if (!el) return;
     const make = async () => {
       const r = await api<{ url: string }>('POST', '/api/me/agenda/feed');
-      if (!r.ok) { toast('Link maken lukte niet.', 5000, 'shake'); return }
+      if (!r.ok) { toast(uiText('firstday.noLink'), 5000, 'shake'); return }
       on = true; url = r.j.url; draw();
     };
-    if (el.dataset.af === 'copy') toast((await copy(url)) ? 'Gekopieerd.' : 'Kopiëren lukte niet; selecteer de link.');
-    if (el.dataset.af === 'new') { if (on && !url) arm(el, 'Oude link stopt. Zeker?', make); else make() }
-    if (el.dataset.af === 'revoke') arm(el, 'Echt intrekken?', async () => {
+    if (el.dataset.af === 'copy') toast((await copy(url)) ? uiText('firstday.copied') : uiText('firstday.copyFailed'));
+    if (el.dataset.af === 'new') { if (on && !url) arm(el, uiText('firstday.replace'), make); else make() }
+    if (el.dataset.af === 'revoke') arm(el, uiText('uiBand.echtIntrekken'), async () => {
       const r = await api('DELETE', '/api/me/agenda/feed');
-      if (r.ok) { on = false; url = ''; draw(); toast('Agenda-link ingetrokken.') } else toast('Intrekken lukte niet.');
+      if (r.ok) { on = false; url = ''; draw(); toast(uiText('firstday.removedLink')) } else toast(uiText('uiBand.intrekkenLukteNiet'));
     });
   };
 }
 
 // ---------- Ik → Account: link two accounts ----------
-export const linkHtml = () => `<p class="small" id="linkHead">Twee accounts die allebei van jou zijn (bijvoorbeeld omdat je met een ander apparaat bij een tweede band kwam)? Koppel ze: daarna log je één keer in en zie je al je bands. In een band waar je twee keer lid bent, worden de twee leden één. Alles van beide accounts blijft: je Muzikantkaart, opnames, berichten, gesprekken en instellingen.</p>
-  <div class="row"><button data-b="linkMake">${icon('key')} Koppelcode maken</button><button data-b="linkUse" data-tip="Een koppelcode, of de 12 woorden van het andere account">${icon('link')} Code invullen</button></div>
+export const linkHtml = () => `<p class="small" id="linkHead">${uiText('uiBand.tweeAccountsDieAllebeiVan')}</p>
+  <div class="row"><button data-b="linkMake">${icon('key')} ${uiText('uiBand.koppelcodeMaken')}</button><button data-b="linkUse" data-tip="${uiAttribute('uiBand.eenKoppelcodeOfDe12')}">${icon('link')} ${uiText('firstday.code')}</button></div>
   <div id="linkMsg" class="msgbox" role="status" hidden></div>`;
 
 export async function linkClick(a: string) {
   const msg = $('linkMsg');
   if (a === 'linkMake') {
     const r = await api<{ code: string }>('POST', '/api/account/link-code');
-    if (!r.ok) { toast('Koppelcode maken lukte niet.'); return }
+    if (!r.ok) { toast(uiText('uiBand.koppelcodeMakenLukteNiet')); return }
     msg.hidden = false;
-    msg.innerHTML = `<p>Vul deze code binnen 5 minuten in op een apparaat dat met je <b>andere</b> account is ingelogd (Ik → Instellingen → Account → Accounts koppelen). Dit account gaat daarin op.</p><p><code class="plate">${esc(r.j.code)}</code></p>`;
+    msg.innerHTML = `<p>${uiText('uiBand.vulDezeCodeBinnen5')} <b>${uiText('uiBand.andere')}</b> ${uiText('uiBand.accountIsIngelogdIkInstellingen')}</p><p><code class="plate">${esc(r.j.code)}</code></p>`;
     return;
   }
-  const v = await askDialog('Accounts koppelen', 'Koppelcode, of de 12 woorden van het andere account', { ic: 'link', ok: 'Koppelen',
-    note: 'Het andere account gaat op in dit account: zijn bands, persoonlijke collecties en apparaten komen hierbij.' });
+  const v = await askDialog(uiText('set.linkRow'), uiText('uiBand.koppelcodeOfDe12Woorden'), { ic: 'link', ok: uiText('invite.link'),
+    note: uiText('uiBand.hetAndereAccountGaatOp') });
   if (!v) return;
   const words = v.trim().split(/[\s-]+/).length >= 12;
   const r = await api<{ bands: MyBand[]; merged: number }>('POST', '/api/account/link', words ? { phrase: v } : { code: v });
-  if (!r.ok) { toast(r.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : r.status === 400 ? 'Dat is dit account zelf.' : 'Code onbekend of verlopen.', 6000, 'shake'); return }
+  if (!r.ok) { toast(r.status === 429 ? uiText('uiBand.teVeelPogingenWachtEen') : r.status === 400 ? uiText('uiBand.datIsDitAccountZelf') : uiText('uiBand.codeOnbekendOfVerlopen'), 6000, 'shake'); return }
   if (app.me) app.me.bands = r.j.bands;
   drawChip();
   msg.hidden = false;
-  msg.textContent = `Gekoppeld. Je bands: ${r.j.bands.map(b => b.name).join(', ')}.${r.j.merged ? ` ${r.j.merged} dubbel lid samengevoegd.` : ''}`;
+  msg.textContent = `${uiText('uiBand.gekoppeldJeBands')} ${r.j.bands.map(b => b.name).join(', ')}.${r.j.merged ? ` ${r.j.merged} dubbel lid samengevoegd.` : ''}`;
   mascot('nod');
 }
 
@@ -352,8 +353,8 @@ const RIGHTS = 'rightsSeen';
 /** Shows the rights notice once per account (kept in the account's settings). */
 async function rightsOnce(): Promise<boolean> {
   if ((account as any)[RIGHTS]) return true;
-  const ok = await modal({ title: 'Liedjes delen tussen bands', icon: 'warn', ok: 'Begrepen',
-    note: 'Een kopie gaat met tekst en akkoorden naar de andere band. Akkoord weet niet van wie een liedje is: <b>je bent zelf verantwoordelijk voor de rechten</b> op wat je deelt.' }) === true;
+  const ok = await modal({ title: uiText('uiBand.liedjesDelenTussenBands'), icon: 'warn', ok: 'Begrepen',
+    note: `${uiText('uiBand.eenKopieGaatMetTekst')} <b>${uiText('uiBand.jeBentZelfVerantwoordelijkVoor')}</b> ${uiText('uiBand.opWatJeDeelt')}` }) === true;
   if (ok) setSetting(RIGHTS as any, true as any);
   return ok;
 }
@@ -361,23 +362,23 @@ export { rightsOnce };
 
 /** Menu items "Kopie naar <band>" for a band song. */
 export function copyItems(songId: number): CtxItem[] {
-  return copyTargets().map(b => ({ label: `Kopie naar ${b.name}`, icon: 'copy', hint: 'Een eigen kopie met eigen geschiedenis', run: () => copySong(songId, b) }));
+  return copyTargets().map(b => ({ label: `${uiText('uiBand.kopieNaar')} ${b.name}`, icon: 'copy', hint: uiText('uiBand.eenEigenKopieMetEigen'), run: () => copySong(songId, b) }));
 }
 /** "Kopie naar ▸ <band>" for a song's context menu (a submenu), or nothing with one band. */
 export function copyMenu(songId: number): CtxItem[] {
   const o = copyTargets();
-  return o.length ? [{ label: 'Kopie naar', icon: 'copy', sub: [{ label: 'Een eigen kopie voor' }, ...o.map(b => ({ label: b.name, lead: mark(b, 20), run: () => copySong(songId, b) }))] }] : [];
+  return o.length ? [{ label: uiText('uiBand.kopieNaar'), icon: 'copy', sub: [{ label: uiText('uiBand.eenEigenKopieVoor') }, ...o.map(b => ({ label: b.name, lead: mark(b, 20), run: () => copySong(songId, b) }))] }] : [];
 }
 async function copySong(id: number, to: MyBand) {
   if (!(await rightsOnce())) return;
   const r = await api<{ song: { id: number }; slug: string }>('POST', `/api/songs/${id}/copy`, { to: to.slug });
-  if (!r.ok) { toast('Kopiëren lukte niet.', 5000, 'shake'); return }
-  toast(`Gekopieerd naar ${to.name}.`, 5000, 'nod');
+  if (!r.ok) { toast(uiText('uiBand.kopierenLukteNiet'), 5000, 'shake'); return }
+  toast(`${uiText('uiBand.gekopieerdNaar')} ${to.name}.`, 5000, 'nod');
 }
 
 /** "Gekopieerd uit X, 3 dec 2026" (at: unix seconds; display only, never a link to the original). */
 export function originLine(origin?: string, at?: number) {
   if (!origin) return '';
   const d = at ? ', ' + new Date(at * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  return `<div class="origin">${icon('copy')} Gekopieerd uit ${esc(origin)}${d}</div>`;
+  return `<div class="origin">${icon('copy')} ${uiText('uiBand.gekopieerdUit')} ${esc(origin)}${d}</div>`;
 }

@@ -1,3 +1,4 @@
+import { localizeLabel, t as uiText, uiAttribute } from './i18n.ts';
 // Popovers of the conversation: the emoji picker (search in Dutch and
 // English, categories, recently used) and the "Delen…" picker (search over
 // the band's songs, setlists, upcoming events and recordings, shown with
@@ -63,7 +64,8 @@ function arrows(e: KeyboardEvent, items: HTMLElement[], cols: number): boolean {
   return true;
 }
 
-const dismiss = `<button type="button" class="cvpopclose" aria-label="Sluiten">${icon('x')}</button>`;
+let dismiss: string;
+localizeLabel(() => { dismiss = `<button type="button" class="cvpopclose" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button>` });
 
 /** The emoji picker. pick gets the emoji; it closes unless keepOpen. */
 export function emojiPicker(anchor: HTMLElement, pick: (e: string) => void, title = 'Emoji kiezen') {
@@ -73,17 +75,17 @@ export function emojiPicker(anchor: HTMLElement, pick: (e: string) => void, titl
     const e = typeof x === 'string' ? x : x.e, code = typeof x === 'string' ? emojis().find(y => y.e === x)?.code ?? '' : x.code;
     return `<button type="button" class="em" data-emoji="${esc(e)}" data-code="${esc(code)}" aria-label="${esc(code.replace(/_/g, ' ') || e)}">${e}</button>`;
   };
-  el.innerHTML = `<div class="cvpopline"><input type="search" class="emq" placeholder="Zoek emoji…" aria-label="Zoek emoji" autocomplete="off">${dismiss}</div>
-    <div class="emtabs" role="tablist" aria-label="Groepen">${[['recent', 'Recent'], ...cats.map(c => [c.id, c.label])].map(([id, l]) =>
+  el.innerHTML = `<div class="cvpopline"><input type="search" class="emq" placeholder="${uiAttribute('uiOverleg.zoekEmoji2')}" aria-label="${uiAttribute('uiOverleg.zoekEmoji')}" autocomplete="off">${dismiss}</div>
+    <div class="emtabs" role="tablist" aria-label="${uiAttribute('uiOverleg.groepen')}">${[['recent', 'Recent'], ...cats.map(c => [c.id, c.label])].map(([id, l]) =>
       `<button type="button" role="tab" data-cat="${id}" aria-label="${esc(l)}" data-tip="${esc(l)}">${id === 'recent' ? icon('repeat') : emojis().find(x => x.cat === id)?.e ?? ''}</button>`).join('')}</div>
     <div class="emgrid" tabindex="-1"></div>
     <div class="emname small" aria-live="polite">&nbsp;</div>`;
   const grid = el.querySelector<HTMLElement>('.emgrid')!, q = el.querySelector<HTMLInputElement>('.emq')!, name = el.querySelector<HTMLElement>('.emname')!;
   const draw = () => {
     const v = q.value.trim();
-    if (v) { const r = searchEmoji(v, 120); grid.innerHTML = r.length ? `<div class="emset">${r.map(btn).join('')}</div>` : '<p class="small">Geen emoji gevonden.</p>'; return }
+    if (v) { const r = searchEmoji(v, 120); grid.innerHTML = r.length ? `<div class="emset">${r.map(btn).join('')}</div>` : `<p class="small">${uiText('uiOverleg.geenEmojiGevonden')}</p>`; return }
     const rec = recent();
-    grid.innerHTML = `<h5 id="em-recent">Recent gebruikt</h5><div class="emset">${(rec.length ? rec : QUICK).map(btn).join('')}</div>`
+    grid.innerHTML = `<h5 id="em-recent">${uiText('uiOverleg.recentGebruikt')}</h5><div class="emset">${(rec.length ? rec : QUICK).map(btn).join('')}</div>`
       + cats.map(c => `<h5 id="em-${c.id}">${esc(c.label)}</h5><div class="emset">${emojis().filter(x => x.cat === c.id).map(btn).join('')}</div>`).join('');
   };
   draw();
@@ -129,18 +131,18 @@ async function pleinOptions(): Promise<Opt[]> {
   const out: Opt[] = [];
   const add = (ref: CardRef, card: Card, label: string, off?: string) => out.push({ ref, card, label, off, search: [label, ...cardFacts(card)].join(' ').toLowerCase() });
   const why = (id: number, publicGig: boolean) => may('beheer')
-    ? `${publicGig ? '' : 'Alleen openbare optredens kunnen in een plein. '}<a href="/scene/${id}?aankondigen=1" data-openbaar>${icon('globe')} ${publicGig ? 'Laten weten' : 'Openbaar maken'}</a>`
-    : 'Een lid kan een openbaar optreden delen via Laten weten in de agenda.';
+    ? `${publicGig ? '' : `${uiText('uiOverleg.alleenOpenbareOptredensKunnenIn')} `}<a href="/scene/${id}?aankondigen=1" data-openbaar>${icon('globe')} ${publicGig ? uiText('firstday.notify') : uiText('uiBand.openbaarMaken2')}</a>`
+    : uiText('uiOverleg.eenLidKanEenOpenbaar');
   for (const x of g.ok ? g.j : [])
-    add({ kind: 'event', id: x.id, promo: true }, { kind: 'event', event_kind: 'optreden', day: x.day, start: x.start, part: x.part }, `Optreden ${shortDay(x.day)} (promo)`, why(x.id, x.openbaar));
+    add({ kind: 'event', id: x.id, promo: true }, { kind: 'event', event_kind: 'optreden', day: x.day, start: x.start, part: x.part }, `${uiText('firstsub.gig')} ${shortDay(x.day)} (promo)`, why(x.id, x.openbaar));
   for (const x of h.ok ? h.j : []) {
-    const t = x.subtitle ? `${x.title} · ${x.subtitle}` : x.title || 'Take';
+    const t = x.subtitle ? `${x.title} · ${x.subtitle}` : x.title || uiText('context.take');
     add({ kind: 'recording', id: x.id }, { kind: 'recording', title: t, day: x.day, duration: x.duration, take: true }, t);
     add({ kind: 'recording', id: x.id, promo: true }, { kind: 'recording', title: t, day: x.day, duration: x.duration, take: true }, `${t} (promo)`);
   }
   // Songs last: a band's few gigs and hub takes (and why a gig is off) stay in the first rows of
   // Alles, never pushed past the list's 80 by a long song library.
-  for (const x of s.ok ? s.j : []) if (!x.archived_at) add({ kind: 'song', id: x.id }, { kind: 'song', title: x.title || 'Naamloos', artist: x.artist, key: x.key }, x.title || 'Naamloos');
+  for (const x of s.ok ? s.j : []) if (!x.archived_at) add({ kind: 'song', id: x.id }, { kind: 'song', title: x.title || uiText('firstday.untitled'), artist: x.artist, key: x.key }, x.title || uiText('firstday.untitled'));
   return out;
 }
 
@@ -154,39 +156,39 @@ async function shareOptions(space: boolean): Promise<Opt[]> {
     api<{ events: any[] }>('GET', `/api/planner?from=${from}&to=${to}`, undefined, true), api<any[]>('GET', '/api/recordings', undefined, true)]);
   const out: Opt[] = [];
   const add = (ref: CardRef, card: Card, pills = '') => {
-    const label = card.kind === 'event' ? `${EVENT_KIND[card.event_kind ?? ''] ?? 'Afspraak'} ${card.day ? shortDay(card.day) : ''}` : card.title || KIND_LABEL[card.kind];
+    const label = card.kind === 'event' ? `${EVENT_KIND[card.event_kind ?? ''] ?? uiText('firstday.event')} ${card.day ? shortDay(card.day) : ''}` : card.title || KIND_LABEL[card.kind];
     out.push({ ref, card, label, pills, search: [label, ...cardFacts(card)].join(' ').toLowerCase() });
   };
   const songTitle = (id: number) => (s.ok ? s.j : []).find((x: any) => x.id === id)?.title ?? '';
-  for (const x of s.ok ? s.j : []) add({ kind: 'song', id: x.id }, { kind: 'song', title: x.title || 'Naamloos', artist: x.artist, key: x.key, status: x.status });
-  for (const x of l.ok ? l.j : []) add({ kind: 'setlist', id: x.id }, { kind: 'setlist', title: x.name || 'Setlijst', songs: (x.items ?? x.body?.items ?? []).filter((i: any) => i.song).length || x.songs });
+  for (const x of s.ok ? s.j : []) add({ kind: 'song', id: x.id }, { kind: 'song', title: x.title || uiText('firstday.untitled'), artist: x.artist, key: x.key, status: x.status });
+  for (const x of l.ok ? l.j : []) add({ kind: 'setlist', id: x.id }, { kind: 'setlist', title: x.name || uiText('agenda.setlist'), songs: (x.items ?? x.body?.items ?? []).filter((i: any) => i.song).length || x.songs });
   for (const x of (p.ok ? p.j.events ?? [] : []).sort((a: any, b: any) => a.day.localeCompare(b.day)))
     add({ kind: 'event', id: x.id }, { kind: 'event', event_kind: x.kind, day: x.day, start: x.start, part: x.part, place: x.place });
   for (const x of rc.ok ? rc.j : []) {
     if (x.state === 'uploading' || x.visibility !== 'band' || (space && !x.take)) continue;
     // A take by its song (live) and subtitle, with its context pills (takename.ts, takepills.ts).
-    const n = x.take && x.chapters?.[0] ? takeName(x.chapters[0], id => songTitle(id) || (id === x.song ? x.song_title : ''), x.name || 'Opname') : { title: x.name || 'Opname', subtitle: '' };
+    const n = x.take && x.chapters?.[0] ? takeName(x.chapters[0], id => songTitle(id) || (id === x.song ? x.song_title : ''), x.name || uiText('firstcard.recording')) : { title: x.name || uiText('firstcard.recording'), subtitle: '' };
     add({ kind: 'recording', id: x.id }, { kind: 'recording', title: takeLine(n), day: x.day, duration: x.duration, take: !!x.take }, takePills({ ...x, song: x.take ? x.chapters?.[0]?.song : undefined, song_title: x.take ? n.title : undefined }, ['uploader']));
-    if (!x.take) for (const ch of x.chapters ?? []) add({ kind: 'recording', id: x.id, chapter: ch.id }, { kind: 'recording', title: `${x.name || 'Opname'}: ${takeLine(takeName(ch, songTitle, clock(ch.start)))}`, day: x.day, chapter: ch });
+    if (!x.take) for (const ch of x.chapters ?? []) add({ kind: 'recording', id: x.id, chapter: ch.id }, { kind: 'recording', title: `${x.name || uiText('firstcard.recording')}: ${takeLine(takeName(ch, songTitle, clock(ch.start)))}`, day: x.day, chapter: ch });
   }
   return out;
 }
 
 /** "Delen…": pick a song, setlist, event or recording to share as a card. */
 export async function sharePicker(anchor: HTMLElement, pick: (ref: CardRef, label: string) => void, mode: boolean | 'plein' = false) {
-  const { el, close, place } = panel(anchor, 'cvshare', 'Delen in dit gesprek');
-  el.innerHTML = `<div class="cvpopline"><span>Laden…</span>${dismiss}</div>`;
+  const { el, close, place } = panel(anchor, 'cvshare', uiText('uiOverleg.delenInDitGesprek'));
+  el.innerHTML = `<div class="cvpopline"><span>${uiText('firstguide.loading')}</span>${dismiss}</div>`;
   place();
   const plein = mode === 'plein', space = mode === true;
   const opts = plein ? await pleinOptions() : await shareOptions(space);
   if (!el.isConnected) return;
   let filter: Filter = '';
-  const tabs: [Filter, string][] = plein ? [['', 'Alles'], ['song', 'Liedjes'], ['event', 'Optredens'], ['recording', 'Takes in de hub']]
-    : [['', 'Alles'], ['song', 'Liedjes'], ['setlist', 'Setlijsten'], ['event', 'Afspraken'], ['recording', 'Opnames']];
-  el.innerHTML = `<div class="shhead"><div class="cvpopline"><b>Delen</b>${dismiss}</div><span class="small">${plein ? 'Iedereen in dit plein ziet alleen wat de kaart toont: een liedje als scat (zonder tekst), een optreden als promo (één per week), alleen takes die je band in de hub zette.' : space ? 'De andere band ziet alleen wat de kaart toont: een liedje zonder tekst, van opnames alleen gepubliceerde takes.' : 'Als kaart in dit gesprek: iedereen ziet de actuele gegevens.'}</span></div>
-    <input type="search" placeholder="Zoeken…" aria-label="Zoek iets om te delen" autocomplete="off">
-    <div class="seg shtabs" role="tablist" aria-label="Soort">${tabs.map(([k, l]) => `<button type="button" role="tab" data-f="${k}" aria-selected="${k === filter}" class="${k === filter ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <div class="plist shlist" role="listbox" aria-label="Resultaten"></div>`;
+  const tabs: [Filter, string][] = plein ? [['', uiText('talk.all')], ['song', uiText('rail.liedjes')], ['event', uiText('firstday.gigs')], ['recording', 'Takes in de hub']]
+    : [['', uiText('talk.all')], ['song', uiText('rail.liedjes')], ['setlist', uiText('rail.setlijsten')], ['event', uiText('search.events')], ['recording', uiText('rail.opnames')]];
+  el.innerHTML = `<div class="shhead"><div class="cvpopline"><b>${uiText('setlist.share')}</b>${dismiss}</div><span class="small">${plein ? uiText('uiOverleg.iedereenInDitPleinZiet') : space ? uiText('uiOverleg.deAndereBandZietAlleen') : uiText('uiOverleg.alsKaartInDitGesprek')}</span></div>
+    <input type="search" placeholder="${uiAttribute('uiLiedjes.zoeken')}" aria-label="${uiAttribute('uiOverleg.zoekIetsOmTeDelen')}" autocomplete="off">
+    <div class="seg shtabs" role="tablist" aria-label="${uiAttribute('firstday.type')}">${tabs.map(([k, l]) => `<button type="button" role="tab" data-f="${k}" aria-selected="${k === filter}" class="${k === filter ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="plist shlist" role="listbox" aria-label="${uiAttribute('search.results')}"></div>`;
   const inp = el.querySelector('input')!, list = el.querySelector<HTMLElement>('.shlist')!;
   const draw = () => {
     const q = inp.value.trim().toLowerCase();
@@ -195,7 +197,7 @@ export async function sharePicker(anchor: HTMLElement, pick: (ref: CardRef, labe
       <span class="cvci">${icon(KIND_ICON[o.ref.kind])}</span><span class="grow"><b>${esc(o.label)}</b><span class="small">${esc([KIND_LABEL[o.ref.kind], ...cardFacts(o.card)].join(' · '))}</span><span class="small shwhy">${o.off}</span></span></div>`
       : `<button type="button" role="option" class="shopt" data-i="${opts.indexOf(o)}" aria-selected="${i === 0}">
       <span class="cvci">${icon(KIND_ICON[o.ref.kind])}</span><span class="grow"><b>${esc(o.label)}</b><span class="small">${esc([KIND_LABEL[o.ref.kind], ...cardFacts(o.card)].join(' · '))}</span>${o.pills ?? ''}</span></button>`).join('')
-      || `<p class="small">${opts.length ? 'Niets gevonden.' : 'Nog niets om te delen: maak eerst een liedje, setlijst, afspraak of opname.'}</p>`;
+      || `<p class="small">${opts.length ? uiText('songs.nothingFound') : uiText('uiOverleg.nogNietsOmTeDelen')}</p>`;
     el.querySelectorAll<HTMLElement>('.shtabs button').forEach(b => { const on = b.dataset.f === filter; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)) });
   };
   draw();

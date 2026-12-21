@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Wie betaalde wat (wbw.ts): the split preview, the same sums as the server
 // (internal/pot ByWeights, store.WbwSplit) so the euros shown live are the
 // euros saved. Pure; amounts are euro cents.
@@ -46,5 +47,5 @@ export function exactLeft(total: number, amounts: number[]): number {
 /** A balance with one person, from the viewer's side. */
 export function owesText(cents: number): string {
   if (cents === 0) return 'quitte';
-  return cents > 0 ? 'is jou schuldig' : 'jij bent schuldig';
+  return cents > 0 ? 'is jou schuldig' : uiText('uiBand.jijBentSchuldig');
 }

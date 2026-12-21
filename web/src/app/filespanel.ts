@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // "Bestanden": what Akkoord made from one recording or photo or video, where
 // it is kept (in plain words, never a machine name), how big it is, and for
 // the uploader and helpers: make a derived file again or clean up the
@@ -9,28 +10,28 @@ import { icon } from './icons.ts';
 export interface FileRow { kind:string; count?:number; bytes:number; where:'server'|'server+storage'|'storage'; verified?:boolean; action?:'regenerate'|'clean'; expires?:number; busy?:boolean }
 interface Files { files:FileRow[]; total:number }
 
-const names:Record<string,string> = {
+const names:Record<string,string> = uiTable(() => ({
   original:'Origineel', proxy:'Luisterkopie', rlow:'Zuinige luisterkopie', peaks:'Golfvorm', short:'Ingekorte versie', chapter:'Hoofdstuk-downloads',
-  parts:'Sporen', takes:'Gepubliceerde takes', display:'Weergave', thumb:'Miniatuur', poster:'Poster', stream:'Videokopie', low:'Zuinige videokopie',
-};
+  parts:uiText('uiOverleg.sporen'), takes:'Gepubliceerde takes', display:uiText('agenda.view'), thumb:'Miniatuur', poster:'Poster', stream:'Videokopie', low:'Zuinige videokopie',
+}));
 // What each file is for, as a tooltip.
-const tips:Record<string,string> = {
-  original:'Het bestand zoals het is geüpload. Dit blijft altijd bewaard; hier verandert niets aan.',
-  rlow:'Kleinere kopie voor onderweg (Opus, 48 kbit/s).', proxy:'Een lichte, gelijkmatig luide kopie om snel te beluisteren.',
-  peaks:'De golfvorm boven de opname, in drie zoomniveaus.',
-  short:'De versie zonder stiltes en gepraat, waar de band naar luistert.',
-  chapter:'Losse nummers die iemand downloadde. Ze worden na een dag vanzelf opgeruimd en opnieuw gemaakt als iemand ze weer downloadt.',
-  parts:'Zang, drums, bas en de rest, los van elkaar.',
-  takes:'Nummers uit deze opname die als eigen opname zijn gepubliceerd.',
-  display:'Een kleinere versie om in het album te bekijken.',
-  thumb:'Het kleine plaatje in het overzicht.',
-  poster:'Het stilstaande beeld voordat een video speelt.',
-  stream:'Een kopie die op elke telefoon en browser afspeelt.',
-  low:'Een kleinere kopie voor trage verbindingen, tot 480p.',
-};
-const places:Record<FileRow['where'],string> = {
-  server:'Op deze server', 'server+storage':'Op deze server en in de opslag', storage:'In de opslag',
-};
+const tips:Record<string,string> = uiTable(() => ({
+  original:uiText('uiOverleg.hetBestandZoalsHetIs'),
+  rlow:uiText('uiOverleg.kleinereKopieVoorOnderwegOpus'), proxy:uiText('uiOverleg.eenLichteGelijkmatigLuideKopie'),
+  peaks:uiText('uiOverleg.deGolfvormBovenDeOpname'),
+  short:uiText('uiOverleg.deVersieZonderStiltesEn'),
+  chapter:uiText('uiOverleg.losseNummersDieIemandDownloadde'),
+  parts:uiText('uiOverleg.zangDrumsBasEnDe'),
+  takes:uiText('uiOverleg.nummersUitDezeOpnameDie'),
+  display:uiText('uiOverleg.eenKleinereVersieOmIn'),
+  thumb:uiText('uiOverleg.hetKleinePlaatjeInHet'),
+  poster:uiText('uiOverleg.hetStilstaandeBeeldVoordatEen'),
+  stream:uiText('uiOverleg.eenKopieDieOpElke'),
+  low:uiText('uiOverleg.eenKleinereKopieVoorTrage'),
+}));
+const places:Record<FileRow['where'],string> = uiTable(() => ({
+  server:uiText('uiOverleg.opDezeServer'), 'server+storage':uiText('uiOverleg.opDezeServerEnIn'), storage:uiText('uiOverleg.inDeOpslag'),
+}));
 
 /** Sizes down to kilobytes: waveforms are small. */
 export function fileBytes(n:number) {
@@ -48,16 +49,16 @@ export function filesHtml(base:string) {
     for (const d of document.querySelectorAll<HTMLDetailsElement>('details.rfiles[open]')) if (d.dataset.files === base && !d.dataset.loaded) void load(d);
   });
   return `<details class="rfiles" data-files="${esc(base)}"${opened.has(base) ? ' open' : ''}>
-    <summary>${icon('archive')} Bestanden</summary><div class="rfiles-b" aria-live="polite">${opened.has(base) ? 'Laden…' : ''}</div></details>`;
+    <summary>${icon('archive')} ${uiText('uiOverleg.bestanden')}</summary><div class="rfiles-b" aria-live="polite">${opened.has(base) ? uiText('firstguide.loading') : ''}</div></details>`;
 }
 
 function rowHtml(f:FileRow) {
   const name = names[f.kind] || f.kind;
   const label = f.count && f.kind !== 'peaks' ? `${name} (${f.count})` : name;
   const where = places[f.where] + (f.verified ? ' · kopie gecontroleerd' : '');
-  const note = f.busy ? 'Wordt nu gemaakt…' : f.kind === 'chapter' ? 'Gaat na een dag vanzelf weg' : '';
-  const act = f.busy ? '' : f.action === 'regenerate' ? `<button type="button" class="sm" data-files-act="remake" data-kind="${esc(f.kind)}" data-tip="Maakt dit bestand opnieuw uit het origineel. Het huidige blijft werken tot het nieuwe klaar is.">Opnieuw maken</button>`
-    : f.action === 'clean' ? `<button type="button" class="sm" data-files-act="clean" data-kind="${esc(f.kind)}" data-tip="Ruimt deze downloads nu op. Ze worden opnieuw gemaakt als iemand ze downloadt.">Nu opruimen</button>` : '';
+  const note = f.busy ? uiText('uiOverleg.wordtNuGemaakt') : f.kind === 'chapter' ? uiText('uiOverleg.gaatNaEenDagVanzelf') : '';
+  const act = f.busy ? '' : f.action === 'regenerate' ? `<button type="button" class="sm" data-files-act="remake" data-kind="${esc(f.kind)}" data-tip="${uiAttribute('uiOverleg.maaktDitBestandOpnieuwUit')}">${uiText('uiOverleg.opnieuwMaken')}</button>`
+    : f.action === 'clean' ? `<button type="button" class="sm" data-files-act="clean" data-kind="${esc(f.kind)}" data-tip="${uiAttribute('uiOverleg.ruimtDezeDownloadsNuOp')}">${uiText('uiOverleg.nuOpruimen')}</button>` : '';
   return `<li data-file="${esc(f.kind)}"><span class="rfiles-n" data-tip="${esc(tips[f.kind] || '')}">${esc(label)}</span><span class="rfiles-s">${esc(fileBytes(f.bytes))}</span>
     <span class="rfiles-w small">${esc(where)}${note ? ` · ${esc(note)}` : ''}</span>${act}</li>`;
 }
@@ -67,10 +68,10 @@ async function load(d:HTMLDetailsElement) {
   d.dataset.loaded = '1';
   const r = await api<Files>('GET', base + '/files', undefined, true);
   if (!d.isConnected) return;
-  if (!r.ok) { body.textContent = r.status === 403 ? 'Alleen de uploader en wie meehelpt zien de bestanden.' : 'Laden lukte niet.'; return }
+  if (!r.ok) { body.textContent = r.status === 403 ? uiText('uiOverleg.alleenDeUploaderEnWie') : uiText('firstday.load'); return }
   d.querySelector('summary')!.innerHTML = `${icon('archive')} Bestanden · ${esc(fileBytes(r.j.total))}`;
   body.innerHTML = `<ul>${r.j.files.map(rowHtml).join('')}</ul>
-    <p class="small">Afgeleide bestanden maakt Akkoord uit het origineel. Opnieuw maken of opruimen verandert niets aan het origineel.</p>`;
+    <p class="small">${uiText('uiOverleg.afgeleideBestandenMaaktAkkoordUit')}</p>`;
 }
 
 async function act(d:HTMLDetailsElement, b:HTMLButtonElement) {
@@ -78,8 +79,8 @@ async function act(d:HTMLDetailsElement, b:HTMLButtonElement) {
   b.disabled = true;
   const remake = b.dataset.filesAct === 'remake';
   const r = await api<any>(remake ? 'POST' : 'DELETE', `${base}/files/${encodeURIComponent(kind)}`, undefined, true);
-  if (r.ok) toast(remake ? 'Wordt opnieuw gemaakt. Het huidige bestand blijft werken tot het nieuwe klaar is.' : 'Opgeruimd.', 4000, 'nod');
-  else toast(r.status === 429 ? 'Dat deed je net al. Probeer het over een paar minuten nog eens.' : r.status === 503 ? 'Deze server kan dit bestand nu niet maken.' : 'Dat lukte niet.', 5000);
+  if (r.ok) toast(remake ? uiText('uiOverleg.wordtOpnieuwGemaaktHetHuidige') : 'Opgeruimd.', 4000, 'nod');
+  else toast(r.status === 429 ? uiText('uiOverleg.datDeedJeNetAl') : r.status === 503 ? uiText('uiOverleg.dezeServerKanDitBestand') : uiText('firstsub.failed'), 5000);
   await load(d);
 }
 

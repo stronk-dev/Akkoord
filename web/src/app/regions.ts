@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // The Dutch city regions (DESIGN §6.6) for band pages, the Muzikantkaart,
 // pleinen and scene events. The one list lives on the server
 // (internal/server/regions.go) and comes from GET /api/regions: the app keeps
@@ -29,7 +30,7 @@ export function regionName(id: string): string {
 
 /** <option>s for a region select, with an empty first choice. A stored value
  *  that is not on the list (older free text) stays selectable as itself. */
-export function regionOptions(selected: string, empty = 'Geen regio'): string {
+export function regionOptions(selected: string, empty = uiText('firstcard.noRegion')): string {
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   const old = selected && !list.some(r => r.id === selected) ? `<option value="${esc(selected)}" selected>${esc(selected)}</option>` : '';
   return `<option value="">${esc(empty)}</option>${old}` + list.map(({ id, name }) => `<option value="${id}"${id === selected ? ' selected' : ''}>${esc(name)}</option>`).join('');

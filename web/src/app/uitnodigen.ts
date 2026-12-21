@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Musicians invite musicians (DESIGN §6.4, internal/server/accountinvites.go).
 //
 // Ik → Uitnodigen (/ik/uitnodigen): "Ken je een muzikant die er nog niet
@@ -62,36 +63,36 @@ let made: { url: string; note: string } | null = null; // the link just made: it
 export async function showInvites(el: HTMLElement) {
   style();
   const r = await api<{ invites: Mine; server_paused?: boolean; message?: string }>('GET', '/api/me/uitnodigingen');
-  if (!r.ok) { el.innerHTML = `<p class="small">Uitnodigen lukt nu niet.</p>`; return }
+  if (!r.ok) { el.innerHTML = `<p class="small">${uiText('uiBand.uitnodigenLuktNuNiet')}</p>`; return }
   const m = r.j.invites, used = m.quota - m.free;
   const slots = m.quota > 12 ? '' : Array.from({ length: m.quota }, (_, i) => `<span class="ivslot${i < used ? ' used' : ''}"></span>`).join('');
   // Why you cannot invite now, in the order you could act on it.
-  const why = m.no_home ? 'Uitnodigen kan zodra je bent toegelaten.'
-    : m.probation ? `Uitnodigen kan vanaf ${dayLong(m.probation)}. Je proeftijd duurt 14 dagen.`
-    : m.paused ? 'Je uitnodigingen staan stil tot de beheerder ze hervat.'
-    : m.frozen ? 'Je berichten in gedeelde plekken zijn bevroren; uitnodigen kan dan ook niet.'
-    : r.j.server_paused ? 'Nieuwe uitnodigingen maken staat op deze server even stil.' + (r.j.message ? ` Bericht van de beheerder: “${esc(r.j.message)}”` : '')
-    : m.quota === 0 ? 'Op deze server kun je (nog) geen muzikanten uitnodigen.' : '';
+  const why = m.no_home ? uiText('uiBand.uitnodigenKanZodraJeBent')
+    : m.probation ? `${uiText('uiBand.uitnodigenKanVanaf')} ${dayLong(m.probation)}${uiText('uiBand.jeProeftijdDuurt14Dagen')}`
+    : m.paused ? uiText('uiBand.jeUitnodigingenStaanStilTot')
+    : m.frozen ? uiText('uiBand.jeBerichtenInGedeeldePlekken')
+    : r.j.server_paused ? uiText('uiBand.nieuweUitnodigingenMakenStaatOp') + (r.j.message ? ` ${uiText('uiBand.berichtVanDeBeheerder')}${esc(r.j.message)}”` : '')
+    : m.quota === 0 ? uiText('uiBand.opDezeServerKunJe') : '';
   const can = !why && m.free > 0;
-  el.innerHTML = `<h2>${icon('users')} Uitnodigen</h2>
-    <p>Ken je een muzikant die er nog niet is? Nodig hem of haar uit. Het geeft geen toegang tot je band.</p>
+  el.innerHTML = `<h2>${icon('users')} ${uiText('ik.tabInvite')}</h2>
+    <p>${uiText('uiBand.kenJeEenMuzikantDie')}</p>
     ${made ? `<div class="accountBox ivmade" id="ivMade"><b>${icon('check')} Uitnodiging gemaakt${made.note ? ' · ' + esc(made.note) : ''}</b>
-      <input readonly aria-label="Uitnodigingslink" value="${esc(made.url)}">
-      <span class="small">Eén keer te gebruiken, 14 dagen geldig. Je ziet de link alleen nu: kwijt? Trek hem in en maak een nieuwe.</span>
-      <div class="row">${'share' in navigator ? `<button class="pri" data-iv="share">${icon('share')} Delen</button>` : ''}<button data-iv="copy"${'share' in navigator ? '' : ' class="pri"'}>${icon('copy')} Kopiëren</button></div></div>` : ''}
-    <div class="accountBox"><b>Je open uitnodigingen</b>
-      <span class="ivslots" aria-label="${used} van ${m.quota} in gebruik">${slots} <span class="small">${m.free} van ${m.quota} vrij</span></span>
+      <input readonly aria-label="${uiAttribute('gigsub.link')}" value="${esc(made.url)}">
+      <span class="small">${uiText('uiBand.eenKeerTeGebruiken14')}</span>
+      <div class="row">${'share' in navigator ? `<button class="pri" data-iv="share">${icon('share')} ${uiText('setlist.share')}</button>` : ''}<button data-iv="copy"${'share' in navigator ? '' : ' class="pri"'}>${icon('copy')} ${uiText('gigsub.copy')}</button></div></div>` : ''}
+    <div class="accountBox"><b>${uiText('uiBand.jeOpenUitnodigingen')}</b>
+      <span class="ivslots" aria-label="${used} ${uiText('uiBand.van')} ${m.quota} in gebruik">${slots} <span class="small">${m.free} ${uiText('uiBand.van')} ${m.quota} vrij</span></span>
       ${why ? `<p class="ivnote" data-iv="why">${why}</p>`
-        : can ? `<form class="ivnew" id="ivNew"><label class="field" style="flex:1 1 220px"><span>Notitie voor jezelf (optioneel)</span><input id="ivNote" maxlength="60" placeholder="voor Femke, gitaar" autocomplete="off"></label>
-          <button class="pri">${icon('plus')} Uitnodiging maken</button></form>`
-        : `<p class="small" data-iv="full">Alle uitnodigingen zijn in gebruik. Een gebruikte komt terug zodra die muzikant zijn proeftijd voorbij is; een open link kun je intrekken.</p>`}
-      <div id="ivOpen">${m.open.map(o => `<div class="ivrow" data-ref="${esc(o.ref)}"><span><b>${esc(o.note || 'Uitnodiging')}</b><br><span class="small">Gemaakt ${day(o.created)} · geldig tot ${day(o.expires)}</span></span>
-        <button class="sm" data-iv="revoke" data-ref="${esc(o.ref)}">${icon('x')} Intrekken</button></div>`).join('')}</div></div>
-    <div class="accountBox"><b>Wie jij uitnodigde</b>
-      ${m.invitees.length ? m.invitees.map(v => `<div class="ivrow"><span><b>${esc(v.name || 'Muzikant')}</b></span><span class="small">${v.gone ? 'account verwijderd' : v.probation ? `nog in proeftijd (tot ${day(v.probation)})` : `binnen sinds ${day(v.since)}`}</span></div>`).join('')
-        : '<span class="small">Nog niemand.</span>'}
-      <span class="small">Alleen jij ziet dit.</span></div>
-    ${m.invited_by ? `<p class="small" data-iv="by">${icon('user')} Jij bent binnengekomen via <b>${esc(m.invited_by)}</b>.</p>` : ''}`;
+        : can ? `<form class="ivnew" id="ivNew"><label class="field" style="flex:1 1 220px"><span>${uiText('uiBand.notitieVoorJezelfOptioneel')}</span><input id="ivNote" maxlength="60" placeholder="${uiAttribute('uiBand.voorFemkeGitaar')}" autocomplete="off"></label>
+          <button class="pri">${icon('plus')} ${uiText('uiBand.uitnodigingMaken')}</button></form>`
+        : `<p class="small" data-iv="full">${uiText('uiBand.alleUitnodigingenZijnInGebruik')}</p>`}
+      <div id="ivOpen">${m.open.map(o => `<div class="ivrow" data-ref="${esc(o.ref)}"><span><b>${esc(o.note || uiText('uiBand.uitnodiging'))}</b><br><span class="small">${uiText('set.phraseOn')} ${day(o.created)} · geldig tot ${day(o.expires)}</span></span>
+        <button class="sm" data-iv="revoke" data-ref="${esc(o.ref)}">${icon('x')} ${uiText('firstchannel.withdraw')}</button></div>`).join('')}</div></div>
+    <div class="accountBox"><b>${uiText('uiBand.wieJijUitnodigde')}</b>
+      ${m.invitees.length ? m.invitees.map(v => `<div class="ivrow"><span><b>${esc(v.name || uiText('firstcard.musician'))}</b></span><span class="small">${v.gone ? 'account verwijderd' : v.probation ? `${uiText('uiBand.nogInProeftijdTot')} ${day(v.probation)})` : `${uiText('uiBand.binnenSinds')} ${day(v.since)}`}</span></div>`).join('')
+        : `<span class="small">${uiText('uiScene.nogNiemand')}</span>`}
+      <span class="small">${uiText('uiBand.alleenJijZietDit')}</span></div>
+    ${m.invited_by ? `<p class="small" data-iv="by">${icon('user')} ${uiText('uiBand.jijBentBinnengekomenVia')} <b>${esc(m.invited_by)}</b>.</p>` : ''}`;
   el.querySelector<HTMLFormElement>('#ivNew')?.addEventListener('submit', async e => {
     e.preventDefault();
     const f = e.currentTarget as HTMLFormElement, b = f.querySelector('button')!;
@@ -100,7 +101,7 @@ export async function showInvites(el: HTMLElement) {
     const c = await api<{ path: string }>('POST', '/api/me/uitnodigingen', { note });
     b.disabled = false;
     if (!c.ok) {
-      toast(c.status === 409 ? 'Alle uitnodigingen zijn in gebruik.' : c.status === 429 ? 'Je hebt vandaag al veel uitnodigingen gemaakt. Probeer het morgen.' : c.j?.message ?? 'Uitnodiging maken lukte niet.', 6000, 'shake');
+      toast(c.status === 409 ? uiText('uiBand.alleUitnodigingenZijnInGebruik2') : c.status === 429 ? uiText('uiBand.jeHebtVandaagAlVeel') : c.j?.message ?? uiText('uiBand.uitnodigingMakenLukteNiet'), 6000, 'shake');
       return;
     }
     made = { url: location.origin + c.j.path, note };
@@ -111,15 +112,15 @@ export async function showInvites(el: HTMLElement) {
   el.onclick = async e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-iv]');
     if (!b) return;
-    if (b.dataset.iv === 'copy' && made) { b.innerHTML = (await copy(made.url)) ? `${icon('check')} Gekopieerd` : 'Selecteer de link en kopieer hem'; return }
+    if (b.dataset.iv === 'copy' && made) { b.innerHTML = (await copy(made.url)) ? `${icon('check')} ${uiText('gigsub.copied')}` : 'Selecteer de link en kopieer hem'; return }
     if (b.dataset.iv === 'share' && made) {
-      try { await navigator.share({ title: 'Akkoord', text: 'Ik nodig je uit op Akkoord, een plek voor muzikanten.', url: made.url }) } catch { /* cancelled */ }
+      try { await navigator.share({ title: 'Akkoord', text: uiText('uiBand.ikNodigJeUitOp'), url: made.url }) } catch { /* cancelled */ }
       return;
     }
     if (b.dataset.iv === 'revoke') {
-      arm(b, 'Echt intrekken?', async () => {
+      arm(b, uiText('uiBand.echtIntrekken'), async () => {
         const d = await api('DELETE', '/api/me/uitnodigingen/' + encodeURIComponent(b.dataset.ref!));
-        toast(d.ok ? 'Ingetrokken. Die link werkt niet meer.' : 'Intrekken lukte niet.', 4000, d.ok ? 'nod' : 'shake');
+        toast(d.ok ? uiText('uiBand.ingetrokkenDieLinkWerktNiet') : uiText('uiBand.intrekkenLukteNiet'), 4000, d.ok ? 'nod' : 'shake');
         if (d.ok && made) made = null;
         await showInvites(el);
       });
@@ -135,20 +136,20 @@ interface Info { musician: true; inviter: string; expires: number }
 /** The page of a musician invite (main.ts links). welcome: after signing up. */
 export async function musicianJoin(tok: string, info: Info, banner: Banner, leave: () => void, welcome: (me: any) => void) {
   style();
-  const who = esc(info.inviter || 'Een muzikant');
+  const who = esc(info.inviter || uiText('uiScene.eenMuzikant'));
   if (app.me) { // a musician invite never merges accounts or moves a member
-    banner(`${who} nodigt iemand uit op Akkoord. Je hebt al een account, dus er verandert niets. Stuur de link terug als hij voor iemand anders was.`, [['Sluiten', leave]]);
+    banner(`${who} ${uiText('uiBand.nodigtIemandUitOpAkkoord')}`, [[uiText('firstcard.close'), leave]]);
     return;
   }
   await loadRegions();
   const insts = ['gitaar', 'basgitaar', 'drums', 'toetsen', 'zang', 'blazers', 'strijkers', 'anders'];
-  banner(`<span><b>${who} nodigt je uit op Akkoord</b>, een plek alleen voor muzikanten. Je komt binnen zonder band: je vindt er bands, invalwerk en andere muzikanten.</span>
+  banner(`<span><b>${who} ${uiText('uiBand.nodigtJeUitOpAkkoord')}</b>${uiText('uiBand.eenPlekAlleenVoorMuzikanten')}</span>
     <span class="mjform" id="mjForm">
-      <label class="field"><span>Je naam</span><input id="mjName" maxlength="40" autocomplete="name" required></label>
-      <label class="field"><span>Je instrument (optioneel)</span><select id="mjInst"><option value="">Kies later</option>${insts.map(x => `<option>${x}</option>`).join('')}</select></label>
-      <label class="field"><span>Je regio (optioneel)</span><select id="mjRegion">${regionOptions('', 'Kies later')}</select></label>
-      <span class="small">Je naam, instrument en regio komen op je Muzikantkaart, die nog uit staat.</span>
-    </span>`, [['Account maken', go], ['Ik heb al een account. Inloggen', () => { leave(); openLogin() }]], false, true);
+      <label class="field"><span>${uiText('invite.namePlaceholder')}</span><input id="mjName" maxlength="40" autocomplete="name" required></label>
+      <label class="field"><span>${uiText('uiBand.jeInstrumentOptioneel')}</span><select id="mjInst"><option value="">${uiText('uiBand.kiesLater')}</option>${insts.map(x => `<option>${x}</option>`).join('')}</select></label>
+      <label class="field"><span>${uiText('uiBand.jeRegioOptioneel')}</span><select id="mjRegion">${regionOptions('', uiText('uiBand.kiesLater'))}</select></label>
+      <span class="small">${uiText('uiBand.jeNaamInstrumentEnRegio')}</span>
+    </span>`, [[uiText('uiBand.accountMaken'), go], [uiText('uiBand.ikHebAlEenAccount'), () => { leave(); openLogin() }]], false, true);
   $('mjName').focus();
   $('mjName').onkeydown = e => { if (e.key === 'Enter') go() };
   let sending = false;
@@ -162,11 +163,11 @@ export async function musicianJoin(tok: string, info: Info, banner: Banner, leav
     const r = await api('POST', '/api/join', { token: tok, name, instruments: inst ? [inst] : [], region, age16: true });
     sending = false;
     if (r.ok) { welcome(r.j); return }
-    const msg = r.status === 423 ? 'Aanmelden staat op deze server even stil. Probeer het later met dezelfde link.' + (r.j?.message ? ` Bericht van de beheerder: “${esc(r.j.message)}”` : '')
-      : r.status === 409 ? 'Dit apparaat is al ingelogd: er verandert niets.'
-      : r.status === 429 ? 'Te veel pogingen. Probeer het over een minuut opnieuw.'
-      : r.status === 404 ? 'Deze uitnodiging is al gebruikt, ingetrokken of verlopen. Vraag om een nieuwe.'
-      : !r.status || r.status >= 500 ? 'Geen verbinding. Probeer het opnieuw.' : 'Dat lukte niet. Controleer je naam.';
+    const msg = r.status === 423 ? uiText('uiBand.aanmeldenStaatOpDezeServer') + (r.j?.message ? ` ${uiText('uiBand.berichtVanDeBeheerder')}${esc(r.j.message)}”` : '')
+      : r.status === 409 ? uiText('uiBand.ditApparaatIsAlIngelogd')
+      : r.status === 429 ? uiText('uiBand.teVeelPogingenProbeerHet')
+      : r.status === 404 ? uiText('uiBand.dezeUitnodigingIsAlGebruikt')
+      : !r.status || r.status >= 500 ? uiText('account.restoreOffline') : uiText('uiBand.datLukteNietControleerJe');
     toast(msg, 8000, 'shake');
   }
 }

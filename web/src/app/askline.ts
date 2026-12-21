@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // "Nog jouw antwoord: do 24, za 26, wo 30 dec" (UX §4ad, *Kom je?*): one
 // quiet line that only points. Kom je? is answered on the day sheet; the
 // Planner's Maand and Agenda → Komend show this same line, each day one tap
@@ -25,7 +26,7 @@ export function askLabels(days: string[], locale = 'nl-NL'): string[] {
 /** The line's content after its icon; '' when nothing asks. At most max days, then "en nog n". */
 export function askLine(items: AskItem[], words: AskWords = {}, max = 6): string {
   if (!items.length) return '';
-  const { head = 'Nog jouw antwoord:', more = (n: number) => `en nog ${n}`, locale = 'nl-NL' } = words;
+  const { head = uiText('agenda.asksHead'), more = (n: number) => `${uiText('uiLiedjes.enNog')} ${n}`, locale = 'nl-NL' } = words;
   const shown = items.slice(0, max), labels = askLabels(shown.map(x => x.day), locale);
   const one = (x: AskItem, i: number) => {
     const attrs = `data-askday="${x.day}" aria-label="${esc(dayOf(x.day, { weekday: 'long', day: 'numeric', month: 'long' }, locale))}: ${esc(x.what)}" data-tip="${esc(x.what)}"`;

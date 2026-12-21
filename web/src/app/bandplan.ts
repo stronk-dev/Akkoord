@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // Band → Instellingen → Plan en gebruik (DESIGN §6.4): the band's plan in the
 // operator's words, what it uses against its limits, which features the
@@ -54,24 +55,24 @@ function bar(name: string, used: number, max: number, bytes = true) {
   const fmt = (n: number) => bytes ? size(n) : String(n);
   const pct = max > 0 ? Math.round(used * 100 / max) : 0;
   return `<div class="bplbar${pct >= 80 ? ' near' : ''}" data-use="${esc(name)}"><span class="small">${esc(name)}</span>
-    <span><b>${fmt(used)}</b>${max ? ' van ' + fmt(max) : ' · geen limiet'}</span>
+    <span><b>${fmt(used)}</b>${max ? ' van ' + fmt(max) : ` ${uiText('uiBand.geenLimiet')}`}</span>
     ${max ? `<progress aria-label="${esc(name)}: ${pct}%" value="${Math.min(max, used)}" max="${max}"></progress>` : ''}</div>`;
 }
 
-const PARTS: Record<Parts, string> = { auto: 'automatisch bij nieuwe opnames', request: 'op aanvraag per opname', off: '' };
+const PARTS: Record<Parts, string> = uiTable(() => ({ auto: uiText('uiBand.automatischBijNieuweOpnames'), request: uiText('uiBand.opAanvraagPerOpname'), off: '' }));
 function features(p: BandPlan) {
   const row = (on: boolean, server: boolean, title: string, hint = '') => {
-    const state = !on ? 'Niet in jullie plan' : !server ? 'In jullie plan · nog niet beschikbaar op deze server' : 'In jullie plan';
+    const state = !on ? uiText('uiBand.nietInJulliePlan') : !server ? uiText('uiBand.inJulliePlanNogNiet') : uiText('uiBand.inJulliePlan');
     return `<li class="${on && server ? 'yes' : 'no'}">${icon(on && server ? 'check' : 'x')}<span><b>${title}</b> <span class="small">· ${state}${on && server && hint ? ' · ' + hint : ''}</span></span></li>`;
   };
   const f = p.features, a = p.available;
   // Live is not built yet: no band reads it as something their plan lacks.
-  return `<ul class="bplfeat" aria-label="Wat jullie plan bevat">
+  return `<ul class="bplfeat" aria-label="${uiAttribute('uiBand.watJulliePlanBevat')}">
     ${row(f.parts !== 'off', a.parts, musicText('music.stems'), PARTS[f.parts])}
     ${row(f.video, a.video, 'Video’s verwerken')}
     ${row(f.alignment, a.alignment, 'Automatisch uitlijnen')}
     ${a.live ? row(f.live, a.live, 'Live uitzenden') : ''}
-    ${row(p.may_invite, true, 'Nieuwe mensen uitnodigen')}
+    ${row(p.may_invite, true, uiText('uiBand.nieuweMensenUitnodigen'))}
     ${row(p.may_public, true, 'Openbare bandpagina')}
   </ul>`;
 }
@@ -87,17 +88,17 @@ function period(p: BandPlan) {
 
 function request(p: BandPlan) {
   const r = p.request;
-  if (r?.state === 'open') return `<div class="bplask" data-request="open"><p style="margin:0"><b>Aangevraagd: ${esc(r.plan_label)}</b> <span class="small">· door ${esc(r.by)}, ${when(r.created)}</span></p>
+  if (r?.state === 'open') return `<div class="bplask" data-request="open"><p style="margin:0"><b>${uiText('uiBand.aangevraagd')} ${esc(r.plan_label)}</b> <span class="small">${uiText('uiOpnames.door2')} ${esc(r.by)}, ${when(r.created)}</span></p>
     ${r.note ? `<p class="small" style="margin:0">“${esc(r.note)}”</p>` : ''}
-    <p class="small" style="margin:0">De beheerder van de server ziet de aanvraag en laat weten wat er nodig is.</p>
-    <div class="row"><button type="button" data-withdraw>Intrekken</button></div></div>`;
-  const last = r && r.state !== 'withdrawn' && r.decided_at ? `<p class="small" data-request="${r.state}" style="margin:0">${r.state === 'approved' ? 'Goedgekeurd' : 'Afgewezen'}: ${esc(r.plan_label)}, ${when(r.decided_at)}${r.decision_note ? ` · “${esc(r.decision_note)}”` : ''}</p>` : '';
-  if (!p.offers.length) return `${last}<p class="small" style="margin:0">De beheerder biedt geen ander plan aan. Meer nodig? Vraag het de beheerder van de server.</p>`;
-  return `${last}<form class="bplask" id="bplAsk"><h4 style="margin:0">Meer nodig?</h4>
-    <label class="field"><span>Plan</span><select name="plan">${p.offers.map(o => `<option value="${esc(o.key)}">${esc(o.label)}</option>`).join('')}</select></label>
+    <p class="small" style="margin:0">${uiText('uiBand.deBeheerderVanDeServer')}</p>
+    <div class="row"><button type="button" data-withdraw>${uiText('firstchannel.withdraw')}</button></div></div>`;
+  const last = r && r.state !== 'withdrawn' && r.decided_at ? `<p class="small" data-request="${r.state}" style="margin:0">${r.state === 'approved' ? 'Goedgekeurd' : uiText('myCrew.declined')}: ${esc(r.plan_label)}, ${when(r.decided_at)}${r.decision_note ? ` · “${esc(r.decision_note)}”` : ''}</p>` : '';
+  if (!p.offers.length) return `${last}<p class="small" style="margin:0">${uiText('uiBand.deBeheerderBiedtGeenAnder')}</p>`;
+  return `${last}<form class="bplask" id="bplAsk"><h4 style="margin:0">${uiText('uiBand.meerNodig')}</h4>
+    <label class="field"><span>${uiText('uiBand.plan')}</span><select name="plan">${p.offers.map(o => `<option value="${esc(o.key)}">${esc(o.label)}</option>`).join('')}</select></label>
     <p class="small bpldesc" data-offer-desc></p>
-    <label class="field"><span>Bericht voor de beheerder (mag leeg)</span><textarea name="note" rows="2" maxlength="500" placeholder="Bijvoorbeeld: we nemen elke week op en de opslag raakt vol."></textarea></label>
-    <div class="row"><button class="pri" type="submit">${icon('send')} Aanvragen</button></div></form>`;
+    <label class="field"><span>${uiText('uiBand.berichtVoorDeBeheerderMag')}</span><textarea name="note" rows="2" maxlength="500" placeholder="${uiAttribute('uiBand.bijvoorbeeldWeNemenElkeWeek')}"></textarea></label>
+    <div class="row"><button class="pri" type="submit">${icon('send')} ${uiText('uiBand.aanvragen')}</button></div></form>`;
 }
 
 /** The plan in one line, for the row above the pane: "Basis · 3,2 GB van 20 GB". */
@@ -116,14 +117,14 @@ export async function bandPlanPane(el: HTMLElement): Promise<BandPlan | null> {
   const full = p.storage_max > 0 && p.storage >= p.storage_max;
   const near = [[p.storage, p.storage_max], [p.media, p.media_max], [p.members, p.max_members]].some(([u, m]) => m > 0 && u >= m * 0.8);
   el.innerHTML = `<section class="bpl" id="plan" aria-labelledby="bplH">
-    <h3 id="bplH">${icon('layers')} Plan en gebruik</h3>
-    <p class="bplname"><b data-plan-label>${esc(p.plan.label)}</b><span class="small">· het plan van deze band op deze server</span></p>
+    <h3 id="bplH">${icon('layers')} ${uiText('bandset.plan')}</h3>
+    <p class="bplname"><b data-plan-label>${esc(p.plan.label)}</b><span class="small">${uiText('uiBand.hetPlanVanDezeBand')}</span></p>
     ${p.plan.description ? `<p class="bpldesc" data-plan-desc>${esc(p.plan.description)}</p>` : ''}
     ${period(p)}
-    <div class="bplbars">${bar('Leden', p.members, p.max_members, false)}${bar('Opslag', p.storage, p.storage_max)}${bar('Foto’s en video’s', p.media, p.media_max)}</div>
-    ${full ? `<p class="bplnote" data-full>${icon('warn')} De opslag is vol. Nieuwe opnames, foto’s en sporen wachten tot er ruimte is. Ruim oude opnames op of vraag hieronder meer ruimte. Alles wat er al is blijft werken.</p>`
-      : near ? `<p class="bplnote" data-near>${icon('warn')} Bijna vol. Meer nodig? Vraag het hieronder aan.</p>` : ''}
-    <p class="small" style="margin:0">Opslag telt opnames, sporen en media samen.${p.max_file_mb ? ` Per bestand hoogstens ${p.max_file_mb} MB.` : ''}</p>
+    <div class="bplbars">${bar(uiText('bandtab.leden'), p.members, p.max_members, false)}${bar(uiText('ov.storage'), p.storage, p.storage_max)}${bar('Foto’s en video’s', p.media, p.media_max)}</div>
+    ${full ? `<p class="bplnote" data-full>${icon('warn')} ${uiText('uiBand.deOpslagIsVolNieuwe')}</p>`
+      : near ? `<p class="bplnote" data-near>${icon('warn')} ${uiText('uiBand.bijnaVolMeerNodigVraag')}</p>` : ''}
+    <p class="small" style="margin:0">${uiText('uiBand.opslagTeltOpnamesSporenEn')}${p.max_file_mb ? ` Per bestand hoogstens ${p.max_file_mb} MB.` : ''}</p>
     ${features(p)}
     ${request(p)}
   </section>`;
@@ -139,13 +140,13 @@ export async function bandPlanPane(el: HTMLElement): Promise<BandPlan | null> {
       btn.disabled = true;
       const res = await api('POST', '/api/band/plan/request', { plan: sel.value, note: (form.elements.namedItem('note') as HTMLTextAreaElement).value });
       btn.disabled = false;
-      if (res.ok) { toast('Aangevraagd. De beheerder van de server ziet het.', 5000, 'nod'); bandPlanPane(el) }
-      else toast(res.status === 409 ? 'Er staat al een aanvraag open.' : 'Aanvragen lukte niet. Ben je online?', 5000, 'shake');
+      if (res.ok) { toast(uiText('uiBand.aangevraagdDeBeheerderVanDe'), 5000, 'nod'); bandPlanPane(el) }
+      else toast(res.status === 409 ? uiText('uiBand.erStaatAlEenAanvraag') : uiText('uiBand.aanvragenLukteNietBenJe'), 5000, 'shake');
     };
   }
-  el.querySelector<HTMLElement>('[data-withdraw]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, 'Echt intrekken?', async () => {
+  el.querySelector<HTMLElement>('[data-withdraw]')?.addEventListener('click', e => arm(e.currentTarget as HTMLElement, uiText('uiBand.echtIntrekken'), async () => {
     const res = await api('DELETE', '/api/band/plan/request');
-    if (res.ok) { toast('Ingetrokken.'); bandPlanPane(el) } else toast('Intrekken lukte niet.', 5000, 'shake');
+    if (res.ok) { toast(uiText('request.withdrawn')); bandPlanPane(el) } else toast(uiText('uiBand.intrekkenLukteNiet'), 5000, 'shake');
   }));
   return p;
 }

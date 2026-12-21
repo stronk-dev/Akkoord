@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Boekbaar and the band's side of a mediated evening (store/mediation.go).
 // Bandinstellingen → Boekbaar (lid, off by default): the kinds of evening,
 // region, for fun or paid, minimum fee per musician, own sound, set length
@@ -36,27 +37,27 @@ const short = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric
 
 /** The calm request as a card (Vandaag → Te doen, and Boekbaar). */
 export function askHtml(a: BandAsk, may: boolean): string {
-  const fee = a.for_fun ? 'Voor de lol: eten en drinken' : `Gage: ${euro(a.fee_low)}–${euro(a.fee_high)} per muzikant`;
-  const pa = a.present.includes('pa') ? 'Geluid: is er' : 'Geluid: nog niet geregeld';
-  const state = a.state === 'wacht' ? '<span class="state">Interesse gegeven: de bemiddelaar stelt de avond samen.</span>'
-    : a.state === 'gekozen' ? '<span class="state">Gekozen! De datum staat als optie in de agenda.</span>'
-    : a.state === 'reserve' && !a.again ? '<span class="state">Niet gekozen, je staat op de reservelijst.</span>'
-    : a.state === 'gesloten' ? '<span class="state">Deze avond gaat niet door.</span>'
-    : a.state === 'verwijderd' ? '<span class="state" data-deleted>Verwijderd door de organisator. Deze avond gaat niet door.</span>'
-    : a.state === 'verlopen' ? '<span class="state" data-purged>Verlopen; gegevens gewist</span>' : '';
+  const fee = a.for_fun ? uiText('uiAgenda.voorDeLolEtenEn') : `Gage: ${euro(a.fee_low)}–${euro(a.fee_high)} per muzikant`;
+  const pa = a.present.includes('pa') ? uiText('uiScene.geluidIsEr') : uiText('uiScene.geluidNogNietGeregeld');
+  const state = a.state === 'wacht' ? `<span class="state">${uiText('uiScene.interesseGegevenDeBemiddelaarStelt')}</span>`
+    : a.state === 'gekozen' ? `<span class="state">${uiText('uiScene.gekozenDeDatumStaatAls')}</span>`
+    : a.state === 'reserve' && !a.again ? `<span class="state">${uiText('uiScene.nietGekozenJeStaatOp')}</span>`
+    : a.state === 'gesloten' ? `<span class="state">${uiText('uiScene.dezeAvondGaatNietDoor')}</span>`
+    : a.state === 'verwijderd' ? `<span class="state" data-deleted>${uiText('uiScene.verwijderdDoorDeOrganisatorDeze')}</span>`
+    : a.state === 'verlopen' ? `<span class="state" data-purged>${uiText('firstday.expired')}</span>` : '';
   const ask = a.state === 'open' || a.again;
   return `<article class="bkreq" data-ask="${a.request}">
-    <h4>${icon('calendar')} Bemiddeling · ${a.again ? 'Nog steeds vrij?' : 'een avond'}</h4>
+    <h4>${icon('calendar')} ${uiText('uiScene.bemiddeling')} ${a.again ? uiText('uiScene.nogSteedsVrij') : uiText('uiScene.eenAvond')}</h4>
     <span><b>${esc(KIND[a.kind] ?? a.kind)} · ${esc(eveningDay(a.day))} · ${esc(a.start)}–${esc(a.end)}</b></span>
     <span>${esc(a.town)}${a.place ? ' · ' + esc(a.place) : ''} · ${a.indoor ? 'binnen' : 'buiten'} · ${a.guests} gasten</span>
     <span>${esc(fee)}</span><span>${esc(pa)}${a.present.length ? ' · er is: ' + esc(a.present.map(p => PRESENT[p] ?? p).join(', ')) : ''}</span>
-    ${a.wishes?.length ? `<span class="small">Wensen van de organisator: ${esc(a.wishes.join(' · '))}</span>` : ''}
-    ${ask ? `<span class="small">Waarom jullie: het past bij jullie Boekbaar en jullie zijn vrij. Antwoord vóór ${esc(short.format(new Date(a.deadline * 1000)))}.</span>` : ''}
+    ${a.wishes?.length ? `<span class="small">${uiText('uiScene.wensenVanDeOrganisator')} ${esc(a.wishes.join(' · '))}</span>` : ''}
+    ${ask ? `<span class="small">${uiText('uiScene.waaromJullieHetPastBij')} ${esc(short.format(new Date(a.deadline * 1000)))}.</span>` : ''}
     ${state}
-    ${ask && may ? `<div class="row"><input type="text" maxlength="200" data-note placeholder="Opmerking (mag leeg)" aria-label="Opmerking bij je antwoord"></div>
-      <div class="row"><button class="pri" data-answer="interesse">${icon('check')} Interesse</button><button data-answer="nietnu">Niet nu</button></div>
-      <span class="small">Niet antwoorden = niet gevraagd. Interesse zet de datum als voorstel in de agenda: wie kan?</span>`
-      : ask ? '<span class="small">Een lid van de band antwoordt.</span>' : ''}
+    ${ask && may ? `<div class="row"><input type="text" maxlength="200" data-note placeholder="${uiAttribute('uiScene.opmerkingMagLeeg')}" aria-label="${uiAttribute('uiScene.opmerkingBijJeAntwoord')}"></div>
+      <div class="row"><button class="pri" data-answer="interesse">${icon('check')} ${uiText('uiScene.interesse')}</button><button data-answer="nietnu">${uiText('common.notNow')}</button></div>
+      <span class="small">${uiText('uiScene.nietAntwoordenNietGevraagdInteresse')}</span>`
+      : ask ? `<span class="small">${uiText('uiScene.eenLidVanDeBand')}</span>` : ''}
   </article>`;
 }
 
@@ -68,9 +69,9 @@ export function bindAsks(box: HTMLElement, after: () => void) {
     b.disabled = true;
     const r = await api('POST', '/api/band/bemiddeling/' + id, { answer: b.dataset.answer, note: card.querySelector<HTMLInputElement>('[data-note]')?.value ?? '' }, true);
     b.disabled = false;
-    if (!r.ok) { toast(r.j?.message ?? 'Antwoorden lukte niet.', 6000, 'shake'); return }
+    if (!r.ok) { toast(r.j?.message ?? uiText('firstday.answerFail'), 6000, 'shake'); return }
     mascot('nod');
-    toast(b.dataset.answer === 'interesse' ? 'Interesse gegeven. De datum staat als voorstel in de agenda.' : 'Genoteerd: niet nu.');
+    toast(b.dataset.answer === 'interesse' ? uiText('uiScene.interesseGegevenDeDatumStaat') : uiText('uiScene.genoteerdNietNu'));
     after();
   });
 }
@@ -80,14 +81,14 @@ export async function bandCard(slot: HTMLElement, id: number, after: () => void)
   style();
   const r = await api<{ card: EveningCard; may: boolean; band: number }>('GET', `/api/band/bemiddeling/${id}/card`, undefined, true);
   if (!slot.isConnected) return;
-  if (!r.ok) { slot.innerHTML = '<p class="small">De afspraken zijn niet (meer) te openen.</p>'; return }
+  if (!r.ok) { slot.innerHTML = `<p class="small">${uiText('uiScene.deAfsprakenZijnNietMeer')}</p>`; return }
   const { card: c, may, band } = r.j;
   if (Number(slot.querySelector<HTMLElement>('.afcard')?.dataset.rev ?? 0) > c.rev) return;
   const mine = (l: { party: string; band?: number }) => l.party === 'band' && l.band === band;
   slot.innerHTML = cardHtml(c, { mine, canConfirm: l => may && mine(l) && !c.cancelled_at, cancellable: l => may && mine(l) && !c.cancelled_at, links: true });
   const post = async (path: string, body: object) => {
     const x = await api('POST', `/api/band/bemiddeling/${id}/${path}`, body, true);
-    if (!x.ok) toast(x.status === 409 ? 'De afspraken zijn intussen gewijzigd. Bekijk ze opnieuw.' : 'Dat lukte niet.', 6000, 'shake');
+    if (!x.ok) toast(x.status === 409 ? uiText('uiScene.deAfsprakenZijnIntussenGewijzigd') : uiText('firstsub.failed'), 6000, 'shake');
     else mascot('nod');
     if (!slot.isConnected) return;
     if (!x.ok) void bandCard(slot, id, after);
@@ -97,7 +98,7 @@ export async function bandCard(slot: HTMLElement, id: number, after: () => void)
   slot.querySelectorAll<HTMLButtonElement>('[data-cancel]').forEach(b => b.onclick = () => {
     if (b.dataset.armed !== '1') {
       b.dataset.armed = '1'; b.textContent = 'Zeker afzeggen?';
-      const why = document.createElement('input'); why.type = 'text'; why.maxLength = 600; why.placeholder = 'Reden (alleen de bemiddelaar ziet die)'; why.setAttribute('aria-label', 'Reden'); why.dataset.why = '1';
+      const why = document.createElement('input'); why.type = 'text'; why.maxLength = 600; why.placeholder = uiText('uiScene.redenAlleenDeBemiddelaarZiet'); why.setAttribute('aria-label', uiText('uiScene.reden')); why.dataset.why = '1';
       b.before(why); why.focus(); return;
     }
     void post('afzeggen', { reason: slot.querySelector<HTMLInputElement>('[data-why]')?.value ?? '' });
@@ -112,22 +113,22 @@ export async function boekbaarSettings(el: HTMLElement) {
   el.hidden = false;
   const { boekbaar: b, kinds, contacts, may } = r.j;
   const dis = !may ? ' disabled' : '';
-  el.innerHTML = `<h3 id="boekbaar">${icon('calendar')} Boekbaar</h3>
-    <p class="small">Een bemiddelaar kan jullie vragen voor een avond als jullie vrij zijn. Je ziet altijd eerst wat, waar en de gage. Standaard staat dit uit.</p>
+  el.innerHTML = `<h3 id="boekbaar">${icon('calendar')} ${uiText('bandset.available')}</h3>
+    <p class="small">${uiText('uiScene.eenBemiddelaarKanJullieVragen')}</p>
     <form class="form" id="bkForm" data-on="${b.on}">
-      <label class="check"><input type="checkbox" name="on"${b.on ? ' checked' : ''}${dis}><span>Boekbaar via bemiddeling</span></label>
-      <fieldset style="border:0;padding:0;margin:0"><legend class="small">Soorten avonden</legend><div class="bkkinds">${kinds.map(([k, l]) => `<label><input type="checkbox" name="kinds" value="${esc(k)}"${b.kinds.includes(k) ? ' checked' : ''}${dis}> ${esc(l)}</label>`).join('')}</div></fieldset>
-      <div class="field-pair"><div><b>Regio uit het bandprofiel</b><p data-profile-facts></p>
-        ${b.on && !b.use_profile ? `<p class="small" data-old-region>Nu nog ${esc(regionName(b.region))}. Na bewaren volgt Boekbaar de profielregio.</p>` : ''}
-        ${may ? '<button type="button" class="sm" data-edit-profile>Bandprofiel bewerken</button>' : ''}</div>
-        <label class="check"><input type="checkbox" name="wider"${b.wider ? ' checked' : ''}${dis}><span>Ook buiten de regio</span></label></div>
-      <div class="field-pair"><label class="field"><span>Minimale gage per muzikant (€, leeg = bespreekbaar)</span><input name="min_fee" type="number" min="0" step="5" inputmode="numeric" value="${b.min_fee ? b.min_fee / 100 : ''}"${dis}></label>
-        <label class="check"><input type="checkbox" name="for_fun"${b.for_fun ? ' checked' : ''}${dis}><span>Ook voor de lol (eten en drinken)</span></label></div>
-      <div class="field-pair"><label class="field"><span>Eigen geluid tot ongeveer … gasten (leeg = geen)</span><input name="own_pa" type="number" min="0" step="10" inputmode="numeric" value="${b.own_pa || ''}"${dis}></label>
-        <label class="field"><span>Speelduur</span><input name="set_length" maxlength="40" placeholder="Bijv. 2×45" value="${esc(b.set_length)}"${dis}></label></div>
-      <div class="field-pair"><label class="field"><span>Contactpersoon voor bemiddeling</span><select name="contact"${dis}><option value="0">Kies…</option>${contacts.map(c => `<option value="${c.id}"${c.id === b.contact ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
-        <label class="field"><span>Telefoon van de contactpersoon (mag leeg)</span><input name="contact_phone" type="tel" maxlength="30" value="${esc(b.contact_phone)}"${dis}></label></div>
-      ${may ? '<div class="actions"><button class="pri">Bewaren</button></div>' : '<p class="small">Een lid van de band past dit aan.</p>'}
+      <label class="check"><input type="checkbox" name="on"${b.on ? ' checked' : ''}${dis}><span>${uiText('uiScene.boekbaarViaBemiddeling')}</span></label>
+      <fieldset style="border:0;padding:0;margin:0"><legend class="small">${uiText('uiScene.soortenAvonden')}</legend><div class="bkkinds">${kinds.map(([k, l]) => `<label><input type="checkbox" name="kinds" value="${esc(k)}"${b.kinds.includes(k) ? ' checked' : ''}${dis}> ${esc(l)}</label>`).join('')}</div></fieldset>
+      <div class="field-pair"><div><b>${uiText('uiScene.regioUitHetBandprofiel')}</b><p data-profile-facts></p>
+        ${b.on && !b.use_profile ? `<p class="small" data-old-region>${uiText('uiScene.nuNog')} ${esc(regionName(b.region))}${uiText('uiScene.naBewarenVolgtBoekbaarDe')}</p>` : ''}
+        ${may ? `<button type="button" class="sm" data-edit-profile>${uiText('uiScene.bandprofielBewerken')}</button>` : ''}</div>
+        <label class="check"><input type="checkbox" name="wider"${b.wider ? ' checked' : ''}${dis}><span>${uiText('uiScene.ookBuitenDeRegio')}</span></label></div>
+      <div class="field-pair"><label class="field"><span>${uiText('uiScene.minimaleGagePerMuzikantLeeg')}</span><input name="min_fee" type="number" min="0" step="5" inputmode="numeric" value="${b.min_fee ? b.min_fee / 100 : ''}"${dis}></label>
+        <label class="check"><input type="checkbox" name="for_fun"${b.for_fun ? ' checked' : ''}${dis}><span>${uiText('uiScene.ookVoorDeLolEten')}</span></label></div>
+      <div class="field-pair"><label class="field"><span>${uiText('uiScene.eigenGeluidTotOngeveerGasten')}</span><input name="own_pa" type="number" min="0" step="10" inputmode="numeric" value="${b.own_pa || ''}"${dis}></label>
+        <label class="field"><span>${uiText('uiScene.speelduur')}</span><input name="set_length" maxlength="40" placeholder="${uiAttribute('uiScene.bijv245')}" value="${esc(b.set_length)}"${dis}></label></div>
+      <div class="field-pair"><label class="field"><span>${uiText('uiScene.contactpersoonVoorBemiddeling')}</span><select name="contact"${dis}><option value="0">${uiText('uiAgenda.kies')}</option>${contacts.map(c => `<option value="${c.id}"${c.id === b.contact ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+        <label class="field"><span>${uiText('uiScene.telefoonVanDeContactpersoonMag')}</span><input name="contact_phone" type="tel" maxlength="30" value="${esc(b.contact_phone)}"${dis}></label></div>
+      ${may ? `<div class="actions"><button class="pri">${uiText('firstcard.save')}</button></div>` : `<p class="small">${uiText('uiScene.eenLidVanDeBand2')}</p>`}
     </form>`;
   const f = el.querySelector<HTMLFormElement>('#bkForm')!;
   refreshProfileLinks();
@@ -136,18 +137,18 @@ export async function boekbaarSettings(el: HTMLElement) {
     const fd = new FormData(f);
     if (fd.get('on') && !f.dataset.region) {
       f.querySelector<HTMLButtonElement>('[data-edit-profile]')?.click();
-      toast('Kies eerst de regio in jullie bandprofiel.');
+      toast(uiText('uiScene.kiesEerstDeRegioIn'));
       return;
     }
     const body = { on: !!fd.get('on'), kinds: fd.getAll('kinds').map(String), region: f.dataset.region || '', use_profile: true, wider: !!fd.get('wider'), for_fun: !!fd.get('for_fun'),
       min_fee: Math.round((+String(fd.get('min_fee') ?? '') || 0) * 100), own_pa: +String(fd.get('own_pa') ?? '') || 0, set_length: String(fd.get('set_length') ?? ''),
       contact: +String(fd.get('contact') ?? 0), contact_phone: String(fd.get('contact_phone') ?? '') };
     const x = await api('PUT', '/api/band/boekbaar', body, true);
-    if (!x.ok) { toast(x.j?.message ?? 'Bewaren lukte niet.', 6000, 'shake'); return }
+    if (!x.ok) { toast(x.j?.message ?? uiText('firstchannel.saveError'), 6000, 'shake'); return }
     mascot('nod');
     f.querySelector('[data-old-region]')?.remove();
     f.dataset.on = String(body.on);
     refreshProfileLinks();
-    toast(body.on ? 'Jullie zijn boekbaar via bemiddeling.' : 'Bewaard. Boekbaar staat uit.');
+    toast(body.on ? uiText('uiScene.jullieZijnBoekbaarViaBemiddeling') : uiText('uiScene.bewaardBoekbaarStaatUit'));
   };
 }
