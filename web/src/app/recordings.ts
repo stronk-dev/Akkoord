@@ -1359,13 +1359,13 @@ function hearers(on: (k: Step) => boolean, pub: boolean): string {
   if (on('aanhang')) w.push('de aanhang');
   if (on('hub')) w.push('muzikanten in pleinen');
   if (on('bandpagina')) w.push(pub ? 'iedereen met de link van jullie bandpagina' : 'ingelogde bands op jullie bandpagina');
-  if (on('release')) w.push('wie de uitgave kan openen');
+  if (on('release')) w.push(translate('publish.who'));
   return w.length > 1 ? `${w.slice(0, -1).join(', ')} en ${w[w.length - 1]}` : w[0];
 }
 interface LadderOp { k: Exclude<Step, 'band'>; on: boolean }
 /** What choosing step i changes, or null when it cannot be chosen here (and why). */
 function ladderPlan(r: Rec, i: number): { ops: LadderOp[]; why?: string } {
-  if (r.release && i < 4) return { ops: [], why: 'Uitgebracht: intrekken doe je onder Band → Bandpagina → Uitgaven' };
+  if (r.release && i < 4) return { ops: [], why: translate('publish.withdraw') };
   const ops: LadderOp[] = [];
   for (const [j, k] of [[1, 'aanhang'], [2, 'hub'], [3, 'bandpagina']] as const) if ((j <= i) !== stepOn(r, k)) ops.push({ k, on: j <= i });
   if (i === 4 && !r.release) ops.push({ k: 'release', on: true });
@@ -1398,7 +1398,7 @@ function askLadder(r: Rec, i: number): Promise<boolean> {
     d.className = 'dlg'; d.id = 'ladAsk'; d.setAttribute('aria-labelledby', 'ladAskT');
     d.innerHTML = `<form method="dialog"><h2 id="ladAskT">${icon(s.icon)}<span>${s.k === 'release' ? 'Uitbrengen' : 'Op de bandpagina zetten'}</span></h2>
       <p>Daarna kunnen <b>${esc(who)}</b> ${esc(takeLine(nameOf(r)))} horen. Gezongen woorden zijn te horen.</p>
-      ${s.k === 'release' ? '<p class="small">Hierna kies je hoes, titel en voor wie de uitgave is.</p>' : '<p class="small">Een stap terug op de ladder kan altijd.</p>'}
+      ${s.k === 'release' ? `<p class="small">${translate('publish.next')}</p>` : '<p class="small">Een stap terug op de ladder kan altijd.</p>'}
       <div class="dlga"><button type="button" data-lad="no">Annuleren</button><button class="pri" data-lad="ok">${s.k === 'release' ? 'Verder' : 'Op de bandpagina'}</button></div></form>`;
     document.body.append(d);
     let done = false;

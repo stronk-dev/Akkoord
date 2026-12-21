@@ -534,7 +534,7 @@ async function showNewSpace(main: HTMLElement) {
   const act = (p: Profile) => p.state === 'connected' ? `<a class="btn sm" href="/scene/bands/${p.band}">${icon('space')} Al verbonden</a>`
     : p.state === 'sent' ? '<span class="small">Gevraagd, wacht op antwoord</span>'
     : p.state === 'received' ? `<button class="sm pri" data-a="decide" data-id="${p.connection}" data-accept="1">Accepteren</button>`
-    : `<button class="sm pri" data-a="connect" data-band="${p.band}">${icon('share')} Ruimte vragen</button>`;
+    : `<button class="sm pri" data-a="connect" data-band="${p.band}">${icon('share')} ${tr('publish.request')}</button>`;
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="Terug">${icon('back')}</a><h2 class="tkh">${icon('space')}Nieuwe ruimte</h2></header>
     <div class="tkpanel" id="tNewSp">
       ${pendingShare().html}
@@ -602,7 +602,7 @@ async function showBandCard(main: HTMLElement, id: number) {
   if (!main.isConnected || main !== host) return;
   if (!r.ok) {
     // Aanhang and a former member have no band directory, but may see a
-    // band's channel (kanaal.ts): its name, posts and Uitgaven only.
+    // band's channel (kanaal.ts): its name, posts and releases only.
     const box = document.createElement('div');
     const ch = await bandChannel(box, id);
     if (!main.isConnected || main !== host) return;
@@ -622,11 +622,11 @@ async function showBandCard(main: HTMLElement, id: number) {
   const own = p.state === 'own';
   const act = own ? `<p class="small" id="tCardOwn">${icon('eye')} Dit is jullie eigen band: zo zien andere bands jullie kaart${p.listed ? '' : ' (nu niet, want jullie staan niet in de bandgids)'}.${tier() === 'lid' ? ' <a href="/band/bandpagina#overdeband">Bandpagina aanpassen</a>.' : ''}</p>`
     : p.state === 'connected' ? `<p>${icon('check')} Jullie zijn verbonden.${p.space ? ` <a class="btn sm" href="/overleg/ruimte/${p.space}">${icon('space')} Naar de gedeelde ruimte</a>` : ''}</p>`
-    : p.state === 'sent' ? `<p class="small">${icon('send')} Kanaal aangevraagd. ${esc(p.name)} beslist.</p>`
+    : p.state === 'sent' ? `<p class="small">${icon('send')} ${esc(tr('publish.requested', { band: p.name }))}</p>`
     : p.state === 'received' ? `<p><b>${esc(p.name)}</b> wil contact. <button class="sm pri" data-a="decide" data-id="${p.connection}" data-accept="1">Accepteren</button> <button class="sm" data-a="decide" data-id="${p.connection}" data-accept="0">Afwijzen</button></p>`
     : p.state === 'blocked' ? '<p class="small">Geblokkeerd. Deblokkeren kan onder Scene → Bands.</p>'
-    : `<p><button class="pri" data-a="connect" data-band="${p.band}" id="tCardConnect">${icon('chat')} Kanaal aanvragen</button></p>
-       <p class="small">Na een ja van ${esc(p.name)} krijgen jullie samen een ruimte met een kanaal. Akkoord deelt daarbij niets vanzelf.</p>`;
+    : `<p><button class="pri" data-a="connect" data-band="${p.band}" id="tCardConnect">${icon('chat')} ${tr('publish.request')}</button></p>
+       <p class="small">${esc(tr('publish.roomHint', { band: p.name }))}</p>`;
   // The directory and the band profile often describe the same city and genre.
   const key = (v?: string) => (v || '').trim().toLocaleLowerCase('nl');
   const sameArea = key(p.region_name).replace(/ e\.o\.$/, '') === key(p.city);
@@ -637,7 +637,7 @@ async function showBandCard(main: HTMLElement, id: number) {
   main.innerHTML = `<header><a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a>${icon('people')}<h2 id="tCardName">${esc(p.name)}</h2></header>
     <div class="tkpanel tkcard">
       ${p.badges?.length ? `<p id="tCardBadges">${badgePills(p.badges)}</p>` : ''}
-      ${p.contact ? `<p class="small">${icon('key')} De band van de beheerders van deze server. Vraag hier een kanaal aan voor vragen aan de beheerders.</p>` : ''}
+      ${p.contact ? `<p class="small">${icon('key')} ${tr('publish.contact')}</p>` : ''}
       <div class="bphero">${p.logo ? `<img class="blogo" src="${esc(bp(`/api/directory/${p.band}/logo`))}?v=${p.logo}" alt="" width="72" height="72">` : `<span class="bpini" aria-hidden="true" style="background:${avatarColor(-p.band)}">${esc(initials(p.name))}</span>`}
         <div>${factChips(chips, 'tCardFacts')}${p.names?.length ? `<a class="avs" href="#tCardNames" aria-label="Wie spelen er">${p.names.slice(0, 6).map(n => n.photo ? `<img class="av" src="${esc(bp(n.photo))}" alt="" width="28" height="28" style="--s:28px">` : `<span class="av" style="--s:28px;--av:${avatarColor(n.member)}">${esc(initials(n.name))}</span>`).join('')}</a>` : ''}</div></div>
       <section id="tCardLive" hidden></section><div id="tCardReleasesBox"></div>
@@ -956,8 +956,8 @@ NOTICE_TEXT['scene-live'] = n => n.what === 'broadcast' ? `<b>${esc(n.band)}</b>
 NOTICE_TEXT['scene-release'] = n => (n.count ?? 1) > 1
   ? `<b>${esc(n.band)}</b> bracht ${n.count} nieuwe opnames uit, als laatste <b>${esc(n.what)}</b>`
   : `<b>${esc(n.band)}</b> bracht <b>${esc(n.what)}</b> uit`;
-NOTICE_TEXT['scene-release_comment'] = n => `Nieuwe reactie op <b>${esc(n.what ?? 'je uitgave')}</b>`;
-NOTICE_TEXT['scene-rec'] = n => `<b>${esc(n.band)}</b> raadt ${esc(n.what ?? 'een uitgave')} aan`;
+NOTICE_TEXT['scene-release_comment'] = n => `Nieuwe reactie op <b>${esc(n.what ?? tr('publish.yourRelease'))}</b>`;
+NOTICE_TEXT['scene-rec'] = n => `<b>${esc(n.band)}</b> raadt ${esc(n.what ?? tr('publish.aRelease'))} aan`;
 NOTICE_TEXT['scene-post'] = n => `<b>${esc(n.band)}</b> schreef een bericht`;
 // The prikbord (prikbord.ts): n.day is the post's title, n.band who (empty when it must stay anonymous).
 NOTICE_TEXT['scene-prikbord'] = n => ({
@@ -1009,7 +1009,7 @@ function drawBell() {
 /** Niet meer volgen under a notice of a band or musician you follow. */
 const creditAnswer = (n: Notice) => n.kind === 'scene-credit' && n.credit ? `<span class="ntfollow"><button class="sm" data-nt-credit="${n.id}" data-reply="yes">Naam tonen</button> <button class="sm" data-nt-credit="${n.id}" data-reply="no">Niet vermelden</button></span>` : '';
 const unfollowHtml = (n: Notice) => (n.kind === 'scene-live' || n.kind === 'scene-release' || n.kind === 'scene-post' || n.kind === 'scene-rec') && n.following && (n.follow_band || n.follow_card)
-  ? `<span class="ntfollow"><button type="button" class="sm" data-unfollow="${n.id}">Niet meer volgen</button></span>` : '';
+  ? `<span class="ntfollow"><button type="button" class="sm" data-unfollow="${n.id}">${tr('publish.stop')}</button></span>` : '';
 export const noticeHtml = (n: Notice) => (NOTICE_TEXT[n.kind] ?? (() => 'Melding'))(n);
 export async function visitNotice(n: Notice) {
   await api('POST', '/api/notices/seen', { ids: [n.id] }, true);

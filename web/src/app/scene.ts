@@ -239,7 +239,7 @@ function seriesButton(e: Ev, host?: boolean) {
   if (!e.series || (!e.series.following && (host || e.kind !== 'jam' || e.state !== 'bevestigd' || e.effective === 'band'))) return '';
   const on = !!e.series.following;
   const title = `Vaste avond van ${e.band_name}, ${monthlyLabel(e.series)}${on ? ' niet meer volgen' : ' volgen'}`;
-  return `<button type="button" class="sm" data-series="${e.id}" aria-pressed="${on}" aria-label="${esc(title)}">${icon(on ? 'check' : 'star')} ${on ? 'Volgend' : 'Volgen'}</button>`;
+  return `<button type="button" class="sm" data-series="${e.id}" aria-pressed="${on}" aria-label="${esc(title)}">${icon(on ? 'check' : 'star')} ${liveText(on ? 'publish.following' : 'publish.follow')}</button>`;
 }
 
 async function toggleSeries(button: HTMLButtonElement) {
@@ -262,7 +262,7 @@ function tileActs(i: Item) {
   return `<button class="sm" data-come="${i.id}">${icon('check')} Ik kom</button>`;
 }
 async function showAgenda(main: HTMLElement) {
-  document.title = 'Spelen · Scene · Akkoord';
+  document.title = liveText('landing.ss1H') + ' · ' + liveText('rail.scene') + ' · Akkoord';
   const r = await api<{ organize: {ok:boolean; message?:string}; organizer:string; items: Item[]; regions: Region[]; today: string; local: string; prefer_match: boolean }>('GET', '/api/scene/agenda');
   if (!main.isConnected) return;
   if (!r.ok) { main.innerHTML = '<p class="tkpanel">De avonden konden niet worden geladen.</p>'; return }
@@ -274,7 +274,7 @@ async function showAgenda(main: HTMLElement) {
     const event: Ev = { id:0, rev:0, scene_rev:0, band:0, band_name:organizer, day:today, part:'avond', start:'20:00', plan_kind:'repetitie', state:'bevestigd',
       visibility:'hub', effective:'hub', kind:'jam', region:r.j.local, blurb:'', approval:false, guest_cap:0, play_cap:0, rules:'', share_lyrics:false, votes_locked:false, level:'all' };
     document.title = 'Een avond organiseren · Akkoord';
-    main.innerHTML = `<header>${back('/scene/spelen','Terug naar Spelen')}<h2>Een avond organiseren</h2></header>
+    main.innerHTML = `<header>${back('/scene/spelen',liveText('publish.back'))}<h2>Een avond organiseren</h2></header>
       <div class="tkpanel scwrap" id="scNewNight">${organize.ok ? hostHtml({event}) : `<p>${esc(organize.message ?? '')}</p>`}</div>`;
     const f = main.querySelector<HTMLFormElement>('#scHost');
     if (f) {
@@ -336,7 +336,7 @@ async function showAgenda(main: HTMLElement) {
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-period]')) b.setAttribute('aria-pressed', String(b.dataset.period === period));
     wrap.querySelector('[data-gap]')?.setAttribute('aria-pressed', String(matchOnly));
   };
-  main.innerHTML = `<header>${icon('calendar')}<h2>Spelen</h2><span class="sp"></span><button type="button" class="sm scph" id="scFilt" aria-haspopup="menu" aria-label="Filter: weergave en regio" data-tip="Filter: lijst of kaart, en regio">${icon('sliders')}</button><button type="button" class="sm scph" id="scInfoBtn" aria-expanded="false" aria-controls="scIntro" aria-label="Hoe werkt Spelen?" data-tip="Hoe werkt Spelen?">${icon('info')}</button><button type="button" class="sm scph" id="scMore" aria-haspopup="menu" aria-label="Meer: Mijn agenda, Openbare uitagenda">${icon('dots')}</button></header>
+  main.innerHTML = `<header>${icon('calendar')}<h2>${liveText('landing.ss1H')}</h2><span class="sp"></span><button type="button" class="sm scph" id="scFilt" aria-haspopup="menu" aria-label="Filter: weergave en regio" data-tip="Filter: lijst of kaart, en regio">${icon('sliders')}</button><button type="button" class="sm scph" id="scInfoBtn" aria-expanded="false" aria-controls="scIntro" aria-label="${liveText('publish.how')}" data-tip="${liveText('publish.how')}">${icon('info')}</button><button type="button" class="sm scph" id="scMore" aria-haspopup="menu" aria-label="Meer: Mijn agenda, Openbare uitagenda">${icon('dots')}</button></header>
     <div class="tkpanel scwrap" id="scAgenda">
       <div class="scOptions"><p class="small" id="scIntro">Ontdek optredens, open jams en open repetities. Per dag staan de bands die je volgt vooraan. Met ‘Ik kom’ op een rij meld je je zonder naam aan als publiek.</p>
       <nav class="jlinks" id="scLinks"><a href="/ik/agenda">Mijn agenda</a>${musician() ? '<a href="/scene/spelen/wil-spelen/nieuw">Wil spelen plaatsen</a>' : ''}<a href="/uitagenda" target="_blank" rel="noopener">Openbare uitagenda ↗</a></nav>
@@ -360,7 +360,7 @@ async function showAgenda(main: HTMLElement) {
   const drawLive=mountAgendaLive(wrap);
   const info = main.querySelector<HTMLElement>('#scInfoBtn')!, more = main.querySelector<HTMLElement>('#scMore')!;
   info.onclick = () => info.setAttribute('aria-expanded', String(info.getAttribute('aria-expanded') !== 'true'));
-  more.onclick = () => menu(more, [...wrap.querySelectorAll<HTMLAnchorElement>('#scLinks a')].map(a => ({ label: a.textContent!.replace(' ↗', ''), icon: a.target ? 'open' : 'calendar', run: () => a.click() })), 'Spelen', 'end', { sheet: true });
+  more.onclick = () => menu(more, [...wrap.querySelectorAll<HTMLAnchorElement>('#scLinks a')].map(a => ({ label: a.textContent!.replace(' ↗', ''), icon: a.target ? 'open' : 'calendar', run: () => a.click() })), liveText('landing.ss1H'), 'end', { sheet: true });
   const filt = main.querySelector<HTMLElement>('#scFilt')!;
   filt.onclick = () => {
     const modes = [...wrap.querySelectorAll<HTMLElement>('#scViews [data-mode]')];
@@ -446,7 +446,7 @@ async function showEvent(main: HTMLElement, id: number) {
   const [r] = await Promise.all([api<Page>('GET', `/api/scene/events/${id}`, undefined, true), loadRegions()]);
   if (turn !== request || !main.isConnected) return;
   if (!r.ok) {
-    main.innerHTML = `<header>${back('/scene/spelen', 'Terug naar Spelen')}<h2>Evenement</h2></header><p class="tkpanel">Dit evenement bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
+    main.innerHTML = `<header>${back('/scene/spelen', liveText('publish.back'))}<h2>Evenement</h2></header><p class="tkpanel">Dit evenement bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
     return;
   }
   const firstVisit = !main.querySelector(`#scEvent[data-id="${id}"]`);
@@ -455,8 +455,8 @@ async function showEvent(main: HTMLElement, id: number) {
   const p = cur = r.j, e = p.event;
   document.title = `${KIND_NL[e.kind]} · ${e.band_name} · Akkoord`;
   const jam = e.kind === 'jam', insider = p.pool !== undefined;
-  main.innerHTML = `<header>${back('/scene/spelen', 'Terug naar Spelen')}${icon('calendar')}<h2 id="scTitle">${esc(KIND_NL[e.kind])} · ${esc(e.band_name)}</h2>
-      <span class="sp"></span>${p.host || !e.band ? '' : `<button class="sm" data-sc="follow" aria-pressed="${p.followed}" id="scFollow" aria-label="${p.followed ? 'Band niet meer volgen' : 'Band volgen'}">${icon(p.followed ? 'check' : 'star')} ${p.followed ? 'Volgend' : e.series ? 'Band volgen' : 'Volgen'}</button>`}${p.host ? '' : reportButton('event', e.id).replace('class="ctxi"', 'class="sm"')}</header>
+  main.innerHTML = `<header>${back('/scene/spelen', liveText('publish.back'))}${icon('calendar')}<h2 id="scTitle">${esc(KIND_NL[e.kind])} · ${esc(e.band_name)}</h2>
+      <span class="sp"></span>${p.host || !e.band ? '' : `<button class="sm" data-sc="follow" aria-pressed="${p.followed}" id="scFollow" aria-label="${liveText(p.followed ? 'publish.bandUnfollow' : 'publish.bandFollow')}">${icon(p.followed ? 'check' : 'star')} ${liveText(p.followed ? 'publish.following' : e.series ? 'publish.bandFollow' : 'publish.follow')}</button>`}${p.host ? '' : reportButton('event', e.id).replace('class="ctxi"', 'class="sm"')}</header>
     <div class="tkpanel scwrap" id="scEvent" data-id="${e.id}">
       ${e.state === 'geschrapt' ? '<p class="sccancel">Afgelast.</p>' : ''}
       ${p.acting && e.band !== 0 && jam && e.state === 'bevestigd' ? '<details id="scNight"></details>' : ''}
@@ -613,7 +613,7 @@ function hostHtml(p: HostPage) {
   return `<section class="scsec" id="scHostSec"><h3>${icon('sliders')} ${e.id ? 'Organiseren' : 'Nieuwe avond'}</h3>
     ${e.band && !may('beheer') ? '<p class="small" id="scLidOnly">Wie dit ziet en de gegevens van de afspraak wijzigt een lid van de band.</p>' : `<form id="scHost" class="form" data-rev="${e.rev}" data-scene="${e.scene_rev}">
       <div role="alert" data-conflict hidden>De afspraak is intussen gewijzigd. Je invoer staat hieronder. <a href="/scene/${e.id}" target="_blank" rel="noopener">Bekijk de huidige versie</a> of <button type="button" class="sm">Verwerp mijn invoer en herlaad</button></div>
-      ${!e.band ? `<p>Je plaatst deze avond in Spelen als <b>${esc(e.band_name)}</b>. Iedereen in de Scene ziet je naam, de zaal en de plaats. Zet het precieze adres alleen bij Adres.</p>
+      ${!e.band ? `<p>${liveText('publish.eventBy', { name: '<b>'+esc(e.band_name)+'</b>' })}</p>
         <div class="field-pair"><label class="field">Naam van de zaal <input name="venue" value="${esc(e.venue ?? '')}" required maxlength="100"></label>
           <label class="field">Plaats <input name="city" value="${esc(e.city ?? '')}" required maxlength="80"></label></div>` :
         `<fieldset class="field" data-visibility><legend>Wie ziet dit in Akkoord?</legend><div class="checks">
@@ -707,7 +707,7 @@ async function click(e: MouseEvent) {
     }
     case 'follow': {
       const r = await api('PUT', `/api/scene/follow/${p.event.band}`, { on: !p.followed });
-      if (r.ok) { toast(p.followed ? `Je volgt ${p.event.band_name} niet meer.` : `Je volgt ${p.event.band_name}. Nieuwe evenementen en uitgaven komen in je meldingen en je weekoverzicht.`, 3000, 'nod'); redraw() }
+      if (r.ok) { toast(liveText(p.followed ? 'publish.stopped' : 'publish.eventFollowed', { name: p.event.band_name }), 3000, 'nod'); redraw() }
       return;
     }
     case 'tohost': switchTo(p.host_slug!, `/scene/${p.event.id}`); return;
@@ -830,7 +830,7 @@ async function saveHost(f: HTMLFormElement, event: Ev, cancel: boolean) {
   const r = await api(event.id ? 'PUT' : 'POST', path, body);
   save.disabled=false;
   if (r.ok && !event.id) {
-    toast('Je avond staat in Spelen.',3000,'nod');
+    toast(liveText('publish.listed'),3000,'nod');
     history.replaceState(null,'','/scene/'+r.j.id);
     dispatchEvent(new PopStateEvent('popstate'));
     return;

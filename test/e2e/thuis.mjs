@@ -63,7 +63,7 @@ try {
   // A lid cannot use it (the server says Overdracht).
   check((await call(A, 'POST', '/api/band/leave')).status === 409, 'leave: a lid gets 409 (Overdracht)');
   await J.click('#bandBtn');
-  check(await menuItem(J, 'niet meer volgen'), 'aanhang: the band menu offers Niet meer volgen');
+  check(await menuItem(J, 'Uit de aanhang'), 'aanhang: the band menu offers Uit de aanhang');
   check(await J.until(`return document.querySelector('dialog[open]')?.textContent.includes('Je blijft ingelogd')`), 'aanhang: the confirmation says it is the last band and they stay signed in');
   await shot(J, 'nietmeervolgen-390');
   await confirm(J);

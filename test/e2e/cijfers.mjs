@@ -58,12 +58,12 @@ async function fromStart(A, w) {
     `${w}: recent activity in the visible overview has no play or download count`);
   await A.ev(`document.querySelector('${target}').scrollIntoView({block:'center'})`);
   await A.click(target); taps++;
-  check(await A.until(`const n=document.getElementById('relNums');return n?.offsetWidth>0&&!document.getElementById('uitgaven').hidden&&location.pathname.endsWith('/band/bandpagina')`, 8000), `${w}: the overview opens Band → Bandpagina with Uitgaven`);
+  check(await A.until(`const n=document.getElementById('relNums');return n?.offsetWidth>0&&!document.getElementById('uitgaven').hidden&&location.pathname.endsWith('/band/bandpagina')`, 8000), `${w}: the overview opens Band → Bandpagina with Releases`);
   check(taps <= 3, `${w}: at most 3 taps to the page with the numbers`, taps);
   // On a phone the row leads to the whole page. Use its visible section shortcut.
   if (w === 390) {
     const link = '#bPageTop a[href$="#uitgaven"]';
-    check(await A.until(`return document.querySelector('${link}')?.offsetWidth>0`), 'the phone offers a visible Uitgaven shortcut');
+    check(await A.until(`return document.querySelector('${link}')?.offsetWidth>0 && document.querySelector('${link}').textContent.trim()==='Releases'`), 'the phone offers a visible Releases shortcut');
     await A.click(link); taps++;
   }
   check(await A.until(`const r=document.getElementById('relNums')?.getBoundingClientRect();return r?.top>=0&&r.bottom<=innerHeight`), `${w}: the numbers are on screen on arrival`);
@@ -106,7 +106,7 @@ try {
   // ----- before anyone listened -----
   await A.go('/band/bandpagina#uitgaven');
   check(await A.until(`return /0 volgers/.test(document.getElementById('relFollowers')?.textContent||'')&&/nog niet afgespeeld of gedownload/i.test(document.getElementById('relWeek')?.textContent||'')&&/Nog niet afgespeeld of gedownload/.test(document.querySelector('#bRelList [data-release="${rel.id}"] .relplays')?.textContent||'')`, 8000),
-    'Uitgaven before anyone listened: 0 volgers, nog niet afgespeeld of gedownload');
+    'Releases before anyone listened: 0 volgers, nog niet afgespeeld of gedownload');
 
   // ----- a musician of another band listens and follows -----
   await X.send('Page.bringToFront');
@@ -144,7 +144,7 @@ try {
     check((await P.ev(req('GET', '/api/band/numbers'))).status === 403, `the ${who} gets 403 from the numbers`);
   }
   await V.go('/band');
-  check(await V.until(`return document.getElementById('bYear')`, 8000) && !(await V.ev(`return !!document.getElementById('bRelTile')`)), 'the invaller has no Uitgaven tile');
+  check(await V.until(`return document.getElementById('bYear')`, 8000) && !(await V.ev(`return !!document.getElementById('bRelTile')`)), 'the invaller has no Releases tile');
   await V.go('/band/bandpagina');
   await sleep(800);
   check(await V.ev(`return document.getElementById('uitgaven')?.hidden!==false&&!document.getElementById('relNums')`), 'nor the numbers on Bandpagina');

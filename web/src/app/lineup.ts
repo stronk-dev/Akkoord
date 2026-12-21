@@ -316,7 +316,7 @@ export async function kroniekPane(box: HTMLElement, limit = 0) {
       <span class="ktext"><time class="small" datetime="${esc(e.day)}">${esc(shortDay(e.day))}</time> ${big ? `<b>${esc(e.text)}</b>` : esc(e.text)}</span></li>`;
   };
   box.innerHTML = `${kronSpark(r.j.months ?? [])}
-    <p class="small">Gemaakt van wat er al is: de eerste repetitie, wie erbij kwam en vertrok, de optredens uit Gespeeld, uitgaven, jubilea, opgenomen sessies, afspraken, rusten en wekken.</p>
+    <p class="small">${t('publish.timeline')}</p>
     ${shown.length < all.length ? `<p class="small">De laatste ${shown.length} van ${all.length}.</p>` : ''}
     ${all.length ? `<div class="ktimeline">${[...years].map(([y, es]) => `<section class="kyear" aria-label="${esc(y)}"><h4>${esc(y)}</h4><ol class="kroniek">${es.map(item).join('')}</ol></section>`).join('')}</div>`
       : '<p>Nog niets te vertellen.</p>'}

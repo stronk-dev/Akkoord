@@ -804,7 +804,7 @@ cards, releases and Muzikantkaarten, the bell, push and e-mail kind *volgen* and
 `post`, migration 0122; a public post, and one for everyone signed in, may hold no line of any of the band's songs; a band that
 beheer hid after a report loses its public pages); and the band's own numbers (U29, migration
 `0128_release_plays`, `internal/server/numbers.go`): plays per release per week and the follower
-total in Band → Bandpagina → Uitgaven (`/band/bandpagina#uitgaven`) and a line on Band's *Uitgaven* tile, for lids only. A musician’s own channel (migration `0165_musician_pages`, `internal/server/cardpublish.go`) uses the same release and post tables. A card post belongs to its owner account and has no workspace. Its replies default to off. Hiding the card disables its public page, deleting the card removes its channel, and deleting the account also deletes the uploads. This extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
+total in Band → Bandpagina → Releases (`/band/bandpagina#uitgaven`) and a line on Band's *Releases* tile, for lids only. A musician’s own channel (migration `0165_musician_pages`, `internal/server/cardpublish.go`) uses the same release and post tables. A card post belongs to its owner account and has no workspace. Its replies default to off. Hiding the card disables its public page, deleting the card removes its channel, and deleting the account also deletes the uploads. This extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
 §10.4–10.5 (moderation, trust, *Melden*), §10.8 (push) and §10.15 (e-mail). The journeys are in
 [PERSONAS.md](PERSONAS.md) §4, *Publishing and following*.
 
@@ -962,10 +962,10 @@ POST   /api/posts/{id}/replies/{msg}/hide       {reason}; the owner (lids, or th
 
 Replies are posted through `POST /api/convs/{id}/messages` with `parent`, gated by `mayReach(…,
 "reply")` (blocks and *Bevriezen*; probation does not stop a reply, but its links wait as
-everywhere, `mayReach(…, "link")`). App routes: `/scene/bands/{id}` gains *Kanaal*,
+everywhere, `mayReach(…, "link")`). App routes: `/scene/bands/{id}` gains *Berichten van de band*,
 `/scene/bands/{id}/r/{rid}` (release) and `/scene/bands/{id}/bericht/{pid}` (post);
-`/scene/muzikanten/{id}` with `/r/{rid}` and `/bericht/{pid}`; Band → Bandpagina (`/band/bandpagina`) gains *Uitgaven*
-and *Berichten*; Ik → Muzikantkaart (`/ik/muzikantkaart`) gains *Opnames*, *Uitgaven*, *Berichten* and *Openbare
+`/scene/muzikanten/{id}` with `/r/{rid}` and `/bericht/{pid}`; Band → Bandpagina (`/band/bandpagina`) gains *Releases*
+and *Berichten*; Ik → Muzikantkaart (`/ik/muzikantkaart`) gains *Opnames*, *Releases*, *Berichten* and *Openbare
 pagina*. A take's menu in Opnames gains *Uitbrengen…* next to *Op de bandpagina*.
 
 Public (the public pages' rate limiter, `html/template`, no script, CSP as §6.6):
@@ -1080,10 +1080,10 @@ per release, plays per ISO week (the last 12 weeks shown, 53 kept). Nothing else
 place, device, referrer, follower name or comparison with other owners. Invallers and aanhang do
 not get the numbers. Numbers never appear on any page someone else can see, in a feed or in an
 export of another account. Built for bands (U29): the endpoint refuses everyone but a lid (403);
-Band → Bandpagina → Uitgaven (`/band/bandpagina#uitgaven`) shows the follower total,
+Band → Bandpagina → Releases (`/band/bandpagina#uitgaven`) shows the follower total,
 this week's plays or downloads and per release the total, this week and a strip of the last
 12 weeks. A file start may be an automatic podcast download. Neither the chart nor its label
-claims that someone listened. Band's *Uitgaven* tile and the phone's Bandpagina row use
+claims that someone listened. Band's *Releases* tile and the phone's Bandpagina row use
 `week_plays` (`GET /api/band/overzicht`, lids) only to show "nieuw" in a week with activity.
 No notice, push or digest line when a count moves.
 
@@ -2748,7 +2748,7 @@ address and chose those kinds (§10.15).
 
 ### 10.9 Prikbord and Bewaarde zoekopdracht (built Dec 2026; SOCIAL §8.1–8.2)
 
-Scene → Prikbord (`/scene/prikbord`) sits beside Spelen (`/scene/spelen`) and the other Scene tabs. Bands look for
+Scene → Prikbord (`/scene/prikbord`) sits beside Uitagenda (`/scene/spelen`) and the other Scene tabs. Bands look for
 musicians, musicians look for a band, and a few more kinds of notes that
 bands put on a rehearsal-room wall. Migration `0052_prikbord.sql`; store
 `internal/store/prikbord.go`, routes `internal/server/prikbord.go`, UI

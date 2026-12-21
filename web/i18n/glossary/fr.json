@@ -64,7 +64,7 @@
   "In je eigen agenda": "Dans votre agenda",
   "Podiumplan": "Plan de scène",
   "Bandpagina": "Page du groupe",
-  "Uitgaven": "Sorties",
+  "Uitgaven": "Dépenses",
   "Privé": "Privé",
   "Wie betaalde wat": "Qui a payé quoi",
   "Muzikantkaart": "Carte de musicien",
@@ -79,5 +79,12 @@
   "Sporen": "Pistes",
   "Wissels drillen": "Travailler les enchaînements",
   "Stemapparaat": "Accordeur",
-  "Sectie herhalen": "Répéter la section"
+  "Sectie herhalen": "Répéter la section",
+  "Releases": "Sorties",
+  "Release": "Sortie",
+  "Uitagenda": "Agenda des sorties",
+  "Berichten van de band": "Publications du groupe",
+  "Ruimte vragen": "Demander un espace",
+  "Uit de aanhang": "Quitter l’entourage",
+  "Volgen": "Suivre"
 }

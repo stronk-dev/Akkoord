@@ -560,7 +560,7 @@ func (m *mailer) digestMail(ctx context.Context, st mailSettings, a store.MailAd
 		p.Links = append(p.Links, mail.Link{Label: title, URL: m.origin(st) + path})
 	}
 	if week.Upcoming+week.Matches+week.Releases > 0 {
-		add("Scene", fmt.Sprintf("Nieuwe evenementen: %d · Prikbord: %d · Uitgaven: %d", week.Upcoming, week.Matches, week.Releases), "/scene")
+		add("Scene", fmt.Sprintf("Nieuwe evenementen: %d · Prikbord: %d · Releases: %d", week.Upcoming, week.Matches, week.Releases), "/scene")
 	}
 	if week.ActivePleinen > 0 {
 		add("Pleinen", "Er is iets nieuws in je pleinen.", "/scene/pleinen")

@@ -148,7 +148,7 @@ func TestGuideScreenPaths(t *testing.T) {
 			paths["Band → Instellingen → "+label] = paths["Band → Instellingen"] + "#" + id
 		}
 	}
-	for id, label := range map[string]string{"uitgaven": "Uitgaven", "gevonden": "Gevonden worden", "links": "Links"} {
+	for id, label := range map[string]string{"uitgaven": "Releases", "gevonden": "Gevonden worden", "links": "Links"} {
 		tab := "Bandpagina"
 		if id == "links" {
 			tab = "Leden"
@@ -159,7 +159,7 @@ func TestGuideScreenPaths(t *testing.T) {
 	}
 	for path, label := range map[string]string{
 		"/scene": "Scene → Voor jou", "/scene/muzikanten": "Scene → Gids", "/scene/bands": "Scene → Gids → Bands",
-		"/scene/luisteren": "Scene → Luisteren", "/scene/prikbord": "Scene → Prikbord", "/scene/spelen": "Spelen",
+		"/scene/luisteren": "Scene → Luisteren", "/scene/prikbord": "Scene → Prikbord", "/scene/spelen": "Uitagenda",
 	} {
 		if strings.Contains(scene, "'"+path+"'") {
 			paths[label] = path
@@ -169,7 +169,7 @@ func TestGuideScreenPaths(t *testing.T) {
 		paths["Overleg → Alle gesprekken"] = "/overleg/inbox"
 	}
 
-	ref := regexp.MustCompile("((?:Beheer|Ik|Band|Scene|Overleg|Vandaag|Spelen)(?: → [\\p{L} -]+)*) \\(`(/[^`\\n]+)`")
+	ref := regexp.MustCompile("((?:Beheer|Ik|Band|Scene|Overleg|Vandaag|Uitagenda)(?: → [\\p{L} -]+)*) \\(`(/[^`\\n]+)`")
 	crumb := regexp.MustCompile(`\b(?:Beheer|Ik|Band|Scene|Overleg)\s*→`)
 	for _, f := range []string{"../SELFHOST.md", "STEMS.md", "DESIGN.md"} {
 		b, err := os.ReadFile(f)

@@ -99,7 +99,7 @@ try {
   check(await S.ev(`return document.querySelector('#scList [data-ev="${ev.id}"] .scgap')?.textContent==='Plek voor gitaar'`), 'a place that matches her instrument');
   for (const w of [390, 1440]) {
     await S.size(w, w === 390 ? 844 : 1000);
-    check(await S.until(`const d=document.querySelector('#scDays');return d?.children.length===7 && !!d.offsetWidth===${w===1440} && document.querySelector('#scDays [data-day="${TODAY}"]:enabled') && document.documentElement.scrollWidth<=window.innerWidth`), `Spelen: seven-day strip only on desktop and no page overflow at ${w}`);
+    check(await S.until(`const d=document.querySelector('#scDays');return d?.children.length===7 && !!d.offsetWidth===${w===1440} && document.querySelector('#scDays [data-day="${TODAY}"]:enabled') && document.documentElement.scrollWidth<=window.innerWidth`), `Uitagenda: seven-day strip only on desktop and no page overflow at ${w}`);
   }
   await S.click('#scPeriods [data-period=tonight]');
   check(await S.until(`return document.querySelectorAll('#scList [data-ev]').length===1 && !!document.querySelector('#scList [data-ev="${ev.id}"]')`), 'only tonight');
@@ -144,8 +144,8 @@ try {
     check(await S.until(`return !!document.querySelector('#scWho') && !!document.querySelector('#scPeople .scpill')===${!hide}`), `Zonder naam aanmelden: ${hide}`);
   }
   // The agenda tile (U65): she goes and shows her name, so she sees who else does; In je agenda.
-  await S.click('#scMain a[aria-label="Terug naar Spelen"]');
-  check(await S.until(`return location.pathname.endsWith('/scene/spelen')&&!!document.querySelector('#scAgenda')`), 'an event returns to Spelen');
+  await S.click('#scMain a[aria-label="Terug naar de Uitagenda"]');
+  check(await S.until(`return location.pathname.endsWith('/scene/spelen')&&!!document.querySelector('#scAgenda')`), 'an event returns to Uitagenda');
   check(await S.until(`const t=document.querySelector('#scList [data-item="${ev.id}"]');return t&&t.querySelector('.scfaces')?.textContent.includes('Sanne')&&!/1 gaat/.test(t.textContent)&&!!t.querySelector('a[href="/ik/agenda"]')&&!t.querySelector('[data-come]')`), 'agenda tile: her name, no count, In je agenda');
   const tileShots = process.env.SHOTS || process.env.E2E_SHOTS; // the remote runner sets E2E_SHOTS
   if (tileShots) { for (const w of [390, 1440]) { await S.size(w, w === 390 ? 844 : 1000); await new Promise(r => setTimeout(r, 200)); await S.shot(`${tileShots}/jam-agenda-tile-${w}.png`) } await S.size(1280, 900) }
@@ -164,7 +164,7 @@ try {
   // ---------- aanhang: publiek ----------
   await G.go(`/b/${W}/scene`);
   check(await G.until(`return document.querySelector('#scTabs [data-tab=luisteren][aria-current=page]') &&
-    document.querySelector('#scTabs [data-tab=agenda]:not([hidden])')`), 'a fan enters via Luisteren and can switch to Spelen');
+    document.querySelector('#scTabs [data-tab=agenda]:not([hidden])')`), 'a fan enters via Luisteren and can switch to Uitagenda');
   await G.click('#scTabs [data-tab=agenda]');
   check(await G.until(`return !!document.querySelector('#scList [data-ev="${ev.id}"]')`), 'Joris (aanhang): the agenda lists the jam');
   check(await G.ev(`const t=document.querySelector('#scList [data-item="${ev.id}"]');return !!t.querySelector('[data-come="${ev.id}"]')&&!t.querySelector('.scfaces')&&!/1 gaat/.test(t.textContent)`), 'agenda tile: Ik kom, no names or count for a fan');

@@ -1,5 +1,5 @@
 // The band's own numbers (DESIGN §7.0.5, U29): plays per release per ISO
-// week and the follower total, for lids, in Band → Bandpagina → Uitgaven.
+// week and the follower total, for lids, in Band → Bandpagina → Releases.
 // Pure helpers; the section itself is releases.ts (showOwnReleases).
 // Counts only: the server never says who listened or who follows.
 

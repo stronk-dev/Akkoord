@@ -1,14 +1,15 @@
+import { t as pubText } from './i18n.ts';
 // A band's channel (DESIGN §7.0.5, docs/SOCIAL.md §6): the band writes short
 // posts; anyone signed in whom the post reaches replies at once. The band
 // moderates: a lid hides a reply, switches replies on, to the aanhang or off
 // in one tap, blocks a person; anyone reports a post or reply (Melden).
 //
-//   bandChannel(el, band)      Kanaal on a band's page: the composer (a lid
+//   bandChannel(el, band)      Band posts on a band's page: the composer (a lid
 //                              of that band), its posts and its releases
 //   showPost(main, band, id)   a post with its replies: /scene/bands/{band}/bericht/{id}
 //
 // Journey: Anna (lid of De Wolven) writes "Nieuwe drummer gezocht" on the
-// band's page under Kanaal, for everyone signed in, as the band. Olga, who
+// band's page under Berichten van de band, for everyone signed in, as the band. Olga, who
 // plays in another band and joined last week, opens the post and replies
 // at once ("Olga · De Kraaien"). The lids get one bell line per post per
 // hour. Someone replies rudely: a lid taps Verbergen (others see "Verborgen
@@ -75,7 +76,7 @@ function css() {
 const when = (ms: number) => new Date(ms).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const clip = (s: string, n: number) => [...s].length > n ? [...s].slice(0, n).join('') + '…' : s;
 
-/** Kanaal on a band's page: the composer for a lid of this band, the posts
+/** Band posts on a band's page: the composer for a lid of this band, the posts
  *  the viewer may see. The releases lead the page. Resolves the band's name, or null
  *  when nothing of the band is visible. */
 export async function bandChannel(el: HTMLElement, band: number, workspace = false): Promise<{ name: string; followed?: boolean; own?: boolean } | null> {
@@ -88,15 +89,15 @@ export async function bandChannel(el: HTMLElement, band: number, workspace = fal
   const who = { name: r.j.name, followed: r.j.followed, own: r.j.own };
   if (!workspace && !posts.length && !may_post && !rel.innerHTML) { el.innerHTML = ''; return who }
   const prefix = workspace ? 'bk' : 'kn';
-  el.innerHTML = `<section id="${prefix}Channel" aria-labelledby="${workspace ? 'kanaalH' : 'knH'}">${workspace ? '' : `<h3 id="knH">${icon('chat')} Kanaal</h3>`}
+  el.innerHTML = `<section id="${prefix}Channel" aria-labelledby="${workspace ? 'kanaalH' : 'knH'}">${workspace ? '' : `<h3 id="knH">${icon('chat')} ${pubText('publish.bandPosts')}</h3>`}
     ${may_post ? workspace ? composerHtml(pubPage) : '<a class="btn sm" href="/band/bandpagina#knCompose">Bericht plaatsen op de bandpagina</a>' : ''}
     ${posts.length ? `<ul class="knlist" id="${prefix}Posts" tabindex="-1">${posts.map(postItem).join('')}</ul>` : `<p class="small" id="${prefix}None" tabindex="-1">${may_post ? 'Nog geen berichten. Kies voor elk bericht wie het mag lezen.' : 'Nog geen berichten.'}</p>`}
-    ${may_post ? `<details class="knlog" id="${prefix}Log"><summary class="small">Logboek van het kanaal</summary><div class="small">Laden…</div></details>` : ''}
+    ${may_post ? `<details class="knlog" id="${prefix}Log"><summary class="small">${pubText('publish.log')}</summary><div class="small">Laden…</div></details>` : ''}
     </section>`;
   el.prepend(...rel.childNodes);
   if (may_post && workspace) wireComposer(el, band);
   else if (may_post) channelLog(el, '/api/band/posts/log');
-  // From Band → Bandpagina: Bericht plaatsen lands on the composer, Kanaal bekijken on the posts.
+  // From Band → Bandpagina: Bericht plaatsen lands on the composer, Berichten bekijken on the posts.
   const at = location.hash === '#knCompose' && may_post ? el.querySelector<HTMLElement>('#knCompose') : location.hash === '#knChannel' ? el.querySelector<HTMLElement>('#knChannel') : null;
   if (at) requestAnimationFrame(() => { at.scrollIntoView({ block: 'start' }); at.querySelector<HTMLElement>('textarea')?.focus({ preventScroll: true }) });
   return who;
@@ -174,7 +175,7 @@ export async function showPost(main: HTMLElement, band: number, id: number, card
     return;
   }
   const { post: p, replies } = r.j;
-  document.title = `${p.band_name} · Kanaal · Akkoord`;
+  document.title = `${p.band_name} · ${pubText('publish.bandPosts')} · Akkoord`;
   const earlier = replies.filter(x => !x.hidden && !x.moderated && !x.blocked).map(x => ({ id: x.id, who: x.author, text: x.body }));
   replies.forEach((x, i) => reportContext('message', x.id, { label: x.author, earlier: earlier.filter(e => replies.findIndex(y => y.id === e.id) < i) }));
   const closed = card ? 'Reacties staan uit voor dit bericht.' : p.replies === 'off' ? 'De band heeft reacties op dit bericht uitgezet.' : 'Reageren kan hier alleen voor de band en haar aanhang.';

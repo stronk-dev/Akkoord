@@ -7,7 +7,7 @@
 //   to the band's page (live, without a reload), never the venue or time;
 // - bevestigd: kan niet; Sanne overrides it, and puts it back;
 // - released: it clears; a rehearsal elsewhere: misschien;
-// - "Kanaal aanvragen" from the band page; Mijn agenda shows the clash;
+// - "Ruimte vragen" from the band page; Mijn agenda shows the clash;
 // - the phone layout.
 // usage: node test/e2e/availability.mjs <baseURL> <newWolven> <newKraaien> <directWolven> <directKraaien>   (see run.sh)
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
@@ -213,15 +213,16 @@ try {
   if (SHOTS) await Kp.shot(`${SHOTS}/avail-kraaien.png`);
   check(await Kp.ev(`return !!document.querySelector('#inspB h4.plwhoh')&&document.querySelector('#inspB h4.plwhoh').textContent==='Wie kan er?'`), '"Wie kan er?" heads the answers');
 
-  // ---------- Kanaal aanvragen from the band page ----------
+  // ---------- Ruimte vragen from the band page ----------
   await Kp.ev(`document.querySelector('#inspB .plpart[data-part=avond] .plauto a').click()`);
   check(await Kp.until(`return /\\/scene\\/bands\\/${wolvenId}$/.test(location.pathname)&&document.getElementById('tCardName')?.textContent==='De Wolven'`, 8000), 'the link opens De Wolven\'s page', await Kp.ev(`return location.pathname`));
   check(await Kp.ev(`return document.querySelector('.tkcard').textContent.includes('speelt ook in De Wolven')`), 'band page: says why you see it (a shared member)');
+  check(await Kp.ev(`return document.getElementById('tCardConnect').textContent.trim()==='Ruimte vragen'`), 'a band requests a shared space');
   await Kp.click('#tCardConnect');
   await Kp.until(`return !!document.querySelector('.tkask input')`);
   await Kp.type('.tkask input', 'Sanne speelt bij ons allebei');
   await Kp.ev(`document.querySelector('.tkask').requestSubmit()`);
-  check(await Kp.until(`return document.querySelector('.tkcard')?.textContent.includes('Kanaal aangevraagd')`), 'Kanaal aanvragen: one click (and a note), then "aangevraagd"');
+  check(await Kp.until(`return document.querySelector('.tkcard')?.textContent.includes('Ruimte gevraagd')`), 'Ruimte vragen: one click (and a note), then "aangevraagd"');
   const req = (await call(L, 'GET', `/api/b/${W}/connections`)).j.find(c => c.incoming && c.from_name === 'De Kraaien');
   check(!!req, 'De Wolven got the request', req);
   await call(L, 'POST', `/api/b/${W}/connections/${req.id}`, { accept: true });

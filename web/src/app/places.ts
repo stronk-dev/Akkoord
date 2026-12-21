@@ -37,7 +37,7 @@ function base(): Place[] {
     { title: t('firstday.invite'), where: P(band, t('bandtab.leden')), href: '/band/leden#uitnodigen', words: 'iemand uitnodigen uitnodiging link invite lid invaller aanhang toevoegen' },
     { title: t('bandset.links'), where: P(band, t('bandtab.leden')), href: '/band/leden#links', at: '#activeLinks', words: 'actieve links intrekken uitnodigingen deellinks apparaatcodes' },
     { title: t('bandtab.bandpagina'), where: band, href: '/band/bandpagina', words: 'bandpagina openbaar logo bio over de band regio genres links profiel' },
-    { title: t('firstchannel.releases'), where: P(band, t('bandtab.bandpagina')), href: '/band/bandpagina#uitgaven', words: 'uitgaven releases uitgebracht' },
+    { title: t('firstchannel.releases'), where: P(band, t('bandtab.bandpagina')), href: '/band/bandpagina#uitgaven', words: t('publish.guideWords') },
     { title: t('bandset.directory'), where: P(band, t('bandtab.bandpagina')), href: '/band/bandpagina#bandgids', words: 'vermelding in de bandgids vindbaar directory listing gevonden worden' },
     { title: t('bandset.shared'), where: P(band, t('bandtab.bandpagina')), href: '/band/bandpagina#gevonden', words: 'repertoire-overlap repertoire kent nummers invaller prikbord' },
     { title: t('bandset.available'), where: P(band, t('bandtab.bandpagina')), href: '/band/bandpagina#boekbaar', words: 'boekbaar bemiddeling organisator boeken optreden' },

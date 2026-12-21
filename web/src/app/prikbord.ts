@@ -220,7 +220,7 @@ const shortTerm = (c: string) => c === 'jammen' || c === 'sessie';
 const sectionOf = (p: Post) => p.kind === 'support' ? 'support' : p.commitments.some(shortTerm) ? 'wil-spelen' : '';
 const postLink = (p: Post) => (sectionOf(p) ? '/scene/spelen/bericht/' : '/scene/prikbord/') + p.id;
 const section = () => here().startsWith('/scene/spelen/support') ? 'support' : here().startsWith('/scene/spelen/wil-spelen') ? 'wil-spelen' : '';
-const eveningLinks = '<nav class="row small" aria-label="Oproepen in Spelen"><b>In Spelen</b><a href="/scene/spelen/support">Gezocht voor een avond</a><a href="/scene/spelen/wil-spelen">Wil spelen</a></nav>';
+const eveningLinks = () => `<nav class="row small" aria-label="${tx('publish.adHere')}"><b>${tx('landing.ss1H')}</b><a href="/scene/spelen/support">Gezocht voor een avond</a><a href="/scene/spelen/wil-spelen">Wil spelen</a></nav>`;
 
 /** A post as a card (a link in lists; the page draws it without the link). */
 function card(p: Post, link = true): string {
@@ -311,7 +311,7 @@ async function showBoard(main: HTMLElement) {
   main.innerHTML = `<header>${area ? back(full() ? '/scene/spelen' : '/scene/prikbord', 'Terug') : icon('flag')}<h2>${label}</h2><span class="sp"></span>
       <span class="tkacts"><button class="sm pri" id="pkPlace" aria-haspopup="menu">${icon('plus')}<span> Plaatsen</span></button></span></header>
     <div class="pkwrap" id="pkBoard"><p class="small">Laden…</p></div>`;
-  // Spelen has one destination. Its first tap must already work while
+  // Uitagenda has one destination. Its first tap must already work while
   // the list is loading. Only the general menu needs the board's choices.
   lastBoard = null;
   const wrap = $('pkBoard'), place = $('pkPlace');
@@ -333,7 +333,7 @@ async function showBoard(main: HTMLElement) {
   const anyFilter = Object.entries(filter).some(([k,v]) => v && !(support && k === 'kind'));
   const commits = b.commitments.filter(c => shortTerm(c) === !!area);
   const blocked = Object.values(b.can).find(c => c.code === 'frozen');
-  wrap.innerHTML = `<div class="pkintro">${area ? `<p class="small">${support ? 'Een voorprogramma of samen de avond delen? Reageer namens je band. Bij een match krijgen jullie een gedeelde ruimte.' : 'Vind iemand voor een jam of sessie. Wie zich beschikbaar stelt blijft anoniem tot er van beide kanten interesse is.'}</p>` : `${eveningLinks}<p class="small">Bands zoeken muzikanten, muzikanten zoeken een band. Een bericht staat ${b.days} dagen. Een band noemt zijn naam; wie zelf iets zoekt blijft naamloos tot jullie allebei interesse hebben. Geen likes, geen tellers, geen “bekeken door”.</p>`}
+  wrap.innerHTML = `<div class="pkintro">${area ? `<p class="small">${support ? 'Een voorprogramma of samen de avond delen? Reageer namens je band. Bij een match krijgen jullie een gedeelde ruimte.' : 'Vind iemand voor een jam of sessie. Wie zich beschikbaar stelt blijft anoniem tot er van beide kanten interesse is.'}</p>` : `${eveningLinks()}<p class="small">Bands zoeken muzikanten, muzikanten zoeken een band. Een bericht staat ${b.days} dagen. Een band noemt zijn naam; wie zelf iets zoekt blijft naamloos tot jullie allebei interesse hebben. Geen likes, geen tellers, geen “bekeken door”.</p>`}
       <div class="row"><a class="btn sm" href="/scene/prikbord/mijn" id="pkMine">${icon('list')} Van mij</a><a class="btn sm" href="/scene/prikbord/zoekopdrachten" id="pkSearchesLink">${icon('bell')} Zoekopdrachten <span class="pkcount">${b.searches}/${b.searches_max}</span></a></div></div>
     ${blocked ? `<p class="pknote" id="pkWhy">${esc(blocked.message)}</p>` : ''}
     <div class="pksum" id="pkSum"><button type="button" class="pksumchip" id="pkSumBtn" aria-expanded="${filtersOpen}" aria-controls="pkFilters">${icon('sliders')}<span>${esc(filterSummary() || 'Alle berichten')}</span><u>${filtersOpen ? tx('runband.finish') : 'Wijzigen'}</u></button>
@@ -452,8 +452,8 @@ async function showPost(main: HTMLElement, id: number) {
     dispatchEvent(new PopStateEvent('popstate'));
     return;
   }
-  document.title = `${postTitle(p)} · ${area ? 'Spelen' : 'Prikbord'} · Akkoord`;
-  main.innerHTML = `<header>${area ? back('/scene/spelen/'+area, 'Terug naar Spelen') : back('/scene/prikbord', 'Terug naar het prikbord')}${icon('flag')}<h2>${esc(postTitle(p))}</h2><span class="sp"></span>
+  document.title = `${postTitle(p)} · ${area ? tx('landing.ss1H') : 'Prikbord'} · Akkoord`;
+  main.innerHTML = `<header>${area ? back('/scene/spelen/'+area, tx('publish.back')) : back('/scene/prikbord', 'Terug naar het prikbord')}${icon('flag')}<h2>${esc(postTitle(p))}</h2><span class="sp"></span>
       <span class="tkacts">${p.mine ? '' : `<button class="sm" id="pkMore" aria-label="Meer" aria-haspopup="menu">${icon('dots')}</button>`}</span></header>
     <div class="pkwrap pkpost" id="pkPost">
       ${card(p, false)}
@@ -633,7 +633,7 @@ async function showForm(main: HTMLElement, id: number) {
   if (!area && !edit && wantKind === 'support') return go('/scene/spelen/support/nieuw');
   let kind = edit?.kind ?? (board.kinds.includes(wantKind) ? wantKind : 'gezocht');
   let asBand = edit ? !!edit.band : kind !== 'beschikbaar';
-  document.title = `${edit ? 'Bewerken' : 'Plaatsen'} · ${area ? 'Spelen' : 'Prikbord'} · Akkoord`;
+  document.title = `${edit ? 'Bewerken' : 'Plaatsen'} · ${area ? tx('landing.ss1H') : 'Prikbord'} · Akkoord`;
   const v = edit ?? { commitments: [] as string[], instruments: [] as string[], region: '', genres: [] as string[], title: '', text: '', rhythm: '', gigs: 0, trial: '' } as Partial<Post>;
   // A draft from elsewhere (a moment card, moments.ts): ?inst=basgitaar,zang&vorm=vast prefill the form; nothing is placed until Plaatsen.
   if (!edit) {
@@ -728,7 +728,7 @@ async function showForm(main: HTMLElement, id: number) {
       const r = edit ? await api<Post>('PUT', `/api/prikbord/${edit.id}`, body) : await api<Post>('POST', '/api/prikbord', body);
       if (!r.ok) { toast(r.j?.limit ? (kind === 'gezocht' ? 'Jullie hebben al 3 open Gezocht-berichten. Sluit er eerst een.' : `Er staat al een open bericht van deze soort. Sluit of bewerk dat eerst.`) : errMsg(r, 'Plaatsen lukte niet.'), 6000, 'shake'); return }
       lastBoard = null;
-      toast(edit ? 'Bewaard.' : sectionOf(r.j) ? 'Geplaatst. Je oproep staat 30 dagen in Spelen.' : 'Geplaatst. Het staat 30 dagen op het prikbord.', 4000, 'nod');
+      toast(edit ? 'Bewaard.' : sectionOf(r.j) ? tx('publish.adPlaced') : 'Geplaatst. Het staat 30 dagen op het prikbord.', 4000, 'nod');
       go(postLink(r.j));
     };
   };

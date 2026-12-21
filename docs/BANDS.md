@@ -785,7 +785,7 @@ Built (migration `0026_event_states`; DESIGN §7.0.1, UX Agenda):
   with the name shown (the musician's choice per band), as before:
   *misschien · automatisch · Bezet bij De Wolven (optie)* in
   *Wie kan er?*, the band name linking to `/scene/bands/{id}` (name, and the directory text
-  when listed, why you see it, *Kanaal aanvragen*). The connection request is allowed to a
+  when listed, why you see it, *Ruimte vragen*). The connection request is allowed to a
   band that shares a person, even when it is not in the directory.
 - **Mijn agenda** (Ik): all bands, states, clashes (*botst met …*, never with a cancelled
   event) and what each booking does elsewhere.
@@ -951,7 +951,7 @@ else. What follows from that:
   caches songs, and a tier change in one band does not touch the others.
 
 **Availability** (§13.5): event states, automatic answers across bands, the
-band page with *Kanaal aanvragen*, Mijn agenda with states and clashes.
+band page with *Ruimte vragen*, Mijn agenda with states and clashes.
 
 - **Oud-lid** is per band too: someone who left De Wolven (DESIGN §10.2b)
   keeps their other bands untouched. The band chip shows the *Oud-lid* pill.

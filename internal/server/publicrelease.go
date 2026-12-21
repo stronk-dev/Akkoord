@@ -404,7 +404,7 @@ func (s *server) pubFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	base, slug := s.baseURL(r), p.Public.Slug
-	desc := "Uitgaven en berichten van " + b.Name + " op Akkoord."
+	desc := "Releases en berichten van " + b.Name + " op Akkoord."
 	if p.Public.Bio && strings.TrimSpace(b.Bio) != "" {
 		desc = b.Bio
 	}

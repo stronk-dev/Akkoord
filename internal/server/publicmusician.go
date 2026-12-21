@@ -173,7 +173,7 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	base := s.baseURL(r)
-	doc := podRSS{Version: "2.0", Atom: "http://www.w3.org/2005/Atom", Channel: podChannel{Title: page.Name, Link: base + path, Language: "nl", Description: "Uitgaven en berichten van " + card.Name + " op Akkoord.", Self: rssSelf{Href: base + path + "/feed.rss", Rel: "self", Type: "application/rss+xml"}}}
+	doc := podRSS{Version: "2.0", Atom: "http://www.w3.org/2005/Atom", Channel: podChannel{Title: page.Name, Link: base + path, Language: "nl", Description: "Releases en berichten van " + card.Name + " op Akkoord.", Self: rssSelf{Href: base + path + "/feed.rss", Rel: "self", Type: "application/rss+xml"}}}
 	type dated struct {
 		when time.Time
 		item podItem
@@ -304,7 +304,7 @@ footer{display:flex;flex-wrap:wrap;gap:18px;border-top:1px solid var(--line);pad
 <body><main><header>{{if .Photo}}<img src="{{.Photo}}" alt="">{{end}}<h1><a href="{{.Path}}">{{.Name}}</a></h1>
 {{if .Music}}<p><b>{{.Music}}</b></p>{{end}}{{if .Region}}<p>{{.Region}}</p>{{end}}{{if .About}}<p>{{.About}}</p>{{end}}
 {{range .Bands}}<p><a href="{{.Path}}">{{.Name}}</a></p>{{end}}</header>
-<div>{{if .Releases}}<section><h2>Uitgaven</h2>{{range .Releases}}<article class="track">
+<div>{{if .Releases}}<section><h2>Releases</h2>{{range .Releases}}<article class="track">
 {{if .Cover}}<img class="cov" alt="" src="{{.Cover}}">{{else}}<div class="cov"><span>{{.Initials}}</span></div>{{end}}
 <div><small>{{.Date}}</small><h3><a href="{{.URL}}">{{.Title}}</a></h3></div>{{if .Audio}}<audio controls preload="none" src="{{.Audio}}"></audio>{{end}}</article>{{end}}</section>{{end}}
 {{if .Posts}}<section><h2>Berichten</h2>{{range .Posts}}<article><p>{{.Body}}</p>{{if .Release}}<p><a class="btn pri" href="{{.Release}}">Luister naar {{.Title}}</a></p>{{end}}

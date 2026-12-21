@@ -180,7 +180,7 @@ try {
         tiles:[...document.querySelectorAll('#bProf .tgrid>.tile')].filter(t=>t.offsetWidth).map(t=>t.id).join()}`, 10000);
     check(l && l.strip === 0 && l.rows === 'leden,bandpagina,videos,pot,podium,spullen,instellingen' && l.h >= 44 && !l.back && l.head && /^leden: \d+ (lid|leden)/.test(l.sums[0]),
       `band ${w}px: a section list instead of the tab strip, a live line per row, rows of 44 px or more`, l);
-    check(l && !/bRelTile|bPlanTile/.test(l.tiles), `band ${w}px: the tiles the list already answers (Uitgaven, Plan en opslag) step aside`, l?.tiles);
+    check(l && !/bRelTile|bPlanTile/.test(l.tiles), `band ${w}px: the tiles the list already answers (Releases, Plan en opslag) step aside`, l?.tiles);
     { const x = await B.ev(sideways); check(x === true, `band ${w}px: /band scrolls nowhere sideways`, x) }
     if (process.env.E2E_SHOTS && w === 390) await B.shot(`${process.env.E2E_SHOTS}/band-secties-390.png`);
   }
@@ -223,10 +223,10 @@ try {
   const bp = await B.until(`const s=document.getElementById('bpState');if(!s||s.hidden||!document.getElementById('opdebandpagina'))return null;
     const order=['bpState','kanaal','uitgaven','bPageBox','gevonden'].map(id=>document.getElementById(id));
     const k=document.getElementById('kanaal'),post=k?.querySelector('#bPost'),kr=k?.getBoundingClientRect();
-    return {state:s.textContent.trim(),edit:!!document.querySelector('#bPageBox #overdeband [data-bp=edit][data-blk=hero]'),
+    return {head:k.querySelector('h3')?.textContent.trim(),state:s.textContent.trim(),edit:!!document.querySelector('#bPageBox #overdeband [data-bp=edit][data-blk=hero]'),
       post:post?.textContent.trim()==='Bericht plaatsen'&&post.getAttribute('aria-controls')==='bChannelPanel',kanaalTop:kr&&kr.top<innerHeight,order:order.every((e,i)=>!i||order[i-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING),
       gids:!!document.querySelector('#gevonden #bGids'),fits:${fitsNow}}`, 8000);
-  check(bp && /Alleen voor ingelogde bands/.test(bp.state) && bp.edit && bp.post && bp.kanaalTop && bp.order && bp.gids && bp.fits, 'bandpagina (390): state line, Kanaal with Bericht plaatsen above the fold, Uitgaven, the page edited in place with a pencil on its hero, Gevonden worden, fitting', bp);
+  check(bp && bp.head==='Berichten van de band' && /Alleen voor ingelogde bands/.test(bp.state) && bp.edit && bp.post && bp.kanaalTop && bp.order && bp.gids && bp.fits, 'bandpagina (390): state line, Berichten van de band with Bericht plaatsen above the fold, Releases, the page edited in place with a pencil on its hero, Gevonden worden, fitting', bp);
   // The composer opens in place on Bandpagina.
   await B.click('#bPost');
   check(await B.until(`return ${rel}==='/band/bandpagina'&&document.activeElement?.closest('#kanaal #knCompose')!=null`, 8000), 'bandpagina: Bericht plaatsen opens the channel with the composer focused');
@@ -665,7 +665,7 @@ try {
   const ready = `const t=document.getElementById('bReady');return t&&t.textContent.replace(/\\s+/g,' ')`;
   check(await B.until(`const t=document.getElementById('bReady')?.textContent||'';return /Klaar voor/.test(t)&&t.includes('1 van 2 klaar')&&t.includes('Lantaarn')&&t.includes('1 kan')&&t.includes('Café De Ruif')`), 'overzicht: Klaar voor {dag}? with the set, the open song and the answers', await B.ev(ready));
   check(await B.ev(`return !document.getElementById('bSum')&&document.querySelectorAll('#bReady').length===1&&!!document.querySelector('#bReadyTop>#bReady')`), 'overzicht: readiness has one home, the tile first under the head (no second line in the Kop)');
-  check(await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`) === 'bLedenTile,bYear,bRelTile,bPlanTile', 'overzicht: after Klaar voor: Leden, Dit jaar, Uitgaven, Plan en opslag', await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`));
+  check(await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`) === 'bLedenTile,bYear,bRelTile,bPlanTile', 'overzicht: after Klaar voor: Leden, Dit jaar, Releases, Plan en opslag', await B.ev(`return [...document.querySelectorAll('#bProf .tgrid>.tile')].map(t=>t.id).join()`));
   check(await B.ev(`return document.querySelector('#bYear a.tmain')?.getAttribute('href')==='/band/statistiek'&&!!document.querySelector('#bLedenTile #bGallery .mcard')&&!document.getElementById('kroniek').hidden`), 'overzicht: Dit jaar opens Statistiek, the faces sit in Leden, the Kroniek follows');
   check(!(await B.ev(`return /Bas|Anna/.test(document.getElementById('bReady').textContent+document.getElementById('bYear').textContent)`)), 'overzicht: band totals only, no names in Klaar voor or Dit jaar');
   if (process.env.E2E_SHOTS) { await sleep(300); await B.shot(process.env.E2E_SHOTS + '/u45-band-overzicht-1440.png') }

@@ -235,7 +235,7 @@ try {
     if(SHOTS) await V.shot(`${SHOTS}/publicrelease-listen-${w}.png`);
   }
   await V.ev(`document.querySelector('[name=genre]').value='Geen resultaten';document.querySelector('form button').click()`);
-  check(await V.until(`return location.search.includes('genre=') && document.body.textContent.includes('Geen uitgaven met deze filters')`), 'a visitor filters without JavaScript');
+  check(await V.until(`return location.search.includes('genre=') && document.body.textContent.includes('Geen releases met deze filters')`), 'a visitor filters without JavaScript');
   await V.size(1280,900);
   await A.go('/beheer?tab=publiek&view=covers');
   check(await A.until(`return !!document.querySelector('#admSecretCaps [name=plays]')`),'Beheer shows the private link limits');

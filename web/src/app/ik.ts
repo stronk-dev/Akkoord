@@ -380,7 +380,7 @@ function dangerHtml(): string {
       : tr === 'aanhang' ? [t('set.unfollow', { band: n }), t('set.unfollowHint'), t('set.unfollowGo')]
       : tr === 'wacht' ? [t('set.withdraw', { band: n }), t('set.withdrawHint'), t('set.withdrawGo')] : ['', '', ''];
     if (!label) return '';
-    return row({ id: 'leave-' + b.slug, label, danger: true, value: here ? hint : `${hint} ${t('set.leaveSwitch', { band: n })}`, words: 'vertrekken uit de band stoppen niet meer volgen intrekken overdracht',
+    return row({ id: 'leave-' + b.slug, label, danger: true, value: here ? hint : `${hint} ${t('set.leaveSwitch', { band: n })}`, words: 'vertrekken uit de band stoppen uit de aanhang intrekken overdracht',
       action: `<button class="sm" data-leave="${esc(b.slug)}">${go}</button>` });
   }).join('');
   return rows + (rows ? '<hr class="sdiv">' : '') + deleteRowHtml();
@@ -501,7 +501,7 @@ function places(): Place[] {
     own(t('set.test'), 'dit-apparaat', '[data-ik=pedal]', 'pedaal pedal testen'),
     own('Mijn gegevens downloaden', 'gegevens', '#aExport', 'download export zip gegevens'),
     own('Account verwijderen', 'ingrijpend', '#aDelete', 'account verwijderen opzeggen'),
-    own(t('set.gIngrijpend'), 'ingrijpend', '#ikDanger', 'vertrekken uit de band niet meer volgen intrekken'),
+    own(t('set.gIngrijpend'), 'ingrijpend', '#ikDanger', 'vertrekken uit de band uit de aanhang intrekken'),
   ];
 }
 

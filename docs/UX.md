@@ -248,10 +248,10 @@ visitor and audience (2.18).
 | Step | What happens | Where |
 |---|---|---|
 | 1. Laten zien | The band page and the public page, a group photo, *Gevonden worden* (bandgids, repertoire answers). | Band → Bandpagina; `/p/{slug}` |
-| 2. Uitbrengen | Choose an audience, release a take or video, schedule a première or post on the band's channel. | Opnames → take → *Wie hoort dit?*; Band → Bandpagina → *Uitgaven* (with the lids' numbers: plays per week, followers, never who), channel |
+| 2. Uitbrengen | Choose an audience, release a take or video, schedule a première or publish a band post. | Opnames → take → *Wie hoort dit?*; Band → Bandpagina → *Releases* (with the lids' numbers: plays per week, followers, never who), *Berichten van de band* |
 | 3. Aanhang | Aanhang join by link or ask on the public page; they see gigs, takes *Voor aanhang*, RSVP, help. | Vandaag (aanhang start page) → *Optredens*; Agenda; Opnames |
 | 4. Volgen | Follow a band or musician, watch a live performance or replay, hear releases and get updates. | Scene → Luisteren → Nu live, Voor jou, *Volgen* on a band page or card, `/p/{slug}` feeds |
-| 5. De scene | The hub agenda, event pages with RSVP, open jams with signups and a song pool, *Nog eens spelen?*, the Prikbord. | Scene → Voor jou, Pleinen, Prikbord, Agenda, Gids; `/uitagenda` |
+| 5. De scene | The hub agenda, event pages with RSVP, open jams with signups and a song pool, *Nog eens spelen?*, the Prikbord. | Scene → Voor jou, Pleinen, Prikbord, Uitagenda, Gids; `/uitagenda` |
 | 6. Melden | Report a post, reply or release, also without an account. | *Melden*; the public report form, `/melden/{code}` |
 
 **Measured by.**
@@ -295,7 +295,7 @@ ex-member (2.8), invaller looking for work (2.3).
 | 1. Erbij komen | A code, *Aanhang worden*, a band of your own; a musician invite from someone you know (no band, DESIGN §6.4), with K54's second-way sheet right after. Invite a musician yourself once off probation: three open links, a used one comes back after the invitee's probation. | No-band start page → *Erbij komen*; band chip → *Bij een andere band aansluiten*; the link `/i/{code}`; Ik → *Uitnodigen* |
 | 2. Gevonden worden | The Muzikantkaart, the invallerlijst, *Beschikbaar* on the Prikbord, a saved search. Invisible for a while: switch the card off. *Kaart verwijderen…* asks in the app's dialog, names what goes and keeps your own recordings (K14). | Ik → Muzikantkaart; Scene → Prikbord |
 | 3. Gevraagd worden | A band asks you to stand in from your card or a list; you answer. | Scene → Gids → Muzikanten → *Vragen om in te vallen*. Answer in Scene → Voor jou |
-| 4. Eigen werk | Go live, upload, release and post as yourself. Choose whether to share a public musician page. | Ik → Mijn opnames → *Uitbrengen* → Muzikantkaart → *Mijn kanaal* · `/muzikant/{slug}` |
+| 4. Eigen werk | Go live, upload, release and post as yourself. Choose whether to share a public musician page. | Ik → Mijn opnames → *Uitbrengen* → Muzikantkaart → *Mijn berichten* · `/muzikant/{slug}` |
 | 5. Meerdere bands | One availability answer, clashes marked, switch band. | Vandaag (day ribbon, across bands); Ik → Agenda; band chip |
 | 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Mijn opnames* |
 
@@ -487,7 +487,7 @@ map replaces).
 | Agenda → Geweest | 1.6, 2.7 |
 | Opnames | 1.6; 4.2, 4.3 |
 | Overleg | 3.1–3.6; 1.1 |
-| Scene → Voor jou, Luisteren and Spelen | 4.2, 4.4, 4.5, 5.3 |
+| Scene → Voor jou, Luisteren and Uitagenda | 4.2, 4.4, 4.5, 5.3 |
 | Scene → Pleinen, Prikbord and Gids | 3.5, 3.6, 4.4–4.6, 5.2, 5.3 |
 | Agenda (aanhang) | 4.3 |
 | Bemiddeling (mediator) | 6.2 |
@@ -1336,7 +1336,7 @@ gigs in the list too.
 
 **Band page** (`/scene/bands/{id}`): another band's name (and city, style,
 about when it is in the directory), why you see it ("iemand van jullie speelt ook
-in …"), and *Kanaal aanvragen*, the pending request, accept/decline, or the
+in …"), and *Ruimte vragen*, the pending request, accept/decline, or the
 link to the shared space.
 
 **Agenda** (`/planner`, `/planner/YYYY-MM`; *Maand*). Called *Planner* until 20 Dec 2026: the band leader decided it is *Agenda* on every screen (the phone tab since U85, the desktop rail, page titles, presence, texts). The routes stay `/planner` (Maand) and `/agenda` (Komend), so old links keep working; the desktop rail item is lit on both.
@@ -1439,7 +1439,7 @@ link to the shared space.
   band you may let your other bands see its name (Ik → Instellingen → Privacy
   → *Bezet bij je andere bands*, off by default); then it reads *automatisch ·
   Bezet bij De Wolven (optie)*, the band name linking to that band's page
-  (`/scene/bands/{id}`), where *Kanaal aanvragen* is one click. Your own day
+  (`/scene/bands/{id}`), where *Ruimte vragen* is one click. Your own day
   panel says *Automatisch ingevuld: Bezet bij …* (you always see your own
   bands) and links to that setting;
   choosing an answer overrides it (*zelf · ondanks bezet bij …*), and
@@ -1501,9 +1501,9 @@ holds *Statistiek*, the gallery and the Kroniek.
 - **Overzicht** (`/band`): *Statistiek*, the members gallery and the Kroniek.
 - **Bandpagina** (`/band/bandpagina`): a state line ("Openbaar op /p/… ·
   Bekijken · Link kopiëren", or "Alleen voor ingelogde bands op deze
-  server"), jump buttons, then *Kanaal*. Members read and write posts in
+  server"), jump buttons, then *Berichten van de band*. Members read and write posts in
   place. New posts start at *Aanhang*. The Scene card links here to write.
-  *Uitgaven* (lid) follows, then *Bandprofiel*, *Op de bandpagina* (§4ad) and
+  *Releases* (lid) follows, then *Bandprofiel*, *Op de bandpagina* (§4ad) and
   *Gevonden worden* (bandgids, Repertoire-overlap, Boekbaar). *Over de
   band* has *Bewerken* (logo, bio; any member; the logo row
   has *Logo of foto kiezen*, *Foto maken* with the back camera
@@ -1673,7 +1673,7 @@ The rules are in DESIGN §6.5. In the app:
 - **Another band's card** (`/scene/bands/{id}`): logo, badges, region and genres, the bio, links, shared gigs and pinned takes with a player.
 - **The public page** `/p/{slug}` looks like a record sleeve with the public logo or the band's initials. Jump links appear only when there is music or a date to visit. The newest public take leads the listening area. Visitors can download the public gig calendar, browse opted-in names, open the Uitagenda when available and learn what Aanhang means. Admission is by private invitation. There is no public invitation form. A page that is off says *Deze bandpagina bestaat niet (meer).*
 - In the editor, *Bandpagina bekijken* opens the live page. *Link kopiëren* copies only its public URL. Publication switches save separately from the profile draft.
-- **Mijn kanaal** lives beside the card editor on wide screens and below it on phones. A musician can publish a personal upload to signed-in listeners, optionally announce it, or write a standalone post. Replies start off. Followers open the post or release from the musician’s card. The owner alone sees follower and play totals. The separate public switch enables a page and RSS feed for public posts and original releases. Availability, samples and replies stay signed-in. The photo and search indexing each need a separate opt-in.
+- **Mijn berichten** lives beside the card editor on wide screens and below it on phones. A musician can publish a personal upload to signed-in listeners, optionally announce it, or write a standalone post. Replies start off. Followers open the post or release from the musician’s card. The owner alone sees follower and play totals. The separate public switch enables a page and RSS feed for public posts and original releases. Availability, samples and replies stay signed-in. The photo and search indexing each need a separate opt-in.
 - **Ik → Muzikantkaart**: *Mijn Muzikantkaart laten zien* (off by default), naam, instrumenten, regio, genres, *Wanneer kun je* (typed, not from the planner), *Over jou*, and the bands to show (none ticked by default). *Foto tonen* (off by default) shows your picture from the first band on the card. Others see it under Scene → *Muzikanten* (`/scene/muzikanten`): initials, or that picture when *Foto tonen* is on.
 ## 4n. Scene: the hub agenda, event pages and the open jam (built Dec 2026)
 
@@ -3084,7 +3084,7 @@ to the conversation. They do not notify people who have yet to vote.
   use the same code but their decoders decide which codecs work (Ogg/WebM Opus need a recent
   Safari). A file no piece decoder takes is decoded whole up to
   400 MB, beyond that it is listened to at 4× (slow, but any format the browser plays).
-- **Listen first, then decide who hears it** (U56 #7, built 19 Dec 2026). A take's page leads with its title, waveform and transport; below them the facts, the actions and one ladder, *Wie hoort dit?*: Band → Aanhang → Hub → Bandpagina → Uitgebracht. The current step is filled in ink, the steps below it are ticked, and a line says who hears it now in words. Each step also reaches everyone below it, so choosing a step turns on the steps under it and turns off the ones above. Any step can be chosen directly (open choice, see below); Bandpagina and Uitgebracht first ask, naming who can hear the take afterwards. A release is withdrawn only under Band → Bandpagina → Uitgaven, so below a release the steps wait. Only a lid reaches the bandpagina or releases; the aanhang and hub steps are for the take's publisher or a lid; the server checks each step's own endpoint as before. *Delen met andere band…*, *Met deelnemers…*, *Openbaar op de bandpagina…* and *Van de bandpagina halen* sit under ⋯. Open choice for the band leader: *stap voor stap of meteen kiezen?* Built as recommended: elke trede direct kiezen, met een bevestiging voor bandpagina en uitbrengen.
+- **Listen first, then decide who hears it** (U56 #7, built 19 Dec 2026). A take's page leads with its title, waveform and transport; below them the facts, the actions and one ladder, *Wie hoort dit?*: Band → Aanhang → Hub → Bandpagina → Uitgebracht. The current step is filled in ink, the steps below it are ticked, and a line says who hears it now in words. Each step also reaches everyone below it, so choosing a step turns on the steps under it and turns off the ones above. Any step can be chosen directly (open choice, see below); Bandpagina and Uitgebracht first ask, naming who can hear the take afterwards. A release is withdrawn only under Band → Bandpagina → Releases, so below a release the steps wait. Only a lid reaches the bandpagina or releases; the aanhang and hub steps are for the take's publisher or a lid; the server checks each step's own endpoint as before. *Delen met andere band…*, *Met deelnemers…*, *Openbaar op de bandpagina…* and *Van de bandpagina halen* sit under ⋯. Open choice for the band leader: *stap voor stap of meteen kiezen?* Built as recommended: elke trede direct kiezen, met een bevestiging voor bandpagina en uitbrengen.
 - **Take strips** (U56 #13). In Opnames (by session or Per liedje) and on a session page each take is a strip: play, the uploader's face, name and date, a small waveform (server thumbnail, 40 bins) and the rating. Tapping the waveform plays that take from that spot in the mini player.
 - **Sessies as a timeline** (U56 #16). Past sessions hang on a rail with month headings: who said *kan* as faces (named in the label), what was played as chips (at most eight, then +n) and a small waveform when the night has a whole recording the member sees.
 - **Afronden on every width.** On a rehearsal’s date page, review the takes, put songs from *Gespeeld* on your own *Werklijst*, carry open agenda points to the next rehearsal and settle room expenses. Marking the list *Klaar* records a personal decision. It does not complete the songs or change the band’s log. For a gig the list covers *Gespeeld*, the fee in *Pot*, expenses and optional photos or videos. The file picker uploads to the member’s private tray. An unpaid gig never needs a fee, and missing photos never keep an evening open. Only a band member who can manage *Pot* sees the ledger action. On wide screens the checklist, date and played songs stay beside the expense form.
@@ -4151,7 +4151,7 @@ Band leader's decisions, 18 Dec 2026:
     account sits in the middle of the page.
 - **Band** opens on *Profiel*.
   - Profiel holds the edit form, *Statistiek*, two jump links, the member
-    gallery, the whole band page editor, *Uitgaven* and the *Kroniek*.
+    gallery, the whole band page editor, *Releases* and the *Kroniek*.
   - *Leden* stacks, in this order: departures, In memoriam, requests,
     approvals and reclaims, the members, *Iemand zoeken*, the invite form,
     *Bandregels* and *Leerlijst*.
@@ -4183,7 +4183,7 @@ line or a link to the home, never a second copy.
 | band leader (lid) | Who still has to answer for that day? | **Agenda** (the day part) | Band's gig tile: "4 ja · 1 open" |
 | band leader | Who wants in, and who waits for a second lid? | **Band → Leden** → *Wacht op jullie* | Vandaag → Te doen (one row each); Band's *Leden* tile ("2 wachten") |
 | band leader | How do I invite someone or revoke a link? | **Band → Leden** → *Uitnodigen* (first row); links under *Links en zoeken* | — |
-| band leader | What did we release, and how many follow us? | **Band → Bandpagina** → *Uitgaven* | Band's *Uitgaven* tile (lid, totals) |
+| band leader | What did we release, and how many follow us? | **Band → Bandpagina** → *Releases* | Band's *Releases* tile (lid, totals) |
 | band leader | Are we running out of space? | **Band → Instellingen** → *Plan en gebruik* | Band's *Plan en opslag* tile (lid) |
 | band leader | What do others see of us? | **Band → Bandpagina** | — |
 | lid | Who is in the band, and who plays what? | **Band → Leden** | Band's *Leden* tile (faces) |
@@ -4329,19 +4329,19 @@ Vandaag.
   she decides.
 - Band → Overzicht's *Leden* tile meanwhile reads "4 leden · 1 invaller ·
   12 aanhang · 2 wachten op jullie", without a list.
-- The *Uitgaven* tile (lids only) reads "3 uitgaven · 1 openbaar" and, in a
+- The *Releases* tile (lids only) reads "3 releases · 1 openbaar" and, in a
   week with plays or downloads, "nieuw". It opens Band →
-  Bandpagina → Uitgaven, where the follower total stands (J3a).
+  Bandpagina → Releases, where the follower total stands (J3a).
 - *Plan en opslag* reads "3,2 GB van 20 GB", with an amber bar from 80 %.
   It opens Band → Instellingen → Plan en gebruik.
 
 **J3a. A lid checks activity on a release (U29, reach `lid-cijfers`).**
 Jules (lid) put a take out on Friday. On Tuesday he checks its numbers.
-- At 1440 he opens Band in the rail, then the *Uitgaven* tile. On a
+- At 1440 he opens Band in the rail, then the *Releases* tile. On a
   phone he opens Band (via Meer if needed), the *Bandpagina* row and
-  its *Uitgaven* shortcut. The tile and row say "nieuw" for activity
+  its *Releases* shortcut. The tile and row say "nieuw" for activity
   this week. They show no play count.
-- Band → Bandpagina → *Uitgaven* shows the follower total and weekly total.
+- Band → Bandpagina → *Releases* shows the follower total and weekly total.
   Each release's row adds a line, "30 keer afgespeeld of gedownload · 5 deze week",
   and a strip of twelve bars, one per week, with the counts in its label for a
   screen reader. A start of the file can be an automatic podcast download.
@@ -4367,7 +4367,7 @@ rows. The group has four blocks:
 - Ik → Instellingen → Ingrijpend lists *Uit De Wolven vertrekken…*. It
   opens the Overdracht (§4q), the same action as *Ik vertrek…* on her
   row in Leden.
-- For aanhang the row reads *… niet meer volgen…*. While waiting for
+- For aanhang the row reads *Uit de aanhang van …*. While waiting for
   approval it reads *Verzoek … intrekken…*.
 - With no band left, `/` opens the no-band start page. It shows *Afscheid
   van De Wolven* (the takeaway and the afscheidsmap), her Muzikantkaart,
@@ -4797,7 +4797,7 @@ group of Instellingen only the group's own back shows.
 │ │ 4 leden · 1 invaller  │ │ meest: Hotel Zuid      │                                                      │
 │ │ 2 wachten op jullie › │ │                      › │                                                      │
 │ └───────────────────────┘ └────────────────────────┘                                                      │
-│ ┌ Uitgaven (lid) ───────┐ ┌ Plan en opslag (lid) ──┐                                                      │
+│ ┌ Releases (lid) ───────┐ ┌ Plan en opslag (lid) ──┐                                                      │
 │ │ 3 · 1 openbaar        │ │ Basis                  │                                                      │
 │ │ 41 volgers            │ │ ███░░░ 3,2 van 20 GB   │                                                      │
 │ │                     › │ │ 5 van 8 leden        › │                                                      │
@@ -4829,9 +4829,9 @@ group of Instellingen only the group's own back shows.
   - *Leden* (lid, invaller): faces with presence, the count per tier and,
     for lids, "n wachten op jullie". It opens Leden.
   - *Dit jaar*: it opens Statistiek.
-  - *Uitgaven* (lid): live releases, how many are public and, in a week
+  - *Releases* (lid): live releases, how many are public and, in a week
     with plays, how often they were played this week (a count, never who;
-    U29). It opens Bandpagina → Uitgaven, where the follower total and the
+    U29). It opens Bandpagina → Releases, where the follower total and the
     plays per week stand.
   - *Plan en opslag* (lid): it opens Instellingen → Plan en gebruik.
 - **Kroniek.** The newest six entries of the band's timeline. The full
@@ -4848,7 +4848,7 @@ first, above the fold): one row per tab the
 viewer has, with a live line (band totals and what the tab itself shows the
 viewer: an invaller's Pot line is her own balance). A row opens the section
 with *‹ Band* and its name, the band header folded; deep links such as
-`/band/leden` open the section directly. Uitgaven and Plan en opslag step
+`/band/leden` open the section directly. Releases and Plan en opslag step
 aside (the Bandpagina and Bandinstellingen rows carry them). From 701 px the
 tabs stay as before.
 
@@ -4864,7 +4864,7 @@ tabs stay as before.
 │ │ Leden                  › │ │
 │ │ 5 leden · 2 invallers ·… │ │
 │ │ Bandpagina             › │ │
-│ │ 3 uitgaven · 1 openbaar  │ │
+│ │ 3 releases · 1 openbaar  │ │
 │ │ Pot                    › │ │
 │ │ In kas € 45,00           │ │
 │ │ Podiumplan             › │ │
@@ -4916,7 +4916,7 @@ tabs stay as before.
 │                        │ ───────────────────────────────────────────────────────────────────────────────  │
 │                        │ Ingrijpend                                                                       │
 │                        │  Uit De Wolven vertrekken…        Overdracht: kies wat je achterlaat             │
-│                        │  Koperkapel niet meer volgen…     Je bent aanhang                                │
+│                        │  Uit de aanhang van Koperkapel…     Je bent aanhang                                │
 │                        │  ───                                                                             │
 │                        │  Account verwijderen…             Dit gaat over je hele account                  │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -4989,7 +4989,7 @@ every group and shows each result with its group name.
 
 Built with U40d (18 Dec 2026). The reach audit (U46) asked for the band's
 own channel to be reachable and for the frequent parts on top, so Bandpagina
-opens with *Kanaal* and *Uitgaven* before the editors. Until U40e, the first tab is a plain
+opens with *Berichten van de band* and *Releases* before the editors. Until U40e, the first tab is a plain
 *Overzicht* with *Statistiek*, the gallery and the Kroniek, and the large
 header stays on every tab.
 
@@ -5008,7 +5008,7 @@ header stays on every tab.
     Profiel;
   - *Op de bandpagina*: region, genres, links, gigs, takes, Openbaar and
     *Mijn naam*;
-  - *Uitgaven* (lid);
+  - *Releases* (lid);
   - *Gevonden worden*: bandgids, repertoire overlap, Boekbaar.
   A line at the top shows the state: "Openbaar op /p/de-wolven ·
   Bekijken · Link kopiëren", or "Alleen voor ingelogde bands". Invallers
@@ -5092,7 +5092,7 @@ today.
 | Jump links (bandpagina, bandgids) | Profiel | full | — | **dropped** (both now on Bandpagina) |
 | Member gallery with presence | Profiel | full | daily | **B → Leden**; B · *Leden* tile (faces) |
 | Band page editor (region, genres, links, gigs, takes, Openbaar, name on page) | Profiel | lid edits, invaller reads | rare | **B → Bandpagina** |
-| Uitgaven | Profiel (lid) | lid | per release | **B → Bandpagina → Uitgaven**; B · *Uitgaven* tile |
+| Releases | Profiel (lid) | lid | per release | **B → Bandpagina → Releases**; B · *Releases* tile |
 | Kroniek | Profiel bottom | full | rare | **B → Overzicht → Kroniek** (newest six; full list at `#kroniek`) |
 | Departures, In memoriam asks, requests, approvals, reclaims | Leden top | full / lid | weekly | **B → Leden → Wacht op jullie**; V · D; B · *Leden* tile count |
 | Members with tier, end date, remove | Leden | lid edits | weekly | **B → Leden** (rows unchanged) |
@@ -5147,7 +5147,7 @@ job: Vandaag is about now, Ik about you, Band about the band.
 | Filter, nothing found | "Geen instelling gevonden. Zoek in heel Akkoord ›" |
 | Ingrijpend intro | "Dingen die je niet zomaar terugdraait. Elke stap vraagt nog om bevestiging." |
 | Account verwijderen | "Dit gaat over je hele account, niet over één band." |
-| Leave rows | "Uit De Wolven vertrekken…" (lid, invaller) · "De Wolven niet meer volgen…" (aanhang) · "Verzoek bij De Wolven intrekken…" (wacht) |
+| Leave rows | "Uit De Wolven vertrekken…" (lid, invaller) · "Uit de aanhang van De Wolven…" (aanhang) · "Verzoek bij De Wolven intrekken…" (wacht) |
 
 Group names and their one-liners:
 - *Jij in De Wolven*: "Zo zien je bandleden je."
@@ -5549,7 +5549,7 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 | `missed` | Gemist | lid, invaller | What changed since I was here? | Wacht op je (it only shows with news, J44) | card, list | **hide at zero** | 1 → the list in place | 5 | built |
 | `money` | Geld | anyone with Wie betaalde wat | Do I owe anyone? | Wacht: a *Klopt dit?* check; Rustig: a balance | card, row | hide at zero balance and no checks | 1 → Ik → Wie betaalde wat | 5 | from Te doen + Ik tile |
 | `storage` | Opslag | lid | Are we running out of space? | Wacht ≥ 85 %; Nu ≥ 98 % | row, card | hide below 85 % | 1 → Band → Instellingen → Plan en gebruik | 4 | new |
-| `followers` | De bandpagina | lid, band public | What did we release; how many follow us? | Rustig; only when changed this week | card | hide | 1 → Band → Bandpagina → Uitgaven | 7 | new (the counts are built, U29: `GET /api/band/numbers`) |
+| `followers` | De bandpagina | lid, band public | What did we release; how many follow us? | Rustig; only when changed this week | card | hide | 1 → Band → Bandpagina → Releases | 7 | new (the counts are built, U29: `GET /api/band/numbers`) |
 | `plein` | Op het prikbord | card on, or a plein joined | Are bands looking for someone like me? | Rustig; Binnenkort for a reply to you | card, row | hide | 1 → Prikbord filtered | 6 | built for no band; new for others |
 | `join` | Erbij komen | no band | How do I get into a band? | always first for no band | lead, wide | always shown | 1 *Code invullen*; 1 → `/aanvragen` | 1 | built |
 | `card` | Muzikantkaart | no band; invaller list | Can others find me? | Rustig | card | hide without a card | 1 → Ik → Muzikantkaart | 5 | built |
@@ -6613,7 +6613,7 @@ Liedjes: search and + (Liedje toevoegen) share one row, then the status
 chips with a Filter chip for *Lang niet gespeeld* and *Zonder bronnen*; the
 status word on a row is a chip that opens the song page's status sheet
 without opening the song. Overleg lands on the Inbox at every width
-(U99c, below); on a phone the inbox puts *Contactverzoeken* and *Nieuwe ruimte* under +. Scene → Agenda
+(U99c, below); on a phone the inbox puts *Contactverzoeken* and *Nieuwe ruimte* under +. Scene → Uitagenda
 on a phone: Filter (Lijst/Kaart, Regio), ⓘ (the intro) and ⋯ (Mijn
 agenda, Openbare uitagenda) in the header, so the tabs and one row of kinds
 come before the list. Grepen, a tool of Oefenen, has the object header
@@ -7708,7 +7708,7 @@ Unrecognized routes stay local until both destination handlers exist.
 | Opnames | Library, shared recording or take, session night and shared album. Old batch links resolve to the night. A chapter or waveform cue marks the section and can position the idle view | Private rounds, helper access, recording studio, upload, review actions and personal filters stay local. No automatic playback, player seek or read receipt |
 | Grepen | Library and band collection | Personal and unsynced collections have no shared identity |
 | Band | Profile, statistics, podium, stage plan, members, learning list, agreements, history and pot | Settings and edit forms are administrative or contain drafts |
-| Scene | Agenda, permitted event, board, visible post, musicians, bands and permitted card | My posts, saved searches and writing or editing a post are personal. Former Scene links resolve through the router first |
+| Scene | Uitagenda, permitted event, board, visible post, musicians, bands and permitted card | My posts, saved searches and writing or editing a post are personal. Former Scene links resolve through the router first |
 | Overleg and Pleinen | None | A visit may mark a conversation read and the audience can differ per channel or account |
 | Over, Afspraken and Nieuw | Read pages, keeping the viewer's news marker | Acknowledgements and reporting require personal action |
 | Ik, Beheer, Aanvragen | None | Account details, moderation, approvals and server settings have different audiences |

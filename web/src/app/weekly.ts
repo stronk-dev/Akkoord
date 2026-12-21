@@ -1,3 +1,4 @@
+import { t as pubText } from './i18n.ts';
 // One account schedule for on-screen, push and mail notifications, and
 // one weekly overview. Address consent stays with the verified address.
 import { api, esc, toast } from './core.ts';
@@ -32,7 +33,7 @@ function form(p: Prefs): string {
     <p class="small">Dan wachten meldingen op al je apparaten en per e-mail. De bel blijft te bekijken. Beveiligingsberichten krijg je direct.</p>
     <div data-weekly><b>Weekoverzicht</b>
       ${tick('band', 'Band · repetities en optredens', p.band)}
-      ${tick('scene', 'Scene · evenementen, uitgaven en prikbord', p.scene)}
+      ${tick('scene', pubText('publish.digest'), p.scene)}
       ${tick('digest', 'Pleinen · nieuws uit je pleinen', p.digest)}
       <label class="field"><span>Ontvangen</span><select name="channel">
         ${p.legacy ? '<option value="legacy" selected>Band per e-mail, overige in de app</option>' : ''}

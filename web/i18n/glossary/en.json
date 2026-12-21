@@ -64,7 +64,7 @@
   "In je eigen agenda": "In your own calendar",
   "Podiumplan": "Stage plot",
   "Bandpagina": "Band page",
-  "Uitgaven": "Releases",
+  "Uitgaven": "Expenses",
   "Privé": "Private",
   "Wie betaalde wat": "Who paid what",
   "Muzikantkaart": "Musician card",
@@ -79,5 +79,12 @@
   "Sporen": "Stems",
   "Wissels drillen": "Drill chord changes",
   "Stemapparaat": "Tuner",
-  "Sectie herhalen": "Repeat section"
+  "Sectie herhalen": "Repeat section",
+  "Releases": "Releases",
+  "Release": "Release",
+  "Uitagenda": "What's on",
+  "Berichten van de band": "Band posts",
+  "Ruimte vragen": "Request a space",
+  "Uit de aanhang": "Leave the entourage",
+  "Volgen": "Follow"
 }

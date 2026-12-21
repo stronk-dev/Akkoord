@@ -1,3 +1,4 @@
+import { t as pubText } from './i18n.ts';
 // The one recording player of the app: a single <audio> element outside the
 // views, so a recording (or one chapter of it) keeps playing while you move to
 // songs, setlists and so on. A mini player docked at the bottom shows it
@@ -866,7 +867,7 @@ function bindAudio(el: HTMLAudioElement) {
   bind('error', () => {
     if (el.error && rec?.release) {
       if (!queueStep(1)) closePlayer();
-      toast('Deze uitgave is niet beschikbaar.');
+      toast(pubText('publish.unavailable'));
       return;
     }
     if (el.error && preview) { closePlayer(); toast('Dit fragment is niet beschikbaar.'); return }

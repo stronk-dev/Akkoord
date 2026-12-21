@@ -17,10 +17,10 @@ export interface ListenItem extends Release { region?: string; genres?: string[]
 interface Page { offline?: boolean; items: ListenItem[]; before?: string; local?: boolean; public_discover?: boolean }
 type Part = 'volg' | 'nieuw' | 'lijst' | 'eigen' | 'live';
 const sections = {
-  volg: ['Van wie je volgt', 'Volg een band of muzikant om hier nieuwe uitgaven te horen.'],
-  nieuw: ['Nieuw op deze server', 'Geen uitgaven gevonden.'],
-  lijst: ['Jouw lijst', 'Kies Bewaren bij een uitgave om die hier terug te vinden. Alleen jij ziet deze lijst.'],
-  eigen: ['Van jou', 'Hier komen jouw uitgaven.'],
+  volg: ['Van wie je volgt', 'publish.emptyFollow'],
+  nieuw: ['Nieuw op deze server', 'publish.emptyLatest'],
+  lijst: ['Jouw lijst', 'publish.emptySaved'],
+  eigen: ['Van jou', 'publish.emptyOwn'],
   live: ['', ''],
 } as const;
 
@@ -104,12 +104,12 @@ function bindList(root: HTMLElement, page: Page, query: string, onSave?: (x: Lis
     return [
       { label: 'Afspelen', icon: 'play', run: run('[data-play-release]') },
       ...travel,
-      { label: 'Uitgave openen', run: run('.lslink') },
+      { label: liveText('publish.open'), run: run('.lslink') },
       { label: saved ? 'Uit Jouw lijst halen' : 'Bewaren', run: run('[data-save-release]') },
       ...(li.querySelector('[data-recommend]') ? [{ label: 'Aanraden', run: run('[data-recommend]') }] : []),
       { label: 'Delen', icon: 'link', run: run('[data-ls-share]') },
     ];
-  }, 'Uitgave');
+  }, liveText('publish.release'));
   root.onclick = async e => {
     const b = (e.target as Element).closest<HTMLButtonElement>('button');
     if (!b) return;
@@ -227,8 +227,8 @@ export function showListening(main: HTMLElement) {
     ${part === 'nieuw' ? `<div id="scListenFilters"><select name="region" aria-label="Regio"><option value="mijn">Mijn regio’s</option><option value="overal">Overal</option></select>
       <input type="search" name="genre" aria-label="Genre" placeholder="Alle genres" list="lsGenres" maxlength="60"><datalist id="lsGenres"></datalist>
       <select name="kind" aria-label="Soort"><option value="">Alle soorten</option>${Object.entries(releaseKinds).map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select></div>` : ''}
-    ${part === 'eigen' ? `<div id="scListenOwn">${demoButton('Iets uitbrengen')}<a href="/ik/muzikantkaart#mkChannel">Mijn uitgaven beheren</a>
-      ${may('beheer') ? '<a href="/opnames">Een take van de band uitbrengen</a><a href="/band/bandpagina#uitgaven">Uitgaven en cijfers van de band</a>' : ''}</div>` : ''}
+    ${part === 'eigen' ? `<div id="scListenOwn">${demoButton('Iets uitbrengen')}<a href="/ik/muzikantkaart#mkChannel">${liveText('publish.myReleases')}</a>
+      ${may('beheer') ? `<a href="/opnames">Een take van de band uitbrengen</a><a href="/band/bandpagina#uitgaven">${liveText('publish.bandReleases')}</a>` : ''}</div>` : ''}
     ${part==='live'?'<div id="lsLive" hidden></div>':''}<div class="lsbody" aria-live="polite"></div></section>`;
   main.innerHTML = `<div id="scListening"><div>${section('live')}${section('volg')}${section('nieuw')}</div><div>${section('lijst')}${owner ? section('eigen') : ''}</div></div>`;
   mountSceneLive(main.querySelector<HTMLElement>('#lsLive')!,main.querySelector<HTMLElement>('[data-listen=live]')!);
@@ -293,7 +293,7 @@ export function showListening(main: HTMLElement) {
       ${offline ? '' : '<button data-travel-all>Bewaren voor onderweg</button>'}
       <button data-travel-play hidden></button>
       <small class="small" role="status" data-travel-status>${offline ? 'Je bent offline. Hier staan de nummers op dit apparaat.' : 'Bewaar je hele lijst tot 30 dagen op dit apparaat. Eén nummer kan ook via het menu ernaast.'}</small></div>` : '';
-    body.innerHTML = travel + (page.items.length ? `<ul class="lsrows">${page.items.map(x=>row(x,part==='lijst',offline)).join('')}</ul>${page.before ? '<button data-listen-more>Meer</button>' : ''}` : part==='live' ? '' : `<p class="small">${offline ? 'Nog geen muziek voor onderweg op dit apparaat.' : sections[part][1]}</p>`);
+    body.innerHTML = travel + (page.items.length ? `<ul class="lsrows">${page.items.map(x=>row(x,part==='lijst',offline)).join('')}</ul>${page.before ? '<button data-listen-more>Meer</button>' : ''}` : part==='live' ? '' : `<p class="small">${offline ? 'Nog geen muziek voor onderweg op dit apparaat.' : liveText(sections[part][1])}</p>`);
     if (travel) updateTravel(root,page);
     const next = body.querySelector<HTMLButtonElement>('[data-listen-more]');
     if (next) next.onclick = () => { next.disabled = true; void load(part, true) };
