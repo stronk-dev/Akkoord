@@ -50,7 +50,7 @@ export async function startRelease(button: HTMLButtonElement, person=false, song
   d.id='releaseStart'; d.className='dlg'; d.setAttribute('aria-labelledby','rsStartTitle');
   d.innerHTML=`<form><header><h2 id="rsStartTitle">${t('rs.what')}</h2><button type="button" class="ovClose" data-close>${t('firstcard.close')}</button></header>
     <div id="rsDrafts"></div><div class="rsSources">
-    ${[['file','upload',t('rs.file'),t('rs.fileHint')],['take','music',person?t('rs.ownRec'):t('rs.take'),person?t('ov.own'):t('rs.takeHint')],['video','video',t('uiLiedjes.video'),t('rs.videoHint')]].map(([key,i,title,hint])=>`<button type="button" data-source="${key}">${icon(i)}<span><b>${title}</b><small>${hint}</small></span></button>`).join('')}</div>
+    ${[['file','upload',t('rs.file'),t('rs.fileHint')],['take','wave',person?t('rs.ownRec'):t('rs.take'),person?t('ov.own'):t('rs.takeHint')],['video','video',t('uiLiedjes.video'),t('rs.videoHint')]].map(([key,i,title,hint])=>`<button type="button" data-source="${key}">${icon(i)}<span><b>${title}</b><small>${hint}</small></span></button>`).join('')}</div>
     <input type="file" accept=".wav,.flac,.mp3,.m4a" hidden><div id="rsChoices"></div><div role="status"></div></form>`;
   document.body.append(d);
   const input=d.querySelector('input')!, status=d.querySelector<HTMLElement>('[role=status]')!, choices=d.querySelector<HTMLElement>('#rsChoices')!;

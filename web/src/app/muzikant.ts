@@ -4,6 +4,7 @@ import { invalReason } from './invalreason.ts';
 import { t as tx, locale } from './i18n.ts';
 import { coffeeButton } from './coffee.ts';
 import { guide, subLabel } from './guide.ts';
+import { bindDemo } from './demo.ts';
 // The Muzikantkaart (DESIGN §6.6): one per account, off
 // by default, edited in Ik → Muzikantkaart (/ik/muzikantkaart). Others who
 // are signed in see it in social places (Scene → Muzikanten, and any
@@ -76,6 +77,7 @@ const MK_CSS = `
 .mppage:has(.mpchannel),#ikCard{container-type:inline-size}
 .mplayout{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
 .mplayout>*{min-width:0;display:grid;gap:12px}
+#ikCard :is([data-demo],#mkReleases){min-height:44px}
 #ikCard .mkresult{align-content:start;min-width:0}
 #ikCard .mplayout>div{grid-template-columns:minmax(0,1fr)}
 @container(max-width:819px){
@@ -352,7 +354,10 @@ export async function showCardEditor() {
   const own = r.j.own;
   const levels: Record<string, Level> = { ...(c.levels ?? {}) };
   el.innerHTML = `<h2>${tx('ik.tabCard')}</h2>
-    <a class="btn" id="mkReleases" href="/ik/opnames#releases">${icon('send')} ${tx('publish.myReleases')}</a>
+    <div class="row">
+      <button type="button" class="pri" data-demo>${icon('send')} ${tx('rs.start')}</button>
+      <a class="btn" id="mkReleases" href="/ik/opnames#releases">${tx('publish.myReleases')}</a>
+    </div>
     <span id="mkLive" hidden></span><p class="small">${tx('firstcard.intro')}</p>
     <div class="mplayout"><div>${!c.on && publish ? `<p id="mkPublishHint">${tx('firstcard.publishFirst')}</p>` : ''}
     <form id="mkForm" class="form">
@@ -389,6 +394,7 @@ export async function showCardEditor() {
     <section id="ivOptIn" class="mkinval" hidden></section>
     <section id="rpOwnBox" hidden></section>
     <section id="mkPrikbord" class="mkprik" hidden></section>`;
+  bindDemo(el);
   void publishPanel($('mkChannel'), c.on);
   mountCardLive($('mkLive'),true,undefined,c.on);
   mountVideos($('mkVideos'), 'card');
@@ -401,6 +407,16 @@ export async function showCardEditor() {
   const instField = f0.elements.namedItem('instruments') as HTMLInputElement;
   const setInsts = (xs: string[]) => { instField.value = [...new Set(xs)].slice(0, 12).join(', '); f0.dispatchEvent(new Event('input')) };
   const addInst = (x: string) => { if (x) setInsts([...list(v('instruments')), x]) };
+  // The release sheet fills gaps in the saved card. Keep pending edits here.
+  f0.addEventListener('demo-card',event=>{
+    if(el.hidden||account!==app.me?.account)return;
+    const card=(event as CustomEvent<MyCard>).detail;
+    if(!c.on)$<HTMLInputElement>('mkOn').checked=true;
+    if(!v('region')&&!c.region&&card.region)(f0.elements.namedItem('region') as HTMLSelectElement).value=card.region;
+    if(!v('instruments')&&!c.instruments.length&&card.instruments?.length)setInsts(card.instruments);
+    else preview();
+    void refreshMusician();
+  });
   const suggestions = suggestedInstruments();
   const drawLevels = () => {
     shownInsts = v('instruments');

@@ -2211,10 +2211,10 @@ dialog#relDlg.dlg[data-overlay][open]{--ov-width:440px}
 .rsDraft{margin-top:5px}
 .rsDraft button:first-child{flex:1;min-width:0}
 .rsSources button,.rsDraft button:first-child,#rsChoices button{text-align:left;white-space:normal;overflow-wrap:anywhere;justify-content:flex-start}
-.rsSources button{flex:1;min-width:0;align-items:flex-start;flex-direction:column;gap:8px;padding:14px;min-height:108px}
-.rsSources button .ic{width:24px;height:24px;flex:none;color:var(--accent-text)}
+#releaseStart .rsSources button{display:flex;flex:1;min-width:0;align-items:flex-start;flex-direction:column;gap:8px;padding:14px;min-height:108px}
+#releaseStart .rsSources button .ic{width:24px;height:24px;flex:none;color:var(--accent-text)}
 #rsChoices{display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
-@media(max-width:590px){.rsSources{flex-direction:column}.rsSources button{flex-direction:row;align-items:center;min-height:64px;gap:14px;padding:8px 12px}}
+@media(max-width:590px){.rsSources{flex-direction:column}#releaseStart .rsSources button{flex:0 0 auto;flex-direction:row;align-items:center;min-height:64px;gap:14px;padding:8px 12px}}
 #relDlg>form{padding:0;gap:0;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
 #relDlg .rsBody{overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:12px 16px}
 #relDlg :is(div,fieldset,label,input,select,textarea,details){min-width:0;max-width:100%;box-sizing:border-box}

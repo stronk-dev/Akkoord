@@ -29,14 +29,15 @@ export async function cardLine():Promise<string> {
     </div></fieldset>`;
 }
 
-export async function saveCardLine(form:HTMLFormElement):Promise<boolean> {
+export async function saveCardLine(form:HTMLFormElement,newCard?:string):Promise<boolean> {
   const account=app.me?.account;
   const r=await profile();
   if(!r.ok||!account||account!==app.me?.account||!form.isConnected)return false;
   const c=r.j.card;
   const consent=form.querySelector<HTMLInputElement>('[name=showCard]');
   if(c.id&&!c.on&&(!consent?.checked||consent.value!==String(c.id)||consent.dataset.name!==c.name))return false;
-  if(consent&&!c.id)return false;
+  // A card removed in another tab requires fresh consent to create it.
+  if(!c.id&&(consent||!newCard||newCard!==c.name))return false;
   const values=new FormData(form);
   const instrument=String(values.get('cardInstrument')??'').trim();
   const region=String(values.get('cardRegion')??'');
@@ -45,5 +46,7 @@ export async function saveCardLine(form:HTMLFormElement):Promise<boolean> {
   if(!c.instruments?.length&&instrument)c.instruments=[instrument];
   if(!c.region)c.region=region;
   const saved=await api('PUT','/api/me/muzikantkaart',{...c,on:true});
-  return saved.ok&&account===app.me?.account;
+  if(!saved.ok||account!==app.me?.account)return false;
+  document.getElementById('mkForm')?.dispatchEvent(new CustomEvent('demo-card',{detail:c}));
+  return true;
 }
