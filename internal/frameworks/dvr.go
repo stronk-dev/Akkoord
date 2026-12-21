@@ -21,6 +21,15 @@ type DVRChapter struct {
 	Complete bool
 }
 
+// The GraphQL schema uses Float even for byte counts and Unix milliseconds.
+// Accept decimal and exponent notation, but never round a media boundary.
+func positiveWhole(n float64) int64 {
+	if n > 0 && n < 1<<53 && float64(int64(n)) == n {
+		return int64(n)
+	}
+	return 0
+}
+
 // DVRChapters returns the finalized prefix, in playback order. A live clip can
 // use that prefix. Whole recordings must wait for the final Complete marker.
 func (c *Client) DVRChapters(ctx context.Context, remote string) ([]DVRChapter, error) {
@@ -39,7 +48,7 @@ func (c *Client) DVRChapters(ctx context.Context, remote string) ([]DVRChapter, 
 				Chapters  *struct {
 					Nodes []struct {
 						State, PlaybackID string
-						StartMs, EndMs    int64
+						StartMs, EndMs    float64
 					}
 					PageInfo page
 				}
@@ -72,12 +81,13 @@ func (c *Client) DVRChapters(ctx context.Context, remote string) ([]DVRChapter, 
 			default:
 				return nil, Invalid
 			}
-			if ch.PlaybackID == "" || seen[ch.PlaybackID] || ch.StartMs <= 0 || ch.EndMs <= ch.StartMs ||
-				len(out) > 0 && ch.StartMs <= out[len(out)-1].From || len(out) >= 10000 {
+			from, to := positiveWhole(ch.StartMs), positiveWhole(ch.EndMs)
+			if ch.PlaybackID == "" || seen[ch.PlaybackID] || from == 0 || to <= from ||
+				len(out) > 0 && from <= out[len(out)-1].From || len(out) >= 10000 {
 				return nil, Invalid
 			}
 			seen[ch.PlaybackID] = true
-			out = append(out, DVRChapter{ID: ch.PlaybackID, From: ch.StartMs, To: ch.EndMs})
+			out = append(out, DVRChapter{ID: ch.PlaybackID, From: from, To: to})
 		}
 		p := v.Chapters.PageInfo
 		if !p.HasNextPage {
@@ -103,7 +113,7 @@ func (c *Client) DownloadChapter(ctx context.Context, id string) (io.ReadCloser,
 		CreateMediaDownload struct {
 			result
 			URL       string
-			SizeBytes int64
+			SizeBytes float64
 		}
 	}
 	if err := c.call(ctx, "DownloadChapter", variables{"id": id}, &d); err != nil {
@@ -113,18 +123,19 @@ func (c *Client) DownloadChapter(ctx context.Context, id string) (io.ReadCloser,
 	if err := v.check("MediaDownload"); err != nil {
 		return nil, 0, err
 	}
-	if v.SizeBytes <= 0 {
+	size := positiveWhole(v.SizeBytes)
+	if size == 0 {
 		return nil, 0, Invalid
 	}
 	res, err := c.signed(ctx, "GET", v.URL, nil, 0)
 	if err != nil {
 		return nil, 0, err
 	}
-	if res.ContentLength >= 0 && res.ContentLength != v.SizeBytes {
+	if res.ContentLength >= 0 && res.ContentLength != size {
 		res.Body.Close()
 		return nil, 0, Invalid
 	}
-	return res.Body, v.SizeBytes, nil
+	return res.Body, size, nil
 }
 
 // RetainDVR overrides only this finalized recording. Zero keeps it forever.
