@@ -23,6 +23,7 @@ func (s *Store) PublicLive(ctx context.Context, ws, event int64, key string, age
 	q := `SELECT l.public_key,coalesce(w.name,'Live'),coalesce(l.event_id,0),l.id,0,coalesce(w.id,0),l.streamer,0,l.state='ended',
  CASE WHEN l.state='ended' THEN (SELECT count(*) FROM live_recordings r JOIN fw_objects f ON f.id=r.object_id WHERE r.stream_id=l.id AND f.state='ready' AND f.aud_due IS NULL) ELSE 1 END,coalesce(e.day,'')
  FROM live_streams l
+ JOIN fw_connector k ON k.id=1
  JOIN accounts a ON a.id=l.streamer
  LEFT JOIN events e ON e.id=l.event_id AND e.workspace_id=l.workspace_id
  LEFT JOIN live_settings ls ON ls.event_id=l.event_id
@@ -38,7 +39,11 @@ func (s *Store) PublicLive(ctx context.Context, ws, event int64, key string, age
  AND coalesce(a.frozen_until,0)<=?4 AND (a.probation_off IS NOT NULL OR a.admin_at IS NOT NULL OR a.created_at<=?4-?5)
  AND p.may_public AND coalesce(bf.live,p.live) AND (NOT l.record OR coalesce(bf.video,p.video))
  AND ((l.state='live' AND EXISTS (SELECT 1 FROM fw_objects o WHERE o.id=l.object_id AND o.state='ready'))
-   OR (l.state='ended' AND l.record AND (l.replay='always' OR (l.replay='30d' AND l.replay_until>?4))))
+   OR (l.state='ended' AND l.record
+     AND NOT EXISTS (SELECT 1 FROM live_recordings r JOIN fw_objects f ON f.id=r.object_id
+        WHERE r.stream_id=l.id AND (f.state!='ready' OR f.aud_due IS NOT NULL OR (f.expires_at>0 AND f.expires_at<=?4)))
+     AND ((l.replay='always' AND k.dvr_days=0 AND lower(k.tier) NOT IN ('','free'))
+       OR (l.replay='30d' AND (k.dvr_days=0 OR k.dvr_days>=30) AND l.replay_until>?4))))
  AND ((l.event_id IS NULL AND l.workspace_id IS NULL AND ?1<>'' AND EXISTS (
   SELECT 1 FROM musician_cards c WHERE c.account_id=l.streamer AND c.shown))
  OR (?6 AND e.state='bevestigd' AND ls.enabled AND ls.audience='public' AND w.status!='readonly'

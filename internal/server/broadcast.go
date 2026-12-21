@@ -130,7 +130,7 @@ func (s *server) broadcastOptions(ctx context.Context, c store.FWConfig, acct, e
 			return o, store.ErrNotFound
 		}
 		cap := e.Effective
-		if public && !s.st.PublicAgendaOff(ctx) && e.Band != 0 && s.st.PublicLiveEvent(ctx, event) {
+		if public && !s.st.PublicAgendaOff(ctx) && e.Band != 0 && !s.st.ModHidden(ctx, "band", e.Band) && s.st.PublicLiveEvent(ctx, event) {
 			cap = "public"
 		}
 		o.Notice = e.Band == 0 || e.Effective == "hub" && (e.Kind == "jam" || e.Kind == "open")
