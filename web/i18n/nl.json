@@ -12299,5 +12299,12 @@
   "copy.edited": "bewerkt",
   "copy.fromTime": "vanaf {time}",
   "copy.fromTomorrow": "morgen vanaf {time}",
-  "copy.fromDate": "vanaf {date} {time}"
+  "copy.fromDate": "vanaf {date} {time}",
+  "copy.idea": "Idee",
+  "copy.homeTake": "Thuis",
+  "copy.ideaHome": "idee of thuis",
+  "copy.reference": "referentie",
+  "copy.ratingSize": "groter = beter beoordeeld",
+  "copy.myOrigin": "{origin} van jou",
+  "copy.theirOrigin": "{origin} van {name}"
 }

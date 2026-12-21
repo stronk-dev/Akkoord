@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layout, shapeOf, ratingLevel, parseQuery, inMonth, growthSvg, legendSvg, legendOf, songInk, type GTake } from './growth.ts';
+import { readFileSync } from 'node:fs';
+import { useLanguage } from './i18n.ts';
+import { ORIGIN_NL, layout, shapeOf, ratingLevel, parseQuery, inMonth, growthSvg, legendSvg, legendOf, songInk, type GTake } from './growth.ts';
 
 const takes: GTake[] = [
   { key: 'a', day: '2026-07-12', origin: 'idee', rating: 0 },
@@ -142,3 +144,23 @@ test('J69: the legend names only the shapes on screen, and always the size rule'
   assert.doesNotMatch(leg, /studio|master|referentie/);
 });
 
+
+test('recording origins, the growth legend and month search follow the same language', () => {
+  try {
+    for (const [lang, month, gig, idea] of [
+      ['en', 'October', 'gig', 'Idea'], ['de', 'Oktober', 'Auftritt', 'Idee'], ['fr', 'octobre', 'concert', 'Idée'],
+    ] as const) {
+      const dict = JSON.parse(readFileSync(new URL(`../../i18n/${lang}.json`, import.meta.url), 'utf8'));
+      useLanguage(lang, dict);
+      const legend = legendSvg();
+      assert.ok(legend.includes(gig) && legend.includes(dict['copy.ratingSize']));
+      assert.match(legend, /jam/i);
+      assert.equal(ORIGIN_NL.idee, idea);
+      assert.equal(parseQuery(month).month, 10);
+      assert.equal(parseQuery('Marching').month, undefined);
+      assert.deepEqual(parseQuery('Echo ' + month + ' 2026'), {text: 'echo', month: 10, year: 2026});
+      for (const key of ['uiOpnames.naarDeJam', 'uiBand.repetitieOfJam', 'uiScene.jeVolgtDezeVasteAvond',
+        'uiOverleg.jamVan', 'uiBand.eenKostenpostBijEenAvond']) assert.match(dict[key], /jam/i, lang + ' ' + key);
+    }
+  } finally { useLanguage('nl', null) }
+});
