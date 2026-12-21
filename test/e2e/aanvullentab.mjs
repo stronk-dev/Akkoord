@@ -1,4 +1,4 @@
-import { editorTool, newTab, partChoice } from './editor-ui.mjs';
+import { editorTool, newTab, partChoice, tapEditorLine } from './editor-ui.mjs';
 // From a chord row to a staff in one undoable edit. The same card
 // fills the band's grips, reads pasted systems and receives uneven
 // staves from the bar tool. Fictional songs only.
@@ -25,9 +25,6 @@ const revs = async id => (await api('GET', `/api/songs/${id}/revisions`)).j;
 const src = () => p.ev(`return document.getElementById('src').value`);
 const rowOf = async start => (await src()).split('\n').findIndex(l => l.startsWith(start));
 const toolOn = () => p.ev(`return document.getElementById('toolPal')?.dataset.tool ?? null`);
-const tapRow = row => p.ev(`const ta=document.getElementById('src'),cs=getComputedStyle(ta),lh=parseFloat(cs.lineHeight);ta.scrollTop=Math.max(0,${row}*lh-40);
-  const r=ta.getBoundingClientRect(),y=r.top+parseFloat(cs.paddingTop)+(${row}+.5)*lh-ta.scrollTop,x=r.left+parseFloat(cs.paddingLeft)+12;
-  ta.focus();const at=ta.value.split('\\n').slice(0,${row}).join('\\n').length+1;ta.setSelectionRange(at,at);ta.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:x,clientY:y}))`);
 const cell = (m, s, i) => `#tabEdit .tgx[data-m="${m}"][data-s="${s}"][data-i="${i}"]`;
 const openAt = async (needle,key=false) => {
   await p.ev(`const ta=document.getElementById('src'), i=ta.value.indexOf(${JSON.stringify(needle)});
@@ -111,7 +108,7 @@ try {
       // ---- Maatstrepen hier on a staff that does not divide evenly → the tab editor ----
       await partChoice(p,'Alles open');
       await editorTool(p,'Maatstrepen hier');
-      await tapRow(await rowOf('B|-------------------------------|'));
+      await tapEditorLine(p,'B|-------------------------------|');
       title = await editorOpen();
       check(title === 'Tab bewerken' && (await msg()).includes('tab-editor'), 'Maatstrepen hier on an uneven staff says so and opens the tab editor', { title, msg: await msg() });
       await p.click('#tabEdit [data-a=cancel]');

@@ -18,3 +18,22 @@ export async function partChoice(p,label) {
   else await p.click('#edMore');
   await chooseEditorItem(p,label);
 }
+
+// A long metadata line or tab can wrap even in a desktop split pane.
+// Scroll the editable layer, then hit the first visible run of the intended
+// line on the synchronised highlight layer. Never infer y from a source row.
+export async function tapEditorLine(p, prefix) {
+  const target = `const ta=document.getElementById('src'), hl=document.getElementById('srcHl');
+    const line=[...hl.children].find(el=>el.textContent.startsWith(${JSON.stringify(prefix)}));
+    const box=line?.getClientRects()[0];`;
+  await p.ev(`${target}
+    if(!box) throw Error('Editor line missing or folded');
+    ta.scrollTop=hl.scrollTop+box.top-ta.getBoundingClientRect().top-ta.clientHeight/3;`);
+  const point=await p.until(`${target}
+    if(!box || hl.scrollTop!==ta.scrollTop) return;
+    const x=box.left+Math.min(32,box.width/2),y=box.top+box.height/2;
+    if(document.elementFromPoint(x,y)===ta)return {x,y}`,3000);
+  if(!point) throw Error('Editor line not reachable: '+prefix);
+  for (const type of ['mousePressed','mouseReleased'])
+    await p.send('Input.dispatchMouseEvent',{type,button:'left',clickCount:1,...point});
+}
