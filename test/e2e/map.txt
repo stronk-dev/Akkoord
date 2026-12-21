@@ -1126,6 +1126,9 @@ testdata/keysig/**                       NONE
 internal/server/crew*.go         crew tiers availability
 internal/store/crew.go           crew availability
 web/src/app/crew.ts              crew ik
+internal/db/migrations/0193_crew_seats.sql crew tiers bands gig
+web/src/app/crewseats.ts         crew ik bands tiers
+test/e2e/crewstanding.mjs        crew
 web/src/app/firstday.ts          crew
 web/src/app/today.ts             crew tiers
 internal/server/start.go         crew
