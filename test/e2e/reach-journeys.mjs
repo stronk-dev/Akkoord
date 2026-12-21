@@ -154,7 +154,10 @@ export const JOURNEYS = c => {
   const partsMenu=[tap('#edFold',{vp:1440}),tap('#edMore',{vp:390}),sheetItem('^Partijen$',{vp:390})];
   const labelParts=[...partsMenu,menu('Tabs zonder partij labelen')];
   const undoFold=[{op:'replace',spec:'#src',text:{from:'De boot vaart uit',to:'De vloot vaart uit'}},...partsMenu,menu('Alles open'),{op:'undo',spec:'#src'}];
-  const pasteTab = [tap('#pEdit',{opt:true}),tap('#src'),{op:'paste',spec:'#src',text:'G|-----|\nD|-----|\nA|-3---|\nE|-----|'}];
+  // The phone editor fills the screen. Once it is open the selected
+  // text tab is visible in place of the song toolbar's edit toggle.
+  const editText = (pre=false) => tap('#pEdit, #vSongs.active.has-song[data-edit="1"] #textTab[aria-selected="true"]', {opt:true,pre});
+  const pasteTab = [editText(),tap('#src'),{op:'paste',spec:'#src',text:'G|-----|\nD|-----|\nA|-3---|\nE|-----|'}];
   const stageMenu = tap('#stageMore', {vp:390, opener:true});
   const onStage = steps => ({
     prep: c.stageFresh,
@@ -661,10 +664,10 @@ export const JOURNEYS = c => {
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#pEdit' }),
     // Rare (UX §4ae, U70): a tab staff is written once per riff, while arranging a song.
     J('lid-tab-new', 'lid', 'rare', 'desk', 'Write a new tab staff in a grid (P32)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Song → Bewerken → Tab', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), ...addTab], goal: '#tabEdit .tgx.on' }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), editText(), ...addTab], goal: '#tabEdit .tgx.on' }),
     J('lid-part-lane', 'lid', 'rare', 'desk', 'Choose who plays a new staff without splitting the song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken → Tab → Voor', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), ...addTab], goal: '#tabEdit #tgPart',
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), ...addTab] } }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), editText(), ...addTab], goal: '#tabEdit #tgPart',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [editText(), ...addTab] } }),
     J('lid-bas-onder-regel','lid','rare','desk','Write a bass note under the second lyric and keep the following sung line',{
       moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Song → line menu → Tab hieronder → note → Klaar',prep:c.sheetShown,act:true,
       steps:[...songs,T('Bastonen',{sel:'[data-k]'}),...bassLine],
@@ -697,13 +700,13 @@ export const JOURNEYS = c => {
       goal:see('Bas',{sel:'#pages:has([data-showparts][aria-label*="Drums"]):has(.ak-st) .ak-part'}) }),
     J('leider-tabs-opruimen','leider','rare','desk','Review proposed labels for the bass and drum staves in one edit',{
       moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:3,home:'Bewerken → Partijen → Tabs zonder partij labelen → Overnemen',act:true,
-      steps:[...songs,T('Onverdeeld',{sel:'[data-k]'}),tap('#pEdit',{opt:true}),...labelParts],
-      trigger:{kind:'the song to organise',path:`/liedjes/${c.ids.onverdeeld}`,steps:[tap('#pEdit',{opt:true,pre:true}),...labelParts]},
+      steps:[...songs,T('Onverdeeld',{sel:'[data-k]'}),editText(),...labelParts],
+      trigger:{kind:'the song to organise',path:`/liedjes/${c.ids.onverdeeld}`,steps:[editText(true),...labelParts]},
       goal:'#edLabels:has(select option:checked) .pri:enabled'}),
     J('lid-ongedaan-na-inklappen','lid','rare','desk','Undo a real lyric edit after opening a folded staff',{
       moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Bewerken → lyric edit → Partijen → Alles open → Ctrl+Z',
-      steps:[...songs,T('Heen en terug',{sel:'[data-k]'}),tap('#pEdit',{opt:true}),...undoFold],
-      trigger:{kind:'editing the song',path:`/liedjes/${c.ids.heenenterug}`,steps:[tap('#pEdit',{opt:true,pre:true}),...undoFold]},
+      steps:[...songs,T('Heen en terug',{sel:'[data-k]'}),editText(),...undoFold],
+      trigger:{kind:'editing the song',path:`/liedjes/${c.ids.heenenterug}`,steps:[editText(true),...undoFold]},
       goal:see('De boot vaart uit',{sel:'#srcHl'})}),
     J('lid-zangregel-na-partij', 'lid', 'weekly', 'phone', 'Read the next sung line with the bass part collapsed', {
       moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0, home:'Liedjes → Waterpoort',
@@ -757,17 +760,17 @@ export const JOURNEYS = c => {
     J('lid-chunk-take', 'lid', 'weekly', 'phone', 'Lead the song you brought in: take over from whoever leads now (P54)', { home: 'Samen → Overnemen', moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1,
       none: 'needs a session led by someone else; covered by followset.mjs: 2 taps (Samen, Overnemen), then the phone leads the laptop' }),
     J('lid-aanvullen', 'lid', 'monthly', 'desk', 'Fill in missing bar lines and take the proposal (Aanvullen J3, P38)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken → Aanvullen (editor toolbar)', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#edFill')], goal: { t: 'Alles overnemen', sel: '#tryApply' },
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#edFill')] } }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), editText(), tap('#edFill')], goal: { t: 'Alles overnemen', sel: '#tryApply' },
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [editText(), tap('#edFill')] } }),
     J('lid-aanvullen-tool', 'lid', 'monthly', 'desk', 'Fix one spot with a tool: wipe, bar lines, transpose or align a line or section (Gereedschap, P39)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken (beside Podium on a phone, U93) → Gereedschap → Wissen', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#toolPal')], goal: { t: '^Wissen', sel: '.ctx [role=menuitem]' },
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#toolPal')] } }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), editText(), tap('#toolPal')], goal: { t: '^Wissen', sel: '.ctx [role=menuitem]' },
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [editText(), tap('#toolPal')] } }),
     J('lid-uitlijnen', 'lid', 'monthly', 'desk', 'Move a chord to a syllable while preparing a song for rehearsal', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Song → Bewerken → Gereedschap → Uitlijnen',
-      steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),tap('#pEdit',{opt:true}),tap('#toolPal'),T('^Uitlijnen',{sel:'.ctx [role=menuitem]'})],goal:'#alignDlg[open] .alChip.sel',
-      trigger:{kind:'the song page (already open)',path:`/liedjes/${c.ids.zomerregen}`,steps:[tap('#pEdit',{opt:true}),tap('#toolPal'),T('^Uitlijnen',{sel:'.ctx [role=menuitem]'})]} }),
+      steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),editText(),tap('#toolPal'),T('^Uitlijnen',{sel:'.ctx [role=menuitem]'})],goal:'#alignDlg[open] .alChip.sel',
+      trigger:{kind:'the song page (already open)',path:`/liedjes/${c.ids.zomerregen}`,steps:[editText(),tap('#toolPal'),T('^Uitlijnen',{sel:'.ctx [role=menuitem]'})]} }),
     J('lid-aanvullen-tab', 'lid', 'rare', 'desk', 'Put a tab staff under the chord row of a riff, with its measures, and fill it in the tab editor (Tab invoegen, P42)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Song → Bewerken → Tab → Waar', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), ...addTab], goal: '#tabEdit #tgWhere',
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), ...addTab] } }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), editText(), ...addTab], goal: '#tabEdit #tgWhere',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [editText(), ...addTab] } }),
     // Count choosing Plakken on the lyrics card. Merely seeing its heading
     // would not establish that the desk editor can actually import words.
     J('lid-aanvullen-import', 'lid', 'monthly', 'desk', 'Bring in the words of a song from Liedacties → Tekst importeren, reviewed per section in the editor (P42)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Liedacties → Tekst importeren (opens Bewerken → Aanvullen with Tekst erbij)', act: true,
