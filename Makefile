@@ -150,3 +150,9 @@ clean:
 # Install the repository hooks (refuse tool attribution in commits and pushes).
 hooks:
 	git config core.hooksPath "$(CURDIR)/.githooks"
+
+.PHONY: release-package release-verify
+release-package:
+	node deploy/package.mjs prepare "$(DRAFT)" "$(TAG)" "$(REVIEWED_SHA)" "$(COMPATIBILITY)"
+release-verify:
+	node deploy/package.mjs verify "$(DRAFT)" "$(TAG)" "$(REVIEWED_SHA)" "$(MANIFEST_SHA256)"
