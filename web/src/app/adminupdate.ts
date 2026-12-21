@@ -66,6 +66,8 @@ export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string) {
     const reason=u.reason || (u.plan?'ready':'');
     const expires=u.expires && u.expires*1000<=Date.now();
     const canAct=u.designated && u.plan && !expires && reason!=='expired' && reason!=='complete';
+    const backup=document.getElementById('admBackup');
+    const checkBackup=canAct && backup && (backup.dataset.configured!=='true'||backup.dataset.stale==='true');
     const action=(a:Exclude<Action,'policy'>,target?:string)=>`<button type="button" class="${a==='approve'?'pri':'sm'}" data-update="${a}"${target?` data-target="${esc(target)}" aria-label="${text(labels[a])} · ${esc(target)}"`:''}>${text(labels[a])}</button>`;
     const window=(w:Policy)=>esc(w.from+'–'+w.until+' · '+w.timezone);
     const time=(field:'from'|'until')=>`<label>${text(field==='from'?'update.from':'update.until')}<input type="time" required name="${field}" value="${esc(u[field])}"></label>`;
@@ -77,6 +79,7 @@ export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string) {
           <p class="upNotes">${esc(u.notes||t('update.noNotes'))}</p>
           <p class="small">${text('update.expires',{date:day(u.expires)})}</p>
           ${u.approved&&reason!=='complete'?`<b>${text('update.approved',{tag:u.tag})}</b>`:''}`:`<p>${text('update.empty')}</p>`}
+          ${checkBackup?`<button type="button" class="sm" data-backup-status>${text('update.checkBackup')}</button>`:''}
           <div class="upActions">${canAct?action(u.approved?'withdraw':'approve'):''}${action('refresh')}</div>
         </div>
         ${u.plan?`<div><b>${text('update.targets')}</b><ul>${u.targets.map(row=>`<li><b>${esc(row.target)}</b><span>${text(states[row.state])}</span>
@@ -120,7 +123,11 @@ export function drawUpdate(box:HTMLElement,adm:Adm,day:(at?:number)=>string) {
     }
     for(const button of box.querySelectorAll<HTMLButtonElement>('button[type=button]')){
       const {update,target}=button.dataset;
-      if(update==='refresh')button.onclick=()=>void load(true);
+      if(button.hasAttribute('data-backup-status')&&backup)button.onclick=()=>{
+        backup.focus({preventScroll:true});
+        backup.scrollIntoView({block:'center'});
+      };
+      else if(update==='refresh')button.onclick=()=>void load(true);
       else if(update==='approve'||update==='withdraw'||update==='retry')button.onclick=()=>void decide(update,target);
     }
     const form=box.querySelector('form');

@@ -1679,7 +1679,7 @@ async function drawHealth(body: HTMLElement) {
     : `${strip(b.stale ? 'warn' : 'ok', b.stale ? uiText('uiBeheer.teOud') : uiText('ov.accOk'), `${uiText('uiBeheer.laatste')} <b>${ago(b.age ?? 0)} geleden</b> · ${day(b.at)}`)}${b.stale ? `<p class="small">${uiText('uiBeheer.ouderDan')} ${Math.round(b.stale_after / 3600)} ${uiText('uiBeheer.uurKijkOfDeBack')}</p>` : ''}`;
   body.innerHTML = `<section><h3>${icon('device')} ${uiText('uiBeheer.server')}</h3><p class="small">${uiText('uiBeheer.eenMomentopnameHerlaadDitTabblad')} ${link('Machines','machines')}.</p></section>
     <div class="admgrid" id="admHealth">
-      <div class="admcard admwide${b.configured && !b.stale ? '' : ' on'}" id="admBackup" data-stale="${!!b.stale}"><h3>${icon('archive')} Back-up</h3>${backup}</div>
+      <div class="admcard admwide${b.configured && !b.stale ? '' : ' on'}" id="admBackup" tabindex="-1" data-configured="${!!b.configured}" data-stale="${!!b.stale}"><h3>${icon('archive')} Back-up</h3>${backup}</div>
       <div class="admcard admwide" id="admDisks"><h3>${uiText('uiBeheer.schijfruimte')}</h3>
         <div class="admmeters">
         ${meter('db', 'Database', h.db, uiText('uiBeheer.metHetWALBestand'))}
