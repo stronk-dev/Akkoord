@@ -458,6 +458,9 @@ export const JOURNEYS = c => {
       steps: [nav('opnames')], goal: `.view.active [data-loose="${c.jam}"] [data-lplay]` }),
     // Overleg always lands on the Inbox (U99c), unread conversations on top; Vandaag's
     // Kanaal tile shows who wrote and its Alle gesprekken opens the same inbox (U70).
+    J('lid-wat-is-open', 'lid', 'weekly', 'phone', 'Find the open proposal waiting for my vote', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Overleg → Nog open',
+      steps: [nav('overleg')], goal: '#inboxChords a[data-waiting]' }),
     J('lid-inbox', 'lid', 'daily', 'phone', 'Who wrote to me?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Overleg → Inbox', prep: c.unread,
       steps: [nav('overleg')], goal: '#talkIndex .jcard > a.tkix.unread:first-child' }),
     // U56 #12: the vote buttons sit on the proposal's row, so the vote is the last tap.
