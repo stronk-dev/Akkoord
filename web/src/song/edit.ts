@@ -7,6 +7,25 @@ import { parseTuning } from '../music/tuning.ts';
 import { isTabLine, isHeaderLine, parseSong, rowOf } from './parse.ts';
 import { transposePair } from './anchor.ts';
 
+// Stable Status: values for song source and revisions. The interface names
+// are independent, including the newer Dutch display label for 'oefenen'.
+export const STATUSES = [
+  ['suggestie', 'Suggestie'], ['uitzoeken', 'Uitzoeken'], ['oefenen', 'Oefenen'],
+  ['klaar', 'Klaar'], ['nietmeer', 'Niet meer'],
+] as const;
+export const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
+/** A Status: value from the text, as a funnel status (Dutch or English). */
+export function statusFromText(v = ''): string | null {
+  const t = v.trim().toLowerCase();
+  if (!t) return null;
+  if (/^(suggestie|voorstel|suggestion|idee|idea|nieuw|new|proberen|try)/.test(t)) return 'suggestie';
+  if (/^(uitzoeken|todo|to do|draft|concept|wip)/.test(t)) return 'uitzoeken';
+  if (/^(oefenen|instuderen|repeteren|practi[cs]e|rehears)/.test(t)) return 'oefenen';
+  if (/^(klaar|af|speelklaar|done|ready|gig ?ready)/.test(t)) return 'klaar';
+  if (/^(niet ?meer|retired|archie[fv]|archived|gestopt|dropped)/.test(t)) return 'nietmeer';
+  return null;
+}
+
 const HEADER = { test: isHeaderLine };
 const KEY = /^(\s*key\s*:\s*)(\S+)(.*)$/i;
 const TUNING = /^\s*(?:tuning|stemming)\s*:\s*(.*?)\s*$/i;

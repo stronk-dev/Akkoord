@@ -18,7 +18,7 @@ import { songRoles } from './songroles.ts';
 import { onLive, onLiveOpen } from './live.ts';
 import { ago, isoLocal } from './quorum.ts';
 import { avatar } from './avatar.ts';
-import { STATUSES, statusFromText } from './songs.ts';
+import { statusName, statusLabel, statusFromText } from './songs.ts';
 import { proposeSong } from './kiezen.ts';
 import { overlegCss } from './talkcss.ts';
 import { promote, type Note } from './repetitie.ts';
@@ -60,7 +60,6 @@ let picks: { songs: SongInfo[]; setlists: SetInfo[]; events: Ev[] } | null = nul
 const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
 const typing = (root: HTMLElement) => { const f = document.activeElement as HTMLInputElement | null; return !!f && root.contains(f) && f.matches('input,textarea,select') && !!f.value };
 const kindIcon = (k: Kind, rec = false) => rec ? 'wave' : k === 'topic' ? 'chat' : k === 'add' ? 'plus' : 'x';
-const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
 
 // ---------- counts: dots in the songs list and on Band, the "Overleg (n)" button ----------
 async function refreshCounts() {
@@ -184,7 +183,7 @@ function proposalHtml(t: Thread) {
   const st = state(t)!, g = byChoice(t.votes), mine = t.votes?.find(v => v.member === app.me?.id)?.choice, closed = !!t.closed_at;
   const songLink = t.song ? `<a href="/liedjes/${t.song}">${esc(t.song_title || 'liedje')}</a>` : '';
   const what = t.kind === 'add'
-    ? `<b>${esc(t.title)}</b>${t.artist ? ` · ${esc(t.artist)}` : ''}${t.song ? ` · ${songLink} <span class="small">(${esc(statusLabel(t.song_status ?? ''))})</span>` : ''}
+    ? `<b>${esc(t.title)}</b>${t.artist ? ` · ${esc(t.artist)}` : ''}${t.song ? ` · ${songLink} <span class="small">(${esc(statusName(t.song_status ?? ''))})</span>` : ''}
       ${t.link ? `<div class="row">${t.song && !closed ? `<a class="btn sm pri" href="/liedjes/${t.song}?luister=1">${icon('listen')} Luisteren</a>` : `<a href="${esc(t.link)}" target="_blank" rel="noopener noreferrer">${icon('listen')} Luisteren ↗</a>`}</div>` : ''}`
     : `Uit het repertoire: ${t.song ? `${songLink}${t.song_archived ? ' <span class="small">(staat op Niet meer)</span>' : ''}` : '<i>dit liedje bestaat niet meer</i>'}`;
   const waiting = st === 'open' && !t.recording && (t.kind !== 'drop' || t.song && !t.song_archived)
@@ -533,7 +532,7 @@ export async function syncStatusLine(id: number, st: string) {
 async function restore(id: number) {
   const r = await api<SongInfo>('PUT', `/api/songs/${id}/archived`, { archived: false });
   if (!r.ok) { toast('Terughalen lukte niet.', 5000, 'shake'); return }
-  toast(`${r.j.title || 'Het liedje'} staat weer op ${statusLabel(r.j.status)}.`, 5000, 'nod');
+  toast(`${r.j.title || 'Het liedje'} staat weer op ${statusName(r.j.status)}.`, 5000, 'nod');
   picks = null;
   reloadBand();
 }
