@@ -70,6 +70,8 @@ func newFoldFixture(t *testing.T, bare bool) *foldFixture {
 		t.Fatal(err)
 	}
 	f.release, _ = res.LastInsertId()
+	exec(`INSERT INTO release_links(release_id,position,kind,url) VALUES (?,0,'Music','https://music.example/take')`, f.release)
+	exec(`INSERT INTO release_saves(account_id,release_id,saved_at) VALUES (?,?,1)`, f.oldAcct, f.release)
 	exec(`INSERT INTO provider_links(account_id, provider, refresh_ct, linked_at, expires_at) VALUES (?, 'spotify', 'old-token', 1, 1)`, f.oldAcct)
 	exec(`INSERT INTO mail_addresses(account_id, address, lookup, verified_at, added_at) VALUES (?, 'bram@example.org', 'old-lookup', 1, 1)`, f.oldAcct)
 
@@ -133,6 +135,10 @@ func (f *foldFixture) kept(t *testing.T) {
 	}
 	if n := count(`SELECT count(*) FROM releases WHERE id = ? AND account_id = ? AND card_recording_id = ?`, f.release, f.newAcct, f.rec); n != 1 {
 		t.Fatalf("release lost")
+	}
+	if n := count(`SELECT count(*) FROM release_links l JOIN release_saves s USING(release_id)
+		WHERE l.release_id=? AND s.account_id=? AND l.url='https://music.example/take'`, f.release, f.newAcct); n != 1 {
+		t.Fatalf("saved release or listening link lost")
 	}
 	if n := count(`SELECT count(*) FROM prikbord_posts WHERE id = ? AND account_id = ?`, f.post, f.newAcct); n != 1 {
 		t.Fatalf("prikbord post lost")
