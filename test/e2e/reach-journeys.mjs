@@ -1286,6 +1286,10 @@ export const JOURNEYS = c => {
     J('inv-gig', 'invaller', 'weekly', 'phone', 'When and where is the gig, and what is the set?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 3, home: 'the gig\'s page (K47: setlist and Draaiboek); Vandaag → Straks',
       steps: [nav('vandaag'), T('optreden', { in: '.view.active', sel: 'a' })], goal: see('Live aan de kade|Draaiboek', { in: '#vAfspraak' }) }),
     // K17 (band leader, 20 Dec 2026): the invaller rule as one list; booking the shared room is hers too.
+    J('leider-venue','leider','monthly','phone','Compare room size and equipment before making a call', {
+      moment:'one-hand',hands:'one',eyes:'screen',noise:'ambient',momentBudget:2,
+      home:'Afspraak → Oefenruimte → Ruimte zoeken',start:`/afspraak/${c.veraEv}#oefenruimte`,
+      steps:[tap('#afRooms [data-venue] summary')],goal:'#afRooms [data-v=call]'}),
     J('leider-room','leider','weekly','phone','Check a shared room slot from the rehearsal', {moment:'one-hand',hands:'one',eyes:'screen',noise:'ambient',momentBudget:2,home:'Afspraak → Oefenruimte',start:`/afspraak/${c.veraEv}`, steps:[],goal:'#afRooms .roomBook button'}),
     // The rehearsal is already known. Use its room list directly on desktop, or open the day actions first on a phone. Booking remains an explicit act.
     J('inv-room', 'invaller', 'monthly', 'phone', 'Book the rehearsal room for Thursday night to practise before the gig (K17)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'the rehearsal (day sheet) → Oefenruimte boeken → Inplannen', act: true,

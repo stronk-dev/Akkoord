@@ -45,14 +45,14 @@ export async function showVenue(el:HTMLElement,e:Plan) {
     if(!start||!until||start>=until){options.innerHTML='';status.textContent=t('venue.hours');return}
     const selected=rooms.find(x=>x.id===room);
     options.innerHTML=selected && count<=selected.size && count>=1 ? `<p><b>${name(room)}</b> · ${e.day} · ${start}–${until}</p>
-      ${review?`<p>${esc(e.place)} ${esc(e.start)} → ${t('venue.agenda')} · ${name(room)} · ${e.day} ${start}</p>
+      ${review?`<p>${esc(e.place)} ${esc(e.start)}<br>→ ${t('venue.agenda')} · ${name(room)} · ${e.day} ${start}</p>
       <div class="row"><label>${t('venue.amount')} <input name="total" inputmode="decimal" style="width:7em" value="${(amount/100).toFixed(2)}"></label>
       <label>${t('venue.deadline')} <input name="deadline" type="date" max="${e.day}" value="${deadline}"></label></div>
       <button type="button" class="pri" data-v="confirmed">${t('venue.save')}</button>`:
       `<div class="row">${v.phase==='confirmed'?'':`<button type="button" data-v="pending">${t('venue.wait')}</button>`}
       <button type="button" data-v="yes">${t('venue.yes')}</button></div>`}
       <button type="button" class="sm" data-v="back">${t('venue.back')}</button>` :
-      `<p>Studio Demo · ${t('venue.details')}</p>${rooms.map(x=>`<p><b>${name(x.id)}</b> · ${x.size} · ${euro(x.price)}
+      `<p>Studio Demo · ${t('venue.details')}</p>${rooms.map(x=>`<p style="border-top:1px solid var(--line);padding-block:10px"><b>${name(x.id)}</b> · ${t('venue.people')} ${x.size} · <br>${euro(x.price)}
       <br>${t('venue.kit')}${ask.length?`<br>${t('venue.ask')} · ${ask.join(', ')}`:''}
       <br>${count>x.size?`<strong>${t('venue.small')}</strong>`:`<button type="button" data-v="call" data-id="${x.id}" ${count<1?'disabled':''}>${t('venue.call')}</button>`}</p>`).join('')}`;
   };
