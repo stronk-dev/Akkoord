@@ -85,6 +85,7 @@ try {
   await A.go('/ik/account');
   check(await A.until(`return document.getElementById('signinH')?.textContent.includes('Inloggen zonder dit apparaat')`), 'account: "Inloggen zonder dit apparaat" section');
   check(await A.until(`return !!document.querySelector('[data-b=pkAdd]')`), 'account: Passkey toevoegen offered (server has a public URL)');
+  check(await A.ev(`const text=accountRecoveryGuide.textContent;return /passkey/.test(text)&&/12 herstelwoorden/.test(text)&&/72 uur/.test(text)&&!/bevestigde e-mailadres/.test(text)`), 'account shows a backup sign-in method and the admin wait without offering unavailable email');
   await A.click('[data-b=pkAdd]');
   check(await A.until(`return document.querySelectorAll('#pkList .grant').length===1`, 9000), 'passkey: added and listed', await A.ev(`return document.getElementById('pkList')?.textContent`));
   check(await A.until(`return /Toegevoegd .*nog niet gebruikt/.test(document.querySelector('#pkList .grant').textContent)`), 'passkey: named, with date and "last used"');
@@ -105,6 +106,9 @@ try {
   // Sign out, sign in with the passkey: the same account, all bands.
   await signOut(A);
   check(await A.until(`return !document.getElementById('loginPasskey')?.hidden`), 'login card: "Inloggen met passkey"');
+  await A.click('#loginHelp summary');
+  check(await A.ev(`return loginHelp.open&&loginForgot.offsetHeight>0&&/12 herstelwoorden/.test(loginForgot.textContent)&&/72 uur/.test(loginForgot.textContent)&&/alleen je plek/.test(loginForgot.textContent)&&!loginPw.open`), 'help is available without opening the password form and distinguishes a band seat');
+  await A.click('#loginHelp summary');
   // The virtual authenticator may already answer the username field's
   // autofill (conditional mediation); otherwise the button signs in.
   await A.ev(`document.getElementById('loginPasskey')?.click()`);

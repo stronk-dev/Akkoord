@@ -9,6 +9,8 @@ What bands see in the app is not listed here.
 - Section headers now use one panel per mode for taps, holds and secondary clicks. Arrangement edits and header dragging require Bewerken.
 
 - `PUT /api/planner/availability` accepts a batch of day parts with preview values. A stale save or undo returns 409 and changes nothing. Undo for the last batch per member lives in memory for 15 minutes.
+- Sign-in and Account explain alternate access, the administrator waiting period and the scope of band recovery. Email guidance follows the configured recovery methods.
+
 - Song display follows each player’s part, including written wind keys, lyrics only and scale degrees.
 
 - Migrations 0154 and 0155 add Scene event levels and account-owned evenings.
