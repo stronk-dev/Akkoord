@@ -1,8 +1,9 @@
 package server
 
 import (
-	"github.com/stronk-dev/akkoord/internal/store"
 	"net/http"
+
+	"github.com/stronk-dev/akkoord/internal/store"
 )
 
 func (s *server) archiveClips(w http.ResponseWriter, r *http.Request) {

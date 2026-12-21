@@ -1,3 +1,5 @@
+import { t as mediaText } from './i18n.ts';
+import { bindArchive } from './archiveclip.ts';
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
 import { claimPlayback } from './playback.ts';
 // Photos and videos of a night (docs/SESSION_PHOTOS.md, UX.md §4e): the
@@ -18,6 +20,7 @@ import { verb } from './touch.ts';
 export { nightKey, isTonight };
 
 export interface MItem {
+  source_stream?: number; source_encoder?: boolean; source_moment?: number; session_recording?: number; can_clip?: boolean;
   id: number; night: { day: string; part?: string; event?: number }; uploader: number; uploaded_by: string;
   kind: 'photo' | 'video' | ''; state: 'uploading' | 'processing' | 'ready' | 'failed'; shared_at?: number;
   name: string; ext: string; size: number; received: number; taken_at: number; taken_src: string;
@@ -448,11 +451,11 @@ function drawLb() {
   const a = lbAlbum();
   const normal = srcOf(it.src.s || it.src.o);
   const low = it.src.z && preferLowVideo(settings.lowVideo, (navigator as Navigator & {connection?:VideoConnection}).connection);
-  const media = it.kind === 'video'
+  const media = it.source_stream && it.warn && !it.src.s ? `<p>${esc(mediaText('archiveClip.part'))}</p>` : it.kind === 'video'
     ? `<video class="mlb-v" controls playsinline preload="metadata" src="${esc(low ? srcOf(it.src.z) : normal)}" ${it.src.p ? ` poster="${esc(srcOf(it.src.p))}"` : ''}></video>`
     : `<img class="mlb-i" src="${esc(srcOf(it.src.d || it.src.t))}" alt="${esc(`Foto van ${it.uploaded_by}`)}" draggable="false">`;
   const acts = [
-    it.src.o ? `<a class="btn sm" href="${esc(srcOf(it.src.o) + (it.src.o.includes('?') ? '&' : '?') + 'dl=1')}" download>${icon('download')} Origineel downloaden</a>` : '',
+    it.src.o ? `<a class="btn sm" href="${esc(srcOf(it.src.o) + (it.src.o.includes('?') ? '&' : '?') + 'dl=1')}" download>${icon('download')} ${esc(mediaText('archiveClip.download'))}</a>` : '',
     !it.shared_at && it.mine && it.state === 'ready' && !it.warn ? `<button class="sm pri" data-m="lbshare">${icon('users')} Delen met band</button>` : '',
     it.kind === 'video' && it.mine && it.state === 'ready' && !it.warn ? `<button class="sm" data-m="lbmove">Verplaatsen naar…</button><button class="sm" data-m="lbsong">${it.song ? 'Liedje wijzigen' : 'Koppelen aan een liedje'}</button>` : '',
     a?.can_manage && it.shared_at && a.night.cover !== it.id ? `<button class="sm" data-m="lbcover" data-tip="De omslag van deze avond in de bibliotheek">${icon('image')} Als omslag</button>` : '',
@@ -466,6 +469,7 @@ function drawLb() {
     ${lbAt < lbItems.length - 1 ? `<button class="mlb-nav next" data-m="lbnext" aria-label="Volgende (→)">${icon('right')}</button>` : ''}
     <footer class="mlb-f"><span class="small">${footLine(it)}${low ? '<span data-low-copy> · ≤ 480p</span>' : ''}</span>
       <span class="mlb-a">${acts}</span>${it.mine && it.state !== 'uploading' ? `<div class="mlb-files small">${filesHtml('/api/media/' + it.id)}</div>` : ''}</footer>`;
+  bindArchive(lb.querySelector<HTMLElement>('.mlb-a')!, it, normal, () => { lb?.close(); changed(lbKey) });
   const video = lb.querySelector('video');
   if (video) {
     videoPlayback(video, srcOf(it.src.play));
@@ -758,6 +762,9 @@ const MEDIA_CSS = `
 .mlb-x{top:12px;right:12px}.mlb-nav{top:calc(50% - 54px)}.mlb-nav.prev{left:12px}.mlb-nav.next{right:12px}
 .mlb-x:hover,.mlb-nav:hover{background:#000c}
 .mlb-f{position:absolute;left:0;right:0;bottom:0;min-height:64px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:8px 14px calc(8px + env(safe-area-inset-bottom));background:#111}
+.mlb[open]:has([data-kind=video]){display:grid;grid-template-rows:minmax(0,1fr) auto}
+.mlb-stage[data-kind=video]{position:static;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr)}
+.mlb-stage[data-kind=video]~.mlb-f{position:static;max-height:48dvh;overflow:auto;overscroll-behavior:contain}
 .mlb-f .small{color:#ccc}.mlb-a{display:flex;flex-wrap:wrap;gap:6px}
 .mlb-files{flex-basis:100%}.mlb-files .rfiles{max-width:none;max-height:45vh;overflow:auto;border-color:#444}.mlb-files .rfiles-w{color:#aaa}
 .mlb-a .btn,.mlb-a button{background:#2a2a2a;color:#fff;border-color:#444}.mlb-a .pri{background:var(--acc);color:#fff}
