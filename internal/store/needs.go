@@ -150,14 +150,23 @@ func SuggestNeeds(role string) []NeedItem {
 	return nil
 }
 
-// EventNeedsBody holds only the changes one rehearsal makes to the derived list.
+// GigSupply replaces automatic brings for one line of a gig. Any
+// remainder stays open. It is never carried to another appointment.
+type GigSupply struct {
+	Room    int   `json:"room"`
+	Brought int   `json:"brought"`
+	Member  int64 `json:"member,omitempty"`
+}
+
+// EventNeedsBody holds only the changes one appointment makes to the derived list.
 type EventNeedsBody struct {
-	Count   map[string]int    `json:"count,omitempty"`
-	Removed []string          `json:"removed,omitempty"`
-	Extras  []NeedExtra       `json:"extras,omitempty"`
-	Who     map[string]int64  `json:"who,omitempty"`    // line key → member who brings all of it
-	Room    map[string]string `json:"room,omitempty"`   // line key → heeft | niet | navragen
-	Attend  map[string]bool   `json:"attend,omitempty"` // member id → counts or not
+	Split   map[string]GigSupply `json:"split,omitempty"`
+	Count   map[string]int       `json:"count,omitempty"`
+	Removed []string             `json:"removed,omitempty"`
+	Extras  []NeedExtra          `json:"extras,omitempty"`
+	Who     map[string]int64     `json:"who,omitempty"`    // line key → member who brings all of it
+	Room    map[string]string    `json:"room,omitempty"`   // line key → heeft | niet | navragen
+	Attend  map[string]bool      `json:"attend,omitempty"` // member id → counts or not
 }
 
 // NeedExtra is something added for one evening (and carried to the next).
@@ -181,14 +190,16 @@ func (b EventNeedsBody) carried() EventNeedsBody {
 // NeedsOp is one change to an evening's list. On a stale revision the
 // client re-applies it on the newer list unless the same line changed.
 type NeedsOp struct {
-	Op     string    `json:"op"` // count | remove | restore | extra | unextra | who | room | attend
-	Key    string    `json:"key,omitempty"`
-	N      *int      `json:"n,omitempty"`
-	Item   *NeedItem `json:"item,omitempty"`
-	ID     string    `json:"id,omitempty"`
-	Member int64     `json:"member,omitempty"`
-	State  string    `json:"state,omitempty"`
-	On     *bool     `json:"on,omitempty"`
+	Op       string    `json:"op"` // count | remove | restore | extra | unextra | who | room | split | attend
+	Key      string    `json:"key,omitempty"`
+	N        *int      `json:"n,omitempty"`
+	Item     *NeedItem `json:"item,omitempty"`
+	ID       string    `json:"id,omitempty"`
+	Member   int64     `json:"member,omitempty"`
+	State    string    `json:"state,omitempty"`
+	RoomN    int       `json:"room_n,omitempty"`
+	BroughtN int       `json:"brought_n,omitempty"`
+	On       *bool     `json:"on,omitempty"`
 }
 
 func validKey(k string) bool { return k != "" && validLabel(k, 60) }
@@ -197,10 +208,43 @@ func validKey(k string) bool { return k != "" && validLabel(k, 60) }
 // of the band.
 func (b *EventNeedsBody) apply(op NeedsOp, member func(int64) bool, newID func() string) error {
 	switch op.Op {
+	case "split":
+		// Commit total, venue supply and carrier together on one base rev.
+		if !validKey(op.Key) || op.N == nil || *op.N < 1 || *op.N > 50 ||
+			op.RoomN < 0 || op.RoomN > *op.N || op.BroughtN < 0 || op.BroughtN > *op.N-op.RoomN ||
+			(op.Member == 0) != (op.BroughtN == 0) || op.Member != 0 && !member(op.Member) {
+			return ErrBadChoice
+		}
+		if id, extra := strings.CutPrefix(op.Key, "x:"); extra {
+			i := slices.IndexFunc(b.Extras, func(e NeedExtra) bool { return e.ID == id })
+			if i < 0 {
+				return ErrBadChoice
+			}
+			b.Extras[i].N = *op.N
+			b.Extras[i].Who = 0
+		} else {
+			if _, i := needKind(op.Key); i < 0 || op.Key == "overig" {
+				label, custom := strings.CutPrefix(op.Key, "overig:")
+				if !custom || label == "" || !validLabel(label, 40) || op.Key != (NeedItem{K: "overig", L: label}).Key() {
+					return ErrBadChoice
+				}
+			}
+			if b.Count == nil {
+				b.Count = map[string]int{}
+			}
+			b.Count[op.Key] = *op.N
+		}
+		delete(b.Room, op.Key)
+		delete(b.Who, op.Key)
+		if b.Split == nil {
+			b.Split = map[string]GigSupply{}
+		}
+		b.Split[op.Key] = GigSupply{Room: op.RoomN, Brought: op.BroughtN, Member: op.Member}
 	case "count":
 		if !validKey(op.Key) {
 			return ErrBadChoice
 		}
+		delete(b.Split, op.Key)
 		if op.N == nil {
 			delete(b.Count, op.Key)
 			break
@@ -233,6 +277,7 @@ func (b *EventNeedsBody) apply(op NeedsOp, member func(int64) bool, newID func()
 		}
 		x := NeedExtra{ID: op.ID, NeedItem: it, Who: op.Member}
 		if i := slices.IndexFunc(b.Extras, func(e NeedExtra) bool { return e.ID == op.ID }); op.ID != "" && i >= 0 {
+			delete(b.Split, "x:"+op.ID)
 			b.Extras[i] = x
 			break
 		} else if op.ID != "" {
@@ -249,10 +294,12 @@ func (b *EventNeedsBody) apply(op NeedsOp, member func(int64) bool, newID func()
 		if len(b.Extras) == n {
 			return ErrBadChoice
 		}
+		delete(b.Split, "x:"+op.ID)
 	case "who":
 		if !validKey(op.Key) || op.Member != 0 && !member(op.Member) {
 			return ErrBadChoice
 		}
+		delete(b.Split, op.Key)
 		if op.Member == 0 {
 			delete(b.Who, op.Key)
 			break
@@ -265,6 +312,7 @@ func (b *EventNeedsBody) apply(op NeedsOp, member func(int64) bool, newID func()
 		if !validKey(op.Key) {
 			return ErrBadChoice
 		}
+		delete(b.Split, op.Key)
 		switch op.State {
 		case "":
 			delete(b.Room, op.Key)
@@ -357,6 +405,7 @@ type NeedsInput struct {
 	Profile  NeedsProfile
 	People   []NeedPerson
 	Changes  EventNeedsBody
+	Gig      bool
 	HasRoom  bool       // a shared room is linked: its list decides
 	RoomGear []NeedItem // what stands in it
 }
@@ -551,6 +600,16 @@ func DeriveNeeds(in NeedsInput) NeedsResult {
 			l.BrN = l.N
 			l.Brought = []NeedWho{{ID: l.Who, Name: names[l.Who]}}
 		}
+		supply, split := ch.Split[key]
+		if in.Gig && split {
+			l.BrN, l.Brought = 0, []NeedWho{}
+			// A departed member can no longer cover this commitment.
+			if name, ok := names[supply.Member]; ok && supply.Brought > 0 {
+				l.BrN = min(l.N, supply.Brought)
+				l.Brought = []NeedWho{{ID: supply.Member, Name: name}}
+			}
+			l.RoomHas = min(l.N-l.BrN, supply.Room)
+		}
 		l.Ask = max(0, l.N-l.BrN)
 		itemKey := key
 		if l.Extra != "" {
@@ -560,6 +619,13 @@ func DeriveNeeds(in NeedsInput) NeedsResult {
 			l.RoomHas = room[itemKey]
 		}
 		switch manual := ch.Room[key]; {
+		case in.Gig && split:
+			if l.RoomHas > 0 {
+				l.Room = "deels"
+				if l.RoomHas == l.Ask {
+					l.Room = "heeft"
+				}
+			}
 		case manual != "":
 			l.Room = manual
 		case in.HasRoom && l.Ask > 0 && l.RoomHas >= l.Ask:

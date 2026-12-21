@@ -54,3 +54,22 @@ test('a stale save is re-applied unless the same line changed', () => {
   assert.ok(!sameLine(base, { ...other, count: { di: 3 } }, { op: 'count', key: 'di', n: 1 }));
   assert.ok(!sameLine(base, other, { op: 'remove', key: 'monitor' }));
 });
+
+test('a gig names the carrier inside the band only and keeps all counts visible', () => {
+  const l = L({key:'x:m', k:'monitor', one:'monitor', many:'monitors', n:3, room:'deels', room_has:1, open:1, brought_n:1, brought:[{name:'Dewi'}]});
+  assert.equal(status(l,true), 'Zaal 1 · band 1 · tekort 1 · Dewi');
+  assert.equal(roomText([l], 'di 12 jan', '20:00', 'avond', 2, 0, true),
+    'Optreden di 12 jan, 20:00, 2 personen.\nGraag aanwezig: 2 monitors.\nNemen we zelf mee: monitor.');
+});
+
+test('same-line split conflicts include total, venue, carrier and extra deletion', () => {
+  const base = {extras:[{id:'m', k:'monitor', n:3}]};
+  const op = {op:'split', key:'x:m', n:3, room_n:1, brought_n:1, member:2};
+  const saved = {...base, split:{'x:m':{room:1, brought:1, member:2}}};
+  assert.ok(!sameLine(base, saved, op));
+  assert.ok(!sameLine(base, saved, {op:'extra', id:'m'}));
+  assert.ok(!sameLine(saved, base, {op:'room', key:'x:m'}));
+  assert.ok(!sameLine(base, {...base, room:{'x:m':'heeft'}}, op));
+  assert.ok(!sameLine(base, {}, op));
+  assert.ok(sameLine(saved, {...saved, room:{di:'heeft'}}, op));
+});

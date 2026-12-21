@@ -20,6 +20,7 @@ import (
 type NeedsView struct {
 	NeedsResult
 	Event   int64          `json:"event"`
+	Gig     bool           `json:"gig,omitempty"`
 	Day     string         `json:"day"`
 	Part    string         `json:"part"`
 	Start   string         `json:"start,omitempty"`
@@ -237,7 +238,7 @@ func (s *Store) Needs(ctx context.Context, m Member, id int64) (NeedsView, error
 }
 
 func (s *Store) eventEquipment(ctx context.Context, ws, id int64, e needsEvent, edit bool) (NeedsView, error) {
-	v := NeedsView{Event: id, Day: e.day, Part: e.part, Start: e.start, Source: "rollen", Members: []NeedAttendee{}, CanEdit: edit}
+	v := NeedsView{Event: id, Gig: e.kind == "optreden", Day: e.day, Part: e.part, Start: e.start, Source: "rollen", Members: []NeedAttendee{}, CanEdit: edit}
 	profile, prev, err := s.NeedsProfileOf(ctx, ws)
 	if err != nil {
 		return v, err
@@ -331,7 +332,7 @@ func (s *Store) eventEquipment(ctx context.Context, ws, id int64, e needsEvent, 
 		return v, err
 	}
 	v.Room = room
-	v.NeedsResult = DeriveNeeds(NeedsInput{Profile: profile, People: people, Changes: body, HasRoom: room != nil, RoomGear: gear})
+	v.NeedsResult = DeriveNeeds(NeedsInput{Profile: profile, People: people, Changes: body, Gig: v.Gig, HasRoom: room != nil, RoomGear: gear})
 	if asked != nil {
 		v.Diff = AskedDiff(asked.Lines, v.Lines)
 	}
@@ -370,6 +371,9 @@ func (s *Store) ChangeNeeds(ctx context.Context, m Member, id, rev int64, op Nee
 		}
 		if cur != rev {
 			return ErrStale
+		}
+		if op.Op == "split" && e.kind != "optreden" {
+			return ErrBadChoice
 		}
 		if err := body.apply(op, bandMember(ctx, tx, ws), needsID); err != nil {
 			return err
@@ -904,23 +908,28 @@ func (s *Store) GigEquipment(ctx context.Context, ws, id int64) ([]GigGearLine, 
 	if err != nil {
 		return nil, err
 	}
-	out := []GigGearLine{}
+	// Aggregate by the fixed vocabulary before naming anything. The number
+	// and order of private labels must not survive as separate rows.
+	totals := map[string]GigGearLine{}
 	for _, l := range v.Lines {
 		if l.N <= 0 {
 			continue
 		}
-		k, index := needKind(l.K)
-		if index < 0 {
-			continue
+		row := totals[l.K]
+		row.N += l.N
+		row.Room += max(0, l.Ask-l.Open)
+		row.Open += l.Open
+		totals[l.K] = row
+	}
+	out := []GigGearLine{}
+	for _, k := range NeedKinds {
+		if row, ok := totals[k.K]; ok {
+			row.Label = noun(k.One, k.Many, row.N)
+			if k.K == "overig" {
+				row.Label = "overig"
+			}
+			out = append(out, row)
 		}
-		label := k.One
-		if l.N > 1 {
-			label = k.Many
-		}
-		if l.K == "overig" {
-			label = "overig"
-		}
-		out = append(out, GigGearLine{Label: label, N: l.N, Room: max(0, l.Ask-l.Open), Open: l.Open})
 	}
 	return out, nil
 }
