@@ -272,8 +272,9 @@ try {
   await plain(V,film.public_url);
   check(await V.ev(`const a=document.querySelector('#player');return !!a?.getAttribute('src')&&a.src.includes('/audio?')&&
     document.body.textContent.includes('Alleen geluid')&&!document.querySelector('video,#film')&&!document.body.innerHTML.includes('/api/media/')`),'public release without Frameworks exposes only a signed listening copy');
-  check(await V.ev(`const a=await fetch(document.querySelector('#player').src,{headers:{Range:'bytes=0-15'}});
-    return a.status===206&&a.headers.get('Content-Type')==='audio/mp4'&&!(await fetch('${film.video}')).ok`),'anonymous audio works and the local video remains private');
+  const sound=await get(await V.ev(`return document.querySelector('#player').src`),{Range:'bytes=0-15'});
+  const localVideo=await get(film.video);
+  check(sound.status===206&&sound.headers.get('Content-Type')==='audio/mp4'&&(await sound.arrayBuffer()).byteLength===16&&localVideo.status===401,'anonymous audio works and the local video remains private');
   await shot(V,'video-sound');
   finish();
 } catch (e) { finish(e) }

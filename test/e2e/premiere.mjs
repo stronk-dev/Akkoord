@@ -132,9 +132,9 @@ async function videoPremiere(a,b,c) {
     await p.send('Page.bringToFront');
     await p.send('Network.enable',{});
     await p.send('Network.setBlockedURLs',{urls:['https://playback.test/*']});
-    await p.go(plan.page);
-    check(await p.until(visible(join)) && await p.ev(fits),'the video and chat fit the current viewport');
-    await p.ev(`const proto=HTMLMediaElement.prototype,canPlay=proto.canPlayType,source=Object.getOwnPropertyDescriptor(proto,'src');
+    // The player checks native HLS support when the page mounts.
+    const {identifier}=await p.send('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{
+      const proto=HTMLMediaElement.prototype,canPlay=proto.canPlayType,source=Object.getOwnPropertyDescriptor(proto,'src');
       window.requests=0;
       proto.canPlayType=function(t){return /mpegurl/i.test(t)?(${adaptive}?'probably':''):canPlay.call(this,t)};
       Object.defineProperty(proto,'src',{...source,set(url){
@@ -145,7 +145,11 @@ async function videoPremiere(a,b,c) {
         }
         source.set.call(this,url)
       }});
-      document.querySelector('${film}').muted=true;`);
+    })()`});
+    await p.go(plan.page);
+    await p.send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
+    check(await p.until(visible(join)) && await p.ev(fits),'the video and chat fit the current viewport');
+    await p.ev(`document.querySelector('${film}').muted=true;`);
     await p.click(join);
     check(await p.until(synced,15000),'a late viewer joins at the server position');
     if(adaptive){
@@ -157,7 +161,8 @@ async function videoPremiere(a,b,c) {
       await p.click(chat+' form button');
       await sleep(1800);
     }else{
-      check(await p.until(`return !window.requests&&document.querySelector('${chat} .lc-log')?.textContent.includes('Mooi beeld!')`),'progressive playback shares the same première room');
+      check(await p.ev(`return window.requests===0`),'progressive playback uses no HLS grant');
+      check(await p.until(`return document.querySelector('${chat} .lc-log')?.textContent.includes('Mooi beeld!')`),'progressive playback shares the same première room');
       await p.click('ak-premiere [data-restart]');
       check(await p.until(`return document.querySelector('${film}').currentTime<2`),'start independently');
       await p.click(join);
