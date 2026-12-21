@@ -6364,6 +6364,11 @@ starts the chord exercise, **Werklijst** opens a personal item and
 **Kanttekening** opens the band's margin note. Reading has no arrangement
 commands or drag handle.
 
+If an explicit search in **Aanvullen** finds no chord chart, show the catalogue’s
+explanation and offer **Zelf typen of plakken** and **Andere versie zoeken**.
+The second selects the title for editing. Neither action runs another search.
+A chart from the first still goes through the same preview and revision check.
+
 At rehearsal, an arranger opens **Bewerken** to change the section. On a
 phone the editor replaces the sheet, so the arranger taps the header line
 in the text. On desktop either header works. The panel now contains the
