@@ -2158,8 +2158,10 @@ The stage measures one to three columns and reserves space for the controls.
 A row may wrap at word boundaries with its chord anchors. A tab staff has a
 single scale across all strings. Tall sections continue between complete
 rows, with the original occurrence and ink keys. The column balancer may
-also divide a repeating verse at its musical midpoint or central stanza
-break within one screen, when this avoids a large gap. Only the first
+also divide a verse between complete chord cycles, at a stanza break
+or between written groups of bars. A continuation reads *(vervolg)*.
+The screen fitter tries these breaks at the chosen text size and keeps
+the page count or reduces it. Only the first
 part carries the timestamp and section grips. The first screen can place
 a row of grips beside the title. Scrollen uses one continuous sheet.
 
