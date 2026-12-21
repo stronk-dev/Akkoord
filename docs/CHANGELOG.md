@@ -8,6 +8,25 @@ What bands see in the app is not listed here.
 
 - `GET /api/me/agenda?open=YYYY-MM-DD` lists the account's unanswered day parts across bands. The band planner and its availability writes remain band-scoped.
 
+- Shared rhythm directions in bar grids use the song's subdivision and section timing. The chart and scat classifiers share `testdata/rhythm.json` to keep sung words private.
+- Opmaak separates device display settings, versioned song layout and personal paper defaults. The diagram stepper starts at 50%. Existing songs with `akkoorden uit` still render as stored.
+
+- Song navigation shares a grouped menu across screen sizes. The sheet tools reserve their space in the shell. Shared sessions follow the Bronnen panel, leaving the action menu local.
+
+- A player without a song assignment sees their own instrument on the sheet, in Podium and on paper. Shared measures wrap with the visible parts. Riff references show the original notation and repeat count.
+- Beheer → Machines can place video originals independently for each band. `GET/PUT /api/admin/video-placement` reviews moves before applying them. Migration 0161 seeds `class:video` from recording placement and adds playback cache settings.
+
+- Machines can grant disks with `SPACES` or `-spaces`. Beheer assigns a budget for each folder and waits for the host to confirm before offering a duty. Migration 0160 stores the allocations.
+
+- Section headers now use one panel per mode for taps, holds and secondary clicks. Arrangement edits and header dragging require Bewerken.
+
+- `PUT /api/planner/availability` accepts a batch of day parts with preview values. A stale save or undo returns 409 and changes nothing. Undo for the last batch per member lives in memory for 15 minutes.
+- Sign-in and Account explain alternate access, the administrator waiting period and the scope of band recovery. Email guidance follows the configured recovery methods.
+
+- Recording details retain waveform, listening copy and timing progress after reopening. Partijen uses its own access checks and retry route inside the same processing list.
+- The rehearsal and planner read shared room bookings and conflicts for a single day with `GET /api/rooms?day=YYYY-MM-DD`. Rent stays in the Pot.
+
+- Mijn opnames searches the private index and renders twelve players or media tiles per page. The current tab remembers the search and position for its owner.
 - Landing page: the two sides name the main features. *Voor je band* adds Samen spelen, your own part per song, stand-ins and the stage plan, splitting a rehearsal into parts, and choosing songs together; *De Scene* renames its agenda to Spelen (the Scene tab's name) and adds Uitbrengen (releases and following). README's Scene line matches. Going live joins the text when it lands (T35).
 - Shared menu, question, panel and page controls use the available viewport. Song dialogs guard unsaved edits on dismissal and restore keyboard focus.
 

@@ -73,12 +73,23 @@ export function tokenize(line: string): Token[] {
   return out;
 }
 
-/** A chord line has at least one chord and nothing but chords and bar/repeat marks. */
+/** Reserved directions within written bars. A sung "stop" or "A hit"
+ * outside a grid remains a lyric. Mirrored by internal/scat/classify.go. */
+export type RhythmMark = 'HIT' | 'STOP' | 'PUSH' | 'N.C.' | 'TACET' | 'FERMATE';
+export function rhythmMark(text: string): RhythmMark | undefined {
+  const word = text.replace(/^\|+|\|+$/g, '');
+  if (/^(?:hit|stop|push|n\.c\.|tacet|fermate)$/i.test(word)) return word.toUpperCase() as RhythmMark;
+}
+export const hasRhythm = (line: string) => tokenize(line).some(t => rhythmMark(t.text));
+
+/** A chord line needs a chord or explicit rhythmic notation. */
 export function isChordLine(line: string): boolean {
-  const toks = tokenize(line);
+  const first = line.indexOf('|'), last = line.lastIndexOf('|');
   let chords = 0, remarks = 0;
-  for (const t of toks) {
-    if (t.chord) chords++;
+  for (const t of tokenize(line)) {
+    if (t.chord) { chords++; continue }
+    const mark = rhythmMark(t.text);
+    if (mark && (mark === 'N.C.' || first >= 0 && first <= t.col && last >= t.col + t.text.length - 1)) chords++;
     else if (REMARK.test(t.text)) remarks++;
     else if (!BAR.test(t.text.replace(/,$/, ''))) return false;
   }

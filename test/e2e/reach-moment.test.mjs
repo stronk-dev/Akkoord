@@ -12,6 +12,27 @@ test('every journey declares its moment even if there is no path yet', () => {
   }
 });
 
+test('returning to a topic still checks the quoted question and the forum discovery route', () => {
+  const reply = catalogue().find(j => j.id === 'lid-topic-reply');
+  assert.ok(reply.steps.some(s => s.op === 'nav' && s.name === 'scene'));
+  assert.ok(reply.alts.some(route => route.some(s => s.op === 'type' && s.enter)));
+  assert.match(reply.goal.sel, /cvchip/);
+  assert.match(reply.goal.t, /snaren/);
+  assert.equal(reply.trigger.steps.length, 1);
+});
+
+test('from the open set, both playing and leading still require the pedal turn after setup', () => {
+  for (const id of ['lid-stage-turn', 'leider-lead-section']) {
+    const j = catalogue().find(j => j.id === id);
+    assert.match(j.trigger.path, /^\/setlijsten\//);
+    for (const route of [j.steps, ...j.alts, j.trigger.steps]) {
+      assert.ok(route.slice(0, -1).every(s => s.pre));
+      assert.equal(route.at(-1).input, 'pedal');
+      assert.ok(route.at(-1).until);
+    }
+  }
+});
+
 test('playing allows no hand action even on an otherwise short route', () => {
   const j = catalogue().find(j => j.id === 'lid-stage-turn');
   assert.equal(j.hands, 'none');

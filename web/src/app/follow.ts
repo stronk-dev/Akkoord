@@ -17,6 +17,7 @@ import * as P from './recplayer.ts';
 import { mountAlong, unmountAlong, listenAlong, expand, collapse, alongRepeat } from './nowplaying.ts';
 import { icon } from './icons.ts';
 import { parseSong, arranged, fmtClock, type Song } from '../song/parse.ts';
+import { rhythmTrack, rhythmAt, type RhythmCue } from '../song/rhythm.ts';
 import { timeline, spanAt, type TimelineOpts, type Span } from '../song/timeline.ts';
 import { linkSources, songSources, timingLabel } from './sources.ts';
 import { mediaOf, karaokeSearch, type Media } from '../song/media.ts';
@@ -76,6 +77,8 @@ let countOn = load('akkoord.play.countin', true);
 let lastTempoRev:number|undefined;
 let tempoScope='', slotBpm:number|undefined, pendingTempo:number|undefined;
 let bpm = 100, bpmSet = false, meter: Meter = { beats: 4, unit: 4 }, taps: number[] = [];
+let directions: RhythmCue[] = [];
+const cue = (t: number) => rhythmAt(directions, t);
 let key = '', body = '', song: Song = parseSong(''), tl: Span[] = [];
 let cur = -1, staged = -1, timer = 0, busy = false;
 // A shortcut follows the latest selection on the next open. An active
@@ -94,11 +97,11 @@ export const embedsAllowed = () => !!app.me && settings.embeds !== false;
 // private audio. A setlist appearance and its sheet share the same key.
 const LS_PICK = 'akkoord.play.src';
 const pickKey = (k: string, id = refFor) => practiceKey(owner(), id, k);
-function picked(k: string) {
+function picked(k: string, id = refFor) {
   const values = load<Record<string, string>>(LS_PICK, {});
   // Legacy choices had no member identity. Do not let an old shared
   // device select another member's recording, embed or saved link.
-  return values[pickKey(k)] ?? '';
+  return values[pickKey(k,id)] ?? '';
 }
 function remember(v: string) {
   if (!key) return;
@@ -159,7 +162,7 @@ async function play() {
     expand(); showSources(true); return;
   }
   audio(); // unlock audio inside the click
-  if (mode === 'metro') { metro = run(metroPos, bpm, meter, { countIn: countOn, clicks: true }); draw(); return }
+  if (mode === 'metro') { metro = run(metroPos, bpm, meter, { countIn: countOn, clicks: true, cue }); draw(); return }
   if (!media) return;
   if (countOn) {
     const pending = count = new AbortController();
@@ -183,7 +186,7 @@ function seek(t: number) {
   t = Math.max(0, t);
   if (mode === 'metro') {
     const was = !!metro; if (metro) { metro.stop(); metro = null }
-    metroPos = t; if (was) metro = run(t, bpm, meter, { clicks: true });
+    metroPos = t; if (was) metro = run(t, bpm, meter, { clicks: true, cue });
   } else media?.seek(t);
   tick();
 }
@@ -258,6 +261,7 @@ function bindMap(opts:TimelineOpts,duration:number){
   passes=use??(inherited?old:k?estimated(song,opts,duration):[]);
   passesReal=!!use||inherited;
   tl=passes.length?performanceSpans(song,passes,sourceLength,!!use||inherited):plain;
+  directions = rhythmTrack(song, meter, tl, passes);
   if(!dock)return; // Stage also resolves a source before the panel is mounted.
   const show=!!k&&!!refFor&&!!plain.length;
   $('dkTiming').hidden=!show;
@@ -420,7 +424,7 @@ function sync(s = shownSource()): boolean {
   const previous=bpm;
   if (!bpmSet) bpm = slotBpm ?? parseTempo(song.meta.tempo) ?? 100;
   if ((previous!==bpm || patternChanged) && metro) {
-    const t=metro.time(); metro.stop(); metro=run(t,bpm,meter,{clicks:true});
+    const t=metro.time(); metro.stop(); metro=run(t,bpm,meter,{clicks:true, cue});
   }
   if (dock && (changed || patternChanged || previous!==bpm || s.rev!==lastTempoRev)) {
     lastTempoRev=s.rev;
@@ -1078,7 +1082,7 @@ function useFile(f: File) {
 function setBpm(b: number) {
   if (!tempoScope) return;
   bpm = clampBpm(b); bpmSet = true;
-  if (metro) { const t = metro.time(); metro.stop(); metro = run(t, bpm, meter, { clicks: true }) }
+  if (metro) { const t = metro.time(); metro.stop(); metro = run(t, bpm, meter, { clicks: true, cue }) }
   draw();
 }
 
@@ -1145,7 +1149,7 @@ export function openDock(o: { prepared?:boolean; pickOnly?:boolean; min?: boolea
       const shown = shownSource();
       return {
         audio, key: JSON.stringify([key, shown?.occurrence, source, meter]), bpm: shown?.bpm ?? parseTempo(song.meta.tempo),
-        meter, time: now, start: () => loop?.a ?? 0, end: () => loop?.b ?? media?.duration() ?? 0,
+        meter, cue, time: now, start: () => loop?.a ?? 0, end: () => loop?.b ?? media?.duration() ?? 0,
         edges: line?.gaps.map(g => toV(line, g.start)) ?? [], toggle: P.toggle,
       };
     },
@@ -1387,7 +1391,7 @@ export const karaokeLink = (title: string, artist: string) => app.me && full() &
   : '';
 
 /** The "Meespelen" button next to the song's links. */
-export const playButton = () => `<button class="sm lnk" data-play data-tour="along" aria-label="${esc(tr('tour.along'))}" data-tip="${esc(tr('tour.alongTip'))}">${icon('metro')}<span class="lbl"> ${esc(tr('tour.along'))}</span></button>`;
+export const playButton = () => `<button class="sm lnk" data-play data-tour="along" aria-label="Luisteren" data-tip="${esc(tr('tour.alongTip'))}">${icon('metro')}<span class="lbl"> Luisteren</span></button>`;
 
 export function initFollow(h: FollowHooks) {
   alongRepeat({ repeat: () => repeatSection(), slower });
@@ -1414,7 +1418,14 @@ export function initFollow(h: FollowHooks) {
         (takes.some(t => t.recording === e.data.recording) || tracks.some(t => t.tracks.some(x => x.id === e.data.recording)))) recheck();
     } else if (/^\/api\/recordings\/(?:refs|judge|archive|takes|\d+(?:\/(?:share|helpers|track|publish|keep))?)$/.test(e.path ?? '')) recheck();
   });
-  $('sLinks').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-play]')) openDock() });
+  $('sLinks').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-play]')) {
+    // Only offer the initial link picker on a first visit. A saved take,
+    // track or link still goes through openDock's availability checks.
+    const s = shownSource();
+    const chooseLink = !!$('sourceLinks').querySelector('[data-inapp]') && !(s && picked(s.key, s.song ?? 0));
+    openDock({ pickOnly: chooseLink });
+    if (chooseLink) showSources(true);
+  } });
   // Tapping a section title while playing along: on the sheet it repeats
   // that section from its start (a second tap stops, playback runs on), for
   // practising with the instrument in hand. On stage it only jumps there: a
@@ -1442,7 +1453,7 @@ export function initFollow(h: FollowHooks) {
   }, true);
   // On stage: a button to open the dock.
   const sb = document.createElement('button');
-  sb.id = 'stagePlayAlong'; sb.innerHTML = icon('metro'); sb.setAttribute('aria-label', 'Meespelen');
+  sb.id = 'stagePlayAlong'; sb.innerHTML = icon('metro') + 'Meespelen'; sb.setAttribute('aria-label', 'Meespelen');
   sb.dataset.tip = 'Meespelen: opname of metronoom, het blad volgt';
   sb.onclick = e => {
     e.stopPropagation();
@@ -1450,12 +1461,7 @@ export function initFollow(h: FollowHooks) {
     else if (dock) closeDock();
     else openDock();
   };
-  $('stageTools').prepend(sb);
-  $('stageMore').onclick = e => {
-    e.stopPropagation();
-    const more = $('stageMore');
-    more.setAttribute('aria-expanded', String(more.getAttribute('aria-expanded') !== 'true'));
-  };
+  $('stageExtras').append(sb);
   // On stage: the source by name, with play/pause and the time. The dock may be folded away; it keeps playing.
   const ss = document.createElement('span');
   ss.id = 'stageSrc'; ss.className = 'grp'; ss.hidden = true;
@@ -1477,7 +1483,7 @@ export function initFollow(h: FollowHooks) {
   const opts = document.createElement('span');
   opts.id = 'stageAudio'; opts.className = 'grp'; opts.hidden = true;
   opts.setAttribute('role','group'); opts.setAttribute('aria-label','Geluid van de speler');
-  sb.after(ss, opts);
+  $('stageTransport').append(ss, opts);
 }
 
 // Lend the rate, tuning and personal click controls to the compact bar. Keep
@@ -1504,7 +1510,6 @@ function drawStage() {
   // sheet restore the expanded controls only if they were open on entry.
   if (stageOpen() !== onStage) {
     onStage = stageOpen();
-    $('stageMore').setAttribute('aria-expanded', 'false');
     if (onStage) {
       restorePanel = !!dock && !dock.classList.contains('np-folded');
       if (restorePanel) collapse();

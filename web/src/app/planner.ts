@@ -1,3 +1,5 @@
+import { openAvailabilityRange } from './availabilityrange.ts';
+import { roomSummary } from './potrooms.ts';
 import { announceButton, gigSheet } from './gigannounce.ts';
 import { crewButton, openCrew } from './crew.ts';
 import { showGone, isGone } from './gone.ts';
@@ -18,7 +20,7 @@ import { afspraakPath } from './afspraakpure.ts';
 // ("Bezet bij <band>", docs/BANDS.md §13); a hand answer given after it wins.
 
 import { detailsForm, detailsOf, timesLine, openDaySheet, type Details } from './draaiboek.ts';
-import { $, esc, api, app, band, tier, emit, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here, menu, nav, byPress, type CtxItem, may } from './core.ts';
+import { $, esc, api, app, band, tier, emit, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here, menu, nav, byPress, onCtx, contextSelection, type CtxItem, may } from './core.ts';
 import { phoneWidth } from './objectpage.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
@@ -243,6 +245,8 @@ const CSS = `
   .plgrid .pday .pp{pointer-events:none;min-height:17px;padding:0 3px;gap:2px}
   .plgrid .pday .pp .avs{display:none}
   #plHead .plnav button{min-height:44px;min-width:44px}
+  #plHead .plnav .plconf #plConfAt{display:none}
+  #plHead .plnav .plconf button{flex:1;padding:0 4px;white-space:normal}
   .plask :is(button,.btn),.plrolesd>summary,.plchg summary{min-height:44px}
 }`;
 
@@ -312,7 +316,7 @@ function drawHead() {
   $('plHead').innerHTML = `${agendaTabs('maand')}
     <div class="row plnav">
       <h2 id="plTitle">${esc(title)}</h2>
-      <div class="plconf"><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(t('agenda.stillAllTip'))}">${icon('check')} ${esc(t('agenda.stillAll'))}</button>
+      <div class="plconf"><button class="sm" data-a="range">Meerdere dagen</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(t('agenda.stillAllTip'))}">${icon('check')} ${esc(t('agenda.stillAll'))}</button>
         <span class="small" id="plConfAt">${plan.my_confirmed ? `laatst bevestigd ${esc(ago(nowMs() - plan.my_confirmed * 1000))}` : 'nog nooit in één keer bevestigd'}</span></div>
       <span class="sp"></span>
       <button data-a="prev" aria-label="Vorige maand" data-tip="Vorige maand">${icon('left')}</button>
@@ -629,10 +633,10 @@ function partHtml(day: string, part: Part) {
       ${e.state !== 'geschrapt' ? slotStrip(day, part, e) : ''}
       ${question?.id === e.id ? waitLine(c.by.geen, e, manage(e)) : ''}
       ${invalFor(e, today()) ? invalSlot(e.id, needRoles(c)) : ''}
-      ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.day, e.part, e.id)}" hidden></a>` : ''}
+      ${e.kind === 'repetitie' && e.state !== 'geschrapt' ? `<a class="small plneeds" data-needs="${e.id}" href="${needsHref(e.id)}" hidden></a>` : ''}
       ${e.note ? `<div class="small plnote">${esc(e.note)}</div>` : ''}
       ${e.mediated ? `<div class="small plmed" data-mediated="${e.mediated}">${icon('calendar')} <b>Bemiddeling</b> · <a href="${afspraakPath(e.id)}?afspraken=1">${e.agreement === 'kaart' ? 'Afspraken van de avond' : 'Bekijk de afspraak'}</a></div>` : ''}
-      ${e.kind === 'repetitie' && may('oefenruimte') ? `<a class="small plroom" href="/band/pot?dag=${e.day}&amp;start=${encodeURIComponent(e.start || '')}&amp;event=${e.id}#potRooms">Oefenruimte boeken</a>` : ''}
+      ${e.kind === 'repetitie' && e.state !== 'geschrapt' && may('oefenruimte') ? `<div class="small" data-room-summary data-start="${esc(e.start)}" data-part="${e.part}" hidden></div><a class="small plroom" href="${afspraakPath(e.id)}#oefenruimte">Oefenruimte boeken</a>` : ''}
       <div class="plactions"><a class="btn sm pri" data-afspraak="${e.id}" href="${afspraakPath(e.id)}" data-tip="Eén pagina voor deze ${e.kind}: Kom je?, ${e.kind === 'optreden' ? 'setlijst, draaiboek' : 'programma, wat we nodig hebben'}, opnames en overleg">${icon('list')} Afspraak openen</a>${announceButton(e)}${e.kind === 'optreden' ? crewButton(e) : ''}<button class="sm plmorebtn" data-a="more" data-id="${e.id}" aria-expanded="${moreOpen.has(e.id)}" aria-controls="plMore${e.id}" aria-label="Meer: ${manage(e) ? 'bewerken, ' : ''}${e.kind === 'optreden' ? 'draaiboek, ' : ''}overleg${lid ? ', zichtbaarheid' : ''}${manage(e) ? ', verwijderen' : ''}">${icon('dots')}<span class="plhide"> Meer</span></button></div>
       <div class="plextra" id="plMore${e.id}"${moreOpen.has(e.id) ? '' : ' hidden'}>${manage(e) ? `<button class="sm" data-a="edit" data-id="${e.id}">${icon('pencil')} Bewerken</button>` : ''}${e.kind === 'optreden' ? `<button class="sm" data-a="sheet" data-id="${e.id}" data-tip="Het draaiboek van de dag: tijden uit de setlijst, adres, contact; af te drukken">${icon('list')} Draaiboek</button>` : ''}<button class="sm" data-a="discuss" data-id="${e.id}">${icon('chat')} Overleg</button>${lid ? `<a class="btn sm" href="/scene/${e.id}" data-scene="${e.id}" data-tip="Delen met de aanhang of de scene, aanmeldingen, open jam">${icon('globe')} ${e.kind === 'optreden' ? 'Organiseren' : 'Zichtbaarheid'}</a>` : ''}${manage(e) ? `<button class="sm" data-a="del" data-id="${e.id}" data-tip="Uit de agenda halen">Verwijderen</button>` : ''}</div>
       <div>${e.created_by ? `<span class="small">door ${esc(e.created_by)}</span>` : ''}</div>
@@ -822,7 +826,7 @@ function manageItems(d: string): CtxItem[] {
     if (invalFor(e, today())) people.push({ label: 'Invaller zoeken', hint: needRoles(c).length ? `Voor ${needRoles(c).join(', ')}` : 'Bij muzikanten die die dag vrij zijn', icon: 'users', run: () => openInval(e.id, needRoles(c)) });
     group('Mensen', people);
     const arrange: CtxItem[] = [];
-    if (e.kind === 'repetitie' && may('oefenruimte')) arrange.push({ label: 'Oefenruimte boeken', icon: 'calendar', run: () => nav(`/band/pot?dag=${e.day}&start=${encodeURIComponent(e.start || '')}&event=${e.id}#potRooms`) });
+    if (e.kind === 'repetitie' && may('oefenruimte')) arrange.push({ label: 'Oefenruimte boeken', icon: 'calendar', run: () => nav(`${afspraakPath(e.id)}#oefenruimte`) });
     if (e.kind === 'optreden') arrange.push({ label: 'Draaiboek', hint: 'Tijden, adres, contact; af te drukken', icon: 'list', run: () => openDaySheet(e) });
     arrange.push({ label: 'Overleg', icon: 'chat', run: () => void discuss('event', e.id, e.kind + ' · ' + e.day) });
     if (lid) arrange.push({ label: e.kind === 'optreden' ? 'Organiseren' : 'Zichtbaarheid', hint: 'Aanhang, scene, aanmeldingen', icon: 'globe', run: () => nav(`/scene/${e.id}`) });
@@ -851,6 +855,7 @@ function drawDay() {
     <div class="row plallday"><span class="small" data-tip="Zet middag en avond in één keer">Hele dag</span>
       <div class="seg plmine" role="group" aria-label="Hele dag">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button data-all="${a}" class="${same === a ? 'on' : ''}">${ANSWER_NL[a]}</button>`).join('')}<button data-all="" aria-label="Wissen" data-tip="Beide dagdelen: geen antwoord">${icon('open')}</button></div></div>
     ${partOrder(d).map(p => partHtml(d, p)).join('')}<section class="plpart" id="plRecs"></section></div>`;
+  void roomSummary(b,d);
   b.querySelector('.plday')!.insertAdjacentHTML('afterbegin', nowHtml(d));
   // A link lands on the actual appointment before availability and other
   // bookings. Move the card rather than cloning its forms or action IDs.
@@ -1117,6 +1122,9 @@ export function initPlanner() {
     if (a === 'today') go(isoLocal(new Date()).slice(0, 7));
     if (a === 'seen') { e.preventDefault(); unseen = []; lastSeen = nowMs(); api('POST', '/api/planner/seen', undefined, true); drawAll() }
     if (a === 'confirm' || a === 'confirmAll' || a === 'confirmMonth') confirmMine(a === 'confirmMonth');
+    if (a === 'range') openAvailabilityRange(month === today().slice(0, 7) ? today() : month + '-01', me(), async () => {
+      await load(); drawAll(); void askBadge(); void refreshTalk();
+    });
     if (a === 'profile') openProfile();
     const ce = t.closest<HTMLElement>('[data-confirm-ev]')?.dataset.confirmEv;
     if (ce) { const ev = plan.events.find(x => x.id === +ce); if (ev) { (t.closest('button') as HTMLButtonElement).disabled = true; void moveEvent(ev, 'bevestigd') } return }
@@ -1135,16 +1143,31 @@ export function initPlanner() {
     openDayPanel(day);
   });
   $('plGrid').addEventListener('keydown', gridKey);
-  // Right mouse button: on a day part, step back to the previous answer (undoes
-  // a tap too many); anywhere else on the grid, close the selected day. Long
-  // presses on touch screens keep their own meaning (the tooltip).
+  // A mouse right click steps back on a part and closes the selected day.
+  // Other dates, the keyboard and a long press still offer day actions.
   $('plGrid').addEventListener('contextmenu', e => {
     const t = e.target as HTMLElement, day = t.closest<HTMLElement>('[data-day]')?.dataset.day;
-    if (byPress(e as PointerEvent)) return;
+    if (byPress(e as PointerEvent) || contextSelection(t)) return;
     const pp = t.closest<HTMLElement>('.pp');
     if (day && pp) { e.preventDefault(); const p = pp.dataset.part as Part; setAnswer(day, p, prevAnswer(answers.get(key(me(), day, p)))); return }
-    if (openDay) { e.preventDefault(); closeInspector() }
+    if (openDay && (!day || day === openDay)) { e.preventDefault(); closeInspector() }
   });
+  onCtx($('plGrid'), target => {
+    const day = target.closest<HTMLElement>('.pday[data-day]')?.dataset.day;
+    if (!day) return null;
+    const items: CtxItem[] = [
+      { label: new Date(day + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }) },
+      { label: t('context.openDay'), icon: 'calendar', run: () => openDayPanel(day) },
+    ];
+    for (const e of eventsOf(day)) {
+      if (e.state === 'geschrapt') continue;
+      const kind = t(e.kind === 'optreden' ? 'agenda.gig' : e.kind === 'studio' ? 'agenda.studio' : 'agenda.rehearsal');
+      const when = e.start || t(e.part === 'ochtend' ? 'agenda.morning' : e.part === 'middag' ? 'agenda.afternoon' : 'agenda.evening');
+      items.push({ label: `${kind} · ${when}`, icon: 'open', run: () => nav(afspraakPath(e.id)) });
+      if (e.setlist) items.push({ label: e.setlist_name || t('context.setlist'), icon: 'list', run: () => nav('/setlijsten/' + e.setlist) });
+    }
+    return items;
+  }, () => t('context.day'), { sheet: true });
   bindLive();
 }
 
@@ -1253,6 +1276,7 @@ function bindLive() {
   });
   // A bandmate changed something: badge and grid follow at once.
   onLive(async e => {
+    if (e.type === 'changed' && e.topic === 'rooms' && openDay && inspectorOpen()) void roomSummary($('inspB'),openDay);
     if (e.type !== 'changed' || e.topic !== 'planner') return;
     refreshBadge();
     if (!$('vPlan').classList.contains('active') || editing) return;

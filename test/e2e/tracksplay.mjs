@@ -9,6 +9,7 @@
 // mute, ↑/↓, double-click to 100 %, remembered after a reload, the stems
 // through their own GainNodes, the control in Meezingen.
 // usage: node test/e2e/tracksplay.mjs <baseURL> <invite> [screenshot dir] (or E2E_SHOTS)
+import { sources } from './song-actions.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV, SHOTS = process.env.E2E_SHOTS] = process.argv.slice(2);
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
@@ -251,7 +252,7 @@ try {
   await tap('.np-move');
   // The dock stays beside an open inspector instead of hiding (band leader, 17 Dec: one player that never hides).
   await A.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden`, 8000);
-  await A.click('#sRecBtn');
+  await sources(A);
   await A.until(`return !document.getElementById('insp').hidden`, 8000); await sleep(250);
   { const g = await A.ev(`const d=document.querySelector('#recNow.np-along'),r=d.getBoundingClientRect(),q=document.getElementById('insp').getBoundingClientRect();return {disp:getComputedStyle(d).display,l:r.left,r:r.right,w:r.width,il:q.left}`);
     check(g.disp !== 'none' && g.w > 200 && g.r <= g.il + 1 && g.l >= 88, 'Meespelen stays beside the inspector', g); }
