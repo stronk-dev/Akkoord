@@ -12,7 +12,7 @@
 // without a band proposes a plein. A gig card (K13) follows the
 // uitagenda's rules: only a bevestigd gig marked Openbaar (J38), the region not the address, "Gaat niet door" once geschrapt.
 // usage: node test/e2e/pleinen.mjs <baseURL> <Wolven setup> <Wolven direct> <Koperkapel setup> <akkoord binary> <db>   (see run.sh)
-import { sceneAction } from './scene-check.mjs';
+import { sceneAction, sceneResult } from './scene-check.mjs';
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV, INV2, INVK, BIN, DB] = process.argv.slice(2);
@@ -179,6 +179,7 @@ try {
   check(await L.until(`return location.pathname.includes('/scene/onderwerp/') && document.querySelector('#plFollow')?.getAttribute('aria-pressed')==='true' && document.querySelector('#tConv')?.textContent.includes('warme klank')`),
     'topic: opens immediately and the author follows', await L.ev(`return document.querySelector('#plStart [role=alert]')?.textContent`));
   check(await L.ev(`return [...document.querySelectorAll('#tConv .cvband')].some(b=>b.textContent==='Nieuw hier')`), 'the topic shows the same label');
+  await sceneResult(L, 'ask', '#plFollow[aria-pressed=true]', '');
   await L.click('#plFollow');
   check(await L.until(`return document.querySelector('#plFollow')?.getAttribute('aria-pressed')==='false'`), 'topic: opt out');
   const other = await call(A,'POST',`/api/pleinen/${gear.id}/topics`,{title:'Oefenruimte',text:'Wie zoekt een oefenruimte?',region:'amsterdam'});
@@ -465,6 +466,7 @@ try {
   if (SHOTS) { for(const w of [390,1440]) { await S.size(w,w===390?844:900);await sleep(250);await S.shot(`${SHOTS}/gig-announce-${w}.png`) } await S.size(1280,900) }
   await sceneAction(S, 'announce', '#gigAnnounce button.pri');
   check(await S.until(`return !document.querySelector('#gigAnnounce')&&document.querySelector('#gigAudience')?.textContent.includes('openbaar')`), 'promo: one save updates the audience line',await S.ev(`return document.querySelector('#gigAnnounce [role=alert]')?.textContent`));
+  await sceneResult(S, 'announce', '#gigAudience', 'openbaar');
   await S.go(`/scene/plein/${utrecht.id}`);
   so = await shareOpts();
   const opt = so && so.find(gigOpt);

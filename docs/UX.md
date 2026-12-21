@@ -5996,8 +5996,10 @@ and the relevant group.
   segment (six equal cells in one row; a 3×2 grid on a phone), *Namens* (band or myself, for Te leen and Les), commitment
   (Vast bandlid first), instruments as a tick grid, region + genres, the
   expectations block (only for a vast bandlid), text with a counter. A
-  refusal (band younger than 14 days, Muzikantkaart off, probation) shows
-  as a note above the form and disables *Plaatsen*.
+  refusal appears above the form and disables *Plaatsen*. An approved band
+  or a band with an established full member can post *Gezocht* before the
+  usual 14 days. During probation, musicians can already post *Beschikbaar*
+  and reply to *Gezocht*, without links.
 - **A post.** The card, then for the owner *Bewerken · Verlengen ·
   Sluiten (Gevonden / Niet meer nodig)* and *Reacties n van 8 open* with
   *Kennismaken* / *Laten liggen* / ⋯ (Melden, Blokkeren), or for a
