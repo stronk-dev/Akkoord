@@ -86,11 +86,11 @@ const bassQuestion = [tap('#srchBtn'), type('#srch input', 'Snaren voor de bas',
 const inst = (group, row) => [...who, menu('Instellingen'), tap(`[data-jump="${group}"]`), ...(row ? [tap(`[data-unfold="${row}"]`)] : [])];
 const who = [tap('#whoBtn')];
 const bell = { kind: 'bell', path: '/liedjes', steps: [tap('#noticeBtn')] };
-// From the start page (U70): Straks links to the next event's setlist; Nieuw om te horen opens the newest recording.
+// From the start page (U70): Straks links to the next event's setlist; Gemist opens a new recording on the evening strip.
 const straksSet = tap('#tStraks [data-setlist]');
 // A page-turn pedal on Podium (PageDown), pressed until the page shows what `until` checks.
 const pedalTo = (until, max = 12) => ({ op: 'press', key: 'PageDown', input: 'pedal', until, max });
-const newRec = tap('#tTakes .tmain');
+const newRec = tap('#jdCatchup [data-news=recording][href^="/afspraak/"]');
 // A Liedjes row's takes ("2 takes"): a tap opens the song with its takes in Bronnen (J40).
 const rowTakes = id => `#sList [data-k="b${id}"] [data-takes]`;
 // Leading on Podium: the band's chunk moved on (or the next song came).
@@ -138,7 +138,8 @@ export const overMoment = (j, result) => result.momentTaps > j.momentBudget;
 export const JOURNEYS = c => {
   const m = c.day(4).slice(0, 7), prop = c.day(4), gigDay = c.day(6);
   const promoSheet = tap(`[data-a=announce][data-id="${c.announcedGig}"]`);
-  const promoTrigger = { kind: 'the confirmed gig in the planner', path: `/planner/${c.day(40).slice(0,7)}?event=${c.announcedGig}`, steps: [promoSheet] };
+  const chooseAudience = field => field==='followers' || field==='promo' ? [tap(`#gigAnnounce [name=audience][value=${field==='followers'?'scene':'public'}]`)] : [];
+  const promoTrigger = field => ({ kind: 'the confirmed gig in the planner', path: `/planner/${c.day(40).slice(0,7)}?event=${c.announcedGig}`, steps: [promoSheet,...chooseAudience(field)] });
   const gig = `/planner/${gigDay.slice(0, 7)}?event=${c.demo.jam}`;
   const cutMenu = tap('.sRecs .sr-t[data-take] [data-rm]', { opener: true });
   const addPart = [tap('#sRoles'), tap('.songRoles [data-role=add]')];
@@ -373,6 +374,14 @@ export const JOURNEYS = c => {
       steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('#tMute')], goal: { t: '^Stil', in: '.pop', sel: '[role=menuitem]' } }),
     J('lid-missed', 'lid', 'weekly', 'phone', 'What changed since I was last here?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Wat heb ik gemist?',
       steps: [nav('vandaag')], goal: '#jdCatchup .jdrow, #jdCatchup p' }),
+    J('lid-missed-topic', 'lid', 'weekly', 'phone', 'Find the new discussion of a song I play without a mention', {
+      moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:2, home:'Vandaag → Wat heb ik gemist? → onderwerp',
+      steps:[tap(`#jdCatchup [data-news=topic][href="/overleg/onderwerpen?onderwerp=${c.songTopic}"]`)],
+      goal:{ in:'#inspB', sel:'.cvm', t:'Wie geeft het teken voor het slot' } }),
+    J('lid-missed-take', 'lid', 'weekly', 'phone', 'Open the new take at the exact place in its evening', {
+      moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:1, home:'Vandaag → Wat heb ik gemist? → nieuwe take',
+      prep:c.newTake, steps:[tap(`#jdCatchup [data-news=recording][href$="take=${c.take}"]`)],
+      goal:`#vAfspraak .af-strook .sk-b.sk-on[data-strook-play="take:${c.take}"]` }),
     J('lid-wrapup', 'lid', 'weekly', 'desk', 'Wrap up the rehearsal: rate the takes', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Afronden; the session page\'s Afronden checklist (U56 #15)', act: true,
       // J40: Vandaag's Afronden box (its home) leads to the takes, without Meer on a phone.
       steps: [...sessions, lastEvening], alts: [[tap('#jdWrapUp [data-task=takes]')]], goal: '#vAfspraak [data-b=afronden] #rnCheck li a, .view.active [data-judge-night], .view.active [data-judge-key]' }),
@@ -382,8 +391,8 @@ export const JOURNEYS = c => {
       // J40: Vandaag's Afronden row leads there too; the Afronden list may carry the open points itself.
       steps: [...sessions, lastEvening], alts: [[tap('#jdWrapUp [data-task=notities]')]], goal: '#vAfspraak.active #rnCheck [data-check-carry]',
       trigger: { kind: 'the session page (already open)', path: `/repetitie/${c.demo.last}`, steps: [] } }),
-    J('lid-wrapup-check', 'lid', 'weekly', 'phone', 'What is left to do for this session?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Nieuw: de avond van … (or Afronden) → the one Afronden list on Erna (U56 #15, K27 step 2)',
-      prep: c.unheard, steps: [tap('#tTakes .tmain')], alts: [[tap('#jdWrapUp .snLatest')], [...sessions, lastEvening]], goal: '#vAfspraak [data-b=afronden] #rnCheck:not([hidden]) li' }),
+    J('lid-wrapup-check', 'lid', 'weekly', 'phone', 'What is left to do for this session?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Wat heb ik gemist? → opname (or Afronden) → the one Afronden list on Erna (U56 #15, K27 step 2)',
+      prep: c.unheard, steps: [newRec], alts: [[tap('#jdWrapUp .snLatest')], [...sessions, lastEvening]], goal: '#vAfspraak [data-b=afronden] #rnCheck:not([hidden]) li' }),
     J('lid-lately', 'lid', 'weekly', 'phone', 'What did we do lately?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Agenda → Geweest: every evening newest first by month, with what was captured (K27, 20 Dec)',
       steps: sessions, goal: '#gw .snPast .snLine' }),
     // K27 journey F: a band that never records finds its past in 2 taps at 390: every evening is a normal row.
@@ -411,12 +420,15 @@ export const JOURNEYS = c => {
       home: 'Agenda → Geweest → the studio day → Erna: the studio card (K27, 20 Dec)',
       steps: [...sessions, tap(`#gw .snPast a.snLine[href*="/afspraak/${c.studio}"]`)], goal: '#vAfspraak [data-b=studio] [data-studio-play]' }),
     // K27 moment 1 and 5: "how did the bridge sound on Thursday": the evening as a strip, a tap on the block plays it.
-    J('lid-evening-strip', 'lid', 'weekly', 'phone', 'Hear one song of last rehearsal from its evening strip (K27)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Vandaag → Nieuw: de avond van … → the song\'s block in the avondstrook (one tap plays it)', act: true,
-      prep: c.unheard, steps: [tap('#tTakes .tmain')], alts: [[...sessions, lastEvening]], goal: '#vAfspraak .af-strook .sk-b[data-strook-play]' }),
+    J('lid-evening-strip', 'lid', 'weekly', 'phone', 'Hear one song of last rehearsal from its evening strip (K27)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Vandaag → Wat heb ik gemist? → opname → the song\'s block in the avondstrook (one tap plays it)', act: true,
+      prep: c.unheard, steps: [newRec], alts: [[...sessions, lastEvening]], goal: '#vAfspraak .af-strook .sk-b[data-strook-play]' }),
     J('lid-new-take', 'lid', 'weekly', 'phone', 'What is new to hear, and play it in place', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Opnames → Liedjes: the song with a new dot → its takes with waveform and rating (U56 #13, K27)',
       prep: c.unheard, steps: songTakes(), alts: [[newRec]],
-      // In place: a take line's play, or the newest recording's own player on its night page (Nieuw om te horen).
+      // In place: a take line's play, or the newest recording's own player on its night page (Gemist).
       goal: '.sRecs .sr-t .rl-play,.view.active #rPlay,.view.active [data-a=cplay],#vAfspraak .af-strook .sk-b.sk-on' }),
+    J('lid-take-beter', 'lid', 'weekly', 'desk', 'See and hear our latest performance alongside the band reference', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Opnames → Liedjes → De takenrol', act: true,
+      steps: songTakes(), goal: '.view.active #rSongPane .roll-track button[data-latest]' }),
     // K27, moment 3 (desk): "that good take from October": one search with the month lands on the song's growth line, the take of that month chosen.
     J('lid-take-october', 'lid', 'weekly', 'desk', 'Find that good take from October (K27)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Opnames → search "zomerregen okt" → the growth line, the dot of that month chosen', act: true,
       steps: [nav('opnames'), type('#rlQ', `zomerregen ${c.takeMonth}`, { enter: true })], goal: '.view.active .gl-tip [data-gplay]',
@@ -458,6 +470,9 @@ export const JOURNEYS = c => {
       steps: [nav('opnames')], goal: `.view.active [data-loose="${c.jam}"] [data-lplay]` }),
     // Overleg always lands on the Inbox (U99c), unread conversations on top; Vandaag's
     // Kanaal tile shows who wrote and its Alle gesprekken opens the same inbox (U70).
+    J('lid-wat-is-open', 'lid', 'weekly', 'phone', 'Find the open proposal waiting for my vote', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Overleg → Nog open',
+      steps: [nav('overleg')], goal: '#inboxChords a[data-waiting]' }),
     J('lid-inbox', 'lid', 'daily', 'phone', 'Who wrote to me?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Overleg → Inbox', prep: c.unread,
       steps: [nav('overleg')], goal: '#talkIndex .jcard > a.tkix.unread:first-child' }),
     // U56 #12: the vote buttons sit on the proposal's row, so the vote is the last tap.
@@ -486,6 +501,17 @@ export const JOURNEYS = c => {
     J('lid-ics', 'lid', 'rare', 'desk', 'Subscribe to my agenda in a calendar app', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Agenda → Abonneren', act: true,
       steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: { t: 'Abonneren', sel: 'summary' } }),
     // J36: the event's Kosten form, in Ik too, the evening optional (strings, a taxi: no event).
+    J('lid-gigkosten','lid','monthly','phone','Choose where to book the next expense after the show',{
+      moment:'one-hand',hands:'one',eyes:'screen',noise:'ambient',momentBudget:2,
+      home:'Afspraak → Erna → Kosten → Uitgave',start:`/afspraak/${c.demo.live}?fase=erna#afronden`,
+      steps:[tap('#vAfspraak [data-b=afronden] [data-w=new]')],
+      goal:'#vAfspraak [data-b=afronden] .wbwroute input[value="1"]',act:true}),
+    J('lid-pot-kosten-check','lid','monthly','phone','Recognise a cost already booked at the gig',{
+      moment:'one-hand',hands:'one',eyes:'screen',noise:'ambient',momentBudget:3,
+      home:'Band → Pot → Kosten → Bij',start:'/band/pot',
+      steps:[...(c.costYear===String(new Date().getFullYear())?[]:[pick('#potYear',c.costYear)]),
+        tap('[data-p=new][data-kind=kosten]'),pick('#potForm [name=event]',String(c.demo.live))],
+      goal:see('Huur microfoon',{sel:'#potForm [data-cost-note] li'})}),
     J('lid-wbw-add', 'lid', 'monthly', 'phone', 'Add a cost: I paid for strings and a cab', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: "Ik → Wie betaalde wat → Uitgave toevoegen (evening optional; the event's Kosten too)", act: true,
       steps: [...ik, ikSec('wiebetaaldwat', 'Wie betaalde wat')], goal: '#wbwAdd [data-w=new]' }),
     J('lid-me', 'lid', 'monthly', 'phone', 'Who am I here: my bands, roles, money, account (U43)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Ik → Overzicht',
@@ -824,6 +850,12 @@ export const JOURNEYS = c => {
       home: 'Scene → Voor jou', steps: [nav('scene')], goal: '#scCalls .fyrow, #scWeek a' }),
     J('lid-luisteren', 'lid', 'daily', 'phone', 'Hear the latest music from people I follow', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:2, home:'Scene → Voor jou → Nieuw van wie je volgt',
       prep:c.listenFollow?.(true), steps:[nav('scene'),tap('#scMusic [data-play-release]')], goal:'#recNow .np-links a[href*="/r/"]' }),
+    J('lid-tijdreactie', 'lid', 'monthly', 'phone', 'Pick a moment on a followed musician’s waveform and comment under my name', {
+      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, act:true, home:'Scene → Voor jou → recent release → choose a moment on the waveform → comment',
+      prep:c.listenFollow?.(true), steps:[nav('scene'),tap(`#scMusic [data-release="${c.listeningRelease}"] a.lslink`),tap('.relScrub input')], goal:'#releaseComments form:not([hidden]) textarea' }),
+    J('lid-aanraden', 'lid', 'monthly', 'phone', 'Recommend a recent track to our followers as the band', {
+      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, act:true, home:'Scene → Voor jou → Nieuw van wie je volgt → Aanraden → confirm the name',
+      prep:c.listenFollow?.(true), steps:[nav('scene'),tap(`#scMusic [data-release="${c.listeningRelease}"] [data-ls-options]`),tap(`#scMusic [data-recommend="${c.listeningRelease}"]`)], goal:'#recDlg[open] [type=submit]' }),
     J('nieuw-ontdekken', 'nieuw', 'monthly', 'phone', 'Discover an artist and follow them while the track plays', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:4, home:'Scene → Luisteren → Nieuw op deze server → Nu speelt',
       prep:c.listenFollow?.(false), steps:[nav('scene'),tap('#scTabs [data-tab=luisteren]'),tap(`[data-listen=nieuw] [data-play-release="${c.listeningRelease}"]`),tap('#recNow [data-volg]')], goal:'#recNow [data-volg][aria-pressed=true]' }),
     J('lid-scene', 'lid', 'monthly', 'desk', "What's on in the scene?", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Spelen',
@@ -1006,17 +1038,21 @@ export const JOURNEYS = c => {
       steps: [nav('band'), tap('[data-tab=bandpagina]')], goal: '#overdeband [data-bp=edit]' }),
     J('leider-bandphoto', 'leider', 'rare', 'desk', 'Put our group photo on the band page', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Bandpagina → the pencil on the page itself', now: 'no band photo (only a logo)', act: true,
       steps: [nav('band'), tap('[data-tab=bandpagina]'), tap('#overdeband [data-bp=edit][data-blk=hero]')], goal: '[data-bp=photo]' }),
+    J('leider-geheime-link', 'leider', 'monthly', 'phone', 'Make a private preview link from a release', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:4, act:true, home:'Uitgave → Delen → Geheime link maken → Kopiëren',
+      start:`/scene/bands/1/r/${c.secretID}`, steps:[tap('[data-rel-share]'),tap('#relSecret [data-secret-create]')],goal:'#relSecret [data-secret-copy]' }),
     J('leider-release', 'leider', 'rare', 'desk', 'Release a take to the public', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Opnames → take → Wie hoort dit? → Uitgebracht (U56 #7)', act: true,
       steps: [...songTakes(), takePage], goal: '[data-step=release]' }),
+    J('leider-release-plan', 'leider', 'rare', 'desk', 'Choose the local time to release a take', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:6, home:'Opnames → take → Uitbrengen → Inplannen', act:true,
+      steps:[...songTakes(),takePage,tap('#rMain [data-step=release]'),tap('#ladAsk [data-lad=ok]'),tap('#relDlg [name=schedule]')], goal:'#relPlan input', trigger:{kind:'on the take page',path:`/opnames/${c.take}`, steps:[tap('#rMain [data-step=release]'),tap('#ladAsk [data-lad=ok]'),tap('#relDlg [name=schedule]')]} }),
     J('leider-audience', 'leider', 'monthly', 'desk', 'Listen to a take, then decide who may hear it', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Opnames → take: waveform first, then Wie hoort dit? (U56 #7)', act: true,
       steps: [...songTakes(), takePage], alts: [[...songs, tap(rowTakes(c.ids.zomerregen)), tap('#sRecs .sr-t[data-take] .sr-o')]],
       goal: '.rladder [data-step=aanhang]',
       trigger: { kind: 'listening on the take page', path: `/opnames/${c.take}`, steps: [] } }),
     J('leider-releases', 'leider', 'monthly', 'desk', 'What did we release, how many follow us?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Bandpagina → Uitgaven',
       steps: [nav('band'), tap('#bRelTile a.tmain', { vp: 1440 }), tap('#bSecs [data-tab=bandpagina]', { vp: 390 })], goal: '#relNums' }),
-    J('leider-post', 'leider', 'monthly', 'desk', "Post on the band's channel", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Bandpagina (channel)', now: "Scene → Bands → our band's page → Kanaal", act: true,
-      steps: [nav('band'), tap('[data-tab=bandpagina]')], goal: '#bPost, #knCompose',
-      trigger: { kind: 'direct link', path: '/scene/bands/1', steps: [] } }),
+    J('leider-post', 'leider', 'monthly', 'desk', "Post on the band's channel", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Bandpagina → Kanaal', act: true,
+      steps: [nav('band'), tap('[data-tab=bandpagina]'), tap('#bPost')], goal: '#knCompose textarea',
+      trigger: { kind: 'on our Scene card', path: '/scene/bands/1', steps: [tap('#knChannel [href$="#knCompose"]')] } }),
     J('leider-plan', 'leider', 'rare', 'desk', 'Are we running out of space? (plan)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Instellingen → Plan en gebruik',
       steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' }), bandGroup('plan')], goal: '#bPlanVal' }),
     J('leider-remove', 'leider', 'rare', 'desk', 'Remove a member', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: "Band → Leden → the member's card (Uit de band halen, U81)", act: true,
@@ -1058,6 +1094,10 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' }), bandGroup('ingrijpend')], goal: '#restBtn' }),
     J('leider-crew', 'leider', 'rare', 'desk', 'Ask a helper for the door at a gig (crew task)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Agenda → gig → Taken', act: true,
       steps: daySheet(gigDay, c.demo.jam), goal: '#insp [data-crew-event]' }),
+    J('leider-bandprofiel', 'leider', 'monthly', 'desk', 'Edit the profile shown by the guide, the booking service and the public page', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, home: 'Band → Bandpagina → Bandprofiel',
+      steps: [nav('band'), tap('[data-tab=bandpagina]'), tap('#overdeband [data-bp=edit]')], goal: '#bEdit [name=region]',
+      trigger: { kind: 'the guide listing', path: '/band/bandpagina#bandgids', steps: [tap('#tProfile [data-edit-profile]')] } }),
     J('leider-boekbaar', 'leider', 'rare', 'desk', 'Become bookable through a mediator', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Bandpagina → Boekbaar', act: true,
       steps: [nav('band'), tap('[data-tab=bandpagina]')], goal: see('Boekbaar via bemiddeling') }),
     J('leider-avond-verlopen', 'leider', 'rare', 'desk', 'Why does that evening request show no details any more? (U73)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'The past gig → Verlopen',
@@ -1241,6 +1281,9 @@ export const JOURNEYS = c => {
     J('nob-farewell-recordings', 'zonderband', 'rare', 'desk', 'Find my private library after leaving a band (U37)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Vandaag → Afscheid → Mijn opnames',
       steps: [tap('#tAfscheid .tmain'), tap('#byeOwn')], goal: '#ownRecs [data-rec] audio' }),
     // J36: adding a recording stays available after leaving.
+    J('muzikant-waar-spelen', 'zonderband', 'weekly', 'phone', 'Find an evening with space for my instrument', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene → Voor jou → De maat van de scene',
+      steps: [nav('scene')], goal: '#scWeek .scene-measure a[data-spot]' }),
     J('nob-demo', 'zonderband', 'monthly', 'phone', 'Choose a personal demo to share from Vandaag', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Vandaag → Iets laten horen → bestand → Uitbrengen', act:true,
       steps:[], goal:'#tDemo [data-demo]' }),
     J('nob-own-recordings', 'zonderband', 'rare', 'desk', 'Where do my own recordings go now I have no band? Add one (U36)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Overzicht → Mijn opnames → Opname toevoegen', act: true,
@@ -1279,6 +1322,9 @@ export const JOURNEYS = c => {
     J('adm-admission', 'admin', 'rare', 'phone', 'Suspicious invitations are spreading. Find the pause control before investigating the queue', {
       moment:'glance', hands:'one', eyes:'glance', noise:'quiet', momentBudget:3, home:'Beheer → Toelaten → Pauzes',
       steps:[tap('#admBtn'), ...admTab('toelaten'), tap('[data-jump=admPauses]')], goal:'#admPauses [data-pause=invites] [name=on]' }),
+    J('adm-frameworks', 'admin', 'once', 'desk', 'Connect the server video provider and verify its account', {
+      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Inrichten → Video en live',
+      steps:[tap('#admBtn'), ...admTab('inrichten'), tap('.admsubs [data-view=video]')], goal:'#fwEndpoint' }),
     J('adm-spotify', 'admin', 'once', 'desk', 'Set up Spotify for the server and see where to enable account links', {
       moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Inrichten → Spotify',
       steps:[tap('#admBtn'), ...admTab('inrichten'), tap('.admsubs [data-view=spotify]')], goal:'#admSpotifyKeys [name=spotify_id]' }),
@@ -1386,12 +1432,12 @@ export const JOURNEYS = c => {
       ['leider-plein-openbaar', 'See who can read the announcement and make it public', 'public'],
     ].map(([id,title,field]) => J(id, 'leider', 'monthly', 'desk', title, {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
-      home: 'Agenda → Komend → confirmed gig → Laten weten', trigger: promoTrigger,
+      home: 'Agenda → Komend → confirmed gig → Laten weten', trigger: promoTrigger(field),
       steps: [...upcoming,
         tap(`#agList [data-gig="${c.announcedGig}"] .agwhen`),
         tap('#vAfspraak.active .objtool[aria-label="Laten weten"]', { vp: 390 }),
-        tap(`#vAfspraak.active [data-a=announce][data-id="${c.announcedGig}"]`, { vp: 1440 })],
-      goal: `#gigAnnounce [name=${field}]` })),
+        tap(`#vAfspraak.active [data-a=announce][data-id="${c.announcedGig}"]`, { vp: 1440 }), ...chooseAudience(field)],
+      goal: field==='public' ? '#gigAnnounce [name=audience][value=public]' : `#gigAnnounce [name=${field}]` })),
     J('mod-rust', 'moderator', 'rare', 'desk', 'Quiet hours for the pleinen', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Meldingen',
       steps: inst('meldingen', 'pleinrust'), goal: '#plPrefs' }),
     J('mod-slow', 'moderator', 'rare', 'desk', 'Slow mode or the plein log', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'the plein → its menu', act: true,
@@ -1412,10 +1458,16 @@ export const JOURNEYS = c => {
       start: '/uitagenda', steps: [tap('#avond')], goal: '#avForm' }),
     J('org-status', 'organisator', 'weekly', 'phone', 'How is my request doing?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: '/avond with the code on this device',
       start: '/avond', steps: [], goal: '#avState' }),
+    J('org-next', 'organisator', 'rare', 'phone', 'Another evening under my private code', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'/avond → Nieuwe aanvraag',
+      start:'/avond', steps:[tap('[data-q=new]')], goal:'#avForm' }),
+    J('org-transfer', 'organisator', 'rare', 'desk', 'Hand over requests to the next committee', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'/avond → Aanvragen overdragen',
+      start:'/avond', steps:[tap('#avOffer summary')], goal:'[data-q=offer]' }),
     J('org-delete', 'organisator', 'rare', 'phone', 'Delete my request and my contact details (U39)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: '/avond → Aanvraag verwijderen', act: true,
       start: '/avond', steps: [tap('[data-q=delete]')], goal: '[data-q=delyes]' }),
 
     // ---------------- signed-out visitor ----------------
+    J('vis-geheime-link','bezoeker','rare','desk','Listen to a private preview without an account',{moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:6,act:true,home:'Geheime link → afspelen',
+      start:c.secretPath,steps:[],goal:'audio[controls][preload=none]' }),
     J('vis-gig', 'bezoeker', 'rare', 'phone', "When does the band play next? (from the poster's QR)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 6, home: '/p/{slug}',
       start: `/p/${c.slug}`, steps: [], goal: '#gigs li.show' }),
     J('vis-ics', 'bezoeker', 'rare', 'phone', "Put the band's gigs in my calendar", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 6, home: '/p/{slug} → agenda (.ics)', act: true,

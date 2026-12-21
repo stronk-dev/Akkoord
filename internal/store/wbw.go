@@ -724,6 +724,40 @@ func (s *Store) wbwLoad(ctx context.Context, where string, args ...any) ([]WbwEx
 // accountMembers: every member id of an account (removed ones too).
 const accountMembers = `SELECT id FROM members WHERE account_id = ? UNION ALL SELECT -id FROM scene_people WHERE account_id=?`
 
+// EventPotCost is a reference to an actual cost in the band's ledger.
+// It is never a personal expense or part of anybody's personal balance.
+type EventPotCost struct {
+	ID          int64  `json:"id"`
+	Description string `json:"description"`
+	Amount      int64  `json:"amount"`
+	Payer       string `json:"payer"`
+}
+
+// EventPotCosts only for a lid of the host band, even if somebody from
+// another band was present or can see the evening through another hat.
+func (s *Store) EventPotCosts(ctx context.Context, m Member, e SceneEvent) ([]EventPotCost, error) {
+	if m.Tier != TierLid || e.Band == 0 || e.Band != m.Workspace.ID || e.ID == 0 {
+		return nil, nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT p.id,p.description,p.amount,
+		CASE WHEN p.holder=0 THEN 'De pot' ELSE coalesce(a.display_name,'oud lid') END
+		FROM pot_entries p LEFT JOIN members a ON a.id=p.holder AND a.workspace_id=p.workspace_id
+		WHERE p.workspace_id=? AND p.event_id=? AND p.kind='kosten' ORDER BY p.id`, e.Band, e.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []EventPotCost
+	for rows.Next() {
+		var cost EventPotCost
+		if err := rows.Scan(&cost.ID, &cost.Description, &cost.Amount, &cost.Payer); err != nil {
+			return nil, err
+		}
+		out = append(out, cost)
+	}
+	return out, rows.Err()
+}
+
 // WbwEventExpenses: the expenses at event ev that acct may see.
 func (s *Store) WbwEventExpenses(ctx context.Context, ev, acct int64) ([]WbwExpense, error) {
 	xs, err := s.wbwLoad(ctx, `e.event_id = ?`, ev)

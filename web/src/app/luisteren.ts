@@ -3,6 +3,7 @@
 import { api, esc, homeOnly, may, musician, onCtx, settings, setSetting } from './core.ts';
 import { icon } from './icons.ts';
 import { bindDemo, demoButton } from './demo.ts';
+import { recommend, recButton, recLines } from './recommend.ts';
 import { coverHtml, releaseKinds, saveButton, saveRelease, type Release } from './releases.ts';
 import { reportButton } from './report.ts';
 import { shareRelease, queueItem } from './releaseinfo.ts';
@@ -10,7 +11,7 @@ import { expand } from './nowplaying.ts';
 import { clock, playQueue, queueItems } from './recplayer.ts';
 
 export interface ListenItem extends Release { region?: string; genres?: string[] }
-interface Page { items: ListenItem[]; before?: string; local?: boolean }
+interface Page { items: ListenItem[]; before?: string; local?: boolean; public_discover?: boolean }
 type Part = 'volg' | 'nieuw' | 'lijst' | 'eigen' | 'live';
 const sections = {
   volg: ['Van wie je volgt', 'Volg een band of muzikant om hier nieuwe uitgaven te horen.'],
@@ -27,7 +28,7 @@ const CSS = `
 #scListening section{min-width:0}
 #scListening h2{margin:0;font-size:19px}
 #scListening header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-#scListening header button{margin-left:auto}
+#scListening header :is(button,a){margin-left:auto}
 #scListening :is(select,input,button,.btn){min-height:44px;min-width:0;max-width:100%}
 #scListenFilters{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
 #scListenFilters>*{flex:1 1 124px}
@@ -56,8 +57,9 @@ function row(x: ListenItem) {
       <span><b>${esc(x.title)}</b><small class="small">${esc(sub)}</small></span></a>
     <button data-play-release="${x.id}" aria-label="${esc(x.title)} afspelen">${icon('play')}</button>
     <button data-ls-options aria-expanded="false" aria-label="Meer voor ${esc(x.title)}">⋯</button>
+    ${recLines(x)}
     ${x.mine ? '<button class="sm" style="grid-column:1/-1" data-ls-share>Delen</button>' : ''}
-    <div class="lsoptions" hidden>${saveButton(x)}${x.mine ? '' : `<button class="sm" data-ls-share>${icon('link')} Delen</button>`}
+    <div class="lsoptions" hidden>${saveButton(x)}${recButton(x)}${x.mine ? '' : `<button class="sm" data-ls-share>${icon('link')} Delen</button>`}
       ${x.mine ? '' : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</div></li>`;
 }
 
@@ -89,6 +91,7 @@ function bindList(root: HTMLElement, page: Page, query: string, onSave?: (x: Lis
       { label: 'Afspelen', icon: 'play', run: run('[data-play-release]') },
       { label: 'Uitgave openen', run: run('.lslink') },
       { label: saved ? 'Uit Jouw lijst halen' : 'Bewaren', run: run('[data-save-release]') },
+      ...(li.querySelector('[data-recommend]') ? [{ label: 'Aanraden', run: run('[data-recommend]') }] : []),
       { label: 'Delen', icon: 'link', run: run('[data-ls-share]') },
     ];
   }, 'Uitgave');
@@ -105,6 +108,9 @@ function bindList(root: HTMLElement, page: Page, query: string, onSave?: (x: Lis
       const options = li.querySelector<HTMLElement>('.lsoptions')!;
       options.hidden = !options.hidden;
       b.setAttribute('aria-expanded', String(!options.hidden));
+    }
+    if (b.hasAttribute('data-recommend')) {
+      return recommend(x, sent => { b.textContent = sent ? 'Aangeraden' : 'Aanraden' });
     }
     if (b.hasAttribute('data-ls-share')) {
       shareRelease(x);
@@ -130,7 +136,7 @@ export function showListening(main: HTMLElement) {
   document.title = 'Luisteren · Scene · Akkoord';
   const owner = musician() || homeOnly();
   const section = (part: Part) => `<section data-listen="${part}"${part === 'live' ? ' hidden' : ''}>
-    <header><h2>${sections[part][0]}</h2>${part === 'volg' ? `<button class="pri" data-play-all hidden>${icon('play')} Alles afspelen</button>` : ''}</header>
+    <header><h2>${sections[part][0]}</h2>${part === 'nieuw' ? '<a data-discover hidden class="btn" href="/luisteren" target="_blank" rel="noopener">Openbare luisterpagina</a>' : ''}${part === 'volg' ? `<button class="pri" data-play-all hidden>${icon('play')} Alles afspelen</button>` : ''}</header>
     ${part === 'nieuw' ? `<div id="scListenFilters"><select name="region" aria-label="Regio"><option value="mijn">Mijn regio’s</option><option value="overal">Overal</option></select>
       <input type="search" name="genre" aria-label="Genre" placeholder="Alle genres" list="lsGenres" maxlength="60"><datalist id="lsGenres"></datalist>
       <select name="kind" aria-label="Soort"><option value="">Alle soorten</option>${Object.entries(releaseKinds).map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select></div>` : ''}
@@ -187,6 +193,7 @@ export function showListening(main: HTMLElement) {
     if (part === 'live') root.hidden = !page.items.length;
     if (part === 'volg') root.querySelector<HTMLElement>('[data-play-all]')!.hidden = !page.items.length;
     if (part === 'nieuw') {
+      root.querySelector<HTMLAnchorElement>('[data-discover]')!.hidden = !page.public_discover;
       field('region').disabled = !page.local;
       if (!page.local) field('region').value = 'overal';
       for (const x of page.items) for (const g of x.genres || []) genres.add(g);

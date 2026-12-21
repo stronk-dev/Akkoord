@@ -368,18 +368,13 @@ func (s *server) takeShared(ws, id, by int64, name string, derive bool) {
 	s.announceBatch(ws, id)
 }
 
-// announceBatch: the first shared take of a batch tells the band once: a
-// notice for everyone but the uploader and, when the uploader chose so, a
-// digest card in Algemeen. Later takes of the batch, updates and re-shares
-// say nothing more (the card and notice show them live).
+// The sender may choose to post a digest in Algemeen. Publication itself
+// is band news in Gemist. It never creates a personal bell notification.
 func (s *server) announceBatch(ws, take int64) {
 	ctx := context.Background()
 	a, first, err := s.st.AnnounceTake(ctx, ws, take)
 	if err != nil || !first {
 		return
-	}
-	if ids := s.st.NotifyBatch(ctx, ws, a.Uploader, a.Batch); len(ids) > 0 {
-		s.hub.publishMembers(ids, liveEvent{Type: "changed", Topic: "notices"})
 	}
 	if !a.Post || a.Uploader == 0 {
 		return

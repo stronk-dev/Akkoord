@@ -25,6 +25,7 @@ import (
 
 // Options configure one processing lane on a machine.
 type Options struct {
+	Video VideoEncoders
 	// Base is the jobs lane on the machine listener (https://…/m/v1/jobs),
 	// HTTP a client with the machine's certificate and no overall timeout.
 	Base string
@@ -73,9 +74,18 @@ func Run(ctx context.Context, o Options) error {
 	if len(o.Kinds) > 0 {
 		slots := o.Slots
 		if slots == nil {
-			slots = map[string]int{"audio": 1, "parts": 1}
+			slots = map[string]int{"audio": 1, "parts": 1, "video": 1}
 		}
-		r.jobs = &jobs{kinds: o.Kinds, slots: slots, tools: mediaproc.Tools{FFmpeg: o.FFmpeg, FFprobe: o.FFprobe}}
+		r.jobs = &jobs{slots: slots, tools: mediaproc.Tools{FFmpeg: o.FFmpeg, FFprobe: o.FFprobe}}
+		for _, k := range o.Kinds {
+			if k == "mstream" {
+				if slots["video"] > 0 && o.Video.Available() {
+					r.jobs.video = &videoPool{enc: o.Video}
+				}
+			} else if slots["audio"] > 0 {
+				r.jobs.kinds = append(r.jobs.kinds, k)
+			}
+		}
 	}
 	r.jobsPoll = 5 * time.Second
 	r.client = newClient(o.Base, o.HTTP)
@@ -113,13 +123,23 @@ func Run(ctx context.Context, o Options) error {
 		return err
 	}
 	r.monitor = m
+	if r.jobs != nil && r.jobs.video != nil {
+		r.jobs.video.sample = m.Video
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go m.Run(ctx)
 	go r.report(ctx)
 	if r.jobs != nil {
-		for range r.jobs.slots["audio"] {
-			go r.runJobs(ctx)
+		if len(r.jobs.kinds) > 0 {
+			for range r.jobs.slots["audio"] {
+				go r.runJobs(ctx, false)
+			}
+		}
+		if r.jobs.video != nil {
+			for range r.jobs.slots["video"] {
+				go r.runJobs(ctx, true)
+			}
 		}
 	}
 	if !r.partsLane {

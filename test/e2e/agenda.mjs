@@ -83,9 +83,10 @@ try {
   check(pub && await V.ev(`return !!document.querySelector('h1')&&!document.querySelector('a[href^="/avond"]')`), 'band page: no Avond aanvragen while the band is not Boekbaar', pub);
   check((await call(L, 'PUT', '/api/band/boekbaar', { on: true, kinds: ['feest'], region: 'amsterdam' })).status === 200, 'setup: the band turns Boekbaar on');
   await plain(V, pub);
-  check(await V.ev(`const a=document.querySelector('.actions a#avond'),r=a?.getBoundingClientRect();return !!r&&r.width>0&&r.bottom<innerHeight&&a.getAttribute('href').startsWith('/avond?via=')`), 'band page: Avond aanvragen in the hero once Boekbaar');
+  check(await V.ev(`const a=document.querySelector('.actions a#avond'),r=a?.getBoundingClientRect();return !!r&&r.width>0&&r.bottom<innerHeight&&a.textContent.includes('Deze band vragen voor een avond')&&a.getAttribute('href').startsWith('/avond?via=')`), 'band page: Avond aanvragen in the hero once Boekbaar');
   await V.ev(`document.querySelector('a#avond').click()`);
   check(await V.until(`return location.pathname==='/avond'&&!!document.getElementById('avForm')&&document.querySelector('#avForm [name=via]')?.value.length>0`, 8000), 'the link opens the request form, noting where it came from');
+  check(await V.ev(`const b=new URLSearchParams(location.search).get('band');return !!b&&document.querySelector('#avWishes').value.includes(b)&&document.querySelector('#avForm').innerText.includes('voorkeur')`), 'the band is an editable wish with an explanation, never a booking');
   await plain(V, '/uitagenda');
   if (process.env.SHOTS) {
     await V.size(1440, 1000); await sleep(200); await V.shot(`${process.env.SHOTS}/agenda-1440.png`);
@@ -143,11 +144,11 @@ try {
   };
   await open(next);
   check(await L.until(`return !!document.querySelector('#gigAnnounce [name=followers]')`),'planner: Laten weten');
-  await L.ev(`const f=document.querySelector('#gigAnnounce');f.elements.followers.click();f.elements.public.click();f.elements.region.value='utrecht';f.requestSubmit()`);
+  await L.ev(`const f=document.querySelector('#gigAnnounce');f.querySelector('[name=audience][value=public]').click();f.elements.followers.click();f.elements.region.value='utrecht';f.requestSubmit()`);
   check(await L.until(`return !document.querySelector('#gigAnnounce')`),'planner: announcement saved');
   const later = await planGig(20);
   await open(later);
-  check(await L.until(`const f=document.querySelector('#gigAnnounce');return f&&['followers','scene','public'].every(k=>f.elements[k].checked)&&!f.elements.promo.checked`), 'planner: previous band choices remembered');
+  check(await L.until(`const f=document.querySelector('#gigAnnounce');return f&&f.elements.audience.value==='band'&&!f.elements.followers.checked&&!f.elements.promo.checked&&f.elements.promo.disabled&&f.elements.followers.disabled`), 'planner: a new gig starts inside the band even after a public announcement');
   const laterScene = await call(L, 'GET', `/api/scene/events/${later.id}`);
   check(!laterScene.j.event.public,'planner: suggested choices have not published anything');
   check((await call(S,'PUT',`/api/scene/events/${next.id}/rsvp`,{category:'publiek',show_name:false})).status===200,'guest signs up without showing their name');
