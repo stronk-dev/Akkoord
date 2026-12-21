@@ -126,10 +126,10 @@ var homeRoutes = []string{
 	"PUT /api/wbw/expenses/{id}", "DELETE /api/wbw/expenses/{id}", "POST /api/wbw/payments", "POST /api/wbw/payments/{id}", "DELETE /api/wbw/payments/{id}",
 	"GET /api/scene/voorjou",
 	// Personal publishing always uses the account, even with an active band.
-	"GET /api/me/releases",
+	"GET /api/muzikanten/{id}/channel", "GET /api/me/posts/log", "GET /api/me/releases",
 	"GET /api/me/posts",
 	"GET /api/me/numbers",
-	"PUT /api/me/muzikantpagina",
+	"PUT /api/me/muzikantkaart/public",
 	"POST /api/me/releases",
 	"PUT /api/me/releases/{id}",
 	"PUT /api/me/releases/{id}/cover",
@@ -259,7 +259,7 @@ var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory"
 // can put their card on.
 var musicianRoutes = []string{
 	"GET /api/scene/voorjou",
-	"GET /api/muzikanten", "GET /api/muzikanten/{id}", "GET /api/muzikanten/{id}/photo", "GET /api/muzikanten/{id}/opname", "PUT /api/muzikanten/{id}/follow",
+	"GET /api/muzikanten", "GET /api/muzikanten/{id}", "GET /api/muzikanten/{id}/photo", "GET /api/muzikanten/{id}/channel", "GET /api/muzikanten/{id}/opname", "PUT /api/muzikanten/{id}/follow",
 	"GET /api/prikbord", "GET /api/prikbord/mine", "GET /api/prikbord/{id}", "POST /api/prikbord", "PUT /api/prikbord/{id}",
 	"POST /api/prikbord/{id}/renew", "POST /api/prikbord/{id}/close", "POST /api/prikbord/{id}/react", "DELETE /api/prikbord/{id}/react",
 	"POST /api/prikbord/{id}/interest/{iid}",
@@ -311,6 +311,9 @@ func (s *server) ownGesprek(r *http.Request, pat string, acct int64) bool {
 // the handlers check the plein's audience for tier thuis).
 func (s *server) homeTalk(r *http.Request, pat string, acct int64) bool {
 	conv, ok := patConv(r, pat, s)
+	if ok && conv > 0 && (pat == "POST /api/convs/{id}/messages" || pat == "DELETE /api/messages/{id}" || pat == "PUT /api/messages/{id}") && s.st.CardPostOwner(r.Context(), conv) != 0 {
+		return s.st.PostShownTo(r.Context(), acct, conv)
+	}
 	return !ok || conv > 0 && (s.st.IsDirectOf(r.Context(), conv, acct) || s.st.PleinOfConv(r.Context(), conv) != 0)
 }
 

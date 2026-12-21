@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"github.com/stronk-dev/akkoord/internal/invite"
+	"strconv"
 )
 
 func (r CardRecording) Shareable() bool {
@@ -73,8 +74,18 @@ func (s *Store) SetCardPage(ctx context.Context, acct int64, p CardPage) error {
 }
 
 func (s *Store) CardChannelVisible(ctx context.Context, viewer, owner int64) bool {
-	return owner != 0 && s.CardOn(ctx, owner) && !s.InMemoriam(ctx, owner) &&
+	var shown bool
+	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM musician_cards c WHERE c.account_id=? AND c.shown AND NOT EXISTS(SELECT 1 FROM mod_hidden h WHERE h.kind='card' AND h.target_id=c.id))`, owner).Scan(&shown)
+	return owner != 0 && shown && !s.InMemoriam(ctx, owner) &&
 		(viewer == 0 || viewer == owner || !s.BlockedBy(ctx, viewer, owner) && !s.BlockedBy(ctx, owner, viewer))
+}
+
+func (s *Store) CardReleaseMax(ctx context.Context) int {
+	n, _ := strconv.Atoi(s.Setting(ctx, "release_max"))
+	if n <= 0 {
+		return 100
+	}
+	return n
 }
 
 func (s *Store) SaveCardRelease(ctx context.Context, x Release) (Release, error) {
@@ -97,7 +108,8 @@ func (s *Store) SaveCardRelease(ctx context.Context, x Release) (Release, error)
 		at := nowMS()
 		err = s.DB.QueryRowContext(ctx, `INSERT INTO releases(account_id,card_recording_id,title,note,day,cover,audience,download,own_work,replies,created_at,updated_at)
     SELECT account_id,id,?,?,?,?,?,?,?,?,?,? FROM card_recordings WHERE id=? AND account_id=? AND state='ready'
-    ON CONFLICT DO NOTHING RETURNING id`, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, at, at, x.CardRecording, x.Account).Scan(&x.ID)
+    AND (SELECT count(*) FROM releases WHERE account_id=? AND state='live')<?
+    ON CONFLICT DO NOTHING RETURNING id`, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, at, at, x.CardRecording, x.Account, x.Account, s.CardReleaseMax(ctx)).Scan(&x.ID)
 		if err == sql.ErrNoRows {
 			return Release{}, ErrConflict
 		}
@@ -146,9 +158,9 @@ func (s *Store) CardPostIDs(ctx context.Context, acct int64) []int64 {
 	return ids
 }
 
-func (s *Store) PublicCardPosts(ctx context.Context, acct int64) []PublicPost {
+func (s *Store) PublicCardPosts(ctx context.Context, acct, id int64) []PublicPost {
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+publicPostCols+` FROM conversations c JOIN messages m ON m.conversation_id=c.id
-   WHERE c.workspace_id IS NULL AND c.owner_account=? AND `+publicPostWhere+` ORDER BY c.id DESC LIMIT 100`, acct)
+   WHERE c.workspace_id IS NULL AND c.owner_account=?1 AND (?2=0 OR c.id=?2) AND `+publicPostWhere+` ORDER BY c.id DESC LIMIT 100`, acct, id)
 	if err != nil {
 		return nil
 	}
@@ -217,18 +229,28 @@ func (s *Store) DeleteCardPost(ctx context.Context, acct, id int64) error {
 }
 
 func (s *Store) HideCardReply(ctx context.Context, acct, id, msg int64, hide bool, reason string) error {
-	var at any
-	if hide {
-		at = nowMS()
-	} else {
-		reason = ""
-	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE messages SET hidden_at=?,hidden_reason=?,updated_at=? WHERE id=? AND parent_id IS NOT NULL AND deleted=0 AND conversation_id=? AND EXISTS (SELECT 1 FROM conversations WHERE id=? AND scope='kanaal' AND workspace_id IS NULL AND owner_account=?)`, at, reason, nowMS(), msg, id, id, acct)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var at any
+		action := "teruggezet"
+		if hide {
+			at = nowMS()
+			action = "verborgen"
+		} else {
+			reason = ""
+		}
+		var snapshot string
+		err := tx.QueryRowContext(ctx, `UPDATE messages SET hidden_at=?,hidden_reason=?,updated_at=? WHERE id=? AND parent_id IS NOT NULL AND deleted=0 AND conversation_id=? AND EXISTS (SELECT 1 FROM conversations WHERE id=? AND scope='kanaal' AND workspace_id IS NULL AND owner_account=?) RETURNING body`, at, reason, nowMS(), msg, id, id, acct).Scan(&snapshot)
+		if err == sql.ErrNoRows {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if hide {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM scene_notices WHERE message_id=?`, msg); err != nil {
+				return err
+			}
+		}
+		return s.logChannel(ctx, tx, 0, Actor{Account: acct, Name: "Jij"}, action, id, msg, reason, snapshot)
+	})
 }

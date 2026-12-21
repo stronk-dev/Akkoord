@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Musician channels and original recordings can appear on an opt-in `/muzikant/{slug}` page and RSS feed. Migration 0165 adds the publication settings and allows a musician-owned channel without a band. `akkoord admin set musician_pages off` disables all public musician pages. Personal uploads exceeding the account quota now return HTTP 507.
+
 - Landing page: the two sides name the main features. *Voor je band* adds Samen spelen, your own part per song, stand-ins and the stage plan, splitting a rehearsal into parts, and choosing songs together; *De Scene* renames its agenda to Spelen (the Scene tab's name) and adds Uitbrengen (releases and following). README's Scene line matches. Going live joins the text when it lands (T35).
 - Shared menu, question, panel and page controls use the available viewport. Song dialogs guard unsaved edits on dismissal and restore keyboard focus.
 

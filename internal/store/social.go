@@ -1260,6 +1260,13 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 				continue
 			}
 			b.ConvTitle = c.Title
+			if c.Scope == ScopeKanaal && c.ws == 0 {
+				card, err := s.Card(ctx, acct)
+				if err != nil || !card.On || s.CardPostOwner(ctx, c.ID) != acct {
+					continue
+				}
+				b.ConvTitle, b.Page = "je kanaal", "/scene/muzikanten/"+strconv.FormatInt(card.ID, 10)+"/bericht/"+strconv.FormatInt(c.ID, 10)
+			}
 			if c.Plein != 0 {
 				b.Page = PleinPage(c.Plein)
 				if c.Kind == KindTopic {

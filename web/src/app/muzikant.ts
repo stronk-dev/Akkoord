@@ -20,6 +20,7 @@ import { avatarColor, avatarUrl, initials } from './avatar.ts';
 import { regionOptions, regionName, loadRegions } from './regions.ts';
 import { reportButton } from './report.ts';
 import { followButton } from './volgen.ts';
+import { cardMusic, publishPanel, type CardChannel } from './cardpublish.ts';
 import { playedHint } from './samen.ts';
 import { cardPrikbord, postItems, type Post } from './prikbord.ts';
 import { showOptIn, listOf } from './invaller.ts';
@@ -37,7 +38,7 @@ interface Own { recordings: OwnRec[] }
 interface Sample { id: number; band: number; band_name: string; title: string; day: string }
 interface InvalEvent { id: number; day: string; part: string; start?: string; kind: string; place?: string }
 interface Inval { can: { ok: boolean; message?: string }; events: InvalEvent[]; band: string; instruments: string[]; regions: { id: string; name: string }[]; region: string; ask_max: number }
-interface Page { card: PublicCard; posts: Post[]; contact?: boolean; inval?: Inval; sample?: { id: number; title: string; band_name: string; day: string; audio: string; page: string; duration?: number; own?: boolean; peaks?: number[] } }
+interface Page extends CardChannel { card: PublicCard; posts: Post[]; contact?: boolean; inval?: Inval; sample?: { id: number; title: string; band_name: string; day: string; audio: string; page: string; duration?: number; own?: boolean; peaks?: number[] } }
 
 /** The four steps of a level, in words (never a number), lowest first. */
 export const STEPS: [string, string][] = [['leert', 'Aan het leren'], ['speelt', 'Speelt mee'], ['podium', 'Speelt op podia'], ['ervaren', 'Ervaren']];
@@ -64,7 +65,29 @@ const MK_CSS = `
 .mklvrow{display:grid;grid-template-columns:minmax(80px,140px) minmax(130px,190px) minmax(0,1fr);gap:6px 8px;align-items:center}
 .mklvrow b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:560px){.mklvrow{grid-template-columns:1fr 1fr}.mklvrow input{grid-column:1/-1}}
-.mppage{display:grid;gap:14px;max-width:720px}
+
+.mppage{display:grid;gap:14px;max-width:1080px;grid-template-columns:minmax(0,1fr)}
+.mppage:has(.mpchannel),#ikCard{container-type:inline-size}
+.mplayout{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
+.mplayout>*{min-width:0;display:grid;gap:12px}
+#vIk .pagewrap:has(#ikCard:not([hidden])){max-width:1180px;grid-template-columns:minmax(0,1fr)}
+@container(min-width:820px){
+  .mplayout:has(.mpchannel:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
+  .mplayout .mpchannel{border-left:1px solid var(--line);padding-left:24px}
+}
+.mpchannel{display:grid;gap:18px;min-width:0;overflow-wrap:anywhere;align-content:start}
+.mpchannel h3,.mpchannel p{margin:0}
+.mpchannel :is(button,.btn){min-height:44px}
+.mpchannel select,.mpchannel textarea{width:100%;min-width:0}
+.mpchannel form,.mpchannel details[open]>*{display:grid;gap:8px;min-width:0;margin:0}
+.mpchannel summary{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:44px;font-weight:650}
+.mpchannel summary::after{content:'+';margin-left:auto}.mpchannel [open]>summary::after{content:'−'}
+.mpchannel .mptrack{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}
+.mpchannel .mptrack span.grow{flex:1 1 144px;min-width:0}
+.mpchannel audio{width:100%;height:44px}
+.mpchannel .mptrack a{display:inline-flex;align-items:center;min-height:44px}
+.mpchannel #mkCompose{border-top:1px solid var(--line);padding-top:14px}
+
 .mphero{display:grid;gap:10px;border:1px solid var(--line);border-radius:16px;padding:16px;background:var(--card)}
 .mphero .mkcard .mkav{--s:64px!important;width:64px;height:64px;font-size:22px}
 .mphero .mkcard b.mkn{font-size:20px}
@@ -148,7 +171,7 @@ export async function showMusician(main: HTMLElement, id: number) {
   const s = p.sample;
   main.innerHTML = `<header>${back}${icon('user')}<h2 id="mpTitle">${esc(c.name)}</h2></header>
     <div class="mppage" id="mpPage" data-card="${c.id}">
-      <section class="mphero">${musicianCard(c, false, true)}
+      <div class="mplayout"><div><section class="mphero">${musicianCard(c, false, true)}
         <div class="mpacts">${c.mine ? `<a class="btn sm" href="/ik/muzikantkaart">${icon('pencil')} Mijn Muzikantkaart</a>` : `
           ${p.inval ? `<button class="pri" id="mpInval">${icon('users')} Vragen om in te vallen</button>` : ''}
           ${coffeeButton(c.name, { card: c.id })}
@@ -162,7 +185,8 @@ export async function showMusician(main: HTMLElement, id: number) {
       ${c.bands.length ? `<section class="mpsec" id="mpBands"><h3>${icon('people')} Speelt in</h3>
         <div class="mpbands">${c.bands.map(b => `<a class="btn sm" href="/scene/bands/${b.id}">${esc(b.name)}</a>`).join('')}</div></section>` : ''}
       ${p.posts.length ? `<section class="mpsec" id="mpPosts"><h3>${icon('flag')} Op het prikbord</h3><ul class="pklist">${postItems(p.posts)}</ul></section>` : ''}
-      <p class="mpfine">Alleen voor wie is ingelogd. Wat hier staat zet ${c.mine ? 'jij' : esc(c.name)} zelf op de Muzikantkaart; Akkoord haalt niets uit de agenda.</p>
+      <p class="mpfine">${c.mine ? 'Je kiest zelf wat je hier deelt.' : 'Op de kaart staat wat ' + esc(c.name) + ' zelf deelt.'} Beschikbaarheid is alleen te zien voor wie inlogt.</p>
+      </div>${cardMusic(p)}</div>
     </div>`;
   if (p.inval) $('mpInval').onclick = () => askInval(c.id, c.name, p);
   if (p.contact) $('mpContact').onclick = () => contact(c);
@@ -282,7 +306,7 @@ export async function showCardEditor() {
   const levels: Record<string, Level> = { ...(c.levels ?? {}) };
   el.innerHTML = `<h2>Muzikantkaart</h2>
     <p class="small">Eén kaart voor jou, los van je bands: wat je speelt, waar en wanneer je kunt. Andere muzikanten op deze server (ingelogd) zien hem onder Scene → Muzikanten, met een eigen pagina. Standaard staat hij uit. Hij toont je beginletters (of je foto, als je dat aanvinkt) en alleen de bands die je hieronder aanvinkt.</p>
-    <div class="mkpreview" id="mkPreview" aria-live="polite"></div>
+    <div class="mplayout"><div>${!c.on && location.hash.startsWith('#mkChannel') ? '<p id="mkPublishHint">Om je opname uit te brengen moet je eerst je Muzikantkaart aanzetten en bewaren.</p>' : ''}<div class="mkpreview" id="mkPreview" aria-live="polite"></div>
     <form id="mkForm" class="form">
       <label class="check"><input type="checkbox" name="on" id="mkOn"${c.on ? ' checked' : ''}><span>Mijn Muzikantkaart laten zien<span class="small">Uit: niemand ziet hem.</span></span></label>
       <div class="field-pair">
@@ -308,9 +332,11 @@ export async function showCardEditor() {
       <div class="actions"><button class="pri">${icon('check')} Bewaren</button></div>
     </form>
     ${c.id ? `<p class="small mkdelp"><button type="button" class="sm" id="mkDelete">${icon('x')} Kaart verwijderen…</button> Je opnames blijven bewaard bij Mijn opnames.</p>` : ''}
+    </div><section id="mkChannel" class="mpchannel" aria-label="Mijn kanaal" hidden></section></div>
     <section id="ivOptIn" class="mkinval" hidden></section>
     <section id="rpOwnBox" hidden></section>
     <section id="mkPrikbord" class="mkprik" hidden></section>`;
+  void publishPanel($('mkChannel'), c.on, own?.recordings ?? []);
   const f0 = $<HTMLFormElement>('mkForm');
   const v = (n: string) => (f0.elements.namedItem(n) as HTMLInputElement).value;
   const ticked = () => [...f0.querySelectorAll<HTMLInputElement>('[name=band]:checked')].map(x => +x.value);
@@ -414,7 +440,7 @@ export async function showCardEditor() {
     const n = own?.recordings.length ?? 0;
     const kept = n ? `<b>Je ${n === 1 ? 'eigen opname blijft' : n + ' eigen opnames blijven'}</b> bij Ik → Mijn opnames, alleen voor jou.` : '';
     if (!await modal({ title: 'Kaart verwijderen?', icon: 'warn', ok: 'Kaart verwijderen',
-      note: `Weg gaat: wat er op je kaart staat (naam, instrumenten, niveau, regio, genres, wanneer je kunt, over jou, de bands en Zo klinkt het). Andere muzikanten vinden je niet meer onder Scene → Muzikanten. Dit kan niet ongedaan. ${kept}
+      note: `Je kaart, je openbare pagina, je uitgaven, je volgers en je berichten met reacties verdwijnen. Andere muzikanten vinden je niet meer onder Scene → Muzikanten. Dit kan niet ongedaan. ${kept}
         <br>Alleen even onzichtbaar? Zet dan <b>Mijn Muzikantkaart laten zien</b> uit: dan blijft alles staan.` })) return;
     const d = await api('DELETE', '/api/me/muzikantkaart');
     toast(d.ok ? (n ? 'Je kaart is weg. Je eigen opnames staan er nog.' : 'Je kaart is weg.') : 'Verwijderen lukte niet.', 4000, d.ok ? 'nod' : 'shake');
@@ -431,7 +457,7 @@ export async function showCardEditor() {
     const s = await api('PUT', '/api/me/muzikantkaart', body);
     toast(s.ok ? (body.on ? 'Je Muzikantkaart staat aan.' : 'Bewaard. Je kaart staat uit.') : 'Bewaren lukte niet.', 3500, s.ok ? 'nod' : 'shake');
     if (s.ok) void refreshMusician(); // the card on makes a musician: the Scene's Pleinen (sceneview.ts)
-    if (s.ok) { cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]) }
+    if (s.ok) { if (body.on) document.getElementById('mkPublishHint')?.remove(); void publishPanel($('mkChannel'), body.on, own?.recordings ?? []); cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]) }
   };
 }
 

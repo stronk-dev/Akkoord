@@ -22,10 +22,10 @@ func (s *server) publicCardRoutes(mux *http.ServeMux, lim *rateLimit) {
 // Deliberately separate from PublicCard, the signed-in directory model.
 // No availability, private bands, samples, reply text or activity counts.
 type musicianPageView struct {
-	Name, Path, Photo, About, Music string
-	Releases                        []pubReleaseView
-	Posts                           []musicianPost
-	Bands                           []musicianLink
+	Name, Path, Photo, About, Music, Region string
+	Releases                                []pubReleaseView
+	Posts                                   []musicianPost
+	Bands                                   []musicianLink
 }
 type musicianPost struct{ Path, Body, Day, Release, Title string }
 type musicianLink struct{ Path, Name string }
@@ -132,7 +132,7 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := "/muzikant/" + slug
-	page := musicianPageView{Name: card.Name, Path: path, Music: strings.Join(append(card.Instruments, card.Genres...), " · "), About: card.About}
+	page := musicianPageView{Name: card.Name, Region: regionName(card.Region), Path: path, Music: strings.Join(append(card.Instruments, card.Genres...), " · "), About: card.About}
 	if p.Photo && card.Photo && s.st.CardPhotoVersion(ctx, owner) != 0 {
 		page.Photo = path + "/photo"
 	}
@@ -145,6 +145,15 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 	}
 	feed := suffix == "/feed.rss"
 	pid := r.PathValue("pid")
+	var postID int64
+	if pid != "" {
+		var err error
+		postID, err = strconv.ParseInt(pid, 10, 64)
+		if err != nil || postID <= 0 {
+			notFoundPage(w)
+			return
+		}
+	}
 	base := s.baseURL(r)
 	doc := podRSS{Version: "2.0", Atom: "http://www.w3.org/2005/Atom", Channel: podChannel{Title: page.Name, Link: base + path, Language: "nl", Description: "Uitgaven en berichten van " + card.Name + " op Akkoord.", Self: rssSelf{Href: base + path + "/feed.rss", Rel: "self", Type: "application/rss+xml"}}}
 	type dated struct {
@@ -182,7 +191,7 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 			page.Releases = append(page.Releases, v)
 		}
 	}
-	for _, post := range s.st.PublicCardPosts(ctx, owner) {
+	for _, post := range s.st.PublicCardPosts(ctx, owner, postID) {
 		key := strconv.FormatInt(post.ID, 10)
 		if pid != "" && pid != key {
 			continue
@@ -225,6 +234,13 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) cardNoticeTarget(ctx context.Context, parts []string) (noticeTarget, bool) {
+	if len(parts) == 2 {
+		owner, card, _, ok := s.publicMusician(ctx, parts[1])
+		if !ok {
+			return noticeTarget{}, false
+		}
+		return noticeTarget{ID: card.ID, Account: owner, Band: card.Name, Path: "/muzikant/" + parts[1], Kind: "musician", Label: card.Name, Snapshot: []store.SnapItem{{ID: card.ID, Who: card.Name, Text: card.Name + " · " + card.About, Reported: true}}}, true
+	}
 	if len(parts) != 4 && !(len(parts) == 5 && parts[2] == "r" && parts[4] == "embed") {
 		return noticeTarget{}, false
 	}
@@ -233,7 +249,7 @@ func (s *server) cardNoticeTarget(ctx context.Context, parts []string) (noticeTa
 	if err != nil || !ok {
 		return noticeTarget{}, false
 	}
-	t := noticeTarget{ID: id, Band: card.Name, Path: "/" + strings.Join(parts[:4], "/")}
+	t := noticeTarget{ID: id, Account: owner, Band: card.Name, Path: "/" + strings.Join(parts[:4], "/")}
 	if parts[2] == "r" {
 		if c, ok := s.musicianRelease(ctx, owner, id); ok {
 			t.Kind, t.Label = "release", c.x.Title+" · "+card.Name
@@ -241,7 +257,7 @@ func (s *server) cardNoticeTarget(ctx context.Context, parts []string) (noticeTa
 			return t, true
 		}
 	} else if parts[2] == "bericht" {
-		for _, p := range s.st.PublicCardPosts(ctx, owner) {
+		for _, p := range s.st.PublicCardPosts(ctx, owner, id) {
 			if p.ID == id && s.publicCardPostOK(ctx, owner, p.Release) {
 				t.Kind, t.Label, t.ID = "post", "Bericht van "+card.Name, s.st.PostRoot(ctx, id)
 				t.Snapshot = []store.SnapItem{{ID: t.ID, Who: card.Name, Text: p.Body, Reported: true}}
@@ -268,12 +284,12 @@ footer{display:flex;flex-wrap:wrap;gap:18px;border-top:1px solid var(--line);pad
 @media(max-width:680px){main{grid-template-columns:1fr}}
 </style></head>
 <body><main><header>{{if .Photo}}<img src="{{.Photo}}" alt="">{{end}}<h1><a href="{{.Path}}">{{.Name}}</a></h1>
-{{if .Music}}<p><b>{{.Music}}</b></p>{{end}}{{if .About}}<p>{{.About}}</p>{{end}}
+{{if .Music}}<p><b>{{.Music}}</b></p>{{end}}{{if .Region}}<p>{{.Region}}</p>{{end}}{{if .About}}<p>{{.About}}</p>{{end}}
 {{range .Bands}}<p><a href="{{.Path}}">{{.Name}}</a></p>{{end}}</header>
 <div>{{if .Releases}}<section><h2>Uitgaven</h2>{{range .Releases}}<article class="track">
 {{if .Cover}}<img class="cov" alt="" src="{{.Cover}}">{{else}}<div class="cov"><span>{{.Initials}}</span></div>{{end}}
 <div><small>{{.Date}}</small><h3><a href="{{.URL}}">{{.Title}}</a></h3></div>{{if .Audio}}<audio controls preload="none" src="{{.Audio}}"></audio>{{end}}</article>{{end}}</section>{{end}}
 {{if .Posts}}<section><h2>Berichten</h2>{{range .Posts}}<article><p>{{.Body}}</p>{{if .Release}}<p><a class="btn pri" href="{{.Release}}">Luister naar {{.Title}}</a></p>{{end}}
 <p><a href="{{.Path}}">{{.Day}}</a> · <a href="/melden?u={{.Path}}" rel="nofollow">Melden</a></p></article>{{end}}</section>{{end}}</div>
-<footer><a href="{{.Path}}/feed.rss">Volgen via RSS</a><a href="/privacy">Privacy</a><a href="/">Inloggen op Akkoord</a></footer>
+<footer><a href="{{.Path}}/feed.rss">Volgen via RSS</a><a href="/melden?u={{.Path}}" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/">Inloggen op Akkoord</a></footer>
 </main></body></html>`))

@@ -26,10 +26,21 @@ func TestMusicianPagePublishing(t *testing.T) {
 	var settings struct {
 		URL string `json:"public_url"`
 	}
-	want(t, f.a.do("PUT", "/api/me/muzikantpagina", on, &settings), 200)
+	want(t, f.a.do("PUT", "/api/me/muzikantkaart/public", on, &settings), 200)
 	if !strings.HasPrefix(settings.URL, "/muzikant/") {
 		t.Fatal(settings)
 	}
+	want(t, f.a.do("POST", "/api/songs", obj{"body": "Title: Ander liedje\n\n[Couplet]\nAm      F       C\n" + lyricLine + "\n"}, nil), 201)
+	for _, key := range []string{"title", "note", "post"} {
+		saved := pub[key]
+		pub[key] = lyricLine
+		var refused obj
+		if code := f.a.do("POST", "/api/me/releases", pub, &refused); code != 400 || refused["lyrics"] != true {
+			t.Fatalf("unprotected %s: %d %#v", key, code, refused)
+		}
+		pub[key] = saved
+	}
+	want(t, f.a.do("POST", "/api/me/posts", obj{"body": lyricLine, "audience": "public"}, nil), 400)
 	pub["own_work"] = false
 	want(t, f.a.do("POST", "/api/me/releases", pub, nil), 400)
 	pub["own_work"] = true
@@ -66,6 +77,14 @@ func TestMusicianPagePublishing(t *testing.T) {
 	want(t, f.other.do("GET", path, nil, &v), 200)
 	if len(v.Posts) != 1 || len(v.Releases) != 1 || v.Posts[0].MayReply || v.Posts[0].Author != "Avondlicht" {
 		t.Fatalf("card %#v", v)
+	}
+	var channel struct {
+		Posts    []postView
+		Releases []releaseView
+	}
+	want(t, f.other.do("GET", path+"/channel", nil, &channel), 200)
+	if len(channel.Posts) != 1 || len(channel.Releases) != 1 {
+		t.Fatal(channel)
 	}
 	pid := itoa(v.Posts[0].ID)
 	replies := "/api/convs/" + pid + "/messages"
@@ -104,6 +123,7 @@ func TestMusicianPagePublishing(t *testing.T) {
 		}
 	}
 	get(settings.URL+"/photo", 404)
+	get("/melden?u="+settings.URL, 200)
 	get(settings.URL+"/bericht/"+itoa(scenePost.ID), 404)
 	get(release.Public+"/audio", 404)
 	urls := regexp.MustCompile(`(?:src|href)="([^"]+/(?:audio|download)\?[^"]+)"`).FindAllStringSubmatch(get(release.Public, 200), -1)
@@ -117,6 +137,7 @@ func TestMusicianPagePublishing(t *testing.T) {
 	if err := f.st.SetMusicianPages(context.Background(), store.Actor{}, false); err != nil {
 		t.Fatal(err)
 	}
+	want(t, f.a.do("PUT", "/api/me/muzikantkaart/public", on, nil), 403)
 	for _, p := range []string{settings.URL, feed, post, release.Public, audio} {
 		get(p, 404)
 	}
@@ -125,9 +146,9 @@ func TestMusicianPagePublishing(t *testing.T) {
 		t.Fatal(err)
 	}
 	get(audio, 200)
-	want(t, f.a.do("PUT", "/api/me/muzikantpagina", obj{"on": false}, nil), 200)
+	want(t, f.a.do("PUT", "/api/me/muzikantkaart/public", obj{"on": false}, nil), 200)
 	get(audio, 404)
-	want(t, f.a.do("PUT", "/api/me/muzikantpagina", on, nil), 200)
+	want(t, f.a.do("PUT", "/api/me/muzikantkaart/public", on, nil), 200)
 	get(audio, 200)
 	// Removing an account removes its channel, but replies elsewhere remain.
 	own := cardUpload(t, f.c, "Nog een lied", fakeMP3(900))
@@ -137,7 +158,7 @@ func TestMusicianPagePublishing(t *testing.T) {
 	var cc struct {
 		URL string `json:"public_url"`
 	}
-	want(t, f.c.do("PUT", "/api/me/muzikantpagina", on, &cc), 200)
+	want(t, f.c.do("PUT", "/api/me/muzikantkaart/public", on, &cc), 200)
 	pub["recording"] = own.ID
 	var single releaseView
 	want(t, f.c.do("POST", "/api/me/releases", pub, &single), 201)
@@ -158,4 +179,45 @@ func TestMusicianPagePublishing(t *testing.T) {
 	want(t, f.a.do("DELETE", "/api/me/muzikantkaart", nil, nil), 204)
 	get(settings.URL, 404)
 	want(t, f.other.do("GET", "/api/posts/"+itoa(scenePost.ID), nil, nil), 404)
+}
+
+func TestCardChannelWithoutBand(t *testing.T) {
+	f := newReleaseFixture(t)
+	endMembership(t, f.st, f.a)
+	endMembership(t, f.st, f.other)
+	type obj = map[string]any
+	want(t, f.a.do("PUT", "/api/me/muzikantkaart", obj{"name": "Maan", "on": true, "instruments": []string{"zang"}}, nil), 200)
+	rec := cardUpload(t, f.a, "Buiten", fakeMP3(750))
+	cardRecReady(t, f.a, rec.ID)
+	var release releaseView
+	want(t, f.a.do("POST", "/api/me/releases", obj{"recording": rec.ID, "own_work": true}, &release), 201)
+	want(t, f.other.do("GET", release.Audio, nil, nil), 200)
+	var post postView
+	want(t, f.a.do("POST", "/api/me/posts", obj{"body": "Eerste lied", "replies": "on"}, &post), 201)
+	var reply store.Message
+	want(t, f.other.do("POST", "/api/convs/"+itoa(post.ID)+"/messages", obj{"text": "Mooi!"}, &reply), 201)
+	var notices []alertNotice
+	want(t, f.a.do("GET", "/api/notices", nil, &notices), 200)
+	found := false
+	for _, n := range notices {
+		if n.Kind == "reply" && n.Page == post.Page {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing reply to %s in %+v", post.Page, notices)
+	}
+	hide := "/api/me/posts/" + itoa(post.ID) + "/replies/" + itoa(reply.ID) + "/hide"
+	want(t, f.other.do("POST", hide, obj{"hide": true}, nil), 404)
+	want(t, f.a.do("POST", hide, obj{"hide": true}, nil), 204)
+	for _, viewer := range []*client{f.a, f.other} {
+		var entries struct{ Log []store.ChannelLogEntry }
+		want(t, viewer.do("GET", "/api/me/posts/log", nil, &entries), 200)
+		if viewer == f.a && (len(entries.Log) != 1 || entries.Log[0].Snapshot != "Mooi!") || viewer == f.other && len(entries.Log) != 0 {
+			t.Fatal(entries)
+		}
+	}
+	want(t, f.other.do("DELETE", "/api/messages/"+itoa(reply.ID), nil, nil), 204)
+	want(t, f.a.do("PUT", "/api/me/releases/"+itoa(release.ID), obj{"state": "withdrawn"}, nil), 204)
+	want(t, f.other.do("GET", release.Audio, nil, nil), 404)
 }

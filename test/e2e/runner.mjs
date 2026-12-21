@@ -120,6 +120,7 @@ const JOBS = {
   // A band's channel (posts.go): band 1 posts and moderates, band 2 replies.
   kanaal:         { est: 25, setup: c => [c.newBand('Kanaalband'), c.direct(1), c.newBand('Buurband')] },
   // A public release, its feed and embed, and Melden without an account (Anna becomes admin by the CLI).
+  muzikantpagina: { est: 28, setup: c => [c.newBand('Lucht'), c.newBand('Polder')] },
   publicrelease:  { est: 45, setup: c => [c.newBand('Openband'), c.bin, c.db] },
   // The gone page and old links without a band (UX §4an): Anna in both bands, Xander only in Wolven.
   gone:           { est: 20, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1)] } },

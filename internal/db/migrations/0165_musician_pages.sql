@@ -20,6 +20,7 @@ END;
 
 -- A new card must never revive the previous channel or its audience.
 CREATE TRIGGER musician_remove_channel BEFORE DELETE ON musician_cards BEGIN
+  DELETE FROM channel_log WHERE workspace_id IS NULL AND actor_account=OLD.account_id;
   DELETE FROM conversations WHERE workspace_id IS NULL AND scope='kanaal' AND owner_account=OLD.account_id;
   DELETE FROM releases WHERE account_id=OLD.account_id;
   DELETE FROM card_follows WHERE card_account_id=OLD.account_id;

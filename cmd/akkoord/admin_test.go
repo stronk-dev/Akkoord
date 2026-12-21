@@ -204,3 +204,27 @@ func TestAdminSetPublicAgenda(t *testing.T) {
 		t.Fatal("public agenda still off")
 	}
 }
+
+func TestAdminSetMusicianPages(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "t.db")
+	conn, err := db.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+	for _, value := range []string{"off", "on"} {
+		if err := admin([]string{"set", "musician_pages", value, "-data", path}); err != nil {
+			t.Fatal(err)
+		}
+		conn, err := db.Open(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := (&store.Store{DB: conn}).MusicianPagesOn(ctx)
+		conn.Close()
+		if got != (value == "on") {
+			t.Fatalf("set %s: got %v", value, got)
+		}
+	}
+}

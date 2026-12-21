@@ -11,10 +11,12 @@ import (
 )
 
 func (s *server) cardPublishRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/muzikanten/{id}/channel", s.auth(s.musicianChannel))
+	mux.Handle("GET /api/me/posts/log", s.auth(s.musicianLog))
 	mux.Handle("GET /api/me/releases", s.auth(s.myCardChannel))
 	mux.Handle("GET /api/me/posts", s.auth(s.myCardChannel))
 	mux.Handle("GET /api/me/numbers", s.auth(s.cardNumbers))
-	mux.Handle("PUT /api/me/muzikantpagina", s.auth(s.putCardPage))
+	mux.Handle("PUT /api/me/muzikantkaart/public", s.auth(s.putCardPage))
 	mux.Handle("POST /api/me/releases", s.auth(s.saveCardRelease))
 	mux.Handle("PUT /api/me/releases/{id}", s.auth(s.saveCardRelease))
 	mux.Handle("PUT /api/me/releases/{id}/cover", s.auth(s.cardReleaseCover))
@@ -22,7 +24,6 @@ func (s *server) cardPublishRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/me/posts/{id}", s.auth(s.saveCardPost))
 	mux.Handle("DELETE /api/me/posts/{id}", s.auth(s.removeCardPost))
 	mux.Handle("POST /api/me/posts/{id}/replies/{msg}/hide", s.auth(s.hideCardReply))
-
 }
 
 func musicianPath(card int64) string { return "/scene/muzikanten/" + strconv.FormatInt(card, 10) }
@@ -69,7 +70,11 @@ func (s *server) putCardPage(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, acct := r.Context(), member(r).Account
 	if p.On {
-		if s.publicOff || !s.st.MusicianPagesOn(ctx) || !s.st.CardChannelVisible(ctx, acct, acct) {
+		if s.publicOff || !s.st.MusicianPagesOn(ctx) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "public pages are off", "refused": "server"})
+			return
+		}
+		if !s.st.CardChannelVisible(ctx, acct, acct) {
 			writeErr(w, 404, "not found")
 			return
 		}
@@ -97,7 +102,42 @@ func (s *server) myCardChannel(w http.ResponseWriter, r *http.Request) {
 	ctx, m := r.Context(), member(r)
 	out := map[string]any{"settings": s.st.CardPage(ctx, m.Account), "pages_on": !s.publicOff && s.st.MusicianPagesOn(ctx), "covers_on": s.st.ReleaseCoversOn(ctx)}
 	s.cardChannel(ctx, m, m.Account, out)
+	if strings.HasSuffix(r.URL.Path, "/posts") {
+		out["posts"] = out["channel_posts"]
+		delete(out, "channel_posts")
+	}
 	writeJSON(w, 200, out)
+}
+
+func (s *server) musicianChannel(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	ctx, m := r.Context(), member(r)
+	c, err := s.st.CardOf(ctx, m.Account, id)
+	if err != nil || !s.st.CardChannelVisible(ctx, m.Account, c.Acct) {
+		writeErr(w, 404, "not found")
+		return
+	}
+	out := map[string]any{"name": c.Name, "own": c.Mine}
+	if !c.Mine {
+		followed, _ := s.st.CardFollows(ctx, m.Account)
+		out["followed"] = followed[c.Acct]
+	}
+	s.cardChannel(ctx, m, c.Acct, out)
+	out["posts"] = out["channel_posts"]
+	delete(out, "channel_posts")
+	writeJSON(w, 200, out)
+}
+
+func (s *server) musicianLog(w http.ResponseWriter, r *http.Request) {
+	entries, err := s.st.CardChannelLog(r.Context(), member(r).Account)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"log": entries})
 }
 
 func (s *server) cardChannel(ctx context.Context, m store.Member, owner int64, out map[string]any) {
@@ -211,6 +251,13 @@ func (s *server) saveCardRelease(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	x, err = s.st.SaveCardRelease(ctx, x)
+	if err == store.ErrConflict && create {
+		max := s.st.CardReleaseMax(ctx)
+		if xs, e := s.st.CardReleases(ctx, m.Account); e == nil && len(xs) >= max {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": "release limit", "max": max})
+			return
+		}
+	}
 	if err != nil {
 		storeErr(w, err)
 		return

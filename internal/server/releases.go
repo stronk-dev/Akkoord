@@ -793,11 +793,15 @@ func init() {
 		if err != nil || !c.visible() {
 			return reportTarget{}, store.ErrNotFound
 		}
-		b, _ := s.st.Band(ctx, c.x.Band)
-		text := "Uitgave: " + c.x.Title + " · " + b.Name + ", " + c.x.Day
+		owner := c.card.Name
+		if c.x.Band != 0 {
+			b, _ := s.st.Band(ctx, c.x.Band)
+			owner = b.Name
+		}
+		text := "Uitgave: " + c.x.Title + " · " + owner + ", " + c.x.Day
 		if c.x.Note != "" {
 			text += " · " + c.x.Note
 		}
-		return reportTarget{Band: c.x.Band, Label: c.x.Title + " · " + b.Name, Snapshot: []store.SnapItem{{ID: id, Who: b.Name, Text: text, Reported: true}}}, nil
+		return reportTarget{Account: c.x.Account, Band: c.x.Band, Label: c.x.Title + " · " + owner, Snapshot: []store.SnapItem{{ID: id, Who: owner, Text: text, Reported: true}}}, nil
 	}
 }

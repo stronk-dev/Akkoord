@@ -5,7 +5,7 @@ import { icon } from './icons.ts';
 import { bytes } from './units.ts';
 import { t } from './i18n.ts';
 
-interface OwnRec { ext: string; id: number; name: string; day: string; size: number; duration: number; audio: string; upload: boolean; state: string; working?: boolean; selected: boolean; shown: boolean; shareable: boolean }
+interface OwnRec { release?: number; ext: string; id: number; name: string; day: string; size: number; duration: number; audio: string; upload: boolean; state: string; working?: boolean; selected: boolean; shown: boolean; shareable: boolean }
 interface OwnItem { id: number; kind: string; name: string; day: string; thumb?: string; display?: string; poster?: string; file: string; play?: string }
 interface Own { recordings: OwnRec[]; media: OwnItem[]; used?: number; quota?: number }
 
@@ -13,7 +13,7 @@ interface Own { recordings: OwnRec[]; media: OwnItem[]; used?: number; quota?: n
 async function uploadOwn(file: File, status: (t: string) => void): Promise<boolean> {
   const c = await api<{ id: number }>('POST', '/api/me/opnames', { name: file.name.replace(/\.[^.]+$/, '').slice(0, 80), size: file.size });
   if (!c.ok) {
-    toast(c.status === 413 ? (c.j?.error === 'quota' ? 'Je ruimte voor eigen opnames is vol. Verwijder eerst een opname.' : 'Dit bestand is te groot voor deze server.')
+    toast(c.j?.error === 'quota' ? 'Je ruimte voor eigen opnames is vol. Verwijder eerst een opname.' : c.status === 413 ? 'Dit bestand is te groot voor deze server.'
       : c.status === 507 ? 'De server heeft nu geen ruimte.' : 'Uploaden lukte niet.', 5000, 'shake');
     return false;
   }
@@ -84,13 +84,14 @@ const download = (x: OwnRec) => endpoint(x) + '/audio?dl=1';
 
 function recordingRow(x: OwnRec) {
   const ready = x.state === 'ready';
-  const status = !ready ? 'Upload onderbroken' : x.shown ? 'Op je Muzikantkaart' : x.selected ? 'Kaart staat uit' : 'Privé';
+  const status = !ready ? 'Upload onderbroken' : x.release ? 'Uitgebracht via je Muzikantkaart' : x.shown ? 'Op je Muzikantkaart' : x.selected ? 'Kaart staat uit' : 'Privé';
   const hint = x.working ? 'Wordt klaargemaakt…' : ready && !x.shareable ? 'Geen luisterversie voor de kaart' : '';
   return `<li class="orec" data-rec="${x.id}" data-upload="${x.upload}">
       <header><b>${esc(x.name || 'Opname')}</b><small>${esc([day(x.day), clock(x.duration), bytes(x.size)].filter(Boolean).join(' · '))}</small>
         <small>${[status, hint].filter(Boolean).join(' · ')}</small></header>
       ${ready ? `<audio controls preload="none" aria-label="${esc(x.name || 'Opname')}" src="${esc(x.audio)}"></audio>` : ''}
       <div class="oacts">
+        ${x.upload && x.shareable ? `<a class="btn sm" href="/ik/muzikantkaart#mkChannel-${x.id}">${icon('send')} ${x.release ? 'Uitgave beheren' : 'Uitbrengen…'}</a>` : ''}
         ${ready ? `<button type="button" class="sm" data-rename="${x.id}">${icon('pencil')} Naam</button>
         <a class="btn sm" href="${esc(download(x))}" download="${esc(x.name + '.' + x.ext)}">${icon('download')} Downloaden</a>` : ''}
         <button type="button" class="sm" data-drop-rec="${x.id}">${icon('x')} Verwijderen</button>
@@ -113,7 +114,7 @@ export async function showOwnRecordings(root: HTMLElement) {
   const picker = !!o.quota;
   root.innerHTML = `<div class="otop"><div>${title}
       <p class="onote">Je eigen opnames blijven hier als je een band verlaat of je kaart verwijdert.
-        ${picker ? `Alleen de opname die je kiest bij <a href="/ik/muzikantkaart">Muzikantkaart → Zo klinkt het</a> is te horen op je kaart.` : ''}</p></div>
+        ${picker ? `Op je <a href="/ik/muzikantkaart">Muzikantkaart</a> kun je een voorbeeld kiezen en eigen uploads uitbrengen.` : ''}</p></div>
       ${o.quota ? `<div><label class="btn sm pri" id="ownAdd">${icon('upload')} Opname toevoegen<input type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" id="ownFile" aria-label="Opname toevoegen"></label>
       <small id="ownUse" role="status">Uploads · ${bytes(o.used ?? 0)} van ${bytes(o.quota)}</small></div>` : ''}</div>
     ${o.recordings.length > 8 ? `<input type="search" id="ownFind" aria-label="Opnames zoeken" placeholder="Zoek op naam of datum">` : ''}
@@ -153,7 +154,7 @@ export async function showOwnRecordings(root: HTMLElement) {
     row.querySelector<HTMLButtonElement>('[data-drop-rec]')!.onclick = async () => {
       const what = [day(x.day), clock(x.duration)].filter(Boolean).join(', ');
       if (!await modal({ title: `${x.name || 'Opname'} verwijderen?`, icon: 'warn', ok: 'Opname verwijderen',
-        note: `De opname${what ? ` (${esc(what)})` : ''} gaat voorgoed weg${x.selected ? ', ook van je Muzikantkaart' : ''}. Dit kan niet ongedaan.${x.state === 'ready' ? ` <a href="${esc(download(x))}" download>Eerst downloaden</a>` : ''}` })) return;
+        note: `De opname${what ? ` (${esc(what)})` : ''} gaat voorgoed weg${x.selected ? ', ook van je Muzikantkaart' : ''}. ${x.release ? 'Ook je uitgave en de aankondiging verdwijnen. ' : ''}Dit kan niet ongedaan.${x.state === 'ready' ? ` <a href="${esc(download(x))}" download>Eerst downloaden</a>` : ''}` })) return;
       const d = await api('DELETE', endpoint(x));
       toast(d.ok ? 'Opname verwijderd.' : 'Verwijderen lukte niet.', 3000, d.ok ? 'nod' : 'shake');
       if (d.ok) void showOwnRecordings(root);
