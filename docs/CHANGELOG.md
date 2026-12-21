@@ -11,6 +11,7 @@ What bands see in the app is not listed here.
 - Migration 0175 stores weekly overview topics and a persistent per-session push pause. The signed-in endpoints `/api/me/notifications` and `/api/me/week` share one account schedule and topic selection. Existing mail subscriptions keep their scope until the person changes the weekly selection.
 - The default privacy statement follows enabled services. Operators can compare their own text against it and check the destination list shared with the connectivity test and hosting guide.
 
+- Machine storage and placement review warn when new originals would be readable on disk, including private audio, photos and video.
 - Samen reports visible line numbers per follower tab for the current cue on Podium and on the song sheet. Only the leader's tab receives them, in memory for the session lease. The live relay validates drawing cues against that tab, lease and cue sequence. Stroke previews use the existing band relay without writes to storage.
 - `GET /api/catchup` includes one listening destination per shared recording and song topics for assigned players. Batch publication notices no longer occupy bell slots or band badges. Existing catch-up receipts and explicit acknowledgements remain per membership.
 - Migration `0168_band_identity` links guide and booking settings independently to the band profile. The public calendar uses the approved gig projection.
