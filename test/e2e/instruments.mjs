@@ -19,7 +19,7 @@ try {
   await call(B, 'PUT', '/api/planner/roles', { roles: ['bas'] });
   await call(L, 'PUT', '/api/planner/roles', { roles: ['saxofoon'] });
   const bram = (await call(B, 'GET', '/api/me')).j.id, anna = (await call(A, 'GET', '/api/me')).j.id;
-  const mk = async t => (await call(A, 'POST', '/api/songs', { body: `Title: ${t}\n\n[Couplet]\nC G Am F\nLa la la la\n` })).j.id;
+  const mk = async t => (await call(A, 'POST', '/api/songs', { body: `Title: ${t}\nKey: C\n\n[Couplet]\nC G Am F\nLa la la la\n` })).j.id;
   const s1 = await mk('Havenlicht'), s2 = await mk('Nachtbus');
   // Song 2: Anna plays the bass, Bram sings (the leader's Bezetting for this song).
   let r = (await call(A, 'GET', '/api/songroles/' + s2)).j;
@@ -44,6 +44,7 @@ try {
     check(await B.until(`return stageQ.textContent.startsWith('2/2')&&[...document.querySelectorAll('#stage .ak-s')].some(e=>e.textContent.includes('Jij: Zang'))`, 6000), `stage ${w}: song 2 says "Jij: Zang" after one page turn`, await stageNow(B));
     st = await stageNow(B);
     check(st.grips === 0, `stage ${w}: singing, no grips on song 2`, st);
+    check(await B.ev(`return !!document.querySelector('#stage .ak-ly')&&!document.querySelector('#stage .ak-c')`), `stage ${w}: voice shows lyrics without chords`);
     if (shotDir) await B.shot(`${shotDir}/instruments-stage-zang-${w}.png`);
     await key(B, 'ArrowLeft');
     check(await B.until(`return stageQ.textContent.startsWith('1/2')&&document.querySelectorAll('#stage .ak-grips svg').length>0`, 6000), `stage ${w}: back to song 1, the bass grips return`, await stageNow(B));
@@ -67,6 +68,26 @@ try {
   await L.go('/liedjes/' + s1);
   check(await L.until(`return sRoles.textContent.includes('Jij: Saxofoon')&&!!document.querySelector('#pages .ak-c')&&!document.querySelector('#pages .ak-grips svg')`, 8000), 'Lies: her sax part, no guitar grips on the sheet');
 
+  const shown = (root, symbols) => `return [...document.querySelectorAll('${root} .ak-c')].map(e=>e.textContent).join(' ').startsWith('${symbols}')`;
+  check(await L.until(shown('#pages', 'A E F#m D')), 'alto reads the written chords on the song page');
+  await L.size(1024, 768);
+  await L.go('/setlijsten/' + set);
+  await L.until(`return !!document.querySelector('[data-a=playall]')`, 8000);
+  await L.ev(`document.querySelector('[data-a=playall]').click()`);
+  check(await L.until(shown('#stage', 'A E F#m D'), 8000), 'alto on a tablet stand reads A for concert C without touching a setting', await stageNow(L));
+  const alto = await stageNow(L);
+  check(alto.sub.includes('Toonsoort A') && alto.sub.includes('klinkt in C') && !alto.grips, 'the head distinguishes written and sounding key', alto);
+  if (shotDir) await L.shot(`${shotDir}/instruments-stage-alto-1024.png`);
+  await key(L, 'Escape');
+  for (const [mode, symbols] of [['roman', 'I V vi IV'], ['nashville', '1 5 6m 4'], ['chords', 'C G Am F']]) {
+    await L.go('/ik/instellingen');
+    await L.until(`return !!document.querySelector('[data-set=sheetReading][data-v=${mode}]')`);
+    await L.ev(`document.querySelector('[data-set=sheetReading][data-v=${mode}]').click()`);
+    check(await L.until(`return (await (await fetch('/api/me/settings')).json()).settings.sheetReading==='${mode}'`), `${mode} saved for this reader`);
+    await L.go('/liedjes/' + s1);
+    check(await L.until(shown('#pages', symbols)), `${mode} reads ${symbols}`);
+  }
+  check((await call(L, 'GET', '/api/songs/' + s1 + '/myview')).j?.semis === 0, 'reading the alto part never transposes playback');
   // 3. Anna gives a song's parts their instrument at the desk (1440).
   await A.size(1440, 900);
   await A.go('/liedjes/' + s1);
