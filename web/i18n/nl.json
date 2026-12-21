@@ -3870,8 +3870,8 @@
   "uiLiedjes.tekstEnAkkoordenHaalJe": "Tekst en akkoorden haal je met het importvenster; je ziet eerst een voorbeeld.",
   "uiLiedjes.tekstOfAkkoordenZoeken": "Tekst of akkoorden zoeken…",
   "uiLiedjes.schemaAfgewezenVoorDeHele": "Schema afgewezen voor de hele band",
-  "uiLiedjes.ditSchemaHeeft": "Dit schema heeft",
-  "uiLiedjes.dezeLoopHeeft": "Deze loop heeft",
+  "uiLiedjes.ditSchemaHeeft": "Dit schema heeft geen bruikbare akkoorden.",
+  "uiLiedjes.dezeLoopHeeft": "Deze loop heeft geen bruikbare akkoorden.",
   "uiLiedjes.bijvoorbeeldAmFCG": "Bijvoorbeeld Am F C G.",
   "uiLiedjes.coupletEnDeRest": "Couplet en de rest",
   "uiLiedjes.typDeAkkoordenDieSteeds": "Typ de akkoorden die steeds terugkomen. Akkoord zet ze over de regels van elke sectie; je ziet eerst waar ze komen.",
@@ -11677,5 +11677,6 @@
   "copy.cash": "{month}: in {in}, uit {out}, saldo {net}",
   "copy.movement": "{month} in {in}, uit {out}",
   "copy.noCash": "nog niets",
-  "copy.monthly": "Per maand: {words}"
+  "copy.monthly": "Per maand: {words}",
+  "uiLiedjes.tuning": "Stemming"
 }
