@@ -626,6 +626,7 @@ func (s *server) cardPage(w http.ResponseWriter, r *http.Request) {
 	if s.media != nil {
 		out["videos"] = s.shownCardVideos(ctx, m.Account, c)
 	}
+	s.cardChannel(ctx, m, c.Acct, out)
 	shown := map[int64]bool{}
 	for _, b := range c.Bands {
 		shown[b.ID] = true

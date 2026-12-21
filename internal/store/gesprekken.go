@@ -132,7 +132,8 @@ func personScope(scope string) bool { return scope == ScopeDirect || scope == Sc
 func (s *Store) isPersonConv(ctx context.Context, id int64) bool {
 	var ok bool
 	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM direct_pairs WHERE conversation_id = ?1)
-		OR EXISTS(SELECT 1 FROM conversations c JOIN pleinen p ON p.space_id = c.space_id WHERE c.id = ?1)`, id).Scan(&ok)
+		OR EXISTS(SELECT 1 FROM conversations WHERE id=?1 AND scope='kanaal' AND workspace_id IS NULL)
+ OR EXISTS(SELECT 1 FROM conversations c JOIN pleinen p ON p.space_id = c.space_id WHERE c.id = ?1)`, id).Scan(&ok)
 	return ok
 }
 

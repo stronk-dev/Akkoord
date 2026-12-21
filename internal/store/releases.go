@@ -26,25 +26,27 @@ const (
 
 // Release is one release as stored.
 type Release struct {
-	ID          int64  `json:"id"`
-	Band        int64  `json:"band"`
-	Recording   int64  `json:"recording"`
-	Title       string `json:"title"`
-	Note        string `json:"note"`
-	Day         string `json:"day"`
-	Cover       string `json:"cover"`
-	Audience    string `json:"audience"`
-	Download    bool   `json:"download"`
-	OwnWork     bool   `json:"own_work"`
-	Replies     string `json:"replies"`
-	TakeRev     int64  `json:"-"`
-	State       string `json:"state"`
-	ModHidden   bool   `json:"-"`
-	CreatedBy   int64  `json:"-"`
-	CreatedAt   int64  `json:"created_at"`
-	UpdatedAt   int64  `json:"updated_at"`
-	WithdrawnAt int64  `json:"withdrawn_at,omitempty"`
-	CoverV      int64  `json:"-"` // the cover image's version (0: none)
+	Account       int64  `json:"-"`
+	CardRecording int64  `json:"-"`
+	ID            int64  `json:"id"`
+	Band          int64  `json:"band"`
+	Recording     int64  `json:"recording"`
+	Title         string `json:"title"`
+	Note          string `json:"note"`
+	Day           string `json:"day"`
+	Cover         string `json:"cover"`
+	Audience      string `json:"audience"`
+	Download      bool   `json:"download"`
+	OwnWork       bool   `json:"own_work"`
+	Replies       string `json:"replies"`
+	TakeRev       int64  `json:"-"`
+	State         string `json:"state"`
+	ModHidden     bool   `json:"-"`
+	CreatedBy     int64  `json:"-"`
+	CreatedAt     int64  `json:"created_at"`
+	UpdatedAt     int64  `json:"updated_at"`
+	WithdrawnAt   int64  `json:"withdrawn_at,omitempty"`
+	CoverV        int64  `json:"-"` // the cover image's version (0: none)
 }
 
 // ValidAudience: the audiences a band release may have.
@@ -96,12 +98,12 @@ func ReleaseVisible(tier string, blocked bool, aud string) bool {
 
 const releaseCols = `x.id, coalesce(x.workspace_id, 0), coalesce(x.recording_id, 0), x.title, x.note, x.day, x.cover, x.audience,
 	x.download, x.own_work, x.replies, x.take_rev, x.state, x.mod_hidden OR EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id),
-	coalesce(x.created_by, 0), x.created_at, x.updated_at, coalesce(x.withdrawn_at, 0), coalesce((SELECT c.updated_at FROM release_covers c WHERE c.release_id = x.id), 0)`
+	coalesce(x.created_by, 0), x.created_at, x.updated_at, coalesce(x.withdrawn_at, 0), coalesce((SELECT c.updated_at FROM release_covers c WHERE c.release_id = x.id), 0), coalesce(x.account_id,0), coalesce(x.card_recording_id,0)`
 
 func scanRelease(row interface{ Scan(...any) error }) (Release, error) {
 	var x Release
 	err := row.Scan(&x.ID, &x.Band, &x.Recording, &x.Title, &x.Note, &x.Day, &x.Cover, &x.Audience, &x.Download, &x.OwnWork, &x.Replies,
-		&x.TakeRev, &x.State, &x.ModHidden, &x.CreatedBy, &x.CreatedAt, &x.UpdatedAt, &x.WithdrawnAt, &x.CoverV)
+		&x.TakeRev, &x.State, &x.ModHidden, &x.CreatedBy, &x.CreatedAt, &x.UpdatedAt, &x.WithdrawnAt, &x.CoverV, &x.Account, &x.CardRecording)
 	if errors.Is(err, sql.ErrNoRows) {
 		return x, ErrNotFound
 	}
@@ -110,7 +112,7 @@ func scanRelease(row interface{ Scan(...any) error }) (Release, error) {
 
 // ReleaseByID returns one release (any state).
 func (s *Store) ReleaseByID(ctx context.Context, id int64) (Release, error) {
-	return scanRelease(s.DB.QueryRowContext(ctx, `SELECT `+releaseCols+` FROM releases x WHERE x.id = ? AND x.workspace_id IS NOT NULL`, id))
+	return scanRelease(s.DB.QueryRowContext(ctx, `SELECT `+releaseCols+` FROM releases x WHERE x.id = ?`, id))
 }
 
 // BandReleases lists a band's releases, newest day first. live: only live
@@ -363,4 +365,3 @@ func (s *Store) ReleaseExport(ctx context.Context, ws int64) ([]map[string]any, 
 	}
 	return out, nil
 }
-

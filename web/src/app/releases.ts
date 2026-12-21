@@ -22,6 +22,7 @@ import { publicPageOn } from './bandpage.ts';
 import { lastWeeks, playsLine, summary, type BandNumbers } from './cijfers.ts';
 
 export interface Release {
+  card?: number;
   id: number; band: number; band_name: string; title: string; note?: string; day: string;
   cover: 'none' | 'logo' | 'image'; cover_url?: string; audio?: string; download?: string; duration?: number;
   audience: 'aanhang' | 'scene' | 'public'; updated?: boolean; page: string; mine?: boolean;
@@ -72,20 +73,22 @@ const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map(w
 
 /** The cover: the picture, or the band's initials. */
 export function coverHtml(r: Release, size = 56) {
+  css();
   return r.cover_url ? `<img class="relcov" src="${esc(bp(r.cover_url))}" alt="" width="${size}" height="${size}" style="--s:${size}px" decoding="async">`
     : `<span class="relcov" style="--s:${size}px" aria-hidden="true">${esc(initials(r.band_name))}</span>`;
 }
 
 /** Uitbrengen… (or Bewerken when rel is given). Resolves the saved release, or null.
  *  covers: this server lets covers go beyond the aanhang; publicPage: the band's public page slug ("" = off). */
-export function releaseDialog(take: TakeRef, rel?: Release, covers = true, publicPage = ''): Promise<Release | null> {
+export function releaseDialog(take: TakeRef, rel?: Release, covers = true, publicPage = '', person = false): Promise<Release | null> {
   css();
+  const endpoint = person ? '/api/me/releases' : '/api/band/releases';
   const back = document.activeElement as HTMLElement | null;
   const own = rel ? !!rel.own_work : !!take.own_work;
   return new Promise(resolve => {
     const d = document.createElement('dialog');
     d.className = 'dlg'; d.id = 'relDlg'; d.setAttribute('aria-labelledby', 'relDlgT');
-    const aud = rel?.chosen ?? 'aanhang', cover = rel?.cover ?? 'none';
+    const aud = rel?.chosen ?? (person ? 'scene' : 'aanhang'), cover = rel?.cover ?? 'none';
     d.innerHTML = `<form method="dialog" novalidate><h2 id="relDlgT">${icon('send')}<span>${rel ? 'Uitgave bewerken' : `${esc(take.name)} uitbrengen`}</span></h2>
       <p class="small">Een uitgave krijgt een eigen pagina met hoes, titel en toelichting. Nooit songtekst, akkoorden, de setlijst, andere takes of namen van leden.</p>
       <label class="dlgf"><span>Titel</span><input name="title" maxlength="80" value="${esc(rel?.title ?? take.name)}" required></label>
@@ -93,23 +96,23 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true, publi
         <span class="small">Geen songtekst: een regel uit het liedje kan hier niet in.</span></label>
       <label class="dlgf"><span>Datum</span><input name="day" type="date" value="${esc(rel?.day ?? take.day)}"></label>
       <fieldset><legend>Hoes</legend>
-        <label class="check"><input type="radio" name="cover" value="none"${cover === 'none' ? ' checked' : ''}> Initialen van de band</label>
-        <label class="check"><input type="radio" name="cover" value="logo"${cover === 'logo' ? ' checked' : ''}> Logo van de band</label>
+        <label class="check"><input type="radio" name="cover" value="none"${cover === 'none' ? ' checked' : ''}> ${person ? "Mijn initialen" : "Initialen van de band"}</label>
+        ${person ? '' : `<label class="check"><input type="radio" name="cover" value="logo"${cover === 'logo' ? ' checked' : ''}> Logo van de band</label>`}
         <label class="check"><input type="radio" name="cover" value="image"${cover === 'image' ? ' checked' : ''}> Eigen afbeelding</label>
         <span class="relpick"><button type="button" class="sm" data-rel="pick">${icon('upload')} Afbeelding kiezen…</button> <span class="small mut" id="relFileName">${cover === 'image' ? 'De huidige hoes blijft tot je een andere kiest.' : ''}</span><input type="file" name="file" accept="image/png,image/jpeg,image/webp" hidden></span>
       </fieldset>
       <fieldset><legend>Wie hoort hem</legend>
-        <label class="check"><input type="radio" name="aud" value="aanhang"${aud === 'aanhang' ? ' checked' : ''}> <span>${AUD.aanhang}<span class="small">Jullie band en wie jullie als aanhang volgt.</span></span></label>
+        ${person ? '' : `<label class="check"><input type="radio" name="aud" value="aanhang"${aud === 'aanhang' ? ' checked' : ''}> <span>${AUD.aanhang}<span class="small">Jullie band en wie jullie als aanhang volgt.</span></span></label>`}
         <label class="check"><input type="radio" name="aud" value="scene"${aud === 'scene' ? ' checked' : ''}> <span>${AUD.scene}<span class="small">Iedereen met een account op deze server, ook andere bands.</span></span></label>
-        <label class="check"><input type="radio" name="aud" value="public"${aud === 'public' ? ' checked' : ''}> <span>${AUD.public}<span class="small" id="relPublicNote">${publicPage
+        <label class="check"><input type="radio" name="aud" value="public"${aud === 'public' ? ' checked' : ''}> <span>${AUD.public}<span class="small" id="relPublicNote">${person ? (publicPage ? "Op je openbare muzikantpagina en in je RSS-feed. Alleen voor eigen werk." : "Zet eerst je openbare pagina aan op je Muzikantkaart.") : publicPage
           ? `Op jullie openbare bandpagina, in een RSS-feed voor podcast-apps en als speler om op een andere site in te sluiten. Alleen eigen werk. Niemand ziet tellers.`
           : `Alleen eigen werk. Op jullie openbare bandpagina, in een RSS-feed en als speler om in te sluiten.`}</span></span></label>
         <p class="relwarn" id="relPublicWarn" role="status" hidden>${icon('lock')} <span>Jullie openbare bandpagina staat uit. Zolang die uit staat, zien alleen ingelogde mensen deze uitgave.</span>
-          ${may('beheer') ? `<button type="button" class="sm" data-rel="pubon">${icon('globe')} Openbare bandpagina aanzetten</button>` : ''}</p>
+          ${!person && may('beheer') ? `<button type="button" class="sm" data-rel="pubon">${icon('globe')} Openbare bandpagina aanzetten</button>` : ''}</p>
       </fieldset>
-      <label class="check"><input type="checkbox" name="own"${own ? ' checked' : ''}> <span>Eigen werk: de band maakte dit zelf<span class="small" id="relCoverNote"></span></span></label>
+      <label class="check"><input type="checkbox" name="own"${own ? ' checked' : ''}> <span>${person ? 'Ik heb de muziek en opname zelf gemaakt' : 'Eigen werk: de band maakte dit zelf'}<span class="small" id="relCoverNote"></span></span></label>
       <label class="check"><input type="checkbox" name="down"${rel?.allow_download ? ' checked' : ''}> <span>Downloaden toestaan<span class="small">Alleen voor eigen werk. Standaard uit.</span></span></label>
-      ${rel ? '' : `<label class="check"><input type="checkbox" name="announce" checked> <span>Aankondigen op het kanaal<span class="small">Een bericht van de band met een link naar de uitgave, voor hetzelfde publiek. Reageren kan, tenzij jullie dat uitzetten.</span></span></label>`}
+      ${rel ? '' : `<label class="check"><input type="checkbox" name="announce" checked> <span>Aankondigen op het kanaal<span class="small">${person ? 'Je volgers krijgen één melding. Je kunt reacties aanzetten bij het bericht.' : 'Een bericht van de band met een link naar de uitgave, voor hetzelfde publiek. Reageren kan, tenzij jullie dat uitzetten.'}</span></span></label>`}
       <div class="dlga"><button type="button" data-rel="no">Annuleren</button><button class="pri" id="relSave">${rel ? 'Bewaren' : 'Uitbrengen'}</button></div></form>`;
     document.body.append(d);
     const f = d.querySelector('form')!;
@@ -120,12 +123,14 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true, publi
       down.disabled = !isOwn; if (!isOwn) down.checked = false;
       const sceneRadio = f.querySelector<HTMLInputElement>('[name=aud][value=scene]')!;
       const publicRadio = f.querySelector<HTMLInputElement>('[name=aud][value=public]')!;
-      publicRadio.disabled = !isOwn;
+      publicRadio.disabled = !isOwn || (person && !publicPage);
       if (publicRadio.disabled && publicRadio.checked) sceneRadio.checked = true;
       sceneRadio.disabled = !isOwn && !covers;
-      if (sceneRadio.disabled && sceneRadio.checked) f.querySelector<HTMLInputElement>('[name=aud][value=aanhang]')!.checked = true;
+      if (person) ($('relSave') as HTMLButtonElement).disabled = sceneRadio.disabled;
+      if (!person && sceneRadio.disabled && sceneRadio.checked) f.querySelector<HTMLInputElement>('[name=aud][value=aanhang]')!.checked = true;
       $('relPublicWarn').hidden = !!publicPage || !publicRadio.checked;
-      $('relCoverNote').textContent = isOwn ? 'Muziek en opname van jullie zelf.'
+      $('relCoverNote').textContent = person ? isOwn ? 'Je kunt downloaden toestaan en je opname openbaar maken.' : covers ? 'Een cover is alleen voor wie is ingelogd. Downloaden staat uit.' : 'Je kunt alleen eigen werk uitbrengen.'
+        : isOwn ? 'Muziek en opname van jullie zelf.'
         : covers ? 'Een cover kan naar de aanhang of naar iedereen die is ingelogd, nooit openbaar en nooit om te downloaden (zie de huisregels).'
         : 'Een cover blijft op deze server bij jullie aanhang (de beheerder koos dat).';
     };
@@ -166,19 +171,19 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true, publi
       if (!rel) body.recording = take.id;
       if (!rel && el('announce').checked) body.post = '';
       save.disabled = true;
-      const r = await api<Release & { lyrics?: boolean; covers?: boolean; own_work?: boolean; release?: number }>(rel ? 'PUT' : 'POST', rel ? `/api/band/releases/${rel.id}` : '/api/band/releases', body);
+      const r = await api<Release & { lyrics?: boolean; covers?: boolean; own_work?: boolean; release?: number; max?: number }>(rel ? 'PUT' : 'POST', rel ? `${endpoint}/${rel.id}` : endpoint, body);
       save.disabled = false;
       if (!r.ok) {
         const j = r.j;
         if (j?.lyrics) { toast('Geen songtekst in de toelichting: daar staat een regel uit het liedje in.', 7000, 'shake'); el<HTMLTextAreaElement>('note').focus(); return }
-        toast(j?.covers ? 'Op deze server blijft een cover bij jullie aanhang.' : j?.own_work ? 'Downloaden kan alleen bij eigen werk.'
+        toast(person && j?.max ? `Je kunt maximaal ${j.max} uitgaven tegelijk tonen. Trek eerst een uitgave in.` : person && r.status === 409 ? 'Deze opname is al uitgebracht.' : j?.covers ? 'Op deze server blijft een cover bij jullie aanhang.' : j?.own_work ? 'Downloaden kan alleen bij eigen werk.'
           : r.status === 409 && j?.release ? 'Deze take is al uitgebracht. Bewerk die uitgave onder Band, Profiel.'
           : r.status === 403 ? 'Alleen leden brengen iets uit.' : 'Dat lukte niet.', 6000, 'shake');
         return;
       }
       let saved = r.j;
       if (coverPick === 'image' && file) {
-        const up = await uploadPicture(file, `/api/band/releases/${saved.id}/cover`);
+        const up = await uploadPicture(file, `${endpoint}/${saved.id}/cover`);
         if (up) { const again = await api<Release>('GET', `/api/releases/${saved.id}`, undefined, true); if (again.ok) saved = { ...saved, ...again.j } }
       }
       toast(rel ? 'Uitgave bewaard.' : `Uitgebracht voor ${AUD[saved.audience].toLowerCase()}.`, 4000, 'nod');
@@ -190,12 +195,12 @@ export function releaseDialog(take: TakeRef, rel?: Release, covers = true, publi
 }
 
 /** The release page: /scene/bands/{band}/r/{id}. */
-export async function showRelease(main: HTMLElement, band: number, id: number) {
+export async function showRelease(main: HTMLElement, band: number, id: number, card = 0) {
   css();
   const r = await api<Release>('GET', `/api/releases/${id}`);
-  const backTo = `/scene/bands/${band}`;
-  if (!r.ok || r.j.band !== band) {
-    main.innerHTML = `<header><a class="sm btn tkback" href="${backTo}" aria-label="Terug naar de band">${icon('back')}</a><h2>Uitgave</h2></header>
+  const backTo = card ? `/scene/muzikanten/${card}` : `/scene/bands/${band}`;
+  if (!r.ok || r.j.band !== band || (r.j.card ?? 0) !== card) {
+    main.innerHTML = `<header><a class="sm btn tkback" href="${backTo}" aria-label="Terug">${icon('back')}</a><h2>Uitgave</h2></header>
       <p class="tkpanel" id="relGone">Deze uitgave bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
     document.title = 'Uitgave · Akkoord';
     return;
@@ -211,10 +216,10 @@ export async function showRelease(main: HTMLElement, band: number, id: number) {
         ${x.audio ? previewHtml(bp(x.audio), x.title, x.band_name, x.duration ?? 0, true) : ''}
         ${x.note ? `<p class="relnote" id="relNote">${esc(x.note)}</p>` : ''}
         ${x.public_url ? `<p class="small" id="relPublic">${icon('globe')} Openbaar: <a href="${esc(x.public_url)}" target="_blank" rel="noopener">${esc(location.origin + x.public_url)}</a></p>` : ''}
-        ${x.public_url && x.mine ? `<label class="dlgf" id="relEmbed"><span class="small">Insluiten op jullie eigen site</span><textarea readonly rows="3" class="small">${esc(embedCode(x))}</textarea></label>` : ''}
+        ${x.public_url && x.mine ? `<label class="dlgf" id="relEmbed"><span class="small">Insluiten op ${card ? 'je' : 'jullie'} eigen site</span><textarea readonly rows="3" class="small">${esc(embedCode(x))}</textarea></label>` : ''}
         <p class="row">${x.download ? `<a class="btn sm" href="${esc(bp(x.download))}" download>${icon('download')} Downloaden</a>` : ''}
-          ${x.followed !== undefined ? followButton('band', x.band, x.followed, x.band_name) : ''}
-          ${x.mine ? `<a class="btn sm" href="/band/bandpagina#uitgaven">${icon('pencil')} Bewerken of intrekken</a>` : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</p>
+          ${x.followed !== undefined ? followButton(card ? 'card' : 'band', card || x.band, x.followed, x.band_name) : ''}
+          ${x.mine ? `<a class="btn sm" href="${card ? '/ik/muzikantkaart#mkChannel' : '/band/bandpagina#uitgaven'}">${icon('pencil')} Bewerken of intrekken</a>` : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</p>
       </div>
     </div>`;
 }

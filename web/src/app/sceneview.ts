@@ -40,7 +40,7 @@ import { settingsReady } from './prefs.ts';
 import { showPleinen, showPlein, showTopic, markPleinTab, loadPleinen } from './pleinen.ts';
 
 type Tab = 'voorjou' | 'agenda' | 'pleinen' | 'prikbord' | 'gids';
-type Route = { kind: 'voorjou' } | { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | { kind: 'pleinen' } | { kind: 'plein'; id: number } | { kind: 'topic'; id: number } | PrikRoute | { kind: 'muzikanten' } | { kind: 'muzikant'; id: number } | DirRoute | { kind: 'release'; band: number; id: number } | { kind: 'post'; band: number; id: number };
+type Route = { kind: 'voorjou' } | { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | { kind: 'pleinen' } | { kind: 'plein'; id: number } | { kind: 'topic'; id: number } | PrikRoute | { kind: 'muzikanten' } | { kind: 'muzikant'; id: number } | DirRoute | { kind: 'release'; band: number; id: number; card?: number } | { kind: 'post'; band: number; id: number; card?: number };
 
 const TABS: [Tab, string, string, string][] = [
   ['voorjou', '/scene', 'user', 'Voor jou'],
@@ -75,6 +75,7 @@ function parse(p: string): Route {
   if ((m = /^\/scene\/plein\/(\d+)\/?$/.exec(p))) return { kind: 'plein', id: +m[1] };
   if (/^\/scene\/muzikanten\/?$/.test(p)) return { kind: 'muzikanten' };
   if ((m = /^\/scene\/muzikanten\/(\d+)\/?$/.exec(p))) return { kind: 'muzikant', id: +m[1] };
+  if ((m = /^\/scene\/muzikanten\/(\d+)\/(r|bericht)\/(\d+)\/?$/.exec(p))) return { kind: m[2] === 'r' ? 'release' : 'post', card: +m[1], band: 0, id: +m[3] };
   if (/^\/scene\/bands\/?$/.test(p)) return { kind: 'bands' };
   if ((m = /^\/scene\/bands\/(\d+)\/?$/.exec(p))) return { kind: 'band', id: +m[1] };
   if ((m = /^\/scene\/bands\/(\d+)\/r\/(\d+)\/?$/.exec(p))) return { kind: 'release', band: +m[1], id: +m[2] };
@@ -170,7 +171,7 @@ export async function showSceneView() {
   fitTabs(bar);
   v.querySelector('#scGuide')?.remove();
   if (tab === 'gids' && allowed('bands')) {
-    const bands = r.kind !== 'muzikanten' && r.kind !== 'muzikant';
+    const bands = r.kind !== 'muzikanten' && r.kind !== 'muzikant' && !('card' in r && r.card);
     bar.insertAdjacentHTML('afterend', `<nav class="tabs" aria-label="Gids" id="scGuide"><a class="${bands ? '' : 'on'}" ${bands ? '' : 'aria-current="page"'} data-tab="muzikanten" href="/scene/muzikanten">Muzikanten</a><a class="${bands ? 'on' : ''}" ${bands ? 'aria-current="page"' : ''} data-tab="bands" href="/scene/bands">Bands</a></nav>`);
   }
   // A fresh pane per page: no handlers of the previous page linger.
@@ -192,8 +193,8 @@ export async function showSceneView() {
     case 'muzikanten': return showMusicians(main);
     case 'muzikant': return showMusician(main, r.id);
     case 'bands': case 'band': return showDirectory(main, r);
-    case 'release': return showRelease(main, r.band, r.id);
-    case 'post': return showPost(main, r.band, r.id);
+    case 'release': return showRelease(main, r.band, r.id, r.card);
+    case 'post': return showPost(main, r.band, r.id, r.card);
   }
 }
 

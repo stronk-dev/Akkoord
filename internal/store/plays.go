@@ -43,8 +43,16 @@ type WeekPlays struct {
 // BandPlays: the weeks with plays of every release of band ws, oldest week
 // first, by release id.
 func (s *Store) BandPlays(ctx context.Context, ws int64) (map[int64][]WeekPlays, error) {
+	return s.releasePlays(ctx, ws, 0)
+}
+
+func (s *Store) CardPlays(ctx context.Context, acct int64) (map[int64][]WeekPlays, error) {
+	return s.releasePlays(ctx, 0, acct)
+}
+
+func (s *Store) releasePlays(ctx context.Context, ws, acct int64) (map[int64][]WeekPlays, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT p.release_id, p.week, p.plays FROM release_plays p
-		JOIN releases x ON x.id = p.release_id WHERE x.workspace_id = ? ORDER BY p.release_id, p.week`, ws)
+		JOIN releases x ON x.id = p.release_id WHERE x.workspace_id = ? OR x.account_id=? ORDER BY p.release_id, p.week`, ws, acct)
 	if err != nil {
 		return nil, err
 	}

@@ -85,6 +85,7 @@ func channelTooMany(w http.ResponseWriter) {
 
 // postView is a post as one viewer sees it.
 type postView struct {
+	Card     int64       `json:"card,omitempty"`
 	ID       int64       `json:"id"`
 	Band     int64       `json:"band"`
 	BandName string      `json:"band_name"`
@@ -141,12 +142,26 @@ func (s *server) postOut(ctx context.Context, m store.Member, c store.Conv, root
 	if root.AsBand {
 		v.Author = bandName
 	}
-	if c.PostAudience == store.AudPublic {
+	if c.Band() != 0 && c.PostAudience == store.AudPublic {
 		v.Public = s.publicPostPath(ctx, c.Band(), c.ID)
 	}
 	if c.Release != 0 {
 		if x, err := s.st.ReleaseByID(ctx, c.Release); err == nil {
 			v.Release = &postRelRef{ID: x.ID, Title: x.Title, Page: "/scene/bands/" + strconv.FormatInt(x.Band, 10) + "/r/" + strconv.FormatInt(x.ID, 10)}
+		}
+	}
+	if c.Band() == 0 {
+		owner := s.st.CardPostOwner(ctx, c.ID)
+		card, _ := s.st.Card(ctx, owner)
+		v.Lid, v.Card, v.BandName, v.Author = owner == m.Account, card.ID, card.Name, card.Name
+		v.Page = musicianPath(card.ID) + "/bericht/" + strconv.FormatInt(c.ID, 10)
+		if v.Release != nil {
+			v.Release.Page = musicianPath(card.ID) + "/r/" + strconv.FormatInt(v.Release.ID, 10)
+		}
+		if v.Audience == store.AudPublic && !v.Hidden {
+			if path := s.cardPublicPath(ctx, owner); path != "" && s.publicCardPostOK(ctx, owner, c.Release) {
+				v.Public = path + "/bericht/" + strconv.FormatInt(c.ID, 10)
+			}
 		}
 	}
 	return v
@@ -180,7 +195,7 @@ func (s *server) lidPost(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	if !ok {
 		return 0, false
 	}
-	if s.st.PostWorkspace(r.Context(), id) != member(r).Workspace.ID {
+	if member(r).Workspace.ID == 0 || s.st.PostWorkspace(r.Context(), id) != member(r).Workspace.ID {
 		writeErr(w, http.StatusNotFound, "not found")
 		return 0, false
 	}
@@ -359,7 +374,7 @@ func (s *server) getPost(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		v := replyView{ID: msg.ID, Member: msg.Author, Author: postLabel(msg), Body: msg.Body, At: msg.CreatedAt, Edited: msg.EditedAt,
-			Mine: msg.Author == m.ID, Hidden: msg.Hidden && !msg.Moderated, Reason: msg.HiddenReason, Moderate: msg.Moderated, Blocked: msg.Blocked}
+			Mine: msg.Mine, Hidden: msg.Hidden && !msg.Moderated, Reason: msg.HiddenReason, Moderate: msg.Moderated, Blocked: msg.Blocked}
 		if v.Mine {
 			v.Member = 0
 		}
@@ -461,7 +476,11 @@ func (s *server) postReply(w http.ResponseWriter, r *http.Request, c store.Conv,
 // postChanged: the band's open channel pages and the writer's refetch.
 func (s *server) postChanged(r *http.Request, ws, conv int64) {
 	ev := liveEvent{Type: "changed", Topic: "talk", Path: "/api/posts/" + strconv.FormatInt(conv, 10), Client: clientID(r)}
-	s.hub.publish(ws, ev)
+	if ws != 0 {
+		s.hub.publish(ws, ev)
+	} else if owner := s.st.CardPostOwner(r.Context(), conv); owner != 0 {
+		s.hub.publishAccount(owner, ev)
+	}
 	if a := member(r).Account; a != 0 {
 		s.hub.publishAccount(a, ev)
 	}

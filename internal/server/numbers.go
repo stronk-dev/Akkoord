@@ -49,6 +49,14 @@ func (s *server) bandNumbers(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	plays, err := s.st.BandPlays(ctx, m.Workspace.ID)
+	writeNumbers(w, plays, err, s.st.FollowerTotal(ctx, m.Workspace.ID))
+}
+func (s *server) cardNumbers(w http.ResponseWriter, r *http.Request) {
+	ctx, acct := r.Context(), member(r).Account
+	plays, err := s.st.CardPlays(ctx, acct)
+	writeNumbers(w, plays, err, len(s.st.Followers(ctx, store.FollowOwner{Card: acct})))
+}
+func writeNumbers(w http.ResponseWriter, plays map[int64][]store.WeekPlays, err error, followers int) {
 	if err != nil {
 		serverErr(w, err)
 		return
@@ -57,7 +65,7 @@ func (s *server) bandNumbers(w http.ResponseWriter, r *http.Request) {
 		Followers int              `json:"followers"`
 		Week      string           `json:"week"`
 		Releases  []releaseNumbers `json:"releases"`
-	}{Followers: s.st.FollowerTotal(ctx, m.Workspace.ID), Week: store.ISOWeek(time.Now()), Releases: []releaseNumbers{}}
+	}{Followers: followers, Week: store.ISOWeek(time.Now()), Releases: []releaseNumbers{}}
 	for id, weeks := range plays {
 		n := releaseNumbers{ID: id, Weeks: weeks}
 		for _, w := range weeks {
@@ -135,12 +143,19 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 // servePlay serves release c's audio and counts the play when it is one.
 // acct: the signed-in listener's account (0 on the public route).
 func (s *server) servePlay(w http.ResponseWriter, r *http.Request, c releaseCtx, acct int64) {
-	if !startOfFile(r) || store.Full(c.tier) || notListener.MatchString(r.UserAgent()) {
+	serve := func(w http.ResponseWriter) {
+		if c.x.Account != 0 {
+			s.serveCardRec(w, r, personalSample{CardRecording: c.take}, false)
+			return
+		}
 		s.serveTakeFile(w, r, c.rec)
+	}
+	if !startOfFile(r) || store.Full(c.tier) || notListener.MatchString(r.UserAgent()) {
+		serve(w)
 		return
 	}
 	sw := &statusWriter{ResponseWriter: w}
-	s.serveTakeFile(sw, r, c.rec)
+	serve(sw)
 	if sw.code != http.StatusOK && sw.code != http.StatusPartialContent {
 		return
 	}

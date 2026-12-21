@@ -22,6 +22,7 @@ import { bandReleases } from './releases.ts';
 import { reportButton, reportContext, blockPerson } from './report.ts';
 
 export interface Post {
+  card?: number;
   id: number; band: number; band_name: string; message: number; author: string; as_band?: boolean; body: string; hidden?: boolean;
   at: number; edited_at?: number; audience: 'aanhang' | 'scene' | 'public'; replies: 'on' | 'aanhang' | 'off'; may_reply: boolean; lid?: boolean;
   release?: { id: number; title: string; page: string }; page: string;
@@ -112,7 +113,8 @@ function composerHtml(pubPage: string) {
     <p class="small" id="knPublicNote" data-on="${pubPage ? '1' : ''}" hidden>${icon(pubPage ? 'globe' : 'lock')} ${pubPage ? PUBLIC_ON : PUBLIC_OFF}</p></form>`;
 }
 
-function postItem(p: Post) {
+export function postItem(p: Post) {
+  css();
   return `<li data-post="${p.id}"><span class="knmeta small"><b>${esc(p.author)}</b> · ${esc(when(p.at))}${p.audience === 'aanhang' ? ` · ${icon('eye')} ${AUD.aanhang}` : ''}${p.replies === 'off' ? ' · Reacties uit' : ''}</span>
     ${p.hidden ? '<p class="knbody small"><i>Verborgen door beheer</i></p>' : `<p class="knbody">${esc(clip(p.body, 280))}</p>`}
     <span class="knmeta small">${p.release ? `<a href="${esc(p.release.page)}">${icon('send')} ${esc(p.release.title)}</a>` : ''}${p.public ? `<a href="${esc(p.public)}" class="knpublic" target="_blank" rel="noopener">${icon('globe')} Openbaar</a>` : ''}<a href="${esc(p.page)}" class="knopen">${icon('reply')} ${p.may_reply ? 'Lezen en reageren' : 'Lezen'}</a></span></li>`;
@@ -140,10 +142,14 @@ function wireComposer(el: HTMLElement, band: number) {
     toast(r.j.public ? 'Geplaatst, ook op jullie openbare bandpagina.' : 'Geplaatst.', 3000, 'nod');
     bandChannel(el, band);
   };
-  const log = el.querySelector<HTMLDetailsElement>('#knLog');
+  channelLog(el, '/api/band/posts/log');
+}
+
+export function channelLog(el: HTMLElement, path: string) {
+  const log = el.querySelector<HTMLDetailsElement>('.knlog');
   log?.addEventListener('toggle', async () => {
     if (!log.open) return;
-    const r = await api<{ log: { at: number; actor: string; action: string; reason?: string; snapshot?: string }[] }>('GET', '/api/band/posts/log', undefined, true);
+    const r = await api<{ log: { at: number; actor: string; action: string; reason?: string; snapshot?: string }[] }>('GET', path, undefined, true);
     const box = log.querySelector('div')!;
     if (!r.ok) { box.textContent = 'Het logboek is er alleen voor leden.'; return }
     const what: Record<string, string> = { verborgen: 'verborg een reactie', teruggezet: 'zette een reactie terug', verwijderd: 'verwijderde een bericht',
@@ -155,13 +161,13 @@ function wireComposer(el: HTMLElement, band: number) {
 // ---------- the post page ----------
 
 /** A post with its replies: /scene/bands/{band}/bericht/{id}. */
-export async function showPost(main: HTMLElement, band: number, id: number) {
+export async function showPost(main: HTMLElement, band: number, id: number, card = 0) {
   css();
-  const backTo = `/scene/bands/${band}`;
+  const backTo = card ? `/scene/muzikanten/${card}` : `/scene/bands/${band}`;
   const r = await api<{ post: Post; replies: Reply[] }>('GET', `/api/posts/${id}`, undefined, true);
-  if (!r.ok || r.j.post.band !== band) {
+  if (!r.ok || r.j.post.band !== band || (r.j.post.card ?? 0) !== card) {
     document.title = 'Bericht · Akkoord';
-    main.innerHTML = `<header><a class="sm btn tkback" href="${backTo}" aria-label="Terug naar de band">${icon('back')}</a><h2>Bericht</h2></header>
+    main.innerHTML = `<header><a class="sm btn tkback" href="${backTo}" aria-label="Terug">${icon('back')}</a><h2>Bericht</h2></header>
       <p class="tkpanel" id="knGone">Dit bericht bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
     return;
   }
@@ -169,14 +175,14 @@ export async function showPost(main: HTMLElement, band: number, id: number) {
   document.title = `${p.band_name} · Kanaal · Akkoord`;
   const earlier = replies.filter(x => !x.hidden && !x.moderated && !x.blocked).map(x => ({ id: x.id, who: x.author, text: x.body }));
   replies.forEach((x, i) => reportContext('message', x.id, { label: x.author, earlier: earlier.filter(e => replies.findIndex(y => y.id === e.id) < i) }));
-  const closed = p.replies === 'off' ? 'De band heeft reacties op dit bericht uitgezet.' : 'Reageren kan hier alleen voor de band en haar aanhang.';
+  const closed = card ? 'Reacties staan uit voor dit bericht.' : p.replies === 'off' ? 'De band heeft reacties op dit bericht uitgezet.' : 'Reageren kan hier alleen voor de band en haar aanhang.';
   main.innerHTML = `<header><a class="sm btn tkback" href="${backTo}" aria-label="Terug naar ${esc(p.band_name)}">${icon('back')}</a><h2>${esc(p.band_name)}</h2></header>
     <div class="tkpanel knpost" id="knPost" data-post="${p.id}">
       <p class="knmeta small"><b id="knAuthor">${esc(p.author)}</b> · ${esc(when(p.at))}${p.edited_at ? ' · bewerkt' : ''} · ${icon('eye')} ${esc(AUD[p.audience] ?? p.audience)}</p>
       ${p.hidden ? '<p class="knbody small"><i>Verborgen door beheer</i></p>' : `<p class="knbody" id="knBody">${esc(p.body)}</p>`}
       ${p.release ? `<p class="small"><a href="${esc(p.release.page)}" id="knRelease">${icon('send')} ${esc(p.release.title)}</a></p>` : ''}
       ${p.public ? `<p class="small"><a href="${esc(p.public)}" id="knPublic" target="_blank" rel="noopener">${icon('globe')} Openbare pagina van dit bericht</a> · zonder reacties, voor iedereen</p>` : ''}
-      <div class="knacts">${p.lid ? `<span class="small">Reacties</span><span class="knseg" role="group" aria-label="Wie mag reageren" id="knReplies">${REPLIES.map(([k, l, tip]) => `<button type="button" data-replies="${k}" aria-pressed="${p.replies === k}" data-tip="${esc(tip)}">${l}</button>`).join('')}</span>
+      <div class="knacts">${p.lid ? `<span class="small">Reacties</span><span class="knseg" role="group" aria-label="Wie mag reageren" id="knReplies">${REPLIES.filter(([k]) => !card || k !== "aanhang").map(([k, l, tip]) => `<button type="button" data-replies="${k}" aria-pressed="${p.replies === k}" data-tip="${esc(card && k === "off" ? "Alleen jij kunt reageren" : tip)}">${l}</button>`).join('')}</span>
         <button type="button" class="sm" data-a="edit">${icon('pencil')} Bewerken</button><button type="button" class="sm" data-a="delete">${icon('x')} Verwijderen</button>`
         : reportButton('message', p.message).replace('class="ctxi"', 'class="sm"')}</div>
       <h3>Reacties</h3>
@@ -189,11 +195,12 @@ export async function showPost(main: HTMLElement, band: number, id: number) {
 }
 
 function replyItem(x: Reply, p: Post) {
+  const hidden = p.card ? 'Reactie verborgen' : 'Verborgen door de band';
   const body = x.moderated ? '<i>Verborgen door beheer</i>'
     : x.blocked ? '<i>Van iemand die je blokkeerde</i>'
-    : x.hidden && !x.body ? '<i>Verborgen door de band</i>'
+    : x.hidden && !x.body ? `<i>${hidden}</i>`
     : esc(x.body);
-  const note = x.hidden && x.body ? `<span class="small" data-hidden-note>Verborgen door de band${x.reason ? `: ${esc(x.reason)}` : ''}. Alleen jij ziet dit nog.</span>` : '';
+  const note = x.hidden && x.body ? `<span class="small" data-hidden-note>${hidden}${x.reason ? `: ${esc(x.reason)}` : ''}. Alleen jij ziet dit nog.</span>` : '';
   const acts: string[] = [];
   if (x.mine) acts.push(`<button type="button" class="sm" data-a="rdel">${icon('x')} Verwijderen</button>`);
   if (p.lid && !x.mine && !x.moderated) acts.push(x.hidden ? `<button type="button" class="sm" data-a="unhide">Terugzetten</button>` : `<button type="button" class="sm" data-a="hide">${icon('eye')} Verbergen</button>`);
@@ -204,7 +211,8 @@ function replyItem(x: Reply, p: Post) {
 }
 
 function wirePost(main: HTMLElement, p: Post, band: number) {
-  const reload = () => showPost(main, band, p.id);
+  const endpoint = p.card ? '/api/me/posts' : '/api/band/posts';
+  const reload = () => showPost(main, band, p.id, p.card);
   const form = main.querySelector<HTMLFormElement>('#knReplyForm');
   if (form) form.onsubmit = async e => {
     e.preventDefault();
@@ -225,7 +233,7 @@ function wirePost(main: HTMLElement, p: Post, band: number) {
     const t = e.target as HTMLElement;
     const seg = t.closest<HTMLButtonElement>('[data-replies]');
     if (seg) {
-      const r = await api('PUT', `/api/band/posts/${p.id}`, { replies: seg.dataset.replies });
+      const r = await api('PUT', `${endpoint}/${p.id}`, { replies: seg.dataset.replies });
       if (!r.ok) { toast('Dat lukte niet.', 4000, 'shake'); return }
       toast(seg.dataset.replies === 'off' ? 'Reacties staan uit.' : seg.dataset.replies === 'aanhang' ? 'Alleen de band en de aanhang reageren nog.' : 'Iedereen die het ziet kan reageren.', 3500, 'nod');
       reload();
@@ -244,7 +252,7 @@ function wirePost(main: HTMLElement, p: Post, band: number) {
         b.replaceWith(save);
         ta.focus();
         save.onclick = async () => {
-          const r = await api<{ lyrics?: boolean; message?: string }>('PUT', `/api/band/posts/${p.id}`, { body: ta.value }, true);
+          const r = await api<{ lyrics?: boolean; message?: string }>('PUT', `${endpoint}/${p.id}`, { body: ta.value }, true);
           if (!r.ok) { toast(r.j?.lyrics ? 'Geen songtekst in een bericht.' : r.j?.message ?? 'Bewaren lukte niet.', 5000, 'shake'); return }
           reload();
         };
@@ -252,16 +260,16 @@ function wirePost(main: HTMLElement, p: Post, band: number) {
       }
       case 'delete':
         arm(b, 'Echt verwijderen?', async () => {
-          const r = await api('DELETE', `/api/band/posts/${p.id}`);
+          const r = await api('DELETE', `${endpoint}/${p.id}`);
           if (!r.ok) { toast('Verwijderen lukte niet.', 4000, 'shake'); return }
           toast('Het bericht en de reacties zijn weg.', 4000);
-          history.pushState(null, '', `/scene/bands/${band}`); dispatchEvent(new PopStateEvent('popstate'));
+          history.pushState(null, '', p.card ? `/scene/muzikanten/${p.card}` : `/scene/bands/${band}`); dispatchEvent(new PopStateEvent('popstate'));
         });
         return;
       case 'hide': case 'unhide': {
-        const r = await api('POST', `/api/posts/${p.id}/replies/${rid}/hide`, { hide: b.dataset.a === 'hide' });
+        const r = await api('POST', `${p.card ? endpoint : "/api/posts"}/${p.id}/replies/${rid}/hide`, { hide: b.dataset.a === 'hide' });
         if (!r.ok) { toast('Dat lukte niet.', 4000, 'shake'); return }
-        toast(b.dataset.a === 'hide' ? 'Verborgen. De schrijver ziet dat de band het verborg.' : 'Teruggezet.', 4000, 'nod');
+        toast(b.dataset.a === 'hide' ? 'Reactie verborgen.' : 'Teruggezet.', 4000, 'nod');
         reload();
         return;
       }

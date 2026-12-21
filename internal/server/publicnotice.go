@@ -134,7 +134,7 @@ func (s *server) checkFormToken(tok string) string {
 // noticeTarget is what a notice is about, resolved from a public path.
 type noticeTarget struct {
 	Kind, Path, Label, Band string
-	ID, WS                  int64
+	ID, WS, Account         int64
 	Snapshot                []store.SnapItem
 }
 
@@ -146,6 +146,9 @@ func (s *server) resolveNoticePath(ctx context.Context, u string) (noticeTarget,
 		u = pu.Path
 	}
 	parts := strings.Split(strings.Trim(u, "/"), "/")
+	if len(parts) >= 2 && parts[0] == "muzikant" {
+		return s.cardNoticeTarget(ctx, parts)
+	}
 	if s.publicOff || len(parts) < 2 || parts[0] != "p" || !validSlug(parts[1]) {
 		return noticeTarget{}, false
 	}
@@ -354,10 +357,10 @@ func (s *server) postNotice(w http.ResponseWriter, r *http.Request) {
 		role := map[string]string{"rechthebbende": "de rechthebbende", "namens": "namens de rechthebbende"}[v.Role]
 		note = "Werk: " + work + " (melder is " + role + ")\n\n" + explanation
 	}
-	kind := map[string]string{"release": "release", "page": "band", "lesbrief": "lesbrief", "post": "message"}[t.Kind]
+	kind := map[string]string{"release": "release", "page": "band", "musician": "card", "lesbrief": "lesbrief", "post": "message"}[t.Kind]
 	n, err := s.st.AddPublicNotice(ctx, store.PublicNotice{TargetKind: t.Kind, TargetID: t.ID, Category: cat, Explanation: explanation,
 		Work: work, Role: v.Role, Name: v.Name, Contact: v.Contact},
-		store.Report{Kind: kind, Target: t.ID, TargetWS: t.WS, TargetLabel: t.Label, Reporter: "Melding zonder account", Note: note, Snapshot: t.Snapshot})
+		store.Report{Kind: kind, Target: t.ID, TargetAccount: t.Account, TargetWS: t.WS, TargetLabel: t.Label, Reporter: "Melding zonder account", Note: note, Snapshot: t.Snapshot})
 	if err != nil {
 		serverErr(w, err)
 		return

@@ -291,6 +291,16 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_musician_pages.sql") {
+		// A musician owns a channel post without needing a band or a space.
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"public_notices", `'lesbrief', 'post')`, `'lesbrief', 'post', 'musician')`},
+			{"channel_log", `workspace_id    INTEGER NOT NULL REFERENCES workspaces(id)`, `workspace_id    INTEGER REFERENCES workspaces(id)`},
+			{"conversations", `(scope = 'space') = (workspace_id IS NULL)`, `(scope = 'space' OR (scope='kanaal' AND kind='post' AND owner_account IS NOT NULL AND workspace_id IS NULL)) = (workspace_id IS NULL)`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_person_messages.sql") {
 		// Messages without a band (route C, step 3): dropping a NOT NULL is
 		// the same kind of in-place edit as widening a CHECK.
