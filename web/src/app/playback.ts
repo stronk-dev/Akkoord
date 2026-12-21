@@ -14,3 +14,12 @@ export function claimPlayback(owner: PlaybackOwner, release: () => void): () => 
   if (previous && previous.owner !== owner) previous.release();
   return () => { if (current === lease) current = null };
 }
+
+/** Pause only the local transport the listener was asked about. An open
+ * confirmation cannot stop a later song, another video or another account. */
+export function capturePlayback(){
+  const lease=current;
+  if(!lease)return;
+  return {owner:lease.owner, current:()=>current===lease,
+    stop:()=>{if(current===lease)lease.release()}};
+}

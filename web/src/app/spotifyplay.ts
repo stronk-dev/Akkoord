@@ -104,3 +104,9 @@ export class Interp {
     this.pos = pos; this.playing = playing; this.at = this.clock();
   }
 }
+
+/** Only compare the transient name the existing Connect response supplies.
+ * A matching name cannot prove which physical speaker is audible. */
+export function lostOutput(track:string, device:string, poll:{active:boolean;track?:string;device?:string}){
+  return !poll.active || !!poll.track && poll.track!==track || !!device && device!==poll.device;
+}

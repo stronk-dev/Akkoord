@@ -14,7 +14,7 @@ import { previewNote, thisBrowser } from './embedhint.ts';
 import { youtubeVol } from '../music/volume.ts';
 import { manage, mediaNode, listenCtx, listenResume, busIn, tagGain, onListen, listenVol, listenMuted } from './listen.ts';
 import { api, bp, esc } from './core.ts';
-import { Interp, reasonOf, sdkReason, viaLine, type Reason } from './spotifyplay.ts';
+import { Interp, lostOutput, reasonOf, sdkReason, viaLine, type Reason } from './spotifyplay.ts';
 
 export interface Source {
   kind: 'audio' | 'manual' | 'youtube' | 'spotify';
@@ -26,6 +26,8 @@ export interface Source {
   playing(): boolean;
   play(): void;
   pause(): void;
+  /** A local listener can wait for an external pause before joining. */
+  pauseForJoin?(): Promise<boolean>;
   seek(t: number): void;
   destroy(): void;
   /** Local pitch-preserving playbackRate or an iframe rate suggestion. */
@@ -463,6 +465,12 @@ export async function spotifySdkSource(track: string, label: string, box: HTMLEl
       else Promise.resolve(player.resume()).catch(() => {});
     },
     pause() { clock.set(clock.time(), false); Promise.resolve(player.pause()).catch(() => {}) },
+    async pauseForJoin(){
+      try{await player.pause()}catch{return false}
+      if(!alive)return false;
+      clock.set(clock.time(),false,0);
+      return true;
+    },
     seek(t) {
       const s = Math.max(0, t);
       clock.set(s, clock.playing);
@@ -479,17 +487,26 @@ export async function spotifySdkSource(track: string, label: string, box: HTMLEl
  * between. No active device: the member is told and can open Spotify, then
  * press play again. Nothing is asked before the first play.
  */
-export function spotifyConnectSource(track: string, label: string, box: HTMLElement, problem: (p: EmbedProblem & { open?: string }) => void, stop: SpotifyStop): Source {
+export function spotifyConnectSource(track: string, label: string, box: HTMLElement, problem: (p: EmbedProblem & { open?: string }) => void, stop: SpotifyStop, leading:()=>boolean): Source {
   const clock = new Interp(() => performance.now());
   let started = false, alive = true, timer = 0, dur: number | null = null, device = '';
   const show = () => { box.innerHTML = `<span class="small sp-via" data-sp-via="connect">${esc(viaLine('connect', device))}</span>` };
   show();
+  let generation=0;
   const poll = async () => {
     clearTimeout(timer);
     if (!alive) return;
+    const request=++generation;
     const sent = performance.now();
     const r = await api<{ active: boolean; playing?: boolean; position_ms?: number; duration_ms?: number; track?: string; device?: string }>('GET', bp('/api/spotify/player'), undefined, true);
-    if (!alive) return;
+    if (!alive || request!==generation) return;
+    // The device can change outside this page. Never send a compensating
+    // pause or a resume to an unexpected output on behalf of the band.
+    if(leading() && (!r.ok || lostOutput(track,device,r.j))){
+      clock.set(clock.time(),false,0);
+      stop(r.ok?'device':reasonOf(r.j,r.status));
+      return;
+    }
     if (r.ok) {
       const j = r.j;
       if (!j.active || (j.track && j.track !== track)) clock.poll(clock.time(), false, sent); // stopped, or something else plays there now
@@ -524,7 +541,17 @@ export function spotifyConnectSource(track: string, label: string, box: HTMLElem
       started = true;
       timer = window.setTimeout(poll, 600);
     },
+    async pauseForJoin(){
+      ++generation;
+      clearTimeout(timer);
+      const r=await playerCall('pause',{});
+      if(!alive)return false;
+      if(!r.ok){void poll();return false}
+      clock.set(clock.time(),false,0);
+      return true;
+    },
     async pause() {
+      ++generation;
       clock.set(clock.time(), false); clearTimeout(timer);
       const r = await playerCall('pause', {});
       if (alive && !failed(r)) void poll();

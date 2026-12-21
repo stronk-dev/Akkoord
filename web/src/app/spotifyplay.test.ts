@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, next, reasonOf, sdkReason, previewOffer, viaLine, fallbackNote, Interp, type PlayCtx } from './spotifyplay.ts';
+import { plan, next, lostOutput, reasonOf, sdkReason, previewOffer, viaLine, fallbackNote, Interp, type PlayCtx } from './spotifyplay.ts';
 
 const ON: PlayCtx = { linked: true, granted: true, on: true, pref: 'auto', mobile: false, track: true };
 
@@ -69,4 +69,13 @@ test('Interp: runs on between polls, a seek holds against an older answer', () =
   assert.equal(c.time(), 62);
   c.poll(62, false, 2600); now = 4000;
   assert.equal(c.time(), 62);
+});
+
+test('Connect first reports the chosen speaker and then loses it or changes track',()=>{
+  const playing={active:true,track:'one',device:'Speaker'};
+  assert.equal(lostOutput('one','',playing),false);
+  assert.equal(lostOutput('one','Speaker',playing),false);
+  assert.equal(lostOutput('one','Speaker',{active:false}),true);
+  assert.equal(lostOutput('one','Speaker',{...playing,device:'Headphones'}),true);
+  assert.equal(lostOutput('one','Speaker',{...playing,track:'two'}),true);
 });
