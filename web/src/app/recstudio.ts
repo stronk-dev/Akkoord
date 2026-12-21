@@ -424,7 +424,7 @@ function segHtml(): string {
   };
   const marks = c?.marks ?? [];
   return `<section class="re-card re-seg">
-    <h3><span class="re-kind ${s.kind}" style="--c:${segColor(s)}">${s.kind === 'song' ? 'Liedje' : 'Pauze'}</span> ${i + 1} van ${ss.length}${s.skip ? ' <span class="rbadge">Overgeslagen</span>' : ''}</h3>
+    <h3><span class="re-kind" data-kind="${s.kind}" style="--c:${segColor(s)}">${s.kind === 'song' ? 'Liedje' : 'Pauze'}</span> ${i + 1} van ${ss.length}${s.skip ? ' <span class="rbadge">Overgeslagen</span>' : ''}</h3>
     ${c ? titleField(c) : ''}
     ${c && pubChip(c) ? `<p class="re-f re-pubrow small">Voor de band ${pubChip(c)}</p>` : ''}
     <label class="re-f" data-tip="Koppelen aan liedje: welk liedje van de band dit is${s.kind === 'pause' ? ' (de pauze wordt dan dat liedje)' : ''}">Liedje <select id="reSong"><option value="0">${s.kind === 'song' ? 'Geen liedje' : 'Kies om er een liedje van te maken'}</option>${host.songs().map(x => `<option value="${x.id}"${c?.song === x.id ? ' selected' : ''}>${esc(x.title || 'Naamloos')}</option>`).join('')}</select></label>
@@ -1293,7 +1293,7 @@ body.has-recedit{overflow:hidden}body.has-recedit #recMini{display:none}
 .re-card h3{margin:0;font-size:14px;display:inline-flex;align-items:center;gap:6px}
 .re-card summary{cursor:pointer;display:flex;align-items:center;gap:8px;list-style:none}.re-card summary::-webkit-details-marker{display:none}
 .re-card[open]>summary{margin-bottom:4px}.re-card>summary h3{flex:1}
-.re-kind{display:inline-block;border-radius:20px;padding:0 8px;font-size:12px;color:#fff;background:var(--c)}.re-kind.pause{color:var(--ink);background:color-mix(in srgb,var(--c) 30%,var(--card))}
+.re-kind{display:inline-block;border-radius:20px;padding:0 8px;font-size:12px;color:#fff;background:var(--c)}.re-kind[data-kind=pause]{color:var(--ink);background:color-mix(in srgb,var(--c) 30%,var(--card))}
 .re-f{display:grid;gap:3px;font-size:13px;color:var(--mut)}.re-f input:not([type=checkbox]):not([type=range]),.re-f select{min-width:0;max-width:100%;min-height:32px;color:var(--ink)}
 label.chk.re-f{display:flex;color:var(--ink)}
 .re-songh{margin:2px 0 0;font-size:15px;overflow-wrap:anywhere}.re-songh .small{display:block;color:var(--mut)}

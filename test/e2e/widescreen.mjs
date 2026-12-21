@@ -4,6 +4,7 @@
 // SHOT_DIR.
 // usage: node test/e2e/widescreen.mjs <baseURL> <invite> <database>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
+import { checkScrollbars } from './wide-scrollbars.mjs';
 import { indexes } from './wide-indexes.mjs';
 const [BASE, INV, DB] = process.argv.slice(2);
 
@@ -85,5 +86,6 @@ try {
     if (process.env.E2E_SHOTS || process.env.SHOT_DIR) await A.shot(`${process.env.E2E_SHOTS || process.env.SHOT_DIR}/wide-set-${w}.png`);
   }
   await indexes(A, DB, SIZES);
+  await checkScrollbars(A, DB, {set:sl.id, song:ids[1], channel, post});
 } catch (e) { finish(e) }
 finish();
