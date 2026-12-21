@@ -1998,7 +1998,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 #songButtons #sTalk .tkl{display:inline}
 #songButtons #sTalk[hidden],.prev .pinfo:has(#pPart[hidden]){display:none}
 #songButtons .compactLabel{display:none}
-#songButtons #sLinks [data-play]{display:flex;min-height:36px;width:100%;align-items:center;margin:0;gap:4px;background:var(--card);border:1px solid var(--line);color:inherit}
+#songButtons :where(#sLinks) [data-play]{display:flex;min-height:36px;width:100%;align-items:center;margin:0;gap:4px;background:var(--card);border:1px solid var(--line);color:inherit}
 #sTranspose,#sRoles{border-radius:999px}
 #sTranspose{align-items:center;gap:0;border:1px solid var(--line);background:var(--card)}
 #sFacts #sTranspose button{border:0;background:transparent;padding-inline:4px;border-radius:999px}
