@@ -110,6 +110,7 @@ type LibRow struct {
 
 // LibBatch is one member's publication inside a night: who and their line.
 type LibBatch struct {
+	Processed  bool   `json:"processed,omitempty"`
 	ID         int64  `json:"id"`
 	UploadedBy string `json:"uploaded_by"`
 	Text       string `json:"text,omitempty"`
@@ -325,7 +326,7 @@ func (s *Store) Library(ctx context.Context, ws, viewer int64, q LibQuery) (LibP
 		// never sent), then the sources, unless another column sorts.
 		up := q.Sort == "day" && asc
 		gorder = `g.garch, g.gk = '` + LooseKey + `', g.gday ` + dir(up) + `, g.gpart ` + dir(up) + `, g.gk`
-		within = `r.kind != 'session', CASE WHEN r.kind = 'session' THEN '' ELSE r.day END DESC, r.source_rev = 0, coalesce(r.batch_id, 0), coalesce((SELECT CAST(j.key AS INTEGER) FROM recordings sr, json_each(sr.chapters_json) j WHERE sr.id = r.source_id AND json_extract(j.value, '$.id') = r.source_chapter), 1e9), r.id`
+		within = `r.kind != 'session', CASE WHEN r.kind = 'session' THEN '' ELSE r.day END DESC, r.source_rev = 0, coalesce(r.batch_id, 0), coalesce((SELECT CAST(j.key AS INTEGER) FROM recordings sr, json_each(sr.chapters_json) j WHERE sr.id = r.source_id AND json_extract(j.value, '$.id') = r.source_chapter), r.batch_position, 1e9), r.id`
 		if q.Sort != "day" {
 			within = key + `, r.id`
 		}
@@ -491,8 +492,8 @@ func (s *Store) libGroups(ctx context.Context, ws, viewer int64, with string, ar
 			}
 			for _, id := range batches[k] {
 				b := LibBatch{ID: id}
-				s.DB.QueryRowContext(ctx, `SELECT coalesce(m.display_name, ''), b.text FROM publish_batches b LEFT JOIN members m ON m.id = b.uploader_id
-					WHERE b.id = ? AND b.workspace_id = ?`, id, ws).Scan(&b.UploadedBy, &b.Text)
+				s.DB.QueryRowContext(ctx, `SELECT coalesce(m.display_name, ''), b.text, coalesce(b.processed_at IS NOT NULL AND b.uploader_id=?3,0) FROM publish_batches b LEFT JOIN members m ON m.id = b.uploader_id
+					WHERE b.id = ? AND b.workspace_id = ?`, id, ws, viewer).Scan(&b.UploadedBy, &b.Text, &b.Processed)
 				g.Batches = append(g.Batches, b)
 				if g.Text == "" {
 					g.Text = b.Text

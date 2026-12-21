@@ -1,6 +1,6 @@
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
 import { showGone, goneLine, isGone } from './gone.ts';
-import { appointment, sessionGroups, type SessionGroups, mountSession, resolveNight, sectionOf, type Appointment } from './sessionpage.ts';
+import { processSource, appointment, sessionGroups, type SessionGroups, mountSession, resolveNight, sectionOf, type Appointment } from './sessionpage.ts';
 import { parseNight } from './mediapure.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { loadNights } from './media.ts';
@@ -112,7 +112,7 @@ export interface Rec {
   probed?: boolean; proxy?: string; peak_rate?: number; meta?: { format?: string; codec?: string; rate?: number; channels?: number; bitrate?: number }; jobs?: Job[];
   // Takes and keepers: a take is a published chapter of another recording (which it never names);
   // published/disk come with one opened recording: its chapters' takes and what deleting it frees.
-  sample?: boolean; take?: boolean; kept?: boolean; archived?: boolean; published?: ChapterPub[]; disk?: number;
+  sample?: boolean; take?: boolean; kept?: boolean; archived?: boolean; published?: ChapterPub[]; disk?: number; has_takes?: boolean; processed?: boolean;
   // for the editor's links: the visible takes of a source, a take's source (its uploader only)
   editions?: { id: number; name: string }[]; source?: { id: number; name: string } | null;
   gain?: number; norm?: boolean; peak_ref?: number | null; // levels (the editor's Niveau)
@@ -612,14 +612,33 @@ async function publishedDone(src: number, msg = 'Gepubliceerd: elk nummer staat 
 async function deleteRec(c: Rec) {
   const r = await api('DELETE', `/api/recordings/${c.id}`,undefined,false,captureToken(c.id));
   if (!r.ok && r.status !== 404) { toast('Verwijderen lukte niet.'); return }
+  await forgetSource(c);
+  await openRec(null); toast('Opname verwijderd.');
+}
+
+async function forgetSource(c: Rec) {
   const u = ups.get(c.id); if (u) { u.failed = true; URL.revokeObjectURL(u.url); ups.delete(c.id) }
   analyses.delete(c.id);
   await recorderForget(c.id);
   setPend(pend().filter(p => p.id !== c.id));
-  list = list.filter(x => x.id !== c.id); dirty = false;
+  list = list.filter(x => x.id !== c.id);
+  if (cur?.id === c.id) dirty = false;
   if (P.playing()?.id === c.id) P.closePlayer();
-  libChanged();
-  await openRec(null); toast('Opname verwijderd.');
+  pubCache.clear(); libChanged();
+}
+
+async function processRecording(c: Rec) {
+  if (!isMine(c) || publishing.has(c.id) || !await flushRecording()) return;
+  const who = owner(), request = nightRequest;
+  const current = () => who === owner() && request === nightRequest && cur?.id === c.id && active() && !dirty && !saving;
+  if (!current()) return;
+  const take = await processSource(c.id, current, fmtBytes);
+  if (!take || who !== owner()) return;
+  await forgetSource(c);
+  if (!current()) return;
+  nightCur = null;
+  await openRec(take);
+  toast('Sessie verwerkt. De bron is verwijderd en de takes blijven bewaard.', 6000, 'nod');
 }
 
 // ---------- upload ----------
@@ -1218,8 +1237,9 @@ function playerHtml(r: Rec) {
     if (r.visibility === 'band' && r.state === 'published') more.push('<button class="sm" data-a="unpublish">Terug naar concept</button>');
     if (r.visibility === 'band' && isMine(r)) more.push('<button class="sm" data-a="unshare" data-tip="Alleen jij (en wie meekijkt) ziet hem dan weer; de band niet meer">Terug naar eigen ronde</button>');
   }
-  if (!loose && pub.length && (r.visibility === 'band' || isMine(r))) more.push(`<button class="sm" data-a="srcdel" data-tip="De gepubliceerde nummers hebben hun eigen bestand en blijven gewoon te beluisteren">${icon('x')} Bron verwijderen${r.disk ? ` (${fmtBytes(r.disk)} vrij)` : ''}</button>`);
-  else if (r.visibility === 'band' || isMine(r)) more.push('<button class="sm" data-a="del">Verwijderen</button>');
+  if (!loose && !r.take && (r.has_takes || pub.length)) {
+    if (isMine(r)) more.push(`<button class="sm" data-a="srcdel" data-tip="Bekijk wat je bewaart en wat je definitief wist"${publishing.has(r.id) ? ' disabled' : ''}>${icon('check')} Sessie verwerken…</button>`);
+  } else if (r.visibility === 'band' || isMine(r)) more.push('<button class="sm" data-a="del">Verwijderen</button>');
   const helps = isMine(r) || r.helpers.includes(app.me?.id ?? 0);
   // A loose recording (a home take, a track of a song): the take's listening page, plus publishing it and what it is.
   const looseActs = `${practice}${r.visibility === 'private' && isMine(r) ? `<button class="pri" data-a="lshare" data-tip="Iedereen in de band hoort hem dan${otherArtists(r.kind) ? ' (alleen binnen de band: een nummer van een andere artiest gaat nooit verder)' : ''}">${icon('users')} Publiceren voor de band</button>` : ''}
@@ -1259,6 +1279,7 @@ function playerHtml(r: Rec) {
       ${refHtml(r)}
       ${r.take ? `<div id="rRating">${ratingLine(judged(r.id))}</div>` : ''}
       ${r.take && r.source ? `<p class="small rsrc">Editie van <a href="/opnames/${r.source.id}">${esc(r.source.name)}</a> (je eigen bron; alleen jij ziet deze link)</p>` : ''}
+      ${r.processed ? '<p class="small rsrc">Sessie verwerkt. De bron is verwijderd. Je kunt deze take niet meer opnieuw knippen.</p>' : ''}
       ${src ? roundHtml(r) : ''}
       ${loose ? '' : src ? summaryHtml(r) : publishedHtml(r)}
       <div class="row rbar">
@@ -1537,7 +1558,7 @@ async function playIds(ids: number[], start: number, at = 0) {
 }
 const canPublishSel = (r: Rec) => isMine(r) && !r.take && r.state !== 'uploading';
 const changedPubs = (r: Rec) => (r.published ?? []).filter(p => p.state === 'changed' && !r.chapters.find(c => c.id === p.chapter)?.omit).length;
-/** What was published from this recording, and freeing its space ("Bron verwijderen"). */
+/** Published takes stay playable after the uploader processes the source. */
 function publishedHtml(r: Rec) {
   const pubs = (r.published ?? []).filter(p => p.state !== 'withdrawn');
   if (!pubs.length) return '';
@@ -2311,7 +2332,7 @@ async function action(b: HTMLElement, a: string, i: number) {
     case 'norm': P.setNorm(b.dataset.v === '1'); drawMain(); break;
     case 'unpublish': c.state = 'draft'; queueSave(); drawMain(); break;
     case 'del': arm(b, c.state === 'uploading' ? 'Echt weggooien?' : c.published?.length ? 'Bron wissen? De gepubliceerde nummers blijven.' : 'Echt verwijderen?', () => withRecorderLock(c.id, () => deleteRec(c))); break;
-    case 'srcdel': arm(b, `Bron definitief wissen${c.disk ? ` (${fmtBytes(c.disk)})` : ''}? De gepubliceerde nummers blijven.`, () => deleteRec(c)); break;
+    case 'srcdel': await withRecorderLock(c.id, () => processRecording(c)); break;
     case 'edpub': await publishSelection(c); break;
     case 'pubupd': await publishSelection(c, false); break;
     case 'ladder': await chooseStep(c, b.dataset.step as Step); break;

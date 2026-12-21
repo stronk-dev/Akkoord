@@ -381,6 +381,13 @@ export const JOURNEYS = c => {
       home: 'Opnames → Hele opnames → Opdelen (also Agenda → Geweest → the evening → Opdelen)', act: true,
       steps: [nav('opnames')], goal: `.view.active [data-wedit="${c.wholeNew}"]` }),
     // J69: weeks later, fix a cut in a session from two months ago: the month in Opnames' search finds that evening.
+    J('lid-process-session', 'lid', 'monthly', 'desk', 'Check whether I can remove the whole recording and keep its takes', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, act: true,
+      home: 'Opnames → Hele opnames → opname → Meer → Sessie verwerken',
+      steps: [nav('opnames'), type('#rlQ', c.oldMonth, { enter: true }), tap(`[data-wopen="${c.wholeOld}"]`),
+        tap('#rMain [data-a=more]', { vp: 1440 }), tap('#rMain [data-a=srcdel]', { vp: 1440 }),
+        objMore, sheetItem('^Sessie verwerken', { vp: 390 })],
+      goal: 'dialog.dlg[open] button[value=""]' }),
     J('lid-find-old-session', 'lid', 'monthly', 'desk', 'Find a session from two months ago to fix a cut (J69)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
       home: 'Opnames → search the month ("okt") → Hele opnames → Bewerken', act: true,
       steps: [nav('opnames'), type('#rlQ', c.oldMonth, { enter: true })], goal: `.view.active [data-wedit="${c.wholeOld}"]` }),

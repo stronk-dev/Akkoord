@@ -170,7 +170,7 @@ func TestJudgePrivacyAndPublication(t *testing.T) {
 	want(t, b.do("PUT", judgeURL, body, nil), 404)
 	want(t, b.do("PUT", judgeURL+"/progress", progress, nil), 404)
 	share(path, true)
-	want(t, a.do("DELETE", f.path, nil, nil), 204)
+	f.process(t)
 	y = readJudge(t, b, 1).Takes[0]
 	if y.Key != x.Key || y.Good != 1 || y.Votes[0].Name != "Vera" {
 		t.Fatalf("deleting private original lost votes %+v", y)

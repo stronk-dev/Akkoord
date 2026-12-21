@@ -118,6 +118,8 @@ func (s *server) recordingRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/recordings/{id}/jobs/{kind}/retry", s.auth(s.recEnabled(s.retryRecordingJob)))
 	mux.Handle("GET /api/recordings/{id}/render/{chapter}", s.auth(s.recEnabled(s.renderedChapter)))
 	mux.Handle("POST /api/recordings/{id}/publish", s.auth(s.recEnabled(s.publishTakes)))
+	mux.Handle("GET /api/recordings/{id}/process", s.auth(s.recEnabled(s.processSession)))
+	mux.Handle("POST /api/recordings/{id}/process", s.auth(s.recEnabled(s.processSession)))
 	mux.Handle("PUT /api/recordings/{id}/keep", s.auth(s.recEnabled(s.keepRecording)))
 	mux.Handle("PUT /api/recordings/{id}/aanhang", s.auth(s.recEnabled(s.setRecAanhang)))
 	s.trackRoutes(mux)
@@ -552,6 +554,8 @@ type recView struct {
 	PartsReady bool         `json:"parts_ready,omitempty"`
 	Jobs       []jobView    `json:"jobs,omitempty"`
 	Published  []chapterPub `json:"published,omitempty"`
+	HasTakes   bool         `json:"has_takes,omitempty"`
+	Processed  bool         `json:"processed,omitempty"`
 	Editions   []takeRef    `json:"editions,omitempty"`  // the takes in Published the viewer may see (the editor's "Gepubliceerd als")
 	SourceRef  *takeRef     `json:"source,omitempty"`    // a take's source, for its uploader only (the editor's "Editie van")
 	ReadOnly   bool         `json:"read_only,omitempty"` // a take the viewer may not edit (only markers and comments)
@@ -578,6 +582,14 @@ func (s *server) fullView(r *http.Request, rec store.Recording) recView {
 	}
 	m := member(r)
 	v.Published = s.publication(r.Context(), m.Workspace.ID, rec, m.ID)
+	// A cut can outlive its chapter. Keep the uploader's processing action
+	// available even if it is no longer listed in the editor's chapter map.
+	if !rec.Take && !rec.Loose() {
+		v.HasTakes = s.st.HasPublishedTakes(r.Context(), m.Workspace.ID, rec.ID)
+	}
+	if rec.Take && rec.Source == 0 && rec.Uploader == m.ID && rec.Batch != 0 {
+		v.Processed = s.st.BatchProcessed(r.Context(), m, rec.Batch)
+	}
 	for _, p := range v.Published {
 		if p.Take != 0 {
 			v.Editions = append(v.Editions, takeRef{p.Take, p.Name})
@@ -1279,13 +1291,27 @@ func (s *server) deleteRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recAudience(w, r, cur)
-	s.dropShorts(r.Context(), m.Workspace.ID, id, 0)
-	rec, err := s.st.DeleteRecording(r.Context(), m.Workspace.ID, id)
+	// A refused deletion must leave condensed versions in place too.
+	shorts, err := s.st.Shorts(r.Context(), m.Workspace.ID, id)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	s.removeFiles(rec)
+	err = s.st.DeleteUnpublishedRecording(r.Context(), m.Workspace.ID, id)
+	if errors.Is(err, store.ErrConflict) {
+		writeErr(w, http.StatusConflict, "published session requires uploader confirmation")
+		return
+	}
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	ids := []int64{id}
+	for _, sh := range shorts {
+		ids = append(ids, sh.ID)
+	}
+	s.cleanupRecordings(s.jobs.ctx, ids)
+	s.cleanRetiredParts(s.jobs.ctx, false)
 	w.WriteHeader(http.StatusNoContent)
 }
 
