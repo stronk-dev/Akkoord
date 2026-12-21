@@ -159,7 +159,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 | 6. Geld | Fees and costs in the band's ledger, rent of a shared room; personal debts across bands. | Band → Pot; Ik → Wie betaalde wat; the event's *Kosten* |
 | 7. Terugkijken | The year in numbers, the band's history. | Band → Statistiek; Band → Overzicht → *Kroniek* |
 | 8. Bijhouden | Name and logo, plan and storage, the band export. | Band → Instellingen (*Plan en gebruik*) |
-| 9. Wisselen en stoppen | Overdracht and oud-lid, In memoriam, resting and waking, ending the band. | Ik → Instellingen → *Ingrijpend*; Band → Leden (the row); Band → Instellingen → *Ingrijpend*; `/afscheid` |
+| 9. Wisselen en stoppen | Vertrek and oud-lid, In memoriam, resting and waking, ending the band. | Ik → Instellingen → *Ingrijpend*; Band → Leden (the row); Band → Instellingen → *Ingrijpend*; `/afscheid` |
 
 **Measured by.**
 
@@ -195,7 +195,7 @@ engineer*, *After a death* 1.
   (§4ad). Band → Overzicht reads, it never acts.
 - **The band's money is a ledger, never a payment** (SOCIAL §7). Pot is the
   band's; Wie betaalde wat is the person's, across bands.
-- **A departure is a handover, not a delete**: Overdracht, oud-lid, In
+- **A departing member chooses what stays.** Vertrek, oud-lid, In
   memoriam and resting keep history and the export (DESIGN §10.2).
 - **People outside the band get one job, not the band**: a crew helper sees
   one task, a sound engineer one revocable link, an invaller the set and
@@ -292,7 +292,7 @@ ex-member (2.8), invaller looking for work (2.3).
 
 | Step | What happens | Where |
 |---|---|---|
-| 1. Erbij komen | A code, *Aanhang worden*, a band of your own; a musician invite from someone you know (no band, DESIGN §6.4), with K54's second-way sheet right after. Invite a musician yourself once off probation: three open links, a used one comes back after the invitee's probation. | No-band start page → *Erbij komen*; band chip → *Bij een andere band aansluiten*; the link `/i/{code}`; Ik → *Uitnodigen* |
+| 1. Bij een band komen | A code, *Aanhang worden*, a band of your own; a musician invite from someone you know (no band, DESIGN §6.4), with K54's second-way sheet right after. Invite a musician yourself once off probation: three open links, a used one comes back after the invitee's probation. | No-band start page or band chip → *Bij een band komen*; the link `/i/{code}`; Ik → *Uitnodigen* |
 | 2. Gevonden worden | The Muzikantkaart, the invallerlijst, *Beschikbaar* on the Prikbord, a saved search. Invisible for a while: switch the card off. *Kaart verwijderen…* asks in the app's dialog, names what goes and keeps your own recordings (K14). | Ik → Muzikantkaart; Scene → Prikbord |
 | 3. Gevraagd worden | A band asks you to stand in from your card or a list; you answer. | Scene → Gids → Muzikanten → *Vragen om in te vallen*. Answer in Scene → Voor jou |
 | 4. Eigen werk | Go live, upload, release and post as yourself. Choose whether to share a public musician page. | Ik → Mijn opnames → *Uitbrengen* → Muzikantkaart → *Mijn berichten* · `/muzikant/{slug}` |
@@ -306,7 +306,7 @@ Accounts koppelen* for both shared and separate bands.
 
 **Measured by.**
 
-- **5.1 Erbij komen** · `nob-join`, `nob-join-via-invite`, `visitor-second-band`, `lid-invite-musician`
+- **5.1 Bij een band komen** · `nob-join`, `nob-join-via-invite`, `visitor-second-band`, `lid-invite-musician`
 - **5.2 Gevonden worden** · `nob-card`, `nob-card-delete`, `nob-prikbord`, `nob-invallerlijst`,
   `lid-musician`, `lid-card-instrument`
 - **5.3 Gevraagd worden** · `nob-contact`, `nob-koffie`, `nob-replies`, `nob-asked`, `leider-ask-card`
@@ -701,7 +701,7 @@ button.
 *Journey.* A member opens a song and wants to play along. They tap
 Bronnen: the reference and the YouTube link are on top, with Meespelen.
 Later they want to link the Spotify track. They tap Bronnen again and
-then Koppelen. One name, one place: since U77 Liedacties no longer repeats
+then Koppelen. The ⋯ button says *Meer*. Its *Liedacties* menu omits
 Bronnen (§4ah).
 
 Meespelen counts playable chapters, including permitted
@@ -950,7 +950,7 @@ and also browsable on its own.
   are always per device. Sync: DESIGN §7.1.
 - **Band chip** (Dec 2026, docs/BANDS.md). Next to the logo: the band of this
   tab. Its menu lists your bands (unread counts, Alt+1…9), *Agenda van al je
-  bands* (Ik → Agenda, with links to answer), *Bij een andere band aansluiten* and *Nieuwe
+  bands* (Ik → Agenda, with links to answer), *Bij een band komen* and *Nieuwe
   band beginnen*. Switching loads the other band's page; two tabs can be in two
   bands.
 - **Landing page** (`/` signed out; rebuilt 20 Dec 2026, J63; `web/src/app/landing.ts`):
@@ -1367,7 +1367,7 @@ link to the shared space.
   nothing, while a "kan" they give still covers. Logic lives in
   `web/src/app/quorum.ts`, the asks in `internal/store/asked.go`.
 - **Day inspector** (tap the date, also straight from another open day): whole-day
-  answer, per part *Wie kan er?* (who answered what; only answers someone
+  answer, per part *Wie komt er?* (who answered what; only answers someone
   gave, with who has not answered as one row of faces), which
   required roles are missing (and which a "misschien" would cover), and
   events: *Repetitie* or *Optreden* with optional start time, place, note and
@@ -1433,7 +1433,7 @@ link to the shared space.
   answer.
 - **Automatic answers from your other bands** (docs/BANDS.md §13). An optie or a
   rehearsal in another band of yours makes you *misschien* here; a confirmed gig
-  makes you *kan niet*. Your cell's icon gets a dashed ring; in *Wie kan er?*
+  makes you *kan niet*. Your cell's icon gets a dashed ring; in *Wie komt er?*
   your name carries *automatisch · Bezet (optie)*: the other band sees only
   that you are busy, not where (band leader's decision, 20 Dec 2026). Per
   band you may let your other bands see its name (Ik → Instellingen → Privacy
@@ -1826,7 +1826,7 @@ Rules in DESIGN §10.2b. In the app:
   and keeps the current tab in view.
 - **Vertrek.** In a member's card from Leden (and the row's right-click menu), there is
   *Sanne vertrekt…* for a lid, and *Ik vertrek…* on your own row. It opens
-  the Overdracht in the side panel. The leaver sees each song with their ink
+  the Vertrek in the side panel. The leaver sees each song with their ink
   and a three-way choice (*Bewaren als partij*, *Aan de band geven*,
   *Meenemen*). They can fill in their part ("drums") and download what they
   take. The current Bandregels are under *Bandregels*. A lid sees
@@ -1884,7 +1884,7 @@ departure or a closure, then now and then to listen back.
 **What stays with the band, what with you** (U32 choices 2 and 5; the move itself
 is step 6, U37):
 
-| What | Leaving (Overdracht) | Band closes for good | Account deleted |
+| What | Leaving (Vertrek) | Band closes for good | Account deleted |
 |---|---|---|---|
 | A recording or photo shared with the band | stays the band's, under your name (or *Oud-lid*) | goes with the band (export it first) | stays the band's |
 | Your own round or tray item, never shared | goes with you, without its band | goes with you, without its band | deleted with the account |
@@ -1914,7 +1914,7 @@ stay with the band.
    the recordings in Mijn opnames, private again.
 
 Taps from the start: 2 at 1440 (Ik, tile), 3 at 390 (avatar, Ik, list row), the player's play button being the act. Within the *rare* budget
-(6). The Overdracht explains which rounds follow the musician and links here.
+(6). The Vertrek explains which rounds follow the musician and links here.
 Once they leave, *Vandaag → Afscheid → Mijn opnames* takes them straight
 to the player (`nob-farewell-recordings`). This works with the farewell folder
 closed. The band sees no names or counts of the musician's unshared uploads.
@@ -1939,7 +1939,7 @@ gain Muzikantkaart.
 
 **What a bandless account saw before U35** (`thuis.mjs`, from code and its
 checks at 390 and 1440): the rail Vandaag, Overleg, Ik; Vandaag said "Je zit
-nu in geen band" with *Erbij komen* only (the card, Prikbord and Gesprek rows
+nu in geen band" with *Bij een band komen* only (the card, Prikbord and Gesprek rows
 of §4ad stayed empty because their routes answered 403); Ik had Overzicht and
 Instellingen (plus Mijn opnames, U36); Overleg showed the Privé
 without reactions and without live updates; Scene was not reachable.
@@ -1947,13 +1947,13 @@ without reactions and without live updates; Scene was not reachable.
 **Journey 1 · someone who left their band (2.6, 2.8).** Sanne, drummer.
 De Wolven closed for good last month (or she was aanhang and tapped *Niet meer
 volgen*): she is in no band at all. Monday evening, opening Akkoord.
-1. `/` opens **Vandaag**: "Je zit nu in geen band", then *Erbij komen*, her
+1. `/` opens **Vandaag**: "Je zit nu in geen band", then *Bij een band komen*, her
    **Muzikantkaart** tile (Zichtbaar · drums · Utrecht · op de
    invallerlijst) and **Te doen** ("Gesprek met Kees · 1 nieuw", "2 reacties
    op je bericht op het prikbord"). 0 taps to see it.
 2. Card: tap the tile → Ik → Muzikantkaart, edit and save: 2 taps at 1440
    and 390 (tile, Opslaan). Before U35: impossible.
-3. *Erbij komen* opens *Voor jou* with personal calls. The *Prikbord* tab
+3. *Bij een band komen* opens *Voor jou* with personal calls. The *Prikbord* tab
    opens the full board where she can choose *Plaatsen* as herself.
 4. A conversation: the Te doen row opens the Gesprek: 1 tap; she reacts with
    an emoji (2 taps: hold or ⋯, the emoji); replies arrive live.
@@ -1980,7 +1980,7 @@ Her card is on and she is on the invallerlijst.
 **Journey 3 · a musician invited once who never joined (2.5).** Lotte
 opened an invite link (or asked *Aanhang worden* on a band page), waited
 for a second lid, and withdrew (or was not approved). She was never let in.
-1. `/` opens **Vandaag** with *Erbij komen* (a code, *Band aanvragen*) and
+1. `/` opens **Vandaag** with *Bij een band komen* (a code, *Band aanvragen*) and
    nothing else; Ik has Overzicht and Instellingen; Overleg only if someone
    wrote to her. No Muzikantkaart, Prikbord, invallerlijst or pleinen:
    newcomers still come in by invitation (DESIGN §6.4), and the server
@@ -2585,7 +2585,7 @@ Start at the song's actions or context menu. A fixed lineup needs no edits. Chan
   the whole song, said in a toast and reopened under *Klaar*).
 - **Leerlijst as a group** (§4ap): the band's songs for this member are the
   first group of the werklijst, ticked with the same tick.
-- **Oefensessie** starts from the filtered list, the next gig or both. *Verder* returns to the current exercise in this tab. Skipping and pausing leave the list untouched. A running timer is never restored.
+- **Oefenronde** starts from the filtered list, the next gig or both. *Verder* returns to the current exercise in this tab. Skipping and pausing leave the list untouched. A running timer is never restored.
 - **Werklijst** (`/oefenen`): synced collections, individual changes, songs or song sections (`''` = the whole song)
   that need work, each with an optional short note ("bridge: wissel naar F#m",
   "tempo 100 halen"), in the member's own order (up/down). Added from the song
@@ -4199,7 +4199,7 @@ line or a link to the home, never a second copy.
 | aanhang | When do they play next? | **Vandaag** (aanhang start page) → *Optredens* | Agenda (`/agenda`, the full list) |
 | aanhang, lid, invaller | Is there anything new to hear? | **Opnames** (takes *Voor aanhang* for aanhang) | Vandaag → *Wat heb ik gemist?* for players, *Nieuw om te horen* for aanhang |
 | aanhang | Did I say I'm coming? A task I took? | **Vandaag** → *Te doen* | — |
-| musician without a band | How do I get into a band? | **Vandaag** (no-band start page: code, *Band aanvragen*, prikbord) | band chip *Bij een andere band aansluiten* |
+| musician without a band | How do I get into a band? | **Vandaag** (no-band start page: code, *Band aanvragen*, prikbord) | band chip *Bij een band komen* |
 | musician without a band | Did anyone answer my card, Gezocht or invaller offer? | **Vandaag** → *Te doen* | Ik → Muzikantkaart |
 | musician without a band | Can other musicians find me? | **Ik → Muzikantkaart** | the *Muzikantkaart* tile on Vandaag (no band) and Ik |
 | server admin | Does the server need me? | **Beheer → Overzicht** | one line at the top of Vandaag |
@@ -4365,7 +4365,7 @@ rows. The group has four blocks:
 
 **J5. Leaving a band.** Vera's last gig with De Wolven is over.
 - Ik → Instellingen → Ingrijpend lists *Uit De Wolven vertrekken…*. It
-  opens the Overdracht (§4q), the same action as *Ik vertrek…* on her
+  opens the Vertrek (§4q), the same action as *Ik vertrek…* on her
   row in Leden.
 - For aanhang the row reads *Uit de aanhang van …*. While waiting for
   approval it reads *Verzoek … intrekken…*.
@@ -4572,7 +4572,7 @@ under the subheading *Beslissen*, at the top for every lid. No separate role is 
 | **Band leader** (a lid) | The same, plus: who wants in, who waits for a second lid, is the plan full? | As lid. In each band's group the *Beslissen* rows come first: requests, approvals, reclaims, departures, In memoriam asks, a decided plan request, Bemiddeling asks, links ending within 3 days | the decisions themselves (they happen in Leden, Overleg and Bandinstellingen) |
 | **Invaller** | Which gigs am I in, what is the set, what do I learn, until when am I in? | Kop with "Invaller in De Wolven t/m 14 mrt, daarna aanhang" · *Straks* (only events they are in or asked for; the gig pack link) · *Oefenen* with *Mijn leerlijst* first · *Te doen* · *Gemist* | lid-only rows, *Alleen leden* channels, band money beyond their own lines |
 | **Aanhang** | When do they play? Anything new to hear? Did I say I'm coming? | Kop ("Aanhang van De Wolven") · *Optredens* (wide: the next gigs, day, place, the number of songs in the set) · *Nieuw om te horen* (takes *Voor aanhang*) · *Te doen* (RSVP, crew task, Wie betaalde wat) · one line for the Aanhang channel | lyrics, rehearsals, practice, readiness, other members' answers, *Gemist*, *Afronden* |
-| **No band** (tier *geen*; also someone with only a Muzikantkaart) | How do I get (back) into a band? Did anyone react to me? | Kop ("Je zit nu in geen band") · *Erbij komen* (wide: *Code invullen*, *Band aanvragen*, *Voor jou in de Scene*) · *Muzikantkaart* (on or off, on the invallerlijst) · *Te doen* (invaller questions, prikbord reactions, contact requests, unread conversations) | band data of any kind |
+| **No band** (tier *geen*; also someone with only a Muzikantkaart) | How do I get (back) into a band? Did anyone react to me? | Kop ("Je zit nu in geen band") · *Bij een band komen* (wide: *Code invullen*, *Band aanvragen*, *Voor jou in de Scene*) · *Muzikantkaart* (on or off, on the invallerlijst) · *Te doen* (invaller questions, prikbord reactions, contact requests, unread conversations) | band data of any kind |
 | **Oud-lid** (no other band) | What can I take along? Where do I go now? | As *no band*, plus an *Afscheid van {band}* tile (date, takeaway, afscheidsmap) that opens `/afscheid` | anything new from the band |
 | **Waiting** (tier *wacht*) | Am I in yet? | The waiting page as today. For a person who also has another band, it is one row, "Wacht op goedkeuring van Koperkapel", in *Voor jou* | the waiting band's content |
 | **Two bands, mixed tiers** (lid in De Wolven, aanhang of Koperkapel) | What is on in both? | One page. *Straks* merges both: Koperkapel's gigs as aanhang events, De Wolven's as commitments. *Te doen* groups per band, each with that band's tier rules. *Oefenen* and *Gemist* only for De Wolven. *Nieuw om te horen* for Koperkapel | anything of Koperkapel that an aanhang may not see |
@@ -4646,7 +4646,7 @@ the lid page.
 │  │ DO   │ Je zit nu in geen band                                                                          │
 │  │ 19   │ Met een code kom je erbij, of vraag een band aan. Twee muzikanten reageerden op je.             │
 │  └──────┘                                                                                                 │
-│ ┌ Erbij komen ────────────────────────────────┐ ┌ Muzikantkaart ────────┐ ┌ Afscheid ─────────────┐       │
+│ ┌ Bij een band komen ─────────────────────────┐ ┌ Muzikantkaart ────────┐ ┌ Afscheid ─────────────┐       │
 │ │ [ Code invullen ]  [ Band aanvragen ]       │ │ Zichtbaar             │ │ De Wolven             │       │
 │ │ Prikbord: 4 bands zoeken een bassist      › │ │ bas · Utrecht         │ │ sinds 2 dec           │       │
 │ │                                             │ │ op de invallerlijst   │ │ afscheidsmap open     │       │
@@ -4671,7 +4671,7 @@ shows only for an oud-lid.
 │ Vandaag            [mascot]  │
 │ Je zit nu in geen band.      │
 │ ┌──────────────────────────┐ │
-│ │ Erbij komen              │ │
+│ │ Bij een band komen       │ │
 │ │ [Code invullen]          │ │
 │ │ [Band aanvragen]         │ │
 │ │ Prikbord: 4 zoeken bas › │ │
@@ -4915,7 +4915,7 @@ tabs stay as before.
 │                        │ …                                                                                │
 │                        │ ───────────────────────────────────────────────────────────────────────────────  │
 │                        │ Ingrijpend                                                                       │
-│                        │  Uit De Wolven vertrekken…        Overdracht: kies wat je achterlaat             │
+│                        │  Uit De Wolven vertrekken…        Vertrek · Kies wat je achterlaat             │
 │                        │  Uit de aanhang van Koperkapel…     Je bent aanhang                                │
 │                        │  ───                                                                             │
 │                        │  Account verwijderen…             Dit gaat over je hele account                  │
@@ -5357,7 +5357,7 @@ tiles, *Te doen*, the aanhang channel line, *Afronden*, *Gemist*.
 | `full` | lid or invaller in at least one band, aanhang nowhere | *Leren voor {gig}* (only with open leerlijst songs) · *Straks* (wide) · *Oefenen* (three names) · *Gemist* | *Te doen* (*Voor jou*, then per band, *Beslissen* first) · *Afronden* · *Wat heb ik gemist?* |
 | `mixed` | lid or invaller somewhere and aanhang elsewhere | as `full`, plus *Optredens* and *Nieuw om te horen* for the aanhang band | as `full`, plus the aanhang channel line |
 | `aanhang` | only aanhang | *Optredens* (wide) · *Nieuw om te horen* | *Te doen* (RSVP inline, crew task, Wie betaalde wat) · aanhang channel line |
-| `home` | no band, or oud-lid only | *Erbij komen* (wide) · *Muzikantkaart* · *Afscheid* (oud-lid) | *Te doen* (invaller questions, prikbord replies, contact requests, conversations) |
+| `home` | no band, or oud-lid only | *Bij een band komen* (wide) · *Muzikantkaart* · *Afscheid* (oud-lid) | *Te doen* (invaller questions, prikbord replies, contact requests, conversations) |
 | `wacht` | only waiting | the waiting page | — |
 
 Above all shapes: one line each for an admin (Beheer attention) and a
@@ -5445,7 +5445,7 @@ widgets before the bands: first an appointment under way (below); then
 line of Muziek maken that explains how the band works);
 then the widgets that hold something only you can do (`mine`); then the
 rest. Inside each rank the ordering rule above holds. Yours are: Begin
-hier, Beslissen, Te doen, Beheer and Bemiddeling, Erbij komen, the
+hier, Beslissen, Te doen, Beheer and Bemiddeling, Bij een band komen, the
 leerlijst, Gemist (it only shows with news), Muziek maken while its
 call-out waits for you, and Straks while the next date needs your answer
 and Begin hier does not already ask it. Voor jou is yours while the
@@ -5480,7 +5480,7 @@ away. Measured by the set journeys in reach on the gig's day (`lid-setlist`,
 only when its absence would mislead, and then with one action:
 - *Straks* for a lid with nothing planned: "Nog niets gepland ·
   Beschikbaarheid invullen ›".
-- *Erbij komen* for a person without a band: always shown.
+- *Bij een band komen* for a person without a band: always shown.
 - *Te doen* when the whole page would otherwise be the Kop alone: "Niets
   dat op je wacht" moves into the Kop summary, never a box.
 
@@ -5551,7 +5551,7 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 | `storage` | Opslag | lid | Are we running out of space? | Wacht ≥ 85 %; Nu ≥ 98 % | row, card | hide below 85 % | 1 → Band → Instellingen → Plan en gebruik | 4 | new |
 | `followers` | De bandpagina | lid, band public | What did we release; how many follow us? | Rustig; only when changed this week | card | hide | 1 → Band → Bandpagina → Releases | 7 | new (the counts are built, U29: `GET /api/band/numbers`) |
 | `plein` | Op het prikbord | card on, or a plein joined | Are bands looking for someone like me? | Rustig; Binnenkort for a reply to you | card, row | hide | 1 → Prikbord filtered | 6 | built for no band; new for others |
-| `join` | Erbij komen | no band | How do I get into a band? | always first for no band | lead, wide | always shown | 1 *Code invullen*; 1 → `/aanvragen` | 1 | built |
+| `join` | Bij een band komen | no band | How do I get into a band? | always first for no band | lead, wide | always shown | 1 *Code invullen*; 1 → `/aanvragen` | 1 | built |
 | `card` | Muzikantkaart | no band; invaller list | Can others find me? | Rustig | card | hide without a card | 1 → Ik → Muzikantkaart | 5 | built |
 | `afscheid` | Afscheid | oud-lid | What can I take along? | Binnenkort for 30 days | card | hide | 1 → `/afscheid` | 4 | built |
 | `gigs` | Optredens | aanhang | When do they play next? | Nu: today or tomorrow | lead, wide | "Nog geen optreden gepland" | 1 → the event; RSVP inline | 1 | built |
@@ -5792,7 +5792,7 @@ any widget.
 ┌ Vandaag ─────────────────────────────────────────────────────────────────────────────────┐
 │ [DO 19] Vandaag · Je zit nu in geen band                                   [mascot, look]│
 │ Met een code kom je erbij, of vraag een band aan. Twee muzikanten reageerden op je.      │
-│ ┌ Erbij komen ──────────────────────────────────────────────────────────────────────────┐│
+│ ┌ Bij een band komen ───────────────────────────────────────────────────────────────────┐│
 │ │ [Code invullen] [Band aanvragen]     Prikbord: 4 bands zoeken een bassist ›           ││
 │ └───────────────────────────────────────────────────────────────────────────────────────┘│
 │ ┌ Te doen ────────────────────────────────────────┐ ┌ Muzikantkaart ──────────────────┐ │
@@ -5806,7 +5806,7 @@ any widget.
 │                                                     └─────────────────────────────────┘ │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 
-390: Erbij komen (lead) · Te doen · Wie schreef me · Muzikantkaart · Afscheid
+390: Bij een band komen (lead) · Te doen · Wie schreef me · Muzikantkaart · Afscheid
 ```
 
 #### Two bands (lid in De Wolven, invaller in Koperkapel)
@@ -6358,7 +6358,7 @@ and the relevant group.
 Suggestie. He tapped ⋯ on its row and got a flat list of about twelve items
 (Openen, Bewerken, Op het podium, Afdrukken, Stemmen, Bronnen, Grepen
 oefenen, Bezetting, Op mijn werklijst, Op leerlijst van…, Op setlijst…,
-Link kopiëren, Samenvoegen met…), with no status and words he did not know.
+Link naar dit liedje, Samenvoegen met…), with no status and words he did not know.
 
 **Journeys.**
 - *Drummer, from the list.* Sets where a song stands after a band chat;
@@ -6382,7 +6382,7 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 | Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken (phone), Gespeeld with its count |
 | Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Bronnen, Tekenen, Tekst importeren (opens Bewerken with the words' card, §4al) |
 | Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Op mijn werklijst, Op leerlijst van…, Grepen oefenen, Stemmen |
-| Delen | Link kopiëren, Kopie naar ▸ | Link kopiëren, Naar de band, Kopie naar, other band, ChordPro, Delen zonder tekst |
+| Delen | Link naar dit liedje, Kopie naar ▸ | Link naar dit liedje, Naar de band, Kopie naar, other band, ChordPro, Delen zonder tekst |
 | Samen | – | Overleg (phone), Samenvoegen met… |
 | Versies | – | Versies en geschiedenis… |
 | Beheren | Samenvoegen met…, Versies | Liedje verwijderen |

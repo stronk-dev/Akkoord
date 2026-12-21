@@ -50,7 +50,7 @@ export interface ObjectHead {
   back: string; backLabel: string; title: string; sub?: string;
   chip?: { label: string; icon?: string; tip?: string; run: (el: HTMLElement) => void };
   tool?: { icon: string; label: string; tip?: string; pressed?: boolean; run: (el: HTMLElement) => void };
-  more?: () => CtxItem[]; moreLabel?: string;
+  more?: () => CtxItem[]; moreLabel?: string; menuTitle?: string;
   scroll?: HTMLElement | null;
 }
 
@@ -101,7 +101,7 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
         if (items.length) items.push('-');
         items.push({ ...proxyItem(btn, tr('search.label')), action: 'objectSearch' });
       }
-      if (items.length) menu(more, items, s?.moreLabel ?? 'Meer', 'end', { sheet: true });
+      if (items.length) menu(more, items, s?.menuTitle ?? s?.moreLabel ?? tr('rail.more'), 'end', { sheet: true });
     });
   }
   specs.set(h, o);
@@ -134,7 +134,7 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
   if (o.scroll) follows.set(o.scroll, h);
   const more = h.querySelector<HTMLButtonElement>('.objmore')!;
   more.hidden = !o.more && !search();
-  more.setAttribute('aria-label', o.moreLabel ?? 'Meer');
+  more.setAttribute('aria-label', o.moreLabel ?? tr('rail.more'));
   if (!listening) {
     listening = true;
     // One listener for every page: a scroll anywhere collapses the headers inside the area that scrolled.

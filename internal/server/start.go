@@ -946,9 +946,9 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 				continue
 			}
 			if d.Member == b.Member {
-				add(startTodo{Kind: "departure", Icon: "leave", Title: "Je vertrek: kies wat je meeneemt", Hint: "Overdracht bij Leden", Href: "/band/leden"})
+				add(startTodo{Kind: "departure", Icon: "leave", Title: "Je vertrek: kies wat je meeneemt", Hint: "Vertrek · Leden", Href: "/band/leden"})
 			} else {
-				add(startTodo{Kind: "departure", Decide: true, Icon: "leave", Title: d.Name + " vertrekt", Hint: "Overdracht bij Leden", Href: "/band/leden"})
+				add(startTodo{Kind: "departure", Decide: true, Icon: "leave", Title: d.Name + " vertrekt", Hint: "Vertrek · Leden", Href: "/band/leden"})
 			}
 		}
 	}

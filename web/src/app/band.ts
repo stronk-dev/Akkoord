@@ -279,7 +279,7 @@ function untilForm(m: Member) {
     <input type="date" id="untilDate" name="until" required min="${localDay()}" value="${esc(m.invaller_until ?? '')}">
     <fieldset class="tiersel"><legend class="small">Daarna is ${esc(m.name)}</legend>
       <label><input type="radio" name="after" value="aanhang"${after === 'aanhang' ? ' checked' : ''}><b>Aanhang</b><span class="small">Blijft erbij: het kanaal Aanhang, de optredens en opnames voor aanhang. Geen teksten.</span></label>
-      <label><input type="radio" name="after" value="oud-lid"${after === 'oud-lid' ? ' checked' : ''}><b>Oud-lid</b><span class="small">Vertrekt, zoals bij Overdracht: eigen opnames en de afscheidsmap, niets nieuws van de band.</span></label>
+      <label><input type="radio" name="after" value="oud-lid"${after === 'oud-lid' ? ' checked' : ''}><b>Oud-lid</b><span class="small">${titleText('terms.leaveBrief')}</span></label>
     </fieldset>
     <p class="small">Tot en met die dag speelt ${esc(m.name)} mee; de dag erna niet meer. Drie dagen van tevoren krijgen ${esc(m.name)} en de leden een melding.</p>
     <div class="row"><button class="pri sm">Bewaren</button>${m.invaller_until ? '<button type="button" class="sm" data-until-clear>Geen einddatum</button>' : ''}<button type="button" class="sm" data-until-cancel>Annuleren</button></div>
@@ -467,7 +467,7 @@ function ledenPane(me: NonNullable<typeof app.me>) {
         <input type="date" id="invUntilDate" min="${localDay()}">
         <fieldset class="tiersel" id="invAfter"><legend class="small">Daarna</legend>
           <label><input type="radio" name="invAfter" value="aanhang" checked><b>Aanhang</b><span class="small">Blijft erbij als aanhang. Geen teksten.</span></label>
-          <label><input type="radio" name="invAfter" value="oud-lid"><b>Oud-lid</b><span class="small">Vertrekt, zoals bij Overdracht.</span></label>
+          <label><input type="radio" name="invAfter" value="oud-lid"><b>Oud-lid</b><span class="small">${titleText('terms.leaveBrief')}</span></label>
         </fieldset>
         <p class="small">Leeg: invaller zonder einddatum. Later aanpassen kan bij de naam onder Leden.</p>
       </div>

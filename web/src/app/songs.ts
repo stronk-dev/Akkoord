@@ -1052,7 +1052,7 @@ function songHead() {
     back: '/liedjes', backLabel: tr('rail.liedjes'), title: song.title || 'Naamloos',
     sub: $('sSub').textContent!.trim(),
     chip: info ? { label: statusName(info.status), icon: STATUS_IC[info.status], tip: 'Status: tik om te veranderen', run: statusMenu } : undefined,
-    more: pageActions, moreLabel: tr('songs.actionsTip'), scroll: $('pages'),
+    more: pageActions, menuTitle: tr('songs.actionsTip'), scroll: $('pages'),
   });
   const chip = h.querySelector<HTMLElement>('.objchip')!;
   chip.classList.add('stat');

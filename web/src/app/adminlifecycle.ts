@@ -1,9 +1,10 @@
-// Beheer → Inrichten → Overdragen of stoppen, and the nudge on Overzicht
+// Beheer → Inrichten → Server overdragen of stoppen, and the nudge on Overzicht
 // (DESIGN §6.4; server/shutdown.go). Two things an operator rarely needs:
 // giving the server to someone else, and stopping it properly. Every step
 // has a CLI twin (akkoord admin handover-check, export-settings, handover,
 // shutdown).
 import { t as labelText } from './i18n.ts';
+import { t } from './i18n.ts';
 import { esc, arm, toast, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { link } from './adminlists.ts';
@@ -64,14 +65,14 @@ export async function drawLifecycle(body: HTMLElement, adm: Adm, saved: Saved, d
     return `<li data-check="${esc(c.key)}" data-ok="${c.ok}">${icon(c.ok ? 'check' : 'warn')}<span>${esc(c.ok ? ok : missing)}${!c.ok && fix ? ' ' + link(fix[0], fix[1] as any, fix[2]) : ''}</span></li>`;
   };
   body.innerHTML = `<p class="small">Twee dingen die je hopelijk zelden nodig hebt: de server aan iemand anders geven, of hem netjes stoppen. Alles hier kan ook met <code>akkoord admin</code> op de server.</p>
-    <section class="admcard" id="admHandover"><h3>${icon('key')} Overdragen aan een andere beheerder</h3>
+    <section class="admcard" id="admHandover"><h3>${icon('key')} ${t('terms.server')}</h3>
       <p class="small">Neemt iemand anders de server over? Loop deze punten na. Het hele stappenplan, ook voor het verhuizen van de server zelf, staat in SELFHOST.md onder “Handing the server over”.</p>
       <ul class="admchecks" id="admChecks">${checks.map(checkRow).join('')}</ul>
       <div class="admrow"><button class="sm" id="admSettingsExport">${icon('download')} Instellingen downloaden</button>
         <span class="small grow">Een leesbaar overzicht, zonder wachtwoorden en sleutels. Verhuist de database mee, dan gaan alle instellingen vanzelf mee.</span></div>
-      ${others.length ? `<form class="admrow" id="admHandoverForm"><label class="field grow"><span>Beheer overdragen aan</span>
+      ${others.length ? `<form class="admrow" id="admHandoverForm"><label class="field grow"><span>${t('terms.successor')}</span>
           <select name="to">${others.map(o => `<option value="${o.id}">${esc(o.name)} (account ${o.id})</option>`).join('')}</select></label>
-          <button class="sm danger" id="admHandoverGo">Overdragen en mijn beheer intrekken</button></form>
+          <button class="sm danger" id="admHandoverGo">${t('terms.handOff')}</button></form>
         <p class="small">Daarna ben jij geen beheerder meer; de ander krijgt een melding.</p>`
       : `<p class="small" id="admHandoverFirst">Om het beheer over te dragen maak je de nieuwe beheerder eerst beheerder (${link('Mensen → Accounts', 'mensen', { view: 'accounts' })}, Beheerder maken). Daarna trek je hier je eigen beheer in.</p>`}
     </section>
@@ -110,7 +111,7 @@ export async function drawLifecycle(body: HTMLElement, adm: Adm, saved: Saved, d
   if (hf) hf.onsubmit = e => {
     e.preventDefault();
     const sel = hf.elements.namedItem('to') as HTMLSelectElement;
-    arm($in(body, '#admHandoverGo'), `Echt overdragen aan ${sel.selectedOptions[0]?.textContent ?? ''}?`, async () => {
+    arm($in(body, '#admHandoverGo'), t('terms.confirmServer', {name:sel.selectedOptions[0]?.textContent ?? ''}), async () => {
       if (saved(await adm('POST', '/api/admin/handover', { to: +sel.value }), 'Overgedragen. Jij bent geen beheerder meer.')) setTimeout(() => location.assign('/'), 1200);
     });
   };

@@ -111,9 +111,9 @@ export function bandMenu(anchor: HTMLElement) {
   }));
   items.push('-',
     { label: 'Agenda van al je bands', icon: 'calendar', run: () => { history.pushState(null, '', '/ik/agenda'); dispatchEvent(new PopStateEvent('popstate')) } },
-    { label: 'Bij een andere band aansluiten', icon: 'link', hint: 'Met een uitnodigingscode', run: joinWithCode });
+    { label: t('firstday.join'), icon: 'link', hint: t('terms.joinHint'), run: joinWithCode });
   if (app.me?.band_start === 'direct') items.push({ label: t('bandStart.title'), icon: 'plus', hint: t('bandStart.direct'), run: newBand });
-  // Entourage members leave the band; someone waiting withdraws (lid and invaller leave through Overdracht).
+  // Entourage members leave the band; someone waiting withdraws (lid and invaller leave through Vertrek).
   if (tier() === 'aanhang') items.push('-', { label: t('set.unfollow', { band: app.me!.workspace.name }), icon: 'leave', danger: true, run: leaveCurrent });
   if (tier() === 'wacht') items.push('-', { label: t('wait.withdraw') + '…', icon: 'x', danger: true, run: leaveCurrent });
   menu(anchor, items, 'Je bands');
@@ -125,10 +125,10 @@ export async function askDialog(title: string, label: string, opts: { value?: st
   return typeof v === 'string' ? v : null;
 }
 
-/** Bij een andere band aansluiten: a code or link (the chip's menu, and Vandaag without a band). */
+/** Join a band: a code or link (the chip's menu, and Vandaag without a band). */
 export async function joinWithCode() {
-  const v = await askDialog('Bij een andere band aansluiten', 'Uitnodigingscode of -link', { ic: 'link', ok: 'Verder',
-    note: 'Je blijft lid van je huidige band(s). Vraag een bandlid van de andere band om een uitnodiging (Band → Leden).' });
+  const v = await askDialog(t('firstday.join'), t('terms.joinCode'), { ic: 'link', ok: t('terms.continue'),
+    note: t('terms.joinNote') });
   if (!v) return;
   const p = codePath(v);
   if (!p || !p.startsWith('/i/')) { toast('Dat is geen uitnodiging. Gebruik bij een code ook de bandnaam.', 6000, 'shake'); return }
@@ -157,7 +157,7 @@ export async function leaveCurrent() {
       note: t('publish.leaveNote', { band: esc(name) }) + ' ' + t(others ? 'publish.leaveOthers' : 'publish.leaveLast') });
   if (!ok) return;
   const r = await api<{ bandless: boolean }>('POST', '/api/band/leave');
-  if (!r.ok) { toast(r.status === 409 ? 'Uit de band gaan doe je met Overdracht (Band → Leden).' : 'Dat lukte niet. Probeer het zo opnieuw.', 6000, 'shake'); return }
+  if (!r.ok) { toast(r.status === 409 ? t('terms.leavePath') : 'Dat lukte niet. Probeer het zo opnieuw.', 6000, 'shake'); return }
   const slug = band();
   if (localStorage.getItem('akkoord.band') === slug) localStorage.removeItem('akkoord.band');
   clearOffline(slug); dropDrafts(slug); dropBandCollecties(slug);

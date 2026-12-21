@@ -1,7 +1,7 @@
 import { t } from './i18n.ts';
 import { previewHtml } from './preview.ts';
 // Band transitions (docs/UX.md §4q, DESIGN §10.2b; the server's lineup.go):
-//   - Overdracht: "Lid vertrekt…" (Band → Leden); the leaver chooses per song
+//   - Vertrek: "Lid vertrekt…" (Band → Leden); the leaver chooses per song
 //     with ink: keep as a band part, give to the band layer, or take along;
 //     finishing makes them oud-lid.
 //   - Leerlijst (Band → Leden #leerlijst): a newcomer's songs for the next gig, each
@@ -59,9 +59,9 @@ Repeteren
 - Hoe vaak, en wat verwachten we van elkaar?
 `;
 
-// ---------- Overdracht ----------
+// ---------- Vertrek ----------
 
-/** "Lid vertrekt…": open (or start) the Overdracht for member id. */
+/** "Lid vertrekt…": open (or start) the Vertrek for member id. */
 export async function startDeparture(member: number, name: string) {
   const r = await api<Departure>('POST', '/api/departures', { member });
   if (!r.ok) {
@@ -72,12 +72,12 @@ export async function startDeparture(member: number, name: string) {
   openDeparture(r.j.id);
 }
 
-/** The Overdracht panel (inspector): the leaver chooses; a lid finishes. */
+/** The Vertrek panel (inspector): the leaver chooses; a lid finishes. */
 export async function openDeparture(id: number) {
   const [r, ag] = await Promise.all([api<Departure>('GET', `/api/departures/${id}`), api<Agreements>('GET', '/api/afspraken')]);
-  if (!r.ok) { toast('Deze overdracht is er niet meer.'); return }
+  if (!r.ok) { toast(t('terms.departed')); return }
   const d = r.j, me = app.me?.id === d.member, lid = may('beheer');
-  const b = inspector(me ? 'Ik vertrek' : `${d.name} vertrekt`);
+  const b = inspector(me ? t('terms.leaveSelf') : t('terms.leaveMember', {name:d.name}));
   instStyle(); wireInst(b);
   const agreed = ag.ok && ag.j.current ? ag.j.current : null;
   b.innerHTML = `<div class="lnpanel" id="depPanel" data-dep="${d.id}">
@@ -96,12 +96,12 @@ export async function openDeparture(id: number) {
     ${lid ? `<label class="chk"><input type="checkbox" id="depAfscheid"${d.afscheid ? ' checked' : ''}> Afscheidsmap openlaten <span class="small">${esc(d.name)} houdt toegang tot eigen opnames, foto’s en video’s die bij de band blijven</span></label>` : ''}
     <details class="lnagree"${agreed ? ' open' : ''}><summary>${t('bandset.rules')}</summary>${agreed ? `<pre class="lnbody">${esc(agreed.body)}</pre><p class="small">Versie ${agreed.version}, aangenomen ${msDay(agreed.accepted_at!)}.</p>`
       : `<p class="small">${t('runband.none')} <a href="/band/leden#afspraken">${t('bandset.rules')}</a></p>`}</details>
-    <div class="row"><button class="pri" data-dep="finish">${me ? 'Afscheid nemen' : 'Vertrek voltooien'}</button><button data-dep="cancel">${me ? 'Toch niet' : 'Annuleren'}</button></div>
+    <div class="row"><button class="pri" data-dep="finish">${me ? 'Afscheid nemen' : t('terms.finish')}</button><button data-dep="cancel">${me ? 'Toch niet' : 'Annuleren'}</button></div>
     <p class="small">Daarna is ${me ? 'je' : esc(d.name)} oud-lid: ${me ? 'je ziet' : 'ziet'} niets meer van de band, behalve een afscheidsmap als de band die openlaat. Wat ${me ? 'je' : 'hij of zij'} deed, blijft op naam staan.</p>
   </div>`;
   b.onclick = async e => {
-    const t = e.target as HTMLElement;
-    const c = t.closest<HTMLButtonElement>('[data-choice]');
+    const target = e.target as HTMLElement;
+    const c = target.closest<HTMLButtonElement>('[data-choice]');
     if (c && !c.disabled) {
       const song = +c.closest<HTMLElement>('[data-song]')!.dataset.song!;
       const r = await api<Departure>('PUT', `/api/departures/${d.id}/items/${song}`, { choice: c.dataset.choice });
@@ -109,16 +109,16 @@ export async function openDeparture(id: number) {
       for (const x of c.parentElement!.querySelectorAll<HTMLButtonElement>('[data-choice]')) { x.classList.toggle('on', x === c); x.setAttribute('aria-checked', String(x === c)) }
       return;
     }
-    const a = t.closest<HTMLElement>('[data-dep]')?.dataset.dep;
-    if (a === 'finish') arm(t.closest('button')!, me ? 'Echt afscheid nemen?' : 'Vertrek echt voltooien?', async () => {
+    const a = target.closest<HTMLElement>('[data-dep]')?.dataset.dep;
+    if (a === 'finish') arm(target.closest('button')!, me ? 'Echt afscheid nemen?' : t('terms.finishAsk'), async () => {
       const r = await api<Departure>('POST', `/api/departures/${d.id}/finish`, lid ? { afscheid: ($('depAfscheid') as HTMLInputElement | null)?.checked ?? d.afscheid } : undefined);
-      if (!r.ok) { toast(r.j?.last_lid ? 'De band houdt minstens één lid.' : r.j?.readonly ? 'De band is alleen-lezen.' : 'Het vertrek voltooien lukte niet.', 6000, 'shake'); return }
+      if (!r.ok) { toast(r.j?.last_lid ? 'De band houdt minstens één lid.' : r.j?.readonly ? 'De band is alleen-lezen.' : t('terms.finishFail'), 6000, 'shake'); return }
       closeInspector();
-      toast(me ? 'Je hebt afscheid genomen. Bedankt voor alles!' : `${d.name} is nu oud-lid.`, 6000, 'nod');
+      toast(me ? t('terms.left') : t('terms.former', {name:d.name}), 6000, 'nod');
       emit('band');
       if (me) location.reload();
     });
-    if (a === 'cancel') arm(t.closest('button')!, 'Echt annuleren?', async () => {
+    if (a === 'cancel') arm(target.closest('button')!, 'Echt annuleren?', async () => {
       const r = await api('DELETE', `/api/departures/${d.id}`);
       if (r.ok) { closeInspector(); toast(me ? 'Je blijft. Fijn!' : `${d.name} blijft.`, 4000, 'nod'); emit('band') }
     });
@@ -140,7 +140,7 @@ export async function ledenExtras(box: HTMLElement) {
   const lid = may('beheer');
   const [dr, mr] = await Promise.all([api<Departure[]>('GET', '/api/departures', undefined, true), lid ? api<MemoriamAsk[]>('GET', '/api/memoriam', undefined, true) : null]);
   const deps = dr.ok ? dr.j : [], asks = mr?.ok ? mr.j.filter(x => !x.set_at) : [];
-  const html = (deps.length ? `<h3>Vertrek</h3><ul class="lnlist" id="depList">${deps.map(d => `<li><span><b>${esc(d.member === app.me?.id ? 'Jij' : d.name)}</b>
+  const html = (deps.length ? `<h3>${t('terms.vertrek')}</h3><ul class="lnlist" id="depList">${deps.map(d => `<li><span><b>${esc(d.member === app.me?.id ? 'Jij' : d.name)}</b>
       <span class="small">${d.member === app.me?.id ? 'vertrekt: kies wat je achterlaat of meeneemt' : 'vertrekt'}${d.starter ? ' · gestart door ' + esc(d.starter) : ''}</span></span>
       <button class="sm" data-open-dep="${d.id}">${d.member === app.me?.id ? 'Kiezen' : 'Openen'}</button></li>`).join('')}</ul>` : '')
     + (asks.length ? `<h3>In memoriam</h3><ul class="lnlist" id="memList">${asks.map(x => { const mine = x.asked_by === app.me?.id; return `<li data-mem="${x.member}"><span><b>${esc(x.name)}</b>
@@ -434,7 +434,7 @@ export async function showAfscheid() {
 export function memberLineupItems(m: { id: number; name: string; tier?: string; memoriam?: boolean }) {
   const mine = m.id === app.me?.id, lid = may('beheer'), playing = !m.tier || m.tier === 'lid' || m.tier === 'invaller';
   const out = [];
-  if (playing && (mine || lid)) out.push({ label: mine ? 'Ik vertrek…' : `${m.name} vertrekt…`, icon: 'leave', hint: 'Overdracht: partijen achterlaten of meenemen, daarna oud-lid', run: () => startDeparture(m.id, m.name) });
+  if (playing && (mine || lid)) out.push({ label: (mine ? t('terms.leaveSelf') : t('terms.leaveMember', {name:m.name})) + '…', icon: 'leave', hint: t('terms.leaveHint'), run: () => startDeparture(m.id, m.name) });
   if (playing && lid) out.push({ label: 'Leerlijst maken…', icon: 'list', hint: 'De liedjes van het volgende optreden om te leren', run: () => nav(`/band/leden?voor=${m.id}#leerlijst`) });
   if (lid && !mine && m.tier !== 'wacht' && !m.memoriam) out.push({ label: 'In memoriam…', icon: 'heart', hint: 'Als iemand is overleden: twee leden zetten het', run: () => memoriamDialog(m) });
   return out;

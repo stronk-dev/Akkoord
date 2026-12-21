@@ -10,7 +10,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// The CLI equivalents of Beheer → Server → Overdragen of stoppen: plan,
+// The CLI equivalents of Beheer → Inrichten → Server overdragen of stoppen: plan,
 // show and cancel a shutdown; export the settings; hand admin over.
 func TestAdminShutdownCLI(t *testing.T) {
 	ctx := context.Background()

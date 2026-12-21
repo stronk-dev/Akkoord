@@ -109,7 +109,7 @@ try {
   await shot(A, 'ingrijpend-1440');
   await A.click('[data-leave=koperkapel]');
   check(await A.until(`return location.pathname==='/b/koperkapel/ik/instellingen'&&location.hash==='#ingrijpend'&&!location.search.includes('vertrek')`, 10000), 'leave Koperkapel: switches to Koperkapel, at Ingrijpend');
-  check(await A.until(`return !!document.getElementById('depPanel')&&document.getElementById('inspT')?.textContent==='Ik vertrek'`, 8000), 'leave Koperkapel: the Overdracht opens, as from Leden');
+  check(await A.until(`return !!document.getElementById('depPanel')&&document.getElementById('inspT')?.textContent==='Ik vertrek'`, 8000), 'leave Koperkapel: the Vertrek opens, as from Leden');
   await A.ev(`document.getElementById('inspX').click()`);
 
   // ---------- a phone: each group a page of its own ----------
@@ -224,7 +224,7 @@ try {
   check(await A.until(`return location.hash==='#personal' && document.getElementById('generate')?.offsetWidth>0 &&
     document.querySelectorAll('#accountTuner .tuneString[data-tuned=false]').length===3`), '390: the needle opens the first missing setting');
   await A.click('#accountTuner [data-string=device]');
-  check(await A.until(`return document.getElementById('ikSet').dataset.at==='apparaten' && document.querySelector('#devices .grant')?.offsetWidth>0`),
+  check(await A.until(`return document.getElementById('ikSet').dataset.at==='apparaten' && document.getElementById('myDevices').textContent.trim()==='Ingelogd op' && document.querySelector('#devices .grant')?.offsetWidth>0`),
     '390: the device chip opens the device list in Apparaten');
   await A.go('/b/de-wolven/ik');
   await A.until(`return document.querySelector('#ikSecs [data-tab=wiebetaaldwat]')?.offsetWidth>0`);

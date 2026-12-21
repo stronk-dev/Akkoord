@@ -98,7 +98,7 @@ function stateHtml(p: Plein): string {
   if (p.orphan) out.push(`<p>${icon('warn')} <b>Geen moderator</b>. Je kunt blijven schrijven. De beheerder kan een nieuwe moderator kiezen.</p>`);
   if (p.offer_mine) out.push(`<p>${icon('share')} <b>${esc(p.offer_by ?? '')}</b> wil het beheer van dit plein aan jou overdragen. Als je het aanneemt, vervang je de huidige moderatoren. Je kunt daarna anderen toevoegen.</p>
     <div class="row"><button class="sm pri" data-pa="accept">${icon('check')} Aannemen</button><button class="sm" data-pa="decline">Afslaan</button></div>`);
-  else if (p.offer_to) out.push(`<p class="small">${icon('share')} Overdracht aangeboden aan <b>${esc(p.offer_to)}</b>; wacht op antwoord.</p>
+  else if (p.offer_to) out.push(`<p class="small">${icon('share')} ${esc(t('terms.pleinOffer', {name:p.offer_to}))}</p>
     <div class="row"><button class="sm" data-pa="withdraw">Intrekken</button></div>`);
   return out.join('');
 }
@@ -325,7 +325,7 @@ export async function showPlein(main: HTMLElement, id: number, onSide: () => voi
           <button class="sm" data-pa="log">${icon('list')}<span class="lbl"> Beheerlogboek</span></button>` : ''}
         ${p.kind!=='cafe' && p.manager ? `<button class="sm" data-pa="edit" id="plEdit" data-tip="Naam en omschrijving van dit plein">${icon('pencil')}<span class="lbl"> Bewerken</span></button>` : ''}
         ${p.kind!=='cafe' && p.manager ? `<button class="sm" data-pa="mods">${icon('users')}<span class="lbl"> Moderatoren</span></button>` : ''}
-        ${p.kind!=='cafe' && (p.moderator || p.manager) && !p.orphan && p.state === 'open' ? `<button class="sm" data-pa="handover" id="plHandover" data-tip="Het beheer aan iemand anders aanbieden">${icon('share')}<span class="lbl"> Overdragen</span></button>` : ''}
+        ${p.kind!=='cafe' && (p.moderator || p.manager) && !p.orphan && p.state === 'open' ? `<button class="sm" data-pa="handover" id="plHandover" data-tip="${esc(t('terms.plein'))}" aria-label="${esc(t('terms.plein'))}">${icon('share')}<span class="lbl"> ${t('terms.plein')}</span></button>` : ''}
       </span></header>
     <div class="small plinfo"><span id="plInfo">${infoLine(p)}</span> <button class="sm" id="plPublicLog">Logboek</button></div>
     <div class="plstate" id="plState"${stateHtml(p) ? '' : ' hidden'}>${stateHtml(p)}</div>
@@ -367,7 +367,7 @@ function setupActions(p: Plein, main: HTMLElement, onSide: () => void) {
     if (b.dataset.pa === 'mods') showMods(p, again);
     if (b.dataset.pa === 'edit') showEdit(p, again);
     if (b.dataset.pa === 'handover') showHandover(p, again);
-    if (b.dataset.pa === 'withdraw') { if ((await api('POST', `/api/pleinen/${p.id}/handover`, { member: 0 })).ok) { toast('Overdracht ingetrokken.', 2500); again() } else toast('Dat lukte niet.') }
+    if (b.dataset.pa === 'withdraw') { if ((await api('POST', `/api/pleinen/${p.id}/handover`, { member: 0 })).ok) { toast(t('terms.pleinRevoke'), 2500); again() } else toast('Dat lukte niet.') }
     if (b.dataset.pa === 'accept' || b.dataset.pa === 'decline') {
       const accept = b.dataset.pa === 'accept';
       const r = await api('POST', `/api/pleinen/${p.id}/handover/answer`, { accept });
@@ -597,7 +597,7 @@ function showEdit(p: Plein, then: () => void, proposal = false) {
 
 /** Overdragen: only people who wrote in this plein may take over. */
 async function showHandover(p: Plein, then: () => void) {
-  const b = inspector(`Overdragen · ${p.title}`);
+  const b = inspector(`${t('terms.plein')} · ${p.title}`);
   const r = await api<{ people: { id: number; name: string; band: string }[] }>('GET', `/api/pleinen/${p.id}/handover`);
   if (!r.ok) { b.textContent = 'De deelnemers konden niet worden geladen.'; return }
   const people = r.j.people ?? [];

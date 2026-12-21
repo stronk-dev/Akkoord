@@ -211,7 +211,7 @@ function drawNotice(n: Broadcast | null | undefined) {
   if (n.until) endT = window.setTimeout(() => { bar.hidden = true }, Math.min(n.until * 1000 - Date.now(), 2 ** 31 - 1));
 }
 
-// The server stops (Beheer → Inrichten → Overdragen of stoppen): a bar for
+// The server stops (Beheer → Inrichten → Server overdragen of stoppen): a bar for
 // everyone with the dates and the admin's notice. Closing it hides it until
 // the next phase or new dates. Reaching read-only or closed reloads the page,
 // so the band's read-only state (or the closing page) shows at once.

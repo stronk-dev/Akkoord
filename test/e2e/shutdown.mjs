@@ -1,5 +1,5 @@
 // Browser test of stopping the server and handing it over (DESIGN §6.4,
-// Beheer → Server → Overdragen of stoppen):
+// Beheer → Inrichten → Server overdragen of stoppen):
 //   - Anna is the only admin: Overzicht nudges her to name a second one, and
 //     the hand-over checks say so.
 //   - She announces a shutdown. Bram sees the bar with her notice and a
@@ -58,7 +58,8 @@ try {
     await A.go('/beheer?tab=server&view=overdragen');
     return A.until(`return !!document.getElementById('admShutdownForm')`, 15000);
   };
-  check(await view(1440), 'Server → Overdragen of stoppen opens');
+  check(await view(1440), 'Inrichten → Server overdragen of stoppen opens');
+  check((await A.text('#admHandover h3')).includes('Server overdragen'), 'the selected action names the server');
   check(await A.ev(`return document.querySelector('[data-check=second_admin]')?.dataset.ok==='false'&&!!document.getElementById('admHandoverFirst')`), 'checks: only one admin, so first make another admin');
   check((await call(A, 'GET', '/api/admin/settings-export')).j?.format === 'akkoord-settings/1', 'settings export');
   await A.ev(`document.getElementById('admSettingsExport').click()`);

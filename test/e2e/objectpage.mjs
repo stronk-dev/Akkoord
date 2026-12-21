@@ -167,6 +167,8 @@ try {
     await A.click('#pLay');
     await A.until(`return document.getElementById('pLay').getAttribute('aria-expanded')!=='true'`);
     const sh = await sheet(A, ['Bronnen', 'Op setlijst', 'Versies en geschiedenis', 'Tekst importeren', 'Zoeken']);
+    check(await A.ev(`return document.querySelector('#vSongs .objmore')?.getAttribute('aria-label')==='Meer'`) &&
+      sh && sh.labels.includes('Link naar dit liedje'), `${w}: Meer provides the song link`,sh);
     check(sh && !sh.labels.some(l => /^(Bewerken|Opmaak|Podium|Luisteren|Meespelen|Afdrukken|Op mijn werklijst|Grepen oefenen|Alle liedacties|Aanvullen|Kanttekening)/.test(l)), `${w}: song: ⋯ opens the grouped song actions as a bottom sheet, without a duplicate action, with Geschiedenis and Tekst importeren`, sh);
     await A.click('.view.active .objhead .objmore');
     await A.click('.pop.sheet [data-a=objectSearch]');

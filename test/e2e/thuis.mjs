@@ -4,7 +4,7 @@
 //     volgen): out of the band, still signed in with the no-band start page (Ik, own
 //     Gesprekken under Overleg, the bell and how to get back into a band) and,
 //     let in once, the whole home (U35: Scene → Prikbord, Ik → Muzikantkaart);
-//   - a lid leaves through the Overdracht: as oud-lid the Afscheid page offers
+//   - a lid leaves through the Vertrek: as oud-lid the Afscheid page offers
 //     her home; she edits her Muzikantkaart, opens the Prikbord and Gesprekken,
 //     and nothing of the band;
 //   - a stranger asks on the public band page to become aanhang, waits, and
@@ -60,8 +60,8 @@ try {
   await J.size(390, 844);
   await J.go('/agenda');
   check(await tierOf(J) === 'aanhang', 'aanhang: Joris');
-  // A lid cannot use it (the server says Overdracht).
-  check((await call(A, 'POST', '/api/band/leave')).status === 409, 'leave: a lid gets 409 (Overdracht)');
+  // A lid cannot use it (the server says Vertrek).
+  check((await call(A, 'POST', '/api/band/leave')).status === 409, 'leave: a lid gets 409 (Vertrek)');
   await J.click('#bandBtn');
   check(await menuItem(J, 'Uit de aanhang'), 'aanhang: the band menu offers Uit de aanhang');
   check(await J.until(`return document.querySelector('dialog[open]')?.textContent.includes('Je blijft ingelogd')`), 'aanhang: the confirmation says it is the last band and they stay signed in');
@@ -137,7 +137,7 @@ try {
 
   // ---- a lid leaves; as oud-lid she keeps her home (U09) ----
   const d = (await call(S, 'POST', '/api/departures', {})).j;
-  check((await call(A, 'POST', `/api/departures/${d.id}/finish`, { afscheid: false })).status === 200, 'Overdracht finished by a lid');
+  check((await call(A, 'POST', `/api/departures/${d.id}/finish`, { afscheid: false })).status === 200, 'Vertrek finished by a lid');
   await S.go('/liedjes');
   check(await S.until(`${path}==='/afscheid'&&!!document.getElementById('byeHome')`), 'oud-lid: the Afscheid page offers the home', await S.ev(path));
   const rail = await railShown(S);
@@ -162,7 +162,7 @@ try {
   check(await S.until(`${path}==='/afscheid'`), 'oud-lid: a band page leads to Afscheid');
   // `/` is her start page: the ways back in, her card and the farewell, nothing new from the band.
   await S.go('/');
-  check(await S.until(`${path}==='/vandaag'&&!!document.querySelector('#tErbij')&&!!document.querySelector('#tAfscheid a[href$="/afscheid"]')&&!!document.querySelector('#tKaart')`, 9000), 'oud-lid: the start page has Erbij komen, the Muzikantkaart and Afscheid', await S.ev(`return [location.pathname, ...[...document.querySelectorAll('#vToday .tile')].map(t=>t.id+'>'+[...t.querySelectorAll('a')].map(a=>a.getAttribute('href')).join(','))].join(' | ')`));
+  check(await S.until(`${path}==='/vandaag'&&document.querySelector('#tErbij')?.textContent.includes('Bij een band komen')&&!!document.querySelector('#tAfscheid a[href$="/afscheid"]')&&!!document.querySelector('#tKaart')`, 9000), 'oud-lid: the start page has Bij een band komen, the Muzikantkaart and Afscheid', await S.ev(`return [location.pathname, ...[...document.querySelectorAll('#vToday .tile')].map(t=>t.id+'>'+[...t.querySelectorAll('a')].map(a=>a.getAttribute('href')).join(','))].join(' | ')`));
   check(await S.ev(`return !document.querySelector('#tStraks,#jdCatchup,#jdWrapUp')`), 'oud-lid: no Straks, Gemist or Afronden of the band');
   check((await railShown(S)).includes('vandaag'), 'oud-lid: Vandaag in the rail');
   check(await S.ev(`return !document.querySelector('[id^=wLoop]')`), 'oud-lid: no Muziek maken (U96)');
@@ -176,7 +176,7 @@ try {
       let fold=innerHeight;for(let a=document.getElementById('jdTiles').parentElement;a&&a!==document.body;a=a.parentElement){const s=getComputedStyle(a);if(/(auto|scroll)/.test(s.overflowY))fold=Math.min(fold,a.getBoundingClientRect().bottom)}
       const top=id=>Math.round(document.getElementById(id)?.getBoundingClientRect().top??-1),code=document.querySelector('#tErbij [data-code]').getBoundingClientRect();
       return {fold:Math.round(fold),erbij:top('tErbij'),code:Math.round(code.top),afscheid:top('tAfscheid'),kaart:top('tKaart'),mine:document.getElementById('tErbij').closest('[data-w]')?.hasAttribute('data-mine')}`);
-    check(y.mine && y.code + 24 < y.fold && y.erbij <= y.afscheid && y.erbij <= y.kaart, `oud-lid (${w}): Erbij komen is yours, in view without scrolling, above Afscheid and the Muzikantkaart`, y);
+    check(y.mine && y.code + 24 < y.fold && y.erbij <= y.afscheid && y.erbij <= y.kaart, `oud-lid (${w}): Bij een band komen is yours, in view without scrolling, above Afscheid and the Muzikantkaart`, y);
   }
   await S.size(1440, 900);
 

@@ -108,8 +108,8 @@ try {
     // Modals from the band menu: cancelled, focus back on the chip.
     await A.click('#bandBtn'); await A.until(`return !!document.querySelector('.pop.ctx')`); await pick(A, 'Nieuwe band beginnen');
     await checkModal(A, 'Nieuwe band beginnen', { w, t, back: '#bandBtn' });
-    await A.click('#bandBtn'); await A.until(`return !!document.querySelector('.pop.ctx')`); await pick(A, 'andere band aansluiten');
-    await checkModal(A, 'Bij een andere band aansluiten', { w, t, back: '#bandBtn' });
+    await A.click('#bandBtn'); await A.until(`return !!document.querySelector('.pop.ctx')`); await pick(A, 'Bij een band komen');
+    await checkModal(A, 'Bij een band komen', { w, t, back: '#bandBtn' });
   }
   await A.size(1440, 900); await theme(A, 'dark');
   await checkDismiss(A, 'band menu', '#bandBtn', () => A.click('#bandBtn'));

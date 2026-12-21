@@ -407,11 +407,12 @@ try {
   check((await call(K, 'POST', '/api/rust/wake')).j?.changed, 'wekken: Koperkapel is awake');
   await K.go(`/scene/plein/${dr.id}`);
   await K.until(`return !!document.querySelector('#plHandover')`);
+  check((await K.text('#plHandover')).includes('Plein overdragen'), 'handing over the forum names the object');
   await K.click('#plHandover');
   const hv = await K.until(`const f=document.getElementById('plHandF');return f&&[...f.querySelectorAll('.check')].map(c=>c.textContent.trim())`);
   check(hv && hv.length === 1 && hv[0] === 'Sanne · De Wolven', 'hand-over: who wrote here, from another band', hv);
   await K.ev(`document.getElementById('plHandF').requestSubmit()`);
-  check(await K.until(`return document.getElementById('plState')?.textContent.includes('Overdracht aangeboden aan Sanne · De Wolven')`), 'hand-over: offered, waiting for an answer');
+  check(await K.until(`return document.getElementById('plState')?.textContent.includes('Plein overdragen aan Sanne · De Wolven')`), 'hand-over: offered, waiting for an answer');
   // Sanne gets the offer and takes it on.
   await S.send('Page.bringToFront');
   await S.go('/scene/pleinen');

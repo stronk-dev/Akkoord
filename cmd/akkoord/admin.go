@@ -23,7 +23,7 @@ Admins:
   list [-q TEXT] [-admins]      accounts with their names and bands (find an id here)
   grant -account N              make an account admin
   revoke -account N             take it away (never the last admin)
-Hand-over to another operator (SELFHOST.md, Handing the server over; Beheer → Server → Overdragen of stoppen):
+Hand-over to another operator (SELFHOST.md, Handing the server over; Beheer → Inrichten → Server overdragen of stoppen):
   handover-check                what a next operator needs: a second admin, who runs it, the privacy text
                                 (the backup and -public-url are checked in Beheer)
   export-settings               the server's settings as JSON on stdout, without secrets
@@ -652,7 +652,7 @@ func admin(args []string) error {
 		for _, c := range st.HandoverChecks(ctx) {
 			fmt.Fprintf(tw, "%s\t%s\n", map[bool]string{true: "ok", false: "MISSING"}[c.OK], labels[c.Key])
 		}
-		fmt.Fprintf(tw, "-\tthe backup and -public-url: see Beheer → Server → Overdragen of stoppen\n")
+		fmt.Fprintf(tw, "-\tthe backup and -public-url: see Beheer → Inrichten → Server overdragen of stoppen\n")
 	case "export-settings":
 		e, err := st.ExportSettings(ctx)
 		if err != nil {
