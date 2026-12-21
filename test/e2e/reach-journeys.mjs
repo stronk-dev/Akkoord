@@ -1211,6 +1211,14 @@ export const JOURNEYS = c => {
     J('leider-setbinder', 'leider', 'rare', 'desk', 'Set up the set print for the binder: holes and sides (P56)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Setlijst → Meer → Afdrukken → Map (phone: ⋯ → Afdrukken)', act: true,
       steps: [...nextSet, tap('[data-a=options]', { vp: 1440 }), setMore, tap({ t: '^Afdrukken', sel: '[data-a=print],.pop [role=menuitem]' })],
       goal: '#setPaper [data-ps=punch][data-v="4"]' }),
+    J('leider-direct-terms', 'leider', 'rare', 'desk', 'Record what was agreed when a café called the band directly', {
+      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:2, act:true,
+      home:'Afspraak → Afspraken met de organisator', start:`/afspraak/${c.announcedGig}`,
+      steps:[tap('#afAgreement summary')], goal:'#afTerms [name=label]' }),
+    J('lid-organiser-set', 'lid', 'rare', 'phone', 'Give the venue the titles and composers after the gig', {
+      moment:'one-hand', hands:'one', eyes:'screen', noise:'stage', momentBudget:2, act:true,
+      home:'Afspraak → Erna → Setlijst voor de organisator', start:`/afspraak/${c.demo.live}?fase=erna`,
+      steps:[tap('#afOrganiserSet summary')], goal:'#afOrganiserSet [data-copy]' }),
     J('leider-plot-gig', 'leider', 'rare', 'phone', 'Open the plan for this gig from its day sheet', { moment:'one-hand', hands:'one', eyes:'screen', noise:'stage', momentBudget:2, home:'Afspraak → Draaiboek → Podiumplan',
       start:`/afspraak/${c.announcedGig}`, steps:[tap('#vAfspraak a[href*="/band/podium?event="]')], goal:'#ppIn [data-f=mic][value="Beta 52"]' }),
     J('engineer-inputs', 'bezoeker', 'rare', 'phone', 'Check the first channel on the gig briefing without signing in', { moment:'glance', hands:'one', eyes:'glance', noise:'stage', momentBudget:1, home:'Briefing → Inputlijst',

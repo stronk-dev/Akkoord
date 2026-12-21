@@ -15,6 +15,8 @@ import { $, esc, api, app, owner, full, may, nav, type CtxItem } from './core.ts
 import { icon } from './icons.ts';
 import { appointment, sessionHref, mountChecklist, mountWrapUp, type Appointment } from './sessionpage.ts';
 import { mountKom, refreshKom } from './planner.ts';
+import { directAgreement, organiserSet } from './booking.ts';
+import { CARD_CSS } from './afspraken.ts';
 import { bandCard } from './boekbaar.ts';
 import { mountDraaiboek, type Details } from './draaiboek.ts';
 import { showRehearsal, rehearsalPanel } from './repetitie.ts';
@@ -103,13 +105,17 @@ function agreement(e: Ev) {
   if (e.agreement === 'verwijderd') return `<p class="small" data-deleted>${tr('firstday.removedBy')}</p>`;
   if (e.agreement === 'reserve') return `<p class="small">${tr('firstday.reserveList')}</p>`;
   if (e.agreement === 'wacht') return `<p class="small">${tr('firstday.register')}</p>`;
-  if (e.agreement !== 'kaart') return '';
   const open = root().querySelector('#afAgreement[open]') || new URLSearchParams(location.search).has('afspraken');
+  if (e.agreement === 'direct' && may('beheer')) return `<details id="afAgreement"${open ? ' open' : ''}>
+    <summary>${tr('booking.title')}</summary><div data-direct>${tr('common.loading')}</div></details>`;
+  if (e.agreement !== 'kaart') return '';
   return `<details id="afAgreement"${open ? ' open' : ''}><summary>${tr('firstday.agreements')}</summary>
     <div data-cardbox="${e.mediated}"><p class="small">${tr('common.loading')}</p></div></details>`;
 }
 
 function loadAgreement() {
+  const direct = root().querySelector<HTMLElement>('#afAgreement[open] [data-direct]');
+  if (direct && ev) void directAgreement(direct, ev.id, ev.agreement_rev);
   const box = root().querySelector<HTMLElement>('#afAgreement[open] [data-cardbox]');
   if (box && ev?.mediated) void bandCard(box, ev.mediated, reload);
 }
@@ -170,6 +176,8 @@ function draw() {
     ${e.state === 'geschrapt' ? `<p class="afgone">${icon('x')} ${esc(tr('firstday.cancelEvent', { kind:eventName(e.kind).toLowerCase() }))}</p>` : ''}
     <div class="afphase" role="tablist" aria-label="${esc(tr('firstday.phase'))}">${PHASES.map(p => `<button type="button" role="tab" id="afT-${p}" data-fase="${p}" aria-selected="${p === phase}" aria-controls="afPanel"${p === phase ? '' : ' tabindex="-1"'}>${tr(p === 'voor' ? 'firstday.before' : p === 'dag' ? 'firstday.day' : 'firstday.after')}</button>`).join('')}</div>
     ${e.kind === 'optreden' && e.state !== 'geschrapt' ? `<div class="afcues" hidden></div>` : ''}
+    ${e.kind === 'optreden' && e.state === 'bevestigd' && phase === 'erna' && e.day <= today() && e.setlist && may('beheer') ?
+      `<details id="afOrganiserSet"><summary>${tr('booking.set')}</summary><div>${tr('common.loading')}</div></details>` : ''}
     ${blocks.includes('strook') ? `<section class="afb af-strook" data-b="strook" hidden></section>` : ''}
     <div class="afcols" id="afPanel" role="tabpanel" aria-labelledby="afT-${phase}">
       ${blocks.includes('afronden')?sec('afronden'):''}
@@ -179,6 +187,10 @@ function draw() {
   head();
   void mountLive(v.querySelector<HTMLElement>('.bc-event')!,e);
   v.querySelector('#afAgreement')?.addEventListener('toggle', loadAgreement);
+  const exportSet = v.querySelector<HTMLDetailsElement>('#afOrganiserSet');
+  exportSet?.addEventListener('toggle', () => {
+    if (exportSet.open) void organiserSet(exportSet.querySelector('div')!, e.id);
+  });
   const slot = (b: Block) => v.querySelector<HTMLElement>(`[data-b="${b}"]`);
   const key = nightKey(e.day, e.part, e.id);
   const beforeNeeds: Promise<unknown>[] = [];
@@ -375,9 +387,20 @@ const CSS = `
 #vAfspraak .afhead{display:grid;gap:4px}
 #vAfspraak .afhead h2{margin:0;font-size:24px}
 #vAfspraak .afhead p{margin:0}
-#afAgreement{min-width:0;max-width:900px}
+${CARD_CSS}
+#afAgreement,#afOrganiserSet{min-width:0}
+#afTerms{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));align-items:end;background:var(--card);border-radius:12px;border:1px solid var(--line);padding:14px}
+#afTerms>p,#afTerms>.row{grid-column:1/-1;margin:0}
+#afTerms label{display:grid;gap:4px;min-width:0}
+#afTerms input{min-height:44px;font-size:16px;box-sizing:border-box;width:100%;min-width:0}
+#afAgreement [data-direct],#afOrganiserSet>div{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+#afAgreement [data-direct] button,#afOrganiserSet button{min-height:44px}
+#afAgreement [data-direct] code{overflow-wrap:anywhere;user-select:all}
+.afexport{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.6 Inter,system-ui,sans-serif}
+#print .afexport{font-size:12pt;padding:12mm;color:#111}
+#afOrganiserSet summary,
 #afAgreement summary{cursor:pointer;min-height:44px;line-height:24px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-weight:600}
-#afAgreement[open] summary{margin-bottom:8px}
+#afOrganiserSet[open] summary,#afAgreement[open] summary{margin-bottom:8px}
 #afAgreement [data-why]{min-width:0;max-width:100%}
 #vAfspraak .afkind{display:flex;align-items:center;gap:6px;text-transform:uppercase;letter-spacing:.05em}
 #vAfspraak .afst.st-voorstel,#vAfspraak .afst.st-optie{color:var(--accent-text)}
