@@ -41,6 +41,7 @@
   "live.rescue": "Der Ton wurde nicht auf dem Server gespeichert. Suche unter Meine Aufnahmen nach einer lokalen Kopie.",
   "live.retryAudio": "Tonkopie speichern",
   "live.keepAudio": "Ton herunterladen",
+  "live.deleteLocal": "Diese Kopie lässt sich nicht wiederherstellen. Bereits gespeicherte Aufnahmen bleiben erhalten.",
   "live.deleteAudio": "Von diesem Gerät löschen",
   "live.deleteConfirm": "Tonkopie endgültig von diesem Gerät löschen?",
   "live.go": "Live gehen",

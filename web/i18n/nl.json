@@ -41,6 +41,7 @@
   "live.rescue": "De geluidskopie is niet opgeslagen op de server. Kijk bij Mijn opnames wat er op dit toestel staat.",
   "live.retryAudio": "Geluidskopie opslaan",
   "live.keepAudio": "Geluid downloaden",
+  "live.deleteLocal": "Je kunt deze kopie niet terughalen. Eerder opgeslagen opnames blijven staan.",
   "live.deleteAudio": "Van dit toestel wissen",
   "live.deleteConfirm": "De geluidskopie definitief van dit toestel wissen?",
   "live.go": "Live gaan",
