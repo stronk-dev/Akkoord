@@ -6,7 +6,7 @@ import { mergeRows, mergeText } from './songmerge.ts';
 
 const labels: Record<MetaKey,string> = uiTable(() => ({
   title:uiText('firstbook.title'), artist:uiText('firstbook.artist'), key:uiText('chart.key'), capo:'Capo',
-  tempo:'Tempo', time:'Maat', duration:uiText('setlist.duration'), tuning:'Stemming',
+  tempo:'Tempo', time:uiText('uiLiedjes.maatsoort'), duration:uiText('setlist.duration'), tuning:uiText('uiLiedjes.tuning'),
 }));
 export function metadataPanel(text:string, parts: readonly string[], apply:(s:string)=>boolean) {
   const d=document.createElement('dialog'), original=readMeta(text,parts);

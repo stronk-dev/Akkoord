@@ -404,7 +404,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
     const l = loop!, ro = host.readonly();
     const chords = (v: string) => v.trim().split(/[\s|,]+/).filter(Boolean);
     let placed: ReturnType<typeof placeLoop> | null = null, err = '';
-    if (l.verse.trim()) try { placed = placeLoop(host.body(), chords(l.verse), chords(l.chorus)) } catch (e) { err = (e as Error).message.replace(uiText('uiLiedjes.ditSchemaHeeft'), uiText('uiLiedjes.dezeLoopHeeft')) + ` ${uiText('uiLiedjes.bijvoorbeeldAmFCG')}` }
+    if (l.verse.trim()) try { placed = placeLoop(host.body(), chords(l.verse), chords(l.chorus)) } catch { err = uiText('uiLiedjes.dezeLoopHeeft') + ` ${uiText('uiLiedjes.bijvoorbeeldAmFCG')}` }
     b.innerHTML = `<div class="bron-sheet" data-loop>
       <div class="row"><button type="button" class="sm" data-lp="back">${uiText('uiLiedjes.bronnen')}</button><b>${uiText('uiLiedjes.akkoordenloopBouwen')}</b></div>
       <p class="small">${uiText('uiLiedjes.typDeAkkoordenDieSteeds')}</p>
@@ -451,7 +451,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
     let chart = canMove && pv.moved ? transposeChart(found, pl.shift, songFlats(before)) : found;
     if (pl.power && pv.power) chart = powerChart(chart);
     let placed: ReturnType<typeof placeProgression>;
-    try { placed = placeProgression(before, chart) } catch (e) { preview = null; note = (e as Error).message; draw(); return }
+    try { placed = placeProgression(before, chart) } catch { preview = null; note = uiText('uiLiedjes.ditSchemaHeeft'); draw(); return }
     const m = matchText(pl.match ? { ...found, match: pl.match } : found), k = keyCheck(chart, before, others), ro = host.readonly();
     const fitLine = pl.verdict === UNCHECKABLE ? (k.warn ? `<p class="small bron-warn" data-keywarn>${esc(k.warn)}</p>` : k.key ? `<p class="small">${uiText('uiLiedjes.toonsoortVanHetSchema')} ${esc(k.key)} (geschat).</p>` : '') + `<p class="small" data-fit>${verdictHtml(pl)}</p>` :
       `<p class="small${pl.verdict === 'past' ? '' : ' bron-warn'}" data-fit>${verdictHtml(pl, pl.verdict === MISMATCH ? misfitText(found, pl) + '.' : pl.text)}</p>`;
