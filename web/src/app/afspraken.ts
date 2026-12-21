@@ -34,7 +34,7 @@ export interface EveningCard {
 export const KIND: Record<string, string> = { cafe: 'Café-avond', feest: 'Feest', buurtfeest: 'Buurtfeest', studentenfeest: 'Studentenfeest', bruiloft: 'Bruiloft of bedrijfsfeest', anders: 'Anders' };
 export const PRESENT: Record<string, string> = { pa: 'Geluid (PA)', technicus: 'Iemand voor het geluid', podium: 'Podium', licht: 'Licht', stroom: 'Stroom voor een band', backline: 'Backline' };
 
-const money = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2, minimumFractionDigits: 0 });
+const money = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', trailingZeroDisplay: 'stripIfInteger' });
 export const euro = (cents: number) => money.format(cents / 100);
 const dayFmt = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 export const eveningDay = (d: string) => dayFmt.format(new Date(d + 'T12:00'));
