@@ -27,6 +27,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+if [[ ${1:-} == --verified ]]; then exec bash deploy/verified-role.sh machine "${@:2}"; fi
 usage_error() { echo "machine: $*" >&2; exit 2; }
 # Never inherit per-machine choices from deploy.env.
 action=${ACTION:-install}

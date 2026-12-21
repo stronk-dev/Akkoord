@@ -63,3 +63,46 @@ The preview compares candidates with installed files. It cannot guarantee that m
 * **Partijen runtime.** `make stems ACTION=rollback` restores the previous runtime; then upgrade the machine with `ADOPT=stems`.
 
 After a failed switch, inspect the actual state on both hosts before retrying. Restoration is best effort when a management connection breaks. Verify playback and a fresh connection after recovery. Run `make test-roles` for the isolated deployment fixtures.
+
+## Installing one approved target
+
+The optional management process uses [install.mjs](install.mjs). Its inputs
+are local operator settings and an already delivered bundle. Keep the approved
+tag, full commit and manifest SHA-256 independent of that directory. The
+publisher's `make release-verify` checks the tagged source tree and dependency
+lock. Detached verification on the management host checks the pinned manifest,
+compatibility fields, minimum installer version and every file in the bundle.
+A checkout rebuild would produce a different candidate.
+
+The installer previews by default. Switching requires a fresh check by the
+management process after staging. That process owns the lock, permissions,
+compatibility, free space, backup and quiet window checks, app-first order,
+per-target receipts and the post-update machine inventory. An inactive or
+disabled role needs operator review. Keep local settings and remote command
+output private.
+
+- **Native app or machine.** Use an existing Linux installation with a known SSH
+  host key. The role installer checks the architecture, extracts only the
+  approved executable and retains the installed unit, link, folders and
+  duties. It checks the staged binary and version, rehearses app migrations
+  on a private copy and checks its digest again before replacing the
+  executable. Verify the running executable as well as the file on disk.
+  The app must report the approved version at `/healthz`.
+- **Compose app.** Supply the installed project's local Compose files in their
+  original order, including overrides. Use the standard app entrypoint and
+  persistent data, recordings and media mounts. Keep the configured full or
+  slim tag and preload the exact approved digest on the installation engine.
+  The installer uses a network-isolated migration check with the existing
+  volumes mounted read-only. It adds an [image override via standard input](https://docs.docker.com/reference/cli/docker/compose/#use--f-to-specify-the-name-and-path-of-one-or-more-compose-files),
+  then [recreates just the app without a build or pull](https://docs.docker.com/reference/cli/docker/compose/up/).
+  Operator files remain unchanged. Preserve that digest in deployment
+  configuration before any later unmanaged Compose recreation.
+- **Interruption.** Inspect the running role again. A matching healthy
+  executable or image needs no restart. If a failure left a new binary on
+  disk with the old process still running, the next check still reports a
+  pending update. A failed start after migration requires an operator to
+  check compatibility and the recovery point. The installer never rewinds
+  a database.
+
+Run `node --test deploy/install.test.mjs` to exercise local process doubles
+and disposable files without a real service, registry or deployment.
