@@ -1,7 +1,7 @@
 // Standalone videos share the album uploader and playback policy. A personal
 // video is visible on the musician's page only after an explicit selection.
 import { api, app, esc, full, modal, onCtx, owner, settings, toast } from './core.ts';
-import { addFiles, bindVideos, changed, loadNights, nightKey, nightLabel, srcOf, type MItem } from './media.ts';
+import { addFiles, bindVideos, changed, loadNights, nightKey, nightLabel, srcOf, videoExpiry, type MItem } from './media.ts';
 import { preferLowVideo, type VideoConnection } from './mediapure.ts';
 import { claimPlayback } from './playback.ts';
 import { choose } from './choose.ts';
@@ -72,7 +72,7 @@ function tile(it:MItem,lib:Library) {
   if (ready && it.mine && full()) actions.push(action('move','Verplaatsen naar…'));
   if (it.can_delete) actions.push(action('delete','Verwijderen…'));
   return `<article class="vitem" data-video-id="${it.id}">
-    ${it.src.s ? player(it) : ''}<b>${esc(videoName(it))}</b><span class="small">${state} · ${bytes(it.size)}</span>
+    ${it.src.s ? player(it) : ''}<b>${esc(videoName(it))}</b><span class="small">${state} · ${bytes(it.size)}</span>${videoExpiry(it)}
     ${it.song ? `<a class="small" href="/liedjes/${it.song}">Naar het liedje</a>` : ''}
     ${it.night.day ? `<a class="small" href="/opnames/sessie/${nightKey(it.night.day,it.night.part,it.night.event)}">${esc(nightLabel(nightKey(it.night.day,it.night.part,it.night.event)))}</a>` : ''}
     <div class="vactions">${actions.join('')}</div></article>`;

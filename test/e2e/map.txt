@@ -504,6 +504,11 @@ internal/server/standalone.go   videostandalone photos profile
 internal/store/standalone.go    videostandalone photos profile videoplacement
 web/src/app/videos.ts           videostandalone photos profile songrecs
 test/e2e/video-placement.mjs    videoplacement
+internal/db/migrations/0177_video_frameworks.sql videoplacement frameworksadmin videostandalone
+internal/server/fwvideo.go      videoplacement frameworksadmin
+internal/store/fwvideo.go       videoplacement frameworksadmin
+internal/frameworks/vod.go      videoplacement
+internal/frameworks/fwfake/vod.go videoplacement
 internal/db/migrations/0161_video_placement.sql videoplacement machines machinelink photos videozuinig
 internal/store/videoplacement.go videoplacement machines machinelink photos
 internal/store/videocache.go    videoplacement videozuinig photos workerjobs

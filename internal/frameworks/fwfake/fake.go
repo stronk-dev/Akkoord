@@ -20,6 +20,8 @@ import (
 const Endpoint = "https://frameworks.test/graphql"
 
 type Fake struct {
+	Uploads    map[string]*Upload
+	Corrupt    bool
 	mu         sync.Mutex
 	Keys       map[string]fw.Key
 	Objects    map[string]fw.Object
@@ -36,6 +38,9 @@ func New() *Fake {
 type m = map[string]any
 
 func (f *Fake) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Host == "storage.test" {
+		return f.signed(req)
+	}
 	defer req.Body.Close()
 	var q struct {
 		OperationName, Query string
@@ -65,6 +70,8 @@ func (f *Fake) answer(token, op, name, id string, in m) (m, int) {
 	switch op {
 	case "Facts":
 		return m{"accountVerification": m{"verified": token != "Bearer unverified" && !f.Unverified}, "tenant": m{"id": "test"}, "billingStatus": m{"currentTier": m{"tierName": "Free"}}, "mediaRetentionPolicy": m{"effectiveVodRetentionDays": 30, "effectiveDvrRetentionDays": 30, "bounds": m{"maxRecordingRetentionDays": 30}}}, 200
+	case "BeginVideo", "CompleteVideo", "OriginalVideo", "AbortVideo":
+		return f.vod(op, id, in)
 	case "Retention":
 		return m{"setMediaRetentionPolicy": m{"__typename": "MediaRetentionPolicy"}}, 200
 	case "Keys":
@@ -83,6 +90,9 @@ func (f *Fake) answer(token, op, name, id string, in m) (m, int) {
 		delete(f.Keys, id)
 		return m{"revokeSigningKey": m{"__typename": "SigningKey"}}, 200
 	case "Policy":
+		if id, ok := in["vodAssetId"].(string); ok && f.Uploads[id] != nil {
+			f.Uploads[id].Protected = in["policy"] != nil
+		}
 		if in["policy"] == nil {
 			return nil, 400
 		}
@@ -117,6 +127,7 @@ func (f *Fake) answer(token, op, name, id string, in m) (m, int) {
 		if _, ok := f.Objects[id]; !ok {
 			typ = "NotFoundError"
 		}
+		delete(f.Uploads, id)
 		delete(f.Objects, id)
 		return m{key: m{"__typename": typ}}, 200
 	}
