@@ -101,7 +101,9 @@ try {
   check(body && body.includes('Tempo: 94'), 'mine-over saved my version');
 
   // History in the inspector; restore Bas's version.
-  await A.click('#sInfo'); await A.click('#inspB [data-a=hist]');
+  await A.click('#sInfo'); await A.click('.pop [data-a=versions]');
+  await A.until(`return !!document.querySelector('#inspB [data-va=history]')`);
+  await A.click('#inspB [data-va=history]');
   const revs = await A.until(`return document.querySelectorAll('#inspB [data-r]').length`);
   check(revs >= 3, 'history lists revisions', revs);
   await A.ev(`[...document.querySelectorAll('#inspB [data-r]')].find(b=>b.textContent.includes('Bas')).click()`);
@@ -471,21 +473,17 @@ try {
   check(!!gsheet, 'matrix: one grip saved for every selected section', [gsym, gsheet]);
   await A.ev(`document.getElementById('inspX').click()`); await sleep(200);
   check(!(await A.ev(`return document.body.classList.contains('insp-dock')`)), 'matrix: closing the panel brings the sheet back');
-  // Link toevoegen: paste a YouTube Music link; it lands as a Link: line and shows in the header.
-  // U56: one row of actions (Podium, Meespelen, Bewerken … ⋯), then a row of facts; Afdrukken, Oefenen and Werklijst under ⋯.
-  const bar = await A.ev(`const r=id=>document.getElementById(id)?.getBoundingClientRect(), mid=b=>b?b.top+b.height/2:-1;
-    const acts=['sStage','pEdit','sInfo'].map(r), facts=['sTranspose','sRecBtn'].map(r);
-    return {acts:acts.map(mid), facts:facts.map(mid), hidden:['sPrint','sTrain','sPractice'].map(id=>document.getElementById(id)?.offsetWidth||0), key:document.getElementById('sKeyT').textContent}`);
-  check(Math.max(...bar.acts) - Math.min(...bar.acts) < 6 && Math.max(...bar.facts) - Math.min(...bar.facts) < 6 && bar.facts[0] > bar.acts[0] + 20 && bar.hidden.every(w => !w),
-    'song bar: one row of actions, then the facts; the rest under ⋯', bar);
+  // The title and status share one row, facts and actions the next.
+  const bar = await A.ev(`const r=id=>document.getElementById(id).getBoundingClientRect(), mid=b=>b.top+b.height/2;
+    const acts=['sStage','pEdit','pLay','sPrint','sTalk'].map(r), facts=['sTranspose','sRoles'].map(r);
+    return {acts:acts.map(mid), facts:facts.map(mid), title:mid(r('sInfo')), hidden:['sRecBtn','sTrain','sPractice','pOptions'].map(id=>document.getElementById(id)?.offsetWidth||0)}`);
+  check(Math.max(...bar.acts) - Math.min(...bar.acts) < 6 && Math.max(...bar.facts) - Math.min(...bar.facts) < 6 && bar.facts[0] > bar.title + 20 && bar.hidden.every(w => !w),
+    'song bar: labelled actions below the title, secondary actions in the menu', bar);
   await A.click('#sInfo');
-  // U77: Liedacties has the row menu's groups minus what the song bar owns (status chip, Podium, Bewerken, Bronnen, Bezetting).
-  const insp = await A.until(`const g=[...document.querySelectorAll('#inspB [data-group]')];return g.length&&{groups:g.map(x=>x.dataset.group).join(),acts:[...document.querySelectorAll('#inspB [data-a]')].map(b=>b.dataset.a)}`);
-  check(insp && /^play,(prepare,practise|practise,prepare),share,manage$/.test(insp.groups) && ['print', 'train', 'practice', 'setlist', 'merge', 'del'].every(a => insp.acts.includes(a)) && !['sources', 'stage', 'edit'].some(a => insp.acts.includes(a)),
-    'Liedacties: grouped by the loop, Spelen first, Afdrukken, Grepen oefenen and Werklijst inside, nothing the song bar has', insp);
-  await A.ev(`document.getElementById('inspX').click()`);
-  // Header Bronnen: Koppelen's YouTube slot, paste.
-  await A.click('#sRecBtn');
+  const menu = await A.ev(`return {groups:[...document.querySelectorAll('.pop .ctxh')].map(e=>e.textContent).join(','), acts:[...document.querySelectorAll('.pop [data-a]')].map(b=>b.dataset.a)}`);
+  check(menu.groups==='Spelen,Voorbereiden,Oefenen,Samen,Versies,Delen' && ['sources','practice','setlist','versions','merge','del'].every(a => menu.acts.includes(a)) && !['talk','print','stage','edit','along'].some(a => menu.acts.includes(a)) && menu.acts.length===new Set(menu.acts).size,
+    'Liedacties groups each action once and leaves out the visible row', menu);
+  await A.click('.pop [data-a=sources]');
   await A.until(`return !!document.querySelector('#inspB .bron[data-slot=youtube] [data-act=search]')`);
   await A.click('#inspB .bron[data-slot=youtube] [data-act=search]');
   await A.until(`return !!document.querySelector('#inspB [data-paste] input')`);
@@ -493,21 +491,22 @@ try {
   await A.ev(`document.querySelector('#inspB [data-paste]').requestSubmit()`);
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Link: https://music.youtube.com/watch?v=dQw4w9WgXcQ')`), 'link added through the header');
   // The card saves through the open song; the header redraws once the save returns.
-  check(await A.until(`return document.getElementById('sLinks').textContent.includes('YouTube Music')`), 'header shows YouTube Music', await A.text('#sLinks'));
-  check(await A.until(`return /▸/.test(document.querySelector('#sLinks a[data-inapp]')?.textContent||'')`), 'header chip: YouTube Music ▸ (plays here, embedded)');
+  check(await A.until(`return document.getElementById('sourceLinks').textContent.includes('YouTube Music')`), 'Bronnen shows YouTube Music', await A.text('#sourceLinks'));
+  check(await A.until(`return /▸/.test(document.querySelector('#sourceLinks a[data-inapp]')?.textContent||'')`), 'source chip: YouTube Music ▸ (plays here, embedded)');
   // With embeds switched off in Instellingen, the link opens outside Akkoord (embed.mjs covers the embedded player).
   await A.go('/ik/instellingen');
   await A.until(`return document.querySelector('[data-set=embeds][data-v=false]')`);
   await A.click('[data-set=embeds][data-v=false]');
   await A.go('/liedjes/' + id);
-  await A.until(`return document.querySelector('#sLinks a[data-inapp]')`);
+  await A.until(`return document.querySelector('#sourceLinks a[data-inapp]')`);
   await A.ev(`window.open=(...args)=>{window.link=args}`);
-  await A.click('#sLinks a[data-inapp]');
+  await A.click('#sInfo'); await A.click('.pop [data-a=sources]');
+  await A.click('#sourceLinks a[data-inapp]');
   check(await A.until(`return window.link?.[0]?.includes('dQw4w9WgXcQ') && !document.querySelector('#dkMedia iframe') && !!document.querySelector('#dkMedia a[target="_blank"]')`), 'link opens outside Akkoord with a manual clock and reopen link');
   await A.ev(`document.querySelector('#recNow.np-along [data-a=close]')?.click()`); await sleep(200);
   await A.go('/ik/instellingen'); await A.until(`return document.querySelector('[data-set=embeds][data-v=true]')`);
   await A.click('[data-set=embeds][data-v=true]');
-  await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sLinks a[data-inapp]')`);
+  await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sourceLinks a[data-inapp]')`);
   // U77: a second song for the row menu: status set in one tap from the list, without leaving the open song.
   const other = await A.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:'Title: Rijtjeshuis\\n\\n[Couplet]\\nC   G\\nla la la'})})).json()).id`);
   await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sList [data-song-menu="${other}"]')`);
@@ -540,7 +539,7 @@ try {
   check(await A.until(`return document.activeElement?.closest('.pop.ctx')&&document.activeElement.textContent.startsWith('Grepen oefenen')`), 'drummer: Meer opens them in place, focus on Grepen oefenen');
   await A.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200);
   await A.ev(`await fetch('/api/planner/roles',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({roles:[]})});await fetch('/api/songs/${other}',{method:'DELETE',headers:{'X-Akkoord':'1'}})`);
-  await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sLinks a[data-inapp]')`);
+  await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sourceLinks a[data-inapp]')`);
   // Right click on a song in the list: "Op setlijst…" appends it to a setlist.
   const ctxSet = await A.ev(`return (await (await fetch('/api/setlists',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({name:'Ctx set',items:[]})})).json()).id`);
   const rcp = await A.ev(`const b=document.querySelector('#sList [data-k="b${id}"]').getBoundingClientRect();return {x:b.left+20,y:b.top+10}`);
@@ -748,7 +747,7 @@ try {
   await A.click('#pfForm button[type=submit]');
   check(await A.until(`const l=await (await fetch('/api/played')).json();return l.length===1&&l[0].items[0].transpose===2&&l[0].setlist_name==='Café de Zon'`), 'played: saved as a snapshot');
   await A.go('/liedjes/' + id);
-  await A.click('#sInfo');
+  await A.click('#sInfo'); await A.click('.pop [data-a=played]');
   check(await A.until(`return document.querySelector('#inspB [data-played]')?.textContent.includes('1× gespeeld')`), 'played: song panel shows 1× gespeeld',
     await A.ev(`return document.querySelector('#inspB [data-played]')?.textContent`));
   await A.go('/band/statistiek');
@@ -768,10 +767,10 @@ try {
   await A.click('#cpOffer [data-cp=yes]');
   check(await A.until(`const v=document.getElementById('src').value;return v.startsWith('Title: Fietsbel')&&v.includes('[Refrein]')&&!v.includes('{')`), 'chordpro: converted to Akkoord text', await srcVal(A));
   check(await A.until(`return (await (await fetch('/api/songs/${cpId}')).json()).title==='Fietsbel'`), 'chordpro: converted song saved');
-  await A.click('#sInfo');
+  await A.click('#sInfo'); await A.click('.pop [data-a=chordpro]');
   const choOut = await A.ev(`const o=URL.createObjectURL;let b;URL.createObjectURL=x=>{b=x;return o(x)};document.querySelector('#inspB [data-a=cpOut]').click();URL.createObjectURL=o;return b&&await b.text()`);
   check(typeof choOut === 'string' && choOut.startsWith('{title: Fietsbel}') && choOut.includes('{start_of_chorus: Refrein}'), 'chordpro: download as .cho', choOut);
-  await A.click('#inspB [data-a=del]'); await A.click('#inspB [data-a=del]');
+  await A.click('#inspX'); await A.click('#sInfo'); await A.click('.pop [data-a=del]'); await A.click('#inspB [data-a=del]');
   await A.until(`return (await (await fetch('/api/songs')).json()).length===1`);
   // Presence detail (16 Dec): Bas sees which song Anna has open, that she
   // edits it (and the editor says so), only "Opnames" for her private
@@ -813,7 +812,7 @@ try {
   await A.go(`/liedjes/${id}`);
   await setSrc(A, 'Title: Geheimpje\nKey: Am\nNotes: fluistertoon\n\n[Couplet]\nAm          F\nZonnebloemen dansen traag\n> stilletjes\nC       G\nboven het kanaal\n');
   await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('Zonnebloemen')`);
-  await A.click('#sInfo'); await A.click('#inspB [data-a=scat]');
+  await A.click('#sInfo'); await A.click('.pop [data-a=scat]'); await A.click('#inspB [data-a=scat]');
   const scatPath = await A.until(`return document.getElementById('scatLink')?.getAttribute('href')`);
   check(/^\/s\/[\w-]+$/.test(scatPath || ''), 'scat: "Delen zonder tekst" makes a link', scatPath);
   const D = await page();
@@ -832,7 +831,7 @@ try {
 
   // Delete (two clicks) from the "meer" panel.
   await A.go(`/liedjes/${id}`);
-  await A.click('#sInfo'); await A.click('#inspB [data-a=del]'); await A.click('#inspB [data-a=del]');
+  await A.click('#sInfo'); await A.click('.pop [data-a=del]'); await A.click('#inspB [data-a=del]');
   check(await A.until(`return (await (await fetch('/api/songs')).json()).length===0`), 'delete removes it from the band list', await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), !!document.querySelector('#inspB [data-a=del]'), document.getElementById('inspT').textContent, (await (await fetch('/api/songs')).json()).length]`));
   finish();
 } catch (e) {
