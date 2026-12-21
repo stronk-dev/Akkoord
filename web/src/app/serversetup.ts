@@ -16,6 +16,7 @@ export interface SetupFacts {
     location?:{ where:'local'|'worker'|'off'; worker?:{ free:number; datasets:(Partial<DatasetStatus> & { id:string; rows:number; running:boolean })[] } };
   };
   push:boolean; agenda:boolean;
+  frameworks?: { connected:boolean; ready:boolean; verified:boolean; failures:number };
   // E-mail (adminmail.ts): the relay, its last test and the uses.
   mail?: { configured:boolean; on:boolean; test_ok:boolean; env:boolean; notices:boolean; digest:boolean; recovery:boolean };
   origin?:string; // this server's address, for the Spotify redirect URI hint
@@ -35,7 +36,7 @@ export interface Journey { id:string; title:string; state:SetupState; items:Setu
 const url = (tab:string, focus:string) => '/beheer?' + new URLSearchParams({tab, focus});
 const TO = {
   lookup:url('inrichten','admDiscovery'), index:url('inrichten','admIndex'), push:url('inrichten','admPushBox'),
-  agenda:url('publiek','admAgendaBox'), mail:url('inrichten','admMailBox'), about:url('publiek','admAbout'), health:url('bewaken','admHealth'),
+  agenda:url('publiek','admAgendaBox'), mail:url('inrichten','admMailBox'), frameworks:url('inrichten','admFWBox'), about:url('publiek','admAbout'), health:url('bewaken','admHealth'),
   backup:url('bewaken','admBackup'), storage:url('machines','admStorage'), mirror:url('machines','admMachSummary'),
   compute:url('machines','admMachSummary'), where:url('machines','admCatWhere'), runs:url('machines','admMachSummary'),
   net:url('overzicht','admNetCheck'),
@@ -109,6 +110,7 @@ function serves(f:SetupFacts, use:string, group:string):string|undefined {
     if (!local || !c?.config[use as keyof typeof c.config]) return undefined;
     return use === 'musicbrainz' ? 'liedjes' : 'akkoorden';
   }
+  if (group === 'frameworks') return f.frameworks?.ready ? 'video' : undefined;
   if (group === 'push') return f.push ? 'meldingen' : undefined;
   if (group !== 'lookup') return undefined;
   return use === 'always' || l?.[use as keyof typeof l] ? 'liedjes' : undefined;
@@ -179,6 +181,9 @@ export function journeys(f:SetupFacts):Journey[] {
     journey('akkoorden', 'Akkoorden', chords, {label:'Catalogus bekijken', to:TO.index}, !!c),
     journey('meldingen', 'Meldingen', push, {label:'Meldingen bekijken', to:TO.push}),
     journey('email', 'E-mail', mail, {label:'E-mail bekijken', to:TO.mail}, !!m),
+    journey('video', 'Video en live', [{label:'FrameWorks', on:!!f.frameworks?.ready, need:'instelling', to:TO.frameworks, action:f.frameworks?.connected?'Verbinding controleren':'FrameWorks koppelen',
+      note:!f.frameworks?.connected?'Voor live en extern afspelen. Lokale video werkt ook zonder koppeling.':f.frameworks.failures>=3?'De verbinding is verstoord.':!f.frameworks.verified?'Het account is nog niet geverifieerd.':f.frameworks.ready?'Gekoppeld en geverifieerd.':'De koppeling staat uit.'},...reach(f,'video')],
+      {label:'Video en live bekijken', to:TO.frameworks}, !!f.frameworks),
     journey('opnames', 'Opnames en opslag', recordings, {label:'Opslag bekijken', to:TO.storage}, !!h && !!s),
     journey('publiek', 'Publieke pagina’s', pub, {label:'Publiek bekijken', to:TO.about}, !!f.about),
     journey('partijen', 'Bewerkingen en Partijen', parts, {label:'Machines bekijken', to:TO.runs}),

@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration `0170_frameworks` adds the optional video connector and its durable
+  lifecycle queue. Beheer → Inrichten → Video en live and
+  `GET/POST /api/admin/frameworks` manage the connection. Defaults to off.
+  `akkoord admin set frameworks off` pauses it without deleting stored objects.
+  Operators can bind `-frameworks-token-file` to `-frameworks-api`.
+
 - Samen on Podium reports visible line numbers per follower tab for the current cue. Only the leader's tab receives them, in memory for the session lease.
 - `GET /api/me/agenda?open=YYYY-MM-DD` lists the account's unanswered day parts across bands. The band planner and its availability writes remain band-scoped.
 
