@@ -1005,15 +1005,36 @@ and checks the loaded take and current membership before opening the release for
 Creating, scheduling, editing or withdrawing a release leaves the source recording's
 audience unchanged. Only the release endpoint grants playback to the selected audience.
 
-Public (the public pages' rate limiter, `html/template`, no script, CSP as §6.6):
+The signed-in release page reads `GET /api/releases/{id}/comments?all=1`.
+It combines the release's own discussion with visible replies to channel
+posts about it in message order. The server checks each conversation
+separately. Replies stay with their original post and inherit its audience.
+A comment can have no timestamp (`plain:true`) or start at any point in
+the recording, including zero. The waveform comes from the released audio
+or the video’s listening copy. A chapter uses its own peaks. Withdrawing
+a release removes playback and the discussion. Eligible signed-in visitors
+can still see a withdrawal notice, and the publisher can issue a new release
+from an available source.
+
+The public routes use the public pages' rate limiter and `html/template`.
+The release detail page adds one embedded, hash-authorized script to the
+usual policy (§6.6). It enhances native audio with a seekable waveform and
+lets eligible signed-in visitors follow via a same-origin request. Only
+those visitors receive a follow API path. The page varies by cookie.
+The public band page retains native controls and the frame has no script.
+The server renders the social preview from the chosen artwork and keeps
+a bounded memory cache by release and artwork version. Every request
+rechecks visibility. Changing artwork, withdrawing a release or hiding it
+in moderation evicts its preview.
 
 ```
 GET  /luisteren                       public own-work releases, newest first, with region, genre and kind filters
 GET  /luisteren/feed.rss              latest 48 public own-work releases and signed enclosures
-GET  /p/{slug}/r/{rid}                 a public release: cover, title, band, date, note, <audio>, share link, embed code
+GET  /p/{slug}/r/{rid}                 public release with player, cover, title, artist, credits, note, follow and RSS
 GET  /p/{slug}/r/{rid}/audio?e=&t=     signed like /take (HMAC, about 6 h), Range, no-store; counts a play
 GET  /p/{slug}/r/{rid}/download?e=&t=  only while download and own_work
 GET  /p/{slug}/r/{rid}/cover
+GET  /p/{slug}/r/{rid}/og.jpg          1200 × 630 social preview
 GET  /p/{slug}/r/{rid}/embed           the player alone for an iframe: frame-ancestors * on this route only
 GET  /p/{slug}/bericht/{pid}           a public post, without replies
 GET  /p/{slug}/feed.rss                RSS 2.0 of public releases (with <enclosure>) and posts
@@ -1183,7 +1204,11 @@ at once.
   may play its audio while the report is open (the snapshot alone cannot carry a sound).
 - **Private release previews** (migration `0174_release_links_secret.sql`). In *Delen*, a
   band lid or the publishing musician can issue a private streaming link for one release.
-  This includes covers and releases before their scheduled time. It does not publish the
+  This includes covers and releases before their scheduled time. A video
+  preview requires the publishing musician or the original band uploader.
+  It grants access to the audio derivative. Picture is available separately
+  only through an independently authorized public video player with its
+  usual short-lived playback token. The preview does not publish the
   release or change its audience. `GET/POST /api/band/releases/secret-links/{id}` and
   `/api/me/releases/secret-links/{id}` list or create previews. Only creation returns the
   bearer URL. `DELETE` at the same path plus `/{ref}` revokes a link. A frozen account or an

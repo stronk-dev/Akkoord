@@ -19,7 +19,8 @@ import (
 
 // Public releases (DESIGN §7.0.5): a band's release with audience "public"
 // on the band's public page, for people without an account. Server pages
-// like /p/{slug}: no app bundle, no script, no external resource. Only eigen
+// have no app bundle or external resource. The release page alone has the
+// isolated player enhancement (releasepreview.go). Only eigen
 // werk is ever public: the take's tick is read again on every request, so
 // unticking it (or the operator switching covers off) takes the release off
 // at once. Shown: cover, title, band, day, the band's note and the audio.

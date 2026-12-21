@@ -9,7 +9,7 @@
 // script: a timed form, a reference code); the admin hides it in Beheer →
 // Meldingen with a reason; the code page shows the decision and the
 // release is gone. Screenshots at 1440 and 390.
-// usage: node test/e2e/publicrelease.mjs <baseURL> <invite (new band)> <akkoord binary> <db>
+// usage: node test/e2e/publicrelease.mjs <baseURL> <invite (new band)> <akkoord binary> <db> <second invite>
 import { clip, releaseClip } from './video-standalone.mjs';
 import { execFileSync } from 'node:child_process';
 import { page as newPage, sleep, check, finish, browserSend } from './cdp.mjs';
@@ -25,7 +25,7 @@ const fits = `return document.documentElement.scrollWidth<=innerWidth+1`;
 const toast = `return document.getElementById('toast')?.textContent||''`;
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const sql1 = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
-// Fetch as a visitor from the test itself: the public pages' policy lets no script on them connect anywhere.
+// Fetch as a visitor from the test itself: keep the browser's sessions out of public route checks.
 const get = (path, headers = {}) => fetch(new URL(path, BASE), { headers, redirect: 'manual' });
 
 // A server page (no app): navigate and wait for the document only.
