@@ -283,6 +283,7 @@ try {
     }
   }
 
+  await firstDay(A, members.fr);
   // ---------- the band's song is untouched ----------
   check(await revs() === before.revs && (await call(A, 'GET', `/api/songs/${song.id}`)).j?.body === before.body, 'the song: same text, no new revision', { revs: await revs() });
 
@@ -318,3 +319,52 @@ try {
   }
   finish();
 } catch (e) { finish(e) }
+
+// A new stand-in follows an actual invitation to rehearse. Every label can
+// change. The place, event id and answer stored for the band must not.
+async function firstDay(admin, p) {
+  const who = (await call(p, 'GET', '/api/me')).j;
+  check((await call(admin, 'PUT', `/api/members/${who.id}/tier`, { tier:'invaller' })).status === 200, 'fr: stand-in in the same band');
+  const c = cat('fr'), place = 'Studio Repetitie & Co';
+  const day = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+  const event = (await call(admin, 'POST', '/api/planner/events', { day, kind:'repetitie', part:'avond', state:'bevestigd', place })).j;
+  check(!!event?.id, 'fr: scheduled rehearsal');
+  const ask = '#jdBegin a[data-kind=begin_planner]', panel = '#inspB .plkom';
+  const labels = ['can','maybe','cannot'].map(k => c['agenda.' + k]);
+  for (const [w,h] of [[390,844],[1440,900]]) {
+    await p.size(w,h);
+    await p.go('/vandaag');
+    check(await p.until(`const a=document.querySelector('${ask}'); return !!a && a.innerText.includes(${JSON.stringify(c['agenda.rehearsal'])}) &&
+      a.innerText.includes(${JSON.stringify(c['agenda.answerLink'])}) && a.href.includes('event=${event.id}') &&
+      document.querySelector('#vToday .tkop h2')?.textContent.startsWith(${JSON.stringify(c['firstday.welcome'].split('{name}')[0])})`), `fr: welcome and rehearsal on Today at ${w}`);
+    check(await fits(p,'#jdBegin') === true, `fr: first steps fit at ${w}`, await fits(p,'#jdBegin'));
+    await shot(p, `fr-welcome-${w}`);
+    await p.click(ask);
+    check(await p.until(`const a=document.querySelector('${panel}'); return a?.dataset.ev==='${event.id}' &&
+      a.innerText.includes(${JSON.stringify(place)}) && a.innerText.includes(${JSON.stringify(c['agenda.answerLink'])}) &&
+      JSON.stringify([...a.querySelectorAll('[data-ans]')].map(b=>b.textContent.trim()))===${JSON.stringify(JSON.stringify(labels))}`), `fr: real planner replies and unmodified venue at ${w}`);
+    check(await fits(p,panel) === true, `fr: replies fit at ${w}`, await fits(p,panel));
+    await shot(p, `fr-planner-${w}`);
+    if (w === 1440) {
+      await p.click(panel+' [data-ans=kan]');
+      check(await p.until(`const r=await (await fetch('/api/planner?from=${day}&to=${day}')).json();
+        return r.availability?.some(a=>a.member===${who.id} && a.day==='${day}' && a.part==='avond' && a.answer==='kan')`),
+        'fr: translated choice stored under the original answer code');
+    }
+    await p.click(`#inspB [data-afspraak="${event.id}"]`);
+    check(await p.until(`return document.querySelector('#vAfspraak.active #afT-voor')?.textContent===${JSON.stringify(c['firstday.before'])} &&
+      document.querySelector('#vAfspraak .plkom')?.innerText.includes(${JSON.stringify(c['agenda.rehearsal'])})`), `fr: open rehearsal and phases at ${w}`);
+    await shot(p, `fr-rehearsal-${w}`);
+    await p.go('/ik/muzikantkaart');
+    check(await p.until(`return document.querySelector('#mkOn')?.closest('label')?.textContent.includes(${JSON.stringify(c['firstcard.show'])}) &&
+      document.querySelector('#ivListH')?.textContent.includes(${JSON.stringify(c['firstsub.list'])}) &&
+      document.querySelector('#ivRegion option[value=""]')?.textContent.trim()==='Choisis ta région…'`), `fr: musician card and stand-in list at ${w}`);
+    if (w === 1440) {
+      await p.click('#srchBtn');
+      await p.ev(typeQ('Studio Repetitie'));
+      check(await p.until(`return [...document.querySelectorAll('#srch .sropt')].some(a=>a.querySelector('b')?.textContent===
+        ${JSON.stringify(c['agenda.rehearsal']+' · '+place)} && a.innerText.includes(${JSON.stringify(c['agenda.evening'])}))`),
+        'fr: appointment title in search preserves the venue and localises the day part');
+    }
+  }
+}
