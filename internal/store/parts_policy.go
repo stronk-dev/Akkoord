@@ -40,6 +40,16 @@ type PartsPreview struct {
 	Running     int64  `json:"running"`
 }
 
+// BandPartsPolicy returns only the effective rule. The impact report scans
+// recordings in every workspace and belongs on the policy editor alone.
+func (s *Store) BandPartsPolicy(ctx context.Context, ws int64) (string, error) {
+	var policy string
+	err := s.DB.QueryRowContext(ctx, `SELECT coalesce(
+ (SELECT policy FROM part_policies WHERE workspace_id=?),
+ (SELECT policy FROM part_policy_revisions ORDER BY id DESC LIMIT 1))`, ws).Scan(&policy)
+	return policy, err
+}
+
 func (s *Store) PartsPolicy(ctx context.Context, gen int64) (PartsPolicyReport, error) {
 	report := PartsPolicyReport{Bands: []PartsBand{}}
 	err := s.snapshot(ctx, func(tx *sql.Tx) error {

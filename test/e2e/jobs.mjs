@@ -55,8 +55,11 @@ try {
   // The device load sits in the Details of the machine that makes Partijen.
   const openLoad = () => p.ev(`const d=document.getElementById('admLoad')?.closest('details');if(d)d.open=true;return !!d`);
   const tab = async name => {
-    await p.ev(`document.querySelector('#admWrap [data-tab=${name}]').click()`);
-    check(await p.until(`return !!document.querySelector('${name==='machines'?'#admLoad button':'#admJobs [data-refresh]'}')`), 'Beheer → '+name);
+    const group=name==='taken'?'bewaken':name==='partijen'?'inrichten':name;
+    await p.ev(`document.querySelector('#admWrap [data-tab=${group}]').click()`);
+    if(group!==name)await p.click(`.admsubs [data-view=${name}]`);
+    const ready=name==='machines'?'#admLoad button':name==='taken'?'#admJobs [data-refresh]':'#admPartPolicy [name=rule] option';
+    check(await p.until(`return !!document.querySelector('${ready}')`), 'Beheer → '+name);
     if (name==='machines') await openLoad();
   };
   await p.go('/beheer');
@@ -65,11 +68,12 @@ try {
   check(await p.until(`return document.activeElement?.id==='admMachSummary' && location.search.includes('tab=machines')`),'the link opens the Machines summary');
   check(await p.until(`return document.querySelector('#admLoad')?.textContent.includes('Geen verbinding')`, 10000),'waiting for the first device sample',
     await p.ev(`return (document.querySelector('#admLoad')?.textContent??'no #admLoad')+' | '+[...document.querySelectorAll('#admMachineCards [data-machine]')].map(c=>c.dataset.machine+':'+c.dataset.status).join()`));
-  await tab('server');
+  await tab('partijen');
+  check(await p.until(`return document.querySelector('#admPartPolicy [data-parts-queue]')?.textContent.includes('offline')`),'the policy editor explains offline processing');
+  await tab('taken');
   const waiting = async () => { await p.until(`return !!document.querySelector('#admJobs [data-view=queued]')`); await p.click('#admJobs [data-view=queued]') };
   await waiting();
-  check(await p.until(`return document.querySelector('#admPartPolicy [data-parts-queue]')?.textContent.includes('offline') &&
-    (!${ff}||document.querySelector('#admJobs [data-parts-wait]')?.textContent.includes('offline'))`),'offline machine explains the queue before the first sample');
+  check(await p.until(`return (!${ff}||document.querySelector('#admJobs [data-parts-wait]')?.textContent.includes('offline'))`),'offline machine explains the queue before the first sample');
   check((await report(false)).ok,'loopback accepts synthetic device measurements');
   await tab('machines');
   await p.click('#admLoad button');
@@ -91,10 +95,11 @@ try {
   await change('local');
   await sleep(100);
   await change('');
-  await tab('server');
+  await tab('partijen');
+  check(await p.until(`return document.querySelector('#admPartPolicy [data-parts-queue]')?.hidden`),'the policy editor clears the offline notice');
+  await tab('taken');
   await waiting();
-  check(await p.until(`return document.querySelector('#admPartPolicy [data-parts-queue]')?.hidden &&
-    (!${ff}||document.querySelector('#admJobs [data-parts-wait]')?.textContent==='Wacht')`),'connection clears offline labels in both queue views');
+  check(await p.until(`return (!${ff}||document.querySelector('#admJobs [data-parts-wait]')?.textContent==='Wacht')`),'connection clears offline labels in both queue views');
   await p.click('#admJobs [data-view=failed]');
   await p.ev(`document.querySelector('#secAlerts [data-kind=admin_granted] [data-seen]')?.click()`);
   const jobs = await p.ev(`return (await fetch('/api/admin/jobs')).json()`);
@@ -111,6 +116,16 @@ try {
   }
   await p.ev(`const s=document.querySelector('#admJobs [data-filter=kind]');s.value='';s.dispatchEvent(new Event('change'))`);
   check(await p.until(`return document.querySelector('#admJobs [data-filter=kind]')?.value===''&&[...document.querySelectorAll('#admJobs [data-view]')].reduce((n,b)=>n+Number(b.dataset.n),0)===${jobs.filter(j=>j.kind!=='storage').length}`),'all jobs restored, copies left to their own kind');
+  const shots=process.env.JOB_SHOTS||process.env.E2E_SHOTS;
+  const sizes = [[1440,900],[390,844]];
+  for (const [w,h] of sizes) {
+    await p.size(w,h);
+    await p.ev(`document.getElementById('admJobs').scrollIntoView({block:'center',behavior:'instant'})`);
+    await sleep(160);
+    check(await p.ev(`return [...document.querySelectorAll('#admJobs,.admjob,#admJobs button')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'jobs fit at '+w);
+    if(shots) await p.shot(shots+'/jobs-'+w+'.png');
+  }
+  await tab('partijen');
   const choose = (key,v)=>p.ev(`const s=document.querySelector('#admPartPolicy [name=${key}]');
     s.value=${JSON.stringify(String(v))};s.dispatchEvent(new Event('change',{bubbles:true}))`);
   const policy = `(await (await fetch('/api/admin/parts-policy')).json())`;
@@ -124,17 +139,11 @@ try {
   check(await p.ev(`const d=${policy}, t=document.querySelector('${impact}').textContent;
     return d.default==='all'&&!JSON.stringify(d).includes('Secret')&&
       t.includes('${ff?'1 opname uit de wachtrij':'De wachtrij blijft gelijk'}')`),'preview shows aggregate impact without applying');
-  const shots=process.env.JOB_SHOTS||process.env.E2E_SHOTS;
-  const sizes = [[1440,900],[390,844]];
   for (const [w,h] of sizes) {
     await p.size(w,h);
     await p.ev(`document.getElementById('admPartPolicy').scrollIntoView({block:'center',behavior:'instant'})`);
     check(await p.ev(`return !!document.querySelector('${impact}')&&[...document.querySelectorAll('#admPartPolicy,#admPartPolicy select,#admPartPolicy button,${impact}')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'policy controls and preview fit at '+w);
     if(shots) await p.shot(shots+'/parts-policy-'+w+'.png');
-    await p.ev(`document.getElementById('admJobs').scrollIntoView({block:'center',behavior:'instant'})`);
-    await sleep(160);
-    check(await p.ev(`return [...document.querySelectorAll('#admJobs,.admjob,#admJobs button')].every(e=>{const r=e.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=0&&e.scrollWidth<=e.clientWidth+1})`),'jobs fit at '+w);
-    if(shots) await p.shot(shots+'/jobs-'+w+'.png');
   }
   await p.click(impact+' [type=button]');
   check(await p.ev(`return !document.querySelector('${impact}')&&document.querySelector('#admPartPolicy [name=rule]').value==='all'`),'cancel returns to saved policy');
@@ -244,7 +253,7 @@ try {
   await p.click('#admLoad button');
   check(await p.until(`return !document.querySelector('#admLoad progress')`),'idle machine clears stale progress');
   if(ff){
-    await tab('server');
+    await tab('taken');
     const j=jobs.find(j=>j.kind==='proxy');
     await p.click('#admJobs [data-retry]');
     check(await p.until(`const j=(await (await fetch('/api/admin/jobs')).json()).find(x=>x.id===${j.id});return j.state==='done'&&j.attempt===${j.attempt}+1`,15000),'same task succeeds on retry');
@@ -287,7 +296,7 @@ try {
   }
   // A concurrent save must invalidate the admin's preview. Clear the override
   // through the UI and apply the narrower server default to existing jobs.
-  await tab('server');
+  await tab('partijen');
   check(await p.until(`return document.querySelector('#admPartPolicy [name=rule]')?.value==='all'`),'policy ready');
   await review('takes');
   const band=await p.ev(`const d=${policy}, band=(await (await fetch('/api/me')).json()).workspace.id;

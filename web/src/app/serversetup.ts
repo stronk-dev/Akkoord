@@ -34,9 +34,9 @@ export interface Journey { id:string; title:string; state:SetupState; items:Setu
 
 const url = (tab:string, focus:string) => '/beheer?' + new URLSearchParams({tab, focus});
 const TO = {
-  lookup:url('server','admDiscovery'), index:url('server','admIndex'), push:url('server','admPushBox'),
-  agenda:url('server','admAgendaBox'), mail:url('server','admMailBox'), about:url('publiek','admAbout'), health:url('server','admHealth'),
-  backup:url('server','admBackup'), storage:url('machines','admStorage'), mirror:url('machines','admMachSummary'),
+  lookup:url('inrichten','admDiscovery'), index:url('inrichten','admIndex'), push:url('inrichten','admPushBox'),
+  agenda:url('publiek','admAgendaBox'), mail:url('inrichten','admMailBox'), about:url('publiek','admAbout'), health:url('bewaken','admHealth'),
+  backup:url('bewaken','admBackup'), storage:url('machines','admStorage'), mirror:url('machines','admMachSummary'),
   compute:url('machines','admMachSummary'), where:url('machines','admCatWhere'), runs:url('machines','admMachSummary'),
   net:url('overzicht','admNetCheck'),
 };
@@ -126,7 +126,7 @@ export function journeys(f:SetupFacts):Journey[] {
   const songs:SetupItem[] = [
     {label:'MusicBrainz en iTunes', on:true, note:'Zonder sleutel, als een lid zoekt.', to:TO.lookup, action:'Zoekdiensten bekijken'},
     {label:'Deezer', on:!!l?.deezer, need:'instelling', note:l?.deezer ? 'Zonder sleutel.' : 'Uitgezet. Werkt zonder sleutel.', to:TO.lookup, action:'Deezer aanzetten'},
-    {label:'Spotify', on:!!l?.spotify, optional:true, need:'sleutel', note:l?.spotify ? 'Sleutels ingesteld.' : 'Extra: Spotify-links en -spelers bij zoekresultaten. ' + spotifyHint(f.origin), to:TO.lookup, action:'Spotify-sleutels invullen'},
+    {label:'Spotify', on:!!l?.spotify, optional:true, need:'sleutel', note:l?.spotify ? 'Sleutels ingesteld.' : 'Extra: Spotify-links en -spelers bij zoekresultaten. ' + spotifyHint(f.origin), to:url('inrichten','admSpotifyKeys'), action:'Spotify-sleutels invullen'},
     {label:'YouTube zoeken', on:!!l?.youtube, optional:true, need:'sleutel',
       note:l?.youtube ? 'Sleutel ingesteld.' : 'Extra: video’s zoeken vanuit Akkoord. Geplakte YouTube-links werken zonder sleutel.', to:TO.lookup, action:'YouTube-sleutel invullen'},
     ...(c ? [dataset(c,'musicbrainz')] : []), ...reach(f, 'liedjes'),

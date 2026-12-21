@@ -12,7 +12,7 @@ export interface Attention {
 interface Check {
   ffmpeg:boolean; stems_worker?:{paused?:boolean;model?:string;stale?:boolean}; version:string; uptime:number; ffmpeg:boolean; backup:{configured:boolean;stale?:boolean;missing?:boolean};
 }
-interface About { about: { operator_name:string; operator_contact:string } }
+interface About { notice?:{message:string}; about: { operator_name:string; operator_contact:string } }
 interface Placement { default:string; s3:boolean; worker?:{healthy:boolean;revoked:boolean} }
 type Fetch = <T>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 
@@ -24,27 +24,27 @@ function tasks(o: Attention):Task[] {
   const a = o.attention;
   const disks:Record<string,string> = {db:'Database',recordings:'Opnames',media:'Foto’s en video’s'};
   const list:Task[] = [
-    {n:o.open_musicians||0,title:'Aanvragen van muzikanten',url:path('mensen',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'musicians'},
-    {n:o.open_requests-(o.open_musicians||0),title:'Bandaanvragen',url:path('mensen',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'requests'},
+    {n:o.open_musicians||0,title:'Aanvragen van muzikanten',url:path('toelaten',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'musicians'},
+    {n:o.open_requests-(o.open_musicians||0),title:'Bandaanvragen',url:path('toelaten',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'requests'},
     {n:o.open_plan_requests||0,title:'Planaanvragen',url:path('plannen',{focus:'admPlanReqs'}),key:'plans'},
-    {n:o.held_invites,title:'Uitnodigingen controleren',url:path('mensen',{view:'uitnodigingen'}),key:'held'},
+    {n:o.held_invites,title:'Uitnodigingen controleren',url:path('toelaten',{view:'uitnodigingen'}),key:'held'},
     {n:o.open_reports,title:'Meldingen beoordelen',url:path('moderatie',{view:'meldingen',category:'open',focus:'admReports'}),key:'reports'},
-    {n:o.open_problems,title:'Problemen uitzoeken',url:path('moderatie',{view:'problemen',category:'open'}),key:'problems'},
-    {n:a?.failed_jobs,title:'Mislukte taken',url:path('machines',{focus:'admRuns',jobs:'failed'}),key:'failed'},
+    {n:o.open_problems,title:'Problemen uitzoeken',url:path('bewaken',{view:'problemen',category:'open'}),key:'problems'},
+    {n:a?.failed_jobs,title:'Mislukte taken',url:path('bewaken',{view:'taken',focus:'admRuns',jobs:'failed'}),key:'failed'},
     ...(a?.offline_machines || []).map(m=>({n:1,flag:true,title:`${m.name||'Een machine'} is offline`,url:path('machines',{focus:'admMachSummary'}),key:'machine'})),
-    {n:a?.no_backup?1:0,flag:true,title:'Geen back-up ingesteld',url:path('server',{focus:'admBackup'}),key:'backup_none'},
-    {n:a?.stale_backup?1:0,flag:true,title:'Back-up te oud',url:path('server',{focus:'admBackup'}),key:'backup_stale'},
-    ...(a?.disks || []).map(k=>({n:1,flag:true,title:'Schijf boven 80% · '+(disks[k]||k),url:path('server',{focus:'admDisk-'+k}),key:'disk'})),
+    {n:a?.no_backup?1:0,flag:true,title:'Geen back-up ingesteld',url:path('bewaken',{focus:'admBackup'}),key:'backup_none'},
+    {n:a?.stale_backup?1:0,flag:true,title:'Back-up te oud',url:path('bewaken',{focus:'admBackup'}),key:'backup_stale'},
+    ...(a?.disks || []).map(k=>({n:1,flag:true,title:'Schijf boven 80% · '+(disks[k]||k),url:path('bewaken',{focus:'admDisk-'+k}),key:'disk'})),
   ];
   return list.filter(x=>x.n>0);
 }
 export const attentionCount = (o:Attention) => tasks(o).reduce((n,t)=>n+t.n,0);
 export function count(o:Attention,tab:Tab):number {
-  if (tab==='mensen') return o.open_requests + o.held_invites;
-  if (tab==='moderatie') return o.open_reports + o.open_problems;
+  if (tab==='toelaten') return o.open_requests + o.held_invites;
+  if (tab==='moderatie') return o.open_reports;
   if (tab==='plannen') return o.open_plan_requests||0;
   if (tab==='machines') return (o.attention?.offline_machines || []).length;
-  if (tab==='server') return attentionCount(o)-count(o,'mensen')-count(o,'moderatie')-count(o,'plannen')-count(o,'machines');
+  if (tab==='bewaken') return attentionCount(o)-count(o,'toelaten')-count(o,'moderatie')-count(o,'plannen')-count(o,'machines');
   return 0;
 }
 /** The answer to "Vraagt de server iets van mij?", first on Overzicht at every width. */
@@ -71,6 +71,7 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
   // The weekly question first, the one-off setup below it (UX §4j, Overzicht).
   el.innerHTML=`${attentionHtml(o)}
     <p class="small" id="admSummary" role="status">Server controleren…</p>
+    <p id="admBroadcast" class="small"></p>
     ${after}
     <section id="admSetup" aria-busy="true"><p class="small">Server inrichten laden…</p></section>
     <section class="admcard" id="admNetCheck"><h4>Verbinding testen</h4>
@@ -81,6 +82,8 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
     adm<MachinesOverview>('GET','/api/admin/machines/overview')]);
   if(!el.isConnected)return;
   const summary=el.querySelector('#admSummary')!;
+  const notice = info.ok ? info.j.notice?.message || 'Geen mededeling actief.' : 'Mededeling niet beschikbaar.';
+  el.querySelector('#admBroadcast')!.innerHTML = esc(notice) + ' ' + link('Mededeling beheren','publiek',{focus:'admNotice'});
   const list=el.querySelector<HTMLElement>('#admSetup')!;
   list.removeAttribute('aria-busy');
   const facts:SetupFacts={
