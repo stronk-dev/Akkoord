@@ -118,7 +118,7 @@ export const linkedCSS=`${videoCSS}
 const statusLabel:Record<OvMachine['status'],[string,boolean]>={
   connected:['Verbonden',false], unreachable:['Niet bereikbaar',true], expiring:['Certificaat verloopt binnenkort',true],
   expired:['Certificaat verlopen',true], revoked:['Ingetrokken',false] };
-const kindLabels:Record<string,string>={ peaks:'golfvormen', proxy:'luisterkopieën', short:'ingekorte versies', chapter:'hoofdstukken', publish:'takes', mstream:'videokopieën', parts:'Partijen' };
+const kindLabels:Record<string,string>={ peaks:'golfvormen', proxy:'luisterkopieën', rlow:'zuinige luisterkopieën', short:'ingekorte versies', chapter:'hoofdstukken', publish:'takes', mstream:'videokopieën', parts:'Partijen' };
 const classLabels:Record<string,string>={ recordings:'opnames', media:'foto’s en video’s', catalogue:'catalogus', backups:'back-ups', db:'database' };
 const checkLabels:Record<string,string>={ ffmpeg:'ffmpeg', h264:'H.264-video', libx264:'Video via CPU', nvenc:'Video via NVIDIA (NVENC)' };
 const reasons:Record<string,string>={ missing:'ontbreekt', selfcheck:'zelftest mislukt', unavailable:'niet beschikbaar bij de zelftest', readonly:'niet schrijfbaar', path:'geen volledig pad' };

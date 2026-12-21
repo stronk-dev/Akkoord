@@ -88,7 +88,7 @@ try {
   await p.size(1440,900);
 
   // ---- J2: a linked machine with the same card ----
-  machine = fakeMachine(bin, db, 'kelder', ['parts', 'peaks', 'proxy', 'mstream']);
+  machine = fakeMachine(bin, db, 'kelder', ['parts', 'peaks', 'proxy', 'rlow', 'mstream']);
   await machine.ready();
   const kid = machine.id;
   await p.go('/beheer?tab=machines');
@@ -98,7 +98,7 @@ try {
     return b.left>=a.right && Math.abs(a.top-b.top)<2 && b.right<=innerWidth+1`),
     'with two machines the two cards can be compared side by side');
   check(await p.ev(`const c=document.querySelector('${card(kid)}');return c.querySelector('[data-idle]')?.textContent.includes('Doet nog niets')&&
-    [...c.querySelectorAll('[data-duty]')].every(i=>!i.checked)&&!!c.querySelector('[data-duty="job:peaks"]')&&!!c.querySelector('[data-duty="job:mstream"]')&&
+    [...c.querySelectorAll('[data-duty]')].every(i=>!i.checked)&&!!c.querySelector('[data-duty="job:peaks"]')&&!!c.querySelector('[data-duty="job:rlow"]')&&!!c.querySelector('[data-duty="job:mstream"]')&&
     !c.querySelector('[data-row="job:mclean"],[data-row="job:probe"]')&&
     c.querySelector('[data-row="class:catalogue"] [data-why]')?.textContent.includes('geen catalogusmap')`),
     'its checklist: nothing ticked, what it offers (video copies too), no kind that stays on Deze server, and why it cannot keep the catalogue',

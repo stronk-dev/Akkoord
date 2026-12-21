@@ -1173,6 +1173,8 @@ export const JOURNEYS = c => {
     // ---------------- aanhang (Joris) ----------------
     J('aan-luisteren-bus', 'aanhang', 'daily', 'phone', 'Start the music I follow one-handed on the bus', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:2, home:'Scene → Luisteren → Alles afspelen',
       prep:c.listenFollow?.(true), steps:[nav('scene'),tap('[data-play-all]')], goal:'#recNow .np-links a[href*="/r/"]' }),
+    J('aan-onderweg','aanhang','weekly','phone','Keep the saved queue on this phone before the journey',{moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:3,home:'Scene → Luisteren → Jouw lijst → Bewaren voor onderweg',
+      prep:c.listeningSave?.(true), steps:[nav('scene'),tap('[data-listen=lijst] [data-travel-all]')],goal:'[data-listen=lijst] [data-travel-play]:not([hidden])' }),
     J('aan-next', 'aanhang', 'weekly', 'phone', 'When do they play next?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag (aanhang start page) → Optredens', now: 'Agenda (rail); / opens Overleg',
       steps: [nav('agenda')], goal: '#gigsNext > li' }),
     J('aan-event-nonames', 'aanhang', 'monthly', 'phone', 'Visit the jam without seeing participant names', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Wie komt er',

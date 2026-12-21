@@ -157,7 +157,7 @@ func TestRecordingFiles(t *testing.T) {
 	}
 	var tot struct{ Bands []derivedBand }
 	json.Unmarshal(body, &tot)
-	if len(tot.Bands) != 1 || tot.Bands[0].Proxy != size(itoa(rec.ID)+".proxy.webm") || tot.Bands[0].Peaks != peaks {
+	if len(tot.Bands) != 1 || tot.Bands[0].Proxy != size(itoa(rec.ID)+".proxy.webm")+size(itoa(rec.ID)+".rlow.webm") || tot.Bands[0].Peaks != peaks {
 		t.Fatalf("totals = %+v", tot.Bands)
 	}
 	want(t, a.do("POST", "/api/admin/storage/derived", nil, nil), 202)
