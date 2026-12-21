@@ -20,7 +20,7 @@ import { afspraakPath } from './afspraakpure.ts';
 // ("Bezet bij <band>", docs/BANDS.md §13); a hand answer given after it wins.
 
 import { detailsForm, detailsOf, timesLine, openDaySheet, type Details } from './draaiboek.ts';
-import { $, esc, api, app, tier, emit, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here, menu, nav, byPress, type CtxItem, may } from './core.ts';
+import { $, esc, api, app, tier, emit, toast, arm, on, copy, inspector, inspectorOpen, closeInspector, here, menu, nav, byPress, onCtx, contextSelection, type CtxItem, may } from './core.ts';
 import { phoneWidth } from './objectpage.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
@@ -1102,16 +1102,29 @@ export function initPlanner() {
     openDayPanel(day);
   });
   $('plGrid').addEventListener('keydown', gridKey);
-  // Right mouse button: on a day part, step back to the previous answer (undoes
-  // a tap too many); anywhere else on the grid, close the selected day. Long
-  // presses on touch screens keep their own meaning (the tooltip).
+  // A mouse right click on a day part steps back one answer. A day
+  // number, keyboard or long press opens that day's actions instead.
   $('plGrid').addEventListener('contextmenu', e => {
     const t = e.target as HTMLElement, day = t.closest<HTMLElement>('[data-day]')?.dataset.day;
-    if (byPress(e as PointerEvent)) return;
+    if (byPress(e as PointerEvent) || contextSelection(t)) return;
     const pp = t.closest<HTMLElement>('.pp');
     if (day && pp) { e.preventDefault(); const p = pp.dataset.part as Part; setAnswer(day, p, prevAnswer(answers.get(key(me(), day, p)))); return }
-    if (openDay) { e.preventDefault(); closeInspector() }
+    if (!day && openDay) { e.preventDefault(); closeInspector() }
   });
+  onCtx($('plGrid'), t => {
+    const day = t.closest<HTMLElement>('.pday[data-day]')?.dataset.day;
+    if (!day) return null;
+    const items: CtxItem[] = [
+      { label: fmtDay(day) },
+      { label: 'Dag openen', icon: 'calendar', run: () => openDayPanel(day) },
+    ];
+    for (const e of eventsOf(day)) {
+      if (e.state === 'geschrapt') continue;
+      items.push({ label: `${e.kind} · ${e.start || e.part}`, icon: 'open', run: () => nav(afspraakPath(e.id)) });
+      if (e.setlist) items.push({ label: e.setlist_name || 'Setlijst openen', icon: 'list', run: () => nav('/setlijsten/' + e.setlist) });
+    }
+    return items;
+  }, 'Dag', { sheet: true });
   bindLive();
 }
 

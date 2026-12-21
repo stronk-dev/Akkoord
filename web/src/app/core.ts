@@ -569,7 +569,7 @@ function menuEl(items: CtxItem[], label: string) {
 
 /** How a menu opens. sheet: a bottom sheet on a phone (a long grouped menu,
  *  such as a song's actions); focus: the item (index) that gets focus. */
-export type MenuOpts = { sheet?: boolean; focus?: number };
+export type MenuOpts = { sheet?: boolean; focus?: number; dialog?: HTMLDialogElement };
 /** Opens a menu at a point (context menu) or against a trigger. Returns a closer. */
 export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: MenuOpts = {}): () => void {
   const anchor = 'anchor' in at ? at.anchor : null;
@@ -577,6 +577,7 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
   if (anchor && lastShut.el === anchor && Date.now() - lastShut.t < 600) { lastShut = { el: null, t: 0 }; return () => {} }
   lastShut = { el: null, t: 0 };
   ctxClose?.(); tipHide();
+  const identity = owner();
   const back = (anchor ?? document.activeElement) as HTMLElement | null;
   const stack: { m: HTMLElement; items: CtxItem[]; from?: HTMLButtonElement }[] = [];
   let hoverT = 0;
@@ -588,6 +589,8 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
     clearTimeout(hoverT); closeFrom(0);
     document.removeEventListener('pointerdown', out, true); removeEventListener('blur', onBlur); removeEventListener('resize', onBlur); removeEventListener('scroll', onScroll, true);
     anchor?.setAttribute('aria-expanded', 'false');
+    removeEventListener('popstate', onBlur);
+    opts.dialog?.removeEventListener('close', onBlur);
     ctxClose = null;
     if (focusBack) back?.focus({ preventScroll: true });
   };
@@ -603,7 +606,7 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
   const open = (its: CtxItem[], level: number, place: (m: HTMLElement) => void, from?: HTMLButtonElement, focus = true) => {
     closeFrom(level);
     const m = menuEl(its, from ? from.querySelector('.mi-l')!.firstChild!.textContent ?? label : label);
-    document.body.append(m);
+    (opts.dialog ?? document.body).append(m);
     stack.push({ m, items: its, from });
     from?.setAttribute('aria-expanded', 'true');
     place(m);
@@ -620,9 +623,9 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ci]'); if (!b || b.disabled) return;
       const it = its[+b.dataset.ci!] as Exclude<CtxItem, '-'>;
       if (it.sub) { openSub(b, it, level, true); return }
-      close(true); it.run?.();
+      close(true); if (identity === owner()) it.run?.();
     };
-    m.oncontextmenu = e => e.preventDefault();
+    m.oncontextmenu = e => { if (!contextSelection(m)) e.preventDefault() };
     m.onpointerover = e => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ci]'); if (!b || byPress(e as PointerEvent)) return;
       clearTimeout(hoverT);
@@ -655,10 +658,12 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
     if (stack[level + 1]?.from === b) { if (focus) btns(stack[level + 1].m)[0]?.focus(); return }
     open(it.sub!, level + 1, m => anchorPopup(m, b.getBoundingClientRect(), { side: 'beside' }), b, focus);
   };
-  const sheet = !!opts.sheet && matchMedia('(max-width:700px)').matches;
+  const sheet = !!opts.sheet && !opts.dialog && matchMedia('(max-width:700px)').matches;
   open(items, 0, m => sheet ? m.classList.add('sheet') : anchor ? anchorPopup(m, anchor.getBoundingClientRect(), { align: (at as { align?: 'start' | 'end' }).align }) : placePopup(m, (at as { x: number }).x, (at as { y: number }).y));
   if (anchor) anchor.setAttribute('aria-expanded', 'true');
   setTimeout(() => { if (!stack.length) return; document.addEventListener('pointerdown', out, true); addEventListener('blur', onBlur); addEventListener('resize', onBlur); addEventListener('scroll', onScroll, true) });
+  addEventListener('popstate', onBlur);
+  opts.dialog?.addEventListener('close', onBlur);
   ctxClose = () => close();
   return ctxClose;
 }
@@ -701,47 +706,63 @@ export function modal(o: { title: string; icon?: string; note?: string; field?: 
  *  iPadOS sends the pencil as pointerType 'pen' and fires no contextmenu on a long press,
  *  so every touch-only gesture (long press, press for a tip, native pan) must take the pen too. */
 export const byPress = (e: { pointerType?: string }) => e.pointerType === 'touch' || e.pointerType === 'pen';
-/** Hooks a context menu on root: build(target) returns items for what was clicked, or null for the browser's own menu.
- *  Keyboard: Shift+F10 or Context Menu on the focused item. Touch or pen: a long press (500 ms without moving) opens it too. */
-// Return true when the target opened a custom panel and consumed the gesture.
-export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number; y: number; keyboard?:boolean }) => CtxItem[] | true | null, label?: string, opts?: MenuOpts) {
-  const editable = 'input,textarea,select,[contenteditable]';
+/** Copying selected text takes priority even on a row with its own menu. */
+export function contextSelection(t: Element) {
+  const selection = document.getSelection();
+  return !!selection && !selection.isCollapsed && selection.containsNode(t, true);
+}
+
+function nativeContext(t: HTMLElement) {
+  const a = t.closest<HTMLAnchorElement>('a[href]');
+  if (a && a.origin !== location.origin && !a.closest('#sLinks')) return true;
+  return !!t.closest('input,textarea,select,option,[contenteditable],[role=textbox],audio,video,img,picture,iframe,a[download],[data-native-menu]') || contextSelection(t);
+}
+
+// A press can bubble through nested views. Only the innermost matching
+// registration owns its timer. Right-click and keyboard events use bubbling.
+const presses = new WeakSet<PointerEvent>();
+type ContextOptions = MenuOpts & { pressWhen?: (t: HTMLElement) => boolean };
+/** True means the row opened a panel. Null delegates to the parent or browser. Shift+F10 and
+ *  Context Menu work on the focused row. Touch and pen use a stationary press. */
+export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number; y: number; keyboard?: boolean }) => CtxItem[] | true | null, label?: string, opts?: ContextOptions) {
+  let lp = 0, sx = 0, sy = 0, fired: HTMLElement | null = null, firedAt = 0;
+  const show = (t: HTMLElement, x: number, y: number, press = false, keyboard = false) => {
+    if (nativeContext(t)) return false;
+    const items = build(t, { x, y, keyboard });
+    if (items !== true && !items?.length) return false;
+    if (press) { fired = t; firedAt = Date.now(); tipHide(); navigator.vibrate?.(10) }
+    if (items !== true) ctxMenu(x, y, items, label, { ...opts, dialog: t.closest<HTMLDialogElement>('dialog[open]') ?? undefined });
+    return true;
+  };
   root.addEventListener('keydown', e => {
-    if (e.defaultPrevented || !(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
-    const t = e.target as HTMLElement;
-    if (t.closest(editable)) return;
-    const r = t.getBoundingClientRect();
-    const x = r.left + Math.min(20, r.width / 2), y = r.top + Math.min(32, r.height / 2);
-    const items = build(t, { x, y, keyboard:true });
-    if (!items) return;
-    e.preventDefault(); if (items !== true) ctxMenu(x, y, items, label, opts);
+    if (e.defaultPrevented || e.repeat || !(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
+    const t = e.target as HTMLElement, r = t.getBoundingClientRect();
+    if (show(t, r.left + Math.min(20, r.width / 2), r.top + Math.min(32, r.height / 2), false, true)) e.preventDefault();
   });
   root.addEventListener('contextmenu', e => {
+    clearTimeout(lp);
     if (e.defaultPrevented) return;
     const t = e.target as HTMLElement;
-    if (t.closest(editable)) return;
-    if (Date.now() - firedAt < 1000) { e.preventDefault(); return } // the long press below already opened it
-    const items = build(t, { x: e.clientX, y: e.clientY });
-    if (!items) return;
-    e.preventDefault(); if (items !== true) ctxMenu(e.clientX, e.clientY, items, label, opts);
+    if (fired === t && Date.now() - firedAt < 1000) { e.preventDefault(); return }
+    if (show(t, e.clientX, e.clientY, byPress(e as PointerEvent))) e.preventDefault();
   });
-  let lp = 0, sx = 0, sy = 0, fired = false, firedAt = 0;
   root.addEventListener('pointerdown', e => {
     clearTimeout(lp);
-    fired = false;
+    fired = null;
     const t = e.target as HTMLElement;
-    if (!byPress(e) || !e.isPrimary || t.closest(editable)) return;
+    if (!byPress(e) || !e.isPrimary || e.button !== 0 || nativeContext(t) || (opts?.pressWhen && !opts.pressWhen(t))) return;
     sx = e.clientX; sy = e.clientY;
     lp = window.setTimeout(() => {
-      if (!t.isConnected || !t.getClientRects().length) return;
-      const items = build(t, { x: sx, y: sy });
-      if (items) { fired = true; firedAt = Date.now(); tipHide(); navigator.vibrate?.(10); if (items !== true) ctxMenu(sx, sy, items, label, opts) }
+      if (!presses.has(e) && t.isConnected && t.getClientRects().length && show(t, sx, sy, true)) presses.add(e);
     }, 500);
   });
   const cancel = (e: PointerEvent) => { if (e.type !== 'pointermove' || Math.hypot(e.clientX - sx, e.clientY - sy) > 8) clearTimeout(lp) };
   root.addEventListener('pointermove', cancel); root.addEventListener('pointerup', cancel); root.addEventListener('pointercancel', cancel);
-  // The tap that ends a long press must not also click.
-  root.addEventListener('click', e => { if (fired && e.detail) { fired = false; e.preventDefault(); e.stopPropagation() } }, true);
+  // Only eat the release on the pressed target, never a click in the menu.
+  root.addEventListener('click', e => {
+    const target = e.target as Node;
+    if (fired && e.detail && (fired.contains(target) || target.contains(fired))) { fired = null; e.preventDefault(); e.stopPropagation() }
+  }, true);
 }
 
 /** Reveal a linked request once its owning panel has loaded. */

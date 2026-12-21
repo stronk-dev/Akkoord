@@ -7,7 +7,7 @@ import { initPreviews } from './preview.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, bar3, setSetting, type Me, type CtxItem } from './core.ts';
+import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, onCtx, bar3, setSetting, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink, gated, landing, openLogin } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
@@ -32,7 +32,7 @@ import { initMedia } from './media.ts';
 import { clean, dec2 } from '../music/share.ts';
 import { showScat } from './scat.ts';
 import { initTour } from './tour.ts';
-import { initIk, showIk, whoMenu, type IkTab } from './ik.ts';
+import { initIk, showIk, whoItems, type IkTab } from './ik.ts';
 import { spotifyReturn } from './spotify.ts';
 import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
@@ -59,6 +59,7 @@ import { initOverleg } from './overleg.ts';
 import { showSceneView, scenePath } from './sceneview.ts';
 import { initTalk, showTalk, spaceInvite } from './talkview.ts';
 import { initNotify } from './notify.ts';
+import { initAppMenus } from './context.ts';
 import { initSearch } from './search.ts';
 import { initPills } from './takepills.ts';
 import { initBeheer, showBeheer } from './beheer.ts';
@@ -427,6 +428,7 @@ initNeeds(); // what the band needs from a rehearsal room
 initOverleg();
 initTalk();
 initSearch();
+initAppMenus();
 initPills();
 initGrepen();
 initBand();
@@ -454,8 +456,8 @@ on('me', () => { drawLogin(); if (gated() && document.body.dataset.ready && !$('
 addEventListener('popstate', drawLogin);
 on('profile', drawWho);
 // Your picture in the header opens the Ik menu (click, right click or long press).
-$('who').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) whoMenu(b) });
-$('who').addEventListener('contextmenu', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) { e.preventDefault(); whoMenu(b, { x: e.clientX, y: e.clientY }) } });
+$('who').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) menu(b, whoItems(), t('rail.ik'), 'end') });
+onCtx($('who'), target => target.closest('#whoBtn') ? whoItems() : null, t('rail.ik'));
 document.addEventListener('click', e => {
   // Rail links and in-app links (/liedjes/3 from a setlist) stay in the app.
   // (Links may already carry this tab's band, see fixHref; another band's is a real navigation.)

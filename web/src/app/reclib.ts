@@ -30,6 +30,7 @@
 // PgUp/PgDn, / searches.
 
 import { esc, api, load, store, app, toast, onCtx, full, nav } from './core.ts';
+import { contextActions, contextLink } from './context.ts';
 import { judged, ratingLine, revealButton } from './judge.ts';
 import { rankTakes } from '../music/recmarks.ts';
 import { icon } from './icons.ts';
@@ -855,7 +856,34 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
   // Session controls can wrap below a long title. Offer the very same actions
   // from its tree item, including in the keyboard-only roving focus model.
   onCtx(el, t => {
-    if (t.closest('button,a')) return null;
+    const link = t.closest<HTMLAnchorElement>('a[href]');
+    if (link && !link.matches('.rs-ln,.rs-srow')) return null;
+    if (link?.matches('.rs-srow')) return contextLink(link, 'Opname openen');
+    const song = t.closest<HTMLElement>('.rs-row');
+    if (song) {
+      const dot = t.closest<SVGElement>('[data-dot]')?.dataset.dot;
+      return [
+        { label: dot ? 'Deze take bekijken' : 'Takes bekijken', icon: 'listen', run: () => openSongRow(song, dot) },
+        { label: 'Liedje openen', icon: 'note', run: () => nav('/liedjes/' + song.dataset.song) },
+      ];
+    }
+    const whole = t.closest('.rs-lrow');
+    if (whole) {
+      const items = contextActions(whole, [
+        ['.rs-ln', 'Opname openen', 'open'], ['[data-lplay]', 'Afspelen', 'play'],
+        ['[data-session]', 'Sessie bekijken', 'calendar'], ['[data-wedit].pri', 'Opdelen', 'scissors'],
+        ['[data-wedit]:not(.pri)', 'Bewerken', 'pencil'], ['[data-lrename]', 'Naam wijzigen', 'pencil'],
+        ['[data-lsong]', 'Bij een liedje', 'link'], ['[data-lprop]', 'Voorstellen', 'bulb'],
+      ]);
+      if (link) items.push(...contextLink(link, 'Opname openen').slice(1));
+      return items;
+    }
+    const take = t.closest<HTMLElement>('.rl-t,.rl-item');
+    if (take) return [
+      { label: 'Opname openen', icon: 'open', run: () => { if (take.isConnected) take.click() } },
+      { label: 'Afspelen', icon: 'play', run: () => host.play([+take.dataset.id!], 0) },
+      ...contextActions(take, [['[data-sa=edit]', 'Bewerken', 'pencil']]),
+    ];
     const row = t.closest('.rl-sh,.rl-card');
     if (!row) return null;
     const usable = (b: HTMLButtonElement) => b.isConnected && !b.disabled && !!b.getClientRects().length && !b.closest('[inert]');
@@ -864,7 +892,7 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
       label: b.getAttribute('aria-label')!,
       run: () => { if (usable(b)) b.click() },
     })) : null;
-  });
+  }, 'Opnames', { sheet: true });
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if (o.mode === 'liedjes') {
