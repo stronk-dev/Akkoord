@@ -900,7 +900,7 @@ function toolsHtml(): string {
   const look = canPoint() ? `<button data-a="look" class="ptr1" data-tip="${uiAttribute('uiLiedjes.brengVolgersNaarJeLaatst')}">${icon('eye')} ${uiText('uiLiedjes.kijkHier')}</button>` : '';
   return lead + look + `<span class="grp">${COLORS.map(c => `<button data-color="${c}" class="sw${tool === 'pen' && color === c ? ' on' : ''}" style="--c:${c}" data-tip="${uiAttribute('set.pen')}" aria-label="${uiAttribute('set.pen')}"></button>`).join('')}</span>` +
     `<span class="grp">${btn('hl', 'marker', 'Markeerstift')}${btn('eraser', 'eraser', GUM_TIP)}${samen ? '' : btn('ptr', 'pointer', PTR_TIP)}</span>` +
-    `<span class="seg grp"><button data-target="me" class="${target === 'me' ? 'on' : ''}" data-tip="${uiAttribute('uiLiedjes.tekenOpJeEigenLaag')}">${uiText('uiLiedjes.mijnLaag')}</button><button data-target="band" class="${target === 'band' ? 'on' : ''}" data-tip="${uiAttribute('uiLiedjes.tekenOpDeGedeeldeBandlaag')}">${uiText('rail.band')}</button></span>`;
+    `<span class="seg grp"><button data-target="me" aria-label="${uiAttribute('uiLiedjes.mijnLaag')}. ${uiAttribute('uiLiedjes.tekenOpJeEigenLaag')}" class="${target === 'me' ? 'on' : ''}" data-tip="${uiAttribute('uiLiedjes.tekenOpJeEigenLaag')}">${uiText('uiLiedjes.mijnLaag')}</button><button data-target="band" class="${target === 'band' ? 'on' : ''}" data-tip="${uiAttribute('uiLiedjes.tekenOpDeGedeeldeBandlaag')}">${uiText('rail.band')}</button></span>`;
 }
 function undoHtml(): string {
   const cur = songId == null ? null : ink(songId);
@@ -919,6 +919,7 @@ function layersHtml(): string {
   const drawn = drawnIds(songId);
   const loose = mine ? mine.strokes.filter(s => !drawn.has(s.id)) : [];
   return `<details class="layers"><summary data-tip="${uiAttribute('uiLiedjes.lagenTonenOfVerbergenAfdrukken')}" aria-label="${uiAttribute('uiLiedjes.lagen')}">${icon('layers')}</summary><div>` +
+    `<span class="small" style="max-width:28ch;white-space:normal">${uiText('uiLiedjes.zichtbaarheidLagen')}</span>` +
     (all.length ? all.map(l => `<label><input type="checkbox" data-layer="${l.layer}"${prefs.hidden.includes(l.layer) ? '' : ' checked'}> ${l.layer ? avatar({ id: l.layer, name: l.layer === app.me?.id ? app.me.name : l.name }, 18) + ' ' : ''}${l.layer ? esc(l.layer === app.me?.id ? uiText('uiLiedjes.mijnLaag') : l.part || l.name || uiText('uiLiedjes.bandlid')) : uiText('rail.band')} <span class="small">${l.strokes.length}</span></label>`).join('') : `<span class="small">${uiText('uiLiedjes.nogNietsGetekend')}</span>`) +
     `<label><input type="checkbox" data-print${prefs.print ? ' checked' : ''}> ${uiText('uiLiedjes.meeprinten')}</label>` +
     (loose.length ? `<button data-a="loose" class="sm">${loose.length} losse krabbel${loose.length > 1 ? 's' : ''} wissen</button><span class="small">${uiText('uiLiedjes.hunRegelStaatNietMeer')}</span>` : '') +

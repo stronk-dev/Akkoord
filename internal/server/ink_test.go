@@ -49,6 +49,14 @@ func TestInk(t *testing.T) {
 	if len(all) != 2 || all[0].Layer != 0 || all[1].Name != "Anna" {
 		t.Fatalf("layers = %+v", all)
 	}
+	// A substitute who can read the chart sees both layers, but cannot edit a member's layer.
+	substitute := newClient(t, ts.URL)
+	inviteAs(t, a, a, substitute, "invaller", "Lio")
+	var visible []layer
+	if code := substitute.do("GET", song, nil, &visible); code != 200 || len(visible) != 2 || visible[1].Layer != me.ID {
+		t.Fatalf("substitute reads the chart layers: %d %+v", code, visible)
+	}
+	want(t, substitute.do("PUT", song+"/"+itoa(me.ID), map[string]any{"base": 1, "strokes": []any{}}, nil), 403)
 	// Other band sees nothing and can't write.
 	if code := x.do("GET", song, nil, nil); code != 404 {
 		t.Fatalf("other band GET = %d", code)
