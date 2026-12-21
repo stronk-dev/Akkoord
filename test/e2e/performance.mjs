@@ -207,9 +207,11 @@ try {
   const modified=await secondMap();
   check(modified.blocks[3].lines[0]===80.5&&modified.blocks[1].lines[0]===20&&(await read(A)).rev===shared.rev,'correction touches one occurrence of the chosen take');
   await chooseTake(firstKey);
-  check(await A.until(`return !plAudio.seeking&&plAudio.paused&&Math.abs(plAudio.currentTime-66)<.1`),'return resolves the first take again');
-  await at(68);
-  check(await A.until(`return !plAudio.seeking && ${cue}?.includes('laatste halte') && !!document.querySelector('#dkReview [data-trial=edit]:enabled')`),'the returned chorus is ready to edit after the seek settles');
+  // A paused element can already expose its requested time while still
+  // loading. Wait for the settled entrance before any subsequent seek.
+  const snapshot=()=>A.ev(`return {time:plAudio.currentTime,state:plAudio.readyState,review:dkReview.innerText,section:dkSec.textContent}`);
+  check(await A.until(`return plAudio.readyState>0&&!plAudio.seeking&&plAudio.paused&&Math.abs(plAudio.currentTime-66)<.1&&${cue}?.includes('laatste halte')`),'return resolves the first take again',await snapshot());
+  check(await A.until(`return !plAudio.seeking && ${cue}?.includes('laatste halte') && !!document.querySelector('#dkReview [data-trial=edit]:enabled')`),'the returned chorus is ready to edit after the seek settles',await snapshot());
   await action('edit');await action('later');
   const concurrent=await install(B,shared,shared.blocks);
   check(concurrent.status===200,'another member saves before the local edit');
