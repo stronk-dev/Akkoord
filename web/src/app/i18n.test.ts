@@ -165,6 +165,31 @@ test('a practice list, setlist, key, gig and recording keep their musical meanin
   assert.equal(cat('de')['chart.key'], 'Tonart');
 });
 
+test('calendar links use the same name as the rail and keep the original route', () => {
+  for (const l of LANGS) {
+    const c = cat(l);
+    const name = c['rail.agenda'];
+    assert.equal(c['rail.planner'], name);
+    assert.equal(c['firstday.planner'], name);
+    for (const key of ['firstday.inPlanner', 'firstday.toPlanner', 'firstcard.planner']) {
+      assert.ok(c[key].toLowerCase().includes(name.toLowerCase()), `${l} ${key}${c[key]}`);
+    }
+    for (const [k,v] of Object.entries(c)) assert.doesNotMatch(v, /\bplanner\b/i, l + ' ' + k);
+    if (l === 'nl') continue;
+    const g = JSON.parse(readFileSync(new URL('glossary/' + l + '.json', root), 'utf8'));
+    assert.equal(g.Agenda, name);
+    assert.equal(g.Planner, undefined);
+  }
+  // Old URLs, catalogue keys and planner API identifiers remain valid.
+  const dir = new URL('./',import.meta.url);
+  const oldCopy = /(?:\b(?:de|geen|naar|in|je)\s+planner\b|>\s*planner\s*<|(?:aria-label|title|data-tip)="planner")/i;
+  assert.doesNotMatch(shell, oldCopy);
+  for (const f of readdirSync(dir).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
+    const lines = readFileSync(new URL(f,dir), 'utf8').split('\n').filter(line => !/^\s*(?:\/\/|\/\*|\*)/.test(line));
+    for (const line of lines) assert.doesNotMatch(line, oldCopy, f);
+  }
+});
+
 test('negotiate: a choice wins, then the browser by primary subtag, else English', () => {
   assert.equal(negotiate('de', ['fr-FR']), 'de');
   assert.equal(negotiate('', ['fr-BE', 'nl']), 'fr');
