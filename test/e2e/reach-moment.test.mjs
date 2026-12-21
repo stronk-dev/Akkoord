@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { catalogue } from './reach-plan.mjs';
-import { checkMoment, countStep, overMoment } from './reach-journeys.mjs';
+import { checkMoment, countStep, overMoment, stageEffect } from './reach-journeys.mjs';
 
 test('every journey declares its moment even if there is no path yet', () => {
   const all = catalogue();
@@ -31,6 +31,26 @@ test('from the open set, both playing and leading still require the pedal turn a
       assert.ok(route.at(-1).until);
     }
   }
+});
+
+test('a shared turn never counts a song change as an in-song correction', () => {
+  const pos = {slot:1,page:'1',chunk:'0',section:'0'};
+  assert.equal(stageEffect(pos,{...pos,slot:2,page:'2',chunk:'1'}),'slot');
+  assert.equal(stageEffect(pos,{...pos,section:'1',page:'2'}),'section');
+  assert.equal(stageEffect(pos,{...pos,chunk:'1',page:'2'}),'chunk');
+  assert.equal(stageEffect(pos,{...pos,page:'2'}),'page');
+  assert.equal(stageEffect(pos,pos),'unchanged');
+});
+
+test('the recording is played on both routes, never just budgeted as a final tap', () => {
+  const j = catalogue().find(j=>j.id==='lid-stage-run');
+  assert.equal(j.stageCheck,'playback');
+  assert.ok(!j.act);
+  for(const path of [j.steps,j.trigger.steps]) {
+    assert.equal(path.at(-1).op,'tap');
+    assert.match(path.at(-1).spec,/data-on=false/);
+  }
+  assert.match(j.goal,/data-on=true/);
 });
 
 test('playing allows no hand action even on an otherwise short route', () => {
