@@ -303,7 +303,7 @@ func CommitJobOutput(ctx context.Context, db *sql.DB, apply func(*sql.Tx) error)
 }
 
 func (s *Store) RecordingJobs(ctx context.Context, id, after int64) ([]Job, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE recording_id=? AND kind NOT IN ('storage','parts','align','align-vocal') AND (updated_at>=? OR state IN ('queued','leased')) ORDER BY id`, id, after)
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE recording_id=? AND kind NOT IN ('storage','parts','align','align-vocal') AND (kind IN ('peaks','proxy') OR updated_at>=? OR state IN ('queued','leased')) ORDER BY id`, id, after)
 	if err != nil {
 		return nil, err
 	}

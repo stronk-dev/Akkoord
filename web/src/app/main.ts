@@ -7,7 +7,7 @@ import { initPreviews } from './preview.ts';
 // Akkoord app shell: rail, views, inspector, invite/share links.
 
 import '../../brand/akkoord-mascot.js';
-import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, bar3, setSetting, type Me, type CtxItem } from './core.ts';
+import { $, esc, api, app, emit, on, tier, applyTheme, closeInspector, dismissInspector, toast, mascot, initTips, tipHide, setNetHook, dragWidth, band, here, pagePath, onBandLost, menu, onCtx, bar3, setSetting, type Me, type CtxItem } from './core.ts';
 import { drawChip, bandGone, hello, switchTo } from './bands.ts';
 import { drawLogin, koppelLink, gated, landing, openLogin } from './login.ts';
 import { showLanding, hideLanding } from './landing.ts';
@@ -32,7 +32,7 @@ import { initMedia } from './media.ts';
 import { clean, dec2 } from '../music/share.ts';
 import { showScat } from './scat.ts';
 import { initTour } from './tour.ts';
-import { initIk, showIk, whoMenu, type IkTab } from './ik.ts';
+import { initIk, showIk, whoItems, type IkTab } from './ik.ts';
 import { spotifyReturn } from './spotify.ts';
 import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
@@ -59,6 +59,7 @@ import { initOverleg } from './overleg.ts';
 import { showSceneView, scenePath } from './sceneview.ts';
 import { initTalk, showTalk, spaceInvite } from './talkview.ts';
 import { initNotify } from './notify.ts';
+import { initAppMenus } from './context.ts';
 import { initSearch } from './search.ts';
 import { initPills } from './takepills.ts';
 import { initBeheer, showBeheer } from './beheer.ts';
@@ -121,6 +122,12 @@ async function route(following?:()=>boolean) {
   else if ((m = /^\/(over|afspraken|nieuw)\/?$/.exec(p))) { v = 'over'; sub = m[1] }
   else if (p !== '/' && !PUBLIC.test(p)) v = 'gone'; // an address Akkoord has no page for: say so, never a silent Liedjes (UX §4an)
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
+  // The old room task went through the session page, which rewrites its
+  // address before the appointment can read the equipment anchor.
+  if (night && !edit && location.hash === '#needs' && new URLSearchParams(location.search).get('deel') === 'plan') {
+    const event = Number(night.split('_').at(-1));
+    if (event) { v = 'afspraak'; id = event; history.replaceState(history.state, '', afspraakPath(event) + '#needs') }
+  }
   // Aanhang reads a rehearsal or gig in the band's Agenda (the afspraak page is a member's).
   if (v === 'afspraak' && app.me && tier() === 'aanhang') { history.replaceState(null, '', '/agenda?event=' + id); v = 'agenda'; id = null }
   // Tiers: aanhang has only Overleg, Agenda, Opnames and Ik; someone waiting only Ik.
@@ -431,6 +438,7 @@ initNeeds(); // what the band needs from a rehearsal room
 initOverleg();
 initTalk();
 initSearch();
+initAppMenus();
 initPills();
 initGrepen();
 initBand();
@@ -458,8 +466,8 @@ on('me', () => { drawLogin(); if (gated() && document.body.dataset.ready && !$('
 addEventListener('popstate', drawLogin);
 on('profile', drawWho);
 // Your picture in the header opens the Ik menu (click, right click or long press).
-$('who').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) whoMenu(b) });
-$('who').addEventListener('contextmenu', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) { e.preventDefault(); whoMenu(b, { x: e.clientX, y: e.clientY }) } });
+$('who').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) menu(b, whoItems(), t('rail.ik'), 'end') });
+onCtx($('who'), target => target.closest('#whoBtn') ? whoItems() : null, () => t('rail.ik'));
 document.addEventListener('click', e => {
   // Rail links and in-app links (/liedjes/3 from a setlist) stay in the app.
   // (Links may already carry this tab's band, see fixHref; another band's is a real navigation.)

@@ -19,7 +19,7 @@
 
 import { momentSwitchHtml, wireMomentSwitch, loadMomentSwitch } from './moments.ts';
 import { openPedal } from './stagepack.ts';
-import { $, app, api, on, esc, band, here, tier, bar3, settings, setSetting, setDeviceOnly, device, toast, ctxMenu, menu, nav, load, store, fitTabs, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
+import { $, app, api, on, esc, band, here, tier, bar3, settings, setSetting, setDeviceOnly, device, toast, nav, load, store, fitTabs, type Settings, type CtxItem, type MyBand, SCREEN_KEYS } from './core.ts';
 import { INSTS, byId } from '../music/instruments.ts';
 import { instSelect, instName, instStyle } from './instpick.ts';
 import { icon } from './icons.ts';
@@ -145,7 +145,7 @@ async function loadAgendaSum() {
 // ---------- header: your picture opens a short menu of quick things ----------
 // The rest of Ik is its rail item; Beheer is the header lock; Over Akkoord is
 // at the bottom of the Ik page (and /over).
-export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
+export function whoItems(): CtxItem[] {
   const me = app.me, news = hasNews();
   const items: CtxItem[] = me ? [
     // Ik lives here on every width (U85): the name row opens Ik → Overzicht.
@@ -165,7 +165,7 @@ export function whoMenu(anchor: HTMLElement, at?: { x: number; y: number }) {
     { label: t('landing.footAbout'), icon: 'info', hint: t('menu.aboutHint'), run: () => nav('/over') },
     { label: t('menu.privacy'), icon: 'lock', hint: t('menu.privacyHint'), run: () => { location.href = '/privacy' } },
   ];
-  if (at) ctxMenu(at.x, at.y, items); else menu(anchor, items, t('rail.ik'), 'end');
+  return items;
 }
 
 // ---------- Instellingen ----------
@@ -195,7 +195,7 @@ function settingsList(): [string, Field[]][] {
     [t('set.stageApp'), [
       ['stageLayout', t('songs.stage'), [['auto', auto], ['pages', t('set.pages')], ['scroll', t('set.scroll')]], t('set.stageLayoutHint')],
       ['stageScale', t('set.stageScale'), [[0.8, t('set.small')], [1, normal], [1.25, large], [1.5, xl]]],
-      ['stageLight', t('set.stageLight'), [['normal', normal], ['amber', t('set.amber')], ['red', t('set.redOnBlack')]], t('set.stageLightHint')],
+      ['stageLight', t('set.stageLight'), [['auto', t('set.auto')], ['normal', normal], ['dark', t('set.dark')], ['amber', t('set.amber')], ['red', t('set.redOnBlack')]], t('set.stageLightHint')],
       ['theme', t('set.theme'), [['auto', auto], ['light', t('set.light')], ['dark', t('set.dark')]]],
       // The phone bar's third slot (SC16): only a lid and an invaller have Oefenen and the Scene to choose from.
       ...(app.me && ['lid', 'invaller'].includes(tier()) ? [['bar3', t('set.bar3'), [['scene', t('rail.scene')], ['oefenen', t('rail.oefenen')]], t('set.bar3Hint')] as Field] : []),
@@ -318,7 +318,7 @@ const penLine = () => `<p class="small" id="penPlatform" data-words="pen stylus 
 /** Blad: the sheet's settings moved to the song's Opmaak panel; this row only leads there. */
 const sheetRow = () => row({ id: 'blad', label: t('set.sheetRow'), hint: t('set.sheetRowHint'), words: SHEET_WORDS,
   action: `<a class="sm btn" href="/liedjes" data-blad>${t('set.sheetRowOpen')} ›</a>` });
-const SHEET_WORDS = 'blad lettergrootte grepen tabs solo solonoten kolommen pagina papier a4 letter marges marge afdrukken printen map perforatie gaten ringen dubbelzijdig paginanummers';
+const SHEET_WORDS = 'blad dit scherm voor de band indeling opmaak letters lettergrootte grepen grepenbalk liedjeslijst diagrammen andere partijen tabs solo solonoten kolommen pagina papier a4 letter marges marge afdrukken printen map perforatie gaten ringen dubbelzijdig paginanummers';
 /** One display setting as a row: value in words, the segmented control unfolds. */
 function fieldRow([k, label, opts, hint]: Field): string {
   const local = k in device, v = k === 'bar3' ? bar3() : settings[k]; // the bar's slot: by role until chosen

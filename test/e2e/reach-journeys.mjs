@@ -35,15 +35,16 @@ const pick = (spec, value, o = {}) => ({ op: 'pick', spec, value, ...o });
 // The song page on a phone (U86): ⋯ in the object header opens the grouped song actions as a sheet.
 const objMore = tap('.view.active .objhead .objmore', { vp: 390, opener: true });
 const sheetItem = (t, o = {}) => tap({ t, in: '.pop', sel: '[role=menuitem]' }, o);
-// Opmaak from the song itself (J40): the button beside the sheet at 1440, the layout icon beside ⋯ in the phone's header.
-const opmaak = [tap('#pLay', { vp: 1440 }), tap('.view.active .objhead .objtool', { vp: 390 })];
+const opmaak = [tap('#pLay')];
+const songMore = [tap('#sInfo', { vp: 1440, opener: true }), objMore];
 const admTab = (k, label) => [tap(`#admTab-${k}`, { vp: 1440 }), pick('select[aria-label=Beheeronderdeel]', k, { vp: 390 })];
 // Past evenings live in Agenda → Geweest (K27, band leader's decision of 20 Dec 2026), next to Komend and
 // Maand: Agenda on a phone, Agenda on the desk rail, then the Geweest tab. Each row opens its Erna.
 const sessions = [nav('agenda', { vp: 390 }), nav('planner', { vp: 1440 }), tap('.view.active [data-agseg=geweest]')];
 const lastEvening = tap('#gw .snPast a.snLine[href*="/afspraak/"]');
 // A song's takes panel in Opnames (K27): Liedjes → the song's row; its take opens from its name.
-const songTakes = (t = '^Zomerregen') => [nav('opnames'), T(t, { in: '.view.active', sel: '.rs-row' })];
+const takeSong = (t = '^Zomerregen') => T(t, { in: '.view.active', sel: '.rs-row' });
+const songTakes = t => [nav('opnames'), takeSong(t)];
 const takePage = tap({ sel: '.sRecs .sr-t[data-take] .sr-o', in: '.view.active' });
 const SEE = 'h1,h2,h3,h4,legend,label,summary,button,a,th,dt,b,strong,p,li,[role=tab],[role=switch],input,select,textarea';
 const see = (t, o = {}) => ({ t, sel: SEE, ...o });
@@ -78,7 +79,9 @@ const songs = [nav('liedjes')];
 const CHORDLIST = 'Title: Wind\n\n[Couplet]\nAm F\nTegen de wind in, trappen maar door\nC G Am\nelke kilometer een kilo meer\nC G\ner staat een doos met brieven\n';
 // The Scene's forum (SC01): Scene → Pleinen (a tab), then a plein.
 const pleinen = [nav('scene'), tap('#scTabs a[data-tab=pleinen]')];
-const utrechtPlein = T('Utrecht', { in: '.view.active', sel: 'a,button' });
+const utrechtPlein = T('Utrecht', { in: '#plAll', sel: '.plcard a' });
+// A known question can be found again by title even after its unread dot is gone.
+const bassQuestion = [tap('#srchBtn'), type('#srch input', 'Snaren voor de bas', { enter: true })];
 // Ik → Instellingen: a group from the jump list, then a folded row's Wijzigen.
 const inst = (group, row) => [...who, menu('Instellingen'), tap(`[data-jump="${group}"]`), ...(row ? [tap(`[data-unfold="${row}"]`)] : [])];
 const who = [tap('#whoBtn')];
@@ -137,6 +140,28 @@ export const JOURNEYS = c => {
   const promoSheet = tap(`[data-a=announce][data-id="${c.announcedGig}"]`);
   const promoTrigger = { kind: 'the confirmed gig in the planner', path: `/planner/${c.day(40).slice(0,7)}?event=${c.announcedGig}`, steps: [promoSheet] };
   const gig = `/planner/${gigDay.slice(0, 7)}?event=${c.demo.jam}`;
+  const cutMenu = tap('.sRecs .sr-t[data-take] [data-rm]', { opener: true });
+  const addPart = [tap('#sRoles'), tap('.songRoles [data-role=add]')];
+  const startStage = tap('[data-a=playall]', { pre: true, wait: 8000 });
+  const nextSong = [startStage, tap('#stagePlay', { pre: true, opt: true }),
+    pedalTo("return document.getElementById('stageQ').textContent.startsWith('2/')")];
+  const bassLine = [ctx({t:'In de avond',sel:'#pages .ak-ly'}),menu('Tab hieronder'),tap('#tabEdit .tgpad [data-k="3"]')];
+  const fixFret = [tap('#pages .ak-sf[data-fret-row="12"][data-col="3"]'),tap('#tabEdit.tgfix [data-k="5"]')];
+  const addTab=[tap('#edTab',{vp:1440}),tap('#edAdd',{vp:390}),sheetItem('^Tab$',{vp:390})];
+  const horns = [ctx({t:'In de avond',sel:'#pages .ak-ly'}),menu('Tab hieronder'),tap('#tabEdit .tgpad [data-k="F#"]')];
+  const partsMenu=[tap('#edFold',{vp:1440}),tap('#edMore',{vp:390}),sheetItem('^Partijen$',{vp:390})];
+  const labelParts=[...partsMenu,menu('Tabs zonder partij labelen')];
+  const undoFold=[{op:'replace',spec:'#src',text:{from:'De boot vaart uit',to:'De vloot vaart uit'}},...partsMenu,menu('Alles open'),{op:'undo',spec:'#src'}];
+  const pasteTab = [tap('#pEdit',{opt:true}),tap('#src'),{op:'paste',spec:'#src',text:'G|-----|\nD|-----|\nA|-3---|\nE|-----|'}];
+  const stageMenu = tap('#stageMore', {vp:390, opener:true});
+  const onStage = steps => ({
+    prep: c.stageFresh,
+    steps: [...nextSet.map(s => ({ ...s, pre: true })), startStage, ...steps],
+    alts: [[{ ...straksSet, pre:true }, startStage, ...steps]],
+    trigger: { ...openSet, steps:[startStage, ...steps] }
+  });
+  const leadSection = [startStage, {...stageMenu, pre:true}, tap('#samen[data-mode=start]', { pre: true }), pedalTo(leadTurned, 6)];
+  const openSet = { kind: 'the open setlist before the first song', path: `/setlijsten/${c.demo.set}` };
   const J = (id, persona, freq, device, title, o) => {
     checkMoment(id, o);
     if (!o.none && !o.goal) throw Error(`journey ${id}: a goal (the answer itself) or none (why there is no path)`);
@@ -228,6 +253,20 @@ export const JOURNEYS = c => {
     J('lid-set-podium', 'lid', 'weekly', 'phone', "Open the setlist for Friday and start Podium (U89)", { gigDay: true, moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 1, home: 'Vandaag → Straks → Setlijst, then the sticky Podium', act: true,
       steps: [nav('vandaag'), straksSet], alts: [[...nextSet]], goal: '.setl .lplay [data-a=playall]',
       trigger: { kind: 'Vandaag (already open)', path: '/vandaag', steps: [straksSet] } }),
+    J('lid-stage-next', 'lid', 'weekly', 'phone', 'Go straight to the next song before finishing this page', {
+      moment:'one-hand', hands:'one', eyes:'glance', noise:'stage', momentBudget:1,
+      home:'Podium → Volgende', ...onStage([tap('#stageSkip')]), goal:{sel:'#stageQ', t:'^2/'} }),
+    J('lid-stage-letters', 'lid', 'monthly', 'phone', 'Enlarge the sheet from the music stand', {
+      moment:'one-hand', hands:'one', eyes:'chart', noise:'rehearsal', momentBudget:2,
+      home:'Podium → Meer → Blad → Letters', ...onStage([stageMenu]), act:true, goal:'#stageBigger:not(:disabled)' }),
+    J('lid-stage-donker', 'lid', 'weekly', 'phone', 'Read white on black immediately on a dark device', {
+      moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0,
+      home:'Podium follows the dark app theme', ...onStage([]), darkTheme:true, goal:'#stage[data-light=dark] .ak-page' }),
+    J('lid-stage-slot', 'lid', 'monthly', 'phone', 'Escape leaves the locked stage open', {
+      moment:'one-hand', hands:'one', eyes:'glance', noise:'stage', momentBudget:1,
+      home:'Podium → Vergrendelen, then Escape while locked',
+      ...onStage([{...stageMenu, pre:true}, tap('#stageLockBtn',{pre:true}),
+        {op:'press', key:'Escape', until:"return !stage.hidden && !stageLock.hidden"}]), goal:'#stageUnlock' }),
     J('lid-stage-run', 'lid', 'weekly', 'phone', 'Start the ready band recording from the stage in one tap', {
       moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 1, act: true,
       home: 'Setlijst → Podium → play on the compact source control',
@@ -262,6 +301,8 @@ export const JOURNEYS = c => {
     // section's name on the sheet repeats it from its start, a second tap plays on; or one pedal press.
     // J40: with Meespelen open and not yet playing, that first tap on the name also starts it (the reference
     // take of Zomerregen, as Afspelen would pick it): Meespelen, then the name.
+    // While playing, repeating is one press. From home the musician still
+    // has to find the song and start Meespelen. Count that setup in full.
     J('lid-repeat-section', 'lid', 'daily', 'phone', 'Repeat the bridge while playing along, hands on the instrument (K77)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1,
       home: 'Song → Meespelen playing → the section name on the sheet (or the pedal, R)', prep: c.sheetShown,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sLinks [data-play]'), tap('#pages [data-seq] .ak-sh')], goal: '#pages .ak-b.ak-rep',
@@ -280,23 +321,30 @@ export const JOURNEYS = c => {
       goal:'#pitchDialog [data-key-step="-1"]' }),
     J('lid-transpose', 'lid', 'weekly', 'phone', 'See a song half a tone lower', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song → −½', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sDn' }),
-    J('lid-chordsize', 'lid', 'monthly', 'desk', 'Make a song\'s grip diagrams smaller so it fits on fewer pages', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Opmaak → Liedje → Akkoorden', act: true,
-      // The act is the − of Akkoorden itself (counted once, as act: J40; it was tapped and then counted again).
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...opmaak], goal: '#pLayBar [data-lg=chords] [data-ly=chords][data-d="-1"]',
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [...opmaak] } }),
+    J('lid-opmaak-letters', 'lid', 'weekly', 'phone', 'Enlarge the chart on this device', {
+      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 2, home: 'Song → Opmaak → Letters +', act: true,
+      steps: [...songs, T('Zomerregen', {sel:'[data-k]'}), ...opmaak], goal: '#pLpScreen [data-pstep=stageScale][data-d="1"]',
+      trigger: {kind: 'open song', path: `/liedjes/${c.ids.zomerregen}`, steps: [...opmaak]} }),
+    J('lid-chordsize', 'lid', 'monthly', 'desk', 'Make a song\'s grip diagrams smaller so it fits on fewer pages', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Opmaak → Voor de band → Diagrammen', act: true,
+      // The act is the − of Diagrammen itself (counted once, as act: J40; it was tapped and then counted again).
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...opmaak, tap('#pTabSong')], goal: '#pLayBar [data-lg=chords] [data-ly=chords][data-d="-1"]',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [...opmaak, tap('#pTabSong')] } }),
     J('lid-take', 'lid', 'weekly', 'desk', "Find last rehearsal's take of a song", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Opnames → Liedjes (or the song\'s Bronnen)',
       act: true, prep: c.unheard, steps: [nav('opnames')], alts: [[newRec]], goal: see('Zomerregen', { in: '.view.active' }) }),
     // J40: the row's "2 takes" in Liedjes opens the song with its takes in Bronnen.
     J('lid-take-song', 'lid', 'weekly', 'desk', "Hear the band's take from the song page", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Song → Bronnen (Liedjes: the row\'s takes open it)',
-      steps: [...songs, tap(rowTakes(c.ids.zomerregen))], alts: [[...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRecBtn', { vp: 1440 }), objMore, sheetItem('^Bronnen', { vp: 390 })]], goal: '#sRecs li.sr-t a.sr-o' }),
+      steps: [...songs, tap(rowTakes(c.ids.zomerregen))], alts: [[...songs, T('Zomerregen', { sel: '[data-k]' }), ...songMore, tap('.pop [data-a=sources]')]], goal: '#sRecs li.sr-t a.sr-o' }),
     // P56: the room around the sheet on this tablet, from the song page.
-    J('lid-screenmargin', 'lid', 'monthly', 'desk', 'Give the sheet more room from the tablet edge (P56)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Opmaak → Scherm → Rand', act: true,
+    J('lid-screenmargin', 'lid', 'monthly', 'desk', 'Give the sheet more room from the tablet edge (P56)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Opmaak → Dit scherm → Rand', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...opmaak], goal: '#pLayBar [data-ps=screenMargin][data-v=wide]',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [...opmaak] } }),
-    J('lid-hidesolos', 'lid', 'monthly', 'desk', 'Hide a solo\'s tab on my sheet and keep my riff (K81)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Opmaak → Scherm → Solonoten', act: true,
+    J('lid-hidesolos', 'lid', 'monthly', 'desk', 'Hide a solo\'s tab on my sheet and keep my riff (K81)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Song → Opmaak → Dit scherm → Solonoten', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...opmaak], goal: '#pLayBar [data-ps=hideSolos][data-v=true]',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [...opmaak] } }),
     // U90: from a take back to step 3 (Oefenen): its song on my own werklijst, a visible action on the take page.
+    // On a phone Opnames can be under Meer. A listener deciding about a
+    // take wants the action on that take. A month search starts one level
+    // earlier in the library. Keep both home routes and distinct triggers.
     J('lid-take-werklijst', 'lid', 'weekly', 'phone', "Put a take's song on my werklijst", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'The take → Op mijn werklijst (U90)', act: true,
       // J40a under K27: the song's takes pane in Opnames has Werklijst in its head.
       steps: songTakes(), alts: [[...songTakes(), takePage]],
@@ -345,6 +393,11 @@ export const JOURNEYS = c => {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, act: true,
       home: 'Agenda → Maand → the day → Plannen → Elke week',
       steps: [...month, tap('.plgrid .pday:not(.past):not(.out) .dn'), T('Plannen', { in: '#inspB', sel: 'button' }), tap('#plForm [name=repeat]')], goal: '#plForm .plpreview time' }),
+    J('lid-availability-range', 'lid', 'monthly', 'phone', 'Zes weken invullen · free every Tuesday evening', {
+      moment: 'desk', hands: 'one', eyes: 'screen', noise: 'quiet', budget: 6, momentBudget: 6, act: true,
+      home: 'Agenda → Maand → Meerdere dagen → Voorbeeld',
+      steps: [...month, tap('#plHead [data-a=range]'), tap('.plrange [data-weekday="2"]'), tap('.plrange [data-preview]')],
+      goal: '.plrange:has(li:nth-child(6)) [data-save]:enabled' }),
     J('lid-weekly-answer', 'lid', 'rare', 'phone', 'Set my usual rehearsal availability for this weekday', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, act: true,
       home: 'Agenda → Maand → the day → Vast antwoord',
@@ -364,19 +417,25 @@ export const JOURNEYS = c => {
       goal: '.sRecs .sr-t .rl-play,.view.active #rPlay,.view.active [data-a=cplay],#vAfspraak .af-strook .sk-b.sk-on' }),
     // K27, moment 3 (desk): "that good take from October": one search with the month lands on the song's growth line, the take of that month chosen.
     J('lid-take-october', 'lid', 'weekly', 'desk', 'Find that good take from October (K27)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Opnames → search "zomerregen okt" → the growth line, the dot of that month chosen', act: true,
-      steps: [nav('opnames'), type('#rlQ', `zomerregen ${c.takeMonth}`, { enter: true })], goal: '.view.active .gl-tip [data-gplay]' }),
+      steps: [nav('opnames'), type('#rlQ', `zomerregen ${c.takeMonth}`, { enter: true })], goal: '.view.active .gl-tip [data-gplay]',
+      trigger: { kind: 'looking back through Opnames', path: '/opnames', steps: [type('#rlQ', `zomerregen ${c.takeMonth}`, { enter: true })] } }),
     // K27, moment 1 (glance, phone): a phone idea goes under a song from Jams en losse stukken, one tap from Opnames.
     J('lid-idea-to-song', 'lid', 'weekly', 'phone', 'Put my phone idea under a song (K27)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Opnames → Jams en losse stukken → Bij een liedje', act: true,
       steps: [nav('opnames')], goal: `.view.active [data-lsong="${c.idea}"]` }),
     // K27, moment 4 (desk): a take ends 20 s early: from the take itself, ⋯ → Knip aanpassen (the uploader's).
     J('lid-fix-cut', 'lid', 'monthly', 'desk', 'Fix a take that ends 20 s early (K27)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Opnames → Liedjes → the song → the take\'s ⋯ → Knip aanpassen', act: true,
-      steps: [...songTakes(), tap({ sel: '.sRecs .sr-t [data-rm]', in: '.view.active' }, { opener: true })], goal: '[role=menu] [role=menuitem]' }),
+      steps: [...songTakes(), cutMenu], alts: [[...songs, tap(rowTakes(c.ids.zomerregen)), cutMenu]],
+      goal: { t: '^Knip aanpassen', sel: '[role=menu] [role=menuitem]' },
+      trigger: { kind: 'checking the song in Opnames', path: '/opnames', steps: [takeSong(), cutMenu] } }),
     // J69: after a rehearsal, the one who recorded opens the evening's whole recording to cut it into takes.
     // Opnames lists it on top under Hele opnames (what is still to cut first) with Opdelen; also the evening's
     // Erna (Agenda → Geweest → the evening) and Vandaag's Afronden lead there.
     J('lid-open-night', 'lid', 'weekly', 'phone', 'Open the night of a recording without playing it', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
       home: 'Opnames → Hele opnames → Sessie', steps: [nav('opnames'), tap(`[data-session="${c.wholeNew}"]`)], goal: '#rNight:has(#rnHead .rl-night) #rCanvas' }),
+    J('lid-processing', 'lid', 'monthly', 'phone', 'Check processing after uploading a rehearsal', {
+      moment: 'desk', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 5,
+      home: 'Opnames → Hele opnames → opname → Verwerking', steps: [nav('opnames'), tap(`[data-wopen="${c.wholeNew}"]`), tap('#rJobs .rwork summary')], goal: '#rJobs li[data-kind=align]' }),
     J('lid-split-session', 'lid', 'weekly', 'phone', 'Cut last rehearsal\'s whole recording into takes (J69)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, budget: 3,
       home: 'Opnames → Hele opnames → Opdelen (also Agenda → Geweest → the evening → Opdelen)', act: true,
       steps: [nav('opnames')], goal: `.view.active [data-wedit="${c.wholeNew}"]` }),
@@ -487,22 +546,25 @@ export const JOURNEYS = c => {
     J('lid-addsong', 'lid', 'monthly', 'desk', 'Add a new song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Liedjes → Liedje toevoegen', act: true,
       steps: [...songs], goal: '#sAdd' }),
     // K84: Sunday at the desk, a cover with chords from one site and words from another: the preview says which chords to check.
+    // A desk import requires a preview. The initial trip to Liedjes counts,
+    // even though the monthly target fits once the musician is in the list.
     J('lid-import-chordlist', 'lid', 'monthly', 'desk', 'Paste a chord list with its words and see which chords to check before saving (K84)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Liedjes → Liedje toevoegen → Plakken of bestand → Voorbeeld bekijken (unsure chords carry a ?)',
       steps: [...songs, tap('#sAdd'), menu('Plakken of bestand'), type('#imRaw', CHORDLIST), tap('#imShow')], goal: '#imSheet .imPair b.q',
       trigger: { kind: 'the Liedjes page (already open)', path: '/liedjes', steps: [tap('#sAdd'), menu('Plakken of bestand'), type('#imRaw', CHORDLIST), tap('#imShow')] } }),
     // P50: a kanttekening beside the chorus while looking at the sheet. Desk: the mouse over the
     // header shows "+ Kanttekening" in its margin (press, type: 2). Phone: the header's menu
-    // (header, Kanttekening, type: 3). Typing the note and Enter count as one.
+    // (header, Kanttekening, type: 3). Count a separate Bewaren on both.
+    // The target stays one hand action at rehearsal. Typing still interrupts
+    // playing, as does choosing and adding a section to the werklijst below.
     J('lid-kant', 'lid', 'weekly', 'phone', 'Put a kanttekening ("fuzz aan") beside the chorus on the sheet (P50)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song → the sheet: "+ Kanttekening" in the margin, or the section header', act: true, budget: 2,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), hover({ t: '^Refrein', sel: '#pages .ak-sh' }, { vp: 1440 }), tap('#kantPlus', { vp: 1440 }), T('^Refrein', { sel: '#pages .ak-sh', vp: 390 }), tap({ t: '^Kanttekening', in: '#secBar', sel: 'button' }, { vp: 390 }), type('#kantBar input', 'fuzz aan')], goal: '#kantBar',
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), hover({ t: '^Refrein', sel: '#pages .ak-sh' }, { vp: 1440 }), tap('#kantPlus', { vp: 1440 }), T('^Refrein', { sel: '#pages .ak-sh', vp: 390 }), tap({ t: '^Kanttekening', in: '#secBar', sel: 'button' }, { vp: 390 }), type('#kantBar input', 'fuzz aan')], goal: '#kantBar button[type=submit]',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [hover({ t: '^Refrein', sel: '#pages .ak-sh' }, { vp: 1440 }), tap('#kantPlus', { vp: 1440 }), T('^Refrein', { sel: '#pages .ak-sh', vp: 390 }), tap({ t: '^Kanttekening', in: '#secBar', sel: 'button' }, { vp: 390 }), type('#kantBar input', 'fuzz aan')] } }),
-    // P53: a section's own tools from a tap on its header: the section panel (tiles for
-    // Kanttekening, Werklijst, Oefenen, Grepen; rename, repeat and move below). The rename
-    // form is the goal; the final tap opens it (counted, not saved).
-    J('lid-section', 'lid', 'monthly', 'desk', 'Rename, repeat or move a section of a song from its header (P53)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → the sheet: tap the section header', act: true,
+    // A header edits the arrangement only in Bewerken. On a phone the
+    // text replaces the sheet, so tap the header row in the text itself.
+    J('lid-section', 'lid', 'monthly', 'desk', 'Rename, repeat or move a section of a song from its header (P53)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, prep: c.sheetShown, home: 'Song → Bewerken: tap the section header', act: true,
       // J40: the panel's title is the name, edited in place (tap, type, Enter): the act. Herhalen and the moves are one tap in the same panel.
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), T('^Refrein', { sel: '#pages .ak-sh' })], goal: '#secBar .sb-nm[contenteditable]',
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [T('^Refrein', { sel: '#pages .ak-sh' })] } }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit'), T('^Refrein', { sel: '#pages .ak-sh', vp:1440 }), tap({sel:'#src',sectionHead:'Refrein'},{vp:390})], goal: '#secBar .sb-nm[contenteditable]',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit'), T('^Refrein', { sel: '#pages .ak-sh', vp:1440 }), tap({sel:'#src',sectionHead:'Refrein'},{vp:390})] } }),
     // U88: the empty werklijst says how to put a section on it, in the words of the pointer
     // ("tik op een sectiekop" on a phone; it said "rechtsklik" before). The header's panel has
     // the Werklijst tile: the goal, and tapping it is the act (counted, not performed).
@@ -518,10 +580,50 @@ export const JOURNEYS = c => {
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#pEdit' }),
     // Rare (UX §4ae, U70): a tab staff is written once per riff, while arranging a song.
     J('lid-tab-new', 'lid', 'rare', 'desk', 'Write a new tab staff in a grid (P32)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Song → Bewerken → Tab', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#edTab')], goal: { t: 'Tab invoegen', in: 'dialog', sel: 'h2' } }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), ...addTab], goal: '#tabEdit .tgx.on' }),
     J('lid-part-lane', 'lid', 'rare', 'desk', 'Choose who plays a new staff without splitting the song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken → Tab → Voor', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#edTab')], goal: '#tabEdit #tgPart',
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#edTab')] } }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), ...addTab], goal: '#tabEdit #tgPart',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), ...addTab] } }),
+    J('lid-bas-onder-regel','lid','rare','desk','Write a bass note under the second lyric and keep the following sung line',{
+      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Song → line menu → Tab hieronder → note → Klaar',prep:c.sheetShown,act:true,
+      steps:[...songs,T('Bastonen',{sel:'[data-k]'}),...bassLine],
+      trigger:{kind:'the open song',path:`/liedjes/${c.ids.bastonen}`,steps:bassLine},
+      goal:'#tabEdit:has(#tgPart option[value="Bas"]:checked):has(.tgx.on span) [data-a=ok]:enabled'}),
+    J('lid-tab-plakken','lid','rare','desk','Paste a bass tab into an open song and review its instrument before adding it',{
+      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Song → Bewerken → cursor → paste → Toevoegen voor Bas',act:true,
+      steps:[...songs,T('Bastonen',{sel:'[data-k]'}),...pasteTab],
+      trigger:{kind:'the open song',path:`/liedjes/${c.ids.bastonen}`,steps:pasteTab},
+      goal:see('Toevoegen voor Bas',{sel:'#cpOffer [data-cp=yes]'})}),
+    J('lid-fret-op-telefoon','lid','rare','phone','Fix one fret on the chart between takes, bass in hand',{
+      moment:'one-hand',hands:'one',eyes:'chart',noise:'rehearsal',momentBudget:3,home:'Song → fret → number → Bewaar',prep:c.sheetShown,act:true,
+      steps:[...songs,T('Bastonen',{sel:'[data-k]'}),...fixFret],
+      trigger:{kind:'the chart already open',path:`/liedjes/${c.ids.bastonen}`,steps:fixFret},
+      goal:'#tabEdit.tgfix [data-a=ok]:enabled'}),
+    J('lid-blazers-raster','lid','rare','desk','Write an alto sax note directly in the bar grid',{
+      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Song → line menu → Tab hieronder → note → Klaar',prep:c.sheetShown,act:true,
+      steps:[...songs,T('Blazerstraat',{sel:'[data-k]'}),...horns],
+      trigger:{kind:'the open song',path:`/liedjes/${c.ids.blazerstraat}`,steps:horns},
+      goal:'#tabEdit:has(.tgx.on span):not(:has(#tgStrings)) [data-a=ok]:enabled'}),
+    J('lid-podium-eigen-partij', 'lid', 'weekly', 'phone', 'Read only the assigned drums on stage while playing', {
+      moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0, home:'Liedjes → Waterpoort → Podium',
+      steps:[...songs,T('Waterpoort',{sel:'[data-k]'}),tap('#sStage')].map(step=>({...step,pre:true})),
+      trigger:{kind:'on stage',path:`/liedjes/${c.ids.waterpoort}`,steps:[tap('#sStage',{pre:true})]},
+      goal:see('Drums',{sel:'#stage:not(:has(.ak-part ~ .ak-part, .ak-showparts)):has(.ak-st) .ak-part'}) }),
+    J('invaller-ziet-baslijn', 'invaller', 'weekly', 'phone', 'Play the bass part as a stand-in without a song assignment', {
+      moment:'hands-free', hands:'none', eyes:'chart', noise:'rehearsal', momentBudget:0, home:'Liedjes → Waterpoort',
+      steps:[...songs,T('Waterpoort',{sel:'[data-k]'})].map(step=>({...step,pre:true})),
+      trigger:{kind:'the open song',path:`/liedjes/${c.ids.waterpoort}`,steps:[]},
+      goal:see('Bas',{sel:'#pages:has([data-showparts][aria-label*="Drums"]):has(.ak-st) .ak-part'}) }),
+    J('leider-tabs-opruimen','leider','rare','desk','Review proposed labels for the bass and drum staves in one edit',{
+      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:3,home:'Bewerken → Partijen → Tabs zonder partij labelen → Overnemen',act:true,
+      steps:[...songs,T('Onverdeeld',{sel:'[data-k]'}),tap('#pEdit',{opt:true}),...labelParts],
+      trigger:{kind:'the song to organise',path:`/liedjes/${c.ids.onverdeeld}`,steps:[tap('#pEdit',{opt:true,pre:true}),...labelParts]},
+      goal:'#edLabels:has(select option:checked) .pri:enabled'}),
+    J('lid-ongedaan-na-inklappen','lid','rare','desk','Undo a real lyric edit after opening a folded staff',{
+      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Bewerken → lyric edit → Partijen → Alles open → Ctrl+Z',
+      steps:[...songs,T('Heen en terug',{sel:'[data-k]'}),tap('#pEdit',{opt:true}),...undoFold],
+      trigger:{kind:'editing the song',path:`/liedjes/${c.ids.heenenterug}`,steps:[tap('#pEdit',{opt:true,pre:true}),...undoFold]},
+      goal:see('De boot vaart uit',{sel:'#srcHl'})}),
     J('lid-zangregel-na-partij', 'lid', 'weekly', 'phone', 'Read the next sung line with the bass part collapsed', {
       moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0, home:'Liedjes → Waterpoort',
       prep:c.sheetShown, steps:[...songs,T('Waterpoort',{sel:'[data-k]'})].map(step=>({...step,pre:true})),
@@ -548,12 +650,12 @@ export const JOURNEYS = c => {
     // or word on the sheet or on Podium and fixes it in the text (the source of truth) in two taps: a
     // long press (pen or finger) on the chord or line, then Akkoord/Regel aanpassen: the editor (on
     // Podium a text dialog over it) opens with the caret there (pen.mjs: 390, 1180 and 1440).
-    J('leider-fix-chord', 'leider', 'monthly', 'desk', 'Fix a wrong chord from the sheet (P58 B12)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song sheet → long press on the chord → Akkoord aanpassen', act: true,
+    J('leider-fix-chord', 'leider', 'monthly', 'desk', 'Fix a wrong chord from the sheet (P58 B12)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, prep: c.sheetShown, home: 'Song sheet → long press on the chord → Akkoord aanpassen', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ctx('#pages .ak-c')], goal: { t: '^Akkoord aanpassen', in: '.ctx', sel: 'button' },
       // On Podium at rehearsal (stand, guitar on): the same hold on the chord, the text opens over Podium.
       alts: [[...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sStage', { pre: true }), ctx('#stage .ak-c')]],
       trigger: { kind: 'the song sheet (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [ctx('#pages .ak-c')] } }),
-    J('leider-fix-line', 'leider', 'monthly', 'desk', 'Fix a wrong word in a line from the sheet (P58 B12)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song sheet → long press on the line → Regel aanpassen', act: true,
+    J('leider-fix-line', 'leider', 'monthly', 'desk', 'Fix a wrong word in a line from the sheet (P58 B12)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, prep: c.sheetShown, home: 'Song sheet → long press on the line → Regel aanpassen', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ctx('#pages .ak-ly')], goal: { t: '^Regel aanpassen', in: '.ctx', sel: 'button' },
       trigger: { kind: 'the song sheet (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [ctx('#pages .ak-ly')] } }),
     J('lid-chunk-take', 'lid', 'weekly', 'phone', 'Lead the song you brought in: take over from whoever leads now (P54)', { home: 'Samen → Overnemen', moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1,
@@ -561,19 +663,21 @@ export const JOURNEYS = c => {
     J('lid-aanvullen', 'lid', 'monthly', 'desk', 'Fill in missing bar lines and take the proposal (Aanvullen J3, P38)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken → Aanvullen (editor toolbar)', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#edFill')], goal: { t: 'Alles overnemen', sel: '#tryApply' },
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#edFill')] } }),
-    J('lid-aanvullen-tool', 'lid', 'monthly', 'desk', 'Fix one spot with a tool: wipe, bar lines, transpose or align a line or section (Gereedschap, P39)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken (beside Podium on a phone, U93) → Gereedschap (next to Aanvullen; at the bottom on a phone)', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=erase]')], goal: { t: 'Wissen', sel: '#toolOpt b' },
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=erase]')] } }),
-    J('lid-aanvullen-tab', 'lid', 'rare', 'desk', 'Put a tab staff under the chord row of a riff, with its measures, and fill it in the tab editor (Tab invoegen, P42)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Song → Bewerken (beside Podium on a phone, U93) → Gereedschap → Tab invoegen, then tap the chord row', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=tab]')], goal: { t: 'Tab invoegen', sel: '#toolOpt b' },
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#toolPal [data-tool=tab]')] } }),
+    J('lid-aanvullen-tool', 'lid', 'monthly', 'desk', 'Fix one spot with a tool: wipe, bar lines, transpose or align a line or section (Gereedschap, P39)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken (beside Podium on a phone, U93) → Gereedschap → Wissen', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#toolPal')], goal: { t: '^Wissen', sel: '.ctx [role=menuitem]' },
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#toolPal')] } }),
+    J('lid-aanvullen-tab', 'lid', 'rare', 'desk', 'Put a tab staff under the chord row of a riff, with its measures, and fill it in the tab editor (Tab invoegen, P42)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Song → Bewerken → Tab → Waar', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), ...addTab], goal: '#tabEdit #tgWhere',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), ...addTab] } }),
+    // Count choosing Plakken on the lyrics card. Merely seeing its heading
+    // would not establish that the desk editor can actually import words.
     J('lid-aanvullen-import', 'lid', 'monthly', 'desk', 'Bring in the words of a song from Liedacties → Tekst importeren, reviewed per section in the editor (P42)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Liedacties → Tekst importeren (opens Bewerken → Aanvullen with Tekst erbij)', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sInfo', { vp: 1440 }), tap('#inspB [data-a=lyrics]', { vp: 1440 }), objMore, sheetItem('^Tekst importeren', { vp: 390 })], goal: { t: 'Tekst erbij', sel: '#fillPane [data-card=lyrics] b' },
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#sInfo', { vp: 1440 }), tap('#inspB [data-a=lyrics]', { vp: 1440 }), objMore, sheetItem('^Tekst importeren', { vp: 390 })] } }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...songMore, tap('.pop [data-a=lyrics]')], goal: '#fillPane [data-card=lyrics] [data-card-tab=paste]',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [...songMore, tap('.pop [data-a=lyrics]')] } }),
     J('lid-aanvullen-bron', 'lid', 'monthly', 'desk', 'Add the missing chords (catalogue or paste) or words (LRCLIB or paste) through Aanvullen (P47)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken → Aanvullen → Akkoorden erbij / Tekst erbij',
       none: 'needs a song without chords or without words; covered by aanvullen.mjs: from the song 5 taps at 1440 and 390 (Bewerken, Aanvullen, Zoeken, Gebruiken, Alles overnemen)' }),
-    J('lid-history', 'lid', 'monthly', 'desk', "See a song's earlier versions", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Meer → Geschiedenis',
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sInfo', { vp: 1440 }), tap('#insp [data-a=hist]', { vp: 1440 }), objMore, sheetItem('^Geschiedenis', { vp: 390 })], goal: '#inspB ul.hist [data-r]' }),
+    J('lid-history', 'lid', 'monthly', 'desk', "See a song's earlier versions", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Liedacties → Versies en geschiedenis → Geschiedenis',
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...songMore, tap('.pop [data-a=versions]'), tap('#inspB [data-va=history]')], goal: '#inspB ul.hist [data-r]' }),
     J('lid-songstatus', 'lid', 'weekly', 'desk', 'Mark a song ready (status)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Song → Status', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sState,.view.active .objhead [data-objchip]' }),
     // U93: the status word on a Liedjes row opens the status choice (a sheet on a phone), without opening the song.
@@ -585,6 +689,11 @@ export const JOURNEYS = c => {
     J('drummer-status', 'moderator', 'weekly', 'phone', 'A drummer sets a song to Suggestie from the list', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Song row menu → Status (song page: the status chip)', act: true,
       steps: [...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`)], goal: { t: '^Suggestie', in: '.pop', sel: '[role=menuitem]' },
       trigger: { kind: 'the song list (already open)', path: '/liedjes', steps: [tap(`[data-song-menu="${c.ids.zomerregen}"]`)] } }),
+    J('drummer-stop', 'moderator', 'weekly', 'phone', 'See the shared stop at the break without looking up other parts', {
+      moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0, home:'Liedjes → Waterpoort → Podium',
+      steps:[...songs,T('Waterpoort',{sel:'[data-k]'}),tap('#sStage')].map(step=>({...step,pre:true})),
+      trigger:{kind:'on stage',path:`/liedjes/${c.ids.waterpoort}`,steps:[tap('#sStage',{pre:true})]},
+      goal:see('STOP',{sel:'#stage .ak-rhythm[data-rhythm="STOP"]'}) }),
     J('drummer-click', 'moderator', 'weekly', 'phone', 'Follow the main beats and grouped accents on Podium with both hands occupied', { moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0, home:'Meespelen → Klik instellen → Podium',
       none:'needs a running audio clock and a grouped 7/8 song, covered by tempo.mjs at 390 and 1024 with zero actions while playing' }),
     J('drummer-play', 'moderator', 'weekly', 'phone', 'A drummer plays a song from the list on the stage', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song row menu → Spelen → Op het podium (song page: Podium)', act: true,
@@ -602,14 +711,18 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('Spullen', { sel: '[data-tab=spullen]' })], goal: '#wieneemtwat .ndCheck li' }),
     J('lid-search', 'lid', 'daily', 'desk', 'Search across the band', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Zoeken (top bar)',
       steps: [tap('#srchBtn'), type('#srch input', 'Nachtbus')], goal: '#srList [role=option], #srList a, #srList button' }),
+    // During rehearsal the next grip should take one query. Keep the extra
+    // Meer navigation visible when the musician starts at home on a phone.
     J('lid-grip', 'lid', 'weekly', 'phone', 'Look up how to play a chord', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Grepen',
-      steps: [...grepen, type('#gQ', 'F#m7', { enter: true })], goal: '#gGrid > *' }),
+      steps: [...grepen, type('#gQ', 'F#m7', { enter: true })], goal: '#gGrid > *',
+      alts: [[tap('#srchBtn'), type('#srch input', 'Grepen', { enter: true }), type('#gQ', 'F#m7', { enter: true })]],
+      trigger: { kind: 'using the chord finder during rehearsal', path: '/grepen', steps: [type('#gQ', 'F#m7', { enter: true })] } }),
     // Monthly (UX §4ae, U70): the weekly drill is of the songs someone is learning (inv-drill, one tap from Vandaag).
     // Sanne plays guitar: Grepen oefenen is in the row menu's Oefenen group (U77). For Jules (bass) it folds under Meer.
     J('lid-drill', 'leider', 'monthly', 'phone', 'Drill the chord changes of a song', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Oefenen → Trainer (or the song row menu → Oefenen → Grepen oefenen)', act: true,
       steps: [...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`)], goal: { t: 'Grepen oefenen', in: '.pop', sel: '[role=menuitem]' } }),
     J('lid-print', 'lid', 'monthly', 'desk', 'Print a song for the music stand, columns evened out (P36)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Liedjes → song → ⋯ → Afdrukken', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sInfo', { vp: 1440 }), objMore], goal: { t: '^Afdrukken', sel: '#sPrint,#inspB [data-a=print],.pop [role=menuitem]' } }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), objMore], goal: { t: '^Afdrukken', sel: '#sPrint,.pop [data-a=print]' } }),
     J('lid-dialoog-sluiten', 'lid', 'weekly', 'phone', 'Close the tuner and return to practice without using the microphone', {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Oefenen → Stemmen → Sluiten',
       steps: [nav('oefenen'), tap('#prTune')].map(step=>({...step,pre:true})),
@@ -699,16 +812,24 @@ export const JOURNEYS = c => {
     J('lid-song-rhythm', 'lid', 'weekly', 'phone', 'See which songs the band played recently while preparing a set', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'Liedjes → played rhythm on each row',
       steps: [...songs], goal: '#sList [data-k] .sl-rhythm', trigger: { kind: 'song list', path: '/liedjes', steps: [] } }),
+    J('lid-mijn-partij-tik', 'lid', 'weekly', 'phone', 'Open my assigned part from the song', {
+      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song → Jij → Bezetting',
+      steps: [...songs, T('Waterpoort', {sel:'[data-k]'}), T('Jij: Drums', {sel:'#sRoles'})], goal: '.songRoles .srLine [data-role=more]',
+      trigger: { kind: 'the open song', path: `/liedjes/${c.ids.waterpoort}`, steps: [T('Jij: Drums', {sel:'#sRoles'})] } }),
+    J('lid-luister-youtube-telefoon', 'lid', 'weekly', 'phone', 'Choose the YouTube source from the open song', {
+      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 2, home: 'Song → Luisteren → YouTube', act: true,
+      steps: [...songs, T('Lantaarn', {sel:'[data-k]'}), tap('#sLinks [data-play]')], goal: {t:'YouTube', sel:'#dkSrc [data-src]'},
+      trigger: { kind: 'the open song', path: `/liedjes/${c.ids.lantaarn}`, steps: [tap('#sLinks [data-play]')] } }),
     J('lid-song-click', 'lid', 'weekly', 'phone', 'Start the chart tempo while picking up an instrument', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'Song → tempo beside the key signature', act: true,
-      steps: [...songs,T('Zomerregen', {sel:'[data-k]'})], goal: '#sFacts [data-fact=bpm],.view.active .objscore [data-fact=bpm]',
+      steps: [...songs,T('Zomerregen', {sel:'[data-k]'})], goal: '#sFacts [data-fact=bpm]',
       trigger: { kind: 'the open song', path: `/liedjes/${c.ids.zomerregen}`, steps: [] } }),
-    J('lid-song-facts', 'lid', 'daily', 'phone', "A song's key, tempo, how often we played it and my part", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Song → the facts row under the header (on a phone the header\'s second line)',
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sFacts .fchip,.view.active .objhead .objsub' }),
+    J('lid-song-facts', 'lid', 'daily', 'phone', "A song's key, tempo and my part", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Song → the facts row under the header (on a phone the header\'s second line)',
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sFacts .fchip' }),
     J('lid-source-pick', 'lid', 'weekly', 'desk', 'Which take do we learn from?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Song → Bronnen (the reference on top, each take a mini waveform with its rating)',
-      steps: [...songs, tap(rowTakes(c.ids.zomerregen))], alts: [[...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRecBtn', { vp: 1440 }), objMore, sheetItem('^Bronnen', { vp: 390 })]], goal: '#sRecs li.sr-t .sr-wave svg, #sRecs li.sr-t .jbar' }),
+      steps: [...songs, tap(rowTakes(c.ids.zomerregen))], alts: [[...songs, T('Zomerregen', { sel: '[data-k]' }), ...songMore, tap('.pop [data-a=sources]')]], goal: '#sRecs li.sr-t .sr-wave svg, #sRecs li.sr-t .jbar' }),
     J('lid-sources', 'lid', 'weekly', 'desk', "Open a song's YouTube or Spotify source", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Song → Bronnen', act: true,
-      steps: [...songs, tap(rowTakes(c.ids.lantaarn))], alts: [[...songs, T('Lantaarn', { sel: '[data-k]' }), tap('#sRecBtn', { vp: 1440 }), objMore, sheetItem('^Bronnen', { vp: 390 })]], goal: ':is(#insp,.pop,.view.active) :is(.source-link,.bron-l) :is(a[href*="youtu"],a[href*="spotify"])' }),
+      steps: [...songs, tap(rowTakes(c.ids.lantaarn))], alts: [[...songs, T('Lantaarn', { sel: '[data-k]' }), ...songMore, tap('.pop [data-a=sources]')]], goal: ':is(#insp,.pop,.view.active) :is(.source-link,.bron-l) :is(a[href*="youtu"],a[href*="spotify"])' }),
     // J36: Volgen on the bandgids row; the name opens the band page, which has it too.
     J('lid-follow', 'lid', 'rare', 'desk', 'Follow another band', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Scene → Gids → Bands → Volgen on the row (or the band page)', act: true,
       steps: [nav('scene'), tap('#scTabs [data-tab=gids]'), T('^Bands$', { sel: '[data-tab=bands]' })], goal: '.view.active [data-volg=band]' }),
@@ -732,10 +853,16 @@ export const JOURNEYS = c => {
       steps: [nav('opnames')], goal: '#rNew' }),
     // U97a: the next day, at home with the recorder's SD card. The upload form is the whole journey: the
     // MARK presses and the BWF start are read on upload and need no tap of their own.
+    // The musician still has a recorder in hand. Measure up to choosing
+    // the file. recordingdates.mjs verifies both imported markers.
     J('lid-recorder-marks', 'lid', 'weekly', 'desk', "Upload the recorder's WAV; its MARK presses arrive as markers (U97a)", { moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 1, home: 'Opnames → Toevoegen → bestand → Uploaden', act: true,
-      steps: [nav('opnames'), tap('#rNew')], goal: '#rForm' }),
+      steps: [nav('opnames'), tap('#rNew')], goal: '#rForm label.rpick:has(#rFile)',
+      trigger: { kind: 'adding a file to Opnames', path: '/opnames', steps: [tap('#rNew')] } }),
+    // Logging tonight's jam needs a deliberate save. The trigger starts
+    // among the evenings so opening and submitting the form still count.
     J('lid-record', 'lid', 'weekly', 'phone', 'Log a jam the planner did not have', { moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 1, home: 'Vandaag → Snel → Avond vastleggen; or Agenda → Geweest → Avond vastleggen (K27, 20 Dec)', act: true,
-      steps: [nav('vandaag'), tap('#wSnel [data-q=night]')], alts: [[...sessions, tap('#snNew')]], goal: '#sessionForm' }),
+      steps: [nav('vandaag'), tap('#wSnel [data-q=night]')], alts: [[...sessions, tap('#snNew')]], goal: '#sessionForm button[type=submit]',
+      trigger: { kind: 'checking past evenings in Agenda', path: '/agenda/geweest', steps: [tap('#snNew')] } }),
     // Snel keeps the actions the bar has no place for (U83): Opnemen opens the recorder form.
     J('lid-record-vandaag', 'lid', 'weekly', 'phone', 'Start recording the rehearsal from Vandaag (U83)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Vandaag → Snel → Opnemen', act: true,
       steps: [nav('vandaag'), tap('#wSnel [data-q=record]')], goal: '[data-a=record]' }),
@@ -768,8 +895,12 @@ export const JOURNEYS = c => {
     // J49: setting the band up once at the desk: per part who normally plays it, each part's role
     // chosen from what the members play (no free text), the people who play it offered first.
     // J57: the leader gives a song's part its instrument from the one list (Bezetting: Partij toevoegen → Instrument).
+    // The leader is arranging at a desk. Count choosing the instrument
+    // separately from the decision to add another part to this song.
     J('leider-song-part', 'leider', 'monthly', 'desk', "Give a song's part its instrument at the desk: who plays the tweede stem, on what (J57)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bezetting → Partij toevoegen → Instrument', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sRoles', { vp: 1440 }), objMore, sheetItem('^Bezetting', { vp: 390 }), tap('.songRoles [data-role=add]')], goal: '.songRoles select[name=instrument]' }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...addPart], goal: '.songRoles select[name=instrument]',
+      alts: [[...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`), menu('^Bezetting'), tap('.songRoles [data-role=add]')]],
+      trigger: { kind: 'arranging the open song', path: `/liedjes/${c.ids.zomerregen}`, steps: addPart } }),
     J('leider-score', 'leider', 'monthly', 'desk', 'See who is missing across the next dates and open the next line-up', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Leden → Vaste bezetting → a date',
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), tap('#bLineup a.lnbar')], goal: '#vAfspraak [data-b=kom] .plslots' }),
@@ -815,7 +946,9 @@ export const JOURNEYS = c => {
     J('leider-release', 'leider', 'rare', 'desk', 'Release a take to the public', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Opnames → take → Wie hoort dit? → Uitgebracht (U56 #7)', act: true,
       steps: [...songTakes(), takePage], goal: '[data-step=release]' }),
     J('leider-audience', 'leider', 'monthly', 'desk', 'Listen to a take, then decide who may hear it', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Opnames → take: waveform first, then Wie hoort dit? (U56 #7)', act: true,
-      steps: [...songTakes(), takePage], goal: '.rladder [data-step=aanhang]' }),
+      steps: [...songTakes(), takePage], alts: [[...songs, tap(rowTakes(c.ids.zomerregen)), tap('#sRecs .sr-t[data-take] .sr-o')]],
+      goal: '.rladder [data-step=aanhang]',
+      trigger: { kind: 'listening on the take page', path: `/opnames/${c.take}`, steps: [] } }),
     J('leider-releases', 'leider', 'monthly', 'desk', 'What did we release, how many follow us?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Bandpagina → Uitgaven',
       steps: [nav('band'), tap('#bRelTile a.tmain', { vp: 1440 }), tap('#bSecs [data-tab=bandpagina]', { vp: 390 })], goal: '#relNums' }),
     J('leider-post', 'leider', 'monthly', 'desk', "Post on the band's channel", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Bandpagina (channel)', now: "Scene → Bands → our band's page → Kanaal", act: true,
@@ -905,9 +1038,11 @@ export const JOURNEYS = c => {
     J('inv-gig', 'invaller', 'weekly', 'phone', 'When and where is the gig, and what is the set?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 3, home: 'the gig\'s page (K47: setlist and Draaiboek); Vandaag → Straks',
       steps: [nav('vandaag'), T('optreden', { in: '.view.active', sel: 'a' })], goal: see('Live aan de kade|Draaiboek', { in: '#vAfspraak' }) }),
     // K17 (band leader, 20 Dec 2026): the invaller rule as one list; booking the shared room is hers too.
+    J('leider-room','leider','weekly','phone','Check a shared room slot from the rehearsal', {moment:'one-hand',hands:'one',eyes:'screen',noise:'ambient',momentBudget:2,home:'Afspraak → Oefenruimte',start:`/afspraak/${c.veraEv}`, steps:[],goal:'#afRooms .roomBook button'}),
     J('inv-room', 'invaller', 'monthly', 'phone', 'Book the rehearsal room for Thursday night to practise before the gig (K17)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'the rehearsal (day sheet) → Oefenruimte boeken → Inplannen', act: true,
+      alts: [[...upcoming, tap(`#agList [data-gig="${c.veraEv}"] .agwhen`)]],
       steps: [...daySheet(c.veraDay, c.veraEv), tap(`.plev[data-ev="${c.veraEv}"] a.plroom`, { vp: 1440 }), manage, sheetItem('Oefenruimte boeken', { vp: 390 })],
-      goal: { t: 'Inplannen', in: '#potRooms', sel: 'button' },
+      goal: { t: 'Inplannen', in: '#afRooms', sel: 'button' },
       trigger: { kind: 'the rehearsal (direct link)', path: `/planner/${c.veraDay.slice(0, 7)}?event=${c.veraEv}`, steps: [tap(`.plev[data-ev="${c.veraEv}"] a.plroom`, { vp: 1440 }), manage, sheetItem('Oefenruimte boeken', { vp: 390 })] } }),
     J('lid-mediated-gig', 'lid', 'rare', 'phone', 'Check the agreed set and venue and confirm our own line on the gig', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'The gig → Afspraken van de avond → Mijn regel bevestigen',
       start: `/afspraak/${c.mediatedGig}`, steps: [tap('#afAgreement summary')], goal: '#afAgreement .afline.mine [data-confirm]' }),
@@ -957,8 +1092,11 @@ export const JOURNEYS = c => {
       steps: [], goal: '#jdBegin .trow' }),
     // K54: stolen phone, back in tonight with a new invite: the earlier account comes back with
     // its passkey, password, e-mail link, 12 words or the admin's code, and this one folds into it.
+    // A member recovering an account on a borrowed device needs a
+    // deliberate choice of recovery method. Keep that last action counted.
     J('new-had-account', 'nieuw', 'once', 'phone', 'I already had an account (phone stolen, joined again with a new invite)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Ik → Instellingen → Account → Ik had al een account (also in the sheet right after joining)', act: true,
-      steps: [...who, menu('Account'), tap('[data-row=return] [data-b=return]')], goal: '#returnDlg [data-rt=phrase]' }),
+      steps: [...who, menu('Account'), tap('[data-row=return] [data-b=return]')], goal: '#returnDlg [data-rt=phrase]',
+      trigger: { kind: 'reviewing the new account', path: '/ik/account', steps: [tap('[data-row=return] [data-b=return]')] } }),
     J('new-roles', 'nieuw', 'once', 'phone', 'Choose my roles', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier → Kies je rollen', act: true,
       steps: [tap('#jdBegin a[data-kind=roles]')], alts: [[...ik, tap('.ovpic')]], goal: '[data-prole]' }),
     J('new-recovery', 'nieuw', 'once', 'phone', 'Save my recovery code', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier → Account', act: true,
@@ -1084,6 +1222,10 @@ export const JOURNEYS = c => {
       steps: [tap('#admBtn'), ...admTab('server')], goal: '#admDisks' }),
     J('adm-machines', 'admin', 'rare', 'desk', 'Link a machine', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Machines',
       steps: [tap('#admBtn'), ...admTab('machines')], goal: '[data-machine-add]' }),
+    J('adm-machine-folders', 'admin', 'once', 'desk', 'Find the disk grant before installing a machine', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Machine toevoegen',
+      steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-machine-add]')], goal:'dialog[open] [data-grant-intro]' }),
+    J('adm-video-placement', 'admin', 'rare', 'desk', 'Choose where video originals live before reviewing a move', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Bewaren → Video’s',
+      steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-video-settings]')], goal:'#admVideo[open] [name=policy]' }),
     J('adm-move-review', 'admin', 'rare', 'desk', 'Find the catalogue location and the machine responsible before moving it', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Catalogus',
       steps:[tap('#admBtn'), ...admTab('machines')], goal:'#admMachineCards [data-row="class:catalogue"] #admCatWhere' }),
     J('adm-storage', 'admin', 'once', 'desk', 'Check permanent audio and the playback cache before changing storage', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Beheer → Machines → Verplaatsen',
@@ -1123,27 +1265,32 @@ export const JOURNEYS = c => {
       goal: '#admReqs [data-req] [data-approve]' }),
 
     // ---------------- plein moderator (Finn) ----------------
-    // SC01: a musician reads the forum. Sanne's Sunday morning on the sofa (DESIGN loop 5): what is
-    // said in the pleinen. The daily budget (2) needs the Scene's Voor jou block "Uit je pleinen"
-    // (SC06) and a Scene place in the phone bar (open question V1); today Scene → Pleinen → the plein.
+    // Discover questions in Scene. A musician returning to a known subject can
+    // search by title. A joined plein's conversation also lives in Overleg.
     J('lid-topic-read', 'lid', 'weekly', 'phone', 'Find the question about bass strings after practice', {
       moment: 'glance', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
-      home: 'Scene → Pleinen → the topic', steps: [...pleinen, utrechtPlein, tap('#plTopics a')], goal: see('Welke snaren klinken warm', { in: '#tConv' }),
+      home: 'Scene → Pleinen → the topic or Zoeken by title', steps: [...pleinen, utrechtPlein, tap('#plTopics a')], alts: [bassQuestion], goal: see('Welke snaren klinken warm', { in: '#tConv' }),
       trigger: { kind: 'the plein', path: `/scene/plein/${c.plein}`, steps: [tap('#plTopics a')] } }),
     J('lid-topic-new', 'lid', 'monthly', 'phone', 'Ask the musicians a question without waiting for approval', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
       home: 'Scene → Pleinen → Nieuw onderwerp', steps: [...pleinen, tap('#plNew')], goal: '#plStart input[name=title]' }),
     J('lid-topic-reply', 'lid', 'weekly', 'phone', 'Quote a question from the topic in my reply', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
-      home: 'Scene → Pleinen → the topic', steps: [...pleinen, utrechtPlein, tap('#plTopics a'), ctx('#tConv li[data-c] .cvmb'), T('^Antwoorden', { in: '.ctx', sel: 'button' })], goal: '#tConv .cvchip [data-a=noreply]',
-      trigger: { kind: 'the open topic', path: `/scene/onderwerp/${c.topic}`, steps: [ctx('#tConv li[data-c] .cvmb'), T('^Antwoorden', { in: '.ctx', sel: 'button' })] } }),
-    J('lid-plein', 'lid', 'daily', 'phone', 'Read what is said in a plein', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene → Pleinen → the plein',
-      steps: [...pleinen, utrechtPlein], goal: see('PA te leen', { in: '#tConv', sel: 'p,div,span' }) }),
+      home: 'Scene → Pleinen → the topic or Zoeken by title → Antwoorden',
+      steps: [...pleinen, utrechtPlein, tap('#plTopics a'), ctx('#tConv li[data-c] .cvmb'), T('^Antwoorden', { in: '.ctx', sel: 'button' })],
+      alts: [[...bassQuestion, tap('#tConv li[data-c] [data-a=reply]')]],
+      goal: see('Welke snaren klinken warm', { in: '#tConv', sel: '.cvchip:has([data-a=noreply])' }),
+      trigger: { kind: 'the open topic', path: `/scene/onderwerp/${c.topic}`, steps: [tap('#tConv li[data-c] [data-a=reply]')] } }),
+    J('lid-plein', 'lid', 'daily', 'phone', 'Read what is said in a plein', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Overleg → the joined plein, or Scene → Pleinen',
+      steps: [...pleinen, utrechtPlein], alts: [[nav('overleg'), tap(`#talkIndex a[href$="/scene/plein/${c.plein}"]`)]],
+      trigger: { kind: 'the forum list', path: '/scene/pleinen', steps: [utrechtPlein] },
+      goal: see('PA te leen', { in: '#tConv', sel: 'p,div,span' }) }),
     // SC01: the pleinen are the Scene's forum (a tab), no longer in Overleg's side list.
     J('mod-topic', 'moderator', 'monthly', 'phone', 'Explain why I am closing an answered question', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
       home: 'Scene → Pleinen → the topic → Op slot', goal: '#plModerate input[name=reason]',
       steps: [...pleinen, utrechtPlein, tap('#plTopics a'), tap('#plTopicMenu'), T('^Op slot', { in: '.ctx', sel: 'button' })],
+      alts: [[...bassQuestion, tap('#plTopicMenu'), T('^Op slot', { in: '.ctx', sel: 'button' })]],
       trigger: { kind: 'the open topic', path: `/scene/onderwerp/${c.topic}`, steps: [tap('#plTopicMenu'), T('^Op slot', { in: '.ctx', sel: 'button' })] } }),
     J('mod-plein', 'moderator', 'weekly', 'desk', 'Open the plein I moderate', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Scene → Pleinen',
       steps: [...pleinen], goal: see('Utrecht', { in: '.view.active' }) }),
@@ -1196,6 +1343,8 @@ export const JOURNEYS = c => {
     J('vis-login', 'bezoeker', 'weekly', 'phone', 'Sign in with a code', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: '/ → Inloggen', act: true,
       steps: [tap('#lndInvite')], goal: 'dialog[open] input' }),
     // The landing (J63): a visitor finds how to get in with one tap on "Hoe kom ik erbij?" in the hero.
+    J('vis-lost-phone', 'bezoeker', 'rare', 'phone', 'Find recovery options on a borrowed phone without a password', { moment:'desk', hands:'one', eyes:'screen', noise:'quiet', momentBudget:3, home:'/ → Inloggen → Telefoon kwijt?',
+      steps:[tap('#lndInvite'),tap('#loginHelp summary')], goal:'#loginForgot' }),
     J('vis-getin', 'bezoeker', 'once', 'phone', 'How do I get in? (the landing)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: '/ → Hoe kom ik erbij? → Erbij komen',
       steps: [tap('#lndHow')], goal: '#lnd-door-1' }),
     J('anon-request', 'bezoeker', 'once', 'phone', 'Ask to join as a musician without an invite', {
@@ -1224,13 +1373,15 @@ export const JOURNEYS = c => {
     // first song (pre: not counted for the moment); everything after must need no hand at all.
     // P54b: Bladeren is chosen once before the first song (pre) and carries on in every next song;
     // between songs the pedal moves on (a pedal press is the foot, not a hand).
+    // A long chart may take many foot presses before the next song.
+    // Count every press in the total without relaxing the zero-hand limit.
+    // Both the player and leader also start from the set on the stand.
     J('lid-stage-turn', 'lid', 'weekly', 'phone', 'Keep reading the set on stage while playing and singing: pages and the next song follow the music', { gigDay: true, moment: 'hands-free', hands: 'none', eyes: 'chart', noise: 'stage', momentBudget: 0, home: 'Setlijst → Podium (Bladeren once for the whole set; the pedal moves on between songs)',
       // J40: Bladeren stays in the phone's folded Podium bar, and this device remembers it: the next Podium starts with it on (0 taps then).
       prep: c.stageFresh,
-      steps: [...nextSet.map(s => ({ ...s, pre: true })), tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stagePlay', { pre: true, opt: true }),
-        pedalTo("return document.getElementById('stageQ').textContent.startsWith('2/')")],
-      alts: [[{ ...straksSet, pre: true }, tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stagePlay', { pre: true, opt: true }),
-        pedalTo("return document.getElementById('stageQ').textContent.startsWith('2/')")]], goal: '#stagePlay[aria-pressed=true]' }),
+      steps: [...nextSet.map(s => ({ ...s, pre: true })), ...nextSong],
+      alts: [[{ ...straksSet, pre: true }, ...nextSong]],
+      trigger: { ...openSet, steps: nextSong }, goal: '#stagePlay[aria-pressed=true]' }),
     // K76: Bladeren follows the song's own structure (section times, bars x tempo, else Duur) and keeps the
     // section that plays marked and in view; after choosing it once, nothing is pressed (0 steps counted).
     // Bladeren stays in the phone's folded Podium bar (J40a), so 390 needs no ⋯ first.
@@ -1241,9 +1392,9 @@ export const JOURNEYS = c => {
     // P54b: leading on Podium in Samen, the pedal turns the band's chunk; followers need nothing (followset.mjs).
     J('leider-lead-section', 'leider', 'weekly', 'desk', 'Lead the band\'s screens chunk by chunk while playing and singing (Samen)', { moment: 'hands-free', hands: 'none', eyes: 'band', noise: 'stage', momentBudget: 0, home: 'Podium → Samen → Sessie starten, then the pedal',
       // J40: on Podium with nobody leading, Samen reads Samen leiden and the first tap leads (no menu).
-      steps: [...nextSet.map(s => ({ ...s, pre: true })), tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#samen[data-mode=start]', { pre: true }),
-        pedalTo(leadTurned, 6)],
-      alts: [[{ ...straksSet, pre: true }, tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#samen[data-mode=start]', { pre: true }), pedalTo(leadTurned, 6)]],
+      steps: [...nextSet.map(s => ({ ...s, pre: true })), ...leadSection],
+      alts: [[{ ...straksSet, pre: true }, ...leadSection]],
+      trigger: { ...openSet, steps: leadSection },
       goal: '#stage .ak-chunk.cur' }),
     J('leider-who-sees', 'leider', 'weekly', 'desk', 'While leading, see at a glance which part each follower\'s screen shows and what falls off it', { moment: 'glance', hands: 'both', eyes: 'glance', noise: 'stage', momentBudget: 3, home: 'Podium → Samen leiden: one outline on the leader\'s sheet that every follower\'s screen fits',
       none: 'not built: what a follower\'s scroll or page shows is not drawn on the leader\'s sheet (deferred to a phase 2 of P54)' }),
@@ -1287,7 +1438,7 @@ export const JOURNEYS = c => {
     J('nabestaand-often', 'admin', 'rare', 'desk', 'Next of kin asks the operator about an abandoned account', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: '2.25', home: 'Beheer → Mensen; a lid invite from the operator',
       none: 'no journey for the operator side of a death or an abandoned account' }),
     J('zaal-first', 'leider', 'rare', 'desk', 'Give the rehearsal room what we need: copy the list for the room staff', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: '2.14', home: 'the rehearsal → Wat we nodig hebben → Lijst voor de ruimte kopiëren',
-      none: 'not measured: workflow-map step 6.5 (the copyable list, counts only) has no journey' }),
+      start:`/afspraak/${c.veraEv}`, steps:[],goal:'#vAfspraak .ndBox [data-nd=copy]' }),
     J('machine-first', 'admin', 'rare', 'desk', 'The machine owner sees what their own machine does for the server', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: '2.20', home: 'Mijn machine (for whoever enrolled it)',
       none: 'not built: the enrolling owner sees nothing of their machine unless they are an admin' }),
     J('minder-report', 'bezoeker', 'rare', 'desk', 'Someone reports that a member is younger than 16', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, who: '2.9', home: 'Melden → Jonger dan 16',

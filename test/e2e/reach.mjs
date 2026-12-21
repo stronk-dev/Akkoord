@@ -146,6 +146,9 @@ const settle = p => p.ev(`const end=Date.now()+4000;
 //   nav(name)        the rail item, or Meer → the item on a phone
 //   tap(spec)        a click; spec is CSS or {t: regex, in: css, sel: css}
 //   ctx(spec)        a context menu (long press / right click)
+//   paste(spec, text) dispatches a clipboard event, one interaction
+//   replace(spec, text) one text edit on a named lyric
+//   undo(spec)        the editor shortcut, verified against the source
 //   type(spec, text) one field, one interaction ({enter: true}: the field's
 //                    Enter is part of typing it, as on a phone keyboard's Ga)
 //   hover(spec)      the mouse over it (desk only; no tap, counts 0)
@@ -170,6 +173,29 @@ async function locate(p, spec, ms = 4000) {
   return null;
 }
 async function act(p, spec, how, value) {
+  if (spec.sectionHead) {
+    // Aim at the rendered title. A folded part may put it several
+    // display lines above its position in the saved text.
+    const { x, y, scrolled } = await inPage(p, `
+      const e=find(${JSON.stringify(spec)}), before=e.scrollTop;
+      const title=()=>[...document.querySelectorAll('#srcHl .h-s')].find(el=>el.textContent==='['+${JSON.stringify(spec.sectionHead)}+']');
+      const settle=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      await settle();
+      if(!title())throw Error('section missing');
+      const rect=e.getBoundingClientRect();
+      e.scrollTop+=title().getBoundingClientRect().top-rect.top-50;
+      await settle();
+      const r=title().getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
+      if(document.elementFromPoint(x,y)!==e) throw Error('editor header is covered');
+      return {x,y,scrolled:before!==e.scrollTop}`);
+    for(const type of ['mousePressed','mouseReleased'])
+      await p.send('Input.dispatchMouseEvent',{ type, x, y, button:'left', clickCount:1 });
+    if(!await p.until(`return !!document.querySelector('#secBar:not([hidden]) .sb-nm')`,1000)){
+      const state=await p.ev(`const t=document.getElementById('src');return [t.scrollTop,t.selectionStart,t.selectionEnd,t.readOnly,document.getElementById('vSongs').className,document.getElementById('secBar')?.hidden,document.activeElement?.id]`);
+      throw Error('no section editor at '+JSON.stringify([x,y,state]));
+    }
+    return { scrolled };
+  }
   return inPage(p, `let e=find(${JSON.stringify(spec)});if(!e)throw Error('target disappeared');let scrolled=false;
     // A person scrolls, then taps: let the scroll settle so it cannot close a menu the tap opens.
     if(!inView(e)){e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});scrolled=true;await new Promise(r=>setTimeout(r,100))}
@@ -177,6 +203,15 @@ async function act(p, spec, how, value) {
     if(!e.isConnected) e=find(${JSON.stringify(spec)});
     if(!e)throw Error('target disappeared after scrolling');
     ${how === 'type' || how === 'enter' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));${how === 'enter' ? `await new Promise(r=>setTimeout(r,120));e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));` : ''}`
+    : how === 'replace' ? `const {from,to}=${JSON.stringify(value)},at=e.value.indexOf(from);
+      if(at<0)throw Error('lyric missing');
+      e.focus();e.setSelectionRange(at,at+from.length);
+      if(!document.execCommand('insertText',false,to)||e.value.includes(from))throw Error('text did not change');`
+    : how === 'undo' ? `const before=e.value;e.focus();
+      e.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true}));
+      if(e.value===before)throw Error('undo made no change');`
+    : how === 'paste' ? `e.focus();const data=new DataTransfer();data.setData('text/plain',${JSON.stringify(value)});
+      e.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));`
     : how === 'ctx' ? `const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));`
     : `e.click();`}
     return {scrolled}`);
@@ -254,7 +289,7 @@ async function runStep(p, s, vp) {
     await settle(p);
     return rec;
   }
-  const r = await act(p, s.spec, s.op === 'type' ? (s.enter ? 'enter' : 'type') : s.op === 'ctx' ? 'ctx' : 'click', s.text);
+  const r = await act(p, s.spec, s.op === 'type' ? (s.enter ? 'enter' : 'type') : ['paste','replace','undo','ctx'].includes(s.op) ? s.op : 'click', s.text);
   rec.scrolled = !!r?.scrolled;
   rec.ok = true;
   await settle(p);
@@ -278,7 +313,8 @@ async function arrive(p, j, vp, from, tag, all) {
   const out = { from, steps: [], taps: 0, momentTaps: 0, ok: false };
   try {
     await p.size(vp[0], vp[1]);
-    if (j.prep) await j.prep();
+    if (j.darkTheme) await p.send('Emulation.setEmulatedMedia', { features:[{name:'prefers-color-scheme', value:'dark'}] });
+    if (j.prep) await j.prep(p);
     await open(p, from);
     const steps = all.filter(s => !s.vp || s.vp === vp[0]);
     for (const s of steps) {
@@ -315,6 +351,8 @@ async function arrive(p, j, vp, from, tag, all) {
     out.error = 'exception: ' + e.message;
     out.shot = `${j.id}-${tag}-${vp[0]}-error.png`;
     await p.shot(`${OUT}/${out.shot}`).catch(() => { delete out.shot });
+  } finally {
+    if (j.darkTheme) await p.send('Emulation.setEmulatedMedia', { features:[] });
   }
   return out;
 }
@@ -396,7 +434,10 @@ async function fixture() {
   for (const k of ['zomerregen', 'nachtbus']) await must(S, 'POST', '/api/leerlijsten', { member: +id('Vera'), song: demo.ids[k] });
   await resume('Vera');
   await call(people.Vera, 'PUT', '/api/planner/roles', { roles: ['drums'] });
+  await must(people.Vera, 'PATCH', '/api/me', { instrument: 'bass' });
   await must(people.Vera, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Vera', instruments: ['drums'], region: 'utrecht' });
+  const standIn = await must(people.Vera, 'GET', '/api/me');
+  if (standIn.instrument !== 'bass') throw Error('Stand-in must have bass as band instrument: ' + standIn.instrument);
   await park('Vera');
   await resume('Jules');
   await resume('Noor');
@@ -474,13 +515,16 @@ async function fixture() {
   const cafe = (await must(people.Noor, 'GET', '/api/pleinen')).pleinen.find(p => p.kind === 'cafe');
   const cafePost = await must(people.Noor, 'POST', `/api/pleinen/${cafe.id}/topics`, { title: 'Samen naar een jamsessie?', text: 'Wie gaat er mee deze week?' });
   const cafeUnread = () => { sql(`DELETE FROM account_reads WHERE account_id=${jules} AND conversation_id=${cafePost.id}`) };
+  // A daily visitor has already joined this plein. The general conversation
+  // is in Alle gesprekken as well as under Scene → Pleinen.
+  await resume('Jules');
+  await must(people.Jules, 'POST', `/api/pleinen/${pl.id}/join`, { on: true });
   await must(people.Finn, 'POST', `/api/convs/${pl.conv}/messages`, { text: 'Wie heeft er zaterdag een PA te leen?' }); // something said in the plein (lid-plein)
   // What waits for Noor (the operator's moments): a founder's band request and a member's report.
   sql(`INSERT INTO band_requests(status_hash,name,band_name,region,instruments_json,note,age16_at,created_at,expires_at) VALUES(randomblob(16),'Robin','','utrecht','["basgitaar"]','Ik speel bas en zoek een groep in de buurt.',unixepoch(),unixepoch(),unixepoch()+14*86400)`);
   // The report wakes the server's check, which puts both in Noor's bell (opsnotices.go).
   sql(`INSERT INTO band_requests(status_hash, name, band_name, note, created_at, expires_at) VALUES (randomblob(16), 'Lotte', 'De Nieuwe', 'Ik speel bas en wil een band beginnen.', unixepoch(), unixepoch()+14*86400)`);
   await park('Finn');
-  await resume('Jules');
   await must(people.Jules, 'POST', '/api/reports', { kind: 'member', id: +id('Kees'), category: 'spam', note: 'Reclame in Algemeen' });
   // Marit mediates (the admin's switch in Beheer → Mensen).
   sql(`UPDATE accounts SET mediator_at=unixepoch() WHERE id=${acct('Marit')}`);
@@ -497,15 +541,35 @@ async function fixture() {
   await must(S, 'POST', '/api/pot/entries', { kind: 'inkomst', day: day(-9), description: 'Gage De Binnentuin', holder: +id('Sanne'), event: 0, category: 'gage', amount: 40000, split: 'equal',
     shares: ['Sanne', 'Jules', 'Noor', 'Finn', 'Vera'].map(n => ({ member: +id(n) })) });
   // The link sits on Lantaarn: Zomerregen keeps its reference take as Meespelen's source (K77, lid-repeat-section).
-  // The singer needs the line after another player's staff without
+  // The drummer needs the line after another player's staff without
   // expanding that part. Keep this song separate from the demo takes.
   const afterStaff = await must(S, 'POST', '/api/songs', {body:[
-    'Title: Waterpoort','','[Couplet]','Bas:','G|-----|','D|-----|','A|-3---|','E|-----|','D       G','De boot vaart uit'
+    'Title: Waterpoort','','[Couplet]','Bas:','G|-----|','D|-----|','A|-3---|','E|-----|','| D . G STOP |','De boot vaart uit',
+    'Drums:','HH|x-x-x-x-|','SD|--o---o-|','BD|o---o---|'
   ].join('\n')});
   demo.ids.waterpoort=afterStaff.id;
+  const noLabels=await must(S,'POST','/api/songs',{body:[
+    'Title: Onverdeeld','','[Riff]','G|-----|','D|-----|','A|-3---|','E|-----|','','[Brug]','HH|x-x-x-|','SD|--o---|','BD|o---o-|'].join('\n')});
+  demo.ids.onverdeeld=noLabels.id;
+  const revise=await must(S,'POST','/api/songs',{body:[
+    'Title: Heen en terug','','[Vers]','G','De boot vaart uit','Bas:','G|-----|','D|-----|','A|-3---|','E|-----|'].join('\n')});
+  demo.ids.heenenterug=revise.id;
+  // The same member switches instruments between songs. Keep these out
+  // of the demo set and away from the hidden-part reading fixture.
+  for (const [title,label,instrument] of [['Bastonen','Bas','bas'],['Blazerstraat','Altsax','altsax']]) {
+    const score=await must(S,'POST','/api/songs',{body:[
+      'Title: '+title,'','[Vers]','G','Aan het water','D','In de avond','Am','Langs de kade','',
+      '[Riff]','Bas:','G|-3-----|','D|-------|','A|-------|','E|-------|'].join('\n')});
+    demo.ids[title.toLowerCase()]=score.id;
+    const path='/api/songroles/'+score.id, lineup=await must(S,'GET',path);
+    await must(S,'PUT',path,{key:'',base:lineup.base,part:{label,instrument,cue:'',players:[{id:+id('Jules')}],state:'assigned'}});
+  }
   const rolesPath='/api/songroles/'+afterStaff.id;
   const currentRoles=await must(S,'GET',rolesPath);
-  await must(S,'PUT',rolesPath,{key:'',base:currentRoles.base,part:{label:'Gitaar',instrument:'gitaar',cue:'',players:[{id:+id('Jules')}],state:'assigned'}});
+  // Replace the usual drum lineup for this song. Adding a second drum
+  // part would leave both musicians assigned to the original one.
+  const drums = currentRoles.parts.find(p => p.instrument === 'drums');
+  await must(S,'PUT',rolesPath,{key:drums.key,base:currentRoles.base,part:{label:'Drums',instrument:'drums',cue:'',players:[{id:+id('Jules')}],state:'assigned'}});
   const zr = (await call(S, 'GET', `/api/songs/${demo.ids.lantaarn}`)).j;
   if (zr?.body) await must(S, 'PUT', `/api/songs/${demo.ids.lantaarn}`, { body: zr.body.replace(/^(Duration: .*)$/m, '$1\nLink: https://www.youtube.com/watch?v=AkkoordDemo'), base: zr.rev, kind: 'text', label: '' });
   await call(M, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'Folk', about: '' });
@@ -639,6 +703,9 @@ async function fixture() {
   const whole = (name, dayPart, ev, state, chapters) => +sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, part, event_id, size, received, state, visibility, ext, mime, kind, duration, chapters_json)
     VALUES (${ws}, ${id('Jules')}, '${name}', ${dayPart}, ${ev || 'NULL'}, 1000, 1000, '${state}', 'private', 'mp3', 'audio/mpeg', 'session', 5400, '${chapters}') RETURNING id`) || 0;
   const wholeNew = whole('Repetitie van Jules', `(SELECT day FROM events WHERE id=${demo.last}), (SELECT part FROM events WHERE id=${demo.last})`, demo.last, 'draft', '[]');
+  // A past timing attempt remains visible on reopening this private recording.
+  sql(`INSERT INTO jobs(workspace_id,recording_id,kind,chapter,spec_json,state,created_at,updated_at)
+    VALUES (${ws},${wholeNew},'align','a','{}','done',1,1)`);
   const wholeOld = whole('Repetitie oktober', `'${day(-62)}', 'avond'`, 0, 'published', '[{"id":"a","title":"","song":' + demo.ids.zomerregen + ',"start":60,"end":300},{"id":"b","title":"Jam in E","start":400,"end":700}]');
   const jam = +sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, part, size, received, state, visibility, ext, mime, kind, duration, chapters_json, source_id, source_chapter, source_rev)
     VALUES (${ws}, ${id('Jules')}, 'Jam in E', '${day(-62)}', 'avond', 1000, 1000, 'published', 'band', 'mp3', 'audio/mpeg', 'session', 300, '[{"id":"b","title":"Jam in E","start":0,"end":300}]', ${wholeOld}, 'b', 1) RETURNING id`) || 0;
@@ -654,7 +721,7 @@ async function fixture() {
   const joris = ((await call(people.Joris, 'GET', '/api/recordings')).j ?? []).map(r => r.id);
   check(!!take && joris.includes(take), 'fixture: a take of Zomerregen is shared with the aanhang', { take, joris });
   // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
-  const sheetShown = async () => { await people.Jules.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
+  const sheetShown = async p => { await p.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
   // Podium remembers Bladeren per device (J40a): a journey that chooses it starts from off.
   const stageFresh = async () => { await people.Jules.ev(`localStorage.removeItem('akkoord.stage.auto')`) };
   // The day of a gig (UX §4af): the jam at De Muziekkamer, with the set, starts within the hour, so

@@ -6,6 +6,7 @@
 // still opens. Also the library's Sessies header (16 Dec):
 // the recording's facts and Bekijken + Bewerken on the header, no sub-lines.
 // usage: node test/e2e/nightpage.mjs <baseURL> <invite (new band)> <invite2 (same band, direct)>
+import { sources } from './song-actions.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2] = process.argv.slice(2);
 const DAY = '2026-12-05';
@@ -244,7 +245,7 @@ try {
   // ----- the song's Opnames panel: a take there opens on its night page -----
   await B.go('/liedjes/' + s2.id);
   await B.until(`return document.getElementById('sRecBtn') && !document.getElementById('sRecBtn').hidden`);
-  await B.click('#sRecBtn');
+  await sources(B);
   await B.until(`return document.querySelector('a[href^="/opnames/${aTake.id}"]')`);
   await B.ev(`document.querySelector('a[href^="/opnames/${aTake.id}"]').click()`);
   check(await B.until(`return ${path}==='/opnames/${aTake.id}'&&document.querySelector('#rnHead .rl-night[data-key="${NIGHT}"]')&&document.querySelector('#rnTakes .rl-t.cur[data-id="${aTake.id}"]')`), 'the song\'s Opnames: a take opens on its night page, highlighted');

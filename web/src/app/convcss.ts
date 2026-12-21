@@ -205,6 +205,10 @@ button.cvctitle{color:inherit;font-size:15px}
 .plkind{margin:10px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
  .pltopics .row{flex-wrap:wrap;gap:8px;margin-bottom:8px}
 .pltopics h3,.plgeneral,.pltitle{margin:0;overflow-wrap:anywhere}
+/* The question in a forum topic can be quoted directly. Keep its existing
+   toolbar below the text, clear of the author's name and the next reply. */
+.pltitle ~ #tConv .cvm:nth-child(1 of .cvm)>.cvbar:has([data-a=reply]){position:static;display:flex;flex-wrap:wrap;align-items:center;grid-column:2;justify-self:start;max-width:100%;margin-top:4px;padding:0;background:none;border:0;box-shadow:none}
+.pltitle ~ #tConv .cvm:nth-child(1 of .cvm)>.cvbar [data-a=reply]{display:inline-flex;min-width:44px;min-height:44px;color:var(--sup)}
 .pltopics h3{margin-right:auto}.pltopics input{flex:1;min-width:120px}
 .pltopics .tkcards a{display:block;flex:1;overflow-wrap:anywhere;color:inherit;text-decoration:none}
 .pltopics .tkcards a:hover b{text-decoration:underline}
