@@ -149,10 +149,9 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 		}
 		calls = append(calls, sceneStep{title, status + " · loopt tot " + until, path, "Bekijken", 0})
 	}
-	// People without a band can answer as themselves.
-	if full || home || m.Tier == store.TierAanhang {
-		player := full || home && card.On
-		agenda, err := s.st.SceneAgenda(ctx, m.Account, now.AddDate(0, 0, -14).Format(time.DateOnly), player)
+	// A home account has the board but no band profile to RSVP with.
+	if full || m.Tier == store.TierAanhang {
+		agenda, err := s.st.SceneAgenda(ctx, m.Account, now.AddDate(0, 0, -14).Format(time.DateOnly), full)
 		if err != nil {
 			serverErr(w, err)
 			return
@@ -179,9 +178,6 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 			if e.Start != "" {
 				hint = append(hint, e.Start)
 			}
-			if e.Venue != "" {
-				hint = append(hint, e.Venue, e.City)
-			}
 			if e.Region != "" {
 				hint = append(hint, regionName(e.Region))
 			}
@@ -190,7 +186,7 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 				priority = 2
 			}
 			action := "Ik kom"
-			if e.Kind == "jam" && player {
+			if e.Kind == "jam" && full {
 				action = "Ik speel mee"
 				if e.Match != "" {
 					priority = 1
