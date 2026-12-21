@@ -76,6 +76,7 @@ func gateMux(patterns ...[]string) *http.ServeMux {
 // personalRoutes: the person's own account, settings and devices, and the
 // band's name and logo (the waiting screen).
 var personalRoutes = []string{
+	"DELETE /api/me/live-blocks/{id}",
 	"GET /api/me", "PATCH /api/me", "GET /api/me/settings", "PUT /api/me/settings", "GET /api/me/agenda",
 	// The start page (start.go): every row comes from a sub-request through these same gates.
 	"GET /api/me/start",
@@ -117,6 +118,8 @@ var personalRoutes = []string{
 // Each handler acts for the person: nothing of the open band is reachable
 // through them for TierHome (no band posts, no Interesse, no spaces).
 var homeRoutes = []string{
+	"GET /api/live/streams/{id}/chat", "POST /api/live/streams/{id}/chat",
+	"GET /api/releases/{id}/chat", "POST /api/releases/{id}/chat",
 	"GET /api/live/options", "PUT /api/live/events/{id}", "POST /api/live/streams",
 	"GET /api/live/streams", "GET /api/live/streams/{id}", "POST /api/live/streams/{id}/start",
 	"POST /api/live/streams/{id}/ingest", "POST /api/live/streams/{id}/moments", "POST /api/live/streams/{id}/key", "POST /api/live/streams/{id}/stop", "POST /api/live/streams/{id}/play",
@@ -199,6 +202,8 @@ var homeRoutes = []string{
 // aanhangRoutes: what aanhang may call besides personalRoutes. Every one of
 // them filters its answer by tier; none returns song text.
 var aanhangRoutes = []string{
+	"GET /api/live/streams/{id}/chat", "POST /api/live/streams/{id}/chat",
+	"GET /api/releases/{id}/chat", "POST /api/releases/{id}/chat",
 	"GET /api/crew", "POST /api/crew", "POST /api/crew/preview",
 	"GET /api/crew/{id}/plot", "GET /api/crew/{id}/media/{asset}",
 	"GET /api/members", "GET /api/members/{id}/avatar", "GET /api/bands/resolve",

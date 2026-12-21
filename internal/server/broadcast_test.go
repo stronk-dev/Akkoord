@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/base64"
 	"encoding/json"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 const streams = "/api/live/streams"
 
 type broadcastFixture struct {
+	ts                           *httptest.Server
 	t                            *testing.T
 	st                           *store.Store
 	s                            *server
@@ -27,6 +29,7 @@ func broadcastSetup(t *testing.T) *broadcastFixture {
 	ctx := t.Context()
 	f := &broadcastFixture{t: t, fake: fwfake.New()}
 	ts, st := setupWith(t, func(s *server) { s.fw.transport = f.fake; f.s = s })
+	f.ts = ts
 	f.st = st
 	f.ws, _ = st.CreateWorkspace(ctx, "De Poolster")
 	f.other, _ = st.CreateWorkspace(ctx, "Kometen")
