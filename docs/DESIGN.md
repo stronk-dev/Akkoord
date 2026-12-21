@@ -2389,6 +2389,17 @@ day part in the planner, and a lid adjusts that.
 
 ### 10.6b What the band needs from a room (built Dec 2026)
 
+A fixture-only extension to the date page compares two synthetic rooms against
+headcount and equipment. An empty `venue_pilot` table gates the exercise.
+Only a lid of the fixture workspace can record a pending phone enquiry or
+confirm terms on its existing rehearsal. Nothing is sent to a provider.
+The event and choice revisions guard replacement. Overlap is checked per
+workspace, room and local day with half-open intervals. Only the reviewed
+place and start reach the calendar. No payment is implied. The cost form
+can attach one advance or one pot entry in the ledger write transaction.
+Releasing a room preserves expenses and any newer manual location.
+
+
 For rehearsals only. The list for an evening is derived on every read by
 `store.DeriveNeeds` (`internal/store/needs.go`, pure, table-tested) and never
 stored. Three sources feed it, each kept in one place:

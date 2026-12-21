@@ -1,5 +1,6 @@
 // Shared rehearsal rooms (DESIGN 10.6). Rent and membership are managed
 // in the Pot. Members and stand-ins book the date from the rehearsal.
+import { showVenue } from './venue.ts';
 import { t as msg } from './i18n.ts';
 import { esc, api, toast, arm, copy, may } from './core.ts';
 import { icon } from './icons.ts';
@@ -102,7 +103,7 @@ function bind(el: HTMLElement) {
   });
 }
 
-interface Rehearsal { day:string; part:string; start?:string; place?:string }
+interface Rehearsal { id?:number; rev?:number; day:string; part:string; start?:string; place?:string }
 const roomsOn = (day:string) => api<Room[]>('GET', '/api/rooms?day='+day, undefined, true);
 const matches = (e:Rehearsal,b:Booking) => b.mine && (e.start ? b.start<=e.start && e.start<b.until : (b.start<'18:00')===(e.part==='middag'));
 
@@ -160,7 +161,8 @@ export async function rehearsalRooms(el:HTMLElement,e:Rehearsal) {
     <p><b>${msg('tabsheet.where')}</b> · ${where || esc(e.place) || msg('daypanel.undecided')}</p>
     ${where && e.place && !r.j.some(x=>x.name===e.place)?`<p class="small">Plaats in de agenda · ${esc(e.place)}</p>`:''}
     ${!r.ok?'<p role="status">Boekingen laden lukte niet.</p>':r.j.length?`<ul class="potrooms">${r.j.map(x=>dayRoom(x,e)).join('')}</ul>`:''}
-    <a class="small" href="/scene/prikbord?soort=ruimte&weergave=kaart">${msg('daypanel.map')}</a>`;
+    <a class="small" href="/scene/prikbord?soort=ruimte&weergave=kaart">${msg('daypanel.map')}</a><div data-venue hidden></div>`;
+  if (e.id && e.rev && may('beheer')) void showVenue(el.querySelector<HTMLElement>('[data-venue]')!,{...e,id:e.id,rev:e.rev});
   const gear = fillRoomGear(el);
   if (location.hash==='#oefenruimte' && !el.dataset.opened) {el.dataset.opened='1';el.scrollIntoView({block:'start'})}
   if (el.dataset.bound) return gear;
