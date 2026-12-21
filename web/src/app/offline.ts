@@ -328,7 +328,7 @@ export function clearOffline(slug?: string, keepBandChoice = false) {
   } catch { /* unavailable */ }
   clearTimeout(liveT);
   if (!slug && !keepBandChoice) removeStored('akkoord.band');
-  navigator.serviceWorker?.controller?.postMessage(slug ? { clear: slug } : 'clear');
+  navigator.serviceWorker?.controller?.postMessage(slug ? { clear: slug } : keepBandChoice ? 'clear-reader' : 'clear');
   reset();
 }
 

@@ -49,8 +49,9 @@ type Recording struct {
 	Helpers    []int64 `json:"helpers"`             // members invited into a private round ("meekijken")
 	Unread     bool    `json:"unread,omitempty"`    // shared with the viewer and not opened yet (lists only)
 	// Server derivations (ffmpeg, optional).
-	Probed   bool            `json:"probed,omitempty"`    // the duration was measured by the server
-	Meta     json.RawMessage `json:"meta,omitempty"`      // ffprobe: format, codec, rate, channels, bitrate
+	Probed   bool            `json:"probed,omitempty"` // the duration was measured by the server
+	Meta     json.RawMessage `json:"meta,omitempty"`   // ffprobe: format, codec, rate, channels, bitrate
+	RLow     bool            `json:"rlow,omitempty"`
 	Proxy    string          `json:"proxy,omitempty"`     // extension of the listening proxy, "" = none
 	PeakRate int             `json:"peak_rate,omitempty"` // sample rate of the multi-resolution peaks, 0 = none
 	// Levels (migration 0019), part of the edit document.
@@ -279,7 +280,7 @@ const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id,
 	coalesce(r.uploaded_by, 0), coalesce(m.display_name, ''), r.ext, r.mime, r.size, r.received, r.state,
 	r.duration, r.chapters_json, r.skips_json, r.rev, coalesce(r.parent_id, 0), r.cuts_json, r.created_at, r.updated_at,
 	r.visibility, coalesce(r.shared_at, 0), coalesce((SELECT group_concat(h.member_id) FROM recording_helpers h WHERE h.recording_id = r.id), ''),
-	r.probed, r.meta_json, r.proxy_ext, r.peak_rate, r.gain, r.norm, r.peak_ref, coalesce(r.source_id, 0), r.source_chapter, r.local_token, r.source_rev, r.source_spec, r.kept,
+	r.probed, r.meta_json, r.proxy_ext, r.rlow, r.peak_rate, r.gain, r.norm, r.peak_ref, coalesce(r.source_id, 0), r.source_chapter, r.local_token, r.source_rev, r.source_spec, r.kept,
 	coalesce(r.batch_id, 0), EXISTS (SELECT 1 FROM recording_takes f WHERE f.recording_id = r.id), EXISTS (SELECT 1 FROM song_refs x WHERE x.recording_id = r.id),
 	CASE WHEN r.source_rev > 0 THEN coalesce((SELECT s.title FROM songs s WHERE s.workspace_id = r.workspace_id AND s.deleted_at IS NULL
 		AND s.id = json_extract(r.chapters_json, '$[0].song')), '') ELSE '' END, r.for_aanhang,
@@ -303,7 +304,7 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 	err := row.Scan(append([]any{&r.ID, &r.Name, &r.Day, &r.Part, &r.Event, &r.EventKind, &r.Setlist, &r.OwnSetlist, &r.SetName,
 		&r.Uploader, &r.UploadedBy, &r.Ext, &r.Mime, &r.Size, &r.Received, &r.State,
 		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt,
-		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.PeakRate, &r.Gain, &r.Norm, &peakRef, &r.Source, &r.SourceChapter, &r.LocalToken, &r.SourceRev, &r.SourceSpec, &r.Kept,
+		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.RLow, &r.PeakRate, &r.Gain, &r.Norm, &peakRef, &r.Source, &r.SourceChapter, &r.LocalToken, &r.SourceRev, &r.SourceSpec, &r.Kept,
 		&r.Batch, &r.Faved, &r.Reference, &r.SongTitle, &r.ForAanhang,
 		&r.Kind, &r.SongID, &r.StemGroup, &r.StemLabel, &r.OwnWork, &looseTitle, &r.InputChannels, &r.ContinuationOf, &r.Sample, &r.Version, &r.VersionName, &r.Origin, &r.Master}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {

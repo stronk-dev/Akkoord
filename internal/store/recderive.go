@@ -65,18 +65,32 @@ func (s *Store) SetProxy(ctx context.Context, id int64, ext string, install func
 	})
 }
 
+// SetLowCopy installs a 48 kb/s copy only if its source was not recut.
+func (s *Store) SetLowCopy(ctx context.Context, rec Recording, install func() error) error {
+	return CommitJobOutput(ctx, s.DB, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE recordings SET rlow=1 WHERE id=? AND local_token=?`, rec.ID, rec.LocalToken)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return ErrStale
+		}
+		return install()
+	})
+}
+
 // Underived is a complete recording that misses one of the server derivations.
 type Underived struct {
 	ID, Workspace int64
 	Probed, Peaks bool
-	Proxy         bool
+	Proxy, RLow   bool
 }
 
 // UnderivedRecordings lists complete recordings (not condensed versions)
 // that still miss a probe, peaks or a proxy.
 func (s *Store) UnderivedRecordings(ctx context.Context) ([]Underived, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, workspace_id, probed, peak_rate > 0, proxy_ext != '' FROM recordings
-		WHERE workspace_id IS NOT NULL AND state != 'uploading' AND parent_id IS NULL AND (probed = 0 OR peak_rate = 0 OR proxy_ext = '') ORDER BY id`)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, workspace_id, probed, peak_rate > 0, proxy_ext != '', rlow FROM recordings
+		WHERE workspace_id IS NOT NULL AND state != 'uploading' AND parent_id IS NULL AND (probed = 0 OR peak_rate = 0 OR proxy_ext = '' OR rlow = 0) ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +98,7 @@ func (s *Store) UnderivedRecordings(ctx context.Context) ([]Underived, error) {
 	var out []Underived
 	for rows.Next() {
 		var u Underived
-		if err := rows.Scan(&u.ID, &u.Workspace, &u.Probed, &u.Peaks, &u.Proxy); err != nil {
+		if err := rows.Scan(&u.ID, &u.Workspace, &u.Probed, &u.Peaks, &u.Proxy, &u.RLow); err != nil {
 			return nil, err
 		}
 		out = append(out, u)

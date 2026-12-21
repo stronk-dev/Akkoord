@@ -19,7 +19,7 @@ import (
 // Probe (reads the upload's header) and location removal (mclean) stay on
 // the app and are never offered.
 var (
-	AudioKinds = []string{"peaks", "proxy", "short", "chapter", "publish", "align", "align-vocal"}
+	AudioKinds = []string{"peaks", "proxy", "rlow", "short", "chapter", "publish", "align", "align-vocal"}
 	VideoKinds = []string{"mprep", "mstream"}
 )
 

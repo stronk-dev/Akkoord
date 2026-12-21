@@ -33,6 +33,7 @@ import (
 //	POST /api/recordings/{id}/render                 {kind: "short" | "chapter", chapter?} -> 202 job
 //	GET  /api/recordings/{id}/render/{chapter}       the rendered chapter (Opus in WebM, attachment)
 //	GET  /api/recordings/{id}/audio?v=proxy          the listening proxy
+//	GET  /api/recordings/{id}/audio?v=rlow           low-data copy if available
 
 const (
 	jobKeep        = 10 * time.Minute // display window for transient steps
@@ -45,7 +46,7 @@ const (
 type jobView struct {
 	ID        int64   `json:"id"`
 	Recording int64   `json:"recording"`
-	Kind      string  `json:"kind"` // probe | peaks | proxy | short | chapter | publish
+	Kind      string  `json:"kind"` // probe | peaks | proxy | rlow | short | chapter | publish
 	Chapter   string  `json:"chapter,omitempty"`
 	State     string  `json:"state"` // queued | running | done | failed
 	Progress  float64 `json:"progress"`
@@ -205,6 +206,9 @@ func (s *server) deriveMissing(u store.Underived) {
 	if !u.Proxy && s.derives("proxy") {
 		s.jobs.derive(store.JobSpec{Workspace: u.Workspace, Recording: u.ID, Kind: "proxy"})
 	}
+	if !u.RLow && s.derives("rlow") {
+		s.jobs.derive(store.JobSpec{Workspace: u.Workspace, Recording: u.ID, Kind: "rlow"})
+	}
 }
 
 func (s *server) derivedPath(id int64, suffix string) string {
@@ -317,16 +321,19 @@ func (s *server) runJob(ctx context.Context, q *job) (err error) {
 			}
 			return nil
 		})
-	case "proxy":
+	case "proxy", "rlow":
 		if err := s.roomFor(need); err != nil {
 			return err
 		}
 		var meta probeMeta
 		json.Unmarshal(rec.Meta, &meta)
-		out := s.derivedPath(rec.ID, "proxy.webm")
+		out := s.derivedPath(rec.ID, q.Kind+".webm")
 		defer os.Remove(q.temp(out))
-		if err := s.ff.proxy(ctx, file, q.temp(out), meta.Channels, func(sec float64) { s.progress(q, sec/max(rec.Duration, 1)) }); err != nil {
+		if err := s.ff.mp().ListeningCopy(ctx, file, q.temp(out), meta.Channels, q.Kind == "rlow", func(sec float64) { s.progress(q, sec/max(rec.Duration, 1)) }); err != nil {
 			return err
+		}
+		if q.Kind == "rlow" {
+			return s.st.SetLowCopy(ctx, rec, func() error { return os.Rename(q.temp(out), out) })
 		}
 		return s.st.SetProxy(ctx, rec.ID, "webm", func() error { return os.Rename(q.temp(out), out) })
 	case "short", "chapter":

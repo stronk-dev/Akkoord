@@ -12,6 +12,7 @@
 // the members is ever on a release. Plays are counted per release per week
 // for the band's lids only, never who (numbers.go).
 
+import { releaseURL, forgetTravel } from './travel.ts';
 import { $, api, esc, toast, arm, bp, may } from './core.ts';
 import { answerCredit, bindChannel, readDetails, releaseInfo, shareRelease, suggestions, type Credit, type ExternalLink } from './releaseinfo.ts';
 import { icon } from './icons.ts';
@@ -53,6 +54,7 @@ export async function saveRelease(x: Release) {
   const r = await api<{ saved: boolean }>('PUT', `/api/releases/${x.id}/save`, { on: !x.saved });
   if (!r.ok) return false;
   x.saved = r.j.saved;
+  if (!x.saved) await forgetTravel(x.id);
   toast(x.saved ? 'Bewaard in Jouw lijst in Luisteren.' : 'Uit Jouw lijst gehaald.');
   return true;
 }
@@ -314,7 +316,7 @@ export async function showRelease(main: HTMLElement, band: number, id: number, c
       <div class="relmeta">
         <h2 id="relTitle">${esc(x.title)}</h2>
         <p class="small"><a href="${backTo}">${esc(x.band_name)}</a> · ${esc(planned(x) || longDay(x.day))}${x.kind ? ' · ' + releaseKinds[x.kind] : ''} · ${icon('eye')} ${esc(AUD[x.audience])}${x.updated ? ' · <span class="rbadge" id="relUpdated" data-tip="De band heeft de take sindsdien opnieuw geknipt">Bijgewerkt</span>' : ''}</p>
-        ${x.audio ? previewHtml(bp(x.audio), x.title, x.band_name, x.duration ?? 0, true) : ''}
+        ${x.audio ? previewHtml(releaseURL(x.audio), x.title, x.band_name, x.duration ?? 0, true) : ''}
         ${releaseWave(x)}
         ${releaseInfo(x)}
         ${x.public_url ? `<p class="small" id="relPublic">${icon('globe')} Openbaar: <a href="${esc(x.public_url)}" target="_blank" rel="noopener">${esc(location.origin + x.public_url)}</a></p>` : ''}

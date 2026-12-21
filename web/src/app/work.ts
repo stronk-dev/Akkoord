@@ -13,6 +13,7 @@ export function stepOf(kind: string, media?: 'photo' | 'video' | ''): { name: st
   switch (kind) {
     case 'probe': return { name: 'Gegevens lezen', tip: 'Lengte, formaat en kanalen van het geüploade bestand meten' };
     case 'peaks': return { name: 'Golfvorm', tip: 'Het plaatje van het geluid, om in te zoomen en precies te knippen' };
+    case 'rlow': return { name:'Zuinige luisterkopie', tip:'Een kleinere versie voor onderweg (Opus, 48 kbit/s).' };
     case 'proxy': return { name: 'Luisterkopie', tip: 'Een lichtere versie om snel te luisteren, ook onderweg. Het origineel blijft bewaard.' };
     case 'short': return { name: 'Ingekorte versie', tip: 'De opname zonder de stukken die je overslaat, voor de band' };
     case 'chapter': return { name: 'Hoofdstuk-download', tip: 'Eén nummer als los bestand om te downloaden' };
@@ -91,4 +92,4 @@ export function partsStep(s?: { state: 'deferred' | 'queued' | 'running' | 'fail
 }
 
 /** Steps a recording's uploader and helpers may start again here. */
-export const RETRY_KINDS = ['probe', 'peaks', 'proxy', 'short'];
+export const RETRY_KINDS = ['probe', 'peaks', 'proxy', 'rlow', 'short'];
