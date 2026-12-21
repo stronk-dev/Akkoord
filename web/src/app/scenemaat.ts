@@ -1,0 +1,39 @@
+import { accent, esc, head, INK, restQ, ring, STATUS_COLOUR, stem } from './staff.ts';
+
+export interface Evening {
+  title: string; path: string; hint: string; day?: string;
+  kind?: 'jam' | 'optreden' | 'podium'; spot?: boolean; going?: boolean; host?: boolean; place?: string;
+}
+
+/** Two rolling seven-day measures on the server's date, even across a
+ * daylight saving change. Calls in the same response are not events. */
+export function sceneBars(rows: Evening[], today: string) {
+  const start = Date.parse(today);
+  const priority = (e: Evening) => e.going ? 0 : e.spot ? 1 : 2;
+  return Array.from({ length: 14 }, (_, i) => {
+    const date = new Date(start + i * 86400000);
+    const day = date.toISOString().slice(0, 10);
+    const items = rows.filter(r => r.day === day && r.kind).sort((a,b) => priority(a) - priority(b));
+    return { day, date, events: items.slice(0, 3), more: Math.max(0, items.length - 3) };
+  });
+}
+
+function eventLink(e: Evening) {
+  const ink = e.host ? INK : STATUS_COLOUR.oefenen;
+  const note = head(20, 29, { open: e.kind === 'podium', fill: ink }) + stem(26, 29, 17, ink);
+  const mark = e.going ? ring(22, 23, 18, 'var(--accent-text)') : e.spot ? ring(22, 23, 18, 'var(--ok)') : '';
+  const label = [e.title, e.hint, e.going ? 'Je gaat' : e.spot ? 'Plek voor jou' : ''].filter(Boolean).join(' · ');
+  return `<a href="${esc(e.path)}" aria-label="${esc(label)}" data-tip="${esc(label)}"${e.spot ? ' data-spot' : ''}${e.going ? ' data-going' : ''}>
+    <small>${esc(e.place || '')}</small><svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">${note}${mark}${e.kind === 'optreden' ? accent(19, 12, ink) : ''}</svg></a>`;
+}
+
+export function sceneMusic(rows: Evening[], today: string) {
+  const bars = sceneBars(rows, today);
+  const measure = (from: number, name: string) => `<div class="scene-measure"><b>${name}</b>
+    <div>${bars.slice(from, from+7).map(d => `<div>
+      <time datetime="${d.day}">${d.date.toLocaleDateString('nl-NL', {weekday:'short', timeZone:'UTC'})} ${d.date.getUTCDate()}</time>
+      ${d.events.map(eventLink).join('') || `<svg width="44" height="44" viewBox="0 0 44 44" aria-label="Geen avond" role="img">${restQ(22,22)}</svg>`}
+      ${d.more ? `<a href="/scene/spelen" aria-label="Nog ${d.more} avonden in Spelen">+${d.more}</a>` : ''}</div>`).join('')}</div></div>`;
+  return `<div class="scene-score"><div>${measure(0,'Deze week')}${measure(7,'Volgende week')}</div>
+    <p class="small">${rows.some(r=>r.spot) ? '<b class="spot">○ Plek voor jou</b> · ' : ''}${rows.some(r=>r.going) ? '<b class="going">○ Je gaat</b> · ' : ''}Noot voor een jam · accent voor een optreden · open noot voor een open repetitie</p></div>`;
+}

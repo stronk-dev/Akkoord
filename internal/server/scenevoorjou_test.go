@@ -22,7 +22,10 @@ func TestSceneForYou(t *testing.T) {
 	var post store.Post
 	want(t, a.do("POST", "/api/prikbord", gezocht("basgitaar"), &post), 201)
 	const path = "/api/scene/voorjou"
-	var result struct{ Week, Calls []sceneStep }
+	var result struct {
+		Week, Calls []sceneStep
+		Extra       []sceneWeekStep `json:"more_evenings"`
+	}
 	want(t, a.do("GET", path, nil, &result), 200)
 	if len(result.Calls) != 1 || len(result.Week) != 0 {
 		t.Fatal(result)
@@ -41,10 +44,55 @@ func TestSceneForYou(t *testing.T) {
 		t.Fatal(result.Week)
 	}
 	want(t, b.do("GET", path+"?overal=1", nil, &result), 200)
-	if len(result.Week) != 5 || !strings.Contains(result.Week[0].Title, "repetitie") {
+	if len(result.Week) != 5 || len(result.Extra) != 2 || !strings.Contains(result.Week[0].Title, "repetitie") {
 		t.Fatal(result.Week)
 	}
 	if _, body := raw(t, b, path+"?overal=1"); strings.Contains(body, "Geheim adres") || strings.Contains(body, "Privéplek") {
 		t.Fatal(body)
+	}
+}
+
+func TestSceneEveningWeeks(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Bogen")
+	other, _ := st.CreateWorkspace(ctx, "De Brug")
+	host, player := joined(t, ts, st, ws, "Mira"), joined(t, ts, st, other, "Rik")
+	st.DB.Exec("UPDATE accounts SET probation_off=unixepoch()")
+	aged(t, st, ws)
+	cardOn(t, player, "Rik")
+	now := time.Now()
+	for _, d := range []int{6, 7, 8, 9, 13, 14} {
+		var ev store.Event
+		want(t, host.do("POST", "/api/planner/events", map[string]string{"day": now.AddDate(0, 0, d).Format(time.DateOnly), "part": "avond", "kind": "optreden", "state": "bevestigd"}, &ev), 201)
+		visibility, region := "hub", "utrecht"
+		if d == 8 {
+			visibility = "aanhang"
+		}
+		if d == 9 {
+			region = "amsterdam"
+		}
+		want(t, host.do("PUT", "/api/scene/events/"+itoa(ev.ID), map[string]any{"visibility": visibility, "region": region, "kind": "jam", "instruments": map[string]int{"bas": 2}, "address": "Privéstraat 5"}, nil), 200)
+		if d == 13 {
+			want(t, player.do("PUT", "/api/scene/events/"+itoa(ev.ID)+"/rsvp", map[string]any{"category": "meespelen", "instrument": "bas", "rules": true}, nil), 200)
+		}
+	}
+	var result struct {
+		Week []sceneWeekStep
+		Next []sceneWeekStep `json:"next_week"`
+	}
+	want(t, player.do("GET", "/api/scene/voorjou", nil, &result), 200)
+	if len(result.Week) != 1 || len(result.Next) != 2 {
+		t.Fatalf("unexpected evenings: %+v", result)
+	}
+	for i, r := range append(result.Week, result.Next...) {
+		day := now.AddDate(0, 0, []int{6, 7, 13}[i]).Format(time.DateOnly)
+		if r.Day != day || r.Kind != "jam" || r.Going != (i == 2) || r.Spot != (i != 2) || strings.Contains(r.Hint, "Privéstraat") {
+			t.Errorf("day %s: %+v", day, r)
+		}
+	}
+	want(t, player.do("GET", "/api/scene/voorjou?overal=1", nil, &result), 200)
+	if len(result.Next) != 3 {
+		t.Fatalf("widening the region must preserve audience limits: %+v", result.Next)
 	}
 }

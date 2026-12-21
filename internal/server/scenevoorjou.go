@@ -21,6 +21,18 @@ type sceneStep struct {
 	priority int
 }
 
+// The two week preview contains no street address or attendee identifiers.
+// Notices in the first week stay ordinary steps and have no day.
+type sceneWeekStep struct {
+	sceneStep
+	Day   string `json:"day,omitempty"`
+	Kind  string `json:"kind,omitempty"`
+	Spot  bool   `json:"spot,omitempty"`
+	Going bool   `json:"going,omitempty"`
+	Host  bool   `json:"host,omitempty"`
+	Place string `json:"place,omitempty"`
+}
+
 // Only the signed-in person sees their progress. An unfinished welcome
 // can be resumed after probation; none of these flags grant permission.
 func (s *server) firstSceneSteps(r *http.Request, m store.Member, card store.MusicianCard, mine []store.Post) any {
@@ -65,7 +77,8 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 	local := func(id string) bool {
 		return r.URL.Query().Get("overal") == "1" || region == "" || regionKey(id) == region
 	}
-	waiting, calls, week := []sceneStep{}, []sceneStep{}, []sceneStep{}
+	waiting, calls := []sceneStep{}, []sceneStep{}
+	week, nextWeek := []sceneWeekStep{}, []sceneWeekStep{}
 	var tip *store.MomentCard
 	var questions []store.InvalQuestion
 	if full || home {
@@ -171,7 +184,7 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 				}
 				continue
 			}
-			if e.Day >= now.AddDate(0, 0, 7).Format(time.DateOnly) || e.State != "bevestigd" || !local(e.Region) || e.Kind == "gig" && !e.Followed {
+			if e.Day >= now.AddDate(0, 0, 14).Format(time.DateOnly) || e.State != "bevestigd" || !local(e.Region) || e.Kind == "gig" && !e.Followed {
 				continue
 			}
 			label := map[string]string{"gig": "Optreden", "jam": "Jam", "open": "Open repetitie"}[e.Kind]
@@ -214,7 +227,16 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 				}
 				hint = append(hint, line)
 			}
-			week = append(week, sceneStep{label + " · " + e.BandName, strings.Join(hint, " · "), link, action, priority})
+			row := sceneWeekStep{
+				sceneStep: sceneStep{label + " · " + e.BandName, strings.Join(hint, " · "), link, action, priority},
+				Day:       e.Day, Kind: map[string]string{"gig": "optreden", "jam": "jam", "open": "podium"}[e.Kind],
+				Spot: player && e.Kind == "jam" && e.Match != "", Going: e.Mine == "going", Host: e.Host, Place: e.City,
+			}
+			if e.Day < now.AddDate(0, 0, 7).Format(time.DateOnly) {
+				week = append(week, row)
+			} else {
+				nextWeek = append(nextWeek, row)
+			}
 		}
 	}
 	board, err := s.st.Board(ctx, m, store.PostFilter{})
@@ -233,9 +255,18 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 		} else if p.Kind != "teleen" && p.Kind != "ruimte" {
 			continue
 		}
-		week = append(week, sceneStep{scenePostLabel(p), regionName(p.Region), fmt.Sprintf("/scene/prikbord/%d", p.ID), "Bekijken", 3})
+		week = append(week, sceneWeekStep{sceneStep: sceneStep{scenePostLabel(p), regionName(p.Region), fmt.Sprintf("/scene/prikbord/%d", p.ID), "Bekijken", 3}})
 	}
 	sort.SliceStable(week, func(i, j int) bool { return week[i].priority < week[j].priority })
+	// Keep the five recommendations above the fold without turning a
+	// sixth evening into a rest in the score.
+	limit := min(len(week), 5)
+	extra := []sceneWeekStep{}
+	for _, e := range week[limit:] {
+		if e.Day != "" {
+			extra = append(extra, e)
+		}
+	}
 	var welcome any
 	if (home || full) && r.URL.Query().Get("welkom") != "0" {
 		welcome = s.firstSceneSteps(r, m, card, mine)
@@ -245,7 +276,7 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"music": music.Items, "welcome": welcome, "waiting": waiting, "questions": questions, "calls": calls, "tip": tip, "week": week[:min(len(week), 5)], "region": regionName(region)})
+	writeJSON(w, 200, map[string]any{"music": music.Items, "welcome": welcome, "waiting": waiting, "questions": questions, "calls": calls, "tip": tip, "today": now.Format(time.DateOnly), "week": week[:limit], "more_evenings": extra, "next_week": nextWeek, "region": regionName(region)})
 }
 
 func scenePostLabel(p store.Post) string {

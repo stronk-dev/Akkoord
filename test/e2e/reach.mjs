@@ -583,7 +583,7 @@ async function fixture() {
   await call(M, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'Folk', about: '' });
   const supportCall = await must(M, 'POST', '/api/prikbord', { kind:'support', as:'band', region:'utrecht', title:'Een avond delen', text:'Wie opent met een korte set?' });
   // Another band's recurring jam. Keep the demo band's own jam single so its host can still set up a series.
-  const regularJam = await must(M, 'POST', '/api/planner/events', { day: day(15), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:00' });
+  const regularJam = await must(M, 'POST', '/api/planner/events', { day: day(11), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:00' });
   await must(M, 'PUT', `/api/scene/events/${regularJam.id}`, { level: 'beginners', visibility: 'hub', kind: 'jam', region: 'utrecht', instruments: {gitaar: 3, bas: 2, drums: 2, zang: 3}, rev: regularJam.rev, scene_rev: 0, monthly_count: 2 });
   // Same jam, different visibility for the host and a fan.
   await must(M, 'PUT', `/api/scene/events/${demo.jam}/rsvp`, { category: 'meespelen', instrument: 'gitaar', show_name: true, rules: true });

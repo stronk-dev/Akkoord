@@ -86,6 +86,10 @@ try {
   check((await call(S, 'PUT', '/api/planner/roles', { roles: ['gitaar'], usual: ['gitaar'] })).status === 200, 'Sanne plays guitar');
   await S.go(`/b/${K}/scene`);
   check(await S.until(`return !!document.querySelector('#scWeek a[href="/scene/${ev.id}"]')`),'Voor jou includes the jam this week');
+  check(await S.ev(`const marks=document.querySelectorAll('#scWeek .scene-measure time');
+    const link=document.querySelector('#scWeek .scene-measure a[data-spot][href="/scene/${ev.id}"]');
+    return marks.length===14 && link?.offsetWidth>=44 && link.offsetHeight>=44 && link.getAttribute('aria-label').includes('Plek voor jou')`),
+    'two weeks of evenings show a matching guitar place and link to that jam');
   await S.click('#scTabs [data-tab=agenda]');
   check(await S.until(`return !!document.querySelector('#scAgenda')&&!!document.querySelector('#scList [data-ev="${ev.id}"]')`), 'Sanne: the scene agenda lists the jam');
   check(await S.ev(`return document.querySelector('#scList [data-ev="${ev.id}"]').textContent.includes('Utrecht e.o.')`), 'agenda: region shown (its label from the one list)');

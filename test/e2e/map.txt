@@ -586,6 +586,7 @@ internal/store/prikbord.go      prikbord repertoire
 test/e2e/prikbord.mjs           SELF
 
 # ---- pleinen ------------------------------------------------------------------
+web/src/app/scenemaat.ts        thuis jam prikbord moments reach
 web/src/app/scenevoorjou.ts     prikbord moments jam invaller vandaag thuis profile pleinen
 internal/server/scenevoorjou.go prikbord moments jam invaller vandaag thuis profile pleinen
 web/src/app/gigannounce.ts      gig agenda afspraak pleinen jam prikbord
