@@ -48,7 +48,7 @@ async function escape(p,sel,w){
   await key(p,'Escape');
   check(await p.until(`return !document.querySelector('.pop.ctx')&&document.activeElement===document.querySelector(${JSON.stringify(sel)})`),w+' Escape restores focus to the same live row');
 }
-const stream=(id)=>`a[href="/live/${id}"]`;
+const stream=(id)=>`a[href$="/live/${id}"]`;
 try{
   const host=await page(base),artist=await page(base),listener=await page(base);
   await listener.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+fake.toString()+')()'});

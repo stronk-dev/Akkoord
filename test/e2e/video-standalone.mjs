@@ -102,7 +102,11 @@ export async function standalone() {
     check(await b.ev(`return (await fetch('${visible}')).status===404`),w+' no video by default even on a visible card');
     const published=await releaseClip(a,`#mkVideos [data-video-id="${own}"]`,own,true);
     await b.go(published.page);
-    check(await b.until(`const v=document.querySelector('#relPage video');return v?.offsetWidth&&v.getBoundingClientRect().right<=innerWidth+1&&v.getAttribute('src').endsWith('${published.video}')`),w+' release uses the scoped video player');
+    check(await b.until(`const v=document.querySelector('#relPage video');
+      if(!v?.offsetWidth||v.getBoundingClientRect().right>innerWidth+1)return false;
+      const slug=location.pathname.match(/^[/]b[/]([a-z0-9-]+)[/]/)?.[1];
+      const expected='${published.video}'.replace('/api/',slug?'/api/b/'+slug+'/':'/api/');
+      return v.getAttribute('src')===expected`),w+' release uses the scoped video player');
     check(await b.ev(`return (await fetch('${visible}')).status===404 && (await fetch('${published.video}',{headers:{Range:'bytes=0-7'}})).status===206`),w+' publishing a release does not share the card original');
     await click(a,show);
     await click(a,'dialog.dlg[open] [value=ok]');
