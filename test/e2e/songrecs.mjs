@@ -120,6 +120,17 @@ try {
       await A.ev(`return [location.pathname, document.querySelectorAll('#sRecs .rtl > li [data-rp]').length]`));
   }
 
+  check(await A.ev(`const marks=[...document.querySelectorAll('#sRecs .roll-track button')];
+    return marks.length===${n} && marks.at(-1)?.dataset.dot===${JSON.stringify(own)} && marks.every(m=>m.offsetWidth>=44&&m.offsetHeight>=44)`),
+    'the timeline includes the owner’s private round, with a large target for each take');
+  if (ff) {
+    await A.click('#sRecs [data-latest-ab]');
+    check(await A.until(`const keys=[...document.querySelectorAll('#sRecs .sr-t:has([data-ab][aria-pressed=true])')].map(e=>e.dataset.k);
+      return keys.length===2 && keys.some(k=>k.startsWith('${takes[0]}:')) && keys.includes(${JSON.stringify(own)}) && document.querySelector('#sRecs [data-abx]')`),
+      'one action pairs the newest take with the reference');
+    await A.click('#sRecs [data-abc]');
+  }
+
   // Header: the song's title, a count, close.
   check(await A.ev(`return document.getElementById('inspT').textContent.includes('Lange avond')&&!document.getElementById('inspX').hidden`), 'header: the song title and a close button', await A.ev(`return document.getElementById('inspT').textContent`));
   check(await A.ev(`return document.querySelector('#sRecs .srh-n')?.textContent.trim()==='${n} uitvoeringen in beeld'`), 'the panel counts the versions', await A.ev(`return document.querySelector('#sRecs .srh-n')?.textContent`));
@@ -189,6 +200,10 @@ try {
   // ----- phone: a bottom sheet -----
   await B.size(390, 844);
   check(await open(B), 'phone: the panel opens');
+  check(await B.ev(`const roll=document.querySelector('#sRecs .roll-track');
+    return !!roll && ![...roll.querySelectorAll('button')].some(b=>b.dataset.dot===${JSON.stringify(own)}) &&
+      roll.querySelector('[data-latest]')?.dataset.dot.startsWith('${whole[0]}:')`),
+    'a bandmate’s timeline ends at the newest shared recording, before the private round');
   check(await B.until(`return (${parts.slice(7)})==='luisteren:true,koppelen:true'`), 'phone: the same two parts in the sheet', await B.ev(parts));
   await shot(B, 'phone');
   const ph = await B.ev(`const p=document.getElementById('insp').getBoundingClientRect();return {l:p.left,r:p.right,b:p.bottom,t:p.top,h:innerHeight,w:innerWidth,modal:document.getElementById('insp').getAttribute('aria-modal')}`);
@@ -213,6 +228,14 @@ try {
   check(await B.until(`const b=[...document.querySelectorAll('.pop.sheet [role=menuitem]')].find(b=>/^Bronnen/.test(b.textContent.trim()));return !!b&&!!b.querySelector('.mi-b')&&/opname/.test(b.textContent)`),'phone shows what the recording count means');
   await B.ev(`document.querySelector('.pop.sheet [role=menuitem]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   check(await B.ev(`const bar=document.querySelector('#songButtons');return bar.scrollWidth<=bar.clientWidth+1`),'phone song row fits');
+  if (ff) {
+    await open(B);
+    await B.click('#sRecs [data-latest]');
+    check(await B.until(`return document.querySelector('#sRecs [data-latest][aria-pressed=true]') &&
+      document.querySelector('#sRecs .gl-tip [data-gmee]') && document.querySelector('#recNow:not([hidden])')`),
+      'one tap starts the newest visible performance and keeps the follow-up actions available');
+    await B.click('#sRecs [data-latest]');
+  }
   // The other theme: the panel uses the theme's colours.
   await A.size(1440, 900);
   await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
