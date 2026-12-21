@@ -32,9 +32,16 @@ const ids = () => p.ev(`return [...document.querySelectorAll('#fillPane .fch')].
 const toolOn = () => p.ev(`return document.getElementById('toolPal')?.dataset.tool ?? null`);
 const key = k => p.ev(`(document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(k)},bubbles:true,cancelable:true}))`);
 // A tap on a row of the editor's text (the point under the finger, caret collapsed there).
-const tapRow = row => p.ev(`const ta=document.getElementById('src'),cs=getComputedStyle(ta),lh=parseFloat(cs.lineHeight);ta.scrollTop=Math.max(0,${row}*lh-40);
-  const r=ta.getBoundingClientRect(),y=r.top+parseFloat(cs.paddingTop)+(${row}+.5)*lh-ta.scrollTop,x=r.left+parseFloat(cs.paddingLeft)+12;
-  ta.focus();const at=ta.value.split('\\n').slice(0,${row}).join('\\n').length+1;ta.setSelectionRange(at,at);ta.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:x,clientY:y}))`);
+const tapRow = async row => {
+  const point = await p.ev(`const ta=document.getElementById('src'),cs=getComputedStyle(ta),lh=parseFloat(cs.lineHeight);
+    ta.scrollTop=Math.max(0,${row}*lh-40);
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    const r=ta.getBoundingClientRect(),y=r.top+parseFloat(cs.paddingTop)+(${row}+.5)*lh-ta.scrollTop,x=r.left+parseFloat(cs.paddingLeft)+12;
+    if(document.elementFromPoint(x,y)!==ta)throw Error('Editor row is covered');
+    return {x,y}`);
+  for (const type of ['mousePressed','mouseReleased'])
+    await p.send('Input.dispatchMouseEvent',{type,button:'left',clickCount:1,...point});
+};
 const reviewOpen = () => p.until(`return !!document.querySelector('#fillPane .fch') && !document.getElementById('tryBar').hidden`, 4000);
 const reviewGone = () => p.until(`return !document.getElementById('fillPane') && document.getElementById('tryBar').hidden`, 6000);
 
