@@ -27,7 +27,7 @@ prikbord_interest prikbord_posts prikbord_reactions prikbord_searches provider_l
 problem_reports public_notices push_marks push_subscriptions reclaim_approvals reclaims release_covers release_plays releases reports
 room_bands room_bookings room_codes rooms samen_matches samen_pairs samen_rounds
 samen_ticks scene_digests scene_notices server_settings sessions shared_cost_bands
-topic_follows shared_costs social_events space_bands space_invites space_items spaces tunebook
+topic_follows shared_costs scene_people social_events space_bands space_invites space_items spaces tunebook
 take_file_unattributed tunebook_snap tunebook_snap_at wbw_expenses wbw_log wbw_parts wbw_payments
 webauthn_challenges
 `
@@ -35,7 +35,7 @@ webauthn_challenges
 // Each row lives in the cell that owns its workspace_id.
 const bandTables = `
 agendas archived_nights availability weekly_answers band_lineup chart_rejections band_closure_votes band_closures band_exports band_needs band_agreements boekbaar band_page_gigs band_page_names
-band_page_takes band_pages band_parts band_rest calendar_feeds channel_log crew_jobs departures event_needs event_series events
+band_page_takes band_pages band_parts band_rest calendar_feeds channel_log crew_jobs departures event_needs event_series
 event_lineup gear_items hub_takes invites jobs learn_lists media_nights members memoriam night_links part_policies planner_changes played
 pot_entries practice_log publish_batches recording_parts recording_policies recording_takes
 reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members
@@ -48,7 +48,7 @@ workspace_photos band_questions
 // and is its owner's (global, owner_account) when it is NULL: a recording
 // or photo without a band (route C, ownership step 5). Their children
 // follow the row.
-const ownedTables = `media recordings`
+const ownedTables = `events media recordings`
 
 // A band child inherits its owner's cell through a required foreign key.
 // The parent must itself have a direct workspace key.

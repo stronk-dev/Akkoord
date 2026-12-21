@@ -7,6 +7,7 @@
 // about the device's solo text size, so a tablet turns about as often as alone and a
 // phone about as often as its own pages. The shared position is a chunk index; a turn
 // moves one screen of the device that turns. Pure: no DOM, the fit is song/stage.ts.
+import type { Notation } from './display.ts';
 import { stageFit } from './stage.ts';
 import { hasKant, kantMargin, inkIdentity, lineKeys, type Extra, type FitOptions, type Frame } from './layout.ts';
 import { sameHead, type Line, type Section } from './parse.ts';
@@ -62,6 +63,8 @@ export function chordsIn(secs: Section[], us: Unit[], ranges: Range[]): string[]
 }
 
 export interface Env {
+  notation?: Notation;
+  project?: (sections: Section[]) => Section[];
   secs: Section[];
   us: Unit[];
   /** Title rows above the first chunk (layout.ts headRows), 0 without a title. */
@@ -103,11 +106,12 @@ export interface Fitted { ok: boolean; font: number; head: Head; pages: number; 
 export function fitScreen(env: Env, s: Screen, ranges: Range[], first: boolean, max = 46): Fitted {
   const r: Range = ranges.length ? [ranges[0][0], ranges[ranges.length - 1][1]] : [0, 0]; // a song without lines: an empty page
   const h = head(env, s, s.w, ranges, first);
-  const sections = cut(env.secs, env.us, r[0], r[1]).sections;
+  const source = cut(env.secs, env.us, r[0], r[1]).sections;
+  const sections = env.project ? env.project(source) : source;
   const frame: Frame = { width: s.w, height: s.h - h.height, margin: s.m, gutter: GUTTER, headRows: 0, ...(hasKant(sections) ? { kant: kantMargin(s.w) } : {}) };
   if (frame.height < 120) return { ok: false, font: 0, head: h, pages: 2, columns: 1 };
   const base = stageOpts(s.k, s.cw, max), o = env.opts ? { ...env.opts(base), charWidth: s.cw, minFont: base.minFont, readable: base.readable, maxFont: base.maxFont } : base;
-  const f = stageFit(sections, frame, o, false, env.extra);
+  const f = stageFit(sections, frame, o, false, env.extra, env.notation);
   return { ok: !f.over && f.pages === 1 && f.font >= floorOf(s.k) - 1e-6, font: f.font, head: h, pages: f.pages, columns: f.columns };
 }
 

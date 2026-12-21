@@ -104,6 +104,9 @@ func JamWindow(day string, now time.Time) bool {
 
 // SceneEvent is a planner event with its scene side.
 type SceneEvent struct {
+	Venue       string       `json:"venue,omitempty"`
+	City        string       `json:"city,omitempty"`
+	Level       string       `json:"level"`
 	Series      *MonthlyRule `json:"series,omitempty"`
 	Rev         int64        `json:"rev"`
 	SceneRev    int64        `json:"scene_rev"`
@@ -133,19 +136,19 @@ type SceneEvent struct {
 	HostAccount int64        `json:"-"`      // the account behind the member who planned it (mayReach)
 }
 
-const sceneCols = `e.id, e.workspace_id, w.name, e.day, e.part, coalesce(e.start, ''), e.kind, e.state,
+const sceneCols = `e.id, coalesce(e.workspace_id,0), coalesce(w.name,e.host_name), e.day, e.part, coalesce(e.start, ''), e.kind, e.state,
 	coalesce(se.visibility, 'band'), coalesce(se.hub_kind, CASE e.kind WHEN 'optreden' THEN 'gig' ELSE 'open' END),
 	coalesce(se.region, ''), coalesce(se.address, ''), coalesce(se.blurb, ''), coalesce(se.approval, 0), coalesce(se.guest_cap, 0),
 	coalesce(se.play_cap, 0), coalesce(se.rules, ''), coalesce(se.share_lyrics, 0), coalesce(se.votes_locked, 0), coalesce(se.created_at, 0),
-	coalesce(cm.account_id, 0), coalesce(se.public, 0), e.rev, coalesce(se.updated_at, 0), coalesce(es.anchor_day, '')`
-const sceneFrom = ` FROM events e JOIN workspaces w ON w.id = e.workspace_id LEFT JOIN social_events se ON se.event_id = e.id
+	coalesce(e.owner_account,cm.account_id, 0), coalesce(se.public, 0), e.rev, coalesce(se.updated_at, 0), coalesce(es.anchor_day, ''), coalesce(se.level,'all'),e.venue,e.city`
+const sceneFrom = ` FROM events e LEFT JOIN workspaces w ON w.id = e.workspace_id LEFT JOIN social_events se ON se.event_id = e.id
 	LEFT JOIN members cm ON cm.id = e.created_by LEFT JOIN event_series es ON es.id=e.series_id AND es.workspace_id=e.workspace_id AND es.cadence='monthly_weekday'`
 
 func scanScene(sc interface{ Scan(...any) error }) (SceneEvent, error) {
 	var e SceneEvent
 	var anchor string
 	err := sc.Scan(&e.ID, &e.Band, &e.BandName, &e.Day, &e.Part, &e.Start, &e.PlanKind, &e.State, &e.Visibility, &e.Kind,
-		&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public, &e.Rev, &e.SceneRev, &anchor)
+		&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public, &e.Rev, &e.SceneRev, &anchor, &e.Level, &e.Venue, &e.City)
 	e.Series = monthlyRule(anchor)
 	e.Effective = EffectiveVisibility(e.Visibility, e.State)
 	return e, err
@@ -184,6 +187,10 @@ func (s *Store) AccountTiers(ctx context.Context, acct int64) (map[int64]string,
 
 // SceneSettings is what the host sets.
 type SceneSettings struct {
+	Venue        string         `json:"venue,omitempty"`
+	City         string         `json:"city,omitempty"`
+	Cancel       bool           `json:"cancel,omitempty"`
+	Level        string         `json:"level"`
 	MonthlyCount int            `json:"monthly_count,omitempty"`
 	Visibility   string         `json:"visibility"`
 	Kind         string         `json:"kind"`
@@ -207,7 +214,13 @@ func (s *Store) SetScene(ctx context.Context, m Member, e SceneEvent, in SceneSe
 
 func (s *Store) saveScene(ctx context.Context, m Member, e SceneEvent, in SceneSettings, day, part, start string, announce func(*sql.Tx, int64) error) (SceneEvent, error) {
 	ws, id := m.Workspace.ID, e.ID
-	if e.Band != ws {
+	personal := e.Band == 0
+	if personal {
+		if m.Account == 0 || e.HostAccount != m.Account || e.BandName == "" || (in.Kind != "jam" && in.Kind != "open") || in.Visibility != VisHub || in.ShareLyrics || in.MonthlyCount != 0 || in.Public != nil && *in.Public || announce != nil || in.Venue == "" || in.City == "" {
+			return e, ErrForbidden
+		}
+		ws = 0
+	} else if e.Band != ws {
 		return e, ErrNotFound
 	}
 	if !ValidVisibility(in.Visibility) || !ValidHubKind(in.Kind) {
@@ -229,8 +242,24 @@ func (s *Store) saveScene(ctx context.Context, m Member, e SceneEvent, in SceneS
 	defer tx.Rollback()
 	// One transaction for the two halves of the host form. Compare both
 	// versions after acquiring the write lock, even on a text-only edit.
+	if personal {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO scene_people(account_id,name) VALUES (?,?) ON CONFLICT(account_id) DO NOTHING`, m.Account, e.BandName); err != nil {
+			return e, err
+		}
+		if id == 0 {
+			res, err := tx.ExecContext(ctx, `INSERT INTO events(owner_account,host_name,venue,city,day,part,start,kind,state_at) VALUES (?,?,?,?,?,?,?,'repetitie',?)`, m.Account, e.BandName, in.Venue, in.City, day, part, nullable(start), now)
+			if err != nil {
+				return e, err
+			}
+			id, err = res.LastInsertId()
+			if err != nil {
+				return e, err
+			}
+			e.Rev = 1
+		}
+	}
 	var rev, social int64
-	if err := tx.QueryRowContext(ctx, `SELECT e.rev,coalesce(se.updated_at,0) FROM events e LEFT JOIN social_events se ON se.event_id=e.id WHERE e.workspace_id=? AND e.id=?`, ws, id).Scan(&rev, &social); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT e.rev,coalesce(se.updated_at,0) FROM events e LEFT JOIN social_events se ON se.event_id=e.id WHERE e.workspace_id IS ? AND e.id=? AND (e.owner_account IS NULL OR e.owner_account=?)`, nullable(ws), id, m.Account).Scan(&rev, &social); err != nil {
 		return e, err
 	}
 	if rev != e.Rev || social != e.SceneRev {
@@ -239,7 +268,15 @@ func (s *Store) saveScene(ctx context.Context, m Member, e SceneEvent, in SceneS
 	if now <= social {
 		now = social + 1
 	}
-	if day != e.Day || part != e.Part || start != e.Start {
+	if personal && e.ID != 0 {
+		state := "bevestigd"
+		if in.Cancel {
+			state = "geschrapt"
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE events SET day=?1,part=?2,start=?3,state=?4,venue=?5,city=?6,state_at=CASE WHEN day!=?1 OR part!=?2 OR state!=?4 THEN ?7 ELSE state_at END,updated_at=?8,rev=rev+1 WHERE owner_account=?9 AND id=?10`, day, part, nullable(start), state, in.Venue, in.City, now, now/1000, m.Account, id); err != nil {
+			return e, err
+		}
+	} else if !personal && (day != e.Day || part != e.Part || start != e.Start) {
 		if _, err := tx.ExecContext(ctx, `UPDATE events SET day=?1,part=?2,start=?3,state_at=CASE WHEN day!=?1 OR part!=?2 THEN ?4 ELSE state_at END,updated_by=?5,updated_at=?6,rev=rev+1 WHERE workspace_id=?7 AND id=?8`, day, part, nullable(start), now, m.ID, now/1000, ws, id); err != nil {
 			return e, err
 		}
@@ -247,15 +284,21 @@ func (s *Store) saveScene(ctx context.Context, m Member, e SceneEvent, in SceneS
 			return e, err
 		}
 	}
+	if in.Level == "" {
+		in.Level = e.Level
+		if in.Level == "" {
+			in.Level = "all"
+		}
+	}
 	// created_at: when it first went beyond the band (new in the weekly digest).
 	if _, err := tx.ExecContext(ctx, `INSERT INTO social_events(event_id, workspace_id, visibility, hub_kind, region, address, blurb, approval,
-		guest_cap, play_cap, rules, share_lyrics, votes_locked, public, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		guest_cap, play_cap, rules, share_lyrics, votes_locked, public, created_at, updated_at, level) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(event_id) DO UPDATE SET visibility = excluded.visibility, hub_kind = excluded.hub_kind, region = excluded.region,
 		address = excluded.address, blurb = excluded.blurb, approval = excluded.approval, guest_cap = excluded.guest_cap,
-		play_cap = excluded.play_cap, rules = excluded.rules, share_lyrics = excluded.share_lyrics, votes_locked = excluded.votes_locked, public = excluded.public,
+		play_cap = excluded.play_cap, rules = excluded.rules, share_lyrics = excluded.share_lyrics, votes_locked = excluded.votes_locked, public = excluded.public, level = excluded.level,
 		created_at = CASE WHEN social_events.visibility = 'band' AND excluded.visibility != 'band' THEN excluded.created_at ELSE social_events.created_at END,
 		updated_at = excluded.updated_at`,
-		id, ws, in.Visibility, in.Kind, in.Region, in.Address, in.Blurb, in.Approval, in.GuestCap, in.PlayCap, in.Rules, in.ShareLyrics, in.VotesLocked, public, now, now); err != nil {
+		id, nullable(ws), in.Visibility, in.Kind, in.Region, in.Address, in.Blurb, in.Approval, in.GuestCap, in.PlayCap, in.Rules, in.ShareLyrics, in.VotesLocked, public, now, now, in.Level); err != nil {
 		return e, err
 	}
 	if in.Instruments != nil {
@@ -268,7 +311,7 @@ func (s *Store) saveScene(ctx context.Context, m Member, e SceneEvent, in SceneS
 			}
 		}
 	}
-	if e.Day != day || in.Kind != e.Kind {
+	if !personal && (e.Day != day || in.Kind != e.Kind) {
 		if err := checkGigSupport(ctx, tx, ws, id, now/1000); err != nil {
 			return e, err
 		}
@@ -314,8 +357,8 @@ type RSVP struct {
 
 // RSVPs lists an event's answers in queue order.
 func (s *Store) RSVPs(ctx context.Context, ev int64) ([]RSVP, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.member_id, m.display_name, w.name, m.tier, r.category, r.instrument, r.status, r.show_name,
-		r.note, r.created_at, r.account_id FROM event_rsvps r JOIN members m ON m.id = r.member_id JOIN workspaces w ON w.id = m.workspace_id
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, coalesce(r.member_id,-sp.id), coalesce(m.display_name,sp.name), coalesce(w.name,''), coalesce(m.tier,CASE WHEN EXISTS (SELECT 1 FROM musician_cards mc WHERE mc.account_id=r.account_id AND mc.shown=1) THEN 'thuis' ELSE 'aanhang' END), r.category, r.instrument, r.status, r.show_name,
+		r.note, r.created_at, r.account_id FROM event_rsvps r LEFT JOIN members m ON m.id = r.member_id LEFT JOIN workspaces w ON w.id = m.workspace_id LEFT JOIN scene_people sp ON sp.account_id=r.account_id
 		WHERE r.event_id = ? ORDER BY r.created_at, r.id`, ev)
 	if err != nil {
 		return nil, err
@@ -329,7 +372,7 @@ func (s *Store) RSVPs(ctx context.Context, ev int64) ([]RSVP, error) {
 			return nil, err
 		}
 		r.Aanhang = tier == TierAanhang
-		r.Musician = Full(tier)
+		r.Musician = Full(tier) || tier == TierHome
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -430,6 +473,20 @@ func (s *Store) SetRSVP(ctx context.Context, e SceneEvent, m Member, in RSVPIn, 
 	if err != nil {
 		return RSVP{}, nil, err
 	}
+	if tier == TierHome {
+		if in.Category == CatPlay && !s.Musician(ctx, m.Account) {
+			return RSVP{}, nil, ErrForbidden
+		}
+		name := s.PersonName(ctx, m.Account)
+		if name == "" {
+			return RSVP{}, nil, ErrForbidden
+		}
+		if _, err := s.DB.ExecContext(ctx, `INSERT INTO scene_people(account_id,name) VALUES (?,?) ON CONFLICT(account_id) DO NOTHING`, m.Account, name); err != nil {
+			return RSVP{}, nil, err
+		}
+		m.ID = 0
+		tier = TierInvaller // a musician answering as a person can play
+	}
 	if err := CheckCategory(e.Kind, in.Category, tier); err != nil {
 		return RSVP{}, nil, err
 	}
@@ -457,7 +514,7 @@ func (s *Store) SetRSVP(ctx context.Context, e SceneEvent, m Member, in RSVPIn, 
 	}
 	now := nowMS()
 	if had && cur.Category == in.Category && cur.Instrument == inst {
-		_, err := s.DB.ExecContext(ctx, `UPDATE event_rsvps SET member_id = ?, show_name = ?, note = ?, updated_at = ? WHERE id = ?`, m.ID, in.ShowName, in.Note, now, cur.ID)
+		_, err := s.DB.ExecContext(ctx, `UPDATE event_rsvps SET member_id = ?, show_name = ?, note = ?, updated_at = ? WHERE id = ?`, nullable(m.ID), in.ShowName, in.Note, now, cur.ID)
 		if err != nil {
 			return cur, nil, err
 		}
@@ -477,7 +534,7 @@ func (s *Store) SetRSVP(ctx context.Context, e SceneEvent, m Member, in RSVPIn, 
 		}
 	}
 	if _, err := s.DB.ExecContext(ctx, `INSERT INTO event_rsvps(event_id, account_id, member_id, category, instrument, status, show_name, note, created_at, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?)`, e.ID, m.Account, m.ID, in.Category, inst, status, in.ShowName, in.Note, now, now); err != nil {
+		VALUES (?,?,?,?,?,?,?,?,?,?)`, e.ID, m.Account, nullable(m.ID), in.Category, inst, status, in.ShowName, in.Note, now, now); err != nil {
 		return RSVP{}, nil, err
 	}
 	var moved []Moved
@@ -889,8 +946,8 @@ type Face struct {
 
 // sceneFaces keeps familiar players first and never reveals attendance totals.
 func (s *Store) sceneFaces(ctx context.Context, ev int64, played map[int64]bool) ([]Face, bool, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.account_id, m.display_name FROM event_rsvps r JOIN members m ON m.id = r.member_id
-		WHERE r.event_id = ? AND r.status = 'going' AND r.show_name = 1 AND m.tier IN ('lid','invaller') AND m.removed_at IS NULL
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.account_id, coalesce(m.display_name,sp.name) FROM event_rsvps r LEFT JOIN members m ON m.id = r.member_id LEFT JOIN scene_people sp ON sp.account_id=r.account_id
+		WHERE r.event_id = ? AND r.status = 'going' AND r.show_name = 1 AND ((r.member_id IS NULL AND EXISTS (SELECT 1 FROM musician_cards mc WHERE mc.account_id=r.account_id AND mc.shown=1)) OR m.tier IN ('lid','invaller')) AND m.removed_at IS NULL
 		ORDER BY r.created_at, r.id`, ev)
 	if err != nil {
 		return nil, false, err
@@ -944,7 +1001,7 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string, musici
 		var anchor string
 		var showMine, following bool
 		err := rows.Scan(&e.ID, &e.Band, &e.BandName, &e.Day, &e.Part, &e.Start, &e.PlanKind, &e.State, &e.Visibility, &e.Kind,
-			&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public, &e.Rev, &e.SceneRev, &anchor,
+			&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public, &e.Rev, &e.SceneRev, &anchor, &e.Level, &e.Venue, &e.City,
 			&a.Mine, &showMine, &following)
 		if err != nil {
 			return nil, err
@@ -964,7 +1021,7 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string, musici
 			a.Mine = ""
 		}
 		e.Address = ""
-		a.SceneEvent, a.Followed, a.Host = e, follows[e.Band], Full(t)
+		a.SceneEvent, a.Followed, a.Host = e, follows[e.Band], Full(t) || e.Band == 0 && e.HostAccount == acct
 		if !musician || (!a.Host && !(a.Mine == "going" && showMine)) {
 			a.Faces = []Face{} // nil means fetch the names after closing rows
 		}

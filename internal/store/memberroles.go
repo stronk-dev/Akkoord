@@ -80,6 +80,36 @@ func (s *Store) SetMemberRoles(ctx context.Context, member int64, roles, usual [
 	if err != nil {
 		return cur, err
 	}
+	// Keep the person's existing main part and its position when editing
+	// another role. A date which has its own copy is intentionally untouched.
+	var ws int64
+	if err := tx.QueryRowContext(ctx, `SELECT CASE WHEN m.tier='lid' AND EXISTS (SELECT 1 FROM band_lineup WHERE workspace_id=m.workspace_id) THEN m.workspace_id ELSE 0 END FROM members m WHERE id=?`, member).Scan(&ws); err != nil {
+		return cur, err
+	}
+	if ws != 0 && !slices.Equal(cur.Usual, out.Usual) {
+		rows, err := lineupRows(ctx, tx, `SELECT role,member_id,lead,own_part FROM band_lineup WHERE workspace_id=? AND member_id=? ORDER BY pos,id`, ws, member)
+		if err != nil {
+			return cur, err
+		}
+		kept := map[string]bool{}
+		for _, sl := range rows {
+			if slices.Contains(out.Usual, sl.Role) {
+				kept[sl.Role] = true
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM band_lineup WHERE workspace_id=? AND member_id=? AND role=?`, ws, member, sl.Role); err != nil {
+				return cur, err
+			}
+		}
+		for _, r := range out.Usual {
+			if kept[r] {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO band_lineup(workspace_id,member_id,role,pos,own_part) SELECT ?,?,?,coalesce(max(pos),0)+1,? FROM band_lineup WHERE workspace_id=?`, ws, member, r, DefaultVoicePart(r), ws); err != nil {
+				return cur, err
+			}
+		}
+	}
 	out.Roles = roles // preserve the order expected by older clients
 	return out, tx.Commit()
 }

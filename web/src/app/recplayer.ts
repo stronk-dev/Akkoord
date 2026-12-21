@@ -89,6 +89,8 @@ export interface WaveSource {
   line?: Line;
 }
 export interface PlayAlong {
+  /** Only the exact public-to-band performance currently selected by Luisteren. */
+  bandSlot(): QItem | undefined;
   clickContext(): ClickSource | null;
   waveforms(): WaveSource[];
   time(): number;
@@ -169,8 +171,17 @@ let actx: AudioContext | null = null, gainNode: GainNode | null = null, meter: A
 let started = false; // the mini player shows once something played
 let viewing = 0; // the recording the Opnames view shows
 // A listening queue (a setlist's reference takes, a sessie): played in turn, each from the start.
-export type QItem = PRec & { occurrence?: string; gig?: number; qs?: number; qe?: number; via?: string }; // qs/qe: play only that span (a song in a longer recording); via: what this is ("Referentie-take van de band")
+export type QItem = PRec & { chapter?: string; occurrence?: string; gig?: number; qs?: number; qe?: number; via?: string }; // qs/qe: play only that span (a song in a longer recording); via: what this is ("Referentie-take van de band")
 let queue: QItem[] = [], qi = -1;
+// The same mini-player and media-key queue can drive Meespelen. Its
+// controller owns the clock, the recording player never loads a second one.
+let runEntry: ((index: number, play: boolean) => void) | undefined;
+export function followQueue(items: QItem[], step?: typeof runEntry) {
+  if (!follow) return;
+  queue = items; qi = -1; runEntry = step;
+  if (step) queueTo(0, true);
+  else { drawMini(); emit('state') }
+}
 let raf = 0;
 let pending: number | null = null; // element time to go to once the metadata is there
 const subs: Array<(e: Ev) => void> = [];
@@ -354,16 +365,17 @@ export function playQueue(items: QItem[], start = 0) {
   queueTo(Math.max(0, Math.min(start, items.length - 1)));
 }
 export const queueItems = (): readonly QItem[] => queue;
-export function queueTo(i: number) {
+export function queueTo(i: number, start = false) {
   const r = queue[i];
   if (!r) return;
+  if (follow && runEntry) { qi = i; runEntry(i, start); return }
   qi = -1; speedScope = ''; loadRec(r); qi = i;
   seek(r.qs ?? 0); bound = r.qe != null ? { start: r.qs ?? 0, end: r.qe } : null; play(); emit('state'); drawMini();
 }
 /** Next (1) or previous (-1) in the queue; false when there is none. */
-export function queueStep(dir: 1 | -1): boolean {
+export function queueStep(dir: 1 | -1, start = false): boolean {
   if (qi < 0 || !queue[qi + dir]) return false;
-  queueTo(qi + dir);
+  queueTo(qi + dir, start);
   return true;
 }
 /** The queue and where it is (for the mini player and tests). */
@@ -638,6 +650,7 @@ export function closePlayer() {
   relinquish?.(); relinquish = null;
   const cleanup = preview?.onClose;
   const previous = follow;
+  runEntry = undefined;
   follow = null;
   previous?.destroy();
   preview = null;

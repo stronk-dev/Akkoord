@@ -657,7 +657,7 @@ func (s *server) medLine(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	c, err := s.st.UpdateLine(r.Context(), id, line, req.Rev, req.LineEdit)
+	c, notified, err := s.st.UpdateLine(r.Context(), id, line, req.Rev, req.LineEdit)
 	if errors.Is(err, store.ErrStale) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale revision", "stale": true, "current": c})
 		return
@@ -666,6 +666,7 @@ func (s *server) medLine(w http.ResponseWriter, r *http.Request) {
 		mediationErr(w, err)
 		return
 	}
+	s.pingNotices(r, notified)
 	s.medDone(w, r, id)
 }
 

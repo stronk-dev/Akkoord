@@ -10,7 +10,7 @@ import { onLive } from './live.ts';
 import { badgePills, bandStateText, type Badge } from './badges.ts';
 import { workerCSS, partsState, storageState, type StorageWorker, type PlacementBand, type PlacementReport } from './adminworkers.ts';
 import { drawRuns, runsCSS } from './adminruns.ts';
-import { drawMachineCards, linkedCSS, machinesLayout, showCard } from './adminmachines.ts';
+import { paintMove, drawMachineCards, linkedCSS, machinesLayout, showCard } from './adminmachines.ts';
 import type { OvMachine, Overview as MachinesOverview } from './machinesview.ts';
 import { bytes } from './units.ts';
 import { drawStemLoad, stemLoadCSS, type StemInfo } from './stemload.ts';
@@ -1343,11 +1343,12 @@ async function drawMachines(panel:HTMLElement) {
     extra:(m:OvMachine,o:MachinesOverview)=>partsMachine(o)?.id===m.id?'<div id="admLoad"></div>':'',
     drawn:(o:MachinesOverview)=>{
       current=o;
+      paintMove(root,placement);
       paintParts(o);
       const box=root.querySelector<HTMLElement>('#admLoad');
       if(box&&health)drawStemLoad(box,health,async()=>{ const h=await readHealth(); if(current){ const st=root.querySelectorAll('[data-parts-state],[data-parts-hint]'); st.forEach(e=>e.remove()); paintParts(current) } return h });
     },
-    changed:()=>{ void drawStorage($('admStorage')) },
+    changed:()=>{ void drawStorage($('admStorage'),0,false,p=>{placement=p;paintMove(root,p)}) },
     catalogue:(box:HTMLElement)=>{ void catalogueWhere(box,adm,saved,()=>{}) },
   };
   // Taken: ?jobs= opens a view, ?machine= a machine (links from Overzicht);
@@ -1368,7 +1369,7 @@ async function drawMachines(panel:HTMLElement) {
   await readHealth();
   const first=await drawMachineCards(root,adm,hooks);
   current=first;
-  await Promise.all([drawStorage($('admStorage'),0,false,p=>{ placement=p; if(current){ root.querySelectorAll('[data-parts-state],[data-parts-hint]').forEach(e=>e.remove()); paintParts(current) } }),
+  await Promise.all([drawStorage($('admStorage'),0,false,p=>{ placement=p; paintMove(root,p); if(current){ root.querySelectorAll('[data-parts-state],[data-parts-hint]').forEach(e=>e.remove()); paintParts(current) } }),
     drawRuns(jobsBox,{...runs(),title:'Taken'})]);
   // A link from elsewhere (?card=&row=) opens the row that owns a setting.
   const goCard=params.get('card');
@@ -1378,13 +1379,20 @@ async function drawMachines(panel:HTMLElement) {
   // What a redraw would change: states, duties and the summary, not the
   // queue counts that move with every job.
   const key=(o:MachinesOverview)=>JSON.stringify([o.listener,o.summary,o.subjects.map(x=>[x.subject,x.waiting,Object.entries(x.cells).map(([id,c])=>[id,c.mark,c.delay_s])]),
-    o.machines.map(m=>[m.id,m.status,m.paused,m.duties,m.rows.map(r=>[r.subject,r.held,r.can,r.reserve_s,r.status])])]);
+    o.machines.map(m=>[m.id,m.status,m.paused,m.duties,m.rows.map(r=>[r.subject,r.held,r.can,r.reserve_s,r.status,r.mode,r.left,r.cleanup,r.bands])])]);
   let last=current?key(current):'';
   const timer=setInterval(async()=>{
     if(!root.isConnected){clearInterval(timer);return}
     if(document.hidden||document.querySelector('dialog[open]')||root.querySelector('#admMachineCards :focus'))return;
     const r=await adm<MachinesOverview>('GET','/api/admin/machines/overview');
-    if(!r.ok||!root.isConnected||key(r.j)===last)return;
+    if(!r.ok||!root.isConnected)return;
+    if(root.querySelector('[data-move-steps]')){
+      const storage=await adm<PlacementReport>('GET','/api/admin/storage');
+      if(!root.isConnected||document.querySelector('dialog[open]'))return;
+      placement=storage.ok?storage.j:null;
+      paintMove(root,placement);
+    }
+    if(key(r.j)===last)return;
     last=key(r.j);
     await readHealth();
     await drawMachineCards(root,adm,hooks,r.j);

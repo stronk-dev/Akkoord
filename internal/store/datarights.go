@@ -267,6 +267,10 @@ func (s *Store) myCard(ctx context.Context, acct int64) (map[string]any, error) 
 		if s.DB.QueryRowContext(ctx, `SELECT r.title, coalesce(w.name, '') FROM releases r LEFT JOIN workspaces w ON w.id = r.workspace_id WHERE r.id = ?`, c.Sample).Scan(&title, &band) == nil {
 			sample = map[string]any{"kind": "release", "id": c.Sample, "title": title, "band": band}
 		}
+	} else if c.SampleOwn != 0 {
+		if rec, err := s.OwnRecordingOf(ctx, acct, c.SampleOwn); err == nil {
+			sample = map[string]any{"kind": "opname_zonder_band", "id": rec.ID, "name": rec.Name}
+		}
 	} else if c.SampleRec != 0 {
 		var name string
 		if s.DB.QueryRowContext(ctx, `SELECT name FROM card_recordings WHERE id = ? AND account_id = ?`, c.SampleRec, acct).Scan(&name) == nil {
@@ -595,6 +599,10 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			`DELETE FROM push_subscriptions WHERE account_id = ?`,
 			// The personal agenda feed (agendafeed.go): its link stops.
 			`DELETE FROM account_feeds WHERE account_id = ?`,
+			`DELETE FROM events WHERE owner_account = ?`,
+			`DELETE FROM invaller_requests WHERE owner_account = ?`,
+			`DELETE FROM event_rsvps WHERE account_id = ? AND member_id IS NULL`,
+			`UPDATE scene_people SET name='Oud-lid',account_id=NULL WHERE account_id=?`,
 			// A linked Spotify account and the playlist ids it made (spotify.go).
 			`DELETE FROM provider_links WHERE account_id = ?`,
 			`DELETE FROM provider_playlists WHERE account_id = ?`,

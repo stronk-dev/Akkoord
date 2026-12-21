@@ -1,7 +1,18 @@
-import type { WorkItem } from './practice.ts';
+import { splitWork, type WorkItem } from './practice.ts';
 
 export interface PracticePart { key:string; label:string; instrument:string; state?:string; players?:{id:number}[] }
 export type PracticeParts = Map<number, PracticePart[]>;
+/** Match the section tile to an open exercise. A part link is explicit.
+ * Otherwise prefer my own part, then the section without a part, then
+ * the first exercise in my list. Never borrow a chord change's note. */
+export function sectionWork(items:WorkItem[], song:number, section:string, parts:readonly PracticePart[], me:number, want?:string) {
+  const rows = splitWork(items.filter(w => w.song === song && w.section === section && !w.change && !w.shapes && !w.sheet)).open;
+  const byPart = (key:string) => rows.find(w => (w.part || '') === key);
+  if (want !== undefined) return byPart(want);
+  const own = parts.filter(p => p.state !== 'skip' && p.players?.some(m => m.id === me));
+  return (own.length === 1 && byPart(own[0].key)) || byPart('') || rows[0];
+}
+
 export function snapshot(p?:PracticePart) {
   return p && {part:p.key, part_label:p.label, instrument:p.instrument};
 }

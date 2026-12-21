@@ -123,6 +123,20 @@ func TestSessionGroups(t *testing.T) {
 	}
 	ev := event("middag")
 	key := store.NightKey(day, "middag", ev)
+	recorded := func(c *client, expect bool) {
+		t.Helper()
+		var p store.Planner
+		want(t, c.do("GET", "/api/planner?from="+day+"&to="+day+"&maat=1", nil, &p), 200)
+		for _, e := range p.Events {
+			if e.ID == ev {
+				if e.Recorded != expect {
+					t.Fatalf("recording marker for event %d = %v, want %v", ev, e.Recorded, expect)
+				}
+				return
+			}
+		}
+		t.Fatal("event missing from planner")
+	}
 	page := func(c *client, filter string) []store.NightIndexRow {
 		var p store.NightIndexPage
 		want(t, c.do("GET", "/api/sessions?today=2026-12-17"+filter, nil, &p), 200)
@@ -143,6 +157,8 @@ func TestSessionGroups(t *testing.T) {
  VALUES(?,?,'middag',?,1,'published','private','[{"id":"a","title":"Blauw"}]')`, ws, day, owner)
 	check(a, loose, "")
 	check(b, key, "")
+	recorded(a, false)
+	recorded(b, false)
 	if aRows, bRows := page(a, ""), page(b, ""); len(aRows) != 2 || len(bRows) != 1 || bRows[0].Recordings != 0 {
 		t.Fatal("private round grouped or exposed")
 	}
@@ -167,6 +183,7 @@ func TestSessionGroups(t *testing.T) {
  VALUES(?,?,'middag',?,?,1,'draft','private')`, ws, day, ev, owner)
 	check(a, loose, key, key, loose)
 	check(b, loose, key, loose)
+	recorded(b, true)
 	if p := eventPlayed(t, b, ev); p == nil || len(p.Items) != 1 {
 		t.Fatal("missing automatic play")
 	}
@@ -179,6 +196,8 @@ func TestSessionGroups(t *testing.T) {
 	check(b, key, key, "n2026-12-13__0")
 	nightExec(t, st, "UPDATE recordings SET part='middag' WHERE workspace_id=? AND event_id IS NULL", ws)
 	second := event("middag")
+	recorded(a, true)
+	recorded(b, false)
 	check(b, key, "")
 	check(b, loose, "")
 	if p := page(b, ""); len(p) != 3 {

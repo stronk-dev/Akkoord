@@ -93,3 +93,69 @@ test('source keys and link labels survive a ChordPro round trip', () => {
   for (const k of ['isrc', 'musicbrainz', 'sources', 'link']) assert.equal(back.meta[k], s.meta[k], k);
   assert.deepEqual(back.linkLabels, s.linkLabels);
 });
+
+test('stacked parts stay below the same lyric, before the next pair', () => {
+  const song = [
+    '[Couplet]', 'C', 'Hier staat de boot',
+    'Bas: op de tel: zacht', 'G|--3--|', 'Drums:', 'HH|x-x-x-|',
+    'D', 'Daar wacht de trein', '',
+  ].join('\n');
+  const cho = [
+    '{start_of_verse: Couplet}', '[C]Hier staat de boot', '{end_of_verse}',
+    '{start_of_tab-bass: Bas: op de tel: zacht}', 'G|--3--|', '{end_of_tab}',
+    '{start_of_tab-drums: Drums}', 'HH|x-x-x-|', '{end_of_tab}',
+    '{start_of_verse: Couplet}', '[D]Daar wacht de trein', '{end_of_verse}', '',
+  ].join('\n');
+  assert.equal(toChordPro(song), cho);
+  assert.equal(fromChordPro(cho), song);
+  const sections = parseSong(fromChordPro(cho)).sections;
+  assert.equal(sections.length, 1);
+  assert.deepEqual(sections[0].lanes?.map(l => l.anchor), [1, 1]);
+});
+
+test('grids, standalone blanks and repeated section names keep their own positions', () => {
+  const song = [
+    '[Brug]', 'G', 'De straat is stil', '', 'Blazers: kort', '| F#  A B . | G . . . |',
+    'D', 'Er klinkt gefluit', '', '[Brug]', 'Am', 'En even later weer', '',
+  ].join('\n');
+  const cho = toChordPro(song);
+  assert.match(cho, /\{start_of_grid-wind: Blazers: kort\}/);
+  const back = fromChordPro(cho);
+  assert.equal(back, song);
+  assert.equal(parseSong(back).sections[0].lanes?.[0].anchor, undefined);
+  const external = cho.replace('\n\n{end_of_bridge}\n', '\n{end_of_bridge}\n\n');
+  assert.equal(fromChordPro(external), song);
+  assert.equal(fromChordPro('{sov: Deel}\nLinks\n{eov}\n{sov: Deel}\nRechts\n{eov}'), '[Deel]\nLinks\nRechts\n');
+});
+
+test('a riff reference exports the actual staff and its tuning once, with its repeat count', () => {
+  const staff = ['|--2--|', '|-----|', '|-----|', '|-----|', '|-----|'].join('\n');
+  const song = [
+    'Title: De wekker', '', '[Intro]', 'Bas (5): Riff A', staff, '',
+    '[Refrein]', 'C', 'Zing zacht', 'Bas: Riff A x2', 'D', 'Dan klinkt de klok', '',
+  ].join('\n');
+  const cho = toChordPro(song);
+  assert.ok(cho.includes(['{start_of_tab-bass: Bas (5): Riff A x2}', staff, '{end_of_tab}'].join('\n')));
+  const back = fromChordPro(cho);
+  assert.equal(back, song.replace('Bas: Riff A x2', 'Bas (5): Riff A x2\n' + staff));
+  assert.equal(toChordPro(back), cho);
+});
+
+test('custom part, tuning, internal system break and following margin note survive together', () => {
+  const song = [
+    '[Intro]', 'D', 'De wekker gaat', 'Laag (drop D): zacht', 'G|--3--|', 'D|-----|',
+    '', 'G|--1--|', 'D|-----|', '>> Nu kijken', 'G', 'Ik sta op', '',
+  ].join('\n');
+  const cho = toChordPro(song, ['Laag']);
+  assert.match(cho, /\{start_of_tab-part: Laag \(drop D\): zacht\}/);
+  assert.equal(fromChordPro(cho, ['Laag']), song);
+});
+
+test('older labelled tabs with a separate remark and selector-only grids still import', () => {
+  const cho = [
+    '{sov: Een}', '[C]Een stap', '{eov}',
+    '{start_of_tab-bass: Bas}', '> op de tel', 'G|--2--|', '{end_of_tab}',
+    '{sog-horns}', '| F#  A B . | G . . . |', '{eog}',
+  ].join('\n');
+  assert.equal(fromChordPro(cho), '[Een]\nC\nEen stap\nBas: op de tel\nG|--2--|\nBlazers:\n| F#  A B . | G . . . |\n');
+});

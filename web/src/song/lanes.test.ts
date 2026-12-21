@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { parseSong, tabPrefix, tabRows, headRow } from './parse.ts';
-import { visibleParts, namesForPart } from './lanes.ts';
+import { visibleParts, namesForPart, laneStrings } from './lanes.ts';
 import { mergeLanes } from './laneops.ts';
 import { fromChordPro, toChordPro } from './chordpro.ts';
 import { transposeTabLines } from './tabs.ts';
@@ -50,7 +50,7 @@ test('ChordPro instrument selectors import into the previous section and survive
     assert.equal(parseSong(s).sections.length,1);
   }
   const cp=toChordPro(src);
-  assert.match(cp,/\{start_of_tab-bass: Bas\}/);
+  assert.match(cp,/\{start_of_tab-bass: Bas: op de tel\}/);
   assert.match(cp,/\{start_of_tab-drums: Drums\}/);
   assert.match(cp,/\{start_of_grid-wind: Blazers\}/);
   assert.deepEqual(parseSong(fromChordPro(cp)).sections[0].lanes?.map(l=>[l.part,l.remark]),[['Bas','op de tel'],['Drums',''],['Blazers','']]);
@@ -58,7 +58,7 @@ test('ChordPro instrument selectors import into the previous section and survive
 test('custom line-up names and a leading note grid round-trip with the song',()=>{
   const text='[Intro]\n'+bass.replace('Bas:','Laag:');
   const cp=toChordPro(text,['Laag']);
-  assert.match(cp,/\{start_of_tab-part: Laag\}/);
+  assert.match(cp,/\{start_of_tab-part: Laag: op de tel\}/);
   const back=fromChordPro(cp,['Laag']);
   assert.equal(parseSong(back,['Laag']).sections[0].lanes?.[0].remark,'op de tel');
   assert.equal(parseSong(horns).sections[0].lanes?.[0].part,'Blazers');
@@ -100,4 +100,18 @@ for (const c of laneCases) test('lane end rule: '+c.name, () => {
     assert.ok(song.sections.some(s => sungIn(visibleParts(s, ['sax']).lines)), `${sung} is hidden for another part`);
     assert.ok(!song.sections.some(s => s.lanes?.some(l => l.lines.some(x => 'lyric' in x && x.lyric === sung || 'text' in x && x.text === sung))), `${sung} is inside a lane`);
   }
+});
+
+test('rhythm needs a staff and whole words stay outside the part',()=>{
+  for(const text of ['THE SHEET', 'W H']){
+    assert.equal(parseSong('[Intro]\nBas:\n'+text+'\nZing mee').sections[0].lanes,undefined);
+  }
+  assert.equal(parseSong('[Intro]\nBas:\nTHE SHEET\nG|--1--|').sections[0].lanes,undefined);
+  assert.equal(parseSong('[Intro]\nBas:\nW H\nC\nG|--1--|').sections[0].lanes?.[0].end,5);
+});
+test('a named string takes precedence over drop tuning for bare rows',()=>{
+  const bare = Array(4).fill('|--3--|');
+  assert.deepEqual(laneStrings('Bas','4 drop D',bare),['G','D','A','D']);
+  bare[3]='E|--3--|';
+  assert.deepEqual(laneStrings('Bas','4 drop D',bare),['G','D','A','E']);
 });

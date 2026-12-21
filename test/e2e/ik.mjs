@@ -33,6 +33,10 @@ try {
   check(await A.until(`return document.querySelectorAll('#ikJump a').length===10`), 'Instellingen: a jump list of ten groups');
   const tabs = await A.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`);
   check(tabs === 'overzicht,agenda,wiebetaaldwat,muzikantkaart,uitnodigen,instellingen', 'Ik: six tabs (Uitnodigen: SC08), Overzicht first, no Profiel, Privacy or Account tab', tabs);
+  check(await A.ev(`const nav=document.getElementById('ikJump').getBoundingClientRect();
+    const row=[...document.querySelectorAll('#ikSet .srhead')].find(e=>e.offsetWidth)?.getBoundingClientRect();
+    return row && row.left>=nav.right && row.width>=800 && row.right<=innerWidth+1`),
+    'settings leave room for both the jump list and the active label, value and edit action');
   const groups = await A.ev(`return [...document.querySelectorAll('#ikJump a')].map(a=>a.querySelector('.jt').textContent).join(' | ')`);
   check(groups === 'Jij in De Wolven | Weergave en muziek | Luisteren en diensten | Meldingen | Privacy | Account | Apparaten | Dit apparaat | Je gegevens en hulp | Ingrijpend', 'the groups in the designed order', groups);
   check(await A.ev(`const r=document.querySelector('[data-row="f-theme"]');return r.querySelector('.srlab').textContent==='Thema'&&r.querySelector('.srv').textContent.length>0&&r.querySelector('[data-unfold]').textContent==='Wijzigen'&&r.querySelector('.sred').hidden`), 'a row: label, value in words, Wijzigen; the editor folded');
@@ -140,6 +144,18 @@ try {
   await A.click('nav.rail a[data-nav=ik]');
   check(await A.until(`return location.pathname==='/b/de-wolven/ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='overzicht'&&!!document.querySelector('#ovBands .ovband')`, 10000), '1440: one tap on Ik opens Overzicht');
   check(await A.ev(`return document.querySelector('#ikOverview .tkop h2').textContent==='Bram'`), 'the Kop: your name');
+  for (const [w,h] of [[1366,768],[1536,864],[1920,1080],[1440,900]]) {
+    await A.size(w,h);
+    const row = await A.ev(`const tiles=['ovBands','ovCard','ovAccount'].map(id=>document.getElementById(id));
+      if (tiles.some(t=>!t)) return null;
+      const boxes=tiles.map(t=>t.getBoundingClientRect());
+      return {sameLine:boxes.every(r=>Math.abs(r.top-boxes[0].top)<2),
+        usable:boxes.every(r=>r.width>=230 && r.right<=innerWidth+1),
+        fit:tiles.every(t=>t.scrollWidth<=t.clientWidth+1),
+        span:Math.round(boxes.at(-1).right-boxes[0].left)}`);
+    check(row && row.sameLine && row.usable && row.fit && row.span>=1000,
+      `${w}: bands, musician card and account can be scanned together`, row);
+  }
   const ctx = await A.ev(`return document.querySelector('#ikOverview .tkctx').textContent`);
   check(/Lid van De Wolven/.test(ctx) && /Invaller in Koperkapel t\/m \d+ \S+, daarna aanhang/.test(ctx), 'the Kop: who you are in each band, with the invaller\'s end date', ctx);
   const bands = await A.ev(`return [...document.querySelectorAll('#ovBands .ovband')].map(a=>a.textContent.replace(/\\s+/g,' ').trim())`);
@@ -181,7 +197,7 @@ try {
       agenda:sum('agenda'),wbw:sum('wiebetaaldwat'),inst:sum('instellingen'),instHref:n.querySelector('[data-tab=instellingen]').getAttribute('href'),
       h:Math.min(...[...n.querySelectorAll('a.secrow')].map(r=>r.offsetHeight)),after:n.compareDocumentPosition(document.querySelector('#ikOverview .tkop'))&Node.DOCUMENT_POSITION_PRECEDING,
       tiles:[...document.querySelectorAll('#ikOverview .tile')].filter(t=>t.offsetWidth).map(t=>t.id).join()}`, 10000);
-  check(l && l.strip === 0 && l.back === 0 && l.rows === 'agenda,wiebetaaldwat,muzikantkaart,uitnodigen,instellingen' && l.h >= 44 && l.after, '390: a section list under the Kop instead of the tab strip', l);
+  check(l && l.strip === 0 && l.back === 0 && l.rows === 'agenda,wiebetaaldwat,muzikantkaart,uitnodigen,opnames,instellingen' && l.h >= 44 && l.after, '390: a section list under the Kop instead of the tab strip', l);
   check(l && /^(Volgende: |Niets gepland)/.test(l.agenda) && /^Je account: nog 2 dingen$/.test(l.inst) && l.instHref.endsWith('/ik/instellingen#personal'), '390: live lines: the next date, the account (it opens what is missing)', l);
   check(l && !/ovMoney|ovCard|ovAccount/.test(l.tiles) && /ovBands/.test(l.tiles), '390: the tiles the list answers step aside; Mijn bands stays', l?.tiles);
   await A.ev(`document.querySelector('#ikSecs a[data-tab=wiebetaaldwat]').click()`);
