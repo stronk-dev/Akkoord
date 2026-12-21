@@ -400,6 +400,7 @@ web/src/app/tuner.ts            gig
 web/src/app/plot.ts             gig band
 web/src/music/pitch.ts          gig
 internal/server/gig.go          gig availability brief
+internal/server/stageplan.go    gig brief crew
 internal/store/gig.go           gig availability
 
 # ---- recordings, sessions, photos ----------------------------------------------
@@ -1297,6 +1298,8 @@ web/src/app/main.ts              phonebar
 web/src/app/minibars.ts          band played pot
 web/src/app/minibars.test.ts     NONE
 web/src/app/stagefill.ts         gig
+web/src/app/stageinputs.ts       gig
+web/src/app/stageinputs.test.ts  NONE
 web/src/app/stagefill.test.ts    NONE
 internal/store/kroniek_test.go   NONE
 internal/store/transitions.go    played

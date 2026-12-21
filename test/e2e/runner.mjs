@@ -182,7 +182,7 @@ const JOBS = {
   performance:    { est: 21,  setup: c => [c.newBand('Timingband'), c.direct(1)] },
   tracksplay:     { est: 45,  setup: c => [c.newBand('Sporenband')] },
   samples:        { est: 35,  setup: c => [c.newBand('Voorbeeldband')] },
-  gig:            { est: 45,  setup: c => [c.newBand('Gigband')] },
+  gig:            { est: 50,  setup: c => [c.newBand('Gigband'), c.direct(1), c.direct(1), c.direct(1), c.direct(1)] },
   brief:          { est: 20,  setup: c => [c.newBand('Gigband')] },
   lesbrief:       { est: 20,  setup: c => [c.newBand('Bandklas')] },
   // Passkeys need a domain: localhost and -public-url.
