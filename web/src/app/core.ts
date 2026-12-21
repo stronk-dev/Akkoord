@@ -15,7 +15,7 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 export type Tier = 'lid' | 'invaller' | 'aanhang' | 'wacht' | 'oud-lid' | 'geen'; // geen: signed in, in no band (Ik only)
 export interface MyBand { id: number; name: string; slug: string; logo?: number; member: number; instrument?: string; unread: number; tier?: Tier }
 export interface Me { id: number; name: string; workspace: { id: number; name: string; slug?: string }; avatar?: number; roles?: string[]; usual?: string[];
-  account?: number; bands?: MyBand[]; instrument?: string; tier?: Tier;
+  account?: number; bands?: MyBand[]; band_start?: 'direct' | 'request' | 'waiting'; instrument?: string; tier?: Tier;
   /** The rules of the server's tier table (internal/server/tierrules.go) this member has: may(). */
   may?: TierRule[];
   /** In no band (tier geen): ever let in, so the whole home stays (Muzikantkaart, Scene, invallerlijst, pleinen; ownership step 4). */
@@ -762,9 +762,17 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
     if (focusBack) back?.focus({ preventScroll: true });
   };
   const onBlur = () => close();
+  const sheet = !opts.dialog && matchMedia('(max-width:700px)').matches;
+  const openedAt = sheet ? anchor?.getBoundingClientRect() : undefined;
   const onScroll = (e: Event) => {
     const target = e.target;
     if (target instanceof Node && stack.some(s => s.m.contains(target))) return;
+    // A list may deliver its last scroll after a tap already opened a sheet.
+    // Dismiss when the trigger moves, not on a queued event at the same spot.
+    if (openedAt && anchor?.isConnected && target instanceof Node && target.contains(anchor)) {
+      const now = anchor.getBoundingClientRect();
+      if (now.top === openedAt.top && now.left === openedAt.left) return;
+    }
     // A neighbouring panel can finish laying out while the menu is open.
     if (!anchor || !(target instanceof Node) || target.contains(anchor) || !anchor.isConnected) close();
   };
@@ -856,13 +864,14 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
     if (stack[level + 1]?.from === b) { if (focus) btns(stack[level + 1].m)[0]?.focus(); return }
     open(it.sub!, level + 1, m => anchorPopup(m, b.getBoundingClientRect(), { side: 'beside' }), b, focus);
   };
-  const sheet = !opts.dialog && matchMedia('(max-width:700px)').matches;
   open(items, 0, m => sheet ? m.classList.add('sheet') : anchor ? anchorPopup(m, anchor.getBoundingClientRect(), { align: (at as { align?: 'start' | 'end' }).align }) : placePopup(m, (at as { x: number }).x, (at as { y: number }).y));
   if (anchor) anchor.setAttribute('aria-expanded', 'true');
   setTimeout(() => { if (!stack.length) return; document.addEventListener('pointerdown', out, true); addEventListener('blur', onBlur); addEventListener('resize', onBlur); addEventListener('scroll', onScroll, true) });
   addEventListener('popstate', onBlur);
   opts.dialog?.addEventListener('close', onBlur);
-  ctxClose = () => close();
+  // A mounted view can dispose its old menu after another view opened one.
+  // Never clear the new menu's closer in that case.
+  ctxClose = () => { if (stack.length) close() };
   return ctxClose;
 }
 /** Context menu at a point (right click, or long press on touch). */

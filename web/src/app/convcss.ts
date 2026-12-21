@@ -317,8 +317,6 @@ button.cvctitle{color:inherit;font-size:15px}
   .cvtools .cvtb{min-width:30px;padding:0 4px}
   .cvcard{max-width:100%}
 }
-body.kb nav.rail{display:none}
-@media (max-width:700px){body.kb{grid-template-rows:auto minmax(0,1fr)}}
 `;
 
 export function convCss() {

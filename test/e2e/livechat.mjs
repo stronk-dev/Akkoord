@@ -31,6 +31,39 @@ const moderate=async(p,id,action)=>{
   await p.click(`.liveChat [data-line="${id}"] button`);
   await menu(p,action);
 };
+const lineTarget=id=>`.liveChat [data-line="${id}"]`;
+const messageContext=(p,id)=>p.ev(`const el=document.querySelector('${lineTarget(id)} > div'),r=el.closest('.lc-log').getBoundingClientRect();
+  return !el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:r.left+16,clientY:r.top+16}))`);
+const actions=p=>p.ev(`return [...document.querySelectorAll('.pop.ctx [role=menuitem]')].map(b=>b.dataset.a).join(',')`);
+const escape=p=>p.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`);
+const hostContext=async(p,id,w)=>{
+  await front(p);
+  const target=lineTarget(id);
+  check(await p.ev(`const el=document.querySelector('${target} > div'),sel=getSelection(),range=document.createRange();
+    const native=t=>t.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}));
+    range.selectNodeContents(el);sel.removeAllRanges();sel.addRange(range);
+    const kept=native(el)&&!sel.isCollapsed;sel.removeAllRanges();
+    return kept&&native(document.querySelector('.bc-air .liveChat form input'))&&native(document.querySelector('.bc-air video'))&&!document.querySelector('.pop.ctx')`),
+    w+' selection, composer and camera preview retain native menus');
+  await p.click(target+' button');
+  const expected=await actions(p);
+  await escape(p);
+  check(await messageContext(p,id)&&await actions(p)===expected&&expected==='remove,mute,block,report',
+    w+' context actions match the visible host menu exactly',expected);
+  check(await p.ev(`const m=document.querySelector('dialog.bc-air[open] > .pop.ctx');
+    if(!m||!m.contains(document.activeElement))return false;
+    const r=m.querySelector('button[data-a=remove]').getBoundingClientRect();
+    return m.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`),w+' host menu is reachable above the live dialog');
+  await p.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'a',bubbles:true,cancelable:true}))`);
+  await escape(p);
+  check(await p.ev(`return document.activeElement===document.querySelector('${target} button')&&
+    document.querySelector('.bc-air video').srcObject.getVideoTracks().length===1&&!document.querySelector('.pop.ctx')`),
+    w+' menu shortcuts leave the camera alone and Escape restores message focus');
+  const key=w===390?'ContextMenu':'F10';
+  check(await p.ev(`return !document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'${key}',shiftKey:${key==='F10'},bubbles:true,cancelable:true}))`)&&await actions(p)===expected,
+    w+' keyboard reaches the same message actions');
+  await escape(p);
+};
 const fits=p=>p.ev(`const chat=document.querySelector('.liveChat'),log=chat.querySelector('.lc-log'),send=chat.querySelector('form button');
   return chat.scrollWidth<=chat.clientWidth+1&&log.scrollWidth<=log.clientWidth+1&&log.clientHeight>=48&&
     document.documentElement.scrollWidth<=innerWidth+1&&send.offsetWidth>=44&&send.offsetHeight>=44`);
@@ -70,13 +103,30 @@ try{
     for(const [p,role] of [[host,'host'],[mod,'moderator'],[viewer,'viewer']]){
       await front(p);
       check(await fits(p),w+' '+role+' chat wraps without horizontal scrolling and composer has a full touch target');
+      if(p===host&&w===390){
+        const row=await p.ev(`const keys=document.querySelector('.bc-air .bc-keys'),stop=keys.querySelector('[data-stop]');
+          const grid=keys.getBoundingClientRect(),r=stop.getBoundingClientRect();
+          return {buttons:[...keys.children].filter(b=>b.offsetWidth).length,width:r.width,available:grid.width,
+            hit:stop.contains(document.elementFromPoint(r.left+r.width*.75,r.top+r.height/2))}`);
+        check(row.buttons===3&&row.width>=row.available-1&&row.hit,'390: with three visible controls, Stoppen fills the last row and accepts a tap on its right half',row);
+      }
       if(process.env.E2E_SHOTS)await p.shot(`${process.env.E2E_SHOTS}/livechat-${role}-${w}.png`);
     }
-    await moderate(viewer,help,'report');
+    await hostContext(host,line,w);
+    await front(viewer);
+    check(await messageContext(viewer,help)&&await actions(viewer)==='report',w+' a viewer gets only the existing report action');
+    await menu(viewer,'report');
     await visible(viewer,'#reportSend');await viewer.click('#reportSend');
     check(await viewer.until(`return !document.querySelector('#reportSend')`),w+' the regular report dialog sends the message');
     check(Number(sql("SELECT count(*) FROM reports WHERE kind='live_chat' AND target_id="+help))>0,w+' the report reached moderation');
-    await moderate(mod,line,'remove');
+    await front(mod);
+    if(w===390){
+      await mod.ev(`const el=document.querySelector('${lineTarget(line)} > div'),r=el.closest('.lc-log').getBoundingClientRect();
+        el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch',isPrimary:true,button:0,clientX:r.x+16,clientY:r.y+16}))`);
+      check(await visible(mod,'.pop.ctx.sheet button[data-a=remove]'),'a stationary touch opens the moderator sheet');
+      await mod.ev(`document.querySelector('${lineTarget(line)} > div').dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerType:'touch',isPrimary:true}))`);
+    }else check(await messageContext(mod,line),'right-click opens the moderator menu');
+    await menu(mod,'remove');
     check(await sees(viewer,line,true)&&await sees(host,line,true),w+' removing a message retracts it for sender and host');
   }
   await controls(mod,'slow');
@@ -102,5 +152,8 @@ try{
   await visible(host,'dialog[open] [value=ok]');
   await host.click('dialog[open] [value=ok]');
   check(await host.until(`return (await (await fetch('/api/me/privacy')).json()).live_blocks.some(b=>b.name==='Tess')`),'a block is listed under the host’s privacy settings');
+  check(await messageContext(host,help)&&await actions(host)==='remove,report','a fellow moderator has no mute or block command');
+  check((await post(mod,path,{action:'remove',id:Number(help)})).status===200,'another moderator retracts a message in an open menu');
+  check(await host.until(`return !document.querySelector('${lineTarget(help)}')&&!document.querySelector('.pop.ctx')`,10000),'a retracted message leaves no stale actions or preview');
   finish();
 }catch(e){finish(e)}

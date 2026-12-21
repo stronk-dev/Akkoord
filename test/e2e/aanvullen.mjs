@@ -209,6 +209,7 @@ try {
     window.fetch=async (url,o)=>{
       const u=String(url),body=typeof o?.body==='string'?o.body:'';
       sent.push({url:u,body,credentials:o?.credentials,ref:o?.referrerPolicy});
+      if(u==='/api/catalogue/search'&&window.emptyChart)return Response.json({results:[],charts:[],chart_note:'Geen schema bij deze opname.'});
       if(u==='/api/catalogue/search')return Response.json({results:[],charts:[${JSON.stringify(CHART)},${JSON.stringify(OTHER)}]});
       if(u.startsWith('https://lrclib.net/api/v2/search'))return Response.json([${JSON.stringify(LRC)}]);
       if(u==='https://lrclib.net/api/get/25')return Response.json({...${JSON.stringify(LRC)},syncedLyrics:${JSON.stringify(SYNCED)}});
@@ -276,7 +277,18 @@ try {
     await openSong(tid); await fake(); await bewerken();
     await tapOn('#edFill');
     await p.until(`return !!document.querySelector('#fillPane [data-card=chords]')`);
-    await tapOn('#fillPane [data-card=chords] [data-card-tab=paste]');
+    await p.ev('window.emptyChart=true');
+    await tapOn('#fillPane [data-card=chords] form button');
+    check(await p.until(`const el=document.querySelector('[data-no-chart]');
+      return el && el.closest('section').textContent.includes('Geen schema bij deze opname.') &&
+        [...el.querySelectorAll('button')].every(b=>b.offsetHeight>=44&&b.getBoundingClientRect().right<=innerWidth+1)`),
+      'an empty catalogue reply offers both next steps at '+w);
+    await shot('chords-empty-'+w);
+    await tapOn('[data-retry-chart]');
+    check(await p.ev(`const t=document.activeElement;return t?.name==='title'&&t.selectionStart===0&&t.selectionEnd===t.value.length&&
+      sent.filter(r=>r.url==='/api/catalogue/search').length===1`),'retry selects the title without starting another search at '+w);
+    await tapOn('[data-no-chart] [data-card-tab=paste]');
+    check(await p.ev(`return document.activeElement?.dataset.paste==='chords'`),'type or paste focuses the chart at '+w);
     await p.type('#fillPane [data-paste=chords]', '[Couplet]\nC F G C\n\n[Refrein]\nAb Bb\nEb Ab\n');
     await tapOn('#fillPane [data-use-paste=chords]');
     check(await p.until(`return document.querySelectorAll('#fillPane .fch.k-chords').length===2`), 'a pasted chart gives changes at ' + w);

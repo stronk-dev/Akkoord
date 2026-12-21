@@ -103,7 +103,7 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
     audioState();
   };
   d.addEventListener('keydown',e=>{
-    if(e.ctrlKey||e.altKey||e.metaKey||e.repeat||(e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable]'))return;
+    if(e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey||e.repeat||(e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable],[role=menu]'))return;
     const name=({m:'mark',f:'clip',a:'audio'} as Record<string,string>)[e.key.toLowerCase()];
     if(name&&!btn(name).hidden){e.preventDefault();btn(name).click()}
   });

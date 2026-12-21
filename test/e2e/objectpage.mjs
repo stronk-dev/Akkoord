@@ -200,7 +200,11 @@ try {
       const at=d=>{const e=document.elementFromPoint(r.left+r.width/2,r.bottom+d);return e?(s.contains(e)?'stw':e.tagName+'.'+e.className):'none'};
       return {h:Math.round(r.height),bottom:Math.round(r.bottom),at4:at(4),at6:at(6),pos:getComputedStyle(s).position,z:getComputedStyle(s).zIndex,before:getComputedStyle(s,'::before').inset}`);
     check(stw.h >= 32 && stw.at4 === 'stw', `${w}: Liedjes: the row's status word is a 32 px chip with a larger hit area`, stw);
-    await A.ev(`[...document.querySelectorAll('#sList li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw').click()`);
+    await A.ev(`const list=document.querySelector('#sList');
+      [...list.querySelectorAll('li button[data-k]')].find(b=>/Zomerregen/.test(b.textContent)).querySelector('.stw').click();
+      // Deliver the outstanding scroll after menu listeners are active.
+      await new Promise(resolve=>setTimeout(resolve,0));
+      list.dispatchEvent(new Event('scroll'))`);
     check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&m.querySelectorAll('[role=menuitem]').length===5&&!!m.querySelector('[aria-current=true]')&&!document.querySelector('#vSongs').classList.contains('has-song')`), `${w}: Liedjes: the row's status word opens the status sheet (the song stays closed)`, await A.ev(`const m=document.querySelector('.pop[role=menu]');return {pop:!!m,sheet:!!m?.classList.contains('sheet'),items:m?.querySelectorAll('[role=menuitem]').length,cur:!!m?.querySelector('[aria-current=true]'),song:document.querySelector('#vSongs').classList.contains('has-song'),path:location.pathname}`));
     await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     await A.until(`return !document.querySelector('.pop.sheet')`);

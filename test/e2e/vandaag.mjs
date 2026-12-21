@@ -89,6 +89,8 @@ try {
   await K.join(NEW_K, 'Kees');
   await V.join(DW1, 'Vera');
   await J.join(DW2, 'Joris');
+  await K.go('/vandaag');
+  check(await K.until(`return document.querySelector('#tStraks a[href$="/planner"]')?.textContent.includes('Planner')`), 'when no appointment exists Straks offers the planner');
   // Bram also plays in Koperkapel.
   await B.go(DK1.replace(BASE, ''));
   await B.until(`return document.getElementById('inbT')?.textContent.includes('Meedoen als')`);

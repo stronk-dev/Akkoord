@@ -9,7 +9,9 @@ audience and recording defaults. During the event an eligible band member
 can use *Live gaan* with a phone or encoder. Viewers open *Nu live* on
 the same appointment. A recorded stream offers *Vanaf het begin*, a
 timeline, and a return to the live edge. Signed-in viewers chat next to
-the video on a desktop or beneath it on a phone. A musician about to start
+the video on a desktop or beneath it on a phone. On a monitor the video
+uses the space above the controls. Seek across the player width and keep
+the conversation composer accessible without scrolling. A musician about to start
 a song can ask a viewer to post a message, then choose *Chat beheren →
 Moderatoren* to hand off moderation. Each message has a menu for reporting
 abuse. See [Live video](LIVE.md).
@@ -85,7 +87,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `leider-tabs-opruimen`, `lid-ongedaan-na-inklappen`,
 `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`, `lid-uitlijnen`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
-`lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`, `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`. Oefenen: `lid-practise`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`,
+`lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`, `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`. Oefenen: `lid-practise`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`,
 `lid-drill`, `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`, `lid-song-work`.
@@ -219,7 +221,7 @@ visitor and audience (2.18).
 | 6. Melden | Report a post, reply or release, also without an account. | *Melden*; the public report form, `/melden/{code}` |
 
 **Measured by.** `leider-bandpage`, `leider-bandphoto`, `leider-audience`,
-`muzikant-waar-spelen`, `leider-release`, `leider-release-plan`, `leider-geheime-link`, `vis-geheime-link`, `lid-tijdreactie`, `leider-releases`, `lid-cijfers`, `lid-delen-insta`, `leider-post`, `aan-next`,
+`muzikant-waar-spelen`, `leider-release`, `leider-release-plan`, `lid-premiere`, `leider-geheime-link`, `vis-geheime-link`, `lid-tijdreactie`, `leider-releases`, `lid-cijfers`, `lid-delen-insta`, `leider-post`, `aan-next`,
 `aan-listen`, `aan-luisteren-bus`, `aan-onderweg`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`, `aan-event-nonames`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
 `host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`, `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`, `host-person-jam`,
 `leider-support`, `band-support-reply`, `inv-wilspelen`, `lid-prikbord`, `lid-prikbord-bord`, `oud-often` (2.8, `none`).
@@ -358,7 +360,7 @@ page, retires the offer on this device for that band member and keeps
 **Measured by.** `new-first`, `new-tour`, `new-roles`, `new-recovery`, `new-next`,
 `new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
 `new-invite-learn`, `new-invite-set`, `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`, `lid-account-veilig`, `lid-bar-swap`, `lid-recovery`,
-`lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-weekly`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,
+`lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-approve-device`, `lid-weekly`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,
 `lid-video-zuinig`, `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`, `lid-report` (step 6).
 Without a path yet (`none`): `laag-first` (2.23), `taal-first`, `taal-often`
@@ -1553,10 +1555,13 @@ Profiel. Meldingen links to the device list in Apparaten.
 *Je gegevens en hulp* and *Ingrijpend* groups of Instellingen with U40a
 (§4ad). The URL stays.
 - *Herstelcode*: a one-use recovery phrase with copy, download and print
-  controls; confirm after saving. *Mijn apparaten* lists devices, allows remote
-  sign-out, and *Op ander apparaat inloggen* makes a 5-minute pairing link whose
-  request is approved right there. *Mijn accounts samenvoegen* when there are
-  duplicates. *Uitloggen op dit apparaat*. Signed out: *Account herstellen*.
+  controls. Confirm after saving. *Mijn accounts samenvoegen* joins duplicates.
+  Signed out, *Account herstellen* stays available here.
+- *Ik → Instellingen → Apparaten* (pairing row `/ik/instellingen#pair`)
+  lists the devices and lets you sign one out. *Op ander apparaat inloggen*
+  makes a five-minute login code. *Apparaat koppelen* takes the code shown
+  on the other device. Both the avatar menu and *Uitloggen op dit apparaat*
+  return to the public homepage after a successful sign-out.
 - *Inloggen zonder dit apparaat* (DESIGN §6.3): *Passkeys* (named after the
   device, added and last-used dates, *Passkey toevoegen*, *Verwijderen*) and
   *Gebruikersnaam en wachtwoord* (set, change, remove; the no-reset line).
@@ -3529,7 +3534,11 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   or ending the session. Leaving browser fullscreen respects the same lock.
   **Pedaal** (also Ik > Dit apparaat): a test field that shows the key a
   pedal sends, then map it to volgende/vorige pagina, volgend/vorig liedje
-  or meescrollen; stored per device. **Vergrendelen**: taps, clicks and Esc
+  or meescrollen, stored per device. On a single sheet a song pedal offers
+  to play the next set in this band. An appointment supplies its date, with
+  a standalone set using its own date. Accepting loads the offered revision.
+  Locked and shared sessions keep their own music.
+  **Vergrendelen**: taps, clicks and Esc
   are ignored, the pedal keeps working; hold the lock 1.5 s to unlock.
 - **Podiumplan** (Band > Podium, `/band/podium`): a stage grid (audience at the bottom)
   with positions to drag (zang, gitaar, bas, drums, toetsen, blazers, mic,
@@ -4981,7 +4990,7 @@ today.
 | Herstelcode, e-mail address, passkeys, password, account alerts | `/ik/account` | all | once | **I· Account**; I · *Je account* tile; V · D while one is missing |
 | Naar Beheer | `/ik/account` | admin | — | **dropped** (the header lock is home) |
 | Maak mij beheerder, claim code | `/ik/account` | first lid; folded | once | **I· Account** (folded); V · D for the one-time offer |
-| My devices, pairing, *Uitloggen op dit apparaat* | `/ik/account` | all | rare | **I· Apparaten**; the avatar menu keeps *Uitloggen* |
+| My devices, pairing, *Uitloggen op dit apparaat* | `/ik/instellingen#apparaten` | all | rare | **I· Apparaten**; the avatar menu keeps *Uitloggen* |
 | Accounts koppelen | `/ik/account` | all | once | **I· Account** (folded) |
 | Mijn gegevens downloaden, Probleem melden, policies | `/ik/account` | all | rare | **I· Je gegevens en hulp**; the avatar menu keeps *Probleem melden* |
 | Account verwijderen | `/ik/account` (middle) | all | once | **I· Ingrijpend** (last) |
@@ -6363,6 +6372,18 @@ same reading panel. The title and comment identify the section. **Oefenen**
 starts the chord exercise, **Werklijst** opens a personal item and
 **Kanttekening** opens the band's margin note. Reading has no arrangement
 commands or drag handle.
+
+On phones up to 700 px wide, **Bewerken → Tekst** uses the full screen.
+The source wraps visually. The same textarea retains the exact line breaks,
+selection and undo stack. As in a conversation, the editor follows the
+visible viewport when the keyboard opens. Keep at least four lines visible
+with the tabs, save status and exit still reachable. **Blad** shows how
+the chord and lyric rows will read together.
+
+If an explicit search in **Aanvullen** finds no chord chart, show the catalogue’s
+explanation and offer **Zelf typen of plakken** and **Andere versie zoeken**.
+The second selects the title for editing. Neither action runs another search.
+A chart from the first still goes through the same preview and revision check.
 
 At rehearsal, an arranger opens **Bewerken** to change the section. On a
 phone the editor replaces the sheet, so the arranger taps the header line

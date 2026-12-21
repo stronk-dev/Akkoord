@@ -109,6 +109,21 @@ func (s *server) listBands(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, bs)
 }
 
+// This is a choice of form, never an authorisation. An existing approved
+// membership in any band enables the direct route. CanStartBand rechecks
+// the account and all operator restrictions on submit.
+func bandStartRoute(bands []store.MyBand) string {
+	if len(bands) == 0 {
+		return "request"
+	}
+	for _, b := range bands {
+		if b.Tier != store.TierWacht {
+			return "direct"
+		}
+	}
+	return "waiting"
+}
+
 // createBand: anyone approved in some band (any tier, not while waiting for
 // approval) can start a band from the band menu; they are its first member,
 // under the name they use in this band. The server admin's pause, the

@@ -688,6 +688,7 @@ textarea#src.tooling{cursor:crosshair;caret-color:transparent}
 .fillpane .fopt{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.fillpane .fopt .seg button[aria-pressed=true],.fillpane .fopt>button[aria-pressed=true],.fillpane .ftabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .fillpane .fsrcf{display:flex;gap:6px;flex-wrap:wrap}.fillpane .fsrcf input{flex:1 1 140px;min-width:0;min-height:34px}
 .fillpane .fpaste,.fillpane .fedit{width:100%;box-sizing:border-box;font:13px/1.5 var(--mono,ui-monospace,Menlo,monospace);resize:vertical}
+.fillpane [data-no-chart] button{min-height:44px;white-space:normal}
 .fillpane .fnote,.fillpane .fmsg{color:var(--mut)}.fillpane .fmsg:empty{display:none}
 .fillpane .fhits{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}.fillpane .fhits li{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.fillpane .fhits li>div{flex:1;min-width:0;overflow-wrap:anywhere}
 .fillpane .bron-v .ic{width:14px;height:14px;vertical-align:-2px}.fillpane .fverdict[data-verdict="twijfelachtig"],.fillpane .fverdict[data-verdict="past niet"]{color:light-dark(#7a5a00,#f0c64a)}
@@ -1699,6 +1700,20 @@ dialog.pdfsplit:not([open]){display:none}
   .ptabs #edSaved{font-size:11.5px;min-width:0;padding:4px;overflow-wrap:normal}
 }
 #edSaved{align-self:center;white-space:normal;line-height:1.15;min-height:32px;font-size:12px;padding:3px 7px;font-variant-numeric:tabular-nums}
+body.kb nav.rail{display:none}
+@media(max-width:700px){
+  body.kb{grid-template-rows:auto minmax(0,1fr)}
+  /* Keep the save state, exit, tools and revision warnings with the source. */
+  body:has(#vSongs.active.has-song[data-edit="1"][data-tab=text]:not([data-blad],[data-library-only]))>nav.rail,
+  #vSongs.has-song[data-edit="1"][data-tab=text]:not([data-blad]) .song>:is(.sbar,.objhead,#strip){display:none}
+  #vSongs[data-edit="1"] .ptabs :is(button[role=tab],#pEditX,#edSaved){min-height:44px}
+  #vSongs[data-edit="1"] .ptabs #pEditX{min-width:44px}
+  #vSongs.has-song[data-edit="1"][data-tab=text]:not([data-blad]) .song{padding-block:var(--safe-t) var(--safe-b)}
+  #vSongs .edwrap :is(textarea#src,#srcHl){white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-gutter:stable}
+  #srcHl .h-summary{white-space:nowrap;vertical-align:top}
+  #srcHl .h-boundary{max-width:3ch}
+  #edWarn{max-height:4.5em;overflow:auto}
+}
 #edSaved.warn,#resolveSong{color:var(--ink);border-color:var(--acc)}
 #edData .metaFields,#edData .metaLinks>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #edData .metaLinks>div{grid-template-columns:minmax(0,3fr) minmax(0,2fr) auto;align-items:end;margin-bottom:8px}
@@ -2286,7 +2301,6 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
       <input id="sFind" data-tour="songs" placeholder="Zoek in je lijst…" aria-label="Zoek liedje" autocomplete="off" data-i18n-label="songs.find" data-i18n-ph="songs.findPh">
       <div class="row" id="sFilter"></div>
       <div id="sList"></div>
-      <p class="small" id="sAnon" hidden data-i18n="songs.anon">Je bent niet aangemeld bij een band. Liedjes blijven op dit apparaat.</p>
     </aside>
     <section class="song" aria-label="Liedje">
       <div class="sbar">

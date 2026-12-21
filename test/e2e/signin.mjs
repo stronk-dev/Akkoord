@@ -57,6 +57,7 @@ try {
     await F.send('Network.enable');
     for (const path of ['/liedjes', '/aanvragen']) {
       await F.go(path);
+      if (path === '/aanvragen') check(await F.until(`return !!document.querySelector('#vAanvraag.active #aqForm #aqBand')?.offsetWidth&&document.querySelector('#aqH')?.textContent.includes('Nieuwe band beginnen')&&document.querySelector('#aqWrap').textContent.includes('beheerder')&&!document.querySelector('[data-q=direct]')`), 'signed out: starting a band explains approval and shows only the request form');
       await F.ev(`await document.fonts.ready`);
     }
     listeners.delete(log);
