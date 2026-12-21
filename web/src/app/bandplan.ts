@@ -5,7 +5,7 @@
 // in the plan's description. Lids only (the routes are lid-only).
 
 import { esc, api, toast, arm } from './core.ts';
-import { t as planText } from './i18n.ts';
+import { fmtDate, t as planText } from './i18n.ts';
 import { icon } from './icons.ts';
 
 type Parts = 'auto' | 'request' | 'off';
@@ -46,7 +46,7 @@ function css() {
 
 const size = (n: number) => n >= 1 << 30 ? (n / (1 << 30)).toFixed(1) + ' GB' : (n / (1 << 20)).toFixed(n < 10 << 20 && n > 0 ? 1 : 0) + ' MB';
 /** A period end is exclusive: the last day that counts is the day before. */
-const lastDay = (t: number) => new Date((t - 1) * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+export const lastDay = (t: number) => fmtDate(t - 1, { day: 'numeric', month: 'long', year: 'numeric' });
 const when = (t: number) => new Date(t * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
 
 function bar(name: string, used: number, max: number, bytes = true) {

@@ -4,6 +4,7 @@ import { sectionHome } from './sectionlinks.ts';
 import { tabs, views, route, path, link, positive, list, listStyle, type Tab, type Page } from './adminlists.ts';
 import { dashboard, dashboardStyle, count, attentionCount, type Attention } from './admindashboard.ts';
 import { $, api, app, formDialog, esc, on, toast, mascot, arm, modal, nav, copy, type ApiRes } from './core.ts';
+import { lastDay } from './bandplan.ts';
 import { t as planText } from './i18n.ts';
 import { icon } from './icons.ts';
 import { row } from './settingsui.ts';
@@ -674,7 +675,6 @@ function drawPlans(body:HTMLElement) {
 // A period end covers the whole named day: it ends at the next midnight.
 const untilOf=(v:string)=>{ if(!v)return 0; const d=new Date(v+'T00:00'); d.setDate(d.getDate()+1); return Math.floor(d.getTime()/1000) };
 const untilValue=(t?:number)=>{ if(!t)return ''; const d=new Date((t-1)*1000); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` };
-const lastDay=(t:number)=>new Date((t-1)*1000).toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:'numeric'});
 
 // Bands asking for another plan (Bandinstellingen → Plan en gebruik).
 async function drawPlanRequests(box:HTMLElement) {
