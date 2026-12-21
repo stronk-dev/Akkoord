@@ -29,7 +29,7 @@ import { accountTuning, TUNER_CSS } from './accounttuner.ts';
 import { installStaffCss } from './staff.ts';
 import { secListHtml, setSums, secPhone, type SecRow } from './seclist.ts';
 import { type Commitment } from './destinations.ts';
-import { showAccount, initAccount, logout, accountRowsHtml, devicesRowsHtml } from './account.ts';
+import { showAccount, refreshAccount, initAccount, logout, accountRowsHtml, devicesRowsHtml } from './account.ts';
 import { syncStatus, onSync } from './prefs.ts';
 import { clearOffline, autoOn, setAuto, offlineSummary, onOfflineChange, refreshNext } from './offline.ts';
 import { initInstall, installHtml, safariAdvice } from './install.ts';
@@ -47,9 +47,9 @@ import { talkMuteRow, loadTalkMute, wireTalkMute } from './talkmute.ts';
 import { languageHtml, wireLanguage } from './language.ts';
 import { t } from './i18n.ts';
 import { drawMailSettings } from './mail.ts';
-import { drawPleinRust } from './pleinen.ts';
+import { drawWeekly } from './weekly.ts';
 import { refreshTalk } from './overleg.ts';
-import { notifyHtml, notifySummary, wireNotify, pushDevicesHtml, pushDevicesSummary, loadPushDevices, notifyGridHtml, gridSummary } from './notify.ts';
+import { notifyHtml, notifySummary, wireNotify, notifyGridHtml, gridSummary } from './notify.ts';
 import { hasNews } from './about.ts';
 import { registerPlaces, type Place } from './places.ts';
 import { spotifyHtml, loadSpotify, wireSpotify, spotifyReturn, spotifyLinked } from './spotify.ts';
@@ -153,7 +153,6 @@ export function whoItems(): CtxItem[] {
   const items: CtxItem[] = me ? [
     // Ik lives here on every width (U85): the name row opens Ik → Overzicht.
     { label: `${me.name}${(me.bands?.length ?? 1) > 1 ? ` · ${me.bands!.length} bands` : me.workspace.name ? ' · ' + me.workspace.name : ''}`, icon: 'user', hint: t('menu.ikHint'), on: here().startsWith('/ik'), run: () => nav('/ik') },
-    { label: t('menu.account'), icon: 'key', hint: t('menu.accountHint'), run: () => nav('/ik/account') },
     { label: t('menu.settings'), icon: 'sliders', hint: t('menu.settingsHint'), run: () => nav('/ik/instellingen') },
     { label: t('menu.problem'), icon: 'flag', hint: t('menu.problemHint'), run: () => reportProblem() },
     { label: t('menu.news'), icon: 'star', hint: t(news ? 'menu.newsHintNew' : 'menu.newsHint'), dot: news, run: () => nav('/nieuw') },
@@ -304,11 +303,16 @@ function drawSettings() {
   const [grepen, blad, akkoorden, podium, penGroup, listen, whole] = settingsList();
   fill('ikWeergave', languageHtml() + [grepen, blad, akkoorden, podium, penGroup].map(([title, fields]) => sub(title) + (fields.length ? fields.map(fieldRow).join('') : sheetRow())).join('') + penLine());
   fill('ikLuisteren', listen[1].map(fieldRow).join('') + spotifyHtml() + (spotifyLinked() ? whole[1].filter(f => f[0] === 'spPlay' || settings.spPlay).map(fieldRow).join('') : ''));
-  if (st !== 'out') fill('ikMeld', meldingenHtml());
+  if (st !== 'out') {
+    // Keep an open editor (including a pending save) across device redraws.
+    const weekly = document.getElementById('ikPleinRow');
+    fill('ikMeld', meldingenHtml());
+    if (weekly) document.getElementById('ikPleinRow')?.replaceWith(weekly);
+  }
   fill('ikDevice', deviceHtml());
   if (st !== 'out') fill('ikDanger', dangerHtml());
   void drawMailSettings();
-  if (st === 'band') void drawPleinRust();
+  if (st !== 'out') void drawWeekly();
   const f = document.getElementById('ikFilter') as HTMLInputElement | null;
   if (f?.value) runFilter(f.value);
 }
@@ -338,7 +342,7 @@ function meldingenHtml(): string {
   const grid = notifyGridHtml();
   return row({ id: 'soorten', label: t('set.whereRow'), value: esc(gridSummary()), open: true, words: 'meldingen soorten kanalen apparaat e-mail mail push standaard raster wat komt waar', editor: `<div id="ntGridBox" data-html="${esc(grid)}">${grid}</div>` })
     + row({ id: 'notify', label: t('set.notifyRow'), labelId: 'ntHead', value: notifySummary(), device: true, words: 'meldingen notificaties push browser dit apparaat', editor: `<div id="ikNotify">${notifyHtml()}</div>` })
-    + row({ id: 'pushdevs', label: t('set.pushDevices'), value: pushDevicesSummary(), more: t('set.view'), words: 'pushdienst apparaten meldingen verwijderen', editor: pushDevicesHtml() })
+    + '<p class="small"><a href="/ik/instellingen#devices" id="ntDevices">Meldingen op andere apparaten bekijken of uitzetten</a></p>'
     + '<div id="ikMailRow"></div>'
     + '<div id="ikPleinRow"></div>'
     + talkMuteRow()
@@ -457,11 +461,11 @@ function showSettings(at: GroupId | null) {
   void showAccount();
   if (document.getElementById('ikPrivacyBody')) void showPrivacy($('ikPrivacyBody'));
   if (state() === 'band') void showProfile();
-  if (state() !== 'out') { void loadPushDevices(redraw); void loadReminders(redraw); void loadTalkMute(redraw) }
+  if (state() !== 'out') { void loadReminders(redraw); void loadTalkMute(redraw) }
   const [g, spot] = fromLocation(at);
   openGroup(g, false);
   if (!quiet) requestAnimationFrame(() => {
-    const el = spot ? document.getElementById(spot) : null;
+    const el = spot === 'plRustH' ? document.getElementById('plPrefs') : spot ? document.getElementById(spot) : null;
     if (el) { reveal(el); (el.closest('.srow') ?? el).scrollIntoView({ block: 'start' }) }
     else openGroup(g);
   });
@@ -486,10 +490,10 @@ function places(): Place[] {
     own(t('lang.h'), 'weergave', '#langField', 'taal language vertaling'),
     own(t('set.whereRow'), 'meldingen', '[data-row=soorten]', 'wat komt waar meldingen soorten e-mail apparaat standaard'),
     own(t('set.notifyRow'), 'meldingen', '[data-row=notify]', 'meldingen op dit apparaat notificaties push browser'),
-    own(t('set.pushDevices'), 'meldingen', '[data-row=pushdevs]', 'pushdienst apparaten meldingen'),
+    own(t('account.devicesH'), 'apparaten', '[data-row=devices]', 'pushdienst apparaten meldingen'),
     own('Bandgesprekken stil', 'meldingen', '[data-row=talkmute]', 'stil dempen mute kanaal band gesprekken vermeldingen mededelingen'),
     own(t('set.remindersRow'), 'meldingen', '[data-row=reminders]', 'herinneringen herinneren stemmen beschikbaarheid'),
-    own('Pleinen: stille uren en weekoverzicht', 'meldingen', '[data-row=pleinrust]', 'pleinen rust stille uren weekoverzicht uit je pleinen'),
+    own('Rust en weekoverzicht', 'meldingen', '[data-row=pleinrust]', 'pleinen rust stille uren weekoverzicht uit je pleinen'),
     own(t('set.signinRow'), 'account', '#signinH', 'passkey wachtwoord gebruikersnaam inloggen'),
     own(t('set.linkRow'), 'account', '[data-row=link]', 'koppelen koppelcode twee accounts'),
     own(t('set.pairRow'), 'apparaten', '[data-row=pair]', 'ander apparaat inloggen koppelen goedkeuren'),
@@ -511,7 +515,7 @@ export function initIk() {
   initProfile(root);
   initInstall(root);
   wireLanguage(root);
-  wireNotify(root, redraw);
+  wireNotify(root, redraw, refreshAccount);
   wireMomentSwitch(root, redraw);
   wireSpotify(root, redraw);
   wireReminders(root, redraw, refreshTalk);

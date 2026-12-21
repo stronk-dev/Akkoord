@@ -115,6 +115,7 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 	// what was sent in the last 30 days (kind and outcome); never a link token.
 	// The personal agenda feed (agendafeed.go): whether there is one; never the link.
 	q("agenda_feed", `SELECT created_at FROM account_feeds WHERE account_id = ?`, acct)
+	q("notifications", `SELECT quiet, quiet_from, quiet_to, tz_min, quiet_zone, digest, weekly_scene, weekly_band, weekly_chosen FROM plein_prefs WHERE account_id = ?`, acct)
 	q("mail_address", `SELECT address, added_at, verified_at, kinds, digest FROM mail_addresses WHERE account_id = ?`, acct)
 	q("mail_sent", `SELECT kind, outcome, count(*) AS mails FROM mail_sent WHERE account_id = ? GROUP BY kind, outcome ORDER BY kind`, acct)
 	// A linked Spotify account (spotify.go): never the sealed token.

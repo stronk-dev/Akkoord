@@ -191,6 +191,11 @@ func (s *Store) VerifyMailAddress(ctx context.Context, acct int64, lookup []byte
 	})
 }
 
+// SetMailKinds leaves the independent one-click weekly unsubscribe untouched.
+func (s *Store) SetMailKinds(ctx context.Context, acct int64, kinds []string) error {
+	return affected(s.DB.ExecContext(ctx, `UPDATE mail_addresses SET kinds=? WHERE account_id=? AND verified_at IS NOT NULL`, strings.Join(CleanKinds(kinds), ","), acct))
+}
+
 // SetMailPrefs stores which kinds come by mail and the digest.
 func (s *Store) SetMailPrefs(ctx context.Context, acct int64, kinds []string, digest bool) error {
 	return affected(s.DB.ExecContext(ctx, `UPDATE mail_addresses SET kinds = ?, digest = ? WHERE account_id = ?`, strings.Join(CleanKinds(kinds), ","), digest, acct))
@@ -289,7 +294,10 @@ func (s *Store) SweepMail(ctx context.Context) {
 
 // WeekEvents: the band's optie and bevestigd events from day from to to (inclusive).
 type WeekEvent struct {
-	Band, Day, Kind, Start string
+	Band  string `json:"band"`
+	Day   string `json:"day"`
+	Kind  string `json:"kind"`
+	Start string `json:"start"`
 }
 
 // AccountWeek lists the events of acct's bands between from and to (YYYY-MM-DD).

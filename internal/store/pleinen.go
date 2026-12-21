@@ -717,32 +717,55 @@ func (s *Store) PleinAudience(ctx context.Context) []int64 {
 
 // ---------- quiet hours and the digest ----------
 
-// PleinPrefs: quiet hours (on by default, 23–9) and the weekly digest (off).
+// PleinPrefs: account-wide quiet hours and the pleinen section of the weekly overview.
 type PleinPrefs struct {
-	Quiet  bool `json:"quiet"`
-	From   int  `json:"from"` // hour, local
-	To     int  `json:"to"`
-	TZ     int  `json:"tz"` // minutes east of UTC
-	Digest bool `json:"digest"`
+	Quiet  bool   `json:"quiet"`
+	From   int    `json:"from"` // hour, local
+	To     int    `json:"to"`
+	TZ     int    `json:"tz"` // minutes east of UTC
+	Digest bool   `json:"digest"`
+	Zone   string `json:"zone,omitempty"` // named browser zone for daylight-saving changes
 }
 
 // DefaultPleinPrefs are the prefs of someone who never set them.
-var DefaultPleinPrefs = PleinPrefs{Quiet: true, From: 23, To: 9, TZ: 60}
+var DefaultPleinPrefs = PleinPrefs{Quiet: true, From: 23, To: 9, TZ: 60, Zone: "Europe/Amsterdam"}
 
 func (s *Store) PleinPrefsOf(ctx context.Context, acct int64) PleinPrefs {
 	p := DefaultPleinPrefs
-	s.DB.QueryRowContext(ctx, `SELECT quiet, quiet_from, quiet_to, tz_min, digest FROM plein_prefs WHERE account_id = ?`, acct).Scan(&p.Quiet, &p.From, &p.To, &p.TZ, &p.Digest)
+	s.DB.QueryRowContext(ctx, `SELECT quiet, quiet_from, quiet_to, tz_min, digest,quiet_zone FROM plein_prefs WHERE account_id = ?`, acct).Scan(&p.Quiet, &p.From, &p.To, &p.TZ, &p.Digest, &p.Zone)
 	return p
 }
 
 func (s *Store) PutPleinPrefs(ctx context.Context, acct int64, p PleinPrefs) error {
+	return s.tx(ctx, func(tx *sql.Tx) error { return putQuiet(ctx, tx, acct, p) })
+}
+
+func putQuiet(ctx context.Context, tx *sql.Tx, acct int64, p PleinPrefs) error {
 	if p.From < 0 || p.From > 23 || p.To < 0 || p.To > 23 || p.TZ < -14*60 || p.TZ > 14*60 {
 		return ErrPlein
 	}
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO plein_prefs(account_id, quiet, quiet_from, quiet_to, tz_min, digest) VALUES (?,?,?,?,?,?)
-		ON CONFLICT(account_id) DO UPDATE SET quiet = excluded.quiet, quiet_from = excluded.quiet_from, quiet_to = excluded.quiet_to, tz_min = excluded.tz_min, digest = excluded.digest`,
-		acct, p.Quiet, p.From, p.To, p.TZ, p.Digest)
+	if len(p.Zone) > 80 {
+		return ErrPlein
+	}
+	if p.Zone != "" {
+		if _, err := time.LoadLocation(p.Zone); err != nil {
+			p.Zone = ""
+		} // retain offset on servers without a zone database
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO plein_prefs(account_id, quiet, quiet_from, quiet_to, tz_min, digest,quiet_zone) VALUES (?,?,?,?,?,?,?)
+		ON CONFLICT(account_id) DO UPDATE SET quiet = excluded.quiet, quiet_from = excluded.quiet_from, quiet_to = excluded.quiet_to, tz_min = excluded.tz_min, digest = excluded.digest,quiet_zone=excluded.quiet_zone`,
+		acct, p.Quiet, p.From, p.To, p.TZ, p.Digest, p.Zone)
 	return err
+}
+
+// Location is the clock shared by in-app, push and email delivery.
+func (p PleinPrefs) Location() *time.Location {
+	if p.Zone != "" {
+		if loc, err := time.LoadLocation(p.Zone); err == nil {
+			return loc
+		}
+	}
+	return time.FixedZone("", p.TZ*60)
 }
 
 // QuietUntil: when the quiet hours of p around t end (zero: not quiet at t).
@@ -750,7 +773,7 @@ func QuietUntil(p PleinPrefs, t time.Time) time.Time {
 	if !p.Quiet || p.From == p.To {
 		return time.Time{}
 	}
-	loc := time.FixedZone("", p.TZ*60)
+	loc := p.Location()
 	l := t.In(loc)
 	h := l.Hour()
 	in := (p.From > p.To && (h >= p.From || h < p.To)) || (p.From < p.To && h >= p.From && h < p.To)
@@ -894,6 +917,7 @@ type DigestPlein struct {
 // Digest: "uit je pleinen", the joined pleinen with posts by others in the
 // last 7 days, at most 3 short lines each. No numbers.
 func (s *Store) Digest(ctx context.Context, m Member, now time.Time) ([]DigestPlein, error) {
+	blocked := s.BlockedMembers(ctx, m.Account)
 	ps, err := s.Pleinen(ctx, m)
 	if err != nil {
 		return nil, err
@@ -904,7 +928,7 @@ func (s *Store) Digest(ctx context.Context, m Member, now time.Time) ([]DigestPl
 		if !p.Joined || p.Muted {
 			continue
 		}
-		rows, err := s.DB.QueryContext(ctx, `SELECT coalesce(mm.display_name, x.author_label, ''), coalesce(w.name, ''), x.as_band, x.body FROM messages x
+		rows, err := s.DB.QueryContext(ctx, `SELECT coalesce(mm.display_name, x.author_label, ''), coalesce(w.name, ''), x.as_band, x.body, coalesce(x.author_id,0) FROM messages x
 			LEFT JOIN members mm ON mm.id = x.author_id LEFT JOIN workspaces w ON w.id = coalesce(x.workspace_id, mm.workspace_id)
 			WHERE x.conversation_id IN (SELECT id FROM conversations WHERE space_id=?) AND x.deleted = 0 AND x.hidden_at IS NULL AND x.mod_hidden=0 AND x.created_at > ? AND x.body != ''
 			AND coalesce(x.author_account, 0) != ? ORDER BY x.id DESC LIMIT 3`, p.space, since, m.Account)
@@ -915,9 +939,13 @@ func (s *Store) Digest(ctx context.Context, m Member, now time.Time) ([]DigestPl
 		for rows.Next() {
 			var name, band, body string
 			var asBand bool
-			if err := rows.Scan(&name, &band, &asBand, &body); err != nil {
+			var author int64
+			if err := rows.Scan(&name, &band, &asBand, &body, &author); err != nil {
 				rows.Close()
 				return nil, err
+			}
+			if blocked[author] {
+				continue
 			}
 			by := name
 			if band != "" {
