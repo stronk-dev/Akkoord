@@ -30,6 +30,7 @@ func (s *server) standaloneRoutes(mux *http.ServeMux) {
 		})
 	}
 	own("GET /api/me/videos", s.videos)
+	own("GET /api/me/videos/{id}/play", s.videoPlay)
 	own("POST /api/me/videos", s.createMedia)
 	own("PUT /api/me/videos/{id}/chunk", s.mediaChunk)
 	own("PUT /api/me/videos/{id}/poster", s.putPoster)
@@ -164,7 +165,7 @@ func (s *server) shownCardVideos(ctx context.Context, viewer int64, c store.Publ
 	out := []shownVideo{}
 	for _, it := range s.cardVisibleVideos(ctx, viewer, c) {
 		base := "/api/muzikanten/" + strconv.FormatInt(c.ID, 10) + "/videos/" + strconv.FormatInt(it.ID, 10) + "?v="
-		src := map[string]string{"s": base + "s"}
+		src := map[string]string{"s": base + "s", "play": base + "play"}
 		if it.LowCopy {
 			src["z"] = base + "z"
 		}
@@ -183,15 +184,27 @@ func (s *server) visibleVideo(w http.ResponseWriter, r *http.Request) {
 	ctx, acct := r.Context(), member(r).Account
 	id, _ := strconv.ParseInt(r.PathValue("video"), 10, 64)
 	v := r.URL.Query().Get("v")
-	if c, e := s.st.CardOf(ctx, acct, card); e == nil && (v == "s" || v == "p" || v == "z") {
-		for _, it := range s.cardVisibleVideos(ctx, acct, c) {
-			if it.ID == id {
-				s.serveMediaFile(w, r, it, v)
-				return
+	read := func() (store.Media, bool) {
+		if c, e := s.st.CardOf(ctx, acct, card); e == nil {
+			for _, it := range s.cardVisibleVideos(ctx, acct, c) {
+				if it.ID == id {
+					return it, true
+				}
 			}
 		}
+		writeErr(w, 404, "not found")
+		return store.Media{}, false
 	}
-	writeErr(w, 404, "not found")
+	switch v {
+	case "play":
+		s.resolveVideo(w, r, read)
+	case "s", "p", "z":
+		if it, ok := read(); ok {
+			s.serveMediaFile(w, r, it, v)
+		}
+	default:
+		writeErr(w, 404, "not found")
+	}
 }
 
 func (s *server) videoSong(w http.ResponseWriter, r *http.Request) {

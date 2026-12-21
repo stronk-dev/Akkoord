@@ -7,7 +7,23 @@ import (
 )
 
 func init() {
+	operations["VideoPlayback"] = `query VideoPlayback($id:ID!){vodAsset(id:$id){playbackId status}}`
 	operations["Viewer"] = `query Viewer($id:String!,$protocol:MediaViewerProtocol!){resolveViewerEndpoint(contentId:$id,protocol:$protocol){primary{url}}}`
+}
+
+// VideoPlayback resolves a private asset reference only after audience
+// checks. The playback ID is ephemeral in Akkoord and is never logged.
+func (c *Client) VideoPlayback(ctx context.Context, id string) (string, error) {
+	var d struct {
+		VodAsset struct{ PlaybackID, Status string }
+	}
+	if err := c.call(ctx, "VideoPlayback", variables{"id": id}, &d); err != nil {
+		return "", err
+	}
+	if d.VodAsset.PlaybackID == "" || (d.VodAsset.Status != "READY" && d.VodAsset.Status != "COMPLETED") {
+		return "", Missing
+	}
+	return d.VodAsset.PlaybackID, nil
 }
 
 // Viewer resolves only the requested protocol through the configured API.

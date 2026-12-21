@@ -66,6 +66,7 @@ func (s *server) mediaRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/media/{id}/complete", h(s.completeMedia))
 	mux.Handle("PUT /api/media/{id}/poster", h(s.putPoster))
 	mux.Handle("GET /api/media/{id}/file", h(s.mediaFile))
+	mux.Handle("GET /api/video/{id}/play", h(s.videoPlay))
 	mux.Handle("POST /api/media/{id}/retry", h(s.retryMedia))
 	mux.HandleFunc("GET /m/{ws}/{id}/{v}", s.signedMedia)
 }
@@ -232,6 +233,11 @@ func (s *server) mview(v *viewer, it store.Media) mediaView {
 	}
 	if it.Kind == "video" && it.State == "ready" {
 		out.Src["s"] = s.mediaSrc(it.Workspace, it.ID, "s")
+		if it.SharedAt != 0 && it.Workspace != 0 {
+			out.Src["play"] = "/api/video/" + strconv.FormatInt(it.ID, 10) + "/play"
+		} else if v.cardOwner != 0 && it.CardVideo {
+			out.Src["play"] = "/api/me/videos/" + strconv.FormatInt(it.ID, 10) + "/play"
+		}
 		if it.LowCopy {
 			out.Src["z"] = s.mediaSrc(it.Workspace, it.ID, "z")
 		}
