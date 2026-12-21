@@ -3525,20 +3525,14 @@ function bind() {
     },
     toolTap: (row, end) => { tools?.tap(row, end) },
   });
-  // Uitlijnen from the editor toolbar: the line under the caret (or its section's first line).
-  const alignBtn = document.createElement('button');
-  alignBtn.id = 'edAlign'; alignBtn.innerHTML = `${icon('align')} Uitlijnen`;
-  alignBtn.dataset.tip = 'Akkoorden op de juiste lettergreep zetten: een grote regel waarin je akkoorden sleept, verschuift of van couplet 1 naar de rest kopieert.';
-  alignBtn.onmousedown = e => e.preventDefault();
-  alignBtn.onclick = () => { const t = src(); openAlign(edHost, t.value.slice(0, t.selectionStart).split('\n').length - 1) };
-  $('edFollow').after(alignBtn);
   // Aanvullen (AANVULLEN.md §5.2): the proposal for the whole song; a second tap leaves it.
   const fillBtn = fillButton();
   fillBtn.onmousedown = e => e.preventDefault();
   fillBtn.onclick = () => { if (trying?.fill) tryEnd(); else void fillStart() };
-  alignBtn.after(fillBtn);
+  $('edField').after(fillBtn);
   // Gereedschap (AANVULLEN.md §5.3): the palette next to the Aanvullen icon; a tool, then a tap on a line or header.
   tools = initTools({
+    align: () => { const t=src(); openAlign(edHost,t.value.slice(0,t.selectionStart).split('\n').length-1) },
     apply: toolApply,
     selection: selectedRows,
     mode: on => { setToolMode(on); $('vSongs').classList.toggle('tooling', on) },
@@ -3569,7 +3563,7 @@ function bind() {
     tools.tap(trying?.fill ? trying.fill.baseRow(r) : r);
   }, true);
   // On a phone, keep at most one extra toolbar between the player and the sheet.
-  const toolbars = [$('sActions'), $('pOptions'), $('pLay'), $('edMore')];
+  const toolbars = [$('sActions'), $('pOptions'), $('pLay')];
   for (const button of toolbars) button.onclick = () => {
     const expand = button.getAttribute('aria-expanded') !== 'true';
     for (const b of toolbars) b.setAttribute('aria-expanded', String(expand && b === button));
