@@ -161,6 +161,12 @@ try {
   check(await L.ev(`return document.documentElement.scrollWidth<=390`), 'Instellingen fits at 390 px');
   if (SHOTS) { await L.ev(`document.getElementById('ntGrid').scrollIntoView()`); await L.shot(join(SHOTS, 'mail-settings-390.png')) }
 
+  await L.go('/ik/instellingen#plRustH');
+  check(await L.until(`const s=document.querySelector('#plPrefs [name=channel]');return !!s?.offsetWidth && s.value==='app' && !s.querySelector('[value=mail]').disabled && !document.getElementById('mailDigest')`), 'one weekly destination, mail available after verification');
+  for (const channel of ['mail','app']) {
+    await L.ev(`const s=document.querySelector('#plPrefs [name=channel]');s.value='${channel}';s.dispatchEvent(new Event('change',{bubbles:true}))`);
+    check(await L.until(`const m=await (await fetch('/api/mail')).json();return !document.querySelector('#plPrefs').inert&&m.digest_on===${channel==='mail'}&&m.kinds.includes('talk')`), `switching to ${channel} preserves ordinary mail choices`);
+  }
   // ---------- a mention by mail: the line, never the message ----------
   const algemeen = (await call(J, 'GET', '/api/convs')).j.find(c => c.title === 'Algemeen')?.id;
   check((await call(J, 'POST', `/api/convs/${algemeen}/messages`, { text: '@Lars de zilvervismelodie klinkt goed' })).status < 300, 'Joris mentions Lars');

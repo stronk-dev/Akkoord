@@ -117,6 +117,9 @@ func setupPush(t *testing.T) (*httptest.Server, *store.Store, *pusher) {
 	}
 	t.Cleanup(func() { conn.Close() })
 	h := New(conn, WithRecordings(filepath.Join(t.TempDir(), "rec"), 1<<20),
+		func(s *server) {
+			s.pushNow = func() time.Time { return time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC) }
+		},
 		withPush(func(u *url.URL) bool { return u.Scheme == "http" && u.Hostname() == "127.0.0.1" }, time.Millisecond, time.Millisecond)).(Handler)
 	ts := httptest.NewServer(h)
 	t.Cleanup(func() { ts.Close(); h.Close() })

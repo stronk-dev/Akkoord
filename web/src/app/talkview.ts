@@ -900,7 +900,7 @@ NOTICE_TEXT['scene-wbw'] = n => `<b>${esc(n.band)}</b> ${esc(WBW_NOTICE[n.what ?
 NOTICE_TEXT['scene-samen'] = n => n.what === 'mutual'
   ? `<b>Jullie willen allebei nog eens samen spelen</b>: jij en ${esc(n.band)}`
   : `<b>Nog eens samen spelen?</b> Je speelde met ${n.count ?? 0} ${n.count === 1 ? 'muzikant' : 'muzikanten'} uit andere bands bij ${esc(n.band)}${n.day ? ` (${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }))})` : ''}`;
-NOTICE_TEXT['scene-digest'] = n => `<b>Deze week in de scene</b>: ${[n.count ? `${n.count} ${n.count === 1 ? 'nieuw evenement' : 'nieuwe evenementen'} van bands die je volgt` : '', +(n.what || 0) ? `${n.what} ${n.what === '1' ? 'nieuw bericht' : 'nieuwe berichten'} op het prikbord bij je zoekopdrachten` : ''].filter(Boolean).join(' · ')}`
+NOTICE_TEXT['scene-digest'] = n => `<b>Je week in Akkoord</b> · Open weekoverzicht ${[n.count ? `${n.count} ${n.count === 1 ? 'nieuw evenement' : 'nieuwe evenementen'} van bands die je volgt` : '', +(n.what || 0) ? `${n.what} ${n.what === '1' ? 'nieuw bericht' : 'nieuwe berichten'} op het prikbord bij je zoekopdrachten` : ''].filter(Boolean).join(' · ')}`
   // Nieuw van wie je volgt (store/following.go): up to five lines, owner and title, no numbers.
   + (n.lines?.length ? `<span class="ntlines" data-digest-follow><span class="small">Nieuw van wie je volgt</span>${n.lines.map(l => `<span>${esc(l.owner)}: ${esc(l.title)}</span>`).join('')}</span>` : '');
 // A band or musician you follow (store/following.go): one notice per owner per day.

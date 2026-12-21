@@ -102,6 +102,10 @@ try {
   check((await call(A, 'GET', `/api/recordings/${solo.id}/audio`)).status === 404, 'the former band has no access to the private original');
   await S.go('/liedjes');
   check(await S.until(`${path}==='/afscheid'`), 'oud-lid: Liedjes leads to the farewell page');
+  await S.go('/ik');
+  check(await S.until(`return !!document.querySelector('#ikOverview [data-farewell][href$="/afscheid"]')`), 'Ik shows the open farewell folder');
+  await S.click('#ikOverview [data-farewell]');
+  check(await S.until(`${path}==='/afscheid'&&!!document.querySelector('#byeMap [data-rec="${source.id}"]')`), 'the folder opens with my recording');
   // The kept part is a labelled band layer; the taken one left.
   const ink0 = (await call(A, 'GET', `/api/ink/${songs[0]}`)).j, ink1 = (await call(A, 'GET', `/api/ink/${songs[1]}`)).j;
   check(ink0.length === 1 && ink0[0].layer === sid && ink0[0].part === 'Partij van Sanne (drums)', 'leave: the kept part is a band layer', ink0);

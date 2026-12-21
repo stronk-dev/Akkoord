@@ -366,7 +366,7 @@ func (s *server) putMailPrefs(w http.ResponseWriter, r *http.Request) {
 	ctx, acct := r.Context(), member(r).Account
 	var p struct {
 		Kinds  []string `json:"kinds"`
-		Digest bool     `json:"digest"`
+		Digest *bool    `json:"digest"`
 	}
 	if !readJSON(w, r, &p) {
 		return
@@ -375,7 +375,13 @@ func (s *server) putMailPrefs(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 409, "no confirmed address")
 		return
 	}
-	if err := s.st.SetMailPrefs(ctx, acct, p.Kinds, p.Digest); err != nil {
+	var err error
+	if p.Digest == nil {
+		err = s.st.SetMailKinds(ctx, acct, p.Kinds)
+	} else {
+		err = s.st.SetMailPrefs(ctx, acct, p.Kinds, *p.Digest)
+	}
+	if err != nil {
 		storeErr(w, err)
 		return
 	}

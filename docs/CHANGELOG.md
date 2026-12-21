@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0175 stores weekly overview topics and a persistent per-session push pause. The signed-in endpoints `/api/me/notifications` and `/api/me/week` share one account schedule and topic selection. Existing mail subscriptions keep their scope until the person changes the weekly selection.
+
 - Samen on Podium reports visible line numbers per follower tab for the current cue. Only the leader's tab receives them, in memory for the session lease.
 - `GET /api/me/agenda?open=YYYY-MM-DD` lists the account's unanswered day parts across bands. The band planner and its availability writes remain band-scoped.
 

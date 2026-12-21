@@ -608,6 +608,10 @@ web/src/app/demaat.ts           agenda availability afspraak sessies widescreen 
 web/src/app/repetitie.ts        overleg availability walkthrough
 web/src/app/quorum.ts           overleg availability played social compleet
 web/src/app/upcoming.ts         afspraak availability tiers phonebar reach
+internal/store/weeklyoverview.go notify mail ik pleinen
+internal/server/weekly.go       notify mail ik pleinen
+web/src/app/weekly.ts           notify mail ik pleinen reach
+internal/db/migrations/0175_weekly.sql notify mail ik pleinen
 internal/store/weekly.go        availability agenda overleg tiers wbw compleet reach
 internal/db/migrations/0152_weekly_rehearsals.sql availability agenda overleg tiers wbw compleet reach
 internal/store/readiness.go     afspraak tiers

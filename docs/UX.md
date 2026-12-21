@@ -348,7 +348,7 @@ page, retires the offer on this device for that band member and keeps
 **Measured by.** `new-first`, `new-tour`, `new-roles`, `new-recovery`, `new-next`,
 `new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
 `new-invite-learn`, `new-invite-set`, `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`, `lid-account-veilig`, `lid-bar-swap`, `lid-recovery`,
-`lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,
+`lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-weekly`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,
 `lid-video-zuinig`, `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`, `lid-report` (step 6).
 Without a path yet (`none`): `laag-first` (2.23), `taal-first`, `taal-often`
@@ -950,8 +950,7 @@ and also browsable on its own.
   The full list is in Ik → Account.
 - **Avatar menu** (Dec 2026; shortened 16 Dec 2026). Your picture in the top
   bar appears once and opens a short menu of quick things you might need from
-  anywhere (click, right click): the *name · band* line, *Account*
-  (`/ik/account` for sign-in, devices and recovery), *Instellingen*
+  anywhere (click, right click): the *name · band* line, *Instellingen*
   (`/ik/instellingen`), *Probleem melden* (to the admin, §4l), *Wat is nieuw*
   (`/nieuw`), a separator, *Uitloggen*. While this device has not seen the
   newest Wat is nieuw entry (the same `akkoord.nieuw` mark as the *Nieuw in
@@ -1498,7 +1497,7 @@ holds *Statistiek*, the gallery and the Kroniek.
 18 Dec 2026): ten groups with a jump list and a filter, one row pattern
 (`settingsui.ts`). Until U40c moves the profile editor in, the rows of
 *Jij in {band}* show name, photo and roles and their *Wijzigen* opens
-Profiel. Push devices are listed under Meldingen, not Privacy.
+Profiel. Meldingen links to the device list in Apparaten.
 - Grepen, Blad, Akkoorden, Podium en app (what Band → Weergave was), each
   screen-dependent one with *Alleen op dit apparaat*; a line says whether the
   settings are in the account or still waiting for a connection. *Dit
@@ -1517,8 +1516,12 @@ Profiel. Push devices are listed under Meldingen, not Privacy.
   repetitie verplaatst of afgelast*, *Wie betaalde wat*) and "Nooit:
   momentkaarten, weekoverzichten of reclame." A tapped notification opens
   the path in an open Akkoord tab (another band: that band) or a new one.
-- Ik → Privacy lists *Meldingen via een pushdienst*: each device (device,
-  push service, since, kinds, *dit apparaat*) with *Verwijderen*.
+- Ik → Instellingen → Apparaten lists each session with its sign-in,
+  last use, push provider and enabled kinds. *Push uitzetten* stops delivery
+  without signing the device out. *Uitloggen* revokes the session too.
+- *Meldingen → Rust en weekoverzicht* sets the account's quiet hours.
+  Choose Band, Scene and Pleinen independently, then open the week under
+  Ik or receive it on Monday at a confirmed address. Untick all to stop.
 
 **Ik → Account** (`/ik/account`). Becomes the *Account*, *Apparaten*,
 *Je gegevens en hulp* and *Ingrijpend* groups of Instellingen with U40a
@@ -1686,8 +1689,8 @@ keeps the author in the conversation when someone answers.
   dit evenement…") and, under the sign-in ways, "Nog geen account? Op Akkoord kom je binnen met een
   uitnodiging…" and *Terug naar de uitagenda*.
 - **Bell.** "De Wolven, 16 december: je staat op de wachtlijst / je bent aangemeld", "… is
-  verplaatst / is afgelast", "Iemand wil mee naar …", and weekly "Deze week in de scene: n nieuwe
-  evenementen van bands die je volgt". A click opens the event (or the agenda).
+  verplaatst / is afgelast", "Iemand wil mee naar …", and *Je week in Akkoord*. A click opens the event
+  or the week in Ik.
 - **Nog eens samen spelen?** (built 16 Dec 2026, DESIGN §7.0.3). From the day after a jam or
   open repetitie, for 14 days, a player's event page shows a quiet card above *Wie komt er*
   (`#scSamen`, a light blue tint, not the orange of things to do): the people they shared a
@@ -4594,7 +4597,7 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
 - **Tiles**, in order:
   - *Mijn bands* (wide, accent): one row per band with your tier, usual
     roles and unread count. A row switches to that band. An invaller's
-    row adds "t/m 14 mrt". The last row is *+ Aansluiten met een code*.
+    row adds "t/m 14 mrt". An open farewell folder has its own row for a former member. The last row is *+ Aansluiten met een code*.
   - *Geld*: your net balance in Wie betaalde wat, then the line to check.
   - *Opslag*: your own recordings and photos across bands.
   - *Muzikantkaart*: off or visible, with what is on it.
@@ -4609,6 +4612,8 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
     only to you (§7.0.5).
   - Aanhang: *Nieuw om te horen* replaces *Opslag*.
 - **No task list.** One line links Vandaag with its count.
+- *Mijn weekoverzicht* (`/ik#week`) opens the selected topics on request.
+  The weekly bell entry also opens it, at phone and desktop widths.
 
 ### Ik → Overzicht at 390
 
@@ -5986,10 +5991,8 @@ and the relevant group.
   card name). After probation, any musician can open *Plein voorstellen*
   and enter a name, kind and description. Only the proposer can edit it while
   it waits for an admin decision. A rejection shows the admin's note. On
-  approval the proposer becomes the first moderator. The weekly *Uit je pleinen* digest shows at the top of the
-  page when on. Quiet hours (from–to) and the digest switch live in Ik →
-  Instellingen → Meldingen (*Pleinen: stille uren en weekoverzicht*); the
-  overview links there. No numbers anywhere.
+  approval the proposer becomes the first moderator. Links lead to the
+  week in Ik and to Instellingen → Meldingen → Rust en weekoverzicht.
 - **A plein** (`/scene/plein/{id}`, back to Pleinen) is a conversation: the header
   has the title, *Meedoen*; for moderators *Langzaam* (slow
   mode), *Logboek*, *Moderatoren*, *Overdragen* and *Bewerken* (pencil: name and *Waarover*, in the inspector; admins also get

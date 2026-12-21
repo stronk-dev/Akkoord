@@ -80,7 +80,7 @@ var personalRoutes = []string{
 	// The start page (start.go): every row comes from a sub-request through these same gates.
 	"GET /api/me/start",
 	// Ik → Overzicht (overzicht.go): the account's own figures; lists come from sub-requests through these gates.
-	"GET /api/me/overzicht",
+	"GET /api/me/overzicht", "GET /api/me/notifications", "PUT /api/me/notifications", "GET /api/me/week",
 	// Ik → Uitnodigen (accountinvites.go): the account's own musician invites; the handler checks who may invite.
 	"GET /api/me/uitnodigingen", "POST /api/me/uitnodigingen", "DELETE /api/me/uitnodigingen/{ref}",
 	// The personal agenda feed (agendafeed.go): the account's own link; each band filters by its tier.
@@ -342,7 +342,7 @@ func patConv(r *http.Request, pat string, s *server) (int64, bool) {
 // in). Every handler here works on the account alone, never on a member or
 // a band: who am I, sign-in and devices, settings, export and deleting.
 var bandlessRoutes = []string{
-	"GET /api/me", "GET /api/bands", "GET /api/me/settings", "PUT /api/me/settings", "POST /api/logout", "GET /api/me/start", "GET /api/me/overzicht",
+	"GET /api/me", "GET /api/bands", "GET /api/me/settings", "PUT /api/me/settings", "POST /api/logout", "GET /api/me/start", "GET /api/me/overzicht", "GET /api/me/notifications", "PUT /api/me/notifications", "GET /api/me/week",
 	"GET /api/account", "DELETE /api/devices/{ref}",
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",

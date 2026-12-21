@@ -319,9 +319,6 @@ func (m *mailer) round(ctx context.Context) {
 	}
 }
 
-// quietHour: no notice mail between 23:00 and 08:00 (held until morning).
-func quietHour(t time.Time) bool { return t.Hour() >= 23 || t.Hour() < 8 }
-
 var mailKindLabel = map[string]string{"events": "Optredens en repetities", "requests": "Vragen aan jou", "reminders": "Herinneringen",
 	"talk": "Gesprekken", "mededeling": "Mededelingen van je band", "wbw": "Wie betaalde wat", "volgen": "Nieuw van wie je volgt", "beheer": "Serverpunten (beheer)", "digest": "Weekoverzicht"}
 
@@ -331,7 +328,7 @@ func (m *mailer) notices(ctx context.Context, st mailSettings, a store.MailAddr)
 		return
 	}
 	now := m.now()
-	if m.quiet && quietHour(now.In(m.zone)) {
+	if m.quiet && !store.QuietUntil(m.s.st.PleinPrefsOf(ctx, a.Account), now).IsZero() {
 		return
 	}
 	mk := m.s.st.MailMarks(ctx, a.Account)
@@ -468,8 +465,20 @@ func (m *mailer) digest(ctx context.Context, st mailSettings, a store.MailAddr) 
 	if !a.Digest {
 		return
 	}
-	now := m.now().In(m.zone)
-	if now.Weekday() != time.Monday || now.Hour() < 8 {
+	prefs := m.s.st.PleinPrefsOf(ctx, a.Account)
+	now := m.now().In(prefs.Location())
+	monday := now.AddDate(0, 0, -((int(now.Weekday()) + 6) % 7))
+	due := time.Date(monday.Year(), monday.Month(), monday.Day(), 8, 0, 0, 0, now.Location())
+	// A rest that covers Monday morning can end after midnight.
+	if m.quiet {
+		if end := store.QuietUntil(prefs, due); !end.IsZero() {
+			due = end
+		}
+		if !store.QuietUntil(prefs, now).IsZero() {
+			return
+		}
+	}
+	if now.Before(due) || now.YearDay() != due.YearDay() {
 		return
 	}
 	y, w := now.ISOWeek()
@@ -492,8 +501,11 @@ var nlWeekdays = [...]string{"zo", "ma", "di", "wo", "do", "vr", "za"}
 // digestMail: per band the week's gigs and rehearsals (day, kind, start;
 // never the place or notes), then what waits for the person, as counts.
 func (m *mailer) digestMail(ctx context.Context, st mailSettings, a store.MailAddr, now time.Time) (mail.Message, bool) {
-	mon := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	evs, _ := m.s.st.AccountWeek(ctx, a.Account, mon.Format(time.DateOnly), mon.AddDate(0, 0, 6).Format(time.DateOnly))
+	week, err := m.s.st.Week(ctx, a.Account, now, now.Add(-7*24*time.Hour).UnixMilli(), true)
+	if err != nil {
+		return mail.Message{}, false
+	}
+	evs := week.Events
 	var b strings.Builder
 	_, w := now.ISOWeek()
 	p := m.page(st, "Je week in Akkoord", "Week "+strconv.Itoa(w)+": wat er deze week staat en wat op je wacht")
@@ -517,10 +529,13 @@ func (m *mailer) digestMail(ctx context.Context, st mailSettings, a store.MailAd
 		sec := &p.Sections[len(p.Sections)-1]
 		sec.Lines = append(sec.Lines, line)
 	}
-	ns, _ := m.s.st.AccountNotices(ctx, a.Account)
 	count := map[string]int{}
+	var ns []store.BandNotice
+	if week.Band {
+		ns, _ = m.s.st.AccountNotices(ctx, a.Account)
+	}
 	for _, n := range ns {
-		if al := alertOf(n); al != nil && !n.Read {
+		if al := alertOf(n); al != nil && !n.Read && n.ID > 0 {
 			count[al.Kind]++
 		}
 	}
@@ -537,7 +552,19 @@ func (m *mailer) digestMail(ctx context.Context, st mailSettings, a store.MailAd
 			waits = append(waits, fmt.Sprintf(k.many, n))
 		}
 	}
-	if len(evs) == 0 && len(waits) == 0 {
+	// Do not put titles, messages, profiles or even the names of pleinen in mail.
+	add := func(title, line, path string) {
+		b.WriteString("\n" + title + "\n  " + line + "\n  " + m.origin(st) + path + "\n")
+		p.Sections = append(p.Sections, mail.Section{Title: title, Lines: []string{line}})
+		p.Links = append(p.Links, mail.Link{Label: title, URL: m.origin(st) + path})
+	}
+	if week.Upcoming+week.Matches+week.Releases > 0 {
+		add("Scene", fmt.Sprintf("Nieuwe evenementen: %d · Prikbord: %d · Uitgaven: %d", week.Upcoming, week.Matches, week.Releases), "/scene")
+	}
+	if week.ActivePleinen > 0 {
+		add("Pleinen", "Er is iets nieuws in je pleinen.", "/scene/pleinen")
+	}
+	if len(p.Sections) == 0 && len(waits) == 0 {
 		return mail.Message{}, false
 	}
 	if len(waits) > 0 {
