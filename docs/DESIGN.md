@@ -477,6 +477,10 @@ last hand answer, also giving the same answer again). `PUT /api/planner/events/{
 {state, rev}` moves an event (409 `stale` or `move` with the current event); `POST` takes an
 optional `state`. The rules (docs/BANDS.md §13):
 
+- **Agenda rhythm.** On `GET /api/planner?from=…&to=…&maat=1` a lid or
+  invaller gets `recorded:true` on appointments with a visible session
+  source. The evening index supplies the same visibility and matching rules.
+  No recording id or count is included.
 - **Derived, not stored.** `store.Planner` adds, per member, the strongest booking in the
   member's *other* bands on the same day part: a confirmed gig → `niet`, an optie or any
   rehearsal → `misschien`; voorstel and geschrapt give nothing. A hand answer with

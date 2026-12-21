@@ -38,6 +38,7 @@
 //   - when my tier changes (live), the page reloads into the new shape.
 import { $, api, app, esc, here, may, on, tier, toast, bar3, type Me, type Tier } from './core.ts';
 import { showGeweest } from './sessies.ts';
+import { deMaat, maatRange, positionMaat } from './demaat.ts';
 export { may, type TierRule } from './core.ts';
 import { icon } from './icons.ts';
 import { rehearsalRuns, periodFor, upcomingCoverage, type UpcomingPlan, type UpcomingDate } from './upcoming.ts';
@@ -108,13 +109,25 @@ const askWhat = (a: OpenAsk) => `${a.kind === 'optreden' ? t('agenda.gig') : t('
 const answerPath = (day: string, id: number) => `/planner/${day.slice(0,7)}?event=${id}`;
 /** Who may confirm (store.MayManageEvent): a lid, or the invaller who planned it. */
 const mayConfirm = (e: Gig) => may('beheer') || (tier() === 'invaller' && !!e.creator && e.creator === app.me?.id);
-async function showBandAgenda() {
+const mayPlan = () => may('beheer') && app.me?.band_status?.state !== 'readonly';
+
+// The rhythm spans whole weeks regardless of the archive's page and filters.
+async function pastRhythm() {
+  const today = iso(new Date()), { from, to } = maatRange(today, true);
+  const [r, open] = await Promise.all([api<BandPlan>('GET', `/api/planner?from=${from}&to=${to}&maat=1`, undefined, true), askBadge()]);
+  if (!r.ok) return '';
+  const asking = new Set(open.map(a => a.day + ' ' + a.part));
+  return deMaat(r.j, { today, past:true, me:app.me?.id ?? 0, canPlan:mayPlan(), asking });
+}
+
+async function showBandAgenda(tick?: Set<string>) {
   const box = $('agWrap');
   if (!box.querySelector('#agList')) box.innerHTML = `${agendaTabs('komend')}<p class="small">${t('common.loading')}</p>`;
   const now = new Date(), to = new Date(now);
   to.setDate(to.getDate() + 120);
   const today = iso(now), target = Number(new URLSearchParams(location.search).get('event'));
-  const [r, open] = await Promise.all([api<BandPlan>('GET', `/api/planner?from=${today}&to=${iso(to)}&upcoming=1`), askBadge()]);
+  const { from } = maatRange(today, false);
+  const [r, open] = await Promise.all([api<BandPlan>('GET', `/api/planner?from=${from}&to=${iso(to)}&upcoming=1&maat=1`), askBadge()]);
   if (!$('vAgenda').classList.contains('active') || !/^\/agenda\/?$/.test(here())) return;
   if (!r.ok) { box.innerHTML = `${agendaTabs('komend')}<p class="small">${t('agenda.unavailable')}</p>`; return }
   const me = app.me?.id ?? 0;
@@ -214,11 +227,20 @@ async function showBandAgenda() {
   });
   if (others.length) rows.push(`<li class="agperiod" role="presentation"><h3>${esc(t('agenda.alsoBand'))}</h3></li>`,...others.map(e => row(e,true)));
   const oldN = own.filter(a => isOld(a.day + ' ' + a.part)).length;
+  // Returning from Kom je? A previously open day part now has my answer.
+  const changed = tick ?? new Set<string>();
+  for (const note of box.querySelectorAll<HTMLElement>('.deMaat .dmWait')) {
+    const k = note.dataset.slot;
+    if (k && mine.has(k) && !asking.has(k)) changed.add(k);
+  }
+  const offset = box.querySelector('#agList') ? box.querySelector('.deMaat')?.scrollLeft : undefined;
   box.innerHTML = `${agendaTabs('komend')}
     <h2 id="agTitle">${t('agenda.nextTitle')}</h2>
+    ${deMaat(r.j, { today, past:false, me, canPlan:mayPlan(), asking, tick:changed })}
     ${member && own.length ? `<p class="agstillall" id="agStill">${icon('check')} <span>${esc(oldN ? t('agenda.stillOld', { n: own.length, old: oldN }) : t('agenda.stillFresh', { when: since(Math.max(...conf.values())) }))}</span><button type="button" class="sm${oldN ? ' pri' : ''}" data-still-all>${icon('check')} ${esc(t('agenda.stillAll'))}</button></p>` : ''}
     ${line ? `<nav class="plask" id="agAsks" aria-label="${esc(t('agenda.asksLabel'))}">${icon('open')} ${line}</nav>` : ''}
     ${evs.length ? `<ul class="gigs" id="agList">${rows.join('')}</ul>` : `<p id="agNone">${t('agenda.nothing')} <a href="/planner">${t('agenda.planInMonth')}</a></p>`}`;
+  positionMaat(box, offset);
   box.querySelectorAll<HTMLButtonElement>('[data-still]').forEach(b => b.addEventListener('click', async () => {
     const [day, part, answer] = b.dataset.still!.split('|');
     b.disabled = true;
@@ -226,7 +248,7 @@ async function showBandAgenda() {
     const r = await api('PUT', '/api/planner/availability', { day, part, answer }, true);
     if (!r.ok) { b.disabled = false; toast(t('agenda.stillFailed'), 5000, 'shake'); return }
     toast(t('agenda.stillDone'), 2500, 'nod');
-    void showBandAgenda();
+    void showBandAgenda(new Set([day + ' ' + part]));
   }));
   box.querySelector<HTMLButtonElement>('[data-still-all]')?.addEventListener('click', async ev => {
     const b = ev.currentTarget as HTMLButtonElement;
@@ -234,7 +256,7 @@ async function showBandAgenda() {
     const r = await api<{ confirmed: number }>('POST', '/api/planner/confirm', { today, month: '' }, true);
     if (!r.ok) { b.disabled = false; toast(t('agenda.stillFailed'), 5000, 'shake'); return }
     toast(t('agenda.stillAllDone', { n: r.j.confirmed }), 3000, 'nod');
-    void showBandAgenda();
+    void showBandAgenda(new Set(conf.keys()));
   });
   box.querySelectorAll<HTMLButtonElement>('[data-confirm]').forEach(b => b.addEventListener('click', async () => {
     b.disabled = true;
@@ -256,7 +278,7 @@ async function showBandAgenda() {
 /** Agenda: for aanhang the band's gigs, upcoming first; for a lid or invaller the band's agenda. */
 export async function showAgenda() {
   document.title = t('rail.agenda') + ' · Akkoord';
-  if (tier() !== 'aanhang' && /^\/agenda\/geweest\/?$/.test(here())) { document.title = t('agenda.past') + ' · Akkoord'; return showGeweest($('agWrap'), agendaTabs('geweest')) }
+  if (tier() !== 'aanhang' && /^\/agenda\/geweest\/?$/.test(here())) { document.title = t('agenda.past') + ' · Akkoord'; return showGeweest($('agWrap'), agendaTabs('geweest'), pastRhythm) }
   if (tier() !== 'aanhang') return showBandAgenda();
   const box = $('agWrap');
   if (!box.innerHTML) box.innerHTML = `<p class="small">${t('common.loading')}</p>`;

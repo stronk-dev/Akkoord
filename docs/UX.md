@@ -69,7 +69,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`.
-Spelen: `lid-agenda-next`, `lid-agenda-date`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
+Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
 `lid-stage-key`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
 `les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `drummer-click`, `lid-stage-turn`, `lid-stage-sections`,
@@ -749,6 +749,14 @@ and also browsable on its own.
   same strip switches between *Komend*, *Maand* (`/planner`) and
   *Geweest* (`/agenda/geweest`) at all widths. On phones *Setlijsten* is a
   fourth tab. On larger screens it has its own rail link.
+  *De maat* links straight to appointments on both lists. A bar is one
+  Monday-first week. Komend puts four before this one and Geweest twelve.
+  The swipeable phone strip keeps two before this week or six in Geweest.
+  Open heads are proposals and options. A confirmed complete date is green,
+  a missing part orange. A question mark and a gentle pulse follow *Nog jouw
+  antwoord*. An accent names a gig and a small wave marks a recording the
+  viewer can open. A lid can open *Plannen* from an empty week, starting
+  on Monday evening or today for the current week.
   Upcoming dates are grouped by this week, next week, then month. The row
   opens `/afspraak/{id}`. The separate *Kom je?* or *Nog jouw antwoord*
   button and the open-asks line jump to the day sheet. Each row shows

@@ -99,6 +99,12 @@ func (s *server) getPlanner(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, counts)
 		return
 	}
+	if r.URL.Query().Get("maat") == "1" {
+		if err := s.st.MarkRecorded(r.Context(), member(r), from, to, p.Events); err != nil {
+			serverErr(w, err)
+			return
+		}
+	}
 	if m := member(r); store.Full(m.Tier) && r.URL.Query().Get("upcoming") == "1" {
 		gigs, err := s.st.UpcomingProgress(r.Context(), m, p.Events)
 		if err != nil {
