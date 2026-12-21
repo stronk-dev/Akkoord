@@ -197,9 +197,9 @@ engineer*, *After a death* 1.
   band's; Wie betaalde wat is the person's, across bands.
 - **A departing member chooses what stays.** Vertrek, oud-lid, In
   memoriam and resting keep history and the export (DESIGN §10.2).
-- **People outside the band get one job, not the band**: a crew helper sees
-  one task, a sound engineer one revocable link, an invaller the set and
-  her leerlijst.
+- **Gig access follows the role.** A one-off helper sees the assigned task.
+  Regular crew see confirmed gig dates. A sound engineer may also receive
+  the technical plan for one evening. Stand-ins see the set and leerlijst.
 
 ### 3. Samen praten
 
@@ -4737,8 +4737,8 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
 
 - Built (U43): `/ik` is Overzicht (`ikoverzicht.ts`, `GET /api/me/overzicht`).
   The picture opens Jij in {band} at `/ik/profiel`, with its rows unfolded.
-  An account in no band gets Overzicht and Instellingen. A player or
-  supporter gets a *Mijn taken* row with the number of confirmed upcoming
+  An account in no band gets Overzicht and Instellingen. Every signed-in
+  account gets a *Mijn taken* row with the number of confirmed upcoming
   jobs. It opens the account’s crew board across bands, including pending
   applications. Vandaag → Te doen opens that same board at the selected
   job with `/ik?crew={id}`. Instructions and contacts stay on the board.
@@ -7758,6 +7758,18 @@ band, day and role, and chooses whether to apply. The host opens the bell
 notice to confirm one applicant or keep a reserve. Replacing a helper asks
 for confirmation. Return through **Ik → Mijn taken bij optredens**. The online
 dialog clears private content when hidden and checks access on return.
+
+Under **Band → Leden → Vaste crew**, a member chooses a role and sends a
+single-use link. The recipient signs in and requests that role. A member
+checks the name and confirms. The role grants access to the band's gig dates
+without musician membership. Under **Taken** the host can ask a regular
+helper. The helper answers and the host confirms the assignment. Only then
+can they read instructions, contact details and selected files.
+
+For a sound engineer, **Techniek delen** releases the plan for that gig only.
+The band can withdraw the release separately. **Ik → Mijn taken** combines
+the dates and assignments across bands with a local filter. Leaving one crew
+role reopens its assignments and preserves other roles and memberships.
 
 A full member uses **Herinner** in a Agenda slot or open proposal. The
 recipient lands on that day part or proposal and can answer there.

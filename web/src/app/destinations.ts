@@ -61,6 +61,8 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'reminder') return n.conv ? '/overleg/onderwerpen?onderwerp=' + n.conv : n.event ? afspraakPath(n.event) : eventPath(n.day);
   if (n.kind === 'crew') {
     const [state, id] = (n.what || '').split(':');
+    if (state === 'seat') return '/band/leden#vastecrew';
+    if (state === 'accepted') return '/ik?crew=0';
     if (!id || !/^\d+$/.test(id)) return '/ik';
     return state === 'host' && n.event ? eventPath(n.day, n.event) + '&crew=' + id : '/ik?crew=' + id;
   }
