@@ -709,6 +709,9 @@ async function fixture() {
   const wholeOld = whole('Repetitie oktober', `'${day(-62)}', 'avond'`, 0, 'published', '[{"id":"a","title":"","song":' + demo.ids.zomerregen + ',"start":60,"end":300},{"id":"b","title":"Jam in E","start":400,"end":700}]');
   const jam = +sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, part, size, received, state, visibility, ext, mime, kind, duration, chapters_json, source_id, source_chapter, source_rev)
     VALUES (${ws}, ${id('Jules')}, 'Jam in E', '${day(-62)}', 'avond', 1000, 1000, 'published', 'band', 'mp3', 'audio/mpeg', 'session', 300, '[{"id":"b","title":"Jam in E","start":0,"end":300}]', ${wholeOld}, 'b', 1) RETURNING id`) || 0;
+  sql(`INSERT INTO publish_batches(workspace_id,source_id,uploader_id,created_at,updated_at)
+    VALUES(${ws},${wholeOld},${id('Jules')},unixepoch()*1000,unixepoch()*1000)`);
+  sql(`UPDATE recordings SET batch_id=(SELECT id FROM publish_batches WHERE source_id=${wholeOld}) WHERE id=${jam}`);
   const oldMonth = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'][+day(-62).slice(5, 7) - 1];
   // K27: a studio day is an appointment (20 Dec): last week's, with a mix and a stem of Zomerregen shared with the band.
   const studio = await must(S, 'POST', '/api/planner/events', { day: day(-12), part: 'middag', kind: 'studio', state: 'bevestigd', place: 'Studio Noord' });

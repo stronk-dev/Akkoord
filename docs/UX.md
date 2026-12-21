@@ -87,7 +87,7 @@ Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agend
 `leider-lead-section` (`none`), `leider-point` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
 and at a glance `leider-who-sees` (three screens in `followset`), `leider-chunk-see`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-carry`,
-`lid-lately`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-idea-to-song`, `lid-fix-cut`, `lid-open-night`, `lid-processing`, `lid-split-session`, `lid-find-old-session`, `lid-find-jam`, `lid-studio-plan`, `lid-studio-mixes`,
+`lid-lately`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-idea-to-song`, `lid-fix-cut`, `lid-open-night`, `lid-processing`, `lid-process-session`, `lid-split-session`, `lid-find-old-session`, `lid-find-jam`, `lid-studio-plan`, `lid-studio-mixes`,
 `lid-upload`, `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`. The whole
 loop at a glance (Vandaag → Muziek maken, §4ao): `lid-loop-next`,
 `inv-loop-next`, `new-loop`.
@@ -2729,8 +2729,13 @@ to the conversation. They do not notify people who have yet to vote.
   picked it and when) and *Delen met andere band…* (a space channel; only takes cross).
 - **The source's listening view is minimal**: the player, one summary line (*5 nummers
   gepubliceerd · neemt 120 MB in*), *Bewerken* (primary) and *Downloaden*; *Meekijken*, *Hele bron
-  delen* and *Bron verwijderen* (confirmed; the takes keep playing) under *Meer*. No list of
-  per-song buttons: that was the session page that buried the editor.
+  delen* and *Sessie verwerken…* under *Meer*. Only the uploader can process a source
+  with published takes. The confirmation lists the retained recordings and their
+  favourites and references. It explains which audio, edits, comments and unpublished
+  parts will disappear. *Annuleren* keeps the source. *Bron definitief wissen* opens
+  the first retained take and marks the batch *Sessie verwerkt* for its uploader.
+  Other recordings from the evening stay as they were. No further cuts can be made
+  from that source. Archiving an evening only changes its place in the library.
 - **A take's page is a listening page**: title and subtitle, pills, the player, *Favoriet*,
   *Referentie*, *Bewaard*, *A/B vergelijken* (the song's versions), *Delen met andere band…*, the
   conversation; *Downloaden* and (uploader) *Uit de band halen* under *Meer*; *Bewerken* only for

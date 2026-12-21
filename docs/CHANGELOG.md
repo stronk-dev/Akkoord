@@ -14,6 +14,7 @@ What bands see in the app is not listed here.
   shared reference takes, setlist changes and retiring songs. The existing
   reminder route now handles members still to vote on a pending decision.
 
+- Migration 0163 preserves a processed recording batch and its order after the uploader confirms removal of its source. Clients use GET and POST on `/api/recordings/{id}/process`. Direct deletion of a published source now returns 409.
 - Shared rhythm directions in bar grids use the song's subdivision and section timing. The chart and scat classifiers share `testdata/rhythm.json` to keep sung words private.
 - Opmaak separates device display settings, versioned song layout and personal paper defaults. The diagram stepper starts at 50%. Existing songs with `akkoorden uit` still render as stored.
 
