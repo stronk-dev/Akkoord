@@ -104,7 +104,8 @@ try {
   await J.until(`return location.pathname==='/ik'`);
   await J.click('#ikTabs a[data-tab=instellingen]');
   check(await J.until(`return location.pathname==='/ik/instellingen'&&!!document.querySelector('#ikAccount #personal')`), 'no band: Instellingen, with Account');
-  check(await J.ev(`const g=[...document.querySelectorAll('#ikGroups .sgroup')].map(g=>g.dataset.group);return !g.includes('jij')&&!g.includes('privacy')&&g.includes('account')&&g.includes('ingrijpend')`), 'no band: Instellingen without Jij in de band or Privacy');
+  check(await J.ev(`const g=[...document.querySelectorAll('#ikGroups .sgroup')].map(g=>g.dataset.group);return !g.includes('jij')&&g.includes('privacy')&&g.includes('account')&&g.includes('ingrijpend')`), 'no band: Instellingen includes Privacy without Jij in de band');
+  check(await J.until(`return !!document.querySelector('#ikPrivacy #pvOpen') && !!document.querySelector('#pvBlocks') && !document.querySelector('#pvFind, #pvWhere, #pvBusy')`), 'no band: manage requests and blocks without band-specific settings');
   await both(J, 'geenband-ik');
   // Herstelcode maken works on the account alone.
   await refused();

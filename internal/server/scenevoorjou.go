@@ -105,7 +105,7 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, x := range in {
-			waiting = append(waiting, sceneStep{"Contactverzoek", x.From, "/ik/instellingen#pvIn", "Beantwoorden", 0})
+			waiting = append(waiting, sceneStep{"Contactverzoek", x.From, "/overleg/inbox#pvIn", "Beantwoorden", 0})
 		}
 	}
 	mine, err := s.st.MyPosts(ctx, m)

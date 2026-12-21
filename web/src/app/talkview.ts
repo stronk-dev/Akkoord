@@ -1,3 +1,4 @@
+import { showRequests } from './privacy.ts';
 import { t as tr } from './i18n.ts';
 import { showGone, isGone } from './gone.ts';
 import { previewHtml } from './preview.ts';
@@ -91,7 +92,8 @@ async function loadSide() {
   const ticket = ++sideVersion, who = app.me;
   const current = () => ticket === sideVersion && app.me === who && $('vTalk').classList.contains('active');
   // Aanhang: their channels only (spaces between bands are the band's business).
-  const [c, s, d] = await Promise.all([api<Chan[]>('GET', '/api/convs?kind=channel', undefined, true), full() ? api<Space[]>('GET', '/api/spaces', undefined, true) : Promise.resolve({ ok: true, status: 200, j: [] as Space[] }),
+  const personal = tier() === 'geen' || tier() === 'oud-lid';
+  const [c, s, d] = await Promise.all([personal ? Promise.resolve({ ok: true, j: [] as Chan[] }) : api<Chan[]>('GET', '/api/convs?kind=channel', undefined, true), full() ? api<Space[]>('GET', '/api/spaces', undefined, true) : Promise.resolve({ ok: true, status: 200, j: [] as Space[] }),
     api<Chan[]>('GET', '/api/gesprekken', undefined, true), loadPleinen()]);
   if (!current()) return false;
   if (d.ok) directs = d.j;
@@ -218,19 +220,20 @@ export async function showTalk() {
 let inboxTerm = '';
 async function showInbox(main: HTMLElement) {
   document.title = tr('talk.inbox') + ' · Akkoord';
-  // On a phone Contactverzoeken and Nieuwe ruimte sit under + in the header (U93), so the list starts higher.
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2><button type="button" class="sm tkadd" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.contactRequests')}${full() ? ', ' + tr('talk.newSpace') : ''}">${icon('plus')}</button></header>
+  // On a phone Nieuwe ruimte sits under + in the header (U93), so the list starts higher.
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a><h2>${tr('talk.inbox')}</h2>${full() ? `<button type="button" class="sm tkadd" id="tkInboxAdd" aria-haspopup="menu" aria-label="${tr('talk.messageMember')}, ${tr('talk.newSpace')}">${icon('plus')}</button>` : ''}</header>
     <div class="tkpanel" id="talkIndex">
-      <div class="jlinks tkinlinks">${full() ? `<a href="/band/leden" data-dmpick aria-haspopup="menu">Bericht aan een bandlid</a>` : ''}<a href="/ik/privacy#pvIn">${tr('talk.contactRequests')}</a>${full() ? `<a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a>` : ''}</div>
+      <div id="inboxRequests"></div>
+      ${full() ? `<div class="jlinks tkinlinks"><a href="/band/leden" data-dmpick aria-haspopup="menu">${tr('talk.messageMember')}</a><a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a></div>` : ''}
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
       <div class="jlinks" role="group" aria-label="${tr('talk.filterLabel')}"></div>
       <div class="jcard" aria-live="polite">${tr('common.loading')}</div>
     </div>`;
-  const add = main.querySelector<HTMLElement>('#tkInboxAdd')!;
+  const add = main.querySelector<HTMLElement>('#tkInboxAdd');
   // J40: a private message starts where messages are read: the bandmates under +
   // (beside it from 701 px), each opening the one-on-one as Bericht on their card does (K50).
-  add.onclick = async () => {
-    const links: CtxItem[] = [...main.querySelectorAll<HTMLAnchorElement>('.tkinlinks a:not([data-dmpick])')].map(a => ({ label: a.textContent!, icon: a.pathname.startsWith('/ik') ? 'user' : 'plus', run: () => a.click() }));
+  if (add) add.onclick = async () => {
+    const links: CtxItem[] = [...main.querySelectorAll<HTMLAnchorElement>('.tkinlinks a:not([data-dmpick])')].map(a => ({ label: a.textContent!, icon: 'plus', run: () => a.click() }));
     const mates = await bandmateItems();
     if (!add.isConnected) return;
     menu(add, [...mates, ...(mates.length ? ['-' as const] : []), ...links], tr('talk.inbox'), 'end', { sheet: true });
@@ -243,6 +246,7 @@ async function showInbox(main: HTMLElement) {
     if (mates.length && pick.isConnected) menu(pick, mates, 'Bericht aan', 'start'); else nav('/band/leden');
   };
   const box = main.querySelector<HTMLElement>('#talkIndex')!;
+  void showRequests(box.querySelector<HTMLElement>('#inboxRequests')!);
   const threads = full() ? await api<Thread[]>('GET','/api/threads',undefined,true) : null;
   if (!box.isConnected) return;
   const input = box.querySelector('input')!;
@@ -1011,9 +1015,13 @@ export function initTalk() {
   });
   $('noticeBtn').onclick = openNotices;
   initPleinen(() => { if ($('vTalk').classList.contains('active')) drawSide() });
-  on('me', () => { inboxTerm = ''; ++sideVersion; chans = []; spaces = []; spaceChans = {}; directs = []; drawBell() });
+  on('me', () => { document.getElementById('inboxRequests')?.replaceChildren(); inboxTerm = ''; ++sideVersion; chans = []; spaces = []; spaceChans = {}; directs = []; drawBell() });
   onLive(e => {
     if (e.type !== 'changed') return;
+    if (e.topic === 'privacy' && route.kind === 'inbox' && $('vTalk').classList.contains('active')) {
+      const requests = document.getElementById('inboxRequests');
+      if (requests) void showRequests(requests);
+    }
     if ((e.topic === 'recordings' && e.type === 'changed' && /\/\d+(\/share)?$/.test(e.path ?? '')) || e.topic === 'notices' || e.topic === 'spaces' || e.topic === 'talk') refreshTalk();
     if (e.topic === 'scene') sceneLive(e.path);
     if (e.topic === 'spaces' && $('vTalk').classList.contains('active')) {

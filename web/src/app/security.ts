@@ -258,7 +258,7 @@ function alertText(a: Alert): string {
     case 'admin_granted': return `Je account is nu <b>beheerder van deze server</b> (door ${esc(a.detail)}). Was jij dit niet? Vraag een andere beheerder het in te trekken en log onbekende apparaten uit.`;
     case 'admin_revoked': return `Je account is geen beheerder van deze server meer (door ${esc(a.detail)}).`;
     case 'admin_changed': return `Beheer van deze server: ${esc(a.detail)}.`;
-    case 'contact_request': return `Nieuw contactverzoek van <b>${esc(a.detail)}</b>. Accepteren, negeren of blokkeren doe je onder Ik → Instellingen → Privacy.`;
+    case 'contact_request': return `Nieuw contactverzoek van <b>${esc(a.detail)}</b>. Bekijk het bericht in Alle gesprekken.`;
     case 'mod_action': return esc(a.detail);
     case 'server_shutdown': return esc(a.detail); // the server stops: the reminders to download (shutdown.go)
     case 'mail_added': return `Er is een e-mailadres bevestigd voor je account (${esc(a.detail)}).`;
@@ -334,7 +334,7 @@ function drawBanner() {
     ${a.kind === 'recover_admin' ? `<button data-go="/beheer?tab=mensen" data-seen="${mine}">Naar Beheer</button>` : ''}
     ${a.kind === 'reclaim_done' && a.reclaim?.side === 'new' ? `<button data-go="${a.reclaim.band_slug ? '/b/' + esc(a.reclaim.band_slug) : ''}/band" data-seen="${mine}">Naar Band</button>` : ''}
     ${a.kind === 'reclaim_ask' ? `<button data-go="${a.reclaim?.band_slug ? '/b/' + esc(a.reclaim.band_slug) : ''}/band/leden" data-seen="${mine}">Naar Leden</button>` : ''}
-    ${a.kind === 'contact_request' ? `<button class="pri" data-go="/ik/privacy" data-seen="${mine}">Bekijken</button>` : ''}
+    ${a.kind === 'contact_request' ? `<button class="pri" data-go="/overleg/inbox#pvIn" data-seen="${mine}">Bekijken</button>` : ''}
     ${a.kind === 'mail_recovered' ? `<button class="pri" data-go="/ik/account" data-seen="${mine}">Mijn apparaten</button>` : ''}
     ${rest.length ? `<button data-seen="${[a.id, ...rest.map(x => x.id)].join(',')}" data-all>Alles gezien (${rest.length + 1})</button>` : ''}
     <button data-seen="${mine}">${stop ? 'Later' : 'Gezien'}</button></div></div>`;

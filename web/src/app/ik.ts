@@ -238,14 +238,14 @@ const state = (): State => !app.me ? 'out' : app.me.tier === 'geen' ? 'none' : '
 /** The groups that work for this person: signed out only this device's and Account herstellen. */
 function groupsFor(st: State): GroupId[] {
   if (st === 'out') return ['weergave', 'luisteren', 'account', 'dit-apparaat'];
-  if (st === 'none') return ORDER.filter(g => g !== 'jij' && g !== 'privacy');
+  if (st === 'none') return ORDER.filter(g => g !== 'jij' && (g !== 'privacy' || !!app.me?.home));
   return ORDER;
 }
 const bandName = () => esc(app.me?.workspace.name ?? '');
 function groupInfo(id: GroupId): Group {
   const title: Record<GroupId, string> = { jij: t('set.gJij', { band: bandName() }), weergave: t('set.gWeergave'), luisteren: t('set.gLuisteren'), meldingen: t('set.gMeldingen'), privacy: t('ik.tabPrivacy'),
     account: t('menu.account'), apparaten: t('set.gApparaten'), 'dit-apparaat': t('set.device'), gegevens: t('set.gGegevens'), ingrijpend: t('set.gIngrijpend') };
-  const intro: Record<GroupId, string> = { jij: t('set.gJijIntro'), weergave: t('set.gWeergaveIntro'), luisteren: t('set.gLuisterenIntro'), meldingen: t('set.gMeldingenIntro'), privacy: t('set.gPrivacyIntro'),
+  const intro: Record<GroupId, string> = { jij: t('set.gJijIntro'), weergave: t('set.gWeergaveIntro'), luisteren: t('set.gLuisterenIntro'), meldingen: t('set.gMeldingenIntro'), privacy: state() === 'none' ? t('set.gContactIntro') : t('set.gPrivacyIntro'),
     account: t('set.gAccountIntro'), apparaten: t('set.gApparatenIntro'), 'dit-apparaat': t('set.gDeviceIntro'), gegevens: t('set.gGegevensIntro'), ingrijpend: t('set.gIngrijpendIntro') };
   return { id, title: title[id], intro: intro[id], danger: id === 'ingrijpend', summary: summary(id) };
 }
@@ -263,7 +263,7 @@ let built = '';
 function buildSettings() {
   instStyle();
   const root = $('ikSettings'), st = state();
-  const key = [st, app.me?.id ?? 0, app.me?.tier ?? '', (app.me?.bands ?? []).map(b => b.slug + b.tier).join(','), t('menu.settings')].join('|');
+  const key = [st, !!app.me?.home, app.me?.id ?? 0, app.me?.tier ?? '', (app.me?.bands ?? []).map(b => b.slug + b.tier).join(','), t('menu.settings')].join('|');
   if (built === key && root.querySelector('#ikSet')) return;
   built = key;
   settingsCss();
@@ -428,7 +428,7 @@ function fromLocation(at: GroupId | null): [GroupId | null, string] {
   at ??= (p && GROUP_URL[p]) ?? null;
   if (h && (ORDER as string[]).includes(h)) return [h as GroupId, ''];
   // Old anchors whose rows are drawn later (Spotify's return, mail, Privacy).
-  const later: Record<string, GroupId> = { diensten: 'luisteren', plRustH: 'meldingen', aMail: 'account', pvIn: 'privacy', pvRequests: 'privacy', pvBusy: 'privacy', pvBusyH: 'privacy', personal: 'account', myDevices: 'apparaten' };
+  const later: Record<string, GroupId> = { diensten: 'luisteren', plRustH: 'meldingen', aMail: 'account', pvBusy: 'privacy', pvBusyH: 'privacy', personal: 'account', myDevices: 'apparaten' };
   if (later[h] && !document.getElementById(h)) return [later[h], ''];
   if (h && /^[A-Za-z][\w-]*$/.test(h)) {
     const el = document.getElementById(h), g = el?.closest<HTMLElement>('.sgroup')?.dataset.group as GroupId | undefined;
@@ -454,7 +454,8 @@ function showSettings(at: GroupId | null) {
   loadMomentSwitch(redraw);
   void loadSpotify(redraw);
   void showAccount();
-  if (state() === 'band') { void showPrivacy($('ikPrivacyBody')); void showProfile() }
+  if (document.getElementById('ikPrivacyBody')) void showPrivacy($('ikPrivacyBody'));
+  if (state() === 'band') void showProfile();
   if (state() !== 'out') { void loadPushDevices(redraw); void loadReminders(redraw); void loadTalkMute(redraw) }
   const [g, spot] = fromLocation(at);
   openGroup(g, false);

@@ -593,7 +593,7 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
 let liveT = 0, liveAt = 0;
 onLive(e => {
   if (e.type !== 'changed' || !$('vToday').classList.contains('active')) return;
-  if (!['notices', 'band', 'members', 'planner', 'setlists', 'played', 'bands', 'threads', 'gear', 'crew', 'wbw'].includes(e.topic ?? '')) return;
+  if (!['notices', 'privacy', 'band', 'members', 'planner', 'setlists', 'played', 'bands', 'threads', 'gear', 'crew', 'wbw'].includes(e.topic ?? '')) return;
   clearTimeout(liveT);
   liveT = window.setTimeout(() => {
     if (document.activeElement?.closest('#vToday input,#vToday textarea')) return;

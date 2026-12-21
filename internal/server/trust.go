@@ -170,6 +170,11 @@ func (s *server) getPrivacy(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
+	if m.Tier == store.TierHome {
+		// The inbox reads messages through /api/contact. No band preferences here.
+		writeJSON(w, http.StatusOK, map[string]any{"privacy": s.st.PrivacyOf(r.Context(), m.Account), "blocks": blocks})
+		return
+	}
 	in, out, err := s.st.Contacts(r.Context(), m.Account)
 	if err != nil {
 		serverErr(w, err)
@@ -199,6 +204,10 @@ func (s *server) putPrivacy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
+	if m.Tier == store.TierHome && (req.Findable != nil || req.ShowWhere != nil || req.BusyName != nil) {
+		writeErr(w, http.StatusForbidden, "band required")
+		return
+	}
 	if req.BusyName != nil {
 		if err := s.st.SetBusyNamed(r.Context(), m.Account, req.BusyName.Member, req.BusyName.On); err != nil {
 			storeErr(w, err)

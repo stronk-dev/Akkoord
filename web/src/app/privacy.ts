@@ -1,12 +1,6 @@
-// Ik → Instellingen → Privacy (the trust layer, DESIGN §10.5; /ik/privacy
-// opens this group): who may reach you. Contact requests waiting for you
-// (accept, ignore or block), the ones you sent, the people you blocked, and
-// two switches: take contact requests, and be findable on your bands' cards
-// in the band directory. Also says it when your account is new (probation)
-// or frozen. A third switch is for the band: whether it sees which page you
-// have open and what you do there (presence detail, live.ts; on by default).
+// Privacy controls who can reach the account. The inbox owns requests.
 // The devices that get push notifications moved to Meldingen (notify.ts).
-import { api, app, esc, toast, arm } from './core.ts';
+import { api, app, esc, toast, arm, tier, full } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive, whereChanged } from './live.ts';
 import { choosePair, goPair, type PairRes } from './gesprek.ts';
@@ -26,7 +20,8 @@ function contactBody(c: Contact) {
 
 /** One band you play in: may your other bands see its name when a date is taken there? (store.BusyName) */
 interface BusyName { member: number; band: string; on: boolean }
-interface Data { privacy: Privacy; blocks: Block[]; incoming: Contact[]; outgoing: Contact[]; busy_names?: BusyName[] }
+interface Data { privacy: Privacy; blocks: Block[]; busy_names?: BusyName[] }
+interface Requests { incoming: Contact[]; outgoing: Contact[] }
 
 const day = (t: number) => new Date(t * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -35,39 +30,33 @@ let root: HTMLElement | null = null;
 /** Draw the rows of the Privacy group into el. */
 export async function showPrivacy(el: HTMLElement) {
   root = el;
+  const who = app.me;
   const r = await api<Data>('GET', '/api/me/privacy');
+  if (!el.isConnected || app.me !== who) return;
   if (!r.ok) { el.innerHTML = `<p class="small">${r.status === 401 ? 'Meld je eerst aan.' : 'Laden lukte niet.'}</p>`; return }
-  const { privacy: p, blocks, incoming, outgoing } = r.j, busy = r.j.busy_names ?? [];
+  const { privacy: p, blocks } = r.j, busy = r.j.busy_names ?? [];
   const notes = [
     p.probation_until ? `<p class="pvnote" id="pvProbation">${icon('lock')} Je account is nieuw. Tot ${day(p.probation_until)} kun je in gedeelde plekken nog geen links plaatsen, geen contactverzoeken sturen, geen kanalen beginnen en je alleen met goedkeuring voor een jam aanmelden. Dat gaat vanzelf over; een beheerder kan het eerder opheffen.</p>` : '',
     p.frozen_until ? `<p class="pvnote warn" id="pvFrozen">${icon('warn')} Beheer heeft je berichten in gedeelde plekken bevroren${p.frozen_until < 253402300000 ? ' tot ' + day(p.frozen_until) : ''}. Waarom staat bij je meldingen onder Ik → Instellingen → Account.</p>` : '',
   ].join('');
+  const band = tier() !== 'geen';
   const count = (n: number) => n ? String(n) : 'Geen';
   el.innerHTML = `${notes}
     ${row({ id: 'pvOpen', label: 'Contactverzoeken ontvangen', hint: 'Van muzikanten op deze server met wie je nog geen band of ruimte deelt. Eén bericht, dat jij accepteert, negeert of blokkeert.', action: toggle('pvOpen', p.contact_open, 'Contactverzoeken ontvangen'), words: 'contact verzoek bereikbaar' })}
-    ${row({ id: 'pvFind', label: 'Vindbaar op de bandkaart', hint: 'Met je naam en instrument op de kaart van je bands in de bandgids, zodat andere muzikanten je een verzoek kunnen sturen. Nooit je andere bands.', action: toggle('pvFind', p.findable, 'Vindbaar op de bandkaart'), words: 'vindbaar bandgids gevonden' })}
-    ${row({ id: 'pvWhere', label: 'Laat mijn band zien waar ik ben', hint: 'Welke pagina je open hebt en of je bewerkt, meespeelt, opneemt of luistert. Uit: ze zien alleen dat je Akkoord open hebt. Aanhang ziet dit nooit.', action: toggle('pvWhere', p.show_where, 'Laat mijn band zien waar ik ben in Akkoord'), words: 'aanwezig presence waar ben ik meekijken' })}
-    ${busy.length > 1 ? row({ id: 'pvBusy', label: 'Bezet bij je andere bands', labelId: 'pvBusyH', value: busy.filter(b => b.on).map(b => esc(b.band)).join(', ') || 'Alleen “bezet”', words: 'bezet bandnaam andere band agenda beschikbaarheid automatisch concurrent',
+    ${band ? row({ id: 'pvFind', label: 'Vindbaar op de bandkaart', hint: 'Met je naam en instrument op de kaart van je bands in de bandgids, zodat andere muzikanten je een verzoek kunnen sturen. Nooit je andere bands.', action: toggle('pvFind', p.findable, 'Vindbaar op de bandkaart'), words: 'vindbaar bandgids gevonden' }) : ''}
+    ${band ? row({ id: 'pvWhere', label: 'Laat mijn band zien waar ik ben', hint: 'Welke pagina je open hebt en of je bewerkt, meespeelt, opneemt of luistert. Uit: ze zien alleen dat je Akkoord open hebt. Aanhang ziet dit nooit.', action: toggle('pvWhere', p.show_where, 'Laat mijn band zien waar ik ben in Akkoord'), words: 'aanwezig presence waar ben ik meekijken' }) : ''}
+    ${band && busy.length > 1 ? row({ id: 'pvBusy', label: 'Bezet bij je andere bands', labelId: 'pvBusyH', value: busy.filter(b => b.on).map(b => esc(b.band)).join(', ') || 'Alleen “bezet”', words: 'bezet bandnaam andere band agenda beschikbaarheid automatisch concurrent',
       editor: `<p class="small">Staat er iets bij de ene band, dan zien je andere bands op die dag alleen <i>bezet</i>, niet waar. Per band kun je ze ook de bandnaam laten zien, met een link naar de bandpagina. Nooit wat, waar of hoe laat.</p>
       <div id="pvBusy">${busy.map(b => `<label class="check"><input type="checkbox" data-busy-member="${b.member}"${b.on ? ' checked' : ''}> Laat zien dat het bij <b>${esc(b.band)}</b> is</label>`).join('')}</div>` }) : ''}
-    ${row({ id: 'pvIn', label: 'Verzoeken voor jou', labelId: 'pvRequests', value: count(incoming.length), more: 'Bekijken', open: incoming.length > 0, words: 'contactverzoeken accepteren negeren',
-      editor: `${incoming.some(c => c.kind !== 'coffee') ? `<p class="small">Bij een gewoon contactverzoek kies je: een gesprek met alleen jullie twee, of een gedeelde ruimte tussen jullie bands. Dit bericht staat er als eerste in. Negeren en blokkeren merkt de ander niet.</p>` : ''}
-    ${incoming.some(c => c.kind === 'coffee') ? `<p class="small">${esc(t('coffee.inbox'))}</p>` : ''}
-    <ul class="tkcards" id="pvIn">${incoming.map(c => `<li data-contact="${c.id}" data-kind="${c.kind ?? 'contact'}" data-from="${esc(c.from ?? '')}" data-to="${esc(c.to)}"><div class="grow"><b>${c.card ? `<a href="/scene/muzikanten/${c.card}">${esc(c.from)}</a>` : esc(c.from)}</b> <span class="small">aan ${esc(c.to)} · ${day(c.at)}</span>${contactBody(c)}</div>
-      <span class="acts"><button class="sm pri" data-pv="accept" data-id="${c.id}">Accepteren</button><button class="sm" data-pv="ignore" data-id="${c.id}">Negeren</button><button class="sm danger" data-pv="block" data-id="${c.id}">Blokkeren</button>${c.kind === 'coffee' ? reportButton('coffee', c.id).replace('class="ctxi"', 'class="sm"') : ''}</span></li>`).join('') || '<li class="small">Geen open verzoeken.</li>'}</ul>` })}
-    ${row({ id: 'pvOut', label: 'Door jou verstuurd', value: count(outgoing.length), more: 'Bekijken', words: 'contactverzoeken verstuurd intrekken',
-      editor: `<ul class="tkcards" id="pvOut">${outgoing.map(c => `<li data-contact="${c.id}" data-state="${c.state}"><div class="grow"><b>${esc(c.to)}</b> <span class="small">${day(c.at)} · ${c.state === 'accepted' ? 'geaccepteerd' : 'verstuurd'}</span>${contactBody(c)}</div>
-      <span class="acts">${c.state === 'accepted' && c.conv ? `<a class="btn sm" href="/overleg/${c.conv}">${icon('chat')} Naar het gesprek</a>` : c.state === 'accepted' && c.space ? `<a class="btn sm" href="/overleg/ruimte/${c.space}">${icon('space')} Naar de ruimte</a>` : c.state === 'accepted' ? '' : `<button class="sm" data-pv="withdraw" data-id="${c.id}">Intrekken</button>`}</span></li>`).join('') || '<li class="small">Nog niets verstuurd.</li>'}</ul>` })}
     ${row({ id: 'pvBlocks', label: 'Geblokkeerd', value: count(blocks.length), more: 'Bekijken', words: 'blokkeren deblokkeren geblokkeerd',
       editor: `<ul class="tkcards" id="pvBlocks">${blocks.map(b => `<li data-member="${b.member}"><span class="grow">${esc(b.name)} <span class="small">sinds ${day(b.at)}</span></span><span class="acts"><button class="sm" data-pv="unblock" data-id="${b.member}" data-blok="${b.id}">Deblokkeren</button></span></li>`).join('') || '<li class="small">Niemand.</li>'}</ul>` })}`;
   if (location.hash === '#pvBusy' && document.getElementById('pvBusy')) { reveal(document.getElementById('pvBusy')); document.getElementById('pvBusyH')?.scrollIntoView({ block: 'start' }) }
-  if (location.hash === '#pvIn') { const at = document.getElementById('pvIn'); reveal(at); document.getElementById('pvRequests')?.scrollIntoView({ block: 'start' }) }
 }
 
 async function put(body: Partial<Privacy> & { busy_name?: { member: number; on: boolean } }) {
   const r = await api('PUT', '/api/me/privacy', body);
   toast(r.ok ? 'Opgeslagen.' : 'Opslaan lukte niet.', 2500, r.ok ? 'nod' : 'shake');
-  if (root) showPrivacy(root);
+  if (root?.isConnected) void showPrivacy(root);
 }
 
 export function initPrivacy(visible: () => boolean) {
@@ -77,7 +66,7 @@ export function initPrivacy(visible: () => boolean) {
   const s = document.createElement('style');
   s.textContent = `#ikPrivacy .pvsw{display:flex;gap:10px;align-items:flex-start;margin:6px 0}#ikPrivacy .pvsw input{flex:none;width:20px;height:20px;margin-top:2px}
 #ikPrivacy .pvnote{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;gap:8px;align-items:flex-start}
-#ikPrivacy .pvnote.warn{border-color:var(--acc)}#ikPrivacy .pvtext{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}`;
+#ikPrivacy .pvnote.warn{border-color:var(--acc)}`;
   document.head.append(s);
   el.addEventListener('change', e => {
     const t = e.target as HTMLInputElement;
@@ -88,52 +77,95 @@ export function initPrivacy(visible: () => boolean) {
   });
   el.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-pv]');
-    if (!b) return;
+    if (b?.dataset.pv !== 'unblock') return;
+    // A card holder or someone whose band was wiped may have no member id.
     const id = +b.dataset.id!;
-    const redraw = () => { if (root) showPrivacy(root) };
-    switch (b.dataset.pv) {
-      case 'accept': {
-        const li = b.closest<HTMLElement>('li'), from = li?.dataset.from ?? '', band = (s: string) => s.split(' · ').slice(1).join(' · ');
-        const mine = band(li?.dataset.to ?? '') || 'jouw band', theirs = band(from);
-        const mode = li?.dataset.kind === 'coffee' ? 'pair' : await choosePair({ title: `Verzoek van ${from} accepteren`, other: from, mine, theirs, ok: 'Accepteren' });
-        if (!mode) return;
-        b.disabled = true;
-        const r = await api<PairRes>('POST', `/api/contact/${id}`, { action: 'accept', mode });
-        b.disabled = false;
-        if (!r.ok) { toast(r.status === 409 && r.j?.band_blocked ? 'Jullie bands hebben elkaar geblokkeerd.' : 'Accepteren lukte niet.', 5000, 'shake'); redraw(); return }
-        goPair(r.j, toast);
-        return;
-      }
-      case 'ignore': {
-        const r = await api('POST', `/api/contact/${id}`, { action: 'ignore' });
-        toast(r.ok ? 'Genegeerd. De ander merkt het niet.' : 'Lukte niet.', 4000);
-        redraw();
-        return;
-      }
-      case 'block': arm(b, 'Echt blokkeren?', async () => {
-        const r = await api('POST', `/api/contact/${id}`, { action: 'block' });
-        toast(r.ok ? 'Geblokkeerd. De ander merkt het niet.' : 'Lukte niet.', 4000);
-        redraw();
-      }); return;
-      case 'withdraw': {
-        const r = await api('DELETE', `/api/contact/${id}`);
-        toast(r.ok ? 'Ingetrokken.' : 'Lukte niet.', 3000);
-        redraw();
-        return;
-      }
-      case 'unblock': {
-        // member 0: the membership is gone (its band was wiped); the block is lifted by its own id
-        const r = await api('DELETE', id ? `/api/person-blocks/${id}` : `/api/person-blocks/0?blok=${b.dataset.blok}`);
-        toast(r.ok ? 'Gedeblokkeerd.' : 'Lukte niet.', 3000);
-        redraw();
-        return;
-      }
-    }
+    const r = await api('DELETE', id ? `/api/person-blocks/${id}` : `/api/person-blocks/0?blok=${b.dataset.blok}`);
+    toast(r.ok ? 'Gedeblokkeerd.' : 'Lukte niet.', 3000);
+    if (root?.isConnected) void showPrivacy(root);
   });
   onLive(e => {
     if (e.type !== 'changed' || e.topic !== 'privacy') return;
     // Another device of mine flipped the presence switch: this page follows.
-    api<Data>('GET', '/api/me/privacy', undefined, true).then(r => { if (r.ok && app.me && !!app.me.hide_where === r.j.privacy.show_where) { app.me.hide_where = !r.j.privacy.show_where; whereChanged() } });
-    if (visible() && root) showPrivacy(root);
+    if (tier() !== 'geen') api<Data>('GET', '/api/me/privacy', undefined, true).then(r => { if (r.ok && app.me && !!app.me.hide_where === r.j.privacy.show_where) { app.me.hide_where = !r.j.privacy.show_where; whereChanged() } });
+    if (visible() && root?.isConnected) void showPrivacy(root);
   });
+}
+
+function received(c: Contact) {
+  const from = esc(c.from ?? '');
+  return `<li data-contact="${c.id}" data-kind="${c.kind ?? 'contact'}">
+    <div class="grow"><b>${c.card ? `<a href="/scene/muzikanten/${c.card}">${from}</a>` : from}</b>
+      <span class="small">${esc(t('ov.to', { names: c.to }))} · ${day(c.at)}</span>${contactBody(c)}</div>
+    <span class="acts">
+      <button class="sm pri" data-pv="accept" data-id="${c.id}">${t('request.accept')}</button>
+      <button class="sm" data-pv="ignore" data-id="${c.id}">${t('request.ignore')}</button>
+      <button class="sm danger" data-pv="block" data-id="${c.id}">${t('request.block')}</button>
+      ${c.kind === 'coffee' ? reportButton('coffee', c.id).replace('role="menuitem" class="ctxi"', 'class="sm"') : ''}
+    </span></li>`;
+}
+
+function sent(c: Contact) {
+  const accepted = c.state === 'accepted';
+  const action = !accepted ? `<button class="sm" data-pv="withdraw" data-id="${c.id}">${t('request.withdraw')}</button>`
+    : c.conv ? `<a class="btn sm" href="/overleg/${c.conv}">${icon('chat')} ${t('request.go')}</a>`
+    : c.space ? `<a class="btn sm" href="/overleg/ruimte/${c.space}">${icon('space')} ${t('request.space')}</a>` : '';
+  return `<li data-contact="${c.id}" data-state="${c.state}"><div class="grow"><b>${esc(c.to)}</b>
+    <span class="small">${day(c.at)} · ${accepted ? t('request.accepted') : t('request.sent')}</span>${contactBody(c)}</div>
+    <span class="acts">${action}</span></li>`;
+}
+
+let requestVersion = 0;
+/** Redraw just the requests on a live update. Preserve a search in progress
+ * and ignore late reads from before an answer, band switch or sign-out. */
+export async function showRequests(box: HTMLElement) {
+  const who = app.me, version = ++requestVersion;
+  if (!who || (tier() === 'geen' && !who.home)) return;
+  const current = () => !!box.closest('#vTalk.active') && app.me === who;
+  const r = await api<Requests>('GET', '/api/contact', undefined, true);
+  if (!current() || version !== requestVersion) return;
+  if (!r.ok) {
+    box.innerHTML = r.status === 403 ? '' : `<button type="button" class="sm">${t('request.retry')}</button>`;
+    box.onclick = () => { void showRequests(box) };
+    return;
+  }
+  const { incoming, outgoing } = r.j;
+  const sentOpen = box.querySelector('details')?.open ?? (location.hash === '#pvOut');
+  box.innerHTML = `${incoming.length ? `<section aria-labelledby="pvRequests">
+    <h3 id="pvRequests">${t('request.heading', { n: incoming.length })}</h3>
+    <p class="small">${incoming.some(c => c.kind === 'coffee') ? t('coffee.inbox') : t('request.silent')}</p>
+    <ul class="tkcards" id="pvIn">${incoming.map(received).join('')}</ul>
+    </section>` : location.hash === '#pvIn' ? `<p class="small">${t('request.empty')}</p>` : ''}${outgoing.length ? `<details${sentOpen ? ' open' : ''}>
+    <summary>${t('request.out', { n: outgoing.length })}</summary>
+    <ul class="tkcards" id="pvOut">${outgoing.map(sent).join('')}</ul>
+    </details>` : ''}`;
+
+  box.onclick = async e => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-pv]');
+    if (!b || !current()) return;
+    const action = b.dataset.pv, id = +b.dataset.id!;
+    const item = (action === 'withdraw' ? outgoing : incoming).find(c => c.id === id);
+    if (!item) return;
+    const decide = async () => {
+      let mode = 'pair';
+      if (action === 'accept' && item.kind !== 'coffee' && full()) {
+        const from = item.from ?? '', band = (s: string) => s.split(' · ').slice(1).join(' · ');
+        const pick = await choosePair({ title: t('request.ask', { from }), other: from, mine: band(item.to) || t('request.yourBand'), theirs: band(from), ok: t('request.accept') });
+        if (!pick) return;
+        mode = pick;
+      }
+      if (!current() || !b.isConnected) return;
+      for (const button of b.closest('li')!.querySelectorAll('button')) button.disabled = true;
+      const path = `/api/contact/${id}`;
+      const result = action === 'withdraw' ? await api('DELETE', path)
+        : await api<PairRes>('POST', path, action === 'accept' ? { action, mode } : { action });
+      if (!current()) return;
+      if (result.ok && action === 'accept') { goPair(result.j, toast); return }
+      if (!result.ok) toast(result.status === 409 && result.j?.band_blocked ? t('request.blockedBands') : t('request.failed'), 5000, 'shake');
+      else toast(action === 'block' ? t('request.blocked') : action === 'ignore' ? t('request.ignored') : t('request.withdrawn'), 4000);
+      void showRequests(box);
+    };
+    if (action === 'block') arm(b, t('request.confirm'), decide);
+    else await decide();
+  };
 }
