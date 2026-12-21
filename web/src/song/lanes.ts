@@ -1,5 +1,5 @@
 // Named staves and note grids stay in the shared song source. Row ranges
-// include the label and exclude the trailing blank and next section.
+// include the label and end at the first line that is not lane notation.
 import { familyOf, known, meets, normWord, partWord } from '../music/instruments.ts';
 import { isChordLine } from './chord.ts';
 import { sameHead, type Line, type Section } from './parse.ts';
@@ -17,6 +17,27 @@ export function lanePart(raw: string, parts: readonly string[] = []): string {
   if (/^zang \d+$/i.test(name)) return capital(name.toLowerCase());
   return known(name) ? capital(partWord(name)) : '';
 }
+/** A rhythm line above or below a staff: two or more tokens of W H Q E S T, "." "+" "3". */
+export const timingLine = (l: string) => { const t = l.trim().split(/\s+/); return t.length >= 2 && /[WHQEST]/.test(l) && t.every(w => /^[WHQEST.+3]+$/.test(w)) };
+const noteLine = /^\s*(?:>|\{(?:c|comment|ci|comment_italic|cb|comment_box)\s*:)/i;
+
+/** The one end rule, shared with internal/scat/lanes.go (testdata/lanes):
+ *  a lane holds only staff, drum, timing and grid lines, plus chord names
+ *  right above a staff. A chord line over a lyric, a lyric, a note, a blank,
+ *  a header or another label ends it. */
+export function laneLine(lines: string[], tabs: number[], header: (line:string)=>boolean, i: number, parts: readonly string[] = []): boolean {
+  const l = lines[i];
+  if (l === undefined || !l.trim() || header(l)) return false;
+  if (tabs[i] || drumRow.test(l) || timingLine(l)) return true;
+  if (!isChordLine(l)) return false;
+  if (tabs[i+1]) return true;
+  if (!l.includes('|')) return false;
+  const n = lines[i+1];
+  // A bar-marked chord line over a sung line is that line's chords, not a grid.
+  return n === undefined || !n.trim() || header(n) || isChordLine(n) || noteLine.test(n) || laneLabel(n, parts);
+}
+const laneLabel = (l: string, parts: readonly string[]) => { const m = /^\s*([^:]{1,60}?)\s*:/.exec(l); return !!m && !!lanePart(m[1], parts) };
+
 export function laneRanges(lines: string[], tabs: number[], header: (line:string)=>boolean, parts: readonly string[]=[]): LaneRange[] {
   const out: LaneRange[] = [];
   for (let row = 0; row < lines.length; row++) {
@@ -26,11 +47,9 @@ export function laneRanges(lines: string[], tabs: number[], header: (line:string
     if (!part) continue;
     let i = row+1;
     while (i < lines.length && !lines[i].trim()) i++;
-    if (i === lines.length || header(lines[i])) continue;
-    if (!tabs[i] && !(isChordLine(lines[i]) && (lines[i].includes('|') || tabs[i+1]))) continue;
+    if (!laneLine(lines, tabs, header, i, parts)) continue;
     let end = i+1;
-    while (end < lines.length && lines[end].trim() && !header(lines[end]) &&
-      !/^\s*[^:|]{1,60}:/.test(lines[end])) end++;
+    while (laneLine(lines, tabs, header, end, parts)) end++;
     out.push({row, end, part, remark:m[2]});
     row = end-1;
   }
