@@ -126,7 +126,7 @@ export function audioClickSlot(recording?: number) {
   const s = !recording || recording === current?.src.recording ? current : null;
   return `<button type="button" class="sm" data-audio-click="${recording ?? ''}" aria-haspopup="dialog" aria-label="Klik bij de opname"${s ? '' : ' hidden'}>${s ? caption(s) : ''}</button>`;
 }
-function paint() {
+function paint(tempoChosen = false) {
   document.querySelectorAll<HTMLButtonElement>('[data-audio-click]').forEach(b => {
     b.hidden = !current || !!b.dataset.audioClick && +b.dataset.audioClick !== current.src.recording;
     b.textContent = current && !b.hidden ? caption(current) : '';
@@ -137,7 +137,9 @@ function paint() {
   const p = s.pulse;
   const get = <T extends HTMLElement>(id: string) => dialog!.querySelector<T>('#ac'+id)!;
   const bpm = get<HTMLInputElement>('Bpm');
-  if (document.activeElement !== bpm) bpm.value = String(p.bpm);
+  // A tempo action is authoritative even when tapping the button leaves
+  // focus in the number field. Playback updates still preserve typed input.
+  if (tempoChosen || document.activeElement !== bpm) bpm.value = String(p.bpm);
   get<HTMLSelectElement>('Beats').value = String(p.meter.beats);
   get<HTMLInputElement>('Offset').value = String(p.offsetMs);
   get('Shift').textContent = p.offsetMs === 0 ? '0 ms' : Math.abs(p.offsetMs) + ' ms ' + (p.offsetMs < 0 ? 'eerder' : 'later');
@@ -197,7 +199,7 @@ function openDialog(s: Session) {
         if (id === 'acReset') s.pulse = defaults(s.src);
       } else s.pulse.bpm = clampBpm(s.pulse.bpm * (id === 'acHalf' ? 0.5 : 2));
     }
-    stop(); start(); paint();
+    stop(); start(); paint(id !== 'acStop');
   };
   box.oninput = e => {
     const input = e.target as HTMLInputElement;
@@ -219,7 +221,7 @@ function openDialog(s: Session) {
     input.value = String(s.pulse.bpm);
     s.tapped = []; stop(); start(); paint();
   };
-  paint(); showPanel({head:box.querySelector('header')!,onDismiss:closeDialog});
+  paint(); showPanel({head:box.querySelector('header')!,focusHeading:true,onDismiss:closeDialog});
 }
 
 export function initAudioClick() {

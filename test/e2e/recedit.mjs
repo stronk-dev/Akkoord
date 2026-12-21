@@ -347,7 +347,14 @@ try {
     if (width === 1440) check(await B.ev(`const row=document.querySelector('${row}');return row.querySelector('.rl-play').getBoundingClientRect().right<=row.querySelector('.rs-ln').getBoundingClientRect().left`),'the jam title clears the play button beside a take');
     await B.click('.sr-t [data-rp]');
     await B.until("return !document.querySelector('#recAudio').paused && document.querySelector('#recAudio').duration>10");
-    await B.ev("document.querySelector('#recAudio').currentTime=18");
+    // currentTime reflects the requested position before timeupdate paints
+    // the playhead. Wait for the player to finish this particular seek.
+    await B.ev(`const a=document.querySelector('#recAudio');
+      delete a.dataset.seekDone;
+      a.addEventListener('seeked',()=>{a.dataset.seekDone='1'},{once:true});
+      a.currentTime=18`);
+    check(await B.until(`const a=document.querySelector('#recAudio');
+      return a.dataset.seekDone==='1'&&!a.seeking&&a.currentTime>=18`),width+' linked take finishes seeking');
     for (const theme of ['light','dark']) {
       await B.ev(`document.documentElement.dataset.theme='${theme}';document.querySelector('.sr-wave').scrollIntoView({block:'center',behavior:'instant'})`);
       const contrast=await B.until(`const head=document.querySelector('.sr-wave .sw-head:not([hidden])');
