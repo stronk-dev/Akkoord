@@ -95,12 +95,10 @@ export function initPills() {
   document.head.append(Object.assign(document.createElement('style'), { id: 'takePillCss', textContent: PILL_CSS }));
   const go = (e: Event) => {
     const p = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('.tpill[data-href]');
-    if (!p) return false;
+    if (!p || p.closest('#srch')) return false; // search owns the result's band, including its pills
     e.preventDefault(); e.stopPropagation();
     const d = p.closest('dialog');
     if (d) (d as HTMLDialogElement).close();
-    const srch = p.closest<HTMLElement>('#srch'); // the ⌘K overlay closes like on any result
-    if (srch) srch.hidden = true;
     nav(p.dataset.href!);
     return true;
   };

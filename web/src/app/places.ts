@@ -108,10 +108,16 @@ export function placeHits(q: string, list: Place[] = [...base(), ...extra()], ma
 // The dialog also receives band results. A setting matching on keywords
 // must not win over the exact title a musician just typed. On a tie
 // keep all choices visible and wait for an explicit selection.
-export function preferredHit<T extends { title: string }>(q: string, matches: T[]): T | undefined {
+export function preferredHit<T extends { title: string; kind?: string }>(q: string, matches: T[]): T | undefined {
   if (matches.length <= 1) return matches[0];
   const title = q.trim().toLowerCase();
   const exact = matches.filter(h => h.title.trim().toLowerCase() === title);
+  // A published take often repeats the chart's title. Go directly to
+  // a unique chart on Enter. Two bands with that chart need a choice.
+  if (exact.length > 1 && exact.every(h => h.kind === 'song' || h.kind === 'recording')) {
+    const songs = exact.filter(h => h.kind === 'song');
+    if (songs.length === 1) return songs[0];
+  }
   return exact.length === 1 ? exact[0] : undefined;
 }
 

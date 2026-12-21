@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
+
+	"github.com/stronk-dev/akkoord/internal/scat"
 )
 
 // Global search (Ctrl/⌘ K, docs/UX.md §4g). One query over a band's songs,
@@ -18,16 +21,16 @@ import (
 // may read it); a hit there returns one short line of context, and the API
 // never serves search to anyone outside the band.
 //
-// The band is a parameter (ws), not taken from the member: when one account
-// can be in several bands (docs/BANDS.md) the caller passes the band the
-// request is for, and m must be that band's member.
+// SearchBands resolves the account's memberships on the server. Each
+// per-band search receives that band's own member, including their tier.
 
 // SearchHit is one result.
 type SearchHit struct {
 	// Display the event kind and day part in the reader's language. Place
 	// names and the (members-only) note excerpt stay as written.
 	Event *EventLabel `json:"event,omitempty"`
-	Kind  string      `json:"kind"` // song | setlist | event | recording | conv | collectie
+	Band  string      `json:"band"`
+	Kind  string      `json:"kind"` // song | setlist | event | recording | conv | collectie | chord | member
 	ID    int64       `json:"id"`
 	Title string      `json:"title"`
 	Sub   string      `json:"sub,omitempty"` // facts: artist, date, …
@@ -45,7 +48,7 @@ type SearchHit struct {
 const SearchLimit = 8
 
 // SearchKinds lists the groups in display order.
-var SearchKinds = []string{"song", "setlist", "event", "recording", "conv", "collectie"}
+var SearchKinds = []string{"song", "setlist", "event", "recording", "conv", "collectie", "chord", "member"}
 
 // likeArg makes q a LIKE pattern (lower case, % and _ escaped with \).
 func likeArg(q string) string {
@@ -89,6 +92,77 @@ func clockOf(s float64) string {
 	return fmt.Sprintf("%d:%02d", n/60, n%60)
 }
 
+// SearchBands is the account's own view. A lookup never switches the
+// session's last band, nor trusts an account or workspace from the query.
+func (s *Store) SearchBands(ctx context.Context, current Member, q, kind string) (map[string][]SearchHit, error) {
+	if current.Account == 0 || current.ID == 0 || len([]rune(strings.TrimSpace(q))) < 2 {
+		return nil, nil
+	}
+	return s.cells().searchBands(ctx, current, q, kind)
+}
+
+func (s localCells) searchBands(ctx context.Context, current Member, q, kind string) (map[string][]SearchHit, error) {
+	// Match SessionMemberBand's local routing and server-day cut-off even
+	// between an invaller's last night and the next expiry sweep. A pending
+	// transition is omitted until it has a new authorised membership.
+	rows, err := s.DB.QueryContext(ctx, `SELECT m.id,m.tier,w.id,w.name,w.slug
+        FROM members m JOIN workspaces w ON w.id=m.workspace_id
+        JOIN band_cells bc ON bc.workspace_id=w.id AND bc.cell_id='local'
+        WHERE m.account_id=? AND m.removed_at IS NULL
+          AND (m.tier IN ('lid','aanhang') OR (m.tier='invaller' AND (m.invaller_until IS NULL OR m.invaller_until>=?)))
+        ORDER BY m.id=? DESC,m.id`, current.Account, s.today(), current.ID)
+	if err != nil {
+		return nil, err
+	}
+	var members []Member
+	names := map[string]int{}
+	for rows.Next() {
+		m := Member{Account: current.Account}
+		if err := rows.Scan(&m.ID, &m.Tier, &m.Workspace.ID, &m.Workspace.Name, &m.Workspace.Slug); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		names[m.Workspace.Name]++
+		members = append(members, m)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(members) == 0 || members[0].ID != current.ID {
+		return nil, nil
+	}
+	out := map[string][]SearchHit{}
+	seen := map[string]bool{}
+	for _, m := range members {
+		ws := m.Workspace
+		results, err := s.Search(ctx, ws.ID, m, q, kind)
+		if err != nil {
+			return nil, err
+		}
+		for group, hits := range results {
+			for _, hit := range hits {
+				// Shared spaces can be reached through several of my bands.
+				if group == "conv" {
+					if seen[hit.Href] {
+						continue
+					}
+					seen[hit.Href] = true
+				}
+				hit.Band = ws.Name
+				if names[ws.Name] > 1 {
+					hit.Band += " · " + ws.Slug
+				}
+				if m.ID != current.ID {
+					hit.Href = "/b/" + ws.Slug + hit.Href
+				}
+				out[group] = append(out[group], hit)
+			}
+		}
+	}
+	return out, nil
+}
+
 // Search runs q (at least 2 characters) over band ws for member m. kind ""
 // searches every group, else only that one. Groups with no hits are left out.
 func (s *Store) Search(ctx context.Context, ws int64, m Member, q, kind string) (map[string][]SearchHit, error) {
@@ -102,7 +176,8 @@ func (s *Store) Search(ctx context.Context, ws int64, m Member, q, kind string) 
 		run  func(context.Context, int64, Member, string) ([]SearchHit, error)
 	}
 	groups := []group{{"song", s.searchSongs}, {"setlist", s.searchSetlists}, {"event", s.searchEvents},
-		{"recording", s.searchRecordings}, {"conv", s.searchConvs}, {"collectie", s.searchCollecties}}
+		{"recording", s.searchRecordings}, {"conv", s.searchConvs}, {"collectie", s.searchCollecties},
+		{"chord", s.searchChords}, {"member", s.searchMembers}}
 	tier, err := s.MemberTier(ctx, m)
 	if err != nil {
 		return nil, err
@@ -137,7 +212,7 @@ func (s *Store) searchSongs(ctx context.Context, ws int64, m Member, q string) (
 		FROM songs s LEFT JOIN revisions r ON r.id = s.head_revision_id
 		WHERE s.workspace_id = ? AND s.deleted_at IS NULL AND s.version_of IS NULL
 		  AND (lower(s.title) LIKE ?2 ESCAPE '\' OR lower(s.artist) LIKE ?2 ESCAPE '\' OR lower(s.key) = lower(?3) OR lower(coalesce(r.body, '')) LIKE ?2 ESCAPE '\')
-		ORDER BY lower(s.title) LIKE ?2 ESCAPE '\' DESC, s.archived_at IS NOT NULL, s.title COLLATE NOCASE LIMIT ?4`, ws, likeArg(q), q, SearchLimit)
+		ORDER BY lower(s.title) = lower(?3) DESC, lower(s.title) LIKE ?2 ESCAPE '\' DESC, s.archived_at IS NOT NULL, s.title COLLATE NOCASE LIMIT ?4`, ws, likeArg(q), q, SearchLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -546,9 +621,9 @@ func (s *Store) searchConvs(ctx context.Context, ws int64, m Member, q string) (
 
 // searchCollecties: the band's collecties and the member's own personal ones.
 func (s *Store) searchCollecties(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, name, owner_id IS NOT NULL FROM voicing_sheets
-		WHERE workspace_id = ? AND song_id IS NULL AND (owner_id IS NULL OR owner_id = ?) AND lower(name) LIKE ? ESCAPE '\'
-		ORDER BY name COLLATE NOCASE LIMIT ?`, ws, m.ID, likeArg(q), SearchLimit)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, name, owner_account IS NOT NULL FROM voicing_sheets
+		WHERE workspace_id = ? AND song_id IS NULL AND (owner_account IS NULL OR owner_account = ?) AND lower(name) LIKE ? ESCAPE '\'
+		ORDER BY name COLLATE NOCASE LIMIT ?`, ws, m.Account, likeArg(q), SearchLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -565,4 +640,69 @@ func (s *Store) searchCollecties(ctx context.Context, ws int64, m Member, q stri
 		out = append(out, h)
 	}
 	return out, rows.Err()
+}
+
+// Only active band profiles. No account data, end dates or private notes.
+func (s *Store) searchMembers(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id,display_name FROM members
+      WHERE workspace_id=? AND removed_at IS NULL AND tier IN ('lid','invaller','aanhang')
+        AND lower(display_name) LIKE ? ESCAPE '\'
+      ORDER BY lower(display_name)=lower(?) DESC,display_name COLLATE NOCASE,id LIMIT ?`, ws, likeArg(q), q, SearchLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var hits []SearchHit
+	for rows.Next() {
+		h := SearchHit{Kind: "member"}
+		if err := rows.Scan(&h.ID, &h.Title); err != nil {
+			return nil, err
+		}
+		h.Href = "/band/leden?lid=" + strconv.FormatInt(h.ID, 10)
+		hits = append(hits, h)
+	}
+	return hits, rows.Err()
+}
+
+// Match the exact name of a saved grip. The client also offers the
+// instrument library instantly, including for single-letter chords.
+func (s *Store) searchChords(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
+	symbols := []rune(q)
+	if len(symbols) == 0 {
+		return nil, nil
+	}
+	symbols[0] = unicode.ToUpper(symbols[0])
+	q = string(symbols)
+	if !scat.IsChord(q) {
+		return nil, nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT v.id,coalesce(l.title,v.name),coalesce(l.id,0),coalesce(l.version_of,0),j.value->>'n'
+        FROM voicing_sheets v LEFT JOIN songs l ON l.id=v.song_id AND l.workspace_id=v.workspace_id,
+          json_each(v.body_json,'$.chords') j
+        WHERE v.workspace_id=? AND (v.owner_account IS NULL OR v.owner_account=?)
+          AND (v.song_id IS NULL OR (l.id IS NOT NULL AND l.deleted_at IS NULL))
+          AND upper(substr(j.value->>'n',1,1))||substr(j.value->>'n',2)=?
+        GROUP BY v.id ORDER BY 2 COLLATE NOCASE,v.id LIMIT ?`, ws, m.Account, q, SearchLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var hits []SearchHit
+	for rows.Next() {
+		h := SearchHit{Kind: "chord"}
+		var song, base int64
+		if err := rows.Scan(&h.ID, &h.Title, &song, &base, &h.Sub); err != nil {
+			return nil, err
+		}
+		switch {
+		case base != 0:
+			h.Href = fmt.Sprintf("/liedjes/%d?versie=%d", base, song)
+		case song != 0:
+			h.Href = "/liedjes/" + strconv.FormatInt(song, 10)
+		default:
+			h.Href = "/grepen?collectie=" + strconv.FormatInt(h.ID, 10)
+		}
+		hits = append(hits, h)
+	}
+	return hits, rows.Err()
 }

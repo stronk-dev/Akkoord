@@ -1832,12 +1832,20 @@ topic and the context menu are built once (`internal/store/conversations.go`,
   0017 is a placeholder for the recordings-privacy migration.
 
 ### 10.1 Global search
-`GET /api/search?q=…[&kind=song|setlist|event|recording|conv|collectie]` →
-`{q, groups: [{kind, hits: [{kind, id, title, sub, hit, href, t?, take?, kept?}]}]}`
-(members only; at least 2 characters, at most 100; 8 hits per group;
-case-insensitive `LIKE` with `%`/`_` escaped). `Store.Search(ctx, ws, m, q,
-kind)` takes the band as a parameter so a multi-band account can pass the band
-of the request later; today it is the member's own. Every group uses the
+`GET /api/search?q=…[&kind=song|setlist|event|recording|conv|collectie|chord|member]` →
+`{q, groups: [{kind, hits: [{kind, band, id, title, sub, hit, href, t?, take?, kept?}]}]}`.
+For queries of 2 to 100 characters, `SearchBands` searches each active
+membership of the signed-in account on its own cell, current band first,
+with up to eight matches per band and group. The server resolves the
+membership and tier, excludes expired replacements even before the sweep
+and leaves the session's active band unchanged. The label includes the
+slug for bands with the same name. Another band's link uses `/b/{slug}/…`
+and loads that band in a fresh document. A shared conversation appears once.
+
+Text matching uses case-insensitive `LIKE` with literal `%` and `_`.
+Saved chord names match exactly, with a case-insensitive root and
+case-sensitive quality. Member matches use display names only. Both
+groups require full access in the result's band. Every group uses the
 item's own rule: songs, setlists, events and collecties of band `ws` (personal
 collecties only for their owner; song text matched for members, a hit there
 returns one line of context); conversations only through `Store.Conv`
@@ -1845,7 +1853,7 @@ returns one line of context); conversations only through `Store.Conv`
 recordings only with `visibility = 'band'` (no condensed children, no
 uploads in progress), so a private round, its chapters, markers and comments
 never reach a result, not even for its uploader or a helper; recording
-comments only from conversations the viewer can read. Go `TestSearchPrivacy`,
+comments only from conversations the viewer can read. Go `TestSearchPrivacy` and `TestSearchBands`,
 e2e `search.mjs`.
 
 ### 10.2 Membership tiers

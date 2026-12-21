@@ -11,11 +11,11 @@ type searchRes struct {
 	Groups []struct {
 		Kind string
 		Hits []struct {
-			Kind, Title, Sub, Hit, Href string
-			Event                       *struct{ Kind, Place, Day, Time, Note string }
-			ID                          int64
-			T                           *float64
-			Take                        bool
+			Kind, Band, Title, Sub, Hit, Href string
+			Event                             *struct{ Kind, Place, Day, Time, Note string }
+			ID                                int64
+			T                                 *float64
+			Take                              bool
 		}
 	}
 }
@@ -150,5 +150,74 @@ func TestSearchPrivacy(t *testing.T) {
 	}
 	if code := b.do("GET", "/api/search?q=een&kind=nope", nil, nil); code != 400 {
 		t.Fatalf("unknown kind = %d", code)
+	}
+}
+
+func TestSearchBands(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	first, _ := st.CreateWorkspace(ctx, "Koper")
+	second, _ := st.CreateWorkspace(ctx, "Strijkers")
+	a := joined(t, ts, st, first, "Noor")
+	firstSong, _ := mkSong(t, a, "Title: Zomerregen\n\n[Intro]\nA D\n")
+	want(t, joinWith(t, a, st, second, "Noor B."), 200)
+	b := joined(t, ts, st, second, "Trompettist")
+	secondSong, _ := mkSong(t, b, "Title: Zomerregen\n\n[Intro]\nA D\nOp het schelpenstrand\n")
+	id := meIDin(a, "strijkers")
+	other := meID(b)
+	search := func(q string) searchRes {
+		t.Helper()
+		var hits searchRes
+		want(t, a.do("GET", "/api/b/koper/search?q="+q, nil, &hits), 200)
+		return hits
+	}
+	songs := search("zomerregen")
+	if songs.kinds("song") != 2 {
+		t.Fatalf("expected both songs: %+v", songs)
+	}
+	hits := songs.Groups[0].Hits
+	if hits[0].Band != "Koper" || hits[0].Href != "/liedjes/"+itoa(firstSong) || hits[1].Band != "Strijkers" || hits[1].Href != "/b/strijkers/liedjes/"+itoa(secondSong) {
+		t.Fatalf("unlabelled or misrouted songs: %+v", hits)
+	}
+	if meID(a) != meIDin(a, "koper") {
+		t.Fatal("search switched the session's active band")
+	}
+	if h := search("trompettist&kind=member"); h.kinds("member") != 1 || h.Groups[0].Hits[0].Href != "/b/strijkers/band/leden?lid="+itoa(other) {
+		t.Fatalf("member destination: %+v", h)
+	}
+	for _, private := range []bool{false, true} {
+		want(t, b.do("POST", "/api/sheets", map[string]any{"name": map[bool]string{true: "Persoonlijk", false: "Schema"}[private], "personal": private,
+			"chords": []Grip{{N: "Cm7", B: 1}, {N: "Cm7", B: 2}, {N: "CM7", B: 3}}}, nil), 201)
+	}
+	if h := search("cm7&kind=chord"); h.kinds("chord") != 1 || h.Groups[0].Hits[0].Title != "Schema" || h.Groups[0].Hits[0].Sub != "Cm7" ||
+		!strings.HasPrefix(h.Groups[0].Hits[0].Href, "/b/strijkers/grepen?collectie=") {
+		t.Fatalf("saved chord: %+v", h)
+	}
+	if search("persoonlijk&kind=collectie").kinds("collectie") != 0 {
+		t.Fatal("another member's personal collection matched")
+	}
+	if h, _ := searchFor(t, b, "Cm7"); h.kinds("chord") != 2 {
+		t.Fatalf("owner should see personal and band grips: %+v", h)
+	}
+	exec := func(set string) {
+		t.Helper()
+		if _, err := st.DB.Exec("UPDATE members SET "+set+" WHERE id=?", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("tier='invaller'")
+	if h := search("schelpenstrand"); h.kinds("song") != 1 {
+		t.Fatalf("active replacement cannot find lyrics: %+v", h)
+	}
+	for _, state := range []string{"invaller_until='2001-01-01'", "tier='aanhang'", "tier='wacht'", "tier='lid',removed_at=unixepoch()"} {
+		exec(state)
+		for _, q := range []string{"schelpenstrand", "trompettist", "Cm7"} {
+			if h := search(q + "&workspace=" + itoa(second)); len(h.Groups) > 0 {
+				t.Fatalf("%s leaked a match: %+v", state, h)
+			}
+		}
+		if search("Zomerregen").kinds("song") != 1 {
+			t.Fatalf("%s: wrong band filter", state)
+		}
 	}
 }

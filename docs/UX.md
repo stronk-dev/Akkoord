@@ -220,7 +220,7 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 - **3.1 Kletsen** · `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-channel-rename`, `lid-announce`
 - **3.2 Bespreken** · `lid-topic`, `lid-change-deadline`, `lid-wat-is-open`, `lid-vote`
 - **3.3 Bijblijven** · `lid-first`, `lid-waits`, `lid-missed`, `lid-missed-topic`, `lid-missed-take`,
-  `lid-gone`, `lid-inbox`, `lid-search`, `lid-mute-channel`, `lid-scene-open`, `nob-voorjou`,
+  `lid-gone`, `lid-inbox`, `lid-search`, `lid-search-phone`, `lid-mute-channel`, `lid-scene-open`, `nob-voorjou`,
   `inv-voorjou`, `leider-voorjou`, `nob-day1`, `lid-prikbord-replies`
 - **3.4 Eén op één** · `lid-dm`, `lid-ask-bandmate`, `inv-dm-notice`
 - **3.5 Tussen bands** · `lid-topic-read`, `lid-topic-new`, `lid-topic-reply`, `lid-plein`,
@@ -3402,7 +3402,9 @@ its toolbar. Pickers: type to search, ↓ into the results, arrows, Enter, Esc.
   link shortcut of the composer and editor), or the magnifier in the top bar
   (left of the bell; the way in on a touch screen). A dialog over the app:
   one input, results grouped *Liedjes*, *Setlijsten*, *Afspraken*, *Opnames*,
-  *Overleg*, *Collecties* (at most 8 each), each with its facts and, when the
+  *Overleg*, *Collecties*, *Opgeslagen akkoorden* and *Leden*. Each group
+  shows up to eight matches per band, labeled with the band. The current
+  band comes first. Results include their facts and, when the
   match is not the title, where it matched (*in de tekst: …*, *markering
   solo op 1:32*, *opmerking op 2:00: …*, the message line, *met <liedje>*).
 - **Keys.** Type (from 2 characters, debounced); ↓/↑ move, Enter opens the
@@ -3411,7 +3413,11 @@ its toolbar. Pickers: type to search, ↓ into the results, arrows, Enter, Esc.
 - **Where it leads.** A song, setlist or recording opens on its page; a hit
   at a moment opens the recording there (`/opnames/{id}?t=…`); a message
   opens its conversation at the message (`/overleg/{id}#m{message}`); an
-  event the planner month; a collectie Grepen.
+  event the planner month; a collection Grepen. A member opens their
+  profile in Band → Leden. Another band's result loads a new document in
+  that band. From a phone chart, ⋯ → Zoeken uses the same dialog. Typing
+  a unique song title and pressing Enter opens the chart even when a
+  recording shares its name. Matching charts in two bands await a choice.
 - **What it searches** (the server decides; nothing is filtered in the
   browser): song titles, artist, key and the song text (members only);
   setlist names and their song titles; event kind, place, notes and day;
@@ -3419,7 +3425,9 @@ its toolbar. Pickers: type to search, ↓ into the results, arrows, Enter, Esc.
   labels and comment text (never a private round, not even your own); the
   titles and messages of conversations you can read (band and spaces your
   band is in; recording discussions show under Opnames); the band's
-  collecties and your own personal ones. Code: `web/src/app/search.ts`,
+  collections and your own personal ones, including saved chord names,
+  and active members' names. Each band's membership and tier determine
+  which results you may see. Code: `web/src/app/search.ts`,
   `internal/store/search.go`.
 - **Pagina's en instellingen** (16 Dec 2026): a first group, local and
   offline (`web/src/app/places.ts`): pages, tabs and settings by name and

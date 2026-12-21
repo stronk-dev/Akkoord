@@ -24,6 +24,7 @@ func (s *Store) CellOf(ctx context.Context, band int64) (string, error) {
 // Local SQL stays inside the provider, so tests can substitute it at the
 // same boundary a second cell would have to implement (TOPOLOGY §6).
 type cellBoundary interface {
+	searchBands(context.Context, Member, string, string) (map[string][]SearchHit, error)
 	bands(ctx context.Context, acct int64) ([]MyBand, error)
 	accountMembers(ctx context.Context, acct int64) ([]Member, error)
 	busyDays(ctx context.Context, band int64, from, to string) ([]busyDay, error)
