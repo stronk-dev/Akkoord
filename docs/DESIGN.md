@@ -81,26 +81,66 @@ la la la la la
 
 ### Named parts within one song
 
-A part belongs to a section. A recognised instrument or Bezetting label
-followed by a colon and then a staff or note grid introduces its lines.
-For example, `Drums:` above `HH|x-x-x-x-|`, `SD|--o---o-|` and `BD|o---o---|`.
-The block holds only notation: staff and drum lines, palm-mute and timing
-lines (`Q  E E  Q`), grid lines with bar marks, and a chord line right above
-a staff. It ends at the first other line: a blank, another label, a `>` note,
-a section boundary, a lyric, or a chord line over a lyric (a bar-marked one
-included). A chord line and a sung line are therefore never part of a part;
-no blank line is needed after one. `web/src/song/lanes.ts` (`laneLine`) and
-`internal/scat/lanes.go` implement the same rule and both run
-`testdata/lanes/cases.json`. Ordinary lyrics with a colon stay lyrics. A part is a derived range of source rows.
-Folding only changes the text editor's display. Clipboard, transforms,
-exports, drafts and revisions use the expanded source. ChordPro uses
-labelled tab environments under the same section.
+A part belongs to its section. The stored form is ordinary song text.
+A known instrument, a label in the line-up or `Zang N` introduces a part
+when followed by notation. Existing aliases such as `Bass riff` and
+`Horns` still work. Metadata above the first section stays metadata.
+A song without headings may begin with a labelled staff.
 
-On a stale save the editor compares base, draft and current snapshot by
-section name, occurrence and part. It retries independent changes once
-against the current revision. A competing edit to the same part keeps
-unrelated edits on both sides of the choice. Ambiguous changes go through
-the ordinary song conflict dialog. No partial source is saved.
+```text
+[Intro]
+C        G
+Bas (4): Riff A
+G|-----|-----|
+D|-----|-----|
+A|-3---|-----|
+E|-----|-3---|
+[Couplet]
+C       G
+De boot vaart uit
+Bas: Riff A x2
+```
+
+- A label is `Part (spec): remark`. Both the parenthesised spec and the
+  text after the colon are optional. A spec gives the string count, a
+  low-to-high tuning such as `BEADG`, `D A D G B E` or `drop D`, or both.
+  Complete string names on the staff win. Otherwise use the spec, the
+  song tuning for guitar, then the instrument defaults. The written staff
+  starts with the high string. The parser reports a contradictory count.
+- One system contains named strings (`e|`, `F#|`), bare or spaced strings
+  in a run of at least four or the specified count, drum rows (`HH`,
+  `SD`, `BD` and related rows) or a barred chord grid. Staff annotations
+  include palm mute, let ring and timing tokens such as `Q E E Q`.
+  Repeat bars and tails such as `x4` remain in the source.
+- One blank between systems continues a part. Another label, a heading,
+  a note, a margin note, a lyric or chords over a lyric end it. Chord
+  names directly above a staff may belong to the notation. A sung line
+  after a staff needs no separating blank. A colon in a lyric does not
+  by itself create a part. Keep unrecognised text available verbatim.
+- Immediately after a chord line or chord-and-lyric pair the part is
+  anchored to the chord row. Consecutive parts share that anchor and
+  stack in written order. A blank before a label detaches the part.
+  Source rows start at zero and the end of a range is exclusive.
+- A body with the remark `Riff A` defines that name for the part on
+  first use. A later label for the same part with no body can refer to
+  it with an optional repeat count. Unresolved names stay in the shared
+  text with a warning. References point to the original source row.
+- ChordPro exports a labelled tab or grid at its original position,
+  closing and reopening the surrounding environment as needed. Import
+  rejoins the section. References export with their notation. Scat
+  retains the recognised label and tuning, discards private remarks
+  and references, and renders the subsequent sung lines as syllables.
+  The TS and Go parsers share the boundary cases and examples under
+  `testdata/lanes/`. Changes need no migration or share-code conversion.
+
+Folding is a display choice. Clipboard, transforms, drafts, exports and
+revisions use the source. When a save is stale, compare the section name
+and occurrence, part and its zero-based index within that section.
+Retry independent changes once against the current revision. Preserve
+the position of an inserted part relative to shared lines. If edits
+make the identity or position ambiguous, use the whole-song conflict
+dialog. A competing edit to one part keeps unrelated edits on both
+sides of the choice. Never save a partial source.
 
 ### 4b. Song versions: Bandversie, Nieuwe versie, Samenvoegen als versies (built 16 Dec 2026)
 One song can have several named versions (an acoustic and an electric arrangement, the band's old and new take on it). Each version has its own text, grips and revision history. Title, artist and status belong to the song. Exactly one version is the **Bandversie**: the default for setlists, Podium, Meespelen/Meezingen, share links and scat. Migration `0049_song_versions.sql`.

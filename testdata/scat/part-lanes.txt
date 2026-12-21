@@ -7,6 +7,8 @@ G|-----|-----|
 D|-----|-----|
 A|-3---|-----|
 E|-----|-3---|
+C        G
+Ik zie de lichten op de kade
 > Nog een keer vanaf de haven
 Drums: let op het woord "haven"
 HH|x-x-x-x-|
