@@ -111,7 +111,7 @@ var personalRoutes = []string{
 	// Leaving as aanhang, or withdrawing a wait (leaveBand); the handler refuses other tiers.
 	"POST /api/band/leave",
 	// Ik → Instellingen → Diensten (spotify.go): the person's own Spotify link.
-	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link",
+	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link", "POST /api/spotify/slot", "DELETE /api/spotify/slot/{id}",
 }
 
 // homeRoutes: the account's own scene tools (see the top of this file).
@@ -372,7 +372,7 @@ var bandlessRoutes = []string{
 	// moment cards switch, and Probleem melden / Vertaling verbeteren.
 	"GET /api/mail", "PUT /api/mail/address", "DELETE /api/mail/address", "POST /api/mail/resend", "PUT /api/mail/prefs",
 	"GET /api/push", "PUT /api/push", "DELETE /api/push", "GET /api/push/devices", "DELETE /api/push/devices/{id}",
-	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link",
+	"GET /api/spotify", "POST /api/spotify/link", "DELETE /api/spotify/link", "POST /api/spotify/slot", "DELETE /api/spotify/slot/{id}",
 	"GET /api/me/momenten", "PUT /api/me/momenten", "POST /api/problems",
 	// Ik → Uitnodigen (accountinvites.go): a musician who came in with no band invites the next one.
 	"GET /api/me/uitnodigingen", "POST /api/me/uitnodigingen", "DELETE /api/me/uitnodigingen/{ref}",

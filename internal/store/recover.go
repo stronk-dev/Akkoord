@@ -401,6 +401,7 @@ func wipeTx(ctx context.Context, tx *sql.Tx, acct int64) error {
 		"UPDATE accounts SET username=NULL, username_key=NULL, password_hash=NULL, password_at=NULL, recovery_hash=NULL WHERE id=?",
 		"DELETE FROM invites WHERE member_id IN (SELECT id FROM members WHERE account_id=?)",
 		"DELETE FROM join_requests WHERE approved_by IN (SELECT id FROM members WHERE account_id=?)",
+		`DELETE FROM spotify_slots WHERE account_id = ?`,
 		"DELETE FROM provider_links WHERE account_id=?",
 		"DELETE FROM provider_playlists WHERE account_id=?",
 		"DELETE FROM mail_tokens WHERE account_id=?",

@@ -356,6 +356,13 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_spotify_slots.sql") {
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"scene_notices", `'release_comment', 'live')`, `'release_comment', 'live', 'spotify')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_release_premiere.sql") {
 		if err := widenChecks(ctx, tx, [][3]string{
 			{"scene_notices", `'rec', 'release_comment')`, `'rec', 'release_comment', 'live')`},

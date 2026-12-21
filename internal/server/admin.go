@@ -55,6 +55,8 @@ import (
 //	POST   /api/account/admin-offer  {accept}  the first lid of a fresh server, once
 
 var adminRoutes = []string{
+	"GET /api/admin/spotify", "PUT /api/admin/spotify", "POST /api/admin/spotify/unlink-all",
+	"GET /api/admin/spotify/slots", "POST /api/admin/spotify/slots/{id}/ready",
 	"PUT /api/admin/secret-links",
 	"GET /api/admin/catalogue", "PUT /api/admin/catalogue", "POST /api/admin/catalogue/refresh",
 	"POST /api/admin/catalogue/location", "POST /api/admin/catalogue/check", "POST /api/admin/catalogue/remove-local", "POST /api/admin/catalogue/retry", // cataloguework.go
