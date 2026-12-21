@@ -762,6 +762,7 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
     if (focusBack) back?.focus({ preventScroll: true });
   };
   const onBlur = () => close();
+  const sheet = !opts.dialog && matchMedia('(max-width:700px)').matches;
   const openedAt = sheet ? anchor?.getBoundingClientRect() : undefined;
   const onScroll = (e: Event) => {
     const target = e.target;
@@ -863,7 +864,6 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
     if (stack[level + 1]?.from === b) { if (focus) btns(stack[level + 1].m)[0]?.focus(); return }
     open(it.sub!, level + 1, m => anchorPopup(m, b.getBoundingClientRect(), { side: 'beside' }), b, focus);
   };
-  const sheet = !opts.dialog && matchMedia('(max-width:700px)').matches;
   open(items, 0, m => sheet ? m.classList.add('sheet') : anchor ? anchorPopup(m, anchor.getBoundingClientRect(), { align: (at as { align?: 'start' | 'end' }).align }) : placePopup(m, (at as { x: number }).x, (at as { y: number }).y));
   if (anchor) anchor.setAttribute('aria-expanded', 'true');
   setTimeout(() => { if (!stack.length) return; document.addEventListener('pointerdown', out, true); addEventListener('blur', onBlur); addEventListener('resize', onBlur); addEventListener('scroll', onScroll, true) });
