@@ -81,6 +81,7 @@ import { sectionPanel, insertPanel, type SheetWrite } from './reeks.ts';
 import { talkSong, talkDots, syncStatusLine } from './overleg.ts';
 import { drawKiezen, proposeSong, fromShare, initKiezen } from './kiezen.ts';
 import { diffSong, diffGrips } from '../song/diff.ts';
+import { metadataPanel, chooseLines } from './songpanels.ts';
 import { diffHtml, gripsHtml } from './histdiff.ts';
 import { initVersions, loadVersions, clearVersions, drawVersions, shownVersion, versionList, versionTabs, versionsPanel, pickMerge, undoMerge, dupeHint, dupeClick } from './versions.ts';
 
@@ -208,7 +209,24 @@ function kantPickSection() {
   if (items.length === 1) { toast('Dit liedje heeft nog geen secties. Zet eerst een kop zoals [Refrein] in de tekst.', 6000); return }
   ctxMenu(innerWidth / 2 - 140, 120, items, 'Kanttekening', { sheet: true });
 }
-function status(t: string, warn = false) { const s = $('sStatus'); s.textContent = t; s.classList.toggle('warn', warn) }
+let savedAt=0, saveFailed=false;
+function editTime(seconds:number) {
+  return new Date(seconds*1000).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
+}
+function savedChip() {
+  const b=$<HTMLButtonElement>('edSaved');
+  const label=conflict?'Conflict':dirty&&saveFailed?(cur?.kind==='local'?'Niet bewaard':'Niet bewaard (offline)'):dirty?'Bewaren…':
+    cur?.kind==='local'?'Op dit apparaat':cur?'Bewaard'+(savedAt?' '+editTime(savedAt):''):'Nieuw';
+  if(b.textContent!==label)b.textContent=label;
+  b.classList.toggle('warn',!!conflict||dirty&&saveFailed);
+  b.disabled=cur?.kind!=='band';
+  b.dataset.tip=conflict?'Conflict oplossen':b.disabled?'Alleen op dit apparaat':'Geschiedenis bekijken';
+}
+function status(t: string, warn = false) {
+  const s = $('sStatus'); s.textContent = t; s.classList.toggle('warn', warn);
+  if(!dirty)saveFailed=false;
+  savedChip();
+}
 const text = () => (viewing ? viewing.body : src().value);
 
 // ---------- Bekijken and Proberen (docs/UX.md §4b3 (edit model)) ----------
@@ -907,8 +925,20 @@ function stopMetro() {
   metro?.stop(); metro = null; metroBpm = 0;
   reflectMetro();
 }
+function canEditData(){ return edHost.editable()&&!conflict&&!trying&&!sheetGig() }
+function editData() {
+  if(!canEditData()){toast('De tekst staat nu op slot.');return}
+  const original=src().value,target=cur;
+  metadataPanel(original,laneChoices(openParts).names,next=>{
+    if(target!==cur||original!==src().value||!canEditData())return false;
+    // The modal releases keyboard focus before the native undoable edit.
+    queueMicrotask(()=>applySource(next));
+    return true;
+  });
+}
 function factClick(e: MouseEvent) {
   const c = (e.target as Element).closest<HTMLElement>('[data-fact]');
+  if((e.target===$('sFacts')||e.target===$('scoreTime')||c?.dataset.fact==='duur'||c?.dataset.fact==='gegevens')&&canEditData()){editData();return}
   if (!c || !cur) return;
   if (c.dataset.fact === 'key') {
     const info = inspector('Toonsoort');
@@ -937,13 +967,14 @@ function drawFacts() {
   const gig = sheetGig(), key = song.meta.key || '';
   const shown = key ? transposeKey(key, trying ? 0 : (gig?.transpose ?? mine.semis)) : '';
   const signature = signatureSvg(shown);
-  $('sKeyT').innerHTML = shown ? `<button class="fchip" data-fact="key" aria-haspopup="dialog" aria-label="Toonsoort ${esc(shown)}" data-tip="Toonsoort">${signature || ''}<b>${esc(shown)}</b></button>` : '';
+  $('sKeyT').innerHTML = shown ? `<button class="fchip" data-fact="key" aria-haspopup="dialog" aria-label="Toonsoort ${esc(shown)}" data-tip="Vergelijk jouw toonsoort met die van de band">${signature || ''}<b>${esc(shown)}</b></button>` : '';
   const bpm = gig?.bpm || parseTempo(song.meta.tempo) || 0;
   if (metro && bpm !== metroBpm) stopMetro();
   const secs = Math.round(parseClock(song.meta.duration || '') ?? 0);
+  const duration=secs?`<span class="fchip" data-fact="duur" aria-label="Duur ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>`:'';
   const html = [
     bpm ? `<button class="fchip" data-fact="bpm" data-bpm="${bpm}" data-motion="${motion()}" style="--beat:${60/bpm}s" aria-pressed="${!!metro}" aria-label="Metronoom, ${bpm} bpm" data-tip="Tik om de klik op ${bpm} bpm te starten of te stoppen">${signature ? beatNote : icon('metro', '')} ${bpm}<span class="bpm-unit">bpm</span><span class="bpm-on">klik aan</span></button>` : '',
-    secs ? `<span class="fchip" data-fact="duur" aria-label="Duur ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>` : '',
+    canEditData() ? `<button type="button" class="fchip" data-fact="gegevens" aria-label="Gegevens" aria-haspopup="dialog" data-tip="Gegevens bewerken">${duration||icon('pencil','')}</button>` : duration,
   ].join('');
   if (box.innerHTML !== html) box.innerHTML = html;
   songHead();
@@ -1021,12 +1052,12 @@ function drawMine() {
     $('tryApply').textContent = tr(cur?.kind === 'band' ? 'songs.tryApplyBand' : 'songs.tryApplySong');
   }
   // The editor is paused while I look at another key: typing there would edit the band's key.
-  drawFacts();
   const paused = (on || !!gig) && !viewing;
   $('mineNote').hidden = !paused;
   if (gig) $('mineNote').innerHTML = `${icon('lock')} Je leest dit liedje in de set. <button class="sm" data-m="band">Bandblad bewerken</button>`;
   else if (paused) $('mineNote').innerHTML = `${icon('lock')} De tekst staat in de toonsoort van de band en is op slot zolang je ${esc(fmtSemis(mine.semis))} bekijkt. <button class="sm" data-m="reset">Terug naar de band</button>${mine.semis ? ` <button class="sm" data-m="apply">Toepassen voor de band…</button>` : ''}`;
   src().readOnly = !!viewing || !!trying || paused;
+  drawFacts();
 }
 
 /** −½/+½ in the song head: my view only. Remembered in the account for a band song. */
@@ -1223,8 +1254,8 @@ function fillRetry(current: Doc) {
   if (!t?.fill || cur?.kind !== 'band') return;
   const scope = t.fill.scope(), sources = t.fill.sources(), panes = t.panes;
   sheet = current.sheet ?? { id: null, rev: 0, chords: [] };
-  cur.rev = current.rev;
-  setText(current.body);
+  cur.rev = current.rev; savedAt=current.updated_at;
+  setText(current.body); savedChip();
   if (panes) setPanes(panes);
   void fillStart(scope, sources);
 }
@@ -1392,8 +1423,8 @@ export async function openBand(id: number, push = true, v?: number, following?:(
   mine = my; clearTimeout(mineT);
   sheet = r.j.sheet ? { id: r.j.sheet.id, rev: r.j.sheet.rev, chords: r.j.sheet.chords } : { id: null, rev: 0, chords: [] };
   if (!v) { const i = band.findIndex(b => b.id === id); if (i >= 0) band[i] = r.j; else band.push(r.j) }
-  conflict = null; $('conflict').hidden = true;
-  setText(r.j.body);
+  conflict = null; closeConflict();
+  savedAt=r.j.updated_at; setText(r.j.body);
   caretHome();
   const url = `/liedjes/${id}${v ? `?versie=${v}` : ''}`;
   if (push) history.pushState(null, '', url);
@@ -1424,7 +1455,7 @@ function openLocal(lid: string) {
   cur = { kind: 'local', lid };
   mine = { semis: 0, capo: null }; clearTimeout(mineT);
   sheet = { id: null, rev: 0, chords: s.grips ?? [] };
-  conflict = null; $('conflict').hidden = true;
+  conflict = null; closeConflict();
   setText(s.body);
   caretHome();
   history.pushState(null, '', '/liedjes');
@@ -1458,14 +1489,14 @@ async function save(opts: { rebased?: boolean; label?: string; sheet?: { id: num
   const body = src().value;
   if (cur.kind === 'local') {
     const s = local.find(x => x.lid === (cur as any).lid);
-    if (s) { s.body = body; s.t = Date.now(); s.grips = sheet.chords = renamedPicks(parseSong(saved), parseSong(body), sheet.chords); rerender(); if (!saveLocal()) { status('Lokale opslag vol. Kopieer je tekst.', true); return } }
+    if (s) { s.body = body; s.t = Date.now(); s.grips = sheet.chords = renamedPicks(parseSong(saved), parseSong(body), sheet.chords); rerender(); if (!saveLocal()) { saveFailed=true; status('Lokale opslag vol. Kopieer je tekst.', true); return } }
     saved = body; dirty = false; status('Alleen op dit apparaat.'); drawList(); return;
   }
   const c = cur;
   if (!app.me) return;
   const stored = checkpoint(), key = LS_DRAFT() + docId(c);
   const before = load<Draft | null>(key, null);
-  status('Opslaan…');
+  saveFailed=false; status('Opslaan…');
   const updatedSheet = opts.sheet ?? sheetForEdit(saved, body);
   const baseText=saved, roleNames=laneChoices(openParts).names;
   const label=opts.label || (body.includes(':') && mergeLanes(saved,body,saved,roleNames)?.labels.join(', ')) || '';
@@ -1476,7 +1507,7 @@ async function save(opts: { rebased?: boolean; label?: string; sheet?: { id: num
   if (cur !== c) return;
   if (r.ok) {
     if (updatedSheet && r.j.sheet && sheet.rev === updatedSheet.rev) { sheet = r.j.sheet; rerender() }
-    c.rev = r.j.rev; saved = body; dirty = src().value !== body;
+    c.rev = r.j.rev; savedAt=r.j.updated_at; saved = body; dirty = src().value !== body;
     if (dirty) queueSave();
     else if (load<Draft | null>(key, null)?.t === before?.t) removeStored(key);
     const i = c.v ? -1 : band.findIndex(s => s.id === c.id); if (i >= 0) band[i] = r.j;
@@ -1496,17 +1527,17 @@ async function save(opts: { rebased?: boolean; label?: string; sheet?: { id: num
     await applyLaneMerge(current,merge.mine,true);
     if(cur===c&&!dirty&&!conflict)toast(`Samengevoegd met de wijziging van ${current.updated_by||'een bandlid'}.`);
   }
-  else if (r.status === 401) status('Niet meer aangemeld; je tekst staat veilig op dit apparaat.', true);
-  else { status(stored ? 'Offline? Je tekst staat veilig op dit apparaat; ik probeer het zo opnieuw.' : 'Opslaan mislukt, houd deze pagina open.', true); mascot('shake'); saveT = window.setTimeout(() => { if (cur === c) void save() }, 5000) }
+  else if (r.status === 401) {saveFailed=true; status('Niet meer aangemeld; je tekst staat veilig op dit apparaat.', true)}
+  else { saveFailed=true; status(stored ? 'Offline? Je tekst staat veilig op dit apparaat; ik probeer het zo opnieuw.' : 'Opslaan mislukt, houd deze pagina open.', true); mascot('shake'); saveT = window.setTimeout(() => { if (cur === c) void save() }, 5000) }
 }
 
 let creating = false;
 async function createFromTyping() {
-  creating = true;
+  creating = true; dirty=true; savedChip();
   const body = src().value;
   if (app.me) {
     const r = await api<Doc>('POST', '/api/songs', { body });
-    if (r.ok) { band.push(r.j); cur = { kind: 'band', id: r.j.id, rev: r.j.rev }; saved = body; history.replaceState(null, '', `/liedjes/${r.j.id}`) }
+    if (r.ok) { savedAt=r.j.updated_at; band.push(r.j); cur = { kind: 'band', id: r.j.id, rev: r.j.rev }; saved = body; history.replaceState(null, '', `/liedjes/${r.j.id}`) }
   }
   if (!cur) { const s = { lid: uid(), body, t: Date.now() }; local.unshift(s); saveLocal(); cur = { kind: 'local', lid: s.lid }; saved = body }
   creating = false;
@@ -1580,7 +1611,7 @@ export async function commitBand(o: { body: string; chords?: Grip[]; kind: 'text
   if (cur === c) {
     c.rev = r.j.rev;
     if (r.j.sheet) sheet = { id: r.j.sheet.id, rev: r.j.sheet.rev, chords: r.j.sheet.chords };
-    saved = r.j.body; dirty = src().value !== saved;
+    savedAt=r.j.updated_at; saved = r.j.body; dirty = src().value !== saved; savedChip();
     if (dirty) queueSave(); else if (!viewing) removeStored(LS_DRAFT() + docId(c));
     rerender(); chordRedraw?.();
   }
@@ -1590,7 +1621,9 @@ export async function commitBand(o: { body: string; chords?: Grip[]; kind: 'text
 }
 /** A song's grepenset saved through the sheet API made a "grips" revision: the open song moves along. */
 function followSongRev(id: number, j: { song_base?: number; song_rev?: number } | null) {
-  if (cur?.kind === 'band' && cur.id === id && j?.song_rev && cur.rev === j.song_base) cur.rev = j.song_rev;
+  if (cur?.kind === 'band' && cur.id === id && j?.song_rev && cur.rev === j.song_base) {
+    cur.rev=j.song_rev; savedAt=Date.now()/1000; savedChip();
+  }
 }
 
 // ---------- grips matrix: chords x (whole song, each section) ----------
@@ -1811,6 +1844,7 @@ function drawPanes() {
   // window that is narrow for a moment (or the stage resizing it) keeps your panes.
   if (!view.edit && !view.prev) view.prev = true;
   const showEdit = view.edit && !followedPane;
+  $('resolveSong').hidden=!conflict||showEdit||$<HTMLDialogElement>('conflict').open;
   const showPrev = !!followedPane || (view.prev && !(narrow() && showEdit));
   const showList = innerWidth<=900 || (followedPane && followedPane!=='auto' ? followedPane!=='closed' : view.list);
   v.toggleAttribute('data-library-only',followedPane==='only');
@@ -1983,23 +2017,52 @@ on('settings', () => { rerender(); if (inspectorOpen() && chordRedraw) chordRedr
 async function applyLaneMerge(current:Doc, body:string, rebased=false) {
   if(cur?.kind!=='band')return;
   sheet=current.sheet??{id:null,rev:0,chords:[]};
-  cur.rev=current.rev; saved=current.body;
-  conflict=null; laneConflict=null; $('conflict').hidden=true;
+  cur.rev=current.rev; savedAt=current.updated_at; saved=current.body;
+  conflict=null; laneConflict=null; closeConflict();
   const pos=src().selectionStart;
   src().value=body; src().setSelectionRange(pos,pos); dirty=body!==saved;
   rerender(); highlight();
   if(dirty)await save({rebased});
   else {removeStored(LS_DRAFT()+docId(cur));status('Bandversie geladen.')}
 }
+function closeConflict() {
+  const d=$<HTMLDialogElement>('conflict');
+  if(d.open)d.close();
+  d.hidden=true;
+  $('confDiff').replaceChildren(); $('confLines').replaceChildren();
+  $('resolveSong').hidden=true;
+  laneConflict=null;
+}
 function showConflict(current: Doc, lanes:LaneMerge|null=null) {
   laneConflict=lanes;
-  conflict = current;
-  $('conflictT').textContent = `${current.updated_by || 'Iemand anders'} heeft dit liedje intussen aangepast. Wat wil je doen?`;
-  const mine=$('cMine'), theirs=$('cTheirs');
-  mine.textContent=lanes?'Mijn partij':'Mijn versie erover';
-  theirs.textContent=lanes?'Hun partij':'Hun versie laden';
-  if(lanes)$('conflictT').textContent=`${current.updated_by || 'Een bandlid'} wijzigde ook ${lanes.conflicts.join(', ')}. Welke partij wil je bewaren? De andere wijzigingen blijven staan.`;
-  $('conflict').hidden = false;
+  conflict=current;
+  const d=$<HTMLDialogElement>('conflict'), mine=lanes?.mine??src().value, theirs=lanes?.theirs??current.body;
+  $('conflictT').textContent=`${current.updated_by||'Een bandlid'} bewaarde om ${editTime(current.updated_at)} terwijl jij typte.`+
+    (lanes?` Ook ${lanes.conflicts.join(', ')} is aangepast. De andere wijzigingen blijven staan.`:'');
+  $('cMine').textContent=lanes?'Mijn partij':tr('songs.conflictMine');
+  $('cTheirs').textContent=lanes?'Hun partij':tr('songs.conflictTheirs');
+  $('confDiff').innerHTML=diffHtml(diffSong(mine,theirs));
+  const lines=$('confLines'), toggle=$('cMerge');
+  lines.hidden=true;
+  toggle.hidden=mine===theirs;
+  toggle.setAttribute('aria-expanded','false');
+  toggle.onclick=()=>{
+    lines.hidden=!lines.hidden;
+    toggle.setAttribute('aria-expanded',String(!lines.hidden));
+    if(!lines.hidden)chooseLines(lines,mine,theirs,body=>{
+      if(conflict===current)void applyLaneMerge(current,body,true);
+    });
+  };
+  $('resolveSong').hidden=true;
+  d.hidden=false;
+  if(!d.open){
+    overlay({kind:'panel',root:d,head:d.querySelector<HTMLElement>('.confHead')!,focusHeading:true});
+    d.onclose=()=>{
+      if(d.open)return;
+      d.hidden=true;
+      $('resolveSong').hidden=!conflict||view.edit;
+    };
+  }
   status('Niet opgeslagen: conflict.', true);
   mascot('shake');
 }
@@ -2016,7 +2079,7 @@ export async function poll() {
   if (sh && (sh.id !== sheet.id || sh.rev !== sheet.rev)) { sheet = { id: sh.id, rev: sh.rev, chords: sh.chords }; rerender(); chordRedraw?.() }
   if (r.j.rev === c.rev && r.j.body === saved) return;
   const sel = [src().selectionStart, src().selectionEnd];
-  c.rev = r.j.rev; setText(r.j.body);
+  c.rev = r.j.rev; savedAt=r.j.updated_at; setText(r.j.body);
   if (!caretBack()) src().setSelectionRange(sel[0], sel[1]);
   status(`Bijgewerkt door ${r.j.updated_by || 'iemand anders'}.`);
   mascot('nod');
@@ -2439,7 +2502,7 @@ async function applyRestore() {
   $('histNote').classList.remove('trybar');
   c.rev = r.j.rev;
   sheet = r.j.sheet ? { id: r.j.sheet.id, rev: r.j.sheet.rev, chords: r.j.sheet.chords } : { id: null, rev: 0, chords: [] };
-  setText(r.j.body);
+  savedAt=r.j.updated_at; setText(r.j.body);
   const i = c.v ? -1 : band.findIndex(x => x.id === c.id); if (i >= 0) band[i] = r.j;
   drawList(); drawHead();
   const restored = r.j.rev;
@@ -3613,6 +3676,7 @@ function bind() {
   bindMatrix();
   initFollow({ shown: shownSong, playerKey, saveTempo, stageFollow, addLink: linkPop });
   initEditor({
+    metadata: editData,
     parts: () => laneChoices(openParts),
     tabEdit: next => sheetEdit(next),
     tabGrip: (sym,sec) => resolve(sym,sec||null,sheet.chords,song).grip?.f ?? null,
@@ -3934,7 +3998,7 @@ function bind() {
   bindChordProPaste(src());
   onPresence(drawCoEdit);
   src().addEventListener('input', () => {
-    if (conflict && laneConflict) showConflict(conflict,mergeLanes(saved,src().value,conflict.body,laneChoices(openParts).names));
+    if (conflict && laneConflict) laneConflict=mergeLanes(saved,src().value,conflict.body,laneChoices(openParts).names)??null;
     if (viewing || trying) return;
     if (!cur) { if (!creating) createFromTyping(); rerender(); return }
     if (cur.kind === 'band') typing();
@@ -3942,12 +4006,13 @@ function bind() {
     status(dirty ? 'Niet opgeslagen…' : 'Opgeslagen.');
     rerender(); queueSave();
   });
+  $('edSaved').onclick=$('resolveSong').onclick=()=>conflict?showConflict(conflict,laneConflict):void historyPanel();
   $('cMine').onclick = async () => {
     if (!conflict || cur?.kind !== 'band') return;
     if(laneConflict)return applyLaneMerge(conflict,laneConflict.mine);
     sheet = conflict.sheet ?? { id: null, rev: 0, chords: [] };
     saved = conflict.body;
-    cur.rev = conflict.rev; conflict = null; $('conflict').hidden = true;
+    cur.rev = conflict.rev; conflict = null; closeConflict();
     dirty = true; await save();
   };
   $('cTheirs').onclick = () => {
@@ -3956,9 +4021,9 @@ function bind() {
     if (!saveLocal()) { local.shift(); toast('Lokale opslag vol. Kopieer eerst je tekst.', 6000, 'shake'); return }
     if(laneConflict){void applyLaneMerge(conflict,laneConflict.theirs);return}
     removeStored(LS_DRAFT() + docId(cur));
-    const theirs = conflict; conflict = null; $('conflict').hidden = true;
+    const theirs = conflict; conflict = null; closeConflict();
     sheet = theirs.sheet ?? { id: null, rev: 0, chords: [] };
-    cur.rev = theirs.rev; setText(theirs.body);
+    cur.rev = theirs.rev; savedAt=theirs.updated_at; setText(theirs.body);
     status('Hun versie geladen. Jouw versie staat onder “Op dit apparaat”.'); drawList();
   };
   $('histNote').addEventListener('click', async e => {
@@ -4175,7 +4240,8 @@ function bind() {
   on('me', () => {
     if (identity && identity !== owner() && cur?.kind === 'band') {
       ++opening; clearTimeout(saveT); conflict = null; cur = null; sheet = { id: null, rev: 0, chords: [] };
-      $('conflict').hidden = true; setText(''); showSong(false); if (!$('stage').hidden) stageClose();
+      document.querySelector<HTMLDialogElement>('#edData')?.close();
+      closeConflict(); setText(''); showSong(false); if (!$('stage').hidden) stageClose();
     }
     identity = owner(); refreshList(); adoptOldDrafts();
   });

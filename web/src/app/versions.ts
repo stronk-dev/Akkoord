@@ -61,7 +61,6 @@ export function drawVersions() {
     chip.setAttribute('aria-label', `Versie: ${v.name}. Andere versie kiezen`);
     chip.dataset.tip = alt ? `Je bekijkt ${v.name}; de bandversie is ${bandName()}. ${verb('click')} voor de andere versies.` : `${v.name} is de bandversie. ${verb('click')} voor de andere versies.`;
   }
-  $('edFork').hidden = !c;
   let html = '';
   if (alt) {
     html = `${icon('branch')}<span class="vt">Je bekijkt <b>${esc(v!.name)}</b>${v!.old ? ' (een oude versie)' : ''}. De bandversie is <b>${esc(bandName())}</b>: die opent standaard en gaat mee in setlijsten en deellinks.</span>
@@ -97,7 +96,6 @@ export function versionTabs(panel: HTMLElement, active: 'versions' | 'history') 
 export function initVersions(h: VerHost) {
   host = h;
   $('sVer').onclick = () => void versionsPanel();
-  $('edFork').onclick = () => void forkVersion();
   $('verNote').onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-vn]'), c = host.cur();
     if (!b || !c) return;

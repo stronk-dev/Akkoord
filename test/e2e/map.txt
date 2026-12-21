@@ -797,6 +797,12 @@ test/e2e/overlay.mjs              SELF
 web/src/app/songroles.ts          overlay
 web/src/app/versions.ts           overlay
 web/src/app/tuner.ts              overlay
+test/e2e/conflict.mjs            SELF
+web/src/app/songmeta.ts          conflict
+web/src/app/songmerge.ts         conflict
+web/src/app/songpanels.ts        conflict
+web/src/app/editor.ts            conflict
+web/src/app/songs.ts             conflict
 test/e2e/songroles.mjs            SELF
 internal/server/songroles.go      songroles practice
 internal/store/songroles.go       songroles practice

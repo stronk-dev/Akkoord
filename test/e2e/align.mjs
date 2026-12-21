@@ -406,7 +406,7 @@ try {
   check(await A.until("return document.getElementById('src').clientHeight>=180"), 'small phone: enough room to edit multiple lines',
     await A.ev(`return ['src','textPane','toolDock','toolPal','toolOpt','edTools','songButtons','pLayBar','pTabScreen','pLay','edMore','pages'].map(id=>{const e=document.getElementById(id);return id+':'+(e&&e.getClientRects().length?Math.round(e.getBoundingClientRect().height):0)}).concat([...document.querySelectorAll('header.top,nav.rail,.tooldock,.objhead,#secBar,.kantbar')].map(e=>(e.id||e.className).toString().slice(0,20)+':'+Math.round(e.getBoundingClientRect().height))).join(' ')`));
   await A.click('#edAdd');
-  check(await A.until(`return [...document.querySelectorAll('.ctx [role=menuitem] .mi-l')].map(e=>e.firstChild.textContent).join('|')==='Sectie|Tab|Notitie|Veld'`),'small phone: the four insertions share one menu');
+  check(await A.until(`return [...document.querySelectorAll('.ctx [role=menuitem] .mi-l')].map(e=>e.firstChild.textContent).join('|')==='Sectie|Tab|Notitie|Gegevens'`),'small phone: the four insertions share one menu');
   await A.click('.ctx .ovClose');
   await A.click('#gripTab');
   check(await A.until("const row=document.querySelector('#gm tbody tr'), head=document.querySelector('#gm th.sym'); return row && head.offsetHeight<55 && row.getBoundingClientRect().top<innerHeight-100"), 'small phone: grip column labels and first row visible together');
@@ -607,6 +607,7 @@ try {
   await A.click('#imChordFind');
   check(await A.until(`return document.getElementById('imChordHits').textContent.includes('Geen akkoorden in de open datasets')`),'align: catalog miss');
   await A.click('#imNoLyrics');
+  await A.click('#imLoop summary');
   await A.type('#imVerse','Am F');
   await A.click('#imLoopApply');
   check(await A.ev(`return document.getElementById('imSheet').hidden && document.getElementById('imBody').value.includes('Am   F')`),'align: no vocal targets in a manual progression');
