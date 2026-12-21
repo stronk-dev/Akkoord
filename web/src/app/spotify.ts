@@ -169,7 +169,7 @@ const MSG: Record<string, string> = {
 // playlist (anyone with its link) only the Spotify app changes. Said plainly.
 const VIS = {
   preview: 'Komt niet op je profiel. Wie de link heeft, kan hem wel openen: helemaal privé maken kan alleen in Spotify.',
-  saved: 'Niet op je profiel. Helemaal privé? In Spotify bij de lijst: ⋯ → Privé maken.',
+  saved: 'Niet op je profiel, wel te openen met de link totdat je in Spotify bij de lijst kiest voor ⋯ → Privé maken.',
   listed: 'Spotify zet hem toch op je profiel. Haal hem eraf in Spotify bij de lijst: ⋯ → Verwijderen uit profiel.',
 };
 
