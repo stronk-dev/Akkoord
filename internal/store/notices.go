@@ -352,7 +352,7 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 	var judgeNights map[string]int
 	out := []Notice{}
 	for _, n := range all {
-		if !Full(tier) && (n.Space != 0 || n.Kind == "connect" || n.Kind == "share" || n.Kind == "space" || n.Kind == "event" || n.Kind == "takes" && tier != TierAanhang) {
+		if !Full(tier) && (n.Space != 0 || n.Kind == "roles" || n.Kind == "connect" || n.Kind == "share" || n.Kind == "space" || n.Kind == "event" || n.Kind == "takes" && tier != TierAanhang) {
 			continue // spaces and band connections are lid + invaller business
 		}
 		if n.Kind == "crew" && !s.currentCrewNotice(ctx, m, n) {

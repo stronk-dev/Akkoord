@@ -376,6 +376,13 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_person_roles.sql") {
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"notices", `'aanvraag', 'mededeling')`, `'aanvraag', 'mededeling', 'roles')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_announcements.sql") {
 		// A Mededeling for the band (store/announce.go).
 		if err := widenChecks(ctx, tx, [][3]string{

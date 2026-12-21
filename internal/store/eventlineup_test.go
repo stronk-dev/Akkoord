@@ -8,7 +8,7 @@ import (
 func TestResolveLineup(t *testing.T) {
 	players := []SlotPlayer{{ID: 1, Roles: []string{"zang"}}, {ID: 2, Roles: []string{"bas"}}, {ID: 3, Roles: []string{"drums"}},
 		{ID: 4, Roles: []string{"gitaar"}}, {ID: 5, Roles: []string{"basgitaar"}, Invaller: true}}
-	slots := []LineupSlot{{Role: "zang", Member: 1}, {Role: "bas", Member: 2}, {Role: "drums", Member: 3}}
+	slots := []LineupSlot{{Role: "zang", Member: 1, OwnPart: true}, {Role: "bas", Member: 2}, {Role: "drums", Member: 3}}
 	states := func(ans map[int64]string, subs []string) ([]string, bool) {
 		out, ok := ResolveLineup(slots, players, func(id int64) string { return ans[id] }, subs)
 		var s []string
@@ -38,5 +38,28 @@ func TestResolveLineup(t *testing.T) {
 	out, ok := ResolveLineup(two, nil, func(int64) string { return "" }, []string{"gitaar"})
 	if ok || out[0].State != SlotSub || out[1].State != SlotOpen {
 		t.Errorf("two parts, one substitute: %+v %v", out, ok)
+	}
+}
+
+func TestPersonRolesGroupAndResolve(t *testing.T) {
+	slots := []LineupSlot{{Role: "zang", Member: 1, OwnPart: true}, {Role: "tweede stem", Member: 2}, {Role: "drums"}, {Role: "bas", Member: 2, Lead: true}}
+	groups := GroupByMember(slots)
+	if len(groups) != 3 || groups[1].Slots[0].Role != "bas" || groups[2].Member != 0 {
+		t.Fatal(groups)
+	}
+	players := []SlotPlayer{{ID: 1}, {ID: 2}}
+	answer := func(id int64) string {
+		if id == 1 {
+			return "kan"
+		}
+		return "niet"
+	}
+	resolved, ok := ResolveLineup(slots, players, answer, []string{"drums", "bas"})
+	if !ok || resolved[1].State != SlotOptional {
+		t.Fatal(resolved)
+	}
+	slots[1].OwnPart = true
+	if _, ok = ResolveLineup(slots, players, answer, []string{"drums", "bas"}); ok {
+		t.Fatal("an own vocal part must be played")
 	}
 }
