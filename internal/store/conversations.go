@@ -387,7 +387,7 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 	}
 	// Prefilter (a superset; CanSeeConversation decides): my band's, or a space my band is in.
 	// A Gesprek or a plein is the person's: read by account, mine by account.
-	person := `(dp.space_id IS NOT NULL OR pl.id IS NOT NULL)`
+	person := `(dp.space_id IS NOT NULL OR pl.id IS NOT NULL OR (c.scope='kanaal' AND c.workspace_id IS NULL))`
 	seen := `CASE WHEN ` + person + ` THEN coalesce(ar.seen_at, 0) ELSE coalesce(r.seen_at, (SELECT created_at * 1000 FROM members WHERE id = ?1)) END`
 	others := `CASE WHEN ` + person + ` THEN coalesce(x.author_account, 0) != ?3 ELSE coalesce(x.author_id, 0) != ?1 END`
 	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, c.scope, coalesce(c.workspace_id, 0), coalesce(c.space_id, 0), coalesce(sp.name, ''), c.kind, c.title,
@@ -1083,7 +1083,7 @@ func (s *Store) MarkRead(ctx context.Context, m Member, id int64) error {
 	if err != nil {
 		return err
 	}
-	if personScope(c.Scope) {
+	if personScope(c.Scope) || c.Scope == ScopeKanaal && c.ws == 0 {
 		return s.markAccountRead(ctx, s.accountOf(ctx, m), id)
 	}
 	_, err = s.DB.ExecContext(ctx, `INSERT INTO conversation_reads(member_id, conversation_id, seen_at) VALUES (?, ?, ?)

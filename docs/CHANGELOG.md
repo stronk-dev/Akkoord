@@ -16,6 +16,7 @@ What bands see in the app is not listed here.
 
 - Migration 0163 preserves a processed recording batch and its order after the uploader confirms removal of its source. Clients use GET and POST on `/api/recordings/{id}/process`. Direct deletion of a published source now returns 409.
 - Migration 0164 adds standalone videos, band song links and account videos with revocable card playback. The media queue admits personal video jobs under the server's video placement policy.
+- Musician channels and original recordings can appear on an opt-in `/muzikant/{slug}` page and RSS feed. Migration 0165 adds the publication settings and allows a musician-owned channel without a band. `akkoord admin set musician_pages off` disables all public musician pages. Personal uploads exceeding the account quota now return HTTP 507.
 
 - Shared rhythm directions in bar grids use the song's subdivision and section timing. The chart and scat classifiers share `testdata/rhythm.json` to keep sung words private.
 - Opmaak separates device display settings, versioned song layout and personal paper defaults. The diagram stepper starts at 50%. Existing songs with `akkoorden uit` still render as stored.

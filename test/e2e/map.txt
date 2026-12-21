@@ -1394,7 +1394,22 @@ internal/server/eveningpurge_test.go NONE
 internal/db/migrations/0124_evening_request_purge.sql bemiddeling
 
 # ---- own recordings on the Muzikantkaart (U71) ----
-internal/db/migrations/0125_card_recordings.sql profile thuis
+internal/db/migrations/0125_card_recordings.sql profile thuis muzikantpagina
+internal/db/migrations/0165_musician_pages.sql muzikantpagina profile volgen publicrelease thuis
+internal/store/cardpublish.go    muzikantpagina
+internal/server/cardpublish.go   muzikantpagina
+internal/server/publicmusician.go muzikantpagina publicrelease
+web/src/app/cardpublish.ts       muzikantpagina
+web/src/app/muzikant.ts          muzikantpagina
+web/src/app/ikopnames.ts         muzikantpagina
+web/src/app/sceneview.ts         muzikantpagina
+web/src/app/releases.ts          muzikantpagina
+web/src/app/kanaal.ts            muzikantpagina
+internal/server/ownrec.go        muzikantpagina
+internal/server/releases.go      muzikantpagina
+internal/store/posts.go          muzikantpagina
+internal/server/posts.go         muzikantpagina
+internal/server/numbers.go       muzikantpagina
 internal/db/migrations/0156_library_sample.sql ownrec profile ik thuis bandclose datarights reach
 
 # ---- the setlist a member has not seen yet, on Vandaag (U79) ----

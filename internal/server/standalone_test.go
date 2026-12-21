@@ -94,6 +94,14 @@ func TestStandaloneCardVideo(t *testing.T) {
 	other, _ := st.CreateWorkspace(ctx, "Two")
 	a, x := joined(t, ts, st, ws, "A"), joined(t, ts, st, other, "X")
 	it := personalVideo(t, a)
+	var release store.Release
+	if err := st.DB.QueryRowContext(ctx, `SELECT id, account_id FROM card_recordings WHERE media_id=? AND kind='video'`, it.ID).Scan(&release.CardRecording, &release.Account); err != nil {
+		t.Fatal(err)
+	}
+	release.Title, release.OwnWork, release.Audience = "Wind", true, store.AudScene
+	if _, err := st.SaveCardRelease(ctx, release); err != store.ErrNotFound {
+		t.Fatalf("video as an audio release: %v", err)
+	}
 	path := "/api/me/videos/" + itoa(it.ID)
 	band := "/api/media/" + itoa(it.ID)
 	want(t, x.do("GET", it.Src["s"], nil, nil), 404)

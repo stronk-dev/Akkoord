@@ -66,7 +66,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'scene-inval') return n.what === 'kan' ? eventPath(n.day, n.event, n.request) : '/scene' + request;
   if (n.kind === 'scene-wbw') return '/ik/wiebetaaldwat' + (n.expense ? '?uitgave=' + n.expense : '');
   if (n.kind === 'scene-prikbord') return n.post ? '/scene/prikbord/' + n.post : '/scene/prikbord';
-  if (n.kind === 'scene-release' || n.kind === 'scene-post') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : n.follow_band ? '/scene/bands/' + n.follow_band : '/scene/muzikanten';
+  if (n.kind === 'scene-release' || n.kind === 'scene-post') return n.page && /^\/scene\/(?:bands\/\d+\/r\/\d+|muzikanten\/\d+(?:\/r\/\d+)?)$/.test(n.page) ? n.page : n.follow_band ? '/scene/bands/' + n.follow_band : '/scene/muzikanten';
   if (n.kind === 'scene-server') return opsPath(n.what, n.band);
   if (n.kind.startsWith('scene-')) return n.event ? '/scene/' + n.event : '/scene';
   // Moved or cancelled: the day itself; a deleted event (no id) opens the day it was on.
@@ -75,7 +75,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'roles') return '/band/leden#bezetting';
   if (n.kind === 'invaller') return '/band/leden';
   if (n.kind === 'aanvraag') return '/band/leden';
-  if ((n.kind === 'reply' || n.kind === 'mention') && n.page && /^\/scene\/bands\/\d+\/bericht\/\d+$/.test(n.page)) return n.page;
+  if ((n.kind === 'reply' || n.kind === 'mention') && n.page && /^\/scene\/(?:bands|muzikanten)\/\d+\/bericht\/\d+$/.test(n.page)) return n.page;
   // A plein lives in the Scene (Pleinen tab): a mention or reply there opens it at the message.
   if (n.page && /^\/scene\/(?:plein|onderwerp)\/\d+$/.test(n.page)) return n.page + (n.message ? '#m' + n.message : '');
   if (n.kind === 'release') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : '/band/bandpagina#uitgaven';
