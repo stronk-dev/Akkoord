@@ -76,7 +76,7 @@ const when = (ms: number) => new Date(ms).toLocaleString('nl-NL', { day: 'numeri
 const clip = (s: string, n: number) => [...s].length > n ? [...s].slice(0, n).join('') + '…' : s;
 
 /** Kanaal on a band's page: the composer for a lid of this band, the posts
- *  the viewer may see, then the releases. Resolves the band's name, or null
+ *  the viewer may see. The releases lead the page. Resolves the band's name, or null
  *  when nothing of the band is visible. */
 export async function bandChannel(el: HTMLElement, band: number): Promise<{ name: string; followed?: boolean; own?: boolean } | null> {
   css();
@@ -92,7 +92,7 @@ export async function bandChannel(el: HTMLElement, band: number): Promise<{ name
     ${posts.length ? `<ul class="knlist" id="knPosts">${posts.map(postItem).join('')}</ul>` : `<p class="small" id="knNone">${may_post ? 'Nog geen berichten. Wat jullie hier schrijven zien jullie volgers en wie jullie bandpagina opent.' : 'Nog geen berichten.'}</p>`}
     ${may_post ? '<details class="knlog" id="knLog"><summary class="small">Logboek van het kanaal</summary><div class="small">Laden…</div></details>' : ''}
     </section>`;
-  el.append(...rel.childNodes);
+  el.prepend(...rel.childNodes);
   if (may_post) wireComposer(el, band);
   // From Band → Bandpagina: Bericht plaatsen lands on the composer, Kanaal bekijken on the posts.
   const at = location.hash === '#knCompose' && may_post ? el.querySelector<HTMLElement>('#knCompose') : location.hash === '#knChannel' ? el.querySelector<HTMLElement>('#knChannel') : null;

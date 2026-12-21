@@ -217,6 +217,9 @@ func (s *server) pubReleaseCover(w http.ResponseWriter, r *http.Request) {
 
 // pubReleaseView is everything the release templates get.
 type pubReleaseView struct {
+	Wave                                                                                                             string
+	Links                                                                                                            []store.ReleaseLink
+	Credits                                                                                                          []store.ReleaseCredit
 	Band, Slug, OwnerURL, Title, Date, Note, Initials, Audio, Download, Cover, URL, Image, Desc, Embed, Feed, Melden string
 	Updated, Indexable                                                                                               bool
 }
@@ -239,7 +242,7 @@ func (s *server) releasePublicView(r *http.Request, c releaseCtx, name, slug str
 	id := strconv.FormatInt(c.x.ID, 10)
 	path := pathBase + "/r/" + id
 	base := s.baseURL(r)
-	v := pubReleaseView{OwnerURL: pathBase, Band: name, Slug: slug, Title: c.x.Title, Date: nlDate(c.x.Day), Note: c.x.Note, Initials: bandInitials(name),
+	v := pubReleaseView{Wave: releaseWave(c), Links: s.st.ReleaseLinks(ctx, c.x.ID), Credits: s.st.Credits(ctx, c.x.ID, 0, false), OwnerURL: pathBase, Band: name, Slug: slug, Title: c.x.Title, Date: nlDate(c.x.Day), Note: c.x.Note, Initials: bandInitials(name),
 		URL: base + path, Indexable: indexable, Feed: pathBase + "/feed.rss", Melden: "/melden?u=" + path,
 		Updated: c.x.TakeRev > 0 && c.rec.SourceRev > c.x.TakeRev}
 	if s.recDir != "" {
@@ -499,6 +502,9 @@ h1{font-size:clamp(32px,5vw,56px);font-weight:900;line-height:1.05;letter-spacin
 <p class="kicker"><a href="{{.OwnerURL}}">{{.Band}}</a> · {{.Date}}{{if .Updated}}<span class="badge" id="updated">Bijgewerkt</span>{{end}}</p>
 <h1 id="title">{{.Title}}</h1>
 {{if .Audio}}<audio id="player" controls preload="none" aria-label="Luister naar {{.Title}}" src="{{.Audio}}"></audio>{{end}}
+{{if .Wave}}<svg viewBox="0 0 480 60" width="100%" aria-hidden="true"><path stroke="currentColor" d="{{.Wave}}"/></svg>{{end}}
+{{if .Credits}}<h2>Wie speelt</h2>{{range .Credits}}<p>{{.Name}}{{if .Role}} · {{.Role}}{{end}}</p>{{end}}{{end}}
+{{if .Links}}<h2>Ook op</h2><p class="acts">{{range .Links}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Kind}}</a>{{end}}</p>{{end}}
 {{if .Note}}<p class="note" id="note">{{.Note}}</p>{{end}}
 <p class="acts">{{if .Download}}<a class="btn pri" id="download" href="{{.Download}}" download>Downloaden</a>{{end}}<a class="btn" id="feed" href="{{.Feed}}">Volgen in je podcast-app of RSS-lezer</a></p>
 </div></article>

@@ -144,7 +144,7 @@ func TestPublicPost(t *testing.T) {
 
 	// A public post that announces a release follows the release.
 	want(t, a.do("PUT", "/api/band/releases/"+f.id, map[string]any{"state": "withdrawn"}, nil), 200)
-	code, rel2 := f.release(map[string]any{"recording": f.take, "title": "Tweede", "audience": "public", "own_work": true, "post": ""})
+	code, rel2 := f.release(map[string]any{"recording": f.take, "title": "Tweede", "audience": "public", "rights": true, "own_work": true, "post": ""})
 	if code != 201 {
 		t.Fatalf("second release = %d %v", code, rel2)
 	}

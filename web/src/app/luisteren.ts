@@ -1,12 +1,13 @@
 // Authenticated Scene music. The release page, queue and save endpoint all
 // check the audience again. A release id is never a recording id.
-import { api, bp, copy, esc, homeOnly, may, musician, onCtx, settings, setSetting, toast } from './core.ts';
+import { api, esc, homeOnly, may, musician, onCtx, settings, setSetting } from './core.ts';
 import { icon } from './icons.ts';
 import { bindDemo, demoButton } from './demo.ts';
 import { coverHtml, releaseKinds, saveButton, saveRelease, type Release } from './releases.ts';
 import { reportButton } from './report.ts';
+import { shareRelease, queueItem } from './releaseinfo.ts';
 import { expand } from './nowplaying.ts';
-import { clock, playQueue, queueItems, type QItem } from './recplayer.ts';
+import { clock, playQueue, queueItems } from './recplayer.ts';
 
 export interface ListenItem extends Release { region?: string; genres?: string[] }
 interface Page { items: ListenItem[]; before?: string; local?: boolean }
@@ -55,16 +56,12 @@ function row(x: ListenItem) {
       <span><b>${esc(x.title)}</b><small class="small">${esc(sub)}</small></span></a>
     <button data-play-release="${x.id}" aria-label="${esc(x.title)} afspelen">${icon('play')}</button>
     <button data-ls-options aria-expanded="false" aria-label="Meer voor ${esc(x.title)}">⋯</button>
-    <div class="lsoptions" hidden>${saveButton(x)}<button class="sm" data-ls-share>${icon('link')} Delen</button>
+    ${x.mine ? '<button class="sm" style="grid-column:1/-1" data-ls-share>Delen</button>' : ''}
+    <div class="lsoptions" hidden>${saveButton(x)}${x.mine ? '' : `<button class="sm" data-ls-share>${icon('link')} Delen</button>`}
       ${x.mine ? '' : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</div></li>`;
 }
 
 const fetchPage = (query: string, before = '') => api<Page>('GET', '/api/scene/luisteren?' + query + '&before=' + encodeURIComponent(before), undefined, true);
-const queueItem = (x: ListenItem): QItem => ({
-  id: -x.id, name: x.title, day: x.day, duration: x.duration ?? 0, skips: [], chapters: [], via: x.band_name,
-  release: { url: bp(x.audio!), owner: x.band_name, page: x.page, band: x.band, card: x.card, followed: x.followed },
-});
-
 // Start in the tap itself so mobile autoplay gating never costs another tap.
 // Extend the active queue independently of paging through the visible list.
 async function play(page: Page, query: string, id: number) {
@@ -110,7 +107,7 @@ function bindList(root: HTMLElement, page: Page, query: string, onSave?: (x: Lis
       b.setAttribute('aria-expanded', String(!options.hidden));
     }
     if (b.hasAttribute('data-ls-share')) {
-      if (await copy(new URL(x.public_url || x.page, location.origin).href)) toast('Link gekopieerd.');
+      shareRelease(x);
     }
     if (b.hasAttribute('data-save-release')) {
       b.disabled = true;

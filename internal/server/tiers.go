@@ -128,7 +128,7 @@ var homeRoutes = []string{
 	"PUT /api/wbw/expenses/{id}", "DELETE /api/wbw/expenses/{id}", "POST /api/wbw/payments", "POST /api/wbw/payments/{id}", "DELETE /api/wbw/payments/{id}",
 	"GET /api/scene/voorjou",
 	// Personal publishing always uses the account, even with an active band.
-	"GET /api/muzikanten/{id}/channel", "GET /api/me/posts/log", "GET /api/me/releases",
+	"GET /api/muzikanten/{id}/channel", "GET /api/me/posts/log", "GET /api/me/releases/prefill", "GET /api/me/releases",
 	"GET /api/me/posts",
 	"GET /api/me/numbers",
 	"PUT /api/me/muzikantkaart/public",
@@ -166,7 +166,7 @@ var homeRoutes = []string{
 	// Releases (releases.go): a band's releases and a release page, as the
 	// person (store.ReleaseVisible decides per account: aanhang of the band
 	// see its aanhang releases, everyone else signed in its scene releases).
-	"GET /api/scene/luisteren", "PUT /api/releases/{id}/save",
+	"GET /api/scene/luisteren", "PUT /api/releases/{id}/credit", "PUT /api/releases/{id}/save",
 	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/cover",
 	"GET /api/releases/{id}/download",
 	// A band's channel (posts.go): reading a post as the person. Replying
@@ -213,15 +213,15 @@ var aanhangRoutes = []string{
 	"GET /api/media", "GET /api/media/nights", "GET /api/media/marks", "GET /api/media/{id}", "GET /api/media/{id}/file",
 	// Melden (trust.go): what aanhang can read, they can report.
 	"POST /api/reports",
-	// Releases and a band's channel (releases.go, posts.go): what the
+	// Releases and publisher channels: what the
 	// release rule admits; a reply goes through POST /api/convs/{id}/messages.
-	"GET /api/scene/luisteren", "PUT /api/releases/{id}/save",
+	"GET /api/scene/luisteren", "PUT /api/releases/{id}/credit", "PUT /api/releases/{id}/save",
 	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/cover",
 	"GET /api/releases/{id}/download", "GET /api/posts/{id}",
 	// The scene (social.go): the hub agenda, Volgen, an event page trimmed to
 	// the viewer and an RSVP as publiek (store.CheckCategory refuses meespelen
 	// for an aanhang profile). No pool, songs or takes: those are for players.
-	"GET /api/scene/agenda", "PUT /api/scene/follow/{id}", "PUT /api/muzikanten/{id}/follow", "GET /api/scene/events/{id}",
+	"GET /api/muzikanten/{id}/channel", "GET /api/scene/agenda", "PUT /api/scene/follow/{id}", "PUT /api/muzikanten/{id}/follow", "GET /api/scene/events/{id}",
 	"PUT /api/scene/events/{id}/series-follow", "PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
 	// Pleinen (pleinen.go): only those open to aanhang (store.Pleinen and
 	// CanSeeConversation); no proposing, moderating or cards.
@@ -265,7 +265,7 @@ var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory"
 // can put their card on.
 var musicianRoutes = []string{
 	"GET /api/scene/voorjou",
-	"GET /api/muzikanten", "GET /api/muzikanten/{id}", "GET /api/muzikanten/{id}/videos/{video}", "GET /api/muzikanten/{id}/photo", "GET /api/muzikanten/{id}/channel", "GET /api/muzikanten/{id}/opname",
+	"GET /api/muzikanten", "GET /api/muzikanten/{id}", "GET /api/muzikanten/{id}/videos/{video}", "GET /api/muzikanten/{id}/photo", "GET /api/muzikanten/{id}/opname",
 	"GET /api/prikbord", "GET /api/prikbord/mine", "GET /api/prikbord/{id}", "POST /api/prikbord", "PUT /api/prikbord/{id}",
 	"POST /api/prikbord/{id}/renew", "POST /api/prikbord/{id}/close", "POST /api/prikbord/{id}/react", "DELETE /api/prikbord/{id}/react",
 	"POST /api/prikbord/{id}/interest/{iid}",

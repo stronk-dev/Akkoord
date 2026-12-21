@@ -42,6 +42,8 @@ try {
   check(await J.until(`const f=document.querySelector('#relDlg[open] form');return f&&f.elements.namedItem('title').value==='Maanlicht'&&f.kind.value==='demo'&&f.aud.value==='scene'`,30000),'title, Demo and server audience are ready');
   await J.ev(`const own=document.querySelector('#relDlg [name=own]');if(!own.checked)own.click()`);
   await J.click('#relSave');
+  check(await find(J,'#relShare[open] .dlga button'), 'the signed-in link is ready');
+  await J.click('#relShare .dlga button');
   check(await find(J, '#relPage'), 'confirmed personal release opens after upload');
   const card = (await J.ev(req('GET','/api/me/muzikantkaart'))).j.card;
   check(card.on && card.id, 'the artist agreed to appear on a card');

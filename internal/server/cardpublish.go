@@ -126,6 +126,12 @@ func (s *server) musicianChannel(w http.ResponseWriter, r *http.Request) {
 		out["followed"] = followed[c.Acct]
 	}
 	s.cardChannel(ctx, m, c.Acct, out)
+	// The audience may hear a release and visit its publisher without
+	// getting access to the musician directory or an empty profile.
+	if m.Tier == store.TierAanhang && len(out["releases"].([]releaseView)) == 0 && len(out["channel_posts"].([]postView)) == 0 {
+		writeErr(w, 404, "not found")
+		return
+	}
 	out["posts"] = out["channel_posts"]
 	delete(out, "channel_posts")
 	writeJSON(w, 200, out)

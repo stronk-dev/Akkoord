@@ -20,6 +20,7 @@ import (
 
 // Notice is one entry of the notice list.
 type Notice struct {
+	Credit     int64    `json:"credit,omitempty"`
 	ID         int64    `json:"id"`
 	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | takes | judge | comment | approval | event | plan | invaller | release | opheffen | plein | leerlijst | aanvraag
 	At         int64    `json:"at"`

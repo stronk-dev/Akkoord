@@ -146,8 +146,8 @@ function allowed(k: Route['kind']): boolean {
   if (full()) return true;
   const oud = homeOnly(); // a former member, or someone in no band with a home
   if (k === 'pleinen' || k === 'plein' || k === 'topic') return musician(); // the forum: musicians only
-  if (k === 'voorjou' || k === 'prikbord' || k === 'prikPost' || k === 'muzikanten' || k === 'muzikant') return oud || musician();
-  if (k === 'band' || k === 'release' || k === 'post') return true; // a band's page and releases (the server trims them)
+  if (k === 'voorjou' || k === 'prikbord' || k === 'prikPost' || k === 'muzikanten') return oud || musician();
+  if (k === 'muzikant' || k === 'band' || k === 'release' || k === 'post') return true; // a band's page and releases (the server trims them)
   if (k === 'luisteren' || k === 'scene' || k === 'sceneEvent') return true;
   return false; // the band directory: lids and invallers
 }
@@ -161,7 +161,7 @@ export async function showSceneView() {
   if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><nav class="tabs" id="scTabs" aria-label="Scene">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(label)}</a>`).join('')}</nav><section class="tkmain" id="scMain"></section></div>`;
   const r = parse(here());
   if (!allowed(r.kind)) { go(homeOnly() ? '/scene/prikbord' : '/scene'); return }
-  const tab = here().startsWith('/scene/spelen/') && allowed('scene') ? 'agenda' : tabOf(r), bar = $('scTabs');
+  const tab = here().startsWith('/scene/spelen/') && allowed('scene') ? 'agenda' : !allowed('muzikanten') && tabOf(r) === 'gids' ? 'luisteren' : tabOf(r), bar = $('scTabs');
   const TAB_KIND: Record<Tab, Route['kind']> = { voorjou: 'voorjou', luisteren: 'luisteren', agenda: 'scene', pleinen: 'pleinen', prikbord: 'prikbord', gids: 'muzikanten' };
   for (const a of bar.querySelectorAll<HTMLAnchorElement>('a')) a.hidden = !allowed(TAB_KIND[a.dataset.tab as Tab]);
   bar.hidden = [...bar.querySelectorAll('a')].filter(a => !a.hidden).length < 2;

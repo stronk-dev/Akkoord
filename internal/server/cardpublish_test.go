@@ -21,7 +21,7 @@ func TestMusicianPagePublishing(t *testing.T) {
 	id := cardID(t, f.a)
 	path := "/api/muzikanten/" + itoa(id)
 	want(t, f.other.do("PUT", path+"/follow", on, nil), 200)
-	pub := obj{"recording": rec.ID, "title": "Golfslag", "audience": "public", "own_work": true, "download": true, "post": "Mijn nieuwe lied"}
+	pub := obj{"recording": rec.ID, "title": "Golfslag", "audience": "public", "rights": true, "own_work": true, "download": true, "post": "Mijn nieuwe lied"}
 	want(t, f.a.do("POST", "/api/me/releases", pub, nil), 400)
 	var settings struct {
 		URL string `json:"public_url"`
@@ -81,6 +81,12 @@ func TestMusicianPagePublishing(t *testing.T) {
 	var channel struct {
 		Posts    []postView
 		Releases []releaseView
+	}
+	want(t, f.fan.do("GET", path, nil, nil), 403)
+	var fan map[string]any
+	want(t, f.fan.do("GET", path+"/channel", nil, &fan), 200)
+	if fan["card"] != nil || fan["contact"] != nil || fan["releases"] == nil {
+		t.Fatalf("channel got profile data: %+v", fan)
 	}
 	want(t, f.other.do("GET", path+"/channel", nil, &channel), 200)
 	if len(channel.Posts) != 1 || len(channel.Releases) != 1 {

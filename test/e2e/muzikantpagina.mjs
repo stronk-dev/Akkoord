@@ -60,7 +60,10 @@ try {
   await a.type('#relDlg [name=title]', 'Golfslag');
   await a.click('#relDlg [name=own]');
   await a.click('#relDlg [value=public]');
+  await a.click('#relDlg [name=rights]');
   await a.click('#relSave');
+  check(await find(a, '#relShare[open] #relQR svg'), 'a personal release opens Delen');
+  await a.click('#relShare .dlga button');
   check(await find(a, '#mkChannel [data-release]') && await find(a, '#mkChannel .knopen'), 'release and announcement on the card');
   check((await a.text('#mkNumbers')).includes('1 volger'), 'only the owner gets private totals');
   await a.type('#mkCompose textarea', 'Wie komt er oefenen?');
@@ -70,6 +73,10 @@ try {
 
   await b.go(channel);
   check(await find(b, '#mpChannel [data-release] audio') && !(await b.ev(`return /volgers?|beluisterd/i.test(document.querySelector('#mpChannel').textContent)`)), 'the listener gets music without counts');
+  await placement(b, '#mpChannel [data-channel-play]', 'play-all');
+  await b.click('#mpChannel [data-channel-play]');
+  check(await find(b, '#recNow:not([hidden]) .np-links a[href*="/r/"]'), 'the card queues its own releases');
+  await b.click('#recNow [data-n=close]');
   await placement(b, '#mpChannel [data-release] a', 'listener');
   await b.click('#mpChannel [data-release] a');
   check(await find(b, '#relPage [data-volg=card][aria-pressed=true]') && await b.text('#relTitle') === 'Golfslag', 'follow state on the release');
