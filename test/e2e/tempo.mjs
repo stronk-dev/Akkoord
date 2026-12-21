@@ -112,7 +112,7 @@ try {
   // Prepare once. With both hands occupied, the chart must keep counting
   // through group boundaries without a gesture. These are viewport profiles,
   // not latency evidence for a physical device.
-  const beat=await post('songs',{body:'Title: Zevensprong\nTempo: 150\nMaat: 4/4\n\n[Intro]\nC G Am F\n'});
+  const beat=await post('songs',{body:'Title: Zevensprong\nTempo: 150\nMaat: 4/4\n\n[Intro]\n| HIT . . STOP . . . | x8\n'});
   for(const [w,h] of [[390,844],[1024,768]]){
     await p.size(w,h);
     await p.go('/liedjes/'+beat.id);
@@ -139,7 +139,10 @@ try {
     await p.click('#sStage');
     const pulse=`const el=document.querySelector('#stagePulse'), box=el?.getBoundingClientRect();
       return el?.checkVisibility()&&box.left>=0&&box.right<=innerWidth&&el.querySelectorAll('i').length===7&&el.dataset.beat`;
-    check(await p.until(pulse+`==='4'&&el.dataset.accent==='true'`),'second group accented on Podium at '+w);
+    check(await p.until(pulse+`==='4'&&el.dataset.accent==='true'&&el.dataset.rhythm==='STOP'`,8000),
+      'written stop and the accent of the second group coincide on Podium at '+w);
+    check(await p.ev(`return document.querySelector('#stage [data-rhythm="STOP"]')?.checkVisibility()`),
+      'the stop stays on the chart between pulses at '+w);
     check(await p.until(pulse+`==='5'&&el.dataset.accent==='false'`),'hands-free next beat at '+w);
     if(shots)await p.shot(shots+'/stage-click-'+w+'.png');
     await p.click('#dkPlay');

@@ -513,7 +513,7 @@ async function fixture() {
   // The drummer needs the line after another player's staff without
   // expanding that part. Keep this song separate from the demo takes.
   const afterStaff = await must(S, 'POST', '/api/songs', {body:[
-    'Title: Waterpoort','','[Couplet]','Bas:','G|-----|','D|-----|','A|-3---|','E|-----|','D       G','De boot vaart uit',
+    'Title: Waterpoort','','[Couplet]','Bas:','G|-----|','D|-----|','A|-3---|','E|-----|','| D . G STOP |','De boot vaart uit',
     'Drums:','HH|x-x-x-x-|','SD|--o---o-|','BD|o---o---|'
   ].join('\n')});
   demo.ids.waterpoort=afterStaff.id;
