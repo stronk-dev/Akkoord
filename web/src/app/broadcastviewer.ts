@@ -52,12 +52,13 @@ function viewer(id:number){
   let hidden=false,ended=false,dead=false,audio=false,paused=false,drag=false,connecting=false,live=false;
   let status:Status|undefined,grant:Grant|undefined,chat:(()=>void)|undefined;
   let offset=0,anchor=0,startTime=0,part=0,pausedAt=0,retryAt=0,timer=0,current=new AbortController();
+  let deadline=0;
   const edge=()=>Math.floor((Date.now()+offset)/1000);
   const position=()=>Math.min(edge(),paused?pausedAt:anchor+Math.max(0,video.currentTime-startTime));
   const elapsed=()=>Math.max(0,position()-(status?.started||edge()));
   const title=()=>status?.title||txt('live.live');
   const stopMedia=()=>{
-    current.abort();connecting=false;video.onended=video.onerror=video.onplaying=video.onwaiting=video.onloadedmetadata=null;
+    current.abort();clearTimeout(deadline);connecting=false;video.onended=video.onerror=video.onplaying=video.onwaiting=video.onloadedmetadata=null;
     video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
     grant=undefined;live=false;
   };
@@ -88,7 +89,7 @@ function viewer(id:number){
     draw();
   };
   function draw(){
-    if(!status||dead)return;
+    if(!status||dead||ended)return;
     const pos=position(),len=Math.max(0,edge()-status.started),behind=Math.max(0,Math.floor(edge()-pos));
     if(!drag){slider.max=String(len);slider.value=String(elapsed())}
     get('[data-distance]').textContent=behind>2?txt('live.behind',{time:clock(behind)}):txt('live.live');
@@ -100,18 +101,22 @@ function viewer(id:number){
     get('[data-moments]').hidden=!status.moments;
     if(following()===control)tickFollow();
   }
-  async function tune(target?:number,forcePart?:Part,useHLS=nativeHLS(video),hideOnly=false){
+  async function tune(target?:number,forcePart?:Part|null,useHLS=nativeHLS(video),hideOnly=false):Promise<void>{
     if(!status||dead||ended||status.state!=='live')return;
     const when=status.record&&target!==undefined?Math.max(status.started,Math.min(edge(),target)):edge();
-    const piece=forcePart??partAt(grant?.parts||[],when,edge());
+    const piece=forcePart===undefined?partAt(grant?.parts||[],when,edge()):forcePart;
     const selectedAudio=(audio||hidden)&&!hideOnly;
     const protocol=useHLS?'HLS':'WHEP';
     stopMedia();current=new AbortController();const signal=current.signal;
     connecting=true;message('live.connecting');
+    deadline=window.setTimeout(failed,25000);
     const r=await api<Grant>('POST',url+'/play?protocol='+protocol+(piece?'&part='+piece.id:''),undefined,true);
     if(signal.aborted)return;
     if(!r.ok){
-      if(r.status===404||r.status===401){connecting=false;message('live.deniedWatch');void poll();return}
+      if(r.status===404&&piece)return tune(when,null,useHLS,hideOnly);
+      if(r.status===404||r.status===401){
+        stopMedia();message('live.deniedWatch');retryAt=Date.now()+5000;return;
+      }
       if(useHLS)return tune(when,piece,false,hideOnly);
       return failed();
     }
@@ -129,13 +134,13 @@ function viewer(id:number){
     video.onwaiting=()=>message('live.weak');
     video.onplaying=()=>{
       if(signal.aborted)return;
-      connecting=false;live=true;retryAt=0;
+      clearTimeout(deadline);connecting=false;live=true;retryAt=0;
       message(hideOnly?'live.hidden':selectedAudio?'live.audio':'');
     };
     video.onended=()=>{
       if(!part)return failed();
       const parts=grant?.parts||[],next=parts[parts.findIndex(p=>p.id===part)+1];
-      void tune(next?.at??position(),next??undefined);
+      void tune(next?.at??position(),next??null);
     };
     video.classList.toggle('bc-hidden',audio||hidden);
     try{
@@ -156,7 +161,7 @@ function viewer(id:number){
       };
       if(!paused){
         try{await video.play()}catch{if(!signal.aborted){video.muted=true;await video.play()}}
-      }else{live=true;connecting=false;message('live.pause')}
+      }else{clearTimeout(deadline);live=true;connecting=false;message('live.pause')}
     }catch{fallback()}
     if(!signal.aborted)draw();
   }
@@ -196,7 +201,7 @@ function viewer(id:number){
     const s=status=r.j;offset=s.now-Date.now();
     get('h2').textContent=title();
     get('[data-title]').textContent=[txt(s.audience),txt(s.record?'live.recording':'live.offShort'),new Date(s.started*1000).toLocaleTimeString()].join(' · ');
-    chat??=mountBroadcastChat(get('.bc-chat'),id,false,s.chat);
+    chat??=mountBroadcastChat(get('.bc-chat'),id,!!s.owner,s.chat);
     get('[data-controls]').hidden=s.state!=='live';
     if(['ended','stopping'].includes(s.state)){
       ended=true;stopMedia();message(s.record?'live.endedRecorded':'live.ended');if(hidden)destroy();return;
