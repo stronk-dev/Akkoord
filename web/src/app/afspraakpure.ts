@@ -10,6 +10,18 @@ export const PHASE_NL: Record<Phase, string> = { voor: 'Vóór', dag: 'De dag', 
 /** The page of one appointment, without a band (core.ts pagePath adds it). */
 export const afspraakPath = (id: number, phase?: Phase) => '/afspraak/' + id + (phase ? '?fase=' + phase : '');
 
+/** Pins are deliberate even when the pinned version is today's default.
+ *  A dated set also carries the appointment for the player's role. */
+export function setSongPath(song: number, version?: number, set?: number, event?: number) {
+  const q = new URLSearchParams();
+  if (version) q.set('versie', String(version));
+  if (set && event) { q.set('set', String(set)); q.set('event', String(event)) }
+  return '/liedjes/' + song + (q.size ? '?' + q : '');
+}
+
+export const setPracticePath = (set: number, event?: number) =>
+  `/oefenen?voor=setlist:${set}` + (event ? '&event=' + event : '');
+
 /** The phase the page opens on: the one asked for, else by the date (before
  *  the day Vóór, on the day De dag, after it Erna). */
 export function phaseOf(day: string, today: string, asked?: string | null): Phase {

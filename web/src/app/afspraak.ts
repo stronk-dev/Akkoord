@@ -34,7 +34,7 @@ import { bandSongs } from './played.ts';
 import { isoLocal } from './quorum.ts';
 import { dayLines } from './settimes.ts';
 import { head as note, stem, finalBar, lines, multiRest, playhead, rehearsalMark, caesura, staffSvg, statusColour, installStaffCss, INK, MUT } from './staff.ts';
-import { agendaTitle, cueLayout, PHASES, phaseOf, blocksFor, type Phase, type Block } from './afspraakpure.ts';
+import { setSongPath, setPracticePath, agendaTitle, cueLayout, PHASES, phaseOf, blocksFor, type Phase, type Block } from './afspraakpure.ts';
 
 type Ev = Appointment & { mediated?: number; agreement?: string; agreement_rev?: number; note?: string; details?: Details; setlist_name?: string };
 const today = () => isoLocal(new Date());
@@ -156,7 +156,7 @@ let redrawCues: (() => void) | undefined;
 /** The strip reads only the Draaiboek's running order, not the song sheets.
  *  Erna has no Draaiboek, so read the set's item ids with equal spacing. */
 async function setBeats(id: number) {
-  const r = await api<{ items: { song?: number; break?: boolean }[] }>('GET', `/api/setlists/${id}`, undefined, true);
+  const r = await api<{ items: { song?: number; version?: number; break?: boolean }[]; version_names?: Record<number, string> }>('GET', `/api/setlists/${id}`, undefined, true);
   return r.ok ? r.j.items.map(i => ({ song: i.song, seconds: 1 })) : [];
 }
 
@@ -334,13 +334,18 @@ async function drawSet(el: HTMLElement, e: Ev) {
   }
   const who = owner();
   el.innerHTML = `<h3>${icon('list')} ${esc(e.setlist_name || tr('agenda.setlist'))}</h3><p class="small">${tr('common.loading')}</p>`;
-  const [r, songs] = await Promise.all([api<{ items: { song?: number; break?: boolean }[] }>('GET', `/api/setlists/${e.setlist}`, undefined, true), bandSongs()]);
+  const [r, songs] = await Promise.all([api<{ items: { song?: number; version?: number; break?: boolean }[]; version_names?: Record<number, string> }>('GET', `/api/setlists/${e.setlist}`, undefined, true), bandSongs()]);
   if (!el.isConnected || owner() !== who) return;
   const titles = new Map(songs.map(s => [s.id, s.title]));
   const items = r.ok ? r.j.items.filter(i => i.song) : [];
+  const names = r.ok ? r.j.version_names : undefined;
   el.innerHTML = `<h3>${icon('list')} ${esc(e.setlist_name || tr('agenda.setlist'))} <span class="small">${tn('firstday.song', items.length)}</span></h3>
-    ${items.length ? `<ol class="afset">${items.slice(0, 30).map(i => `<li><a href="/liedjes/${i.song}">${esc(titles.get(i.song!) || tr('firstday.song'))}</a></li>`).join('')}</ol>` : r.ok ? `<p class="small">${tr('firstday.emptySet')}</p>` : `<p class="small">${tr('firstday.load')}</p>`}
-    <div class="row"><a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${icon('list')} ${tr('firstday.openSet')}</a><a class="btn sm" href="/oefenen?bron=setlist:${e.setlist}">${icon('flag')} ${tr('rail.oefenen')}</a></div>
+    ${items.length ? `<ol class="afset">${items.slice(0, 30).map(i => {
+      const song = i.song!, version = names?.[i.version || song];
+      const label = [titles.get(song) || tr('firstday.song'), version].filter(Boolean).join(' · ');
+      return `<li><a href="${esc(setSongPath(song, i.version, e.setlist, e.id))}">${esc(label)}</a></li>`;
+    }).join('')}</ol>` : r.ok ? `<p class="small">${tr('firstday.emptySet')}</p>` : `<p class="small">${tr('firstday.load')}</p>`}
+    <div class="row"><a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${icon('list')} ${tr('firstday.openSet')}</a><a class="btn sm" href="${esc(setPracticePath(e.setlist, e.id))}">${icon('flag')} ${tr('rail.oefenen')}</a></div>
     ${e.kind === 'optreden' ? '<div class="afroles"></div>' : ''}`;
   const roles = el.querySelector<HTMLElement>('.afroles');
   if (roles) roleSummary(roles, e.setlist, e.id);
@@ -481,7 +486,7 @@ ${CARD_CSS}
   #vAfspraak .rnCheck li[data-wrap=notities] :is(button,a){grid-column:2;justify-self:start;min-height:44px;white-space:normal}
 }
 #vAfspraak .afset{margin:0;padding-inline-start:22px;columns:2 180px;column-gap:18px;font-size:14px}
-#vAfspraak .afset a{color:var(--ink)}
+#vAfspraak .afset a{color:var(--ink);overflow-wrap:anywhere}
 #vAfspraak .afstudio{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 #vAfspraak .afstudio li{display:flex;align-items:center;gap:8px;min-height:40px;border-bottom:1px solid var(--line)}
 #vAfspraak .afstudio a{color:var(--ink);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}

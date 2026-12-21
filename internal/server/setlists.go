@@ -181,7 +181,16 @@ func (s *server) getSetlist(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, setOut(sl))
+	out := setOut(sl)
+	names, err := s.st.SetlistVersionNames(r.Context(), member(r).Workspace.ID, sl.Body)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	if len(names) > 0 {
+		out["version_names"] = names
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // seenSetlist: POST /api/setlists/{id}/seen, the member opened the setlist

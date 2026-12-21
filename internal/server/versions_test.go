@@ -425,13 +425,22 @@ func TestVersionTagsDefaultToBandVersion(t *testing.T) {
 	if rec.Chapters[0].Version != f.ID {
 		t.Fatalf("tag lost on a save without it: %d", rec.Chapters[0].Version)
 	}
-	// A thread can name a version; a wrong one is dropped.
+	// A thread can name a version.
 	var cv store.Conv
 	want(t, a.do("POST", "/api/convs", map[string]any{"kind": "topic", "title": "Akkoorden", "song": s.ID, "version": f.ID}, &cv), 201)
 	var got struct{ Conv store.Conv }
 	a.do("GET", "/api/convs/"+itoa(cv.ID), nil, &got)
 	if got.Conv.Version != f.ID || got.Conv.VersionName != "Versie 2" {
 		t.Fatalf("thread version = %+v", got.Conv)
+	}
+	// The draft outlives its chart. Reject the explicit stale tag, but
+	// keep accepting an intentional whole-song topic.
+	want(t, a.do("DELETE", "/api/songs/"+itoa(s.ID)+"/versions/"+itoa(f.ID), nil, nil), 200)
+	want(t, a.do("POST", "/api/threads", map[string]any{"title": "Inzet", "song": s.ID, "version": f.ID}, nil), 404)
+	var whole store.Conv
+	want(t, a.do("POST", "/api/threads", map[string]any{"title": "Overal", "song": s.ID}, &whole), 201)
+	if whole.Song != s.ID || whole.Version != 0 {
+		t.Fatalf("whole-song thread = %+v", whole)
 	}
 }
 
@@ -453,6 +462,14 @@ func TestSetlistPinsVersion(t *testing.T) {
 	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Gig", "items": []map[string]any{{"song": s.ID, "version": f.ID}, {"song": s.ID}, {"song": o.ID}}}, &sl), 201)
 	if sl.Items[0].Version != f.ID || sl.Items[1].Version != 0 {
 		t.Fatalf("items = %+v", sl.Items)
+	}
+	// A single request for the appointment preview resolves both kinds.
+	var detail struct {
+		Names map[int64]string `json:"version_names"`
+	}
+	want(t, a.do("GET", "/api/setlists/"+itoa(sl.ID), nil, &detail), 200)
+	if len(detail.Names) != 2 || detail.Names[f.ID] != "Kort" || detail.Names[s.ID] != "Origineel" {
+		t.Fatalf("setlist version names = %+v", detail.Names)
 	}
 	// Played from it: the pinned item is that version, the other the Bandversie.
 	var p store.Played

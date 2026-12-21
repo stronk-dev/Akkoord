@@ -268,6 +268,10 @@ export const JOURNEYS = c => {
     J('lid-chart-search', 'lid', 'daily', 'desk', 'Find a song by typing its name', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Liedjes (search field) or Zoeken',
       // Enter opens the first song the search leaves (U70).
       steps: [...songs, type('#sFind', 'zomer', { enter: true })], alts: [[...songs, type('#sFind', 'zomer'), T('Zomerregen', { sel: '[data-k]' })]], goal: '#sStage' }),
+    J('lid-j10-pin', 'lid', 'weekly', 'phone', 'Open the short arrangement from the second occurrence in a shared set', {
+      prep: c.sheetShown, moment: 'one-hand', hands: 'one', eyes: 'chart', noise: 'rehearsal', momentBudget: 1,
+      home: 'Shared set → pinned song title', start: `/setlijsten/${c.pinnedSet}`,
+      steps: [tap('#lItems li[data-i="1"] a.t')], goal: { sel:'#vSongs.active #pages .ak-ly', t:'Korte voorzet' } }),
     J('lid-setlist', 'lid', 'weekly', 'phone', "Open the gig's setlist", { gigDay: true, moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Setlijsten (and the event)',
       steps: [...nextSet], alts: [[straksSet]], goal: '#lItems li[data-i]' }),
     // U85: on a phone Agenda opens on Komend, each rehearsal and gig with its set; at 1440 Vandaag → Straks names the next one and its set.

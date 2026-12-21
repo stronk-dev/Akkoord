@@ -102,7 +102,7 @@ interface Doc extends Info { body: string; sheet: SheetDoc | null }
 interface LocalSong { lid: string; body: string; t: number; grips?: Grip[] }
 interface Draft { client?: string; sheet?: SheetDoc; body: string; base: number; t: number }
 // v: the version shown (its own song row, DESIGN §4b); undefined: the Bandversie, read and saved through the song's id.
-type Cur = { kind: 'band'; id: number; rev: number; v?: number } | { kind: 'local'; lid: string };
+type Cur = { kind: 'band'; id: number; rev: number; v?: number; resolved?: number } | { kind: 'local'; lid: string };
 /** The id that reads and saves what is on screen: the version's own, else the song's. */
 const docId = (c: { id: number; v?: number }) => c.v || c.id;
 
@@ -912,6 +912,17 @@ const renderNow = () => {
 };
 export const rerender = () => { cancelAnimationFrame(rq); clearTimeout(rt); rq = requestAnimationFrame(renderNow); rt = window.setTimeout(renderNow, 120); fillBadge(() => src().value, !!cur && view.edit && !viewing && !trying && !sheetGig()) };
 
+// A dated set resolves roles on its exact stored target. Unpinned rows use
+// version zero here even when the song currently has a named Bandversie.
+function sheetRoles(song: number) {
+  const q = new URLSearchParams(location.search);
+  const set = Number(q.get('set')), event = Number(q.get('event'));
+  const version = cur?.kind === 'band' && cur.id === song ? cur.v : undefined;
+  return set > 0 && event > 0 && location.pathname.endsWith('/liedjes/' + song)
+    ? { song, set, event, version }
+    : { song, version: version || shownVersion()?.id };
+}
+
 function drawHead() {
   const t = song.title || uiText('firstday.untitled');
   $('sTitle').textContent = t;
@@ -941,9 +952,9 @@ function drawHead() {
     st.querySelector('.ic')!.classList.add('st');
   }
   void drawKiezen(info ? { id: info.id, status: info.status, title: info.title } : null, links);
-  showMyParts(info ? {song:info.id,version:shownVersion()?.id} : undefined);
+  showMyParts(info ? sheetRoles(info.id) : undefined);
   void learnOf(info?.id);
-  talkSong(info?.id ?? null);
+  talkSong(info?.id ?? null, cur?.kind === 'band' ? cur.resolved : undefined);
   void recSong(info?.id ?? null, info ? {
     version: cur?.kind === 'band' ? cur.v : undefined,
     key: song.meta.key, semis: trying ? 0 : (gig?.transpose ?? mine.semis), links, song,
@@ -1501,14 +1512,18 @@ async function loadSelectedSong(seq: number, id: number, push: boolean, v?: numb
   if (!await flush() || seq !== opening || who !== owner()) return;
   const [r, my, vs] = await Promise.all([api<Doc>('GET', `/api/songs/${v || id}`), loadMine(id), loadVersions(id)]);
   if ((following && !following()) || seq !== opening || who !== owner() || (dirty && !checkpoint())) return;
-  if (!r.ok && v) return openBand(id, push);
-  if (!r.ok && isGone(r.status)) { if (push) history.pushState(null, '', `/liedjes/${id}`); showGone('song'); return }
+  // An explicit version is never an instruction to fall back to the band's
+  // default, even if the requested version was deleted or the merge undone.
+  if ((!r.ok && isGone(r.status)) || (r.ok && v && r.j.version_of !== id)) {
+    if (push) history.pushState(null, '', `/liedjes/${id}${v ? '?versie=' + v : ''}`);
+    showGone('song');
+    return;
+  }
   if (!r.ok) { status(uiText('uiLiedjes.liedjeLadenLukteNietControleer'), true); return }
   // A song that became a version of another (Samenvoegen als versies): its old link opens that version.
   if (r.j.version_of && !v) { history.replaceState(null, '', `/liedjes/${r.j.version_of}?versie=${id}`); return openBand(r.j.version_of, false, id) }
-  if (v && (r.j.version_of !== id || vs?.band === v)) v = undefined; // not a version of this song, or the Bandversie itself
   if (!v && vs && vs.song !== id) clearVersions();
-  cur = { kind: 'band', id, rev: r.j.rev, v };
+  cur = { kind: 'band', id, rev: r.j.rev, v, resolved: v || r.j.band_version };
   mine = my; clearTimeout(mineT);
   sheet = r.j.sheet ? { id: r.j.sheet.id, rev: r.j.sheet.rev, chords: r.j.sheet.chords } : { id: null, rev: 0, chords: [] };
   if (!v) { const i = band.findIndex(b => b.id === id); if (i >= 0) band[i] = r.j; else band.push(r.j) }
@@ -2268,6 +2283,8 @@ export async function poll() {
   const c = cur, rev = c.rev, sheetRev = sheet.rev;
   const r = await api<Doc>('GET', `/api/songs/${docId(c)}`);
   if (!r.ok || cur !== c || dirty || saving || viewing || trying || c.rev !== rev || sheet.rev !== sheetRev) return;
+  if (c.v && r.j.version_of !== c.id) return;
+  c.resolved = c.v || r.j.band_version;
   const sh = r.j.sheet;
   if (sh && (sh.id !== sheet.id || sh.rev !== sheet.rev)) { sheet = { id: sh.id, rev: sh.rev, chords: sh.chords }; rerender(); chordRedraw?.() }
   if (r.j.rev === c.rev && r.j.body === saved) return;
@@ -4276,7 +4293,7 @@ function bind() {
   onCtx($('gm'), matrixCtx);
   // The one Bronnen button: Luisteren first, Koppelen below; a song on this device keeps the link field.
   $('sRecBtn').onclick = () => bronnenPanel();
-  $('sRoles').onclick = () => { if (cur?.kind === 'band') void songRoles({song:cur.id,version:shownVersion()?.id}) };
+  $('sRoles').onclick = () => { if (cur?.kind === 'band') void songRoles(sheetRoles(cur.id)) };
   $('sLearnOf').onclick = () => { if (cur?.kind === 'band') assignHere(cur.id) };
   // After choosing a source, make room for the player. A foreground
   // inspector folds the dock as soon as the screen becomes narrow.
@@ -4690,7 +4707,15 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   }
   drawList();
   const v = +(new URLSearchParams(location.search).get('versie') ?? 0) || undefined;
-  if (id && app.me) { if (cur?.kind !== 'band' || cur.id !== id || (cur.v || undefined) !== v) await openBand(id, false, v, following); else showSong(true) }
+  if (id && app.me) {
+    const current = cur;
+    const same = current?.kind === 'band' && current.id === id && current.v === v;
+    // The band may have switched defaults or removed a pin while this
+    // sheet was hidden. Never replace a live editing or reviewing session.
+    const recheck = same && !following && !songBusy(v || id) && (v || current.rev !== band.find(s => s.id === id)?.rev);
+    if (!same || recheck) await openBand(id, false, v, following); else showSong(true);
+    if (!$('vSongs').classList.contains('active') || cur?.kind !== 'band' || cur.id !== id || cur.v !== v) return;
+  }
   else if (!cur && !following) await openFirst(q0.searchParams.get('opmaak') === 'scherm');
   // On desktop the existing sheet stays visible next to the library.
   // Keep the selection in sync with what a leader is actually reading.

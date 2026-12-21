@@ -1,6 +1,6 @@
 import { locale, t as uiText, uiAttribute } from './i18n.ts';
 import { t as msg } from './i18n.ts';
-import { afspraakPath } from './afspraakpure.ts';
+import { afspraakPath, setSongPath } from './afspraakpure.ts';
 import { reviewRehearsal } from './rehearsallog.ts';
 import { goneCopy, goneLine } from './goneinfo.ts';
 import { prepChecks } from './moments.ts';
@@ -15,7 +15,7 @@ import { eventPath } from './destinations.ts';
 // (a normal song save, so a revision). Afterwards: a summary, and the open
 // items move to the next rehearsal. Pure logic lives in agenda.ts.
 
-import { $, esc, api, app, toast, arm, store, mascot, owner, on, full, may } from './core.ts';
+import { $, esc, api, app, toast, arm, store, mascot, owner, on, full, may, band } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { ago, isoLocal } from './quorum.ts';
@@ -401,24 +401,26 @@ async function addNote(itemId: string, text: string) {
 /** "Als notitie in het liedje": open the song text, put "> note" under the
  *  chosen section, save on the base revision. A conflict goes through the
  *  songs view's normal conflict choice (the edit waits there as a draft). */
-export async function promote(n: Note, section: string): Promise<boolean> {
+export async function promote(n: Note, section: string, version?: number): Promise<boolean> {
   if (!n.song) return false;
-  const r = await api<{ body: string; rev: number }>('GET', `/api/songs/${n.song}`);
-  if (!r.ok) { toast(r.status ? uiText('uiAgenda.liedjeNietGevonden') : uiText('uiAgenda.geenVerbinding'), 5000, 'shake'); return false }
+  const id = version || n.song, url = `/api/songs/${id}`;
+  const draft = `akkoord.songs.draft.${band()}.${owner()}.${id}`;
+  const r = await api<{ body: string; rev: number; version_of?: number }>('GET', url);
+  if (!r.ok || (version ? r.j.version_of !== n.song : r.j.version_of)) { toast(r.status ? uiText('uiAgenda.liedjeNietGevonden') : uiText('uiAgenda.geenVerbinding'), 5000, 'shake'); return false }
   const body = insertNote(r.j.body, section, n.body);
   if (body === r.j.body) return false;
-  const s = await api<{ rev: number; body: string }>('PUT', `/api/songs/${n.song}`, { body, base: r.j.rev });
+  const s = await api<{ rev: number; body: string }>('PUT', url, { body, base: r.j.rev });
   if (s.ok) {
-    bodies.set(n.song, body);
+    if (!version) bodies.set(n.song, body);
     const p = await api<Note>('POST', `/api/comments/${n.id}/promoted`, { rev: s.j.rev });
     if (p.ok) Object.assign(n, p.j);
     toast(`${uiText('uiAgenda.in')}${songOf(n.song)?.title || n.song_title || uiText('uiLiedjes.hetLiedje')}${uiText('uiAgenda.gezetAlsNotitie')}`, 5000, 'nod');
     return true;
   }
   if (s.status === 409) {
-    store('akkoord.songs.draft.' + n.song, { body, base: r.j.rev, t: Date.now() });
+    store(draft, { body, base: r.j.rev, t: Date.now() });
     toast(uiText('uiAgenda.hetLiedjeIsNetDoor'), 7000, 'shake');
-    goTo(`/liedjes/${n.song}`);
+    goTo(setSongPath(n.song, version));
     return false;
   }
   toast(s.status ? uiText('uiAgenda.opslaanInHetLiedjeLukte') : uiText('uiAgenda.geenVerbindingNietInHet'), 6000, 'shake');
