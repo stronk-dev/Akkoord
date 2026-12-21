@@ -445,7 +445,7 @@ internal/server/parts.go        partijen
 internal/server/partstorage.go  partijen jobs
 internal/server/fakeparts.go    partijen
 internal/store/parts.go         partijen jobs
-web/src/app/recparts.ts         partijen jobs plans
+web/src/app/recparts.ts         partijen jobs plans procview
 web/src/app/partpolicy.ts       jobs
 internal/server/parts_policy.go jobs partijen
 internal/store/parts_policy.go  jobs partijen
@@ -533,7 +533,7 @@ internal/server/workjobs.go     workerjobs jobs recordings recnoff
 internal/server/workjobs_test.go NONE
 internal/server/procview.go     procview recordings photos bestanden
 internal/server/procview_test.go NONE
-web/src/app/work.ts             procview recordings photos
+web/src/app/work.ts             procview recordings photos partijen
 web/src/app/work.test.ts        NONE
 internal/store/jobplacement.go  workerjobs jobs machines bestanden machinelink procview backups
 internal/store/jobplacement_test.go NONE

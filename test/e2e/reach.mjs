@@ -643,6 +643,9 @@ async function fixture() {
   const whole = (name, dayPart, ev, state, chapters) => +sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, part, event_id, size, received, state, visibility, ext, mime, kind, duration, chapters_json)
     VALUES (${ws}, ${id('Jules')}, '${name}', ${dayPart}, ${ev || 'NULL'}, 1000, 1000, '${state}', 'private', 'mp3', 'audio/mpeg', 'session', 5400, '${chapters}') RETURNING id`) || 0;
   const wholeNew = whole('Repetitie van Jules', `(SELECT day FROM events WHERE id=${demo.last}), (SELECT part FROM events WHERE id=${demo.last})`, demo.last, 'draft', '[]');
+  // A past timing attempt remains visible on reopening this private recording.
+  sql(`INSERT INTO jobs(workspace_id,recording_id,kind,chapter,spec_json,state,created_at,updated_at)
+    VALUES (${ws},${wholeNew},'align','a','{}','done',1,1)`);
   const wholeOld = whole('Repetitie oktober', `'${day(-62)}', 'avond'`, 0, 'published', '[{"id":"a","title":"","song":' + demo.ids.zomerregen + ',"start":60,"end":300},{"id":"b","title":"Jam in E","start":400,"end":700}]');
   const jam = +sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, part, size, received, state, visibility, ext, mime, kind, duration, chapters_json, source_id, source_chapter, source_rev)
     VALUES (${ws}, ${id('Jules')}, 'Jam in E', '${day(-62)}', 'avond', 1000, 1000, 'published', 'band', 'mp3', 'audio/mpeg', 'session', 300, '[{"id":"b","title":"Jam in E","start":0,"end":300}]', ${wholeOld}, 'b', 1) RETURNING id`) || 0;
