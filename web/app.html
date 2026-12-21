@@ -1253,7 +1253,7 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageQ{font-size:14px}
 .stage-forward,#stageP,#stageKeyName{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #stagePosition{max-width:112px;min-width:0;text-align:center}
-#stagePosition:has(#stageP:empty):has(#stageDots[hidden]),#stageStrip:has(#stageNow:not([hidden])) #stagePlay{display:none}
+#stagePosition:has(#stageP:empty):has(#stageDots[hidden]){display:none}
 #stageTools{display:contents}
 #stageToolsHead,#stageTools h3,#stageStrip #stageMore,#stageTools .stageMobile,#stageTools #stageLights .grp{display:none}
 #stageTools section{border-left:1px solid var(--border);padding-left:4px}
@@ -2389,7 +2389,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
     <button id="stagePrev" aria-label="Vorige liedje"><span data-ic="left"></span>Vorige</button>
     <button id="stageSkip"><span><span id="stageQ"></span><span data-ic="right"></span></span><span class="stage-forward">Volgende<span id="stageNextTitle"></span></span></button>
     <div id="stagePosition"><span id="stageP"></span><div id="stageDots" hidden></div></div>
-    <button id="stagePlay" aria-label="Automatisch doorbladeren" data-tip="Het blad vanzelf laten doorlopen"><span data-ic="play"></span>Bladeren</button>
+    <button id="stagePlay" aria-label="Automatisch doorbladeren" data-tip="Het blad vanzelf laten doorlopen">Bladeren</button>
     <button id="stageNow" hidden data-tip="Terug naar het stuk dat de band speelt"><span data-ic="right"></span>Naar nu</button>
     <button id="stageMore" aria-controls="stageTools" aria-expanded="false" aria-label="Meer podiumknoppen"><span data-ic="dots"></span>Meer</button>
     <div id="stageTools" aria-label="Podium">
