@@ -846,7 +846,14 @@ internal/server/tracks.go                partijen tracksplay
 internal/server/moments.go               catchup moments
 internal/server/catchup_test.go          catchup moments
 internal/store/moments.go                catchup moments
-internal/store/catchup.go                catchup moments
+internal/store/catchup.go                catchup moments vandaag recordings nightpage reach
+internal/store/conversations.go          catchup
+internal/store/notices.go                catchup
+internal/store/accounts.go               catchup
+internal/server/start.go                 catchup
+internal/server/startwidgets.go          catchup
+internal/server/takes.go                 catchup
+internal/server/sessions.go              catchup
 internal/store/prep.go                   catchup moments
 web/src/app/moments.ts                   catchup moments
 web/src/app/today.ts                     catchup moments

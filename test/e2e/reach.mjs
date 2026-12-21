@@ -489,7 +489,12 @@ async function fixture() {
   };
   // Nothing heard yet of what the band shared (again before each measurement, as opening a recording marks it heard).
   const jules = acct('Jules');
-  const unheard = async () => { sql(`DELETE FROM recording_seen WHERE member_id IN (SELECT id FROM members WHERE account_id=${jules})`) };
+  // These players joined after the demo's first rehearsal. Share fresh audio
+  // with them now, using the same clock as an actual publication.
+  const sharedNow = id => sql(`DELETE FROM recording_seen WHERE member_id IN (SELECT id FROM members WHERE account_id=${jules});
+    UPDATE recordings SET shared_at=max(unixepoch(),coalesce(shared_at,0)+1) WHERE id=${id} AND workspace_id=${ws} AND visibility='band'`);
+  const unheard = async () => { sharedNow(demo.recording) };
+  const newTake = async () => { sharedNow(take) };
   // Noor runs the server; a regional plein owned by the band, Finn moderates it.
   admin('grant', '-account', acct('Noor'));
   // Olaf runs the server too but plays in no band on it (J61): he stops following the demo band, then the CLI makes him admin.
@@ -726,7 +731,8 @@ async function fixture() {
   // Straks leads Vandaag. The journeys marked gigDay run on that day, after all others.
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
-  return { demo, slug, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh };
+  const songTopic = await must(S, 'POST', `/api/b/${slug}/convs`, {kind:'topic', song:demo.ids.zomerregen, title:'Na de brug', text:'Wie geeft het teken voor het slot?'});
+  return { demo, slug, songTopic:songTopic.id, newTake, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh };
 }
 
 // ---------------------------------------------------------------------------

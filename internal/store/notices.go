@@ -21,7 +21,7 @@ import (
 // Notice is one entry of the notice list.
 type Notice struct {
 	ID         int64    `json:"id"`
-	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | takes | judge | comment | approval | event | plan | invaller | release | opheffen | plein | leerlijst | aanvraag
+	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | judge | comment | approval | event | plan | invaller | release | opheffen | plein | leerlijst | aanvraag
 	At         int64    `json:"at"`
 	Read       bool     `json:"read"`
 	By         string   `json:"by,omitempty"`
@@ -34,13 +34,12 @@ type Notice struct {
 	Excerpt    string   `json:"excerpt,omitempty"`
 	Connection int64    `json:"connection,omitempty"`
 	State      string   `json:"state,omitempty"`      // a connection's state
-	Batch      int64    `json:"batch,omitempty"`      // takes: the publish batch
 	Expense    int64    `json:"expense,omitempty"`    // personal balance, only for participants
-	Count      int      `json:"count,omitempty"`      // takes: how many takes the viewer sees in it
-	Recording  int64    `json:"recording,omitempty"`  // comment: the take; takes: its first take
-	RecName    string   `json:"rec_name,omitempty"`   // comment: the take's name; takes: what the batch was (setlist, event or day)
+	Count      int      `json:"count,omitempty"`      // judge: takes still awaiting my rating
+	Recording  int64    `json:"recording,omitempty"`  // comment: the take
+	RecName    string   `json:"rec_name,omitempty"`   // comment: the take's name
 	Night      string   `json:"night,omitempty"`      // judge: the session key
-	Day        string   `json:"day,omitempty"`        // takes: the day played
+	Day        string   `json:"day,omitempty"`        // judge: the day played
 	At2        *float64 `json:"t,omitempty"`          // comment: its time in the take
 	Request    int64    `json:"request,omitempty"`    // approval: the tier request; scene-inval: the invaller request
 	Instrument string   `json:"instrument,omitempty"` // scene-inval: the instrument asked for
@@ -75,7 +74,7 @@ func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int
 		return
 	}
 	cols, ph, args := []string{"member_id", "kind", "by_member", "created_at"}, []string{"?", "?", "?", "?"}, []any{member, kind, nullable(by), nowMS()}
-	for _, k := range []string{"conversation_id", "message_id", "connection_id", "space_id", "batch_id", "recording_id"} {
+	for _, k := range []string{"conversation_id", "message_id", "connection_id", "space_id", "recording_id"} {
 		if v := refs[k]; v != 0 {
 			cols, ph, args = append(cols, k), append(ph, "?"), append(args, v)
 		}
@@ -297,13 +296,15 @@ func (s *Store) Notices(ctx context.Context, m Member) ([]Notice, error) {
 }
 
 func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]Notice, error) {
-	filter := ""
+	// Retired batch announcements must not displace a personal notice
+	// from the newest sixty, including on an upgraded database.
+	filter := " AND n.kind <> 'takes'"
 	if unreadActions {
 		filter = " AND n.kind IN ('crew','reminder','plan') AND n.read_at IS NULL"
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(bm.display_name, ''), coalesce(bw.name, ''),
 		coalesce(n.conversation_id, 0), coalesce(n.space_id, 0), coalesce(sp.name, ''), coalesce(n.message_id, 0), coalesce(msg.body, ''), coalesce(msg.deleted, 0) OR msg.hidden_at IS NOT NULL,
-		coalesce(n.connection_id, 0), coalesce(bc.state, ''), coalesce(fw.name, ''), coalesce(n.batch_id, 0), coalesce(n.recording_id, 0), msg.at, coalesce(n.tier_request_id, 0),
+		coalesce(n.connection_id, 0), coalesce(bc.state, ''), coalesce(fw.name, ''), coalesce(n.recording_id, 0), msg.at, coalesce(n.tier_request_id, 0),
 		coalesce(n.event_id, 0), n.day, n.what
 		FROM notices n LEFT JOIN members bm ON bm.id = n.by_member LEFT JOIN workspaces bw ON bw.id = bm.workspace_id
 		LEFT JOIN spaces sp ON sp.id = n.space_id LEFT JOIN messages msg ON msg.id = n.message_id
@@ -319,7 +320,7 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 		var from string
 		var atMS sql.NullFloat64
 		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.By, &n.Band, &n.Conv, &n.Space, &n.SpaceName, &n.Message, &n.Excerpt, &del,
-			&n.Connection, &n.State, &from, &n.Batch, &n.Recording, &atMS, &n.Request, &n.Event, &n.Day, &n.What); err != nil {
+			&n.Connection, &n.State, &from, &n.Recording, &atMS, &n.Request, &n.Event, &n.Day, &n.What); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -352,7 +353,7 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 	var judgeNights map[string]int
 	out := []Notice{}
 	for _, n := range all {
-		if !Full(tier) && (n.Space != 0 || n.Kind == "roles" || n.Kind == "connect" || n.Kind == "share" || n.Kind == "space" || n.Kind == "event" || n.Kind == "takes" && tier != TierAanhang) {
+		if !Full(tier) && (n.Space != 0 || n.Kind == "roles" || n.Kind == "connect" || n.Kind == "share" || n.Kind == "space" || n.Kind == "event") {
 			continue // spaces and band connections are lid + invaller business
 		}
 		if n.Kind == "crew" && !s.currentCrewNotice(ctx, m, n) {
@@ -431,17 +432,6 @@ func (s *Store) notices(ctx context.Context, m Member, unreadActions bool) ([]No
 				continue
 			}
 		}
-		if n.Kind == "takes" {
-			b, err := s.BatchOf(ctx, m.Workspace.ID, m.ID, n.Batch)
-			if err != nil {
-				continue // no take of it left that m may see
-			}
-			n.Count, n.Recording = len(b.Takes), b.Takes[0]
-			if r, err := s.Recording(ctx, m.Workspace.ID, b.Takes[0]); err == nil {
-				n.Day = r.Day
-				n.RecName = r.SetName
-			}
-		}
 		if n.Kind == "comment" {
 			r, err := s.Recording(ctx, m.Workspace.ID, n.Recording)
 			if err != nil {
@@ -483,31 +473,6 @@ func (s *Store) SeenConvNotices(ctx context.Context, m Member, conv int64) error
 	}
 	_, err := s.DB.ExecContext(ctx, `UPDATE notices SET read_at = ? WHERE member_id = ? AND conversation_id = ? AND read_at IS NULL`, nowMS(), m.ID, conv)
 	return err
-}
-
-// NotifyBatch tells every member of band ws but the uploader that a batch of
-// takes was published (one notice per batch). Returns who got one.
-func (s *Store) NotifyBatch(ctx context.Context, ws, uploader, batch int64) []int64 {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM members WHERE workspace_id = ? AND removed_at IS NULL AND id != ? AND tier IN ('lid', 'invaller')`, ws, uploader)
-	if err != nil {
-		return nil
-	}
-	var ids []int64
-	for rows.Next() {
-		var v int64
-		rows.Scan(&v)
-		ids = append(ids, v)
-	}
-	rows.Close()
-	for _, id := range ids {
-		s.addNotice(ctx, id, "takes", uploader, map[string]int64{"batch_id": batch})
-	}
-	return ids
-}
-
-// SeenBatchNotices marks m's notices about a batch read (opening it reads them).
-func (s *Store) SeenBatchNotices(ctx context.Context, m Member, batch int64) {
-	s.DB.ExecContext(ctx, `UPDATE notices SET read_at = ? WHERE member_id = ? AND batch_id = ? AND read_at IS NULL`, nowMS(), m.ID, batch)
 }
 
 // NotifyEventChange tells the band's lids and invallers (not m) that a

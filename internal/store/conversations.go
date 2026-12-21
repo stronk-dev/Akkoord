@@ -944,6 +944,16 @@ func (s *Store) CreateConv(ctx context.Context, m Member, c Conv, first string, 
 		return Conv{}, err
 	}
 	id, _ := res.LastInsertId()
+	// A new song topic enters the band's existing catch-up clock exactly
+	// once. Replies, reads and topic edits must never make it new again.
+	if c.Kind == KindTopic && c.Song != 0 && c.Recording == 0 && (scope == ScopeBand || scope == ScopeInternal) {
+		if _, err := tx.ExecContext(ctx, "UPDATE workspaces SET catchup_seq=catchup_seq+1 WHERE id=?", ws); err != nil {
+			return Conv{}, err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE conversations SET catchup_seq=(SELECT catchup_seq FROM workspaces WHERE id=?) WHERE id=?", ws, id); err != nil {
+			return Conv{}, err
+		}
+	}
 	if scope == ScopePrivate {
 		for _, p := range append([]int64{m.ID}, people...) {
 			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO conversation_members(conversation_id, member_id) VALUES (?, ?)`, id, p); err != nil {

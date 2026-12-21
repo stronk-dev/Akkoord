@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- `GET /api/catchup` includes one listening destination per shared recording and song topics for assigned players. Batch publication notices no longer occupy bell slots or band badges. Existing catch-up receipts and explicit acknowledgements remain per membership.
+
 - Shared rhythm directions in bar grids use the song's subdivision and section timing. The chart and scat classifiers share `testdata/rhythm.json` to keep sung words private.
 - Opmaak separates device display settings, versioned song layout and personal paper defaults. The diagram stepper starts at 50%. Existing songs with `akkoorden uit` still render as stored.
 

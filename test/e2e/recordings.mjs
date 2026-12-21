@@ -225,14 +225,13 @@ try {
   // ----- sessies, references and the rest of TAKES.md (Q1-Q11) -----
   const batch = take.batch;
   check(batch > 0, 'the take belongs to a sessie (publish batch)', take.batch);
-  // J1: one notice for the batch; the digest card in Algemeen (on by default in the dialog).
-  const tn = await B.until(`const n=(await (await fetch('/api/notices')).json()).filter(n=>n.kind==='takes');return n.length===1&&n[0]`);
-  check(tn && tn.batch === batch && tn.count === 1 && tn.by === 'Anna', 'one "takes" notice for the band', tn);
-  await B.click('#noticeBtn');
-  check(await B.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>/publiceerde 1 take/.test(l.textContent))`), 'the bell: "Anna publiceerde 1 take"');
-  await B.ev(`[...document.querySelectorAll('#inspB .ntl [data-n]')].find(b=>/publiceerde/.test(b.textContent)).click()`);
-  // K27 step 2: the notice opens the evening's page on Erna, the take marked on the strip (one tap plays it).
-  check(await B.until(`const q=new URLSearchParams(location.search);return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/afspraak/${ev.id}'&&q.get('take')==='${take.id}'&&!!document.querySelector('#vAfspraak .af-strook .sk-b.sk-on[data-strook-play="take:${take.id}"]')`, 12000), 'the notice opens the evening\'s page, the take marked on the strip');
+  // Publication belongs to Gemist even after listening. A digest card is optional.
+  await B.go('/vandaag');
+  const news = `#jdCatchup a[data-news=recording][href$="take=${take.id}"]`;
+  check(await B.until(`return document.querySelectorAll('${news}').length===1&&!document.querySelector('#tTakes')`),'the new take appears once in Gemist without a second listening tile');
+  check(await B.ev(`return !(await (await fetch('/api/notices')).json()).some(n=>n.kind==='takes')`),'no publication in personal notices');
+  await B.click(news);
+  check(await B.until(`const q=new URLSearchParams(location.search);return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/afspraak/${ev.id}'&&q.get('take')==='${take.id}'&&!!document.querySelector('#vAfspraak .af-strook .sk-b.sk-on[data-strook-play="take:${take.id}"]')`, 12000), 'Gemist opens the evening\'s page, the take marked on the strip');
   await B.go(`/opnames/sessie/n${DAY}_avond_${ev.id}?groep=${batch}`);
   check(await B.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/opnames/sessie/n${DAY}_avond_${ev.id}'&&new URLSearchParams(location.search).get('groep')==='${batch}'&&document.querySelector('#rnTakes .rl-bg.hi[data-batch="${batch}"] .rl-t[data-id="${take.id}"]')`), 'the night page (its group link): the publisher\'s group (with its take) highlighted');
   check(!(await B.ev(`return document.getElementById('rMain').textContent.includes('Eerste nummer')`)), 'the sessie shows nothing of the source (its other song)');

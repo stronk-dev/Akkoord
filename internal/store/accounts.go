@@ -35,7 +35,7 @@ func (s *Store) Bands(ctx context.Context, acct int64) ([]MyBand, error) {
 
 func (s localCells) bands(ctx context.Context, acct int64) ([]MyBand, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT w.id, w.name, coalesce(w.slug, ''), coalesce(l.updated_at, 0), m.id, m.instrument,
-		(SELECT count(*) FROM notices n WHERE n.member_id = m.id AND n.read_at IS NULL AND n.kind NOT IN ('crew','reminder','plan')), m.tier,
+		(SELECT count(*) FROM notices n WHERE n.member_id = m.id AND n.read_at IS NULL AND n.kind NOT IN ('crew','reminder','plan','takes')), m.tier,
         EXISTS(SELECT 1 FROM notices n WHERE n.member_id=m.id AND n.read_at IS NULL AND n.kind IN ('crew','reminder','plan'))
 		FROM members m JOIN workspaces w ON w.id = m.workspace_id LEFT JOIN workspace_logos l ON l.workspace_id = w.id
 		WHERE m.account_id = ? AND m.removed_at IS NULL ORDER BY m.id`, acct)
