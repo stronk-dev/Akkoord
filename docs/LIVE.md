@@ -131,6 +131,12 @@ The desktop uses a separate column. Reading older messages pauses automatic
 scrolling until the viewer returns to the bottom. A hidden player stops
 polling. Trial broadcasts have no conversation.
 
+Right-clicking a message, holding it on a touchscreen or pressing Shift+F10
+on its options button opens the same actions as that button. This also applies
+at listening parties. The host menu stays in the broadcast dialog and Escape
+returns focus to the message. Text selection, typing and native video controls
+retain their browser menus. Withdrawing a message dismisses its actions.
+
 `GET /api/live/streams/{id}/chat` returns a bounded window of the latest
 80 visible messages, newest first. Each request verifies the current
 broadcast and audience, including blocks, membership, event visibility
