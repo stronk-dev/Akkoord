@@ -1008,6 +1008,7 @@ web/src/app/offline.ts            songroles
 web/src/app/workqueue.ts          practice
 web/src/app/workparts.ts          practice
 web/src/music/workedits.ts        practice
+web/src/music/workplay.ts          practice leren play tracksplay partijen reach
 web/src/music/workplan.ts         practice songs reach
 internal/store/work_sync.go       practice
 internal/store/transitions.go     lineup practice

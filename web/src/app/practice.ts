@@ -8,7 +8,7 @@ import { t as msg, tn, locale } from './i18n.ts';
 // drill only remembers its tempo. Bronnen, wissels and reeksen are pure
 // (music/bron.ts); this file only fetches, draws and times.
 
-import { $, esc, api, app, owner, full, band, load, store, look, toast, on, mascot, nav, type CtxItem } from './core.ts';
+import { $, esc, api, app, owner, full, band, load, store, look, toast, on, mascot, nav, laneChoices, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { openSpotifyPlaylist } from './spotify.ts';
 import { openTuner } from './tuner.ts';
@@ -28,6 +28,7 @@ import { claimPlayback } from './playback.ts';
 import { filterHtml, practiceParts, partSelect } from './workparts.ts';
 import { snapshot as partSnapshot, sectionWork, type PracticePart, plan, partOf, matches, resolveEntry, visibleWork, reorderWork, type Session, type PracticeParts, type SetItem, type SetSource } from '../music/workplan.ts';
 import { daysBetween, dayKey, splitWork, readiness, type WorkItem, type Drill, type PGig, type Ready } from '../music/practice.ts';
+import { lessonHref, practicePart } from '../music/workplay.ts';
 import { changeHint, levelKey } from './practicecopy.ts';
 import { byPointer } from './touch.ts';
 import { installStaffCss } from './staff.ts';
@@ -115,7 +116,18 @@ async function setDone(id: number, done: boolean) {
 }
 
 const songTitle = (id: number) => songs.find(s => s.id === id)?.title ?? msg('songs.add');
-const songHref = (id: number, section: string) => `/liedjes/${id}?oefen=${encodeURIComponent(section)}`;
+function songHref(id: number, section: string, w?: WorkItem, gig?: Gig) {
+  // A deliberate worklist part survives later line-up edits. For an
+  // unscoped song use the same assignment and profile as the chart.
+  const roles = (parts.get(id) ?? []).map(p => ({ ...p, state:p.state ?? '', players:p.players ?? [] }));
+  const current = laneChoices(roles);
+  const target = w?.part ? practicePart(w.instrument, w.part_label) :
+    practicePart(...current.mine);
+  const event = gig ?? (w?.learn ? learnGig() : undefined) ??
+    data.gigs?.find(g => g.songs.includes(id)) ?? data.gig;
+  const item = setlists.find(s => s.id === event?.setlist)?.items.find(i => i.song === id);
+  return lessonHref(id, section, target, item);
+}
 const openItem = (song: number, section: string) => data.work.find(w => !w.done && !w.change && !w.shapes && !w.sheet && w.song === song && w.section === section && (w.part||'')===$<HTMLSelectElement>('prBarPart').value);
 
 // A session only remembers the order and next stop. Resolve against current
@@ -129,7 +141,7 @@ const includeGig=(id:number)=>matches(parts.get(id)??[],filter,app.me?.id??0);
 const linked=(w:WorkItem)=>!!(w.song||w.sheet);
 const workTitle=(w:WorkItem)=>w.song?songTitle(w.song):w.sheet?w.collection||msg('learn.collection'):msg('learn.gone');
 const targetText=(w:WorkItem)=>[w.part_label,w.change?.replace('>',' → ')].filter(Boolean).join(' · ');
-const workHref=(w:WorkItem)=>!w.song||w.change?`/oefenen?item=${w.id}`:songHref(w.song,w.section)+'&partij='+encodeURIComponent(w.part||'');
+const workHref=(w:WorkItem)=>!w.song||w.change?`/oefenen?item=${w.id}`:songHref(w.song,w.section,w);
 function readSession():Session|null {
   try {
     const s=JSON.parse(sessionStorage.getItem(sessionKey())||'null');
@@ -414,7 +426,7 @@ function readyHtml(open: WorkItem[]): string {
     const sub = [g.place, g.setlist_name ? msg('learn.set',{name:g.setlist_name}) : '', whenGig(d)].filter(Boolean).join(' · ');
     const list = !forDay && rows.length ? `<ul class="prReadyL" id="${id}"${opened ? '' : ' hidden'}>${rows.map(r => `<li data-state="${r.state}">
         <span class="prst" aria-hidden="true">${icon(r.state === 'klaar' ? 'check' : r.state === 'open' ? 'maybe' : 'list')}</span>
-        <a href="/liedjes/${r.song}">${esc(songTitle(r.song))}</a><span class="small">${msg(READY[r.state])}</span>
+        <a href="${esc(songHref(r.song,'',undefined,g))}" data-tip="${esc(msg('lesson.open'))}">${esc(songTitle(r.song))}</a><span class="small">${msg(READY[r.state])}</span>
         ${r.state === 'open' || r.state === 'leren' ? `<button class="sm" data-tickready="${r.song}" data-state="${r.state}" aria-label="${msg('context.done')}: ${esc(songTitle(r.song))}">${icon('check')} ${msg('context.done')}</button>` : ''}</li>`).join('')}
         <li class="prTrainRow">${trainSet(g.setlist)}</li></ul>` : '';
     const ringEl = `<span class="prRingN">${ring(done, rows.length, n ? 40 : 60)}<b>${done}/${rows.length}</b></span>`;
@@ -457,11 +469,11 @@ function itemHtml(w: WorkItem, i: number, n: number): string {
       <button class="sm" data-move="1"${i === n - 1 ? ' disabled' : ''}>${icon('down')} ${msg('setlist.down')}</button>
       <button class="sm" data-del="${w.id}">${msg('setlist.remove')}</button>`;
   return `<li data-id="${w.id}"${w.learn ? ' data-learn' : ''}><button class="sm prtick" data-done="${w.id}" aria-label="${msg('context.done')}: ${esc(title)}${w.section ? ' ' + esc(w.section) : ''}" data-tip="${esc(msg('learn.tick'))}">${icon('check')}</button>
-    <a ${linked(w)?`href="${workHref(w)}"`:""} class="prq-a"><span class="t"><b>${esc(title)}</b>${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${cue ? ` <span class="prcue">${icon('flag')} ${esc(cue)}</span>` : ''}
+    <a ${linked(w)?`href="${esc(workHref(w))}"`:""} class="prq-a"${w.song && !w.change ? ` data-lesson data-tip="${esc(msg('lesson.open'))}"` : ''}><span class="t">${w.song && !w.change ? icon('play') : ''}<b>${esc(title)}</b>${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${cue ? ` <span class="prcue">${icon('flag')} ${esc(cue)}</span>` : ''}
       ${targetText(w)?`<span class="prsec">${esc(targetText(w))}</span>`:''}
       <span class="small prnote">${esc(w.note)}</span></span></a>
     <span class="prbtns">${li?.reference ? `<a class="btn sm" href="/opnames/${li.reference}" aria-label="${msg('learn.reference')}: ${esc(title)}" data-tip="${esc(msg('learn.referenceHint'))}">${icon('listen')} ${msg('learn.reference')}</a>` : ''}<button class="sm" data-note="${w.id}" aria-label="${esc(msg('setlist.note'))}" data-tip="${esc(msg('context.editNote'))}">${icon('pencil')}</button>
-      ${w.song&&!w.change?`<button class="sm" data-wissel="${w.song}" data-sec="${esc(w.section)}" aria-label="${msg('rail.oefenen')}: ${esc(title)}" data-tip="${esc(msg(w.section ? 'learn.partDrill' : 'learn.songDrill'))}">${icon('repeat')}</button>`:''}
+      ${w.song&&!w.change?`<button class="sm" data-wissel="${w.song}" data-sec="${esc(w.section)}" aria-label="${msg('songs.train')}: ${esc(title)}" data-tip="${esc(msg(w.section ? 'learn.partDrill' : 'learn.songDrill'))}">${icon('repeat')}</button>`:''}
       <button class="sm" data-more aria-controls="prExtra${w.id}" aria-expanded="false" aria-label="${esc(msg('learn.more',{title}))}">${icon('dots')}</button></span>
     <div class="prExtra" id="prExtra${w.id}" hidden>
       ${extra}</div></li>`;
@@ -522,7 +534,7 @@ function drawList() {
     ${own.length ? `<ol class="prq" id="prWork">${own.map((w, i) => itemHtml(w, i, own.length)).join('')}</ol>`
     : filter?`<p class="small">${msg('learn.noWorkPart')}</p>`: group ? `<p class="small">${msg('learn.noPersonal')}</p>` : `<div class="empty"><akkoord-mascot></akkoord-mascot><p>${msg('learn.empty')}</p><p class="small">${msg('learn.emptyHint',{icon:icon('list'),action:byPointer(msg('learn.click'),msg('learn.tap'))})}</p></div>`}
     ${done.length ? `<details id="prDone"><summary>${msg('setlist.done')} (${done.length})</summary><button class="sm" data-om-log="" hidden>${msg('learn.allDays')}</button><ul class="prlog">${done.map(w => `<li data-id="${w.id}" data-day="${dayKey(w.done!)}"><span class="small">${esc(day(w.done!))}</span>
-      <a ${linked(w)?`href="${workHref(w)}"`:""}>${esc(workTitle(w))}</a>${targetText(w)?` <span class="prsec">${esc(targetText(w))}</span>`:""}${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${w.note ? ` <span class="small">${esc(w.note)}</span>` : ''}
+      <a ${linked(w)?`href="${esc(workHref(w))}"`:""}>${esc(workTitle(w))}</a>${targetText(w)?` <span class="prsec">${esc(targetText(w))}</span>`:""}${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${w.note ? ` <span class="small">${esc(w.note)}</span>` : ''}
       ${w.learn ? ` <span class="small">${msg('learn.band').toLocaleLowerCase(locale())}</span>` : ''}<span class="sp"></span><button class="sm" data-reopen="${w.id}">${icon('undo')} ${msg('learn.reopen')}</button>${w.learn ? '' : `<button class="sm" data-del="${w.id}" aria-label="${esc(msg('setlist.delete'))}">${icon('x')}</button>`}</li>`).join('')}</ul></details>` : ''}
     <p class="small">${group ? msg('learn.private') : msg('learn.privateOwn')}</p>`;
   drawMeter();
