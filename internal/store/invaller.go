@@ -573,7 +573,7 @@ func (s *Store) PostInval(ctx context.Context, m Member, request int64) (int64, 
 		if when.Unix() <= now {
 			return ErrInvalEvent
 		}
-		in := PostIn{Kind: "gezocht", AsBand: true, Commitments: []string{"invaller"}, Instruments: []string{inst}, Region: region,
+		in := PostIn{Kind: "gezocht", AsBand: true, Commitments: []string{"invaller"}, Instruments: []string{inst}, Region: region, Genres: []string{},
 			Text: "Invaller gezocht voor " + when.Format("02-01-2006") + " (" + part + ")."}
 		id, err = insertPost(ctx, tx, m, in, now, min(when.Unix(), now+PostDays*86400))
 		if err != nil {

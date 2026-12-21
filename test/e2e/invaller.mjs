@@ -20,7 +20,13 @@ const acct = name => /^(\d+)\s/m.exec(cli('list', '-q', name).split('\n').slice(
 const SHOTS = process.env.SHOTS || process.env.E2E_SHOTS; // the remote runner sets E2E_SHOTS
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const DAY = iso(new Date(Date.now() + 10 * 864e5)), JAM = iso(new Date(Date.now() + 12 * 864e5));
+// The Pot only offers events in the selected year. Keep the two gigs and
+// the later jam together even on a run near New Year's Eve.
+const first = new Date();
+first.setDate(first.getDate() + 10);
+if (first.getMonth() === 11 && first.getDate() >= 30) first.setDate(32);
+const date = offset => iso(new Date(first.getFullYear(), first.getMonth(), first.getDate() + offset));
+const DAY = date(0), DAY2 = date(1), JAM = date(2);
 const toast = (p, re) => p.until(`const t=document.getElementById('toast');return t&&${re}.test(t.textContent)&&t.textContent`);
 const visible = p => p.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Document.prototype,'hidden',{get:()=>false});Object.defineProperty(Document.prototype,'visibilityState',{get:()=>'visible'})` });
 async function shots(p, name, el) {
@@ -173,7 +179,6 @@ try {
   // ---------- Vragen om in te vallen, straight from Kees's card (U65) ----------
   // Journey: Lars, Scene (1) → Muzikanten (2) → Vragen om in te vallen on Kees's card (3) → Vragen (4):
   // the soonest gig, his instrument and region are filled in already; another date is one tap more.
-  const DAY2 = iso(new Date(Date.now() + 11 * 864e5));
   const ev2 = (await call(L, 'POST', '/api/planner/events', { day: DAY2, part: 'avond', kind: 'optreden', start: '21:00', place: 'Het Hok', state: 'bevestigd' })).j;
   check((await call(K, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Kees', instruments: ['bas'], region: 'utrecht', genres: ['funk'], levels: { bas: { step: 'podium', line: 'strak in de pocket' } } })).status === 200, 'Kees: card on, with a level for bas');
   const kc = (await call(K, 'GET', '/api/me/muzikantkaart')).j.card.id;
