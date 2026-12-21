@@ -141,6 +141,9 @@ try {
   await sleep(400);
   await A.click('#pInk');
   check(!(await A.ev(`return document.getElementById('inkBar').hidden`)), 'ink: pencil mode shows the toolbar');
+  check(await A.ev(`const bar=document.getElementById('inkBar');
+    return bar.querySelector('[data-target=me]').getAttribute('aria-label').includes('kan je laag zien') &&
+      bar.querySelector('.layers').textContent.includes('alleen op dit apparaat')`), 'ink: personal editing rights and local visibility are distinguished');
   // Themed: in dark mode the bar is dark and every control's text/icon contrasts with what is behind it.
   const inkTheme = await A.ev(`const de=document.documentElement,t0=de.dataset.theme;de.dataset.theme='dark';
     const rgb=c=>(c.match(/[\\d.]+/g)||[]).slice(0,3).map(Number),lum=c=>{const [r,g,b]=rgb(c).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*r+.7152*g+.0722*b};
