@@ -139,7 +139,7 @@ try {
   await A.click('#relShare .dlga button');
   await shot(A,'audience','#rMain .rladder');
   await A.size(390,844);
-  check(await A.ev(`const steps=[...document.querySelectorAll('#rMain .lad-step')];
+  check(await A.until(`const steps=[...document.querySelectorAll('#rMain .lad-step')];
     return steps.length===5 && steps.every(b=>{
       const style=getComputedStyle(b), r=b.getBoundingClientRect();
       const label=[...b.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());
@@ -147,7 +147,8 @@ try {
       const word=document.createRange();word.selectNodeContents(label);
       return word.getClientRects().length===1 && style.color!==style.backgroundColor &&
         r.height>=44 && r.width>=44 && r.left>=0 && r.right<=innerWidth+1 && b.scrollWidth<=b.clientWidth+1;
-    })`), 'all five audience labels stay readable and unbroken after release on a phone');
+    })`), 'all five audience labels stay readable and unbroken after release on a phone',
+    await A.ev(`return [...document.querySelectorAll('#rMain .lad-step')].map(b=>[b.textContent,b.getBoundingClientRect(),getComputedStyle(b).color,getComputedStyle(b).backgroundColor])`));
   await A.size(1280,900);
   // ----- a bandmate: the band page and the release page -----
   await B.go('/scene/bands/1');
