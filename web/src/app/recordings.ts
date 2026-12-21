@@ -3175,7 +3175,7 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
   }
 }
 
-const CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
+const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
 .gl-wrap{margin:4px 0 14px;padding:10px 10px 8px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
 .gl-h{margin:0 0 2px;color:var(--mut)}.gl-h b{color:var(--ink)}
 .gl-big{overflow-x:auto;max-width:100%;contain:inline-size}.gl-big svg{display:block;max-width:100%;height:auto;overflow:visible}
@@ -3532,7 +3532,7 @@ export function initRecordings() {
   v.innerHTML = `<section class="rlib" id="rLib" aria-label="Bibliotheek van opnames"></section>
     <button id="rLibShow" class="sm" aria-label="Bibliotheek tonen" aria-expanded="false" aria-controls="rLib" data-tip="Bibliotheek uitklappen">${icon('right')}<span class="rail-l" aria-hidden="true">Opnames</span></button>
     <section class="recm" aria-label="Opname"><button id="rClose" class="sm" aria-label="Sluiten" data-tip="Sluiten (Esc): terug naar alle opnames">${icon('x')}</button><button id="rBack" class="sm" aria-label="Terug naar de bibliotheek" data-tip="Terug naar alle opnames (Esc)">${icon('back')} Opnames</button><div id="rMain"></div></section>`;
-  document.head.append(Object.assign(document.createElement('style'), { id: 'recCss', textContent: CSS + LIB_CSS + JUDGE_CSS + COMMENT_CSS + EXPORT_CSS + RECORD_CSS }));
+  document.head.append(Object.assign(document.createElement('style'), { id: 'recCss', textContent: RECORDINGS_CSS + LIB_CSS + JUDGE_CSS + COMMENT_CSS + EXPORT_CSS + RECORD_CSS }));
   initJudge(async id => {
     const r = await api<Rec>('GET', `/api/recordings/${id}`, undefined, true);
     return r.ok && r.j.visibility === 'band' ? toP(r.j) : null;

@@ -212,6 +212,7 @@ try {
   // Reserve the withdrawn take again, without showing it to the previous audience.
   await A.click('#rMain [data-step=release]');
   await A.click('#ladAsk [data-lad=ok]');
+  check(await A.until(`return document.querySelector('#relDlg[open] [name=schedule]')`), 'a new release offers scheduling after loading suggestions');
   await A.click('#relDlg [name=schedule]');
   check(await A.ev(`const e=document.querySelector('#relPlan input');if (!e?.offsetWidth) return false;
     const d=new Date(Date.now()+86400000); e.value=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);return true`), 'a local release time');
