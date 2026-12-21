@@ -530,7 +530,6 @@
   "device.linkBad": "Dieser Verbindungscode ist ungültig.",
   "device.linkSignedOut": "Öffne diesen Link auf einem Gerät, auf dem du schon angemeldet bist, oder tipp dort den Code <b>{code}</b> unter Ich → Konto → Gerät verbinden ein.",
   "device.linkAsk": "Das Gerät mit dem Code <b>{code}</b> als <b>{name}</b> anmelden? Mach das nur, wenn es gerade vor dir liegt.",
-
   "invite.existing": "Hast du schon ein Akkoord-Konto?",
   "invite.login": "Anmelden",
   "invite.return": "Nach der Anmeldung kommst du zu dieser Einladung zurück und kannst mit deinem bisherigen Konto beitreten.",
@@ -2758,5 +2757,11 @@
   "firstmovie.deleteShared": "{name} wird endgültig gelöscht, auch für die Band.",
   "firstmovie.deletePrivate": "{name} wird endgültig gelöscht.",
   "firstmovie.deleted": "Video gelöscht.",
-  "firstmovie.deleteError": "Löschen fehlgeschlagen."
+  "firstmovie.deleteError": "Löschen fehlgeschlagen.",
+  "align.question": "Auf welche Silbe fällt der Akkord?",
+  "align.timing": "Den Text mit einer Aufnahme synchronisierst du über Mitspielen → Timing.",
+  "align.section": "Abschnitt",
+  "align.line": "Zeile",
+  "timing.question": "Wann beginnt jede Zeile in dieser Version?",
+  "timing.align": "Mit Bearbeiten → Gereedschap → Uitlijnen setzt du einen Akkord über das passende Wort."
 }

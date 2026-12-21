@@ -534,7 +534,6 @@
   "device.linkBad": "Ce code d’association n’est pas valide.",
   "device.linkSignedOut": "Ouvre ce lien sur un appareil où tu es déjà connecté, ou tape-y le code <b>{code}</b> sous Moi → Compte → Associer un appareil.",
   "device.linkAsk": "Connecter l’appareil avec le code <b>{code}</b> en tant que <b>{name}</b> ? Fais-le seulement s’il est devant toi.",
-
   "invite.existing": "Tu as déjà un compte Akkoord ?",
   "invite.login": "Se connecter",
   "invite.return": "Après la connexion, tu retrouveras cette invitation et pourras rejoindre le groupe avec ton compte actuel.",
@@ -2802,5 +2801,11 @@
   "firstmovie.deleteShared": "{name} sera supprimée définitivement, y compris pour le groupe.",
   "firstmovie.deletePrivate": "{name} sera supprimée définitivement.",
   "firstmovie.deleted": "Vidéo supprimée.",
-  "firstmovie.deleteError": "Suppression impossible."
+  "firstmovie.deleteError": "Suppression impossible.",
+  "align.question": "Sur quelle syllabe tombe l’accord ?",
+  "align.timing": "Pour synchroniser le texte avec un enregistrement, choisis Jouer avec → Timing.",
+  "align.section": "Section",
+  "align.line": "Ligne",
+  "timing.question": "Quand commence chaque ligne dans cette interprétation ?",
+  "timing.align": "Pour placer un accord sur le bon mot, choisis Modifier → Gereedschap → Uitlijnen."
 }

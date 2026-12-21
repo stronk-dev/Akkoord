@@ -66,6 +66,13 @@ try {
   await A.go(open);
   const ready=`return !!document.querySelector('#timingEditor[open]')&&plAudio.duration>91`;
   check(await A.until(ready),'song deep link selects the linked chapter and opens Timing',await A.ev('return [location.pathname,location.search,document.getElementById("dkTiming")?.textContent,document.getElementById("toast")?.textContent]'));
+  for (const [w,h] of [[390,844],[1440,900]]) {
+    await A.size(w,h);
+    check(await A.until(`const e=document.getElementById('tePurpose');if(!e)return false;
+      const r=e.getBoundingClientRect();return e.textContent.includes('Wanneer begint elke regel')&&e.textContent.includes('Gereedschap → Uitlijnen')
+        &&e.scrollWidth<=e.clientWidth+1&&e.contains(document.elementFromPoint(r.left+8,r.top+8))`),
+      'Timing explains the active performance and points back to chord placement at '+w);
+  }
   const te=name=>A.click('[data-te='+name+']');
   const select=i=>A.click('[data-pass="'+i+'"] [data-te=select]');
   const change=(selector,value)=>A.ev(`const f=document.querySelector('${selector}');f.value='${value}';f.dispatchEvent(new Event('change',{bubbles:true}))`);

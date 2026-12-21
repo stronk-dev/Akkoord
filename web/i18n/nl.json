@@ -93,7 +93,6 @@
   "common.privacy": "Privacy",
   "common.houseRules": "Huisregels",
   "common.cookies": "Cookies",
-
   "landing.docTitle": "Akkoord: waar muziek samenkomt",
   "landing.title": "Akkoord: waar muziek <em>samenkomt</em>",
   "landing.lead": "Kies samen een liedje, verdeel de partijen en speel de set vanaf hetzelfde blad. Luister thuis je repetitie terug en oefen mee. In de Scene vind je jams en muzikanten in de buurt.",
@@ -452,7 +451,6 @@
   "landing.footNews": "Wat is nieuw",
   "landing.footSource": "Broncode",
   "landing.language": "Taal",
-
   "login.title": "Inloggen",
   "login.titleEvent": "Inloggen om je aan te melden",
   "login.back": "Terug",
@@ -522,7 +520,6 @@
   "login.pairCodeLabel": "Code {code}",
   "login.pairUntil": "Geldig tot {time}. Laat deze pagina open; je wordt vanzelf ingelogd.",
   "login.pairExpired": "De code is verlopen. Probeer het opnieuw.",
-
   "device.title": "Apparaat koppelen",
   "device.field": "Code op het andere apparaat",
   "device.ok": "Koppelen",
@@ -533,7 +530,6 @@
   "device.linkBad": "Deze koppelcode is ongeldig.",
   "device.linkSignedOut": "Open deze link op een apparaat waar je al bent ingelogd, of typ de code <b>{code}</b> daar onder Ik → Account → Apparaat koppelen.",
   "device.linkAsk": "Het apparaat met code <b>{code}</b> inloggen als <b>{name}</b>? Alleen doen als het nu voor je ligt.",
-
   "invite.existing": "Heb je al een Akkoord-account?",
   "invite.login": "Log in",
   "invite.return": "Na het inloggen ga je terug naar deze uitnodiging. Dan kun je met je bestaande account meedoen.",
@@ -570,7 +566,6 @@
   "invite.askedOn": "Gevraagd op {date}.",
   "invite.denied": "De aanvraag is geweigerd, ingetrokken of verlopen.",
   "invite.bad": "De link is verlopen, ingetrokken of ongeldig.",
-
   "wait.docTitle": "Wacht op goedkeuring · Akkoord",
   "wait.title": "Wacht op goedkeuring",
   "wait.theBand": "de band",
@@ -588,7 +583,6 @@
   "tier.lid": "Volwaardig lid: ziet en doet alles, ook uitnodigen en goedkeuren.",
   "tier.invaller": "Speelt mee: teksten, setlijsten, agenda, oefenen en opnames, en boekt de oefenruimte. Geen bandbeheer: niet de bandnaam, de agenda-link van de band of de kanalen “Alleen leden”.",
   "tier.aanhang": "Partners, crew, fans: het kanaal Aanhang, optredens met de titels van de setlijst en opnames die voor aanhang zijn gemarkeerd. Nooit teksten.",
-
   "account.phraseH": "Herstelcode",
   "account.needNet": "Verbinding nodig om je account te beheren.",
   "account.devicesH": "Mijn apparaten",
@@ -642,7 +636,6 @@
   "account.reallyOut": "Echt uitloggen?",
   "account.deviceOut": "Apparaat uitgelogd.",
   "account.deviceOutFailed": "Uitloggen lukte niet.",
-
   "menu.account": "Account",
   "menu.ikHint": "Jouw pagina: overzicht, agenda, muzikantkaart",
   "menu.settings": "Instellingen",
@@ -658,7 +651,6 @@
   "menu.aboutHint": "Versie, onze afspraken, wat is nieuw",
   "menu.privacy": "Privacy en huisregels",
   "menu.privacyHint": "Wat deze server bewaart, en de afspraken",
-
   "lang.h": "Taal",
   "lang.auto": "Automatisch ({name})",
   "lang.hint": "Volgt je account. Liedteksten, akkoorden en namen blijven zoals ze geschreven zijn. Nog niet alles is vertaald: de rest van Akkoord is voorlopig Nederlands.",
@@ -675,13 +667,11 @@
   "lang.sendFailed": "Versturen lukte niet.",
   "lang.signInFirst": "Log eerst in om een vertaling voor te stellen.",
   "lang.reloading": "Even herladen in de nieuwe taal…",
-
   "common.loading": "Laden…",
   "common.yes": "Ja",
   "common.no": "Nee",
   "common.on": "Aan",
   "common.off": "Uit",
-
   "shell.offline": "Offline",
   "shell.offlineTip": "Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is.",
   "shell.noticesTip": "Meldingen: wie je noemde, antwoordde of iets deelde",
@@ -694,7 +684,6 @@
   "shell.whoMenuNews": "Ik: {name}, iets nieuws (menu)",
   "shell.whoMenuSignedOut": "Niet aangemeld (menu)",
   "shell.whoMenuSignedOutNews": "Niet aangemeld, iets nieuws (menu)",
-
   "context.back": "Terug",
   "context.changed": "De lijst is veranderd. Kies de regel opnieuw.",
   "context.newTab": "Openen in nieuw tabblad",
@@ -785,7 +774,6 @@
   "tour.newSet": "Nieuwe setlijst",
   "tour.order": "Zet de liedjes voor een repetitie of optreden op volgorde. Via Podium blader je door de hele set.",
   "tour.date": "Kies een dag om te zien wat er gepland staat en door te geven of je kunt. Je vindt de rondleiding terug bij Ik.",
-
   "rail.liedjes": "Liedjes",
   "rail.setlijsten": "Setlijsten",
   "rail.grepen": "Grepen",
@@ -807,9 +795,7 @@
   "rail.toBar": "{name} in de balk zetten",
   "rail.toBarHint": "In plaats van {name}",
   "rail.toBarDone": "{name} staat nu in de balk, {other} onder Meer.",
-
   "places.page": "Pagina",
-
   "ik.tabWbw": "Wie betaalde wat",
   "ik.tabCard": "Muzikantkaart",
   "ik.tabInvite": "Uitnodigen",
@@ -888,7 +874,6 @@
   "ov.devices_other": "{n} apparaten",
   "ov.waits_one": "{n} ding wacht op je",
   "ov.waits_other": "{n} dingen wachten op je",
-
   "set.syncLocal": "Je bent niet aangemeld: deze instellingen gelden alleen op dit apparaat.",
   "set.syncPending": "Nog niet in je account bewaard. Gaat vanzelf zodra er verbinding is.",
   "set.syncSaved": "Bewaard in je account: ook op je andere apparaten.",
@@ -1062,7 +1047,6 @@
   "set.withdrawHint": "Je wacht nog op goedkeuring.",
   "set.withdrawGo": "Intrekken…",
   "set.leaveSwitch": "Akkoord gaat eerst naar {band}.",
-
   "setlist.back": "Terug naar de lijst",
   "setlist.onLearn": "op leerlijst van {names}",
   "setlist.playLink": "{name} afspelen",
@@ -1689,7 +1673,6 @@
   "songs.samplesTracks": ", met begeleiding om mee te spelen en te zingen",
   "songs.samplesSession": ". In Opnames staat een voorbeeldsessie",
   "songs.samplesGone": "De voorbeelden zijn weg.",
-
   "firstday.undo": "Ongedaan maken",
   "firstday.undoFail": "Ongedaan maken lukte niet.",
   "firstday.discard": "Weggooien?",
@@ -2223,7 +2206,6 @@
   "agenda.answerLink": "Kom je?",
   "agenda.nextTitle": "Wat komt er",
   "agenda.planInMonth": "Plannen in de maand",
-
   "talk.audBand": "De band",
   "talk.audInternal": "Alleen leden",
   "talk.audAanhang": "Band en aanhang",
@@ -2331,7 +2313,6 @@
   "talk.send": "Versturen",
   "talk.hint": "<b>Enter</b> verstuurt · <b>Shift+Enter</b> nieuwe regel · <b>**vet**</b> <i>*cursief*</i> <code>`code`</code> · @naam · :emoji:",
   "talk.noMessages": "Nog geen berichten.",
-
   "search.label": "Zoeken",
   "search.tip": "Zoeken (Ctrl/⌘ K)",
   "search.ph": "Zoeken in de band…",
@@ -2346,7 +2327,6 @@
   "search.propose": "“{q}” voorstellen aan de band",
   "search.proposeSub": "Als Suggestie in Liedjes: de band luistert en kiest",
   "search.kept": "bewaard",
-
   "instrument.vocals": "Zang",
   "instrument.backing": "Tweede stem",
   "instrument.guitar": "Gitaar",
@@ -2777,5 +2757,11 @@
   "firstmovie.deleteShared": "{name} gaat definitief weg, ook voor de band.",
   "firstmovie.deletePrivate": "{name} gaat definitief weg.",
   "firstmovie.deleted": "Video verwijderd.",
-  "firstmovie.deleteError": "Verwijderen lukte niet."
+  "firstmovie.deleteError": "Verwijderen lukte niet.",
+  "align.question": "Op welke lettergreep valt het akkoord?",
+  "align.timing": "Laat de tekst meelopen met een opname via Meespelen → Timing.",
+  "align.section": "Sectie",
+  "align.line": "Regel",
+  "timing.question": "Wanneer begint elke regel in deze uitvoering?",
+  "timing.align": "Zet een akkoord boven het juiste woord via Bewerken → Gereedschap → Uitlijnen."
 }
