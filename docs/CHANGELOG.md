@@ -6,8 +6,10 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
-- Slogan: *Waar muziek samenkomt* (en *Where music comes together*, de and fr marked machine-translated) replaces *Waar je band het eens wordt* on the landing page, its tab title, Over Akkoord and the README, now that Akkoord covers the Scene as well as the band.
-- Fix: a part lane ends at the first line that is not staff, drum, timing or grid notation (DESIGN §4). A chord line and lyric written right after a lane, without a blank line, are shared sung lines again on the sheet, Podium, print, the editor fold and in scat. The web parser and the scat renderer share `testdata/lanes/cases.json`. Stored songs need no migration.
+- Migrations 0154 and 0155 add Scene event levels and account-owned evenings.
+  `POST /api/scene/avonden` creates an evening. Changes, cancellation and calls use
+  the organizer account. Existing event URLs, RSVPs and reports carry over.
+
 - Migration 0153 tracks a 480p playback copy in `media.low_copy`. Local and linked `mstream` workers can produce it, served at `v=z` with the same visibility and range support as the regular video.
 - Machines previews the space, copies, exceptions and rollback for a recording storage change. Keeping originals only on a linked machine requires a fresh preview and explicit backup confirmation.
 - Departure and band closure retain never-shared rounds and tray items in the owner's personal library. Account deletion removes these files. Closure now cleans up media files after the transaction commits.

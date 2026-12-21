@@ -74,7 +74,7 @@ export function showIk(want: IkTab) {
   let pane: Pane = at ? 'instellingen' : want as Pane;
   // Ever let in (me.home), the Muzikantkaart too (UX §4q3).
   // Uitnodigen (uitnodigen.ts): anyone signed in; the pane itself says when inviting is not possible yet.
-  const allowed = (p: Pane) => app.me ? !none || p === 'instellingen' || p === 'overzicht' || p === 'opnames' || ((p === 'muzikantkaart' || p === 'uitnodigen') && !!app.me.home) : p === 'instellingen';
+  const allowed = (p: Pane) => app.me ? !none || p === 'instellingen' || p === 'overzicht' || p === 'opnames' || ((p === 'muzikantkaart' || p === 'uitnodigen' || p === 'agenda' || p === 'wiebetaaldwat') && !!app.me.home) : p === 'instellingen';
   ownPane();
   invitePane();
   if (!allowed(pane)) { history.replaceState(null, '', '/ik/instellingen'); pane = 'instellingen' }
@@ -117,7 +117,7 @@ function ikList(o?: Overzicht): string {
   const none = app.me.tier === 'geen', s = o ? ikSums(o) : null;
   const card: SecRow = { tab: 'muzikantkaart', href: '/ik/muzikantkaart', icon: 'note', name: t('ik.tabCard'), sum: s?.muzikantkaart ?? '' };
   const invite: SecRow = { tab: 'uitnodigen', href: '/ik/uitnodigen', icon: 'users', name: t('ik.tabInvite'), sum: '' };
-  const rows: SecRow[] = none ? (app.me.home ? [card, invite] : []) : [
+  const rows: SecRow[] = none && !app.me.home ? [] : [
     { tab: 'agenda', href: '/ik/agenda', icon: 'calendar', name: t('rail.agenda'), sum: agendaSum?.who === app.me.id ? agendaSum.text : '' },
     { tab: 'wiebetaaldwat', href: '/ik/wiebetaaldwat', icon: 'euro', name: t('ik.tabWbw'), sum: s?.wiebetaaldwat ?? '' },
     card, invite,
