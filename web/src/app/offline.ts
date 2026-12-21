@@ -1,4 +1,4 @@
-import { t as uiText, uiTable } from './i18n.ts';
+import { t as uiText, tn, uiTable } from './i18n.ts';
 // Offline: the service worker (/sw.js) serves the app and the last known band
 // data when the network is gone; this module registers it, shows when you are
 // looking at an offline copy, and keeps the cache filled while online.
@@ -301,7 +301,7 @@ export function offlineSummary(): string {
   if (phase === 'geen') return `${mark('deels', 'devpart')}${uiText('uiIk.dezeBrowserBewaartHierNiets2')}`;
   if (phase === 'bezig') return `${mark('bezig', 'devdl')}${uiText('uiScene.bezigMetBewaren')}`;
   if (!saved || !phase) return '';
-  const count = uiText('copy.offlineTotals', {songs: storedSongs, sets: storedSets});
+  const count = [tn('setlist.songs', storedSongs), tn('copy.offlineSets', storedSets)].join(', ');
   const what = `${uiText('uiIk.offlineInDezeBand')} ${count}.`;
   const usage = [capacity && uiText('copy.disk', {size: capacity}), persistInfo].filter(Boolean).join(' ');
   const status = phase === 'klaar' ? `${mark('klaar','devok')}${uiText('uiIk.klaarVoorOffline')}` :

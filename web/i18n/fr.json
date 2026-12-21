@@ -11826,7 +11826,6 @@
   "copy.hidePast": "La mention « A déjà joué avec vous » ne s’affichera plus pour {name}. {name} ne sera pas averti.",
   "copy.confirmWord": "supprimer",
   "copy.confirmPrompt": "Tapez {word} pour confirmer",
-  "copy.offlineTotals": "Morceaux : {songs} · Setlists : {sets}",
   "copy.disk": "Akkoord utilise environ {size} sur cet appareil",
   "copy.chStart": "{name} rejoint Akkoord",
   "copy.chSong": "Premier morceau : {name}",
@@ -12358,5 +12357,8 @@
   "copy.myUploads_one": "{n} fichier dans tes envois. Toi seul peux le voir tant que tu ne le partages pas avec le groupe.",
   "copy.myUploads_other": "{n} fichiers dans tes envois. Toi seul peux les voir tant que tu ne les partages pas avec le groupe.",
   "copy.failedUploads_many": "Échec de l’envoi de {n} fichiers",
-  "copy.myUploads_many": "{n} fichiers dans tes envois. Toi seul peux les voir tant que tu ne les partages pas avec le groupe."
+  "copy.myUploads_many": "{n} fichiers dans tes envois. Toi seul peux les voir tant que tu ne les partages pas avec le groupe.",
+  "copy.offlineSets_one": "{n} setlist",
+  "copy.offlineSets_other": "{n} setlists",
+  "copy.offlineSets_many": "{n} setlists"
 }

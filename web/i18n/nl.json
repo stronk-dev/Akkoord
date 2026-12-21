@@ -139,7 +139,7 @@
   "uiError.gig_promo": "Eén promo per band per week in dit plein. Er is niets gewijzigd.",
   "uiError.profile_stale": "Het bandprofiel is gewijzigd. Open de pagina opnieuw en controleer je wijzigingen.",
   "uiError.profile_region": "Kies een regio of zet Boekbaar eerst uit.",
-  "uiError.profile_link": "De link naar {site} klopt niet.",
+  "uiError.profile_link": "Die {site}-link klopt niet.",
   "uiError.pin_limit": "Er staan al drie onderwerpen vast. Maak er eerst één los.",
   "uiError.topic_fields": "Vul een titel en bericht in en kies een bekende regio of geen regio.",
   "uiError.topic_reason": "Vul een korte reden en een geldige titel in.",
@@ -7712,7 +7712,7 @@
   "uiBand.alleLedenWarenAkkoord": "Alle leden waren akkoord (",
   "uiBand.totDieDagIsAlles": "). Tot die dag is alles alleen-lezen; exporteren werkt nog.",
   "uiBand.opheffenTerugdraaien": "Opheffen terugdraaien",
-  "uiBand.steltVoorDeBandOp": "stelt voor de band op te heffen. Voor:",
+  "uiBand.steltVoorDeBandOp": "stelt voor de band op te heffen. Akkoord:",
   "uiBand.nogNiet": ". Nog niet:",
   "uiBand.hetGaatAlleenDoorAls": ". Het gaat alleen door als elk lid akkoord is; één lid dat nee zegt, haalt het voorstel van tafel.",
   "uiBand.jeBentAkkoord": "Je bent akkoord.",
@@ -11770,7 +11770,6 @@
   "copy.hidePast": "Je ziet \"Speelde al met je\" niet meer bij {name}. {name} merkt daar niets van.",
   "copy.confirmWord": "verwijderen",
   "copy.confirmPrompt": "Typ {word} om te bevestigen",
-  "copy.offlineTotals": "Liedjes: {songs} · Setlijsten: {sets}",
   "copy.disk": "Akkoord gebruikt ongeveer {size} op dit apparaat",
   "copy.chStart": "{name} begint in Akkoord",
   "copy.chSong": "Eerste liedje: {name}",
@@ -12293,5 +12292,7 @@
   "copy.failedUploads_one": "{n} bestand mislukt",
   "copy.failedUploads_other": "{n} bestanden mislukt",
   "copy.myUploads_one": "{n} bestand staat in je eigen uploads. Alleen jij ziet het tot je het deelt met de band.",
-  "copy.myUploads_other": "{n} bestanden staan in je eigen uploads. Alleen jij ziet ze tot je ze deelt met de band."
+  "copy.myUploads_other": "{n} bestanden staan in je eigen uploads. Alleen jij ziet ze tot je ze deelt met de band.",
+  "copy.offlineSets_one": "{n} setlijst",
+  "copy.offlineSets_other": "{n} setlijsten"
 }

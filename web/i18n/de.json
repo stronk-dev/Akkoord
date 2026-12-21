@@ -11770,7 +11770,6 @@
   "copy.hidePast": "„Hat schon mit dir gespielt“ wird bei {name} nicht mehr angezeigt. {name} wird nicht benachrichtigt.",
   "copy.confirmWord": "löschen",
   "copy.confirmPrompt": "Gib zur Bestätigung {word} ein",
-  "copy.offlineTotals": "Lieder: {songs} · Setlisten: {sets}",
   "copy.disk": "Akkoord belegt auf diesem Gerät etwa {size}",
   "copy.chStart": "{name} startet in Akkoord",
   "copy.chSong": "Erstes Lied: {name}",
@@ -12293,5 +12292,7 @@
   "copy.failedUploads_one": "Upload für {n} Datei fehlgeschlagen",
   "copy.failedUploads_other": "Upload für {n} Dateien fehlgeschlagen",
   "copy.myUploads_one": "{n} Datei ist in deinen Uploads. Nur du siehst sie, bis du sie mit der Band teilst.",
-  "copy.myUploads_other": "{n} Dateien sind in deinen Uploads. Nur du siehst sie, bis du sie mit der Band teilst."
+  "copy.myUploads_other": "{n} Dateien sind in deinen Uploads. Nur du siehst sie, bis du sie mit der Band teilst.",
+  "copy.offlineSets_one": "{n} Setlist",
+  "copy.offlineSets_other": "{n} Setlists"
 }

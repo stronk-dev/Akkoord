@@ -130,6 +130,11 @@ test('product names follow the glossary of each language; Akkoord and chord name
       const re = new RegExp('(?<![\\p{L}])' + term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}])', cased ? 'u' : 'iu');
       for (const [k, v] of Object.entries(nl)) {
         if (!re.test(strip(v)) || !(k in c)) continue;
+        // The confirmation list records who agreed to close the band.
+        if (term === 'Akkoord' && k === 'uiBand.steltVoorDeBandOp') {
+          assert.ok(c[k].endsWith({ en: 'In favour:', de: 'Dafür:', fr: 'Pour :' }[l]), l + ' ' + k);
+          continue;
+        }
         // Akkoord also means a chord on the music sheet. Check that
         // these specific actions use the musical term in every language.
         if (term === 'Akkoord' && (k === 'uiLiedjes.akkoord' || /^ui(?:Liedjes|Opnames)\.akkoord(?:NaarRechts|NaarLinks|Aanpassen|Wijzigen|Verwijderen|VerwijderenDelete)$/.test(k))) {
