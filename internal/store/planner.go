@@ -265,25 +265,7 @@ func (s *Store) Planner(ctx context.Context, m Member, from, to string, markSeen
 		}
 		sort.Strings(p.Required)
 	}
-	rows, err = s.DB.QueryContext(ctx, `SELECT a.member_id, a.day, a.part, a.answer, a.updated_at, a.confirmed_at, a.set_ms, a.weekly, EXISTS(
-        SELECT 1 FROM weekly_answers w WHERE w.member_id=a.member_id AND w.part=a.part
-        AND w.weekday=CAST(strftime('%w',a.day) AS INTEGER) AND w.answer<>a.answer
-        AND EXISTS(SELECT 1 FROM events e WHERE e.workspace_id=a.workspace_id AND e.day=a.day AND e.part=a.part AND e.kind='repetitie' AND e.state<>'geschrapt')
-    ) FROM availability a JOIN members m ON m.id = a.member_id
-		WHERE a.workspace_id = ? AND m.workspace_id = a.workspace_id AND m.removed_at IS NULL AND a.day BETWEEN ? AND ? ORDER BY a.day, a.part, a.member_id`, ws, from, to)
-	if err != nil {
-		return p, err
-	}
-	for rows.Next() {
-		var a Availability
-		if err := rows.Scan(&a.Member, &a.Day, &a.Part, &a.Answer, &a.Updated, &a.Confirmed, &a.setMS, &a.Weekly, &a.Exception); err != nil {
-			rows.Close()
-			return p, err
-		}
-		p.Availability = append(p.Availability, a)
-	}
-	rows.Close()
-	if p.Availability, err = s.withAuto(ctx, ws, m.ID, from, to, p.Availability, p.Now); err != nil {
+	if p.Availability, err = s.availabilityForDates(ctx, ws, m.ID, from, to, p.Now); err != nil {
 		return p, err
 	}
 	if Full(m.Tier) {
@@ -1158,4 +1140,31 @@ func mergeMemberTx(ctx context.Context, tx *sql.Tx, from, into int64) error {
 		}
 	}
 	return nil
+}
+
+// A zero viewer is an internal calculation without any named cross-band detail.
+func (s *Store) availabilityForDates(ctx context.Context, ws, viewer int64, from, to string, now int64) ([]Availability, error) {
+	answers := []Availability{}
+	rows, err := s.DB.QueryContext(ctx, `SELECT a.member_id, a.day, a.part, a.answer, a.updated_at, a.confirmed_at, a.set_ms, a.weekly, EXISTS(
+        SELECT 1 FROM weekly_answers w WHERE w.member_id=a.member_id AND w.part=a.part
+        AND w.weekday=CAST(strftime('%w',a.day) AS INTEGER) AND w.answer<>a.answer
+        AND EXISTS(SELECT 1 FROM events e WHERE e.workspace_id=a.workspace_id AND e.day=a.day AND e.part=a.part AND e.kind='repetitie' AND e.state<>'geschrapt')
+    ) FROM availability a JOIN members m ON m.id = a.member_id
+		WHERE a.workspace_id = ? AND m.workspace_id = a.workspace_id AND m.removed_at IS NULL AND a.day BETWEEN ? AND ? ORDER BY a.day, a.part, a.member_id`, ws, from, to)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var a Availability
+		if err := rows.Scan(&a.Member, &a.Day, &a.Part, &a.Answer, &a.Updated, &a.Confirmed, &a.setMS, &a.Weekly, &a.Exception); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		answers = append(answers, a)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return s.withAuto(ctx, ws, viewer, from, to, answers, now)
 }

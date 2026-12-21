@@ -109,10 +109,10 @@ func (t SongRoleTarget) scope() string {
 	return "song"
 }
 
-func (p *rolePlan) loadMembers(ctx context.Context, tx *sql.Tx, m Member) error {
+func (p *rolePlan) loadMembers(ctx context.Context, tx *sql.Tx, ws int64) error {
 	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.display_name,m.tier,coalesce(r.role,''),coalesce(r.usual,0)
  FROM members m LEFT JOIN member_roles r ON r.member_id=m.id
- WHERE m.workspace_id=? AND m.removed_at IS NULL AND m.tier IN ('lid','invaller') ORDER BY m.id,r.role`, m.Workspace.ID)
+ WHERE m.workspace_id=? AND m.removed_at IS NULL AND m.tier IN ('lid','invaller') ORDER BY m.id,r.role`, ws)
 	if err != nil {
 		return err
 	}
@@ -149,9 +149,6 @@ func (p *rolePlan) loadMembers(ctx context.Context, tx *sql.Tx, m Member) error 
 	if err = rows.Err(); err != nil {
 		return err
 	}
-	if !Full(p.tier[m.ID]) {
-		return ErrForbidden
-	}
 	slices.SortFunc(p.defaults, func(a, b SongPart) int { return strings.Compare(a.Label, b.Label) })
 	return nil
 }
@@ -159,10 +156,18 @@ func (p *rolePlan) loadMembers(ctx context.Context, tx *sql.Tx, m Member) error 
 // Load one snapshot of all required scopes. A set contains at most 200 items.
 // The agenda may add songs to that set, but never changes the set's roster.
 func (p *rolePlan) load(ctx context.Context, tx *sql.Tx, m Member, q SongRoleTarget) error {
-	if err := p.loadMembers(ctx, tx, m); err != nil {
+	if err := p.loadMembers(ctx, tx, m.Workspace.ID); err != nil {
 		return err
 	}
-	ws := m.Workspace.ID
+	if !Full(p.tier[m.ID]) {
+		return ErrForbidden
+	}
+	return p.loadTargets(ctx, tx, m.Workspace.ID, q)
+}
+
+// loadTargets resolves the same line-up for the band editor and the
+// internal equipment calculation. Only load authorizes a member view.
+func (p *rolePlan) loadTargets(ctx context.Context, tx *sql.Tx, ws int64, q SongRoleTarget) error {
 	set := q.Set
 	var agenda string
 	if q.Event != 0 {

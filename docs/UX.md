@@ -538,7 +538,6 @@ map replaces).
 
 - Practice without a band (5). Ik, the card and Scene remain available,
   but the band song library and Oefenen need a band.
-- Equipment for a gig (2.5). *Wat we nodig hebben* covers rehearsals.
 - A missing reach fixture is a test gap. For instance, an organiser can
   delete a request on `/avond` and a band can close in Bandinstellingen
   even if a particular test account has no such path.
@@ -7348,8 +7347,8 @@ dag*, after it *Erna*), switchable at any time, kept in `?fase=`.
 
 | Phase | Rehearsal | Gig |
 |---|---|---|
-| Vóór | Kom je? · Repetitieplan · Wat we nodig hebben · Setlijst · Overleg | Kom je? · Setlijst (with Bezetting) · Draaiboek · Overleg |
-| De dag | Repetitieplan (Nu bezig) · Opnemen · Kom je? · Opnames · Overleg | Draaiboek · Opnemen · Kom je? · Opnames · Overleg |
+| Vóór | Kom je? · Repetitieplan · Wat we nodig hebben · Setlijst · Overleg | Kom je? · Setlijst (with Bezetting) · Draaiboek · Wat we nodig hebben · Overleg |
+| De dag | Repetitieplan (Nu bezig) · Opnemen · Kom je? · Opnames · Overleg | Draaiboek · Opnemen · Kom je? · Wat we nodig hebben · Opnames · Overleg |
 | Erna | Opnames · Afronden · Repetitieplan (summary, Doorschuiven) · Overleg | Opnames · Afronden · Overleg |
 
 A cancelled appointment says *gaat niet door* and keeps only its takes and
@@ -7802,6 +7801,13 @@ a day per question. *Terugdraaien* checks the exact resulting version.
 Open *Band → Spullen* to add one item, choose personal or band ownership and request dates. A band's own rehearsal room slot on the rehearsal offers *Spullen lenen* with the day prefilled. The inventory shows reservations separately from physical custody. *Vandaag* links to the relevant item for requests, pickup and returns. Confirm *Meegeven* at pickup. The borrower needs a different full member to confirm *Terug ontvangen*. Expand *Recente aanvragen* to see who confirmed. Stock and loans stay within this band.
 
 ### What the band needs from a room
+
+At a gig the appointment uses the same checklist. Its starting quantities come from
+the band profile and the people playing. Unconfirmed offers do not add equipment.
+No rehearsal overrides or rehearsal room bookings are carried into a gig. Members
+record venue supplies and assign carriers for that date. A released technical view
+contains only standard equipment labels and counts. Custom labels, names and
+loans stay with the band.
 
 A member books a rehearsal room and must say how many amplifiers, vocal microphones and extras the band needs. Open the rehearsal's page (*Planner → the day → Afspraak openen*, or Vandaag → Straks; §4ak). The block *Wat we nodig hebben* sits below place and time. It is derived from who said *kan* and what they play: the Bezetting of the evening's agenda or set, otherwise their *Vast* roles. *Misschien* is counted apart (an asterisk and "+1 misschien"). One vocal mic per person with lead or backing vocals; one drum kit per evening.
 

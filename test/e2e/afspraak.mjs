@@ -120,6 +120,7 @@ try {
 
     // A gig: the Draaiboek inline, first on the day.
     await B.go(`/afspraak/${gig.id}`);
+    check(await B.until(`return !!document.querySelector('#vAfspraak [data-b=needs] .ndBox h3')&&!document.querySelector('#vAfspraak #afRooms') && !document.querySelector('#vAfspraak .ndBox').textContent.includes('Niet bereikbaar')`),`gig: equipment without rehearsal room bookings (${w})`);
     check(await B.until(`const d=document.querySelector('#vAfspraak [data-b=draaiboek]');return d&&d.textContent.includes('17:30')&&d.textContent.includes('Brugstraat 4')&&!!d.querySelector('[data-g=print]')`), `gig: the Draaiboek inline with times and address (${w})`);
     check(await B.until(`return !!document.querySelector('#vAfspraak .plkom [data-ans=kan]')`), `gig: Kom je? for a member (${w})`);
     check(await B.until(`const strip=document.querySelector('#vAfspraak .afphase + .afcues');
