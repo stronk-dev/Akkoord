@@ -22,6 +22,7 @@ try {
   const id = list[0].id;
   await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body===${JSON.stringify(BODY)}`);
 
+  if(await A.ev("return vSongs.dataset.edit!=='1'"))await A.click('#pEdit');
   // 1. A grip: pick a shape for C from the strip. That is a "grips" revision.
   await A.ev(`document.getElementById('vSongs').dataset.strip==='1' || document.getElementById('pStrip').click()`);
   await A.until(`return !!document.querySelector('#strip [data-sym="C"]')`);

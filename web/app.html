@@ -596,6 +596,10 @@ button.fchip[aria-pressed=true]{background:var(--ink);color:var(--bg)}button.fch
 #sStatus{font-style:italic}:where(#sSub:not(:empty))+#sStatus:not(:empty)::before{content:"· "}
 #sLinks a{color:var(--acc);text-decoration:none;font-weight:600;margin-right:6px}
 #strip{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);flex:none;scrollbar-width:thin}
+#chordLook{display:grid;justify-items:center;text-align:center;gap:12px;padding:12px}
+#chordLook svg{display:block;width:min(180px,100%);height:auto}
+#chordLook strong{font:800 30px Archivo,Inter,system-ui,sans-serif}
+#chordLook button{min-height:44px}
 #strip .sc{flex:0 0 auto;width:var(--dia-w,86px);height:auto;padding:3px 3px 5px;display:grid;gap:1px;background:var(--card);border:2px solid transparent}
 #strip .sc:hover{border-color:var(--line)}
 #strip .sc svg{display:block;width:100%;height:auto}

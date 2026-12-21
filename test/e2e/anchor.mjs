@@ -104,7 +104,36 @@ try {
 
   // Sheet drag (mouse): G to "Hel" on the page; the text changes and is saved.
   const chordBox = sym => A.ev(`const c=[...document.querySelectorAll('#pages .ak-cl[data-ln="4"] .ak-c')].find(c=>c.dataset.c===${JSON.stringify(sym)});c.scrollIntoView({block:'center'});const r=c.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,cell:r.width/c.textContent.length}`);
+  // A musician reading the same sheet can look up a grip without
+  // writing a revision or moving the chord under a finger.
+  check(await A.until(`return (await (await fetch('/api/songs/${song.id}')).json()).body===src.value`), 'the earlier editor steps are saved');
+  const snapshot = () => A.ev(`const s=await (await fetch('/api/songs/${song.id}')).json();return JSON.stringify([src.value,s.body,s.rev,s.sheet])`);
+  const original = await snapshot();
+  await A.click('#pEditX');
+  check(await A.until("return vSongs.dataset.edit==='0'&&pages.offsetWidth"), 'the sheet is open without Bewerken');
+  await sleep(350);
   let b = await chordBox('G');
+  await mouse('mouseMoved', b, 0);
+  await mouse('mousePressed', b);
+  for (let i = 1; i <= 6; i++) await mouse('mouseMoved', { x:b.x - b.cell * i, y:b.y });
+  check(await A.ev("return !pages.classList.contains('ak-movable')&&!pages.querySelector('.ak-drag,.ak-tgt')"), 'reading has no grip drag affordance');
+  await mouse('mouseReleased', { x:b.x - 6*b.cell, y:b.y }, 0);
+  check(await snapshot() === original, 'the same gesture leaves source and saved chord positions untouched');
+  await A.ev('getSelection()?.removeAllRanges()');
+  b = await chordBox('C');
+  await mouse('mousePressed', b); await mouse('mouseReleased', b, 0);
+  check(await A.until(`return inspT.textContent==='C'&&!!document.querySelector('#chordLook svg')&&
+    chordLook.textContent.includes('Voorstel uit de bibliotheek')&&chordLook.querySelectorAll('button').length===1&&
+    !document.querySelector('#inspB .gb,#inspB [data-o]')`),'a tap in reading mode shows the grip and its source without edit controls');
+  await A.click('#chordLook button');
+  check(await A.until("return !!document.querySelector('#inspB .gb')&&!document.querySelector('#chordLook')"), 'only an explicit second action opens the band picker');
+  await A.click('#inspX');
+  await sleep(800);
+  check(await snapshot() === original, 'looking at the grip and closing the picker creates no song or grip revision');
+  await A.click('#pEdit');
+  check(await A.until("return vSongs.dataset.edit==='1'&&pages.offsetWidth"), 'Bewerken restores sheet editing');
+  await sleep(350);
+  b = await chordBox('G');
   await mouse('mousePressed', b);
   for (let i = 1; i <= 6; i++) await mouse('mouseMoved', { x: b.x - 6 * b.cell * i / 6, y: b.y });
   check(await A.ev(`return !!document.querySelector('#pages .ak-c.ak-drag')`), 'sheet drag: the chord follows the pointer');

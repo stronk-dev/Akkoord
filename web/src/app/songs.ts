@@ -12,6 +12,7 @@ import { renameSection, repeatSection, moveSection, duplicateSection } from '../
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
 import { headRows, lineKeys, PRINT, pageLeft, contentWidth, hasKant, KANT_SIDE, kantMargin, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { lyricsOnly, sheetReading, type Reading } from '../song/reading.ts';
+import { chordTones } from '../song/chordlook.ts';
 import { showChord } from '../song/display.ts';
 import { visibleParts } from '../song/lanes.ts';
 import { mergeLanes, type LaneMerge } from '../song/laneops.ts';
@@ -1841,6 +1842,7 @@ function drawPanes() {
   // window that is narrow for a moment (or the stage resizing it) keeps your panes.
   if (!view.edit && !view.prev) view.prev = true;
   const showEdit = view.edit && !followedPane;
+  if (!showEdit) $('pages').classList.remove('ak-movable');
   const showPrev = !!followedPane || (view.prev && !(narrow() && showEdit));
   const showList = innerWidth<=900 || (followedPane && followedPane!=='auto' ? followedPane!=='closed' : view.list);
   v.toggleAttribute('data-library-only',followedPane==='only');
@@ -1912,6 +1914,46 @@ function bindPanes() {
 }
 
 // ---------- chord inspector ----------
+// The same symbol can mean different grips in different sections. Read
+// the displayed key and the instrument for this particular song, even if
+// the member normally plays something else. Looking never creates a pick.
+function chordLook(sym: string, section: string | null, strip: boolean) {
+  const body = inspector(showChord(sym, notation()), () => { chordRedraw = null });
+  const draw = () => {
+    const player = playing();
+    const grips = sheetGrips(player) && (player.source === 'account'
+      ? !folded({needs:'chords'}, myPlays()) : player.inst?.chordal);
+    const personal = mineOn() || !!sheetGig();
+    const transformed = $('vSongs').classList.contains('transformed');
+    const chart = makeView();
+    const nt = strip ? notation() : viewNotation(chart);
+    const name = showChord(sym, nt);
+    inspTitle(name);
+    const tones = grips ? [] : chordTones(sym, nt);
+    const current = strip && !personal ? {song, chords:sheet.chords} : chart;
+    const r = grips ? resolve(sym, section, current.chords, current.song) : null;
+    const marks = r?.grip ? songOrn(current.song, sym, r.grip).fit : [];
+    const source = r && {
+      section: 'Gekozen voor ' + section, song:'Gekozen voor dit liedje', text:'Uit de greeptabel in de tekst',
+      library:'Voorstel uit de bibliotheek', none:'Geen greep gevonden'
+    }[r.source];
+    const canPick = grips && !personal && !transformed && !trying && !viewing && !followedPane && edHost.editable();
+    body.innerHTML = `<div id="chordLook">
+      ${r?.grip ? dia({ ...r.grip, n:name }, { ...look(), ghost:marks }) : `<strong>${esc(name)}</strong>`}
+      ${tones.length ? `<span>${esc(tones.join(' · '))}</span>` : ''}
+      ${source && r ? `<span class="small">${esc(source + simpleTip(r.grip))}</span>` : ''}
+      ${marks.length ? `<span class="small">${marks.map(o => esc(ornTitle(o))).join(' · ')}</span>` : ''}
+      ${canPick ? `<button type="button">${r?.grip ? 'Andere greep kiezen…' : 'Zelf een greep maken…'}</button>` : ''}
+    </div>`;
+    const pick = body.querySelector('button');
+    if (pick) pick.onclick = () => {
+      if (edHost.editable() && !mineOn() && !sheetGig() && !trying && !followedPane) chordPanel(sym, section);
+      else draw();
+    };
+  };
+  chordRedraw = draw;
+  draw();
+}
 function chordPanel(sym: string, section: string | null, force = false, targets?: (string | null)[]) {
   const multi = targets && targets.length > 1 ? targets : null;
   let scope: string | null = section && (force || sheet.chords.some(g => g.n === sym && g.s === section)) ? section : null;
@@ -3648,7 +3690,14 @@ function bind() {
   $('sStage').onclick = openStage;
   $('sPrint').onclick = doPrint;
   const mineHint = () => toast(sheetGig()?'Je leest dit liedje in de set. Kies Bandblad bewerken om grepen te wijzigen.':trying ? 'Je probeert een andere toonsoort. Kies grepen na Toepassen of Terug.' : `Je bekijkt je eigen weergave (${fmtSemis(mine.semis)}), alleen voor jou. Grepen kies je voor de band in de bandtoonsoort: tik × bij je weergave.`, 6000);
-  $('strip').addEventListener('click', e => { const c = chordFromEvent(e); if (!c) return; if (mineOn() || trying || sheetGig()) { mineHint(); return } chordPanel(c.sym, c.sec) });
+  const chordTap = (e: Event) => {
+    const c = chordFromEvent(e); if (!c) return;
+    if (!view.edit || followedPane || viewing) { chordLook(c.sym, c.sec, e.currentTarget === $('strip')); return }
+    if (mineOn() || trying || sheetGig()) { mineHint(); return }
+    if ($('vSongs').classList.contains('transformed')) { toast('Je leest je eigen weergave. Kies Akkoorden bij Blad lezen om de grepen te bewerken.'); return }
+    chordPanel(c.sym, c.sec);
+  };
+  $('strip').addEventListener('click', chordTap);
   const chordOf = (t: HTMLElement) => chordFromEvent({ target: t } as any);
   onCtx($('strip'), t => { const c = chordOf(t); return c ? chordCtx(c.sym, c.sec) : null });
   // Bars and section boundaries (sheetdrag.ts) add their own items; a long press on them opens the same menu.
@@ -3750,7 +3799,7 @@ function bind() {
       const col = el && crow !== undefined ? tokenize(src().value.split('\n')[crow] ?? '')[+el.dataset.t!]?.col ?? 0 : 0;
       const fix: CtxItem[] = ed && crow !== undefined ? [{ label: 'Akkoord aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor bij dit akkoord', run: () => fixAt(crow, col) }] : [];
       const [head, ...rest] = chordCtx(c.sym, c.sec);
-      return [head, ...fix, ...rest, ...(el && ln?.dataset.ln !== undefined && ed ? ['-' as const, ...chordItems(edHost, +ln.dataset.ln, +el.dataset.t!)] : []), ...(extra.length ? ['-' as const, ...extra] : []), '-', ...kt];
+      return [head, ...fix, ...rest, ...(el && ln?.dataset.ln !== undefined && ed && view.edit && !followedPane ? ['-' as const, ...chordItems(edHost, +ln.dataset.ln, +el.dataset.t!)] : []), ...(extra.length ? ['-' as const, ...extra] : []), '-', ...kt];
     }
     if (fl) kt.unshift({ label: 'Regel aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor op deze regel', run: () => fixAt(fl.row, fl.col) });
     if (!s) return null;
@@ -3779,12 +3828,7 @@ function bind() {
     return items;
   });
   onCtx($('sList'), (t, at) => { const k = t.closest<HTMLElement>('[data-k]')?.dataset.k; return k && k[0] === 'b' ? songCtx(+k.slice(1), at) : null }, 'Liedacties', { sheet: true });
-  $('pages').addEventListener('click', e => {
-    const c = chordFromEvent(e); if (!c) return;
-    if (mineOn() || trying || sheetGig()) { mineHint(); return }
-    if ($('vSongs').classList.contains('transformed')) { toast('Je leest je eigen weergave. Kies Akkoorden bij Blad lezen om de grepen te bewerken.'); return }
-    chordPanel(c.sym, c.sec);
-  });
+  $('pages').addEventListener('click', chordTap);
   bindImport(startImport);
   // Meetikken (follow.ts) hands its taps to Aanvullen: an open proposal takes them
   // as its bar-line source, else the proposal opens with them.
@@ -3824,7 +3868,7 @@ function bind() {
   on('me', closeSecBar);
   const text0 = () => text();
   const drag = bindSheetDrag($('pages'), {
-    can: () => edHost.editable(),
+    can: () => view.edit && !followedPane && edHost.editable(),
     move: (row, tok, to) => { moveChordAt(row, tok, to) },
     text: () => src().value,
     // A kanttekening (and its undo) also lands while the editor is paused for my own key view.

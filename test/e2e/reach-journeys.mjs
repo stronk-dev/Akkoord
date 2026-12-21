@@ -602,6 +602,12 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('Spullen', { sel: '[data-tab=spullen]' })], goal: '#wieneemtwat .ndCheck li' }),
     J('lid-search', 'lid', 'daily', 'desk', 'Search across the band', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Zoeken (top bar)',
       steps: [tap('#srchBtn'), type('#srch input', 'Nachtbus')], goal: '#srList [role=option], #srList a, #srList button' }),
+    J('lid-chord-look', 'lid', 'weekly', 'phone', 'Look up the grip in this section with the guitar in hand', {
+      moment:'one-hand', hands:'one', eyes:'chart', noise:'rehearsal', momentBudget:1,
+      home:'Liedje → tap the chord on the sheet', prep:c.sheetShown,
+      steps:[...songs,T('Waterpoort',{sel:'[data-k]'})].map(step=>({...step,pre:true})).concat(tap('#pages:has([data-showparts]) .ak-c[data-c="D"]')),
+      trigger:{kind:'the open song',path:`/liedjes/${c.ids.waterpoort}`, steps:[tap('#pages:has([data-showparts]) .ak-c[data-c="D"]')]},
+      goal:'#inspB #chordLook svg' }),
     J('lid-grip', 'lid', 'weekly', 'phone', 'Look up how to play a chord', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Grepen',
       steps: [...grepen, type('#gQ', 'F#m7', { enter: true })], goal: '#gGrid > *' }),
     // Monthly (UX §4ae, U70): the weekly drill is of the songs someone is learning (inv-drill, one tap from Vandaag).
