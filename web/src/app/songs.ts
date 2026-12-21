@@ -2862,6 +2862,7 @@ function stageRender() {
   $('stage').classList.toggle('has-next', !!queue?.slice(qi + 1).some(x => x.kind === 'song'));
   $('stageSongTools').hidden = e?.kind === 'break';
   $('stageNow').hidden = true;
+  $('stagePlay').hidden = false;
   $('stageScale').textContent = Math.round(settings.stageScale * 100) + '%';
   ($('stageSmaller') as HTMLButtonElement).disabled = settings.stageScale <= .8;
   ($('stageBigger') as HTMLButtonElement).disabled = settings.stageScale >= 1.5;
@@ -2970,7 +2971,9 @@ function showLabel() {
   const cm = chunkMode();
   $('stageP').textContent = cm ? chunkText() : `${stagePage + 1}/${stagePages}`;
   $('stageP').title = cm === 'lead' && chunkSet ? 'Alles boven de volgende grens ziet iedereen. De maat komt van ' + chunkSet.binding : '';
-  $('stageNow').hidden = !(cm === 'follow' && chunkSet && !scrolling && stagePage !== screenAt(chunkScr, chunkCur));
+  const away = cm === 'follow' && !!chunkSet && !scrolling && stagePage !== screenAt(chunkScr, chunkCur);
+  $('stageNow').hidden = !away;
+  $('stagePlay').hidden = away;
   drawDots();
   nextShow();
 }
@@ -3095,7 +3098,8 @@ function drawAuto() {
   const turn = $('stagePlay');
   const on = !!auto || autoSet;
   if (turn.getAttribute('aria-pressed') !== String(on)) {
-    turn.innerHTML = icon(on ? 'pause' : 'play') + (on ? 'Pauze' : 'Bladeren');
+    // Reserve playback symbols for the source player beside this action.
+    turn.textContent = on ? 'Pauze' : 'Bladeren';
     turn.setAttribute('aria-pressed', String(on));
     showStageBar();
   }
