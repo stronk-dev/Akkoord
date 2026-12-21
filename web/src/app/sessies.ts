@@ -387,6 +387,13 @@ const styles=`
 /* Inside the Agenda's column (app.html, J68): its padding and width are the column's, not a second frame. */
 #gw.jdwrap{grid-template-columns:minmax(0,1fr);padding:0;max-width:none}
 @media(max-width:700px){#gw.jdwrap{gap:6px}}
+@media(min-width:1100px){
+  #gw.jdwrap{grid-template-columns:auto minmax(0,1fr);column-gap:28px;row-gap:12px}
+  #gw .jhead{grid-area:1/1;align-self:start;gap:16px}
+  #snForm{grid-area:1/2}
+  #snRhythm,#snStatus,#snResults{grid-column:1/-1;min-width:0}
+  #snFilters label,#snFilters input{min-width:0;max-width:100%}
+}
 #gw h3{margin:0;font-size:17px}
 #gw button,#sessionForm button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 #snForm{display:grid;gap:12px}
