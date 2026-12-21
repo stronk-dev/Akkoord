@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Presence detail, the pure part: what a bandmate's page path ("where") and
 // activity ("doing") mean, worded for the top bar. The server only relays the
 // path; titles are looked up by the viewer from what they may open themselves
@@ -25,25 +26,25 @@ export function spotOf(where: string | undefined): Spot | null {
   const p = where.split(/[?#]/)[0].replace(/\/+$/, '') || '/';
   let m: RegExpExecArray | null;
   const n = (s?: string) => (s ? +s : undefined);
-  if (p === '/' || (m = /^\/(?:liedjes|songs)(?:\/(\d+))?$/.exec(p))) return { area: 'Liedjes', item: 'Liedjes', kind: m?.[1] ? 'song' : undefined, id: n(m?.[1]), root: '/liedjes' };
-  if ((m = /^\/setlijsten(?:\/(\d+))?$/.exec(p))) return { area: 'Setlijsten', item: 'Setlijst', kind: m[1] ? 'set' : undefined, id: n(m[1]), root: '/setlijsten' };
-  if (/^\/planner(?:\/\d{4}-\d{2})?$/.test(p)) return { area: 'Agenda', root: '/planner' };
-  if (p === '/oefenen') return { area: 'Oefenen', root: '/oefenen' };
-  if ((m = /^\/opnames(?:\/(\d+)(?:\/bewerken)?)?$/.exec(p))) return { area: 'Opnames', item: 'Opnames', kind: m[1] ? 'rec' : undefined, id: n(m[1]), root: '/opnames' };
-  if (/^\/opnames\//.test(p)) return { area: 'Opnames', root: '/opnames' };
-  if (/^\/repetitie\/\d+$/.test(p)) return { area: 'Repetitie', root: '/planner' };
-  if (/^\/afspraak\/\d+$/.test(p)) return { area: 'Afspraak', root: '/planner' };
-  if (p === '/grepen') return { area: 'Grepen', root: '/grepen' };
-  if (/^\/band(?:\/(?:statistiek|leden|instellingen))?$/.test(p)) return { area: 'Band', root: '/band' };
-  if (/^\/(?:ik|account|privacy)(?:\/|$)/.test(p)) return { area: 'eigen instellingen', root: '', own: true };
-  if ((m = /^\/scene\/plein\/(\d+)$/.exec(p))) return { area: 'Pleinen', item: 'Plein', kind: 'plein', id: n(m[1]), root: '/scene/pleinen' };
-  if (p === '/scene/pleinen') return { area: 'Pleinen', root: '/scene/pleinen' };
-  if ((m = /^\/overleg\/ruimte\/(\d+)$/.exec(p))) return { area: 'Overleg', item: 'Ruimte', kind: 'space', id: n(m[1]), root: '/overleg' };
-  if ((m = /^\/overleg\/(\d+)$/.exec(p))) return { area: 'Overleg', item: 'Overleg', kind: 'conv', id: n(m[1]), root: '/overleg' };
-  if (/^\/overleg(?:\/|$)/.test(p)) return { area: 'Overleg', root: '/overleg' };
-  if (p === '/agenda') return { area: 'Agenda', root: '/agenda' };
-  if (p === '/beheer') return { area: 'Beheer', root: '' };
-  if (/^\/(?:over|afspraken|nieuw)$/.test(p)) return { area: 'Over Akkoord', root: '/over' };
+  if (p === '/' || (m = /^\/(?:liedjes|songs)(?:\/(\d+))?$/.exec(p))) return { area: uiText('rail.liedjes'), item: uiText('rail.liedjes'), kind: m?.[1] ? 'song' : undefined, id: n(m?.[1]), root: '/liedjes' };
+  if ((m = /^\/setlijsten(?:\/(\d+))?$/.exec(p))) return { area: uiText('rail.setlijsten'), item: uiText('agenda.setlist'), kind: m[1] ? 'set' : undefined, id: n(m[1]), root: '/setlijsten' };
+  if (/^\/planner(?:\/\d{4}-\d{2})?$/.test(p)) return { area: uiText('firstday.planner'), root: '/planner' };
+  if (p === '/oefenen') return { area: uiText('rail.oefenen'), root: '/oefenen' };
+  if ((m = /^\/opnames(?:\/(\d+)(?:\/bewerken)?)?$/.exec(p))) return { area: uiText('rail.opnames'), item: uiText('rail.opnames'), kind: m[1] ? 'rec' : undefined, id: n(m[1]), root: '/opnames' };
+  if (/^\/opnames\//.test(p)) return { area: uiText('rail.opnames'), root: '/opnames' };
+  if (/^\/repetitie\/\d+$/.test(p)) return { area: uiText('uiShell.repetitie'), root: '/planner' };
+  if (/^\/afspraak\/\d+$/.test(p)) return { area: uiText('firstday.event'), root: '/planner' };
+  if (p === '/grepen') return { area: uiText('rail.grepen'), root: '/grepen' };
+  if (/^\/band(?:\/(?:statistiek|leden|instellingen))?$/.test(p)) return { area: uiText('rail.band'), root: '/band' };
+  if (/^\/(?:ik|account|privacy)(?:\/|$)/.test(p)) return { area: uiText('uiShell.eigenInstellingen'), root: '', own: true };
+  if ((m = /^\/scene\/plein\/(\d+)$/.exec(p))) return { area: uiText('talk.pleinen'), item: 'Plein', kind: 'plein', id: n(m[1]), root: '/scene/pleinen' };
+  if (p === '/scene/pleinen') return { area: uiText('talk.pleinen'), root: '/scene/pleinen' };
+  if ((m = /^\/overleg\/ruimte\/(\d+)$/.exec(p))) return { area: uiText('rail.overleg'), item: uiText('uiScene.ruimte'), kind: 'space', id: n(m[1]), root: '/overleg' };
+  if ((m = /^\/overleg\/(\d+)$/.exec(p))) return { area: uiText('rail.overleg'), item: uiText('rail.overleg'), kind: 'conv', id: n(m[1]), root: '/overleg' };
+  if (/^\/overleg(?:\/|$)/.test(p)) return { area: uiText('rail.overleg'), root: '/overleg' };
+  if (p === '/agenda') return { area: uiText('firstday.planner'), root: '/agenda' };
+  if (p === '/beheer') return { area: uiText('firstday.admin'), root: '' };
+  if (/^\/(?:over|afspraken|nieuw)$/.test(p)) return { area: uiText('landing.footAbout'), root: '/over' };
   return null;
 }
 
@@ -65,8 +66,8 @@ export function placeLabel(s: Spot, title?: string | null): string {
  *  "Anna luistert · Opnames", "Anna heeft Akkoord open". */
 export function presenceLine(name: string, where: string | undefined, doing: string | undefined, title?: string | null): string {
   const s = spotOf(where), verb = doing && Object.prototype.hasOwnProperty.call(DOING, doing) ? DOING[doing as Activity] : '';
-  if (!s) return verb ? `${name} ${verb}` : `${name} heeft Akkoord open`;
-  if (s.own) return `${name} · eigen instellingen`;
+  if (!s) return verb ? `${name} ${verb}` : `${name} ${uiText('uiShell.heeftAkkoordOpen')}`;
+  if (s.own) return `${name} ${uiText('uiShell.eigenInstellingen2')}`;
   if (doing === 'practice' && s.root === '/oefenen') return `${name} ${verb}`;
   if ((doing === 'play' || doing === 'sing') && s.kind === 'song' && title) return `${name} ${verb} met ${title}`;
   if (verb && s.kind && title) return `${name} ${verb} ${s.kind === 'conv' ? '#' : ''}${title}`;
@@ -77,7 +78,7 @@ export function presenceLine(name: string, where: string | undefined, doing: str
 /** The line for a bandmate whose page is hidden ("away": still reachable) or
  *  who just left ("left": the stream dropped a moment ago). Never a place. */
 export function stateLine(name: string, state: 'away' | 'left'): string {
-  return state === 'away' ? `${name} · op de achtergrond` : `${name} · net nog hier`;
+  return state === 'away' ? `${name} · op de achtergrond` : `${name} ${uiText('uiShell.netNogHier')}`;
 }
 
 /** Where Ga erheen goes for this viewer, or '' when there is nothing they may open. */

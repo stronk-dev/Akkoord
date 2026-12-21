@@ -185,15 +185,16 @@ func requestOrigin(r *http.Request) string {
 }
 
 // testMail: what Testmail sturen sends, text and HTML.
-func (m *mailer) testMail(st mailSettings) mail.Message {
-	paras := []string{"Deze mail komt van Akkoord op " + m.origin(st) + ". De mailserver werkt.",
-		"Niemand krijgt mail van Akkoord tot je in Beheer een gebruik aanzet en iemand er zelf om vraagt."}
-	p := m.page(st, "Testmail", "De mailserver werkt.")
-	p.Paras, p.Reason = paras, "Je krijgt deze mail omdat een beheerder van deze Akkoord-server een testmail stuurde."
+func (m *mailer) testMail(st mailSettings, l noticeLanguage) mail.Message {
+	paras := []string{l.line("relayBody", m.origin(st)),
+		l.line("relayNote")}
+	p := m.page(st, l.line("relay"), l.line("relayWorks"))
+	p.Lang = noticeCodes[l]
+	p.Paras, p.Reason = paras, l.line("relayReason")
 	if o := m.origin(st); o != "" {
-		p.Action = &mail.Link{Label: "Open Akkoord", URL: o + "/beheer"}
+		p.Action = &mail.Link{Label: l.line("open"), URL: o + "/beheer"}
 	}
-	return mail.Message{Subject: "Testmail van Akkoord", Body: strings.Join(paras, "\n\n") + "\n", Page: p}
+	return mail.Message{Subject: l.line("relayTitle"), Body: strings.Join(paras, "\n\n") + "\n", Page: p}
 }
 
 // adminMailPreview: a sample notice mail as HTML, with fictional notices
@@ -204,18 +205,20 @@ func (s *server) adminMailPreview(w http.ResponseWriter, r *http.Request) {
 		st.Origin = requestOrigin(r)
 	}
 	o := s.mail.origin(st)
-	p := s.mail.page(st, "2 nieuwe meldingen", "De Voorbeeldband: De repetitie van vrijdag is verplaatst")
-	p.Items = []mail.Item{{Title: "De Voorbeeldband", Line: "De repetitie van vrijdag is verplaatst naar 20:00", URL: o + "/vandaag"},
-		{Title: "De Voorbeeldband", Line: "Sanne vraagt of je zaterdag kunt spelen", URL: o + "/vandaag"}}
-	p.Action = &mail.Link{Label: "Open Akkoord", URL: o + "/vandaag"}
-	p.Reason = mailChoseReason
-	p.Links = []mail.Link{{Label: "Kiezen wat je krijgt", URL: o + "/ik/instellingen#meldingen"}, {Label: "Helemaal geen meldingen en overzichten meer per mail", URL: o + "/ik/instellingen#meldingen"}}
+	l := s.noticeLanguage(r.Context(), member(r).Account)
+	p := s.mail.page(st, l.line("many", 2), "De Voorbeeldband: "+l.line("exampleChange"))
+	p.Lang = noticeCodes[l]
+	p.Items = []mail.Item{{Title: "De Voorbeeldband", Line: l.line("exampleTime"), URL: o + "/vandaag"},
+		{Title: "De Voorbeeldband", Line: l.line("exampleAsk"), URL: o + "/vandaag"}}
+	p.Action = &mail.Link{Label: l.line("open"), URL: o + "/vandaag"}
+	p.Reason = l.line("reason")
+	p.Links = []mail.Link{{Label: l.line("prefs"), URL: o + "/ik/instellingen#meldingen"}, {Label: l.line("stopAll"), URL: o + "/ik/instellingen#meldingen"}}
 	html, err := mail.RenderHTML(p, "data:image/png;base64,"+base64.StdEncoding.EncodeToString(p.Logo))
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"html": html, "subject": "Akkoord: 2 nieuwe meldingen"})
+	writeJSON(w, 200, map[string]any{"html": html, "subject": "Akkoord: " + p.Heading})
 }
 
 // adminMailTest {to?}: one test mail (to the admin's own confirmed address by default).
@@ -246,7 +249,12 @@ func (s *server) adminMailTest(w http.ResponseWriter, r *http.Request) {
 	if s.rp == nil {
 		st.Origin = requestOrigin(r)
 	}
-	err = s.mail.deliver(ctx, st, 0, "test", to, s.mail.testMail(st))
+	// Do not look up another account for an arbitrary test address.
+	l := noticeNL
+	if a, ok := s.st.MailAddress(ctx, member(r).Account); ok && a.Verified != 0 && strings.EqualFold(a.Address, to) {
+		l = s.noticeLanguage(ctx, member(r).Account)
+	}
+	err = s.mail.deliver(ctx, st, 0, "test", to, s.mail.testMail(st, l))
 	class := mail.Class(err)
 	// Remember the outcome (and the address links use); a changed setting meanwhile wins.
 	raw := s.st.Setting(ctx, keyMailRelay)
@@ -537,7 +545,7 @@ func unsubWhat(kind string) string {
 	if kind == "alles" {
 		return "alle meldingen en overzichten"
 	}
-	if l := mailKindLabel[kind]; l != "" {
+	if l := noticeNL.mailKindLabel(kind); l != "" {
 		return "“" + l + "”"
 	}
 	return ""

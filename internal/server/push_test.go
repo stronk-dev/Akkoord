@@ -442,6 +442,7 @@ func TestReminderDeliveryRecheck(t *testing.T) {
 	ws, _ := st.CreateWorkspace(ctx, "Wolven")
 	sender, recipient := joined(t, ts, st, ws, "Jo"), joined(t, ts, st, ws, "Pim")
 	acct := st.MemberAccount(ctx, meID(recipient))
+	setNoticeLanguage(t, recipient, "en")
 	want(t, fp.subscribe(recipient, "/pim", "reminders"), 200)
 	send := func(offset int) (store.Event, Alert) {
 		t.Helper()
@@ -449,7 +450,7 @@ func TestReminderDeliveryRecheck(t *testing.T) {
 		e := mkEvent(t, sender, day, "avond", "repetitie")
 		want(t, sender.do("POST", "/api/reminders", store.Reminder{Event: e.ID, Part: e.Part, Day: e.Day}, nil), 200)
 		a := fp.waitFor(t, "/pim", offset)[offset-1]
-		if a.Kind != "reminders" || !strings.HasSuffix(a.Path, "?event="+itoa(e.ID)+"&antwoord=avond") || strings.Contains(a.Body, "Pim") {
+		if a.Kind != "reminders" || !strings.Contains(a.Body, "(evening)") || !strings.HasSuffix(a.Path, "?event="+itoa(e.ID)+"&antwoord=avond") || strings.Contains(a.Body, "Pim") {
 			t.Fatal(a)
 		}
 		return e, a

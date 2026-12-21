@@ -1,3 +1,4 @@
+import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // The Opnames library (/opnames, docs/UX.md §4d), v2: one entry per session.
 // A session is a night, (day, part, planner event): the sources the member
@@ -111,17 +112,18 @@ interface Opts {
 const KEY = 'akkoord.rec.lib';
 const DEF: Opts = { mode: 'liedjes', group: 'sessie', sort: 'day', dir: '', song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, arch: 'bottom', view: 'rows', soort: '' };
 /** The Soort filter: what a recording is (the server's rkind). */
-const SOORTEN: [string, string][] = [['', 'Alles'], ['loose', 'Losse opnames'], ['home', 'Thuisopnames'], ['original', 'Origineel'], ['track', 'Backing (instrumentaal, karaoke, origineel)'], ['backing', 'Instrumentaal'], ['karaoke', 'Karaoke'], ['stem', 'music.stems']];
+const SOORTEN: [string, string][] = uiTable(() => ([['', uiText('talk.all')], ['loose', uiText('uiOpnames.losseOpnames')], ['home', 'Thuisopnames'], ['original', 'Origineel'], ['track', uiText('uiOpnames.backingInstrumentaalKaraokeOrigineel')], ['backing', 'Instrumentaal'], ['karaoke', 'Karaoke'], ['stem', 'music.stems']]));
 /** The group of loose recordings (store.LooseKey): home takes and song tracks, after the nights. */
 export const LOOSE = 'l';
 const PAGE = 40; // sessions (a flat list: rows, see FLAT)
 const FLAT = 100;
 const PARTS: Record<string, string> = { middag: 'middag', avond: 'avond' };
-const KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden' };
-const TABS: [Mode, string, string][] = [
-  ['liedjes', 'Liedjes', 'Per liedje: elke take op zijn groeilijn, van welke soort ook. Bovenaan wat nog bij geen liedje hoort.'],
-];
-export const ARCH_TEXT = 'sessies die de band niet meer nodig heeft. Hun takes staan niet meer bij de liedjes, behalve favorieten en referenties. Terughalen kan altijd.';
+const KIND: Record<string, string> = uiTable(() => ({ repetitie: uiText('uiOpnames.repetitie'), optreden: uiText('firstsub.gig') }));
+const TABS: [Mode, string, string][] = uiTable(() => ([
+  ['liedjes', uiText('rail.liedjes'), uiText('uiOpnames.perLiedjeElkeTakeOp')],
+]));
+export let ARCH_TEXT: string;
+localizeLabel(() => { ARCH_TEXT = uiText('uiOpnames.sessiesDieDeBandNiet') });
 
 let host: LibHost;
 let root: HTMLElement;
@@ -132,7 +134,7 @@ let o: Opts = (() => {
 })();
 let ov: Overview | null = null, ovAsk = false;
 let q = '';
-const scopeNames = { songs: 'Per liedje', whole: 'Hele opnames', loose: 'Jams en losse stukken' };
+const scopeNames = uiTable(() => ({ songs: uiText('uiLiedjes.perLiedje'), whole: uiText('uiOpnames.heleOpnames'), loose: uiText('uiOpnames.jamsEnLosseStukken') }));
 const pageSize = 20;
 let scope: OverviewScope = 'songs', offset = 0, pendingOpen = false;
 let lines: IntersectionObserver | undefined;
@@ -182,13 +184,13 @@ const sel = (k: string) => `[data-key="${CSS.escape(k)}"]`;
 
 /** A row's name: a take by its song with the chapter's title as subtitle (the server derived it), else its own name. */
 export function rowName(r: LibRow): TakeName {
-  return { title: r.name || `Opname ${fmtDay(r.day)}`, subtitle: r.take ? r.subtitle ?? '' : '' };
+  return { title: r.name || `${uiText('firstcard.recording')} ${fmtDay(r.day)}`, subtitle: r.take ? r.subtitle ?? '' : '' };
 }
 /** A private source (the uploader's own round): opens in the editor. */
 export const isSource = (r: { take?: boolean; visibility: string }) => !r.take && r.visibility === 'private';
 /** A night's heading: "do 10 dec 2026 · avond · Optreden · Melkweg". */
 export function nightTitle(g: Pick<LibGroup, 'day' | 'part' | 'event_kind' | 'setlist_name'>): string {
-  return [fmtLong(g.day ?? ''), PARTS[g.part ?? ''] ?? '', g.event_kind ? KIND[g.event_kind] ?? g.event_kind : '', g.setlist_name ?? ''].filter(Boolean).join(' · ') || 'Sessie';
+  return [fmtLong(g.day ?? ''), PARTS[g.part ?? ''] ?? '', g.event_kind ? KIND[g.event_kind] ?? g.event_kind : '', g.setlist_name ?? ''].filter(Boolean).join(' · ') || uiText('uiOpnames.sessie2');
 }
 
 /** ?open=… for the app's URLs, so the open session survives navigation. */
@@ -278,7 +280,7 @@ export async function reloadLibrary(keep = false): Promise<void> {
     list?.removeAttribute('aria-busy');
     if (!got) {
       pendingOpen = false;
-      if (list) list.innerHTML = '<p class="pad">Opnames laden is niet gelukt. <button data-oretry>Opnieuw proberen</button></p>';
+      if (list) list.innerHTML = `<p class="pad">${uiText('uiOpnames.opnamesLadenIsNietGelukt')} <button data-oretry>${uiText('learn.retry')}</button></p>`;
       return;
     }
     if (got.counts && offset && offset >= got.counts[scope]) {
@@ -359,36 +361,36 @@ async function loadArchive(more = false) {
 // ---------- drawing ----------
 function topHtml() {
   return `<div class="rl-top">
-      <h2 class="rl-h">Opnames <span class="small" id="rlCount"></span></h2>
-      <button class="sm rl-hide" id="rlHide" aria-label="Bibliotheek inklappen" aria-expanded="true" aria-controls="rLib" data-tip="Bibliotheek inklappen: de sessie krijgt de hele breedte">${icon('left')}</button>
-      <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="Zoek op naam, muzikant of maand" aria-label="Zoeken in opnames" value="${esc(q)}" autocomplete="off"></label>
-      ${TABS.length < 2 ? '' : `<div class="seg rmode" role="tablist" aria-label="Opnames per">${TABS.map(([m, l, tip]) => `<button class="sm" role="tab" data-tab="${m}" aria-selected="${o.mode === m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>`}
-      <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" aria-label="Filters" data-tip="Filteren op liedje, periode, afspraak, kenmerk, wie en archief"${o.mode === 'liedjes' ? ' hidden' : ''}>${icon('sliders')}<span class="lbl"> Filters</span><b id="rlFiltN"></b></button>
-      <button class="pri fullonly" id="rNew" aria-label="Opname toevoegen" data-tip="Toevoegen: eerst de vraag wat het is (een avond, studio, idee, thuis, les of het origineel)">${icon('upload')}<span class="lbl"> Toevoegen</span></button>
+      <h2 class="rl-h">${uiText('rail.opnames')} <span class="small" id="rlCount"></span></h2>
+      <button class="sm rl-hide" id="rlHide" aria-label="${uiAttribute('uiOpnames.bibliotheekInklappen')}" aria-expanded="true" aria-controls="rLib" data-tip="${uiAttribute('uiOpnames.bibliotheekInklappenDeSessieKrijgt')}">${icon('left')}</button>
+      <label class="rl-q">${icon('search')}<input type="search" id="rlQ" placeholder="${uiAttribute('uiOpnames.zoekOpNaamMuzikantOf')}" aria-label="${uiAttribute('uiOpnames.zoekenInOpnames')}" value="${esc(q)}" autocomplete="off"></label>
+      ${TABS.length < 2 ? '' : `<div class="seg rmode" role="tablist" aria-label="${uiAttribute('uiOpnames.opnamesPer')}">${TABS.map(([m, l, tip]) => `<button class="sm" role="tab" data-tab="${m}" aria-selected="${o.mode === m}" aria-pressed="${o.mode === m}" data-tip="${esc(tip)}">${l}</button>`).join('')}</div>`}
+      <button class="sm rl-fb" id="rlFiltBtn" aria-expanded="${filtersOpen}" aria-label="${uiAttribute('uiOpnames.filters')}" data-tip="${uiAttribute('uiOpnames.filterenOpLiedjePeriodeAfspraak')}"${o.mode === 'liedjes' ? ' hidden' : ''}>${icon('sliders')}<span class="lbl"> ${uiText('uiOpnames.filters')}</span><b id="rlFiltN"></b></button>
+      <button class="pri fullonly" id="rNew" aria-label="${uiAttribute('firstchannel.add')}" data-tip="${uiAttribute('uiOpnames.toevoegenEerstDeVraagWat')}">${icon('upload')}<span class="lbl"> ${uiText('firstbook.add')}</span></button>
     </div>
-    <div class="rl-filters" id="rlFilters" role="group" aria-label="Filters">${filtersHtml()}</div>`;
+    <div class="rl-filters" id="rlFilters" role="group" aria-label="${uiAttribute('uiOpnames.filters')}">${filtersHtml()}</div>`;
 }
 function filtersHtml() {
   const songs = host.songs(), sets = host.sets(), ms = host.members();
   const y = new Date().getFullYear();
   const s = (v: unknown, x: unknown) => v === x ? ' selected' : '';
-  return `<div class="rl-sheet-h"><b>Filters</b><button class="sm" data-lf="close">${tr('runband.finish')}</button></div>
-    <label>Liedje <select id="rlSong"><option value="0">Alle liedjes</option>${songs.map(x => `<option value="${x.id}"${s(o.song, x.id)}>${esc(x.title || 'Naamloos')}</option>`).join('')}</select></label>
-    <label>Periode <select id="rlPeriod"><option value="">Altijd</option><option value="30"${s(o.period, '30')}>Laatste 30 dagen</option><option value="90"${s(o.period, '90')}>Laatste 3 maanden</option><option value="year"${s(o.period, 'year')}>Dit jaar</option>${[y - 1, y - 2, y - 3].map(v => `<option value="${v}"${s(o.period, String(v))}>${v}</option>`).join('')}<option value="custom"${s(o.period, 'custom')}>Van … tot …</option></select></label>
-    ${o.period === 'custom' ? `<label>Van <input type="date" id="rlFrom" value="${esc(o.from)}"></label><label>Tot <input type="date" id="rlTo" value="${esc(o.to)}"></label>` : ''}
-    <label>Afspraak of setlijst <select id="rlCtx"><option value="">Alles</option><optgroup label="Afspraak"><option value="k:repetitie"${s(o.ctx, 'k:repetitie')}>Repetities</option><option value="k:optreden"${s(o.ctx, 'k:optreden')}>Optredens</option></optgroup>${sets.length ? `<optgroup label="Setlijst">${sets.map(x => `<option value="s:${x.id}"${s(o.ctx, 's:' + x.id)}>${esc(x.name || 'Naamloos')}</option>`).join('')}</optgroup>` : ''}</select></label>
-    <label>Soort <select id="rlSoort" data-tip="Wat het is: sessies, thuisopnames, of de sporen van een liedje (origineel, instrumentaal, karaoke, losse sporen)">${SOORTEN.map(([v, l]) => `<option value="${v}"${s(o.soort, v)}>${esc(v==='stem'?musicText('music.stems'):l)}</option>`).join('')}</select></label>
-    <label>Kenmerk <select id="rlFlag"><option value="">Alles</option><option value="ref"${s(o.flag, 'ref')}>Referentie</option><option value="kept"${s(o.flag, 'kept')}>Bewaard</option><option value="fav"${s(o.flag, 'fav')}>Favoriet van iemand</option><option value="mine"${s(o.flag, 'mine')}>Mijn favorieten</option></select></label>
-    <label>Door <select id="rlWho"><option value="0">Iedereen</option>${ms.map(m => `<option value="${m.id}"${s(o.who, m.id)}>${esc(m.name)}</option>`).join('')}</select></label>
-    <label>Archief <select id="rlArch" data-tip="Het archief: sessies die iemand van de band archiveerde omdat ze niet meer nodig zijn"><option value="bottom"${s(o.arch, 'bottom')}>Archief: onderaan tonen</option><option value="hide"${s(o.arch, 'hide')}>Archief: verbergen</option><option value="only"${s(o.arch, 'only')}>Alleen het archief</option></select></label>
-    <button class="sm" data-lf="clear"${filtered() ? '' : ' hidden'}>${icon('x')} Wissen</button>`;
+  return `<div class="rl-sheet-h"><b>${uiText('uiOpnames.filters')}</b><button class="sm" data-lf="close">${tr('runband.finish')}</button></div>
+    <label>${uiText('uiLiedjes.liedje')} <select id="rlSong"><option value="0">${uiText('learn.allSongs')}</option>${songs.map(x => `<option value="${x.id}"${s(o.song, x.id)}>${esc(x.title || uiText('firstday.untitled'))}</option>`).join('')}</select></label>
+    <label>${uiText('uiAgenda.periode')} <select id="rlPeriod"><option value="">${uiText('live.always')}</option><option value="30"${s(o.period, '30')}>${uiText('uiOpnames.laatste30Dagen')}</option><option value="90"${s(o.period, '90')}>${uiText('uiOpnames.laatste3Maanden')}</option><option value="year"${s(o.period, 'year')}>${uiText('uiOpnames.ditJaar')}</option>${[y - 1, y - 2, y - 3].map(v => `<option value="${v}"${s(o.period, String(v))}>${v}</option>`).join('')}<option value="custom"${s(o.period, 'custom')}>${uiText('uiOpnames.vanTot')}</option></select></label>
+    ${o.period === 'custom' ? `<label>${uiText('venue.from')} <input type="date" id="rlFrom" value="${esc(o.from)}"></label><label>${uiText('venue.until')} <input type="date" id="rlTo" value="${esc(o.to)}"></label>` : ''}
+    <label>${uiText('uiOpnames.afspraakOfSetlijst')} <select id="rlCtx"><option value="">${uiText('talk.all')}</option><optgroup label="${uiAttribute('firstday.event')}"><option value="k:repetitie"${s(o.ctx, 'k:repetitie')}>${uiText('uiOpnames.repetities')}</option><option value="k:optreden"${s(o.ctx, 'k:optreden')}>${uiText('firstday.gigs')}</option></optgroup>${sets.length ? `<optgroup label="${uiAttribute('agenda.setlist')}">${sets.map(x => `<option value="s:${x.id}"${s(o.ctx, 's:' + x.id)}>${esc(x.name || uiText('firstday.untitled'))}</option>`).join('')}</optgroup>` : ''}</select></label>
+    <label>${uiText('firstday.type')} <select id="rlSoort" data-tip="${uiAttribute('uiOpnames.watHetIsSessiesThuisopnames')}">${SOORTEN.map(([v, l]) => `<option value="${v}"${s(o.soort, v)}>${esc(v==='stem'?musicText('music.stems'):l)}</option>`).join('')}</select></label>
+    <label>${uiText('uiOpnames.kenmerk')} <select id="rlFlag"><option value="">${uiText('talk.all')}</option><option value="ref"${s(o.flag, 'ref')}>${uiText('learn.reference')}</option><option value="kept"${s(o.flag, 'kept')}>${uiText('uiOpnames.bewaard')}</option><option value="fav"${s(o.flag, 'fav')}>${uiText('uiOpnames.favorietVanIemand')}</option><option value="mine"${s(o.flag, 'mine')}>${uiText('uiOpnames.mijnFavorieten')}</option></select></label>
+    <label>${uiText('uiLiedjes.door')} <select id="rlWho"><option value="0">${uiText('landing.whoIedereen')}</option>${ms.map(m => `<option value="${m.id}"${s(o.who, m.id)}>${esc(m.name)}</option>`).join('')}</select></label>
+    <label>${uiText('uiOpnames.archief')} <select id="rlArch" data-tip="${uiAttribute('uiOpnames.hetArchiefSessiesDieIemand')}"><option value="bottom"${s(o.arch, 'bottom')}>${uiText('uiOpnames.archiefOnderaanTonen')}</option><option value="hide"${s(o.arch, 'hide')}>${uiText('uiOpnames.archiefVerbergen')}</option><option value="only"${s(o.arch, 'only')}>${uiText('uiOpnames.alleenHetArchief')}</option></select></label>
+    <button class="sm" data-lf="clear"${filtered() ? '' : ' hidden'}>${icon('x')} ${uiText('firstday.erase')}</button>`;
 }
 function headHtml() {
   const col = (k: Opts['sort'], label: string, cls: string) => {
     const on = o.sort === k, asc = o.dir ? o.dir === 'asc' : k === 'name' || k === 'who';
-    return `<button class="rl-sort ${cls}" data-sort="${k}" aria-sort="${on ? (asc ? 'ascending' : 'descending') : 'none'}" data-tip="Sorteren op ${label.toLowerCase()}">${label}${on ? ` ${icon(asc ? 'up' : 'down')}` : ''}</button>`;
+    return `<button class="rl-sort ${cls}" data-sort="${k}" aria-sort="${on ? (asc ? 'ascending' : 'descending') : 'none'}" data-tip="${uiAttribute('uiOpnames.sorterenOp')} ${label.toLowerCase()}">${label}${on ? ` ${icon(asc ? 'up' : 'down')}` : ''}</button>`;
   };
-  return `<div class="rl-row rl-headrow" role="row">${col('name', 'Naam', 'c-name')}<span class="c-ctx">Context</span>${col('day', 'Datum', 'c-day')}${col('length', 'Lengte', 'c-len')}${col('who', 'Door', 'c-who')}<span class="c-flags">Kenmerken</span></div>`;
+  return `<div class="rl-row rl-headrow" role="row">${col('name', uiText('set.name'), 'c-name')}<span class="c-ctx">${uiText('uiOpnames.context')}</span>${col('day', uiText('setlist.date'), 'c-day')}${col('length', 'Lengte', 'c-len')}${col('who', uiText('uiLiedjes.door'), 'c-who')}<span class="c-flags">${uiText('uiOpnames.kenmerken')}</span></div>`;
 }
 
 export function drawRatings() { if (root && app.me) drawBody() }
@@ -400,9 +402,9 @@ export function drawLibrary(reset = false) {
     if (onOverview()) readOverview();
   }
   const top = reset ? 0 : root.querySelector('#rList')?.scrollTop ?? 0;
-  if (!app.me) { revealed.clear(); root.innerHTML = '<p class="small pad">Opnames zijn van de band. Meld je aan met een uitnodiging (Band).</p>'; return }
+  if (!app.me) { revealed.clear(); root.innerHTML = `<p class="small pad">${uiText('uiOpnames.opnamesZijnVanDeBand')}</p>`; return }
   const focus = document.activeElement?.id;
-  root.innerHTML = `${topHtml()}<button id="rDraftStatus" type="button" hidden></button><div class="rl-table"><div class="rl-body" id="rList" role="${grouped() ? 'tree' : 'grid'}" aria-label="Opnames"></div></div>`;
+  root.innerHTML = `${topHtml()}<button id="rDraftStatus" type="button" hidden></button><div class="rl-table"><div class="rl-body" id="rList" role="${grouped() ? 'tree' : 'grid'}" aria-label="${uiAttribute('rail.opnames')}"></div></div>`;
   root.classList.toggle('rl-fopen', filtersOpen);
   if (focus === 'rlQ') { const i = root.querySelector<HTMLInputElement>('#rlQ')!; i.focus(); i.setSelectionRange(i.value.length, i.value.length) }
   drawBody();
@@ -416,7 +418,7 @@ function countText() {
 function noticeHtml() {
   if (!hidden) return '';
   const [one, many] = unit();
-  return `<div class="rl-notice small" role="status">${icon('sliders')} <span>${plural(hidden, one, many)} verborgen door filters</span> · <button class="sm" data-lf="clear">Alles tonen</button></div>`;
+  return `<div class="rl-notice small" role="status">${icon('sliders')} <span>${plural(hidden, one, many)} ${uiText('uiOpnames.verborgenDoorFilters')}</span> · <button class="sm" data-lf="clear">${uiText('firstday.showAll')}</button></div>`;
 }
 // A live rating or recording update can redraw a tree item between two
 // keystrokes. Return to that exact visible row, even if its rank changed.
@@ -441,7 +443,7 @@ function drawSongs(el: HTMLElement) {
   if (c) c.textContent = '';
   lines?.disconnect();
   if (!ov) {
-    el.innerHTML = '<p class="small pad">Laden…</p>';
+    el.innerHTML = `<p class="small pad">${uiText('firstguide.loading')}</p>`;
     // The overview went stale while no reload was on its way (a change while Opnames was hidden): fetch it now.
     if (!ovAsk) { ovAsk = true; void reloadLibrary().finally(() => { ovAsk = false }) }
     return;
@@ -450,12 +452,12 @@ function drawSongs(el: HTMLElement) {
   const bare = !ov.total && !q;
   root.classList.toggle('rl-bare', bare);
   if (bare) {
-    el.innerHTML = `<div class="rl-empty"><p>${full() ? 'Nog geen opnames. Neem de volgende repetitie op met je telefoon of voeg een bestand toe met <b>Toevoegen</b>. Een opname blijft privé tot je er nummers uit deelt.'
-      : 'De band heeft nog geen opnames met je gedeeld. Ze verschijnen hier zodra dat gebeurt.'}</p></div>`;
+    el.innerHTML = `<div class="rl-empty"><p>${full() ? `${uiText('uiOpnames.nogGeenOpnamesNeemDe')} <b>${uiText('firstbook.add')}</b>${uiText('uiOpnames.eenOpnameBlijftPriveTot')}`
+      : uiText('uiOpnames.deBandHeeftNogGeen')}</p></div>`;
     return;
   }
   if (ov.shared) {
-    el.innerHTML = `<p class="small pad">Wat de band met je deelde.</p><ul class="rs-shared">${ov.shared.map(x => `<li><a class="rs-srow" href="/opnames/${x.id}" data-id="${x.id}">${icon('play')} <b>${esc(x.title)}</b> <span class="small">${esc(new Date(x.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }))}</span></a></li>`).join('')}</ul>`;
+    el.innerHTML = `<p class="small pad">${uiText('uiOpnames.watDeBandMetJe')}</p><ul class="rs-shared">${ov.shared.map(x => `<li><a class="rs-srow" href="/opnames/${x.id}" data-id="${x.id}">${icon('play')} <b>${esc(x.title)}</b> <span class="small">${esc(new Date(x.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }))}</span></a></li>`).join('')}</ul>`;
     return;
   }
   const w = el.clientWidth || root.clientWidth || 360;
@@ -464,10 +466,10 @@ function drawSongs(el: HTMLElement) {
   const buttons = (Object.keys(scopeNames) as OverviewScope[]).map(k =>
     `<button type="button" data-oscope="${k}" aria-pressed="${scope === k}">${scopeNames[k]} <span>${counts[k]}</span></button>`).join('');
   const pages = n > pageSize ? `<div class="rs-pages">
-    <button data-opage="${offset - pageSize}" ${offset ? '' : 'disabled'}>Vorige</button>
-    <span class="small" role="status">${offset + 1}–${Math.min(n, offset + pageSize)} van ${n}</span>
-    <button data-opage="${offset + pageSize}" ${offset + pageSize < n ? '' : 'disabled'}>Volgende</button></div>` : '';
-  el.innerHTML = `<div class="rs-scope" role="group" aria-label="Opnames weergeven">${buttons}</div>` +
+    <button data-opage="${offset - pageSize}" ${offset ? '' : 'disabled'}>${uiText('firstmovie.prev')}</button>
+    <span class="small" role="status">${offset + 1}–${Math.min(n, offset + pageSize)} ${uiText('uiAgenda.van')} ${n}</span>
+    <button data-opage="${offset + pageSize}" ${offset + pageSize < n ? '' : 'disabled'}>${uiText('firstmovie.next')}</button></div>` : '';
+  el.innerHTML = `<div class="rs-scope" role="group" aria-label="${uiAttribute('uiOpnames.opnamesWeergeven')}">${buttons}</div>` +
     songsTabHtml(ov, q, narrow ? w - 16 : Math.min(360, w - 420), narrow) + pages;
   if (ov.songs.length) lines = observeSongLines(el, ov, q, narrow);
   const curSong = host.currentSong();
@@ -486,7 +488,7 @@ function drawBody() {
   if (!el) return;
   const c = root.querySelector('#rlCount'); if (c) c.textContent = countText();
   const n = root.querySelector('#rlFiltN'); if (n) n.textContent = filtered() ? ' ·' : '';
-  if (!loaded) { el.innerHTML = '<p class="small pad">Laden…</p>'; return }
+  if (!loaded) { el.innerHTML = `<p class="small pad">${uiText('firstguide.loading')}</p>`; return }
   root.classList.toggle('rl-songs', o.mode === 'liedjes');
   if (o.mode === 'liedjes') { drawSongs(el); return }
   root.classList.remove('rl-bare');
@@ -496,7 +498,7 @@ function drawBody() {
   // Only surface sources returned for this member and current library filters.
   const unfinished = grouped() || rows.length ? (grouped() ? keys.flatMap(k => rowsBy.get(k) || []) : rows).filter(r => !r.take && !r.sample && !r.archived &&
     (r.state === 'uploading' || r.state === 'draft' || groups[r.group]?.recordings?.some(x=>x.id===r.id && (x.unpublished || x.changed)))) : [];
-  const resume = unfinished.length ? `<details class="rl-resume"><summary>Verder werken · ${unfinished.length} in deze selectie</summary>
+  const resume = unfinished.length ? `<details class="rl-resume"><summary>${uiText('uiOpnames.verderWerken')} ${unfinished.length} ${uiText('uiOpnames.inDezeSelectie')}</summary>
     ${unfinished.map(r=>`<a href="/opnames/${r.id}${r.state === 'uploading' ? '' : '/bewerken'}"><span>${esc(r.name)} · ${esc(r.day)}</span>${host.badge(r)}</a>`).join('')}</details>` : '';
   el.innerHTML = `${noticeHtml()}${resume}${head}<div id="rlItems" class="${gridOn() ? 'rl-grid' : 'rl-acc'}"></div><div id="rlArchive"></div>`;
   // Nothing at all (Sessies holds the member's own sources too): no search,
@@ -504,9 +506,9 @@ function drawBody() {
   const bare = empty && !filtered() && !q && !archN;
   root.classList.toggle('rl-bare', bare);
   if (empty) {
-    el.querySelector('#rlItems')!.innerHTML = `<div class="rl-empty"><p>${filtered() ? 'Niets gevonden met deze filters.' : archN ? 'Alles staat in het archief (hieronder).'
-      : !bare ? 'Nog geen opnames van de band.' : full() ? 'Nog geen opnames. Neem de volgende repetitie op met je telefoon of voeg een bestand toe met <b>Toevoegen</b>. Een opname blijft privé tot je er nummers uit deelt.'
-      : 'De band heeft nog geen opnames met je gedeeld. Ze verschijnen hier zodra dat gebeurt.'}</p>${filtered() ? '<button class="sm" data-lf="clear">Filters wissen</button>' : ''}</div>`;
+    el.querySelector('#rlItems')!.innerHTML = `<div class="rl-empty"><p>${filtered() ? uiText('uiOpnames.nietsGevondenMetDezeFilters') : archN ? uiText('uiOpnames.allesStaatInHetArchief')
+      : !bare ? uiText('uiOpnames.nogGeenOpnamesVanDe') : full() ? `${uiText('uiOpnames.nogGeenOpnamesNeemDe')} <b>${uiText('firstbook.add')}</b>${uiText('uiOpnames.eenOpnameBlijftPriveTot')}`
+      : uiText('uiOpnames.deBandHeeftNogGeen')}</p>${filtered() ? `<button class="sm" data-lf="clear">${uiText('firstguide.reset')}</button>` : ''}</div>`;
   }
   appendItems(0);
   restoreRow(focus);
@@ -529,7 +531,7 @@ function appendItems(from: number) {
   }
   else for (let i = from; i < rows.length; i++) out.push(rowHtml(rows[i], i, cur.id));
   el.insertAdjacentHTML('beforeend', out.join(''));
-  if (next) el.insertAdjacentHTML('afterend', `<div class="rl-more small" role="none"><button class="sm" data-lf="more">Meer laden (${grouped() ? keys.length : rows.length} van ${total})</button></div>`);
+  if (next) el.insertAdjacentHTML('afterend', `<div class="rl-more small" role="none"><button class="sm" data-lf="more">${uiText('uiOpnames.meerLaden')}${grouped() ? keys.length : rows.length} ${uiText('uiAgenda.van')} ${total})</button></div>`);
   if (!root.querySelector('#rList [tabindex="0"]')) {
     const first = root.querySelector<HTMLElement>(`.rl-t[data-id="${cur.id}"], .rl-item[data-id="${cur.id}"]`) ?? root.querySelector<HTMLElement>('.rl-sh, .rl-card, .rl-item');
     first?.setAttribute('tabindex', '0');
@@ -544,25 +546,25 @@ function drawArchive() {
   if (!el) return;
   if (!grouped() || o.arch !== 'bottom' || !archN || next) { el.innerHTML = ''; return }
   const cur = host.current();
-  const items = archOpen ? (archLoaded ? archKeys.map(k => gridOn() ? cardHtml(k, cur) : sessHtml(k, cur)).join('') || '<p class="small pad">Niets in het archief.</p>' : '<p class="small pad">Laden…</p>') : '';
+  const items = archOpen ? (archLoaded ? archKeys.map(k => gridOn() ? cardHtml(k, cur) : sessHtml(k, cur)).join('') || `<p class="small pad">${uiText('uiOpnames.nietsInHetArchief')}</p>` : `<p class="small pad">${uiText('firstguide.loading')}</p>`) : '';
   el.className = 'rl-archs' + (archOpen ? ' open' : '');
-  el.innerHTML = `<div class="rl-archh" role="button" tabindex="-1" aria-expanded="${archOpen}" data-arch>${icon('right')}<span><b>Archief (${archN})</b>: ${ARCH_TEXT}</span></div>
-    ${archOpen ? `<div class="${gridOn() ? 'rl-grid' : 'rl-acc'}">${items}</div>${archNext ? '<div class="small pad"><button class="sm" data-lf="archmore">Meer uit het archief</button></div>' : ''}` : ''}`;
+  el.innerHTML = `<div class="rl-archh" role="button" tabindex="-1" aria-expanded="${archOpen}" data-arch>${icon('right')}<span><b>${uiText('uiOpnames.archief2')}${archN})</b>: ${ARCH_TEXT}</span></div>
+    ${archOpen ? `<div class="${gridOn() ? 'rl-grid' : 'rl-acc'}">${items}</div>${archNext ? `<div class="small pad"><button class="sm" data-lf="archmore">${uiText('uiOpnames.meerUitHetArchief')}</button></div>` : ''}` : ''}`;
 }
 
 // ---------- a session ----------
 const takesOf = (k: string) => (rowsBy.get(k) ?? []).filter(r => r.take);
 const othersOf = (k: string) => (rowsBy.get(k) ?? []).filter(r => !r.take);
 function sessTitle(g: LibGroup, k: string) {
-  if (k === LOOSE) return 'Losse opnames';
-  if (k.startsWith('s')) return +k.slice(1) ? g.title || rowsBy.get(k)?.[0]?.song_title || 'Liedje' : 'Zonder liedje';
+  if (k === LOOSE) return uiText('uiOpnames.losseOpnames');
+  if (k.startsWith('s')) return +k.slice(1) ? g.title || rowsBy.get(k)?.[0]?.song_title || uiText('uiLiedjes.liedje') : uiText('uiOpnames.zonderLiedje');
   return nightTitle(g);
 }
 function sessMeta(g: LibGroup, k: string) {
   if (k === LOOSE) {
     const rs = rowsBy.get(k) ?? [], by = new Map<string, number>();
     for (const r of rs) { const s = KIND_SHORT[(r.kind || 'home') as Kind]; by.set(s, (by.get(s) ?? 0) + 1) }
-    return [plural(g.count, 'opname', 'opnames'), 'thuisopnames en sporen van liedjes, bij geen avond', [...by].map(([s, n]) => `${n} ${s.toLowerCase()}`).join(', ')].filter(Boolean).join(' · ');
+    return [plural(g.count, 'opname', 'opnames'), uiText('uiOpnames.thuisopnamesEnSporenVanLiedjes'), [...by].map(([s, n]) => `${n} ${s.toLowerCase()}`).join(', ')].filter(Boolean).join(' · ');
   }
   const sample = !!g.recordings?.length && g.recordings.every(r => r.sample);
   const parts = [g.takes ? plural(g.takes, 'take', 'takes') : sample ? g.recordings!.map(r => r.name).join(', ') : (g.recordings?.length ? plural(g.recordings.length, 'opname', 'opnames') : ''), g.takes && g.duration ? host.clock(g.duration) : ''];
@@ -576,8 +578,8 @@ function sessMeta(g: LibGroup, k: string) {
  */
 /** Processing of a session's sources: Mislukt (the server sends it only to the uploader and helpers) before Verwerken. */
 function workBadge(rows: (LibRow | undefined)[]) {
-  return rows.some(r => r?.work === 'failed') ? '<span class="rbadge warn" data-work="failed" data-tip="Een stap van de verwerking lukte niet. Open de opname om het opnieuw te proberen.">Mislukt</span>'
-    : rows.some(r => r?.work === 'busy') ? '<span class="rbadge" data-work="busy" data-tip="De server maakt nog de golfvorm of de luisterkopie. Luisteren kan al.">Verwerken</span>' : '';
+  return rows.some(r => r?.work === 'failed') ? `<span class="rbadge warn" data-work="failed" data-tip="${uiAttribute('uiOpnames.eenStapVanDeVerwerking')}">${uiText('uiLiedjes.mislukt')}</span>`
+    : rows.some(r => r?.work === 'busy') ? `<span class="rbadge" data-work="busy" data-tip="${uiAttribute('uiOpnames.deServerMaaktNogDe')}">${uiText('uiOpnames.verwerken')}</span>` : '';
 }
 export function recInfo(g: LibGroup, rs: LibRow[]): string {
   const recs = g.recordings ?? [];
@@ -587,8 +589,8 @@ export function recInfo(g: LibGroup, rs: LibRow[]): string {
     return `<span class="small rl-rm">${icon('wave')} ${esc([plural(recs.length, 'opname', 'opnames'), d ? host.clock(d) : ''].filter(Boolean).join(' · '))}${workBadge(recs.map(x => rs.find(y => y.id === x.id)))}</span>`;
   }
   const x = recs[0], r = rs.find(y => y.id === x.id);
-  const pub = x.edit && !x.sample && (x.published || x.unpublished) ? `${x.published ?? 0} van ${(x.published ?? 0) + (x.unpublished ?? 0)} gepubliceerd` : '';
-  const what = x.visibility === 'private' ? 'Bron' : 'Hele opname';
+  const pub = x.edit && !x.sample && (x.published || x.unpublished) ? `${x.published ?? 0} ${uiText('uiAgenda.van')} ${(x.published ?? 0) + (x.unpublished ?? 0)} gepubliceerd` : '';
+  const what = x.visibility === 'private' ? uiText('uiLiedjes.bron') : uiText('uiOpnames.heleOpname');
   return `<span class="small rl-rm">${icon(x.visibility === 'private' ? 'wave' : 'listen')} ${esc([what, r?.duration ? host.clock(r.duration) : '', x.chapters ? plural(x.chapters, 'nummer', 'nummers') : '', pub, r?.uploaded_by ?? ''].filter(Boolean).join(' · '))}${workBadge([r])}</span>`;
 }
 /** The badges and state chips of a session: Nieuw, Gearchiveerd, Eigen ronde, what is not published or changed. */
@@ -596,31 +598,31 @@ function sessBadges(g: LibGroup) {
   const recs = g.recordings ?? [];
   // A sample (Voorbeeld-sessie) is the band's as a whole recording: no nudge to publish takes from it.
   const unpub = recs.reduce((s, r) => s + (r.edit && !r.sample ? r.unpublished ?? 0 : 0), 0), changed = recs.reduce((s, r) => s + (r.edit && !r.sample ? r.changed ?? 0 : 0), 0);
-  return (recs.length && recs.every(r => r.sample) ? '<span class="rbadge smpb" data-tip="Voorbeeld: gemaakt bij de voorbeeldliedjes">Voorbeeld</span>' : '')
-    + (g.unread ? '<span class="rbadge new">Nieuw</span>' : '')
-    + (g.archived ? `<span class="rbadge arch" data-tip="Gearchiveerd${g.archived_by ? ` door ${esc(g.archived_by)}` : ''}${g.archived_at ? ` op ${esc(new Date(g.archived_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }))}` : ''}">Gearchiveerd</span>` : '')
-    + (recs.some(r => r.visibility === 'private') && !g.takes ? '<span class="rbadge own" data-tip="Nog niet gepubliceerd: alleen jij (en wie meekijkt) ziet deze opname">Eigen ronde</span>' : '')
-    + (unpub ? `<span class="rchip" data-tip="Nummers die de band nog niet heeft: kies ze in Bewerken">${unpub} niet gepubliceerd</span>` : '')
-    + (changed ? `<span class="rchip warn" data-tip="Gepubliceerde nummers die je daarna nog bewerkte: Bijwerken in de editor">${changed} gewijzigd</span>` : '');
+  return (recs.length && recs.every(r => r.sample) ? `<span class="rbadge smpb" data-tip="${uiAttribute('uiOpnames.voorbeeldGemaaktBijDeVoorbeeldliedjes')}">${uiText('uiLiedjes.voorbeeld')}</span>` : '')
+    + (g.unread ? `<span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : '')
+    + (g.archived ? `<span class="rbadge arch" data-tip="${uiAttribute('uiOpnames.gearchiveerd')}${g.archived_by ? ` door ${esc(g.archived_by)}` : ''}${g.archived_at ? ` op ${esc(new Date(g.archived_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }))}` : ''}">${uiText('uiOpnames.gearchiveerd')}</span>` : '')
+    + (recs.some(r => r.visibility === 'private') && !g.takes ? `<span class="rbadge own" data-tip="${uiAttribute('uiOpnames.nogNietGepubliceerdAlleenJij')}">${uiText('uiOpnames.eigenRonde')}</span>` : '')
+    + (unpub ? `<span class="rchip" data-tip="${uiAttribute('uiOpnames.nummersDieDeBandNog')}">${unpub} ${uiText('uiLiedjes.nietGepubliceerd')}</span>` : '')
+    + (changed ? `<span class="rchip warn" data-tip="${uiAttribute('uiOpnames.gepubliceerdeNummersDieJeDaarna')}">${changed} ${uiText('firstday.changed')}</span>` : '');
 }
 /** Who archived a session and when (an archived one). */
 function soonHtml(g: LibGroup, k: string) {
   if (!k.startsWith('n') || !g.archived) return '';
   const when = g.archived_at ? new Date(g.archived_at).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-  return `<span class="rl-soon small">Gearchiveerd${g.archived_by ? ` door ${esc(g.archived_by)}` : ''}${when ? ` op ${esc(when)}` : ''}</span>`;
+  return `<span class="rl-soon small">${uiText('uiOpnames.gearchiveerd')}${g.archived_by ? ` door ${esc(g.archived_by)}` : ''}${when ? ` op ${esc(when)}` : ''}</span>`;
 }
 function sessActions(g: LibGroup, k: string, page = false) {
   const ed = (g.recordings ?? []).find(r => r.edit);
   const night = k.startsWith('n');
-  if (k === LOOSE) return (rowsBy.get(k) ?? []).length ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle losse opnames na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '';
+  if (k === LOOSE) return (rowsBy.get(k) ?? []).length ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="${uiAttribute('firstchannel.play')}" data-tip="${uiAttribute('uiOpnames.alleLosseOpnamesNaElkaar')}">${icon('play')}<span class="lbl"> ${uiText('firstchannel.play')}</span></button>` : '';
   // A song's takes, heard: the song on my own werklijst in one tap (U90's take action, here for the song as a whole).
-  const work = k.startsWith('s') && +k.slice(1) && full() && !page ? `<button class="sm" data-sa="work" data-key="${esc(k)}" aria-label="Op mijn werklijst" data-tip="Dit liedje op je eigen werklijst in Oefenen">${icon('list')}<span class="lbl"> Werklijst</span></button>` : '';
-  return (night && !page ? nightChip(k) : '') + work + (g.takes ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="Alles afspelen" data-tip="Alle takes van deze sessie na elkaar">${icon('play')}<span class="lbl"> Alles afspelen</span></button>` : '')
-    + (night && !page ? `<button class="sm" data-sa="view" data-key="${esc(k)}" aria-label="Bekijken" data-tip="De sessie bekijken: de hele opname met hoofdstukken en alle takes, per wie ze publiceerde">${icon('listen')}<span class="lbl"> Bekijken</span></button>` : '')
-    + (ed ? `<button class="sm" data-sa="edit" data-id="${ed.id}" data-key="${esc(night ? k : '')}" aria-label="${page ? 'Bron bewerken' : 'Bewerken'}" data-tip="De opname van deze sessie bewerken: hoofdstukken, overslaan, publiceren">${icon('pencil')}<span class="lbl"> ${page ? 'Bron bewerken' : 'Bewerken'}</span></button>` : '')
+  const work = k.startsWith('s') && +k.slice(1) && full() && !page ? `<button class="sm" data-sa="work" data-key="${esc(k)}" aria-label="${uiAttribute('songs.workLabel')}" data-tip="${uiAttribute('uiOpnames.ditLiedjeOpJeEigen')}">${icon('list')}<span class="lbl"> ${uiText('uiOpnames.werklijst')}</span></button>` : '';
+  return (night && !page ? nightChip(k) : '') + work + (g.takes ? `<button class="sm" data-sa="all" data-key="${esc(k)}" aria-label="${uiAttribute('firstchannel.play')}" data-tip="${uiAttribute('uiOpnames.alleTakesVanDezeSessie')}">${icon('play')}<span class="lbl"> ${uiText('firstchannel.play')}</span></button>` : '')
+    + (night && !page ? `<button class="sm" data-sa="view" data-key="${esc(k)}" aria-label="${uiAttribute('set.view')}" data-tip="${uiAttribute('uiOpnames.deSessieBekijkenDeHele')}">${icon('listen')}<span class="lbl"> ${uiText('set.view')}</span></button>` : '')
+    + (ed ? `<button class="sm" data-sa="edit" data-id="${ed.id}" data-key="${esc(night ? k : '')}" aria-label="${page ? uiText('context.source') : uiText('firstchannel.edit')}" data-tip="${uiAttribute('uiOpnames.deOpnameVanDezeSessie')}">${icon('pencil')}<span class="lbl"> ${page ? uiText('context.source') : uiText('firstchannel.edit')}</span></button>` : '')
     + (k.startsWith('n') ? g.archived
-      ? `<button class="sm lidonly" data-sa="unarch" data-key="${esc(k)}" aria-label="Terughalen" data-tip="Uit het archief halen: de takes staan weer bij hun liedjes">${icon('undo')}<span class="lbl"> Terughalen</span></button>`
-      : `<button class="sm rl-arch lidonly" data-sa="arch" data-key="${esc(k)}" aria-label="Archiveren" data-tip="Archiveren: de band heeft deze sessie niet meer nodig. Niets wordt verwijderd; favorieten en referenties blijven bij hun liedje.">${icon('archive')}<span class="lbl"> Archiveren</span></button>` : '');
+      ? `<button class="sm lidonly" data-sa="unarch" data-key="${esc(k)}" aria-label="${uiAttribute('talk.restore')}" data-tip="${uiAttribute('uiOpnames.uitHetArchiefHalenDe')}">${icon('undo')}<span class="lbl"> ${uiText('talk.restore')}</span></button>`
+      : `<button class="sm rl-arch lidonly" data-sa="arch" data-key="${esc(k)}" aria-label="${uiAttribute('talk.archive')}" data-tip="${uiAttribute('uiOpnames.archiverenDeBandHeeftDeze')}">${icon('archive')}<span class="lbl"> ${uiText('talk.archive')}</span></button>` : '');
 }
 function isCur(k: string, cur: { id: number; night: string }) {
   return cur.night === k || (!!cur.id && (rowsBy.get(k) ?? []).some(r => r.id === cur.id));
@@ -632,7 +634,7 @@ function sessHtml(k: string, cur: { id: number; night: string }) {
   return `<div class="rl-s${open ? ' open' : ''}${isCur(k, cur) ? ' cur' : ''}${g.archived ? ' arch' : ''}" data-key="${esc(k)}" data-ids="${(rowsBy.get(k) ?? []).map(r => r.id).join(',')}" role="none">
     <div class="rl-sh" role="treeitem" tabindex="-1" aria-expanded="${open}" data-key="${esc(k)}">
       <span class="rl-chev">${icon('right')}</span>
-      <span class="rl-st"><span class="rl-stt">${k === LOOSE ? `<span class="rl-form">${icon('bulb')}</span>` : ''}<b${k.startsWith('n') ? ` data-tip="${(g.event ?? parseNight(k)?.event) ? 'De avond openen' : 'Sessie bekijken'}" class="rl-jump"` : ''}>${esc(sessTitle(g, k))}</b>${sessBadges(g)}</span><span class="small rl-sm">${esc(sessMeta(g, k))}</span>${k.startsWith('n') ? recInfo(g, rowsBy.get(k) ?? []) : ''}${soonHtml(g, k)}</span>
+      <span class="rl-st"><span class="rl-stt">${k === LOOSE ? `<span class="rl-form">${icon('bulb')}</span>` : ''}<b${k.startsWith('n') ? ` data-tip="${(g.event ?? parseNight(k)?.event) ? uiText('uiOpnames.deAvondOpenen') : uiText('context.session')}" class="rl-jump"` : ''}>${esc(sessTitle(g, k))}</b>${sessBadges(g)}</span><span class="small rl-sm">${esc(sessMeta(g, k))}</span>${k.startsWith('n') ? recInfo(g, rowsBy.get(k) ?? []) : ''}${soonHtml(g, k)}</span>
       <span class="rl-sa">${sessActions(g, k)}</span>
     </div>
     <div class="rl-sb"${open ? '' : ' inert'}><div class="rl-sbi" role="group">${open ? bodyHtml(k, cur.id) : ''}</div></div>
@@ -658,7 +660,7 @@ export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = g
     for (const b of bs) {
       const mine = takes.filter(r => r.batch === b.id);
       if (!mine.length) continue;
-      out.push(`<div class="rl-bg${b.id === hi ? ' hi' : ''}" data-batch="${b.id}"><p class="rl-bl small">${icon('share')} Gepubliceerd door ${esc(b.uploaded_by || 'iemand')}${b.text ? `: <q>${esc(b.text)}</q>` : ''}${b.processed ? ' · Sessie verwerkt' : ''}</p>${mine.map(r => lineHtml(r, takes.indexOf(r), k, cur, song)).join('')}</div>`);
+      out.push(`<div class="rl-bg${b.id === hi ? ' hi' : ''}" data-batch="${b.id}"><p class="rl-bl small">${icon('share')} ${uiText('uiOpnames.gepubliceerdDoor')} ${esc(b.uploaded_by || 'iemand')}${b.text ? `: <q>${esc(b.text)}</q>` : ''}${b.processed ? ` ${uiText('uiOpnames.sessieVerwerkt')}` : ''}</p>${mine.map(r => lineHtml(r, takes.indexOf(r), k, cur, song)).join('')}</div>`);
     }
     out.push(...takes.filter(r => !bs.some(b => b.id === r.batch)).map(r => lineHtml(r, takes.indexOf(r), k, cur, song)));
   } else out.push(...takes.map((r, i) => lineHtml(r, i, k, cur, song)));
@@ -666,10 +668,10 @@ export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = g
   // A search lists its matches, so a recording it found is shown as a line too.
   const searching = q.trim().length >= 2;
   for (const r of others) if (recs || searching) out.push(recHtml(r, g?.recordings?.find(x => x.id === r.id), k, cur));
-  return out.join('') || `<p class="small pad">${others.length ? 'Geen losse takes. De opname staat bovenaan.' : 'Niets dat je kunt zien.'}</p>`;
+  return out.join('') || `<p class="small pad">${others.length ? uiText('uiOpnames.geenLosseTakesDeOpname') : uiText('uiOpnames.nietsDatJeKuntZien')}</p>`;
 }
 function flagsHtml(r: LibRow) {
-  return `${(r.take ? judged(r.id)?.reference ?? r.reference : r.reference) ? `<span class="rl-f ref" data-tip="De referentie van de band voor dit liedje">${icon('flag')}</span>` : ''}${r.kept ? `<span class="rl-f keep" data-tip="Bewaard">${icon('heart')}</span>` : ''}${r.faved ? `<span class="rl-f fav${r.my_fav ? ' mine' : ''}" data-tip="${r.my_fav ? 'Jouw favoriete take' : 'Iemands favoriete take'}">${icon('star')}</span>` : ''}`;
+  return `${(r.take ? judged(r.id)?.reference ?? r.reference : r.reference) ? `<span class="rl-f ref" data-tip="${uiAttribute('uiOpnames.deReferentieVanDeBand')}">${icon('flag')}</span>` : ''}${r.kept ? `<span class="rl-f keep" data-tip="${uiAttribute('uiOpnames.bewaard')}">${icon('heart')}</span>` : ''}${r.faved ? `<span class="rl-f fav${r.my_fav ? ' mine' : ''}" data-tip="${r.my_fav ? uiText('uiOpnames.jouwFavorieteTake') : uiText('uiOpnames.iemandsFavorieteTake')}">${icon('star')}</span>` : ''}`;
 }
 function lineHtml(r: LibRow, i: number, k: string, cur: number, song: boolean) {
   const h = hits[String(r.id)], found = !!h || q.trim().length >= 2; // a search lists its matches only
@@ -678,13 +680,13 @@ function lineHtml(r: LibRow, i: number, k: string, cur: number, song: boolean) {
   // without a publish batch has no Sessie pill, and the date is what tells takes of one song apart.
   const loose = isLoose(r);
   const day = (song || loose) && r.day ? `${esc(fmtDay(r.day))}${r.part ? ` <span class="rl-part">${esc(PARTS[r.part] ?? r.part)}</span>` : ''}` : '';
-  const when = !day ? '' : r.batch ? `<a class="small rl-when" href="${esc(sessieHref(r))}" data-tip="Naar de sessie: alle takes van die dag" tabindex="-1">${icon('calendar')} ${day}</a>` : `<span class="small rl-when">${icon('calendar')} ${day}</span>`;
-  const pills = (loose ? (originOf(r) === 'idee' ? `<span class="rchip rl-idee" data-tip="Een idee of spraakmemo">${icon('bulb')} Idee</span>` : kindChip(r)) + (r.own_work ? '<span class="rchip" data-tip="Eigen werk">Eigen werk</span>' : '') : '') + takePills(r, song ? ['song', 'sessie', 'kept', 'faved', 'uploader'] : loose ? ['sessie', 'event', 'setlist', 'kept', 'faved'] : ['sessie', 'event', 'setlist', 'kept', 'faved', 'uploader']);
+  const when = !day ? '' : r.batch ? `<a class="small rl-when" href="${esc(sessieHref(r))}" data-tip="${uiAttribute('uiOpnames.naarDeSessieAlleTakes')}" tabindex="-1">${icon('calendar')} ${day}</a>` : `<span class="small rl-when">${icon('calendar')} ${day}</span>`;
+  const pills = (loose ? (originOf(r) === 'idee' ? `<span class="rchip rl-idee" data-tip="${uiAttribute('uiOpnames.eenIdeeOfSpraakmemo')}">${icon('bulb')} ${uiText('uiOpnames.idee')}</span>` : kindChip(r)) + (r.own_work ? `<span class="rchip" data-tip="${uiAttribute('uiOpnames.eigenWerk')}">${uiText('uiOpnames.eigenWerk')}</span>` : '') : '') + takePills(r, song ? ['song', 'sessie', 'kept', 'faved', 'uploader'] : loose ? ['sessie', 'event', 'setlist', 'kept', 'faved'] : ['sessie', 'event', 'setlist', 'kept', 'faved', 'uploader']);
   // A take strip (U56 #13): who (face), when, a waveform to play from a spot, the rating.
-  const face = r.uploader ? `<span class="rl-face" role="img" aria-label="Door ${esc(r.uploaded_by || 'een bandlid')}" data-tip="Door ${esc(r.uploaded_by || 'een bandlid')}">${avatar({ id: r.uploader, name: r.uploaded_by || '?' }, 20)}</span>` : '';
-  const wave = r.thumb?.length ? `<button type="button" class="rl-wave" data-sa="at" tabindex="-1" aria-label="Afspelen vanaf deze plek" data-tip="Tik waar je wilt beginnen">${thumbSvg(r.thumb)}</button>` : '';
+  const face = r.uploader ? `<span class="rl-face" role="img" aria-label="${uiAttribute('uiLiedjes.door')} ${esc(r.uploaded_by || uiText('uiOpnames.eenBandlid'))}" data-tip="${uiAttribute('uiLiedjes.door')} ${esc(r.uploaded_by || uiText('uiOpnames.eenBandlid'))}">${avatar({ id: r.uploader, name: r.uploaded_by || '?' }, 20)}</span>` : '';
+  const wave = r.thumb?.length ? `<button type="button" class="rl-wave" data-sa="at" tabindex="-1" aria-label="${uiAttribute('uiOpnames.afspelenVanafDezePlek')}" data-tip="${uiAttribute('uiOpnames.tikWaarJeWiltBeginnen')}">${thumbSvg(r.thumb)}</button>` : '';
   return `<div class="rl-t${r.id === cur ? ' cur' : ''}${found ? ' hit' : ''}${wave ? ' has-wave' : ''}" role="treeitem" tabindex="-1" data-id="${r.id}" data-key="${esc(k)}" data-i="${i}" aria-selected="${r.id === cur}">
-    <button class="sm rl-play" data-sa="one" aria-label="Afspelen vanaf hier" tabindex="-1">${icon('play')}</button>
+    <button class="sm rl-play" data-sa="one" aria-label="${uiAttribute('context.playFrom')}" tabindex="-1">${icon('play')}</button>
     <span class="rl-tn">${face}${nameHtml(rowName(r))}${host.badge(r)}${when}${h ? `<span class="small rl-hit">${icon('search')} ${esc(h.hit)}</span>` : ''}</span>
     <span class="rl-tp">${pills}</span>
     <span class="small rtime">${r.duration ? host.clock(r.duration) : ''}</span>
@@ -696,15 +698,15 @@ function lineHtml(r: LibRow, i: number, k: string, cur: number, song: boolean) {
 /** A recording of the night that is not a take: the source (Bewerken), or one shared whole (to listen). */
 function recHtml(r: LibRow, x: LibRec | undefined, k: string, cur: number) {
   const n = r.chapters ? plural(r.chapters, 'nummer', 'nummers') : '';
-  const pub = x?.edit && (x.published || x.unpublished) ? `${x.published ?? 0} van ${(x.published ?? 0) + (x.unpublished ?? 0)} gepubliceerd` : '';
-  const what = isSource(r) ? 'Bron' : 'Hele opname';
+  const pub = x?.edit && (x.published || x.unpublished) ? `${x.published ?? 0} ${uiText('uiAgenda.van')} ${(x.published ?? 0) + (x.unpublished ?? 0)} gepubliceerd` : '';
+  const what = isSource(r) ? uiText('uiLiedjes.bron') : uiText('uiOpnames.heleOpname');
   const found = !!hits[String(r.id)] || q.trim().length >= 2;
   return `<div class="rl-t rl-rec${r.id === cur ? ' cur' : ''}${found ? ' hit' : ''}" role="treeitem" tabindex="-1" data-id="${r.id}" data-key="${esc(k)}" data-rec="1" aria-selected="${r.id === cur}">
     <span class="rl-play rl-ic" aria-hidden="true">${icon(isSource(r) ? 'wave' : 'listen')}</span>
-    <span class="rl-tn"><span class="small rl-kind">${esc(what)}</span> <b class="tname">${esc(r.name || 'Opname')}</b>${host.badge(r)}<span class="small rl-nrs">${esc([n, pub, r.uploaded_by].filter(Boolean).join(' · '))}</span></span>
-    <span class="rl-tp">${x?.changed ? `<span class="rchip warn">${x.changed} gewijzigd</span>` : ''}</span>
+    <span class="rl-tn"><span class="small rl-kind">${esc(what)}</span> <b class="tname">${esc(r.name || uiText('firstcard.recording'))}</b>${host.badge(r)}<span class="small rl-nrs">${esc([n, pub, r.uploaded_by].filter(Boolean).join(' · '))}</span></span>
+    <span class="rl-tp">${x?.changed ? `<span class="rchip warn">${x.changed} ${uiText('firstday.changed')}</span>` : ''}</span>
     <span class="small rtime">${r.duration ? host.clock(r.duration) : ''}</span>
-    <span class="rl-tf">${x?.edit ? `<button class="sm" data-sa="edit" data-id="${r.id}" tabindex="-1">${icon('pencil')} Bewerken</button>` : ''}</span>
+    <span class="rl-tf">${x?.edit ? `<button class="sm" data-sa="edit" data-id="${r.id}" tabindex="-1">${icon('pencil')} ${uiText('firstchannel.edit')}</button>` : ''}</span>
   </div>`;
 }
 function cardHtml(k: string, cur: { id: number; night: string }) {
@@ -813,9 +815,9 @@ const rowOf = (el: HTMLElement) => (rowsBy.get(el.dataset.key!) ?? []).find(r =>
 /** Archive a session (any lid) or bring it back: the server keeps it; nothing is deleted. */
 async function archiveSession(k: string, on: boolean) {
   const r = await api('PUT', '/api/recordings/archive', { night: k, archived: on });
-  if (!r.ok) { toast(on ? 'Archiveren lukte niet.' : 'Terughalen lukte niet.'); return }
+  if (!r.ok) { toast(on ? uiText('uiOpnames.archiverenLukteNiet') : uiText('uiOpnames.terughalenLukteNiet')); return }
   if (on && openKey === k) { openKey = ''; writeUrl() }
-  toast(on ? 'Gearchiveerd: de sessie staat onderaan in het Archief. Favorieten en referenties blijven bij hun liedje.' : 'Teruggehaald uit het archief.', 4000, 'nod');
+  toast(on ? uiText('uiOpnames.gearchiveerdDeSessieStaatOnderaan') : uiText('uiOpnames.teruggehaaldUitHetArchief'), 4000, 'nod');
   archLoaded = false;
   host.archived(k, on);
   void reloadLibrary(true);

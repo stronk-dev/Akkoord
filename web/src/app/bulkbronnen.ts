@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Bronnen aanvullen for many songs at once (docs/UX.md, Bronnen): from a
 // setlist's Meer or the repertoire filter "Zonder bronnen". Opening the
 // dialog asks no music service. The member's Start is the request: one song
@@ -48,12 +49,12 @@ const CSS = `#bulkSources{color:var(--ink);background:var(--bg);border:1px solid
   .bs-cell>*{grid-column:2}
 }`;
 
-const SKIP: Record<Exclude<Skip, ''>, string> = {
-  geen: 'Eigen nummer: niet opzoeken (Bronnen: geen)',
-  titel: 'Zonder titel: niet opgezocht',
-  compleet: 'Alles al gekoppeld',
-};
-const SERVICE_NAME: Record<string, string> = { ids: 'op code', musicbrainz: 'bij MusicBrainz', deezer: 'bij Deezer', spotify: 'bij Spotify' };
+const SKIP: Record<Exclude<Skip, ''>, string> = uiTable(() => ({
+  geen: uiText('uiLiedjes.eigenNummerNietOpzoekenBronnen'),
+  titel: uiText('uiLiedjes.zonderTitelNietOpgezocht'),
+  compleet: uiText('uiLiedjes.allesAlGekoppeld'),
+}));
+const SERVICE_NAME: Record<string, string> = uiTable(() => ({ ids: 'op code', musicbrainz: uiText('uiLiedjes.bijMusicBrainz'), deezer: uiText('uiLiedjes.bijDeezer'), spotify: uiText('uiLiedjes.bijSpotify') }));
 const hitLine = (s: Suggestion) => {
   const h = s.hit;
   return h ? [h.title, h.artist, h.album, h.year, h.duration ? fmtClock(h.duration) : ''].filter(Boolean).join(' · ') : '';
@@ -69,9 +70,9 @@ export async function openBulkSources(o: { title: string; ids: number[]; onSaved
   dialog.id = 'bulkSources';
   dialog.setAttribute('aria-labelledby', 'bsTitle');
   dialog.innerHTML = `<div class="imWrap">
-    <div class="row"><h2 id="bsTitle">Bronnen aanvullen</h2><span class="sp"></span><button id="bsClose" aria-label="Sluiten">×</button></div>
+    <div class="row"><h2 id="bsTitle">${uiText('setlist.sources')}</h2><span class="sp"></span><button id="bsClose" aria-label="${uiAttribute('firstcard.close')}">×</button></div>
     <p class="small" id="bsWhat">${esc(o.title)} · ${ids.length} ${ids.length === 1 ? 'liedje' : 'liedjes'}</p>
-    <div id="bsBody"><p class="small" role="status">Liedjes laden…</p></div></div>`;
+    <div id="bsBody"><p class="small" role="status">${uiText('uiLiedjes.liedjesLaden')}</p></div></div>`;
   document.body.append(dialog);
   showForm({head:dialog.querySelector<HTMLElement>('.row')!});
   let rows: Row[] = [], status: LookupStatus | null = null, running = false, stop = false, note = '', started = false;
@@ -108,40 +109,40 @@ export async function openBulkSources(o: { title: string; ids: number[]; onSaved
     const view = slotsOf(r.song).find(v => v.id === c)!;
     if (view.state === 'linked') return at('linked', 'Gekoppeld');
     if (r.skip) return at('skip', '—');
-    if (c === 'youtube') return at('off', '<span data-tip="YouTube-zoeken kost dagbudget: zoek per liedje op de Bronnen-kaart.">Per liedje</span>');
-    if (!chosen.has(c as BulkService)) return at('off', 'Niet gezocht');
+    if (c === 'youtube') return at('off', `<span data-tip="${uiAttribute('uiLiedjes.youtubeZoekenKostDagbudgetZoek')}">${uiText('uiLiedjes.perLiedje')}</span>`);
+    if (!chosen.has(c as BulkService)) return at('off', uiText('uiLiedjes.nietGezocht'));
     const s = r.found?.suggestions.find(x => x.slot === c);
     if (s) {
       const on = r.take.has(c), lock = running || r.state === 'gewijzigd';
       return at(s.match, `<label><input type="checkbox" data-take="${r.id}" data-slot="${c}"${on ? ' checked' : ''}${lock ? ' disabled' : ''}> ${s.match === 'zeker' ? 'Zeker' : 'Waarschijnlijk'}</label>
         <span class="small">${esc([hitLine(s), viaText(s.via) || (s.via === 'zoeken' ? 'op titel gezocht' : '')].filter(Boolean).join(' · '))}</span>
-        <a class="small" target="_blank" rel="noopener noreferrer" href="${esc(viewURL(s))}">Bekijk ↗</a>`);
+        <a class="small" target="_blank" rel="noopener noreferrer" href="${esc(viewURL(s))}">${uiText('uiLiedjes.bekijk')}</a>`);
     }
     if (r.state === 'bezig') return at('wait', '…');
-    if (r.state === 'wacht' || !r.found) return at('wait', r.state === 'gestopt' ? 'Niet gezocht' : '·');
-    return at('none', 'Niets gevonden');
+    if (r.state === 'wacht' || !r.found) return at('wait', r.state === 'gestopt' ? uiText('uiLiedjes.nietGezocht') : '·');
+    return at('none', uiText('uiLiedjes.nietsGevonden'));
   }
   function rowState(r: Row) {
     if (r.skip) return SKIP[r.skip];
     switch (r.state) {
-      case 'wacht': return started ? 'Wacht' : '';
-      case 'bezig': return 'Zoeken ' + (SERVICE_NAME[r.service || ''] || '') + '…';
-      case 'gestopt': return 'Gestopt, niet (helemaal) gezocht';
-      case 'opgeslagen': return 'Opgeslagen';
-      case 'gewijzigd': return 'Gewijzigd, open het liedje';
-      case 'fout': return 'Bewaren lukte niet';
+      case 'wacht': return started ? uiText('uiAgenda.wacht') : '';
+      case 'bezig': return `${uiText('search.label')} ` + (SERVICE_NAME[r.service || ''] || '') + '…';
+      case 'gestopt': return uiText('uiLiedjes.gestoptNietHelemaalGezocht');
+      case 'opgeslagen': return uiText('uiLiedjes.opgeslagen');
+      case 'gewijzigd': return uiText('uiLiedjes.gewijzigdOpenHetLiedje');
+      case 'fout': return uiText('uiLiedjes.bewarenLukteNiet');
     }
     const n = r.found?.suggestions.length || 0;
-    return n ? n + (n === 1 ? ' voorstel' : ' voorstellen') : !r.song.artist.trim() && !r.found?.searched.length ? 'Zonder artiest: alleen op code gezocht' : 'Niets gevonden';
+    return n ? n + (n === 1 ? ' voorstel' : ' voorstellen') : !r.song.artist.trim() && !r.found?.searched.length ? uiText('uiLiedjes.zonderArtiestAlleenOpCode') : uiText('uiLiedjes.nietsGevonden');
   }
   function rowHtml(r: Row) {
     const canTake = !running && r.take.size > 0 && r.state !== 'gewijzigd';
     return `<div class="bs-row" data-song="${r.id}" data-state="${r.skip ? 'skip-' + r.skip : r.state}">
-      <div class="bs-song"><b>${esc(r.song.title || 'Naamloos')}</b><span class="small">${esc(r.song.artist)}</span></div>
+      <div class="bs-song"><b>${esc(r.song.title || uiText('firstday.untitled'))}</b><span class="small">${esc(r.song.artist)}</span></div>
       ${BULK_COLUMNS.map(c => cell(r, c)).join('')}
       <div class="bs-act"><span class="small" data-msg>${esc(rowState(r))}</span>
-        ${canTake ? `<button class="sm" data-save="${r.id}">Overnemen (${r.take.size})</button>` : ''}
-        ${r.state === 'gewijzigd' ? `<a class="small" href="/liedjes/${r.id}" target="_blank" rel="noopener">Open het liedje ↗</a>` : ''}</div></div>`;
+        ${canTake ? `<button class="sm" data-save="${r.id}">${uiText('uiLiedjes.overnemen')}${r.take.size})</button>` : ''}
+        ${r.state === 'gewijzigd' ? `<a class="small" href="/liedjes/${r.id}" target="_blank" rel="noopener">${uiText('uiLiedjes.openHetLiedje')}</a>` : ''}</div></div>`;
   }
   const sure = () => rows.filter(r => r.state !== 'gewijzigd').flatMap(r => (r.found?.suggestions || []).filter(s => s.match === 'zeker'));
   function draw() {
@@ -152,20 +153,20 @@ export async function openBulkSources(o: { title: string; ids: number[]; onSaved
     const skipped = rows.filter(r => r.skip === 'geen').length, complete = rows.filter(r => r.skip === 'compleet').length;
     const cur = todo().findIndex(r => r.state === 'bezig');
     const z = sure().length;
-    const setup = !started ? `<fieldset><legend class="small">Diensten</legend>
-        ${BULK_SERVICES.map(s => `<label class="${available(s) ? '' : 'bs-off'}"><input type="checkbox" data-service="${s}"${chosen.has(s) ? ' checked' : ''}${available(s) ? '' : ' disabled'}> ${slotName(s)}${available(s) ? '' : s === 'deezer' ? ' (staat uit op deze server)' : s === 'spotify' ? ' (niet ingesteld op deze server)' : ' (geen verbinding)'}</label>`).join('')}
-        <label class="bs-off"><input type="checkbox" disabled> YouTube (kost dagbudget: per liedje op de Bronnen-kaart)</label></fieldset>
-      <p class="small">Akkoord vraagt de diensten pas als je op Start tikt: liedje voor liedje, één vraag tegelijk, in het tempo dat elke dienst toestaat. Eerst met de opnamecodes die een liedje al heeft, daarna per ontbrekende dienst één keer met artiest en titel. Er wordt niets bewaard tot je overneemt.</p>
-      <div class="row"><button class="pri" data-start${n && services().length ? '' : ' disabled'}>Start · ${n} ${n === 1 ? 'liedje' : 'liedjes'} · ${estimateText(estimate(todo().map(r => r.song), services()))}</button></div>` : '';
-    const run = started ? `<div id="bsRun" role="status">${running ? `<progress max="${n}" value="${done}"></progress><span>Liedje ${Math.max(cur, done) + 1} van ${n}${cur >= 0 && todo()[cur].service ? ' · ' + esc(SERVICE_NAME[todo()[cur].service!]) : ''}</span><button class="sm" data-stop>${icon('x')} Stoppen</button>` :
-      `<span>${stop ? 'Gestopt.' : 'Klaar met zoeken.'} Kijk de voorstellen na: zeker staat aangevinkt, waarschijnlijk vink je zelf aan.</span>`}</div>` : '';
+    const setup = !started ? `<fieldset><legend class="small">${uiText('uiLiedjes.diensten')}</legend>
+        ${BULK_SERVICES.map(s => `<label class="${available(s) ? '' : 'bs-off'}"><input type="checkbox" data-service="${s}"${chosen.has(s) ? ' checked' : ''}${available(s) ? '' : ' disabled'}> ${slotName(s)}${available(s) ? '' : s === 'deezer' ? ` ${uiText('uiLiedjes.staatUitOpDezeServer')}` : s === 'spotify' ? ` ${uiText('uiLiedjes.nietIngesteldOpDezeServer')}` : ` ${uiText('uiLiedjes.geenVerbinding')}`}</label>`).join('')}
+        <label class="bs-off"><input type="checkbox" disabled> ${uiText('uiLiedjes.youtubeKostDagbudgetPerLiedje')}</label></fieldset>
+      <p class="small">${uiText('uiLiedjes.akkoordVraagtDeDienstenPas')}</p>
+      <div class="row"><button class="pri" data-start${n && services().length ? '' : ' disabled'}>${uiText('uiLiedjes.start')} ${n} ${n === 1 ? 'liedje' : 'liedjes'} · ${estimateText(estimate(todo().map(r => r.song), services()))}</button></div>` : '';
+    const run = started ? `<div id="bsRun" role="status">${running ? `<progress max="${n}" value="${done}"></progress><span>${uiText('uiLiedjes.liedje')} ${Math.max(cur, done) + 1} ${uiText('uiAgenda.van')} ${n}${cur >= 0 && todo()[cur].service ? ' · ' + esc(SERVICE_NAME[todo()[cur].service!]) : ''}</span><button class="sm" data-stop>${icon('x')} ${uiText('learn.stop')}</button>` :
+      `<span>${stop ? 'Gestopt.' : uiText('uiLiedjes.klaarMetZoeken')} ${uiText('uiLiedjes.kijkDeVoorstellenNaZeker')}</span>`}</div>` : '';
     body.innerHTML = `${setup}${run}
-      ${skipped || complete || missing ? `<p class="small">${[skipped ? `${skipped} eigen ${skipped === 1 ? 'nummer' : 'nummers'} overgeslagen (Bronnen: geen)` : '', complete ? `${complete} al compleet` : '', missing ? `${missing} niet te openen` : ''].filter(Boolean).join(' · ')}.</p>` : ''}
-      <div class="bs-grid" role="table" aria-label="Bronnen per liedje">
-        <div class="bs-row bs-head" role="row"><div>Liedje</div>${BULK_COLUMNS.map(c => `<div>${esc(slotName(c))}</div>`).join('')}<div></div></div>
+      ${skipped || complete || missing ? `<p class="small">${[skipped ? `${skipped} eigen ${skipped === 1 ? 'nummer' : 'nummers'} ${uiText('uiLiedjes.overgeslagenBronnenGeen')}` : '', complete ? `${complete} ${uiText('uiLiedjes.alCompleet')}` : '', missing ? `${missing} ${uiText('uiLiedjes.nietTeOpenen')}` : ''].filter(Boolean).join(' · ')}.</p>` : ''}
+      <div class="bs-grid" role="table" aria-label="${uiAttribute('uiLiedjes.bronnenPerLiedje')}">
+        <div class="bs-row bs-head" role="row"><div>${uiText('uiLiedjes.liedje')}</div>${BULK_COLUMNS.map(c => `<div>${esc(slotName(c))}</div>`).join('')}<div></div></div>
         ${rows.map(rowHtml).join('')}</div>
-      ${started ? `<div class="bs-foot"><button class="pri" data-take-all${z && !running ? '' : ' disabled'}>Alle zekere voorstellen overnemen (${z})</button>
-        <span class="small" data-note role="status">${esc(note)}</span><span class="sp"></span><span class="small" data-count>${done} van ${n} klaar</span></div>` : ''}`;
+      ${started ? `<div class="bs-foot"><button class="pri" data-take-all${z && !running ? '' : ' disabled'}>${uiText('uiLiedjes.alleZekereVoorstellenOvernemen')}${z})</button>
+        <span class="small" data-note role="status">${esc(note)}</span><span class="sp"></span><span class="small" data-count>${done} ${uiText('uiAgenda.van')} ${n} ${uiText('uiLiedjes.klaar')}</span></div>` : ''}`;
     if (focusKey) body.querySelector<HTMLElement>(focusKey)?.focus();
   }
 
@@ -217,8 +218,8 @@ export async function openBulkSources(o: { title: string; ids: number[]; onSaved
   function summary(out: string[]) {
     const n = (k: string) => out.filter(x => x === k).length;
     return [n('ok') ? `${n('ok')} ${n('ok') === 1 ? 'liedje' : 'liedjes'} opgeslagen` : '',
-      n('gewijzigd') ? `${n('gewijzigd')} intussen gewijzigd en overgeslagen: open ${n('gewijzigd') === 1 ? 'het liedje' : 'die liedjes'} en vul daar aan` : '',
-      n('fout') ? `${n('fout')} niet bewaard: controleer je verbinding` : ''].filter(Boolean).join(' · ') + '.';
+      n('gewijzigd') ? `${n('gewijzigd')} ${uiText('uiLiedjes.intussenGewijzigdEnOvergeslagenOpen')} ${n('gewijzigd') === 1 ? uiText('uiLiedjes.hetLiedje') : uiText('uiLiedjes.dieLiedjes')} ${uiText('uiLiedjes.enVulDaarAan')}` : '',
+      n('fout') ? `${n('fout')} ${uiText('uiLiedjes.nietBewaardControleerJeVerbinding')}` : ''].filter(Boolean).join(' · ') + '.';
   }
 
   body.onchange = e => {
@@ -258,14 +259,14 @@ export async function openBulkSources(o: { title: string; ids: number[]; onSaved
     }
   };
   reskip();
-  if (!status) note = 'Geen verbinding met de zoekdiensten.';
+  if (!status) note = uiText('uiLiedjes.geenVerbindingMetDeZoekdiensten');
   draw();
 }
 
 // ---------- the repertoire filter "Zonder bronnen" ----------
 export const BARE_FILTER = 'bronnen';
 export const bareChip = (filter: string) =>
-  `<button class="sm${filter === BARE_FILTER ? ' on' : ''}" data-f="${BARE_FILTER}" data-tip="Liedjes zonder YouTube, Spotify, Deezer of MusicBrainz, die wel opgezocht mogen worden (niet: Bronnen: geen)">Zonder bronnen</button>`;
+  `<button class="sm${filter === BARE_FILTER ? ' on' : ''}" data-f="${BARE_FILTER}" data-tip="${uiAttribute('uiLiedjes.liedjesZonderYouTubeSpotifyDeezer')}">${uiText('uiLiedjes.zonderBronnen')}</button>`;
 const bare = new Map<string, boolean>();
 let loading = false;
 /**

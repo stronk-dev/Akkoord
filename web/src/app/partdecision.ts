@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 import { formDialog, api, app, esc, owner, may } from './core.ts';
 import { avatar } from './avatar.ts';
 import { roleIcon } from './roleicon.ts';
@@ -11,7 +12,7 @@ function partLine(p:SongPart,names:Record<number,string>) {
   const players=p.players.map(a=>person(a.id,names[a.id]||'Oud-lid',a.offer)).join('');
   return `<div class="tkPart">${roleIcon(p.instrument||p.label)}<div>
     <div><b>${esc(p.label)}</b>${p.instrument.toLowerCase()!==p.label.toLowerCase()?` <span class="small">· ${esc(p.instrument)}</span>`:''}</div>
-    <div class="tkPlayers">${players||(p.state==='skip'?'Niet nodig':'Nog niemand toegewezen')}</div>
+    <div class="tkPlayers">${players||(p.state==='skip'?uiText('uiLiedjes.nietNodig'):uiText('uiLiedjes.nogNiemandToegewezen'))}</div>
     ${p.cue?`<span class="small">${esc(p.cue)}</span>`:''}</div></div>`;
 }
 
@@ -21,51 +22,51 @@ export function decisionHtml(t:Thread,waiting='') {
   const open=d.state==='pending'&&Date.now()<d.deadline;
   const canEdit=may('beheer')&&app.me?.band_status?.state!=='readonly';
   const canAct=open&&canEdit;
-  const scope=d.target.event?'Alleen deze avond':d.target.set?'Alleen deze set':d.target.version?'Alleen deze versie':'Voor dit liedje';
+  const scope=d.target.event?uiText('uiLiedjes.alleenDezeAvond'):d.target.set?uiText('uiLiedjes.alleenDezeSet'):d.target.version?uiText('uiLiedjes.alleenDezeVersie'):uiText('uiLiedjes.voorDitLiedje');
   const volunteers=d.volunteers??[],offered=volunteers.includes(app.me!.id);
   const x=d.change;
   const assignment=!x&&d.after.state==='open';
   const actor=d.decided_by?(d.names[d.decided_by]||'Oud-lid'):'';
-  const method=d.method==='unanimous'?'Iedereen akkoord':actor?
-    (d.method==='reject'?'Afgewezen door ':d.state==='stale'?'Poging door ':'Toegepast door ')+actor:
+  const method=d.method==='unanimous'?uiText('uiLiedjes.iedereenAkkoord'):actor?
+    (d.method==='reject'?`${uiText('uiLiedjes.afgewezenDoor')} `:d.state==='stale'?`${uiText('uiLiedjes.pogingDoor')} `:`${uiText('uiLiedjes.toegepastDoor')} `)+actor:
     d.method==='deadline'?'Deadline bereikt':'';
-  const notice=x&&d.state==='stale'?'Het liedje, de setlijst of je toegang is gewijzigd. Het voorstel is niet toegepast.':
-    x&&d.state==='blocked'?'Het voorstel is niet toegepast.':
-    x&&open&&g.nee.length?'Bij dit bezwaar blijft alles zoals het is.':
-    d.state==='stale'?'De eerdere afspraak of de toegang kon niet meer worden bevestigd. De bezetting is niet aangepast.':
-    d.state==='blocked'?'De bezetting is niet veranderd.':
-    d.state==='pending'?(open?(g.nee.length?'Bij dit bezwaar blijft de bezetting op de deadline ongewijzigd.':
-      'Iedereen akkoord? Dan gaat dit meteen in. Anders geldt de deadline, tenzij iemand bezwaar maakt.'):'De server verwerkt de uitslag.'):
-    d.state==='undone'?'Teruggedraaid door '+(t.closer||'een lid'):'';
-  const change=x?t.title:!d.before?'Nieuwe partij':d.before.label===d.after.label&&d.before.instrument===d.after.instrument&&d.before.cue===d.after.cue?'Spelers wijzigen':'Partij wijzigen';
+  const notice=x&&d.state==='stale'?uiText('uiLiedjes.hetLiedjeDeSetlijstOf'):
+    x&&d.state==='blocked'?uiText('uiLiedjes.hetVoorstelIsNietToegepast'):
+    x&&open&&g.nee.length?uiText('uiLiedjes.bijDitBezwaarBlijftAlles'):
+    d.state==='stale'?uiText('uiLiedjes.deEerdereAfspraakOfDe'):
+    d.state==='blocked'?uiText('uiLiedjes.deBezettingIsNietVeranderd'):
+    d.state==='pending'?(open?(g.nee.length?uiText('uiLiedjes.bijDitBezwaarBlijftDe'):
+      uiText('uiLiedjes.iedereenAkkoordDanGaatDit')):uiText('uiLiedjes.deServerVerwerktDeUitslag')):
+    d.state==='undone'?`${uiText('uiLiedjes.teruggedraaidDoor')} `+(t.closer||uiText('uiLiedjes.eenLid')):'';
+  const change=x?t.title:!d.before?uiText('uiLiedjes.nieuwePartij'):d.before.label===d.after.label&&d.before.instrument===d.after.instrument&&d.before.cue===d.after.cue?uiText('uiLiedjes.spelersWijzigen'):uiText('uiLiedjes.partijWijzigen');
   return `<section class="tkp tkDecision" data-state="${d.state}" data-review="${d.review}">
-    ${x?`<div class="tkDelta"><span class="small">${x.kind==='setlist'?'Alleen deze setlijst':x.kind==='stop'||x.kind==='reference'?'Voor de band':'Bandversie'}</span>
-      <span>${esc(x.before||'Nog niet ingevuld')} → <strong>${esc(x.after)}</strong></span>
-      ${x.recording?`<a href="/opnames/${x.recording}?t=${x.start??0}">${icon('play')} Luister naar deze take</a>`:''}</div>`:`
+    ${x?`<div class="tkDelta"><span class="small">${x.kind==='setlist'?uiText('uiLiedjes.alleenDezeSetlijst'):x.kind==='stop'||x.kind==='reference'?uiText('uiLiedjes.voorDeBand'):'Bandversie'}</span>
+      <span>${esc(x.before||uiText('uiLiedjes.nogNietIngevuld'))} → <strong>${esc(x.after)}</strong></span>
+      ${x.recording?`<a href="/opnames/${x.recording}?t=${x.start??0}">${icon('play')} ${uiText('uiLiedjes.luisterNaarDezeTake')}</a>`:''}</div>`:`
     <div class="tkDecisionStatus"><strong>${change}</strong><span class="small">${scope}</span></div>
-    ${d.before?`<div class="tkWas"><span class="small">Vooraf</span>${partLine(d.before,d.names)}</div><span class="small">Voorstel</span>`:''}
+    ${d.before?`<div class="tkWas"><span class="small">${uiText('uiLiedjes.vooraf')}</span>${partLine(d.before,d.names)}</div><span class="small">${uiText('firstday.proposal')}</span>`:''}
     ${partLine(d.after,d.names)}
-    ${d.state==='pending'||d.state==='applied'||d.state==='stale'?`<details data-arrangement><summary>${d.state==='pending'?'Bekijk dit in de bezetting':'Huidige bezetting'}</summary><div></div></details>`:''}
-    ${volunteers.length?`<div><span class="small">Aangeboden om te spelen</span><div class="tkPlayers">${volunteers.map(id=>person(id,d.names[id]||'Oud-lid')).join('')}</div></div>`:''}
-    ${canAct&&assignment?`<div class="tkOffer"><button class="sm" data-decision="${offered?'retract':'volunteer'}">${offered?'Aanbod intrekken':'Ik wil dit spelen'}</button><span class="small">Een aanbod is geen stem of toewijzing.</span></div>`:''}
+    ${d.state==='pending'||d.state==='applied'||d.state==='stale'?`<details data-arrangement><summary>${d.state==='pending'?uiText('uiLiedjes.bekijkDitInDeBezetting'):uiText('uiLiedjes.huidigeBezetting')}</summary><div></div></details>`:''}
+    ${volunteers.length?`<div><span class="small">${uiText('uiLiedjes.aangebodenOmTeSpelen')}</span><div class="tkPlayers">${volunteers.map(id=>person(id,d.names[id]||'Oud-lid')).join('')}</div></div>`:''}
+    ${canAct&&assignment?`<div class="tkOffer"><button class="sm" data-decision="${offered?'retract':'volunteer'}">${offered?uiText('uiLiedjes.aanbodIntrekken'):uiText('uiLiedjes.ikWilDitSpelen')}</button><span class="small">${uiText('uiLiedjes.eenAanbodIsGeenStem')}</span></div>`:''}
     ${d.state==='applied'&&assignment?'<div data-current></div>':''}`}
-    <div class="tkDecisionStatus tkResult" role="status"><strong>${esc(decisionLabel(t))}</strong>${d.state==='pending'?`<time datetime="${new Date(d.deadline).toISOString()}">Tot ${date(d.deadline)}</time>`:''}</div>
+    <div class="tkDecisionStatus tkResult" role="status"><strong>${esc(decisionLabel(t))}</strong>${d.state==='pending'?`<time datetime="${new Date(d.deadline).toISOString()}">${uiText('venue.until')} ${date(d.deadline)}</time>`:''}</div>
     ${method?`<p>${esc(method)}${d.decided_at?' · '+date(d.decided_at):''}</p>`:''}
     ${notice?`<p>${esc(notice)}</p>`:''}
-    ${g.nee.length?`<p class="tkObjection">Bezwaar van ${esc(g.nee.map(v=>v.name).join(', '))}</p>`:''}
-    ${g.ja.length||open?`<p class="small" role="status">${mine==='ja'&&open?'Je stem is opgeslagen. ':''}${open?`${g.ja.length} van ${t.members} akkoord`:'Akkoord'}${g.ja.length?' · '+esc(g.ja.map(v=>v.name).join(', ')):''}</p>`:''}
+    ${g.nee.length?`<p class="tkObjection">${uiText('uiLiedjes.bezwaarVan')} ${esc(g.nee.map(v=>v.name).join(', '))}</p>`:''}
+    ${g.ja.length||open?`<p class="small" role="status">${mine==='ja'&&open?`${uiText('uiLiedjes.jeStemIsOpgeslagen')} `:''}${open?`${g.ja.length} ${uiText('uiAgenda.van')} ${t.members} akkoord`:'Akkoord'}${g.ja.length?' · '+esc(g.ja.map(v=>v.name).join(', ')):''}</p>`:''}
     ${canAct?`<div class="tkReply"><button data-vote="${mine==='ja'?'neutraal':'ja'}" aria-pressed="${mine==='ja'}">${mine==='ja'?'Akkoord intrekken':'Akkoord'}</button>
       <button data-vote="${mine==='nee'?'neutraal':'nee'}" aria-pressed="${mine==='nee'}">${mine==='nee'?'Bezwaar intrekken':'Bezwaar'}</button></div>
       ${waiting}
-      <details class="tkResolve"><summary>Nu beslissen als bandlid</summary>
-      <p>Je beslist namens de band, ook als iemand bezwaar heeft. De band ziet je naam bij het besluit.</p>
-      <div class="tkReply"><button data-decision="apply">Nu toepassen</button><button data-decision="reject">Afwijzen</button></div></details>`:''}
+      <details class="tkResolve"><summary>${uiText('uiLiedjes.nuBeslissenAlsBandlid')}</summary>
+      <p>${uiText('uiLiedjes.jeBeslistNamensDeBand')}</p>
+      <div class="tkReply"><button data-decision="apply">${uiText('uiLiedjes.nuToepassen')}</button><button data-decision="reject">${uiText('uiLiedjes.afwijzen')}</button></div></details>`:''}
     <div class="tkDecisionTools">
-      ${!x&&canEdit&&d.state==='stale'&&!d.before?'<button class="sm" data-decision="revisit">Partij opnieuw bekijken</button>':''}
-      ${x?'':`<button class="sm" data-decision="home">${icon('users')} Bezetting</button>`}
-      <button class="sm" data-decision="${d.muted?'unmute':'mute'}">${d.muted?'Dempen uit':'Dempen'}</button>
-      ${canAct&&t.created_by===app.me?.id?'<button class="sm" data-decision="withdraw">Voorstel intrekken</button>':''}
-      ${d.state==='applied'?'<button class="sm" data-decision="undo">Terugdraaien</button>':''}
+      ${!x&&canEdit&&d.state==='stale'&&!d.before?`<button class="sm" data-decision="revisit">${uiText('uiLiedjes.partijOpnieuwBekijken')}</button>`:''}
+      ${x?'':`<button class="sm" data-decision="home">${icon('users')} ${uiText('firstday.standing')}</button>`}
+      <button class="sm" data-decision="${d.muted?'unmute':'mute'}">${d.muted?uiText('uiLiedjes.dempenUit'):uiText('context.mute')}</button>
+      ${canAct&&t.created_by===app.me?.id?`<button class="sm" data-decision="withdraw">${uiText('uiLiedjes.voorstelIntrekken')}</button>`:''}
+      ${d.state==='applied'?`<button class="sm" data-decision="undo">${uiText('uiLiedjes.terugdraaien')}</button>`:''}
     </div>
   </section>`;
 }
@@ -81,14 +82,14 @@ export function showArrangement(root:HTMLElement,t:Thread){
     const r=await api<SongRoles>('GET',songRolesPath(d.target));
     if(!details.isConnected||identity!==owner())return;
     const out=details.querySelector('div')!;
-    if(!r.ok){out.textContent='De bezetting kon niet worden opgehaald.';return}
+    if(!r.ok){out.textContent=uiText('uiLiedjes.deBezettingKonNietWorden');return}
     const names=Object.fromEntries(r.j.members.map(m=>[m.id,m.name]));
     const other=r.j.parts.filter(p=>p.key!==d.after.key);
     const actual=r.j.parts.find(p=>p.key===d.after.key);
-    if(current)current.innerHTML=actual?.state==='open'?'<button class="pri" data-decision="assign">Speler kiezen</button>':
-      actual?`<b>Nu</b>${partLine(actual,names)}`:'Deze partij staat niet meer in de bezetting.';
-    out.innerHTML=d.state==='pending'?`<span class="small">Overige partijen van dit moment</span>${other.map(p=>partLine(p,names)).join('')||'<p>Geen andere partijen.</p>'}`:
-      r.j.parts.map(p=>partLine(p,names)).join('')||'<p>Geen partijen.</p>';
+    if(current)current.innerHTML=actual?.state==='open'?`<button class="pri" data-decision="assign">${uiText('uiLiedjes.spelerKiezen')}</button>`:
+      actual?`<b>${uiText('firstday.now')}</b>${partLine(actual,names)}`:uiText('uiLiedjes.dezePartijStaatNietMeer');
+    out.innerHTML=d.state==='pending'?`<span class="small">${uiText('uiLiedjes.overigePartijenVanDitMoment')}</span>${other.map(p=>partLine(p,names)).join('')||`<p>${uiText('uiLiedjes.geenAnderePartijen')}</p>`}`:
+      r.j.parts.map(p=>partLine(p,names)).join('')||`<p>${uiText('uiLiedjes.geenPartijen')}</p>`;
   };
   details.ontoggle=()=>{if(details.open)void refresh()};
   if(current)void refresh();
@@ -99,11 +100,11 @@ export function confirmResolution(t:Thread,apply:boolean){
   const { dialog, show: showForm } = formDialog('ask');
   dialog.className='dlg tkConfirm';
   dialog.setAttribute('aria-labelledby','tkConfirmTitle');
-  dialog.innerHTML=`<form method="dialog"><h2 id="tkConfirmTitle">${apply?'Nu toepassen?':'Voorstel afwijzen?'}</h2>
+  dialog.innerHTML=`<form method="dialog"><h2 id="tkConfirmTitle">${apply?uiText('uiLiedjes.nuToepassen2'):uiText('uiLiedjes.voorstelAfwijzen')}</h2>
     <p>${esc(t.song_title||t.setlist_name)} · ${esc(d.change? t.title+' → '+d.change.after : d.after.label)}</p>
-    <p>${no.length?'Bezwaar van '+esc(no.map(v=>v.name).join(', ')):'Er zijn geen bezwaren.'}</p>
-    <p>${d.change?(apply?'Het voorstel gaat meteen in.':'Het voorstel gaat niet door.'):apply?'De bezetting verandert meteen.':'De bezetting blijft zoals die is.'} De band ziet dat ${esc(app.me?.name)} dit heeft besloten.</p>
-    <div class="dlga"><button value="cancel" autofocus>Annuleren</button><button class="pri" value="confirm">${apply?'Nu toepassen':'Afwijzen'}</button></div></form>`;
+    <p>${no.length?`${uiText('uiLiedjes.bezwaarVan')} `+esc(no.map(v=>v.name).join(', ')):uiText('uiLiedjes.erZijnGeenBezwaren')}</p>
+    <p>${d.change?(apply?uiText('uiLiedjes.hetVoorstelGaatMeteenIn'):uiText('uiLiedjes.hetVoorstelGaatNietDoor')):apply?uiText('uiLiedjes.deBezettingVerandertMeteen'):uiText('uiLiedjes.deBezettingBlijftZoalsDie')} ${uiText('uiLiedjes.deBandZietDat')} ${esc(app.me?.name)} ${uiText('uiLiedjes.ditHeeftBesloten')}</p>
+    <div class="dlga"><button value="cancel" autofocus>${uiText('firstsub.cancel')}</button><button class="pri" value="confirm">${apply?uiText('uiLiedjes.nuToepassen'):'Afwijzen'}</button></div></form>`;
   document.body.append(dialog);
   return new Promise<boolean>(resolve=>{
     dialog.onclose=()=>{dialog.remove();resolve(dialog.returnValue==='confirm')};

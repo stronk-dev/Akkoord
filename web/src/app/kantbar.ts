@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Kanttekeningen on the sheet (DESIGN §4, UX §4ai): pick the lines, type the
 // note, and a brace in the margin spans them. The text is the source of truth:
 // every change is one edit of the song text (kant.ts), undoable like any
@@ -96,17 +97,17 @@ export function bindKant(h: KantHost) {
 
   const lines = (s: { from: number; to: number }) => {
     const src = h.text(), { lo, hi, whole, name } = span(s);
-    if (whole) return `bij ${name || 'deze sectie'} (hele sectie)`;
+    if (whole) return `${uiText('uiLiedjes.bij')} ${name || uiText('uiLiedjes.dezeSectie')} (hele sectie)`;
     const n = sheetLineCount(src, lo, hi);
-    return n <= 1 ? 'bij deze regel' : `bij ${n} regels`;
+    return n <= 1 ? uiText('uiLiedjes.bijDezeRegel') : `${uiText('uiLiedjes.bij')} ${n} regels`;
   };
   const draw = () => {
     if (!sel) { bar.hidden = true; return }
-    bar.innerHTML = `<div class="kb-h">${icon('pencil')}<span data-kb-what>Kanttekening ${esc(lines(sel))}</span>
-      <button type="button" class="sm kb-x" data-kb="x" aria-label="Annuleren">${icon('x')}</button></div>
-      <form data-kb-form><input name="t" maxlength="200" autocomplete="off" placeholder="Bv. fuzz aan · rustig opbouwen" aria-label="Kanttekening" value="${esc(sel.text)}">
-      <button class="pri" type="submit">Bewaren</button>${sel.row !== undefined ? `<button type="button" class="danger" data-kb="rm">Weghalen</button>` : ''}</form>
-      <p class="small">${verb('click')} op een andere regel om tot daar te nemen. In de kantlijn van het blad, op het podium en op papier; alleen voor de band.</p>`;
+    bar.innerHTML = `<div class="kb-h">${icon('pencil')}<span data-kb-what>${uiText('uiLiedjes.kanttekening')} ${esc(lines(sel))}</span>
+      <button type="button" class="sm kb-x" data-kb="x" aria-label="${uiAttribute('firstsub.cancel')}">${icon('x')}</button></div>
+      <form data-kb-form><input name="t" maxlength="200" autocomplete="off" placeholder="${uiAttribute('uiLiedjes.bvFuzzAanRustigOpbouwen')}" aria-label="${uiAttribute('uiLiedjes.kanttekening')}" value="${esc(sel.text)}">
+      <button class="pri" type="submit">${uiText('firstcard.save')}</button>${sel.row !== undefined ? `<button type="button" class="danger" data-kb="rm">${uiText('firstbook.remove')}</button>` : ''}</form>
+      <p class="small">${verb('click')} ${uiText('uiLiedjes.opEenAndereRegelOm')}</p>`;
     bar.hidden = false;
   };
   const refreshWhat = () => { const w = bar.querySelector('[data-kb-what]'); if (w && sel) w.textContent = 'Kanttekening ' + lines(sel) };
@@ -140,7 +141,7 @@ export function bindKant(h: KantHost) {
     }
     close();
     if (next !== src) h.edit(next);
-    else if (!t) toast('Typ eerst wat er in de kantlijn moet staan.', 3000);
+    else if (!t) toast(uiText('uiLiedjes.typEerstWatErIn'), 3000);
   });
   addEventListener('keydown', e => { if (e.key === 'Escape' && sel && !document.querySelector('dialog[open],.ctx')) { e.preventDefault(); close() } });
 
@@ -185,11 +186,11 @@ export function bindKant(h: KantHost) {
   // ---------- "+ Kanttekening" in the margin ----------
   const plus = document.createElement('button');
   plus.id = 'kantPlus'; plus.type = 'button'; plus.hidden = true;
-  plus.innerHTML = `${icon('plus')}<span>Kanttekening</span>`;
-  plus.dataset.tip = 'Een notitie in de kantlijn, zoals fuzz aan of rustig opbouwen. Sleep omlaag voor meer regels.';
+  plus.innerHTML = `${icon('plus')}<span>${uiText('uiLiedjes.kanttekening')}</span>`;
+  plus.dataset.tip = uiText('uiLiedjes.eenNotitieInDeKantlijn');
   const fix=document.createElement('button');
   fix.id='lineFix';fix.type='button';fix.hidden=true;
-  fix.innerHTML=icon('pencil')+' Aanpassen';
+  fix.innerHTML=icon('pencil')+` ${uiText('setlist.edit')}`;
   fix.setAttribute('aria-haspopup','dialog');
   document.body.append(plus,fix);
   let at: number | null = null, hideT = 0;

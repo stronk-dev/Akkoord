@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Read a .zip in the browser (bulk import, "Verhuizen naar Akkoord"). Pure, no
 // deps: the central directory gives names and offsets, entries are stored
 // (method 0) or deflated (method 8, via DecompressionStream('deflate-raw')).
@@ -39,13 +40,13 @@ export async function unzip(buf: ArrayBuffer | Uint8Array, include?: (name:strin
   for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) {
     if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break }
   }
-  if (eocd < 0) throw new Error('Geen geldig zip-bestand.');
+  if (eocd < 0) throw new Error(uiText('uiShell.geenGeldigZipBestand'));
   const count = v.getUint16(eocd + 10, true);
   let p = v.getUint32(eocd + 16, true);
-  if (count === 0xffff || p === 0xffffffff) throw new Error('Dit zip-bestand is te groot (ZIP64). Pak het eerst uit en sleep de map.');
+  if (count === 0xffff || p === 0xffffffff) throw new Error(uiText('uiShell.ditZipBestandIsTe'));
   const res: ZipResult = { entries: [], skipped: [] };
   let total = 0;
-  if (count > MAX_ENTRIES) throw new Error('Meer dan 2000 bestanden in de zip. Pak hem uit en kies een kleinere selectie.');
+  if (count > MAX_ENTRIES) throw new Error(uiText('uiShell.meerDan2000BestandenIn'));
   for (let n = 0; n < count; n++) {
     if (p + 46 > b.length || v.getUint32(p, true) !== 0x02014b50) throw new Error('Beschadigd zip-bestand.');
     const flags = v.getUint16(p + 8, true), method = v.getUint16(p + 10, true);

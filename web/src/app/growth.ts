@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // The growth line (groeilijn, docs/UX.md §4ak): every take of one song as a
 // mark on a time line, so a member sees how the song grew from the first idea
 // through the rehearsals to the gig and the studio, and finds "that good take
@@ -16,10 +17,10 @@
 
 export type Origin = '' | 'repetitie' | 'optreden' | 'jam' | 'soundcheck' | 'studio' | 'idee' | 'thuis' | 'les' | 'referentie';
 /** What each origin is called (Toevoegen's "Wat is het?", the takes and the growth line's labels). */
-export const ORIGIN_NL: Record<string, string> = {
-  repetitie: 'Repetitie', optreden: 'Optreden', jam: 'Jam', soundcheck: 'Soundcheck', studio: 'Studio',
-  idee: 'Idee', thuis: 'Thuis', les: 'Les', referentie: 'Origineel', '': 'Opname',
-};
+export const ORIGIN_NL: Record<string, string> = uiTable(() => ({
+  repetitie: uiText('uiBand.repetitie'), optreden: uiText('firstsub.gig'), jam: 'Jam', soundcheck: uiText('chart.soundcheck'), studio: 'Studio',
+  idee: 'Idee', thuis: 'Thuis', les: 'Les', referentie: 'Origineel', '': uiText('firstcard.recording'),
+}));
 export type Shape = 'dot' | 'square' | 'diamond' | 'ring' | 'tick' | 'star';
 
 /** One take on the line. key: anything unique ("recording:chapter"). */
@@ -182,10 +183,10 @@ export function legendOf(dots: GDot[]): { shapes: Set<Shape>; ref: boolean; mast
  */
 export function legendSvg(only?: ReturnType<typeof legendOf>): string {
   const one = (shape: Shape, label: string) => only && !only.shapes.has(shape) ? '' : `<span class="gl-lg-${shape}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${shapeSvg({ x: 7, y: 7, r: 4.5, shape }, 'var(--mut)')}</svg>${label}</span>`;
-  return `<p class="gl-legend small" aria-label="Legenda">${one('dot', 'repetitie of jam')}${one('square', 'optreden')}${one('diamond', 'studio')}${one('ring', 'idee of thuis')}${one('tick', 'les (alleen jij)')}${one('star', 'origineel')}
+  return `<p class="gl-legend small" aria-label="${uiAttribute('uiBand.legenda')}">${one('dot', uiText('uiBand.repetitieOfJam'))}${one('square', 'optreden')}${one('diamond', 'studio')}${one('ring', 'idee of thuis')}${one('tick', uiText('uiBand.lesAlleenJij'))}${one('star', 'origineel')}
     ${!only || only.ref ? `<span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${starPath(7, 7, 5.5, 'style="fill:var(--ink)"')}</svg>referentie</span>` : ''}
     ${!only || only.master ? '<span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 13V2h7l-2 3 2 3H4" fill="none" stroke-width="1.6" style="stroke:var(--ink)"/></svg>master</span>' : ''}
-    ${!only || only.fresh ? '<span><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" style="fill:var(--acc)"/></svg>nieuw</span>' : ''}<span>groter = beter beoordeeld</span></p>`;
+    ${!only || only.fresh ? `<span><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4" style="fill:var(--acc)"/></svg>${uiText('plays.new')}</span>` : ''}<span>groter = beter beoordeeld</span></p>`;
 }
 
 const COLS = ['#c2410c', '#7c3aed', '#0f766e', '#b45309', '#be185d', '#1d4ed8', '#4d7c0f', '#0e7490'];

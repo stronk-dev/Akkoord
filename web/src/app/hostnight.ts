@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // The acting host follows the suggested running order on one phone. With no
 // songs in the pool, rotate confirmed players in sign-up order instead.
 import { esc } from './core.ts';
@@ -22,26 +23,26 @@ export function hostNight(panel: HTMLDetailsElement, event: number, offered: str
   try { saved = Number(sessionStorage.getItem(key)) } catch {}
   let index = songs.length ? Math.max(0, songs.findIndex(row => row.song === saved)) :
     Number.isSafeInteger(saved) && saved > 0 ? saved : 0;
-  const title = (at: number) => songs.length ? songs[at]?.title ?? 'Einde' : 'Ronde ' + (at + 1);
+  const title = (at: number) => songs.length ? songs[at]?.title ?? uiText('firstday.end') : 'Ronde ' + (at + 1);
   function name(at: number, instrument: string) {
     if (songs.length) {
       if (!songs[at]) return '—';
-      return songs[at].slots.find(s => s.instrument === instrument)?.name || 'Open';
+      return songs[at].slots.find(s => s.instrument === instrument)?.name || uiText('firstday.open');
     }
     const queue = players.get(instrument);
-    return queue ? queue[at % queue.length] : 'Open';
+    return queue ? queue[at % queue.length] : uiText('firstday.open');
   }
-  panel.innerHTML = `<summary>Avondlijst</summary>
+  panel.innerHTML = `<summary>${uiText('uiAgenda.avondlijst')}</summary>
     <div class="nightrows" aria-live="polite" aria-atomic="true"></div>
-    <div class="nightsteps"><button type="button" data-step="-1">Vorige</button><button type="button" class="pri" data-step="1">Volgende</button></div>
-    <p class="small">${songs.length ? 'Volgens de voorgestelde bezetting.' : 'Op volgorde van aanmelden.'} Alleen jij bladert op dit scherm.</p>`;
+    <div class="nightsteps"><button type="button" data-step="-1">${uiText('firstmovie.prev')}</button><button type="button" class="pri" data-step="1">${uiText('firstmovie.next')}</button></div>
+    <p class="small">${songs.length ? uiText('uiAgenda.volgensDeVoorgesteldeBezetting') : uiText('uiAgenda.opVolgordeVanAanmelden')} ${uiText('uiAgenda.alleenJijBladertOpDit')}</p>`;
   const back = panel.querySelector<HTMLButtonElement>('[data-step="-1"]')!;
   const next = panel.querySelector<HTMLButtonElement>('[data-step="1"]')!;
   function render() {
     back.disabled = index === 0;
     next.disabled = songs.length ? index >= songs.length - 1 : !players.size;
-    panel.querySelector<HTMLElement>('.nightrows')!.innerHTML = `<div class="nightpair"><div>Nu<strong>${esc(title(index))}</strong></div><div>Straks<strong>${esc(title(index+1))}</strong></div></div>
-      ${instruments.map(i => `<div class="nightpart"><b>${esc(i)}</b><div class="nightpair"><span>${esc(name(index, i))}</span><span>${esc(name(index+1, i))}</span></div></div>`).join('') || '<p>Nog geen instrumenten.</p>'}`;
+    panel.querySelector<HTMLElement>('.nightrows')!.innerHTML = `<div class="nightpair"><div>${uiText('firstday.now')}<strong>${esc(title(index))}</strong></div><div>${uiText('firstday.next')}<strong>${esc(title(index+1))}</strong></div></div>
+      ${instruments.map(i => `<div class="nightpart"><b>${esc(i)}</b><div class="nightpair"><span>${esc(name(index, i))}</span><span>${esc(name(index+1, i))}</span></div></div>`).join('') || `<p>${uiText('uiAgenda.nogGeenInstrumenten')}</p>`}`;
   }
   for (const button of [back, next]) button.onclick = () => {
     index += Number(button.dataset.step);

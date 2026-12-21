@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 import { t as tx } from './i18n.ts';
 // Scene: the rail item for what happens beyond the band (UX §4n, §4v;
 // band leader, 16 Dec 2026).
@@ -100,13 +101,15 @@ const CSS = `
 #scTabs{display:flex;flex-wrap:wrap;overflow:visible;mask-image:none}
 #scTabs>a{flex:none}
 @media(max-width:700px){
-  #scTabs>a{flex:1 0 auto;padding-inline:3px;font-size:13px;min-height:44px}
+  #scTabs>a{flex:1 0 auto;padding-inline:3px;font-size:13px;min-width:44px;min-height:44px}
+}
+@media(max-width:420px){
+  #scTabs{margin-inline:-6px;gap:0}
 }
 @media(max-width:370px){
   /* Six compact targets in the first row. Keep the first complete result
      above the bottom bar. Longer translations may still wrap as needed. */
-  #scTabs{margin-inline:-6px;gap:0}
-  #scTabs>a{font-size:12px;letter-spacing:-.2px;padding-inline:1px;min-width:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center}
+  #scTabs>a{font-size:12px;letter-spacing:-.2px;padding-inline:1px;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center}
 }
 #scForYou{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 #scForYou:has(>div[hidden]){display:block}
@@ -232,9 +235,9 @@ function allowed(k: Route['kind']): boolean {
 export async function showSceneView() {
   convCss(); css();
   const v = $('vScene');
-  document.title = 'Scene · Akkoord';
-  if (!app.me) { v.innerHTML = '<div class="scpage"><p>Log in om de Scene te bekijken.</p></div>'; return }
-  if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><nav class="tabs" id="scTabs" aria-label="Scene">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(tx(label))}</a>`).join('')}</nav><section class="tkmain" id="scMain"></section></div>`;
+  document.title = tx('rail.scene') + ' · Akkoord';
+  if (!app.me) { v.innerHTML = `<div class="scpage"><p>${uiText('copy.sceneLogin')}</p></div>`; return }
+  if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><nav class="tabs" id="scTabs" aria-label="${esc(tx('rail.scene'))}">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(tx(label))}</a>`).join('')}</nav><section class="tkmain" id="scMain"></section></div>`;
   const r = parse(here());
   if (!allowed(r.kind)) { go(homeOnly() ? '/scene/prikbord' : '/scene'); return }
   const tab = here().startsWith('/scene/spelen/') && allowed('scene') ? 'agenda' : !allowed('muzikanten') && tabOf(r) === 'gids' ? 'luisteren' : tabOf(r), bar = $('scTabs');

@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Jij in {band} (Ik → Instellingen, /ik/profiel; UX §4ad): your name,
 // picture, roles and what you bring, as your bandmates see you in this band.
 // Rows in the Instellingen pattern (settingsui.ts); each Wijzigen unfolds its
@@ -64,13 +65,13 @@ function draw() {
     return;
   }
   const others = (me.bands ?? []).filter(b => b.slug !== band());
-  root.innerHTML = row({ id: 'jij-name', label: t('set.name'), value: esc(me.name), words: 'naam name',
+  root.innerHTML = row({ id: 'jij-name', label: t('set.name'), value: esc(me.name), words: uiText('uiIk.naamName'),
       editor: `<input id="prName" maxlength="40" value="${esc(me.name)}" aria-label="${esc(t('set.name'))}">` })
     + row({ id: 'jij-photo', label: t('set.photo'), value: `${avatar(me, 24)} ${me.avatar ? t('set.photoOwn') : t('set.photoInitials')}`, words: 'foto avatar camera', editor: head(me) })
-    + (plays() ? row({ id: 'jij-roles', label: t('set.roles'), value: rolesValue(me), words: 'rollen instrumenten vast soms zang', attrs: 'id="jijRoles"',
-        editor: `<p class="small">Alleen <b>Vast</b> telt automatisch mee in Bezetting en Agenda. Met <b>Soms</b> kun je per liedje, set of avond inspringen.</p>
+    + (plays() ? row({ id: 'jij-roles', label: t('set.roles'), value: rolesValue(me), words: uiText('uiIk.rollenInstrumentenVastSomsZang'), attrs: 'id="jijRoles"',
+        editor: `<p class="small">${uiText('uiBeheer.alleen')} <b>${uiText('uiIk.vast2')}</b> ${uiText('uiIk.teltAutomatischMeeInBezetting')} <b>${uiText('uiIk.soms2')}</b> ${uiText('uiIk.kunJePerLiedjeSet')}</p>
         <div id="prRoles"></div>
-        <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="Andere rol…" aria-label="Andere rol toevoegen" required><button class="sm" type="submit" value="usual">+ Vast</button><button class="sm" type="submit" value="sometimes">+ Soms</button></form>` })
+        <form id="prRoleAdd" class="row"><input id="prRoleNew" maxlength="30" placeholder="${uiAttribute('uiIk.andereRol')}" aria-label="${uiAttribute('uiIk.andereRolToevoegen')}" required><button class="sm" type="submit" value="usual">${uiText('uiIk.vast')}</button><button class="sm" type="submit" value="sometimes">${uiText('uiIk.soms')}</button></form>` })
       + row({ id: 'jij-brings', label: t('set.brings'), words: 'meenemen spullen versterker', editor: '<div id="prBrings"></div>' }) : '')
     + (others.length ? `<p class="small">${t('set.otherBands', { bands: others.map(b => esc(b.name)).join(', ') })} ${others.map(b => `<a href="/b/${esc(b.slug)}/ik/instellingen#jij" data-band-link>${t('set.toBand', { band: esc(b.name) })}</a>`).join(' · ')}</p>` : '');
   if (plays()) fillRoles(me);
@@ -79,21 +80,21 @@ function fillRoles(me: MeT) {
   if (!document.getElementById('prRoles')) return;
   const all = [...new Set([...SUGGESTED_ROLES,"tweede stem",...(me.roles??[]),...bandRoles])];
   const main=me.usual??roles();
-  const options=[['off','Niet'],['sometimes',t('set.rolesSome')],['usual','Vast']];
+  const options=[['off',uiText('live.none')],['sometimes',t('set.rolesSome')],['usual',uiText('uiIk.vast2')]];
   $('prRoles').innerHTML =
     all.map((r,i)=>{
       const state=main.includes(r)?'usual':roles().includes(r)?'sometimes':'off';
-      return `<div class="prRole" data-role-state="${state}"><span id="prLabel${i}">${roleIcon(r)}${esc(r==='zang'?'Zang (eigen partij)':r==='tweede stem'?'Backing (zingt mee)':r)}</span>
+      return `<div class="prRole" data-role-state="${state}"><span id="prLabel${i}">${roleIcon(r)}${esc(r==='zang'?uiText('uiIk.zangEigenPartij'):r==='tweede stem'?uiText('uiIk.backingZingtMee'):r)}</span>
         <div class="seg" role="group" aria-labelledby="prLabel${i}">${options.map(([value,text])=>`<button type="button" class="sm ${value===state?'on':''}" data-choice="${value}" data-instrument="${esc(r)}" ${value==='usual'?`data-prole="${esc(r)}"`:''} aria-pressed="${value===state}">${text}</button>`).join('')}</div></div>`;
     }).join('');
 }
 function head(me: MeT) {
   return `<div class="prhead">${avatar(me, 96, 'prav')}<div class="row">
-      <button class="sm" data-p="pick">${icon('upload')} ${me.avatar ? 'Andere foto' : 'Foto kiezen'}</button>
-      ${takeButton('data-p="take" data-tip="Met de camera van dit apparaat"')}
-      ${me.avatar ? `<button class="sm" data-p="rmav" data-tip="Terug naar je initialen">Foto weghalen</button>` : ''}
+      <button class="sm" data-p="pick">${icon('upload')} ${me.avatar ? uiText('uiIk.andereFoto') : uiText('uiOpnames.fotoKiezen')}</button>
+      ${takeButton(`data-p="take" data-tip="${uiAttribute('uiBand.metDeCameraVanDit')}"`)}
+      ${me.avatar ? `<button class="sm" data-p="rmav" data-tip="${uiAttribute('uiIk.terugNaarJeInitialen')}">${uiText('uiIk.fotoWeghalen')}</button>` : ''}
       <input type="file" id="prFile" accept="${TYPES.join(',')}" hidden>${captureInput('prCam', 'user')}</div>
-      <p class="small">PNG, JPEG of WebP, of een foto met de camera. Wordt vierkant verkleind tot ${SIDE}×${SIDE} voor het verstuurd wordt. Zonder foto tonen we je initialen.</p></div>`;
+      <p class="small">${uiText('uiIk.pngJPEGOfWebPOf')} ${SIDE}×${SIDE} ${uiText('uiIk.voorHetVerstuurdWordtZonder')}</p></div>`;
 }
 
 interface RoleSettings { roles:string[]; usual:string[] }
@@ -104,7 +105,7 @@ async function saveRoles(role:string, choice:string) {
   const next=before.filter(x=>x!==role), fixed=usual.filter(x=>x!==role);
   if(role&&choice!=='off')next.push(role);
   if(role&&choice==='usual')fixed.push(role);
-  if(next.length>12){toast('Je kunt maximaal 12 rollen kiezen.');return}
+  if(next.length>12){toast(uiText('uiIk.jeKuntMaximaal12Rollen'));return}
   writingRoles=true;
   ++profileRequest;
   const box=$('prRoles');
@@ -120,10 +121,10 @@ async function saveRoles(role:string, choice:string) {
   if(!app.me||app.me.id!==me.id)return;
   const saved=r.ok?r.j:r.status===409?r.j?.current:undefined;
   if(!saved){
-    toast('Je rollen zijn niet opgeslagen. Probeer het opnieuw.',5000,'shake');return;
+    toast(uiText('uiIk.jeRollenZijnNietOpgeslagen'),5000,'shake');return;
   }
   app.me={...app.me,roles:saved.roles,usual:saved.usual};
-  if(!r.ok)toast('Je rollen zijn elders gewijzigd. Bekijk ze opnieuw en kies nog eens.',6000,'shake');
+  if(!r.ok)toast(uiText('uiIk.jeRollenZijnEldersGewijzigd'),6000,'shake');
   else if(normRole($<HTMLInputElement>('prRoleNew')?.value??'')===role||!saved.roles.includes(role))$<HTMLInputElement>('prRoleNew')&&($<HTMLInputElement>('prRoleNew').value='');
   if(box.isConnected&&$('vIk').classList.contains('active')){
     fillRoles(app.me);
@@ -155,10 +156,10 @@ async function shrink(f: Blob): Promise<Blob> {
 
 /** Shrink a picked image and PUT it to path. Returns the JSON reply, or null after a toast. */
 export async function uploadPicture(f: File, path: string): Promise<any | null> {
-  if (!f.type.startsWith('image/')) { toast('Dat is geen afbeelding.', 5000, 'shake'); return null }
+  if (!f.type.startsWith('image/')) { toast(uiText('uiBand.datIsGeenAfbeelding'), 5000, 'shake'); return null }
   if (f.size > 25 << 20) { toast('Die foto is te groot (max. 25 MB).', 5000, 'shake'); return null }
   let img: Blob;
-  try { img = await shrink(f) } catch { toast('Deze afbeelding kan de browser niet lezen. Probeer PNG of JPEG.', 6000, 'shake'); return null }
+  try { img = await shrink(f) } catch { toast(uiText('uiIk.dezeAfbeeldingKanDeBrowser'), 6000, 'shake'); return null }
   // X-Akkoord-Owner names this tab's member, like api(): the band comes from
   // the tab's path, and a tab whose account changed meanwhile is refused.
   const who = owner();
@@ -166,8 +167,8 @@ export async function uploadPicture(f: File, path: string): Promise<any | null> 
     method: 'PUT', credentials: 'same-origin', body: img,
     headers: { 'Content-Type': img.type, 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, ...(who ? { 'X-Akkoord-Owner': who } : {}) },
   }).catch(() => null);
-  if (r?.status === 401 || who !== owner()) { toast('Je bent in dit tabblad niet meer als dezelfde persoon ingelogd. Laad de pagina opnieuw.', 6000, 'shake'); return null }
-  if (!r?.ok) { toast(r?.status === 413 ? 'Die foto is te groot.' : 'Foto opslaan lukte niet. Ben je online?', 5000, 'shake'); return null }
+  if (r?.status === 401 || who !== owner()) { toast(uiText('uiIk.jeBentInDitTabblad'), 6000, 'shake'); return null }
+  if (!r?.ok) { toast(r?.status === 413 ? uiText('uiBand.dieFotoIsTeGroot') : uiText('uiBand.fotoOpslaanLukteNietBen'), 5000, 'shake'); return null }
   return r.json();
 }
 
@@ -191,10 +192,10 @@ async function click(e: MouseEvent) {
   }
   const a = t.closest<HTMLElement>('[data-p]')?.dataset.p;
   if (a === 'pick') $<HTMLInputElement>('prFile').click();
-  if (a === 'take') takePhoto({ input: $<HTMLInputElement>('prCam'), facing: 'user', title: 'Foto maken', done: upload, pick: () => $<HTMLInputElement>('prFile').click() });
+  if (a === 'take') takePhoto({ input: $<HTMLInputElement>('prCam'), facing: 'user', title: uiText('uiOpnames.fotoMaken'), done: upload, pick: () => $<HTMLInputElement>('prFile').click() });
   if (a === 'rmav' && app.me) {
     const r = await api('DELETE', `/api/members/${app.me.id}/avatar`);
-    if (!r.ok) { toast('Weghalen lukte niet.', 5000, 'shake'); return }
+    if (!r.ok) { toast(uiText('uiIk.weghalenLukteNiet'), 5000, 'shake'); return }
     app.me = { ...app.me, avatar: 0 };
     rememberAvatars([app.me]);
     draw(); emit('profile');
@@ -206,7 +207,7 @@ async function change(e: Event) {
   if (t.id === 'prFile' || t.id === 'prCam') { const f = t.files?.[0]; t.value = ''; if (f) await upload(f); return }
   if (t.id === 'prName') {
     const r = await api('PATCH', '/api/me', { name: t.value });
-    if (r.ok) { app.me = { ...app.me!, ...r.j }; emit('me'); toast('Naam opgeslagen.') } else toast('Naam opslaan lukte niet.');
+    if (r.ok) { app.me = { ...app.me!, ...r.j }; emit('me'); toast(uiText('uiIk.naamOpgeslagen')) } else toast(uiText('uiIk.naamOpslaanLukteNiet'));
   }
 }
 

@@ -50,6 +50,14 @@ func TestKroniekMilestones(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, e := range es {
+		if e.Kind == "gig" && e.Text == "Eerste optreden in Zaal 1" && !slices.Equal(e.Args, []string{"Zaal 1", "", "1"}) {
+			t.Errorf("gig display values: %q", e.Args)
+		}
+		if e.Kind == "release" && !slices.Equal(e.Args, []string{"Lantaarn"}) {
+			t.Errorf("release display values: %q", e.Args)
+		}
+	}
 	text := func(kind string) []string {
 		var out []string
 		for _, e := range es {

@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Meetikken (AANVULLEN.md §4.6.3, A7): the member taps the first beat of
 // every bar while the song plays, by a big button or the space bar. It works
 // with whatever Meespelen plays (a take, a track, the YouTube or Spotify
@@ -67,20 +68,20 @@ export function openMeetikken(c: TapClock): Promise<TapResult | null> {
   let meter: Meter | null = c.meter ?? null;
   let taps: number[] = [];
   const meterRow = c.meter
-    ? `<p class="small">Maatsoort ${c.meter.beats}/${c.meter.unit}, uit het blad.</p>`
-    : `<fieldset class="mt-row mt-meter"><legend class="small">Maatsoort</legend>${TAP_METERS.map((x, i) =>
+    ? `<p class="small">${uiText('uiLiedjes.maatsoort')} ${c.meter.beats}/${c.meter.unit}${uiText('uiLiedjes.uitHetBlad')}</p>`
+    : `<fieldset class="mt-row mt-meter"><legend class="small">${uiText('uiLiedjes.maatsoort')}</legend>${TAP_METERS.map((x, i) =>
       `<label><input type="radio" name="mtMeter" value="${i}"> ${x.label}</label>`).join('')}</fieldset>`;
-  d.innerHTML = `<header><div><b id="mtHeading">Meetikken</b><span class="small">${esc(c.title)} · ${esc(c.source)}</span></div>
-    <button type="button" class="sm" data-mt="cancel" aria-label="Sluiten">${icon('x')}</button></header>
+  d.innerHTML = `<header><div><b id="mtHeading">${uiText('landing.hTap')}</b><span class="small">${esc(c.title)} · ${esc(c.source)}</span></div>
+    <button type="button" class="sm" data-mt="cancel" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></header>
     <main>
-      <p class="small">Speel het liedje af en tik op de <b>1</b> van elke maat, ook in de stukken zonder zang. De spatiebalk werkt ook. Akkoord maakt er maatstrepen van voor de akkoordregels.</p>
+      <p class="small">${uiText('uiLiedjes.speelHetLiedjeAfEn')} <b>1</b> ${uiText('uiLiedjes.vanElkeMaatOokIn')}</p>
       ${meterRow}
-      <div class="mt-row"><button type="button" class="sm" data-mt="play"></button><output aria-label="Positie"></output></div>
-      <button type="button" class="pri mt-one" data-mt="tap" aria-keyshortcuts="Space" aria-label="Tel 1">1</button>
+      <div class="mt-row"><button type="button" class="sm" data-mt="play"></button><output aria-label="${uiAttribute('live.position')}"></output></div>
+      <button type="button" class="pri mt-one" data-mt="tap" aria-keyshortcuts="Space" aria-label="${uiAttribute('uiLiedjes.tel1')}">1</button>
       <p role="status" aria-live="polite"></p>
-      <div class="mt-row"><button type="button" class="sm" data-mt="undo">${icon('undo')} Laatste tik weg</button><button type="button" class="sm" data-mt="clear">Opnieuw</button></div>
+      <div class="mt-row"><button type="button" class="sm" data-mt="undo">${icon('undo')} ${uiText('uiLiedjes.laatsteTikWeg')}</button><button type="button" class="sm" data-mt="clear">${uiText('uiOpnames.opnieuw')}</button></div>
     </main>
-    <footer><button type="button" data-mt="cancel">Annuleren</button><button type="button" class="pri" data-mt="done">${labelText('runband.finish')}</button></footer>`;
+    <footer><button type="button" data-mt="cancel">${uiText('firstsub.cancel')}</button><button type="button" class="pri" data-mt="done">${labelText('runband.finish')}</button></footer>`;
   document.body.append(d);
   const q = <T extends HTMLElement = HTMLElement>(s: string) => d.querySelector<T>(s)!;
   const one = q<HTMLButtonElement>('[data-mt=tap]'), status = q('[role=status]'), done = q<HTMLButtonElement>('[data-mt=done]');
@@ -88,16 +89,16 @@ export function openMeetikken(c: TapClock): Promise<TapResult | null> {
   const paint = () => {
     const playing = c.playing();
     const pb = q<HTMLButtonElement>('[data-mt=play]');
-    pb.innerHTML = playing ? `${icon('pause')} Pauze` : `${icon('play')} Afspelen`;
+    pb.innerHTML = playing ? `${icon('pause')} ${uiText('uiLiedjes.pauze')}` : `${icon('play')} ${uiText('context.play')}`;
     q('output').textContent = fmtClock(Math.max(0, c.time()));
     one.disabled = !meter;
-    status.textContent = !meter ? 'Kies eerst de maatsoort.' : hint || tapSummary(taps, meter.beats);
+    status.textContent = !meter ? uiText('uiLiedjes.kiesEerstDeMaatsoort') : hint || tapSummary(taps, meter.beats);
     done.disabled = taps.length < 2 || !meter;
     q<HTMLButtonElement>('[data-mt=undo]').disabled = q<HTMLButtonElement>('[data-mt=clear]').disabled = !taps.length;
   };
   const tap = () => {
     if (!meter) return;
-    if (!c.playing()) { hint = 'Start eerst het afspelen.'; paint(); return }
+    if (!c.playing()) { hint = uiText('uiLiedjes.startEerstHetAfspelen'); paint(); return }
     hint = '';
     taps = addTap(taps, c.time());
     one.classList.add('hit'); setTimeout(() => one.classList.remove('hit'), 90);

@@ -1,3 +1,4 @@
+import { localizeLabel, t as uiText } from './i18n.ts';
 // Keep a private local copy until the server confirms the final size. A
 // crash can leave an unsealed prefix, which must never look like a full take.
 import type { Rec } from './recordings.ts';
@@ -30,22 +31,26 @@ let live: Live | null = null, starting = false;
 const pending = new Map<number, Pending>();
 const identity = () => app.me ? `${app.me.account ?? 0}.${owner()}` : '';
 const mine = (p: Pending) => p.d.who === identity() && pending.get(p.d.id) === p;
-const LOCAL = 'Opslag op dit apparaat mislukt. Houd deze pagina open en download nu een kopie.';
-const GAP = 'Er ontbreken stukken. De opname wordt niet afgerond. Bewaar wat er nog is.';
-const LOGIN = 'Geen toegang meer. Log opnieuw in met hetzelfde account en open dezelfde band.';
+let LOCAL: string;
+localizeLabel(() => { LOCAL = uiText('uiOpnames.opslagOpDitApparaatMislukt') });
+let GAP: string;
+localizeLabel(() => { GAP = uiText('uiOpnames.erOntbrekenStukkenDeOpname') });
+let LOGIN: string;
+localizeLabel(() => { LOGIN = uiText('uiOpnames.geenToegangMeerLogOpnieuw') });
 const idOf = (d:Draft) => d.remote || d.id;
 const find = (id:number) => pending.get(id) ?? [...pending.values()].find(p=>p.d.remote===id);
 const continuations=new Map<number,Meta>();
-const NETWORK = 'Geen verbinding. Probeer het opnieuw zodra je online bent.';
+let NETWORK: string;
+localizeLabel(() => { NETWORK = uiText('uiOpnames.geenVerbindingProbeerHetOpnieuw') });
 const failure = (status: number) => new Error(
-  status === 425 ? 'Upload eerst de voorgaande opname.' :
+  status === 425 ? uiText('uiOpnames.uploadEerstDeVoorgaandeOpname') :
   status === 401 || status === 403 ? LOGIN :
-  status === 404 ? 'Deze opname is niet bereikbaar. Controleer je band en account. Je lokale kopie blijft bewaard.' :
-  status === 415 ? 'De server neemt dit formaat niet aan.' :
+  status === 404 ? uiText('uiOpnames.dezeOpnameIsNietBereikbaar') :
+  status === 415 ? uiText('uiOpnames.deServerNeemtDitFormaat') :
   status === 507 ? 'Er is te weinig ruimte op de server.' :
-  status === 413 ? 'De opname is te groot voor de server.' :
-  status === 409 || status === 422 ? 'De serverkopie wijkt af. Controleer de opname voor je verdergaat.' :
-  status ? 'Uploaden mislukt. Probeer het later opnieuw.' : NETWORK);
+  status === 413 ? uiText('uiOpnames.deOpnameIsTeGroot') :
+  status === 409 || status === 422 ? uiText('uiOpnames.deServerkopieWijktAfControleer') :
+  status ? uiText('uiOpnames.uploadenMisluktProbeerHetLater') : NETWORK);
 
 function remember(d: Draft) {
   const p: Pending = { d, sent: 0, error: '', volatile: [], busy: false };
@@ -59,7 +64,7 @@ async function claim(id: number): Promise<() => void> {
   if (!navigator.locks) return () => {};
   return new Promise((resolve, reject) => {
     navigator.locks.request('akkoord-rec-' + id, { ifAvailable: true }, lock => {
-      if (!lock) { reject(new Error('Deze opname is in een ander tabblad bezig.')); return }
+      if (!lock) { reject(new Error(uiText('uiOpnames.dezeOpnameIsInEen'))); return }
       return new Promise<void>(release => resolve(release));
     }).catch(reject);
   });
@@ -215,7 +220,7 @@ async function finish(p: Pending) {
     // acknowledgement is lost, keep the same receipt and timestamps.
     if (p.analysis || d.marks?.length) {
       if (!await host.analysed(result, p.analysis, d.marks ?? []))
-        throw new Error('Je audio staat privé op de server. Je markeringen zijn nog niet bevestigd. Probeer opnieuw.');
+        throw new Error(uiText('uiOpnames.jeAudioStaatPriveOp'));
       if (!mine(p)) return;
     }
     await removeDraft(d);
@@ -230,7 +235,7 @@ async function finish(p: Pending) {
   bulletin();
   const id=idOf(d);
   if(d.ended && d.request)continuations.set(id,continuation(d));
-  toast(d.ended?'Microfoon gestopt. Je opname is privé bewaard.':'Opname staat op de server. Alleen jij ziet hem, tot je hem deelt met de band.', 6000, 'nod');
+  toast(d.ended?uiText('uiOpnames.microfoonGestoptJeOpnameIs'):uiText('uiOpnames.opnameStaatOpDeServer'), 6000, 'nod');
   await host.complete(id,!!d.ended);
 }
 // ---------- recording ----------
@@ -248,8 +253,8 @@ export function bulletin(){
   if(!el)return;
   const count=[...pending.values()].filter(mine).length;
   el.hidden=!count;
-  el.textContent=live && mine(live.p)?'Opname bezig · Terug naar opname':
-    count===1?'1 lokale opname · Bekijk voortgang':`${count} lokale opnames · Bekijk voortgang`;
+  el.textContent=live && mine(live.p)?uiText('uiOpnames.opnameBezigTerugNaarOpname'):
+    count===1?uiText('uiOpnames.n1LokaleOpnameBekijkVoortgang'):`${count} ${uiText('uiOpnames.lokaleOpnamesBekijkVoortgang')}`;
 }
 
 // Measure the finished file without decoding an entire rehearsal in RAM.
@@ -312,7 +317,7 @@ function activeRecording(): Live | null { return live }
 async function start(meta: Meta, broadcast?: MediaStream) {
   const who = identity();
   if (!who || starting) return;
-  if (!supported()) { toast('Deze browser kan niet opnemen.', 6000, 'shake'); return }
+  if (!supported()) { toast(uiText('uiOpnames.dezeBrowserKanNietOpnemen'), 6000, 'shake'); return }
   if (live) { if (mine(live.p)) await host.opened(idOf(live.p.d)); return }
   starting = true;
   let stream: MediaStream | undefined, ctx: AudioContext | undefined, draft:Draft|undefined;
@@ -324,7 +329,7 @@ async function start(meta: Meta, broadcast?: MediaStream) {
     const track=stream.getAudioTracks()[0];
     if (identity() !== who) throw failure(401);
     const mime = TYPES.find(t => MediaRecorder.isTypeSupported(t)) ?? '';
-    const name = meta.name || `Opname ${new Date().toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+    const name = meta.name || `${uiText('firstcard.recording')} ${new Date().toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
     const mr = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 128000 } : undefined);
     ctx = new AudioContext();
     await ctx.resume().catch(() => {});
@@ -338,9 +343,9 @@ async function start(meta: Meta, broadcast?: MediaStream) {
       request:{...meta,name,size:1<<30,type:mime,channels,client_id}};
     unlock=await claim(id);
     try { await createDraft(d); draft=d }
-    catch { throw new Error('Geen ruimte voor een veilige lokale kopie. Maak ruimte vrij en probeer het opnieuw.') }
+    catch { throw new Error(uiText('uiOpnames.geenRuimteVoorEenVeilige')) }
     if (identity() !== who) throw failure(401);
-    if(track.readyState!=='live')throw new Error('Microfoon niet meer beschikbaar. Kies opnieuw.');
+    if(track.readyState!=='live')throw new Error(uiText('uiOpnames.microfoonNietMeerBeschikbaarKies'));
     const p = remember(d);
     releaseMeter=watchMeter(()=>document.querySelector('.rrec'),src,channels);
     const l: Live = {
@@ -453,8 +458,8 @@ function meterLoop() {
 function progress(l: Live) {
   const { p } = l;
   const info=l.bytes ? `${amount(l.bytes)} opgenomen · ${amount(p.d.saved)} lokaal · ${amount(p.sent)} op de server` :
-    'Eerste audiostuk wordt opgenomen…';
-  const warning=p.error===NETWORK?'Offline. De upload gaat vanzelf verder zodra je verbinding hebt.':p.error;
+    uiText('uiOpnames.eersteAudiostukWordtOpgenomen');
+  const warning=p.error===NETWORK?uiText('uiOpnames.offlineDeUploadGaatVanzelf'):p.error;
   return warning ? info+' — '+warning : info;
 }
 function draw(l: Live) {
@@ -471,16 +476,16 @@ function recovery(p: Pending, inForm: boolean) {
   const partial = !d.sealed || p.error === GAP;
   const button = (action: string, label: string, primary = false) =>
     `<button type="button" data-a="${action}" data-id="${d.id}"${primary ? ' class="pri"' : ''}${busy ? ' disabled' : ''}>${label}</button>`;
-  const warning = p.error || (partial ? 'De opname is onderbroken. Een deel kan ontbreken.' : '');
+  const warning = p.error || (partial ? uiText('uiOpnames.deOpnameIsOnderbrokenEen') : '');
   return `<section class="rform rec-recovery">
-    <strong>${esc(d.name)} · ${partial ? 'Onvolledig' : busy ? 'Bezig met uploaden' : !d.remote && d.id<0 ? 'Op dit apparaat' : 'Opname afmaken'}</strong>
-    ${d.ended && d.sealed ? '<p>De microfoon stopte. Je kunt verder in een nieuwe opname.</p>'+button('reccontinue','Verder opnemen') : ''}
-    <p class="small">${amount(d.saved)} lokaal bewaard${p.volatile.length ? ' · ' + amount(p.volatile.reduce((n, c) => n + c.blob.size, 0)) + ' alleen in dit tabblad' : ''}.</p>
+    <strong>${esc(d.name)} · ${partial ? 'Onvolledig' : busy ? uiText('uiOpnames.bezigMetUploaden') : !d.remote && d.id<0 ? uiText('songs.onDevice') : uiText('uiOpnames.opnameAfmaken')}</strong>
+    ${d.ended && d.sealed ? `<p>${uiText('uiOpnames.deMicrofoonStopteJeKunt')}</p>`+button('reccontinue',uiText('uiOpnames.verderOpnemen')) : ''}
+    <p class="small">${amount(d.saved)} lokaal bewaard${p.volatile.length ? ' · ' + amount(p.volatile.reduce((n, c) => n + c.blob.size, 0)) + ` ${uiText('uiOpnames.alleenInDitTabblad')}` : ''}.</p>
     ${warning ? `<p role="alert">${esc(warning)}</p>` : ''}
-    <p class="small">${partial ? 'De losse stukken zijn mogelijk niet afspeelbaar. Controleer je download voordat je iets wist.' : 'Je kunt later verder op dit apparaat bij Opnames → Opname toevoegen. Wis de browsergegevens niet.'}</p>
-    <div class="row">${partial ? '' : button('recresume', busy ? 'Afronden…' : 'Verder uploaden', true)}
+    <p class="small">${partial ? uiText('uiOpnames.deLosseStukkenZijnMogelijk') : uiText('uiOpnames.jeKuntLaterVerderOp')}</p>
+    <div class="row">${partial ? '' : button('recresume', busy ? 'Afronden…' : uiText('uiOpnames.verderUploaden'), true)}
       ${button('recdownload', partial ? 'Beschikbare audio bewaren' : 'Kopie downloaden', partial)}
-      ${inForm ? button('recdiscard', 'Lokale kopie wissen') : button('del', 'Weggooien')}</div>
+      ${inForm ? button('recdiscard', 'Lokale kopie wissen') : button('del', uiText('firstday.throw'))}</div>
     <div class="rec-files"></div></section>`;
 }
 
@@ -491,31 +496,31 @@ export function recoveryList() {
 
 export function liveId(){return live && mine(live.p)?idOf(live.p.d):0}
 export function continueHtml(id:number){
-  return continuations.has(id)?`<section class="recContinue"><span>Microfoon gestopt. Je opname is bewaard.</span>
-    <button class="pri" data-a="reccontinue" data-id="${id}">${icon('rec')} Verder opnemen</button></section>`:'';
+  return continuations.has(id)?`<section class="recContinue"><span>${uiText('uiOpnames.microfoonGestoptJeOpnameIs2')}</span>
+    <button class="pri" data-a="reccontinue" data-id="${id}">${icon('rec')} ${uiText('uiOpnames.verderOpnemen')}</button></section>`:'';
 }
 export function recorderHtml(id: number, night = ''): string {
   const p = find(id);
   if (!p || !mine(p)) return '';
   if (live?.p !== p) return recovery(p, false);
   const count=p.d.marks?.length||0;
-  return `<div class="rform rrec"><h2>${icon('rec')} Opnemen</h2>
+  return `<div class="rform rrec"><h2>${icon('rec')} ${uiText('firstday.record')}</h2>
     <p class="small">${esc(inputSummary(live.stream.getAudioTracks()[0]))}</p>
     <b class="rrect rtime" id="rRecT">${clock(live.seconds)}</b>
-    <div id="rRecMute" role="alert"${live.muted?'':' hidden'}>Microfoon onderbroken. Mogelijk hoor je hier straks stilte.</div>
+    <div id="rRecMute" role="alert"${live.muted?'':' hidden'}>${uiText('uiOpnames.microfoonOnderbrokenMogelijkHoorJe')}</div>
     ${meterHtml(true)}
     <div class="row"><button type="button" data-a="recmark"${live.stopping||count>=MAX_MARKS?' disabled':''}>${icon('flag')} Markering${count?' · '+count:''}</button>
-      <button type="button" class="pri" data-a="recstop"${live.stopping?' disabled':''}>${icon('stop')} ${live.stopping ? 'Afronden…' : 'Stoppen'}</button>${night ? shotButton(night) : ''}</div>
-    <p id="rRecWake" role="status"${live.wake?' hidden':''}>Voorkom dat je scherm vergrendelt. De microfoon kan dan stoppen.</p>
+      <button type="button" class="pri" data-a="recstop"${live.stopping?' disabled':''}>${icon('stop')} ${live.stopping ? 'Afronden…' : uiText('learn.stop')}</button>${night ? shotButton(night) : ''}</div>
+    <p id="rRecWake" role="status"${live.wake?' hidden':''}>${uiText('uiOpnames.voorkomDatJeSchermVergrendelt')}</p>
     <p class="small" id="rRecInfo">${esc(progress(live))}</p>
-    <p class="small">Houd deze pagina open tot de opname lokaal is bewaard. Alleen jij kunt de opname delen.</p></div>`;
+    <p class="small">${uiText('uiOpnames.houdDezePaginaOpenTot')}</p></div>`;
 }
 
 async function rescue(p: Pending, b: HTMLElement) {
   const { d } = p;
   const cs = [...await pieces(d), ...p.volatile];
   if (!mine(p) || !b.isConnected) return;
-  if (!cs.length) { toast('Geen audiostukken gevonden.'); return }
+  if (!cs.length) { toast(uiText('uiOpnames.geenAudiostukkenGevonden')); return }
   // Preserve offsets at every gap. Never splice unrelated ranges together.
   const ranges: Piece[][] = [];
   let end = -1;
@@ -561,7 +566,7 @@ export async function recorderAction(a: string, meta: Meta, b: HTMLElement) {
     if(!d.marks||d.marks.length>=MAX_MARKS)return;
     d.marks.push(Math.round(l.seconds*1000)/1000);
     const marks=d.marks.slice();
-    l.writing=l.writing.then(()=>receipt(d,{marks})).catch(()=>{toast('Markering kon niet lokaal worden bewaard.',5000,'shake')});
+    l.writing=l.writing.then(()=>receipt(d,{marks})).catch(()=>{toast(uiText('uiOpnames.markeringKonNietLokaalWorden'),5000,'shake')});
     b.innerHTML=icon('flag')+' Markering · '+marks.length;
     if(marks.length>=MAX_MARKS)b.setAttribute('disabled','');
     return;
@@ -575,7 +580,7 @@ export async function recorderAction(a: string, meta: Meta, b: HTMLElement) {
   if (!p || !mine(p) || p.busy || live?.p === p) return;
   if (a === 'recresume') await withRecorderLock(p.d.id, () => finish(p));
   if (a === 'recdownload') {
-    try { await rescue(p, b) } catch { toast('De lokale kopie kon niet worden gelezen.', 6000, 'shake') }
+    try { await rescue(p, b) } catch { toast(uiText('uiOpnames.deLokaleKopieKonNiet'), 6000, 'shake') }
   }
   if (a === 'recdiscard') arm(b, 'Lokale kopie echt wissen?', () => withRecorderLock(p.d.id, async () => {
     if (!mine(p)) return;
@@ -588,7 +593,7 @@ export async function recorderForget(id: number) {
   const p = find(id);
   if (!p || !mine(p)) return;
   try { await removeDraft(p.d); if (mine(p)) pending.delete(p.d.id); bulletin() }
-  catch { toast('De lokale kopie kon niet worden gewist.', 6000, 'shake') }
+  catch { toast(uiText('uiOpnames.deLokaleKopieKonNiet2'), 6000, 'shake') }
 }
 
 export function initRecorder(h: Host) {

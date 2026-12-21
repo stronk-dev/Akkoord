@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // The job list with filters, retry and cancel, under Beheer → Machines →
 // Taken and Server → Verwerking. Where each kind runs is the machines'
 // checklists (adminmachines.ts). Machine names come from one lookup
@@ -14,7 +15,7 @@ export interface AdminJob { id:number; kind:string; class?:string; state:string;
 // Runner ids the queue records for this server, and for a processing
 // machine from before the machine link. The job list shows a linked
 // machine's runs as "machine:<name>" (its lanes "<id>" and "<id>:parts").
-const runnerNames:Record<string,string> = { app:'Deze server', local:'Deze server', storage:'Deze server', 'fake-parts':'Deze server', worker:'Een machine', stems:'Een machine' };
+const runnerNames:Record<string,string> = uiTable(() => ({ app:uiText('uiBeheer.dezeServer'), local:uiText('uiBeheer.dezeServer'), storage:uiText('uiBeheer.dezeServer'), 'fake-parts':uiText('uiBeheer.dezeServer'), worker:uiText('uiBeheer.eenMachine'), stems:uiText('uiBeheer.eenMachine') }));
 /** The Dutch name of the machine behind a runner id ('' when none ran it). */
 export function machineName(runner?:string) {
   if(!runner)return '';
@@ -25,34 +26,34 @@ export function machineName(runner?:string) {
  *  (the server expands it to the machine's lanes, ?place=). */
 export function placeOptions(ms:{id:string;name:string;state:string}[]) {
   const live=ms.filter(m=>m.state!=='revoked'&&m.id!=='app'), gone=ms.filter(m=>m.state==='revoked');
-  return [{value:'app',label:'Deze server'},...live.map(m=>({value:m.id,label:m.name})),...gone.map(m=>({value:m.id,label:m.name+' (ingetrokken)'}))];
+  return [{value:'app',label:uiText('uiBeheer.dezeServer')},...live.map(m=>({value:m.id,label:m.name})),...gone.map(m=>({value:m.id,label:m.name+' (ingetrokken)'}))];
 }
 
-export const jobLabels:Record<string,string> = {
-  align: 'Timing schatten', 'align-vocal':'Zang uitlijnen', probe: 'Duur en formaat lezen', peaks: 'Golfvorm maken', rlow: 'Zuinige luisterkopie maken', proxy: 'Luisterkopie maken', short: 'Ingekorte versie maken',
-  chapter: 'Hoofdstuk exporteren', publish: 'Takes publiceren', parts: 'Sporen maken', storage: 'Opname kopiëren en controleren', mprep: 'Foto of video verwerken', mclean: 'Locatie weghalen', mstream: 'Videokopie maken'
-};
+export const jobLabels:Record<string,string> = uiTable(() => ({
+  align: uiText('uiBeheer.timingSchatten'), 'align-vocal':uiText('uiBeheer.zangUitlijnen'), probe: uiText('uiBeheer.duurEnFormaatLezen'), peaks: uiText('uiBeheer.golfvormMaken'), rlow: uiText('uiBeheer.zuinigeLuisterkopieMaken'), proxy: uiText('uiBeheer.luisterkopieMaken'), short: uiText('uiBeheer.ingekorteVersieMaken'),
+  chapter: uiText('uiBeheer.hoofdstukExporteren'), publish: uiText('uiBeheer.takesPubliceren'), parts: uiText('uiBeheer.sporenMaken'), storage: uiText('uiBeheer.opnameKopierenEnControleren'), mprep: uiText('uiBeheer.fotoOfVideoVerwerken'), mclean: uiText('uiBeheer.locatieWeghalen'), mstream: uiText('uiBeheer.videokopieMaken')
+}));
 // One line per kind: what it makes and why a member would notice it.
-export const jobHelp:Record<string,string> = {
-  probe: 'Leest na een upload de precieze duur en het formaat van het bestand.',
-  peaks: 'Maakt de golfvorm die je boven een opname ziet en waarmee je zoekt.',
-  rlow: 'Maakt een kleinere luisterkopie in Opus met 48 kbit/s.', proxy: 'Maakt een lichte, gelijkmatig luide kopie om te beluisteren; het origineel blijft bewaard.',
-  short: 'Maakt een ingekorte versie zonder de stiltes en het gepraat tussen nummers.',
-  chapter: 'Zet één hoofdstuk (een nummer uit een sessie) om naar een los bestand om te downloaden.',
-  publish: 'Maakt van gekozen hoofdstukken losse takes die de band kan beluisteren.',
-  align: 'Schat waar de secties en regels van het liedje in de opname vallen, als voorstel voor Uitlijnen.',
-  'align-vocal': 'Gebruikt de zangpartij om de regels van het liedje preciezer op de opname te leggen.',
-  parts: 'Splitst een opname in sporen (zang, drums, bas, rest) met het AI-model op een machine.',
-  storage: 'Kopieert een opname naar de tweede opslag en controleert of de kopie klopt.',
-  mclean: 'Haalt de locatie uit een video of HEIC-foto, altijd op deze server, voordat iets anders ermee gebeurt.',
-  mprep: 'Draait een foto of video recht, verkleint hem en maakt een voorbeeldbeeld; de locatie is er dan al uit.',
-  mstream: 'Maakt een videokopie die op elke telefoon en browser afspeelt.',
-};
-const reasonLabels:Record<string,string> = { decode:'bestand kon niet gelezen worden', input:'bestand kon niet gelezen worden', encode:'kopie maken mislukte', gpu:'videokaart', disk:'schijf vol', timeout:'duurde te lang', cancelled:'geannuleerd' };
-const states:Record<string,string> = { failed: 'Mislukt', queued: 'Wacht', leased: 'Bezig', done: 'Klaar' };
+export const jobHelp:Record<string,string> = uiTable(() => ({
+  probe: uiText('uiBeheer.leestNaEenUploadDe'),
+  peaks: uiText('uiBeheer.maaktDeGolfvormDieJe'),
+  rlow: uiText('uiBeheer.maaktEenKleinereLuisterkopieIn'), proxy: uiText('uiBeheer.maaktEenLichteGelijkmatigLuide'),
+  short: uiText('uiBeheer.maaktEenIngekorteVersieZonder'),
+  chapter: uiText('uiBeheer.zetEenHoofdstukEenNummer'),
+  publish: uiText('uiBeheer.maaktVanGekozenHoofdstukkenLosse'),
+  align: uiText('uiBeheer.schatWaarDeSectiesEn'),
+  'align-vocal': uiText('uiBeheer.gebruiktDeZangpartijOmDe'),
+  parts: uiText('uiBeheer.splitstEenOpnameInSporen'),
+  storage: uiText('uiBeheer.kopieertEenOpnameNaarDe'),
+  mclean: uiText('uiBeheer.haaltDeLocatieUitEen'),
+  mprep: uiText('uiBeheer.draaitEenFotoOfVideo'),
+  mstream: uiText('uiBeheer.maaktEenVideokopieDieOp'),
+}));
+const reasonLabels:Record<string,string> = uiTable(() => ({ decode:uiText('uiBeheer.bestandKonNietGelezenWorden'), input:uiText('uiBeheer.bestandKonNietGelezenWorden'), encode:uiText('uiBeheer.kopieMakenMislukte'), gpu:'videokaart', disk:'schijf vol', timeout:'duurde te lang', cancelled:'geannuleerd' }));
+const states:Record<string,string> = uiTable(() => ({ failed: uiText('uiLiedjes.mislukt'), queued: uiText('uiBeheer.wacht2'), leased: uiText('uiBeheer.bezig2'), done: uiText('uiBeheer.klaar') }));
 /** "± 45 s per uur opname" or "± 6 s" from the medians, '' without runs. */
 export function typical(p:{p50_ms?:number;p50_hour_ms?:number}) {
-  if(p.p50_hour_ms)return `± ${duration(p.p50_hour_ms)} per uur opname`;
+  if(p.p50_hour_ms)return `± ${duration(p.p50_hour_ms)} ${uiText('uiBeheer.perUurOpname')}`;
   return p.p50_ms?`± ${duration(p.p50_ms)} per keer`:'';
 }
 
@@ -91,7 +92,7 @@ export interface RunsOptions {
   after?:(box:HTMLElement)=>void; // runs after every draw (queue notes)
 }
 
-const emptyView:Record<RunView,string> = { running:'Er loopt nu niets.', queued:'Er wacht niets.', failed:'Niets mislukt.', today:'Vandaag is nog niets klaar.' };
+const emptyView:Record<RunView,string> = uiTable(() => ({ running:uiText('uiBeheer.erLooptNuNiets'), queued:uiText('uiBeheer.erWachtNiets'), failed:uiText('uiBeheer.nietsMislukt'), today:uiText('uiBeheer.vandaagIsNogNietsKlaar') }));
 
 /** The facts of one row, in words: where, how long, which attempt. */
 export function jobFacts(j:AdminJob, now:number):string[] {
@@ -133,18 +134,18 @@ export async function drawRuns(box:HTMLElement, o:RunsOptions, kind=box.dataset.
     <div><b${jobHelp[j.kind]?` title="${esc(jobHelp[j.kind])}"`:''}>${esc(jobLabels[j.kind] || j.kind)}</b><span class="small">${j.class&&classLabels[j.class]?`<span data-class>${esc(classLabels[j.class])}</span> · `:''}${esc(j.band)}</span></div>
     <div class="small">${at?esc(at):''}${facts.length?`<span class="small">${facts.join(' · ')}</span>`:''}</div>
     <span${j.state==='queued' && j.kind==='parts'?' data-parts-wait':''} class="admpill${j.state === 'failed' ? ' warn' : ''}">${esc(states[j.state] || j.state)}${j.state==='failed'&&j.reason&&reasonLabels[j.reason]?` · ${esc(reasonLabels[j.reason])}`:''}</span>
-    <span class="admjobacts">${j.retry ? `<button type="button" class="sm" data-retry="${j.id}">${icon('redo')} Opnieuw</button>` : ''}${j.cancel ? `<button type="button" class="sm" data-cancel="${j.id}">Annuleren</button>` : ''}</span>
+    <span class="admjobacts">${j.retry ? `<button type="button" class="sm" data-retry="${j.id}">${icon('redo')} ${uiText('uiBeheer.opnieuw')}</button>` : ''}${j.cancel ? `<button type="button" class="sm" data-cancel="${j.id}">${uiText('firstsub.cancel')}</button>` : ''}</span>
   </div>`;}).join('') : '';
   const kinds=Object.keys(jobLabels);
   const n=(v:RunView)=>counts.ok?counts.j[v]||0:0;
-  box.innerHTML = `<div class="admrow"><h3 class="grow">${icon('list')} ${esc(o.title)}</h3><button class="sm" data-refresh>Vernieuwen</button></div>
-    <div class="admrunviews" role="group" aria-label="Taken tonen">${runViews.map(([v,l])=>`<button type="button" class="sm" data-view="${v}" data-n="${n(v)}" aria-pressed="${v===view}"><b>${counts.ok?n(v):'–'}</b><span>${l}</span></button>`).join('')}</div>
+  box.innerHTML = `<div class="admrow"><h3 class="grow">${icon('list')} ${esc(o.title)}</h3><button class="sm" data-refresh>${uiText('uiLiedjes.vernieuwen')}</button></div>
+    <div class="admrunviews" role="group" aria-label="${uiAttribute('uiBeheer.takenTonen')}">${runViews.map(([v,l])=>`<button type="button" class="sm" data-view="${v}" data-n="${n(v)}" aria-pressed="${v===view}"><b>${counts.ok?n(v):'–'}</b><span>${l}</span></button>`).join('')}</div>
     <div class="admrunfilters">
-      <label class="small">Machine <select data-filter="machine"><option value="">Alle machines</option>${places.map(p=>`<option value="${esc(p.value)}">${esc(p.label)}</option>`).join('')}</select></label>
-      <label class="small">Soort <select data-filter="kind"><option value="">Alle soorten</option>${kinds.map(k=>`<option value="${k}">${esc(jobLabels[k])}</option>`).join('')}</select></label>
+      <label class="small">${uiText('uiBeheer.machine')} <select data-filter="machine"><option value="">${uiText('uiBeheer.alleMachines')}</option>${places.map(p=>`<option value="${esc(p.value)}">${esc(p.label)}</option>`).join('')}</select></label>
+      <label class="small">${uiText('firstday.type')} <select data-filter="kind"><option value="">${uiText('uiBeheer.alleSoorten')}</option>${kinds.map(k=>`<option value="${k}">${esc(jobLabels[k])}</option>`).join('')}</select></label>
     </div>
-    <div aria-live="polite" class="admruns">${rows || `<p class="small" data-empty>${r.ok ? (kind||machine?'Geen taken met deze keuze.':emptyView[view]) : 'Laden lukte niet.'}</p>`}</div>
-    ${r.ok && r.j.length === 50 ? `<p class="small">De nieuwste 50 van ${n(view)}.</p>` : ''}`;
+    <div aria-live="polite" class="admruns">${rows || `<p class="small" data-empty>${r.ok ? (kind||machine?uiText('uiBeheer.geenTakenMetDezeKeuze'):emptyView[view]) : uiText('firstday.load')}</p>`}</div>
+    ${r.ok && r.j.length === 50 ? `<p class="small">${uiText('uiBeheer.deNieuwste50Van')} ${n(view)}.</p>` : ''}`;
   o.after?.(box);
   const kindSel=box.querySelector<HTMLSelectElement>('[data-filter=kind]')!, machineSel=box.querySelector<HTMLSelectElement>('[data-filter=machine]')!;
   kindSel.value=kind; machineSel.value=machine;
@@ -157,18 +158,18 @@ export async function drawRuns(box:HTMLElement, o:RunsOptions, kind=box.dataset.
       if (btn.dataset.cancel) {
         const row=btn.closest<HTMLElement>('.admjob');
         const running=row?.dataset.state==='leased';
-        const ok=await modal({title:'Taak annuleren?', icon:'warn', ok:'Annuleren', cancel:'Laten doorgaan',
-          note:(running?'De taak stopt meteen; wat al gemaakt is wordt niet bewaard. ':'')+'Het origineel blijft zoals het is. Je kunt de taak daarna opnieuw proberen.'});
+        const ok=await modal({title:uiText('uiBeheer.taakAnnuleren'), icon:'warn', ok:uiText('firstsub.cancel'), cancel:uiText('uiBeheer.latenDoorgaan'),
+          note:(running?`${uiText('uiBeheer.deTaakStoptMeteenWat')} `:'')+uiText('uiBeheer.hetOrigineelBlijftZoalsHet')});
         if (ok!=='ok' && ok!==true) return;
       }
       box.querySelectorAll<HTMLButtonElement>('button[data-retry],button[data-cancel],button[data-refresh]').forEach(b => b.disabled = true);
       if (btn.dataset.retry) {
         const res = await o.adm('POST', '/api/admin/jobs/'+btn.dataset.retry+'/retry', {});
-        toast(res.ok ? 'Taak opnieuw ingepland. Je vindt hem bij Wachtend.' : 'Opnieuw starten lukte niet. Controleer of de taak nog actueel is.');
+        toast(res.ok ? uiText('uiBeheer.taakOpnieuwIngeplandJeVindt') : uiText('uiBeheer.opnieuwStartenLukteNietControleer'));
       }
       if (btn.dataset.cancel) {
         const res = await o.adm('POST', '/api/admin/jobs/'+btn.dataset.cancel+'/cancel', {});
-        toast(res.ok ? 'Taak geannuleerd. Je vindt hem bij Mislukt.' : 'Annuleren lukte niet: de taak is al klaar of gestopt.');
+        toast(res.ok ? uiText('uiBeheer.taakGeannuleerdJeVindtHem') : uiText('uiBeheer.annulerenLukteNietDeTaak'));
       }
       await drawRuns(box,o);
     };

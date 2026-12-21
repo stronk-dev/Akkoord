@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Meezingen: sing along with the karaoke or instrumental track. Full screen,
 // big text, the line being sung highlighted and the next one dimmed, scrolled
 // to the middle; made for the stage or a big screen. The clock is the
@@ -59,8 +60,8 @@ function build() {
   const body = el!.querySelector<HTMLElement>('.sg-lines')!;
   body.innerHTML = lines.length
     ? lines.map((l, i) => `${i === 0 || lines[i - 1].seq !== l.seq ? `<h3 class="sg-sec">${esc(l.sec)}</h3>` : ''}<p class="sg-l${l.timed ? '' : ' est'}" role="button" tabindex="0" data-i="${i}">${esc(l.text.trim())}</p>`).join('')
-    : `<p class="sg-empty">Dit liedje heeft geen tekst om mee te zingen.</p>`;
-  el!.querySelector('.sg-title')!.textContent = song.title || 'Meezingen';
+    : `<p class="sg-empty">${uiText('uiLiedjes.ditLiedjeHeeftGeenTekst')}</p>`;
+  el!.querySelector('.sg-title')!.textContent = song.title || uiText('uiOpnames.meezingen');
   el!.querySelector<HTMLElement>('.sg-hint')!.hidden = session !== null || !lines.length || lines.some(l => l.timed);
   el!.querySelector<HTMLElement>('.sg-sync')!.hidden = session === null;
   showSync();
@@ -70,11 +71,11 @@ function showSync(error?: string) {
   const box = el!;
   box.classList.toggle('sg-picking', picking);
   box.querySelector('.sg-status')!.textContent = error ?? (picking
-    ? rest === undefined ? 'Tik op de regel die nu begint.' : 'Tussenspel · tik op de eerste regel zodra de zang begint.'
-    : points.length ? `Geschat · ${points.length} ${points.length === 1 ? 'correctie' : 'correcties'} voor deze sessie` : host!.status()==='Secties geschat'?'Timing geschat voor deze take':host!.status());
+    ? rest === undefined ? uiText('uiLiedjes.tikOpDeRegelDie') : uiText('uiLiedjes.tussenspelTikOpDeEerste')
+    : points.length ? `${uiText('uiLiedjes.geschat')} ${points.length} ${points.length === 1 ? 'correctie' : 'correcties'} ${uiText('uiLiedjes.voorDezeSessie')}` : host!.status()==='Secties geschat'?uiText('uiLiedjes.timingGeschatVoorDezeTake'):host!.status());
   const save=box.querySelector<HTMLElement>('[data-sg=save]')!;
   save.hidden=picking||!points.length||!host!.canSave();
-  box.querySelector('[data-sg=align]')!.textContent = picking ? 'Annuleren' : 'Gelijkzetten';
+  box.querySelector('[data-sg=align]')!.textContent = picking ? uiText('firstsub.cancel') : 'Gelijkzetten';
   box.querySelector<HTMLElement>('[data-sg=rest]')!.hidden = picking;
   box.querySelector<HTMLElement>('[data-sg=reset]')!.hidden = picking || !points.length;
   cur = -2;
@@ -85,7 +86,7 @@ function align(i: number) {
   const gap = rest ?? points.find(p => p.line === i)?.rest;
   const next = [...points.filter(p => p.line !== i), { line: i, at: host.time(), rest: gap }];
   const mapped = takeTimeline(sheet, next);
-  if (!mapped) { showSync('Dit past niet bij de eerdere tijden. Kies een andere regel of annuleer.'); return }
+  if (!mapped) { showSync(uiText('uiLiedjes.ditPastNietBijDe')); return }
   points = next; lines = mapped; picking = false; rest = undefined;
   showSync();
 }
@@ -99,7 +100,7 @@ function tick() {
   const vb = el.querySelector<HTMLElement>('.sg-vol')!, vk = host.volume() + host.source();
   if (vb.dataset.k !== vk) { vb.dataset.k = vk; vb.innerHTML = host.volHtml() }
   const pb = el.querySelector<HTMLElement>('[data-sg=play]')!, p = host.playing();
-  if (pb.dataset.on !== String(p)) { pb.dataset.on = String(p); pb.innerHTML = icon(p ? 'pause' : 'play'); pb.setAttribute('aria-label', p ? 'Pauze' : 'Afspelen') }
+  if (pb.dataset.on !== String(p)) { pb.dataset.on = String(p); pb.innerHTML = icon(p ? 'pause' : 'play'); pb.setAttribute('aria-label', p ? uiText('uiLiedjes.pauze') : uiText('context.play')) }
   if (picking) return; // Hold the scroll position while the singer chooses an entrance.
   const { active: i, next } = sungAt(lines, t);
   if (i !== cur || next !== upcoming) {
@@ -138,16 +139,16 @@ export function openSing(h: SingHost) {
   if (!el) {
     back = document.activeElement as HTMLElement | null;
     el = document.createElement('div');
-    el.id = 'sing'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Meezingen');
+    el.id = 'sing'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', uiText('uiOpnames.meezingen'));
     el.innerHTML = `<div class="sg-bar"><b class="sg-title"></b><span class="sg-src small"></span><span class="sp"></span>
-        <button class="sm" data-sg="back" aria-label="5 seconden terug">−5</button><button class="pri" data-sg="play" aria-label="Afspelen"></button><button class="sm" data-sg="fwd" aria-label="5 seconden vooruit">+5</button>
+        <button class="sm" data-sg="back" aria-label="${uiAttribute('uiOpnames.n5SecondenTerug2')}">−5</button><button class="pri" data-sg="play" aria-label="${uiAttribute('context.play')}"></button><button class="sm" data-sg="fwd" aria-label="5 seconden vooruit">+5</button>
         <span class="sg-time"></span><span class="sg-vol"></span>
-        <button class="sm" data-sg="close" aria-label="Meezingen sluiten" data-tip="Sluiten (Esc); de muziek speelt door">${icon('x')}</button></div>
-      <p class="sg-hint small" hidden>De regels zijn geschat uit de akkoorden. Kies Timing bij de geluidsbron om de timing aan te passen.</p>
+        <button class="sm" data-sg="close" aria-label="${uiAttribute('uiLiedjes.meezingenSluiten')}" data-tip="${uiAttribute('uiLiedjes.sluitenEscDeMuziekSpeelt')}">${icon('x')}</button></div>
+      <p class="sg-hint small" hidden>${uiText('uiLiedjes.deRegelsZijnGeschatUit')}</p>
       <div class="sg-sync" hidden><span class="sg-status" role="status"></span>
-        <button class="sm" data-sg="align">Gelijkzetten</button>
-        <button class="sm" data-sg="rest">Tussenspel</button>
-        <button class="sm" data-sg="reset" hidden>Herstel</button><button class="sm" data-sg="save" hidden>Bekijken en opslaan…</button></div>
+        <button class="sm" data-sg="align">${uiText('uiLiedjes.gelijkzetten')}</button>
+        <button class="sm" data-sg="rest">${uiText('uiLiedjes.tussenspel')}</button>
+        <button class="sm" data-sg="reset" hidden>${uiText('uiOpnames.herstel')}</button><button class="sm" data-sg="save" hidden>${uiText('uiLiedjes.bekijkenEnOpslaan')}</button></div>
       <div class="sg-lines"></div>`;
     el.addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-sg]'), l = (e.target as HTMLElement).closest<HTMLElement>('.sg-l');

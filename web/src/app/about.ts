@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Over Akkoord (/over), Huisregels van de server (/afspraken) and Wat is nieuw (/nieuw):
 // one page with tabs, readable signed out (docs/UX.md §4k). Also the bars that
 // /api/status drives: the server-wide message from /beheer (or deploy.sh), and
@@ -21,7 +22,7 @@ interface Status { version: string; build: string; news: string; notice?: Broadc
 const SEEN = 'akkoord.nieuw';             // the newest Wat is nieuw entry this device has seen
 const CLOSED = 'akkoord.notice.closed';    // the message (and end) the person closed
 const SD_CLOSED = 'akkoord.shutdown.closed'; // the shutdown bar the person closed (per phase and dates)
-const TITLES: Record<OverTab, string> = { over: 'Over Akkoord', get afspraken() { return labelText('invite.age16Terms') }, nieuw: 'Wat is nieuw' };
+const TITLES: Record<OverTab, string> = uiTable(() => ({ over: uiText('landing.footAbout'), get afspraken() { return labelText('invite.age16Terms') }, nieuw: uiText('menu.news') }));
 
 const CSS = `
 .ovbody{display:grid;gap:14px}
@@ -92,9 +93,9 @@ export async function showOver(t: OverTab, following=false) {
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#ovTabs a')) { const on = a.dataset.tab === t; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }
   document.title = TITLES[t] + ' · Akkoord';
   const body = $('ovBody');
-  if (!about) body.innerHTML = '<section><p class="small">Laden…</p></section>';
+  if (!about) body.innerHTML = `<section><p class="small">${uiText('firstguide.loading')}</p></section>`;
   const a = await loadAbout();
-  if (!a) { body.innerHTML = '<section><p>Geen verbinding. Probeer het zo opnieuw.</p></section>'; return }
+  if (!a) { body.innerHTML = `<section><p>${uiText('common.offline')}</p></section>`; return }
   if (t === 'over') drawOver(body, a);
   if (t === 'afspraken') drawAfspraken(body, a);
   if (t === 'nieuw') await drawNieuw(body, following);
@@ -104,32 +105,32 @@ function drawOver(body: HTMLElement, a: About) {
   const op = a.operator;
   body.innerHTML = `<section id="ovAbout">
       <div class="ovhead"><img src="/brand/akkoord-logo.svg" alt="">
-        <div><h2>Akkoord</h2><p class="ovlead">Waar muziek samenkomt.</p></div></div>
-      <p>Een akkoord is twee dingen: noten die samen klinken, en het samen eens worden. Akkoord helpt met allebei: grepen, liedjes en setlijsten, en de planning, opnames en het overleg van je band.</p>
-      <p class="small">Versie <b class="ovver" id="ovVersion">${esc(a.version)}</b></p>
+        <div><h2>${uiText('uiLiedjes.akkoord')}</h2><p class="ovlead">${uiText('uiLanding.waarMuziekSamenkomt')}</p></div></div>
+      <p>${uiText('uiLanding.eenAkkoordIsTweeDingen')}</p>
+      <p class="small">${uiText('firstday.version')} <b class="ovver" id="ovVersion">${esc(a.version)}</b></p>
     </section>
-    ${op ? `<section id="ovOperator"><h2>${icon('users')} Wie deze server draait</h2>
-      ${op.name ? `<p>Deze server wordt beheerd door <b>${esc(op.name)}</b>.</p>` : ''}
-      ${op.contact ? `<p>Contact: ${linkify(op.contact)}</p>` : ''}
-      <p class="small">Vragen over deze server, je account of je band stel je aan de beheerder, niet aan de makers van Akkoord.</p></section>` : ''}
-    <section><h2>${icon('globe')} Vrij van rechten</h2>
-      <p>Akkoord is vrijgegeven in het publieke domein (Unlicense). Iedereen mag het gebruiken, veranderen, verspreiden en zelf draaien.</p>
-      <div class="ovlinks">${outLink(a.source, 'Broncode op GitHub', 'open')}${outLink('/licenties', 'Licenties van gebruikte software', 'file')}<a href="/afspraken">${icon('check')} ${labelText('invite.age16Terms')}</a></div>
+    ${op ? `<section id="ovOperator"><h2>${icon('users')} ${uiText('uiLanding.wieDezeServerDraait')}</h2>
+      ${op.name ? `<p>${uiText('uiLanding.dezeServerWordtBeheerdDoor')} <b>${esc(op.name)}</b>.</p>` : ''}
+      ${op.contact ? `<p>${uiText('uiLanding.contact')} ${linkify(op.contact)}</p>` : ''}
+      <p class="small">${uiText('uiLanding.vragenOverDezeServerJe')}</p></section>` : ''}
+    <section><h2>${icon('globe')} ${uiText('uiLanding.vrijVanRechten')}</h2>
+      <p>${uiText('uiLanding.akkoordIsVrijgegevenInHet')}</p>
+      <div class="ovlinks">${outLink(a.source, uiText('uiLanding.broncodeOpGitHub'), 'open')}${outLink('/licenties', uiText('uiLanding.licentiesVanGebruikteSoftware'), 'file')}<a href="/afspraken">${icon('check')} ${labelText('invite.age16Terms')}</a></div>
     </section>
-    ${a.support.length ? `<section id="ovSupport"><h2>${icon('heart')} Steun Akkoord</h2>
-      <p>${a.support_custom ? 'De beheerder van deze server wijst je hierheen als je wilt bijdragen.' : 'Akkoord is gratis en van iedereen. Wil je bijdragen aan de ontwikkeling? Dat kan hier. Het gaat naar de makers van de software, niet naar deze server.'}</p>
+    ${a.support.length ? `<section id="ovSupport"><h2>${icon('heart')} ${uiText('uiLanding.steunAkkoord')}</h2>
+      <p>${a.support_custom ? uiText('uiLanding.deBeheerderVanDezeServer') : uiText('uiLanding.akkoordIsGratisEnVan')}</p>
       <div class="ovlinks">${a.support.map((l, i) => outLink(l.url, l.label, 'heart', i ? '' : 'pri')).join('')}</div></section>` : ''}
-    <section id="ovThanks"><h2>${icon('star')} Met dank aan</h2>
+    <section id="ovThanks"><h2>${icon('star')} ${uiText('uiLanding.metDankAan')}</h2>
       <ul class="ovlist">
-        <li>De bandgenoot die de eerste akkoordkaart maakte: één HTML-bestand vol grepen, waar Akkoord uit gegroeid is.</li>
-        ${a.contributors.length ? `<li>Gemaakt door ${esc(a.contributors.join(', '))}.</li>` : ''}
+        <li>${uiText('uiLanding.deBandgenootDieDeEerste')}</li>
+        ${a.contributors.length ? `<li>${uiText('uiLanding.gemaaktDoor')} ${esc(a.contributors.join(', '))}.</li>` : ''}
         <li>Go, SQLite (via modernc.org) en esbuild, en de andere software op de <a href="/licenties" target="_blank" rel="noopener">licentielijst</a>.</li>
-        <li>De lettertypes Archivo en Inter (SIL Open Font License).</li>
-        ${a.catalog ? '<li>De akkoordencatalogus: lmd_chords van Oliver Holloway (CC BY-SA 4.0), op basis van de Lakh MIDI Dataset van Colin Raffel.</li>' : ''}
-        <li>LRCLIB voor songteksten. MusicBrainz, iTunes en optionele zoekdiensten voor opnames en links. Alleen als je zelf zoekt.</li>
-        <li>En iedereen die meedenkt, test, fouten meldt en meespeelt.</li>
+        <li>${uiText('uiLanding.deLettertypesArchivoEnInter')}</li>
+        ${a.catalog ? `<li>${uiText('uiLanding.deAkkoordencatalogusLmdChordsVan')}</li>` : ''}
+        <li>${uiText('uiLanding.lrclibVoorSongtekstenMusicBrainzITunes')}</li>
+        <li>${uiText('uiLanding.enIedereenDieMeedenktTest')}</li>
       </ul>
-      <div class="ovlinks"><a href="/nieuw">${icon('star')} Wat is nieuw</a></div>
+      <div class="ovlinks"><a href="/nieuw">${icon('star')} ${uiText('menu.news')}</a></div>
     </section>`;
 }
 
@@ -137,15 +138,15 @@ function drawAfspraken(body: HTMLElement, a: About) {
   const promise = (title: string, text: string) => `<li>${icon('check')}<div><b>${title}</b> ${text}</div></li>`;
   body.innerHTML = `<section id="ovPromises"><h2>${icon('check')} ${labelText('invite.age16Terms')}</h2>
       <ul class="ovpromises">
-        ${promise('Geen advertenties.', 'Nu niet en later niet.')}
-        ${promise('Geen tracking.', 'We volgen niet wat je doet en houden geen statistieken over je bij. Het enige cookie houdt je ingelogd.')}
-        ${promise('Geen AI-training.', 'We trainen geen AI op jullie liedjes, teksten, opnames of foto\'s, en we verkopen niets door.')}
-        ${promise('Teksten zijn nooit openbaar.', 'Alleen je band ziet ze. Een gedeelde link toont de scat-versie: de vorm van het liedje, zonder de woorden.')}
-        ${promise('Vanaf 16 jaar.', 'Akkoord is voor mensen van 16 jaar en ouder. Wie een account maakt, vinkt dat aan; we bewaren alleen dat en de datum. Is iemand jonger, meld het dan (Melden → Jonger dan 16): de beheerder kan dat account verwijderen.')}
-        ${promise('Jullie data is van jullie.', 'Elk liedje is gewoon tekst, ook over twintig jaar nog leesbaar. Wat je uploadt, kun je weer downloaden.')}
+        ${promise(uiText('uiLanding.geenAdvertenties'), uiText('uiLanding.nuNietEnLaterNiet'))}
+        ${promise(uiText('uiLanding.geenTracking'), uiText('uiLanding.weVolgenNietWatJe'))}
+        ${promise(uiText('uiLanding.geenAITraining'), uiText('uiLanding.weTrainenGeenAIOp'))}
+        ${promise(uiText('uiLanding.tekstenZijnNooitOpenbaar'), uiText('uiLanding.alleenJeBandZietZe'))}
+        ${promise('Vanaf 16 jaar.', uiText('uiLanding.akkoordIsVoorMensenVan'))}
+        ${promise(uiText('uiLanding.jullieDataIsVanJullie'), uiText('uiLanding.elkLiedjeIsGewoonTekst'))}
       </ul></section>
-    <section id="ovShutdown"><h2>${icon('archive')} Als het stopt</h2>${textBlock(a.shutdown)}
-      ${a.operator?.name ? `<p class="small">Afgesproken door ${esc(a.operator.name)}, de beheerder van deze server.</p>` : ''}</section>`;
+    <section id="ovShutdown"><h2>${icon('archive')} ${uiText('uiLanding.alsHetStopt')}</h2>${textBlock(a.shutdown)}
+      ${a.operator?.name ? `<p class="small">${uiText('uiLanding.afgesprokenDoor')} ${esc(a.operator.name)}${uiText('uiLanding.deBeheerderVanDezeServer2')}</p>` : ''}</section>`;
 }
 
 async function drawNieuw(body: HTMLElement, following:boolean) {
@@ -157,9 +158,9 @@ async function drawNieuw(body: HTMLElement, following:boolean) {
   const at = entries.findIndex(e => e.id === seen), day = /^\d{4}-\d{2}-\d{2}/.exec(seen ?? '')?.[0];
   const older = day ? entries.findIndex(e => e.date < day) : -1;
   const cut = !seen ? 0 : at >= 0 ? at : older >= 0 ? older : entries.length;
-  body.innerHTML = `<section class="ovnews" id="ovNews"><h2>${icon('star')} Wat is nieuw</h2>
-    ${entries.map((e, i) => `<article data-entry="${esc(e.id)}"><h3>${esc(e.title)}${i < cut ? '<span class="ovpill">Nieuw</span>' : ''}</h3>
-      <span class="small">${esc(longDate(e.date))}</span><ul class="ovlist">${e.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></article>`).join('') || '<p>Nog niets.</p>'}</section>`;
+  body.innerHTML = `<section class="ovnews" id="ovNews"><h2>${icon('star')} ${uiText('menu.news')}</h2>
+    ${entries.map((e, i) => `<article data-entry="${esc(e.id)}"><h3>${esc(e.title)}${i < cut ? `<span class="ovpill">${uiText('uiLiedjes.nieuw2')}</span>` : ''}</h3>
+      <span class="small">${esc(longDate(e.date))}</span><ul class="ovlist">${e.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></article>`).join('') || `<p>${uiText('uiOverleg.nogNiets')}</p>`}</section>`;
   if (!following && entries[0]) markSeen(entries[0].id);
 }
 
@@ -183,10 +184,10 @@ function bars() {
   let el = document.getElementById('topBars');
   if (!el) {
     el = document.createElement('div'); el.id = 'topBars';
-    el.innerHTML = `<div id="shutdownBar" role="status" hidden>${icon('archive')}<span id="shutdownText"></span><button class="pri sm" id="shutdownGo">Downloaden</button><button id="shutdownX" aria-label="Melding sluiten" data-tip="Sluiten">${icon('x')}</button></div>
-      <div id="noticeBar" role="status" hidden>${icon('bell')}<span id="noticeText"></span><button id="noticeX" aria-label="Melding sluiten" data-tip="Sluiten">${icon('x')}</button></div>
-      <div id="reloadBar" role="status" hidden>${icon('download')}<span>Nieuwe versie beschikbaar.</span><button class="pri sm" id="reloadGo">Herladen</button></div>
-      <div id="newsCard" role="status" hidden>${icon('star')}<span id="newsText"></span><button class="pri sm" id="newsGo">Bekijken</button><button class="sm" id="newsX" aria-label="Sluiten">${icon('x')}</button></div>`;
+    el.innerHTML = `<div id="shutdownBar" role="status" hidden>${icon('archive')}<span id="shutdownText"></span><button class="pri sm" id="shutdownGo">${uiText('account.download')}</button><button id="shutdownX" aria-label="${uiAttribute('uiLanding.meldingSluiten')}" data-tip="${uiAttribute('firstcard.close')}">${icon('x')}</button></div>
+      <div id="noticeBar" role="status" hidden>${icon('bell')}<span id="noticeText"></span><button id="noticeX" aria-label="${uiAttribute('uiLanding.meldingSluiten')}" data-tip="${uiAttribute('firstcard.close')}">${icon('x')}</button></div>
+      <div id="reloadBar" role="status" hidden>${icon('download')}<span>${uiText('uiLanding.nieuweVersieBeschikbaar')}</span><button class="pri sm" id="reloadGo">${uiText('uiLanding.herladen')}</button></div>
+      <div id="newsCard" role="status" hidden>${icon('star')}<span id="newsText"></span><button class="pri sm" id="newsGo">${uiText('set.view')}</button><button class="sm" id="newsX" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></div>`;
     document.body.append(el);
     $('noticeX').onclick = () => { store(CLOSED, $('noticeBar').dataset.key ?? ''); $('noticeBar').hidden = true };
     $('shutdownX').onclick = () => { store(SD_CLOSED, $('shutdownBar').dataset.key ?? ''); $('shutdownBar').hidden = true };
@@ -226,8 +227,8 @@ function drawShutdown(sd: Shutdown | null | undefined) {
   if (!sd || sd.phase === 'closed' || stored(SD_CLOSED) === key) { bar.hidden = true; return }
   bar.dataset.key = key;
   $('shutdownText').textContent = (sd.phase === 'readonly'
-    ? `Deze server is alleen-lezen en stopt na ${longDate(sd.final)}. Download wat je wilt bewaren.`
-    : `Deze server stopt. Vanaf ${longDate(sd.readonly)} alleen-lezen, ${longDate(sd.final)} is de laatste dag.`) + ` “${sd.notice}”`;
+    ? `${uiText('uiLanding.dezeServerIsAlleenLezen')} ${longDate(sd.final)}${uiText('uiLanding.downloadWatJeWiltBewaren')}`
+    : `${uiText('uiLanding.dezeServerStoptVanaf')} ${longDate(sd.readonly)} ${uiText('uiLanding.alleenLezen')} ${longDate(sd.final)} ${uiText('uiLanding.isDeLaatsteDag')}`) + ` “${sd.notice}”`;
   $('shutdownGo').hidden = !app.me;
   bar.hidden = false;
 }
@@ -246,7 +247,7 @@ async function drawNews(latest: string) {
   bars();
   const card = $('newsCard');
   card.dataset.id = e.id;
-  $('newsText').textContent = `Nieuw in Akkoord: ${e.title}`;
+  $('newsText').textContent = `${uiText('uiLanding.nieuwInAkkoord')} ${e.title}`;
   card.hidden = false;
 }
 
@@ -289,46 +290,46 @@ export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiR
   style();
   const r = await adm<AdminAbout>('GET', '/api/admin/about');
   if (!body.isConnected) return;
-  if (!r.ok) { body.innerHTML = '<section><p>Laden lukte niet.</p></section>'; return }
+  if (!r.ok) { body.innerHTML = `<section><p>${uiText('firstday.load')}</p></section>`; return }
   const { about: a, default_support: defs, default_shutdown: defText, notice } = r.j;
   const links = [...a.support_links, { label: '', url: '' }, { label: '', url: '' }].slice(0, Math.max(2, a.support_links.length));
   body.innerHTML = `<div class="admabout">
-    <form class="admcard form" id="admNotice"><h3>${icon('bell')} Mededeling</h3>
+    <form class="admcard form" id="admNotice"><h3>${icon('bell')} ${uiText('uiLanding.mededeling')}</h3>
       <p class="small">Een balk bovenin op elke pagina, voor iedereen (ook wie niet is ingelogd). Bijvoorbeeld: “Zondag 22:00 onderhoud, opnames uploaden kan dan even niet.” Tijdens een deploy zet deploy.sh hier zelf “Akkoord wordt bijgewerkt”.</p>
       <div class="field-pair">
-        <div class="field"><label class="small" for="admNoticeMsg">Bericht</label><input id="admNoticeMsg" name="message" maxlength="200" value="${esc(notice?.message ?? '')}" placeholder="Leeg: geen mededeling"></div>
-        <div class="field"><label class="small" for="admNoticeUntil">Tot (leeg: tot je hem weghaalt)</label><input id="admNoticeUntil" name="until" type="datetime-local" value="${notice?.until ? localInput(notice.until) : ''}"></div>
+        <div class="field"><label class="small" for="admNoticeMsg">${uiText('firstcard.message')}</label><input id="admNoticeMsg" name="message" maxlength="200" value="${esc(notice?.message ?? '')}" placeholder="${uiAttribute('uiLanding.leegGeenMededeling')}"></div>
+        <div class="field"><label class="small" for="admNoticeUntil">${uiText('uiLanding.totLeegTotJeHem')}</label><input id="admNoticeUntil" name="until" type="datetime-local" value="${notice?.until ? localInput(notice.until) : ''}"></div>
       </div>
-      <div class="admrow"><button class="pri sm" id="admNoticeSave">Tonen</button><button type="button" class="sm" id="admNoticeClear"${notice ? '' : ' disabled'}>Weghalen</button>
-        <span class="small" role="status">${notice ? 'Nu zichtbaar.' : 'Er staat nu niets.'}</span></div>
+      <div class="admrow"><button class="pri sm" id="admNoticeSave">${uiText('firstmovie.confirm')}</button><button type="button" class="sm" id="admNoticeClear"${notice ? '' : ' disabled'}>${uiText('firstbook.remove')}</button>
+        <span class="small" role="status">${notice ? uiText('uiLanding.nuZichtbaar') : uiText('uiLanding.erStaatNuNiets')}</span></div>
     </form>
-    <form class="admcard form" id="admAbout"><h3>${icon('info')} Over deze server</h3>
+    <form class="admcard form" id="admAbout"><h3>${icon('info')} ${uiText('uiLanding.overDezeServer')}</h3>
       <p class="small">${labelText('runband.about')}</p>
       <div class="field-pair">
-        <div class="field"><label class="small" for="admOpName">Wie draait deze server (naam of bijnaam)</label><input id="admOpName" name="operator_name" maxlength="80" value="${esc(a.operator_name)}"></div>
-        <div class="field"><label class="small" for="admOpContact">Hoe bereik je de beheerder</label><input id="admOpContact" name="operator_contact" maxlength="200" value="${esc(a.operator_contact)}" placeholder="Bijvoorbeeld: via Overleg in De Wolven, of een webadres"></div>
+        <div class="field"><label class="small" for="admOpName">${uiText('uiLanding.wieDraaitDezeServerNaam')}</label><input id="admOpName" name="operator_name" maxlength="80" value="${esc(a.operator_name)}"></div>
+        <div class="field"><label class="small" for="admOpContact">${uiText('uiLanding.hoeBereikJeDeBeheerder')}</label><input id="admOpContact" name="operator_contact" maxlength="200" value="${esc(a.operator_contact)}" placeholder="${uiAttribute('uiLanding.bijvoorbeeldViaOverlegInDe')}"></div>
       </div>
-      <h3>${icon('heart')} Steun Akkoord</h3>
-      <div class="checks" role="radiogroup" aria-label="Steun Akkoord">
-        <label class="check"><input type="radio" name="support_mode" value=""${a.support_mode === '' ? ' checked' : ''}><span>De links van Akkoord (${esc(defs.map(l => l.label).join(' en '))})</span></label>
-        <label class="check"><input type="radio" name="support_mode" value="hidden"${a.support_mode === 'hidden' ? ' checked' : ''}><span>Verbergen</span></label>
-        <label class="check"><input type="radio" name="support_mode" value="custom"${a.support_mode === 'custom' ? ' checked' : ''}><span>Eigen links (bijvoorbeeld de kosten van deze server)</span></label>
+      <h3>${icon('heart')} ${uiText('uiLanding.steunAkkoord')}</h3>
+      <div class="checks" role="radiogroup" aria-label="${uiAttribute('uiLanding.steunAkkoord')}">
+        <label class="check"><input type="radio" name="support_mode" value=""${a.support_mode === '' ? ' checked' : ''}><span>${uiText('uiLanding.deLinksVanAkkoord')}${esc(defs.map(l => l.label).join(' en '))})</span></label>
+        <label class="check"><input type="radio" name="support_mode" value="hidden"${a.support_mode === 'hidden' ? ' checked' : ''}><span>${uiText('uiAgenda.verbergen')}</span></label>
+        <label class="check"><input type="radio" name="support_mode" value="custom"${a.support_mode === 'custom' ? ' checked' : ''}><span>${uiText('uiLanding.eigenLinksBijvoorbeeldDeKosten')}</span></label>
       </div>
       <div id="admLinks"${a.support_mode === 'custom' ? '' : ' hidden'}>${links.map((l, i) => `<div class="field-pair">
-        <label class="field"><span>Naam van link ${i + 1}</span><input name="label${i}" maxlength="40" value="${esc(l.label)}"></label>
-        <label class="field"><span>Adres van link ${i + 1}</span><input name="url${i}" maxlength="300" placeholder="https://…" value="${esc(l.url)}"></label>
+        <label class="field"><span>${uiText('uiLanding.naamVanLink')} ${i + 1}</span><input name="label${i}" maxlength="40" value="${esc(l.label)}"></label>
+        <label class="field"><span>${uiText('uiLanding.adresVanLink')} ${i + 1}</span><input name="url${i}" maxlength="300" placeholder="https://…" value="${esc(l.url)}"></label>
       </div>`).join('')}</div>
-      <h3>${icon('archive')} Als het stopt</h3>
-      <p class="small">Wat je belooft als deze server ooit stopt. Regels die met “- ” beginnen worden een lijst.</p>
-      <textarea id="admShutdown" name="shutdown_terms" maxlength="3000" aria-label="Als het stopt">${esc(a.shutdown_terms)}</textarea>
-      <div class="actions"><button class="pri sm" id="admAboutSave">Opslaan</button><button type="button" class="sm" id="admShutdownReset">Standaardtekst terugzetten</button><a href="/over" class="small">Over Akkoord bekijken</a></div>
+      <h3>${icon('archive')} ${uiText('uiLanding.alsHetStopt')}</h3>
+      <p class="small">${uiText('uiLanding.watJeBelooftAlsDeze')}</p>
+      <textarea id="admShutdown" name="shutdown_terms" maxlength="3000" aria-label="${uiAttribute('uiLanding.alsHetStopt')}">${esc(a.shutdown_terms)}</textarea>
+      <div class="actions"><button class="pri sm" id="admAboutSave">${uiText('firstday.save')}</button><button type="button" class="sm" id="admShutdownReset">${uiText('uiLanding.standaardtekstTerugzetten')}</button><a href="/over" class="small">${uiText('uiLanding.overAkkoordBekijken')}</a></div>
     </form></div>`;
   const nf = $<HTMLFormElement>('admNotice'), af = $<HTMLFormElement>('admAbout');
   const sendNotice = async (message: string, until: number) => {
     if (saved(await adm('PUT', '/api/admin/notice', { message, until }), message ? 'De mededeling staat erop.' : 'De mededeling is weg.')) {
       if (!message) for (const i of nf.querySelectorAll('input')) i.value = '';
       nf.querySelector<HTMLButtonElement>('#admNoticeClear')!.disabled = !message;
-      nf.querySelector('[role=status]')!.textContent = message ? 'Nu zichtbaar.' : 'Er staat nu niets.';
+      nf.querySelector('[role=status]')!.textContent = message ? uiText('uiLanding.nuZichtbaar') : uiText('uiLanding.erStaatNuNiets');
       checkStatus();
     }
   };

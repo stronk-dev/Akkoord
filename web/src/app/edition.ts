@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // "Selectie publiceren" (DESIGN §9): pick the chapters of a recording and
 // publish them for the band, one recording per song: every selected chapter
 // becomes its own take with its own file. The source stays where it is
@@ -20,39 +21,39 @@ import type { Span } from '../music/export.ts';
 export interface EdRec { id: number; rev: number; duration: number; size: number; visibility: string; chapters: (SelChapter & { title: string; id?: string })[]; skips: Span[] }
 /** A chapter's publication state at the source (no entry: not published). */
 export interface ChapterPub { chapter: string; state: 'published' | 'changed' | 'withdrawn'; take?: number; parts_ready?: boolean }
-export const PUB_NL: Record<ChapterPub['state'] | 'none', string> = { none: 'niet gepubliceerd', published: 'gepubliceerd', changed: 'gewijzigd sinds publicatie', withdrawn: 'uit de band gehaald' };
+export const PUB_NL: Record<ChapterPub['state'] | 'none', string> = uiTable(() => ({ none: uiText('uiLiedjes.nietGepubliceerd'), published: 'gepubliceerd', changed: uiText('uiLiedjes.gewijzigdSindsPublicatie'), withdrawn: uiText('uiLiedjes.uitDeBandGehaald') }));
 export interface Selection { omit: boolean[]; publish: boolean; text?: string; post?: boolean }
 
 /** The review dialog: which chapters go in. Resolves null when cancelled. */
 export function reviewEdition(r: EdRec, pubs: ChapterPub[], clock: (t: number) => string,
-  name: (c: EdRec['chapters'][number]) => { title: string; subtitle: string } = c => ({ title: c.title || 'Naamloos', subtitle: '' })): Promise<Selection | null> {
+  name: (c: EdRec['chapters'][number]) => { title: string; subtitle: string } = c => ({ title: c.title || uiText('firstday.untitled'), subtitle: '' })): Promise<Selection | null> {
   const pubOf = (id?: string) => pubs.find(p => p.chapter === id)?.state ?? 'none';
   const lengths = chapterLengths(r.chapters, r.skips, r.duration);
   const { dialog, show: showForm } = formDialog('ask');
   dialog.id = 'rReview';
   dialog.setAttribute('aria-labelledby', 'rReviewTitle');
-  dialog.innerHTML = `<header><h2 id="rReviewTitle">${icon('share')} Selectie publiceren</h2>
-      <button class="ovClose" data-pick="cancel" aria-label="Sluiten">${icon('x')}</button></header>
+  dialog.innerHTML = `<header><h2 id="rReviewTitle">${icon('share')} ${uiText('uiLiedjes.selectiePubliceren')}</h2>
+      <button class="ovClose" data-pick="cancel" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></header>
     <div class="rReviewBody ovBody">
-    <p class="small">Elk aangevinkt hoofdstuk wordt een eigen opname voor de band: een take van dat nummer, zonder wat je overslaat. ${r.visibility === 'private' ? 'Dit origineel blijft in je eigen ronde.' : 'Dit origineel blijft zoals het is.'} Al gepubliceerd en daarna gewijzigd? Dan krijgt die take het nieuwe geluid; gesprek en favorieten blijven. Ongewijzigde takes blijven zoals ze zijn.</p>
-    <div class="row"><button class="sm" data-pick="all">Alles kiezen</button><button class="sm" data-pick="none">Niets kiezen</button></div>
+    <p class="small">${uiText('uiLiedjes.elkAangevinktHoofdstukWordtEen')} ${r.visibility === 'private' ? uiText('uiLiedjes.ditOrigineelBlijftInJe') : uiText('uiLiedjes.ditOrigineelBlijftZoalsHet')} ${uiText('uiLiedjes.alGepubliceerdEnDaarnaGewijzigd')}</p>
+    <div class="row"><button class="sm" data-pick="all">${uiText('uiLiedjes.allesKiezen')}</button><button class="sm" data-pick="none">${uiText('uiLiedjes.nietsKiezen')}</button></div>
     <div class="rReviewList">${r.chapters.map((c, i) => `<label>
       <input type="checkbox" ${lengths[i] ? (c.omit ? '' : 'checked') : 'disabled'}>
       <span>${i + 1}. ${esc(name(c).title)}${name(c).subtitle ? ` <span class="tsub">${esc(name(c).subtitle)}</span>` : ''}<small>${clock(c.start)}–${clock(c.end)} · ${PUB_NL[pubOf(c.id)]}</small></span>
       <span class="rtime">${lengths[i] ? clock(lengths[i]) : 'Overgeslagen'}</span>
     </label>`).join('')}</div>
     <strong id="rSummary" aria-live="polite"></strong>
-    ${pubs.some(p => p.take) ? '' : `<label class="rtxt small">Een regel voor de band (mag leeg)<textarea id="rPubText" rows="2" maxlength="500" placeholder="Bv. de tweede set liep lekker, luister vooral naar het einde"></textarea></label>
-    <label class="chk small"><input type="checkbox" id="rPubPost" checked> Ook in Algemeen plaatsen (een kaart met de takes)</label>`}
-    <div class="row"><button class="pri" data-pick="publish">${icon('share')} Publiceren voor de band</button>
-    <button data-pick="save">Selectie bewaren</button></div>
+    ${pubs.some(p => p.take) ? '' : `<label class="rtxt small">${uiText('uiLiedjes.eenRegelVoorDeBand')}<textarea id="rPubText" rows="2" maxlength="500" placeholder="${uiAttribute('uiLiedjes.bvDeTweedeSetLiep')}"></textarea></label>
+    <label class="chk small"><input type="checkbox" id="rPubPost" checked> ${uiText('uiLiedjes.ookInAlgemeenPlaatsenEen')}</label>`}
+    <div class="row"><button class="pri" data-pick="publish">${icon('share')} ${uiText('uiLiedjes.publicerenVoorDeBand')}</button>
+    <button data-pick="save">${uiText('uiLiedjes.selectieBewaren')}</button></div>
   </div>`;
   document.body.append(dialog);
   const boxes = Array.from(dialog.querySelectorAll<HTMLInputElement>('.rReviewList input'));
   const update = () => {
     const n = boxes.filter(b => b.checked).length;
     const total = boxes.reduce((s, b, i) => s + (b.checked ? lengths[i] : 0), 0);
-    dialog.querySelector('#rSummary')!.textContent = `${n} van ${boxes.length} hoofdstukken · ${clock(total)}`;
+    dialog.querySelector('#rSummary')!.textContent = `${n} ${uiText('uiAgenda.van')} ${boxes.length} hoofdstukken · ${clock(total)}`;
     dialog.querySelector<HTMLButtonElement>('[data-pick=publish]')!.disabled = !n;
   };
   return new Promise(resolve => {
@@ -89,11 +90,11 @@ const RATE = 44100, CH = 2, CHUNK = 16 << 20;
 export async function browserTake(r: EdRec, i: number, file: File | undefined, progress: (frac: number, msg: string) => void): Promise<number> {
   const identity = owner(), rev = r.rev;
   const checkOwner = () => {
-    if (!identity || owner() !== identity) throw new Error('Je bent van account of band gewisseld. Open de opname opnieuw.');
+    if (!identity || owner() !== identity) throw new Error(uiText('uiLiedjes.jeBentVanAccountOf'));
   };
   const c = r.chapters[i];
   const keeps = selection([{ ...c, omit: false }], r.skips, r.duration).all;
-  if (!keeps.length) throw new Error('Niets te horen in dit hoofdstuk.');
+  if (!keeps.length) throw new Error(uiText('uiLiedjes.nietsTeHorenInDit'));
   const src = file ? fileBytes(file) : urlBytes(`/api/recordings/${r.id}/audio`, r.size);
   const cond = new Condenser(keeps, RATE, CH, r.duration);
   const peaks = new PeakBins(cond.total);
@@ -103,19 +104,19 @@ export async function browserTake(r: EdRec, i: number, file: File | undefined, p
   for await (const blk of pcm(src, RATE, CH, cond.from, cond.to)) {
     for (const p of cond.push(blk.chs, blk.t0)) take(p);
     if (pendBytes > 16 << 20) { parts.push(new Blob(pend as BlobPart[])); pend = []; pendBytes = 0 } // big blobs may go to disk
-    progress(0.6 * cond.emitted / cond.total, 'maken in deze browser');
+    progress(0.6 * cond.emitted / cond.total, uiText('uiLiedjes.makenInDezeBrowser'));
     if (cond.done) break;
   }
   const pad = cond.finish();
   if (pad) take(pad);
-  if (!cond.done) throw new Error('De opname kon niet helemaal gelezen worden.');
+  if (!cond.done) throw new Error(uiText('uiLiedjes.deOpnameKonNietHelemaal'));
   parts.push(new Blob(pend as BlobPart[]));
   const blob = new Blob([wavHeader(cond.emitted, RATE, CH) as BlobPart, ...parts], { type: 'audio/wav' });
 
   checkOwner();
   const u = await api<{ id: number; take?: number }>('POST', '/api/recordings', { take_of: r.id, chapter: c.id, rev, size: blob.size, type: 'audio/wav', peaks: peaks.pairs() });
   if (u.status === 409 && u.j?.take) return u.j.take; // unchanged meanwhile
-  if (!u.ok) throw new Error(u.status === 409 ? 'De opname is intussen gewijzigd. Kijk de selectie na en probeer het opnieuw.' : u.status === 413 ? 'Te groot voor de server.' : u.status === 507 ? 'Niet genoeg ruimte op de server.' : 'Publiceren lukte niet.');
+  if (!u.ok) throw new Error(u.status === 409 ? uiText('uiLiedjes.deOpnameIsIntussenGewijzigd') : u.status === 413 ? uiText('uiLiedjes.teGrootVoorDeServer') : u.status === 507 ? uiText('uiLiedjes.nietGenoegRuimteOpDe') : uiText('uiLiedjes.publicerenLukteNiet'));
   let sent = 0, tries = 0;
   while (sent < blob.size) {
     checkOwner();
@@ -125,7 +126,7 @@ export async function browserTake(r: EdRec, i: number, file: File | undefined, p
       j = await res.json().catch(() => null);
     } catch { res = null }
     if (res && typeof j?.received === 'number' && (res.ok || res.status === 409)) { sent = j.received; tries = 0; progress(0.6 + 0.38 * sent / blob.size, 'uploaden'); continue }
-    if (++tries > 5 || (res && res.status >= 400 && res.status < 500 && res.status !== 409)) throw new Error('Uploaden lukte niet.');
+    if (++tries > 5 || (res && res.status >= 400 && res.status < 500 && res.status !== 409)) throw new Error(uiText('uiLiedjes.uploadenLukteNiet'));
     await new Promise(ok => setTimeout(ok, 2000 * tries));
   }
   // A committed replacement consumes its upload ID. If the reply is lost,
@@ -134,7 +135,7 @@ export async function browserTake(r: EdRec, i: number, file: File | undefined, p
     checkOwner();
     const done = await api<{ id: number }>('POST', `/api/recordings/${u.j.id}/complete`, undefined, true);
     if (done.ok && done.j?.id) { progress(1, 'klaar'); return done.j.id }
-    if (done.status === 409) throw new Error('De opname of take is gewijzigd. Open de opname opnieuw en controleer je selectie.');
+    if (done.status === 409) throw new Error(uiText('uiLiedjes.deOpnameOfTakeIs'));
     if (done.status >= 400 && done.status < 500 && done.status !== 404) break;
     checkOwner();
     progress(0.99, 'publicatie controleren');
@@ -144,7 +145,7 @@ export async function browserTake(r: EdRec, i: number, file: File | undefined, p
     if (pub?.state === 'published' && pub.take) { progress(1, 'klaar'); return pub.take }
     if (done.status === 404 || pub?.state === 'withdrawn') break;
   }
-  throw new Error('Publicatie niet bevestigd. Open de opname opnieuw en controleer welke takes zijn gedeeld.');
+  throw new Error(uiText('uiLiedjes.publicatieNietBevestigdOpenDe'));
 }
 
 /**

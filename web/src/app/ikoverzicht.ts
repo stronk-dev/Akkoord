@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 import {mountCardLive} from './broadcast.ts';
 // Ik → Overzicht (/ik, UX §4ad): you as a person. Your bands and roles, your
 // own figures (Wie betaalde wat, storage, the Muzikantkaart), the state of
@@ -74,7 +75,7 @@ function bandsTile(o: Overzicht): Tile {
   }).join('');
   return {
     id: 'ovBands', title: t('ov.bands'), wide: true, accent: true,
-    extra: `${rows}${(o.farewells ?? []).map(b => `<a class="tsub" data-farewell href="/b/${esc(b.slug)}/afscheid" data-band-link data-switch="${esc(b.slug)}" data-path="/afscheid"><b>Afscheidsmap</b> <small>${esc(b.name)}</small></a>`).join('')}<button type="button" class="tsub ovjoin" data-code>${icon('plus')} ${t('ov.join')}</button>`,
+    extra: `${rows}${(o.farewells ?? []).map(b => `<a class="tsub" data-farewell href="/b/${esc(b.slug)}/afscheid" data-band-link data-switch="${esc(b.slug)}" data-path="/afscheid"><b>${uiText('uiIk.afscheidsmap')}</b> <small>${esc(b.name)}</small></a>`).join('')}<button type="button" class="tsub ovjoin" data-code>${icon('plus')} ${t('ov.join')}</button>`,
   };
 }
 
@@ -197,7 +198,7 @@ export async function showOverview(root: HTMLElement, list: (o?: Overzicht) => s
     ${m.can_stop?'':'<p class="small">'+esc(t('ov.transfer'))+'</p>'}
   </section>`).join('');
   root.innerHTML = kop({ pic, title: me.name, context: contextLine(o.bands), summary: sum.text, kind: sum.kind }) + machines + list(o) + tiles(tilesOf(o)) + '<div class="ovActions">' + crew + wait
-    + '<details id="ovWeek" class="tkpanel"><summary>Mijn weekoverzicht</summary><div id="ovWeekBody"></div></details></div>';
+    + `<details id="ovWeek" class="tkpanel"><summary>${uiText('uiIk.mijnWeekoverzicht')}</summary><div id="ovWeekBody"></div></details></div>`;
   root.querySelector('#ikCrew')?.addEventListener('click', myCrew);
   if(o.card?.on){
     const live=document.createElement('span');

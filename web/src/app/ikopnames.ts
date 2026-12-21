@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Mijn opnames is the single management page for account uploads and
 // recordings retained on departure. The card only selects a sample.
 import { api, app, clientId, esc, modal, on, toast } from './core.ts';
@@ -16,8 +17,8 @@ interface Own { recordings: OwnRec[]; media: OwnItem[]; used?: number; quota?: n
 export async function uploadOwn(file: File, status: (t: string) => void, expected_account?:number): Promise<number | false> {
   const c = await api<{ id: number }>('POST', '/api/me/opnames', { name: file.name.replace(/\.[^.]+$/, '').slice(0, 80), size: file.size, expected_account });
   if (!c.ok) {
-    toast(c.j?.error === 'quota' ? 'Je ruimte voor eigen opnames is vol. Verwijder eerst een opname.' : c.status === 413 ? 'Dit bestand is te groot voor deze server.'
-      : c.status === 507 ? 'De server heeft nu geen ruimte.' : 'Uploaden lukte niet.', 5000, 'shake');
+    toast(c.j?.error === 'quota' ? uiText('uiIk.jeRuimteVoorEigenOpnames') : c.status === 413 ? uiText('uiIk.ditBestandIsTeGroot')
+      : c.status === 507 ? uiText('uiIk.deServerHeeftNuGeen') : uiText('uiLiedjes.uploadenLukteNiet'), 5000, 'shake');
     return false;
   }
   const id = c.j.id, CH = 8 << 20;
@@ -28,10 +29,10 @@ export async function uploadOwn(file: File, status: (t: string) => void, expecte
     try {
       res = await fetch(`/api/me/opnames/${id}/chunk?offset=${sent}`, { method: 'PUT', credentials: 'same-origin', body: file.slice(sent, Math.min(file.size, sent + CH)),
         headers: { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, 'Content-Type': 'application/octet-stream' } });
-    } catch { toast('Uploaden onderbroken. Probeer het opnieuw.', 5000, 'shake'); await api('DELETE', `/api/me/opnames/${id}`, undefined, true); return false }
-    if (res.status === 415) { toast('Dit is geen geluidsbestand dat Akkoord kent.', 5000, 'shake'); return false }
+    } catch { toast(uiText('uiIk.uploadenOnderbrokenProbeerHetOpnieuw'), 5000, 'shake'); await api('DELETE', `/api/me/opnames/${id}`, undefined, true); return false }
+    if (res.status === 415) { toast(uiText('uiIk.ditIsGeenGeluidsbestandDat'), 5000, 'shake'); return false }
     const j = await res.json().catch(() => ({}));
-    if (!res.ok && res.status !== 409) { toast('Uploaden lukte niet.', 4000, 'shake'); await api('DELETE', `/api/me/opnames/${id}`, undefined, true); return false }
+    if (!res.ok && res.status !== 409) { toast(uiText('uiLiedjes.uploadenLukteNiet'), 4000, 'shake'); await api('DELETE', `/api/me/opnames/${id}`, undefined, true); return false }
     if (typeof j.received !== 'number') return false;
     sent = j.received;
   }
@@ -110,36 +111,36 @@ const download = (x: OwnRec) => endpoint(x) + '/audio?dl=1';
 
 function recordingRow(x: OwnRec) {
   const ready = x.state === 'ready';
-  const status = !ready ? 'Upload onderbroken' : x.release ? 'Uitgebracht via je Muzikantkaart' : x.shown ? 'Op je Muzikantkaart' : x.selected ? 'Kaart staat uit' : 'Privé';
-  const hint = x.working ? 'Wordt klaargemaakt…' : ready && !x.shareable ? 'Geen luisterversie voor de kaart' : '';
+  const status = !ready ? uiText('uiIk.uploadOnderbroken') : x.release ? uiText('uiIk.uitgebrachtViaJeMuzikantkaart') : x.shown ? uiText('uiIk.opJeMuzikantkaart') : x.selected ? uiText('uiIk.kaartStaatUit') : uiText('talk.directs');
+  const hint = x.working ? uiText('uiIk.wordtKlaargemaakt') : ready && !x.shareable ? uiText('uiIk.geenLuisterversieVoorDeKaart') : '';
   return `<li class="orec" data-rec="${x.id}" data-upload="${x.upload}">
-      <header><b>${esc(x.name || 'Opname')}</b><small>${esc([day(x.day), clock(x.duration), bytes(x.size)].filter(Boolean).join(' · '))}</small>
+      <header><b>${esc(x.name || uiText('firstcard.recording'))}</b><small>${esc([day(x.day), clock(x.duration), bytes(x.size)].filter(Boolean).join(' · '))}</small>
         <small>${[status, hint].filter(Boolean).join(' · ')}</small></header>
-      ${ready ? `<audio controls preload="none" aria-label="${esc(x.name || 'Opname')}" src="${esc(x.audio)}"></audio>` : ''}
+      ${ready ? `<audio controls preload="none" aria-label="${esc(x.name || uiText('firstcard.recording'))}" src="${esc(x.audio)}"></audio>` : ''}
       <div class="oacts">
-        ${x.upload && x.shareable ? `<a class="btn sm" href="/ik/muzikantkaart#mkChannel-${x.id}">${icon('send')} ${x.release ? t('publish.manage') : 'Uitbrengen…'}</a>` : ''}
-        ${ready ? `<button type="button" class="sm" data-rename="${x.id}">${icon('pencil')} Naam</button>
-        <a class="btn sm" href="${esc(download(x))}" download="${esc(x.name + '.' + x.ext)}">${icon('download')} Downloaden</a>` : ''}
-        <button type="button" class="sm" data-drop-rec="${x.id}">${icon('x')} Verwijderen</button>
+        ${x.upload && x.shareable ? `<a class="btn sm" href="/ik/muzikantkaart#mkChannel-${x.id}">${icon('send')} ${x.release ? t('publish.manage') : uiText('uiIk.uitbrengen')}</a>` : ''}
+        ${ready ? `<button type="button" class="sm" data-rename="${x.id}">${icon('pencil')} ${uiText('set.name')}</button>
+        <a class="btn sm" href="${esc(download(x))}" download="${esc(x.name + '.' + x.ext)}">${icon('download')} ${uiText('account.download')}</a>` : ''}
+        <button type="button" class="sm" data-drop-rec="${x.id}">${icon('x')} ${uiText('firstday.delete')}</button>
       </div></li>`;
 }
 
 function mediaRow(x: OwnItem) {
   return `<li class="oitem" data-item="${x.id}">
-      <a href="${esc(x.play ?? x.display ?? x.file)}" target="_blank" rel="noopener" aria-label="${esc(x.name || (x.kind === 'video' ? 'Video' : 'Foto'))}">${x.thumb || x.poster ? `<img src="${esc(x.thumb ?? x.poster!)}" alt="${esc(x.name)}" loading="lazy">` : `<span class="ophold">${icon(x.kind === 'video' ? 'video' : 'image')}</span>`}</a>
+      <a href="${esc(x.play ?? x.display ?? x.file)}" target="_blank" rel="noopener" aria-label="${esc(x.name || (x.kind === 'video' ? uiText('uiLiedjes.video') : uiText('set.photo')))}">${x.thumb || x.poster ? `<img src="${esc(x.thumb ?? x.poster!)}" alt="${esc(x.name)}" loading="lazy">` : `<span class="ophold">${icon(x.kind === 'video' ? 'video' : 'image')}</span>`}</a>
       <b title="${esc(x.name)}">${esc(x.name)}</b><small>${esc(day(x.day))}</small>
-      <div class="oacts"><a class="btn sm" href="${esc(x.file)}&dl=1">${icon('download')}<span class="vh">Downloaden</span></a>
-        <button type="button" class="sm" data-drop-item="${x.id}" aria-label="Verwijderen">${icon('x')}</button></div></li>`;
+      <div class="oacts"><a class="btn sm" href="${esc(x.file)}&dl=1">${icon('download')}<span class="vh">${uiText('account.download')}</span></a>
+        <button type="button" class="sm" data-drop-item="${x.id}" aria-label="${uiAttribute('firstday.delete')}">${icon('x')}</button></div></li>`;
 }
 
 function pager(page: number, pages: number) {
   if (pages <= 1) return '';
   const options = Array.from({ length: pages }, (_, i) =>
-    `<option value="${i + 1}" ${i + 1 === page ? 'selected' : ''}>${i + 1} van ${pages}</option>`).join('');
+    `<option value="${i + 1}" ${i + 1 === page ? 'selected' : ''}>${i + 1} ${uiText('uiBeheer.van')} ${pages}</option>`).join('');
   return `<div class="onavigate">
-    <button class="sm" data-step="-1" aria-label="Vorige pagina" ${page === 1 ? 'disabled' : ''}>${icon('left')}</button>
-    <select aria-label="Pagina">${options}</select>
-    <button class="sm" data-step="1" aria-label="Volgende pagina" ${page === pages ? 'disabled' : ''}>${icon('right')}</button>
+    <button class="sm" data-step="-1" aria-label="${uiAttribute('chart.prevPage')}" ${page === 1 ? 'disabled' : ''}>${icon('left')}</button>
+    <select aria-label="${uiAttribute('places.page')}">${options}</select>
+    <button class="sm" data-step="1" aria-label="${uiAttribute('chart.nextPage')}" ${page === pages ? 'disabled' : ''}>${icon('right')}</button>
   </div>`;
 }
 
@@ -155,19 +156,19 @@ export async function showOwnRecordings(root: HTMLElement) {
   }
   restoring = true;
   const mine = ++turn, title = `<h2>${esc(t('ov.own'))}</h2>`;
-  if (!root.firstChild) root.innerHTML = title + `<p class="onote" role="status">Laden…</p>`;
+  if (!root.firstChild) root.innerHTML = title + `<p class="onote" role="status">${uiText('firstguide.loading')}</p>`;
   const r = await api<Own>('GET', '/api/me/recordings?library=1', undefined, true);
   if (mine !== turn || root.hidden || account !== owner()) return;
   restoring = false;
-  if (!r.ok) { root.innerHTML = title + `<p class="onote">Dit lukt nu niet. Probeer het zo opnieuw.</p>`; return }
+  if (!r.ok) { root.innerHTML = title + `<p class="onote">${uiText('uiIk.ditLuktNuNietProbeer')}</p>`; return }
   const o = r.j;
   const picker = !!o.quota;
   root.innerHTML = `<div class="otop"><div>${title}
       <p class="onote">Je eigen opnames blijven hier als je een band verlaat of je kaart verwijdert.
-        ${picker ? `Op je <a href="/ik/muzikantkaart">Muzikantkaart</a> kun je een voorbeeld kiezen en eigen uploads uitbrengen.` : ''}</p></div>
-      ${o.quota ? `<div><label class="btn sm pri" id="ownAdd">${icon('upload')} Opname toevoegen<input type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" id="ownFile" aria-label="Opname toevoegen"></label>
-      <small id="ownUse" role="status">Uploads · ${bytes(o.used ?? 0)} van ${bytes(o.quota)}</small></div>` : ''}</div>
-    ${o.recordings.length + o.media.length > 8 || place.query ? `<input type="search" id="ownFind" value="${esc(place.query)}" aria-label="Opnames zoeken" placeholder="Zoek op naam of datum">` : ''}
+        ${picker ? `${uiText('uiIk.opJe')} <a href="/ik/muzikantkaart">${uiText('firstday.musician')}</a> ${uiText('uiIk.kunJeEenVoorbeeldKiezen')}` : ''}</p></div>
+      ${o.quota ? `<div><label class="btn sm pri" id="ownAdd">${icon('upload')} ${uiText('uiIk.opnameToevoegen')}<input type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" id="ownFile" aria-label="${uiAttribute('uiIk.opnameToevoegen')}"></label>
+      <small id="ownUse" role="status">${uiText('uiIk.uploads')} ${bytes(o.used ?? 0)} ${uiText('uiBeheer.van')} ${bytes(o.quota)}</small></div>` : ''}</div>
+    ${o.recordings.length + o.media.length > 8 || place.query ? `<input type="search" id="ownFind" value="${esc(place.query)}" aria-label="${uiAttribute('uiIk.opnamesZoeken')}" placeholder="${uiAttribute('uiIk.zoekOpNaamOfDatum')}">` : ''}
     <div id="ownAudioRecovery"></div><div id="ownResults"></div><section id="ownVideos"></section>`;
   void recoverAudio(root.querySelector<HTMLElement>('#ownAudioRecovery')!,()=>{if(mine===turn&&account===owner())void showOwnRecordings(root)});
   if (picker) mountVideos(root.querySelector<HTMLElement>('#ownVideos')!, 'card');
@@ -183,12 +184,12 @@ export async function showOwnRecordings(root: HTMLElement) {
     place.page = page; place.media = media;
     const nav = pager(page, pages);
     const types = o.media.length && o.recordings.length ? `<div class="otypes">
-      <button class="sm ${!media ? 'pri' : ''}" data-kind="audio" aria-pressed="${!media}" ${recCount ? '' : 'disabled'}>Audio (${recCount})</button>
-      <button class="sm ${media ? 'pri' : ''}" data-kind="media" aria-pressed="${media}" ${itemCount ? '' : 'disabled'}>Foto’s en video’s (${itemCount})</button>
-    </div>` : `<span class="onote">${media ? 'Foto’s en video’s' : 'Opnames'} (${total})</span>`;
+      <button class="sm ${!media ? 'pri' : ''}" data-kind="audio" aria-pressed="${!media}" ${recCount ? '' : 'disabled'}>${uiText('uiIk.audio')}${recCount})</button>
+      <button class="sm ${media ? 'pri' : ''}" data-kind="media" aria-pressed="${media}" ${itemCount ? '' : 'disabled'}>${uiText('uiIk.fotoSEnVideoS')}${itemCount})</button>
+    </div>` : `<span class="onote">${media ? 'Foto’s en video’s' : uiText('rail.opnames')} (${total})</span>`;
     if (!total) {
-      results.innerHTML = place.query.trim() ? `<p class="onote" role="status">Geen resultaten voor ‘${esc(place.query)}’.</p><button id="ownClear" class="sm">Zoekopdracht wissen</button>`
-        : `<p class="onote" id="ownNone">Nog geen geluidsopnames.</p>`;
+      results.innerHTML = place.query.trim() ? `<p class="onote" role="status">${uiText('uiIk.geenResultatenVoor')}${esc(place.query)}’.</p><button id="ownClear" class="sm">${uiText('uiIk.zoekopdrachtWissen')}</button>`
+        : `<p class="onote" id="ownNone">${uiText('uiIk.nogGeenGeluidsopnames')}</p>`;
       const clear = results.querySelector<HTMLButtonElement>('#ownClear');
       if (clear && find) clear.onclick = () => { find.value = ''; search(); find.focus() };
       return;
@@ -218,7 +219,7 @@ export async function showOwnRecordings(root: HTMLElement) {
     const status = root.querySelector('#ownUse');
     const ok = await uploadOwn(f, t => { if (status) status.textContent = t });
     if (mine !== turn) return;
-    if (ok) { resetPlace(); toast('Toegevoegd. Alleen jij hoort hem.', 4000, 'nod') }
+    if (ok) { resetPlace(); toast(uiText('uiIk.toegevoegdAlleenJijHoortHem'), 4000, 'nod') }
     void showOwnRecordings(root);
   };
   if (o.recordings.some(x => x.working)) setTimeout(() => {
@@ -232,30 +233,30 @@ function bindRows(root: HTMLElement, recordings: OwnRec[], items: OwnItem[]) {
     const x = recordings[i];
     const rename = row.querySelector<HTMLButtonElement>('[data-rename]');
     if (rename) rename.onclick = async () => {
-      const v = await modal({ title: 'Naam van de opname', icon: 'pencil', ok: 'Bewaren', field: { label: 'Nieuwe naam', value: x.name } });
+      const v = await modal({ title: uiText('uiOpnames.naamVanDeOpname'), icon: 'pencil', ok: uiText('firstcard.save'), field: { label: uiText('uiOverleg.nieuweNaam'), value: x.name } });
       const name = typeof v === 'string' ? v.trim() : '';
       if (!name || name === x.name) return;
-      if (Array.from(name).length > (x.upload ? 80 : 120)) { toast('Die naam is te lang.'); return }
+      if (Array.from(name).length > (x.upload ? 80 : 120)) { toast(uiText('uiIk.dieNaamIsTeLang')); return }
       const d = await api('PUT', endpoint(x), { name });
-      toast(d.ok ? 'Naam bewaard.' : 'Opslaan lukte niet.', 3000, d.ok ? 'nod' : 'shake');
+      toast(d.ok ? uiText('uiOpnames.naamBewaard') : uiText('firstday.failedSave'), 3000, d.ok ? 'nod' : 'shake');
       if (d.ok) void showOwnRecordings(root);
     };
     row.querySelector<HTMLButtonElement>('[data-drop-rec]')!.onclick = async () => {
       const what = [day(x.day), clock(x.duration)].filter(Boolean).join(', ');
-      if (!await modal({ title: `${x.name || 'Opname'} verwijderen?`, icon: 'warn', ok: 'Opname verwijderen',
-        note: `De opname${what ? ` (${esc(what)})` : ''} gaat voorgoed weg${x.selected ? ', ook van je Muzikantkaart' : ''}. ${x.release ? t('publish.delete')+' ' : ''}Dit kan niet ongedaan.${x.state === 'ready' ? ` <a href="${esc(download(x))}" download>Eerst downloaden</a>` : ''}` })) return;
+      if (!await modal({ title: `${x.name || uiText('firstcard.recording')} ${uiText('uiOpnames.verwijderen')}`, icon: 'warn', ok: uiText('uiIk.opnameVerwijderen'),
+        note: `${uiText('uiIk.deOpname')}${what ? ` (${esc(what)})` : ''} gaat voorgoed weg${x.selected ? uiText('uiIk.ookVanJeMuzikantkaart') : ''}. ${x.release ? t('publish.delete')+' ' : ''}${uiText('uiIk.ditKanNietOngedaan')}${x.state === 'ready' ? ` <a href="${esc(download(x))}" download>${uiText('uiIk.eerstDownloaden')}</a>` : ''}` })) return;
       const d = await api('DELETE', endpoint(x));
-      toast(d.ok ? 'Opname verwijderd.' : 'Verwijderen lukte niet.', 3000, d.ok ? 'nod' : 'shake');
+      toast(d.ok ? uiText('uiOpnames.opnameVerwijderd') : uiText('uiIk.verwijderenLukteNiet'), 3000, d.ok ? 'nod' : 'shake');
       if (d.ok) void showOwnRecordings(root);
     };
   });
   root.querySelectorAll<HTMLButtonElement>('[data-drop-item]').forEach(b => b.onclick = async () => {
     const x = items.find(y => y.id === +b.dataset.dropItem!);
     const kind = x?.kind === 'video' ? 'video' : 'foto';
-    if (!await modal({ title: `Deze ${kind} verwijderen?`, icon: 'warn', ok: 'Verwijderen',
-      note: `De ${kind}${x?.day ? ` van ${esc(day(x.day))}` : ''} gaat weg, voor altijd: geen band heeft een kopie. Dit kan niet ongedaan.${x ? ` <a href="${esc(x.file)}&dl=1" download>Eerst downloaden</a>` : ''}` })) return;
+    if (!await modal({ title: `${uiText('uiIk.deze')} ${kind} ${uiText('uiOpnames.verwijderen')}`, icon: 'warn', ok: uiText('firstday.delete'),
+      note: `De ${kind}${x?.day ? ` ${uiText('uiBeheer.van')} ${esc(day(x.day))}` : ''} ${uiText('uiIk.gaatWegVoorAltijdGeen')}${x ? ` <a href="${esc(x.file)}&dl=1" download>${uiText('uiIk.eerstDownloaden')}</a>` : ''}` })) return;
     const d = await api('DELETE', `/api/me/media/${b.dataset.dropItem}`);
-    toast(d.ok ? 'Verwijderd.' : 'Verwijderen lukte niet.', 3000, d.ok ? 'nod' : 'shake');
+    toast(d.ok ? 'Verwijderd.' : uiText('uiIk.verwijderenLukteNiet'), 3000, d.ok ? 'nod' : 'shake');
     if (d.ok) void showOwnRecordings(root);
   });
 }

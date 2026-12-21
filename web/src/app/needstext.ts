@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Pure wording for "Wat we nodig hebben" (store/needs.go). The text for the
 // room has counts and kinds only: never names, phone numbers or addresses.
 
@@ -33,19 +34,19 @@ export function amount(l: NeedLine, n: number) {
 
 /** What still needs arranging on a line, in the band's own words. */
 export function status(l: NeedLine) {
-  if (l.ask === 0) return l.brought.length ? andList(l.brought.map(w => w.name)) + ' neemt mee' : 'Niets nodig';
+  if (l.ask === 0) return l.brought.length ? andList(l.brought.map(w => w.name)) + ' neemt mee' : uiText('uiAgenda.nietsNodig2');
   switch (l.room) {
-    case 'heeft': return 'Ruimte heeft';
-    case 'deels': return `Ruimte heeft ${l.room_has}, nog ${l.open} regelen`;
-    case 'navragen': return 'Navragen';
+    case 'heeft': return uiText('uiAgenda.ruimteHeeft');
+    case 'deels': return `${uiText('uiAgenda.ruimteHeeft')} ${l.room_has}${uiText('uiAgenda.nog')} ${l.open} regelen`;
+    case 'navragen': return uiText('venue.ask');
   }
-  return 'Nog regelen';
+  return uiText('uiAgenda.nogRegelen');
 }
 
 /** The plain text to send the room. when: "do 14 jan"; part: middag | avond. */
 export function roomText(lines: NeedLine[], when: string, start: string, part: string, people: number, maybe: number) {
-  const time = start || (part === 'middag' ? "'s middags" : "'s avonds");
-  const out = [`Repetitie ${when}, ${time}, ${!people ? 'aantal personen volgt' : people === 1 ? '1 persoon' : people + ' personen'}.`];
+  const time = start || (part === 'middag' ? uiText('landing.partMiddag') : uiText('landing.partAvond'));
+  const out = [`${uiText('uiOpnames.repetitie')} ${when}, ${time}, ${!people ? 'aantal personen volgt' : people === 1 ? uiText('uiAgenda.n1Persoon') : people + ' personen'}.`];
   const ask = lines.filter(l => l.ask > 0).map(l => amount(l, l.ask));
   if (ask.length) out.push(`Graag aanwezig: ${ask.join(', ')}.`);
   const own = lines.flatMap(l => [
@@ -54,8 +55,8 @@ export function roomText(lines: NeedLine[], when: string, start: string, part: s
   ]);
   if (own.length) out.push(`Nemen we zelf mee: ${[...new Set(own)].join(', ')}.`);
   const more = lines.filter(l => (l.maybe ?? 0) > 0).map(l => amount({ ...l, without: [] }, l.maybe!));
-  if (maybe && more.length) out.push(`Misschien ${maybe === 1 ? 'komt er 1 persoon' : 'komen er ' + maybe + ' personen'} bij: dan ook ${andList(more)}.`);
-  if (maybe && !more.length) out.push(`Misschien ${maybe === 1 ? 'komt er 1 persoon' : 'komen er ' + maybe + ' personen'} bij.`);
+  if (maybe && more.length) out.push(`${uiText('agenda.maybe')} ${maybe === 1 ? uiText('uiAgenda.komtEr1Persoon') : 'komen er ' + maybe + ' personen'} ${uiText('uiAgenda.bijDanOok')} ${andList(more)}.`);
+  if (maybe && !more.length) out.push(`${uiText('agenda.maybe')} ${maybe === 1 ? uiText('uiAgenda.komtEr1Persoon') : 'komen er ' + maybe + ' personen'} bij.`);
   return out.join('\n');
 }
 

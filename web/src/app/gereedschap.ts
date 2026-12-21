@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // The editor offers one labelled tools menu. Only the active tool
 // needs space for its options, above the text or below it on a phone.
 import { esc, menu } from './core.ts';
@@ -33,22 +34,22 @@ export interface ToolsCtl {
 const ORDER: ToolId[] = ['bars', 'erase', 'transpose', 'align', 'revoice', 'words'];
 const KEY: Record<ToolId, string> = { bars: 'M', erase: 'W', transpose: 'P', align: 'U', revoice: 'A', words: 'T' };
 const ICON: Record<ToolId, string> = { bars: 'bars', erase: 'eraser', transpose: 'key', align: 'align', revoice: 'chords', words: 'pencil' };
-const TIP: Record<ToolId, string> = {
-  revoice: 'Kies een akkoordschema of plak er een. Bekijk de nieuwe akkoorden boven je eigen tekst.',
-  words: 'Haal tekst op bij LRCLIB of plak zelf tekst. Bekijk eerst hoe de woorden onder je akkoorden passen.',
-  bars: 'Maatstrepen hier: tik een akkoordregel of sectiekop. De maten komen uit Tempo, Maat en de tijden in de tekst; zang krijgt geen maatstrepen.',
-  erase: 'Wissen: akkoorden of maatstrepen weghalen op één plek. De tekst blijft altijd staan.',
-  transpose: 'Transponeren hier: alleen het deel dat je tikt hoger of lager, de rest en de toonsoort blijven.',
+const TIP: Record<ToolId, string> = uiTable(() => ({
+  revoice: uiText('uiLiedjes.kiesEenAkkoordschemaOfPlak'),
+  words: uiText('uiLiedjes.haalTekstOpBijLRCLIB'),
+  bars: uiText('uiLiedjes.maatstrepenHierTikEenAkkoordregel'),
+  erase: uiText('uiLiedjes.wissenAkkoordenOfMaatstrepenWeghalen'),
+  transpose: uiText('uiLiedjes.transponerenHierAlleenHetDeel'),
   get align() { return tr('align.question') },
-};
-const HINT: Record<ToolId, string> = {
-  revoice: 'Tik een regel of sectiekop en kies een akkoordschema.',
-  words: 'Tik een regel of sectiekop en kies een tekstbron.',
-  bars: 'Tik een akkoordregel of sectiekop.',
-  erase: 'Tik een regel of sectiekop. De tekst blijft staan.',
-  transpose: 'Tik een regel of sectiekop.',
-  align: 'Tik een regel met tekst.',
-};
+}));
+const HINT: Record<ToolId, string> = uiTable(() => ({
+  revoice: uiText('uiLiedjes.tikEenRegelOfSectiekop'),
+  words: uiText('uiLiedjes.tikEenRegelOfSectiekop2'),
+  bars: uiText('uiLiedjes.tikEenAkkoordregelOfSectiekop'),
+  erase: uiText('uiLiedjes.tikEenRegelOfSectiekop3'),
+  transpose: uiText('uiLiedjes.tikEenRegelOfSectiekop4'),
+  align: uiText('uiLiedjes.tikEenRegelMetTekst'),
+}));
 const PHONE = '(max-width:700px)';
 
 export function initTools(host: ToolHost): ToolsCtl {
@@ -57,7 +58,7 @@ export function initTools(host: ToolHost): ToolsCtl {
   pal.id='toolPal'; pal.type='button';
   pal.textContent='Gereedschap ▾';
   pal.setAttribute('aria-haspopup','menu');
-  pal.dataset.tip='Gereedschap: één plek op het blad verbeteren';
+  pal.dataset.tip=uiText('uiLiedjes.gereedschapEenPlekOpHet');
   pal.onclick=()=>menu(pal,ORDER.map(t=>({
     label:TOOL_NAME[t],icon:ICON[t],hint:TIP[t],kbd:KEY[t],on:t===tool,
     run:()=>{
@@ -66,7 +67,7 @@ export function initTools(host: ToolHost): ToolsCtl {
         host.align();
       } else pick(t);
     },
-  })),'Gereedschap');
+  })),uiText('chart.tools'));
   const opt=document.createElement('div');
   opt.id='toolOpt';opt.className='toolopt';opt.hidden=true;
   const dock=document.createElement('div');
@@ -88,9 +89,9 @@ export function initTools(host: ToolHost): ToolsCtl {
     if (!tool) { opt.innerHTML = ''; return }
     const sel = host.selection();
     const extra = tool === 'erase'
-      ? `<span class="seg" role="group" aria-label="Wat wissen"><button type="button" class="sm" data-erase="chords" aria-pressed="${erase === 'chords'}">Akkoorden</button><button type="button" class="sm" data-erase="bars" aria-pressed="${erase === 'bars'}">Alleen maatstrepen</button></span>`
+      ? `<span class="seg" role="group" aria-label="${uiAttribute('uiLiedjes.watWissen')}"><button type="button" class="sm" data-erase="chords" aria-pressed="${erase === 'chords'}">${uiText('cover.chords')}</button><button type="button" class="sm" data-erase="bars" aria-pressed="${erase === 'bars'}">${uiText('uiLiedjes.alleenMaatstrepen')}</button></span>`
       : tool === 'transpose'
-        ? `<span class="seg tps" role="group" aria-label="Hoeveel"><button type="button" class="sm" data-semis="-1" aria-label="Halve toon lager">−½</button><b id="toolSemis" aria-live="polite">${fmtSteps(semis)}</b><button type="button" class="sm" data-semis="1" aria-label="Halve toon hoger">+½</button></span>`
+        ? `<span class="seg tps" role="group" aria-label="${uiAttribute('uiLiedjes.hoeveel')}"><button type="button" class="sm" data-semis="-1" aria-label="${uiAttribute('uiLiedjes.halveToonLager')}">−½</button><b id="toolSemis" aria-live="polite">${fmtSteps(semis)}</b><button type="button" class="sm" data-semis="1" aria-label="${uiAttribute('uiLiedjes.halveToonHoger')}">+½</button></span>`
           : '';
     opt.innerHTML = `<span class="toh">${icon(ICON[tool])}<b>${TOOL_NAME[tool]}</b></span>${extra}<span class="small tohint">${HINT[tool]}</span>` +
       (sel && tool !== 'align' ? `<button type="button" class="sm" data-on-sel>Op de selectie (regel${sel[1] - sel[0] > 1 ? `s ${sel[0] + 1}–${sel[1]}` : ` ${sel[0] + 1}`})</button>` : '') +

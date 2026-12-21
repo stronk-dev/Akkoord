@@ -949,7 +949,7 @@ func (s *server) listNotices(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	out := withAlerts(ns)
+	out := s.noticeLanguage(r.Context(), member(r).Account).withAlerts(ns)
 	if len(out) > 0 {
 		now := s.now()
 		if until := store.QuietUntil(s.st.PleinPrefsOf(r.Context(), member(r).Account), now); !until.IsZero() {

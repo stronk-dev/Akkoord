@@ -1,3 +1,4 @@
+import { localizeLabel, t as uiText, uiAttribute } from './i18n.ts';
 // Ink: stylus notes on the sheet (docs/UX.md §4c).
 //
 // Strokes are anchored to a section (name + occurrence) and a line key (see
@@ -122,7 +123,7 @@ async function save(id: number, layer: number, tries = 0) {
     return save(id, layer, tries + 1);
   }
   if (!r.status) { queueSave(id, layer); return } // offline: try again later
-  toast('Tekening opslaan lukte niet.', 5000, 'shake');
+  toast(uiText('uiLiedjes.tekeningOpslaanLukteNiet'), 5000, 'shake');
 }
 
 function addStroke(id: number, layer: number, st: Stroke, record = true) {
@@ -623,8 +624,8 @@ function fingerUp(e: PointerEvent) {
   if (id == null) return;
   if (g === 'undo' ? undoInk(id) : redoInk(id)) {
     navigator.vibrate?.(10);
-    if (g === 'undo') actToast('Streep weg', [{ label: 'Terugzetten', icon: 'redo', run: () => redoInk(id) }], 4000);
-    else toast('Streep terug', 2000);
+    if (g === 'undo') actToast('Streep weg', [{ label: uiText('uiLiedjes.terugzetten'), icon: 'redo', run: () => redoInk(id) }], 4000);
+    else toast(uiText('uiLiedjes.streepTerug'), 2000);
   }
 }
 
@@ -795,7 +796,7 @@ function ensurePal(): HTMLElement {
   palCss();
   palEl = document.createElement('div');
   palEl.id = 'penPal'; palEl.hidden = true;
-  palEl.setAttribute('role', 'toolbar'); palEl.setAttribute('aria-label', 'Pen');
+  palEl.setAttribute('role', 'toolbar'); palEl.setAttribute('aria-label', uiText('set.pen'));
   document.body.append(palEl);
   bottomTool(palEl, 'floating');
   palEl.addEventListener('click', e => { barClick(e); palAlive() });
@@ -873,8 +874,10 @@ function fadeLoop() {
 }
 
 // ---------- toolbar ----------
-const GUM_TIP = 'Gum: één tik gumt één streep, dubbel tikken zet hem vast (ook de achterkant van je stylus)';
-const PTR_TIP = 'Aanwijzen: verdwijnt na een paar seconden en is live te zien bij de rest van de band';
+let GUM_TIP: string;
+localizeLabel(() => { GUM_TIP = uiText('uiLiedjes.gumEenTikGumtEen') });
+let PTR_TIP: string;
+localizeLabel(() => { PTR_TIP = uiText('uiLiedjes.aanwijzenVerdwijntNaEenPaar') });
 /** Is this device in a Samen session (bandsession.ts tells us)? Then Aanwijzen comes first. */
 let inSession: () => boolean = () => false;
 let canPoint = () => false;
@@ -893,16 +896,16 @@ export function showsInkSong(song: number) {
 function toolsHtml(): string {
   const btn = (t: Tool, ic: string, tip: string) => `<button data-tool="${t}" class="${tool === t ? 'on' : ''}" data-tip="${tip}" aria-label="${tip.split(':')[0]}"${t === 'eraser' && tool === 'eraser' ? ` data-gum="${gum.mode === 'locked' ? 'locked' : 'once'}"` : ''}>${icon(ic)}</button>`;
   const samen = inSession();
-  const lead = samen ? `<span class="grp ptr1"><button data-tool="ptr" class="ptr1${tool === 'ptr' ? ' on' : ''}" data-tip="Live bij iedereen in de sessie; vervaagt na een paar seconden">${icon('pointer')}<span>Aanwijzen</span></button></span>` : '';
-  const look = canPoint() ? `<button data-a="look" class="ptr1" data-tip="Breng volgers naar je laatst getekende regel">${icon('eye')} Kijk hier</button>` : '';
-  return lead + look + `<span class="grp">${COLORS.map(c => `<button data-color="${c}" class="sw${tool === 'pen' && color === c ? ' on' : ''}" style="--c:${c}" data-tip="Pen" aria-label="Pen"></button>`).join('')}</span>` +
+  const lead = samen ? `<span class="grp ptr1"><button data-tool="ptr" class="ptr1${tool === 'ptr' ? ' on' : ''}" data-tip="${uiAttribute('uiLiedjes.liveBijIedereenInDe')}">${icon('pointer')}<span>${uiText('uiLiedjes.aanwijzen')}</span></button></span>` : '';
+  const look = canPoint() ? `<button data-a="look" class="ptr1" data-tip="${uiAttribute('uiLiedjes.brengVolgersNaarJeLaatst')}">${icon('eye')} ${uiText('uiLiedjes.kijkHier')}</button>` : '';
+  return lead + look + `<span class="grp">${COLORS.map(c => `<button data-color="${c}" class="sw${tool === 'pen' && color === c ? ' on' : ''}" style="--c:${c}" data-tip="${uiAttribute('set.pen')}" aria-label="${uiAttribute('set.pen')}"></button>`).join('')}</span>` +
     `<span class="grp">${btn('hl', 'marker', 'Markeerstift')}${btn('eraser', 'eraser', GUM_TIP)}${samen ? '' : btn('ptr', 'pointer', PTR_TIP)}</span>` +
-    `<span class="seg grp"><button data-target="me" class="${target === 'me' ? 'on' : ''}" data-tip="Teken op je eigen laag">Mijn laag</button><button data-target="band" class="${target === 'band' ? 'on' : ''}" data-tip="Teken op de gedeelde bandlaag">Band</button></span>`;
+    `<span class="seg grp"><button data-target="me" class="${target === 'me' ? 'on' : ''}" data-tip="${uiAttribute('uiLiedjes.tekenOpJeEigenLaag')}">${uiText('uiLiedjes.mijnLaag')}</button><button data-target="band" class="${target === 'band' ? 'on' : ''}" data-tip="${uiAttribute('uiLiedjes.tekenOpDeGedeeldeBandlaag')}">${uiText('rail.band')}</button></span>`;
 }
 function undoHtml(): string {
   const cur = songId == null ? null : ink(songId);
-  return `<button data-a="undo" data-tip="Ongedaan maken (of tik met twee vingers)" aria-label="Ongedaan maken"${cur?.undo.length ? '' : ' disabled'}>${icon('undo')}</button>` +
-    `<button data-a="redo" data-tip="Opnieuw (of tik met drie vingers)" aria-label="Opnieuw"${cur?.redo.length ? '' : ' disabled'}>${icon('redo')}</button>`;
+  return `<button data-a="undo" data-tip="${uiAttribute('uiLiedjes.ongedaanMakenOfTikMet')}" aria-label="${uiAttribute('uiAgenda.ongedaanMaken')}"${cur?.undo.length ? '' : ' disabled'}>${icon('undo')}</button>` +
+    `<button data-a="redo" data-tip="${uiAttribute('uiLiedjes.opnieuwOfTikMetDrie')}" aria-label="${uiAttribute('uiOpnames.opnieuw')}"${cur?.redo.length ? '' : ' disabled'}>${icon('redo')}</button>`;
 }
 function drawnIds(id: number | null): Set<string> {
   const drawn = new Set<string>();
@@ -915,10 +918,10 @@ function layersHtml(): string {
   const mine = cur?.layers.get(myLayer());
   const drawn = drawnIds(songId);
   const loose = mine ? mine.strokes.filter(s => !drawn.has(s.id)) : [];
-  return `<details class="layers"><summary data-tip="Lagen tonen of verbergen, afdrukken" aria-label="Lagen">${icon('layers')}</summary><div>` +
-    (all.length ? all.map(l => `<label><input type="checkbox" data-layer="${l.layer}"${prefs.hidden.includes(l.layer) ? '' : ' checked'}> ${l.layer ? avatar({ id: l.layer, name: l.layer === app.me?.id ? app.me.name : l.name }, 18) + ' ' : ''}${l.layer ? esc(l.layer === app.me?.id ? 'Mijn laag' : l.part || l.name || 'Bandlid') : 'Band'} <span class="small">${l.strokes.length}</span></label>`).join('') : '<span class="small">Nog niets getekend.</span>') +
-    `<label><input type="checkbox" data-print${prefs.print ? ' checked' : ''}> Meeprinten</label>` +
-    (loose.length ? `<button data-a="loose" class="sm">${loose.length} losse krabbel${loose.length > 1 ? 's' : ''} wissen</button><span class="small">Hun regel staat niet meer in de tekst.</span>` : '') +
+  return `<details class="layers"><summary data-tip="${uiAttribute('uiLiedjes.lagenTonenOfVerbergenAfdrukken')}" aria-label="${uiAttribute('uiLiedjes.lagen')}">${icon('layers')}</summary><div>` +
+    (all.length ? all.map(l => `<label><input type="checkbox" data-layer="${l.layer}"${prefs.hidden.includes(l.layer) ? '' : ' checked'}> ${l.layer ? avatar({ id: l.layer, name: l.layer === app.me?.id ? app.me.name : l.name }, 18) + ' ' : ''}${l.layer ? esc(l.layer === app.me?.id ? uiText('uiLiedjes.mijnLaag') : l.part || l.name || uiText('uiLiedjes.bandlid')) : uiText('rail.band')} <span class="small">${l.strokes.length}</span></label>`).join('') : `<span class="small">${uiText('uiLiedjes.nogNietsGetekend')}</span>`) +
+    `<label><input type="checkbox" data-print${prefs.print ? ' checked' : ''}> ${uiText('uiLiedjes.meeprinten')}</label>` +
+    (loose.length ? `<button data-a="loose" class="sm">${loose.length} losse krabbel${loose.length > 1 ? 's' : ''} wissen</button><span class="small">${uiText('uiLiedjes.hunRegelStaatNietMeer')}</span>` : '') +
     `</div></details>`;
 }
 function drawBar() {
@@ -949,7 +952,7 @@ function barClick(e: Event) {
   if (b.dataset.target) target = b.dataset.target as 'me' | 'band';
   if (b.dataset.a === 'look') {
     if (canPoint() && lastMark && lastMark.song === songId) point(lastMark.song, lastMark.unit);
-    else toast('Wijs eerst een regel aan of teken erop.');
+    else toast(uiText('uiLiedjes.wijsEerstEenRegelAan'));
     return;
   }
   if (b.dataset.a === 'close') return setOn(false);

@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Analysis of a band take for Aanvullen (AANVULLEN.md A6): beats, tempo,
 // chord changes and section starts, as inputs for song/barlines.ts writeBars.
 //
@@ -83,10 +84,10 @@ export const currentNet = (): Net => netOf((navigator as Navigator & { connectio
 export async function askDownload(bytes: number, net: Net = currentNet()): Promise<boolean> {
   if (!askFirst(net, load(AGREED, false))) return true;
   const ok = await modal({
-    title: 'Opname ophalen?', icon: 'download',
-    note: `Akkoord haalt ongeveer <b>${sizeLabel(bytes)}</b> van de take op en luistert er op dit apparaat naar, voor de tellen en de akkoordwissels. Er gaat niets naar buiten.` +
-      (net === 'cellular' ? ' Je zit op mobiele data: dit vragen we elke keer.' : ' Op dit apparaat vragen we het maar één keer.'),
-    ok: 'Ophalen', cancel: 'Niet nu',
+    title: uiText('uiOpnames.opnameOphalen'), icon: 'download',
+    note: `${uiText('uiOpnames.akkoordHaaltOngeveer')} <b>${sizeLabel(bytes)}</b> ${uiText('uiOpnames.vanDeTakeOpEn')}` +
+      (net === 'cellular' ? ` ${uiText('uiOpnames.jeZitOpMobieleData')}` : ` ${uiText('uiOpnames.opDitApparaatVragenWe')}`),
+    ok: uiText('uiOpnames.ophalen'), cancel: uiText('common.notNow'),
   });
   if (ok && net !== 'cellular') store(AGREED, true);
   return !!ok;
@@ -127,10 +128,10 @@ export async function analyseTake(o: AnalyseOpts): Promise<TakeAnalysis | null> 
   const cancelled = o.cancelled ?? (() => false);
   progress(0, 'Timing en golfvorm ophalen…');
   const [blocks, peaks] = await Promise.all([takeTiming(o.song, take, o.version), peaksOver(take.recording, line.lo, line.hi)]);
-  if (!blocks.length) notes.push('Zonder Timing van deze take');
+  if (!blocks.length) notes.push(uiText('uiOpnames.zonderTimingVanDezeTake'));
   let onset: readonly number[] | undefined, onsetStart = 0, from: 'peaks' | 'audio' = 'peaks';
   if (peaks) { onset = peakOnsets(peaks.pairs, peaks.perSec); onsetStart = peaks.start }
-  else notes.push('Zonder golfvorm van de server');
+  else notes.push(uiText('uiOpnames.zonderGolfvormVanDeServer'));
   let changes: ReturnType<ChordEstimator['finish']> | undefined, key: string | undefined, heard = false;
   if (o.audio !== 'never' && !cancelled()) {
     const url = bp(`/api/recordings/${take.recording}/audio`);
@@ -140,7 +141,7 @@ export async function analyseTake(o: AnalyseOpts): Promise<TakeAnalysis | null> 
       const est = new ChordEstimator(), pulse = new PulseDetector();
       let t0: number | undefined;
       try {
-        for await (const b of pcm(urlBytes(url, size), SR, 1, line.lo, line.hi, f => progress(f, 'Opname beluisteren…'))) {
+        for await (const b of pcm(urlBytes(url, size), SR, 1, line.lo, line.hi, f => progress(f, uiText('uiOpnames.opnameBeluisteren')))) {
           if (cancelled()) break;
           t0 ??= b.t0;
           est.push(b.chs[0]); pulse.push(b.chs[0]);
@@ -152,8 +153,8 @@ export async function analyseTake(o: AnalyseOpts): Promise<TakeAnalysis | null> 
           if (pulse.onsets.length) { onset = pulse.onsets; onsetStart = t0; from = 'audio' }
           heard = true;
         }
-      } catch { notes.push('De opname kon hier niet worden gelezen') }
-    } else if (size) notes.push('Zonder de opname zelf: alleen tellen uit de golfvorm');
+      } catch { notes.push(uiText('uiOpnames.deOpnameKonHierNiet')) }
+    } else if (size) notes.push(uiText('uiOpnames.zonderDeOpnameZelfAlleen'));
   }
   progress(1, '');
   const r = takeInputs({ ...(onset ? { onset, onsetStart, from } : {}), ...(changes ? { changes } : {}), blocks, line, duration: line.length });

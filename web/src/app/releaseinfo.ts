@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 import { t as pubText } from './i18n.ts';
 // The release editor asks for credit suggestions, never for a private song
 // or source session. A suggestion becomes visible only after a separate reply.
@@ -31,14 +32,14 @@ interface Suggestions { credits: Credit[] | null; links: ExternalLink[] | null }
 
 export async function suggestions(rec: number, person: boolean, existing = 0, video = false) {
   const r = await api<Suggestions>('GET', person ? '/api/me/releases/prefill?release=' + (existing || '') : '/api/band/releases/prefill/' + rec + (video ? '?video=1' : ''), undefined, true);
-  if (!r.ok) return '<p class="small">De bezetting en links zijn nu niet beschikbaar. Je kunt ze later toevoegen.</p>';
+  if (!r.ok) return `<p class="small">${uiText('uiOpnames.deBezettingEnLinksZijn')}</p>`;
   const people = r.j.credits ?? [], urls = r.j.links ?? [];
-  return `<details id="relPeople"${people.some(c => c.selected) ? ' open' : ''}><summary>Wie speelt</summary>
-    <p class="small">De gekozen muzikanten krijgen een melding. Hun naam verschijnt alleen met hun toestemming. Voor de openbare pagina kiezen ze apart.</p>
+  return `<details id="relPeople"${people.some(c => c.selected) ? ' open' : ''}><summary>${uiText('uiOpnames.wieSpeelt')}</summary>
+    <p class="small">${uiText('uiOpnames.deGekozenMuzikantenKrijgenEen')}</p>
     ${people.map(c => `<div class="row"><label class="check"><input type="checkbox" data-musician="${c.card}"${c.selected ? ' checked' : ''}> ${esc(c.name)}</label>
-      <input type="text" data-role="${c.card}" maxlength="80" aria-label="Partij van ${esc(c.name)}" placeholder="Partij" value="${esc(c.role)}"></div>`).join('') || '<p class="small">Hier komen bandgenoten met een actieve Muzikantkaart.</p>'}
+      <input type="text" data-role="${c.card}" maxlength="80" aria-label="${uiAttribute('uiOpnames.partijVan')} ${esc(c.name)}" placeholder="${uiAttribute('learn.part')}" value="${esc(c.role)}"></div>`).join('') || `<p class="small">${uiText('uiOpnames.hierKomenBandgenotenMetEen')}</p>`}
     </details>
-    <details id="relAlso"${urls.length ? ' open' : ''}><summary>Ook op</summary><label class="dlgf"><span>Links naar deze muziek, één per regel</span>
+    <details id="relAlso"${urls.length ? ' open' : ''}><summary>${uiText('uiOpnames.ookOp')}</summary><label class="dlgf"><span>${uiText('uiOpnames.linksNaarDezeMuziekEen')}</span>
       <textarea name="links" rows="3" placeholder="https://…">${esc(urls.map(l => l.url).join('\n'))}</textarea></label>
       <p class="small">${pubText('publish.removePrivate')}</p></details>`;
 }
@@ -54,19 +55,19 @@ export function readDetails(f: HTMLFormElement) {
 
 export function releaseInfo(x: Release) {
   const people = (x.credits ?? []).filter(c => !c.request || c.consent), me = x.credits?.find(c => c.request);
-  return `${people.length ? `<section><h3>Wie speelt</h3>${people.map(c => `<p><a href="/scene/muzikanten/${c.card}">${esc(c.name)}</a>${c.role ? ' · ' + esc(c.role) : ''}</p>`).join('')}</section>` : ''}
-    ${me ? `<fieldset id="relCredit"><legend>Jouw vermelding</legend>
+  return `${people.length ? `<section><h3>${uiText('uiOpnames.wieSpeelt')}</h3>${people.map(c => `<p><a href="/scene/muzikanten/${c.card}">${esc(c.name)}</a>${c.role ? ' · ' + esc(c.role) : ''}</p>`).join('')}</section>` : ''}
+    ${me ? `<fieldset id="relCredit"><legend>${uiText('uiOpnames.jouwVermelding')}</legend>
       <p>${esc(me.name)}${me.role ? ' · ' + esc(me.role) : ''}</p>
       <label class="check"><input type="checkbox" name="creditPublic"${me.public ? ' checked' : ''}> ${pubText('publish.credit')}</label>
-      <div class="row"><button data-credit="yes">${me.consent ? 'Bewaren' : 'Mijn naam tonen'}</button>
-      <button data-credit="no">${me.consent ? 'Toestemming intrekken' : 'Niet vermelden'}</button></div></fieldset>` : ''}
+      <div class="row"><button data-credit="yes">${me.consent ? uiText('firstcard.save') : uiText('uiOpnames.mijnNaamTonen')}</button>
+      <button data-credit="no">${me.consent ? uiText('uiOpnames.toestemmingIntrekken') : uiText('uiOpnames.nietVermelden')}</button></div></fieldset>` : ''}
     ${x.note ? `<p class="relnote" id="relNote">${esc(x.note)}</p>` : ''}
-    ${x.links?.length ? `<section><h3>Ook op</h3><div class="row">${x.links.map(l => `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(l.url)}">${esc(l.kind)} ${icon('open')}</a>`).join('')}</div></section>` : ''}`;
+    ${x.links?.length ? `<section><h3>${uiText('uiOpnames.ookOp')}</h3><div class="row">${x.links.map(l => `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(l.url)}">${esc(l.kind)} ${icon('open')}</a>`).join('')}</div></section>` : ''}`;
 }
 
 export async function answerCredit(id: number, request: number, on: boolean, outside = false) {
   const r = await api('PUT', `/api/releases/${id}/credit`, { request, on, public: on && outside });
-  if (r.ok) toast(on ? outside ? pubText('publish.credited') : 'Je naam is alleen zichtbaar voor ingelogde luisteraars.' : 'Je naam wordt niet vermeld.');
+  if (r.ok) toast(on ? outside ? pubText('publish.credited') : uiText('uiOpnames.jeNaamIsAlleenZichtbaar') : uiText('uiOpnames.jeNaamWordtNietVermeld'));
   return r.ok;
 }
 
@@ -85,26 +86,26 @@ export function shareRelease(x: Release) {
   let qr = '';
   try { qr = qrSvg(primary, 200) } catch { /* the link remains available */ }
   const link = (url: string, label: string) => `<label class="dlgf"><span>${label}</span><input readonly value="${esc(url)}"></label>
-    <button type="button" data-copy="${esc(url)}">${icon('link')} Link kopiëren</button>`;
-  d.innerHTML = `<form method="dialog"><h2 id="relShareTitle">${esc(x.title)} delen</h2>
-    ${navigator.share ? '<button type="button" class="pri" data-share-native>Delen…</button>' : ''}
-    ${outside ? link(outside,'Openbare link') : `<p class="small">${x.cover_only ? 'Dit is een cover. Er is geen openbare link of insluitcode.' : pubText('publish.noLink')}</p>`}
-    ${link(inside, 'Link voor ingelogde luisteraars met toegang')}
-    ${outside ? `<details id="relEmbed"><summary>Speler insluiten</summary><textarea readonly rows="4" aria-label="Insluitcode">${esc(embedCode(x))}</textarea>
-      <button type="button" data-copy="${esc(embedCode(x))}">Code kopiëren</button></details>` : ''}
-    ${qr ? `<details id="relQR"><summary>QR-code${outside ? '' : ' voor ingelogde luisteraars'}</summary>${qr}</details>` : ''}
-    ${x.mine && !x.media_id && !x.video && x.state!=='withdrawn' && !x.hidden && !x.take_gone ? '<section id="relSecret" style="min-width:0">Geheime links laden…</section>' : ''}
-    <div class="dlga"><button formnovalidate>Sluiten</button></div></form>`;
+    <button type="button" data-copy="${esc(url)}">${icon('link')} ${uiText('context.copyLink')}</button>`;
+  d.innerHTML = `<form method="dialog"><h2 id="relShareTitle">${esc(x.title)} ${uiText('uiOpnames.delen')}</h2>
+    ${navigator.share ? `<button type="button" class="pri" data-share-native>${uiText('talk.share')}</button>` : ''}
+    ${outside ? link(outside,uiText('uiOpnames.openbareLink')) : `<p class="small">${x.cover_only ? uiText('uiOpnames.ditIsEenCoverEr') : pubText('publish.noLink')}</p>`}
+    ${link(inside, uiText('uiOpnames.linkVoorIngelogdeLuisteraarsMet'))}
+    ${outside ? `<details id="relEmbed"><summary>${uiText('uiOpnames.spelerInsluiten')}</summary><textarea readonly rows="4" aria-label="${uiAttribute('uiOpnames.insluitcode')}">${esc(embedCode(x))}</textarea>
+      <button type="button" data-copy="${esc(embedCode(x))}">${uiText('uiOpnames.codeKopieren')}</button></details>` : ''}
+    ${qr ? `<details id="relQR"><summary>QR-code${outside ? '' : ` ${uiText('uiOpnames.voorIngelogdeLuisteraars')}`}</summary>${qr}</details>` : ''}
+    ${x.mine && !x.media_id && !x.video && x.state!=='withdrawn' && !x.hidden && !x.take_gone ? `<section id="relSecret" style="min-width:0">${uiText('uiOpnames.geheimeLinksLaden')}</section>` : ''}
+    <div class="dlga"><button formnovalidate>${uiText('firstcard.close')}</button></div></form>`;
   document.body.append(d);
   const preview=d.querySelector<HTMLElement>('#relSecret');
   if (preview) void previewLinks(preview,x);
   d.onclick = async e => {
     const b = (e.target as Element).closest<HTMLElement>('button');
     if (!b) return;
-    if (b.dataset.copy && await copy(b.dataset.copy)) b.textContent = 'Gekopieerd';
+    if (b.dataset.copy && await copy(b.dataset.copy)) b.textContent = uiText('gigsub.copied');
     if (b.hasAttribute('data-share-native')) {
       try { await navigator.share({ title: x.title + ' · ' + x.band_name, url: primary }) }
-      catch (err) { if ((err as DOMException).name !== 'AbortError') toast('Delen lukte niet. Kopieer de link.') }
+      catch (err) { if ((err as DOMException).name !== 'AbortError') toast(uiText('uiOpnames.delenLukteNietKopieerDe')) }
     }
   };
   d.onclose = () => { d.remove(); if (back?.isConnected) back.focus({ preventScroll: true }) };

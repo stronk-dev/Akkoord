@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Shared rehearsal rooms (DESIGN 10.6). Rent and membership are managed
 // in the Pot. Members and stand-ins book the date from the rehearsal.
 import { showVenue } from './venue.ts';
@@ -23,16 +24,16 @@ export async function drawRooms(el: HTMLElement, onChange: () => void) {
   const r = await api<Room[]>('GET', '/api/rooms');
   if (!r.ok || !el.isConnected) return;
   const rooms = r.j;
-  el.innerHTML = `<h4>Gedeelde oefenruimte</h4>
-    <p class="small">Huur en verdeling per band. Plan een tijd of bekijk wat er staat bij de <a href="/planner">repetitie in de agenda</a>.</p>
-    ${rooms.length ? `<ul class="potrooms">${rooms.map(roomHtml).join('')}</ul>` : `<p class="small" id="potNoRoom">${may('beheer') ? '' : 'Jullie band deelt nog geen oefenruimte.'}</p>`}
+  el.innerHTML = `<h4>${uiText('uiBand.gedeeldeOefenruimte')}</h4>
+    <p class="small">${uiText('uiBand.huurEnVerdelingPerBand')} <a href="/planner">${uiText('uiBand.repetitieInDeAgenda')}</a>.</p>
+    ${rooms.length ? `<ul class="potrooms">${rooms.map(roomHtml).join('')}</ul>` : `<p class="small" id="potNoRoom">${may('beheer') ? '' : uiText('uiBand.jullieBandDeeltNogGeen')}</p>`}
     ${may('beheer') ? `<div class="row">
       <details><summary>${icon('plus')} ${msg('runband.room')}</summary><form id="roomNew" class="potgrid">
-        <label>Naam <input name="name" maxlength="60" placeholder="De Kelder" required></label>
-        <label>Huur per maand <input name="rent" inputmode="decimal" placeholder="0,00"></label>
-        <div class="row"><button class="pri">Toevoegen</button></div></form></details>
-      <details><summary>${icon('key')} Code van een andere band</summary><form id="roomJoin" class="row">
-        <input name="code" placeholder="ABCD-EFGH" maxlength="12" aria-label="Code"><button class="pri">Meedoen</button></form></details>
+        <label>${uiText('set.name')} <input name="name" maxlength="60" placeholder="${uiAttribute('uiBand.deKelder')}" required></label>
+        <label>${uiText('uiBand.huurPerMaand')} <input name="rent" inputmode="decimal" placeholder="0,00"></label>
+        <div class="row"><button class="pri">${uiText('firstbook.add')}</button></div></form></details>
+      <details><summary>${icon('key')} ${uiText('uiBand.codeVanEenAndereBand')}</summary><form id="roomJoin" class="row">
+        <input name="code" placeholder="ABCD-EFGH" maxlength="12" aria-label="${uiAttribute('talk.fmtCode')}"><button class="pri">${uiText('invite.go')}</button></form></details>
     </div>` : ''}`;
   if (location.hash === '#potRooms' && el.dataset.opened !== location.href) {
     el.dataset.opened = location.href;
@@ -44,18 +45,18 @@ function roomHtml(r: Room) {
   const month = new Date().toISOString().slice(0, 7);
   const total = r.bands.reduce((s, b) => s + b.share, 0);
   const manage = may('beheer');
-  return `<li class="potroom" data-room="${r.id}"><div class="row"><b>${esc(r.name)}</b>${manage ? `<span class="small">${r.rent ? euro(r.rent) + ' per maand' : 'geen huur ingevuld'}</span>` : `<span class="small">met ${esc(r.bands.filter(b => !b.mine).map(b => b.name).join(', ') || 'alleen jullie')}</span>`}</div>
+  return `<li class="potroom" data-room="${r.id}"><div class="row"><b>${esc(r.name)}</b>${manage ? `<span class="small">${r.rent ? euro(r.rent) + ` ${uiText('uiBand.perMaand2')}` : uiText('uiBand.geenHuurIngevuld')}</span>` : `<span class="small">met ${esc(r.bands.filter(b => !b.mine).map(b => b.name).join(', ') || uiText('uiBand.alleenJullie'))}</span>`}</div>
     ${manage ? `<form class="roomShares potgrid" data-room="${r.id}">
-      <label>Naam <input name="name" maxlength="60" value="${esc(r.name)}"></label>
-      <label>Huur per maand <input name="rent" inputmode="decimal" value="${r.rent ? euro(r.rent).replace('€ ', '') : ''}"></label>
+      <label>${uiText('set.name')} <input name="name" maxlength="60" value="${esc(r.name)}"></label>
+      <label>${uiText('uiBand.huurPerMaand')} <input name="rent" inputmode="decimal" value="${r.rent ? euro(r.rent).replace('€ ', '') : ''}"></label>
       ${r.bands.map(b => `<label>${esc(b.name)}${b.mine ? ' (jullie)' : ''} · deel <input type="number" min="0" max="1000" data-share="${b.id}" value="${b.share}">
         <span class="small">${total && r.rent ? '≈ ' + euro(Math.round(r.rent * b.share / total)) : ''}</span></label>`).join('')}
-      <div class="row"><button class="sm">Opslaan</button></div></form>
+      <div class="row"><button class="sm">${uiText('firstday.save')}</button></div></form>
     <div class="row">
-      <form class="roomRent row" data-room="${r.id}"><label class="small">Huur van <input type="month" name="month" value="${month}"></label><button class="sm"${r.rent ? '' : ' disabled'}>Huur verdelen</button></form>
-      <button class="sm" data-r="code">${icon('link')} Code voor een andere band</button>
-      ${codes.has(r.id) ? `<span class="potcode" data-tip="Eén keer te gebruiken, 7 dagen geldig">${esc(codes.get(r.id))}</span>` : ''}
-      <button class="sm" data-r="leave">Verlaten</button>
+      <form class="roomRent row" data-room="${r.id}"><label class="small">${uiText('uiBand.huurVan')} <input type="month" name="month" value="${month}"></label><button class="sm"${r.rent ? '' : ' disabled'}>${uiText('uiBand.huurVerdelen')}</button></form>
+      <button class="sm" data-r="code">${icon('link')} ${uiText('uiBand.codeVoorEenAndereBand')}</button>
+      ${codes.has(r.id) ? `<span class="potcode" data-tip="${uiAttribute('uiBand.eenKeerTeGebruiken7')}">${esc(codes.get(r.id))}</span>` : ''}
+      <button class="sm" data-r="leave">${uiText('uiBand.verlaten')}</button>
     </div>` : ''}
   </li>`;
 }
@@ -68,24 +69,24 @@ function bind(el: HTMLElement) {
     let r;
     if (f.id === 'roomNew') {
       const rent = String(fd.get('rent') ?? '').trim() ? parseEuro(String(fd.get('rent'))) : 0;
-      if (rent === null) { toast('Die huur kan ik niet lezen.', 4000, 'shake'); return }
+      if (rent === null) { toast(uiText('uiBand.dieHuurKanIkNiet'), 4000, 'shake'); return }
       r = await api('POST', '/api/rooms', { name: String(fd.get('name')), rent });
     } else if (f.id === 'roomJoin') {
       r = await api('POST', '/api/rooms/join', { code: String(fd.get('code')) });
-      if (r.status === 404) { toast('Die code kennen we niet, of hij is verlopen of al gebruikt.', 5000, 'shake'); return }
+      if (r.status === 404) { toast(uiText('uiBand.dieCodeKennenWeNiet'), 5000, 'shake'); return }
       if (r.status === 409) { toast(msg('runband.shared'), 4000); return }
     } else if (f.classList.contains('roomShares')) {
       const rent = String(fd.get('rent') ?? '').trim() ? parseEuro(String(fd.get('rent'))) : 0;
-      if (rent === null) { toast('Die huur kan ik niet lezen.', 4000, 'shake'); return }
+      if (rent === null) { toast(uiText('uiBand.dieHuurKanIkNiet'), 4000, 'shake'); return }
       const shares: Record<string, number> = {};
       for (const i of f.querySelectorAll<HTMLInputElement>('[data-share]')) shares[i.dataset.share!] = +i.value;
       r = await api('PUT', `/api/rooms/${room}`, { name: String(fd.get('name')), rent, shares });
     } else if (f.classList.contains('roomRent')) {
       r = await api('POST', `/api/rooms/${room}/rent`, { month: String(fd.get('month')) });
-      if (r.status === 409) { toast('De huur van die maand is al verdeeld.', 4000); return }
-      if (r.ok) toast('Huur verdeeld: elke band ziet zijn deel als voorstel in de eigen pot.', 5000, 'nod');
+      if (r.status === 409) { toast(uiText('uiBand.deHuurVanDieMaand'), 4000); return }
+      if (r.ok) toast(uiText('uiBand.huurVerdeeldElkeBandZiet'), 5000, 'nod');
     } else return;
-    if (!r.ok) { toast('Dat lukte niet.', 4000, 'shake'); return }
+    if (!r.ok) { toast(uiText('firstsub.failed'), 4000, 'shake'); return }
     reload();
   });
   el.addEventListener('click', async e => {
@@ -94,9 +95,9 @@ function bind(el: HTMLElement) {
     const room = +b.closest<HTMLElement>('[data-room]')!.dataset.room!;
     if (b.dataset.r === 'code') {
       const r = await api<{ code: string }>('POST', `/api/rooms/${room}/code`);
-      if (!r.ok) { toast('Een code maken lukte niet.'); return }
+      if (!r.ok) { toast(uiText('uiBand.eenCodeMakenLukteNiet')); return }
       codes.set(room, r.j.code);
-      if (await copy(r.j.code)) toast('Code gekopieerd. Geef hem aan een lid van de andere band.', 5000, 'nod');
+      if (await copy(r.j.code)) toast(uiText('uiBand.codeGekopieerdGeefHemAan'), 5000, 'nod');
       reload();
     } else if (b.dataset.r === 'leave') arm(b, 'Echt verlaten?', async () => { await api('POST', `/api/rooms/${room}/leave`); reload() });
 
@@ -112,7 +113,7 @@ const matches = (e:Rehearsal,b:Booking) => b.mine && (e.start ? b.start<=e.start
 function summary(rooms:Room[], e:Rehearsal) {
   return rooms.flatMap(r=>(r.bookings??[]).filter(b=>matches(e,b)).map(b=>{
     const others=(r.bookings??[]).filter(other=>b.conflicts.includes(other.id));
-    return `${esc(r.name)} · ${b.start}–${b.until}${others.map(x=>` · <b class="potclashtxt">Botst met ${esc(x.band_name)} ${x.start}–${x.until}</b>`).join('')}`;
+    return `${esc(r.name)} · ${b.start}–${b.until}${others.map(x=>` · <b class="potclashtxt">${uiText('uiBand.botstMet')} ${esc(x.band_name)} ${x.start}–${x.until}</b>`).join('')}`;
   })).join('<br>');
 }
 
@@ -137,15 +138,15 @@ function dayRoom(r:Room,e:Rehearsal) {
     ${bs.length ? `<ul class="potbook">${bs.map(b => `<li data-bk="${b.id}" class="${b.conflicts.length ? 'potclash' : ''}">
       <b>${fmtDay(b.day)} ${esc(b.start)}–${esc(b.until)}</b> ${esc(b.band_name)}${b.note ? ` <span class="small">${esc(b.note)}</span>` : ''}
       ${b.conflicts.length ? `<span class="potclashtxt">${icon('warn')} Botst met ${b.conflicts.map(c => byId.get(c)).filter(Boolean).map(c => `${esc(c!.band_name)} ${esc(c!.start)}–${esc(c!.until)}`).join(', ')}</span>` : ''}
-      ${b.mine && may('beheer') && b.day>=iso(new Date()) ? `<a class="btn sm" href="/band/spullen?dag=${esc(b.day)}">Spullen lenen</a>` : ''}
-      ${b.mine ? '<button class="sm" data-r="unbook">Weghalen</button>' : ''}</li>`).join('')}</ul>` : '<p class="small">Nog geen boekingen op deze dag.</p>'}
+      ${b.mine && may('beheer') && b.day>=iso(new Date()) ? `<a class="btn sm" href="/band/spullen?dag=${esc(b.day)}">${uiText('uiBand.spullenLenen')}</a>` : ''}
+      ${b.mine ? `<button class="sm" data-r="unbook">${uiText('firstbook.remove')}</button>` : ''}</li>`).join('')}</ul>` : `<p class="small">${uiText('uiBand.nogGeenBoekingenOpDeze')}</p>`}
 
     ${bs.some(b=>matches(e,b))?'':`<form class="roomBook" data-room="${r.id}">
       <input type="hidden" name="day" value="${e.day}">
-      <label>Van <input type="time" name="start" value="${esc(start)}" required></label>
-      <label>Tot <input type="time" name="until" value="${until}" required></label>
-      <label>Notitie <input name="note" maxlength="120" placeholder="Alleen voor jullie"></label>
-      <button class="sm pri">Inplannen</button></form>`}
+      <label>${uiText('venue.from')} <input type="time" name="start" value="${esc(start)}" required></label>
+      <label>${uiText('venue.until')} <input type="time" name="until" value="${until}" required></label>
+      <label>${uiText('firstday.note')} <input name="note" maxlength="120" placeholder="${uiAttribute('uiBand.alleenVoorJullie')}"></label>
+      <button class="sm pri">${uiText('uiBand.inplannen')}</button></form>`}
     <div class="ndRoomGear" data-room="${r.id}" data-rev="${r.gear_rev ?? 1}" data-gear="${esc(JSON.stringify(r.gear ?? []))}"></div>
 
     </li>`;
@@ -159,8 +160,8 @@ export async function rehearsalRooms(el:HTMLElement,e:Rehearsal) {
   const where=r.ok && summary(r.j,e);
   el.innerHTML=`<h3>${icon('calendar')} ${msg('daypanel.room')}</h3>
     <p><b>${msg('tabsheet.where')}</b> · ${where || esc(e.place) || msg('daypanel.undecided')}</p>
-    ${where && e.place && !r.j.some(x=>x.name===e.place)?`<p class="small">Plaats in de agenda · ${esc(e.place)}</p>`:''}
-    ${!r.ok?'<p role="status">Boekingen laden lukte niet.</p>':r.j.length?`<ul class="potrooms">${r.j.map(x=>dayRoom(x,e)).join('')}</ul>`:''}
+    ${where && e.place && !r.j.some(x=>x.name===e.place)?`<p class="small">${uiText('uiBand.plaatsInDeAgenda')} ${esc(e.place)}</p>`:''}
+    ${!r.ok?`<p role="status">${uiText('uiBand.boekingenLadenLukteNiet')}</p>`:r.j.length?`<ul class="potrooms">${r.j.map(x=>dayRoom(x,e)).join('')}</ul>`:''}
     <a class="small" href="/scene/prikbord?soort=ruimte&weergave=kaart">${msg('daypanel.map')}</a><div data-venue hidden></div>`;
   if (e.id && e.rev && may('beheer')) void showVenue(el.querySelector<HTMLElement>('[data-venue]')!,{...e,id:e.id,rev:e.rev});
   const gear = fillRoomGear(el);
@@ -178,14 +179,14 @@ export async function rehearsalRooms(el:HTMLElement,e:Rehearsal) {
     if (!f.matches('.roomBook')) return;
     ev.preventDefault();
     const fd=new FormData(f);
-    if (String(fd.get('until'))<=String(fd.get('start'))) {toast('Kies een eindtijd na de begintijd.');return}
+    if (String(fd.get('until'))<=String(fd.get('start'))) {toast(uiText('uiBand.kiesEenEindtijdNaDe'));return}
     const button=f.querySelector('button')!;
     if (button.disabled) return;
     button.disabled=true;
     const saved=await api<Booking>('POST',`/api/rooms/${f.dataset.room}/bookings`,{day:e.day,start:fd.get('start'),until:fd.get('until'),note:fd.get('note')});
     button.disabled=false;
-    if (!saved.ok) {toast('Inplannen lukte niet.');return}
-    if (saved.j.conflicts.length) toast('Ingepland, maar het botst met een andere boeking. Overleg even.',6000,'shake');
+    if (!saved.ok) {toast(uiText('uiBand.inplannenLukteNiet'));return}
+    if (saved.j.conflicts.length) toast(uiText('uiBand.ingeplandMaarHetBotstMet'),6000,'shake');
     refresh();
   });
   el.addEventListener('click',async ev=>{
@@ -194,7 +195,7 @@ export async function rehearsalRooms(el:HTMLElement,e:Rehearsal) {
     const room=btn.closest<HTMLElement>('[data-room]')!.dataset.room;
     const id=btn.closest<HTMLElement>('[data-bk]')!.dataset.bk;
     const result=await api('DELETE',`/api/rooms/${room}/bookings/${id}`);
-    if (result.ok) refresh(); else toast('Weghalen lukte niet.');
+    if (result.ok) refresh(); else toast(uiText('uiBand.weghalenLukteNiet'));
   });
   return gear;
 }

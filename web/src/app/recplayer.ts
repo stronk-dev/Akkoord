@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 import { t as pubText } from './i18n.ts';
 // The one recording player of the app: a single <audio> element outside the
 // views, so a recording (or one chapter of it) keeps playing while you move to
@@ -117,7 +118,7 @@ export function beginFollow(controller: PlayAlong) {
   closePlayer();
   relinquish = claimPlayback('follow', closePlayer);
   follow = controller;
-  rec = { id: ephemeralID--, name: 'Meespelen', day: '', duration: 0, skips: [], chapters: [] };
+  rec = { id: ephemeralID--, name: uiText('uiOpnames.meespelen'), day: '', duration: 0, skips: [], chapters: [] };
   started = true;
   lastSecond = -1;
 }
@@ -222,7 +223,7 @@ function recordingPitch() {
   registerSink({
     recording: rec.id, key: 'r' + rec.id, audio: au, song,
     source: mixing ? 'stems' : 'audio', context: transpose == null ? 'recording' : 'setlist',
-    transpose, occurrence: item.occurrence, title: rec.name || 'Opname',
+    transpose, occurrence: item.occurrence, title: rec.name || uiText('firstcard.recording'),
     controls: () => ({ speed, rates:audioRates, rate:setSpeed, preset, choose:selectPartPreset, mix:partMixer() }),
   });
 }
@@ -314,12 +315,12 @@ function stopMix() {
 function partsFailed() {
   if (preset === 'all') return;
   selectPartPreset('all',false);
-  toast('Sporen laden lukte niet. Je hoort weer de hele opname.');
+  toast(uiText('uiOpnames.sporenLadenLukteNietJe'));
 }
 export function selectPartPreset(next: PartPreset, remember = true) {
   if (!rec || follow || preset === next || (next !== 'all' && (!owner() || !full() || srcOverride || edit))) return;
   const t = pos(), was = !au.paused;
-  if (next === 'mix' && !levelsChain()) { toast('Geen mixer in deze browser. Kies een losse versie.'); return }
+  if (next === 'mix' && !levelsChain()) { toast(uiText('uiOpnames.geenMixerInDezeBrowser')); return }
   stopMix();
   preset = next;
   if (remember) practice?.choose(next);
@@ -433,7 +434,7 @@ export function play() {
   (au as any).webkitPreservesPitch = true;
   started = true;
   if (mixing) { mixing.source.setRate!(au.playbackRate); mixing.source.play() }
-  else au.play().catch(e => { if (e.name !== 'AbortError' && preset === 'all') toast('Afspelen lukte niet.') });
+  else au.play().catch(e => { if (e.name !== 'AbortError' && preset === 'all') toast(uiText('uiOpnames.afspelenLukteNiet')) });
 }
 export const pause = () => { if (follow) follow.pause(); else if (mixing) mixing.source.pause(); else au.pause() };
 export function toggle() { if (!rec) return; if (isPlaying()) pause(); else play() }
@@ -729,7 +730,7 @@ function media() {
   lastCh = i;
   try {
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: follow ? rec.name : i >= 0 ? rec.chapters[i].title || `Nummer ${i + 1}` : rec.name || 'Opname',
+      title: follow ? rec.name : i >= 0 ? rec.chapters[i].title || `${uiText('uiLiedjes.nummer')} ${i + 1}` : rec.name || uiText('firstcard.recording'),
       artist: rec.release?.owner ?? 'Akkoord', album: follow?.source() || preview?.context || rec.name || rec.day,
       artwork: [{ src: '/brand/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
     });
@@ -775,21 +776,21 @@ function drawMini() {
     el.setAttribute('aria-label',rec.name);
     el.innerHTML=`<button class="sm pri" data-m="play">${icon(isPlaying()?'pause':'play')}</button>
       <a class="rmt" data-m="open" href="/live/${broadcast.id}"><b>${esc(rec.name)}</b><span>${esc(broadcast.returnLabel)}</span></a>
-      <span class="small" id="recMiniT"></span><button class="sm rmx" data-m="x" aria-label="Sluiten">${icon('x')}</button>`;
+      <span class="small" id="recMiniT"></span><button class="sm rmx" data-m="x" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button>`;
     drawMiniTime();return;
   }
   const q = qi >= 0 && queue.length > 1;
-  el.setAttribute('aria-label', follow ? 'Meespelen' : preview ? 'Fragment' : 'Opname speelt');
+  el.setAttribute('aria-label', follow ? uiText('uiOpnames.meespelen') : preview ? 'Fragment' : uiText('uiOpnames.opnameSpeelt'));
   const focus = el.contains(document.activeElement) ? (document.activeElement as HTMLElement)?.dataset.m : '';
-  el.innerHTML = `${q ? `<button class="sm" data-m="qprev" aria-label="Vorige" data-tip="Vorige in de rij"${qi > 0 ? '' : ' disabled'}>${icon('prev')}</button>` : `<button class="sm" data-m="back" aria-label="5 seconden terug" data-tip="5 seconden terug">${icon('back5')}</button>`}
-    <button class="sm pri" data-m="play" aria-label="Afspelen of pauzeren">${icon(isPlaying() ? 'pause' : 'play')}</button>
-    ${q ? `<button class="sm" data-m="qnext" aria-label="Volgende" data-tip="Volgende in de rij"${qi < queue.length - 1 ? '' : ' disabled'}>${icon('next')}</button>` : `<button class="sm" data-m="fwd" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit">${icon('fwd5')}</button>`}
-    ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="Naar de opname">` : '<span class="rmt">'}${follow ? `<span class="rmvia small">${esc(follow.source())}</span>` : preview ? `<span class="rmvia small">${esc(preview.context)}</span>` : qi >= 0 && queue[qi]?.via ? `<span class="rmvia small">${esc(queue[qi].via!)}</span>` : ''}<b>${esc(rec.name || 'Opname')}</b><span class="small" id="recMiniT"></span>${rec.pills ? `<span class="rmp">${rec.pills}</span>` : ''}${rec.id > 0 ? '</a>' : '</span>'}
+  el.innerHTML = `${q ? `<button class="sm" data-m="qprev" aria-label="${uiAttribute('firstmovie.prev')}" data-tip="${uiAttribute('uiOpnames.vorigeInDeRij')}"${qi > 0 ? '' : ' disabled'}>${icon('prev')}</button>` : `<button class="sm" data-m="back" aria-label="${uiAttribute('uiOpnames.n5SecondenTerug2')}" data-tip="${uiAttribute('uiOpnames.n5SecondenTerug2')}">${icon('back5')}</button>`}
+    <button class="sm pri" data-m="play" aria-label="${uiAttribute('uiOpnames.afspelenOfPauzeren')}">${icon(isPlaying() ? 'pause' : 'play')}</button>
+    ${q ? `<button class="sm" data-m="qnext" aria-label="${uiAttribute('firstmovie.next')}" data-tip="${uiAttribute('uiOpnames.volgendeInDeRij')}"${qi < queue.length - 1 ? '' : ' disabled'}>${icon('next')}</button>` : `<button class="sm" data-m="fwd" aria-label="5 seconden vooruit" data-tip="5 seconden vooruit">${icon('fwd5')}</button>`}
+    ${rec.id > 0 ? `<a class="rmt" href="/opnames/${rec.id}" data-m="open" data-tip="${uiAttribute('uiOpnames.naarDeOpname')}">` : '<span class="rmt">'}${follow ? `<span class="rmvia small">${esc(follow.source())}</span>` : preview ? `<span class="rmvia small">${esc(preview.context)}</span>` : qi >= 0 && queue[qi]?.via ? `<span class="rmvia small">${esc(queue[qi].via!)}</span>` : ''}<b>${esc(rec.name || uiText('firstcard.recording'))}</b><span class="small" id="recMiniT"></span>${rec.pills ? `<span class="rmp">${rec.pills}</span>` : ''}${rec.id > 0 ? '</a>' : '</span>'}
     ${qi >= 0 || follow ? pitchSlot() : ''}
     ${follow ? follow.volume() : volHtml({ kind: 'pop' })}
-    <button class="sm rmup" data-m="expand" aria-label="Nu speelt openen" aria-expanded="false" data-tip="Groter: scrubben, hoofdstukken, snelheid">${icon('up')}</button>
-    <button class="sm rmx" data-m="x" aria-label="Sluiten" data-tip="Stoppen en sluiten">${icon('x')}</button>
-    <div class="rmbar" role="slider" tabindex="0" aria-label="Positie"><i class="rmfill"></i><i class="rmknob"></i></div>`;
+    <button class="sm rmup" data-m="expand" aria-label="${uiAttribute('uiOpnames.nuSpeeltOpenen')}" aria-expanded="false" data-tip="${uiAttribute('uiOpnames.groterScrubbenHoofdstukkenSnelheid')}">${icon('up')}</button>
+    <button class="sm rmx" data-m="x" aria-label="${uiAttribute('firstcard.close')}" data-tip="${uiAttribute('uiOpnames.stoppenEnSluiten')}">${icon('x')}</button>
+    <div class="rmbar" role="slider" tabindex="0" aria-label="${uiAttribute('live.position')}"><i class="rmfill"></i><i class="rmknob"></i></div>`;
   drawMiniTime();
   if (focus) el.querySelector<HTMLElement>(`[data-m="${focus}"]`)?.focus({ preventScroll: true });
 }
@@ -798,14 +799,14 @@ function drawMiniTime() {
   if (!t || !rec) return;
   const p = pos(), i = chapterAt(p, rec.chapters), l = line();
   if (i !== lastCh) media();
-  const title = i >= 0 ? rec.chapters[i].title || `Nummer ${i + 1}` : '';
+  const title = i >= 0 ? rec.chapters[i].title || `${uiText('uiLiedjes.nummer')} ${i + 1}` : '';
   // The time on the context's line: a chapter from its start, a session without its skips.
   t.textContent = [title && title !== rec.name ? title : '', qi >= 0 && queue.length > 1 ? `${qi + 1}/${queue.length}` : '', l.length ? `${clock(toV(l, p))} / ${clock(l.length)}` : clock(p), currentLoop() ? 'herhalen' : ''].filter(Boolean).join(' · ');
   const pb = document.querySelector('#recMini [data-m=play]');
   const active = isPlaying();
   if (pb && pb.getAttribute('data-p') !== String(active)) {
     pb.setAttribute('data-p', String(active)); pb.innerHTML = icon(active ? 'pause' : 'play');
-    pb.setAttribute('aria-label', active ? 'Pauzeren' : 'Afspelen');
+    pb.setAttribute('aria-label', active ? uiText('learn.pause') : uiText('context.play'));
   }
   miniHook?.(true);
 }
@@ -838,7 +839,7 @@ export function initPlayer() {
   document.body.append(au);
   manage(au); // the listening volume
   const mini = Object.assign(document.createElement('div'), { id: 'recMini', hidden: true });
-  mini.setAttribute('role', 'region'); mini.setAttribute('aria-label', 'Opname speelt');
+  mini.setAttribute('role', 'region'); mini.setAttribute('aria-label', uiText('uiOpnames.opnameSpeelt'));
   document.body.append(mini);
   document.head.append(Object.assign(document.createElement('style'), { id: 'recMiniCss', textContent: CSS }));
   mini.addEventListener('click', e => {
@@ -870,7 +871,7 @@ function bindAudio(el: HTMLAudioElement) {
       toast(pubText('publish.unavailable'));
       return;
     }
-    if (el.error && preview) { closePlayer(); toast('Dit fragment is niet beschikbaar.'); return }
+    if (el.error && preview) { closePlayer(); toast(uiText('uiOpnames.ditFragmentIsNietBeschikbaar')); return }
     if (el.error && singleFile(preset)) partsFailed();
   });
   bind('ended', () => { if (qi >= 0) queueStep(1) });
