@@ -28,7 +28,8 @@ const page = opts => newPage(BASE, opts);
 const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS;
 const shot = async (p, name) => { if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await sleep(200); await p.shot(`${SHOTS}/i18n-${name}.png`) } };
 const root = new URL('../../', import.meta.url);
-const cat = l => JSON.parse(readFileSync(new URL(`web/i18n/${l}.json`, root), 'utf8'));
+const catalogues = {};
+const cat = l => catalogues[l] ??= JSON.parse(readFileSync(new URL(`web/i18n/${l}.json`, root), 'utf8'));
 const words = l => new Set(readFileSync(new URL(`internal/invite/words_${l}.txt`, root), 'utf8').split(/\s+/).filter(Boolean));
 const plain = s => s.replace(/<[^>]*>/g, '');
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
@@ -107,9 +108,11 @@ try {
       await shot(P, `${lang}-login-${w}`);
     }
     // Wrong code: the message is in the language too.
+    await P.size(390, 844);
     await P.type('#loginCode', 'nonsense');
     await P.ev(`document.getElementById('loginForm').requestSubmit()`);
     check(await P.until(`return document.getElementById('loginMsg')?.textContent===${JSON.stringify(c['login.invalid'])}`), `${lang}: a wrong code explained`);
+    await measure(P, lang, 'invalid-code', '#loginCard');
     // The invitation.
     await P.go(DIRECT[i].replace(BASE, ''));
     check(await P.until(`return document.getElementById('inbT')?.textContent.includes(${JSON.stringify(plain(c['invite.join']).split('{as}')[1].trim())})&&document.getElementById('inbName').placeholder===${JSON.stringify(c['invite.namePlaceholder'])}`), `${lang}: invitation asks the name`,
@@ -147,10 +150,19 @@ try {
     check(await P.ev(`return document.getElementById('generate').textContent===${JSON.stringify(c['account.phraseMake'])}`), `${lang}: "${c['account.phraseMake']}"`);
     await P.click('#generate');
     const phrase = await P.until(`const w=[...document.querySelectorAll('#draft .words span')].map(s=>s.lastChild.textContent.trim());return w.length===12&&w`);
-    check(phrase && phrase.every(w => words(lang).has(w)), `${lang}: recovery words from the ${lang} list`, phrase);
+    check(phrase && phrase.every(w => words(lang).has(w)), `${lang}: recovery words from the ${lang} list`, {count:phrase?.length});
     check(await P.ev(`return document.getElementById('activate').textContent===${JSON.stringify(c['account.activate'])}`), `${lang}: activate button`);
     await P.click('#activate');
-    check(await toastHas(P, c['account.activated']), `${lang}: recovery words active`);
+    const activated = await toastHas(P, c['account.activated']);
+    check(activated, `${lang}: recovery words active`);
+    // Never capture the generated phrase, even if activation fails.
+    if (activated) {
+      await P.size(390, 844);
+      const cleared = await P.ev(`return !document.querySelector('#draft .words')`);
+      check(cleared, `${lang}: recovery words cleared on activation`);
+      if (cleared) await measure(P, lang, 'toast', '#toast');
+    }
+    await P.size(1440, 900);
     const me = (await call(P, 'GET', '/api/me')).j;
     // A new device, the same language: restore with the words, typed loosely.
     const R = await speaking(lang === 'en' ? 'en-GB' : lang);
@@ -280,7 +292,7 @@ try {
     // navigation vocabulary across band, personal and scene screens.
     await P.size(390, 844);
     for (const [area, url, view, pane] of [
-      ['songs', '/liedjes', '#vSongs', '#sList'],
+      ['songs', '/liedjes', '#vSongs', '#vSongs .slist'],
       ['sheet', '/liedjes/' + song.id, '#vSongs', '#vSongs.has-song'],
       ['calendar', '/agenda', '#vAgenda', '#agWrap'],
       ['month', '/planner', '#vPlan', '#plGrid'],
@@ -308,7 +320,7 @@ try {
           const style=getComputedStyle(input), ctx=document.createElement('canvas').getContext('2d');
           ctx.font=style.fontSize+' '+style.fontFamily;
           return input.placeholder===${JSON.stringify(c['talk.searchPh'])} && ctx.measureText(input.placeholder).width+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)<=input.clientWidth+1`),
-          `${lang}: All conversations has room for the translated title and search hint`);
+          `${lang}: Inbox has room for the translated title and search hint`);
       }
       if (area === 'scene' && lang === 'fr') {
         check(await P.until(`const w=document.querySelector('#scWelcome'), s=document.querySelector('#scWeek');
@@ -442,33 +454,87 @@ async function firstDay(admin, p) {
   }
 }
 
+// Pin a real, visible control on each phone destination. Wait for the
+// application to render the control, not just its loading placeholder.
+// Use the catalogue key of the action, never an English fallback.
+function phoneControl(name) {
+  return ({
+    'invalid-code': ['#loginMsg', 'login.invalid'],
+    toast: ['#toast', 'account.activated'],
+    songs: ['#sFind', 'songs.findPh', 'placeholder'],
+    sheet: ['#sDn', 'songs.downLabel', 'aria-label'],
+    calendar: ['#agTitle', 'agenda.nextTitle'],
+    month: ['button[data-a=day]', 'firstday.tip', 'data-tip'],
+    past: ['#agTitle', 'agenda.past'],
+    recordings: ['#rNew', 'firstchannel.add', 'aria-label'],
+    upload: ['button[data-a=cancel]', 'common.cancel'],
+    'my-recordings': ['#ownAdd', 'firstchannel.add'],
+    talk: ['button[data-group=Ongelezen]', 'talk.unread'],
+    scene: ['#scTabs [data-tab=pleinen]', 'talk.pleinen'],
+    band: ['#bSecs [data-tab=leden] b', 'bandtab.leden'],
+    'band-settings': ['#bJump a[href$="#plan"] .jt', 'bandset.plan'],
+    'my-calendar': ['h2', 'agenda.mine'],
+    settings: ['#ikFilter', 'set.filter', 'placeholder'],
+    today: ['#jdRibbon', 'firstday.days', 'aria-label'],
+    admin: ['#admH', 'firstday.admin'],
+  })[name];
+}
+
 // Only rendered copy from the named pane. Keep text and accessible names
 // separate from field values, member content, and hidden desktop controls.
 // The phone can scroll: include below-fold labels as well as the first frame.
 async function measure(page, lang, name, selector) {
   const root = `document.querySelector(${JSON.stringify(selector)})`;
-  const ready = await page.until(`const el=${root};
+  const [control, key, attr] = phoneControl(name) ?? [];
+  const c = cat(lang), nl = cat('nl');
+  const target = control ? `pane?.matches(${JSON.stringify(control)}) ? pane : pane?.querySelector(${JSON.stringify(control)})` : 'pane';
+  const ready = await page.until(`const pane=${root}, target=${target};
     return document.documentElement.lang === '${lang}' && innerWidth === 390 &&
-      el?.getClientRects().length > 0 && el.innerText.trim().length > 0`);
-  check(ready, `${lang}: ${name} has a rendered pane at 390`, selector);
-  if (!ready) return;
+      target?.offsetWidth > 0 && target.checkVisibility({visibilityProperty:true,opacityProperty:true}) &&
+      pane.innerText.trim().length > 0`);
+  check(ready, `${lang}: ${name} has a rendered pane at 390`, { selector, control });
+  if (!ready) {
+    await shot(page, `${lang}-${name}-missing-390`);
+    return;
+  }
   await shot(page, `${lang}-${name}-390`);
-  const fields = await page.ev(`const pane=${root}, fields=[];
+  const { fields, label } = await page.ev(`const pane=${root}, fields=[];
+    const target=${control ? target : 'null'};
+    const label=${attr ? `target?.getAttribute(${JSON.stringify(attr)})` : 'target?.textContent?.trim()'};
     for (const el of [pane,...pane.querySelectorAll('*')]) {
       if (!el.checkVisibility({visibilityProperty:true,opacityProperty:true}) ||
-          el.closest('[translate=no],textarea,option,script,style,[contenteditable=true],.lnoteline,.words')) continue;
+          el.closest('[translate=no],option,script,style,[contenteditable=true],.lnoteline,.words')) continue;
+      // Band-authored sheet headings and the actual channel names stay
+      // identical in every locale. Match only these exact fixture fields.
+      const content = el.matches('.ak-sh') && el.textContent.trim()==='Couplet' ||
+        el.matches('#talkIndex .tkixt > b') && el.textContent.trim()==='Aanhang';
       const add=(kind,s)=>{
         const value=s?.trim().replace(/\\s+/g,' ');
-        if(value && /\\p{L}/u.test(value)) fields.push({control:el.id||el.localName,kind,value});
+        if(value && /\\p{L}/u.test(value)) fields.push({control:el.id||el.localName,kind,value,fixture:content && kind==='text' || undefined});
       };
       for (const attr of ['aria-label','placeholder','data-tip','title','alt']) add(attr,el.getAttribute(attr));
-      for (const node of el.childNodes) if (node.nodeType===Node.TEXT_NODE) add('text',node.textContent);
+      if (el.matches('select')) for (const option of el.selectedOptions) add('choice',option.textContent);
+      if (!el.matches('textarea')) for (const node of el.childNodes) if (node.nodeType===Node.TEXT_NODE) add('text',node.textContent);
     }
-    return fields`);
-  const strings = fields.map(f => f.value);
-  const left = remainder(strings, cat('nl'), cat(lang));
-  check(strings.length > 0, `${lang}: ${name} at 390, ${left.length} candidate Dutch snippets in ${strings.length} labels`);
-  evidence[lang][name] = { selector, count: left.length, left, fields };
+    return { fields, label }`);
+  if (control) {
+    const expected = c[key];
+    check(!!expected && expected !== nl[key] && (name === 'month' ? label?.startsWith(expected + ' ') : label === expected),
+      `${lang}: ${name} uses the translated ${key} control at 390`, { control, attr, expected, label });
+  }
+  // German "als" and "Üben" occur naturally in these translated labels.
+  // Check exact substitutions rather than ignoring words across the app.
+  const translated = { ...c };
+  if (name === 'landing') translated.tab = c['landing.howTo'].replace('{name}', c['landing.hTab']);
+  if (name === 'learning') translated.drill = c['songs.train'] + ': Maanlied';
+  const raw = remainder(fields.map(f => f.value), nl, c);
+  const strings = fields.filter(f => !f.fixture).map(f => f.value);
+  const left = remainder(strings, nl, translated);
+  const found = fields.filter(f => !f.fixture && left.includes(f.value));
+  check(strings.length > 0 && left.length === 0,
+    `${lang}: ${name} at 390, ${left.length} candidate Dutch snippets in ${strings.length} labels`,
+    { selector, left, controls:found.slice(0,8) });
+  evidence[lang][name] = { selector, control, label, count: left.length, left, raw, fields };
   if (SHOTS) writeFileSync(`${SHOTS}/i18n-remainders.json`, JSON.stringify(evidence, null, 2));
 }
 
@@ -513,6 +579,7 @@ async function localizedSections(p,lang,section) {
           return r.left>=Math.max(0,b.left)-1 && r.right<=Math.min(b.right,innerWidth)+1 &&
             r.bottom<=b.bottom+1 && a.scrollWidth<=a.clientWidth+1;
         })`), `${lang} ${w}: ${section} settings headings fit through the final group`);
-    await shot(p,`${lang}-${section}-settings-${w}`);
+    if (phone && band) await measure(p, lang, 'band-settings', '#bSet');
+    else await shot(p,`${lang}-${section}-settings-${w}`);
   }
 }
