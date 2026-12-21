@@ -77,7 +77,7 @@ const PAUSES: [string, string, string][] = [
 const ACTION: Record<string, string> = {
   band_capabilities:'uitzonderingen van band', public_agenda:'openbare agenda', public_discover:'openbare luisterpagina', release_covers:'covers uitbrengen', release_secret_caps:'geheime luisterlinks', push:'webpush',
   storage_revoke: 'toegang van opslagmachine ingetrokken', storage: 'opslagkeuze gewijzigd',
-  job_retry: 'verwerking opnieuw gestart', parts_policy: 'automatische verwerking van partijen gewijzigd',
+  job_retry: 'verwerking opnieuw gestart', parts_policy: 'automatische verwerking van sporen gewijzigd',
   pause: 'pauze aan', unpause: 'pauze uit', access: 'toegang', set: 'instelling', plan: 'plan', plan_delete: 'plan verwijderd',
   band_plan: 'plan van band', band_allow: 'band toegestaan', band_disallow: 'band niet meer toegestaan', band_status: 'status van band',
   band_badges: 'badges', admin_grant: 'beheerder gemaakt', admin_revoke: 'beheerder ingetrokken', admin_claim_code: 'beheerderscode gemaakt',
@@ -604,7 +604,7 @@ function drawPlans(body:HTMLElement) {
       <form class="admrow" id="admPlanDefaults"><label class="field"><span>Nieuwe bands krijgen</span><select name="default_plan">${ov!.plans.map(p=>`<option value="${esc(p.key)}"${p.key===c.default_plan?' selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
         <label class="field"><span>Respijt na einddatum (dagen)</span><input type="number" name="grace_days" min="0" max="365" required value="${c.plan_grace_days}"></label>
         <button class="sm">Opslaan</button></form>
-      <p class="small">Opslag is het totaal van opnames, partijen en media. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische partijen volgen de selectie onder Inrichten → Partijen.
+      <p class="small">Opslag is het totaal van opnames, sporen en media. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische sporen volgen de selectie onder Inrichten → Sporen.
         Bands zien hun plan, de beschrijving en hun gebruik onder Band → Instellingen → Plan en gebruik. Akkoord toont geen prijzen: zet eventuele voorwaarden zelf in de beschrijving.
         ${esc(planText('plans.order'))}</p>
       ${ov!.ceilings.live?'':'<p class="small" data-live-later>Live via FrameWorks staat uit. Lokale video blijft beschikbaar. Kijk bij <a href="/beheer?tab=inrichten&amp;view=video">Video en live</a> voor de verbinding.</p>'}
@@ -705,7 +705,7 @@ async function drawPlanRequests(box:HTMLElement) {
 }
 
 const partsText:Record<Parts,string>={auto:'Automatisch',request:'Op aanvraag',off:'Uit'};
-const features:Record<keyof Features,string>={parts:'Partijen',video:'Videoverwerking',alignment:'Automatisch uitlijnen',live:'Live via Frameworks'};
+const features:Record<keyof Features,string>={parts:'Sporen',video:'Videoverwerking',alignment:'Automatisch uitlijnen',live:'Live via Frameworks'};
 const partsOptions=(key?:Parts)=>Object.entries(partsText).map(([v,label])=>`<option value="${v}"${key===v?' selected':''}>${label}</option>`).join('');
 const capText=(value:boolean|Parts)=>typeof value==='boolean'?value?'Aan':'Uit':partsText[value] || 'Uit';
 const keys=Object.keys(features) as (keyof Features)[];
@@ -730,7 +730,7 @@ function planRow(p:Plan) {
     <div class="admplanname">${p.key?'':'<label class="field"><span>Plancode</span><input name="key" maxlength="24" placeholder="bijv. plus" required></label>'}
       <label class="field"><span>Naam</span><input name="label" maxlength="40" value="${esc(p.label)}"></label>
       <label class="field"><span>${esc(planText('plans.rank'))}</span><input name="rank" type="number" step="1" min="${p.key==='basis'?0:1}" max="1000000000" value="${p.rank??''}" ${p.key==='basis'?'disabled':p.key?'required':''}></label>
-      <label class="field"><span>Partijen ${ceiling('parts')?'· '+ceiling('parts'):''}</span><select name="parts">${partsOptions(p.parts)}</select></label></div>
+      <label class="field"><span>Sporen ${ceiling('parts')?'· '+ceiling('parts'):''}</span><select name="parts">${partsOptions(p.parts)}</select></label></div>
     <div class="admplanfields">
       ${num('max_members','Leden',p.max_members)}${num('storage_mb','Opslag (MB)',p.storage_mb)}
       ${num('media_mb','Media (MB)',p.media_mb)}${num('max_file_mb','Per bestand (MB)',p.max_file_mb)}
@@ -811,7 +811,7 @@ const bandHeading=(b:ABand)=>`${badgePills(b.badges)}${stateLabel(b.status)?`<sp
 async function drawBands(body:HTMLElement,access=false) {
   const ui=list(access?{scope:'toegangslijst',form:'admAllowedFind',title:'Toegangslijst per band',placeholder:'Naam of code',
     categories:{'':'Alle',allowed:'Toegestaan',blocked:'Niet op lijst'},sorts:{name:'Naam',newest:'Nieuwste eerst'}}:{title:'Bands',placeholder:'Naam of code',plans:ov!.plans,
-    categories:{'':'Alle',active:'Actief',grace:'Plan loopt af',readonly:'Alleen-lezen',allowed:'Toegestaan',blocked:'Niet op lijst',usage:'Vanaf 80%',parts:'Partijen',video:'Video'},
+    categories:{'':'Alle',active:'Actief',grace:'Plan loopt af',readonly:'Alleen-lezen',allowed:'Toegestaan',blocked:'Niet op lijst',usage:'Vanaf 80%',parts:'Sporen',video:'Video'},
     sorts:{name:'Naam',activity:'Laatst actief',size:'Meeste opslag',newest:'Nieuwste eerst'}});
   const r=await adm<Page<ABand>>('GET','/api/admin/bands?'+ui.query);
   if (!body.isConnected)return;
@@ -853,7 +853,7 @@ function bandParts({band,parts_policy,parts_processors}:BandDetail){
   const by=parts_processors.map(m=>link(m.id==='app'?'deze server':m.name||m.id,'machines',{card:m.id})).join(', ');
   const reason=!ov!.ceilings.parts?'uit op de server':mode==='off'?'uit':
     `${partsText[mode]}${mode==='auto'?' · '+rule:''} · ${by?'via '+by:link('wacht op een machine','machines')}`;
-  return `Partijen · ${reason} (${source}) · ${link('Selectie wijzigen','inrichten',{view:'partijen',focus:'admPartPolicy',band:band.id})}`;
+  return `Sporen · ${reason} (${source}) · ${link('Selectie wijzigen','inrichten',{view:'partijen',focus:'admPartPolicy',band:band.id})}`;
 }
 async function drawBand(body:HTMLElement,id:number) {
   const params=route().params;
@@ -888,7 +888,7 @@ async function drawBand(body:HTMLElement,id:number) {
         ${link('Toegang wijzigen','toelaten',{focus:'admAccess'})}</p>
       ${b.invite_review?`<p class="small" data-review>Nieuwe uitnodigingen van deze band wachten op goedkeuring. ${link('Bekijken','toelaten',{view:'uitnodigingen'})} <button class="sm" data-unreview>Weer vrijgeven</button></p>`:''}
       <div class="admusage">${usage(b)}</div>
-      <p class="small">Opnames ${size(b.recordings)} · Partijen ${size(b.parts_bytes || 0)} · media ${size(b.media)}</p>
+      <p class="small">Opnames ${size(b.recordings)} · Sporen ${size(b.parts_bytes || 0)} · media ${size(b.media)}</p>
       <p class="small">Per opname ${numeric(smaller(max_recording_mb,plan.max_file_mb))} · per mediabestand ${numeric(smaller(max_media_mb,plan.max_file_mb))}</p>
     </section>
     <form class="admcard" id="admExceptions"><h3>Rechten en uitzonderingen</h3>
@@ -1223,7 +1223,7 @@ function kinDialog(a: Acct, done: () => void) {
   const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg'; d.id = 'admKinDlg'; d.setAttribute('aria-labelledby', 'admKinH');
   d.innerHTML = `<form method="dialog"><h2 id="admKinH">${icon('heart')}<span>${esc(a.name)} verwijderen voor nabestaanden</span></h2>
-    <p class="small">Doe dit alleen op verzoek van nabestaanden, nadat je het hebt gecontroleerd (bijvoorbeeld via een lid van de band). ${esc(a.name)} kan daarna niet meer inloggen. Naam, opnames, liedjes, berichten en partijen blijven bij de bands. Een band waarvan dit het laatste lid was, wordt alleen-lezen.</p>
+    <p class="small">Doe dit alleen op verzoek van nabestaanden, nadat je het hebt gecontroleerd (bijvoorbeeld via een lid van de band). ${esc(a.name)} kan daarna niet meer inloggen. Naam, opnames, liedjes, berichten en sporen blijven bij de bands. Een band waarvan dit het laatste lid was, wordt alleen-lezen.</p>
     <label class="dlgf"><span>Wie vroeg het, en hoe heb je het gecontroleerd? (komt in het logboek; geen contactgegevens)</span><textarea id="admKinNote" rows="3" maxlength="300" required></textarea></label>
     <label class="dlgf"><span>Typ <b>verwijderen</b> om te bevestigen</span><input id="admKinWord" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20"></label>
     <div class="dlga"><button type="button" value="">Annuleren</button><button class="pri danger" id="admKinGo" disabled>Account verwijderen</button></div></form>`;
@@ -1387,7 +1387,7 @@ async function drawPolicies(body: HTMLElement, savedForm?: HTMLFormElement) {
 const ago = (s: number) => s < 90 ? `${s} seconden` : s < 5400 ? `${Math.round(s / 60)} minuten` : s < 129600 ? `${Math.round(s / 3600)} uur` : `${Math.round(s / 86400)} dagen`;
 
 const storageProtection=(w:StorageWorker)=>w.encrypted?
-  'Akkoord versleutelt de bestanden vóór verzending.':'De opslagbeheerder kan ook privéopnames en Partijen beluisteren en foto’s en video’s bekijken.';
+  'Akkoord versleutelt de bestanden vóór verzending.':'De opslagbeheerder kan ook privéopnames en Sporen beluisteren en foto’s en video’s bekijken.';
 
 type FileGroup={files:number;bytes:number};
 interface LocalAudit {
@@ -1410,13 +1410,13 @@ function bindStorageAudit(box:HTMLElement) {
     const line=(label:string,g:FileGroup)=>`<div>${label} · ${g.files} · ${storageSize(g.bytes)}</div>`;
     const issues=a.missing+a.size_mismatch+a.unknown.files;
     results.innerHTML=`<b>${issues?'Controleer de afwijkingen':'Geen afwijkingen gevonden'}</b>
-      <div class="admStorageUsage"><div>${line('Originelen',a.originals)}${line('Partijen',a.parts)}${line('Afgeleide bestanden',a.derived)}</div>
+      <div class="admStorageUsage"><div>${line('Originelen',a.originals)}${line('Sporen',a.parts)}${line('Afgeleide bestanden',a.derived)}</div>
       <div>${line('Tijdelijk',a.temporary)}${line('Op te ruimen',a.retiring)}${line('Onbekend',a.unknown)}</div></div>
       <span>${a.missing} ontbreken · ${a.size_mismatch} met afwijkende grootte</span>
       <span>Momentopname van de lokale opnamemap. De controle vergelijkt namen en groottes met het register en verwijdert niets.${issues?' Controleer opnieuw als het kopiëren klaar is.':''}</span>`;
   };
 }
-// The Partijen machine's state, from the last health snapshot: its Partijen
+// The Sporen machine's state, from the last health snapshot: its Sporen
 // row and the device load in its card's Details. Also the queue notes.
 const healthSeen=new WeakMap<HTMLElement,Health>();
 
@@ -1431,7 +1431,7 @@ async function drawMachines(panel:HTMLElement) {
     if(health)healthSeen.set(panel,health);
     return health;
   };
-  // The machine that makes Partijen: the one the health report names, else
+  // The machine that makes Sporen: the one the health report names, else
   // the first with the duty.
   const partsMachine=(o:MachinesOverview)=>{
     const live=o.machines.filter(m=>m.state!=='revoked'&&m.duties.includes('job:parts'));
@@ -1554,20 +1554,20 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
   box.innerHTML=`<div class="admrow"><h3 class="grow">${icon('wave')} Opslag van opnames</h3>${fixed?'':`<span class="admpill${stWarn?' warn':''}" data-storage-state>${esc(worker?.name&&worker.machine?worker.name+' · ':'')}${esc(stLabel)}</span>`}<button class="sm" data-refresh>Vernieuwen</button></div>
     ${!fixed&&stHint?`<p class="small admworkerhint${stWarn?' warn':''}" data-storage-hint>${stHint}</p>`:''}
     ${!fixed&&worker?.machine?`<p class="small" data-protection>${storageProtection(worker)}</p>`:''}
-    ${!fixed?`<p class="small" data-durable><b>${esc(labels[data.default]||'Op deze server')}</b> · ${storageSize(totals('LocalBytes'))} aan opnames en ${storageSize(totals('LocalPartBytes'))} aan Partijen lokaal. ${worker?.machine?`Afspeelcache ${storageSize(worker.cache)} van maximaal ${storageSize(worker.limit)}.`:''}</p>`:''}
+    ${!fixed?`<p class="small" data-durable><b>${esc(labels[data.default]||'Op deze server')}</b> · ${storageSize(totals('LocalBytes'))} aan opnames en ${storageSize(totals('LocalPartBytes'))} aan Sporen lokaal. ${worker?.machine?`Afspeelcache ${storageSize(worker.cache)} van maximaal ${storageSize(worker.limit)}.`:''}</p>`:''}
     <p class="small" data-space>${space.known?size(space.free)+' vrij':'Vrije ruimte onbekend'} · ${size(space.reserve)} reserve · ${size(space.pending)} voor lopende uploads</p>
     ${space.paused?'<p role="alert">Weinig schijfruimte. Verwerking wacht tot er weer ruimte is. Maak ruimte vrij voor nieuwe uploads.</p>':''}
     ${(worker||data.s3)&&totals('Total','Media')?`<h4>${worker?'Op '+(worker.name||'de opslagmachine'):'In S3'} · ${fixed?'deze band':'alle bands'}</h4>
     <div class="admStorageUsage">
     ${copies('Originelen',totals('Total'),totals('Remote'),totals('OriginalBytes'),totals('RemoteBytes'))}
-    ${copies('Partijen',totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
+    ${copies('Sporen',totals('Sets'),totals('RemoteSets'),totals('PartBytes'),totals('RemotePartBytes'))}
     ${totals('Media')?copies('Foto’s en video’s',totals('Media'),totals('RemoteMedia'),totals('MediaBytes'),totals('RemoteMediaBytes')):''}
-    </div><p class="small">Lokale bestanden · ${storageSize(totals('LocalBytes','LocalPartBytes','LocalMediaBytes'))} aan originelen, partijen, foto’s en video’s. De telling omvat ook opnames die alleen lokaal blijven.</p>`:''}
+    </div><p class="small">Lokale bestanden · ${storageSize(totals('LocalBytes','LocalPartBytes','LocalMediaBytes'))} aan originelen, sporen, foto’s en video’s. De telling omvat ook opnames die alleen lokaal blijven.</p>`:''}
     ${worker?`<p class="small">Bij een dubbele kopie speelt Akkoord eerst het lokale bestand af. De cache is tijdelijke ruimte voor afspelen via de opslagmachine.</p>`:''}
 
     ${worker||data.s3||t.queued+t.waiting+t.running?`<p class="small">Kopieën · ${t.running} bezig · ${t.queued} in de wachtrij · ${t.waiting} wachten op een nieuwe poging</p>`:''}
     ${problems.length?`<p class="small" role="alert">Kopiëren mislukt · ${problems.join(' · ')}. Controleer de opslag en probeer het opnieuw bij Verwerking.</p>`:''}
-    <p class="small">${onCard?`Waar de originelen staan, kies je bij Opnames op de kaart van ${esc(worker!.name||'de opslagmachine')}. ${cardLink('Naar Opnames')}`:data.s3?'De keuze geldt voor originelen en partijen van alle opnames en voor originele foto’s en video’s. Wie ze kan beluisteren of bekijken in Akkoord blijft gelijk. Luisterkopieën, weergaven en videokopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':`Alles staat op deze server. Een machine met een opslagmap kan een kopie bewaren of alles bewaren: ${link('Machine toevoegen','machines')}.`}</p>
+    <p class="small">${onCard?`Waar de originelen staan, kies je bij Opnames op de kaart van ${esc(worker!.name||'de opslagmachine')}. ${cardLink('Naar Opnames')}`:data.s3?'De keuze geldt voor originelen en sporen van alle opnames en voor originele foto’s en video’s. Wie ze kan beluisteren of bekijken in Akkoord blijft gelijk. Luisterkopieën, weergaven en videokopieën blijven lokaal. Akkoord controleert de nieuwe kopie voordat de vorige verdwijnt.':`Alles staat op deze server. Een machine met een opslagmap kan een kopie bewaren of alles bewaren: ${link('Machine toevoegen','machines')}.`}</p>
     ${data.foreign?`<p class="small" role="alert">${data.foreign} bestanden horen bij een andere of niet-bereikbare opslag. Controleer de serverinstellingen.</p>`:''}
     ${data.pending_delete?`<p class="small">Nog op te ruimen · ${data.pending_delete}</p>`:''}
     ${!fixed?`<div class="admrow"><button class="sm" type="button" data-audit>Lokale bestanden controleren</button></div><div class="small" aria-live="polite" data-audit-results></div>`:''}
@@ -1635,7 +1635,7 @@ function updateQueue(panel: HTMLElement) {
   const c=ov.ceilings;
   const w=healthSeen.get(panel.closest<HTMLElement>('.admpanel')!)?.stems_worker;
   const detail=w?.paused?'machine gepauzeerd':w?.stale?'contact verlopen':w?.model==='missing'?'model ontbreekt':w?.model==='failed'?'modelcontrole mislukt':'machine offline';
-  const reason=!c.parts?'Partijen staan uit op de server':!c.parts_online?'Partijen wachten · '+detail:'';
+  const reason=!c.parts?'Sporen staan uit op de server':!c.parts_online?'Sporen wachten · '+detail:'';
   for (const note of panel.querySelectorAll<HTMLElement>('[data-parts-queue]')) {
     note.hidden=!reason;
     note.textContent=reason ? reason+'. Taken blijven in de wachtrij staan.' : '';

@@ -596,7 +596,7 @@ someone can offer occasionally are separate choices for each band.
 | Take review and comparison · judge | Which performance should we keep? | Put the two takes on equal footing with the same controls. Render member votes compactly. Changing the reference stays explicit. |
 | Sources, Meespelen, singing and alignment · sourcepanel, tracks, sing, uitlijnen | Can I start at this section? | Show the selected performance and clock. Mark timing gaps against that take. Do not imply that different solos share timing. |
 | Compact player, large player and queue · nowplaying, playercontrols, playerfull | Keep listening while working | One position, loop and transport. Reserve no whole-page overlay space for the floating player. Visualisations stay inside the large player. |
-| Partijen, processing and export · recparts, stemload, recexport | Is my part ready? | Instrument-labelled faders with mute and solo. Show progress and retry next to the affected item. Keep original playback available. |
+| Sporen, processing and export · recparts, stemload, recexport | Is my part ready? | Instrument-labelled faders with mute and solo. Show progress and retry next to the affected item. Keep original playback available. |
 | Photos, video and camera · media, camera | Which memories did we share? | Use a thumbnail strip, uploader and visible audience. Separate the private tray, published album and unshared items. |
 
 ### Band, people and public surfaces
@@ -668,7 +668,7 @@ of takes and the viewer's own leerlijst tick (te leren, geleerd).
 | Setlijst | Ordered songs and breaks, including changes for that performance. |
 | Afspraak | A calendar event with availability and optional set or rehearsal agenda. |
 | Bezetting | Who plays each part, including substitutions for one set or evening. |
-| Partijen | Separated audio tracks. |
+| Sporen | Separated audio tracks. Partijen are the parts musicians play. |
 
 **Bronnen: one button, one panel.** A song has one Bronnen button. Its
 badge counts recordings. It opens one panel with two parts, always in
@@ -725,7 +725,7 @@ Capo affects shapes. A personal sheet change does not edit band text or tune
 the recording. One rule decides the key and the audio shift for every player
 ([One way to play along](#4ak-one-way-to-play-along-pitch-cents-and-parts-u98-19-dec-2026)). Use Toonhoogte for supported audio. Provider links retain
 their own pitch. Never infer a recorded key from sheet metadata. Bezetting
-and Partijen refer to assignments and audio respectively. Uitlijnen places
+and Sporen refer to assignments and audio respectively. Uitlijnen places
 chords on text. Timing follows a particular recording or link. Meezingen
 uses the current performance's timing.
 
@@ -1894,7 +1894,7 @@ is step 6, U37):
 
 Going with you strips every band anchor (song and setlist links, the night,
 helpers, condensed versions); the audio, the name and the chapter titles you typed
-stay. Someone else's song (Origineel, Instrumentaal, Karaoke) and Partijen always
+stay. Someone else's song (Origineel, Instrumentaal, Karaoke) and Sporen always
 stay with the band.
 
 **The journey.** Femke left De Wolven; one of her own rounds went with her.
@@ -2182,7 +2182,7 @@ TRACKS.md for the data) are used in four ways, all in the Meespelen controls in 
   drift, a seek beyond 0.25 s; `music/stems.ts`). Chosen over Web Audio buffers
   because stems stream instead of being decoded whole (a few hundred MB for a
   song's stems) and because slow-down keeps the pitch, which buffer playback
-  cannot. A mixer row (*Partijen*): per stem **M** (mute), **S** (solo; several
+  cannot. A mixer row (*Sporen*): per stem **M** (mute), **S** (solo; several
   may be soloed) and a volume slider. Loop, speed and seeks apply to every
   stem. Each stem plays through its own Web Audio gain (mute, solo and its
   slider) into the listening volume, so the sliders work on iOS too (which
@@ -2192,7 +2192,7 @@ TRACKS.md for the data) are used in four ways, all in the Meespelen controls in 
   metronome and count-in, its own slider). On YouTube the Muziek control goes
   up to 100 %; on Spotify it is shown disabled (see below).
 
-The recordings player (*Nu speelt*) has the Partijen mixer too (STEMS §5,
+The recordings player (*Nu speelt*) has the Sporen mixer too (STEMS §5,
 `partMixer` in `recplayer.ts`). Not yet: stems on the stage bar beyond
 play/pause.
 
@@ -2219,7 +2219,7 @@ The player floats on every page, including while moving between Liedjes, Opnames
 
 The recording workspace and both modes of Nu speelt use the same transport and audio speed selector. Nu speelt uses the same seekable waveform, A–B range control and player position commands for recordings and practice audio. The recording workspace keeps its editing features including zoom, markers and timed comments. Meespelen adds section repeat, count-in and source selection.
 
-For uploaded tracks each authorized waveform comes from that recording’s peak data. Multiple stem tracks draw their envelopes on the same timeline. Partijen retain their source overview. A chapter maps back to the original audio through its start and skips. The player disregards late overview responses for a previous source. A device file, an embed or a metronome has no stored recording peaks. Keep the clock or progress control available according to source capability.
+For uploaded tracks each authorized waveform comes from that recording’s peak data. Multiple stem tracks draw their envelopes on the same timeline. Sporen retain their source overview. A chapter maps back to the original audio through its start and skips. The player disregards late overview responses for a previous source. A device file, an embed or a metronome has no stored recording peaks. Keep the clock or progress control available according to source capability.
 
 ### Interaction and lifetime
 
@@ -2627,25 +2627,25 @@ Start at the song's actions or context menu. A fixed lineup needs no edits. Chan
   `app/practice.ts`, server `store/practice.go`, `server/practice.go`.
 ## 4d. Opnames: session recordings (built Dec 2026)
 
-**Practising with Partijen.** With a ready set, open *Partijen* from the
+**Practising with Sporen.** With a ready set, open *Sporen* from the
 recording, *Nu speelt* or the expanded player. Single-file versions let the
 listener keep their place while they try a backing track or the vocals alone.
 Download the full recording or a published take for offline use in a local
 player. Selecting a chapter of a longer source leaves the download at full
 length. In *Meespelen*, choose *Referentie-take*, *Nieuwste take*, *Mijn favoriet*
 (the latest one you rated Goed), or a specific chapter. Originals and takes with
-ready Partijen offer presets and a mixer. Changing the mix keeps position,
+ready Sporen offer presets and a mixer. Changing the mix keeps position,
 speed and loop within the chapter. Mixer faders reset on reopening. *Meezingen* prefers a dedicated karaoke or
 backing track when there is one. The custom mixer needs
 four simultaneous streams. *Alles* switches back to the original. A missing
 worker leaves the ordinary player available without showing endless progress.
 For a connected worker, the player shows whether a recording is queued,
 running or ready. The uploader or a helper may retry a failed separation.
-For a deferred recording, *Partijen maken* asks for confirmation because
+For a deferred recording, *Sporen maken* asks for confirmation because
 the whole recording will be processed, including when listening to a chapter.
 Requesting separation preserves the audience of the original.
 
-**Beheer → Machines → Partijen.** With the private listener
+**Beheer → Machines → Sporen.** With the private listener
 configured, this card shows backlog totals across all bands and the worker's
 latest device samples. Expand a device to read its seven-day profile in
 server time. *Vernieuwen* refreshes counts and activity while keeping the
@@ -3692,10 +3692,10 @@ Rules in DESIGN §6.4. In the app:
     allows. Requests, held links and the per-band allowlist have separate
     searches. *Bewaken* holds health and backups, tasks and technical
     problems. Machine cards open the same tasks filtered by machine.
-  - *Inrichten* separates Liedjes, Spotify, Partijen, push, mail and
+  - *Inrichten* separates Liedjes, Spotify, Sporen, push, mail and
     handover. *Publiek* holds the one notice editor, contact details,
     agenda, covers and policy. *Overzicht* links to the notice editor.
-  - *Bands* shows the effective Partijen mode and available processors.
+  - *Bands* shows the effective Sporen mode and available processors.
     *Plannen* sets defaults and *Mensen* manages accounts and referrals.
     *Moderatie* covers reports, pleinen and decisions. *Logboek* stacks
     each entry on phones.
@@ -3751,7 +3751,7 @@ card of the machine that does the work:
 
 - **Opnames** on a machine with a store is one choice for the whole server:
   *Niet hier* / *Kopie hier* / *Alleen hier*, with "inclusief foto’s en
-  video’s zonder locatie, en Partijen" under it and *Per band anders…*
+  video’s zonder locatie, en Sporen" under it and *Per band anders…*
   beside it. It replaces the recordings tick, the remote-only switch and
   *Standaardopslag*. Both the default and band choices open a preview
   showing the current and proposed locations, affected bytes, peak space,
@@ -3805,7 +3805,7 @@ a storage item is the move: a preview first, then progress in the same row.
 | Term | Meaning |
 |---|---|
 | **Deze server** | The app host. Listed as a machine, always first and always connected. It holds the database and keys. Everything works with it alone. |
-| **machine** | A linked host (`akkoord machine`). Never "werker", "verwerker", "opslagmachine" or "Partijenwerker". |
+| **machine** | A linked host (`akkoord machine`). Never "werker", "verwerker", "opslagmachine" or "Sporenwerker". |
 | **Kan** | What the machine offers: its folders and the kinds its self-check passed. |
 | **Doet** | The ticked rows of its checklist. |
 | **Reserve** | *Deze server* ticked for a kind that machines also do. It takes a job once the job has waited the reserve delay, or at once when no machine is connected. |
@@ -3821,10 +3821,10 @@ in GB.
 **J1. First install, only Deze server.** The admin opens Machines. The
 summary line reads "Alles draait op deze server." The overview has one
 column. The one card is *Deze server*. *Bewaren* shows *Database en
-sleutels* (locked, "altijd hier"), *Opnames en Partijen*, *Foto's en video's*
+sleutels* (locked, "altijd hier"), *Opnames en Sporen*, *Foto's en video's*
 and *Catalogus* (ticked when a dataset is on). *Maken* ticks every kind its
-ffmpeg can run. *Partijen* is unticked and disabled: "Kan niet: geen
-Partijen-model op deze server. Een machine met een videokaart kan het."
+ffmpeg can run. *Sporen* is unticked and disabled: "Kan niet: geen
+Sporen-model op deze server. Een machine met een videokaart kan het."
 *Machine toevoegen* sits in the page header. When the machine listener is
 off, the button stays available and opens the explanation, not a code:
 "Koppelen staat uit. Zet `AKKOORD_MACHINES_LISTEN` (een privé adres) en
@@ -3836,23 +3836,23 @@ the install lines (unchanged). When gpu-doos reports in, the dialog shows
 what it can do and one button, *Naar gpu-doos*. That closes the dialog and
 scrolls to its new card, which is outlined once. Its checklist is all
 unticked: "Doet nog niets. Kies hieronder wat gpu-doos doet." The *Maken*
-group offers what the self-check passed: Partijen, golfvormen, luisterkopieën,
+group offers what the self-check passed: Sporen, golfvormen, luisterkopieën,
 ingekorte versies, hoofdstukken, takes, videokopieën, timing and
 alignment. Under the group, *Alles wat gpu-doos kan* ticks those rows in one
 go after a confirmation listing them (choice C6). Ticking a kind that Deze
 server also does keeps Deze server ticked as reserve. The toast says so:
-"gpu-doos maakt nu golfvormen. Deze server springt in na 1 min." Partijen
+"gpu-doos maakt nu golfvormen. Deze server springt in na 1 min." Sporen
 had no holder: its overview row turns from *wacht* to *gpu-doos*, and the
-queued Partijen start.
+queued Sporen start.
 
 **J3. Adding a storage box with the catalogue.** The machine is installed
 with a store folder, or with a granted disk (J8). Its card's *Bewaren* group
-offers *Kopie van opnames en Partijen* and *Catalogus*. Ticking *Kopie van
-opnames en Partijen* unfolds a preview inside the row:
+offers *Kopie van opnames en Sporen* and *Catalogus*. Ticking *Kopie van
+opnames en Sporen* unfolds a preview inside the row:
 
 ```text
-[x] Kopie van opnames en Partijen
-    Kopieert 1 900 opnames en 640 Partijen (412 GB) naar kelder en
+[x] Kopie van opnames en Sporen
+    Kopieert 1 900 opnames en 640 Sporen (412 GB) naar kelder en
     controleert elke kopie. Ook privéopnames. Versleuteld; de sleutel blijft
     op deze server. Afspelen blijft van deze server. Ruimte: 4,9 TB vrij
     voor Akkoord. 2 bands met een eigen keuze blijven zoals ze zijn.
@@ -3926,7 +3926,7 @@ that sent the admin to Opslag and Catalogus are gone.
 Overzicht gets the same line. The card lists the consequences per *Doet*
 row, computed on the server:
 - "Golfvormen: Deze server neemt over"
-- "Partijen: 3 wachten, geen andere machine kan het"
+- "Sporen: 3 wachten, geen andere machine kan het"
 - "Kopie van opnames: wacht, de originelen staan hier"
 - "Catalogus: zoeken gebruikt de online diensten"
 
@@ -3969,18 +3969,18 @@ continue playing through Akkoord. Photos follow the recording policy.
 ```text
 ┌ Beheer ─ … · Machines · … ─────────────────────────────────────────────────────────────────────────────────┐
 │ Machines                                                                         [ + Machine toevoegen ]    │
-│ ● Alles in orde. kelder bewaart kopieën en de catalogus, gpu-doos maakt Partijen en video's;               │
+│ ● Alles in orde. kelder bewaart kopieën en de catalogus, gpu-doos maakt Sporen en video's;               │
 │   Deze server doet de rest en springt in.                                                                  │
 │                                                                                                            │
 │ Overzicht                                   Deze server        kelder               gpu-doos               │
 │  Bewaren                                                                                                   │
 │   Database en sleutels                      ● altijd           –                    –                      │
-│   Opnames en Partijen · 412 GB              ● origineel        ● kopie · 100 %      –                      │
+│   Opnames en Sporen · 412 GB              ● origineel        ● kopie · 100 %      –                      │
 │   Foto's en video's · 41 GB                 ● origineel        ○ kan                –                      │
 │   Catalogus                                 –                  ● zoekt · 38 ms      –                      │
 │  Maken                                                       wacht · bezig · mislukt (24 u)                │
 │   Golfvormen, luisterkopieën                ○ na 1 min         ● 1 bezig            ● 0                    │
-│   Partijen                                  – geen model       –                    ● 3 wachten            │
+│   Sporen                                  – geen model       –                    ● 3 wachten            │
 │   Videokopieën                              ○ na 10 min        –                    ●                      │
 │   Timing en zang uitlijnen                  ●                  ○ kan                ○ kan                  │
 │   Foto's en video's klaarmaken              ● ⓘ                ○ kan                ○ kan                  │
@@ -3992,12 +3992,12 @@ continue playing through Akkoord. Photos follow the recording policy.
 │ │ Vrij voor Akkoord 212 GB            │ │ Vrij voor Akkoord 4,9 TB · 54 GB│ │ Werkmap 180 GB vrij       │   │
 │ │ Bewaren                             │ │ Bewaren                         │ │ Bewaren                   │   │
 │ │ [x] Database en sleutels  altijd    │ │ [x] Kopie van opnames  100 %    │ │  geen mappen · Map kiezen │   │
-│ │ [x] Opnames en Partijen  origineel  │ │     Per band anders (2) ›       │ │ Maken                     │   │
-│ │ [ ] Catalogus  oude index · Opruimen│ │ [x] Catalogus  zoekt · 38 ms    │ │ [x] Partijen   3 wachten  │   │
+│ │ [x] Opnames en Sporen  origineel  │ │     Per band anders (2) ›       │ │ Maken                     │   │
+│ │ [ ] Catalogus  oude index · Opruimen│ │ [x] Catalogus  zoekt · 38 ms    │ │ [x] Sporen   3 wachten  │   │
 │ │ Maken                               │ │ Maken                           │ │ [x] Golfvormen, luister…  │   │
 │ │ [x] Golfvormen…  reserve na [1 min▾]│ │ [x] Golfvormen…   1 bezig       │ │ [x] Videokopieën          │   │
 │ │ [x] Videokopieën reserve na[10 min▾]│ │ [ ] Videokopieën  geen H.264    │ │ [ ] Timing en uitlijnen   │   │
-│ │ [ ] Partijen  kan niet: geen model  │ │ [ ] Timing en uitlijnen         │ │ Alles wat gpu-doos kan    │   │
+│ │ [ ] Sporen  kan niet: geen model  │ │ [ ] Timing en uitlijnen         │ │ Alles wat gpu-doos kan    │   │
 │ │ [x] Timing en uitlijnen             │ │                                 │ │                           │   │
 │ │ [x] Locatie weghalen…  altijd hier ⓘ│ │                                 │ │                           │   │
 │ │ Taken › · Details ▾                 │ │ Taken › · Details ▾ · Pauzeren ⋯│ │ Taken › · Details ▾ · ⋯   │   │
@@ -4005,7 +4005,7 @@ continue playing through Akkoord. Photos follow the recording policy.
 │                                                                                                            │
 │ Taken     [ Aandacht 3 ] [ Bezig 2 ] [ Wachtrij 14 ] [ Klaar ]   Machine [ Alle ▾ ]  Soort [ Alle ▾ ]      │
 │  Videokopie maken · Band A       mislukt · duurde te lang · gpu-doos · 12 min geleden   [ Opnieuw ]        │
-│  Partijen maken · Band B         mislukt · bestand kon niet gelezen worden · gpu-doos   [ Opnieuw ]        │
+│  Sporen maken · Band B         mislukt · bestand kon niet gelezen worden · gpu-doos   [ Opnieuw ]        │
 │  …                                                                                                         │
 └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -4024,8 +4024,8 @@ continue playing through Akkoord. Photos follow the recording policy.
 - **Cards** are Deze server first, then by name, in a grid of up to three.
   *Details* unfolds facts that are not needed to act: versions per lane,
   certificate expiry, the disk per folder (*schijf* and *vrij voor
-  Akkoord*), devices and their load (the old Partijen measurement rows live
-  here, only on the machine that makes Partijen), self-check results,
+  Akkoord*), devices and their load (the old Sporen measurement rows live
+  here, only on the machine that makes Sporen), self-check results,
   *Lokale bestanden controleren* and *Opnieuw maken wat ontbreekt* (Deze
   server only). The ⋯ menu holds *Uitfaseren* and *Toegang intrekken*.
 - **Rows that cannot be ticked** say why once, in the row. Examples: "Kan
@@ -4069,7 +4069,7 @@ continue playing through Akkoord. Photos follow the recording policy.
 │ └──────────────────────── › │
 │ ┌──────────────────────────┐ │
 │ │ gpu-doos ○ Niet bereikb. │ │
-│ │ Partijen wachten (3) ·   │ │
+│ │ Sporen wachten (3) ·   │ │
 │ │ video naar Deze server   │ │
 │ └──────────────────────── › │
 │ Taken · 3 vragen aandacht  › │
@@ -6033,14 +6033,14 @@ landing page:
   *Vertrouwen en certificaten* shows both expiries, worker certificate
   fingerprint and renewal instructions. The single mirror choice uses a
   permanent local copy when present. Separate totals cover originals and
-  Partijen, including recordings deliberately kept local. On the server
+  Sporen, including recordings deliberately kept local. On the server
   page, *Lokale bestanden controleren* compares the local directory with
   the registry and reports discrepancies without deleting or naming files. Saving a mirror asks for confirmation with the affected
   band or server scope, treatment of private rounds and who can read the
   copy. *Toegang intrekken* asks again before disconnecting. Only the
   machine operator can restore the connection.
   The same panel shows free space, the reserve, outstanding upload bytes,
-  delayed transfers and errors. *Partijen maken* previews the effect of
+  delayed transfers and errors. *Sporen maken* previews the effect of
   *Alles* or *Alleen takes en liedtracks* per server or band. It shows
   estimated additional or avoided bytes and counts unknown durations.
   *Annuleren* discards the preview. *Toepassen* checks its revision and
@@ -6703,7 +6703,7 @@ audit, same fixture).
 
 **The problem.** A song sounds different depending on where it was opened.
 Transposing and correcting cents worked only in normal playback, the
-correction stopped at 100 cents, and the pitch, cents and Partijen did not
+correction stopped at 100 cents, and the pitch, cents and Sporen did not
 come along into a setlist run or Podium. Akkoord has two playback engines
 (the recording player and Meespelen) and each screen kept its own personal
 key, speed and part choice. On stage the sheet showed gig + personal + stage
@@ -6715,7 +6715,7 @@ new place is added; these are the ones to improve:
   in Nu speelt and, folded, in the stage bar;
 - Bekijken's −½ / +½ on the song page (my sheet key, `song_views.semis`);
 - the setlist row's key (the gig key, per entry) and Podium's ±½ (stage);
-- the Partijen chips and the speed picker of the take page and Meespelen.
+- the Sporen chips and the speed picker of the take page and Meespelen.
 
 ### The four layers, one rule
 
@@ -6723,7 +6723,7 @@ new place is added; these are the ones to improve:
 |---|---|---|---|
 | Recording | How this audio sounds against the sheet's base key at A = 440, in cents (−1200..1200) | uploader and helpers for the band; any member *Alleen voor mij* | server `recording_tuning` (revisioned); the member's own value on the device |
 | Moment | The setlist entry's gig key, plus the temporary stage ± | the band (setlist), the reader (stage) | setlist; stage ± in memory |
-| Member | My key for this song, my Partijen mix, my practice speed | the member | `song_views.semis`; mix and speed on the device |
+| Member | My key for this song, my Sporen mix, my practice speed | the member | `song_views.semis`; mix and speed on the device |
 | Device | The A reference of this device | the member | the device |
 
 **Target key = moment if there is one, else member; the stage ± adds to
@@ -6840,7 +6840,7 @@ systems stays outside the parts. Pasting in the card opens its text view.
 Tap a staff in the editor for the full grid or a fret on the chart for a
 one-note correction without entering editing mode.
 
-In the editor, *Partijen* opens your own parts by default. Choose *Alles
+In the editor, *Sporen* opens your own parts by default. Choose *Alles
 open* or *Alles ingeklapt* for the whole song, or open a single part by
 tapping its summary. *Bewerken* on a folded staff goes straight to the
 card. *Tabs zonder partij labelen* proposes bass for four or five strings
@@ -7434,7 +7434,7 @@ appointment (`leider-score`). A person's name opens their member card.
 Measured by `test/e2e/bezetting.mjs` (both widths) and the reach journeys
 `lid-wie-speelt` and `leider-date-lineup`.
 
-**Partijen kiezen (J49, built 20 Dec 2026).** A part's role is not free
+**Sporen kiezen (J49, built 20 Dec 2026).** A part's role is not free
 text: the band already knows its roles.
 
 *Persona and moment.* Noor, leider, at the desk with a coffee, setting the band
@@ -7619,7 +7619,7 @@ song at her desk.
 
 *What existed.* Six word lists that had drifted apart (the grip instrument,
 the server's grip ids, the prikbord's 24 words, the invaller aliases twice,
-the needs' families, the role icons and Partijen's regular expressions), a
+the needs' families, the role icons and Sporen's regular expressions), a
 grip instrument per account and a free-text instrument per band that nothing
 read, and free text for the instrument in the Bezetting, the Muzikantkaart,
 the jam and the departure. No screen answered "which instrument do I play in

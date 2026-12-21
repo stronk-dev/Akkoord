@@ -1,3 +1,4 @@
+import { t as musicText } from './i18n.ts';
 // The Opnames library (/opnames, docs/UX.md §4d), v2: one entry per session.
 // A session is a night, (day, part, planner event): the sources the member
 // sees and every take published from that night, by anyone, together
@@ -110,7 +111,7 @@ interface Opts {
 const KEY = 'akkoord.rec.lib';
 const DEF: Opts = { mode: 'liedjes', group: 'sessie', sort: 'day', dir: '', song: 0, period: '', from: '', to: '', ctx: '', flag: '', who: 0, arch: 'bottom', view: 'rows', soort: '' };
 /** The Soort filter: what a recording is (the server's rkind). */
-const SOORTEN: [string, string][] = [['', 'Alles'], ['loose', 'Losse opnames'], ['home', 'Thuisopnames'], ['original', 'Origineel'], ['track', 'Backing (instrumentaal, karaoke, origineel)'], ['backing', 'Instrumentaal'], ['karaoke', 'Karaoke'], ['stem', 'Stemmen']];
+const SOORTEN: [string, string][] = [['', 'Alles'], ['loose', 'Losse opnames'], ['home', 'Thuisopnames'], ['original', 'Origineel'], ['track', 'Backing (instrumentaal, karaoke, origineel)'], ['backing', 'Instrumentaal'], ['karaoke', 'Karaoke'], ['stem', 'music.stems']];
 /** The group of loose recordings (store.LooseKey): home takes and song tracks, after the nights. */
 export const LOOSE = 'l';
 const PAGE = 40; // sessions (a flat list: rows, see FLAT)
@@ -376,7 +377,7 @@ function filtersHtml() {
     <label>Periode <select id="rlPeriod"><option value="">Altijd</option><option value="30"${s(o.period, '30')}>Laatste 30 dagen</option><option value="90"${s(o.period, '90')}>Laatste 3 maanden</option><option value="year"${s(o.period, 'year')}>Dit jaar</option>${[y - 1, y - 2, y - 3].map(v => `<option value="${v}"${s(o.period, String(v))}>${v}</option>`).join('')}<option value="custom"${s(o.period, 'custom')}>Van … tot …</option></select></label>
     ${o.period === 'custom' ? `<label>Van <input type="date" id="rlFrom" value="${esc(o.from)}"></label><label>Tot <input type="date" id="rlTo" value="${esc(o.to)}"></label>` : ''}
     <label>Afspraak of setlijst <select id="rlCtx"><option value="">Alles</option><optgroup label="Afspraak"><option value="k:repetitie"${s(o.ctx, 'k:repetitie')}>Repetities</option><option value="k:optreden"${s(o.ctx, 'k:optreden')}>Optredens</option></optgroup>${sets.length ? `<optgroup label="Setlijst">${sets.map(x => `<option value="s:${x.id}"${s(o.ctx, 's:' + x.id)}>${esc(x.name || 'Naamloos')}</option>`).join('')}</optgroup>` : ''}</select></label>
-    <label>Soort <select id="rlSoort" data-tip="Wat het is: sessies, thuisopnames, of de sporen van een liedje (origineel, instrumentaal, karaoke, stemmen)">${SOORTEN.map(([v, l]) => `<option value="${v}"${s(o.soort, v)}>${esc(l)}</option>`).join('')}</select></label>
+    <label>Soort <select id="rlSoort" data-tip="Wat het is: sessies, thuisopnames, of de sporen van een liedje (origineel, instrumentaal, karaoke, losse sporen)">${SOORTEN.map(([v, l]) => `<option value="${v}"${s(o.soort, v)}>${esc(v==='stem'?musicText('music.stems'):l)}</option>`).join('')}</select></label>
     <label>Kenmerk <select id="rlFlag"><option value="">Alles</option><option value="ref"${s(o.flag, 'ref')}>Referentie</option><option value="kept"${s(o.flag, 'kept')}>Bewaard</option><option value="fav"${s(o.flag, 'fav')}>Favoriet van iemand</option><option value="mine"${s(o.flag, 'mine')}>Mijn favorieten</option></select></label>
     <label>Door <select id="rlWho"><option value="0">Iedereen</option>${ms.map(m => `<option value="${m.id}"${s(o.who, m.id)}>${esc(m.name)}</option>`).join('')}</select></label>
     <label>Archief <select id="rlArch" data-tip="Het archief: sessies die iemand van de band archiveerde omdat ze niet meer nodig zijn"><option value="bottom"${s(o.arch, 'bottom')}>Archief: onderaan tonen</option><option value="hide"${s(o.arch, 'hide')}>Archief: verbergen</option><option value="only"${s(o.arch, 'only')}>Alleen het archief</option></select></label>
@@ -661,7 +662,7 @@ export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = g
     }
     out.push(...takes.filter(r => !bs.some(b => b.id === r.batch)).map(r => lineHtml(r, takes.indexOf(r), k, cur, song)));
   } else out.push(...takes.map((r, i) => lineHtml(r, i, k, cur, song)));
-  // The night's whole recordings are on its header (and its page); Mijn bronnen lists them, since that is all it has.
+  // The night's whole recordings are on its header (and its page); Mijn bronopnames lists them, since that is all it has.
   // A search lists its matches, so a recording it found is shown as a line too.
   const searching = q.trim().length >= 2;
   for (const r of others) if (recs || searching) out.push(recHtml(r, g?.recordings?.find(x => x.id === r.id), k, cur));

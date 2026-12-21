@@ -30,7 +30,7 @@ export function placeOptions(ms:{id:string;name:string;state:string}[]) {
 
 export const jobLabels:Record<string,string> = {
   align: 'Timing schatten', 'align-vocal':'Zang uitlijnen', probe: 'Duur en formaat lezen', peaks: 'Golfvorm maken', rlow: 'Zuinige luisterkopie maken', proxy: 'Luisterkopie maken', short: 'Ingekorte versie maken',
-  chapter: 'Hoofdstuk exporteren', publish: 'Takes publiceren', parts: 'Partijen maken', storage: 'Opname kopiëren en controleren', mprep: 'Foto of video verwerken', mclean: 'Locatie weghalen', mstream: 'Videokopie maken'
+  chapter: 'Hoofdstuk exporteren', publish: 'Takes publiceren', parts: 'Sporen maken', storage: 'Opname kopiëren en controleren', mprep: 'Foto of video verwerken', mclean: 'Locatie weghalen', mstream: 'Videokopie maken'
 };
 // One line per kind: what it makes and why a member would notice it.
 export const jobHelp:Record<string,string> = {
@@ -42,7 +42,7 @@ export const jobHelp:Record<string,string> = {
   publish: 'Maakt van gekozen hoofdstukken losse takes die de band kan beluisteren.',
   align: 'Schat waar de secties en regels van het liedje in de opname vallen, als voorstel voor Uitlijnen.',
   'align-vocal': 'Gebruikt de zangpartij om de regels van het liedje preciezer op de opname te leggen.',
-  parts: 'Splitst een opname in partijen (zang, drums, bas, rest) met het AI-model op een machine.',
+  parts: 'Splitst een opname in sporen (zang, drums, bas, rest) met het AI-model op een machine.',
   storage: 'Kopieert een opname naar de tweede opslag en controleert of de kopie klopt.',
   mclean: 'Haalt de locatie uit een video of HEIC-foto, altijd op deze server, voordat iets anders ermee gebeurt.',
   mprep: 'Draait een foto of video recht, verkleint hem en maakt een voorbeeldbeeld; de locatie is er dan al uit.',

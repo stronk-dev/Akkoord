@@ -216,7 +216,7 @@ try {
   check(await A.ev(`return !document.querySelector('[data-ik=tuner]')`), 'Instellingen no longer holds the tuner');
   await A.go('/oefenen');
   await A.ev(`navigator.mediaDevices.getUserMedia=async()=>{const ac=new AudioContext();await ac.resume();const o=ac.createOscillator();o.frequency.value=440;const d=ac.createMediaStreamDestination();o.connect(d);o.start();return d.stream}`);
-  check(await A.until(`const b=document.getElementById('prTune'),r=b?.getBoundingClientRect();return !!r&&r.width>0&&r.bottom<innerHeight&&/Stemmen/.test(b.textContent)`), 'Oefenen: Stemmen in the header, above the fold');
+  check(await A.until(`const b=document.getElementById('prTune'),r=b?.getBoundingClientRect();return !!r&&r.width>0&&r.bottom<innerHeight&&/Stemapparaat/.test(b.textContent)`), 'Oefenen: Stemapparaat in the header, above the fold');
   await A.click('#prTune');
   check(await A.until(`return document.getElementById('tunerDlg')?.open&&/microfoon/.test(document.getElementById('tuAsk').textContent)&&/niets opgenomen of verstuurd/.test(document.getElementById('tuAsk').textContent)`), 'the tuner explains the microphone before asking');
   await A.click('#tuStart');

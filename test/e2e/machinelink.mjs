@@ -270,7 +270,7 @@ try {
   await report();
   const resumed = await claim();
   check(resumed.status === 200 && sql(`SELECT count(*) FROM jobs WHERE runner_id='${sid}' AND state='leased'`) === '1', 'after Hervatten the machine leases the waiting job', resumed.status + ' ' + resumed.body);
-  // Its Partijen lane counts as the same place.
+  // Its Sporen lane counts as the same place.
   sql(`INSERT INTO jobs (workspace_id,recording_id,kind,spec_json,state,runner_id,created_at,updated_at)
     SELECT workspace_id,recording_id,'chapter','{}','done','${sid}:parts',${Date.now()},${Date.now()} FROM jobs WHERE id=${job}`);
   // Taken's Machine filter lists the linked machine and finds its runs.
@@ -284,7 +284,7 @@ try {
     'filter by machine: Bezig on schuur, how long it runs', await p.ev(`return document.querySelector('#admJobs')?.textContent`));
   await p.click('#admJobs [data-view=today]');
   check(await p.until(`const rows=[...document.querySelectorAll('#admJobs .admjob')];return rows.some(r=>r.querySelector('b')?.textContent==='Hoofdstuk exporteren')&&rows.every(r=>r.querySelector('[data-runner]')?.textContent==='schuur')`, 8000),
-    'Klaar vandaag on schuur: its Partijen lane counts as the same machine', await p.ev(`return document.querySelector('#admJobs')?.textContent`));
+    'Klaar vandaag on schuur: its Sporen lane counts as the same machine', await p.ev(`return document.querySelector('#admJobs')?.textContent`));
   schuur.drop('job:peaks');
   await p.go('/beheer?tab=machines');
   check(await p.until(`return [...document.querySelectorAll('${others}')].length>=3`, 10000), 'back on Machines');

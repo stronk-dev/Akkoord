@@ -73,7 +73,7 @@ try {
   const bars = await B.ev(`return [...${panel}.querySelectorAll('[data-use]')].map(x=>x.dataset.use+':'+x.textContent.replace(/\\s+/g,' ').trim())`);
   check(bars.length === 3 && bars.some(b => b.startsWith('Leden:') && b.includes('van 10')) && bars.some(b => b.startsWith('Opslag:') && b.includes('van 1.0 MB')), 'panel: members, storage and media against the limits', bars);
   check(await B.ev(`return !!${panel}.querySelector('[data-near]')&&${panel}.querySelector('[data-use=Opslag]').classList.contains('near')`), 'panel: 85% of storage shows the warning');
-  check(await B.ev(`const t=${panel}.querySelector('.bplfeat').textContent;return t.includes('Partijen')&&t.includes('nog niet beschikbaar op deze server')`), 'panel: features with what this server can run');
+  check(await B.ev(`const t=${panel}.querySelector('.bplfeat').textContent;return t.includes('Sporen')&&t.includes('nog niet beschikbaar op deze server')`), 'panel: features with what this server can run');
   check(await B.ev(`return !${panel}.textContent.includes('Live')`), 'panel: Live is not listed while this server cannot stream');
   check(await B.ev(`return !${panel}.textContent.includes('€')`), 'panel: no price from Akkoord');
   await shot(B, 'plan-panel');

@@ -1,3 +1,4 @@
+import { t as musicText } from './i18n.ts';
 // Muziek maken on Vandaag (UX §4ao, the Spoor): the band's song loop as a
 // metro line. Six stations (an invaller's three) with the band's own songs
 // as chips above them, the count and the member's hint below, the set and
@@ -17,7 +18,7 @@ export interface LoopCalm { key: string; title: string; line?: string; href?: st
 export interface Loop { slug: string; band: string; mode: 'full' | 'invaller' | 'explain' | 'ghost'; multi?: boolean; alts?: Loop[]; steps: LoopStep[]; next?: LoopNext; calm?: LoopCalm }
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-export const STEP_NAME: Record<string, string> = { kiezen: 'Kiezen', uitzoeken: 'Uitzoeken', oefenen: 'Oefenen', klaar: 'Klaar', spelen: 'Spelen', terug: 'Terugluisteren' };
+export const STEP_NAME: Record<string, string> = { kiezen: 'Kiezen', uitzoeken: 'Uitzoeken', get oefenen(){return musicText('songs.stOefenen')}, klaar: 'Klaar', spelen: 'Spelen', terug: 'Terugluisteren' };
 
 /** One link; another band's loop keeps its band in the path (data-band-link). */
 const A = (l: Loop, href: string, inner: string, cls = '', extra = '') =>
@@ -63,7 +64,7 @@ function back(l: Loop): string {
   if (o < 0 || t < 0) return '';
   const x = (i: number) => ((i + .5) / n * 1000).toFixed(0);
   return `<svg class="lpret" viewBox="0 0 1000 34" preserveAspectRatio="none" aria-hidden="true"><path d="M${x(t)} 0 C ${x(t)} 30, ${x(o)} 30, ${x(o)} 0"/></svg>
-    <p class="lpback" style="--x:${(((t + o) / 2 + .5) / n * 100).toFixed(1)}%">${icon('undo')} takes gaan terug naar Oefenen</p>`;
+    <p class="lpback" style="--x:${(((t + o) / 2 + .5) / n * 100).toFixed(1)}%">${icon('undo')} takes gaan terug naar Instuderen</p>`;
 }
 
 export interface SpoorOpts { badge?: string; attrs?: string; id?: string }

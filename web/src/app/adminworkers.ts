@@ -1,5 +1,5 @@
 // Beheer → Machines: what the old role cards knew, kept as two states
-// that the new page shows in place. partsState is the Partijen row of the
+// that the new page shows in place. partsState is the Sporen row of the
 // machine that makes them (its model and device check); storageState is the
 // status line of "Opslag van opnames" under Verplaatsen. Both read the
 // existing server snapshots and never replace an open preview.
@@ -41,7 +41,7 @@ export const workerCSS=`
 
 type State=[label:string,action:string,warning?:boolean];
 
-/** The Partijen machine's state, for its Partijen row: [label, what to do, needs attention]. */
+/** The Sporen machine's state, for its Sporen row: [label, what to do, needs attention]. */
 export function partsState(h:ServerInfo|null|undefined, placement?:PlacementReport|null):State {
   if(!h)return ['Onbekend','Status laden lukte niet.',true];
   const {stems:s,stems_worker:w,stems_queue:q}=h;

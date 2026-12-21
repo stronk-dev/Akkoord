@@ -34,7 +34,7 @@ test('state lines', () => {
   assert.equal(summaryNL([{ id: 1, kind: 'a', state: 'done', progress: 1 }]), 'klaar');
 });
 
-test('the processing list uses the authorised Partijen status and distinct timing steps', () => {
+test('the processing list uses the authorised Sporen status and distinct timing steps', () => {
   const hidden = { available: false, retry: false, progress: 0 };
   assert.equal(partsStep({ ...hidden, state: 'queued' }), undefined);
   assert.equal(partsStep({ ...hidden, available: true, state: 'deferred' }), undefined);

@@ -1,4 +1,5 @@
-// Partijen live with the recording player, not a particular view. The three
+import { t as musicText } from './i18n.ts';
+// Sporen live with the recording player, not a particular view. The three
 // controls share one status and one dialog. Nothing is shown without a worker
 // (previously completed parts still play).
 import { formDialog, api, app, bp, esc, full, modal, on, owner, settings, toast } from './core.ts';
@@ -24,7 +25,7 @@ export function partsNote(id: number) {
   const s = states.get(id);
   if (!allowed() || s?.state !== 'ready') return '';
   const demo = s.model?.startsWith('fake-') ? ' · testversie' : '';
-  return `Partijen klaar · gemaakt op de server van de band${demo}`;
+  return `Sporen klaar · gemaakt op de server van de band${demo}`;
 }
 function button(id: number, status?: Status) {
   const html = control(id, status);
@@ -36,15 +37,15 @@ function control(id: number, status?: Status) {
   if (state === 'ready') {
     const k = P.playing()?.id === id ? P.partPreset() : 'all';
     return `<button type="button" class="sm" data-parts-open aria-haspopup="dialog" aria-pressed="${k !== 'all'}"
-      data-tip="Partijen klaar · gemaakt op de server">${icon('sliders')} ${k === 'all' ? 'Partijen' : PRESETS[k]}</button>`;
+      data-tip="${musicText('music.ready')}">${icon('sliders')} ${k === 'all' ? musicText('music.stems') : PRESETS[k]}</button>`;
   }
-  if (status.reason==='plan') return '<span class="small">Partijen maken staat uit voor deze band.</span>';
-  if (status.reason==='quota') return '<span class="small" data-parts-quota>De bandopslag is vol: partijen wachten tot er ruimte is.</span>';
+  if (status.reason==='plan') return `<span class="small">${musicText('music.off')}</span>`;
+  if (status.reason==='quota') return `<span class="small" data-parts-quota>${musicText('music.wait')}</span>`;
   if (!available) return '';
   if (state === 'deferred') return status.request
-    ? `<button type="button" class="sm" data-parts-request aria-haspopup="dialog">${icon('sliders')} Partijen maken</button>` : '';
-  if (state === 'failed') return retry ? 'Partijen maken lukte niet. <button type="button" class="sm" data-parts-retry>Opnieuw</button>' : '';
-  return state === 'running' ? `Partijen worden gemaakt… ${Math.floor(100 * progress)}%` : 'Partijen in de wachtrij';
+    ? `<button type="button" class="sm" data-parts-request aria-haspopup="dialog">${icon('sliders')} ${musicText('music.create')}</button>` : '';
+  if (state === 'failed') return retry ? `${musicText('music.failed')} <button type="button" class="sm" data-parts-retry>Opnieuw</button>` : '';
+  return state === 'running' ? `${musicText('music.progress')} ${Math.floor(100 * progress)}%` : musicText('music.queued');
 }
 const rendered = new WeakMap<HTMLElement, string>();
 function update() {
@@ -127,20 +128,20 @@ function open(id: number, anchor: string) {
     <output></output>
   </div>`).join('');
   box.innerHTML = `<header>
-    <div><h2 id="partsTitle">Partijen</h2><div class="small">${esc(r.name || 'Opname')}</div></div>
+    <div><h2 id="partsTitle">${musicText('music.stems')}</h2><div class="small">${esc(r.name || 'Opname')}</div></div>
     <button type="button" class="pri" data-pplay></button>
-    <button type="button" data-pclose autofocus aria-label="Partijen sluiten">${icon('x')}</button>
+    <button type="button" data-pclose autofocus aria-label="${musicText('music.hide')}">${icon('x')}</button>
   </header>
   <div class="rp-body">
     <div class="rp-choices" role="group" aria-label="Kies een versie">${presets}</div>
     <section class="rp-mixer" aria-label="Mixer" hidden>
       ${rows}
-      <p class="small">M dempt een partij. Met S hoor je alleen de gekozen partijen. Rest bevat onder meer gitaar en toetsen.</p>
+      <p class="small">M dempt een spoor. Met S hoor je alleen de gekozen sporen. Rest bevat onder meer gitaar en toetsen.</p>
       <p class="small">De mixer kan stoppen als je het scherm vergrendelt. Kies dan een losse versie.</p>
     </section>
     <p class="small">${icon('download')} Download een versie om de hele opname offline te beluisteren.</p>
     <div class="rp-note small"><b>Gemaakt op de server van de band${s.bytes ? ` · ${(s.bytes / 1048576).toLocaleString('nl-NL', { maximumFractionDigits: 1 })} MB` : ''}</b><br>
-      ${s.model?.startsWith('fake-') ? 'Testversie met frequentiefilters om de speler uit te proberen.' : 'De computer haalt de partijen uit één opname. Bij een kameropname hoor je de zang soms nog door de rest heen.'}</div>
+      ${s.model?.startsWith('fake-') ? 'Testversie met frequentiefilters om de speler uit te proberen.' : 'De computer haalt de sporen uit één opname. Bij een kameropname hoor je de zang soms nog door de rest heen.'}</div>
   </div>`;
   box.addEventListener('close', () => {
     box.remove();
@@ -204,7 +205,7 @@ export function initParts(ensure: (id: number) => boolean, changed: (id: number)
     if (request || b.hasAttribute('data-parts-retry')) {
       const who = owner();
       if (request) {
-        if (!await modal({ title: 'Partijen maken?', icon: 'sliders', ok: 'Partijen maken',
+        if (!await modal({ title: musicText('music.make'), icon: 'sliders', ok: musicText('music.create'),
           note: 'Akkoord verwerkt de hele opname, ook als je één hoofdstuk afspeelt. Je kunt ondertussen doorluisteren.' })) return;
         if (who !== owner() || !allowed() || !states.get(id)?.request || !slots(id).length) return;
       }
@@ -212,7 +213,7 @@ export function initParts(ensure: (id: number) => boolean, changed: (id: number)
       const r = await api('POST', path(id));
       b.disabled = false;
       if (who !== owner()) return;
-      if (!r.ok) toast(r.status === 507 ? 'De bandopslag is vol: partijen wachten tot er ruimte is. Meer nodig? Band → Instellingen → Plan en gebruik.' : request ? 'Partijen aanvragen lukte niet.' : 'Opnieuw proberen lukte niet.', r.status === 507 ? 7000 : undefined);
+      if (!r.ok) toast(r.status === 507 ? `${musicText('music.wait')} Meer nodig? Band → Instellingen → Plan en gebruik.` : request ? 'Sporen aanvragen lukte niet.' : 'Opnieuw proberen lukte niet.', r.status === 507 ? 7000 : undefined);
       void refresh(id);
     } else if (P.playing()?.id === id || (slot.id === 'rParts' && ensure(id))) open(id, slot.id);
   });

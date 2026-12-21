@@ -119,7 +119,7 @@ export const linkedCSS=`${videoCSS}
 const statusLabel:Record<OvMachine['status'],[string,boolean]>={
   connected:['Verbonden',false], unreachable:['Niet bereikbaar',true], expiring:['Certificaat verloopt binnenkort',true],
   expired:['Certificaat verlopen',true], revoked:['Ingetrokken',false] };
-const kindLabels:Record<string,string>={ peaks:'golfvormen', proxy:'luisterkopieën', rlow:'zuinige luisterkopieën', short:'ingekorte versies', chapter:'hoofdstukken', publish:'takes', mstream:'videokopieën', parts:'Partijen' };
+const kindLabels:Record<string,string>={ peaks:'golfvormen', proxy:'luisterkopieën', rlow:'zuinige luisterkopieën', short:'ingekorte versies', chapter:'hoofdstukken', publish:'takes', mstream:'videokopieën', parts:'Sporen' };
 const classLabels:Record<string,string>={ recordings:'opnames', media:'foto’s en video’s', catalogue:'catalogus', backups:'back-ups', db:'database' };
 const checkLabels:Record<string,string>={ ffmpeg:'ffmpeg', h264:'H.264-video', libx264:'Video via CPU', nvenc:'Video via NVIDIA (NVENC)' };
 const reasons:Record<string,string>={ missing:'ontbreekt', selfcheck:'zelftest mislukt', unavailable:'niet beschikbaar bij de zelftest', readonly:'niet schrijfbaar', path:'geen volledig pad' };
@@ -193,7 +193,7 @@ function overview(o:Overview) {
 
 // A row nobody can change here: the reason in words, no control (and a
 // link to the row that owns the setting when there is one).
-const folderLabel:Record<string,string>={catalogue:'catalogus',backups:'back-ups',recordings:'opnames, Partijen, foto’s en video’s'};
+const folderLabel:Record<string,string>={catalogue:'catalogus',backups:'back-ups',recordings:'opnames, Sporen, foto’s en video’s'};
 const folderState:Record<string,string>={pending:'Wacht op de machine…',removing:'De machine controleert of de map leeg is…',budget:'Dit budget past niet op deze schijf.',unavailable:'Schijf of map niet beschikbaar. Controleer de rechten op de machine.',notempty:'De map is niet leeg.',busy:'Deze map is in gebruik.'};
 
 function folderReason(m:OvMachine,r:OvRow,why:string) {
@@ -307,7 +307,7 @@ const recHint:Record<string,string>={
 // Warn before a move, including when a machine is currently offline.
 function storageWarning(o:Overview) {
   return o.storage && o.storage_encrypted===false
-    ? `<p class="small" data-storage-warning>${icon('warn')} <strong>Opslag zonder versleuteling.</strong> Wie bij de bestanden op de machine kan, kan ook privéopnames en Partijen beluisteren en foto’s en video’s bekijken. Dit geldt voor nieuwe bestanden die je daar bewaart. De verbinding blijft beveiligd.</p>`
+    ? `<p class="small" data-storage-warning>${icon('warn')} <strong>Opslag zonder versleuteling.</strong> Wie bij de bestanden op de machine kan, kan ook privéopnames en Sporen beluisteren en foto’s en video’s bekijken. Dit geldt voor nieuwe bestanden die je daar bewaart. De verbinding blijft beveiligd.</p>`
     : '';
 }
 
@@ -319,13 +319,13 @@ function recordingsRow(m:OvMachine, r:OvRow, o:Overview) {
   const mode=r.held?r.mode||'none':'none', pick=mode==='returning'?'none':mode;
   const files=(n:number)=>`${n} ${n===1?'bestand':'bestanden'}`;
   const status=mode==='returning'?`${recHint.returning} · nog ${files(r.left||0)}`
-    :mode==='none'&&r.held&&r.cleanup?`Alles staat weer op Deze server. Opruimen op ${m.name}: nog ${files(r.cleanup)}; Partijen wachten daar 7 uur voor wie ze nog afspeelt.`:recHint[mode];
+    :mode==='none'&&r.held&&r.cleanup?`Alles staat weer op Deze server. Opruimen op ${m.name}: nog ${files(r.cleanup)}; Sporen wachten daar 7 uur voor wie ze nog afspeelt.`:recHint[mode];
   return `<div class="admduty admrec" data-row="class:recordings" data-mode="${esc(mode)}">
     <span class="admdutyname"><span>Opnames</span></span>
     <div class="admseg" role="radiogroup" aria-label="Opnames op ${esc(m.name)}">${recModes.map(([v,l])=>`<label><input type="radio" name="rec-${esc(m.id)}" value="${v}" data-rec="${esc(m.id)}"${v===pick?' checked':''}><span>${l}</span></label>`).join('')}</div>
     <p class="small" data-status>${esc(status)}</p>
     ${storageWarning(o)}
-    <div class="admrecnote"><p class="small" data-rec-note>Inclusief Partijen en foto’s zonder locatie. De opslag van foto’s en video’s kan verschillen. Kies bij Video’s wat met opnames meegaat.${r.bands?` <b data-rec-bands-n>${r.bands} ${r.bands===1?'band kiest':'banden kiezen'} zelf.</b>`:''}</p>
+    <div class="admrecnote"><p class="small" data-rec-note>Inclusief Sporen en foto’s zonder locatie. De opslag van foto’s en video’s kan verschillen. Kies bij Video’s wat met opnames meegaat.${r.bands?` <b data-rec-bands-n>${r.bands} ${r.bands===1?'band kiest':'banden kiezen'} zelf.</b>`:''}</p>
       <button type="button" class="sm" data-rec-bands="${esc(m.id)}">Per band anders…</button></div>
     ${r.held?'<div class="small" data-move-steps aria-live="polite"></div>':''}</div>`;
 }
@@ -441,7 +441,7 @@ function card(m:OvMachine, o:Overview, extra:(m:OvMachine,o:Overview)=>string) {
 }
 
 export interface PageHooks {
-  /** Extra details in a card (the Partijen devices), as HTML. */
+  /** Extra details in a card (the Sporen devices), as HTML. */
   extra:(m:OvMachine,o:Overview)=>string;
   /** After every draw: mount what extra() left room for. */
   drawn:(o:Overview)=>void;
@@ -602,7 +602,7 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
       const hint=subject==='class:recordings'?blocked?'Kies Niet hier, controleer ook de keuzes per band. Wacht tot alles terug is.':'Alles is terug.':
         subject==='class:catalogue'?blocked?'Kies Terug naar Deze server of Uit.':'Zoekt hier niet meer.':
         subject==='class:backups'?'Nieuwe back-ups stoppen. Controleer je andere back-up.':
-        subject==='job:parts'?'Zonder andere machine wachten de partijen.':'Nieuwe taken gaan naar een andere machine of Deze server.';
+        subject==='job:parts'?'Zonder andere machine wachten de sporen.':'Nieuwe taken gaan naar een andere machine of Deze server.';
       return `<li><strong>${esc(rowTitle({subject},false))}</strong> · ${hint}${blocked?` <button class="sm" value="${esc(subject)}">Bekijk stap</button>`:''}</li>`;
     });
     const action=await machinePlan(`${m.name} uitfaseren?`,`${steps.length?`<ul>${steps.join('')}</ul>`:''}<p>${left.length?'Rond de stappen eerst af. De machine blijft verbonden.':'Er staat niets meer op dat deze server nodig heeft. Opnieuw koppelen kan met een nieuwe code.'}</p>`,left.length?'':'Loskoppelen');
@@ -674,10 +674,10 @@ function reviewMove(p:MovePlan,m:OvMachine,mode:string,o:Overview):Promise<boole
       ${!p.to_local&&!p.to_remote?'Er hoeven nu geen bestanden gekopieerd te worden. ':''}
       ${bytes(p.verify)} controleren. ${bytes(p.retain)} aan bestaande kopieën blijft staan.
       ${p.retire_local?`Na controle verdwijnt ${bytes(p.retire_local)} van Deze server. `:''}${p.retire_remote?`Na controle verdwijnt ${bytes(p.retire_remote)} van ${name}.`:''}</p>
-    <div class="small admMoveSizes">${size('Originelen',p.originals)}${size('Partijen',p.parts)}${size('Foto’s en video’s',p.media)}</div>
+    <div class="small admMoveSizes">${size('Originelen',p.originals)}${size('Sporen',p.parts)}${size('Foto’s en video’s',p.media)}</div>
     ${p.exceptions.length?`<details data-exceptions><summary>Eigen keuze blijft gelden (${p.exceptions.length})</summary>${p.exceptions.map(b=>`<p class="small">${esc(b.band)} · ${place(b.policy)}</p>`).join('')}</details>`:''}
     <details data-move-space><summary>Schijfruimte, cache en lopend werk</summary>
-      <p class="small">Deze server · ${p.space.known?freeOnDisk(p.space.free):'Vrije ruimte onbekend'} · ${bytes(p.space.reserve)} reserve · ${bytes(p.space.pending)} voor uploads. Extra nodig voor audio en Partijen tot ${bytes(p.local_peak)}.</p>
+      <p class="small">Deze server · ${p.space.known?freeOnDisk(p.space.free):'Vrije ruimte onbekend'} · ${bytes(p.space.reserve)} reserve · ${bytes(p.space.pending)} voor uploads. Extra nodig voor audio en Sporen tot ${bytes(p.local_peak)}.</p>
       ${p.media_peak?`<p class="small">Foto’s en video’s · ${freeOnDisk(p.media_free)} · extra nodig ${bytes(p.media_peak)}.</p>`:''}
       <p class="small">${name} · ${bytes(p.remote_free)} beschikbaar · extra nodig tot ${bytes(p.remote_peak)}, inclusief verpakking.</p>
       <p class="small">Afspeelcache · ${bytes(p.cache)} van maximaal ${bytes(p.limit)}. ${p.running} overdrachten bezig · ${p.queued} in de wachtrij.</p>

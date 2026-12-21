@@ -7,7 +7,7 @@ export const tabs = [
 export type Tab = typeof tabs[number][0];
 export const views: Partial<Record<Tab, string[][]>> = {
   bewaken: [['status','Status en back-ups'],['taken','Taken'],['problemen','Problemen']],
-  inrichten: [['liedjes','Liedjes'],['spotify','Spotify'],['partijen','Partijen'],['meldingen','Meldingen'],['email','E-mail'],['video','Video en live'],['overdragen','Overdragen of stoppen']],
+  inrichten: [['liedjes','Liedjes'],['spotify','Spotify'],['partijen','Sporen'],['meldingen','Meldingen'],['email','E-mail'],['video','Video en live'],['overdragen','Overdragen of stoppen']],
   publiek: [['informatie','Server en steun'],['agenda','Agenda'],['luisteren','Luisteren'],['covers','Covers uitbrengen'],['beleid','Beleid']],
   mensen: [['accounts','Accounts'],['keten','Keten']],
   moderatie: [['meldingen','Meldingen'],['pleinen','Pleinen'],['geschiedenis','Geschiedenis']],
