@@ -35,6 +35,8 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
   const chat=mountBroadcastChat(get('.bc-chat'),pub.id,true,pub.chat);
   const video=d.querySelector('video')!;
   video.srcObject=source??null;
+  const localMessage=get('[data-info]');
+  localMessage.textContent=txt('live.hold');
   const audio=()=>!source?.getVideoTracks().some(t=>t.readyState==='live');
   const audioState=()=>{
     btn('audio').hidden=!source;
@@ -140,6 +142,7 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
     else {
       status=r.j;offset=r.j.now-Date.now();
       if(status.state==='interrupted'&&!retry&&source)schedule();
+      if(status.state==='live'&&reconnect&&!source){reconnect=false;audioState()}
       if(inspect&&!retry){
         const weak=await inspect(audio()).catch(()=>true);
         get('[data-quality]').textContent=txt(weak?'live.weak':'live.good');
