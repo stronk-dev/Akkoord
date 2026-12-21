@@ -1497,6 +1497,11 @@ web/src/app/pitch.ts            pitch pitchnofx tracksplay
 internal/db/migrations/0147_event_series.sql jam wbw samenspelen agenda reach
 internal/store/eventseries.go   jam wbw samenspelen agenda reach notify
 internal/db/migrations/0150_series_follows.sql jam wbw notify reach
+internal/db/migrations/0151_coffee.sql trust profile social samenspelen prikbord reach
+internal/server/coffee.go        trust profile social samenspelen prikbord reach
+internal/server/coffee_test.go   NONE
+internal/store/coffee.go         trust profile social samenspelen prikbord reach
+web/src/app/coffee.ts            trust profile social samenspelen prikbord reach
 
 # ONLY=reach:changed uses these additional rules. Left: script names from
 # the map above. Right: a regexp over ID, home, actual steps and trigger.

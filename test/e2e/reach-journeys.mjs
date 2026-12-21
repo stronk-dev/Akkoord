@@ -933,6 +933,9 @@ export const JOURNEYS = c => {
     // ---------------- a musician without a band (Femke, oud-lid only) ----------------
     J('nob-join', 'zonderband', 'weekly', 'phone', 'How do I get into a band? (a code)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag (no-band start page) → Erbij komen', now: 'band chip → Bij een andere band aansluiten', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'aansluiten', in: '.pop', sel: '[role=menuitem],button' } }),
+    J('nob-koffie', 'zonderband', 'monthly', 'phone', 'Invite another musician to meet for coffee (J56d)', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Gids → Koffie? → Versturen', act: true,
+      steps: [nav('scene'), tap('#scTabs [data-tab=gids]'), tap('#mkList [data-coffee][data-with="Marit"]')], goal: '#coffeeDlg[open] [type=submit]' }),
     J('nob-card', 'zonderband', 'monthly', 'desk', 'Edit my Muzikantkaart', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Ik → Muzikantkaart',
       // In no band Ik keeps its tab in the slim bar.
       steps: [...ik, ikSec('muzikantkaart', 'Muzikantkaart')], alts: [[nav('ik'), ikSec('muzikantkaart', 'Muzikantkaart')]], goal: '#mkOn' }),

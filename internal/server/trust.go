@@ -155,6 +155,7 @@ func (s *server) trustRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/directory/{id}/people", s.auth(s.contactPeople))
 	mux.Handle("GET /api/contact", s.auth(s.listContacts))
 	mux.Handle("POST /api/contact", s.auth(s.sendContact))
+	mux.Handle("POST /api/contact/koffie", s.auth(s.coffee))
 	mux.Handle("POST /api/contact/{id}", s.auth(s.decideContact))
 	mux.Handle("DELETE /api/contact/{id}", s.auth(s.withdrawContact))
 	mux.Handle("POST /api/reports", s.auth(s.report))
@@ -473,6 +474,12 @@ func (s *server) resolveReport(r *http.Request, kind string, id int64, earlier [
 	m := member(r)
 	ctx := r.Context()
 	switch kind {
+	case "coffee":
+		acct, label, body, err := s.st.CoffeeReport(ctx, m.Account, id)
+		if err != nil {
+			return reportTarget{}, err
+		}
+		return reportTarget{Account: acct, Label: label, Snapshot: []store.SnapItem{{ID: id, Who: label, Text: body, Reported: true}}}, nil
 	case "message":
 		snap, msg, err := s.st.Snapshot(ctx, m, id, earlier)
 		if err != nil {

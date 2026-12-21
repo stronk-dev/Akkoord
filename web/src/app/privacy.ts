@@ -10,11 +10,20 @@ import { api, app, esc, toast, arm } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive, whereChanged } from './live.ts';
 import { choosePair, goPair, type PairRes } from './gesprek.ts';
+import { coffeeTime, initCoffee } from './coffee.ts';
+import { reportButton } from './report.ts';
+import { t } from './i18n.ts';
 import { row, toggle, reveal } from './settingsui.ts';
 
 interface Privacy { contact_open: boolean; findable: boolean; show_where: boolean; probation_until?: number; frozen_until?: number }
 interface Block { id: number; member: number; name: string; at: number }
-interface Contact { id: number; from?: string; to: string; text: string; state: string; space?: number; conv?: number; at: number; incoming: boolean }
+interface Contact { id: number; kind?: 'coffee'; preference?: string; card?: number; from?: string; to: string; text: string; state: string; space?: number; conv?: number; at: number; incoming: boolean }
+function contactBody(c: Contact) {
+  const time = coffeeTime(c.preference);
+  const title = c.kind === 'coffee' ? `<p><b>${esc(t('coffee.title'))}</b>${time ? ' · ' + esc(time) : ''}</p>` : '';
+  return `${title}<p class="pvtext">${esc(c.text)}</p>`;
+}
+
 /** One band you play in: may your other bands see its name when a date is taken there? (store.BusyName) */
 interface BusyName { member: number; band: string; on: boolean }
 interface Data { privacy: Privacy; blocks: Block[]; incoming: Contact[]; outgoing: Contact[]; busy_names?: BusyName[] }
@@ -42,11 +51,12 @@ export async function showPrivacy(el: HTMLElement) {
       editor: `<p class="small">Staat er iets bij de ene band, dan zien je andere bands op die dag alleen <i>bezet</i>, niet waar. Per band kun je ze ook de bandnaam laten zien, met een link naar de bandpagina. Nooit wat, waar of hoe laat.</p>
       <div id="pvBusy">${busy.map(b => `<label class="check"><input type="checkbox" data-busy-member="${b.member}"${b.on ? ' checked' : ''}> Laat zien dat het bij <b>${esc(b.band)}</b> is</label>`).join('')}</div>` }) : ''}
     ${row({ id: 'pvIn', label: 'Verzoeken voor jou', labelId: 'pvRequests', value: count(incoming.length), more: 'Bekijken', open: incoming.length > 0, words: 'contactverzoeken accepteren negeren',
-      editor: `${incoming.length ? `<p class="small">Bij Accepteren kies je: een gesprek met alleen jullie twee, of een gedeelde ruimte tussen jullie bands. Dit bericht staat er als eerste in. Negeren en blokkeren merkt de ander niet.</p>` : ''}
-    <ul class="tkcards" id="pvIn">${incoming.map(c => `<li data-contact="${c.id}" data-from="${esc(c.from ?? '')}" data-to="${esc(c.to)}"><div class="grow"><b>${esc(c.from ?? '')}</b> <span class="small">aan ${esc(c.to)} · ${day(c.at)}</span><p class="pvtext">${esc(c.text)}</p></div>
-      <span class="acts"><button class="sm pri" data-pv="accept" data-id="${c.id}">Accepteren</button><button class="sm" data-pv="ignore" data-id="${c.id}">Negeren</button><button class="sm danger" data-pv="block" data-id="${c.id}">Blokkeren</button></span></li>`).join('') || '<li class="small">Geen open verzoeken.</li>'}</ul>` })}
+      editor: `${incoming.some(c => c.kind !== 'coffee') ? `<p class="small">Bij een gewoon contactverzoek kies je: een gesprek met alleen jullie twee, of een gedeelde ruimte tussen jullie bands. Dit bericht staat er als eerste in. Negeren en blokkeren merkt de ander niet.</p>` : ''}
+    ${incoming.some(c => c.kind === 'coffee') ? `<p class="small">${esc(t('coffee.inbox'))}</p>` : ''}
+    <ul class="tkcards" id="pvIn">${incoming.map(c => `<li data-contact="${c.id}" data-kind="${c.kind ?? 'contact'}" data-from="${esc(c.from ?? '')}" data-to="${esc(c.to)}"><div class="grow"><b>${c.card ? `<a href="/scene/muzikanten/${c.card}">${esc(c.from)}</a>` : esc(c.from)}</b> <span class="small">aan ${esc(c.to)} · ${day(c.at)}</span>${contactBody(c)}</div>
+      <span class="acts"><button class="sm pri" data-pv="accept" data-id="${c.id}">Accepteren</button><button class="sm" data-pv="ignore" data-id="${c.id}">Negeren</button><button class="sm danger" data-pv="block" data-id="${c.id}">Blokkeren</button>${c.kind === 'coffee' ? reportButton('coffee', c.id).replace('class="ctxi"', 'class="sm"') : ''}</span></li>`).join('') || '<li class="small">Geen open verzoeken.</li>'}</ul>` })}
     ${row({ id: 'pvOut', label: 'Door jou verstuurd', value: count(outgoing.length), more: 'Bekijken', words: 'contactverzoeken verstuurd intrekken',
-      editor: `<ul class="tkcards" id="pvOut">${outgoing.map(c => `<li data-contact="${c.id}" data-state="${c.state}"><div class="grow"><b>${esc(c.to)}</b> <span class="small">${day(c.at)} · ${c.state === 'accepted' ? 'geaccepteerd' : 'verstuurd'}</span><p class="pvtext">${esc(c.text)}</p></div>
+      editor: `<ul class="tkcards" id="pvOut">${outgoing.map(c => `<li data-contact="${c.id}" data-state="${c.state}"><div class="grow"><b>${esc(c.to)}</b> <span class="small">${day(c.at)} · ${c.state === 'accepted' ? 'geaccepteerd' : 'verstuurd'}</span>${contactBody(c)}</div>
       <span class="acts">${c.state === 'accepted' && c.conv ? `<a class="btn sm" href="/overleg/${c.conv}">${icon('chat')} Naar het gesprek</a>` : c.state === 'accepted' && c.space ? `<a class="btn sm" href="/overleg/ruimte/${c.space}">${icon('space')} Naar de ruimte</a>` : c.state === 'accepted' ? '' : `<button class="sm" data-pv="withdraw" data-id="${c.id}">Intrekken</button>`}</span></li>`).join('') || '<li class="small">Nog niets verstuurd.</li>'}</ul>` })}
     ${row({ id: 'pvBlocks', label: 'Geblokkeerd', value: count(blocks.length), more: 'Bekijken', words: 'blokkeren deblokkeren geblokkeerd',
       editor: `<ul class="tkcards" id="pvBlocks">${blocks.map(b => `<li data-member="${b.member}"><span class="grow">${esc(b.name)} <span class="small">sinds ${day(b.at)}</span></span><span class="acts"><button class="sm" data-pv="unblock" data-id="${b.member}" data-blok="${b.id}">Deblokkeren</button></span></li>`).join('') || '<li class="small">Niemand.</li>'}</ul>` })}`;
@@ -61,6 +71,7 @@ async function put(body: Partial<Privacy> & { busy_name?: { member: number; on: 
 }
 
 export function initPrivacy(visible: () => boolean) {
+  initCoffee();
   const el = document.getElementById('ikSettings'); // the Privacy group is drawn inside it later
   if (!el) return;
   const s = document.createElement('style');
@@ -84,7 +95,7 @@ export function initPrivacy(visible: () => boolean) {
       case 'accept': {
         const li = b.closest<HTMLElement>('li'), from = li?.dataset.from ?? '', band = (s: string) => s.split(' · ').slice(1).join(' · ');
         const mine = band(li?.dataset.to ?? '') || 'jouw band', theirs = band(from);
-        const mode = await choosePair({ title: `Verzoek van ${from} accepteren`, other: from, mine, theirs, ok: 'Accepteren' });
+        const mode = li?.dataset.kind === 'coffee' ? 'pair' : await choosePair({ title: `Verzoek van ${from} accepteren`, other: from, mine, theirs, ok: 'Accepteren' });
         if (!mode) return;
         b.disabled = true;
         const r = await api<PairRes>('POST', `/api/contact/${id}`, { action: 'accept', mode });

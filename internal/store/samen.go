@@ -298,6 +298,16 @@ func (s *Store) SamenPeople(ctx context.Context, e SceneEvent, acct int64) ([]Sa
 	return out, nil
 }
 
+// CoffeeFromRound resolves the same named co-player the viewer can see
+// in Nog eens samen spelen. After the round, only mutual matches remain.
+func (s *Store) CoffeeFromRound(ctx context.Context, e SceneEvent, viewer, member int64, open bool) (int64, string, error) {
+	p, err := s.samenPerson(ctx, e, viewer, member)
+	if err != nil || !open && !p.Mutual {
+		return 0, "", ErrNotFound
+	}
+	return p.account, p.Name, nil
+}
+
 func order(x, y int64) (int64, int64) {
 	if x < y {
 		return x, y

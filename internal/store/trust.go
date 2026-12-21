@@ -355,16 +355,19 @@ func (s *Store) ContactPeople(ctx context.Context, viewer Member, band int64) ([
 // Contact is a contact request as one side sees it. The sender only ever
 // sees pending or accepted: ignored, blocked and dropped look like pending.
 type Contact struct {
-	ID       int64  `json:"id"`
-	From     string `json:"from,omitempty"` // "Naam · Band" (incoming)
-	FromBand int64  `json:"from_band,omitempty"`
-	To       string `json:"to"` // "Naam · Band": the member it went to
-	Text     string `json:"text"`
-	State    string `json:"state"`
-	Space    int64  `json:"space,omitempty"`
-	Conv     int64  `json:"conv,omitempty"` // accepted as a 1-on-1 ("Alleen wij tweeën", gesprekken.go)
-	At       int64  `json:"at"`
-	Incoming bool   `json:"incoming"`
+	Kind       string `json:"kind,omitempty"`
+	Preference string `json:"preference,omitempty"`
+	Card       int64  `json:"card,omitempty"`
+	ID         int64  `json:"id"`
+	From       string `json:"from,omitempty"` // "Naam · Band" (incoming)
+	FromBand   int64  `json:"from_band,omitempty"`
+	To         string `json:"to"` // "Naam · Band": the member it went to
+	Text       string `json:"text"`
+	State      string `json:"state"`
+	Space      int64  `json:"space,omitempty"`
+	Conv       int64  `json:"conv,omitempty"` // accepted as a 1-on-1 ("Alleen wij tweeën", gesprekken.go)
+	At         int64  `json:"at"`
+	Incoming   bool   `json:"incoming"`
 }
 
 // CreateContact stores a request from member from to member to. deliver
@@ -428,20 +431,25 @@ func (s *Store) createContact(ctx context.Context, from Member, to, person int64
 // (last 30 days, or accepted).
 func (s *Store) Contacts(ctx context.Context, acct int64) (in, out []Contact, err error) {
 	in, out = []Contact{}, []Contact{}
-	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, coalesce(fm.display_name || ' · ' || fw.name, ''), coalesce(fm.workspace_id, 0), CASE WHEN c.to_label != '' THEN c.to_label ELSE coalesce(tm.display_name || ' · ' || tw.name, '') END,
-			c.body, c.state, coalesce(c.space_id, 0), coalesce(c.conv_id, 0), c.created_at, c.to_account = ?1
+	rows, err := s.DB.QueryContext(ctx, `SELECT c.id, coalesce(nullif(c.from_label,''),fm.display_name || ' · ' || fw.name, ''), coalesce(fm.workspace_id, 0), CASE WHEN c.to_label != '' THEN c.to_label ELSE coalesce(tm.display_name || ' · ' || tw.name, '') END,
+			c.body, c.state, coalesce(c.space_id, 0), coalesce(c.conv_id, 0), c.created_at, c.to_account = ?1, c.kind, c.preference,
+  CASE WHEN c.kind='coffee' AND c.to_account=?1 THEN coalesce((SELECT id FROM musician_cards mc WHERE mc.account_id=c.from_account AND mc.shown=1),0) ELSE 0 END
 		FROM contact_requests c LEFT JOIN members fm ON fm.id = c.from_member LEFT JOIN workspaces fw ON fw.id = fm.workspace_id
 		LEFT JOIN members tm ON tm.id = c.to_member LEFT JOIN workspaces tw ON tw.id = tm.workspace_id
-		WHERE (c.to_account = ?1 AND c.state = 'pending') OR (c.from_account = ?1 AND c.state != 'withdrawn' AND (c.state = 'accepted' OR c.created_at > ?2))
-		ORDER BY c.id DESC LIMIT 100`, acct, s.clock()-contactQuiet)
+		WHERE (c.kind!='coffee' OR c.state='accepted' OR c.created_at>?3)
+  AND ((c.to_account = ?1 AND c.state = 'pending') OR (c.from_account = ?1 AND c.state != 'withdrawn' AND (c.state = 'accepted' OR c.created_at > ?2)))
+		ORDER BY c.id DESC LIMIT 100`, acct, s.clock()-contactQuiet, s.clock()-coffeeLife)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var c Contact
-		if err := rows.Scan(&c.ID, &c.From, &c.FromBand, &c.To, &c.Text, &c.State, &c.Space, &c.Conv, &c.At, &c.Incoming); err != nil {
+		if err := rows.Scan(&c.ID, &c.From, &c.FromBand, &c.To, &c.Text, &c.State, &c.Space, &c.Conv, &c.At, &c.Incoming, &c.Kind, &c.Preference, &c.Card); err != nil {
 			return nil, nil, err
+		}
+		if c.Kind == "contact" {
+			c.Kind = ""
 		}
 		if c.Incoming {
 			in = append(in, c)
@@ -458,13 +466,13 @@ func (s *Store) Contacts(ctx context.Context, acct int64) (in, out []Contact, er
 }
 
 // contactRow loads a request addressed to acct.
-func (s *Store) contactFor(ctx context.Context, acct, id int64) (fromMember, fromAcct, toMember int64, state, body string, err error) {
+func (s *Store) contactFor(ctx context.Context, acct, id int64) (fromMember, fromAcct, toMember int64, state, body, kind string, err error) {
 	var fm, tm sql.NullInt64
-	err = s.DB.QueryRowContext(ctx, `SELECT from_member, from_account, to_member, state, body FROM contact_requests WHERE id = ? AND to_account = ?`, id, acct).Scan(&fm, &fromAcct, &tm, &state, &body)
+	err = s.DB.QueryRowContext(ctx, `SELECT from_member, from_account, to_member, state, body,kind FROM contact_requests WHERE id = ? AND to_account = ? AND (kind!='coffee' OR created_at>?)`, id, acct, s.clock()-coffeeLife).Scan(&fm, &fromAcct, &tm, &state, &body, &kind)
 	if err != nil {
-		return 0, 0, 0, "", "", ErrNotFound
+		return 0, 0, 0, "", "", "", ErrNotFound
 	}
-	return fm.Int64, fromAcct, tm.Int64, state, body, nil
+	return fm.Int64, fromAcct, tm.Int64, state, body, kind, nil
 }
 
 // DecideContact: the recipient (acct) accepts, ignores or blocks. Accept
@@ -473,7 +481,7 @@ func (s *Store) contactFor(ctx context.Context, acct, id int64) (fromMember, fro
 // two bands; either way the request is the first message. The requester
 // sees which (Contacts: Conv or Space).
 func (s *Store) DecideContact(ctx context.Context, acct, id int64, action, mode string) (Pair, error) {
-	fromMember, fromAcct, toMember, state, body, err := s.contactFor(ctx, acct, id)
+	fromMember, fromAcct, toMember, state, body, kind, err := s.contactFor(ctx, acct, id)
 	if err != nil {
 		return Pair{}, err
 	}
@@ -486,6 +494,9 @@ func (s *Store) DecideContact(ctx context.Context, acct, id int64, action, mode 
 		_, err := s.DB.ExecContext(ctx, `UPDATE contact_requests SET state = 'ignored', decided_at = ? WHERE id = ? AND state = 'pending'`, now, id)
 		return Pair{}, err
 	case "block":
+		if kind == "coffee" {
+			return Pair{}, s.blockContact(ctx, acct, fromAcct, id)
+		}
 		if fromMember == 0 {
 			_, err := s.DB.ExecContext(ctx, `UPDATE contact_requests SET state = 'blocked', decided_at = ? WHERE id = ?`, now, id)
 			return Pair{}, err
@@ -498,6 +509,16 @@ func (s *Store) DecideContact(ctx context.Context, acct, id int64, action, mode 
 	}
 	// A side whose member went (left that band) still counts while that
 	// person has a home without a band (ownership step 4).
+	if kind == "coffee" {
+		if mode != "" && mode != PairOnly {
+			return Pair{}, ErrBadChoice
+		}
+		if s.BlockedBy(ctx, acct, fromAcct) || s.BlockedBy(ctx, fromAcct, acct) {
+			return Pair{}, ErrBlocked
+		}
+		mode = PairOnly
+		body = "Jullie wilden koffie drinken.\n\n" + body
+	}
 	p, err := s.openPairPeople(ctx, fromMember, fromAcct, toMember, acct, body, mode)
 	if err != nil {
 		return Pair{}, err
@@ -613,7 +634,7 @@ func (s *Store) openPairWith(ctx context.Context, from, to Member, body, mode st
 
 // WithdrawContact: the sender takes a request back.
 func (s *Store) WithdrawContact(ctx context.Context, acct, id int64) error {
-	res, err := s.DB.ExecContext(ctx, `UPDATE contact_requests SET state = 'withdrawn', decided_at = ? WHERE id = ? AND from_account = ? AND state IN ('pending', 'ignored', 'dropped', 'blocked')`, s.clock(), id, acct)
+	res, err := s.DB.ExecContext(ctx, `UPDATE contact_requests SET state = 'withdrawn', decided_at = ? WHERE id = ? AND from_account = ? AND state IN ('pending', 'ignored', 'dropped', 'blocked') AND (kind!='coffee' OR created_at>?)`, s.clock(), id, acct, s.clock()-coffeeLife)
 	if err != nil {
 		return err
 	}

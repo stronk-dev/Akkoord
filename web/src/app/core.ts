@@ -21,6 +21,7 @@ export interface Me { id: number; name: string; workspace: { id: number; name: s
   home?: boolean;
   /** Not lid or invaller in this band, but a musician account-wide (lid or invaller in another band, or the Muzikantkaart on): the Scene's Pleinen, Prikbord and Muzikanten are theirs (server: store.Musician). */
   musician?: boolean;
+  can_coffee?: boolean;
   /** Server admin (only ever sent to the admin), the one-time offer, a band paused by the admin (DESIGN §6.4). */
   admin?: boolean; admin_offer?: boolean; /** The Bemiddelaar role (the mediated evening). */ mediator?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; /** A member's own Spotify link (spotify.ts), only while the admin offers it. */ spotify?: 'none' | 'linked' | 'expired'; band_status?: { state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown'; note?: string; /** unix ms: the band is being closed and is deleted then (bandclose.ts) */ closes?: number } }
 

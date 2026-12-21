@@ -376,6 +376,7 @@ try {
   check(await X.ev(`return !!document.getElementById('mpContact')&&!!document.querySelector('#mpPage [data-volg=card]')&&!document.getElementById('mpBands')&&!document.getElementById('mpSample')`), 'her page: Contact and Volgen; no band and no sample unless she chose them');
   if (SHOTS) for (const w of [390, 1440]) { await X.size(w, w === 390 ? 844 : 1000); await sleep(150); await X.shot(`${SHOTS}/muzikant-page-${w}.png`) }
   await X.size(1280, 900);
+  check(await X.ev(`return !document.querySelector('#mpPage [data-coffee]')`), 'new musician: coffee is unavailable on probation');
   await X.click('#mpContact');
   check(await X.until(`return document.getElementById('mpContactForm')?.closest('dialog')?.open`), 'Contact: one message in a dialog');
   if (SHOTS) for (const w of [390, 1440]) { await X.size(w, w === 390 ? 844 : 1000); await sleep(150); await X.shot(`${SHOTS}/muzikant-contact-${w}.png`) }

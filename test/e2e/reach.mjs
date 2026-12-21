@@ -385,6 +385,7 @@ async function fixture() {
   const M = await person('Marit', NEW_MED);   // Bemiddelband (3)
   sql(`UPDATE accounts SET probation_off=unixepoch()`); // every account created so far is an established fixture member
   sql(`UPDATE workspaces SET created_at=created_at-30*86400`);
+  await must(M, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Marit', instruments: ['bas'], region: 'utrecht' });
   const id = n => memberId(n, ws);
   await must(S, 'PUT', `/api/members/${id('Vera')}/tier`, { tier: 'invaller' });
   await must(S, 'PUT', `/api/members/${id('Vera')}/invaller`, { until: day(12), after: 'aanhang' });
