@@ -36,7 +36,7 @@ func (s *Store) DiscoverCandidates(ctx context.Context, kind string, before, id 
   FROM releases x
   LEFT JOIN band_pages p ON p.workspace_id=x.workspace_id
   LEFT JOIN musician_cards c ON c.account_id=x.account_id
-  WHERE x.state='live' AND x.mod_hidden=0 AND x.audience='public'
+  WHERE x.release_at IS NULL AND x.state='live' AND x.mod_hidden=0 AND x.audience='public'
   AND (p.public_on=1 OR (c.public_on=1 AND c.shown=1))
   AND (?1='' OR x.kind=?1) AND (?2=0 OR (x.created_at,x.id)<(?2,?3))
   ORDER BY x.created_at DESC,x.id DESC LIMIT ?4`, kind, before, id, FeedBatch)
