@@ -91,7 +91,7 @@ import { openKnip, KNIP_CSS } from './knip.ts';
 import { openSource } from './follow.ts';
 import { t as translate } from './i18n.ts';
 import { contextActions } from './context.ts';
-import { closeInspector, menu, modal, onCtx } from './core.ts';
+import { closeInspector, menu, modal, onCtx, keepScroll } from './core.ts';
 import type { Overview, OverviewRequest, OvTake, OvLoose, OvWhole } from './recsongs.ts';
 import { choose } from './choose.ts';
 import { openThread } from './overleg.ts';
@@ -1849,6 +1849,9 @@ async function loadCur(id: number | null, edit: boolean, t?: number, following?:
 }
 /** A recording (/opnames/{id}): on its night's page, in the recording's place (a take highlighted among the takes). */
 export async function openRec(id: number | null, push = true, t?: number, edit = false, following?:()=>boolean) {
+  // Loading a take retargets the idle player, which can reflow its current
+  // controls before the request completes and clamp the night scroll offset.
+  const keepNight = push && nightCur && nightUrl ? keepScroll('.recm') : undefined;
   albumKey = ''; songCur = 0;
   if (!await flushRecording()) return;
   const request=++nightRequest, who=owner();
@@ -1865,7 +1868,10 @@ export async function openRec(id: number | null, push = true, t?: number, edit =
     nightCur=n; nightMatch=match;
   }
   recOpen = !!cur;
-  if (push) history.pushState(null, '', pageUrl());
+  if (push) {
+    history.pushState(null, '', pageUrl());
+    keepNight?.();
+  }
   pageTitle();
   drawList(); drawMain();
   if (editing) showEditor(); else closeStudio();
