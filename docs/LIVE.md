@@ -42,6 +42,27 @@ persist or log it. Set `encoder: true` for an external encoder. A home
 encoder keeps its key between broadcasts. Later creates omit the key.
 The JWT audience changes even for a fixed encoder.
 
+### Home stream choices and notices
+
+When the musician card is on, `GET /api/live/options` also returns today's
+confirmed events that the account may host. Each option identifies its
+band and workspace slug, or the personal evening the account organises.
+Disabled events open live settings before starting. The server repeats
+the host, time window and plan checks at start. The authenticated listing
+for a home broadcast includes the visible card ID and title. Only the
+publisher sees their own controls and viewer count.
+
+The first live signal and the eligible followers' bell rows commit together.
+A preview, a trial or an event never sends this card notice. Reconnecting
+neither repeats it nor sends it to someone who followed after the start.
+The player audience, current card, follow, blocks in either direction and
+band membership still apply when reading the bell or delivering an alert.
+Unfollowing or blocking retracts the notice. It expires on stop.
+
+The optional `volgen` device and email settings govern delivery, including
+quiet hours. The alert contains only the card name, a fixed line and
+`/live/{id}`. This link opens the ordinary player, which checks access again.
+
 ## Start and watch
 
 - Set `preview: true` to prepare an encoder without recording or admitting

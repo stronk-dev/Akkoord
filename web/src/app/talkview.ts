@@ -943,9 +943,9 @@ NOTICE_TEXT['scene-samen'] = n => n.what === 'mutual'
 NOTICE_TEXT['scene-digest'] = n => `<b>Je week in Akkoord</b> · Open weekoverzicht ${[n.count ? `${n.count} ${n.count === 1 ? 'nieuw evenement' : 'nieuwe evenementen'} van bands die je volgt` : '', +(n.what || 0) ? `${n.what} ${n.what === '1' ? 'nieuw bericht' : 'nieuwe berichten'} op het prikbord bij je zoekopdrachten` : ''].filter(Boolean).join(' · ')}`
   // Nieuw van wie je volgt (store/following.go): up to five lines, owner and title, no numbers.
   + (n.lines?.length ? `<span class="ntlines" data-digest-follow><span class="small">Nieuw van wie je volgt</span>${n.lines.map(l => `<span>${esc(l.owner)}: ${esc(l.title)}</span>`).join('')}</span>` : '');
-// A band or musician you follow (store/following.go): one notice per owner per day.
+// A band or musician you follow. Each broadcast or première has its own notice.
 NOTICE_TEXT['scene-credit'] = n => `<b>${esc(n.band)}</b> wil je bij ‘${esc(n.subject)}’ vermelden${n.what ? ' · ' + esc(n.what) : ''}. Laat je naam zien aan ingelogde luisteraars?`;
-NOTICE_TEXT['scene-live'] = n => `Première bij <b>${esc(n.band)}</b> · Meeluisteren`;
+NOTICE_TEXT['scene-live'] = n => n.what === 'broadcast' ? `<b>${esc(n.band)}</b> is nu live · Kijken` : `Première bij <b>${esc(n.band)}</b> · Meeluisteren`;
 NOTICE_TEXT['scene-release'] = n => (n.count ?? 1) > 1
   ? `<b>${esc(n.band)}</b> bracht ${n.count} nieuwe opnames uit, als laatste <b>${esc(n.what)}</b>`
   : `<b>${esc(n.band)}</b> bracht <b>${esc(n.what)}</b> uit`;
