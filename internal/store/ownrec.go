@@ -100,7 +100,7 @@ func (s *Store) DeleteOwnRecording(ctx context.Context, acct, id int64) error {
 
 // OwnMedia lists acct's photos and videos without a band, newest first.
 func (s *Store) OwnMedia(ctx context.Context, acct int64) ([]Media, error) {
-	return s.mediaWhere(ctx, `m.workspace_id IS NULL AND m.owner_account = ? ORDER BY m.taken_at DESC, m.id DESC`, acct)
+	return s.mediaWhere(ctx, `m.workspace_id IS NULL AND NOT m.card_video AND m.owner_account = ? ORDER BY m.taken_at DESC, m.id DESC`, acct)
 }
 
 // OwnMediaOf is one of acct's items without a band (ErrNotFound otherwise).
@@ -137,7 +137,7 @@ func (s *Store) OwnTotals(ctx context.Context, acct int64) (o OwnSummary, err er
 	var rb, mb int64
 	if err = s.DB.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(size), 0) FROM (
 		SELECT size FROM recordings WHERE workspace_id IS NULL AND owner_account = ?1
-		UNION ALL SELECT size FROM card_recordings WHERE account_id = ?1
+		UNION ALL SELECT size FROM card_recordings WHERE kind='audio' AND account_id = ?1
 	)`, acct).Scan(&o.Recordings, &rb); err != nil {
 		return
 	}
@@ -208,7 +208,7 @@ func detachOwnTx(ctx context.Context, tx *sql.Tx, ws, member int64) error {
 		for _, q := range []string{
 			`DELETE FROM jobs WHERE media_id` + ids,
 			`UPDATE media_copies SET workspace_id=0 WHERE media_id` + ids + ` OR retired_id` + ids,
-			`UPDATE media SET workspace_id=NULL, uploader_id=NULL, event_id=0 WHERE id` + ids,
+			`UPDATE media SET workspace_id=NULL, uploader_id=NULL, event_id=0, song_id=NULL WHERE id` + ids,
 		} {
 			if _, err := tx.ExecContext(ctx, q, media); err != nil {
 				return err

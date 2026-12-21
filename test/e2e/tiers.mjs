@@ -213,7 +213,7 @@ try {
   await V.go('/band');
   const vs = await V.until(`const n=document.getElementById('bSecs');const pot=n?.querySelector('[data-sum=pot]')?.textContent||'';
     return n?.offsetWidth&&/^Jij /.test(pot)?{rows:[...n.querySelectorAll('a.secrow')].map(r=>r.dataset.tab).join(),pot}:null`, 10000);
-  check(vs && vs.rows === 'leden,bandpagina,pot,podium,instellingen' && !/kas/i.test(vs.pot), 'phone: an invaller\'s Band list has her tabs, the Pot line is her own balance', vs);
+  check(vs && vs.rows === 'leden,bandpagina,videos,pot,podium,instellingen' && !/kas/i.test(vs.pot), 'phone: an invaller\'s Band list has her tabs, the Pot line is her own balance', vs);
   await V.size(1440, 900);
   // A rehearsal Vera proposes herself is hers to edit, move (the decision on top of the sheet, U51) and delete (not to share).
   const own = (await call(V, 'POST', '/api/planner/events', { day: day(12), part: 'avond', kind: 'repetitie', state: 'voorstel', place: 'Oefenhok' })).j;

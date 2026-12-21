@@ -82,6 +82,7 @@ import { talkSong, talkDots, syncStatusLine } from './overleg.ts';
 import { drawKiezen, proposeSong, fromShare, initKiezen } from './kiezen.ts';
 import { diffSong, diffGrips } from '../song/diff.ts';
 import { diffHtml, gripsHtml } from './histdiff.ts';
+import { mountVideos } from './videos.ts';
 import { initVersions, loadVersions, clearVersions, drawVersions, shownVersion, versionList, versionTabs, versionsPanel, pickMerge, undoMerge, dupeHint, dupeClick } from './versions.ts';
 
 interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null; origin?: string; origin_at?: number; sample?: boolean;
@@ -2116,7 +2117,7 @@ export function bronnenPanel(part: BronPart = 'luisteren', back?: () => void) {
   }
   const b = inspector(`Bronnen van ${song.title || 'dit liedje'}`, () => $('sPrepare').append(chips));
   b.innerHTML = `<nav class="bron-parts row" aria-label="Delen van Bronnen">${back ? `<button class="sm" data-back-fill data-tip="Terug naar het voorstel in de editor">‹ Aanvullen</button>` : ''}<button class="sm" data-part="luisteren">${icon('wave')} Luisteren</button><button class="sm" data-part="koppelen">${icon('link')} Koppelen</button></nav>
-    <section class="bron-part" data-part="luisteren" aria-labelledby="bronPL"><h3 id="bronPL">Luisteren</h3><div id="sRecs" class="sRecs"></div></section>
+    <section class="bron-part" data-part="luisteren" aria-labelledby="bronPL"><h3 id="bronPL">Luisteren</h3><div id="sRecs" class="sRecs"></div><div id="songVideos"></div></section>
     <section class="bron-part" data-part="koppelen" aria-labelledby="bronPK"><h3 id="bronPK">Koppelen</h3><div class="bron-card"></div></section>`;
   let destination: BronPart | undefined;
   const go = (p: BronPart) => {
@@ -2136,6 +2137,7 @@ export function bronnenPanel(part: BronPart = 'luisteren', back?: () => void) {
   const info = band.find(x => x.id === c.id);
   card.insertAdjacentHTML('beforebegin', originLine(info?.origin, info?.origin_at));
   b.querySelector('#bronPL')!.after(chips);
+  mountVideos(b.querySelector<HTMLElement>('#songVideos')!, c.id);
   const listening = listenInto(b.querySelector<HTMLElement>('#sRecs')!);
   sourcesCard(card);
   if (part === 'koppelen') go(part);

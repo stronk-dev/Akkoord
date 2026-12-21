@@ -37,7 +37,7 @@ webauthn_challenges
 const bandTables = `
 agendas archived_nights availability weekly_answers band_lineup chart_rejections band_closure_votes band_closures band_exports band_needs band_agreements boekbaar band_page_gigs band_page_names
 band_page_takes band_pages band_parts band_rest calendar_feeds channel_log crew_jobs departures event_needs event_series
-event_lineup gear_items hub_takes invites jobs learn_lists media_nights members memoriam night_links part_policies planner_changes played
+event_lineup gear_items hub_takes invites learn_lists media_nights members memoriam night_links part_policies planner_changes played
 pot_entries practice_log publish_batches recording_parts recording_policies recording_takes
 reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members
 rest_votes setlists share_links song_alignment_proposals song_alignment_revisions song_files song_merges song_refs song_role_revisions songs
@@ -134,6 +134,22 @@ func TestTableScopes(t *testing.T) {
 			// Pending storage cleanup must retain its band id after
 			// deleting that band. This tombstone cannot use a cascading FK.
 			checkBandKey(t, conn, table, bandKey{column: "workspace_id"})
+		case table == "jobs":
+			// A band's jobs follow workspace_id. A personal video's jobs
+			// instead follow its required media_id and that media's owner.
+			for _, k := range []bandKey{{"workspace_id", "workspaces", "id"}, {"media_id", "media", "id"}} {
+				var ok bool
+				err := conn.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_list('jobs')
+					WHERE "from"=? AND "table"=? AND "to"=? AND on_delete='CASCADE')`, k.column, k.parent, k.target).Scan(&ok)
+				if err != nil || !ok {
+					t.Errorf("missing job scope via %s: %v", k.column, err)
+				}
+			}
+			var guards int
+			if err := conn.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE tbl_name='jobs' AND type='trigger'
+				AND name IN ('personal_video_job_new','personal_video_job_upd')`).Scan(&guards); err != nil || guards != 2 {
+				t.Fatalf("job scope constraints: %d %v", guards, err)
+			}
 		case owned[table]:
 			checkOwnedKey(t, conn, table)
 		case direct[table]:
