@@ -196,30 +196,44 @@ func (s *Store) readySongs(ctx context.Context, ws, setlist int64) (*ReadySongs,
 		return nil, err
 	}
 	ids := setlistSongs(body)
-	out := &ReadySongs{Open: []ReadySong{}}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	args := []any{ws}
-	for _, id := range ids {
-		args = append(args, id)
-	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, title, status FROM songs WHERE workspace_id = ? AND deleted_at IS NULL AND id IN (?`+strings.Repeat(",?", len(ids)-1)+`)`, args...)
+	songs, err := s.readySongStates(ctx, ws, ids)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	return countReadySongs(ids, songs), nil
+}
+
+func (s *Store) readySongStates(ctx context.Context, ws int64, ids []int64) (map[int64]ReadySong, error) {
 	songs := map[int64]ReadySong{}
-	for rows.Next() {
-		var x ReadySong
-		if err := rows.Scan(&x.ID, &x.Title, &x.Status); err != nil {
+	// A full season of setlists can exceed SQLite's parameter limit.
+	for len(ids) > 0 {
+		group := ids[:min(900, len(ids))]
+		ids = ids[len(group):]
+		args := []any{ws}
+		for _, id := range group {
+			args = append(args, id)
+		}
+		rows, err := s.DB.QueryContext(ctx, `SELECT id, title, status FROM songs WHERE workspace_id = ? AND deleted_at IS NULL AND id IN (?`+strings.Repeat(",?", len(group)-1)+`)`, args...)
+		if err != nil {
 			return nil, err
 		}
-		songs[x.ID] = x
+		for rows.Next() {
+			var x ReadySong
+			if err := rows.Scan(&x.ID, &x.Title, &x.Status); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			songs[x.ID] = x
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
+	return songs, nil
+}
+
+func countReadySongs(ids []int64, songs map[int64]ReadySong) *ReadySongs {
+	out := &ReadySongs{Open: []ReadySong{}}
 	seen := map[int64]bool{}
 	for _, id := range ids {
 		x, ok := songs[id]
@@ -240,6 +254,115 @@ func (s *Store) readySongs(ctx context.Context, ws, setlist int64) (*ReadySongs,
 		if len(out.Open) < readyOpenMax {
 			out.Open = append(out.Open, x)
 		}
+	}
+	return out
+}
+
+// GigProgress is the band status of a set plus the viewer's own learning
+// progress, never another person's ticks or any song titles.
+type GigProgress struct {
+	Total   int  `json:"total"`
+	Klaar   int  `json:"klaar"`
+	ToLearn *int `json:"to_learn,omitempty"`
+}
+
+// UpcomingProgress batches setlists and song states across all visible dates.
+func (s *Store) UpcomingProgress(ctx context.Context, m Member, events []Event) (map[int64]GigProgress, error) {
+	ws := m.Workspace.ID
+	out := map[int64]GigProgress{}
+	var keys []any
+	sets := map[int64][]int64{}
+	gigs := map[int64]int64{}
+	for _, e := range events {
+		if e.Kind != "optreden" || e.State == "geschrapt" {
+			continue
+		}
+		gigs[e.ID] = e.Setlist
+		if _, ok := sets[e.Setlist]; !ok && e.Setlist != 0 {
+			sets[e.Setlist] = nil
+			keys = append(keys, e.Setlist)
+		}
+	}
+	if len(gigs) == 0 {
+		return out, nil
+	}
+	var ids []int64
+	if len(keys) > 0 {
+		rows, err := s.DB.QueryContext(ctx, `SELECT id,body_json FROM setlists WHERE workspace_id=? AND id IN (?`+strings.Repeat(",?", len(keys)-1)+`)`, append([]any{ws}, keys...)...)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var key int64
+			var body string
+			if err := rows.Scan(&key, &body); err != nil {
+				return nil, err
+			}
+			sets[key] = setlistSongs(body)
+			ids = append(ids, sets[key]...)
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	slices.Sort(ids)
+	songs, err := s.readySongStates(ctx, ws, slices.Compact(ids))
+	if err != nil {
+		return nil, err
+	}
+	// Only read the viewer's ticks. Loading the practice list here would
+	// also look up references and kept parts individually for every song.
+	rows, err := s.DB.QueryContext(ctx, `SELECT coalesce(l.event_id,0), i.song_id, i.done_at IS NOT NULL
+	 FROM learn_lists l JOIN work_items i ON i.learn_list=l.id JOIN songs s ON s.id=i.song_id AND s.deleted_at IS NULL
+	 WHERE l.workspace_id=? AND l.member_id=?`, ws, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var target int64
+	mine := map[int64]bool{}
+	todo := 0
+	for rows.Next() {
+		var song int64
+		var done bool
+		if err := rows.Scan(&target, &song, &done); err != nil {
+			return nil, err
+		}
+		mine[song] = done
+		if !done {
+			todo++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	progress := map[int64]GigProgress{}
+	for key, set := range sets {
+		ready := countReadySongs(set, songs)
+		result := GigProgress{Total: ready.Total, Klaar: ready.Klaar}
+		seen := map[int64]bool{}
+		for _, id := range set {
+			done, ok := mine[id]
+			if !ok || seen[id] {
+				continue
+			}
+			seen[id] = true
+			if result.ToLearn == nil {
+				result.ToLearn = new(int)
+			}
+			if !done {
+				(*result.ToLearn)++
+			}
+		}
+		progress[key] = result
+	}
+	for event, key := range gigs {
+		result := progress[key]
+		if target == event {
+			result.ToLearn = &todo
+		}
+		out[event] = result
 	}
 	return out, nil
 }

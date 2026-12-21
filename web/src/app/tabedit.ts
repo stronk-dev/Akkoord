@@ -4,6 +4,8 @@
 // the canonical aligned staff (song/tabgrid.ts); nothing is written when
 // nothing was edited, so a hand-typed staff stays as it was.
 
+import { namesForPart, capital } from '../song/lanes.ts';
+import { familyOf } from '../music/instruments.ts';
 import { esc, uid } from './core.ts';
 import { icon } from './icons.ts';
 import {
@@ -22,7 +24,9 @@ export interface TabEditOpen {
   /** String names for a new staff. */
   names: string[];
   /** The new text (chord line, palm-mute lines and strings). Not called without an edit. */
-  done(lines: string[]): void;
+  parts: {mine:string[];names:string[]};
+  part?: string;
+  done(lines: string[], part:string): void;
   /** A staff the person just asked for (Tab invoegen at a spot): Klaar writes it also without an edit. */
   fresh?: boolean;
   /** Where it goes, for the title ("Intro"). */
@@ -34,6 +38,7 @@ const PAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'x', 'h', 'p', 'b
 const CSS = `
 dialog.dlg.tg{width:min(980px,calc(var(--safe-w) - 24px))}
 .tg .tgw{display:grid;gap:10px;padding:16px}
+.tg .tgtop select{max-width:100%;min-height:44px}
 .tg .tgtop{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .tg .tgms{display:flex;flex-wrap:wrap;gap:10px}
 .tg .tgm{flex:1 1 300px;min-width:0;border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--card)}
@@ -61,12 +66,21 @@ let styled = false;
 /** Open the editor over a staff (or a new one). */
 export function openTabEditor(o: TabEditOpen) {
   if (!styled) { const s = document.createElement('style'); s.textContent = CSS; document.head.append(s); styled = true }
+  const isNew = !o.lines.length || !!o.fresh;
+  let part = o.part ?? (isNew ? o.parts.mine[0] ?? '' : '');
+  const options = [...new Set([part,...o.parts.mine,...o.parts.names,'Bas','5-snarige bas','Gitaar','Drums','Blazers','Toetsen'].filter(Boolean).map(capital))];
+  part=capital(part);
   let res: Resolution = 8;
   const slots = () => slotsFor(o.time, res);
   const read = () => (o.lines.length ? readGrid(o.lines, o.chord, slots(), o.kinds) : null);
   let g: Grid = read() ?? { names: o.names, bare: false, slots: slots(), measures: [], tails: o.names.map(() => ''), open: '|', close: '|', above: [], below: [] };
   if (!g.measures.length) g = addMeasure(addMeasure(g));
-  const isNew = !o.lines.length || !!o.fresh;
+  const freshRows = () => {
+    if(!isNew || g.measures.some(m=>m.cells.some(r=>r.some(Boolean))))return;
+    const names=namesForPart(part,o.names);
+    g={...g,names,bare:false,tails:names.map(()=>''),measures:g.measures.map(m=>({...m,cells:names.map(()=>Array(g.slots).fill(''))}))};
+  };
+  freshRows();
   let dirty = isNew;
   const undo: Grid[] = [];
   let sel = { m: 0, s: 0, i: 0 }, typed = '';
@@ -81,6 +95,7 @@ export function openTabEditor(o: TabEditOpen) {
   const cellLabel = (m: number, s: number, i: number) => `${g.names[s] || 'snaar ' + (s + 1)}, maat ${m + 1}, plek ${i + 1}`;
   const perBeat = () => (res === 16 ? 4 : res === 3 ? 3 : 2);
 
+  const drums = () => familyOf(part)==='drums'||g.names.some(n=>n==='HH'||n==='SD'||n==='BD');
   function draw() {
     const meas = g.measures.map((me, m) => {
       const f = fullness(g, m), n = me.cells[0].length;
@@ -95,7 +110,9 @@ export function openTabEditor(o: TabEditOpen) {
         <div class="tgg" style="grid-template-columns:auto repeat(${n},minmax(0,1fr))">${cells}</div></section>`;
     }).join('');
     d.innerHTML = `<div class="tgw"><h2 id="${id}">${icon('hash')}<span>${isNew ? 'Tab invoegen' : 'Tab bewerken'}${o.where ? ` · ${esc(o.where)}` : ''}</span></h2>
-      <div class="tgtop"><div class="seg" role="group" aria-label="Verdeling van een maat">${RES.map(([r, l]) => `<button type="button" data-res="${r}" class="${r === res ? 'on' : ''}" aria-pressed="${r === res}">${l}</button>`).join('')}</div>
+      <div class="tgtop"><label>Voor <select id="tgPart"><option value="">Iedereen</option>${options.map(n=>`<option value="${esc(n)}"${n===part?' selected':''}>${esc(n)}${o.parts.mine.some(p=>capital(p)===n)?' (jij)':''}</option>`).join('')}</select></label>
+        ${!part && !isNew && /^GDAEB?$/.test(g.names.join(''))?'<button type="button" class="sm" data-a="bass">Koppelen aan Bas</button>':''}
+        <div class="seg" role="group" aria-label="Verdeling van een maat">${RES.map(([r, l]) => `<button type="button" data-res="${r}" class="${r === res ? 'on' : ''}" aria-pressed="${r === res}">${l}</button>`).join('')}</div>
         <span class="small">${esc(o.time || '4/4')} · ${g.slots} plekken per maat</span></div>
       <div class="tgms">${meas}</div>
       <div class="tgbar">
@@ -105,8 +122,8 @@ export function openTabEditor(o: TabEditOpen) {
         <button type="button" data-a="clear" aria-label="Plek leegmaken" data-tip="Plek leegmaken (Delete)">${icon('eraser')}<span> Leeg</span></button>
         <button type="button" data-a="undo" aria-label="Ongedaan maken" data-tip="Ongedaan maken (Ctrl+Z)"${undo.length ? '' : ' disabled'}>${icon('undo')}<span> Terug</span></button>
       </div>
-      <div class="tgpad" role="group" aria-label="Fret of teken">${PAD.map(k => `<button type="button" data-k="${k}">${k}</button>`).join('')}</div>
-      <p class="small">Tik een plek en typ een fret (0 tot 24), x voor gedempt, h p b s ~ erachter voor hammer-on, pull-off, bend, slide of vibrato. Pijltjes en Tab gaan naar de volgende plek.</p>
+      <div class="tgpad" role="group" aria-label="Fret of teken">${(drums() ? ['x','o'] : PAD).map(k => `<button type="button" data-k="${k}">${k}</button>`).join('')}</div>
+      <p class="small">${drums() ? 'Tik op een plek. Gebruik x voor de hi-hat en o voor een slag.' : 'Tik een plek en typ een fret (0 tot 24), x voor gedempt, h p b s ~ erachter voor hammer-on, pull-off, bend, slide of vibrato. Pijltjes en Tab gaan naar de volgende plek.'}</p>
       <div class="dlga"><button type="button" data-a="cancel">Annuleren</button><button type="button" class="pri" data-a="ok">Klaar</button></div></div>`;
     if (d.open) d.querySelector<HTMLElement>('.tgx.on')?.focus({ preventScroll: false });
   }
@@ -123,7 +140,7 @@ export function openTabEditor(o: TabEditOpen) {
   };
   const key = (k: string) => {
     const { m, s, i } = sel, cur = g.measures[m].cells[s][i];
-    const next = typeInto(cur, k, typed !== `${m}:${s}:${i}`);
+    const next = drums() ? (/^[xo]$/i.test(k)?k.toLowerCase():cur) : typeInto(cur, k, typed !== `${m}:${s}:${i}`);
     if (next === cur) return;
     const t = `${m}:${s}:${i}`;
     edit(setCell(g, m, s, i, next));
@@ -139,6 +156,7 @@ export function openTabEditor(o: TabEditOpen) {
     }
     else if (a === 'clear') { if (g.measures[sel.m].cells[sel.s][sel.i]) edit(clearCell(g, sel.m, sel.s, sel.i)) }
     else if (a === 'undo') { const u = undo.pop(); if (u) { g = u; typed = ''; dirty = true; sel.m = Math.min(sel.m, g.measures.length - 1); sel.i = Math.min(sel.i, g.measures[sel.m].cells[0].length - 1); draw() } }
+    else if (a === 'bass') { part = 'Bas'; dirty=true; draw() }
     else if (a === 'cancel') end(false);
     else if (a === 'ok') end(true);
   };
@@ -148,7 +166,7 @@ export function openTabEditor(o: TabEditOpen) {
     if (d.open) d.close();
     d.remove();
     back?.focus?.({ preventScroll: true });
-    if (ok && dirty) o.done(writeGrid(g));
+    if (ok && dirty) o.done(!isNew && !undo.length && res===8 ? [...(o.chord?[o.chord]:[]), ...o.lines] : writeGrid(g),part);
   }
 
   d.addEventListener('click', e => {
@@ -177,10 +195,11 @@ export function openTabEditor(o: TabEditOpen) {
   });
   d.addEventListener('change', e => {
     const inp = e.target as HTMLInputElement;
+    if (inp.id==='tgPart') {part=inp.value; dirty=true; freshRows(); sel.s=0; draw(); return}
     if (inp.dataset.chord !== undefined) edit(setChords(g, +inp.dataset.chord, inp.value));
   });
   d.addEventListener('keydown', e => {
-    if ((e.target as HTMLElement).closest('input')) return;
+    if ((e.target as HTMLElement).closest('input,select')) return;
     if (e.key === 'Escape') { e.preventDefault(); end(false); return }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); act('undo'); return }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -189,7 +208,7 @@ export function openTabEditor(o: TabEditOpen) {
     if (nav[e.key]) { e.preventDefault(); move(...nav[e.key]); return }
     if (e.key === 'Tab') { e.preventDefault(); move(0, 0, e.shiftKey ? -1 : 1); return }
     if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); act('clear'); return }
-    if (e.key.length === 1 && /[0-9xXhpbsr~\/\\]/.test(e.key)) { e.preventDefault(); key(e.key) }
+    if (e.key.length === 1 && /[0-9xXoOhpbsr~\/\\]/.test(e.key)) { e.preventDefault(); key(e.key) }
   });
   d.addEventListener('cancel', e => { e.preventDefault(); end(false) });
   draw();

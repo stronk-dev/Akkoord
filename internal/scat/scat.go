@@ -90,6 +90,15 @@ func render(src string, seed uint64, chart, meta bool) string {
 		}
 	}
 
+	if !bracketed && first > 0 && first < len(lines) && (reTab.MatchString(lines[first]) || reDrum.MatchString(lines[first]) || (strings.Contains(lines[first], "|") && isChordLine(lines[first]))) {
+		i := first - 1
+		for i >= 0 && strings.TrimSpace(lines[i]) == "" {
+			i--
+		}
+		if i >= 0 && laneName(lines[i]) != "" {
+			first = i
+		}
+	}
 	// Section names, by first appearance in the body (DESIGN §6: type plus number only).
 	names := newSectionNames()
 	for _, l := range lines[first:] {
@@ -104,6 +113,7 @@ func render(src string, seed uint64, chart, meta bool) string {
 	}
 	body := lines[first:]
 	tabs := tabRows(body)
+	cleanLanes(body, tabs, header)
 
 	// Language guess and repetition classes over the sung lines.
 	var sung []string

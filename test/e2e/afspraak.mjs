@@ -185,11 +185,16 @@ try {
   await api(B, 'PUT', '/api/planner/availability', { day: day(8), part: 'avond', answer: 'misschien' });
   for (const [w, h] of [[390, 844], [1440, 900]]) {
     await A.size(w, h); await B.size(w, h);
-    await A.go('/agenda');
+    await A.go('/vandaag');
+    await A.click(`nav.rail [data-nav=${w===390 ? 'agenda' : 'planner'}]`);
+    check(await A.until(`return location.pathname.endsWith('/agenda')&&!!document.querySelector('#vAgenda .agseg [data-agseg=komend][aria-selected=true]')`), `the rail opens Komend at ${w}`);
     const row = id => `#agList [data-gig="${id}"]`;
     check(await A.until(`return !!document.querySelector('${row(prop.id)} .agconf[data-confirm="${prop.id}"]')&&!!document.querySelector('${row(opt.id)} .agconf[data-confirm="${opt.id}"]')`), `Komend: Bevestigen on each open date, outside any menu (${w})`);
     check(await A.ev(`const b=document.querySelector('${row(prop.id)} .agconf'),r=b.getBoundingClientRect();return r.width>0&&r.height>=40&&r.right<=innerWidth+1&&!b.closest('.pop')`), `Komend: the button is a real target (${w})`);
+    check(await A.ev(`const r=document.querySelector('${row(gig.id)}');return r?.querySelector('.agload')?.textContent.includes('Laden 17:30 · Brugstraat 4') && r.querySelector('.agset')?.textContent.includes('van 1 klaar') && r.querySelector('.agline')?.textContent.includes('Mist') && !!document.querySelector('#agList .agperiod')`), `gig row: load-in, address, set progress and line-up at ${w}`);
     await shot(A, `komend-bevestigen-${w}`);
+    await A.click(`${row(gig.id)} .agwhen`);
+    check(await A.until(`return location.pathname.endsWith('/afspraak/${gig.id}')&&!!document.querySelector('#vAfspraak .plkom')`), `the date opens the appointment at ${w}`);
     await B.go('/agenda');
     check(await B.until(`return !!document.querySelector('#agStill [data-still-all]')&&!!document.querySelector('${row(reh.id)} [data-still]')`), `Komend: Alles klopt nog on top and Klopt nog on an answered row (${w})`);
     await shot(B, `komend-kloptnog-${w}`);
@@ -222,13 +227,13 @@ try {
   await B.click(`#agList [data-gig="${reh.id}"] [data-still]`);
   check(await B.until(`const a=(await (await fetch('/api/planner?from=${reh.day}&to=${reh.day}')).json()).availability.find(a=>a.member===${pim}&&a.day==='${reh.day}'&&a.answer==='kan');return a&&a.confirmed_at>${before?.confirmed_at ?? 0}`), 'Klopt nog: the same answer, confirmed again', before);
   await B.click('#agStill [data-still-all]');
-  check(await B.until(`return !!document.querySelector('#agStill')&&document.querySelector('#agStill').textContent.includes('recent bevestigd')`), 'Alles klopt nog: every answer confirmed, the line calm');
+  check(await B.until(`return !!document.querySelector('#agStill')&&document.querySelector('#agStill').textContent.includes('Laatst bevestigd') && (await (await fetch('/api/planner?from=${reh.day}&to=${reh.day}')).json()).my_confirmed>0`), 'Alles klopt nog: every answer confirmed, the line calm');
 
   // ----- J68: Komend and Maand fill the screen and scroll (band leader, 20 Dec 2026) -----
   for (let i = 10; i < 34; i++) await api(A, 'POST', '/api/planner/events', { day: day(i), part: 'middag', kind: i % 5 ? 'repetitie' : 'optreden', state: 'bevestigd', place: 'Zaal met een vrij lange naam ' + i, setlist: set });
   await B.size(390, 844);
   await B.go('/agenda');
-  await B.until(`return document.querySelectorAll('#agList > li').length>=24&&!!document.querySelector('#agStill')`);
+  await B.until(`return document.querySelectorAll('#agList > li[data-gig]').length>=24&&!!document.querySelector('#agStill')`);
   check(await B.ev(`const s=document.querySelector('#vAgenda .agseg').getBoundingClientRect(),b=document.querySelector('#agStill [data-still-all]').getBoundingClientRect(),t=document.querySelector('#agStill span').getBoundingClientRect();
     return s.left>=0&&s.right<=innerWidth&&s.height>=44&&b.height>=40&&b.right<=innerWidth&&b.bottom<innerHeight&&t.width>100`), 'Komend 390: the tabs and the Alles klopt nog line fit, the line reads beside its tick');
   await agendaFits(B, '#vAgenda', '#agList > li:last-child', 'Komend');
