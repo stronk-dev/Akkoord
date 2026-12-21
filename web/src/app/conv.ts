@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { hookKeyboard } from './keyboard.ts';
 // The conversation component: one implementation for every discussion (a band
 // channel, a subject thread, a proposal's discussion, a space channel, a
@@ -94,11 +95,11 @@ let liveHooked = false;
 const touch = () => matchMedia('(pointer:coarse)').matches && !matchMedia('(pointer:fine)').matches;
 
 const reactKey = (k: string) => LEGACY_REACTIONS[k] ?? k;
-const FMT: [key: string, label: string, html: string, keys: string][] = [
-  ['b', 'Vet', '<b>B</b>', 'Ctrl+B'], ['i', 'Cursief', '<i>I</i>', 'Ctrl+I'], ['s', 'Doorhalen', '<s>S</s>', 'Ctrl+Shift+X'],
-  ['code', 'Code', '<code>&lt;/&gt;</code>', 'Ctrl+E'], ['pre', 'Codeblok', '<code>{ }</code>', ''], ['quote', 'Citaat', '<span class="q">❝</span>', ''],
-  ['ul', 'Lijst', icon('list'), ''], ['ol', 'Genummerde lijst', '<span class="ol">1.</span>', ''], ['link', 'Link', icon('link'), 'Ctrl+K'],
-];
+const FMT: [key: string, label: string, html: string, keys: string][] = uiTable(() => ([
+  ['b', uiText('talk.fmtBold'), '<b>B</b>', 'Ctrl+B'], ['i', uiText('talk.fmtItalic'), '<i>I</i>', 'Ctrl+I'], ['s', uiText('talk.fmtStrike'), '<s>S</s>', 'Ctrl+Shift+X'],
+  ['code', uiText('talk.fmtCode'), '<code>&lt;/&gt;</code>', 'Ctrl+E'], ['pre', uiText('talk.fmtCodeBlock'), '<code>{ }</code>', ''], ['quote', uiText('talk.fmtQuote'), '<span class="q">❝</span>', ''],
+  ['ul', uiText('talk.fmtList'), icon('list'), ''], ['ol', uiText('talk.fmtNumbered'), '<span class="ol">1.</span>', ''], ['link', uiText('talk.fmtLink'), icon('link'), 'Ctrl+K'],
+]));
 /** The format buttons' names in the interface language (FMT keeps the Dutch for reference). */
 const fmtNames = (): Record<string, string> => ({ b: tr('talk.fmtBold'), i: tr('talk.fmtItalic'), s: tr('talk.fmtStrike'), code: tr('talk.fmtCode'), pre: tr('talk.fmtCodeBlock'),
   quote: tr('talk.fmtQuote'), ul: tr('talk.fmtList'), ol: tr('talk.fmtNumbered'), link: tr('talk.fmtLink') });
@@ -114,8 +115,8 @@ export function nextAnnText(ms: number): string {
 /** The composer's Mededeling button; within the brake it says when the next may go. */
 function annButton(next: number): string {
   const wait = next > Date.now();
-  const tip = wait ? `Je volgende mededeling kan ${nextAnnText(next)}` : 'Mededeling: iedereen in dit kanaal krijgt een melding, ook wie het stil heeft gezet. Eén per dag.';
-  return `<button type="button" class="cvtb cvannb${wait ? ' wait' : ''}" data-a="announce" aria-pressed="false"${wait ? ' aria-disabled="true"' : ''} aria-label="${esc(tip)}" data-tip="${esc(tip)}">${icon('megaphone')}<span>${wait ? nextAnnText(next).replace(/^vanaf /, 'Vanaf ').replace(/^morgen vanaf /, 'Morgen ') : 'Mededeling'}</span></button>`;
+  const tip = wait ? `${uiText('uiOverleg.jeVolgendeMededelingKan')} ${nextAnnText(next)}` : uiText('uiOverleg.mededelingIedereenInDitKanaal');
+  return `<button type="button" class="cvtb cvannb${wait ? ' wait' : ''}" data-a="announce" aria-pressed="false"${wait ? ' aria-disabled="true"' : ''} aria-label="${esc(tip)}" data-tip="${esc(tip)}">${icon('megaphone')}<span>${wait ? nextAnnText(next).replace(/^vanaf /, 'Vanaf ').replace(/^morgen vanaf /, `${uiText('uiOverleg.morgen')} `) : 'Mededeling'}</span></button>`;
 }
 
 class View implements ConvView {
@@ -176,7 +177,7 @@ class View implements ConvView {
   async reload() {
     const r = await api<{ conv: ConvInfo; messages: Msg[]; more: boolean; read_at?: number }>('GET', `/api/convs/${this.id}`, undefined, true);
     if (!this.el.isConnected || !views.has(this) || this.who !== owner()) return;
-    if (!r.ok) { this.el.innerHTML = `<p class="small">${r.status === 404 ? 'Dit gesprek bestaat niet (meer) of is niet voor jou.' : 'Laden lukte niet.'}</p>`; return }
+    if (!r.ok) { this.el.innerHTML = `<p class="small">${r.status === 404 ? uiText('uiOverleg.ditGesprekBestaatNietMeer') : uiText('firstday.load')}</p>`; return }
     this.info = r.j.conv; this.list = r.j.messages; this.more = r.j.more; this.readAt = r.j.read_at ?? 0;
     this.track(this.list);
     this.shell();
@@ -212,7 +213,7 @@ class View implements ConvView {
             <div class="cvtools" role="toolbar" aria-label="${tr('talk.format')}">
               <span class="cvfmt">${FMT.map(([k, , h, keys]) => `<button type="button" class="cvtb" data-fmt="${k}" aria-label="${names[k]}" data-tip="${names[k]}${keys ? ` (${keys.replace('Ctrl', navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl')})` : ''}">${h}</button>`).join('')}</span>
               <button type="button" class="cvtb cvaa" data-a="fmt" aria-label="${tr('talk.formatShow')}" aria-expanded="false" data-tip="${tr('talk.format')}">Aa</button>
-              <button type="button" class="cvtb" data-a="emoji" aria-label="Emoji" data-tip="${tr('talk.emojiTip')}">${icon('smile')}</button>
+              <button type="button" class="cvtb" data-a="emoji" aria-label="${uiAttribute('uiOverleg.emoji')}" data-tip="${tr('talk.emojiTip')}">${icon('smile')}</button>
               ${c.announce != null && !closed ? annButton(c.announce) : ''}
               ${cards ? `<button type="button" class="cvtb cvshare" data-a="share" data-tip="${tr('talk.shareTip')}">${icon('share')}<span>${tr('talk.share')}</span></button>` : ''}
             </div>
@@ -250,14 +251,14 @@ class View implements ConvView {
     if (!force && (this.editing || this.confirmDel || (f && ul.contains(f) && f.matches('textarea,select,input')))) { this.pending = true; return }
     this.pending = false;
     const top = this.el.querySelector<HTMLElement>('.cvtop')!;
-    top.innerHTML = this.more ? `<button type="button" class="sm cvmore" data-a="older">Oudere berichten</button>` : '';
+    top.innerHTML = this.more ? `<button type="button" class="sm cvmore" data-a="older">${uiText('uiOverleg.oudereBerichten')}</button>` : '';
     const nu = firstUnread(this.list.map(m => ({ ...m, mine: this.isMine(m) })), this.readAt, this.meId());
     const focused = f && ul.contains(f) ? (f.closest<HTMLElement>('li[data-c]')?.dataset.c ?? '') : '';
     let out = '', day = '';
     this.list.forEach((m, i) => {
       const k = dayKey(m.created_at);
       if (k !== day) { day = k; out += `<li class="cvday" role="separator"><span>${esc(dayLabel(m.created_at))}</span></li>` }
-      if (i === nu) out += '<li class="cvnew" role="separator" aria-label="Nieuwe berichten"><span>Nieuw</span></li>';
+      if (i === nu) out += `<li class="cvnew" role="separator" aria-label="${uiAttribute('uiOverleg.nieuweBerichten')}"><span>${uiText('uiLiedjes.nieuw2')}</span></li>`;
       const prev = this.list[i - 1];
       out += this.msgHtml(m, i !== nu && continues(prev, m));
     });
@@ -285,7 +286,7 @@ class View implements ConvView {
     const near = this.nearEnd();
     if (near) this.unseen = 0;
     b.hidden = near;
-    b.querySelector('span')!.textContent = this.unseen ? `${this.unseen} ${this.unseen === 1 ? 'nieuw bericht' : 'nieuwe berichten'}` : 'Naar nieuwste';
+    b.querySelector('span')!.textContent = this.unseen ? `${this.unseen} ${this.unseen === 1 ? uiText('uiOverleg.nieuwBericht') : uiText('uiOverleg.nieuweBerichten2')}` : uiText('talk.latest');
   }
 
   mentionsMe(m: Msg) {
@@ -299,38 +300,38 @@ class View implements ConvView {
     const react = !this.lockedTopic && (app.me?.tier !== 'geen' || !!app.me.home); // in no band: reacting as the person, for anyone ever let in (U35)
     const name = m.author_name || 'Oud lid', full = new Date(m.created_at).toLocaleString('nl-NL', { dateStyle: 'full', timeStyle: 'short' });
     const time = new Date(m.created_at).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
-    const edited = m.edited_at ? ` <span class="cvedited" data-tip="Bewerkt ${esc(new Date(m.edited_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }))}">(bewerkt)</span>` : '';
+    const edited = m.edited_at ? ` <span class="cvedited" data-tip="${uiAttribute('uiOverleg.bewerkt')} ${esc(new Date(m.edited_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }))}">(bewerkt)</span>` : '';
     const who = m.as_band ? { id: -1 - (m.band_id ?? 0), name } : { id: m.author, name };
     if (m.announce) cont = false;
     const gutter = cont ? `<time class="cvgt" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>` : this.o.scopedPics ? picAvatar(m.pic ? bp(m.pic) : '', who, 34, m.as_band ? 'band' : '') : avatar(who, 34);
-    const head = cont && !m.new_here ? '' : `<div class="cvh"><b class="cvname">${esc(name)}</b>${m.as_band ? '<span class="cvband">als band</span>' : m.band ? `<span class="cvband">${esc(m.band)}</span>` : ''}${m.new_here && !m.deleted ? '<span class="cvband">Nieuw hier</span>' : ''}${m.announce && !m.deleted ? `<span class="cvann">${icon('megaphone')} Mededeling</span>` : ''}
+    const head = cont && !m.new_here ? '' : `<div class="cvh"><b class="cvname">${esc(name)}</b>${m.as_band ? `<span class="cvband">${uiText('uiOverleg.alsBand')}</span>` : m.band ? `<span class="cvband">${esc(m.band)}</span>` : ''}${m.new_here && !m.deleted ? `<span class="cvband">${uiText('uiOverleg.nieuwHier')}</span>` : ''}${m.announce && !m.deleted ? `<span class="cvann">${icon('megaphone')} ${uiText('uiOverleg.mededeling')}</span>` : ''}
       ${m.at != null ? `<span class="rtime">${clock(m.at)}</span>` : ''}<time class="small" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>${edited}</div>`;
     const cls = `cvm${cont ? ' cont' : ''}${mine ? ' mine' : ''}${this.mentionsMe(m) ? ' at' : ''}${m.announce && !m.deleted ? ' ann' : ''}`;
     const aria = `${esc(name)}, ${esc(full)}`;
-    if (m.deleted) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} del" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}<p class="small"><i>Verwijderd bericht</i></p></div></li>`;
-    if (m.moderated || m.blocked) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} del${m.moderated ? ' modhid' : ' blk'}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}<p class="small"><i>${m.moderated ? 'Verborgen door beheer na een melding' : 'Bericht van iemand die je hebt geblokkeerd'}</i></p></div></li>`;
+    if (m.deleted) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} del" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}<p class="small"><i>${uiText('uiOverleg.verwijderdBericht')}</i></p></div></li>`;
+    if (m.moderated || m.blocked) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} del${m.moderated ? ' modhid' : ' blk'}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}<p class="small"><i>${m.moderated ? uiText('uiOverleg.verborgenDoorBeheerNaEen') : uiText('uiOverleg.berichtVanIemandDieJe')}</i></p></div></li>`;
     if (this.editing === m.id) return `<li data-c="${m.id}" id="m${m.id}" class="${cls} editing">${gutter}<div class="cvmb">${head}<form class="tkedit cvedit" data-c="${m.id}">
-      <textarea name="t" rows="2" maxlength="4000" aria-label="Bericht bewerken">${esc(m.body)}</textarea>
-      <div class="row"><button class="sm pri">Opslaan</button><button type="button" class="sm" data-a="ccancel">Annuleren</button><span class="small">${touch() ? '' : 'Enter opslaan · Esc annuleren'}</span></div></form></div></li>`;
+      <textarea name="t" rows="2" maxlength="4000" aria-label="${uiAttribute('uiOverleg.berichtBewerken')}">${esc(m.body)}</textarea>
+      <div class="row"><button class="sm pri">${uiText('firstday.save')}</button><button type="button" class="sm" data-a="ccancel">${uiText('firstsub.cancel')}</button><span class="small">${touch() ? '' : uiText('uiOverleg.enterOpslaanEscAnnuleren')}</span></div></form></div></li>`;
     const people = this.people ?? [];
-    const quote = m.quote ? `<button type="button" class="cvq" data-a="jump" data-to="${m.parent}" aria-label="Antwoord op ${esc(m.quote.author)}: naar dat bericht">${icon('reply')} <b>${esc(m.quote.author)}</b> <span>${m.quote.deleted ? '<i>verwijderd bericht</i>' : esc(plainBody(m.quote.body).slice(0, 140))}</span></button>` : '';
+    const quote = m.quote ? `<button type="button" class="cvq" data-a="jump" data-to="${m.parent}" aria-label="${uiAttribute('uiOverleg.antwoordOp')} ${esc(m.quote.author)}${uiAttribute('uiOverleg.naarDatBericht')}">${icon('reply')} <b>${esc(m.quote.author)}</b> <span>${m.quote.deleted ? '<i>verwijderd bericht</i>' : esc(plainBody(m.quote.body).slice(0, 140))}</span></button>` : '';
     const reacts = (m.reactions ?? []).map(r => {
       const k = reactKey(r.key), who = r.who.join(', ');
       return `<button type="button" class="cvr${r.mine ? ' on' : ''}" data-react="${esc(k)}" aria-pressed="${!!r.mine}" aria-label="${esc(`${k} ${r.who.length}: ${who}`)}" data-tip="${esc(`${who} (:${nameOf(k).replace(/ /g, '_')}:)`)}"><span class="e">${esc(k)}</span><span>${r.who.length}</span></button>`;
     }).join('');
-    const confirm = this.confirmDel === m.id ? `<div class="cvconfirm" role="alert">Bericht verwijderen? Dit kan niet ongedaan.<button type="button" class="sm danger" data-a="cdelyes">Verwijderen</button><button type="button" class="sm" data-a="cdelno">Annuleren</button></div>` : '';
-    const bar = `<div class="cvbar" role="toolbar" aria-label="Acties voor dit bericht">
-      ${react ? `${QUICK.slice(0, 3).map(e => `<button type="button" class="cvtb e" data-react="${e}" aria-label="Reageer met ${e}">${e}</button>`).join('')}
-      <button type="button" class="cvtb" data-a="reactpick" aria-label="Reactie toevoegen" data-tip="Reactie toevoegen">${icon('smile')}</button>` : ''}
-      ${this.lockedTopic ? '' : `<button type="button" class="cvtb" data-a="reply" aria-label="Antwoorden" data-tip="Antwoorden (met citaat)">${icon('reply')}</button>`}
-      ${mine && !this.lockedTopic ? `<button type="button" class="cvtb" data-a="cedit" aria-label="Bewerken" data-tip="Bewerken">${icon('pencil')}</button>` : ''}
-      <button type="button" class="cvtb" data-a="more" aria-label="Meer" data-tip="Meer: kopiëren, link, verwijderen">${icon('dots')}</button></div>`;
+    const confirm = this.confirmDel === m.id ? `<div class="cvconfirm" role="alert">${uiText('uiOverleg.berichtVerwijderenDitKanNiet')}<button type="button" class="sm danger" data-a="cdelyes">${uiText('firstday.delete')}</button><button type="button" class="sm" data-a="cdelno">${uiText('firstsub.cancel')}</button></div>` : '';
+    const bar = `<div class="cvbar" role="toolbar" aria-label="${uiAttribute('uiOverleg.actiesVoorDitBericht')}">
+      ${react ? `${QUICK.slice(0, 3).map(e => `<button type="button" class="cvtb e" data-react="${e}" aria-label="${uiAttribute('uiOverleg.reageerMet')} ${e}">${e}</button>`).join('')}
+      <button type="button" class="cvtb" data-a="reactpick" aria-label="${uiAttribute('uiOverleg.reactieToevoegen')}" data-tip="${uiAttribute('uiOverleg.reactieToevoegen')}">${icon('smile')}</button>` : ''}
+      ${this.lockedTopic ? '' : `<button type="button" class="cvtb" data-a="reply" aria-label="${uiAttribute('uiOverleg.antwoorden')}" data-tip="${uiAttribute('uiOverleg.antwoordenMetCitaat')}">${icon('reply')}</button>`}
+      ${mine && !this.lockedTopic ? `<button type="button" class="cvtb" data-a="cedit" aria-label="${uiAttribute('firstchannel.edit')}" data-tip="${uiAttribute('firstchannel.edit')}">${icon('pencil')}</button>` : ''}
+      <button type="button" class="cvtb" data-a="more" aria-label="${uiAttribute('firstday.more')}" data-tip="${uiAttribute('uiOverleg.meerKopierenLinkVerwijderen')}">${icon('dots')}</button></div>`;
     const extra = this.o.extra?.(m) ?? '';
-    const hid = m.hidden ? `<p class="small cvhid" role="note">${icon('eye')} <i>Verborgen door ${esc(m.hidden_by || 'een moderator')}${m.hidden_reason ? `: ${esc(m.hidden_reason)}` : ''}</i>${m.body ? ' <span>(alleen jij ziet dit nog)</span>' : ''}${m.hidden_reason && mine && !m.moderated && this.o.share === 'plein' ? ' <button class="sm" type="button" data-a="appeal">Bezwaar maken</button>' : ''}</p>` : '';
+    const hid = m.hidden ? `<p class="small cvhid" role="note">${icon('eye')} <i>${uiText('uiOverleg.verborgenDoor')} ${esc(m.hidden_by || uiText('uiOverleg.eenModerator'))}${m.hidden_reason ? `: ${esc(m.hidden_reason)}` : ''}</i>${m.body ? ` <span>${uiText('uiOverleg.alleenJijZietDitNog')}</span>` : ''}${m.hidden_reason && mine && !m.moderated && this.o.share === 'plein' ? ` <button class="sm" type="button" data-a="appeal">${uiText('uiOverleg.bezwaarMaken')}</button>` : ''}</p>` : '';
     return `<li data-c="${m.id}" id="m${m.id}" class="${cls}${m.hidden ? ' hid' : ''}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}${quote}${hid}
       ${m.body ? `<div class="tkbody cvbody">${renderBody(m.body, people, me, replaceCodes)}${cont ? edited : ''}</div>` : ''}
       ${m.card ? cardHtml(m.card, this.info!) : ''}
-      ${reacts ? `<div class="cvrs">${reacts}${react ? `<button type="button" class="cvr add" data-a="reactpick" aria-label="Reactie toevoegen" data-tip="Reactie toevoegen">${icon('smile')}<span>+</span></button>` : ''}</div>` : ''}
+      ${reacts ? `<div class="cvrs">${reacts}${react ? `<button type="button" class="cvr add" data-a="reactpick" aria-label="${uiAttribute('uiOverleg.reactieToevoegen')}" data-tip="${uiAttribute('uiOverleg.reactieToevoegen')}">${icon('smile')}<span>+</span></button>` : ''}</div>` : ''}
       ${extra ? `<div class="row cvextra">${extra}</div>` : ''}${confirm}</div>${bar}</li>`;
   }
 
@@ -338,9 +339,9 @@ class View implements ConvView {
     const box = this.el.querySelector<HTMLElement>('.cvctx');
     if (!box) return;
     const bits: string[] = [];
-    if (this.replyTo) bits.push(`<span class="cvchip">${icon('reply')} <span>Antwoord op <b>${esc(this.replyTo.author_name)}</b>: ${esc(plainBody(this.replyTo.body).slice(0, 80))}</span> <button type="button" class="lnk" data-a="noreply" aria-label="Niet meer antwoorden">${icon('x')}</button></span>`);
-    if (this.card) bits.push(`<span class="cvchip">${icon('share')} <span>${esc(KIND_LABEL[this.card.kind])}: <b>${esc(this.card.label)}</b></span> <button type="button" class="lnk" data-a="nocard" aria-label="Niet delen">${icon('x')}</button></span>`);
-    if (this.announcing) bits.push(`<span class="cvchip cvannl" role="status">${icon('megaphone')} <span><b>Mededeling</b>: iedereen in ${esc(this.info?.title || 'dit kanaal')} krijgt een melding, ook wie het stil heeft gezet. Eén per dag.</span> <button type="button" class="lnk" data-a="announce" aria-label="Toch een gewoon bericht">${icon('x')}</button></span>`);
+    if (this.replyTo) bits.push(`<span class="cvchip">${icon('reply')} <span>${uiText('uiOverleg.antwoordOp')} <b>${esc(this.replyTo.author_name)}</b>: ${esc(plainBody(this.replyTo.body).slice(0, 80))}</span> <button type="button" class="lnk" data-a="noreply" aria-label="${uiAttribute('uiOverleg.nietMeerAntwoorden')}">${icon('x')}</button></span>`);
+    if (this.card) bits.push(`<span class="cvchip">${icon('share')} <span>${esc(KIND_LABEL[this.card.kind])}: <b>${esc(this.card.label)}</b></span> <button type="button" class="lnk" data-a="nocard" aria-label="${uiAttribute('uiOverleg.nietDelen')}">${icon('x')}</button></span>`);
+    if (this.announcing) bits.push(`<span class="cvchip cvannl" role="status">${icon('megaphone')} <span><b>${uiText('uiOverleg.mededeling')}</b>${uiText('uiOverleg.iedereenIn')} ${esc(this.info?.title || uiText('context.thisChannel'))} ${uiText('uiOverleg.krijgtEenMeldingOokWie')}</span> <button type="button" class="lnk" data-a="announce" aria-label="${uiAttribute('uiOverleg.tochEenGewoonBericht')}">${icon('x')}</button></span>`);
     box.innerHTML = bits.join('');
     box.hidden = !bits.length;
     const f = this.el.querySelector<HTMLElement>('.cvf');
@@ -546,14 +547,14 @@ class View implements ConvView {
       case 'nocard': this.card = null; this.drawCtx(); return;
       case 'announce': {
         const next = this.info?.announce ?? 0;
-        if (!this.announcing && next > Date.now()) { toast(`Je stuurde vandaag al een mededeling. De volgende kan ${nextAnnText(next)}.`, 6000); return }
+        if (!this.announcing && next > Date.now()) { toast(`${uiText('uiOverleg.jeStuurdeVandaagAlEen')} ${nextAnnText(next)}.`, 6000); return }
         this.announcing = !this.announcing; this.replyTo = null; this.drawCtx(); this.ta()?.focus({ preventScroll: true });
         return;
       }
       case 'noreply': this.replyTo = null; this.drawCtx(); return;
       case 'reply': if (m) this.reply(m); return;
-      case 'reactpick': if (m) emojiPicker(b, em => this.react(m, em, true), 'Reageren met een emoji'); return;
-      case 'more': if (m) menu(b, items(this, m), 'Bericht', 'end'); return;
+      case 'reactpick': if (m) emojiPicker(b, em => this.react(m, em, true), uiText('uiOverleg.reagerenMetEenEmoji')); return;
+      case 'more': if (m) menu(b, items(this, m), uiText('firstcard.message'), 'end'); return;
       case 'jump': this.jump(+b.dataset.to!); return;
       case 'cedit': if (m) this.edit(m); return;
       case 'ccancel': this.editing = 0; this.redraw(true); this.ta()?.focus(); return;
@@ -608,7 +609,7 @@ class View implements ConvView {
 
   jump(id: number) {
     const li = this.el.querySelector<HTMLElement>(`li[data-c="${id}"]`);
-    if (!li) { toast('Dat bericht staat verder terug.'); return }
+    if (!li) { toast(uiText('uiOverleg.datBerichtStaatVerderTerug')); return }
     li.scrollIntoView({ block: 'center' });
     li.classList.add('flash'); setTimeout(() => li.classList.remove('flash'), 1600);
     li.focus({ preventScroll: true });
@@ -619,23 +620,23 @@ class View implements ConvView {
     if (recent) useEmoji(key);
     const on = !(m.reactions ?? []).some(r => reactKey(r.key) === key && r.mine);
     const r = await api<Msg>('POST', `/api/messages/${m.id}/reactions`, { key, on });
-    if (!r.ok) { toast('Reageren lukte niet.'); return }
+    if (!r.ok) { toast(uiText('uiLiedjes.reagerenLukteNiet')); return }
     this.put(r.j);
   }
 
   async rsvp(c: Card, answer: string) {
     if (!c.day || !c.part) return;
     const r = await api('PUT', '/api/planner/availability', { day: c.day, part: c.part, answer: c.answer === answer ? '' : answer });
-    if (!r.ok) { toast('Doorgeven lukte niet.'); return }
+    if (!r.ok) { toast(uiText('uiOverleg.doorgevenLukteNiet')); return }
     await this.sync();
-    toast(answer === 'kan' ? 'Je kunt: doorgegeven.' : answer === 'niet' ? 'Je kunt niet: doorgegeven.' : 'Misschien: doorgegeven.', 3000, 'nod');
+    toast(answer === 'kan' ? uiText('uiOverleg.jeKuntDoorgegeven') : answer === 'niet' ? uiText('uiOverleg.jeKuntNietDoorgegeven') : uiText('uiOverleg.misschienDoorgegeven'), 3000, 'nod');
   }
 
   askDelete(m: Msg) { if (this.lockedTopic) return; this.confirmDel = m.id; this.redraw(true); this.el.querySelector<HTMLElement>('.cvconfirm .danger')?.focus() }
 
   async del(m: Msg) {
     const r = await api('DELETE', `/api/messages/${m.id}`);
-    if (!r.ok && r.status !== 404) { toast('Verwijderen lukte niet.'); return }
+    if (!r.ok && r.status !== 404) { toast(uiText('uiBand.verwijderenLukteNiet')); return }
     await this.sync();
     if (r.status === 404) this.list = this.list.filter(x => x.id !== m.id);
     this.redraw(true);
@@ -656,7 +657,7 @@ class View implements ConvView {
     if (f.classList.contains('tkedit')) {
       if (!text) return;
       const r = await api<Msg>('PUT', `/api/messages/${f.dataset.c}`, { text });
-      if (!r.ok) { toast((r.j as any)?.reach ? (r.j as any).message : 'Opslaan lukte niet.', 6000); return }
+      if (!r.ok) { toast((r.j as any)?.reach ? (r.j as any).message : uiText('firstday.failedSave'), 6000); return }
       this.editing = 0; this.put(r.j);
       this.ta()?.focus({ preventScroll: true });
       return;
@@ -679,16 +680,16 @@ class View implements ConvView {
       // The brake (one per day): keep the text, back to an ordinary message.
       if (this.info) this.info.announce = (r.j as any).next;
       this.announcing = false; this.drawCtx(); this.drawAnn();
-      toast(`Je stuurde vandaag al een mededeling. De volgende kan ${nextAnnText((r.j as any).next)}. Je tekst staat er nog: verstuur hem als gewoon bericht.`, 8000, 'shake');
+      toast(`${uiText('uiOverleg.jeStuurdeVandaagAlEen')} ${nextAnnText((r.j as any).next)}${uiText('uiOverleg.jeTekstStaatErNog')}`, 8000, 'shake');
       return;
     }
     if (!r.ok) {
       const own = this.o.failText?.(r.status, r.j);
       if (own) { toast(own, 6000, 'shake'); return }
-      toast((r.j as any)?.reach ? (r.j as any).message : r.status === 429 ? 'Even rustig aan: je plaatst wel heel snel.' : r.status === 409 ? 'Dit gesprek is gearchiveerd.' : r.status === 0 ? 'Geen verbinding: je bericht staat er nog, probeer het zo opnieuw.' : r.status === 400 && card ? 'Die kaart kan hier niet.' : 'Plaatsen lukte niet.', 6000, 'shake');
+      toast((r.j as any)?.reach ? (r.j as any).message : r.status === 429 ? uiText('uiOverleg.evenRustigAanJePlaatst') : r.status === 409 ? uiText('uiOverleg.ditGesprekIsGearchiveerd') : r.status === 0 ? uiText('uiOverleg.geenVerbindingJeBerichtStaat') : r.status === 400 && card ? uiText('uiOverleg.dieKaartKanHierNiet') : uiText('uiOverleg.plaatsenLukteNiet'), 6000, 'shake');
       return;
     }
-    if (announcing && this.info) { this.info.announce = r.j.created_at + 24 * 3600e3; this.announcing = false; this.drawAnn(); toast('Mededeling verstuurd: iedereen in het kanaal krijgt een melding.', 4000, 'nod') }
+    if (announcing && this.info) { this.info.announce = r.j.created_at + 24 * 3600e3; this.announcing = false; this.drawAnn(); toast(uiText('uiOverleg.mededelingVerstuurdIedereenInHet'), 4000, 'nod') }
     ta.value = ''; this.grow(ta); this.replyTo = null; this.card = null; this.drawCtx();
     try { localStorage.removeItem(this.draftKey) } catch { /* ok */ }
     this.put(r.j);
@@ -712,31 +713,31 @@ function items(v: View, m: Msg): CtxItem[] {
   const link = `${location.origin}${v.info?.recording ? `/opnames/${v.info.recording}` : `/overleg/${m.conv}`}#m${m.id}`;
   const react = !v.lockedTopic && (app.me?.tier !== 'geen' || !!app.me.home); // in no band without a home: read and write, no reactions
   const out: CtxItem[] = [
-    ...(react ? [{ label: 'Reageren', icon: 'smile', hint: QUICK.join(' '), run: () => { const li = v.el.querySelector<HTMLElement>(`li[data-c="${m.id}"]`); emojiPicker(li?.querySelector('.cvbar [data-a=reactpick]') ?? li ?? v.el, em => v.react(m, em, true), 'Reageren met een emoji') } } as CtxItem,
+    ...(react ? [{ label: 'Reageren', icon: 'smile', hint: QUICK.join(' '), run: () => { const li = v.el.querySelector<HTMLElement>(`li[data-c="${m.id}"]`); emojiPicker(li?.querySelector('.cvbar [data-a=reactpick]') ?? li ?? v.el, em => v.react(m, em, true), uiText('uiOverleg.reagerenMetEenEmoji')) } } as CtxItem,
       ...QUICK.map((e): CtxItem => ({ label: `${e}  ${nameOf(e)}`, on: !!m.reactions?.some(r => reactKey(r.key) === e && r.mine), run: () => { v.react(m, e) } })),
       '-' as CtxItem] : []),
     ...(!v.lockedTopic ? [{ label: 'Antwoorden', icon: 'reply', run: () => v.reply(m) } as CtxItem] : []),
-    { label: 'Tekst kopiëren', icon: 'copy', run: () => { copy(m.body).then(ok => toast(ok ? 'Gekopieerd.' : 'Kopiëren lukte niet.', 2000)) } },
-    { label: 'Link naar bericht kopiëren', icon: 'link', run: () => { copy(link).then(ok => toast(ok ? 'Link gekopieerd.' : 'Kopiëren lukte niet.', 2000)) } },
+    { label: uiText('uiOverleg.tekstKopieren'), icon: 'copy', run: () => { copy(m.body).then(ok => toast(ok ? uiText('firstday.copied') : uiText('uiBand.kopierenLukteNiet'), 2000)) } },
+    { label: uiText('uiOverleg.linkNaarBerichtKopieren'), icon: 'link', run: () => { copy(link).then(ok => toast(ok ? uiText('context.copied') : uiText('uiBand.kopierenLukteNiet'), 2000)) } },
   ];
   // Start a separate members-only proposal. The message, its replies
   // and its audience stay in their own conversation.
   if (v.info && ['band','internal'].includes(v.info.scope) && !v.info.recording && !v.info.archived_at && !v.lockedTopic && canPropose())
-    out.push({ label:'Voorstel met deadline', icon:'calendar', run:()=>void proposeChange(v.info??{}) });
+    out.push({ label:uiText('setlist.proposal'), icon:'calendar', run:()=>void proposeChange(v.info??{}) });
   if (m.card && !m.card.gone) {
     out.push('-');
     if (m.card.href) out.push({ label: `${KIND_LABEL[m.card.kind]} openen`, icon: 'open', run: () => nav(m.card!.href!) });
     else if (m.card.kind === 'song' || m.card.kind === 'setlist') out.push({ label: `${KIND_LABEL[m.card.kind]} bekijken`, icon: 'eye', run: () => viewCard(m.card!) });
-    if (m.card.kind === 'recording') out.push({ label: 'Afspelen', icon: 'play', run: () => playCard(m.card!) });
+    if (m.card.kind === 'recording') out.push({ label: uiText('context.play'), icon: 'play', run: () => playCard(m.card!) });
   }
-  if (mine && !v.lockedTopic) out.push('-', { label: 'Bewerken', icon: 'pencil', run: () => v.edit(m) }, { label: 'Verwijderen…', icon: 'x', danger: true, run: () => v.askDelete(m) });
+  if (mine && !v.lockedTopic) out.push('-', { label: uiText('firstchannel.edit'), icon: 'pencil', run: () => v.edit(m) }, { label: uiText('firstmovie.delete'), icon: 'x', danger: true, run: () => v.askDelete(m) });
   else if (!mine && (m.author || m.as_band)) {
     // Melden with the messages just before it to pick from; Blokkeren in places other bands share.
     const list = v.messages(), at = list.findIndex(x => x.id === m.id);
     const earlier = list.slice(Math.max(0, at - 10), Math.max(0, at)).filter(x => !x.deleted && !x.hidden && !x.blocked)
       .map(x => ({ id: x.id, who: x.author_name + (x.band ? ' · ' + x.band : ''), text: x.body }));
     const who = m.author_name + (m.band && !m.as_band ? ' · ' + m.band : '');
-    out.push('-', reportItem('message', m.id, { label: `bericht van ${who}`, earlier }));
+    out.push('-', reportItem('message', m.id, { label: `${uiText('uiOverleg.berichtVan')} ${who}`, earlier }));
     if (m.author && (v.info?.scope === 'space' || v.info?.scope === 'plein')) out.push(blockItem(m.author, who, () => { v.reload() }));
   }
   const more = v.o.menu?.(m) ?? [];

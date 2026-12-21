@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Ik → Instellingen → Meldingen → Bandgesprekken stil: one switch per band
 // (store/announce.go, DESIGN §10.8). Stil means no notices from the band's
 // channels and topics and no chat rows on Vandaag, while an @mention of you
@@ -32,10 +33,10 @@ export function talkMuteRow(): string {
   const bands = talkBands();
   if (!bands.length) return '';
   const word = (b: MyBand) => { const v = state.get(b.slug); return v === undefined ? '…' : v === null ? '?' : v.quiet ? 'helemaal stil' : v.muted ? 'stil' : 'meldingen' };
-  return row({ id: 'talkmute', label: 'Bandgesprekken stil', value: bands.map(b => `${esc(b.name)} ${word(b)}`).join(' · '), words: 'stil dempen mute kanaal kanalen band gesprekken vermeldingen mededelingen',
-    editor: `<p class="small">Stil: geen meldingen van de kanalen en onderwerpen van die band en geen rij op Vandaag. Noemt iemand je (@naam) of antwoordt iemand je, dan hoor je dat nog wel, tenzij je ook vermeldingen stil zet. Een mededeling voor de band en een gesprek met z'n tweeën komen altijd door. Eén kanaal stil zetten doe je in dat kanaal (Overleg → het kanaal → Meldingen).</p>
+  return row({ id: 'talkmute', label: uiText('uiOverleg.bandgesprekkenStil'), value: bands.map(b => `${esc(b.name)} ${word(b)}`).join(' · '), words: uiText('uiOverleg.stilDempenMuteKanaalKanalen'),
+    editor: `<p class="small">${uiText('uiOverleg.stilGeenMeldingenVanDe')}</p>
       <div id="ikTalkMute">${bands.map(b => { const v = state.get(b.slug), off = v === undefined || v === null; return `<label class="check"><input type="checkbox" data-talkmute="${esc(b.slug)}"${v?.muted ? ' checked' : ''}${off ? ' disabled' : ''}> ${esc(b.name)} stil</label>
-        <label class="check sub" style="margin-left:26px"><input type="checkbox" data-talkquiet="${esc(b.slug)}"${v?.quiet ? ' checked' : ''}${off || !v?.muted ? ' disabled' : ''}> Ook vermeldingen stil</label>` }).join('')}</div>` });
+        <label class="check sub" style="margin-left:26px"><input type="checkbox" data-talkquiet="${esc(b.slug)}"${v?.quiet ? ' checked' : ''}${off || !v?.muted ? ' disabled' : ''}> ${uiText('context.quiet')}</label>` }).join('')}</div>` });
 }
 /** Saves a switch; redraw() draws Meldingen again. */
 export function wireTalkMute(root: HTMLElement, redraw: () => void) {
@@ -48,9 +49,9 @@ export function wireTalkMute(root: HTMLElement, redraw: () => void) {
     input.disabled = true;
     const r = await api('PUT', `/api/b/${slug}/talk/muted`, next);
     input.disabled = false;
-    if (!r.ok) { input.checked = !input.checked; toast('Je instelling is niet opgeslagen. Probeer het later opnieuw.'); return }
+    if (!r.ok) { input.checked = !input.checked; toast(uiText('uiAgenda.jeInstellingIsNietOpgeslagen')); return }
     state.set(slug, next);
     redraw();
-    toast(next.quiet ? `${name} staat helemaal stil: alleen mededelingen en gesprekken met z'n tweeën komen nog door.` : next.muted ? `${name} staat stil: @vermeldingen, mededelingen en gesprekken met z'n tweeën komen nog door.` : `Je krijgt weer meldingen van ${name}.`, 4000, 'nod');
+    toast(next.quiet ? `${name} staat helemaal stil: alleen mededelingen en gesprekken met z'n tweeën komen nog door.` : next.muted ? `${name} staat stil: @vermeldingen, mededelingen en gesprekken met z'n tweeën komen nog door.` : `${uiText('uiOverleg.jeKrijgtWeerMeldingenVan')} ${name}.`, 4000, 'nod');
   });
 }

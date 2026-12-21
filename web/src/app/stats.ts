@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // Statistiek (/band/statistiek): what the band played, the year in short with
 // the mascot, gigs per month, repertoire keys and chords, and the played log
@@ -12,7 +13,7 @@ import { playedLog, bandSongs, songBodies, markPlayed, onPlayed, refreshPlayed, 
 
 let host: HTMLElement | null = null;
 let seq = 0;
-const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', get oefenen(){return musicText('songs.stOefenen')}, klaar: 'Klaar', nietmeer: 'Niet meer' };
+const STATUS: Record<string, string> = uiTable(() => ({ suggestie: uiText('songs.stSuggestie'), uitzoeken: uiText('songs.stUitzoeken'), get oefenen(){return musicText('songs.stOefenen')}, klaar: uiText('uiOverleg.klaar'), nietmeer: uiText('songs.stNietmeer') }));
 const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 
 /** Show the stats page inside `el` (the Band view); hides the view's other content. */
@@ -34,7 +35,7 @@ onPlayed(() => { if (host?.isConnected && !host.hidden) draw() });
 async function draw() {
   const box = host, my = ++seq;
   if (!box) return;
-  if (!app.me) { box.innerHTML = `<section class="stcard"><h2>Statistiek</h2><p>Statistiek is van de band. Meld je aan met een uitnodiging (Band).</p></section>`; return }
+  if (!app.me) { box.innerHTML = `<section class="stcard"><h2>${uiText('bandset.stats')}</h2><p>${uiText('uiBand.statistiekIsVanDeBand')}</p></section>`; return }
   const [log, songs] = await Promise.all([playedLog(), bandSongs()]);
   if (my !== seq) return;
   document.title = 'Statistiek · Akkoord';
@@ -55,42 +56,42 @@ function page(log: Played[], songs: BandSong[]) {
   const ck = (c: { song: number; title: string }) => c.song ? `#${c.song}` : `t:${c.title.trim().toLowerCase()}`;
   const live = new Map(mostPlayed(log, 1e6, 'optreden').map(c => [ck(c), c.n]));
   const months = gigsPerMonth(log, today(), 12);
-  const songLink = (id: number, title: string) => !id ? `<span>${esc(title)}</span> <span class="small">los nummer</span>` : songs.some(s => s.id === id) ? `<a href="/liedjes/${id}">${esc(title || 'Naamloos')}</a>` : `<span>${esc(title || 'Naamloos')}</span> <span class="small">(verwijderd)</span>`;
+  const songLink = (id: number, title: string) => !id ? `<span>${esc(title)}</span> <span class="small">los nummer</span>` : songs.some(s => s.id === id) ? `<a href="/liedjes/${id}">${esc(title || uiText('firstday.untitled'))}</a>` : `<span>${esc(title || uiText('firstday.untitled'))}</span> <span class="small">(verwijderd)</span>`;
   return `
-  <div class="sthead row"><button class="sm stback" data-st="back">${icon('back')} Band</button><h2>Statistiek</h2><span class="sp"></span>
-    <button class="pri" data-st="mark" data-tip="Een repetitie of optreden vastleggen zonder setlijst">${icon('plus')} Gespeeld markeren</button></div>
+  <div class="sthead row"><button class="sm stback" data-st="back">${icon('back')} ${uiText('rail.band')}</button><h2>${uiText('bandset.stats')}</h2><span class="sp"></span>
+    <button class="pri" data-st="mark" data-tip="${uiAttribute('uiBand.eenRepetitieOfOptredenVastleggen')}">${icon('plus')} ${uiText('uiBand.gespeeldMarkeren')}</button></div>
   <section class="stcard styear">
     <akkoord-mascot follow></akkoord-mascot>
     <div><h3>Akkoord-jaar ${year}</h3>
-    ${y.gigs || y.rehearsals ? `<p>${y.gigs} optreden${y.gigs === 1 ? '' : 's'} en ${y.rehearsals} repetitie${y.rehearsals === 1 ? '' : 's'} vastgelegd. ${y.songs} verschillende liedjes, samen ${y.plays} keer gespeeld${y.places ? `, op ${y.places} plek${y.places === 1 ? '' : 'ken'}` : ''}.${y.top ? ` Meest gespeeld: <b>${esc(y.top.title)}</b> (${y.top.n}×).` : ''}${y.firstGig ? ` Eerste optreden van het jaar: ${esc(fmtDay(y.firstGig, { day: 'numeric', month: 'long' }))}.` : ''}</p>`
-      : `<p>Nog niets vastgelegd dit jaar. Na een optreden of repetitie: <b>Gespeeld markeren</b> in de setlijst of de agenda.</p>`}
+    ${y.gigs || y.rehearsals ? `<p>${y.gigs} optreden${y.gigs === 1 ? '' : 's'} ${uiText('uiBand.en')} ${y.rehearsals} repetitie${y.rehearsals === 1 ? '' : 's'} vastgelegd. ${y.songs} ${uiText('uiBand.verschillendeLiedjesSamen')} ${y.plays} keer gespeeld${y.places ? `, op ${y.places} plek${y.places === 1 ? '' : 'ken'}` : ''}.${y.top ? ` ${uiText('uiBand.meestGespeeld')} <b>${esc(y.top.title)}</b> (${y.top.n}×).` : ''}${y.firstGig ? ` ${uiText('uiBand.eersteOptredenVanHetJaar')} ${esc(fmtDay(y.firstGig, { day: 'numeric', month: 'long' }))}.` : ''}</p>`
+      : `<p>${uiText('uiBand.nogNietsVastgelegdDitJaar')} <b>${uiText('uiBand.gespeeldMarkeren')}</b> ${uiText('uiBand.inDeSetlijstOfDe')}</p>`}
     <ul class="stach">${ach.map(a => `<li class="${a.done ? 'done' : ''}">${icon(a.done ? 'check' : 'open')} ${esc(a.label)}${a.done && a.day ? ` <span class="small">${esc(fmtDay(a.day, { day: 'numeric', month: 'short', year: 'numeric' }))}</span>` : ''}</li>`).join('')}</ul></div>
   </section>
-  <section class="stcard stwide"><h3 id="stGigsT">Optredens per maand</h3>${barChart(months)}</section>
-  <section class="stcard"><h3>Meest gespeeld</h3>${most.length ? `<ol class="stlist">${most.map(c => `<li>${songLink(c.song, c.title)}<span class="sp"></span><b>${c.n}×</b> <span class="small">${c.nights < c.n ? `op ${c.nights} ${c.nights === 1 ? 'avond' : 'avonden'} · ` : ''}${live.get(ck(c)) ?? 0}× live</span></li>`).join('')}</ol>` : '<p class="small">Nog niets gespeeld.</p>'}</section>
-  <section class="stcard"><h3>Minst gespeeld (live)</h3>${least.length ? `<ol class="stlist">${least.map(c => `<li>${songLink(c.song, c.title)}<span class="sp"></span><b>${c.n}×</b> <span class="small">laatst ${esc(fmtDay(c.last, { day: 'numeric', month: 'short', year: 'numeric' }))}</span></li>`).join('')}</ol>` : '<p class="small">Nog geen optredens.</p>'}
-    <h3>Nog nooit live</h3>${never.length ? `<p class="stnever">${never.slice(0, 30).map(s => `<a href="/liedjes/${s.id}" class="stchip"><i class="sd st-${s.status}" title="${STATUS[s.status] ?? ''}"></i>${esc(s.title || 'Naamloos')}</a>`).join('')}${never.length > 30 ? ` <span class="small">en nog ${never.length - 30}</span>` : ''}</p>` : '<p class="small">Alles is al eens live gespeeld.</p>'}</section>
-  <section class="stcard"><h3>Gemiddelde set</h3><p id="stAvg">${avgHtml(averageSet(log, () => 0))}</p></section>
-  <section class="stcard stwide" id="stRep"><h3>Toonsoorten en akkoorden</h3><p class="small">Liedjes laden…</p></section>
-  <section class="stcard stwide"><h3>Logboek</h3>${log.length ? `<ul class="stlog">${log.map(p => `<li data-id="${p.id}">
-      <span class="stlday">${esc(fmtDay(p.day))}</span><b>${KIND_NL[p.kind]}</b><span class="small">${esc([p.place, p.setlist_name, `${p.items.length} liedje${p.items.length === 1 ? '' : 's'}`, p.auto ? 'uit de opname' : ''].filter(Boolean).join(' · '))}</span>
-      <span class="sp"></span><button class="sm" data-st="edit" data-tip="Datum, plaats of liedjes aanpassen">${icon('pencil')}<span class="sr"> Aanpassen</span></button><button class="sm" data-st="del">Verwijderen</button>
-      ${p.note ? `<div class="small stnote">${esc(p.note)}</div>` : ''}</li>`).join('')}</ul>` : '<p class="small">Leeg. Markeer een setlijst als gespeeld om te beginnen.</p>'}</section>`;
+  <section class="stcard stwide"><h3 id="stGigsT">${uiText('uiBand.optredensPerMaand')}</h3>${barChart(months)}</section>
+  <section class="stcard"><h3>${uiText('uiBand.meestGespeeld2')}</h3>${most.length ? `<ol class="stlist">${most.map(c => `<li>${songLink(c.song, c.title)}<span class="sp"></span><b>${c.n}×</b> <span class="small">${c.nights < c.n ? `${uiText('uiBand.op')} ${c.nights} ${c.nights === 1 ? 'avond' : 'avonden'} · ` : ''}${live.get(ck(c)) ?? 0}× live</span></li>`).join('')}</ol>` : `<p class="small">${uiText('uiBand.nogNietsGespeeld2')}</p>`}</section>
+  <section class="stcard"><h3>${uiText('uiBand.minstGespeeldLive')}</h3>${least.length ? `<ol class="stlist">${least.map(c => `<li>${songLink(c.song, c.title)}<span class="sp"></span><b>${c.n}×</b> <span class="small">laatst ${esc(fmtDay(c.last, { day: 'numeric', month: 'short', year: 'numeric' }))}</span></li>`).join('')}</ol>` : `<p class="small">${uiText('uiBand.nogGeenOptredens')}</p>`}
+    <h3>${uiText('uiBand.nogNooitLive')}</h3>${never.length ? `<p class="stnever">${never.slice(0, 30).map(s => `<a href="/liedjes/${s.id}" class="stchip"><i class="sd st-${s.status}" title="${STATUS[s.status] ?? ''}"></i>${esc(s.title || uiText('firstday.untitled'))}</a>`).join('')}${never.length > 30 ? ` <span class="small">${uiText('uiLiedjes.enNog')} ${never.length - 30}</span>` : ''}</p>` : `<p class="small">${uiText('uiBand.allesIsAlEensLive')}</p>`}</section>
+  <section class="stcard"><h3>${uiText('uiBand.gemiddeldeSet')}</h3><p id="stAvg">${avgHtml(averageSet(log, () => 0))}</p></section>
+  <section class="stcard stwide" id="stRep"><h3>${uiText('uiBand.toonsoortenEnAkkoorden')}</h3><p class="small">${uiText('uiLiedjes.liedjesLaden')}</p></section>
+  <section class="stcard stwide"><h3>${uiText('uiOverleg.logboek')}</h3>${log.length ? `<ul class="stlog">${log.map(p => `<li data-id="${p.id}">
+      <span class="stlday">${esc(fmtDay(p.day))}</span><b>${KIND_NL[p.kind]}</b><span class="small">${esc([p.place, p.setlist_name, `${p.items.length} ${uiText('setlist.song')}${p.items.length === 1 ? '' : 's'}`, p.auto ? uiText('uiBand.uitDeOpname') : ''].filter(Boolean).join(' · '))}</span>
+      <span class="sp"></span><button class="sm" data-st="edit" data-tip="${uiAttribute('uiBand.datumPlaatsOfLiedjesAanpassen')}">${icon('pencil')}<span class="sr"> ${uiText('setlist.edit')}</span></button><button class="sm" data-st="del">${uiText('firstday.delete')}</button>
+      ${p.note ? `<div class="small stnote">${esc(p.note)}</div>` : ''}</li>`).join('')}</ul>` : `<p class="small">${uiText('uiBand.leegMarkeerEenSetlijstAls')}</p>`}</section>`;
 }
 
 function avgHtml(a: ReturnType<typeof averageSet>) {
-  if (!a.gigs) return '<span class="small">Nog geen optredens vastgelegd.</span>';
-  return `<b>${a.songs.toFixed(1).replace('.', ',')}</b> liedjes per optreden${a.minutes !== null ? `, ongeveer <b>${Math.round(a.minutes)}</b> minuten` : ''} <span class="small">(${a.gigs} optreden${a.gigs === 1 ? '' : 's'}${a.minutes === null ? '; minuten zodra elk liedje een Duur: heeft' : ''})</span>`;
+  if (!a.gigs) return `<span class="small">${uiText('uiBand.nogGeenOptredensVastgelegd')}</span>`;
+  return `<b>${a.songs.toFixed(1).replace('.', ',')}</b> ${uiText('uiBand.liedjesPerOptreden')}${a.minutes !== null ? `, ongeveer <b>${Math.round(a.minutes)}</b> minuten` : ''} <span class="small">(${a.gigs} ${uiText('uiBand.optreden')}${a.gigs === 1 ? '' : 's'}${a.minutes === null ? uiText('uiBand.minutenZodraElkLiedjeEen') : ''})</span>`;
 }
 
 function repHtml(bodies: string[]) {
   const r = repertoire(bodies);
   const chips = (t: { name: string; n: number }[], max: number) => t.slice(0, max).map(x => `<span class="stchip"><b>${esc(x.name)}</b> <span class="small">${x.n}</span></span>`).join('');
-  return `<section class="stcard stwide" id="stRep"><h3>Toonsoorten en akkoorden</h3>
-    <p class="small">Over ${bodies.length} liedjes; elk liedje telt één keer per toonsoort of akkoord.</p>
-    <h4>Toonsoorten</h4><p class="stnever">${chips(r.keys, 24) || '<span class="small">Nog geen Key: ingevuld.</span>'}</p>
-    ${r.noKey ? `<p class="small">${r.noKey} liedje${r.noKey === 1 ? '' : 's'} zonder Key:.</p>` : ''}
-    <h4>Akkoorden</h4><p class="stnever">${chips(r.chords, 30) || '<span class="small">Nog geen akkoorden.</span>'}</p></section>`;
+  return `<section class="stcard stwide" id="stRep"><h3>${uiText('uiBand.toonsoortenEnAkkoorden')}</h3>
+    <p class="small">${uiText('uiOverleg.over')} ${bodies.length} ${uiText('uiBand.liedjesElkLiedjeTeltEen')}</p>
+    <h4>${uiText('uiBand.toonsoorten')}</h4><p class="stnever">${chips(r.keys, 24) || `<span class="small">${uiText('uiBand.nogGeenKeyIngevuld')}</span>`}</p>
+    ${r.noKey ? `<p class="small">${r.noKey} ${uiText('setlist.song')}${r.noKey === 1 ? '' : 's'} ${uiText('uiBand.zonderKey')}</p>` : ''}
+    <h4>${uiText('cover.chords')}</h4><p class="stnever">${chips(r.chords, 30) || `<span class="small">${uiText('uiBand.nogGeenAkkoorden')}</span>`}</p></section>`;
 }
 
 /** Gigs per month: one hue, labeled axes, a tooltip per bar, and a table view. */
@@ -114,9 +115,9 @@ export function barChart(data: { month: string; n: number }[]): string {
     ${ticks.map(v => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('')}
     <text class="ax ttl" transform="translate(10 ${T + ph / 2}) rotate(-90)" text-anchor="middle">optredens</text>
     ${bars}</svg></div>
-    <output class="stread small" aria-live="polite">Tik op een maand voor het aantal optredens.</output>
-    <figcaption class="small">Per maand, de laatste ${data.length} maanden; repetities tellen niet mee.</figcaption>
-    <details><summary class="small">Als tabel</summary><table class="sttable"><thead><tr><th scope="col">Maand</th><th scope="col">Optredens</th></tr></thead>
+    <output class="stread small" aria-live="polite">${uiText('uiBand.tikOpEenMaandVoor')}</output>
+    <figcaption class="small">${uiText('uiBand.perMaandDeLaatste')} ${data.length} ${uiText('uiBand.maandenRepetitiesTellenNietMee')}</figcaption>
+    <details><summary class="small">${uiText('uiBand.alsTabel')}</summary><table class="sttable"><thead><tr><th scope="col">${uiText('agenda.month')}</th><th scope="col">${uiText('firstday.gigs')}</th></tr></thead>
       <tbody>${data.map(d => `<tr><td>${label(d.month).long}</td><td>${d.n}</td></tr>`).join('')}</tbody></table></details></figure>`;
 }
 
@@ -135,11 +136,11 @@ function bind(box: HTMLElement, log: Played[]) {
     if (b.dataset.st === 'back') { history.pushState(null, '', '/band'); dispatchEvent(new PopStateEvent('popstate')) }
     if (b.dataset.st === 'mark') markPlayed();
     if (b.dataset.st === 'edit' && p) markPlayed({ entry: p });
-    if (b.dataset.st === 'del' && p) arm(b, p.items.some(i=>i.performance) ? 'Ook de details per liedje wissen?' : 'Echt verwijderen?', async () => {
+    if (b.dataset.st === 'del' && p) arm(b, p.items.some(i=>i.performance) ? uiText('uiAgenda.ookDeDetailsPerLiedje') : uiText('setlist.really'), async () => {
       const r = await api('DELETE', `/api/played/${p.id}?rev=${p.rev}`);
-      if (r.status === 409) { toast('De avond is gewijzigd. Controleer het logboek opnieuw.'); refreshPlayed(); return }
-      if (!r.ok && r.status !== 404) { toast('Verwijderen lukte niet.', 5000, 'shake'); return }
-      toast('Uit het logboek gehaald.'); refreshPlayed();
+      if (r.status === 409) { toast(uiText('uiBand.deAvondIsGewijzigdControleer')); refreshPlayed(); return }
+      if (!r.ok && r.status !== 404) { toast(uiText('uiBand.verwijderenLukteNiet'), 5000, 'shake'); return }
+      toast(uiText('uiBand.uitHetLogboekGehaald')); refreshPlayed();
     });
   };
 }

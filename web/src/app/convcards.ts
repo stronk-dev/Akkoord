@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // Cards in a conversation: a live reference to a song, setlist, planner event
 // or recording, drawn as a rich embed (type, title, key facts, an action),
@@ -26,10 +27,10 @@ export interface Card {
 }
 
 export const KIND_ICON: Record<Card['kind'], string> = { song: 'note', setlist: 'list', event: 'calendar', recording: 'listen', sessie: 'wave', vraag: 'chat' };
-export const KIND_LABEL: Record<Card['kind'], string> = { song: 'Liedje', setlist: 'Setlijst', event: 'Afspraak', recording: 'Opname', sessie: 'Sessie', vraag: 'Vraag via de bandpagina' };
-export const EVENT_KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden', anders: 'Afspraak' };
-const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', get oefenen(){return musicText('songs.stOefenen')}, klaar: 'Klaar', nietmeer: 'Niet meer' };
-const ANSWERS: [string, string][] = [['kan', 'Kan'], ['misschien', 'Misschien'], ['niet', 'Kan niet']];
+export const KIND_LABEL: Record<Card['kind'], string> = uiTable(() => ({ song: uiText('uiOverleg.liedje'), setlist: uiText('agenda.setlist'), event: uiText('firstday.event'), recording: uiText('firstcard.recording'), sessie: uiText('uiOpnames.sessie2'), vraag: 'Vraag via de bandpagina' }));
+export const EVENT_KIND: Record<string, string> = uiTable(() => ({ repetitie: uiText('uiBand.repetitie'), optreden: uiText('firstsub.gig'), anders: uiText('firstday.event') }));
+const STATUS: Record<string, string> = uiTable(() => ({ suggestie: uiText('songs.stSuggestie'), uitzoeken: uiText('songs.stUitzoeken'), get oefenen(){return musicText('songs.stOefenen')}, klaar: uiText('uiOverleg.klaar'), nietmeer: uiText('songs.stNietmeer') }));
+const ANSWERS: [string, string][] = uiTable(() => ([['kan', uiText('firstsub.can')], ['misschien', uiText('agenda.maybe')], ['niet', uiText('firstsub.cant')]]));
 
 export const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
 export const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -46,20 +47,20 @@ function waveSvg(w: number[]): string {
 /** The facts line of a card, as plain strings (also used by the share picker). */
 export function cardFacts(c: Card): string[] {
   switch (c.kind) {
-    case 'song': return [c.artist, c.key ? `Toonsoort ${c.key}` : '', c.capo ? `Capo ${c.capo}` : '', c.tempo ? `${c.tempo} bpm` : '', c.status ? STATUS[c.status] ?? c.status : ''].filter(Boolean) as string[];
+    case 'song': return [c.artist, c.key ? `${uiText('chart.key')} ${c.key}` : '', c.capo ? `Capo ${c.capo}` : '', c.tempo ? `${c.tempo} bpm` : '', c.status ? STATUS[c.status] ?? c.status : ''].filter(Boolean) as string[];
     case 'setlist': return [`${c.songs ?? 0} ${c.songs === 1 ? 'liedje' : 'liedjes'}`];
     case 'event': return [c.day ? longDay(c.day) : '', c.start || c.part || '', c.place ?? '', c.region ?? ''].filter(Boolean);
     case 'sessie': return [c.day ? shortDay(c.day) : '', `${c.takes?.length ?? 0} ${c.takes?.length === 1 ? 'take' : 'takes'}`, c.by ? `door ${c.by}` : ''].filter(Boolean);
-    case 'vraag': return [c.period ? `Wanneer: ${c.period}` : '', c.at ? `binnen op ${shortDay(new Date(c.at).toISOString().slice(0, 10))}` : ''].filter(Boolean);
+    case 'vraag': return [c.period ? `${uiText('uiOverleg.wanneer')} ${c.period}` : '', c.at ? `${uiText('uiOverleg.binnenOp')} ${shortDay(new Date(c.at).toISOString().slice(0, 10))}` : ''].filter(Boolean);
     case 'recording': return [c.take ? 'take' : '', c.day ? shortDay(c.day) : '', c.chapter ? `${clock(c.chapter.start)}–${clock(c.chapter.end)}` : c.duration ? clock(c.duration) : '', songFacts(c.song_meta)].filter(Boolean);
   }
 }
 
 /** A card, from what the server resolved for this viewer. */
 export function cardHtml(c: Card, conv: { scope: string }): string {
-  if (c.gone) return `<div class="cvcard gone k-${c.kind}"><span class="cvci">${icon(KIND_ICON[c.kind] ?? 'card')}</span><div class="cvcm"><span class="cvck">${KIND_LABEL[c.kind] ?? 'Kaart'}</span><span class="small">${c.unshared ? 'Niet meer gedeeld.' : 'Niet (meer) beschikbaar.'}</span></div></div>`;
-  const from = (c.band && (conv.scope === 'space' || conv.scope === 'plein') ? ` <span class="cvband">${esc(c.band)}</span>` : '') + (c.promo ? ' <span class="cvband cvpromo">promo</span>' : '') + (c.cancelled ? ' <span class="cvband cvoff">Gaat niet door</span>' : '');
-  const name = c.kind === 'event' ? EVENT_KIND[c.event_kind ?? ''] ?? c.event_kind ?? 'Afspraak' : c.title || (c.kind === 'song' ? 'Naamloos' : KIND_LABEL[c.kind]);
+  if (c.gone) return `<div class="cvcard gone k-${c.kind}"><span class="cvci">${icon(KIND_ICON[c.kind] ?? 'card')}</span><div class="cvcm"><span class="cvck">${KIND_LABEL[c.kind] ?? 'Kaart'}</span><span class="small">${c.unshared ? uiText('uiOverleg.nietMeerGedeeld') : uiText('uiOverleg.nietMeerBeschikbaar')}</span></div></div>`;
+  const from = (c.band && (conv.scope === 'space' || conv.scope === 'plein') ? ` <span class="cvband">${esc(c.band)}</span>` : '') + (c.promo ? ' <span class="cvband cvpromo">promo</span>' : '') + (c.cancelled ? ` <span class="cvband cvoff">${uiText('firstday.cancel')}</span>` : '');
+  const name = c.kind === 'event' ? EVENT_KIND[c.event_kind ?? ''] ?? c.event_kind ?? uiText('firstday.event') : c.title || (c.kind === 'song' ? uiText('firstday.untitled') : KIND_LABEL[c.kind]);
   const sub = c.subtitle ? ` <span class="tsub">${esc(c.subtitle)}</span>` : '';
   const title = c.href ? `<a class="cvctitle" href="${esc(c.href)}">${esc(name)}${sub}</a>`
     : (c.kind === 'song' || c.kind === 'setlist') && c.view ? `<button type="button" class="cvctitle lnk" data-a="cardview">${esc(name)}</button>` : `<b class="cvctitle">${esc(name)}${sub}</b>`;
@@ -67,11 +68,11 @@ export function cardHtml(c: Card, conv: { scope: string }): string {
   const facts = cardFacts(c).map(esc);
   switch (c.kind) {
     case 'song':
-      if (!c.href && c.view) more = `<div class="row"><button type="button" class="sm" data-a="cardview">${icon('eye')} Bekijken</button><span class="small">Akkoorden en opbouw; de tekst is vervangen door scat.</span></div>`;
+      if (!c.href && c.view) more = `<div class="row"><button type="button" class="sm" data-a="cardview">${icon('eye')} ${uiText('set.view')}</button><span class="small">${uiText('uiOverleg.akkoordenEnOpbouwDeTekst')}</span></div>`;
       break;
     case 'setlist':
-      if (c.titles?.length) more = `<ol class="cvcl">${c.titles.map(t => `<li>${esc(t)}</li>`).join('')}${(c.songs ?? 0) > c.titles.length ? `<li class="small">en nog ${(c.songs ?? 0) - c.titles.length}</li>` : ''}</ol>`;
-      else if (!c.href && c.view) more = `<div class="row"><button type="button" class="sm" data-a="cardview">${icon('eye')} Bekijken</button></div>`;
+      if (c.titles?.length) more = `<ol class="cvcl">${c.titles.map(t => `<li>${esc(t)}</li>`).join('')}${(c.songs ?? 0) > c.titles.length ? `<li class="small">${uiText('uiLiedjes.enNog')} ${(c.songs ?? 0) - c.titles.length}</li>` : ''}</ol>`;
+      else if (!c.href && c.view) more = `<div class="row"><button type="button" class="sm" data-a="cardview">${icon('eye')} ${uiText('set.view')}</button></div>`;
       break;
     case 'event':
       if (c.day) {
@@ -81,7 +82,7 @@ export function cardHtml(c: Card, conv: { scope: string }): string {
       if (c.rsvp) more = `<div class="row cvrsvp" role="group" aria-label="${esc(tr('agenda.answerLink'))}">${ANSWERS.map(([k, l]) => `<button type="button" class="sm${c.answer === k ? ' on' : ''}" data-rsvp="${k}" aria-pressed="${c.answer === k}">${l}${c.answers?.[k] ? ` <span class="cnt">${c.answers[k]}</span>` : ''}</button>`).join('')}</div>`;
       break;
     case 'recording':
-      side = `<button type="button" class="cvplay" data-a="cardplay" aria-label="${esc(`${c.title || 'Opname'} afspelen`)}" data-tip="Afspelen">${icon('play')}</button>`;
+      side = `<button type="button" class="cvplay" data-a="cardplay" aria-label="${esc(`${c.title || uiText('firstcard.recording')} ${uiText('uiOverleg.afspelen')}`)}" data-tip="${uiAttribute('context.play')}">${icon('play')}</button>`;
       more = `${c.wave?.length ? waveSvg(c.wave) : ''}${c.chapter ? `<span class="small">${icon('marker')} ${esc(c.chapter.title || 'Fragment')}</span>` : ''}${c.comments && c.href ? `<a class="small cvcm-n" href="${esc(c.href)}">${icon('chat')} ${c.comments} ${c.comments === 1 ? 'opmerking' : 'opmerkingen'}</a>` : ''}${c.ctx ? takePills(c.ctx) : ''}`;
       break;
     case 'vraag': {
@@ -89,12 +90,12 @@ export function cardHtml(c: Card, conv: { scope: string }): string {
       const ct = c.contact ?? '', mail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ct), tel = ct.replace(/[^\d+]/g, '');
       const href = mail ? `mailto:${ct}` : tel.length >= 6 ? `tel:${tel}` : '';
       more = `<span class="cvcf">${href ? `<a href="${esc(href)}" data-vraag-contact>${esc(ct)}</a>` : esc(ct)}</span>${c.body ? `<span class="cvq" style="display:block;white-space:pre-line;margin:4px 0">${esc(c.body)}</span>` : ''}
-        <span class="small">Bewaard tot ${esc(c.until ? shortDay(new Date(c.until).toISOString().slice(0, 10)) : '')}; alleen jullie band ziet dit.${c.may_delete ? ` <button type="button" class="lnk" data-vraag-del="${c.id}">Nu weghalen</button>` : ''}</span>`;
+        <span class="small">${uiText('uiOverleg.bewaardTot')} ${esc(c.until ? shortDay(new Date(c.until).toISOString().slice(0, 10)) : '')}${uiText('uiOverleg.alleenJullieBandZietDit')}${c.may_delete ? ` <button type="button" class="lnk" data-vraag-del="${c.id}">${uiText('uiOverleg.nuWeghalen')}</button>` : ''}</span>`;
       break;
     }
     case 'sessie':
-      side = `<button type="button" class="cvplay" data-a="cardplay" aria-label="Alle takes afspelen" data-tip="Alles afspelen">${icon('play')}</button>`;
-      more = `<ol class="cvcl cvtakes">${(c.takes ?? []).map((t, i) => `<li><button type="button" class="lnk" data-a="cardtake" data-k="${i}" aria-label="${esc(t.title)} afspelen">${icon('play')}</button> <a href="/opnames/${t.id}">${esc(t.title || 'Take')}${t.subtitle ? ` <span class="tsub">${esc(t.subtitle)}</span>` : ''}</a> <span class="small">${clock(t.duration)}${t.comments ? ` · ${t.comments} ${t.comments === 1 ? 'opmerking' : 'opmerkingen'}` : ''}</span></li>`).join('')}</ol>${cardMediaHtml(c)}`;
+      side = `<button type="button" class="cvplay" data-a="cardplay" aria-label="${uiAttribute('uiOverleg.alleTakesAfspelen')}" data-tip="${uiAttribute('firstchannel.play')}">${icon('play')}</button>`;
+      more = `<ol class="cvcl cvtakes">${(c.takes ?? []).map((t, i) => `<li><button type="button" class="lnk" data-a="cardtake" data-k="${i}" aria-label="${esc(t.title)} ${uiAttribute('uiOverleg.afspelen')}">${icon('play')}</button> <a href="/opnames/${t.id}">${esc(t.title || uiText('context.take'))}${t.subtitle ? ` <span class="tsub">${esc(t.subtitle)}</span>` : ''}</a> <span class="small">${clock(t.duration)}${t.comments ? ` · ${t.comments} ${t.comments === 1 ? 'opmerking' : 'opmerkingen'}` : ''}</span></li>`).join('')}</ol>${cardMediaHtml(c)}`;
       break;
   }
   return `<div class="cvcard k-${c.kind}${c.cancelled ? ' off' : ''}">${side}<div class="cvcm"><span class="cvck">${KIND_LABEL[c.kind]}${from}</span>${title}
@@ -106,15 +107,15 @@ export function cardHtml(c: Card, conv: { scope: string }): string {
 export async function playCard(c: Card, from = 0) {
   if (c.kind === 'sessie') {
     const rs = (await Promise.all((c.takes ?? []).map(t => api<PRec>('GET', `/api/recordings/${t.id}`, undefined, true)))).flatMap(g => g.ok ? [g.j] : []);
-    if (!rs.length) { toast('Deze takes kun je niet (meer) afspelen.'); return }
+    if (!rs.length) { toast(uiText('uiAgenda.dezeTakesKunJeNiet')); return }
     playQueue(rs.map(r => { const sub = (r as PRec & { subtitle?: string }).subtitle; return sub ? { ...r, name: `${r.name} · ${sub}` } : r }), Math.min(from, rs.length - 1));
     return;
   }
   let r: PRec, src = '';
-  if (c.audio) { r = { id: -(c.item ?? 0), name: c.title ?? 'Opname', day: c.day ?? '', duration: c.duration ?? 0, chapters: [], skips: [] }; src = bp(c.audio) }
+  if (c.audio) { r = { id: -(c.item ?? 0), name: c.title ?? uiText('firstcard.recording'), day: c.day ?? '', duration: c.duration ?? 0, chapters: [], skips: [] }; src = bp(c.audio) }
   else {
     const g = await api<PRec>('GET', `/api/recordings/${c.id}`);
-    if (!g.ok) { toast('Deze opname kun je niet (meer) afspelen.'); return }
+    if (!g.ok) { toast(uiText('uiOverleg.dezeOpnameKunJeNiet')); return }
     r = g.j;
     const sub = (g.j as PRec & { subtitle?: string }).subtitle;
     if (sub) r = { ...r, name: `${r.name} · ${sub}` };
@@ -129,9 +130,9 @@ export async function playCard(c: Card, from = 0) {
 export async function viewCard(c: Card) {
   if (!c.view) return;
   const r = await api<any>('GET', c.view);
-  if (!r.ok) { toast('Dit is niet meer gedeeld.'); return }
+  if (!r.ok) { toast(uiText('uiOverleg.ditIsNietMeerGedeeld')); return }
   if (r.j.kind === 'scat') { showScat(r.j, () => document.getElementById('scatView')?.remove()); return }
-  toast(`${r.j.title || 'Setlijst'}: ${(r.j.songs ?? []).map((s: any) => s.title).join(', ') || 'leeg'}`, 9000);
+  toast(`${r.j.title || uiText('agenda.setlist')}: ${(r.j.songs ?? []).map((s: any) => s.title).join(', ') || 'leeg'}`, 9000);
 }
 
 // "Nu weghalen" on a visitor's question (a lid): removed for the whole band; the card says it is gone.
@@ -140,7 +141,7 @@ document.addEventListener('click', async e => {
   if (!b) return;
   b.disabled = true;
   const r = await api('DELETE', `/api/band/vragen/${b.dataset.vraagDel}`);
-  if (!r.ok) { b.disabled = false; toast('Weghalen lukte niet.', 4000, 'shake'); return }
+  if (!r.ok) { b.disabled = false; toast(uiText('uiBand.weghalenLukteNiet'), 4000, 'shake'); return }
   b.closest('.cvcard')?.replaceWith(Object.assign(document.createElement('div'), { innerHTML: cardHtml({ kind: 'vraag', gone: true }, { scope: 'band' }) }).firstElementChild!);
   toast('De vraag is weggehaald.', 3000);
 });

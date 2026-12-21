@@ -1,3 +1,4 @@
+import { t as uiText, uiTable } from './i18n.ts';
 import type { SongPart, Target } from './songroles.ts';
 import { afspraakPath } from './afspraakpure.ts';
 // Overleg logic without DOM: thread and proposal types as the server sends
@@ -35,8 +36,8 @@ export interface Thread {
   last_member?: number; // who wrote the last message (a face); 0 for a label or someone you blocked
 }
 
-export const CHOICES: [Choice, string][] = [['ja', 'Ja'], ['nee', 'Nee'], ['neutraal', 'Maakt niet uit']];
-export const KIND_LABEL: Record<Kind, string> = { topic: 'Onderwerp', add: 'Voorstel: nieuw liedje', drop: 'Voorstel: liedje eruit' };
+export const CHOICES: [Choice, string][] = uiTable(() => ([['ja', uiText('firstday.yes')], ['nee', uiText('firstday.no')], ['neutraal', uiText('uiOverleg.maaktNietUit')]]));
+export const KIND_LABEL: Record<Kind, string> = uiTable(() => ({ topic: uiText('daypanel.topic'), add: uiText('uiOverleg.voorstelNieuwLiedje'), drop: uiText('uiOverleg.voorstelLiedjeEruit') }));
 
 /** Votes per choice, in the order they came in. */
 export function byChoice(votes: Vote[] = []): Record<Choice, Vote[]> {
@@ -54,12 +55,12 @@ export function state(t: Thread): State | null {
   if (t.closed_at) return t.outcome === 'applied' ? 'applied' : 'closed';
   return t.result === 'aangenomen' ? 'accepted' : t.result === 'verworpen' ? 'rejected' : 'open';
 }
-export const STATE_LABEL: Record<State, string> = { open: 'Stemmen', accepted: 'Aangenomen', rejected: 'Verworpen', applied: 'Uitgevoerd', closed: 'Afgesloten' };
+export const STATE_LABEL: Record<State, string> = uiTable(() => ({ open: uiText('uiOverleg.stemmen'), accepted: uiText('talk.isYes'), rejected: 'Verworpen', applied: 'Uitgevoerd', closed: uiText('talk.isClosed') }));
 
 /** "2 van 4 gestemd" plus who still can. */
 export function turnout(t: Thread): string {
   const n = t.votes?.length ?? 0, m = t.members ?? 0;
-  return `${n} van ${m} gestemd`;
+  return `${n} ${uiText('uiBand.van')} ${m} gestemd`;
 }
 
 /** The tally bar of a proposal: one part per choice plus "nog niet", each
@@ -70,7 +71,7 @@ export function tally(t: Thread): TallyPart[] {
   const g = byChoice(t.votes), voted = t.votes?.length ?? 0;
   const left = t.closed_at ? 0 : Math.max(0, (t.members ?? 0) - voted);
   const out: TallyPart[] = CHOICES.map(([c, l]) => ({ key: c, label: l, n: g[c].length }));
-  if (left) out.push({ key: 'nog', label: 'Nog niet', n: left });
+  if (left) out.push({ key: 'nog', label: uiText('uiOverleg.nogNiet'), n: left });
   return out;
 }
 
@@ -90,20 +91,20 @@ export function shortWhen(at: number, now = Date.now()): string {
 
 /** How lively a plein is, in words, never a count: from its last message. */
 export function activity(at: number | undefined, now = Date.now()): string {
-  if (!at) return 'Nog stil';
+  if (!at) return uiText('uiOverleg.nogStil');
   const h = (now - at) / 36e5;
   if (h < 24) return 'Vandaag actief';
   if (h < 48) return 'Gisteren actief';
-  if (h < 24 * 7) return 'Deze week actief';
-  if (h < 24 * 31) return 'Deze maand actief';
-  return 'Al een tijd stil';
+  if (h < 24 * 7) return uiText('uiOverleg.dezeWeekActief');
+  if (h < 24 * 31) return uiText('uiOverleg.dezeMaandActief');
+  return uiText('uiOverleg.alEenTijdStil');
 }
 
 /** What applying does, as a button label; null when it can't be applied (now). */
 export function applyLabel(t: Thread): string | null {
   if (state(t) !== 'accepted') return null;
-  if (t.kind === 'drop') return 'Naar Niet meer';
-  return t.song ? 'Naar Uitzoeken' : 'Liedje aanmaken';
+  if (t.kind === 'drop') return uiText('uiOverleg.naarNietMeer');
+  return t.song ? uiText('uiLiedjes.naarUitzoeken') : uiText('uiOverleg.liedjeAanmaken');
 }
 
 export interface Anchor { label: string; href?: string; kind: 'song' | 'section' | 'setlist' | 'event' | 'recording' }
@@ -112,25 +113,25 @@ const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL
 export function anchors(t: Thread, withSong = true): Anchor[] {
   const out: Anchor[] = [];
   const song = t.song ? `/liedjes/${t.song}${t.version ? '?versie='+t.version : ''}` : '';
-  if (song && withSong) out.push({ kind:'song', label:t.song_title || 'Liedje', href:song });
+  if (song && withSong) out.push({ kind:'song', label:t.song_title || uiText('uiOverleg.liedje'), href:song });
   if (t.section) out.push({kind:'section', label:t.section, href:song ? song+(t.version?'&':'?')+'sectie='+encodeURIComponent(t.section) : undefined});
-  if (t.setlist) out.push({ kind: 'setlist', label: t.setlist_name || 'Setlijst', href: `/setlijsten/${t.setlist}` });
+  if (t.setlist) out.push({ kind: 'setlist', label: t.setlist_name || uiText('agenda.setlist'), href: `/setlijsten/${t.setlist}` });
   if (t.event) {
     const gig = t.event_kind === 'optreden';
     // The appointment's own page (K47), a rehearsal and a gig alike.
-    out.push({ kind:'event', label:`${gig ? 'Optreden' : 'Repetitie'} ${t.event_day ? shortDay(t.event_day) : ''}`.trim(), href: afspraakPath(t.event) });
+    out.push({ kind:'event', label:`${gig ? uiText('firstsub.gig') : uiText('uiBand.repetitie')} ${t.event_day ? shortDay(t.event_day) : ''}`.trim(), href: afspraakPath(t.event) });
   }
-  if (t.recording) out.push({ kind: 'recording', label: `Opname: ${t.recording_name || 'take'}`, href: `/opnames/${t.recording}` });
+  if (t.recording) out.push({ kind: 'recording', label: `${uiText('uiOverleg.opname')} ${t.recording_name || 'take'}`, href: `/opnames/${t.recording}` });
   return out;
 }
 
 export function decisionLabel(t:Thread,now=Date.now()) {
   const d=t.decision;
   if(!d)return '';
-  if(d.state==='blocked'&&d.method==='reject')return 'Afgewezen';
-  if(d.state!=='pending')return {applied:d.change?'Voorstel toegepast':'Bezetting bijgewerkt',blocked:'Gestopt na bezwaar',withdrawn:'Ingetrokken',undone:'Teruggedraaid',stale:'Niet toegepast'}[d.state];
-  if(now>=d.deadline)return 'Wacht op de uitslag';
-  return t.votes?.some(v=>v.choice==='nee')?'Bezwaar · in overleg':'Bezwaar mogelijk';
+  if(d.state==='blocked'&&d.method==='reject')return uiText('myCrew.declined');
+  if(d.state!=='pending')return {applied:d.change?uiText('uiOverleg.voorstelToegepast'):uiText('uiOverleg.bezettingBijgewerkt'),blocked:uiText('uiOverleg.gestoptNaBezwaar'),withdrawn:'Ingetrokken',undone:'Teruggedraaid',stale:uiText('uiOverleg.nietToegepast')}[d.state];
+  if(now>=d.deadline)return uiText('uiOverleg.wachtOpDeUitslag');
+  return t.votes?.some(v=>v.choice==='nee')?uiText('uiOverleg.bezwaarInOverleg'):uiText('uiOverleg.bezwaarMogelijk');
 }
 
 export type Filter = '' | 'voorstellen' | 'ongelezen';

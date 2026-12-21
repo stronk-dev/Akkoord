@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 import {mountSceneLive} from './scenelive.ts';
 // Personal overview of the Scene. Keep editing and decisions with the
 // existing post, event or planner. An invitation to play can be answered here.
@@ -40,7 +41,7 @@ export async function showForYou(main: HTMLElement) {
   const r = await api<Overview>('GET', '/api/scene/voorjou?overal=' + (everywhere ? '1' : '0') + (welcome ? '&welkom=' + (welcome === 'done' ? '0' : '1') : ''));
   if (!main.isConnected || owner() !== who) return;
   if (!r.ok) {
-    main.innerHTML = '<p>Voor jou laden lukte niet. <button class="sm">Opnieuw</button></p>';
+    main.innerHTML = `<p>${uiText('uiScene.voorJouLadenLukteNiet')} <button class="sm">${uiText('uiScene.opnieuw')}</button></p>`;
     main.querySelector('button')!.onclick = () => showForYou(main);
     return;
   }
@@ -59,11 +60,11 @@ export async function showForYou(main: HTMLElement) {
       ${d.music?.length ? '<section id="scMusic"></section>' : ''}
       <section id="scForum" hidden></section>
       ${d.calls.length ? `<section id="scCalls"><h2>${t('firstscene.calls')}</h2>${rows(d.calls)}</section>` : ''}
-      ${d.tip ? '<section><h2>Tips</h2><div id="scTip"></div></section>' : ''}
+      ${d.tip ? `<section><h2>${uiText('uiScene.tips')}</h2><div id="scTip"></div></section>` : ''}
     </div>
     <section id="scWeek">
       <h2><a href="/scene/spelen">${d.region && !everywhere ? t('firstscene.local') : t('firstscene.rhythm')} ›</a></h2>
-      ${d.region ? `<div class="seg" role="group" aria-label="Regio">
+      ${d.region ? `<div class="seg" role="group" aria-label="${uiAttribute('firstsub.region')}">
         <button data-all="0" aria-pressed="${!everywhere}" class="${!everywhere ? 'on' : ''}">${esc(d.region)}</button>
         <button data-all="1" aria-pressed="${everywhere}" class="${everywhere ? 'on' : ''}">${t('firstguide.anywhere')}</button></div>`
         : `<p class="small">${t('firstguide.anywhere')} · <a href="/ik/muzikantkaart">${t('firstguide.reg')}</a></p>`}

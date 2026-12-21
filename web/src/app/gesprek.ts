@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 import { t as tx } from './i18n.ts';
 // "Alleen wij tweeën" or "Met onze bands" (DESIGN §10.10, docs/UX.md
 // "Privé"): when two people of different bands get in touch after a
@@ -58,7 +59,7 @@ export function choosePair(o: { title: string; other: string; mine: string; thei
     d.innerHTML = `<form method="dialog"><h2 id="${id}">${icon('chat')}<span>${esc(o.title)}</span></h2>
       ${o.note ? `<p class="small">${o.note}</p>` : ''}
       ${pairFields(o)}
-      <div class="dlga"><button type="button" value="">Annuleren</button><button class="pri" value="ok">${esc(o.ok)}</button></div></form>`;
+      <div class="dlga"><button type="button" value="">${uiText('firstsub.cancel')}</button><button class="pri" value="ok">${esc(o.ok)}</button></div></form>`;
     document.body.append(d);
     let done = false;
     const end = (v: PairMode | null) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }); resolve(v) };
@@ -76,7 +77,7 @@ export const pairPath = (r: PairRes) => r.mode === 'pair' && r.conv ? `/overleg/
 
 /** Go there, with the toast that says what opened. */
 export function goPair(r: PairRes, toast: (t: string, ms?: number, mood?: 'nod') => void) {
-  toast(r.mode === 'pair' ? tx('chatlabels.pair') : 'Er is een gedeelde ruimte tussen jullie bands.', 5000, 'nod');
+  toast(r.mode === 'pair' ? tx('chatlabels.pair') : uiText('uiOverleg.erIsEenGedeeldeRuimte'), 5000, 'nod');
   nav(pairPath(r));
 }
 
@@ -86,6 +87,6 @@ export function goPair(r: PairRes, toast: (t: string, ms?: number, mood?: 'nod')
  *  is told of every message (DESIGN §10.8). */
 export async function messageBandmate(member: number) {
   const r = await api<{ conv: number; message?: string }>('POST', `/api/members/${member}/gesprek`);
-  if (!r.ok) { toast(r.j?.message || 'Een bericht openen lukte niet. Ben je online?', 5000, 'shake'); return }
+  if (!r.ok) { toast(r.j?.message || uiText('uiOverleg.eenBerichtOpenenLukteNiet'), 5000, 'shake'); return }
   nav(`/overleg/${r.j.conv}`);
 }

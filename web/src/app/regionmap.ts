@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Alternate presentations of an already authorised result set. No geocoder,
 // map tile requests, device location, member IDs or extra backend queries.
 import { esc, settings, setSetting, type Settings, type ViewMemo } from './core.ts';
@@ -5,7 +6,7 @@ import { provinces, lakes } from './netherlands.ts';
 import { pins, point, type Area } from './regionpoints.ts';
 
 export type Mode = 'lijst' | 'bord' | 'kaart';
-const labels = {lijst:'Lijst',bord:'Bord',kaart:'Kaart'};
+const labels = uiTable(() => ({lijst:uiText('talk.fmtList'),bord:'Bord',kaart:'Kaart'}));
 export interface Located { region?: string; region_name?: string }
 const styles = `
 .rmgrid[hidden]{display:none}.rmtools{margin-block:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -70,7 +71,7 @@ export function viewSwitch(box:HTMLElement, entries:Located[], render:(mode:Mode
     history.replaceState(history.state,'',url);
   }
   let zoom=1, cluster:Area[]=[];
-  box.innerHTML=`<div class="rmtools"><div class="seg" role="group" aria-label="Weergave">${modes.map(m=>`<button type="button" class="sm" data-mode="${m}">${labels[m]}</button>`).join('')}</div>
+  box.innerHTML=`<div class="rmtools"><div class="seg" role="group" aria-label="${uiAttribute('agenda.view')}">${modes.map(m=>`<button type="button" class="sm" data-mode="${m}">${labels[m]}</button>`).join('')}</div>
     <span class="small" role="status"></span></div><div class="rmgrid" hidden></div>`;
   const grid=box.querySelector<HTMLElement>('.rmgrid')!;
   const update = () => {
@@ -92,11 +93,11 @@ export function viewSwitch(box:HTMLElement, entries:Located[], render:(mode:Mode
   function drawMap() {
     grid.innerHTML=`<div class="rmwindow"><div class="rmland"><svg aria-hidden="true" viewBox="0 0 480 560">
       ${provinces.map(d=>`<path d="${d}" fill-rule="evenodd"/>`).join('')}<path class="water" d="${lakes}" fill-rule="evenodd"/>
-      <text x="34" y="126" transform="rotate(-32 34 126)">Noordzee</text></svg><div class="rmpins"></div></div>
-      <div class="rmzoom"><button type="button" data-zoom="-1" aria-label="Uitzoomen">−</button><button type="button" data-zoom="1" aria-label="Inzoomen">+</button></div></div>
-      <div class="rmlegend"><div class="row"><strong>Per regio</strong><button class="sm" data-clear>Alle regio’s</button></div>
-      <p class="small">De cijfers tellen resultaten per regio, geen exacte adressen.${unmapped ? ' Zonder kaartpositie: '+unmapped+'.' : ''}</p>
-      <div class="rmpick"></div><small class="small">Kaart · Natural Earth</small></div>`;
+      <text x="34" y="126" transform="rotate(-32 34 126)">${uiText('uiScene.noordzee')}</text></svg><div class="rmpins"></div></div>
+      <div class="rmzoom"><button type="button" data-zoom="-1" aria-label="${uiAttribute('uiOpnames.uitzoomen')}">−</button><button type="button" data-zoom="1" aria-label="${uiAttribute('uiOpnames.inzoomen')}">+</button></div></div>
+      <div class="rmlegend"><div class="row"><strong>${uiText('uiScene.perRegio')}</strong><button class="sm" data-clear>${uiText('firstguide.regAll')}</button></div>
+      <p class="small">${uiText('uiScene.deCijfersTellenResultatenPer')}${unmapped ? ` ${uiText('uiScene.zonderKaartpositie')} `+unmapped+'.' : ''}</p>
+      <div class="rmpick"></div><small class="small">${uiText('uiScene.kaartNaturalEarth')}</small></div>`;
     const land=grid.querySelector<HTMLElement>('.rmland')!;
     const win=land.parentElement!;
     const pick=grid.querySelector<HTMLElement>('.rmpick')!;
@@ -125,7 +126,7 @@ export function viewSwitch(box:HTMLElement, entries:Located[], render:(mode:Mode
       });
     };
     function drawPick(){
-      pick.innerHTML=(cluster.length?cluster:areas).map(a=>`<button type="button" data-region="${a.id}" aria-pressed="${a.id===selected}">${esc(a.name)}<b>${a.count}</b></button>`).join('') || '<span class="small">Geen resultaten met een regio. Bekijk de lijst hieronder.</span>';
+      pick.innerHTML=(cluster.length?cluster:areas).map(a=>`<button type="button" data-region="${a.id}" aria-pressed="${a.id===selected}">${esc(a.name)}<b>${a.count}</b></button>`).join('') || `<span class="small">${uiText('uiScene.geenResultatenMetEenRegio')}</span>`;
     }
     function select(id:string) {
       selected=id===selected?'':id;cluster=[];

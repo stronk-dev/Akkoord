@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // The physical handover is deliberately separate from a reservation.
 import { api, app, arm, esc, owner, may } from './core.ts';
 import { icon } from './icons.ts';
@@ -13,18 +14,18 @@ interface Item {
 }
 export interface GearBoard { today:string; items:Item[] }
 
-const names:Record<string,string> = {
+const names:Record<string,string> = uiTable(() => ({
   asked:'Aangevraagd', reserved:'Gereserveerd', out:'Uitgeleend', cancelled:'Geannuleerd',
-  expired:'Verlopen', returned:'Terug', declined:'Afgewezen'
-};
-const moves:Record<string,string> = {
-  handover:'Meegeven', reserve:'Reserveren', decline:'Afwijzen', cancel:'Annuleren',
-  return:'Terug ontvangen', archive:'Archiveren', claim:'Beheer overnemen'
-};
-const confirm:Record<string,string> = {
+  expired:'Verlopen', returned:uiText('venue.back'), declined:uiText('myCrew.declined')
+}));
+const moves:Record<string,string> = uiTable(() => ({
+  handover:'Meegeven', reserve:'Reserveren', decline:'Afwijzen', cancel:uiText('firstsub.cancel'),
+  return:uiText('uiBand.terugOntvangen'), archive:uiText('talk.archive'), claim:uiText('uiBand.beheerOvernemen')
+}));
+const confirm:Record<string,string> = uiTable(() => ({
   handover:'Echt meegegeven?', return:'Weer in handen?', archive:'Echt archiveren?',
-  decline:'Echt afwijzen?', cancel:'Echt annuleren?'
-};
+  decline:uiText('uiBand.echtAfwijzen'), cancel:uiText('uiAgenda.echtAnnuleren')
+}));
 const day=(d:string)=>new Date(d+'T12:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:d.slice(0,4)===String(new Date().getFullYear())?undefined:'numeric'});
 const dates=(l:Loan)=>l.from===l.until?day(l.from):day(l.from)+' t/m '+day(l.until);
 const current=(l:Loan)=>['asked','reserved','out'].includes(l.state);
@@ -35,7 +36,7 @@ export function gearTasks(b:GearBoard) {
   return b.items.flatMap(g=>(g.loans||[]).flatMap(l=>{
     const action = l.overdue ? 'Te laat' : l.actions?.includes('reserve') ? 'Leenverzoek' :
       l.actions?.includes('handover') ? 'Meegeven' :
-      l.borrower===app.me?.id && l.state==='reserved' && l.from<=b.today ? 'Ophalen' :
+      l.borrower===app.me?.id && l.state==='reserved' && l.from<=b.today ? uiText('uiBand.ophalen') :
       l.state==='out' && l.borrower===app.me?.id && l.until===b.today ? 'Vandaag terugbrengen' : '';
     return action ? [{item:g.id,title:action+' · '+g.name,hint:l.who+' · '+dates(l)}] : [];
   }));
@@ -45,9 +46,9 @@ function entry(g:Item,l:Loan) {
   const overlap = l.actions?.includes('reserve') && g.loans?.some(o=>o.id!==l.id && o.state==='asked' && o.from<=l.until && o.until>=l.from);
   const blocked = l.state==='reserved' && g.loans?.some(o=>o.state==='out');
   return `<div class="gearLoan" data-loan="${l.id}" data-state="${l.state}" data-from="${l.from}" data-until="${l.until}" data-mine="${l.borrower===app.me?.id}">
-    <div><b>${esc(l.who)}${l.borrower===app.me?.id?' (jij)':''}</b> · ${dates(l)}
-      <div class="small">${l.overdue?'<strong>Te laat terug</strong>':names[l.state]}${l.state==='out'&&l.borrower===app.me?.id?' · Laat een ander bandlid de teruggave bevestigen.':''}
-        ${overlap?' · Reserveren wijst overlappende aanvragen af.':''}${blocked?' · Eerst het uitgeleende exemplaar terugnemen.':''}</div>
+    <div><b>${esc(l.who)}${l.borrower===app.me?.id?` ${uiText('firstcard.me')}`:''}</b> · ${dates(l)}
+      <div class="small">${l.overdue?`<strong>${uiText('uiBand.teLaatTerug')}</strong>`:names[l.state]}${l.state==='out'&&l.borrower===app.me?.id?` ${uiText('uiBand.laatEenAnderBandlidDe')}`:''}
+        ${overlap?' · Reserveren wijst overlappende aanvragen af.':''}${blocked?` ${uiText('uiBand.eerstHetUitgeleendeExemplaarTerugnemen')}`:''}</div>
     </div>${l.actions?.length?`<div class="gearMoves">${buttons(l.actions)}</div>`:''}
   </div>`;
 }
@@ -56,8 +57,8 @@ function card(g:Item,b:GearBoard,date:string) {
   const active=(g.loans||[]).filter(current), past=(g.loans||[]).filter(l=>!current(l)).reverse();
   const out=active.find(l=>l.state==='out');
   const held=active.find(l=>l.state==='reserved'&&l.from<=date&&l.until>=date);
-  const status=out?.overdue?'Te laat':held?'Gereserveerd':out&&out.until>=date?'Uitgeleend':'Beschikbaar';
-  const label=g.retired?'Eigenaar vertrokken':g.band?'Van de band'+(g.owner?' · '+g.owner+' beheert dit':' · Geen beheerder'):g.keeper===app.me?.id?'Van jou':'Van '+g.owner;
+  const status=out?.overdue?'Te laat':held?'Gereserveerd':out&&out.until>=date?'Uitgeleend':uiText('landing.pinAvail');
+  const label=g.retired?uiText('uiBand.eigenaarVertrokken'):g.band?uiText('learn.band')+(g.owner?' · '+g.owner+` ${uiText('uiBand.beheertDit')}`:` ${uiText('uiBand.geenBeheerder')}`):g.keeper===app.me?.id?uiText('uiBand.vanJou'):`${uiText('venue.from')} `+g.owner;
   return `<article class="gearCard" id="spul-${g.id}" data-item="${g.id}" data-base="${g.base}" tabindex="-1">
     <div class="gearHead"><span class="gearCase">${icon('equipment')}</span>
       <div><h4>${esc(g.name)}</h4><span class="small">${esc(label)}</span></div>
@@ -65,12 +66,12 @@ function card(g:Item,b:GearBoard,date:string) {
     </div>
     ${active.map(l=>entry(g,l)).join('')}
     ${g.actions?.includes('ask')?`<details class="gearAsk">
-      <summary>${icon('calendar')} Lenen aanvragen</summary>
-      <form data-form="ask"><label>Ophalen<input type="date" name="from" min="${b.today}" value="${date}" required></label>
-      <label>Terug op<input type="date" name="until" min="${date}" value="${date}" required></label>
-      <button class="pri">Aanvragen</button><span class="small" role="status"></span></form>
+      <summary>${icon('calendar')} ${uiText('uiBand.lenenAanvragen')}</summary>
+      <form data-form="ask"><label>${uiText('uiBand.ophalen')}<input type="date" name="from" min="${b.today}" value="${date}" required></label>
+      <label>${uiText('uiBand.terugOp')}<input type="date" name="until" min="${date}" value="${date}" required></label>
+      <button class="pri">${uiText('uiBand.aanvragen')}</button><span class="small" role="status"></span></form>
     </details>`:''}
-    ${past.length?`<details class="gearPast"><summary>Recente aanvragen</summary>${past.sort((a,b)=>b.at-a.at).map(l=>
+    ${past.length?`<details class="gearPast"><summary>${uiText('uiBand.recenteAanvragen')}</summary>${past.sort((a,b)=>b.at-a.at).map(l=>
       `<p>${esc(l.who)} · ${dates(l)}<br><span class="small">${names[l.state]}${l.by?' door '+esc(l.by):''} · ${new Date(l.at*1000).toLocaleDateString('nl-NL')}</span></p>`).join('')}</details>`:''}
     ${buttons(g.actions)?`<div class="gearMoves">${buttons(g.actions)}</div>`:''}
   </article>`;
@@ -84,7 +85,7 @@ function availability(f:HTMLFormElement){
     (d.state!=='asked'||d.mine==='true') && d.from! <= until && d.until! >= from);
   f.querySelector('button')!.disabled=!!overlap;
   f.querySelector('[role=status]')!.textContent=overlap?
-    (overlap.dataset.state==='asked'?'Je hebt deze periode al aangevraagd.':'Deze periode is al bezet. Kies andere datums.'):'';
+    (overlap.dataset.state==='asked'?uiText('uiBand.jeHebtDezePeriodeAl'):uiText('uiBand.dezePeriodeIsAlBezet')):'';
 }
 
 function markup(b:GearBoard){
@@ -93,17 +94,17 @@ function markup(b:GearBoard){
   const priority=new Set(gearTasks(b).map(x=>x.item));
   const readonly=app.me?.band_status?.state==='readonly';
   const items=b.items.slice().sort((x,y)=>Number(priority.has(y.id))-Number(priority.has(x.id)));
-  return `<div class="gearTitle"><div><h3>Spullen</h3><p class="small">Alleen voor vaste bandleden · ${date===b.today?'vandaag':day(date)}</p></div>
-      <button type="button" ${readonly?'hidden':''} data-new-gear aria-controls="gearNew" aria-expanded="${!items.length}">${icon('plus')} Toevoegen</button></div>
+  return `<div class="gearTitle"><div><h3>${uiText('bandtab.spullen')}</h3><p class="small">${uiText('uiBand.alleenVoorVasteBandleden')} ${date===b.today?'vandaag':day(date)}</p></div>
+      <button type="button" ${readonly?'hidden':''} data-new-gear aria-controls="gearNew" aria-expanded="${!items.length}">${icon('plus')} ${uiText('firstbook.add')}</button></div>
     <form id="gearNew" data-form="add" ${items.length||readonly?'hidden':''}>
-      <label>Wat leen je uit?<input name="name" maxlength="80" placeholder="Bijv. basversterker" required></label>
-      <label>Van wie?<select name="ownership"><option value="me">Van mij</option><option value="band">Van de band</option></select></label>
-      <button class="pri">Opslaan</button><span class="small" role="status"></span>
-      <p class="small">Voeg elk exemplaar apart toe. Laat adressen en sleutelinformatie weg.</p>
+      <label>${uiText('uiBand.watLeenJeUit')}<input name="name" maxlength="80" placeholder="${uiAttribute('uiBand.bijvBasversterker')}" required></label>
+      <label>${uiText('uiBand.vanWie')}<select name="ownership"><option value="me">${uiText('uiBand.vanMij')}</option><option value="band">${uiText('learn.band')}</option></select></label>
+      <button class="pri">${uiText('firstday.save')}</button><span class="small" role="status"></span>
+      <p class="small">${uiText('uiBand.voegElkExemplaarApartToe')}</p>
     </form>
     <div class="gearMsg" role="status" hidden></div>
     ${items.length?`<div class="gearGrid">${items.map(g=>card(g,b,date)).join('')}</div>`:
-     '<p class="small">Nog geen spullen. Zodra je iets toevoegt, kunnen je bandleden het hier aanvragen.</p>'}`;
+     `<p class="small">${uiText('uiBand.nogGeenSpullenZodraJe')}</p>`}`;
 }
 
 let turn=0;
@@ -112,19 +113,19 @@ function present(box:HTMLElement) {
 }
 export async function showGear(box:HTMLElement,focus=0,live=false){
   const who=owner(), n=++turn;
-  if(!app.me||!may('beheer')){box.textContent='Alleen vaste bandleden kunnen spullen lenen.';return}
-  if(!live&&!focus) box.textContent='Spullen laden…';
+  if(!app.me||!may('beheer')){box.textContent=uiText('uiBand.alleenVasteBandledenKunnenSpullen');return}
+  if(!live&&!focus) box.textContent=uiText('uiBand.spullenLaden');
   const res=await api<GearBoard>('GET','/api/gear',undefined,true);
   if(n!==turn||who!==owner()||!present(box))return;
   if(!res.ok){
-    if(!live || res.status===403) box.innerHTML='<p>Spullen zijn nu niet bereikbaar. Controleer je verbinding.</p><button data-gear-refresh>Opnieuw proberen</button>';
+    if(!live || res.status===403) box.innerHTML=`<p>${uiText('uiBand.spullenZijnNuNietBereikbaar')}</p><button data-gear-refresh>${uiText('learn.retry')}</button>`;
     return;
   }
   const adding=box.querySelector<HTMLInputElement>('#gearNew:not([hidden]) input');
   if(live && (box.querySelector('details[open], [data-armed]') || adding && (adding.value || adding.form?.matches(':focus-within')))){
     const msg=box.querySelector<HTMLElement>('.gearMsg')!;
     msg.hidden=false;
-    msg.innerHTML='De lijst is gewijzigd. <button class="sm" data-gear-refresh>Vernieuwen</button>';
+    msg.innerHTML=`${uiText('uiBand.deLijstIsGewijzigd')} <button class="sm" data-gear-refresh>${uiText('uiLiedjes.vernieuwen')}</button>`;
     return;
   }
   box.innerHTML=markup(res.j);
@@ -146,9 +147,9 @@ async function submit(box:HTMLElement,el:HTMLElement,action:string,extra:object=
   if(!el.isConnected)return;
   const msg=el.querySelector<HTMLElement>('[role=status]')||box.querySelector<HTMLElement>('.gearMsg')!;
   msg.hidden=false;
-  msg.textContent=r.status===409?'Deze data zijn bezet of de lijst is veranderd. ':r.status===400?'Controleer de naam of datums. ':
-    r.status===403||r.status===404?'Dit kan niet meer. ':'Geen verbinding. Controleer de lijst voor je opnieuw probeert. ';
-  if(r.status!==400) msg.insertAdjacentHTML('beforeend','<button type="button" class="sm" data-gear-refresh>Vernieuwen</button>');
+  msg.textContent=r.status===409?`${uiText('uiBand.dezeDataZijnBezetOf')} `:r.status===400?`${uiText('uiBand.controleerDeNaamOfDatums')} `:
+    r.status===403||r.status===404?`${uiText('uiBand.ditKanNietMeer')} `:`${uiText('uiBand.geenVerbindingControleerDeLijst')} `;
+  if(r.status!==400) msg.insertAdjacentHTML('beforeend',`<button type="button" class="sm" data-gear-refresh>${uiText('uiLiedjes.vernieuwen')}</button>`);
   msg.scrollIntoView({block:'nearest'});
 }
 
