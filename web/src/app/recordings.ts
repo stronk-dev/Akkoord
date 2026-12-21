@@ -3293,6 +3293,12 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
 #rnMedia:empty,#rnTakes:empty,.rl-night .rbar:empty,.rnight.editing .rn-same-edit,.rnight.rec-open .rn-same-edit{display:none}
 @media(min-width:701px){.rnight .rn-same-edit{display:none}}
 .rnight .rhead p a{display:inline-block;line-height:24px}
+/* An empty album should not push the open take and its timeline down.
+   Real albums, pending uploads and warnings keep their normal layout. */
+@media(min-width:701px){
+  .rnight.rec-open .malb:has(>.malb-h+.mempty:last-child){display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:0;padding:0}
+  .rnight.rec-open .malb:has(>.malb-h+.mempty:last-child)>*{margin:0}
+}
 .rnight .malb-h [data-m=add]{background:var(--card);color:var(--ink);border-color:var(--line)}
 .rnight .malb-h [data-m=add]:hover{border-color:var(--mut)}
 .rn-rec{min-width:0}.rnight.has-night .rn-rec:not(:has(#recEd)){border-top:1px solid var(--line);padding-top:12px}
