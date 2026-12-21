@@ -46,6 +46,11 @@ func TestArchiveOriginalRetryAndPrivacy(t *testing.T) {
 	if err != nil || len(parts) != 1 {
 		t.Fatal("DVR part missing")
 	}
+	f.exec("UPDATE fw_objects SET state='gone' WHERE kind='dvr'")
+	if err = f.s.runArchive(ctx, a); !errors.Is(err, store.ErrStale) {
+		t.Fatalf("silently omitted a known part: %v", err)
+	}
+	f.exec("UPDATE fw_objects SET state='ready' WHERE kind='dvr'")
 	f.fake.Status[parts[0].Remote] = "recording"
 	if err = f.s.runArchive(ctx, a); !errors.Is(err, errArchiveWaiting) {
 		t.Fatalf("incomplete DVR was not deferred: %v", err)
