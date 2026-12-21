@@ -435,7 +435,7 @@ export const JOURNEYS = c => {
       home: 'Opnames → Hele opnames → Sessie', steps: [nav('opnames'), tap(`[data-session="${c.wholeNew}"]`)], goal: '#rNight:has(#rnHead .rl-night) #rCanvas' }),
     J('lid-processing', 'lid', 'monthly', 'phone', 'Check processing after uploading a rehearsal', {
       moment: 'desk', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 5,
-      home: 'Opnames → Hele opnames → Sessie → Verwerking', steps: [nav('opnames'), tap(`[data-session="${c.wholeNew}"]`), tap('#rJobs .rwork summary')], goal: '#rJobs li[data-kind=align]' }),
+      home: 'Opnames → Hele opnames → opname → Verwerking', steps: [nav('opnames'), tap(`[data-wopen="${c.wholeNew}"]`), tap('#rJobs .rwork summary')], goal: '#rJobs li[data-kind=align]' }),
     J('lid-split-session', 'lid', 'weekly', 'phone', 'Cut last rehearsal\'s whole recording into takes (J69)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, budget: 3,
       home: 'Opnames → Hele opnames → Opdelen (also Agenda → Geweest → the evening → Opdelen)', act: true,
       steps: [nav('opnames')], goal: `.view.active [data-wedit="${c.wholeNew}"]` }),
@@ -561,7 +561,7 @@ export const JOURNEYS = c => {
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [hover({ t: '^Refrein', sel: '#pages .ak-sh' }, { vp: 1440 }), tap('#kantPlus', { vp: 1440 }), T('^Refrein', { sel: '#pages .ak-sh', vp: 390 }), tap({ t: '^Kanttekening', in: '#secBar', sel: 'button' }, { vp: 390 }), type('#kantBar input', 'fuzz aan')] } }),
     // A header edits the arrangement only in Bewerken. On a phone the
     // text replaces the sheet, so tap the header row in the text itself.
-    J('lid-section', 'lid', 'monthly', 'desk', 'Rename, repeat or move a section of a song from its header (P53)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken: tap the section header', act: true,
+    J('lid-section', 'lid', 'monthly', 'desk', 'Rename, repeat or move a section of a song from its header (P53)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, prep: c.sheetShown, home: 'Song → Bewerken: tap the section header', act: true,
       // J40: the panel's title is the name, edited in place (tap, type, Enter): the act. Herhalen and the moves are one tap in the same panel.
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit'), T('^Refrein', { sel: '#pages .ak-sh', vp:1440 }), tap({sel:'#src',sectionHead:'Refrein'},{vp:390})], goal: '#secBar .sb-nm[contenteditable]',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit'), T('^Refrein', { sel: '#pages .ak-sh', vp:1440 }), tap({sel:'#src',sectionHead:'Refrein'},{vp:390})] } }),
@@ -650,12 +650,12 @@ export const JOURNEYS = c => {
     // or word on the sheet or on Podium and fixes it in the text (the source of truth) in two taps: a
     // long press (pen or finger) on the chord or line, then Akkoord/Regel aanpassen: the editor (on
     // Podium a text dialog over it) opens with the caret there (pen.mjs: 390, 1180 and 1440).
-    J('leider-fix-chord', 'leider', 'monthly', 'desk', 'Fix a wrong chord from the sheet (P58 B12)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song sheet → long press on the chord → Akkoord aanpassen', act: true,
+    J('leider-fix-chord', 'leider', 'monthly', 'desk', 'Fix a wrong chord from the sheet (P58 B12)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, prep: c.sheetShown, home: 'Song sheet → long press on the chord → Akkoord aanpassen', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ctx('#pages .ak-c')], goal: { t: '^Akkoord aanpassen', in: '.ctx', sel: 'button' },
       // On Podium at rehearsal (stand, guitar on): the same hold on the chord, the text opens over Podium.
       alts: [[...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sStage', { pre: true }), ctx('#stage .ak-c')]],
       trigger: { kind: 'the song sheet (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [ctx('#pages .ak-c')] } }),
-    J('leider-fix-line', 'leider', 'monthly', 'desk', 'Fix a wrong word in a line from the sheet (P58 B12)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song sheet → long press on the line → Regel aanpassen', act: true,
+    J('leider-fix-line', 'leider', 'monthly', 'desk', 'Fix a wrong word in a line from the sheet (P58 B12)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, prep: c.sheetShown, home: 'Song sheet → long press on the line → Regel aanpassen', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ctx('#pages .ak-ly')], goal: { t: '^Regel aanpassen', in: '.ctx', sel: 'button' },
       trigger: { kind: 'the song sheet (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [ctx('#pages .ak-ly')] } }),
     J('lid-chunk-take', 'lid', 'weekly', 'phone', 'Lead the song you brought in: take over from whoever leads now (P54)', { home: 'Samen → Overnemen', moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1,

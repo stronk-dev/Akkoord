@@ -20,7 +20,7 @@ try {
   const paperPreview = async () => {
     if (await A.ev(`return document.getElementById('pLay').getAttribute('aria-expanded')!=='true'`)) await A.click('#pLay');
     await A.click('#pTabPaper');
-    check(await A.until(`return !!document.querySelector('#pages:not(.screen) .ak-page') && pLpPaper.checkVisibility()`), 'Opmaak → Papier opens the page preview');
+    check(await A.until(`return !!document.querySelector('#pages:not(.screen) .ak-page') && document.getElementById('pLpPaper').checkVisibility()`), 'Opmaak → Papier opens the page preview', await A.ev(`return { expanded:pLay.ariaExpanded,tab:pLayBar.dataset.tab,panes:{...vSongs.dataset},sheet:pages.className,path:location.pathname }`));
   };
 
   await A.go('/liedjes');

@@ -297,7 +297,7 @@ async function arrive(p, j, vp, from, tag, all) {
   try {
     await p.size(vp[0], vp[1]);
     if (j.darkTheme) await p.send('Emulation.setEmulatedMedia', { features:[{name:'prefers-color-scheme', value:'dark'}] });
-    if (j.prep) await j.prep();
+    if (j.prep) await j.prep(p);
     await open(p, from);
     const steps = all.filter(s => !s.vp || s.vp === vp[0]);
     for (const s of steps) {
@@ -702,7 +702,7 @@ async function fixture() {
   const joris = ((await call(people.Joris, 'GET', '/api/recordings')).j ?? []).map(r => r.id);
   check(!!take && joris.includes(take), 'fixture: a take of Zomerregen is shared with the aanhang', { take, joris });
   // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
-  const sheetShown = async () => { await people.Jules.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
+  const sheetShown = async p => { await p.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
   // Podium remembers Bladeren per device (J40a): a journey that chooses it starts from off.
   const stageFresh = async () => { await people.Jules.ev(`localStorage.removeItem('akkoord.stage.auto')`) };
   // The day of a gig (UX §4af): the jam at De Muziekkamer, with the set, starts within the hour, so
