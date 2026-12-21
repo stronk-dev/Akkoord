@@ -80,6 +80,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`.
 Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`, `lid-agenda-last`, `lid-chart`, `lid-mijn-partij-tik`, `lid-luister-youtube-telefoon`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
+`lid-stage-next`, `lid-stage-letters`, `lid-stage-donker`, `lid-stage-slot`,
 `lid-stage-key`, `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
 `les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `drummer-click`, `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`,
@@ -1160,7 +1161,7 @@ and also browsable on its own.
   In Pagina's the pages form one strip (a carousel): grab a page with finger, pen or
   mouse and the neighbouring page comes along, attached; let go past 18% of the width
   (or flick) and it glides on with the release speed, otherwise it springs back.
-  Arrow keys, a pedal, a tap in the outer quarter, a dot and auto-advance slide the
+  Arrow keys, a pedal, a tap in an outer third, a dot and auto-advance slide the
   same strip; the pages are never rebuilt for a turn. Past the last page of a set
   entry the next song slides in. Reduced motion: every turn is instant. With the pen
   on, a drag draws and never turns. A transform strip (not CSS scroll-snap: no mouse
@@ -3449,8 +3450,16 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   schema", "1 min uitloop", "pauze: nog 14 min", "nog 5 min tot het einde")
   anchored at the moment the stage opens, or at the planned set start when
   the gig is today and it has passed. A *Volgende* card (next song, key,
-  first chord, capo, tuning) on the last page and in breaks. **Podiumlicht**
-  (normal, amber, red on black; also in Instellingen) for dark stages.
+  first chord, capo, tuning) on the last page and in breaks. The stage follows
+  the app theme until the musician sets Normaal, Donker, Amber or Rood.
+  At up to 1220 px the bottom bar puts Vorige, set position and Volgende,
+  Bladeren, Meer and Sluiten within thumb reach. A song outside a set shows
+  page dots instead of song arrows. Naar nu replaces Bladeren when following
+  from a different page. Meer groups the song, sheet, light and tools behind
+  the lock control. A middle tap toggles the bar. Automatic turning or a
+  mapped pedal dims it after four seconds. The position stays visible.
+  Closing as leader offers staying on stage, continuing to lead on the sheet
+  or ending the session. Leaving browser fullscreen respects the same lock.
   **Pedaal** (also Ik > Dit apparaat): a test field that shows the key a
   pedal sends, then map it to volgende/vorige pagina, volgend/vorig liedje
   or meescrollen; stored per device. **Vergrendelen**: taps, clicks and Esc

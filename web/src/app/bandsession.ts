@@ -94,6 +94,13 @@ function blocked(d?:Destination){
 function paint(){
   const b=button(), s=current();
   b.hidden=!active();
+  const group=$('samenGroup');
+  if(!$('stage').hidden){
+    const row=mode==='watch'&&!sessions.length?$('stageExtras'):$('stageStatus');
+    if(group.parentElement!==row){
+      if(row.id==='stageExtras')row.append(group);else row.prepend(group);
+    }
+  }else if(group.parentElement!==$('here').parentElement)$('here').before(group);
   // A member-specific object (for example a Scene invitation) must
   // never also go out over the unfiltered presence channel.
   const path=here();
@@ -427,6 +434,9 @@ async function refresh(renew=false){
   if(mode==='follow'&&candidate&&(candidate.seq!==applied||!candidate.target))await apply(candidate);
 }
 
+export function stopStageSession(){
+  if(mode==='lead')void send('stop');
+}
 export function stageView(stage?:Stage){
   // The host can switch readers mid-song. Keep the musical position
   // in both directions, even when the preview uses different pagination.
@@ -504,14 +514,10 @@ export function initSamen(render:(current:()=>boolean)=>Promise<void>){
   route=render;
   // In a session (leading, following or paused) the pen palette puts Aanwijzen first (P58 B9).
   inkSession(()=>samenRole()!=='watch');
-  const b=button(), group=$('samenGroup');
+  const b=button();
   b.onclick=()=>openControl(b);
   $('samenResume').onclick=()=>{const s=current();if(s)join(s)};
-  const place=()=>{
-    if($('stage').hidden)$('here').before(group);else $('stageNav').prepend(group);
-    paint();
-  };
-  new MutationObserver(place).observe($('stage'),{attributes:true,attributeFilter:['hidden']});
+  new MutationObserver(paint).observe($('stage'),{attributes:true,attributeFilter:['hidden']});
   watchPanes(schedule,pause);
   on('me',reset);
   onLive(e=>{

@@ -138,7 +138,7 @@ try {
     console.log('Metronome, viewport '+w+' × '+h,estimate);
     await p.click('#sStage');
     const pulse=`const el=document.querySelector('#stagePulse'), box=el?.getBoundingClientRect();
-      return el?.checkVisibility()&&box.left>=0&&box.right<=innerWidth&&el.querySelectorAll('i').length===7&&el.dataset.beat`;
+      return el?.checkVisibility()&&box.bottom<=stage.getBoundingClientRect().top&&box.left>=0&&box.right<=innerWidth&&el.querySelectorAll('i').length===7&&el.dataset.beat`;
     check(await p.until(pulse+`==='4'&&el.dataset.accent==='true'&&el.dataset.rhythm==='STOP'`,8000),
       'written stop and the accent of the second group coincide on Podium at '+w);
     check(await p.ev(`return document.querySelector('#stage [data-rhythm="STOP"]')?.checkVisibility()`),

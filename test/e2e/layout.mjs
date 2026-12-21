@@ -631,16 +631,38 @@ try {
   await p.until("return !!document.querySelector('#lMain [data-a=playall]')");
   await p.click('#lMain [data-a=playall]');
   await p.until("return !!document.querySelector('#stage.in-set .ak-page')");
-  for (const [w,h] of [...sizes,[844,390],[390,844]]) {
+  for (const [w,h] of [...sizes,[1221,800],[1220,800],[844,390],[390,844]]) {
     await resize(w,h);
     const state=await endOfStage('Set '+w+'×'+h,true);
     check(state?.w===w && state?.scroll===false, 'Podium turns pages at '+w+'×'+h+' (portrait too)',state);
-    check(await p.ev("return stageTools.scrollWidth<=stageTools.clientWidth+1 && stageTools.scrollHeight<=stageTools.clientHeight+1"),'set toolbar shows whole controls at '+w);
+    check(await p.ev(`const controls=[...stageStrip.querySelectorAll('button')].filter(e=>e.offsetWidth&&!stageDots.contains(e));
+      const rects=controls.map(e=>e.getBoundingClientRect());
+      const fits=rects.every((r,i)=>r.left>=0 && r.right<=innerWidth+1 && r.height>=36 && rects.every((b,j)=>i===j||b.right<=r.left+1||b.left>=r.right-1));
+      return stageStrip.scrollWidth<=stageStrip.clientWidth+1 && fits && stagePrev.disabled && !stageSkip.disabled &&
+        (innerWidth<=1220 ? controls.map(e=>e.id).join()==='stagePrev,stageSkip,stagePlay,stageMore,stageX' && rects.every(r=>r.height===48)
+                         : !stageMore.offsetWidth&&stageBigger.offsetWidth>0&&stageLockBtn.offsetWidth>0&&stageTune.offsetWidth>0)`),
+      'set bar shows complete, distinct buttons at '+w);
     await shot('set-'+w);
     if(w<=1220) {
       check(await p.ev("return !!stageMore.offsetWidth && !stageTune.offsetWidth"),'secondary controls use More at '+w);
       await p.click('#stageMore');
-      check(await p.ev("return !!stageTune.offsetWidth && !!stageLay.offsetWidth && stageTools.scrollWidth<=stageTools.clientWidth+1 && stageTune.getBoundingClientRect().right<=stageX.getBoundingClientRect().left"),'More keeps tuning and layout reachable at '+w);
+      check(await p.ev(`return !!stageTune.offsetWidth && !!stageLay.offsetWidth && stageTools.scrollWidth<=stageTools.clientWidth+1 &&
+        stageTools.getBoundingClientRect().bottom<=stageX.getBoundingClientRect().top+1 &&
+        stageTools.dataset.overlay==='menu' && stageLockBtn.getBoundingClientRect().bottom<=stageSongTools.getBoundingClientRect().top &&
+        [...stageTools.querySelectorAll('h3')].map(e=>e.textContent).join()==='Dit liedje,Blad,Licht,Gereedschap'`),
+        'More groups all tools above the fixed bar at '+w);
+      if(w===390) {
+        const before=await p.text('#stageScale');
+        await p.click('#stageBigger');
+        check(await p.until(`return stageScale.textContent!==${JSON.stringify(before)}`),'one tap in More makes the letters larger');
+        await p.click('#stageSmaller');
+        await p.click('#stageLights [data-light=dark]');
+        check(await p.ev(`const page=stage.querySelector('.ak-page');
+          return stage.dataset.light==='dark'&&getComputedStyle(stage).filter==='none'&&getComputedStyle(page).color==='rgb(255, 255, 255)'&&
+            getComputedStyle(page).backgroundColor==='rgb(0, 0, 0)'&&stageLights.querySelector('[aria-pressed=true]').dataset.light==='dark'`),
+          'dark stage uses white type on black without filtering the chart');
+        await p.click('#stageLights [data-light=normal]');
+      }
       if(w===390) await shot('tools-390');
       await p.click('#stageMore');
     }
