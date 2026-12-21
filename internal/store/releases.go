@@ -26,6 +26,9 @@ const (
 
 // Release is one release as stored.
 type Release struct {
+	Premiere      bool            `json:"-"`
+	PremiereUntil int64           `json:"-"`
+	PremiereHost  int64           `json:"-"`
 	ReleaseAt     int64           `json:"release_at,omitempty"`
 	ScheduledPost string          `json:"-"`
 	Credits       []ReleaseCredit `json:"-"`
@@ -103,12 +106,12 @@ func ReleaseVisible(tier string, blocked bool, aud string) bool {
 
 const releaseCols = `x.id, coalesce(x.workspace_id, 0), coalesce(x.recording_id, 0), x.title, x.note, x.day, x.cover, x.audience,
 	x.download, x.own_work, x.replies, x.take_rev, x.state, x.mod_hidden OR EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id),
-	coalesce(x.created_by, 0), x.created_at, x.updated_at, coalesce(x.withdrawn_at, 0), coalesce((SELECT c.updated_at FROM release_covers c WHERE c.release_id = x.id), 0), coalesce(x.account_id,0), coalesce(x.card_recording_id,0),x.kind,coalesce(x.release_at,0),x.scheduled_post`
+	coalesce(x.created_by, 0), x.created_at, x.updated_at, coalesce(x.withdrawn_at, 0), coalesce((SELECT c.updated_at FROM release_covers c WHERE c.release_id = x.id), 0), coalesce(x.account_id,0), coalesce(x.card_recording_id,0),x.kind,coalesce(x.release_at,0),x.scheduled_post,x.premiere,x.premiere_until,coalesce(x.premiere_host, CASE WHEN x.premiere THEN x.account_id END,0)`
 
 func scanRelease(row interface{ Scan(...any) error }, extra ...any) (Release, error) {
 	var x Release
 	dest := []any{&x.ID, &x.Band, &x.Recording, &x.Title, &x.Note, &x.Day, &x.Cover, &x.Audience, &x.Download, &x.OwnWork, &x.Replies,
-		&x.TakeRev, &x.State, &x.ModHidden, &x.CreatedBy, &x.CreatedAt, &x.UpdatedAt, &x.WithdrawnAt, &x.CoverV, &x.Account, &x.CardRecording, &x.Kind, &x.ReleaseAt, &x.ScheduledPost}
+		&x.TakeRev, &x.State, &x.ModHidden, &x.CreatedBy, &x.CreatedAt, &x.UpdatedAt, &x.WithdrawnAt, &x.CoverV, &x.Account, &x.CardRecording, &x.Kind, &x.ReleaseAt, &x.ScheduledPost, &x.Premiere, &x.PremiereUntil, &x.PremiereHost}
 	err := row.Scan(append(dest, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return x, ErrNotFound
@@ -164,9 +167,9 @@ func (s *Store) CreateRelease(ctx context.Context, m Member, x Release) (Release
 			return ErrConflict
 		}
 		now := nowMS()
-		if err := tx.QueryRowContext(ctx, `INSERT INTO releases(workspace_id, recording_id, title, note, day, cover, audience, download, own_work, replies, take_rev, created_by, created_at, updated_at,kind,release_at,scheduled_post)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
-			m.Workspace.ID, x.Recording, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.TakeRev, m.ID, now, now, x.Kind, nullable(x.ReleaseAt), x.ScheduledPost).Scan(&id); err != nil {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO releases(workspace_id, recording_id, title, note, day, cover, audience, download, own_work, replies, take_rev, created_by, created_at, updated_at,kind,release_at,scheduled_post,premiere,premiere_host)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+			m.Workspace.ID, x.Recording, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.TakeRev, m.ID, now, now, x.Kind, nullable(x.ReleaseAt), x.ScheduledPost, x.Premiere, nullable(x.PremiereHost)).Scan(&id); err != nil {
 			return err
 		}
 		return writeReleaseInfo(ctx, tx, id, x, &notify)
@@ -184,8 +187,8 @@ func (s *Store) CreateRelease(ctx context.Context, m Member, x Release) (Release
 func (s *Store) UpdateRelease(ctx context.Context, x Release) error {
 	var notify []int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE releases SET title = ?, note = ?, day = ?, cover = ?, audience = ?, download = ?, own_work = ?, replies = ?, kind=?, updated_at = ?, release_at=?
-		WHERE id = ? AND state = 'live' AND (release_at IS NULL) = (? IS NULL)`, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.Kind, nowMS(), nullable(x.ReleaseAt), x.ID, nullable(x.ReleaseAt))
+		res, err := tx.ExecContext(ctx, `UPDATE releases SET title = ?, note = ?, day = ?, cover = ?, audience = ?, download = ?, own_work = ?, replies = ?, kind=?, updated_at = ?, release_at=?, premiere=?, premiere_host=?
+		WHERE id = ? AND state = 'live' AND (release_at IS NULL) = (? IS NULL)`, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.Kind, nowMS(), nullable(x.ReleaseAt), x.Premiere, nullable(x.PremiereHost), x.ID, nullable(x.ReleaseAt))
 		if err != nil {
 			return err
 		}

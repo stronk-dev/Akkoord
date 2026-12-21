@@ -111,9 +111,26 @@ func (s *Store) ReleaseShownTo(ctx context.Context, acct int64, tier string, x R
 // see: one notice per owner per day. A second item that day updates the
 // row (count, the latest title and release) and makes it unread again; it
 // keeps its id, so a push or mail already sent for it is not sent again.
-// kind: release | post. Returns whether a new row was made.
+// A live première gets one independent row per release, including when
+// the same author published something earlier that day.
+// kind: release | post | live. Returns whether a new row was made.
 func (s *Store) TellFollower(ctx context.Context, acct int64, o FollowOwner, kind string, release int64, title string, now time.Time) bool {
 	day := now.Format(time.DateOnly)
+	if kind == "live" {
+		if release == 0 {
+			return false
+		}
+		res, err := s.DB.ExecContext(ctx, `INSERT INTO scene_notices(account_id,kind,band_name,day,what,count,created_at,workspace_id,owner_account,release_id)
+        VALUES (?,'live',?,?,?,1,?,?,?,?) ON CONFLICT DO NOTHING`, acct, o.Name, day, title, now.UnixMilli(), nullable(o.Band), nullable(o.Card), release)
+		if err != nil {
+			return false
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return false
+		}
+		s.noticed(acct, 0, 0)
+		return true
+	}
 	owner := `workspace_id = ?`
 	ref := o.Band
 	if o.Card != 0 {

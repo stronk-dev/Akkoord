@@ -1174,7 +1174,16 @@ internal/store/trust.go          thuis
 internal/store/conversations.go  thuis
 
 # ---- releases (DESIGN §7.0.5, P1) ---------------------------------------------
-web/src/app/releases.ts          release
+test/e2e/premiere.mjs             SELF
+web/src/app/premiere.ts           premiere reach
+web/src/app/premiereclock.ts      premiere
+web/src/app/premiereclock.test.ts NONE
+internal/server/premiere.go       premiere
+internal/server/premiere_test.go  NONE
+internal/server/releaseschedule.go premiere
+internal/store/releaseschedule.go premiere
+web/src/app/broadcastchat.ts      premiere
+web/src/app/releases.ts          release premiere
 internal/server/releases.go      release
 internal/server/releases_test.go NONE
 internal/store/releases.go       release
@@ -1680,6 +1689,7 @@ web/src/app/coffee.ts            trust profile social samenspelen prikbord reach
 # ONLY=reach:changed uses these additional rules. Left: script names from
 # the map above. Right: a regexp over ID, home, actual steps and trigger.
 # Unknown screens keep the whole catalogue. The full suite never narrows.
+# reach-screen premiere => lid-premiere
 # reach-screen recordings recfind judge nightpage opnames sessionpage tracksplay procview publish recorder => opname|recording|take|session|/sessie|knip|studio|growth|album|upload|#r[ls]|#tTakes|aan-listen
 # reach-screen gig afspraak agenda beschikbaar availability sessies mijnagenda played => agenda|planner|afspraak|avond|gig|event|date|kom je|straks|wrapup|carry|day|setlist|laatste|repetitie|studio|meeting
 # reach-screen jam prikbord invaller pleinen samenspelen social => scene|prikbord|plein|#sc|jam|musician|muzikant|vraag|invaller|^mod-|^nob-|^inv-|follow

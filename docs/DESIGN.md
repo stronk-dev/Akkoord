@@ -1051,6 +1051,21 @@ requested announcement and credit requests. Only the winning sweep tells followe
 A withdrawn release never goes live. Previously published work cannot be scheduled
 again in place.
 
+A scheduled audio première (migration 0181) uses the same transaction. An
+indexed check runs every second. Publication fixes the start to the scheduled
+instant and the end to that instant plus the duration of the listening copy.
+A delayed sweep skips the live phase if the track has already finished.
+Eligible followers get one `live` notice per release through their existing
+follow preferences. The bell rechecks access and presents an ordinary release
+afterwards. No title or chat text enters the push.
+
+The signed-in release page calibrates its monotonic clock against the server
+timestamp at the request midpoint. It seeks the existing player on demand.
+The shared chat uses a separate `release` room with the same current audience,
+the original host and the band's current managers. Posting stops at the end,
+with seven days of read-only retention. Public pages and preview invitations
+grant no room access. Playback, scheduling and moderation require no provider.
+
 #### The owner's own numbers
 
 `GET /api/band/numbers` (lids) and `GET /api/me/numbers` (the musician): the follower total and,

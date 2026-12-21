@@ -356,6 +356,13 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_release_premiere.sql") {
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"scene_notices", `'rec', 'release_comment')`, `'rec', 'release_comment', 'live')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_release_comments.sql") {
 		// No band or channel owns this conversation. The release's current
 		// audience and reply mode are the sole route to its timed messages.

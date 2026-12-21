@@ -18,6 +18,7 @@ import { answerCredit, bindChannel, readDetails, releaseInfo, shareRelease, sugg
 import { icon } from './icons.ts';
 import { releaseWave, bindDiscussion, discussionHtml } from './releasecomments.ts';
 import { previewHtml } from './preview.ts';
+import { mountPremiere } from './premiere.ts';
 import { recommend, recButton, recLines, type RecOwner, type Recommendation } from './recommend.ts';
 import { reportButton } from './report.ts';
 import { uploadPicture } from './profile.ts';
@@ -39,6 +40,7 @@ export interface Release {
   replies?: string; state?: 'live' | 'withdrawn'; hidden?: boolean; take_gone?: boolean;
   followed?: boolean; // outside the band: whether you follow it (Volgen)
   release_at?: number;
+  premiere?: boolean; premiere_start?: number; premiere_until?: number; server_now?: number;
   post?: string; // the announcing post's page, right after Uitbrengen
   /** The page for people without an account, while public and the band's public page is on. */
   public_url?: string;
@@ -112,6 +114,13 @@ const CSS = `
 .relbars{display:inline-flex;gap:2px;align-items:flex-end;height:16px;flex:none}
 .relbars i{display:block;width:5px;min-height:2px;border-radius:2px;background:color-mix(in srgb,var(--ink) 22%,transparent)}
 .relbars i.on{background:var(--accent,#ff744e)}
+ak-premiere{display:flex;flex-wrap:wrap;gap:12px;min-width:0}
+ak-premiere .premiereControls{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:8px;flex:1 1 11rem;background:color-mix(in srgb,var(--accent,#ff744e) 10%,var(--card));border-radius:16px;padding:14px}
+ak-premiere [data-premiere-clock]{font-variant-numeric:tabular-nums}
+ak-premiere .liveChat{flex:2 1 19rem;max-height:min(420px,65svh)}
+ak-premiere[data-live]+ak-preview:not([data-current]){display:none}
+#relPlan:not([hidden]){display:grid;gap:6px}
+@media (max-width:700px){.relpage:has(ak-premiere) .relcov{max-width:80px}}
 #relDlg form{display:grid;gap:12px}#relDlg textarea{width:100%;font:inherit;min-height:88px}
 #relDlg fieldset{border:0;padding:0;margin:0;display:grid;gap:4px}#relDlg legend{font-size:13px;font-weight:600;color:var(--mut);margin-bottom:4px}
 @media (max-width:700px){.relpage{grid-template-columns:1fr}.relpage .relcov{max-width:260px}.rellist li{flex-wrap:wrap}}
@@ -121,7 +130,7 @@ function css() {
   document.head.append(Object.assign(document.createElement('style'), { id: 'releaseCss', textContent: CSS }));
 }
 
-const planned = (x: Release) => x.release_at ? 'Ingepland voor ' + new Date(x.release_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+const planned = (x: Release) => x.release_at ? (x.premiere ? 'Première op ' : 'Ingepland voor ') + new Date(x.release_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }) : '';
 const localDateTime = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
 const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map(w => [...w][0]).join('').toUpperCase() || '♪';
@@ -154,9 +163,12 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
       <label class="dlgf"><span>Datum op de uitgave</span><input name="day" type="date" value="${esc(rel?.day ?? take.day)}"></label>
       ${!rel || rel.release_at ? `<fieldset><legend>Wanneer uitbrengen?</legend>
         ${!rel ? '<label class="check"><input type="checkbox" name="schedule"> Inplannen voor later</label>' : ''}
-        <label class="dlgf" id="relPlan"${rel ? '' : ' hidden'}><span>Datum en tijd (${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)})</span>
+        <div id="relPlan"${rel ? '' : ' hidden'}><label class="dlgf"><span>Datum en tijd (${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)})</span>
         <input name="release_at" type="datetime-local" value="${rel?.release_at ? localDateTime(rel.release_at) : ''}">
-        <span class="small">Tot dan is de uitgave alleen voor ${person ? 'jou' : 'bandleden'} en mensen met een geheime link.</span></label></fieldset>` : ''}
+        <span class="small">Tot dan is de uitgave alleen voor ${person ? 'jou' : 'bandleden'} en mensen met een geheime link.</span></label>
+        <label class="check"><input type="checkbox" name="premiere"${rel?.premiere ? ' checked' : ''}> Als première</label>
+        <span class="small">Bij een première krijgen je volgers een melding. Wie de uitgave mag horen, kan ingelogd samen luisteren en chatten zolang het nummer speelt.</span>
+        </div></fieldset>` : ''}
       <fieldset><legend>Hoes</legend>
         <label class="check"><input type="radio" name="cover" value="none"${cover === 'none' ? ' checked' : ''}> ${person ? "Mijn initialen" : "Initialen van de band"}</label>
         ${person ? '' : `<label class="check"><input type="radio" name="cover" value="logo"${cover === 'logo' ? ' checked' : ''}> Logo van de band</label>`}
@@ -255,6 +267,7 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
           toast('Kies een geldige datum en tijd in de toekomst.'); input.focus(); return;
         }
         body.release_at = at;
+        body.premiere = el('premiere').checked;
       }
       if (coverPick !== 'image') body.cover = coverPick;
       if (!rel) body.recording = take.id;
@@ -271,10 +284,11 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
         save.textContent = 'Uitbrengen';
         toast('Je Muzikantkaart staat aan.');
       }
-      const r = await api<Release & { lyrics?: boolean; covers?: boolean; own_work?: boolean; release?: number; max?: number }>(rel ? 'PUT' : 'POST', rel ? `${endpoint}/${rel.id}` : endpoint, body);
+      const r = await api<Release & { no_duration?: boolean; lyrics?: boolean; covers?: boolean; own_work?: boolean; release?: number; max?: number }>(rel ? 'PUT' : 'POST', rel ? `${endpoint}/${rel.id}` : endpoint, body);
       save.disabled = false;
       if (!r.ok) {
         const j = r.j;
+        if (j?.no_duration) { toast('Voor een première moet de duur van de opname bekend zijn.'); return }
         if (j?.details) { toast('Controleer de links en de gekozen muzikanten.'); return }
         if (j?.rights) { toast('Vraag eerst toestemming aan iedereen die te horen is.'); return }
         if (j?.lyrics) { toast('Geen songtekst in de toelichting: daar staat een regel uit het liedje in.', 7000, 'shake'); el<HTMLTextAreaElement>('note').focus(); return }
@@ -300,6 +314,7 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
 /** The release page: /scene/bands/{band}/r/{id}. */
 export async function showRelease(main: HTMLElement, band: number, id: number, card = 0) {
   css();
+  const sent = performance.now();
   const r = await api<Release>('GET', `/api/releases/${id}`);
   const backTo = card ? `/scene/muzikanten/${card}` : `/scene/bands/${band}`;
   if (!r.ok || r.j.band !== band || (r.j.card ?? 0) !== card) {
@@ -316,6 +331,7 @@ export async function showRelease(main: HTMLElement, band: number, id: number, c
       <div class="relmeta">
         <h2 id="relTitle">${esc(x.title)}</h2>
         <p class="small"><a href="${backTo}">${esc(x.band_name)}</a> · ${esc(planned(x) || longDay(x.day))}${x.kind ? ' · ' + releaseKinds[x.kind] : ''} · ${icon('eye')} ${esc(AUD[x.audience])}${x.updated ? ' · <span class="rbadge" id="relUpdated" data-tip="De band heeft de take sindsdien opnieuw geknipt">Bijgewerkt</span>' : ''}</p>
+        ${x.premiere ? '<ak-premiere></ak-premiere>' : ''}
         ${x.audio ? previewHtml(releaseURL(x.audio), x.title, x.band_name, x.duration ?? 0, true) : ''}
         ${releaseWave(x)}
         ${releaseInfo(x)}
@@ -331,6 +347,7 @@ export async function showRelease(main: HTMLElement, band: number, id: number, c
       </div>
     </div>`;
   main.querySelector<HTMLButtonElement>('[data-rel-share]')!.onclick = () => shareRelease(x);
+  mountPremiere(main, x, sent, () => { void showRelease(main, band, id, card) });
   bindDiscussion(main, x);
   const tip = main.querySelector<HTMLButtonElement>('[data-recommend]');
   if (tip) tip.onclick = () => recommend(x, () => { if (main.contains(tip)) void showRelease(main, band, id, card) });
@@ -354,7 +371,7 @@ export async function bandReleases(el: HTMLElement, band: number): Promise<{ nam
   const r = await api<{ name: string; releases: Release[]; followed?: boolean; own?: boolean }>('GET', `/api/directory/${band}/channel`, undefined, true);
   if (!r.ok) { el.innerHTML = ''; return null }
   el.innerHTML = r.j.releases.length ? `<div class="row"><h3>Luisteren</h3><button data-channel-play>${icon('play')} Alles afspelen</button></div><ul class="rellist" id="tCardReleases">${r.j.releases.map(x => `<li data-release="${x.id}">${coverHtml(x, 48)}
-      <span class="grow"><a class="relt" href="${esc(x.page)}">${esc(x.title)}</a><br><span class="small">${esc(longDay(x.day))}${x.updated ? ' · Bijgewerkt' : ''}</span></span></li>`).join('')}</ul>` : '';
+      <span class="grow"><a class="relt" href="${esc(x.page)}">${esc(x.title)}</a><br><span class="small">${x.premiere_until ? 'Nu in première · ' : ''}${esc(longDay(x.day))}${x.updated ? ' · Bijgewerkt' : ''}</span></span></li>`).join('')}</ul>` : '';
   bindChannel(el, r.j.releases, r.j.followed);
   return { name: r.j.name, followed: r.j.followed, own: r.j.own };
 }
