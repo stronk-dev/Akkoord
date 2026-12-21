@@ -169,6 +169,7 @@ const JOBS = {
   versions:       { est: 40,  setup: c => [c.newBand('Versieband')] },
   // A home without a band: Niet meer volgen, oud-lid home, Aanhang worden (PERSONAS §2.4–2.6).
   // The phone bar per tier and the chat landing (U50); the db sets the tiers.
+  sectiontabs:    { est: 22,  setup: c => [c.newBand('Wolven'), c.newBand('Koperkapel'), c.bin, c.db] },
   phonebar:       { est: 40,  setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.db] },
   targets:        { est: 60,  server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
   thuis:          { est: 60,  setup: c => [c.newBand('Thuisband'), c.direct(1), c.direct(1), c.newBand('Buurband')] },

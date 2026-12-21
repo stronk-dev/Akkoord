@@ -1,5 +1,6 @@
 // Operator views. The server verifies both admin rights and a fresh credential.
 // Never fetch band content to explain access or account state here.
+import { sectionHome } from './sectionlinks.ts';
 import { tabs, views, route, path, link, positive, list, listStyle, type Tab, type Page } from './adminlists.ts';
 import { dashboard, dashboardStyle, count, attentionCount, type Attention } from './admindashboard.ts';
 import { $, api, app, esc, on, toast, mascot, arm, modal, nav, copy, type ApiRes } from './core.ts';
@@ -1996,7 +1997,7 @@ export function initBeheer() {
   admBtn.setAttribute('aria-label', 'Beheer');
   admBtn.innerHTML = icon('lock');
   (document.getElementById('srchBtn') ?? $('noticeBtn')).before(admBtn);
-  admBtn.onclick = () => nav('/beheer');
+  admBtn.onclick = () => nav(sectionHome('/beheer'));
   addEventListener('popstate', () => void drawAdmBtn());
   setInterval(() => { if (!document.hidden) void drawAdmBtn() }, 60000);
   on('me', () => { drawPausedBar(); drawAdminBox(); void drawAdmBtn() });

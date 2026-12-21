@@ -135,6 +135,9 @@ try {
   await B.until(`return document.getElementById('vSongs').classList.contains('active')`);
   check(await B.until(`const b=document.getElementById('gigBadge');return !b.hidden&&b.textContent==='1'&&getComputedStyle(b).display!=='none'`, 12000), 'lid 390: Agenda counts 1 day part waiting for Bram’s answer', await B.ev(`return document.getElementById('gigBadge').outerHTML`));
   await B.click('nav.rail a[data-nav=agenda]');
+  check(await B.until(`return location.pathname.endsWith('/planner') && document.querySelector('#vPlan.active [data-agseg=maand][aria-selected=true]')?.offsetWidth>0`),
+    'lid 390: Agenda remembers Maand after leaving, even when the answer badge appears');
+  await B.click('#vPlan [data-agseg=komend]');
   // Kom je? is answered on the day sheet only (U99a): Komend's row says so and the line on top points there.
   const row = await B.until(`const r=document.querySelector('#agList [data-gig="${ev?.id}"]');if(!r)return false;const l=document.querySelector('#agAsks [data-askday="${askDay}"]');return l&&{text:r.textContent,buttons:r.querySelectorAll('[data-ans]').length,inView:l.getBoundingClientRect().bottom<=document.querySelector('nav.rail').getBoundingClientRect().top}`);
   check(row && row.text.includes('Repetitie') && row.text.includes('Oefenhok') && row.text.includes('Nog jouw antwoord') && row.buttons === 0 && row.inView, 'lid 390: Komend lists the rehearsal as "Nog jouw antwoord" without answer buttons; the line on top points to its day', row);

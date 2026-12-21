@@ -50,6 +50,15 @@ web/src/app/presencepure.ts     ALL
 web/src/app/avatar.ts           ALL walkthrough
 web/src/app/prefsync.ts         ALL
 test/e2e/cdp.mjs                ALL
+test/e2e/sectiontabs.mjs        SELF
+web/src/app/sectiontabs.ts      sectiontabs phonebar recfind
+web/src/app/sectionlinks.ts     sectiontabs phonebar recfind
+web/src/app/ik.ts               sectiontabs
+web/src/app/beheer.ts           sectiontabs
+web/src/app/practice.ts         sectiontabs
+web/src/app/tiers.ts            sectiontabs
+web/src/app/sceneview.ts        sectiontabs
+web/src/app/band.ts             sectiontabs
 test/e2e/browser-owner.mjs      ALL
 test/e2e/browser-clean.mjs      ALL
 test/e2e/browser.test.mjs       NONE

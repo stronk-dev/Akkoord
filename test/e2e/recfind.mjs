@@ -211,6 +211,19 @@ try {
       check(ready,`${w}: ${scope} keeps its search and has 20 of 105 rows`);
       await a.click('[data-opage="20"]');
       check(await a.until(`return document.querySelector('.rs-pages')?.textContent.includes('21–40 van 105') && document.querySelector('#rlQ').value==='${query}'`),`${w}: next page of ${scope}`);
+      if (scope === 'whole') {
+        await a.click('nav.rail [data-nav=liedjes]');
+        await a.until("return !!document.querySelector('#vSongs.active')");
+        if (w === 390) {
+          await a.click('#railMore');
+          await a.until("return !![...document.querySelectorAll('.pop [role=menuitem]')].find(b=>b.textContent.trim().startsWith('Opnames'))");
+          await a.ev("[...document.querySelectorAll('.pop [role=menuitem]')].find(b=>b.textContent.trim().startsWith('Opnames')).click()");
+        } else await a.click('nav.rail [data-nav=opnames]');
+        check(await a.until(`return location.search === '?scope=whole' &&
+          document.querySelector('#vRec.active [data-oscope=whole][aria-pressed=true]')?.offsetWidth > 0 &&
+          document.querySelector('#rlQ')?.value === '' && document.querySelector('#rList [data-whole]')?.offsetWidth>0`),
+          `${w}: Opnames recalls Hele opnames without replaying the old page or search`);
+      }
     }
     const before = await a.ev(`const el=document.querySelector('#rList');el.scrollTop=420;return el.scrollTop`);
     await a.click('#rList .rs-row:nth-child(8)');
