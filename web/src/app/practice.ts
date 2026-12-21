@@ -24,16 +24,80 @@ import { findPanel } from './reeks.ts';
 import { parseMeter, parseTempo, clampBpm, barLen } from '../music/beat.ts';
 import { run, type Run } from './metronome.ts';
 import { changeWork, overlay, syncWork, workState } from './workqueue.ts';
-import { setDoing } from './live.ts';
+import { eventName } from './firstday.ts';
+import { setDoing, onLive } from './live.ts';
 import { claimPlayback } from './playback.ts';
 import { filterHtml, practiceParts, partSelect } from './workparts.ts';
-import { snapshot as partSnapshot, sectionWork, type PracticePart, plan, partOf, matches, resolveEntry, visibleWork, reorderWork, type Session, type PracticeParts, type SetItem, type SetSource } from '../music/workplan.ts';
+import { datedRows, datedParts, type DatedRow, type DatedRoles, snapshot as partSnapshot, sectionWork, type PracticePart, plan, partOf, matches, resolveEntry, visibleWork, reorderWork, type Session, type PracticeParts, type SetItem, type SetSource } from '../music/workplan.ts';
 import { daysBetween, dayKey, splitWork, readiness, type WorkItem, type Drill, type PGig, type Ready } from '../music/practice.ts';
 import { lessonHref, practicePart } from '../music/workplay.ts';
 import { changeHint, levelKey } from './practicecopy.ts';
 import { byPointer } from './touch.ts';
 import { installStaffCss } from './staff.ts';
 import { METER_CSS, practiceStaff } from './oefenmaten.ts';
+
+// An appointment is a view of one set revision. It never writes into the
+// practice queue and is intentionally absent from trainer/session bookmarks.
+type PracticeDate = {error:'missing'|'retry'} | {
+  event:number; set:number; rev:number; day:string; kind:string; rows:DatedRow[]; filter:string;
+};
+let dated:PracticeDate|undefined, practiceSeq=0;
+async function loadDate(q:URLSearchParams):Promise<PracticeDate|undefined> {
+  if(!q.has('event') || !q.has('voor') || q.has('bron') || q.has('wissel') || q.has('item'))return;
+  const event=Number(q.get('event')), set=Number(/^setlist:(\d+)$/.exec(q.get('voor')!)?.[1]);
+  if(!Number.isSafeInteger(event)||event<=0||!Number.isSafeInteger(set)||set<=0||!full())return {error:'missing'};
+  const [day,roles]=await Promise.all([
+    api<{id:number;kind:string;day:string;state:string;setlist?:number}>('GET','/api/planner/events/'+event,undefined,true),
+    api<DatedRoles[]>('GET',`/api/songroles?set=${set}&event=${event}`,undefined,true)
+  ]);
+  if(!day.ok || !roles.ok)return {error:[day,roles].some(r=>[403,404].includes(r.status))?'missing':'retry'};
+  if(day.j.setlist!==set || day.j.id!==event || day.j.state==='geschrapt')return {error:'missing'};
+  const source=setlists.find(s=>s.id===set);
+  if(!source?.rev)return {error:'retry'};
+  const rows=datedRows(source,event,roles.j,app.me?.id??0);
+  if(!rows)return {error:'retry'};
+  const saved=history.state?.practiceDate;
+  const prior=saved?.owner===owner()&&saved.event===event&&saved.set===set ? saved.filter : 'mine';
+  const keep=prior===''||rows.some(row=>datedParts(row,prior).length);
+  return {event,set,rev:source.rev,day:day.j.day,kind:day.j.kind,rows,filter:keep?prior:'mine'};
+}
+
+function rememberDate(position?:number) {
+  if(!dated || 'error' in dated)return;
+  const {set,event,rev,filter}=dated;
+  history.replaceState({...history.state,practiceDate:{owner:owner(),set,event,rev,filter,position}},'');
+}
+
+function dateHtml(d:PracticeDate) {
+  if('error' in d)return `<section id="prDate" class="prSession" role="status">
+    ${msg(d.error==='missing'?'practiceDate.missing':'practiceDate.retry')}
+    <button class="sm" id="prDateRetry">${msg('learn.retry')}</button></section>`;
+  const options=filterHtml(d.rows.flatMap(row=>row.mine),'prFilter',d.filter,true);
+  const rows=d.rows.map(row=>{
+    const mine=datedParts(row,d.filter);
+    if(d.filter&&!mine.length)return '';
+    const target=practicePart(...mine.flatMap(p=>[p.instrument,p.label]));
+    const href=lessonHref(row.song,'',target,row.item)+'&set='+d.set+'&event='+d.event;
+    return `<li value="${row.position}"><a data-pr-position="${row.position}" href="${esc(href)}">
+      <span class="small">${row.position}</span>
+      <span><b>${esc(row.title||msg('songs.untitled'))}</b>${row.version?` <span class="small">· ${esc(row.version)}</span>`:''}</span>
+      <span class="prDatePart">${esc(mine.map(p=>p.label.slice(0,1).toLocaleUpperCase(locale())+p.label.slice(1)).join(' · '))}</span></a></li>`;
+  }).join('');
+  const day=new Date(d.day+'T12:00').toLocaleDateString(locale(),{weekday:'long',day:'numeric',month:'long'});
+  return `<section id="prDate" data-event="${d.event}" aria-labelledby="prDateTitle">
+    <div class="jhead"><h3 id="prDateTitle">${esc(eventName(d.kind))} · ${esc(day)}</h3>${trainSet(d.set)}</div>
+    ${options}
+    ${rows?`<ol>${rows}</ol>`:d.rows.length?`<div class="prSession">${msg('practiceDate.none')} <button class="sm" id="prDateAll">${msg('practiceDate.show')}</button></div>`:`<p>${msg('practiceDate.empty')}</p>`}
+  </section>`;
+}
+
+function filterDate(value:string) {
+  if(!dated || 'error' in dated)return;
+  dated.filter=value;
+  rememberDate();
+  $('prDate').outerHTML=dateHtml(dated);
+  document.querySelector<HTMLElement>('#prDate select,#prDate [data-pr-position]')?.focus({preventScroll:true});
+}
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -54,17 +118,17 @@ type Pending = { path: string; body: any; band?: string }; // band: where it was
 // Drill entries are append-only. Worklist edits have a separate checked queue.
 let pending: Pending[] = [];
 
-async function fetchAll(): Promise<boolean> {
+async function fetchAll(ticket?:number): Promise<boolean> {
   if (!app.me) return false;
   const who=owner();
   if(workState().count)await syncWork();
   if(owner()!==who)return false;
   const [p, s, l, roles] = await Promise.all([api<Data>('GET', `/api/practice?today=${dayKey(now())}`), api<any[]>('GET', '/api/songs'), api<any[]>('GET', '/api/setlists'),practiceParts()]);
-  if(who!==owner()) return false;
+  if(who!==owner() || (ticket!=null && ticket!==practiceSeq)) return false;
   parts=roles;
   if (p.ok) { data = p.j; data.work=overlay(data.work); }
   if (s.ok) songs = s.j.map(x => ({ id: x.id, title: x.title || msg('songs.untitled'), status: x.status ?? '' })).sort((a, b) => a.title.localeCompare(b.title, locale()));
-  if (l.ok) setlists = l.j.map(x => ({ id: x.id, name: x.name || msg('agenda.setlist'), items: x.items ?? [] }));
+  setlists = (l.ok?l.j:[]).map(x => ({ id: x.id, rev:x.rev, name: x.name || msg('agenda.setlist'), items: x.items ?? [] }));
   return p.ok;
 }
 /** Drills not sent yet count too. */
@@ -137,7 +201,7 @@ let session:Session|null=null, inSession=false, focusWork:WorkItem|undefined;
 let gigItem:SetItem|undefined, filter='', parts:PracticeParts=new Map();
 const sessionKey=()=> 'akkoord.practise.'+band()+'.'+owner();
 const gigSet=()=>setlists.find(s=>s.id===data.gig?.setlist);
-const visible=(w:WorkItem)=>visibleWork(w,parts,filter,app.me?.id??0);
+const visible=(w:WorkItem)=>!!dated||visibleWork(w,parts,filter,app.me?.id??0);
 const includeGig=(id:number)=>matches(parts.get(id)??[],filter,app.me?.id??0);
 const linked=(w:WorkItem)=>!!(w.song||w.sheet);
 const workTitle=(w:WorkItem)=>w.song?songTitle(w.song):w.sheet?w.collection||msg('learn.collection'):msg('learn.gone');
@@ -238,6 +302,10 @@ export function initPractice() {
     <section id="prLijst"></section><section id="prWissel" hidden></section></div>`;
   v.addEventListener('click', e => {
     const t = e.target as HTMLElement;
+    const chosen=t.closest<HTMLElement>('[data-pr-position]');
+    if(chosen)rememberDate(Number(chosen.dataset.prPosition));
+    if(t.closest('#prDateRetry')){void showPractice();return}
+    if(t.closest('#prDateAll')){filterDate('');return}
     if(t.closest('#prRetry,#prDiscard')){void syncWork(!!t.closest('#prDiscard')).then(()=>showPractice());return}
     if(t.closest('#prTune')){openTuner();return}
     if(t.closest('[data-om-start]')) { document.querySelector<HTMLElement>('#prStart,#prResume')?.click(); return }
@@ -269,7 +337,7 @@ export function initPractice() {
   v.addEventListener('change', e => {
     const t = e.target as HTMLSelectElement;
     if (t.id === 'prLearnShare') { void shareLearn(t as unknown as HTMLInputElement); return }
-    if(t.id==='prFilter'){filter=t.value;drawList();$('prFilter')?.focus();return}
+    if(t.id==='prFilter'){if(dated){filterDate(t.value);return}filter=t.value;drawList();$('prFilter')?.focus();return}
     if (t.id === 'prBron') { focusWork=undefined; gigItem=undefined; bronSel = t.value; bronSec = undefined; stopDrill(false); drawWissel() }
   });
   v.addEventListener('submit', e => { e.preventDefault(); if ((e.target as HTMLElement).id === 'prAdd' && addPick) submitAdd() });
@@ -285,14 +353,21 @@ export function initPractice() {
     if (e.key === 'Escape') $('prAddRes').hidden = true;
   });
   let loadedFor='';
-  on('route',()=>{if(!$('vPrac').classList.contains('active')){stopDrill(false);inSession=false;gigItem=undefined;focusWork=undefined}});
+  onLive(e=>{
+    if(!dated || e.type!=='changed'||!['planner','setlists','songroles','members','songs'].includes(e.topic??'')||!v.classList.contains('active'))return;
+    // Keep unsaved worklist fields intact until an explicit refresh.
+    dated={error:'retry'};
+    const el=document.getElementById('prDate');
+    if(el)el.outerHTML=dateHtml(dated);
+  });
+  on('route',()=>{if(!$('vPrac').classList.contains('active')){practiceSeq++;dated=undefined;stopDrill(false);inSession=false;gigItem=undefined;focusWork=undefined}});
   on('me', () => {
     if(owner()!==loadedFor){
       stopDrill(false);
       document.getElementById('prBar')?.remove();
       barSong=null;
       loadedFor=owner(); data={work:[],drills:[],gig:null}; docs.clear();rekeyed.clear();
-      parts.clear();filter='';songs=[];setlists=[];addPick='';openRings.clear();session=null; inSession=false;gigItem=undefined;focusWork=undefined;bronSel='';bron=null;
+      practiceSeq++;dated=undefined;parts.clear();filter='';songs=[];setlists=[];addPick='';openRings.clear();session=null; inSession=false;gigItem=undefined;focusWork=undefined;bronSel='';bron=null;
       $('prLijst').replaceChildren();$('prWissel').replaceChildren();
     }
     pending = app.me ? load<Pending[]>(pendingKey(), []).filter(p => p.path === '/api/practice/drills') : []; if ($('vPrac').classList.contains('active')) showPractice() });
@@ -319,6 +394,9 @@ function setTab(t: Tab) {
 }
 
 export async function showPractice() {
+  const ticket=++practiceSeq;
+  if(dated)$('prLijst').replaceChildren();
+  dated=undefined;
   document.title = msg('rail.oefenen')+' · Akkoord';
   const q = new URLSearchParams(location.search);
   // A direct list link wins over a prior exercise on this tab.
@@ -333,19 +411,32 @@ export async function showPractice() {
     $('prLijst').innerHTML = `<div class="empty"><akkoord-mascot></akkoord-mascot><p>${msg('learn.signIn')}</p></div>`;
     setTab('lijst'); return;
   }
-  await flushPending();
   const who = owner();
-  await fetchAll();
-  if (who !== owner()) return;
+  if(q.has('voor')&&q.has('event'))$('prLijst').textContent=msg('common.loading');
+  await flushPending();
+  if (ticket!==practiceSeq || who !== owner()) return;
+  await fetchAll(ticket);
+  if (ticket!==practiceSeq || who !== owner()) return;
+  const selection=await loadDate(q);
+  if (ticket!==practiceSeq || who !== owner() || !$('vPrac').classList.contains('active')) return;
+  dated=selection;
+  if(dated)tab='lijst';
   session=readSession();inSession=false;gigItem=undefined;focusWork=undefined;docs.clear();
   if(q.has('item')) {
     const item=data.work.find(x=>x.id===Number(q.get('item')));
     if(item&&linked(item)){trainerTarget(item); return}
     tab='lijst';toast(msg('learn.missing'));
   }
-  if (q.has('voor')) openFor(q.get('voor')!);
+  if (q.has('voor')&&!dated&&!q.has('bron')) openFor(q.get('voor')!);
   else if (location.hash === '#prLearnG') focusTarget = '#prLearnG';
   setTab(tab);
+  if(dated && !('error' in dated)){
+    $('prDate').classList.add('fresh');
+    const saved=history.state?.practiceDate;
+    if(saved?.owner===owner()&&saved.event===dated.event&&saved.set===dated.set&&saved.rev===dated.rev){
+      document.querySelector<HTMLElement>(`#prDate [data-pr-position="${Number(saved.position)}"]`)?.focus({preventScroll:true});
+    }else $('vPrac').scrollTop=0;
+  }
   const at = focusTarget && document.querySelector<HTMLElement>(focusTarget);
   focusTarget = '';
   if (at) { at.scrollIntoView({ block: 'start' }); at.classList.add('fresh') }
@@ -361,7 +452,7 @@ function learnHtml(open: WorkItem[]): string {
   const done = all.filter(w => w.done).length, day = l.event_day && l.event_day >= dayKey(now()) ? gigDay(l.event_day) : '';
   const title = [day ? msg('learn.forDay', {day}) : msg('learn.band'), l.made_by ? msg('learn.by', {name:l.made_by}) : ''].filter(Boolean).join(' · ');
   return `<section class="prGroup" id="prLearnG" aria-labelledby="prLearnH">
-    <div class="jhead"><h3 id="prLearnH">${icon('flag')} ${esc(title)}</h3>${trainSet(learnGig()?.setlist)}<span class="small" id="prLearnLeft">${done < all.length ? msg('learn.checked', {done, total:all.length}) : msg('learn.allChecked')}</span></div>
+    <div class="jhead"><h3 id="prLearnH">${icon('flag')} ${esc(title)}</h3>${dated?'':trainSet(learnGig()?.setlist)}<span class="small" id="prLearnLeft">${done < all.length ? msg('learn.checked', {done, total:all.length}) : msg('learn.allChecked')}</span></div>
     ${open.length ? `<ol class="prq" id="prLearnL">${open.map((w, i) => itemHtml(w, i, open.length)).join('')}</ol>` : `<p class="small">${done < all.length ? msg('learn.noPart') : msg('learn.doneBand')}</p>`}
     <label class="chk small"><input type="checkbox" id="prLearnShare"${l.share ? ' checked' : ''}> ${msg('learn.share')} <span class="small">${msg('learn.shareHint',{count:msg('learn.checked',{done, total:all.length})})}</span></label></section>`;
 }
@@ -484,7 +575,7 @@ function drawMeter() {
   const el = document.getElementById('prMaten');
   if (!el || !app.me) return;
   const start = document.getElementById('prStart') ? msg('learn.start') : document.getElementById('prResume') ? msg('learn.continue') : '';
-  el.innerHTML = practiceStaff(data.work.filter(visible), dayKey(now()), upcomingGigs()[0]?.day, meterSize.matches ? 5 : 3, start);
+  el.innerHTML = practiceStaff(data.work.filter(visible), dayKey(now()), dated?undefined:upcomingGigs()[0]?.day, meterSize.matches ? 5 : 3, start);
 }
 function openNextGig() {
   const ring = document.querySelector<HTMLElement>('#prReady .prGig.first');
@@ -513,7 +604,7 @@ function drawList() {
   if(!available.length || (filter!=='mine'&&!matches(available,filter,0)))filter='';
   const { open, done } = splitWork(data.work.filter(visible));
   const own = open.filter(w => !w.learn), fromBand = open.filter(w => w.learn), group = learnHtml(fromBand);
-  const options=filterHtml(available,'prFilter',filter);
+  const options=dated?'':filterHtml(available,'prFilter',filter);
   // Naar Spotify (spotify.ts): only while the admin offers a member's own Spotify.
   const spot=app.me.spotify&&own.length?`<button class="sm" data-spotify-werk data-tip="${esc(msg('learn.personalSpotify'))}">${icon('listen')} ${msg('setlist.spotify')}</button>`:'';
   const sheets=collecties().filter(c=>c.sid&&!c.loc&&c.chords.length);
@@ -521,7 +612,7 @@ function drawList() {
   $('prLijst').innerHTML = `${sync.count?`<div class="prSession" role="status">${sync.conflict?`
     <span>${msg('learn.conflict')} ${sync.draft?msg('learn.yourNote')+' · '+esc(sync.draft):''}</span>
     <button class="sm" id="prDiscard">${msg('learn.discard')}</button>`:`<span>${msg('learn.pending',{count:sync.count})}</span>`}
-    <button class="sm" id="prRetry">${msg('learn.retry')}</button></div>`:''}${readyHtml(open)}
+    <button class="sm" id="prRetry">${msg('learn.retry')}</button></div>`:''}${dated?dateHtml(dated):readyHtml(open)}
     <section id="prMaten" aria-label="${esc(msg('learn.meter'))}"></section>
     ${group}${group ? `<h3 class="prGroupH">${icon('list')} ${msg('learn.mine')}</h3>` : ''}
     <form id="prAdd" class="pradd${addPick ? ' picked' : ''}" role="search"><div class="prAddQ">${icon('search')}<input id="prAddQ" autocomplete="off" placeholder="${esc(msg('learn.find'))}" aria-label="${esc(msg('learn.search'))}" aria-controls="prAddRes" value="${esc(addPick ? pickTitle(addPick) : '')}"${songs.length||sheets.length ? '' : ' disabled'}>
@@ -533,7 +624,7 @@ function drawList() {
       <button id="prAddGo" class="pri">${icon('plus')} ${msg('learn.add')}</button></div></form>
     ${options||spot?`<div class="jhead"><span class="small">${msg('learn.left',{count:own.length})}</span>${options}${spot}</div>`:''}
     ${own.length ? `<ol class="prq" id="prWork">${own.map((w, i) => itemHtml(w, i, own.length)).join('')}</ol>`
-    : filter?`<p class="small">${msg('learn.noWorkPart')}</p>`: group ? `<p class="small">${msg('learn.noPersonal')}</p>` : `<div class="empty"><akkoord-mascot></akkoord-mascot><p>${msg('learn.empty')}</p><p class="small">${msg('learn.emptyHint',{icon:icon('list'),action:byPointer(msg('learn.click'),msg('learn.tap'))})}</p></div>`}
+    : filter&&!dated?`<p class="small">${msg('learn.noWorkPart')}</p>`: group ? `<p class="small">${msg('learn.noPersonal')}</p>` : `<div class="empty"><akkoord-mascot></akkoord-mascot><p>${msg('learn.empty')}</p><p class="small">${msg('learn.emptyHint',{icon:icon('list'),action:byPointer(msg('learn.click'),msg('learn.tap'))})}</p></div>`}
     ${done.length ? `<details id="prDone"><summary>${msg('learn.marked')} (${done.length})</summary><button class="sm" data-om-log="" hidden>${msg('learn.allDays')}</button><ul class="prlog">${done.map(w => `<li data-id="${w.id}" data-day="${dayKey(w.done!)}"><span class="small">${esc(day(w.done!))}</span>
       <a ${linked(w)?`href="${esc(workHref(w))}"`:""}>${esc(workTitle(w))}</a>${targetText(w)?` <span class="prsec">${esc(targetText(w))}</span>`:""}${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${w.note ? ` <span class="small">${esc(w.note)}</span>` : ''}
       ${w.learn ? ` <span class="small">${msg('learn.band').toLocaleLowerCase(locale())}</span>` : ''}<span class="sp"></span><button class="sm" data-reopen="${w.id}">${icon('undo')} ${msg('learn.reopen')}</button>${w.learn ? '' : `<button class="sm" data-del="${w.id}" aria-label="${esc(msg('setlist.delete'))}">${icon('x')}</button>`}</li>`).join('')}</ul></details>` : ''}
@@ -1229,6 +1320,16 @@ const CSS = `
 .prhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .prtools{display:inline-flex;gap:6px}#prGrips{display:inline-flex;align-items:center;gap:4px}
 .prReady{display:grid;gap:8px}
+#prDate .jhead{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#prDate h3{margin:0;overflow-wrap:anywhere}
+#prDate button{min-height:44px}
+#prDate select{margin-top:8px;min-height:44px;font-size:16px}
+#prDate ol{padding:0;margin:10px 0 0;list-style:none}
+#prDate li{border-top:1px solid var(--line)}
+#prDate a{display:grid;align-items:center;grid-template-columns:3ch minmax(0,1fr) minmax(0,34%);gap:10px;padding:8px 4px;min-height:46px;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
+#prDate a:is(:hover,:focus-visible){background:var(--card);color:var(--accent-text)}
+.prDatePart{color:var(--accent-text);font-weight:600}
+@media(max-width:700px){#prDate a{grid-template-columns:3ch minmax(0,1fr);row-gap:2px}.prDatePart{grid-column:2;font-size:14px}.prDatePart:empty{display:none}#prDate b{display:block}}
 .prGig{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;background:color-mix(in srgb,#2f9e44 6%,var(--card));border:1px solid color-mix(in srgb,#2f9e44 22%,var(--line));border-radius:14px;padding:10px 12px}
 .prGig:not(.first){background:var(--card);border-color:var(--line);padding:6px 12px}
 .prRing{display:flex;align-items:center;gap:12px;min-width:0;max-width:100%;white-space:normal;justify-content:flex-start;min-height:0;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit}

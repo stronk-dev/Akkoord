@@ -57,12 +57,17 @@ type RoleChange struct {
 type SongRoles struct {
 	DecisionID int64 `json:"decision_id,omitempty"`
 	SongRoleTarget
-	Title   string       `json:"title"`
-	Scope   string       `json:"scope"`
-	Base    string       `json:"base"`
-	Parts   []SongPart   `json:"parts"`
-	Members []RoleMember `json:"members,omitempty"`
-	History []RoleChange `json:"history,omitempty"`
+	// Scoped summaries let callers match the exact set revision and show
+	// the resolved arrangement without fetching each song separately.
+	SetRev         int64        `json:"set_rev,omitempty"`
+	VersionName    string       `json:"version_name,omitempty"`
+	VersionMissing bool         `json:"version_missing,omitempty"`
+	Title          string       `json:"title"`
+	Scope          string       `json:"scope"`
+	Base           string       `json:"base"`
+	Parts          []SongPart   `json:"parts"`
+	Members        []RoleMember `json:"members,omitempty"`
+	History        []RoleChange `json:"history,omitempty"`
 }
 type RoleEdit struct {
 	Base string    `json:"base"`
@@ -88,8 +93,8 @@ type rolePlan struct {
 	sub map[int64]int64
 }
 type roleSong struct {
-	title      string
-	band, root int64
+	title, versionName string
+	band, root         int64
 }
 
 func (t SongRoleTarget) scope() string {
@@ -177,7 +182,7 @@ func (p *rolePlan) load(ctx context.Context, tx *sql.Tx, m Member, q SongRoleTar
 			return err
 		}
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,title,coalesce(band_row,0),coalesce(version_of,0) FROM songs WHERE workspace_id=?1 AND deleted_at IS NULL AND (?2=0 OR id=?2 OR version_of=?2) ORDER BY id`, ws, q.Song)
+	rows, err := tx.QueryContext(ctx, `SELECT id,title,coalesce(band_row,0),coalesce(version_of,0),version_name FROM songs WHERE workspace_id=?1 AND deleted_at IS NULL AND (?2=0 OR id=?2 OR version_of=?2) ORDER BY id`, ws, q.Song)
 	if err != nil {
 		return err
 	}
@@ -186,7 +191,7 @@ func (p *rolePlan) load(ctx context.Context, tx *sql.Tx, m Member, q SongRoleTar
 	for rows.Next() {
 		var id int64
 		var s roleSong
-		if err = rows.Scan(&id, &s.title, &s.band, &s.root); err != nil {
+		if err = rows.Scan(&id, &s.title, &s.band, &s.root, &s.versionName); err != nil {
 			return err
 		}
 		p.songs[id] = s
@@ -305,6 +310,17 @@ func (p *rolePlan) resolve(t SongRoleTarget) SongRoles {
 	ver := t.Version
 	if ver == 0 && (t.Set != 0 || t.Event != 0) {
 		ver = song.band
+	}
+	if t.Set != 0 {
+		r.SetRev = p.setRev
+		if ver != 0 {
+			version := p.songs[ver]
+			if version.root == t.Song {
+				r.VersionName = version.versionName
+			} else {
+				r.VersionMissing = true
+			}
+		}
 	}
 	chain := []SongRoleTarget{{Song: t.Song}}
 	if ver != 0 {

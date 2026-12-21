@@ -486,6 +486,77 @@ try {
   check(await A.until(`return !!document.querySelector('#toast.act button')`),'Bezetting offers a route to private practice');
   await A.click('#toast.act button');
   check(await A.until(`return !!document.querySelector('#prWork .prq-a')&&(await(await fetch('/api/practice')).json()).work.some(w=>w.part&&!w.section&&!w.done)`),'Bezetting to Werklijst retains the selected part');
+  // A set linked twice. The row, arrangement, assigned part and tempo must
+  // survive the trip to the sheet and back, even beyond the date's preview.
+  const rehearsalSong=await A.ev(post('/api/songs',{body:'Title: Nachtbus\n\n[Couplet]\nC G\n'}));
+  const sid=rehearsalSong.id;
+  const acoustic=await A.ev(post('/api/songs/'+sid+'/versions',{name:'Akoestische uitvoering met een lange naam',base:rehearsalSong.rev}));
+  check(acoustic.id>0,'created pinned practice version',acoustic);
+  const items=Array.from({length:100},(_,i)=>i===30||i===98 ? {song:sid,version:acoustic.id,bpm:i===30?95:121}:{song:sid,bpm:103});
+  const concert=await A.ev(post('/api/setlists',{name:'Twee avonden',items}));
+  const rehearsal=await A.ev(post('/api/planner/events',{day:'2031-02-13',part:'avond',kind:'repetitie',setlist:concert.id}));
+  const show=await A.ev(post('/api/planner/events',{day:'2031-02-15',part:'avond',kind:'optreden',setlist:concert.id}));
+  const who=await A.ev("return (await(await fetch('/api/me')).json()).id");
+  const otherPlayer=await B.ev("return (await(await fetch('/api/me')).json()).id");
+  const put=async(path,body)=>A.ev(`const r=await fetch(${JSON.stringify(path)},{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${JSON.stringify(JSON.stringify(body))}});return {ok:r.ok,data:await r.json()}`);
+  check((await put('/api/planner/roles',{roles:['bas'],usual:['bas']})).ok,'fixed bass for the ordinary set');
+  const roleUrl=`/api/songroles/${sid}?version=${acoustic.id}&set=${concert.id}&event=${rehearsal.id}`;
+  const roster=await A.ev(`return (await fetch('${roleUrl}')).json()`);
+  const bass=roster.parts.find(p=>p.instrument==='bas');
+  const before=JSON.stringify(await workItems());
+  const offer=await put(roleUrl,{key:bass.key,base:roster.base,part:{...bass,players:[{id:who},{id:otherPlayer,offer:true}]}});
+  check(offer.ok,'a volunteer with no personal practice item',offer);
+  const route=`/oefenen?voor=setlist:${concert.id}&event=${rehearsal.id}`;
+  await B.go(route);
+  check(await B.until(`return !!document.querySelector('#prDateAll')&&!document.querySelector('#prDate li')&&!document.querySelector('#prWork')`),'volunteering does not grant an assignment');
+  await B.click('#prDateAll');
+  check(await B.until(`return document.querySelectorAll('#prDate li').length===100&&!document.querySelector('#prWork')`),'whole set remains available without claiming parts or creating tasks');
+  const sub=await put(roleUrl,{key:bass.key,base:offer.data.base,part:{...bass,players:[{id:otherPlayer},{id:who,offer:true}]}});
+  check(sub.ok,'substitute confirmed for rehearsal only',sub);
+  const voice='Tweede stem in de laatste twee refreinen';
+  const assigned=await put(roleUrl,{key:'',base:sub.data.base,part:{label:voice,instrument:'zang',state:'assigned',players:[{id:who},{id:otherPlayer}]}});
+  check(assigned.ok,'two confirmed singers',assigned);
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await A.size(w,h);
+    await A.go('/afspraak/'+rehearsal.id);
+    const link='#vAfspraak [data-b=set] a[href*="/oefenen?"]';
+    check(await A.until(`return document.querySelector('${link}')?.offsetWidth>0`),'practice on this rehearsal '+w);
+    await A.click(link);
+    check(await A.until(`return document.querySelectorAll('#prDate[data-event="${rehearsal.id}"] li').length===100 && prFilter.value==='mine' && !!document.querySelector('#prWork .prq-a')`),'ordered rehearsal above private list '+w);
+    const row='#prDate a[data-pr-position="99"]';
+    check(await A.ev(`const a=document.querySelector('${row}'),q=new URL(a.href).searchParams;
+      return a.textContent.includes('Akoestische')&&a.textContent.includes('${voice}')&&
+        q.get('settempo')==='121'&&q.get('oefenmix')==='no-vocals'&&q.get('versie')==='${acoustic.id}'&&
+        document.querySelector('[data-pr-position="31"]').href.includes('settempo=95')&&
+        [...prDate.querySelectorAll('li')].every(e=>e.scrollWidth<=e.clientWidth+1)&&prDate.getBoundingClientRect().right<=innerWidth+1`),'version, mix, two tempos and long labels fit '+w);
+    await A.type('#prFilter','i:bas');
+    check(await A.ev(`return prDate.querySelectorAll('li').length===98&&!document.querySelector('${row}')`),'offering bass adds no assignment '+w);
+    await A.type('#prFilter','i:zang');
+    check(await A.ev(`return [...prDate.querySelectorAll('li')].map(e=>e.value).join(',')==='31,99'`),'vocals preserve both set numbers '+w);
+    if(process.env.E2E_SHOTS)await A.shot(process.env.E2E_SHOTS+'/practice-event-'+w+'.png');
+    await A.click(row);
+    check(await A.until(`return vSongs.classList.contains('active')&&new URLSearchParams(location.search).get('versie')==='${acoustic.id}'&&sMineParts.textContent.includes('${voice}')`),'opened the actual arrangement and its event assignment '+w);
+    await A.ev('history.back()');
+    check(await A.until(`return vPrac.classList.contains('active')&&prFilter.value==='i:zang'&&document.activeElement.matches('${row}')`),'back restores filter and position '+w);
+    await A.go('/setlijsten/'+concert.id+'?event='+show.id);
+    check(await A.until(`return !!document.querySelector('[data-a="train"]')`),'set action available '+w);
+    await A.click('[data-a="train"]');
+    check(await A.until(`return prDate.dataset.event==='${show.id}'&&document.querySelector('${row}')?.href.includes('oefenmix=no-bass')&&!prDate.textContent.includes('${voice}')`),'other date retains fixed bass '+w);
+    await A.click('#prDate [data-train-set]');
+    check(await A.until(`return !prWissel.hidden&&prBron.value==='setlist:${concert.id}'`),'explicit trainer available '+w);
+  }
+  check(JSON.stringify(await workItems())===before,'date, role and trainer visits leave all private work intact');
+  await A.go('/afspraak/'+rehearsal.id);
+  check(await A.until(`return !!document.querySelector('#vAfspraak [data-b=set] a[href*="/oefenen?"]')`),'return to rehearsal for failed lookup');
+  await A.ev(`window.scopeFetch=window.fetch;window.fetch=(url,...args)=>String(url).includes('/api/songroles?set=')?Promise.resolve(new Response('{}',{status:503})):window.scopeFetch(url,...args)`);
+  await A.click('#vAfspraak [data-b=set] a[href*="/oefenen?"]');
+  check(await A.until(`return !!document.querySelector('#prDateRetry')&&!document.querySelector('#prDateAll')`),'missing lookup offers retry instead of empty assignments');
+  await A.ev('window.fetch=window.scopeFetch');
+  await A.click('#prDateRetry');
+  check(await A.until(`return prDate.dataset.event==='${rehearsal.id}'`),'retry restores the correct date');
+  await A.ev(`await fetch('/api/setlists/${concert.id}',{method:'DELETE',headers:{'X-Akkoord':'1'}})`);
+  await A.go(route);
+  check(await A.until(`return prDate.textContent.includes('niet meer beschikbaar')&&!document.querySelector('#prDate li')&&prWissel.hidden`),'removed set never falls back to another gig or trainer');
   finish();
 } catch (e) {
   finish(e);

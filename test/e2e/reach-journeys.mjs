@@ -242,6 +242,11 @@ export const JOURNEYS = c => {
     // K07 (UX §4an): a link in the group chat to a setlist that was deleted. The gone page says so and leads to the list.
     J('lid-gone', 'lid', 'rare', 'phone', 'An old link to a setlist that is gone: what happened, and back to the list', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 6, home: 'the gone page → Setlijsten',
       start: '/setlijsten/987654', steps: [tap('#goneBack')], goal: '#vSets.active' }),
+    J('lid-date-practice', 'lid', 'weekly', 'phone', 'Find my assigned parts for this rehearsal in set order', {
+      moment: 'glance', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Appointment → Oefenen',
+      steps: [tap('#tStraks a.tmain'), tap('#vAfspraak [data-b=set] a[href*="/oefenen?"]')],
+      trigger: {kind:'open rehearsal', path:`/afspraak/${c.prop}`, steps:[tap('#vAfspraak [data-b=set] a[href*="/oefenen?"]')]},
+      goal: `#prDate[data-event="${c.prop}"] [data-pr-position] .prDatePart:not(:empty)` }),
     J('lid-practise', 'lid', 'weekly', 'phone', 'What should I practise?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Oefenen (werklijst)',
       steps: [nav('oefenen')], goal: '#prWork li' }),
     J('lid-oefenmaten', 'lid', 'weekly', 'desk', 'Heb ik genoeg geoefend?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Oefenen → Oefenmaten',

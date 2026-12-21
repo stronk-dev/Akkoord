@@ -1,7 +1,13 @@
+import { classify, byId } from './instruments.ts';
 import { splitWork, type WorkItem } from './practice.ts';
 
-export interface PracticePart { key:string; label:string; instrument:string; state?:string; players?:{id:number}[] }
+export interface PracticePart { key:string; label:string; instrument:string; state?:string; players?:{id:number; offer?:boolean}[] }
 export type PracticeParts = Map<number, PracticePart[]>;
+/** A substitute can volunteer even for a filled part. Both choices arrive
+ * in players, but only a confirmed player gets the part in their list. */
+export function assignedTo(part:PracticePart, me:number) {
+  return (!part.state || part.state==='assigned') && part.players?.some(p=>p.id===me && !p.offer) === true;
+}
 /** Match the section tile to an open exercise. A part link is explicit.
  * Otherwise prefer my own part, then the section without a part, then
  * the first exercise in my list. Never borrow a chord change's note. */
@@ -9,7 +15,7 @@ export function sectionWork(items:WorkItem[], song:number, section:string, parts
   const rows = splitWork(items.filter(w => w.song === song && w.section === section && !w.change && !w.shapes && !w.sheet)).open;
   const byPart = (key:string) => rows.find(w => (w.part || '') === key);
   if (want !== undefined) return byPart(want);
-  const own = parts.filter(p => p.state !== 'skip' && p.players?.some(m => m.id === me));
+  const own = parts.filter(p => assignedTo(p, me));
   return (own.length === 1 && byPart(own[0].key)) || byPart('') || rows[0];
 }
 
@@ -21,7 +27,7 @@ export function partOf(w:WorkItem): PracticePart[] {
 }
 export function matches(parts:PracticePart[], filter:string, me:number) {
   if (!filter) return true;
-  if (filter==='mine') return parts.some(p=>p.players?.some(m=>m.id===me));
+  if (filter==='mine') return parts.some(p=>assignedTo(p,me));
   return parts.some(p=>filter==='i:'+p.instrument || filter==='p:'+p.label);
 }
 export function visibleWork(w:WorkItem, parts:PracticeParts, filter:string, me:number) {
@@ -43,7 +49,42 @@ export function reorderWork(all:WorkItem[], visible:WorkItem[], id:number, dir:n
 export type SessionEntry = {item:number; created:number} | {set:number; index:number; song:number};
 export interface Session { entries:SessionEntry[]; pos:number }
 export type SetItem = {bpm?:number; song?:number; transpose?:number; capo?:number; version?:number};
-export type SetSource = {id:number; name:string; items:SetItem[]};
+export type SetSource = {id:number; name:string; items:SetItem[]; rev?:number};
+export type DatedRoles = {
+  song:number; set?:number; event?:number; version?:number; version_name?:string;
+  set_rev?:number; version_missing?:boolean; title:string; parts:PracticePart[];
+};
+export interface DatedRow {
+  position:number; item:SetItem; song:number; title:string; version?:string; mine:PracticePart[];
+}
+
+// Use the shared vocabulary for groups (e.g. rhythm and lead under
+// guitar). Keep the original label to select each part individually.
+function groupPart(p:PracticePart):PracticePart {
+  const inst=classify(p.instrument || p.label)?.inst;
+  const group=inst?.covers ? byId(inst.covers) : inst;
+  return {...p,instrument:group?.part || group?.word || p.instrument};
+}
+
+/** The summary deliberately folds repetitions and can include extra agenda
+ * songs. Match its scopes to the ordered set, keeping the actual tempo and
+ * position of each occurrence. A mismatched revision needs a fresh read. */
+export function datedRows(set:SetSource,event:number,roles:DatedRoles[],me:number):DatedRow[] | null {
+  const targets=new Map(roles.filter(r=>r.set===set.id && r.event===event)
+    .map(r=>[r.song+':'+(r.version||0),r]));
+  const rows:DatedRow[]=[];
+  for(const [index,item] of set.items.entries()) {
+    if(!item.song)continue;
+    const r=targets.get(item.song+':'+(item.version||0));
+    if(!r || r.set_rev!==set.rev || r.version_missing)return null;
+    rows.push({position:index+1,item,song:item.song,title:r.title,version:r.version_name,
+      mine:r.parts.filter(p=>assignedTo(p,me)).map(groupPart)});
+  }
+  return rows;
+}
+export function datedParts(row:DatedRow,filter:string){
+  return !filter || filter==='mine' ? row.mine : row.mine.filter(p=>matches([p],filter,0));
+}
 /** A bookmark, never a copy of the user's songs or notes. Preserve every
  * occurrence of a gig song (including a second appearance in another key). */
 export function plan(open:WorkItem[], gig?:SetSource, include:(id:number)=>boolean=()=>true):Session {
