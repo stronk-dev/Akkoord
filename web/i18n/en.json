@@ -772,6 +772,8 @@
   "set.light": "Light",
   "set.dark": "Dark",
   "set.listen": "Listening",
+  "set.lowVideo": "Use less data",
+  "set.lowVideoHint": "Play the smaller copy of session videos (up to 480p) when available. Slow connections use it automatically.",
   "set.embeds": "Embed YouTube/Spotify players",
   "set.embedsHint": "Yes: a song with a YouTube or Spotify link plays in Play along, and the sheet follows the player. YouTube or Spotify then only sees the number of the video or track (and that it comes from Akkoord). Spotify plays full tracks only in a browser on a computer that is signed in to Spotify Premium at open.spotify.com and allows Spotify's cookies (Brave with Shields, Safari and Firefox's strict mode block them); otherwise, and on phones and tablets, it plays a 30-second preview. Open the link in Spotify then. Or link your own Spotify below: whole tracks then play through your Spotify (Premium). With No, links open in a new tab and you start the clock yourself.",
   "set.ytHost": "Load the YouTube player via",

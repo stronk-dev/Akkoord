@@ -328,11 +328,23 @@ func (r *runner) deriveIn(ctx context.Context, j claim, dir string, progress fun
 		if err != nil {
 			return errInput
 		}
-		path := filepath.Join(dir, "stream.mp4")
-		if err := r.jobs.tools.StreamCopy(ctx, input, path, vm, func(sec float64) { progress(sec / max(j.Duration, vm.Duration, 1)) }); err != nil {
+		var normal, small string
+		if !j.Recipe.LowOnly {
+			normal = filepath.Join(dir, "stream.mp4")
+		}
+		if j.Recipe.Low {
+			small = filepath.Join(dir, "low.mp4")
+		}
+		made, err := r.jobs.tools.PlaybackCopies(ctx, input, normal, small, vm, func(sec float64) { progress(sec / max(j.Duration, vm.Duration, 1)) })
+		if err != nil {
 			return err
 		}
-		out["stream.mp4"] = path
+		if normal != "" {
+			out["stream.mp4"] = normal
+		}
+		if made {
+			out["low.mp4"] = small
+		}
 	case "mprep":
 		if j.Recipe.Photo {
 			path := filepath.Join(dir, "photo.jpg")
