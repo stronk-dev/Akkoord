@@ -13,6 +13,8 @@
 // /avond/<code> opens a code from a link and then drops it from the address.
 import { $, api, esc, toast, mascot, copy } from './core.ts';
 import { icon } from './icons.ts';
+import { organiserCard } from './booking.ts';
+import { t as tr } from './i18n.ts';
 import { solve } from './pow.ts';
 import { cardHtml, CARD_CSS, KIND, eveningDay, type EveningCard } from './afspraken.ts';
 import { schedule, bandWish } from './avondplan.ts';
@@ -72,6 +74,10 @@ export async function showAvond() {
   style();
   document.title = 'Avond aanvragen · Akkoord';
   const m = /^\/avond\/([A-Za-z0-9-]{16,24})\/?$/.exec(location.pathname.replace(/^\/b\/[a-z0-9-]+/, ''));
+  if (m && /^direct-/i.test(m[1])) {
+    history.replaceState(null, '', '/avond');
+    await drawStatus($('avWrap'), m[1]); return;
+  }
   if (m) { keep(m[1]); history.replaceState(null, '', '/avond') } // a code in a link: keep it here, not in the address
   const root = $('avWrap');
   const news = new URLSearchParams(location.hash.slice(1)).get('nieuws');
@@ -114,7 +120,7 @@ async function drawForm(root: HTMLElement, code = '') {
   work = solve(form.challenge, form.bits);
   const via = new URLSearchParams(location.search).get('via') ?? '';
   const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
-  root.innerHTML = `<section><h2 id="avH">${icon('calendar')} Avond aanvragen</h2>
+  root.innerHTML = `<div class="avrow"><button type="button" data-q="other">${icon('key')} ${tr('firstday.code')}</button></div><section><h2 id="avH">${icon('calendar')} Avond aanvragen</h2>
     <p>Je vertelt wat je hebt, wij zoeken bands en wat nog ontbreekt. Een bemiddelaar belt je eerst. Daarna krijg je één voorstel.</p>
     ${code ? '<p>Deze aanvraag komt bij je andere aanvragen onder dezelfde code. Wie de code heeft, kan ze allemaal beheren. Een openstaande overdrachtscode vervalt.</p><div class="avrow"><button data-q="back">Mijn aanvragen</button><button data-q="separate">Aparte code gebruiken</button></div>' : ''}
     <form id="avForm" autocomplete="on">
@@ -156,7 +162,7 @@ async function drawForm(root: HTMLElement, code = '') {
       <button class="pri" id="avSend">${icon('send')} Aanvraag versturen</button>
       <div id="avMsg" role="alert"></div>
     </form>
-    <p class="small">Heb je al een code? <button type="button" class="sm" data-q="other">Code invullen</button> <button type="button" class="sm" data-q="claim">Aanvragen overnemen</button></p></section>`;
+    <p class="small"><button type="button" class="sm" data-q="claim">Aanvragen overnemen</button></p></section>`;
   wireConsent();
   root.querySelector('[data-q=claim]')!.addEventListener('click', () => claimForm(root));
   root.querySelector('[data-q=back]')?.addEventListener('click', () => { history.replaceState(null,'','/avond'); drawStatus(root,code) });
@@ -166,9 +172,9 @@ async function drawForm(root: HTMLElement, code = '') {
 }
 
 function otherCode(root: HTMLElement) {
-  root.innerHTML = `<section><h2>${icon('key')} Code invullen</h2><label for="avTyped">Je aanvraagcode</label>
-    <input id="avTyped" autocomplete="off" spellcheck="false" style="font-size:16px;min-height:44px"><div class="avrow"><button class="pri" id="avOpen">Openen</button><button id="avBack">Terug</button></div></section>`;
-  $('avOpen').onclick = () => { const c = $<HTMLInputElement>('avTyped').value.trim(); if (c) { keep(c); drawStatus(root, c) } };
+  root.innerHTML = `<section><h2>${icon('key')} ${tr('firstday.code')}</h2><label for="avTyped">${tr('login.code')}</label>
+    <input id="avTyped" autocomplete="off" spellcheck="false" style="font-size:16px;min-height:44px"><div class="avrow"><button class="pri" id="avOpen">${tr('set.open')}</button><button id="avBack">${tr('context.back')}</button></div></section>`;
+  $('avOpen').onclick = () => { const c = $<HTMLInputElement>('avTyped').value.trim(); if (c) { if (!/^direct-/i.test(c)) keep(c); drawStatus(root, c) } };
   $('avBack').onclick = () => drawForm(root);
 }
 
@@ -251,6 +257,10 @@ function runSheet(c:EveningCard) {
 }
 
 async function drawStatus(root: HTMLElement, code: string, again?: Status, request=0) {
+  if (/^direct-/i.test(code)) {
+    await organiserCard(root, code, () => void showAvond());
+    return;
+  }
   const r = again ? { ok: true, status: 200, j: again } : await api<Status>('POST', '/api/avond/status', { code,request }, true);
   if (r.status === 404 && request) { await drawStatus(root,code); return }
   if (r.status === 404) { keep(''); await drawForm(root); toast('Die code kennen we niet (meer).', 6000, 'shake'); return }
@@ -283,6 +293,7 @@ async function drawStatus(root: HTMLElement, code: string, again?: Status, reque
     ${c?runSheet(c):''}${card}${answer ? `<section>${answer}</section>` : ''}
     ${code ? `<section class="avnews">${news}<div id="avMsg" role="alert"></div><div class="avrow">
       <button data-q="again">Opnieuw kijken</button><button data-q="new">Nieuwe aanvraag</button>
+      <button data-q="other">${tr('firstday.code')}</button>
       <button data-q="forget">Code vergeten op dit apparaat</button><button data-q="delete">${icon('x')} Aanvraag verwijderen</button></div>
       <details id="avOffer"><summary>Aanvragen overdragen</summary>
         <p>Je draagt ${multiple?`alle ${list.length} aanvragen`:'deze aanvraag'} over. Deel de overdrachtscode alleen met je opvolger. Zodra die de aanvragen overneemt, vervallen je eigen code en maillinks. De bemiddelaar krijgt de nieuwe contactgegevens.</p>
@@ -333,6 +344,7 @@ async function drawStatus(root: HTMLElement, code: string, again?: Status, reque
   });
   root.querySelector('[data-q=again]')!.addEventListener('click', () => drawStatus(root,code,undefined,s.request));
   root.querySelector('[data-q=new]')?.addEventListener('click', () => drawForm(root,code));
+  root.querySelector('[data-q=other]')!.addEventListener('click', () => otherCode(root));
   root.querySelector('[data-q=forget]')!.addEventListener('click', () => { keep(''); drawForm(root) });
   root.querySelector('[data-q=delete]')!.addEventListener('click', () => { const d = $('avDelete'); d.hidden = false; d.scrollIntoView({ block: 'nearest' }); d.querySelector<HTMLButtonElement>('[data-q=delno]')!.focus() });
   root.querySelector('[data-q=delno]')!.addEventListener('click', () => { $('avDelete').hidden = true });

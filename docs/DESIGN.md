@@ -3239,6 +3239,25 @@ composes it from bands that opted in. Migration 0092, `store/mediation.go`,
   that are still free. When the organiser cancels, every gig is struck and
   the card shows what the cancellation terms say as text; no pot changes.
 
+**Direct booking** (migration 0190). On a gig outside mediation a *lid*
+opens *Afspraken met de organisator*. One organiser line uses the same
+agreement card. Saving the terms creates a private revision. A separate
+action creates a code for `/avond`. Its holder can read the band name,
+place, date, time and terms and confirm the current revision. The server
+stores only a hash and checks the newest snapshot. A replacement or
+revocation, another organiser, moving or cancelling the gig invalidates
+the code. Changing the terms clears the confirmation except for payment
+status. Both the event and the card revision guard the band's saves.
+This creates no mediation request, contact record or Pot entry.
+
+At a confirmed gig from the day of the event, *Erna → Setlijst voor de
+organisator* lets a *lid* copy or print the running order, whether booked
+directly or through mediation. The authenticated endpoint returns only
+explicit titles and composers, preserving repeats and skipping breaks.
+Missing credits stay blank rather than attributing the music to a
+performer or lyricist. The organiser's code and the crew's briefing link
+do not grant access to this export.
+
 **Organiser access and contact** (migration 0169). From a bookable band's
 public page the band is an editable wish. The mediator checks availability.
 A second application can use the current code or a separate one. Existing

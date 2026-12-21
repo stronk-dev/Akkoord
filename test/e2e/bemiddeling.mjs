@@ -22,6 +22,7 @@
 // usage: node test/e2e/bemiddeling.mjs <baseURL> <newKraaien> <newBluesbus> <newBemiddel> <bin> <db>
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
+import { checkOrganiserSet } from './organiser-set.mjs';
 const [BASE, NEW_K, NEW_B, NEW_M, BIN, DB] = process.argv.slice(2);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const sql = q => execFileSync('sqlite3', [DB, q], { encoding: 'utf8' }).trim();
@@ -228,6 +229,15 @@ try {
   check(await K.until(`return document.getElementById('potGage')?.hidden`), 'the proposal leaves Pot once accepted');
   const pe = sql(`SELECT amount || '|' || kind || '|' || category || '|' || description || '|' || (event_id IS NOT NULL) FROM pot_entries`);
   check(/^40000\|inkomst\|gage\|Gage via bemiddeling: Feest, Houten\|1$/.test(pe), 'the pot: a normal Gage line of €400 on the gig', pe);
+
+  // Advance only this gig to Erna, leaving the mediated request and
+  // planner handoff intact for the cancellation and retention checks below.
+  const title = (await call(K, 'POST', '/api/songs', {body:'Title: Avondbrug\nComposer: Ria Vos\n\n[Refrein]\nG D\nHet schip vertrekt\n'})).j.id;
+  const list = (await call(K, 'POST', '/api/setlists', {name:'Onze lijst',items:[{song:title,note:'Zachter'}]})).j.id;
+  check((await call(K, 'GET', `/api/planner/events/${kev.id}/agreements`)).status===404, 'mediated gigs cannot acquire a second agreement');
+  sql(`UPDATE events SET day='${iso(new Date(Date.now()-2*864e5))}',setlist_id=${list} WHERE id=${kev.id}`);
+  await checkOrganiserSet(K, kev.id, 'Avondbrug — Ria Vos', SHOTS, 'bemiddeling');
+  sql(`UPDATE events SET day='${DAY}',setlist_id=NULL WHERE id=${kev.id}`);
 
   // ---------- Olga deletes her request and her details (U39) ----------
   await O.go('/avond');

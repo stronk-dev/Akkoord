@@ -105,7 +105,7 @@ type Event struct {
 	Details *GigDetails `json:"details,omitempty"`
 	// Mediated: the mediated evening (mediation.go) this gig came from.
 	Mediated     int64  `json:"mediated,omitempty"`
-	Agreement    string `json:"agreement,omitempty"` // only a chosen band gets the card
+	Agreement    string `json:"agreement,omitempty"` // a direct gig or a chosen band gets its own card
 	AgreementRev int64  `json:"agreement_rev,omitempty"`
 	// Lineup: who plays this date (eventlineup.go); LineupOwn: the date
 	// has its own copy instead of following the standing line-up.
@@ -614,8 +614,11 @@ func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event,
 		coalesce(a.request_id,0),
         CASE WHEN r.purged_at IS NOT NULL THEN 'verlopen' WHEN r.deleted_at IS NOT NULL THEN 'verwijderd'
              WHEN a.role='gekozen' AND r.proposal_at IS NOT NULL THEN 'kaart'
+             WHEN a.event_id IS NULL AND e.kind='optreden' AND e.state!='geschrapt' THEN 'direct'
              WHEN a.role='reserve' THEN 'reserve' WHEN a.answer='interesse' AND r.cancelled_at IS NULL THEN 'wacht' ELSE '' END,
-        CASE WHEN a.role='gekozen' THEN r.card_rev ELSE 0 END,
+        CASE WHEN a.role='gekozen' THEN r.card_rev
+             WHEN a.event_id IS NULL AND e.kind='optreden' THEN coalesce((SELECT max(d.rev) FROM direct_agreements d WHERE d.event_id=e.id AND d.workspace_id=e.workspace_id),0)
+             ELSE 0 END,
         coalesce((SELECT l.set_end FROM evening_lines l WHERE a.role='gekozen' AND l.request_id=a.request_id
           AND l.workspace_id=e.workspace_id AND l.party='band' AND l.cancelled_at IS NULL LIMIT 1),''),
          coalesce(sb.display_name, ''),coalesce((SELECT hub_kind FROM social_events WHERE event_id=e.id),''),

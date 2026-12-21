@@ -1215,6 +1215,19 @@ internal/server/tiers.go        needs
 internal/server/live.go         needs
 test/e2e/needs.mjs              SELF
 
+# Direct agreements and the title/composer sheet for either type of gig.
+internal/db/migrations/0190_direct_agreements.sql brief afspraak bemiddeling gig reach
+internal/server/direct.go       brief afspraak bemiddeling gig reach
+internal/store/direct.go        brief afspraak bemiddeling gig reach
+internal/server/mediation.go    brief
+internal/store/mediation.go     brief
+internal/store/planner.go       brief
+web/src/app/afspraak.ts         brief gig
+web/src/app/afspraken.ts        brief
+web/src/app/avond.ts            brief
+web/src/app/booking.ts          brief afspraak bemiddeling gig reach
+test/e2e/organiser-set.mjs      brief bemiddeling
+
 # ---- the mediated evening: /avond, Bemiddeling, Boekbaar, the agreement card --
 web/src/app/avond.ts            bemiddeling agenda mail reach
 web/src/app/avondplan.ts        bemiddeling agenda

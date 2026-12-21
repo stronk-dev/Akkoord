@@ -8,6 +8,7 @@
 // text slot.
 // Shared by the organiser page (avond.ts), the mediator (bemiddeling.ts)
 // and the band (boekbaar.ts); each caller binds the buttons it allows.
+import { t as tr } from './i18n.ts';
 import { esc } from './core.ts';
 import { icon } from './icons.ts';
 
@@ -20,6 +21,7 @@ export interface CardLine {
 }
 export interface EveningCard {
   wishes?: string;
+  band_name?: string;
   request: number; kind: string; day: string; start: string; end: string; town: string; place: string; state: string; rev: number; answer: string;
   buma: string; cancel_terms: string; mediator: string; lines: CardLine[]; waiting: number; total: number; rond_at?: number; cancelled_at?: number;
   replace_needed?: boolean; cancel_cost?: string[];
@@ -65,6 +67,9 @@ export const CARD_CSS = `
 .afline.mine{background:color-mix(in srgb,var(--accent-text) 6%,transparent)}
 .afline.gone>*:not(.afst){text-decoration:line-through;opacity:.6}
 .afline b{display:block}
+.afcard.direct{overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)}
+.afcard.direct button{min-height:44px}
+@media(max-width:700px){.afcard.direct .afline{display:flex;flex-direction:column}}
 .afline .small{display:block}
 .afst{display:grid;gap:6px;justify-items:start}
 .afst .ok{color:var(--ok,#2e7d32);font-weight:600;display:flex;gap:4px;align-items:center}
@@ -90,28 +95,35 @@ const reopened = (c: EveningCard) => !!c.rond_at && c.state !== 'rond' && !c.can
 
 /** The card as HTML. Buttons carry data-confirm / data-edit / data-cancel with the line id. */
 export function cardHtml(c: EveningCard, o: CardOpts = {}): string {
-  const st = cardState(c);
+  const direct = c.kind === 'direct', st = cardState(c);
   const lines = c.lines.map(l => {
     const mine = o.mine?.(l) ?? false, gone = !!l.cancelled_at;
     const name = l.party === 'band' && o.links && l.public_slug ? `<a href="/p/${esc(l.public_slug)}" target="_blank" rel="noopener">${esc(l.label)}</a>` : esc(l.label);
     const times = [l.set_start, l.set_end].filter(Boolean).join('–');
     const fee = l.fee_hidden ? '<span class="small afhid">Bedrag alleen voor organisator en bemiddelaar</span>'
       : l.party === 'bemiddeling' ? `${euro(0)}<span class="small">${esc(l.fee_note || 'Nu gratis')}</span>`
-      : `${l.fee ? euro(l.fee) : l.fee_note ? '' : '–'}${l.fee_note ? `<span class="small">${esc(l.fee_note)}</span>` : ''}${l.vat ? `<span class="small">Btw: ${esc(l.vat)}</span>` : ''}`;
-    const status = gone ? '<span class="wait">Afgezegd</span>' : l.confirmed_at ? `<span class="ok">${icon('check')} Bevestigd</span>` : '<span class="wait">Wacht</span>';
+      : `${l.fee ? euro(l.fee) : l.fee_note ? '' : '–'}${l.fee_note ? `<span class="small">${esc(l.fee_note)}</span>` : ''}${l.vat ? `<span class="small">${direct ? tr('booking.vat') : 'Btw'}: ${esc(l.vat)}</span>` : ''}`;
+    const status = gone ? '<span class="wait">Afgezegd</span>' : l.confirmed_at ? `<span class="ok">${icon('check')} ${direct ? tr('firstday.firm') : 'Bevestigd'}</span>` : `<span class="wait">${direct ? tr('booking.wait') : 'Wacht'}</span>`;
     const btns = gone ? '' : [
-      !l.confirmed_at && o.canConfirm?.(l) ? `<button class="pri sm" data-confirm="${l.id}">${icon('check')} ${mine ? 'Mijn regel bevestigen' : 'Bevestigen'}</button>` : '',
+      !l.confirmed_at && o.canConfirm?.(l) ? `<button class="pri sm" data-confirm="${l.id}">${icon('check')} ${direct ? tr('agenda.confirm') : mine ? 'Mijn regel bevestigen' : 'Bevestigen'}</button>` : '',
       o.editable && l.party !== 'organisator' ? `<button class="sm" data-edit="${l.id}">${icon('pencil')} Wijzigen</button>` : '',
       o.cancellable?.(l) ? `<button class="sm" data-cancel="${l.id}">Afzeggen</button>` : '',
     ].join('');
     return `<div class="afline${mine ? ' mine' : ''}${gone ? ' gone' : ''}" data-line="${l.id}" data-party="${l.party}">
-      <div><b>${name}</b><span class="small">${esc(PARTY[l.party])}${times ? ' · ' + esc(times) : ''}</span></div>
+      <div><b>${name}</b><span class="small">${esc(direct ? tr('booking.organiser') : PARTY[l.party])}${times ? ' · ' + esc(times) : ''}</span></div>
       <div class="affee">${fee}</div>
-      <div class="afinc small">${esc([l.included, l.fee_form && 'Gageverklaring: ' + l.fee_form, l.pay_status && 'Betaalstatus: ' + l.pay_status].filter(Boolean).join(' · ') || '–')}</div>
+      <div class="afinc small">${esc([l.included, l.fee_form && (direct ? tr('booking.form') : 'Gageverklaring') + ': ' + l.fee_form, l.pay_status && (direct ? tr('booking.status') : 'Betaalstatus') + ': ' + l.pay_status].filter(Boolean).join(' · ') || '–')}</div>
       <div class="afst">${status}${btns}</div>
       ${l.changed && !l.confirmed_at && !gone ? `<div class="afchg">Gewijzigd: ${esc(l.changed)} · bevestiging opnieuw gevraagd</div>` : ''}
     </div>`;
   }).join('');
+  if (direct) return `<section class="afcard direct" data-rev="${c.rev}">
+    <header><h3>${esc([c.band_name, c.place, c.day, c.start].filter(Boolean).join(' · '))}</h3></header>
+    ${lines}
+    <div class="affoot">${c.cancel_terms ? `<span>${tr('booking.cancel')}: ${esc(c.cancel_terms)}</span>` : ''}
+      <span class="small">${tr('booking.record')}</span>
+    </div>
+  </section>`;
   return `<section class="afcard" data-card="${c.request}" data-rev="${c.rev}">
     <header><h3>Afspraken van de avond · ${esc(KIND[c.kind] ?? c.kind)} · ${esc(eveningDay(c.day))} · ${esc(c.town)}</h3>
       <span class="afstate" data-s="${c.cancelled_at ? 'afgezegd' : c.state}">${esc(st)}${c.changed_at ? ` · <span class="afchanged">${esc(changedOn(c.changed_at))}</span>` : ''}</span></header>

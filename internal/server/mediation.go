@@ -56,6 +56,10 @@ import (
 func (s *server) mediationRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.HandleFunc("GET /bemiddeling", s.mediatorPage)
 	mux.HandleFunc("GET /b/{slug}/bemiddeling", s.mediatorPage)
+	mux.HandleFunc("POST /api/avond/direct", limits.limit(s.directOrganiser))
+	mux.Handle("GET /api/planner/events/{id}/agreements", s.auth(s.directAgreement))
+	mux.Handle("POST /api/planner/events/{id}/agreements", s.auth(s.directAgreement))
+	mux.Handle("GET /api/planner/events/{id}/organiser-set", s.auth(s.organiserSet))
 	mux.HandleFunc("POST /api/avond/offer", limits.limit(s.offerEvenings))
 	mux.HandleFunc("POST /api/avond/accept", limits.limit(s.acceptEvenings))
 	mux.HandleFunc("POST /api/avond/news", limits.limit(s.organiserNews))
