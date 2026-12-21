@@ -1127,7 +1127,7 @@ const sceneNoticeShown = `(n.kind!='reply' OR n.what NOT IN ('first-post','unans
      WHERE EXISTS(SELECT 1 FROM band_follows f WHERE f.account_id=n.account_id AND f.workspace_id=r.workspace_id)
         OR EXISTS(SELECT 1 FROM card_follows f WHERE f.account_id=n.account_id AND f.card_account_id=r.account_id)))
     AND (n.kind <> 'release' OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(n.detail) THEN n.detail ELSE '[]' END) j
-	JOIN releases x ON x.id = j.value WHERE x.state = 'live' AND x.mod_hidden = 0
+	JOIN releases x ON x.id = j.value WHERE x.release_at IS NULL AND x.state = 'live' AND x.mod_hidden = 0
 	AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id)))
 	AND (n.kind <> 'plein' OR EXISTS (
       SELECT 1 FROM pleinen p WHERE p.id=CAST(n.detail AS INTEGER) AND p.state='open' AND (

@@ -617,7 +617,7 @@ func (s *server) fullView(r *http.Request, rec store.Recording) recView {
 		} else if pinned {
 			v.BandPage = "bands"
 		}
-		v.Release = s.st.LiveRelease(r.Context(), rec.ID)
+		v.Release = s.st.LiveRelease(r.Context(), rec.ID, m.Tier == store.TierLid)
 	}
 	v.ReadOnly = !s.mayEditTake(r.Context(), rec, m.ID)
 	if rec.Take && rec.Source != 0 && rec.Uploader == m.ID {

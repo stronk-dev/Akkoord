@@ -256,6 +256,10 @@ func (s *server) saveCardRelease(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if x.ReleaseAt != 0 && create {
+		x.ScheduledPost = announcement
+		announcement = ""
+	}
 	x, err = s.st.SaveCardRelease(ctx, x)
 	if err == store.ErrConflict && create {
 		max := s.st.CardReleaseMax(ctx)
@@ -280,7 +284,9 @@ func (s *server) saveCardRelease(w http.ResponseWriter, r *http.Request) {
 			}
 			v.Post = musicianPath(v.Card) + "/bericht/" + strconv.FormatInt(id, 10)
 		}
-		s.tellCardFollowers(ctx, m.Account, x, 0)
+		if x.ReleaseAt == 0 {
+			s.tellCardFollowers(ctx, m.Account, x, 0)
+		}
 		writeJSON(w, 201, v)
 		return
 	}
