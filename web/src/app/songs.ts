@@ -963,7 +963,7 @@ function songHead() {
     back: '/liedjes', backLabel: tr('rail.liedjes'), title: song.title || 'Naamloos',
     sub: $('sSub').textContent!.trim(),
     chip: info ? { label: statusName(info.status), icon: STATUS_IC[info.status], tip: 'Status: tik om te veranderen', run: statusMenu } : undefined,
-    more: pageActions, moreLabel: 'Liedacties', scroll: $('pages'),
+    more: pageActions, moreLabel: tr('songs.actionsTip'), scroll: $('pages'),
   });
   const chip = h.querySelector<HTMLElement>('.objchip')!;
   chip.classList.add('stat');
@@ -3408,8 +3408,8 @@ async function setSongStatus(id: number, value: string, undoable = true) {
 type MenuFrom = HTMLElement | { x: number; y: number };
 function showSongMenu(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Set(), focus?: number) {
   const items = songCtx(id, from, wide);
-  if (from instanceof HTMLElement) menu(from, items, 'Liedacties', 'end', { sheet: true, focus });
-  else ctxMenu(from.x, from.y, items, 'Liedacties', { sheet: true, focus });
+  if (from instanceof HTMLElement) menu(from, items, tr('songs.actionsTip'), 'end', { sheet: true, focus });
+  else ctxMenu(from.x, from.y, items, tr('songs.actionsTip'), { sheet: true, focus });
 }
 /** The row menu of a song in Liedjes: grouped by what you want to do, status first (one tap). */
 function songCtx(id: number, from: MenuFrom, wide: ReadonlySet<GroupId> = new Set(),
@@ -3698,7 +3698,7 @@ function bind() {
     if (m === 'reset') setMine({ semis: 0, capo: null }); else if (m === 'apply') void tryStart();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && trying && $('stage').hidden && !document.querySelector('dialog[open],.ctx')) { e.preventDefault(); tryEnd() } });
-  $('sInfo').onclick = () => menu($('sInfo'), pageActions(), 'Liedacties', 'end');
+  $('sInfo').onclick = () => menu($('sInfo'), pageActions(), tr('songs.actionsTip'), 'end');
   matchMedia('(max-width:700px)').addEventListener('change', songHead);
   $('sFacts').onclick = factClick;
   $('sMineParts').addEventListener('chip', drawFacts);
@@ -3839,7 +3839,7 @@ function bind() {
     if (!viewing) items.push('-', { label: 'Link verwijderen', icon: 'x', danger: true, run: () => { if (removeMetaValue(url)) toast('Link verwijderd.') } });
     return items;
   });
-  onCtx($('sList'), (t, at) => { const k = t.closest<HTMLElement>('[data-k]')?.dataset.k; return k && k[0] === 'b' ? songCtx(+k.slice(1), at) : null }, 'Liedacties', { sheet: true });
+  onCtx($('sList'), (t, at) => { const k = t.closest<HTMLElement>('[data-k]')?.dataset.k; return k && k[0] === 'b' ? songCtx(+k.slice(1), at) : null }, tr('songs.actionsTip'), { sheet: true });
   $('pages').addEventListener('click', e => {
     const c = chordFromEvent(e); if (!c) return;
     if (mineOn() || trying || sheetGig()) { mineHint(); return }
