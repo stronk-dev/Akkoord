@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // A social track is a capability of the view that offered it. Keep the
 // original URL and lifetime. Never turn it into a band recording by ID.
 import { esc, on, owner } from './core.ts';
@@ -24,9 +25,9 @@ class Preview extends HTMLElement {
   private playing = false;
   connectedCallback() {
     this.member = owner();
-    const name = this.dataset.title || 'Opname';
-    this.innerHTML = `<button type="button" class="sm" data-listen aria-label="Speel ${esc(name)}">${icon('play')}Speel</button>
-      <span class="pv-track" hidden><input type="range" min="0" max="0" step="0.1" aria-label="Positie in ${esc(name)}"><span class="pv-time small"></span></span>`;
+    const name = this.dataset.title || uiText('firstcard.recording');
+    this.innerHTML = `<button type="button" class="sm" data-listen aria-label="${uiAttribute('songs.playShort')} ${esc(name)}">${icon('play')}${uiText('songs.playShort')}</button>
+      <span class="pv-track" hidden><input type="range" min="0" max="0" step="0.1" aria-label="${uiAttribute('uiShell.positieIn')} ${esc(name)}"><span class="pv-time small"></span></span>`;
     this.toggle = this.querySelector('button')!;
     this.time = this.querySelector('.pv-time')!;
     this.bar = this.querySelector('input')!;
@@ -56,7 +57,7 @@ class Preview extends HTMLElement {
     const current = active === this, playing = current && P.isPlaying();
     if (playing !== this.playing) {
       this.playing = playing;
-      const label = playing ? 'Pauze' : 'Speel';
+      const label = playing ? uiText('uiLiedjes.pauze') : uiText('songs.playShort');
       this.toggle.innerHTML = icon(playing ? 'pause' : 'play') + label;
       this.toggle.setAttribute('aria-label', label + ' ' + this.dataset.title);
     }
@@ -81,7 +82,7 @@ export function previewFrom(root: HTMLElement, seconds: number) {
 }
 export function stopPreview(root: HTMLElement) { root.querySelector<Preview>('ak-preview')?.stop() }
 export function localPreview(url: string, name: string, seconds: number) {
-  return previewHtml(url, name, 'Importeren', seconds, true) + volHtml({kind:'pop'});
+  return previewHtml(url, name, uiText('songs.import'), seconds, true) + volHtml({kind:'pop'});
 }
 
 export function initPreviews() {

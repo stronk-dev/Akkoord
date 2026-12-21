@@ -1,3 +1,4 @@
+import { t as uiText, uiTable } from './i18n.ts';
 import { esc, type ApiRes } from './core.ts';
 import { journeys, type Journey, type SetupFacts, type SetupState } from './serversetup.ts';
 import { icon } from './icons.ts';
@@ -22,17 +23,17 @@ type Fetch = <T>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
 interface Task { n:number; title:string; url:string; key:string; flag?:boolean }
 function tasks(o: Attention):Task[] {
   const a = o.attention;
-  const disks:Record<string,string> = {db:'Database',recordings:'Opnames',media:'Foto’s en video’s'};
+  const disks:Record<string,string> = {db:'Database',recordings:uiText('rail.opnames'),media:'Foto’s en video’s'};
   const list:Task[] = [
-    {n:o.open_musicians||0,title:'Aanvragen van muzikanten',url:path('toelaten',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'musicians'},
+    {n:o.open_musicians||0,title:uiText('uiBeheer.aanvragenVanMuzikanten'),url:path('toelaten',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'musicians'},
     {n:o.open_requests-(o.open_musicians||0),title:'Bandaanvragen',url:path('toelaten',{view:'aanvragen',category:'open',focus:'admReqs'}),key:'requests'},
     {n:o.open_plan_requests||0,title:'Planaanvragen',url:path('plannen',{focus:'admPlanReqs'}),key:'plans'},
     {n:o.held_invites,title:'Uitnodigingen controleren',url:path('toelaten',{view:'uitnodigingen'}),key:'held'},
     {n:o.open_reports,title:'Meldingen beoordelen',url:path('moderatie',{view:'meldingen',category:'open',focus:'admReports'}),key:'reports'},
     {n:o.open_problems,title:'Problemen uitzoeken',url:path('bewaken',{view:'problemen',category:'open'}),key:'problems'},
     {n:a?.failed_jobs,title:'Mislukte taken',url:path('bewaken',{view:'taken',focus:'admRuns',jobs:'failed'}),key:'failed'},
-    ...(a?.offline_machines || []).map(m=>({n:1,flag:true,title:`${m.name||'Een machine'} is offline`,url:path('machines',{focus:'admMachSummary'}),key:'machine'})),
-    {n:a?.no_backup?1:0,flag:true,title:'Geen back-up ingesteld',url:path('bewaken',{focus:'admBackup'}),key:'backup_none'},
+    ...(a?.offline_machines || []).map(m=>({n:1,flag:true,title:`${m.name||uiText('uiBeheer.eenMachine')} is offline`,url:path('machines',{focus:'admMachSummary'}),key:'machine'})),
+    {n:a?.no_backup?1:0,flag:true,title:uiText('uiBeheer.geenBackUpIngesteld'),url:path('bewaken',{focus:'admBackup'}),key:'backup_none'},
     {n:a?.stale_backup?1:0,flag:true,title:'Back-up te oud',url:path('bewaken',{focus:'admBackup'}),key:'backup_stale'},
     ...(a?.disks || []).map(k=>({n:1,flag:true,title:'Schijf boven 80% · '+(disks[k]||k),url:path('bewaken',{focus:'admDisk-'+k}),key:'disk'})),
   ];
@@ -51,16 +52,16 @@ export function count(o:Attention,tab:Tab):number {
 export function attentionHtml(o:Attention) {
   const items=tasks(o);
   return `<section id="admAttention" aria-labelledby="admAttnH" data-count="${items.length}">
-    <div class="admrow"><h3 class="grow" id="admAttnH">${items.length?`${icon('warn')} Vraagt aandacht`:`${icon('check')} Alles in orde`}</h3><button type="button" class="sm" data-refresh>Vernieuwen</button></div>
-    <p class="small">${items.length?'Dit vraagt de server nu van je.':'De server vraagt nu niets van je: geen aanvragen of meldingen, de back-up is recent, er is ruimte en de machines zijn bereikbaar.'} Wil je het ook horen als Akkoord dicht is? Zet <a href="/ik/instellingen#meldingen">Serverpunten</a> aan bij je meldingen.</p>
+    <div class="admrow"><h3 class="grow" id="admAttnH">${items.length?`${icon('warn')} Vraagt aandacht`:`${icon('check')} ${uiText('uiBeheer.allesInOrde')}`}</h3><button type="button" class="sm" data-refresh>${uiText('uiLiedjes.vernieuwen')}</button></div>
+    <p class="small">${items.length?uiText('uiBeheer.ditVraagtDeServerNu'):uiText('uiBeheer.deServerVraagtNuNiets')} ${uiText('uiBeheer.wilJeHetOokHoren')} <a href="/ik/instellingen#meldingen">${uiText('uiBeheer.serverpunten')}</a> ${uiText('uiBeheer.aanBijJeMeldingen')}</p>
     <div class="admattention">${items.map(t=>`<a href="${esc(t.url)}" data-attn="${t.key}">${t.flag?icon('warn'):`<b>${t.n}</b>`} ${esc(t.title)} ${icon('right')}</a>`).join('')}</div></section>`;
 }
-const STATE:Record<SetupState,string>={aan:'Aan',deels:'Deels',uit:'Uit',onbekend:'Onbekend'};
+const STATE:Record<SetupState,string>=uiTable(() => ({aan:uiText('common.on'),deels:'Deels',uit:uiText('firstday.off'),onbekend:uiText('uiBeheer.onbekend')}));
 const NEED:Record<string,string>={sleutel:'sleutel',schijfruimte:'schijfruimte',machine:'machine',instelling:'instelling',serverprogramma:'serverprogramma',netwerk:'netwerk'};
 function setup(list:HTMLElement, all:Journey[], open?:boolean) {
   const done=all.filter(j=>j.state==='aan').length;
-  list.innerHTML=`<details${(open??done<all.length)?' open':''}><summary><h3>Server inrichten <span class="small">· ${done} van ${all.length} aan</span></h3></summary>
-    <p class="small">Per onderdeel wat aan staat, wat ontbreekt en wat daarvoor nodig is. Extra’s zijn optioneel. Afgeleid van de echte instellingen; niets start vanzelf.</p>
+  list.innerHTML=`<details${(open??done<all.length)?' open':''}><summary><h3>${uiText('uiBeheer.serverInrichten')} <span class="small">· ${done} ${uiText('uiBeheer.van')} ${all.length} ${uiText('uiBeheer.aan')}</span></h3></summary>
+    <p class="small">${uiText('uiBeheer.perOnderdeelWatAanStaat')}</p>
     <div class="admsetup">${all.map(j=>`<article class="admcard" data-journey="${j.id}" data-state="${j.state}">
       <div class="admrow"><h4 class="grow">${esc(j.title)}</h4><span class="admpill${j.state==='aan'?'':' warn'}">${STATE[j.state]}</span></div>
       <ul>${j.items.map(i=>`<li data-item="${esc(i.label)}" data-on="${i.on}"${i.optional?' data-optional':''}>${icon(i.on?'check':i.optional?'info':'warn')}
@@ -70,19 +71,19 @@ function setup(list:HTMLElement, all:Journey[], open?:boolean) {
 export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{push:boolean;public_agenda:boolean};ceilings:{parts:boolean;parts_online:boolean}},adm:Fetch,ago:(s:number)=>string,after='') {
   // The weekly question first, the one-off setup below it (UX §4j, Overzicht).
   el.innerHTML=`${attentionHtml(o)}
-    <p class="small" id="admSummary" role="status">Server controleren…</p>
+    <p class="small" id="admSummary" role="status">${uiText('uiBeheer.serverControleren')}</p>
     <p id="admBroadcast" class="small"></p>
     ${after}
-    <section id="admSetup" aria-busy="true"><p class="small">Server inrichten laden…</p></section>
-    <section class="admcard" id="admNetCheck"><h4>Verbinding testen</h4>
-      <p class="small">Probeert één keer elke vaste host die deze server mag bereiken: catalogusbronnen, zoekdiensten en pushdiensten. Er gaat niets over leden of bands mee. Handig als de catalogus of het zoeken niet lukt achter een firewall.</p>
+    <section id="admSetup" aria-busy="true"><p class="small">${uiText('uiBeheer.serverInrichtenLaden')}</p></section>
+    <section class="admcard" id="admNetCheck"><h4>${uiText('uiBeheer.verbindingTesten')}</h4>
+      <p class="small">${uiText('uiBeheer.probeertEenKeerElkeVaste')}</p>
       <div data-netcheck-box></div></section>`;
   const [health,info,storage,lookup,catalogue,mail,machines,frameworks]=await Promise.all([adm<Check>('GET','/api/admin/health'),adm<About>('GET','/api/admin/about'),adm<Placement>('GET','/api/admin/storage'),
     adm<SetupFacts['lookup']>('GET','/api/admin/song-lookup'),adm<SetupFacts['catalogue']>('GET','/api/admin/catalogue'),adm<SetupFacts['mail']>('GET','/api/admin/mail'),
     adm<MachinesOverview>('GET','/api/admin/machines/overview'),adm<SetupFacts['frameworks']>('GET','/api/admin/frameworks')]);
   if(!el.isConnected)return;
   const summary=el.querySelector('#admSummary')!;
-  const notice = info.ok ? info.j.notice?.message || 'Geen mededeling actief.' : 'Mededeling niet beschikbaar.';
+  const notice = info.ok ? info.j.notice?.message || uiText('uiBeheer.geenMededelingActief') : uiText('uiBeheer.mededelingNietBeschikbaar');
   el.querySelector('#admBroadcast')!.innerHTML = esc(notice) + ' ' + link('Mededeling beheren','publiek',{focus:'admNotice'});
   const list=el.querySelector<HTMLElement>('#admSetup')!;
   list.removeAttribute('aria-busy');
@@ -99,12 +100,12 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
     if(!list.isConnected)return;
     setup(list,journeys({...facts,net:results}),list.querySelector('details')?.open);
   }});
-  if(!health.ok){summary.textContent='Serverstatus laden lukte niet.';return}
+  if(!health.ok){summary.textContent=uiText('uiBeheer.serverstatusLadenLukteNiet');return}
   const h=health.j;
   // The same line as the top of Beheer → Machines.
   const m=machines.ok?summaryText(machines.j):null;
   summary.innerHTML=`Akkoord ${esc(h.version)} · draait ${ago(h.uptime)} · ffmpeg ${h.ffmpeg?'aan':'uit'}<br>
-    <span data-machines-line data-level="${m?.level||'warn'}">${link('Machines','machines',{focus:'admMachSummary'})} · ${esc(m?m.text:'Machines laden lukte niet.')}</span>`;
+    <span data-machines-line data-level="${m?.level||'warn'}">${link('Machines','machines',{focus:'admMachSummary'})} · ${esc(m?m.text:uiText('uiBeheer.machinesLadenLukteNiet'))}</span>`;
 }
 export const dashboardStyle=netCheckStyle+`
 #admNetCheck{display:grid;gap:6px}

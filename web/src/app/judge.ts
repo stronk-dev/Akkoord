@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Performance ratings. The recording editor's edit history and timed
 // comments are independent. Never persist this projection on the device.
 import { t as labelText } from './i18n.ts';
@@ -15,7 +16,7 @@ export interface JudgeTake extends Tally {
 }
 interface Review { takes: JudgeTake[]; progress: Record<string, string> }
 const url = '/api/recordings/judge';
-const labels = ['Geen oordeel', 'Goed', 'Matig', 'Weg ermee'];
+const labels = uiTable(() => ([uiText('uiShell.geenOordeel'), uiText('uiShell.goed'), 'Matig', uiText('uiShell.wegErmee')]));
 const mine = (t: JudgeTake) => t.votes.find(v => v.member === app.me?.id);
 const date = (t: JudgeTake) => new Date(t.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
 const clock = (s: number) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -76,14 +77,14 @@ export function ratingLine(t?: JudgeTake, bar = false) {
   const voters = t.votes.filter(v => v.rating);
   const names = voters.map(v => v.name + ' · ' + labels[v.rating]).join(', ');
   const notes = t.votes.filter(v => v.note).map(v => `<span class="jexcerpt"><b>${esc(v.name)}</b> ${esc(v.note)}</span>`).join('');
-  return `<span class="jline${bar ? ' jbarline' : ''}"><button class="sm" data-judge-key="${esc(t.key)}" data-tip="${esc(names || 'Geef je oordeel of schrijf een notitie')}">
+  return `<span class="jline${bar ? ' jbarline' : ''}"><button class="sm" data-judge-key="${esc(t.key)}" data-tip="${esc(names || uiText('uiShell.geefJeOordeelOfSchrijf'))}">
     ${voters.length ? (bar ? tallyBar(t) : '') + counts(t) : icon('check') + ' Beoordelen'}
     ${avatarStack(voters.map(v => ({ id: v.member, name: v.name })), 18)}
   </button>${notes}</span>`;
 }
 
 export function revealButton(hidden: number, show: boolean) {
-  return hidden ? `<button class="sm jshow" data-jshow aria-expanded="${show}" aria-description="Meer dan de helft van de beoordelingen is ‘Weg ermee’. De audio blijft bewaard.">${show ? 'Verberg wat de band wegdeed' : 'Toon ' + hidden + ' verborgen'}</button>` : '';
+  return hidden ? `<button class="sm jshow" data-jshow aria-expanded="${show}" aria-description="${uiAttribute('uiShell.meerDanDeHelftVan')}">${show ? uiText('uiShell.verbergWatDeBandWegdeed') : `${uiText('uiShell.toon')} ` + hidden + ' verborgen'}</button>` : '';
 }
 function detail(t: JudgeTake) {
   const same = takes.filter(x => x.song === t.song && x.day === t.day);
@@ -93,8 +94,8 @@ export function suggestions(song: number, night?: string) {
   if (!may('beheer')) return '';
   const ref = takes.find(t => t.song === song && t.reference);
   return takes.filter(t => t.song === song && t.suggest && (!night || t.night === night)).map(t => {
-    const reason = ref && t.good > ref.good ? 'scoort beter dan de referentie' : t.proposals >= 2 ? 'is door ' + t.proposals + ' leden voorgesteld' : 'scoort goed';
-    return `<div class="jsuggest">${icon('flag')}<span>De take van ${detail(t)} ${reason}.</span><button class="sm" data-jswitch="${esc(t.key)}">${ref ? 'Wisselen?' : 'Maak referentie'}</button></div>`;
+    const reason = ref && t.good > ref.good ? 'scoort beter dan de referentie' : t.proposals >= 2 ? `${uiText('uiShell.isDoor')} ` + t.proposals + ` ${uiText('uiShell.ledenVoorgesteld')}` : 'scoort goed';
+    return `<div class="jsuggest">${icon('flag')}<span>${uiText('uiShell.deTakeVan')} ${detail(t)} ${reason}.</span><button class="sm" data-jswitch="${esc(t.key)}">${ref ? 'Wisselen?' : uiText('uiShell.maakReferentie')}</button></div>`;
   }).join('');
 }
 async function setReference(key: string) {
@@ -125,7 +126,7 @@ export function initJudge(audio: typeof fetchAudio) {
       b.setAttribute('disabled', '');
       void setReference(b.dataset.jswitch).then(ok => {
         b.removeAttribute('disabled');
-        toast(ok ? 'Referentie gewijzigd.' : 'Wisselen is niet gelukt.');
+        toast(ok ? uiText('uiShell.referentieGewijzigd') : uiText('uiShell.wisselenIsNietGelukt'));
       });
     } else void openJudge(b.dataset.judgeNight, b.dataset.judgeKey);
   }, true);
@@ -150,13 +151,13 @@ export async function openJudge(night = '', single = '') {
   if (dialog || !app.me || !full()) return;
   await loadJudge();
   let rows = grouped(night, single);
-  if (!rows.length) { toast('Geen takes beschikbaar om te beoordelen.'); return }
+  if (!rows.length) { toast(uiText('uiShell.geenTakesBeschikbaarOmTe')); return }
   if (dialog) return;
   const d = document.createElement('dialog');
   dialog = d;
   d.id = 'judge';
   d.setAttribute('aria-labelledby', 'jtitle');
-  d.innerHTML = `<header><strong id="jtitle">Takes beoordelen</strong><button class="sm" data-jclose aria-label="Sluiten">${icon('x')}</button></header>
+  d.innerHTML = `<header><strong id="jtitle">${uiText('uiShell.takesBeoordelen')}</strong><button class="sm" data-jclose aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></header>
     <div class="jbody"></div><div class="jstatus small" role="status" tabindex="-1"></div><footer></footer>`;
   document.body.append(d);
   const body = d.querySelector<HTMLElement>('.jbody')!, status = d.querySelector<HTMLElement>('.jstatus')!;
@@ -177,7 +178,7 @@ export async function openJudge(night = '', single = '') {
     pending = pending.then(async () => {
       if (!user || owner() !== user) return;
       const r = await api('PUT', url + '/progress', { night, key }, true);
-      if (!r.ok && d.open) status.textContent = 'Je plek kon niet worden opgeslagen.';
+      if (!r.ok && d.open) status.textContent = uiText('uiShell.jePlekKonNietWorden');
     });
   }
   function stop() {
@@ -212,7 +213,7 @@ export async function openJudge(night = '', single = '') {
     }
     const r = await fetchAudio(t.recording);
     if (!d.open || seq !== load || !takes.some(x => x.key === t.key && x.recording === t.recording)) return;
-    if (!r) { status.textContent = 'Afspelen lukt nu niet.'; return }
+    if (!r) { status.textContent = uiText('uiShell.afspelenLuktNuNiet'); return }
     const offset = audio && P.playing()?.id === audio.recording && P.pos() < audio.end - .1 ? Math.max(0, P.pos() - audio.start) : 0;
     audio = t;
     P.loadRec(r);
@@ -223,7 +224,7 @@ export async function openJudge(night = '', single = '') {
     syncPlay();
   }
   function listen(t: JudgeTake, side: string, label: string) {
-    return `<button data-jplay="${side}" data-tip="Wissel op dezelfde plek in het liedje"><i></i><span>${label}<small></small></span></button>`;
+    return `<button data-jplay="${side}" data-tip="${uiAttribute('uiShell.wisselOpDezelfdePlekIn')}"><i></i><span>${label}<small></small></span></button>`;
   }
   function draw() {
     const t = current, ref = reference(), runs = same();
@@ -231,29 +232,29 @@ export async function openJudge(night = '', single = '') {
     blocked = false;
     const songs = [...new Set(rows.map(r => r.song))];
     const done = rows.filter(r => mine(r)?.rating).length;
-    const heading = `<div class="jcontext small">${night ? date(t) + ' · ' : ''}${done} van ${rows.length} beoordeeld</div>`;
+    const heading = `<div class="jcontext small">${night ? date(t) + ' · ' : ''}${done} ${uiText('uiBeheer.van')} ${rows.length} beoordeeld</div>`;
     body.innerHTML = heading + (summary
-      ? `<h2>Overzicht</h2>${songs.map(song => `<h3>${esc(rows.find(x => x.song === song)!.title)}</h3>
-        ${rows.filter(x => x.song === song).map((x,i) => `<button class="jresult" data-jtake="${esc(x.key)}"><b>Take ${i+1} ${x.reference ? icon('flag') : ''}</b>${counts(x)}</button>`).join('')}
+      ? `<h2>${uiText('ik.tabOverzicht')}</h2>${songs.map(song => `<h3>${esc(rows.find(x => x.song === song)!.title)}</h3>
+        ${rows.filter(x => x.song === song).map((x,i) => `<button class="jresult" data-jtake="${esc(x.key)}"><b>${uiText('context.take')} ${i+1} ${x.reference ? icon('flag') : ''}</b>${counts(x)}</button>`).join('')}
         ${suggestions(song, night)}`).join('')}`
       : `<h2>${esc(t.title)}</h2>
       ${runs.length > 1 ? `<div class="jruns">${runs.map((x, i) => `<button data-jtake="${esc(x.key)}" aria-pressed="${x.key === t.key}">
-        <b>Take ${i+1} ${x.reference ? icon('flag') : ''}</b>
+        <b>${uiText('context.take')} ${i+1} ${x.reference ? icon('flag') : ''}</b>
         <small>${clock(x.end-x.start)} · ${esc(x.uploaded_by)}</small>
-        <span>${mine(x)?.rating ? labels[mine(x)!.rating] : 'Nog beoordelen'}</span></button>`).join('')}</div>` : ''}
-      <div class="jlisten">${listen(t, 'a', t.reference ? 'Referentie' : 'A · ' + (runs.length > 1 ? 'Take ' + (runs.indexOf(t)+1) : detail(t)))}
+        <span>${mine(x)?.rating ? labels[mine(x)!.rating] : uiText('uiShell.nogBeoordelen')}</span></button>`).join('')}</div>` : ''}
+      <div class="jlisten">${listen(t, 'a', t.reference ? uiText('learn.reference') : 'A · ' + (runs.length > 1 ? `${uiText('context.take')} ` + (runs.indexOf(t)+1) : detail(t)))}
         ${ref && ref.key !== t.key ? listen(ref, 'b', 'B · Referentie') : ''}</div>
-      <input data-jseek aria-label="Positie in de take" type="range" min="0" step=".1">
+      <input data-jseek aria-label="${uiAttribute('uiShell.positieInDeTake')}" type="range" min="0" step=".1">
       <div class="jrates">${labels.slice(1).map((l,i) => `<button data-jrate="${i+1}" aria-keyshortcuts="${i+1}" aria-pressed="${base?.rating === i+1}"><kbd>${i+1}</kbd>${l} <b>${[t.good,t.ok,t.bad][i]}</b></button>`).join('')}</div>
-      <label class="jlabel" for="jtext">Notitie voor de band <kbd>N</kbd></label>
-      <textarea data-jnote id="jtext" maxlength="280" rows="2" placeholder="Bijvoorbeeld: tempo in de brug"></textarea>
-      <div class="jtools">${t.reference ? `<span>${icon('flag')} Referentie van de band</span>` : `<button class="sm" data-jpropose aria-pressed="${!!base?.propose}" aria-keyshortcuts="R">${icon('flag')} ${base?.propose ? 'Voorstel intrekken' : 'Referentie voorstellen'}${t.proposals ? ' (' + t.proposals + ')' : ''} <kbd>R</kbd></button>`}
-        <button class="sm" data-jpost disabled>Opslaan</button></div>
+      <label class="jlabel" for="jtext">${uiText('uiShell.notitieVoorDeBand')} <kbd>N</kbd></label>
+      <textarea data-jnote id="jtext" maxlength="280" rows="2" placeholder="${uiAttribute('uiShell.bijvoorbeeldTempoInDeBrug')}"></textarea>
+      <div class="jtools">${t.reference ? `<span>${icon('flag')} ${uiText('uiShell.referentieVanDeBand')}</span>` : `<button class="sm" data-jpropose aria-pressed="${!!base?.propose}" aria-keyshortcuts="R">${icon('flag')} ${base?.propose ? uiText('uiShell.voorstelIntrekken') : uiText('uiShell.referentieVoorstellen')}${t.proposals ? ' (' + t.proposals + ')' : ''} <kbd>R</kbd></button>`}
+        <button class="sm" data-jpost disabled>${uiText('firstday.save')}</button></div>
       ${members(t)}`);
     if (note()) note()!.value = base?.note ?? '';
     d.querySelector('footer')!.innerHTML = summary
-      ? '<button data-jback>Terug</button><button class="pri" data-jclose>Sluiten</button>'
-      : night ? `<button data-jprev ${at() === 0 ? 'disabled' : ''}>${icon('left')} Vorige</button><button class="sm" data-jsummary>Overzicht</button><button class="pri" data-jnext>${at() === rows.length-1 ? labelText('runband.finish') : 'Volgende'} ${icon('right')}</button>`
+      ? `<button data-jback>${uiText('venue.back')}</button><button class="pri" data-jclose>${uiText('firstcard.close')}</button>`
+      : night ? `<button data-jprev ${at() === 0 ? 'disabled' : ''}>${icon('left')} ${uiText('firstmovie.prev')}</button><button class="sm" data-jsummary>${uiText('ik.tabOverzicht')}</button><button class="pri" data-jnext>${at() === rows.length-1 ? labelText('runband.finish') : uiText('firstmovie.next')} ${icon('right')}</button>`
       : `<button class="pri" data-jclose>${labelText('runband.finish')}</button>`;
     syncPlay();
   }
@@ -273,7 +274,7 @@ export async function openJudge(night = '', single = '') {
     const text = note()?.value ?? '';
     saving = true;
     body.inert = true;
-    status.textContent = 'Opslaan…';
+    status.textContent = uiText('setlist.saving');
     const result = await api<Review>('PUT', url, { key: current.key, rating, propose, note: text, rev, ...change });
     body.inert = false;
     saving = false;
@@ -283,15 +284,15 @@ export async function openJudge(night = '', single = '') {
         await loadJudge(true);
         if (!d.open) return false;
         base = mine(current);
-        status.textContent = 'Elders gewijzigd. Controleer je notitie en probeer opnieuw. Opgeslagen: ' + (base?.note || 'geen notitie');
-      } else status.textContent = 'Niet opgeslagen. Controleer je verbinding en probeer opnieuw.';
+        status.textContent = `${uiText('uiShell.eldersGewijzigdControleerJeNotitie')} ` + (base?.note || uiText('uiShell.geenNotitie'));
+      } else status.textContent = uiText('uiShell.nietOpgeslagenControleerJeVerbinding');
       blocked = true;
-      status.insertAdjacentHTML('beforeend', ' <button class="sm" data-jdiscard>Wijziging verwerpen</button>');
+      status.insertAdjacentHTML('beforeend', ` <button class="sm" data-jdiscard>${uiText('uiShell.wijzigingVerwerpen')}</button>`);
       return false;
     }
     replace(result.j);
     changed();
-    if (d.open) { draw(); status.textContent = 'Opgeslagen' }
+    if (d.open) { draw(); status.textContent = uiText('uiShell.opgeslagen') }
     return true;
   }
   async function act(b: HTMLButtonElement) {
@@ -314,9 +315,9 @@ export async function openJudge(night = '', single = '') {
     if (x.jswitch || 'jundo' in x) {
       const key = x.jswitch || previous?.key;
       const was = takes.find(r => r.song === takes.find(t => t.key === key)?.song && r.reference);
-      if (!key || !await setReference(key)) { status.textContent = 'Wisselen lukt nu niet.'; return }
+      if (!key || !await setReference(key)) { status.textContent = uiText('uiShell.wisselenLuktNuNiet'); return }
       previous = x.jswitch ? was : undefined;
-      status.innerHTML = 'Referentie gewijzigd.' + (previous ? ' <button class="sm" data-jundo>Ongedaan maken</button>' : '');
+      status.innerHTML = uiText('uiShell.referentieGewijzigd') + (previous ? ` <button class="sm" data-jundo>${uiText('uiAgenda.ongedaanMaken')}</button>` : '');
       return;
     }
     stop();

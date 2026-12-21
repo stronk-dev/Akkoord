@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Shared app plumbing: DOM helpers, API, storage, settings, toasts, inspector.
 
 import { useInstrument } from '../music/instrument.ts';
@@ -382,15 +383,15 @@ export const full = () => tier() === 'lid' || tier() === 'invaller';
 export const homeOnly = () => tier() === 'oud-lid' || (tier() === 'geen' && !!app.me?.home);
 /** A musician (the Scene's forum is for them only), account-wide: lid or invaller in any band, or the Muzikantkaart on. */
 export const musician = () => full() || !!app.me?.musician;
-export const TIER_NAME: Record<Tier, string> = { lid: 'Lid', invaller: 'Invaller', aanhang: 'Aanhang', wacht: 'Wacht op goedkeuring', 'oud-lid': 'Oud-lid', geen: 'Geen band' };
-export const TIER_HINT: Record<Tier, string> = {
-  lid: 'Volwaardig lid: ziet en doet alles, ook uitnodigen en goedkeuren.',
-  invaller: 'Speelt mee: teksten, setlijsten, agenda, oefenen en opnames, en boekt de oefenruimte. Geen bandbeheer: niet de bandnaam, de agenda-link van de band of de kanalen “Alleen leden”.',
-  aanhang: 'Partners, crew, fans: het kanaal Aanhang, optredens met de titels van de setlijst en opnames die voor aanhang zijn gemarkeerd. Nooit teksten.',
-  wacht: 'Nog niet binnen: een tweede lid moet het goedkeuren.',
-  geen: 'In geen band: alleen Ik (account, instellingen, gegevens).',
-  'oud-lid': 'Heeft afscheid genomen: ziet niets meer van de band, alleen een afscheidsmap als de band die openlaat. Wat hij of zij deed, blijft op naam.',
-};
+export const TIER_NAME: Record<Tier, string> = uiTable(() => ({ lid: translate('landing.whoLid'), invaller: uiText('firstday.sub'), aanhang: uiText('gigsub.fan'), wacht: uiText('wait.title'), 'oud-lid': translate('gigsub.former'), geen: uiText('uiShell.geenBand') }));
+export const TIER_HINT: Record<Tier, string> = uiTable(() => ({
+  lid: translate('tier.lid'),
+  invaller: uiText('tier.invaller'),
+  aanhang: uiText('tier.aanhang'),
+  wacht: uiText('uiShell.nogNietBinnenEenTweede'),
+  geen: uiText('uiShell.inGeenBandAlleenIk'),
+  'oud-lid': uiText('uiShell.heeftAfscheidGenomenZietNiets'),
+}));
 /** A small pill with the tier (lid only when asked: it is the normal case). */
 export const tierPill = (t: Tier | undefined, always = false) => !t || (t === 'lid' && !always) ? '' :
   `<span class="tierpill t-${t}" data-tip="${esc(TIER_HINT[t])}">${esc(TIER_NAME[t])}</span>`;
@@ -508,7 +509,7 @@ export function overlay(o: OverlayOptions) {
     heading.id ||= 'ov' + uid();
     root.setAttribute('aria-labelledby', heading.id);
   }
-  const x = head.querySelector<HTMLButtonElement>('button.ovClose,button[aria-label="Sluiten"]') ?? document.createElement('button');
+  const x = head.querySelector<HTMLButtonElement>('button.ovClose') ?? Array.from(head.querySelectorAll<HTMLButtonElement>('button[aria-label]')).find(b => b.getAttribute('aria-label') === translate('common.close')) ?? document.createElement('button');
   x.type = 'button'; x.classList.add('ovClose'); x.setAttribute('aria-label', translate('common.close'));
   if (!x.parentNode) { x.innerHTML = icon('x'); head.append(x) }
   const grab = head.querySelector<HTMLElement>('.ovGrab') ?? document.createElement('span');
@@ -766,7 +767,7 @@ function menuEl(items: CtxItem[], label: string) {
     : `<button type="button" role="menuitem" tabindex="-1" data-ci="${i}"${it.action ? ` data-a="${esc(it.action)}"` : ''} class="${it.on ? 'on' : ''}${it.danger ? ' danger' : ''}"${it.on ? ' aria-current="true"' : ''}${it.sub ? ' aria-haspopup="menu" aria-expanded="false"' : ''}${it.off ? ' disabled' : ''}>`
       + `<span class="mi-i" aria-hidden="true">${it.lead ?? (it.icon ? icon(it.icon) : '')}</span>`
       + `<span class="mi-l">${esc(it.label)}${it.hint ? `<span class="small">${esc(it.hint)}</span>` : ''}</span>`
-      + `<span class="mi-r">${it.dot ? '<span class="mi-dot" role="img" aria-label="nieuw"></span>' : ''}${it.badge ? `<span class="mi-b">${esc(it.badge)}</span>` : ''}${it.on && it.lead ? icon('check') : ''}${it.kbd ? `<kbd>${esc(it.kbd)}</kbd>` : ''}${it.sub ? icon('right') : ''}</span></button>`).join('');
+      + `<span class="mi-r">${it.dot ? `<span class="mi-dot" role="img" aria-label="${uiAttribute('plays.new')}"></span>` : ''}${it.badge ? `<span class="mi-b">${esc(it.badge)}</span>` : ''}${it.on && it.lead ? icon('check') : ''}${it.kbd ? `<kbd>${esc(it.kbd)}</kbd>` : ''}${it.sub ? icon('right') : ''}</span></button>`).join('');
   return m;
 }
 
@@ -774,7 +775,7 @@ function menuEl(items: CtxItem[], label: string) {
  *  focus is the initial row index. statuses provides song status radio values. */
 export type MenuOpts = { sheet?: boolean; focus?: number; statuses?: string[]; dialog?: HTMLDialogElement };
 /** Opens a menu at a point (context menu) or against a trigger. Returns a closer. */
-export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: MenuOpts = {}): () => void {
+export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.actions'), opts: MenuOpts = {}): () => void {
   const anchor = 'anchor' in at ? at.anchor : null;
   // A click on the trigger of an open menu closes it (the pointerdown already did): don't reopen.
   if (anchor && lastShut.el === anchor && Date.now() - lastShut.t < 600) { lastShut = { el: null, t: 0 }; return () => {} }

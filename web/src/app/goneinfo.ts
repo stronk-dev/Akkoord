@@ -1,3 +1,4 @@
+import { t as uiText, uiTable } from './i18n.ts';
 // "Bestaat niet / niet meer / niet voor jou" (UX §4an): what the one page
 // says for each kind of object, and which object an old link without a band
 // names. Pure, so it is unit tested; gone.ts draws it.
@@ -10,30 +11,30 @@
 export type GoneKind = 'page' | 'song' | 'setlist' | 'event' | 'rehearsal' | 'session' | 'recording' | 'conv' | 'space';
 
 interface Noun { the: string; it: string; list: string; back: string }
-const NOUNS: Record<Exclude<GoneKind, 'page'>, Noun> = {
-  song:      { the: 'Dit liedje',     it: 'het', list: '/liedjes',    back: 'Naar Liedjes' },
-  setlist:   { the: 'Deze setlijst',  it: 'hem', list: '/setlijsten', back: 'Naar Setlijsten' },
-  event:     { the: 'Deze afspraak',  it: 'hem', list: '/planner',    back: 'Naar de agenda' },
-  rehearsal: { the: 'Deze repetitie', it: 'hem', list: '/planner',    back: 'Naar de agenda' },
-  session:   { the: 'Deze avond',     it: 'hem', list: '/agenda/geweest', back: 'Naar Geweest' },
-  recording: { the: 'Deze opname',    it: 'hem', list: '/opnames',    back: 'Naar Opnames' },
-  conv:      { the: 'Dit gesprek',    it: 'het', list: '/overleg',    back: 'Naar Overleg' },
-  space:     { the: 'Deze ruimte',    it: 'hem', list: '/overleg',    back: 'Naar Overleg' },
-};
+const NOUNS: Record<Exclude<GoneKind, 'page'>, Noun> = uiTable(() => ({
+  song:      { the: uiText('chart.this'),     it: 'het', list: '/liedjes',    back: uiText('uiLanding.naarLiedjes') },
+  setlist:   { the: uiText('setlist.this'),  it: 'hem', list: '/setlijsten', back: uiText('uiLanding.naarSetlijsten') },
+  event:     { the: uiText('uiLanding.dezeAfspraak'),  it: 'hem', list: '/planner',    back: uiText('uiLanding.naarDeAgenda') },
+  rehearsal: { the: uiText('uiLanding.dezeRepetitie'), it: 'hem', list: '/planner',    back: uiText('uiLanding.naarDeAgenda') },
+  session:   { the: uiText('uiLanding.dezeAvond'),     it: 'hem', list: '/agenda/geweest', back: uiText('uiLanding.naarGeweest') },
+  recording: { the: uiText('uiLanding.dezeOpname'),    it: 'hem', list: '/opnames',    back: uiText('uiBeheer.naarOpnames') },
+  conv:      { the: uiText('uiLanding.ditGesprek'),    it: 'het', list: '/overleg',    back: uiText('uiLanding.naarOverleg') },
+  space:     { the: uiText('uiLanding.dezeRuimte'),    it: 'hem', list: '/overleg',    back: uiText('uiLanding.naarOverleg') },
+}));
 
 export interface GoneCopy { title: string; line: string; back: string; backLabel: string }
 
 /** The page's words: a title naming what was asked, why it cannot be shown, and the list it belongs to. */
 export function goneCopy(kind: GoneKind): GoneCopy {
   if (kind === 'page') return {
-    title: 'Deze pagina bestaat niet',
-    line: 'Op dit adres staat niets in Akkoord. De link is misschien niet goed overgenomen, of hij is oud.',
-    back: '/vandaag', backLabel: 'Naar Vandaag',
+    title: uiText('uiLanding.dezePaginaBestaatNiet'),
+    line: uiText('uiLanding.opDitAdresStaatNiets'),
+    back: '/vandaag', backLabel: uiText('context.today'),
   };
   const n = NOUNS[kind];
   return {
-    title: `${n.the} kun je niet openen`,
-    line: goneLine(kind) + ' Welke van de drie het is, laat Akkoord niet zien: zo verraadt een link nooit wat een ander privé houdt.',
+    title: `${n.the} ${uiText('uiLanding.kunJeNietOpenen')}`,
+    line: goneLine(kind) + ` ${uiText('uiLanding.welkeVanDeDrieHet')}`,
     back: n.list, backLabel: n.back,
   };
 }
@@ -41,7 +42,7 @@ export function goneCopy(kind: GoneKind): GoneCopy {
 /** The same reason in one sentence, for a toast where the page would take away the work in hand. */
 export function goneLine(kind: Exclude<GoneKind, 'page'>): string {
   const n = NOUNS[kind];
-  return `${n.the} bestaat niet (meer), of je kunt ${n.it} niet zien.`;
+  return `${n.the} ${uiText('uiLanding.bestaatNietMeerOfJe')} ${n.it} ${uiText('uiLanding.nietZien')}`;
 }
 
 /** Does this answer mean "gone or not for you"? Offline (0) and server errors are not. */

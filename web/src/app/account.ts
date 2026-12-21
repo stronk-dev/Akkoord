@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Ik → Instellingen → Account and Apparaten (/ik/account opens the Account
 // group): recovery phrase, e-mail, sign-in ways, linking and merging
 // accounts; my devices (and linking a new one) and signing out. Signed out:
@@ -45,19 +46,19 @@ export function accountRowsHtml(): string {
     + row({ id: 'phrase', label: t('account.phraseH'), valueId: 'phraseVal', words: 'herstelcode herstel recovery code kwijt woorden',
       editor: `<div id="personal" class="accountBox"><span class="small">${t('account.needNet')}</span></div><div id="draft" class="accountBox" hidden></div>` })
     + row({ id: 'mail', label: t('set.mailH'), valueId: 'aMailVal', words: 'e-mailadres mail email adres herstellen', editor: '<div id="aMail"></div>', attrs: 'hidden' })
-    + row({ id: 'signin', label: t('set.signinRow'), labelId: 'signinH', valueId: 'signinVal', words: 'passkey wachtwoord gebruikersnaam inloggen beveiliging meldingen over je account', editor: '<div id="aSignin"></div>' })
+    + row({ id: 'signin', label: t('set.signinRow'), labelId: 'signinH', valueId: 'signinVal', words: uiText('uiIk.passkeyWachtwoordGebruikersnaamInloggenBeveiliging'), editor: '<div id="aSignin"></div>' })
     + '<div id="aAdmin"></div>'
-    + row({ id: 'return', label: t('account.hadBefore'), hint: 'Telefoon kwijt en opnieuw binnengekomen? Haal je oude account terug; dit account gaat erin op.', words: 'oud account terug telefoon kwijt gestolen herstellen terugzetcode beheerder samenvoegen',
-      action: `<button class="sm" data-b="return">${icon('link')} Oud account terughalen</button>` })
-    + row({ id: 'link', label: t('set.linkRow'), more: t('set.open'), words: 'koppelen koppelcode twee accounts andere account samenvoegen dubbel account', editor: `<div id="aLinkBox">${linkHtml()}</div>` });
+    + row({ id: 'return', label: t('account.hadBefore'), hint: uiText('uiIk.telefoonKwijtEnOpnieuwBinnengekomen'), words: uiText('uiIk.oudAccountTerugTelefoonKwijt'),
+      action: `<button class="sm" data-b="return">${icon('link')} ${uiText('uiIk.oudAccountTerughalen')}</button>` })
+    + row({ id: 'link', label: t('set.linkRow'), more: t('set.open'), words: uiText('uiIk.koppelenKoppelcodeTweeAccountsAndere'), editor: `<div id="aLinkBox">${linkHtml()}</div>` });
 }
 
 /** The rows of the Apparaten group. */
 export function devicesRowsHtml(): string {
   if (!app.me) return '';
   return row({ id: 'devices', label: t('account.devicesH'), labelId: 'myDevices', valueId: 'devVal', more: t('set.view'), words: 'apparaten devices sessies afmelden uitloggen push meldingen',
-      editor: `<p class="small">${t('account.devicesNote')} Meldingen bij gesloten browser gaan versleuteld via de pushdienst. Alleen de meldingen uitzetten laat je ingelogd.</p><div id="devices"></div>` })
-    + row({ id: pairRow.id, labelId: pairRow.id, label: pairRow.label(), hint: t('account.signInElsewhereTip'), words: 'ander apparaat inloggen koppelen goedkeuren',
+      editor: `<p class="small">${t('account.devicesNote')} ${uiText('uiIk.meldingenBijGeslotenBrowserGaan')}</p><div id="devices"></div>` })
+    + row({ id: pairRow.id, labelId: pairRow.id, label: pairRow.label(), hint: t('account.signInElsewhereTip'), words: uiText('uiIk.anderApparaatInloggenKoppelenGoedkeuren'),
       action: `<button class="sm" data-b="dev" data-tip="${t('account.signInElsewhereTip')}">${icon('device')} ${pairRow.action('dev')}</button>
     <button class="sm" data-b="approve" data-tip="${t('account.approveTip')}">${icon('link')} ${pairRow.action('approve')}</button>` })
     + `<div id="devRequests" aria-live="polite" hidden></div><div id="devMsg" class="msgbox" role="status" hidden></div>`
@@ -80,7 +81,7 @@ export async function showAccount() {
   }
   if (new URLSearchParams(location.search).get('hersteld') === 'email') {
     history.replaceState(history.state, '', location.pathname + location.hash);
-    toast('Je bent weer ingelogd via je e-mail. Je andere apparaten kregen een melding. Voeg een passkey toe of maak een herstelcode, dan kom je ook zonder mail terug.', 10000, 'nod');
+    toast(uiText('uiIk.jeBentWeerIngelogdVia'), 10000, 'nod');
   }
   drawAdminBox();
 }
@@ -98,7 +99,7 @@ export async function refreshAccount() {
   const active = r.j.recovery;
   const pk = r.j.passkeys.length;
   setText('phraseVal', t(active ? 'set.phraseOn' : 'set.phraseOff'));
-  setText('signinVal', r.j.second_way && !r.j.second_way.ok ? (pk ? 'Passkey alleen op dit apparaat' : t('set.signinNone'))
+  setText('signinVal', r.j.second_way && !r.j.second_way.ok ? (pk ? uiText('uiIk.passkeyAlleenOpDitApparaat') : t('set.signinNone'))
     : [pk ? (pk === 1 ? t('set.onePasskey') : t('set.passkeys', { n: pk })) : '', r.j.password ? t('set.password') : '', r.j.second_way?.mail ? 'e-mail' : ''].filter(Boolean).join(' · ') || t('set.signinNone'));
   setText('devVal', `${r.j.devices.length} ingelogd · ${r.j.devices.filter(d => d.push).length} met push`);
   if (panel.dataset.active !== String(active)) panel.innerHTML = `<b>${t(active ? 'account.phraseActive' : 'account.phraseNone')}</b>
@@ -108,9 +109,9 @@ export async function refreshAccount() {
   const html = r.j.devices.map(d => `<div class="grant">
     <div><b>${esc(d.label || t('account.unknownDevice'))}</b>
       <span class="small">${t('account.since', { date: date(d.created) })} · ${esc(d.ref.slice(0, 4))}</span>
-      <span class="small">Ingelogd · ${t('account.lastSeen', { date: date(d.seen) })}</span>
-      <span class="small">Meldingen${d.push ? ` via ${esc(d.service ?? '')} · ${esc(d.kinds?.split(',').map(k => KIND_LABEL[k] ?? k).join(', ') || 'geen soorten')}` : d.current ? ` · ${esc(notifySummary())} · geen push` : ' · geen push'}</span>
-      ${d.push ? `<button type="button" class="sm" data-pushdel="${d.push}"${d.current ? ' data-current' : ''}>Push uitzetten</button>` : ''}</div>
+      <span class="small">${uiText('uiIk.ingelogd')} ${t('account.lastSeen', { date: date(d.seen) })}</span>
+      <span class="small">${uiText('shell.noticesLabel')}${d.push ? ` via ${esc(d.service ?? '')} · ${esc(d.kinds?.split(',').map(k => KIND_LABEL[k] ?? k).join(', ') || uiText('uiIk.geenSoorten'))}` : d.current ? ` · ${esc(notifySummary())} ${uiText('uiIk.geenPush')}` : ` ${uiText('uiIk.geenPush')}`}</span>
+      ${d.push ? `<button type="button" class="sm" data-pushdel="${d.push}"${d.current ? ' data-current' : ''}>${uiText('uiIk.pushUitzetten')}</button>` : ''}</div>
     ${d.current ? `<b class="small">${t('account.thisDevice')}</b>` : `<button class="sm" data-signout="${esc(d.ref)}">${t('account.signOut')}</button>`}
   </div>`).join('');
   const list = $('devices');

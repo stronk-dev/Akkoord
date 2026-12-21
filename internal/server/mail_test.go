@@ -883,7 +883,7 @@ func TestMailHTML(t *testing.T) {
 	}
 	// A band name with markup is escaped in the HTML.
 	a, _ := e.st.MailAddress(ctx, accountOf(t, bas))
-	msg := e.m.noticeMail(ctx, e.m.settings(ctx), a, []*Alert{{Kind: "events", Title: `<script>alert("x")</script> 'Wolven'`, Body: "De repetitie is verplaatst", Path: "/vandaag"}})
+	msg := e.m.noticeMail(ctx, e.m.settings(ctx), a, []*Alert{{Kind: "events", Title: `<script>alert("x")</script> 'Wolven'`, Body: "De repetitie is verplaatst", Path: "/vandaag"}}, noticeNL)
 	h := htmlOf(t, sentMail{msg: msg})
 	if strings.Contains(h, "<script") || strings.Contains(h, `"x"`) || !strings.Contains(h, "&lt;script&gt;alert(&#34;x&#34;)&lt;/script&gt; &#39;Wolven&#39;") {
 		t.Fatalf("not escaped:\n%s", h)

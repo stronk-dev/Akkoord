@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Private until Nu spelen. Search terms, the highlighted row, pending
 // choice and the import preview never enter the shared session or history.
 import { formDialog, api, esc, modal, owner, toast } from './core.ts';
@@ -15,23 +16,23 @@ const normalize=(s:string)=>s.toLocaleLowerCase().normalize('NFD').replace(/\p{M
 function importRequest(title:string,a:Actions){
   const who=owner();
   importDialog({
-    title, search:true, destination:'De band · daarna op het podium',saveLabel:'Opslaan in band en spelen',
+    title, search:true, destination:uiText('uiShell.deBandDaarnaOpHet'),saveLabel:uiText('uiShell.opslaanInBandEnSpelen'),
     async apply(body){
-      if(!who||owner()!==who)throw new Error('Je aanmelding is veranderd.');
+      if(!who||owner()!==who)throw new Error(uiText('uiLiedjes.jeAanmeldingIsVeranderd'));
       const dialog=document.querySelector<HTMLDialogElement>('#songImport');
       const r=await api<{id:number;existing?:number}>('POST','/api/songs',{body,if_new:true});
       if(!dialog?.open||owner()!==who)return;
       const duplicate=r.status===409&&r.j?.existing;
       if(duplicate){
-        const use=await modal({title:'Dit liedje staat al in Liedjes',note:'Titel en artiest komen overeen. Speel het bestaande blad of pas je voorbeeld aan.',ok:'Bestaand blad spelen',cancel:'Voorbeeld aanpassen'});
-        if(!use)throw new Error('Je voorbeeld is bewaard. Controleer de titel en artiest.');
+        const use=await modal({title:uiText('uiShell.ditLiedjeStaatAlIn'),note:uiText('uiShell.titelEnArtiestKomenOvereen'),ok:uiText('uiShell.bestaandBladSpelen'),cancel:uiText('uiShell.voorbeeldAanpassen')});
+        if(!use)throw new Error(uiText('uiShell.jeVoorbeeldIsBewaardControleer'));
       }else if(!r.ok){
-        throw new Error(r.status===400?'Geef het liedje een titel.':'Opslaan mislukt. Je voorbeeld blijft hier staan.');
+        throw new Error(r.status===400?uiText('uiShell.geefHetLiedjeEenTitel'):uiText('uiShell.opslaanMisluktJeVoorbeeldBlijft'));
       }else dispatchEvent(new Event('akkoord:songs'));
       if(!dialog.open||owner()!==who)return;
       dialog.close();
       if(!a.valid()||!await a.call(duplicate||r.j.id)){
-        toast('Het liedje staat in Liedjes. De band is niet verplaatst.');
+        toast(uiText('uiShell.hetLiedjeStaatInLiedjes'));
       }
     },
   });
@@ -42,14 +43,14 @@ export async function pickRequest(a:Actions,ready?:RequestSong){
   const { dialog, show: showForm } = formDialog('panel');
   dialog.id='tussendoor';
   dialog.setAttribute('aria-labelledby','tdTitle');
-  dialog.innerHTML=`<header><h2 id="tdTitle">Tussendoor</h2>
-    <button data-close aria-label="Sluiten">${icon('x')}</button></header>
-    <p class="small">Alleen jij ziet deze keuze. De band gaat mee bij Nu spelen.</p>
-    <input autofocus type="search" maxlength="160" placeholder="Titel of artiest" aria-label="Zoek in Liedjes">
-    <div class="td-list" aria-label="Liedjes"><p>Laden…</p></div>
-    <button class="td-import">${icon('plus')} Liedje importeren</button>
-    <footer><strong aria-live="polite"></strong><div><button data-ready>Zet klaar</button>
-    <button class="pri" data-call>${icon('play')} Nu spelen</button></div></footer>`;
+  dialog.innerHTML=`<header><h2 id="tdTitle">${uiText('uiShell.tussendoor')}</h2>
+    <button data-close aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></header>
+    <p class="small">${uiText('uiShell.alleenJijZietDezeKeuze')}</p>
+    <input autofocus type="search" maxlength="160" placeholder="${uiAttribute('uiShell.titelOfArtiest')}" aria-label="${uiAttribute('uiShell.zoekInLiedjes')}">
+    <div class="td-list" aria-label="${uiAttribute('rail.liedjes')}"><p>${uiText('firstguide.loading')}</p></div>
+    <button class="td-import">${icon('plus')} ${uiText('uiShell.liedjeImporteren')}</button>
+    <footer><strong aria-live="polite"></strong><div><button data-ready>${uiText('uiShell.zetKlaar')}</button>
+    <button class="pri" data-call>${icon('play')} ${uiText('uiShell.nuSpelen')}</button></div></footer>`;
   document.body.append(dialog);
   const el=<T extends HTMLElement=HTMLButtonElement>(s:string)=>dialog.querySelector<T>(s)!;
   const list=el<HTMLElement>('.td-list'), search=el<HTMLInputElement>('input');
@@ -57,7 +58,7 @@ export async function pickRequest(a:Actions,ready?:RequestSong){
   function select(song?:RequestSong){
     choice=song;
     for(const row of list.querySelectorAll('button'))row.setAttribute('aria-pressed',String(Number(row.dataset.id)===song?.id));
-    el('strong').textContent=song?.title||'Kies een liedje';
+    el('strong').textContent=song?.title||uiText('uiShell.kiesEenLiedje');
     el('[data-ready]').disabled=el('[data-call]').disabled=!song;
   }
   function draw(){
@@ -66,8 +67,8 @@ export async function pickRequest(a:Actions,ready?:RequestSong){
       const key=normalize(x.title+' '+x.artist);
       return words.every(w=>key.includes(w));
     });
-    list.innerHTML=results.map(x=>`<button data-id="${x.id}"><span>${esc(x.title||'Naamloos')}<small>${esc(x.artist)}</small></span>${x.key?`<small>${esc(x.key)}</small>`:''}</button>`).join('')||
-      `<p>${loaded?'Geen liedje gevonden. Importeer een blad of maak een akkoordenschema.':'Liedjes laden lukt niet.'}</p>`;
+    list.innerHTML=results.map(x=>`<button data-id="${x.id}"><span>${esc(x.title||uiText('firstday.untitled'))}<small>${esc(x.artist)}</small></span>${x.key?`<small>${esc(x.key)}</small>`:''}</button>`).join('')||
+      `<p>${loaded?uiText('uiShell.geenLiedjeGevondenImporteerEen'):uiText('uiShell.liedjesLadenLuktNiet')}</p>`;
     select(results.find(x=>x.id===choice?.id)??results[0]);
     list.scrollTop=0;
   }

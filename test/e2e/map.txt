@@ -787,6 +787,8 @@ web/src/app/dupes.test.ts       NONE
 test/e2e/versions.mjs           SELF
 # ---- browser notifications (push) ----
 internal/server/push*.go        notify invaller
+internal/server/noticelanguage.go notify mail mailrecover shutdown admin
+internal/server/noticephrases.go notify mail mailrecover shutdown admin
 internal/store/push.go          notify
 internal/webpush/**             notify
 web/src/app/notify.ts           notify

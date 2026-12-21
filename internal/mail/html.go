@@ -14,6 +14,7 @@ import (
 // Page is a mail's HTML alternative. Every field is plain text from the
 // caller's fixed templates; the renderer escapes it.
 type Page struct {
+	Lang      string    // Account language. An absent or unknown language uses Dutch.
 	Preheader string    // the inbox preview line
 	Server    string    // the server's name in the header (its host)
 	Heading   string    // the mail's heading
@@ -40,7 +41,17 @@ type Section struct {
 // Link is a labelled link.
 type Link struct{ Label, URL string }
 
+type captions struct{ Lang, SecurityLabel, View, Fallback string }
+
+var byLanguage = map[string]captions{
+	"nl": {"nl", "Beveiliging", "Bekijken", "Werkt de knop niet? Open deze link:"},
+	"en": {"en", "Security", "View", "Button not working? Open this link:"},
+	"de": {"de", "Sicherheit", "Ansehen", "Funktioniert die Schaltfläche nicht? Öffne diesen Link:"},
+	"fr": {"fr", "Sécurité", "Voir", "Le bouton ne fonctionne pas ? Ouvre ce lien :"},
+}
+
 type pageData struct {
+	Copy captions
 	*Page
 	LogoSrc template.URL // cid:… or, for a preview, a data: URL
 }
@@ -55,7 +66,7 @@ var pageTmpl = template.Must(template.New("mail").Funcs(template.FuncMap{
 	},
 	"msoClose": func() template.HTML { return `<!--[if mso]></td></tr></table><![endif]-->` },
 }).Parse(`<!DOCTYPE html>
-<html lang="nl">
+<html lang="{{.Copy.Lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -99,11 +110,11 @@ a{color:#9e2d21}
 </td></tr></table>
 </td></tr>
 <tr><td class="ak-pad ak-text" style="padding:28px 32px 8px;font-family:Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;color:#141210">
-{{if .Security}}<p class="ak-muted" style="margin:0 0 6px;font-size:13px;line-height:18px;color:#5b5650;text-transform:uppercase;letter-spacing:.6px;font-weight:600">Beveiliging</p>{{end}}
+{{if .Security}}<p class="ak-muted" style="margin:0 0 6px;font-size:13px;line-height:18px;color:#5b5650;text-transform:uppercase;letter-spacing:.6px;font-weight:600">{{.Copy.SecurityLabel}}</p>{{end}}
 <h1 class="ak-h" style="margin:0 0 16px;font-family:Archivo,Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:22px;line-height:28px;font-weight:800;color:#141210">{{.Heading}}</h1>
 {{range .Paras}}<p style="margin:0 0 14px">{{.}}</p>
 {{end}}{{range .Items}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px"><tr><td style="border-left:4px solid #e2662c;padding:4px 0 4px 14px">
-<div style="font-weight:700">{{.Title}}</div><div>{{.Line}}</div>{{if .URL}}<div style="font-size:14px;line-height:20px"><a class="ak-link" href="{{.URL}}" style="color:#9e2d21;text-decoration:underline">Bekijken</a></div>{{end}}
+<div style="font-weight:700">{{.Title}}</div><div>{{.Line}}</div>{{if .URL}}<div style="font-size:14px;line-height:20px"><a class="ak-link" href="{{.URL}}" style="color:#9e2d21;text-decoration:underline">{{$.Copy.View}}</a></div>{{end}}
 </td></tr></table>
 {{end}}{{range .Sections}}<p style="margin:14px 0 4px;font-weight:700">{{.Title}}</p>
 {{range .Lines}}<p style="margin:0 0 2px">{{.}}</p>
@@ -114,7 +125,7 @@ a{color:#9e2d21}
 </td></tr></table>
 </td></tr>
 <tr><td class="ak-pad ak-muted" style="padding:8px 32px 0;font-family:Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:19px;color:#5b5650">
-Werkt de knop niet? Open deze link:<br><a class="ak-link" href="{{.URL}}" style="color:#9e2d21;word-break:break-all">{{.URL}}</a>
+{{$.Copy.Fallback}}<br><a class="ak-link" href="{{.URL}}" style="color:#9e2d21;word-break:break-all">{{.URL}}</a>
 </td></tr>{{end}}
 {{if .Notes}}<tr><td class="ak-pad ak-text" style="padding:18px 32px 0;font-family:Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:22px;color:#141210">
 {{range .Notes}}<p style="margin:0 0 10px">{{.}}</p>
@@ -136,7 +147,11 @@ Werkt de knop niet? Open deze link:<br><a class="ak-link" href="{{.URL}}" style=
 // logo): "cid:…" in a mail, a data: URL in Beheer's preview.
 func RenderHTML(p *Page, logoSrc string) (string, error) {
 	var b bytes.Buffer
-	if err := pageTmpl.Execute(&b, pageData{Page: p, LogoSrc: template.URL(logoSrc)}); err != nil {
+	labels, ok := byLanguage[p.Lang]
+	if !ok {
+		labels = byLanguage["nl"]
+	}
+	if err := pageTmpl.Execute(&b, pageData{Page: p, Copy: labels, LogoSrc: template.URL(logoSrc)}); err != nil {
 		return "", err
 	}
 	return b.String(), nil
