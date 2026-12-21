@@ -138,7 +138,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 `leider-remind`, `leider-confirm`, `leider-confirm-date`, `lid-still-right`, `lid-plan`, `lid-band-videos`, `lid-gear`, `lid-bring`,
 `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
 `leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`, `inv-podiumplan`, `inv-room`, `leider-room`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`, `leider-pot-behind`, `lid-pot-owe`,
-`inv-fee`, `lid-wbw-add`, `lid-balance`, `lid-stats`, `lid-kroniek`,
+`inv-fee`, `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`, `lid-stats`, `lid-kroniek`,
 `leider-name`, `leider-plan`, `leider-export`, `lid-leave`, `inv-leave`,
 `leider-rest`, `leider-ready`, `wacht-status` (2.5). Without a path yet
 (`none`): `wacht-remind` and `leider-remind-waiting` (step 2),

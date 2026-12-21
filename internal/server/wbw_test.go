@@ -14,11 +14,12 @@ import (
 // with the fewest-payments suggestion, visibility, blocks, edits and the log.
 
 type wbwEventPage struct {
-	Me         int64              `json:"me"`
-	Label      string             `json:"label"`
-	Candidates []store.WbwPerson  `json:"candidates"`
-	Expenses   []store.WbwExpense `json:"expenses"`
-	PotBand    string             `json:"pot_band"`
+	Me         int64                `json:"me"`
+	Label      string               `json:"label"`
+	Candidates []store.WbwPerson    `json:"candidates"`
+	Expenses   []store.WbwExpense   `json:"expenses"`
+	PotCosts   []store.EventPotCost `json:"pot_costs"`
+	PotBand    string               `json:"pot_band"`
 }
 
 type wbwOverviewPage struct {
@@ -281,6 +282,26 @@ func TestWieBetaaldeWat(t *testing.T) {
 	want(t, lars.do("GET", "/api/pot?year="+today[:4], nil, &p), 200)
 	if len(p.Entries) != 1 || p.Entries[0].Amount != 5000 || p.Entries[0].Event != ev.ID {
 		t.Fatalf("pot = %+v", p.Entries)
+	}
+	want(t, lars.do("GET", evURL, nil, fresh(&pg)), 200)
+	if len(pg.PotCosts) != 1 || pg.PotCosts[0].ID != potRes["pot"] || pg.PotCosts[0].Description != "Zaalhuur jam" || pg.PotCosts[0].Amount != 5000 || pg.PotCosts[0].Payer != "Lars" {
+		t.Fatalf("the gig should reference the paid cost: %+v", pg.PotCosts)
+	}
+	for _, e := range pg.Expenses {
+		if e.Description == "Zaalhuur jam" {
+			t.Fatal("the ledger cost became a shared advance")
+		}
+	}
+	for _, c := range []*client{sanne, joris} {
+		want(t, c.do("GET", evURL, nil, fresh(&pg)), 200)
+		if len(pg.PotCosts) > 0 {
+			t.Fatal("the host's pot leaked to a visiting musician or audience member")
+		}
+	}
+	want(t, lars.do("DELETE", "/api/pot/entries/"+itoa(potRes["pot"]), nil, nil), 204)
+	want(t, lars.do("GET", evURL, nil, fresh(&pg)), 200)
+	if len(pg.PotCosts) > 0 {
+		t.Fatal("a deleted ledger cost remained visible at the gig")
 	}
 	want(t, joris.do("POST", evURL+"/expenses", map[string]any{"description": "x", "amount": 100, "payer": J, "pot": true}, nil), 403) // aanhang: no pot
 	ownersComplete(t, st)

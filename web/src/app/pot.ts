@@ -7,10 +7,11 @@
 // A ledger only: no payments, payment links or bank numbers. A lid sees and
 // edits everything; an invaller sees only the lines they are in.
 
-import { esc, api, app, toast, arm, bp, may } from './core.ts';
+import { esc, api, app, toast, arm, bp, may, owner } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
-import { euro, parseEuro, balanceText } from './potmoney.ts';
+import { costNotice, warnCost } from './costnotice.ts';
+import { euro, parseEuro, balanceText, eventCosts, type EventCosts, type EventCost } from './potmoney.ts';
 import { drawRooms } from './potrooms.ts';
 import { balanceBars, moneyByMonth, monthName } from './minibars.ts';
 import { nightKey } from './mediapure.ts';
@@ -117,6 +118,8 @@ function draw() {
     ${lid() ? '<section class="potcard potwide" id="potShared"></section>' : ''}${lid() ? '<section class="potcard potwide" id="potRooms"></section>' : ''}
   </div>`;
   if (keep) fillForm(keep);
+  const added=box.querySelector<HTMLFormElement>('#potForm:has([data-cost-note])');
+  if(added)watchEvent(added);
   for (const [k, sel] of [['shared', '#potShared'], ['rooms', '#potRooms']] as const) { const n = box.querySelector(sel), o = old[k]; if (n && o) n.replaceWith(o) }
   if (lid()) drawRooms(box.querySelector('#potRooms')!, () => load());
   if (!lid()) return;
@@ -301,6 +304,7 @@ function formHtml(kind: string, e?: Entry) {
       ${k === 'verrekend' ? who('holder', 'Van', e?.holder ?? ms[0]?.id ?? 0) + who('to', 'Naar', e?.to ?? 0)
         : who('holder', k === 'inkomst' ? 'Ontvangen door' : rijden ? 'Bestuurder' : 'Betaald door', e?.holder ?? 0)}
     </div>
+    ${!e&&k==='kosten'&&!rijden?costNotice:''}
     ${k !== 'verrekend' ? `<div class="potsplit"><label>Verdeling <select name="split">${Object.entries(SPLIT).map(([v, l]) => `<option value="${v}"${(e?.split ?? 'equal') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <p class="small potsplithint">${k === 'inkomst' ? 'Wie speelde mee? Ingevuld uit wie er in de agenda “kan” zei; pas het aan. Kosten bij hetzelfde optreden gaan er eerst af.' : 'Wie draagt deze kosten? Bij een optreden met gage gaan ze eerst van de gage af.'}</p>
       <ul class="potparts">${ms.map(m => partRow(m.id, m.name)).join('')}${partRow(0, 'De pot')}</ul></div>` : ''}
@@ -314,6 +318,7 @@ function readForm(): FormVals | null {
   if (!f) return null;
   const v: FormVals = {};
   for (const el of f.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input,select')) {
+    if(el.hasAttribute('data-cost-confirm'))continue;
     if (el instanceof HTMLInputElement && el.type === 'checkbox') { if (el.checked) ((v['part'] as string[]) ??= []).push(el.value); continue }
     const key = el.name || (el.dataset.fee !== undefined ? 'fee' + el.dataset.fee : el.dataset.w !== undefined ? 'w' + el.dataset.w : '');
     if (key) v[key] = el.value;
@@ -325,6 +330,7 @@ function fillForm(v: FormVals) {
   const f = host?.querySelector<HTMLFormElement>('#potForm');
   if (!f) return;
   for (const el of f.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input,select')) {
+    if(el.hasAttribute('data-cost-confirm'))continue;
     if (el instanceof HTMLInputElement && el.type === 'checkbox') { el.checked = (v.part as string[]).includes(el.value); continue }
     const key = el.name || (el.dataset.fee !== undefined ? 'fee' + el.dataset.fee : el.dataset.w !== undefined ? 'w' + el.dataset.w : '');
     if (key && typeof v[key] === 'string') el.value = v[key] as string;
@@ -334,6 +340,30 @@ function fillForm(v: FormVals) {
 function syncSplit(f: HTMLFormElement) {
   const split = f.querySelector<HTMLSelectElement>('[name=split]')?.value ?? 'equal';
   f.dataset.split = split;
+}
+
+// Show the known ledger rows immediately, then add only the advances
+// visible to this musician. Older events may not have an accessible page.
+function watchEvent(f:HTMLFormElement){
+  const event=f.querySelector<HTMLSelectElement>('[name=event]')!;
+  let rows:EventCost[]=[], request=0;
+  const draw=()=>warnCost(f,rows,true);
+  const refresh=async()=>{
+    const id=Number(event.value), generation=++request, who=owner();
+    rows=id?(pot?.entries??[]).filter(e=>e.kind==='kosten'&&e.event===id).map(e=>({...e,ledger:'pot'})):[];
+    draw();
+    if(!id)return;
+    const r=await api<EventCosts>('GET','/api/wbw/events/'+id,undefined,true);
+    if(!r.ok||!f.isConnected||generation!==request||who!==owner()||!lid())return;
+    rows=eventCosts(r.j);
+    draw();
+  };
+  event.onchange=refresh;
+  f.addEventListener('ledgerchange',refresh);
+  f.addEventListener('input',e=>{
+    if((e.target as HTMLElement).matches('[name=amount],[name=description]'))draw();
+  });
+  void refresh();
 }
 
 async function submit(f: HTMLFormElement) {
@@ -433,7 +463,13 @@ function bind(el: HTMLElement) {
   });
   el.addEventListener('submit', async e => {
     const f = e.target as HTMLFormElement;
-    if (f.id === 'potForm') { e.preventDefault(); await submit(f) }
+    if (f.id === 'potForm') {
+      e.preventDefault();
+      const button=f.querySelector<HTMLButtonElement>('.pri')!;
+      if(button.disabled)return;
+      button.disabled=true;
+      try{await submit(f)}finally{button.disabled=false}
+    }
     else if (f.id === 'scForm') { e.preventDefault(); await proposeShared(f) }
     else if (f.classList.contains('potacc')) {
       e.preventDefault();
@@ -480,7 +516,10 @@ function bind(el: HTMLElement) {
 
 onLive(e => {
   if (e.type !== 'changed' || (e.topic !== 'pot' && e.topic !== 'rooms') || !host?.isConnected || host.hidden) return;
-  if (form || accepting) return; // don't pull a form away; the next load shows it
+  if (form || accepting) {
+    if(e.topic==='pot')host.querySelector('#potForm')?.dispatchEvent(new Event('ledgerchange'));
+    return; // Refresh warnings without replacing the open form.
+  }
   load();
 });
 

@@ -193,5 +193,5 @@ export async function seedDemo(A, base, invite, bin, db, opts = {}) {
   assert.equal((await api('/api/members')).length,4);
   const { path:share } = await api(`/api/songs/${song}/share`,{});
   assert.match(share,/^\/s\//);
-  return { ids,song,set,month:day(6).slice(0,7),night,recording,channel,jam,share,last,rehearsal,gig,later,pages };
+  return { ids,song,set,month:day(6).slice(0,7),night,recording,channel,jam,share,last,rehearsal,gig,live,later,pages };
 }

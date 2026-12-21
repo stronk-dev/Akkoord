@@ -24,3 +24,22 @@ export function balanceText(cents: number, pot = false): string {
   if (pot) return cents > 0 ? `krijgt nog ${euro(cents)}` : `heeft ${euro(-cents)} te verdelen`;
   return cents > 0 ? `krijgt nog ${euro(cents)}` : `moet nog ${euro(-cents)} afdragen`;
 }
+
+// Already visible to the acting member at one event. Advances and pot
+// entries live in separate ledgers and can have the same numeric id.
+export interface EventCost {id:number; description:string; amount:number; ledger:'pot'|'advance'}
+export interface EventCosts {
+  pot_costs?: {id:number;description:string;amount:number;payer:string}[];
+  expenses: {id:number;description:string;amount:number;deleted?:boolean}[];
+}
+export function eventCosts(page:EventCosts):EventCost[]{
+  return [
+    ...(page.pot_costs??[]).map(x=>({...x,ledger:'pot' as const})),
+    ...page.expenses.filter(x=>!x.deleted).map(x=>({...x,ledger:'advance' as const})),
+  ];
+}
+export function sameCost(costs:EventCost[], description:string, amount:number|null){
+  const key=(s:string)=>s.normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('nl');
+  const label=key(description);
+  return label&&amount?costs.find(c=>c.amount===amount&&key(c.description)===label):undefined;
+}

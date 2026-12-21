@@ -11,9 +11,11 @@
 // server decides who may see and tick whom (internal/store/wbw.go).
 
 import { afspraakPath } from './afspraakpure.ts';
-import { esc, api, toast, arm, owner } from './core.ts';
+import { onLive } from './live.ts';
+import { esc, api, toast, arm, owner, tier } from './core.ts';
 import { icon } from './icons.ts';
-import { euro, parseEuro } from './potmoney.ts';
+import { costNotice, warnCost } from './costnotice.ts';
+import { euro, parseEuro, eventCosts, type EventCosts } from './potmoney.ts';
 import { splitWeights, exactLeft, weightText, step } from './wbwmoney.ts';
 
 interface Person { member: number; name: string; band: string }
@@ -24,7 +26,7 @@ export interface Expense {
   payer: Person; created_by: string; updated_by?: string; deleted_by?: string; rev: number; parts: Part[]; log?: Log[];
   mine: number; can_edit?: boolean; deleted?: boolean;
 }
-interface EventPage { event: number; label: string; me: number; candidates: Person[]; expenses: Expense[]; pot_band?: string }
+interface EventPage extends EventCosts { event: number; label: string; me: number; candidates: Person[]; expenses: Expense[]; pot_band?: string }
 interface Evening { id: number; label: string; day: string }
 interface Payment { id: number; from: Person; to: Person; amount: number; note?: string; state: 'open' | 'klopt' | 'klopt_niet'; created_by: string; from_me: boolean; mine?: boolean; can_confirm?: boolean }
 interface Balance extends Person { balance: number; red?: boolean }
@@ -51,9 +53,19 @@ interface FormState {
   day?: string; // slot 0 at no event: when it was paid
 }
 // Slot 0 is Ik's: ev the evening picked in its form (0: none), events the band's recent ones.
-interface Slot { page: EventPage | null; form: FormState | null; open?: number; ev?: number; events?: Evening[]; today?: string }
+interface Slot { busy?:boolean; page: EventPage | null; form: FormState | null; open?: number; ev?: number; events?: Evening[]; today?: string }
 const slots = new Map<number, Slot>();
 let slotsOwner = "";
+const slotOwner=()=>owner()+':'+tier();
+// A correction or removal in Pot also changes the reference on the gig.
+// Leave an open receipt and its focus alone.
+onLive(e=>{
+  if(e.type!=='changed'||e.topic!=='pot'||slotOwner()!==slotsOwner)return;
+  for(const el of document.querySelectorAll<HTMLElement>('.view.active [data-wbw]')){
+    const id=Number(el.dataset.wbw),s=slots.get(id);
+    if(id&&s&&!s.form&&!s.busy)void loadSlot(el,id);
+  }
+});
 
 /** A Kosten slot for event id; fillCosts() fills every slot in root. */
 export const costsSlot = (id: number, heading: 'h3' | 'h4' = 'h4') => `<section class="wbwcosts" data-wbw="${id}" data-h="${heading}" hidden></section>`;
@@ -64,7 +76,7 @@ const slotURL = (id: number, st?: Slot) => `/api/wbw/events/${id || st?.ev}`;
 
 /** Fill (and keep up to date) every Kosten slot under root. */
 export function fillCosts(root: ParentNode) {
-  if(slotsOwner!==owner()){ slots.clear(); slotsOwner=owner() }
+  if(slotsOwner!==slotOwner()){ slots.clear(); slotsOwner=slotOwner() }
   css();
   for (const el of root.querySelectorAll<HTMLElement>('[data-wbw]')) {
     const id = +el.dataset.wbw!;
@@ -76,11 +88,11 @@ export function fillCosts(root: ParentNode) {
 }
 
 async function loadSlot(el: HTMLElement, id: number) {
-  const who=owner();
+  const who=slotOwner();
   const st0 = slots.get(id);
   const free = !id && !st0?.ev;
   const r = await api<EventPage & { events?: Evening[]; today?: string }>('GET', free ? '/api/wbw/free' : slotURL(id, st0), undefined, true);
-  if(who!==owner()||!el.isConnected)return;
+  if(who!==slotOwner()||!el.isConnected||(!id&&r.ok&&r.j.event!==(slots.get(id)?.ev??0)))return;
   const st = slots.get(id) ?? { page: null, form: null };
   slots.set(id, st);
   st.page = r.ok ? r.j : null;
@@ -102,9 +114,14 @@ function drawSlot(el: HTMLElement, id: number) {
     return;
   }
   const h = el.dataset.h === 'h3' ? 'h3' : 'h4';
-  el.innerHTML = `<${h}>${icon('euro')} Kosten <span class="small">Wie betaalde wat</span></${h}>
-    ${p.expenses.length ? `<ul class="wbwlist">${p.expenses.map(x => expenseHtml(x, st.open === x.id)).join('')}</ul>` : '<p class="small wbwnone">Nog niets. Betaalde iemand iets voor anderen, zoals pizza of de zaal? Zet het hier.</p>'}
-    ${p.pot_band && !st.form ? '<p class="small">Deel de rekening met mensen, of kies bij Uitgave voor de bandpot.</p>' : ''}
+  const booked=(p.pot_costs??[]).map(cost=>`<li class="wbwx" data-booked="${cost.id}">
+    <div class="wbwline"><b class="wbwdesc">${esc(cost.description||'Bandkosten')}</b>
+      <span class="wbwamt">${euro(cost.amount)}</span></div>
+    <div class="small">Betaald door ${esc(cost.payer)} · <a href="/band/pot">${icon('check')} in de pot</a></div>
+  </li>`);
+  el.innerHTML = `<${h}>${icon('euro')} Kosten</${h}>
+    ${p.expenses.length||booked.length ? `<ul class="wbwlist">${p.expenses.map(x => expenseHtml(x, st.open === x.id)).join('')}${booked.join('')}</ul>` : '<p class="small wbwnone">Nog geen kosten ingevuld.</p>'}
+    ${p.pot_band && !st.form ? '<p class="small">Boek bandkosten in de pot of verdeel een voorschot via Wie betaalde wat.</p>' : ''}
     ${st.form ? formHtml(p, st.form) : `<div class="row"><button class="sm" data-w="new">${icon('plus')} Uitgave</button><a class="btn sm" href="/ik/wiebetaaldwat">${icon('euro')} Mijn saldo</a></div>`}`;
   if (st.form) syncForm(el, p, st.form);
 }
@@ -125,7 +142,7 @@ export function expenseHtml(x: Expense, open = false, withEvent = false) {
 }
 
 function newForm(p: EventPage, x?: Expense, keep?: FormState): FormState {
-  const f: FormState = { description: x?.description ?? keep?.description ?? '', amount: x ? plain(x.amount) : keep?.amount ?? '', payer: x?.payer.member ?? p.me, pot: false,
+  const f: FormState = { description: x?.description ?? keep?.description ?? '', amount: x ? plain(x.amount) : keep?.amount ?? '', payer: x?.payer.member ?? p.me, pot: !!keep?.pot&&!!p.pot_band,
     mode: x?.mode ?? keep?.mode ?? 'weights', on: {}, w: {}, exact: {}, id: x?.id, rev: x?.rev, day: keep?.day };
   for (const c of people(p, x)) {
     const part = x?.parts.find(q => q.member === c.member);
@@ -157,7 +174,13 @@ function formHtml(p: EventPage, f: FormState, st?: Slot) {
       <label class="field">Bedrag <input name="amount" inputmode="decimal" required value="${esc(f.amount)}" placeholder="0,00"></label>
       <label class="field">Betaald door <select name="payer">${ppl.map(c => `<option value="${c.member}"${c.member === f.payer ? ' selected' : ''}>${esc(whoTxt(c))}${c.member === p.me ? ' (jij)' : ''}</option>`).join('')}</select></label>
     </div>
-    ${p.pot_band && !f.id ? `<label class="check"><input type="checkbox" name="pot"${f.pot ? ' checked' : ''}><span>Naar de pot van ${esc(p.pot_band)}<span class="small">Een bandkost: de pot betaalt het terug aan wie het voorschoot (Band → Pot). Dan geen verdeling hier.</span></span></label>` : ''}
+    ${p.pot_band && !f.id ? `<fieldset class="wbwroute"><legend>Waar hoort deze uitgave?</legend>
+      <label><input type="radio" name="pot" value="0" ${!f.pot?'checked':''}><span>Voorschot · Wie betaalde wat
+      <small>Verdeel de rekening met de mensen voor wie je betaalde.</small></span></label>
+      <label><input type="radio" name="pot" value="1" ${f.pot?'checked':''}><span>Bandkosten · Pot
+      <small>De pot van ${esc(p.pot_band)} betaalt de voorgeschoten kosten terug.</small></span></label>
+    </fieldset>` : ''}
+    ${!f.id&&p.event?costNotice:''}
     <div class="wbwsplit">
       <div class="seg" role="group" aria-label="Verdeling"><button type="button" data-w="mode" data-m="weights" class="${f.mode === 'weights' ? 'on' : ''}" aria-pressed="${f.mode === 'weights'}">Naar gewicht</button><button type="button" data-w="mode" data-m="exact" class="${f.mode === 'exact' ? 'on' : ''}" aria-pressed="${f.mode === 'exact'}">Precieze bedragen</button></div>
       <p class="small wbwhint">${f.mode === 'weights' ? 'Iedereen telt standaard 1. Wie eerder wegging of minder at, zet je lager; wie meer had, hoger.' : 'Vul per persoon in wat hij of zij betaalt; samen moet het het bedrag zijn.'}</p>
@@ -168,7 +191,7 @@ function formHtml(p: EventPage, f: FormState, st?: Slot) {
         <span class="wbwper" data-per="${c.member}"></span></li>`).join('')}</ul>
       <p class="wbwsum" id="wbwSum"></p>
     </div>
-    <p class="small">Een notitie, geen bank: Akkoord betaalt en int niets. Alleen wie betaalde en wie meedeelt ziet dit.</p>
+    <p class="small">Een notitie, geen bank: Akkoord betaalt en int niets. <span data-privacy>Alleen wie betaalde en wie meedeelt ziet dit.</span></p>
     <div class="row"><button class="pri">${f.id ? 'Opslaan' : 'Toevoegen'}</button><button type="button" data-w="cancel">Annuleren</button></div>
   </form>`;
 }
@@ -208,14 +231,16 @@ function syncForm(el: HTMLElement, p: EventPage, f: FormState) {
   sum.textContent = pv.line;
   sum.classList.toggle('bad', !pv.ok);
   form.dataset.mode = f.mode;
-  void p;
+  form.toggleAttribute('data-pot',f.pot);
+  form.querySelector('[data-privacy]')!.textContent=f.pot?'Bandleden zien deze regel in de pot.':'Alleen wie betaalde en wie meedeelt ziet dit.';
+  if(!f.id&&p.event)warnCost(form,eventCosts(p));
 }
 
 function readInto(form: HTMLFormElement, f: FormState) {
   f.description = form.querySelector<HTMLInputElement>('[name=description]')!.value;
   f.amount = form.querySelector<HTMLInputElement>('[name=amount]')!.value;
   f.payer = +form.querySelector<HTMLSelectElement>('[name=payer]')!.value;
-  f.pot = !!form.querySelector<HTMLInputElement>('[name=pot]')?.checked;
+  f.pot = !!form.querySelector<HTMLInputElement>('[name=pot][value="1"]')?.checked;
   const day = form.querySelector<HTMLInputElement>('[name=day]');
   if (day) f.day = day.value;
   for (const c of form.querySelectorAll<HTMLInputElement>('input[name=part]')) f.on[+c.value] = c.checked;
@@ -234,7 +259,6 @@ function bindSlot(el: HTMLElement, id: number) {
     const s = st(), form = (e.target as HTMLElement).closest<HTMLFormElement>('.wbwform');
     if (!s?.form || !s.page || !form) return;
     readInto(form, s.form);
-    if ((e.target as HTMLElement).matches('[name=pot]')) { form.toggleAttribute('data-pot', s.form.pot); return }
     if ((e.target as HTMLElement).matches('[name=ev]')) { // another evening: other people to tick
       s.ev = +(e.target as HTMLSelectElement).value;
       const keep = s.form;
@@ -246,9 +270,15 @@ function bindSlot(el: HTMLElement, id: number) {
   el.addEventListener('submit', async e => {
     e.preventDefault(); e.stopPropagation();
     const s = st();
-    if (!s?.form || !s.page) return;
-    readInto(e.target as HTMLFormElement, s.form);
-    await save(el, id, s.page, s.form);
+    if (!s?.form || !s.page || s.busy || (!id&&s.page.event!==(s.ev??0))) return;
+    const form=e.target as HTMLFormElement;
+    readInto(form, s.form);
+    syncForm(el,s.page,s.form);
+    if(!form.reportValidity())return;
+    s.busy=true;
+    const button=form.querySelector<HTMLButtonElement>('.pri')!;
+    button.disabled=true;
+    try{await save(el,id,s.page,s.form)}finally{s.busy=false;button.disabled=false}
   });
   el.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-w]');
@@ -293,9 +323,9 @@ async function save(el: HTMLElement, id: number, p: EventPage, f: FormState) {
   if (f.id) body.rev = f.rev;
   const st = slots.get(id), free = !id && !st?.ev;
   if (free && f.day) body.day = f.day;
-  const who=owner();
+  const who=slotOwner();
   const r = await api(f.id ? 'PUT' : 'POST', f.id ? `/api/wbw/expenses/${f.id}` : free ? '/api/wbw/expenses' : `${slotURL(id, st)}/expenses`, body);
-  if(who!==owner())return;
+  if(who!==slotOwner())return;
   if (r.status === 409) { toast('Iemand anders wijzigde dit net; bekijk het opnieuw.', 6000, 'shake'); slots.get(id)!.form = null; await loadSlot(el, id); return }
   if (!r.ok) {
     toast(r.j?.person ? 'Iemand in deze lijst kan hier niet worden aangevinkt.' : r.j?.split ? 'De verdeling klopt niet.' : f.pot ? 'Naar de pot lukte niet: wie betaalde moet in de band zitten.' : 'Opslaan lukte niet.', 5000, 'shake');
@@ -473,6 +503,13 @@ const CSS = `
 .wbwform[data-mode=exact] .wbwstep{display:none}.wbwform[data-mode=exact] .wbwexact{display:inline-block}
 .wbwform[data-mode=exact] .wbwppl li{grid-template-columns:minmax(0,1fr) 84px 84px}
 .wbwform[data-pot] .wbwsplit{display:none}
+.wbwroute{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:8px;min-width:0;margin:0;padding:0;border:0}
+.wbwroute legend{padding:0 0 6px;font-weight:600}
+.wbwroute label{display:flex;align-items:flex-start;gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere;cursor:pointer}
+.wbwroute label:has(:checked){border-color:var(--acc);background:var(--card)}
+.wbwroute label:focus-within{outline:2px solid var(--acc)}
+.wbwroute small{display:block;color:var(--mut);margin-top:4px}
+.wbwroute input{flex:none;margin-top:3px}
 .wbwsum{margin:0;font-weight:600}.wbwsum.bad{color:var(--warn,#b3541e)}
 #ikWbw{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:14px;max-width:1100px;align-content:start}
 #ikWbw>h2,#ikWbw>p,.wbwwide{grid-column:1/-1}#ikWbw>h2,#ikWbw>p{margin:0}
