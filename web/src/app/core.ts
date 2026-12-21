@@ -537,7 +537,14 @@ export function overlay(o: OverlayOptions) {
     }, { signal });
     if (d) {
       d.classList.add('dlg');
-      d.addEventListener('keydown', e => loopTab(e, d), { signal });
+      d.addEventListener('keydown', e => {
+        // A browser close request can be non-cancellable without a recent
+        // user activation. Guard Escape before it can drop an edited draft.
+        if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && !d.querySelector('.ctx')) {
+          e.preventDefault();
+          request();
+        } else loopTab(e, d);
+      }, { signal });
       d.addEventListener('cancel', e => {
         if (e.defaultPrevented) return;
         e.preventDefault(); request();
@@ -610,7 +617,9 @@ export function inspector(title: string, onClose?: () => void): HTMLElement {
   $('insp').hidden = false;
   inspectorMode();
   inspOverlay?.release(false);
-  inspOverlay = overlay({ kind: 'panel', root: $('insp'), head: $('insp').querySelector('header')!, opener: inspReturn, onDismiss: closeInspector });
+  // Reading a shared inspector must not put a follower into edit mode.
+  // Its filters and optional fields only take focus when explicitly chosen.
+  inspOverlay = overlay({ kind: 'panel', focusHeading: true, root: $('insp'), head: $('insp').querySelector('header')!, opener: inspReturn, onDismiss: closeInspector });
   document.body.classList.add('insp-open');
   inspClose = onClose ?? null;
   const b = $('inspB');
