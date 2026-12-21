@@ -81,6 +81,22 @@ The optional `volgen` device and email settings govern delivery, including
 quiet hours. The alert contains only the card name, a fixed line and
 `/live/{id}`. This link opens the ordinary player, which checks access again.
 
+### Signed-in controls
+
+The Scene agenda and the RSVP form display the organiser's live and
+recording choices before participation. The event opens the same player
+as a band date. A viewer with `can_stop` can end the performance for
+everyone after confirmation. The server repeats its host check at stop.
+
+An archive item with `can_public` opens a management dialog in the album
+or video library. A band-page listing requires a shared video or clip and
+an explicit rights decision for that item. The dialog sends the revision
+it read, checks readiness before offering the link and reloads current
+state on a conflict. Withdrawing the listing leaves the band's copy alone.
+An original public broadcast may also have an independent replay. Its
+withdrawal action is separate from the listing and from the choice to
+show a video on the musician card.
+
 ## Start and watch
 
 - Set `preview: true` to prepare an encoder without recording or admitting
