@@ -3,7 +3,7 @@
 import { api } from './core.ts';
 import { listenCtx, listenResume, mediaNode, pitchOutput } from './listen.ts';
 
-export interface Tuning { audio_rev: number; rev: number; cents: number; writable: boolean }
+export interface Tuning { audio_rev: number; rev: number; cents: number; writable: boolean; author?: string; updated?: number }
 export const tuningPath = (recording: number) => '/api/recordings/' + recording + '/tuning';
 export const readTuning = (recording: number) => api<Tuning>('GET', tuningPath(recording), undefined, true);
 export const writeTuning = (recording: number, base: Tuning, cents: number) =>

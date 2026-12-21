@@ -66,6 +66,8 @@ func (s *server) pleinRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/pleinen", s.auth(s.listPleinen))
 	mux.Handle("GET /api/pleinen/{id}/topics", s.auth(s.listTopics))
 	mux.Handle("POST /api/pleinen/{id}/topics", s.auth(s.startTopic))
+	mux.Handle("PUT /api/topics/{id}/moderation", s.auth(s.moderateTopic))
+	mux.Handle("GET /api/pleinen/{id}/moderation", s.auth(s.moderationLog))
 	mux.Handle("GET /api/topics/{id}", s.auth(s.topicPage))
 	mux.Handle("PUT /api/topics/{id}/follow", s.auth(s.followTopic))
 	mux.Handle("POST /api/pleinen/propose", s.auth(s.proposePlein))
@@ -106,7 +108,12 @@ func (s *server) listPleinen(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"pleinen": pleinRegionIDs(ps), "proposals": pleinRegionIDs(mine), "regions": regionList(), "slow": pleinSlow,
+	news, err := s.st.ForumNews(r.Context(), m, ps)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"pleinen": pleinRegionIDs(ps), "news": news, "proposals": pleinRegionIDs(mine), "regions": regionList(), "slow": pleinSlow,
 		"prefs": s.st.PleinPrefsOf(r.Context(), m.Account), "admin": s.st.IsAdmin(r.Context(), m.Account)})
 }
 
@@ -327,8 +334,9 @@ func (s *server) hidePleinMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Hide   *bool  `json:"hide"`
-		Reason string `json:"reason"`
+		Hide          *bool  `json:"hide"`
+		PublishReason bool   `json:"publish_reason"`
+		Reason        string `json:"reason"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -343,7 +351,7 @@ func (s *server) hidePleinMessage(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "a reason, for the author")
 		return
 	}
-	if err := s.st.HidePleinMessage(r.Context(), s.actor(r), p.ID, msg, hide, reason); err != nil {
+	if err := s.st.HidePleinMessage(r.Context(), s.actor(r), p.ID, msg, hide, reason, req.PublishReason); err != nil {
 		storeErr(w, err)
 		return
 	}
@@ -1044,6 +1052,9 @@ func (s *server) adminPleinLog(w http.ResponseWriter, r *http.Request) {
 // tells their audience the state changed. client: the tab that caused it.
 func (s *server) sweepPleinen(client string) {
 	ctx := contextBG()
+	// The existing one-minute sweep also delivers first-topic prompts
+	// and quiet-hour notices when no one has the bell open.
+	s.pingAccounts(s.st.ReleaseHeld(ctx, s.now()).Accounts, 0)
 	told, changed, err := s.st.SweepPleinOrphans(ctx)
 	if err != nil {
 		slog.Error("plein sweep", "err", err)
