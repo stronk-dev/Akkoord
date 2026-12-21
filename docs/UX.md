@@ -307,8 +307,8 @@ plein moderator for escalation (2.17), providers (2.22).
 **Measured by.** `adm-attention`, `adm-admission`, `adm-frameworks`, `adm-spotify`, `adm-agenda`, `adm-no-band`, `adm-requests`, `adm-request`, `adm-recover`, `adm-chain`, `adm-plan`, `adm-health`,
 `adm-backup`, `adm-policy-hosts`, `adm-machines`, `adm-machine-folders`, `adm-video-placement`, `adm-move-review`, `adm-storage`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
 `adm-mediator`, `lid-report`; the operator's moments (K06): `adm-call-request`, `adm-call-report`,
-`adm-call-backup`, `adm-call-disk`, `adm-call-machine`. Without a path yet (`none`): `adm-setup` (step 1), `adm-stop`
-(step 6), `machine-first` (2.20), `nabestaand-often` (2.25), `minder-report`
+`adm-call-backup`, `adm-call-disk`, `adm-call-machine`. A linked owner checks Ik → Mijn machine (`machine-first`). Without a path yet (`none`): `adm-setup` (step 1), `adm-stop`
+(step 6), `nabestaand-often` (2.25), `minder-report`
 (2.9).
 
 **Flows.** *Operator*, *Machine operator*, *After a death* 2 (a lid
@@ -3647,6 +3647,8 @@ Rules in DESIGN §6.4. In the app:
   The Bandgids has *Officieel eerst* (on by default) and a badge filter.
 
 ## 4ac. Beheer → Machines: one page, one model (M10, designed 18 Dec 2026)
+
+An administrator can link a registered machine to one account in its Details. The name on the join code identifies its issuer and never selects an owner. The administrator checks the account number and name before confirming. Clear the number to unlink it. Ik shows the linked owner a read-only status row with the machine name, assigned duty count, running job count and the lowest free space last reported across healthy storage pools. No duties and no active jobs means the machine can be switched off. Pausing a machine leaves its duties assigned.
 
 Replaces the Machines tab as built by M06–M09 and the storage and catalogue
 location parts of §4j/§4k below. Rules and API in DESIGN §9 (*Machines*,
