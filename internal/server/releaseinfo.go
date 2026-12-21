@@ -67,7 +67,7 @@ func (s *server) releaseSuggestions(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 404, "take")
 			return
 		}
-		x.ID = s.st.LiveRelease(ctx, id)
+		x.ID = s.st.LiveRelease(ctx, id, true)
 		songID := rec.Song
 		if songID == 0 {
 			var chapters []recChapter

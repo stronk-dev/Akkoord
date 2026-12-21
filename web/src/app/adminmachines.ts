@@ -121,8 +121,8 @@ const statusLabel:Record<OvMachine['status'],[string,boolean]>={
   expired:['Certificaat verlopen',true], revoked:['Ingetrokken',false] };
 const kindLabels:Record<string,string>={ peaks:'golfvormen', proxy:'luisterkopieën', short:'ingekorte versies', chapter:'hoofdstukken', publish:'takes', mstream:'videokopieën', parts:'Partijen' };
 const classLabels:Record<string,string>={ recordings:'opnames', media:'foto’s en video’s', catalogue:'catalogus', backups:'back-ups', db:'database' };
-const checkLabels:Record<string,string>={ ffmpeg:'ffmpeg', h264:'H.264-video' };
-const reasons:Record<string,string>={ missing:'ontbreekt', selfcheck:'zelftest mislukt', readonly:'niet schrijfbaar', path:'geen volledig pad' };
+const checkLabels:Record<string,string>={ ffmpeg:'ffmpeg', h264:'H.264-video', libx264:'Video via CPU', nvenc:'Video via NVIDIA (NVENC)' };
+const reasons:Record<string,string>={ missing:'ontbreekt', selfcheck:'zelftest mislukt', unavailable:'niet beschikbaar bij de zelftest', readonly:'niet schrijfbaar', path:'geen volledig pad' };
 const when=(t:number)=>t?new Date(t*1000).toLocaleString('nl-NL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Nog nooit';
 const date=(t:number)=>new Date(t*1000).toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:'numeric'});
 const fact=(t:string,v:string)=>`<dt class="small">${t}</dt><dd>${v}</dd>`;

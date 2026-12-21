@@ -59,6 +59,14 @@ try {
   await S.type('#potForm [name=holder]', String(jan));
   await submitForm(S);
   await S.until(`return document.querySelectorAll('#potList > li').length===2`);
+  await newEntry(S,'kosten');
+  await S.type('#potForm [name=event]',String(ev.id));
+  check(await S.until(`return potForm.querySelector('[data-cost-note]')?.innerText.includes('Zaalhuur')`),'Kosten with a gig selected lists existing costs');
+  await S.type('#potForm [name=description]','Zaalhuur');
+  await S.type('#potForm [name=amount]','40');
+  await submitForm(S);
+  check(await S.ev(`return !!potForm.querySelector('[data-cost-confirm]:required:invalid')`)&&await entries(S)===2,'a possible duplicate was not posted');
+  await S.click('#potForm [data-p=cancel]');
   await newEntry(S, 'rijden');
   await S.type('#potForm [name=event]', String(ev.id));
   await S.type('#potForm [name=km]', '80');
