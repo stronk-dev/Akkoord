@@ -37,6 +37,7 @@ func machineMode(args []string) error {
 	state := fs.String("state", "/var/lib/akkoord-machine", "folder for this machine's key, certificate and link (0700)")
 	join := fs.String("join", "/etc/akkoord-machine/join", "a file holding a join code (AKM1-…); removed after enrollment")
 	enrollOnly := fs.Bool("enroll-only", false, "enroll with the join code, then exit (the deploy tooling starts the service after)")
+	spaces := fs.String("spaces", "", "existing disk folders granted for Beheer, comma-separated absolute paths")
 	storeDir := fs.String("store", "", "optional folder offered for recordings")
 	storeMount := fs.String("store-mount", "", "the mount point the store folder must stay on (a mounted pool)")
 	storeBacking := fs.String("store-backing", "", "comma-separated backing devices of the mount")
@@ -86,7 +87,12 @@ func machineMode(args []string) error {
 		Proc: machine.ProcConfig{State: *work, Models: *models, Script: *script, Python: *python, Devices: *devices, Slots: slotMap,
 			FFmpeg: procworker.LookTool(*ffmpeg, "ffmpeg"), FFprobe: procworker.LookTool(*ffprobe, "ffprobe")},
 	}
+	var grants []string
+	if *spaces != "" {
+		grants = strings.Split(*spaces, ",")
+	}
 	return machine.Run(ctx, machine.Config{
+		Spaces: grants, StoreBudgetMiB: *storeBudget, CatalogueBudgetMiB: *catalogueBudget,
 		StateDir: *state, JoinFile: *join, Code: os.Getenv("AKKOORD_MACHINE_CODE"), EnrollOnly: *enrollOnly,
 		Store: *storeDir, Catalogue: *catalogueDir, Version: version.Version,
 		Processing: &proc, Lanes: lanes.Run,

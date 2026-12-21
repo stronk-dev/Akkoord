@@ -294,3 +294,49 @@ func TestMediaJobEventAudience(t *testing.T) {
 	}
 	noMediaEvent(t, bch, "a failure")
 }
+
+func TestMemberTimingSteps(t *testing.T) {
+	fakeTools(t)
+	ts, st, _, jobs := setupFF(t)
+	ws, _ := st.CreateWorkspace(t.Context(), "De Vinken")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bas")
+	id := uploadRec(t, a, "Repetitie", false)
+	jobs.waitIdle()
+	// A real planning pass retires synthetic jobs without a linked song.
+	if _, err := st.DB.Exec("DELETE FROM alignment_pending WHERE recording_id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.Exec("UPDATE jobs SET updated_at=1 WHERE recording_id=? AND kind IN ('peaks','proxy')", id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.Exec(`INSERT INTO jobs(workspace_id,recording_id,kind,chapter,spec_json,state,failures,reason,error,created_at,updated_at)
+ VALUES(?1,?2,'align','hidden-chapter','{"clock":"hidden-clock"}','failed',3,'timeout','hidden-diagnostic',1,1),
+ (?1,?2,'align-vocal','hidden-chapter','{}','done',0,'','',1,1)`, ws, id); err != nil {
+		t.Fatal(err)
+	}
+	js, body := recJobs(t, a, id)
+	if strings.Contains(body, "hidden-") || jobOf(js, "align").Reason != "timeout" || jobOf(js, "align-vocal").State != "done" || jobOf(js, "peaks").State != "done" || jobOf(js, "proxy").State != "done" {
+		t.Fatalf("reopened steps = %s", body)
+	}
+	path := "/api/recordings/" + itoa(id)
+	want(t, b.do("GET", path, nil, nil), 404)
+	want(t, a.do("POST", path+"/jobs/align/retry", nil, nil), 409)
+	ach, closeA := stream(t, a, "pageA")
+	defer closeA()
+	bch, closeB := stream(t, b, "pageB")
+	defer closeB()
+	next(t, ach, "presence")
+	next(t, bch, "presence")
+	jobs.s.publishJob(&job{ws: ws, jobView: jobView{ID: jobOf(js, "align").ID, Recording: id, Kind: "align", Chapter: "hidden-chapter", Error: "hidden-diagnostic", State: "failed", Reason: "timeout"}}, true)
+	ev, ok := next(t, ach, "job")
+	if !ok || strings.Contains(string(ev.Data), "hidden-") || !strings.Contains(string(ev.Data), "timeout") || liveFor(store.TierAanhang, ev) {
+		t.Fatalf("unexpected timing event %+v %s", ev, ev.Data)
+	}
+	noEvent(t, bch, "timing on a private round")
+	want(t, a.do("PUT", path+"/helpers", map[string]any{"members": []int64{meID(b)}}, nil), 200)
+	js, body = recJobs(t, b, id)
+	if strings.Contains(body, "hidden-") || jobOf(js, "align").State != "failed" {
+		t.Fatalf("helper steps = %s", body)
+	}
+}

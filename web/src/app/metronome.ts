@@ -2,6 +2,8 @@
 // of time (a timer wakes up often, the audio clock does the timing). The
 // grid math lives in music/beat.ts.
 
+import { cueMeter, markedClick, type CueAt } from '../song/rhythm.ts';
+import type { RhythmMark } from '../song/chord.ts';
 import { clicks, countIn, barLen, type Meter } from '../music/beat.ts';
 
 const LOOKAHEAD = 0.15, TICK = 25; // seconds scheduled ahead, ms between wake-ups
@@ -27,7 +29,7 @@ export function outputDelay(): number | null {
   return Math.round(1000 * (ctx.outputLatency + (ctx.baseLatency || 0)));
 }
 
-type Beat = { beat: number; meter: Meter; accent: boolean };
+type Beat = { beat: number; meter: Meter; accent: boolean; mark?: RhythmMark };
 let show: ((beat?: Beat) => void) | undefined;
 export function onBeat(f: typeof show) { show = f }
 
@@ -75,7 +77,7 @@ export function click(t: number, accent: boolean, sub = 0) {
  * of clicks comes first and the song starts a bar later.
  */
 export interface Run { stop(): void; time(): number; startsAt: number }
-export function run(pos: number, bpm: number, m: Meter, opts: { countIn?: boolean; clicks?: boolean } = {}): Run {
+export function run(pos: number, bpm: number, m: Meter, opts: { countIn?: boolean; clicks?: boolean; cue?: CueAt } = {}): Run {
   const a = audio(), lead = opts.countIn ? barLen(bpm, m) : 0;
   const t0 = a.currentTime + 0.08 + lead - pos; // audio time of song time 0
   let done = pos - lead, timer = 0;
@@ -85,10 +87,12 @@ export function run(pos: number, bpm: number, m: Meter, opts: { countIn?: boolea
     const until = a.currentTime + LOOKAHEAD - t0;
     done = Math.max(done, a.currentTime - t0 - 0.01); // skip missed clicks after a stalled tab
     // Count-in clicks before pos; after that the grid only when the metronome is on.
-    const cs = clicks(done, until, bpm, m).filter(c => c.t < pos - 1e-6 ? opts.countIn : opts.clicks);
+    const cs = clicks(done, until, bpm, cueMeter(m, opts.cue)).filter(c => c.t < pos - 1e-6 ? opts.countIn : opts.clicks);
     for (const c of cs) {
-      const o = click(t0 + c.t, c.accent, c.sub);
-      if (!c.sub) visuals.add(t0 + c.t, { beat: c.beat, accent: c.accent, meter: m });
+      const {mark, visible, strike, silent} = markedClick(c.t >= pos - 1e-6 ? opts.cue : undefined, c.t, c.sub, m, bpm);
+      if (silent) continue;
+      const o = click(t0 + c.t, c.accent || strike, c.sub);
+      if (visible) visuals.add(t0 + c.t, { beat: c.beat, accent: c.accent, meter: m, mark });
       scheduled.add(o); o.onended = () => scheduled.delete(o);
     }
     done = Math.max(done, until);

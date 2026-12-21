@@ -1,5 +1,6 @@
 // Two listeners choose a better take, hear it in the set and restore the old one.
 // Run via the runner with ffmpeg disabled so publication uses the browser upload path.
+import { sources } from './song-actions.mjs';
 import { page, check, finish, sleep } from './cdp.mjs';
 import { mkdirSync } from 'node:fs';
 const [base, invite, second] = process.argv.slice(2);
@@ -97,7 +98,7 @@ async function listen(p, set, id, start = 0) {
 }
 async function panel(p, song) {
   await p.go('/liedjes/' + song);
-  await waitButton(p, '#sRecBtn');
+  await sources(p);
   await p.until(`return document.querySelector('#sRecs [data-judge-key]')`);
 }
 const songLine = id => `#sRecs .sr-t[data-k^="${id}:"]`;

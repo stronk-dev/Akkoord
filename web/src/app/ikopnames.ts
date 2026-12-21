@@ -1,9 +1,10 @@
 // Mijn opnames is the single management page for account uploads and
 // recordings retained on departure. The card only selects a sample.
-import { api, clientId, esc, modal, toast } from './core.ts';
+import { api, app, clientId, esc, modal, on, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { bytes } from './units.ts';
 import { t } from './i18n.ts';
+import { day, libraryPage, type Place } from './ownlibrary.ts';
 
 interface OwnRec { ext: string; id: number; name: string; day: string; size: number; duration: number; audio: string; upload: boolean; state: string; working?: boolean; selected: boolean; shown: boolean; shareable: boolean }
 interface OwnItem { id: number; kind: string; name: string; day: string; thumb?: string; display?: string; poster?: string; file: string; play?: string }
@@ -42,8 +43,6 @@ async function uploadOwn(file: File, status: (t: string) => void): Promise<boole
   return fin.ok;
 }
 
-const dayFmt = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
-const day = (d: string) => d ? dayFmt.format(new Date(d + 'T12:00')) : '';
 const clock = (s: number) => s > 0 ? `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}` : '';
 
 const CSS = `
@@ -51,7 +50,7 @@ const CSS = `
 #ikOpnames{display:grid;gap:18px;grid-template-columns:minmax(0,1fr);container-type:inline-size}
 #ikOpnames h2{margin:0;font-size:22px}
 #ikOpnames .onote{margin:0;color:var(--mut);font-size:15px;max-width:60ch}
-#ikOpnames .orecs{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+#ikOpnames .orecs{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:0;padding:0;list-style:none}
 #ikOpnames .orec{display:grid;gap:6px;grid-template-columns:minmax(0,1fr);padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card, transparent)}
 #ikOpnames .orec header{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 #ikOpnames .orec header b{font-weight:700;overflow-wrap:anywhere}
@@ -61,7 +60,9 @@ const CSS = `
 #ikOpnames .oacts button,#ikOpnames .oacts a{min-height:44px;display:inline-flex;gap:6px;align-items:center}
 #ikOpnames .oacts svg{width:16px;height:16px}
 #ikOpnames .ogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:0;padding:0;list-style:none}
-#ikOpnames .oitem{display:grid;gap:4px}
+#ikOpnames .oitem{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+#ikOpnames .oitem b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ikOpnames .oitem .oacts a{min-width:44px;justify-content:center}
 #ikOpnames .oitem img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:var(--line)}
 #ikOpnames .oitem .ophold{display:grid;place-items:center;aspect-ratio:1;border-radius:8px;background:var(--line)}
 #ikOpnames .oitem small{color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -70,7 +71,15 @@ const CSS = `
 #ikOpnames #ownAdd{position:relative;overflow:hidden;min-height:44px;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
 #ikOpnames #ownAdd:focus-within{outline:2px solid var(--acc);outline-offset:3px}
 #ikOpnames #ownAdd input{position:absolute;inset:0;opacity:0;cursor:pointer}
+#ikOpnames .obrowse,#ikOpnames .otypes,#ikOpnames .onavigate{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#ikOpnames .obrowse{justify-content:space-between}
+#ikOpnames .otypes button,#ikOpnames .onavigate button,#ikOpnames .onavigate select,#ikOpnames #ownFind,#ikOpnames #ownClear{min-height:44px}
+#ikOpnames .onavigate button{min-width:44px;justify-content:center}
+#ikOpnames .onavigate select{width:auto}
+#ikOpnames .onavigate:last-child{justify-content:center}
 #ikOpnames #ownFind{max-width:100%;width:26rem}
+#ikOpnames #ownResults{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#ikOpnames #ownClear{justify-self:start}
 @container (min-width:880px){
   #ikOpnames .orec{grid-template-columns:minmax(0,1fr) minmax(230px,1.25fr) auto;gap:18px;align-items:center}
   #ikOpnames .orec header{display:grid;gap:3px}
@@ -79,6 +88,22 @@ const CSS = `
 `;
 let styled = false;
 let turn = 0;
+// Private search terms stay in memory, scoped to this account and tab.
+const owner = () => app.me?.account ?? app.me?.id;
+let account: number | undefined;
+const place: Place = { query: '', media: false, page: 1 };
+let scroll = 0, restoring = false;
+function resetPlace() {
+  place.query = ''; place.media = false; place.page = 1; scroll = 0;
+}
+function checkOwner() {
+  if (account === owner()) return;
+  account = owner();
+  turn++;
+  resetPlace();
+  document.getElementById('ikOpnames')?.replaceChildren();
+}
+on('me', checkOwner);
 const endpoint = (x: OwnRec) => `/api/me/${x.upload ? 'opnames' : 'recordings'}/${x.id}`;
 const download = (x: OwnRec) => endpoint(x) + '/audio?dl=1';
 
@@ -97,49 +122,110 @@ function recordingRow(x: OwnRec) {
       </div></li>`;
 }
 
+function mediaRow(x: OwnItem) {
+  return `<li class="oitem" data-item="${x.id}">
+      <a href="${esc(x.play ?? x.display ?? x.file)}" target="_blank" rel="noopener" aria-label="${esc(x.name || (x.kind === 'video' ? 'Video' : 'Foto'))}">${x.thumb || x.poster ? `<img src="${esc(x.thumb ?? x.poster!)}" alt="${esc(x.name)}" loading="lazy">` : `<span class="ophold">${icon(x.kind === 'video' ? 'video' : 'image')}</span>`}</a>
+      <b title="${esc(x.name)}">${esc(x.name)}</b><small>${esc(day(x.day))}</small>
+      <div class="oacts"><a class="btn sm" href="${esc(x.file)}&dl=1">${icon('download')}<span class="vh">Downloaden</span></a>
+        <button type="button" class="sm" data-drop-item="${x.id}" aria-label="Verwijderen">${icon('x')}</button></div></li>`;
+}
+
+function pager(page: number, pages: number) {
+  if (pages <= 1) return '';
+  const options = Array.from({ length: pages }, (_, i) =>
+    `<option value="${i + 1}" ${i + 1 === page ? 'selected' : ''}>${i + 1} van ${pages}</option>`).join('');
+  return `<div class="onavigate">
+    <button class="sm" data-step="-1" aria-label="Vorige pagina" ${page === 1 ? 'disabled' : ''}>${icon('left')}</button>
+    <select aria-label="Pagina">${options}</select>
+    <button class="sm" data-step="1" aria-label="Volgende pagina" ${page === pages ? 'disabled' : ''}>${icon('right')}</button>
+  </div>`;
+}
+
 export async function showOwnRecordings(root: HTMLElement) {
-  if (!styled) { styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
+  checkOwner();
+  const pane = document.getElementById('vIk')!;
+  if (!styled) {
+    styled = true;
+    const s = document.createElement('style'); s.textContent = CSS; document.head.append(s);
+    pane.addEventListener('scroll', () => {
+      if (!restoring && !root.hidden && pane.classList.contains('active')) scroll = pane.scrollTop;
+    });
+  }
+  restoring = true;
   const mine = ++turn, title = `<h2>${esc(t('ov.own'))}</h2>`;
   if (!root.firstChild) root.innerHTML = title + `<p class="onote" role="status">Laden…</p>`;
   const r = await api<Own>('GET', '/api/me/recordings?library=1', undefined, true);
-  if (mine !== turn || root.hidden) return;
+  if (mine !== turn || root.hidden || account !== owner()) return;
+  restoring = false;
   if (!r.ok) { root.innerHTML = title + `<p class="onote">Dit lukt nu niet. Probeer het zo opnieuw.</p>`; return }
   const o = r.j;
-  const items = o.media.map(x => `<li class="oitem" data-item="${x.id}">
-      <a href="${esc(x.play ?? x.display ?? x.file)}" target="_blank" rel="noopener">${x.thumb || x.poster ? `<img src="${esc(x.thumb ?? x.poster!)}" alt="${esc(x.name)}" loading="lazy">` : `<span class="ophold">${icon(x.kind === 'video' ? 'video' : 'image')}</span>`}</a>
-      <small>${esc(day(x.day))}</small>
-      <div class="oacts"><a class="btn sm" href="${esc(x.file)}&dl=1">${icon('download')}<span class="vh">Downloaden</span></a>
-        <button type="button" class="sm" data-drop-item="${x.id}" aria-label="Verwijderen">${icon('x')}</button></div></li>`).join('');
   const picker = !!o.quota;
   root.innerHTML = `<div class="otop"><div>${title}
       <p class="onote">Je eigen opnames blijven hier als je een band verlaat of je kaart verwijdert.
         ${picker ? `Alleen de opname die je kiest bij <a href="/ik/muzikantkaart">Muzikantkaart → Zo klinkt het</a> is te horen op je kaart.` : ''}</p></div>
       ${o.quota ? `<div><label class="btn sm pri" id="ownAdd">${icon('upload')} Opname toevoegen<input type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" id="ownFile" aria-label="Opname toevoegen"></label>
       <small id="ownUse" role="status">Uploads · ${bytes(o.used ?? 0)} van ${bytes(o.quota)}</small></div>` : ''}</div>
-    ${o.recordings.length > 8 ? `<input type="search" id="ownFind" aria-label="Opnames zoeken" placeholder="Zoek op naam of datum">` : ''}
-    ${o.recordings.length ? `<ul class="orecs" id="ownRecs">${o.recordings.map(recordingRow).join('')}</ul>` : `<p class="onote" id="ownNone">Nog geen opnames.</p>`}
-    ${items ? `<h3>Foto's en video's</h3><ul class="ogrid" id="ownMedia">${items}</ul>` : ''}`;
-  const rows = root.querySelectorAll<HTMLElement>('#ownRecs .orec');
+    ${o.recordings.length + o.media.length > 8 || place.query ? `<input type="search" id="ownFind" value="${esc(place.query)}" aria-label="Opnames zoeken" placeholder="Zoek op naam of datum">` : ''}
+    <div id="ownResults"></div>`;
+  const results = root.querySelector<HTMLElement>('#ownResults')!;
   const find = root.querySelector<HTMLInputElement>('#ownFind');
-  if (find) find.oninput = () => {
-    const term = find.value.trim().toLowerCase();
-    rows.forEach((row, i) => { const x = o.recordings[i]; row.hidden = !`${x.name} ${x.day} ${day(x.day)}`.toLowerCase().includes(term) });
+  const search = () => {
+    place.query = find?.value ?? ''; place.page = 1;
+    draw();
   };
+  if (find) find.oninput = search;
+  function draw() {
+    const { page, pages, total, media, recCount, itemCount, recordings, items } = libraryPage(o, place);
+    place.page = page; place.media = media;
+    const nav = pager(page, pages);
+    const types = o.media.length && o.recordings.length ? `<div class="otypes">
+      <button class="sm ${!media ? 'pri' : ''}" data-kind="audio" aria-pressed="${!media}" ${recCount ? '' : 'disabled'}>Audio (${recCount})</button>
+      <button class="sm ${media ? 'pri' : ''}" data-kind="media" aria-pressed="${media}" ${itemCount ? '' : 'disabled'}>Foto’s en video’s (${itemCount})</button>
+    </div>` : `<span class="onote">${media ? 'Foto’s en video’s' : 'Opnames'} (${total})</span>`;
+    if (!total) {
+      results.innerHTML = place.query.trim() ? `<p class="onote" role="status">Geen resultaten voor ‘${esc(place.query)}’.</p><button id="ownClear" class="sm">Zoekopdracht wissen</button>`
+        : `<p class="onote" id="ownNone">Nog geen opnames.</p>`;
+      const clear = results.querySelector<HTMLButtonElement>('#ownClear');
+      if (clear && find) clear.onclick = () => { find.value = ''; search(); find.focus() };
+      return;
+    }
+    results.innerHTML = `${nav || o.media.length || find ? `<div class="obrowse">${types}${nav}</div>` : ''}
+      ${media ? `<ul class="ogrid" id="ownMedia">${items.map(mediaRow).join('')}</ul>`
+        : `<ul class="orecs" id="ownRecs">${recordings.map(recordingRow).join('')}</ul>`}
+      ${nav}`;
+    const move = (n: number, kind = media) => {
+      place.page = n; place.media = kind;
+      draw();
+      results.scrollIntoView({ block: 'start' });
+      results.querySelector<HTMLElement>(kind === media ? 'select' : '.otypes [aria-pressed=true]')?.focus({ preventScroll: true });
+    };
+    results.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach(b => b.onclick = () => move(1, b.dataset.kind === 'media'));
+    results.querySelectorAll<HTMLButtonElement>('[data-step]').forEach(b => b.onclick = () => move(page + Number(b.dataset.step)));
+    results.querySelectorAll<HTMLSelectElement>('select').forEach(s => s.onchange = () => move(Number(s.value)));
+    bindRows(root, recordings, items);
+  }
+  draw();
+  if (pane.classList.contains('active')) pane.scrollTop = scroll;
   const file = root.querySelector<HTMLInputElement>('#ownFile');
   if (file) file.onchange = async () => {
     const f = file.files?.[0];
     if (!f) return;
     file.disabled = true;
-    const ok = await uploadOwn(f, t => { const u = root.querySelector('#ownUse'); if (u) u.textContent = t });
-    if (ok) toast('Toegevoegd. Alleen jij hoort hem.', 4000, 'nod');
+    const status = root.querySelector('#ownUse');
+    const ok = await uploadOwn(f, t => { if (status) status.textContent = t });
+    if (mine !== turn) return;
+    if (ok) { resetPlace(); toast('Toegevoegd. Alleen jij hoort hem.', 4000, 'nod') }
     void showOwnRecordings(root);
   };
   if (o.recordings.some(x => x.working)) setTimeout(() => {
     if (mine === turn && !root.hidden && !file?.disabled && !find?.value && !root.matches(':focus-within') &&
         Array.from(root.querySelectorAll('audio')).every(a => a.paused)) void showOwnRecordings(root);
   }, 2500);
-  rows.forEach((row, i) => {
-    const x = o.recordings[i];
+}
+
+function bindRows(root: HTMLElement, recordings: OwnRec[], items: OwnItem[]) {
+  root.querySelectorAll<HTMLElement>('#ownRecs .orec').forEach((row, i) => {
+    const x = recordings[i];
     const rename = row.querySelector<HTMLButtonElement>('[data-rename]');
     if (rename) rename.onclick = async () => {
       const v = await modal({ title: 'Naam van de opname', icon: 'pencil', ok: 'Bewaren', field: { label: 'Nieuwe naam', value: x.name } });
@@ -160,7 +246,7 @@ export async function showOwnRecordings(root: HTMLElement) {
     };
   });
   root.querySelectorAll<HTMLButtonElement>('[data-drop-item]').forEach(b => b.onclick = async () => {
-    const x = o.media.find(y => y.id === +b.dataset.dropItem!);
+    const x = items.find(y => y.id === +b.dataset.dropItem!);
     const kind = x?.kind === 'video' ? 'video' : 'foto';
     if (!await modal({ title: `Deze ${kind} verwijderen?`, icon: 'warn', ok: 'Verwijderen',
       note: `De ${kind}${x?.day ? ` van ${esc(day(x.day))}` : ''} gaat weg, voor altijd: geen band heeft een kopie. Dit kan niet ongedaan.${x ? ` <a href="${esc(x.file)}&dl=1" download>Eerst downloaden</a>` : ''}` })) return;

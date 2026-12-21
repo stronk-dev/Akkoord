@@ -2,8 +2,9 @@
 
 import { useInstrument } from '../music/instrument.ts';
 import { byId, gripId } from '../music/instruments.ts';
-import { instrumentFor, profileInstruments, type PartLite, type Playing } from './instrumentfor.ts';
+import { instrumentFor, sheetParts, profileInstruments, type PartLite, type Playing } from './instrumentfor.ts';
 import { icon } from './icons.ts';
+import { t as translate } from './i18n.ts';
 import { effective, type Doc } from './prefsync.ts';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -158,6 +159,7 @@ export interface Settings {
   hideTabs: boolean;
   otherParts: 'hide' | 'show';
   printAllParts: boolean;
+  sheetPart: string; // last resort for a player without an assignment or instrument
   hideSolos: boolean; // solo notes only: tab in a [Solo] section or under a Solo label (song/solo.ts)
   maxPages: number;
   columns: 'auto' | '1' | '2';
@@ -181,7 +183,7 @@ export interface Settings {
   theme: 'auto' | 'light' | 'dark';
   stageScale: number; // stage text size factor
   stageLayout: 'auto' | 'pages' | 'scroll'; // auto: scroll when portrait, pages when landscape
-  stageLight: 'normal' | 'amber' | 'red'; // Podiumlicht: amber or red on black (stagepack.ts)
+  stageLight: 'auto' | 'normal' | 'dark' | 'amber' | 'red'; // Follow the app theme unless explicitly set.
   lowVideo: boolean; // prefer the smaller playback copy of session videos
   embeds: boolean; // play YouTube/Spotify links in embedded players (AGENTS rule 5); off: a new tab and a manual clock
   ytHost: 'nocookie' | 'youtube'; // where the YouTube player loads from: youtube-nocookie.com, or youtube.com (recognises Premium)
@@ -204,11 +206,11 @@ export interface ViewMemo { mode?: string; gebied?: string }
 // the settings that depend on the screen ("alleen op dit apparaat").
 const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: this device's settings)
 const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
-export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, hideSolos: false, otherParts: 'hide', printAllParts: false, maxPages: 2, columns: 'auto',
-  paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', sheetReading: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', lowVideo: false, embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', penDraw: true, penTaps: true, lang: '',
+export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, hideSolos: false, otherParts: 'hide', sheetPart: '', printAllParts: false, maxPages: 2, columns: 'auto',
+  paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', sheetReading: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'auto', lowVideo: false, embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', penDraw: true, penTaps: true, lang: '',
   prikView: {}, prikFilter: {}, agendaView: {}, agendaFilter: {}, topicMine: false, sceneEverywhere: false, sceneWelcome: '', musiciansView: {}, musiciansFilter: {}, bandsView: {}, bandsFilter: {}, bar3: '' };
 /** Settings that may differ per device (they depend on the screen, or on what this browser is signed in to). */
-export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'maxPages', 'columns', 'screenMargin', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'lowVideo', 'embeds', 'ytHost', 'spDevice', 'penDraw', 'penTaps'];
+export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'screenMargin', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'lowVideo', 'embeds', 'ytHost', 'spDevice', 'penDraw', 'penTaps'];
 function loadAccount(): Doc {
   const d: Doc = {};
   const old = load<any>('akkoordkaart.v1', null)?.view; // the original app's view settings
@@ -243,18 +245,9 @@ export function playing(parts: readonly PartLite[] | null = songParts): Playing 
   const profile = instrumentProfile();
   return instrumentFor(app.me?.id ?? 0, parts, { ...profile, account: profile.account ?? DEFAULTS.instrument });
 }
-/** Exact assignment labels come first. The factory default for diagrams
- * isn't an assignment: with no part or profile instrument show every lane. */
 export function laneChoices(parts: readonly PartLite[] | null = songParts) {
-  const assigned=(parts??[]).filter(p=>p.state==='assigned' && p.players.some(a=>a.id===app.me?.id && !a.offer));
-  const names=(parts??[]).flatMap(p=>[p.label,p.instrument]).filter(Boolean);
-  const own=assigned.flatMap(p=>[p.label,p.instrument]).filter(Boolean);
-  const declared=bandOver.instrument ?? device.instrument ?? account.instrument;
-  if (!own.length && full() && !parts?.length) {
-    if (app.me?.usual?.length) own.push(...app.me.usual);
-    else if(declared) own.push(playing(parts).inst?.part ?? playing(parts).inst?.word ?? '');
-  }
-  return {mine:[...new Set(own.filter(Boolean))],names:[...new Set([...names,...own].filter(Boolean))]};
+  return app.me && full() ? sheetParts(app.me.id, parts, instrumentProfile(), settings.sheetPart)
+    : { mine: [], names: [], fallback: false };
 }
 /** Grips go with the instrument: one without (zang, sax, drums) shows none on the sheet. */
 export const sheetGrips = (p: Playing = playing()) => !p.inst || !!p.inst.grip;
@@ -720,7 +713,7 @@ export function anchorPopup(el: HTMLElement, r: DOMRect, opts: { align?: 'start'
  *  sub is a heading; '-' is a divider. Rows: icon (or lead, raw HTML) | label
  *  with an optional hint line | badge and key hint (kbd), or a chevron when
  *  the item opens a submenu. */
-export type CtxItem = '-' | { label: string; icon?: string; lead?: string; hint?: string; kbd?: string; badge?: string | number; dot?: boolean; run?: () => void; sub?: CtxItem[]; on?: boolean; danger?: boolean; off?: boolean };
+export type CtxItem = '-' | { action?: string; label: string; icon?: string; lead?: string; hint?: string; kbd?: string; badge?: string | number; dot?: boolean; run?: () => void; sub?: CtxItem[]; on?: boolean; danger?: boolean; off?: boolean };
 type MenuAt = { x: number; y: number } | { anchor: HTMLElement; align?: 'start' | 'end' };
 let ctxClose: (() => void) | null = null;
 let lastShut: { el: HTMLElement | null; t: number } = { el: null, t: 0 };
@@ -731,7 +724,7 @@ function menuEl(items: CtxItem[], label: string) {
   m.innerHTML = items.map((it, i) => it === '-' ? '<hr role="separator">' : !it.run && !it.sub ? (it.lead || it.icon
     ? `<div class="ctxi" role="presentation"><span class="mi-i" aria-hidden="true">${it.lead ?? icon(it.icon!)}</span><span class="mi-l">${esc(it.label)}${it.hint ? `<span class="small">${esc(it.hint)}</span>` : ''}</span></div>` // a line to read, not to pick
     : `<div class="ctxh" role="presentation">${esc(it.label)}</div>`)
-    : `<button type="button" role="menuitem" tabindex="-1" data-ci="${i}" class="${it.on ? 'on' : ''}${it.danger ? ' danger' : ''}"${it.on ? ' aria-current="true"' : ''}${it.sub ? ' aria-haspopup="menu" aria-expanded="false"' : ''}${it.off ? ' disabled' : ''}>`
+    : `<button type="button" role="menuitem" tabindex="-1" data-ci="${i}"${it.action ? ` data-a="${esc(it.action)}"` : ''} class="${it.on ? 'on' : ''}${it.danger ? ' danger' : ''}"${it.on ? ' aria-current="true"' : ''}${it.sub ? ' aria-haspopup="menu" aria-expanded="false"' : ''}${it.off ? ' disabled' : ''}>`
       + `<span class="mi-i" aria-hidden="true">${it.lead ?? (it.icon ? icon(it.icon) : '')}</span>`
       + `<span class="mi-l">${esc(it.label)}${it.hint ? `<span class="small">${esc(it.hint)}</span>` : ''}</span>`
       + `<span class="mi-r">${it.dot ? '<span class="mi-dot" role="img" aria-label="nieuw"></span>' : ''}${it.badge ? `<span class="mi-b">${esc(it.badge)}</span>` : ''}${it.on && it.lead ? icon('check') : ''}${it.kbd ? `<kbd>${esc(it.kbd)}</kbd>` : ''}${it.sub ? icon('right') : ''}</span></button>`).join('');
@@ -740,7 +733,7 @@ function menuEl(items: CtxItem[], label: string) {
 
 /** Phone menus always use a sheet. The old sheet flag remains accepted.
  *  focus is the initial row index. statuses provides song status radio values. */
-export type MenuOpts = { sheet?: boolean; focus?: number; statuses?: string[] };
+export type MenuOpts = { sheet?: boolean; focus?: number; statuses?: string[]; dialog?: HTMLDialogElement };
 /** Opens a menu at a point (context menu) or against a trigger. Returns a closer. */
 export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: MenuOpts = {}): () => void {
   const anchor = 'anchor' in at ? at.anchor : null;
@@ -748,17 +741,21 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
   if (anchor && lastShut.el === anchor && Date.now() - lastShut.t < 600) { lastShut = { el: null, t: 0 }; return () => {} }
   lastShut = { el: null, t: 0 };
   ctxClose?.(); tipHide();
+  const identity = owner();
   const back = (anchor ?? document.activeElement) as HTMLElement | null;
   const stack: { m: HTMLElement; release: (restore: boolean) => void; items: CtxItem[]; from?: HTMLButtonElement }[] = [];
   let hoverT = 0;
   const btns = (m: HTMLElement) => [...m.querySelectorAll<HTMLButtonElement>(':scope>button:not([disabled])')];
   const closeFrom = (level: number) => {
     while (stack.length > level) { const s = stack.pop()!; s.release(false); s.m.remove(); s.from?.setAttribute('aria-expanded', 'false') }
+    if (sheet && level) stack[level - 1].m.hidden = false;
   };
   const close = (focusBack = false) => {
     clearTimeout(hoverT); closeFrom(0);
     document.removeEventListener('pointerdown', out, true); removeEventListener('blur', onBlur); removeEventListener('resize', onBlur); removeEventListener('scroll', onScroll, true);
     anchor?.setAttribute('aria-expanded', 'false');
+    removeEventListener('popstate', onBlur);
+    opts.dialog?.removeEventListener('close', onBlur);
     ctxClose = null;
     if (focusBack) back?.focus({ preventScroll: true });
   };
@@ -782,7 +779,7 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
   const open = (its: CtxItem[], level: number, place: (m: HTMLElement) => void, from?: HTMLButtonElement, focus = true) => {
     closeFrom(level);
     const m = menuEl(its, from ? from.querySelector('.mi-l')!.firstChild!.textContent ?? label : label);
-    document.body.append(m);
+    (opts.dialog ?? document.body).append(m);
     const surface = overlay({ kind: 'menu', root: m, title: m.getAttribute('aria-label')!, opener: null, onDismiss: () => close(true) });
     if (!level && opts.statuses) {
       m.classList.add('smenu');
@@ -795,7 +792,18 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
     }
     stack.push({ m, release: surface.release, items: its, from });
     from?.setAttribute('aria-expanded', 'true');
-    place(m);
+    if (sheet && level) {
+      // Keep the parent mounted so Back can restore its scroll position and focus.
+      stack[level - 1].m.hidden = true;
+      m.classList.add('sheet');
+      const up = document.createElement('button');
+      up.type = 'button';
+      up.className = 'ovBack';
+      up.setAttribute('aria-label', translate('context.back'));
+      up.innerHTML = icon('left');
+      up.onclick = () => { closeFrom(level); from?.focus({ preventScroll: true }) };
+      m.querySelector('.ovHead')!.prepend(up);
+    } else place(m);
     const focusRow = (row?: HTMLButtonElement) => {
       if (!row) return;
       row.focus({ preventScroll: true });
@@ -810,10 +818,11 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ci]'); if (!b || b.disabled) return;
       const it = its[+b.dataset.ci!] as Exclude<CtxItem, '-'>;
       if (it.sub) { openSub(b, it, level, true); return }
-      close(true); it.run?.();
+      close(true); if (identity === owner()) it.run?.();
     };
-    m.oncontextmenu = e => e.preventDefault();
+    m.oncontextmenu = e => { if (!contextSelection(m)) e.preventDefault() };
     m.onpointerover = e => {
+      if (sheet) return;
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ci]'); if (!b || byPress(e as PointerEvent)) return;
       clearTimeout(hoverT);
       const it = its[+b.dataset.ci!] as Exclude<CtxItem, '-'>;
@@ -845,10 +854,12 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
     if (stack[level + 1]?.from === b) { if (focus) btns(stack[level + 1].m)[0]?.focus(); return }
     open(it.sub!, level + 1, m => anchorPopup(m, b.getBoundingClientRect(), { side: 'beside' }), b, focus);
   };
-  const sheet = matchMedia('(max-width:700px)').matches;
+  const sheet = !opts.dialog && matchMedia('(max-width:700px)').matches;
   open(items, 0, m => sheet ? m.classList.add('sheet') : anchor ? anchorPopup(m, anchor.getBoundingClientRect(), { align: (at as { align?: 'start' | 'end' }).align }) : placePopup(m, (at as { x: number }).x, (at as { y: number }).y));
   if (anchor) anchor.setAttribute('aria-expanded', 'true');
   setTimeout(() => { if (!stack.length) return; document.addEventListener('pointerdown', out, true); addEventListener('blur', onBlur); addEventListener('resize', onBlur); addEventListener('scroll', onScroll, true) });
+  addEventListener('popstate', onBlur);
+  opts.dialog?.addEventListener('close', onBlur);
   ctxClose = () => close();
   return ctxClose;
 }
@@ -890,46 +901,64 @@ export function modal(o: { title: string; icon?: string; note?: string; field?: 
  *  iPadOS sends the pencil as pointerType 'pen' and fires no contextmenu on a long press,
  *  so every touch-only gesture (long press, press for a tip, native pan) must take the pen too. */
 export const byPress = (e: { pointerType?: string }) => e.pointerType === 'touch' || e.pointerType === 'pen';
-/** Hooks a context menu on root: build(target) returns items for what was clicked, or null for the browser's own menu.
- *  Keyboard: Shift+F10 or Context Menu on the focused item. Touch or pen: a long press (500 ms without moving) opens it too. */
-export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number; y: number }) => CtxItem[] | null, label?: string, opts?: MenuOpts) {
-  const editable = 'input,textarea,select,[contenteditable]';
+/** Copying selected text takes priority even on a row with its own menu. */
+export function contextSelection(t: Element) {
+  const selection = document.getSelection();
+  return !!selection && !selection.isCollapsed && selection.containsNode(t, true);
+}
+
+function nativeContext(t: HTMLElement) {
+  const a = t.closest<HTMLAnchorElement>('a[href]');
+  if (a && a.origin !== location.origin && !a.closest('#sourceLinks')) return true;
+  return !!t.closest('input,textarea,select,option,[contenteditable],[role=textbox],audio,video,img,picture,iframe,a[download],[data-native-menu]') || contextSelection(t);
+}
+
+// A press can bubble through nested views. Only the innermost matching
+// registration owns its timer. Right-click and keyboard events use bubbling.
+const presses = new WeakSet<PointerEvent>();
+type ContextOptions = MenuOpts & { pressWhen?: (t: HTMLElement) => boolean };
+/** True means the row opened a panel. Null delegates to the parent or browser. Shift+F10 and
+ *  Context Menu work on the focused row. Touch and pen use a stationary press. */
+export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number; y: number; keyboard?: boolean }) => CtxItem[] | true | null, label?: string | (() => string), opts?: ContextOptions) {
+  let lp = 0, sx = 0, sy = 0, fired: HTMLElement | null = null, firedAt = 0;
+  const show = (t: HTMLElement, x: number, y: number, press = false, keyboard = false) => {
+    if (nativeContext(t)) return false;
+    const items = build(t, { x, y, keyboard });
+    if (items !== true && !items?.length) return false;
+    if (press) { fired = t; firedAt = Date.now(); tipHide(); navigator.vibrate?.(10) }
+    // The shell binds these handlers before the language catalogue loads.
+    if (items !== true) ctxMenu(x, y, items, typeof label === 'function' ? label() : label, { ...opts, dialog: t.closest<HTMLDialogElement>('dialog[open]') ?? undefined });
+    return true;
+  };
   root.addEventListener('keydown', e => {
-    if (e.defaultPrevented || !(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
-    const t = e.target as HTMLElement;
-    if (t.closest(editable)) return;
-    const r = t.getBoundingClientRect();
-    const x = r.left + Math.min(20, r.width / 2), y = r.top + Math.min(32, r.height / 2);
-    const items = build(t, { x, y });
-    if (!items) return;
-    e.preventDefault(); ctxMenu(x, y, items, label, opts);
+    if (e.defaultPrevented || e.repeat || !(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
+    const t = e.target as HTMLElement, r = t.getBoundingClientRect();
+    if (show(t, r.left + Math.min(20, r.width / 2), r.top + Math.min(32, r.height / 2), false, true)) e.preventDefault();
   });
   root.addEventListener('contextmenu', e => {
+    clearTimeout(lp);
     if (e.defaultPrevented) return;
     const t = e.target as HTMLElement;
-    if (t.closest(editable)) return;
-    if (Date.now() - firedAt < 1000) { e.preventDefault(); return } // the long press below already opened it
-    const items = build(t, { x: e.clientX, y: e.clientY });
-    if (!items) return;
-    e.preventDefault(); ctxMenu(e.clientX, e.clientY, items, label, opts);
+    if (fired === t && Date.now() - firedAt < 1000) { e.preventDefault(); return }
+    if (show(t, e.clientX, e.clientY, byPress(e as PointerEvent))) e.preventDefault();
   });
-  let lp = 0, sx = 0, sy = 0, fired = false, firedAt = 0;
   root.addEventListener('pointerdown', e => {
     clearTimeout(lp);
-    fired = false;
+    fired = null;
     const t = e.target as HTMLElement;
-    if (!byPress(e) || !e.isPrimary || t.closest(editable)) return;
+    if (!byPress(e) || !e.isPrimary || e.button !== 0 || nativeContext(t) || (opts?.pressWhen && !opts.pressWhen(t))) return;
     sx = e.clientX; sy = e.clientY;
     lp = window.setTimeout(() => {
-      if (!t.isConnected || !t.getClientRects().length) return;
-      const items = build(t, { x: sx, y: sy });
-      if (items) { fired = true; firedAt = Date.now(); tipHide(); navigator.vibrate?.(10); ctxMenu(sx, sy, items, label, opts) }
+      if (!presses.has(e) && t.isConnected && t.getClientRects().length && show(t, sx, sy, true)) presses.add(e);
     }, 500);
   });
   const cancel = (e: PointerEvent) => { if (e.type !== 'pointermove' || Math.hypot(e.clientX - sx, e.clientY - sy) > 8) clearTimeout(lp) };
   root.addEventListener('pointermove', cancel); root.addEventListener('pointerup', cancel); root.addEventListener('pointercancel', cancel);
-  // The tap that ends a long press must not also click.
-  root.addEventListener('click', e => { if (fired && e.detail) { fired = false; e.preventDefault(); e.stopPropagation() } }, true);
+  // Only eat the release on the pressed target, never a click in the menu.
+  root.addEventListener('click', e => {
+    const target = e.target as Node;
+    if (fired && e.detail && (fired.contains(target) || target.contains(fired))) { fired = null; e.preventDefault(); e.stopPropagation() }
+  }, true);
 }
 
 /** Reveal a linked request once its owning panel has loaded. */
