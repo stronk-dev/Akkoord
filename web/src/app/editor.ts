@@ -838,7 +838,7 @@ export function initEditor(h: EditorHooks) {
   $('edTab').onclick = () => insertTab();
   document.addEventListener('keydown', e => {
     if (e.key.toLowerCase() !== 'b' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented ||
-        !ta.offsetWidth || document.querySelector('dialog[open]') ||
+        !ta.offsetWidth || ta.closest('[inert]') || !$('stage').hidden || document.querySelector('dialog[open]') ||
         (e.target as Element).matches('input,textarea,select,[contenteditable=true]')) return;
     e.preventDefault(); insertTab();
   });
