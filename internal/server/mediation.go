@@ -764,6 +764,10 @@ func (s *server) putBoekbaar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := s.st.SetBoekbaar(r.Context(), m, b)
+	if errors.Is(err, store.ErrStale) {
+		writeJSON(w, 409, map[string]string{"message": "De regio is gewijzigd. Open de bandpagina opnieuw."})
+		return
+	}
 	if err != nil {
 		mediationErr(w, err)
 		return
