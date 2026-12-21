@@ -30,7 +30,7 @@ export interface SharedBand { band: number; name: string; players: number; share
 export interface SharedCost { id: number; origin: number; origin_name: string; event?: number; room?: number; room_name?: string; month?: string; day: string;
   description: string; amount: number; split: string; created_by: string; bands: SharedBand[] }
 interface Summary { year: string; income: number; costs: number; by_category: Record<string, number>; result: number; km: number; gigs: number; settled: number; per_member: Bal[] }
-interface Pot { year: string; years: string[]; members?: { id: number; name: string }[]; names: Record<string, string>; entries: Entry[]; balances: Bal[];
+interface Pot { invaller_fees?: {event:number;member:number;fee:number}[]; year: string; years: string[]; members?: { id: number; name: string }[]; names: Record<string, string>; entries: Entry[]; balances: Bal[];
   kas: number; proposals: SharedCost[]; summary?: Summary; limited?: boolean }
 interface Ev { id: number; day: string; part: string; kind: string; place: string; state: string }
 interface Avail { member: number; day: string; part: string; answer: string }
@@ -123,6 +123,8 @@ function draw() {
     ${lid() ? '<section class="potcard potwide" id="potShared"></section>' : ''}${lid() ? '<section class="potcard potwide" id="potRooms"></section>' : ''}
   </div>`;
   if (keep) fillForm(keep);
+  const income = box.querySelector<HTMLFormElement>('#potForm[data-kind=inkomst]');
+  if (income) feeOptions(income, false);
   const added=box.querySelector<HTMLFormElement>('#potForm:has([data-cost-note])');
   if(added)watchEvent(added);
   for (const [k, sel] of [['shared', '#potShared'], ['rooms', '#potRooms']] as const) { const n = box.querySelector(sel), o = old[k]; if (n && o) n.replaceWith(o) }
@@ -312,7 +314,9 @@ function formHtml(kind: string, e?: Entry) {
   const evOpts = `<option value="0">Geen</option>${events.filter(x => k !== 'inkomst' || x.kind === 'optreden').map(x => `<option value="${x.id}"${x.id === e?.event ? ' selected' : ''}>${esc(evName(x))}</option>`).join('')}`;
   const sel = new Set(e ? e.shares.map(s => s.member) : partsFor(0));
   const share = (id: number) => e?.shares.find(s => s.member === id);
-  const partRow = (id: number, label: string) => `<li><label><input type="checkbox" name="part" value="${id}"${sel.has(id) ? ' checked' : ''}> ${esc(label)}</label>
+  const former = [...new Set([...(e?.shares.map(s=>s.member) ?? []), ...(k==='inkomst' ? (pot?.invaller_fees??[]).map(x=>x.member) : [])])]
+    .filter(id=>id>0 && !ms.some(m=>m.id===id));
+  const partRow = (id: number, label: string) => `<li${former.includes(id)?' data-former':''}><label><input type="checkbox" name="part" value="${id}"${sel.has(id) ? ' checked' : ''}> ${esc(label)}</label>
     <input class="potfee" data-fee="${id}" inputmode="decimal" placeholder="vast €" value="${share(id)?.fee != null ? euro(share(id)!.fee!).replace('€ ', '') : ''}" aria-label="Vast bedrag ${esc(label)}">
     <input class="potw" data-w="${id}" type="number" min="0" max="1000" value="${share(id)?.weight ?? 1}" aria-label="Deel ${esc(label)}"></li>`;
   return `<form id="potForm" class="potcard potwide" data-kind="${k}" data-rijden="${rijden ? 1 : 0}" data-split="${e?.split ?? 'equal'}"${e ? ` data-id="${e.id}" data-rev="${e.rev}"` : ''}>
@@ -333,7 +337,8 @@ function formHtml(kind: string, e?: Entry) {
     ${!e&&k==='kosten'&&!rijden?costNotice:''}
     ${k !== 'verrekend' ? `<div class="potsplit"><label>Verdeling <select name="split">${Object.entries(SPLIT).map(([v, l]) => `<option value="${v}"${(e?.split ?? 'equal') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <p class="small potsplithint">${k === 'inkomst' ? 'Wie speelde mee? Ingevuld uit wie er in de agenda “kan” zei; pas het aan. Kosten bij hetzelfde optreden gaan er eerst af.' : 'Wie draagt deze kosten? Bij een optreden met gage gaan ze eerst van de gage af.'}</p>
-      <ul class="potparts">${ms.map(m => partRow(m.id, m.name)).join('')}${partRow(0, 'De pot')}</ul></div>` : ''}
+      ${k==='inkomst'?`<button type="button" class="sm" hidden data-use-fee>${titleText('gigsub.use')}</button>`:''}
+      <ul class="potparts">${ms.map(m => partRow(m.id, m.name)).join('')}${former.map(id=>partRow(id,name(id))).join('')}${partRow(0, 'De pot')}</ul></div>` : ''}
     <div class="row"><button class="pri">${e ? 'Opslaan' : 'Toevoegen'}</button><button type="button" data-p="cancel">Annuleren</button></div>
   </form>`;
 }
@@ -343,6 +348,7 @@ function readForm(): FormVals | null {
   const f = host?.querySelector<HTMLFormElement>('#potForm');
   if (!f) return null;
   const v: FormVals = {};
+  if (f.dataset.suggested) v.suggested = f.dataset.suggested;
   for (const el of f.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input,select')) {
     if(el.hasAttribute('data-cost-confirm'))continue;
     if (el instanceof HTMLInputElement && el.type === 'checkbox') { if (el.checked) ((v['part'] as string[]) ??= []).push(el.value); continue }
@@ -361,8 +367,47 @@ function fillForm(v: FormVals) {
     const key = el.name || (el.dataset.fee !== undefined ? 'fee' + el.dataset.fee : el.dataset.w !== undefined ? 'w' + el.dataset.w : '');
     if (key && typeof v[key] === 'string') el.value = v[key] as string;
   }
+  if (typeof v.suggested === 'string') f.dataset.suggested = v.suggested;
   syncSplit(f);
 }
+// Offers belong to one performance, even if the player has since left.
+// Prefill a new gage only. For an existing line (including a mediated
+// payment), let the treasurer opt into the proposal before saving.
+function feeOptions(f: HTMLFormElement, changed: boolean) {
+  const use = f.querySelector<HTMLButtonElement>('[data-use-fee]');
+  if (!use) return;
+  const event = Number(f.querySelector<HTMLSelectElement>('[name=event]')!.value);
+  const gig = f.querySelector<HTMLSelectElement>('[name=category]')!.value==='gage';
+  const fees = gig ? pot?.invaller_fees?.filter(x=>x.event===event) ?? [] : [];
+  const split = f.querySelector<HTMLSelectElement>('[name=split]')!;
+  const entry = pot?.entries.find(x=>x.id===Number(f.dataset.id));
+  const booked = pot?.entries.some(x=>x.category==='gage' && x.event===event);
+  const apply = () => {
+    for (const x of fees) {
+      f.querySelector<HTMLInputElement>(`[name=part][value="${x.member}"]`)!.checked=true;
+      f.querySelector<HTMLInputElement>(`[data-fee="${x.member}"]`)!.value=euro(x.fee).replace('€ ','');
+    }
+    split.value='fixed';
+    syncSplit(f);
+    use.hidden=true;
+  };
+  if (!entry && changed) {
+    if (f.dataset.suggested) {
+      for (const input of f.querySelectorAll<HTMLInputElement>('[data-fee]')) input.value='';
+      if (split.value==='fixed') split.value='equal';
+      delete f.dataset.suggested;
+      syncSplit(f);
+    }
+    if (fees.length && !booked) { apply(); f.dataset.suggested=String(event) }
+  }
+  for (const row of f.querySelectorAll<HTMLElement>('[data-former]')) {
+    const part = row.querySelector<HTMLInputElement>('[name=part]')!;
+    row.hidden=!part.checked && !fees.some(x=>x.member===+part.value);
+  }
+  use.hidden=!entry || entry.event!==event || !fees.some(x=>!entry.shares.some(s=>s.member===x.member && s.fee===x.fee));
+  use.onclick=apply;
+}
+
 function syncSplit(f: HTMLFormElement) {
   const split = f.querySelector<HTMLSelectElement>('[name=split]')?.value ?? 'equal';
   f.dataset.split = split;
@@ -475,16 +520,17 @@ function bind(el: HTMLElement) {
     const f = t.closest<HTMLFormElement>('#potForm');
     if (!f) return;
     if (t.matches('[name=split]')) syncSplit(f);
-    if (t.matches('[name=event]')) {
+    if (t.matches('[name=event],[name=category]')) {
       // The day follows the event; a gage also takes who played (the planner's "kan").
-      const ev = events.find(x => x.id === +(t as HTMLSelectElement).value);
-      if (ev) f.querySelector<HTMLInputElement>('[name=day]')!.value = ev.day;
-      if (f.dataset.kind === 'inkomst' && !f.dataset.id) {
-        const want = new Set(partsFor(+(t as HTMLSelectElement).value));
+      const ev = events.find(x => x.id === +f.querySelector<HTMLSelectElement>('[name=event]')!.value);
+      if (ev && t.matches('[name=event]')) f.querySelector<HTMLInputElement>('[name=day]')!.value = ev.day;
+      if (f.dataset.kind === 'inkomst' && !f.dataset.id && (t.matches('[name=event]') || f.dataset.suggested)) {
+        const want = new Set(partsFor(ev?.id ?? 0));
         for (const c of f.querySelectorAll<HTMLInputElement>('input[name=part]')) c.checked = want.has(+c.value);
         const d = f.querySelector<HTMLInputElement>('[name=description]')!;
         if (ev && !d.value) d.value = 'Gage' + (ev.place ? ' ' + ev.place : '');
       }
+      feeOptions(f, true);
     }
   });
   el.addEventListener('submit', async e => {

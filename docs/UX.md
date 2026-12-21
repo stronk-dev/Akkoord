@@ -6234,10 +6234,10 @@ and the relevant group.
   the fine print (8 per question, 3 dates per band per week, nothing kept).
   Each switch saves at once with a toast. Probation: the
   switches are locked with the reason on top.
-- **The question.** On top of Ik → Muzikantkaart, one card per open
+- **The question.** In Scene → Voor jou, one card per open
   question: a date block, the kicker (*Invalvraag*, *Invallerlijn ·
   vanavond* in the accent colour, or *Jam-oproep*), "Kan jij op za 26 dec?"
-  (jam: "Speel je mee op …?"), band and instrument, facts, the note in a
+  (jam: "Speel je mee op …?"), band and instrument, time, song count, any gig schedule and fee, the note in a
   quote, house rules for a jam, *Kan* / *Kan niet* (jam: *Ik speel mee*),
   and "Je antwoordt als Naam · Band. … Niets zeggen telt als nee." After
   answering: "Je zei Kan" with *Toch niet*, or "Je zei Kan niet" with *Toch
@@ -6247,14 +6247,20 @@ and the relevant group.
 - **Agenda.** Under a bevestigd optreden or repetitie from today, in the
   day inspector: *Invaller zoeken* (within 48 h: *Invallerlijn vanavond*).
   It opens a form in place: instrument pills (the roles the day misses are
-  on), *Ander…*, region, *Erbij zeggen (optioneel)*, a plain explanation
+  on), *Ander…*, region, *Erbij zeggen (optioneel)*, a blank optional fee
+  per player for gigs, a plain explanation
   (who is asked, what the band never sees, dates left this week), *Vragen*
   / *Annuleren*. Each request: instrument with *Loopt* / *Invallerlijn* /
   *Gevonden*, then either "Gevraagd in Utrecht e.o. Wie kan, verschijnt
   hier." with a soft pulse or rows "Kees · basgitaar" (initials,
   *Speelde al met je*) with *Kiezen*; footer "Gevraagd door Lars · note" and
-  *Niet meer nodig* (armed). *Kiezen* opens the Gesprekken chooser with a
-  first message and lands in the conversation. Picked: "Gekozen door Lars",
+  *Niet meer nodig* (armed). With no takers a lid can post a *Gezocht*
+  on Prikbord in one tap after reading what will appear. *Kiezen* opens the
+  Gesprekken chooser with a first message and lands in the conversation.
+  For a gig, pick *aanhang* or *oud-lid* to take effect when access
+  ends after the following day. A private link for this one date is ready to copy.
+  When the picked player joins, the Pot proposes their agreed fixed share
+  on a new Gage for the gig. Picked: "Gekozen door Lars",
   *Naar het gesprek*, lid: *Uitnodigen als invaller* (copies an invite
   link). *Nog een instrument* asks for another.
 - **Jam.** For the acting host of an open jam, a section *Oproep per

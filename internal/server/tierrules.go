@@ -121,7 +121,7 @@ var tierRules = []tierRule{
 			"POST /api/band/bemiddeling/{id}/afzeggen", "POST /api/pot/gage/{id}",
 			// Invaller zoeken (invaller.go): asking the pool, picking who said
 			// Kan, closing the search and the jam-oproep are for the band.
-			"POST /api/planner/events/{id}/invaller", "POST /api/invaller/verzoeken/{id}/pick", "POST /api/invaller/verzoeken/{id}/close",
+			"POST /api/planner/events/{id}/invaller", "POST /api/invaller/verzoeken/{id}/pick", "POST /api/invaller/verzoeken/{id}/prikbord", "POST /api/invaller/verzoeken/{id}/close",
 			"POST /api/scene/events/{id}/oproep",
 		}},
 }

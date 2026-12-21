@@ -319,6 +319,8 @@ type Knows struct {
 
 // InvalRequest is a request as the asking band sees it.
 type InvalRequest struct {
+	BoardPost  int64         `json:"board_post,omitempty"`
+	Fee        int64         `json:"fee,omitempty"` // cents per chosen player, lids only
 	ID         int64         `json:"id"`
 	Event      int64         `json:"event"`
 	Kind       string        `json:"kind"` // invaller | jam
@@ -337,6 +339,7 @@ type InvalRequest struct {
 
 // InvalAsk is what a band asks for.
 type InvalAsk struct {
+	Fee         int64 // optional fixed fee per player, in cents
 	Instruments []string
 	Region      string
 	Note        string
@@ -354,6 +357,9 @@ func (s *Store) AskInvallers(ctx context.Context, m Member, id int64, in InvalAs
 		return nil, err
 	}
 	now := s.nowTime()
+	if in.Fee < 0 || in.Fee > 10_000_000 || (in.Fee != 0 && ev.Kind != "optreden") {
+		return nil, ErrInvalEvent
+	}
 	if ev.State != "bevestigd" || ev.Day < now.Format(time.DateOnly) || ev.Kind != "optreden" && ev.Kind != "repetitie" && ev.Kind != "studio" || EventStart(ev.Day, ev.Part, ev.Start).Before(now) {
 		return nil, ErrInvalEvent
 	}
@@ -374,7 +380,7 @@ func (s *Store) AskInvallers(ctx context.Context, m Member, id int64, in InvalAs
 	}
 	var ids []int64
 	for _, x := range in.Instruments {
-		rid, err := s.newRequest(ctx, m, ev.ID, "invaller", x, in.Region, ev.Day, ev.Part, lm, in.Note)
+		rid, err := s.newRequest(ctx, m, ev.ID, "invaller", x, in.Region, ev.Day, ev.Part, lm, in.Note, in.Fee)
 		if err != nil {
 			return nil, err
 		}
@@ -402,9 +408,9 @@ func (s *Store) AskInvallers(ctx context.Context, m Member, id int64, in InvalAs
 	return out, nil
 }
 
-func (s *Store) newRequest(ctx context.Context, m Member, ev int64, kind, inst, region, day, part string, lm bool, note string) (int64, error) {
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO invaller_requests(workspace_id, event_id, kind, instrument, region, day, part, last_minute, note, asked_by, created_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, ev, kind, inst, region, day, part, lm, note, m.ID, s.nowTime().UnixMilli())
+func (s *Store) newRequest(ctx context.Context, m Member, ev int64, kind, inst, region, day, part string, lm bool, note string, fee int64) (int64, error) {
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO invaller_requests(workspace_id, event_id, kind, instrument, region, day, part, last_minute, note, asked_by, created_at, fee)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, ev, kind, inst, region, day, part, lm, note, m.ID, s.nowTime().UnixMilli(), fee)
 	if err != nil {
 		return 0, err
 	}
@@ -417,7 +423,7 @@ func (s *Store) newRequest(ctx context.Context, m Member, ev int64, kind, inst, 
 func (s *Store) InvalRequests(ctx context.Context, v Member, id int64) ([]InvalRequest, error) {
 	s.sweepInval(ctx)
 	rows, err := s.DB.QueryContext(ctx, `SELECT q.id, coalesce(q.event_id, 0), q.kind, q.instrument, q.region, q.day, q.part, q.last_minute, q.note,
-		coalesce(m.display_name, ''), q.state, q.created_at
+		coalesce(m.display_name, ''), q.state, q.created_at, q.fee, coalesce(q.board_post,0)
 		FROM invaller_requests q LEFT JOIN members m ON m.id = q.asked_by
 		WHERE q.workspace_id = ? AND q.event_id = ? AND q.state IN ('open', 'found') ORDER BY q.id`, v.Workspace.ID, id)
 	if err != nil {
@@ -426,7 +432,7 @@ func (s *Store) InvalRequests(ctx context.Context, v Member, id int64) ([]InvalR
 	out := []InvalRequest{}
 	for rows.Next() {
 		var r InvalRequest
-		if err := rows.Scan(&r.ID, &r.Event, &r.Kind, &r.Instrument, &r.Region, &r.Day, &r.Part, &r.LastMinute, &r.Note, &r.AskedBy, &r.State, &r.CreatedAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.Event, &r.Kind, &r.Instrument, &r.Region, &r.Day, &r.Part, &r.LastMinute, &r.Note, &r.AskedBy, &r.State, &r.CreatedAt, &r.Fee, &r.BoardPost); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -434,6 +440,9 @@ func (s *Store) InvalRequests(ctx context.Context, v Member, id int64) ([]InvalR
 	}
 	rows.Close()
 	for i := range out {
+		if v.Tier != TierLid {
+			out[i].Fee = 0
+		}
 		out[i].Answers = s.invalAnswers(ctx, v, out[i])
 	}
 	return out, nil
@@ -528,6 +537,60 @@ func (s *Store) PickInval(ctx context.Context, v Member, id, ask int64, text, mo
 	return p, nil
 }
 
+// PostInval publishes an explicit Gezocht for this date. Never copy a
+// private message, fee, venue, set, candidate or availability to the board.
+// As with the pool, no count of recipients or negative replies is needed.
+func (s *Store) PostInval(ctx context.Context, m Member, request int64) (int64, error) {
+	// A reply may have arrived after the organiser opened the date. Check
+	// exactly what they can see, so a hidden reply never changes the outcome.
+	var event int64
+	err := s.DB.QueryRowContext(ctx, `SELECT event_id FROM invaller_requests
+		WHERE id=? AND workspace_id=? AND kind='invaller' AND state='open' AND board_post IS NULL`, request, m.Workspace.ID).Scan(&event)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	if len(s.invalAnswers(ctx, m, InvalRequest{ID: request, Event: event, Kind: "invaller"})) > 0 {
+		return 0, ErrInvalEvent
+	}
+	var id int64
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		var day, part, start, inst, region string
+		err := tx.QueryRowContext(ctx, `SELECT e.day,e.part,coalesce(e.start,''),q.instrument,q.region
+            FROM invaller_requests q JOIN events e ON e.id=q.event_id AND e.workspace_id=q.workspace_id
+            WHERE q.id=? AND q.workspace_id=? AND q.kind='invaller' AND q.state='open' AND q.board_post IS NULL
+              AND e.state='bevestigd' AND e.day=q.day AND e.part=q.part`, request, m.Workspace.ID).Scan(&day, &part, &start, &inst, &region)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		when := EventStart(day, part, start)
+		now := s.clock()
+		if when.Unix() <= now {
+			return ErrInvalEvent
+		}
+		in := PostIn{Kind: "gezocht", AsBand: true, Commitments: []string{"invaller"}, Instruments: []string{inst}, Region: region,
+			Text: "Invaller gezocht voor " + when.Format("02-01-2006") + " (" + part + ")."}
+		id, err = insertPost(ctx, tx, m, in, now, min(when.Unix(), now+PostDays*86400))
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE invaller_requests SET board_post=? WHERE id=?`, id, request)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	if p, err := s.postByID(ctx, id); err == nil {
+		s.matchSearches(ctx, p)
+	}
+	return id, nil
+}
+
 // CloseInval: v's band no longer needs anyone for request id. Everyone
 // asked who did not say no hears it; the asks are deleted.
 func (s *Store) CloseInval(ctx context.Context, v Member, id int64) error {
@@ -585,6 +648,13 @@ func (s *Store) sweepInval(ctx context.Context) {
 
 // InvalQuestion is a question as the person asked sees it ("Kan jij op 21 dec?").
 type InvalQuestion struct {
+	Fee        int64  `json:"fee,omitempty"`
+	Songs      int    `json:"songs"`
+	LoadIn     string `json:"load_in,omitempty"`
+	Soundcheck string `json:"soundcheck,omitempty"`
+	SetStart   string `json:"set_start,omitempty"`
+	SetEnd     string `json:"set_end,omitempty"`
+	Curfew     string `json:"curfew,omitempty"`
 	EventState string `json:"-"`
 	ID         int64  `json:"id"`   // the request
 	Kind       string `json:"kind"` // invaller | jam
@@ -613,7 +683,14 @@ func (s *Store) InvalQuestions(ctx context.Context, acct int64) ([]InvalQuestion
 	s.sweepInval(ctx)
 	out := []InvalQuestion{}
 	rows, err := s.DB.QueryContext(ctx, `SELECT q.id, q.kind, coalesce(w.name,e.host_name,''), q.instrument, coalesce(e.day,q.day), coalesce(e.part,q.part), coalesce(e.state,''),coalesce(e.start, ''), coalesce(e.kind, ''), coalesce(e.place, ''),
-		q.region, coalesce(q.event_id, 0), coalesce(se.rules, ''), q.note, q.last_minute, k.answer, k.picked, coalesce(k.conv_id, 0), coalesce(q.workspace_id,0),coalesce(q.owner_account,0)
+		q.region, coalesce(q.event_id, 0), coalesce(se.rules, ''), q.note, q.last_minute, k.answer, k.picked, coalesce(k.conv_id, 0), coalesce(q.workspace_id,0),coalesce(q.owner_account,0), q.fee,
+        coalesce((SELECT count(*) FROM setlists l, json_each(l.body_json,'$.items') i
+                JOIN songs s ON s.id=json_extract(i.value,'$.song') AND s.workspace_id=e.workspace_id AND s.deleted_at IS NULL
+                WHERE l.id=e.setlist_id AND l.workspace_id=e.workspace_id AND q.kind='invaller'),0),
+        coalesce(json_extract(e.details,'$.load_in'),''),coalesce(json_extract(e.details,'$.soundcheck'),''),
+        coalesce(json_extract(e.details,'$.set_start'),''),coalesce(json_extract(e.details,'$.curfew'),''),
+        coalesce((SELECT l.set_end FROM evening_lines l JOIN evening_asks a ON a.request_id=l.request_id AND a.workspace_id=l.workspace_id
+                 WHERE a.event_id=e.id AND a.role='gekozen' AND l.workspace_id=e.workspace_id AND l.party='band' AND l.cancelled_at IS NULL LIMIT 1),'')
 		FROM invaller_asks k JOIN invaller_requests q ON q.id = k.request_id LEFT JOIN workspaces w ON w.id = q.workspace_id
 		LEFT JOIN events e ON e.id = q.event_id LEFT JOIN social_events se ON se.event_id = q.event_id
 		WHERE k.account_id = ? AND (q.state = 'open' OR k.picked = 1) ORDER BY q.day, q.part = 'avond', q.id`, acct)
@@ -628,7 +705,7 @@ func (s *Store) InvalQuestions(ctx context.Context, acct int64) ([]InvalQuestion
 	for rows.Next() {
 		var x row
 		if err := rows.Scan(&x.q.ID, &x.q.Kind, &x.q.Band, &x.q.Instrument, &x.q.Day, &x.q.Part, &x.q.EventState, &x.q.Start, &x.q.EventKind, &x.q.Place, &x.q.Region, &x.q.Event,
-			&x.q.Rules, &x.q.Note, &x.q.LastMinute, &x.q.Answer, &x.q.Picked, &x.q.Conv, &x.ws, &x.owner); err != nil {
+			&x.q.Rules, &x.q.Note, &x.q.LastMinute, &x.q.Answer, &x.q.Picked, &x.q.Conv, &x.ws, &x.owner, &x.q.Fee, &x.q.Songs, &x.q.LoadIn, &x.q.Soundcheck, &x.q.SetStart, &x.q.Curfew, &x.q.SetEnd); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -639,6 +716,8 @@ func (s *Store) InvalQuestions(ctx context.Context, acct int64) ([]InvalQuestion
 	for _, x := range all {
 		q := x.q
 		if q.EventKind != "optreden" || q.Kind == "jam" {
+			q.Fee = 0
+			q.LoadIn, q.Soundcheck, q.SetStart, q.Curfew, q.SetEnd = "", "", "", "", ""
 			q.Place = "" // a rehearsal room stays with the band; a jam's address goes to accepted players (scene)
 		}
 		if q.Kind != "jam" {
@@ -791,7 +870,7 @@ func (s *Store) CallJam(ctx context.Context, m Member, e SceneEvent, inst, regio
 		if err := s.InvalLimitsOf(ctx, m.Workspace.ID).checkDate(e.Day); err != nil {
 			return err
 		}
-		id, err = s.newRequest(ctx, m, e.ID, "jam", inst, region, e.Day, e.Part, false, "")
+		id, err = s.newRequest(ctx, m, e.ID, "jam", inst, region, e.Day, e.Part, false, "", 0)
 	}
 	if err != nil {
 		return err

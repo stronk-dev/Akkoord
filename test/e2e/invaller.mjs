@@ -80,7 +80,10 @@ try {
   check((await call(D, 'PUT', '/api/me/invaller', { instruments: ['drums'], region: 'utrecht' })).status === 200, 'Dirk: drums on the list (API)');
 
   // ---------- Lars: Invaller zoeken on the gig ----------
-  const ev = (await call(L, 'POST', '/api/planner/events', { day: DAY, part: 'avond', kind: 'optreden', start: '20:30', place: 'De Vorst', state: 'bevestigd' })).j;
+  const tune = (await call(L, 'POST', '/api/songs', { body: 'Title: Kadelicht\nKey: G\n\n[Intro]\nG C\n' })).j;
+  const set = (await call(L, 'POST', '/api/setlists', { name: 'Avondmuziek', items: [{song: tune.id}] })).j;
+  const ev = (await call(L, 'POST', '/api/planner/events', { day: DAY, setlist: set.id,
+    details: {load_in:'17:30', soundcheck:'18:00', set_start:'20:30', curfew:'23:30', contact:'Achterdeur'}, part: 'avond', kind: 'optreden', start: '20:30', place: 'De Vorst', state: 'bevestigd' })).j;
   check((await call(L, 'PUT', '/api/planner/required', { roles: ['zang', 'bas'] })).status < 300, 'setup: the band needs zang and bas');
   await openDay(L, DAY);
   check(await L.until(`return !!document.querySelector('[data-inval="${ev.id}"] [data-iv=open]')`), 'planner: "Invaller zoeken" on the confirmed gig', await L.ev(`return document.getElementById('inspB')?.textContent.slice(0,300)`));
@@ -92,6 +95,8 @@ try {
   check(await L.ev(`return document.querySelector('[data-chip=basgitaar]').getAttribute('aria-pressed')==='true'&&document.querySelector('[data-chip=zang]').getAttribute('aria-pressed')==='true'`), 'form: the roles the day misses (zang, bas) are picked already');
   await L.ev(`document.querySelector('[data-chip=zang]').click()`);
   await L.ev(`document.querySelector('form.ivform [name=note]').value='Covers, twee sets'`);
+  check(await L.ev(`const f=document.querySelector('form.ivform');return f.elements.fee.value===''`), 'an offer starts blank');
+  await L.ev(`document.querySelector('form.ivform').elements.fee.value='125,50'`);
   await shots(L, 'form', '[data-inval]');
   await L.ev(`document.querySelector('form.ivform').requestSubmit()`);
   check(await toast(L, /Gevraagd/), 'asked: "Gevraagd. Wie kan, zie je hier"');
@@ -102,11 +107,17 @@ try {
   check(!/bezet|Uilen|Koperkapel|Sanne|Kees/.test(bandView), 'the band: no "bezet", no band, no names before a Kan', bandView);
 
   // ---------- Kees: the question ----------
+  await K.size(390, 844);
   await K.click('#noticeBtn');
   check(await K.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>l.textContent.includes('Kan jij op')&&l.textContent.includes('De Wolven'))`), 'Kees: "Kan jij op …? De Wolven zoekt een invaller" in the bell');
   await K.ev(`[...document.querySelectorAll('#inspB .ntl li button')].find(b=>b.textContent.includes('Kan jij op')).click()`);
   check(await K.until(`return location.pathname.endsWith('/scene')&&!!document.querySelector('#ivQs .ivq')`), 'the bell opens the question card');
   check(await K.ev(`const q=document.querySelector('#ivQs .ivq');return q.querySelector('h3').textContent.startsWith('Kan jij op')&&q.textContent.includes('basgitaar')&&q.textContent.includes('De Vorst')&&q.textContent.includes('Covers, twee sets')&&q.textContent.includes('Niets zeggen telt als nee')`), 'card: when, what, where, the note, silence is no', await K.ev(`return document.querySelector('#ivQs')?.textContent.replace(/\\s+/g,' ')`));
+  check(await K.ev(`const q=document.querySelector('#ivQs .ivq'), s=q.textContent;
+    return ['17:30','18:00','20:30','23:30','Nummers op de setlijst: 1','125,50'].every(x=>s.includes(x))
+      && !/Kadelicht|Avondmuziek|Achterdeur/.test(s) && q.querySelector('[data-iv=niet]').offsetWidth>0
+      && q.querySelector('[data-iv=kan]').offsetWidth>0 && q.scrollWidth<=q.clientWidth && q.offsetHeight<innerHeight`),
+    '390: times, count, offer and both answers on one card, no private song or contact details');
   await shots(K, 'question', '#ivQuestions');
   await K.ev(`document.querySelector('#ivQs [data-iv=kan]').click()`);
   check(await toast(K, /ziet nu dat je kunt/), 'Kan: "De Wolven ziet nu dat je kunt"');
@@ -125,6 +136,9 @@ try {
   await shots(L, 'chooser');
   await L.ev(`const f=document.getElementById('ivPick');f.elements.text.value='Top Kees, je speelt mee! Setlijst volgt.';f.requestSubmit()`);
   check(await L.until(`return /\\/overleg\\/\\d+$/.test(location.pathname)&&document.body.textContent.includes('Top Kees, je speelt mee!')`, 10000), 'Lars lands in the 1-on-1 with his message', await L.ev(`return location.pathname`));
+  const link = await L.until(`return document.querySelector('#trialInvite[open] #trialResult input')?.value`);
+  check(link && link.includes('/i/'), 'picking also prepared the date invitation for private delivery');
+  await L.ev(`document.querySelector('#trialInvite')?.close()`);
   check(sql(`SELECT state FROM invaller_requests WHERE kind='invaller'`) === 'found', 'the request closed (found)');
   check(JSON.stringify((await call(K, 'GET', '/api/gesprekken')).j ?? '').includes('Lars · De Wolven'), 'Kees: the 1-on-1 is under his Gesprekken');
   await K.go('/scene');
@@ -180,5 +194,26 @@ try {
   // An invaller of a band sees no ask button (asking is a lid's).
   await K.go('/scene/muzikanten');
   check(await K.until(`return !!document.querySelector('#mkList .mkcard')`) && await K.ev(`return !document.querySelector('#mkList [data-mk=inval][data-card="${kc}"]')`), 'not on your own card');
+  // The unanswered second date can go to Gezocht in one tap. The offer stays private.
+  await openDay(L, DAY2);
+  const post = `[data-inval="${ev2.id}"] [data-iv=post]`;
+  check(await L.until(`return !!document.querySelector('${post}')`), 'Prikbord fallback when nobody has said Kan');
+  await L.ev(`document.querySelector('${post}').click()`);
+  check(await L.until(`const p=document.querySelector('#pkPost');return location.pathname.includes('/scene/prikbord/')&&p?.textContent.includes('Invaller gezocht')&&!p.textContent.includes('Het Hok')`), 'one tap opens the Gezocht without the private venue');
+
+  // Accept the first, paid offer using the ordinary number check.
+  const pending = await call(K, 'POST', '/api/join', {token: link.split('/i/')[1], name:'Kees', age16:true});
+  const requests = (await call(L, 'GET', '/api/requests')).j;
+  const req = requests?.find(q => q.check === pending.j?.check);
+  check(pending.status===202 && req?.id, 'the private date link still needs the number check');
+  check((await call(L, 'POST', '/api/requests/'+req.id, {approve:true})).status===204 &&
+    (await call(K, 'POST', '/api/claim', pending.j)).status===200, 'the invited account joins after approval');
+  await L.go(`/band/pot?gage=${ev.id}&jaar=${DAY.slice(0,4)}`);
+  check(await L.until(`const f=document.querySelector('#potForm'), field=[...(f?.querySelectorAll('[data-fee]')??[])].find(el=>el.value==='125,50');
+    return f?.elements.event.value==='${ev.id}'&&f?.elements.split.value==='fixed'&&field?.closest('li').textContent.includes('Kees')
+      &&field.closest('li').querySelector('[name=part]').checked&&!f.elements.amount.value`), 'the proposed fixed fee belongs to the right gig and player, no automatic booking');
+  await shots(L, 'proposal', '#potForm');
+  check(await L.ev(`const f=document.querySelector('#potForm');f.elements.event.value='${ev2.id}';f.elements.event.dispatchEvent(new Event('change',{bubbles:true}));
+    return f.elements.event.value==='${ev2.id}'&&f.elements.split.value==='equal'&&[...f.querySelectorAll('[data-fee]')].every(el=>!el.value)`), 'changing to an unpaid date leaves no fee filled in');
   finish();
 } catch (e) { finish(e) }

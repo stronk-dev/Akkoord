@@ -77,17 +77,24 @@ type PotSummary struct {
 }
 
 // Pot is the pot view for one year.
+type InvallerFee struct {
+	Event  int64 `json:"event"`
+	Member int64 `json:"member"`
+	Fee    int64 `json:"fee"`
+}
+
 type Pot struct {
-	Year      string           `json:"year"`
-	Years     []string         `json:"years"`
-	Members   []PlanMember     `json:"members,omitempty"` // active members (lid and invaller), for the forms
-	Names     map[int64]string `json:"names"`
-	Entries   []PotEntry       `json:"entries"`
-	Balances  []PotBalance     `json:"balances"`
-	Kas       int64            `json:"kas"` // what the pot itself holds (lid only)
-	Proposals []SharedCost     `json:"proposals"`
-	Summary   *PotSummary      `json:"summary,omitempty"`
-	Limited   bool             `json:"limited,omitempty"` // an invaller's view: only their own lines
+	InvallerFees []InvallerFee    `json:"invaller_fees,omitempty"`
+	Year         string           `json:"year"`
+	Years        []string         `json:"years"`
+	Members      []PlanMember     `json:"members,omitempty"` // active members (lid and invaller), for the forms
+	Names        map[int64]string `json:"names"`
+	Entries      []PotEntry       `json:"entries"`
+	Balances     []PotBalance     `json:"balances"`
+	Kas          int64            `json:"kas"` // what the pot itself holds (lid only)
+	Proposals    []SharedCost     `json:"proposals"`
+	Summary      *PotSummary      `json:"summary,omitempty"`
+	Limited      bool             `json:"limited,omitempty"` // an invaller's view: only their own lines
 }
 
 var potCats = map[string][]string{
@@ -301,6 +308,27 @@ func (s *Store) PotView(ctx context.Context, m Member, year string) (Pot, error)
 	}
 	rows.Close()
 	if p.Proposals, err = s.SharedCosts(ctx, m, true); err != nil {
+		return p, err
+	}
+	// Only a lid proposes a split, including on an already recorded
+	// payment from an organiser. An offer is never a ledger entry.
+	rows, err = s.DB.QueryContext(ctx, `SELECT f.event_id,f.member_id,f.fee
+        FROM event_invaller_fees f JOIN events e ON e.id=f.event_id
+        JOIN members m ON m.id=f.member_id AND m.workspace_id=e.workspace_id
+        WHERE e.workspace_id=? AND e.kind='optreden' AND e.state!='geschrapt' AND substr(e.day,1,4)=?
+        ORDER BY e.id,m.id`, ws, year)
+	if err != nil {
+		return p, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var x InvallerFee
+		if err := rows.Scan(&x.Event, &x.Member, &x.Fee); err != nil {
+			return p, err
+		}
+		p.InvallerFees = append(p.InvallerFees, x)
+	}
+	if err := rows.Err(); err != nil {
 		return p, err
 	}
 	sum := summarize(year, p.Entries, p.Names)

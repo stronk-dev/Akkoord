@@ -6,8 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -827,6 +827,7 @@ func TestTierRulesOneList(t *testing.T) {
 		{"POST", "/api/rooms/" + itoa(room.ID) + "/code", nil},
 		{"POST", "/api/invites", map[string]string{"tier": "lid"}},
 		{"POST", "/api/invaller/verzoeken/1/close", nil},
+		{"POST", "/api/invaller/verzoeken/1/prikbord", nil},
 	} {
 		want(t, v.do(c.method, c.path, c.body, nil), 403)
 	}

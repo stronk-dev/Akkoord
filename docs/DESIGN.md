@@ -2931,7 +2931,8 @@ a lid of a band at least 14 days old (and off probation) taps
 *Invaller zoeken* under the event card (an invaller does not ask or pick on
 the band's behalf: `invalMay` refuses "ask" and "pick" for them, U49): instrument pills (the roles the day
 misses are picked already), the region (the band page's, else the asker's
-card), an optional note (200, no links). One request per instrument
+card), an optional note (200, no links). Gigs can include a fixed fee
+per player in cents (blank by default, zero means no offer). One request per instrument
 (`invaller_requests`); a second open one for the same instrument is 409
 `open`. Who gets the question (`invalTargets`), at most **8 per
 instrument**, shuffled (no ranking):
@@ -2959,10 +2960,13 @@ at most **1 per week** (409 `last_minute`). A request uses its date even if
 nobody was free (else the limit would leak who is).
 
 **The person.** A bell notice (`scene_notices` kind `inval`, what `ask` /
-`lastminute`) and push under *Verzoeken* ("Invallen"); the card on top of
-Ik → Muzikantkaart (`/ik/muzikantkaart`): date, *Kan jij op za 21 dec?*, band and instrument,
+`lastminute`) and push under *Verzoeken* ("Invallen"); the card in
+Scene → Voor jou (`/scene`): date, *Kan jij op za 21 dec?*, band and instrument,
 optreden/repetitie, time, place (gigs only; never a rehearsal address),
-region, note, "Je antwoordt als …", **Kan / Kan niet**. Silence is no. A
+region, note, "Je antwoordt als …", **Kan / Kan niet**. The card includes
+the count of songs in the set and, on gigs, the known schedule (load-in,
+soundcheck, set times, curfew) and any offered fee. No song titles, set
+contents, private contact or route details go with it. Silence is no. A
 *Kan niet* is never shown to the band; both can be changed while open.
 
 **The band.** Only the people who said Kan, as "Naam · instrument" (the hat's
@@ -2974,9 +2978,25 @@ Gesprekken chooser (default *Alleen wij tweeën*, `openPair` between the
 picking member and the invaller's hat) with a first message; the request
 becomes `found`, the picked person gets a `picked` notice (push), everyone
 else who did not say *Kan niet* gets "Er is al iemand gevonden, dank je"
-(`found`, bell only) and their asks are deleted. A lid can then copy an
-invite link as invaller (the existing invite flow). *Niet meer nodig*
-closes it the same way (`closed`).
+(`found`, bell only) and their asks are deleted. For a gig the chooser
+also prepares a private date invitation. The lid shares the link separately.
+The conversation never receives it automatically. After the usual number
+check and approvals, the player gets the role for that date and its set as
+a leerlijst, with access through the day after the gig and then the selected
+*aanhang* or *oud-lid* status. A lid can reopen the invitation action on
+the date. *Niet meer nodig* closes an open question (`closed`).
+
+Only a matching picked account joining for the same event, date, day part
+and instrument carries an offer into `event_invaller_fees`. This proposal
+survives the question and the player's departure. On a new Gage for this
+gig a lid sees the proposed fixed share (`10.6). On an existing booking a
+button applies it to the edit form. Nothing enters the ledger until saved.
+
+While no one has said *Kan*, a lid can post a separate *Gezocht* on
+Prikbord in one tap. The action shows what goes on the board first:
+band, instrument, region, date and day part. It uses ordinary board limits,
+excludes the venue, private note and fee, and links the post to the
+question in the same transaction so repeated taps cannot post twice.
 
 **Jam-oproep.** The acting host of an open jam (hub, bevestigd, today or
 later, with a region) sees *Oproep: drums* per jam instrument the list knows
