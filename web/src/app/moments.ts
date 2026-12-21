@@ -265,7 +265,7 @@ export async function prepChecks(box:HTMLElement,event:number){
   if(!box.isConnected||owner()!==who||!full()||prep!==state)return;
   if(!cards?.length){box.replaceChildren();return}
   css();
-  const heading=(n:number)=>n===1?'1 aandachtspunt':n+' aandachtspunten';
+  const heading=(n:number)=>n+' '+(n===1?t('daypanel.prep'):t('daypanel.preps'));
   box.innerHTML=`<details class="prepChecks" ${state.open?'open':''}><summary>${heading(cards.length)}</summary>${cards.map((c,i)=>{
     const w=momentWords(c);
     return `<div class="prepCheck" data-check="${c.check}"><button type="button" data-prep="${i}" data-tip="${esc(w.actions[0].label)}"><strong>${esc(w.title)} ${icon('right')}</strong><small>${esc(w.why)}</small></button>

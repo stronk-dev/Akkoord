@@ -29,14 +29,14 @@ export function placeOptions(ms:{id:string;name:string;state:string}[]) {
 }
 
 export const jobLabels:Record<string,string> = {
-  align: 'Timing schatten', 'align-vocal':'Zang uitlijnen', probe: 'Duur en formaat lezen', peaks: 'Golfvorm maken', proxy: 'Luisterkopie maken', short: 'Ingekorte versie maken',
+  align: 'Timing schatten', 'align-vocal':'Zang uitlijnen', probe: 'Duur en formaat lezen', peaks: 'Golfvorm maken', rlow: 'Zuinige luisterkopie maken', proxy: 'Luisterkopie maken', short: 'Ingekorte versie maken',
   chapter: 'Hoofdstuk exporteren', publish: 'Takes publiceren', parts: 'Partijen maken', storage: 'Opname kopiëren en controleren', mprep: 'Foto of video verwerken', mclean: 'Locatie weghalen', mstream: 'Videokopie maken'
 };
 // One line per kind: what it makes and why a member would notice it.
 export const jobHelp:Record<string,string> = {
   probe: 'Leest na een upload de precieze duur en het formaat van het bestand.',
   peaks: 'Maakt de golfvorm die je boven een opname ziet en waarmee je zoekt.',
-  proxy: 'Maakt een lichte, gelijkmatig luide kopie om te beluisteren; het origineel blijft bewaard.',
+  rlow: 'Maakt een kleinere luisterkopie in Opus met 48 kbit/s.', proxy: 'Maakt een lichte, gelijkmatig luide kopie om te beluisteren; het origineel blijft bewaard.',
   short: 'Maakt een ingekorte versie zonder de stiltes en het gepraat tussen nummers.',
   chapter: 'Zet één hoofdstuk (een nummer uit een sessie) om naar een los bestand om te downloaden.',
   publish: 'Maakt van gekozen hoofdstukken losse takes die de band kan beluisteren.',

@@ -167,20 +167,34 @@ try{
   check(ev.kind==='repetitie'&&ev.place==='Het Pakhuis'&&ev.note==='Vrije jam'&&ev.start==='20:30','one confirmed planner appointment for the jam');
   await a.go('/vandaag');
   const points=`return !!document.querySelector('#jdWrapUp:not([hidden]) a[href*="/afspraak/${id}?fase=erna#afronden"]')`;
-  check(await a.until(points),'Afronden shows the latest appointment and links to the missing log');
+  check(await a.until(points),'Afronden shows the latest appointment and links to the date');
+  check(await a.ev(`return !document.querySelector('#jdWrapUp details').open && !document.querySelector('#jdWrapUp [data-task=werklijst]').checkVisibility()`),'the review starts folded');
+  await a.click('#jdWrapUp summary');
+  check(await a.ev(`return document.querySelector('#jdWrapUp [data-task=werklijst]').checkVisibility()`),'one tap reveals the practice task');
   await shots(a,'sessions-wrapup','#jdWrapUp');
   await a.click('#jdWrapUp [data-dismiss]');
+  check(await a.until(`const s=(await(await fetch('/api/me/settings')).json()).settings;return Object.values(s.hiddenNight||{}).includes('n${ev.day}_${ev.part}_${id}')`),'dismissal reaches the account');
+  const second=await page(base);
+  const cookies=(await a.send('Network.getCookies',{urls:[base]})).cookies;
+  await second.send('Network.setCookies',{cookies:cookies.map(({name,value,path})=>({name,value,path,url:base}))});
+  await second.go('/vandaag');
+  check(await second.until(`return jdWrapUp.hidden && jdWrapUp.getAttribute('aria-busy')==='false'`),'the same account on a fresh device keeps the reminder hidden');
+  await second.closeTab();
   await a.go('/vandaag');
   check(await a.until("return jdWrapUp.hidden && jdWrapUp.getAttribute('aria-busy')==='false'"),'dismissal survives reload');
   await b.go('/vandaag');
   check(await b.until(points),'another member still has their reminder');
   // One Afronden definition (K24): Vandaag lists exactly the open items of the session's list.
+  await b.click('#jdWrapUp summary');
   const todayItems=await b.ev(`return [...document.querySelectorAll('#jdWrapUp .jdrow span')].map(s=>s.textContent)`);
   await b.go('/opnames/sessie/n'+ev.day+'_'+ev.part+'_'+id+'?deel=gespeeld');
-  const checkItems=await b.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&c.querySelector('li')&&[...c.querySelectorAll('li.open span')].map(s=>s.textContent)`);
-  check(todayItems.length&&JSON.stringify(todayItems)===JSON.stringify(checkItems)&&!todayItems.some(t=>/foto/i.test(t)),'Vandaag and the session list the same open items, no photos',{todayItems,checkItems});
+  const checkItems=await b.until(`const c=document.querySelector('#rnCheck:not([hidden])');return c&&c.querySelector('li')&&[...c.querySelectorAll('li[data-wrap]>span')].map(s=>s.textContent)`);
+  check(todayItems.length&&JSON.stringify(todayItems)===JSON.stringify(checkItems)&&!todayItems.some(t=>/foto/i.test(t)),'Vandaag and the session list the same items and statuses, no photos',{todayItems,checkItems});
   await call(b,'POST','/api/played',{day:ev.day,kind:ev.kind,event:id,items:[{song}]});
+  check(await b.until(`return document.querySelector('#rnCheck [data-reviewed]')?.getAttribute('aria-pressed')==='false'`),'logging for the band leaves the personal review open');
+  await b.click('#rnCheck [data-reviewed]');
+  check(await b.until(`return (await(await fetch('/api/me/settings')).json()).settings.reviewedRehearsals?.includes(${id})`),'one member reviewed their list');
   await b.go('/vandaag'); // Vandaag has no Vernieuwen button (UX §4ad): open it again
-  check(await b.until("return jdWrapUp.hidden && !jdWrapUp.childElementCount && jdWrapUp.getAttribute('aria-busy')==='false'"),'logging settles the latest session');
+  check(await b.until("return jdWrapUp.hidden && !jdWrapUp.childElementCount && jdWrapUp.getAttribute('aria-busy')==='false'"),'completing the personal review settles the latest rehearsal');
   finish();
 }catch(e){finish(e)}

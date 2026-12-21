@@ -184,7 +184,7 @@ export interface Settings {
   stageScale: number; // stage text size factor
   stageLayout: 'auto' | 'pages' | 'scroll'; // auto: scroll when portrait, pages when landscape
   stageLight: 'auto' | 'normal' | 'dark' | 'amber' | 'red'; // Follow the app theme unless explicitly set.
-  lowVideo: boolean; // prefer the smaller playback copy of session videos
+  lowVideo: boolean; // prefer the smaller playback copy of audio and session videos
   embeds: boolean; // play YouTube/Spotify links in embedded players (AGENTS rule 5); off: a new tab and a manual clock
   ytHost: 'nocookie' | 'youtube'; // where the YouTube player loads from: youtube-nocookie.com, or youtube.com (recognises Premium)
   spPlay: boolean; // whole Spotify songs through the member's own linked Spotify (Premium), DESIGN §7.0c
@@ -193,6 +193,8 @@ export interface Settings {
   penTaps: boolean; // a two-finger tap on the sheet takes back the last stroke, three fingers put it back
   lang: string; // interface language (i18n.ts): '' = from the browser, else nl, en, de, fr (xx: pseudo-locale, layout checks)
   // Scene (J42): the last view and filters, following the account across devices; {} = not chosen yet
+  // Personal choices on the evening page follow the account. Each band has its own latest reminder.
+  hiddenNight: Record<string,string>; reviewedRehearsals: number[];
   prikView: ViewMemo; prikFilter: Record<string, string>;
   agendaView: ViewMemo; agendaFilter: Record<string, string>; listeningFilter: Record<string, string>; topicMine: boolean; sceneEverywhere: boolean; sceneWelcome: '' | 'started' | 'done';
   musiciansView: ViewMemo; musiciansFilter: { instrument?: string; region?: string; sub?: boolean };
@@ -208,7 +210,7 @@ const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: t
 const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
 export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, hideSolos: false, otherParts: 'hide', sheetPart: '', printAllParts: false, maxPages: 2, columns: 'auto',
   paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', sheetReading: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'auto', lowVideo: false, embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', penDraw: true, penTaps: true, lang: '',
-  prikView: {}, prikFilter: {}, agendaView: {}, agendaFilter: {}, listeningFilter: {}, topicMine: false, sceneEverywhere: false, sceneWelcome: '', musiciansView: {}, musiciansFilter: {}, bandsView: {}, bandsFilter: {}, bar3: '' };
+  hiddenNight: {}, reviewedRehearsals: [], prikView: {}, prikFilter: {}, agendaView: {}, agendaFilter: {}, listeningFilter: {}, topicMine: false, sceneEverywhere: false, sceneWelcome: '', musiciansView: {}, musiciansFilter: {}, bandsView: {}, bandsFilter: {}, bar3: '' };
 /** Settings that may differ per device (they depend on the screen, or on what this browser is signed in to). */
 export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'screenMargin', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'lowVideo', 'embeds', 'ytHost', 'spDevice', 'penDraw', 'penTaps'];
 function loadAccount(): Doc {
@@ -394,7 +396,7 @@ export function toast(t: string, ms = 5000, mood?: Mood, background=false) {
  * 8 s like the sheet-drag undo; it waits while the pointer is on it.
  */
 export function undoToast(label: string, undo: () => unknown, ms = 8000, mood: Mood | undefined = 'nod') {
-  actToast(label, [{ label: 'Ongedaan maken', icon: 'undo', run: async () => { try { await undo() } catch { toast('Ongedaan maken lukte niet.', 5000, 'shake') } } }], ms, mood);
+  actToast(label, [{ label: translate('firstday.undo'), icon: 'undo', run: async () => { try { await undo() } catch { toast(translate('firstday.undoFail'), 5000, 'shake') } } }], ms, mood);
 }
 /** A toast with one or two actions (buttons); it waits while the pointer is on it. */
 export function actToast(label: string, acts: { label: string; icon?: string; run: () => unknown; cls?: string }[], ms = 8000, mood?: Mood) {
@@ -472,8 +474,8 @@ export function overlay(o: OverlayOptions) {
     heading.id ||= 'ov' + uid();
     root.setAttribute('aria-labelledby', heading.id);
   }
-  const x = head.querySelector<HTMLButtonElement>('button[aria-label="Sluiten"]') ?? document.createElement('button');
-  x.type = 'button'; x.classList.add('ovClose'); x.setAttribute('aria-label', 'Sluiten');
+  const x = head.querySelector<HTMLButtonElement>('button.ovClose,button[aria-label="Sluiten"]') ?? document.createElement('button');
+  x.type = 'button'; x.classList.add('ovClose'); x.setAttribute('aria-label', translate('common.close'));
   if (!x.parentNode) { x.innerHTML = icon('x'); head.append(x) }
   const grab = head.querySelector<HTMLElement>('.ovGrab') ?? document.createElement('span');
   grab.className = 'ovGrab'; grab.setAttribute('aria-hidden', 'true'); head.prepend(grab);
@@ -486,7 +488,7 @@ export function overlay(o: OverlayOptions) {
     if (asking || signal.aborted || o.busy?.()) return;
     if ((o.dirty ?? changed)()) {
       asking = true;
-      const discard = await modal({ title: 'Weggooien?', note: 'Je wijzigingen zijn nog niet bewaard.', ok: 'Weggooien', cancel: 'Verder bewerken' });
+      const discard = await modal({ title: translate('firstday.discard'), note: translate('firstday.dirty'), ok: translate('firstday.throw'), cancel: translate('firstday.resume') });
       asking = false;
       if (!discard || signal.aborted || o.busy?.()) return;
     }
@@ -502,7 +504,7 @@ export function overlay(o: OverlayOptions) {
   x.addEventListener('click', request, { signal });
   if (kind === 'page') {
     const back = document.createElement('button');
-    back.type = 'button'; back.innerHTML = icon('left') + ' Terug'; back.className = 'ovBack';
+    back.type = 'button'; back.innerHTML = icon('left') + ' ' + esc(translate('context.back')); back.className = 'ovBack';
     back.addEventListener('click', request, { signal }); head.prepend(back);
   }
   // Start only on the handle. Scrolling a list, typing or moving the caret
@@ -879,7 +881,7 @@ export function modal(o: { title: string; icon?: string; note?: string; field?: 
     d.innerHTML = `<form method="dialog"><h2 id="${id}">${o.icon ? icon(o.icon) : ''}<span>${esc(o.title)}</span></h2>
       ${o.field ? `<label class="dlgf"><span>${esc(o.field.label)}</span><input name="v" ${o.field.optional ? '' : 'required'} maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.field.value ?? '')}"${o.field.type ? ` type="${o.field.type}"` : ''}></label>` : ''}
       ${o.note ? `<p class="small">${o.note}</p>` : ''}
-      <div class="dlga"><button type="button" value="">${esc(o.cancel ?? 'Annuleren')}</button><button class="pri" value="ok">${esc(o.ok)}</button></div></form>`;
+      <div class="dlga"><button type="button" value="">${esc(o.cancel ?? translate('common.cancel'))}</button><button class="pri" value="ok">${esc(o.ok)}</button></div></form>`;
     document.body.append(d);
     // Settle at once (not on the dialog's close event, which a background tab may hold back).
     let done = false;

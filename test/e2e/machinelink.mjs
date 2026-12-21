@@ -19,7 +19,7 @@
 // nothing is left first; Toegang intrekken disconnects at once, the machine
 // notices and its duty goes back to this server. 1440 and 390 px.
 // usage: node test/e2e/machinelink.mjs <baseURL> <setup invite> <akkoord binary> <db>   (see run.sh)
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -57,6 +57,12 @@ const fits = async (p, label) => {
 };
 
 try {
+  // The retired flags cannot start a second listener. Even if a flag were
+  // restored, -worker-protocols exits before opening a database or socket.
+  for(const name of ['stems-listen','storage-listen']){
+    const r=spawnSync(bin,['-'+name,'127.0.0.1:0','-worker-protocols'],{encoding:'utf8'});
+    check(r.status===2 && r.stderr.includes('flag provided but not defined: -'+name), 'retired listener rejected: '+name);
+  }
   const p = await page(base);
   await p.join(invite, 'Anna');
   execFileSync(bin, ['admin', 'grant', '-account', sql('SELECT min(id) FROM accounts'), '-data', db]);
@@ -147,9 +153,28 @@ try {
     'kelder: Opnames is one choice, Niet hier, with photos and videos in it and Per band anders beside it');
   check(await p.ev(`return !document.querySelector('#admMachines input:disabled,#admMachines select:disabled,#admMachines button:disabled,#admMove :disabled,#admMove [name=policy]')`), 'no disabled controls, and no storage choice under Verplaatsen',
     await p.ev(`return [...document.querySelectorAll('#admMachines :disabled,#admMove :disabled,#admMove [name=policy]')].map(e=>e.outerHTML.slice(0,120))`));
+  check(await p.ev(`return !document.querySelector('[data-storage-warning]') && (await (await fetch('/api/admin/machines/overview')).json()).storage_encrypted===true`),'new storage encrypts by default');
+  // Simulate the app host changing the at-rest setting. Placement, stored
+  // data and transport use the real, encrypted connection throughout.
+  const {identifier}=await p.send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    const machineFetch=window.fetch.bind(window);
+    window.fetch=async(...args)=>{
+      const res=await machineFetch(...args);
+      if(!res.ok || !res.url || !new URL(res.url).pathname.endsWith('/admin/machines/overview'))return res;
+      const data=await res.clone().json();
+      window.sawMachineSnapshot = true;
+      return Response.json({...data,storage_encrypted:false});
+    }`});
+  await p.go('/beheer?tab=machines');
+  check(await p.until('return window.sawMachineSnapshot'), 'the active band received the simulated storage policy');
+  check(await p.until(`const n=document.querySelector('${rec(kid)} [data-storage-warning]');return !!n && ['privéopnames','foto’s','video’s','verbinding blijft beveiligd'].every(w=>n.textContent.includes(w))`,15000),'warning before sending any originals, including private audio, photos and video');
   await p.click(`${rec(kid)} input[value=only]`);
   check(await p.until(`return document.querySelector('#admStoragePlan [role=alert]')?.textContent.includes('Kopie hier')&&!document.querySelector('#admStoragePlan .pri')`), 'no machine-only switch before the first inventory');
+  check(await p.until(`return !!document.querySelector('#admStoragePlan [data-storage-warning]')`),'the warning stays visible in the confirmation');
   await p.click('#admStoragePlan [data-cancel]');
+  await p.send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
+  await p.go('/beheer?tab=machines');
+  check(await p.until(`return !!document.querySelector('${rec(kid)}')&&!document.querySelector('[data-storage-warning]')`,15000),'the next encrypted snapshot clears the warning');
   await p.until(`return document.querySelector('${rec(kid)} input[value=none]')?.checked`);
   await p.size(390,844);
   await p.click(`${rec(kid)} input[value=copy]`);

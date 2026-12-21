@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layout, draw, legend, blockLabel, BPM_MIN, BPM_MAX, type CurveItem } from './setcurve.ts';
+import { biggestChange, silhouette, nextDated, layout, draw, legend, blockLabel, BPM_MIN, BPM_MAX, type CurveItem } from './setcurve.ts';
 
 // Fictional band De Wolven: a gig set with a break, a transposed song, a capo, and one song without a tempo.
 const SET: CurveItem[] = [
@@ -83,4 +83,26 @@ test('a break at the start or end divides nothing: no caesura', () => {
   const c = layout([{ pos: 0, brk: true }, { pos: 1, song: 1, bpm: 90, sec: 60 }, { pos: 2, song: 2, bpm: 95, sec: 60 }, { pos: 3, brk: true }], 400);
   assert.equal(c.breaks.length, 0);
   assert.equal(c.blocks[0].x0, 4);
+});
+
+test('the first upcoming date wins, preserving list order on ties', () => {
+  const sets = ['', '2026-03-08', '2026-03-02', '2026-03-04', '2026-03-04'].map(date => ({ date }));
+  assert.equal(nextDated(sets, '2026-03-04'), sets[3]);
+  assert.equal(nextDated(sets, '2026-03-09'), undefined);
+});
+
+test('the row has one named outline, the preview opens exact positions and the editor still opens songs', () => {
+  const items = [...SET, SET[0]].map((it, pos) => ({...it, pos}));
+  assert.deepEqual(biggestChange(items), { a:'Wolvenhuil', from:142, to:72 });
+  assert.equal(biggestChange(SET.slice(2,7)), undefined);
+  assert.equal(biggestChange(SET.slice(0,2))?.to,142);
+  const row = silhouette(items);
+  assert.match(row, /role="img" aria-label=".*72.*150/);
+  assert.equal((row.match(/<rect /g) ?? []).length, 8);
+  assert.doesNotMatch(row, /href=/);
+  assert.equal(silhouette([]), '');
+  const curve = layout(items, 740);
+  assert.match(draw(curve, 'off', 23), /href="\/setlijsten\/23#set-8"/);
+  assert.match(draw(curve), /href="\/liedjes\/1"/);
+  assert.equal((silhouette(Array(200).fill(SET[0])).match(/<rect /g) ?? []).length, 200);
 });

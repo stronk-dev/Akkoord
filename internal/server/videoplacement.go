@@ -16,6 +16,8 @@ import (
 type videoReport struct {
 	LocalHome, WorkerHome bool `json:"-"`
 	store.VideoReport
+	FWReady    bool   `json:"fw_ready"`
+	FWDays     int    `json:"fw_days"`
 	Target     string `json:"target"`
 	Machine    string `json:"machine,omitempty"`
 	Encoder    bool   `json:"encoder"`
@@ -27,6 +29,9 @@ type videoReport struct {
 func (s *server) videoReport(ctx context.Context, bands bool) (videoReport, error) {
 	r, err := s.st.VideoReport(ctx, s.target)
 	out := videoReport{VideoReport: r, Encoder: s.derives("mstream"), Recordings: s.st.ServerPolicy(ctx)}
+	if c, e := s.st.Frameworks(ctx); e == nil {
+		out.FWReady, out.FWDays = c.Ready() && s.mediaLocal() != nil, c.VideoDays
+	}
 	if s.remote != nil && s.mediaLocal() != nil {
 		if s.vault == nil {
 			out.Target = "s3"
@@ -40,7 +45,7 @@ func (s *server) videoReport(ctx context.Context, bands bool) (videoReport, erro
 			policy = rec
 		}
 		out.LocalHome = out.LocalHome || strings.Contains(policy, "local")
-		out.WorkerHome = out.WorkerHome || out.Target == "worker" && policy != "local"
+		out.WorkerHome = out.WorkerHome || out.Target == "worker" && policy != "local" && !strings.HasPrefix(policy, store.FWTarget)
 	}
 	mark(r.Default.Policy, out.Recordings)
 	for _, b := range r.Bands {
@@ -96,11 +101,22 @@ func (s *server) adminVideoPlacement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session := ""
+	fwDest := strings.HasPrefix(p.To, store.FWTarget)
+	c, e := s.st.Frameworks(ctx)
+	if e != nil {
+		serverErr(w, e)
+		return
+	}
+	if (fwDest || in.Delivery && in.Policy != "") && (!c.Ready() || s.mediaLocal() == nil) {
+		block("frameworks")
+		return
+	}
+
 	if strings.HasPrefix(p.To, "s3") && (s.remote == nil || v != nil || s.mediaLocal() == nil) {
 		block("storage")
 		return
 	}
-	if strings.HasPrefix(p.To, "worker") || v != nil && (p.RetireLocal > 0 || p.ToRemote > 0 || p.ToLocal > 0) {
+	if strings.HasPrefix(p.To, "worker") || v != nil && (!fwDest && p.ToRemote > 0 || p.RetireRemote > 0 && !p.FromFrameworks) {
 		report := s.vaultReport()
 		if report == nil || report.Machine == "" || s.mediaLocal() == nil {
 			block("storage")
@@ -135,11 +151,12 @@ func (s *server) adminVideoPlacement(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	session += fmt.Sprintf(":fw:%d:%d", c.Rev, c.VideoDays)
 	actor := s.actor(r)
 	token := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%x:%d:%s:%q", p.Stamp, actor.Account, session, in.Policy))))
-	only := p.To == "worker" || p.To == "s3" || p.RetireLocal > 0
+	only := p.To == store.FWTarget || p.To == "worker" || p.To == "s3" || p.RetireLocal > 0
 	if in.Preview {
-		writeJSON(w, 200, map[string]any{"plan": token, "move": p, "backup": only})
+		writeJSON(w, 200, map[string]any{"plan": token, "move": p, "backup": only, "sole_fw": p.To == store.FWTarget, "fw_days": c.VideoDays})
 		return
 	}
 	if token != in.Plan || only && !in.Backup {

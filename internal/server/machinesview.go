@@ -23,7 +23,7 @@ import (
 // derivations of workKinds and Partijen. The rest stay on this server for a
 // stated reason (fixedKinds).
 var (
-	overviewKinds = []string{"peaks", "proxy", "short", "chapter", "publish", "parts", "mstream", "align", "align-vocal", "mprep", "mclean", "probe"}
+	overviewKinds = []string{"peaks", "proxy", "rlow", "short", "chapter", "publish", "parts", "mstream", "align", "align-vocal", "mprep", "mclean", "probe"}
 	fixedKinds    = map[string]string{
 		"probe":  "upload",   // reads a fresh upload where it lands
 		"mclean": "location", // removes location data before anything leaves
@@ -41,7 +41,7 @@ var overviewSubjects = []struct {
 	{"video_original", "keep", []string{"class:video"}},
 	{"catalogue", "keep", []string{"class:catalogue"}},
 	{"backups", "keep", []string{"class:backups"}},
-	{"audio", "make", []string{"job:peaks", "job:proxy"}},
+	{"audio", "make", []string{"job:peaks", "job:proxy", "job:rlow"}},
 	{"renders", "make", []string{"job:short", "job:chapter", "job:publish"}},
 	{"parts", "make", []string{"job:parts"}},
 	{"video", "make", []string{"job:mstream"}},
@@ -411,7 +411,7 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 	if storage {
 		session = s.vault.session
 	}
-	return map[string]any{"video": video, "listener": listener, "listen": listen, "storage": storage, "storage_session": session, "summary": sum,
+	return map[string]any{"video": video, "listener": listener, "listen": listen, "storage": storage, "storage_session": session, "storage_encrypted": storage && s.vault.encrypted(), "summary": sum,
 		"machines": machines, "subjects": subjects, "attention": attention, "remote": remote}, nil
 }
 

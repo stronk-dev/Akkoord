@@ -75,7 +75,7 @@ func (s *Store) SavePlan(ctx context.Context, a Actor, p Plan) error {
 func (s *Store) SavePlanAt(ctx context.Context, a Actor, p Plan, base *int64) error {
 	p.Key = invite.Slug(p.Key)
 	const maxMB = (1<<63 - 1) >> 20
-	if p.Key == "" || len(p.Key) > 24 || p.MaxMembers < 0 || p.StorageMB < 0 || p.MediaMB < 0 || p.MaxFileMB < 0 || p.StorageMB > maxMB || p.MediaMB > maxMB || p.MaxFileMB > maxMB {
+	if p.LiveHours < 0 || p.LiveHours > (1<<63-1)/3600 || p.FrameworksGB < 0 || p.FrameworksGB > (1<<63-1)>>30 || p.Key == "" || len(p.Key) > 24 || p.MaxMembers < 0 || p.StorageMB < 0 || p.MediaMB < 0 || p.MaxFileMB < 0 || p.StorageMB > maxMB || p.MediaMB > maxMB || p.MaxFileMB > maxMB {
 		return ErrPlan
 	}
 	if p.Label == "" {
@@ -90,8 +90,8 @@ func (s *Store) SavePlanAt(ctx context.Context, a Actor, p Plan, base *int64) er
 		}
 		var prev int64
 		old := Capabilities{Parts: "auto", Video: true, Alignment: true}
-		var maxFile int64
-		err := tx.QueryRowContext(ctx, "SELECT rev,max_file_mb,parts,video,alignment,live FROM plans WHERE key=?", p.Key).Scan(&prev, &maxFile, &old.Parts, &old.Video, &old.Alignment, &old.Live)
+		var maxFile, liveHours, gb int64
+		err := tx.QueryRowContext(ctx, "SELECT rev,max_file_mb,parts,video,alignment,live,live_hours,frameworks_gb FROM plans WHERE key=?", p.Key).Scan(&prev, &maxFile, &old.Parts, &old.Video, &old.Alignment, &old.Live, &liveHours, &gb)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
@@ -99,6 +99,7 @@ func (s *Store) SavePlanAt(ctx context.Context, a Actor, p Plan, base *int64) er
 			return ErrStale
 		}
 		if p.Parts == "" {
+			p.LiveHours, p.FrameworksGB = liveHours, gb
 			p.MaxFileMB, p.Parts, p.Video, p.Alignment, p.Live = maxFile, old.Parts, old.Video, old.Alignment, old.Live
 		}
 		if !validMode(p.Parts) {
@@ -109,13 +110,13 @@ func (s *Store) SavePlanAt(ctx context.Context, a Actor, p Plan, base *int64) er
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO plans(key,label,max_members,storage_mb,media_mb,may_invite,may_public,max_file_mb,parts,video,alignment,live,rev,description,offered)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET
+		_, err = tx.ExecContext(ctx, `INSERT INTO plans(key,label,max_members,storage_mb,media_mb,may_invite,may_public,max_file_mb,parts,video,alignment,live,live_hours,frameworks_gb,rev,description,offered)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET
  label=excluded.label,max_members=excluded.max_members,storage_mb=excluded.storage_mb,media_mb=excluded.media_mb,
  may_invite=excluded.may_invite,may_public=excluded.may_public,max_file_mb=excluded.max_file_mb,parts=excluded.parts,
- video=excluded.video,alignment=excluded.alignment,live=excluded.live,rev=excluded.rev,
+ video=excluded.video,alignment=excluded.alignment,live=excluded.live,live_hours=excluded.live_hours,frameworks_gb=excluded.frameworks_gb,rev=excluded.rev,
  description=excluded.description,offered=excluded.offered`,
-			p.Key, p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite, p.MayPublic, p.MaxFileMB, p.Parts, p.Video, p.Alignment, p.Live, next, p.Description, p.Offered)
+			p.Key, p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite, p.MayPublic, p.MaxFileMB, p.Parts, p.Video, p.Alignment, p.Live, p.LiveHours, p.FrameworksGB, next, p.Description, p.Offered)
 		if err != nil {
 			return err
 		}

@@ -26,6 +26,32 @@ func recordingPlan(t *testing.T, c *client, id, mode string, rev, band int64, se
 	return p, req
 }
 
+func TestMachineStorageProtection(t *testing.T) {
+	t.Setenv("AKKOORD_S3_ENDPOINT", "")
+	for _, encrypted := range []bool{false, true} {
+		app := t.TempDir()
+		cfg, err := vaultlink.InitConfig(app)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !encrypted {
+			cfg.ActiveKey = ""
+			if err := vaultlink.WriteConfig(app, cfg); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r := machineSetup(t, WithRecordings(t.TempDir(), 8<<20), WithStorageWorker(app))
+		var v struct {
+			Storage   bool
+			Encrypted *bool `json:"storage_encrypted"`
+		}
+		want(t, r.ad.do("GET", "/api/admin/machines/overview", nil, &v), 200)
+		if !v.Storage || v.Encrypted == nil || *v.Encrypted != encrypted {
+			t.Fatalf("before assignment, expected encryption %t: %+v", encrypted, v)
+		}
+	}
+}
+
 // Recordings and photos only on the machine that holds class:recordings,
 // switched on in Beheer (Opslag van opnames → Toestaan) instead of in the
 // host's storage settings file: before the switch "Alleen op <machine>" is

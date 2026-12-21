@@ -144,6 +144,9 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 // acct: the signed-in listener's account (0 on the public route).
 func (s *server) servePlay(w http.ResponseWriter, r *http.Request, c releaseCtx, acct int64) {
 	serve := func(w http.ResponseWriter) {
+		if acct != 0 && r.URL.Query().Get("v") == "rlow" && s.releaseCopy(w, r, c, true) {
+			return
+		}
 		if c.x.Account != 0 {
 			s.serveCardRec(w, r, personalSample{CardRecording: c.take}, false)
 			return
