@@ -200,6 +200,7 @@ try{
   await a.go('/liedjes/'+oneSong);
   await a.until(`return !!document.querySelector('#sFacts #sRoles')?.offsetWidth`);
   await a.click('#sFacts #sRoles');
+  check(await seen(a,path+'[data-part="0"] [data-role=more]'),'the migrated voice is available in the song line-up');
   await a.click(path+'[data-part="0"] [data-role=more]');
   await a.click(path+'[data-part="0"] [data-role=edit]');
   await a.click(path+'[name=voiceKind][value=own]');

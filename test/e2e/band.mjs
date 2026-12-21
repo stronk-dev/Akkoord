@@ -219,7 +219,7 @@ try {
     await B.size(w,w===390?844:900);
     check(await B.ev(`const items=[...document.querySelectorAll('.pppal [data-add]')];return items.length>0&&items.every(b=>['mic','monitor','di','versterker','stroom','overig','persoon'].includes(b.dataset.add))`),'equipment palette avoids duplicate role spots at '+w);
   }
-  await B.size(1280,900);
+  await B.size(390,844);
   // U40d (UX §4ad): Bandpagina holds everything others see, Leden starts with what waits,
   // Instellingen is the row pattern of Ik in five groups. B is a lid, on a phone first.
   const rel = `location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;

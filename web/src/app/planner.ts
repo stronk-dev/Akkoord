@@ -525,7 +525,8 @@ function learnLine(e: Ev) {
 }
 const norm = (r: string) => r.trim().toLocaleLowerCase('nl');
 const SLOT_ORDER: (Answer | 'geen')[] = ['kan', 'misschien', 'geen', 'niet'];
-const SLOT_CLASS: Record<SlotState['state'], string> = { optioneel:'a-geen', speelt: 'a-kan', over: 'a-kan', invaller: 'a-kan', misschien: 'a-misschien', wacht: 'a-geen', open: ['a-niet', 'open'].join(' ') };
+const ABSENT_CLASS = 'a-niet';
+const SLOT_CLASS: Record<SlotState['state'], string> = { optioneel:'a-geen', speelt: 'a-kan', over: 'a-kan', invaller: 'a-kan', misschien: 'a-misschien', wacht: 'a-geen', open: [ABSENT_CLASS, 'open'].join(' ') };
 const SLOT_IC: Record<SlotState['state'], string> = { optioneel:'open', speelt: 'check', over: 'check', invaller: 'check', misschien: 'maybe', wacht: 'open', open: 'x' };
 /** The date's line-up as slots (K47 step 2): per part who plays it, with
  *  face, mark and word. A part whose player said "kan niet" is open and
@@ -562,7 +563,7 @@ function slotStrip(day: string, part: Part, ev?: Ev) {
   const off = ev ? groupByMember(plan.lineup).filter(({member}) => member && !groups.some(g=>g.member===member) && answerOf(day,part)(member)==='niet')
     .map(({member,slots})=>{
       const who=person(member);
-      return who?`<li class="plslot a-niet" data-member="${member}" data-state="absent"><span class="plsw">${avatar(who,26)}<span class="plsn">${esc(who.name)}</span></span><span class="plsr">${esc(slots.map(slotLabel).join(' · '))}</span><span class="plsa">${tr('agenda.fxNo')}</span></li>`:'';
+      return who?`<li class="plslot ${ABSENT_CLASS}" data-member="${member}" data-state="absent"><span class="plsw">${avatar(who,26)}<span class="plsn">${esc(who.name)}</span></span><span class="plsr">${esc(slots.map(slotLabel).join(' · '))}</span><span class="plsa">${tr('agenda.fxNo')}</span></li>`:'';
     }).join(''):'';
   const short = c.missing.length;
   return `<ul class="plslots" aria-label="${tr('firstday.standing')}: ${short ? tr('firstday.partial', { n:short, total:c.slots.length }) : tr('firstday.all')}">${slots}${off}</ul>

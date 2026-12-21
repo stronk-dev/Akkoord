@@ -7433,7 +7433,7 @@ them read.
 
 **Who and when.**
 - **Noor, leider, at the desk.** Sets once who normally plays what (Band →
-  Leden → *Vaste bezetting*, or the planner's *Rollen en beschikbaarheid*). For one
+  Leden → *Wie speelt wat*, or the planner's *Rollen en beschikbaarheid*). For one
   gig she changes it: drums out for the acoustic set, Vera on bass because
   Bram is away. (`leider-date-lineup`, moment *desk*.)
 - **Jules, lid, on the bus.** Opens Saturday's page and sees per part who
@@ -7453,7 +7453,9 @@ appointment (`leider-score`). A person's name opens their member card.
   change another player's usual parts. The affected player gets a notice.
   *Kan ook* skills stay available without creating required parts.
 - A player chooses *Zang (eigen partij)* or *Backing (zingt mee)* explicitly.
-  Only the former needs cover. The song's own Bezetting still takes precedence.
+  Only the former needs cover. Migration 0194 restores backing parts for legacy
+  second voices on the band and event line-ups. A song-specific choice
+  changes only that song. The song's own Bezetting still takes precedence.
 - Every rehearsal and gig **follows it**, until someone who may manage the
   event gives that date **its own copy** (*Bezetting aanpassen* on the role
   slots, on the day sheet and on the afspraak page): a part left out, another
@@ -7476,7 +7478,7 @@ appointment (`leider-score`). A person's name opens their member card.
 | Planner grid | the green cell (Compleet) |
 | Day sheet, afspraak page | the role slots (one per person with their roles and *Invaller zoeken* when needed), *Kom je?*'s line "elke partij gespeeld" / "mist: …", *Bezetting aanpassen* |
 | Planner → Rollen en beschikbaarheid | personal roles and a link to Band → Leden |
-| Band → Leden → Vaste bezetting | the players and their parts, *Bezetting aanpassen* (lid) |
+| Band → Leden → Wie speelt wat | the players and their parts, *Bezetting aanpassen* (lid) |
 | Band → Overzicht, Vandaag | *Klaar voor*'s *Bezetting* line |
 
 **Journeys (taps from the natural start).**
