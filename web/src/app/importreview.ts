@@ -1,6 +1,15 @@
+import {t} from './i18n.ts';
 import type { Change, Hints } from '../music/estimate.ts';
 import { placements } from '../song/review.ts';
+import {slotName, isLinkSlot, type Change as Source} from '../song/slots.ts';
 import { fmtClock } from '../song/parse.ts';
+
+// The summary follows the actual preview and the checked source slots.
+// Draft changes and unchecked suggestions are not yet a band revision.
+export function coverSummary(title:string,artist:string,lines:number,chords:number,sources:Source[]){
+  const links=sources.flatMap(c=>isLinkSlot(c.slot)?[slotName(c.slot)]:[]);
+  return [title,artist,t('cover.counts',{lines,chords}),...new Set(links)].filter(Boolean).join(' · ');
+}
 
 function button(text:string, action:()=>void) {
   const b=document.createElement('button');

@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- A cover lookup reuses the recording search and local chart result in one preview with independent lyrics, chords and source choices. Local-only lookups omit the optional online Spotify chart search.
+
 - Samen reports visible line numbers per follower tab for the current cue on Podium and on the song sheet. Only the leader's tab receives them, in memory for the session lease. The live relay validates drawing cues against that tab, lease and cue sequence. Stroke previews use the existing band relay without writes to storage.
 - `GET /api/catchup` includes one listening destination per shared recording and song topics for assigned players. Batch publication notices no longer occupy bell slots or band badges. Existing catch-up receipts and explicit acknowledgements remain per membership.
 - Migration `0168_band_identity` links guide and booking settings independently to the band profile. The public calendar uses the approved gig projection.
