@@ -114,7 +114,22 @@ try {
   // Klaar voor: a ring per upcoming gig, only my own ticks; the first beside Start sessie.
   check(await A.until(`const g=[...document.querySelectorAll('#prReady .prGig')];return g.length===2&&/^Jij: 0 van 1 afgevinkt voor /.test(g[0].querySelector('.prGigT b').textContent)&&/setlijst Kerst/.test(g[0].textContent)&&!!g[0].querySelector('#prStart')&&/^Jij: 0 van 1 afgevinkt voor /.test(g[1].querySelector('.prGigT b').textContent)&&!g[1].querySelector('#prStart')`), 'two gigs, two rings: Jij: 0 van 1 afgevinkt, Start sessie beside the first',
     await A.ev(`return document.getElementById('prReady')?.innerText`));
-  await A.click('#prReady .prGig.first [data-ring]');
+  // Use the physical centres of the marks. A programmatic click would miss
+  // an overlap between the playhead and the note that shares its date.
+  const mark = async sel => {
+    const pos = await A.ev(`const b=document.querySelector('#prMaten '+${JSON.stringify(sel)});
+      b.scrollIntoView({block:'center',behavior:'instant'});
+      const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+      return {x,y,hit:b.contains(document.elementFromPoint(x,y))}`);
+    check(pos.hit, sel + ' is reachable on the staff', pos);
+    for(const type of ['mousePressed','mouseReleased']) await A.send('Input.dispatchMouseEvent',
+      {type, x:pos.x, y:pos.y, button:'left', clickCount:1});
+  };
+  check(await A.ev(`return !!document.querySelector('#prMaten .omBeat:first-child path') &&
+    !document.querySelector('#prMaten [data-om-log]') &&
+    document.querySelector('#prMaten svg[role=img]').getAttribute('aria-label').includes('0 keer afgevinkt')`),
+    'rests before the first tick and a summary in words');
+  await mark('[data-om-gig]');
   check(await A.until(`const li=document.querySelector('#prReady .prGig.first .prReadyL:not([hidden]) li');return li&&li.dataset.state==='werk'&&/op je werklijst/.test(li.textContent)&&!li.querySelector('[data-tickready]')`), 'the ring opens its songs: Wissel is on my werklijst');
   await A.click('#prReady .prGig:not(.first) [data-ring]');
   await A.click(`#prReady [data-tickready="${derde.id}"]`);
@@ -123,11 +138,46 @@ try {
   check(await A.ev(`return /Derde/.test(document.querySelector('#prDone')?.textContent)`), 'the tick is a done item of my own');
   check(await A.until(`return /Derde afgevinkt\\. Het staat onder Klaar in je lijst/.test(document.getElementById('toast')?.textContent||'')`), 'the ring says where the tick went, not silently',
     await A.ev(`return document.getElementById('toast')?.textContent`));
+  check(await A.ev(`return document.querySelectorAll('#prMaten [aria-current=date] svg ellipse').length===1 &&
+    document.querySelector('#prMaten svg[role=img]').getAttribute('aria-label').includes('1 dag geoefend, 1 keer afgevinkt')`),
+    'the ring tick draws a head on today without a reload');
+  await A.ev(`document.getElementById('vPrac').scrollTop=0`);
   for (const w of [390, 1440]) {
     await A.size(w, w > 700 ? 900 : 844); await sleep(250);
     check(await A.ev(`const r=document.querySelector('#prReady .prGig.first .prRingN').getBoundingClientRect(),s=document.getElementById('prStart').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&s.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('#prReady .prGig')].every(g=>g.scrollWidth<=g.clientWidth+1)`), `ring and Start sessie above the fold at ${w}`);
     if (process.env.E2E_SHOTS || process.env.SHOT_DIR) await A.shot(`${process.env.E2E_SHOTS || process.env.SHOT_DIR}/oefenen-ring-${w}.png`);
   }
+  await A.size(1280, 800);
+  await A.ev(`document.querySelectorAll('#prReady button[data-ring][aria-expanded=true]').forEach(b=>b.click())`);
+  for (const w of [1440,390]) {
+    await A.size(w,w===390?844:900);
+    for (const theme of ['light','dark']) {
+      await A.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:theme},{name:'prefers-reduced-motion',value:'reduce'}]});
+      check(await A.until(`const m=document.querySelector('#prMaten'),r=m.getBoundingClientRect(),weeks=[...m.querySelectorAll('.omWeek')];
+        return weeks.length===${w===390?3:5} && weeks.every(w=>w.querySelectorAll('.omBeat').length===7) &&
+          m.scrollWidth<=m.clientWidth+1 && r.left>=0 && r.right<=innerWidth+1 && r.top>=0 && r.bottom<=innerHeight &&
+          m.querySelectorAll('[aria-current=date] button').length===2 &&
+          [...m.querySelectorAll('button')].every(b=>{const t=b.getBoundingClientRect();
+            return t.width>=44 && t.height>=44 && t.left>=r.left && t.right<=r.right});`),
+        `Oefenmaten fits in ${theme} at ${w}, with a separate target for every action`);
+      if (process.env.E2E_SHOTS || process.env.SHOT_DIR) await A.shot(`${process.env.E2E_SHOTS || process.env.SHOT_DIR}/oefenmaten-${w}-${theme}.png`);
+    }
+  }
+  await A.send('Emulation.setEmulatedMedia',{features:[]});
+  await mark('[aria-current=date] [data-om-log]');
+  check(await A.until(`const d=document.querySelector('#prDone[open]');
+    return d && d.querySelector('summary')===document.activeElement && !d.querySelector('[data-om-log]').hidden &&
+    d.querySelector('li:not([hidden])').dataset.day===document.querySelector('#prMaten [data-om-log]').dataset.omLog`),
+    'the note opens Klaar at the selected date and moves focus there');
+  await A.click('#prDone [data-om-log]');
+  check(await A.text('#prDone summary')==='Klaar (1)', 'Alle dagen clears the day filter');
+  // While the tick is still present, the other member has only rests.
+  const B = await newPage(BASE);
+  await B.join(INV2, 'Bas');
+  await B.go('/oefenen');
+  check(await B.until(`return !!document.querySelector('#prMaten [aria-current=date]') &&
+    !document.querySelector('#prMaten [data-om-log],#prDone')`), 'a second member sees no trace of the tick');
+  await A.send('Page.bringToFront');
   await A.size(1280, 800);
   // Delete that tick again where it lives (under Klaar: two clicks), so the rest starts as before.
   const derdeDone = `#prDone li:has(a[href^="/liedjes/${derde.id}?"]) [data-del]`;
@@ -181,8 +231,6 @@ try {
   check(l && l[0].includes('bridge: wissel naar F#m'), 'note edited', l);
 
   // Another member of the band sees none of it.
-  const B = await newPage(BASE);
-  await B.join(INV2, 'Bas');
   const bw = await B.ev(`return (await (await fetch('/api/practice')).json()).work`);
   check(Array.isArray(bw) && bw.length === 0, 'another member: empty work list', bw);
   await enterChorus(B, 390);
@@ -381,7 +429,7 @@ try {
     }
   };
   await inspect('work-goals');
-  await A.click('#prStart');
+  await mark('[aria-current=date] [data-om-start]');
   check(await A.until(`return !!document.querySelector('#prDrill')&&!!document.querySelector('#prSkip')`),'session opens the first goal');
   await inspect('quick-practice');
   await A.click('#prSkip');await A.click('#prPause');

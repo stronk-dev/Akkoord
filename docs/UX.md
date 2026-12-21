@@ -65,7 +65,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `drummer-status`. Uitzoeken: `lid-addsong`, `lid-import-chordlist`, `lid-editsong`, `lid-tab-new`, `lid-part-lane`, `lid-zangregel-na-partij`,
 `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
-`lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
+`lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`. Oefenen: `lid-practise`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`.
@@ -6863,6 +6863,15 @@ groep*):
   laten zien hoe ver ik ben*. Below, under *Mijn werklijst*, the member's
   own items and the search field to add one. *Klaar (n)* holds every ticked
   item of both groups.
+- **Oefenmaten** below the gig rings shows the member's own *Klaar* log
+  for the selected part. Each week starts on Monday. A beat is a local day,
+  a note opens the entries for that date and *Alle dagen* clears the filter.
+  Repeated ticks stack up to three heads. A rest leaves the day open.
+  Today’s playhead starts or resumes the existing session. The fermata
+  opens the first gig ring. It appears next to the heading if that gig is
+  today or falls after Sunday. Three weeks fit a phone and five a desktop,
+  with whole bars wrapping when the buttons need more room. The graphic
+  has a spoken summary and the same privacy boundary as the list.
 - **One tick, stored once.** A Leerlijst song is a `work_items` row with
   `learn_list` set (migration 0132 moved every learn item over with its
   tick and dropped `learn_items`). The Leerlijst API (`PUT
