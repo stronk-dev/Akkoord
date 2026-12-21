@@ -9,8 +9,7 @@ import (
 
 // Global search (docs/UX.md §4g, DESIGN §10.1): GET /api/search?q=…[&kind=…]
 // → {groups: [{kind, hits: [...]}]} in display order. Members only; every
-// group applies the item's own visibility rule (store.Search). The band is
-// the member's; when /b/{slug} lands the caller passes that band instead.
+// group applies the item's own visibility rule in each active membership.
 func (s *server) searchRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/search", s.auth(s.search))
 }
@@ -30,7 +29,7 @@ func (s *server) search(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "unknown kind")
 		return
 	}
-	res, err := s.st.Search(r.Context(), m.Workspace.ID, m, q, kind)
+	res, err := s.st.SearchBands(r.Context(), m, q, kind)
 	if err != nil {
 		serverErr(w, err)
 		return

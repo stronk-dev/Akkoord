@@ -391,7 +391,7 @@ web/src/app/sethints.ts         songs played gig
 web/src/app/practice.ts         spotify practice reeks widescreen walkthrough
 web/src/app/reeks.ts            reeks practice
 web/src/app/batch.ts            reeks practice social review gig
-web/src/app/search.ts           search
+web/src/app/search.ts           search objectpage phonebar reach
 web/src/app/played.ts           played songs versions
 web/src/app/playlog.ts          played songs
 web/src/app/songscore.ts        played songs objectpage songroles setphone tempo
@@ -418,8 +418,8 @@ internal/store/practice.go      practice reeks tiers
 internal/server/played.go       played songs
 internal/store/played.go        played songs
 internal/store/playednight.go   played tracks sessies sessionpage
-internal/server/search.go       search tiers
-internal/store/search.go        search tiers
+internal/server/search.go       search tiers reach
+internal/store/search.go        search tiers reach
 web/src/music/beat.ts           play practice embed tempo tracksplay
 web/src/music/pulse.ts          import
 web/src/music/estimate.ts       import
@@ -1773,6 +1773,7 @@ internal/db/kiezen_test.go       NONE
 internal/db/migrations/0133_kiezen.sql kiezen overleg songs vandaag reach
 web/src/app/threads.ts           kiezen
 web/src/app/search.ts            kiezen
+web/src/app/band.ts              search
 web/src/app/songs.ts             kiezen
 web/src/app/overleg.ts           kiezen
 web/src/app/setlists.ts          kiezen

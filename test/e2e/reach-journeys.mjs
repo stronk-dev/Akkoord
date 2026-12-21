@@ -885,6 +885,9 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('Spullen', { sel: '[data-tab=spullen]' })], goal: '#bGear .gearCard .gearAsk summary, #bGear .gearCard [data-move]' }),
     J('lid-bring', 'lid', 'weekly', 'desk', 'Who brings what to the next rehearsal?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Band → Spullen → Wie neemt wat mee; the session → Wat we nodig hebben',
       steps: [nav('band'), T('Spullen', { sel: '[data-tab=spullen]' })], goal: '#wieneemtwat .ndCheck li' }),
+    J('lid-search-phone', 'lid', 'daily', 'phone', 'Find the requested chart at rehearsal', { moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:2,
+      home:'Zoeken → Zomerregen → Enter',
+      steps:[tap('#srchBtn'), type('#srch input','Zomerregen',{ enter:true })], goal:'#vSongs.active.has-song #pages .ak-page' }),
     J('lid-search', 'lid', 'daily', 'desk', 'Search across the band', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Zoeken (top bar)',
       steps: [tap('#srchBtn'), type('#srch input', 'Nachtbus')], goal: '#srList [role=option], #srList a, #srList button' }),
     J('lid-chord-look', 'lid', 'weekly', 'phone', 'Look up the grip in this section with the guitar in hand', {

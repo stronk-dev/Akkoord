@@ -187,7 +187,7 @@ little, and Postgres would break the single-binary shape.
 | Repertoire answers | cell-to-cell | Only inside an accepted space. |
 | Band requests, admin log, plans, server settings, badges | global | Plan limits cached on cells. |
 | Live channel | per cell + global | Band topics from the cell, account topics from global; broadcasts go to all nodes. |
-| Search | cell | Per band already. |
+| Search | cell | The account query combines results from its active memberships. Each band searches with its own member and tier. |
 | Jobs and runners | per cell | Runners registered globally. |
 
 **Ids:** band-scoped rows need no global uniqueness; anything that leaves a cell (notice ids,

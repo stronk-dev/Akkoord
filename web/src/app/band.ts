@@ -128,6 +128,17 @@ export async function showBand(t: BandTab | 'profiel' | 'statistiek' | 'podiumpl
   }
   if (tt === 'bandpagina' && document.getElementById('uitgaven')) await showOwnReleases($('uitgaven'));
   await lineupPane();
+  if (tt === 'leden' && tab === tt && open()) {
+    // The global search links to an active profile in this band. Resolve
+    // it again in the freshly loaded roster, including after a band switch.
+    const url = new URL(location.href), id = Number(url.searchParams.get('lid'));
+    if (id > 0) {
+      url.searchParams.delete('lid');
+      history.replaceState(history.state, '', url);
+      const profile = members.find(m => m.id === id);
+      if (profile) memberPanel(profile);
+    }
+  }
   if (section && open()) { if (tt === 'instellingen') settingsAt(section); else toSection(section); section = '' }
   else if (tt === 'instellingen' && open()) settingsAt('');
 }

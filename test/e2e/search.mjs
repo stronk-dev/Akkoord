@@ -4,6 +4,7 @@
 // opens it on a phone; a private round (its name, marker, comment) is never
 // listed, not even for its uploader.
 // usage: node test/e2e/search.mjs <baseURL> <invite>
+import { mkdirSync } from 'node:fs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2);
 const call = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body ? JSON.stringify(JSON.stringify(body)) : 'undefined'}});return {status:r.status,j:await r.json().catch(()=>null)}`);
@@ -144,5 +145,56 @@ try {
   await A.ev(typeQ('podiumlicht'));
   check(await A.until(`const o=document.querySelector('#srch .sropt');return o?.textContent.includes('Podiumlicht')`), 'a setting from the settings list is found too (podiumlicht)');
   await A.ev(`document.querySelector('#srch input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  // The phone rehearsal route starts from the actual app header.
+  const home = (await call(A,'GET','/api/me')).j.workspace;
+  const summer = (await call(A,'POST','/api/songs',{body:'Title: Zomerregen\n\n[Intro]\nC G\n'})).j;
+  await A.size(390,844);
+  await A.go('/b/'+home.slug+'/vandaag');
+  await A.click('#srchBtn');
+  await A.ev(`${typeQ('Zomerregen')};${key('Enter')}`);
+  check(await A.until(`return location.pathname.endsWith('/liedjes/${summer.id}')&&document.querySelector('#vSongs.active .objtitle')?.textContent.includes('Zomerregen')`),
+    'phone rehearsal: magnifier and title with Enter open the requested chart');
+  await A.click('.view.active .objhead .objmore');
+  await A.click('.pop.sheet [data-a=objectSearch]');
+  check(await A.until(`return !!document.querySelector('#srch input:focus')&&document.querySelector('#srch .srclose')?.offsetWidth>=44`),'search and a touch close control on the chart');
+  await A.click('#srch .srclose');
+
+  const other = (await call(A,'POST','/api/bands',{name:'De tweede avond'})).j;
+  const remote = '/api/b/'+other.slug;
+  const foreign = (await call(A,'POST',remote+'/songs',{body:'Title: Havenlicht\n\n[Intro]\nCm7 F\nDe maan bij de strandpaal\n'})).j;
+  const saved = (await call(A,'POST',remote+'/sheets',{name:'Blauwe grepen',chords:[{n:'Cm7',b:1,f:[-1,3,1,3,1,3],g:[0,2,1,3,1,4]}]})).j;
+  for (const [w,h] of [[390,844],[1440,900]]) {
+    await A.size(w,h);
+    await A.go('/b/'+home.slug+'/vandaag');
+    await A.click('#srchBtn');
+    await A.ev(`${typeQ('Havenlicht')};${key('Enter')}`);
+    check(await A.until(`const rows=[...document.querySelectorAll('#srList [aria-labelledby="srh-song"] [role=option]')];
+      return !srch.hidden&&rows.length===2&&rows[0].querySelector('.srband').textContent===${JSON.stringify(home.name)}
+        &&rows[1].querySelector('.srband').textContent===${JSON.stringify(other.name)}
+        &&rows.every(a=>a.scrollWidth<=a.clientWidth+1&&a.getBoundingClientRect().right<=innerWidth)`),
+      w+' same title in two bands shows both band labels and waits for a choice');
+    if(process.env.E2E_SHOTS){
+      mkdirSync(process.env.E2E_SHOTS,{recursive:true});
+      await A.shot(`${process.env.E2E_SHOTS}/search-bands-${w}.png`);
+    }
+    await A.click(`#srList a[href="/b/${other.slug}/liedjes/${foreign.id}"]`);
+    check(await A.until(`return location.pathname==='/b/${other.slug}/liedjes/${foreign.id}'&&
+      !!document.querySelector('#vSongs.active.has-song')&&(await (await fetch('/api/me')).json()).id===${other.member}`),
+      w+' selecting the other result actually switches the tab to that membership');
+  }
+  await A.go('/b/'+home.slug+'/vandaag');
+  await A.click('#srchBtn');
+  await A.ev(typeQ('strandpaal'));
+  check(await A.until(`return document.querySelector('#srList .sropt .srband')?.textContent===${JSON.stringify(other.name)}`),'a permitted lyric match is labeled with its home band');
+  await A.ev(typeQ('Cm7'));
+  check(await A.until(`return !!document.querySelector('#srh-grip')&&document.querySelector('#srList a[href="/b/${other.slug}/grepen?collectie=${saved.id}"]')?.textContent.includes('Blauwe grepen')`),
+    'chord lookup finds a saved voicing as well as the local instrument library');
+  await A.ev(typeQ('Anna'));
+  const person=`#srList a[href="/b/${other.slug}/band/leden?lid=${other.member}"]`;
+  check(await A.until(`return !!document.querySelector(${JSON.stringify(person)})`),'a member result points to the chosen band profile');
+  await A.click(person);
+  check(await A.until(`return location.pathname==='/b/${other.slug}/band/leden'&&
+    document.querySelector('#inspB .mcardp[data-card="${other.member}"]')?.textContent.includes('Anna')`),
+    'open that member’s active profile in the right band');
   finish();
 } catch (e) { finish(e) }
