@@ -716,7 +716,6 @@ const nPages = (n: number) => `${n} pagina${n > 1 ? "'s" : ''}`, nCols = (n: num
 const chordsShown = (l: SheetLayout) => l.chords === GRIPS_OFF ? '—' : `${l.chords ?? 100}%`;
 function drawLayBar(v: View) {
   const bar = $('pLayBar'), saved = parseLayout(song.meta.layout).layout, l = layOf(v), draft = layHere();
-  for (const t of $('paperDefaults').querySelectorAll('select')) t.value = String(t.dataset.v === 'maxPages' ? settings.maxPages : settings.columns);
   for (const b of bar.querySelectorAll<HTMLButtonElement>('[data-lp]')) {
     const want = b.dataset.n ? +b.dataset.n : undefined, have = l[b.dataset.lp as 'pages' | 'columns'];
     const on = have === want || (b.dataset.n === '4' && (have ?? 0) > 4);
@@ -763,7 +762,8 @@ export function paperRowsHtml(id: string): string {
     `<div class="lg${wrap ? ' lwrap' : ''}"><span class="ll" id="${id}${k}">${label}${hint ? `<small${k === 'duplex' ? ` data-sideshint` : ''}>${hint}</small>` : ''}</span><span class="seg" role="group" aria-labelledby="${id}${k}">${opts.map(([v, l]) => `<button type="button" data-ps="${k}" data-v="${v}">${l}</button>`).join('')}</span></div>`;
   return seg('paper', 'Formaat', '', [['a4', 'A4'], ['letter', 'Letter']])
     + `<div class="lg"><span class="ll" id="${id}Size">Letters<small>jouw grootte op papier</small></span><span class="lstep" role="group" aria-labelledby="${id}Size"><button type="button" data-pstep="textSize" data-d="-1" aria-label="Letters kleiner">−</button><b data-pv="textSize"></b><button type="button" data-pstep="textSize" data-d="1" aria-label="Letters groter">+</button></span></div>`
-    + seg('maxPages', 'Hoogstens', "pagina's per liedje, tenzij het liedje een eigen aantal heeft", [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']])
+    + seg('maxPages', "Max. pagina's", 'tenzij het liedje een eigen aantal heeft', [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']])
+    + seg('columns', 'Kolommen', 'tenzij het liedje een eigen indeling heeft', [['auto', 'Auto'], ['1', '1'], ['2', '2']])
     + seg('margin', 'Marges', 'rondom', [['narrow', 'Smal'], ['normal', 'Normaal'], ['wide', 'Ruim']])
     + seg('punch', 'Map', 'extra ruimte aan de kant van de gaten', [['none', 'Geen gaten'], ['2', '2 gaten'], ['4', '4 gaten'], ['23', '23 ringen']], true)
     + seg('duplex', 'Afdrukken', ' ', [['false', 'Enkelzijdig'], ['true', 'Dubbelzijdig']], true)
@@ -782,6 +782,7 @@ function setLayTab(tab: LayTab) {
 function drawLayPrefs() {
   const bar = $('pLayBar');
   bar.dataset.tab = layTab;
+  $('pScreenSync').hidden = !app.me || !('stageLayout' in device || 'stageScale' in device);
   for (const pane of bar.querySelectorAll<HTMLElement>('[data-lpane]')) pane.hidden = pane.dataset.lpane !== layTab;
   if (!$('pPaperRows').firstChild) $('pPaperRows').innerHTML = paperRowsHtml('pLp');
   for (const b of bar.querySelectorAll<HTMLElement>('[data-lt]')) { const on = b.dataset.lt === layTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1 }
@@ -812,13 +813,18 @@ function layPref(k: string, raw: string) {
   const was = settings[k as keyof typeof settings];
   const v = typeof was === 'boolean' ? raw === 'true' : typeof was === 'number' ? +raw : raw;
   if (HERE_ONLY.has(k) && !(k in device)) setDeviceOnly(k as keyof typeof settings, true);
+  // Older versions allowed local overrides of personal printing defaults.
+  if ((k === 'textSize' || k === 'columns' || k === 'maxPages') && k in device) setDeviceOnly(k, false);
   prevPage = 0;
   setSetting(k as keyof typeof settings, v as never);
   drawLayPrefs();
 }
 function layPrefStep(k: keyof typeof STEPS, d: number) {
   const steps = STEPS[k] as readonly (readonly [unknown, string])[], i = steps.findIndex(([x]) => x === settings[k]) + d;
-  if (i < 0 || i >= steps.length) { toast(d < 0 ? 'Kleiner gaat niet.' : 'Groter gaat niet.'); return }
+  if (i < 0 || i >= steps.length) {
+    toast(d < 0 ? 'Kleiner gaat niet.' : k === 'textSize' ? tr('set.printLimit') : 'Groter gaat niet.');
+    return;
+  }
   layPref(k, String(steps[i][0]));
 }
 function layTry(next: SheetLayout) { layDraft = { key: songKeyOpen(), l: next }; prevPage = 0; rerender() }
@@ -860,6 +866,21 @@ function bindLayBar() {
     if (pick) {
       const what = pick.dataset.lp as 'pages' | 'columns';
       layTry(pickLayout(layHere() ?? parseLayout(song.meta.layout).layout, what, pick.dataset.n ? +pick.dataset.n : undefined));
+      return;
+    }
+    const scope = t.closest<HTMLElement>('[data-screen-default]')?.dataset.screenDefault;
+    if (scope) {
+      // Only a deliberate choice on the sheet changes another device.
+      for (const key of ['stageScale', 'stageLayout'] as const) {
+        if (!(key in device)) continue;
+        const value = settings[key];
+        setDeviceOnly(key, false);
+        if (scope === 'save') setSetting(key, value);
+      }
+      $<HTMLDetailsElement>('pScreenSync').open = false;
+      drawLayPrefs();
+      $('pLayout').focus();
+      toast(tr(scope === 'save' ? 'set.screenSaved' : 'set.screenRestored'));
       return;
     }
     const tab = t.closest<HTMLElement>('[data-lt]');
@@ -1474,7 +1495,7 @@ export async function openBand(id: number, push = true, v?: number, following?:(
   void showSongFiles(id);
 }
 
-function openLocal(lid: string) {
+function openLocal(lid: string, push = true) {
   const s = local.find(x => x.lid === lid);
   if (!s) return;
   ++opening;
@@ -1487,7 +1508,7 @@ function openLocal(lid: string) {
   conflict = null; closeConflict();
   setText(s.body);
   caretHome();
-  history.pushState(null, '', '/liedjes');
+  if (push) history.pushState(null, '', '/liedjes');
   status('Alleen op dit apparaat.');
   closeInspector(); showSong(true); drawList();
   void showSongFiles(null);
@@ -3043,7 +3064,9 @@ function stageRender() {
   $('stageScale').textContent = Math.round(settings.stageScale * 100) + '%';
   ($('stageSmaller') as HTMLButtonElement).disabled = settings.stageScale <= .8;
   ($('stageBigger') as HTMLButtonElement).disabled = settings.stageScale >= 1.5;
-  $('stageLay').textContent = stageMode() === 'scroll' ? 'Scrollen' : 'Pagina’s';
+  const scrollMode = stageMode() === 'scroll';
+  $('stageLay').textContent = scrollMode ? tr('set.scroll') : tr('set.pages');
+  $('stageLay').setAttribute('aria-label', scrollMode ? tr('set.stagePages') : tr('set.stageScroll'));
   if (e?.kind === 'break') {
     stageParts(false, stageRender);
     scrolling = false; stagePage = 0;
@@ -3072,7 +3095,6 @@ function stageRender() {
   const size = stageSize();
   const { f, html } = stageLayout(v, scrolling, size.width, Math.max(100, $('stage').clientHeight));
   scrolling ||= f.over;
-  $('stageLay').textContent = scrolling ? 'Scrollen' : 'Pagina’s';
   stagePage = Math.min(stagePage, f.pages - 1);
   const st = $('stage'), top = st.scrollTop;
   delete st.dataset.chunks; delete st.dataset.cur;
@@ -3897,15 +3919,6 @@ function bind() {
     if (r === undefined) { tools.say('Tik een regel of sectiekop op het blad.'); return }
     tools.tap(trying?.fill ? trying.fill.baseRow(r) : r);
   }, true);
-  // On a phone, keep at most one extra toolbar between the player and the sheet.
-  $('paperDefaults').onchange = e => {
-    const t = e.target as HTMLSelectElement;
-    if (t.dataset.v !== 'maxPages' && t.dataset.v !== 'columns') return;
-    const value = t.value;
-    if (t.dataset.v in device) setDeviceOnly(t.dataset.v, false);
-    if (t.dataset.v === 'maxPages') setSetting('maxPages', +value);
-    else if (t.dataset.v === 'columns') setSetting('columns', value as typeof settings.columns);
-  };
   $('pLay').onclick = () => {
     const expand = $('pLay').getAttribute('aria-expanded') !== 'true';
     $('pLay').setAttribute('aria-expanded', String(expand));
@@ -4214,9 +4227,9 @@ function bind() {
   $('stagePrev').onclick = () => stageSong(songDistance(-1));
   $('stageSkip').onclick = () => stageSong(songDistance(1));
   const scale = (step:number) => {
-    const levels = [.8, 1, 1.25, 1.5];
-    const value = levels[levels.indexOf(settings.stageScale) + step];
-    if (value) { setSetting('stageScale', value); stageRender(); reportScreen() }
+    layPrefStep('stageScale', step);
+    stageRender();
+    reportScreen();
   };
   $('stageBigger').onclick = () => scale(1);
   $('stageSmaller').onclick = () => scale(-1);
@@ -4224,8 +4237,8 @@ function bind() {
   $('stageDn').onclick = () => { viewSemis = Math.max(-11, viewSemis - 1); stageRender() };
   $('stageUp').onclick = () => { viewSemis = Math.min(11, viewSemis + 1); stageRender() };
   $('stageLay').onclick = () => {
-    setSetting('stageLayout', scrolling ? 'pages' : 'scroll');
-    const was = !!auto; autoStop(); stagePage = 0; autoP = 0; $('stage').scrollTop = 0; stageRender(); if (was) autoStart();
+    layPref('stageLayout', stageMode() === 'scroll' ? 'pages' : 'scroll');
+    const was = !!auto; autoStop(); stagePage = 0; autoP = 0; $('stage').scrollTop = 0; stageRender(); reportScreen(); if (was) autoStart();
     toast({ auto: 'Automatisch: bladeren op elk scherm, het scherm vol.', pages: 'Pagina’s: het scherm vol, bladeren met pijltjes of tikken.', scroll: 'Scrollen: één kolom, van boven naar beneden.' }[settings.stageLayout], 3500);
   };
   $('stagePlay').onclick = autoToggle;
@@ -4453,10 +4466,10 @@ async function flushDrafts() {
   drawList();
 }
 
-function openFirst() {
-  if (innerWidth > 900) {
+function openFirst(forLayout = false) {
+  if (forLayout || innerWidth > 900) {
     if (app.me && band.length) return openBand([...band].sort((a, b) => b.updated_at - a.updated_at)[0].id, false);
-    if (local.length) return openLocal(local[0].lid);
+    if (local.length) return openLocal(local[0].lid, !forLayout);
   }
   if (cur || creating) return; // typed before loading finished: keep it
   setText(NEW_SONG); showSong(innerWidth > 900);
@@ -4511,7 +4524,7 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   drawList();
   const v = +(new URLSearchParams(location.search).get('versie') ?? 0) || undefined;
   if (id && app.me) { if (cur?.kind !== 'band' || cur.id !== id || (cur.v || undefined) !== v) await openBand(id, false, v, following); else showSong(true) }
-  else if (!cur && !following) await openFirst();
+  else if (!cur && !following) await openFirst(q0.searchParams.get('opmaak') === 'scherm');
   // On desktop the existing sheet stays visible next to the library.
   // Keep the selection in sync with what a leader is actually reading.
   else showSong(!!cur && !following && innerWidth>900);
@@ -4523,6 +4536,15 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   if (id && cur?.kind === 'band' && cur.id === id) practiceSong(id, () => song.sections.map(s => s.name));
   drawCoEdit();
   const route=new URL(location.href), align=/^(\d+):([a-z0-9]+)$/.exec(route.searchParams.get('uitlijnen')??'');
+  // A settings link should open the actual sheet on a phone too.
+  if (!following && route.searchParams.get('opmaak') === 'scherm' && $('vSongs').classList.contains('active')) {
+    route.searchParams.delete('opmaak');
+    history.replaceState(history.state, '', route);
+    showSong(true);
+    if ($('pLay').getAttribute('aria-expanded') !== 'true') $('pLay').click();
+    else setLayTab('screen');
+    $('pTabScreen').focus({ preventScroll: true });
+  }
   const part = route.searchParams.get('bronnen');
   if (part && id && cur?.kind === 'band' && cur.id === id) {
     route.searchParams.delete('bronnen'); history.replaceState(null, '', route);

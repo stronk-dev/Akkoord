@@ -531,20 +531,41 @@ try {
     await D.ev(`return [getComputedStyle(document.documentElement).getPropertyValue('--ak-chord'), localStorage.getItem('akkoord.settings'), localStorage.getItem('akkoord.settings.sync'), document.hidden, location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), await (await fetch('/api/me/settings')).text(), await (await fetch('/api/me')).text()]`));
   check(await B.ev(`return (await (await fetch('/api/me/settings')).json()).settings.chordColor===undefined`), 'settings: another member is not affected');
   // Device override: stage letters only on this device; the account value elsewhere is untouched.
+  await D.send('Page.bringToFront');
+  await D.size(390, 844);
   await D.go('/ik/instellingen');
-  await D.ev(`const c=document.querySelector('[data-devonly=stageScale]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
-  await D.click('[data-set=stageScale][data-v="1.5"]');
-  check(await D.until(`return document.querySelector('[data-field=stageScale]').classList.contains('local')&&JSON.parse(localStorage.getItem('akkoord.settings.device')).stageScale===1.5`), 'override: marked alleen op dit apparaat');
+  await D.click('#ikJump a[data-jump=weergave]');
+  const screenFromSettings = async page => {
+    check(await page.until(`return document.querySelector('#ikWeergave a[data-blad]')?.checkVisibility() &&
+      !document.querySelector('#ikWeergave [data-field=stageScale], #ikWeergave [data-field=stageLayout]')`), 'settings offers one link for sheet and stage layout');
+    await page.click('#ikWeergave a[data-blad]');
+    check(await page.until(`return pTabScreen.getAttribute('aria-selected')==='true' && pLpScreen.checkVisibility() &&
+      document.querySelector('#pLpScreen [data-pv=stageScale]')?.checkVisibility() && !location.search.includes('opmaak')`), 'the link opens Opmaak on Dit scherm');
+  };
+  await screenFromSettings(D);
+  for (let i=0; i<2; i++) await D.click('#pLpScreen [data-pstep=stageScale][data-d="1"]');
+  check(await D.until(`return document.querySelector('#pLpScreen [data-pv=stageScale]').textContent==='150%' &&
+    JSON.parse(localStorage.getItem('akkoord.settings.device')).stageScale===1.5`), 'override: stage letters stay on this device');
   await A.send('Page.bringToFront');
-  await A.click('[data-set=stageScale][data-v="0.8"]');
+  await screenFromSettings(A);
+  await A.click('#pLpScreen [data-pstep=stageScale][data-d="-1"]');
+  await A.click('#pScreenSync summary');
+  await A.click('#pScreenSync [data-screen-default=save]');
   check(await A.until(`return (await (await fetch('/api/me/settings')).json()).settings.stageScale===0.8`), 'override: the other device saves the account value');
+  await A.go('/ik/instellingen');
   await A.click('[data-set=lefty][data-v="true"]');
   await A.until(`return (await (await fetch('/api/me/settings')).json()).settings.lefty===true`);
+  await D.send('Page.bringToFront');
+  await D.size(1280, 900);
   await D.go('/ik/instellingen');
   check(await D.until(`return document.querySelector('[data-set=lefty][data-v="true"]')?.classList.contains('on')`, 9000), 'override: account changes still arrive on the overriding device');
-  check(await D.ev(`return document.querySelector('[data-set=stageScale][data-v="1.5"]').classList.contains('on')&&JSON.parse(localStorage.getItem('akkoord.settings')).stageScale===0.8`), 'override: this device keeps its own value');
-  await D.ev(`const c=document.querySelector('[data-devonly=stageScale]');c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}))`);
-  check(await D.until(`return document.querySelector('[data-set=stageScale][data-v="0.8"]').classList.contains('on')`), 'override: unmarking follows the account again');
+  await screenFromSettings(D);
+  check(await D.ev(`return document.querySelector('#pLpScreen [data-pv=stageScale]').textContent==='150%' &&
+    JSON.parse(localStorage.getItem('akkoord.settings')).stageScale===0.8`), 'override: this device keeps its own value');
+  await D.click('#pScreenSync summary');
+  await D.click('#pScreenSync [data-screen-default=restore]');
+  check(await D.until(`return document.querySelector('#pLpScreen [data-pv=stageScale]').textContent==='80%' &&
+    JSON.parse(localStorage.getItem('akkoord.settings.device')||'{}').stageScale===undefined`), 'override: restoring follows the account again');
   await A.send('Page.bringToFront');
   await A.click('[data-set=lefty][data-v="false"]');
 

@@ -176,7 +176,7 @@ type Field = [keyof Settings, string, [string | number | boolean, string][] | st
 /** The settings list in the interface language (a function: the catalogue loads after the modules). */
 function settingsList(): [string, Field[]][] {
   const YN: [boolean, string][] = [[true, t('common.yes')], [false, t('common.no')]];
-  const auto = t('set.auto'), normal = t('set.normal'), large = t('set.large'), xl = t('set.xl');
+  const auto = t('set.auto'), normal = t('set.normal');
   return [
     [t('rail.grepen'), [
       ['instrument', t('set.instrument'), INSTS.map(x => [x.id, instName(x)] as [string, string]), t('set.instrumentHint')],
@@ -196,9 +196,7 @@ function settingsList(): [string, Field[]][] {
       ['chordBold', t('set.bold'), YN],
     ]],
     [t('set.stageApp'), [
-      ['stageLayout', t('songs.stage'), [['auto', auto], ['pages', t('set.pages')], ['scroll', t('set.scroll')]], t('set.stageLayoutHint')],
-      ['stageScale', t('set.stageScale'), [[0.8, t('set.small')], [1, normal], [1.25, large], [1.5, xl]]],
-      ['stageLight', t('set.stageLight'), [['auto', t('set.auto')], ['normal', normal], ['dark', t('set.dark')], ['amber', t('set.amber')], ['red', t('set.redOnBlack')]], t('set.stageLightHint')],
+      ['stageLight', t('set.stageLight'), [['auto', auto], ['normal', normal], ['dark', t('set.dark')], ['amber', t('set.amber')], ['red', t('set.redOnBlack')]], t('set.stageLightHint')],
       ['theme', t('set.theme'), [['auto', auto], ['light', t('set.light')], ['dark', t('set.dark')]]],
       // The phone bar's third slot (SC16): only a lid and an invaller have Oefenen and the Scene to choose from.
       ...(app.me && ['lid', 'invaller'].includes(tier()) ? [['bar3', t('set.bar3'), [['scene', t('rail.scene')], ['oefenen', t('rail.oefenen')]], t('set.bar3Hint')] as Field] : []),
@@ -320,8 +318,8 @@ const screen = () => new Set<string>(SCREEN_KEYS);
 const penLine = () => `<p class="small" id="penPlatform" data-words="pen stylus apple pencil knijpen dubbeltikken s pen">${icon('info')} ${t('set.penPlatform')}</p>`;
 /** Blad: the sheet's settings moved to the song's Opmaak panel; this row only leads there. */
 const sheetRow = () => row({ id: 'blad', label: t('set.sheetRow'), hint: t('set.sheetRowHint'), words: SHEET_WORDS,
-  action: `<a class="sm btn" href="/liedjes" data-blad>${t('set.sheetRowOpen')} ›</a>` });
-const SHEET_WORDS = 'blad dit scherm voor de band indeling opmaak letters lettergrootte grepen grepenbalk liedjeslijst diagrammen andere partijen tabs solo solonoten kolommen pagina papier a4 letter marges marge afdrukken printen map perforatie gaten ringen dubbelzijdig paginanummers';
+  action: `<a class="sm btn" href="/liedjes?opmaak=scherm" data-blad>${t('set.sheetRowOpen')} ›</a>` });
+const SHEET_WORDS = 'blad podium zoom scrollen tekstgrootte dit scherm voor de band indeling opmaak letters lettergrootte grepen grepenbalk liedjeslijst diagrammen andere partijen tabs solo solonoten kolommen pagina papier a4 letter marges marge afdrukken printen map perforatie gaten ringen dubbelzijdig paginanummers';
 /** One display setting as a row: value in words, the segmented control unfolds. */
 function fieldRow([k, label, opts, hint]: Field): string {
   const local = k in device, v = k === 'bar3' ? bar3() : settings[k]; // the bar's slot: by role until chosen
@@ -483,7 +481,7 @@ function places(): Place[] {
   const own = (title: string, g: GroupId, at: string, words: string): Place => ({ title, where: P(groupInfo(g).title), href: '/ik/instellingen#' + g, at, words });
   return [
     ...[grepen, blad, akkoorden, podium, penGroup].flatMap(x => fields(x, t('set.gWeergave'), 'weergave')),
-    { title: t('set.sheetRow'), where: [t('rail.liedjes'), 'Opmaak'].join(' → '), href: '/liedjes', words: SHEET_WORDS },
+    { title: t('set.sheetRow'), where: [t('rail.liedjes'), 'Opmaak'].join(' → '), href: '/liedjes?opmaak=scherm', words: SHEET_WORDS },
     ...fields([t('set.gLuisteren'), listen[1]], t('set.gLuisteren'), 'luisteren').map(p => ({ ...p, where: P(t('set.gLuisteren')) })),
     own(t('lang.h'), 'weergave', '#langField', 'taal language vertaling'),
     own(t('set.whereRow'), 'meldingen', '[data-row=soorten]', 'wat komt waar meldingen soorten e-mail apparaat standaard'),
