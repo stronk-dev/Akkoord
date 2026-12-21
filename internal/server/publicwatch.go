@@ -80,6 +80,10 @@ func (s *server) watchPage(w http.ResponseWriter, r *http.Request) {
 			v.Message = "De verbinding lukt even niet. Probeer het opnieuw."
 		}
 	}
+	// Include the time spent resolving the edge in the initial offset.
+	if v.Row.PremiereStart != 0 {
+		v.Row.ServerNow = s.now().UnixMilli()
+	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Security-Policy", policy)
 	w.WriteHeader(status)
@@ -105,14 +109,15 @@ form{position:absolute;inset:0;display:grid;place-items:center;background:radial
 footer{color:#bad0c8;font-size:14px;margin-top:22px;border-top:1px solid #344843;padding-top:14px}a{color:inherit;padding-block:10px}
 @media(max-width:600px){header{gap:8px}header img{width:32px;height:32px}h1{flex-basis:100%}video{height:55vw}.screen{border-radius:8px}}
 </style><script defer src="/assets/{{.Script}}"></script></head>
-<body><main data-replay="{{.Row.Replay}}" data-parts="{{.Row.Parts}}">
-<header><img alt="Akkoord" src="/brand/akkoord-logo.svg"><span class="tag">{{if .Row.Replay}}Terugkijken{{else}}Nu live{{end}}</span><h1>{{.Row.Title}}</h1></header>
+<body><main {{if .Row.PremiereStart}}data-start="{{.Row.PremiereStart}}" data-until="{{.Row.PremiereUntil}}" data-now="{{.Row.ServerNow}}"{{end}} data-replay="{{.Row.Replay}}" data-parts="{{.Row.Parts}}">
+<header><img alt="Akkoord" src="/brand/akkoord-logo.svg"><span class="tag">{{if .Row.PremiereStart}}Première{{else if .Row.Replay}}Terugkijken{{else}}Nu live{{end}}</span><h1>{{.Row.Title}}</h1></header>
 <div class="screen">
 <video playsinline controls crossorigin="anonymous" aria-label="Uitzending" data-source="{{.Grant.URL}}" data-exp="{{.Grant.Expires}}" data-part="{{.Grant.Part}}"></video>
 <form method="post" {{if .Grant.URL}}hidden{{end}}>
 <input type="hidden" name="protocol" value="HLS"><input type="hidden" name="part" value="{{.Grant.Part}}">
-<button id="watch" type="submit">{{if .Row.Replay}}Opname afspelen{{else}}Live kijken{{end}}</button></form></div>
+<button id="watch" type="submit">{{if .Row.PremiereStart}}Meekijken{{else if .Row.Replay}}Opname afspelen{{else}}Live kijken{{end}}</button></form></div>
 <div class="controls"><p role="status">{{if .Message}}{{.Message}}{{else if .Grant.URL}}Verbinden…{{else}}Als je afspeelt, maakt je browser verbinding met Frameworks.{{end}}</p>
+{{if .Row.PremiereStart}}<button id="catchUp" type="button" hidden>Nu meekijken</button><button id="restart" type="button" hidden>Vanaf het begin</button>{{end}}
 <button type="button" id="sound" hidden>Geluid aan</button>
 {{if gt .Row.Parts 1}}<label>Deel <select aria-label="Deel van de opname"></select></label>{{end}}</div>
 <noscript>Schakel JavaScript in om te kijken.</noscript>

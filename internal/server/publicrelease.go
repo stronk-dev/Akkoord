@@ -227,6 +227,7 @@ func (s *server) pubReleaseCover(w http.ResponseWriter, r *http.Request) {
 
 // pubReleaseView is everything the release templates get.
 type pubReleaseView struct {
+	Premiere                                                                                                         bool
 	Video                                                                                                            string
 	IsVideo                                                                                                          bool
 	Wave                                                                                                             string
@@ -519,7 +520,8 @@ h1{font-size:clamp(32px,5vw,56px);font-weight:900;line-height:1.05;letter-spacin
 <div class="meta">
 <p class="kicker"><a href="{{.OwnerURL}}">{{.Band}}</a> · {{.Date}}{{if .Updated}}<span class="badge" id="updated">Bijgewerkt</span>{{end}}</p>
 <h1 id="title">{{.Title}}</h1>
-{{if .Video}}<p class="acts"><a class="btn pri" id="film" href="{{.Video}}">Video bekijken</a></p>{{end}}
+{{if .Premiere}}<p class="badge">Nu in première</p>{{end}}
+{{if .Video}}<p class="acts"><a class="btn pri" id="film" href="{{.Video}}">{{if .Premiere}}Meekijken{{else}}Video bekijken{{end}}</a></p>{{end}}
 {{if .IsVideo}}<h2>Alleen geluid</h2>{{end}}
 {{if .Audio}}<audio id="player" controls preload="none" aria-label="Luister naar {{.Title}}" src="{{.Audio}}"></audio>{{end}}
 {{if .Wave}}<svg viewBox="0 0 480 60" width="100%" aria-hidden="true"><path stroke="currentColor" d="{{.Wave}}"/></svg>{{end}}

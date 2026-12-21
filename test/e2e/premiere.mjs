@@ -4,7 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { page, check, finish, sleep } from './cdp.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
 
-const [BASE, HOST, EARLY, LATE, DB] = process.argv.slice(2);
+import { clip } from './video-standalone.mjs';
+
+const [BASE, HOST, EARLY, LATE, DB, BIN] = process.argv.slice(2);
 const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q]);
 const headers = `{'X-Akkoord':'1','Content-Type':'application/json'}`;
 const position = `Number(document.querySelector('#relPage ak-preview[data-current] input')?.value)`;
@@ -90,5 +92,82 @@ try {
   sql(`UPDATE releases SET premiere_until=unixepoch()*1000-1 WHERE id=${Number(plan.id)}`);
   await c.go(plan.page);
   check(await c.until(visible('#relPage ak-preview')) && await c.ev(`return !document.querySelector('ak-premiere') && (await (await fetch('${url}/chat')).json()).closed`),'ordinary release after the shared window');
+  await videoPremiere(a,b,c);
   finish();
 } catch (e) { finish(e) }
+
+// Exercise the real video release form, grant, clock and chat. Only the
+// synthetic edge transport is replaced, just like frameworksvideo.mjs.
+async function videoPremiere(a,b,c) {
+  await a.send('Page.bringToFront');
+  const account=sql("SELECT account_id FROM members WHERE display_name='Mira' LIMIT 1").toString().trim();
+  execFileSync(BIN,['admin','grant','-account',account,'-data',DB]);
+  check(await a.ev(`return (await fetch('/api/admin/frameworks',{method:'POST',headers:${headers},
+    body:JSON.stringify({action:'connect',endpoint:'https://frameworks.test/graphql',token:'fake',rev:0,confirm:true})})).ok`),'connect the in-memory video service');
+  sql("UPDATE plans SET video=1 WHERE key='basis'; UPDATE video_policies SET policy='frameworks+local',delivery=1 WHERE workspace_id=0");
+  await a.go('/band/videos');
+  const id=await clip(a,'#bVideos','Winterlicht','purple',75);
+  const release=`#bVideos [data-video-id="${id}"] [data-archive-action=release]`;
+  if (!await a.until(visible(release))) throw Error('missing video release action');
+  await a.click(release);
+  await a.until(visible('#relDlg [name=schedule]'));
+  await a.click('#relDlg [name=schedule]');
+  await a.click('#relDlg [name=premiere]');
+  await a.click('#relDlg [name=own]');
+  await a.click('#relDlg [name=aud][value=scene]');
+  await a.ev(`const d=new Date(Date.now()+86400000);
+    document.querySelector('#relDlg [name=release_at]').value=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)`);
+  await a.click('#relSave');
+  const plan=await a.until(`return (await (await fetch('/api/band/releases')).json()).releases?.find(x=>x.media_id===${id}&&x.premiere&&x.release_at>Date.now())`,30000);
+  if (!plan) throw Error('video première not scheduled: '+await a.ev(`return document.getElementById('toast')?.textContent`));
+  const api='/api/releases/'+plan.id;
+  check(await a.until(`return (await (await fetch('${api}/play')).json()).via==='frameworks'`,45000),'delivery copy ready before première');
+  check(await b.ev(`return (await Promise.all(['${api}/play','${plan.video}','${api}/chat'].map(u=>fetch(u)))).every(r=>r.status===404)`),'preparing the copy never opens playback or chat');
+  sql(`UPDATE releases SET release_at=(unixepoch()-4)*1000 WHERE id=${Number(plan.id)}`);
+  check(await b.until(`return (await fetch('${api}')).ok`,15000),'the normal sweep opens the video');
+  const film='#relPage [data-release-video] video';
+  const synced=`const v=document.querySelector('${film}'),x=await (await fetch('${api}')).json();
+    return !v.paused&&v.readyState>=2&&v.currentTime>2&&Math.abs(v.currentTime-(x.server_now-x.premiere_start)/1000)<2`;
+  for (const [p,adaptive] of [[b,true],[c,false]]) {
+    await p.send('Page.bringToFront');
+    await p.send('Network.enable',{});
+    await p.send('Network.setBlockedURLs',{urls:['https://playback.test/*']});
+    await p.go(plan.page);
+    check(await p.until(visible(join)) && await p.ev(fits),'the video and chat fit the current viewport');
+    await p.ev(`const proto=HTMLMediaElement.prototype,canPlay=proto.canPlayType,source=Object.getOwnPropertyDescriptor(proto,'src');
+      window.requests=0;
+      proto.canPlayType=function(t){return /mpegurl/i.test(t)?(${adaptive}?'probably':''):canPlay.call(this,t)};
+      Object.defineProperty(proto,'src',{...source,set(url){
+        if(String(url).startsWith('https://playback.test/')){
+          const u=new URL(url);
+          if(u.pathname==='/hls/index.m3u8'&&u.searchParams.get('fwjwt')?.split('.').length===3) window.requests++;
+          return source.set.call(this,source.get.call(this)+'&fixture=1');
+        }
+        source.set.call(this,url)
+      }});
+      document.querySelector('${film}').muted=true;`);
+    await p.click(join);
+    check(await p.until(synced,15000),'a late viewer joins at the server position');
+    if(adaptive){
+      check(await p.until(`return window.requests===1&&document.querySelector('${film}').dataset.adaptive`),'native viewer receives a scoped Frameworks grant');
+      await p.ev(`document.querySelector('${film}').dispatchEvent(new Event('error'))`);
+      check(await p.until(synced) && await p.ev(`return !document.querySelector('${film}').dataset.adaptive`),'edge failure retains the shared clock on the local copy');
+      await p.until(visible(chat+' input'));
+      await p.type(chat+' input','Mooi beeld!');
+      await p.click(chat+' form button');
+      await sleep(1800);
+    }else{
+      check(await p.until(`return !window.requests&&document.querySelector('${chat} .lc-log')?.textContent.includes('Mooi beeld!')`),'progressive playback shares the same première room');
+      await p.click('ak-premiere [data-restart]');
+      check(await p.until(`return document.querySelector('${film}').currentTime<2`),'start independently');
+      await p.click(join);
+      check(await p.until(synced),'catch up with the group');
+      await p.click('ak-premiere [data-sound]');
+      check(await p.until(`return ${position}>2&&document.querySelector('${film}').paused`),'listen to sound alone at the current position');
+    }
+    if(process.env.E2E_SHOTS)await p.shot(`${process.env.E2E_SHOTS}/premiere-video-${adaptive?390:1440}.png`);
+  }
+  check(await a.ev(`return (await fetch('/api/band/releases/${plan.id}',{method:'PUT',headers:${headers},body:'{"state":"withdrawn"}'})).ok`),'withdraw during the première');
+  check(await c.until(visible('#relGone'),16000),'withdrawal closes the room while watching');
+  check(await b.ev(`return (await Promise.all(['${api}/play','${plan.video}','${api}/chat'].map(u=>fetch(u)))).every(r=>r.status===404)`),'withdrawal revokes video, chat and new grants');
+}

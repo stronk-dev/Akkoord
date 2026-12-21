@@ -342,3 +342,22 @@ choice. Public pages offer audio and link to the public viewer only while
 a Frameworks copy is playable. The viewing key belongs to this release
 alone. Opening the page does not request an edge. Playback and renewal
 recheck the publisher page, permissions, rights and delivery object.
+
+## Video premières
+
+Schedule a video release and select *Als première*. Akkoord prepares the
+same protected on-demand video as for an ordinary release. This is not a
+second broadcast. No new live stream, rendition, name, setlist or chat is
+sent to Frameworks. Preparation does not open access to listeners.
+
+The release clock and notifications match an audio première. *Meekijken*
+joins the current position. *Vanaf het begin* restarts just that viewer.
+*Alleen geluid* follows the same clock when watching is impractical. The
+signed-in chat belongs to the release. It closes when the video ends and
+uses the same moderator controls and retention as the audio room.
+
+The public release offers audio and links to the isolated viewer when
+a Frameworks copy is available. The viewer rechecks the audience for
+every grant and renewal and uses the same server start time. It never
+loads the app, offers chat, or exposes a private progressive video URL.
+After the shared window the normal release players remain available.

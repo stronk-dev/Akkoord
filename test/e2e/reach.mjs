@@ -649,6 +649,18 @@ async function fixture() {
     await must(M, 'POST', '/api/me/opnames/'+upload+'/complete', { duration:12 });
     listeningRelease = (await must(M, 'POST', '/api/me/releases', { recording:upload, title:'De heuvel', own_work:true, audience:'scene', replies:'on' })).id;
   }
+  // The phone and desktop both enter the real video room. This suite
+  // has no encoders. premiere.mjs covers playback with real media.
+  let premiereFilm=0;
+  if (!ONLY.length || ONLY.includes('lid-premiere-video')) {
+    premiereFilm=Number(sql(`INSERT INTO media(owner_account,card_video,day,kind,state,name,ext,mime,size,received,duration,created_at,updated_at)
+      SELECT account_id,1,'','video','ready','Duinen.mp4','mp4','video/mp4',200,200,90,1,1 FROM musician_cards WHERE id=${card.id};
+    INSERT INTO card_recordings(kind,account_id,media_id,name,size,received,state,duration,ext,mime,derived,created_at,updated_at)
+      SELECT 'video',owner_account,id,name,size,received,state,duration,ext,mime,1,1,1 FROM media WHERE id=last_insert_rowid();
+    INSERT INTO releases(account_id,media_id,title,day,audience,own_work,created_at,updated_at,premiere,premiere_until)
+      SELECT account_id,media_id,'Duinen',date('now'),'scene',1,1,1,1,2 FROM card_recordings WHERE id=last_insert_rowid() RETURNING id`));
+  }
+  const premiereVideo=()=>sql(`UPDATE releases SET created_at=unixepoch()*1000-1000,premiere_until=unixepoch()*1000+89000 WHERE id=${premiereFilm}`);
   // Set a fresh listening window per viewport in the isolated fixture.
   const premiere = () => sql(`UPDATE releases SET premiere=1, created_at=unixepoch()*1000-1000, premiere_until=unixepoch()*1000+11000 WHERE id=${listeningRelease}`);
   const listeningSave = on => p => must(p, 'PUT', '/api/releases/'+listeningRelease+'/save', { on });
@@ -788,7 +800,7 @@ async function fixture() {
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
   const songTopic = await must(S, 'POST', `/api/b/${slug}/convs`, {kind:'topic', song:demo.ids.zomerregen, title:'Na de brug', text:'Wie geeft het teken voor het slot?'});
-  return { ownerStatus, demo, slug, secretID, secretPath, costYear, listeningCard, premiere, songTopic:songTopic.id, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh, waitingPhone };
+  return { ownerStatus, demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh, waitingPhone };
 }
 
 // ---------------------------------------------------------------------------
