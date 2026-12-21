@@ -199,8 +199,13 @@ try {
   await K.until(`return !!document.querySelector('#plTopics a')`);
   await K.type('#plTopics input','snaren');
   await K.click('#plTopics a');
-  await K.until(`return !!document.querySelector('#tConv [data-a=reply]')`);
-  await K.ev(`document.querySelector('#tConv [data-a=reply]').click()`);
+  for (const w of [390, 1440]) {
+    await K.size(w, w === 390 ? 844 : 900);
+    check(await K.until(`const b=document.querySelector('#tConv [data-a=reply]'),r=b?.getBoundingClientRect();
+      return r && r.width>=44 && r.height>=44 && r.right<=innerWidth && r.top>=b.closest('li').querySelector('.cvbody').getBoundingClientRect().bottom`),
+      `topic: a visible reply below the question, without opening the menu (${w})`);
+  }
+  await K.click('#tConv [data-a=reply]');
   check(await post(K, 'Probeer flatwounds.'), 'topic: reply with quote');
   check(await K.until(`return document.querySelector('.cvq')?.textContent.includes('warme klank') && document.querySelector('#plFollow')?.getAttribute('aria-pressed')==='true'`),'topic: quote visible and responder follows');
   if (SHOTS) await K.shot(`${SHOTS}/topic-reply-1440.png`);
