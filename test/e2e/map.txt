@@ -1057,6 +1057,12 @@ web/i18n/nl.json                ALL
 web/i18n/*.json                 i18n signedout
 web/i18n/glossary/*.json        NONE
 test/e2e/i18n.mjs               SELF
+web/src/app/firstday.ts          i18n vandaag availability search
+web/src/app/firstday.test.ts     NONE
+web/src/app/afspraak.ts          i18n
+web/src/app/planner.ts           i18n
+web/src/app/today.ts             i18n
+web/src/app/search.ts            i18n
 # the shell in the interface language (I07): rail, Ik tabs, Instellingen, songs, agenda, Overleg, search
 web/src/app/places.ts           search i18n
 web/src/app/songs.ts            i18n

@@ -47,10 +47,27 @@ type startBandState struct {
 	Band  string           `json:"band"`
 	Lines []startStateLine `json:"lines"`
 }
+
+// The client localises the action around these facts. Never translate
+// names, titles or the free text of an announcement.
+type startDetails struct {
+	Day   string `json:"day,omitempty"`
+	Kind  string `json:"kind,omitempty"`
+	Start string `json:"start,omitempty"`
+	State string `json:"state,omitempty"`
+	Name  string `json:"name,omitempty"`
+	Title string `json:"title,omitempty"`
+	Part  string `json:"part,omitempty"`
+	Place string `json:"place,omitempty"`
+	N     int    `json:"n,omitempty"`
+	Ready int    `json:"ready,omitempty"`
+}
+
 type startStateLine struct {
-	Icon string `json:"icon"`
-	Text string `json:"text"`
-	Href string `json:"href"`
+	Details startDetails `json:"details"`
+	Icon    string       `json:"icon"`
+	Text    string       `json:"text"`
+	Href    string       `json:"href"`
 }
 
 // startBegin reads the tab band's facts for the person and adds Begin hier
@@ -87,7 +104,7 @@ func beginRows(f store.BeginFacts, b store.MyBand, now time.Time) (*startBegin, 
 			if a.Start != "" {
 				hint = append(hint, a.Start)
 			}
-			add(startTodo{Kind: "begin_planner", Icon: "calendar", Title: what + " " + dayNL(a.Day, now), Hint: strings.Join(hint, " · "),
+			add(startTodo{Kind: "begin_planner", Details: &startDetails{Kind: a.Kind, Day: a.Day, State: a.State, Start: a.Start}, Icon: "calendar", Title: what + " " + dayNL(a.Day, now), Hint: strings.Join(hint, " · "),
 				Href: fmt.Sprintf("/planner/%s?event=%d", a.Day[:min(7, len(a.Day))], a.Event)})
 		}
 		if g := f.Gig; g != nil && !g.Seen {
@@ -95,10 +112,10 @@ func beginRows(f store.BeginFacts, b store.MyBand, now time.Time) (*startBegin, 
 			if g.Songs > 0 {
 				hint += " · " + plural(g.Songs, "liedje", "liedjes")
 			}
-			add(startTodo{Kind: "begin_set", Icon: "list", Title: "De set voor " + dayNL(g.Day, now), Hint: hint, Href: fmt.Sprintf("/setlijsten/%d", g.Setlist)})
+			add(startTodo{Kind: "begin_set", Details: &startDetails{Name: g.Name, Day: g.Day, N: g.Songs}, Icon: "list", Title: "De set voor " + dayNL(g.Day, now), Hint: hint, Href: fmt.Sprintf("/setlijsten/%d", g.Setlist)})
 		}
 		if t := f.Take; t != nil && t.Unread {
-			add(startTodo{Kind: "begin_take", Icon: "listen", Title: "Luister " + takeWhat(t.Kind) + " van " + dayNL(t.Day, now) + " terug", Hint: "Opnames", Href: fmt.Sprintf("/opnames/%d", t.ID)})
+			add(startTodo{Kind: "begin_take", Details: &startDetails{Kind: t.Kind, Day: t.Day}, Icon: "listen", Title: "Luister " + takeWhat(t.Kind) + " van " + dayNL(t.Day, now) + " terug", Hint: "Opnames", Href: fmt.Sprintf("/opnames/%d", t.ID)})
 			begin.take = t.ID
 		}
 	case f.Founder && f.Tier == store.TierLid && now.Sub(f.BandCreated) < founderDays*24*time.Hour:
@@ -136,17 +153,17 @@ func bandState(f store.BeginFacts, b store.MyBand, now time.Time) *startBandStat
 	}
 	st := &startBandState{Slug: b.Slug, Band: b.Name, Lines: []startStateLine{}}
 	if f.Songs > 0 {
-		st.Lines = append(st.Lines, startStateLine{"note", fmt.Sprintf("%s, %d klaar om te spelen", plural(f.Songs, "liedje", "liedjes"), f.Klaar), "/liedjes"})
+		st.Lines = append(st.Lines, startStateLine{startDetails{N: f.Songs, Ready: f.Klaar}, "note", fmt.Sprintf("%s, %d klaar om te spelen", plural(f.Songs, "liedje", "liedjes"), f.Klaar), "/liedjes"})
 	}
 	if g := f.Gig; g != nil {
 		text := "Volgende optreden " + dayNL(g.Day, now)
 		if g.Place != "" {
 			text += " in " + g.Place
 		}
-		st.Lines = append(st.Lines, startStateLine{"list", text + " · setlijst " + g.Name, fmt.Sprintf("/setlijsten/%d", g.Setlist)})
+		st.Lines = append(st.Lines, startStateLine{startDetails{Day: g.Day, Name: g.Name, Place: g.Place}, "list", text + " · setlijst " + g.Name, fmt.Sprintf("/setlijsten/%d", g.Setlist)})
 	}
 	if t := f.Take; t != nil {
-		st.Lines = append(st.Lines, startStateLine{"listen", "Laatste opname: " + takeWhat(t.Kind) + " van " + dayNL(t.Day, now), fmt.Sprintf("/opnames/%d", t.ID)})
+		st.Lines = append(st.Lines, startStateLine{startDetails{Day: t.Day, Kind: t.Kind}, "listen", "Laatste opname: " + takeWhat(t.Kind) + " van " + dayNL(t.Day, now), fmt.Sprintf("/opnames/%d", t.ID)})
 	}
 	if len(st.Lines) == 0 {
 		return nil
@@ -188,6 +205,7 @@ func composeBegin(out *startOut, todo []startTodo) (rows, rest []startTodo, same
 		if learn {
 			n++
 		}
+		out.Kop.Welcome, out.Kop.Steps = bg.Band, n
 		out.Kop.Title = "Welkom in " + bg.Band
 		out.Kop.Text = thingsNL(n) + " om mee te beginnen."
 		out.Kop.Kind = "waiting"
