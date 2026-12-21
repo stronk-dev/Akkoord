@@ -228,6 +228,18 @@ export const JOURNEYS = c => {
     J('lid-set-podium', 'lid', 'weekly', 'phone', "Open the setlist for Friday and start Podium (U89)", { gigDay: true, moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 1, home: 'Vandaag → Straks → Setlijst, then the sticky Podium', act: true,
       steps: [nav('vandaag'), straksSet], alts: [[...nextSet]], goal: '.setl .lplay [data-a=playall]',
       trigger: { kind: 'Vandaag (already open)', path: '/vandaag', steps: [straksSet] } }),
+    J('lid-stage-run', 'lid', 'weekly', 'phone', 'Start the ready band recording from the stage in one tap', {
+      moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 1, act: true,
+      home: 'Setlijst → Podium → play on the compact source control',
+      steps: [...nextSet, tap('.setl .lplay [data-a=playall]')],
+      trigger: {kind: 'open setlist', path: `/setlijsten/${c.demo.set}`, steps: [tap('.setl .lplay [data-a=playall]')]},
+      goal: '#stageSrc:not([hidden]) [data-ss=play][data-on=false]' }),
+    J('lid-listen-run', 'lid', 'weekly', 'phone', 'Listen to the set with my mix and the performance key', {
+      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1,
+      home: 'Setlijst → Luisteren → Toon en mix in the mini player',
+      steps: [...nextSet, tap('.setl .lplay [data-a=listen]')],
+      trigger: {kind: 'open setlist', path: `/setlijsten/${c.demo.set}`, steps: [tap('.setl .lplay [data-a=listen]')]},
+      goal: '#recMini [data-pitch]:not([hidden])' }),
     J('lid-stage-key', 'lid', 'monthly', 'desk', 'See the sounding set key on stage before starting the song', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'rehearsal', momentBudget: 4,
       home: 'Setlijst → Podium → first chord', steps: [...nextSet, tap('.setl .lplay [data-a=playall]')],
