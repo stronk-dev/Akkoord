@@ -215,7 +215,7 @@ func (s *server) runArchive(ctx context.Context, a store.ArchiveWork) error {
 			if err != nil {
 				return err
 			}
-			if len(rows) == 0 || a.Moment == 0 && !rows[len(rows)-1].Complete {
+			if len(rows) == 0 || !rows[len(rows)-1].Complete && (a.Moment == 0 || rows[len(rows)-1].To < a.To) {
 				return errArchiveWaiting
 			}
 			if a.Moment == 0 {
