@@ -599,3 +599,121 @@ func TestFreeOnAcrossBands(t *testing.T) {
 		t.Fatal("a hand answer kan niet")
 	}
 }
+
+func TestInvallerGigOffer(t *testing.T) {
+	w := newInvalWorld(t)
+	song, _ := mkSong(t, w.lars, "Title: Lampenlicht\n\n[Intro]\nG C\n")
+	var sl store.Setlist
+	want(t, w.lars.do("POST", "/api/setlists", map[string]any{"name": "Strandmuziek", "items": []SetItem{{Song: song}}}, &sl), 201)
+	var ev store.Event
+	want(t, w.lars.do("POST", "/api/planner/events", map[string]any{"day": dayAhead(invalDay), "part": "avond", "kind": "optreden", "state": "bevestigd", "start": "20:30", "place": "West", "setlist": sl.ID,
+		"details": map[string]string{"load_in": "17:30", "soundcheck": "18:00", "set_start": "20:30", "curfew": "23:30", "contact": "Trommelaar", "notes": "Privéroute"}}, &ev), 201)
+	path := "/api/planner/events/" + itoa(ev.ID) + "/invaller"
+	var asked struct{ Requests []store.InvalRequest }
+	ask := map[string]any{"instruments": []string{"basgitaar"}, "region": "utrecht", "note": "Koffers mee"}
+	for _, bad := range []int{-10, 10000001} {
+		ask["fee"] = bad
+		want(t, w.lars.do("POST", path, ask, nil), 400)
+	}
+	ask["fee"] = 12550
+	want(t, w.lars.do("POST", path, ask, &asked), 201)
+	req := asked.Requests[0]
+	qs := questions(t, w.kees)
+	if req.Fee != 12550 || len(qs) != 1 || qs[0].Fee != 12550 || qs[0].Songs != 1 || qs[0].LoadIn != "17:30" || qs[0].SetStart != "20:30" || qs[0].Soundcheck != "18:00" || qs[0].Curfew != "23:30" {
+		t.Fatalf("offer: %+v, %+v", req, qs)
+	}
+	_, r := raw(t, w.kees, "/api/invaller/vragen")
+	for _, secret := range []string{"Lampenlicht", "Strandmuziek", "Trommelaar", "Privéroute"} {
+		if strings.Contains(r, secret) {
+			t.Fatalf("private detail in offer: %s", secret)
+		}
+	}
+	if len(questions(t, w.sanne)) != 0 {
+		t.Fatal("busy player received the offer")
+	}
+	want(t, w.kees.do("POST", "/api/invaller/vragen/"+itoa(req.ID), map[string]any{"answer": "kan"}, nil), 200)
+	page, _ := w.page(w.lars, ev.ID)
+	want(t, w.lars.do("POST", "/api/invaller/verzoeken/"+itoa(req.ID)+"/prikbord", nil, nil), 409)
+	want(t, w.lars.do("POST", "/api/invaller/verzoeken/"+itoa(req.ID)+"/pick", map[string]any{"ask": page.Requests[0].Answers[0].ID, "text": "Welkom"}, nil), 200)
+	potPath := "/api/pot?year=" + ev.Day[:4]
+	var before store.Pot
+	want(t, w.lars.do("GET", potPath, nil, &before), 200)
+	if len(before.InvallerFees) != 0 || len(before.Entries) != 0 {
+		t.Fatal("picking is not an approved membership or a payment")
+	}
+	// The chosen account is already signed in with another band.
+	var link struct{ Token, Until, After string }
+	want(t, w.lars.do("POST", "/api/invites", map[string]any{"tier": "invaller", "event": ev.ID, "role": req.Instrument, "after": "oud-lid"}, &link), 200)
+	if link.Until != dayAhead(invalDay+1) || link.After != "oud-lid" {
+		t.Fatalf("end %s %s", link.Until, link.After)
+	}
+	var pending store.Pending
+	want(t, w.kees.do("POST", "/api/join", map[string]any{"token": link.Token, "name": "Kees", "age16": true}, &pending), 202)
+	var list []store.Request
+	want(t, w.lars.do("GET", "/api/requests", nil, &list), 200)
+	if len(list) != 1 || list[0].Check != pending.Check {
+		t.Fatal("missing number check")
+	}
+	want(t, w.lars.do("POST", "/api/requests/"+itoa(list[0].ID), map[string]bool{"approve": true}, nil), 204)
+	want(t, w.kees.do("POST", "/api/claim", pending, nil), 200)
+	var approvals []store.TierRequest
+	want(t, w.piet.do("GET", "/api/approvals", nil, &approvals), 200)
+	for _, a := range approvals {
+		want(t, w.piet.do("POST", "/api/approvals/"+itoa(a.ID), map[string]bool{"approve": true}, nil), 200)
+	}
+	var p store.Pot
+	want(t, w.lars.do("GET", potPath, nil, &p), 200)
+	if len(p.Entries) != 0 || len(p.InvallerFees) != 1 || p.InvallerFees[0].Fee != 12550 || p.InvallerFees[0].Event != ev.ID || p.Names[p.InvallerFees[0].Member] != "Kees" {
+		t.Fatalf("pot draft %+v", p)
+	}
+	guest := p.InvallerFees[0].Member
+	var limited store.Pot
+	want(t, w.kees.do("GET", "/api/b/"+w.sw+"/pot?year="+ev.Day[:4], nil, &limited), 200)
+	if !limited.Limited || len(limited.InvallerFees) > 0 {
+		t.Fatal("draft fees leaked to an invaller")
+	}
+	if _, err := w.st.DB.Exec("DELETE FROM invaller_requests WHERE id=?", req.ID); err != nil {
+		t.Fatal(err)
+	}
+	var kept store.Pot
+	want(t, w.lars.do("GET", potPath, nil, &kept), 200)
+	if len(kept.InvallerFees) != 1 {
+		t.Fatal("expiring the request lost the offered fee")
+	}
+	var entry store.PotEntry
+	want(t, w.lars.do("POST", "/api/pot/entries", map[string]any{"event": ev.ID, "day": ev.Day, "kind": "inkomst", "category": "gage", "amount": 30000, "split": "fixed", "description": "Strandconcert", "shares": []map[string]int64{{"member": guest, "fee": 12550}, {"member": 0}}}, &entry), 201)
+	var booked store.Pot
+	want(t, w.lars.do("GET", potPath, nil, &booked), 200)
+	if len(booked.Entries) != 1 || len(booked.Entries[0].Shares) != 2 || booked.Entries[0].Shares[1].Amount != 12550 {
+		t.Fatalf("fee distribution: %+v", booked.Entries)
+	}
+}
+
+func TestInvallerBoardFallback(t *testing.T) {
+	w := newInvalWorld(t)
+	ev := w.gig(invalDay, "21:15")
+	var first struct{ Requests []store.InvalRequest }
+	want(t, w.lars.do("POST", "/api/planner/events/"+itoa(ev.ID)+"/invaller", map[string]any{"instruments": []string{"basgitaar"}, "fee": 12550, "region": "utrecht", "note": "Koffers mee"}, &first), 201)
+	url := "/api/invaller/verzoeken/" + itoa(first.Requests[0].ID) + "/prikbord"
+	want(t, w.kees.do("POST", url, nil, nil), 403) // young band
+	if _, err := w.st.DB.Exec(`UPDATE workspaces SET created_at=created_at-15*86400 WHERE name='Koperkapel'`); err != nil {
+		t.Fatal(err)
+	}
+	want(t, w.kees.do("POST", url, nil, nil), 404) // eligible but not this band's request
+	var post struct{ ID int64 }
+	want(t, w.lars.do("POST", url, nil, &post), 201)
+	want(t, w.lars.do("POST", url, nil, nil), 404)
+	page, _ := w.page(w.lars, ev.ID)
+	if post.ID == 0 || page.Requests[0].BoardPost != post.ID {
+		t.Fatal("missing link to the existing Gezocht")
+	}
+	status, body := raw(t, w.kees, "/api/prikbord/"+itoa(post.ID))
+	if status != 200 || !strings.Contains(body, "basgitaar") || !strings.Contains(body, "invaller") || !strings.Contains(body, "utrecht") {
+		t.Fatalf("public posting: %d %s", status, body)
+	}
+	for _, bad := range []string{"Koffers mee", "12550", "De Vorst", "21:15"} {
+		if strings.Contains(body, bad) {
+			t.Fatalf("board contains private detail %q", bad)
+		}
+	}
+}

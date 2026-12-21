@@ -1,12 +1,14 @@
 import { invalReason } from './invalreason.ts';
 import { t as tx, locale } from './i18n.ts';
+import { euro, parseEuro } from './potmoney.ts';
+import { dayAfter } from './lineuppure.ts';
 import { offerTrial } from './trialinvite.ts';
 import { formDialog, revealRequest, may } from './core.ts';
 // Invaller zoeken, the invallerlijst and the jam-oproep (DESIGN §10.11,
 // UX §4x, docs/SOCIAL.md §8.3 and §8.7). Four places, one module:
 //
-//   - Ik → Muzikantkaart: the questions I was asked (Kan / Kan niet) on top,
-//     and the invallerlijst: a switch per instrument, last-minute, region.
+//   - Scene → Voor jou: the questions I was asked (Kan / Kan niet).
+//   - Ik → Muzikantkaart: the invallerlijst: a switch per instrument, last-minute, region.
 //   - The planner's event card (a bevestigd gig or rehearsal, today or
 //     later): Invaller zoeken, and the people who said Kan (planner.ts).
 //   - The jam's host section: Oproep per instrument (scene.ts).
@@ -17,7 +19,7 @@ import { formDialog, revealRequest, may } from './core.ts';
 // never learns who was busy, how many were asked, or which band anyone is
 // in (internal/server/invaller.go). This file only draws and sends.
 
-import { esc, api, toast, arm, app, tier, nav, uid } from './core.ts';
+import { esc, api, toast, arm, app, tier, nav, uid, owner } from './core.ts';
 import { instOptions, storedInstrument } from './instpick.ts';
 import { icon } from './icons.ts';
 import { avatarColor, initials } from './avatar.ts';
@@ -32,13 +34,14 @@ interface Region { id: string; name: string }
 interface OptIn { instruments: string[]; last_minute: boolean; member: number; region: string }
 interface OptInRes { optin: OptIn; instruments: string[]; regions: Region[]; hats: { id: number; label: string }[]; can: Can; ask_max: number }
 export interface Question {
+  songs: number; fee?: number; load_in?: string; soundcheck?: string; set_start?: string; set_end?: string; curfew?: string;
   id: number; kind: 'invaller' | 'jam'; band: string; instrument: string; day: string; part: string; start?: string; event_kind?: string; place?: string;
   region: string; region_name?: string; event?: number; rules?: string; note?: string; last_minute?: boolean; answer: '' | 'kan' | 'niet'; picked?: boolean; conv?: number; as: string;
 }
 interface Answer { id: number; name: string; instrument: string; played_with?: boolean; knows?: { known: number; of: number }; picked?: boolean; picked_by?: string; conv?: number; space?: number }
-interface Req { id: number; event: number; kind: string; instrument: string; region: string; region_name?: string; day: string; part: string; last_minute: boolean; note?: string; asked_by: string; state: 'open' | 'found'; answers: Answer[] }
+interface Req { fee?: number; board_post?: number; id: number; event: number; kind: string; instrument: string; region: string; region_name?: string; day: string; part: string; last_minute: boolean; note?: string; asked_by: string; state: 'open' | 'found'; answers: Answer[] }
 interface Limits { dates: string[]; dates_max: number; last_minute: boolean }
-interface BandRes { requests: Req[]; limits: Limits; can: Can; last_minute: boolean; instruments: string[]; regions: Region[]; region: string; ask_max: number; lid: boolean }
+interface BandRes { event_kind: string; requests: Req[]; limits: Limits; can: Can; last_minute: boolean; instruments: string[]; regions: Region[]; region: string; ask_max: number; lid: boolean }
 export interface JamCall { instrument: string; at: number }
 
 export { listOf };
@@ -131,7 +134,22 @@ function css() {
   document.head.append(Object.assign(document.createElement('style'), { id: 'ivCss', textContent: CSS }));
 }
 
-// ---------- Ik → Muzikantkaart: the questions ----------
+// ---------- Scene → Voor jou: the questions ----------
+
+export function feeField(value = '') {
+  return `<label class="f" data-iv-fee><span>${tx('gigsub.fee')} <span class="ivopt">${tx('firstsub.optional')}</span></span>
+    <input name="fee" inputmode="decimal" maxlength="12" value="${esc(value)}"></label>`;
+}
+
+export function askFee(f: HTMLFormElement) {
+  const input = f.querySelector<HTMLInputElement>('[data-iv-fee]:not([hidden]) input');
+  if (!input || !input.value.trim()) return 0;
+  const cents = parseEuro(input.value);
+  if (cents !== null && cents > 0 && cents <= 10_000_000) return cents;
+  input.focus();
+  toast(tx('gigsub.invalid'), 4500, 'shake');
+  return null;
+}
 
 function questionHtml(q: Question) {
   const d = new Date(q.day + 'T12:00');
@@ -140,6 +158,9 @@ function questionHtml(q: Question) {
   const title = jam ? tx('firstsub.play', { day: esc(shortDay(q.day)) }) : tx('firstsub.free', { day: esc(shortDay(q.day)) });
   const what = jam ? tx('firstsub.needJam', { band: esc(q.band), instrument: esc(storedInstrument(q.instrument)) }) : tx('firstsub.need', { band: esc(q.band), instrument: esc(storedInstrument(q.instrument)) });
   const facts = [jam ? tx('firstsub.open') : q.event_kind === 'repetitie' ? tx('firstsub.rehearsal') : tx('firstsub.gig'), `${PART(q.part, q.day)}${q.start ? ' ' + q.start : ''}`, q.place, q.region_name].filter(Boolean).map(x => esc(x)).join(' · ');
+  const schedule = [q.load_in && tx('chart.loadIn')+' '+q.load_in, q.soundcheck && tx('chart.soundcheck')+' '+q.soundcheck,
+    q.set_start && tx('chart.begin')+' '+q.set_start, q.set_end && tx('chart.agreedEnd')+' '+q.set_end,
+    q.curfew && tx('chart.curfew')+' '+q.curfew].filter(Boolean).join(' · ');
   let acts: string;
   if (q.picked) {
     acts = `<span class="ivstate kan">${icon('check')} ${tx('firstsub.chosen', { band: esc(q.band) })}</span>${q.conv ? `<button class="sm pri" data-iv="conv" data-conv="${q.conv}">${icon('chat')} ${tx('firstsub.yourChat')}</button>` : ''}`;
@@ -158,6 +179,8 @@ function questionHtml(q: Question) {
       <h3>${title}</h3>
       <p class="ivwhat">${what}</p>
       <p class="ivfacts">${facts}</p>
+      ${schedule ? `<p class="ivfacts">${esc(schedule)}</p>` : ''}
+      ${!jam ? `<p class="ivwhat" data-iv-terms${q.fee?' data-iv-offer':''}>${tx('gigsub.songs', { n:q.songs })}${q.fee ? ' · '+esc(tx('gigsub.amount',{fee:euro(q.fee)})) : ''}</p>` : ''}
       ${q.note ? `<p class="ivquote">${esc(q.note)}</p>` : ''}
       ${jam && q.rules ? `<p class="ivfacts"><b>${tx('firstsub.rules')}</b> ${esc(q.rules)}</p>` : ''}
       <div class="ivqacts">${acts}</div>
@@ -261,7 +284,7 @@ export function invalSlot(id: number, missing: string[] = []) {
   return `<section class="ivslot" data-inval="${id}" data-missing="${esc(missing.join(','))}" hidden></section>`;
 }
 
-const state = new Map<number, { res?: BandRes; open?: boolean; picked: Set<string>; extra: string[]; region?: string; note?: string }>();
+const state = new Map<number, { res?: BandRes; open?: boolean; picked: Set<string>; extra: string[]; region?: string; note?: string; fee?: string }>();
 
 /** Open Invaller zoeken on event id with insts on, before its slot loads (a moment card's link). */
 export function presetInval(id: number, insts: string[]) {
@@ -333,7 +356,11 @@ function reqHtml(q: Req, res: BandRes) {
     : `<p class="ivwait"><span class="dot"></span> ${tx('firstsub.waiting', { region: esc(q.region_name ?? q.region) })}</p>`;
   return `<div class="ivreq" data-req="${q.id}">
     <div class="ivhead"><h4>${esc(storedInstrument(q.instrument))}</h4>${pill}</div>
+    ${q.fee ? `<span class="ivwhat">${esc(tx('gigsub.amount',{fee:euro(q.fee)}))}</span>` : ''}
     ${list}
+    ${q.board_post ? `<a class="btn sm" href="/scene/prikbord/${q.board_post}">${tx('gigsub.view')}</a>`
+      : q.kind==='invaller' && q.state==='open' && !q.answers.length && res.lid && res.can.ok ? `<p class="ivnote">${esc(tx('gigsub.public',{band:app.me?.workspace.name??'',instrument:storedInstrument(q.instrument),region:q.region_name??q.region,day:longDay(q.day),part:PART(q.part,q.day)}))}</p>
+      <button class="sm" data-iv="post" data-req="${q.id}">${tx('gigsub.post')}</button>` : ''}
     <div class="ivfoot"><span>${tx('firstsub.asked', { name: esc(q.asked_by) })}${q.note ? ` · “${esc(q.note)}”` : ''}</span><span class="sp"></span>${q.state === 'open' ? `<button class="sm" data-iv="close" data-req="${q.id}">${tx('firstsub.stop')}</button>` : ''}</div>
   </div>`;
 }
@@ -352,6 +379,7 @@ function formHtml(id: number, res: BandRes) {
     </fieldset>
     <label class="f"><span>${tx('firstsub.region')}</span><select name="region">${res.regions.map(x => `<option value="${esc(x.id)}"${x.id === (st.region ?? res.region) ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
     <label class="f"><span>${tx('firstsub.extra')} <span class="ivopt">${tx('firstsub.optional')}</span></span><textarea name="note" rows="2" maxlength="200" placeholder="${esc(tx('firstsub.note'))}">${esc(st.note ?? '')}</textarea></label>
+    ${res.event_kind==='optreden'?feeField(st.fee):''}
     <p class="ivhow">${tx('firstsub.audience', { max: res.ask_max })}
       ${lim.dates.length ? tx('firstsub.leftDates', { left: Math.max(0, datesLeft), max: lim.dates_max }) : tx('firstsub.maxDates', { max: lim.dates_max })}</p>
     <div class="row"><button class="pri" type="submit">${icon('send')} ${lm ? tx('firstsub.call') : tx('firstsub.ask')}</button><button type="button" data-iv="cancel">${tx('firstsub.cancel')}</button></div>
@@ -393,6 +421,18 @@ async function slotClick(e: MouseEvent, el: HTMLElement, id: number) {
       toast(r.ok ? tx('firstsub.withdrawn') : tx('firstsub.failed'), 4000, r.ok ? 'nod' : 'shake');
       loadSlot(el, id);
     }); return;
+    case 'post': {
+      b.setAttribute('disabled','');
+      const r=await api<{id:number}>('POST', `/api/invaller/verzoeken/${b.dataset.req}/prikbord`, {});
+      if (!el.isConnected) return;
+      b.removeAttribute('disabled');
+      if (r.ok) nav('/scene/prikbord/'+r.j.id);
+      else {
+        toast(tx(r.status===429 || r.status===409 && (r.j as {limit?:boolean})?.limit ? 'gigsub.limit':'gigsub.postFailed'),5000,'shake');
+        void loadSlot(el,id);
+      }
+      return;
+    }
     case 'pick': return pick(el, id, +b.dataset.req!, +b.dataset.ask!, b.dataset.name!);
   }
 }
@@ -404,10 +444,11 @@ function slotChange(e: Event, el: HTMLElement, id: number) {
   if (t.dataset.iv === 'more' && t.value) { st.extra.push(t.value); st.picked.add(t.value); keepForm(el, st); drawSlot(el, id) }
 }
 
-function keepForm(el: HTMLElement, st: { region?: string; note?: string }) {
+function keepForm(el: HTMLElement, st: { region?: string; note?: string; fee?: string }) {
   const f = el.querySelector<HTMLFormElement>('form.ivform');
   if (!f) return;
   st.region = (f.elements.namedItem('region') as HTMLSelectElement).value;
+  st.fee = f.querySelector<HTMLInputElement>('[name=fee]')?.value;
   st.note = (f.elements.namedItem('note') as HTMLTextAreaElement).value;
 }
 
@@ -417,29 +458,35 @@ async function slotSubmit(e: SubmitEvent, el: HTMLElement, id: number) {
   e.preventDefault();
   const st = state.get(id)!;
   keepForm(el, st);
+  const fee=askFee(f);
+  if (fee===null) return;
   const instruments = [...st.picked].filter(x => !st.res!.requests.some(q => q.state === 'open' && q.instrument === x));
   if (!instruments.length) { toast(tx('firstsub.select'), 3500, 'shake'); return }
   const btn = f.querySelector<HTMLButtonElement>('[type=submit]')!;
   btn.disabled = true;
-  const r = await api('POST', `/api/planner/events/${id}/invaller`, { instruments, region: st.region, note: st.note ?? '' });
+  const r = await api('POST', `/api/planner/events/${id}/invaller`, { instruments, fee, region: st.region, note: st.note ?? '' });
   btn.disabled = false;
   if (!r.ok) { toast(invalReason(r.j, tx('firstsub.askFailed')), 6000, 'shake'); return }
-  st.open = false; st.picked.clear(); st.extra = []; st.note = '';
+  st.open = false; st.picked.clear(); st.extra = []; st.note = ''; st.fee='';
   toast(tx(instruments.length > 1 ? 'firstsub.sentMany' : 'firstsub.sent'), 4500, 'nod');
   loadSlot(el, id);
 }
 
 /** Pick someone who can: the chooser (a 1-on-1 by default) and a first message. */
 function pick(el: HTMLElement, id: number, req: number, ask: number, name: string) {
-  const q = state.get(id)?.res?.requests.find(x => x.id === req);
+  const res = state.get(id)?.res, member=owner();
+  const q = res?.requests.find(x => x.id === req);
+  const gig = res?.event_kind==='optreden' && q?.kind==='invaller' ? q : undefined;
   const { dialog: d, show: showForm } = formDialog('ask');
   const hid = 'ivd' + uid();
   d.className = 'dlg pairdlg'; d.setAttribute('aria-labelledby', hid);
   d.innerHTML = `<form method="dialog" id="ivPick"><h2 id="${hid}">${icon('check')}<span>${tx('firstsub.chooseName',{name: esc(name)})}</span></h2>
     <p class="small">${tx('firstsub.forDay',{day: esc(q ? longDay(q.day) : tx('firstsub.day'))})}${q ? ` (${esc(storedInstrument(q.instrument))})` : ''}. ${tx('firstsub.notify', { name: esc(name) })}</p>
+    ${gig ? `<p class="small">${esc(tx('gigsub.approve',{day:longDay(dayAfter(gig.day))}))}</p>
+    <label class="dlgf">${tx('gigsub.after')}<select name="after"><option value="aanhang">${tx('gigsub.fan')}</option><option value="oud-lid">${tx('gigsub.former')}</option></select></label>` : ''}
     ${pairFields({ other: name, mine: app.me?.workspace.name ?? tx('firstsub.yourBand') })}
     <label class="dlgf">${tx('firstsub.first')}<textarea name="text" rows="3" maxlength="500" required>${tx('firstsub.greeting', { name: esc(name), day: esc(q ? longDay(q.day) : tx('firstsub.day')) })}</textarea></label>
-    <div class="dlga"><button type="button" value="">${tx('firstsub.cancel')}</button><button class="pri" value="ok">${icon('send')} ${tx('firstsub.send')}</button></div></form>`;
+    <div class="dlga"><button type="button" value="">${tx('firstsub.cancel')}</button><button class="pri" value="ok">${icon('send')} ${tx(gig?'gigsub.pick':'firstsub.send')}</button></div></form>`;
   document.body.append(d);
   const f = d.querySelector('form')!;
   const end = () => { if (d.open) d.close(); d.remove() };
@@ -451,12 +498,17 @@ function pick(el: HTMLElement, id: number, req: number, ask: number, name: strin
     if (!text) return;
     const btn = f.querySelector<HTMLButtonElement>('.pri')!;
     btn.disabled = true;
+    const after = f.querySelector<HTMLSelectElement>('[name=after]')?.value;
     const r = await api<PairRes>('POST', `/api/invaller/verzoeken/${req}/pick`, { ask, text, mode: pairOf(f) });
     btn.disabled = false;
     if (!r.ok) { toast(invalReason(r.j, tx('firstsub.pickFail')), 5000, 'shake'); end(); loadSlot(el, id); return }
     end();
     toast(r.j.mode === 'pair' ? tx('firstsub.pair', { name }) : tx('firstsub.room', { name }), 6000, 'nod');
+    if (member!==owner()) return;
     nav(pairPath(r.j));
+    // The chooser explicitly requested a reviewed date invite. Its bearer
+    // link stays in the leader's dialog, never in the first message.
+    if (gig) offerTrial(el,name,undefined,{event:gig.event,role:gig.instrument,day:gig.day,after,prepare:true});
   };
   showForm();
   f.querySelector<HTMLInputElement>('.pairpick input:checked')?.focus();
