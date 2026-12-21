@@ -2,6 +2,7 @@
 // material, one without any setlists, and a separate aanhang account.
 // usage: node test/e2e/offlinenext.mjs <baseURL> <invite>   (SHOTS=dir for screenshots)
 import { page as newPage, sleep, check, finish, browserSend, sessionSend } from './cdp.mjs';
+import { uploadRound } from './listenshots.mjs';
 const [BASE, INV] = process.argv.slice(2);
 const SHOTS = process.env.SHOTS;
 const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{};return {status:r.status,j}})()`;
@@ -15,7 +16,7 @@ const CACHED = `const ks=(await caches.keys()).filter(k=>k.startsWith('akkoord-d
 const cachedUntil = async (A, f, ms = 10000) => { const end = Date.now() + ms; let p = []; while (Date.now() < end) { p = await A.ev(CACHED); if (f(p)) return true; await sleep(250) } return false };
 
 try {
-  const A = await newPage(BASE);
+  let A = await newPage(BASE);
   await A.join(INV, 'Olga');
   await A.size(1440, 900);
   const mk = async body => (await A.ev(req('POST', '/api/songs', { body }))).j.id;
@@ -26,11 +27,19 @@ try {
   const timingPath='/api/songs/'+s1+'/alignments';
   const {source,signature,song_rev,rev}=(await A.ev(req('GET',timingPath))).j.items[0];
   check((await A.ev(req('PUT',timingPath,{source,signature,song_rev,rev,blocks:[{seq:0,start:4}]}))).status===200,'setup: confirm source timing');
+  const songPath = '/api/songs/'+s2;
+  const bandSong = (await A.ev(req('GET',songPath))).j;
+  const fork = (await A.ev(req('POST',songPath+'/versions',{name:'Akoestisch',base:bandSong.rev}))).j;
+  const pin = (await A.ev(req('GET','/api/songs/'+fork.id))).j;
+  check((await A.ev(req('PUT','/api/songs/'+fork.id,{base:pin.rev,body:pin.body.replace('zomer','avondzon')}))).status===200,'setup: distinct ending for the pinned chart');
+  const round = await uploadRound(A, 'Inspelen');
+  const range = `const r=await fetch('/api/recordings/${round.id}/audio',{cache:'no-store',headers:{Range:'bytes=0-4'}});return r.ok&&(await r.arrayBuffer()).byteLength>0`;
+  check(await A.ev(range), 'setup: the player can read the private recording online');
   const GIG = day(5), REP = day(2), PAST = day(-3);
-  const set = (await A.ev(req('POST', '/api/setlists', { name: 'Café de Zon', date: GIG, place: 'Utrecht', items: [{ song: s1, bpm: 107 }, { break: true, note: '15 min' }, { song: s2 }] }))).j;
+  const set = (await A.ev(req('POST', '/api/setlists', { name: 'Café de Zon', date: GIG, place: 'Utrecht', items: [{ song: s1, bpm: 107 }, { break: true, note: '15 min' }, { song: s2, version: fork.id }] }))).j;
   const old = (await A.ev(req('POST', '/api/setlists', { name: 'Vorige week', date: PAST, items: [{ song: s3 }] }))).j;
   const gig = (await A.ev(req('POST', '/api/planner/events', { day: GIG, part: 'avond', kind: 'optreden', start: '21:00', place: 'Café de Zon', setlist: set.id, details: { load_in: '18:00', address: 'Markt 1, Utrecht' } }))).j;
-  const rep = (await A.ev(req('POST', '/api/planner/events', { day: REP, part: 'avond', kind: 'repetitie', start: '20:00', place: 'Oefenhok' }))).j;
+  const rep = (await A.ev(req('POST', '/api/planner/events', { day: REP, part: 'avond', kind: 'repetitie', start: '20:00', place: 'Oefenhok', setlist: set.id }))).j;
   await A.ev(req('POST', '/api/planner/events', { day: PAST, part: 'avond', kind: 'optreden', place: 'Vorige zaal', setlist: old.id }));
   check(!!gig?.id && !!rep?.id, 'setup: a gig with a setlist, a rehearsal and a past gig', [gig, rep]);
 
@@ -110,11 +119,19 @@ try {
     return r.headers.has('X-Akkoord-Offline')&&(await r.json()).items`);
   check(cachedTiming?.length===1 && cachedTiming[0].blocks[0]?.start===4 && cachedTiming[0].writable===false && !cachedTiming[0].proposal,'offline: confirmed read-only timing without proposals',cachedTiming);
   check(!(await A.ev(`try{await fetch('/healthz',{cache:'no-store'});return true}catch{return false}`)), 'offline: the network is off');
+  // Start with a new document and an empty JS heap, retaining only this browser profile.
+  const previous = A;
+  A = await previous.newTab();
+  await previous.closeTab();
+  await A.size(390,844);
+  await net(true);
   await A.go(`/setlijsten/${set.id}`);
+  check(await A.ev(`try{${range}}catch{return false}`)===false,'offline: keeping the set does not keep a private recording');
   check(await A.until(`return document.querySelectorAll('#lItems li').length===3&&document.getElementById('lItems').textContent.includes('Tweede ronde')`, 10000), 'offline: the next gig\'s setlist opens', await A.ev(`return document.getElementById('lMain')?.textContent.slice(0,200)`));
   check(await A.until(`return !document.getElementById('net').hidden`), 'offline: the Offline pill shows');
   check(await A.until(`return document.querySelector('#lMain [data-off="set:${set.id}"]')?.textContent.includes('Offline beschikbaar')`, 8000), 'offline: the badge says Offline beschikbaar',
     await A.ev(`return document.querySelector('#lMain [data-off]')?.outerHTML`));
+  await A.size(1440,900);
   if (SHOTS) { await sleep(300); await A.shot(`${SHOTS}/offline-setlist-offline-1440.png`) }
   await A.click('[data-a=playall]');
   check(await A.until("return stage.textContent.includes('107 bpm')"), 'offline Podium uses the packaged set tempo');
@@ -122,7 +139,7 @@ try {
   check(await A.until(`return document.getElementById('stageSkip').getAttribute('aria-label').includes('Volgende: Tweede ronde')`), 'offline: Podium knows the next song', await A.ev(`return document.getElementById('stageQ').textContent`));
   await A.click('#stageX');
   await A.click('#lItems [data-i="2"] [data-a=play]');
-  check(await A.until(`return !document.getElementById('stage').hidden&&document.getElementById('stage').textContent.includes('zomer')`, 8000), 'offline: Podium opens the second song');
+  check(await A.until(`return !document.getElementById('stage').hidden&&document.getElementById('stage').textContent.includes('avondzon')`, 8000), 'offline: Podium opens the exact pinned version of the second song');
   await A.click('#stageX');
   await A.go(`/liedjes/${s1}`);
   check(await A.until(`return document.getElementById('src').value.includes('lente')`, 8000), 'offline: a kept song opens on its own');
