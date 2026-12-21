@@ -704,7 +704,29 @@ func (s *server) livePost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(in.Data) > 0 && store.Full(m.Tier) { // relays (stage follow, ink) are band material
-		s.hub.publish(m.Workspace.ID, liveEvent{Type: "relay", By: m.DisplayName, Member: m.ID, Client: client, Data: in.Data})
+		ev := liveEvent{Type: "relay", By: m.DisplayName, Member: m.ID, Client: client, Data: in.Data}
+		// A request to turn a page is not an ordinary pointer. Only an
+		// authenticated leader may send it to people following this exact cue.
+		var kind struct {
+			Kind string `json:"kind"`
+		}
+		if json.Unmarshal(in.Data, &kind) == nil && kind.Kind == "ink-look" {
+			var cue inkLook
+			if json.Unmarshal(in.Data, &cue) != nil || cue.Unit == nil || *cue.Unit < 0 || *cue.Unit > 9999 || cue.Song <= 0 {
+				writeErr(w, 400, "ink cue")
+				return
+			}
+			viewers := s.presenting.inkViewers(time.Now(), m.Workspace.ID, m.ID, client, cue)
+			if viewers == nil {
+				writeErr(w, 409, "session")
+				return
+			}
+			ev.Topic = "ink-look"
+			ev.Data, _ = json.Marshal(cue)
+			s.hub.publishTo(m.Workspace.ID, ev, func(id int64) bool { return viewers[id] })
+		} else {
+			s.hub.publish(m.Workspace.ID, ev)
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
