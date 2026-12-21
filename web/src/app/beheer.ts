@@ -1355,7 +1355,7 @@ async function drawPolicies(body: HTMLElement, savedForm?: HTMLFormElement) {
 const ago = (s: number) => s < 90 ? `${s} seconden` : s < 5400 ? `${Math.round(s / 60)} minuten` : s < 129600 ? `${Math.round(s / 3600)} uur` : `${Math.round(s / 86400)} dagen`;
 
 const storageProtection=(w:StorageWorker)=>w.encrypted?
-  'Akkoord versleutelt de bestanden vóór verzending.':'De opslagbeheerder kan de bestanden beluisteren, ook privéopnames.';
+  'Akkoord versleutelt de bestanden vóór verzending.':'De opslagbeheerder kan ook privéopnames en Partijen beluisteren en foto’s en video’s bekijken.';
 
 type FileGroup={files:number;bytes:number};
 interface LocalAudit {
@@ -1446,7 +1446,7 @@ async function drawMachines(panel:HTMLElement) {
   // redrawn only when something changed and nothing in them has focus.
   // What a redraw would change: states, duties and the summary, not the
   // queue counts that move with every job.
-  const key=(o:MachinesOverview)=>JSON.stringify([o.listener,o.summary,o.subjects.map(x=>[x.subject,x.waiting,Object.entries(x.cells).map(([id,c])=>[id,c.mark,c.delay_s])]),
+  const key=(o:MachinesOverview)=>JSON.stringify([o.listener,o.storage_encrypted,o.summary,o.subjects.map(x=>[x.subject,x.waiting,Object.entries(x.cells).map(([id,c])=>[id,c.mark,c.delay_s])]),
     o.machines.map(m=>[m.id,m.status,m.paused,m.duties,m.rows.map(r=>[r.subject,r.held,r.can,r.reserve_s,r.status,r.mode,r.left,r.cleanup,r.bands])])]);
   let last=current?key(current):'';
   const timer=setInterval(async()=>{

@@ -15,7 +15,7 @@ export interface OvCell { mark:'does'|'reserve'|'can'|'fixed'|'off'|'no'; delay_
 export interface OvSubject { subject:string; group:'keep'|'make'; waiting?:number; cells:Record<string,OvCell> }
 export interface OvSummary { only_app:boolean; problems:{machine:string;name:string;code:'unreachable'|'expired'|'paused';since?:number;consequences:OvConsequence[]}[];
   waiting:OvSubject[]; does:{machine:string;name:string;subjects:string[]}[]; reserve:string[] }
-export interface Overview { video?:VideoReport; listener:'on'|'off'|'failed'; listen:string[]; storage:boolean; storage_session?:string; summary:OvSummary; machines:OvMachine[]; subjects:OvSubject[];
+export interface Overview { video?:VideoReport; listener:'on'|'off'|'failed'; listen:string[]; storage:boolean; storage_encrypted?:boolean; storage_session?:string; summary:OvSummary; machines:OvMachine[]; subjects:OvSubject[];
   attention:{code:string;subject:string;n:number}[] }
 
 /** Overview rows (merged kinds), as titles. */
