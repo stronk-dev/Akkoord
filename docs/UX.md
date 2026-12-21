@@ -850,27 +850,42 @@ and also browsable on its own.
   item and sits at the top.
 - **Top bar per view:** title, the view's mode switch, its actions. Band name and
   offline/sync state live in the rail, always visible.
-- **Four overlay kinds** share `overlay()` in `core.ts`. An overlay has a
-  labelled close button, Escape, backdrop dismissal when covering the work
-  and a downward swipe on the phone handle. Closing or cancelling an edited
-  form asks *Weggooien?* first. The first field or heading takes focus.
-  Modal surfaces keep keyboard focus inside and return it to the opener.
-  Height follows the usable viewport (`--safe-h`), including the keyboard.
-  - **Menu** for one action. On a phone (up to 700 px), a bottom sheet with
-    a title and 44 px rows scrolls within 70% of the usable height. On a
-    larger screen, `menu()` attaches to the trigger and `ctxMenu()` opens at
-    the pointer. `openMenu()` supports groups, hints, badges, keyboard
-    shortcuts, arrows, type-ahead, Home/End and submenus.
-  - **Question** for one field or confirmation. `modal()` is centred on a
-    larger screen and opens at the bottom on a phone.
-  - **Panel** for a contextual task such as Bezetting, history, tuning or
-    choosing an item. On a phone it occupies up to 88% of the usable height.
-    The title and close button stay visible while the content scrolls.
-    On a larger screen a panel opens at the right. The inspector shares the
-    width of the sheet only from 1280 px up, otherwise it overlays it.
-  - **Page** for multi-step or full-screen tasks. Back is at the top left
-    and the main action is at the bottom. A phone uses the entire usable
-    screen and a desktop can use a wide window.
+- **Choose the overlay by the task.** Reuse the controls in `core.ts`.
+  - **Choose an action** with a menu. On a larger screen `menu()` attaches
+    to the trigger and `ctxMenu()` opens at the pointer. On a phone (up to
+    700 px) use a bottom sheet with a title and 44 px rows that scroll
+    within 70% of the usable height. `openMenu()` supports groups, hints,
+    badges, shortcuts, arrows, type-ahead, Home/End and submenus.
+  - **Ask one question** with `modal()`. Use one field or a simple
+    confirmation. It opens in the centre on a larger screen and at the
+    bottom on a phone.
+  - **Inspect something alongside the work** with `inspector()`, for
+    example when looking at Bezetting, history or tuning. The panel opens
+    on the right and shares space with the sheet from 1280 px up. Below
+    that width it covers the sheet. On a phone keep the title and close
+    button visible while the content scrolls within 88% of the usable
+    height. Keep the main action at the bottom.
+  - **Confirm an irreversible action** with an *Ingrijpend* confirmation.
+    Use the translated `modal()` pattern. Name the action, its consequences
+    and what stays. Offer cancellation and label the final button with the
+    action. For example, *Kaart verwijderen* explains that your recordings
+    stay. To disappear temporarily, switch off the card. Avoid browser
+    `confirm()` and `prompt()`.
+
+  `overlay()` handles dismissal by the labelled close button, Escape,
+  tapping the backdrop when it covers the work and swiping down on the
+  phone handle. Before discarding edits, each dismissal path asks
+  *Weggooien?*. Focus the first field or heading, keep focus inside
+  modal surfaces and return it to the opener. Use `--safe-h` for the
+  usable height with the keyboard open.
+
+  These choices use the `menu`, `ask` and `panel` layouts. Both kinds
+  of confirmation use `ask`. A multi-step task such as importing songs
+  can use the `page` layout, full-screen on a phone or wide on desktop,
+  with Back at the top left and the main action at the bottom. When
+  updating an existing dialog, adopt the shared behaviour and preserve
+  the feature's save and cleanup logic. `overlay.test.ts` flags new
+  direct dialog creation.
 - **Right click in the signed-in workspace.** A row offers its own actions
   before the surrounding page does. This also works with Shift+F10 or
   the Context Menu key on the focused row, and with a stationary long press
