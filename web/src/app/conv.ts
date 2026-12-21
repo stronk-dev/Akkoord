@@ -1,3 +1,4 @@
+import { serverProblem } from './serverproblem.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { hookKeyboard } from './keyboard.ts';
 // The conversation component: one implementation for every discussion (a band
@@ -657,7 +658,7 @@ class View implements ConvView {
     if (f.classList.contains('tkedit')) {
       if (!text) return;
       const r = await api<Msg>('PUT', `/api/messages/${f.dataset.c}`, { text });
-      if (!r.ok) { toast((r.j as any)?.reach ? (r.j as any).message : uiText('firstday.failedSave'), 6000); return }
+      if (!r.ok) { toast(serverProblem(r.j) ?? uiText('firstday.failedSave'), 6000); return }
       this.editing = 0; this.put(r.j);
       this.ta()?.focus({ preventScroll: true });
       return;
@@ -686,7 +687,7 @@ class View implements ConvView {
     if (!r.ok) {
       const own = this.o.failText?.(r.status, r.j);
       if (own) { toast(own, 6000, 'shake'); return }
-      toast((r.j as any)?.reach ? (r.j as any).message : r.status === 429 ? uiText('uiOverleg.evenRustigAanJePlaatst') : r.status === 409 ? uiText('uiOverleg.ditGesprekIsGearchiveerd') : r.status === 0 ? uiText('uiOverleg.geenVerbindingJeBerichtStaat') : r.status === 400 && card ? uiText('uiOverleg.dieKaartKanHierNiet') : uiText('uiOverleg.plaatsenLukteNiet'), 6000, 'shake');
+      toast(serverProblem(r.j) ?? (r.status === 429 ? uiText('uiOverleg.evenRustigAanJePlaatst') : r.status === 409 ? uiText('uiOverleg.ditGesprekIsGearchiveerd') : r.status === 0 ? uiText('uiOverleg.geenVerbindingJeBerichtStaat') : r.status === 400 && card ? uiText('uiOverleg.dieKaartKanHierNiet') : uiText('uiOverleg.plaatsenLukteNiet')), 6000, 'shake');
       return;
     }
     if (announcing && this.info) { this.info.announce = r.j.created_at + 24 * 3600e3; this.announcing = false; this.drawAnn(); toast(uiText('uiOverleg.mededelingVerstuurdIedereenInHet'), 4000, 'nod') }

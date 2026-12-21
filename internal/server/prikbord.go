@@ -59,12 +59,19 @@ func (s *server) prikbordRoutes(mux *http.ServeMux) {
 
 // prikCan is one answer of "may I?": ok, or a code and a Dutch reason.
 type prikCan struct {
-	OK      bool   `json:"ok"`
-	Code    string `json:"code,omitempty"` // frozen | probation | lid | young | card
-	Message string `json:"message,omitempty"`
+	OK            bool   `json:"ok"`
+	Code          string `json:"code,omitempty"` // frozen | probation | lid | young | card
+	Message       string `json:"message,omitempty"`
+	AvailableFrom string `json:"available_from,omitempty"` // same calendar day as Message, for localised display
 }
 
 func refuse(code, msg string) prikCan { return prikCan{Code: code, Message: msg} }
+
+func refuseUntil(code, msg string, until int64) prikCan {
+	c := refuse(code, msg)
+	c.AvailableFrom = time.Unix(until, 0).Format(time.DateOnly)
+	return c
+}
 
 func prikDate(unix int64) string {
 	t := time.Unix(unix, 0)
@@ -89,7 +96,7 @@ func (s *server) dayOneMay(ctx context.Context, m store.Member, what string) pri
 			return prikCan{OK: true}
 		}
 	}
-	return refuse("probation", "Dit kan na je proeftijd op "+prikDate(until)+". Je kunt al wel Beschikbaar plaatsen en reageren op Gezocht, zonder links.")
+	return refuseUntil("probation", "Dit kan na je proeftijd op "+prikDate(until)+". Je kunt al wel Beschikbaar plaatsen en reageren op Gezocht, zonder links.", until)
 }
 
 func postAction(kind string, band bool) string {
@@ -137,7 +144,7 @@ func (s *server) prikMay(ctx context.Context, m store.Member, what string) prikC
 			return refuse("lid", "Namens de band plaatst een lid.")
 		}
 		if ok, until := s.st.BandAgeOK(ctx, m.Workspace.ID); !ok && (what != "gezocht" || !s.st.CanRecruit(ctx, m.Workspace.ID)) {
-			return refuse("young", "Jullie band is nog nieuw op deze server. Namens de band plaatsen kan vanaf "+prikDate(until)+".")
+			return refuseUntil("young", "Jullie band is nog nieuw op deze server. Namens de band plaatsen kan vanaf "+prikDate(until)+".", until)
 		}
 	case "person", "beschikbaar":
 		if !s.st.CardOn(ctx, m.Account) {
@@ -149,7 +156,11 @@ func (s *server) prikMay(ctx context.Context, m store.Member, what string) prikC
 
 // prikRefused answers a refused prikMay: 403 {error, code, message}.
 func prikRefused(w http.ResponseWriter, c prikCan) {
-	writeJSON(w, http.StatusForbidden, map[string]any{"error": "not allowed", "code": c.Code, "message": c.Message})
+	out := map[string]any{"error": "not allowed", "code": c.Code, "message": c.Message}
+	if c.AvailableFrom != "" {
+		out["available_from"] = c.AvailableFrom
+	}
+	writeJSON(w, http.StatusForbidden, out)
 }
 
 func (s *server) fillPost(p *store.Post) { p.RegionName = regionName(p.Region) }

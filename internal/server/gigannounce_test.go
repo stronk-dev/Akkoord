@@ -30,7 +30,11 @@ func TestAnnounceGig(t *testing.T) {
 	want(t, b.do("PUT", path+"/announce", req, nil), 404)
 	var shown store.SceneEvent
 	want(t, a.do("PUT", path+"/announce", req, &shown), 200)
-	want(t, a.do("PUT", path+"/announce", req, nil), 409)
+	var refusal struct{ Code, Error string }
+	want(t, a.do("PUT", path+"/announce", req, &refusal), 409)
+	if refusal.Code != "gig_stale" || !strings.Contains(refusal.Error, "gewijzigd") {
+		t.Fatal(refusal)
+	}
 	if !shown.Public || shown.Visibility != "hub" {
 		t.Fatal(shown)
 	}
@@ -65,7 +69,10 @@ func TestAnnounceGig(t *testing.T) {
 		t.Fatal(body)
 	}
 	req["rev"] = next.Rev
-	want(t, a.do("PUT", "/api/scene/events/"+itoa(next.ID)+"/announce", req, nil), 429)
+	want(t, a.do("PUT", "/api/scene/events/"+itoa(next.ID)+"/announce", req, &refusal), 429)
+	if refusal.Code != "gig_promo" || !strings.Contains(refusal.Error, "promo") {
+		t.Fatal(refusal)
+	}
 	if e, _ := st.SceneEvent(ctx, next.ID); e.Public || e.Visibility == "hub" {
 		t.Fatal("rejected promo also published", e)
 	}

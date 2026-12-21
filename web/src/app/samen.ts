@@ -1,3 +1,4 @@
+import { serverProblem } from './serverproblem.ts';
 import { t as uiText, uiAttribute } from './i18n.ts';
 import { t as tx } from './i18n.ts';
 // "Nog eens spelen?" (DESIGN §7.0.3, UX §4n): the quiet card on a
@@ -141,7 +142,7 @@ export async function samenClick(t: HTMLElement, ev: number, s: Samen | undefine
 async function contact(ev: number, p: SamenPerson, text: string, mode: 'pair' | 'bands') {
   const r = await api<PairRes & { band: string }>('POST', `/api/scene/events/${ev}/samen/${p.member}/contact`, { text: text || 'Hoi!', mode });
   if (!r.ok) {
-    toast(r.j?.message ?? (r.j?.band_blocked ? uiText('firstsub.bandBlocked') : uiText('firstsub.failed')), 5000, 'shake');
+    toast(serverProblem(r.j) ?? uiText('firstsub.failed'), 5000, 'shake');
     return;
   }
   closeInspector();

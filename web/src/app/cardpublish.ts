@@ -1,4 +1,5 @@
-import { t as tx, lang } from './i18n.ts';
+import { serverProblem } from './serverproblem.ts';
+import { t as tx } from './i18n.ts';
 // The musician publishes as a person, independently of the active band.
 import { api, arm, bp, esc, toast } from './core.ts';
 import { icon } from './icons.ts';
@@ -113,7 +114,7 @@ export async function publishPanel(el: HTMLElement, on: boolean, recordings: Upl
     const r = await api<{ lyrics?: boolean; message?: string }>('POST', '/api/me/posts', { body: f.get('body'), audience: f.get('audience'), replies: f.has('replies') ? 'on' : 'off' }, true);
     b.disabled = false;
     if (r.ok) { toast(tx('firstchannel.posted'), 3500, 'nod'); compose.reset(); void refresh() }
-    else toast(r.j?.lyrics ? tx('firstchannel.lyrics') : (lang() === 'nl' && r.j?.message) || tx('firstchannel.error'), 5000, 'shake');
+    else toast(r.j?.lyrics ? tx('firstchannel.lyrics') : serverProblem(r.j) ?? tx('firstchannel.error'), 5000, 'shake');
   };
   const page = el.querySelector<HTMLFormElement>('#mkPublic form');
   if (page) page.onsubmit = async e => {

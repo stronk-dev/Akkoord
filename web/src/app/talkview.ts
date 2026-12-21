@@ -1,3 +1,4 @@
+import { serverProblem } from './serverproblem.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import {mountChannelLive} from './scenelive.ts';
 import { showRequests } from './privacy.ts';
@@ -723,7 +724,7 @@ async function click(e: MouseEvent) {
     case 'people': if (route.kind === 'conv') showPeople(route.id); return;
     case 'tobands': arm(b, 'Ruimte met jullie bands openen?', async () => {
       const r = await api<{ space: number; mode: string }>('POST', `/api/gesprekken/${id}/bands`);
-      if (!r.ok) { toast(r.j?.message ?? (r.j?.band_blocked ? uiText('firstsub.bandBlocked') : uiText('firstsub.failed')), 5000, 'shake'); return }
+      if (!r.ok) { toast(serverProblem(r.j) ?? uiText('firstsub.failed'), 5000, 'shake'); return }
       toast(uiText('uiOverleg.erIsEenGedeeldeRuimte2'), 5000, 'nod');
       go(`/overleg/ruimte/${r.j.space}`);
     }); return;
@@ -858,7 +859,7 @@ async function submit(e: SubmitEvent) {
     const r = await api('POST', '/api/contact', { to: +f.dataset.member!, text });
     btn.disabled = false;
     if (r.ok) { f.remove(); toast(`Verstuurd. ${f.dataset.name} ${uiText('uiOverleg.beslistAlsHetGeaccepteerdWordt')}`, 6000, 'nod'); if (route.kind === 'band') redo(); return }
-    toast(r.j?.reach ? r.j.message : r.j?.closed ? uiText('uiOverleg.dezePersoonNeemtGeenContactverzoeken') : r.j?.already ? uiText('firstcard.already')
+    toast(r.j?.reach ? serverProblem(r.j) ?? uiText('firstsub.failed') : r.j?.closed ? uiText('uiOverleg.dezePersoonNeemtGeenContactverzoeken') : r.j?.already ? uiText('firstcard.already')
       : r.j?.sent ? uiText('uiOverleg.jeHebtDezePersoonAl') : r.j?.blocked ? uiText('uiOverleg.jeHebtDezePersoonGeblokkeerd') : r.status === 429 ? uiText('uiOverleg.jeHebtVandaagAlGenoeg') : uiText('firstcard.sendFail'), 7000, 'shake');
     return;
   }

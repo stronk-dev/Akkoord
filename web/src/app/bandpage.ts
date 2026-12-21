@@ -1,3 +1,4 @@
+import { saveProblem } from './serverproblem.ts';
 import { t as uiText, uiAttribute } from './i18n.ts';
 import {mountChannelLive} from './scenelive.ts';
 // The band page (DESIGN §6.6), edited in the page itself: Band → Bandpagina
@@ -389,7 +390,7 @@ async function savePage(patch: Partial<Page> & { bio?: string; city?: string }, 
   const p = { ...doc!.page, ...patch, profile_rev: rev };
   const r = await api('PUT', '/api/band/page', p);
   if (!r.ok) {
-    toast(r.j?.link ? `Die ${r.j.link}${uiText('uiBand.linkKloptNiet')}` : r.status === 403 ? uiText('uiBand.openbarePaginaSMogenHier') : r.j?.error || uiText('firstchannel.saveError'), 5000, 'shake');
+    toast(r.j?.link ? uiText('uiError.profile_link', { site: r.j.link }) : r.status === 403 ? uiText('uiBand.openbarePaginaSMogenHier') : r.status === 409 ? uiText('uiError.profile_stale') : r.status === 400 ? uiText('uiError.profile_region') : saveProblem(r.status), 5000, 'shake');
     return false;
   }
   return true;

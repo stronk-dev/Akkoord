@@ -1,3 +1,4 @@
+import { serverProblem } from './serverproblem.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // "Avond aanvragen" (/avond): an organiser asks for an evening with live
 // music. No account required: the page solves a small proof of work
@@ -206,7 +207,7 @@ async function send(root: HTMLElement, code:string, retry = true) {
     }
     const field: Record<string, string> = { day: uiText('uiAgenda.kiesEenDatumVanafMorgen'), start: uiText('uiAgenda.vulEenBeginEnEindtijd'), town: uiText('uiAgenda.vulDePlaatsInEn'),
       email: uiText('uiAgenda.controleerJeEMailadresOf'), phone: uiText('uiAgenda.vulJeNaamEnEen'), adult: uiText('uiAgenda.eenAanvraagKanAlleenAls'), bands: uiText('uiAgenda.kijkDeGetallenNogEven'), kind: uiText('uiAgenda.kiesWatVoorAvondHet') };
-    msg.textContent = r.status === 404 ? uiText('uiAgenda.dezeCodeWerktNietMeer') : r.status === 429 ? (r.j?.message ?? uiText('uiAgenda.teVeelAanvragenVanafDit'))
+    msg.textContent = r.status === 404 ? uiText('uiAgenda.dezeCodeWerktNietMeer') : r.status === 429 ? (serverProblem(r.j, 'booking') ?? uiText('uiAgenda.teVeelAanvragenVanafDit'))
       : field[r.j?.field] ?? (!r.status || r.status >= 500 ? uiText('common.offline') : uiText('uiAgenda.versturenLukteNietKijkDe'));
     mascot('shake');
   } finally { if (btn.isConnected) btn.disabled = false }

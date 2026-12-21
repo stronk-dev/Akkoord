@@ -1,3 +1,4 @@
+import { serverProblem } from './serverproblem.ts';
 import { t as uiText, uiAttribute } from './i18n.ts';
 // Musicians invite musicians (DESIGN §6.4, internal/server/accountinvites.go).
 //
@@ -101,7 +102,7 @@ export async function showInvites(el: HTMLElement) {
     const c = await api<{ path: string }>('POST', '/api/me/uitnodigingen', { note });
     b.disabled = false;
     if (!c.ok) {
-      toast(c.status === 409 ? uiText('uiBand.alleUitnodigingenZijnInGebruik2') : c.status === 429 ? uiText('uiBand.jeHebtVandaagAlVeel') : c.j?.message ?? uiText('uiBand.uitnodigingMakenLukteNiet'), 6000, 'shake');
+      toast(c.status === 409 ? uiText('uiBand.alleUitnodigingenZijnInGebruik2') : c.status === 429 ? uiText('uiBand.jeHebtVandaagAlVeel') : serverProblem(c.j, 'invites') ?? uiText('uiBand.uitnodigingMakenLukteNiet'), 6000, 'shake');
       return;
     }
     made = { url: location.origin + c.j.path, note };

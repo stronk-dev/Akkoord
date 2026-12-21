@@ -1,3 +1,4 @@
+import { serverProblem, saveProblem } from './serverproblem.ts';
 import { t as uiText, uiAttribute } from './i18n.ts';
 // One audience sheet for the planner, appointment and scene event.
 // The server supplies the last band's choices separately from what is live.
@@ -109,11 +110,11 @@ export async function gigSheet(id: number, done?: () => void) {
     if (!f.isConnected) return;
     save.disabled = false;
     if (!res.ok) {
-      f.querySelector('[role=alert]')!.textContent = res.j?.message || res.j?.error || uiText('firstday.failedSave');
+      f.querySelector('[role=alert]')!.textContent = serverProblem(res.j) ?? saveProblem(res.status);
       return;
     }
     closeInspector();
-    toast('Bekendmaking opgeslagen.', 2500, 'nod');
+    toast(uiText('uiError.gig_saved'), 2500, 'nod');
     done?.();
   };
 }
