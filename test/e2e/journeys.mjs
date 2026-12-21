@@ -1,5 +1,6 @@
 // A rehearsal from the personal agenda, including staying on the same
 // event, assigning a song, practice and upload. One browser, local fixtures.
+import { songMenu } from './song-actions.mjs';
 import {page, check, finish, sleep} from './cdp.mjs';
 import { execFileSync } from 'node:child_process';
 const [base, invite, bin, db] = process.argv.slice(2);
@@ -142,14 +143,10 @@ try {
   await p.click('#pkViews [data-mode=lijst]');
   check(await p.ev("return document.querySelectorAll('#pkList li').length===2"),'list restores all results');
   await p.go('/liedjes/'+song.id+'?sectie=Couplet');
-  // On a phone the song's ⋯ (object header, U86) holds the grouped actions; Alle liedacties opens the panel.
-  await see('.view.active .objhead .objmore');
-  await p.click('.view.active .objhead .objmore');
-  await see('.pop.sheet [role=menuitem]');
+  await songMenu(p);
+  await see('.pop.sheet [data-a=space]');
   await shot('song-tools');
-  await p.ev("[...document.querySelectorAll('.pop.sheet [role=menuitem]')].find(b=>/Alle liedacties/.test(b.textContent)).click()");
-  await see('#inspB [data-a=space]');
-  await p.click('#inspB [data-a=space]');
+  await p.click('.pop.sheet [data-a=space]');
   await see('.rmake');
   await p.click('.rmake');
   await see('#tNewSp [data-a=newspace]');

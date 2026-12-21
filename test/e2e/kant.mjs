@@ -8,6 +8,7 @@
 // transposed view. Shown in the margin at 1440 (and on stage and paper), with
 // the brace and a marker at 390. A comment after a header ("[Couplet 1] rustig")
 // shows quietly after the name. The scat drops all of it (Go: internal/scat).
+import { songMenu } from './song-actions.mjs';
 import { page, check, finish, sleep } from './cdp.mjs';
 const [base, invite] = process.argv.slice(2);
 const p = await page(base);
@@ -138,8 +139,8 @@ try {
   check(await p.until("return !document.getElementById('sheetUndo').hidden", 2000), 'Ongedaan maken is offered after the edit');
 
   // Liedacties → Voorbereiden → Kanttekening… asks for the section first.
-  await p.click('#sInfo');
-  check(await p.until("const b=document.querySelector('[data-group=prepare] [data-a=kant]');if(b){b.click();return true}", 4000), 'Liedacties → Voorbereiden has Kanttekening…');
+  await songMenu(p);
+  check(await p.until("const b=document.querySelector('.pop [data-a=kant]');if(b){b.click();return true}", 4000), 'Liedacties → Voorbereiden has Kanttekening…');
   check(await pick('Couplet 1'), 'it asks for the section');
   check(await p.until("return document.querySelector('#kantBar [data-kb-what]')?.textContent.includes('Couplet 1 (hele sectie)')", 3000), 'then the bar opens on that section');
   await p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");

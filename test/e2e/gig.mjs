@@ -5,6 +5,7 @@
 // lock), the stage plot with a read-only link seen signed out and revoked, and
 // the tuner on a fake microphone reading A4.
 // usage: node test/e2e/gig.mjs <baseURL> <invite> <bass> <wind> <kit> <sub> [screenshot dir]
+import { sources } from './song-actions.mjs';
 import { readFileSync } from 'node:fs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV, BASS, WIND, KIT, SUB, SHOTS] = process.argv.slice(2);
@@ -78,6 +79,7 @@ try {
 
   // ---------- overtypen beside the PDF ----------
   await A.go('/liedjes/' + pdfSong.id);
+  await sources(A);
   check(await A.until(`return document.querySelector('#sFiles [data-file]')`), 'the song shows its PDF');
   await A.click('#sFiles [data-file]');
   check(await A.until(`const f=document.querySelector('#pdfSplit iframe');return f&&/\\/api\\/b\\/[a-z0-9-]+\\/songs\\/${pdfSong.id}\\/files\\/\\d+$/.test(f.getAttribute('src'))`), 'overtypen: the PDF in a frame beside the text', await A.ev(`return document.querySelector('#pdfSplit iframe')?.getAttribute('src')`));
