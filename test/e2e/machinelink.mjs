@@ -31,9 +31,9 @@ const cli = (...args) => execFileSync(bin, ['admin', 'machine', ...args, '-data'
 
 const machines = [];
 // A real machine: the same binary in machine mode with its own state folder.
-function machine(code) {
+function machine(code, grant = false) {
   const dir = mkdtempSync(join(tmpdir(), 'akkoord-machine-'));
-  const proc = spawn(bin, ['machine', '-state', join(dir, 'state'), '-join', join(dir, 'join'), '-store', join(dir, 'pool')],
+  const proc = spawn(bin, ['machine', '-state', join(dir, 'state'), '-join', join(dir, 'join'), '-store', join(dir, 'pool'), ...(grant ? ['-spaces',dir] : [])],
     { env: { ...process.env, AKKOORD_MACHINE_CODE: code }, stdio: ['ignore', 'pipe', 'pipe'] });
   const m = { proc, dir, log: '' };
   proc.stdout.on('data', d => { m.log += d });
@@ -103,7 +103,7 @@ try {
   // ---- make machine path: a code from the CLI on the app host ----
   const out = JSON.parse(cli('code', '-name', 'zolder', '-ttl', '10m', '-json'));
   check(/^AKM1-/.test(out.code) && out.name === 'zolder', 'the CLI prints a code for zolder');
-  const zolder = machine(out.code);
+  const zolder = machine(out.code, true);
   const listed = async () => { for (let i = 0; i < 60; i++) { const l = JSON.parse(cli('list', '-json')); if (l.some(m => m.name === 'zolder' && m.fresh)) return l; await sleep(250) } return null };
   const l = await listed();
   check(!!l && l.every(m => !JSON.stringify(m).includes('PRIVATE KEY')), 'admin machine list shows zolder in contact, with no key', zolder.log);
@@ -115,6 +115,32 @@ try {
   const pool = join(kelder.dir, 'pool'), used = () => existsSync(pool) && readdirSync(pool).length > 0;
   check(!used(), 'no store on kelder before it has a duty');
   const box = c => `${linked} [data-machine="${c}"]`;
+  // One explicitly granted disk. A fixed store still owns recordings and backups.
+  const cat = `${box(zid)} [data-row="class:catalogue"]`;
+  check(await p.until(`return !!document.querySelector('${cat} [data-folder=catalogue]')&&!document.querySelector('${box(zid)} [data-folder=backups]')&&document.querySelector('${box(kid)} [data-grant] code')?.textContent.includes('SPACES=/srv')`), 'only the granted disk offers a choice, fixed folders stay fixed');
+  await p.click(`${cat} [data-folder=catalogue]`);
+  check(await p.until(`const d=document.querySelector('#admFolder[open]');return !!d&&d.querySelector('[name=space]:checked')?.value.length===32&&!d.querySelector('[name=path]')`),'Map kiezen selects a disk id and never accepts a path');
+  for(const [w,h] of [[1440,900],[390,844]]){
+    await p.size(w,h);
+    await sleep(180);
+    check(await p.ev(`const d=document.querySelector('#admFolder');return d.scrollWidth<=d.clientWidth+1&&[...d.querySelectorAll('button,input')].every(e=>e.getBoundingClientRect().right<=innerWidth+1)`),`Map kiezen fits at ${w}px`);
+    if(process.env.E2E_SHOTS)await p.shot(`${process.env.E2E_SHOTS}/machinelink-folder-${w}.png`);
+  }
+  await p.type('#admFolder [name=budget]','0.25');
+  await p.click('#admFolder .pri');
+  const catalogue=join(zolder.dir,'akkoord','catalogue');
+  check(await p.until(`return document.querySelector('${cat} [data-duty]')?.checked===false`,15000)&&existsSync(catalogue)&&!readdirSync(catalogue).length,'the machine makes an empty catalogue folder, then offers the duty',zolder.log);
+  await p.click(`${box(zid)} details[data-details] summary`);
+  const editFolder=`${box(zid)} details[data-details] [data-folder=catalogue]`;
+  await p.click(editFolder);
+  check(await p.until(`return !!document.querySelector('#admFolder[open] [name=budget]')`),'the budget can be changed');
+  await p.type('#admFolder [name=budget]','0.5');
+  await p.click('#admFolder .pri');
+  check(await p.until(`return document.querySelector('${editFolder}')?.closest('dd')?.textContent.includes('500 MB')`,15000),'the revised budget is acknowledged');
+  await p.click(`${box(zid)} [data-remove-folder=catalogue]`);
+  await p.click('.dlg[open] .pri');
+  check(await p.until(`return !!document.querySelector('${cat} [data-folder=catalogue]')`,15000)&&!existsSync(catalogue),'the machine removes only the unused empty folder');
+  await p.size(1440,900);
   const rec = c => `${box(c)} [data-row="class:recordings"]`;
   check(await p.until(`const r=document.querySelector('${rec(kid)}');return !!r&&r.querySelector('input[value=none]')?.checked&&!!r.querySelector('input[value=copy]')&&!!r.querySelector('input[value=only]')&&
     r.textContent.includes('foto’s en video’s')&&!!r.querySelector('[data-rec-bands]')&&!document.querySelector('${box(kid)} [data-row="class:media"]')`),

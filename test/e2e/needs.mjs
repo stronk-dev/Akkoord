@@ -96,7 +96,7 @@ try {
   // Band → Spullen: the coming rehearsal as a who-brings-what checklist, with faces.
   await A.go('/band/spullen');
   const night = await A.until(`const n=document.querySelector('#wieneemtwat .ndNight[data-event="${ev.id}"]');const bas=n?.querySelector('[data-key="versterker:bas"]');return bas&&{bas:bas.textContent.replace(/\\s+/g,' '),face:!!bas.querySelector('.avs .av'),open:bas.dataset.open,coming:n.querySelector('.ndComing').textContent.replace(/\\s+/g,' '),href:n.querySelector('.ndNightHead').getAttribute('href')}`, 10000);
-  check(night && night.bas.includes('Cas') && night.face && night.open === 'false' && night.coming.includes('4 komen') && night.href.includes(`_avond_${ev.id}`) && night.href.endsWith('#needs'), 'Spullen: Wie neemt wat mee, Cas with his face on the bass amp, four coming, a tap to the evening', night);
+  check(night && night.bas.includes('Cas') && night.face && night.open === 'false' && night.coming.includes('4 komen') && night.href.endsWith(`/afspraak/${ev.id}#needs`), 'Spullen: Wie neemt wat mee, Cas with his face on the bass amp, four coming, a tap to the evening', night);
   await shots(A, 'wieneemtwat', '#wieneemtwat', '#vBand');
   await A.go(session);
   await A.until(`return document.querySelector('.ndBox [data-key="drumstel"]')`, 10000);
@@ -168,33 +168,44 @@ try {
   // ---------- the shared room ----------
   const room = (await call(A, 'POST', '/api/rooms', { name: 'De Kelder' })).j;
   await call(A, 'POST', `/api/rooms/${room.id}/bookings`, { day: DAY, start: '19:00', until: '22:00', note: 'sleutel bij Cas' });
-  await A.go('/band/pot#potRooms');
-  check(await A.until(`return document.querySelector('.ndRoomGear details summary')`, 10000), 'Pot: Wat staat er in the room');
+  await A.go(`/afspraak/${ev.id}#oefenruimte`);
+  check(await A.until(`const n=document.querySelector('#vAfspraak .ndBox');return n?.querySelector('[data-nd=copy]')?.textContent.includes('Oefenruimte vragen') && n.querySelector('.ndPreview').textContent.includes('19:00') && n.querySelector('.ndPreview').textContent.includes('personen')`),'the rehearsal offers a room request with time and head count');
+  check(await A.until(`return document.querySelector('.ndRoomGear details summary')`, 10000), 'Rehearsal: Wat staat er in the room');
   await A.click('.ndRoomGear details summary');
   await A.click('.ndRoomGear [data-np=add]');
   await A.type('.ndRoomGear .ndItem select', 'versterker:gitaar');
   await A.type('.ndRoomGear .ndItem [name=n]', '2');
   await A.ev(`document.querySelector('.ndRoomGear form').requestSubmit()`);
   check(await A.until(`return document.querySelector('.ndRoomGear p')?.textContent.includes('2 gitaarversterkers')`, 8000), 'room list saved');
-  await shots(A, 'room', '.ndRoomGear', '#vBand');
+  await shots(A, 'room', '.ndRoomGear', '#vAfspraak');
   await A.go(session);
   check(await A.until(`return document.querySelector('.ndBox [data-key="versterker:gitaar"]')?.textContent.includes('Ruimte heeft')`, 10000), 'guitar amp line: Ruimte heeft');
   check((await block(A)).includes('gedeelde ruimte De Kelder'), 'the block names the shared room');
   const code = (await call(A, 'POST', `/api/rooms/${room.id}/code`)).j.code;
   check((await call(N, 'POST', '/api/rooms/join', { code })).status === 200, 'Buren join the room');
-  await N.go('/band/pot#potRooms');
+  const neighbours=(await call(N,'POST','/api/planner/events',{day:DAY,part:'avond',kind:'repetitie',start:'20:00'})).j;
+  await N.go(`/afspraak/${neighbours.id}#oefenruimte`);
   check(await N.until(`return document.querySelector('.ndRoomGear p')?.textContent.includes('2 gitaarversterkers')`, 10000), 'the other band sees the room list');
-  const seenByN = await N.ev(`return document.querySelector('#vBand').innerText`);
+  const seenByN = await N.ev(`return document.querySelector('#vAfspraak').innerText`);
   check(!/Congas|\bCas\b|Dewi|sleutel/.test(seenByN), 'but none of De Kade\'s lines or names', seenByN.slice(0, 400));
   check((await call(N, 'GET', path)).status === 404, 'and not the evening list');
 
   // ---------- planner chip and Vandaag ----------
   await A.go(`/planner/${DAY.slice(0, 7)}?event=${ev.id}`);
   check(await A.until(`return document.querySelector('[data-needs="${ev.id}"]:not([hidden])')?.textContent.includes('Spullen:')`, 10000), 'planner card: Spullen chip', await A.ev(`return document.querySelector('[data-needs]')?.outerHTML`));
+  const atNeeds = `const b=document.querySelector('#vAfspraak.active .ndBox[data-event="${ev.id}"]');
+    if(!location.pathname.endsWith('/afspraak/${ev.id}')||location.hash!=='#needs'||!b?.querySelector('[data-key]'))return false;
+    const r=b.getBoundingClientRect();return r.top<innerHeight&&r.bottom>0`;
+  await A.click(`[data-needs="${ev.id}"]`);
+  check(await A.until(atNeeds, 10000), 'the planner chip opens this rehearsal’s room list');
   await A.go('/vandaag');
   check(await A.until(`return [...document.querySelectorAll('#jdTodo a')].some(a=>a.textContent.includes('Spullen regelen'))`, 10000), 'Vandaag: Spullen regelen for the one who asked');
   await A.ev(`[...document.querySelectorAll('#jdTodo a')].find(a=>a.textContent.includes('Spullen regelen')).click()`);
-  check(await A.until(`const b=document.querySelector('.ndBox');if(!b?.querySelector('[data-key]'))return false;const r=b.getBoundingClientRect();return r.top<innerHeight&&r.bottom>0`, 10000), 'the task opens the block in view');
+  check(await A.until(atNeeds, 10000), 'the task opens the block in view');
+  await A.size(390, 844);
+  await A.go(session + '#needs');
+  check(await A.until(atNeeds, 10000), 'a saved session link reaches the same list on a phone');
+  await A.size(1440, 900);
 
   // ---------- a stand-in reads, sets only what they bring ----------
   check((await call(A, 'PUT', `/api/members/${bram}/tier`, { tier: 'invaller' })).status === 200, 'Bram becomes a stand-in');

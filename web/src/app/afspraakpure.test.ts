@@ -25,6 +25,8 @@ test('before a rehearsal: Kom je? first, then the programme and what we need', (
 test('on the day of a gig the Draaiboek comes first; a rehearsal keeps its agenda', () => {
   assert.equal(blocksFor('optreden', 'dag')[0], 'draaiboek');
   assert.equal(blocksFor('repetitie', 'dag')[0], 'agenda');
+  assert.ok(blocksFor('repetitie', 'dag').includes('needs'));
+  assert.ok(!blocksFor('optreden', 'dag').includes('needs'));
   assert.ok(blocksFor('optreden', 'dag').includes('opnemen'));
 });
 

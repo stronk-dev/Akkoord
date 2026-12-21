@@ -16,6 +16,7 @@
 // view too (a kanttekening never touches chords or lyrics); an old version
 // or a gig sheet is read-only and the bar says why.
 
+import { bottomTool } from './bottom.ts';
 import { addKant, editKant, kantByRow, kantSpans, removeKant, respanKant, sectionRange, sheetLineCount, kantEnd, type KantSpan } from '../song/kant.ts';
 import { esc, toast } from './core.ts';
 import { icon } from './icons.ts';
@@ -38,7 +39,7 @@ const CSS = `
 #kantPlus svg{width:14px;height:14px}
 #pages .ak-ksel{background:#2f5fa71a;box-shadow:inset 3px 0 #2f5fa7}
 #pages.ak-kpick .ak-b>div[data-r],#pages.ak-kpick .ak-cl[data-ln],#pages.ak-kpick .ak-ly,#pages.ak-kpick .ak-sh[data-hr]{cursor:pointer}
-#kantBar{position:fixed;left:var(--safe-center,50%);transform:translateX(-50%);bottom:calc(16px + var(--safe-b,0px));z-index:62;width:min(560px,calc(100vw - 16px));display:grid;gap:6px;padding:10px 12px;border-radius:14px;background:var(--bg,#fff);color:var(--ink,#141210);border:1px solid #2f5fa755;box-shadow:0 8px 30px rgba(0,0,0,.22)}
+#kantBar{position:fixed;left:var(--safe-center,50%);transform:translateX(-50%);bottom:calc(var(--safe-end) + var(--below,8px));z-index:62;width:min(560px,calc(100vw - 16px));display:grid;gap:6px;padding:10px 12px;border-radius:14px;background:var(--bg,#fff);color:var(--ink,#141210);border:1px solid #2f5fa755;box-shadow:0 8px 30px rgba(0,0,0,.22)}
 #kantBar .kb-h{display:flex;align-items:center;gap:6px;font:600 14px/1.3 Inter,system-ui,sans-serif}
 #kantBar .kb-h svg{width:16px;height:16px;color:#2f5fa7;flex:none}
 #kantBar .kb-x{margin-left:auto}
@@ -65,6 +66,7 @@ export function bindKant(h: KantHost) {
   const bar = document.createElement('div');
   bar.id = 'kantBar'; bar.hidden = true; bar.setAttribute('role', 'dialog'); bar.setAttribute('aria-label', 'Kanttekening');
   document.body.append(bar);
+  bottomTool(bar);
 
   /** Rows a selection covers on the sheet: from the first line's start to the last line's end (a header: its section). */
   const span = (s: { from: number; to: number }) => {

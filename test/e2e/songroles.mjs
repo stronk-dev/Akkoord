@@ -41,26 +41,16 @@ try{
   for(const [w,h] of [[1440,900],[390,844]]){
     await a.size(w,h);
     await sleep(180);
-    // U56: my part is a fact chip, "Jij: …"; on a phone also in the facts row under the header.
-    // On a phone (U86) the facts are the object header's second line.
-    check(await a.until(`return sRoles.textContent.includes('Jij: ')&&(innerWidth>700||document.querySelector('.view.active .objhead .objsub')?.textContent.includes('Jij: '))`),'my part as a chip at '+w,await a.ev(`return [sRoles.textContent,sFacts.innerHTML]`));
-    if(w===390){
-      check(await a.ev(`const bar=document.querySelector('.sbar');return bar.scrollWidth<=bar.clientWidth+1&&sTogether.contains(sPractice)&&sPrepare.contains(sRecBtn)&&sPrepare.contains(pEdit)`),'phone song row fits and keeps the groups in the page');
-      await a.click('.view.active .objhead .objmore');
-      check(await a.until(`return [...document.querySelectorAll('.pop.sheet [role=menuitem]')].some(b=>/^Bezetting/.test(b.textContent.trim()))`),'phone: Bezetting in the song\'s ⋯ sheet');
-      await a.ev(`document.querySelector('.pop.sheet [role=menuitem]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-      continue;
-    }
-    check(await a.ev(`const bar=document.querySelector('.sbar'), sub=document.querySelector('.ssub');
-      return bar.scrollWidth<=bar.clientWidth+1&&sRoles.offsetWidth&&sTogether.contains(sPractice)&&sPrepare.contains(sRecBtn)&&sPrepare.contains(pEdit)
-        && (innerWidth>700||sub.scrollWidth<=sub.clientWidth+1)`),'song toolbar fits and groups shortcuts at '+w);
-    check(await a.ev(`const b=sRoles.getBoundingClientRect(), hint=sMineParts.getBoundingClientRect(), status=sState.getBoundingClientRect(),panes=document.querySelector('.sbar .panes').getBoundingClientRect();
-      return (innerWidth>700?b.width<200:hint.height>0&&hint.top>=b.bottom-1&&b.width<155)&&(innerWidth<701||Math.abs(panes.left-status.right)<20)`),'compact Bezetting chip, status by view controls at '+w);
-    check(await a.ev(`return pEdit.offsetWidth>0&&getComputedStyle(pEdit,'::after').content.includes('Bewerken')`),'editor toggle has a visible label at '+w);
+    check(await a.until(`return sFacts.contains(sRoles) && sRoles.offsetWidth>0 && sRoles.textContent.includes('Jij: ')`),
+      'my part has a visible action in the song facts at '+w);
+    check(await a.ev(`const b=sRoles.getBoundingClientRect();
+      return b.left>=0 && b.right<=innerWidth && b.width>0 && sRoles.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)) &&
+        [sFacts,songButtons].every(el=>el.scrollWidth<=el.clientWidth+1)`),'role button can be tapped without scrolling sideways at '+w);
+    check(await a.ev(`return pEdit.offsetWidth>0 && pEdit.innerText.includes('Bewerken')`),'editor toggle has a visible label at '+w);
     if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/song-tools-'+w+'.png');
   }
   await a.size(1440,900);
-  await a.click('#sTogether #sRoles');
+  await a.click('#sFacts #sRoles');
   check(await text(a,path+'[data-part="0"]','Anna')&&await text(a,path+'[data-part="1"]','Pim'),'usual players visible on song without extra setup');
   check(await a.until(`return !!document.querySelector('.songRoles .srFace img.av')?.naturalWidth&&!!document.querySelector('.songRoles .srFace span.av')`),'role portrait and initials fallback');
   const before=(await call(b,'GET',roles)).j;
@@ -139,7 +129,7 @@ try{
   check((await call(a,'GET',roles)).j.parts[1].players.length===1,'song lineup unaffected by the set exception');
   await b.click(path+'[data-close]');
   await a.go('/liedjes/'+song);
-  await seen(a,'#sTogether #sRoles:not([hidden])');
+  await seen(a,'#sFacts #sRoles:not([hidden])');
   await a.click('#sRoles');
   await seen(a,'.songRoles[open] .srIntro a');
   await a.click('.songRoles[open] .srIntro a');

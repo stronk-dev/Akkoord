@@ -1,3 +1,4 @@
+import { songAction } from './song-actions.mjs';
 // Browser test of Oefenen: put a song and sections on the personal work list
 // from the song view (song bar and section context menu) and from the list
 // itself (one search field that opens part, section and note), reorder,
@@ -60,7 +61,7 @@ try {
       }
       return original(...args)
     }`);
-  await A.click('#sPractice');
+  await songAction(A,'practice');
   check(await A.until(`const b=document.getElementById('prBar');return b&&!b.hidden`), 'werklijst bar opens');
   await A.type('#prBarSec', 'Refrein');
   await A.type('#prBarNote', 'wissel naar Bm');
@@ -98,11 +99,15 @@ try {
   }
   await A.size(1280,800);
 
-  // Section context menu: the Couplet.
-  await A.ev(`const s=document.querySelector('#pages [data-sec="Couplet"]');const r=s.getBoundingClientRect();s.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.x+5,clientY:r.y+5}))`);
-  const item = await A.until(`return [...document.querySelectorAll('.ctx button')].find(b=>/Op mijn werklijst/.test(b.textContent))?.textContent`);
-  check(item, 'section context menu: Op mijn werklijst');
-  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>/Op mijn werklijst/.test(b.textContent)).click()`);
+  // The keyboard, pointer and touch routes use the same section panel.
+  async function sectionAction(name, action) {
+    await A.ev(`const s=document.querySelector('#pages [data-sec="${name}"] .ak-sh');
+      const r=s.getBoundingClientRect();s.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:r.x+5,clientY:r.y+5}))`);
+    const target=`[...document.querySelectorAll('#secBar:not([hidden]) .sb-tile')].find(b=>b.textContent.trim().startsWith('${action}'))`;
+    check(await A.until(`return !!(${target})?.offsetWidth`), `section menu: ${action}`);
+    await A.ev(`(${target}).click()`);
+  }
+  await sectionAction('Couplet','Werklijst');
   check(await A.until(`return document.getElementById('prBarSec').value==='Couplet' && !document.getElementById('prBar').hidden && !document.getElementById('prBarAdd').disabled`), 'bar opens on the section');
   await A.click('#prBarAdd');
   await A.until(`return /Op je werklijst/.test(document.getElementById('prBarMsg').textContent)`);
@@ -200,7 +205,7 @@ try {
   // Song → practice: the song bar's button opens the trainer on this song.
   await A.go(`/liedjes/${song.id}`);
   check(await A.until(`return !document.getElementById('sTrain').hidden`), 'song bar: Oefen deze grepen');
-  await A.click('#sTrain');
+  await songAction(A,'train');
   check(await A.until(`return location.search==='?bron=song:${song.id}' && document.querySelectorAll('#prChanges li').length===6 && 1`), 'song → trainer: 6 wissels (A⇄B and B⇄A are one)', await A.ev(`return [location.href, document.querySelectorAll('#prChanges li').length]`));
   const ws = await syms(A);
   check(ws[0].includes('Bm') && ws.every(x => x.split('-').length === 2), 'wissels: the barre wissel first', ws);
@@ -238,9 +243,7 @@ try {
 
   // A section from the song's context menu: its reeks.
   await A.go(`/liedjes/${song.id}`);
-  await A.ev(`const s=document.querySelector('#pages [data-sec="Refrein"]');const r=s.getBoundingClientRect();s.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.x+5,clientY:r.y+5}))`);
-  await A.until(`return [...document.querySelectorAll('.ctx button')].some(b=>/Oefen de reeks/.test(b.textContent))`);
-  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>/Oefen de reeks/.test(b.textContent)).click()`);
+  await sectionAction('Refrein','Oefenen');
   check(await A.until(`return document.querySelectorAll('#prReeksen li').length===1 && document.querySelector('#prReeksen li .small').textContent==='C G D G Bm C' && 1`), 'section menu → its reeks in play order',
     await A.ev(`return [location.search, document.getElementById('prList')?.textContent.slice(0,200)]`));
 
@@ -408,7 +411,7 @@ try {
   await A.go('/oefenen?lijst=1');
   check(await A.until(`const w=(await(await fetch('/api/practice')).json()).work.find(w=>w.learn&&w.song===${song.id});return !!w&&!w.done&&!!document.querySelector('#prLearnG li[data-id="'+w.id+'"]')`),'part practice does not complete the learning assignment');
   await A.go('/liedjes/'+song.id);
-  await A.click('#sTogether #sRoles');
+  await A.click('#sFacts #sRoles');
   await A.until(`return !!document.querySelector('.songRoles[open] [data-role="practice"],.songRoles[open] [data-role="more"]')`);
   if(!await A.ev(`return !!document.querySelector('.songRoles[open] [data-role="practice"]')`))
     await A.click('.songRoles[open] [data-role="more"]');

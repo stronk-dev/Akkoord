@@ -1,0 +1,17 @@
+[
+  {"line":"| HIT . . STOP | PUSH . . . |","music":true,"marks":["HIT","STOP","PUSH"]},
+  {"line":"| Am . . stop | G . . hit | x2","music":true,"marks":["STOP","HIT"]},
+  {"line":"|: TACET | N.C. | fermate :|","music":true,"marks":["TACET","N.C.","FERMATE"]},
+  {"line":"N.C.","music":true,"marks":["N.C."]},
+  {"line":"|stop|","music":true,"marks":["STOP"]},
+  {"line":"| C HIT (voorzichtig) D |","music":true,"marks":["HIT"]},
+  {"line":"| C . STOP |","music":true,"marks":["STOP"]},
+  {"line":"A hit","music":false},
+  {"line":"STOP","music":false},
+  {"line":"Stop | C |","music":false},
+  {"line":"| D | push","music":false},
+  {"line":"| Stop met zingen |","music":false},
+  {"line":"| HIT . . STOPPEN |","music":false},
+  {"line":"| TACET nog een keer |","music":false},
+  {"line":"| C (stop) |","music":false}
+]

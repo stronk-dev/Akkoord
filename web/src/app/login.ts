@@ -17,7 +17,7 @@ import { installStaffCss, motion } from './staff.ts';
 import { qrSvg } from './qr.ts';
 import { askDialog } from './bands.ts';
 import { getAssertion, autofillHere } from './passkey.ts';
-import { serverPasskeys, forgot, when, type Reclaim, type Recovery } from './security.ts';
+import { serverPasskeys, recoveryGuide, when, type Reclaim, type Recovery } from './security.ts';
 import { requestLink } from './aanvraag.ts';
 import { policyLinks } from './datarights.ts';
 import { t, tn, fmtTime } from './i18n.ts';
@@ -49,6 +49,8 @@ const CSS = `
 #loginCode{flex:1 1 220px;min-height:52px;font-size:24px;letter-spacing:.08em;font-family:ui-monospace,Menlo,Consolas,monospace;padding:10px 12px;min-width:0}
 #loginCard form .pri{font-size:16px;padding:0 20px;min-height:52px}
 #loginCard .loginHead{display:flex;align-items:center;position:sticky;top:0;z-index:1;background:var(--bg);padding-block:6px;margin-block:-6px}
+#loginHelp summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+#loginHelp[open] summary .ic{transform:rotate(180deg)}
 #loginCard .alt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #loginCard .alt button{min-width:0;white-space:normal;overflow-wrap:anywhere;min-height:44px}
 #loginAanvraag{display:inline-block;line-height:28px}
@@ -193,7 +195,9 @@ function drawForm() {
           <input id="loginUser" name="username" autocomplete="username webauthn" autocapitalize="off" spellcheck="false" maxlength="32" required>
           <label for="loginPass" class="small">${t('login.password')}</label><input id="loginPass" name="password" type="password" autocomplete="current-password" maxlength="256" required>
           <button class="pri">${t('login.submit')}</button><div id="loginPwMsg" role="alert"></div>
-          <p class="small" id="loginForgot">${t('login.forgotQ')} ${forgot(t('login.forgot'))}</p></form></details></div>
+        </form></details></div>
+    <details id="loginHelp"><summary>${t('login.lostPhone')} ${t('login.forgotQ')} ${icon('down')}</summary>
+      <p class="small" id="loginForgot">${recoveryGuide()}</p></details>
     <div class="alt"><button type="button" data-l="pair">${icon('device')} ${t('login.pair')}</button><button type="button" data-l="restore">${icon('key')} ${t('login.restore')}</button></div>
     ${ev ? `<p class="small" id="loginSceneNew">${t('login.eventNew')} <a href="/uitagenda">${t('login.eventBack')}</a></p>` : ''}
     ${requestLink()}
@@ -210,7 +214,7 @@ function stopAutofill() { autofill?.abort(); autofill = null }
 async function passkeyWays() {
   const pk = await serverPasskeys();
   const f = document.getElementById('loginForgot'); // the server's ways are known now
-  if (f) f.textContent = 'Wachtwoord vergeten? ' + forgot();
+  if (f) f.textContent = recoveryGuide();
   if (!pk) return;
   const b = document.getElementById('loginPasskey');
   if (b) b.hidden = false;

@@ -1,0 +1,15 @@
+{
+  "kind": "tab",
+  "text": "Bas:\nG|-----|\nD|-----|\nA|-3---|\nE|---3-|\nWaar bleef de derde boot?\nBas:\nG|-----|\nD|-----|\nA|-3---|\nE|---3-|\n",
+  "parts": [
+    [
+      "Bas",
+      "G D A E",
+      2
+    ]
+  ],
+  "shared": [
+    "Waar bleef de derde boot?"
+  ],
+  "warnings": []
+}

@@ -36,6 +36,7 @@ export function blocksFor(kind: string, phase: Phase, state = 'bevestigd'): Bloc
   } else if (phase === 'dag') {
     if (gig) out.push('draaiboek', 'opnemen', 'kom');
     else out.push('agenda', 'opnemen', 'kom');
+    if (kind === 'repetitie') out.push('needs');
     out.push('takes');
   } else {
     // K27: the evening as a strip (songs as blocks, talk hatched) on top, then its takes and the one Afronden.

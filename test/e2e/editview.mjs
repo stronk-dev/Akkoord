@@ -148,7 +148,7 @@ try {
 
   // ---- scope labels elsewhere ----
   await A.go(`/liedjes/${id}`);
-  check(await A.ev(`return document.querySelector('[data-sv=paper]').dataset.tip.includes('alleen op dit apparaat')`), 'device-only sheet options say so');
+  check(await A.ev(`return document.querySelector('#pLayout').dataset.tip.includes('alleen op dit apparaat')`), 'device-only sheet options say so');
   await C.go('/liedjes');
   await C.ev(`const t=document.getElementById('src');t.value='Title: Lokaal\\n[V]\\nC\\nla\\n';t.dispatchEvent(new Event('input'))`);
   check(await C.until(`return document.getElementById('sStatus').textContent==='Alleen op dit apparaat.'`, 5000), 'scope: device song says "Alleen op dit apparaat."', await C.text('#sStatus'));
