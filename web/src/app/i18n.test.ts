@@ -128,6 +128,43 @@ test('product names follow the glossary of each language; Akkoord and chord name
   for (const l of shipped) assert.ok(cat(l)['login.invalid'].includes('K7QM-3XPA'));
 });
 
+test('a practice list, setlist, key, gig and recording keep their musical meaning across screens', () => {
+  const names: Record<string, string[]> = {
+    Werklijst: ['learn.list', 'songs.work', 'firstday.worklist'],
+    Setlijst: ['agenda.setlist'],
+    Optreden: ['agenda.gig', 'learn.show'],
+    Toonsoort: ['chart.key'],
+    Opname: ['firstday.take'],
+    Draaiboek: ['firstday.run'],
+    Soundcheck: ['chart.soundcheck'],
+    Bronnen: ['songs.sources'],
+    Grepenbalk: ['songs.stripLabel'],
+  };
+  for (const l of shipped) {
+    const glossary: Dict = JSON.parse(readFileSync(new URL('glossary/' + l + '.json', root), 'utf8'));
+    const c = cat(l);
+    for (const [term, keys] of Object.entries(names)) {
+      assert.ok(glossary[term], `${l}: glossary entry for ${term}`);
+      for (const key of keys) {
+        assert.equal(nl[key], term);
+        assert.equal(c[key], glossary[term], `${l}: ${key}`);
+      }
+    }
+    // Laden in a gig schedule has a different meaning from loading a page.
+    const arrival = {en: 'Load-in', de: 'Aufbau', fr: 'Installation'}[l];
+    assert.equal(c['chart.loadIn'], arrival);
+    assert.equal(c['firstday.arrive'], arrival);
+    assert.ok(c['agenda.loadIn'].startsWith(arrival + ' '));
+    assert.equal(c['context.recording'], c['archive.open']);
+    assert.equal(c['setpreview.open'], c['firstday.openSet']);
+    assert.equal(c['setpreview.open'], c['context.setlist']);
+    assert.ok(c['firstday.line'].toLowerCase().includes(glossary.Werklijst.toLowerCase()));
+  }
+  assert.equal(cat('en')['learn.list'], 'Practice list');
+  assert.equal(cat('fr')['chart.soundcheck'], 'Balances');
+  assert.equal(cat('de')['chart.key'], 'Tonart');
+});
+
 test('negotiate: a choice wins, then the browser by primary subtag, else English', () => {
   assert.equal(negotiate('de', ['fr-FR']), 'de');
   assert.equal(negotiate('', ['fr-BE', 'nl']), 'fr');
