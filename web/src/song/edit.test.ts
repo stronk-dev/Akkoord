@@ -1,7 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { transposeSource } from './edit.ts';
+import { transposeSource, STATUSES, statusLabel, statusFromText } from './edit.ts';
 import { parseSong } from './parse.ts';
+
+test('the song status round-trips independently of the visible rehearsal label', () => {
+  for (const [id] of STATUSES) assert.equal(statusFromText(statusLabel(id)), id);
+  assert.equal(statusLabel('oefenen'), 'Oefenen');
+  assert.equal(statusFromText('Instuderen'), 'oefenen');
+});
 
 test('transposes chords and key, keeps lyrics and alignment', () => {
   const src = 'Title: T\nKey: C\n\n[V]\nC        G/B      Am\nZomerregen, zomerregen\nla C la\n';
