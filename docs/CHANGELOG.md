@@ -17,6 +17,7 @@ What bands see in the app is not listed here.
 - The rehearsal and planner read shared room bookings and conflicts for a single day with `GET /api/rooms?day=YYYY-MM-DD`. Rent stays in the Pot.
 
 - Mijn opnames searches the private index and renders twelve players or media tiles per page. The current tab remembers the search and position for its owner.
+- Landing page: the two sides name the main features. *Voor je band* adds Samen spelen, your own part per song, stand-ins and the stage plan, splitting a rehearsal into parts, and choosing songs together; *De Scene* renames its agenda to Spelen (the Scene tab's name) and adds Uitbrengen (releases and following). README's Scene line matches. Going live joins the text when it lands (T35).
 - Shared menu, question, panel and page controls use the available viewport. Song dialogs guard unsaved edits on dismissal and restore keyboard focus.
 
 - Song display follows each player’s part, including written wind keys, lyrics only and scale degrees.

@@ -21,7 +21,7 @@ It runs as a single Go binary with SQLite, and needs no external services. The i
 - **Practice** (*Oefenen*): drill the chord changes of a song, hardest first, with a metronome.
 - **Recordings** (*Opnames*) let you upload a private rehearsal, split it into takes and publish selected takes to the band. Listen full screen, comment at a timestamp, compare takes and choose a reference. Keep session photos and videos together.
 - **Talk** (*Overleg*): conversations per song, set or session, and spaces shared with other bands.
-- **Scene** brings local gigs, jams and the musicians’ noticeboard together.
+- **Scene** brings local gigs, jams and the musicians’ noticeboard together, with forums, a musician card and stand-in list, and releases you can put online and follow.
 - **Sharing without lyrics**: a link for someone outside the band shows the song's chords and structure with *scat* (nonsense syllables) instead of the words.
 
 ### From rehearsal to gig

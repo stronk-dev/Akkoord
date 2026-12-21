@@ -12,6 +12,7 @@
 // juiste moment" off: no card. Nothing reaches the bell.
 // SHOTS=<dir>: each card and the switch at 1440 and 390 wide.
 // usage: node test/e2e/moments.mjs <baseURL> <newWolven> <newKoperkapel> <newUilen> <bin> <db>   (see run.sh)
+import { sceneAction } from './scene-check.mjs';
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, NEW_W, NEW_K, NEW_U, BIN, DB] = process.argv.slice(2);
@@ -87,7 +88,7 @@ try {
     await L.send('Emulation.setEmulatedMedia', { features: [] });
     await L.size(1280, 900); await overview(L, W); await card(L);
   }
-  await L.click('#scTip [data-mc=act][data-i="0"]');
+  await sceneAction(L, 'replace', '#scTip [data-mc=act][data-i="0"]');
   check(await L.until(`return location.pathname.endsWith('/scene/prikbord/nieuw')&&!!document.getElementById('pkForm')`), 'Nieuw bandlid zoeken opens a prikbord draft');
   check(await L.until(`return document.querySelector('#pkForm [data-kind=gezocht]')?.getAttribute('aria-checked')==='true'`), 'draft: kind Gezocht');
   check(await L.ev(`return document.querySelector('#pkForm [name=commit][value=vast]')?.checked`), 'draft: Vast bandlid');
