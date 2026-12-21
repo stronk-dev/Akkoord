@@ -20,6 +20,7 @@ import (
 const Endpoint = "https://frameworks.test/graphql"
 
 type Fake struct {
+	streams    map[string]*fakeBroadcast
 	mu         sync.Mutex
 	Keys       map[string]fw.Key
 	Objects    map[string]fw.Object
@@ -61,6 +62,9 @@ func (f *Fake) answer(token, op, name, id string, in m) (m, int) {
 	}
 	if token == "Bearer bad" || token == "Bearer " {
 		return nil, 401
+	}
+	if out, code := f.broadcast(op, id, in); code != 0 {
+		return out, code
 	}
 	switch op {
 	case "Facts":

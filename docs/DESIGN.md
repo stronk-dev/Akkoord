@@ -1549,7 +1549,7 @@ has one opaque audience, a random subject and a five-minute expiry.
 
 Object names use `ak-{random server}-{kind}-{random id}`. Never include a
 member or band identifier, song, note, chat message, photo, audio track or
-location metadata. A future video or live job must register the source and
+location metadata. A video or live job must register the source and
 apply the JWT policy before handing out a playback or ingest address.
 Connecting does not itself change placement or expose any audience route.
 The default privacy template expands `{{frameworks}}` to one removable
@@ -1564,6 +1564,13 @@ export projections, with only local IDs, state, usage and dates. A missing
 remote object counts as deleted. Tombstones expire after 30 days.
 Three consecutive failures pause work until the next one-minute probe.
 There is no background tenant inventory and no inbound webhook.
+
+The [live server](LIVE.md) checks host authority, plan and audience at
+start and again for every playback grant. Event and personal streams
+share a global reservation per account. A host band also reserves its
+own slot. Only the publisher can retrieve a new ingest key or see a
+viewer count. Neither is stored. The live scheduler collects protected
+recording parts separately from video transfers.
 
 Pausing stops remote work without removing content. Manual *Controleren*
 compares the inventory with the local registry. Confirmed disconnect first
