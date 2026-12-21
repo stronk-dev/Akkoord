@@ -113,7 +113,7 @@ try {
   await view(1440);
   check(await A.ev(`return document.querySelector('[data-check=second_admin]')?.dataset.ok==='true'&&document.querySelector('#admHandoverForm select')?.textContent.includes('Bram')`), 'two admins: Bram can take over');
   await twice(A, '#admHandoverGo', `Server overdragen aan Bram (account ${bram.account})?`);
-  check(await A.until(`return location.pathname!=='/beheer'&&document.body.dataset.ready==='1'`, 10000), 'Anna leaves Beheer');
+  check(await A.until(`return !location.pathname.endsWith('/beheer')&&document.body.dataset.ready==='1'`, 10000), 'Anna leaves Beheer');
   check(await A.until(`return (await fetch('/api/admin')).status===404`, 5000), 'Anna is no longer admin');
   check(cli('list', '-admins').includes('Bram') && !cli('list', '-admins').includes('Anna'), 'Bram is the admin now');
 
