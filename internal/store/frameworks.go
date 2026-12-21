@@ -69,6 +69,7 @@ type FWObject struct {
 	Kind, Remote, Name, State            string
 	Bytes, Seconds                       int64
 	OnlyCopy                             bool
+	VideoRole                            string
 	Attempts                             int
 }
 
@@ -142,7 +143,7 @@ func (s *Store) FWUsage(ctx context.Context) ([]FWUsage, error) {
 }
 
 func (s *Store) FWObjects(ctx context.Context, work bool) ([]FWObject, error) {
-	q := `SELECT id,kind,remote_id,remote_name,state,bytes,seconds,attempts,only_copy FROM fw_objects WHERE state<>'gone'`
+	q := `SELECT id,kind,remote_id,remote_name,state,bytes,seconds,attempts,only_copy,video_role,coalesce(media_id,0) FROM fw_objects WHERE state<>'gone'`
 	var args []any
 	if work {
 		q += ` AND state IN ('pending','deleting') AND due<=? ORDER BY state,due,id LIMIT 1`
@@ -156,7 +157,7 @@ func (s *Store) FWObjects(ctx context.Context, work bool) ([]FWObject, error) {
 	var out []FWObject
 	for rows.Next() {
 		var o FWObject
-		if err = rows.Scan(&o.ID, &o.Kind, &o.Remote, &o.Name, &o.State, &o.Bytes, &o.Seconds, &o.Attempts, &o.OnlyCopy); err != nil {
+		if err = rows.Scan(&o.ID, &o.Kind, &o.Remote, &o.Name, &o.State, &o.Bytes, &o.Seconds, &o.Attempts, &o.OnlyCopy, &o.VideoRole, &o.Media); err != nil {
 			return nil, err
 		}
 		out = append(out, o)
@@ -181,7 +182,9 @@ func (s *Store) PurgeFW(ctx context.Context) error {
 // The connector remains sealed and resumable until the prefix is empty.
 func (s *Store) DisconnectFW(ctx context.Context, c FWConfig, a Actor, inventory []FWObject) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE fw_connector SET rev=rev+1,enabled=0,disconnecting=1 WHERE rev=? AND NOT EXISTS(SELECT 1 FROM fw_objects WHERE only_copy AND state<>'gone')`, c.Rev)
+		res, err := tx.ExecContext(ctx, `UPDATE fw_connector SET rev=rev+1,enabled=0,disconnecting=1 WHERE rev=? AND NOT EXISTS(SELECT 1 FROM media_copies WHERE target='frameworks')
+ AND NOT EXISTS(SELECT 1 FROM video_policies WHERE policy LIKE 'frameworks%' OR delivery)
+ AND NOT EXISTS(SELECT 1 FROM fw_objects WHERE only_copy AND state<>'gone')`, c.Rev)
 		if err != nil {
 			return err
 		}
