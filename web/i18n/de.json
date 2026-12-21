@@ -865,7 +865,7 @@
   "set.stageLight": "Bühnenlicht",
   "set.amber": "Bernstein auf Schwarz",
   "set.redOnBlack": "Rot auf Schwarz",
-  "set.stageLightHint": "Auf einer dunklen Bühne: Das Blatt leuchtet nicht auf. Auch mit dem Knopf Licht auf der Bühne.",
+  "set.stageLightHint": "Automatisch folgt dem Design der App. Auf einem kleinen Bildschirm auch unter Bühne → Mehr → Licht.",
   "set.pen": "Stift",
   "set.penDraw": "Stift zeichnet sofort",
   "set.penDrawHint": "Dein Stift (Apple Pencil, S Pen, Surface-Stift) schreibt auf das Blatt, ohne dass du Zeichnen wählst, auch auf der Bühne. Kurz tippen bleibt tippen, lange drücken öffnet das Menü. Dein Finger scrollt und blättert. Aus: Der Stift funktioniert wie dein Finger.",

@@ -195,7 +195,7 @@ function settingsList(): [string, Field[]][] {
     [t('set.stageApp'), [
       ['stageLayout', t('songs.stage'), [['auto', auto], ['pages', t('set.pages')], ['scroll', t('set.scroll')]], t('set.stageLayoutHint')],
       ['stageScale', t('set.stageScale'), [[0.8, t('set.small')], [1, normal], [1.25, large], [1.5, xl]]],
-      ['stageLight', t('set.stageLight'), [['normal', normal], ['amber', t('set.amber')], ['red', t('set.redOnBlack')]], t('set.stageLightHint')],
+      ['stageLight', t('set.stageLight'), [['auto', t('set.auto')], ['normal', normal], ['dark', t('set.dark')], ['amber', t('set.amber')], ['red', t('set.redOnBlack')]], t('set.stageLightHint')],
       ['theme', t('set.theme'), [['auto', auto], ['light', t('set.light')], ['dark', t('set.dark')]]],
       // The phone bar's third slot (SC16): only a lid and an invaller have Oefenen and the Scene to choose from.
       ...(app.me && ['lid', 'invaller'].includes(tier()) ? [['bar3', t('set.bar3'), [['scene', t('rail.scene')], ['oefenen', t('rail.oefenen')]], t('set.bar3Hint')] as Field] : []),

@@ -81,7 +81,7 @@ akkoord-mascot{display:inline-block;width:64px}
 .smp-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 6px;margin:0;border-top:1px solid var(--line)}.smp-row .smp{margin:0}
 .empty p{margin:6px 0 0}
 .bout>akkoord-mascot{justify-self:start}
-#stageMascot{width:30px}
+
 #who{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;line-height:1.2;font-size:13px;color:#cbbdb0}
 #net:not([hidden])+#who{margin-left:0}
 #here{margin-left:auto;display:flex;gap:4px;margin-right:6px;height:28px;align-items:center;flex:none;background:none;border:0;padding:0;border-radius:22px;color:inherit;min-height:0}
@@ -1168,40 +1168,21 @@ textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);pad
 #stage .ak-screen{display:grid;grid-template-rows:100%;align-items:stretch}#stage .ak-chunk{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}#stage .ak-cut{position:relative}#stage .ak-cut::before{content:"";position:absolute;left:0;right:0;top:0;border-top:1px dashed #b9b2a8;pointer-events:none}#stage .ak-cut.now::before{border-top:2px solid var(--acc)}#stage .ak-cut.now::after{content:"nu";position:absolute;right:0;top:1px;font:600 11px/1 Inter,system-ui,sans-serif;color:var(--acc);pointer-events:none}#stage .ak-chead{flex:none;display:flex;flex-direction:column;gap:2px;overflow:hidden;font-family:Archivo,Inter,system-ui,sans-serif;color:#141210}#stage .ak-chead.inline{flex-direction:row;align-items:flex-start;gap:12px}#stage .ak-ct{flex:1;min-width:0;overflow:hidden}#stage .ak-cb{flex:1;min-height:0}#stage .ak-chunk.over .ak-cb{overflow-y:auto}#stage .ak-cp{background:transparent}#stage.scroll .ak-screen{display:grid;margin:0 auto}#stageNow{font-weight:600;color:#fff;background:var(--action);border-color:var(--action)}
 #stage.scroll{display:block;overflow-y:auto;cursor:auto}#stage.scroll .ak-page{position:relative;margin:0 auto}#pages .pw{overflow:clip}
 #stageDots{position:relative;display:flex;align-items:center;border-radius:20px;background:#f6f3efd9;max-width:min(25vw,260px);overflow-x:auto;scrollbar-width:none}
-#stageNav{position:fixed;right:calc(var(--safe-r) + 8px);bottom:calc(var(--safe-end) + 6px);z-index:51;display:flex;gap:6px;align-items:center;color:#6b645c;font-size:14px}
-#stageNav button{background:#f6f3ef;color:#141210;border-color:#e4dfd8;min-width:38px}
-#stageNav .grp{display:inline-flex;align-items:center;gap:4px;background:#f6f3efcc;border-radius:12px;padding:3px}
-#stageNav b{min-width:2.6em;text-align:center;color:#141210;font-size:13px}
+
 .ak-pause{display:grid;place-items:center;align-content:center;gap:12px;height:100%;width:100%;color:#141210;font:700 9vmin/1.1 Inter,system-ui,sans-serif}.ak-pause span{font-size:4vmin;font-weight:500;color:#6b645c}
-#stageQ{color:#6b645c;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 .ak-cover h1{font:800 28pt/1.2 Inter,system-ui,sans-serif;margin:0 0 4pt}.ak-cover p{color:#6b645c;margin:0 0 18pt;font:12pt Inter,system-ui,sans-serif}.ak-cover ol{list-style:none;padding:0;margin:0;font:15pt/1.9 Inter,system-ui,sans-serif;columns:1}.ak-cover li span{color:#c0392b;font-size:11pt}.ak-cover li i{color:#6b645c;font-size:11pt;margin-left:6pt}.ak-cover .brk{color:#6b645c;border-top:1px dashed #ccc;border-bottom:1px dashed #ccc;font-style:italic}
 #stage .ak-pn,#pages.screen .ak-pn{display:none}
-#stageNav{max-width:calc(var(--safe-w) - 16px)}
-#stageTools{display:flex;align-items:center;gap:inherit;overflow-x:auto;scrollbar-width:none;overscroll-behavior:contain}
-#stageTools>*:not([hidden]),#stageX{flex:none}
+
 #stageNav #stageDots button{min-width:24px;width:24px;height:36px;border:0;background:transparent;padding:0;display:grid;place-items:center}
 #stageDots span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #stageDots button:after{content:'';border:1px solid #8a8078;border-radius:50%;width:9px;height:9px}
 #stageDots button.on:after{background:var(--acc)}
 
-#stageP{white-space:nowrap;font-variant-numeric:tabular-nums}#stageP:empty,#stageQ:empty{display:none}
-#stageNav button{white-space:nowrap}
-#stageTools:focus-within button:focus-visible{outline-offset:-3px}
-#stageTools{scroll-snap-type:x proximity}
-#stageTools>*{scroll-snap-align:start}
-@media (max-width:760px){
-  #stageNav{gap:4px;background:#fff;border-radius:12px}
-  #stageNav .grp{gap:1px;padding:1px}
-  #stageNav button{padding:4px;min-width:30px;font-size:12px;white-space:nowrap}
-  #stageNav b{font-size:11px;min-width:2em}
-  #stageMascot{display:none}
-  #stageQ:not(:empty){font-size:12px}
-  #stageNav #stageX{min-width:40px;font-size:0}
-  #stageX:after{content:'×';font-size:20px}
-}
+
 #stage .ak-b.ak-now{box-shadow:-9px 0 0 -5px var(--acc)}
 #stage[hidden] ~ #stageStatus #stagePulse{display:none}
-#stagePulse{display:flex;align-items:center;gap:8px;flex:none;padding:4px 8px;border-radius:12px;background:#201e1c;color:white;font:700 19px/1.1 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#stagePulse{display:flex;min-height:36px;align-items:center;gap:8px;flex:none;padding:4px 8px;border-radius:12px;background:#201e1c;color:white;font:700 19px/1.1 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 #stagePulse[data-rhythm]::after{content:attr(data-rhythm);font-size:.84em;border:1px solid currentColor;border-radius:4px;padding:.1em .3em}
 #stagePulse b{text-align:center;width:2ch}#stagePulse span{display:flex;gap:3px}
 #stagePulse i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.38}
@@ -1257,40 +1238,113 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageSrc[hidden],#stageAudio[hidden],#stageAudio:not(:has(>:not([hidden]))){display:none!important}
 #stageSrc [data-pitch],#stageAudio [data-pitch]{max-width:124px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:44px;min-width:44px}
 #stageSrc:has(+ #stageAudio:not([hidden])) [data-pitch]{display:none}
-@media(max-width:1220px){
-  #stageNav:has(#stageMore[aria-expanded=false]) #stageSrc [data-pitch]:not([hidden]){display:block;max-width:94px}
-  #stageSrc:has([data-pitch]:not([hidden])) .ss-t{display:none}
-}
-#stageAudio .np-speed{width:auto;min-height:38px;max-width:145px;color:#141210;background:#fff}
-#stageNav #stagePlay[aria-pressed=true]{color:white;background:#141210}
-#stageNav #stageT{white-space:nowrap}
-#stageNav #stageT:before{content:'Blad ';font-weight:400}
-#stageMore{display:none}
+/* Fixed page-turn rail. The active source sits above it, outside the five slots. */
+#stageNav{position:fixed;inset:auto var(--safe-r) calc(var(--safe-end) + 4px) var(--safe-l);z-index:51;--paper:#fff;--pad:#f6f3ef;--type:#141210;--border:#e4dfd8;--chosen:#141210;--contrast:#fff}
+#stageNav,#stageTools{font:600 12px/1.2 Inter,system-ui,sans-serif;color:var(--type);background:var(--paper)}
+#stageNav button{display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;min-width:32px;min-height:40px;padding:2px 6px;font:inherit;color:var(--type);background:var(--pad);border:1px solid var(--border);border-radius:10px}
+#stageNav button .ic{width:18px;height:18px}
+#stageNav button:disabled{opacity:.52}
+#stageNav button:focus-visible{outline-offset:-3px}
+#stageNav button:is([aria-pressed=true],.on,#stageNow){background:var(--chosen);color:var(--contrast)}
+#stageStrip,#stageTransport,#stageTools section,#stageNav .grp{display:flex;align-items:center;gap:4px;justify-content:center}
+#stageStrip{height:52px;font-variant-numeric:tabular-nums}
+#stageStrip>button,#stageExtras>button,#stageLockBtn,#stageLight{flex-direction:column;gap:1px}
+#stageStrip>button{height:48px}
+#stageStrip #stageSkip>span:first-child{display:flex;align-items:center;justify-content:center}
+#stageQ{font-size:14px}
+.stage-forward,#stageP,#stageKeyName{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stagePosition{max-width:112px;min-width:0;text-align:center}
+#stagePosition:has(#stageP:empty):has(#stageDots[hidden]),#stageStrip:has(#stageNow:not([hidden])) #stagePlay{display:none}
+#stageTools{display:contents}
+#stageToolsHead,#stageTools h3,#stageStrip #stageMore,#stageTools .stageMobile,#stageTools #stageLights .grp{display:none}
+#stageTools section{border-left:1px solid var(--border);padding-left:4px}
+#stageTools .grp>span{text-align:center}
+#stageTools small{display:block;font-size:12px;font-weight:500}
+#stageTools #stageParts{max-width:75px;white-space:normal}
+#stageTransport{max-width:100%;overflow:hidden}
+#stageAudio{min-width:0}
+#stageAudio .np-speed{width:auto;min-width:0;min-height:38px;max-width:145px;color:var(--type);background:var(--paper)}
+#stageNav #stageSrc .ss-t{color:inherit}
+#stageNav #stageTransport button{min-height:44px}
+#stageNav #stageSrc .ss-name{min-width:0}
+#stageLockBtn{order:6}
+#stageX{order:7}
+#stageNav #stageSkip{max-width:168px;min-width:70px}
+#stageNextTitle:not(:empty):before{content:' · '}
+#stageTools #samenGroup{margin:0;max-width:78px}
+#stageTools #samenGroup button{white-space:normal;min-width:0}
 @media(min-width:1221px){
-  #stageTools{flex-wrap:wrap;justify-content:flex-end}
-  #stageNav:has(#stageSrc:not([hidden])){gap:4px}
-  #stageNav:has(#stageSrc:not([hidden])) button{padding-inline:7px}
+ #stageSheetTools{order:1}
+ #stageSongTools{order:2}
+ #stageLights{order:3}
+ #stageExtras{order:4}
+ #stagePosition{display:flex;flex-direction:column;align-items:center}
+ #stageDots{max-width:100%}
+ #stageStrip{padding-inline:4px}
+ #stageStrip>*,#stageTools section{min-width:0}
+ #stageNav #stageSkip{flex:1}
+ #stageNav #stageT{white-space:nowrap}
+ #stageNav #stageKeyName{max-width:100px}
+ #stageTools .grp>span{white-space:nowrap}
+ #stageNav #stageLockBtn{border-color:currentColor}
 }
-body:has(#stage:not([hidden])) #toast.background-news{display:none}
+@media(min-width:1221px) and (max-width:1439px){
+ #stageNav{font-size:11px}
+ #stageNav #stageStrip button{padding-inline:3px}
+ #stageNav #stageStrip :is(.grp,section),#stageStrip{gap:2px}
+ #stageNav #stagePosition{max-width:58px}
+ #stageTools .stageSpeedName{display:block;max-width:60px;white-space:normal;overflow-wrap:anywhere;line-height:1}
+ #stageTools #stageKeyName{max-width:76px;font-size:10px}
+ #stageNav #stageSkip{min-width:60px}
+ #stageTools #samenGroup{max-width:52px}
+ #stageNav #stageStrip #samen{font-size:11px}
+ #stageTools #stageLockBtn{font-size:10px}
+ #stageNav #stageParts{max-width:64px}
+}
 @media(max-width:1220px){
-  #stageNav{background:#fff;border-radius:12px;align-items:flex-end}
-  #stageNav #stageMore{display:flex;align-items:center;justify-content:center;min-width:40px;flex:none}
-  #stageNav #stageTools{flex-wrap:wrap;justify-content:flex-end;overflow:hidden auto;max-height:calc(var(--safe-h) - 24px)}
-  #stageNav:has(#stageMore[aria-expanded=false]) #stageTools>:not(#stagePlayAlong,#stageSrc,#stageP,#stageDots,.grp:has(#stageT),.grp:has(#stagePlay),#stageLay){display:none}
-  /* Bladeren stays in the folded bar (hands-free on stage, P54b); its speed is under ⋯. */
-  #stageNav:has(#stageMore[aria-expanded=false]) .grp:has(#stagePlay)>:not(#stagePlay){display:none}
-  #stageNav #stageMore[aria-expanded=true]{background:#141210;color:#fff}
+ #stageStrip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:3px;padding-inline:3px}
+ #stageStrip:has(#stageSkip[hidden]) #stagePosition{grid-column:span 2}
+ #stageStrip:not(:has(#stageSkip[hidden])) #stagePosition{display:none}
+ #stageNav #stageStrip>button{min-width:0;max-width:none;padding-inline:1px;font-size:clamp(11px,3.2vw,13px)}
+ #stageNav #stageSkip{gap:0}
+
+ #stagePosition,#stageDots{max-width:100%}
+ #stageNav #stageDots button{height:28px;min-height:28px}
+ #stageStrip #stageMore{display:flex}
+ #stageTools:popover-open{display:flex;flex-direction:column;gap:8px;position:fixed;inset:auto 0 calc(var(--safe-end) + 57px);width:min(480px,var(--safe-w) - 12px);max-height:calc(var(--safe-h) - 74px);margin:0 auto;padding:10px 12px 14px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--border);border-radius:18px;box-shadow:0 10px 36px #0004;font-size:14px}
+ #stageTools[popover]:not(:popover-open){display:none}
+ #stageTools::backdrop{background:#0003;bottom:calc(var(--safe-end) + 56px)}
+ #stageTools #stageToolsHead{display:flex;justify-content:space-between;align-items:center;position:sticky;top:-10px;background:var(--paper);z-index:1}
+ #stageTools .stageMobile{display:inline}
+ #stageTools #stageLockBtn{order:0;flex-direction:row;gap:8px;min-height:48px;background:var(--chosen);color:var(--contrast)}
+ #stageTools h3{display:block;flex-basis:100%;margin:0;font:700 14px/1.2 Archivo,Inter,system-ui,sans-serif}
+ #stageTools section{border:0;border-top:1px solid var(--border);padding:9px 0 0;gap:6px;flex-wrap:wrap;justify-content:start}
+ #stageTools section button,#stageTools #stageParts,#stageTools #samenGroup{min-height:44px;max-width:none;flex:auto}
+ #stageTools section .grp{flex:1 0 100%;justify-content:space-between}
+ #stageTools .grp>span{display:flex;align-items:center;gap:8px}
+ #stageTools .grp button{min-width:44px;flex:none}
+ #stageTools #stageLight{display:none}
+ #stageTools #stageLights .grp{display:flex}
+ #stageTools #stageLights button{flex:1;padding-inline:3px;font-size:13px}
+ #stageNav #stageTransport{flex-wrap:wrap;gap:1px}
+ #stageNav #stageTransport #stageSrc{max-width:100%}
+ #stageNav #stageAudio{max-width:100%}
 }
-@media(max-width:760px){
-  #stageNav:has(#stageSrc:not([hidden])):has(#stageMore[aria-expanded=false]) #stageTools>:not(#stagePlayAlong,#stageSrc,.grp:has(#stagePlay)){display:none}
-  #stageNav button{min-height:40px}
-  #stageNav #stagePlayAlong{min-width:40px}
-  #stageAudio{max-width:100%;flex-wrap:wrap}
-  #stageNav:has(#stageMore[aria-expanded=false]) #stageTools>:is(#stageDots,#stageLay){display:none}
-  #stageTools{min-width:0}
-  #stageSrc{max-width:min(calc(var(--safe-w) - 152px),calc(100% - 44px))}
-  #stageNav .grp:has(#stagePlay){max-width:100%;flex-wrap:wrap;justify-content:center}
+@media(max-width:520px){
+ #stageNav #stageNextTitle{display:block;font:500 10px/1.1 Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis}
+ #stageNextTitle:not(:empty):before{content:none}
 }
+#stageNav.dimmed:not(:has(:focus-visible)){visibility:hidden}
+#stageNav.dimmed:not(:has(:focus-visible)):after{content:'';position:absolute;inset:auto 0 0;height:1px;background:var(--border);visibility:visible}
+#stageNav.dimmed:not(:has(:focus-visible)) :is(#stageP,#stageQ){visibility:visible;position:absolute;inset:auto 0 0;max-width:none;text-align:center;font-size:11px;opacity:.7;pointer-events:none}
+#stageNav.dimmed:not(:has(:focus-visible)):has(#stageSkip:not([hidden])) #stageP{visibility:hidden}
+#stageNav[data-light=dark]{--type:white;--paper:black;--pad:#181818;--border:#4d4d4d;--chosen:white;--contrast:black}
+#stage[data-light=dark]{background:black;color:white;box-shadow:0 0 0 100vmax black}
+#stage[data-light=dark] :is(.ak-page,.ak-chead,.ak-pause){background:black;color:white;--ak-chord:#ff917e!important}
+#stage[data-light=dark] :is(.ak-s,.ak-m,.ak-sh,.ak-lb,.ak-pause span,.ak-rm){color:#dedede}
+body[data-stagelight=dark] :is(#stagePulse,#stageClock,#stageNext,#stageLock button){background:#181818;color:white;border-color:#444}
+body[data-stagelight=dark] #stageNext :is(.sn-key,.sn-k){color:inherit}
+
 #sing{position:fixed;inset:0;z-index:80;background:#0d0c0b;color:#f4efe9;display:grid;grid-template-rows:auto auto minmax(0,1fr);padding:calc(10px + var(--safe-y,0px)) calc(16px + var(--safe-r,0px)) 0 calc(16px + var(--safe-l,0px))}
 #sing .sg-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#sing .sg-bar .sp{flex:1}#sing .sg-title{font-size:18px}#sing .sg-src{color:#b7afa6}
 #sing .sg-time{font-variant-numeric:tabular-nums;min-width:4em;text-align:center;opacity:.8}
@@ -1337,15 +1391,26 @@ body[data-stagelight=red] :is(#stagePulse,#stageClock,#stageNext,#stageLock butt
 #stageLock button{position:relative;overflow:hidden;border-radius:22px;padding:10px 18px;background:#f6f3efee;color:#141210;border:1px solid #e4dfd8;font-size:14px;user-select:none;-webkit-user-select:none;touch-action:none}
 #stageLock .ul-ring{position:absolute;inset:0;transform-origin:left;transform:scaleX(0);background:#e2462c33}
 #stageLock button.holding .ul-ring{transform:scaleX(1);transition:transform 1.5s linear}
-#stage.in-set{top:calc(var(--safe-y) + 40px)}
-#stageStatus{position:fixed;left:calc(var(--safe-l) + 8px);right:calc(var(--safe-r) + 8px);top:calc(var(--safe-y) + 6px);z-index:51;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
+#stage{top:calc(var(--safe-y) + var(--stage-top,0px));bottom:calc(var(--safe-end) + 56px + var(--stage-source,0px))}
+#stage.in-set{top:calc(var(--safe-y) + max(42px,var(--stage-top,0px)))}
+@media(max-width:740px){#stage.in-set.has-next{top:calc(var(--safe-y) + max(72px,var(--stage-top,0px)))}}
+#stageLeave .dlga{flex-wrap:wrap}
+#stageLeave .dlga button{white-space:normal}
+#stageNav #stageTransport #stageAudio>*{flex-shrink:1}
+
+#stageStatus{position:fixed;left:calc(var(--safe-l) + 8px);right:calc(var(--safe-r) + 8px);top:calc(var(--safe-y) + 6px);z-index:51;display:flex;align-items:center;flex-wrap:wrap;gap:4px;pointer-events:none}
+#stageStatus #stageClock{flex:0 1 auto}
+#stageStatus #stageNext{margin-left:auto;max-width:100%}
+#stageStatus #stagePulse{max-width:100%;overflow:hidden}
+#stageStatus #samenGroup{pointer-events:auto;margin-left:0;max-width:45%;background:#f6f3ef;color:#141210}
+#stageStatus #samenGroup button{min-height:32px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #stageClock,#stageNext{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #stageClock{flex:none;max-width:100%;background:#f6f3efe6;color:#141210;border:1px solid #e4dfd8;border-radius:12px;padding:4px 10px;font:500 14px Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
 #stageClock[data-pace=over]{border-color:#e2462c;box-shadow:inset 3px 0 0 #e2462c}#stageClock[data-pace=under]{box-shadow:inset 3px 0 0 #2e9d57}
 #stageNext{background:#f6f3efee;color:#141210;border:1px solid #e4dfd8;border-radius:12px;padding:4px 10px;font:14px/1.25 Inter,system-ui,sans-serif;pointer-events:none}
 @media(max-width:740px){
-  #stage.in-set.has-next{top:calc(var(--safe-y) + 64px)}
-  #stageStatus{align-items:flex-start;flex-direction:column;gap:4px}
+
+  #stageStatus{gap:4px} #stageStatus:has(#stageClock:not([hidden])) #stageNext{flex-basis:100%}
   #stageClock,#stageNext{max-width:100%;padding:3px 8px;font-size:13px}
 }
 #stageNext .sn-k{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#6b645c}#stageNext .sn-key{font-weight:700;color:#c33620}#stageNext span{margin-left:4px}
@@ -1852,14 +1917,14 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 #samenGroup #samen:is([data-mode=lead],[data-mode=follow]):not([data-private=true]){background:#b4f1d8;color:#103e36}
 #samenGroup #samen[data-mode=invite]{background:#eeeaff;color:#3b3484}
 #samenGroup button:hover{filter:brightness(.91)}
-#stageNav #samenGroup{background:#f6f3ef;color:#141210}
+
 @media(max-width:850px){.top:has(#samen:not([hidden])) :is(h1,.whot){display:none}.top:has(#samen:not([hidden])) #here .hdot:nth-child(n+2){display:none}}
 @media(max-width:600px){
   .top:has(#samen:not([hidden])) #here,.top:has(#samen:not([hidden])) #net{display:none}
   #samenGroup button{padding-inline:7px;max-width:28vw;font-size:12px}
   .top:has(#samen:not([hidden])) #bandBtn{min-width:35px;padding-right:4px}
   .top:has(#samen:not([hidden])) #bandBtn .ic{display:none}
-  #stageNav #samenGroup button{max-width:35vw}
+
 }
 @media(max-width:365px){.top:has(#samen:not([hidden])):has(#admBtn:not([hidden])) #logo{display:none}} /* the mascot stays; only next to Samen and Beheer at the narrowest is there no room */
 @media print{#samenGroup{display:none}}
@@ -2312,13 +2377,40 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 <div id="toast" role="status" hidden></div>
 <div id="stage" role="region" aria-label="Podium" tabindex="-1" hidden></div>
 <div id="stageBar" hidden><i></i></div>
-<div id="stageNav" hidden><div id="stageTools"><span id="stageP" aria-hidden="true"></span><button id="stageNow" hidden data-tip="Terug naar het stuk dat de band speelt">Naar nu</button><div id="stageDots" hidden></div><akkoord-mascot id="stageMascot"></akkoord-mascot>
-  <span class="grp" title="Even transponeren, alleen op dit scherm (bovenop jouw weergave)"><button id="stageDn" aria-label="Halve toon omlaag">−½</button><b id="stageT">±0</b><button id="stageUp" aria-label="Halve toon omhoog">+½</button></span>
-  <button id="stageLay" data-tip="Indeling: automatisch (bladeren op elk scherm), pagina's of scrollen"></button>
-  <span class="grp"><button id="stagePlay" aria-label="Automatisch doorbladeren" data-tip="Het blad vanzelf laten doorlopen. De snelheid hiernaast geldt alleen voor het blad."></button><button id="stageSlow" aria-label="Langzamer bladeren">−</button><b id="stageSpd" data-tip="Bladersnelheid van het blad"></b><button id="stageFast" aria-label="Sneller bladeren">+</button></span>
-  <span id="stageQ"></span><button id="stageInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad"></button>
-  <button id="stageParts" hidden aria-pressed="false">Andere partijen tonen</button>
-  <button id="stageLight" data-tip="Podiumlicht: normaal, amber of rood op zwart" aria-label="Podiumlicht"></button><button id="stageLockBtn" aria-pressed="false" data-tip="Vergrendelen: tikken doet niets meer, het pedaal werkt wel. Houd het slot vast om te ontgrendelen" aria-label="Vergrendelen"><span data-ic="lock"></span></button><button id="stagePedal" data-tip="Pedaal testen en instellen" aria-label="Pedaal"><span data-ic="key"></span></button><button id="stageTune" data-tip="Stemmen met de microfoon" aria-label="Stemmen"><span data-ic="note"></span></button></div><button id="stageMore" aria-controls="stageTools" aria-expanded="false" aria-label="Meer podiumknoppen"><span data-ic="dots"></span></button><button id="stageX" aria-label="Sluiten">Sluiten (Esc)</button></div>
+<div id="stageNav" hidden>
+  <div id="stageTransport"></div>
+  <div id="stageStrip">
+    <button id="stagePrev" aria-label="Vorige liedje"><span data-ic="left"></span>Vorige</button>
+    <button id="stageSkip"><span><span id="stageQ"></span><span data-ic="right"></span></span><span class="stage-forward">Volgende<span id="stageNextTitle"></span></span></button>
+    <div id="stagePosition"><span id="stageP"></span><div id="stageDots" hidden></div></div>
+    <button id="stagePlay" aria-label="Automatisch doorbladeren" data-tip="Het blad vanzelf laten doorlopen"><span data-ic="play"></span>Bladeren</button>
+    <button id="stageNow" hidden data-tip="Terug naar het stuk dat de band speelt"><span data-ic="right"></span>Naar nu</button>
+    <button id="stageMore" aria-controls="stageTools" aria-expanded="false" aria-label="Meer podiumknoppen"><span data-ic="dots"></span>Meer</button>
+    <div id="stageTools" aria-label="Podium">
+      <div id="stageToolsHead"><b>Podium</b></div>
+      <button id="stageLockBtn" aria-pressed="false" data-tip="Je pedaal blijft werken. Houd het slot vast om te ontgrendelen" aria-label="Vergrendelen"><span data-ic="lock"></span>Vergrendelen</button>
+      <section id="stageSongTools"><h3>Dit liedje</h3>
+        <div class="grp" data-tip="Alleen op dit scherm"><button id="stageDn" aria-label="Halve toon omlaag">−½</button><span><b>Toon <span id="stageT">±0</span></b><small id="stageKeyName"></small></span><button id="stageUp" aria-label="Halve toon omhoog">+½</button></div>
+        <button id="stageParts" hidden aria-pressed="false">Andere partijen tonen</button>
+      </section>
+      <section id="stageSheetTools"><h3>Blad</h3>
+        <div class="grp"><button id="stageSmaller" aria-label="Kleinere letters">−</button><span>Letters<small id="stageScale"></small></span><button id="stageBigger" aria-label="Grotere letters">+</button></div>
+        <button id="stageLay" data-tip="Wissel tussen pagina’s en scrollen"></button>
+        <div class="grp"><button id="stageSlow" aria-label="Langzamer bladeren">−</button><span><span class="stageSpeedName">Blader<wbr>snelheid</span><small id="stageSpd"></small></span><button id="stageFast" aria-label="Sneller bladeren">+</button></div>
+      </section>
+      <section id="stageLights"><h3>Licht</h3>
+        <button id="stageLight" aria-label="Podiumlicht"></button>
+        <div class="grp"><button data-light="normal">Normaal</button><button data-light="dark">Donker</button><button data-light="amber">Amber</button><button data-light="red">Rood</button></div>
+      </section>
+      <section id="stageExtras"><h3>Gereedschap</h3>
+        <button id="stageInk" hidden aria-label="Tekenen"><span data-ic="pencil"></span>Tekenen</button>
+        <button id="stageTune" aria-label="Stemmen"><span data-ic="note"></span>Stemmen</button>
+        <button id="stagePedal" aria-label="Pedaal"><span data-ic="key"></span>Pedaal<span class="stageMobile"> instellen</span></button>
+      </section>
+    </div>
+    <button id="stageX" aria-label="Sluiten" data-tip="Sluiten (Esc)"><span data-ic="x"></span>Sluiten</button>
+  </div>
+</div>
 <div id="inkBar" hidden></div>
 <div id="print"></div>
 <script type="application/json" id="i18nAssets">{"en":"/assets/en.json","de":"/assets/de.json","fr":"/assets/fr.json"}</script>

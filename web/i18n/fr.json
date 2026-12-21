@@ -874,7 +874,7 @@
   "set.stageLight": "Lumière de scène",
   "set.amber": "Ambre sur noir",
   "set.redOnBlack": "Rouge sur noir",
-  "set.stageLightHint": "Sur une scène sombre : la feuille ne s’allume pas. Aussi avec le bouton Lumière sur scène.",
+  "set.stageLightHint": "Le réglage automatique suit le thème de l’application. Sur petit écran, voir aussi Scène → Plus → Lumière.",
   "set.pen": "Stylet",
   "set.penDraw": "Le stylet dessine tout de suite",
   "set.penDrawHint": "Ton stylet (Apple Pencil, S Pen, stylet Surface) écrit sur la feuille sans choisir Dessiner, aussi sur scène. Un tapotement reste un tapotement, un appui long ouvre le menu. Ton doigt fait défiler et tourne les pages. Désactivé : le stylet fonctionne comme ton doigt.",
