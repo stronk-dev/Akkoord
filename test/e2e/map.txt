@@ -757,6 +757,24 @@ web/brand/akkoord-logo-mail.png mail mailrecover
 # FrameWorks: only the isolated test transport
 internal/frameworks/*.go       frameworksadmin
 internal/frameworks/fwfake/*.go frameworksadmin
+test/e2e/livearchive.mjs SELF
+internal/db/migrations/0182_live_archive.sql livearchive
+internal/server/livearchive.go livearchive
+internal/server/livearchive_test.go NONE
+internal/server/archiveclips.go livearchive
+internal/server/broadcast_poll.go livearchive
+internal/server/media.go livearchive
+internal/server/standalone.go livearchive
+internal/store/livearchive.go livearchive
+internal/store/media.go livearchive
+internal/frameworks/dvr.go livearchive
+internal/frameworks/dvr_test.go NONE
+internal/frameworks/fwfake/dvr.go livearchive
+internal/frameworks/fwfake/broadcast.go livearchive
+internal/frameworks/fwfake/fake.go livearchive
+web/src/app/archiveclip.ts livearchive
+web/src/app/videos.ts livearchive
+web/src/app/media.ts livearchive
 web/src/app/broadcast*.ts live livechat
 test/e2e/live-rtc.mjs live livechat
 web/src/app/report.ts livechat
