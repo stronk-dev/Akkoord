@@ -1210,6 +1210,12 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 	visible := out[:0]
 	for i := range out {
 		n := &out[i].Notice
+		if n.Kind == "scene-release" && n.What == "credit" && n.FollowCard == 0 && n.FollowBand == 0 {
+			if s.creditNotice(ctx, acct, n) {
+				visible = append(visible, out[i])
+			}
+			continue
+		}
 		if n.FollowCard != 0 {
 			owner, err := s.CardAccount(ctx, n.FollowCard)
 			if err != nil || !s.CardChannelVisible(ctx, acct, owner) {

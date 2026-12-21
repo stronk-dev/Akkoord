@@ -75,7 +75,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `leider-tabs-opruimen`, `lid-ongedaan-na-inklappen`,
 `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
-`lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`, `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
+`lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`, `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`. Oefenen: `lid-practise`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`,
 `lid-drill`, `lid-grip`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`.
@@ -209,7 +209,7 @@ visitor and audience (2.18).
 | 6. Melden | Report a post, reply or release, also without an account. | *Melden*; the public report form, `/melden/{code}` |
 
 **Measured by.** `leider-bandpage`, `leider-bandphoto`, `leider-audience`,
-`leider-release`, `leider-releases`, `lid-cijfers`, `leider-post`, `aan-next`,
+`leider-release`, `leider-releases`, `lid-cijfers`, `lid-delen-insta`, `leider-post`, `aan-next`,
 `aan-listen`, `aan-luisteren-bus`, `lid-luisteren`, `nieuw-ontdekken`, `nob-demo`, `aan-event-nonames`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
 `host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`, `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`, `host-person-jam`,
 `leider-support`, `band-support-reply`, `inv-wilspelen`, `lid-prikbord`, `lid-prikbord-bord`, `oud-often` (2.8, `none`).
@@ -347,7 +347,7 @@ page, retires the offer on this device for that band member and keeps
 
 **Measured by.** `new-first`, `new-tour`, `new-roles`, `new-recovery`, `new-next`,
 `new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
-`new-invite-learn`, `new-invite-set`, `vis-login`, `vis-lost-phone`, `vis-getin`, `lid-me`, `lid-bar-swap`, `lid-recovery`,
+`new-invite-learn`, `new-invite-set`, `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`, `lid-account-veilig`, `lid-bar-swap`, `lid-recovery`,
 `lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,
 `lid-video-zuinig`, `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`, `lid-report` (step 6).
@@ -923,9 +923,11 @@ and also browsable on its own.
   gebruikersnaam en wachtwoord* form that says plainly a forgotten password
   cannot be reset (DESIGN §6.3), *Koppel dit apparaat* (shows a code and QR to
   approve on a signed-in device), *Herstelcode gebruiken* and the *Band
-  aanvragen* link. A terugkoppelcode turns the dialog into the 72-hour wait
-  (what comes back, what does not, the time), which signs the device in by
-  itself when the wait ends. It **cannot be dismissed**: Esc only closes a
+  aanvragen* link. A band reclaim or an administrator's return code starts
+  a 72-hour wait. The dialog shows what comes back, the remaining time and
+  the local due date. A playhead crosses three bars, one per day. Each
+  completed rest fades. The server signs the device in when the wait ends.
+  Email recovery skips the wait. The dialog **cannot be dismissed**: Esc only closes a
   sub-step (pairing, the password form, the form opened from the wait). After
   signing in, the requested route loads again with the band's data (a deep
   link such as `/opnames/sessie/…` keeps its path; a bare one opens in the
@@ -1608,6 +1610,7 @@ keeps the author in the conversation when someone answers.
   pleinen, which open in the Scene. The planner's event card
   has a *Scene* button that opens the event page (`/scene/{id}`), where the host band sets it up.
 - **Listening.** Luisteren opens with music from followed bands and musicians. *Alles afspelen* starts the list in Nu speelt, including its Media Session controls and automatic advance. Below it are *Nieuw op deze server* with region, genre and kind filters, *Jouw lijst* (private saves) and, for musicians, *Van jou*. The server checks every release and every audio request against its current audience. No listener or follower counts appear. Voor jou offers up to three recent releases. A musician without a band can select a file on Vandaag with *Iets laten horen*. It stays private until they confirm the release.
+- **Releasing music.** The editor suggests the take’s line-up and the URLs from the song header. A musician with an active card can agree to a credit from their bell. Only that musician can opt into public attribution or withdraw on the release page. Changing a role requires fresh permission. An artist confirms everyone on the recording agrees before publishing it outside the app. *Delen* opens after publishing and from the release or *Van jou*. It offers the access-checked link and a QR code. Public releases add an external link and embed code. Native sharing uses the public link when available. External music services are plain links.
 - **Introducing yourself.** A musician without a band can open Café →
   *Stel je voor* and use the hint in the reply field. Nothing is posted
   until they send it. Personal messages show *Nieuw hier* during the first
@@ -4595,10 +4598,13 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
   - *Geld*: your net balance in Wie betaalde wat, then the line to check.
   - *Opslag*: your own recordings and photos across bands.
   - *Muzikantkaart*: off or visible, with what is on it.
-  - *Je account*: three checks (herstelcode, a second sign-in way, the
-    e-mail address when mail is on), the device count and the
-    notification state. It opens Instellingen at the first group with
-    something missing.
+  - *Je account* shows a tuner beside the recovery code, another way to
+    sign in, a confirmed address when mail is enabled, and a second device.
+    Each missing item moves the needle 15° towards flat. With all in place
+    it reads *Zuiver*. The heading and needle open the first missing
+    setting. Each string opens its own setting. The same tuner sits above
+    Instellingen → Account. Device count and notifications stay in the tile.
+    The summary counts the visible strings. Vandaag counts tasks separately.
   - Later, *Volgers*: the follower total of your Muzikantkaart, shown
     only to you (§7.0.5).
   - Aanhang: *Nieuw om te horen* replaces *Opslag*.
@@ -4608,8 +4614,9 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
 
 Since U92 (U78 M8) no tab strip on a phone (up to 700 px): the sections are a
 list under the Kop, a live line each, and a section opens with *‹ Ik*. The
-tiles the list already answers (Geld, Kaart, Account) step aside; Mijn bands
-and Opslag stay. Inside a group of Instellingen only the group's own back shows.
+tiles for Geld and Kaart step aside. Mijn bands, Opslag and Je account stay.
+The tuner puts its strings under the needle as tappable chips. Inside a
+group of Instellingen only the group's own back shows.
 
 ```text
 ┌──────────────────────────────┐
@@ -6902,6 +6909,15 @@ groep*):
   laten zien hoe ver ik ben*. Below, under *Mijn werklijst*, the member's
   own items and the search field to add one. *Klaar (n)* holds every ticked
   item of both groups.
+- **Oefenmaten** below the gig rings shows the member's own *Klaar* log
+  for the selected part. Each week starts on Monday. A beat is a local day,
+  a note opens the entries for that date and *Alle dagen* clears the filter.
+  Repeated ticks stack up to three heads. A rest leaves the day open.
+  Today’s playhead starts or resumes the existing session. The fermata
+  opens the first gig ring. It appears next to the heading if that gig is
+  today or falls after Sunday. Three weeks fit a phone and five a desktop,
+  with whole bars wrapping when the buttons need more room. The graphic
+  has a spoken summary and the same privacy boundary as the list.
 - **One tick, stored once.** A Leerlijst song is a `work_items` row with
   `learn_list` set (migration 0132 moved every learn item over with its
   tick and dropped `learn_items`). The Leerlijst API (`PUT

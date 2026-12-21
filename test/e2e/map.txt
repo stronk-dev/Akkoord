@@ -152,6 +152,7 @@ test/e2e/scene-check.mjs        moments prikbord jam pleinen
 test/e2e/mobile-overlays.mjs    review
 
 # ---- sign-in, accounts, bands, members ----------------------------------------
+web/src/app/aftellen.ts         reach signin admin mailrecover
 web/src/app/login.ts            band bands reach signin admin signedout about datarights agenda
 web/src/app/skeleton.ts         signedout about
 web/src/app/landing.ts          signedout about i18n landing reach
@@ -926,7 +927,7 @@ web/src/app/objectpage.ts                setphone
 test/e2e/setphone.mjs                    SELF
 # Het verloop (J53-1) and the shared music-sign renderer (J53-0)
 web/src/app/setcurve.ts                  setphone journeys
-web/src/app/staff.ts                     setphone afspraak bezetting
+web/src/app/staff.ts                     setphone afspraak bezetting practice signin admin reach
 web/src/music/keysig.ts                  setphone
 testdata/keysig/**                       NONE
 
@@ -1293,6 +1294,7 @@ web/src/app/settingsui.ts       ik notify i18n spotify signedout thuis search ba
 web/src/app/settingsui.test.ts  NONE
 web/src/app/ik.ts               ik
 web/src/app/ikoverzicht.ts      ik thuis tiers band crew
+web/src/app/accounttuner.ts     ik thuis mail reach
 web/src/app/profile.ts          ik band needs songroles tiers walkthrough
 internal/server/overzicht.go    ik thuis tiers
 internal/store/mystorage.go     ik
@@ -1342,6 +1344,7 @@ internal/db/migrations/0118_learn_notices.sql leren
 web/src/app/today.ts             leren vandaag
 web/src/app/tiles.ts             leren vandaag
 web/src/app/practice.ts          leren practice
+web/src/app/oefenmaten.ts         practice leren reeks reach targets
 web/src/app/talkview.ts          leren
 web/src/app/setlists.ts          leren
 web/src/app/songs.ts             leren
@@ -1647,3 +1650,17 @@ web/src/app/recplayer.ts            luisteren
 web/src/app/volgen.ts               luisteren
 web/src/app/ikopnames.ts            luisteren
 internal/db/migrations/0166_listening.sql luisteren
+
+internal/server/releaseinfo.go      release publicrelease muzikantpagina luisteren
+internal/store/releaseinfo.go       release publicrelease muzikantpagina luisteren
+internal/server/publicrelease.go    release publicrelease muzikantpagina luisteren
+internal/server/releases.go         release publicrelease muzikantpagina luisteren
+internal/store/social.go            release publicrelease muzikantpagina luisteren
+web/src/app/releaseinfo.ts          release publicrelease muzikantpagina luisteren
+web/src/app/releases.ts             release publicrelease muzikantpagina luisteren
+web/src/app/kanaal.ts               release publicrelease muzikantpagina luisteren
+web/src/app/cardpublish.ts          release publicrelease muzikantpagina luisteren
+web/src/app/muzikant.ts             release publicrelease muzikantpagina luisteren
+web/src/app/luisteren.ts            release publicrelease muzikantpagina luisteren
+web/src/app/talkview.ts             release publicrelease muzikantpagina luisteren
+internal/db/migrations/0167_release_info.sql release publicrelease muzikantpagina luisteren

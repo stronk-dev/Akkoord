@@ -54,7 +54,7 @@ try {
 
   // ----- the take: a song with lyrics and chords, one published chapter -----
   await A.go('/opnames');
-  const song = await A.ev(req('POST', '/api/songs', { body: `Title: Lantaarn\n\n[Couplet]\n${CHORDS}\n${LYRIC}\n` }));
+  const song = await A.ev(req('POST', '/api/songs', { body: `Title: Lantaarn\nLink: https://lantaarn.bandcamp.com/track/weg · demo\n\n[Couplet]\n${CHORDS}\n${LYRIC}\n` }));
   const src = await A.ev(`${MAKE_WAV}
     let r=await (await fetch('/api/recordings',{method:'POST',headers:${H},body:JSON.stringify({name:'Repetitie',day:'${DAY}',part:'avond',size:b.length,type:'audio/wav'})})).json();
     await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
@@ -89,14 +89,35 @@ try {
   const pageOn = await A.ev(req('GET', '/api/band/page'));
   const slug = pageOn.j?.page?.public?.slug;
   check(pageOn.j?.page?.public?.on && pageOn.j?.page?.public?.bio && slug, 'the public band page is on, its other choices kept', pageOn.j?.page?.public);
+  // A cover image: a picture made in the page, as if picked.
+  await A.ev(`const c=document.createElement('canvas');c.width=600;c.height=400;const g=c.getContext('2d');g.fillStyle='#d9480f';g.fillRect(0,0,600,400);g.fillStyle='#fff';g.fillRect(250,150,100,100);
+    const b=await new Promise(r=>c.toBlob(r,'image/png'));const dt=new DataTransfer();dt.items.add(new File([b],'hoes.png',{type:'image/png'}));
+    const i=document.querySelector('#relDlg [name=file]');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await A.ev(`return document.querySelector('#relDlg [name=cover][value=image]').checked&&document.getElementById('relFileName').textContent==='hoes.png'`), 'picking a file selects Eigen afbeelding and names it');
+  check(await A.ev(`return document.querySelector('#relDlg [name=links]')?.value==='https://lantaarn.bandcamp.com/track/weg'`), 'prefilled only the song URL');
+  await A.click('#relSave');
+  check(await A.ev(`return document.querySelector('#relDlg')?.open&&!document.querySelector('#relDlg [name=rights]').checked`), 'everyone on the recording must agree');
+  await A.click('#relDlg [name=rights]');
   await A.click('#relSave');
   check(await A.until(`return !document.getElementById('relDlg')&&/Uitgebracht voor iedereen, ook zonder account/.test(${toast.slice(7)})`, 10000), 'released for everyone', await A.ev(toast));
   const rel = (await A.ev(req('GET', '/api/band/releases'))).j?.releases?.[0];
   const pub = `/p/${slug}/r/${rel?.id}`;
   check(rel?.audience === 'public' && rel.allow_download && rel.public_url === pub, 'stored: public, download, its public address', rel);
 
+  check(await A.until(`return document.querySelector('#relShare[open] [data-copy]')?.dataset.copy===location.origin+${JSON.stringify(pub)}&&!!document.querySelector('#relQR svg')`),'public release opens Delen with the public URL and QR code');
+  await shot(A, 'delen');
+  await A.click('#relShare .dlga button');
+  await A.go('/scene/luisteren');
+  const share = `[data-listen=eigen] [data-release="${rel.id}"] [data-ls-share]`;
+  check(await A.until(`return !!document.querySelector('${share}')?.checkVisibility()`),'the owner can share without opening the row menu');
+  await A.click(share);
+  check(await A.until(`return document.querySelector('#relShare[open] textarea')?.value.includes('/embed')`),'Van jou uses the same sheet');
+  await A.click('#relShare .dlga button');
+
   // The app's release page: the public link and, for a lid, the embed code.
   await A.go(`/scene/bands/1/r/${rel.id}`);
+  await A.until(`return !!document.querySelector('#relPage [data-rel-share]')`);
+  await A.click('#relPage [data-rel-share]');
   check(await A.until(`return document.querySelector('#relPublic a')?.getAttribute('href')===${JSON.stringify(pub)}&&/\\/embed/.test(document.querySelector('#relEmbed textarea')?.value)`, 8000),
     'the app shows the public page and the embed code');
 
@@ -109,6 +130,7 @@ try {
   await V.until(`return location.pathname===${JSON.stringify(pub)}&&document.readyState==='complete'`);
   check(await V.ev(`return document.getElementById('title')?.textContent==='Lantaarn'&&/december/.test(document.getElementById('note')?.textContent)&&!!document.getElementById('player')`),
     'visitor: title, note and player');
+  check(await V.ev(`return document.querySelector('meta[property="og:image"]')?.content===document.querySelector('#release img.cov')?.src&&!!document.querySelector('a[href="https://lantaarn.bandcamp.com/track/weg"]')&&!document.querySelector('iframe')`), 'link previews use the uploaded cover, Ook op is a plain link');
   const pageText = await V.ev(`return document.documentElement.outerHTML`);
   check(!/geheime regel|Cmaj7|F#m7b5|Bbsus4|Anna|Repetitie/i.test(pageText) && !/<script/i.test(pageText), 'no song text, chords, member names, session or script on the page');
   check(await V.until(`const a=document.getElementById('player');if(a.preload!=='metadata'){a.preload='metadata';a.load()}return a.readyState>=1&&a.duration>5`, 10000), 'visitor: the player loads the take');

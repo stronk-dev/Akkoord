@@ -214,6 +214,8 @@ export const JOURNEYS = c => {
       start: '/setlijsten/987654', steps: [tap('#goneBack')], goal: '#vSets.active' }),
     J('lid-practise', 'lid', 'weekly', 'phone', 'What should I practise?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Oefenen (werklijst)',
       steps: [nav('oefenen')], goal: '#prWork li' }),
+    J('lid-oefenmaten', 'lid', 'weekly', 'desk', 'Heb ik genoeg geoefend?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Oefenen → Oefenmaten',
+      steps: [nav('oefenen')], goal: '#prMaten .omBeat[aria-current=date]' }),
     J('lid-chart', 'lid', 'daily', 'phone', 'Open the chart of a song', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Liedjes → song',
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sStage' }),
     // P55/P58: with an Apple Pencil a still tap stays a tap and a hold opens the menu; a pen line on the
@@ -513,6 +515,8 @@ export const JOURNEYS = c => {
       steps: [...ik, tap('.ovpic')], goal: '[data-prole]' }),
     J('lid-photo', 'lid', 'rare', 'phone', 'Change my photo', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Jij in {band}', act: true,
       steps: [...ik, tap('.ovpic')], goal: '[data-p=pick]' }),
+    J('lid-account-veilig', 'lid', 'monthly', 'desk', 'See what is missing from my account and open its setting', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Ik → Overzicht → Je account', act: true,
+      steps: [...ik], goal: '#ovAccount .tuneString[data-tuned=false]' }),
     J('lid-recovery', 'lid', 'rare', 'desk', 'Save my recovery code', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Account', act: true,
       steps: [...who, menu('Account'), tap('[data-unfold="phrase"]')], goal: '#generate' }),
     J('lid-passkey', 'lid', 'rare', 'desk', 'Sign in without this device (passkey or password)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Account',
@@ -578,11 +582,11 @@ export const JOURNEYS = c => {
     // ("tik op een sectiekop" on a phone; it said "rechtsklik" before). The header's panel has
     // the Werklijst tile: the goal, and tapping it is the act (counted, not performed).
     J('lid-section-work', 'lid', 'weekly', 'phone', 'Put one section of a song on my werklijst (U88)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Song → the sheet: tap the section header → Werklijst', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), T('^Refrein', { sel: '#pages .ak-sh' })], goal: { t: '^Werklijst', in: '#secBar', sel: 'button' },
+      prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), T('^Refrein', { sel: '#pages .ak-sh' })], goal: { t: '^Werklijst', in: '#secBar', sel: 'button' },
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [T('^Refrein', { sel: '#pages .ak-sh' })] } }),
     J('lid-section-note', 'lid', 'weekly', 'phone', 'Find my own reminder and edit it while practising the chorus', {
       moment: 'glance', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Song → section → Werklijst → my note',
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), T('^Refrein', { sel: '#pages .ak-sh' }), tap('#secBar .sb-tile:has(.sb-private)')],
+      prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), T('^Refrein', { sel: '#pages .ak-sh' }), tap('#secBar .sb-tile:has(.sb-private)')],
       trigger: { kind: 'the open song at home', path: `/liedjes/${c.ids.zomerregen}`, steps: [T('^Refrein', { sel: '#pages .ak-sh' }), tap('#secBar .sb-tile:has(.sb-private)')] },
       goal: '#prBar:not([hidden]):has(#prBarAdd:enabled) #prBarNote:not(:placeholder-shown)' }),
     J('leider-gegevens','leider','monthly','desk','Correct the key and title without transposing the song',{
@@ -789,6 +793,8 @@ export const JOURNEYS = c => {
       steps: [nav('band')], goal: '#bYear a.tmain' }),
     J('lid-kroniek', 'lid', 'rare', 'desk', "The band's history (Kroniek)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Overzicht → Kroniek',
       steps: [nav('band')], goal: '#bKron ol.kroniek li' }),
+    J('lid-delen-insta', 'lid', 'monthly', 'phone', 'Share the public release link in a story', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:4, act:true, home:'Scene → Luisteren → Van jou → Delen → Link kopiëren',
+      steps:[nav('scene'),tap('#scTabs [data-tab=luisteren]'),tap('[data-listen=eigen] [data-ls-share]')], goal:'#relShare[open] [data-copy*="/p/"]' }),
     J('lid-cijfers', 'lid', 'monthly', 'desk', 'Did anyone listen to our new release? (U29)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Uitgaven tile (phone: the Bandpagina row) → Bandpagina → Uitgaven: plays per week and the follower total, never who',
       steps: [nav('band'), tap('#bRelTile a.tmain', { vp: 1440 }), tap('#bSecs [data-tab=bandpagina]', { vp: 390 })], goal: '#relNums' }),
     J('lid-news', 'lid', 'rare', 'desk', "What's new in Akkoord", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'avatar menu → Wat is nieuw',
@@ -819,7 +825,7 @@ export const JOURNEYS = c => {
     J('lid-luisteren', 'lid', 'daily', 'phone', 'Hear the latest music from people I follow', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:2, home:'Scene → Voor jou → Nieuw van wie je volgt',
       prep:c.listenFollow?.(true), steps:[nav('scene'),tap('#scMusic [data-play-release]')], goal:'#recNow .np-links a[href*="/r/"]' }),
     J('nieuw-ontdekken', 'nieuw', 'monthly', 'phone', 'Discover an artist and follow them while the track plays', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:4, home:'Scene → Luisteren → Nieuw op deze server → Nu speelt',
-      prep:c.listenFollow?.(false), steps:[nav('scene'),tap('#scTabs [data-tab=luisteren]'),tap('[data-listen=nieuw] [data-play-release]'),tap('#recNow [data-volg]')], goal:'#recNow [data-volg][aria-pressed=true]' }),
+      prep:c.listenFollow?.(false), steps:[nav('scene'),tap('#scTabs [data-tab=luisteren]'),tap(`[data-listen=nieuw] [data-play-release="${c.listeningRelease}"]`),tap('#recNow [data-volg]')], goal:'#recNow [data-volg][aria-pressed=true]' }),
     J('lid-scene', 'lid', 'monthly', 'desk', "What's on in the scene?", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Spelen',
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]')], goal: '.view.active li[data-item] a[data-ev]' }),
     J('band-support-reply', 'lid', 'monthly', 'desk', 'Reply to a support request on behalf of the band', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Scene → Spelen → Gezocht voor een avond → Wij willen wel',
@@ -894,9 +900,9 @@ export const JOURNEYS = c => {
     // tap the chord on the sheet, open Versieringen, tick one. It is saved with the song text.
     // A guitarist at home, working out the song with the instrument in hand: tap the chord on
     // the sheet, its versieringen are listed beside the diagram; the tick is the act (UX §4am).
-    J('lid-versiering', 'lid', 'monthly', 'desk', 'Mark one or two versieringen (hammer-on/pull-off notes) on a chord in the song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → tap the chord → tick a versiering', act: true,
-      prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pages .ak-c[data-c="Am7"]')], goal: '#inspB .orn [data-o]',
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pages .ak-c[data-c="Am7"]')] } }),
+    J('lid-versiering', 'lid', 'monthly', 'desk', 'Mark one or two versieringen (hammer-on/pull-off notes) on a chord in the song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → tap the chord → Andere greep kiezen → tick a versiering', act: true,
+      prep: c.sheetShown, steps: [...songs, T('Zes snaren', { sel: '[data-k]' }), tap('#pages:has([data-showparts]) .ak-c[data-c="D"]'), tap('#chordLook button')], goal: '#inspB .orn [data-o]',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zessnaren}`, steps: [tap('#pages:has([data-showparts]) .ak-c[data-c="D"]'), tap('#chordLook button')] } }),
     J('lid-musician', 'lid', 'monthly', 'desk', 'Find a musician in the Gids and see their level', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Gids → Muzikanten → their page (U65)',
       steps: [nav('scene'), tap('#scTabs [data-tab=gids]'), tap('#mkList a.mkname')], goal: '#vScene:has(#scGuide [data-tab=muzikanten][aria-current=page]) #mpPage' }),
     J('lid-card-instrument', 'lid', 'rare', 'phone', 'Reuse a fixed band instrument on my card without publishing', {
@@ -1414,6 +1420,9 @@ export const JOURNEYS = c => {
       start: `/p/${c.slug}`, steps: [], goal: '#fanJoin' }),
     J('vis-uitagenda', 'bezoeker', 'rare', 'desk', "What's on at this server's bands?", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: '/uitagenda',
       start: `/p/${c.slug}`, steps: [T('Uitagenda', { sel: 'a' })], goal: 'article.ev' }),
+    J('kwijt-hoelang', 'bezoeker', 'rare', 'phone', 'I used a return code on this phone. How long do I still have to wait?', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: '/ → Inloggen → remaining time',
+      prep: c.waitingPhone, steps: [tap('#lndInvite')], goal: '#reclaimDue .waitBars' }),
     J('vis-login', 'bezoeker', 'weekly', 'phone', 'Sign in with a code', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: '/ → Inloggen', act: true,
       steps: [tap('#lndInvite')], goal: 'dialog[open] input' }),
     // The landing (J63): a visitor finds how to get in with one tap on "Hoe kom ik erbij?" in the hero.

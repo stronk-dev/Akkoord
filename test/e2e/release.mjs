@@ -61,6 +61,7 @@ try {
   await invite(A, G, 'aanhang', 'Fan');
   check((await G.ev(req('GET', '/api/me'))).j?.tier === 'aanhang', 'the fan is aanhang');
 
+  check((await B.ev(req('PUT','/api/me/muzikantkaart',{on:true,name:'Baslijn',instruments:['bas']}))).status===200,'a bandmate has an active card');
   // ----- the take: a song with lyrics, a recording, one published chapter -----
   await A.go('/opnames');
   const song = await A.ev(req('POST', '/api/songs', { body: `Title: Lantaarn\n\n[Couplet]\nAm      F       C\n${LYRIC}\n` }));
@@ -86,6 +87,7 @@ try {
   check(await A.until(`const d=document.getElementById('relDlg');return d?.open&&d.querySelector('[name=title]').value==='Lantaarn'&&d.querySelector('[name=aud][value=aanhang]').checked&&!d.querySelector('[name=down]').checked&&d.querySelector('[name=down]').disabled`),
     'the form: the song title, Band en aanhang, no download (not eigen werk)');
   await A.ev(`const f=document.querySelector('#relDlg form');f.title.value='Lantaarn (live)';f.note.value='Live in de oefenruimte. ${LYRIC.toUpperCase()}!'`);
+  check(await A.ev(`const d=document.querySelector('#relPeople');if(!d)return false;d.open=true;const c=d.querySelector('[data-musician]');if(!c)return false;c.checked=true;d.querySelector('[data-role]').value='Bas';return true`),'request a musician credit');
   // A cover image: a picture made in the page, as if picked.
   await A.ev(`const c=document.createElement('canvas');c.width=600;c.height=400;const g=c.getContext('2d');g.fillStyle='#d9480f';g.fillRect(0,0,600,400);g.fillStyle='#fff';g.fillRect(250,150,100,100);
     const b=await new Promise(r=>c.toBlob(r,'image/png'));const dt=new DataTransfer();dt.items.add(new File([b],'hoes.png',{type:'image/png'}));
@@ -104,6 +106,8 @@ try {
   check(rel?.title === 'Lantaarn (live)' && rel.cover === 'image' && rel.audience === 'aanhang', 'stored: title, image cover, aanhang', rel);
   const page = `/scene/bands/1/r/${rel?.id}`;
 
+  check(await A.until(`return document.querySelector('#relShare[open]')?.textContent.includes('cover')&&!document.querySelector('#relEmbed')`),'cover explains why only a signed-in link is offered');
+  await A.click('#relShare .dlga button');
   // ----- a bandmate: the band page and the release page -----
   await B.go('/scene/bands/1');
   check(await B.until(`return document.querySelector('#tCardReleases [data-release="${rel.id}"] a')?.textContent==='Lantaarn (live)'`, 8000), 'a bandmate sees it on the band page');
@@ -111,6 +115,16 @@ try {
   check(await B.until(`return document.getElementById('relTitle')?.textContent==='Lantaarn (live)'&&document.querySelector('#relPage img.relcov')?.naturalWidth>0&&document.querySelector('#relPage ak-preview')&&/december/.test(document.getElementById('relNote')?.textContent)`, 8000),
     'and on its own page: cover, title, note, player');
   check(await B.ev(`return !document.body.innerText.includes('geheime regel')&&!/Anna|Repetitie/.test(document.getElementById('relPage').innerText)`), 'no song text, member names or session on the page');
+
+  check(await B.ev(`return !document.querySelector('#relPage a[href*="/scene/muzikanten/"]')&&!!document.querySelector('#relCredit')`), 'the invitee decides, the credit is not displayed yet');
+  await B.click('#noticeBtn');
+  check(await B.until(`return !!document.querySelector('.ntl [data-nt-credit][data-reply=yes]')`),'the bell offers consent');
+  await B.click('.ntl [data-nt-credit][data-reply=yes]');
+  check(await B.until(`return !document.querySelector('.ntl [data-nt-credit]')`),'one tap answers and clears the request');
+  await B.go(page);
+  check(await B.until(`return document.querySelector('#relPage a[href*="/scene/muzikanten/"]')?.textContent==='Baslijn'&&!document.querySelector('#relCredit [name=creditPublic]').checked`),'credit is signed-in only by default');
+  await B.click('#relCredit [data-credit=no]');
+  check(await B.until(`return !!document.querySelector('#relCredit')&&!document.querySelector('#relPage a[href*="/scene/muzikanten/"]')`),'revoked without the publisher');
 
   // ----- the aanhang -----
   await G.go('/scene/bands/1');
