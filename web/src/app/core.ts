@@ -420,25 +420,186 @@ export function actToast(label: string, acts: { label: string; icon?: string; ru
   arm();
 }
 
-// ---------- inspector: the one contextual panel ----------
-let inspReturn: HTMLElement | null = null;
-const covering = matchMedia('(max-width:700px)');
-function inspectorMode() {
-  const box = $('insp');
-  if (covering.matches && !box.hidden) {
-    box.setAttribute('role','dialog'); box.setAttribute('aria-modal','true');
-  } else { box.removeAttribute('role'); box.removeAttribute('aria-modal') }
+// ---------- menus, questions, contextual panels and full-page tasks ----------
+type OverlayKind = 'menu' | 'ask' | 'panel' | 'page';
+interface OverlayOptions {
+  kind: OverlayKind;
+  root: HTMLElement;
+  title?: string;
+  /** A header already containing the title, optionally also the close button. */
+  head?: HTMLElement;
+  /** Menus manage focus as a stack. The inspector supplies its own opener. */
+  opener?: HTMLElement | null;
+  onDismiss?: () => void;
+  dirty?: () => boolean;
+  busy?: () => boolean;
+  focusHeading?: boolean;
 }
-covering.addEventListener('change', inspectorMode);
-document.addEventListener('keydown', e => {
-  const box = $('insp');
-  if (e.key !== 'Tab' || !covering.matches || box.hidden || document.querySelector('dialog[open],.ctx') || !$('stage').hidden) return;
+type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+const fields = 'input:not([type=hidden],[type=search],[type=submit],[type=button]),textarea,select';
+const fieldValue = (f: Control) => f instanceof HTMLInputElement && /^(checkbox|radio)$/.test(f.type)
+  ? String(f.checked) : f instanceof HTMLSelectElement && f.multiple
+    ? JSON.stringify([...f.selectedOptions].map(o => o.value)) : f.value;
+
+function loopTab(e: KeyboardEvent, box: HTMLElement) {
+  if (e.key !== 'Tab' || e.defaultPrevented) return;
   const items = [...box.querySelectorAll<HTMLElement>('a[href],button,input,textarea,select,summary,[tabindex]')].filter(el => el.tabIndex >= 0 && el.offsetWidth && !el.matches(':disabled'));
   if (!items.length) return;
   const i = items.indexOf(document.activeElement as HTMLElement);
   if (i < 0 || (e.shiftKey ? i === 0 : i === items.length - 1)) {
     e.preventDefault(); items[e.shiftKey ? items.length - 1 : 0].focus();
   }
+}
+
+/** Adopt an existing surface so its forms, native dialog semantics and
+ *  any live resources remain the responsibility of the calling feature.
+ *  User dismissals are guarded. Successful saves and forced account changes
+ *  can still call close() directly. */
+export function overlay(o: OverlayOptions) {
+  const { root, kind } = o, d = root instanceof HTMLDialogElement ? root : null;
+  const opener = o.opener === undefined ? document.activeElement as HTMLElement | null : o.opener;
+  const events = new AbortController(), { signal } = events;
+  root.dataset.overlay = kind;
+  const head = o.head ?? document.createElement('div');
+  head.classList.add('ovHead');
+  if (!o.head) {
+    if (kind === 'menu') {
+      head.classList.add('popDismiss');
+      head.innerHTML = `<b>${esc(o.title)}</b>`;
+    } else {
+      const title = root.querySelector('h2') ?? document.createElement('h2');
+      if (o.title) title.textContent = o.title;
+      head.append(title);
+    }
+    root.prepend(head);
+  }
+  const heading = head.querySelector<HTMLElement>('h2,b')!;
+  heading.tabIndex = -1;
+  if (!root.hasAttribute('aria-labelledby') && !root.hasAttribute('aria-label')) {
+    heading.id ||= 'ov' + uid();
+    root.setAttribute('aria-labelledby', heading.id);
+  }
+  const x = head.querySelector<HTMLButtonElement>('button[aria-label="Sluiten"]') ?? document.createElement('button');
+  x.type = 'button'; x.classList.add('ovClose'); x.setAttribute('aria-label', 'Sluiten');
+  if (!x.parentNode) { x.innerHTML = icon('x'); head.append(x) }
+  const grab = head.querySelector<HTMLElement>('.ovGrab') ?? document.createElement('span');
+  grab.className = 'ovGrab'; grab.setAttribute('aria-hidden', 'true'); head.prepend(grab);
+  const initial = new WeakMap<Control, string>();
+  const formFields = () => [...root.querySelectorAll<Control>(fields)].filter(f => f.form);
+  const clean = () => { for (const f of formFields()) initial.set(f, fieldValue(f)) };
+  const changed = () => formFields().some(f => initial.has(f) && initial.get(f) !== fieldValue(f));
+  let asking = false;
+  const dismiss = async (after?: () => void) => {
+    if (asking || signal.aborted || o.busy?.()) return;
+    if ((o.dirty ?? changed)()) {
+      asking = true;
+      const discard = await modal({ title: 'Weggooien?', note: 'Je wijzigingen zijn nog niet bewaard.', ok: 'Weggooien', cancel: 'Verder bewerken' });
+      asking = false;
+      if (!discard || signal.aborted || o.busy?.()) return;
+    }
+    if (after) after();
+    else if (o.onDismiss) o.onDismiss();
+    else d?.close();
+  };
+  const release = (restore = true) => {
+    events.abort();
+    if (restore && opener?.isConnected && (document.activeElement === document.body || root.contains(document.activeElement))) opener.focus({ preventScroll: true });
+  };
+  const request = () => { void dismiss() };
+  x.addEventListener('click', request, { signal });
+  if (kind === 'page') {
+    const back = document.createElement('button');
+    back.type = 'button'; back.innerHTML = icon('left') + ' Terug'; back.className = 'ovBack';
+    back.addEventListener('click', request, { signal }); head.prepend(back);
+  }
+  // Start only on the handle. Scrolling a list, typing or moving the caret
+  // can never discard a form. Pointer capture also works with a stylus.
+  let start: { id: number; x: number; y: number } | null = null;
+  grab.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    start = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    if (e.isTrusted) grab.setPointerCapture(e.pointerId);
+  }, { signal });
+  grab.addEventListener('pointercancel', () => { start = null }, { signal });
+  grab.addEventListener('pointerup', e => {
+    if (!start || e.pointerId !== start.id) return;
+    const dy = e.clientY - start.y, dx = Math.abs(e.clientX - start.x);
+    start = null;
+    if (dy >= 48 && dy > dx) request();
+  }, { signal });
+  if (kind !== 'menu') {
+    clean();
+    // Inspector forms can arrive after a fetch. Remember a newly mounted
+    // field before the first edit, without treating searches as drafts.
+    root.addEventListener('focusin', e => {
+      const f = e.target as Control;
+      if (f.matches(fields) && f.form && !initial.has(f)) initial.set(f, fieldValue(f));
+    }, { signal });
+    if (d) {
+      d.classList.add('dlg');
+      d.addEventListener('keydown', e => loopTab(e, d), { signal });
+      d.addEventListener('cancel', e => {
+        if (e.defaultPrevented) return;
+        e.preventDefault(); request();
+      }, { signal });
+      d.addEventListener('close', () => release(), { signal });
+      d.addEventListener('click', e => {
+        if (e.target !== d) return;
+        const r = d.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) request();
+      }, { signal });
+      if (!d.isConnected) document.body.append(d);
+      d.showModal();
+    }
+    const focus = () => {
+      if (signal.aborted || root.hidden || !root.isConnected) return;
+      const first = [...root.querySelectorAll<HTMLElement>('input,textarea,select')].find(f =>
+        f.offsetWidth && !f.matches(':disabled,[readonly],[type=hidden],[type=radio],[type=checkbox],[type=range],[type=file]'));
+      (o.focusHeading ? heading : first ?? heading).focus({ preventScroll: true });
+    };
+    if (d) focus();
+    else {
+      heading.focus({ preventScroll: true });
+      queueMicrotask(() => { if (!signal.aborted) { clean(); if (document.activeElement === heading) focus() } });
+    }
+  }
+  // A phone sheet opened on a section should leave its first lines visible.
+  // Reserve only the space needed above that panel, inside the song scroller.
+  const section = kind === 'panel' && opener?.closest<HTMLElement>('#pages [data-seq],#stage [data-seq]');
+  if (section) requestAnimationFrame(() => {
+    if (signal.aborted || !section.isConnected || !matchMedia('(max-width:700px)').matches) return;
+    const scroller = section.closest<HTMLElement>('#pages,#stage')!;
+    const top = scroller.getBoundingClientRect().top + 8;
+    if (section.getBoundingClientRect().bottom > root.getBoundingClientRect().top) {
+      scroller.scrollTop += section.getBoundingClientRect().top - top;
+      root.classList.add('ovContext');
+      root.style.setProperty('--ov-context', (top + Math.min(120, section.offsetHeight)) + 'px');
+      signal.addEventListener('abort', () => {
+        root.classList.remove('ovContext'); root.style.removeProperty('--ov-context');
+      }, { once: true });
+    }
+  });
+  return { dismiss, release, clean };
+}
+
+// ---------- inspector: the one contextual panel ----------
+let inspReturn: HTMLElement | null = null;
+const covering = matchMedia('(max-width:1279px)');
+let inspOverlay: ReturnType<typeof overlay> | undefined;
+export const dismissInspector = () => { void inspOverlay?.dismiss() };
+function inspectorMode() {
+  const box = $('insp');
+  const modal = covering.matches && !box.hidden && !box.classList.contains('dock');
+  $('inspShade').hidden = !modal;
+  if (modal) {
+    box.setAttribute('role','dialog'); box.setAttribute('aria-modal','true');
+  } else { box.removeAttribute('role'); box.removeAttribute('aria-modal') }
+}
+covering.addEventListener('change', inspectorMode);
+document.addEventListener('keydown', e => {
+  const box = $('insp');
+  if (e.key !== 'Tab' || !box.hasAttribute('aria-modal') || box.hidden || document.querySelector('dialog[open],.ctx') || !$('stage').hidden) return;
+  loopTab(e, box);
 });
 let inspClose: (() => void) | null = null;
 export function inspector(title: string, onClose?: () => void): HTMLElement {
@@ -448,7 +609,8 @@ export function inspector(title: string, onClose?: () => void): HTMLElement {
   if (opening) inspReturn = document.activeElement as HTMLElement;
   $('insp').hidden = false;
   inspectorMode();
-  if (opening) $('inspX').focus({ preventScroll: true });
+  inspOverlay?.release(false);
+  inspOverlay = overlay({ kind: 'panel', root: $('insp'), head: $('insp').querySelector('header')!, opener: inspReturn, onDismiss: closeInspector });
   document.body.classList.add('insp-open');
   inspClose = onClose ?? null;
   const b = $('inspB');
@@ -457,10 +619,10 @@ export function inspector(title: string, onClose?: () => void): HTMLElement {
 }
 export function inspTitle(t: string) { $('inspT').textContent = t }
 export function closeInspector() {
-  const restore = $('insp').contains(document.activeElement);
+  inspOverlay?.release();
+  inspOverlay = undefined;
   $('insp').hidden = true;
   inspectorMode();
-  if (restore) inspReturn?.focus({ preventScroll: true });
   inspReturn = null;
   document.body.classList.remove('insp-open');
   $('inspB').replaceChildren();
@@ -525,7 +687,7 @@ if (viewport) {
 /** Clamp fixed popovers on both axes, including when a keyboard opens. */
 export function placePopup(el: HTMLElement, x: number, y: number) {
   el.style.left = `clamp(calc(var(--safe-l) + 6px), ${x}px, calc(100vw - var(--safe-r) - ${el.offsetWidth + 6}px))`;
-  el.style.top = `clamp(calc(var(--safe-y) + 6px), ${y}px, calc(100dvh - var(--safe-end) - ${el.offsetHeight + 6}px))`;
+  el.style.top = `clamp(calc(var(--safe-y) + 6px), ${y}px, calc(var(--safe-y) + var(--safe-h) - ${el.offsetHeight + 6}px))`;
 }
 /** Place a popover against a trigger: below it (start or end aligned), above
  *  when there is no room below; side 'beside' (submenus) to the right, else the
@@ -567,9 +729,9 @@ function menuEl(items: CtxItem[], label: string) {
   return m;
 }
 
-/** How a menu opens. sheet: a bottom sheet on a phone (a long grouped menu,
- *  such as a song's actions); focus: the item (index) that gets focus. */
-export type MenuOpts = { sheet?: boolean; focus?: number };
+/** Phone menus always use a sheet. The old sheet flag remains accepted.
+ *  focus is the initial row index. statuses provides song status radio values. */
+export type MenuOpts = { sheet?: boolean; focus?: number; statuses?: string[] };
 /** Opens a menu at a point (context menu) or against a trigger. Returns a closer. */
 export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: MenuOpts = {}): () => void {
   const anchor = 'anchor' in at ? at.anchor : null;
@@ -578,11 +740,11 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
   lastShut = { el: null, t: 0 };
   ctxClose?.(); tipHide();
   const back = (anchor ?? document.activeElement) as HTMLElement | null;
-  const stack: { m: HTMLElement; items: CtxItem[]; from?: HTMLButtonElement }[] = [];
+  const stack: { m: HTMLElement; release: (restore: boolean) => void; items: CtxItem[]; from?: HTMLButtonElement }[] = [];
   let hoverT = 0;
   const btns = (m: HTMLElement) => [...m.querySelectorAll<HTMLButtonElement>(':scope>button:not([disabled])')];
   const closeFrom = (level: number) => {
-    while (stack.length > level) { const s = stack.pop()!; s.m.remove(); s.from?.setAttribute('aria-expanded', 'false') }
+    while (stack.length > level) { const s = stack.pop()!; s.release(false); s.m.remove(); s.from?.setAttribute('aria-expanded', 'false') }
   };
   const close = (focusBack = false) => {
     clearTimeout(hoverT); closeFrom(0);
@@ -599,12 +761,30 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
     if (!anchor || !(target instanceof Node) || target.contains(anchor) || !anchor.isConnected) close();
   };
   // The trigger's own click comes after the press is released, however long it is held: count from the release.
-  const out = (e: Event) => { if (!stack.some(s => s.m.contains(e.target as Node))) { if (anchor?.contains(e.target as Node)) { lastShut = { el: anchor, t: Date.now() }; addEventListener('pointerup', () => { lastShut.t = Date.now() }, { capture: true, once: true }) } close() } };
+  const out = (e: Event) => {
+    if (stack.some(s => s.m.contains(e.target as Node))) return;
+    if (anchor?.contains(e.target as Node)) {
+      lastShut = { el: anchor, t: Date.now() };
+      addEventListener('pointerup', () => { lastShut.t = Date.now() }, { capture: true, once: true });
+    }
+    if (sheet && e.target === document.body) e.preventDefault();
+    close(true);
+  };
   const open = (its: CtxItem[], level: number, place: (m: HTMLElement) => void, from?: HTMLButtonElement, focus = true) => {
     closeFrom(level);
     const m = menuEl(its, from ? from.querySelector('.mi-l')!.firstChild!.textContent ?? label : label);
     document.body.append(m);
-    stack.push({ m, items: its, from });
+    const surface = overlay({ kind: 'menu', root: m, title: m.getAttribute('aria-label')!, opener: null, onDismiss: () => close(true) });
+    if (!level && opts.statuses) {
+      m.classList.add('smenu');
+      const statuses = opts.statuses;
+      btns(m).forEach(b => {
+        b.dataset.status = statuses[+b.dataset.ci!];
+        b.setAttribute('role', 'menuitemradio');
+        b.setAttribute('aria-checked', String(b.classList.contains('on')));
+      });
+    }
+    stack.push({ m, release: surface.release, items: its, from });
     from?.setAttribute('aria-expanded', 'true');
     place(m);
     const focusRow = (row?: HTMLButtonElement) => {
@@ -612,7 +792,8 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
       row.focus({ preventScroll: true });
       // Keep navigation local to the popup, even when the document is also scrollable.
       const r = row.getBoundingClientRect(), box = m.getBoundingClientRect();
-      if (r.top < box.top) m.scrollTop += r.top - box.top;
+      const top = m.querySelector('.ovHead')!.getBoundingClientRect().bottom;
+      if (r.top < top) m.scrollTop += r.top - top;
       else if (r.bottom > box.bottom) m.scrollTop += r.bottom - box.bottom;
     };
     if (focus) focusRow((level === 0 && opts.focus != null ? m.querySelector<HTMLButtonElement>(`:scope>[data-ci="${opts.focus}"]:not([disabled])`) : null) ?? btns(m)[0]);
@@ -655,7 +836,7 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
     if (stack[level + 1]?.from === b) { if (focus) btns(stack[level + 1].m)[0]?.focus(); return }
     open(it.sub!, level + 1, m => anchorPopup(m, b.getBoundingClientRect(), { side: 'beside' }), b, focus);
   };
-  const sheet = !!opts.sheet && matchMedia('(max-width:700px)').matches;
+  const sheet = matchMedia('(max-width:700px)').matches;
   open(items, 0, m => sheet ? m.classList.add('sheet') : anchor ? anchorPopup(m, anchor.getBoundingClientRect(), { align: (at as { align?: 'start' | 'end' }).align }) : placePopup(m, (at as { x: number }).x, (at as { y: number }).y));
   if (anchor) anchor.setAttribute('aria-expanded', 'true');
   setTimeout(() => { if (!stack.length) return; document.addEventListener('pointerdown', out, true); addEventListener('blur', onBlur); addEventListener('resize', onBlur); addEventListener('scroll', onScroll, true) });
@@ -671,7 +852,6 @@ export function menu(anchor: HTMLElement, items: CtxItem[], label: string, align
  *  with the field's value (or true without a field), or null when cancelled.
  *  Focus goes back to where it was. A bottom sheet on a phone. */
 export function modal(o: { title: string; icon?: string; note?: string; field?: { label: string; value?: string; type?: string; optional?:boolean; min?:number; max?:number }; ok: string; cancel?: string }): Promise<string | true | null> {
-  const back = document.activeElement as HTMLElement | null;
   return new Promise(resolve => {
     const d = document.createElement('dialog');
     const id = 'dlg' + uid();
@@ -683,18 +863,18 @@ export function modal(o: { title: string; icon?: string; note?: string; field?: 
     document.body.append(d);
     // Settle at once (not on the dialog's close event, which a background tab may hold back).
     let done = false;
-    const end = (v: string | true | null) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }); resolve(v) };
+    const end = (v: string | true | null) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); resolve(v) };
     const f = d.querySelector('form')!, inp = f.querySelector('input');
-    f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => end(null);
+    const cancel = f.querySelector<HTMLButtonElement>('[type=button]')!;
     f.onsubmit = e => { e.preventDefault(); if (!inp) { end(true); return } const v = inp.value.trim(); if (v || o.field?.optional) end(v) };
     d.onclose = () => end(null);
-    d.addEventListener('pointerdown', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) end(null) } });
-    d.showModal();
+    const surface = overlay({ kind: 'ask', root: d, onDismiss: () => end(null) });
+    cancel.onclick = () => { void surface.dismiss() };
     if (inp) {
       if (o.field?.min != null) inp.min = String(o.field.min);
       if (o.field?.max != null) inp.max = String(o.field.max);
       inp.focus(); inp.select()
-    } else f.querySelector<HTMLButtonElement>('.pri')!.focus();
+    }
   });
 }
 /** A finger or a stylus (Apple Pencil, S Pen): a press on the screen rather than a mouse.

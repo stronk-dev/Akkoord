@@ -48,7 +48,10 @@ export async function checkMenu(P, name, sel, open, { align = 'start', w, t } = 
   const below = Math.abs(s.box.t - (a.b + 6)) <= 2, above = Math.abs(s.box.b - (a.t - 6)) <= 2;
   const edge = align === 'end' ? Math.abs(s.box.r - a.r) <= 2 : Math.abs(s.box.l - a.l) <= 2;
   const clamped = s.box.l <= 7 || s.box.r >= s.vw - 7; // pushed in from a viewport edge
-  check((below || above) && (edge || clamped), `${tag}: anchored to its trigger (${align})`, { menu: s.box, trigger: a });
+  if (w === 'phone') {
+    check(s.box.l === 0 && s.box.r === s.vw && s.box.b === s.vh && s.box.b - s.box.t <= s.vh * .7 + 1,
+      `${tag}: full-width sheet leaves room above it`, s.box);
+  } else check((below || above) && (edge || clamped), `${tag}: anchored to its trigger (${align})`, { menu: s.box, trigger: a });
   check(s.bg === s.card && s.border === s.line, `${tag}: background and border are the --card and --line tokens`, s);
   check(t === 'dark' ? s.bgLum < 0.1 : s.bgLum > 0.6, `${tag}: a ${t} background in the ${t} theme`, s.bgLum);
   check(s.low >= 3, `${tag}: every row is readable (contrast ≥ 3)`, s.low);

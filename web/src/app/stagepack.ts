@@ -5,7 +5,7 @@
 // set clock ("nog 12 min tot pauze", over or under against the plan).
 // songs.ts owns the stage and calls in here; nothing leaves the device.
 
-import { $, esc, load, store, settings, setSetting, toast, on } from './core.ts';
+import { overlay, $, esc, load, store, settings, setSetting, toast, on } from './core.ts';
 import { onBeat } from './metronome.ts';
 import { accentGroups } from '../music/beat.ts';
 import { icon } from './icons.ts';
@@ -177,12 +177,13 @@ export function drawClock() {
 export function openPedal() {
   if (document.getElementById('pedalDlg')) return;
   const d = document.createElement('dialog');
-  d.id = 'pedalDlg'; d.className = 'pedal';
+  d.id = 'pedalDlg';
   d.setAttribute('aria-labelledby', 'pdT');
   let assigning: PedalAction | null = null, last = '';
+  d.innerHTML = `<h2 id="pdT">${icon('key')} Pedaal</h2><div class="ovBody"></div>
+    <div class="ovFoot row"><button data-p="reset">Alles terug naar standaard</button><span class="sp"></span><button class="pri" data-p="x">Klaar</button></div>`;
   const draw = () => {
-    d.innerHTML = `<div class="row"><h2 id="pdT">${icon('key')} Pedaal</h2><span class="sp"></span><button data-p="x" aria-label="Sluiten">${icon('x')}</button></div>
-      <p class="small">Een bluetooth-pedaal doet zich voor als toetsenbord. Druk op je pedaal om te zien welke toets het stuurt, en kies wat die toets doet: bladeren op het podium, of een sectie herhalen terwijl je meespeelt. Geldt alleen op dit apparaat.</p>
+    d.querySelector('.ovBody')!.innerHTML = `<p class="small">Een bluetooth-pedaal doet zich voor als toetsenbord. Druk op je pedaal om te zien welke toets het stuurt, en kies wat die toets doet: bladeren op het podium, of een sectie herhalen terwijl je meespeelt. Geldt alleen op dit apparaat.</p>
       <div class="pd-test" id="pdTest" aria-live="polite">${last ? `Ontvangen: <b id="pdLast">${esc(keyLabel(last))}</b> <span class="small">(${esc(last)})</span>${pedal[last] ? ` · doet nu: <b>${esc(PEDAL_ACTIONS.find(a => a[0] === pedal[last])![1])}</b>` : ''}` : 'Druk op je pedaal…'}</div>
       <table class="pd-map"><tbody>${PEDAL_ACTIONS.map(([a, l]) => {
         const keys = Object.entries(pedal).filter(([, v]) => v === a).map(([k]) => k);
@@ -190,13 +191,12 @@ export function openPedal() {
           <td><button class="sm${assigning === a ? ' pri' : ''}" data-p="set" data-a="${a}">${assigning === a ? 'Druk nu op het pedaal…' : 'Toewijzen'}</button></td></tr>`;
       }).join('')}</tbody></table>
       <p class="small">Altijd: pijltjes, PageUp/PageDown en spatie bladeren. Een toegewezen toets gaat voor.</p>
-      <p class="small">Loopt het blad vanzelf (Bladeren), dan hoef je niets te drukken. Volgende of vorige pagina is dan een sectie verder of terug: het blad stelt zich bij op waar je bent.</p>
-      <div class="row"><button data-p="reset">Alles terug naar standaard</button><span class="sp"></span><button class="pri" data-p="x">Klaar</button></div>`;
+      <p class="small">Loopt het blad vanzelf (Bladeren), dan hoef je niets te drukken. Volgende of vorige pagina is dan een sectie verder of terug: het blad stelt zich bij op waar je bent.</p>`;
   };
   draw();
   d.addEventListener('keydown', e => {
     const k = keyName(e);
-    if (e.key === 'Escape' && !assigning) return; // closes the dialog
+    if (e.key === 'Escape') return; // closes the dialog
     if (e.key === 'Tab' || ((e.key === 'Enter' || e.key === ' ') && !assigning && (e.target as HTMLElement).closest('button'))) return;
     e.preventDefault();
     last = k;
@@ -217,5 +217,5 @@ export function openPedal() {
   });
   d.addEventListener('close', () => d.remove());
   document.body.append(d);
-  d.showModal();
+  overlay({ kind: 'panel', root: d });
 }
