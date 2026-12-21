@@ -14,6 +14,7 @@
   "Vandaag": "Today",
   "Liedjes": "Songs",
   "Setlijsten": "Setlists",
+  "Planner": "Planner",
   "Oefenen": "Practice",
   "Opnames": "Recordings",
   "Sessies": "Sessions",
@@ -34,14 +35,5 @@
   "Drums": "Drums",
   "Toetsen": "Keys",
   "Bemiddeling": "Booking",
-  "Agenda": "Calendar",
-  "Werklijst": "Practice list",
-  "Setlijst": "Setlist",
-  "Optreden": "Gig",
-  "Toonsoort": "Key",
-  "Opname": "Recording",
-  "Draaiboek": "Run sheet",
-  "Soundcheck": "Soundcheck",
-  "Bronnen": "Sources",
-  "Grepenbalk": "Chord shapes"
+  "Agenda": "Calendar"
 }

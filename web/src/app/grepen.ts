@@ -16,6 +16,7 @@ import { $, esc, api, app, emit, band, uid, look, settings, toast, on, inspector
 import { onLive } from './live.ts';
 import { chooserHtml, gridHtml, library, Detail, FretEditor, cpGrip, sameShape, lookControls, bindLook, type LibItem } from './picker.ts';
 import { loadBandSongs, addGripToSong } from './songs.ts';
+import { coveragePanel } from './practice.ts';
 import { findPanel, seedPanel } from './reeks.ts';
 import type { Grip } from '../song/resolve.ts';
 import { verb } from './touch.ts';
@@ -351,6 +352,7 @@ export function initGrepen() {
     }
   });
   $('gTrain').onclick = () => nav(`/oefenen?bron=coll:${cur().id}`);
+  $('gSongs').onclick = () => coveragePanel(cur());
   $('gFindSequence').onclick = () => findPanel(cur());
   $('gSeed').onclick = () => seedPanel(cur());
   $('gCards').addEventListener('click', e => {
@@ -400,24 +402,12 @@ export function sharedCollection(){
   const c=cur();
   return c.own||c.loc||!c.sid?undefined:c.sid;
 }
-/** Only link to a single library chord. A separate slash bass would be lost. */
-export function libraryChord(q: string) {
-  if (!q || q.length > 32 || /\s/.test(q)) return null;
-  const f = findChord(q);
-  return f && typeof f.k === 'string' && f.bass == null ? f : null;
-}
-
 export function showGrepen(following=false) {
   // A tool of Oefenen (U85): on a phone the object header, back to Oefenen (U93).
   objectHead(document.querySelector<HTMLElement>('#vGrepen .gwrap')!, { back: '/oefenen', backLabel: 'Oefenen', title: 'Grepen' });
-  const params = new URLSearchParams(location.search);
-  const q = params.get('akkoord') || '', chord = libraryChord(q);
-  pendingCollection = Number(params.get('collectie'));
+  pendingCollection = Number(new URLSearchParams(location.search).get('collectie'));
   if (pendingCollection > 0) revealCollection();
-  else if (chord) {
-    $<HTMLInputElement>('gQ').value = q;
-    lv.tab = 'lib'; lv.root = chord.r; lv.q = chord.k; lv.fam = 'Alle'; sel = null;
-  } else if (following) lv.tab = 'lib';
+  else if(following){lv.tab='lib';drawTabs()}
   useTuning(TUNINGS[0]); // the library is standard tuning; songs set their own
   drawAll();
 }

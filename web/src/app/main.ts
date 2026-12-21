@@ -1,4 +1,3 @@
-import { rememberTab, sectionHome } from './sectionlinks.ts';
 import { pairPath } from './settingsui.ts';
 import { t, has, locale, fmtTime, localize } from './i18n.ts';
 import { startLanguage } from './language.ts';
@@ -42,7 +41,7 @@ import { spotifyReturn } from './spotify.ts';
 import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
-import { showToday, markBandWelcome } from './today.ts';
+import { showToday } from './today.ts';
 import { showGone } from './gone.ts';
 import { bareObject, type GoneKind } from './goneinfo.ts';
 type View = 'live' | 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'afspraak' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling' | 'gone';
@@ -103,11 +102,7 @@ async function route(following?:()=>boolean) {
   else if ((m = /^\/setlijsten(?:\/(\d+))?\/?$/.exec(p))) { v = 'setlijsten'; id = m[1] ? +m[1] : null }
   else if ((m = /^\/planner(?:\/(\d{4}-\d{2}))?\/?$/.exec(p))) { v = 'planner'; month = m[1] ?? null }
   else if (/^\/oefenen\/?$/.test(p)) v = 'oefenen';
-  else if (/^\/opnames\/?$/.test(p) && new URLSearchParams(location.search).get('tab') === 'momenten') {
-    const intent = new URLSearchParams(location.search).has('vastleggen') ? '?vastleggen=1' : '';
-    history.replaceState(history.state, '', location.pathname.replace(/\/opnames\/?$/, '/agenda/geweest') + intent);
-    v = 'agenda';
-  }
+  else if (/^\/opnames\/?$/.test(p) && new URLSearchParams(location.search).get('tab') === 'momenten') { history.replaceState(history.state, '', location.pathname.replace(/\/opnames\/?$/, '/agenda/geweest')); v = 'agenda' }
   else if ((m = /^\/opnames(?:\/(\d+)(\/bewerken)?)?\/?$/.exec(p))) { v = 'opnames'; id = m[1] ? +m[1] : null; edit = !!m[2] }
   else if ((m = /^\/opnames\/sessie\/(\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; batch = +m[1] }
   else if ((m = /^\/opnames\/sessie\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)(\/bewerken)?\/?$/.exec(p))) { v = 'opnames'; id = null; night = m[1]; edit = !!m[2] }
@@ -184,13 +179,18 @@ async function route(following?:()=>boolean) {
   if (skel) { skeleton(v); return }
   $('vSkel').classList.remove('active'); $('vSkel').replaceChildren(); drawLogin();
   if (v === 'vandaag') await showToday();
-  else document.getElementById('jdAgreement')?.remove();
   if (v === 'liedjes') { await showSongs(id, following); fillMoment() }
   if (v === 'setlijsten') await showSets(id, following);
   if (v === 'planner') await showPlanner(month, following);
   if (v === 'oefenen') await showPractice();
   if (v !== 'opnames') leaveEditor(false);
   if (v === 'opnames') await showRecordings(id, edit, batch, night, album, following, resolvedEvent);
+  // Vandaag → Snel → Avond vastleggen lands here and opens the dialog once (K27 step 2).
+  if (v === 'opnames' && new URLSearchParams(location.search).has('vastleggen')) {
+    const q = new URLSearchParams(location.search); q.delete('vastleggen');
+    history.replaceState(history.state, '', location.pathname + (q.size ? '?' + q : ''));
+    makeAppointment();
+  }
   if (v === 'afspraak') await showAfspraak(id!, following);
   if (v === 'grepen') { showGrepen(!!following); document.title = t('rail.grepen') + ' · Akkoord' }
   if (v === 'band') await showBand(sub as Parameters<typeof showBand>[0]);
@@ -198,12 +198,6 @@ async function route(following?:()=>boolean) {
   if (v === 'overleg') await showTalk();
   if (v === 'scene') await showSceneView();
   if (v === 'agenda') await showAgenda();
-  // Snel opens a reviewable appointment once. Keep old recording links working.
-  if ((v === 'agenda' && /^\/agenda\/geweest\/?$/.test(here()) || v === 'opnames' && here() === p) && new URLSearchParams(location.search).has('vastleggen')) {
-    const q = new URLSearchParams(location.search); q.delete('vastleggen');
-    history.replaceState(history.state, '', location.pathname + (q.size ? '?' + q : ''));
-    makeAppointment();
-  }
   if (v === 'wacht') await showWait();
   if (v === 'afscheid') await showAfscheid();
   if (v === 'beheer') await showBeheer();
@@ -268,10 +262,9 @@ function leave() {
   history.replaceState(null, '', '/liedjes'); route();
 }
 
-interface Pending { joining?: boolean; ticket: string; check: string; expires: number; device: boolean; band?: string; asked?: number }
+interface Pending { ticket: string; check: string; expires: number; device: boolean; band?: string; asked?: number }
 const waitingKey = 'akkoord.pending';
-function welcome(me: Me, joining: boolean) {
-  if (joining) markBandWelcome(me);
+function welcome(me: Me) {
   // A fresh page in the band just joined (also when signed in to other bands),
   // on Vandaag: for every tier the start page names the first things to do
   // (a newcomer's Begin hier, aanhang's gigs), UX §4ad.
@@ -322,7 +315,7 @@ function waitForApproval(p: Pending, stay = false) {
       return;
     }
     clear();
-    if (r.ok) welcome(r.j, !!p.joining);
+    if (r.ok) welcome(r.j);
     else banner(t('invite.denied'), [[t('common.close'), stay ? closeBanner : leave]]);
   }
   poll();
@@ -368,9 +361,8 @@ async function links(): Promise<boolean> {
         return;
       }
       if (!j.ok) { banner(refusedText(j.j) ?? problem(j.status), [close]); return }
-      const joining = !r.j.device && !r.j.member;
-      if (j.status === 202) waitForApproval({ ...j.j, device: !!r.j.device, band: r.j.workspace?.name, joining });
-      else welcome(j.j, joining);
+      if (j.status === 202) waitForApproval({ ...j.j, device: !!r.j.device, band: r.j.workspace?.name });
+      else welcome(j.j);
     };
     if (!r.ok) banner(problem(r.status), [close]);
     else if (r.j.device && !r.j.approval) { // a pairing code: this device signs in as its owner (all bands)
@@ -484,7 +476,6 @@ addEventListener('popstate', drawLogin);
 on('profile', drawWho);
 // Your picture in the header opens the Ik menu (click, right click or long press).
 $('who').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) menu(b, whoItems(), t('rail.ik'), 'end') });
-document.addEventListener('click', rememberTab, true);
 onCtx($('who'), target => target.closest('#whoBtn') ? whoItems() : null, () => t('rail.ik'));
 document.addEventListener('click', e => {
   // Rail links and in-app links (/liedjes/3 from a setlist) stay in the app.
@@ -496,7 +487,6 @@ document.addEventListener('click', e => {
   if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
   if (!a.hasAttribute('data-nav') && !/^\/(live|vandaag|liedjes|setlijsten|grepen|oefenen|opnames|planner|repetitie|afspraak|overleg|scene|band|ik|agenda|beheer|bemiddeling|aanvragen|avond|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
   e.preventDefault();
-  if (a.matches('nav.rail a[data-nav]')) h = sectionHome(h);
   if (here() + location.search + location.hash !== h) history.pushState(null, '', h);
   route();
 });
