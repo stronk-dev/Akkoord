@@ -1,4 +1,4 @@
-// Browser test: at the common desktop sizes (1366, 1536, 1920 wide) every
+// Browser test: at the common desktop sizes (1366, 1440, 1536, 1920 wide) every
 // main page uses its space: the content is centred or fills the area, never a
 // narrow column hugging the left with the right side empty. Screenshots with
 // SHOT_DIR.
@@ -6,7 +6,7 @@
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2);
 
-const SIZES = [[1366, 768], [1536, 864], [1920, 1080]];
+const SIZES = [[1366, 768], [1440, 900], [1536, 864], [1920, 1080]];
 const PAGES = ['/liedjes', '/setlijsten', '/planner', '/oefenen', '/opnames', '/overleg', '/scene', '/scene/prikbord', '/scene/muzikanten', '/scene/bands', '/grepen', '/band', '/band/leden', '/band/bandpagina', '/band/instellingen', '/ik', '/ik/instellingen'];
 // Where the content sits inside the active view: the outermost left and right
 // edges of anything visible that is narrower than the view itself.
@@ -14,6 +14,27 @@ const MEASURE = `const v=[...document.querySelectorAll('[id^=v].active')].find(e
   const vb=v.getBoundingClientRect(); let L=1e9,R=0;
   for (const e of v.querySelectorAll('*')) { if (!e.offsetParent||e.closest('dialog,.toast,[hidden]')) continue; const r=e.getBoundingClientRect(); if (r.width<4||r.height<4||r.width>=vb.width-2||r.bottom<0||r.top>innerHeight) continue; L=Math.min(L,r.left); R=Math.max(R,r.right) }
   return {view:v.id||v.className, left:Math.round(L-vb.left), right:Math.round(vb.right-R), width:Math.round(vb.width)}`;
+
+// The channel list and sticky heading can span the view while the conversation
+// index below them leaves a blank column. Measure only its usable scroll pane.
+async function checkInbox(page, width) {
+  const box = await page.until(`const root=document.querySelector('#vTalk.active .tkmain');
+    const card=root?.querySelector('#talkIndex > .jcard');
+    const row=card?.querySelector('a.tkix');
+    const search=root?.querySelector('#talkIndex input[type=search]');
+    if (!row || !search || !location.pathname.endsWith('/overleg/inbox')) return null;
+    const css=getComputedStyle(root), left=root.getBoundingClientRect().left+root.clientLeft;
+    const innerLeft=left+parseFloat(css.paddingLeft), innerRight=left+root.clientWidth-parseFloat(css.paddingRight);
+    const gaps=e=>{const r=e.getBoundingClientRect();return [Math.round(r.left-innerLeft),Math.round(innerRight-r.right)]};
+    return {pane:Math.round(innerRight-innerLeft),search:gaps(search),results:gaps(card),row:gaps(row),
+      fit:root.scrollWidth<=root.clientWidth+1 && row.scrollWidth<=row.clientWidth+1};`);
+  check(box && box.pane > 0 && box.fit &&
+    [...box.search, ...box.results].every(g => Math.abs(g) <= 2) &&
+    box.row.every(g => g >= -1 && g <= 32),
+    `Alle gesprekken at ${width}: search and conversation rows use the space after channels`, box);
+  const dir = process.env.E2E_SHOTS || process.env.SHOT_DIR;
+  if (dir) await page.shot(`${dir}/wide-inbox-${width}.png`);
+}
 
 try {
   const A = await newPage(BASE);
@@ -23,6 +44,7 @@ try {
     await A.size(w, h);
     for (const p of PAGES) {
       await A.go(p); await sleep(700);
+      if (p === '/overleg') await checkInbox(A, w);
       const m = await A.ev(MEASURE);
       out.push([w, p, m]);
       if (process.env.SHOT_DIR) await A.shot(`${process.env.SHOT_DIR}/wide-${w}${p.replaceAll('/', '-')}.png`);
