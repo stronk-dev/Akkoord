@@ -548,6 +548,23 @@ async function measure(page, lang, name, selector) {
   const translated = { ...c };
   if (name === 'landing') translated.tab = c['landing.howTo'].replace('{name}', c['landing.hTab']);
   if (name === 'learning') translated.drill = c['songs.train'] + ': Maanlied';
+  const composed = {};
+  if (name === 'my-recordings') composed.retention = c['copy.keepAudio'] + ' ' + c['uiIk.opJe'];
+  if (name === 'today') {
+    // The test band has exactly one song, still in Arranging. The zero
+    // learning count uses the singular form in French.
+    const practice = c['rail.oefenen'], learning = c['songs.stOefenen'];
+    const count = c[lang === 'fr' ? 'firstday.song_one' : 'firstday.song_other'].replace('{n}', '0');
+    composed.progress = c['journeyToday.first'].replace('{band}', 'Talen').replace('{start}', c['tour.begin']);
+    composed.listen = c['journeyToday.listen'].replace('{practice}', practice);
+    composed.practice = c['journeyToday.practice'].replace('{along}', c['songs.playAlong']);
+    composed.hint = learning + ': ' + practice;
+    composed.target = [learning, count, practice].join(', ');
+  }
+  for (const [part, expected] of Object.entries(composed)) {
+    check(fields.some(f => f.value === expected), `${lang}: ${name} renders the translated ${part} at 390`, expected);
+    translated[part] = expected;
+  }
   const raw = remainder(fields.map(f => f.value), nl, c);
   const strings = fields.filter(f => !f.fixture).map(f => f.value);
   const left = remainder(strings, nl, translated);

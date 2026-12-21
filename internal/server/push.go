@@ -12,8 +12,9 @@ package server
 //
 // What is sent comes from the person's own notice list (store.AccountNotices),
 // so the same audience rules apply: a notice they may not see is never pushed.
-// The payload is a short Dutch title and line and an in-app path: never
-// lyrics, never the text of a chat message (only "Anna noemde je in Algemeen").
+// The alert includes a short title, a line and an in-app path. Use the
+// recipient's chosen language, defaulting to Dutch. Never include lyrics
+// or chat text, only a description such as "Anna noemde je in Algemeen".
 
 import (
 	"bytes"
