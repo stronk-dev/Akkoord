@@ -1,4 +1,4 @@
-import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Beheer → Machines (UX §4ac): one page, one model. A summary line says
 // what runs where and what is stored where; the overview lists each subject
 // against each machine; below it, every machine has the same card, Deze
@@ -119,26 +119,26 @@ export const linkedCSS=`${videoCSS}
 `;
 
 const statusLabel:Record<OvMachine['status'],[string,boolean]>=uiTable(() => ({
-  connected:['Verbonden',false], unreachable:[uiText('uiBeheer.nietBereikbaar'),true], expiring:[uiText('uiBeheer.certificaatVerlooptBinnenkort'),true],
-  expired:['Certificaat verlopen',true], revoked:['Ingetrokken',false] }));
-const kindLabels:Record<string,string>=uiTable(() => ({ peaks:'golfvormen', proxy:'luisterkopieën', rlow:'zuinige luisterkopieën', short:'ingekorte versies', chapter:'hoofdstukken', publish:'takes', mstream:'videokopieën', parts:uiText('uiBeheer.sporen') }));
-const classLabels:Record<string,string>={ recordings:'opnames', media:'foto’s en video’s', catalogue:'catalogus', backups:'back-ups', db:'database' };
-const checkLabels:Record<string,string>={ ffmpeg:'ffmpeg', h264:'H.264-video', libx264:'Video via CPU', nvenc:'Video via NVIDIA (NVENC)' };
-const reasons:Record<string,string>=uiTable(() => ({ missing:'ontbreekt', selfcheck:uiText('uiBeheer.zelftestMislukt'), unavailable:uiText('uiBeheer.nietBeschikbaarBijDeZelftest'), readonly:uiText('uiBeheer.nietSchrijfbaar'), path:uiText('uiBeheer.geenVolledigPad') }));
-const when=(t:number)=>t?new Date(t*1000).toLocaleString('nl-NL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'}):uiText('uiBeheer.nogNooit');
-const date=(t:number)=>new Date(t*1000).toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:'numeric'});
+  connected:[uiText('journeyAdmin.workerConnected'),false], unreachable:[uiText('uiBeheer.nietBereikbaar'),true], expiring:[uiText('uiBeheer.certificaatVerlooptBinnenkort'),true],
+  expired:[uiText('journeyAdmin.workerExpired'),true], revoked:[uiText('journeyAdmin.workerRevoked'),false] }));
+const kindLabels:Record<string,string>=uiTable(() => ({ peaks:uiText('journeyAdmin.workerWaves'), proxy:uiText('journeyAdmin.workerListening'), rlow:uiText('journeyAdmin.workerLow'), short:uiText('journeyAdmin.workerShort'), chapter:uiText('journeyAdmin.workerChapters'), publish:'takes', mstream:uiText('journeyAdmin.workerCopies'), parts:uiText('uiBeheer.sporen') }));
+const classLabels:Record<string,string>=uiTable(() => ({ recordings:uiText('journeyAdmin.workerRec'), media:uiText('journeyAdmin.workerMedia'), catalogue:uiText('journeyAdmin.workerCatalog'), backups:uiText('journeyAdmin.workerBackups'), db:'database' }));
+const checkLabels:Record<string,string>=uiTable(() => ({ ffmpeg:'ffmpeg', h264:'H.264-video', libx264:uiText('journeyAdmin.workerCpu'), nvenc:uiText('journeyAdmin.workerGpu') }));
+const reasons:Record<string,string>=uiTable(() => ({ missing:uiText('journeyAdmin.workerMissing'), selfcheck:uiText('uiBeheer.zelftestMislukt'), unavailable:uiText('uiBeheer.nietBeschikbaarBijDeZelftest'), readonly:uiText('uiBeheer.nietSchrijfbaar'), path:uiText('uiBeheer.geenVolledigPad') }));
+const when=(t:number)=>t?new Date(t*1000).toLocaleString(locale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'}):uiText('uiBeheer.nogNooit');
+const date=(t:number)=>new Date(t*1000).toLocaleDateString(locale(),{day:'numeric',month:'short',year:'numeric'});
 const fact=(t:string,v:string)=>`<dt class="small">${t}</dt><dd>${v}</dd>`;
 const reserves=[30,60,120,300,600,1800];
 
 /** What a machine says it can do, in words (the add dialog). */
 export function offerText(o:Offers) {
   const kinds=(o.processing?.kinds||[]).map(k=>kindLabels[k]||k);
-  const pools=(o.pools||[]).map(p=>`${p.id==='catalogue'?'Catalogusmap':'Opslagmap'} ${uiText('uiBeheer.voor')} ${p.classes.map(c=>classLabels[c]||c).join(', ')}`+
+  const pools=(o.pools||[]).map(p=>`${p.id==='catalogue'?uiText('journeyAdmin.workerCatFolder'):uiText('journeyAdmin.workerFolder')} ${uiText('uiBeheer.voor')} ${p.classes.map(c=>classLabels[c]||c).join(', ')}`+
     (p.ok?` · ${freeOnDisk(p.free)}`:` · ${reasons[p.reason||'']||uiText('uiBeheer.nietBruikbaar')}`));
-  const checks=(o.processing?.checks||[]).map(c=>`${checkLabels[c.name]||c.name} ${c.ok?'werkt':reasons[c.reason||'']||'mislukt'}`);
-  return { make:kinds.length?`${uiText('uiBeheer.kanMaken')} `+kinds.join(', ')+(o.processing?.restricted?' (beperkt op de machine)':''):uiText('uiBeheer.maaktNietsGeenWerkendeFfmpeg'),
+  const checks=(o.processing?.checks||[]).map(c=>`${checkLabels[c.name]||c.name} ${c.ok?uiText('journeyAdmin.workerWorks'):reasons[c.reason||'']||uiText('journeyAdmin.workerFailed')}`);
+  return { make:kinds.length?`${uiText('uiBeheer.kanMaken')} `+kinds.join(', ')+(o.processing?.restricted?` (${uiText('journeyAdmin.workerRestricted')})`:''):uiText('uiBeheer.maaktNietsGeenWerkendeFfmpeg'),
     pools:pools.length?pools.join(' · '):uiText('uiBeheer.geenMappenAangeboden'), checks:checks.join(' · '),
-    host:[o.os&&o.arch?`${o.os}/${o.arch}`:'',o.cpus?`${o.cpus} kernen`:''].filter(Boolean).join(' · ') };
+    host:[o.os&&o.arch?`${o.os}/${o.arch}`:'',o.cpus?`${o.cpus} ${uiText('journeyAdmin.workerCores')}`:''].filter(Boolean).join(' · ') };
 }
 
 /** What a pause means for this machine's duties, in words. */
@@ -195,13 +195,13 @@ function overview(o:Overview) {
 
 // A row nobody can change here: the reason in words, no control (and a
 // link to the row that owns the setting when there is one).
-const folderLabel:Record<string,string>=uiTable(() => ({catalogue:'catalogus',backups:'back-ups',recordings:uiText('uiBeheer.opnamesSporenFotoSEn')}));
+const folderLabel:Record<string,string>=uiTable(() => ({catalogue:uiText('journeyAdmin.workerCatalog'),backups:uiText('journeyAdmin.workerBackups'),recordings:uiText('uiBeheer.opnamesSporenFotoSEn')}));
 const folderState:Record<string,string>=uiTable(() => ({pending:uiText('uiBeheer.wachtOpDeMachine'),removing:uiText('uiBeheer.deMachineControleertOfDe'),budget:uiText('uiBeheer.ditBudgetPastNietOp'),unavailable:uiText('uiBeheer.schijfOfMapNietBeschikbaar'),notempty:uiText('uiBeheer.deMapIsNietLeeg'),busy:uiText('uiBeheer.dezeMapIsInGebruik')}));
 
 function folderReason(m:OvMachine,r:OvRow,why:string) {
   if(m.builtin||r.why!=='no_folder')return esc(why);
   const kind=r.subject.slice(6),f=m.folders?.find(f=>f.class===kind);
-  if(f)return esc(folderState[f.state]||'De machine controleert de map.');
+  if(f)return esc(folderState[f.state]||uiText('journeyAdmin.workerChecking'));
   if(m.offers?.pools?.some((p:Pool)=>p.classes.includes(kind)))return uiText('uiBeheer.deIngesteldeMapIsNiet');
   const reason=kind==='catalogue'?uiText('uiBeheer.nogGeenCatalogusmap'):uiText('uiBeheer.nogGeenOpslagmap');
   return m.offers?.spaces?.length?`${reason} <button class="sm" type="button" data-folder="${esc(kind)}" aria-label="${uiAttribute('uiBeheer.mapKiezenVoor')} ${esc(folderLabel[kind])}">${uiText('uiBeheer.mapKiezen')}</button>`:reason;
@@ -234,7 +234,7 @@ async function chooseFolder(adm:Admin,m:OvMachine,kind:string,remove:boolean){
   if(remove&&f){
     if(!await modal({title:`${uiText('uiBeheer.mapVoor')} ${name} weghalen?`,note:esc(`${m.name} ${uiText('uiBeheer.haaltDeMapAlleenWeg')}`),ok:uiText('firstbook.remove')}))return false;
     const r=await adm('PUT',url,{space:f.space,class:kind,budget_mib:f.budget_mib,rev:m.rev,remove:true});
-    toast(r.ok?'De machine controleert de map.':'De map veranderde of is in gebruik.');
+    toast(r.ok?uiText('journeyAdmin.workerChecking'):'De map veranderde of is in gebruik.');
     return true;
   }
   const grants:Space[]=(m.offers.spaces||[]).filter((g:Space)=>!f||g.id===f.space);
@@ -385,7 +385,7 @@ function dutyRow(m:OvMachine, r:OvRow, o:Overview) {
   // Deze server's reserve delay is set in its own row.
   if(m.builtin&&r.held&&r.reserve_s&&r.subject.startsWith('job:')){
     const opts=[...new Set([...reserves,r.reserve_s])].sort((a,b)=>a-b);
-    status=`<label class="small">reserve na <select data-reserve="${esc(r.subject.slice(4))}" data-rev="${r.rev||0}" aria-label="${esc(label)}${uiAttribute('uiBeheer.dezeServerSpringtInNa')}">
+    status=`<label class="small">${uiText('journeyAdmin.workerReserve')} <select data-reserve="${esc(r.subject.slice(4))}" data-rev="${r.rev||0}" aria-label="${esc(label)}${uiAttribute('uiBeheer.dezeServerSpringtInNa')}">
       ${opts.map(n=>`<option value="${n}"${n===r.reserve_s?' selected':''}>${delay(n)}</option>`).join('')}</select></label>${r.running?` · ${r.running} bezig`:''}`;
   }
   const why=!r.can?whyText(r.why,r.subject,m.name):'';
@@ -407,20 +407,20 @@ function card(m:OvMachine, o:Overview, extra:(m:OvMachine,o:Overview)=>string) {
   const space=m.health.folders.filter(f=>f.ok&&f.disk_free>0);
   const spaceLine=space.length?space.filter((f,i)=>space.findIndex(g=>g.disk_free===f.disk_free)===i)
     .map(f=>`${freeOnDisk(f.disk_free)} (${classLabels[f.class]||f.class})`).join(' · '):'';
-  const facts=[m.version?esc(m.version):'',m.health.cpus?`${m.health.cpus} kernen`:'',m.health.ffmpeg?'ffmpeg':m.builtin?uiText('uiBeheer.zonderFfmpeg'):''].filter(Boolean).join(' · ');
+  const facts=[m.version?esc(m.version):'',m.health.cpus?`${m.health.cpus} ${uiText('journeyAdmin.workerCores')}`:'',m.health.ffmpeg?'ffmpeg':m.builtin?uiText('uiBeheer.zonderFfmpeg'):''].filter(Boolean).join(' · ');
   const bulk=!m.builtin&&m.state!=='revoked'?make.filter(r=>r.can&&!r.held):[];
   const consequences=m.consequences?.length?`<ul class="small" data-consequences>${m.consequences.map(c=>`<li>${esc(consequenceText(c))}</li>`).join('')}</ul>`:'';
   const typicals=m.builtin?make.filter(r=>typical(r)).map(r=>fact(esc(rowTitle(r,true)),`<span data-typical="${esc(r.subject.slice(4))}">${esc(typical(r))}</span>`)).join(''):'';
   return `<article class="admcard admmach" id="admMachine-${esc(m.id)}" data-machine="${esc(m.id)}" data-status="${m.status}"${m.builtin?' data-builtin':''}>
-    <header><h4>${icon(m.builtin?'device':'link')} ${esc(m.name)}</h4>${paused?`<span class="admpill" data-paused>${uiText('uiBeheer.gepauzeerd')}</span>`:''}<span class="admpill${warn?' warn':''}">${label}</span></header>
+    <header><h4>${icon(m.builtin?'device':'link')} ${esc(m.builtin?uiText('uiBeheer.dezeServer'):m.name)}</h4>${paused?`<span class="admpill" data-paused>${uiText('uiBeheer.gepauzeerd')}</span>`:''}<span class="admpill${warn?' warn':''}">${label}</span></header>
     ${facts?`<p class="small" data-facts>${facts}</p>`:''}
     ${spaceLine?`<p class="small" data-space>${esc(spaceLine)}</p>`:''}
     ${m.builtin?`<p class="small">${uiText('uiBeheer.hierDraaitAkkoordMetDe')}</p>`:''}
-    ${paused?`<p class="small admworkerhint" data-pause-note>${uiText('uiBeheer.gepauzeerdSinds')} ${esc(when(m.paused!))}. ${esc(pauseText(m))} De taken blijven aangevinkt.</p>`:''}
-    ${m.status==='unreachable'?`<p class="small admworkerhint warn">${uiText('uiBeheer.al20SecondenGeenContact')} <code>akkoord-machine</code> en is ${esc((o.listen||[]).join(' of ')||uiText('uiBeheer.dezeServer2'))} bereikbaar?</p>`:''}
+    ${paused?`<p class="small admworkerhint" data-pause-note>${uiText('uiBeheer.gepauzeerdSinds')} ${esc(when(m.paused!))}. ${esc(pauseText(m))} ${uiText('journeyAdmin.workerRunner')}</p>`:''}
+    ${m.status==='unreachable'?`<p class="small admworkerhint warn">${uiText('uiBeheer.al20SecondenGeenContact')} <code>akkoord-machine</code> ${esc(uiText('journeyAdmin.workerCheckReach',{host:new Intl.ListFormat(locale(),{type:'disjunction'}).format(o.listen||[])||uiText('uiBeheer.dezeServer2')}))}</p>`:''}
     ${consequences}
     ${m.state==='revoked'?'':`<div data-duties="${esc(m.id)}">
-      ${!m.builtin&&!doing?`<p class="small" data-idle>${uiText('uiBeheer.doetNogNietsKiesHieronder')} ${esc(m.name)} doet.</p>`:''}
+      ${!m.builtin&&!doing?`<p class="small" data-idle>${esc(uiText('uiBeheer.doetNogNietsKiesHieronder',{name:m.name}))}</p>`:''}
       ${keep.length?`<fieldset><legend>${uiText('firstcard.save')}</legend>${keep.map(r=>dutyRow(m,r,o)).join('')}${grantHelp(m,offers)}</fieldset>`:''}
       <fieldset><legend>${uiText('uiOpnames.maken')}</legend>${make.length?make.map(r=>dutyRow(m,r,o)).join(''):`<p class="small">${esc(t.make)}.</p>`}</fieldset>
       ${bulk.length>1?`<button type="button" class="sm" data-all="${esc(m.id)}">${uiText('uiBeheer.allesWat')} ${esc(m.name)} ${uiText('uiBeheer.kan')}</button>`:''}
@@ -428,18 +428,18 @@ function card(m:OvMachine, o:Overview, extra:(m:OvMachine,o:Overview)=>string) {
     <details data-details="${esc(m.id)}"><summary class="small">${uiText('uiOpnames.details')}</summary>
       <dl>${m.builtin?fact(uiText('firstday.version'),esc(m.version)):fact(uiText('firstday.version'),esc(m.version||uiText('uiBeheer.nietGemeld')))+fact(uiText('uiBeheer.laatsteContact'),esc(when(m.seen)))}
         ${!m.builtin&&t.host?fact('Machine',esc(t.host)):''}
-        ${!m.builtin?fact(uiText('firstsub.can'),esc(t.make))+fact('Mappen',esc(t.pools)):''}
-        ${t.checks?fact('Zelftest',esc(t.checks)):''}
+        ${!m.builtin?fact(uiText('firstsub.can'),esc(t.make))+fact(uiText('journeyAdmin.workerFolders'),esc(t.pools)):''}
+        ${t.checks?fact(uiText('journeyAdmin.workerTest'),esc(t.checks)):''}
         ${managedFolders(m,offers)}
         ${m.health.folders.filter(f=>!m.folders?.some(g=>g.class===f.class)).map(f=>fact(esc('Map · '+(classLabels[f.class]||f.class)),f.ok?`${esc(freeOnDisk(f.disk_free))}${f.total?` ${uiText('uiBeheer.van')} ${esc(bytes(f.total))}`:''}`:esc(reasons[f.reason||'']||uiText('uiBeheer.nietBruikbaar')))).join('')}
-        ${m.builtin?'':m.state==='revoked'?fact('Ingetrokken',esc(m.revoked?date(m.revoked):'')):fact(uiText('bandset.access'),`Wederzijdse TLS · certificaat tot ${esc(date(m.cert_not_after))}, vernieuwt zichzelf`)}
-        ${m.allow_from&&m.state!=='revoked'?fact('Vanaf',esc(m.allow_from)):''}
-        ${m.builtin?'':fact('Gekoppeld',esc(date(m.created)+(m.created_by?` ${uiText('uiBeheer.codeVan')} `+m.created_by:'')))}
+        ${m.builtin?'':m.state==='revoked'?fact(uiText('journeyAdmin.workerRevoked'),esc(m.revoked?date(m.revoked):'')):fact(uiText('bandset.access'),uiText('journeyAdmin.workerTls',{date:esc(date(m.cert_not_after))}))}
+        ${m.allow_from&&m.state!=='revoked'?fact(uiText('journeyAdmin.workerAllowed'),esc(m.allow_from)):''}
+        ${m.builtin?'':fact(uiText('journeyAdmin.workerLinked'),esc(date(m.created)+(m.created_by?` ${uiText('uiBeheer.codeVan')} `+m.created_by:'')))}
         ${typicals}</dl>
       ${!m.builtin&&m.state==='active'?`<p class="small">${uiText('uiBeheer.mijnMachineInIk')} ${m.status_account?uiText('uiBeheer.account')+m.status_account:uiText('uiBeheer.nogNietGekoppeld')}</p>
         <button type="button" class="sm" data-machine-reader="${esc(m.id)}">${m.status_account?uiText('uiBeheer.eigenaarWijzigen'):uiText('uiBeheer.eigenaarKoppelen')}</button>`:''}
       ${extra(m,o)}</details>
-    ${m.state!=='revoked'?`<div class="admacts"><button type="button" class="sm" data-machine-jobs="${esc(m.id)}">${icon('list')} ${uiText('uiBand.taken')}</button>${m.builtin?'':`<button type="button" class="sm${paused?' pri':''}" data-machine-pause="${esc(m.id)}" data-on="${paused?'':'1'}">${icon(paused?'play':'pause')} ${paused?'Hervatten':uiText('learn.pause')}</button><button type="button" class="sm" data-machine-retire="${esc(m.id)}">${uiText('uiBeheer.uitfaseren')}</button><button type="button" class="sm" data-machine-revoke="${esc(m.id)}">${uiText('uiBeheer.toegangIntrekken')}</button>`}</div>`:''}
+    ${m.state!=='revoked'?`<div class="admacts"><button type="button" class="sm" data-machine-jobs="${esc(m.id)}">${icon('list')} ${uiText('uiBand.taken')}</button>${m.builtin?'':`<button type="button" class="sm${paused?' pri':''}" data-machine-pause="${esc(m.id)}" data-on="${paused?'':'1'}">${icon(paused?'play':'pause')} ${paused?uiText('journeyAdmin.workerResume'):uiText('learn.pause')}</button><button type="button" class="sm" data-machine-retire="${esc(m.id)}">${uiText('uiBeheer.uitfaseren')}</button><button type="button" class="sm" data-machine-revoke="${esc(m.id)}">${uiText('uiBeheer.toegangIntrekken')}</button>`}</div>`:''}
   </article>`;
 }
 
@@ -838,7 +838,7 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
       return;
     }
     const {code,name:n,expires}=r.j;
-    const until=new Date(expires*1000).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
+    const until=new Date(expires*1000).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'});
     const route=(label:string,text:string,id:string)=>`<div class="route"><span class="small">${label}</span><div><code data-copy-text="${id}">${esc(text)}</code>
       <button type="button" class="sm" data-copy="${id}" aria-label="${esc(label)} kopiëren">${icon('copy')}</button></div></div>`;
     form.onsubmit=e=>{e.preventDefault(); end()};

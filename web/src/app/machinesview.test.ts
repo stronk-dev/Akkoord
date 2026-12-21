@@ -62,3 +62,26 @@ test('with a storage machine, Deze server’s originals say where they are', () 
   assert.equal(cellText({mark: 'no', why: 'on_machine'}), 'op de machine');
   assert.equal(rowStatus({subject: 'class:recordings', group: 'keep', held: true, can: true, status: 'original'}, false), 'origineel');
 });
+
+test('worker failures keep machine names and installation flags while translating status and jobs', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { useLanguage } = await import('./i18n.ts');
+  const { reasonLabels, jobTimes } = await import('./jobsview.ts');
+  try {
+    for (const language of ['en', 'de', 'fr'] as const) {
+      const dict = JSON.parse(readFileSync(new URL(`../../i18n/${language}.json`, import.meta.url), 'utf8'));
+      useLanguage(language, dict);
+      const summary = base();
+      summary.problems.push({machine:'m1', name:'Zolder', code:'paused', consequences:[{subject:'job:peaks',code:'app_takes_over',delay_s:60}]});
+      const result = summaryText({summary});
+      assert.equal(result.level, 'warn');
+      assert.ok(result.text.startsWith('Zolder ' + dict['journeyAdmin.workerPaused']));
+      assert.ok(result.text.includes(dict['journeyAdmin.workerWaves']));
+      assert.match(whyText('no_folder', 'class:catalogue', 'Zolder'), /Zolder.*CATALOGUE=…/);
+      assert.match(whyText('no_folder', 'class:recordings', 'Zolder'), /Zolder.*STORE=…/);
+      assert.equal(reasonLabels.disk, dict['journeyAdmin.workerDisk']);
+      assert.equal(reasonLabels.timeout, dict['journeyAdmin.workerTimeout']);
+      assert.equal(jobTimes({state:'failed', ran_ms:3000, since:0, attempt:2},5000).took,dict['journeyAdmin.workerStop'].replace('{time}','3 s'));
+    }
+  } finally { useLanguage('nl', null) }
+});

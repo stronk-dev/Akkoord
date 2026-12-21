@@ -5,7 +5,7 @@ import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // (machineName), never runner ids.
 import { esc, toast, modal, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
-import { duration, jobTimes, firstView, runViews, classLabels, type RunView } from './jobsview.ts';
+import { duration, jobTimes, firstView, runViews, reasonLabels, classLabels, type RunView } from './jobsview.ts';
 export { duration };
 
 type Adm = <T = any>(method: string, path: string, body?: unknown) => Promise<ApiRes<T>>;
@@ -26,7 +26,7 @@ export function machineName(runner?:string) {
  *  (the server expands it to the machine's lanes, ?place=). */
 export function placeOptions(ms:{id:string;name:string;state:string}[]) {
   const live=ms.filter(m=>m.state!=='revoked'&&m.id!=='app'), gone=ms.filter(m=>m.state==='revoked');
-  return [{value:'app',label:uiText('uiBeheer.dezeServer')},...live.map(m=>({value:m.id,label:m.name})),...gone.map(m=>({value:m.id,label:m.name+' (ingetrokken)'}))];
+  return [{value:'app',label:uiText('uiBeheer.dezeServer')},...live.map(m=>({value:m.id,label:m.name})),...gone.map(m=>({value:m.id,label:m.name+` (${uiText('journeyAdmin.workerRevokedSuffix')})`}))];
 }
 
 export const jobLabels:Record<string,string> = uiTable(() => ({
@@ -49,12 +49,11 @@ export const jobHelp:Record<string,string> = uiTable(() => ({
   mprep: uiText('uiBeheer.draaitEenFotoOfVideo'),
   mstream: uiText('uiBeheer.maaktEenVideokopieDieOp'),
 }));
-const reasonLabels:Record<string,string> = uiTable(() => ({ decode:uiText('uiBeheer.bestandKonNietGelezenWorden'), input:uiText('uiBeheer.bestandKonNietGelezenWorden'), encode:uiText('uiBeheer.kopieMakenMislukte'), gpu:'videokaart', disk:'schijf vol', timeout:'duurde te lang', cancelled:'geannuleerd' }));
 const states:Record<string,string> = uiTable(() => ({ failed: uiText('uiLiedjes.mislukt'), queued: uiText('uiBeheer.wacht2'), leased: uiText('uiBeheer.bezig2'), done: uiText('uiBeheer.klaar') }));
 /** "± 45 s per uur opname" or "± 6 s" from the medians, '' without runs. */
 export function typical(p:{p50_ms?:number;p50_hour_ms?:number}) {
   if(p.p50_hour_ms)return `± ${duration(p.p50_hour_ms)} ${uiText('uiBeheer.perUurOpname')}`;
-  return p.p50_ms?`± ${duration(p.p50_ms)} per keer`:'';
+  return p.p50_ms?`± ${duration(p.p50_ms)} ${uiText('journeyAdmin.workerPerRun')}`:'';
 }
 
 export const runsCSS=`

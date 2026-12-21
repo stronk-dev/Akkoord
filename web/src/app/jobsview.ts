@@ -1,12 +1,15 @@
-import { t as uiText, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiTable } from './i18n.ts';
 // Beheer → Machines → Taken in words: the views, a run's length and its
 // attempts. Pure, so the sentences are tested.
 
+// Only the fixed error codes are exposed to operators.
+export const reasonLabels:Record<string,string> = uiTable(() => ({ decode:uiText('uiBeheer.bestandKonNietGelezenWorden'), input:uiText('uiBeheer.bestandKonNietGelezenWorden'), encode:uiText('uiBeheer.kopieMakenMislukte'), gpu:uiText('journeyAdmin.workerJobGpu'), disk:uiText('journeyAdmin.workerDisk'), timeout:uiText('journeyAdmin.workerTimeout'), cancelled:uiText('journeyAdmin.workerCancel') }));
+
 export type RunView = 'running'|'queued'|'failed'|'today';
 /** The Taken views, in the order the page shows them. */
-export const runViews:[RunView,string][] = uiTable(() => ([['running',uiText('uiBeheer.bezig2')],['queued','Wachtend'],['failed',uiText('uiLiedjes.mislukt')],['today',uiText('uiBeheer.klaarVandaag')]]));
+export const runViews:[RunView,string][] = uiTable(() => ([['running',uiText('uiBeheer.bezig2')],['queued',uiText('journeyAdmin.workerWaiting')],['failed',uiText('uiLiedjes.mislukt')],['today',uiText('uiBeheer.klaarVandaag')]]));
 /** What kind of subject a job works on; never which one. */
-export const classLabels:Record<string,string> = { recording:'opname', photo:'foto', video:'video' };
+export const classLabels:Record<string,string> = uiTable(() => ({ recording:uiText('journeyAdmin.workerRecording'), photo:uiText('journeyAdmin.workerPhoto'), video:'video' }));
 
 /** The view a list opens on: what needs attention first, then what moves. */
 export function firstView(c:Partial<Record<RunView,number>>):RunView {
@@ -19,7 +22,7 @@ export function duration(ms:number) {
   if(s<1)return '< 1 s';
   if(s<90)return `${Math.round(s)} s`;
   if(s<5400)return `${Math.round(s/60)} min`;
-  return `${(s/3600).toLocaleString('nl-NL',{maximumFractionDigits:1})} uur`;
+  return `${(s/3600).toLocaleString(locale(),{maximumFractionDigits:1})} ${uiText('journeyAdmin.workerHours')}`;
 }
 
 export interface JobTimes { state:string; since:number; updated?:number; started?:number; next?:number; attempt:number; ran_ms?:number }
@@ -27,10 +30,10 @@ export interface JobTimes { state:string; since:number; updated?:number; started
  *  retry starts, each '' when there is nothing to say. */
 export function jobTimes(j:JobTimes, now:number) {
   const took=j.state==='leased'&&j.started?`${uiText('uiBeheer.bezigSinds2')} ${duration(now-j.started)}`
-    :j.state==='queued'?`wacht ${duration(now-(j.updated||j.since))}`
-    :j.state==='done'&&j.ran_ms?`duurde ${duration(j.ran_ms)}`
-    :j.state==='failed'&&j.ran_ms?`stopte na ${duration(j.ran_ms)}`:'';
-  const tries=j.attempt>1?`Poging ${j.attempt}`:'';
-  const next=j.state==='queued'&&j.next&&j.next>now?`${j.attempt>0?uiText('uiBeheer.volgendePoging'):'begint'} ${uiText('uiBeheer.over')} ${duration(j.next-now)}`:'';
+    :j.state==='queued'?uiText('journeyAdmin.workerQueued',{time:duration(now-(j.updated||j.since))})
+    :j.state==='done'&&j.ran_ms?uiText('journeyAdmin.workerRan',{time:duration(j.ran_ms)})
+    :j.state==='failed'&&j.ran_ms?uiText('journeyAdmin.workerStop',{time:duration(j.ran_ms)}):'';
+  const tries=j.attempt>1?uiText('journeyAdmin.workerAttempt',{n:j.attempt}):'';
+  const next=j.state==='queued'&&j.next&&j.next>now?`${j.attempt>0?uiText('uiBeheer.volgendePoging'):uiText('journeyAdmin.workerStarts')} ${uiText('uiBeheer.over')} ${duration(j.next-now)}`:'';
   return {took,tries,next};
 }
