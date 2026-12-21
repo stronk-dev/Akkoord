@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Section headers now use one panel per mode for taps, holds and secondary clicks. Arrangement edits and header dragging require Bewerken.
+
 - Song display follows each player’s part, including written wind keys, lyrics only and scale degrees.
 
 - Migrations 0154 and 0155 add Scene event levels and account-owned evenings.

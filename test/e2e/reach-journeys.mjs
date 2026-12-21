@@ -496,13 +496,12 @@ export const JOURNEYS = c => {
     J('lid-kant', 'lid', 'weekly', 'phone', 'Put a kanttekening ("fuzz aan") beside the chorus on the sheet (P50)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song → the sheet: "+ Kanttekening" in the margin, or the section header', act: true, budget: 2,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), hover({ t: '^Refrein', sel: '#pages .ak-sh' }, { vp: 1440 }), tap('#kantPlus', { vp: 1440 }), T('^Refrein', { sel: '#pages .ak-sh', vp: 390 }), tap({ t: '^Kanttekening', in: '#secBar', sel: 'button' }, { vp: 390 }), type('#kantBar input', 'fuzz aan')], goal: '#kantBar',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [hover({ t: '^Refrein', sel: '#pages .ak-sh' }, { vp: 1440 }), tap('#kantPlus', { vp: 1440 }), T('^Refrein', { sel: '#pages .ak-sh', vp: 390 }), tap({ t: '^Kanttekening', in: '#secBar', sel: 'button' }, { vp: 390 }), type('#kantBar input', 'fuzz aan')] } }),
-    // P53: a section's own tools from a tap on its header: the section panel (tiles for
-    // Kanttekening, Werklijst, Oefenen, Grepen; rename, repeat and move below). The rename
-    // form is the goal; the final tap opens it (counted, not saved).
-    J('lid-section', 'lid', 'monthly', 'desk', 'Rename, repeat or move a section of a song from its header (P53)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → the sheet: tap the section header', act: true,
+    // A header edits the arrangement only in Bewerken. On a phone the
+    // text replaces the sheet, so tap the header row in the text itself.
+    J('lid-section', 'lid', 'monthly', 'desk', 'Rename, repeat or move a section of a song from its header (P53)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken: tap the section header', act: true,
       // J40: the panel's title is the name, edited in place (tap, type, Enter): the act. Herhalen and the moves are one tap in the same panel.
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), T('^Refrein', { sel: '#pages .ak-sh' })], goal: '#secBar .sb-nm[contenteditable]',
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [T('^Refrein', { sel: '#pages .ak-sh' })] } }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit'), T('^Refrein', { sel: '#pages .ak-sh', vp:1440 }), tap({sel:'#src',sectionHead:'Refrein'},{vp:390})], goal: '#secBar .sb-nm[contenteditable]',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit'), T('^Refrein', { sel: '#pages .ak-sh', vp:1440 }), tap({sel:'#src',sectionHead:'Refrein'},{vp:390})] } }),
     // U88: the empty werklijst says how to put a section on it, in the words of the pointer
     // ("tik op een sectiekop" on a phone; it said "rechtsklik" before). The header's panel has
     // the Werklijst tile: the goal, and tapping it is the act (counted, not performed).

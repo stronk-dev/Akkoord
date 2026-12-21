@@ -2,7 +2,7 @@
 // truth), with a highlighted copy behind it, chord/section popovers on hover
 // and click, chord autocomplete, and a small toolbar of helpers.
 
-import { lineKinds, sectionAt, headerName, fmtClock, FIELDS, linkParts, parseSong, tabRows, type LineKind } from '../song/parse.ts';
+import { lineKinds, sectionAt, FIELDS, linkParts, parseSong, tabRows, type LineKind } from '../song/parse.ts';
 import { splitSystems } from '../song/staff.ts';
 import { namesFor } from '../song/tabgrid.ts';
 import { parseTuning } from '../music/tuning.ts';
@@ -26,8 +26,6 @@ export interface EditorHooks {
   grip(sym: string, section: string | null): { svg: string; label: string } | null;
   /** Open the grip picker for a chord; force = only this section. */
   pick(sym: string, section: string | null, force: boolean): void;
-  /** Show the grips of one section (switches to the Grepen view). */
-  sectionGrips(section: string): void;
   /** Chord symbols used in the song, for autocomplete. */
   chords(): string[];
   /** Song warnings to show under the editor. */
@@ -36,12 +34,10 @@ export interface EditorHooks {
   chordMenu?(row: number, tok: number, x: number, y: number, extra: CtxItem[]): void;
   /** "+ Sectie" → "Uit collectie…": a chord-only section from a collectie (reeks.ts). */
   fromCollectie?(): void;
-  /** A section header's "Aanvullen in …": the Aanvullen proposal narrowed to the section at this header row. */
-  fillIn?(row: number): void;
   /** A tool of the Gereedschap is active and a row (or the rows [row, end)) was tapped. */
   toolTap?(row: number, end?: number): void;
-  /** A click on a section header: open the section panel (UX §4ai) clear of `rect`, the section's rows on screen. False: the small popover. */
-  sectionMenu?(row: number, rect: () => DOMRect | null): boolean;
+  /** A click on a section header: open the section panel (UX §4ai) clear of `rect`, the section's rows on screen. Returns whether the gesture was handled. */
+  sectionMenu(row: number, rect: () => DOMRect | null): boolean;
 }
 
 const QUALS = ['', 'm', '7', 'm7', 'maj7', 'sus4', 'sus2', 'add9', '6', 'm6', '9', 'dim', 'aug', '5', '7sus4', 'm7b5'];
@@ -197,14 +193,6 @@ function chordPop(sym: string, row: number, col: number, kind: 'hover' | 'click'
     (g ? `<span class="small">${verb('click')} om de greep te kiezen</span>` : `<span class="small">${verb('click')} om zelf een greep te maken</span>`),
     p.x, p.y + 4, kind);
 }
-function headerPop(row: number) {
-  const { name, times } = headerName((/\[([^\]]+)\]/.exec(lineAt(row)) ?? [])[1] ?? '');
-  const p = pointOf(row + 1, 0);
-  openPop(`<b>[${esc(name)}]${times.length ? ` <span class="small">${times.map(fmtClock).join(' · ')}</span>` : ''}</b><div class="row">
-    <button data-a="secGrips" data-sec="${esc(name)}" data-tip="Welke grepen deze sectie gebruikt, en waar ze afwijken">Grepen van deze sectie</button>
-    <button data-a="dup" data-row="${row}" data-tip="Kopie van de hele sectie eronder">Dupliceren</button>${hooks.fillIn && !ta.readOnly ? `<button data-a="fillIn" data-row="${row}" data-tip="Een voorstel voor alleen deze sectie: maatstrepen en wat verder ontbreekt">${icon('fill')} Aanvullen in ${esc(name)}…</button>` : ''}
-    <button data-a="up" data-row="${row}" data-tip="Wissel met de sectie erboven" aria-label="Omhoog">${icon('up')}</button><button data-a="down" data-row="${row}" data-tip="Wissel met de sectie eronder" aria-label="Omlaag">${icon('down')}</button></div>`, p.x, p.y + 4, 'click');
-}
 function onPopClick(e: MouseEvent) {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a],[data-ac]');
   if (!b) return;
@@ -212,11 +200,8 @@ function onPopClick(e: MouseEvent) {
   const a = b.dataset.a;
   if (a === 'pick') { closePop(); hooks.pick(b.dataset.sym!, null, false) }
   if (a === 'pickSec') { closePop(); hooks.pick(b.dataset.sym!, b.dataset.sec!, true) }
-  if (a === 'secGrips') { closePop(); hooks.sectionGrips(b.dataset.sec!) }
-  if (a === 'dup' || a === 'up' || a === 'down') { moveSection(+b.dataset.row!, a); closePop() }
   if (a === 'field') { insertField(b.dataset.k!); closePop() }
   if (a === 'tabEdit') { closePop(); editTabAt(+b.dataset.row!) }
-  if (a === 'fillIn') { closePop(); hooks.fillIn?.(+b.dataset.row!) }
 }
 
 // ---------- tab staves (the tab editor, tabedit.ts) ----------
@@ -370,30 +355,6 @@ function sectionRect(row: number): DOMRect | null {
   const wide = Math.max(...lines.slice(start, last + 1).map(l => l.length));
   const top = Math.max(box.top, a.y), bottom = Math.min(box.bottom, z.y), right = Math.min(box.right, a.x + wide * cw + 4);
   return bottom <= top ? null : new DOMRect(box.left, top, right - box.left, bottom - top);
-}
-function moveSection(row: number, how: 'dup' | 'up' | 'down') {
-  const { lines, start, end } = sectionSpan(row);
-  const off = (r: number) => lines.slice(0, r).join('\n').length + (r ? 1 : 0);
-  const block = lines.slice(start, end);
-  const body = (b: string[]) => { const c = b.slice(); while (c.length && !c[c.length - 1].trim()) c.pop(); return c };
-  if (how === 'dup') {
-    const at = off(end), ins = body(block).join('\n') + '\n\n';
-    replaceRange(at, at, end < lines.length ? ins : '\n' + ins.trimEnd() + '\n', at);
-    return;
-  }
-  if (how === 'up') {
-    let prev = start - 1; while (prev >= 0 && kinds[prev]?.kind !== 'header') prev--;
-    if (prev < 0) return;
-    const a = lines.slice(prev, start), from = off(prev), to = off(end) - (end < lines.length ? 1 : 0);
-    const mine = body(block), theirs = body(a);
-    replaceRange(from, to, [...mine, '', ...theirs, ...(end < lines.length ? [''] : [])].join('\n'), from);
-  } else {
-    if (end >= lines.length) return;
-    const { end: end2 } = sectionSpan(end);
-    const from = off(start), to = off(end2) - (end2 < lines.length ? 1 : 0);
-    const mine = body(block), theirs = body(lines.slice(end, end2));
-    replaceRange(from, to, [...theirs, '', ...mine, ...(end2 < lines.length ? [''] : [])].join('\n'), from + theirs.join('\n').length + 2);
-  }
 }
 function metaEnd(): number {
   const lines = ta.value.split('\n');
@@ -728,10 +689,7 @@ function menuAt(x: number, y: number): boolean {
     return true;
   }
   if (kinds[row]?.kind === 'header' && col < line.trimEnd().length) {
-    const items = dividerItems(text, { kind: 'head', row }, edit);
-    if (!items.length) return false;
-    ctxMenu(x, y, [{ label: headName(line) }, ...items]);
-    return true;
+    return hooks.sectionMenu(row, () => sectionRect(row));
   }
   return false;
 }
@@ -926,7 +884,7 @@ export function initEditor(h: EditorHooks) {
     if ((folds.paint(row) || col<=2) && folds.toggle(row)) { closePop(); return }
     const c = chordAt(row, col);
     if (c) { closePop(); hooks.pick(c.sym, secOf(row), false); return } // straight to the grip panel
-    if (kinds[row]?.kind === 'header' && col < lineAt(row).trimEnd().length) { closePop(); if (!hooks.sectionMenu?.(row, () => sectionRect(row))) headerPop(row); return }
+    if (kinds[row]?.kind === 'header' && col < lineAt(row).trimEnd().length) { closePop(); hooks.sectionMenu(row, () => sectionRect(row)); return }
     if (kinds[row]?.kind === 'tab' && !ta.readOnly) { tabPop(row); return }
     if (popKind) closePop();
   });
