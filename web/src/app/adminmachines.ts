@@ -524,7 +524,7 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
     if(account===(m.status_account||0))return;
     let note='Het huidige account ziet de machine niet meer in Ik.';
     if(account){
-      const res=await adm<{items:{id:number;name:string}[]}>('GET','/api/admin/accounts?account='+account);
+      const res=await adm<{items:{id:number;name:string}[]}>('GET','/api/admin/accounts?page=1&account='+account);
       const person=res.ok&&res.j.items.find(a=>a.id===account);
       if(!person){toast('Dit account is niet gevonden.');return}
       note=esc(`${person.name} (#${account}) kan de status van ${m.name} bekijken. Dit geeft geen beheerrechten.`);
