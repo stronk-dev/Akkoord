@@ -76,6 +76,7 @@ const JOBS = {
   rehearse:       { est:  6,  setup: c => [c.newBand('Repetitieband'), c.direct(1)] },
   gear:           { est: 12, setup: c => [c.newBand('De Maten'), c.direct(1)] },
   needs:          { est: 45, setup: c => [c.newBand('De Kade'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.newBand('Buren'), c.bin, c.db] },
+  conflict:       { est: 22, setup: c => [c.newBand('De Bogen'), c.direct(1)] },
   consent:        { est: 22, setup: c => [c.newBand('De Maten'), c.direct(1)] },
   overlay:        { est: 6,   setup: c => [c.newBand('Kwartet')] },
   songroles:      { est: 10,  setup: c => [c.newBand('Trio'), c.direct(1)] },

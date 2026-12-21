@@ -70,7 +70,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 | 6. Terugluisteren | any | A recording of the rehearsal or gig; takes go back to step 3. | Sessies, Opnames |
 
 **Measured by.** Kiezen: `lid-propose`, `lid-react-listen`, `lid-vote`, `lid-topic`, `lid-songs-state`,
-`drummer-status`. Uitzoeken: `lid-addsong`, `lid-import-chordlist`, `lid-editsong`, `lid-tab-new`, `lid-part-lane`,
+`drummer-status`. Uitzoeken: `lid-addsong`, `lid-import-chordlist`, `lid-editsong`, `leider-gegevens`, `lid-bewaard-zien`, `leider-conflict`, `lid-tab-new`, `lid-part-lane`,
 `lid-bas-onder-regel`, `lid-tab-plakken`, `lid-fret-op-telefoon`, `lid-blazers-raster`, `lid-podium-eigen-partij`, `invaller-ziet-baslijn`, `lid-zangregel-na-partij`,
 `leider-tabs-opruimen`, `lid-ongedaan-na-inklappen`,
 `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
@@ -1953,7 +1953,7 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
 
 ## 4u. Song versions (built 16 Dec 2026, DESIGN §4b)
 - **Switcher** next to the title: "Versie: Akoestisch ▾" (a branch line icon; on a phone just the name). It appears once a song has more than one version. Its menu lists the versions (the Bandversie marked), *Maak dit de bandversie*, *Nieuwe versie…* and *Alle versies en oude versies*. Viewing a version that is not the Bandversie tints the chip and shows a note under the bar: "Je bekijkt Akoestisch. De bandversie is Elektrisch …" with *Naar de bandversie* and *Maak dit de bandversie*. The URL is `/liedjes/{id}?versie={vid}`.
-- **Nieuwe versie** sits in the editor bar (and in the song's info panel): one dialog asks for a name ("Versie N"), then the editor opens the new version. Undo toast: it deletes the version (or, for an invaller, moves it to Oude versies).
+- **Nieuwe versie** is in the version switcher, reached from the version chip or ⋯ → Versies: one dialog asks for a name ("Versie N"), then the editor opens the new version. Undo toast: it deletes the version (or, for an invaller, moves it to Oude versies).
 - **Versies** panel (inspector): the live versions with Bekijken, Maak dit de bandversie, Hernoemen, Naar oude versies; **Oude versies** with Bekijken, Terughalen and (lid) Verwijderen; merges with *Weer apart zetten*. History shows the version's own revisions, with kinds Nieuwe versie, Versie and Samengevoegd.
 - **Liedjes list:** the song once, with a small "2 versies". Likely duplicates get a calm card on top of the list ("Twee keer Maybe in Time. Eén liedje met versies?") with *Samenvoegen als versies…* and *Niet hetzelfde* (remembered per band); the same note shows on either song. ⋯ › *Samenvoegen met…* merges by hand.
 - **Merge preview:** which song stays and which becomes a version (*Andersom* swaps), both version names editable, and a list with counts of what moves (opnames en takes, sporen, gesprekken in Overleg, plekken op setlijsten, Gespeeld, favorieten, de referentie, deellinks). After the merge an undo toast; later *Weer apart zetten* under Versies or Geschiedenis.
@@ -2264,6 +2264,19 @@ Decided in the dialog:
    revision, in one transaction. Revisions are labelled by kind; the
    10-minute merge stops when the kind changes. History compare shows a text
    and chord diff, and restoring goes through a preview.
+   The save button keeps the time of the last completed revision in the
+   editor head, also while typing on a phone. It opens history or a pending
+   conflict. The latter shows who saved when and the same comparison as
+   history. A manual merge requires a choice for each differing line. Esc
+   postpones resolution and leaves the draft intact.
+
+   **Gegevens** in the editor or the facts row edits just the header as one
+   undoable text change. Entering a key here does not transpose the score.
+   Tab on a chord, section or field opens its actions; Esc returns to the
+   source. Help groups examples by notation. Import uses two pages: choose
+   a source, then review the editable draft beside the options (above them
+   on phones). Closing an edited draft requires confirmation.
+
 4. **Versions (fork).** *Nieuwe versie* copies the text and grips on screen
    into a new named version of the same song (DESIGN §4b). Its first revision
    has kind `fork` and records the source version and revision; the

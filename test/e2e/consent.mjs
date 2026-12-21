@@ -33,9 +33,10 @@ try{
  await seen(a,root+'[data-role=add]');
  await a.click(root+'[data-role=add]');
  await a.type(root+'[name=label]','Tweede stem');
+ await a.click(root+'.srExtra summary');
  await a.type(root+'select[name=instrument]','zang');
  await a.type(root+'[name=cue]','Vanaf het refrein');
- await a.click(root+'[data-member="'+pim+'"][value=yes]');
+ await a.type(root+'select[data-member="'+pim+'"]','yes');
  await a.click(root+'[name=mode][value=later]');
  check(await a.ev("return !!document.querySelector('.srDue input:enabled')"),'deadline only in proposal mode');
  await a.ev("document.querySelector('.srDue').scrollIntoView({block:'center'})");
@@ -112,7 +113,7 @@ try{
  check((await call(b,'GET',path)).parts[0]?.state==='open','consent never assigns a volunteer');
  await b.click(panel+' [data-decision=assign]');
  check(await b.until(`return document.querySelector('.songRoles[open] [name=label]')?.value==='Sologitaar'&&document.querySelector('.srPeople').textContent.includes('Wil dit spelen')`),'choose a player directly for the affected part');
- await b.click(root+'[data-member="'+pim+'"][value=yes]');
+ await b.type(root+'select[data-member="'+pim+'"]','yes');
  await b.click(root+'[type=submit]');
  check(await b.until(`return document.querySelector('.songRoles[open] .srRows')?.textContent.includes('Pim')`),'player assigned');
  await b.click(root+'[data-close]');
