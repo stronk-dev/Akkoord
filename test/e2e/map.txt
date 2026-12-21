@@ -577,7 +577,7 @@ web/src/app/talkview.ts         social review bands admin tiers trust profile ja
 web/src/app/talkcss.ts          overleg social
 web/src/app/conv.ts             social review overleg recordings songrecs trust pleinen gesprek walkthrough
 web/src/app/convcards.ts        social review recordings songrecs player pleinen
-web/src/app/convcss.ts          social review pleinen
+web/src/app/convcss.ts          social review pleinen overleg gesprek widescreen
 web/src/app/convpop.ts          social review pleinen
 web/src/app/convtext.ts         social review recordings songrecs pleinen
 web/src/app/emoji.ts            social review

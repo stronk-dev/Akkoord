@@ -132,6 +132,10 @@ try {
   check(await B.until(`return (${row('Vier').replace('return ', '')}).includes('lang niet gespeeld')`), 'Liedjes row: lang niet gespeeld after three months', await B.ev(row('Vier')));
   for (const [w,h] of [[390,844],[1440,900]]) {
     await B.size(w,h);
+    // Shrinking a desktop reader leaves the song open. Return to the visible
+    // library before measuring its rows on a phone.
+    if (w === 390 && await B.ev(`return !!document.querySelector('#vSongs .objback')?.offsetWidth`))
+      await B.click('#vSongs .objback');
     const rhythm=await B.until(`const row=document.querySelector('#sList [data-k="b${een}"]'), svg=row?.querySelector('.sl-rhythm');
       if(!svg?.checkVisibility())return false;
       const r=svg.getBoundingClientRect(), box=row.getBoundingClientRect();
