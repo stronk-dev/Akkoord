@@ -51,6 +51,13 @@ func (s *server) sceneLive(w http.ResponseWriter, r *http.Request) {
 		}
 		*dest = n
 	}
+	if q.Has("now") {
+		if q.Get("now") != "1" || len(q["now"]) != 1 {
+			writeErr(w, 400, "invalid scope")
+			return
+		}
+		scope.Now = true
+	}
 	ctx, viewer := r.Context(), member(r)
 	c, err := s.st.Frameworks(ctx)
 	if err != nil {
@@ -156,6 +163,12 @@ func (s *server) sceneLiveSound(ctx context.Context, c store.FWConfig, m store.M
 		x, err := s.st.ReleaseByID(ctx, id)
 		if err != nil || x.ReleaseAt != 0 || x.Band != v.Band || v.Card != 0 && x.Account != v.Host || !s.st.ReleaseShownTo(ctx, m.Account, tiers[x.Band], x) {
 			continue
+		}
+		if x.MediaID != 0 {
+			video, sound, err := s.videoSource(ctx, x)
+			if err != nil || sound.Size <= 0 || video.SourceStream != v.ID || video.SourceMoment != 0 {
+				continue
+			}
 		}
 		i.Release, i.Audio = id, true
 		if v.Card != 0 {

@@ -73,8 +73,7 @@ func (s *server) streamHost(ctx context.Context, acct, event int64) (store.Scene
 		return store.SceneEvent{}, false
 	}
 	if event == 0 {
-		card, err := s.st.Card(ctx, acct)
-		return store.SceneEvent{}, err == nil && card.On
+		return store.SceneEvent{}, s.st.CardChannelVisible(ctx, acct, acct)
 	}
 	e, err := s.st.SceneEvent(ctx, event)
 	if err != nil {
@@ -294,10 +293,7 @@ func (s *server) visibleLiveNotice(ctx context.Context, id, acct int64) bool {
 	if err != nil || b.Trial || !s.mayWatch(ctx, c, b, acct) {
 		return false
 	}
-	if b.Event == 0 {
-		return s.st.CardChannelVisible(ctx, acct, b.Streamer)
-	}
-	return b.Workspace != 0 && !s.st.ModHidden(ctx, "band", b.Workspace)
+	return b.Event == 0 || b.Workspace != 0 && !s.st.ModHidden(ctx, "band", b.Workspace)
 }
 
 // Re-evaluate the entire gate on every grant, including renewals and the
