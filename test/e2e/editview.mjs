@@ -175,7 +175,8 @@ try {
     check(await A.until(`const l=document.querySelector('${words}'),r=pages.getBoundingClientRect();
       return r.height>80&&l?.offsetWidth&&Math.abs(l.getBoundingClientRect().top-r.top)<19&&
         bladTab.getAttribute('aria-selected')==='true'&&!document.getElementById('src').offsetWidth&&!!edSaved.offsetWidth`),
-      'the same lyric starts the preview at '+width);
+      'the same lyric starts the preview at '+width,
+      await A.ev(`const l=document.querySelector('${words}');return [pages.scrollTop,l?.getBoundingClientRect().top,pages.getBoundingClientRect().top,edSaved.offsetWidth,bladTab.ariaSelected]`));
     if(process.env.E2E_SHOTS)await A.shot(process.env.E2E_SHOTS+'/song-preview-'+width+'.png');
     await A.click('#textTab');
     check(await A.until(`const t=document.getElementById('src');
@@ -192,7 +193,8 @@ try {
     'one tap offers Aanpassen and Kanttekening together');
   await A.click('#lineFix');
   check(await A.until(`return stageFix.open && stageFix.dataset.overlay==='ask' && sfText.value.slice(sfText.selectionStart).startsWith('${lyric}')`),
-    'Aanpassen on a lyric selects the words, not the chords above');
+    'Aanpassen on a lyric selects the words, not the chords above',
+    await A.ev(`const d=document.querySelector('#stageFix'),t=d?.querySelector('#sfText');return [d?.open,d?.dataset.overlay,t?.selectionStart,t?.value.slice(t.selectionStart,t.selectionStart+35),document.activeElement?.id,lineFix.hidden]`));
   await A.click('#stageFix [data-a=cancel]');
   await A.until('return !document.getElementById("stageFix")');
   await A.click('#textTab');await A.click('#pEditX');

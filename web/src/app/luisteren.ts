@@ -37,7 +37,7 @@ const CSS = `
 .lslink:hover b{text-decoration:underline}
 .lslink>span:last-child{min-width:0}
 .lslink :is(b,small){display:block;overflow-wrap:anywhere}
-.lsrows button{min-width:44px;min-height:44px}
+.lsrows button,#scListening .lsrows button{min-width:44px;min-height:44px}
 .lsrows [data-play-release]{border-radius:50%;padding:0}
 .lsrows [data-ls-options]{padding:0;font-weight:700;font-size:18px;border:0;background:transparent}
 .lsoptions{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;padding-top:6px}
