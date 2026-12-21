@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Pot (/band/pot): the band's money as a ledger (DESIGN §10.6). Income per
 // gig split among who played (minus that gig's costs first), costs (room,
 // gear, studio, driving), balances per member and "verrekend" (a settlement
@@ -35,8 +36,8 @@ interface Pot { invaller_fees?: {event:number;member:number;fee:number}[]; year:
 interface Ev { id: number; day: string; part: string; kind: string; place: string; state: string }
 interface Avail { member: number; day: string; part: string; answer: string }
 
-const CAT: Record<string, string> = { gage: 'Gage', inkomst: 'Overige inkomst', oefenruimte: 'Oefenruimte', gear: 'Gear', studio: 'Studio', rijden: 'Rijden', gedeeld: 'Gedeelde kosten', overig: 'Overig' };
-const SPLIT: Record<string, string> = { equal: 'Gelijk verdeeld', fixed: 'Vaste bedragen eerst, de rest gelijk', custom: 'Naar verhouding' };
+const CAT: Record<string, string> = uiTable(() => ({ gage: 'Gage', inkomst: 'Overige inkomst', oefenruimte: uiText('uiBand.oefenruimte'), gear: 'Gear', studio: 'Studio', rijden: 'Rijden', gedeeld: 'Gedeelde kosten', overig: 'Overig' }));
+const SPLIT: Record<string, string> = uiTable(() => ({ equal: uiText('uiBand.gelijkVerdeeld'), fixed: uiText('uiBand.vasteBedragenEerstDeRest'), custom: uiText('uiBand.naarVerhouding') }));
 const TAX_URL = 'https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/winst/inkomstenbelasting/wanneer_bent_u_ondernemer_voor_de_inkomstenbelasting/bron-van-inkomen';
 const DEFAULT_RATE = 23; // cents per km: a suggestion, the band sets its own
 
@@ -54,9 +55,9 @@ let recall = true;
 let who = 0;
 
 const lid = () => may('beheer');
-const name = (id: number) => id === 0 ? 'De pot' : pot?.names[String(id)] ?? (id < 0 ? 'iemand anders' : 'oud lid');
+const name = (id: number) => id === 0 ? uiText('uiBand.dePot') : pot?.names[String(id)] ?? (id < 0 ? uiText('uiLiedjes.iemandAnders') : 'oud lid');
 const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
-const evName = (e: Ev) => `${fmtDay(e.day)} · ${e.kind === 'optreden' ? 'Optreden' : e.kind === 'studio' ? 'Studiodag' : 'Repetitie'}${e.place ? ' ' + e.place : ''}`;
+const evName = (e: Ev) => `${fmtDay(e.day)} · ${e.kind === 'optreden' ? uiText('firstsub.gig') : e.kind === 'studio' ? uiText('agenda.studio') : uiText('uiBand.repetitie')}${e.place ? ' ' + e.place : ''}`;
 
 /** Draw the pot into el (the Band view's Pot tab). */
 export async function showPot(el: HTMLElement) {
@@ -84,7 +85,7 @@ async function load() {
       api<Pot>('GET', `/api/pot?year=${year}`),
       lid() ? api<{ events: Ev[]; availability: Avail[] }>('GET', `/api/planner?from=${year}-01-01&to=${year}-12-31`) : Promise.resolve(null),
     ]);
-    if (!p.ok) { if (!again && host?.isConnected) host.innerHTML = '<p class="small">De pot laden lukte niet.</p>'; return }
+    if (!p.ok) { if (!again && host?.isConnected) host.innerHTML = `<p class="small">${uiText('uiBand.dePotLadenLukteNiet')}</p>`; return }
     pot = p.j;
     events = (pl?.ok ? pl.j.events : []).filter(e => e.state !== 'geschrapt');
     avail = pl?.ok ? pl.j.availability : [];
@@ -103,22 +104,22 @@ function draw() {
   const old = { shared: box.querySelector('#potShared'), rooms: box.querySelector('#potRooms') };
   box.innerHTML = `<div class="potwrap">
     <div class="row pothead"><h3>${esc(titleText('bandtab.pot'))}</h3>
-      <label class="small">Jaar <select id="potYear">${p.years.map(y => `<option${y === year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
+      <label class="small">${uiText('uiBand.jaar')} <select id="potYear">${p.years.map(y => `<option${y === year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
       ${lid() ? `<span class="potadd">
-        <button class="sm" data-p="new" data-kind="inkomst">${icon('plus')} Gage of inkomst</button>
-        <button class="sm" data-p="new" data-kind="kosten">${icon('plus')} Kosten</button>
-        <button class="sm" data-p="new" data-kind="rijden">${icon('plus')} Rijden</button>
-        <button class="sm" data-p="new" data-kind="verrekend">${icon('check')} Verrekend</button>
-        <a class="btn sm" href="/band/pot#potRooms">Oefenruimtes</a>
-        <a class="btn sm" id="potCsv" href="${bp('/api/pot/export?year=' + year)}" download data-tip="Alle regels van ${year} voor een spreadsheet">${icon('download')} CSV ${year}</a></span>` : ''}
+        <button class="sm" data-p="new" data-kind="inkomst">${icon('plus')} ${uiText('uiBand.gageOfInkomst')}</button>
+        <button class="sm" data-p="new" data-kind="kosten">${icon('plus')} ${uiText('uiLiedjes.kosten')}</button>
+        <button class="sm" data-p="new" data-kind="rijden">${icon('plus')} ${uiText('uiBand.rijden')}</button>
+        <button class="sm" data-p="new" data-kind="verrekend">${icon('check')} ${uiText('uiBand.verrekend')}</button>
+        <a class="btn sm" href="/band/pot#potRooms">${uiText('uiBand.oefenruimtes')}</a>
+        <a class="btn sm" id="potCsv" href="${bp('/api/pot/export?year=' + year)}" download data-tip="${uiAttribute('uiBand.alleRegelsVan')} ${year} ${uiAttribute('uiBand.voorEenSpreadsheet')}">${icon('download')} CSV ${year}</a></span>` : ''}
     </div>
-    <p class="small">Een kasboek, geen bank: Akkoord betaalt en int niets. Pizza of drankjes na een avond, betaald door één persoon voor wie er was (ook van andere banden)? Dat zet je bij de avond onder Kosten; je eigen stand staat in <a href="/ik/wiebetaaldwat">Ik → Wie betaalde wat</a>. Wat jullie contant of per bank regelen, zet je hier als <b>verrekend</b>.${p.limited ? ' Je ziet alleen de regels waarin jij staat.' : ''}</p>
+    <p class="small">${uiText('uiBand.eenKasboekGeenBankAkkoord')} <a href="/ik/wiebetaaldwat">${uiText('uiBand.ikWieBetaaldeWat')}</a>${uiText('uiBand.watJullieContantOfPer')} <b>verrekend</b>.${p.limited ? ` ${uiText('uiBand.jeZietAlleenDeRegels')}` : ''}</p>
     ${form ? `<div id="potFormBox">${formHtml(form.kind, form.entry)}</div>` : ''}
-    ${p.proposals.length ? `<section class="potcard" id="potProps"><h4>Voorstellen van gedeelde kosten</h4>${p.proposals.map(proposalHtml).join('')}</section>` : ''}
+    ${p.proposals.length ? `<section class="potcard" id="potProps"><h4>${uiText('uiBand.voorstellenVanGedeeldeKosten')}</h4>${p.proposals.map(proposalHtml).join('')}</section>` : ''}
     ${lid() ? '<section class="potcard potwide" id="potGage" hidden></section>' : ''}
-    <section class="potcard" id="potBal"><h4>${p.limited ? 'Jouw saldo' : 'Wie krijgt wat'}</h4>${balHtml(p)}</section>
+    <section class="potcard" id="potBal"><h4>${p.limited ? uiText('uiBand.jouwSaldo') : uiText('uiBand.wieKrijgtWat')}</h4>${balHtml(p)}</section>
     ${p.limited ? '' : monthsHtml(p)}
-    <section class="potcard potwide" id="potRegels"><h4>Regels ${year}</h4>${whoHtml(p)}${listHtml(p)}</section>
+    <section class="potcard potwide" id="potRegels"><h4>${uiText('uiBand.regels')} ${year}</h4>${whoHtml(p)}${listHtml(p)}</section>
     ${p.summary ? summaryHtml(p.summary) : ''}
     ${lid() ? '<section class="potcard potwide" id="potShared"></section>' : ''}${lid() ? '<section class="potcard potwide" id="potRooms"></section>' : ''}
   </div>`;
@@ -165,15 +166,15 @@ async function drawGage(el: HTMLElement) {
     } else if (form) toast('Maak de openstaande regel eerst af.');
   }
   if (!list.length) return;
-  el.innerHTML = `<h4>Gage via bemiddeling</h4>${list.map(g => `<div class="row" data-gage="${g.request}" style="flex-wrap:wrap;gap:8px;align-items:center">
-      <span class="grow"><b>${euro(g.amount)}</b> · ${esc(fmtDay(g.day))} · ${esc(g.town)}<span class="small"> Afgesproken op de kaart van de avond. Accepteren zet het als gage in de pot.</span></span>
-      <button class="pri sm" data-gacc="1">${icon('check')} Accepteren</button><button class="sm" data-gacc="0">Afwijzen</button></div>`).join('')}`;
+  el.innerHTML = `<h4>${uiText('uiBand.gageViaBemiddeling')}</h4>${list.map(g => `<div class="row" data-gage="${g.request}" style="flex-wrap:wrap;gap:8px;align-items:center">
+      <span class="grow"><b>${euro(g.amount)}</b> · ${esc(fmtDay(g.day))} · ${esc(g.town)}<span class="small"> ${uiText('uiBand.afgesprokenOpDeKaartVan')}</span></span>
+      <button class="pri sm" data-gacc="1">${icon('check')} ${uiText('request.accept')}</button><button class="sm" data-gacc="0">${uiText('uiScene.afwijzen')}</button></div>`).join('')}`;
   el.querySelectorAll<HTMLButtonElement>('[data-gacc]').forEach(b => b.onclick = async () => {
     const id = b.closest<HTMLElement>('[data-gage]')!.dataset.gage;
     b.disabled = true;
     const x = await api('POST', '/api/pot/gage/' + id, { accept: b.dataset.gacc === '1' }, true);
-    if (!x.ok) { b.disabled = false; toast('Dat lukte niet.', 5000, 'shake'); return }
-    toast(b.dataset.gacc === '1' ? 'De gage staat in de pot.' : 'Afgewezen: er komt geen regel.');
+    if (!x.ok) { b.disabled = false; toast(uiText('firstsub.failed'), 5000, 'shake'); return }
+    toast(b.dataset.gacc === '1' ? uiText('uiBand.deGageStaatInDe') : uiText('uiBand.afgewezenErKomtGeenRegel'));
     load();
   });
 }
@@ -184,10 +185,10 @@ function monthsHtml(p: Pot) {
   const inc = rows.reduce((a, r) => a + r.income, 0), out = rows.reduce((a, r) => a + r.costs, 0);
   if (!inc && !out) return '';
   const best = rows.reduce((a, r) => r.income - r.costs > a.income - a.costs ? r : a, rows[0]);
-  return `<section class="potcard" id="potMonths"><h4>Per maand</h4>
-    <p class="potmsum"><span><i class="potkey in"></i> In <b>${euro(inc)}</b></span><span><i class="potkey out"></i> Uit <b>${euro(out)}</b></span><span><i class="potkey net"></i> Saldo <b>${euro(inc - out)}</b></span></p>
+  return `<section class="potcard" id="potMonths"><h4>${uiText('uiBand.perMaand')}</h4>
+    <p class="potmsum"><span><i class="potkey in"></i> In <b>${euro(inc)}</b></span><span><i class="potkey out"></i> ${uiText('firstday.off')} <b>${euro(out)}</b></span><span><i class="potkey net"></i> ${uiText('uiBand.saldo')} <b>${euro(inc - out)}</b></span></p>
     <div class="potchart">${balanceBars(rows, euro)}<div class="potmonths" aria-hidden="true">${rows.map(r => `<span>${monthName(r.month).slice(0, 1)}</span>`).join('')}</div></div>
-    ${best.income - best.costs > 0 ? `<p class="small">Beste maand: ${esc(monthName(best.month))}, ${euro(best.income - best.costs)} over.</p>` : ''}</section>`;
+    ${best.income - best.costs > 0 ? `<p class="small">${uiText('uiBand.besteMaand')} ${esc(monthName(best.month))}, ${euro(best.income - best.costs)} ${uiText('copy.surplus')}</p>` : ''}</section>`;
 }
 
 /** An entry's gig or rehearsal as a link to its evening (lids load the year's planner). */
@@ -205,16 +206,16 @@ function eventLink(e: Entry) {
 function balHtml(p: Pot) {
   const mix = mixLayout(p.balances, p.kas, p.summary?.income ?? 0, !!p.limited, year);
   const amt = (c: number) => balanceText(c).replace(euro(Math.abs(c)), `<b>${euro(Math.abs(c))}</b>`);
-  const out = mix.channels.map(c => `<li data-m="${c.member}" class="pmch"><button type="button" class="pmbtn" data-p="who" data-who="${c.member}" aria-pressed="${who === c.member}" aria-label="${esc(c.words)}. Toon alleen de regels van ${esc(c.name)}"><span class="pmtxt ${c.balance >= 0 ? 'potpos' : 'potneg'}">${amt(c.balance)}</span>${faderSvg(c)}<span class="pmname">${esc(c.name)}</span></button></li>`);
+  const out = mix.channels.map(c => `<li data-m="${c.member}" class="pmch"><button type="button" class="pmbtn" data-p="who" data-who="${c.member}" aria-pressed="${who === c.member}" aria-label="${esc(c.words)}${uiText('uiBand.toonAlleenDeRegelsVan')} ${esc(c.name)}"><span class="pmtxt ${c.balance >= 0 ? 'potpos' : 'potneg'}">${amt(c.balance)}</span>${faderSvg(c)}<span class="pmname">${esc(c.name)}</span></button></li>`);
   if (mix.master) {
     const pb = p.balances.find(b => b.member === 0)?.balance ?? 0, m = mix.master;
-    out.push(`<li data-m="0" class="pmch pmmaster"><span class="pmtxt">in kas <b>${euro(p.kas)}</b>${m.income > 0 ? ` <span class="small">van <b>${euro(m.income)}</b> binnen</span>` : ''}${pb ? ' · ' + balanceText(pb, true) : ''}</span>${vuSvg(m)}<span class="pmname">De pot</span></li>`);
+    out.push(`<li data-m="0" class="pmch pmmaster"><span class="pmtxt">in kas <b>${euro(p.kas)}</b>${m.income > 0 ? ` <span class="small">${uiText('uiBand.van')} <b>${euro(m.income)}</b> ${uiText('uiBand.binnen')}</span>` : ''}${pb ? ' · ' + balanceText(pb, true) : ''}</span>${vuSvg(m)}<span class="pmname">${uiText('uiBand.dePot')}</span></li>`);
   }
-  if (!out.length) return '<p class="small">Iedereen staat quitte.</p>';
+  if (!out.length) return `<p class="small">${uiText('uiBand.iedereenStaatQuitte')}</p>`;
   const mo = recall ? motion() : 'off';
   recall = false;
   return `<ul class="potbal potmix" data-motion="${mo}" aria-label="${esc(mix.words)}">${out.join('')}</ul>
-    <p class="small pmkey">Boven de 0: krijgt nog. Onder de 0: moet nog. Op de 0: quitte.</p>`;
+    <p class="small pmkey">${uiText('uiBand.bovenDe0KrijgtNog')}</p>`;
 }
 
 /** An entry is someone's when they received or paid it, settled it, or carry a share of it. */
@@ -223,7 +224,7 @@ const touches = (e: Entry, m: number) => e.holder === m || e.to === m && e.kind 
 /** Regels, all of them or only the tapped member's (newest first). */
 function listHtml(p: Pot) {
   const list = (who ? p.entries.filter(e => touches(e, who)) : p.entries).slice().reverse();
-  if (!list.length) return `<p class="small" id="potList">${who ? 'Geen regels met ' + esc(name(who)) + ' in ' + year + '.' : 'Nog niets in ' + year + '.'}</p>`;
+  if (!list.length) return `<p class="small" id="potList">${who ? `${uiText('uiBand.geenRegelsMet')} ` + esc(name(who)) + ' in ' + year + '.' : `${uiText('uiBand.nogNietsIn')} ` + year + '.'}</p>`;
   return `<ul id="potList">${list.map(entryHtml).join('')}</ul>`;
 }
 
@@ -237,7 +238,7 @@ function whoHtml(p: Pot) {
   const bal = p.balances.find(b => b.member === who)?.balance ?? 0;
   const settle = lid() && bal !== 0
     ? `<button class="sm" data-p="new" data-kind="verrekend" data-holder="${bal < 0 ? who : 0}" data-to="${bal < 0 ? 0 : who}" data-amount="${Math.abs(bal)}">${icon('check')} Verrekend met ${esc(name(who))}</button>` : '';
-  return `<div class="row potwho"><span class="potwhochip">Alleen ${esc(name(who))}<button type="button" class="potwhox" data-p="whoclear" aria-label="Alle regels tonen">${icon('x')}</button></span>${settle}</div>`;
+  return `<div class="row potwho"><span class="potwhochip">${uiText('uiBand.alleen')} ${esc(name(who))}<button type="button" class="potwhox" data-p="whoclear" aria-label="${uiAttribute('uiBand.alleRegelsTonen')}">${icon('x')}</button></span>${settle}</div>`;
 }
 
 function entryHtml(e: Entry) {
@@ -246,49 +247,49 @@ function entryHtml(e: Entry) {
   const meta = [fmtDay(e.day), e.kind === 'verrekend' ? 'Verrekend' : CAT[e.category] ?? e.category];
   if (e.event_name) meta.push(eventLink(e));
   if (e.km) meta.push(`${e.km} km × ${euro(e.rate ?? 0)}${e.seats ? `, ${e.seats} mee` : ''}`);
-  if (e.kind !== 'verrekend' && e.holder >= 0) meta.push((e.kind === 'inkomst' ? 'ontvangen door ' : 'betaald door ') + esc(name(e.holder)));
-  if (e.covered_by) meta.push('gaat eerst van de gage af');
+  if (e.kind !== 'verrekend' && e.holder >= 0) meta.push((e.kind === 'inkomst' ? `${uiText('uiBand.ontvangenDoor')} ` : `${uiText('uiBand.betaaldDoor')} `) + esc(name(e.holder)));
+  if (e.covered_by) meta.push(uiText('uiBand.gaatEerstVanDeGage'));
   else if (e.kind !== 'verrekend' && !pot?.limited) meta.push(SPLIT[e.split] ?? e.split);
   if (e.kind === 'inkomst' && e.net !== undefined && e.net !== e.amount && !pot?.limited) meta.push(`na kosten ${euro(e.net)}`);
   const parts = e.shares.filter(s => s.amount !== 0).map(s => `<span data-sm="${s.member}">${esc(name(s.member))} ${euro(s.amount)}</span>`).join('');
   return `<li data-e="${e.id}"><div class="potline"><span class="potwhat">${what}</span>
-      <span class="potamt">${pot?.limited ? (e.mine ? `jouw deel ${euro(e.mine)}` : e.amount ? sign + euro(e.amount) : '') : sign + euro(e.amount)}</span></div>
+      <span class="potamt">${pot?.limited ? (e.mine ? `${uiText('uiBand.jouwDeel')} ${euro(e.mine)}` : e.amount ? sign + euro(e.amount) : '') : sign + euro(e.amount)}</span></div>
     <div class="small">${meta.join(' · ')}</div>
     ${parts && !pot?.limited ? `<div class="potparts small">${parts}</div>` : ''}
-    ${lid() ? `<div class="row potrowact"><button class="sm" data-p="edit">${icon('pencil')} Wijzigen</button><button class="sm" data-p="del">Weghalen</button></div>` : ''}</li>`;
+    ${lid() ? `<div class="row potrowact"><button class="sm" data-p="edit">${icon('pencil')} ${uiText('set.change')}</button><button class="sm" data-p="del">${uiText('firstbook.remove')}</button></div>` : ''}</li>`;
 }
 
 function summaryHtml(s: Summary) {
   const cats = Object.entries(s.by_category).sort((a, b) => b[1] - a[1]);
-  return `<section class="potcard potwide" id="potSum"><h4>Jaaroverzicht ${esc(s.year)}</h4>
+  return `<section class="potcard potwide" id="potSum"><h4>${uiText('uiBand.jaaroverzicht')} ${esc(s.year)}</h4>
     <table class="pottab"><tbody>
-      <tr><th>Inkomsten</th><td>${euro(s.income)}</td><td class="small">${s.gigs} ${s.gigs === 1 ? 'optreden' : 'optredens'} met gage</td></tr>
+      <tr><th>${uiText('uiBand.inkomsten')}</th><td>${euro(s.income)}</td><td class="small">${s.gigs} ${s.gigs === 1 ? 'optreden' : 'optredens'} met gage</td></tr>
       ${cats.map(([c, v]) => `<tr><th>${esc(CAT[c] ?? c)}</th><td>−${euro(v)}</td><td></td></tr>`).join('')}
-      <tr class="pottot"><th>Resultaat</th><td>${euro(s.result)}</td><td class="small">${s.km ? s.km + ' km gereden' : ''}</td></tr>
+      <tr class="pottot"><th>${uiText('uiBand.resultaat')}</th><td>${euro(s.result)}</td><td class="small">${s.km ? s.km + ' km gereden' : ''}</td></tr>
     </tbody></table>
-    ${s.per_member.length ? `<h4>Per persoon (deel van het resultaat)</h4><ul class="potbal">${s.per_member.map(b => `<li><b>${esc(b.member === 0 ? 'De pot' : b.name)}</b> ${euro(b.balance)}</li>`).join('')}</ul>` : ''}
-    <p class="small">Geen belastingadvies. Of muziekinkomsten hobby zijn of een bron van inkomen, lees je bij de Belastingdienst: <a href="${TAX_URL}" target="_blank" rel="noopener">Bron van inkomen</a>.</p>
-    <div class="row"><button class="sm" data-p="print">${icon('file')} Afdrukken</button></div></section>`;
+    ${s.per_member.length ? `<h4>${uiText('uiBand.perPersoonDeelVanHet')}</h4><ul class="potbal">${s.per_member.map(b => `<li><b>${esc(b.member === 0 ? uiText('uiBand.dePot') : b.name)}</b> ${euro(b.balance)}</li>`).join('')}</ul>` : ''}
+    <p class="small">${uiText('uiBand.geenBelastingadviesOfMuziekinkomstenHobby')} <a href="${TAX_URL}" target="_blank" rel="noopener">${uiText('uiBand.bronVanInkomen')}</a>.</p>
+    <div class="row"><button class="sm" data-p="print">${icon('file')} ${uiText('songs.print')}</button></div></section>`;
 }
 
 function proposalHtml(c: SharedCost) {
   const mine = c.bands.find(b => b.mine);
   const members = pot?.members ?? [];
-  return `<div class="potprop" data-sc="${c.id}"><b>${esc(c.description)}</b> <span class="small">van ${esc(c.origin_name)} · ${fmtDay(c.day)} · totaal ${euro(c.amount)}</span>
+  return `<div class="potprop" data-sc="${c.id}"><b>${esc(c.description)}</b> <span class="small">${uiText('uiBand.van')} ${esc(c.origin_name)} · ${fmtDay(c.day)} · totaal ${euro(c.amount)}</span>
     ${splitTable(c)}
-    <p>Jullie deel: <b>${euro(mine?.amount ?? 0)}</b></p>
+    <p>${uiText('uiBand.jullieDeel')} <b>${euro(mine?.amount ?? 0)}</b></p>
     ${accepting === c.id ? `<form class="potacc" data-sc="${c.id}">
-      <label>Betaald door <select name="holder"><option value="0">De pot</option>${members.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label>
-      <fieldset><legend class="small">Gedeeld door</legend>${members.map(m => `<label><input type="checkbox" name="share" value="${m.id}" checked> ${esc(m.name)}</label>`).join('')}
+      <label>${uiText('uiBand.betaaldDoor2')} <select name="holder"><option value="0">${uiText('uiBand.dePot')}</option>${members.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label>
+      <fieldset><legend class="small">${uiText('uiOpnames.gedeeldDoor2')}</legend>${members.map(m => `<label><input type="checkbox" name="share" value="${m.id}" checked> ${esc(m.name)}</label>`).join('')}
         <label><input type="checkbox" name="share" value="0"> De pot</label></fieldset>
-      <div class="row"><button class="pri">Accepteren</button><button type="button" data-p="noaccept">Annuleren</button></div></form>`
-      : `<div class="row"><button class="sm pri" data-p="accept">${icon('check')} Accepteren</button><button class="sm" data-p="decline">Afwijzen</button></div>`}</div>`;
+      <div class="row"><button class="pri">${uiText('request.accept')}</button><button type="button" data-p="noaccept">${uiText('firstsub.cancel')}</button></div></form>`
+      : `<div class="row"><button class="sm pri" data-p="accept">${icon('check')} ${uiText('request.accept')}</button><button class="sm" data-p="decline">${uiText('uiScene.afwijzen')}</button></div>`}</div>`;
 }
 
 export function splitTable(c: SharedCost) {
-  const how = c.split === 'players' ? 'per speler' : c.split === 'shares' ? 'naar afgesproken deel' : 'gelijk per band';
+  const how = c.split === 'players' ? 'per speler' : c.split === 'shares' ? uiText('uiBand.naarAfgesprokenDeel') : 'gelijk per band';
   const st: Record<string, string> = { voorstel: 'voorstel', geaccepteerd: 'geaccepteerd', afgewezen: 'afgewezen' };
-  return `<table class="pottab small"><caption>Verdeling ${how}</caption><tbody>${c.bands.map(b => `<tr data-b="${b.band}"${b.mine ? ' class="potmine"' : ''}><th>${esc(b.name)}</th>
+  return `<table class="pottab small"><caption>${uiText('uiBand.verdeling')} ${how}</caption><tbody>${c.bands.map(b => `<tr data-b="${b.band}"${b.mine ? ' class="potmine"' : ''}><th>${esc(b.name)}</th>
     <td>${c.split === 'players' ? `${b.players} ${b.players === 1 ? 'speler' : 'spelers'}` : c.split === 'shares' ? `deel ${b.share ?? 0}` : ''}</td><td>${euro(b.amount)}</td>
     <td class="potst st-${b.status}">${st[b.status] ?? b.status}${b.decided_by ? ' (' + esc(b.decided_by) + ')' : ''}</td></tr>`).join('')}</tbody></table>`;
 }
@@ -310,36 +311,36 @@ function formHtml(kind: string, e?: Entry) {
   const today = new Date().toISOString().slice(0, 10);
   const day = e?.day ?? (year === today.slice(0, 4) ? today : year + '-01-01');
   const who = (nm: string, label: string, v: number) => `<label>${label} <select name="${nm}"><option value="0"${v === 0 ? ' selected' : ''}>De pot</option>${ms.map(m => `<option value="${m.id}"${m.id === v ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>`;
-  const title = e ? 'Regel wijzigen' : kind === 'inkomst' ? 'Gage of inkomst' : kind === 'rijden' ? 'Rijden (km-vergoeding)' : kind === 'verrekend' ? 'Verrekend' : 'Kosten';
-  const evOpts = `<option value="0">Geen</option>${events.filter(x => k !== 'inkomst' || x.kind === 'optreden').map(x => `<option value="${x.id}"${x.id === e?.event ? ' selected' : ''}>${esc(evName(x))}</option>`).join('')}`;
+  const title = e ? uiText('uiBand.regelWijzigen') : kind === 'inkomst' ? uiText('uiBand.gageOfInkomst') : kind === 'rijden' ? uiText('uiBand.rijdenKmVergoeding') : kind === 'verrekend' ? 'Verrekend' : uiText('uiLiedjes.kosten');
+  const evOpts = `<option value="0">${uiText('uiAgenda.geen')}</option>${events.filter(x => k !== 'inkomst' || x.kind === 'optreden').map(x => `<option value="${x.id}"${x.id === e?.event ? ' selected' : ''}>${esc(evName(x))}</option>`).join('')}`;
   const sel = new Set(e ? e.shares.map(s => s.member) : partsFor(0));
   const share = (id: number) => e?.shares.find(s => s.member === id);
   const former = [...new Set([...(e?.shares.map(s=>s.member) ?? []), ...(k==='inkomst' ? (pot?.invaller_fees??[]).map(x=>x.member) : [])])]
     .filter(id=>id>0 && !ms.some(m=>m.id===id));
   const partRow = (id: number, label: string) => `<li${former.includes(id)?' data-former':''}><label><input type="checkbox" name="part" value="${id}"${sel.has(id) ? ' checked' : ''}> ${esc(label)}</label>
-    <input class="potfee" data-fee="${id}" inputmode="decimal" placeholder="vast €" value="${share(id)?.fee != null ? euro(share(id)!.fee!).replace('€ ', '') : ''}" aria-label="Vast bedrag ${esc(label)}">
-    <input class="potw" data-w="${id}" type="number" min="0" max="1000" value="${share(id)?.weight ?? 1}" aria-label="Deel ${esc(label)}"></li>`;
+    <input class="potfee" data-fee="${id}" inputmode="decimal" placeholder="vast €" value="${share(id)?.fee != null ? euro(share(id)!.fee!).replace('€ ', '') : ''}" aria-label="${uiAttribute('uiBand.vastBedrag')} ${esc(label)}">
+    <input class="potw" data-w="${id}" type="number" min="0" max="1000" value="${share(id)?.weight ?? 1}" aria-label="${uiAttribute('uiBand.deel')} ${esc(label)}"></li>`;
   return `<form id="potForm" class="potcard potwide" data-kind="${k}" data-rijden="${rijden ? 1 : 0}" data-split="${e?.split ?? 'equal'}"${e ? ` data-id="${e.id}" data-rev="${e.rev}"` : ''}>
     <h4>${title}</h4>
     <div class="potgrid">
-      <label>Datum <input type="date" name="day" value="${day}" required></label>
-      ${k !== 'verrekend' ? `<label>${k === 'inkomst' ? 'Optreden' : 'Bij'} <select name="event">${evOpts}</select></label>` : ''}
-      ${k === 'kosten' && !rijden ? `<label>Soort <select name="category">${['oefenruimte', 'gear', 'studio', 'overig'].map(c => `<option value="${c}"${e?.category === c ? ' selected' : ''}>${CAT[c]}</option>`).join('')}</select></label>` : ''}
-      ${k === 'inkomst' ? `<label>Soort <select name="category">${['gage', 'inkomst'].map(c => `<option value="${c}"${e?.category === c ? ' selected' : ''}>${CAT[c]}</option>`).join('')}</select></label>` : ''}
-      ${k !== 'verrekend' ? `<label class="potwide">Omschrijving <input name="description" maxlength="200" value="${esc(e?.description ?? (rijden ? 'Rijden' : ''))}" placeholder="${k === 'inkomst' ? 'Gage Café De Ster' : 'Zaalhuur, snaren, …'}"></label>` : ''}
+      <label>${uiText('setlist.date')} <input type="date" name="day" value="${day}" required></label>
+      ${k !== 'verrekend' ? `<label>${k === 'inkomst' ? uiText('firstsub.gig') : uiText('uiBand.bij')} <select name="event">${evOpts}</select></label>` : ''}
+      ${k === 'kosten' && !rijden ? `<label>${uiText('firstday.type')} <select name="category">${['oefenruimte', 'gear', 'studio', 'overig'].map(c => `<option value="${c}"${e?.category === c ? ' selected' : ''}>${CAT[c]}</option>`).join('')}</select></label>` : ''}
+      ${k === 'inkomst' ? `<label>${uiText('firstday.type')} <select name="category">${['gage', 'inkomst'].map(c => `<option value="${c}"${e?.category === c ? ' selected' : ''}>${CAT[c]}</option>`).join('')}</select></label>` : ''}
+      ${k !== 'verrekend' ? `<label class="potwide">${uiText('uiAgenda.omschrijving')} <input name="description" maxlength="200" value="${esc(e?.description ?? (rijden ? 'Rijden' : ''))}" placeholder="${k === 'inkomst' ? 'Gage Café De Ster' : 'Zaalhuur, snaren, …'}"></label>` : ''}
       ${rijden ? `<label>Km <input name="km" type="number" min="1" max="100000" value="${e?.km ?? ''}" required></label>
-        <label>Per km <input name="rate" inputmode="decimal" value="${euro(e?.rate ?? DEFAULT_RATE).replace('€ ', '')}" required></label>
-        <label>Mee in de auto <input name="seats" type="number" min="0" max="9" value="${e?.seats ?? 0}"></label>`
-        : `<label>Bedrag <input name="amount" inputmode="decimal" placeholder="0,00" value="${e ? euro(e.amount).replace('€ ', '') : ''}" required></label>`}
-      ${k === 'verrekend' ? who('holder', 'Van', e?.holder ?? ms[0]?.id ?? 0) + who('to', 'Naar', e?.to ?? 0)
-        : who('holder', k === 'inkomst' ? 'Ontvangen door' : rijden ? 'Bestuurder' : 'Betaald door', e?.holder ?? 0)}
+        <label>${uiText('uiBand.perKm')} <input name="rate" inputmode="decimal" value="${euro(e?.rate ?? DEFAULT_RATE).replace('€ ', '')}" required></label>
+        <label>${uiText('uiBand.meeInDeAuto')} <input name="seats" type="number" min="0" max="9" value="${e?.seats ?? 0}"></label>`
+        : `<label>${uiText('uiBand.bedrag')} <input name="amount" inputmode="decimal" placeholder="0,00" value="${e ? euro(e.amount).replace('€ ', '') : ''}" required></label>`}
+      ${k === 'verrekend' ? who('holder', uiText('venue.from'), e?.holder ?? ms[0]?.id ?? 0) + who('to', uiText('uiLiedjes.naar'), e?.to ?? 0)
+        : who('holder', k === 'inkomst' ? uiText('uiBand.ontvangenDoor2') : rijden ? 'Bestuurder' : uiText('uiBand.betaaldDoor2'), e?.holder ?? 0)}
     </div>
     ${!e&&k==='kosten'&&!rijden?costNotice:''}
-    ${k !== 'verrekend' ? `<div class="potsplit"><label>Verdeling <select name="split">${Object.entries(SPLIT).map(([v, l]) => `<option value="${v}"${(e?.split ?? 'equal') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-      <p class="small potsplithint">${k === 'inkomst' ? 'Wie speelde mee? Ingevuld uit wie er in de agenda “kan” zei; pas het aan. Kosten bij hetzelfde optreden gaan er eerst af.' : 'Wie draagt deze kosten? Bij een optreden met gage gaan ze eerst van de gage af.'}</p>
+    ${k !== 'verrekend' ? `<div class="potsplit"><label>${uiText('uiBand.verdeling')} <select name="split">${Object.entries(SPLIT).map(([v, l]) => `<option value="${v}"${(e?.split ?? 'equal') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <p class="small potsplithint">${k === 'inkomst' ? uiText('uiBand.wieSpeeldeMeeIngevuldUit') : uiText('uiBand.wieDraagtDezeKostenBij')}</p>
       ${k==='inkomst'?`<button type="button" class="sm" hidden data-use-fee>${titleText('gigsub.use')}</button>`:''}
       <ul class="potparts">${ms.map(m => partRow(m.id, m.name)).join('')}${former.map(id=>partRow(id,name(id))).join('')}${partRow(0, 'De pot')}</ul></div>` : ''}
-    <div class="row"><button class="pri">${e ? 'Opslaan' : 'Toevoegen'}</button><button type="button" data-p="cancel">Annuleren</button></div>
+    <div class="row"><button class="pri">${e ? uiText('firstday.save') : uiText('firstbook.add')}</button><button type="button" data-p="cancel">${uiText('firstsub.cancel')}</button></div>
   </form>`;
 }
 
@@ -443,11 +444,11 @@ async function submit(f: HTMLFormElement) {
   const body: Record<string, unknown> = { kind, day: v.day, description: v.description ?? '', holder: +(v.holder ?? 0), event: +(v.event ?? 0), category: rijden ? 'rijden' : v.category ?? '' };
   if (rijden) {
     const rate = parseEuro(String(v.rate));
-    if (rate === null || !+v.km) { toast('Vul de kilometers en het bedrag per km in.', 4000, 'shake'); return }
+    if (rate === null || !+v.km) { toast(uiText('uiBand.vulDeKilometersEnHet'), 4000, 'shake'); return }
     Object.assign(body, { km: +v.km, rate, seats: +(v.seats ?? 0), amount: 1 });
   } else {
     const a = parseEuro(String(v.amount));
-    if (!a) { toast('Vul een bedrag in, bijvoorbeeld 150 of 12,50.', 4000, 'shake'); return }
+    if (!a) { toast(uiText('uiBand.vulEenBedragInBijvoorbeeld'), 4000, 'shake'); return }
     body.amount = a;
   }
   if (kind === 'verrekend') body.to = +(v.to ?? 0);
@@ -455,7 +456,7 @@ async function submit(f: HTMLFormElement) {
     const split = String(v.split ?? 'equal');
     body.split = split;
     const parts = (v.part as string[]).map(Number);
-    if (!parts.length) { toast('Kies wie meedeelt.', 4000, 'shake'); return }
+    if (!parts.length) { toast(uiText('uiBand.kiesWieMeedeelt'), 4000, 'shake'); return }
     body.shares = parts.map(id => {
       const s: Record<string, number> = { member: id };
       if (split === 'custom') s.weight = +(v['w' + id] || 0);
@@ -466,10 +467,10 @@ async function submit(f: HTMLFormElement) {
   const id = f.dataset.id;
   if (id) body.rev = +f.dataset.rev!;
   const r = await api(id ? 'PUT' : 'POST', id ? `/api/pot/entries/${id}` : '/api/pot/entries', body);
-  if (r.status === 409) { toast('Iemand anders wijzigde deze regel net; bekijk hem opnieuw.', 6000, 'shake'); form = null; await load(); return }
-  if (!r.ok) { toast(r.j?.error?.includes('split') ? 'Deze verdeling klopt niet: kies minstens één persoon met een deel.' : 'Opslaan lukte niet.', 5000, 'shake'); return }
+  if (r.status === 409) { toast(uiText('uiBand.iemandAndersWijzigdeDezeRegel'), 6000, 'shake'); form = null; await load(); return }
+  if (!r.ok) { toast(r.j?.error?.includes('split') ? uiText('uiBand.dezeVerdelingKloptNietKies') : uiText('firstday.failedSave'), 5000, 'shake'); return }
   form = null;
-  toast(id ? 'Opgeslagen.' : kind === 'verrekend' ? 'Verrekend genoteerd.' : 'Toegevoegd aan de pot.', 3000, 'nod');
+  toast(id ? uiText('livepub.saved') : kind === 'verrekend' ? uiText('uiBand.verrekendGenoteerd') : uiText('uiBand.toegevoegdAanDePot'), 3000, 'nod');
   if (body.day && String(body.day).slice(0, 4) !== year) year = String(body.day).slice(0, 4);
   await load();
 }
@@ -481,33 +482,33 @@ async function drawShared(el: HTMLElement) {
   if (!el.isConnected) return;
   const list = cs.ok ? cs.j : [], bands = cands.ok ? cands.j : [];
   const myId = app.me?.workspace.id ?? 0;
-  el.innerHTML = `<h4>Gedeelde kosten met andere banden</h4>
-    <p class="small">Een kostenpost bij een avond (de zaalhuur van een jam, een PA, een geluidsman) verdeel je over de banden die meedoen. Elke band ziet alleen deze post en de verdeling, nooit jullie pot; hun deel komt als voorstel in hun eigen pot.</p>
-    ${list.length ? `<ul class="potshared">${list.map(c => `<li data-sc="${c.id}"><b>${esc(c.description)}</b> <span class="small">${fmtDay(c.day)} · ${euro(c.amount)}${c.origin !== myId ? ' · van ' + esc(c.origin_name) : ''}</span>${splitTable(c)}
-      ${c.origin === myId && !c.bands.some(b => !b.mine && b.status === 'geaccepteerd') ? `<button class="sm" data-p="scdel">Intrekken</button>` : ''}</li>`).join('')}</ul>` : ''}
-    ${bands.length ? `<details id="scBox"><summary>${icon('plus')} Kosten delen met een andere band</summary>
+  el.innerHTML = `<h4>${uiText('uiBand.gedeeldeKostenMetAndereBanden')}</h4>
+    <p class="small">${uiText('uiBand.eenKostenpostBijEenAvond')}</p>
+    ${list.length ? `<ul class="potshared">${list.map(c => `<li data-sc="${c.id}"><b>${esc(c.description)}</b> <span class="small">${fmtDay(c.day)} · ${euro(c.amount)}${c.origin !== myId ? ` ${uiText('uiBand.van2')} ` + esc(c.origin_name) : ''}</span>${splitTable(c)}
+      ${c.origin === myId && !c.bands.some(b => !b.mine && b.status === 'geaccepteerd') ? `<button class="sm" data-p="scdel">${uiText('firstchannel.withdraw')}</button>` : ''}</li>`).join('')}</ul>` : ''}
+    ${bands.length ? `<details id="scBox"><summary>${icon('plus')} ${uiText('uiBand.kostenDelenMetEenAndere')}</summary>
       <form id="scForm" class="potgrid">
-        <label>Bij <select name="event">${events.map(x => `<option value="${x.id}">${esc(evName(x))}</option>`).join('')}<option value="0">Geen avond: alleen een datum</option></select></label>
-        <label>Datum (zonder avond) <input type="date" name="day" value="${new Date().toISOString().slice(0, 10)}"></label>
-        <label class="potwide">Omschrijving <input name="description" maxlength="200" placeholder="Zaalhuur jam" required></label>
-        <label>Bedrag <input name="amount" inputmode="decimal" placeholder="0,00" required></label>
-        <label>Verdeling <select name="split"><option value="band">Gelijk per band</option><option value="players">Per speler</option></select></label>
-        <ul class="potparts potwide"><li><label><input type="checkbox" checked disabled> ${esc(app.me?.workspace.name ?? '')} (jullie)</label> <input type="number" min="0" max="100" value="${pot?.members?.length ?? 1}" data-pl="${myId}" aria-label="Spelers"></li>
-          ${bands.map(b => `<li><label><input type="checkbox" name="band" value="${b.id}"> ${esc(b.name)}</label> <input type="number" min="0" max="100" value="1" data-pl="${b.id}" aria-label="Spelers ${esc(b.name)}"></li>`).join('')}</ul>
-        <div class="row potwide"><button class="pri">Voorstellen</button></div>
-      </form></details>` : '<p class="small">Kosten delen kan met banden waarmee jullie een ruimte delen (Overleg).</p>'}`;
+        <label>${uiText('uiBand.bij')} <select name="event">${events.map(x => `<option value="${x.id}">${esc(evName(x))}</option>`).join('')}<option value="0">${uiText('uiBand.geenAvondAlleenEenDatum')}</option></select></label>
+        <label>${uiText('uiBand.datumZonderAvond')} <input type="date" name="day" value="${new Date().toISOString().slice(0, 10)}"></label>
+        <label class="potwide">${uiText('uiAgenda.omschrijving')} <input name="description" maxlength="200" placeholder="${uiAttribute('uiBand.zaalhuurJam')}" required></label>
+        <label>${uiText('uiBand.bedrag')} <input name="amount" inputmode="decimal" placeholder="0,00" required></label>
+        <label>${uiText('uiBand.verdeling')} <select name="split"><option value="band">${uiText('uiBand.gelijkPerBand')}</option><option value="players">${uiText('uiBand.perSpeler')}</option></select></label>
+        <ul class="potparts potwide"><li><label><input type="checkbox" checked disabled> ${esc(app.me?.workspace.name ?? '')} (jullie)</label> <input type="number" min="0" max="100" value="${pot?.members?.length ?? 1}" data-pl="${myId}" aria-label="${uiAttribute('uiBand.spelers')}"></li>
+          ${bands.map(b => `<li><label><input type="checkbox" name="band" value="${b.id}"> ${esc(b.name)}</label> <input type="number" min="0" max="100" value="1" data-pl="${b.id}" aria-label="${uiAttribute('uiBand.spelers')} ${esc(b.name)}"></li>`).join('')}</ul>
+        <div class="row potwide"><button class="pri">${uiText('uiOverleg.voorstellen')}</button></div>
+      </form></details>` : `<p class="small">${uiText('uiBand.kostenDelenKanMetBanden')}</p>`}`;
 }
 
 async function proposeShared(f: HTMLFormElement) {
   const fd = new FormData(f), myId = app.me?.workspace.id ?? 0;
   const amount = parseEuro(String(fd.get('amount') ?? ''));
   const picked = fd.getAll('band').map(Number);
-  if (!amount || !picked.length) { toast('Vul een bedrag in en kies minstens één andere band.', 4000, 'shake'); return }
+  if (!amount || !picked.length) { toast(uiText('uiBand.vulEenBedragInEn'), 4000, 'shake'); return }
   const pl = (id: number) => +(f.querySelector<HTMLInputElement>(`[data-pl="${id}"]`)?.value ?? 1);
   const r = await api('POST', '/api/shared-costs', { event: +String(fd.get('event')), day: String(fd.get('day')), description: String(fd.get('description')), amount,
     split: String(fd.get('split')), bands: [myId, ...picked].map(b => ({ band: b, players: pl(b) })) });
-  if (!r.ok) { toast('Voorstellen lukte niet.', 4000, 'shake'); return }
-  toast('Voorgesteld: elke band ziet zijn deel in de eigen pot.', 5000, 'nod');
+  if (!r.ok) { toast(uiText('uiAgenda.voorstellenLukteNiet'), 4000, 'shake'); return }
+  toast(uiText('uiBand.voorgesteldElkeBandZietZijn'), 5000, 'nod');
   await load();
 }
 
@@ -546,11 +547,11 @@ function bind(el: HTMLElement) {
     else if (f.classList.contains('potacc')) {
       e.preventDefault();
       const fd = new FormData(f), shares = fd.getAll('share').map(Number);
-      if (!shares.length) { toast('Kies wie het deel draagt.', 4000, 'shake'); return }
+      if (!shares.length) { toast(uiText('uiBand.kiesWieHetDeelDraagt'), 4000, 'shake'); return }
       const r = await api('POST', `/api/shared-costs/${f.dataset.sc}/accept`, { holder: +String(fd.get('holder')), shares });
-      if (!r.ok) { toast('Accepteren lukte niet.', 4000, 'shake'); return }
+      if (!r.ok) { toast(uiText('uiBand.accepterenLukteNiet'), 4000, 'shake'); return }
       accepting = 0;
-      toast('Geaccepteerd: het deel staat nu als kosten in de pot.', 4000, 'nod');
+      toast(uiText('uiBand.geaccepteerdHetDeelStaatNu'), 4000, 'nod');
       await load();
     }
   });
@@ -576,11 +577,11 @@ function bind(el: HTMLElement) {
       case 'whoclear': who = 0; draw(); break;
       case 'cancel': form = null; draw(); break;
       case 'edit': { const en = pot?.entries.find(x => x.id === +li!.dataset.e!); if (en) { form = { kind: en.kind, entry: en }; draw(); host?.querySelector('#potForm')?.scrollIntoView({ block: 'nearest' }) } break }
-      case 'del': arm(b, 'Echt weghalen?', async () => { const r = await api('DELETE', `/api/pot/entries/${li!.dataset.e}`); if (r.ok) { toast('Weggehaald.', 3000); await load() } else toast('Weghalen lukte niet.') }); break;
+      case 'del': arm(b, uiText('uiBand.echtWeghalen'), async () => { const r = await api('DELETE', `/api/pot/entries/${li!.dataset.e}`); if (r.ok) { toast('Weggehaald.', 3000); await load() } else toast(uiText('uiBand.weghalenLukteNiet')) }); break;
       case 'accept': accepting = +sc!.dataset.sc!; draw(); break;
       case 'noaccept': accepting = 0; draw(); break;
       case 'decline': arm(b, 'Echt afwijzen?', async () => { const r = await api('POST', `/api/shared-costs/${sc!.dataset.sc}/decline`); if (r.ok) { toast('Afgewezen.', 3000); await load() } }); break;
-      case 'scdel': arm(b, 'Echt intrekken?', async () => { const r = await api('DELETE', `/api/shared-costs/${sc!.dataset.sc}`); if (r.ok) await load(); else toast('Intrekken lukte niet.') }); break;
+      case 'scdel': arm(b, uiText('uiBand.echtIntrekken'), async () => { const r = await api('DELETE', `/api/shared-costs/${sc!.dataset.sc}`); if (r.ok) await load(); else toast(uiText('uiBand.intrekkenLukteNiet')) }); break;
       case 'print': window.print(); break;
     }
   });

@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import {mountChannelLive} from './scenelive.ts';
 import { showRequests } from './privacy.ts';
 import { answerCredit } from './releaseinfo.ts';
@@ -124,7 +125,7 @@ async function loadDirects() {
 function chanLink(c: Chan, on: boolean) {
   const n = counts?.channels?.[c.id] ?? c.unread;
   // Muted (announce.go): quiet in the list, no dot; Mededelingen still reach you.
-  return `<a class="tch${on ? ' on' : ''}${n ? ' unread' : ''}${c.muted ? ' muted' : ''}" href="/overleg/${c.id}" data-conv="${c.id}">${icon(aud()[c.scope]?.[0] ?? 'hash')}<span class="grow">${esc(c.title)}</span>${c.muted ? `<span class="tchm" title="Stil">${icon('belloff')}</span>` : n ? `<i class="udot" title="${tr('talk.newCount', { n })}"></i>` : ''}</a>`;
+  return `<a class="tch${on ? ' on' : ''}${n ? ' unread' : ''}${c.muted ? ' muted' : ''}" href="/overleg/${c.id}" data-conv="${c.id}">${icon(aud()[c.scope]?.[0] ?? 'hash')}<span class="grow">${esc(c.title)}</span>${c.muted ? `<span class="tchm" title="${uiAttribute('context.silent')}">${icon('belloff')}</span>` : n ? `<i class="udot" title="${tr('talk.newCount', { n })}"></i>` : ''}</a>`;
 }
 
 /** Privé: the 1-on-1s, "Naam · Band" of the other, newest first (none: no section). */
@@ -132,7 +133,7 @@ function directSide(cur: number) {
   if (!directs.length) return '';
   return `<h4>${tr('talk.directs')}</h4>${directs.map(c => {
     const n = counts?.directs?.[c.id] ?? c.unread;
-    return `<a class="tch${c.id === cur ? ' on' : ''}${n ? ' unread' : ''}" href="/overleg/${c.id}" data-conv="${c.id}" data-direct="${c.id}">${icon('chat')}<span class="grow">${esc(c.other ?? c.title)}</span>${n ? `<i class="udot" title="${n} nieuw"></i>` : ''}</a>`;
+    return `<a class="tch${c.id === cur ? ' on' : ''}${n ? ' unread' : ''}" href="/overleg/${c.id}" data-conv="${c.id}" data-direct="${c.id}">${icon('chat')}<span class="grow">${esc(c.other ?? c.title)}</span>${n ? `<i class="udot" title="${n} ${uiAttribute('plays.new')}"></i>` : ''}</a>`;
   }).join('')}`;
 }
 
@@ -272,7 +273,7 @@ async function showInbox(main: HTMLElement) {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
     e.preventDefault();
     const mates = await bandmateItems();
-    if (mates.length && pick.isConnected) menu(pick, mates, 'Bericht aan', 'start'); else nav('/band/leden');
+    if (mates.length && pick.isConnected) menu(pick, mates, uiText('uiScene.berichtAan'), 'start'); else nav('/band/leden');
   };
   const box = main.querySelector<HTMLElement>('#talkIndex')!;
   void showRequests(box.querySelector<HTMLElement>('#inboxRequests')!);
@@ -285,7 +286,7 @@ async function showInbox(main: HTMLElement) {
   const filters = box.querySelector<HTMLElement>(':scope > [role=group]')!;
   const results = box.querySelector<HTMLElement>(':scope > .jcard')!;
   const query = new URLSearchParams(location.search);
-  let group = query.get('groep') || 'Alles';
+  let group = query.get('groep') || uiText('talk.all');
   // One row per conversation (U56 #3): the face of who wrote last, the title
   // (bold with a count when unread), the first line of the last message and
   // when; unread conversations first, then newest first. Only what this person may read already (the server's
@@ -298,23 +299,23 @@ async function showInbox(main: HTMLElement) {
     const latest = new Map(news.map(n => [n.plein, n.at] as const).reverse());
     const rows: Row[] = [
       ...[...chans,...directs,...Object.values(spaceChans).flat()].filter(c=>!c.archived_at).map(c=>({
-        group:c.scope==='direct'?'Privé':c.scope==='space'?'Ruimtes':'Band', title:c.other || c.title,
+        group:c.scope==='direct'?uiText('talk.directs'):c.scope==='space'?uiText('talk.spaces'):uiText('rail.band'), title:c.other || c.title,
         audience: (c.space ? spaces.find(s=>s.id===c.space)?.name : '') || aud()[c.scope]?.[1] || tr('rail.band'),
         path:'/overleg/'+c.id, unread:c.scope==='direct' ? counts?.directs?.[c.id] ?? c.unread : counts?.channels?.[c.id] ?? c.unread, at:c.last_at||0,
         by:c.last_by, who:c.last_member, body:c.last_body, icon:aud()[c.scope]?.[0] ?? 'hash',
       })),
-      ...news.map(n=>({...n,group:'Pleinen',unread:1,dot:true,icon:'globe'})),
+      ...news.map(n=>({...n,group:uiText('talk.pleinen'),unread:1,dot:true,icon:'globe'})),
       // Keep general discussion links, but don't repeat the same post as a plein preview.
-      ...joinedPleinen().filter(p=>!p.muted && (!latest.has(p.id) || (p.last_at || 0)>latest.get(p.id)!)).map(p=>({group:'Pleinen',title:p.title,audience:'Plein',path:'/scene/plein/'+p.id,unread:p.unread?1:0,dot:true,at:p.last_at||0,by:p.last_by,body:p.last_body,icon:'globe'})),
+      ...joinedPleinen().filter(p=>!p.muted && (!latest.has(p.id) || (p.last_at || 0)>latest.get(p.id)!)).map(p=>({group:uiText('talk.pleinen'),title:p.title,audience:'Plein',path:'/scene/plein/'+p.id,unread:p.unread?1:0,dot:true,at:p.last_at||0,by:p.last_by,body:p.last_body,icon:'globe'})),
       ...(threads?.ok ? threads.j : []).filter(t=>!t.closed_at || (t.decision && t.unread)).map(t=>({
-        group:t.decision&&!t.decision.muted?'Voorstellen':'Onderwerpen',title:t.title || t.song_title || t.recording_name || 'Onderwerp',
-        audience:[t.decision?decisionLabel(t):'Band',t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),
+        group:t.decision&&!t.decision.muted?uiText('uiOverleg.voorstellen'):uiText('talk.topics'),title:t.title || t.song_title || t.recording_name || uiText('daypanel.topic'),
+        audience:[t.decision?decisionLabel(t):uiText('rail.band'),t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),
         path:threadPath(t),unread:t.unread,at:t.last_at||0,
         by:t.last_by, who:t.last_member, body:t.last_body, icon:t.decision ? 'users' : t.kind === 'topic' ? 'chat' : 'flag',
       }))
     ].sort((a,b)=>(b.unread?1:0)-(a.unread?1:0) || b.at-a.at);
-    const groups = ['Alles','Ongelezen',...new Set(rows.map(r=>r.group))];
-    if (!groups.includes(group)) group='Alles';
+    const groups = [uiText('talk.all'),uiText('talk.unread'),...new Set(rows.map(r=>r.group))];
+    if (!groups.includes(group)) group=uiText('talk.all');
     filters.innerHTML = groups.map(g=>`<button class="sm" data-group="${g}" aria-pressed="${g===group}">${groupName(g)}</button>`).join('');
     const term = input.value.toLocaleLowerCase().trim();
     strip.innerHTML = group === 'Alles' && !term ? proposalStrip(open, recent, now) : '';
@@ -347,7 +348,7 @@ async function bandmateItems(): Promise<CtxItem[]> {
   const r = await api<{ id: number; name: string; avatar?: number; tier?: string; memoriam?: boolean }[]>('GET', '/api/members', undefined, true);
   const mates = (r.ok ? r.j : []).filter(m => m.id !== app.me?.id && !m.memoriam && (!m.tier || m.tier === 'lid' || m.tier === 'invaller'))
     .sort((a, b) => a.name.localeCompare(b.name, 'nl'));
-  return mates.length ? [{ label: 'Bericht aan' }, ...mates.map((m): CtxItem => ({ label: m.name, lead: avatar(m, 22), hint: 'Alleen jullie twee', run: () => void messageBandmate(m.id) }))] : [];
+  return mates.length ? [{ label: uiText('uiScene.berichtAan') }, ...mates.map((m): CtxItem => ({ label: m.name, lead: avatar(m, 22), hint: uiText('talk.audDirect'), run: () => void messageBandmate(m.id) }))] : [];
 }
 
 async function showTopics(main: HTMLElement) {
@@ -363,7 +364,7 @@ async function showConv(main: HTMLElement, id: number) {
     // Not a channel: a recording's discussion lives on the recording, a band
     // subject thread in the inspector; a shared item's discussion shows here.
     const r = await api<{ conv: Chan }>('GET', `/api/convs/${id}`);
-    if (!r.ok) { if (isGone(r.status)) showGone('conv'); else main.innerHTML = '<p>Laden lukte niet. Controleer je verbinding.</p>'; return }
+    if (!r.ok) { if (isGone(r.status)) showGone('conv'); else main.innerHTML = `<p>${uiText('uiOverleg.ladenLukteNietControleerJe')}</p>`; return }
     if (r.j.conv.recording) { history.replaceState(null, '', `/opnames/${r.j.conv.recording}${location.hash}`); dispatchEvent(new PopStateEvent('popstate')); return }
     // A plein lives in the Scene (Pleinen tab): an old link to its conversation opens it there.
     if (r.j.conv.plein) { history.replaceState(null, '', `/scene/${r.j.conv.kind === 'topic' ? 'onderwerp/' + id : 'plein/' + r.j.conv.plein}${location.hash}`); dispatchEvent(new PopStateEvent('popstate')); return }
@@ -383,7 +384,7 @@ async function showConv(main: HTMLElement, id: number) {
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a>${icon(a[0])}<h2 class="tkh">${esc(c.title)}</h2>
       <span class="small${sp ? ' tkspace' : ''}"${tip ? ` data-tip="${tip}"` : ''}>${sp ? `${esc(sp.name)}: ${esc(sp.bands.map(b => b.name).join(` ${tr('talk.and')} `))}` : esc(a[1])}</span><span class="sp"></span>
       <span class="tkacts">${muteButton(c)}<button class="sm" data-a="people" aria-label="${tr('talk.readers')}">${icon('people')}<span class="lbl"> ${tr('talk.readers')}</span></button>
-      <button class="sm" data-a="chmore" data-id="${c.id}" data-on="${c.archived_at ? 0 : 1}" aria-haspopup="menu" aria-label="Meer voor dit kanaal: ${tr('talk.rename')}, ${arch}" data-tip="${tr('talk.rename')}, ${arch}">${icon('dots')}</button></span></header>
+      <button class="sm" data-a="chmore" data-id="${c.id}" data-on="${c.archived_at ? 0 : 1}" aria-haspopup="menu" aria-label="${uiAttribute('uiOverleg.meerVoorDitKanaal')} ${tr('talk.rename')}, ${arch}" data-tip="${tr('talk.rename')}, ${arch}">${icon('dots')}</button></span></header>
     <div class="tkpanel" id="tConv"></div>`;
   mountConv($('tConv'), id, { seen: () => { c.unread = 0; refreshTalk(); drawSide() }, changed: () => { refreshTalk() }, empty: tr('talk.emptyStart') });
 
@@ -426,22 +427,22 @@ function muteButton(c: Chan) {
 // ---------- a 1-on-1 (Privé) ----------
 function showDirect(main: HTMLElement, c: Chan) {
   document.title = `${c.other ?? c.title} · Akkoord`;
-  const bands = c.band_space ? `<a class="sm btn" href="/overleg/ruimte/${c.band_space}" id="tToSpace">${icon('space')}<span class="lbl"> Naar de ruimte</span></a>`
-    : !c.gone && !c.archived_at && full() ? `<button class="sm" data-a="tobands" data-id="${c.id}" id="tToBands" data-tip="Open een gedeelde ruimte tussen jullie bands; dit gesprek blijft van jullie twee">${icon('space')}<span class="lbl"> Met onze bands verder</span></button>` : '';
+  const bands = c.band_space ? `<a class="sm btn" href="/overleg/ruimte/${c.band_space}" id="tToSpace">${icon('space')}<span class="lbl"> ${uiText('firstsub.space')}</span></a>`
+    : !c.gone && !c.archived_at && full() ? `<button class="sm" data-a="tobands" data-id="${c.id}" id="tToBands" data-tip="${uiAttribute('uiOverleg.openEenGedeeldeRuimteTussen')}">${icon('space')}<span class="lbl"> ${uiText('uiOverleg.metOnzeBandsVerder')}</span></button>` : '';
   main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('login.back')}">${icon('back')}</a>${icon('chat')}<h2 class="tkh">${esc(c.other ?? c.title)}</h2>
       <span class="small tkdirect" data-tip="${audTip().direct}">${esc(aud().direct[1])}</span><span class="sp"></span>
-      <span class="tkacts">${bands}${c.other_member && !c.gone ? `<button class="sm" data-a="dblock" data-member="${c.other_member}" data-name="${esc(c.other ?? '')}" aria-label="Blokkeren">${icon('block')}<span class="lbl"> Blokkeren</span></button>` : ''}</span></header>
+      <span class="tkacts">${bands}${c.other_member && !c.gone ? `<button class="sm" data-a="dblock" data-member="${c.other_member}" data-name="${esc(c.other ?? '')}" aria-label="${uiAttribute('request.block')}">${icon('block')}<span class="lbl"> ${uiText('request.block')}</span></button>` : ''}</span></header>
     <div class="tkpanel" id="tConv"></div>`;
   mountConv($('tConv'), c.id, { seen: () => { c.unread = 0; refreshTalk(); drawSide() }, changed: () => { refreshTalk() }, empty: tr('talk.empty'), placeholder: tr('talk.messageTo', { name: (c.other ?? '').split(' · ')[0] || tr('talk.theOther') }) });
 }
 
 async function showPeople(id: number) {
   const r = await api<Person[]>('GET', `/api/convs/${id}/people`);
-  const b = inspector('Wie leest mee');
+  const b = inspector(uiText('talk.readers'));
   // Bericht (K50): from a bandmate's face, the one-on-one with them (no channel).
   const dm = (p: Person) => full() && !p.band && p.id !== app.me?.id
-    ? `<button type="button" class="sm" data-dm="${p.id}" aria-label="Bericht aan ${esc(p.name)}">${icon('chat')}<span class="lbl"> Bericht</span></button>` : '';
-  b.innerHTML = r.ok ? `<ul class="ntl">${r.j.map(p => `<li class="row" style="display:flex;align-items:center;gap:8px">${avatar(p, 28)}<span class="grow">${esc(p.name)}${p.band ? ` <span class="cvband">${esc(p.band)}</span>` : ''}</span>${dm(p)}</li>`).join('')}</ul>` : '<p class="small">Laden lukte niet.</p>';
+    ? `<button type="button" class="sm" data-dm="${p.id}" aria-label="${uiAttribute('uiScene.berichtAan')} ${esc(p.name)}">${icon('chat')}<span class="lbl"> ${uiText('firstcard.message')}</span></button>` : '';
+  b.innerHTML = r.ok ? `<ul class="ntl">${r.j.map(p => `<li class="row" style="display:flex;align-items:center;gap:8px">${avatar(p, 28)}<span class="grow">${esc(p.name)}${p.band ? ` <span class="cvband">${esc(p.band)}</span>` : ''}</span>${dm(p)}</li>`).join('')}</ul>` : `<p class="small">${uiText('firstday.load')}</p>`;
   b.onclick = e => {
     const d = (e.target as Element).closest<HTMLElement>('[data-dm]');
     if (d) { closeInspector(); void messageBandmate(+d.dataset.dm!) }
@@ -452,14 +453,14 @@ async function showPeople(id: number) {
 async function showNew(main: HTMLElement, space: number) {
   const ms = space ? { ok: true, j: [] as Person[] } : await api<Person[]>('GET', '/api/members', undefined, true);
   const others = (ms.ok ? ms.j : []).filter(m => m.id !== app.me?.id);
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="Terug naar kanalen">${icon('back')}</a><h2>Nieuw kanaal</h2></header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${uiAttribute('talk.backToChannels')}">${icon('back')}</a><h2>${uiText('talk.newChannel')}</h2></header>
     <form class="form tkpanel" id="tNew" data-space="${space}">
-      <label class="field"><span>Naam</span><input name="title" maxlength="80" required placeholder="bv. Gear, Vervoer, Merch"></label>
-      ${space ? '<p class="small">Voor beide bands in deze ruimte.</p>' : `<fieldset class="field"><legend>Wie leest mee</legend><div class="checks">
-        ${([['band', 'De band', 'Leden en invallers'], ['internal', 'Alleen leden', 'Geen invallers'], ['aanhang', 'Band en aanhang', 'Ook fans, partners en crew; geen teksten of kaarten'], ['private', 'Alleen wie ik kies', 'Een klein groepje. Voor één bandgenoot: Bericht op diens kaart onder Band → Leden']] as const)
+      <label class="field"><span>${uiText('set.name')}</span><input name="title" maxlength="80" required placeholder="${uiAttribute('uiOverleg.bvGearVervoerMerch')}"></label>
+      ${space ? `<p class="small">${uiText('uiOverleg.voorBeideBandsInDeze')}</p>` : `<fieldset class="field"><legend>${uiText('talk.readers')}</legend><div class="checks">
+        ${([['band', uiText('firstsub.band'), uiText('uiBand.ledenEnInvallers')], ['internal', uiText('talk.audInternal'), uiText('uiOverleg.geenInvallers')], ['aanhang', uiText('talk.audAanhang'), uiText('uiOverleg.ookFansPartnersEnCrew')], ['private', uiText('uiOverleg.alleenWieIkKies'), uiText('uiOverleg.eenKleinGroepjeVoorEen')]] as const)
           .map(([v, l, h], i) => `<label class="check"><input type="radio" name="aud" value="${v}"${i ? '' : ' checked'}><span>${l}<span class="small">${h}</span></span></label>`).join('')}</div></fieldset>
-        <fieldset class="field" id="tNewPeople" hidden><legend>Wie</legend><div class="checks cols">${others.map(m => `<label class="check"><input type="checkbox" name="p" value="${m.id}"><span>${esc(m.name)}</span></label>`).join('') || '<p class="small">Nog geen andere bandleden.</p>'}</div></fieldset>`}
-      <div class="actions"><button class="pri">Maken</button><a class="btn" href="/overleg">Annuleren</a></div></form>`;
+        <fieldset class="field" id="tNewPeople" hidden><legend>${uiText('uiOverleg.wie')}</legend><div class="checks cols">${others.map(m => `<label class="check"><input type="checkbox" name="p" value="${m.id}"><span>${esc(m.name)}</span></label>`).join('') || `<p class="small">${uiText('uiOverleg.nogGeenAndereBandleden')}</p>`}</div></fieldset>`}
+      <div class="actions"><button class="pri">${uiText('uiOpnames.maken')}</button><a class="btn" href="/overleg">${uiText('firstsub.cancel')}</a></div></form>`;
   const f = $('tNew') as HTMLFormElement;
   f.onchange = () => { const p = document.getElementById('tNewPeople'); if (p) p.hidden = (f.elements.namedItem('aud') as RadioNodeList)?.value !== 'private' };
   f.querySelector<HTMLInputElement>('[name=title]')!.focus();
@@ -468,24 +469,24 @@ async function showNew(main: HTMLElement, space: number) {
 // ---------- a space with another band ----------
 async function showSpace(main: HTMLElement, id: number) {
   const r = await api<{ space: Space; items: SpaceItem[] }>('GET', `/api/spaces/${id}`);
-  if (!r.ok) { main.innerHTML = '<p>Deze ruimte bestaat niet (meer) of je band zit er niet (meer) in.</p>'; return }
+  if (!r.ok) { main.innerHTML = `<p>${uiText('uiOverleg.dezeRuimteBestaatNietMeer')}</p>`; return }
   const sp = r.j.space, items = r.j.items, ch = (spaceChans[id] ?? []).filter(c => !c.archived_at);
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="Terug">${icon('back')}</a>${icon('space')}<h2>${esc(sp.name)}</h2><span class="sp"></span>
-      <span class="tkacts"><button class="sm" data-a="invite" data-id="${id}" aria-label="Uitnodigen">${icon('link')}<span class="lbl"> Uitnodigen</span></button>
-      <button class="sm" data-a="srename" data-id="${id}" aria-label="Hernoemen">${icon('pencil')}<span class="lbl"> Hernoemen</span></button>
-      <button class="sm" data-a="leave" data-id="${id}" aria-label="Verlaten">${icon('leave')}<span class="lbl"> Verlaten</span></button></span></header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${uiAttribute('venue.back')}">${icon('back')}</a>${icon('space')}<h2>${esc(sp.name)}</h2><span class="sp"></span>
+      <span class="tkacts"><button class="sm" data-a="invite" data-id="${id}" aria-label="${uiAttribute('ik.tabInvite')}">${icon('link')}<span class="lbl"> ${uiText('ik.tabInvite')}</span></button>
+      <button class="sm" data-a="srename" data-id="${id}" aria-label="${uiAttribute('talk.rename')}">${icon('pencil')}<span class="lbl"> ${uiText('talk.rename')}</span></button>
+      <button class="sm" data-a="leave" data-id="${id}" aria-label="${uiAttribute('uiBand.verlaten')}">${icon('leave')}<span class="lbl"> ${uiText('uiBand.verlaten')}</span></button></span></header>
     <div class="tkpanel">
       ${pendingShare().html}
-      <p class="small">Een ruimte deelt alleen wat iemand er plaatst. Een liedje gaat zonder tekst (scat) mee, een afspraak alleen met datum, tijd en plek, een opname alleen om te beluisteren.</p>
-      <h3>Bands</h3><ul class="tkcards">${sp.bands.map(b => `<li><span class="grow"><b>${esc(b.name)}</b> ${badgePills(b.badges)} <span class="small">${b.accepted_by ? `geaccepteerd door ${esc(b.accepted_by)}` : 'begonnen'}, ${esc(ago(Date.now() - b.joined_at))}</span></span><span class="acts">${b.mine ? '<span class="small">jouw band</span>' : `<button class="sm" data-a="block" data-band="${b.id}" data-name="${esc(b.name)}">${icon('block')} Blokkeren</button>`}</span></li>`).join('')}</ul>
+      <p class="small">${uiText('uiOverleg.eenRuimteDeeltAlleenWat')}</p>
+      <h3>${uiText('firstguide.bands')}</h3><ul class="tkcards">${sp.bands.map(b => `<li><span class="grow"><b>${esc(b.name)}</b> ${badgePills(b.badges)} <span class="small">${b.accepted_by ? `${uiText('uiOverleg.geaccepteerdDoor')} ${esc(b.accepted_by)}` : 'begonnen'}, ${esc(ago(Date.now() - b.joined_at))}</span></span><span class="acts">${b.mine ? `<span class="small">${uiText('request.yourBand')}</span>` : `<button class="sm" data-a="block" data-band="${b.id}" data-name="${esc(b.name)}">${icon('block')} ${uiText('request.block')}</button>`}</span></li>`).join('')}</ul>
       <div id="tInvite"></div>
-      <h3>Kanalen <a class="sm btn" href="/overleg/nieuw/${id}">${icon('plus')} Kanaal</a></h3>
+      <h3>${uiText('talk.channels')} <a class="sm btn" href="/overleg/nieuw/${id}">${icon('plus')} ${uiText('uiOpnames.kanaal')}</a></h3>
       <ul class="tkcards">${ch.map(c => `<li><a href="/overleg/${c.id}" class="grow">${icon('hash')} ${esc(c.title)}</a></li>`).join('')}</ul>
-      <h3>Gedeeld (${items.length})</h3>
+      <h3>${uiText('uiOverleg.gedeeld')}${items.length})</h3>
       <ul class="tkcards" id="tItems">${items.map(it => `<li data-item="${it.item}">${cardHtml(it, { scope: 'space' })}<span class="acts"><span class="small">${esc(it.shared_by)}, ${esc(ago(Date.now() - it.created_at))}</span>
-        ${it.gone ? '' : `<button class="sm" data-a="discuss" data-item="${it.item}">${icon('chat')} Bespreken</button>`}${it.mine ? `<button class="sm" data-a="unshare" data-item="${it.item}">Niet meer delen</button>` : ''}${it.kind === 'song' && !it.gone ? (it.mine
-          ? `<label class="small"><input type="checkbox" data-a="copyable" data-item="${it.item}"${it.copyable ? ' checked' : ''}> Mag gekopieerd worden (met tekst, alleen voor leden van de andere bands)</label>`
-          : it.copyable ? `<button class="sm" data-a="takecopy" data-item="${it.item}">${icon('copy')} Kopie nemen</button>` : '') : ''}</span></li>`).join('') || '<li class="small"><span class="grow">Nog niets gedeeld. Deel iets met <b>Delen…</b> in een kanaal hierboven.</span></li>'}</ul>
+        ${it.gone ? '' : `<button class="sm" data-a="discuss" data-item="${it.item}">${icon('chat')} ${uiText('uiOverleg.bespreken')}</button>`}${it.mine ? `<button class="sm" data-a="unshare" data-item="${it.item}">${uiText('uiOverleg.nietMeerDelen')}</button>` : ''}${it.kind === 'song' && !it.gone ? (it.mine
+          ? `<label class="small"><input type="checkbox" data-a="copyable" data-item="${it.item}"${it.copyable ? ' checked' : ''}> ${uiText('uiOverleg.magGekopieerdWordenMetTekst')}</label>`
+          : it.copyable ? `<button class="sm" data-a="takecopy" data-item="${it.item}">${icon('copy')} ${uiText('uiOverleg.kopieNemen')}</button>` : '') : ''}</span></li>`).join('') || `<li class="small"><span class="grow">${uiText('uiOverleg.nogNietsGedeeldDeelIets')} <b>${uiText('talk.share')}</b> ${uiText('uiOverleg.inEenKanaalHierboven')}</span></li>`}</ul>
     </div>`;
 }
 
@@ -493,16 +494,16 @@ async function showSpace(main: HTMLElement, id: number) {
 /** The band's directory listing (opt-in), for band settings: renders into el. */
 export async function directorySettings(el: HTMLElement) {
   const r = await api<Profile>('GET', '/api/directory/profile', undefined, true);
-  if (!r.ok) { el.textContent = 'De vermelding in de bandgids kon niet worden geladen.'; return }
+  if (!r.ok) { el.textContent = uiText('uiOverleg.deVermeldingInDeBandgids'); return }
   const p = r.j;
-  if (tier() !== 'lid') { el.textContent = p.listed ? 'Jullie staan in de bandgids.' : 'Jullie staan niet in de bandgids.'; return }
+  if (tier() !== 'lid') { el.textContent = p.listed ? uiText('uiOverleg.jullieStaanInDeBandgids') : uiText('uiOverleg.jullieStaanNietInDe'); return }
   const legacy = !p.use_profile && [p.style,p.about].filter(Boolean).join(' · ');
   el.innerHTML = `<form class="form" id="tProfile" data-on="${p.listed}">
-    <label class="check"><input type="checkbox" name="listed"${p.listed ? ' checked' : ''}><span>Vermeld onze band in de bandgids van deze server</span></label>
-    <p class="small">Andere bands zien jullie naam en bandprofiel. De openbare pagina en Boekbaar blijven zoals ze zijn.</p>
+    <label class="check"><input type="checkbox" name="listed"${p.listed ? ' checked' : ''}><span>${uiText('uiOverleg.vermeldOnzeBandInDe')}</span></label>
+    <p class="small">${uiText('uiOverleg.andereBandsZienJullieNaam')}</p>
     <p data-profile-facts style="overflow-wrap:anywhere"></p>
-    ${legacy ? `<p class="small" data-old-guide>Oude gidstekst · ${esc(legacy)}<br>Bij het bewaren vervangt het bandprofiel deze tekst.</p>` : ''}
-    <div class="actions"><button type="button" data-edit-profile>Bandprofiel bewerken</button><button class="pri" disabled>Bewaren</button></div></form>`;
+    ${legacy ? `<p class="small" data-old-guide>${uiText('uiOverleg.oudeGidstekst')} ${esc(legacy)}<br>${uiText('uiOverleg.bijHetBewarenVervangtHet')}</p>` : ''}
+    <div class="actions"><button type="button" data-edit-profile>${uiText('uiScene.bandprofielBewerken')}</button><button class="pri" disabled>${uiText('firstcard.save')}</button></div></form>`;
   refreshProfileLinks();
 }
 
@@ -515,7 +516,7 @@ export async function saveDirectory(f: HTMLFormElement) {
     f.dataset.on = String(listed);
     refreshProfileLinks();
   }
-  toast(r.ok ? (listed ? 'Jullie staan in de bandgids.' : 'Jullie staan niet in de bandgids.') : 'Bewaren lukte niet.', 3000, r.ok ? 'nod' : 'shake');
+  toast(r.ok ? (listed ? uiText('uiOverleg.jullieStaanInDeBandgids') : uiText('uiOverleg.jullieStaanNietInDe')) : uiText('firstchannel.saveError'), 3000, r.ok ? 'nod' : 'shake');
 }
 
 // Scene → Bands: Officieel eerst and the badge, the account's last choice (J42).
@@ -527,27 +528,27 @@ function spaceAfterCreation(id:number) {
   go('/overleg/ruimte/'+id+pendingShare().query);
 }
 async function showNewSpace(main: HTMLElement) {
-  document.title = 'Nieuwe ruimte · Akkoord';
+  document.title = uiText('uiOverleg.nieuweRuimteAkkoord');
   const [d, c] = await Promise.all([api<Profile[]>('GET', '/api/directory'), api<Conn[]>('GET', '/api/connections')]);
   const dir = (d.ok ? d.j : []).filter(p => !p.contact && p.state !== 'own');
   const incoming = (c.ok ? c.j : []).filter(x => x.state === 'pending' && x.incoming);
-  const act = (p: Profile) => p.state === 'connected' ? `<a class="btn sm" href="/scene/bands/${p.band}">${icon('space')} Al verbonden</a>`
-    : p.state === 'sent' ? '<span class="small">Gevraagd, wacht op antwoord</span>'
-    : p.state === 'received' ? `<button class="sm pri" data-a="decide" data-id="${p.connection}" data-accept="1">Accepteren</button>`
+  const act = (p: Profile) => p.state === 'connected' ? `<a class="btn sm" href="/scene/bands/${p.band}">${icon('space')} ${uiText('uiOverleg.alVerbonden')}</a>`
+    : p.state === 'sent' ? `<span class="small">${uiText('uiOverleg.gevraagdWachtOpAntwoord')}</span>`
+    : p.state === 'received' ? `<button class="sm pri" data-a="decide" data-id="${p.connection}" data-accept="1">${uiText('request.accept')}</button>`
     : `<button class="sm pri" data-a="connect" data-band="${p.band}">${icon('share')} ${tr('publish.request')}</button>`;
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="Terug">${icon('back')}</a><h2 class="tkh">${icon('space')}Nieuwe ruimte</h2></header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${uiAttribute('venue.back')}">${icon('back')}</a><h2 class="tkh">${icon('space')}${uiText('talk.newSpace')}</h2></header>
     <div class="tkpanel" id="tNewSp">
       ${pendingShare().html}
-      ${incoming.length ? `<h3>Verzoeken aan jullie</h3><ul class="tkcards">${incoming.map(x => `<li><span class="grow"><b>${esc(x.from_name)}</b> wil een ruimte (${esc(x.by)})${x.note ? `<br><span class="small">${esc(x.note)}</span>` : ''}</span><span class="acts"><button class="sm pri" data-a="decide" data-id="${x.id}" data-accept="1">Accepteren</button><button class="sm" data-a="decide" data-id="${x.id}" data-accept="0">Afwijzen</button></span></li>`).join('')}</ul>` : ''}
-      <h3>Met welke band?</h3>
-      <p class="small">Bands op deze server uit de bandgids. Zij krijgen één verzoek; na hun ja hebben jullie samen een ruimte met een kanaal. Akkoord deelt niets vanzelf.</p>
-      ${dir.length > 6 ? `<input type="search" id="tNewSpQ" placeholder="Zoek een band, plaats of stijl" aria-label="Zoek een band">` : ''}
+      ${incoming.length ? `<h3>${uiText('uiOverleg.verzoekenAanJullie')}</h3><ul class="tkcards">${incoming.map(x => `<li><span class="grow"><b>${esc(x.from_name)}</b> ${uiText('uiOverleg.wilEenRuimte')}${esc(x.by)})${x.note ? `<br><span class="small">${esc(x.note)}</span>` : ''}</span><span class="acts"><button class="sm pri" data-a="decide" data-id="${x.id}" data-accept="1">${uiText('request.accept')}</button><button class="sm" data-a="decide" data-id="${x.id}" data-accept="0">${uiText('uiScene.afwijzen')}</button></span></li>`).join('')}</ul>` : ''}
+      <h3>${uiText('uiOverleg.metWelkeBand')}</h3>
+      <p class="small">${uiText('uiOverleg.bandsOpDezeServerUit')}</p>
+      ${dir.length > 6 ? `<input type="search" id="tNewSpQ" placeholder="${uiAttribute('uiOverleg.zoekEenBandPlaatsOf')}" aria-label="${uiAttribute('uiOverleg.zoekEenBand')}">` : ''}
       ${dir.length ? `<ul class="tkcards" id="tNewSpDir">${dir.map(p => `<li data-q="${esc([p.name, p.city, p.style].join(' ').toLowerCase())}"><span class="grow"><a class="tknsb" href="/scene/bands/${p.band}"><b>${esc(p.name)}</b></a>${p.city || p.style ? `<br><span class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="acts">${act(p)}</span></li>`).join('')}</ul>`
-        : '<p class="small">Nog geen andere bands in de bandgids.</p>'}
-      <h3>Staat de band er niet tussen?</h3>
-      <p class="small">Maak de ruimte en stuur iemand van die band een uitnodigingslink (één keer te gebruiken, 14 dagen geldig).</p>
-      <p><button data-a="newspace">${icon('plus')} Ruimte maken met een uitnodigingslink</button></p>
-      <p class="small">Alle bands en wie je blokkeerde: <a href="/scene/bands">Scene → Bands</a>. Jullie eigen vermelding: <a href="/band/bandpagina#bandgids">Band → Bandpagina</a>.</p>
+        : `<p class="small">${uiText('uiOverleg.nogGeenAndereBandsIn')}</p>`}
+      <h3>${uiText('uiOverleg.staatDeBandErNiet')}</h3>
+      <p class="small">${uiText('uiOverleg.maakDeRuimteEnStuur')}</p>
+      <p><button data-a="newspace">${icon('plus')} ${uiText('uiOverleg.ruimteMakenMetEenUitnodigingslink')}</button></p>
+      <p class="small">${uiText('uiOverleg.alleBandsEnWieJe')} <a href="/scene/bands">${uiText('uiOverleg.sceneBands')}</a>${uiText('uiOverleg.jullieEigenVermelding')} <a href="/band/bandpagina#bandgids">${uiText('uiOverleg.bandBandpagina')}</a>.</p>
     </div>`;
   const q = main.querySelector<HTMLInputElement>('#tNewSpQ');
   if (q) q.oninput = () => { const t = q.value.trim().toLowerCase(); for (const li of main.querySelectorAll<HTMLElement>('#tNewSpDir li')) li.hidden = !!t && !li.dataset.q!.includes(t) };
@@ -567,21 +568,21 @@ async function showBands(main: HTMLElement) {
   const rank = (p: Profile) => p.contact ? 0 : p.badges?.some(b => b.key === 'officieel') ? 1 : p.badges?.some(b => b.key === 'geverifieerd') ? 2 : 3;
   let shown = dir.filter(p => !dirBadge || p.badges?.some(b => b.key === dirBadge));
   if (dirSort) shown = [...shown].sort((a, b) => rank(a) - rank(b));
-  const act = (p: Profile) => p.state === 'connected' ? '<span class="small">Verbonden</span>'
-    : p.state === 'sent' ? '<span class="small">Gevraagd, wacht op antwoord</span>'
-    : p.state === 'received' ? `<button class="sm pri" data-a="decide" data-id="${p.connection}" data-accept="1">Accepteren</button><button class="sm" data-a="decide" data-id="${p.connection}" data-accept="0">Afwijzen</button>`
-    : `<button class="sm" data-a="connect" data-band="${p.band}">${icon('share')} Contact vragen</button>`;
-  main.innerHTML = `<header>${icon('globe')}<h2>Bands zoeken en verbinden</h2></header>
+  const act = (p: Profile) => p.state === 'connected' ? `<span class="small">${uiText('uiOverleg.verbonden')}</span>`
+    : p.state === 'sent' ? `<span class="small">${uiText('uiOverleg.gevraagdWachtOpAntwoord')}</span>`
+    : p.state === 'received' ? `<button class="sm pri" data-a="decide" data-id="${p.connection}" data-accept="1">${uiText('request.accept')}</button><button class="sm" data-a="decide" data-id="${p.connection}" data-accept="0">${uiText('uiScene.afwijzen')}</button>`
+    : `<button class="sm" data-a="connect" data-band="${p.band}">${icon('share')} ${uiText('uiOverleg.contactVragen')}</button>`;
+  main.innerHTML = `<header>${icon('globe')}<h2>${uiText('uiOverleg.bandsZoekenEnVerbinden')}</h2></header>
     <div class="tkpanel">
-      ${pend.length ? `<h3>Verzoeken</h3><ul class="tkcards" id="tConns">${pend.map(x => `<li><span class="grow">${x.incoming ? `<b>${esc(x.from_name)}</b> wil contact (${esc(x.by)})` : `Gevraagd aan <b>${esc(x.to_name)}</b>`}${x.note ? `<br><span class="small">${esc(x.note)}</span>` : ''}</span>
-        ${x.incoming ? `<span class="acts"><button class="sm pri" data-a="decide" data-id="${x.id}" data-accept="1">Accepteren</button><button class="sm" data-a="decide" data-id="${x.id}" data-accept="0">Afwijzen</button></span>` : ''}</li>`).join('')}</ul>` : ''}
-      <h3>Bandgids</h3>
-      <p class="small">Bands op deze server die zichzelf vermelden. Tik een naam voor hun pagina. Volgen is privé: je hoort het als ze iets nieuws uitbrengen. Na een geaccepteerd contactverzoek krijgen jullie samen een ruimte. Nooit deelt Akkoord iets vanzelf.</p>
-      ${badgeKeys.length ? `<div class="tkfilter" id="tDirFilter"><label><input type="checkbox" data-a="dirsort"${dirSort ? ' checked' : ''}> Officieel eerst</label>
-        <label>Badge <select data-a="dirbadge"><option value="">Alle bands</option>${badgeKeys.map(([k, l]) => `<option value="${esc(k)}"${dirBadge === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>` : ''}
-      <div id="dirViews"></div><ul class="tkcards" id="tDir">${shown.map(p => `<li data-band="${p.band}"${p.contact ? ' data-contact="1"' : ''}><span class="grow"><a class="tknsb" href="/scene/bands/${p.band}"><b>${esc(p.name)}</b></a> ${badgePills(p.badges)} ${p.contact ? `<span class="small"><b>Contact met beheer</b>: de beheerders van deze server</span>` : `<span class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</span>`}${p.about ? `<br><span class="small">${esc(p.about)}</span>` : ''}</span><span class="acts">${p.contact ? '' : followButton('band', p.band, !!p.followed, p.name)}${act(p)}${p.contact ? '' : `<button class="sm" data-a="block" data-band="${p.band}" data-name="${esc(p.name)}" aria-label="Blokkeren" data-tip="Blokkeren">${icon('block')}</button>`}</span></li>`).join('') || '<li class="small">Nog geen andere bands in de gids.</li>'}</ul>
-      <h3>Onze vermelding</h3><p class="small" id="tDirProfile">Hoe jullie in de bandgids staan, zet je onder <a href="/band/bandpagina#bandgids" id="tDirLink">Band → Bandpagina → Gevonden worden</a>, naast de rest van wat anderen van de band zien.</p>
-      ${blocks.length ? `<h3>Geblokkeerd</h3><ul class="tkcards">${blocks.map(x => `<li><span class="grow">${esc(x.name)}</span><span class="acts"><button class="sm" data-a="unblock" data-band="${x.band}">Deblokkeren</button></span></li>`).join('')}</ul>` : ''}
+      ${pend.length ? `<h3>${uiText('uiOverleg.verzoeken')}</h3><ul class="tkcards" id="tConns">${pend.map(x => `<li><span class="grow">${x.incoming ? `<b>${esc(x.from_name)}</b> ${uiText('uiOverleg.wilContact')}${esc(x.by)})` : `${uiText('uiOverleg.gevraagdAan')} <b>${esc(x.to_name)}</b>`}${x.note ? `<br><span class="small">${esc(x.note)}</span>` : ''}</span>
+        ${x.incoming ? `<span class="acts"><button class="sm pri" data-a="decide" data-id="${x.id}" data-accept="1">${uiText('request.accept')}</button><button class="sm" data-a="decide" data-id="${x.id}" data-accept="0">${uiText('uiScene.afwijzen')}</button></span>` : ''}</li>`).join('')}</ul>` : ''}
+      <h3>${uiText('uiBand.bandgids')}</h3>
+      <p class="small">${uiText('uiOverleg.bandsOpDezeServerDie')}</p>
+      ${badgeKeys.length ? `<div class="tkfilter" id="tDirFilter"><label><input type="checkbox" data-a="dirsort"${dirSort ? ' checked' : ''}> ${uiText('uiOverleg.officieelEerst')}</label>
+        <label>${uiText('uiOverleg.badge')} <select data-a="dirbadge"><option value="">${uiText('uiOverleg.alleBands')}</option>${badgeKeys.map(([k, l]) => `<option value="${esc(k)}"${dirBadge === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>` : ''}
+      <div id="dirViews"></div><ul class="tkcards" id="tDir">${shown.map(p => `<li data-band="${p.band}"${p.contact ? ' data-contact="1"' : ''}><span class="grow"><a class="tknsb" href="/scene/bands/${p.band}"><b>${esc(p.name)}</b></a> ${badgePills(p.badges)} ${p.contact ? `<span class="small"><b>${uiText('uiOverleg.contactMetBeheer')}</b>${uiText('uiOverleg.deBeheerdersVanDezeServer')}</span>` : `<span class="small">${esc([p.city, p.style].filter(Boolean).join(' · '))}</span>`}${p.about ? `<br><span class="small">${esc(p.about)}</span>` : ''}</span><span class="acts">${p.contact ? '' : followButton('band', p.band, !!p.followed, p.name)}${act(p)}${p.contact ? '' : `<button class="sm" data-a="block" data-band="${p.band}" data-name="${esc(p.name)}" aria-label="${uiAttribute('request.block')}" data-tip="${uiAttribute('request.block')}">${icon('block')}</button>`}</span></li>`).join('') || `<li class="small">${uiText('uiOverleg.nogGeenAndereBandsIn2')}</li>`}</ul>
+      <h3>${uiText('uiOverleg.onzeVermelding')}</h3><p class="small" id="tDirProfile">${uiText('uiOverleg.hoeJullieInDeBandgids')} <a href="/band/bandpagina#bandgids" id="tDirLink">${uiText('uiOverleg.bandBandpaginaGevondenWorden')}</a>${uiText('uiOverleg.naastDeRestVanWat')}</p>
+      ${blocks.length ? `<h3>${uiText('uiOverleg.geblokkeerd')}</h3><ul class="tkcards">${blocks.map(x => `<li><span class="grow">${esc(x.name)}</span><span class="acts"><button class="sm" data-a="unblock" data-band="${x.band}">${uiText('livechat.unblock')}</button></span></li>`).join('')}</ul>` : ''}
     </div>`;
   const locations = shown.map(p => {
     const city = p.city?.trim().toLowerCase();
@@ -608,23 +609,23 @@ async function showBandCard(main: HTMLElement, id: number) {
     if (!main.isConnected || main !== host) return;
     if (ch && box.innerHTML) {
       document.title = `${ch.name} · Akkoord`;
-      main.innerHTML = `<header>${full() ? `<a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a>` : ''}${icon('people')}<h2 id="tCardName">${esc(ch.name)}</h2></header><div class="tkpanel tkcard" id="tCardReleasesBox"></div>`;
+      main.innerHTML = `<header>${full() ? `<a class="sm btn tkback" href="/scene/bands" aria-label="${uiAttribute('uiOverleg.terugNaarDeBands')}">${icon('back')}</a>` : ''}${icon('people')}<h2 id="tCardName">${esc(ch.name)}</h2></header><div class="tkpanel tkcard" id="tCardReleasesBox"></div>`;
       if (!ch.own) $('tCardReleasesBox').insertAdjacentHTML('beforebegin', `<p class="tkpanel" id="tCardFollow">${followButton('band', id, !!ch.followed, ch.name)} <span class="small">${tr('follow.choice')} ${esc(tr('follow.private', {band:ch.name}))}</span></p>`);
       $('tCardReleasesBox').insertAdjacentHTML('beforebegin','<section id="tCardLive" hidden></section>');
       mountChannelLive($('tCardLive'),{kind:'band',id});
       $('tCardReleasesBox').append(...box.childNodes);
       return;
     }
-    main.innerHTML = `<header><a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a><h2>Band</h2></header><p class="tkpanel">Deze band bestaat niet (meer) of is niet voor jullie zichtbaar.</p>`; return
+    main.innerHTML = `<header><a class="sm btn tkback" href="/scene/bands" aria-label="${uiAttribute('uiOverleg.terugNaarDeBands')}">${icon('back')}</a><h2>${uiText('rail.band')}</h2></header><p class="tkpanel">${uiText('uiOverleg.dezeBandBestaatNietMeer')}</p>`; return
   }
   const p = r.j;
   document.title = `${p.name} · Akkoord`;
   const own = p.state === 'own';
-  const act = own ? `<p class="small" id="tCardOwn">${icon('eye')} Dit is jullie eigen band: zo zien andere bands jullie kaart${p.listed ? '' : ' (nu niet, want jullie staan niet in de bandgids)'}.${tier() === 'lid' ? ' <a href="/band/bandpagina#overdeband">Bandpagina aanpassen</a>.' : ''}</p>`
-    : p.state === 'connected' ? `<p>${icon('check')} Jullie zijn verbonden.${p.space ? ` <a class="btn sm" href="/overleg/ruimte/${p.space}">${icon('space')} Naar de gedeelde ruimte</a>` : ''}</p>`
+  const act = own ? `<p class="small" id="tCardOwn">${icon('eye')} ${uiText('uiOverleg.ditIsJullieEigenBand')}${p.listed ? '' : ` ${uiText('uiOverleg.nuNietWantJullieStaan')}`}.${tier() === 'lid' ? ` <a href="/band/bandpagina#overdeband">${uiText('uiOverleg.bandpaginaAanpassen')}</a>.` : ''}</p>`
+    : p.state === 'connected' ? `<p>${icon('check')} ${uiText('uiOverleg.jullieZijnVerbonden')}${p.space ? ` <a class="btn sm" href="/overleg/ruimte/${p.space}">${icon('space')} ${uiText('uiOverleg.naarDeGedeeldeRuimte')}</a>` : ''}</p>`
     : p.state === 'sent' ? `<p class="small">${icon('send')} ${esc(tr('publish.requested', { band: p.name }))}</p>`
-    : p.state === 'received' ? `<p><b>${esc(p.name)}</b> wil contact. <button class="sm pri" data-a="decide" data-id="${p.connection}" data-accept="1">Accepteren</button> <button class="sm" data-a="decide" data-id="${p.connection}" data-accept="0">Afwijzen</button></p>`
-    : p.state === 'blocked' ? '<p class="small">Geblokkeerd. Deblokkeren kan onder Scene → Bands.</p>'
+    : p.state === 'received' ? `<p><b>${esc(p.name)}</b> ${uiText('uiOverleg.wilContact2')} <button class="sm pri" data-a="decide" data-id="${p.connection}" data-accept="1">${uiText('request.accept')}</button> <button class="sm" data-a="decide" data-id="${p.connection}" data-accept="0">${uiText('uiScene.afwijzen')}</button></p>`
+    : p.state === 'blocked' ? `<p class="small">${uiText('uiOverleg.geblokkeerdDeblokkerenKanOnderScene')}</p>`
     : `<p><button class="pri" data-a="connect" data-band="${p.band}" id="tCardConnect">${icon('chat')} ${tr('publish.request')}</button></p>
        <p class="small">${esc(tr('publish.roomHint', { band: p.name }))}</p>`;
   // The directory and the band profile often describe the same city and genre.
@@ -634,20 +635,20 @@ async function showBandCard(main: HTMLElement, id: number) {
   const genres = [...(p.genres ?? [])];
   if (p.style && key(p.style) !== key(genres.join(', ')) && !genres.some(g => key(g) === key(p.style))) genres.unshift(p.style);
   const chips = [place, ...genres].filter(Boolean);
-  main.innerHTML = `<header><a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a>${icon('people')}<h2 id="tCardName">${esc(p.name)}</h2></header>
+  main.innerHTML = `<header><a class="sm btn tkback" href="/scene/bands" aria-label="${uiAttribute('uiOverleg.terugNaarDeBands')}">${icon('back')}</a>${icon('people')}<h2 id="tCardName">${esc(p.name)}</h2></header>
     <div class="tkpanel tkcard">
       ${p.badges?.length ? `<p id="tCardBadges">${badgePills(p.badges)}</p>` : ''}
       ${p.contact ? `<p class="small">${icon('key')} ${tr('publish.contact')}</p>` : ''}
       <div class="bphero">${p.logo ? `<img class="blogo" src="${esc(bp(`/api/directory/${p.band}/logo`))}?v=${p.logo}" alt="" width="72" height="72">` : `<span class="bpini" aria-hidden="true" style="background:${avatarColor(-p.band)}">${esc(initials(p.name))}</span>`}
-        <div>${factChips(chips, 'tCardFacts')}${p.names?.length ? `<a class="avs" href="#tCardNames" aria-label="Wie spelen er">${p.names.slice(0, 6).map(n => n.photo ? `<img class="av" src="${esc(bp(n.photo))}" alt="" width="28" height="28" style="--s:28px">` : `<span class="av" style="--s:28px;--av:${avatarColor(n.member)}">${esc(initials(n.name))}</span>`).join('')}</a>` : ''}</div></div>
+        <div>${factChips(chips, 'tCardFacts')}${p.names?.length ? `<a class="avs" href="#tCardNames" aria-label="${uiAttribute('uiBand.wieSpelenEr')}">${p.names.slice(0, 6).map(n => n.photo ? `<img class="av" src="${esc(bp(n.photo))}" alt="" width="28" height="28" style="--s:28px">` : `<span class="av" style="--s:28px;--av:${avatarColor(n.member)}">${esc(initials(n.name))}</span>`).join('')}</a>` : ''}</div></div>
       <section id="tCardLive" hidden></section><div id="tCardReleasesBox"></div>
       ${p.bio ? `<p class="bbio" id="tCardBio">${esc(p.bio)}</p>` : ''}
       ${p.about && p.about !== p.bio ? `<p>${esc(p.about)}</p>` : ''}
       ${linkPills(p.links, 'tCardLinks')}
-      ${p.takes?.length ? `<div class="vcrow" data-lv-scope><h3>Opnames</h3>${volHtml()}</div><ul class="bplist" id="tCardTakes">${p.takes.map(t => `<li><span class="grow"><b>${esc(t.name)}</b> <span class="small">${esc(t.day)}</span></span>${previewHtml(bp(t.audio), t.name, p.name, t.duration)}</li>`).join('')}</ul>` : ''}
-      ${p.gigs?.length ? `<h3>Optredens</h3>${gigTimeline(p.gigs, 'tCardGigs')}` : ''}
-      ${p.names?.length ? `<h3 id="tCardNames">Wie spelen er</h3>${faceList(p.names.map(n => ({ ...n, photo: n.photo && bp(n.photo) })), 'tCardFaces')}` : ''}
-      ${p.shared ? `<p class="small">${icon('users')} Iemand van jullie speelt ook in ${esc(p.name)} en laat dat zien. Daarom zien jullie in de agenda soms <i>Bezet bij ${esc(p.name)}</i>: alleen de bandnaam en of het een optie is, nooit wat, waar of hoe laat.</p>` : ''}
+      ${p.takes?.length ? `<div class="vcrow" data-lv-scope><h3>${uiText('rail.opnames')}</h3>${volHtml()}</div><ul class="bplist" id="tCardTakes">${p.takes.map(t => `<li><span class="grow"><b>${esc(t.name)}</b> <span class="small">${esc(t.day)}</span></span>${previewHtml(bp(t.audio), t.name, p.name, t.duration)}</li>`).join('')}</ul>` : ''}
+      ${p.gigs?.length ? `<h3>${uiText('firstday.gigs')}</h3>${gigTimeline(p.gigs, 'tCardGigs')}` : ''}
+      ${p.names?.length ? `<h3 id="tCardNames">${uiText('uiBand.wieSpelenEr')}</h3>${faceList(p.names.map(n => ({ ...n, photo: n.photo && bp(n.photo) })), 'tCardFaces')}` : ''}
+      ${p.shared ? `<p class="small">${icon('users')} ${uiText('uiOverleg.iemandVanJullieSpeeltOok')} ${esc(p.name)} ${uiText('uiOverleg.enLaatDatZienDaarom')} <i>${uiText('firstday.busyWith')} ${esc(p.name)}</i>${uiText('uiOverleg.alleenDeBandnaamEnOf')}</p>` : ''}
       ${own ? '' : `<p id="tCardFollow">${followButton('band', p.band, !!p.followed, p.name)} <span class="small">${tr('follow.choice')} ${esc(tr('follow.private', {band:p.name}))}</span></p>`}
       ${act}
       <div id="tCardPeople"></div>
@@ -664,10 +665,10 @@ async function drawPeople(band: number, bandName: string) {
   const r = await api<ContactPerson[]>('GET', `/api/directory/${band}/people`);
   const box = document.getElementById('tCardPeople');
   if (!box || !r.ok || !r.j.length) return;
-  box.innerHTML = `<h3>Muzikanten</h3><p class="small">Wie vindbaar wil zijn. Een contactverzoek is één bericht; de ander accepteert, negeert of blokkeert, en daarna krijgen jullie bands samen een ruimte.</p>
+  box.innerHTML = `<h3>${uiText('venue.people')}</h3><p class="small">${uiText('uiOverleg.wieVindbaarWilZijnEen')}</p>
     <ul class="tkcards">${r.j.map(x => `<li data-person="${x.member}"><span class="grow"><b>${esc(x.name)}</b>${x.instrument ? ` <span class="small">${esc(x.instrument)}</span>` : ''}</span>
-      <span class="acts">${x.state === 'sent' ? '<span class="small">Verzoek verstuurd</span>' : x.state === 'blocked' ? '<span class="small">Geblokkeerd</span>' : `<button class="sm pri" data-a="contact" data-member="${x.member}" data-name="${esc(x.name + ' · ' + bandName)}">${icon('chat')} Contact opnemen</button>`}
-      ${x.state !== 'blocked' ? `<button class="sm" data-a="pblock" data-member="${x.member}" data-name="${esc(x.name + ' · ' + bandName)}">Blokkeren</button>` : ''}${reportButton('member', x.member).replace('class="ctxi"', 'class="sm"')}</span></li>`).join('')}</ul>`;
+      <span class="acts">${x.state === 'sent' ? `<span class="small">${uiText('uiOverleg.verzoekVerstuurd')}</span>` : x.state === 'blocked' ? `<span class="small">${uiText('uiOverleg.geblokkeerd')}</span>` : `<button class="sm pri" data-a="contact" data-member="${x.member}" data-name="${esc(x.name + ' · ' + bandName)}">${icon('chat')} ${uiText('uiOverleg.contactOpnemen')}</button>`}
+      ${x.state !== 'blocked' ? `<button class="sm" data-a="pblock" data-member="${x.member}" data-name="${esc(x.name + ' · ' + bandName)}">${uiText('request.block')}</button>` : ''}${reportButton('member', x.member).replace('class="ctxi"', 'class="sm"')}</span></li>`).join('')}</ul>`;
 }
 
 /** The contact request form under a person (one message, at most 500 characters). */
@@ -675,9 +676,9 @@ function contactForm(li: HTMLElement, member: number, name: string) {
   document.getElementById('tContact')?.remove();
   const f = document.createElement('form');
   f.id = 'tContact'; f.className = 'form tkask'; f.dataset.member = String(member); f.dataset.name = name;
-  f.innerHTML = `<label class="field"><span>Bericht aan ${esc(name)}</span><textarea name="text" rows="4" maxlength="500" required placeholder="Wie je bent, wat je zoekt"></textarea></label>
+  f.innerHTML = `<label class="field"><span>${uiText('uiScene.berichtAan')} ${esc(name)}</span><textarea name="text" rows="4" maxlength="500" required placeholder="${uiAttribute('uiOverleg.wieJeBentWatJe')}"></textarea></label>
     <p class="small"><span data-count>0</span>/500 · Alleen dit ene bericht. Links kunnen pas na de eerste 14 dagen van je account.</p>
-    <div class="actions"><button class="pri">Versturen</button><button type="button" data-a="contactcancel">Annuleren</button></div>`;
+    <div class="actions"><button class="pri">${uiText('firstcard.send')}</button><button type="button" data-a="contactcancel">${uiText('firstsub.cancel')}</button></div>`;
   li.after(f);
   const ta = f.querySelector('textarea')!;
   ta.oninput = () => { f.querySelector('[data-count]')!.textContent = String([...ta.value].length) };
@@ -691,7 +692,7 @@ function ask(label: string, value: string, run: (v: string) => void, optional = 
   main.querySelector('.tkask')?.remove();
   const f = document.createElement('form');
   f.className = 'form tkask';
-  f.innerHTML = `<label class="field"><span>${esc(label)}</span><input maxlength="120" value="${esc(value)}"${optional ? '' : ' required'}></label><div class="actions"><button class="pri">OK</button><button type="button">Annuleren</button></div>`;
+  f.innerHTML = `<label class="field"><span>${esc(label)}</span><input maxlength="120" value="${esc(value)}"${optional ? '' : ' required'}></label><div class="actions"><button class="pri">OK</button><button type="button">${uiText('firstsub.cancel')}</button></div>`;
   const head = main.querySelector('header');
   if (head) head.after(f); else main.prepend(f);
   // On a phone Overleg's home shows only the side list: open the pane for the form (and close it again).
@@ -721,22 +722,22 @@ async function click(e: MouseEvent) {
     case 'people': if (route.kind === 'conv') showPeople(route.id); return;
     case 'tobands': arm(b, 'Ruimte met jullie bands openen?', async () => {
       const r = await api<{ space: number; mode: string }>('POST', `/api/gesprekken/${id}/bands`);
-      if (!r.ok) { toast(r.j?.message ?? (r.j?.band_blocked ? 'Dat lukt niet tussen jullie bands.' : 'Dat lukte niet.'), 5000, 'shake'); return }
-      toast('Er is een gedeelde ruimte tussen jullie bands. Dit gesprek blijft van jullie twee.', 5000, 'nod');
+      if (!r.ok) { toast(r.j?.message ?? (r.j?.band_blocked ? uiText('firstsub.bandBlocked') : uiText('firstsub.failed')), 5000, 'shake'); return }
+      toast(uiText('uiOverleg.erIsEenGedeeldeRuimte2'), 5000, 'nod');
       go(`/overleg/ruimte/${r.j.space}`);
     }); return;
     case 'dblock': if (await blockPerson(+b.dataset.member!, b.dataset.name!)) { directs = directs.filter(x => x.other_member !== +b.dataset.member!); go('/overleg') } return;
     case 'rename': {
       const c = [...chans, ...Object.values(spaceChans).flat()].find(x => x.id === id);
-      ask('Nieuwe naam', c?.title ?? '', async title => {
+      ask(uiText('uiOverleg.nieuweNaam'), c?.title ?? '', async title => {
         const r = await api('PUT', `/api/convs/${id}`, { title });
-        if (!r.ok) toast('Hernoemen lukte niet.'); else showTalk();
+        if (!r.ok) toast(uiText('uiOverleg.hernoemenLukteNiet')); else showTalk();
       });
       return;
     }
     case 'archive': arm(b, b.dataset.on === '1' ? 'Echt archiveren?' : 'Terughalen?', async () => {
       const r = await api('PUT', `/api/convs/${id}/archived`, { archived: b.dataset.on === '1' });
-      if (!r.ok) toast('Lukte niet.'); else showTalk();
+      if (!r.ok) toast(uiText('firstday.failedAction')); else showTalk();
     }); return;
     // The channel's ⋯: Hernoemen and Archiveren (or Terughalen), out of the way of reading and writing.
     case 'chmute':
@@ -745,52 +746,52 @@ async function click(e: MouseEvent) {
     case 'chmore': {
       const on = b.dataset.on === '1', c = [...chans, ...Object.values(spaceChans).flat()].find(x => x.id === id);
       menu(b, [
-        { label: tr('talk.rename'), icon: 'pencil', run: () => ask('Nieuwe naam', c?.title ?? '', async title => {
+        { label: tr('talk.rename'), icon: 'pencil', run: () => ask(uiText('uiOverleg.nieuweNaam'), c?.title ?? '', async title => {
           const r = await api('PUT', `/api/convs/${id}`, { title });
-          if (!r.ok) toast('Hernoemen lukte niet.'); else showTalk();
+          if (!r.ok) toast(uiText('uiOverleg.hernoemenLukteNiet')); else showTalk();
         }) },
-        { label: tr(on ? 'talk.archive' : 'talk.restore'), icon: 'archive', danger: on, hint: on ? 'Het kanaal verdwijnt uit de lijst; terughalen kan altijd' : undefined, run: async () => {
-          if (on && await modal({ title: 'Kanaal archiveren?', note: `<b>${esc(c?.title ?? '')}</b> verdwijnt uit de lijst van kanalen. Terughalen kan altijd.`, ok: tr('talk.archive') }) !== true) return;
+        { label: tr(on ? 'talk.archive' : 'talk.restore'), icon: 'archive', danger: on, hint: on ? uiText('uiOverleg.hetKanaalVerdwijntUitDe') : undefined, run: async () => {
+          if (on && await modal({ title: 'Kanaal archiveren?', note: `<b>${esc(c?.title ?? '')}</b> ${uiText('uiOverleg.verdwijntUitDeLijstVan')}`, ok: tr('talk.archive') }) !== true) return;
           const r = await api('PUT', `/api/convs/${id}/archived`, { archived: on });
-          if (!r.ok) toast('Lukte niet.'); else showTalk();
+          if (!r.ok) toast(uiText('firstday.failedAction')); else showTalk();
         } },
-      ], 'Meer voor dit kanaal', 'end');
+      ], uiText('uiOverleg.meerVoorDitKanaal2'), 'end');
       return;
     }
     case 'newspace': {
-      ask('Naam van de nieuwe ruimte (bv. "Wij & De Buren")', '', async name => {
+      ask(uiText('uiOverleg.naamVanDeNieuweRuimte'), '', async name => {
         const r = await api<Space>('POST', '/api/spaces', { name });
-        if (!r.ok) { toast('Maken lukte niet.'); return }
+        if (!r.ok) { toast(uiText('uiOverleg.makenLukteNiet')); return }
         spaceAfterCreation(r.j.id);
       });
       return;
     }
     case 'invite': {
       const r = await api<{ token: string; path: string; expires: number }>('POST', `/api/spaces/${id}/invites`);
-      if (!r.ok) { toast('Uitnodigen lukte niet.'); return }
+      if (!r.ok) { toast(uiText('uiOverleg.uitnodigenLukteNiet')); return }
       const url = location.origin + r.j.path;
-      $('tInvite').innerHTML = `<div class="form tkbox"><div class="field"><label for="tInvUrl">Uitnodigingslink</label><span class="inline"><input readonly value="${esc(url)}" id="tInvUrl"><button data-a="copyinv">${icon('copy')} Kopiëren</button></span></div>
-        <p class="small">Stuur deze link naar iemand van de andere band (op deze server). Eén keer te gebruiken, 14 dagen geldig.</p></div>`;
+      $('tInvite').innerHTML = `<div class="form tkbox"><div class="field"><label for="tInvUrl">${uiText('gigsub.link')}</label><span class="inline"><input readonly value="${esc(url)}" id="tInvUrl"><button data-a="copyinv">${icon('copy')} ${uiText('gigsub.copy')}</button></span></div>
+        <p class="small">${uiText('uiOverleg.stuurDezeLinkNaarIemand')}</p></div>`;
       return;
     }
-    case 'copyinv': copy($<HTMLInputElement>('tInvUrl').value).then(ok => toast(ok ? 'Link gekopieerd.' : 'Kopiëren lukte niet.', 2500)); return;
+    case 'copyinv': copy($<HTMLInputElement>('tInvUrl').value).then(ok => toast(ok ? uiText('context.copied') : uiText('uiBand.kopierenLukteNiet'), 2500)); return;
     case 'srename': {
       const sp = spaces.find(s => s.id === id);
-      ask('Nieuwe naam', sp?.name ?? '', async name => {
+      ask(uiText('uiOverleg.nieuweNaam'), sp?.name ?? '', async name => {
         const r = await api('PUT', `/api/spaces/${id}`, { name });
-        if (!r.ok) toast('Hernoemen lukte niet.'); else showTalk()
+        if (!r.ok) toast(uiText('uiOverleg.hernoemenLukteNiet')); else showTalk()
       });
       return;
     }
-    case 'leave': arm(b, 'Echt verlaten? Wat jullie deelden verdwijnt.', async () => {
+    case 'leave': arm(b, uiText('uiOverleg.echtVerlatenWatJullieDeelden'), async () => {
       const r = await api('POST', `/api/spaces/${id}/leave`);
-      if (!r.ok) { toast('Verlaten lukte niet.'); return }
-      toast('Je band heeft de ruimte verlaten.', 4000); go('/overleg');
+      if (!r.ok) { toast(uiText('uiOverleg.verlatenLukteNiet')); return }
+      toast(uiText('uiOverleg.jeBandHeeftDeRuimte'), 4000); go('/overleg');
     }); return;
     case 'discuss': {
       const sp = route.kind === 'space' ? route.id : 0;
       const r = await api<ConvInfo>('POST', `/api/spaces/${sp}/items/${b.dataset.item}/conv`);
-      if (!r.ok) { toast('Lukte niet.'); return }
+      if (!r.ok) { toast(uiText('firstday.failedAction')); return }
       go(`/overleg/${r.j.id}`);
       return;
     }
@@ -798,47 +799,47 @@ async function click(e: MouseEvent) {
       const sp = route.kind === 'space' ? route.id : 0, on = (b as HTMLInputElement).checked;
       if (on && !(await rightsOnce())) { (b as HTMLInputElement).checked = false; return }
       const r = await api('PUT', `/api/spaces/${sp}/items/${b.dataset.item}/copyable`, { copyable: on });
-      if (!r.ok) { toast('Lukte niet.'); (b as HTMLInputElement).checked = !on } else toast(on ? 'De andere bands kunnen nu een kopie nemen.' : 'Kopiëren staat weer uit.');
+      if (!r.ok) { toast(uiText('firstday.failedAction')); (b as HTMLInputElement).checked = !on } else toast(on ? uiText('uiOverleg.deAndereBandsKunnenNu') : uiText('uiOverleg.kopierenStaatWeerUit'));
       return;
     }
     case 'takecopy': {
       const sp = route.kind === 'space' ? route.id : 0;
       if (!(await rightsOnce())) return;
       const r = await api<{ song: { id: number; title: string } }>('POST', `/api/spaces/${sp}/items/${b.dataset.item}/copy`);
-      if (!r.ok) { toast('Kopie nemen lukte niet.', 5000, 'shake'); return }
-      toast(`“${r.j.song.title || 'Liedje'}” staat nu bij jullie liedjes.`, 6000, 'nod');
+      if (!r.ok) { toast(uiText('uiOverleg.kopieNemenLukteNiet'), 5000, 'shake'); return }
+      toast(`“${r.j.song.title || uiText('uiOverleg.liedje')}${uiText('uiOverleg.staatNuBijJullieLiedjes')}`, 6000, 'nod');
       return;
     }
-    case 'unshare': arm(b, 'Echt niet meer delen?', async () => {
+    case 'unshare': arm(b, uiText('uiOverleg.echtNietMeerDelen'), async () => {
       const sp = route.kind === 'space' ? route.id : 0;
       const r = await api('DELETE', `/api/spaces/${sp}/items/${b.dataset.item}`);
-      if (!r.ok) toast('Lukte niet.'); else showTalk();
+      if (!r.ok) toast(uiText('firstday.failedAction')); else showTalk();
     }); return;
     case 'connect': {
       const band = +b.dataset.band!;
-      ask('Een kort berichtje erbij (mag leeg)', '', async note => {
+      ask(uiText('uiOverleg.eenKortBerichtjeErbijMag'), '', async note => {
         const r = await api('POST', '/api/connections', { band, note });
-        if (!r.ok) toast(r.status === 409 ? 'Er loopt al een verzoek.' : 'Vragen lukte niet.'); else { toast('Gevraagd. De andere band beslist.', 4000, 'nod'); redo() }
+        if (!r.ok) toast(r.status === 409 ? uiText('uiOverleg.erLooptAlEenVerzoek') : uiText('firstsub.askFailed')); else { toast(uiText('uiOverleg.gevraagdDeAndereBandBeslist'), 4000, 'nod'); redo() }
       }, true);
       return;
     }
     case 'decide': {
       const r = await api<Conn>('POST', `/api/connections/${id}`, { accept: b.dataset.accept === '1' });
-      if (!r.ok) { toast('Lukte niet.'); return }
-      if (r.j.space) { toast('Verbonden: jullie hebben nu een gedeelde ruimte.', 5000, 'nod'); spaceAfterCreation(r.j.space) } else redo();
+      if (!r.ok) { toast(uiText('firstday.failedAction')); return }
+      if (r.j.space) { toast(uiText('uiOverleg.verbondenJullieHebbenNuEen'), 5000, 'nod'); spaceAfterCreation(r.j.space) } else redo();
       return;
     }
     case 'block': arm(b, `${b.dataset.name} blokkeren?`, async () => {
       const r = await api('POST', '/api/blocks', { band: +b.dataset.band! });
-      if (!r.ok) { toast('Blokkeren lukte niet.'); return }
-      toast(`${b.dataset.name} is geblokkeerd. Gedeelde ruimtes zijn verlaten.`, 5000); go('/scene/bands');
+      if (!r.ok) { toast(uiText('uiOverleg.blokkerenLukteNiet')); return }
+      toast(`${b.dataset.name} ${uiText('uiOverleg.isGeblokkeerdGedeeldeRuimtesZijn')}`, 5000); go('/scene/bands');
     }); return;
     case 'contact': { const li = b.closest<HTMLElement>('li'); if (li) contactForm(li, +b.dataset.member!, b.dataset.name!); return }
     case 'contactcancel': document.getElementById('tContact')?.remove(); return;
     case 'pblock': if (await blockPerson(+b.dataset.member!, b.dataset.name!) && route.kind === 'band') redo(); return;
     case 'unblock': {
       const r = await api('DELETE', `/api/blocks/${b.dataset.band}`);
-      if (!r.ok) toast('Lukte niet.'); else redo();
+      if (!r.ok) toast(uiText('firstday.failedAction')); else redo();
       return;
     }
   }
@@ -855,9 +856,9 @@ async function submit(e: SubmitEvent) {
     btn.disabled = true;
     const r = await api('POST', '/api/contact', { to: +f.dataset.member!, text });
     btn.disabled = false;
-    if (r.ok) { f.remove(); toast(`Verstuurd. ${f.dataset.name} beslist; als het geaccepteerd wordt, krijgen jullie bands een gedeelde ruimte.`, 6000, 'nod'); if (route.kind === 'band') redo(); return }
-    toast(r.j?.reach ? r.j.message : r.j?.closed ? 'Deze persoon neemt geen contactverzoeken aan.' : r.j?.already ? 'Jullie kunnen elkaar al bereiken: jullie delen een band of ruimte.'
-      : r.j?.sent ? 'Je hebt deze persoon al een verzoek gestuurd.' : r.j?.blocked ? 'Je hebt deze persoon geblokkeerd.' : r.status === 429 ? 'Je hebt vandaag al genoeg verzoeken gestuurd. Morgen weer.' : 'Versturen lukte niet.', 7000, 'shake');
+    if (r.ok) { f.remove(); toast(`Verstuurd. ${f.dataset.name} ${uiText('uiOverleg.beslistAlsHetGeaccepteerdWordt')}`, 6000, 'nod'); if (route.kind === 'band') redo(); return }
+    toast(r.j?.reach ? r.j.message : r.j?.closed ? uiText('uiOverleg.dezePersoonNeemtGeenContactverzoeken') : r.j?.already ? uiText('firstcard.already')
+      : r.j?.sent ? uiText('uiOverleg.jeHebtDezePersoonAl') : r.j?.blocked ? uiText('uiOverleg.jeHebtDezePersoonGeblokkeerd') : r.status === 429 ? uiText('uiOverleg.jeHebtVandaagAlGenoeg') : uiText('firstcard.sendFail'), 7000, 'shake');
     return;
   }
   if (f.id === 'tNew') {
@@ -866,10 +867,10 @@ async function submit(e: SubmitEvent) {
     if (space) body.space = space;
     else if (aud === 'private') {
       body.people = [...f.querySelectorAll<HTMLInputElement>('[name=p]:checked')].map(x => +x.value);
-      if (!(body.people as number[]).length) { toast('Kies wie er meeleest.'); return }
+      if (!(body.people as number[]).length) { toast(uiText('uiOverleg.kiesWieErMeeleest')); return }
     } else body.audience = aud;
     const r = await api<ConvInfo>('POST', '/api/convs', body);
-    if (!r.ok) { toast('Maken lukte niet.', 4000, 'shake'); return }
+    if (!r.ok) { toast(uiText('uiOverleg.makenLukteNiet'), 4000, 'shake'); return }
     go(`/overleg/${r.j.id}`);
     return;
   }
@@ -879,121 +880,121 @@ async function submit(e: SubmitEvent) {
 // ---------- notices (top bar) ----------
 let notices: Notice[] = [];
 const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
-  reminder: n => n.conv ? 'Wil je nog stemmen op het voorstel?' : `Wil je je beschikbaarheid voor ${esc(n.day)} (${esc(n.what)}) invullen?`,
+  reminder: n => n.conv ? uiText('uiOverleg.wilJeNogStemmenOp') : `${uiText('uiOverleg.wilJeJeBeschikbaarheidVoor')} ${esc(n.day)} (${esc(n.what)}) invullen?`,
   crew: n => n.what?.startsWith('moved:') ? esc(n.crew_start
     ? tr('crew.moved', {day: n.day ?? '', time: n.crew_start})
     : tr('crew.movedPart', {day: n.day ?? '', part: partName(n.crew_part ?? '')})) : ({
-    host: 'De aanmeldingen voor een taak zijn gewijzigd.',
-    confirmed: 'Je helpt mee bij een optreden. Bekijk je taak en de afspraken.',
-    declined: 'Je bent niet ingedeeld voor deze taak.',
-    changed: 'De afspraken voor je taak zijn gewijzigd.',
-    ended: 'Je taak bij een optreden is vervallen.',
-  } as Record<string, string>)[(n.what || '').split(':')[0]] || 'Je taak is gewijzigd.',
-  mention: n => `<b>${esc(n.by)}</b> noemde je in ${esc(n.conv_title || 'een gesprek')}`,
-  mededeling: n => `<b>Mededeling</b> van ${esc(n.by || 'een bandlid')} in ${esc(n.conv_title || 'een kanaal')}`,
-  reply: n => n.what === 'first-post' ? `<b>${esc(n.by || 'Een muzikant')}</b> plaatste een eerste bericht in ${esc(n.plein_title || 'een plein')}.`
-    : n.what === 'unanswered' ? `Het eerste onderwerp van <b>${esc(n.by || 'een muzikant')}</b> heeft nog geen antwoord.`
-    : `<b>${esc(n.by)}</b> antwoordde je in ${esc(n.conv_title || 'een gesprek')}`,
-  dm: n => { const band = (n.conv_title || '').split(' · ')[1]; return `<b>${esc(n.by || (n.conv_title || '').split(' · ')[0] || 'Iemand')}</b>${band ? ` · ${esc(band)}` : ''} stuurde je ${(n.count ?? 1) > 1 ? `${n.count} berichten` : 'een bericht'}` },
-  event: n => `<b>${n.event_kind === 'optreden' ? 'Het optreden' : n.event_kind === 'repetitie' ? 'De repetitie' : n.event_kind === 'studio' ? 'De studiodag' : 'De afspraak'} van ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'announced' ? 'heeft een optreden aangekondigd' : n.what === 'cancelled' ? 'is afgelast' : n.what === 'changed' ? 'is gewijzigd' : 'is verplaatst'}${n.by ? ` door ${esc(n.by)}` : ''}`,
-  share: n => `<b>${esc(n.by)}</b>${n.band ? ` (${esc(n.band)})` : ''} deelde iets in ${esc(n.space_name || n.conv_title || 'een ruimte')}`,
-  connect: n => `<b>${esc(n.band)}</b> ${n.state === 'accepted' ? 'is nu met jullie verbonden' : n.state === 'declined' ? 'wil (nu) geen contact' : 'wil contact met jullie band'}`,
-  space: n => `<b>${esc(n.band)}</b> doet mee in ${esc(n.space_name || 'een ruimte')}`,
+    host: uiText('uiOverleg.deAanmeldingenVoorEenTaak'),
+    confirmed: uiText('uiOverleg.jeHelptMeeBijEen'),
+    declined: uiText('uiOverleg.jeBentNietIngedeeldVoor'),
+    changed: uiText('uiOverleg.deAfsprakenVoorJeTaak'),
+    ended: uiText('uiOverleg.jeTaakBijEenOptreden'),
+  } as Record<string, string>)[(n.what || '').split(':')[0]] || uiText('uiOverleg.jeTaakIsGewijzigd'),
+  mention: n => `<b>${esc(n.by)}</b> ${uiText('uiOverleg.noemdeJeIn')} ${esc(n.conv_title || uiText('uiOverleg.eenGesprek'))}`,
+  mededeling: n => `<b>${uiText('uiOverleg.mededeling')}</b> ${uiText('uiBand.van')} ${esc(n.by || uiText('uiOverleg.eenBandlid'))} in ${esc(n.conv_title || uiText('uiOverleg.eenKanaal'))}`,
+  reply: n => n.what === 'first-post' ? `<b>${esc(n.by || uiText('uiScene.eenMuzikant'))}</b> ${uiText('uiOverleg.plaatsteEenEersteBerichtIn')} ${esc(n.plein_title || uiText('uiOverleg.eenPlein'))}.`
+    : n.what === 'unanswered' ? `${uiText('uiOverleg.hetEersteOnderwerpVan')} <b>${esc(n.by || uiText('uiOverleg.eenMuzikant'))}</b> ${uiText('uiOverleg.heeftNogGeenAntwoord')}`
+    : `<b>${esc(n.by)}</b> ${uiText('uiOverleg.antwoorddeJeIn')} ${esc(n.conv_title || uiText('uiOverleg.eenGesprek'))}`,
+  dm: n => { const band = (n.conv_title || '').split(' · ')[1]; return `<b>${esc(n.by || (n.conv_title || '').split(' · ')[0] || 'Iemand')}</b>${band ? ` · ${esc(band)}` : ''} ${uiText('uiOverleg.stuurdeJe')} ${(n.count ?? 1) > 1 ? `${n.count} berichten` : uiText('uiOverleg.eenBericht')}` },
+  event: n => `<b>${n.event_kind === 'optreden' ? uiText('uiOverleg.hetOptreden') : n.event_kind === 'repetitie' ? uiText('uiOverleg.deRepetitie') : n.event_kind === 'studio' ? uiText('uiOverleg.deStudiodag') : uiText('uiOverleg.deAfspraak')} ${uiText('uiBand.van')} ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'announced' ? uiText('uiOverleg.heeftEenOptredenAangekondigd') : n.what === 'cancelled' ? 'is afgelast' : n.what === 'changed' ? uiText('uiOverleg.isGewijzigd') : 'is verplaatst'}${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}`,
+  share: n => `<b>${esc(n.by)}</b>${n.band ? ` (${esc(n.band)})` : ''} ${uiText('uiOverleg.deeldeIetsIn')} ${esc(n.space_name || n.conv_title || uiText('uiOverleg.eenRuimte'))}`,
+  connect: n => `<b>${esc(n.band)}</b> ${n.state === 'accepted' ? uiText('uiOverleg.isNuMetJullieVerbonden') : n.state === 'declined' ? uiText('uiOverleg.wilNuGeenContact') : uiText('uiOverleg.wilContactMetJullieBand')}`,
+  space: n => `<b>${esc(n.band)}</b> doet mee in ${esc(n.space_name || uiText('uiOverleg.eenRuimte'))}`,
   judge: n => `Takes beoordelen (${n.count ?? 0}) · ${esc(n.day ?? '')}`,
-  comment: n => `<b>${esc(n.by)}</b> reageerde op ${esc(n.rec_name || 'een take')} die je volgt`,
+  comment: n => `<b>${esc(n.by)}</b> reageerde op ${esc(n.rec_name || uiText('uiOverleg.eenTake'))} ${uiText('uiOverleg.dieJeVolgt')}`,
   plan: n => n.what === 'ending'
-    ? `<b>Jullie plan loopt nog tot en met ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')}</b>. Daarna werkt alles nog even; verlengen kan de beheerder.`
+    ? `<b>${uiText('uiOverleg.julliePlanLooptNogTot')} ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')}</b>${uiText('uiOverleg.daarnaWerktAllesNogEven')}`
     : `<b>De beheerder ${n.what === 'approved' ? 'keurde' : 'wees'} jullie aanvraag ${n.what === 'approved' ? 'goed' : 'af'}</b>${n.plan_label ? `: ${esc(n.plan_label)}` : ''}`,
   // The operator's covers switch made a cover release aanhang-only (store/releases.go): to the lids.
-  release: n => `<b>‘${esc(n.subject)}’ is nu alleen voor jullie aanhang</b>. De beheerder van deze server houdt covers bij de eigen aanhang van een band.`,
+  release: n => `<b>‘${esc(n.subject)}${uiText('uiOverleg.isNuAlleenVoorJullie')}</b>${uiText('uiOverleg.deBeheerderVanDezeServer')}`,
   // An invaller's end date (store/invallerend.go): to the invaller (self) and the lids.
   invaller: n => {
     const d = esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : ''), next = n.tier === 'oud-lid' ? 'oud-lid' : 'aanhang';
-    if (n.what === 'ended') return `<b>${esc(n.subject)} is nu ${next}</b>: de invalperiode liep tot en met ${d}.`;
-    return n.what === 'self' ? `<b>Je speelt mee als invaller tot en met ${d}</b>. Daarna ben je ${next}.`
-      : `<b>${esc(n.subject)} is invaller tot en met ${d}</b>, daarna ${next}. Verlengen kan onder Leden.`;
+    if (n.what === 'ended') return `<b>${esc(n.subject)} ${uiText('uiBand.isNu')} ${next}</b>: de invalperiode liep tot en met ${d}.`;
+    return n.what === 'self' ? `<b>${uiText('uiOverleg.jeSpeeltMeeAlsInvaller')} ${d}</b>${uiText('uiOverleg.daarnaBenJe')} ${next}.`
+      : `<b>${esc(n.subject)} is invaller tot en met ${d}</b>, daarna ${next}${uiText('uiOverleg.verlengenKanOnderLeden')}`;
   },
   // Songs on your Leerlijst (store/transitions.go): who, how many, for which gig. Never a title.
-  roles: n => `<b>${esc(n.by || 'Een bandlid')}</b> heeft je rollen aangepast. Bekijk je bezetting.`,
-  leerlijst: n => `<b>${n.by ? esc(n.by) + ' zette' : 'Er staan'} ${n.count === 1 ? '1 liedje' : `${n.count ?? 0} liedjes`} op je leerlijst</b>${n.day ? ` voor het optreden van ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long' }))}` : ''}`,
+  roles: n => `<b>${esc(n.by || uiText('uiOverleg.eenBandlid2'))}</b> ${uiText('uiOverleg.heeftJeRollenAangepastBekijk')}`,
+  leerlijst: n => `<b>${n.by ? esc(n.by) + ' zette' : uiText('uiOverleg.erStaan')} ${n.count === 1 ? uiText('uiOverleg.n1Liedje') : `${n.count ?? 0} liedjes`} ${uiText('learn.learning')}</b>${n.day ? ` ${uiText('uiOverleg.voorHetOptredenVan')} ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long' }))}` : ''}`,
   // Band opheffen (bandclose.ts): to each lid who has not answered yet.
-  opheffen: n => `<b>Opheffen van de band voorgesteld</b>${n.by ? ` door ${esc(n.by)}` : ''}: ga je akkoord? Elk lid moet akkoord zijn.`,
+  opheffen: n => `<b>${uiText('uiOverleg.opheffenVanDeBandVoorgesteld')}</b>${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}${uiText('uiOverleg.gaJeAkkoordElkLid')}`,
   // A plein without a moderator, a hand-over (store/pleinhandover.go). n.state: why; n.subject: who offers it.
   plein: n => {
-    const t = `<b>${esc(n.plein_title ?? 'Een plein')}</b>`;
-    if (n.what === 'admin' || n.what === 'orphan') return `${t} heeft geen moderator. Kies een moderator of sluit het plein.`;
-    if (n.what === 'offer') return `<b>${esc(n.subject ?? '')}</b> wil het beheer van ${t} aan jou overdragen. Neem je het aan?`;
-    return `Jij beheert nu ${t}. Je kunt zelf moderatoren toevoegen.`;
+    const t = `<b>${esc(n.plein_title ?? uiText('uiOverleg.eenPlein2'))}</b>`;
+    if (n.what === 'admin' || n.what === 'orphan') return `${t} ${uiText('uiOverleg.heeftGeenModeratorKiesEen')}`;
+    if (n.what === 'offer') return `<b>${esc(n.subject ?? '')}</b> ${uiText('uiOverleg.wilHetBeheerVan')} ${t} ${uiText('uiOverleg.aanJouOverdragenNeemJe')}`;
+    return `${uiText('uiOverleg.jijBeheertNu')} ${t}${uiText('uiOverleg.jeKuntZelfModeratorenToevoegen')}`;
   },
   // A visitor's question from the public band page (publicquestion.go): never the visitor's name or text.
-  vraag: n => `<b>Een vraag via jullie bandpagina</b> in ${esc(n.conv_title || 'Algemeen')}`,
+  vraag: n => `<b>${uiText('uiOverleg.eenVraagViaJullieBandpagina')}</b> in ${esc(n.conv_title || 'Algemeen')}`,
   // A join request that waited a day (store/invites.go): who, and since when.
-  aanvraag: n => `<b>${esc(n.subject)}</b> wacht${n.day ? ` sinds ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }))}` : ''} op een antwoord om erbij te komen: laat je ${n.tier === 'invaller' ? 'de invaller' : n.tier === 'aanhang' ? 'de aanhang' : 'het nieuwe lid'} toe?`,
-  approval: n => n.one_lid ? `<b>${esc(n.subject)}</b> wil dat één lid weer genoeg is voor nieuwe leden en invallers: keur je het goed?` : n.joining && n.tier === 'aanhang' ? `<b>${esc(n.subject)}</b> wil aanhang worden (via de bandpagina): keur je het goed?` : `<b>${esc(n.subject)}</b> ${n.joining ? 'wil erbij als' : 'wordt'} ${esc((n.tier === 'invaller' ? 'invaller' : 'lid'))}: keur je het goed?${n.by ? ` (gevraagd door ${esc(n.by)})` : ''}`,
+  aanvraag: n => `<b>${esc(n.subject)}</b> wacht${n.day ? ` sinds ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }))}` : ''} ${uiText('uiOverleg.opEenAntwoordOmErbij')} ${n.tier === 'invaller' ? 'de invaller' : n.tier === 'aanhang' ? 'de aanhang' : uiText('uiOverleg.hetNieuweLid')} ${uiText('uiOverleg.toe')}`,
+  approval: n => n.one_lid ? `<b>${esc(n.subject)}</b> ${uiText('uiOverleg.wilDatEenLidWeer')}` : n.joining && n.tier === 'aanhang' ? `<b>${esc(n.subject)}</b> ${uiText('uiOverleg.wilAanhangWordenViaDe')}` : `<b>${esc(n.subject)}</b> ${n.joining ? uiText('uiOverleg.wilErbijAls') : 'wordt'} ${esc((n.tier === 'invaller' ? 'invaller' : 'lid'))}${uiText('uiOverleg.keurJeHetGoed')}${n.by ? ` ${uiText('uiOverleg.gevraagdDoor')} ${esc(n.by)})` : ''}`,
 };
 // Scene notices (social events, scene.ts): your RSVP moved, an event you go to moved or was cancelled, a request to host, the weekly digest.
-const SCENE_RSVP: Record<string, string> = { going: 'je bent aangemeld (er kwam plek of de host keurde het goed)', waitlist: 'je staat op de wachtlijst', removed: 'de host heeft je afgemeld' };
+const SCENE_RSVP: Record<string, string> = uiTable(() => ({ going: uiText('uiOverleg.jeBentAangemeldErKwam'), waitlist: uiText('uiOverleg.jeStaatOpDeWachtlijst'), removed: uiText('uiOverleg.deHostHeeftJeAfgemeld') }));
 const sceneWhat = (n: Notice) => `${esc(n.band)}${n.day ? `, ${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }))}` : ''}`;
-NOTICE_TEXT['scene-rsvp'] = n => `<b>${sceneWhat(n)}</b>: ${esc(SCENE_RSVP[n.what ?? ''] ?? 'je aanmelding is gewijzigd')}`;
+NOTICE_TEXT['scene-rsvp'] = n => `<b>${sceneWhat(n)}</b>: ${esc(SCENE_RSVP[n.what ?? ''] ?? uiText('uiOverleg.jeAanmeldingIsGewijzigd'))}`;
 NOTICE_TEXT['scene-event'] = n => n.what === 'series' && n.day
-  ? `<b>Jam van ${esc(n.band)}</b> · Ga je ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'}))}? <b>${tier() === 'lid' || tier() === 'invaller' ? 'Ik speel mee' : 'Ik kom'}</b>`
+  ? `<b>${uiText('uiOverleg.jamVan')} ${esc(n.band)}</b> ${uiText('uiOverleg.gaJe')} ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'}))}? <b>${tier() === 'lid' || tier() === 'invaller' ? uiText('firstsub.join') : uiText('uiScene.ikKom')}</b>`
   : `<b>${sceneWhat(n)}</b> ${n.what === 'cancelled' ? 'is afgelast' : 'is verplaatst'}`;
-NOTICE_TEXT['scene-request'] = n => `Iemand wil mee naar <b>${sceneWhat(n)}</b>: keur je het goed?`;
+NOTICE_TEXT['scene-request'] = n => `${uiText('uiOverleg.iemandWilMeeNaar')} <b>${sceneWhat(n)}</b>${uiText('uiOverleg.keurJeHetGoed')}`;
 // Wie betaalde wat (wbw.ts): n.band is who did it, n.day what it was about.
-const WBW_NOTICE: Record<string, string> = { expense: 'zette een uitgave met jou erin', payment: 'noteerde een Betaling met jou', klopt: 'zegt dat je Betaling klopt', klopt_niet: 'zegt dat je Betaling niet klopt' };
-NOTICE_TEXT['scene-wbw'] = n => `<b>${esc(n.band)}</b> ${esc(WBW_NOTICE[n.what ?? ''] ?? 'Wie betaalde wat')}${n.day ? `: ${esc(n.day)}` : ''}`;
+const WBW_NOTICE: Record<string, string> = uiTable(() => ({ expense: uiText('uiOverleg.zetteEenUitgaveMetJou'), payment: uiText('uiOverleg.noteerdeEenBetalingMetJou'), klopt: uiText('uiOverleg.zegtDatJeBetalingKlopt'), klopt_niet: uiText('uiOverleg.zegtDatJeBetalingNiet') }));
+NOTICE_TEXT['scene-wbw'] = n => `<b>${esc(n.band)}</b> ${esc(WBW_NOTICE[n.what ?? ''] ?? uiText('ik.tabWbw'))}${n.day ? `: ${esc(n.day)}` : ''}`;
 // "Nog eens spelen?" (samen.ts): the round opened (n.band: the host,
 // n.count: how many people), or both ticked (n.band: "Naam · Band" of the other).
 NOTICE_TEXT['scene-samen'] = n => n.what === 'mutual'
   ? `<b>${tr('chatlabels.mutual')}</b> · ${esc(n.band)}`
   : `<b>${tr('chatlabels.play')}</b> ${n.count === 1 ? tr('chatlabels.onePerson', {band:esc(n.band)}) : tr('chatlabels.people', {n:n.count ?? 0, band:esc(n.band)})}${n.day ? ` (${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }))})` : ''}`;
-NOTICE_TEXT['scene-digest'] = n => `<b>Je week in Akkoord</b> · Open weekoverzicht ${[n.count ? `${n.count} ${n.count === 1 ? 'nieuw evenement' : 'nieuwe evenementen'} van bands die je volgt` : '', +(n.what || 0) ? `${n.what} ${n.what === '1' ? 'nieuw bericht' : 'nieuwe berichten'} op het prikbord bij je zoekopdrachten` : ''].filter(Boolean).join(' · ')}`
+NOTICE_TEXT['scene-digest'] = n => `<b>${uiText('uiOverleg.jeWeekInAkkoord')}</b> ${uiText('uiOverleg.openWeekoverzicht')} ${[n.count ? `${n.count} ${n.count === 1 ? uiText('uiOverleg.nieuwEvenement') : uiText('uiOverleg.nieuweEvenementen')} ${uiText('uiOverleg.vanBandsDieJeVolgt')}` : '', +(n.what || 0) ? `${n.what} ${n.what === '1' ? uiText('uiOverleg.nieuwBericht') : uiText('uiOverleg.nieuweBerichten2')} ${uiText('uiOverleg.opHetPrikbordBijJe')}` : ''].filter(Boolean).join(' · ')}`
   // Nieuw van wie je volgt (store/following.go): up to five lines, owner and title, no numbers.
-  + (n.lines?.length ? `<span class="ntlines" data-digest-follow><span class="small">Nieuw van wie je volgt</span>${n.lines.map(l => `<span>${esc(l.owner)}: ${esc(l.title)}</span>`).join('')}</span>` : '');
+  + (n.lines?.length ? `<span class="ntlines" data-digest-follow><span class="small">${uiText('uiScene.nieuwVanWieJeVolgt')}</span>${n.lines.map(l => `<span>${esc(l.owner)}: ${esc(l.title)}</span>`).join('')}</span>` : '');
 // A band or musician you follow. Each broadcast or première has its own notice.
-NOTICE_TEXT['scene-credit'] = n => `<b>${esc(n.band)}</b> wil je bij ‘${esc(n.subject)}’ vermelden${n.what ? ' · ' + esc(n.what) : ''}. Laat je naam zien aan ingelogde luisteraars?`;
-NOTICE_TEXT['scene-live'] = n => n.what === 'broadcast' ? `<b>${esc(n.band)}</b> is nu live · Kijken` : `Première bij <b>${esc(n.band)}</b> · Meeluisteren`;
+NOTICE_TEXT['scene-credit'] = n => `<b>${esc(n.band)}</b> ${uiText('uiOverleg.wilJeBij')}${esc(n.subject)}’ vermelden${n.what ? ' · ' + esc(n.what) : ''}${uiText('uiOverleg.laatJeNaamZienAan')}`;
+NOTICE_TEXT['scene-live'] = n => n.what === 'broadcast' ? `<b>${esc(n.band)}</b> ${uiText('uiOverleg.isNuLiveKijken')}` : `${uiText('uiOverleg.premiereBij')} <b>${esc(n.band)}</b> ${uiText('uiOverleg.meeluisteren')}`;
 NOTICE_TEXT['scene-release'] = n => (n.count ?? 1) > 1
-  ? `<b>${esc(n.band)}</b> bracht ${n.count} nieuwe opnames uit, als laatste <b>${esc(n.what)}</b>`
-  : `<b>${esc(n.band)}</b> bracht <b>${esc(n.what)}</b> uit`;
-NOTICE_TEXT['scene-release_comment'] = n => `Nieuwe reactie op <b>${esc(n.what ?? tr('publish.yourRelease'))}</b>`;
-NOTICE_TEXT['scene-rec'] = n => `<b>${esc(n.band)}</b> raadt ${esc(n.what ?? tr('publish.aRelease'))} aan`;
-NOTICE_TEXT['scene-post'] = n => `<b>${esc(n.band)}</b> schreef een bericht`;
+  ? `<b>${esc(n.band)}</b> bracht ${n.count} ${uiText('uiOverleg.nieuweOpnamesUitAlsLaatste')} <b>${esc(n.what)}</b>`
+  : `<b>${esc(n.band)}</b> bracht <b>${esc(n.what)}</b> ${uiText('uiOverleg.uit')}`;
+NOTICE_TEXT['scene-release_comment'] = n => `${uiText('uiOverleg.nieuweReactieOp')} <b>${esc(n.what ?? tr('publish.yourRelease'))}</b>`;
+NOTICE_TEXT['scene-rec'] = n => `<b>${esc(n.band)}</b> raadt ${esc(n.what ?? tr('publish.aRelease'))} ${uiText('uiOverleg.aan')}`;
+NOTICE_TEXT['scene-post'] = n => `<b>${esc(n.band)}</b> ${uiText('uiOverleg.schreefEenBericht')}`;
 // The prikbord (prikbord.ts): n.day is the post's title, n.band who (empty when it must stay anonymous).
 NOTICE_TEXT['scene-prikbord'] = n => ({
   reaction: `<b>${esc(n.band)}</b> reageerde op ${esc(n.day)}`,
-  interest: `<b>Een band</b> heeft interesse in je bericht ${esc(n.day)}`,
-  mutual: `<b>${esc(n.band)}</b> en jij hebben allebei interesse (${esc(n.day)}): er is een ruimte geopend`,
-  accepted: `<b>${esc(n.band)}</b> wil kennismaken na je reactie op ${esc(n.day)}`,
-  match: `Nieuw op het prikbord: <b>${esc(n.day)}</b>${n.band ? ` van ${esc(n.band)}` : ''}`,
+  interest: `<b>${uiText('uiScene.eenBand')}</b> ${uiText('uiOverleg.heeftInteresseInJeBericht')} ${esc(n.day)}`,
+  mutual: `<b>${esc(n.band)}</b> ${uiText('uiOverleg.enJijHebbenAllebeiInteresse')}${esc(n.day)}${uiText('uiOverleg.erIsEenRuimteGeopend')}`,
+  accepted: `<b>${esc(n.band)}</b> ${uiText('uiOverleg.wilKennismakenNaJeReactie')} ${esc(n.day)}`,
+  match: `${uiText('uiOverleg.nieuwOpHetPrikbord')} <b>${esc(n.day)}</b>${n.band ? ` ${uiText('uiBand.van')} ${esc(n.band)}` : ''}`,
 } as Record<string, string>)[n.what ?? ''] ?? `Prikbord: ${esc(n.day)}`;
 // Invaller zoeken (invaller.ts): n.band is the band (or, for kan, the person), n.instrument what, n.day when.
 const ivDay = (n: Notice) => n.day ? esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long' })) : '';
 NOTICE_TEXT['scene-inval'] = n => ({
-  ask: `<b>Kan jij op ${ivDay(n)}?</b> ${esc(n.band)} zoekt een invaller (${esc(n.instrument)})`,
-  lastminute: `<b>Invallerlijn</b>: ${esc(n.band)} zoekt nog iemand (${esc(n.instrument)}) voor ${ivDay(n)}`,
-  jam: `<b>Speel je mee?</b> ${esc(n.band)} zoekt ${esc(n.instrument)} voor de jam van ${ivDay(n)}`,
-  kan: `<b>${esc(n.band)} · ${esc(n.instrument)}</b> kan invallen op ${ivDay(n)}`,
-  picked: `<b>${esc(n.band)}</b> koos jou als invaller op ${ivDay(n)}`,
-  found: `${esc(n.band)}: er is al iemand gevonden voor ${ivDay(n)}, dank je`,
-  closed: `${esc(n.band)}: de invalvraag voor ${ivDay(n)} is niet meer nodig`,
-} as Record<string, string>)[n.what ?? ''] ?? `Invalvraag van ${esc(n.band)}`;
+  ask: `<b>${uiText('uiOverleg.kanJijOp')} ${ivDay(n)}?</b> ${esc(n.band)} ${uiText('uiOverleg.zoektEenInvaller')}${esc(n.instrument)})`,
+  lastminute: `<b>${uiText('firstsub.line')}</b>: ${esc(n.band)} ${uiText('uiOverleg.zoektNogIemand')}${esc(n.instrument)}${uiText('uiOverleg.voor')} ${ivDay(n)}`,
+  jam: `<b>${uiText('uiOverleg.speelJeMee')}</b> ${esc(n.band)} zoekt ${esc(n.instrument)} ${uiText('uiOverleg.voorDeJamVan')} ${ivDay(n)}`,
+  kan: `<b>${esc(n.band)} · ${esc(n.instrument)}</b> ${uiText('uiOverleg.kanInvallenOp')} ${ivDay(n)}`,
+  picked: `<b>${esc(n.band)}</b> ${uiText('uiOverleg.koosJouAlsInvallerOp')} ${ivDay(n)}`,
+  found: `${esc(n.band)}${uiText('uiOverleg.erIsAlIemandGevonden')} ${ivDay(n)}${uiText('uiOverleg.dankJe')}`,
+  closed: `${esc(n.band)}${uiText('uiOverleg.deInvalvraagVoor')} ${ivDay(n)} ${uiText('uiOverleg.isNietMeerNodig')}`,
+} as Record<string, string>)[n.what ?? ''] ?? `${uiText('uiOverleg.invalvraagVan')} ${esc(n.band)}`;
 // The server calls its admins (server/opsnotices.go): the same words as the push. n.band is the disk or the machine.
-const OPS_DISK: Record<string, string> = { db: 'de database', recordings: 'de opnames', media: "de foto's en video's" };
+const OPS_DISK: Record<string, string> = uiTable(() => ({ db: 'de database', recordings: uiText('uiOverleg.deOpnames'), media: "de foto's en video's" }));
 NOTICE_TEXT['scene-spotify'] = () => esc(tr('slot.readyNotice'));
 NOTICE_TEXT['scene-server'] = n => {
   const c = n.count ?? 1;
   switch (n.what) {
     case 'spotify': return esc(tr('slot.askNotice', {name:n.band ?? ''}));
-    case 'musicians': return `<b>Beheer</b>: ${c === 1 ? '1 aanvraag van een muzikant wacht' : `${c} aanvragen van muzikanten wachten`} op je besluit`;
-    case 'requests': return `<b>Beheer</b>: ${c === 1 ? '1 bandaanvraag wacht' : `${c} bandaanvragen wachten`} op je besluit`;
-    case 'reports': return `<b>Beheer</b>: ${c === 1 ? '1 melding wacht' : `${c} meldingen wachten`} op beoordeling`;
-    case 'backup_none': return '<b>Beheer</b>: er is geen back-up ingesteld';
-    case 'backup_stale': return '<b>Beheer</b>: de back-up is te oud, kijk of hij nog draait';
-    case 'disk': return `<b>Beheer</b>: de schijf van ${esc(OPS_DISK[n.band ?? ''] ?? 'een opslag')} is bijna vol`;
-    case 'machine': return `<b>Beheer</b>: ${esc(n.band || 'een machine')} is offline`;
+    case 'musicians': return `<b>${uiText('firstday.admin')}</b>: ${c === 1 ? uiText('uiOverleg.n1AanvraagVanEenMuzikant') : `${c} ${uiText('uiOverleg.aanvragenVanMuzikantenWachten')}`} ${uiText('uiOverleg.opJeBesluit')}`;
+    case 'requests': return `<b>${uiText('firstday.admin')}</b>: ${c === 1 ? uiText('uiOverleg.n1BandaanvraagWacht') : `${c} bandaanvragen wachten`} ${uiText('uiOverleg.opJeBesluit')}`;
+    case 'reports': return `<b>${uiText('firstday.admin')}</b>: ${c === 1 ? uiText('uiOverleg.n1MeldingWacht') : `${c} meldingen wachten`} op beoordeling`;
+    case 'backup_none': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.erIsGeenBackUp')}`;
+    case 'backup_stale': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deBackUpIsTe')}`;
+    case 'disk': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deSchijfVan')} ${esc(OPS_DISK[n.band ?? ''] ?? uiText('uiOverleg.eenOpslag'))} is bijna vol`;
+    case 'machine': return `<b>${uiText('firstday.admin')}</b>: ${esc(n.band || uiText('uiOverleg.eenMachine'))} is offline`;
   }
-  return '<b>Beheer</b>: de server vraagt iets van je';
+  return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deServerVraagtIetsVan')}`;
 };
 const NOTICE_ICON: Record<string, string> = { 'scene-live': 'play', 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list' };
 
@@ -1007,10 +1008,10 @@ function drawBell() {
 }
 
 /** Niet meer volgen under a notice of a band or musician you follow. */
-const creditAnswer = (n: Notice) => n.kind === 'scene-credit' && n.credit ? `<span class="ntfollow"><button class="sm" data-nt-credit="${n.id}" data-reply="yes">Naam tonen</button> <button class="sm" data-nt-credit="${n.id}" data-reply="no">Niet vermelden</button></span>` : '';
+const creditAnswer = (n: Notice) => n.kind === 'scene-credit' && n.credit ? `<span class="ntfollow"><button class="sm" data-nt-credit="${n.id}" data-reply="yes">${uiText('uiOverleg.naamTonen')}</button> <button class="sm" data-nt-credit="${n.id}" data-reply="no">${uiText('uiOpnames.nietVermelden')}</button></span>` : '';
 const unfollowHtml = (n: Notice) => (n.kind === 'scene-live' || n.kind === 'scene-release' || n.kind === 'scene-post' || n.kind === 'scene-rec') && n.following && (n.follow_band || n.follow_card)
   ? `<span class="ntfollow"><button type="button" class="sm" data-unfollow="${n.id}">${tr('publish.stop')}</button></span>` : '';
-export const noticeHtml = (n: Notice) => (NOTICE_TEXT[n.kind] ?? (() => 'Melding'))(n);
+export const noticeHtml = (n: Notice) => (NOTICE_TEXT[n.kind] ?? (() => uiText('uiOverleg.melding')))(n);
 export async function visitNotice(n: Notice) {
   await api('POST', '/api/notices/seen', { ids: [n.id] }, true);
   refreshTalk();
@@ -1021,13 +1022,13 @@ export async function visitNotice(n: Notice) {
 }
 async function openNotices() {
   const b = inspector(tr('shell.noticesLabel'));
-  b.innerHTML = '<p class="small">Laden…</p>';
+  b.innerHTML = `<p class="small">${uiText('firstguide.loading')}</p>`;
   const r = await api<Notice[]>('GET', '/api/notices');
-  if (!r.ok) { b.innerHTML = '<p class="small">Laden lukte niet.</p>'; return }
+  if (!r.ok) { b.innerHTML = `<p class="small">${uiText('firstday.load')}</p>`; return }
   notices = r.j;
-  b.innerHTML = `<div class="row"><span class="sp"></span>${notices.some(n => !n.read) ? '<button class="sm" data-a="allread">Alles gelezen</button>' : ''}</div>
-    <ul class="ntl">${notices.map(n => `<li><button class="${n.read ? '' : 'unread'}" data-n="${n.id}">${icon(NOTICE_ICON[n.kind] ?? 'bell')}<span>${(NOTICE_TEXT[n.kind] ?? (() => 'Melding'))(n)}</span>
-      <span class="small">${n.home_slug && n.home_slug !== band() ? `<span class="ntband">${esc(n.home)}</span> · ` : ''}${n.excerpt ? `“${esc(n.excerpt)}” · ` : ''}${esc(ago(Date.now() - n.at))}</span></button>${creditAnswer(n)}${unfollowHtml(n)}</li>`).join('') || '<li class="small">Geen meldingen. Hier komt het als iemand je noemt, je antwoordt, je een bericht stuurt, iets deelt, een optreden verzet, op een take reageert die je volgt of contact vraagt.</li>'}</ul>
+  b.innerHTML = `<div class="row"><span class="sp"></span>${notices.some(n => !n.read) ? `<button class="sm" data-a="allread">${uiText('talk.allRead')}</button>` : ''}</div>
+    <ul class="ntl">${notices.map(n => `<li><button class="${n.read ? '' : 'unread'}" data-n="${n.id}">${icon(NOTICE_ICON[n.kind] ?? 'bell')}<span>${(NOTICE_TEXT[n.kind] ?? (() => uiText('uiOverleg.melding')))(n)}</span>
+      <span class="small">${n.home_slug && n.home_slug !== band() ? `<span class="ntband">${esc(n.home)}</span> · ` : ''}${n.excerpt ? `“${esc(n.excerpt)}” · ` : ''}${esc(ago(Date.now() - n.at))}</span></button>${creditAnswer(n)}${unfollowHtml(n)}</li>`).join('') || `<li class="small">${uiText('uiOverleg.geenMeldingenHierKomtHet')}</li>`}</ul>
     <p class="ntfoot"><a href="/ik/instellingen#meldingen" id="ntSettings">${icon('sliders')} ${tr('set.gMeldingen')}</a></p>`;
   b.onclick = async e => {
     const t = e.target as HTMLElement;
@@ -1100,21 +1101,21 @@ export function initTalk() {
 /** main.ts links(): /ruimte/<token>, an invitation for this band into a space. */
 export async function spaceInvite(token: string, banner: (html: string, buttons: [string, () => void][]) => void, leave: () => void) {
   const r = await api<{ space: number; name: string; bands: string[]; by: string; expires: number; member?: boolean }>('GET', `/api/space-invites/${token}`);
-  if (!app.me) { banner('Log eerst in bij je eigen band; daarna kun je deze uitnodiging accepteren.', [['Sluiten', leave]]); return }
-  if (!r.ok) { banner('Deze uitnodiging is verlopen, al gebruikt of ongeldig.', [['Sluiten', leave]]); return }
+  if (!app.me) { banner(uiText('uiOverleg.logEerstInBijJe'), [[uiText('firstcard.close'), leave]]); return }
+  if (!r.ok) { banner(uiText('uiOverleg.dezeUitnodigingIsVerlopenAl'), [[uiText('firstcard.close'), leave]]); return }
   const mine = (app.me.bands ?? []).filter(b => !r.j.bands.includes(b.name));
-  if (r.j.member && (!app.me.bands || !mine.length)) { banner(`Je band zit al in “${esc(r.j.name)}”.`, [['Openen', () => { leave(); go(`/overleg/ruimte/${r.j.space}`) }]]); return }
+  if (r.j.member && (!app.me.bands || !mine.length)) { banner(`${uiText('uiOverleg.jeBandZitAlIn')}${esc(r.j.name)}”.`, [[uiText('set.open'), () => { leave(); go(`/overleg/ruimte/${r.j.space}`) }]]); return }
   const accept = async (slug: string, name: string) => {
     const a = await api<Space>('POST', `/api/b/${slug}/space-invites/${token}`);
-    if (!a.ok) { banner('Accepteren lukte niet: de uitnodiging is verlopen of al gebruikt.', [['Sluiten', leave]]); return }
-    sessionStorage.setItem('akkoord.hello', `${name} is nu welkom in ${a.j.name}.`);
+    if (!a.ok) { banner(uiText('uiOverleg.accepterenLukteNietDeUitnodiging'), [[uiText('firstcard.close'), leave]]); return }
+    sessionStorage.setItem('akkoord.hello', `${name} ${uiText('uiOverleg.isNuWelkomIn')} ${a.j.name}.`);
     switchTo(slug, `/overleg/ruimte/${a.j.id}`);
   };
   // In several bands: say which one accepts (one of yours may even have sent it; both get a notice).
   const choices: [string, () => void][] = mine.length > 1
     ? mine.slice(0, 4).map(b => [`Namens ${b.name}`, () => accept(b.slug, b.name)] as [string, () => void])
-    : [['Accepteren', () => mine[0] ? accept(mine[0].slug, mine[0].name) : accept(band() || app.me!.workspace.slug || '', app.me!.workspace.name)]];
-  banner(`<b>${esc(r.j.by)}</b> (${esc(r.j.bands.join(', '))}) nodigt ${mine.length > 1 ? 'een van je bands' : `<b>${esc(mine[0]?.name ?? app.me.workspace.name)}</b>`} uit voor de ruimte “${esc(r.j.name)}”. Je accepteert namens je band; alleen wat iemand er plaatst wordt gedeeld.`, [
+    : [[uiText('request.accept'), () => mine[0] ? accept(mine[0].slug, mine[0].name) : accept(band() || app.me!.workspace.slug || '', app.me!.workspace.name)]];
+  banner(`<b>${esc(r.j.by)}</b> (${esc(r.j.bands.join(', '))}) nodigt ${mine.length > 1 ? uiText('uiOverleg.eenVanJeBands') : `<b>${esc(mine[0]?.name ?? app.me.workspace.name)}</b>`} ${uiText('uiOverleg.uitVoorDeRuimte')}${esc(r.j.name)}${uiText('uiOverleg.jeAccepteertNamensJeBand')}`, [
     ...choices,
-    ['Niet nu', leave]]);
+    [uiText('common.notNow'), leave]]);
 }

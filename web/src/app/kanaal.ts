@@ -1,3 +1,4 @@
+import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as pubText } from './i18n.ts';
 // A band's channel (DESIGN §7.0.5, docs/SOCIAL.md §6): the band writes short
 // posts; anyone signed in whom the post reaches replies at once. The band
@@ -35,14 +36,16 @@ export interface Reply {
   hidden?: boolean; reason?: string; moderated?: boolean; blocked?: boolean;
 }
 
-const AUD: Record<string, string> = { aanhang: 'Band en aanhang', scene: 'Iedereen die is ingelogd', public: 'Iedereen, ook zonder account' };
-const PUBLIC_ON = 'Ook op jullie openbare bandpagina en in jullie RSS-feed, zonder reacties. Reageren kan alleen wie is ingelogd.';
-const PUBLIC_OFF = 'Jullie openbare bandpagina staat uit (Band → Bandpagina). Tot die aan staat, zien alleen ingelogde mensen dit bericht.';
-const REPLIES: [Post['replies'], string, string][] = [
-  ['on', 'Iedereen', 'Iedereen die het bericht ziet kan reageren'],
-  ['aanhang', 'Aanhang', 'Alleen jullie band en jullie aanhang'],
-  ['off', 'Uit', 'Niemand buiten de band reageert nog'],
-];
+const AUD: Record<string, string> = uiTable(() => ({ aanhang: uiText('talk.audAanhang'), scene: uiText('firstchannel.users'), public: uiText('firstchannel.web') }));
+let PUBLIC_ON: string;
+localizeLabel(() => { PUBLIC_ON = uiText('uiOverleg.ookOpJullieOpenbareBandpagina') });
+let PUBLIC_OFF: string;
+localizeLabel(() => { PUBLIC_OFF = uiText('uiOverleg.jullieOpenbareBandpaginaStaatUit') });
+const REPLIES: [Post['replies'], string, string][] = uiTable(() => ([
+  ['on', uiText('landing.whoIedereen'), uiText('uiOverleg.iedereenDieHetBerichtZiet')],
+  ['aanhang', uiText('gigsub.fan'), uiText('uiOverleg.alleenJullieBandEnJullie')],
+  ['off', uiText('firstday.off'), uiText('uiOverleg.niemandBuitenDeBandReageert')],
+]));
 
 const CSS = `
 .kncompose{display:grid;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--card)}
@@ -82,7 +85,7 @@ const clip = (s: string, n: number) => [...s].length > n ? [...s].slice(0, n).jo
 export async function bandChannel(el: HTMLElement, band: number, workspace = false): Promise<{ name: string; followed?: boolean; own?: boolean } | null> {
   css();
   const r = await api<{ name: string; posts: Post[]; may_post: boolean; followed?: boolean; own?: boolean; public_page?: string }>('GET', `/api/directory/${band}/channel`, undefined, true);
-  if (!r.ok) { el.textContent = workspace ? 'Berichten laden lukte niet.' : ''; return null }
+  if (!r.ok) { el.textContent = workspace ? uiText('uiOverleg.berichtenLadenLukteNiet') : ''; return null }
   const { posts, may_post } = r.j, pubPage = r.j.public_page ?? '';
   const rel = document.createElement('div');
   if (!workspace) await bandReleases(rel, band);
@@ -90,9 +93,9 @@ export async function bandChannel(el: HTMLElement, band: number, workspace = fal
   if (!workspace && !posts.length && !may_post && !rel.innerHTML) { el.innerHTML = ''; return who }
   const prefix = workspace ? 'bk' : 'kn';
   el.innerHTML = `<section id="${prefix}Channel" aria-labelledby="${workspace ? 'kanaalH' : 'knH'}">${workspace ? '' : `<h3 id="knH">${icon('chat')} ${pubText('publish.bandPosts')}</h3>`}
-    ${may_post ? workspace ? composerHtml(pubPage) : '<a class="btn sm" href="/band/bandpagina#knCompose">Bericht plaatsen op de bandpagina</a>' : ''}
-    ${posts.length ? `<ul class="knlist" id="${prefix}Posts" tabindex="-1">${posts.map(postItem).join('')}</ul>` : `<p class="small" id="${prefix}None" tabindex="-1">${may_post ? 'Nog geen berichten. Kies voor elk bericht wie het mag lezen.' : 'Nog geen berichten.'}</p>`}
-    ${may_post ? `<details class="knlog" id="${prefix}Log"><summary class="small">${pubText('publish.log')}</summary><div class="small">Laden…</div></details>` : ''}
+    ${may_post ? workspace ? composerHtml(pubPage) : `<a class="btn sm" href="/band/bandpagina#knCompose">${uiText('uiOverleg.berichtPlaatsenOpDeBandpagina')}</a>` : ''}
+    ${posts.length ? `<ul class="knlist" id="${prefix}Posts" tabindex="-1">${posts.map(postItem).join('')}</ul>` : `<p class="small" id="${prefix}None" tabindex="-1">${may_post ? uiText('uiOverleg.nogGeenBerichtenKiesVoor') : uiText('talk.noMessages')}</p>`}
+    ${may_post ? `<details class="knlog" id="${prefix}Log"><summary class="small">${pubText('publish.log')}</summary><div class="small">${uiText('firstguide.loading')}</div></details>` : ''}
     </section>`;
   el.prepend(...rel.childNodes);
   if (may_post && workspace) wireComposer(el, band);
@@ -105,22 +108,22 @@ export async function bandChannel(el: HTMLElement, band: number, workspace = fal
 
 function composerHtml(pubPage: string) {
   return `<form class="kncompose" id="knCompose" novalidate>
-    <label class="dlgf"><span>Nieuw bericht van de band</span><textarea name="body" maxlength="2000" rows="3" placeholder="Een optreden, een vraag, nieuws uit de oefenruimte…" required></textarea>
-      <span class="small">Geen songtekst. Iedereen die het mag zien kan reageren, tenzij je dat hieronder uitzet.</span></label>
+    <label class="dlgf"><span>${uiText('uiOverleg.nieuwBerichtVanDeBand')}</span><textarea name="body" maxlength="2000" rows="3" placeholder="${uiAttribute('uiOverleg.eenOptredenEenVraagNieuws')}" required></textarea>
+      <span class="small">${uiText('uiOverleg.geenSongtekstIedereenDieHet')}</span></label>
     <div class="row">
-      <label class="small">Voor <select name="audience" id="knAudience"><option value="aanhang">${AUD.aanhang}</option><option value="scene">${AUD.scene}</option><option value="public">${AUD.public}</option></select></label>
-      <label class="small">Reacties <select name="replies">${REPLIES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
-      <label class="check small"><input type="checkbox" name="as_band" checked> Als de band (zonder je naam)</label>
-      <button class="pri sm" id="knSend">${icon('send')} Plaatsen</button>
+      <label class="small">${uiText('firstchannel.for')} <select name="audience" id="knAudience"><option value="aanhang">${AUD.aanhang}</option><option value="scene">${AUD.scene}</option><option value="public">${AUD.public}</option></select></label>
+      <label class="small">${uiText('uiOverleg.reacties')} <select name="replies">${REPLIES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+      <label class="check small"><input type="checkbox" name="as_band" checked> ${uiText('uiOverleg.alsDeBandZonderJe')}</label>
+      <button class="pri sm" id="knSend">${icon('send')} ${uiText('firstchannel.post')}</button>
     </div>
     <p class="small" id="knPublicNote" data-on="${pubPage ? '1' : ''}" hidden>${icon(pubPage ? 'globe' : 'lock')} ${pubPage ? PUBLIC_ON : PUBLIC_OFF}</p></form>`;
 }
 
 export function postItem(p: Post) {
   css();
-  return `<li data-post="${p.id}"><span class="knmeta small"><b>${esc(p.author)}</b> · ${esc(when(p.at))}${p.audience === 'aanhang' ? ` · ${icon('eye')} ${AUD.aanhang}` : ''}${p.replies === 'off' ? ' · Reacties uit' : ''}</span>
-    ${p.hidden ? '<p class="knbody small"><i>Verborgen door beheer</i></p>' : `<p class="knbody">${esc(clip(p.body, 280))}</p>`}
-    <span class="knmeta small">${p.release ? `<a href="${esc(p.release.page)}">${icon('send')} ${esc(p.release.title)}</a>` : ''}${p.public ? `<a href="${esc(p.public)}" class="knpublic" target="_blank" rel="noopener">${icon('globe')} Openbaar</a>` : ''}<a href="${esc(p.page)}" class="knopen">${icon('reply')} ${p.may_reply ? 'Lezen en reageren' : 'Lezen'}</a></span></li>`;
+  return `<li data-post="${p.id}"><span class="knmeta small"><b>${esc(p.author)}</b> · ${esc(when(p.at))}${p.audience === 'aanhang' ? ` · ${icon('eye')} ${AUD.aanhang}` : ''}${p.replies === 'off' ? ` ${uiText('uiOverleg.reactiesUit')}` : ''}</span>
+    ${p.hidden ? `<p class="knbody small"><i>${uiText('uiOverleg.verborgenDoorBeheer')}</i></p>` : `<p class="knbody">${esc(clip(p.body, 280))}</p>`}
+    <span class="knmeta small">${p.release ? `<a href="${esc(p.release.page)}">${icon('send')} ${esc(p.release.title)}</a>` : ''}${p.public ? `<a href="${esc(p.public)}" class="knpublic" target="_blank" rel="noopener">${icon('globe')} ${uiText('firstchannel.everyone')}</a>` : ''}<a href="${esc(p.page)}" class="knopen">${icon('reply')} ${p.may_reply ? 'Lezen en reageren' : uiText('uiOverleg.lezen')}</a></span></li>`;
 }
 
 function wireComposer(el: HTMLElement, band: number) {
@@ -130,7 +133,7 @@ function wireComposer(el: HTMLElement, band: number) {
   f.onsubmit = async e => {
     e.preventDefault();
     const body = (f.elements.namedItem('body') as HTMLTextAreaElement).value.trim();
-    if (!body) { toast('Schrijf eerst iets.', 4000, 'shake'); return }
+    if (!body) { toast(uiText('uiOverleg.schrijfEerstIets'), 4000, 'shake'); return }
     const btn = $('knSend') as HTMLButtonElement;
     btn.disabled = true;
     const r = await api<Post & { lyrics?: boolean; reach?: string; message?: string; limit?: boolean }>('POST', '/api/band/posts', {
@@ -139,10 +142,10 @@ function wireComposer(el: HTMLElement, band: number) {
     });
     btn.disabled = false;
     if (!r.ok) {
-      toast(r.j?.message ?? (r.j?.lyrics ? 'Geen songtekst in een openbaar bericht.' : r.j?.limit ? 'Genoeg berichten voor vandaag. Morgen weer.' : 'Plaatsen lukte niet.'), 6000, 'shake');
+      toast(r.j?.message ?? (r.j?.lyrics ? uiText('uiOverleg.geenSongtekstInEenOpenbaar') : r.j?.limit ? uiText('uiOverleg.genoegBerichtenVoorVandaagMorgen') : uiText('uiOverleg.plaatsenLukteNiet')), 6000, 'shake');
       return;
     }
-    toast(r.j.public ? 'Geplaatst, ook op jullie openbare bandpagina.' : 'Geplaatst.', 3000, 'nod');
+    toast(r.j.public ? uiText('uiOverleg.geplaatstOokOpJullieOpenbare') : 'Geplaatst.', 3000, 'nod');
     bandChannel(el, band, true);
   };
   channelLog(el, '/api/band/posts/log');
@@ -154,10 +157,10 @@ export function channelLog(el: HTMLElement, path: string) {
     if (!log.open) return;
     const r = await api<{ log: { at: number; actor: string; action: string; reason?: string; snapshot?: string }[] }>('GET', path, undefined, true);
     const box = log.querySelector('div')!;
-    if (!r.ok) { box.textContent = 'Het logboek is er alleen voor leden.'; return }
-    const what: Record<string, string> = { verborgen: 'verborg een reactie', teruggezet: 'zette een reactie terug', verwijderd: 'verwijderde een bericht',
-      'reacties-on': 'zette reacties aan', 'reacties-aanhang': 'zette reacties op alleen aanhang', 'reacties-off': 'zette reacties uit' };
-    box.innerHTML = r.j.log.length ? `<ul>${r.j.log.map(x => `<li>${esc(when(x.at))}: <b>${esc(x.actor)}</b> ${esc(what[x.action] ?? x.action)}${x.snapshot ? `: “${esc(clip(x.snapshot, 80))}”` : ''}${x.reason ? ` (${esc(x.reason)})` : ''}</li>`).join('')}</ul>` : 'Nog niets gebeurd.';
+    if (!r.ok) { box.textContent = uiText('uiOverleg.hetLogboekIsErAlleen'); return }
+    const what: Record<string, string> = { verborgen: uiText('uiOverleg.verborgEenReactie'), teruggezet: uiText('uiOverleg.zetteEenReactieTerug'), verwijderd: uiText('uiOverleg.verwijderdeEenBericht'),
+      'reacties-on': uiText('uiOverleg.zetteReactiesAan'), 'reacties-aanhang': uiText('uiOverleg.zetteReactiesOpAlleenAanhang'), 'reacties-off': uiText('uiOverleg.zetteReactiesUit') };
+    box.innerHTML = r.j.log.length ? `<ul>${r.j.log.map(x => `<li>${esc(when(x.at))}: <b>${esc(x.actor)}</b> ${esc(what[x.action] ?? x.action)}${x.snapshot ? `: “${esc(clip(x.snapshot, 80))}”` : ''}${x.reason ? ` (${esc(x.reason)})` : ''}</li>`).join('')}</ul>` : uiText('uiOverleg.nogNietsGebeurd');
   });
 }
 
@@ -170,44 +173,44 @@ export async function showPost(main: HTMLElement, band: number, id: number, card
   const r = await api<{ post: Post; replies: Reply[] }>('GET', `/api/posts/${id}`, undefined, true);
   if (!r.ok || r.j.post.band !== band || (r.j.post.card ?? 0) !== card) {
     document.title = 'Bericht · Akkoord';
-    main.innerHTML = `<header><a class="sm btn tkback" href="${backTo}" aria-label="Terug">${icon('back')}</a><h2>Bericht</h2></header>
-      <p class="tkpanel" id="knGone">Dit bericht bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
+    main.innerHTML = `<header><a class="sm btn tkback" href="${backTo}" aria-label="${uiAttribute('venue.back')}">${icon('back')}</a><h2>${uiText('firstcard.message')}</h2></header>
+      <p class="tkpanel" id="knGone">${uiText('uiOverleg.ditBerichtBestaatNietMeer')}</p>`;
     return;
   }
   const { post: p, replies } = r.j;
   document.title = `${p.band_name} · ${pubText('publish.bandPosts')} · Akkoord`;
   const earlier = replies.filter(x => !x.hidden && !x.moderated && !x.blocked).map(x => ({ id: x.id, who: x.author, text: x.body }));
   replies.forEach((x, i) => reportContext('message', x.id, { label: x.author, earlier: earlier.filter(e => replies.findIndex(y => y.id === e.id) < i) }));
-  const closed = card ? 'Reacties staan uit voor dit bericht.' : p.replies === 'off' ? 'De band heeft reacties op dit bericht uitgezet.' : 'Reageren kan hier alleen voor de band en haar aanhang.';
-  main.innerHTML = `<header><a class="sm btn tkback" href="${backTo}" aria-label="Terug naar ${esc(p.band_name)}">${icon('back')}</a><h2>${esc(p.band_name)}</h2></header>
+  const closed = card ? uiText('uiOverleg.reactiesStaanUitVoorDit') : p.replies === 'off' ? uiText('uiOverleg.deBandHeeftReactiesOp') : uiText('uiOverleg.reagerenKanHierAlleenVoor');
+  main.innerHTML = `<header><a class="sm btn tkback" href="${backTo}" aria-label="${uiAttribute('uiOverleg.terugNaar')} ${esc(p.band_name)}">${icon('back')}</a><h2>${esc(p.band_name)}</h2></header>
     <div class="tkpanel knpost" id="knPost" data-post="${p.id}">
       <p class="knmeta small"><b id="knAuthor">${esc(p.author)}</b> · ${esc(when(p.at))}${p.edited_at ? ' · bewerkt' : ''} · ${icon('eye')} ${esc(AUD[p.audience] ?? p.audience)}</p>
-      ${p.hidden ? '<p class="knbody small"><i>Verborgen door beheer</i></p>' : `<p class="knbody" id="knBody">${esc(p.body)}</p>`}
+      ${p.hidden ? `<p class="knbody small"><i>${uiText('uiOverleg.verborgenDoorBeheer')}</i></p>` : `<p class="knbody" id="knBody">${esc(p.body)}</p>`}
       ${p.release ? `<p class="small"><a href="${esc(p.release.page)}" id="knRelease">${icon('send')} ${esc(p.release.title)}</a></p>` : ''}
-      ${p.public ? `<p class="small"><a href="${esc(p.public)}" id="knPublic" target="_blank" rel="noopener">${icon('globe')} Openbare pagina van dit bericht</a> · zonder reacties, voor iedereen</p>` : ''}
-      <div class="knacts">${p.lid ? `<span class="small">Reacties</span><span class="knseg" role="group" aria-label="Wie mag reageren" id="knReplies">${REPLIES.filter(([k]) => !card || k !== "aanhang").map(([k, l, tip]) => `<button type="button" data-replies="${k}" aria-pressed="${p.replies === k}" data-tip="${esc(card && k === "off" ? "Alleen jij kunt reageren" : tip)}">${l}</button>`).join('')}</span>
-        <button type="button" class="sm" data-a="edit">${icon('pencil')} Bewerken</button><button type="button" class="sm" data-a="delete">${icon('x')} Verwijderen</button>`
+      ${p.public ? `<p class="small"><a href="${esc(p.public)}" id="knPublic" target="_blank" rel="noopener">${icon('globe')} ${uiText('uiOverleg.openbarePaginaVanDitBericht')}</a> ${uiText('uiOverleg.zonderReactiesVoorIedereen')}</p>` : ''}
+      <div class="knacts">${p.lid ? `<span class="small">${uiText('uiOverleg.reacties')}</span><span class="knseg" role="group" aria-label="${uiAttribute('uiOverleg.wieMagReageren')}" id="knReplies">${REPLIES.filter(([k]) => !card || k !== "aanhang").map(([k, l, tip]) => `<button type="button" data-replies="${k}" aria-pressed="${p.replies === k}" data-tip="${esc(card && k === "off" ? uiText('uiOverleg.alleenJijKuntReageren') : tip)}">${l}</button>`).join('')}</span>
+        <button type="button" class="sm" data-a="edit">${icon('pencil')} ${uiText('firstchannel.edit')}</button><button type="button" class="sm" data-a="delete">${icon('x')} ${uiText('firstday.delete')}</button>`
         : reportButton('message', p.message).replace('class="ctxi"', 'class="sm"')}</div>
-      <h3>Reacties</h3>
-      ${replies.length ? `<ul class="knreplies" id="knReplyList">${replies.map(x => replyItem(x, p)).join('')}</ul>` : '<p class="small" id="knNoReplies">Nog geen reacties.</p>'}
-      ${p.may_reply ? `<form class="knreply" id="knReplyForm" novalidate><label class="dlgf"><span>Reageren</span><textarea name="text" maxlength="500" rows="2" placeholder="Je reactie…" required></textarea></label>
-        <div class="row"><span class="small">Iedereen die dit bericht ziet, leest je reactie. Links kunnen pas na je eerste twee weken.</span><button class="pri sm" id="knReplySend">${icon('reply')} Reageren</button></div></form>`
+      <h3>${uiText('uiOverleg.reacties')}</h3>
+      ${replies.length ? `<ul class="knreplies" id="knReplyList">${replies.map(x => replyItem(x, p)).join('')}</ul>` : `<p class="small" id="knNoReplies">${uiText('uiOverleg.nogGeenReacties')}</p>`}
+      ${p.may_reply ? `<form class="knreply" id="knReplyForm" novalidate><label class="dlgf"><span>${uiText('uiOpnames.reageren')}</span><textarea name="text" maxlength="500" rows="2" placeholder="${uiAttribute('uiOverleg.jeReactie')}" required></textarea></label>
+        <div class="row"><span class="small">${uiText('uiOverleg.iedereenDieDitBerichtZiet')}</span><button class="pri sm" id="knReplySend">${icon('reply')} ${uiText('uiOpnames.reageren')}</button></div></form>`
         : `<p class="small" id="knClosed">${closed}</p>`}
     </div>`;
   wirePost(main, p, band);
 }
 
 function replyItem(x: Reply, p: Post) {
-  const hidden = p.card ? 'Reactie verborgen' : 'Verborgen door de band';
-  const body = x.moderated ? '<i>Verborgen door beheer</i>'
-    : x.blocked ? '<i>Van iemand die je blokkeerde</i>'
+  const hidden = p.card ? uiText('uiOverleg.reactieVerborgen') : uiText('uiOverleg.verborgenDoorDeBand');
+  const body = x.moderated ? `<i>${uiText('uiOverleg.verborgenDoorBeheer')}</i>`
+    : x.blocked ? `<i>${uiText('uiOverleg.vanIemandDieJeBlokkeerde')}</i>`
     : x.hidden && !x.body ? `<i>${hidden}</i>`
     : esc(x.body);
-  const note = x.hidden && x.body ? `<span class="small" data-hidden-note>${hidden}${x.reason ? `: ${esc(x.reason)}` : ''}. Alleen jij ziet dit nog.</span>` : '';
+  const note = x.hidden && x.body ? `<span class="small" data-hidden-note>${hidden}${x.reason ? `: ${esc(x.reason)}` : ''}${uiText('uiOverleg.alleenJijZietDitNog2')}</span>` : '';
   const acts: string[] = [];
-  if (x.mine) acts.push(`<button type="button" class="sm" data-a="rdel">${icon('x')} Verwijderen</button>`);
-  if (p.lid && !x.mine && !x.moderated) acts.push(x.hidden ? `<button type="button" class="sm" data-a="unhide">Terugzetten</button>` : `<button type="button" class="sm" data-a="hide">${icon('eye')} Verbergen</button>`);
-  if (p.lid && !x.mine && x.member) acts.push(`<button type="button" class="sm" data-a="block" data-member="${x.member}" data-name="${esc(x.author)}">${icon('block')} Blokkeren</button>`);
+  if (x.mine) acts.push(`<button type="button" class="sm" data-a="rdel">${icon('x')} ${uiText('firstday.delete')}</button>`);
+  if (p.lid && !x.mine && !x.moderated) acts.push(x.hidden ? `<button type="button" class="sm" data-a="unhide">${uiText('uiLiedjes.terugzetten')}</button>` : `<button type="button" class="sm" data-a="hide">${icon('eye')} ${uiText('uiAgenda.verbergen')}</button>`);
+  if (p.lid && !x.mine && x.member) acts.push(`<button type="button" class="sm" data-a="block" data-member="${x.member}" data-name="${esc(x.author)}">${icon('block')} ${uiText('request.block')}</button>`);
   if (!x.mine && !x.moderated) acts.push(reportButton('message', x.id).replace('class="ctxi"', 'class="sm"'));
   return `<li data-reply="${x.id}" class="${x.hidden || x.moderated ? 'hid' : ''}"><span class="knmeta small"><b>${esc(x.author)}</b> · ${esc(when(x.at))}${x.edited_at ? ' · bewerkt' : ''}</span>
     <p class="knbody">${body}</p>${note}<span class="knacts">${acts.join('')}</span></li>`;
@@ -220,13 +223,13 @@ function wirePost(main: HTMLElement, p: Post, band: number) {
   if (form) form.onsubmit = async e => {
     e.preventDefault();
     const ta = form.elements.namedItem('text') as HTMLTextAreaElement, text = ta.value.trim();
-    if (!text) { toast('Schrijf eerst een reactie.', 4000, 'shake'); return }
+    if (!text) { toast(uiText('uiOverleg.schrijfEerstEenReactie'), 4000, 'shake'); return }
     const btn = $('knReplySend') as HTMLButtonElement;
     btn.disabled = true;
     const r = await api<{ message?: string; replies_off?: boolean; limit?: boolean }>('POST', `/api/convs/${p.id}/messages`, { text }, true);
     btn.disabled = false;
     if (!r.ok) {
-      toast(r.j?.message ?? (r.j?.replies_off ? 'Reageren is hier uitgezet.' : r.j?.limit || r.status === 429 ? 'Even rustig aan: probeer het zo nog eens.' : 'Reageren lukte niet.'), 6000, 'shake');
+      toast(r.j?.message ?? (r.j?.replies_off ? uiText('uiOverleg.reagerenIsHierUitgezet') : r.j?.limit || r.status === 429 ? uiText('uiOverleg.evenRustigAanProbeerHet') : uiText('uiLiedjes.reagerenLukteNiet')), 6000, 'shake');
       if (r.j?.replies_off) reload();
       return;
     }
@@ -237,8 +240,8 @@ function wirePost(main: HTMLElement, p: Post, band: number) {
     const seg = t.closest<HTMLButtonElement>('[data-replies]');
     if (seg) {
       const r = await api('PUT', `${endpoint}/${p.id}`, { replies: seg.dataset.replies });
-      if (!r.ok) { toast('Dat lukte niet.', 4000, 'shake'); return }
-      toast(seg.dataset.replies === 'off' ? 'Reacties staan uit.' : seg.dataset.replies === 'aanhang' ? 'Alleen de band en de aanhang reageren nog.' : 'Iedereen die het ziet kan reageren.', 3500, 'nod');
+      if (!r.ok) { toast(uiText('firstsub.failed'), 4000, 'shake'); return }
+      toast(seg.dataset.replies === 'off' ? uiText('uiOverleg.reactiesStaanUit') : seg.dataset.replies === 'aanhang' ? uiText('uiOverleg.alleenDeBandEnDe') : uiText('uiOverleg.iedereenDieHetZietKan'), 3500, 'nod');
       reload();
       return;
     }
@@ -249,37 +252,37 @@ function wirePost(main: HTMLElement, p: Post, band: number) {
       case 'edit': {
         const body = (main.querySelector('#knBody')?.textContent ?? p.body);
         const ta = document.createElement('textarea');
-        ta.maxLength = 2000; ta.rows = 4; ta.value = body; ta.id = 'knEdit'; ta.setAttribute('aria-label', 'Bericht bewerken');
-        const save = Object.assign(document.createElement('button'), { type: 'button', className: 'pri sm', textContent: 'Bewaren', id: 'knEditSave' });
+        ta.maxLength = 2000; ta.rows = 4; ta.value = body; ta.id = 'knEdit'; ta.setAttribute('aria-label', uiText('uiOverleg.berichtBewerken'));
+        const save = Object.assign(document.createElement('button'), { type: 'button', className: 'pri sm', textContent: uiText('firstcard.save'), id: 'knEditSave' });
         main.querySelector('#knBody')?.replaceWith(ta);
         b.replaceWith(save);
         ta.focus();
         save.onclick = async () => {
           const r = await api<{ lyrics?: boolean; message?: string }>('PUT', `${endpoint}/${p.id}`, { body: ta.value }, true);
-          if (!r.ok) { toast(r.j?.lyrics ? 'Geen songtekst in een bericht.' : r.j?.message ?? 'Bewaren lukte niet.', 5000, 'shake'); return }
+          if (!r.ok) { toast(r.j?.lyrics ? uiText('uiOverleg.geenSongtekstInEenBericht') : r.j?.message ?? uiText('firstchannel.saveError'), 5000, 'shake'); return }
           reload();
         };
         return;
       }
       case 'delete':
-        arm(b, 'Echt verwijderen?', async () => {
+        arm(b, uiText('setlist.really'), async () => {
           const r = await api('DELETE', `${endpoint}/${p.id}`);
-          if (!r.ok) { toast('Verwijderen lukte niet.', 4000, 'shake'); return }
-          toast('Het bericht en de reacties zijn weg.', 4000);
+          if (!r.ok) { toast(uiText('uiBand.verwijderenLukteNiet'), 4000, 'shake'); return }
+          toast(uiText('uiOverleg.hetBerichtEnDeReacties'), 4000);
           history.pushState(null, '', p.card ? `/scene/muzikanten/${p.card}` : `/scene/bands/${band}`); dispatchEvent(new PopStateEvent('popstate'));
         });
         return;
       case 'hide': case 'unhide': {
         const r = await api('POST', `${p.card ? endpoint : "/api/posts"}/${p.id}/replies/${rid}/hide`, { hide: b.dataset.a === 'hide' });
-        if (!r.ok) { toast('Dat lukte niet.', 4000, 'shake'); return }
+        if (!r.ok) { toast(uiText('firstsub.failed'), 4000, 'shake'); return }
         toast(b.dataset.a === 'hide' ? 'Reactie verborgen.' : 'Teruggezet.', 4000, 'nod');
         reload();
         return;
       }
       case 'rdel':
-        arm(b, 'Echt verwijderen?', async () => {
+        arm(b, uiText('setlist.really'), async () => {
           const r = await api('DELETE', `/api/messages/${rid}`);
-          if (!r.ok) { toast('Verwijderen lukte niet.', 4000, 'shake'); return }
+          if (!r.ok) { toast(uiText('uiBand.verwijderenLukteNiet'), 4000, 'shake'); return }
           reload();
         });
         return;

@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { mountAgendaLive, mountEventLive } from './scenelive.ts';
 import { mountLive } from './broadcast.ts';
 import { t as liveText } from './i18n.ts';
@@ -53,15 +54,15 @@ interface Page extends LiveNotice {
   event: Ev; host: boolean; acting: boolean; followed: boolean; host_slug?: string; profile: { name: string; band: string; tier: string };
   can_play: boolean; mine?: RSVP; audience?: boolean; people: Person[]; rsvps?: RSVP[];
   instruments?: Inst[]; pool?: Pool[]; pool_knows?: Knows; lineup?: Row[]; takes?: Take[]; lyrics_now?: boolean; candidate_takes?: Take[];
-  samen?: Samen; // "Nog eens spelen?" (samen.ts): players, from the day after
+  samen?: Samen; // Jam follow-up (samen.ts): players, from the day after
   public_agenda?: boolean; page_gig?: boolean; // the host: Openbaar is offered; a gig already Openbaar on the band page
   // The jam-oproep (invaller.ts), the acting host only: what was called, what may be, the weekly dates.
   calls?: JamCall[]; call_instruments?: string[]; call_can?: { ok: boolean; code?: string; message?: string }; call_limits?: { dates: string[]; dates_max: number; last_minute: boolean };
 }
 
-export const KIND_NL: Record<string, string> = { gig: 'Optreden', jam: 'Open jam', open: 'Open repetitie' };
-const VIS_NL: Record<string, string> = { band: 'Alleen de band', aanhang: 'Band en aanhang', hub: 'Scene (iedereen die is ingelogd)' };
-const STATUS_NL: Record<string, string> = { going: 'Je bent aangemeld', waitlist: 'Je staat op de wachtlijst', pending: 'Wacht op de host', removed: 'De host heeft je afgemeld' };
+export const KIND_NL: Record<string, string> = uiTable(() => ({ gig: uiText('firstsub.gig'), jam: uiText('firstsub.open'), open: uiText('firstday.openRehearsal') }));
+const VIS_NL: Record<string, string> = uiTable(() => ({ band: uiText('live.band'), aanhang: uiText('talk.audAanhang'), hub: uiText('uiScene.sceneIedereenDieIsIngelogd') }));
+const STATUS_NL: Record<string, string> = uiTable(() => ({ going: uiText('uiScene.jeBentAangemeld'), waitlist: uiText('uiScene.jeStaatOpDeWachtlijst'), pending: uiText('uiScene.wachtOpDeHost'), removed: uiText('uiScene.deHostHeeftJeAfgemeld') }));
 const PART_NL: Record<string, string> = { middag: 'middag', avond: 'avond' };
 
 const CSS = `
@@ -176,7 +177,7 @@ const dayOf = (d: string) => new Date(d + 'T12:00');
 const longDay = (d: string) => dayOf(d).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
 const when = (e: Ev) => `${longDay(e.day)}, ${PART_NL[e.part] ?? e.part}${e.start ? ` ${e.start}` : ''}`;
 const monthlyLabel = ({ordinal, weekday}: NonNullable<Ev['series']>) =>
-  `Elke ${ordinal}e ${['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'][weekday]} van de maand`;
+  `Elke ${ordinal}e ${['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'][weekday]} ${uiText('uiScene.vanDeMaand')}`;
 
 // Preview the same ordinal weekday as monthlyWeekdays, in calendar days.
 // Work at noon so crossing a daylight-saving boundary keeps the date.
@@ -192,7 +193,7 @@ function previewSeries(f: HTMLFormElement) {
   for (let month = 0; dates.length < +count.value; month++) {
     const next = new Date(day.getFullYear(), day.getMonth() + month, 1, 12);
     if (next.getFullYear() > 2100) {
-      count.setCustomValidity('Kies minder datums. De agenda loopt tot eind 2100.');
+      count.setCustomValidity(uiText('uiScene.kiesMinderDatumsDeAgenda'));
       out.textContent = count.validationMessage;
       return;
     }
@@ -200,13 +201,13 @@ function previewSeries(f: HTMLFormElement) {
     next.setDate(1 + (day.getDay() - next.getDay() + 7) % 7 + 7 * Math.floor((day.getDate() - 1) / 7));
     if (m === next.getMonth()) dates.push(next.toLocaleDateString('nl-NL', {day:'numeric', month:'short', year:'numeric'}));
   }
-  out.textContent = `${monthlyLabel({ordinal: Math.ceil(day.getDate() / 7), weekday: day.getDay()})}. ${dates.join(' · ')}. De zichtbaarheid, huisregels en plaatsen gelden voor alle datums. Aanmeldingen en wijzigingen gelden per avond.`;
+  out.textContent = `${monthlyLabel({ordinal: Math.ceil(day.getDate() / 7), weekday: day.getDay()})}. ${dates.join(' · ')}${uiText('uiScene.deZichtbaarheidHuisregelsEnPlaatsen')}`;
 }
 
 const back = (href: string, label: string) => `<a class="sm btn tkback" href="${href}" aria-label="${esc(label)}">${icon('back')}</a>`;
 
 // The agenda's kind and region: the account's last choice (J42), read again when the agenda opens.
-const levels: Record<string, string> = { all: 'Alle niveaus', beginners: 'Beginners welkom', advanced: 'Gevorderd' };
+const levels: Record<string, string> = uiTable(() => ({ all: uiText('uiScene.alleNiveaus'), beginners: uiText('uiScene.beginnersWelkom'), advanced: 'Gevorderd' }));
 const levelOptions = (value: string) => Object.entries(levels).map(([id, name]) => `<option value="${id}"${id === value ? ' selected' : ''}>${name}</option>`).join('');
 let levelFilter = '', kindFilter = '', regionFilter = '', genreFilter = '', period = 'week', matchOnly = false;
 function keptAgenda(local: string, prefer: boolean) {
@@ -232,13 +233,13 @@ export async function showScene(main: HTMLElement, r: SceneRoute) {
 /** Only the names visible to this profile. */
 function facesHtml(i: Item) {
   if (!i.faces?.length) return '';
-  return `<span class="scwho scfaces">Gaan: ${esc(i.faces.map(x => x.name).join(', '))}${i.others ? ' en anderen' : ''}</span>`;
+  return `<span class="scwho scfaces">${uiText('uiScene.gaan')} ${esc(i.faces.map(x => x.name).join(', '))}${i.others ? ' en anderen' : ''}</span>`;
 }
 
 function seriesButton(e: Ev, host?: boolean) {
   if (!e.series || (!e.series.following && (host || e.kind !== 'jam' || e.state !== 'bevestigd' || e.effective === 'band'))) return '';
   const on = !!e.series.following;
-  const title = `Vaste avond van ${e.band_name}, ${monthlyLabel(e.series)}${on ? ' niet meer volgen' : ' volgen'}`;
+  const title = `${uiText('uiScene.vasteAvondVan')} ${e.band_name}, ${monthlyLabel(e.series)}${on ? ` ${uiText('uiScene.nietMeerVolgen')}` : ' volgen'}`;
   return `<button type="button" class="sm" data-series="${e.id}" aria-pressed="${on}" aria-label="${esc(title)}">${icon(on ? 'check' : 'star')} ${liveText(on ? 'publish.following' : 'publish.follow')}</button>`;
 }
 
@@ -248,24 +249,24 @@ async function toggleSeries(button: HTMLButtonElement) {
   const r = await api('PUT', `/api/scene/events/${button.dataset.series}/series-follow`, { on });
   button.disabled = false;
   if (!r.ok) { failed(r); return false }
-  toast(on ? 'Je volgt deze vaste avond. In de week van de jam krijg je een melding.' : 'Je volgt deze vaste avond niet meer.', 4500, 'nod');
+  toast(on ? uiText('uiScene.jeVolgtDezeVasteAvond') : uiText('uiScene.jeVolgtDezeVasteAvond2'), 4500, 'nod');
   return true;
 }
 
 /** Ik kom and In je agenda on a tile: a guest's answer without opening the page
  *  (a jam's meespelen and the house rules stay on the page). */
 function tileActs(i: Item) {
-  if (i.mine === 'going') return `<span class="scpill going">Je gaat</span><a class="btn sm" href="/ik/agenda">${icon('calendar')} In je agenda</a>`;
-  if (i.mine) return `<span class="scpill">${esc(i.mine === 'waitlist' ? 'Wachtlijst' : 'Aangevraagd')}</span>`;
+  if (i.mine === 'going') return `<span class="scpill going">${uiText('firstscene.going')}</span><a class="btn sm" href="/ik/agenda">${icon('calendar')} ${uiText('uiScene.inJeAgenda')}</a>`;
+  if (i.mine) return `<span class="scpill">${esc(i.mine === 'waitlist' ? uiText('uiScene.wachtlijst') : 'Aangevraagd')}</span>`;
   if (i.host) return '';
-  if (i.kind !== 'gig' && tier() !== 'aanhang' && musician()) return `<a class="btn sm" href="/scene/${i.id}#meespelen">Ik speel mee</a>`;
-  return `<button class="sm" data-come="${i.id}">${icon('check')} Ik kom</button>`;
+  if (i.kind !== 'gig' && tier() !== 'aanhang' && musician()) return `<a class="btn sm" href="/scene/${i.id}#meespelen">${uiText('firstsub.join')}</a>`;
+  return `<button class="sm" data-come="${i.id}">${icon('check')} ${uiText('uiScene.ikKom')}</button>`;
 }
 async function showAgenda(main: HTMLElement) {
   document.title = liveText('landing.ss1H') + ' · ' + liveText('rail.scene') + ' · Akkoord';
   const r = await api<{ organize: {ok:boolean; message?:string}; organizer:string; items: Item[]; regions: Region[]; today: string; local: string; prefer_match: boolean }>('GET', '/api/scene/agenda');
   if (!main.isConnected) return;
-  if (!r.ok) { main.innerHTML = '<p class="tkpanel">De avonden konden niet worden geladen.</p>'; return }
+  if (!r.ok) { main.innerHTML = `<p class="tkpanel">${uiText('uiScene.deAvondenKondenNietWorden')}</p>`; return }
   const {items, regions, today} = r.j;
   if (new URLSearchParams(location.search).has('organiseren')) {
     const {organize, organizer} = r.j;
@@ -273,8 +274,8 @@ async function showAgenda(main: HTMLElement) {
     if (!main.isConnected) return;
     const event: Ev = { id:0, rev:0, scene_rev:0, band:0, band_name:organizer, day:today, part:'avond', start:'20:00', plan_kind:'repetitie', state:'bevestigd',
       visibility:'hub', effective:'hub', kind:'jam', region:r.j.local, blurb:'', approval:false, guest_cap:0, play_cap:0, rules:'', share_lyrics:false, votes_locked:false, level:'all' };
-    document.title = 'Een avond organiseren · Akkoord';
-    main.innerHTML = `<header>${back('/scene/spelen',liveText('publish.back'))}<h2>Een avond organiseren</h2></header>
+    document.title = uiText('uiScene.eenAvondOrganiserenAkkoord');
+    main.innerHTML = `<header>${back('/scene/spelen',liveText('publish.back'))}<h2>${uiText('uiScene.eenAvondOrganiseren')}</h2></header>
       <div class="tkpanel scwrap" id="scNewNight">${organize.ok ? hostHtml({event}) : `<p>${esc(organize.message ?? '')}</p>`}</div>`;
     const f = main.querySelector<HTMLFormElement>('#scHost');
     if (f) {
@@ -297,8 +298,8 @@ async function showAgenda(main: HTMLElement) {
   const tile = (i: Item) => `<li data-item="${i.id}"><a href="/scene/${i.id}" data-ev="${i.id}">
     <span class="scdate"><span class="wd">${esc(dayOf(i.day).toLocaleDateString('nl-NL', { weekday: 'short' }))}</span><b>${dayOf(i.day).getDate()}</b><span>${esc(dayOf(i.day).toLocaleDateString('nl-NL', { month: 'short' }))}</span></span>
     <span class="scbody"><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${i.band ? '' : 'met '}${esc(i.band_name)}</b>
-      <span class="small">${esc([(PART_NL[i.part] ?? i.part) + (i.start ? ' ' + i.start : ''), i.venue, i.city, i.region_name || i.region, i.kind !== 'gig' && levels[i.level], i.series && monthlyLabel(i.series), i.followed && 'Je volgt deze band'].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span>
-      ${liveNotice(i)}${i.match ? `<span class="scgap">Plek voor ${esc(i.match)}</span>` : ''}${facesHtml(i)}</span></a>
+      <span class="small">${esc([(PART_NL[i.part] ?? i.part) + (i.start ? ' ' + i.start : ''), i.venue, i.city, i.region_name || i.region, i.kind !== 'gig' && levels[i.level], i.series && monthlyLabel(i.series), i.followed && uiText('uiScene.jeVolgtDezeBand')].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span>
+      ${liveNotice(i)}${i.match ? `<span class="scgap">${uiText('uiScene.plekVoor')} ${esc(i.match)}</span>` : ''}${facesHtml(i)}</span></a>
     <span class="sctacts"><span data-event-live="${i.id}" hidden></span>${period === 'series' ? seriesButton(i, i.host) : ''}${tileActs(i)}</span></li>`;
   const draw = () => {
     const shown = items.filter(i => (!kindFilter || i.kind === kindFilter) && (!regionFilter || i.region === regionFilter)
@@ -310,7 +311,7 @@ async function showAgenda(main: HTMLElement) {
       reset.hidden = !regionFilter;
       const area = regions.find(x => x.id === regionFilter)?.name ?? regionFilter;
       reset.textContent = area + ' ×';
-      reset.setAttribute('aria-label', `Regio ${area} wissen en overal zoeken`);
+      reset.setAttribute('aria-label', `${uiText('firstsub.region')} ${area} ${uiText('uiScene.wissenEnOveralZoeken')}`);
       const byDay = new Map<string, Item[]>();
       for (const i of shown) {
         if (region && i.region !== region) continue;
@@ -323,12 +324,12 @@ async function showAgenda(main: HTMLElement) {
       const groups = [...byDay.keys()].sort().map(day => {
         const events = byDay.get(day)!;
         const tonight = day === today && events.every(x => x.part === 'avond');
-        const title = day === today ? (tonight ? 'Vanavond' : 'Vandaag') + ' · ' + longDay(day) : longDay(day);
+        const title = day === today ? (tonight ? 'Vanavond' : uiText('agenda.today')) + ' · ' + longDay(day) : longDay(day);
         return `<h3 tabindex="-1" id="scDay-${day}">${esc(title)}</h3><ul class="sclist">${events.map(tile).join('')}</ul>`;
       });
       const later = period === 'week' ? [...byDay.keys()].sort().findIndex(d => d > days[6]) : -1;
-      if (later >= 0) groups.splice(later,0,`${later ? '' : '<p class="small">Deze week niets gevonden.</p>'}<h2>Later</h2>`);
-      wrap.querySelector('#scList')!.innerHTML = groups.join('') || `<p class="small">${!items.length ? 'Nog niets gedeeld.' : period === 'tonight' ? 'Vanavond niets gevonden.' : period === 'series' ? 'Geen vaste avonden gevonden.' : 'Geen avonden gevonden.'}</p>${levelFilter || kindFilter || regionFilter || genreFilter || matchOnly ? '<button type="button" data-reset>Filters wissen</button>' : ''}`;
+      if (later >= 0) groups.splice(later,0,`${later ? '' : `<p class="small">${uiText('uiScene.dezeWeekNietsGevonden')}</p>`}<h2>${uiText('uiScene.later')}</h2>`);
+      wrap.querySelector('#scList')!.innerHTML = groups.join('') || `<p class="small">${!items.length ? uiText('uiScene.nogNietsGedeeld') : period === 'tonight' ? uiText('uiScene.vanavondNietsGevonden') : period === 'series' ? uiText('uiScene.geenVasteAvondenGevonden') : uiText('uiScene.geenAvondenGevonden')}</p>${levelFilter || kindFilter || regionFilter || genreFilter || matchOnly ? `<button type="button" data-reset>${uiText('firstguide.reset')}</button>` : ''}`;
       drawLive();
     }, { memo: 'agendaView' });
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-level]')) b.setAttribute('aria-pressed', String(b.dataset.level === levelFilter));
@@ -336,25 +337,25 @@ async function showAgenda(main: HTMLElement) {
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-period]')) b.setAttribute('aria-pressed', String(b.dataset.period === period));
     wrap.querySelector('[data-gap]')?.setAttribute('aria-pressed', String(matchOnly));
   };
-  main.innerHTML = `<header>${icon('calendar')}<h2>${liveText('landing.ss1H')}</h2><span class="sp"></span><button type="button" class="sm scph" id="scFilt" aria-haspopup="menu" aria-label="Filter: weergave en regio" data-tip="Filter: lijst of kaart, en regio">${icon('sliders')}</button><button type="button" class="sm scph" id="scInfoBtn" aria-expanded="false" aria-controls="scIntro" aria-label="${liveText('publish.how')}" data-tip="${liveText('publish.how')}">${icon('info')}</button><button type="button" class="sm scph" id="scMore" aria-haspopup="menu" aria-label="Meer: Mijn agenda, Openbare uitagenda">${icon('dots')}</button></header>
+  main.innerHTML = `<header>${icon('calendar')}<h2>${liveText('landing.ss1H')}</h2><span class="sp"></span><button type="button" class="sm scph" id="scFilt" aria-haspopup="menu" aria-label="${uiAttribute('uiScene.filterWeergaveEnRegio')}" data-tip="${uiAttribute('uiScene.filterLijstOfKaartEn')}">${icon('sliders')}</button><button type="button" class="sm scph" id="scInfoBtn" aria-expanded="false" aria-controls="scIntro" aria-label="${liveText('publish.how')}" data-tip="${liveText('publish.how')}">${icon('info')}</button><button type="button" class="sm scph" id="scMore" aria-haspopup="menu" aria-label="${uiAttribute('uiScene.meerMijnAgendaOpenbareUitagenda')}">${icon('dots')}</button></header>
     <div class="tkpanel scwrap" id="scAgenda">
-      <div class="scOptions"><p class="small" id="scIntro">Ontdek optredens, open jams en open repetities. Per dag staan de bands die je volgt vooraan. Met ‘Ik kom’ op een rij meld je je zonder naam aan als publiek.</p>
-      <nav class="jlinks" id="scLinks"><a href="/ik/agenda">Mijn agenda</a>${musician() ? '<a href="/scene/spelen/wil-spelen/nieuw">Wil spelen plaatsen</a>' : ''}<a href="/uitagenda" target="_blank" rel="noopener">Openbare uitagenda ↗</a></nav>
-      <div id="scPeriods" role="group" aria-label="Wanneer">
-        <button data-period="tonight">Vanavond</button><button data-period="week">Deze week</button><button data-period="series">Vaste avonden</button>
+      <div class="scOptions"><p class="small" id="scIntro">${uiText('uiScene.ontdekOptredensOpenJamsEn')}</p>
+      <nav class="jlinks" id="scLinks"><a href="/ik/agenda">${uiText('agenda.mine')}</a>${musician() ? `<a href="/scene/spelen/wil-spelen/nieuw">${uiText('uiScene.wilSpelenPlaatsen')}</a>` : ''}<a href="/uitagenda" target="_blank" rel="noopener">${uiText('uiScene.openbareUitagenda')}</a></nav>
+      <div id="scPeriods" role="group" aria-label="${uiAttribute('firstcard.when')}">
+        <button data-period="tonight">${uiText('uiScene.vanavond')}</button><button data-period="week">${uiText('agenda.thisWeek')}</button><button data-period="series">${uiText('uiScene.vasteAvonden')}</button>
       </div>
-      <nav class="scfind" aria-label="Oproepen">${musician() ? `<a class="btn sm" href="/scene/spelen/support">${icon('users')} Gezocht voor een avond</a><a class="btn sm" href="/scene/spelen/wil-spelen">${icon('note')} Wil spelen</a>` : ''}<a class="btn sm" id="scOrganize" href="/scene/spelen?organiseren=1">${icon('plus')} Een avond organiseren</a></nav>
-      <div class="scfilter" role="group" aria-label="Filters">
+      <nav class="scfind" aria-label="${uiAttribute('uiScene.oproepen')}">${musician() ? `<a class="btn sm" href="/scene/spelen/support">${icon('users')} ${uiText('uiScene.gezochtVoorEenAvond')}</a><a class="btn sm" href="/scene/spelen/wil-spelen">${icon('note')} ${uiText('uiScene.wilSpelen')}</a>` : ''}<a class="btn sm" id="scOrganize" href="/scene/spelen?organiseren=1">${icon('plus')} ${uiText('uiScene.eenAvondOrganiseren')}</a></nav>
+      <div class="scfilter" role="group" aria-label="${uiAttribute('uiOpnames.filters')}">
         <button class="sm" id="scResetRegion" type="button" hidden></button>
-        ${matches.length ? `<button type="button" class="sm" data-gap>Plek voor ${matches.length === 1 ? esc(matches[0]) : 'mijn instrument'}</button>` : ''}
-        ${[['', 'Alles'], ['gig', 'Optredens'], ['jam', 'Jams'], ['open', 'Open repetities']].map(([k, l]) => `<button class="sm" data-sk="${k}" aria-pressed="false">${l}</button>`).join('')}
-        ${regions.length ? `<label class="small" id="scRegionL">Regio <select id="scRegion"><option value="">Overal</option>${regions.map(x => `<option value="${esc(x.id)}"${x.id === regionFilter ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}
-        ${genres.length ? `<label class="small">Genre <select id="scGenre"><option value="">Alle genres</option>${genres.map(g => `<option${genreFilter === g ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></label>` : ''}
+        ${matches.length ? `<button type="button" class="sm" data-gap>${uiText('uiScene.plekVoor')} ${matches.length === 1 ? esc(matches[0]) : uiText('uiScene.mijnInstrument')}</button>` : ''}
+        ${[['', uiText('talk.all')], ['gig', uiText('firstday.gigs')], ['jam', 'Jams'], ['open', 'Open repetities']].map(([k, l]) => `<button class="sm" data-sk="${k}" aria-pressed="false">${l}</button>`).join('')}
+        ${regions.length ? `<label class="small" id="scRegionL">${uiText('firstsub.region')} <select id="scRegion"><option value="">${uiText('firstguide.anywhere')}</option>${regions.map(x => `<option value="${esc(x.id)}"${x.id === regionFilter ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}
+        ${genres.length ? `<label class="small">${uiText('uiScene.genre')} <select id="scGenre"><option value="">${uiText('uiScene.alleGenres')}</option>${genres.map(g => `<option${genreFilter === g ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></label>` : ''}
       </div>
-      <div class="scfilter" id="scLevel" role="group" aria-label="Niveau">
-        <span class="small">Niveau</span>${Object.entries(levels).map(([id,label]) => `<button type="button" class="sm" data-level="${id}" aria-pressed="false">${label}</button>`).join('')}
+      <div class="scfilter" id="scLevel" role="group" aria-label="${uiAttribute('uiOpnames.niveau')}">
+        <span class="small">${uiText('uiOpnames.niveau')}</span>${Object.entries(levels).map(([id,label]) => `<button type="button" class="sm" data-level="${id}" aria-pressed="false">${label}</button>`).join('')}
       </div>
-      </div><div class="scResults"><div id="scViews"></div><div id="scDays" role="group" aria-label="Spring naar een dag"></div><div id="scList"></div></div>
+      </div><div class="scResults"><div id="scViews"></div><div id="scDays" role="group" aria-label="${uiAttribute('uiScene.springNaarEenDag')}"></div><div id="scList"></div></div>
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scAgenda')!;
   const drawLive=mountAgendaLive(wrap);
@@ -365,8 +366,8 @@ async function showAgenda(main: HTMLElement) {
   filt.onclick = () => {
     const modes = [...wrap.querySelectorAll<HTMLElement>('#scViews [data-mode]')];
     const sel = wrap.querySelector<HTMLSelectElement>('#scRegion');
-    const out: CtxItem[] = [{ label: 'Weergave' }, ...modes.map(b => ({ label: b.textContent!.trim(), icon: b.dataset.mode === 'kaart' ? 'globe' : 'list', on: b.getAttribute('aria-pressed') === 'true', run: () => b.click() }))];
-    if (sel) out.push('-', { label: 'Regio' }, ...[...sel.options].map(o => ({ label: o.textContent!, icon: 'flag', on: o.value === regionFilter, run: () => { sel.value = o.value; regionFilter = o.value; keepAgenda(); draw() } })));
+    const out: CtxItem[] = [{ label: uiText('agenda.view') }, ...modes.map(b => ({ label: b.textContent!.trim(), icon: b.dataset.mode === 'kaart' ? 'globe' : 'list', on: b.getAttribute('aria-pressed') === 'true', run: () => b.click() }))];
+    if (sel) out.push('-', { label: uiText('firstsub.region') }, ...[...sel.options].map(o => ({ label: o.textContent!, icon: 'flag', on: o.value === regionFilter, run: () => { sel.value = o.value; regionFilter = o.value; keepAgenda(); draw() } })));
     menu(filt, out, 'Filter', 'end', { sheet: true });
   };
   wrap.onclick = async e => {
@@ -400,10 +401,10 @@ async function showAgenda(main: HTMLElement) {
     k.disabled = true;
     const id = +k.dataset.come!, rr = await api<{ status: string }>('PUT', `/api/scene/events/${id}/rsvp`, { category: 'publiek', show_name: false });
     k.disabled = false;
-    if (!rr.ok) { toast(rr.j?.message ?? 'Aanmelden lukte niet. Open het evenement voor de details.', 5000, 'shake'); return }
+    if (!rr.ok) { toast(rr.j?.message ?? uiText('uiScene.aanmeldenLukteNietOpenHet'), 5000, 'shake'); return }
     const it = items.find(x => x.id === id);
     if (it) it.mine = rr.j.status;
-    toast(rr.j.status === 'going' ? 'Aangemeld zonder naam. Je vindt de avond in Mijn agenda.' : rr.j.status === 'waitlist' ? 'Vol: je staat op de wachtlijst.' : 'Gevraagd. De host laat het weten.', 5000, 'nod');
+    toast(rr.j.status === 'going' ? uiText('uiScene.aangemeldZonderNaamJeVindt') : rr.j.status === 'waitlist' ? uiText('uiScene.volJeStaatOpDe') : uiText('uiScene.gevraagdDeHostLaatHet'), 5000, 'nod');
     draw();
   };
   wrap.onchange = e => {
@@ -429,8 +430,8 @@ function kindFields(f: HTMLFormElement) {
   f.querySelectorAll<HTMLSelectElement>('.scinst select[data-inst]').forEach(x => { x.disabled = kind !== 'jam' });
 }
 /** One instrument of a jam: chosen from the one list (instpick.ts), with its places. */
-const jamRow = (inst = '', cap = 0) => `<li class="scinst">${instSelect({ name: 'jinst', as: 'part', value: inst, empty: 'Kies een instrument…', label: 'Instrument' })}
-  <input name="jcap" type="number" min="0" max="100" value="${cap || ''}" placeholder="geen grens" aria-label="Plaatsen"><button type="button" class="sm" data-sc="rminst" aria-label="Weghalen">${icon('x')}</button></li>`;
+const jamRow = (inst = '', cap = 0) => `<li class="scinst">${instSelect({ name: 'jinst', as: 'part', value: inst, empty: uiText('firstsub.choose'), label: uiText('firstguide.instrument') })}
+  <input name="jcap" type="number" min="0" max="100" value="${cap || ''}" placeholder="${uiAttribute('uiScene.geenGrens')}" aria-label="${uiAttribute('firstchannel.post')}"><button type="button" class="sm" data-sc="rminst" aria-label="${uiAttribute('firstbook.remove')}">${icon('x')}</button></li>`;
 function conflict(f: HTMLFormElement) {
   const box = f.querySelector<HTMLElement>('[data-conflict]')!;
   box.hidden = false;
@@ -446,7 +447,7 @@ async function showEvent(main: HTMLElement, id: number) {
   const [r] = await Promise.all([api<Page>('GET', `/api/scene/events/${id}`, undefined, true), loadRegions()]);
   if (turn !== request || !main.isConnected) return;
   if (!r.ok) {
-    main.innerHTML = `<header>${back('/scene/spelen', liveText('publish.back'))}<h2>Evenement</h2></header><p class="tkpanel">Dit evenement bestaat niet (meer) of is niet voor jou zichtbaar.</p>`;
+    main.innerHTML = `<header>${back('/scene/spelen', liveText('publish.back'))}<h2>${uiText('uiScene.evenement')}</h2></header><p class="tkpanel">${uiText('uiScene.ditEvenementBestaatNietMeer')}</p>`;
     return;
   }
   const firstVisit = !main.querySelector(`#scEvent[data-id="${id}"]`);
@@ -458,19 +459,19 @@ async function showEvent(main: HTMLElement, id: number) {
   main.innerHTML = `<header>${back('/scene/spelen', liveText('publish.back'))}${icon('calendar')}<h2 id="scTitle">${esc(KIND_NL[e.kind])} · ${esc(e.band_name)}</h2>
       <span class="sp"></span>${p.host || !e.band ? '' : `<button class="sm" data-sc="follow" aria-pressed="${p.followed}" id="scFollow" aria-label="${liveText(p.followed ? 'publish.bandUnfollow' : 'publish.bandFollow')}">${icon(p.followed ? 'check' : 'star')} ${liveText(p.followed ? 'publish.following' : e.series ? 'publish.bandFollow' : 'publish.follow')}</button>`}${p.host ? '' : reportButton('event', e.id).replace('class="ctxi"', 'class="sm"')}</header>
     <div class="tkpanel scwrap" id="scEvent" data-id="${e.id}">
-      ${e.state === 'geschrapt' ? '<p class="sccancel">Afgelast.</p>' : ''}
+      ${e.state === 'geschrapt' ? `<p class="sccancel">${uiText('uiScene.afgelast')}</p>` : ''}
       ${p.acting && e.band !== 0 && jam && e.state === 'bevestigd' ? '<details id="scNight"></details>' : ''}
       <div class="scfacts">
-        <div class="row"><b>${esc(when(e))}</b>${p.acting && e.band ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">Agenda</a>` : p.acting || p.mine?.status === 'going' ? '<a href="/ik/agenda">Mijn agenda</a>' : ''}</div>
+        <div class="row"><b>${esc(when(e))}</b>${p.acting && e.band ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">${uiText('firstday.planner')}</a>` : p.acting || p.mine?.status === 'going' ? `<a href="/ik/agenda">${uiText('agenda.mine')}</a>` : ''}</div>
         ${p.acting?'<div class="row bc-event" data-host-live hidden></div>':''}
         <div class="row bc-event" data-watch-live hidden></div>
-        ${!e.band ? `<div id="scVenue"><b>${esc(e.venue)} · ${esc(e.city)}</b> · Georganiseerd door ${esc(e.band_name)}</div>` : ''}
+        ${!e.band ? `<div id="scVenue"><b>${esc(e.venue)} · ${esc(e.city)}</b> ${uiText('uiScene.georganiseerdDoor')} ${esc(e.band_name)}</div>` : ''}
         ${e.kind !== 'gig' ? `<div id="scLevelText">${esc(levels[e.level])}</div>` : ''}
-        ${e.effective === 'hub' ? `<div class="row"><button class="sm" data-sc="share">${icon('copy')} Delen</button><span class="small">Link voor wie is ingelogd</span></div>` : ''}
-        ${e.series ? `<div id="scSeries">Vaste avond · ${esc(monthlyLabel(e.series))}. ${p.acting ? 'Wijzigingen gelden alleen voor deze datum.' : 'Meld je per datum aan.'} ${seriesButton(e, p.host)}</div>` : ''}
-        <div id="scWhere">${e.address ? `${icon('flag')} <b>Adres:</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} Regio: <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">Het adres zie je als je bent aangemeld.</span>` : ''}</div>
+        ${e.effective === 'hub' ? `<div class="row"><button class="sm" data-sc="share">${icon('copy')} ${uiText('setlist.share')}</button><span class="small">${uiText('uiScene.linkVoorWieIsIngelogd')}</span></div>` : ''}
+        ${e.series ? `<div id="scSeries">${uiText('uiScene.vasteAvond')} ${esc(monthlyLabel(e.series))}. ${p.acting ? uiText('uiScene.wijzigingenGeldenAlleenVoorDeze') : uiText('uiScene.meldJePerDatumAan')} ${seriesButton(e, p.host)}</div>` : ''}
+        <div id="scWhere">${e.address ? `${icon('flag')} <b>${uiText('uiScene.adres')}</b> <span id="scAddress">${esc(e.address)}</span>${e.region ? ` <span class="small">(${esc(e.region_name || e.region)})</span>` : ''}` : e.region ? `${icon('flag')} ${uiText('uiScene.regio')} <span id="scRegionTxt">${esc(e.region_name || e.region)}</span> <span class="small">${uiText('uiScene.hetAdresZieJeAls')}</span>` : ''}</div>
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
-        ${p.announcement && e.state === 'bevestigd' ? audienceLine(p) : `<div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.acting && e.band && may('beheer') ? ' · <button class="sm" data-to-host>Zichtbaarheid wijzigen</button>' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>`}
+        ${p.announcement && e.state === 'bevestigd' ? audienceLine(p) : `<div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ` ${uiText('uiScene.sceneZodraHetBevestigdIs')}` : ''}${p.acting && e.band && may('beheer') ? ` · <button class="sm" data-to-host>${uiText('uiScene.zichtbaarheidWijzigen')}</button>` : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ` · <span id="scIsPublic">${uiText('uiScene.ookOpenbaarOpDe')} <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>` : ''}</div>`}
       </div>
       ${samenHtml(p.samen, e.band_name, e.id)}
       ${whoHtml(p)}
@@ -479,7 +480,7 @@ async function showEvent(main: HTMLElement, id: number) {
       ${insider && p.takes?.length ? takesHtml(p) : ''}
       ${costsSlot(e.id, 'h3').replace('class="wbwcosts"', 'class="scsec wbwcosts" id="scCosts"')}
       ${p.acting && jam && e.state !== 'geschrapt' ? jamCallHtml(p.instruments ?? [], p.call_instruments, p.calls, p.call_can, p.call_limits) : ''}
-      ${p.acting ? (!e.band && e.state === 'geschrapt' ? '' : hostHtml(p)) : p.host && p.host_slug ? `<p class="small">Jullie band organiseert dit. <button class="sm" data-sc="tohost">Beheren als ${esc(e.band_name)}</button></p>` : ''}
+      ${p.acting ? (!e.band && e.state === 'geschrapt' ? '' : hostHtml(p)) : p.host && p.host_slug ? `<p class="small">${uiText('uiScene.jullieBandOrganiseertDit')} <button class="sm" data-sc="tohost">${uiText('uiScene.beherenAls')} ${esc(e.band_name)}</button></p>` : ''}
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scEvent')!;
   mountEventLive(wrap.querySelector<HTMLElement>('[data-watch-live]')!,e.id,p.acting);
@@ -524,14 +525,14 @@ async function showEvent(main: HTMLElement, id: number) {
   if (firstVisit && p.acting && take > 0) {
     const field = wrap.querySelector<HTMLInputElement>(`[data-sc=attach][data-id="${take}"]`);
     if (field) { field.focus({preventScroll:true}); field.scrollIntoView({block:'center'}) }
-    else toast('Deze take is hier niet beschikbaar. Controleer de datum en de publicatie voor de band.');
+    else toast(uiText('uiScene.dezeTakeIsHierNiet'));
   }
 }
 
 function whoHtml(p: Page) {
   const groups = new Map<string, Person[]>();
   for (const x of p.people) {
-    const group = x.category === 'publiek' ? 'Publiek' : x.instrument ? showInst(x.instrument) : 'Meespelen';
+    const group = x.category === 'publiek' ? 'Publiek' : x.instrument ? showInst(x.instrument) : uiText('uiScene.meespelen');
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group)!.push(x);
   }
@@ -540,8 +541,8 @@ function whoHtml(p: Page) {
   return `<section class="scsec" id="scWho"><h3>${icon('people')} ${liveText('firstday.whoCan')}</h3>
     ${groups.size ? `<div id="scPeople">${[...groups].map(([label, people]) =>
       `<div class="scgroup"><h4>${esc(label)}</h4><ul class="scppl">${people.map(x => `<li class="scpill">${esc([x.name,x.band].filter(Boolean).join(" · "))}${playedHint(x.played_with)}</li>`).join('')}</ul></div>`).join('')}</div>` : ''}
-    ${p.audience ? '<div id="scAudience">Ook publiek</div>' : ''}
-    ${!groups.size && !p.audience ? `<p class="small">${p.profile.tier === 'aanhang' ? 'Alleen muzikanten die zich met naam aanmelden zien hier namen.' : !p.host && (!p.mine?.show_name || p.mine.status !== 'going') ? 'Als je je met naam aanmeldt en een plek hebt, zie je de andere muzikanten die hun naam delen.' : 'Nog geen namen om te tonen.'}</p>` : ''}</section>`;
+    ${p.audience ? `<div id="scAudience">${uiText('uiScene.ookPubliek')}</div>` : ''}
+    ${!groups.size && !p.audience ? `<p class="small">${p.profile.tier === 'aanhang' ? uiText('uiScene.alleenMuzikantenDieZichMet') : !p.host && (!p.mine?.show_name || p.mine.status !== 'going') ? uiText('uiScene.alsJeJeMetNaam') : uiText('uiScene.nogGeenNamenOmTe')}</p>` : ''}</section>`;
 }
 
 function rsvpHtml(p: Page) {
@@ -551,19 +552,19 @@ function rsvpHtml(p: Page) {
   const aanhang = p.profile.tier === 'aanhang';
   const cat = m?.category ?? (p.can_play && e.kind !== 'gig' ? 'meespelen' : 'publiek');
   const insts = p.instruments ?? [];
-  return `<section class="scsec" id="scMine"><h3>${icon('check')} Aanmelden</h3>
+  return `<section class="scsec" id="scMine"><h3>${icon('check')} ${uiText('uiScene.aanmelden')}</h3>
     ${liveNotice(p)}
-    ${m ? `<p id="scStatus"><b>${esc(STATUS_NL[m.status] ?? m.status)}</b>${m.category === 'meespelen' ? ` om mee te spelen${m.instrument ? ` (${esc(m.instrument)})` : ''}` : ' als publiek'}. <button class="sm" data-sc="cancel">Afmelden</button></p>` : ''}
+    ${m ? `<p id="scStatus"><b>${esc(STATUS_NL[m.status] ?? m.status)}</b>${m.category === 'meespelen' ? ` ${uiText('uiScene.omMeeTeSpelen')}${m.instrument ? ` (${esc(m.instrument)})` : ''}` : ` ${uiText('uiScene.alsPubliek')}`}. <button class="sm" data-sc="cancel">${uiText('uiScene.afmelden')}</button></p>` : ''}
     <form id="scRsvp" class="form">
-      <p class="small">Je meldt je aan als <b>${esc([p.profile.name,p.profile.band].filter(Boolean).join(" · "))}</b>${aanhang ? ' (aanhang: je komt als publiek)' : ''}.</p>
-      ${e.kind !== 'gig' ? `<fieldset class="field"><legend>Hoe kom je?</legend><div class="checks">
-        <label class="check"><input type="radio" name="cat" value="meespelen"${cat === 'meespelen' ? ' checked' : ''}${p.can_play ? '' : ' disabled'}> Meespelen${p.can_play ? '' : ' <span class="small">(als lid of invaller van een band)</span>'}</label>
-        <label class="check"><input type="radio" name="cat" value="publiek"${cat === 'publiek' ? ' checked' : ''}> Publiek</label></div></fieldset>` : '<input type="hidden" name="cat" value="publiek">'}
-      ${jam && p.can_play ? `<label class="field">Instrument <select name="instrument">${insts.map(i => `<option value="${esc(i.instrument)}"${m?.instrument === i.instrument ? ' selected' : ''}>${esc(showInst(i.instrument))}${i.full ? ' (wachtlijst)' : ''}</option>`).join('')}</select></label>` : ''}
-      ${e.rules && p.can_play ? `<div class="field"><b>Huisregels</b><p class="small" id="scRules">${esc(e.rules)}</p><label class="check"><input type="checkbox" name="rules"${m?.category === 'meespelen' ? ' checked' : ''}> Ik ken de huisregels (nodig om mee te spelen)</label></div>` : ''}
-      <label class="check"><input type="checkbox" name="anonymous"${m && !m.show_name ? ' checked' : ''}> Zonder naam aanmelden</label>
-      <p class="small">${aanhang ? 'Andere muzikanten zien alleen ‘Ook publiek’ als je met naam komt.' : 'Alleen als je je met naam aanmeldt, zien andere aangemelde muzikanten je naam.'} De organisator ziet altijd je naam.</p>
-      <div class="actions"><button class="pri" type="submit">${m ? 'Bijwerken' : 'Ik kom'}</button>${e.approval ? '<span class="small">De host keurt aanmeldingen goed.</span>' : ''}</div>
+      <p class="small">${uiText('uiBand.jeMeldtJeAanAls')} <b>${esc([p.profile.name,p.profile.band].filter(Boolean).join(" · "))}</b>${aanhang ? ` ${uiText('uiScene.aanhangJeKomtAlsPubliek')}` : ''}.</p>
+      ${e.kind !== 'gig' ? `<fieldset class="field"><legend>${uiText('uiScene.hoeKomJe')}</legend><div class="checks">
+        <label class="check"><input type="radio" name="cat" value="meespelen"${cat === 'meespelen' ? ' checked' : ''}${p.can_play ? '' : ' disabled'}> ${uiText('uiScene.meespelen')}${p.can_play ? '' : ` <span class="small">${uiText('uiScene.alsLidOfInvallerVan')}</span>`}</label>
+        <label class="check"><input type="radio" name="cat" value="publiek"${cat === 'publiek' ? ' checked' : ''}> ${uiText('uiScene.publiek')}</label></div></fieldset>` : '<input type="hidden" name="cat" value="publiek">'}
+      ${jam && p.can_play ? `<label class="field">${uiText('firstguide.instrument')} <select name="instrument">${insts.map(i => `<option value="${esc(i.instrument)}"${m?.instrument === i.instrument ? ' selected' : ''}>${esc(showInst(i.instrument))}${i.full ? ' (wachtlijst)' : ''}</option>`).join('')}</select></label>` : ''}
+      ${e.rules && p.can_play ? `<div class="field"><b>${uiText('landing.navAfspraken')}</b><p class="small" id="scRules">${esc(e.rules)}</p><label class="check"><input type="checkbox" name="rules"${m?.category === 'meespelen' ? ' checked' : ''}> ${uiText('uiScene.ikKenDeHuisregelsNodig')}</label></div>` : ''}
+      <label class="check"><input type="checkbox" name="anonymous"${m && !m.show_name ? ' checked' : ''}> ${uiText('uiScene.zonderNaamAanmelden')}</label>
+      <p class="small">${aanhang ? uiText('uiScene.andereMuzikantenZienAlleenOok') : uiText('uiScene.alleenAlsJeJeMet')} ${uiText('uiScene.deOrganisatorZietAltijdJe')}</p>
+      <div class="actions"><button class="pri" type="submit">${m ? uiText('uiLiedjes.bijwerken') : uiText('uiScene.ikKom')}</button>${e.approval ? `<span class="small">${uiText('uiScene.deHostKeurtAanmeldingenGoed')}</span>` : ''}</div>
     </form></section>`;
 }
 
@@ -571,88 +572,89 @@ function poolHtml(p: Page) {
   const pool = p.pool ?? [], left = 3 - pool.filter(x => x.mine).length;
   const voter = p.mine?.status === 'going' && p.mine.category === 'meespelen';
   const item = (x: Pool) => `<li data-pool="${x.id}"><span class="grow"><b>${esc(x.title)}</b>${x.key ? ` <span class="small">${esc(x.key)}</span>` : ''}
-      <span class="small">${x.from_host ? (x.original ? 'eigen nummer van de host' : 'repertoire van de host') : x.band ? `van ${esc(x.band)}` : 'titel'}${x.suggested_by && !x.from_host ? ` · voorgesteld door ${esc(x.suggested_by)}` : ''}${x.added ? '' : ' · wacht op de host'}</span></span>
+      <span class="small">${x.from_host ? (x.original ? uiText('uiScene.eigenNummerVanDeHost') : uiText('uiScene.repertoireVanDeHost')) : x.band ? `${uiText('uiBand.van')} ${esc(x.band)}` : 'titel'}${x.suggested_by && !x.from_host ? ` ${uiText('uiScene.voorgesteldDoor')} ${esc(x.suggested_by)}` : ''}${x.added ? '' : ` ${uiText('uiScene.wachtOpDeHost2')}`}</span></span>
       <span class="small">${x.votes} ${x.votes === 1 ? 'stem' : 'stemmen'}</span>
-      ${x.has_song ? `<button class="sm" data-sc="open" data-id="${x.id}">${icon('page')} Bekijken</button>` : ''}
-      ${voter && x.added ? `<button class="sm scvote" data-sc="vote" data-id="${x.id}" aria-pressed="${x.mine}"${!x.mine && (left <= 0 || p.event.votes_locked) ? ' disabled' : ''}>${icon('heart')} Stem</button>` : ''}
+      ${x.has_song ? `<button class="sm" data-sc="open" data-id="${x.id}">${icon('page')} ${uiText('set.view')}</button>` : ''}
+      ${voter && x.added ? `<button class="sm scvote" data-sc="vote" data-id="${x.id}" aria-pressed="${x.mine}"${!x.mine && (left <= 0 || p.event.votes_locked) ? ' disabled' : ''}>${icon('heart')} ${uiText('uiScene.stem')}</button>` : ''}
       ${p.acting ? `${x.added ? '' : `<button class="sm pri" data-sc="take" data-id="${x.id}">In de pool</button>`}
         ${x.from_host ? `<label class="small"><input type="checkbox" data-sc="orig" data-id="${x.id}"${x.original ? ' checked' : ''}> eigen nummer</label>` : ''}
-        <button class="sm" data-sc="drop" data-id="${x.id}" aria-label="Uit de pool">${icon('x')}</button>` : ''}</li>`;
+        <button class="sm" data-sc="drop" data-id="${x.id}" aria-label="${uiAttribute('uiScene.uitDePool')}">${icon('x')}</button>` : ''}</li>`;
   return `<section class="scsec" id="scPool"><h3 class="scpoolhead">${icon('list')} Nummers
-    ${p.pool_knows ? `<span class="scmine" data-tip="Alleen jij ziet dit. Gebaseerd op je bands en Nummers die ik ken.">${icon('lock')} Je ${knowsText(p.pool_knows)}</span>` : ''}</h3>
-    <p class="small">Akkoorden en scat: de tekst blijft bij de band.${p.lyrics_now ? ' Van eigen nummers van de host deelt die vanavond de tekst met wie meespeelt.' : ''}${voter ? ` Je hebt 3 stemmen; nog ${Math.max(0, left)} over.` : ''}${p.event.votes_locked ? ' Stemmen is gesloten.' : ''}</p>
-    <ul class="scpool">${pool.map(item).join('') || '<li class="small">Nog geen nummers.</li>'}</ul>
+    ${p.pool_knows ? `<span class="scmine" data-tip="${uiAttribute('uiScene.alleenJijZietDitGebaseerd')}">${icon('lock')} ${uiText('uiScene.je')} ${knowsText(p.pool_knows)}</span>` : ''}</h3>
+    <p class="small">${uiText('uiScene.akkoordenEnScatDeTekst')}${p.lyrics_now ? ` ${uiText('uiScene.vanEigenNummersVanDe')}` : ''}${voter ? ` ${uiText('uiScene.jeHebt3StemmenNog')} ${Math.max(0, left)} over.` : ''}${p.event.votes_locked ? ` ${uiText('uiScene.stemmenIsGesloten')}` : ''}</p>
+    <ul class="scpool">${pool.map(item).join('') || `<li class="small">${uiText('uiScene.nogGeenNummers')}</li>`}</ul>
     ${voter || p.acting ? `<form id="scSuggest" class="row">
-      ${p.acting ? '<select name="song" id="scHostSong"><option value="">Nummer van de band…</option></select>' : may('beheer') || tier() === 'invaller' ? '<select name="song" id="scOwnSong"><option value="">Nummer van je eigen band…</option></select>' : ''}
-      <input name="title" placeholder="of een titel (bv. Stormy Monday)" maxlength="120">
-      <button class="sm" type="submit">${icon('plus')} ${p.acting ? 'Toevoegen' : 'Voorstellen'}</button></form>` : ''}
+      ${p.acting ? `<select name="song" id="scHostSong"><option value="">${uiText('uiScene.nummerVanDeBand')}</option></select>`
+        : may('beheer') || tier() === 'invaller' ? `<select name="song" id="scOwnSong"><option value="">${uiText('uiScene.nummerVanJeEigenBand')}</option></select>` : ''}
+      <input name="title" placeholder="${uiAttribute('uiScene.ofEenTitelBvStormy')}" maxlength="120">
+      <button class="sm" type="submit">${icon('plus')} ${p.acting ? uiText('firstbook.add') : uiText('uiOverleg.voorstellen')}</button></form>` : ''}
   </section>`;
 }
 
 function lineupHtml(p: Page) {
   const rows = p.lineup ?? [];
   if (!rows.length) return '';
-  return `<section class="scsec" id="scLineup"><h3>${icon('users')} Voorgestelde bezetting</h3>
-    <p class="small">Op stemmen; iedereen speelt eerst één keer voor iemand twee keer speelt. De host past hem op de avond aan.</p>
-    <table class="sclineup"><tbody>${rows.map(r => `<tr><th>${esc(r.title)} <span class="small">${r.votes}</span></th><td>${r.slots.map(s => `${esc(s.instrument)}: ${esc(s.name)} ${p.people.some(x => x.coffee === s.player) ? coffeeButton(s.name, { jam: p.event.id, player: s.player }) : ''}`).join('<br>') || '<span class="small">nog niemand</span>'}</td></tr>`).join('')}</tbody></table></section>`;
+  return `<section class="scsec" id="scLineup"><h3>${icon('users')} ${uiText('uiScene.voorgesteldeBezetting')}</h3>
+    <p class="small">${uiText('uiScene.opStemmenIedereenSpeeltEerst')}</p>
+    <table class="sclineup"><tbody>${rows.map(r => `<tr><th>${esc(r.title)} <span class="small">${r.votes}</span></th><td>${r.slots.map(s => `${esc(s.instrument)}: ${esc(s.name)} ${p.people.some(x => x.coffee === s.player) ? coffeeButton(s.name, { jam: p.event.id, player: s.player }) : ''}`).join('<br>') || `<span class="small">${uiText('uiAgenda.nogNiemand')}</span>`}</td></tr>`).join('')}</tbody></table></section>`;
 }
 
 function takesHtml(p: Page) {
-  return `<section class="scsec" id="scTakes" data-lv-scope><div class="vcrow"><h3>${icon('wave')} Opnames van de avond</h3>${p.takes?.length ? volHtml() : ''}</div>
-    ${(p.takes ?? []).map(t => `<div class="pv-row"><span><b>${esc(t.name)}</b>${t.publisher ? `<small>${esc(t.publisher)}</small>` : ''}</span>${previewHtml(`/api/scene/events/${p.event.id}/takes/${t.id}/audio`,t.name,'Opnames van de avond',t.duration)}</div>`).join('')}</section>`;
+  return `<section class="scsec" id="scTakes" data-lv-scope><div class="vcrow"><h3>${icon('wave')} ${uiText('uiScene.opnamesVanDeAvond')}</h3>${p.takes?.length ? volHtml() : ''}</div>
+    ${(p.takes ?? []).map(t => `<div class="pv-row"><span><b>${esc(t.name)}</b>${t.publisher ? `<small>${esc(t.publisher)}</small>` : ''}</span>${previewHtml(`/api/scene/events/${p.event.id}/takes/${t.id}/audio`,t.name,uiText('uiScene.opnamesVanDeAvond'),t.duration)}</div>`).join('')}</section>`;
 }
 
 type HostPage = Pick<Page,'event'|'instruments'|'rsvps'|'candidate_takes'|'takes'|'public_agenda'|'page_gig'>;
 function hostHtml(p: HostPage) {
   const e = p.event, rs = p.rsvps ?? [];
   const insts = p.instruments ?? [];
-  const rsvpRow = (x: RSVP) => `<li><span class="grow"><b>${esc([x.name,x.band].filter(Boolean).join(" · "))}</b>${playedHint(x.played_with)} <span class="small">${esc(x.category)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : ''} · ${esc(x.status === 'going' ? 'gaat' : x.status === 'waitlist' ? 'wachtlijst' : x.status === 'pending' ? 'wacht op jullie' : 'afgemeld door jullie')}${x.show_name ? '' : ' · naam verborgen voor anderen'}</span></span>
-    <span class="acts">${x.status === 'pending' ? `<button class="sm pri" data-sc="approve" data-id="${x.id}">Goedkeuren</button>` : ''}${x.status !== 'removed' ? `<button class="sm" data-sc="remove" data-id="${x.id}">Afmelden</button>` : ''}</span></li>`;
+  const rsvpRow = (x: RSVP) => `<li><span class="grow"><b>${esc([x.name,x.band].filter(Boolean).join(" · "))}</b>${playedHint(x.played_with)} <span class="small">${esc(x.category)}${x.instrument ? ` (${esc(x.instrument)})` : ''}${x.aanhang ? ' · aanhang' : ''} · ${esc(x.status === 'going' ? 'gaat' : x.status === 'waitlist' ? 'wachtlijst' : x.status === 'pending' ? uiText('uiScene.wachtOpJullie') : uiText('uiScene.afgemeldDoorJullie'))}${x.show_name ? '' : ` ${uiText('uiScene.naamVerborgenVoorAnderen')}`}</span></span>
+    <span class="acts">${x.status === 'pending' ? `<button class="sm pri" data-sc="approve" data-id="${x.id}">${uiText('uiScene.goedkeuren')}</button>` : ''}${x.status !== 'removed' ? `<button class="sm" data-sc="remove" data-id="${x.id}">${uiText('uiScene.afmelden')}</button>` : ''}</span></li>`;
   // Zichtbaarheid and the settings are a lid's (tiers.go lidOnly); an
   // invaller of the band still sees and handles the Aanmeldingen.
-  return `<section class="scsec" id="scHostSec"><h3>${icon('sliders')} ${e.id ? 'Organiseren' : 'Nieuwe avond'}</h3>
-    ${e.band && !may('beheer') ? '<p class="small" id="scLidOnly">Wie dit ziet en de gegevens van de afspraak wijzigt een lid van de band.</p>' : `<form id="scHost" class="form" data-rev="${e.rev}" data-scene="${e.scene_rev}">
-      <div role="alert" data-conflict hidden>De afspraak is intussen gewijzigd. Je invoer staat hieronder. <a href="/scene/${e.id}" target="_blank" rel="noopener">Bekijk de huidige versie</a> of <button type="button" class="sm">Verwerp mijn invoer en herlaad</button></div>
+  return `<section class="scsec" id="scHostSec"><h3>${icon('sliders')} ${e.id ? uiText('firstday.organise') : uiText('uiScene.nieuweAvond')}</h3>
+    ${e.band && !may('beheer') ? `<p class="small" id="scLidOnly">${uiText('uiScene.wieDitZietEnDe')}</p>` : `<form id="scHost" class="form" data-rev="${e.rev}" data-scene="${e.scene_rev}">
+      <div role="alert" data-conflict hidden>${uiText('uiScene.deAfspraakIsIntussenGewijzigd')} <a href="/scene/${e.id}" target="_blank" rel="noopener">${uiText('uiScene.bekijkDeHuidigeVersie')}</a> of <button type="button" class="sm">${uiText('uiScene.verwerpMijnInvoerEnHerlaad')}</button></div>
       ${!e.band ? `<p>${liveText('publish.eventBy', { name: '<b>'+esc(e.band_name)+'</b>' })}</p>
-        <div class="field-pair"><label class="field">Naam van de zaal <input name="venue" value="${esc(e.venue ?? '')}" required maxlength="100"></label>
-          <label class="field">Plaats <input name="city" value="${esc(e.city ?? '')}" required maxlength="80"></label></div>` :
-        `<fieldset class="field" data-visibility><legend>Wie ziet dit in Akkoord?</legend><div class="checks">
-        ${(['band', 'aanhang', 'hub'] as const).map(v => `<label class="check"><input type="radio" name="vis" value="${v}"${e.visibility === v ? ' checked' : ''}${v === 'hub' && e.state !== 'bevestigd' ? ' disabled' : ''}> ${esc(VIS_NL[v])}${v === 'hub' && e.state !== 'bevestigd' ? ' <span class="small">(eerst bevestigen in de agenda)</span>' : ''}</label>`).join('')}
+        <div class="field-pair"><label class="field">${uiText('uiScene.naamVanDeZaal')} <input name="venue" value="${esc(e.venue ?? '')}" required maxlength="100"></label>
+          <label class="field">${uiText('firstday.place')} <input name="city" value="${esc(e.city ?? '')}" required maxlength="80"></label></div>` :
+        `<fieldset class="field" data-visibility><legend>${uiText('uiScene.wieZietDitInAkkoord')}</legend><div class="checks">
+        ${(['band', 'aanhang', 'hub'] as const).map(v => `<label class="check"><input type="radio" name="vis" value="${v}"${e.visibility === v ? ' checked' : ''}${v === 'hub' && e.state !== 'bevestigd' ? ' disabled' : ''}> ${esc(VIS_NL[v])}${v === 'hub' && e.state !== 'bevestigd' ? ` <span class="small">${uiText('uiScene.eerstBevestigenInDeAgenda')}</span>` : ''}</label>`).join('')}
       </div>${publicHtml(p)}</fieldset>`}
-      <div class="field-pair" id="scWhen"><label class="field">Datum <input name="day" type="date" required${e.id ? '' : ` min="${esc(e.day)}"`} value="${esc(e.day)}"></label>
-        <label class="field">Dagdeel <select name="part">${(['middag', 'avond'] as const).map(x => `<option value="${x}"${e.part === x ? ' selected' : ''}>${esc(PART_NL[x] ?? x)}</option>`).join('')}</select></label>
-        <label class="field">Begint <input name="start" type="time" value="${esc(e.start)}"></label></div>
-      <p class="small">Verschuif je de datum of tijd, dan hoort iedereen die zich aanmeldde het meteen. Het verandert ook in de agenda.</p>
+      <div class="field-pair" id="scWhen"><label class="field">${uiText('setlist.date')} <input name="day" type="date" required${e.id ? '' : ` min="${esc(e.day)}"`} value="${esc(e.day)}"></label>
+        <label class="field">${uiText('firstday.part')} <select name="part">${(['middag', 'avond'] as const).map(x => `<option value="${x}"${e.part === x ? ' selected' : ''}>${esc(PART_NL[x] ?? x)}</option>`).join('')}</select></label>
+        <label class="field">${uiText('firstday.starts')} <input name="start" type="time" value="${esc(e.start)}"></label></div>
+      <p class="small">${uiText('uiScene.verschuifJeDeDatumOf')}</p>
       <div class="field-pair">
-        <label class="field"><span>Soort</span><select name="kind">${Object.entries(KIND_NL).filter(([k]) => e.band || k !== 'gig').map(([k, l]) => `<option value="${k}"${e.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-        <label class="field"><span>Regio</span><select name="region"${e.band ? '' : ' required'}>${regionOptions(e.region)}</select></label>
+        <label class="field"><span>${uiText('firstday.type')}</span><select name="kind">${Object.entries(KIND_NL).filter(([k]) => e.band || k !== 'gig').map(([k, l]) => `<option value="${k}"${e.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field"><span>${uiText('firstsub.region')}</span><select name="region"${e.band ? '' : ' required'}>${regionOptions(e.region)}</select></label>
       </div>
-      <label data-kinds="jam open" class="field">Niveau <select name="level">${levelOptions(e.level)}</select></label>
+      <label data-kinds="jam open" class="field">${uiText('uiOpnames.niveau')} <select name="level">${levelOptions(e.level)}</select></label>
       ${!e.band || e.series || e.state === 'geschrapt' ? '' : `<div data-kinds="jam">
-        <label class="field">Herhalen <select name="monthly_count" aria-describedby="scDates">
-          <option value="0">Alleen deze datum</option>
-          ${Array.from({length:11}, (_, i) => `<option value="${i+2}">Maandelijks · ${i+2} avonden in totaal</option>`).join('')}
+        <label class="field">${uiText('uiLiedjes.herhalen')} <select name="monthly_count" aria-describedby="scDates">
+          <option value="0">${uiText('uiScene.alleenDezeDatum')}</option>
+          ${Array.from({length:11}, (_, i) => `<option value="${i+2}">${uiText('uiScene.maandelijks')} ${i+2} avonden in totaal</option>`).join('')}
         </select></label>
         <p class="small" id="scDates" aria-live="polite"></p>
       </div>`}
-      <label class="field">Adres <input name="address" value="${esc(e.address ?? '')}" maxlength="200" placeholder="alleen voor wie is aangemeld"></label>
-      <label class="field">Tekst <textarea name="blurb" rows="2" maxlength="1000">${esc(e.blurb)}</textarea></label>
-      <label class="field">Plaatsen voor publiek <input name="guest_cap" type="number" min="0" value="${e.guest_cap}"> <span class="small">0 = geen grens; daarna een wachtlijst</span></label>
-      <label data-kinds="open" class="field">Plaatsen om mee te spelen <input name="play_cap" type="number" min="0" max="1000" value="${e.play_cap}"></label>
-      <fieldset data-kinds="jam" class="field" id="scInsts"><legend>Instrumenten en plaatsen</legend>
+      <label class="field">${uiText('uiLiedjes.adres')} <input name="address" value="${esc(e.address ?? '')}" maxlength="200" placeholder="${uiAttribute('uiScene.alleenVoorWieIsAangemeld')}"></label>
+      <label class="field">${uiText('songs.textTab')} <textarea name="blurb" rows="2" maxlength="1000">${esc(e.blurb)}</textarea></label>
+      <label class="field">${uiText('uiScene.plaatsenVoorPubliek')} <input name="guest_cap" type="number" min="0" value="${e.guest_cap}"> <span class="small">${uiText('uiScene.n0GeenGrensDaarnaEen')}</span></label>
+      <label data-kinds="open" class="field">${uiText('uiScene.plaatsenOmMeeTeSpelen')} <input name="play_cap" type="number" min="0" max="1000" value="${e.play_cap}"></label>
+      <fieldset data-kinds="jam" class="field" id="scInsts"><legend>${uiText('uiScene.instrumentenEnPlaatsen')}</legend>
         <ol class="scinsts">${(insts.length ? insts : [{ instrument: '', cap: 0 }]).map(i => jamRow(i.instrument, i.cap)).join('')}</ol>
-        <button type="button" class="sm" data-sc="addinst">${icon('plus')} Instrument</button>
-        <span class="small">Minstens één instrument. Zonder aantal is er geen limiet.</span></fieldset>
-      <label data-kinds="jam open" class="field">Huisregels <textarea name="rules" rows="2" maxlength="2000">${esc(e.rules)}</textarea></label>
-      <label class="check"><input type="checkbox" name="approval"${e.approval ? ' checked' : ''}> Aanmeldingen goedkeuren</label>
-      ${e.band ? `<label data-kinds="jam" class="check"><input type="checkbox" name="share_lyrics"${e.share_lyrics ? ' checked' : ''}> Tekst delen met deelnemers <span class="small">(alleen eigen nummers, alleen op de avond)</span></label>
-      <label data-kinds="jam" class="check"><input type="checkbox" name="votes_locked"${e.votes_locked ? ' checked' : ''}> Stemmen sluiten</label>` : ''}
-      <div class="actions"><button class="pri" type="submit">${e.id ? 'Bewaren' : 'Plaatsen'}</button>${e.id && !e.band ? '<button id="scCancelNight" type="submit">Avond afgelasten</button>' : ''}</div>
+        <button type="button" class="sm" data-sc="addinst">${icon('plus')} ${uiText('firstguide.instrument')}</button>
+        <span class="small">${uiText('uiScene.minstensEenInstrumentZonderAantal')}</span></fieldset>
+      <label data-kinds="jam open" class="field">${uiText('landing.navAfspraken')} <textarea name="rules" rows="2" maxlength="2000">${esc(e.rules)}</textarea></label>
+      <label class="check"><input type="checkbox" name="approval"${e.approval ? ' checked' : ''}> ${uiText('uiScene.aanmeldingenGoedkeuren')}</label>
+      ${e.band ? `<label data-kinds="jam" class="check"><input type="checkbox" name="share_lyrics"${e.share_lyrics ? ' checked' : ''}> ${uiText('uiScene.tekstDelenMetDeelnemers')} <span class="small">${uiText('uiScene.alleenEigenNummersAlleenOp')}</span></label>
+      <label data-kinds="jam" class="check"><input type="checkbox" name="votes_locked"${e.votes_locked ? ' checked' : ''}> ${uiText('uiScene.stemmenSluiten')}</label>` : ''}
+      <div class="actions"><button class="pri" type="submit">${e.id ? uiText('firstcard.save') : uiText('firstchannel.post')}</button>${e.id && !e.band ? `<button id="scCancelNight" type="submit">${uiText('uiScene.avondAfgelasten')}</button>` : ''}</div>
     </form>`}
-    ${!e.id ? '' : `<h3>${icon('people')} Aanmeldingen</h3>
-    <ul class="tkcards" id="scRsvps">${rs.map(rsvpRow).join('') || '<li class="small">Nog niemand.</li>'}</ul>`}
-    ${p.candidate_takes?.length ? `<h3>${icon('wave')} Takes van deze avond delen met wie meespeelde</h3>
-      <div class="checks">${p.candidate_takes.map(t => `<label class="check"><input type="checkbox" data-sc="attach" data-id="${t.id}"${p.takes?.some(x => x.id === t.id) ? ' checked' : ''}> <span>${esc(t.song || t.name)} · ${Math.round(t.duration)} s <span class="small">${esc([t.song && t.name, t.publisher, t.linked ? 'gekoppeld' : 'controleer de afspraak'].filter(Boolean).join(' · '))}</span></span></label>`).join('')}</div>` : ''}
+    ${!e.id ? '' : `<h3>${icon('people')} ${uiText('uiScene.aanmeldingen')}</h3>
+    <ul class="tkcards" id="scRsvps">${rs.map(rsvpRow).join('') || `<li class="small">${uiText('uiScene.nogNiemand')}</li>`}</ul>`}
+    ${p.candidate_takes?.length ? `<h3>${icon('wave')} ${uiText('uiScene.takesVanDezeAvondDelen')}</h3>
+      <div class="checks">${p.candidate_takes.map(t => `<label class="check"><input type="checkbox" data-sc="attach" data-id="${t.id}"${p.takes?.some(x => x.id === t.id) ? ' checked' : ''}> <span>${esc(t.song || t.name)} · ${Math.round(t.duration)} s <span class="small">${esc([t.song && t.name, t.publisher, t.linked ? 'gekoppeld' : uiText('uiScene.controleerDeAfspraak')].filter(Boolean).join(' · '))}</span></span></label>`).join('')}</div>` : ''}
   </section>`;
 }
 
@@ -661,9 +663,9 @@ function hostHtml(p: HostPage) {
 function publicHtml(p: HostPage) {
   const e = p.event;
   if (!p.public_agenda || e.state !== 'bevestigd') return '';
-  return `${p.page_gig ? '<p class="small" id="scPageGig">Ook openbaar via de <a href="/band/bandpagina">bandpagina</a>. Pas daar de publicatie aan om het optreden te verbergen.</p>' : ''}
+  return `${p.page_gig ? `<p class="small" id="scPageGig">${uiText('uiScene.ookOpenbaarViaDe')} <a href="/band/bandpagina">bandpagina</a>${uiText('uiScene.pasDaarDePublicatieAan')}</p>` : ''}
     <div id="scPublic"${e.visibility === 'hub' ? '' : ' hidden'}><label class="check"><input type="checkbox" name="public"${e.public ? ' checked' : ''}> <span>Openbaar
-      <span class="small">Ook zichtbaar voor mensen zonder account, op de <a href="/uitagenda" target="_blank" rel="noopener">openbare agenda</a> van deze server. Met soort, band, dag, regio en de tekst; nooit het adres of wie er komen.</span></span></label>
+      <span class="small">${uiText('uiScene.ookZichtbaarVoorMensenZonder')} <a href="/uitagenda" target="_blank" rel="noopener">openbare agenda</a> ${uiText('uiScene.vanDezeServerMetSoort')}</span></span></label>
     </div>`;
 }
 
@@ -682,8 +684,8 @@ async function loadOwnSongs() {
 
 const evPath = (sub = '') => `/api/scene/events/${cur!.event.id}${sub}`;
 const redraw = () => { const m = document.getElementById('scMain'); if (m && cur) showEvent(m, cur.event.id) };
-const failed = (r: { status: number; j: any }) => toast(r.j?.removed ? 'De host heeft je afgemeld.' : r.j?.rules ? 'Vink eerst de huisregels aan.' : r.j?.category ? 'Meespelen kan als lid of invaller van een band, op een aangeboden instrument.'
-  : r.j?.limit ? 'Je hebt al 3 stemmen.' : r.j?.hub_state ? 'Eerst bevestigen in de agenda; dan pas de scene.' : r.j?.blocked ? 'Dat kan niet bij dit evenement.' : 'Dat lukte niet.', 4000, 'shake');
+const failed = (r: { status: number; j: any }) => toast(r.j?.removed ? uiText('uiScene.deHostHeeftJeAfgemeld2') : r.j?.rules ? uiText('uiScene.vinkEerstDeHuisregelsAan') : r.j?.category ? uiText('uiScene.meespelenKanAlsLidOf')
+  : r.j?.limit ? uiText('uiScene.jeHebtAl3Stemmen') : r.j?.hub_state ? uiText('uiScene.eerstBevestigenInDeAgenda2') : r.j?.blocked ? uiText('uiScene.datKanNietBijDit') : uiText('firstsub.failed'), 4000, 'shake');
 
 async function click(e: MouseEvent) {
   if (cur && await samenClick(e.target as HTMLElement, cur.event.id, cur.samen, redraw)) return;
@@ -701,8 +703,8 @@ async function click(e: MouseEvent) {
   switch (b.dataset.sc) {
     case 'share': {
       const url = `${location.origin}/scene/${p.event.id}`;
-      if (await copy(url)) toast('Link gekopieerd.');
-      else await modal({title:'Kopieer deze link',field:{label:'Link voor wie is ingelogd',value:url},ok:'Sluiten'});
+      if (await copy(url)) toast(uiText('context.copied'));
+      else await modal({title:uiText('uiScene.kopieerDezeLink'),field:{label:uiText('uiScene.linkVoorWieIsIngelogd'),value:url},ok:uiText('firstcard.close')});
       return;
     }
     case 'follow': {
@@ -743,7 +745,7 @@ async function click(e: MouseEvent) {
 
 async function openSong(pid: number) {
   const r = await api<Scat & { kind: string; key?: string; band?: string; tracks?: JamTrack[] }>('GET', evPath(`/pool/${pid}`));
-  if (!r.ok) { toast('Openen lukte niet.', 3000, 'shake'); return }
+  if (!r.ok) { toast(uiText('uiScene.openenLukteNiet'), 3000, 'shake'); return }
   if (r.j.kind === 'scat') {
     showScat(r.j as Scat, () => document.getElementById('scatView')?.remove());
     document.querySelector('#scatView .bar')?.after(jamTracks(pid, r.j.tracks));
@@ -751,7 +753,7 @@ async function openSong(pid: number) {
   }
   // The host's own original, its words shared for tonight.
   const b = inspector(r.j.title);
-  b.innerHTML = `<p class="small">Tekst gedeeld door de host: alleen voor wie meespeelt, alleen vanavond.</p><pre class="sclyr" id="scLyrics">${esc(r.j.body)}</pre>`;
+  b.innerHTML = `<p class="small">${uiText('uiScene.tekstGedeeldDoorDeHost')}</p><pre class="sclyr" id="scLyrics">${esc(r.j.body)}</pre>`;
   b.prepend(jamTracks(pid, r.j.tracks));
 }
 
@@ -766,17 +768,17 @@ function jamTracks(pid: number, tracks: JamTrack[] | undefined): HTMLElement {
   const host = cur.acting, label = (t: JamTrack) => `${t.kind === 'karaoke' ? 'Karaoke' : 'Instrumentaal'}: ${esc(t.name)}`;
   const shared = tracks.filter(t => t.shared || !host);
   box.innerHTML = (host
-    ? `<p class="small"><b>Meespeelsporen</b> Deel een instrumentaal of karaokespoor met wie meespeelt: alleen hier, alleen op de jamdag en de dag erna.</p>`
+    ? `<p class="small"><b>${uiText('uiScene.meespeelsporen')}</b> ${uiText('uiScene.deelEenInstrumentaalOfKaraokespoor')}</p>`
       + tracks.map(t => `<label class="row"><input type="checkbox" data-jt="${t.id}"${t.shared ? ' checked' : ''}> ${label(t)}</label>`).join('')
-    : `<p class="small"><b>Meespeelspoor</b> Gedeeld door de host: alleen voor wie meespeelt, tot een dag na de jam.</p>`)
-    + (shared.length ? `<div class="vcrow" data-lv-scope><span class="small">Volume, voor elke speler op dit apparaat</span>${volHtml()}</div>` : '')
+    : `<p class="small"><b>${uiText('uiScene.meespeelspoor')}</b> ${uiText('uiScene.gedeeldDoorDeHostAlleen')}</p>`)
+    + (shared.length ? `<div class="vcrow" data-lv-scope><span class="small">${uiText('uiScene.volumeVoorElkeSpelerOp')}</span>${volHtml()}</div>` : '')
     + shared.map(t => `<div class="pv-row"><span>${label(t)}</span>${previewHtml(evPath(`/pool/${pid}/tracks/${t.id}/audio`),t.name,'Jam',t.duration,true)}</div>`).join('');
   box.addEventListener('change', async e => {
     const c = (e.target as HTMLElement).closest<HTMLInputElement>('[data-jt]');
     if (!c) return;
     const r = await api('PUT', evPath(`/pool/${pid}/tracks`), { recording: +c.dataset.jt!, on: c.checked });
-    if (!r.ok) { c.checked = !c.checked; toast('Dat lukte niet.', 3000, 'shake'); return }
-    toast(c.checked ? 'Gedeeld met wie meespeelt.' : 'Niet meer gedeeld.', 2500, 'nod');
+    if (!r.ok) { c.checked = !c.checked; toast(uiText('firstsub.failed'), 3000, 'shake'); return }
+    toast(c.checked ? uiText('uiScene.gedeeldMetWieMeespeelt') : uiText('uiOverleg.nietMeerGedeeld'), 2500, 'nod');
     openSong(pid);
   });
   return box;
@@ -801,7 +803,7 @@ function wireHost(form: HTMLFormElement) {
 async function saveHost(f: HTMLFormElement, event: Ev, cancel: boolean) {
   const val = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
   const checked = (n: string) => !!(f.elements.namedItem(n) as HTMLInputElement | null)?.checked;
-  if (cancel && !await modal({title:'Deze avond afgelasten?',note:'Iedereen die zich aanmeldde krijgt een melding.',ok:'Afgelasten'})) return;
+  if (cancel && !await modal({title:uiText('uiScene.dezeAvondAfgelasten'),note:uiText('uiScene.iedereenDieZichAanmelddeKrijgt'),ok:'Afgelasten'})) return;
   kindFields(f);
   const instruments: Record<string, number> = Object.create(null);
   if (val('kind') === 'jam') for (const li of f.querySelectorAll<HTMLElement>('.scinst')) {
@@ -818,7 +820,7 @@ async function saveHost(f: HTMLFormElement, event: Ev, cancel: boolean) {
     day: val('day'), part: val('part'), start: val('start'),
   };
   if (body.kind === 'jam') {
-    if (!Object.keys(instruments).length) { toast('Kies minstens één instrument.'); return }
+    if (!Object.keys(instruments).length) { toast(uiText('uiScene.kiesMinstensEenInstrument')); return }
     body.instruments = instruments;
     if (+val('monthly_count')) body.monthly_count = +val('monthly_count');
   } else { body.share_lyrics = false; body.votes_locked = false }
@@ -837,7 +839,7 @@ async function saveHost(f: HTMLFormElement, event: Ev, cancel: boolean) {
   }
   if (!r.ok) { if (r.status === 409 && r.j?.error === 'stale') { conflict(f); f.querySelector('[data-conflict]')?.scrollIntoView({block:'nearest'}); return } failed(r); return }
   delete f.dataset.dirty;
-  toast(cancel ? 'Avond afgelast.' : body.monthly_count ? `${body.monthly_count} avonden in de agenda gezet.` : moved ? 'Bewaard. Wie zich aanmeldde hoort de nieuwe tijd.' : 'Bewaard.', 3000, 'nod');
+  toast(cancel ? uiText('uiScene.avondAfgelast') : body.monthly_count ? `${body.monthly_count} avonden in de agenda gezet.` : moved ? uiText('uiScene.bewaardWieZichAanmelddeHoort') : uiText('firstsub.saved'), 3000, 'nod');
   redraw();
 }
 
@@ -852,16 +854,16 @@ async function submit(e: SubmitEvent) {
     const category = catEl ? catEl.value || 'publiek' : 'publiek';
     const r = await api('PUT', evPath('/rsvp'), { category, instrument: val('instrument'), show_name: !checked('anonymous'), rules: checked('rules') });
     if (!r.ok) { failed(r); return }
-    toast(r.j.status === 'going' ? 'Je bent aangemeld.' : r.j.status === 'waitlist' ? 'Vol: je staat op de wachtlijst. Je hoort het als er plek komt.' : 'Aangevraagd: de host keurt het goed.', 4000, 'nod');
+    toast(r.j.status === 'going' ? uiText('uiScene.jeBentAangemeld2') : r.j.status === 'waitlist' ? uiText('uiScene.volJeStaatOpDe2') : uiText('uiScene.aangevraagdDeHostKeurtHet'), 4000, 'nod');
     redraw();
     return;
   }
   if (f.id === 'scSuggest') {
     const song = +val('song') || 0, title = val('title');
-    if (!song && !title) { toast('Kies een nummer of typ een titel.'); return }
+    if (!song && !title) { toast(uiText('uiScene.kiesEenNummerOfTyp')); return }
     const r = await api('POST', evPath('/pool'), song ? { song } : { title });
     if (!r.ok) { failed(r); return }
-    toast(cur.acting ? 'In de pool.' : 'Voorgesteld; de host neemt het op.', 3000, 'nod');
+    toast(cur.acting ? 'In de pool.' : uiText('uiScene.voorgesteldDeHostNeemtHet'), 3000, 'nod');
     redraw();
     return;
   }

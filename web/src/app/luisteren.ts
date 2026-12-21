@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import {t as liveText} from './i18n.ts';
 import {mountSceneLive} from './scenelive.ts';
 // Authenticated Scene music. The release page, queue and save endpoint all
@@ -16,13 +17,13 @@ import { clock, playQueue, queueItems } from './recplayer.ts';
 export interface ListenItem extends Release { region?: string; genres?: string[] }
 interface Page { offline?: boolean; items: ListenItem[]; before?: string; local?: boolean; public_discover?: boolean }
 type Part = 'volg' | 'nieuw' | 'lijst' | 'eigen' | 'live';
-const sections = {
-  volg: ['Van wie je volgt', 'publish.emptyFollow'],
-  nieuw: ['Nieuw op deze server', 'publish.emptyLatest'],
-  lijst: ['Jouw lijst', 'publish.emptySaved'],
-  eigen: ['Van jou', 'publish.emptyOwn'],
+const sections = uiTable(() => ({
+  volg: [uiText('uiScene.vanWieJeVolgt'), 'publish.emptyFollow'],
+  nieuw: [uiText('uiScene.nieuwOpDezeServer'), 'publish.emptyLatest'],
+  lijst: [uiText('uiScene.jouwLijst'), 'publish.emptySaved'],
+  eigen: [uiText('uiBand.vanJou'), 'publish.emptyOwn'],
   live: ['', ''],
-} as const;
+} as const));
 
 const CSS = `
 #scListening{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;align-items:start}
@@ -56,21 +57,21 @@ function style() {
 }
 
 function travelLabel(id: number) {
-  return travelSource(id) ? 'Van dit apparaat halen' : 'Bewaren voor onderweg';
+  return travelSource(id) ? uiText('uiScene.vanDitApparaatHalen') : uiText('uiScene.bewarenVoorOnderweg');
 }
 function row(x: ListenItem, list = false, offline = false) {
-  const sub = [x.band_name, !offline && x.premiere_until && x.premiere_until > Date.now() && 'Nu in première', list && travelSource(x.id) && 'Op dit apparaat', x.kind && releaseKinds[x.kind], x.duration && clock(x.duration)].filter(Boolean).join(' · ');
-  const play = `<button data-play-release="${x.id}" aria-label="${esc(x.title)} afspelen">${icon('play')}</button>`;
+  const sub = [x.band_name, !offline && x.premiere_until && x.premiere_until > Date.now() && uiText('uiScene.nuInPremiere'), list && travelSource(x.id) && uiText('songs.onDevice'), x.kind && releaseKinds[x.kind], x.duration && clock(x.duration)].filter(Boolean).join(' · ');
+  const play = `<button data-play-release="${x.id}" aria-label="${esc(x.title)} ${uiAttribute('uiOverleg.afspelen')}">${icon('play')}</button>`;
   const keep = list ? `<button class="sm" data-travel-one>${travelLabel(x.id)}</button>` : '';
   if (offline) return `<li data-release="${x.id}"><span class="lslink"><span><b>${esc(x.title)}</b><small class="small">${esc(sub)}</small></span></span>${play}
-    <button data-ls-options aria-expanded="false" aria-label="Meer voor ${esc(x.title)}">⋯</button><div class="lsoptions" hidden>${keep}</div></li>`;
+    <button data-ls-options aria-expanded="false" aria-label="${uiAttribute('uiScene.meerVoor')} ${esc(x.title)}">⋯</button><div class="lsoptions" hidden>${keep}</div></li>`;
   return `<li data-release="${x.id}"><a class="lslink" href="${esc(x.page)}">${coverHtml(x, 46)}
       <span><b>${esc(x.title)}</b><small class="small">${esc(sub)}</small></span></a>
     ${play}
-    <button data-ls-options aria-expanded="false" aria-label="Meer voor ${esc(x.title)}">⋯</button>
+    <button data-ls-options aria-expanded="false" aria-label="${uiAttribute('uiScene.meerVoor')} ${esc(x.title)}">⋯</button>
     ${recLines(x)}
-    ${x.mine ? '<button class="sm" style="grid-column:1/-1" data-ls-share>Delen</button>' : ''}
-    <div class="lsoptions" hidden>${keep}${saveButton(x)}${recButton(x)}${x.mine ? '' : `<button class="sm" data-ls-share>${icon('link')} Delen</button>`}
+    ${x.mine ? `<button class="sm" style="grid-column:1/-1" data-ls-share>${uiText('setlist.share')}</button>` : ''}
+    <div class="lsoptions" hidden>${keep}${saveButton(x)}${recButton(x)}${x.mine ? '' : `<button class="sm" data-ls-share>${icon('link')} ${uiText('setlist.share')}</button>`}
       ${x.mine ? '' : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</div></li>`;
 }
 
@@ -99,15 +100,15 @@ function bindList(root: HTMLElement, page: Page, query: string, onSave?: (x: Lis
     const run = (selector: string) => () => li.querySelector<HTMLElement>(selector)?.click();
     const keep = li.querySelector('[data-travel-one]');
     const travel = keep ? [{label:keep.textContent!, run:run('[data-travel-one]')}] : [];
-    if (page.offline) return [{ label: 'Afspelen', icon: 'play', run: run('[data-play-release]') }, ...travel];
+    if (page.offline) return [{ label: uiText('context.play'), icon: 'play', run: run('[data-play-release]') }, ...travel];
     const saved = li.querySelector('[data-save-release]')?.getAttribute('aria-pressed') === 'true';
     return [
-      { label: 'Afspelen', icon: 'play', run: run('[data-play-release]') },
+      { label: uiText('context.play'), icon: 'play', run: run('[data-play-release]') },
       ...travel,
       { label: liveText('publish.open'), run: run('.lslink') },
-      { label: saved ? 'Uit Jouw lijst halen' : 'Bewaren', run: run('[data-save-release]') },
+      { label: saved ? uiText('uiScene.uitJouwLijstHalen') : uiText('firstcard.save'), run: run('[data-save-release]') },
       ...(li.querySelector('[data-recommend]') ? [{ label: 'Aanraden', run: run('[data-recommend]') }] : []),
-      { label: 'Delen', icon: 'link', run: run('[data-ls-share]') },
+      { label: uiText('setlist.share'), icon: 'link', run: run('[data-ls-share]') },
     ];
   }, liveText('publish.release'));
   root.onclick = async e => {
@@ -122,7 +123,7 @@ function bindList(root: HTMLElement, page: Page, query: string, onSave?: (x: Lis
       do {
         for (const x of items) {
           if (!root.isConnected) return;
-          status.textContent = `Bezig met bewaren… ${done} klaar.`;
+          status.textContent = `${uiText('uiScene.bezigMetBewaren')} ${done} klaar.`;
           if (!x.audio || !await keepTravel(x,true)) failed++;
           else done++;
         }
@@ -133,7 +134,7 @@ function bindList(root: HTMLElement, page: Page, query: string, onSave?: (x: Lis
         cursor = next.j.before;
       } while (items.length);
       b.disabled = false;
-      status.textContent = failed ? `${done} bewaard. Niet alles is gelukt. Controleer je verbinding en vrije ruimte of probeer het later opnieuw.` : `${done} bewaard op dit apparaat. Tot 30 dagen te beluisteren.`;
+      status.textContent = failed ? `${done} ${uiText('uiScene.bewaardNietAllesIsGelukt')}` : `${done} ${uiText('uiScene.bewaardOpDitApparaatTot')}`;
       updateTravel(root,page);
       return;
     }
@@ -148,8 +149,8 @@ function bindList(root: HTMLElement, page: Page, query: string, onSave?: (x: Lis
       const ok = await keepTravel(x,keep);
       b.disabled = false;
       root.querySelector<HTMLElement>('[data-travel-status]')!.textContent = ok
-        ? (keep ? 'Tot 30 dagen op dit apparaat te beluisteren.' : 'Van dit apparaat gehaald.')
-        : 'Bewaren is niet gelukt. Controleer je verbinding en vrije ruimte of probeer het later opnieuw.';
+        ? (keep ? uiText('uiScene.tot30DagenOpDit') : uiText('uiScene.vanDitApparaatGehaald'))
+        : uiText('uiScene.bewarenIsNietGeluktControleer');
       updateTravel(root,page);
       return;
     }
@@ -179,10 +180,10 @@ function updateTravel(root: HTMLElement, page: Page) {
   const count = travelList().length;
   const play = root.querySelector<HTMLButtonElement>('[data-travel-play]')!;
   play.hidden = count===0;
-  play.textContent = `Onderweg afspelen (${count})`;
+  play.textContent = `${uiText('uiScene.onderwegAfspelen')}${count})`;
   if (page.offline) {
     page.items = travelList();
-    if (!count) root.querySelector<HTMLElement>('[data-travel-status]')!.textContent = 'Geen muziek voor onderweg meer op dit apparaat.';
+    if (!count) root.querySelector<HTMLElement>('[data-travel-status]')!.textContent = uiText('uiScene.geenMuziekVoorOnderwegMeer');
   }
   for (const li of root.querySelectorAll<HTMLElement>('[data-release]')) {
     const id = Number(li.dataset.release);
@@ -190,8 +191,8 @@ function updateTravel(root: HTMLElement, page: Page) {
     if (b) b.textContent = travelLabel(id);
     const el = li.querySelector('small');
     if (el) {
-      const sub = (el.textContent || '').replace(' · Op dit apparaat','');
-      el.textContent = sub + (travelSource(id) ? ' · Op dit apparaat' : '');
+      const sub = (el.textContent || '').replace(` ${uiText('uiScene.opDitApparaat')}`,'');
+      el.textContent = sub + (travelSource(id) ? ` ${uiText('uiScene.opDitApparaat')}` : '');
     }
     if (page.offline && !travelSource(id)) li.remove();
   }
@@ -199,7 +200,7 @@ function updateTravel(root: HTMLElement, page: Page) {
 
 export function recentMusic(root: HTMLElement, items: ListenItem[]) {
   style();
-  root.innerHTML = `<h2>Nieuw van wie je volgt</h2><ul class="lsrows">${items.map(x=>row(x)).join('')}</ul><a href="/scene/luisteren">Alles in Luisteren</a>`;
+  root.innerHTML = `<h2>${uiText('uiScene.nieuwVanWieJeVolgt')}</h2><ul class="lsrows">${items.map(x=>row(x)).join('')}</ul><a href="/scene/luisteren">${uiText('uiScene.allesInLuisteren')}</a>`;
   bindList(root, { items }, 'part=volg');
 }
 
@@ -208,7 +209,7 @@ export function showTravelOnly(main: HTMLElement) {
   document.title = 'Onderweg · Akkoord';
   const page = {items:travelList(),offline:true};
   main.innerHTML = `<section id="scListening" style="display:block;max-width:760px;margin:auto;padding:16px;overflow:auto;height:100%">
-    <h1>Jouw lijst</h1><p role="status" data-travel-status>Je bent offline. Hier staan de nummers op dit apparaat.</p>
+    <h1>${uiText('uiScene.jouwLijst')}</h1><p role="status" data-travel-status>${uiText('uiScene.jeBentOfflineHierStaan')}</p>
     <button class="pri" data-travel-play></button><ul class="lsrows">${page.items.map(x=>row(x,true,true)).join('')}</ul></section>`;
   const panel = main.querySelector<HTMLElement>('#scListening')!;
   const paint = () => updateTravel(panel,page);
@@ -220,15 +221,15 @@ export function showTravelOnly(main: HTMLElement) {
 let listeningEvents: AbortController | undefined;
 export function showListening(main: HTMLElement) {
   style();
-  document.title = 'Luisteren · Scene · Akkoord';
+  document.title = uiText('uiScene.luisterenSceneAkkoord');
   const owner = musician() || homeOnly();
   const section = (part: Part) => `<section data-listen="${part}"${part === 'live' ? ' hidden' : ''}>
-    <header><h2>${part==='live'?liveText('live.watch'):sections[part][0]}</h2>${part === 'nieuw' ? '<a data-discover hidden class="btn" href="/luisteren" target="_blank" rel="noopener">Openbare luisterpagina</a>' : ''}${part === 'volg' ? `<button class="pri" data-play-all hidden>${icon('play')} Alles afspelen</button>` : ''}</header>
-    ${part === 'nieuw' ? `<div id="scListenFilters"><select name="region" aria-label="Regio"><option value="mijn">Mijn regio’s</option><option value="overal">Overal</option></select>
-      <input type="search" name="genre" aria-label="Genre" placeholder="Alle genres" list="lsGenres" maxlength="60"><datalist id="lsGenres"></datalist>
-      <select name="kind" aria-label="Soort"><option value="">Alle soorten</option>${Object.entries(releaseKinds).map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select></div>` : ''}
-    ${part === 'eigen' ? `<div id="scListenOwn">${demoButton('Iets uitbrengen')}<a href="/ik/muzikantkaart#mkChannel">${liveText('publish.myReleases')}</a>
-      ${may('beheer') ? `<a href="/opnames">Een take van de band uitbrengen</a><a href="/band/bandpagina#uitgaven">${liveText('publish.bandReleases')}</a>` : ''}</div>` : ''}
+    <header><h2>${part==='live'?liveText('live.watch'):sections[part][0]}</h2>${part === 'nieuw' ? `<a data-discover hidden class="btn" href="/luisteren" target="_blank" rel="noopener">${uiText('uiScene.openbareLuisterpagina')}</a>` : ''}${part === 'volg' ? `<button class="pri" data-play-all hidden>${icon('play')} ${uiText('firstchannel.play')}</button>` : ''}</header>
+    ${part === 'nieuw' ? `<div id="scListenFilters"><select name="region" aria-label="${uiAttribute('firstsub.region')}"><option value="mijn">${uiText('uiScene.mijnRegioS')}</option><option value="overal">${uiText('firstguide.anywhere')}</option></select>
+      <input type="search" name="genre" aria-label="${uiAttribute('uiScene.genre')}" placeholder="${uiAttribute('uiScene.alleGenres')}" list="lsGenres" maxlength="60"><datalist id="lsGenres"></datalist>
+      <select name="kind" aria-label="${uiAttribute('firstday.type')}"><option value="">${uiText('uiScene.alleSoorten')}</option>${Object.entries(releaseKinds).map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select></div>` : ''}
+    ${part === 'eigen' ? `<div id="scListenOwn">${demoButton(uiText('uiScene.ietsUitbrengen'))}<a href="/ik/muzikantkaart#mkChannel">${liveText('publish.myReleases')}</a>
+      ${may('beheer') ? `<a href="/opnames">${uiText('uiScene.eenTakeVanDeBand')}</a><a href="/band/bandpagina#uitgaven">${liveText('publish.bandReleases')}</a>` : ''}</div>` : ''}
     ${part==='live'?'<div id="lsLive" hidden></div>':''}<div class="lsbody" aria-live="polite"></div></section>`;
   main.innerHTML = `<div id="scListening"><div>${section('live')}${section('volg')}${section('nieuw')}</div><div>${section('lijst')}${owner ? section('eigen') : ''}</div></div>`;
   mountSceneLive(main.querySelector<HTMLElement>('#lsLive')!,main.querySelector<HTMLElement>('[data-listen=live]')!);
@@ -268,12 +269,12 @@ export function showListening(main: HTMLElement) {
     if (!res.ok && !offline) {
       if (part === 'live') return;
       if (!more) {
-        body.innerHTML = '<button>Opnieuw laden</button>';
+        body.innerHTML = `<button>${uiText('uiScene.opnieuwLaden')}</button>`;
         body.querySelector('button')!.onclick = () => load(part);
       } else {
         const next = body.querySelector<HTMLButtonElement>('[data-listen-more]')!;
         next.disabled = false;
-        next.textContent = 'Opnieuw laden';
+        next.textContent = uiText('uiScene.opnieuwLaden');
       }
       return;
     }
@@ -290,10 +291,10 @@ export function showListening(main: HTMLElement) {
       main.querySelector('#lsGenres')!.innerHTML = [...genres].sort().map(g => `<option value="${esc(g)}"></option>`).join('');
     }
     const travel = part === 'lijst' && page.items.length ? `<div class="lskeep">
-      ${offline ? '' : '<button data-travel-all>Bewaren voor onderweg</button>'}
+      ${offline ? '' : `<button data-travel-all>${uiText('uiScene.bewarenVoorOnderweg')}</button>`}
       <button data-travel-play hidden></button>
-      <small class="small" role="status" data-travel-status>${offline ? 'Je bent offline. Hier staan de nummers op dit apparaat.' : 'Bewaar je hele lijst tot 30 dagen op dit apparaat. Eén nummer kan ook via het menu ernaast.'}</small></div>` : '';
-    body.innerHTML = travel + (page.items.length ? `<ul class="lsrows">${page.items.map(x=>row(x,part==='lijst',offline)).join('')}</ul>${page.before ? '<button data-listen-more>Meer</button>' : ''}` : part==='live' ? '' : `<p class="small">${offline ? 'Nog geen muziek voor onderweg op dit apparaat.' : liveText(sections[part][1])}</p>`);
+      <small class="small" role="status" data-travel-status>${offline ? uiText('uiScene.jeBentOfflineHierStaan') : uiText('uiScene.bewaarJeHeleLijstTot')}</small></div>` : '';
+    body.innerHTML = travel + (page.items.length ? `<ul class="lsrows">${page.items.map(x=>row(x,part==='lijst',offline)).join('')}</ul>${page.before ? `<button data-listen-more>${uiText('firstday.more')}</button>` : ''}` : part==='live' ? '' : `<p class="small">${offline ? uiText('uiScene.nogGeenMuziekVoorOnderweg') : liveText(sections[part][1])}</p>`);
     if (travel) updateTravel(root,page);
     const next = body.querySelector<HTMLButtonElement>('[data-listen-more]');
     if (next) next.onclick = () => { next.disabled = true; void load(part, true) };
