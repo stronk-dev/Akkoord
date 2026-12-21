@@ -1575,7 +1575,14 @@ The rules are in DESIGN §6.5. In the app:
 - **Ik → Muzikantkaart**: *Mijn Muzikantkaart laten zien* (off by default), naam, instrumenten, regio, genres, *Wanneer kun je* (typed, not from the planner), *Over jou*, and the bands to show (none ticked by default). *Foto tonen* (off by default) shows your picture from the first band on the card. Others see it under Scene → *Muzikanten* (`/scene/muzikanten`): initials, or that picture when *Foto tonen* is on.
 ## 4n. Scene: the hub agenda, event pages and the open jam (built Dec 2026)
 
-- **Where** (reworked 16 Dec 2026, band leader's decision: Scene becomes a rail item, out of Overleg).
+Start with what the musician needs. A departing player leaves a vacancy
+the band can turn into a *Gezocht* draft. A saved search brings someone
+else back to that call to reply privately. *Spelen* leads to a jam sign-up
+and, the next day, a private choice about playing together again. A band
+can announce an existing gig from its planner. A question in *Pleinen*
+keeps the author in the conversation when someone answers.
+
+- **Where.**
   **Scene** is a rail item after Overleg (a globe; on a phone under *Meer*), `web/src/app/sceneview.ts`.
   Its tabs (`.tabs` with `fitTabs`, like Band and Ik) are *Voor jou* (`/scene`), *Pleinen*
   (`/scene/pleinen`, the forum, §4o; SC01 moved it out of Overleg; a dot when a joined plein has
@@ -5893,6 +5900,10 @@ landing page:
 
 ## 4o. Pleinen (Dec 2026)
 
+The café is for meeting people. A question worth finding again belongs
+in a topic. On a phone, open *Scene* from *Meer*, then choose *Pleinen*
+and the relevant group.
+
 - **Topics** (SC02). Musicians open a question in Scene → Pleinen, or start one directly from the list or a plein. The optional region filters titles across the account. A title suggestion links to an existing discussion without blocking submission. The topic page (`/scene/onderwerp/{id}`) uses flat chronological messages with inline quotes. Starting or replying follows the topic until explicitly switched off. The archive keeps old message links. Regional channels remain available during the transition.
 - **Voor jou** (SC06). Scene opens with the musician's outstanding requests, their own and band calls, contextual tips and up to five recommendations for this week. The region switch follows the account. The rehearsal preparation card stays on Liedjes. The Agenda lives at `/scene/agenda` and Gids combines the musician and band directories. The audience without a musician card retains its agenda. Musicians can sign up for events and open Spelen even without a band.
 - **Announce a gig** (SC13). In a confirmed gig on the planner day, *Laten weten* offers followers, the Scene agenda, public visibility and a plein card. The appointment, event audience line and card picker open that same sheet. Previous band choices are suggestions until submitted. After the date the host can read the names of people who answered *Ik kom* in *Hoe ging het*. These are RSVPs, not attendance.
@@ -5955,8 +5966,8 @@ landing page:
   such takes can be shared in a plein.
 ## 4v. Prikbord (built Dec 2026; DESIGN §10.9)
 
-- **Where.** Scene → *Prikbord* (`/scene/prikbord`, the rail item's second
-  tab, §4n). *Gezocht plaatsen* sits in Band → Leden under *Iemand
+- **Where.** Scene → *Prikbord* (`/scene/prikbord`, next to *Pleinen* and
+  *Spelen*, §4n). *Gezocht plaatsen* sits in Band → Leden under *Iemand
   zoeken* (with the band's open Gezocht); *Beschikbaar plaatsen* under Ik →
   Muzikantkaart. *Van mij* and *Zoekopdrachten* are buttons on the board.
 - **Board.** One intro line (what the board is, 30 days, who is named), a
