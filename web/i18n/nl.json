@@ -5678,7 +5678,7 @@
   "uiOpnames.watIsHet": "Wat is het?",
   "uiOpnames.ietsAndersInstrumentaalKaraokeOf": "Iets anders: instrumentaal, karaoke of losse sporen",
   "uiOpnames.gekozenEenAvondKloptDat": "Gekozen: een avond. Klopt dat niet? Kies hierboven wat het is.",
-  "uiOpnames.maximaal": "Maximaal",
+  "uiOpnames.maximaal": "Maximaal {size} per bestand.",
   "uiOpnames.kiesEerstWatJeToevoegt": "Kies eerst wat je toevoegt: een avond (repetitie, optreden, jam, soundcheck), de studio, een idee, iets van thuis, een les of het origineel.",
   "uiOpnames.uploaden": "Uploaden",
   "uiOpnames.neemNuOpMetDe": "Neem nu op met de microfoon van dit apparaat; de opname blijft privé tot je hem deelt",
@@ -11839,5 +11839,6 @@
   "copy.redirect": "Doorverwijzing",
   "copy.error": "Fout",
   "copy.brand": "Akkoord",
-  "copy.keepAudio": "Je eigen opnames blijven hier als je een band verlaat of je kaart verwijdert."
+  "copy.keepAudio": "Je eigen opnames blijven hier als je een band verlaat of je kaart verwijdert.",
+  "copy.uploading": "Uploaden:"
 }

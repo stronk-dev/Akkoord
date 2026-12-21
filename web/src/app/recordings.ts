@@ -1,3 +1,4 @@
+import { locale } from './i18n.ts';
 import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
 import { showGone, goneLine, isGone } from './gone.ts';
@@ -212,7 +213,7 @@ export function clock(s: number): string {
 }
 const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) =>
   d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', o) : '';
-export const fmtBytes = (n: number) => n >= 1 << 30 ? (n / (1 << 30)).toFixed(1).replace('.', ',') + ' GB' : Math.max(1, Math.round(n / (1 << 20))) + ' MB';
+export const fmtBytes = (n: number) => n >= 1 << 30 ? (n / (1 << 30)).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' GB' : Math.max(1, Math.round(n / (1 << 20))) + ' MB';
 const isoDay = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
 // Match validDay in the planner API. Native date inputs can emit a change
 // for every digit of a year, including intermediate years such as 0002.
@@ -746,7 +747,7 @@ function fail(u: Up, msg: string, discard = false) {
 function upProgress(u: Up) {
   const pct = Math.floor((u.sent / u.file.size) * 100);
   const bar = document.getElementById('rUpBar'), txt = document.getElementById('rUpTxt');
-  if (bar && cur?.id === u.id) { bar.style.width = pct + '%'; txt!.textContent = u.err || `Uploaden: ${pct}% (${fmtBytes(u.sent)} ${uiText('uiAgenda.van')} ${fmtBytes(u.file.size)})` }
+  if (bar && cur?.id === u.id) { bar.style.width = pct + '%'; txt!.textContent = u.err || `${uiText('copy.uploading')} ${pct}% (${fmtBytes(u.sent)} ${uiText('uiAgenda.van')} ${fmtBytes(u.file.size)})` }
   const li = document.querySelector(`#rList [data-id="${u.id}"] .rbadge`);
   if (li) li.textContent = u.failed ? uiText('uiLiedjes.mislukt') : `${pct}%`;
 }
@@ -1092,7 +1093,7 @@ function formHtml() {
     <details class="rmorek small"${k === 'backing' || k === 'karaoke' || (k === 'stem' && o !== 'studio') ? ' open' : ''}><summary>${uiText('uiOpnames.ietsAndersInstrumentaalKaraokeOf')}</summary>${kindPicker(k, ['backing', 'karaoke', 'stem'])}</details>
     ${f.guessed ? `<p class="small rnote">${uiText('uiOpnames.gekozenEenAvondKloptDat')}</p>` : ''}
     <label class="rpick"><input type="file" id="rFile" accept="${ACCEPT}" multiple><span>${icon('upload')} ${pick}</span></label>
-    ${caps.max_file?`<span class="small">${uiText('uiOpnames.maximaal')} ${fmtBytes(caps.max_file)} per bestand.</span>`:''}
+    ${caps.max_file?`<span class="small">${uiText('uiOpnames.maximaal', {size: fmtBytes(caps.max_file)})}</span>`:''}
     ${!k ? `<p class="small rnote">${uiText('uiOpnames.kiesEerstWatJeToevoegt')}</p>` : k === 'session' ? session : looseHtml}
     <div class="row"><button class="pri" type="submit"${files.length && k ? '' : ' disabled'}>${icon('upload')} ${uiText('uiOpnames.uploaden')}${many ? ` (${files.length})` : ''}</button>
       ${k === 'session' || k === 'home' || !k ? `<button type="button" data-a="record" data-tip="${uiAttribute('uiOpnames.neemNuOpMetDe')}">${icon('mic')} ${uiText('uiOpnames.opnemenInDeBrowser')}</button>` : ''}
