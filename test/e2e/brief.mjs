@@ -31,7 +31,9 @@ try {
   await A.until(`return document.querySelector('[data-a=sheet][data-id="${ev.id}"]')`);
   await A.click(`[data-a=sheet][data-id="${ev.id}"]`);
   check(await A.until(`return document.querySelector('#gsBrief [data-b=make]')`, 8000), 'the day sheet of a confirmed gig offers Briefing zonder account', await A.ev(`return document.getElementById('gsBrief')?.innerText`));
-  check(/Nooit liedteksten/.test(await A.text('#gsBrief')) && /Werkt tot en met/.test(await A.text('#gsBrief')), 'it says what never goes along and when it stops');
+  const notice = await A.text('#gsBrief');
+  check(/Geen liedteksten of interne notities/.test(notice) && /Werkt tot en met/.test(notice), 'the brief excludes lyrics and internal notes and shows its expiry', notice);
+  check(await A.ev(`const plot=document.querySelector('#gsBrief input[name=plot]');return !!plot && !plot.checked && /voornamen, inputlijst en aanwijzingen voor de techniek/.test(plot.labels[0].textContent)`), 'including first names and technical details in the stage plan requires an explicit tick', notice);
   await A.ev(`document.querySelector('#gsBrief input[name=contact]').click();document.querySelector('#gsBrief input[name=setlist]').click()`);
   await A.click('#gsBrief [data-b=make]');
   const url = await A.until(`return document.getElementById('gbUrl')?.value`);
