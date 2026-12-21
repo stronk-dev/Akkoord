@@ -268,6 +268,21 @@ func jsonBody(v any) []byte {
 	return b
 }
 
+func TestBandStartRoute(t *testing.T) {
+	if bandStartRoute(nil) != "request" {
+		t.Fatal("bandless account needs a request")
+	}
+	bands := []store.MyBand{{Tier: store.TierWacht}}
+	if bandStartRoute(bands) != "waiting" {
+		t.Fatal("waiting for approval")
+	}
+	for _, tier := range []string{store.TierLid, store.TierInvaller, store.TierAanhang, store.TierOudLid} {
+		if bandStartRoute(append(bands, store.MyBand{Tier: tier})) != "direct" {
+			t.Fatal(tier)
+		}
+	}
+}
+
 func TestPersonalAcrossBandsAndNotices(t *testing.T) {
 	ts, st := setup(t)
 	ctx := context.Background()
@@ -424,6 +439,12 @@ func TestPersonalAcrossBandsAndNotices(t *testing.T) {
 		t.Fatalf("Bert's agenda shows another band: %+v", ag)
 	}
 	// Start a band from the menu.
+	var route struct {
+		Route string `json:"band_start"`
+	}
+	if code := a.do("GET", "/api/me", nil, &route); code != 200 || route.Route != "direct" {
+		t.Fatalf("direct route: %d %#v", code, route)
+	}
 	var nb struct{ Slug string }
 	if code := a.do("POST", "/api/bands", map[string]any{"name": "Nieuwe Band"}, &nb); code != 201 || nb.Slug != "nieuwe-band" {
 		t.Fatalf("new band = %d %+v", code, nb)

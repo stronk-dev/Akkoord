@@ -76,6 +76,10 @@ try {
   check(JSON.stringify(await railShown(J)) === '["vandaag","overleg","scene","ik"]', 'no band: Vandaag, Overleg (own Gesprekken), Scene and Ik in the rail', await railShown(J));
   check(await J.ev(`return document.getElementById('srchBtn')?.hidden!==false&&!document.getElementById('noticeBtn').hidden`), 'no band: no search, but the bell in the header');
   await both(J, 'geenband', '#tErbij');
+  await J.click('#tErbij a[href="/aanvragen"]');
+  check(await J.until(`return !!document.querySelector('#vAanvraag.active #aqForm #aqBand')?.offsetWidth&&document.querySelector('#aqWrap').textContent.includes('beheerder')&&(await (await fetch('/api/me')).json()).band_start==='request'`), 'without a band: starting a band opens the approval form');
+  await J.go('/vandaag');
+  await J.until(`return !!document.querySelector('#vToday.active #tErbij')`);
   await J.click('nav.rail a[data-nav=ik]');
   // The same Ik as anyone's (UX §4ad): Overzicht, without a band; the ways back in stay on the start page.
   check(await J.until(`return location.pathname==='/ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='overzicht'&&/geen band/.test(document.querySelector('#ikOverview .tkctx')?.textContent||'')&&!!document.getElementById('ovAccount')`), 'no band: Ik opens on Overzicht, who you are and your account', await J.ev(`return location.pathname`));
@@ -163,6 +167,7 @@ try {
   check((await railShown(S)).includes('vandaag'), 'oud-lid: Vandaag in the rail');
   check(await S.ev(`return !document.querySelector('[id^=wLoop]')`), 'oud-lid: no Muziek maken (U96)');
   await both(S, 'oudlid-start', '#tErbij');
+  check(await S.ev(`return (await (await fetch('/api/me')).json()).band_start==='direct'&&!document.querySelector('#tErbij a[href="/aanvragen"]')&&!!document.querySelector('#bandBtn')?.offsetWidth`), 'former member with direct access gets no competing approval link');
   // What waits for you comes first (UX §4af, J44): the way back into a band is in view without
   // scrolling, above Afscheid and the Muzikantkaart, at both widths.
   for (const [w, h] of [[1440, 900], [390, 844]]) {

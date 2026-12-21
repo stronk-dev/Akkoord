@@ -243,7 +243,7 @@ func (s *server) joinPing(r *http.Request, m store.Member) {
 func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	bands, _ := s.st.Bands(r.Context(), m.Account)
 	tier, _ := s.st.MemberTier(r.Context(), m)
-	out := map[string]any{"id": m.ID, "name": m.DisplayName, "workspace": m.Workspace, "account": m.Account, "bands": bands,
+	out := map[string]any{"id": m.ID, "name": m.DisplayName, "workspace": m.Workspace, "account": m.Account, "bands": bands, "band_start": bandStartRoute(bands),
 		"instrument": s.st.Instrument(r.Context(), m.ID), "tier": tier,
 		"may": tierMayList(tier)} // the rules of tierrules.go this tier has: the client's may()
 	// Admin status only ever reaches the admin themself (admin.go).
@@ -285,7 +285,7 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 // member, no band, the account's own flags only. home: it was ever let in
 // and keeps the whole home (tiers.go homeRoutes, ownership step 4).
 func (s *server) bandlessMe(r *http.Request, m store.Member) map[string]any {
-	out := map[string]any{"id": 0, "name": m.DisplayName, "workspace": store.Workspace{}, "account": m.Account, "bands": []store.Band{}, "tier": store.TierNone}
+	out := map[string]any{"id": 0, "name": m.DisplayName, "workspace": store.Workspace{}, "account": m.Account, "bands": []store.Band{}, "tier": store.TierNone, "band_start": bandStartRoute(nil)}
 	if s.st.HasHome(r.Context(), m.Account) {
 		out["home"] = true
 		if s.st.Musician(r.Context(), m.Account) {
