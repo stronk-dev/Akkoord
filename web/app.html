@@ -2033,7 +2033,9 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 #tussendoor[open]{display:flex;flex-direction:column;gap:12px}
 #tussendoor :is(header,footer>div),#tussendoor .td-list button{display:flex;gap:8px;align-items:center;justify-content:space-between}
 #tussendoor :is(p,h2){margin:0}
-#tussendoor input{font-size:16px;flex:none;width:100%;min-height:44px}
+/* The picker already pads its list and footer. Use the same edges for
+   search, including its focus ring, without the generic panel margins. */
+#tussendoor>input[type=search]{font-size:16px;flex:none;min-width:0;width:auto;margin:0;min-height:44px}
 #tussendoor .td-list{max-height:36dvh;min-height:64px;overflow:auto;overscroll-behavior:contain}
 #tussendoor .td-list button{width:100%;min-height:48px;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 12px}
 #tussendoor .td-list button[aria-pressed=true]{background:color-mix(in srgb,var(--acc) 10%,var(--card));box-shadow:inset 4px 0 var(--acc)}

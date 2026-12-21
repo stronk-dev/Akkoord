@@ -394,7 +394,16 @@ try {
     if(!await p.until("return !!document.querySelector('#tussendoor [data-id]')"))throw Error('missing picker');
     await p.type('#tussendoor input',title);
   };
+  const pickerFits=async(p,label)=>{
+    const g=await p.ev(`const d=document.querySelector('#tussendoor'),r=d.getBoundingClientRect();
+      const bounds=sel=>{const b=d.querySelector(sel).getBoundingClientRect();return [b.left,b.right,b.height]};
+      return {inside:r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,
+        overflow:d.scrollWidth-d.clientWidth,search:bounds('input[type=search]'),list:bounds('.td-list'),actions:bounds('footer')}`);
+    check(g.inside&&g.overflow<=1&&g.search[2]>=44&&[0,1].every(i=>
+      Math.abs(g.search[i]-g.list[i])<=1&&Math.abs(g.search[i]-g.actions[i])<=1),label+' picker fits with search aligned to results and actions',g);
+  };
   await pick(a,'haven');
+  await pickerFits(a,'desktop');
   check(await a.ev("return tussendoor.querySelectorAll('[data-id]').length===1 && tussendoor.querySelector('strong').textContent==='Havenlicht'"),'search the band library locally');
   if(shots)await a.shot(shots+'/picker-1440.png');
   await a.click('#tussendoor [data-ready]');
@@ -455,7 +464,10 @@ try {
   await action(b,'Sessie starten');
   check(await status(b,'Jij leidt'),'phone owns the session before preparing');
   await pick(b,'Los zand');
-  check(await b.ev("const r=tussendoor.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight && tussendoor.scrollWidth<=tussendoor.clientWidth+1"),'phone picker fits');
+  for(const [w,h] of [[320,740],[360,800],[390,844]]){
+    await b.size(w,h);
+    await pickerFits(b,'phone '+w);
+  }
   if(shots)await b.shot(shots+'/picker-390.png');
   await b.click('#tussendoor [data-call]');
   check(await b.until("return !stage.hidden&&stage.textContent.includes('Los zand')"),'call without a set');
