@@ -1778,6 +1778,9 @@ body.kb nav.rail{display:none}
   .tabs{align-items:stretch}
   .tabs a{padding:8px 6px;font-size:14px;gap:3px;min-height:42px;justify-content:center}
   .tabs .ic,.tabs [data-ic]{display:none}
+  /* Keep the middle house-rules link readable without pushing news off screen. */
+  #ovTabs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr)}
+  #ovTabs a{min-width:0;min-height:44px;padding-inline:4px;white-space:normal;overflow-wrap:anywhere;text-align:center}
   #bTabs a{flex:1 0 auto}
   #bTabs .tlong{display:none}#bTabs .tshort{display:inline}
   .setl{padding:8px 10px 24px}

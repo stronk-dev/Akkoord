@@ -56,7 +56,7 @@ function measure() {
   for (const e of document.querySelectorAll('html,body,body *')) {
     if (!(e instanceof HTMLElement) || !e.clientWidth || !e.clientHeight || !e.checkVisibility({visibilityProperty:true,opacityProperty:true})) continue;
     visible++;
-    const strip = e.matches('#bTabs,#ikTabs,.seclist,#sFacts,#src,#srcHl');
+    const strip = e.matches('#bTabs,#ikTabs,#ovTabs,.seclist,#sFacts,#src,#srcHl');
     if (strip) strips.push([label(e),e.clientWidth,e.scrollWidth]);
     if (e.scrollWidth <= e.clientWidth) continue;
     const style = getComputedStyle(e);
@@ -113,6 +113,15 @@ export async function checkScrollbars(p, db, {set, song, channel, post}) {
         for (const path of urls) {
           await p.go(path);
           const m=await capture(width,path,view);
+          if (view === 'vOver' && width === 390) {
+            check(await p.ev(`const nav=document.getElementById('ovTabs'), bar=nav.getBoundingClientRect();
+              const links=[...nav.querySelectorAll('a[href]')];
+              return links.length===3 && links.every(a=>{
+                const r=a.getBoundingClientRect();
+                return a.tabIndex===0 && r.width>=44 && r.height>=44 && r.left>=bar.left-1 && r.right<=bar.right+1 &&
+                  a.scrollWidth<=a.clientWidth+1 && a.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+              })`), path+' at 390: all three links are visible and keyboard reachable',m.strips);
+          }
           if (path === '/ik' || path === '/band') {
             check(m.strips.some(([id]) => width===390 ? id.endsWith('Secs') : id.endsWith('Tabs')), `${path} at ${width}: visible sections or wrapped tabs`, m.strips);
           }
