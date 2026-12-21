@@ -1,0 +1,91 @@
+// Public entry from the band's page and the public agenda with a separate
+// visitor profile. Only the live service and browser media edges are synthetic.
+import {execFileSync} from 'node:child_process';
+import {page,check,finish,sleep} from './cdp.mjs';
+import {fake} from './live-rtc.mjs';
+const [base,invite,bin,db]=process.argv.slice(2);
+const sql=q=>execFileSync('sqlite3',['-cmd','.timeout 5000',db,q],{encoding:'utf8'}).trim();
+const call=(p,method,path,body)=>p.ev(`const r=await fetch(${JSON.stringify(path)},{method:'${method}',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${JSON.stringify(JSON.stringify(body))}});
+  const j=await r.json().catch(()=>null);return {status:r.status,id:j?.id,page:j?.public_url}`);
+const go=async(p,path)=>{
+  await p.send('Page.bringToFront');
+  await p.send('Page.navigate',{url:base+path});
+  await sleep(220);
+  return p.until(`return location.pathname===${JSON.stringify(path)}&&document.readyState==='complete'`);
+};
+const shot=async(p,name,w)=>{
+  if(process.env.E2E_SHOTS)await p.shot(`${process.env.E2E_SHOTS}/livepublic-${name}-${w}.png`);
+};
+const fits=p=>p.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('video,button:not([hidden])')].filter(el=>el.offsetWidth).every(el=>{const r=el.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.height>=44})`);
+const movie='a[href^="/kijken/"]';
+const noPrivate=p=>p.ev(`return !document.body.textContent.match(/Kelderzaal|Besloten notitie|Testpersoon/) && !document.querySelector('.liveChat,#vLive,script[src*="/app."]')`);
+const play=async(p,w)=>{
+  check(await p.ev(`return !!document.querySelector('#watch')?.offsetWidth&&!window.edges.length&&!document.querySelector('video').dataset.source`),w+' explicit play before granting access');
+  check(await fits(p)&&await noPrivate(p),w+' visitor player fits and omits chat, host and venue details');
+  await shot(p,'ready',w);
+  await p.click('#watch');
+  check(await p.until(`return window.edges.some(e=>e.host==='playback.test'&&e.safe&&e.token)&&document.querySelector('video').srcObject?.active`,9000),w+' public playback on the signed edge');
+  check(await fits(p)&&await noPrivate(p),w+' visitor playback fits with no member interface');
+  await shot(p,'playing',w);
+};
+try{
+  const owner=await page(base),visitor=await page(base);
+  await visitor.send('Page.addScriptToEvaluateOnNewDocument',{source:'('+fake.toString()+')()'});
+  await owner.join(invite,'Testpersoon');
+  execFileSync(bin,['admin','grant','-account',sql('SELECT min(id) FROM accounts'),'-data',db]);
+  check((await call(owner,'POST','/api/admin/frameworks',{action:'connect',endpoint:'https://frameworks.test/graphql',token:'fake',rev:0,confirm:true})).status===200,'local synthetic video service');
+  sql("UPDATE plans SET live=1,video=1,may_public=1 WHERE key='basis'");
+  const day=sql("SELECT date('now','localtime')");
+  const event=await call(owner,'POST','/api/planner/events',{day,part:'avond',kind:'optreden',state:'bevestigd',place:'Kelderzaal',note:'Besloten notitie'});
+  check(event.status===201,'tonight’s concert',event);
+  const gig='/api/band/page/gigs/'+event.id;
+  check((await call(owner,'PUT','/api/band/page',{region:'amsterdam',public:{on:true,gigs:true}})).status===200&&
+    (await call(owner,'PUT',gig,{public:true})).status===204,'public band and concert');
+  const band=new URL((await call(owner,'GET','/api/band/page')).page,base).pathname;
+  const settings=await call(owner,'PUT','/api/live/events/'+event.id,{enabled:true,audience:'public'});
+  check(settings.status===200,'enable broadcasting at this concert',settings);
+  const options={event:event.id,audience:'public',record:true,replay:'30d',notice:true};
+  check((await call(owner,'POST','/api/live/streams',options)).status===403,'no public broadcast without rights confirmation');
+  const stream=await call(owner,'POST','/api/live/streams',{...options,rights:true});
+  check(!!stream.id,'authorized public broadcast',stream);
+  if(!stream.id)throw Error('broadcast creation failed');
+  check(await owner.until(`return (await (await fetch('/api/live/streams/${stream.id}')).json()).state==='live'`,23000),'real signal before listing');
+  let path;
+  for(const [w,h,from] of [[390,844,band],[1440,900,'/uitagenda']]){
+    await visitor.size(w,h);
+    await go(visitor,from);
+    const link=await visitor.ev(`const a=document.querySelector('${movie}');return a&&{path:a.pathname,label:a.textContent}`);
+    check(link?.label.includes('Nu live')&&(!path||path===link.path)&&await noPrivate(visitor),w+' concert is findable from '+from,link);
+    if(!link)throw Error('missing public entry');
+    path=link.path;
+    await shot(visitor,'entry',w);
+    await visitor.click(movie);
+    check(await visitor.until(`return location.pathname==='${path}'&&!!document.querySelector('#watch')`),w+' visitor reaches the concert without signing in');
+    await play(visitor,w);
+  }
+  const headers=await fetch(base+path);
+  check(headers.headers.get('content-security-policy').includes("connect-src 'self'")&&!headers.headers.get('content-security-policy').includes('playback.test')&&!(await headers.text()).includes('fwjwt'),'landing page has no edge or token');
+  const grantPage=await fetch(base+path,{method:'POST',headers:{Origin:new URL(base).origin},body:new URLSearchParams({protocol:'WHEP',part:'0'})});
+  const csp=grantPage.headers.get('content-security-policy')||'';
+  check(grantPage.ok&&csp.includes("connect-src 'self' https://playback.test; media-src https://playback.test")&&!csp.includes('*')&&grantPage.headers.get('referrer-policy')==='no-referrer'&&grantPage.headers.get('cache-control').includes('no-store'),'one edge allowed only for a deliberate play',grantPage.status);
+  check((await call(owner,'POST','/api/live/streams/'+stream.id+'/stop',{})).status===200,'host stops live playback');
+  check(await visitor.until(`return !document.querySelector('video').srcObject&&document.querySelector('.tag').textContent==='Afgelopen'`,16000),'viewer stops on end');
+  await go(visitor,band);
+  check(await visitor.ev(`return document.querySelector('${movie}')?.textContent.includes('Terugkijken')`),'public replay on the band page');
+  await visitor.click(movie);
+  check(await visitor.until(`return location.pathname==='${path}'&&document.querySelector('#watch')?.disabled&&document.body.innerText.includes('Safari')&&!window.edges.length`),'unsupported browser explains native HLS without requesting video');
+  // Simulate native HLS without sending a real media request.
+  await visitor.send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    HTMLMediaElement.prototype.canPlayType=()=>'probably';
+    Object.defineProperty(HTMLMediaElement.prototype,'src',{set(raw){const u=new URL(raw);window.signedReplay=u.hostname==='playback.test'&&u.searchParams.has('fwjwt')}});
+    HTMLMediaElement.prototype.play=async()=>{};
+  `});
+  await go(visitor,path);
+  await visitor.click('#watch');
+  check(await visitor.until('return window.signedReplay===true')&&await noPrivate(visitor),'native browser receives only the signed replay');
+  check((await call(owner,'PUT',gig,{public:false})).status===204,'withdraw concert from public listings');
+  check((await fetch(base+path)).status===404&&(await fetch(base+'/api'+path+'/play?protocol=HLS',{method:'POST',headers:{'X-Akkoord':'1'}})).status===404,'withdrawal invalidates the page and renewal');
+  await go(visitor,band);
+  check(await visitor.ev(`return !document.querySelector('${movie}')`),'withdrawal removes the public replay');
+  finish();
+}catch(e){finish(e)}

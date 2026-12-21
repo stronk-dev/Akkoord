@@ -6,6 +6,10 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migrations 0183 and 0184 add follower notices for musician streams and
+  revocable public live and replay links. Public pages use a separate
+  player at `/kijken/{key}`. See `docs/LIVE.md` for browser support.
+
 - Migration 0182 links archived video to the originating broadcast, clip
   selection and private session recording. The media volume must support
   hard links. See `docs/LIVE.md` for recovery and playback without ffmpeg.

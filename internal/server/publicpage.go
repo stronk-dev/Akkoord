@@ -142,6 +142,7 @@ func (s *server) takeURL(slug string, ws, id int64) string {
 // publicView is everything the template gets: built from the filtered
 // lists only, so nothing else of the band can reach the page.
 type publicView struct {
+	Streams, Replays                                    []publicLiveRow
 	Name, Slug, Bio, Initials, Region, Desc, URL, Image string
 	Genres                                              []string
 	Links                                               []publicLink
@@ -244,6 +245,16 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 		return
 	}
 	v := publicView{Ask: ask, Name: b.Name, Slug: p.Public.Slug, Initials: bandInitials(b.Name), Region: regionName(p.Region), Genres: p.Genres, Indexable: p.Public.Indexable}
+	for _, row := range s.publicLiveRows(ctx, ws, 0) {
+		if row.Replay {
+			if row.Date != "" {
+				row.Date = nlDate(row.Date)
+			}
+			v.Replays = append(v.Replays, row)
+		} else {
+			v.Streams = append(v.Streams, row)
+		}
+	}
 	if p.Public.Bio {
 		v.Bio = b.Bio
 	}

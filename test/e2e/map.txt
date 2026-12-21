@@ -778,6 +778,15 @@ web/src/app/ikopnames.ts livehome
 web/src/app/luisteren.ts livehome
 web/src/app/muzikant.ts livehome
 web/src/app/scenevoorjou.ts livehome
+test/e2e/livepublic.mjs SELF
+internal/server/publicwatch.go livepublic
+internal/server/publicwatch_test.go NONE
+web/src/watch.ts livepublic
+internal/server/publicposter.go livepublic
+internal/server/publicpage.go livepublic
+internal/server/publicagenda.go livepublic
+web/src/app/broadcastrtc.ts livepublic
+test/e2e/live-rtc.mjs livepublic
 test/e2e/livearchive.mjs SELF
 internal/db/migrations/0182_live_archive.sql livearchive
 internal/server/livearchive.go livearchive
