@@ -708,7 +708,7 @@ func TestInvallerBoardFallback(t *testing.T) {
 		t.Fatal("missing link to the existing Gezocht")
 	}
 	status, body := raw(t, w.kees, "/api/prikbord/"+itoa(post.ID))
-	if status != 200 || !strings.Contains(body, "basgitaar") || !strings.Contains(body, "invaller") || !strings.Contains(body, "utrecht") {
+	if status != 200 || !strings.Contains(body, `"genres":[]`) || !strings.Contains(body, "basgitaar") || !strings.Contains(body, "invaller") || !strings.Contains(body, "utrecht") {
 		t.Fatalf("public posting: %d %s", status, body)
 	}
 	for _, bad := range []string{"Koffers mee", "12550", "De Vorst", "21:15"} {
