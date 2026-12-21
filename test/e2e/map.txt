@@ -776,6 +776,8 @@ internal/server/live.go         followset
 internal/server/tiers.go        followset
 web/src/app/live.ts             followset
 web/src/app/bandsession.ts      followset
+web/src/app/stagesight.ts       followset gig
+web/src/song/sight.ts           followset gig
 web/src/app/tussendoor.ts       followset
 web/src/app/follow.ts           followset
 web/src/app/import.ts           followset
@@ -947,7 +949,7 @@ web/src/song/strip.ts             layout
 web/src/song/layout.ts            layout
 web/src/song/staff.ts             layout tabedit
 web/src/song/tabgrid.ts           tabedit
-web/src/song/render.ts            layout
+web/src/song/render.ts            layout followset
 web/src/song/sheetlayout.ts       layout
 web/src/song/solo.ts              layout
 web/src/song/paper.ts             layout

@@ -1399,8 +1399,8 @@ export const JOURNEYS = c => {
       alts: [[{ ...straksSet, pre: true }, ...leadSection]],
       trigger: { ...openSet, steps: leadSection },
       goal: '#stage .ak-chunk.cur' }),
-    J('leider-who-sees', 'leider', 'weekly', 'desk', 'While leading, see at a glance which part each follower\'s screen shows and what falls off it', { moment: 'glance', hands: 'both', eyes: 'glance', noise: 'stage', momentBudget: 3, home: 'Podium → Samen leiden: one outline on the leader\'s sheet that every follower\'s screen fits',
-      none: 'not built: what a follower\'s scroll or page shows is not drawn on the leader\'s sheet (deferred to a phase 2 of P54)' }),
+    J('leider-who-sees', 'leider', 'weekly', 'desk', 'See the lines every follower can read and which lines fall outside', { moment: 'hands-free', hands: 'none', eyes: 'chart', noise: 'stage', momentBudget: 0, home: 'Podium → Samen leiden: one common outline on the sheet',
+      none: 'three simultaneous screens, exercised in followset.mjs: a tablet leader and two phones, one reads ahead and returns with Naar nu, 0 taps by the leader' }),
     J('lid-live-note', 'lid', 'weekly', 'phone', 'Note something during the rehearsal without stopping playing ("bridge te snel")', { moment: 'hands-free', hands: 'none', eyes: 'band', noise: 'rehearsal', momentBudget: 0, home: 'the session or the sheet, while playing',
       none: 'no note form is reachable while playing: a kanttekening is a song revision typed in a bar, an agenda note means leaving the sheet; recorder markers help only afterwards (#340d)' }),
 

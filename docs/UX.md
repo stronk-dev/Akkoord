@@ -85,7 +85,7 @@ Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agend
 `lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
 `les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `drummer-click`, `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`,
 `leider-lead-section` (`none`), `leider-point` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
-and at a glance `leider-who-sees` (`none`), `leider-chunk-see`. Terugluisteren: `lid-session`, `lid-take`,
+and at a glance `leider-who-sees` (three screens in `followset`), `leider-chunk-see`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-carry`,
 `lid-lately`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-idea-to-song`, `lid-fix-cut`, `lid-open-night`, `lid-processing`, `lid-split-session`, `lid-find-old-session`, `lid-find-jam`, `lid-studio-plan`, `lid-studio-mixes`,
 `lid-upload`, `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`. The whole
@@ -6952,6 +6952,13 @@ leader's next turn brings it to the same lines.
   (telefoon)": this device's screen and which screen sets the chunk size. A turn
   (pedal, key, tap on the side, swipe) moves one of the leader's screens; every
   device follows to the same lines.
+- *Samen in beeld* is one outline on the leader's sheet around the lines
+  visible on every following screen. Short dashed marks in the margin show
+  lines someone cannot see. A wrapped line or chord/lyric pair must fit in
+  full. *Geen overlap* means the players are reading different parts of the
+  song. While a report for this cue is missing the frame waits. Reading
+  ahead locally, returning with *Naar nu*, turning and scrolling within a
+  late screen's chunk all update the frame without a tap by the leader.
 - A follower: their own screens of the same chunks; on a large screen the
   leader's chunk reads "nu" when it is not the first. A turn of their own reads
   on or back and keeps Volgt; *Naar nu* (one tap) or the leader's next turn
