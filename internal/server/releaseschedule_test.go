@@ -21,10 +21,16 @@ func TestReleaseSchedule(t *testing.T) {
 	id := relID(r)
 	page := "/api/releases/" + id
 	want(t, f.b.do("GET", page, nil, nil), 200)
+	makeAdmin(t, f.st, f.a)
+	var preview testPreview
+	want(t, f.a.do("POST", "/api/band/releases/secret-links/"+id, map[string]int{}, &preview), 201)
+	audio := previewURL(t, f.ts.URL, preview.Path)
+	status, _, _ := pubGet(t, audio, map[string]string{"Range": "bytes=0-1"})
+	want(t, status, 206)
 	s := &server{st: f.st, hub: newHub()}
 	s.publishScheduled(ctx)
 	for _, who := range []*client{f.fan, f.other} {
-		for _, suffix := range []string{"", "/audio", "/cover", "/download"} {
+		for _, suffix := range []string{"", "/audio", "/cover", "/download", "/comments"} {
 			code, _, _ := who.raw("GET", page+suffix, nil, nil)
 			want(t, code, 404)
 		}
