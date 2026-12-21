@@ -71,6 +71,7 @@ type Message struct {
 	// body; the author sees it with the reason).
 	AsBand       bool   `json:"as_band,omitempty"`
 	HiddenReason string `json:"hidden_reason,omitempty"`
+	HiddenBy     string `json:"hidden_by,omitempty"`
 	// Pic: a plein's picture of the author (their band-member avatar) or,
 	// posted as band, the band's logo: a message-scoped URL (pleinen.go),
 	// never a member or account id. Empty: initials.
@@ -90,9 +91,12 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		coalesce(m.parent_id, 0), m.at, m.at_end, m.deleted, coalesce(m.promoted_rev, 0), m.created_at, coalesce(m.edited_at, 0), m.updated_at,
 		coalesce(pm.display_name, nullif(p.author_label, ''), ''), CASE WHEN p.mod_hidden THEN '' ELSE coalesce(p.body, '') END, coalesce(p.deleted, 0), p.id IS NOT NULL,
 		(SELECT count(*) FROM messages r WHERE r.parent_id = m.id AND r.deleted = 0), m.mod_hidden,
-		m.as_band, m.hidden_at IS NOT NULL, m.hidden_reason, coalesce(p.as_band, 0), p.hidden_at IS NOT NULL, coalesce(pw.name, ''),
+		m.as_band, m.hidden_at IS NOT NULL, m.hidden_reason,
+        CASE WHEN m.hidden_at IS NOT NULL THEN coalesce((SELECT actor_name FROM plein_log
+          WHERE message_id=m.id AND action IN ('verborgen','bericht verborgen') ORDER BY id DESC LIMIT 1),'') ELSE '' END,
+        coalesce(p.as_band, 0), p.hidden_at IS NOT NULL, coalesce(pw.name, ''),
 		coalesce(am.tier, ''), coalesce(m.author_account, 0), m.announce, coalesce(p.author_id,0),
- (v.plein_id IS NOT NULL AND m.as_band=0 AND EXISTS (SELECT 1 FROM accounts a WHERE a.id=m.author_account AND a.probation_off IS NULL AND a.admin_at IS NULL AND a.created_at+14*86400>unixepoch()))
+ (m.as_band=0 AND EXISTS (SELECT 1 FROM pleinen p WHERE p.space_id=v.space_id) AND EXISTS (SELECT 1 FROM accounts a WHERE a.id=m.author_account AND a.probation_off IS NULL AND a.admin_at IS NULL AND a.created_at+14*86400>unixepoch()))
 		FROM messages m JOIN conversations v ON v.id = m.conversation_id LEFT JOIN songs sg ON sg.id = v.song_id
 		LEFT JOIN events e ON e.id = m.event_id LEFT JOIN members am ON am.id = m.author_id LEFT JOIN workspaces w ON w.id = coalesce(m.workspace_id, am.workspace_id)
 		LEFT JOIN messages p ON p.id = m.parent_id LEFT JOIN members pm ON pm.id = p.author_id LEFT JOIN workspaces pw ON pw.id = p.workspace_id
@@ -113,7 +117,7 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		var authorAcct, quotedAuthor int64
 		if err := rows.Scan(&c.ID, &c.Conv, &c.Song, &c.SongTitle, &c.Section, &c.Event, &c.EventDay, &c.Item, &c.Author, &c.AuthorName, &c.BandID, &c.Band, &scope,
 			&c.Body, &card, &c.Parent, &at, &end, &c.Deleted, &c.Promoted, &c.CreatedAt, &c.EditedAt, &c.UpdatedAt, &qa, &qb, &qdel, &hasParent, &c.Replies, &modHidden,
-			&c.AsBand, &plHidden, &c.HiddenReason, &qBand, &qHidden, &qBandName, &authorTier, &authorAcct, &c.Announce, &quotedAuthor, &c.NewHere); err != nil {
+			&c.AsBand, &plHidden, &c.HiddenReason, &c.HiddenBy, &qBand, &qHidden, &qBandName, &authorTier, &authorAcct, &c.Announce, &quotedAuthor, &c.NewHere); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -126,7 +130,7 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		}
 		c.Hidden, c.Moderated = modHidden || plHidden, modHidden
 		if plHidden && !c.Mine {
-			c.Body, card, c.HiddenReason = "", "", "" // hidden by a plein's moderator: the author alone sees what and why
+			c.Body, card, c.HiddenReason, c.HiddenBy = "", "", "", "" // hidden by a plein's moderator: the author alone sees what and why
 		}
 		if qBand {
 			qa = qBandName
@@ -165,6 +169,9 @@ func (s *Store) messages(ctx context.Context, viewer Member, where string, args 
 		}
 		// Hidden by a moderator, or by the viewer's own block: a stub.
 		c.Blocked = c.Author != 0 && blocked[c.Author] && !c.Deleted
+		if c.Hidden || c.Blocked || c.Deleted {
+			c.NewHere = false
+		}
 		if modHidden || c.Blocked { // after a report the author gets a statement of reasons instead
 			c.Body, card = "", ""
 		}
@@ -457,10 +464,15 @@ func (s *Store) AddMessage(ctx context.Context, m Member, c Message) (Message, e
 		}
 	}
 	res, err := s.DB.ExecContext(ctx, `INSERT INTO messages(conversation_id, workspace_id, author_id, author_account, author_label, parent_id, body, card_json, at, at_end, section, event_id, item, created_at, updated_at, as_band, announce)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, c.Conv, ws, nullable(m.ID), nullable(acct), label, nullable(c.Parent), c.Body, string(c.Card), atv, endv, c.Section, nullable(c.Event), c.Item, at, at, asBand, c.Announce)
+		SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+        WHERE ?=0 OR EXISTS(SELECT 1 FROM conversations v JOIN pleinen p ON p.space_id=v.space_id
+          WHERE v.id=? AND p.id=? AND p.state='open' AND v.archived_at IS NULL)`, c.Conv, ws, nullable(m.ID), nullable(acct), label, nullable(c.Parent), c.Body, string(c.Card), atv, endv, c.Section, nullable(c.Event), c.Item, at, at, asBand, c.Announce, conv.Plein, c.Conv, conv.Plein)
 	if err != nil {
 		return Message{}, err
 	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Message{}, ErrConflict
+	} // moved or locked while composing
 	id, _ := res.LastInsertId()
 	if _, err := s.DB.ExecContext(ctx, `UPDATE conversations SET last_at = max(last_at, ?) WHERE id = ?`, at, c.Conv); err != nil {
 		return Message{}, err

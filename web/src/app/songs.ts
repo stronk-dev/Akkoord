@@ -12,6 +12,8 @@ import { renameSection, repeatSection, moveSection, duplicateSection } from '../
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
 import { headRows, lineKeys, PRINT, pageLeft, contentWidth, hasKant, KANT_SIDE, kantMargin, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { showChord } from '../song/display.ts';
+import { visibleParts } from '../song/lanes.ts';
+import { mergeLanes, type LaneMerge } from '../song/laneops.ts';
 import { withoutSolo } from '../song/solo.ts';
 import { renderPages, headInfo, notesSection, PAGE_CSS, type RenderOpts } from '../song/render.ts';
 import { paperFrame, holes, setSheets, pageRule, bindingGutter } from '../song/paper.ts';
@@ -43,7 +45,7 @@ import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, inkTook, refitAfterInk } from './ink.ts';
 import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTabAt, tabNames, caretAt } from './editor.ts';
+import { initEditor, refreshFolds, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTabAt, tabNames, caretAt } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl, type ToolRun } from './aanvullen.ts';
 import { initTools, type ToolOptions, type ToolsCtl } from './gereedschap.ts';
@@ -170,6 +172,7 @@ let band: Info[] = [];
 let cur: Cur | null = null;
 let saved = '', dirty = false, saving: Promise<void> | null = null, opening = 0;
 let conflict: Doc | null = null;
+let laneConflict: LaneMerge | null = null;
 // An old revision shown read-only (Geschiedenis); chords: its grips, null when unknown.
 // trying: the Proberen bar is up (Terug / Terugzetten voor de band), the old grips on the sheet.
 let viewing: { id: number; body: string; label: string; chords: Grip[] | null; trying?: { keep: typeof sheet } } | null = null;
@@ -234,17 +237,17 @@ const bandKind = () => cur?.kind === 'band' && !!app.me;
 const MONO = 'ui-monospace,Menlo,Consolas,"Courier New",monospace';
 let CW = 0.6;
 import { initSongRoles, songRoles, showMyParts, onSongParts, type SongPart } from './songroles.ts';
-import { setSongParts, playing, sheetGrips } from './core.ts';
+import { setSongParts, playing, sheetGrips, laneChoices } from './core.ts';
 import type { PartLite } from './instrumentfor.ts';
 /** The open song's Bezetting parts, and on stage each set song's (J57): the sheet plays my part. */
 let openParts: readonly PartLite[] | null = null;
 const setParts = new Map<number, SongPart[]>();
 /** The set's Bezetting for the stage: per song, so each song of a set shows my part with its grips. */
-async function loadSetParts(set?: number) {
+async function loadSetParts(set?: number, printing = false) {
   setParts.clear();
   if (!app.me || !full()) return;
   const r = await api<{ song: number; set?: number; parts: SongPart[] }[]>('GET', '/api/songroles' + (set ? '?set=' + set : ''), undefined, true);
-  if (!r.ok || !queue) return;
+  if (!r.ok || (!queue && !printing)) return;
   for (const row of r.j) if (!set || row.set === set || !setParts.has(row.song)) setParts.set(row.song, row.parts);
   if (!$('stage').hidden) stageRender();
 }
@@ -256,7 +259,14 @@ function partLine() {
 import { verb } from './touch.ts';
 export function initSongs() {
   initSongRoles();
-  onSongParts(parts => { openParts = parts; if (setSongParts(parts)) { rerender(); if (!$('stage').hidden && !queue) stageRender() } });
+  onSongParts(parts => {
+    const changed = JSON.stringify(parts)!==JSON.stringify(openParts);
+    openParts=parts;
+    if (setSongParts(parts) || changed) {
+      if (!dirty && text().includes(':') && parseSong(text(),laneChoices(parts).names).sections.some(s=>s.lanes?.length)) refreshFolds();
+      rerender(); if (!$('stage').hidden && !queue) stageRender();
+    }
+  });
   // Away from the songs (Grepen, Oefenen): grips for my band's or account's instrument again.
   on('route', () => { if (!$('vSongs').classList.contains('active') && $('stage').hidden) setSongParts(null) });
   initKiezen();
@@ -305,7 +315,8 @@ function strip(): StripItem[] { return chordStrip(song, sheet.chords) }
  * What the sheet shows. Usually the song as written; with "klinkend" capo view
  * or a stage-only transpose it is a transposed copy (text and grips), never saved.
  */
-interface View { song: Song; chords: Grip[]; grips: 'top' | 'sections' | 'off'; semis: number; note: string; layout?: SheetLayout; part?: string }
+const revealedParts = new Set<number>();
+interface View { mine?: string[]; preview?: boolean; paper?: boolean; song: Song; chords: Grip[]; grips: 'top' | 'sections' | 'off'; semis: number; note: string; layout?: SheetLayout; part?: string }
 /** The layout a view is shown with: a layout being tried in the bar, else the song's own line. */
 const layOf = (v: View): SheetLayout => v.layout ?? parseLayout(v.song.meta.layout).layout;
 /** Opmaak being tried for the open song (not saved yet), keyed to that song. */
@@ -321,22 +332,23 @@ const capoOf = (s: Song) => Math.max(0, Math.min(12, parseInt(s.meta.capo || '0'
 function viewOf(src: string, base: Song, chords: Grip[], t = 0, g = capoOf(base)): View {
   const c = capoOf(base), sounding = settings.capoView === 'sounding' && g > 0;
   const semis = sounding ? t + c : t + c - g;
+  const { mine, names } = laneChoices();
   const place = sheetGrips() ? settings.grips : 'off', part = partLine(); // an instrument without grips (zang, sax) shows none
-  if (!semis && g === c) return { song: base, chords, grips: place, semis: 0, note: '', part };
+  if (!semis && g === c) return { song: base, chords, grips: place, semis: 0, note: '', part, mine };
   const tabWarn: string[] = [];
   // View-only fill keeps every chord on its syllable, even inside a word (never saved).
   let txt = semis ? transposeSource(src, semis, tabWarn, { fill: FILL }) : src;
   const capoLine = /^(\s*capo\s*:\s*)\d+/im, show = sounding ? 0 : g;
   const hasLine = capoLine.test(txt);
   if (hasLine) txt = txt.replace(capoLine, '$1' + show);
-  const vs = parseSong(txt);
+  const vs = parseSong(txt, names);
   const notes: string[] = [];
   if (sounding) notes.push(`klinkend (capo ${g} niet nodig)`);
   if (t) notes.push(`${fmtSteps(t)} getransponeerd`);
   if (!sounding && g !== c && (!hasLine || !g)) notes.push(g ? `capo ${g}` : 'zonder capo');
   if (tabWarn.length) notes.push('tab deels een octaaf verschoven');
   return {
-    song: vs, semis, note: notes.join(' · '),
+    song: vs, mine, semis, note: notes.join(' · '),
     // Grips are guitar shapes: with the capo gone they no longer apply.
     chords: sounding ? [] : semis ? transposeSheet(chords, base.chords, vs.chords, semis) : chords,
     grips: sounding ? 'off' : place, part,
@@ -365,7 +377,12 @@ function makeView(extra = 0): View {
 
 /** Sections to show, with tab staves (all, or only a solo's) dropped when asked. */
 function shownSections(v: View) {
-  const secs = arranged(v.song);
+  const secs = arranged(v.song).map(s=>{
+    if (settings.otherParts==='show'||v.paper&&settings.printAllParts) return s;
+    const shown=visibleParts(s,v.mine??[],v.preview && revealedParts.has(headRow.get(s)??-1));
+    if(!v.preview && shown.hiddenParts)delete shown.hiddenParts;
+    return shown;
+  });
   if (!settings.hideTabs) return settings.hideSolos ? secs.map(withoutSolo) : secs;
   return secs.map(s => {
     const lines = s.lines.filter(l => l.kind !== 'tab')
@@ -517,13 +534,15 @@ function renderScreen(v: View) {
 
 function render() {
   placeLayBar();
-  song = parseSong(text());
+  song = parseSong(text(),laneChoices(openParts).names);
   useTuning(parseTuning(song.meta.tuning));
   drawHead();
   const v = makeView(), o = printOpts(v);
   drawStrip(v);
   $('vSongs').classList.toggle('transformed', v.semis !== 0);
   drawMine();
+  v.preview=view.sheet==='screen';
+  v.paper=!v.preview;
   if (view.sheet === 'screen') return renderScreen(v);
   const { f, frame, html } = layout(v, printFrame(v), o, 'pt', 40, false, paperRo(v, true));
   last = { f, frame, o };
@@ -669,6 +688,7 @@ export function paperRowsHtml(id: string): string {
     + seg('margin', 'Marges', 'rondom', [['narrow', 'Smal'], ['normal', 'Normaal'], ['wide', 'Ruim']])
     + seg('punch', 'Map', 'extra ruimte aan de kant van de gaten', [['none', 'Geen gaten'], ['2', '2 gaten'], ['4', '4 gaten'], ['23', '23 ringen']], true)
     + seg('duplex', 'Afdrukken', ' ', [['false', 'Enkelzijdig'], ['true', 'Dubbelzijdig']], true)
+    + seg('printAllParts','Alle partijen afdrukken','Ook de partijen die op je scherm verborgen zijn',[['false','Nee'],['true','Ja']])
     + seg('printFoot', 'Onderaan', 'paginanummer, en de titel vanaf pagina 2', [['true', 'Aan'], ['false', 'Uit']])
     + seg('setIndex', 'Setlijst', 'eerst een pagina met de volgorde', [['true', 'Aan'], ['false', 'Uit']]);
 }
@@ -975,20 +995,24 @@ function viewStep(d: number) {
   if (Math.abs(n) >= 12) n = 0;
   setMine({ ...mine, semis: n });
 }
-function setMine(v: MyView, remember = true, say = true) {
+function setMine(v: MyView, remember = true, say = true, immediate = false) {
   mine = v;
   rerender(); drawMine();
   if (!remember) return;
   if (!bandKind()) { status(cur?.kind === 'local' ? 'Alleen op dit apparaat.' : ''); return }
   const id = (cur as { id: number }).id, body = { semis: v.semis, capo: v.capo };
   clearTimeout(mineT);
-  mineT = window.setTimeout(() => {
+  const saveKey = () => {
     // One PUT at a time, in order: a quick −½ then × must not land as −½.
     minePut = minePut.then(async () => {
       const r = await api('PUT', `/api/songs/${id}/myview`, body);
       if (cur?.kind === 'band' && cur.id === id && (say || !r.ok)) status(r.ok ? 'Alleen voor jou bewaard.' : 'Je weergave bewaren lukte niet (offline?).', !r.ok);
     }).catch(() => {});
-  }, 350);
+  };
+  // Closing Toon en mix can take the player straight into a setlist.
+  // Commit that choice now, before navigation cancels a pending timer.
+  if (immediate) saveKey();
+  else mineT = window.setTimeout(saveKey, 350);
 }
 let minePut: Promise<void> = Promise.resolve();
 async function loadMine(id: number): Promise<MyView> {
@@ -1302,7 +1326,7 @@ async function flush() {
   if (dirty && !checkpoint()) { toast('Opslaan mislukt. Houd dit liedje open en kopieer je tekst.', 8000, 'shake'); return false }
   return true;
 }
-function setText(t: string) { src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying.fill?.close(); trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = false; rerender(); caretBack() }
+function setText(t: string) { revealedParts.clear(); src().value = t; saved = t; dirty = false; viewing = null; if (trying) { trying.fill?.close(); trying = null; setDiff(null) } $('histNote').hidden = true; src().readOnly = false; rerender(); caretBack() }
 // Akkoord/Regel aanpassen (P58 B12) opened the editor at a line. A load that lands after it (a slow
 // GET of the song, a live reload) replaces the text and would put the caret at the top: the target
 // line is kept until the person types or moves the caret themselves, and put back after each load
@@ -1412,7 +1436,7 @@ function queueSave() {
   const c = cur;
   saveT = window.setTimeout(() => { if (cur === c) void save() }, 1200);
 }
-async function save(opts: { label?: string; sheet?: { id: number; rev: number; chords: Grip[] } } = {}) {
+async function save(opts: { rebased?: boolean; label?: string; sheet?: { id: number; rev: number; chords: Grip[] } } = {}) {
   clearTimeout(saveT);
   if (saving) return saving;
   if (!cur || !dirty || conflict || viewing || trying) return;
@@ -1428,7 +1452,9 @@ async function save(opts: { label?: string; sheet?: { id: number; rev: number; c
   const before = load<Draft | null>(key, null);
   status('Opslaan…');
   const updatedSheet = opts.sheet ?? sheetForEdit(saved, body);
-  const request = api<Doc>('PUT', `/api/songs/${docId(c)}`, { body, base: c.rev, sheet: updatedSheet, ...(opts.label ? { label: opts.label } : {}) });
+  const baseText=saved, roleNames=laneChoices(openParts).names;
+  const label=opts.label || (body.includes(':') && mergeLanes(saved,body,saved,roleNames)?.labels.join(', ')) || '';
+  const request = api<Doc>('PUT', `/api/songs/${docId(c)}`, { body, base: c.rev, sheet: updatedSheet, ...(label ? { label } : {}) });
   saving = request.then(() => {});
   const r = await request;
   saving = null;
@@ -1446,7 +1472,15 @@ async function save(opts: { label?: string; sheet?: { id: number; rev: number; c
       const p = await api<Doc>('PATCH', `/api/songs/${c.id}`, { status: want });
       if (p.ok && cur === c && band[i]?.id === c.id) { band[i] = p.j; drawList(); drawHead() }
     }
-  } else if (r.status === 409) showConflict(r.j.current);
+  } else if (r.status === 409) {
+    // A retry is still a full snapshot on the server's latest revision.
+    // Never rebase a separate sheet edit or overwrite another intervening save.
+    const current=r.j.current, merge=!opts.rebased && !opts.sheet && current?.body && current.rev!==c.rev
+      ? mergeLanes(baseText,src().value,current.body,roleNames) : null;
+    if(!merge || merge.conflicts.length) {showConflict(current,merge||null);return}
+    await applyLaneMerge(current,merge.mine,true);
+    if(cur===c&&!dirty&&!conflict)toast(`Samengevoegd met de wijziging van ${current.updated_by||'een bandlid'}.`);
+  }
   else if (r.status === 401) status('Niet meer aangemeld; je tekst staat veilig op dit apparaat.', true);
   else { status(stored ? 'Offline? Je tekst staat veilig op dit apparaat; ik probeer het zo opnieuw.' : 'Opslaan mislukt, houd deze pagina open.', true); mascot('shake'); saveT = window.setTimeout(() => { if (cur === c) void save() }, 5000) }
 }
@@ -1932,9 +1966,25 @@ function dockInsp(on: boolean) {
 on('settings', () => { rerender(); if (inspectorOpen() && chordRedraw) chordRedraw() });
 
 // ---------- conflicts ----------
-function showConflict(current: Doc) {
+async function applyLaneMerge(current:Doc, body:string, rebased=false) {
+  if(cur?.kind!=='band')return;
+  sheet=current.sheet??{id:null,rev:0,chords:[]};
+  cur.rev=current.rev; saved=current.body;
+  conflict=null; laneConflict=null; $('conflict').hidden=true;
+  const pos=src().selectionStart;
+  src().value=body; src().setSelectionRange(pos,pos); dirty=body!==saved;
+  rerender(); highlight();
+  if(dirty)await save({rebased});
+  else {removeStored(LS_DRAFT()+docId(cur));status('Bandversie geladen.')}
+}
+function showConflict(current: Doc, lanes:LaneMerge|null=null) {
+  laneConflict=lanes;
   conflict = current;
   $('conflictT').textContent = `${current.updated_by || 'Iemand anders'} heeft dit liedje intussen aangepast. Wat wil je doen?`;
+  const mine=$('cMine'), theirs=$('cTheirs');
+  mine.textContent=lanes?'Mijn partij':'Mijn versie erover';
+  theirs.textContent=lanes?'Hun partij':'Hun versie laden';
+  if(lanes)$('conflictT').textContent=`${current.updated_by || 'Een bandlid'} wijzigde ook ${lanes.conflicts.join(', ')}. Welke partij wil je bewaren? De andere wijzigingen blijven staan.`;
   $('conflict').hidden = false;
   status('Niet opgeslagen: conflict.', true);
   mascot('shake');
@@ -2365,6 +2415,7 @@ function doPrint() {
   render();
   const v = makeView(), o = printOpts(v);
   usePaperRule();
+  v.paper=true;
   $('print').innerHTML = layout(v, printFrame(v), o, 'pt', 40, false, paperRo(v, false)).html;
   inkPrint($('print'), cur?.kind === 'band' ? cur.id : null);
   print();
@@ -2388,6 +2439,8 @@ function gigView(v:View,bpm?:number):View {
 }
 function entryView(e: Extract<SetEntry, { kind: 'song' }>, extra = 0, personal = true): View {
   let base = parsed.get(e.body);
+  const names=laneChoices(e.id ? setParts.get(e.id) ?? null : null).names;
+  if (names.length && e.body.includes(':')) base=parseSong(e.body,names);
   if (!base) { base = parseSong(e.body); parsed.set(e.body, base) }
   useTuning(parseTuning(base.meta.tuning));
   setSongParts(e.id ? setParts.get(e.id) ?? null : null);
@@ -2699,14 +2752,16 @@ export function playSet(entries: SetEntry[], i = 0, anchor?: number, source?: { 
  * capo. Double-sided, every song starts on a new sheet (a blank back fills in),
  * so songs can be moved in the binder, and the punched side follows the sheet.
  */
-export async function printSet(name: string, sub: string, entries: SetEntry[]) {
+export async function printSet(name: string, sub: string, entries: SetEntry[], set?: number) {
   // My paper first, the same rows as Opmaak → Papier: the binder is set up here too.
   const asked = modal({ title: 'Setlijst afdrukken', icon: 'page', ok: 'Afdrukken',
     note: `<span class="small">Voor jou, op al je apparaten; ook bij Opmaak → Papier van elk liedje.</span><div class="laybar paperrows" id="setPaper">${paperRowsHtml('sp')}</div>` });
   drawLayPrefs();
   if (!await asked) return;
   const pp = paperPrefs(), songs = entries.filter((e): e is Extract<SetEntry, { kind: 'song' }> => e.kind === 'song');
+  if (songs.some(e => e.id && e.body.includes(':'))) await loadSetParts(set, true);
   const views = songs.map(e => entryView(e, 0, false));
+  for(const v of views)v.paper=true;
   const fits = views.map(v => layout(v, printFrame(v), printOpts(v), 'pt', 40, false, paperRo(v, false)).f.pages);
   const parts = settings.setIndex ? [1, ...fits] : fits;
   const { base, blankAfter } = setSheets(parts, pp.duplex);
@@ -2913,6 +2968,24 @@ async function saveTempo(value:number, pattern=false) {
   });
 }
 
+// Temporary matching for an embed never writes the member's saved view.
+// Leave a later song or a subsequent manual change alone on restoration.
+function playerKey(value: number, temporary = false) {
+  if (!$('stage').hidden) {
+    const before = viewSemis, entry = curEntry();
+    viewSemis = value;
+    stageRender();
+    return () => {
+      if (!$('stage').hidden && entry === curEntry() && viewSemis === value) {
+        viewSemis = before; stageRender();
+      }
+    };
+  }
+  const before = mine, chart = cur;
+  const next = { ...mine, semis: value };
+  setMine(next, !temporary, true, true);
+  return () => { if (chart === cur && mine === next) setMine(before, false) };
+}
 function shownSong() {
   const e = !$('stage').hidden ? curEntry() : null;
   if (e?.kind === 'break') return null;
@@ -3409,8 +3482,9 @@ function bind() {
   $('sBack').onclick = () => { showSong(false); history.pushState(null, '', '/liedjes') };
   bindPanes(); bindLayBar(); drawPanes();
   bindMatrix();
-  initFollow({ shown: shownSong, saveTempo, stageFollow, addLink: linkPop });
+  initFollow({ shown: shownSong, playerKey, saveTempo, stageFollow, addLink: linkPop });
   initEditor({
+    parts: () => laneChoices(openParts),
     grip(sym, sec) {
       const r = resolve(sym, sec, sheet.chords, song);
       const orn = songOrn(song, sym, r.grip).fit;
@@ -3465,6 +3539,12 @@ function bind() {
   // While a tool is active the sheet does not drag chords or bars.
   for (const ev of ['pointerdown', 'mousedown', 'touchstart'] as const) $('pages').addEventListener(ev, e => { if (tools?.active()) e.stopPropagation() }, { capture: true, passive: true });
   $('pages').addEventListener('click', e => {
+    const chip=(e.target as Element).closest<HTMLElement>('[data-showparts]');
+    if(chip) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      revealedParts.add(+chip.dataset.showparts!);
+      render();return;
+    }
     if (!tools?.active()) return;
     e.preventDefault(); e.stopPropagation();
     const r = sheetRow(e.target as HTMLElement);
@@ -3723,6 +3803,7 @@ function bind() {
   bindChordProPaste(src());
   onPresence(drawCoEdit);
   src().addEventListener('input', () => {
+    if (conflict && laneConflict) showConflict(conflict,mergeLanes(saved,src().value,conflict.body,laneChoices(openParts).names));
     if (viewing || trying) return;
     if (!cur) { if (!creating) createFromTyping(); rerender(); return }
     if (cur.kind === 'band') typing();
@@ -3732,6 +3813,7 @@ function bind() {
   });
   $('cMine').onclick = async () => {
     if (!conflict || cur?.kind !== 'band') return;
+    if(laneConflict)return applyLaneMerge(conflict,laneConflict.mine);
     sheet = conflict.sheet ?? { id: null, rev: 0, chords: [] };
     saved = conflict.body;
     cur.rev = conflict.rev; conflict = null; $('conflict').hidden = true;
@@ -3741,6 +3823,7 @@ function bind() {
     if (!conflict || cur?.kind !== 'band') return;
     local.unshift({ lid: uid(), body: src().value, t: Date.now(), grips: sheet.chords });
     if (!saveLocal()) { local.shift(); toast('Lokale opslag vol. Kopieer eerst je tekst.', 6000, 'shake'); return }
+    if(laneConflict){void applyLaneMerge(conflict,laneConflict.theirs);return}
     removeStored(LS_DRAFT() + docId(cur));
     const theirs = conflict; conflict = null; $('conflict').hidden = true;
     sheet = theirs.sheet ?? { id: null, rev: 0, chords: [] };

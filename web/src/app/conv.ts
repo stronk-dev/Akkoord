@@ -45,7 +45,7 @@ export interface Msg {
   event?: number; event_day?: string; created_at: number; edited_at?: number; updated_at: number;
   /** Hidden by a moderator (moderated: by beheer after a report, a stub for everyone; else a plein's moderator); or written by a member you blocked (trust layer). */
   hidden?: boolean; moderated?: boolean; blocked?: boolean;
-  as_band?: boolean; hidden_reason?: string; new_here?: boolean; // pleinen: posted as the band; why a moderator hid it (the author sees it)
+  as_band?: boolean; hidden_reason?: string; hidden_by?: string; new_here?: boolean; // pleinen: posted as the band; why a moderator hid it (the author sees it)
   pic?: string; // pleinen: the author's picture (or the band logo), a message-scoped URL
   /** A Mededeling for the band: everyone who reads the channel was told (store/announce.go). */
   announce?: boolean;
@@ -300,7 +300,7 @@ class View implements ConvView {
     const who = m.as_band ? { id: -1 - (m.band_id ?? 0), name } : { id: m.author, name };
     if (m.announce) cont = false;
     const gutter = cont ? `<time class="cvgt" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>` : this.o.scopedPics ? picAvatar(m.pic ? bp(m.pic) : '', who, 34, m.as_band ? 'band' : '') : avatar(who, 34);
-    const head = cont ? '' : `<div class="cvh"><b class="cvname">${esc(name)}</b>${m.as_band ? '<span class="cvband">als band</span>' : m.band ? `<span class="cvband">${esc(m.band)}</span>` : ''}${m.new_here && !m.deleted ? '<span class="cvband">Nieuw hier</span>' : ''}${m.announce && !m.deleted ? `<span class="cvann">${icon('megaphone')} Mededeling</span>` : ''}
+    const head = cont && !m.new_here ? '' : `<div class="cvh"><b class="cvname">${esc(name)}</b>${m.as_band ? '<span class="cvband">als band</span>' : m.band ? `<span class="cvband">${esc(m.band)}</span>` : ''}${m.new_here && !m.deleted ? '<span class="cvband">Nieuw hier</span>' : ''}${m.announce && !m.deleted ? `<span class="cvann">${icon('megaphone')} Mededeling</span>` : ''}
       ${m.at != null ? `<span class="rtime">${clock(m.at)}</span>` : ''}<time class="small" datetime="${new Date(m.created_at).toISOString()}" title="${esc(full)}">${time}</time>${edited}</div>`;
     const cls = `cvm${cont ? ' cont' : ''}${mine ? ' mine' : ''}${this.mentionsMe(m) ? ' at' : ''}${m.announce && !m.deleted ? ' ann' : ''}`;
     const aria = `${esc(name)}, ${esc(full)}`;
@@ -323,7 +323,7 @@ class View implements ConvView {
       ${mine && !this.lockedTopic ? `<button type="button" class="cvtb" data-a="cedit" aria-label="Bewerken" data-tip="Bewerken">${icon('pencil')}</button>` : ''}
       <button type="button" class="cvtb" data-a="more" aria-label="Meer" data-tip="Meer: kopiëren, link, verwijderen">${icon('dots')}</button></div>`;
     const extra = this.o.extra?.(m) ?? '';
-    const hid = m.hidden ? `<p class="small cvhid" role="note">${icon('eye')} <i>Verborgen door een moderator${m.hidden_reason ? `: ${esc(m.hidden_reason)}` : ''}</i>${m.body ? ' <span>(alleen jij ziet dit nog)</span>' : ''}</p>` : '';
+    const hid = m.hidden ? `<p class="small cvhid" role="note">${icon('eye')} <i>Verborgen door ${esc(m.hidden_by || 'een moderator')}${m.hidden_reason ? `: ${esc(m.hidden_reason)}` : ''}</i>${m.body ? ' <span>(alleen jij ziet dit nog)</span>' : ''}${m.hidden_reason && mine && !m.moderated && this.o.share === 'plein' ? ' <button class="sm" type="button" data-a="appeal">Bezwaar maken</button>' : ''}</p>` : '';
     return `<li data-c="${m.id}" id="m${m.id}" class="${cls}${m.hidden ? ' hid' : ''}" tabindex="-1" aria-label="${aria}">${gutter}<div class="cvmb">${head}${quote}${hid}
       ${m.body ? `<div class="tkbody cvbody">${renderBody(m.body, people, me, replaceCodes)}${cont ? edited : ''}</div>` : ''}
       ${m.card ? cardHtml(m.card, this.info!) : ''}

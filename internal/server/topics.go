@@ -59,6 +59,7 @@ func (s *server) startTopic(w http.ResponseWriter, r *http.Request) {
 	}
 	if c, err := s.st.Conv(ctx, m, id); err == nil {
 		s.pingConv(r, c)
+		s.pingTold(r, s.st.NotifyTopicStart(ctx, m, c, s.now()))
 	}
 	writeJSON(w, 201, map[string]any{"id": id})
 }
@@ -81,6 +82,10 @@ func (s *server) topicPage(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, topic := range topics {
 		if topic.ID == id {
+			if err := s.st.TopicDetails(r.Context(), m, &topic); err != nil {
+				serverErr(w, err)
+				return
+			}
 			writeJSON(w, 200, map[string]any{"plein": c.Plein, "topic": topic})
 			return
 		}
@@ -102,4 +107,70 @@ func (s *server) followTopic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, req)
+}
+
+func (s *server) moderateTopic(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var ch store.TopicChange
+	if !readJSON(w, r, &ch) {
+		return
+	}
+	ctx, m := r.Context(), member(r)
+	c, err := s.st.Conv(ctx, m, id)
+	if err != nil || c.Plein == 0 || c.Kind != store.KindTopic {
+		writeErr(w, 404, "not found")
+		return
+	}
+	if !s.st.IsPleinModerator(ctx, m.Account, c.Plein) {
+		storeErr(w, store.ErrForbidden)
+		return
+	}
+	if c.Plein != ch.Plein {
+		storeErr(w, store.ErrConflict)
+		return
+	}
+	if ch.Action == "move" {
+		target, err := s.st.Plein(ctx, m, ch.Target)
+		if err != nil || !target.Moderator || target.State != store.PleinOpen {
+			storeErr(w, store.ErrForbidden)
+			return
+		}
+	}
+	ch.Reason = strings.TrimSpace(ch.Reason)
+	ch.Rename = strings.TrimSpace(ch.Rename)
+	if ch.Reason == "" || len([]rune(ch.Reason)) > 200 || ch.Action == "rename" && (ch.Rename == "" || len([]rune(ch.Rename)) > 120) {
+		writeErr(w, 400, "Vul een korte reden en een geldige titel in.")
+		return
+	}
+	ch.Reason = cleanName(ch.Reason, 200)
+	ch.Rename = cleanName(ch.Rename, 120)
+	if !s.pleinText(w, r, ch.Reason) || ch.Action == "rename" && !s.pleinText(w, r, ch.Rename) {
+		return
+	}
+	if err := s.st.ModerateTopic(ctx, m, id, ch); err != nil {
+		if errors.Is(err, store.ErrLimit) {
+			writeErr(w, 409, "Er staan al drie onderwerpen vast. Maak er eerst één los.")
+			return
+		}
+		storeErr(w, err)
+		return
+	}
+	s.pingConv(r, c)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) moderationLog(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.pleinFor(w, r)
+	if !ok {
+		return
+	}
+	entries, err := s.st.ModerationLog(r.Context(), p.ID)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	writeJSON(w, 200, entries)
 }

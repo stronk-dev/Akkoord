@@ -31,6 +31,7 @@ import { initListen } from './listen.ts';
 import { initMedia } from './media.ts';
 import { clean, dec2 } from '../music/share.ts';
 import { showScat } from './scat.ts';
+import { initTour } from './tour.ts';
 import { initIk, showIk, whoMenu, type IkTab } from './ik.ts';
 import { spotifyReturn } from './spotify.ts';
 import { initPrefs } from './prefs.ts';
@@ -424,6 +425,7 @@ initPills();
 initGrepen();
 initBand();
 initIk();
+initTour(route);
 initNotify(); // browser notifications on this device
 initPrefs();
 initTiers();

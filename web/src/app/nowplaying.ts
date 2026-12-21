@@ -739,6 +739,8 @@ body>#recNow #dkSources,#playerFull #dkSources{display:flex;align-items:center;j
 #recNow.np-along .np-opts{gap:6px;min-width:0}
 #recNow.np-along .np-opts button{min-height:40px}
 #recNow.np-along #dkPrac:not([hidden]){display:contents}
+#recNow #dkPrac.tmOnly>:not([data-pitch]){display:none!important}
+#recNow [data-pitch]{max-width:100%;overflow-wrap:anywhere;white-space:normal}
 body>#recNow #dkMus{margin-left:auto}
 body>#recNow #dkSing,body>#recNow #dkTap{order:1}
 /* Timing details can wrap to several rows. Keep them out of the way
@@ -752,27 +754,30 @@ body>#recNow.np-along .np-time{justify-content:space-between}
   body>#recNow.np-along{gap:4px}
   body>#recNow.np-along #dkMore{display:inline-flex;min-height:44px;flex-shrink:0;align-items:center}
   body>#recNow.np-along .dk-sec{flex:1;text-align:center}
-  body>#recNow.np-along:not(.np-more) :is(.np-opts,.np-song-tools,.np-timing,#dkTakeInfo){display:none}
+  body>#recNow.np-along:not(.np-more) :is(.np-song-tools,.np-timing,#dkTakeInfo){display:none}
+  body>#recNow.np-along:not(.np-more) .np-opts{display:contents}
+  body>#recNow.np-along:not(.np-more) .np-opts>:not(#dkPrac),body>#recNow.np-along:not(.np-more) #dkPrac>:not([data-pitch]){display:none!important}
+  body>#recNow.np-along:not(.np-more) #dkPrac [data-pitch]{grid-area:1/3;max-width:min(26vw,112px);min-height:44px;padding-inline:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   body>#recNow.np-along:not(.np-more) .np-source:has(#dkSrc[hidden]){display:none}
   /* The same buttons form a single transport row. Keep the mounted
      provider and full control set intact for Meer and full screen. */
   body>#recNow.np-along:not(.np-more){
-    grid-template-columns:46px minmax(0,1fr) auto 44px;align-items:center;padding:6px 10px
+    grid-template-columns:46px minmax(0,1fr) auto auto 44px;align-items:center;padding:6px 10px
   }
   body>#recNow.np-along:not(.np-more) :is(.np-h,.np-ctl,.np-time){display:contents}
   body>#recNow.np-along:not(.np-more) :is(.np-grab,.np-wave,.np-title,[data-n=full],#dkMin,#dkTime,#dkSec,.np-ctl button:not(#dkPlay)){display:none}
   body>#recNow.np-along:not(.np-more) #dkPlay{grid-area:1/1;min-width:44px;min-height:44px}
   body>#recNow.np-along:not(.np-more) .np-t{grid-area:1/2}
   body>#recNow.np-along:not(.np-more) #dkSources{min-height:44px}
-  body>#recNow.np-along:not(.np-more) #dkMore{grid-area:1/3}
-  body>#recNow.np-along:not(.np-more) [data-n=close]{grid-area:1/4}
+  body>#recNow.np-along:not(.np-more) #dkMore{grid-area:1/4}
+  body>#recNow.np-along:not(.np-more) [data-n=close]{grid-area:1/5}
   body>#recNow.np-along:not(.np-more) :is(.np-source,#dkMedia,#dkHint,#dkNote){grid-column:1/-1}
   body>#recNow.np-along:not(.np-more) #dkMedia:has(iframe){position:absolute;left:-10000px;visibility:hidden;width:100%}
   body>#recNow.np-along:not(.np-more) #dkSources .np-ctx{font-size:14px}
   /* Repeating: a second row says what repeats (tap to play on) with the slower step beside it.
      .np-time> outweighs the hide rule above (its :is() counts .np-ctl button:not(#dkPlay)). */
   body>#recNow.np-along.np-rep:not(.np-more) .np-time>#dkSec{display:inline-flex;grid-row:2;grid-column:1/3;min-height:44px}
-  body>#recNow.np-along.np-rep:not(.np-more) #dkSlow:not([hidden]){display:inline-flex;align-items:center;gap:4px;grid-row:2;grid-column:3/5;min-height:44px}
+  body>#recNow.np-along.np-rep:not(.np-more) #dkSlow:not([hidden]){display:inline-flex;align-items:center;gap:4px;grid-row:2;grid-column:3/6;min-height:44px}
   body>#recNow.np-along.np-rep:not(.np-more):has(#dkSlow[hidden]) .np-time>#dkSec{grid-column:1/-1}
 }
 #recNow.np-along #dkMedia{min-width:0}

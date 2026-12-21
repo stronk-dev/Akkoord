@@ -186,6 +186,8 @@ try {
   // ---- the invaller's gig sheet (U49): the gig pack first, her leerlijst, no band management ----
   const veraId = (await call(V, 'GET', '/api/me')).j.id;
   check((await call(A, 'POST', '/api/leerlijsten', { member: veraId, song: song.id })).status === 204, 'gig sheet: the lid puts the set\'s song on Vera\'s leerlijst');
+  await V.go('/agenda');
+  check(await V.until(`const r=document.querySelector('#agList [data-gig="${gig.id}"]');return r&&!r.classList.contains('agother')&&r.querySelector('.aglearn')?.textContent.includes('1 te gaan')&&document.querySelector('#agList .agother')?.textContent.includes('Oefenhok')`), 'upcoming: the stand-in’s set comes before the other band dates, with her own learning progress');
   const gigUrl = `/planner/${gig.day.slice(0, 7)}?event=${gig.id}`;
   const sheet = `const c=document.querySelector('.plev[data-ev="${gig.id}"]');if(!c||!c.querySelector('.pltimes'))return false;
     const at=s=>{const e=c.querySelector(s);return e?[...c.querySelectorAll('*')].indexOf(e):-1};const t=c.textContent;
