@@ -5,7 +5,7 @@ import { checkMoment, countStep, overMoment } from './reach-journeys.mjs';
 
 test('every journey declares its moment even if there is no path yet', () => {
   const all = catalogue();
-  assert.ok(all.some(j => j.none));
+  assert.ok(all.some(j => j.noPath));
   for (const j of all) checkMoment(j.id, j);
   for (const key of ['hands', 'eyes', 'noise', 'momentBudget']) {
     assert.throws(() => checkMoment('missing', { ...all[0], [key]: undefined }), /missing/);
