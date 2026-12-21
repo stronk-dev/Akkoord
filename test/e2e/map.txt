@@ -1082,7 +1082,7 @@ internal/store/nightlink.go              sessies sessionpage
 internal/store/nightindex.go             sessies sessionpage
 
 # Object pages on a phone (U90): the compact header, the session and the take
-web/src/app/objectpage.ts                objectpage sessionpage nightpage reach
+web/src/app/objectpage.ts                objectpage sessionpage nightpage reach offline followset
 web/src/app/recordings.ts                objectpage
 web/src/app/sessionpage.ts               objectpage
 web/src/app/reclib.ts                    objectpage
