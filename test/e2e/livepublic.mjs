@@ -110,7 +110,13 @@ try{
   check(await visitor.until(`return !document.querySelector('video').srcObject&&document.querySelector('.tag').textContent==='Afgelopen'`,16000),'viewer stops on end');
   check(await owner.until(`const r=await fetch('/api${path}');return r.ok&&(await r.json()).replay`,20000),'replay available after recording is finalized');
   check(await visitor.until(`return document.querySelector('a[data-replay]')?.offsetWidth&&document.body.innerText.includes('30 dagen')`,14000),'viewer gets the replay and its term after the concert');
-  await shot(visitor,'ended',1440);
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await visitor.size(w,h);
+    check(await visitor.ev(`const play=document.querySelector('.screen [role=status] a[data-replay]')?.getBoundingClientRect();
+      return !document.querySelector('video').offsetWidth&&play?.height>=44&&play.left>=0&&play.right<=innerWidth&&play.bottom<=innerHeight`)&&await fits(visitor),
+      w+' replay replaces the stopped player without leaving a loading spinner');
+    await shot(visitor,'ended',w);
+  }
   await go(visitor,band);
   check(await visitor.ev(`return document.querySelector('${movie}')?.textContent.includes('Terugkijken')`),'public replay on the band page');
   for(const [w,h] of [[390,844],[1440,900]]){
