@@ -267,6 +267,15 @@ web/src/app/songs.ts            aanvullentab sources import
 web/src/app/aanvullen.ts        sources import
 web/src/app/bronnen.ts          sources
 test/e2e/aanvullentab.mjs       SELF
+test/e2e/tabsheet.mjs           SELF
+web/src/song/tabcard.ts         tabsheet tabedit aanvullentab
+web/src/app/editor.ts           tabsheet
+web/src/app/songs.ts            tabsheet
+web/src/app/chordpro.ts         tabsheet
+web/src/app/tabedit.ts          tabsheet
+web/src/song/tabpaste.ts        tabsheet
+web/src/song/render.ts          tabsheet
+web/src/song/staff.ts           tabsheet
 web/src/app/tabedit.ts          tabedit
 web/src/app/lanefold.ts         tabedit songs editview align anchor
 web/src/song/lanes.ts           tabedit instruments layout gig songs kant lesbrief review

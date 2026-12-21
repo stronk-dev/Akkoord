@@ -17,8 +17,6 @@ import { pairRows } from './edit.ts';
 import { bareToken, tokenize } from './chord.ts';
 import { newGrid, slotsFor, writeGrid, type Grid } from './tabgrid.ts';
 
-export type TabStart = 'empty' | 'grips' | 'paste';
-
 /** One measure of a staff to be: the chords written above it, in order. */
 export interface MeasureSpec { chords: string[] }
 

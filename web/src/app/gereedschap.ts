@@ -1,8 +1,6 @@
 // Gereedschap: the tool palette of the text editor (docs/AANVULLEN.md §5.3,
-// A5). Five tools sit next to the Aanvullen icon: Maatstrepen hier (M),
-// Wissen (W), Transponeren hier (P), Uitlijnen (U) and Tab invoegen (B, A10:
-// a staff under the tapped row, empty, from the grips or pasted, opened in the
-// tab editor). Pick one, then tap a
+// A5). Four tools sit next to the Aanvullen icon: Maatstrepen hier (M),
+// Wissen (W), Transponeren hier (P) and Uitlijnen (U). Pick one, then tap a
 // line or a section header (or drag over lines): the result opens as a
 // proposal for that spot only, with Overnemen and Laten; nothing is saved
 // before Overnemen. A tool stays active until Esc, a second tap on it or
@@ -13,7 +11,6 @@
 import { esc } from './core.ts';
 import { icon } from './icons.ts';
 import { TOOL_NAME, type EraseWhat, type ToolId } from '../song/tools.ts';
-import type { TabStart } from '../song/tabinsert.ts';
 import { fmtSteps } from '../song/chord.ts';
 
 export interface ToolHost {
@@ -27,8 +24,8 @@ export interface ToolHost {
   leave(): void;
 }
 
-/** The options line's choices: what Wissen takes, how far Transponeren goes, how a tab starts (and the pasted staff). */
-export interface ToolOptions { erase: EraseWhat; semis: number; tab: TabStart; paste: string }
+/** The options line's choices: what Wissen takes, how far Transponeren goes. */
+export interface ToolOptions { erase: EraseWhat; semis: number }
 
 export interface ToolsCtl {
   active(): ToolId | null;
@@ -39,28 +36,25 @@ export interface ToolsCtl {
   off(): void;
 }
 
-const ORDER: ToolId[] = ['bars', 'erase', 'transpose', 'align', 'tab'];
-const KEY: Record<ToolId, string> = { bars: 'M', erase: 'W', transpose: 'P', align: 'U', tab: 'B' };
-const ICON: Record<ToolId, string> = { bars: 'bars', erase: 'eraser', transpose: 'key', align: 'align', tab: 'hash' };
+const ORDER: ToolId[] = ['bars', 'erase', 'transpose', 'align'];
+const KEY: Record<ToolId, string> = { bars: 'M', erase: 'W', transpose: 'P', align: 'U' };
+const ICON: Record<ToolId, string> = { bars: 'bars', erase: 'eraser', transpose: 'key', align: 'align' };
 const TIP: Record<ToolId, string> = {
   bars: 'Maatstrepen hier: tik een akkoordregel of sectiekop. De maten komen uit Tempo, Maat en de tijden in de tekst; zang krijgt geen maatstrepen.',
   erase: 'Wissen: akkoorden of maatstrepen weghalen op één plek. De tekst blijft altijd staan.',
   transpose: 'Transponeren hier: alleen het deel dat je tikt hoger of lager, de rest en de toonsoort blijven.',
   align: 'Uitlijnen: akkoorden op de juiste lettergreep zetten in de regel die je tikt.',
-  tab: 'Tab invoegen: een tabbalk onder de akkoordregel die je tikt, met een maat per maatstreep. Leeg, uit de grepen van de band of geplakt; je vult hem in de tab-editor.',
 };
 const HINT: Record<ToolId, string> = {
   bars: 'Tik een akkoordregel of sectiekop.',
   erase: 'Tik een regel of sectiekop. De tekst blijft staan.',
   transpose: 'Tik een regel of sectiekop.',
   align: 'Tik een regel met tekst.',
-  tab: 'Tik een akkoordregel of sectiekop. Een bestaande tab tik je aan om te bewerken.',
 };
-const TAB_START: [TabStart, string][] = [['empty', 'Leeg'], ['grips', 'Uit de grepen'], ['paste', 'Plakken']];
 const PHONE = '(max-width:700px)';
 
 export function initTools(host: ToolHost): ToolsCtl {
-  let tool: ToolId | null = null, erase: EraseWhat = 'chords', semis = 1, msg = '', tab: TabStart = 'empty', paste = '';
+  let tool: ToolId | null = null, erase: EraseWhat = 'chords', semis = 1, msg = '';
   const pal = document.createElement('div');
   pal.id = 'toolPal';
   pal.className = 'toolpal';
@@ -109,15 +103,11 @@ export function initTools(host: ToolHost): ToolsCtl {
       ? `<span class="seg" role="group" aria-label="Wat wissen"><button type="button" class="sm" data-erase="chords" aria-pressed="${erase === 'chords'}">Akkoorden</button><button type="button" class="sm" data-erase="bars" aria-pressed="${erase === 'bars'}">Alleen maatstrepen</button></span>`
       : tool === 'transpose'
         ? `<span class="seg tps" role="group" aria-label="Hoeveel"><button type="button" class="sm" data-semis="-1" aria-label="Halve toon lager">−½</button><b id="toolSemis" aria-live="polite">${fmtSteps(semis)}</b><button type="button" class="sm" data-semis="1" aria-label="Halve toon hoger">+½</button></span>`
-        : tool === 'tab'
-          ? `<span class="seg" role="group" aria-label="Waarmee beginnen">${TAB_START.map(([k, l]) => `<button type="button" class="sm" data-tab-start="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</span>`
           : '';
-    const pasteBox = tool === 'tab' && tab === 'paste'
-      ? `<textarea id="toolPaste" class="topaste" rows="4" spellcheck="false" autocomplete="off" aria-label="Plak een tab (e|--3--)" placeholder="Plak een tab: e|--3--5--|, een regel per snaar">${esc(paste)}</textarea>` : '';
     opt.innerHTML = `<span class="toh">${icon(ICON[tool])}<b>${TOOL_NAME[tool]}</b></span>${extra}<span class="small tohint">${HINT[tool]}</span>` +
       (sel && tool !== 'align' ? `<button type="button" class="sm" data-on-sel>Op de selectie (regel${sel[1] - sel[0] > 1 ? `s ${sel[0] + 1}–${sel[1]}` : ` ${sel[0] + 1}`})</button>` : '') +
       `<span class="sp"></span><button type="button" class="sm" data-tool-off data-tip="Klaar met dit gereedschap (Esc)">${icon('x')}<span class="tpl"> Klaar</span></button>` +
-      pasteBox + `<p class="small tomsg" role="status" id="toolMsg">${esc(msg)}</p>`;
+      `<p class="small tomsg" role="status" id="toolMsg">${esc(msg)}</p>`;
   }
 
   function pick(t: ToolId | null, keepFold = false) {
@@ -140,14 +130,11 @@ export function initTools(host: ToolHost): ToolsCtl {
     const t = e.target as HTMLElement;
     const er = t.closest<HTMLElement>('[data-erase]');
     if (er) { erase = er.dataset.erase as EraseWhat; draw(); return }
-    const ts = t.closest<HTMLElement>('[data-tab-start]');
-    if (ts) { tab = ts.dataset.tabStart as TabStart; draw(); if (tab === 'paste') opt.querySelector<HTMLTextAreaElement>('#toolPaste')?.focus(); return }
     const se = t.closest<HTMLElement>('[data-semis]');
     if (se) { semis = Math.max(-11, Math.min(11, semis + +se.dataset.semis!)); if (!semis) semis += +se.dataset.semis!; draw(); opt.querySelector<HTMLElement>(`[data-semis="${se.dataset.semis}"]`)?.focus(); return }
     if (t.closest('[data-on-sel]') && tool) { const s = host.selection(); if (s) run(s[0], s[1] - s[0] > 1 ? s[1] : undefined); return }
     if (t.closest('[data-tool-off]')) pick(null);
   });
-  opt.addEventListener('input', e => { const t = e.target as HTMLElement; if (t.id === 'toolPaste') paste = (t as HTMLTextAreaElement).value });
   // The selection button follows the editor's selection.
   document.addEventListener('selectionchange', () => { if (tool && document.activeElement?.id === 'src') { const had = !!opt.querySelector('[data-on-sel]'); if (had !== !!host.selection()) draw() } });
 
@@ -156,7 +143,7 @@ export function initTools(host: ToolHost): ToolsCtl {
     msg = '';
     const m = opt.querySelector('#toolMsg');
     if (m) m.textContent = '';
-    host.apply(tool, row, end, { erase, semis, tab, paste });
+    host.apply(tool, row, end, { erase, semis });
   }
 
   // Keys: M, W, P, U, B pick a tool while the editor is open (not while typing in a field); Esc leaves.

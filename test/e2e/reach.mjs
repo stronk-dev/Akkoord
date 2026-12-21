@@ -146,6 +146,7 @@ const settle = p => p.ev(`const end=Date.now()+4000;
 //   nav(name)        the rail item, or Meer → the item on a phone
 //   tap(spec)        a click; spec is CSS or {t: regex, in: css, sel: css}
 //   ctx(spec)        a context menu (long press / right click)
+//   paste(spec, text) dispatches a real clipboard event, one interaction
 //   type(spec, text) one field, one interaction ({enter: true}: the field's
 //                    Enter is part of typing it, as on a phone keyboard's Ga)
 //   hover(spec)      the mouse over it (desk only; no tap, counts 0)
@@ -177,6 +178,8 @@ async function act(p, spec, how, value) {
     if(!e.isConnected) e=find(${JSON.stringify(spec)});
     if(!e)throw Error('target disappeared after scrolling');
     ${how === 'type' || how === 'enter' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));${how === 'enter' ? `await new Promise(r=>setTimeout(r,120));e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));` : ''}`
+    : how === 'paste' ? `e.focus();const data=new DataTransfer();data.setData('text/plain',${JSON.stringify(value)});
+      e.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));`
     : how === 'ctx' ? `const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));`
     : spec.sectionHead ? `const lines=e.value.split('\\n'),row=lines.findIndex(l=>l.startsWith('['+${JSON.stringify(spec.sectionHead)}+']'));
       if(row<0)throw Error('section missing');
@@ -260,7 +263,7 @@ async function runStep(p, s, vp) {
     await settle(p);
     return rec;
   }
-  const r = await act(p, s.spec, s.op === 'type' ? (s.enter ? 'enter' : 'type') : s.op === 'ctx' ? 'ctx' : 'click', s.text);
+  const r = await act(p, s.spec, s.op === 'type' ? (s.enter ? 'enter' : 'type') : s.op === 'paste' ? 'paste' : s.op === 'ctx' ? 'ctx' : 'click', s.text);
   rec.scrolled = !!r?.scrolled;
   rec.ok = true;
   await settle(p);
@@ -510,6 +513,16 @@ async function fixture() {
     'Title: Waterpoort','','[Couplet]','Bas:','G|-----|','D|-----|','A|-3---|','E|-----|','D       G','De boot vaart uit'
   ].join('\n')});
   demo.ids.waterpoort=afterStaff.id;
+  // The same member switches instruments between songs. Keep these out
+  // of the demo set and away from the hidden-part reading fixture.
+  for (const [title,label,instrument] of [['Bastonen','Bas','bas'],['Blazerstraat','Altsax','altsax']]) {
+    const score=await must(S,'POST','/api/songs',{body:[
+      'Title: '+title,'','[Vers]','G','Aan het water','D','In de avond','Am','Langs de kade','',
+      '[Riff]','Bas:','G|-3-----|','D|-------|','A|-------|','E|-------|'].join('\n')});
+    demo.ids[title.toLowerCase()]=score.id;
+    const path='/api/songroles/'+score.id, lineup=await must(S,'GET',path);
+    await must(S,'PUT',path,{key:'',base:lineup.base,part:{label,instrument,cue:'',players:[{id:+id('Jules')}],state:'assigned'}});
+  }
   const rolesPath='/api/songroles/'+afterStaff.id;
   const currentRoles=await must(S,'GET',rolesPath);
   await must(S,'PUT',rolesPath,{key:'',base:currentRoles.base,part:{label:'Gitaar',instrument:'gitaar',cue:'',players:[{id:+id('Jules')}],state:'assigned'}});
