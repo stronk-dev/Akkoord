@@ -537,7 +537,14 @@ export function overlay(o: OverlayOptions) {
     }, { signal });
     if (d) {
       d.classList.add('dlg');
-      d.addEventListener('keydown', e => loopTab(e, d), { signal });
+      d.addEventListener('keydown', e => {
+        // A browser close request can be non-cancellable without a recent
+        // user activation. Guard Escape before it can drop an edited draft.
+        if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && !d.querySelector('.ctx')) {
+          e.preventDefault();
+          request();
+        } else loopTab(e, d);
+      }, { signal });
       d.addEventListener('cancel', e => {
         if (e.defaultPrevented) return;
         e.preventDefault(); request();
@@ -610,7 +617,9 @@ export function inspector(title: string, onClose?: () => void): HTMLElement {
   $('insp').hidden = false;
   inspectorMode();
   inspOverlay?.release(false);
-  inspOverlay = overlay({ kind: 'panel', root: $('insp'), head: $('insp').querySelector('header')!, opener: inspReturn, onDismiss: closeInspector });
+  // Reading a shared inspector must not put a follower into edit mode.
+  // Its filters and optional fields only take focus when explicitly chosen.
+  inspOverlay = overlay({ kind: 'panel', focusHeading: true, root: $('insp'), head: $('insp').querySelector('header')!, opener: inspReturn, onDismiss: closeInspector });
   document.body.classList.add('insp-open');
   inspClose = onClose ?? null;
   const b = $('inspB');
@@ -904,14 +913,15 @@ const presses = new WeakSet<PointerEvent>();
 type ContextOptions = MenuOpts & { pressWhen?: (t: HTMLElement) => boolean };
 /** True means the row opened a panel. Null delegates to the parent or browser. Shift+F10 and
  *  Context Menu work on the focused row. Touch and pen use a stationary press. */
-export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number; y: number; keyboard?: boolean }) => CtxItem[] | true | null, label?: string, opts?: ContextOptions) {
+export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number; y: number; keyboard?: boolean }) => CtxItem[] | true | null, label?: string | (() => string), opts?: ContextOptions) {
   let lp = 0, sx = 0, sy = 0, fired: HTMLElement | null = null, firedAt = 0;
   const show = (t: HTMLElement, x: number, y: number, press = false, keyboard = false) => {
     if (nativeContext(t)) return false;
     const items = build(t, { x, y, keyboard });
     if (items !== true && !items?.length) return false;
     if (press) { fired = t; firedAt = Date.now(); tipHide(); navigator.vibrate?.(10) }
-    if (items !== true) ctxMenu(x, y, items, label, { ...opts, dialog: t.closest<HTMLDialogElement>('dialog[open]') ?? undefined });
+    // The shell binds these handlers before the language catalogue loads.
+    if (items !== true) ctxMenu(x, y, items, typeof label === 'function' ? label() : label, { ...opts, dialog: t.closest<HTMLDialogElement>('dialog[open]') ?? undefined });
     return true;
   };
   root.addEventListener('keydown', e => {

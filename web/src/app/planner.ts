@@ -24,7 +24,7 @@ import { $, esc, api, app, tier, emit, toast, arm, on, copy, inspector, inspecto
 import { phoneWidth } from './objectpage.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { icon } from './icons.ts';
-import { t } from './i18n.ts';
+import { locale, t } from './i18n.ts';
 import { onLive } from './live.ts';
 import { askBadge, agendaTabs, openAsks } from './tiers.ts';
 import { askLine, nextAsk } from './askline.ts';
@@ -1111,20 +1111,22 @@ export function initPlanner() {
     if (day && pp) { e.preventDefault(); const p = pp.dataset.part as Part; setAnswer(day, p, prevAnswer(answers.get(key(me(), day, p)))); return }
     if (!day && openDay) { e.preventDefault(); closeInspector() }
   });
-  onCtx($('plGrid'), t => {
-    const day = t.closest<HTMLElement>('.pday[data-day]')?.dataset.day;
+  onCtx($('plGrid'), target => {
+    const day = target.closest<HTMLElement>('.pday[data-day]')?.dataset.day;
     if (!day) return null;
     const items: CtxItem[] = [
-      { label: fmtDay(day) },
-      { label: 'Dag openen', icon: 'calendar', run: () => openDayPanel(day) },
+      { label: new Date(day + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }) },
+      { label: t('context.openDay'), icon: 'calendar', run: () => openDayPanel(day) },
     ];
     for (const e of eventsOf(day)) {
       if (e.state === 'geschrapt') continue;
-      items.push({ label: `${e.kind} · ${e.start || e.part}`, icon: 'open', run: () => nav(afspraakPath(e.id)) });
-      if (e.setlist) items.push({ label: e.setlist_name || 'Setlijst openen', icon: 'list', run: () => nav('/setlijsten/' + e.setlist) });
+      const kind = t(e.kind === 'optreden' ? 'agenda.gig' : e.kind === 'studio' ? 'agenda.studio' : 'agenda.rehearsal');
+      const when = e.start || t(e.part === 'ochtend' ? 'agenda.morning' : e.part === 'middag' ? 'agenda.afternoon' : 'agenda.evening');
+      items.push({ label: `${kind} · ${when}`, icon: 'open', run: () => nav(afspraakPath(e.id)) });
+      if (e.setlist) items.push({ label: e.setlist_name || t('context.setlist'), icon: 'list', run: () => nav('/setlijsten/' + e.setlist) });
     }
     return items;
-  }, 'Dag', { sheet: true });
+  }, () => t('context.day'), { sheet: true });
   bindLive();
 }
 

@@ -356,10 +356,10 @@ async function showConv(main: HTMLElement, id: number) {
  *  no Vandaag row, but an @mention or reply to you and a Mededeling still
  *  come through, as in a chat app); or Ook vermeldingen stil (only a
  *  Mededeling). The button says the current choice and opens the three. */
-const MUTE_LEVELS: [level: string, label: string, hint: string][] = [
-  ['', 'Meldingen', 'Zoals altijd: als iemand je noemt of je antwoordt'],
-  ['stil', 'Stil', 'Geen stip en geen rij op Vandaag; @vermeldingen en mededelingen komen wel door'],
-  ['quiet', 'Ook vermeldingen stil', 'Alleen een mededeling voor de band komt nog door'],
+const muteLevels = (): [level: string, label: string, hint: string][] => [
+  ['', tr('shell.noticesLabel'), tr('context.mentions')],
+  ['stil', tr('context.silent'), tr('context.silentHint')],
+  ['quiet', tr('context.quiet'), tr('context.quietHint')],
 ];
 const muteLevel = (c: { muted?: boolean; quiet?: boolean }) => c.quiet ? 'quiet' : c.muted ? 'stil' : '';
 const byChannel = (id: number) => [...chans, ...Object.values(spaceChans).flat()].find(x => x.id === id);
@@ -369,21 +369,21 @@ function muteItems(id: number, now: string): CtxItem[] {
     if (lv === now) return;
     const muted = lv !== '', quiet = lv === 'quiet';
     const r = await api('PUT', `/api/convs/${id}/muted`, { muted, quiet });
-    if (!r.ok) { toast('Lukte niet. Probeer het zo opnieuw.'); return }
+    if (!r.ok) { toast(tr('context.failed')); return }
     if (c) { c.muted = muted; c.quiet = quiet }
     document.querySelector(`#tMute[data-id="${id}"]`)?.replaceWith(Object.assign(document.createElement('template'), { innerHTML: muteButton(c ?? { id, muted, quiet } as Chan) }).content);
     refreshTalk(); drawSide();
-    const name = c?.title ?? 'dit kanaal';
-    toast(quiet ? `${name} staat helemaal stil: alleen mededelingen komen nog door.` : muted ? `${name} staat stil: @vermeldingen en mededelingen komen nog door.` : `Je krijgt weer meldingen van ${name}.`, 4000, 'nod');
+    const name = c?.title ?? tr('context.thisChannel');
+    toast(tr(quiet ? 'context.quieted' : muted ? 'context.silenced' : 'context.resumed', { name }), 4000, 'nod');
   };
 
-  return MUTE_LEVELS.map(([lv, label, hint]) => ({ label, hint, icon: lv ? 'belloff' : 'bell', on: lv === now, run: () => { void set(lv) } }));
+  return muteLevels().map(([lv, label, hint]) => ({ label, hint, icon: lv ? 'belloff' : 'bell', on: lv === now, run: () => { void set(lv) } }));
 }
 
 function muteButton(c: Chan) {
-  const lv = muteLevel(c), [, label, hint] = MUTE_LEVELS.find(x => x[0] === lv)!;
-  const tip = `Meldingen van dit kanaal: ${label}. ${hint}.`;
-  return `<button class="sm" data-a="chmute" data-id="${c.id}" id="tMute" data-level="${lv}" aria-haspopup="menu" aria-pressed="${!!c.muted}" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${icon(c.muted ? 'belloff' : 'bell')}<span class="lbl"> ${lv === 'quiet' ? 'Helemaal stil' : label}</span></button>`;
+  const lv = muteLevel(c), [, label, hint] = muteLevels().find(x => x[0] === lv)!;
+  const tip = tr('context.channelTip', { label, hint });
+  return `<button class="sm" data-a="chmute" data-id="${c.id}" id="tMute" data-level="${lv}" aria-haspopup="menu" aria-pressed="${!!c.muted}" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${icon(c.muted ? 'belloff' : 'bell')}<span class="lbl"> ${esc(lv === 'quiet' ? tr('context.quietShort') : label)}</span></button>`;
 }
 
 // ---------- a 1-on-1 (Gesprekken) ----------
@@ -689,7 +689,7 @@ async function click(e: MouseEvent) {
     }); return;
     // The channel's ⋯: Hernoemen and Archiveren (or Terughalen), out of the way of reading and writing.
     case 'chmute':
-      menu(b, muteItems(id, b.dataset.level ?? ''), 'Meldingen van dit kanaal', 'end');
+      menu(b, muteItems(id, b.dataset.level ?? ''), tr('context.channel'), 'end');
       return;
     case 'chmore': {
       const on = b.dataset.on === '1', c = [...chans, ...Object.values(spaceChans).flat()].find(x => x.id === id);
@@ -995,12 +995,12 @@ export function initTalk() {
   onCtx($('vTalk'), t => {
     const row = t.closest<HTMLAnchorElement>(link);
     if (!row) return null;
-    const items = contextLink(row, 'Gesprek openen', 'chat');
+    const items = contextLink(row, tr('context.openChat'), 'chat');
     const id = /\/overleg\/(\d+)$/.exec(row.pathname)?.[1];
     const channel = id && byChannel(+id);
-    if (channel && !channel.archived_at) items.push('-', { label: 'Meldingen van dit kanaal', icon: 'bell', sub: muteItems(channel.id, muteLevel(channel)) });
+    if (channel && !channel.archived_at) items.push('-', { label: tr('context.channel'), icon: 'bell', sub: muteItems(channel.id, muteLevel(channel)) });
     return items;
-  }, 'Gesprek', { sheet: true, pressWhen: t => !!t.closest(link) });
+  }, () => tr('context.chat'), { sheet: true, pressWhen: t => !!t.closest(link) });
   onCounts(c => {
     counts = c; drawBell();
     if (!$('vTalk').classList.contains('active')) return;
