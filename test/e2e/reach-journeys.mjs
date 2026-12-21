@@ -724,6 +724,10 @@ export const JOURNEYS = c => {
       moment:'one-hand',hands:'one',eyes:'screen',noise:'rehearsal',momentBudget:3,budget:3,home:'Song → chord line → Aanpassen',
       prep:c.sheetShown,start:`/liedjes/${c.ids.zomerregen}`,steps:[tap('#pages .ak-cl[data-ln]'),tap('#lineFix')],
       goal:'#stageFix[open]:has(#sfText:focus) [data-a=save]',act:true}),
+    J('lid-brontekst-telefoon','lid','weekly','phone','Edit the full source between rehearsal takes',{
+      moment:'one-hand',hands:'one',eyes:'screen',noise:'rehearsal',momentBudget:2,budget:2,home:'Song → Bewerken → source',
+      prep:c.sheetShown,cleanup:c.sheetShown,start:`/liedjes/${c.ids.zomerregen}`,
+      steps:[tap('#pEdit')],goal:'#vSongs[data-edit="1"] #src:not([readonly])'}),
     J('lid-voorbeeld-telefoon','lid','weekly','phone','See the source line on the sheet while editing',{
       moment:'one-hand',hands:'one',eyes:'screen',noise:'rehearsal',momentBudget:1,budget:1,home:'Song → Bewerken → Blad',
       start:`/liedjes/${c.ids.zomerregen}`,prep:async p=>{

@@ -126,6 +126,7 @@ web/src/app/sessies.ts          screenshots
 web/src/app/sessionpage.ts      screenshots
 web/src/app/recplayer.ts        screenshots
 web/src/app/talkview.ts         screenshots
+web/src/app/keyboard.ts         gesprek editview phonebar
 web/src/app/conv.ts             screenshots
 web/src/app/scene.ts            screenshots
 web/src/app/sceneview.ts        screenshots

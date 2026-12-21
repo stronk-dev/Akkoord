@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Phone song editing shares the conversation keyboard handling and wraps long lines without changing the saved source.
+
 - Song editor source tools use the existing chart and lyric importers for
   scoped replacements. The source remains in the browser until acceptance.
   A stale song revision requires reselecting the spot on the latest text.
