@@ -195,9 +195,13 @@ export async function update(root,action,args=[],io={}) {
       } catch {
         if(deferred){entry.state='deferred';save(root,journal);return {plan,target,state:'deferred'}}
       }
+      // A lost final receipt must remain recoverable even after offer expiry.
+      entry.state=state==='done'?'reporting':state;
+      save(root,journal);
+      const ack=await bridge('finish',{plan,reservation:ticket.reservation,results:[{target,state}]});
+      need(ack.plan===plan&&ack.targets?.some(x=>x.target===target&&x.state===state),'unconfirmed receipt');
       entry.state=state;
       save(root,journal);
-      await bridge('finish',{plan,reservation:ticket.reservation,results:[{target,state}]});
       if(state!=='done') return {plan,target,state};
     }
     save(root,journal);
