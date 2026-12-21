@@ -301,7 +301,7 @@ export async function showOwnRecordings(root: HTMLElement) {
     ${managing ? `<section id="releases" aria-labelledby="ownReleaseHeading">
       <div class="otop"><h3 id="ownReleaseHeading" tabindex="-1">${t('personalMusic.title')}</h3>
       <div class="oacts"><a class="btn sm" href="/ik/muzikantkaart#mkPosts">${t('firstday.musician')}</a>
-      <a class="btn sm" href="/ik/opnames">${t('firstchannel.go')}</a></div></div>
+      <a class="btn sm" href="/ik/opnames">${icon('x')} ${t('firstcard.close')}</a></div></div>
       <div data-owner-list><p role="status">${uiText('firstguide.loading')}</p></div></section>` : ''}
     ${unavailable ? `<p class="onote" tabindex="-1" role="status" id="ownUnavailable">${t('personalMusic.missing')}</p>` : ''}
     ${o.recordings.length + o.media.length > 8 || place.query ? `<input type="search" id="ownFind" value="${esc(place.query)}" aria-label="${uiAttribute('uiIk.opnamesZoeken')}" placeholder="${uiAttribute('uiIk.zoekOpNaamOfDatum')}">` : ''}

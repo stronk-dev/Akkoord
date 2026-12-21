@@ -177,6 +177,8 @@ try {
   await a.type('#relDlg [name=note]','Eerste uitvoering');
   await a.click('#relSave');
   check(await focused() && await a.until(`return (await (await fetch('/api/me/releases')).json()).releases.find(x=>x.id===${rid})?.note==='Eerste uitvoering'`),'edit persists and returns to the same release');
+  await a.click('#releases a[href="/ik/opnames"]');
+  check(await a.until(`return !location.hash && !document.querySelector('#ikOpnames #releases') && !!document.querySelector('#ownRecs [data-upload="true"]')`), 'closing the release panel keeps the recordings in view');
   await a.go('/ik/opnames#release-999999999');
   check(await a.until(`return document.activeElement?.id==='ownReleaseHeading' && !document.querySelector('#releases [data-edit]')`),'a stale release id never selects a different item');
   await a.go('/ik/muzikantkaart#mkChannel-'+upload);
