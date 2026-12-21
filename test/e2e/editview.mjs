@@ -154,6 +154,67 @@ try {
   check(await C.until(`return document.getElementById('sStatus').textContent==='Alleen op dit apparaat.'`, 5000), 'scope: device song says "Alleen op dit apparaat."', await C.text('#sStatus'));
   await C.click('#sUp');
   check(await C.until(`return document.getElementById('sMineT').textContent.startsWith('+½') && document.getElementById('src').value.includes('\\nC\\n')`), 'device song: ± is a view too');
+  // ---- Read the line just edited on a compact screen, not the top of
+  // the song. Keep both selection ends and edit scroll through a resize.
+  const source='Title: Paadje langs het water\nKey: C\n\n'+Array.from({length:14},(_,i)=>
+    '[Pad '+(i+1)+']\nC    F\nDe boten wachten hier '+(i+1)+'\nG   C\nDe wind steekt op\n').join('\n');
+  const chart=(await call(A,'POST','/api/songs',{body:source})).j;
+  const lyric='De boten wachten hier 11', row=source.split('\n').indexOf(lyric);
+  const target=`#pages .ak-cl[data-ln="${row-1}"]`, words=target+' + .ak-ly';
+  const compact=async width=>{
+    await A.size(width,844);
+    await A.go('/liedjes/'+chart.id);
+    await A.until('return document.getElementById("src").value.includes("Paadje")');
+    if(await A.ev('return pEdit.getAttribute("aria-pressed")!=="true"'))await A.click('#pEdit');
+    await A.click('#textTab');
+    const before=await A.ev(`const t=document.getElementById('src');t.focus();const start=t.value.indexOf('${lyric}')+3;
+      t.setSelectionRange(start,start+5,'forward');t.scrollTop=720;
+      return [t.selectionStart,t.selectionEnd,t.scrollTop]`);
+    check(await A.ev('return !!bladTab.offsetWidth && edSaved.getBoundingClientRect().right<=innerWidth && textTab.getAttribute("aria-selected")==="true"'),'text, preview and save status fit at '+width);
+    await A.click('#bladTab');
+    check(await A.until(`const l=document.querySelector('${words}'),r=pages.getBoundingClientRect();
+      return r.height>80&&l?.offsetWidth&&Math.abs(l.getBoundingClientRect().top-r.top)<19&&
+        bladTab.getAttribute('aria-selected')==='true'&&!document.getElementById('src').offsetWidth&&!!edSaved.offsetWidth`),
+      'the same lyric starts the preview at '+width,
+      await A.ev(`const l=document.querySelector('${words}');return [pages.scrollTop,l?.getBoundingClientRect().top,pages.getBoundingClientRect().top,edSaved.offsetWidth,bladTab.ariaSelected]`));
+    if(process.env.E2E_SHOTS)await A.shot(process.env.E2E_SHOTS+'/song-preview-'+width+'.png');
+    await A.click('#textTab');
+    check(await A.until(`const t=document.getElementById('src');
+      return !!t.offsetWidth && document.activeElement===t && t.selectionStart===${before[0]}&&t.selectionEnd===${before[1]}&&Math.abs(t.scrollTop-${before[2]})<2`),
+      'return to the same selection and scroll at '+width);
+  };
+  await compact(1024);
+  await compact(390);
+  await A.click('#bladTab');
+  await A.until(`return !!document.querySelector('${words}')?.offsetWidth`);
+  await A.click(words);
+  check(await A.until(`const a=document.querySelector('#lineFix'),b=document.querySelector('#kantPlus');
+    return a?.offsetWidth&&b?.offsetWidth&&a.getBoundingClientRect().right<=innerWidth&&b.getBoundingClientRect().right<=a.getBoundingClientRect().left`),
+    'one tap offers Aanpassen and Kanttekening together');
+  await A.click('#lineFix');
+  check(await A.until(`return stageFix.open && stageFix.dataset.overlay==='ask' && sfText.value.slice(sfText.selectionStart).startsWith('${lyric}')`),
+    'Aanpassen on a lyric selects the words, not the chords above',
+    await A.ev(`const d=document.querySelector('#stageFix'),t=d?.querySelector('#sfText');return [d?.open,d?.dataset.overlay,t?.selectionStart,t?.value.slice(t.selectionStart,t.selectionStart+35),document.activeElement?.id,lineFix.hidden]`));
+  await A.click('#stageFix [data-a=cancel]');
+  await A.until('return !document.getElementById("stageFix")');
+  await A.click('#textTab');await A.click('#pEditX');
+  await A.until(`return !!document.querySelector('${target}')?.offsetWidth && pEdit.getAttribute('aria-pressed')==='false'`);
+  await A.ev(`document.querySelector('${target}').scrollIntoView({block:'center'})`);
+  await sleep(220);
+  await A.click(target);
+  await A.click('#lineFix');
+  const pos=source.indexOf(lyric)-'C    F\n'.length;
+  check(await A.until(`return stageFix.open && sfText.selectionStart===${pos}`),'a tap on the chord line opens the correct source row');
+  const fixed=source.slice(0,pos)+'Dm   F\n'+source.slice(pos+7);
+  await A.type('#sfText',fixed);
+  await A.click('#stageFix [data-a=save]');
+  check(await A.until(`return fixSaved.offsetWidth>0 && fixSaved.textContent.startsWith('Bewaard ') &&
+    document.querySelector('${target}')?.textContent.includes('Dm') && !document.getElementById('src').offsetWidth`),
+    'fix from a phone leaves the updated sheet visible with its save time');
+  check(await body(A,chart.id)===fixed,'the revision contains the full corrected song');
+  await A.size(1440,900);
+  await A.click('#pEdit');
+  check(await A.until('return !bladTab.offsetWidth && document.getElementById("src").offsetWidth>0 && pages.offsetWidth>0'),'wide editors keep their split view');
   finish();
 } catch (e) {
   finish(e);

@@ -84,7 +84,7 @@ func TestOpsNotices(t *testing.T) {
 	sweep()
 	ns := opsNotices(t, noor)
 	if len(ns) != 1 || ns[0].What != "requests" || ns[0].Alert == nil || ns[0].Alert.Kind != "beheer" ||
-		ns[0].Alert.Path != "/beheer?tab=mensen&view=aanvragen&category=open&focus=admReqs" || ns[0].Alert.Body != "1 bandaanvraag wacht op je besluit" {
+		ns[0].Alert.Path != "/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs" || ns[0].Alert.Body != "1 bandaanvraag wacht op je besluit" {
 		t.Fatalf("request notice: %+v %+v", ns, ns[0].Alert)
 	}
 	// A second request while the first waits: no second notice (rate limit).
@@ -146,7 +146,7 @@ func TestOpsNotices(t *testing.T) {
 	sweep()
 	for _, n := range opsNotices(t, noor) {
 		if n.What == "disk" && !n.Read {
-			if n.Band != "recordings" || n.Alert.Path != "/beheer?tab=server&focus=admDisk-recordings" || strings.Contains(n.Alert.Body, "/") {
+			if n.Band != "recordings" || n.Alert.Path != "/beheer?tab=bewaken&focus=admDisk-recordings" || strings.Contains(n.Alert.Body, "/") {
 				t.Fatalf("disk notice: %+v %+v", n, n.Alert)
 			}
 		}
@@ -239,7 +239,7 @@ func TestOpsNoBackup(t *testing.T) {
 	srv.opsSweep(ctx)
 	srv.opsSweep(ctx)
 	ns := opsNotices(t, noor)
-	if unreadOps(ns, "backup_none") != 1 || ns[0].Alert.Body != "Er is geen back-up ingesteld" || ns[0].Alert.Path != "/beheer?tab=server&focus=admBackup" {
+	if unreadOps(ns, "backup_none") != 1 || ns[0].Alert.Body != "Er is geen back-up ingesteld" || ns[0].Alert.Path != "/beheer?tab=bewaken&focus=admBackup" {
 		t.Fatal("no-backup notice:", ns)
 	}
 	for _, c := range srv.handoverChecks(ctx) {

@@ -152,6 +152,7 @@ test/e2e/scene-check.mjs        moments prikbord jam pleinen
 test/e2e/mobile-overlays.mjs    review
 
 # ---- sign-in, accounts, bands, members ----------------------------------------
+web/src/app/aftellen.ts         reach signin admin mailrecover
 web/src/app/login.ts            band bands reach signin admin signedout about datarights agenda
 web/src/app/skeleton.ts         signedout about
 web/src/app/landing.ts          signedout about i18n landing reach
@@ -180,6 +181,7 @@ web/src/app/ik.ts               install
 test/e2e/install.mjs            SELF
 web/src/app/beheer.ts           machines machinelink jobs workerjobs catworker admin about trust profile pleinen lineup datarights notify agenda partijen journeys plans bestanden backups
 web/src/app/adminlists.ts       machines admin about trust pleinen datarights journeys
+web/src/app/adminroute.ts       admin adminnoband jobs machines machinelink workerjobs about trust pleinen datarights plans bemiddeling spotify catworker mail backups shutdown bestanden reach
 web/src/app/admindashboard.ts   machines admin jobs datarights journeys plans
 web/src/app/serversetup.ts      machines admin spotify
 web/src/app/adminworkers.ts     machines machinelink jobs workerjobs catworker admin bestanden backups
@@ -326,7 +328,7 @@ internal/store/catalogue.go     admin import catworker
 internal/catalogue/**           admin import chords catworker
 web/src/app/ink.ts              songs lineup pen followset
 web/src/app/editor.ts           pen
-web/src/app/stagefix.ts         pen gig
+web/src/app/stagefix.ts         pen gig editview
 web/src/app/inkpen.ts           pen
 web/src/app/scat.ts             songs review jam
 web/src/app/histdiff.ts         history songs
@@ -495,6 +497,11 @@ web/src/app/takepills.ts        recordings recedit search social songrecs nightp
 web/src/app/media.ts            photos recordings songrecs nightpage procview
 web/src/app/mediapure.ts        photos nightpage videozuinig
 test/e2e/video-zuinig.mjs       videozuinig videoplacement
+test/e2e/video-standalone.mjs   videostandalone
+internal/db/migrations/0164_standalone_videos.sql videostandalone photos profile videoplacement
+internal/server/standalone.go   videostandalone photos profile
+internal/store/standalone.go    videostandalone photos profile videoplacement
+web/src/app/videos.ts           videostandalone photos profile songrecs
 test/e2e/video-placement.mjs    videoplacement
 internal/db/migrations/0161_video_placement.sql videoplacement machines machinelink photos videozuinig
 internal/store/videoplacement.go videoplacement machines machinelink photos
@@ -548,6 +555,8 @@ internal/server/recjobs.go      jobs workerjobs recordings recedit recformats so
 internal/server/recprivacy.go   recordings recedit recformats recordingdates recnoff photos songrecs nightpage judge
 internal/store/recderive.go     recordings recedit recformats songrecs nightpage
 internal/server/takes.go        recordings recedit search songrecs nightpage judge partijen workerjobs
+internal/server/processsession.go recordings recnoff recedit sessionpage procview reach
+internal/store/processsession.go  recordings recnoff recedit sessionpage procview reach
 internal/store/takes.go         recordings recedit search songrecs nightpage
 internal/store/takename.go      recordings recedit songrecs
 internal/server/library.go      recordings recedit recformats recordingdates recnoff photos played songrecs tracks
@@ -630,7 +639,7 @@ internal/store/notices.go       social bands recordings songrecs jam pleinen not
 internal/server/trust.go        trust social samenspelen prikbord gesprek
 internal/store/trust.go         trust social samenspelen prikbord gesprek
 web/src/app/report.ts           trust social
-web/src/app/privacy.ts          trust songs notify gesprek
+web/src/app/privacy.ts          trust songs notify gesprek thuis overleg reach
 test/e2e/trust.mjs              SELF
 
 # ---- the band page, the public band page, the Muzikantkaart (DESIGN §6.6) -----
@@ -777,6 +786,8 @@ internal/server/live.go         followset
 internal/server/tiers.go        followset
 web/src/app/live.ts             followset
 web/src/app/bandsession.ts      followset
+web/src/app/stagesight.ts       followset gig
+web/src/song/sight.ts           followset gig
 web/src/app/tussendoor.ts       followset
 web/src/app/follow.ts           followset
 web/src/app/import.ts           followset
@@ -798,6 +809,12 @@ test/e2e/overlay.mjs              SELF
 web/src/app/songroles.ts          overlay
 web/src/app/versions.ts           overlay
 web/src/app/tuner.ts              overlay
+test/e2e/conflict.mjs            SELF
+web/src/app/songmeta.ts          conflict
+web/src/app/songmerge.ts         conflict
+web/src/app/songpanels.ts        conflict
+web/src/app/editor.ts            conflict
+web/src/app/songs.ts             conflict
 test/e2e/songroles.mjs            SELF
 internal/server/songroles.go      songroles practice
 internal/store/songroles.go       songroles practice
@@ -911,7 +928,7 @@ web/src/app/objectpage.ts                setphone
 test/e2e/setphone.mjs                    SELF
 # Het verloop (J53-1) and the shared music-sign renderer (J53-0)
 web/src/app/setcurve.ts                  setphone journeys
-web/src/app/staff.ts                     setphone afspraak bezetting
+web/src/app/staff.ts                     setphone afspraak bezetting practice signin admin reach
 web/src/music/keysig.ts                  setphone
 testdata/keysig/**                       NONE
 
@@ -948,13 +965,16 @@ web/src/song/strip.ts             layout
 web/src/song/layout.ts            layout
 web/src/song/staff.ts             layout tabedit
 web/src/song/tabgrid.ts           tabedit
-web/src/song/render.ts            layout
+web/src/song/render.ts            layout followset
 web/src/song/sheetlayout.ts       layout
 web/src/song/solo.ts              layout
 web/src/song/paper.ts             layout
 web/src/app/sheetdrag.ts          layout
 
 # Deadline decisions in Overleg and Bezetting
+internal/store/change.go         consent kiezen songs judge review
+web/src/app/changeproposal.ts    consent kiezen songs judge review reach
+internal/db/migrations/0162_change_decisions.sql consent
 internal/server/decision.go      consent
 internal/store/decision.go       consent
 internal/store/songroles.go      consent
@@ -1212,6 +1232,10 @@ internal/server/agendafeed.go    mijnagenda
 internal/store/agendafeed.go     mijnagenda
 internal/server/planner.go       mijnagenda
 web/src/app/bands.ts             mijnagenda
+web/src/app/planner.ts           mijnagenda
+web/src/app/destinations.ts      mijnagenda
+internal/server/bands.go         mijnagenda
+internal/store/accounts.go       mijnagenda
 # ---- a plein without a moderator, hand-over (U19) ------------------------------
 internal/store/pleinhandover.go  pleinen
 internal/store/transitions.go    pleinen
@@ -1271,6 +1295,7 @@ web/src/app/settingsui.ts       ik notify i18n spotify signedout thuis search ba
 web/src/app/settingsui.test.ts  NONE
 web/src/app/ik.ts               ik
 web/src/app/ikoverzicht.ts      ik thuis tiers band crew
+web/src/app/accounttuner.ts     ik thuis mail reach
 web/src/app/profile.ts          ik band needs songroles tiers walkthrough
 internal/server/overzicht.go    ik thuis tiers
 internal/store/mystorage.go     ik
@@ -1320,6 +1345,7 @@ internal/db/migrations/0118_learn_notices.sql leren
 web/src/app/today.ts             leren vandaag
 web/src/app/tiles.ts             leren vandaag
 web/src/app/practice.ts          leren practice
+web/src/app/oefenmaten.ts         practice leren reeks reach targets
 web/src/app/talkview.ts          leren
 web/src/app/setlists.ts          leren
 web/src/app/songs.ts             leren
@@ -1372,7 +1398,22 @@ internal/server/eveningpurge_test.go NONE
 internal/db/migrations/0124_evening_request_purge.sql bemiddeling
 
 # ---- own recordings on the Muzikantkaart (U71) ----
-internal/db/migrations/0125_card_recordings.sql profile thuis
+internal/db/migrations/0125_card_recordings.sql profile thuis muzikantpagina
+internal/db/migrations/0165_musician_pages.sql muzikantpagina profile volgen publicrelease thuis
+internal/store/cardpublish.go    muzikantpagina
+internal/server/cardpublish.go   muzikantpagina
+internal/server/publicmusician.go muzikantpagina publicrelease
+web/src/app/cardpublish.ts       muzikantpagina
+web/src/app/muzikant.ts          muzikantpagina
+web/src/app/ikopnames.ts         muzikantpagina
+web/src/app/sceneview.ts         muzikantpagina
+web/src/app/releases.ts          muzikantpagina
+web/src/app/kanaal.ts            muzikantpagina
+internal/server/ownrec.go        muzikantpagina
+internal/server/releases.go      muzikantpagina
+internal/store/posts.go          muzikantpagina
+internal/server/posts.go         muzikantpagina
+internal/server/numbers.go       muzikantpagina
 internal/db/migrations/0156_library_sample.sql ownrec profile ik thuis bandclose datarights reach
 
 # ---- the setlist a member has not seen yet, on Vandaag (U79) ----
@@ -1591,3 +1632,36 @@ web/src/app/coffee.ts            trust profile social samenspelen prikbord reach
 # reach-screen overleg chat => overleg|chat|gesprek|bericht|voorstel|kanaal|plein|inbox
 internal/db/migrations/0148_cafe.sql pleinen social admin thuis reach
 internal/db/migrations/0149_forum_people.sql pleinen social admin adminnoband tiers notify reach
+
+internal/server/luisteren.go        luisteren
+internal/store/luisteren.go         luisteren
+internal/server/scenevoorjou.go     luisteren
+internal/server/startwidgets.go     luisteren
+internal/server/releases.go         luisteren
+internal/store/releases.go          luisteren
+internal/server/tiers.go            luisteren
+web/src/app/luisteren.ts            luisteren
+web/src/app/demo.ts                 luisteren
+web/src/app/sceneview.ts            luisteren
+web/src/app/scenevoorjou.ts         luisteren
+web/src/app/today.ts                luisteren
+web/src/app/releases.ts             luisteren
+web/src/app/nowplaying.ts           luisteren
+web/src/app/recplayer.ts            luisteren
+web/src/app/volgen.ts               luisteren
+web/src/app/ikopnames.ts            luisteren
+internal/db/migrations/0166_listening.sql luisteren
+
+internal/server/releaseinfo.go      release publicrelease muzikantpagina luisteren
+internal/store/releaseinfo.go       release publicrelease muzikantpagina luisteren
+internal/server/publicrelease.go    release publicrelease muzikantpagina luisteren
+internal/server/releases.go         release publicrelease muzikantpagina luisteren
+internal/store/social.go            release publicrelease muzikantpagina luisteren
+web/src/app/releaseinfo.ts          release publicrelease muzikantpagina luisteren
+web/src/app/releases.ts             release publicrelease muzikantpagina luisteren
+web/src/app/kanaal.ts               release publicrelease muzikantpagina luisteren
+web/src/app/cardpublish.ts          release publicrelease muzikantpagina luisteren
+web/src/app/muzikant.ts             release publicrelease muzikantpagina luisteren
+web/src/app/luisteren.ts            release publicrelease muzikantpagina luisteren
+web/src/app/talkview.ts             release publicrelease muzikantpagina luisteren
+internal/db/migrations/0167_release_info.sql release publicrelease muzikantpagina luisteren

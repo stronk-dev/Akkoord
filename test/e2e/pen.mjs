@@ -87,7 +87,7 @@ try {
   check(chordTap.before.aimed && chordTap.hover.aimed && chordTap.hover.palette?.[2]>0 &&
     chordTap.before.reserved===chordTap.hover.reserved, 'showing the pen palette leaves the chord under the tip', chordTap);
   check((await p.ev('return __pt')).includes('pen'), 'the browser reports the stylus as pointerType pen', await p.ev('return __pt'));
-  check(await p.until(`return !!document.querySelector('#inspB [data-scope]')`, 3000), 'a pen tap on a chord opens its grips', chordTap);
+  check(await p.until(`return !!document.querySelector('#inspB #chordLook svg')`, 3000), 'a pen tap on a chord opens its grip diagram', chordTap);
   await sleep(300);
   check(await p.ev(`return !document.querySelector('#pages svg.ak-ink path[data-id]')&&!/Tekenen met je pen/.test(document.getElementById('toast').textContent)`),
     'a pen tap draws nothing and no longer asks to choose Tekenen first (P58)');

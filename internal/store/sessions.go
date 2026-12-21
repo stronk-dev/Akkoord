@@ -17,6 +17,7 @@ import (
 
 // Batch is a publish batch as a viewer sees it.
 type Batch struct {
+	Processed  bool    `json:"processed,omitempty"`
 	ID         int64   `json:"id"`
 	Uploader   int64   `json:"uploader"`
 	UploadedBy string  `json:"uploaded_by"`
@@ -96,7 +97,7 @@ func (s *Store) BatchOf(ctx context.Context, ws, viewer, id int64) (Batch, error
 }
 
 func (s *Store) batches(ctx context.Context, ws, viewer, only int64) ([]Batch, error) {
-	q := `SELECT b.id, coalesce(b.uploader_id, 0), coalesce(m.display_name, ''), b.text, b.created_at, r.id, ` + unreadSQL + `, ` + NightSQL + `
+	q := `SELECT b.id, coalesce(b.uploader_id, 0), coalesce(m.display_name, ''), b.text, b.created_at, coalesce(b.processed_at IS NOT NULL AND b.uploader_id=?2,0), r.id, ` + unreadSQL + `, ` + NightSQL + `
 		FROM publish_batches b JOIN recordings r ON r.batch_id = b.id AND r.workspace_id = b.workspace_id
 		LEFT JOIN members m ON m.id = b.uploader_id
 		WHERE b.workspace_id = ?1 AND r.parent_id IS NULL AND r.state != 'uploading' AND ` + visibleSQL("?2")
@@ -106,7 +107,7 @@ func (s *Store) batches(ctx context.Context, ws, viewer, only int64) ([]Batch, e
 		args = append(args, only)
 	}
 	rows, err := s.DB.QueryContext(ctx, q+` ORDER BY b.id DESC,
-		coalesce((SELECT CAST(j.key AS INTEGER) FROM recordings sr, json_each(sr.chapters_json) j WHERE sr.id = r.source_id AND json_extract(j.value, '$.id') = r.source_chapter), 1e9), r.id`, args...)
+		coalesce((SELECT CAST(j.key AS INTEGER) FROM recordings sr, json_each(sr.chapters_json) j WHERE sr.id = r.source_id AND json_extract(j.value, '$.id') = r.source_chapter), r.batch_position, 1e9), r.id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +117,7 @@ func (s *Store) batches(ctx context.Context, ws, viewer, only int64) ([]Batch, e
 		var b Batch
 		var take int64
 		var unread bool
-		if err := rows.Scan(&b.ID, &b.Uploader, &b.UploadedBy, &b.Text, &b.CreatedAt, &take, &unread, &b.Night); err != nil {
+		if err := rows.Scan(&b.ID, &b.Uploader, &b.UploadedBy, &b.Text, &b.CreatedAt, &b.Processed, &take, &unread, &b.Night); err != nil {
 			return nil, err
 		}
 		if n := len(out); n > 0 && out[n-1].ID == b.ID {
@@ -197,9 +198,15 @@ func (s *Store) SetSongRef(ctx context.Context, m Member, song, rec int64, chapt
 	if tier, err := s.MemberTier(ctx, m); err != nil || tier != TierLid {
 		return errors.Join(err, ErrForbidden)
 	}
+	return setSongRef(ctx, s.DB, m, song, rec, chapter)
+}
+
+// Callers have checked active membership. A decision and its reference
+// must commit under the same lock as a direct reference edit.
+func setSongRef(ctx context.Context, db queryExec, m Member, song, rec int64, chapter string) error {
 	// Select the precise visible chapter and its version in the write itself.
 	// Older clients omitted chapter and picked the first run-through.
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO song_refs(workspace_id, song_id, recording_id, set_by, set_at, version_id, chapter)
+	res, err := db.ExecContext(ctx, `INSERT INTO song_refs(workspace_id, song_id, recording_id, set_by, set_at, version_id, chapter)
 		SELECT r.workspace_id, ?2, r.id, ?4, ?5, coalesce(json_extract(j.value, '$.version'), r.version_id),
 		  coalesce(json_extract(j.value, '$.id'), '')
 		FROM recordings r, json_each(r.chapters_json) j

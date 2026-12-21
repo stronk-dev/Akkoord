@@ -72,7 +72,7 @@ var tierRules = []tierRule{
 			// and sets only what they bring.
 			"PUT /api/planner/events/{id}/needs", "POST /api/planner/events/{id}/needs/asked", "PUT /api/needs/profile",
 			"GET /api/needs/tasks", "PUT /api/rooms/{id}/gear",
-			"POST /api/threads/part", "POST /api/threads/{id}/decision",
+			"POST /api/threads/part", "POST /api/threads/change", "POST /api/threads/{id}/decision",
 			"POST /api/invites", "GET /api/links", "DELETE /api/links/{ref}",
 			"POST /api/requests/{id}", "DELETE /api/members/{id}", "POST /api/members/{id}/merge", "PUT /api/members/{id}/tier",
 			"POST /api/approvals/{id}",
@@ -88,7 +88,7 @@ var tierRules = []tierRule{
 			// The group photo next to the logo, and a visitor's question from the public page (Weghalen).
 			"PUT /api/band/photo", "DELETE /api/band/photo", "DELETE /api/band/vragen/{id}",
 			// Releases (releases.go): only lids release, edit and withdraw for the band.
-			"GET /api/band/releases", "POST /api/band/releases", "PUT /api/band/releases/{id}", "PUT /api/band/releases/{id}/cover",
+			"GET /api/band/releases/prefill/{id}", "GET /api/band/releases", "POST /api/band/releases", "PUT /api/band/releases/{id}", "PUT /api/band/releases/{id}/cover",
 			"GET /api/band/numbers", // plays per week and the follower total, never who (numbers.go)
 			// The band's channel (posts.go): only lids post, edit, switch replies and hide.
 			"POST /api/band/posts", "PUT /api/band/posts/{id}", "DELETE /api/band/posts/{id}", "GET /api/band/posts/log",

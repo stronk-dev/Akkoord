@@ -49,6 +49,7 @@ var ownRecRoutesList = []string{
 }
 
 type ownRecView struct {
+	Release int64 `json:"release,omitempty"`
 	store.OwnRecording
 	Audio     string `json:"audio"`
 	Upload    bool   `json:"upload"`
@@ -114,11 +115,19 @@ func (s *server) personalRecordings(ctx context.Context, acct int64, c store.Mus
 		}
 		out = append(out, ownRecView{OwnRecording: o, Audio: a, State: "ready", Shareable: cardShareable(detachedSample(o, acct)), Selected: c.SampleOwn == o.ID, Shown: c.On && c.SampleOwn == o.ID})
 	}
+	releases, err := s.st.CardReleases(ctx, acct)
+	if err != nil {
+		return nil, err
+	}
+	published := map[int64]int64{}
+	for _, x := range releases {
+		published[x.CardRecording] = x.ID
+	}
 	for _, u := range uploads {
 		v := s.cardRecOut(u)
 		t := time.UnixMilli(u.Created)
 		o := store.OwnRecording{ID: u.ID, Name: u.Name, Day: t.Format("2006-01-02"), CreatedAt: t.Unix(), Kind: "solo", Size: u.Size, Duration: u.Duration, Ext: u.Ext, Mime: u.Mime}
-		out = append(out, ownRecView{OwnRecording: o, Audio: v.Audio, Upload: true, State: u.State, Working: v.Working, Shareable: v.Shareable, Selected: c.SampleRec == u.ID, Shown: c.On && c.SampleRec == u.ID})
+		out = append(out, ownRecView{OwnRecording: o, Audio: v.Audio, Release: published[u.ID], Upload: true, State: u.State, Working: v.Working, Shareable: v.Shareable, Selected: c.SampleRec == u.ID, Shown: c.On && c.SampleRec == u.ID})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Day == out[j].Day {

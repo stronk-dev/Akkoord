@@ -14,7 +14,8 @@ export interface StageFix {
 }
 
 const CSS = `#stageFix{--ov-width:760px}
-#stageFix textarea{display:block;width:100%;box-sizing:border-box;height:min(calc(var(--safe-h) * .48),480px);font:14px/1.45 ui-monospace,Menlo,Consolas,"Courier New",monospace;white-space:pre;overflow:auto;tab-size:4;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);resize:vertical}
+#stageFix textarea{display:block;width:100%;box-sizing:border-box;height:min(calc(var(--safe-h) * .48),480px);font:16px/1.45 ui-monospace,Menlo,Consolas,"Courier New",monospace;white-space:pre;overflow:auto;tab-size:4;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);resize:vertical}
+#stageFix .dlga button{min-height:44px}
 #stageFix .sfmsg{color:var(--danger,#c0392b)}`;
 
 /** Open the dialog; resolves true when saved, false when closed without saving. */
@@ -27,7 +28,7 @@ export function stageFix(o: StageFix): Promise<boolean> {
     ${o.note ? `<p class="small">${esc(o.note)}</p>` : ''}
     <textarea id="sfText" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Liedtekst met akkoorden"></textarea>
     <p class="small sfmsg" hidden></p>
-    <div class="dlga"><button type="button" data-a="cancel">Annuleren</button><button type="button" class="pri" data-a="save">Opslaan</button></div></form>`;
+    <div class="dlga"><button type="button" data-a="cancel">Annuleren</button><button type="button" class="pri" data-a="save">Bewaren</button></div></form>`;
   document.body.append(d);
   const ta = d.querySelector<HTMLTextAreaElement>('#sfText')!, msg = d.querySelector<HTMLElement>('.sfmsg')!;
   ta.value = o.text;

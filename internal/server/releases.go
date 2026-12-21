@@ -36,6 +36,9 @@ import (
 // refused when it quotes a line of the take's song (lyricsGuard).
 
 func (s *server) releaseRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/band/releases/prefill/{id}", s.auth(s.releaseSuggestions))
+	mux.Handle("GET /api/me/releases/prefill", s.auth(s.releaseSuggestions))
+	mux.Handle("PUT /api/releases/{id}/credit", s.auth(s.answerCredit))
 	mux.Handle("GET /api/band/releases", s.auth(s.bandReleases))
 	mux.Handle("POST /api/band/releases", s.auth(s.postRelease))
 	mux.Handle("PUT /api/band/releases/{id}", s.auth(s.putRelease))
@@ -48,6 +51,8 @@ func (s *server) releaseRoutes(mux *http.ServeMux) {
 	s.followRoutes(mux) // following.go
 	// The band's own numbers (numbers.go).
 	s.numbersRoutes(mux)
+	s.cardPublishRoutes(mux)
+	s.listenRoutes(mux)
 }
 
 const (
@@ -59,21 +64,28 @@ const (
 // releaseView is a release as a viewer sees it. The lid fields are only
 // filled for the band's own lids.
 type releaseView struct {
-	ID       int64   `json:"id"`
-	Band     int64   `json:"band"`
-	BandName string  `json:"band_name"`
-	Title    string  `json:"title"`
-	Note     string  `json:"note,omitempty"`
-	Day      string  `json:"day"`
-	Cover    string  `json:"cover"`               // none | logo | image
-	CoverURL string  `json:"cover_url,omitempty"` // when there is a picture to show
-	Audio    string  `json:"audio,omitempty"`
-	Download string  `json:"download,omitempty"`
-	Duration float64 `json:"duration,omitempty"`
-	Audience string  `json:"audience"`          // who it reaches now
-	Updated  bool    `json:"updated,omitempty"` // the take was re-cut since: "Bijgewerkt"
-	Page     string  `json:"page"`              // the app path of its page
-	Mine     bool    `json:"mine,omitempty"`    // a lid of the band: may edit and withdraw
+	CoverOnly bool                  `json:"cover_only,omitempty"`
+	Wave      string                `json:"wave,omitempty"`
+	Credits   []store.ReleaseCredit `json:"credits,omitempty"`
+	Links     []store.ReleaseLink   `json:"links,omitempty"`
+	Kind      string                `json:"kind"`
+	Saved     bool                  `json:"saved,omitempty"`
+	Card      int64                 `json:"card,omitempty"`
+	ID        int64                 `json:"id"`
+	Band      int64                 `json:"band"`
+	BandName  string                `json:"band_name"`
+	Title     string                `json:"title"`
+	Note      string                `json:"note,omitempty"`
+	Day       string                `json:"day"`
+	Cover     string                `json:"cover"`               // none | logo | image
+	CoverURL  string                `json:"cover_url,omitempty"` // when there is a picture to show
+	Audio     string                `json:"audio,omitempty"`
+	Download  string                `json:"download,omitempty"`
+	Duration  float64               `json:"duration,omitempty"`
+	Audience  string                `json:"audience"`          // who it reaches now
+	Updated   bool                  `json:"updated,omitempty"` // the take was re-cut since: "Bijgewerkt"
+	Page      string                `json:"page"`              // the app path of its page
+	Mine      bool                  `json:"mine,omitempty"`    // a lid of the band: may edit and withdraw
 	// Public: the page for people without an account (/p/{slug}/r/{id}),
 	// while the release is public now and the band's public page is on.
 	Public string `json:"public_url,omitempty"`
@@ -89,12 +101,14 @@ type releaseView struct {
 	Gone      bool   `json:"take_gone,omitempty"`
 	// Followed: on the release page for someone outside the band, whether
 	// they follow it (Volgen); absent for the band's own members.
-	Followed *bool `json:"followed,omitempty"`
-	Post      string `json:"post,omitempty"` // the announcing post's page, right after Uitbrengen
+	Followed *bool  `json:"followed,omitempty"`
+	Post     string `json:"post,omitempty"` // the announcing post's page, right after Uitbrengen
 }
 
 // releaseCtx is one release with what the rules need.
 type releaseCtx struct {
+	take    store.CardRecording
+	card    store.MusicianCard
 	x       store.Release
 	rec     store.Recording
 	recOK   bool // the take is still a published take of the band
@@ -122,6 +136,16 @@ func (s *server) loadRelease(ctx context.Context, m store.Member, id int64) (rel
 
 func (s *server) releaseContext(ctx context.Context, m store.Member, x store.Release, tiers map[int64]string) (releaseCtx, error) {
 	c := releaseCtx{x: x}
+	if x.Account != 0 {
+		c.card, _ = s.st.Card(ctx, x.Account)
+		c.take, _ = s.st.CardRecording(ctx, x.CardRecording)
+		c.own, c.aud = x.OwnWork, x.Audience
+		c.recOK = s.st.ReleaseShownTo(ctx, m.Account, "", x)
+		if m.Account == x.Account {
+			c.tier = store.TierLid
+		}
+		return c, nil
+	}
 	if x.Recording != 0 {
 		if rec, err := s.st.Recording(ctx, x.Band, x.Recording); err == nil && rec.Published() {
 			c.rec, c.recOK = rec, true
@@ -152,7 +176,7 @@ func (s *server) releaseContext(ctx context.Context, m store.Member, x store.Rel
 func (s *server) releaseOut(ctx context.Context, c releaseCtx, bandName string) releaseView {
 	x := c.x
 	id := strconv.FormatInt(x.ID, 10)
-	v := releaseView{ID: x.ID, Band: x.Band, BandName: bandName, Title: x.Title, Note: x.Note, Day: x.Day, Cover: x.Cover, Audience: c.aud,
+	v := releaseView{CoverOnly: !c.own, Kind: x.Kind, ID: x.ID, Band: x.Band, BandName: bandName, Title: x.Title, Note: x.Note, Day: x.Day, Cover: x.Cover, Audience: c.aud,
 		Page: "/scene/bands/" + strconv.FormatInt(x.Band, 10) + "/r/" + id}
 	switch x.Cover {
 	case "image":
@@ -182,7 +206,19 @@ func (s *server) releaseOut(ctx context.Context, c releaseCtx, bandName string) 
 			v.TakeName = c.rec.Name
 		}
 	}
-	if c.live() && c.own && c.aud == store.AudPublic {
+	if x.Account != 0 {
+		v.Card, v.BandName = c.card.ID, c.card.Name
+		v.Page = musicianPath(v.Card) + "/r/" + id
+		v.Duration = c.take.Duration
+		if v.Mine {
+			v.Recording, v.TakeName = x.CardRecording, c.take.Name
+		}
+		if c.live() && c.own && c.aud == store.AudPublic {
+			if path := s.cardPublicPath(ctx, x.Account); path != "" {
+				v.Public = path + "/r/" + id
+			}
+		}
+	} else if c.live() && c.own && c.aud == store.AudPublic {
 		if slug := s.publicSlug(ctx, x.Band); slug != "" {
 			v.Public = "/p/" + slug + "/r/" + id
 		}
@@ -207,16 +243,20 @@ func (s *server) publicSlug(ctx context.Context, ws int64) string {
 // releaseReq is the form; a field left out keeps its value (on a new
 // release: its default).
 type releaseReq struct {
-	Recording int64   `json:"recording"`
-	Title     *string `json:"title"`
-	Note      *string `json:"note"`
-	Day       *string `json:"day"`
-	Audience  *string `json:"audience"`
-	Download  *bool   `json:"download"`
-	Replies   *string `json:"replies"`
-	OwnWork   *bool   `json:"own_work"`
-	Cover     *string `json:"cover"`
-	State     *string `json:"state"`
+	Rights    bool                  `json:"rights"`
+	Credits   []store.ReleaseCredit `json:"credits"`
+	Links     []string              `json:"links"`
+	Kind      *string               `json:"kind"`
+	Recording int64                 `json:"recording"`
+	Title     *string               `json:"title"`
+	Note      *string               `json:"note"`
+	Day       *string               `json:"day"`
+	Audience  *string               `json:"audience"`
+	Download  *bool                 `json:"download"`
+	Replies   *string               `json:"replies"`
+	OwnWork   *bool                 `json:"own_work"`
+	Cover     *string               `json:"cover"`
+	State     *string               `json:"state"`
 	// Post: on a new release, also announce it on the band's channel with
 	// this text ("" = a fixed line with the title; posts.go).
 	Post *string `json:"post"`
@@ -225,6 +265,8 @@ type releaseReq struct {
 // refuse answers a refused form with what the app explains.
 func refuseRelease(w http.ResponseWriter, why string) {
 	msg := map[string]string{
+		"rights":   "public release requires everyone’s agreement",
+		"details":  "invalid release links or credits",
 		"own_work": "public and download need eigen werk",
 		"covers":   "covers stay with the band's aanhang on this server",
 		"lyrics":   "no song text in the note",
@@ -241,9 +283,33 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 	}
 	// The eigen werk tick as it would be after this save; it is stored
 	// only when the save is not refused.
-	own := s.st.TakeOwnWork(ctx, m.Workspace.ID, rec)
+	own := x.OwnWork
+	if x.Account == 0 {
+		own = s.st.TakeOwnWork(ctx, m.Workspace.ID, rec)
+	}
 	if req.OwnWork != nil {
 		own = rec.OwnWork || *req.OwnWork
+	}
+	if req.Kind != nil {
+		x.Kind = *req.Kind
+	} else if x.ID == 0 {
+		switch {
+		case x.Account != 0:
+			x.Kind = "demo"
+		case rec.Event != 0:
+			x.Kind = "live"
+		case rec.Source != 0:
+			if src, err := s.st.Recording(ctx, m.Workspace.ID, rec.Source); err == nil {
+				if src.Event != 0 {
+					x.Kind = "live"
+				} else if src.Kind == store.KindSession || src.Kind == "" {
+					x.Kind = "demo"
+				}
+			}
+		}
+	}
+	if !store.ValidReleaseKind(x.Kind) {
+		return "", errBadAudience
 	}
 	if req.Title != nil {
 		x.Title = cleanName(*req.Title, releaseTitleMax)
@@ -260,6 +326,7 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 	if !validDay(x.Day) {
 		x.Day = rec.Day
 	}
+	wasPublic := x.ID != 0 && x.Audience == store.AudPublic
 	if req.Audience != nil {
 		x.Audience = *req.Audience
 	}
@@ -297,10 +364,16 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 		return "own_work", nil
 	case !own && x.Audience != store.AudAanhang && !s.st.ReleaseCoversOn(ctx):
 		return "covers", nil
-	case s.quotesAnySong(ctx, m.Workspace.ID, x.Note):
+	case x.Account != 0 && s.cardQuote(ctx, x.Account, x.Title, x.Note), x.Account == 0 && s.quotesAnySong(ctx, m.Workspace.ID, x.Note):
 		return "lyrics", nil
 	}
-	if req.OwnWork != nil {
+	if x.Audience == store.AudPublic && !wasPublic && !req.Rights {
+		return "rights", nil
+	}
+	if why, err := s.releaseDetails(ctx, m, x, req); err != nil || why != "" {
+		return why, err
+	}
+	if x.Account == 0 && req.OwnWork != nil {
 		if err := s.st.SetTakeOwnWork(ctx, m, rec.ID, *req.OwnWork); err != nil {
 			return "", err
 		}
@@ -414,7 +487,7 @@ func (s *server) ownRelease(w http.ResponseWriter, r *http.Request) (store.Relea
 		return store.Release{}, false
 	}
 	x, err := s.st.ReleaseByID(r.Context(), id)
-	if err != nil || x.Band != member(r).Workspace.ID {
+	if err != nil || x.Band == 0 || x.Band != member(r).Workspace.ID {
 		writeErr(w, http.StatusNotFound, "not found")
 		return x, false
 	}
@@ -491,11 +564,13 @@ func (s *server) putRelease(w http.ResponseWriter, r *http.Request) {
 // putReleaseCover: an image body becomes the cover (re-encoded to a square
 // JPEG without metadata); JSON {cover: none|logo} switches back.
 func (s *server) putReleaseCover(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
 	x, ok := s.ownRelease(w, r)
-	if !ok {
-		return
+	if ok {
+		s.writeReleaseCover(w, r, x)
 	}
+}
+func (s *server) writeReleaseCover(w http.ResponseWriter, r *http.Request, x store.Release) {
+	ctx := r.Context()
 	if x.State != "live" {
 		writeErr(w, http.StatusConflict, "withdrawn")
 		return
@@ -507,7 +582,7 @@ func (s *server) putReleaseCover(w http.ResponseWriter, r *http.Request) {
 		if !readJSON(w, r, &req) {
 			return
 		}
-		if req.Cover != "none" && req.Cover != "logo" {
+		if req.Cover != "none" && (x.Account != 0 || req.Cover != "logo") {
 			writeErr(w, http.StatusBadRequest, "cover none|logo")
 			return
 		}
@@ -516,7 +591,9 @@ func (s *server) putReleaseCover(w http.ResponseWriter, r *http.Request) {
 			storeErr(w, err)
 			return
 		}
-		s.releaseChanged(r, x.Recording)
+		if x.Account == 0 {
+			s.releaseChanged(r, x.Recording)
+		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -534,7 +611,9 @@ func (s *server) putReleaseCover(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	s.releaseChanged(r, x.Recording)
+	if x.Account == 0 {
+		s.releaseChanged(r, x.Recording)
+	}
 	writeJSON(w, http.StatusOK, map[string]int64{"cover": v})
 }
 
@@ -592,7 +671,23 @@ func (s *server) getRelease(w http.ResponseWriter, r *http.Request) {
 	}
 	b, _ := s.st.Band(r.Context(), c.x.Band)
 	v := s.releaseOut(r.Context(), c, b.Name)
-	if !store.Full(c.tier) { // Volgen on the page (following.go); private, no count
+	if post := s.st.Announcement(r.Context(), member(r).Account, c.x.ID); post != 0 {
+		if _, err := s.st.Message(r.Context(), member(r), s.st.PostRoot(r.Context(), post)); err == nil {
+			v.Post = store.PostPage(c.x.Band, post)
+			if c.x.Account != 0 {
+				v.Post = musicianPath(c.card.ID) + "/bericht/" + strconv.FormatInt(post, 10)
+			}
+		}
+	}
+	v.Wave = releaseWave(c)
+	v.Credits = s.st.Credits(r.Context(), c.x.ID, member(r).Account, false)
+	v.Links = s.st.ReleaseLinks(r.Context(), c.x.ID)
+	v.Saved = s.st.ReleaseSaved(r.Context(), member(r).Account, c.x.ID)
+	if c.x.Account != 0 && !v.Mine {
+		follows, _ := s.st.CardFollows(r.Context(), member(r).Account)
+		f := follows[c.x.Account]
+		v.Followed = &f
+	} else if !store.Full(c.tier) { // Volgen on the page (following.go); private, no count
 		follows, _ := s.st.Follows(r.Context(), member(r).Account)
 		f := follows[c.x.Band]
 		v.Followed = &f
@@ -618,6 +713,10 @@ func (s *server) releaseDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	if !c.x.Download || !c.own || s.recDir == "" {
 		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if c.x.Account != 0 {
+		s.cardDownload(w, r, c)
 		return
 	}
 	f, err := s.original(r.Context(), c.rec.ID, c.rec.Ext)
@@ -750,11 +849,15 @@ func init() {
 		if err != nil || !c.visible() {
 			return reportTarget{}, store.ErrNotFound
 		}
-		b, _ := s.st.Band(ctx, c.x.Band)
-		text := "Uitgave: " + c.x.Title + " · " + b.Name + ", " + c.x.Day
+		owner := c.card.Name
+		if c.x.Band != 0 {
+			b, _ := s.st.Band(ctx, c.x.Band)
+			owner = b.Name
+		}
+		text := "Uitgave: " + c.x.Title + " · " + owner + ", " + c.x.Day
 		if c.x.Note != "" {
 			text += " · " + c.x.Note
 		}
-		return reportTarget{Band: c.x.Band, Label: c.x.Title + " · " + b.Name, Snapshot: []store.SnapItem{{ID: id, Who: b.Name, Text: text, Reported: true}}}, nil
+		return reportTarget{Account: c.x.Account, Band: c.x.Band, Label: c.x.Title + " · " + owner, Snapshot: []store.SnapItem{{ID: id, Who: owner, Text: text, Reported: true}}}, nil
 	}
 }

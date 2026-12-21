@@ -1,0 +1,175 @@
+// One members-only question, even when opened from a message. The sender
+// supplies the subject and proposed change, never the existing conversation.
+import { api, app, esc, may, nav, overlay, owner } from './core.ts';
+import { overlegCss } from './talkcss.ts';
+import { isoLocal } from './quorum.ts';
+import { transposeSource } from '../song/edit.ts';
+import { parseSong } from '../song/parse.ts';
+import { transposeKey, fmtSteps } from '../song/chord.ts';
+import { transposeSheet, type Grip } from '../song/resolve.ts';
+import type { Rec } from './recordings.ts';
+import type { Thread } from './threads.ts';
+
+interface Song { id:number; title:string; artist:string; status:string }
+interface Chart extends Song { body:string; rev:number; sheet?:{id:number;rev:number;chords:Grip[]} }
+interface Setlist { id:number; rev:number; name:string; items:{song?:number;break?:boolean}[] }
+interface Ref {song:number; recording:number; chapter?:string; set_at:number}
+const title=(s:Song)=>[s.title||'Naamloos',s.artist].filter(Boolean).join(' · ');
+const option=(val:number|string,label:string)=>`<option value="${esc(val)}">${esc(label)}</option>`;
+const nl=(n:number)=>String(n).padStart(2,'0');
+export const canPropose=()=>may('beheer')&&app.me?.band_status?.state!=='readonly';
+
+export async function proposeChange(target:{song?:number;setlist?:number}={}){
+  if(!canPropose()||document.querySelector('.tkChange[open]'))return;
+  const identity=owner();
+  overlegCss();
+  const d=document.createElement('dialog');
+  d.className='tkChange';
+  const date=new Date(Date.now()+86400000);
+  d.innerHTML=`<form>
+    <div data-target></div><div data-kind></div>
+    <div data-fields aria-live="polite">Laden…</div>
+    <label>Reageren tot<input type="datetime-local" name="due" required value="${isoLocal(date)}T${nl(date.getHours())}:${nl(date.getMinutes())}"></label>
+    <p class="small">Alleen leden zien dit voorstel in Overleg. Als iedereen akkoord is, gaat het meteen in. Anders geldt de deadline, tenzij iemand bezwaar maakt.</p>
+    <p role="alert"></p>
+    <div class="dlga"><button type="button" data-cancel>Annuleren</button><button type="submit" class="pri" disabled>Voorstel doen</button></div>
+  </form>`;
+  const form=d.querySelector('form')!, submit=form.querySelector<HTMLButtonElement>('[type=submit]')!;
+  const dest=form.querySelector<HTMLElement>('[data-target]')!, kinds=form.querySelector<HTMLElement>('[data-kind]')!;
+  const fields=form.querySelector<HTMLElement>('[data-fields]')!, error=form.querySelector<HTMLElement>('[role=alert]')!;
+  const field=(name:string)=>form.querySelector<HTMLInputElement|HTMLSelectElement>(`[name="${name}"]`)!;
+  const val=(name:string)=>field(name)?.value??'';
+  let busy=false,dirty=false,seq=0;
+  let request=():Record<string,unknown>=>({});
+  const active=()=>d.open&&identity===owner();
+  const panel=overlay({kind:'panel',root:d,title:'Voorstel met deadline',busy:()=>busy,dirty:()=>dirty});
+  d.onclose=()=>d.remove();
+  form.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>void panel.dismiss();
+  form.oninput=()=>{dirty=true;error.textContent=''};
+  const songs=target.song?null:await api<Song[]>('GET','/api/songs');
+  const sets=target.song||target.setlist?null:await api<Setlist[]>('GET','/api/setlists');
+  if(!active())return;
+  const list=songs?.ok?songs.j:[];
+  if(!target.song&&!target.setlist){
+    dest.innerHTML=`<label>Waarover?<select name="target" required>${option('','Kies een liedje of setlijst…')}
+      <optgroup label="Liedjes">${list.map(s=>option('s'+s.id,title(s))).join('')}</optgroup>
+      <optgroup label="Setlijsten">${sets?.ok?sets.j.map(s=>option('l'+s.id,s.name)).join(''):''}</optgroup></select></label>`;
+    if(!songs?.ok||!sets?.ok)error.textContent='Niet alles kon worden opgehaald. Controleer je verbinding.';
+  }
+  async function load(){
+    const token=++seq, choice=val('target');
+    const song=target.song||(choice.startsWith('s')?+choice.slice(1):0);
+    const set=target.setlist||(choice.startsWith('l')?+choice.slice(1):0);
+    const current=()=>active()&&seq===token;
+    kinds.innerHTML='';
+    submit.disabled=true;
+    fields.textContent=song||set?'Laden…':'';
+    if(set){
+      const r=await api<Setlist>('GET','/api/setlists/'+set,undefined,true);
+      if(!current())return;
+      if(!r.ok){fields.textContent='Deze setlijst kon niet worden opgehaald.';return}
+      const sl=r.j;
+      if(target.setlist)dest.innerHTML=`<b>${esc(sl.name)}</b>`;
+      const itemName=(i:number)=>sl.items[i].break?'Pauze':list.find(s=>s.id===sl.items[i].song)?.title||'Liedje';
+      kinds.innerHTML=`<label>Wat wil je veranderen?<select name="from">${sl.items.map((_,i)=>option(i+1,`${i+1}. ${itemName(i)}`)).join('')}${option(0,'Liedje toevoegen')}</select></label>`;
+      const positions=()=>{
+        const from=+val('from');
+        fields.innerHTML=`${from?'':`<label>Liedje<select name="add" required>${option('','Kies een liedje…')}${list.map(s=>option(s.id,title(s))).join('')}</select></label>`}
+          <label>Naar<select name="to" required>${option('','Kies een plek…')}
+            ${sl.items.map((_,i)=>i+1===from?'':option(i+1,`Plek ${i+1} · nu ${itemName(i)}`)).join('')}
+            ${from?option(0,'Uit de setlijst'):option(sl.items.length+1,'Achteraan')}</select></label>`;
+      };
+      field('from').onchange=positions;
+      positions();
+      request=()=>({kind:'setlist',setlist:set,base:sl.rev,from:+val('from'),to:+val('to'),add:+val('add')});
+      submit.disabled=false;
+      return;
+    }
+    if(!song)return;
+    const r=await api<Chart>('GET','/api/songs/'+song,undefined,true);
+    if(!current())return;
+    if(!r.ok||r.j.status==='nietmeer'){fields.textContent='Kies een liedje dat de band nog speelt.';return}
+    const doc=r.j, parsed=parseSong(doc.body), key=parsed.meta.key;
+    if(target.song)dest.innerHTML=`<b>${esc(title(doc))}</b>`;
+    kinds.innerHTML=`<label>Wat stel je voor?<select name="kind">
+      ${option('key','Toonsoort')+option('tempo','Tempo')+option('ending','Einde')+option('reference','Referentietake')+option('stop','Niet meer spelen')}
+    </select></label>`;
+    if(!key)field('kind').value='tempo';
+    const details=async()=>{
+      const kind=val('kind'), base={song,kind,base:doc.rev};
+      submit.disabled=true;
+      switch(kind){
+      case 'tempo':
+        fields.innerHTML=`<label>Tempo van de bandversie (bpm)<input type="number" name="bpm" min="30" max="300" required placeholder="${esc(parsed.meta.tempo||'Bijvoorbeeld 110')}"></label>`;
+        request=()=>({...base,bpm:+val('bpm')});
+        break;
+      case 'ending': {
+        const old=/^(?:notes?|notities?|opmerking(?:en)?|let op)\s*:\s*einde\s*:(.*)$/im.exec(doc.body)?.[1].trim();
+        fields.innerHTML=`<label>Einde op het blad<input name="ending" maxlength="180" required value="${esc(old||'')}" placeholder="Samen stoppen op vier"></label>
+          <p class="small">Komt bij de notities van de bandversie. De andere notities blijven staan.</p>`;
+        request=()=>({...base,ending:val('ending')});
+        break;
+      }
+      case 'stop':
+        fields.textContent='Het liedje verhuist naar Niet meer. Het blad en de geschiedenis blijven bewaard.';
+        request=()=>({...base,status:doc.status});
+        break;
+      case 'reference': {
+        fields.textContent='Gedeelde takes ophalen…';
+        const [recs,refs]=await Promise.all([api<Rec[]>('GET','/api/recordings'),api<Ref[]>('GET','/api/recordings/refs?song='+song)]);
+        if(!current()||kind!==val('kind'))return;
+        if(!recs.ok||!refs.ok){fields.textContent='De opnames konden niet worden opgehaald.';return}
+        const ref=refs.j.find(x=>x.song===song);
+        const picks=recs.j.filter(x=>x.visibility==='band'&&x.state!=='uploading'&&(!x.kind||['home','session'].includes(x.kind)))
+          .flatMap(x=>(x.chapters??[]).map((ch,i)=>({x,ch,i}))).filter(({x,ch})=>ch.id&&ch.song===song&&!(x.id===ref?.recording&&ch.id===ref.chapter));
+        if(!picks.length){fields.textContent='Er zijn geen andere met de band gedeelde takes van dit liedje.';return}
+        fields.innerHTML=`<label>Referentietake<select name="take" required>${option('','Kies een gedeelde take…')}
+          ${picks.map(({x,i},n)=>option(n,`${x.day} · ${x.name} · take ${i+1}`)).join('')}</select></label>`;
+        request=()=>{
+          const {x,ch}=picks[+val('take')];
+          return {...base,recording:x.id,chapter:ch.id,recording_rev:x.rev,reference_at:ref?.set_at??0};
+        };
+        break;
+      }
+      default: {
+        if(!key||transposeKey(key,1)===key){fields.textContent='Vul eerst de toonsoort op het blad in.';return}
+        fields.innerHTML=`<label>Bandversie van ${esc(key)} naar<select name="steps" required>${option('','Kies een toonsoort…')}
+          ${Array.from({length:23},(_,i)=>i-11).filter(Boolean).map(n=>option(n,`${transposeKey(key,n)} (${fmtSteps(n)} toon)`)).join('')}</select></label><p class="small"></p>`;
+        field('steps').onchange=()=>{
+          const steps=+val('steps'), warnings:string[]=[];
+          const body=transposeSource(doc.body.replace(/^(?:toon|toonsoort)\s*:/im,'Key:'),steps,warnings);
+          const sh=doc.sheet;
+          const sheet=sh?{id:sh.id,rev:sh.rev,chords:transposeSheet(sh.chords,parsed.chords,parseSong(body).chords,steps)}:undefined;
+          const lost=(sh?.chords.length??0)-(sheet?.chords.length??0);
+          fields.querySelector('p')!.textContent='De akkoorden, tabs en grepen op het blad gaan mee.'+(warnings.length?' Een deel van de tab verschuift een octaaf.':'')+(lost?' Voor '+lost+' grepen is een nieuwe keuze nodig.':'');
+          request=()=>({...base,steps,body,sheet});
+        };
+        break;
+      }
+      }
+      submit.disabled=false;
+    };
+    field('kind').onchange=()=>void details();
+    await details();
+  }
+  if(field('target'))field('target').onchange=()=>void load();
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(!active()||busy||submit.disabled)return;
+    const deadline=new Date(val('due')).getTime();
+    if(!(deadline>Date.now())){error.textContent='Kies een deadline in de toekomst.';field('due').focus();return}
+    busy=true; submit.disabled=true;
+    const r=await api<Thread&{error?:string}>('POST','/api/threads/change',{...request(),deadline});
+    busy=false;
+    if(!active())return;
+    if(!r.ok){
+      error.textContent=r.j?.error==='stale'?'De basis is gewijzigd. Open een nieuw voorstel om de nieuwste versie te zien.':
+        r.status===409?'Hier loopt al een voorstel voor. Kijk bij Voorstellen in Overleg.':
+        r.status===400?'Kies een andere waarde en controleer het blad.':r.status===429?'Even wachten. Probeer het zo opnieuw.':'Voorstellen lukte niet. Controleer je verbinding en toegang.';
+      submit.disabled=false;return;
+    }
+    d.close();
+    nav('/overleg/onderwerpen?onderwerp='+r.j.id);
+  };
+  await load();
+}

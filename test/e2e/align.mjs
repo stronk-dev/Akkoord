@@ -272,6 +272,13 @@ try {
   }
 
 
+  // Only an open editor gives the sheet drag handles.
+  const editSheet = async () => {
+    if(await A.ev("return vSongs.dataset.edit!=='1'"))await A.click('#pEdit');
+    check(await A.until("return vSongs.dataset.edit==='1'&&pages.offsetWidth>0"), 'the editable sheet and text are visible together');
+    await sleep(350);
+  };
+  await editSheet();
   // Hover: a movable chord looks grabbable and the first time a tip says how.
   let b = await box(6, 1);
   await mouse('mouseMoved', b, 0);
@@ -296,9 +303,25 @@ try {
   await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Naar vorige lettergreep')).click()`);
   check(await A.until(`return document.getElementById('src').value.split('\\n')[6]==='Em             C              D'`), 'context menu: previous syllable puts C back on "ste"', await row(6));
 
-  // Sheet drag (touch, iPad width): D over "wordt" one syllable right onto "grauw".
+  // On a portrait tablet reading the sheet takes over the whole view.
+  // A swipe across the chord must leave both the saved and local text alone.
+  await A.click('#pEditX');
   await A.size(1024, 1366);
-  await A.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await A.send('Emulation.setTouchEmulationEnabled', { enabled:true, maxTouchPoints:5 });
+  await sleep(400);
+  b = await box(6, 2);
+  const unchanged = await src();
+  for(let i=0;i<6;i++)await A.send('Input.dispatchTouchEvent', {
+    type:i?'touchMove':'touchStart', touchPoints:[{x:b.x+i*b.cell,y:b.y,id:1}]
+  });
+  await A.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  check(await src()===unchanged && await A.until(`return (await (await fetch('/api/songs/${song.id}')).json()).body===${JSON.stringify(unchanged)}`),
+    'reading at tablet width never moves the chord or changes the saved text');
+  if(await A.ev("return !insp.hidden"))await A.click('#inspX');
+
+  // Sheet drag (touch, landscape tablet with both panes): D over "wordt" one syllable right onto "grauw".
+  await A.size(1366, 1024);
+  await editSheet();
   await sleep(400);
   b = await box(6, 2);
   const tp = x => [{ x, y: b.y, id: 1 }];
@@ -406,7 +429,7 @@ try {
   check(await A.until("return document.getElementById('src').clientHeight>=180"), 'small phone: enough room to edit multiple lines',
     await A.ev(`return ['src','textPane','toolDock','toolPal','toolOpt','edTools','songButtons','pLayBar','pTabScreen','pLay','edMore','pages'].map(id=>{const e=document.getElementById(id);return id+':'+(e&&e.getClientRects().length?Math.round(e.getBoundingClientRect().height):0)}).concat([...document.querySelectorAll('header.top,nav.rail,.tooldock,.objhead,#secBar,.kantbar')].map(e=>(e.id||e.className).toString().slice(0,20)+':'+Math.round(e.getBoundingClientRect().height))).join(' ')`));
   await A.click('#edAdd');
-  check(await A.until(`return [...document.querySelectorAll('.ctx [role=menuitem] .mi-l')].map(e=>e.firstChild.textContent).join('|')==='Sectie|Tab|Notitie|Veld'`),'small phone: the four insertions share one menu');
+  check(await A.until(`return [...document.querySelectorAll('.ctx [role=menuitem] .mi-l')].map(e=>e.firstChild.textContent).join('|')==='Sectie|Tab|Notitie|Gegevens'`),'small phone: the four insertions share one menu');
   await A.click('.ctx .ovClose');
   await A.click('#gripTab');
   check(await A.until("const row=document.querySelector('#gm tbody tr'), head=document.querySelector('#gm th.sym'); return row && head.offsetHeight<55 && row.getBoundingClientRect().top<innerHeight-100"), 'small phone: grip column labels and first row visible together');
@@ -421,6 +444,10 @@ try {
     check(s2 && s2.id > 0, 'bars: song created', s2);
     await A.go(`/liedjes/${s2.id}`);
     await A.until(`return document.querySelectorAll('#pages .ak-bar').length===8 && !!document.querySelector('#pages .ak-sh[data-hr="9"]')`);
+    const readHead = await A.ev(`const h=document.querySelector('#pages .ak-sh[data-hr="9"]');return h&&vSongs.dataset.edit==='0'&&getComputedStyle(h).cursor!=='ns-resize'`);
+    check(readHead,'a section has no drag handle before editing');
+    await editSheet();
+    await A.click('#textTab');
     const saved2 = () => A.until(`return (await (await fetch('/api/songs/${s2.id}')).json()).body===document.getElementById('src').value`, 8000);
     // The undo toolbar changes available sheet height. Resolve pointer
     // coordinates only after the fit and scroll are stable.
@@ -607,6 +634,7 @@ try {
   await A.click('#imChordFind');
   check(await A.until(`return document.getElementById('imChordHits').textContent.includes('Geen akkoorden in de open datasets')`),'align: catalog miss');
   await A.click('#imNoLyrics');
+  await A.click('#imLoop summary');
   await A.type('#imVerse','Am F');
   await A.click('#imLoopApply');
   check(await A.ev(`return document.getElementById('imSheet').hidden && document.getElementById('imBody').value.includes('Am   F')`),'align: no vocal targets in a manual progression');

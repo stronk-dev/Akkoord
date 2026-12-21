@@ -94,7 +94,7 @@ try {
   check(await A.ev(`return ['Spotify','YouTube zoeken','Lokale MusicBrainz-index'].every(x=>{const li=document.querySelector('#admSetup [data-journey=liedjes] [data-item="'+x+'"]');return li&&li.hasAttribute('data-optional')&&li.dataset.on==='false'&&/· extra/.test(li.textContent)&&/Extra: /.test(li.textContent)})`),'each song extra says what it adds');
   check(await A.ev(`const li=document.querySelector('#admSetup [data-journey=liedjes] [data-item=Deezer]');return li?.dataset.on==='true'`),'fresh server: the Deezer item reads on');
   check(await A.ev(`return document.querySelector('#admSetup [data-item=Spotify]').textContent.includes('redirect-URI '+location.origin+'/api/oauth/spotify/callback in')`),'the Spotify item suggests this server\'s callback as redirect URI');
-  check(songs.label==='Spotify-sleutels invullen' && songs.action.includes('focus=admDiscovery'),'the song journey offers the first extra as its one action', songs);
+  check(songs.label==='Spotify-sleutels invullen' && songs.action.includes('focus=admSpotifyKeys'),'the song journey offers the first extra as its one action', songs);
   const chordsJ = await A.until(journey('akkoorden'));
   check(chordsJ.state==='aan' && /Download ca\. .* · vraagt .* vrij · /.test(chordsJ.text) &&
     (chordsJ.label==='Download voorstellen' ? chordsJ.action.includes('focus=admIndex') : chordsJ.action.includes('focus=admHealth')),'chord datasets are extras proposed with the disk check', chordsJ);
@@ -116,12 +116,12 @@ try {
   // Follow the one action, enable Spotify in the existing control and return.
   await A.size(390,844);
   await A.click('#admSetup [data-journey=liedjes] [data-setup-action]');
-  check(await A.until(`return location.search.includes('focus=admDiscovery') && document.activeElement?.id==='admDiscovery' && !!document.querySelector('#admDiscovery [name=spotify_id]')`, 9000),'the action opens and focuses the lookup keys');
-  check(await A.ev(`return /developer\\.spotify\\.com.*Web API/.test(document.querySelector('#admDiscovery [data-spotify-hint]')?.textContent||'')&&document.querySelector('#admDiscovery [data-spotify-hint]').textContent.includes(location.origin+'/api/oauth/spotify/callback')`),'the Spotify key fields carry the redirect URI hint');
-  await A.type('#admDiscovery [name=spotify_id]','e2eclient0123');
-  await A.type('#admDiscovery [name=spotify_secret]','e2esecret0123');
-  await A.ev(`document.querySelector('#admDiscovery form').requestSubmit()`);
-  check(await A.until(`return /Spotify · ingesteld/.test(document.getElementById('admDiscovery').textContent)`),'Spotify keys saved in the existing control');
+  check(await A.until(`return location.search.includes('focus=admSpotifyKeys') && document.activeElement?.id==='admSpotifyKeys' && !!document.querySelector('#admSpotifyKeys [name=spotify_id]')`, 9000),'the action opens and focuses the lookup keys');
+  check(await A.ev(`return /developer\\.spotify\\.com.*Web API/.test(document.querySelector('#admSpotifyKeys [data-spotify-hint]')?.textContent||'')&&document.querySelector('#admSpotifyKeys [data-spotify-hint]').textContent.includes(location.origin+'/api/oauth/spotify/callback')`),'the Spotify key fields carry the redirect URI hint');
+  await A.type('#admSpotifyKeys [name=spotify_id]','e2eclient0123');
+  await A.type('#admSpotifyKeys [name=spotify_secret]','e2esecret0123');
+  await A.ev(`document.querySelector('#admSpotifyKeys form').requestSubmit()`);
+  check(await A.until(`return /Spotify · ingesteld/.test(document.getElementById('admSpotifyKeys').textContent)`),'Spotify keys saved in the existing control');
   for (const w of [390,1440]) {
     await A.size(w, w===390?844:900);
     await A.go('/beheer');
@@ -167,7 +167,7 @@ try {
       return Promise.resolve(new Response(JSON.stringify(window.__cat),{status:200,headers:{'Content-Type':'application/json'}}))}
       if(String(u).endsWith('/api/admin/catalogue/retry')){window.__retry.push({id:JSON.parse(opt.body).id,csrf:new Headers(opt.headers).get('X-Akkoord')});
       return Promise.resolve(new Response('{"queued":true}',{status:202,headers:{'Content-Type':'application/json'}}))}return o(u,opt)}`);
-  await tab(A,'server');
+  await tab(A,'inrichten');
   const prog = await A.until(`const b=document.querySelector('#admIndex [data-ds=musicbrainz]');return b&&b.dataset.running==='1'&&{head:b.querySelector('[data-ds-head]')?.textContent,
     pct:b.querySelector('progress')?.value,pctText:b.querySelector('progress')?.textContent,dup:b.querySelectorAll('[data-ds-pct]').length,detail:b.querySelector('[data-ds-detail]')?.textContent,
     poll:document.querySelector('#admIndex [data-poll]')?.textContent,refresh:document.querySelector('#admIndex [data-refresh-index]').disabled}`);
@@ -220,26 +220,38 @@ try {
   await A.go('/beheer');
   await A.size(1366,844);
 
+  check(await A.until(`return !!document.querySelector('#admBroadcast a[href*="admNotice"]')&&!document.querySelector('#admNotice')`),'overview points to a single public notice editor');
+  await A.click('#admBroadcast a');
+  check(await A.until(`return document.activeElement?.id==='admNotice'&&document.querySelectorAll('#admNotice').length===1`),'the public notice editor receives focus');
+  await tab(A,'toelaten');
+  check(await A.until(`return ['admAccess','admNums','admPauses','admReqs','admHeld','admAllowedFind'].every(id=>document.getElementById(id))`),'Toelaten groups all admissions and limits on one page');
   // ---- pause invites: Bas's invite shows the message; unpause ----
   await A.until(`return !!document.querySelector('[data-pause=invites]')`);
   // A page can fit and still have detached labels or staggered number fields.
-  for (const [w,cols] of [[1366,2],[768,2],[320,1],[390,1]]) {
+  for (const [w,cols] of [[1440,2],[1366,2],[768,2],[320,1],[390,1]]) {
     await A.size(w, 844);
     const layout = await A.ev(`
       const all = sel => [...document.querySelectorAll(sel)], rect = el => el.getBoundingClientRect();
       const near = (a,b) => Math.abs(a-b)<2;
       const cards = all('#admPauses form').map(rect), tabs = all('.admtabs button').map(rect);
+      const rail=rect(document.querySelector('nav.rail')), host=rect(vAdmin), wrap=rect(admWrap);
+      const access=rect(admAccess), pauses=rect(admEmergency), limit=rect(admNums.querySelector('button'));
+      const select=rect(document.querySelector('.admSelect select'));
       const n = cards.filter(c=>near(c.top,cards[0].top)).length;
       return {
         columns:n,
-        tabs:tabs.length===9 && tabs.every(t=>near(t.height,tabs[0].height) && t.right<=innerWidth+1),
+        placement: innerWidth!==1440 || (rail.right<=host.left+1 && wrap.width>=Math.min(vAdmin.clientWidth,1376)-1 &&
+          near(access.top,pauses.top) && access.right<pauses.left && limit.width>40 && limit.right<=access.right+1 &&
+          cards[1].right<=host.right && near(cards[1].right,wrap.right-20)),
+        compact: innerWidth>390 || (select.height>=42 && select.width>=160 && select.right<=host.right+1 && tabs.every(t=>!t.width)),
+        tabs:tabs.length===11 && tabs.every(t=>near(t.height,tabs[0].height) && t.right<=innerWidth+1),
         pauses:cards.length===4 && cards.every((c,i)=>near(c.left,cards[i%n].left)) &&
           all('#admPauses form').every(f=>{const b=rect(f.querySelector('button')), t=rect(f.querySelector('input[name=message]'));
             return near(b.bottom,t.bottom) || (b.top>=t.bottom && near(b.left,t.left))}),
         hit:all('#admBtn,#noticeBtn,#srchBtn').every(b=>rect(b).width>=30),
         fits:all('#admBody form, #vAdmin').every(f=>f.scrollWidth<=f.clientWidth+1)
       }`);
-    check(layout.columns===cols && layout.tabs && layout.pauses && layout.hit && layout.fits,
+    check(layout.columns===cols && layout.placement && layout.compact && layout.tabs && layout.pauses && layout.hit && layout.fits,
       `Beheer ${w}px: aligned pause cards, tabs and header targets`,layout);
   }
   await A.size(1366,860);
@@ -306,7 +318,7 @@ try {
   const opsNote = async () => ((await call(A, 'GET', '/api/notices')).j ?? []).find(n => n.kind === 'scene-server' && n.what === 'requests' && !n.read);
   let note = null;
   for (let i = 0; i < 40 && !note; i++) { note = await opsNote(); if (!note) await sleep(250) }
-  check(note?.alert?.kind === 'beheer' && note.alert.path === '/beheer?tab=mensen&view=aanvragen&category=open&focus=admReqs' && note.alert.body === '1 bandaanvraag wacht op je besluit' && !/Instagram|lotte|De Nieuwe/i.test(JSON.stringify(note.alert)),
+  check(note?.alert?.kind === 'beheer' && note.alert.path === '/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs' && note.alert.body === '1 bandaanvraag wacht op je besluit' && !/Instagram|lotte|De Nieuwe/i.test(JSON.stringify(note.alert)),
     'admin: the band request reaches the bell as an operator notice, without the requester\'s details', note);
   await A.go('/liedjes');
   await A.until(`return !document.getElementById('noticeBtn')?.hidden`);
@@ -321,8 +333,10 @@ try {
   check(req && req.includes('De Nieuwe') && req.includes('Instagram @lotte') && req.includes('Ik speel bas'), 'admin: the request is in the queue with note and contact', req);
   check(await A.until(`const n=document.querySelector('#admBtn .nb');return n&&+n.textContent>=1&&document.getElementById('admBtn').getAttribute('aria-current')==='page'`, 70000), 'admin: the header button counts the waiting request and is marked on /beheer');
   if (process.env.SHOTS) await A.shot(`${process.env.SHOTS}/admin-header.png`);
+  await A.type('#pm-bands','Concept tijdens beoordeling');
   await A.ev(`document.querySelector('#admReqs [data-approve]').click()`);
   check(await A.until(`return !document.querySelector('#admReqs [data-approve]')`), 'admin: approved');
+  check(await A.ev(`return document.getElementById('pm-bands')?.value==='Concept tijdens beoordeling'`),'approving a request preserves the unsaved pause message');
   await P.send('Page.bringToFront');
   await P.go('/aanvragen');
   check(await P.until(`return document.getElementById('aqState')?.dataset.state==='approved'&&/^[2-9A-Z]{4}(-[2-9A-Z]{4}){3}$/.test(document.getElementById('aqStart')?.textContent)`), 'Band aanvragen: approved, with a start code');
@@ -368,7 +382,7 @@ try {
   // ---- allowlist mode: a band not on the list cannot invite ----
   await A.send('Page.bringToFront');
   await A.go('/beheer');
-  await tab(A,'server');
+  await tab(A,'inrichten');
   check(await A.until(`return !!document.querySelector('#admDiscovery [name=youtube_key]') && !!document.querySelector('#admIndex [name=chordonomicon]') && !document.querySelector('#admIndex :checked[type=checkbox]')`),'search keys are write-only and datasets default off');
   check(await A.ev(`return !document.querySelector('#admCatalogue [name=noncommercial]') && !document.querySelector('#admCatalogue input:disabled') && /gratis voor elke band/i.test(document.querySelector('#admCatalogue').textContent)`),'chord search, Chordonomicon, Deezer and Spotify need no server declaration and are free in every plan');
   for(const [w,h] of [[1440,900],[390,844]]){
@@ -378,7 +392,15 @@ try {
     if(process.env.E2E_SHOTS)await A.shot(process.env.E2E_SHOTS+'/find-admin-'+w+'.png');
   }
   await A.size(1440,900);
+  check(await A.ev(`return !document.querySelector('#admSpotify,#admSpotifyKeys,#admNotice')`),'Liedjes does not duplicate Spotify or notice controls');
+  await tab(A,'toelaten');
   await A.until(`return !!document.querySelector('[name=access][value=allowlist]')`);
+  check(await A.until(`return !!document.querySelector('#admAllowed [data-allow-band="1"]:not(:checked)')`),'the per-band list starts with an unchecked band');
+  for(const on of [true,false]){
+    await A.click('#admAllowed [data-allow-band="1"]');
+    check(await A.until(`const b=document.querySelector('#admAllowed [data-allow-band="1"]');return b&&!b.disabled&&b.checked===${on}&&
+      (await (await fetch('/api/admin/bands/1')).json()).band.allowed===${on}`),'per-band list reflects the server after each toggle');
+  }
   await A.ev(`const r=document.querySelector('[name=access][value=allowlist]');r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.until(`return (await fetch('/api/admin')).ok&&(await (await fetch('/api/admin')).json()).config.access==='allowlist'`), 'allowlist: switched on');
   await B.send('Page.bringToFront');
@@ -477,6 +499,9 @@ try {
     await N.type('#loginCode', code.toLowerCase());
     await N.ev(`document.getElementById('loginForm').requestSubmit()`);
     check(await N.until(`return document.querySelector('#reclaimWait[data-kind=account]')?.textContent.includes('72 uur')`), 'new phone: the admin code starts the 72-hour wait for the whole account');
+    check(await N.until(`const d=document.querySelector('#reclaimDue');return d?.querySelectorAll('svg.waitBars rect').length===3 &&
+      d.querySelector('.st-now') && d.querySelector('time')?.textContent.includes(':') && d.textContent.includes('Nog 3 dagen') &&
+      d.scrollWidth<=d.clientWidth+1`), 'return code: three days, a playhead and the exact local due time fit the dialog');
     check(await N.ev(`const t=document.getElementById('reclaimWait').textContent;return t.includes('al je bands')&&t.includes('passkey, wachtwoord of herstelcode')&&document.documentElement.scrollWidth<=innerWidth+1`), 'new phone: what comes back and who can stop it, at 390');
     // The old phone: the notice, and a stop that needs the password (a thief with the unlocked phone cannot).
     await R.send('Page.bringToFront');
@@ -570,7 +595,8 @@ try {
   // ---- phone ----
   await A.size(390, 844);
   await A.go('/beheer');
-  const phone = await A.until(`const t=[...document.querySelectorAll('#admWrap [data-tab]')];return t.length>=8&&{fit:t.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.scrollingElement.scrollWidth<=innerWidth+1&&document.getElementById('vAdmin').scrollWidth<=innerWidth+1,cards:[...document.querySelectorAll('#admPauses .admcard')].every(c=>c.getBoundingClientRect().right<=innerWidth+1)}`);
+  await tab(A,'toelaten');
+  const phone = await A.until(`const t=[...document.querySelectorAll('#admWrap [data-tab]')];return t.length>=8&&{fit:t.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.scrollingElement.scrollWidth<=innerWidth+1&&document.getElementById('vAdmin').scrollWidth<=innerWidth+1,cards:document.querySelectorAll('#admPauses .admcard').length===4&&[...document.querySelectorAll('#admPauses .admcard')].every(c=>c.getBoundingClientRect().right<=innerWidth+1)}`);
   check(phone && phone.fit && phone.wide && phone.cards, 'phone: /beheer tabs and pause cards fit', phone);
   await tab(A, 'bands');
   const pb = await A.until(`const c=[...document.querySelectorAll('#admBands [data-band]')];return c.length&&{fit:c.every(x=>x.getBoundingClientRect().right<=innerWidth+1),wide:document.getElementById('vAdmin').scrollWidth<=innerWidth+1}`);
@@ -590,6 +616,13 @@ try {
   // Scale fixture deliberately excludes accounts, song data and storage.
   execFileSync('sqlite3',['-cmd','.timeout 5000',DB,`WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<120)
     INSERT INTO workspaces(name,slug,plan,allowed) SELECT printf('Tourband %03d',i),printf('tourband-%03d',i),'proef',i%2 FROM seq`]);
+  await A.go('/beheer?tab=toelaten&view=toegangslijst&category=allowed&q=Tourband');
+  check(await A.until(`return document.querySelectorAll('#admAllowed [data-allow-band]:checked').length===50 &&
+    document.querySelector('#admFind [name=q]')?.value==='' && document.querySelector('#admCheckFind [name=q]')?.value==='' &&
+    document.querySelector('#admAllowedFind [name=q]')?.value==='Tourband'`),'the allowlist filter leaves both queues alone');
+  await A.click('#admAllowed [rel=next]');
+  check(await A.until(`return document.querySelectorAll('#admAllowed [data-allow-band]:checked').length===10&&
+    location.search.includes('view=toegangslijst')&&document.activeElement?.id==='admAllowed'`),'the second page stays on the filtered allowlist');
   await A.go('/beheer?tab=bands&plan=proef&q=Tourband');
   check(await A.until(`return document.querySelectorAll('#admBands [data-band]').length===50 && document.querySelector('.admpager')?.textContent.includes('1 van 3')`),'120 bands use 50-row server pages');
   await A.click('.admpager [rel=next]');
@@ -611,7 +644,7 @@ try {
   check(await A.until(`const b=(await (await fetch('/api/admin/bands/${current}')).json()).band; return !b.overrides?.parts && b.effective.parts==='auto'`),'reset inherits the plan');
   await A.go('/beheer?tab=bands&band=1');
   check(await A.until(`return document.querySelectorAll('#admExceptions [name=parts]').length===1 && !document.querySelector('#admPartPolicy') &&
-    !!document.querySelector('#admExceptions a[href*="admPartPolicy"]')`),'one Partijen selector on the band page');
+    !!document.querySelector('#admExceptions a[href*="admPartPolicy"]')&&document.querySelector('#admBandParts')?.textContent.includes('uit op de server')`),'one Partijen selector on the band page');
   await A.click('#admExceptions a[href*="admPartPolicy"]');
   check(await A.until(`return document.querySelector('#admPartPolicy [name=scope]')?.value==='1' &&
     document.querySelector('[data-parts-queue]')?.textContent.includes('uit op de server')`),'server rule opens on the selected band and explains disabled processing');
@@ -634,7 +667,8 @@ try {
   await A.go('/beheer?tab=logboek&category=cli');
   check(await A.until(`return document.getElementById('admLog')?.textContent.includes('CLI')`),'CLI category in audit log');
   await A.size(1440,900);
-  const adminWidth=await A.ev('return document.getElementById("admWrap").offsetWidth');
+  const adminWidth=await A.until(`const w=admWrap.offsetWidth;
+    return innerWidth===1440 && w>=Math.min(vAdmin.clientWidth,1376)-1 && w`);
   // Simulate infrastructure outages without creating disk pressure or failing a real backup.
   const {identifier}=await A.send('Page.addScriptToEvaluateOnNewDocument',{source:`
     const original=window.fetch;
@@ -661,11 +695,12 @@ try {
   check(await A.until(`const on=(j,label)=>document.querySelector('#admSetup [data-journey='+j+'] [data-item="'+label+'"]')?.dataset.on==='true';
     return on('opnames','Back-up') && on('publiek','Naam en contact') && document.querySelector('#admSetup [data-journey=publiek]').dataset.state==='aan'`),'healthy backup and contact read on in their journeys');
   check(await A.ev(`return !!document.getElementById('admSetup') && !!document.querySelector('.admattention a')`),'setup journeys and warnings show together');
-  check(await A.ev(`return document.getElementById('admWrap').offsetWidth===${adminWidth} && ${adminWidth}===1024`),'dashboard and log share the desktop width');
-  // Mislukte taken opens Machines → Taken on Mislukt.
+  check(!!adminWidth && await A.until(`return admWrap.offsetWidth===${adminWidth} && ${adminWidth}>=Math.min(vAdmin.clientWidth,1376)-1`),
+    'dashboard and log share the desktop width', [adminWidth,await A.ev('return [admWrap.offsetWidth,vAdmin.clientWidth,innerWidth]')]);
+  // Mislukte taken opens Bewaken → Taken on Mislukt.
   await A.click('.admattention [href*="jobs=failed"]');
-  check(await A.until(`const l=document.getElementById('admRunList');return location.search.includes('tab=machines')&&document.activeElement?.id==='admRuns'&&l?.dataset.view==='failed'&&l.querySelector('[data-view=failed]')?.getAttribute('aria-pressed')==='true'`, 10000),
-    'Mislukte taken lands on Machines → Taken, view Mislukt', await A.ev(`return location.search+' '+document.activeElement?.id+' '+document.getElementById('admRunList')?.dataset.view`));
+  check(await A.until(`const l=document.getElementById('admJobs');return location.search.includes('tab=bewaken')&&document.activeElement?.id==='admRuns'&&l?.dataset.view==='failed'&&l.querySelector('[data-view=failed]')?.getAttribute('aria-pressed')==='true'`, 10000),
+    'Mislukte taken lands on Bewaken → Taken, view Mislukt', await A.ev(`return location.search+' '+document.activeElement?.id+' '+document.getElementById('admJobs')?.dataset.view`));
   await A.go('/beheer');
   await A.until(`return !!document.querySelector('.admattention [href*="admBackup"]')`);
   await A.click('.admattention [href*="admBackup"]');
@@ -687,12 +722,15 @@ try {
     }`);
     check(await A.until(`return !document.querySelector('#secAlerts [data-alert]')`),'grant notices clear before reviewing the dashboard');
     for(const [name,query,selector] of [
-      ['overzicht','overzicht','#admNotice'],['bands','bands&plan=proef','#admBands a'],
+      ['overzicht','overzicht','#admBroadcast a'],['toelaten','toelaten','#admAllowedFind'],['bands','bands&plan=proef','#admBands a'],
       ['band','bands&band=1','#admBandLog ul'],['plannen','plannen','#admBasis'],
-      ['mensen','mensen','#admAcctQ'],['aanvragen','mensen&view=aanvragen&category=all','#admReqs'],
-      ['uitnodigingen','mensen&view=uitnodigingen','#admHeld'],['moderatie','moderatie','#admReports'],
-      ['problemen','moderatie&view=problemen','#admProbs'],['pleinen','moderatie&view=pleinen','#admPlein'],
-      ['geschiedenis','moderatie&view=geschiedenis','#admModLog'],['machines','machines','#admMachineCards [data-machine=app]'],['server','server','#admHealth'],
+      ['mensen','mensen','#admAcctQ'],['aanvragen','toelaten&view=aanvragen&category=all','#admReqs'],
+      ['uitnodigingen','toelaten&view=uitnodigingen','#admHeld'],['moderatie','moderatie','#admReports'],
+      ['problemen','bewaken&view=problemen','#admProbs'],['pleinen','moderatie&view=pleinen','#admPlein'],
+      ['geschiedenis','moderatie&view=geschiedenis','#admModLog'],['machines','machines','#admMachineCards [data-machine=app]'],['bewaken','bewaken','#admHealth'],['taken','bewaken&view=taken','#admJobs [data-refresh]'],
+      ['liedjes','inrichten','#admDiscovery form'],['spotify','inrichten&view=spotify','#admSpotify [data-spa-toggle]'],
+      ['partijen','inrichten&view=partijen','#admPartPolicy form'],['meldingen','inrichten&view=meldingen','#admPushBox'],
+      ['mail','inrichten&view=email','#admMailBox form'],['agenda','publiek&view=agenda','#admAgendaBox'],['covers','publiek&view=covers','#admCoversBox'],
       ['publiek','publiek','#admAbout'],['beleid','publiek&view=beleid','[data-policy=privacy]'],
       ['logboek','logboek','#admLog']]) {
       await A.go('/beheer?tab='+query);

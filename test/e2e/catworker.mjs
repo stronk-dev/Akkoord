@@ -91,12 +91,12 @@ try {
     ? { ...d, rows: 0, last: 0, running: true, progress: { phase: 'import', step: 4, steps: 7, done: 86, total: 100, started: T - 600, phase_started: T - 300, moved: T } } : d) } } };
   await A.ev(`window.__cat=${JSON.stringify(waiting)};const o=window.fetch;window.fetch=(u,opt)=>{if(String(u).endsWith('/api/admin/catalogue')&&(!opt||!opt.method||opt.method==='GET'))
     return Promise.resolve(new Response(JSON.stringify(window.__cat),{status:200,headers:{'Content-Type':'application/json'}}));return o(u,opt)}`);
-  await A.ev(`document.querySelector('#admWrap [data-tab=server]').click()`);
+  await A.ev(`document.querySelector('#admWrap [data-tab=inrichten]').click()`);
   await A.ev(`document.querySelector('#admWrap [data-tab=machines]').click()`);
   check(await A.until(`return document.querySelector('${card} [data-where-wait]')?.textContent==='Verhuizing wacht tot de catalogus op machine Zolderkast klaar is (importeren 86 %).'`, 10000),
     'move: the card says it waits for the build on the named machine, with the step and share', await text(A));
   check(!/S3|temporarily/.test(await text(A)), 'move: no storage error in the card');
-  await A.ev(`document.querySelector('#admWrap [data-tab=server]').click()`);
+  await A.ev(`document.querySelector('#admWrap [data-tab=inrichten]').click()`);
   check(await A.until(`const t=document.querySelector('#admIndex [data-where-line]')?.textContent||'';return t.includes('verhuist naar machine Zolderkast')&&t.includes('(importeren 86 %)')`, 10000),
     'Server: the catalogue card says once where it lives and what the move waits for', await A.ev(`return document.querySelector('#admIndex')?.textContent.slice(0,400)`));
   await A.go('/beheer');

@@ -29,6 +29,11 @@ export interface KantHost {
   edit(next: string): void;
   /** '' when the band text may get a kanttekening now, else why not (plain Dutch). */
   lock(): string;
+  /** Quick corrections use the same source, but are unavailable on a
+   * transposed or otherwise locked sheet. Notes remain independent. */
+  canFix(): boolean;
+  documentKey(): string;
+  fix(line:HTMLElement): void;
   /** The rendered sheet. */
   box: HTMLElement;
 }
@@ -36,7 +41,8 @@ export interface KantHost {
 const CSS = `
 #kantPlus{position:fixed;z-index:40;display:flex;align-items:center;gap:4px;height:26px;padding:0 9px;border:1px dashed #2f5fa7aa;border-radius:13px;background:var(--bg,#fff);color:#2f5fa7;font:500 12.5px/1 Inter,system-ui,sans-serif;cursor:pointer;opacity:.85;touch-action:none;white-space:nowrap}
 #kantPlus:hover,#kantPlus:focus-visible{opacity:1;border-style:solid}
-#kantPlus svg{width:14px;height:14px}
+#kantPlus svg,#lineFix svg{width:14px;height:14px}
+#lineFix,#kantPlus.paired{position:fixed;z-index:40;display:flex;align-items:center;gap:4px;min-height:44px;padding:0 10px;background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:0 2px 8px #0002;color:var(--ink);font:600 13px/1 Inter,system-ui,sans-serif;opacity:1}
 #pages .ak-ksel{background:#2f5fa71a;box-shadow:inset 3px 0 #2f5fa7}
 #pages.ak-kpick .ak-b>div[data-r],#pages.ak-kpick .ak-cl[data-ln],#pages.ak-kpick .ak-ly,#pages.ak-kpick .ak-sh[data-hr]{cursor:pointer}
 #kantBar{position:fixed;left:var(--safe-center,50%);transform:translateX(-50%);bottom:calc(var(--safe-end) + var(--below,8px));z-index:62;width:min(560px,calc(100vw - 16px));display:grid;gap:6px;padding:10px 12px;border-radius:14px;background:var(--bg,#fff);color:var(--ink,#141210);border:1px solid #2f5fa755;box-shadow:0 8px 30px rgba(0,0,0,.22)}
@@ -46,7 +52,7 @@ const CSS = `
 #kantBar form{display:flex;gap:6px}
 #kantBar input{flex:1;min-width:0;min-height:40px}
 #kantBar .small{margin:0}
-@media print{#kantPlus,#kantBar{display:none}}
+@media print{#lineFix,#kantPlus,#kantBar{display:none}}
 `;
 
 /** Sheet line elements by their start row: data-r (a line), data-ln (a chord line over its lyric). */
@@ -181,16 +187,44 @@ export function bindKant(h: KantHost) {
   plus.id = 'kantPlus'; plus.type = 'button'; plus.hidden = true;
   plus.innerHTML = `${icon('plus')}<span>Kanttekening</span>`;
   plus.dataset.tip = 'Een notitie in de kantlijn, zoals fuzz aan of rustig opbouwen. Sleep omlaag voor meer regels.';
-  document.body.append(plus);
+  const fix=document.createElement('button');
+  fix.id='lineFix';fix.type='button';fix.hidden=true;
+  fix.innerHTML=icon('pencil')+' Aanpassen';
+  fix.setAttribute('aria-haspopup','dialog');
+  document.body.append(plus,fix);
   let at: number | null = null, hideT = 0;
-  function hidePlus() { plus.hidden = true; at = null }
-  const place = (el: HTMLElement, row: number) => {
+  function hidePlus() {
+    plus.hidden=fix.hidden=true;at=null;fix.onclick=null;
+    plus.classList.remove('paired');
+  }
+  const place = (el: HTMLElement, row: number, tapped=false) => {
     if (sel || h.lock()) return;
+    if(!tapped&&!fix.hidden)return;
+    const pair=tapped&&h.canFix()&&el.matches('.ak-ly,.ak-cl');
+    plus.classList.toggle('paired',pair); fix.hidden=!pair;
     const b = el.closest<HTMLElement>('.ak-b'), page = el.closest<HTMLElement>('.ak-page');
     if (!b || !page) return;
     const br = b.getBoundingClientRect(), er = el.getBoundingClientRect(), pr = page.getBoundingClientRect();
     plus.hidden = false; at = row;
     const w = plus.offsetWidth, hgt = plus.offsetHeight;
+    if(pair){
+      // Stay inside the visible pane and leave the chosen line uncovered.
+      const bounds=box.getBoundingClientRect(), left=Math.max(4,bounds.left+4);
+      const right=Math.min(innerWidth-4,bounds.right-4);
+      const y=er.bottom+hgt+6<bounds.bottom?er.bottom+4:er.top-hgt-4;
+      const x=Math.max(left,right-w-6-fix.offsetWidth);
+      plus.style.left=`${x}px`;fix.style.left=`${x+w+6}px`;
+      plus.style.top=fix.style.top=`${Math.max(4,Math.min(innerHeight-hgt-4,y))}px`;
+      // Reflow can replace a line element before the second tap. Its
+      // source location is still valid for the same unmodified song.
+      const before=h.text(), key=h.documentKey();
+      fix.onclick=()=>{
+        hidePlus();
+        if(key===h.documentKey()&&before===h.text()&&h.canFix())h.fix(el);
+      };
+      clearTimeout(hideT);
+      return;
+    }
     // In the margin when there is one, else just past the column (inside the page).
     const margin = b.classList.contains('ak-km');
     let x = margin ? br.right - w - 2 : br.right + 6;
@@ -207,22 +241,33 @@ export function bindKant(h: KantHost) {
     const el = t.closest<HTMLElement>('.ak-b > div'), r = lineRow(el);
     if (el && r !== undefined) place(el.matches('.ak-ly') ? el.previousElementSibling as HTMLElement ?? el : el, r);
   });
-  box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') later(500) });
+  box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse'&&fix.hidden) later(500) });
   plus.addEventListener('pointerenter', () => clearTimeout(hideT));
   plus.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !pressed) later(500) });
-  // Touch: a tap on a line (not on a chord) shows it beside that line for a while.
+  fix.addEventListener('pointerenter',()=>clearTimeout(hideT));
+  fix.addEventListener('pointerleave',()=>later(3000));
+  document.addEventListener('pointerdown',e=>{
+    if(!fix.hidden&&!fix.contains(e.target as Node)&&!plus.contains(e.target as Node))hidePlus();
+  },true);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!fix.hidden)hidePlus()});
+  addEventListener('resize',hidePlus);
+  // A chord symbol still owns its grip action. The rest of a line opens
+  // both actions, also with a pen or on a hybrid tablet.
   box.addEventListener('click', e => {
-    if (sel || matchMedia('(pointer: fine)').matches) return;
+    if (sel || e.defaultPrevented || document.body.matches('.inking,.tooling')) return;
     const t = e.target as HTMLElement;
     if (t.closest('.ak-c,[data-sym],.ak-sh,.ak-kt,.ak-kd,.ak-kc,.ak-bar')) return;
     const el = t.closest<HTMLElement>('.ak-b > div'), r = lineRow(el);
-    if (el && r !== undefined) { place(el.matches('.ak-ly') ? el.previousElementSibling as HTMLElement ?? el : el, r); later(5000) }
+    if (el && r !== undefined) { place(el,r,true); later(8000) }
   });
-  addEventListener('scroll', () => { if (!pressed) hidePlus() }, true);
+  addEventListener('scroll', e => {
+    if (!pressed && (e.target===box || e.target===document || fix.hidden)) hidePlus();
+  }, true);
   // Press: a note on that line (a header: its section); drag down to take more lines.
   let pressed: { row: number; moved: boolean; y: number } | null = null;
   plus.addEventListener('pointerdown', e => {
     if (at === null) return;
+    fix.hidden=true;
     e.preventDefault();
     pressed = { row: at, moved: false, y: e.clientY };
     try { plus.setPointerCapture(e.pointerId) } catch { /* gone */ }

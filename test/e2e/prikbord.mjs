@@ -1,6 +1,6 @@
 // Browser test of the prikbord (docs/DESIGN.md §10.9, UX §4v, docs/SOCIAL.md §8
 // §2.1–2.2) and the Scene rail item (UX §4n): Scene after Overleg in the rail,
-// tabs Voor jou | Pleinen | Prikbord | Spelen | Gids, the old /overleg routes
+// tabs Voor jou | Luisteren | Pleinen | Prikbord | Spelen | Gids, the old /overleg routes
 // redirecting, the scene gone from Overleg's side list; a lid places a
 // Gezocht (vast bandlid, with expectations) from Band → Leden; a new band can
 // recruit through an established member; Kees needs his Muzikantkaart for a
@@ -47,13 +47,13 @@ try {
   cli('trust', '-account', acct('Kees'), '-lift-probation');
   await call(A, 'PUT', '/api/band/page', { region: 'utrecht', genres: ['folk', 'americana'] });
 
-  // ---- Scene: a rail item with tabs Voor jou | Pleinen | Prikbord | Spelen | Gids ----
+  // ---- Scene: a rail item with tabs Voor jou | Luisteren | Pleinen | Prikbord | Spelen | Gids ----
   await A.go('/liedjes');
   check(await A.until(`const r=[...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>a.offsetWidth).map(a=>a.dataset.nav);return r.indexOf('scene')===r.indexOf('overleg')+1&&r.join()`), 'rail: Scene sits right after Overleg', await A.ev(`return [...document.querySelectorAll('nav.rail a[data-nav]')].filter(a=>a.offsetWidth).map(a=>a.dataset.nav)`));
   check(await A.ev(`const a=document.querySelector('nav.rail a[data-nav=scene]'),o=document.querySelector('nav.rail a[data-nav=overleg]');return a.textContent.trim()==='Scene'&&!!a.querySelector('svg')&&a.querySelector('svg').innerHTML!==o.querySelector('svg').innerHTML`), 'rail: Scene has its own line icon');
   await A.click('nav.rail a[data-nav=scene]');
   check(await A.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scForYou')&&document.querySelector('nav.rail a[data-nav=scene]').classList.contains('on')&&!document.querySelector('nav.rail a[data-nav=overleg]').classList.contains('on')`) && (await path(A)) === '/scene', 'rail: Scene opens Voor jou at /scene, lit (Overleg is not)');
-  check(JSON.stringify(await A.ev(`return [...document.querySelectorAll('#scTabs a')].map(a=>a.textContent.trim())`)) === JSON.stringify(['Voor jou', 'Pleinen', 'Prikbord', 'Spelen', 'Gids']) && await A.ev(`return document.querySelector('#scTabs a.on')?.dataset.tab==='voorjou'&&document.getElementById('scTabs').dataset.fit==='1'`), 'Scene: tabs Voor jou, Pleinen, Prikbord, Spelen, Gids (fitTabs), Voor jou lit', await A.ev(`return document.getElementById('scTabs')?.outerHTML.slice(0,300)`));
+  check(JSON.stringify(await A.ev(`return [...document.querySelectorAll('#scTabs a')].map(a=>a.textContent.trim())`)) === JSON.stringify(['Voor jou', 'Luisteren', 'Pleinen', 'Prikbord', 'Spelen', 'Gids']) && await A.ev(`return document.querySelector('#scTabs a.on')?.dataset.tab==='voorjou'&&document.getElementById('scTabs').dataset.fit==='1'`), 'Scene: tabs Voor jou, Luisteren, Pleinen, Prikbord, Spelen, Gids (fitTabs), Voor jou lit', await A.ev(`return document.getElementById('scTabs')?.outerHTML.slice(0,300)`));
   await A.click('#scTabs a[data-tab=prikbord]');
   check(await A.until(`return !!document.getElementById('pkFilters')&&document.querySelector('#scTabs a.on')?.dataset.tab==='prikbord'`) && (await path(A)) === '/scene/prikbord', 'Prikbord opens at /scene/prikbord with its filters');
   check(await A.ev(`return document.getElementById('pkEmpty')?.textContent.includes('Nog niets')`), 'Prikbord: empty at first, with what to do');

@@ -14,6 +14,8 @@ test('golden signs: heads, stems, rests, marks, bars', () => {
   assert.ok(st.rehearsalMark(20, 20, 'B', undefined, true).includes('fill="var(--bg)">B</text>'), 'a filled mark has its letter in the background colour');
   assert.equal(st.finalBar(100, 0, 40), '<line x1="95" y1="0" x2="95" y2="40" stroke="var(--st-ink)" stroke-width="1.2"/><line x1="100" y1="0" x2="100" y2="40" stroke="var(--st-ink)" stroke-width="3.4"/>');
   assert.ok(st.playhead(50, 10, 40).startsWith('<g class="st-now"><line x1="50" y1="10" x2="50" y2="40"'));
+  assert.equal(st.fermata(12, 9.5), '<path d="M5 9.5 a7 7 0 0 1 14 0" fill="none" stroke="var(--st-ink)" stroke-width="1.6"/><circle cx="12" cy="7.9" r="1.6" fill="var(--st-ink)"/>');
+  assert.equal(st.ring(4.44, 8, 3.26, 'var(--st-oef)'), '<circle cx="4.4" cy="8" r="3.3" fill="none" stroke="var(--st-oef)" stroke-width="1.8"/>');
   assert.equal(st.caesura(30, 40), '<path d="M25 40 l5 -12 M31 40 l5 -12" fill="none" stroke="var(--st-ink)" stroke-width="2" stroke-linecap="round"/>');
   assert.equal((st.lines(0, 100, 10, 6).match(/<line/g) ?? []).length, 5);
   assert.ok(st.lines(0, 100, 10, 6).includes('y1="34"'), 'five lines, the last four spaces down');

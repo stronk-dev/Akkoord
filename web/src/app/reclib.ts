@@ -62,7 +62,7 @@ export interface LibRec { id: number; name: string; visibility: string; chapters
 export interface LibGroup {
   key: string; count: number; takes: number; duration: number; day?: string; part?: string; event?: number; event_kind?: string; setlist_name?: string;
   uploaded_by?: string; text?: string; title?: string; unread?: number; archived?: boolean; archived_by?: string; archived_at?: number;
-  batches?: { id: number; uploaded_by: string; text?: string }[]; recordings?: LibRec[];
+  batches?: { id: number; uploaded_by: string; text?: string; processed?: boolean }[]; recordings?: LibRec[];
 }
 interface Page { rows: LibRow[]; total: number; count: number; next?: number; archived?: number; groups?: Record<string, LibGroup>; hits?: Record<string, { hit: string; t?: number }> }
 /** One session: its description and its rows (takes in the order of the night, then the other recordings). */
@@ -649,7 +649,7 @@ export function bodyHtml(k: string, cur: number, rs = rowsBy.get(k) ?? [], g = g
     for (const b of bs) {
       const mine = takes.filter(r => r.batch === b.id);
       if (!mine.length) continue;
-      out.push(`<div class="rl-bg${b.id === hi ? ' hi' : ''}" data-batch="${b.id}"><p class="rl-bl small">${icon('share')} Gepubliceerd door ${esc(b.uploaded_by || 'iemand')}${b.text ? `: <q>${esc(b.text)}</q>` : ''}</p>${mine.map(r => lineHtml(r, takes.indexOf(r), k, cur, song)).join('')}</div>`);
+      out.push(`<div class="rl-bg${b.id === hi ? ' hi' : ''}" data-batch="${b.id}"><p class="rl-bl small">${icon('share')} Gepubliceerd door ${esc(b.uploaded_by || 'iemand')}${b.text ? `: <q>${esc(b.text)}</q>` : ''}${b.processed ? ' · Sessie verwerkt' : ''}</p>${mine.map(r => lineHtml(r, takes.indexOf(r), k, cur, song)).join('')}</div>`);
     }
     out.push(...takes.filter(r => !bs.some(b => b.id === r.batch)).map(r => lineHtml(r, takes.indexOf(r), k, cur, song)));
   } else out.push(...takes.map((r, i) => lineHtml(r, i, k, cur, song)));

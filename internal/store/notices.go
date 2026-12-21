@@ -20,6 +20,7 @@ import (
 
 // Notice is one entry of the notice list.
 type Notice struct {
+	Credit     int64    `json:"credit,omitempty"`
 	ID         int64    `json:"id"`
 	Kind       string   `json:"kind"` // mention | reply | dm | share | connect | space | takes | judge | comment | approval | event | plan | invaller | release | opheffen | plein | leerlijst | aanvraag
 	At         int64    `json:"at"`
@@ -152,6 +153,16 @@ func (s *Store) notifyBands(ctx context.Context, space int64, m Member, kind str
 // card for the other bands. Returns who got one (for live pings).
 func (s *Store) NotifyMessage(ctx context.Context, m Member, c Conv, msg Message, people []Person) Told {
 	if c.Scope == ScopeKanaal {
+		if c.ws == 0 {
+			owner := s.CardPostOwner(ctx, c.ID)
+			var recent bool
+			if owner != 0 && m.Account != owner && msg.Parent != 0 && s.DB.QueryRowContext(ctx,
+				`SELECT EXISTS(SELECT 1 FROM scene_notices WHERE account_id=? AND conversation_id=? AND kind='reply' AND created_at>?)`,
+				owner, c.ID, nowMS()-replyNoticeEvery).Scan(&recent) == nil && !recent && s.addAccountNotice(ctx, owner, "reply", c.ID, msg.ID) {
+				return Told{Accounts: []int64{owner}}
+			}
+			return Told{}
+		}
 		return Told{Members: s.notifyChannelReply(ctx, m, c, msg)} // posts.go
 	}
 	if c.Scope == ScopeDirect {

@@ -73,16 +73,9 @@ dialog.dlg.songRoles{--ov-width:580px;overflow-wrap:anywhere}
 .srBody .srPeople{display:grid;gap:8px}
 .srBody .srPeople .srChoice{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
 .srChoice>span{display:flex;align-items:center;gap:10px}
-.srChoice .seg{min-width:0}
-.songRoles .srPeople .seg label{display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;font-size:13px;font-weight:600;min-height:36px;padding:4px 9px;border-radius:8px;margin:0}
-.srChoice .seg input{position:absolute;inset:0;cursor:pointer;opacity:0;width:100%;height:100%;margin:0}
-.srChoice label:has(:checked){background:var(--ink);color:var(--bg)}
-.srChoice label:has(:focus-visible){outline:3px solid var(--sup);outline-offset:1px}
-@media(max-width:600px){
-  .srBody .srPeople .srChoice{grid-template-columns:minmax(0,1fr)}
-  .srChoice .seg label{flex:auto}
-  .songRoles .srPeople .seg label{padding:4px;min-height:42px}
-}
+.srChoice>span{min-width:0;overflow-wrap:anywhere}
+.srChoice select{min-height:42px}
+.srBody summary{padding:10px 0;font-weight:600;cursor:pointer}
 .srBody .srPeople small,.srSong small{display:block;color:var(--mut);margin-top:3px}
 .srActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .srActions button{white-space:normal;height:auto;min-width:0;overflow-wrap:anywhere}
@@ -369,17 +362,19 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
     body.innerHTML=`<form>
       ${revisit&&initial===revisit?'<p class="small">Controleer de partij uit het eerdere voorstel. Kies direct opslaan of begin een nieuw voorstel zonder de oude stemmen.</p>':''}
       <label class="dlgf">Partij<input name="label" maxlength="60" required value="${esc(p.label)}" placeholder="Bijv. Tweede stem hoog"></label>
+      <details class="srExtra"><summary>Meer</summary>
       <label class="dlgf">Instrument${instSelect({name:'instrument',value:p.instrument,empty:'Geen instrument',label:'Instrument'})}</label>
       <label class="dlgf">Inzet <input name="cue" maxlength="120" value="${esc(p.cue)}" placeholder="Bijv. tweede refrein"></label>
+      </details>
       <div class="srPeople">${r.members.map(m=>{
         const player=p.players.find(a=>a.id===m.id);
         const selected=player?player.offer?'offer':'yes':'';
         const options=[['','Speelt niet'],['yes','Afgesproken'],['offer','Aangeboden']];
         return `<div class="srChoice">
           <span>${avatar(m,34)}<span id="srPerson${m.id}">${esc(name(r,m.id))}${assign?.key===key&&assign.volunteers.includes(m.id)?'<small>Wil dit spelen</small>':''}<small>${esc((m.roles??[]).join(' · '))}</small></span></span>
-          <div class="seg" role="radiogroup" aria-labelledby="srPerson${m.id}">
-            ${options.map(([value,text])=>`<label><input type="radio" name="player-${m.id}" data-member="${m.id}" value="${value}" ${selected===value?'checked':''}>${text}</label>`).join('')}
-          </div></div>`;
+          <select name="player-${m.id}" data-member="${m.id}" aria-labelledby="srPerson${m.id}">
+            ${options.map(([value,text])=>`<option value="${value}" ${selected===value?'selected':''}>${text}</option>`).join('')}
+          </select></div>`;
       }).join('')}</div>
       <label class="dlgf" data-empty>Geen spelers<select name="empty"><option value="open">Open</option><option value="skip" ${p.state==='skip'?'selected':''}>Niet nodig</option></select></label>
       ${reset?'<button type="button" class="sm" data-role="reset">Deze wijziging weghalen</button>':''}
@@ -394,7 +389,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       <div class="dlga"><button type="button" data-role="cancel">Annuleren</button><button type="submit" class="pri">Opslaan</button></div>
     </form>`;
     const form=body.querySelector('form')!;
-    const players=()=>[...form.querySelectorAll<HTMLInputElement>('[data-member]:checked')].filter(s=>s.value).map(s=>({id:Number(s.dataset.member),offer:s.value==='offer'}));
+    const players=()=>[...form.querySelectorAll<HTMLSelectElement>('select[data-member]')].filter(s=>s.value).map(s=>({id:Number(s.dataset.member),offer:s.value==='offer'}));
     const deadline=form.querySelector<HTMLInputElement>('[name=deadline]');
     const submit=form.querySelector<HTMLButtonElement>('[type=submit]')!;
     const sync=()=>{

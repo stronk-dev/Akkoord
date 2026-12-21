@@ -76,6 +76,7 @@ const JOBS = {
   rehearse:       { est:  6,  setup: c => [c.newBand('Repetitieband'), c.direct(1)] },
   gear:           { est: 12, setup: c => [c.newBand('De Maten'), c.direct(1)] },
   needs:          { est: 45, setup: c => [c.newBand('De Kade'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.newBand('Buren'), c.bin, c.db] },
+  conflict:       { est: 22, setup: c => [c.newBand('De Bogen'), c.direct(1)] },
   consent:        { est: 22, setup: c => [c.newBand('De Maten'), c.direct(1)] },
   overlay:        { est: 6,   setup: c => [c.newBand('Kwartet')] },
   songroles:      { est: 10,  setup: c => [c.newBand('Trio'), c.direct(1)] },
@@ -121,6 +122,8 @@ const JOBS = {
   // A band's channel (posts.go): band 1 posts and moderates, band 2 replies.
   kanaal:         { est: 25, setup: c => [c.newBand('Kanaalband'), c.direct(1), c.newBand('Buurband')] },
   // A public release, its feed and embed, and Melden without an account (Anna becomes admin by the CLI).
+  luisteren:      { est: 44, setup: c => [c.newBand('Nachtegaal'), c.direct(1), c.direct(1), c.newBand('Anders')] },
+  muzikantpagina: { est: 28, setup: c => [c.newBand('Lucht'), c.newBand('Polder')] },
   publicrelease:  { est: 45, setup: c => [c.newBand('Openband'), c.bin, c.db] },
   // The gone page and old links without a band (UX §4an): Anna in both bands, Xander only in Wolven.
   gone:           { est: 20, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1)] } },
@@ -130,6 +133,7 @@ const JOBS = {
   // Small media limits (8 MB a file; the band's quota through an admin plan in
   // the script) and a separate media host (-media-url: localhost, the app 127.0.0.1).
   photos:         { est: 11,  server: c => ['-media-max-file', '8', '-media-url', c.base.replace('127.0.0.1', 'localhost')], setup: c => [c.newBand('Fotoband'), c.direct(1), c.bin, c.db] },
+  videostandalone: { est: 13, setup: c => [c.newBand('Beeldband'),c.direct(1)] },
   videoplacement: { est: 10, setup: c => [c.newBand('Beeldband'),c.bin,c.db] },
   videozuinig:    { est: 6, setup: c => [c.newBand('Beeldband')] },
   songrecs:       { est: 40,  setup: c => [c.newBand('Liedopnameband'), c.direct(1)] },

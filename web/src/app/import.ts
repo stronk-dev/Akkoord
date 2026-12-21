@@ -1,5 +1,5 @@
 import { localPreview, previewFrom, stopPreview } from './preview.ts';
-import { $, esc, app, on } from './core.ts';
+import { $, esc, app, on, overlay } from './core.ts';
 import { openBulkImport } from './bulkimport.ts';
 import { collecties } from './grepen.ts';
 import { instOf, instrument } from '../music/instrument.ts';
@@ -53,9 +53,9 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const current = opts.current && parseSong(opts.current.body);
   const ctx={current,attach:opts.attach,linksOnly:opts.linksOnly,karaoke:opts.karaoke};
   const findTitle=opts.linksOnly?'Afspeellink zoeken':current?'Tekst of akkoorden zoeken':'Liedje zoeken';
-  dialog.innerHTML = `<div class="imWrap">
-    <div class="row"><h2 id="imTitle">Liedje importeren</h2><span class="sp"></span><button id="imClose" aria-label="Sluiten">×</button></div>
-    <div id="imStart">
+  dialog.innerHTML = `<div class="imHead"><button id="imBack" class="sm" hidden>Terug</button><h2 id="imTitle">Waar vandaan</h2><button id="imClose" aria-label="Sluiten">×</button></div>
+    <div class="imWrap ovBody">
+    <div id="imStart"><b id="imTask"></b>
       <button id="imReflow" hidden>Bestaande tekst opnieuw indelen</button>
       <div id="imTabs" role="group" aria-label="Bron">
         ${who ? '<button data-tab="Lookup">Zoeken</button>' : ''}
@@ -98,7 +98,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       </div>
     </div>
     <div id="imReview" hidden>
-      <div class="row"><b id="imStats"></b><span class="sp"></span><button class="sm" id="imBack">Andere bron</button></div>
+      <b id="imStats"></b>
+      <div class="imOptions">
       <section id="imChoices" hidden></section>
       <label for="imMode">Wat wil je overnemen?</label>
       <select id="imMode">${current ? `<option value="merge">Toevoegen aan ${esc(current.title)}</option>` : ''}
@@ -117,7 +118,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
           <span class="small">Bewerkte MIDI-schatting · <a href="https://huggingface.co/datasets/ohollo/lmd_chords" target="_blank" rel="noreferrer">Oliver Holloway, LMD</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a></span>
         </div>
         <details id="imLoop">
-          <summary>Zelf een akkoordschema herhalen</summary>
+          <summary>Loop-schema · zelf een akkoordschema herhalen</summary>
           <div class="small">Maak een apart voorstel. Het schema begint opnieuw bij elke sectie.</div>
           <div id="imCollections" hidden>
             <label>Uit collectie <select id="imCollection" style="max-width:100%"></select></label>
@@ -133,7 +134,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         </details>
       </div>
       <div id="imExtra" hidden>
-        <details><summary>Akkoorden uit eigen audio schatten</summary>
+        <details><summary>Audio · akkoorden schatten</summary>
         <input id="imMatch" aria-label="Opname voor akkoordenschatting" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg">
         <span class="small">Optioneel · de audio blijft op dit apparaat. Je krijgt een apart voorstel met geschatte akkoorden.</span></details>
       </div>
@@ -142,17 +143,20 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         <div class="row"><button id="imSeek" class="sm">Vanaf deze sectie</button></div><div id="imWeak" class="small"></div>
       </div>
       <details id="imCheck" hidden></details>
-      <div id="imSheet" hidden></div>
-      <label id="imBodyLabel" for="imBody">Voorbeeld · pas gerust aan</label>
-      <div id="imTimes" role="region" aria-label="Nieuwe regeltijden" tabindex="0" hidden></div>
-      <details id="imTools"><summary>Akkoorden verschuiven en secties aanpassen</summary>
+      <details id="imTools"><summary>Splitsen en akkoorden verschuiven</summary>
         <span class="small">Zet de cursor op een akkoord (Alt + ← of →) of kies een regel om de sectie daar te splitsen. Samenvoegen verwijdert de huidige sectiekop en starttijd.</span>
         <div class="row"><button class="sm" data-edit="left" aria-label="Akkoord naar links">←</button><button class="sm" data-edit="right" aria-label="Akkoord naar rechts">→</button>
         <label><input id="imRepeat" type="checkbox"> Ook identieke regels</label></div>
         <div class="row"><button class="sm" data-edit="split">Hier splitsen</button><button class="sm" data-edit="join">Bij vorige voegen</button>
         <button class="sm" id="imUndo" disabled>Ongedaan maken</button></div>
       </details>
+      </div>
+      <div class="imTextReview">
+      <div id="imSheet" hidden></div>
+      <label id="imBodyLabel" for="imBody">Voorbeeld · pas gerust aan</label>
+      <div id="imTimes" role="region" aria-label="Nieuwe regeltijden" tabindex="0" hidden></div>
       <textarea id="imBody" wrap="off" spellcheck="false"></textarea>
+      </div>
       <button id="imSave" class="pri">Bewaren</button>
     </div>
     <div id="imProgress" role="status" hidden></div>
@@ -251,8 +255,10 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     }
   };
   el('Tools').querySelectorAll<HTMLButtonElement>('[data-edit]').forEach(b=>b.onclick=()=>edit(b.dataset.edit as Parameters<typeof editDraft>[2]));
-  const cancel = () => { if (!mode.disabled) dialog.close() };
-  dialog.oncancel = e => { if (mode.disabled) e.preventDefault() };
+  // A generated suggestion alone isn't an edit. Once a musician types,
+  // alignments and further mode changes must not discard that work silently.
+  let previewEdited=false;
+  output.addEventListener('input',()=>{previewEdited=true});
   const lookup = el<HTMLFormElement>('Lookup');
   const stop = who||ctx.attach ? bindLookup(lookup,who,(source,charts,chosen,selection)=>preview(source,'',false,false,charts,chosen,selection),current?.meta.duration,ctx) : undefined;
   let extras=():Change[]=>[];
@@ -284,7 +290,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     for (const section of ['Text','Audio']) el(section).hidden=id!==section;
     el('FindView').hidden=id!=='Lookup';
     lookup.hidden=!who||id!=='Lookup';
-    el('Title').textContent=id==='Lookup'?findTitle:'Liedje importeren';
+    el('Task').textContent=id==='Lookup'?findTitle:'Liedje importeren';
     el('Tabs').hidden=!!opts.linksOnly;
     el('NoLyrics').hidden=!!opts.linksOnly;
     if(opts.linksOnly)el('Reflow').hidden=true;
@@ -294,14 +300,15 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     if (id==='Text') input.focus();
   };
   el('Tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>tab(b.dataset.tab!));
-  el('Close').onclick = cancel;
+
   let returnTo:HTMLElement|null=null;
-  el('Back').onclick = () => {
-    release();
+  el('Back').onclick = () => void page.dismiss(()=>{
+    release(); previewEdited=false; clearUndo();
+    el('Back').hidden=true; el('Title').textContent='Waar vandaan';
     el('Start').hidden = false; el('Review').hidden = true; el('Error').textContent = '';
-    dialog.scrollTop=0; returnTo?.focus();
+    dialog.querySelector('.imWrap')!.scrollTop=0; returnTo?.focus();
     el('Where').textContent = 'Het voorbeeld blijft op dit apparaat. Gebruik alleen tekst die je mag delen.';
-  };
+  });
   function preview(source: string, name = '', audio = false, local = false, charts:Chart[]=[], chosen?:ChartChoice, selection?:Selection) {
     el('Error').textContent = '';
     try {
@@ -382,7 +389,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       el('UseHook').hidden = !data.cues.length;
       el('UseVerse').onclick = () => { el<HTMLInputElement>('Verse').value=select.value };
       el('UseHook').onclick = () => { el<HTMLInputElement>('Hook').value=select.value };
-      el<HTMLDetailsElement>('Loop').open=!proposals.size && !parseSong(data.body).chords.length;
+      el<HTMLDetailsElement>('Loop').open=false;
+      el<HTMLDetailsElement>('Tools').open=false;
       el('HookLabel').hidden=el('CountLabel').hidden=!data.cues.length;
       const times=el('Times');
       times.replaceChildren();
@@ -527,9 +535,10 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         mode.add(new Option('Nieuw liedje met geschatte akkoorden','audio'));
         previous='audio'; mode.value='audio'; paint();
       });
-      el('Start').hidden = true; el('Review').hidden = false; dialog.scrollTop=0; paint();
+      el('Back').hidden=false; el('Title').textContent='Controleren';
+      el('Start').hidden = true; el('Review').hidden = false; dialog.querySelector('.imWrap')!.scrollTop=0; paint();
       mode.focus({preventScroll:true});
-      dialog.scrollTop=0;
+      dialog.querySelector('.imWrap')!.scrollTop=0;
     } catch (e) { message(e) }
   }
   async function analyze(field: HTMLInputElement, done: (changes: ReturnType<ChordEstimator['finish']>, seconds: number, name: string, hints: Hints)=>void) {
@@ -598,7 +607,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     if (!el('Start').hidden) choose(e.dataTransfer.files[0]);
   };
   el('Show').onclick = () => preview(input.value);
-  dialog.showModal();
+  const page=overlay({root:dialog,kind:'page',head:dialog.querySelector<HTMLElement>('.imHead')!,
+    busy:()=>mode.disabled,dirty:()=>!el('Review').hidden&&(previewEdited||history.length>0)});
   tab(opts.linksOnly||opts.search && who ? 'Lookup' : 'Text');
   if (dropped) choose(dropped);
   if (pasted) { input.value = pasted; preview(pasted) }

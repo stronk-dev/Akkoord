@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { commitmentPath, noticePath } from './destinations.ts';
+import { agendaAnswerPath, nextAgendaAsk, commitmentPath, noticePath } from './destinations.ts';
 
 test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'scene-event',what:'series',event:4}), '/scene/4#meespelen');
@@ -13,6 +13,9 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'invaller', what:'self', day:'2027-01-02'}), '/band/leden');
   assert.equal(noticePath({kind:'release', what:'aanhang', page:'/scene/bands/2/r/9'}), '/scene/bands/2/r/9');
   assert.equal(noticePath({kind:'release', what:'aanhang'}), '/band/bandpagina#uitgaven');
+  assert.equal(noticePath({kind:'scene-credit', page:'/scene/bands/4/r/5'}), '/scene/bands/4/r/5');
+  assert.equal(noticePath({kind:'scene-release', page:'/scene/muzikanten/3/r/8'}), '/scene/muzikanten/3/r/8');
+  assert.equal(noticePath({kind:'scene-post', page:'/scene/muzikanten/3'}), '/scene/muzikanten/3');
   assert.equal(noticePath({kind:'reply', conv:7, message:3, page:'/scene/bands/2/bericht/7'}), '/scene/bands/2/bericht/7');
   assert.equal(noticePath({kind:'scene-inval',what:'kan',day:'2027-01-03',event:4,request:7}), '/planner/2027-01?event=4&vraag=7');
   assert.equal(noticePath({kind:'scene-inval',what:'ask',request:2}), '/scene?vraag=2');
@@ -20,10 +23,10 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'event',day:'2027-01-02',event:5}), '/afspraak/5');
   assert.equal(noticePath({kind:'scene-wbw',expense:4}), '/ik/wiebetaaldwat?uitgave=4');
   // The server calls its admins: each notice opens the place that answers it, as the push does (opsAlert).
-  assert.equal(noticePath({kind:'scene-server',what:'requests',count:2}), '/beheer?tab=mensen&view=aanvragen&category=open&focus=admReqs');
+  assert.equal(noticePath({kind:'scene-server',what:'requests',count:2}), '/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs');
   assert.equal(noticePath({kind:'scene-server',what:'reports'}), '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports');
-  assert.equal(noticePath({kind:'scene-server',what:'backup_none'}), '/beheer?tab=server&focus=admBackup');
-  assert.equal(noticePath({kind:'scene-server',what:'disk',band:'recordings'}), '/beheer?tab=server&focus=admDisk-recordings');
+  assert.equal(noticePath({kind:'scene-server',what:'backup_none'}), '/beheer?tab=bewaken&focus=admBackup');
+  assert.equal(noticePath({kind:'scene-server',what:'disk',band:'recordings'}), '/beheer?tab=bewaken&focus=admDisk-recordings');
   assert.equal(noticePath({kind:'scene-server',what:'machine',band:'NAS'}), '/beheer?tab=machines&focus=admMachSummary');
   assert.equal(noticePath({kind:'reply',conv:1,message:3}), '/overleg/1#m3');
   assert.equal(noticePath({kind:'plein',what:'orphan',plein:5}), '/scene/plein/5');
@@ -49,4 +52,17 @@ test('volunteer and reminder notices reopen the specific decision', () => {
   assert.equal(noticePath({kind:'reminder', conv:81, what:'vote'}), '/overleg/onderwerpen?onderwerp=81');
   assert.equal(noticePath({kind:'reminder', event:7, day:'2026-12-29', what:'avond'}), '/afspraak/7');
   assert.equal(noticePath({kind:'reminder', day:'2026-12-29', what:'avond'}), '/planner/2026-12');
+});
+
+test('personal answers keep the band, exact event and day part, then wrap to earlier questions', () => {
+  const a = { slug:'trio', band:'Trio', id:41, day:'2027-01-31', part:'middag', start:'14:00', kind:'repetitie' };
+  const b = { ...a, id:42, part:'avond', start:'20:00' };
+  const c = { ...b, id:43, slug:'jazz', band:'Jazz' };
+  const d = { ...a, id:44, day:'2027-02-01' };
+  assert.equal(agendaAnswerPath(c), '/b/jazz/planner/2027-01?event=43&antwoord=avond&van=mijnagenda');
+  assert.equal(nextAgendaAsk([a, b, c, d], a), b);
+  assert.equal(nextAgendaAsk([a, c, d], b), c);
+  assert.equal(nextAgendaAsk([a, d], c), d);
+  assert.equal(nextAgendaAsk([a], d), a);
+  assert.equal(nextAgendaAsk([{ ...a, id: 45 }], a), undefined);
 });

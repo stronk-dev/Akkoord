@@ -624,11 +624,11 @@ func (s *server) startAccount(r *http.Request, acct string, bands, waiting []sto
 	if s.st.AdminOffer(r.Context(), me.Account) {
 		todo(startTodo{Kind: "admin_offer", Icon: "lock", Title: "Beheerder worden van deze server", Hint: "Eenmalig aanbod · Ik → Instellingen → Account", Href: "/ik/instellingen#aAdmin"})
 	}
-	var priv struct {
+	var contacts struct {
 		Incoming []json.RawMessage `json:"incoming"`
 	}
-	if s.sub(r, acct, "/api/me/privacy", &priv) == http.StatusOK && len(priv.Incoming) > 0 {
-		todo(startTodo{Kind: "contact", Icon: "user", Title: plural(len(priv.Incoming), "contactverzoek", "contactverzoeken"), Hint: "Beantwoorden in Instellingen → Privacy", Href: "/ik/instellingen#pvIn"})
+	if s.sub(r, acct, "/api/contact", &contacts) == http.StatusOK && len(contacts.Incoming) > 0 {
+		todo(startTodo{Kind: "contact", Icon: "user", Title: plural(len(contacts.Incoming), "contactverzoek", "contactverzoeken"), Hint: "Beantwoorden in Alle gesprekken", Href: "/overleg/inbox#pvIn"})
 	}
 	var asks []struct {
 		ID         int64  `json:"id"`

@@ -10,6 +10,62 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
+func (s *server) proposeChange(w http.ResponseWriter, r *http.Request) {
+	m := member(r)
+	var req struct {
+		store.ChangeProposal
+		Sheet *struct {
+			ID     int64  `json:"id"`
+			Rev    int64  `json:"rev"`
+			Chords []Grip `json:"chords"`
+		} `json:"sheet"`
+	}
+	if !s.allowPost(w, m) || !readJSON(w, r, &req) || !validSongBody(w, req.Body) {
+		return
+	}
+	q := req.ChangeProposal
+	if sh := req.Sheet; sh != nil {
+		_, body, msg := (&sheetReq{Chords: sh.Chords}).validate()
+		if msg != "" {
+			writeErr(w, 400, msg)
+			return
+		}
+		q.Sheet = &store.Sheet{ID: sh.ID, Rev: sh.Rev, Body: body}
+	}
+	c, err := s.st.ProposeChange(r.Context(), m, q)
+	if errors.Is(err, store.ErrStale) {
+		writeErr(w, 409, "stale")
+		return
+	}
+	if err != nil {
+		storeErr(w, err)
+		return
+	}
+	s.pingConv(r, c)
+	writeJSON(w, 201, c)
+}
+
+func (s *server) decisionChanged(ws int64, d *store.Decision) {
+	kind := ""
+	if d.Change != nil {
+		kind = d.Change.Kind
+	}
+	s.publishDecision(ws, kind, d.Target)
+}
+
+func (s *server) publishDecision(ws int64, kind string, t store.SongRoleTarget) {
+	topic, path := "songroles", "/api/songroles/"+strconv.FormatInt(t.Song, 10)
+	switch kind {
+	case "setlist":
+		topic, path = "setlists", "/api/setlists/"+strconv.FormatInt(t.Set, 10)
+	case "reference":
+		topic, path = "recordings", "/api/recordings/refs"
+	case "key", "tempo", "ending", "stop":
+		topic, path = "songs", "/api/songs/"+strconv.FormatInt(t.Song, 10)
+	}
+	s.hub.publish(ws, liveEvent{Type: "changed", Topic: topic, Path: path})
+}
+
 func (s *server) proposePart(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
 	var q store.PartProposal
@@ -51,7 +107,7 @@ func (s *server) decisionAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Action == "undo" || req.Action == "apply" && c.Decision.State == "applied" {
-		s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "songroles", Path: "/api/songroles/" + strconv.FormatInt(c.Song, 10)})
+		s.decisionChanged(m.Workspace.ID, c.Decision)
 	}
 	if req.Action != "mute" && req.Action != "unmute" {
 		s.pingConv(r, c)
@@ -75,7 +131,7 @@ func (s *server) startDecisions() {
 			}
 			for _, u := range updates {
 				if u.Applied {
-					s.hub.publish(u.Workspace, liveEvent{Type: "changed", Topic: "songroles", Path: "/api/songroles"})
+					s.publishDecision(u.Workspace, u.Kind, u.Target)
 				}
 				members, err := s.st.Members(j.ctx, u.Workspace)
 				if err != nil {

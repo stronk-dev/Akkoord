@@ -46,8 +46,8 @@ try {
   check(sent.status === 201, 'setup: Kees sends Anna a contact request', sent);
 
   // ---- accept with the chooser ----
-  await A.go('/ik/privacy');
-  await A.until(`return !!document.querySelector('#pvIn [data-pv=accept]')`);
+  await A.go('/overleg/inbox');
+  check(await A.until(`return !!document.querySelector('#talkIndex > :first-child #pvIn [data-pv=accept]')`), 'a request starts the inbox');
   await A.ev(`document.querySelector('#pvIn [data-pv=accept]').click()`);
   check(await A.until(`const d=document.querySelector('.pairdlg');return d&&d.open&&d.querySelector('.pairpick input:checked')?.value==='pair'`), 'accept: the chooser opens with "Alleen wij tweeën" chosen');
   const opts = await A.ev(`return [...document.querySelectorAll('.pairdlg .pairpick label')].map(l=>l.textContent.replace(/\\s+/g,' ').trim())`);

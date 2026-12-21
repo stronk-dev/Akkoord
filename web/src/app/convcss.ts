@@ -166,6 +166,10 @@ button.cvctitle{color:inherit;font-size:15px}
 .tkpanel{max-width:820px;width:100%;display:grid;gap:10px;align-content:start}
 #tConv.tkpanel,#talkIndex.tkpanel{max-width:none}
 #talkIndex{container:inbox / inline-size;grid-template-columns:minmax(0,1fr)}
+#inboxRequests:empty{display:none}
+#inboxRequests .pvtext{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+#inboxRequests summary{cursor:pointer;padding:12px 0}
+#inboxRequests h3{margin:0}
 #talkIndex>.jcard{grid-template-columns:minmax(0,1fr)}
 .tkpanel h3{margin:10px 0 0;display:flex;gap:8px;align-items:center}
 .tkcards{list-style:none;margin:0;padding:0;display:grid;gap:6px}

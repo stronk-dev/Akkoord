@@ -45,7 +45,8 @@ try{
       'my part has a visible action in the song facts at '+w);
     check(await a.ev(`const b=sRoles.getBoundingClientRect();
       return b.left>=0 && b.right<=innerWidth && b.width>0 && sRoles.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)) &&
-        [sFacts,songButtons].every(el=>el.scrollWidth<=el.clientWidth+1)`),'role button can be tapped without scrolling sideways at '+w);
+        [sFacts,songButtons].every(el=>el.scrollWidth<=el.clientWidth+1)`),'role button can be tapped without scrolling sideways at '+w, await a.ev(`return [sFacts,sRoles,songButtons].map(e=>{
+        const r=e.getBoundingClientRect();return [e.id,e.clientWidth,e.scrollWidth,r.left,r.right,document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,80)]})`));
     check(await a.ev(`return pEdit.offsetWidth>0 && pEdit.innerText.includes('Bewerken')`),'editor toggle has a visible label at '+w);
     if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/song-tools-'+w+'.png');
   }
@@ -58,6 +59,7 @@ try{
   const add=async label=>{
     await a.click(sel('add'));
     await a.type(path+'[name=label]',label);
+    await a.click(path+'.srExtra summary');
     await a.type(path+'select[name=instrument]','zang'); // the one list (J57): a word, chosen
     await a.type(path+'[name=cue]','Tweede refrein');
     await a.click(path+'[type=submit]');
@@ -76,12 +78,13 @@ try{
   await a.click(path+'[data-part="4"] [data-role=more]');
   await a.click(path+'[data-part="4"] [data-role="edit"]');
   await a.type(path+'[name=label]','Lage stem');
-  await a.click('.srChoice input[value=yes]');
-  check(await a.ev("return document.querySelector('.songRoles[open] [data-empty]').hidden && document.querySelector('.srChoice input[value=yes]').checked"),'choose a player');
-  await a.click('.srChoice input[value=offer]');
-  check(await a.ev("return document.querySelector('.srChoice input[value=offer]').checked && !document.querySelector('.srChoice input[value=yes]').checked"),'switch player to offer');
+  check(await a.ev('return [...document.querySelectorAll(".srChoice")].every(m=>m.querySelectorAll("select").length===1 && m.querySelectorAll("option").length===3) && !document.querySelector(".srExtra").open'),'one selector per player, instrument and cue under Meer');
+  await a.type('.srChoice select','yes');
+  check(await a.ev("return document.querySelector('.songRoles[open] [data-empty]').hidden && document.querySelector('.srChoice select').value==='yes'"),'choose a player');
+  await a.type('.srChoice select','offer');
+  check(await a.ev("return document.querySelector('.srChoice select').value==='offer'"),'switch player to offer');
   await shots(a,'edit');
-  await a.click('.srChoice input[value=\"\"]');
+  await a.type('.srChoice select','');
   check(await a.ev("return !document.querySelector('.songRoles[open] [data-empty]').hidden"),'return to vacancy without committing intermediate choices');
   await a.click(path+'[type=submit]');
   check(await text(a,path+'[data-part="4"]','Lage stem'),'rename one part');

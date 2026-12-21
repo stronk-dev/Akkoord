@@ -156,13 +156,22 @@ try {
     check(row && row.sameLine && row.usable && row.fit && row.span>=1000,
       `${w}: bands, musician card and account can be scanned together`, row);
   }
+  check(await A.ev(`const a=document.querySelector('#ovAccount .tuner[data-missing="3"]');
+    if(!a)return false;
+    const g=a.querySelector('.tuneGauge'), s=a.querySelector('.tuneStrings');
+    return g.getBoundingClientRect().right<=s.getBoundingClientRect().left &&
+      g.getAttribute('href').endsWith('/ik/instellingen#personal') &&
+      g.querySelector('svg[role=img] title').textContent.includes('Nog 3 snaren te stemmen') &&
+      g.querySelector('.tuneNeedle').parentElement.getAttribute('transform')==='rotate(-45 95 94)' &&
+      [...s.querySelectorAll('a[data-tuned=false]')].map(e=>e.dataset.string).join()==='recovery,signin,device'`),
+    '1440: the needle points three steps towards flat, with three missing strings beside it');
   const ctx = await A.ev(`return document.querySelector('#ikOverview .tkctx').textContent`);
   check(/Lid van De Wolven/.test(ctx) && /Invaller in Koperkapel t\/m \d+ \S+, daarna aanhang/.test(ctx), 'the Kop: who you are in each band, with the invaller\'s end date', ctx);
   const bands = await A.ev(`return [...document.querySelectorAll('#ovBands .ovband')].map(a=>a.textContent.replace(/\\s+/g,' ').trim())`);
   check(bands.length === 2 && bands[0].startsWith('De Wolven') && /Koperkapel invaller · t\/m .*, daarna aanhang/.test(bands[1]), 'Mijn bands: one row per band; the invaller row says until when', bands);
   check(await A.ev(`return !!document.querySelector('#ovBands [data-code]')`), 'Mijn bands: + Aansluiten met een code');
-  check(await A.ev(`const a=document.getElementById('ovAccount');return a.querySelector('.tv').textContent==='Nog 2 dingen'&&a.querySelector('a.tmain').getAttribute('href').endsWith('/ik/instellingen#personal')&&/Herstelcode/.test(a.textContent)`), 'Je account: two things missing; it opens the first one');
-  check(await A.ev(`return document.querySelector('#ikOverview .tksum').textContent.startsWith('Nog 2 dingen te regelen voor je account.')`), 'the summary is about you: the account first');
+  check(await A.ev(`const a=document.getElementById('ovAccount');return a.querySelector('.tv').textContent==='Nog 3 dingen'&&a.querySelector('a.tmain').getAttribute('href').endsWith('/ik/instellingen#personal')&&/Herstelcode/.test(a.textContent)`), 'Je account: three strings missing; it opens the first one');
+  check(await A.ev(`return document.querySelector('#ikOverview .tksum').textContent.startsWith('Nog 3 dingen te regelen voor je account.')`), 'the summary is about you: the account first');
   check(await A.ev(`const a=document.querySelector('#ovWait a');return /^(\\d+ dingen wachten op je|1 ding wacht op je|Niets dat op je wacht) · Vandaag ›$/.test(a.textContent.trim())&&a.getAttribute('href').endsWith('/vandaag')`), 'one line to Vandaag with its count', await A.ev(`return document.querySelector('#ovWait')?.textContent`));
   check(await A.ev(`return !document.querySelector('#ikOverview .tlist,#ikOverview .trow,#ikOverview #ikCrew')&&!document.getElementById('ikCrew')`), 'no task list on Ik, and no Mijn taken button');
   check(await A.ev(`return document.getElementById('ovBands').getBoundingClientRect().bottom<=innerHeight&&document.getElementById('ovAccount').getBoundingClientRect().bottom<=innerHeight`), '1440: the bands and the account above the fold');
@@ -179,6 +188,11 @@ try {
   await A.until(`return !!document.querySelector('#ovAccount a.tmain')`);
   await A.click('#ovAccount a.tmain');
   check(await A.until(`return location.pathname==='/b/de-wolven/ik/instellingen'&&document.querySelector('#ikJump a.on')?.dataset.jump==='account'`), 'Je account → Instellingen → Account');
+  check(await A.until(`const gauge=document.querySelector('#ikAccount #accountTuner .tuner[data-missing="3"]');
+    return gauge?.offsetWidth>0 && gauge.getBoundingClientRect().bottom<=document.querySelector('[data-row=phrase]').getBoundingClientRect().top &&
+      document.getElementById('generate')?.offsetWidth>0`), 'Account repeats the same tuner above the open recovery setting');
+  await A.click('#accountTuner [data-string=signin]');
+  check(await A.until(`return !!document.querySelector('#secondWay[open]')`), 'the second string offers a way back in');
   // A band row switches to that band.
   await A.go('/b/de-wolven/ik');
   await A.until(`return document.querySelectorAll('#ovBands .ovband').length===2`);
@@ -198,8 +212,20 @@ try {
       h:Math.min(...[...n.querySelectorAll('a.secrow')].map(r=>r.offsetHeight)),after:n.compareDocumentPosition(document.querySelector('#ikOverview .tkop'))&Node.DOCUMENT_POSITION_PRECEDING,
       tiles:[...document.querySelectorAll('#ikOverview .tile')].filter(t=>t.offsetWidth).map(t=>t.id).join()}`, 10000);
   check(l && l.strip === 0 && l.back === 0 && l.rows === 'agenda,wiebetaaldwat,muzikantkaart,uitnodigen,opnames,instellingen' && l.h >= 44 && l.after, '390: a section list under the Kop instead of the tab strip', l);
-  check(l && /^(Volgende: |Niets gepland)/.test(l.agenda) && /^Je account: nog 2 dingen$/.test(l.inst) && l.instHref.endsWith('/ik/instellingen#personal'), '390: live lines: the next date, the account (it opens what is missing)', l);
-  check(l && !/ovMoney|ovCard|ovAccount/.test(l.tiles) && /ovBands/.test(l.tiles), '390: the tiles the list answers step aside; Mijn bands stays', l?.tiles);
+  check(l && /^(Volgende: |Niets gepland)/.test(l.agenda) && /^Je account: nog 3 dingen$/.test(l.inst) && l.instHref.endsWith('/ik/instellingen#personal'), '390: live lines: the next date, the account (it opens what is missing)', l);
+  check(l && !/ovMoney|ovCard/.test(l.tiles) && /ovBands/.test(l.tiles) && /ovAccount/.test(l.tiles), '390: Mijn bands and the tuner stay below the list', l?.tiles);
+  check(await A.ev(`const a=document.getElementById('ovAccount'), g=a.querySelector('.tuneGauge').getBoundingClientRect();
+    const strings=[...a.querySelectorAll('.tuneString')].map(e=>e.getBoundingClientRect());
+    return strings.length===3&&strings.every(r=>r.height>=44&&r.top>=g.bottom&&r.left>=0&&r.right<=innerWidth)`),
+    '390: each string is a tappable chip below the needle');
+  await A.click('#ovAccount .tuneGauge');
+  check(await A.until(`return location.hash==='#personal' && document.getElementById('generate')?.offsetWidth>0 &&
+    document.querySelectorAll('#accountTuner .tuneString[data-tuned=false]').length===3`), '390: the needle opens the first missing setting');
+  await A.click('#accountTuner [data-string=device]');
+  check(await A.until(`return document.getElementById('ikSet').dataset.at==='apparaten' && document.querySelector('#devices .grant')?.offsetWidth>0`),
+    '390: the device chip opens the device list in Apparaten');
+  await A.go('/b/de-wolven/ik');
+  await A.until(`return document.querySelector('#ikSecs [data-tab=wiebetaaldwat]')?.offsetWidth>0`);
   await A.ev(`document.querySelector('#ikSecs a[data-tab=wiebetaaldwat]').click()`);
   check(await A.until(`return location.pathname==='/b/de-wolven/ik/wiebetaaldwat'&&document.getElementById('ikBack').offsetWidth>0&&!document.getElementById('ikSecs')?.offsetWidth&&!!document.querySelector('#ikWbw h2')`), '390: a row opens its section with "‹ Ik"');
   check(await fits(A), '390: Wie betaalde wat fits');
