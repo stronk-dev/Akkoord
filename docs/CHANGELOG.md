@@ -6,6 +6,16 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0182 links archived video to the originating broadcast, clip
+  selection and private session recording. The media volume must support
+  hard links. See `docs/LIVE.md` for recovery and playback without ffmpeg.
+- Migration 0181 adds the première option to scheduled audio releases.
+  Signed-in listeners can join at the current position. Release chat uses
+  the same moderation and reporting actions as the live player.
+- The device pairing prompts point to the matching settings row.
+  `GET /api/setlists?upcoming=YYYY-MM-DD` provides a dated, playable set
+  suggestion for a solo pedal press. Opening it requires confirmation.
+
 - The desktop live viewer fits playback, rewind, clipping and chat in the available workspace.
 
 - Phone song editing shares the conversation keyboard handling and wraps long lines without changing the saved source.
