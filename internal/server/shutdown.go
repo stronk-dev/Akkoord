@@ -110,26 +110,27 @@ func (s *server) shutdownSweep(ctx context.Context) {
 	}
 	s.hub.publishAll(liveEvent{Type: "changed", Topic: "security"}) // the account notices
 	accts := s.st.ShutdownAccounts(ctx)
-	s.push.broadcast(ctx, accts, shutdownPush(s.st.ShutdownPlan(ctx), stage))
-	s.mail.shutdown(accts, stage, text)
+	sd := s.st.ShutdownPlan(ctx)
+	s.push.broadcast(ctx, accts, func(l noticeLanguage) *Alert { return l.shutdownPush(sd, stage) })
+	s.mail.shutdown(accts, stage, text, sd)
 }
 
 // shutdownPush: the short line on a device (the full text is in the app and the mail).
-func shutdownPush(sd *store.Shutdown, stage string) *Alert {
+func (l noticeLanguage) shutdownPush(sd *store.Shutdown, stage string) *Alert {
 	a := &Alert{Kind: "security", Title: "Akkoord", Path: "/ik/account", Tag: "shutdown"}
 	fin := ""
 	if sd != nil {
-		fin = store.NLDate(sd.Final)
+		fin = l.date(sd.Final)
 	}
 	switch {
 	case stage == "cancel" || sd == nil:
-		a.Body, a.Path = store.ShutdownCancelled, "/"
+		a.Body, a.Path = l.line("cancel"), "/"
 	case stage == "readonly":
-		a.Body = "Deze server is nu alleen-lezen. Downloaden kan tot en met " + fin + "."
+		a.Body = l.line("readPush", fin)
 	case stage == "week":
-		a.Body = "Nog een week: na " + fin + " stopt deze server. Download nu wat je wilt bewaren."
+		a.Body = l.line("weekPush", fin)
 	default:
-		a.Body = "Deze server stopt. Download vóór " + fin + " wat je wilt bewaren."
+		a.Body = l.line("endPush", fin)
 	}
 	return a
 }

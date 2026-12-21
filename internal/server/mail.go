@@ -320,8 +320,15 @@ func (m *mailer) round(ctx context.Context) {
 	}
 }
 
-var mailKindLabel = map[string]string{"events": "Optredens en repetities", "requests": "Vragen aan jou", "reminders": "Herinneringen",
-	"talk": "Overleg", "mededeling": "Mededelingen van je band", "wbw": "Wie betaalde wat", "volgen": "Nieuw van wie je volgt", "beheer": "Serverpunten (beheer)", "digest": "Weekoverzicht"}
+func (l noticeLanguage) mailKindLabel(kind string) string {
+	switch kind {
+	case "wbw":
+		return l.line("wbw")
+	case "events", "requests", "reminders", "talk", "mededeling", "volgen", "beheer", "digest":
+		return l.line("topic." + kind)
+	}
+	return ""
+}
 
 // notices mails a's notices that are still unread after the wait, in one mail.
 func (m *mailer) notices(ctx context.Context, st mailSettings, a store.MailAddr) {
@@ -349,6 +356,7 @@ func (m *mailer) notices(ctx context.Context, st mailSettings, a store.MailAddr)
 	cutoff, stale := now.Add(-m.wait).UnixMilli(), now.Add(-mailStale).UnixMilli()
 	nb, nsc := mk.Band, mk.Scene
 	var alerts []*Alert
+	l := m.s.noticeLanguage(ctx, a.Account)
 	for _, n := range ns {
 		if !(n.ID > 0 && n.ID > mk.Band || n.ID < 0 && -n.ID > mk.Scene) || n.At > cutoff {
 			continue // seen before, or still young: the tab and push come first
@@ -362,7 +370,7 @@ func (m *mailer) notices(ctx context.Context, st mailSettings, a store.MailAddr)
 		if n.Read || n.At < stale {
 			continue
 		}
-		if al := alertOf(n); al != nil && has(a.Kinds, al.Kind) {
+		if al := l.alertOf(n); al != nil && has(a.Kinds, al.Kind) {
 			alerts = append(alerts, al)
 		}
 	}
@@ -372,7 +380,7 @@ func (m *mailer) notices(ctx context.Context, st mailSettings, a store.MailAddr)
 		}
 		return
 	}
-	err = m.deliver(ctx, st, a.Account, "notices", a.Address, m.noticeMail(ctx, st, a, alerts))
+	err = m.deliver(ctx, st, a.Account, "notices", a.Address, m.noticeMail(ctx, st, a, alerts, l))
 	if err != nil && !mail.Permanent(err) && !errors.Is(err, errMailLimit) {
 		m.mu.Lock()
 		m.retry[a.Account] = now.Add(mailRetry)
@@ -394,20 +402,20 @@ const mailChoseReason = "Je krijgt deze mail omdat je in Akkoord koos voor mail 
 
 // footer: the reason, the preferences link and the unsubscribe links, as
 // text and as the HTML footer (the same links).
-func (m *mailer) footer(ctx context.Context, st mailSettings, a store.MailAddr, kinds []string, p *mail.Page) string {
+func (m *mailer) footer(ctx context.Context, st mailSettings, a store.MailAddr, kinds []string, p *mail.Page, l noticeLanguage) string {
 	var b strings.Builder
 	prefs := m.origin(st) + "/ik/instellingen#meldingen"
-	b.WriteString("\n-- \n" + mailChoseReason + " Kiezen wat je krijgt: " + prefs + "\n")
-	p.Reason = mailChoseReason
-	p.Links = append(p.Links, mail.Link{Label: "Kiezen wat je krijgt", URL: prefs})
-	for _, k := range kinds {
-		u := m.unsubLink(ctx, st, a, k)
-		b.WriteString("Geen mail meer over " + mailKindLabel[k] + ": " + u + "\n")
-		p.Links = append(p.Links, mail.Link{Label: "Geen mail meer over " + mailKindLabel[k], URL: u})
+	p.Reason = l.line("reason")
+	b.WriteString("\n-- \n" + p.Reason + " ")
+	add := func(label, u string) {
+		b.WriteString(label + ": " + u + "\n")
+		p.Links = append(p.Links, mail.Link{Label: label, URL: u})
 	}
-	u := m.unsubLink(ctx, st, a, "alles")
-	b.WriteString("Helemaal geen meldingen en overzichten meer per mail: " + u + "\n")
-	p.Links = append(p.Links, mail.Link{Label: "Helemaal geen meldingen en overzichten meer per mail", URL: u})
+	add(l.line("prefs"), prefs)
+	for _, k := range kinds {
+		add(l.line("stop", l.mailKindLabel(k)), m.unsubLink(ctx, st, a, k))
+	}
+	add(l.line("stopAll"), m.unsubLink(ctx, st, a, "alles"))
 	return b.String()
 }
 
@@ -429,21 +437,22 @@ var mailLogoOnce = sync.OnceValue(func() []byte {
 func mailLogo() []byte { return mailLogoOnce() }
 
 // securityPage: a security or account mail's HTML; never an unsubscribe link.
-func (m *mailer) securityPage(st mailSettings, heading, reason string) *mail.Page {
+func (m *mailer) securityPage(st mailSettings, heading, reason string, l noticeLanguage) *mail.Page {
 	p := m.page(st, heading, heading)
-	p.Security, p.Reason = true, reason
+	p.Security, p.Reason, p.Lang = true, reason, noticeCodes[l]
 	return p
 }
 
 // noticeMail: the notices as push shows them (band, line, link).
-func (m *mailer) noticeMail(ctx context.Context, st mailSettings, a store.MailAddr, alerts []*Alert) mail.Message {
+func (m *mailer) noticeMail(ctx context.Context, st mailSettings, a store.MailAddr, alerts []*Alert, l noticeLanguage) mail.Message {
 	var b strings.Builder
 	var kinds []string
 	subject := alerts[0].Title + ": " + clip(alerts[0].Body, 90)
-	p := m.page(st, "Nieuw in Akkoord", subject)
+	p := m.page(st, l.line("news"), subject)
+	p.Lang = noticeCodes[l]
 	if len(alerts) > 1 {
-		subject = "Akkoord: " + strconv.Itoa(len(alerts)) + " nieuwe meldingen"
-		p.Heading = strconv.Itoa(len(alerts)) + " nieuwe meldingen"
+		p.Heading = l.line("many", len(alerts))
+		subject = "Akkoord: " + p.Heading
 	}
 	for _, al := range alerts {
 		b.WriteString(al.Title + ": " + al.Body + "\n" + m.origin(st) + al.Path + "\n\n")
@@ -453,11 +462,11 @@ func (m *mailer) noticeMail(ctx context.Context, st mailSettings, a store.MailAd
 		}
 	}
 	if len(alerts) == 1 { // one notice: the button is its link
-		p.Action, p.Items[0].URL = &mail.Link{Label: "Bekijken in Akkoord", URL: p.Items[0].URL}, ""
+		p.Action, p.Items[0].URL = &mail.Link{Label: l.line("view"), URL: p.Items[0].URL}, ""
 	} else {
-		p.Action = &mail.Link{Label: "Open Akkoord", URL: m.origin(st) + "/vandaag"}
+		p.Action = &mail.Link{Label: l.line("open"), URL: m.origin(st) + "/vandaag"}
 	}
-	return mail.Message{Subject: subject, Body: b.String() + m.footer(ctx, st, a, kinds, p), Unsubscribe: m.unsubLink(ctx, st, a, "alles"), Page: p}
+	return mail.Message{Subject: subject, Body: b.String() + m.footer(ctx, st, a, kinds, p, l), Unsubscribe: m.unsubLink(ctx, st, a, "alles"), Page: p}
 }
 
 // digest: the Monday overview from 08:00, once per ISO week, only when
@@ -497,8 +506,6 @@ func (m *mailer) digest(ctx context.Context, st mailSettings, a store.MailAddr) 
 	m.s.st.SetMailDigestWeek(ctx, a.Account, week)
 }
 
-var nlWeekdays = [...]string{"zo", "ma", "di", "wo", "do", "vr", "za"}
-
 // digestMail: per band the week's gigs and rehearsals (day, kind, start;
 // never the place or notes), then what waits for the person, as counts.
 func (m *mailer) digestMail(ctx context.Context, st mailSettings, a store.MailAddr, now time.Time) (mail.Message, bool) {
@@ -509,20 +516,22 @@ func (m *mailer) digestMail(ctx context.Context, st mailSettings, a store.MailAd
 	evs := week.Events
 	var b strings.Builder
 	_, w := now.ISOWeek()
-	p := m.page(st, "Je week in Akkoord", "Week "+strconv.Itoa(w)+": wat er deze week staat en wat op je wacht")
+	l := m.s.noticeLanguage(ctx, a.Account)
+	p := m.page(st, l.line("weekHeading", w), l.line("weekIntro", w))
+	p.Lang = noticeCodes[l]
 	band := ""
 	for _, e := range evs {
 		if e.Band != band {
 			if band == "" {
-				b.WriteString("Deze week\n")
-				p.Paras = append(p.Paras, "Deze week")
+				b.WriteString(l.line("week") + "\n")
+				p.Paras = append(p.Paras, l.line("week"))
 			}
 			band = e.Band
 			b.WriteString("\n" + e.Band + "\n")
 			p.Sections = append(p.Sections, mail.Section{Title: e.Band})
 		}
 		day, _ := time.Parse(time.DateOnly, e.Day)
-		line := nlWeekdays[day.Weekday()] + " " + nlDay(e.Day) + " · " + e.Kind
+		line := noticeWeekdays[l][day.Weekday()] + " " + l.day(e.Day) + " · " + l.eventKind(e.Kind)
 		if e.Start != "" {
 			line += " · " + e.Start
 		}
@@ -536,21 +545,14 @@ func (m *mailer) digestMail(ctx context.Context, st mailSettings, a store.MailAd
 		ns, _ = m.s.st.AccountNotices(ctx, a.Account)
 	}
 	for _, n := range ns {
-		if al := alertOf(n); al != nil && !n.Read && n.ID > 0 {
+		if al := l.alertOf(n); al != nil && !n.Read && n.ID > 0 {
 			count[al.Kind]++
 		}
 	}
 	waits := []string{}
-	for _, k := range []struct {
-		kind, one, many string
-	}{{"requests", "1 vraag wacht op je antwoord", "%d vragen wachten op je antwoord"}, {"talk", "1 bericht voor jou", "%d berichten voor jou"},
-		{"wbw", "1 melding bij Wie betaalde wat", "%d meldingen bij Wie betaalde wat"}, {"events", "1 wijziging in de planning", "%d wijzigingen in de planning"},
-		{"reminders", "1 herinnering", "%d herinneringen"}} {
-		switch n := count[k.kind]; {
-		case n == 1:
-			waits = append(waits, k.one)
-		case n > 1:
-			waits = append(waits, fmt.Sprintf(k.many, n))
+	for _, k := range []string{"requests", "talk", "wbw", "events", "reminders"} {
+		if n := count[k]; n > 0 {
+			waits = append(waits, l.pending("waiting."+k, n))
 		}
 	}
 	// Do not put titles, messages, profiles or even the names of pleinen in mail.
@@ -560,49 +562,33 @@ func (m *mailer) digestMail(ctx context.Context, st mailSettings, a store.MailAd
 		p.Links = append(p.Links, mail.Link{Label: title, URL: m.origin(st) + path})
 	}
 	if week.Upcoming+week.Matches+week.Releases > 0 {
-		add("Scene", fmt.Sprintf("Nieuwe evenementen: %d · Prikbord: %d · Releases: %d", week.Upcoming, week.Matches, week.Releases), "/scene")
+		add(l.line("scene"), l.line("updates", week.Upcoming, week.Matches, week.Releases), "/scene")
 	}
 	if week.ActivePleinen > 0 {
-		add("Pleinen", "Er is iets nieuws in je pleinen.", "/scene/pleinen")
+		add(l.line("forums"), l.line("forumNews"), "/scene/pleinen")
 	}
 	if len(p.Sections) == 0 && len(waits) == 0 {
 		return mail.Message{}, false
 	}
 	if len(waits) > 0 {
-		b.WriteString("\nWacht op jou\n  " + strings.Join(waits, "\n  ") + "\n")
-		p.Sections = append(p.Sections, mail.Section{Title: "Wacht op jou", Lines: waits})
+		b.WriteString("\n" + l.line("waiting") + "\n  " + strings.Join(waits, "\n  ") + "\n")
+		p.Sections = append(p.Sections, mail.Section{Title: l.line("waiting"), Lines: waits})
 	}
-	b.WriteString("\nOpen Akkoord: " + m.origin(st) + "/vandaag\n")
-	p.Action = &mail.Link{Label: "Open Akkoord", URL: m.origin(st) + "/vandaag"}
-	p.Heading = "Je week in Akkoord (week " + strconv.Itoa(w) + ")"
-	return mail.Message{Subject: "Akkoord: je week (week " + strconv.Itoa(w) + ")", Body: b.String() + m.footer(ctx, st, a, []string{"digest"}, p),
+	b.WriteString("\n" + l.line("open") + ": " + m.origin(st) + "/vandaag\n")
+	p.Action = &mail.Link{Label: l.line("open"), URL: m.origin(st) + "/vandaag"}
+	return mail.Message{Subject: l.line("weekTitle", w), Body: b.String() + m.footer(ctx, st, a, []string{"digest"}, p, l),
 		Unsubscribe: m.unsubLink(ctx, st, a, "digest"), Page: p}, true
 }
 
 // ---------- security mail ----------
 
-var securityLines = map[string]string{
-	"passkey_added":    "Er is een passkey toegevoegd aan je Akkoord-account.",
-	"passkey_removed":  "Er is een passkey van je Akkoord-account verwijderd.",
-	"password_set":     "Er is een gebruikersnaam en wachtwoord ingesteld voor je Akkoord-account.",
-	"password_changed": "Het wachtwoord van je Akkoord-account is gewijzigd.",
-	"password_removed": "De gebruikersnaam en het wachtwoord van je Akkoord-account zijn verwijderd.",
-	"mail_recovered":   "Iemand is ingelogd op je Akkoord-account met een herstellink uit deze mailbox.",
-	"mail_removed":     "Dit e-mailadres is uit je Akkoord-account verwijderd. Je krijgt hier geen mail meer van Akkoord.",
-	"mail_added":       "Dit e-mailadres hoort nu bij je Akkoord-account.",
-	"accounts_linked":  "Een ander Akkoord-account is met je Akkoord-account samengevoegd.",
-	"recover_target":   "Iemand heeft via de beheerder een terugzetcode gebruikt voor je Akkoord-account. Na 72 uur wordt dat nieuwe account met het jouwe samengevoegd en worden je apparaten en inloggegevens gewist. Was jij dit niet? Open Akkoord en stop het met je passkey, wachtwoord of herstelcode.",
-	"recover_done":     "Je Akkoord-account is teruggezet met een terugzetcode van de beheerder. Je oude apparaten zijn uitgelogd en je oude passkeys, wachtwoord en herstelcode werken niet meer.",
-}
-
-const mailSecurityReason = "Je krijgt deze mail omdat dit adres bij een Akkoord-account hoort of hoorde. Over de beveiliging van je account krijg je altijd bericht; daar kun je je niet voor afmelden."
-
 // security mails a security notice to the person's confirmed address
 // (to: a given address instead, e.g. the one just removed). Never a choice:
 // that is when the other channels may be in someone else's hands.
 func (m *mailer) security(acct int64, kind, to string) {
-	line := securityLines[kind]
-	if line == "" {
+	switch kind {
+	case "passkey_added", "passkey_removed", "password_set", "password_changed", "password_removed", "mail_recovered", "mail_removed", "mail_added", "accounts_linked", "recover_target", "recover_done":
+	default:
 		return
 	}
 	m.wg.Add(1)
@@ -620,30 +606,49 @@ func (m *mailer) security(acct int64, kind, to string) {
 			}
 			to = a.Address
 		}
-		const other = "Was jij dit niet? Log onbekende apparaten uit en controleer je inloggegevens onder Ik → Instellingen → Apparaten en Account:"
-		p := m.securityPage(st, "Beveiliging van je account", mailSecurityReason)
-		p.Preheader, p.Paras, p.Notes = line, []string{line}, []string{strings.TrimSuffix(other, ":") + "."}
-		p.Action = &mail.Link{Label: "Naar Ik → Instellingen → Apparaten", URL: m.origin(st) + "/ik/instellingen#apparaten"}
-		m.deliver(ctx, st, acct, "security", to, mail.Message{Subject: "Akkoord: beveiliging van je account",
+		l := m.s.noticeLanguage(ctx, acct)
+		line, other := l.line(kind), l.line("other")
+		p := m.securityPage(st, l.line("security"), l.line("securityReason"), l)
+		p.Preheader, p.Paras, p.Notes = line, []string{line}, []string{strings.TrimSpace(strings.TrimSuffix(other, ":")) + "."}
+		p.Action = &mail.Link{Label: l.line("devices"), URL: m.origin(st) + "/ik/instellingen#apparaten"}
+		m.deliver(ctx, st, acct, "security", to, mail.Message{Subject: l.line("securityTitle"),
 			Body: line + "\n\n" + other + "\n" + m.origin(st) + "/ik/instellingen#apparaten\n", Page: p})
 	}()
 }
 
 // ---------- the server stops (shutdown.go) ----------
 
-const mailShutdownReason = "Je krijgt deze mail omdat dit adres bij een Akkoord-account op deze server hoort. Dat de server stopt, hoort iedereen; daar kun je je niet voor afmelden."
-
-var shutdownSubjects = map[string]string{
-	"announce": "Akkoord: deze server stopt",
-	"readonly": "Akkoord: deze server is nu alleen-lezen",
-	"week":     "Akkoord: nog een week, download je gegevens",
-	"cancel":   "Akkoord: de server stopt toch niet",
+func (l noticeLanguage) shutdownText(sd *store.Shutdown, stage, original string) (subject, body string) {
+	key := "endSubject"
+	switch stage {
+	case "cancel":
+		return l.line("cancelSubject"), l.line("cancel")
+	case "readonly":
+		key = "readSubject"
+	case "week":
+		key = "weekSubject"
+	}
+	subject = l.line(key)
+	// Preserve the exact announcement if the plan changed since the sweep.
+	if l == noticeNL || sd == nil || store.ShutdownReminder(sd, stage) != original {
+		return subject, original
+	}
+	fin := l.date(sd.Final)
+	switch stage {
+	case "readonly":
+		body = l.line("shutdownRead", fin)
+	case "week":
+		body = l.line("shutdownWeek", fin)
+	default:
+		body = l.line("shutdown", l.date(sd.Readonly), fin)
+	}
+	return subject, body + " " + l.line("downloadHow") + " " + l.line("adminMessage", sd.Notice)
 }
 
 // shutdown mails a shutdown notice to every confirmed address of accts,
 // whatever the person chose for notice mail: like a security notice, it
 // skips the per-person and hourly limits. One mail after another.
-func (m *mailer) shutdown(accts []int64, stage, text string) {
+func (m *mailer) shutdown(accts []int64, stage, text string, sd *store.Shutdown) {
 	m.wg.Add(1)
 	go func() {
 		defer m.wg.Done()
@@ -652,33 +657,31 @@ func (m *mailer) shutdown(accts []int64, stage, text string) {
 		if !ok {
 			return
 		}
-		subject := shutdownSubjects[stage]
-		if subject == "" {
-			subject = shutdownSubjects["announce"]
-		}
-		heading := strings.TrimPrefix(subject, "Akkoord: ")
-		heading = strings.ToUpper(heading[:1]) + heading[1:]
 		link := m.origin(st) + "/ik/account"
 		for _, acct := range accts {
 			a, found := m.s.st.MailAddress(ctx, acct)
 			if !found || a.Verified == 0 {
 				continue
 			}
-			p := m.securityPage(st, heading, mailShutdownReason)
-			p.Preheader, p.Paras = text, []string{text}
-			body := text + "\n"
-			if stage != "cancel" {
-				p.Action = &mail.Link{Label: "Mijn gegevens downloaden", URL: link}
-				body += "\nMijn gegevens downloaden: " + link + "\n"
+			l := m.s.noticeLanguage(ctx, acct)
+			subject, announcement := l.shutdownText(sd, stage, text)
+			_, heading, _ := strings.Cut(subject, ": ")
+			if r := []rune(heading); len(r) > 0 {
+				heading = strings.ToUpper(string(r[0])) + string(r[1:])
 			}
-			m.deliver(ctx, st, acct, "security", a.Address, mail.Message{Subject: subject, Body: body + "\n-- \n" + mailShutdownReason + "\n", Page: p})
+			p := m.securityPage(st, heading, l.line("shutdownReason"), l)
+			p.Preheader, p.Paras = announcement, []string{announcement}
+			body := announcement + "\n"
+			if stage != "cancel" {
+				p.Action = &mail.Link{Label: l.line("download"), URL: link}
+				body += "\n" + l.line("download") + ": " + link + "\n"
+			}
+			m.deliver(ctx, st, acct, "security", a.Address, mail.Message{Subject: subject, Body: body + "\n-- \n" + p.Reason + "\n", Page: p})
 		}
 	}()
 }
 
 // ---------- links someone asked for ----------
-
-const mailAskedReason = "Je krijgt deze mail omdat iemand dit adres in Akkoord invulde. Je krijgt geen andere mail tenzij je daar zelf om vraagt."
 
 // verifyMail sends the confirmation link for acct's new address, or, when
 // the address belongs to another account, a mail that says so (the app
@@ -692,13 +695,17 @@ func (m *mailer) verifyMail(acct int64, address string, lookup []byte, taken boo
 		if !ok {
 			return
 		}
+		recipient := acct
 		if taken {
-			paras := []string{"Iemand wilde dit adres toevoegen aan een Akkoord-account op " + m.origin(st) + ".",
-				"Dit adres hoort al bij een ander Akkoord-account op deze server. Wil je het bij een ander account gebruiken? Verwijder het daar eerst onder Ik → Instellingen → Account."}
-			note := "Was jij dit niet? Dan hoef je niets te doen."
-			p := m.securityPage(st, "Je e-mailadres voor Akkoord", mailAskedReason)
+			recipient = m.s.st.MailAccount(ctx, lookup)
+		}
+		l := m.s.noticeLanguage(ctx, recipient)
+		if taken {
+			paras := []string{l.line("taken", m.origin(st)), l.line("takenHow")}
+			note := l.line("takenNote")
+			p := m.securityPage(st, l.line("takenTitle"), l.line("askedReason"), l)
 			p.Paras, p.Notes = paras, []string{note}
-			m.deliver(ctx, st, acct, "verify", address, mail.Message{Subject: "Je e-mailadres voor Akkoord",
+			m.deliver(ctx, st, acct, "verify", address, mail.Message{Subject: p.Heading,
 				Body: strings.Join(paras, "\n\n") + "\n\n" + note + "\n", Page: p})
 			return
 		}
@@ -706,13 +713,13 @@ func (m *mailer) verifyMail(acct int64, address string, lookup []byte, taken boo
 		if err != nil {
 			return
 		}
-		link, note := m.origin(st)+"/m/v/"+tok, "Was jij dit niet? Dan hoef je niets te doen: zonder bevestiging sturen we niets."
-		p := m.securityPage(st, "Bevestig je e-mailadres", mailAskedReason)
-		p.Preheader = "Bevestig dat dit adres van jou is (24 uur geldig)."
+		link, note := m.origin(st)+"/m/v/"+tok, l.line("verifyNote")
+		p := m.securityPage(st, l.line("verify"), l.line("askedReason"), l)
+		p.Preheader = l.line("verifyHow") + "."
 		p.Paras, p.Notes = []string{p.Preheader}, []string{note}
-		p.Action = &mail.Link{Label: "E-mailadres bevestigen", URL: link}
-		m.deliver(ctx, st, acct, "verify", address, mail.Message{Subject: "Bevestig je e-mailadres voor Akkoord",
-			Body: "Bevestig dat dit adres van jou is (24 uur geldig):\n" + link + "\n\n" + note + "\n", Page: p})
+		p.Action = &mail.Link{Label: l.line("verifyButton"), URL: link}
+		m.deliver(ctx, st, acct, "verify", address, mail.Message{Subject: l.line("verifyTitle"),
+			Body: l.line("verifyHow") + ":\n" + link + "\n\n" + note + "\n", Page: p})
 	}()
 }
 
@@ -746,12 +753,13 @@ func (m *mailer) recoverMail(address string) {
 		if !ok {
 			return
 		}
-		const asked, how = "Iemand vroeg om in te loggen op je Akkoord-account met dit e-mailadres.", "Inloggen op het apparaat waar je deze link opent (30 minuten geldig, één keer):"
-		link, note := m.origin(st)+"/m/h/"+tok, "Heb je dit niet zelf gevraagd? Doe dan niets: zonder deze link komt niemand binnen."
-		p := m.securityPage(st, "Inloggen op je Akkoord-account", "Je krijgt deze mail omdat iemand met dit adres vroeg om in te loggen op Akkoord.")
-		p.Preheader, p.Paras, p.Notes = asked, []string{asked, strings.TrimSuffix(how, ":") + "."}, []string{note}
-		p.Action = &mail.Link{Label: "Inloggen", URL: link}
-		m.deliver(ctx, st, acct, "recover", a.Address, mail.Message{Subject: "Inloggen op je Akkoord-account",
+		l := m.s.noticeLanguage(ctx, acct)
+		asked, how := l.line("recoverAsk"), l.line("recoverHow")
+		link, note := m.origin(st)+"/m/h/"+tok, l.line("recoverNote")
+		p := m.securityPage(st, l.line("recover"), l.line("recoverReason"), l)
+		p.Preheader, p.Paras, p.Notes = asked, []string{asked, strings.TrimSpace(strings.TrimSuffix(how, ":")) + "."}, []string{note}
+		p.Action = &mail.Link{Label: l.line("recoverButton"), URL: link}
+		m.deliver(ctx, st, acct, "recover", a.Address, mail.Message{Subject: p.Heading,
 			Body: asked + "\n\n" + how + "\n" + link + "\n\n" + note + "\n", Page: p})
 	}()
 }

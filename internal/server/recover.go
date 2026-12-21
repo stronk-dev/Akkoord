@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -192,8 +191,10 @@ func (s *server) recoverPings(ctx context.Context, ns []store.RecoverNotice, wha
 		switch what {
 		case "redeemed":
 			s.mail.security(n.Old, "recover_target", "")
-			s.push.broadcast(ctx, []int64{n.Old}, &Alert{Kind: "security", Title: "Akkoord",
-				Body: "Iemand vraagt je account terug via de beheerder. Was jij dit niet? Stop het in Akkoord.", Path: "/ik/account", Tag: "recover-" + strconv.FormatInt(n.ID, 10)})
+			s.push.broadcast(ctx, []int64{n.Old}, func(l noticeLanguage) *Alert {
+				return &Alert{Kind: "security", Title: "Akkoord",
+					Body: l.line("recoverPush"), Path: "/ik/account", Tag: "recover-" + strconv.FormatInt(n.ID, 10)}
+			})
 		case "ended":
 			for _, m := range n.Members {
 				s.hub.disconnect(m)
@@ -388,7 +389,9 @@ func (s *server) gigEve(ctx context.Context, now time.Time) {
 			continue
 		}
 		s.hub.publishAccount(a, liveEvent{Type: "changed", Topic: "security"})
-		s.push.broadcast(ctx, []int64{a}, &Alert{Kind: "security", Title: "Akkoord",
-			Body: fmt.Sprintf("Morgen speel je met %s. Raak je je telefoon kwijt, kom je er dan nog in?", band), Path: "/ik/account?tweede=1", Tag: "second-way"})
+		s.push.broadcast(ctx, []int64{a}, func(l noticeLanguage) *Alert {
+			return &Alert{Kind: "security", Title: "Akkoord",
+				Body: l.line("secondWay", band), Path: "/ik/account?tweede=1", Tag: "second-way"}
+		})
 	}
 }
