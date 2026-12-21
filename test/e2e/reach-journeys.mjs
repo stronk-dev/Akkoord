@@ -1191,8 +1191,8 @@ export const JOURNEYS = c => {
       steps: [...ik, ikSec('agenda', '^Agenda')], alts: [[tap('#bandBtn'), menu('Agenda van al je bands')]], goal: '.view.active .agWeek .agList li, .view.active .agWeek .aglchip' }),
     J('two-switch', 'tweebands', 'daily', 'phone', 'Switch to my other band', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'band chip', act: true,
       steps: [tap('#bandBtn')], goal: { t: 'Koperkapel', in: '.pop', sel: '[role=menuitem],button' } }),
-    J('two-answer', 'tweebands', 'weekly', 'phone', 'Answer availability in both bands', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'the day sheet → Kom je? (per band, U99a)', now: 'Agenda per band (switch first)', act: true,
-      steps: askLine, goal: answerGoal }),
+    J('two-answer', 'tweebands', 'weekly', 'phone', 'Answer availability in both bands', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Ik → Agenda → Nog jouw antwoord → Kom je? (all bands)', act: true,
+      steps: [tap('#bandBtn'), menu('Agenda van al je bands'), tap('#agOpen a[data-askday]')], goal: answerGoal }),
     // J38 (band leader, 20 Dec 2026): another band sees only "bezet"; per band Anna may show its name.
     J('two-busy-name', 'tweebands', 'rare', 'desk', 'Does my other band see where I am busy?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Privacy → Bezet bij je andere bands',
       steps: inst('privacy', 'pvBusy'), goal: '#pvBusy input[data-busy-member]' }),

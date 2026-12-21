@@ -1213,6 +1213,10 @@ internal/server/agendafeed.go    mijnagenda
 internal/store/agendafeed.go     mijnagenda
 internal/server/planner.go       mijnagenda
 web/src/app/bands.ts             mijnagenda
+web/src/app/planner.ts           mijnagenda
+web/src/app/destinations.ts      mijnagenda
+internal/server/bands.go         mijnagenda
+internal/store/accounts.go       mijnagenda
 # ---- a plein without a moderator, hand-over (U19) ------------------------------
 internal/store/pleinhandover.go  pleinen
 internal/store/transitions.go    pleinen

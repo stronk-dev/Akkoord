@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { commitmentPath, noticePath } from './destinations.ts';
+import { agendaAnswerPath, nextAgendaAsk, commitmentPath, noticePath } from './destinations.ts';
 
 test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'scene-event',what:'series',event:4}), '/scene/4#meespelen');
@@ -49,4 +49,17 @@ test('volunteer and reminder notices reopen the specific decision', () => {
   assert.equal(noticePath({kind:'reminder', conv:81, what:'vote'}), '/overleg/onderwerpen?onderwerp=81');
   assert.equal(noticePath({kind:'reminder', event:7, day:'2026-12-29', what:'avond'}), '/afspraak/7');
   assert.equal(noticePath({kind:'reminder', day:'2026-12-29', what:'avond'}), '/planner/2026-12');
+});
+
+test('personal answers keep the band, exact event and day part, then wrap to earlier questions', () => {
+  const a = { slug:'trio', band:'Trio', id:41, day:'2027-01-31', part:'middag', start:'14:00', kind:'repetitie' };
+  const b = { ...a, id:42, part:'avond', start:'20:00' };
+  const c = { ...b, id:43, slug:'jazz', band:'Jazz' };
+  const d = { ...a, id:44, day:'2027-02-01' };
+  assert.equal(agendaAnswerPath(c), '/b/jazz/planner/2027-01?event=43&antwoord=avond&van=mijnagenda');
+  assert.equal(nextAgendaAsk([a, b, c, d], a), b);
+  assert.equal(nextAgendaAsk([a, c, d], b), c);
+  assert.equal(nextAgendaAsk([a, d], c), d);
+  assert.equal(nextAgendaAsk([a], d), a);
+  assert.equal(nextAgendaAsk([{ ...a, id: 45 }], a), undefined);
 });
