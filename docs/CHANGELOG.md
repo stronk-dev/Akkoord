@@ -12,7 +12,9 @@ What bands see in the app is not listed here.
 
 - Landing page and README: *Geen diensten van buiten nodig* says the app works on one server, and *Groeit mee als je wilt* names the scaling path (own machines, any S3 store, FrameWorks for video and live, each self-hosted or as a service). Rule 5 separates services of others from infrastructure the operator chooses.
 - Migration 0187 preserves the plan list order. After the grace period, a band moves to the preceding plan. Review the order under Beheer → Plannen before the next expiration.
-
+- Migration 0188 retains active crew assignments on a rescheduled gig and notifies the helpers. Cancellation, conversion and expiry still end access.
+- Migration 0189 adds encrypted Spotify access requests. In Beheer → Spotify, marking the request complete erases the address and lets the member know they can link their account.
+- `make release-package` assembles the reviewed version for local inspection. `make release-verify` checks it against a pinned digest. Publication remains a separate operator action.
 - `/licenties` credits Natural Earth (public domain) for the region map. Rule 5 no longer lists OpenEWLD, which the catalogue already excludes (CC BY-NC metadata).
 
 ## v2026.12.21 (2026-12-21)

@@ -559,7 +559,10 @@ export function overlay(o: OverlayOptions) {
         // A browser close request can be non-cancellable without a recent
         // user activation. Guard Escape before it can drop an edited draft.
         if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && !d.querySelector('.ctx')) {
+          // close() clears [open] synchronously. The same key must not also
+          // navigate away from the detail behind this question.
           e.preventDefault();
+          e.stopPropagation();
           request();
         } else loopTab(e, d);
       }, { signal });

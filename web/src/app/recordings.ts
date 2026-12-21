@@ -3699,7 +3699,7 @@ export function initRecordings() {
   bind();
   addEventListener('resize', () => drawWave());
   addEventListener('keydown', e => {
-    if (document.querySelector('dialog[open]') || !active() || !$('stage').hidden || studioOpen()) return;
+    if (e.defaultPrevented || document.querySelector('dialog[open]') || !active() || !$('stage').hidden || studioOpen()) return;
     const t = e.target as HTMLElement;
     if (t.closest('input:not([type=checkbox]):not([type=range]),select,textarea,[contenteditable]')) return;
     if ($('vRec').classList.contains('session-view') && e.key==='Escape' && !inspectorOpen() && !document.querySelector('.pop.ctx')) {
