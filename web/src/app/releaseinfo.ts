@@ -8,7 +8,8 @@ import { formDialog, api, bp, copy, esc, toast } from './core.ts';
 import { previewLinks } from './releasesecret.ts';
 import { qrSvg } from './qr.ts';
 import { icon } from './icons.ts';
-import type { Release } from './releases.ts';
+import { coverHtml, type Release } from './releases.ts';
+import { recButton, recommend } from './recommend.ts';
 
 export const queueItem = (x: Release): QItem => ({
   id: -x.id, name: x.title, day: x.day, duration: x.duration ?? 0, skips: [], chapters: [], via: x.band_name,
@@ -138,17 +139,20 @@ export function shareRelease(x: Release) {
   const outside = x.public_url && new URL(x.public_url, location.origin).href;
   const primary = outside || inside;
   let qr = '';
-  try { qr = qrSvg(primary, 200) } catch { /* the link remains available */ }
-  const link = (url: string, label: string) => `<label class="dlgf"><span>${label}</span><input readonly value="${esc(url)}"></label>
-    <button type="button" data-copy="${esc(url)}">${icon('link')} ${uiText('context.copyLink')}</button>`;
-  d.innerHTML = `<form method="dialog"><h2 id="relShareTitle">${esc(x.title)} ${uiText('uiOpnames.delen')}</h2>
-    ${navigator.share ? `<button type="button" class="pri" data-share-native>${uiText('talk.share')}</button>` : ''}
-    ${outside ? link(outside,uiText('uiOpnames.openbareLink')) : `<p class="small">${x.cover_only ? uiText('uiOpnames.ditIsEenCoverEr') : pubText('publish.noLink')}</p>`}
-    ${link(inside, uiText('uiOpnames.linkVoorIngelogdeLuisteraarsMet'))}
+  if (outside) try { qr = qrSvg(outside, 200) } catch { /* the link remains available */ }
+  d.innerHTML = `<form method="dialog"><h2 id="relShareTitle">${uiText('talk.share')}</h2>
+    <div data-share-card>${coverHtml(x,96)}<div><strong>${esc(x.title)}</strong><br>${esc(x.band_name)}<p class="small">${uiText('publish.listenOn')}</p></div></div>
+    ${outside ? '' : `<p class="small">${pubText('publish.noLink')}</p>`}
+    <div class="shareActions">
+      <button type="button" class="pri" data-share-native>${icon('share')} ${uiText('talk.share')}</button>
+      <button type="button" data-copy="${esc(primary)}">${icon('link')} ${uiText('context.copyLink')}</button>
+      ${x.mine ? '' : recButton(x)}
+    </div><div data-copy-fallback></div>
+    ${x.cover_only ? `<p class="small">${uiText('uiOpnames.ditIsEenCoverEr')}</p>` : ''}
+    ${x.mine && !x.video_locked && x.state!=='withdrawn' && !x.hidden && !x.take_gone ? `<section id="relSecret">${uiText('uiOpnames.geheimeLinksLaden')}</section>` : ''}
     ${outside ? `<details id="relEmbed"><summary>${uiText('uiOpnames.spelerInsluiten')}</summary><textarea readonly rows="4" aria-label="${uiAttribute('uiOpnames.insluitcode')}">${esc(embedCode(x))}</textarea>
       <button type="button" data-copy="${esc(embedCode(x))}">${uiText('uiOpnames.codeKopieren')}</button></details>` : ''}
-    ${qr ? `<details id="relQR"><summary>${uiText('adminMsg.qr', {suffix:outside ? '' : ' ' + uiText('uiOpnames.voorIngelogdeLuisteraars')})}</summary>${qr}</details>` : ''}
-    ${x.mine && !x.media_id && !x.video && x.state!=='withdrawn' && !x.hidden && !x.take_gone ? `<section id="relSecret" style="min-width:0">${uiText('uiOpnames.geheimeLinksLaden')}</section>` : ''}
+    ${qr ? `<details id="relQR"><summary>${uiText('adminMsg.qr', {suffix:''})}</summary>${qr}</details>` : ''}
     <div class="dlga"><button formnovalidate>${uiText('firstcard.close')}</button></div></form>`;
   document.body.append(d);
   const preview=d.querySelector<HTMLElement>('#relSecret');
@@ -156,7 +160,27 @@ export function shareRelease(x: Release) {
   d.onclick = async e => {
     const b = (e.target as Element).closest<HTMLElement>('button');
     if (!b) return;
-    if (b.dataset.copy && await copy(b.dataset.copy)) b.textContent = uiText('gigsub.copied');
+    if (b.hasAttribute('data-recommend')) {
+      d.close();
+      await recommend(x, sent => {
+        const source = document.querySelector<HTMLElement>(`[data-recommend="${x.id}"]`);
+        if (source) source.textContent = uiText(sent ? 'publish.recommended' : 'copy.recommend');
+      });
+      return;
+    }
+    const value = b.dataset.copy || (b.hasAttribute('data-share-native') && !navigator.share ? primary : '');
+    if (value) {
+      if (await copy(value)) b.textContent = uiText('gigsub.copied');
+      else {
+        const field = document.createElement('input');
+        field.readOnly = true;
+        field.value = value;
+        field.setAttribute('aria-label', uiText('context.copyLink'));
+        d.querySelector('[data-copy-fallback]')!.replaceChildren(field);
+        field.select();
+      }
+      return;
+    }
     if (b.hasAttribute('data-share-native')) {
       try { await navigator.share({ title: x.title + ' · ' + x.band_name, url: primary }) }
       catch (err) { if ((err as DOMException).name !== 'AbortError') toast(uiText('uiOpnames.delenLukteNietKopieerDe')) }

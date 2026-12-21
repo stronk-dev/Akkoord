@@ -6,6 +6,14 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migrations 0195–0200 add song attribution and restricted master sources,
+  automatic entourage follows with per-account opt-out, expiring band and
+  personal release drafts, delivery totals, member and guest credits and
+  scheduled announcements. Existing schedules stay private until publication.
+  The signed-in audience preview and public page proposal endpoints use the
+  same eligibility rules as publication. Preview links and public assets check
+  the current release and source on each request.
+
 - Migration 0194 restores legacy backing vocals on standing and event line-ups. A required vocal part can be selected explicitly for a particular song.
 - Public streams and replays expose read-only chat to visitors. Posting requires an account. Recording visibility remains independent of release scheduling and publication.
 

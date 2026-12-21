@@ -198,7 +198,7 @@ func (s *server) releaseContext(ctx context.Context, m store.Member, x store.Rel
 		}
 	}
 	if !c.recOK && x.MediaID == 0 && x.State == "live" {
-		if err := s.st.WithdrawRelease(ctx, x.ID); err != nil {
+		if err := s.withdrawRelease(ctx, x.ID); err != nil {
 			return c, err
 		}
 		c.x.State = "withdrawn"
@@ -714,7 +714,7 @@ func (s *server) putRelease(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "state: withdrawn")
 			return
 		}
-		if err := s.st.WithdrawRelease(ctx, x.ID); err != nil {
+		if err := s.withdrawRelease(ctx, x.ID); err != nil {
 			serverErr(w, err)
 			return
 		}
@@ -735,7 +735,7 @@ func (s *server) putRelease(w http.ResponseWriter, r *http.Request) {
 			rec, err = s.st.Recording(ctx, m.Workspace.ID, x.Recording)
 		}
 		if err != nil || x.MediaID == 0 && !rec.ReleaseSource() {
-			s.st.WithdrawRelease(ctx, x.ID)
+			s.withdrawRelease(ctx, x.ID)
 			writeErr(w, http.StatusConflict, "withdrawn")
 			return
 		}
@@ -756,6 +756,7 @@ func (s *server) putRelease(w http.ResponseWriter, r *http.Request) {
 			storeErr(w, err)
 			return
 		}
+		s.previewCards.drop(x.ID)
 		if y, err := s.st.ReleaseByID(ctx, x.ID); err == nil {
 			s.tellFollowers(ctx, &y, before)
 		}
@@ -800,6 +801,7 @@ func (s *server) writeReleaseCover(w http.ResponseWriter, r *http.Request, x sto
 			storeErr(w, err)
 			return
 		}
+		s.previewCards.drop(x.ID)
 		if x.Account == 0 {
 			s.releaseChanged(r, x.Recording)
 		}
@@ -816,6 +818,9 @@ func (s *server) writeReleaseCover(w http.ResponseWriter, r *http.Request, x sto
 		return
 	}
 	v, err := s.st.SetReleaseCover(ctx, x.ID, "image/jpeg", jpg)
+	if err == nil {
+		s.previewCards.drop(x.ID)
+	}
 	if err != nil {
 		serverErr(w, err)
 		return

@@ -95,6 +95,20 @@ try {
   const take = await A.until(`const l=await (await fetch('/api/recordings')).json();return l.find(r=>r.take&&r.state!=='uploading')`, 30000);
   check(take?.id > 0, 'the take exists', take);
 
+  // Source entry points stay on the page where the musician starts.
+  for(const [route,button] of [['/band','#bProf [data-release-start]'],['/opnames','#vRec [data-release-start]'],['/liedjes/'+song.j.id,'.pop [data-a=release]']]){
+    await A.go(route);
+    if(route.startsWith('/liedjes/')){await A.until(`return !!document.querySelector('#sInfo')?.offsetWidth`);await A.click('#sInfo')}
+    check(await A.until(`return !!document.querySelector('${button}')?.offsetWidth`),'release entry is visible on '+route);
+    await A.click(button);
+    check(await A.until(`return !!document.querySelector('#releaseStart[open] [data-source=file]')`),'same source picker from '+route);
+    if(route.startsWith('/liedjes/')){
+      await A.click('#releaseStart [data-source=take]');
+      check(await A.until(`return +document.querySelector('#bpPickList [data-pick]')?.dataset.pick===${take.id}`),'the current song leads the picker');
+      await A.click('#bpPick [data-bp=pickno]');
+    }
+    await A.click('#releaseStart [data-close]');
+  }
   // Start at the original call to action. Neither picking a take nor leaving
   // the release editor may widen access, even after opening the form.
   const pick = `#bpPickList [data-pick="${take.id}"]`;
@@ -102,6 +116,12 @@ try {
     await A.size(width, width === 390 ? 844 : 1000);
     await A.go('/scene/luisteren');
     await A.until(`return !!document.querySelector('${start}')`);
+    const tabs=await A.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>a.offsetWidth).map(a=>a.dataset.tab)`);
+    for(const tab of [...tabs.filter(x=>x!=='luisteren'),'luisteren']){
+      await A.click('#scTabs [data-tab='+tab+']');
+      check(await A.until(`const b=document.querySelector('${start}'),box=b?.getBoundingClientRect();
+        return b?.offsetWidth && box.right<=innerWidth+1 && box.left>=0 && box.bottom<=innerHeight && b.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))`),'reachable release button on '+tab+' at '+width);
+    }
     await begin();
     check(await A.until(`return document.querySelectorAll('#bpPickList [data-pick]').length===1 && !!document.querySelector('${pick}')`), 'only the shared take is offered at ' + width);
     if (width === 390) {
@@ -392,8 +412,8 @@ try {
   // Reserve the withdrawn take again, without showing it to the previous audience.
   await A.size(390,844);
   await A.click('#rMain [data-release-take]');
-  check(await A.until(`return document.querySelector('#relDlg[open] [name=schedule]')`), 'a new release offers scheduling after loading suggestions');
-  await A.click('#relDlg [name=schedule]');
+  check(await A.until(`return document.querySelector('#relDlg[open] [name=when][value=schedule]')`), 'a new release offers scheduling after loading suggestions');
+  await A.click('#relDlg [name=when][value=schedule]');
   check(await A.ev(`const e=document.querySelector('#relPlan input');if (!e?.offsetWidth) return false;
     const d=new Date(Date.now()+86400000); e.value=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);return true`), 'a local release time');
   const atDraft=await A.ev(`return document.querySelector('#relPlan input').value`);
@@ -404,7 +424,7 @@ try {
   await B.click(start);
   check(await B.until(`return !!document.querySelector('#releaseStart [data-resume]')`),'another member sees the planned release');
   await B.click('#releaseStart [data-resume]');
-  check(await B.until(`return document.querySelector('#relPlan input')?.value===${JSON.stringify(atDraft)}&&document.querySelector('#relDlg [name=schedule]')?.checked&&!document.querySelector('#relDlg [name=rights]')?.checked`),'time, but no rights consent, carries over');
+  check(await B.until(`return document.querySelector('#relPlan input')?.value===${JSON.stringify(atDraft)}&&document.querySelector('#relDlg [name=when][value=schedule]')?.checked&&!document.querySelector('#relDlg [name=rights]')?.checked`),'time, but no rights consent, carries over');
   await B.click('#relSave');
   check(await B.until(`const d=document.querySelector('#relDone[open]');return /staat klaar voor.*[0-9][0-9]:[0-9][0-9]/.test(d?.innerText)&&d.querySelector('[data-done-secret].pri')?.offsetWidth`),'a scheduled release names the moment and offers a secret link');
   await shot(B,'scheduled');
@@ -440,6 +460,12 @@ try {
     await A.go('/scene/luisteren');
     await A.click(start);
     check(await A.until(`return !!document.querySelector('#releaseStart [data-source=file]')`),'Bestand in the chooser');
+    if(!later){
+      check(await A.ev(`const i=document.querySelector('#releaseStart input[type=file]'),dt=new DataTransfer();
+        dt.items.add(new File(['bad'],'track.txt',{type:'text/plain'}));i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));
+        return /wav.*flac.*mp3.*m4a/i.test(document.querySelector('#releaseStart [role=status]').innerText)&&i.files.length===0;`),
+        'an unsupported file explains which formats work and allows another choice');
+    }
     await A.click('#releaseStart [data-source=file]');
     // The server installed the last byte, but the tab lost its reply.
     // Retry must still release that same recording.
@@ -464,7 +490,10 @@ try {
     if(later){
       check(await A.until(`return !!document.querySelector('#relDlg [data-retry]:not([hidden])')`,10000),'interrupted master offers retry');
       await A.click('#relDlg [data-retry]');
-      await A.click('#relDlg [name=schedule]');
+      await A.click('#relDlg [name=when][value=schedule]');
+    check(await A.ev(`const d=new Date(document.querySelector('#relPlan [name=release_at]').value);
+      return d.getDay()===5&&d.getHours()===20&&!d.getMinutes()&&+d>Date.now()&&+d<Date.now()+8*86400000&&document.querySelectorAll('#relDlg [name=when]:checked').length===1`),
+      'one scheduling choice pre-fills the next Friday at eight in local time');
       await A.ev(`const d=new Date(Date.now()+86400000),e=document.querySelector('#relDlg input[type=datetime-local]');
         e.value=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);e.dispatchEvent(new Event('input',{bubbles:true}))`);
     }

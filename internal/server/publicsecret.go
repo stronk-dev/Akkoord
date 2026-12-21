@@ -50,7 +50,7 @@ func (s *server) adminSecretCaps(w http.ResponseWriter, r *http.Request) {
 // source on every request, independently of release time and public rights.
 func (s *server) previewSource(ctx context.Context, x store.Release, creator int64) (releaseCtx, string, bool) {
 	c := releaseCtx{x: x}
-	if x.MediaID != 0 || x.State != "live" || x.ModHidden || creator == 0 || s.mayReach(ctx, creator, 0, "link") != nil {
+	if x.State != "live" || x.ModHidden || creator == 0 || s.mayReach(ctx, creator, 0, "link") != nil {
 		return c, "", false
 	}
 	if x.Account != 0 {
@@ -60,6 +60,10 @@ func (s *server) previewSource(ctx context.Context, x store.Release, creator int
 		card, err := s.st.Card(ctx, x.Account)
 		if err != nil {
 			return c, "", false
+		}
+		if x.MediaID != 0 {
+			s.loadReleaseVideo(ctx, &c)
+			return c, card.Name, c.recOK && c.rec.Size > 0 && !s.cardQuote(ctx, x.Account, x.Title)
 		}
 		take, err := s.st.CardRecording(ctx, x.CardRecording)
 		if err != nil || take.Account != x.Account || !take.Shareable() || s.cardQuote(ctx, x.Account, x.Title) {
@@ -75,6 +79,10 @@ func (s *server) previewSource(ctx context.Context, x store.Release, creator int
 	band, err := s.st.Band(ctx, x.Band)
 	if err != nil {
 		return c, "", false
+	}
+	if x.MediaID != 0 {
+		s.loadReleaseVideo(ctx, &c)
+		return c, band.Name, c.recOK && c.rec.Size > 0 && s.st.MemberAccount(ctx, x.CreatedBy) == creator && !s.quotesAnySong(ctx, x.Band, x.Title)
 	}
 	rec, err := s.st.Recording(ctx, x.Band, x.Recording)
 	if err != nil || !rec.ReleaseSource() || rec.OtherArtists() || s.quotesAnySong(ctx, x.Band, x.Title) {
@@ -92,6 +100,10 @@ func (s *server) manageSecret(w http.ResponseWriter, r *http.Request, person boo
 	}
 	x, ok := own(w, r)
 	if !ok {
+		return
+	}
+	if !person && x.MediaID != 0 && x.CreatedBy != member(r).ID {
+		writeErr(w, 404, "not found")
 		return
 	}
 	if r.Method == http.MethodDelete {
@@ -172,11 +184,21 @@ func (s *server) secretPreview(w http.ResponseWriter, r *http.Request) {
 	secretHeaders(w)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	ctx, token := r.Context(), r.PathValue("token")
-	var view struct{ Title, Owner, Audio, Report, Until string }
+	var view struct {
+		Title, Owner, Audio, Report, Until, Video string
+		IsVideo                                   bool
+	}
 	link, err := s.st.ReleaseSecret(ctx, token)
 	if err == nil && link.Left > 0 {
 		if c, owner, ok := s.secretSource(ctx, link); ok {
 			view.Title, view.Owner = c.x.Title, owner
+			// A preview authorizes the audio derivative alone. Offer picture only
+			// through the independent, currently public player and its token checks.
+			if c.video.ID != 0 {
+				var public pubReleaseView
+				s.publicReleaseVideo(r, c, &public)
+				view.IsVideo, view.Video = true, public.Video
+			}
 			view.Audio = "/geheim/" + token + "/audio/" + rand.Text()
 			view.Report = "/melden?u=/geheim/melding/" + link.ReportRef
 			view.Until = time.Unix(link.Expires, 0).Format("02-01-2006 15:04 MST")
@@ -218,6 +240,10 @@ func (s *server) secretAudio(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Deze luisterlink is niet meer beschikbaar.", http.StatusNotFound)
 		return
 	}
+	if c.video.ID != 0 {
+		s.serveReleaseSound(w, r, c, false)
+		return
+	}
 	if c.x.Account != 0 {
 		s.serveCardRec(w, r, personalSample{CardRecording: c.take}, false)
 		return
@@ -250,7 +276,7 @@ svg{color:#954627}h1{font-size:clamp(2rem,7vw,3.8rem);line-height:1.04;letter-sp
 p{margin:.5rem 0}audio{display:block;width:100%;margin:2rem 0 1rem}
 footer{margin-top:2rem;border-top:1px solid #cbc4b7;padding-top:.6rem}a{display:inline-block;padding:.65rem 0;color:#87391c}
 </style></head><body><main><header><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg>Akkoord · Privé luisteren</header>
-{{if .Audio}}<h1>{{.Title}}</h1><p>{{.Owner}}</p>
+{{if .Audio}}<h1>{{.Title}}</h1><p>{{.Owner}}</p>{{if .Video}}<p><a href="{{.Video}}">Openbare video bekijken</a></p>{{end}}{{if .IsVideo}}<p>Alleen geluid</p>{{end}}
 <audio controls controlslist="nodownload" preload="none" src="{{.Audio}}" aria-label="Luister naar {{.Title}}"></audio>
 <p>Deze link is persoonlijk. Deel hem niet verder.</p><p>Geldig tot {{.Until}} of tot de luisterbeurten op zijn.</p>
 <footer><a href="{{.Report}}" rel="nofollow">Melden</a></footer>

@@ -48,15 +48,15 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
   const defaultAudience=()=>person?'scene':master && song?.work==='own' && page.previous_audience!=='aanhang'?'scene':'aanhang';
   const audience=from?.audience||rel?.chosen||take.reissue?.chosen||defaultAudience();
   const work=song?.work||from?.work||rel?.work||(rel?.own_work||take.own_work||person&&!video&&!rel?'own':'');
-  const art=rel?.cover_url||page.photo_url||page.logo_url;
-  const cover=from?.cover??rel?.cover??(!person && art?'logo':'none');
+  const cover=from?.cover??rel?.cover??(!person && page.photo_url?'photo':!person && page.logo_url?'logo':'none');
+  const coverURL=(value:string)=>value==='photo'?page.photo_url:value==='logo'?page.logo_url:value==='image'?rel?.cover_url:undefined;
   const personalCard=person&&!rel?await cardLine():'';
   const options=await suggestions(take.id,person,rel?.id,video,song?.id);
   if (!current()) return null;
   const {dialog:d,show}=formDialog('ask');
   d.className='dlg';d.id='relDlg';d.setAttribute('aria-labelledby','relDlgT');
   const choice=(value:string,label:string)=>`<label><input type="radio" name="aud" value="${value}"${checked(audience===value)}><span>${label}</span></label>`;
-  const when=(key:string,label:string,on:boolean)=>`<label data-when="${key}"><input type="checkbox" name="${key}"${checked(on)}><span>${label}</span></label>`;
+  const when=(key:string,label:string,on:boolean)=>`<label data-when="${key}"><input type="radio" name="when" value="${key}"${checked(on)}><span>${label}</span></label>`;
   const radio=(value:string,label:string)=>`<label><input type="radio" name="cover" value="${value}"${checked(cover===value)}>${label}</label>`;
   d.innerHTML=`<form novalidate>
     <header><h2 id="relDlgT">${rel?t('publish.edit'):t('publish.action')}</h2><button type="button" class="ovClose" data-rel="no">${t('firstcard.close')}</button></header>
@@ -68,9 +68,9 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
       <option value="-1"${!song && (from?from.new_song:master)?' selected':''}>${t('rs.newSong')}</option>
       <option value="0"${!song && !(from?from.new_song:master)?' selected':''}>${t('rs.noSong')}</option>
       ${songs.map(x=>`<option value="${x.id}"${x===song?' selected':''}>${esc(x.title)}</option>`).join('')}</select>`}
-      <div id="rsWork" class="small"></div></div>
+      <div id="rsWork" class="small"><span></span> <button type="button" class="sm" data-work-change>${t('set.change')}</button></div></div>
     </div>
-    <div id="rsAsk"><span class="small"></span><div class="rsChoices">
+    <div id="rsAsk"><p class="small" id="rsScope" hidden>${t('rs.changeScope')}</p><span class="small"></span><div class="rsChoices">
       <label><input type="radio" name="own" value="own"${checked(work==='own')}><span>${t('rs.original')}</span></label>
       <label><input type="radio" name="own" value="cover"${checked(work==='cover')}><span>${t('rs.cover')}</span></label></div>
       <input name="makers" maxlength="200" placeholder="${esc(t('rs.makers'))}" aria-label="${esc(t('rs.makers'))}" value="${esc(song?.makers||from?.makers||'')}"></div>
@@ -103,7 +103,8 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
       <label class="check" id="rsSecret"><input type="checkbox" name="secret"${checked((from?.announce??rel?.announce)===false)}>${t('rs.secret')}</label>
       ${rel?'':`<label class="check"><input type="checkbox" name="announce" checked>${t('publish.announce')}</label>`}
       <fieldset><legend>${t('uiOpnames.hoes')}</legend>${radio('none',t(person?'uiOpnames.mijnInitialen':'uiOpnames.initialenVanDeBand'))}
-      ${person?'':radio('logo',t('uiOpnames.logoVanDeBand'))}${radio('image',t('uiOpnames.eigenAfbeelding'))}
+      ${!person&&page.photo_url?radio('photo',t('uiBand.bandfoto')):''}
+      ${!person&&page.logo_url?radio('logo',t('uiOpnames.logoVanDeBand')):''}${radio('image',t('uiOpnames.eigenAfbeelding'))}
       <input type="file" name="file" accept="image/png,image/jpeg,image/webp" hidden><span id="relFileName"></span></fieldset>
     </details>
     ${rel?`<button type="button" class="danger" data-withdraw-release>${icon('x')} ${t('firstchannel.withdraw')}</button>`:''}
@@ -117,11 +118,12 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
     const q=<T extends HTMLElement=HTMLElement>(s:string)=>d.querySelector<T>(s)!;
     const field=(n:string)=>q<HTMLInputElement>('[name="'+n+'"]');
     const chosen=(n:string)=>q<HTMLInputElement>('[name="'+n+'"]:checked')?.value??'';
-    const save=q<HTMLButtonElement>('#relSave'), error=q('[role=alert]'), later=()=>!!field('schedule')?.checked||!!field('premiere')?.checked;
+    const save=q<HTMLButtonElement>('#relSave'), error=q('[role=alert]'), later=()=>['schedule','premiere'].includes(chosen('when'));
     const scheduled=()=>later()?new Date(field('release_at').value).getTime():0;
     const selection=()=>person?0:Number(field('song_id').value);
     const abort=new AbortController(), urls:string[]=[];
     const objectURL=(b:Blob)=>{const src=URL.createObjectURL(b);urls.push(src);return src};
+    let changeWork=false;
     let artwork:File|undefined, busy=false, dirty=!!file, finished=false, picked=!!draft||!!rel;
     let uploadId=draft?.upload_id, uploading=false, failed=false, task:Promise<void>|undefined;
     const preview=new Audio(), play=q<HTMLButtonElement>('[data-preview]');
@@ -180,7 +182,12 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
     const renderArt=(src?:string)=>{
       artButton.innerHTML=src?`<img alt="" src="${esc(src)}">`:`<b>${esc(field('title').value.slice(0,24))}</b><small>${esc(person?take.newCard??'':app.me?.workspace.name??'')}</small>`;
     };
-    renderArt(art?bp(art):undefined);
+    const displayCover=(value:string)=>{
+      const url=coverURL(value);
+      renderArt(value==='image'&&artwork?objectURL(artwork):url?bp(url):undefined);
+    };
+    displayCover(cover);
+    field('title').oninput=()=>{if(!artButton.querySelector('img'))renderArt()};
     const useArt=(pic:File)=>{
       artwork=pic;dirty=true;renderArt(objectURL(pic));q<HTMLInputElement>('[name=cover][value=image]').checked=true;
       q('#relFileName').textContent=pic.name;
@@ -189,7 +196,8 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
     artButton.ondragover=e=>e.preventDefault();
     artButton.ondrop=e=>{e.preventDefault();e.stopPropagation();const a=e.dataTransfer?.files[0];if(a?.type.startsWith('image/'))useArt(a)};
     field('file').onchange=()=>{const a=field('file').files?.[0];if(a)useArt(a)};
-    if(file) void embeddedArt(file).then(a=>{if(a&&!finished&&!artwork)useArt(a)}).catch(()=>{});
+    let pickedCover=false;
+    const embedded=file?embeddedArt(file).then(a=>{if(a&&!finished&&!artwork&&!pickedCover)useArt(a)}).catch(()=>{}):undefined;
     bindDetails(f);
     if (take.reissue) restoreDetails(f,{credits:take.reissue.credits,links:take.reissue.links?.map(l=>l.url)});
     if(from)restoreDetails(f,from);
@@ -218,14 +226,18 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
       if(!publicly)field('rights').checked=false;
       field('down').disabled=!original;
       if (!original) field('down').checked=false;
-      const known=!!song?.work;
-      q('#rsWork').textContent=known?[t(original?'rs.original':'rs.cover'),song?.makers].filter(Boolean).join(' · '):'';
+      const known=!!song?.work&&!changeWork;
+      q('#rsWork').hidden=!known;
+      q('#rsWork span').textContent=known?[t(original?'rs.original':'rs.cover'),song?.makers].filter(Boolean).join(' · '):'';
+      q('#rsScope').hidden=!changeWork;
+      field('makers').placeholder=t(original?'songWork.writers':'songWork.original');
+      field('makers').setAttribute('aria-label',field('makers').placeholder);
       q('#rsAsk').hidden=known;
       q('#rsAsk>span').textContent=t('rs.isOwn',{title:field('title').value});
       field('makers').hidden=!chosen('own')||!selection();
       q('#relCoverNote').textContent=chosen('own')==='cover'?t('rs.coverNote'):page.reason==='probation'?t('rs.probation',{n:page.days??0}):page.reason?t('rs.disabled'):'';
       const plan=later(), time=scheduled(), valid=!plan||Number.isFinite(time)&&time>Date.now()&&localDateTime(time)===field('release_at').value;
-      if(q('#relPlan')) {q('#relPlan').hidden=!plan;q('#rsPremiere').hidden=!field('premiere').checked}
+      if(q('#relPlan')) {q('#relPlan').hidden=!plan;q('#rsPremiere').hidden=chosen('when')!=='premiere'}
       q('#rsSecret').hidden=!plan;
       const details=readDetails(f);
       q('#relMore summary small').textContent=[field('kind').value && releaseKinds[field('kind').value as keyof typeof releaseKinds],
@@ -234,7 +246,7 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
         publicly&&!field('rights').checked?t('rs.agree'):!valid?t('uiOpnames.kiesEenGeldigeDatumEn'):failed?t('rs.failed'):'';
       error.textContent=reason;
       save.disabled=!!reason||busy;
-      save.textContent=busy&&uploading?t('rs.wait'):rel?t('firstcard.save'):plan&&valid?t(field('premiere').checked?'rs.planPremiere':'rs.plan',{at:format(time)}):take.newCard?t('uiOpnames.kaartAanzettenEnUitbrengen'):t('publish.action');
+      save.textContent=busy&&uploading?t('rs.wait'):rel?t('firstcard.save'):plan&&valid?t(chosen('when')==='premiere'?'rs.planPremiere':'rs.plan',{at:format(time)}):take.newCard?t('uiOpnames.kaartAanzettenEnUitbrengen'):t('publish.action');
       void counts();
     };
     const progress=q('#rsProgress'), retry=q<HTMLButtonElement>('[data-retry]');
@@ -257,7 +269,9 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
     };
     retry.onclick=()=>{task=upload()};
     let seq=0;
+    q('[data-work-change]').onclick=()=>{changeWork=true;sync();q<HTMLInputElement>('[name=own]:checked')?.focus()};
     const changeSong=async()=>{
+      changeWork=false;
       song=songs.find(s=>s.id===selection());
       if(song)field('title').value=song.title;
       for(const radio of f.querySelectorAll<HTMLInputElement>('[name=own]'))radio.checked=song?.work===radio.value;
@@ -277,10 +291,9 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
         const next=own()&&page.previous_audience!=='aanhang'?'scene':'aanhang';
         q<HTMLInputElement>('[name=aud][value="'+next+'"]').checked=true;
       }
-      if(el.closest('[data-when]'))for(const x of f.querySelectorAll<HTMLInputElement>('[data-when] input'))x.checked=x===el;
       if(el.name==='cover'){
         if(el.value==='image'&&!artwork&&!rel?.cover_url)field('file').click();
-        renderArt(el.value==='image'&&artwork?objectURL(artwork):el.value!=='none'&&art?bp(art):undefined);
+        pickedCover=true;displayCover(el.value);
       }
       sync();
     };
@@ -289,14 +302,14 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
       note:field('note').value,day:field('day').value,replies:field('replies').value,
       song_id:song?.id,own_work:own(),download:field('down').checked,
       audience:chosen('aud'),include_followers:include,
-      release_at:scheduled()||undefined,premiere:!!field('premiere')?.checked,
+      release_at:scheduled()||undefined,premiere:chosen('when')==='premiere',
       announce:!later()||!field('secret').checked,
     });
     const data=()=>({
       updated_at:draft?.updated_at,source_kind:draft?.source_kind??(file?'file':video?'video':person?'recording':'take'),
       source_id:take.id,upload_id:uploadId,
       fields:{...fields(),source_name:file?.name||take.name,work:chosen('own'),makers:field('makers').value.trim(),
-        new_song:selection()===-1,cover:chosen('cover')==='image'?'none':chosen('cover')}
+        new_song:selection()===-1,cover:chosen('cover')==='photo'?undefined:chosen('cover')==='image'?'none':chosen('cover')}
     });
     const key=localDraftKey(person);
     const keepLocal=()=>{
@@ -324,7 +337,14 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
       sync(); if(save.disabled)return;
       if(chosen('cover')==='image'&&!artwork&&rel?.cover!=='image') {error.textContent=t('uiOpnames.kiesEerstEenAfbeeldingVoor');return}
       busy=true;sync();f.inert=true;
-      await task;
+      await Promise.all([task,embedded]);
+      if(chosen('cover')==='photo'&&page.photo_url&&current()){
+        // Freeze the displayed photo, so later band edits cannot replace the sleeve.
+        const image=await fetch(bp(page.photo_url),{signal:abort.signal,credentials:'same-origin'});
+        if(!image.ok)return fail(t('uiOpnames.kiesEerstEenAfbeeldingVoor'));
+        const blob=await image.blob();
+        artwork=new File([blob],'cover',{type:blob.type});
+      }
       if (!current()||finished) return end(null);
       if(failed||!take.id)return fail(t('rs.failed'));
       if(person&&!rel&&!await saveCardLine(f))return fail(t('uiOpnames.controleerJeMuzikantkaartVoordatJe'));
@@ -333,18 +353,18 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
         if(!created.ok)return fail(t(created.status===409?'rs.stale':'rs.saveError'));
         song=created.j;
       }
-      if(song&&!song.work){
+      if(song&&(!song.work||changeWork&&(chosen('own')!==song.work||field('makers').value.trim()!==(song.makers??'')))){
         const patch={base:song.rev,work:chosen('own'),makers:field('makers').value.trim()};
         const r=await api('PATCH','/api/songs/'+song.id,patch,true);
         if(!r.ok)return fail(t(r.status===409?'rs.stale':'rs.saveError'));
-        Object.assign(song,patch);
+        song={...song,...patch};changeWork=false;
       }
       if(!current())return end(null);
       const enable=chosen('aud')==='public'&&!page.on&&field('rights').checked;
       const body:Record<string,unknown>={...fields(),rights:field('rights').checked,enable_page:enable,
         page_url:enable?page.url:undefined,draft_id:draft?.id,draft_updated_at:draft?.id?draft.updated_at:undefined};
       if(person){delete body.include_followers;delete body.song_id}
-      if(chosen('cover')!=='image')body.cover=chosen('cover');
+      if(!['image','photo'].includes(chosen('cover')))body.cover=chosen('cover');
       if(!rel){body[video?'media_id':'recording']=take.id;if(field('announce').checked)body.post=''}
       const result=await api<Release & {lyrics?:boolean;max?:number;no_duration?:boolean;video_audio?:boolean;rights?:boolean;details?:boolean;release?:number}>(rel?'PUT':'POST',rel?path+'/'+rel.id:path,body,true);
       if(!current())return end(null);
@@ -357,7 +377,7 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
         return;
       }
       let saved=result.j;
-      if(artwork&&chosen('cover')==='image'){
+      if(artwork&&['photo','image'].includes(chosen('cover'))){
         if(await uploadPicture(artwork,path+'/'+saved.id+'/cover')){
           const again=await api<Release>('GET','/api/releases/'+saved.id,undefined,true);
           if(again.ok)saved={...saved,...again.j};

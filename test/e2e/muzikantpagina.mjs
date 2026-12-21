@@ -220,7 +220,9 @@ try {
   await b.click('.pop.ctx [data-ci="0"]');
   check(await find(b, '#relPage [data-volg=card][aria-pressed=true]') && await b.text('#relTitle') === 'Golfslag', 'follow state on the release');
   check(await b.ev(`const l=document.querySelector('#relPeopleList');return l?.innerText.includes('Joris de Vries · mix')&&!l.querySelector('a')`),'a musician can credit a guest by name');
-  const release = await b.ev(`return document.querySelector('#relPublic a').getAttribute('href')`);
+  await b.click('#relPage [data-rel-share]');
+  check(await find(b,'#relShare [data-copy*="/muzikant/"]'),'Delen offers the public musician address');
+  const release=await b.ev(`return new URL(document.querySelector('#relShare [data-copy]').dataset.copy).pathname`);
   await b.go(channel);
   check(await find(b, '#mpChannel .knopen'), 'read posts');
   await b.click('#mpChannel .knopen');
@@ -234,7 +236,7 @@ try {
   for (const path of [url, url + '/feed.rss', release]) {
     const response = await guest(path), body = await response.text();
     if(path===release)check(body.includes('Wie werkte mee')&&body.includes('Joris de Vries · mix'),'a public guest credit has no account requirement');
-    check(response.ok && body.includes('Golfslag') && !/woensdag|Privébestand|Wie komt er oefenen|Ik kom ook|volgers?|beluisterd|<script/i.test(body), 'guest only sees public material on ' + path);
+    check(response.ok && body.includes('Golfslag') && !/woensdag|Privébestand|Wie komt er oefenen|Ik kom ook|volgers?|beluisterd|<script src/i.test(body) && (path===release ? body.includes('id="listen"')&&!body.includes('<textarea') : !body.includes('<script')), 'guest only sees public material on ' + path);
   }
   await forms(a);
   await a.size(1440,900);

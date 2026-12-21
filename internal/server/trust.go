@@ -648,6 +648,14 @@ func (s *server) adminReport(w http.ResponseWriter, r *http.Request) {
 	if rep.State == "open" {
 		s.noticeDecided(r.Context(), id, req.Action, reason) // a notice from /melden: its page and mail show the decision
 	}
+	if req.Action == store.ModHide {
+		switch rep.Kind {
+		case "release":
+			s.previewCards.drop(rep.Target)
+		case "band", "card":
+			s.previewCards.drop(0)
+		}
+	}
 	if req.Action == store.ModHide && rep.Kind == "message" {
 		s.pingMessage(r.Context(), rep.Target)
 	}

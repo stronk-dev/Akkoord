@@ -48,7 +48,7 @@ export function releaseDone(x: Release): void {
   const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg';
   d.id = 'relDone';
-  const canPreview = !x.card && !x.video && !x.media_id;
+  const canPreview = !x.video_locked && !x.take_gone && !x.hidden;
   const previewFirst = !!x.release_at && !x.premiere && canPreview;
   const share = `<button type="button" class="${previewFirst ? '' : 'pri'}" data-done-share>${icon('share')} ${t('setlist.share')}</button>`;
   const secret = canPreview ? `<button type="button" class="${previewFirst ? 'pri' : ''}" data-done-secret aria-expanded="false">${icon('key')} ${t('released.secret')}</button>` : '';
@@ -67,7 +67,7 @@ export function releaseDone(x: Release): void {
     const panel = d.querySelector('section')!;
     panel.hidden = !panel.hidden;
     button.setAttribute('aria-expanded', String(!panel.hidden));
-    if (!panel.hidden && !panel.childElementCount) void previewLinks(panel,x);
+    if (!panel.hidden && !panel.childElementCount) void previewLinks(panel,x,true);
   };
   document.body.append(d);
   d.onclose = () => d.remove();

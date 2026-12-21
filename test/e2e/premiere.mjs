@@ -52,8 +52,8 @@ try {
   await a.go('/opnames/'+take);
   await a.until(visible('#rMain [data-release-take]:not([disabled])'));
   await a.click('#rMain [data-release-take]');
-  await a.until(visible('#relDlg [name=schedule]'));
-  await a.click('#relDlg [name=premiere]');
+  await a.until(visible('#relDlg [name=when][value=schedule]'));
+  await a.click('#relDlg [name=when][value=premiere]');
   await a.ev(`document.querySelector('#relDlg [name=own][value=own]:not(:checked)')?.click()`);
   await a.click('#relDlg [name=aud][value=scene]');
   await a.ev(`const f=document.querySelector('#relDlg form'), d=new Date(Date.now()+3*86400000);
@@ -163,8 +163,8 @@ async function videoPremiere(a,b,c) {
   const release=`#bVideos [data-video-id="${id}"] [data-archive-action=release]`;
   if (!await a.until(visible(release))) throw Error('missing video release action');
   await a.click(release);
-  await a.until(visible('#relDlg [name=schedule]'));
-  await a.click('#relDlg [name=premiere]');
+  await a.until(visible('#relDlg [name=when][value=schedule]'));
+  await a.click('#relDlg [name=when][value=premiere]');
   await a.click('#relDlg [name=own]');
   await a.click('#relDlg [name=aud][value=public]');
   await a.click('#relDlg [name=rights]');

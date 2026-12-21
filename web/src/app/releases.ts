@@ -1,5 +1,5 @@
 import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
-// Releases (DESIGN §7.0.5): a lid turns a published take into a release
+// Releases (DESIGN §7.0.5): an owner turns a recording or video into a release
 // with its own page: a title, a cover, a note, a day and who hears it.
 //
 //   releaseDialog(take, rel?)   Uitbrengen… from a recording, and Bewerken in Mijn opnames or Bandpagina
@@ -16,8 +16,8 @@ import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { releaseStatus } from './releasedone.ts';
 import { upcomingList, showUpcoming, type Upcoming } from './releaseupcoming.ts';
 import { releaseURL, forgetTravel } from './travel.ts';
-import { formDialog, $, api, esc, toast, arm, bp, may, owner, app, nav } from './core.ts';
-import { answerCredit, bindChannel, readDetails, releaseInfo, shareRelease, suggestions, type Credit, type ExternalLink } from './releaseinfo.ts';
+import { $, api, esc, toast, arm, bp, may, owner, app } from './core.ts';
+import { answerCredit, bindChannel, releaseInfo, shareRelease, type Credit, type ExternalLink } from './releaseinfo.ts';
 import { icon } from './icons.ts';
 import { releaseWave, bindDiscussion, discussionHtml } from './releasecomments.ts';
 import { previewHtml } from './preview.ts';
@@ -25,7 +25,6 @@ import { previewLinks } from './releasesecret.ts';
 import { mountPremiere } from './premiere.ts';
 import { recommend, recButton, recLines, type RecOwner, type Recommendation } from './recommend.ts';
 import { reportButton } from './report.ts';
-import { uploadPicture } from './profile.ts';
 import { followButton } from './volgen.ts';
 import { startRelease } from './releasestart.ts';
 import { openSheet } from './releasesheet.ts';
@@ -83,6 +82,13 @@ const CSS = `
 #relShare form,#relPeople .row,#relCredit{display:grid;gap:10px;min-width:0}
 #relPeople .row{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));align-items:center;margin-bottom:8px}
 #relPeople .row>*{min-width:0}
+#relShare [data-share-card]{display:flex;align-items:center;gap:14px;padding:14px;background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow-wrap:anywhere}
+#relShare [data-share-card] strong{font-size:1.15rem}
+#relShare .shareActions{display:flex;flex-wrap:wrap;gap:8px}
+#relShare .shareActions button{flex:auto}
+#relShare [data-copy-fallback]:empty{display:none}
+#relShare :is(section,details){min-width:0;border-top:1px solid var(--line);padding-top:6px}
+#relShare [data-secret-create]{width:100%;margin-block:4px}
 #relShare textarea,#relShare input{max-width:100%;width:100%;font-size:16px}
 #relShare svg[role=img]{display:block;margin:auto;max-width:100%}
 #relRights[hidden]{display:none}

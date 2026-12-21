@@ -207,7 +207,7 @@ func (s *server) saveCardRelease(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if req.State != nil && *req.State == "withdrawn" {
-			if err := s.st.WithdrawRelease(ctx, x.ID); err != nil {
+			if err := s.withdrawRelease(ctx, x.ID); err != nil {
 				storeErr(w, err)
 				return
 			}
@@ -274,6 +274,9 @@ func (s *server) saveCardRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	x, err = s.st.SaveCardRelease(ctx, x)
+	if err == nil && !create {
+		s.previewCards.drop(x.ID)
+	}
 	if err == store.ErrStale {
 		writeErr(w, http.StatusConflict, "draft changed")
 		return
@@ -295,7 +298,7 @@ func (s *server) saveCardRelease(w http.ResponseWriter, r *http.Request) {
 		if announcement != "" {
 			id, err := s.st.SaveCardPost(ctx, m.Account, 0, store.ChannelPostIn{Body: announcement, Release: x.ID, Audience: x.Audience, Replies: x.Replies})
 			if err != nil {
-				s.st.WithdrawRelease(ctx, x.ID)
+				s.withdrawRelease(ctx, x.ID)
 				storeErr(w, err)
 				return
 			}

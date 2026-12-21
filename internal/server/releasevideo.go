@@ -146,7 +146,7 @@ func (s *server) publicReleaseVideo(r *http.Request, c releaseCtx, page *pubRele
 	page.IsVideo = true
 	if now := s.now().UnixMilli(); c.x.PremiereLive(now) {
 		page.Premiere = true
-		// The public page has no script. A media fragment also lets audio-only
+		// A media fragment also lets audio-only
 		// visitors join from the current position when they open this page.
 		if page.Audio != "" {
 			page.Audio += fmt.Sprintf("#t=%.3f", float64(now-c.x.CreatedAt)/1000)
