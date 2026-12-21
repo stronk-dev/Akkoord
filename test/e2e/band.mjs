@@ -307,7 +307,7 @@ try {
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await B.size(w, h); await sleep(250);
     const c = await B.ev(plCount);
-    check(c.length === 5 && !(await B.ev(`return !!document.querySelector('#plHead :is([data-a=stats],[data-a=feed])')||document.querySelector('.plrolesd').open`)), `planner ${w}: ${c.length} controls above the grid, roles folded, no Statistiek or Agenda`, c.join(' | '));
+    check(c.length === 6 && c.includes('Meerdere dagen') && !(await B.ev(`return !!document.querySelector('#plHead :is([data-a=stats],[data-a=feed])')||document.querySelector('.plrolesd').open`)), `planner ${w}: ${c.length} controls above the grid, roles folded, no Statistiek or Agenda`, c.join(' | '));
   }
   await B.size(1280, 900);
   const pointer = fine => B.ev(`window.__mm??=window.matchMedia;window.matchMedia=q=>q==='(hover:hover) and (pointer:fine)'?{matches:${fine},media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}:window.__mm.call(window,q);document.querySelector('#plHead [data-a=prev]').click();document.querySelector('#plHead [data-a=next]').click()`);

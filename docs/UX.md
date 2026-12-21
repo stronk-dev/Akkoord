@@ -12,6 +12,14 @@ Existing instruments all stay on *Vast* until changed. An instrument symbol
 identifies the part beside the member portrait or initials. The names, offer
 and availability remain readable without the symbol.
 
+**Finite availability.** In *Agenda → Maand → Meerdere dagen*, pick weekdays
+or drag over dates, then choose afternoon, evening or both. The period starts
+today in the current month or on the first day of another month. It defaults
+to six weeks. Preview shows each day part before saving. Existing answers are
+kept unless explicitly replaced. A booking in another band always stays.
+These are dated answers, independent of the standing rehearsal rule. The
+confirmation offers undo for the latest batch for 15 minutes.
+
 ## The band's way of working · 19 December 2026
 
 Akkoord is not a box of tools. It follows the work a band does, in eight
@@ -69,7 +77,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`.
-Spelen: `lid-agenda-next`, `lid-agenda-date`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
+Spelen: `lid-agenda-next`, `lid-agenda-date`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
 `lid-stage-key`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
 `les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `drummer-click`, `lid-stage-turn`, `lid-stage-sections`,
