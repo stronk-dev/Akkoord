@@ -4,7 +4,7 @@
 //   /ik/agenda          Agenda         (bands.ts: all your bands' plans)
 //   /ik/wiebetaaldwat   Wie betaalde wat (wbw.ts: my balances with people across bands)
 //   /ik/muzikantkaart   Muzikantkaart  (muzikant.ts: the opt-in card for other musicians)
-//   /ik/opnames         Opnames zonder band (ikopnames.ts: yours, of no band;
+//   /ik/opnames         Mijn opnames (ikopnames.ts: yours, of no band;
 //                       reached from Overzicht, also in no band at all)
 //   /ik/instellingen    Instellingen   (here; UX §4ad): ten groups with a jump
 //                       list and a filter, one row pattern (settingsui.ts).
@@ -98,7 +98,7 @@ export function showIk(want: IkTab) {
   if (pane === 'opnames') void showOwnRecordings($('ikOpnames'));
 }
 
-/** The Opnames zonder band pane: made once, next to the others (it has no tab of its own). */
+/** The Mijn opnames pane: made once, next to the others (it has no tab of its own). */
 function ownPane() {
   if (document.getElementById('ikOpnames')) return;
   const s = document.createElement('section');
@@ -109,7 +109,7 @@ const active = () => $('vIk').classList.contains('active');
 
 // ---------- the phone's section list (U92, seclist.ts) ----------
 // Up to 700 px the tab strip gives way: Overzicht lists Agenda, Wie betaalde wat,
-// Muzikantkaart, Opnames zonder band (when there is any) and Instellingen under the Kop, each with a summary; a section
+// Muzikantkaart, Mijn opnames and Instellingen under the Kop, each with a summary; a section
 // opens with "‹ Ik" (#ikBack in app.html).
 let agendaSum: { who: number; text: string; at: number } | null = null;
 function ikList(o?: Overzicht): string {
@@ -122,7 +122,7 @@ function ikList(o?: Overzicht): string {
     { tab: 'wiebetaaldwat', href: '/ik/wiebetaaldwat', icon: 'euro', name: t('ik.tabWbw'), sum: s?.wiebetaaldwat ?? '' },
     card, invite,
   ];
-  // Opnames zonder band when there is something, and always without a band you play in (the server sends `own` then).
+  // Mijn opnames is also the entry point for a first upload.
   if (o?.own) rows.push({ tab: 'opnames', href: '/ik/opnames', icon: 'mic', name: t('ov.own'), sum: s?.opnames ?? '' });
   rows.push({ tab: 'instellingen', href: o?.account.missing ? accountHref(o.account) : '/ik/instellingen', icon: 'sliders', name: t('menu.settings'), sum: s?.instellingen ?? '' });
   return secListHtml('ikSecs', t('ik.secsLabel'), rows);

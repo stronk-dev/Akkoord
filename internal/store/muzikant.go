@@ -33,8 +33,9 @@ type MusicianCard struct {
 	// (0: none). The server checks it against SampleReleases.
 	Sample int64 `json:"sample"`
 	// SampleRec: "Zo klinkt het" from the person's own recordings instead
-	// (U71; 0: none). At most one of Sample and SampleRec is set.
+	// (direct upload or detached private recording). Only one sample is set.
 	SampleRec int64 `json:"sample_rec"`
+	SampleOwn int64 `json:"sample_own"`
 }
 
 // Level is how far someone is on one instrument: a step in words and a
@@ -77,7 +78,8 @@ type PublicCard struct {
 	Acct      int64            `json:"-"` // for the server's block check; never sent
 	Levels    map[string]Level `json:"levels,omitempty"`
 	Sample    int64            `json:"-"` // the chosen release; the server checks it per viewer
-	SampleRec int64            `json:"-"` // or the chosen own recording (U71)
+	SampleRec int64            `json:"-"` // or a direct upload
+	SampleOwn int64            `json:"-"` // or a detached private recording
 }
 
 func emptyCard() MusicianCard {
@@ -88,9 +90,9 @@ func emptyCard() MusicianCard {
 func (s *Store) Card(ctx context.Context, acct int64) (MusicianCard, error) {
 	c := emptyCard()
 	var inst, genres, bands, levels string
-	var sample, sampleRec sql.NullInt64
-	err := s.DB.QueryRowContext(ctx, `SELECT id, shown, name, instruments_json, region, genres_json, availability, about, bands_json, show_photo, levels_json, sample_release, sample_recording FROM musician_cards WHERE account_id = ?`, acct).
-		Scan(&c.ID, &c.On, &c.Name, &inst, &c.Region, &genres, &c.Availability, &c.About, &bands, &c.Photo, &levels, &sample, &sampleRec)
+	var sample, sampleRec, sampleOwn sql.NullInt64
+	err := s.DB.QueryRowContext(ctx, `SELECT id, shown, name, instruments_json, region, genres_json, availability, about, bands_json, show_photo, levels_json, sample_release, sample_recording, sample_own FROM musician_cards WHERE account_id = ?`, acct).
+		Scan(&c.ID, &c.On, &c.Name, &inst, &c.Region, &genres, &c.Availability, &c.About, &bands, &c.Photo, &levels, &sample, &sampleRec, &sampleOwn)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, nil
 	}
@@ -104,7 +106,7 @@ func (s *Store) Card(ctx context.Context, acct int64) (MusicianCard, error) {
 	if c.Levels == nil {
 		c.Levels = map[string]Level{}
 	}
-	c.Sample, c.SampleRec = sample.Int64, sampleRec.Int64
+	c.Sample, c.SampleRec, c.SampleOwn = sample.Int64, sampleRec.Int64, sampleOwn.Int64
 	return c, nil
 }
 
@@ -130,12 +132,12 @@ func (s *Store) SaveCard(ctx context.Context, acct int64, c MusicianCard) (Music
 		c.Levels = map[string]Level{}
 	}
 	levels, _ := json.Marshal(c.Levels)
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO musician_cards(account_id, shown, name, instruments_json, region, genres_json, availability, about, bands_json, show_photo, levels_json, sample_release, sample_recording, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO musician_cards(account_id, shown, name, instruments_json, region, genres_json, availability, about, bands_json, show_photo, levels_json, sample_release, sample_recording, sample_own, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(account_id) DO UPDATE SET shown = excluded.shown, name = excluded.name, instruments_json = excluded.instruments_json, region = excluded.region,
 			genres_json = excluded.genres_json, availability = excluded.availability, about = excluded.about, bands_json = excluded.bands_json, show_photo = excluded.show_photo,
-			levels_json = excluded.levels_json, sample_release = excluded.sample_release, sample_recording = excluded.sample_recording, updated_at = excluded.updated_at`,
-		acct, c.On, c.Name, string(inst), c.Region, string(genres), c.Availability, c.About, string(bands), c.Photo, string(levels), nullable(c.Sample), nullable(c.SampleRec), nowMS())
+			levels_json = excluded.levels_json, sample_release = excluded.sample_release, sample_recording = excluded.sample_recording, sample_own = excluded.sample_own, updated_at = excluded.updated_at`,
+		acct, c.On, c.Name, string(inst), c.Region, string(genres), c.Availability, c.About, string(bands), c.Photo, string(levels), nullable(c.Sample), nullable(c.SampleRec), nullable(c.SampleOwn), nowMS())
 	if err != nil {
 		return c, err
 	}
@@ -170,7 +172,7 @@ func (s *Store) Cards(ctx context.Context, acct int64) ([]PublicCard, error) {
 
 func (s *Store) publicCard(ctx context.Context, acct int64, c MusicianCard, mine bool) PublicCard {
 	p := PublicCard{ID: c.ID, Name: c.Name, Instruments: c.Instruments, Region: c.Region, Genres: c.Genres, Availability: c.Availability, About: c.About, Bands: []CardBand{}, Mine: mine, Acct: acct,
-		Levels: c.Levels, Sample: c.Sample, SampleRec: c.SampleRec}
+		Levels: c.Levels, Sample: c.Sample, SampleRec: c.SampleRec, SampleOwn: c.SampleOwn}
 	p.PhotoV = s.CardPhotoVersion(ctx, acct)
 	if len(c.Bands) > 0 {
 		bs, _ := s.Bands(ctx, acct)

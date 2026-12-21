@@ -1324,6 +1324,7 @@ internal/db/migrations/0124_evening_request_purge.sql bemiddeling
 
 # ---- own recordings on the Muzikantkaart (U71) ----
 internal/db/migrations/0125_card_recordings.sql profile thuis
+internal/db/migrations/0156_library_sample.sql ownrec profile ik thuis bandclose datarights reach
 
 # ---- the setlist a member has not seen yet, on Vandaag (U79) ----
 internal/db/migrations/0126_setlist_seen.sql vandaag reach songs
@@ -1348,7 +1349,7 @@ internal/db/migrations/0127_bandless_recordings.sql ownrec recordings photos dat
 internal/store/ownrec.go         ownrec lineup bandclose datarights
 internal/server/ownrec.go        ownrec bandclose datarights
 internal/server/ownrec_test.go   NONE
-web/src/app/ikopnames.ts         ownrec
+web/src/app/ikopnames.ts         ownrec profile reach
 test/e2e/ownrec.mjs              SELF
 web/src/app/ik.ts                ownrec
 web/src/app/ikoverzicht.ts       ownrec
