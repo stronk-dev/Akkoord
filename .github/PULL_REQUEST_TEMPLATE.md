@@ -5,7 +5,7 @@
 ## Tests
 - [ ] `make test` passes (Go + TypeScript)
 - [ ] `make e2e-changed` passes (the scripts `test/e2e/map.txt` picks for this diff)
-- [ ] A full `make e2e` passes (required before merge; say if you could not run it)
+- [ ] The integration owner has recorded the tested revision, full browser run and any focused repairs before merge.
 - [ ] `make web` was run and `web/dist` is committed (if `web/src` changed)
 - [ ] New user-facing text is Dutch; code, comments and docs are English
 - [ ] Test songs are original or public domain; no real lyrics anywhere in this PR
