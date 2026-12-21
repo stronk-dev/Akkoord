@@ -14,6 +14,7 @@ What bands see in the app is not listed here.
 - Recording details retain waveform, listening copy and timing progress after reopening. Partijen uses its own access checks and retry route inside the same processing list.
 - The rehearsal and planner read shared room bookings and conflicts for a single day with `GET /api/rooms?day=YYYY-MM-DD`. Rent stays in the Pot.
 
+- Mijn opnames searches the private index and renders twelve players or media tiles per page. The current tab remembers the search and position for its owner.
 - Song display follows each player’s part, including written wind keys, lyrics only and scale degrees.
 
 - Migrations 0154 and 0155 add Scene event levels and account-owned evenings.

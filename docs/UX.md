@@ -1773,9 +1773,12 @@ stay with the band.
    same line, and the tile steps aside. The entry stays for the first upload.
 2. One tap opens `/ik/opnames`. **Opname toevoegen** adds a private recording
    without needing a band or card. One list combines uploads and retained
-   rounds, newest first, with search above eight recordings. Each row has a
+   rounds, newest first, with search above eight files. Each row has a
    player, name, day, length, size, audience, **Naam**, **Downloaden** and
-   **Verwijderen**. A separate grid holds photos and videos.
+   **Verwijderen**. A separate grid holds photos and videos. Search checks
+   both by name or date. Each page shows up to twelve players or tiles.
+   Renaming a file or visiting the card keeps the search, page and scroll
+   position in memory for this account in this tab.
 3. **Ik → Muzikantkaart → Zo klinkt het** selects one playable sample from
    this list or a band release. Listen before saving. Deleting the card leaves
    the recordings in Mijn opnames, private again.
