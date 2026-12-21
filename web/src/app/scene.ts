@@ -1,3 +1,4 @@
+import { mountAgendaLive, mountEventLive } from './scenelive.ts';
 import { mountLive } from './broadcast.ts';
 import { t as liveText } from './i18n.ts';
 import { coffeeButton } from './coffee.ts';
@@ -287,7 +288,7 @@ async function showAgenda(main: HTMLElement) {
     <span class="scbody"><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${i.band ? '' : 'met '}${esc(i.band_name)}</b>
       <span class="small">${esc([(PART_NL[i.part] ?? i.part) + (i.start ? ' ' + i.start : ''), i.venue, i.city, i.region_name || i.region, i.kind !== 'gig' && levels[i.level], i.series && monthlyLabel(i.series), i.followed && 'Je volgt deze band'].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span>
       ${liveNotice(i)}${i.match ? `<span class="scgap">Plek voor ${esc(i.match)}</span>` : ''}${facesHtml(i)}</span></a>
-    <span class="sctacts">${period === 'series' ? seriesButton(i, i.host) : ''}${tileActs(i)}</span></li>`;
+    <span class="sctacts"><span data-event-live="${i.id}" hidden></span>${period === 'series' ? seriesButton(i, i.host) : ''}${tileActs(i)}</span></li>`;
   const draw = () => {
     const shown = items.filter(i => (!kindFilter || i.kind === kindFilter) && (!regionFilter || i.region === regionFilter)
       && (!levelFilter || i.kind !== 'gig' && i.level === levelFilter) && (!genreFilter || i.genres?.includes(genreFilter)) && (!matchOnly || i.match || i.mine || i.host)
@@ -317,6 +318,7 @@ async function showAgenda(main: HTMLElement) {
       const later = period === 'week' ? [...byDay.keys()].sort().findIndex(d => d > days[6]) : -1;
       if (later >= 0) groups.splice(later,0,`${later ? '' : '<p class="small">Deze week niets gevonden.</p>'}<h2>Later</h2>`);
       wrap.querySelector('#scList')!.innerHTML = groups.join('') || `<p class="small">${!items.length ? 'Nog niets gedeeld.' : period === 'tonight' ? 'Vanavond niets gevonden.' : period === 'series' ? 'Geen vaste avonden gevonden.' : 'Geen avonden gevonden.'}</p>${levelFilter || kindFilter || regionFilter || genreFilter || matchOnly ? '<button type="button" data-reset>Filters wissen</button>' : ''}`;
+      drawLive();
     }, { memo: 'agendaView' });
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-level]')) b.setAttribute('aria-pressed', String(b.dataset.level === levelFilter));
     for (const b of wrap.querySelectorAll<HTMLElement>('[data-sk]')) b.setAttribute('aria-pressed', String(b.dataset.sk === kindFilter));
@@ -344,6 +346,7 @@ async function showAgenda(main: HTMLElement) {
       <div id="scViews"></div><div id="scDays" role="group" aria-label="Spring naar een dag"></div><div id="scList"></div>
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scAgenda')!;
+  const drawLive=mountAgendaLive(wrap);
   const info = main.querySelector<HTMLElement>('#scInfoBtn')!, more = main.querySelector<HTMLElement>('#scMore')!;
   info.onclick = () => info.setAttribute('aria-expanded', String(info.getAttribute('aria-expanded') !== 'true'));
   more.onclick = () => menu(more, [...wrap.querySelectorAll<HTMLAnchorElement>('#scLinks a')].map(a => ({ label: a.textContent!.replace(' ↗', ''), icon: a.target ? 'open' : 'calendar', run: () => a.click() })), 'Spelen', 'end', { sheet: true });
@@ -448,7 +451,8 @@ async function showEvent(main: HTMLElement, id: number) {
       ${p.acting && e.band !== 0 && jam && e.state === 'bevestigd' ? '<details id="scNight"></details>' : ''}
       <div class="scfacts">
         <div class="row"><b>${esc(when(e))}</b>${p.acting && e.band ? `<a class="btn sm" href="${eventPath(e.day,e.id)}">Agenda</a>` : p.acting || p.mine?.status === 'going' ? '<a href="/ik/agenda">Mijn agenda</a>' : ''}</div>
-        <div class="row bc-event" hidden></div>
+        ${p.acting?'<div class="row bc-event" data-host-live hidden></div>':''}
+        <div class="row bc-event" data-watch-live hidden></div>
         ${!e.band ? `<div id="scVenue"><b>${esc(e.venue)} · ${esc(e.city)}</b> · Georganiseerd door ${esc(e.band_name)}</div>` : ''}
         ${e.kind !== 'gig' ? `<div id="scLevelText">${esc(levels[e.level])}</div>` : ''}
         ${e.effective === 'hub' ? `<div class="row"><button class="sm" data-sc="share">${icon('copy')} Delen</button><span class="small">Link voor wie is ingelogd</span></div>` : ''}
@@ -467,7 +471,8 @@ async function showEvent(main: HTMLElement, id: number) {
       ${p.acting ? (!e.band && e.state === 'geschrapt' ? '' : hostHtml(p)) : p.host && p.host_slug ? `<p class="small">Jullie band organiseert dit. <button class="sm" data-sc="tohost">Beheren als ${esc(e.band_name)}</button></p>` : ''}
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scEvent')!;
-  if(p.live_notice||p.acting)void mountLive(wrap.querySelector<HTMLElement>('.bc-event')!,{
+  mountEventLive(wrap.querySelector<HTMLElement>('[data-watch-live]')!,e.id,p.acting);
+  if(p.acting)void mountLive(wrap.querySelector<HTMLElement>('[data-host-live]')!,{
     id:e.id,day:e.day,part:e.part,kind:e.plan_kind||e.kind,state:e.state,place:e.venue||e.band_name,
   },p.acting);
   const night = wrap.querySelector<HTMLDetailsElement>('#scNight');
