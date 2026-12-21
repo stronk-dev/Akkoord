@@ -89,6 +89,21 @@ try{
   await event(7,'De Tuin');
   const rows='#gw #snPast a.snLine';
   const count=n=>a.until(`return document.querySelectorAll('${rows}').length===${n}&&!snResults.hasAttribute('aria-busy')`,8000);
+  // The quick action used to land on the past list without its form. Exercise
+  // the actual home tile independently of the separate Geweest action.
+  for (const [w,h] of [[390,844],[1440,900]]) {
+    await a.size(w,h);
+    await a.go('/');
+    const quick='#wSnel [data-q=night]';
+    check(await a.until(`return document.querySelector('${quick}')?.offsetWidth>0`),`${w}: home offers Avond vastleggen`);
+    await a.click(quick);
+    check(await a.until(`return location.pathname.endsWith('/agenda/geweest')&&!location.search.includes('vastleggen')&&document.querySelector('dialog[open] #sessionForm button[type=submit]')`),`${w}: review a spontaneous jam from home`);
+    await a.click('#sessionForm button[type=button]');
+    await a.go('/agenda/geweest');
+    check(await count(20)&&await a.ev("return !document.querySelector('dialog[open] #sessionForm')"),`${w}: the consumed action stays closed on return`);
+  }
+  await a.go('/opnames?tab=momenten&vastleggen=1');
+  check(await a.until("return location.pathname.endsWith('/agenda/geweest')&&document.querySelector('dialog[open] #sessionForm')"),'old quick action retains the appointment intent');
   // Sessies and Momenten are gone; both old addresses land on Agenda → Geweest.
   for (const old of ['/sessies','/opnames?tab=momenten']) {
     await a.go(old);
