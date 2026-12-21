@@ -124,7 +124,7 @@ try {
   // A long press (here: right click) in the section's body keeps the section's own menu (P50 regression).
   await p.ev(`const l=${lyric('Laat maar komen')},r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5}))`);
   const bm = await p.until(`const c=document.querySelector('.ctx'); if(!c) return; return [...c.querySelectorAll('button .mi-l')].map(b=>b.firstChild.textContent)`, 3000);
-  check(['Kanttekening', 'Op mijn werklijst', 'Oefen de reeks van deze sectie', 'Grepen in de tabel'].every(x => bm?.includes(x)), 'a long press in a section body keeps the section menu with Werklijst, Oefen de reeks and grips', bm);
+  check(['Kanttekening', 'Op mijn werklijst', 'Wissels drillen', 'Grepen in de tabel'].every(x => bm?.includes(x)), 'a long press in a section body keeps the section menu with Werklijst, Oefen de reeks and grips', bm);
   // Escape belongs to the focused menu item. Dispatching on document skips it.
   for (const type of ['rawKeyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   check(await p.until("return !document.querySelector('.ctx')"), 'Escape dismisses the section menu before editing');
@@ -167,8 +167,8 @@ try {
   await p.ev(`${header('Couplet 1')}.click()`);
   const sm = await p.until(`const b=document.getElementById('secBar'); if(!b||b.hidden) return; const sec=document.querySelector('#pages .ak-ssel'), r=sec?.getBoundingClientRect(), q=b.getBoundingClientRect(), hd=sec?.querySelector('.ak-sh').getBoundingClientRect();
     return {ctx:!!document.querySelector('.ctx'), sheet:b.classList.contains('sheet'), name:b.querySelector('.sb-n')?.firstChild.textContent, first:b.querySelector('.sb-tile')?.textContent.trim(), wide:q.width>=380, headClear:!!hd&&(hd.bottom<=q.top||hd.top>=q.bottom), side:document.documentElement.scrollWidth>innerWidth}`, 3000);
-  check(sm && !sm.ctx && sm.sheet && sm.name === 'Couplet 1' && sm.first === 'Oefenen' && sm.wide && sm.headClear && !sm.side,
-    'at 390 a header tap opens the section panel as a sheet, titled with the section, Oefenen first, the header still in view', sm);
+  check(sm && !sm.ctx && sm.sheet && sm.name === 'Couplet 1' && sm.first === 'Wissels drillen' && sm.wide && sm.headClear && !sm.side,
+    'at 390 a header tap opens the section panel as a sheet, titled with the section, Wissels drillen first, the header still in view', sm);
   await shot('panel-390');
   check(await p.until("const b=[...document.querySelectorAll('#secBar .sb-tile')].find(x=>x.textContent.trim()==='Kanttekening');if(b){b.click();return true}", 3000), 'Kanttekening in the panel');
   check(await p.until("return document.getElementById('secBar').hidden", 2000), 'the panel closes when a tool opens');

@@ -171,10 +171,10 @@ export function journeys(f:SetupFacts):Journey[] {
   const w = h?.stems_worker;
   const partsOn = f.parts.available && f.parts.online && !w?.stale && w?.model !== 'missing' && w?.model !== 'failed';
   const parts:SetupItem[] = [
-    {label:'Machine voor Partijen', on:partsOn, need:'machine', to:TO.compute, action:f.parts.available ? 'Machine controleren' : 'Machine koppelen',
-      note:!f.parts.available ? 'Nodig: een gekoppelde machine met de taak Partijen (Beheer → Machines). Zonder werkt alles behalve Partijen.'
+    {label:'Machine voor Sporen', on:partsOn, need:'machine', to:TO.compute, action:f.parts.available ? 'Machine controleren' : 'Machine koppelen',
+      note:!f.parts.available ? 'Nodig: een gekoppelde machine met de taak Sporen (Beheer → Machines). Zonder werkt alles behalve Sporen.'
         : w?.stale ? 'Contact verlopen.' : w?.model === 'missing' ? 'Model ontbreekt.' : w?.model === 'failed' ? 'Modelcontrole mislukt.'
-        : f.parts.online ? 'Verbonden. Splitst opnames in partijen.' : 'Offline.'},
+        : f.parts.online ? 'Verbonden. Splitst opnames in sporen.' : 'Offline.'},
   ];
   return [
     journey('liedjes', 'Liedjes vinden', songs, {label:'Zoekdiensten bekijken', to:TO.lookup}, !!l),
@@ -186,6 +186,6 @@ export function journeys(f:SetupFacts):Journey[] {
       {label:'Video en live bekijken', to:TO.frameworks}, !!f.frameworks),
     journey('opnames', 'Opnames en opslag', recordings, {label:'Opslag bekijken', to:TO.storage}, !!h && !!s),
     journey('publiek', 'Publieke pagina’s', pub, {label:'Publiek bekijken', to:TO.about}, !!f.about),
-    journey('partijen', 'Bewerkingen en Partijen', parts, {label:'Machines bekijken', to:TO.runs}),
+    journey('partijen', 'Bewerkingen en Sporen', parts, {label:'Machines bekijken', to:TO.runs}),
   ];
 }

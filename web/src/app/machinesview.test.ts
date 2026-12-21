@@ -11,7 +11,7 @@ test('only Deze server', () => {
 test('all fine: who does what, and Deze server does the rest', () => {
   const s = {...base(), does: [{machine: 'm1', name: 'kelder', subjects: ['recordings', 'catalogue']}, {machine: 'm2', name: 'gpu-doos', subjects: ['parts', 'video']}], reserve: ['audio']};
   assert.equal(summaryText({summary: s}).text,
-    'Alles in orde. kelder bewaart kopieën van opnames en de catalogus; gpu-doos maakt Partijen en videokopieën; Deze server doet de rest en springt in.');
+    'Alles in orde. kelder bewaart kopieën van opnames en de catalogus; gpu-doos maakt Sporen en videokopieën; Deze server doet de rest en springt in.');
   const idle = {...base(), does: [{machine: 'm1', name: 'schuur', subjects: []}]};
   assert.equal(summaryText({summary: idle}).text, 'Alles in orde. schuur doet nog niets; Deze server doet de rest.');
 });
@@ -23,7 +23,7 @@ test('a problem comes first, with its consequences merged', () => {
       {subject: 'job:parts', code: 'waits' as const, waiting: 3}]}]};
   const r = summaryText({summary: s}, since + 60);
   assert.equal(r.level, 'warn');
-  assert.equal(r.text, 'gpu-doos is niet bereikbaar sinds 14:02; Deze server neemt golfvormen en luisterkopieën over na 1 min; Partijen wachten (3): geen andere machine kan het.');
+  assert.equal(r.text, 'gpu-doos is niet bereikbaar sinds 14:02; Deze server neemt golfvormen en luisterkopieën over na 1 min; Sporen wachten (3): geen andere machine kan het.');
 });
 
 test('cells and rows in a few words', () => {

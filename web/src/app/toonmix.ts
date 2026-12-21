@@ -1,3 +1,4 @@
+import { t as musicText } from './i18n.ts';
 // One sheet on the shared player. Player capabilities come from the
 // active source, never the currently visible song or recording page.
 import { app, esc, settings } from './core.ts';
@@ -90,11 +91,11 @@ export function drawMixSheet(dialog: HTMLDialogElement, t: Session, sound: PlayR
       ${writable ? '' : '<p class="small">Alleen wie de opname deelde en de helpers slaan de stemming op voor de band. Jouw correctie blijft op dit apparaat.</p>'}`
         : t.recording ? `<p class="small">${t.unavailable ? 'De gedeelde stemming kon niet worden opgehaald.' : 'Stemming ophalen…'}</p>` : ''}
       <div role="status">${esc(message)}</div></section>` : ''}
-    ${t.audio ? `<section class="tmParts"><h3>Partijen</h3>
+    ${t.audio ? `<section class="tmParts"><h3>${musicText('music.stems')}</h3>
       ${ready ? presets(c) : t.recording && (c.choose || !partsReady(t.recording)) ? partsSlot(t.recording,'tmParts') : ''}
       ${c.mix ? mixer(c.mix) : ''}
       ${ready || c.mix ? `<p class="small">Je mix blijft op dit apparaat bij ${t.song ? 'dit liedje' : 'deze opname'}.</p>` : ''}
-    </section>` : `<section class="tmOff" aria-disabled="true"><h3>Opname klinkt · niet instelbaar</h3><h3>Partijen · niet beschikbaar</h3></section>`}
+    </section>` : `<section class="tmOff" aria-disabled="true"><h3>Opname klinkt · niet instelbaar</h3><h3>${musicText('music.stems')} · niet beschikbaar</h3></section>`}
     ${c.rates.length ? `<section><h3>Tempo</h3><div class="row">${c.rates.map(v => `<button class="sm" data-tm-rate="${v}" aria-pressed="${c.speed === v}">${v === 1 ? 'Normaal' : Math.round(v*100)+'%'}</button>`).join('')}</div>
     ${c.rates.length === 1 ? '<p class="small">Deze video biedt geen andere snelheid.</p>' :
       stage || moment ? '<p class="small">Je begint op 100%. Aanpassingen gelden alleen voor deze keer.</p>' :

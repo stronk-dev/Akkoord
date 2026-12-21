@@ -1,3 +1,4 @@
+import { t as musicText } from './i18n.ts';
 // Stemmen: a tuner on this device's microphone (Web Audio, pitch.ts; nothing
 // recorded or sent), a reference pitch (A4 adjustable, stored per device), the
 // strings of the song's tuning as targets, and a needle. A string chip plays
@@ -18,11 +19,11 @@ export function openTuner(tuning = '', song = '') {
   const d = document.createElement('dialog');
   d.id = 'tunerDlg';
   d.setAttribute('aria-labelledby', 'tuT');
-  d.innerHTML = `<h2 id="tuT">${icon('note')} Stemmen</h2><div class="ovBody">
+  d.innerHTML = `<h2 id="tuT">${icon('note')} ${musicText('set.tune')}</h2><div class="ovBody">
     <p class="small">Doel: <b>${esc(t.id === 'std' ? 'standaard' : t.name)}</b>${song ? ` (uit ${esc(song)})` : ''}. Tik op een snaar voor de toon.</p>
     <div class="tu-strings" role="group" aria-label="Snaren">${strings.map((m, i) => `<button class="sm" data-s="${i}">${esc(noteName(m))}</button>`).join('')}</div>
     <div id="tuAsk" class="tu-ask">
-      <p>${icon('mic')} Stemmen luistert via je <b>microfoon</b>. Het geluid blijft op dit apparaat: er wordt niets opgenomen of verstuurd. Je browser vraagt zo om toestemming.</p>
+      <p>${icon('mic')} ${musicText('set.tune')} luistert via je <b>microfoon</b>. Het geluid blijft op dit apparaat: er wordt niets opgenomen of verstuurd. Je browser vraagt zo om toestemming.</p>
       <button class="pri" id="tuStart">${icon('mic')} Microfoon aanzetten</button>
     </div>
     <div id="tuLive" hidden>

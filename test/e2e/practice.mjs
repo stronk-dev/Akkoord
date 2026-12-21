@@ -121,8 +121,8 @@ try {
     'without a reference, a visible metronome choice and no automatic recording');
   await A.click('#recNow.np-along [data-a=close]');
   await A.go('/oefenen');
-  // Klaar voor: a ring per upcoming gig, only my own ticks; the first beside Start sessie.
-  check(await A.until(`const g=[...document.querySelectorAll('#prReady .prGig')];return g.length===2&&/^Jij: 0 van 1 afgevinkt voor /.test(g[0].querySelector('.prGigT b').textContent)&&/setlijst Kerst/.test(g[0].textContent)&&!!g[0].querySelector('#prStart')&&/^Jij: 0 van 1 afgevinkt voor /.test(g[1].querySelector('.prGigT b').textContent)&&!g[1].querySelector('#prStart')`), 'two gigs, two rings: Jij: 0 van 1 afgevinkt, Start sessie beside the first',
+  // Klaar voor: a ring per upcoming gig, only my own ticks; the first beside Oefenronde.
+  check(await A.until(`const g=[...document.querySelectorAll('#prReady .prGig')];return g.length===2&&/^Jij: 0 van 1 afgevinkt voor /.test(g[0].querySelector('.prGigT b').textContent)&&/setlijst Kerst/.test(g[0].textContent)&&!!g[0].querySelector('#prStart')&&/^Jij: 0 van 1 afgevinkt voor /.test(g[1].querySelector('.prGigT b').textContent)&&!g[1].querySelector('#prStart')`), 'two gigs, two rings: Jij: 0 van 1 afgevinkt, Oefenronde beside the first',
     await A.ev(`return document.getElementById('prReady')?.innerText`));
   // Use the physical centres of the marks. A programmatic click would miss
   // an overlap between the playhead and the note that shares its date.
@@ -154,7 +154,7 @@ try {
   await A.ev(`document.getElementById('vPrac').scrollTop=0`);
   for (const w of [390, 1440]) {
     await A.size(w, w > 700 ? 900 : 844); await sleep(250);
-    check(await A.ev(`const r=document.querySelector('#prReady .prGig.first .prRingN').getBoundingClientRect(),s=document.getElementById('prStart').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&s.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('#prReady .prGig')].every(g=>g.scrollWidth<=g.clientWidth+1)`), `ring and Start sessie above the fold at ${w}`);
+    check(await A.ev(`const r=document.querySelector('#prReady .prGig.first .prRingN').getBoundingClientRect(),s=document.getElementById('prStart').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&s.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('#prReady .prGig')].every(g=>g.scrollWidth<=g.clientWidth+1)`), `ring and Oefenronde above the fold at ${w}`);
     if (process.env.E2E_SHOTS || process.env.SHOT_DIR) await A.shot(`${process.env.E2E_SHOTS || process.env.SHOT_DIR}/oefenen-ring-${w}.png`);
   }
   await A.size(1280, 800);

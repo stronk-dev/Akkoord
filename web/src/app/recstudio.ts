@@ -467,7 +467,7 @@ function pubChip(c: Chapter | undefined): string {
   const r = rec();
   if (!c || !r || r.take || (!r.published?.length && !host.canPublish())) return '';
   const p = r.published?.find(x => x.chapter === c.id), st = p?.state ?? 'none', [label, tip] = PUB[st];
-  return p?.take ? `<a class="re-chip ${st}" href="/opnames/${p.take}" data-tip="${esc(tip)}${p.parts_ready ? ' · Partijen beschikbaar' : ''}">${p.parts_ready ? icon('sliders') : ''}${label} →</a>` : `<span class="re-chip ${st}" data-tip="${esc(tip)}">${label}</span>`;
+  return p?.take ? `<a class="re-chip ${st}" href="/opnames/${p.take}" data-tip="${esc(tip)}${p.parts_ready ? ' · Sporen beschikbaar' : ''}">${p.parts_ready ? icon('sliders') : ''}${label} →</a>` : `<span class="re-chip ${st}" data-tip="${esc(tip)}">${label}</span>`;
 }
 
 function pickHtml(): string {

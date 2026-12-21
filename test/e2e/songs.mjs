@@ -578,7 +578,7 @@ try {
   await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sList [data-song-menu="${other}"]')`);
   await A.click(`#sList [data-song-menu="${other}"]`);
   const fold = await A.until(`const b=[...document.querySelectorAll('.pop.ctx [role=menuitem]')];return b.length&&{grips:b.some(x=>x.textContent.startsWith('Grepen oefenen')),meer:b.find(x=>x.textContent.startsWith('Meer'))?.textContent}`);
-  check(fold && !fold.grips && /Grepen oefenen.*Stemmen/.test(fold.meer || ''), 'drummer: Grepen oefenen and Stemmen under Meer', fold);
+  check(fold && !fold.grips && /Grepen oefenen.*Stemapparaat/.test(fold.meer || ''), 'drummer: Grepen oefenen and Stemapparaat under Meer', fold);
   await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.startsWith('Meer')).click()`);
   check(await A.until(`return document.activeElement?.closest('.pop.ctx')&&document.activeElement.textContent.startsWith('Grepen oefenen')`), 'drummer: Meer opens them in place, focus on Grepen oefenen');
   await A.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(200);

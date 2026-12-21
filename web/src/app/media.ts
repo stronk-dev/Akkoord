@@ -305,7 +305,7 @@ async function send(u: Up) {
     if (r.status===403 && r.j?.capability==='video') return fail(u,blockedVideo);
     if (r.status === 413) return fail(u, `Te groot (maximaal ${fmtBytes(r.j?.max ?? 0)}).`);
     if (r.status === 507 && own && r.j?.error === 'quota') return fail(u, 'Je ruimte voor eigen opnames is vol.');
-    if (r.status === 507) return fail(u, r.j?.plan ? 'De gezamenlijke opslag voor opnames, partijen en media van de band is vol.' : r.j?.error === 'quota' ? 'De ruimte voor foto\'s en video\'s van de band is op.' : 'Er is niet genoeg ruimte op de server.');
+    if (r.status === 507) return fail(u, r.j?.plan ? 'De gezamenlijke opslag voor opnames, sporen en media van de band is vol.' : r.j?.error === 'quota' ? 'De ruimte voor foto\'s en video\'s van de band is op.' : 'Er is niet genoeg ruimte op de server.');
     return fail(u, 'Toevoegen lukte niet.');
   }
   if (r.j.dup) { u.state = 'dup'; u.sent = u.size; drawPanel(); return }
