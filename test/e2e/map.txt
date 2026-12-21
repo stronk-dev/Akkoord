@@ -760,7 +760,7 @@ web/brand/akkoord-logo-mail.png mail mailrecover
 internal/frameworks/*.go       frameworksadmin
 internal/frameworks/fwfake/*.go frameworksadmin
 web/src/app/broadcast*.ts live livechat
-test/e2e/live-rtc.mjs live livechat
+test/e2e/live-rtc.mjs live livechat livearchive
 web/src/app/report.ts livechat
 web/src/app/privacy.ts livechat
 internal/server/livechat*.go livechat
