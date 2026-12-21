@@ -149,6 +149,16 @@ export function countStep(out, step, record) {
   else out.momentTaps += record.taps;
 }
 
+// One pedal event can change both a section and a page. Report its primary
+// effect once. A move into slot two never proves a chunk change in slot one.
+export function stageEffect(from, to) {
+  if (from.slot !== to.slot) return 'slot';
+  if (from.section !== to.section) return 'section';
+  if (from.chunk !== to.chunk) return 'chunk';
+  if (from.page !== to.page) return 'page';
+  return 'unchanged';
+}
+
 export const overMoment = (j, result) => result.momentTaps > j.momentBudget;
 
 export const JOURNEYS = c => {
@@ -314,17 +324,17 @@ export const JOURNEYS = c => {
     J('lid-stage-donker', 'lid', 'weekly', 'phone', 'Read white on black immediately on a dark device', {
       moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0,
       home:'Podium follows the dark app theme', ...onStage([]), darkTheme:true, goal:'#stage[data-light=dark] .ak-page' }),
-    J('lid-stage-slot', 'lid', 'monthly', 'phone', 'Escape leaves the locked stage open', {
+    J('lid-stage-slot', 'lid', 'monthly', 'phone', 'Escape leaves the locked stage open', { stageCheck:'lock',
       moment:'one-hand', hands:'one', eyes:'glance', noise:'stage', momentBudget:1,
       home:'Podium → Vergrendelen, then Escape while locked',
       ...onStage([{...stageMenu, pre:true}, tap('#stageLockBtn',{pre:true}),
         {op:'press', key:'Escape', until:"return !stage.hidden && !stageLock.hidden"}]), goal:'#stageUnlock' }),
     J('lid-stage-run', 'lid', 'weekly', 'phone', 'Start the ready band recording from the stage in one tap', {
-      moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 1, act: true,
+      moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 1,
       home: 'Setlijst → Podium → play on the compact source control',
-      steps: [...nextSet, tap('.setl .lplay [data-a=playall]')],
-      trigger: {kind: 'open setlist', path: `/setlijsten/${c.demo.set}`, steps: [tap('.setl .lplay [data-a=playall]')]},
-      goal: '#stageSrc:not([hidden]) [data-ss=play][data-on=false]' }),
+      steps: [...nextSet, tap('.setl .lplay [data-a=playall]'), tap('#stageSrc:not([hidden]) [data-ss=play][data-on=false]')],
+      trigger: {kind: 'open setlist', path: `/setlijsten/${c.demo.set}`, steps: [tap('.setl .lplay [data-a=playall]'), tap('#stageSrc:not([hidden]) [data-ss=play][data-on=false]')]},
+      stageCheck:'playback', goal:'#stageSrc:not([hidden]) [data-ss=play][data-on=true]' }),
     J('lid-listen-run', 'lid', 'weekly', 'phone', 'Listen to the set with my mix and the performance key', {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1,
       home: 'Setlijst → Luisteren → Toon en mix in the mini player',
@@ -1720,7 +1730,7 @@ export const JOURNEYS = c => {
     // A long chart may take many foot presses before the next song.
     // Count every press in the total without relaxing the zero-hand limit.
     // Both the player and leader also start from the set on the stand.
-    J('lid-stage-turn', 'lid', 'weekly', 'phone', 'Keep reading the set on stage while playing and singing: pages and the next song follow the music', { gigDay: true, moment: 'hands-free', hands: 'none', eyes: 'chart', noise: 'stage', momentBudget: 0, home: 'Setlijst → Podium (Bladeren once for the whole set; the pedal moves on between songs)',
+    J('lid-stage-turn', 'lid', 'weekly', 'phone', 'Correct the section clock by pedal through the final line and into the next song', { stageCheck:'turn', gigDay: true, moment: 'hands-free', hands: 'none', eyes: 'chart', noise: 'stage', momentBudget: 0, home: 'Setlijst → Podium (Bladeren once for the whole set; the pedal moves on between songs)',
       // J40: Bladeren stays in the phone's folded Podium bar, and this device remembers it: the next Podium starts with it on (0 taps then).
       prep: c.stageFresh,
       steps: [...nextSet.map(s => ({ ...s, pre: true })), ...nextSong],
@@ -1729,12 +1739,12 @@ export const JOURNEYS = c => {
     // K76: Bladeren follows the song's own structure (section times, bars x tempo, else Duur) and keeps the
     // section that plays marked and in view; after choosing it once, nothing is pressed (0 steps counted).
     // Bladeren stays in the phone's folded Podium bar (J40a), so 390 needs no ⋯ first.
-    J('lid-stage-sections', 'lid', 'weekly', 'phone', 'Play and sing through a song on stage, tablet on a stand: the sheet keeps the section that plays in view without a press', { moment: 'hands-free', hands: 'none', eyes: 'chart', noise: 'stage', momentBudget: 0, home: 'Setlijst → Podium → Bladeren once; the pedal only corrects',
+    J('lid-stage-sections', 'lid', 'weekly', 'phone', 'Start Bladeren on a stand and see the section clock advance without a press', { stageCheck:'clock', moment: 'hands-free', hands: 'none', eyes: 'chart', noise: 'stage', momentBudget: 0, home: 'Setlijst → Podium → Bladeren once; the pedal only corrects',
       prep: c.stageFresh, steps: [...nextSet.map(s => ({ ...s, pre: true })), tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stagePlay', { pre: true })],
       alts: [[{ ...straksSet, pre: true }, tap('[data-a=playall]', { pre: true, wait: 8000 }), tap('#stagePlay', { pre: true })]],
       goal: '#stage .ak-b.ak-now' }),
     // P54b: leading on Podium in Samen, the pedal turns the band's chunk; followers need nothing (followset.mjs).
-    J('leider-lead-section', 'leider', 'weekly', 'desk', 'Lead the band\'s screens chunk by chunk while playing and singing (Samen)', { moment: 'hands-free', hands: 'none', eyes: 'band', noise: 'stage', momentBudget: 0, home: 'Podium → Samen → Sessie starten, then the pedal',
+    J('leider-lead-section', 'leider', 'weekly', 'desk', 'Turn the shared chart in Samen and distinguish a new chunk from a song change', { stageCheck:'lead', moment: 'hands-free', hands: 'none', eyes: 'band', noise: 'stage', momentBudget: 0, home: 'Podium → Samen → Sessie starten, then the pedal',
       // J40: on Podium with nobody leading, Samen reads Samen leiden and the first tap leads (no menu).
       steps: [...nextSet.map(s => ({ ...s, pre: true })), ...leadSection],
       alts: [[{ ...straksSet, pre: true }, ...leadSection]],

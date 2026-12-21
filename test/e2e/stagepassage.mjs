@@ -121,7 +121,7 @@ export async function stagePassage({a,b,add,key,action,status,settled,shots}) {
       start('hold shared position',width);
       await control(a,'Sessie starten');
       required(await status(b,'Lars leidt'),'invitation');
-      await control(b,'Volgen');
+      await control(b,'Stil volgen');
       required(await b.until("return !stage.hidden&&stageQ.textContent.startsWith('1/2')&&stage.dataset.cur==='0'"),'first shared slot');
       required(await a.until("return stage.dataset.chunks && document.querySelector('#stageSight')?.dataset.state==='shared'",10000),'linked screens');
       const plan = await a.ev('return stage.dataset.chunks');
