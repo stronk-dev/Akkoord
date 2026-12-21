@@ -196,10 +196,42 @@ func TestRoomNeeds(t *testing.T) {
 	if nv.Carried == nil || nv.Carried.Event != ev.ID || nv.Rev != 0 || len(nv.Changes.Extras) != 1 || nv.Changes.Extras[0].Who != 0 || len(nv.Changes.Removed) != 1 {
 		t.Fatalf("carried %+v", nv)
 	}
-	// Gigs are not part of this yet.
+	// Gigs start without rehearsal overrides or shared room bookings.
 	var gig store.Event
-	want(t, anna.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "middag", "kind": "optreden"}, &gig), 201)
-	want(t, anna.do("GET", "/api/planner/events/"+itoa(gig.ID)+"/needs", nil, nil), 404)
+	want(t, anna.do("POST", "/api/planner/events", map[string]any{"day": day, "part": "middag", "kind": "optreden", "state": "bevestigd"}, &gig), 201)
+	gigPath := "/api/planner/events/" + itoa(gig.ID) + "/needs"
+	var gv store.NeedsView
+	want(t, anna.do("GET", gigPath, nil, &gv), 200)
+	if gv.Carried != nil || len(gv.Changes.Extras) > 0 {
+		t.Fatal("rehearsal data copied to a gig")
+	}
+	want(t, noor.do("GET", gigPath, nil, nil), 404)
+	want(t, fan.do("GET", gigPath, nil, nil), 403)
+	add := map[string]any{"rev": 0, "op": map[string]any{"op": "extra", "item": map[string]any{"k": "monitor", "n": 3}}}
+	want(t, anna.do("PUT", gigPath, add, &gv), 200)
+	want(t, anna.do("PUT", gigPath, add, nil), 409)
+	want(t, ivo.do("PUT", gigPath, add, nil), 403)
+	var mk string
+	for _, l := range gv.Lines {
+		if l.K == "monitor" && l.N == 3 {
+			mk = l.Key
+		}
+	}
+	if mk == "" {
+		t.Fatalf("missing extra: %+v", gv.Lines)
+	}
+	want(t, anna.do("PUT", gigPath, map[string]any{"rev": gv.Rev, "op": map[string]any{"op": "room", "key": mk, "state": "heeft"}}, &gv), 200)
+	want(t, anna.do("PUT", gigPath, map[string]any{"rev": gv.Rev, "op": map[string]any{"op": "extra", "item": map[string]any{"k": "overig", "l": "Eva privé"}, "member": meID(eva)}}, &gv), 200)
+	summary, err := st.GigEquipment(ctx, ws, gig.ID)
+	if err != nil || !slices.Contains(summary, store.GigGearLine{Label: "monitors", N: 3, Room: 3, Open: 0}) || !slices.Contains(summary, store.GigGearLine{Label: "overig", N: 1}) {
+		t.Fatalf("limited gear projection: %+v %v", summary, err)
+	}
+	if _, err := st.GigEquipment(ctx, ws2, gig.ID); err != store.ErrNotFound {
+		t.Fatal(err)
+	}
+	if _, err := st.GigEquipment(ctx, ws, ev.ID); err != store.ErrNotFound {
+		t.Fatal(err)
+	}
 
 	// A shared room: one list for the room, every band in it sees and edits it.
 	var room store.Room
@@ -209,6 +241,10 @@ func TestRoomNeeds(t *testing.T) {
 	want(t, ivo.do("PUT", "/api/rooms/"+itoa(room.ID)+"/gear", map[string]any{"rev": room.GearRev, "gear": gear}, nil), 403)
 	want(t, noor.do("PUT", "/api/rooms/"+itoa(room.ID)+"/gear", map[string]any{"rev": room.GearRev, "gear": gear}, nil), 404)
 	want(t, anna.do("PUT", "/api/rooms/"+itoa(room.ID)+"/gear", map[string]any{"rev": room.GearRev, "gear": gear}, &room), 200)
+	want(t, anna.do("GET", gigPath, nil, &gv), 200)
+	if gv.Room != nil {
+		t.Fatal("gig reused the rehearsal room")
+	}
 	want(t, bram.do("PUT", "/api/rooms/"+itoa(room.ID)+"/gear", map[string]any{"rev": room.GearRev - 1, "gear": gear}, nil), 409)
 	v = get(anna)
 	if v.Room == nil || v.Room.Name != "De Kelder" || line(v, "versterker:gitaar").Room != "heeft" || line(v, "mic:zang").Room != "deels" || line(v, "mic:zang").Open != 1 {

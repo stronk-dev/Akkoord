@@ -63,8 +63,8 @@ func (s *Store) needsEvent(ctx context.Context, ws, id int64) (needsEvent, error
 	var e needsEvent
 	err := s.DB.QueryRowContext(ctx, `SELECT day, part, kind, coalesce(start, ''), state, coalesce(created_by, 0) FROM events WHERE id = ? AND workspace_id = ?`, id, ws).
 		Scan(&e.day, &e.part, &e.kind, &e.start, &e.state, &e.createdBy)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && e.kind != "repetitie" {
-		return e, ErrNotFound // rehearsals only (answer 4); gigs come later
+	if errors.Is(err, sql.ErrNoRows) || err == nil && e.kind != "repetitie" && e.kind != "optreden" {
+		return e, ErrNotFound
 	}
 	return e, err
 }
@@ -178,6 +178,9 @@ func (s *Store) eventNeedsBody(ctx context.Context, q queryer, ws, id int64, e n
 	if !errors.Is(err, sql.ErrNoRows) {
 		return body, 0, nil, nil, err
 	}
+	if e.kind == "optreden" {
+		return body, 0, nil, nil, nil
+	}
 	var from NeedsFrom
 	err = q.QueryRowContext(ctx, `SELECT n.body_json, e.id, e.day FROM event_needs n JOIN events e ON e.id = n.event_id
 		WHERE n.workspace_id = ? AND e.kind = 'repetitie' AND e.state != 'geschrapt' AND (e.day < ? OR e.day = ? AND e.id < ?)
@@ -200,6 +203,9 @@ func (s *Store) eventNeedsBody(ctx context.Context, q queryer, ws, id int64, e n
 
 // linkedRoom: the shared room this band has booked on the rehearsal's day.
 func (s *Store) linkedRoom(ctx context.Context, ws int64, e needsEvent) (*NeedsRoom, []NeedItem, error) {
+	if e.kind != "repetitie" {
+		return nil, nil, nil
+	}
 	var r NeedsRoom
 	var gear string
 	err := s.DB.QueryRowContext(ctx, `SELECT r.id, r.name, r.gear_json FROM room_bookings k JOIN rooms r ON r.id = k.room_id
@@ -218,17 +224,20 @@ func (s *Store) linkedRoom(ctx context.Context, ws int64, e needsEvent) (*NeedsR
 	return &r, items, nil
 }
 
-// Needs derives the list for rehearsal id as member m sees it.
+// Needs derives the list for the appointment as member m sees it.
 func (s *Store) Needs(ctx context.Context, m Member, id int64) (NeedsView, error) {
 	if !Full(m.Tier) {
 		return NeedsView{}, ErrForbidden
 	}
-	ws := m.Workspace.ID
-	e, err := s.needsEvent(ctx, ws, id)
+	e, err := s.needsEvent(ctx, m.Workspace.ID, id)
 	if err != nil {
 		return NeedsView{}, err
 	}
-	v := NeedsView{Event: id, Day: e.day, Part: e.part, Start: e.start, Source: "rollen", Members: []NeedAttendee{}, CanEdit: m.Tier == TierLid}
+	return s.eventEquipment(ctx, m.Workspace.ID, id, e, m.Tier == TierLid)
+}
+
+func (s *Store) eventEquipment(ctx context.Context, ws, id int64, e needsEvent, edit bool) (NeedsView, error) {
+	v := NeedsView{Event: id, Day: e.day, Part: e.part, Start: e.start, Source: "rollen", Members: []NeedAttendee{}, CanEdit: edit}
 	profile, prev, err := s.NeedsProfileOf(ctx, ws)
 	if err != nil {
 		return v, err
@@ -239,12 +248,12 @@ func (s *Store) Needs(ctx context.Context, m Member, id int64) (NeedsView, error
 		return v, err
 	}
 	answers := map[int64]string{}
-	plan, err := s.Planner(ctx, m, e.day, e.day, false)
+	availability, err := s.availabilityForDates(ctx, ws, 0, e.day, e.day, nowMS())
 	if err != nil {
 		return v, err
 	}
 	today := time.Now().Format(time.DateOnly)
-	for _, a := range plan.Availability {
+	for _, a := range availability {
 		if a.Part != e.part {
 			continue
 		}
@@ -258,15 +267,26 @@ func (s *Store) Needs(ctx context.Context, m Member, id int64) (NeedsView, error
 	// What each person plays this evening: the Bezetting of its agenda or
 	// set, else their usual roles.
 	parts := map[int64][]string{}
-	if sets, err := s.ListSongRoles(ctx, m, SongRoleTarget{Event: id}); err == nil && len(sets) > 0 {
+	var roles rolePlan
+	err = s.snapshot(ctx, func(tx *sql.Tx) error {
+		if err := roles.loadMembers(ctx, tx, ws); err != nil {
+			return err
+		}
+		return roles.loadTargets(ctx, tx, ws, SongRoleTarget{Event: id})
+	})
+	if err == nil && len(roles.targets) > 0 {
 		v.Source = "bezetting"
-		for _, r := range sets {
+		for _, target := range roles.targets {
+			r := roles.resolve(target)
 			for _, p := range r.Parts {
 				if p.State != "assigned" {
 					continue
 				}
 				inst := strings.ToLower(strings.TrimSpace(p.Instrument))
 				for _, pl := range p.Players {
+					if pl.Offer {
+						continue
+					}
 					if !slices.Contains(parts[pl.ID], inst) {
 						parts[pl.ID] = append(parts[pl.ID], inst)
 					}
@@ -328,7 +348,7 @@ func bandMember(ctx context.Context, q queryer, ws int64) func(int64) bool {
 
 func needsID() string { return strings.ToLower(rand.Text()[:8]) }
 
-// ChangeNeeds applies one op to rehearsal id on base rev. A stale rev gives
+// ChangeNeeds applies one change to an appointment on base rev. A stale rev gives
 // ErrStale; the caller returns the current list so the client can re-apply.
 func (s *Store) ChangeNeeds(ctx context.Context, m Member, id, rev int64, op NeedsOp) (NeedsView, error) {
 	if m.Tier != TierLid {
@@ -860,4 +880,47 @@ func (s *Store) SetRoomGear(ctx context.Context, m Member, id, rev int64, items 
 		return room, ErrStale
 	}
 	return room, nil
+}
+
+// GigGearLine is a count for a released stage plan. Free labels, people,
+// notes, inventory and loans stay inside the band.
+type GigGearLine struct {
+	Label string `json:"label"`
+	N     int    `json:"n"`
+	Room  int    `json:"room"`
+	Open  int    `json:"open"`
+}
+
+// GigEquipment needs a separate seat authorization at the HTTP boundary.
+func (s *Store) GigEquipment(ctx context.Context, ws, id int64) ([]GigGearLine, error) {
+	e, err := s.needsEvent(ctx, ws, id)
+	if err != nil {
+		return nil, err
+	}
+	if e.kind != "optreden" || e.state != "bevestigd" {
+		return nil, ErrNotFound
+	}
+	v, err := s.eventEquipment(ctx, ws, id, e, false)
+	if err != nil {
+		return nil, err
+	}
+	out := []GigGearLine{}
+	for _, l := range v.Lines {
+		if l.N <= 0 {
+			continue
+		}
+		k, index := needKind(l.K)
+		if index < 0 {
+			continue
+		}
+		label := k.One
+		if l.N > 1 {
+			label = k.Many
+		}
+		if l.K == "overig" {
+			label = "overig"
+		}
+		out = append(out, GigGearLine{Label: label, N: l.N, Room: max(0, l.Ask-l.Open), Open: l.Open})
+	}
+	return out, nil
 }
