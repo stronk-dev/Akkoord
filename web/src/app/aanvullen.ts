@@ -51,7 +51,7 @@ export interface FillOptions {
   selection?: [number, number] | null;
   /** Show the text as it would be saved now (the sheet and the read-only editor). */
   show(text: string): void;
-  selectionState(n: number, editing: boolean, blocked: boolean): void;
+  selectionState(n: number, editing: boolean, blocked: boolean, available: boolean): void;
   /** Sources brought in earlier (the proposal made again on the newest version). */
   sources?: Sources;
   /** The band song (and personal version), for bar lines from a take or Meetikken. */
@@ -463,7 +463,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     if (!p.changes.length && p.pairedSkipped && !p.cards.length) return '';
     if (!p.changes.length) return p.cards.length && !sources.chords && !sources.text
       ? `<p class="fnone">${icon('fill')} ${uiText('uiLiedjes.kiesHierbovenEenBronHet')}</p>`
-      : `<p class="fnone">${icon('check')} ${uiText('uiLiedjes.nietsAanTeVullen2')}${scope.sections || scope.rows ? ` ${uiText('uiLiedjes.inDitDeel')}` : ''}${uiText('uiLiedjes.elkeAkkoordregelHeeftAlMaatstrepen')}</p>`;
+      : `<p class="fnone">${icon('check')} ${uiText('uiLiedjes.nietsAanTeVullen2')}${scope.sections || scope.rows ? ` ${uiText('uiLiedjes.inDitDeel')}` : ''}.</p>`;
     const at = new Map<number, Change[]>();
     for (const c of p.changes) at.set(c.from, [...(at.get(c.from) ?? []), c]);
     // Rows worth showing: headers, and a few rows around each change.
@@ -510,7 +510,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   function draw() {
     const n = counts(p);
     const selected = p.changes.filter(c => taken(c, chosen)).length;
-    o.selectionState(selected, !!editing, !!staleNote || !selected || now() === base);
+    o.selectionState(selected, !!editing, !!staleNote || !selected || now() === base, n.all > 0);
     root.innerHTML =
       (toolOnly ? `<div class="fhd"><div class="fttl">${icon('brush')}<b>${esc(toolTitle)}</b><span class="small" id="fSum">${summary()}</span></div>`
         : `<div class="fhd"><div class="fttl">${icon('fill')}<b>${uiText('firstday.proposal')}</b><span class="small" id="fSum">${summary()}</span><span class="sp"></span>` +
