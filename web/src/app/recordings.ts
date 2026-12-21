@@ -1235,7 +1235,7 @@ function playerHtml(r: Rec) {
     if (r.visibility === 'band' && full() && r.event) more.push(`<a class="btn sm" href="/scene/${r.event}?take=${r.id}">${uiText('uiOpnames.metDeelnemers')}</a>`);
     if (r.visibility === 'band' && may('beheer') && r.band_page) {
       if (r.band_page !== 'public') more.push(`<button class="sm" data-a="bppub" data-tip="${uiAttribute('uiOpnames.ookOpDeOpenbareBandpagina')}">${icon('globe')} ${uiText('uiOpnames.openbaarOpDeBandpagina')}</button>`);
-      if (!r.release) more.push(`<button class="sm" data-a="bpdel" data-tip="${uiAttribute('talk.otherBands')}${r.band_page === 'public' ? ` ${uiText('uiOpnames.enBezoekersZonderAccount')}` : ''} ${uiAttribute('uiOpnames.zienHemNietMeerOp')}">${icon('x')} ${uiText('livepub.remove')}</button>`);
+      more.push(`<button class="sm" data-a="bpdel" data-tip="${uiAttribute('talk.otherBands')}${r.band_page === 'public' ? ` ${uiText('uiOpnames.enBezoekersZonderAccount')}` : ''} ${uiAttribute('uiOpnames.zienHemNietMeerOp')}">${icon('x')} ${uiText('livepub.remove')}</button>`);
     }
     if (isMine(r) && r.visibility === 'band') more.push(`<button class="sm" data-a="unshare" data-tip="${uiAttribute('uiOpnames.deBandZietDezeTake')}">${uiText('uiOpnames.uitDeBandHalen')}</button>`);
   } else {
@@ -1344,17 +1344,14 @@ function summaryHtml(r: Rec) {
   return `<p class="small rsum reds">${icon('share')} <span>${esc(what)}${r.disk ? ` · neemt ${fmtBytes(r.disk)} in` : ''}.</span> <span class="rsum-h">${pub.length ? uiText('uiOpnames.inBewerkenZieJePer') : uiText('uiOpnames.kiesInBewerkenWelkeNummers')}</span></p>`;
 }
 // ---------- Wie hoort dit? (U56 #7) ----------
-// A take's audience as one ladder: band → aanhang → hub → bandpagina →
-// uitgebracht. Each step also reaches everyone on the steps below it. Any
-// step can be chosen directly (the batch's recommendation); the bandpagina
-// and uitbrengen ask first, naming who can hear it afterwards. Every change
-// still goes through its own endpoint, which checks who may do it.
-type Step = 'band' | 'aanhang' | 'hub' | 'bandpagina' | 'release';
+// These steps control access to the recording. A release has its own
+// audience and never changes the source, including when withdrawn.
+type Step = 'band' | 'aanhang' | 'hub' | 'bandpagina';
 const STEPS: { k: Step; label: string; icon: string }[] = uiTable(() => ([
   { k: 'band', label: uiText('rail.band'), icon: 'users' }, { k: 'aanhang', label: uiText('gigsub.fan'), icon: 'heart' }, { k: 'hub', label: 'Hub', icon: 'space' },
-  { k: 'bandpagina', label: uiText('bandtab.bandpagina'), icon: 'globe' }, { k: 'release', label: uiText('copy.released'), icon: 'send' },
+  { k: 'bandpagina', label: uiText('bandtab.bandpagina'), icon: 'globe' },
 ]));
-const stepOn = (r: Rec, k: Step) => k === 'band' ? true : k === 'aanhang' ? !!r.aanhang : k === 'hub' ? !!r.hub : k === 'bandpagina' ? !!r.band_page : !!r.release && !r.release_at;
+const stepOn = (r: Rec, k: Step) => k === 'band' ? true : k === 'aanhang' ? !!r.aanhang : k === 'hub' ? !!r.hub : !!r.band_page;
 const stepAt = (r: Rec) => STEPS.reduce((top, s, i) => stepOn(r, s.k) ? i : top, 0);
 /** Who hears a take with these steps on, in words. */
 function hearers(on: (k: Step) => boolean, pub: boolean): string {
@@ -1362,18 +1359,15 @@ function hearers(on: (k: Step) => boolean, pub: boolean): string {
   if (on('aanhang')) w.push(translate('socialMsg.theEntourage'));
   if (on('hub')) w.push(translate('publish.hub'));
   if (on('bandpagina')) w.push(pub ? uiText('uiOpnames.iedereenMetDeLinkVan') : translate('publish.bandPage'));
-  if (on('release')) w.push(translate('publish.who'));
   return w.length > 1 ? `${w.slice(0, -1).join(', ')} ${uiText('uiOpnames.en')} ${w[w.length - 1]}` : w[0];
 }
 interface LadderOp { k: Exclude<Step, 'band'>; on: boolean }
 /** What choosing step i changes, or null when it cannot be chosen here (and why). */
 function ladderPlan(r: Rec, i: number): { ops: LadderOp[]; why?: string } {
-  if (r.release && i < 4) return { ops: [], why: translate('publish.withdraw') };
   const ops: LadderOp[] = [];
   for (const [j, k] of [[1, 'aanhang'], [2, 'hub'], [3, 'bandpagina']] as const) if ((j <= i) !== stepOn(r, k)) ops.push({ k, on: j <= i });
-  if (i === 4 && !r.release) ops.push({ k: 'release', on: true });
   const lid = may('beheer'), mayShare = isMine(r) || lid;
-  if (ops.some(o => o.k === 'bandpagina' || o.k === 'release') && !lid) return { ops: [], why: uiText('uiOpnames.alleenEenLidZetEen') };
+  if (ops.some(o => o.k === 'bandpagina') && !lid) return { ops: [], why: uiText('uiOpnames.alleenEenLidZetEen') };
   if (!mayShare && ops.length) return { ops: [], why: uiText('uiOpnames.alleenWieDeTakePubliceerde') };
   return { ops };
 }
@@ -1381,17 +1375,17 @@ function ladderHtml(r: Rec) {
   const at = stepAt(r), pub = r.band_page === 'public';
   const steps = STEPS.map((s, i) => {
     const on = stepOn(r, s.k), here = i === at, plan = here ? { ops: [] } : ladderPlan(r, i);
-    const label = s.k === 'release' && r.release_at ? translate('publish.scheduled')
-      : s.k === 'release' && !r.release ? uiText('uiIk.uitbrengen')
-      : s.k === 'bandpagina' && pub ? s.label + ', ' + uiText('live.public').toLowerCase() : s.label;
+    const label = s.k === 'bandpagina' && pub ? s.label + ', ' + uiText('live.public').toLowerCase() : s.label;
     const cls = `lad-step${on ? ' on' : ''}${here ? ' here' : ''}`;
-    if (s.k === 'release' && r.release) return `<a class="btn sm ${cls}" id="rReleased" href="/band/bandpagina#release-${r.release}"${here ? ' aria-current="step"' : ''} data-tip="${uiAttribute('uiOpnames.bewerkenOfIntrekken')}">${icon(on ? 'check' : s.icon)} ${label}</a>`;
     const tip = here ? `${uiText('uiLiedjes.nu')} ${hearers(k => stepOn(r, k), pub)}` : plan.why ?? `${uiText('uiOpnames.kiezenDaarnaVoor')} ${hearers(k => STEPS.findIndex(x => x.k === k) <= i, pub && i >= 3)}`;
     return `<button type="button" class="sm ${cls}" data-a="ladder" data-step="${s.k}"${here ? ' aria-current="step"' : ''}${!here && plan.why ? ' disabled' : ''} data-tip="${esc(tip)}">${icon(on ? 'check' : s.icon)} ${label}</button>`;
   }).join('<span class="lad-sep" aria-hidden="true"></span>');
+  const release = !may('beheer') ? '' : r.release
+    ? `<a class="btn sm" id="rReleased" href="/band/bandpagina#release-${r.release}" data-tip="${uiAttribute('uiOpnames.bewerkenOfIntrekken')}">${icon('send')} ${r.release_at ? translate('publish.scheduled') : uiText('copy.released')}</a>`
+    : `<button type="button" class="sm" data-a="release" data-step="release">${icon('send')} ${uiText('uiIk.uitbrengen')}</button>`;
   return `<div class="rladder" role="group" aria-labelledby="rLadH">
     <div class="lad-h"><b id="rLadH">${uiText('uiOpnames.wieHoortDit')}</b> <span class="small" id="rLadNow">${uiText('uiLiedjes.nu')} ${esc(hearers(k => stepOn(r, k), pub))}.</span></div>
-    <div class="lad-steps">${steps}</div>
+    <div class="lad-steps">${steps}</div>${release}
   </div>`;
 }
 /** Confirm a ladder step that reaches outside the band's own circle, naming who can hear it afterwards. */
@@ -1401,11 +1395,11 @@ function askLadder(r: Rec, i: number): Promise<boolean> {
   return new Promise(resolve => {
     const { dialog: d, show: showForm } = formDialog('ask');
     d.className = 'dlg'; d.id = 'ladAsk'; d.setAttribute('aria-labelledby', 'ladAskT');
-    d.innerHTML = `<form method="dialog"><h2 id="ladAskT">${icon(s.icon)}<span>${s.k === 'release' ? translate('publish.action') : uiText('livepub.page')}</span></h2>
+    d.innerHTML = `<form method="dialog"><h2 id="ladAskT">${icon(s.icon)}<span>${uiText('livepub.page')}</span></h2>
       <p><b>${esc(takeLine(nameOf(r)))}</b></p>
       <p>${translate('publish.hear')} <b>${esc(who)}</b>. ${translate('publish.sung')}</p>
-      ${s.k === 'release' ? `<p class="small">${translate('publish.next')}</p>` : `<p class="small">${uiText('uiOpnames.eenStapTerugOpDe')}</p>`}
-      <div class="dlga"><button type="button" data-lad="no">${uiText('firstsub.cancel')}</button><button class="pri" data-lad="ok">${s.k === 'release' ? uiText('uiAgenda.verder') : uiText('livepub.page')}</button></div></form>`;
+      <p class="small">${uiText('uiOpnames.eenStapTerugOpDe')}</p>
+      <div class="dlga"><button type="button" data-lad="no">${uiText('firstsub.cancel')}</button><button class="pri" data-lad="ok">${uiText('livepub.page')}</button></div></form>`;
     document.body.append(d);
     let done = false;
     const end = (v: boolean) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }); resolve(v) };
@@ -1416,25 +1410,15 @@ function askLadder(r: Rec, i: number): Promise<boolean> {
     d.querySelector<HTMLButtonElement>('[data-lad=ok]')!.focus();
   });
 }
-/** Choose a step: release first (its dialog can still be cancelled), then the other steps up or down. */
 async function chooseStep(c: Rec, k: Step) {
   const who = owner(), i = STEPS.findIndex(s => s.k === k), plan = ladderPlan(c, i);
   if (plan.why) { toast(plan.why + '.', 4500); return }
   if (!plan.ops.length) return;
-  if (plan.ops.some(o => o.on && (o.k === 'bandpagina' || o.k === 'release')) && !await askLadder(c, i)) return;
-  const releasing = plan.ops.some(o => o.k === 'release');
-  if (who !== owner()) return;
-  if (releasing) {
-    if (!await releaseTake(c)) return;
-    // A scheduled release reserves the take. It must not publish the
-    // audio early through the hub, the band page or a fan's library.
-    if (c.release_at) { drawMain(); return }
-  }
+  if (plan.ops.some(o => o.on && (o.k === 'bandpagina')) && !await askLadder(c, i)) return;
   for (const o of plan.ops) {
     if (who !== owner()) return;
-    if (o.k === 'release') continue;
     if (o.k === 'bandpagina') {
-      if (!await markTake(c.id, o.on ? 'bands' : '', takeLine(nameOf(c)), !releasing)) break;
+      if (!await markTake(c.id, o.on ? 'bands' : '', takeLine(nameOf(c)))) break;
       c.band_page = o.on ? 'bands' : '';
       continue;
     }
@@ -1443,11 +1427,12 @@ async function chooseStep(c: Rec, k: Step) {
     if (o.k === 'aanhang') { c.aanhang = !!r.j.aanhang; const l = list.find(x => x.id === c.id); if (l) l.aanhang = c.aanhang }
     else c.hub = !!r.j.hub;
   }
-  if (!releasing) toast(`${uiText('uiOpnames.dezeTakeIsNuVoor')} ${hearers(x => stepOn(c, x), c.band_page === 'public')}.`, 4500, stepAt(c) >= i ? 'nod' : undefined);
+  toast(`${uiText('uiOpnames.dezeTakeIsNuVoor')} ${hearers(x => stepOn(c, x), c.band_page === 'public')}.`, 4500, stepAt(c) >= i ? 'nod' : undefined);
   drawMain();
 }
 /** Uitbrengen…: the release dialog; true once released. */
 async function releaseTake(c: Rec) {
+  if (!may('beheer') || c.release || !c.take || c.visibility !== 'band') return false;
   const who = owner(), opts = await releaseOptions();
   if (owner() !== who || !active() || cur?.id !== c.id || cur.release) return false;
   const rel = await releaseDialog({ id: c.id, name: takeLine(nameOf(c)), day: c.day, kind: c.event ? 'live' : 'demo', own_work: !!c.own_work || c.band_page === 'public' }, undefined, opts.covers, opts.publicPage);
@@ -2365,6 +2350,7 @@ async function action(b: HTMLElement, a: string, i: number) {
     case 'srcdel': await withRecorderLock(c.id, () => processRecording(c)); break;
     case 'edpub': await publishSelection(c); break;
     case 'pubupd': await publishSelection(c, false); break;
+    case 'release': if (await releaseTake(c)) drawMain(); break;
     case 'ladder': await chooseStep(c, b.dataset.step as Step); break;
     case 'bppub': case 'bpdel': {
       const to = a === 'bppub' ? 'public' : '';
@@ -3216,7 +3202,7 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
     const step = document.querySelector<HTMLElement>('#rMain [data-step=release], #rReleased');
     step?.scrollIntoView({ block: 'center' });
     step?.focus({ preventScroll: true });
-    if (!cur.release) void chooseStep(cur, 'release');
+    if (!cur.release) void releaseTake(cur).then(saved => { if (saved && active() && cur?.id === id && owner() === who) drawMain() });
     return;
   }
   if (q.get('delen')==='1' && id && cur?.id===id && cur.visibility==='band' && (cur.take || isLoose(cur) && mayLeave(cur))) {
@@ -3394,6 +3380,7 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
 .rsum{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}.rsum .ic{vertical-align:-3px}.rsum-h{color:var(--mut)}
 /* Wie hoort dit?: one ladder, the current step in ink, the steps below it ticked; calm, no colour fields. */
 .rladder{container-type:inline-size;display:grid;gap:6px;border-top:1px solid var(--line);margin-top:8px;padding-top:8px;max-width:820px}
+.rladder> :is(#rReleased,[data-step=release]){min-height:44px;justify-self:start}
 .lad-h{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}.lad-h .small{color:var(--mut)}
 .lad-steps{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0}
 .lad-step{display:inline-flex;align-items:center;gap:5px;min-height:38px;justify-content:center;background:var(--bg);color:var(--mut)}
@@ -3404,7 +3391,7 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
 .rhead-after{margin-top:4px}
 @container (max-width:680px){
   .lad-steps{gap:6px}.lad-sep{display:none}
-  .rladder .lad-steps .lad-step{flex:1 1 calc((100% - 12px)/3);min-width:min-content;max-width:100%;min-height:44px;padding:5px 7px;font-size:13px;white-space:normal;overflow-wrap:normal;line-height:1.25}
+  .rladder .lad-steps .lad-step{flex:1 1 calc((100% - 6px)/2);min-width:min-content;max-width:100%;min-height:44px;padding:5px 7px;font-size:13px;white-space:normal;overflow-wrap:normal;line-height:1.25}
   .lad-steps .lad-step .ic{flex-shrink:0}
 }
 .rbar .rfav .avs{margin-left:4px}

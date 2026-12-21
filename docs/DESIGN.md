@@ -978,9 +978,9 @@ in the corresponding workspace. The id belongs to the release. A personal upload
 Scene → Luisteren → Van jou and Band → Bandpagina → Releases share a searchable picker of
 the band's published takes. Choosing an existing or scheduled release opens its management
 row. Choosing another take opens `/opnames/{id}?uitbrengen=1`. Opnames consumes the hint once
-and checks the loaded take and current membership before showing the audience confirmation.
-The picker and confirmation are read-only. Only an immediate, successful release submission starts the
-remaining audience changes on the take. The server checks each write independently.
+and checks the loaded take and current membership before opening the release form.
+Creating, scheduling, editing or withdrawing a release leaves the source recording's
+audience unchanged. Only the release endpoint grants playback to the selected audience.
 
 Public (the public pages' rate limiter, `html/template`, no script, CSP as §6.6):
 

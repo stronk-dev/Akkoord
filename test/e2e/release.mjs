@@ -84,7 +84,7 @@ try {
   check(take?.id > 0, 'the take exists', take);
 
   // Start at the original call to action. Neither picking a take nor leaving
-  // the release editor may widen access, even after the audience explanation.
+  // the release editor may widen access, even after opening the form.
   const pick = `#bpPickList [data-pick="${take.id}"]`;
   for (const width of [390, 1440]) {
     await A.size(width, width === 390 ? 844 : 1000);
@@ -98,8 +98,7 @@ try {
     }
     if (SHOTS) await A.shot(`${SHOTS}/release-picker-${width}.png`);
     await A.click(pick);
-    check(await A.until(`return location.pathname.endsWith('/opnames/${take.id}') && !location.search.includes('uitbrengen') && document.querySelector('#ladAsk[open]')?.textContent.includes('Lantaarn')`), 'choosing a take carries the release action to that recording at ' + width);
-    await A.click('#ladAsk [data-lad=ok]');
+    check(await A.until(`return location.pathname.endsWith('/opnames/${take.id}') && !location.search.includes('uitbrengen') && !document.querySelector('#ladAsk') && document.querySelector('#relDlg[open] [name=title]')?.value==='Lantaarn'`), 'choosing a take carries the release action to that recording at ' + width);
     await A.until(`return !!document.querySelector('#relDlg[open]')`);
     await A.click('#relDlg [data-rel=no]');
     check(await A.until(`return !document.querySelector('#relDlg') && document.querySelector('#rMain .lad-step.here')?.dataset.step==='band'`), 'cancel returns to that take');
@@ -111,8 +110,6 @@ try {
     'the take leads with its waveform; Wie hoort dit? stands at Band');
   check(await A.until(`return !document.querySelector('#ladAsk') && document.querySelector('#rMain [data-step=release]:not([disabled])')?.textContent.includes('Uitbrengen')`), 'a normal visit offers Uitbrengen and waits for a choice');
   await A.click('#rMain [data-step=release]');
-  check(await A.until(`return document.getElementById('ladAsk')?.open&&/wie de release kan openen/.test(ladAsk.textContent)`), 'Uitbrengen asks first, naming who can hear it');
-  await A.click('#ladAsk [data-lad=ok]');
   check(await A.until(`const d=document.getElementById('relDlg');return d?.open&&d.querySelector('[name=title]').value==='Lantaarn'&&d.querySelector('[name=aud][value=aanhang]').checked&&!d.querySelector('[name=down]').checked&&d.querySelector('[name=down]').disabled`),
     'the form: the song title, Band en aanhang, no download (not eigen werk)');
   await A.ev(`const f=document.querySelector('#relDlg form');f.title.value='Lantaarn (live)';f.note.value='Live in de oefenruimte. ${LYRIC.toUpperCase()}!'`);
@@ -128,9 +125,7 @@ try {
   await A.ev(`document.querySelector('#relDlg form').note.value='Live in de oefenruimte, december.'`);
   await A.click('#relSave');
   check(await A.until(`return !document.getElementById('relDlg')&&/Uitgebracht/.test(${toast.slice(7)})`, 10000), 'released', await A.ev(toast));
-  check(await A.until(`const r=await (await fetch('/api/recordings/${take.id}')).json();return document.getElementById('rReleased')?.getAttribute('aria-current')==='step'&&!document.querySelector('#rMain button[data-step=release]')&&r.aanhang&&r.hub&&r.band_page==='bands'`), 'the ladder stands at Uitgebracht, with every step below it on',
-    await A.ev(`return [(await (await fetch('/api/recordings/${take.id}')).json()),[...document.querySelectorAll('#rMain .lad-step')].map(e=>e.outerHTML)]`));
-  check(await A.ev(`return [...document.querySelectorAll('#rMain button.lad-step')].every(b=>b.disabled)`), 'below a release the steps wait until it is withdrawn');
+  check(await A.until(`return !!document.querySelector('#rReleased') && document.querySelector('#rMain .lad-step.here')?.dataset.step==='band' && !document.querySelector('#rMain [data-step=release]')`), 'release management is separate from the recording audience');
   const rel = (await A.ev(req('GET', '/api/band/releases'))).j?.releases?.[0];
   check(rel?.title === 'Lantaarn (live)' && rel.cover === 'image' && rel.audience === 'aanhang', 'stored: title, image cover, aanhang', rel);
   const sourceAccess = async label => {
@@ -143,17 +138,19 @@ try {
   check(await A.until(`return document.querySelector('#relShare[open]')?.textContent.includes('cover')&&!document.querySelector('#relEmbed')&&!!document.querySelector('#relSecret')`),'a cover can have a private preview but no public embed');
   await A.click('#relShare .dlga button');
   await shot(A,'audience','#rMain .rladder');
-  await A.size(390,844);
-  check(await A.until(`const steps=[...document.querySelectorAll('#rMain .lad-step')];
-    return steps.length===5 && steps.every(b=>{
+  for (const width of [390,1440]) {
+    await A.size(width,width===390?844:1000);
+    check(await A.until(`const steps=[...document.querySelectorAll('#rMain .lad-step, #rReleased')];
+    return document.querySelector('#rMain .lad-step.here')?.dataset.step==='band' && steps.length===5 && steps.every(b=>{
       const style=getComputedStyle(b), r=b.getBoundingClientRect();
       const label=[...b.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());
       if(!label)return false;
       const word=document.createRange();word.selectNodeContents(label);
       return word.getClientRects().length===1 && style.color!==style.backgroundColor &&
-        r.height>=44 && r.width>=44 && r.left>=0 && r.right<=innerWidth+1 && b.scrollWidth<=b.clientWidth+1;
-    })`), 'all five audience labels stay readable and unbroken after release on a phone',
-    await A.ev(`return [...document.querySelectorAll('#rMain .lad-step')].map(b=>[b.textContent,b.getBoundingClientRect(),getComputedStyle(b).color,getComputedStyle(b).backgroundColor])`));
+        r.height>=(innerWidth<=600?44:38) && r.width>=44 && r.left>=0 && r.right<=innerWidth+1 && b.scrollWidth<=b.clientWidth+1;
+    })`), 'recording access stays at Band and the release is separate at '+width,
+    await A.ev(`return [...document.querySelectorAll('#rMain .lad-step, #rReleased')].map(b=>[b.textContent,b.getBoundingClientRect(),getComputedStyle(b).color,getComputedStyle(b).backgroundColor])`));
+  }
   await A.size(1280,900);
   // ----- a bandmate: the band page and the release page -----
   await B.go('/scene/bands/1');
@@ -179,6 +176,12 @@ try {
   await G.go(page);
   check(await G.until(`return document.getElementById('relTitle')?.textContent==='Lantaarn (live)'`, 8000), 'and the release page');
   await shot(G, 'aanhang');
+  check(await G.ev(`const audio=await fetch('/api/releases/${rel.id}/audio',{headers:{Range:'bytes=0-63'}});
+    return audio.ok && (await audio.arrayBuffer()).byteLength>0 && !(await fetch('/api/recordings/${take.id}')).ok`), 'a fan can play the release without access to the recording');
+  check(await A.ev(`return !(await (await fetch('/api/pleinen/hubtakes')).json()).some(t=>t.id===${take.id})`), 'the take is unavailable to the forum card picker');
+  await X.go('/scene/bands/1');
+  check(await X.until(`return document.querySelector('#tCardName')?.textContent==='Uitgaveband' && !document.querySelector('#tCardTakes, #tCardReleases')`), 'another band sees neither take nor release on the band page');
+  check(await X.ev(`return [403,404].includes((await fetch('/api/recordings/${take.id}')).status)`), 'another band cannot fetch the recording');
 
   // ----- another band: nothing while it is for the aanhang -----
   await X.go(page);
@@ -189,7 +192,7 @@ try {
   await A.go('/band/bandpagina');
   check(await A.until(`return document.querySelector('#bRelList [data-release="${rel.id}"]')&&!document.getElementById('uitgaven').hidden`, 8000), 'Band → Bandpagina lists the release');
   await A.click('#uitgaven [data-band-release]');
-  check(await A.until(`return !!document.querySelector('${pick}[data-manage]:enabled')`), 'a pinned released take can be managed from the chooser');
+  check(await A.until(`return !!document.querySelector('${pick}[data-manage]:enabled')`), 'a released take can be managed from the chooser');
   await A.click(pick);
   check(await A.until(`return location.hash==='#release-${rel.id}' && document.activeElement?.id==='bRelease-${rel.id}' && !document.querySelector('#ladAsk')`), 'the existing release gets focus instead of creating a duplicate');
   await shot(A, 'uitgaven', '#uitgaven');
@@ -260,9 +263,9 @@ try {
   check(await G.until(`return document.getElementById('tCardName')||document.querySelector('.tkpanel')`, 8000) && !(await G.ev(`return !!document.querySelector('#tCardReleases')`)), 'and from the band page for the aanhang');
   await A.go(`/opnames/${take.id}`);
   check(await A.until(`return document.querySelector('#rMain button[data-step=release]:not([disabled])')&&!document.getElementById('rReleased')`, 10000), 'the take can be released again');
+  await sourceAccess('withdrawal');
   // Reserve the withdrawn take again, without showing it to the previous audience.
   await A.click('#rMain [data-step=release]');
-  await A.click('#ladAsk [data-lad=ok]');
   check(await A.until(`return document.querySelector('#relDlg[open] [name=schedule]')`), 'a new release offers scheduling after loading suggestions');
   await A.click('#relDlg [name=schedule]');
   check(await A.ev(`const e=document.querySelector('#relPlan input');if (!e?.offsetWidth) return false;
@@ -271,6 +274,7 @@ try {
   const scheduled=await A.until(`return (await (await fetch('/api/band/releases')).json()).releases?.find(x=>x.release_at>Date.now())`);
   check(scheduled && !scheduled.public_url && (await G.ev(req('GET', '/api/releases/'+scheduled.id))).status===404,'only the band sees the scheduled release');
   await A.send('Page.bringToFront');
+  await sourceAccess('scheduling');
   await A.go('/band/videos');
   const videoID=await clip(A,'#bVideos','Tegenlicht','orange');
   const film=await releaseClip(A,`#bVideos [data-video-id="${videoID}"]`,videoID,false,false);
