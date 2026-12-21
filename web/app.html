@@ -701,7 +701,7 @@ textarea#src.tooling{cursor:crosshair;caret-color:transparent}
 .fillpane [data-no-chart] button{min-height:44px;white-space:normal}
 .fillpane .fnote,.fillpane .fmsg{color:var(--mut)}.fillpane .fmsg:empty{display:none}
 .fillpane .fhits{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}.fillpane .fhits li{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.fillpane .fhits li>div{flex:1;min-width:0;overflow-wrap:anywhere}
-.fillpane .bron-v .ic{width:14px;height:14px;vertical-align:-2px}.fillpane .fverdict[data-verdict="twijfelachtig"],.fillpane .fverdict[data-verdict="past niet"]{color:light-dark(#7a5a00,#f0c64a)}
+.fillpane .bron-v .ic{width:14px;height:14px;vertical-align:-2px}.fillpane .fverdict[data-verdict="twijfelachtig"],.fillpane .fverdict[data-verdict="mismatch"]{color:light-dark(#7a5a00,#f0c64a)}
 .fillpane .fbron{display:inline-flex;align-items:center;gap:4px}.fillpane .fbron select{max-width:200px;min-height:30px}
 .fillpane .fdrop{margin:4px 0 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--mut)}.fillpane .fdrop button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .fillpane .fedit{margin-top:2px}
@@ -2308,8 +2308,8 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="akRed" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter><filter id="akAmber" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0  .18 .35 .07 0 0  0 0 0 0 0  0 0 0 1 0"/></filter></svg>
-<header class="top"><div id="logo" title="Akkoord!" role="link" tabindex="0" aria-label="Akkoord: naar Vandaag" data-i18n-label="shell.logoLabel"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is." data-i18n="shell.offline" data-i18n-tip="shell.offlineTip">Offline</span><div id="samenGroup" role="group" aria-label="Samen"><button id="samenResume" hidden>Weer volgen</button><button id="samen" aria-haspopup="menu" hidden>Samen</button></div><button type="button" id="here" hidden aria-haspopup="menu" aria-label="Nu in Akkoord"></button><button id="noticeBtn" hidden aria-label="Meldingen" data-tip="Meldingen: wie je noemde, antwoordde of iets deelde" data-i18n-tip="shell.noticesTip" data-i18n-label="shell.noticesLabel"></button><div id="who"></div></header>
-<div id="inbox" role="status" hidden><span class="row" style="flex-wrap:nowrap;gap:10px"><akkoord-mascot follow style="width:40px;flex:none"></akkoord-mascot><span id="inbT"></span></span><div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name"><label id="inbAge" class="inbage" hidden><input type="checkbox" id="inbAgeBox"><span id="inbAgeT">Ik ben 16 jaar of ouder</span> <a id="inbAgeLink" data-i18n="invite.age16Terms" href="/afspraken" target="_blank" rel="noopener">Huisregels van de server</a></label><span class="row" id="inbA"></span></div></div>
+<header class="top"><div id="logo" title="Akkoord!" role="link" tabindex="0" aria-label="Akkoord: naar Vandaag" data-i18n-label="shell.logoLabel"><akkoord-mascot follow data-react></akkoord-mascot><h1>Akkoord<span>.</span></h1></div><span id="net" hidden data-tip="Geen verbinding: je ziet de laatst bewaarde versie. Wat je wijzigt wordt op dit apparaat bewaard en verstuurd zodra er weer verbinding is." data-i18n="shell.offline" data-i18n-tip="shell.offlineTip">Offline</span><div id="samenGroup" role="group" aria-label="Samen" data-i18n-label="object.together"><button id="samenResume" hidden data-i18n="object.resume">Weer volgen</button><button id="samen" aria-haspopup="menu" hidden data-i18n="object.together">Samen</button></div><button type="button" id="here" hidden aria-haspopup="menu" aria-label="Nu in Akkoord" data-i18n-label="sheetUI.peopleHere"></button><button id="noticeBtn" hidden aria-label="Meldingen" data-tip="Meldingen: wie je noemde, antwoordde of iets deelde" data-i18n-tip="shell.noticesTip" data-i18n-label="shell.noticesLabel"></button><div id="who"></div></header>
+<div id="inbox" role="status" hidden><span class="row" style="flex-wrap:nowrap;gap:10px"><akkoord-mascot follow style="width:40px;flex:none"></akkoord-mascot><span id="inbT"></span></span><div class="row"><input id="inbName" hidden maxlength="40" placeholder="Je naam" aria-label="Je naam" autocomplete="name" data-i18n-label="invite.namePlaceholder" data-i18n-ph="invite.namePlaceholder"><label id="inbAge" class="inbage" hidden><input type="checkbox" id="inbAgeBox"><span id="inbAgeT" data-i18n="invite.age16">Ik ben 16 jaar of ouder</span> <a id="inbAgeLink" data-i18n="invite.age16Terms" href="/afspraken" target="_blank" rel="noopener">Huisregels van de server</a></label><span class="row" id="inbA"></span></div></div>
 
 <nav class="rail" aria-label="Hoofdmenu" data-i18n-label="rail.main">
   <a href="/vandaag" data-nav="vandaag" data-i18n="rail.vandaag"><span data-ic="star"></span>Vandaag</a>
@@ -2330,10 +2330,10 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 <main>
   <div class="view" id="vToday"></div>
   <div class="view" id="vSongs" data-mode="read">
-    <aside class="slist" aria-label="Liedjes">
+    <aside class="slist" aria-label="Liedjes" data-i18n-label="rail.liedjes">
       <div id="sMoment" hidden></div><!-- moment cards (moments.ts): one calm tip, a day after a moment -->
       <div id="sInstall" hidden>
-        <button id="sInstallGo"><img src="/brand/icon-192.png" width="36" height="36" alt=""><span><b>Akkoord installeren</b><span class="small">Open de app vanaf je beginscherm.</span></span></button>
+        <button id="sInstallGo"><img src="/brand/icon-192.png" width="36" height="36" alt=""><span><b data-i18n="set.install">Akkoord installeren</b><span class="small" data-i18n="sheetUI.install">Open de app vanaf je beginscherm.</span></span></button>
         <button id="sInstallHide" aria-label="Installatietip verbergen" data-i18n-label="songs.installHide"><span data-ic="x"></span></button>
       </div>
       <div class="song-create">
@@ -2350,7 +2350,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
       <div class="row" id="sFilter"></div>
       <div id="sList"></div>
     </aside>
-    <section class="song" aria-label="Liedje">
+    <section class="song" aria-label="Liedje" data-i18n-label="songs.add">
       <div class="sbar">
         <div id="songTitleRow">
           <button id="sBack" aria-label="Terug naar de lijst" data-i18n-label="songs.back"><span data-ic="back"></span></button>
@@ -2359,82 +2359,82 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           <button id="sInfo" data-i18n-label="rail.more" data-i18n-tip="rail.more" aria-label="Meer" aria-haspopup="menu" data-tip="Meer"><span data-ic="dots"></span></button>
         </div>
         <div class="song-tools">
-          <div class="facts" id="sFacts" role="group" aria-label="Feiten">
-            <div id="sTranspose" role="group" aria-label="Transponeren">
+          <div class="facts" id="sFacts" role="group" aria-label="Feiten" data-i18n-label="sheetUI.facts">
+            <div id="sTranspose" role="group" aria-label="Transponeren" data-i18n-label="sheetUI.transpose">
               <button id="sDn" class="sm" data-tip="Bekijk het liedje een halve toon lager, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omlaag bekijken (alleen voor jou)" data-i18n-tip="songs.downTip" data-i18n-label="songs.downLabel">−½</button><span id="sKeyT" class="fkey"></span><button id="sUp" class="sm" data-tip="Bekijk het liedje een halve toon hoger, alleen voor jou. Het liedje van de band verandert niet." aria-label="Halve toon omhoog bekijken (alleen voor jou)" data-i18n-tip="songs.upTip" data-i18n-label="songs.upLabel">+½</button>
             </div>
-            <button id="sRoles" class="sm" hidden aria-haspopup="dialog" aria-describedby="sMineParts"><span data-ic="users"></span> Bezetting</button>
+            <button id="sRoles" class="sm" hidden aria-haspopup="dialog" aria-describedby="sMineParts" data-i18n="songs.roles"><span data-ic="users"></span> Bezetting</button>
             <span id="scoreTime"></span>
           </div>
           <div id="songButtons">
             <button class="pri" id="sStage" data-tip="Volledig scherm om van te spelen: grote letters, bladeren met pijltjes of automatisch" data-i18n="songs.stage" data-i18n-tip="songs.stageTip">Podium</button><span id="sLinks"></span>
             <button id="pEdit" data-i18n="songs.editLabel" aria-pressed="false" aria-label="Bewerken" data-tip="Bewerken tonen of verbergen: tekst en grepen (alleen op dit apparaat)" data-i18n-tip="songs.editTip" data-i18n-label="songs.editLabel"><span data-ic="editor"></span> Bewerken<span class="compactLabel" aria-hidden="true" data-i18n="songs.editShort">Bewerk</span></button>
-            <button class="sm" id="pLay" data-i18n="songs.layoutShort" aria-controls="pLayBar" aria-expanded="false" data-tip="Opmaak: dit liedje voor de band, jouw scherm en jouw papier (marges, gaten voor de map, dubbelzijdig)"><span data-ic="layout"></span> Opmaak<span class="compactLabel" aria-hidden="true" data-i18n="songs.layoutShort">Opmaak</span></button>
+            <button class="sm" id="pLay" data-i18n="songs.layoutShort" aria-controls="pLayBar" aria-expanded="false" data-tip="Opmaak: dit liedje voor de band, jouw scherm en jouw papier (marges, gaten voor de map, dubbelzijdig)" data-i18n-tip="sheetUI.layoutTip"><span data-ic="layout"></span> Opmaak<span class="compactLabel" aria-hidden="true" data-i18n="songs.layoutShort">Opmaak</span></button>
             <button id="sPrint" class="sm" data-tip="Afdrukken of als PDF bewaren, precies zoals het blad hier" data-i18n="songs.print" data-i18n-tip="songs.printTip"><span data-ic="printer"></span> Afdrukken<span class="compactLabel" aria-hidden="true" data-i18n="songs.printShort">Print</span></button>
           </div>
         </div>
         <span id="sMine" class="minechip" hidden><span id="sMineT"></span><button id="sMineX" aria-label="Terug naar de toonsoort van de band" data-tip="Terug naar de toonsoort van de band" data-i18n-tip="songs.mineBackTip" data-i18n-label="songs.mineBackTip">×</button></span><button id="sApply" class="sm" hidden data-tip="Eerst proberen: je ziet de nieuwe tekst met de gewijzigde akkoorden gemarkeerd, en kiest dan of het voor de hele band wordt" data-i18n="songs.applyBand" data-i18n-tip="songs.applyBandTip">Toepassen voor de band…</button>
         <div id="sPrepare" hidden><small id="sMineParts" hidden></small>
           <button id="sRecBtn" class="sm" aria-label="Bronnen van dit liedje" data-tip="Bronnen · luisteren en koppelen" data-i18n-tip="songs.sourcesTip" data-i18n-label="songs.sourcesLabel"><span data-ic="wave"></span><span class="tkl" data-i18n="songs.sources"> Bronnen</span></button><div id="sourceChips" class="row"><span id="sourceLinks"></span><span id="sFiles"></span></div>
-          <button id="sLearnOf" class="sm" hidden aria-haspopup="dialog" data-tip="Op wiens leerlijst dit liedje staat (alleen leden zien dit). Kies hier om het op een leerlijst te zetten"></button>
-          <button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling."></button>
+          <button id="sLearnOf" class="sm" hidden aria-haspopup="dialog" data-tip="Op wiens leerlijst dit liedje staat (alleen leden zien dit). Kies hier om het op een leerlijst te zetten" data-i18n-tip="sheetUI.assign"></button>
+          <button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling." data-i18n-tip="sheetUI.inkTip" data-i18n-label="chart.draw"></button>
         </div>
       </div>
       <dialog id="conflict" hidden>
-        <div class="confHead"><h2>Conflict</h2></div>
+        <div class="confHead"><h2 data-i18n="sheetUI.conflict">Conflict</h2></div>
         <div class="ovBody"><p id="conflictT"></p>
-        <p class="small">− Mijn tekst · + Hun tekst</p>
+        <p class="small" data-i18n="sheetUI.compare">− Mijn tekst · + Hun tekst</p>
         <div id="confDiff"></div>
-        <p class="small">Kies je hun tekst, dan blijft jouw tekst als kopie onder Op dit apparaat staan.</p>
+        <p class="small" data-i18n="sheetUI.keepCopy">Kies je hun tekst, dan blijft jouw tekst als kopie onder Op dit apparaat staan.</p>
         <div class="row"><button id="cMine" data-i18n="songs.conflictMine">Mijn versie bewaren</button><button id="cTheirs" data-i18n="songs.conflictTheirs">Hun versie nemen</button>
-          <button id="cMerge" aria-expanded="false" aria-controls="confLines">Samenvoegen per regel</button>
+          <button id="cMerge" aria-expanded="false" aria-controls="confLines" data-i18n="sheetUI.merge">Samenvoegen per regel</button>
         </div><div id="confLines" hidden></div></div>
       </dialog>
-      <button id="resolveSong" hidden>Conflict oplossen</button>
+      <button id="resolveSong" hidden data-i18n="sheetUI.resolve">Conflict oplossen</button>
       <div class="note" id="histNote" hidden></div>
       <div class="note vernote" id="verNote" role="status" hidden></div>
-      <div class="trybar" id="tryBar" role="region" aria-label="Proberen" hidden><button id="tryBack" data-i18n="login.back"><span data-ic="back"></span> Terug</button><span id="tryT"></span><button id="tryApply" class="pri" data-i18n="songs.tryApplyBand">Toepassen voor de band</button></div>
+      <div class="trybar" id="tryBar" role="region" aria-label="Proberen" hidden data-i18n-label="sheetUI.try"><button id="tryBack" data-i18n="login.back"><span data-ic="back"></span> Terug</button><span id="tryT"></span><button id="tryApply" class="pri" data-i18n="songs.tryApplyBand">Toepassen voor de band</button></div>
       <div class="note" id="mineNote" hidden></div>
       <div class="note coedit" id="coEdit" role="status" hidden></div>
       <div class="kzbox" id="sKiezen" hidden></div>
-      <div id="strip" aria-label="Grepen in dit liedje" data-tip="Alle grepen in dit liedje. Kies er een om een andere greep te nemen; onder Bewerken → Grepen zie je ook de afwijkingen per sectie."></div>
+      <div id="strip" aria-label="Grepen in dit liedje" data-tip="Alle grepen in dit liedje. Kies er een om een andere greep te nemen; onder Bewerken → Greeptabel zie je ook de afwijkingen per sectie." data-i18n-tip="sheetUI.shapeStripTip" data-i18n-label="sheetUI.shapeStrip"></div>
       <div class="sbody">
         <div class="left">
           <div class="ptabs">
-            <div class="row" role="tablist" aria-label="Bewerken">
+            <div class="row" role="tablist" aria-label="Bewerken" data-i18n-label="songs.editLabel">
             <button role="tab" id="textTab" aria-controls="textPane" data-tab="text" data-tip="De tekst met akkoorden: de bron van alles" data-i18n="songs.textTab" data-i18n-tip="songs.textTabTip">Tekst</button>
-            <button role="tab" id="bladTab" aria-controls="pages" data-tab="blad" hidden data-tip="Bekijk deze regel op het blad">Blad</button>
-            <button role="tab" id="gripTab" aria-controls="gm" data-tab="grips" data-tip="Welke greep je speelt, voor het hele liedje en per sectie" data-i18n="music.grid">Greeptabel</button>
+            <button role="tab" id="bladTab" aria-controls="pages" data-tab="blad" hidden data-tip="Bekijk deze regel op het blad" data-i18n-tip="sheetUI.showLine" data-i18n="songs.sheetLabel">Blad</button>
+            <button role="tab" id="gripTab" aria-controls="gm" data-tab="grips" data-tip="Welke greep je speelt, voor het hele liedje en per sectie" data-i18n="music.grid" data-i18n-tip="sheetUI.gripTip">Greeptabel</button>
             </div>
             <span class="sp"></span>
-            <button id="edSaved" class="sm" aria-live="polite" aria-haspopup="dialog" data-tip="Geschiedenis bekijken">Bewaard</button>
-            <button id="edHelp" aria-label="Hoe schrijf je een liedje?" data-tip="Hoe schrijf je een liedje?" data-i18n-label="songs.help">?</button>
-            <button class="close" id="pEditX" aria-label="Bewerken sluiten" data-tip="Bewerken sluiten" data-i18n-label="songs.editClose"><span data-ic="x"></span></button>
+            <button id="edSaved" class="sm" aria-live="polite" aria-haspopup="dialog" data-tip="Geschiedenis bekijken" data-i18n-tip="sheetUI.viewHistory" data-i18n="sheetUI.saved">Bewaard</button>
+            <button id="edHelp" aria-label="Hoe schrijf je een liedje?" data-tip="Hoe schrijf je een liedje?" data-i18n-label="songs.help" data-i18n-tip="songs.help">?</button>
+            <button class="close" id="pEditX" aria-label="Bewerken sluiten" data-tip="Bewerken sluiten" data-i18n-label="songs.editClose" data-i18n-tip="songs.editClose"><span data-ic="x"></span></button>
           </div>
           <div class="edpane" id="textPane" role="tabpanel" aria-labelledby="textTab">
             <div class="edtools" id="edTools"></div>
-            <div class="edwrap"><pre id="srcHl" aria-hidden="true"></pre><textarea id="src" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Liedtekst met akkoorden"></textarea></div>
+            <div class="edwrap"><pre id="srcHl" aria-hidden="true"></pre><textarea id="src" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Liedtekst met akkoorden" data-i18n-label="sheetUI.lyrics"></textarea></div>
             <div class="edwarn" id="edWarn" hidden></div>
           </div>
-          <div class="gm" role="tabpanel" aria-labelledby="gripTab" id="gm" aria-label="Grepen per sectie"></div>
+          <div class="gm" role="tabpanel" aria-labelledby="gripTab" id="gm" aria-label="Grepen per sectie" data-i18n-label="sheetUI.bySection"></div>
         </div>
-        <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Breedte van de panelen" tabindex="0" data-tip="Sleep om de breedte te verdelen (dubbelklik: gelijk)"></div>
-        <div class="prev"><div class="pinfo"><span id="pPart" hidden role="group" aria-labelledby="pPartTitle"><b id="pPartTitle">Welke partij speel jij?</b><span id="pPartChoices"></span></span></div>
-        <button id="fixSaved" class="sm" hidden aria-live="polite" aria-haspopup="dialog" data-tip="Geschiedenis bekijken"></button>
+        <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Breedte van de panelen" tabindex="0" data-tip="Sleep om de breedte te verdelen (dubbelklik: gelijk)" data-i18n-tip="sheetUI.resizeTip" data-i18n-label="sheetUI.resize"></div>
+        <div class="prev"><div class="pinfo"><span id="pPart" hidden role="group" aria-labelledby="pPartTitle"><b id="pPartTitle" data-i18n="sheetUI.choosePart">Welke partij speel jij?</b><span id="pPartChoices"></span></span></div>
+        <button id="fixSaved" class="sm" hidden aria-live="polite" aria-haspopup="dialog" data-tip="Geschiedenis bekijken" data-i18n-tip="sheetUI.viewHistory"></button>
         <div id="pages"></div>
         <div class="laybar" id="pLayBar" role="group" aria-labelledby="pLayT">
-          <div class="lhead"><b id="pLayT">Opmaak</b><button class="sm lx" data-ly="close" aria-label="Opmaak sluiten"><span data-ic="x"></span></button></div>
-          <div class="seg ltabs" role="tablist" aria-label="Opmaak">
-            <button role="tab" id="pTabScreen" data-lt="screen" aria-controls="pLpScreen">Dit scherm</button>
-            <button role="tab" id="pTabSong" data-lt="song" aria-controls="pLpSong">Voor de band</button>
-            <button role="tab" id="pTabPaper" data-lt="paper" aria-controls="pLpPaper">Papier</button>
+          <div class="lhead"><b id="pLayT" data-i18n="songs.layoutShort">Opmaak</b><button class="sm lx" data-ly="close" aria-label="Opmaak sluiten" data-i18n-label="sheetUI.closeLayout"><span data-ic="x"></span></button></div>
+          <div class="seg ltabs" role="tablist" aria-label="Opmaak" data-i18n-label="songs.layoutShort">
+            <button role="tab" id="pTabScreen" data-lt="screen" aria-controls="pLpScreen" data-i18n="sheetUI.screen">Dit scherm</button>
+            <button role="tab" id="pTabSong" data-lt="song" aria-controls="pLpSong" data-i18n="sheetUI.forBand">Voor de band</button>
+            <button role="tab" id="pTabPaper" data-lt="paper" aria-controls="pLpPaper" data-i18n="sheetUI.paper">Papier</button>
           </div>
           <p class="lnow" id="pLayNow" aria-live="polite"></p>
           <span id="pInfo" class="small"></span>
           <div class="lpane" id="pLpScreen" role="tabpanel" aria-labelledby="pTabScreen" data-lpane="screen">
-          <p class="lsub">Alleen op dit apparaat. Je ziet je wijzigingen meteen.</p>
-          <div class="lg"><span class="ll" id="pLlScale">Letters<small>op dit scherm, ook in Podium</small></span><span class="lstep" role="group" aria-labelledby="pLlScale"><button data-pstep="stageScale" data-d="-1" aria-label="Letters kleiner">−</button><b data-pv="stageScale"></b><button data-pstep="stageScale" data-d="1" aria-label="Letters groter">+</button></span></div>
-          <label class="lg"><span class="ll">Indeling<small>Auto volgt de vorm van het blad. In Podium blader je dan per pagina.</small></span><select id="pLayout" aria-label="Indeling" data-tip="Auto kiest scrollen bij een hoog, smal blad en bladeren bij een breed blad (alleen op dit apparaat)"><option value="pages">Pagina’s</option><option value="scroll">Scrollen</option><option value="auto">Auto</option></select></label>
+          <p class="lsub" data-i18n="sheetUI.screenHint">Alleen op dit apparaat. Je ziet je wijzigingen meteen.</p>
+          <div class="lg"><span class="ll" id="pLlScale" data-i18n="chart.text">Letters<small data-i18n="sheetUI.textHint">op dit scherm, ook in Podium</small></span><span class="lstep" role="group" aria-labelledby="pLlScale"><button data-pstep="stageScale" data-d="-1" aria-label="Letters kleiner" data-i18n-label="sheetUI.smaller">−</button><b data-pv="stageScale"></b><button data-pstep="stageScale" data-d="1" aria-label="Letters groter" data-i18n-label="sheetUI.larger">+</button></span></div>
+          <label class="lg"><span class="ll" data-i18n="sheetUI.reading">Indeling<small data-i18n="sheetUI.autoHint">Auto volgt de vorm van het blad. In Podium blader je dan per pagina.</small></span><select id="pLayout" aria-label="Indeling" data-tip="Auto kiest scrollen bij een hoog, smal blad en bladeren bij een breed blad (alleen op dit apparaat)" data-i18n-label="sheetUI.reading" data-i18n-tip="sheetUI.autoTip"><option value="pages" data-i18n="set.pages">Pagina’s</option><option value="scroll" data-i18n="set.scroll">Scrollen</option><option value="auto" data-i18n="sheetUI.auto">Auto</option></select></label>
           <details id="pScreenSync" hidden>
             <summary data-i18n="set.screenChoices">Letters en indeling op andere apparaten</summary>
             <div class="row">
@@ -2442,32 +2442,32 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
               <button type="button" class="sm" data-screen-default="restore" data-i18n="set.screenRestore">Weer mijn standaard volgen</button>
             </div>
           </details>
-          <div class="lg"><span class="ll" id="pLlRand">Rand<small>ruimte rond het blad</small></span><span class="seg" role="group" aria-labelledby="pLlRand"><button data-ps="screenMargin" data-v="narrow">Smal</button><button data-ps="screenMargin" data-v="normal">Normaal</button><button data-ps="screenMargin" data-v="wide">Ruim</button></span></div>
-          <div class="lg"><span class="ll" id="pLlGrips">Grepen<small>waar de diagrammen staan, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlGrips"><button data-ps="grips" data-v="top">Boven</button><button data-ps="grips" data-v="sections">Per sectie</button><button data-ps="grips" data-v="off">Geen</button></span></div>
-          <div class="lg"><span class="ll" id="pLlTabs">Tabs<small>notenbalken met fretnummers, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlTabs"><button data-ps="hideTabs" data-v="false">Tonen</button><button data-ps="hideTabs" data-v="true">Verbergen</button></span></div>
-          <div class="lg" data-lg="solos"><span class="ll" id="pLlSolos">Solonoten<small>tab onder [Solo] of Solo:; riffs en akkoorden blijven, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlSolos"><button data-ps="hideSolos" data-v="false">Tonen</button><button data-ps="hideSolos" data-v="true">Verbergen</button></span></div>
-          <label class="lg" id="pPartPref" hidden><span class="ll">Mijn partij<small>Als je geen instrument of toegewezen partij hebt</small></span><select id="pPartSelect"></select></label>
-          <div class="lg"><span class="ll" id="pLlLanes">Andere partijen<small>Toon ook de partijen van je bandleden</small></span><span class="seg" role="group" aria-labelledby="pLlLanes"><button data-ps="otherParts" data-v="hide">Verbergen</button><button data-ps="otherParts" data-v="show">Tonen</button></span></div>
-          <div class="seg panes" role="group" aria-label="Panelen">
-            <button id="pStrip" aria-pressed="false" aria-label="Grepenbalk" data-tip="Balk met alle grepen van dit liedje tonen of verbergen (alleen op dit apparaat)" data-i18n-tip="songs.stripTip" data-i18n-label="songs.stripLabel"><span data-ic="chords"></span> Grepenbalk</button>
-            <button id="pList" aria-pressed="true" aria-label="Liedjeslijst" data-tip="Liedjeslijst tonen of verbergen" data-i18n-tip="songs.listTip" data-i18n-label="songs.listLabel"><span data-ic="sidebar"></span> Liedjeslijst</button>
-            <button id="pPrev" aria-pressed="true" aria-label="Blad" data-tip="Het blad (voorbeeld zoals het afgedrukt wordt) tonen of verbergen (alleen op dit apparaat)" data-i18n-tip="songs.sheetTip" data-i18n-label="songs.sheetLabel"><span data-ic="page"></span> Blad</button>
+          <div class="lg"><span class="ll" id="pLlRand" data-i18n="sheetUI.margin">Rand<small data-i18n="sheetUI.marginHint">ruimte rond het blad</small></span><span class="seg" role="group" aria-labelledby="pLlRand"><button data-ps="screenMargin" data-v="narrow" data-i18n="sheetUI.narrow">Smal</button><button data-ps="screenMargin" data-v="normal" data-i18n="set.normal">Normaal</button><button data-ps="screenMargin" data-v="wide" data-i18n="sheetUI.wide">Ruim</button></span></div>
+          <div class="lg"><span class="ll" id="pLlGrips" data-i18n="rail.grepen">Grepen<small data-i18n="sheetUI.shapeHint">waar de diagrammen staan, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlGrips"><button data-ps="grips" data-v="top" data-i18n="sheetUI.top">Boven</button><button data-ps="grips" data-v="sections" data-i18n="sheetUI.section">Per sectie</button><button data-ps="grips" data-v="off" data-i18n="firstcard.none">Geen</button></span></div>
+          <div class="lg"><span class="ll" id="pLlTabs" data-i18n="sheetUI.tabs">Tabs<small data-i18n="sheetUI.tabHint">notenbalken met fretnummers, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlTabs"><button data-ps="hideTabs" data-v="false" data-i18n="sheetUI.show">Tonen</button><button data-ps="hideTabs" data-v="true" data-i18n="sheetUI.hide">Verbergen</button></span></div>
+          <div class="lg" data-lg="solos"><span class="ll" id="pLlSolos" data-i18n="sheetUI.solo">Solonoten<small data-i18n="sheetUI.soloHint">tab onder [Solo] of Solo:; riffs en akkoorden blijven, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlSolos"><button data-ps="hideSolos" data-v="false" data-i18n="sheetUI.show">Tonen</button><button data-ps="hideSolos" data-v="true" data-i18n="sheetUI.hide">Verbergen</button></span></div>
+          <label class="lg" id="pPartPref" hidden><span class="ll" data-i18n="sheetUI.part">Mijn partij<small data-i18n="sheetUI.partHint">Als je geen instrument of toegewezen partij hebt</small></span><select id="pPartSelect"></select></label>
+          <div class="lg"><span class="ll" id="pLlLanes" data-i18n="sheetUI.others">Andere partijen<small data-i18n="sheetUI.othersHint">Toon ook de partijen van je bandleden</small></span><span class="seg" role="group" aria-labelledby="pLlLanes"><button data-ps="otherParts" data-v="hide" data-i18n="sheetUI.hide">Verbergen</button><button data-ps="otherParts" data-v="show" data-i18n="sheetUI.show">Tonen</button></span></div>
+          <div class="seg panes" role="group" aria-label="Panelen" data-i18n-label="sheetUI.panels">
+            <button id="pStrip" aria-pressed="false" aria-label="Grepenbalk" data-tip="Balk met alle grepen van dit liedje tonen of verbergen (alleen op dit apparaat)" data-i18n-tip="songs.stripTip" data-i18n-label="songs.stripLabel" data-i18n="songs.stripLabel"><span data-ic="chords"></span> Grepenbalk</button>
+            <button id="pList" aria-pressed="true" aria-label="Liedjeslijst" data-tip="Liedjeslijst tonen of verbergen" data-i18n-tip="songs.listTip" data-i18n-label="songs.listLabel" data-i18n="songs.listLabel"><span data-ic="sidebar"></span> Liedjeslijst</button>
+            <button id="pPrev" aria-pressed="true" aria-label="Blad" data-tip="Het blad (voorbeeld zoals het afgedrukt wordt) tonen of verbergen (alleen op dit apparaat)" data-i18n-tip="songs.sheetTip" data-i18n-label="songs.sheetLabel" data-i18n="songs.sheetLabel"><span data-ic="page"></span> Blad</button>
           </div>
           </div>
           <div class="lpane" id="pLpSong" role="tabpanel" aria-labelledby="pTabSong" data-lpane="song">
-          <p class="lsub">Met Bewaren pas je de opmaak van dit liedje aan voor de hele band. Bekijk het resultaat op papier via Papier.</p>
-          <div class="lg" data-lg="pages"><span class="ll" id="pLlPages">Pagina’s<small>op papier</small></span><span class="seg" role="group" aria-labelledby="pLlPages"><button data-lp="pages" data-n="">Automatisch</button><button data-lp="pages" data-n="1" aria-label="1 pagina">1</button><button data-lp="pages" data-n="2" aria-label="2 pagina's">2</button><button data-lp="pages" data-n="3" aria-label="3 pagina's">3</button><button data-lp="pages" data-n="4" aria-label="4 pagina's">4</button></span></div>
-          <div class="lg" data-lg="columns"><span class="ll" id="pLlCols">Kolommen<small>naast elkaar</small></span><span class="seg" role="group" aria-labelledby="pLlCols"><button data-lp="columns" data-n="">Automatisch</button><button data-lp="columns" data-n="1">1</button><button data-lp="columns" data-n="2">2</button><button data-lp="columns" data-n="3">3</button></span></div>
-          <div class="lg" data-lg="text"><span class="ll" id="pLlText">Tekst<small>liedtekst en akkoordnamen</small></span><span class="lstep" role="group" aria-labelledby="pLlText"><button data-ly="text" data-d="-1" aria-label="Tekst kleiner">−</button><b data-lv="text"></b><button data-ly="text" data-d="1" aria-label="Tekst groter">+</button></span></div>
-          <div class="lg" data-lg="chords"><span class="ll" id="pLlChords">Diagrammen<small>grootte van de grepen</small></span><span class="lstep" role="group" aria-labelledby="pLlChords"><button data-ly="chords" data-d="-1" aria-label="Greepdiagrammen kleiner (tot uit)">−</button><b data-lv="chords"></b><button data-ly="chords" data-d="1" aria-label="Greepdiagrammen groter">+</button></span></div>
-          <div class="lfoot"><button data-ly="auto"><span data-ic="undo"></span> Terug naar automatisch</button><span class="lact"><button data-ly="undo">Niet bewaren</button><button class="pri" data-ly="save">Bewaren</button></span></div>
+          <p class="lsub" data-i18n="sheetUI.bandHint">Met Bewaren pas je de opmaak van dit liedje aan voor de hele band. Bekijk het resultaat op papier via Papier.</p>
+          <div class="lg" data-lg="pages"><span class="ll" id="pLlPages" data-i18n="set.pages">Pagina’s<small data-i18n="sheetUI.onPaper">op papier</small></span><span class="seg" role="group" aria-labelledby="pLlPages"><button data-lp="pages" data-n="" data-i18n="set.auto">Automatisch</button><button data-lp="pages" data-n="1" aria-label="1 pagina" data-i18n-label="sheetUI.page1">1</button><button data-lp="pages" data-n="2" aria-label="2 pagina's" data-i18n-label="sheetUI.page2">2</button><button data-lp="pages" data-n="3" aria-label="3 pagina's" data-i18n-label="sheetUI.page3">3</button><button data-lp="pages" data-n="4" aria-label="4 pagina's" data-i18n-label="sheetUI.page4">4</button></span></div>
+          <div class="lg" data-lg="columns"><span class="ll" id="pLlCols" data-i18n="sheetUI.columns">Kolommen<small data-i18n="sheetUI.alongside">naast elkaar</small></span><span class="seg" role="group" aria-labelledby="pLlCols"><button data-lp="columns" data-n="" data-i18n="set.auto">Automatisch</button><button data-lp="columns" data-n="1">1</button><button data-lp="columns" data-n="2">2</button><button data-lp="columns" data-n="3">3</button></span></div>
+          <div class="lg" data-lg="text"><span class="ll" id="pLlText" data-i18n="songs.textTab">Tekst<small data-i18n="sheetUI.lyricsHint">liedtekst en akkoordnamen</small></span><span class="lstep" role="group" aria-labelledby="pLlText"><button data-ly="text" data-d="-1" aria-label="Tekst kleiner" data-i18n-label="sheetUI.textDown">−</button><b data-lv="text"></b><button data-ly="text" data-d="1" aria-label="Tekst groter" data-i18n-label="sheetUI.textUp">+</button></span></div>
+          <div class="lg" data-lg="chords"><span class="ll" id="pLlChords" data-i18n="sheetUI.diagrams">Diagrammen<small data-i18n="sheetUI.diagramHint">grootte van de grepen</small></span><span class="lstep" role="group" aria-labelledby="pLlChords"><button data-ly="chords" data-d="-1" aria-label="Greepdiagrammen kleiner (tot uit)" data-i18n-label="sheetUI.diagramDown">−</button><b data-lv="chords"></b><button data-ly="chords" data-d="1" aria-label="Greepdiagrammen groter" data-i18n-label="sheetUI.diagramUp">+</button></span></div>
+          <div class="lfoot"><button data-ly="auto" data-i18n="sheetUI.reset"><span data-ic="undo"></span> Terug naar automatisch</button><span class="lact"><button data-ly="undo" data-i18n="sheetUI.discard">Niet bewaren</button><button class="pri" data-ly="save" data-i18n="live.save">Bewaren</button></span></div>
           <p class="small" id="pLayNote" role="status"></p>
           </div>
           <div class="lpane" id="pLpPaper" role="tabpanel" aria-labelledby="pTabPaper" data-lpane="paper">
-          <p class="lsub">Voor jou, op al je apparaten. Bij het afdrukken van een liedje of setlijst.</p>
-          <div class="lg"><span class="ll">Voorbeeld</span><span class="seg" role="group" aria-label="Pagina's in beeld" id="pFit"><button data-pf="page" data-tip="Eén hele pagina in beeld; bladeren met de pijltjes of het scrollwiel (alleen op dit apparaat)">Pagina</button><button data-pf="all" data-tip="Alle pagina's naast elkaar in beeld (alleen op dit apparaat)">Alles</button><button data-pf="width" data-tip="Paginabreedte; scrollen door de pagina's (alleen op dit apparaat)">Breedte</button></span></div>
+          <p class="lsub" data-i18n="sheetUI.paperHint">Voor jou, op al je apparaten. Bij het afdrukken van een liedje of setlijst.</p>
+          <div class="lg"><span class="ll" data-i18n="sheetUI.preview">Voorbeeld</span><span class="seg" role="group" aria-label="Pagina's in beeld" id="pFit" data-i18n-label="sheetUI.pages"><button data-pf="page" data-tip="Eén hele pagina in beeld; bladeren met de pijltjes of het scrollwiel (alleen op dit apparaat)" data-i18n-tip="sheetUI.pageTip" data-i18n="places.page">Pagina</button><button data-pf="all" data-tip="Alle pagina's naast elkaar in beeld (alleen op dit apparaat)" data-i18n-tip="sheetUI.allTip" data-i18n="talk.all">Alles</button><button data-pf="width" data-tip="Paginabreedte; scrollen door de pagina's (alleen op dit apparaat)" data-i18n-tip="sheetUI.widthTip" data-i18n="sheetUI.width">Breedte</button></span></div>
           <div class="paperrows" id="pPaperRows"></div>
-          <div class="lfoot"><span class="small lmine">Afdrukken van je browser: kies daar geen extra marges en "Werkelijke grootte".</span><button class="pri" data-ly="print"><span data-ic="page"></span> Afdrukken</button></div>
+          <div class="lfoot"><span class="small lmine" data-i18n="sheetUI.printHint">Afdrukken van je browser: kies daar geen extra marges en "Werkelijke grootte".</span><button class="pri" data-ly="print" data-i18n="songs.print"><span data-ic="page"></span> Afdrukken</button></div>
           </div>
         </div></div>
       </div>
@@ -2491,19 +2491,19 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 
   <div class="view" id="vGrepen">
     <div class="gwrap">
-      <div class="ghead"><h2>Grepen</h2><div class="seg"><button data-gtab="lib">Bibliotheek</button><button data-gtab="coll">Collecties</button></div></div>
+      <div class="ghead"><h2 data-i18n="rail.grepen">Grepen</h2><div class="seg"><button data-gtab="lib" data-i18n="sheetUI.library">Bibliotheek</button><button data-gtab="coll" data-i18n="search.collections">Collecties</button></div></div>
       <section id="gLib">
-        <div class="row"><form id="gFind"><input id="gQ" placeholder="Typ een akkoord, bv. F#m7" aria-label="Zoek akkoord" autocomplete="off" spellcheck="false"><button>Zoek</button></form><button id="gBlank">Zelf tekenen</button></div>
+        <div class="row"><form id="gFind"><input id="gQ" placeholder="Typ een akkoord, bv. F#m7" aria-label="Zoek akkoord" autocomplete="off" spellcheck="false" data-i18n-label="sheetUI.findChord" data-i18n-ph="sheetUI.chordPh"><button data-i18n="sheetUI.search">Zoek</button></form><button id="gBlank" data-i18n="sheetUI.draw">Zelf tekenen</button></div>
         <div id="gChooser" style="margin-top:12px"></div>
         <div class="vgrid" id="gGrid"></div>
       </section>
       <section id="gColl" hidden>
-        <div class="row"><select id="gSets" aria-label="Kies een collectie"></select><input id="gName" aria-label="Naam van de collectie">
-          <button id="gNew">Nieuw</button><button id="gUndo" disabled>Ongedaan maken</button><button id="gShare">Delen</button><button id="gDel">Verwijderen</button></div>
+        <div class="row"><select id="gSets" aria-label="Kies een collectie" data-i18n-label="sheetUI.pick"></select><input id="gName" aria-label="Naam van de collectie" data-i18n-label="sheetUI.name">
+          <button id="gNew" data-i18n="talk.new">Nieuw</button><button id="gUndo" disabled data-i18n="firstday.undo">Ongedaan maken</button><button id="gShare" data-i18n="setlist.share">Delen</button><button id="gDel" data-i18n="setlist.delete">Verwijderen</button></div>
         <p class="small gown" id="gOwn"></p>
-        <div class="row gacts"><button class="pri" id="gTrain" data-tip="De grepen van deze collectie oefenen: als reeks in deze volgorde, per wissel of door elkaar">Oefenen</button>
-          <button id="gFindSequence" data-tip="Waar zit deze volgorde in de liedjes? Daar de grepen van deze collectie gebruiken">Waar zit deze reeks?</button>
-          <button id="gSeed" data-tip="Een nieuw liedje met alleen de akkoorden van deze collectie, en de grepen erbij">Nieuw liedje</button></div>
+        <div class="row gacts"><button class="pri" id="gTrain" data-tip="De grepen van deze collectie oefenen: als reeks in deze volgorde, per wissel of door elkaar" data-i18n-tip="sheetUI.practice" data-i18n="rail.oefenen">Oefenen</button>
+          <button id="gFindSequence" data-tip="Waar zit deze volgorde in de liedjes? Daar de grepen van deze collectie gebruiken" data-i18n-tip="sheetUI.sequence" data-i18n="learn.where">Waar zit deze reeks?</button>
+          <button id="gSeed" data-tip="Een nieuw liedje met alleen de akkoorden van deze collectie, en de grepen erbij" data-i18n-tip="sheetUI.seed" data-i18n="sheetUI.newSong">Nieuw liedje</button></div>
         <div class="cards" id="gCards"></div>
       </section>
     </div>
@@ -2522,10 +2522,10 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   <div class="view" id="vGone"><div class="pagewrap"><section id="goneBox" aria-labelledby="goneH"></section></div></div>
   <div class="view" id="vBand"><div class="pagewrap"><section id="bBand"></section></div></div>
   <div class="view" id="vOver"><div class="pagewrap">
-    <nav class="tabs" id="ovTabs" aria-label="Over Akkoord">
-      <a href="/over" data-tab="over"><span data-ic="info"></span> Over Akkoord</a>
+    <nav class="tabs" id="ovTabs" aria-label="Over Akkoord" data-i18n-label="landing.footAbout">
+      <a href="/over" data-tab="over" data-i18n="landing.footAbout"><span data-ic="info"></span> Over Akkoord</a>
       <a href="/afspraken" data-tab="afspraken"><span data-ic="check"></span> <span data-i18n="invite.age16Terms">Huisregels van de server</span></a>
-      <a href="/nieuw" data-tab="nieuw"><span data-ic="star"></span> Wat is nieuw</a>
+      <a href="/nieuw" data-tab="nieuw" data-i18n="menu.news"><span data-ic="star"></span> Wat is nieuw</a>
     </nav>
     <div id="ovBody" class="ovbody"></div>
   </div></div>
@@ -2544,12 +2544,12 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
     <section id="ikAgenda" class="ikpane" hidden></section>
     <section id="ikCard" class="ikpane" hidden></section>
     <section id="ikWbw" class="ikpane" hidden></section>
-    <footer class="ikfoot small" id="ikFoot"><button type="button" class="sm" data-tour-start id="ikTour" data-i18n="tour.replay" hidden>Rondleiding starten</button><a href="/over">Over Akkoord</a><a href="/afspraken" data-i18n="invite.age16Terms">Huisregels van de server</a><a href="/nieuw">Wat is nieuw</a></footer>
+    <footer class="ikfoot small" id="ikFoot"><button type="button" class="sm" data-tour-start id="ikTour" data-i18n="tour.replay" hidden>Rondleiding starten</button><a href="/over" data-i18n="landing.footAbout">Over Akkoord</a><a href="/afspraken" data-i18n="invite.age16Terms">Huisregels van de server</a><a href="/nieuw" data-i18n="menu.news">Wat is nieuw</a></footer>
   </div></div>
 </main>
 
 <div id="inspShade" hidden aria-hidden="true"></div>
-<aside id="insp" hidden aria-label="Details"><header><h2 id="inspT"></h2><button id="inspX" aria-label="Sluiten"><span data-ic="x"></span></button></header><div id="inspB"></div></aside>
+<aside id="insp" hidden aria-label="Details" data-i18n-label="sheetUI.details"><header><h2 id="inspT"></h2><button id="inspX" aria-label="Sluiten" data-i18n-label="common.close"><span data-ic="x"></span></button></header><div id="inspB"></div></aside>
 
 <div id="toast" role="status" hidden></div>
 <div id="stage" role="region" aria-label="Podium" data-i18n-label="songs.stage" tabindex="-1" hidden></div>

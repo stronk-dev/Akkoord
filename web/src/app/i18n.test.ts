@@ -41,6 +41,23 @@ test('the shell markup is the Dutch source: data-i18n keys say what app.html say
   for (const nav of ['vandaag', 'liedjes', 'setlijsten', 'planner', 'overleg', 'agenda', 'band', 'ik']) assert.match(shell, new RegExp(`data-nav="${nav}"[^>]*data-i18n="rail\\.${nav}"`), nav);
 });
 
+// Several controls share a markup line. Each label needs a key even when
+// the button beside it, or another attribute on the same button, has one.
+test('each static shell control translates its own text, tooltip and accessible label', () => {
+  const body = shell.split('<body>')[1].split('<script')[0].replace(/<!--[\s\S]*?-->/g, '');
+  const suffix = { 'data-tip': 'tip', 'aria-label': 'label', placeholder: 'ph', title: 'title' };
+  for (const m of body.matchAll(/<([a-z][\w-]*)\b[^>]*>/gi)) {
+    const tag = m[0];
+    for (const [attr, key] of Object.entries(suffix)) {
+      const value = new RegExp(`\\s${attr}="([^"]+)"`).exec(tag)?.[1];
+      if (value && value !== 'Akkoord!') assert.ok(tag.includes(`data-i18n-${key}="`), value);
+    }
+    if (/^(input|img|br|hr|svg|path|circle|rect|line)$/.test(m[1]) || tag.endsWith('/>')) continue;
+    const label = ownText(body, m.index!);
+    if (/\p{L}/u.test(label) && label !== 'Akkoord') assert.ok(tag.includes('data-i18n="'), label);
+  }
+});
+
 test('no message in a flat catalogue shadows another key', () => {
   for (const l of LANGS) {
     const raw = readFileSync(new URL(l + '.json', root), 'utf8');
