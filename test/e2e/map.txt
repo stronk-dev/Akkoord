@@ -97,9 +97,6 @@ internal/server/machinefolders.go machinelink machines catworker backups
 internal/store/machinefolders.go machinelink machines catworker backups
 internal/db/migrations/0160_machine_folders.sql machinelink machines catworker backups
 internal/store/machines.go      machinelink machines catworker
-internal/store/machine_status.go machinelink ik reach
-internal/server/overzicht.go    machinelink
-web/src/app/ikoverzicht.ts      machinelink
 web/src/app/adminmachines.ts    machinelink machines catworker jobs workerjobs bestanden admin backups
 internal/server/machinesview.go machines machinelink workerjobs admin backups
 web/src/app/machinesview.ts     machines machinelink admin jobs backups
@@ -145,8 +142,6 @@ test/e2e/release.test.mjs       NONE
 # ---- the scripts and their helpers -------------------------------------------
 test/e2e/demo-band.mjs          walkthrough reach targets screenshots
 test/e2e/reach-journeys.mjs     reach
-test/e2e/cover-fixture.mjs      import reach
-web/src/song/cover.ts          import reach
 test/e2e/reach-moment.test.mjs  NONE
 test/e2e/reach-plan.mjs         reach
 test/e2e/reach-plan.test.mjs    NONE
@@ -262,7 +257,7 @@ web/src/app/editor.ts           songs align anchor chords player editview tabedi
 web/src/app/aanvullen.ts        aanvullen aanvullentake meetikken
 web/src/song/proposal.ts        aanvullen aanvullentake
 test/e2e/aanvullentake.mjs     SELF
-web/src/app/gereedschap.ts      align aanvullentools
+web/src/app/gereedschap.ts      aanvullentools
 web/src/song/tools.ts           aanvullentools aanvullen
 web/src/song/versiering.ts      versiering songs gig
 web/src/app/aanvullen.ts        aanvullentools
@@ -772,9 +767,6 @@ internal/server/credentials.go  mailrecover
 test/e2e/notify.mjs             SELF
 # ---- presence states (tab switch, net nog hier) ----
 test/e2e/presence.mjs           presence
-web/src/app/follow.ts           presence
-web/src/app/sing.ts             presence
-web/src/app/practice.ts         presence
 
 # Cross-feature handoffs
 test/e2e/tour.mjs SELF
@@ -845,8 +837,8 @@ web/src/app/editor.ts            conflict
 web/src/app/songs.ts             conflict
 test/e2e/songroles.mjs            SELF
 internal/server/songroles.go      songroles practice
-internal/store/songroles.go       songroles practice datarights
-web/src/app/songroles.ts          songroles practice datarights
+internal/store/songroles.go       songroles practice
+web/src/app/songroles.ts          songroles practice
 web/src/app/roleicon.ts           songroles practice band availability bezetting
 internal/store/planner.go         songroles
 internal/store/versions.go        songroles
