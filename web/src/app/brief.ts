@@ -27,11 +27,11 @@ export async function briefSection(host: HTMLElement, ev: Ev) {
   let links = r.j.links, fresh = '';
   const draw = () => {
     host.innerHTML = `<h3>${icon('link')} Briefing zonder account</h3>
-      <p class="small">Voor crew of de organisator die geen account wil: een link met de tijden, de plaats, het adres en parkeren. Nooit liedteksten, notities of namen van leden. Werkt tot en met ${esc(until(r.j.until))}; intrekken kan altijd.</p>
+      <p class="small">Voor crew of de organisator die geen account wil: een link met de tijden, de plaats, het adres en parkeren. Geen liedteksten of interne notities. Werkt tot en met ${esc(until(r.j.until))}; intrekken kan altijd.</p>
       <fieldset class="gbpick"><legend class="small">Ook tonen</legend>
         <label><input type="checkbox" name="contact"> Contactpersoon en telefoon</label>
         <label><input type="checkbox" name="catering"> Catering</label>
-        <label><input type="checkbox" name="plot"> Podiumplan en inputlijst</label>
+        <label><input type="checkbox" name="plot"> Podiumplan van deze avond met voornamen, inputlijst en aanwijzingen voor de techniek</label>
         ${ev.setlist ? '<label><input type="checkbox" name="setlist"> Titels van de setlijst</label>' : ''}
       </fieldset>
       <button data-b="make">${icon('link')} Link maken</button>

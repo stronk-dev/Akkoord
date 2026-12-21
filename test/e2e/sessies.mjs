@@ -15,15 +15,34 @@ const shots=async (p,name,selector)=>{
   for (const [w,h] of [[1440,900],[390,844]]){
     await p.size(w,h);
     await sleep(180);
-    check(await p.ev(`const el=document.querySelector('${selector}');
-      if(!el||!el.offsetHeight)return false;
-      const r=el.getBoundingClientRect();
-      return r.left>=-1&&r.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1&&
-        [...el.querySelectorAll('button,a,input,select')].every(c=>{
-          if(!c.offsetWidth)return true;
-          const b=c.getBoundingClientRect();return b.left>=-1&&b.right<=innerWidth+1
-        })`),name+' fits '+w,await p.ev(`const el=document.querySelector('${selector}');if(!el)return 'missing';const r=el.getBoundingClientRect();
-        return {l:r.left,r:r.right,iw:innerWidth,sw:el.scrollWidth,cw:el.clientWidth,out:[...el.querySelectorAll('button,a,input,select')].filter(c=>c.offsetWidth&&(c.getBoundingClientRect().right>innerWidth+1||c.getBoundingClientRect().left<-1)).map(c=>c.className+':'+c.textContent.trim().slice(0,30)+':'+Math.round(c.getBoundingClientRect().right))}`));
+    const bounds=await p.ev(`const el=document.querySelector('${selector}');
+      if(!el||!el.offsetHeight)return {error:'missing'};
+      const r=el.getBoundingClientRect(), outside=[], view=document.querySelector('#vAgenda');
+      const inside=(a,b)=>a.left>=b.left-1&&a.right<=b.right+1;
+      const strip=el.querySelector('#snRhythm .deMaat'), saved=strip?.scrollLeft;
+      const sr=strip?.getBoundingClientRect(), initial=view.scrollLeft;
+      if(el.id==='gw'){
+        const today=strip?.querySelector('.dmNow .dmCursor')?.getBoundingClientRect();
+        if(!strip||!today||!inside(sr,r)||!inside(today,sr))outside.push('current week outside rhythm strip');
+        if(!strip||strip.scrollWidth<=strip.clientWidth||getComputedStyle(strip).overflowX!=='auto')outside.push('dense weeks are not swipeable');
+      }
+      for(const c of el.querySelectorAll('button,a,input,select')){
+        if(!c.offsetWidth)continue;
+        // Only the rhythm strip swipes. Bring each appointment or rest
+        // into its viewport and check the whole target, including the last.
+        if(strip?.contains(c)){
+          const before=c.getBoundingClientRect();
+          strip.scrollLeft+=(before.left+before.right-sr.left-sr.right)/2;
+          const b=c.getBoundingClientRect();
+          if(!inside(b,sr)||b.width<44||b.height<44||!c.getAttribute('aria-label')||
+            !c.contains(document.elementFromPoint((b.left+b.right)/2,(b.top+b.bottom)/2)))outside.push(c.title);
+        }else if(!inside(c.getBoundingClientRect(),r))outside.push(c.id||c.className);
+      }
+      if(strip)strip.scrollLeft=saved;
+      return {fit:r.left>=-1&&r.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1&&
+        view.scrollLeft===initial&&view.scrollWidth<=view.clientWidth+1&&!outside.length,
+        left:r.left,right:r.right,width:innerWidth,scroll:el.scrollWidth,client:el.clientWidth,outside:outside.slice(0,6)}`);
+    check(bounds.fit,name+' fits '+w,bounds);
     if(process.env.E2E_SHOTS)await p.shot(process.env.E2E_SHOTS+'/'+name+'-'+w+'.png');
   }
 };

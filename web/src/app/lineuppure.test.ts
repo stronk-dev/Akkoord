@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Answer } from './quorum.ts';
 import { staffKind } from './roleicon.ts';
-import { lineupScore, type ScorePlan, resolveLineup, lineupCoverage, expectedIds, cleanSlots, sameLineup, autoLineup, lineupLine, meets, dayAfter, normRole, wordOf, addRole, playersFor, usualFor, type RoleWord, type LMember, type Slot } from './lineuppure.ts';
+import { groupByMember, lineupScore, type ScorePlan, resolveLineup, lineupCoverage, expectedIds, cleanSlots, sameLineup, autoLineup, lineupLine, meets, dayAfter, normRole, wordOf, addRole, playersFor, usualFor, type RoleWord, type LMember, type Slot } from './lineuppure.ts';
 
 // De Wolven (fictional): Noor zang, Bram bas, Jules drums, Sanne gitaar; Vera an invaller on bass.
 const band: LMember[] = [
@@ -143,4 +143,20 @@ test('same-role players keep their own rows if one sits out', () => {
     availability:[], now:0, stale_days:30},'2026-12-23');
   assert.deepEqual(bars[0].cells.map(s=>s?.member),[undefined,5]);
   assert.deepEqual(['Drums','percussie','piano','toetsen','gitaar','onbekend'].map(staffKind),['one','one','grand','grand','five','five']);
+});
+
+test('one person with two roles has one absence and backing does not create another gap',()=>{
+  const slots=[{member:1,role:'zang',own_part:true},{member:2,role:'tweede stem',own_part:false},{member:2,role:'bas',lead:true}];
+  const groups=groupByMember([...slots,{role:'drums'}]);
+  assert.deepEqual(groups.map(p=>p.member),[1,2,0]);
+  assert.equal(groups[1].slots[0].role,'bas');
+  const absent=ans({1:'kan',2:'niet'});
+  const c=lineupCoverage(band,absent,slots);
+  assert.deepEqual(c.missing,['bas']);
+  assert.deepEqual(c.absent.map(p=>p.id),[2]);
+  assert.ok(resolveLineup(slots,band,absent,['bas']).complete);
+  slots[1].own_part=true;
+  const full=lineupCoverage(band,absent,slots);
+  assert.deepEqual(full.missing,['tweede stem','bas']);
+  assert.deepEqual(full.absent.map(p=>p.id),[2]);
 });

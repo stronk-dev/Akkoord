@@ -81,20 +81,66 @@ la la la la la
 
 ### Named parts within one song
 
-A part belongs to a section. A recognised instrument or Bezetting label
-followed by a colon and then a staff or note grid introduces its lines.
-For example, `Drums:` above `HH|x-x-x-x-|`, `SD|--o---o-|` and `BD|o---o---|`.
-The block ends at a blank, another label or a section boundary. Ordinary
-lyrics with a colon stay lyrics. A part is a derived range of source rows.
-Folding only changes the text editor's display. Clipboard, transforms,
-exports, drafts and revisions use the expanded source. ChordPro uses
-labelled tab environments under the same section.
+A part belongs to its section. The stored form is ordinary song text.
+A known instrument, a label in the line-up or `Zang N` introduces a part
+when followed by notation. Existing aliases such as `Bass riff` and
+`Horns` still work. Metadata above the first section stays metadata.
+A song without headings may begin with a labelled staff.
 
-On a stale save the editor compares base, draft and current snapshot by
-section name, occurrence and part. It retries independent changes once
-against the current revision. A competing edit to the same part keeps
-unrelated edits on both sides of the choice. Ambiguous changes go through
-the ordinary song conflict dialog. No partial source is saved.
+```text
+[Intro]
+C        G
+Bas (4): Riff A
+G|-----|-----|
+D|-----|-----|
+A|-3---|-----|
+E|-----|-3---|
+[Couplet]
+C       G
+De boot vaart uit
+Bas: Riff A x2
+```
+
+- A label is `Part (spec): remark`. Both the parenthesised spec and the
+  text after the colon are optional. A spec gives the string count, a
+  low-to-high tuning such as `BEADG`, `D A D G B E` or `drop D`, or both.
+  Complete string names on the staff win. Otherwise use the spec, the
+  song tuning for guitar, then the instrument defaults. The written staff
+  starts with the high string. The parser reports a contradictory count.
+- One system contains named strings (`e|`, `F#|`), bare or spaced strings
+  in a run of at least four or the specified count, drum rows (`HH`,
+  `SD`, `BD` and related rows) or a barred chord grid. Staff annotations
+  include palm mute, let ring and timing tokens such as `Q E E Q`.
+  Repeat bars and tails such as `x4` remain in the source.
+- One blank between systems continues a part. Another label, a heading,
+  a note, a margin note, a lyric or chords over a lyric end it. Chord
+  names directly above a staff may belong to the notation. A sung line
+  after a staff needs no separating blank. A colon in a lyric does not
+  by itself create a part. Keep unrecognised text available verbatim.
+- Immediately after a chord line or chord-and-lyric pair the part is
+  anchored to the chord row. Consecutive parts share that anchor and
+  stack in written order. A blank before a label detaches the part.
+  Source rows start at zero and the end of a range is exclusive.
+- A body with the remark `Riff A` defines that name for the part on
+  first use. A later label for the same part with no body can refer to
+  it with an optional repeat count. Unresolved names stay in the shared
+  text with a warning. References point to the original source row.
+- ChordPro exports a labelled tab or grid at its original position,
+  closing and reopening the surrounding environment as needed. Import
+  rejoins the section. References export with their notation. Scat
+  retains the recognised label and tuning, discards private remarks
+  and references, and renders the subsequent sung lines as syllables.
+  The TS and Go parsers share the boundary cases and examples under
+  `testdata/lanes/`. Changes need no migration or share-code conversion.
+
+Folding is a display choice. Clipboard, transforms, drafts, exports and
+revisions use the source. When a save is stale, compare the section name
+and occurrence, part and its zero-based index within that section.
+Retry independent changes once against the current revision. Preserve
+the position of an inserted part relative to shared lines. If edits
+make the identity or position ambiguous, use the whole-song conflict
+dialog. A competing edit to one part keeps unrelated edits on both
+sides of the choice. Never save a partial source.
 
 ### 4b. Song versions: Bandversie, Nieuwe versie, Samenvoegen als versies (built 16 Dec 2026)
 One song can have several named versions (an acoustic and an electric arrangement, the band's old and new take on it). Each version has its own text, grips and revision history. Title, artist and status belong to the song. Exactly one version is the **Bandversie**: the default for setlists, Podium, Meespelen/Meezingen, share links and scat. Migration `0049_song_versions.sql`.
@@ -160,6 +206,13 @@ The vocabulary in `internal/invite/words_nl.txt` is public. Each word is picked 
 | `/s/vos-12-jazz-77-pan` (song) | Until revoked, expiry or song deleted | Read the song's current scat version (no lyrics) |
 
 Signed out, every page shows an **Inloggen** card with one Code field that accepts a device code, an invitation code or a pasted link (docs/BANDS.md §15). Device codes use eight symbols from a 29-symbol alphabet without lookalikes (≈38.9 bits), any case, dashes and spaces ignored. Band → Bandinstellingen (or the signed-out Band page) also accepts a link or a code with spaces. Members approve join requests under Band → Leden; a member approves a device that shows a pairing code under Ik → Account → Apparaat koppelen. Before approving, compare the four digits shown on both devices with the person requesting access. The applicant's browser retains a separate 256-bit ticket in local storage, never in a URL; a signed-in request is also bound to the account that asked, so the ticket is useless on any other device or account. **A join request made with a band invite stays until a lid approves or declines it or the requester withdraws it** (band leader's decision, 20 Dec 2026; migration `0135_join_waits`: `join_requests.expires_at` 0, `asked_at`, `reminded_at`): it outlives a day and the link's own end date (the request paths check the invite without its expiry: not held, uses left), and revoking the link (*Intrekken*) still ends its requests. Reopening Akkoord shows *Je aanvraag bij {band} wacht* with the check number, *Gevraagd op …* and *Verzoek intrekken* (signed in to another band: a strip above the page). After a day the band's lids get one notice of kind `aanvraag` (bell, push and mail kind `requests`, path Band → Leden; `store.RemindJoinWaits` in the minute sweep), re-checked against the request when listed. A device pairing request still expires after 15 minutes. The server checks approval again when exchanging the ticket for a session. Pending requests, expired links and rejected requests grant no access. Existing session cookies still use 128 random bits.
+
+Opening a band invitation while signed out offers sign-in before creating a
+new account. Sign-in reloads the same invitation for explicit confirmation.
+For band joins `POST /api/join` accepts `expected_account` (zero for signed
+out). A changed session yields 409 `session_changed` before spending the
+token or creating a request. Older clients may omit the field. *Accounts
+koppelen* handles accidental duplicates even when both accounts share a band.
 
 In Band → Bandinstellingen → Actieve links, use the reference shown when creating a link to revoke it. Members can revoke band invitations, collection links and song scat links. Only the owner sees and revokes their device links. Revocation cancels associated pending requests and leaves existing sessions and imported copies intact. Old random links retain their original semantics and can be revoked here. Old band invitations marked “Directe toegang” still admit people directly. Offline share codes embed the collection itself and cannot be revoked.
 
@@ -477,6 +530,10 @@ last hand answer, also giving the same answer again). `PUT /api/planner/events/{
 {state, rev}` moves an event (409 `stale` or `move` with the current event); `POST` takes an
 optional `state`. The rules (docs/BANDS.md §13):
 
+- **Agenda rhythm.** On `GET /api/planner?from=…&to=…&maat=1` a lid or
+  invaller gets `recorded:true` on appointments with a visible session
+  source. The evening index supplies the same visibility and matching rules.
+  No recording id or count is included.
 - **Derived, not stored.** `store.Planner` adds, per member, the strongest booking in the
   member's *other* bands on the same day part: a confirmed gig → `niet`, an optie or any
   rehearsal → `misschien`; voorstel and geschrapt give nothing. A hand answer with
@@ -1153,7 +1210,7 @@ The live notification announces only a planner change.
   - **Storage change preview.** A fresh administrator sends `{mode, rev, session, preview:true}` before choosing placement on a linked machine. The response counts logical originals, current Partijen bundles and location-clean media once. It separates existing verified remote copies, new writes, verification, retained and retired bytes. Peak estimates allow for overlapping bundle generations, encoded objects, pending uploads and disk reserves. The cache is temporary. A preview has no durable effect and sends no file names, digests or keys. Confirm the same scope with its single-use `plan` within five minutes. The server checks the machine, connection, capacity and inventory again and checks the policy revision, generations and receipts inside the placement transaction. Machine-only storage also requires explicit confirmation of an independent restore by the operator. This is a declaration, not an automatic test of the operator's backup. A database backup alone cannot restore these files. Existing local-first and direct S3 choices keep their semantics.
   - **Transport and permissions.** The machine dials the app's private machine listener over mutual TLS 1.3 (*Machines*). The objects and catalogue lanes run under `/m/v1/objects/` with the store protocol (heartbeat, inventory, transfer, playback, `catalogue` and `query` ops); the app issues opaque keys and one-use commands. The machine has no public route, band membership or database access. A policy change that can enable copies must include the current admin report's `session`. The old storage listener, pairing and `POST /api/admin/storage/revoke` are gone: revoking or retiring the machine closes the lanes.
   - **Machines** (M05, M07, M08; band leader's decisions, 18 Dec 2026). One binary in machine mode (`akkoord machine`) enrolls with a single-use `AKM1-…` join code and keeps a P-256 key and a 90-day client certificate from the app's machine CA. It offers what its host gave it (`-store`, `-catalogue`) and the processing kinds its self-check passed (ffmpeg encode, Partijen runtime and models; `-kinds` narrows), in the control heartbeat. One `placement` table (migration 0099) holds a mode per subject, `job:<kind>` and `class:recordings` / `class:catalogue` / `class:backups` (migration 0110), and `placement_machines` assigns duties (`PUT /api/admin/machines/{id}/duties`, `akkoord admin machine duty`). A class has one holder; a job kind any number, and a job duty turns the kind's mode from this server to automatic (fallback to this server after the delay). A machine runs a lane only for duties it holds: the store opens with `class:recordings`, its `backups/` folder with `class:backups`, the catalogue with `class:catalogue`, the job runner for job duties it offers; duty changes reach it in the next heartbeat. `class:recordings` cannot be dropped while objects are on the machine, `class:catalogue` not while it serves. Pauzeren (M09; band leader's decision, 18 Dec 2026; `POST /api/admin/machines/{id}/pause {paused, rev}`, `akkoord admin machine pause|resume NAME`, `machines.paused_at`, migration 0101) keeps the duties but gives no new work: claims on the jobs lane answer 204, so this server takes the machine's kinds over after the kind's fallback delay (a fresh paused machine still counts as offering them, as a busy one would); running leases finish. A paused holder of `class:recordings` keeps the placement: new copies wait on this server and are retried as for an unreachable machine, existing objects stay readable while the link is up. A paused holder of `class:catalogue` gets no searches (online lookup instead) and no configuration. The pause shows on the machine card and in Wat draait waar; Hervatten is one step without re-ticking. Uitfaseren (`GET`/`POST /api/admin/machines/{id}/retire`) lists what is left and revokes only when nothing is; revocation closes the lanes at once and returns the machine's duties to this server. No compatibility window: the old workers stop at the switch and are taken over in one operator step (deploy/machine/README.md).
-  - **One machines page** (M10, designed 18 Dec 2026; UX §4ac. Built in M10a: the `app` row (migration 0111), modes derived from the holders, `GET /api/admin/machines/overview` and the cards. Built in M13: the job list views (`GET /api/admin/jobs?view=running|queued|failed|today`, `GET /api/admin/jobs/counts`; rows name the subject's class, never the subject). Not built yet: class ticks as moves and folders from Beheer. Until then runner ids stay as recorded and are mapped to machines when read). Placement keeps one table, but the admin edits it in one place: a duty checklist per machine, with the app host listed as a machine. Where this bullet and those around it differ, this one describes the target.
+  - **One machines page** (M10, designed 18 Dec 2026; UX §4ac. Built in M10a: the `app` row (migration 0111), modes derived from the holders, `GET /api/admin/machines/overview` and the cards. Built in M13: the job list views (`GET /api/admin/jobs?view=running|queued|failed|today`, `GET /api/admin/jobs/counts`; rows name the subject's class, never the subject). Recording modes use the storage preview. Catalogue ticks submit a preview and a revision-checked move together with the duty. A return keeps its holder through local verification. Planned retirement checks outstanding transfers and policies separately from emergency revocation. Folders from Beheer remain planned. Until then runner ids stay as recorded and are mapped to machines when read). Placement keeps one table, but the admin edits it in one place: a duty checklist per machine, with the app host listed as a machine. Where this bullet and those around it differ, this one describes the target.
     - **Deze server is a machine.** A built-in registry row `app` (`transport: builtin`, never revoked or paused, always connected) has offers computed locally: its folders (recordings, media, catalogue, data directory), the kinds its ffmpeg can run, and no Partijen unless a same-host machine provides them. `GET /api/admin/machines` lists it first, in the same shape as a linked machine. Runner ids are recorded as machine ids. `local` and `storage` become `app`, and `<id>:parts` becomes `<id>`. One `machineName(id)` lookup serves the cards, the overview and the job list. Bewaren lists, per machine, the database (Deze server only), copies of recordings and Partijen, photos and videos (they follow the recordings duty: no tick of their own, §9b *Placement*), the catalogue and database backups (`class:backups`, never on Deze server's own disk, *Backups on a machine*). The overview cell of a row that is switched off here (the catalogue without datasets) reads *Uit* and links to the card row with the reason.
     - **The mode follows from the holders.** A job kind's holders are rows in `placement_machines`, `app` included. App alone: `app`. App plus machines: `auto`, with the app as reserve after `fallback_s`. Machines only: `worker`, which needs `confirm` when none is connected. `placement.mode` becomes derived and is written in the same transaction as the duty. *Wat draait waar* and its mode selects go. The reserve delay is edited in the app card's row. Every kind keeps at least one holder or a fixed rule: unticking the last holder is refused (`reason: last`). Partijen are the exception, because the app has no lane for them. With no holder they wait, and the overview says so.
     - **A class duty is the move.** `PUT /api/admin/machines/{id}/duties {subject, on, rev, preview}` with `preview: true` returns the move plan without changing anything. For recordings: counts, bytes, verified copies, free space for Akkoord, private rounds and band exceptions. For the catalogue: download size, budget, estimated build time and what serves search meanwhile. It also returns a `plan` token bound to the placement revision and the storage report `session`. The same call with `plan` gives the duty and starts the move in one transaction: the server-wide recordings policy (`local+s3` on that machine) or the catalogue location (`where: worker`, `pending`). "Naar de opslagmachine" (`POST /api/admin/catalogue/location`) remains only for the CLI and is folded into the duty. Unticking a class returns a plan too: catalogue to `local` or `off`, recordings back here; *Opruimen* of copies or of the old index stays a separate confirmation. A class keeps one holder. Ticking it on another machine is a machine-to-machine move under the existing rules: verified copy first, the old holder serves until the new one passes.
@@ -2879,6 +2936,19 @@ composes it from bands that opted in. Migration 0092, `store/mediation.go`,
   per request, 3 requests per band per 7 days. The proposal picks Interesse
   bands (their gig becomes an *optie*); the others stay on the
   *reservelijst* (their voorstel is struck).
+- **The band's gig** is the same event throughout. When chosen, the band
+  gets its own set start, end and venue on the gig and its Draaiboek.
+  The event start, venue and `details.set_start` follow the card while
+  they still match the old defaults. A band's own edits survive. The end
+  (`details.set_end`) comes directly from its active line, separate from
+  curfew. The calendar uses this end, including sets crossing midnight.
+  Migration `0157_mediated_gigs` corrects placeholders in existing options
+  and confirmed bookings, skipping events with crew assignments to avoid
+  invalidating those assignments. Deletion or expiry clears the copied
+  venue with the request. A subsequent change requiring the band's new
+  confirmation revises the gig and notifies members through the existing
+  event bell for upcoming options and confirmed gigs. No fee or note is
+  included in the notification.
 - **Agreement card** (*Afspraken van de avond*): a line per band, production
   line, the organiser and the mediation (shown at €0 while nothing is
   charged). **Who sees which amount** (band leader's decision, 20 Dec
@@ -2907,8 +2977,8 @@ composes it from bands that opted in. Migration 0092, `store/mediation.go`,
   the card shows what the cancellation terms say as text; no pot changes.
 
 Not in this slice: organiser passkeys and organisation accounts, organiser
-e-mail (`notifyOrganiser` is the hook), rooms and gear columns, the run
-sheet, the request list, the Buma setlist export, bell notices.
+e-mail (`notifyOrganiser` is the hook), rooms and gear columns, the request
+list and the Buma setlist export.
 
 Tests: Go `TestMediatedEvening` (with `ownFeeOnly`), `TestEveningCardForBand`, `TestMediationLimits`; e2e `bemiddeling.mjs`.
 
@@ -3290,8 +3360,13 @@ UX in docs/UX.md §4k.
   song, must start with `%PDF-`), served inline with `frame-ancestors
   'self'`. Band-only (not in the aanhang allowlist). Not counted in the
   storage plan yet; Litestream backs them up with the database.
-- `stage_plots`: one per band, a JSON body (items with kind/label/x/y in
-  percent, inputs, note) with a revision number; a save on a stale rev gets
+- `stage_plots` (migration 0159): one per band plus edited gig copies.
+  `GET /api/stageplot?event=ID` inherits the band plan with the date's
+  players. The first edit checks `band_rev`. Further edits check the copy's
+  `rev`. A reset on the current revision removes only the gig copy.
+  Person spots follow the main role and keep monitor and input edits by
+  place, role and channel index. The JSON body (items with kind/label/x/y in
+  percent, inputs, note) has a revision number. A save on a stale rev gets
   409 with the current plot. `stage_plot_links`: hashed tokens with a
   public ref, revocable. `/podiumplan/{token}` is server-rendered HTML with
   `default-src 'none'`, no script, no-store, noindex; it shows nothing but
@@ -3305,7 +3380,7 @@ UX in docs/UX.md §4k.
   public draaiboek part (times, address, parking) and the place; the contact
   and phone, the catering, the stage plot and the setlist's song titles only
   when ticked (each off by default). Never song text, the event note,
-  draaiboek notes or member names. It answers 404 once revoked, when the gig is no longer confirmed or
+  draaiboek notes or member lists. Shared stage plots include first-name labels and roles. It answers 404 once revoked, when the gig is no longer confirmed or
   deleted, and after the day following the gig (server time).
 - `lesson_brief_links`, `lesson_brief_takes` (migration 0117): the
   *Lesbrief*, one setlist shared with the pupils and parents of a teacher's

@@ -10,7 +10,7 @@ import { clearOffline } from './offline.ts';
 import { forgetDevice } from './notify.ts';
 import { refreshAccess } from './links.ts';
 import { linkHtml, linkClick } from './bands.ts';
-import { approveDevice } from './login.ts';
+import { approveDevice, returnToInvite } from './login.ts';
 import { drawSignin, signinClick, signinSubmit, type Acc } from './security.ts';
 import { drawAdminBox } from './beheer.ts';
 import { row } from './settingsui.ts';
@@ -21,7 +21,6 @@ import { openSecondWay, openReturn } from './secondway.ts';
 
 interface Device { ref: string; label: string; created: number; seen: number; current: boolean }
 interface Account extends Acc { devices: Device[] }
-interface Member { id: number; name: string }
 const date = (n: number) => fmtDate(n, { dateStyle: 'medium', timeStyle: 'short' });
 const privateInput = 'type="password" autocomplete="off" autocapitalize="off" spellcheck="false" autocorrect="off"';
 const shown = () => $('vIk').classList.contains('active') && !$('ikSettings').hidden && !!document.getElementById('ikAccount');
@@ -47,8 +46,7 @@ export function accountRowsHtml(): string {
     + '<div id="aAdmin"></div>'
     + row({ id: 'return', label: 'Ik had al een account', hint: 'Telefoon kwijt en opnieuw binnengekomen? Haal je oude account terug; dit account gaat erin op.', words: 'oud account terug telefoon kwijt gestolen herstellen terugzetcode beheerder samenvoegen',
       action: `<button class="sm" data-b="return">${icon('link')} Oud account terughalen</button>` })
-    + row({ id: 'link', label: t('set.linkRow'), more: t('set.open'), words: 'koppelen koppelcode twee accounts andere account', editor: `<div id="aLinkBox">${linkHtml()}</div>` })
-    + '<div id="aMergeBox"></div>';
+    + row({ id: 'link', label: t('set.linkRow'), more: t('set.open'), words: 'koppelen koppelcode twee accounts andere account samenvoegen dubbel account', editor: `<div id="aLinkBox">${linkHtml()}</div>` });
 }
 
 /** The rows of the Apparaten group. */
@@ -64,15 +62,13 @@ export function devicesRowsHtml(): string {
       action: `<button class="sm" data-b="out">${icon('logout')} ${t('account.outH')}</button>` });
 }
 
-let members: Member[] = [];
-
 /** Called by ik.ts when Instellingen is shown (and on login changes). */
 export async function showAccount() {
   const me = app.me;
   if (!me) { void drawMailRecover(); return }
   if (!document.getElementById('personal')) return;
   refreshAccount();
-  const none = me.tier === 'geen'; // in no band: the account only (no requests, no members to merge)
+  const none = me.tier === 'geen';
   if (!none) refreshAccess();
   void drawMailAccount();
   if (new URLSearchParams(location.search).get('tweede')) { // Vandaag's row, the gig-eve push
@@ -84,34 +80,6 @@ export async function showAccount() {
     toast('Je bent weer ingelogd via je e-mail. Je andere apparaten kregen een melding. Voeg een passkey toe of maak een herstelcode, dan kom je ook zonder mail terug.', 10000, 'nod');
   }
   drawAdminBox();
-  if (none) return;
-  const r = await api<Member[]>('GET', '/api/members');
-  if (r.ok && app.me?.id === me.id) { members = r.j; if (!document.querySelector('#bMerge select:focus, #bMerge input:focus') && !$('mergeResult')?.childElementCount) $('aMergeBox').innerHTML = mergeHtml(me.id) }
-}
-
-// Members with the same (trimmed, case-insensitive) name: probably one person
-// who joined twice instead of linking a device.
-function duplicates(): Member[][] {
-  const by = new Map<string, Member[]>();
-  for (const m of members) { const k = m.name.trim().toLowerCase(); by.set(k, [...(by.get(k) ?? []), m]) }
-  return [...by.values()].filter(g => g.length > 1);
-}
-function mergeHtml(id: number) {
-  if (members.length < 2) return '';
-  const dups = duplicates().filter(g => g.some(m => m.id === id));
-  const options = members.filter(m => m.id !== id).map(m => `<option value="${m.id}"${dups[0]?.includes(m) ? ' selected' : ''}>${esc(m.name)} · #${m.id}</option>`).join('');
-  return row({ id: 'merge', label: 'Twee accounts?', value: dups.length ? `${icon('warn')} Je naam staat er meer dan eens in` : '', more: 'Samenvoegen', open: dups.length > 0, words: 'samenvoegen dubbel account merge',
-    editor: `<div id="bMerge"><b>Mijn accounts samenvoegen</b>
-      <div class="accountBox">
-        <p class="small">Je bent ingelogd op account #${id}. Je hebt beide accounts nodig. Alleen je twee plekken in deze band worden één: rollen en bijdragen gaan mee, en bij dubbele antwoorden telt de beschikbaarheid van de plek die je houdt. Het andere account blijft bestaan met alles wat erop staat en blijft ingelogd. Wil je ook de accounts zelf samenvoegen, gebruik dan Accounts koppelen.</p>
-        <label for="mergeOther">Mijn andere account</label><select id="mergeOther">${options}</select>
-        <b>1 · Op het dubbele account</b>
-        <button id="makeProof">Code maken voor overdracht</button><div id="mergeResult"></div>
-        <b>2 · Op het account dat je houdt</b>
-        <label for="mergeCode">Selecteer hierboven het dubbele account en plak de overdrachtscode.</label>
-        <input id="mergeCode" type="password" autocomplete="off" spellcheck="false">
-        <button data-b="merge">Dit account houden en samenvoegen</button>
-      </div></div>` });
 }
 
 const setText = (id: string, v: string) => { const el = document.getElementById(id); if (el && el.textContent !== v) el.textContent = v };
@@ -147,11 +115,8 @@ export async function refreshAccount() {
 function discard() {
   const box = $('draft');
   if (box) { box.hidden = true; box.replaceChildren(); $('personal').hidden = false }
-  for (const id of ['restoreWords', 'mergeCode']) {
-    const input = $<HTMLInputElement>(id);
-    if (input) input.value = '';
-  }
-  $('mergeResult')?.replaceChildren();
+  const input = $<HTMLInputElement>('restoreWords');
+  if (input) input.value = '';
 }
 
 async function generate(b: HTMLButtonElement) {
@@ -242,35 +207,10 @@ export function initAccount() {
     if (a === 'return') { void openReturn(); return }
     if (a === 'linkMake' || a === 'linkUse') { linkClick(a); return }
     if (a === 'approve') { if (await approveDevice()) refreshAccount(); return }
-    if (button.id === 'makeProof') {
-      const into = +$<HTMLSelectElement>('mergeOther').value;
-      const r = await api('POST', '/api/account/merge-proof', { into });
-      if (!r.ok || !button.isConnected) { toast('Overdrachtscode maken lukte niet.'); return }
-      const result = $('mergeResult');
-      result.innerHTML = `<p>Alleen voor account #${into}. Houd dit apparaat 5 minuten ingelogd. Deel de code met niemand.</p>
-        <code>${esc(r.j.proof)}</code> <button class="sm">Kopiëren</button>`;
-      const copyBtn = result.querySelector('button')!;
-      copyBtn.onclick = async () => toast(await copy(r.j.proof) ? 'Code gekopieerd.' : 'Kopieer de code hierboven.');
-      setTimeout(() => { if (copyBtn.isConnected) result.replaceChildren() }, 300000);
-    }
-    if (a === 'merge' && app.me) {
-      const from = +$<HTMLSelectElement>('mergeOther').value, into = app.me.id;
-      const proof = $<HTMLInputElement>('mergeCode').value.trim();
-      if (!proof) { toast('Vul de overdrachtscode van het dubbele account in.'); return }
-      arm(button, `Plek #${from} samenvoegen met #${into}?`, async () => {
-        const r = await api('POST', `/api/members/${from}/merge`, { into, proof });
-        if (!r.ok) { toast('Controleer beide accounts en de overdrachtscode.', 5000, 'shake'); return }
-        toast('Samengevoegd.', 4000, 'nod');
-        discard();
-        $('aMergeBox').replaceChildren();
-        await showAccount();
-      });
-    }
   });
   root.addEventListener('change', e => {
     const input = e.target as HTMLInputElement;
     if (input.id === 'showWords') $<HTMLInputElement>('restoreWords').type = input.checked ? 'text' : 'password';
-    if (input.id === 'mergeOther') { $('mergeResult').replaceChildren(); $<HTMLInputElement>('mergeCode').value = '' }
   });
   root.addEventListener('submit', async e => {
     const form = e.target as HTMLFormElement;
@@ -291,6 +231,7 @@ export function initAccount() {
       return;
     }
     field.value = '';
+    if (returnToInvite()) return;
     app.me = r.j; emit('me');
     toast(t('account.restored'), 10000, 'nod');
   });
