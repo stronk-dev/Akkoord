@@ -20,10 +20,10 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'event',day:'2027-01-02',event:5}), '/afspraak/5');
   assert.equal(noticePath({kind:'scene-wbw',expense:4}), '/ik/wiebetaaldwat?uitgave=4');
   // The server calls its admins: each notice opens the place that answers it, as the push does (opsAlert).
-  assert.equal(noticePath({kind:'scene-server',what:'requests',count:2}), '/beheer?tab=mensen&view=aanvragen&category=open&focus=admReqs');
+  assert.equal(noticePath({kind:'scene-server',what:'requests',count:2}), '/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs');
   assert.equal(noticePath({kind:'scene-server',what:'reports'}), '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports');
-  assert.equal(noticePath({kind:'scene-server',what:'backup_none'}), '/beheer?tab=server&focus=admBackup');
-  assert.equal(noticePath({kind:'scene-server',what:'disk',band:'recordings'}), '/beheer?tab=server&focus=admDisk-recordings');
+  assert.equal(noticePath({kind:'scene-server',what:'backup_none'}), '/beheer?tab=bewaken&focus=admBackup');
+  assert.equal(noticePath({kind:'scene-server',what:'disk',band:'recordings'}), '/beheer?tab=bewaken&focus=admDisk-recordings');
   assert.equal(noticePath({kind:'scene-server',what:'machine',band:'NAS'}), '/beheer?tab=machines&focus=admMachSummary');
   assert.equal(noticePath({kind:'reply',conv:1,message:3}), '/overleg/1#m3');
   assert.equal(noticePath({kind:'plein',what:'orphan',plein:5}), '/scene/plein/5');

@@ -104,7 +104,7 @@ export function jobFacts(j:AdminJob, now:number):string[] {
 /** Midnight of the admin's own day, for Klaar vandaag. */
 const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
 
-// The job list (Beheer → Machines → Taken, Server → Verwerking): one view
+// The job list (Beheer → Bewaken → Taken): one view
 // at a time (Bezig, Wachtend, Mislukt, Klaar vandaag) with live counts,
 // filtered by machine and kind; at most 50 rows. Rows carry no subject,
 // only its kind (opname, foto, video) and the band.
