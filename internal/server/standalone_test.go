@@ -42,7 +42,14 @@ func TestStandaloneBandVideo(t *testing.T) {
 	want(t, a.do("POST", "/api/media", map[string]any{"standalone": true, "song": foreign.ID, "size": 1000}, nil), 404)
 	it := upload(t, a, "", "solo", movFile(), map[string]any{"standalone": true, "song": song.ID, "name": "solo.mp4"})
 	path := "/api/media/" + itoa(it.ID)
+	play := "/api/video/" + itoa(it.ID) + "/play"
+	var local videoGrant
+	want(t, a.do("GET", play, nil, &local), 200)
+	if local != (videoGrant{Via: "akkoord"}) {
+		t.Fatal("unexpected external playback")
+	}
 	for _, c := range []*client{b, x} {
+		want(t, c.do("GET", play, nil, nil), 404)
 		want(t, c.do("GET", it.Src["s"], nil, nil), 404)
 		want(t, c.do("PUT", path+"/move", map[string]string{"to": "band"}, nil), 404)
 	}
@@ -57,6 +64,8 @@ func TestStandaloneBandVideo(t *testing.T) {
 	}
 	want(t, a.do("POST", "/api/media/share", map[string]any{"ids": []int64{it.ID}}, nil), 200)
 	want(t, b.do("GET", it.Src["s"], nil, nil), 200)
+	want(t, b.do("GET", play, nil, nil), 200)
+	want(t, x.do("GET", play, nil, nil), 404)
 	want(t, x.do("GET", it.Src["s"], nil, nil), 404)
 	var nights []nightView
 	want(t, a.do("GET", "/api/media/nights", nil, &nights), 200)
@@ -113,9 +122,15 @@ func TestStandaloneCardVideo(t *testing.T) {
 	show := map[string]any{"card": cid}
 	page := "/api/muzikanten/" + itoa(cid)
 	visible := page + "/videos/" + itoa(it.ID) + "?v=s"
+	grant := page + "/videos/" + itoa(it.ID) + "?v=play"
+	want(t, x.do("GET", path+"/play", nil, nil), 404)
+	want(t, a.do("GET", path+"/play", nil, nil), 200)
+	want(t, x.do("GET", "/api/video/"+itoa(it.ID)+"/play", nil, nil), 404)
 	want(t, x.do("GET", visible, nil, nil), 404)
+	want(t, x.do("GET", grant, nil, nil), 404)
 	want(t, x.do("PUT", path+"/show", show, nil), 404)
 	want(t, a.do("PUT", path+"/show", show, nil), 204)
+	want(t, x.do("GET", grant, nil, nil), 200)
 	code, body, _ := x.raw("GET", visible, nil, nil)
 	if code != 200 || bytes.Contains(body, []byte("xyz")) {
 		t.Fatalf("card video %d, metadata present %v", code, bytes.Contains(body, []byte("xyz")))
@@ -128,10 +143,12 @@ func TestStandaloneCardVideo(t *testing.T) {
 	}
 	want(t, a.do("PUT", path+"/show", map[string]any{"card": 0}, nil), 204)
 	want(t, x.do("GET", visible, nil, nil), 404)
+	want(t, x.do("GET", grant, nil, nil), 404)
 	want(t, a.do("PUT", path+"/show", show, nil), 204)
 	card["on"] = false
 	want(t, a.do("PUT", "/api/me/muzikantkaart", card, nil), 200)
 	want(t, x.do("GET", visible, nil, nil), 404)
+	want(t, x.do("GET", grant, nil, nil), 404)
 	want(t, a.do("GET", it.Src["s"], nil, nil), 200)
 	var acct, entry int64
 	if err := st.DB.QueryRow("SELECT account_id,id FROM card_recordings WHERE media_id=?", it.ID).Scan(&acct, &entry); err != nil {
@@ -219,6 +236,7 @@ func TestStandaloneWithoutBand(t *testing.T) {
 		t.Fatalf("personal library %+v", info)
 	}
 	want(t, a.do("GET", it.Src["s"], nil, nil), 200)
+	want(t, a.do("GET", info.Items[0].Src["play"], nil, nil), 200)
 	want(t, a.do("GET", "/api/videos", nil, nil), 403)
 	if _, err := st.DB.Exec("INSERT OR REPLACE INTO server_settings(key,value) VALUES('card_quota_mb','1')"); err != nil {
 		t.Fatal(err)

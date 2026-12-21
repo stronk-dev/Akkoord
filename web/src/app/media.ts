@@ -9,6 +9,7 @@ import { claimPlayback } from './playback.ts';
 
 import { api, app, settings, bp, esc, toast, actToast, on, load, store, owner, clientId, nav, full, arm, byPress } from './core.ts';
 import { icon } from './icons.ts';
+import { videoPlayback } from './videoplay.ts';
 import { onLive } from './live.ts';
 import { stepOf, stateNL, reasonNL, etaNL, type Work } from './work.ts';
 import { preferLowVideo, type VideoConnection, nightKey, parseNight, isTonight, jpegTaken, movTaken, clampView, zoomAt, swipeDir, swipeClose, type View } from './mediapure.ts';
@@ -462,6 +463,7 @@ function drawLb() {
       <span class="mlb-a">${acts}</span>${it.mine && it.state !== 'uploading' ? `<div class="mlb-files small">${filesHtml('/api/media/' + it.id)}</div>` : ''}</footer>`;
   const video = lb.querySelector('video');
   if (video) {
+    videoPlayback(video, srcOf(it.src.play));
     // A cached album can outlive a derived copy. Fall back only once, on
     // this same item, and leave the original download untouched.
     if (low && normal) video.addEventListener('error', () => {
@@ -743,6 +745,7 @@ const MEDIA_CSS = `
 @media (max-width:700px){.mup{right:8px;left:8px;bottom:calc(64px + env(safe-area-inset-bottom));width:auto}.mgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}.mtile{border-radius:4px}}
 .mlb{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000;color:#fff;overflow:hidden;overscroll-behavior:contain}
 .mlb::backdrop{background:#000}
+.mlb:has(video[data-adaptive]) [data-low-copy]{display:none}
 .mlb-stage{position:absolute;inset:0 0 64px 0;display:grid;place-items:center;touch-action:none;overflow:hidden}
 .mlb-i{max-width:100%;max-height:100%;object-fit:contain;transition:transform .08s;cursor:zoom-in;user-select:none;-webkit-user-select:none}.mlb-i.zoomed{cursor:grab}
 .mlb-v{max-width:100%;max-height:100%;background:#000}

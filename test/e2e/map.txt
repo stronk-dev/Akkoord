@@ -502,16 +502,21 @@ web/src/app/reccomments.ts      recordings songrecs nightpage
 web/src/app/takepills.ts        recordings recedit search social songrecs nightpage
 web/src/app/media.ts            photos recordings songrecs nightpage procview
 web/src/app/mediapure.ts        photos nightpage videozuinig
-test/e2e/video-zuinig.mjs       videozuinig videoplacement
+test/e2e/video-zuinig.mjs       videozuinig videoplacement frameworksvideo
+test/e2e/frameworks-video.mjs   frameworksvideo
+internal/frameworks/viewer.go   frameworksvideo
+internal/server/videoplay.go    frameworksvideo
+web/src/app/fwhls.ts            frameworksvideo
+web/src/app/videoplay.ts        frameworksvideo videozuinig videostandalone
 test/e2e/video-standalone.mjs   videostandalone
 internal/db/migrations/0164_standalone_videos.sql videostandalone photos profile videoplacement
 internal/server/standalone.go   videostandalone photos profile
 internal/store/standalone.go    videostandalone photos profile videoplacement
-web/src/app/videos.ts           videostandalone photos profile songrecs
+web/src/app/videos.ts           videostandalone photos profile songrecs frameworksvideo
 test/e2e/video-placement.mjs    videoplacement
 internal/db/migrations/0177_video_frameworks.sql videoplacement frameworksadmin videostandalone
 internal/server/fwvideo.go      videoplacement frameworksadmin
-internal/store/fwvideo.go       videoplacement frameworksadmin
+internal/store/fwvideo.go       videoplacement frameworksadmin frameworksvideo
 internal/frameworks/vod.go      videoplacement
 internal/frameworks/fwfake/vod.go videoplacement
 internal/db/migrations/0161_video_placement.sql videoplacement machines machinelink photos videozuinig
@@ -520,10 +525,10 @@ internal/store/videocache.go    videoplacement videozuinig photos workerjobs
 internal/server/videoplacement.go videoplacement machines machinelink
 web/src/app/adminvideo.ts       videoplacement machines
 web/src/app/adminmachines.ts    videoplacement
-internal/server/media.go        videoplacement
+internal/server/media.go        videoplacement frameworksvideo
 internal/store/mediacopies.go   videoplacement
 internal/server/mediaplace.go   videoplacement
-web/src/app/media.ts            videozuinig
+web/src/app/media.ts            videozuinig frameworksvideo
 web/src/app/ik.ts               videozuinig
 internal/mediaproc/video.go     videozuinig
 internal/server/media*.go       videozuinig
