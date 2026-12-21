@@ -33,3 +33,16 @@ export function encoderFields(raw:string,mode:string){
 export function networkHealth(sent:number,lost:number,kbps:number,audio:boolean){
   return sent+lost>0 && lost/(sent+lost)>.05 || !audio&&kbps<1500;
 }
+
+// The selected audience is independent of the currently open workspace.
+// Never use that workspace as an implicit destination or audience.
+export function liveScope(event:number,choices:Record<string,string>,active:string,destination?:string){
+  const home=event===0,bandEvent=!home&&'band' in choices;
+  return {home,bandEvent,local:bandEvent&&(destination===undefined||!!destination&&destination===active),
+    audiences:(home?['hub','followers','band','public']:['band','aanhang','hub','public']).filter(v=>v in choices)};
+}
+
+export function liveBand(allowed:readonly number[],chosen:string){
+  const id=Number(chosen);
+  return allowed.includes(id)?id:0;
+}

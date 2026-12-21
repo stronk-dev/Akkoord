@@ -30,7 +30,7 @@ export const base='/api/live/streams';
 export const path=(id:number)=>base+'/'+id;
 export type Status={
   id:number; state:string; record:boolean; chat:boolean; started:number; event:number;
-  title:string; owner?:boolean; now:number; audience:string; trial?:boolean; viewers?:number;
+  title:string; card?:number; owner?:boolean; now:number; audience:string; trial?:boolean; viewers?:number;
   moments?:Moment[]; signal?:boolean; budget?:{hours:number;seconds:number};
 };
 export function sheet(title:string,kind:'page'|'panel',markup:string,busy=()=>false){

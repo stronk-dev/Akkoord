@@ -52,6 +52,24 @@ the host, time window and plan checks at start. The authenticated listing
 for a home broadcast includes the visible card ID and title. Only the
 publisher sees their own controls and viewer count.
 
+The Ik overview and the owner's active musician card open the same setup
+sheet as a date. It starts on the card. Choosing an event reloads its
+settings, and returning to the card resets the event-specific fields.
+Choosing a band for a personal stream requires an explicit selection.
+The current workspace is never a fallback audience. Signed-in listeners
+can find the performance on the artist's card, in Scene and in Luisteren.
+These entry points only display live rows from the access-checked list.
+
+A device audio copy of a personal performance is separate from the
+optional video archive. The browser stores chunks under the account in
+IndexedDB. It submits the finished file to the private account library
+with an expected account ID, so a session switch cannot transfer a copy.
+Mijn opnames offers recovery after a failed transfer. An incomplete
+prefix can only be downloaded or discarded. Only the current band's
+event uses its band recorder. An event in another workspace or a
+personal evening uses the same private audio path as a home performance.
+Only a band event can request automatic session association.
+
 The first live signal and the eligible followers' bell rows commit together.
 A preview, a trial or an event never sends this card notice. Reconnecting
 neither repeats it nor sends it to someone who followed after the start.
