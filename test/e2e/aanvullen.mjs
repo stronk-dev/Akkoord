@@ -36,7 +36,7 @@ const make = async body => (await api('POST', '/api/songs', { body })).j.id;
 const doc = async id => (await api('GET', `/api/songs/${id}`)).j;
 const revs = async id => (await api('GET', `/api/songs/${id}/revisions`)).j;
 const src = () => p.ev(`return document.getElementById('src').value`);
-const blocks = () => p.ev(`return [...document.querySelectorAll('#fillPane .fch')].map(b=>({id:b.dataset.id,on:b.classList.contains('on'),level:[...b.classList].find(c=>c.startsWith('lv-')),q:!!b.querySelector('.fq'),qb:b.querySelectorAll('.fqb').length,dim:b.classList.contains('dim')}))`);
+const blocks = () => p.ev(`return [...document.querySelectorAll('#fillPane .fch')].map(b=>({id:b.dataset.id,on:b.classList.contains('on'),level:[...b.classList].find(c=>c.startsWith('lv-')),q:b.matches('.fpair.lv-Nakijken')||!!b.querySelector('.fq'),qb:b.querySelectorAll('.fqb').length,dim:b.classList.contains('dim')}))`);
 const tapIn = (id, which) => p.click(`#fillPane [data-id="${id}"] [data-${which}]`);
 // The sung lines and the chord line above each.
 // A whole row of the text (the solo's bars start like the intro's).
@@ -209,6 +209,7 @@ try {
     check(initial.length===5 && initial.every(c=>c.q&&!c.on) && await src()===chart,'all paired changes start unchecked',initial);
     await p.click('#fillPane [data-pattern]');
     check((await p.text('#tryApply'))==='Selectie opslaan (4)' && (await src()).includes('[Slot]\nF\n'), 'selecting the pattern leaves the last chord alone');
+    check(await p.ev(`const f=document.querySelector('#fillPane .fpair .fpick');return f?.getAttribute('aria-checked')==='true' && f.textContent.includes('Onder aan de kade') && !document.querySelector('#fillPane .fchips')`), 'the checked chord and its words stay together without duplicate filters');
     const first = initial[0].id;
     await tapIn(first,'leave');
     check((await p.text('#tryApply'))==='Selectie opslaan (3)' && (await revs(id)).length===before, 'individual choices refine the preview before saving');
