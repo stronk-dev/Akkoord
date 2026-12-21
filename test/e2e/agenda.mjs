@@ -83,9 +83,10 @@ try {
   check(pub && await V.ev(`return !!document.querySelector('h1')&&!document.querySelector('a[href^="/avond"]')`), 'band page: no Avond aanvragen while the band is not Boekbaar', pub);
   check((await call(L, 'PUT', '/api/band/boekbaar', { on: true, kinds: ['feest'], region: 'amsterdam' })).status === 200, 'setup: the band turns Boekbaar on');
   await plain(V, pub);
-  check(await V.ev(`const a=document.querySelector('.actions a#avond'),r=a?.getBoundingClientRect();return !!r&&r.width>0&&r.bottom<innerHeight&&a.getAttribute('href').startsWith('/avond?via=')`), 'band page: Avond aanvragen in the hero once Boekbaar');
+  check(await V.ev(`const a=document.querySelector('.actions a#avond'),r=a?.getBoundingClientRect();return !!r&&r.width>0&&r.bottom<innerHeight&&a.textContent.includes('Deze band vragen voor een avond')&&a.getAttribute('href').startsWith('/avond?via=')`), 'band page: Avond aanvragen in the hero once Boekbaar');
   await V.ev(`document.querySelector('a#avond').click()`);
   check(await V.until(`return location.pathname==='/avond'&&!!document.getElementById('avForm')&&document.querySelector('#avForm [name=via]')?.value.length>0`, 8000), 'the link opens the request form, noting where it came from');
+  check(await V.ev(`const b=new URLSearchParams(location.search).get('band');return !!b&&document.querySelector('#avWishes').value.includes(b)&&document.querySelector('#avForm').innerText.includes('voorkeur')`), 'the band is an editable wish with an explanation, never a booking');
   await plain(V, '/uitagenda');
   if (process.env.SHOTS) {
     await V.size(1440, 1000); await sleep(200); await V.shot(`${process.env.SHOTS}/agenda-1440.png`);

@@ -2949,10 +2949,10 @@ separate from admin)
 composes it from bands that opted in. Migration 0092, `store/mediation.go`,
 `server/mediation.go`.
 
-- **Organiser** (no account, no e-mail): the public form `/avond` (proof of
+- **Organiser** (no account required): the public form `/avond` (proof of
   work, honeypot, limits as *Band aanvragen*) asks when, where, what is
   already there, the kind of evening and a budget or *voor de lol*. A private
-  request code, shown once, opens the status page: *Ontvangen*, *In
+  request code opens the status page: *Ontvangen*, *In
   behandeling* (the mediator's name once called), the proposal and the
   agreement card. Answers: *Zo is het goed*, *Ik wil iets anders* (a note),
   *Toch niet* (cancels). The organiser sees the proposed bands' names and
@@ -3034,11 +3034,34 @@ composes it from bands that opted in. Migration 0092, `store/mediation.go`,
   that are still free. When the organiser cancels, every gig is struck and
   the card shows what the cancellation terms say as text; no pot changes.
 
-Not in this slice: organiser passkeys and organisation accounts, organiser
-e-mail (`notifyOrganiser` is the hook), rooms and gear columns, the request
-list and the Buma setlist export.
+**Organiser access and contact** (migration 0169). From a bookable band's
+public page the band is an editable wish. The mediator checks availability.
+A second application can use the current code or a separate one. Existing
+codes become single-request groups. Each request expires independently
+30 days after its date. Writes require both the code and a request in that
+group (the id remains optional for a single request). The organiser's
+Draaiboek is derived only from active agreement lines in overnight order.
 
-Tests: Go `TestMediatedEvening` (with `ownFeeOnly`), `TestEveningCardForBand`, `TestMediationLimits`; e2e `bemiddeling.mjs`.
+An outgoing committee can offer all live requests under one code. The
+recipient enters a separate, single-use 24-hour transfer code, name and
+phone and accepts responsibility. One transaction replaces the contact,
+rotates the owner code and removes old mail consent and links. Reissuing,
+withdrawing, adding or deleting a request invalidates an outstanding offer.
+No grouping by name, address or telephone. Only hashes of codes are stored.
+
+The relay has a separate *Organisatoren* switch, off by default. Per
+request the organiser can opt in and confirm their address with a POST
+within 24 hours. Only the mediator sees the confirmed address. Otherwise
+the mediator calls. Status mail contains fixed text and the date, never
+the code, notes, wishes or contact details. Its link grants read-only access
+to just that request. A fragment supplies the token once, then the app drops
+it from the address. Acceptance, deletion and transfer require the owner
+code. Unsubscribe (including RFC 8058), handover, rejection, cancellation,
+deletion and expiry remove the address and invalidate previous links. The
+rejection mail directs the owner to their code. The retention sweep removes
+expired and unconfirmed addresses even when mail is disabled.
+
+Tests: Go `TestMediatedEvening` (with `ownFeeOnly`), `TestEveningCardForBand`, `TestMediationLimits`, `TestOrganiserHandover`, `TestOrganiserMessages`, `TestOrganiserContactTerm`. Browser journeys in `bemiddeling.mjs`, `agenda.mjs` and `mail.mjs`.
 
 ### 10.15 E-mail (built Dec 2026)
 

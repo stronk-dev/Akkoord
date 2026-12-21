@@ -1408,6 +1408,10 @@ export const JOURNEYS = c => {
       start: '/uitagenda', steps: [tap('#avond')], goal: '#avForm' }),
     J('org-status', 'organisator', 'weekly', 'phone', 'How is my request doing?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: '/avond with the code on this device',
       start: '/avond', steps: [], goal: '#avState' }),
+    J('org-next', 'organisator', 'rare', 'phone', 'Another evening under my private code', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'/avond → Nieuwe aanvraag',
+      start:'/avond', steps:[tap('[data-q=new]')], goal:'#avForm' }),
+    J('org-transfer', 'organisator', 'rare', 'desk', 'Hand over requests to the next committee', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'/avond → Aanvragen overdragen',
+      start:'/avond', steps:[tap('#avOffer summary')], goal:'[data-q=offer]' }),
     J('org-delete', 'organisator', 'rare', 'phone', 'Delete my request and my contact details (U39)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: '/avond → Aanvraag verwijderen', act: true,
       start: '/avond', steps: [tap('[data-q=delete]')], goal: '[data-q=delyes]' }),
 

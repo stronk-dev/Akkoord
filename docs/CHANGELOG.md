@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration `0169_organiser` groups evening requests by owner code and adds
+  expiring handover invitations and per-request e-mail consent. In Beheer →
+  Server → E-mail, *Organisatoren* is off by default. Existing codes keep
+  working. The `/api/avond` routes add `offer`, `accept`, `mail` and read-only
+  `news`. Multi-request writes must specify `request` alongside `code`.
+
 - Samen on Podium reports visible line numbers per follower tab for the current cue. Only the leader's tab receives them, in memory for the session lease.
 - `GET /api/me/agenda?open=YYYY-MM-DD` lists the account's unanswered day parts across bands. The band planner and its availability writes remain band-scoped.
 
