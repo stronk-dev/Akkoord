@@ -102,7 +102,11 @@ async function route(following?:()=>boolean) {
   else if ((m = /^\/setlijsten(?:\/(\d+))?\/?$/.exec(p))) { v = 'setlijsten'; id = m[1] ? +m[1] : null }
   else if ((m = /^\/planner(?:\/(\d{4}-\d{2}))?\/?$/.exec(p))) { v = 'planner'; month = m[1] ?? null }
   else if (/^\/oefenen\/?$/.test(p)) v = 'oefenen';
-  else if (/^\/opnames\/?$/.test(p) && new URLSearchParams(location.search).get('tab') === 'momenten') { history.replaceState(history.state, '', location.pathname.replace(/\/opnames\/?$/, '/agenda/geweest')); v = 'agenda' }
+  else if (/^\/opnames\/?$/.test(p) && new URLSearchParams(location.search).get('tab') === 'momenten') {
+    const intent = new URLSearchParams(location.search).has('vastleggen') ? '?vastleggen=1' : '';
+    history.replaceState(history.state, '', location.pathname.replace(/\/opnames\/?$/, '/agenda/geweest') + intent);
+    v = 'agenda';
+  }
   else if ((m = /^\/opnames(?:\/(\d+)(\/bewerken)?)?\/?$/.exec(p))) { v = 'opnames'; id = m[1] ? +m[1] : null; edit = !!m[2] }
   else if ((m = /^\/opnames\/sessie\/(\d+)\/?$/.exec(p))) { v = 'opnames'; id = null; batch = +m[1] }
   else if ((m = /^\/opnames\/sessie\/(n\d{4}-\d{2}-\d{2}_[a-z]*_\d+)(\/bewerken)?\/?$/.exec(p))) { v = 'opnames'; id = null; night = m[1]; edit = !!m[2] }
@@ -185,12 +189,6 @@ async function route(following?:()=>boolean) {
   if (v === 'oefenen') await showPractice();
   if (v !== 'opnames') leaveEditor(false);
   if (v === 'opnames') await showRecordings(id, edit, batch, night, album, following, resolvedEvent);
-  // Vandaag → Snel → Avond vastleggen lands here and opens the dialog once (K27 step 2).
-  if (v === 'opnames' && new URLSearchParams(location.search).has('vastleggen')) {
-    const q = new URLSearchParams(location.search); q.delete('vastleggen');
-    history.replaceState(history.state, '', location.pathname + (q.size ? '?' + q : ''));
-    makeAppointment();
-  }
   if (v === 'afspraak') await showAfspraak(id!, following);
   if (v === 'grepen') { showGrepen(!!following); document.title = t('rail.grepen') + ' · Akkoord' }
   if (v === 'band') await showBand(sub as Parameters<typeof showBand>[0]);
@@ -198,6 +196,12 @@ async function route(following?:()=>boolean) {
   if (v === 'overleg') await showTalk();
   if (v === 'scene') await showSceneView();
   if (v === 'agenda') await showAgenda();
+  // Snel opens a reviewable appointment once. Keep old recording links working.
+  if ((v === 'agenda' && /^\/agenda\/geweest\/?$/.test(here()) || v === 'opnames' && here() === p) && new URLSearchParams(location.search).has('vastleggen')) {
+    const q = new URLSearchParams(location.search); q.delete('vastleggen');
+    history.replaceState(history.state, '', location.pathname + (q.size ? '?' + q : ''));
+    makeAppointment();
+  }
   if (v === 'wacht') await showWait();
   if (v === 'afscheid') await showAfscheid();
   if (v === 'beheer') await showBeheer();

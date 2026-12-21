@@ -157,6 +157,9 @@ export const JOURNEYS = c => {
   const chooseAudience = field => field==='followers' || field==='promo' ? [tap(`#gigAnnounce [name=audience][value=${field==='followers'?'scene':'public'}]`)] : [];
   const promoTrigger = field => ({ kind: 'the confirmed gig in the planner', path: `/planner/${c.day(40).slice(0,7)}?event=${c.announcedGig}`, steps: [promoSheet,...chooseAudience(field)] });
   const gig = `/planner/${gigDay.slice(0, 7)}?event=${c.demo.jam}`;
+  const planRelease = [tap('#rMain [data-step=release]'), tap('#ladAsk [data-lad=ok]'), tap('#relDlg [name=schedule]')];
+  const reviewSource = [tap('#rMain [data-a=more]', { vp: 1440 }), tap('#rMain [data-a=srcdel]', { vp: 1440 }),
+    objMore, sheetItem('^Sessie verwerken', { vp: 390 })];
   const cutMenu = tap('.sRecs .sr-t[data-take] [data-rm]', { opener: true });
   const addPart = [tap('#sRoles'), tap('.songRoles [data-role=add]')];
   const startStage = tap('[data-a=playall]', { pre: true, wait: 8000 });
@@ -457,10 +460,14 @@ export const JOURNEYS = c => {
       prep: c.unheard, steps: songTakes(), alts: [[newRec]],
       // In place: a take line's play, or the newest recording's own player on its night page (Gemist).
       goal: '.sRecs .sr-t .rl-play,.view.active #rPlay,.view.active [data-a=cplay],#vAfspraak .af-strook .sk-b.sk-on' }),
+    // On a phone use the song row or the library. One tap on the latest waveform plays it on the already open roll.
     J('lid-take-beter', 'lid', 'weekly', 'desk', 'See and hear our latest performance alongside the band reference', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Opnames → Liedjes → De takenrol', act: true,
-      steps: songTakes(), goal: '.view.active #rSongPane .roll-track button[data-latest]' }),
+      steps: songTakes(), alts: [[...songs, tap(rowTakes(c.ids.zomerregen))]],
+      trigger: { kind: 'listening to the takes for this song', path: `/opnames/liedje/${c.ids.zomerregen}`, steps: [] },
+      goal: ':is(.view.active #rSongPane,#sRecs) .roll-track button[data-latest]' }),
     // K27, moment 3 (desk): "that good take from October": one search with the month lands on the song's growth line, the take of that month chosen.
+    // The phone adds Meer to reach Opnames. Inside the library the month is in the query and playing the selected take is explicit.
     J('lid-take-october', 'lid', 'weekly', 'desk', 'Find that good take from October (K27)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Opnames → search "zomerregen okt" → the growth line, the dot of that month chosen', act: true,
       steps: [nav('opnames'), type('#rlQ', `zomerregen ${c.takeMonth}`, { enter: true })], goal: '.view.active .gl-tip [data-gplay]',
       trigger: { kind: 'looking back through Opnames', path: '/opnames', steps: [type('#rlQ', `zomerregen ${c.takeMonth}`, { enter: true })] } }),
@@ -468,6 +475,7 @@ export const JOURNEYS = c => {
     J('lid-idea-to-song', 'lid', 'weekly', 'phone', 'Put my phone idea under a song (K27)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Opnames → Jams en losse stukken → Bij een liedje', act: true,
       steps: [nav('opnames')], goal: `.view.active [data-lsong="${c.idea}"]` }),
     // K27, moment 4 (desk): a take ends 20 s early: from the take itself, ⋯ → Knip aanpassen (the uploader's).
+    // From either list the owner first identifies the take. The row menu keeps editing distinct from listening.
     J('lid-fix-cut', 'lid', 'monthly', 'desk', 'Fix a take that ends 20 s early (K27)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Opnames → Liedjes → the song → the take\'s ⋯ → Knip aanpassen', act: true,
       steps: [...songTakes(), cutMenu], alts: [[...songs, tap(rowTakes(c.ids.zomerregen)), cutMenu]],
       goal: { t: '^Knip aanpassen', sel: '[role=menu] [role=menuitem]' },
@@ -485,13 +493,14 @@ export const JOURNEYS = c => {
       home: 'Opnames → Hele opnames → Opdelen (also Agenda → Geweest → the evening → Opdelen)', act: true,
       steps: [nav('opnames')], goal: `.view.active [data-wedit="${c.wholeNew}"]` }),
     // J69: weeks later, fix a cut in a session from two months ago: the month in Opnames' search finds that evening.
+    // The uploader locates a specific month, then checks the retained files and
+    // permanent loss. Count the explicit confirmation without ever performing it.
     J('lid-process-session', 'lid', 'monthly', 'desk', 'Check whether I can remove the whole recording and keep its takes', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, act: true,
-      home: 'Opnames → Hele opnames → opname → Meer → Sessie verwerken',
-      steps: [nav('opnames'), type('#rlQ', c.oldMonth, { enter: true }), tap(`[data-wopen="${c.wholeOld}"]`),
-        tap('#rMain [data-a=more]', { vp: 1440 }), tap('#rMain [data-a=srcdel]', { vp: 1440 }),
-        objMore, sheetItem('^Sessie verwerken', { vp: 390 })],
-      goal: 'dialog.dlg[open] button[value=""]' }),
+      home: 'Opnames → search name and month → Meer → Sessie verwerken',
+      steps: [nav('opnames'), type('#rlQ', `repetitie ${c.oldMonth}`, { enter: true }), ...reviewSource],
+      trigger: { kind: 'reviewing the original recording after publishing its takes', path: `/opnames/${c.wholeOld}`, steps: reviewSource },
+      goal: { t: '^Bron definitief wissen', sel: 'dialog.dlg[open]:has([aria-labelledby=keptTakes] [role=listitem]):has(strong) button[value=ok]:enabled' } }),
     J('lid-find-old-session', 'lid', 'monthly', 'desk', 'Find a session from two months ago to fix a cut (J69)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
       home: 'Opnames → search the month ("okt") → Hele opnames → Bewerken', act: true,
       steps: [nav('opnames'), type('#rlQ', c.oldMonth, { enter: true })], goal: `.view.active [data-wedit="${c.wholeOld}"]` }),
@@ -1032,13 +1041,14 @@ export const JOURNEYS = c => {
     // MARK presses and the BWF start are read on upload and need no tap of their own.
     // The musician still has a recorder in hand. Measure up to choosing
     // the file. recordingdates.mjs verifies both imported markers.
+    // Meer adds one tap on a phone. Choose the file explicitly after opening Toevoegen, without activating the microphone.
     J('lid-recorder-marks', 'lid', 'weekly', 'desk', "Upload the recorder's WAV; its MARK presses arrive as markers (U97a)", { moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 1, home: 'Opnames → Toevoegen → bestand → Uploaden', act: true,
       steps: [nav('opnames'), tap('#rNew')], goal: '#rForm label.rpick:has(#rFile)',
       trigger: { kind: 'adding a file to Opnames', path: '/opnames', steps: [tap('#rNew')] } }),
     // Logging tonight's jam needs a deliberate save. The trigger starts
     // among the evenings so opening and submitting the form still count.
     J('lid-record', 'lid', 'weekly', 'phone', 'Log a jam the planner did not have', { moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 1, home: 'Vandaag → Snel → Avond vastleggen; or Agenda → Geweest → Avond vastleggen (K27, 20 Dec)', act: true,
-      steps: [nav('vandaag'), tap('#wSnel [data-q=night]')], alts: [[...sessions, tap('#snNew')]], goal: '#sessionForm button[type=submit]',
+      steps: [tap('#wSnel [data-q=night]')], alts: [[...sessions, tap('#snNew')]], goal: '#sessionForm button[type=submit]',
       trigger: { kind: 'checking past evenings in Agenda', path: '/agenda/geweest', steps: [tap('#snNew')] } }),
     // Snel keeps the actions the bar has no place for (U83): Opnemen opens the recorder form.
     J('lid-record-vandaag', 'lid', 'weekly', 'phone', 'Start recording the rehearsal from Vandaag (U83)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Vandaag → Snel → Opnemen', act: true,
@@ -1124,8 +1134,12 @@ export const JOURNEYS = c => {
       start:`/scene/bands/1/r/${c.secretID}`, steps:[tap('[data-rel-share]'),tap('#relSecret [data-secret-create]')],goal:'#relSecret [data-secret-copy]' }),
     J('leider-release', 'leider', 'rare', 'desk', 'Release a take to the public', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Opnames → take → Wie hoort dit? → Uitgebracht (U56 #7)', act: true,
       steps: [...songTakes(), takePage], goal: '[data-step=release]' }),
+    // The band leader must hear which take is selected, confirm the expanded audience, then opt into scheduling before choosing a local time.
     J('leider-release-plan', 'leider', 'rare', 'desk', 'Choose the local time to release a take', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:6, home:'Opnames → take → Uitbrengen → Inplannen', act:true,
-      steps:[...songTakes(),takePage,tap('#rMain [data-step=release]'),tap('#ladAsk [data-lad=ok]'),tap('#relDlg [name=schedule]')], goal:'#relPlan input', trigger:{kind:'on the take page',path:`/opnames/${c.take}`, steps:[tap('#rMain [data-step=release]'),tap('#ladAsk [data-lad=ok]'),tap('#relDlg [name=schedule]')]} }),
+      steps:[...songTakes(),takePage,...planRelease],
+      alts:[[...songs, tap(rowTakes(c.ids.zomerregen)), tap('#sRecs .sr-t[data-take] .sr-o'), ...planRelease]],
+      goal:'#relPlan input[name=release_at]:enabled', trigger:{kind:'on the take page',path:`/opnames/${c.take}`, steps:planRelease} }),
+    // The leader reviews a specific take via the song row or library. Changing its audience remains an explicit choice on that take.
     J('leider-audience', 'leider', 'monthly', 'desk', 'Listen to a take, then decide who may hear it', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Opnames → take: waveform first, then Wie hoort dit? (U56 #7)', act: true,
       steps: [...songTakes(), takePage], alts: [[...songs, tap(rowTakes(c.ids.zomerregen)), tap('#sRecs .sr-t[data-take] .sr-o')]],
       goal: '.rladder [data-step=aanhang]',
@@ -1370,10 +1384,12 @@ export const JOURNEYS = c => {
       steps: [nav('scene')], goal: '#scWeek .scene-measure a[data-spot]' }),
     J('nob-demo', 'zonderband', 'monthly', 'phone', 'Choose a personal demo to share from Vandaag', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Vandaag → Iets laten horen → bestand → Uitbrengen', act:true,
       steps:[], goal:'#tDemo [data-demo]' }),
+    // A bandless musician opens Ik through the phone account menu. From their own recordings, check the video and audience before releasing.
     J('nob-live-uitgave', 'zonderband', 'monthly', 'phone', 'Release my own video without joining a band', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, home: 'Ik → Mijn opnames → Video → Uitbrengen', act: true,
       steps: [...ik, tap('#ovOwn .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=opnames]', { vp: 390 }), tap('#ownVideos [data-archive-action=release]')],
-      goal: '#relDlg[open] #relSave' }),
+      trigger: { kind: 'reviewing my own videos without a band', path: '/ik/opnames', steps: [tap('#ownVideos [data-archive-action=release]')] },
+      goal: '#relDlg[open]:has([name=aud]:checked) #relSave:enabled' }),
     J('nob-own-recordings', 'zonderband', 'rare', 'desk', 'Where do my own recordings go now I have no band? Add one (U36)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Overzicht → Mijn opnames → Opname toevoegen', act: true,
       steps: [...ik, tap('#ovOwn .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=opnames]', { vp: 390 })], goal: '#ownAdd' }),
     J('nob-request', 'zonderband', 'rare', 'desk', 'Start a band of my own', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'band chip → Nieuwe band beginnen', act: true,

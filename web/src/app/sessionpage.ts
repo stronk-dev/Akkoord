@@ -274,9 +274,9 @@ export async function processSource(id: number, current: () => boolean, bytes: (
   const accepted = await modal({
     title: 'Sessie verwerken?', icon: 'warn', ok: 'Bron definitief wissen', cancel: 'Annuleren',
     note: `<b>${esc(p.name || 'Hele opname')}</b> · ${bytes(p.bytes)}${p.shared ? ' · gedeeld met de band' : ' · eigen ronde'}<br><br>
-      <b>Blijft bewaard</b><br>${kept.join('<br>')}<br>
+      <b id="keptTakes">Blijft bewaard</b><br><span role="list" aria-labelledby="keptTakes">${kept.map(name => `<span role="listitem">${name}</span>`).join('<br>')}</span><br>
       De losse takes houden hun eigen audio, reacties, favorieten en referenties.<br><br>
-      <b>Gaat definitief weg</b><br>De hele bronopname, ${loss}.${missing} Ook luisterkopieën en partijen van de bron verdwijnen.<br><br>
+      <strong>Gaat definitief weg</strong><br>De hele bronopname, ${loss}.${missing} Ook luisterkopieën en partijen van de bron verdwijnen.<br><br>
       Je kunt daarna geen knip meer aanpassen of opnieuw publiceren uit deze bron.`,
   });
   if (!accepted || !current()) return;
