@@ -295,6 +295,16 @@ func (s *Store) RenewMachine(ctx context.Context, id, oldFpr, newFpr string, not
 // RevokeMachine takes a machine's access away for good; a new code is the
 // only way back. rev < 0 skips the revision check.
 func (s *Store) RevokeMachine(ctx context.Context, a Actor, id string, rev int64) (Machine, error) {
+	return s.disconnectMachine(ctx, a, id, rev, false)
+}
+
+// RetireMachine rechecks blockers in the write transaction. Emergency
+// revocation remains available independently of a planned retirement.
+func (s *Store) RetireMachine(ctx context.Context, a Actor, id string, rev int64) (Machine, error) {
+	return s.disconnectMachine(ctx, a, id, rev, true)
+}
+
+func (s *Store) disconnectMachine(ctx context.Context, a Actor, id string, rev int64, planned bool) (Machine, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return Machine{}, err
@@ -315,6 +325,23 @@ func (s *Store) RevokeMachine(ctx context.Context, a Actor, id string, rev int64
 	}
 	if m.State == "revoked" {
 		return m, nil
+	}
+	if planned {
+		var blocked bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(
+          SELECT 1 FROM placement_machines WHERE machine_id=?1 AND
+          ((subject='class:recordings' AND (
+            EXISTS(SELECT 1 FROM server_settings WHERE key=?2 AND value!='local')
+            OR EXISTS(SELECT 1 FROM recording_policies WHERE policy!='local')
+            OR EXISTS(SELECT 1 FROM server_settings WHERE key=?3 AND value=?1)))
+          OR (subject='class:catalogue' AND EXISTS(SELECT 1 FROM server_settings WHERE key=?4 AND
+             (json_extract(value,'$.where')='worker' OR json_extract(value,'$.pending')='worker')))))`,
+			id, storageSetting, returnSetting, catalogueWhereKey).Scan(&blocked); err != nil {
+			return m, err
+		}
+		if blocked {
+			return m, ErrStale
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE machines SET state = 'revoked', revoked_at = ?, rev = rev + 1 WHERE id = ?`, s.clock(), id); err != nil {
 		return m, err

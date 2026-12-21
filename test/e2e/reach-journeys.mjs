@@ -1057,6 +1057,8 @@ export const JOURNEYS = c => {
       steps: [tap('#admBtn'), ...admTab('server')], goal: '#admDisks' }),
     J('adm-machines', 'admin', 'rare', 'desk', 'Link a machine', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Machines',
       steps: [tap('#admBtn'), ...admTab('machines')], goal: '[data-machine-add]' }),
+    J('adm-move-review', 'admin', 'rare', 'desk', 'Find the catalogue location and the machine responsible before moving it', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Catalogus',
+      steps:[tap('#admBtn'), ...admTab('machines')], goal:'#admMachineCards [data-row="class:catalogue"] #admCatWhere' }),
     J('adm-storage', 'admin', 'once', 'desk', 'Check permanent audio and the playback cache before changing storage', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Beheer → Machines → Verplaatsen',
       steps: [tap('#admBtn'), ...admTab('machines')], goal: '#admMove #admStorage [data-durable]' }),
     J('adm-failed-jobs', 'admin', 'rare', 'desk', 'See what failed on a machine and retry it (Taken, M13)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Machines → Taken',

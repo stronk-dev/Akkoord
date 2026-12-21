@@ -12,6 +12,7 @@ import { icon } from './icons.ts';
 import { bytes, freeOnDisk } from './units.ts';
 import { cellText, delay, rowStatus, rowTitle, subjectTitle, summaryText, whyText, consequenceText,
   type OvMachine, type OvRow, type Overview } from './machinesview.ts';
+import type { PlacementReport } from './adminworkers.ts';
 import { typical } from './adminruns.ts';
 
 type Admin=<T=any>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
@@ -21,6 +22,12 @@ interface Offers { version?:string; os?:string; arch?:string; cpus?:number; pool
 interface Linked { id:string; name:string; state:string; offers:Offers }
 
 export const linkedCSS=`
+[data-move-steps]{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
+[data-move-steps] progress{display:block;width:100%;height:8px;accent-color:var(--accent)}
+[data-move-steps] p{margin:4px 0}
+#admMachinePlan li{margin-block:8px}
+#admMachinePlan button{min-height:44px}
+#admMachinePlan .dlga{flex-wrap:wrap}
 #admStoragePlan form{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
 #admStoragePlan .admMoveSizes{display:grid;gap:6px;border-block:1px solid var(--line);padding-block:10px}
 #admStoragePlan summary,#admStoragePlan button,#admStoragePlan label{min-height:44px;cursor:pointer}
@@ -204,7 +211,32 @@ function recordingsRow(m:OvMachine, r:OvRow, o:Overview) {
     <div class="admseg" role="radiogroup" aria-label="Opnames op ${esc(m.name)}">${recModes.map(([v,l])=>`<label><input type="radio" name="rec-${esc(m.id)}" value="${v}" data-rec="${esc(m.id)}"${v===pick?' checked':''}><span>${l}</span></label>`).join('')}</div>
     <p class="small" data-status>${esc(status)}</p>
     <div class="admrecnote"><p class="small" data-rec-note>Inclusief foto’s en video’s zonder locatie, en Partijen.${r.bands?` <b data-rec-bands-n>${r.bands} ${r.bands===1?'band kiest':'banden kiezen'} zelf.</b>`:''}</p>
-      <button type="button" class="sm" data-rec-bands="${esc(m.id)}">Per band anders…</button></div></div>`;
+      <button type="button" class="sm" data-rec-bands="${esc(m.id)}">Per band anders…</button></div>
+    ${r.held?'<div class="small" data-move-steps aria-live="polite"></div>':''}</div>`;
+}
+
+// Count only the copies each band's policy calls for. Local exceptions
+// should never leave the meter stuck below 100%.
+export function paintMove(root:HTMLElement,data:PlacementReport|null){
+  const box=root.querySelector<HTMLElement>('[data-move-steps]');
+  if(!box)return;
+  const id=box.closest<HTMLElement>('[data-machine]')?.dataset.machine;
+  if(!data||data.worker?.machine!==id){box.textContent='Wachten op de opslagcontrole…';return}
+  let total=0,done=0;
+  for(const band of data.bands){
+    const local=(band.override||data.default)==='local';
+    total+=band.Total+band.Sets+(band.Media||0);
+    done+=local?band.Local+band.LocalSets+(band.LocalMedia||0):band.Remote+band.RemoteSets+(band.RemoteMedia||0);
+  }
+  const t=data.transfers,failed=t.access+t.checksum+t.target+t.generation+t.other;
+  const remaining=t.running+t.queued+t.waiting;
+  const status=failed?`${failed} overdrachten mislukt. Controleer de opslag bij Verplaatsen.`:
+    !data.worker?.connected?'Geen verbinding. Kopiëren gaat verder zodra de machine terug is.':
+    remaining?`${t.running} bezig · ${t.queued+t.waiting} in de wachtrij`:
+    done<total?'Wachten op de volgende controle.':total?'Alle gekozen kopieën zijn gecontroleerd.':'Nog geen bestanden om te verplaatsen.';
+  const html=`${total?`<progress max="${total}" value="${done}" aria-label="Bestanden op de gekozen bestemming"></progress>
+    <p>${done} van ${total} op de gekozen bestemming</p>`:''}<p${failed?' role="alert"':''}>${status}</p>`;
+  if(box.innerHTML!==html)box.innerHTML=html;
 }
 
 function dutyRow(m:OvMachine, r:OvRow, o:Overview) {
@@ -217,6 +249,10 @@ function dutyRow(m:OvMachine, r:OvRow, o:Overview) {
     // The catalogue's place and moves sit with whoever serves it: here
     // while no machine has the duty.
     return r.subject==='class:catalogue'&&!holder?row.replace(/<\/div>$/,'<div data-catwhere></div></div>'):row;
+  }
+  if(r.subject==='class:catalogue'&&!r.held){
+    const holder=holderOf(o,r.subject);
+    if(holder)return textRow(m,r,label,'',`Verplaats de catalogus eerst terug vanaf ${holder.name}.`,{id:holder.id,name:holder.name,row:r.subject});
   }
   const locked=!!r.fixed||!!r.with||!r.can&&!r.held||m.status==='revoked';
   let status=esc(rowStatus(r,m.builtin));
@@ -293,7 +329,10 @@ export interface PageHooks {
   catalogue?:(box:HTMLElement)=>void;
 }
 
-const dutyErr:Record<string,string>={ offer:'Die machine biedt dat (nu) niet aan.', storage:'Opnames op een machine staan op deze server niet aan. Zet AKKOORD_MACHINES_LISTEN en deploy opnieuw.',
+const dutyErr:Record<string,string>={
+  datasets:'Kies eerst minstens één bron bij Server → Liedjes → Catalogus.',
+  offline:'De machine is gepauzeerd of niet bereikbaar. Hervat de machine of wacht tot die weer verbonden is.',
+  stale:'De keuze is intussen gewijzigd. Bekijk het voorstel opnieuw.',  offer:'Die machine biedt dat (nu) niet aan.', storage:'Opnames op een machine staan op deze server niet aan. Zet AKKOORD_MACHINES_LISTEN en deploy opnieuw.',
   held:'Een andere machine bewaart dit al. Haal het daar eerst weg.', in_use:'Er staan nog opnames op deze machine. Kies bij Opnames eerst Niet hier, ook per band, en wacht tot alles terug is.', session:'De opslag veranderde intussen. Herlaad de pagina.',
   last:'Niemand anders doet dit. Vink het eerst aan op een andere machine of op Deze server.', fixed:'Dit blijft altijd op deze server.', builtin:'Deze server kan niet weg.' };
 
@@ -409,11 +448,17 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
     b.disabled=false;
     if(!chk.ok){toast('Controleren lukte niet.',6000,'shake');return}
     const left=chk.j.blockers||[];
-    if(left.length){
-      toast(`${m.name} kan nog niet weg. `+left.map(x=>x==='recordings'?'Er staan nog opnames op. Kies bij Opnames Niet hier, ook per band, en wacht tot alles terug is.':'De catalogus draait erop. Kies bij Catalogus eerst Terug naar lokaal.').join(' '),10000,'shake');
-      return;
-    }
-    if(!await modal({title:`${m.name} uitfaseren?`,note:'Er staat niets meer op dat deze server nodig heeft. De machine krijgt geen taken meer en wordt losgekoppeld; wat alleen hij deed, doet Deze server weer. Opnieuw koppelen kan met een nieuwe code.',ok:'Uitfaseren'}))return;
+    const steps=(m.duties||[]).map(subject=>{
+      const blocked=left.includes(subject.slice(6));
+      const hint=subject==='class:recordings'?blocked?'Kies Niet hier, controleer ook de keuzes per band. Wacht tot alles terug is.':'Alles is terug.':
+        subject==='class:catalogue'?blocked?'Kies Terug naar Deze server of Uit.':'Zoekt hier niet meer.':
+        subject==='class:backups'?'Nieuwe back-ups stoppen. Controleer je andere back-up.':
+        subject==='job:parts'?'Zonder andere machine wachten de partijen.':'Nieuwe taken gaan naar een andere machine of Deze server.';
+      return `<li><strong>${esc(rowTitle({subject},false))}</strong> · ${hint}${blocked?` <button class="sm" value="${esc(subject)}">Bekijk stap</button>`:''}</li>`;
+    });
+    const action=await machinePlan(`${m.name} uitfaseren?`,`${steps.length?`<ul>${steps.join('')}</ul>`:''}<p>${left.length?'Rond de stappen eerst af. De machine blijft verbonden.':'Er staat niets meer op dat deze server nodig heeft. Opnieuw koppelen kan met een nieuwe code.'}</p>`,left.length?'':'Loskoppelen');
+    if(action.startsWith('class:')){showCard(root,m.id,action);return}
+    if(action!=='approve'||left.length)return;
     const res=await adm('POST',`/api/admin/machines/${encodeURIComponent(m.id)}/retire`,{rev:m.rev});
     if(res.ok)toast(`${m.name} is uitgefaseerd.`);
     else toast(res.status===409?'Er kwam intussen iets bij op de machine. Kijk opnieuw.':'Uitfaseren lukte niet.',6000,'shake');
@@ -513,7 +558,7 @@ async function setRecordings(adm:Admin,o:Overview,m:OvMachine,mode:string,was:st
     return false;
   }
   m.rev=res.j.rev;
-  toast(`${r.j.band||'Standaardopslag'} · ${modeWords[mode]}. Bekijk de voortgang bij Verplaatsen.`,4000,'nod');
+  toast(`${r.j.band||'Standaardopslag'} · ${modeWords[mode]}. De voortgang staat bij Opnames.`,4000,'nod');
   return true;
 }
 
@@ -548,9 +593,45 @@ async function perBand(adm:Admin, o:Overview, m:OvMachine, done:()=>Promise<void
   d.showModal();
 }
 
+function machinePlan(title:string,html:string,ok:string,alt=''):Promise<string>{
+  const d=document.createElement('dialog');
+  d.id='admMachinePlan'; d.className='dlg';d.setAttribute('aria-labelledby','admMachinePlanTitle');
+  d.innerHTML=`<form method="dialog"><h2 id="admMachinePlanTitle">${esc(title)}</h2>${html}
+    <div class="dlga"><button value="cancel" autofocus>Annuleren</button>${alt?`<button value="off">${esc(alt)}</button>`:''}
+      ${ok?`<button class="pri" value="approve">${esc(ok)}</button>`:''}</div></form>`;
+  document.body.append(d);
+  return new Promise(resolve=>{d.onclose=()=>{d.remove();resolve(d.returnValue)};d.showModal()});
+}
+
+interface CataloguePlan {plan:string;where:string;pending?:string;datasets:string[];need:number;free:number;reason?:string}
+async function setCatalogue(adm:Admin,m:OvMachine,on:boolean){
+  const url=`/api/admin/machines/${encodeURIComponent(m.id)}/duties`;
+  const body={subject:'class:catalogue',on,rev:m.rev,where:on?'worker':'local'};
+  const review=async()=>adm<CataloguePlan>('PUT',url,{...body,preview:true});
+  let r=await review();
+  const fail=(reason?:string)=>{toast(dutyErr[reason||'']||dutyErr.stale,7000,'shake');return false};
+  if(!r.ok)return fail(r.j?.reason);
+  const p=r.j,serving=p.where==='worker',moving=p.pending==='worker';
+  const info=on?`<p>${esc((p.datasets||[]).join(' · '))}</p><p>Voor de bouw is naar schatting ${bytes(p.need)} nodig. ${p.free?freeOnDisk(p.free):'Vrije ruimte onbekend'}.</p>
+    <p>${p.where==='off'?'Zoeken gaat voorlopig online.':'Deze server blijft zoeken tot de nieuwe index is gecontroleerd.'} Je kunt de verhuizing hier stoppen.</p>`:
+    serving?'<p>Deze server bouwt de index op en controleert hem. Tot die tijd blijft de machine zoeken. Met Uit zoek je direct alleen via online zoekdiensten.</p>':
+    moving?'<p>De bouw op de machine stopt. De huidige zoekmethode blijft werken.</p>':'<p>De catalogus wordt hier niet gebruikt. De zoekmethode blijft hetzelfde.</p>';
+  const choice=await machinePlan(on?`Catalogus naar ${m.name}?`:`Catalogus van ${m.name} halen?`,info,on?'Verhuizen':serving?'Terug naar Deze server':moving?'Verhuizing stoppen':'Taak weghalen',serving?'Uit':'');
+  if(choice==='off'){
+    body.where='off';r=await review();
+    if(!r.ok||r.j.where!=='worker')return fail(r.j?.reason);
+    if(!await modal({title:'Catalogus uitzetten?',note:'Zoeken gebruikt alleen online zoekdiensten. De bestaande index blijft op de machine.',ok:'Uitzetten'}))return false;
+  }else if(choice!=='approve')return false;
+  const saved=await adm<{reason?:string}>('PUT',url,{...body,plan:r.j.plan});
+  if(!saved.ok)return fail(saved.j?.reason);
+  toast(on?'De catalogus wordt op de machine opgebouwd.':body.where==='off'?'De catalogus staat uit.':serving?'Deze server neemt het zoeken over zodra de index klaar is.':'De taak is weggehaald.');
+  return true;
+}
+
 // One duty change, with the reasons the server can give in words.
 async function setDuty(adm:Admin, o:Overview, m:OvMachine, subject:string, on:boolean) {
   const url=`/api/admin/machines/${encodeURIComponent(m.id)}/duties`;
+  if(subject==='class:catalogue')return setCatalogue(adm,m,on);
   const label=rowTitle({subject},m.builtin).toLowerCase();
   let res=await adm<{reason?:string}>('PUT',url,{subject,on,rev:m.rev});
   if(res.status===409&&(res.j as any)?.reason==='confirm'){
@@ -564,7 +645,7 @@ async function setDuty(adm:Admin, o:Overview, m:OvMachine, subject:string, on:bo
   }
   const reserve=o.machines.find(x=>x.builtin)?.rows.find(r=>r.subject===subject&&r.held);
   if(m.builtin)toast(on?`Deze server maakt weer ${label}.`:`${label.replace(/^./,c=>c.toUpperCase())} alleen nog op machines.`);
-  else if(subject.startsWith('class:'))toast(on?`${m.name} mag nu ${label} bewaren.`+(subject==='class:catalogue'?' Verhuizen kies je direct eronder.':''):`${m.name} bewaart geen ${label} meer.`);
+  else if(subject.startsWith('class:'))toast(on?`${m.name} mag nu ${label} bewaren.`:`${m.name} bewaart geen ${label} meer.`);
   else if(on)toast(`${m.name} maakt nu ${label}.`+(reserve?` Deze server springt in na ${delay(reserve.fallback_s||60)}.`:''));
   else toast(`${m.name} maakt geen ${label} meer.`);
   return true;
