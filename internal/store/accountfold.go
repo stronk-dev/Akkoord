@@ -116,9 +116,6 @@ func foldAccountTx(ctx context.Context, tx *sql.Tx, into, from int64) error {
 			WHERE musician_cards.account_id = ?1`, into, from); err != nil {
 			return err
 		}
-		if err := exec(`DELETE FROM musician_cards WHERE account_id = ?`, from); err != nil {
-			return err
-		}
 	}
 
 	// E-mail: a confirmed address wins; otherwise into's stays.
@@ -178,6 +175,9 @@ func foldAccountTx(ctx context.Context, tx *sql.Tx, into, from int64) error {
 		}
 	}
 	for _, c := range mustBeEmpty {
+		if c[0] == "musician_cards" && fromCard && intoCard {
+			continue // the duplicate is removed after checking the channel
+		}
 		var n int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM "`+c[0]+`" WHERE "`+c[1]+`" = ?`, from).Scan(&n); err != nil {
 			return err
@@ -185,6 +185,12 @@ func foldAccountTx(ctx context.Context, tx *sql.Tx, into, from int64) error {
 		if n > 0 {
 			return fmt.Errorf("%w: %d row(s) left in %s", ErrFoldIncomplete, n, c[0])
 		}
+	}
+	// Removing a card also erases its channel. Only remove the duplicate
+	// after transferring the account references and checking the releases.
+	// Credits are tied to the old card's identity and require fresh consent.
+	if fromCard && intoCard {
+		return exec(`DELETE FROM musician_cards WHERE account_id = ?`, from)
 	}
 	return nil
 }
