@@ -17,6 +17,7 @@ import { drawStemLoad, stemLoadCSS, type StemInfo } from './stemload.ts';
 import { drawPartPolicy, partPolicyCSS } from './partpolicy.ts';
 import { catalogueAdmin, catalogueWhere } from './catalogueadmin.ts';
 import { drawServerTab } from './about.ts';
+import { drawFrameworks } from './adminframeworks.ts';
 import { drawMailAdmin } from './adminmail.ts';
 import { drawLifecycle, lifecycleCards, lifecycleCSS, type Shutdown } from './adminlifecycle.ts';
 import { drawBackup } from './adminbackup.ts';
@@ -464,6 +465,8 @@ async function drawTab() {
         await withQueue(panel,drawPartPolicy($('admPartPolicy'),adm,size,()=>updateQueue(panel),band));
       }else if(view==='meldingen'){
         panel.innerHTML='<div id="admPushBox"></div>';drawPush($('admPushBox'));
+      }else if(view==='video'){
+        panel.innerHTML='<div id="admFWBox"></div>';await drawFrameworks($('admFWBox'),adm);
       }else if(view==='email'){
         panel.innerHTML='<div id="admMailBox"></div>';await drawMailAdmin($('admMailBox'),adm,saved);
       }else{
@@ -586,7 +589,7 @@ function drawPlans(body:HTMLElement) {
       <p class="small">Opslag is het totaal van opnames, partijen en media. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische partijen volgen de selectie onder Inrichten → Partijen.
         Bands zien hun plan, de beschrijving en hun gebruik onder Band → Instellingen → Plan en gebruik. Akkoord toont geen prijzen: zet eventuele voorwaarden zelf in de beschrijving.
         Loopt de einddatum van een band af, dan werkt alles nog tijdens het respijt. Daarna gaat de band terug naar Basis. Er wordt niets verwijderd of op slot gezet.</p>
-      ${ov!.ceilings.live?'':'<p class="small" data-live-later>Live uitzenden komt later. Bands zien het pas als het op deze server werkt.</p>'}
+      ${ov!.ceilings.live?'':'<p class="small" data-live-later>Live via FrameWorks staat uit. Lokale video blijft beschikbaar. Kijk bij <a href="/beheer?tab=inrichten&amp;view=video">Video en live</a> voor de verbinding.</p>'}
       <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0, rev:0, parts:'off', max_file_mb:0, video:false, alignment:false, live:false, description:'', offered:true })}</div></section>`;
   drawPlanRequests(body.querySelector<HTMLElement>('#admPlanReqs')!);
   const defaults=body.querySelector<HTMLFormElement>('#admPlanDefaults')!;
@@ -687,7 +690,7 @@ function ceiling(k:keyof Features) {
   if (k==='parts' && c.parts && !c.parts_online) return 'Machine offline';
   if (k==='video' && c.media && !c.video) return 'Uit op de server · geen ffmpeg hier en geen machine voor videowerk';
   if (k==='alignment' && !c.alignment) return 'Uit op de server · geen ffmpeg hier en geen machine voor uitlijnen';
-  return c[k]?'':k==='live'?'Nog niet beschikbaar':'Uit op de server';
+  return c[k]?'':k==='live'?'FrameWorks staat uit':'Uit op de server';
 }
 
 function planRow(p:Plan) {
@@ -862,6 +865,7 @@ async function drawBand(body:HTMLElement,id:number) {
       <p class="small">Per opname ${numeric(smaller(max_recording_mb,plan.max_file_mb))} · per mediabestand ${numeric(smaller(max_media_mb,plan.max_file_mb))}</p>
     </section>
     <form class="admcard" id="admExceptions"><h3>Rechten en uitzonderingen</h3>
+      ${!ov!.ceilings.live && b.effective.live?'<p class="small">Live toegestaan voor deze band. FrameWorks staat uit.</p>':''}
       <p class="small">${esc(plan.label)} · uitnodigen ${capText(plan.may_invite)} · openbare bandpagina ${capText(plan.may_public!==false)}. De server bepaalt wat beschikbaar is.</p>
       <div class="admfeature">${keys.map(k=>k!=='live'||ov!.ceilings.live?select(k):`<select name="live" hidden><option value=""${b.overrides?.live==null?' selected':''}></option><option value="on"${b.overrides?.live===true?' selected':''}></option><option value="off"${b.overrides?.live===false?' selected':''}></option></select>`).join('')}</div>
       <p class="small" id="admBandParts">${bandParts(r.j)}</p>

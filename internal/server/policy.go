@@ -80,6 +80,7 @@ Alleen als jij er zelf om vraagt:
 - Als je online naar een liedje of afspeellink zoekt, kan de server de artiest, titel of een opnamecode opvragen bij **MusicBrainz, iTunes, Deezer, Cover Art Archive, YouTube** en, als de beheerder sleutels heeft ingesteld, **Spotify**. De beheerder kan Deezer uitzetten. Deze diensten krijgen geen accountgegevens, bandgegevens, bladen of audio. Met Alleen lokaal zoek je zonder externe diensten.
 - **YouTube** (youtube-nocookie.com, of youtube.com als je dat kiest) en **Spotify** krijgen het nummer van de video of het lied als je op een ingesloten speler drukt. Uit te zetten of te kiezen in Ik → Instellingen.
 - **Spotify**, als je in Ik → Instellingen je eigen Spotify koppelt: Akkoord bewaart je koppeling versleuteld en stuurt alleen de naam van een afspeellijst die jij kiest en de Spotify-nummers die al bij jullie liedjes staan. Zet je Hele nummers aan, dan krijgt Spotify ook waar je in het nummer bent en op welk apparaat het speelt, alleen als jij afspeelt, pauzeert of verspringt; de speler van Spotify laadt dan in je browser (sdk.scdn.co). Spotify vraagt daarbij toestemming voor je naam en e-mailadres; Akkoord vraagt die niet op en bewaart niets van wat Spotify terugstuurt. Nooit teksten, akkoorden, bandnamen of leden. Ontkoppelen wist de koppeling meteen. [[haal deze regel weg als je Koppelen per lid niet aanzet]]
+{{frameworks}}
 - **De pushdienst van je browsermaker** (Google, Mozilla, Apple of Microsoft) bezorgt een melding als je meldingen op een apparaat aanzet en Akkoord dicht is. Het bericht is versleuteld: de pushdienst ziet dat er iets binnenkomt, niet wat. Er staan nooit songteksten of berichten in. [[haal deze regel weg als je pushmeldingen uitzet met akkoord admin set push off]]
 - **De mailserver van de beheerder** ([[naam van je mailprovider of hoster]]) verstuurt de mail als je een e-mailadres toevoegt. Mail is niet versleuteld zoals een pushmelding: de mailserver en je eigen mailprovider kunnen hem lezen. Er staan nooit songteksten of berichten in. [[haal deze regel weg als je e-mail niet gebruikt]]
 Waar de server staat: [[kies er één: "De server staat bij de beheerder thuis, in (land). Er is geen hostingbedrijf dat de gegevens bewaart." of "De server is gehuurd bij (hostingbedrijf) in (land), dat de gegevens voor ons bewaart."]]
@@ -217,6 +218,13 @@ func (s *server) policyPage(key string) http.HandlerFunc {
 		}
 		// The Lang niet gebruikt threshold (Beheer → Mensen), also in the
 		// operator's own text while it keeps the {{maanden}} fill-in.
+		if key == "privacy" {
+			line := ""
+			if c, err := s.st.Frameworks(r.Context()); err == nil && c.On {
+				line = "- **Video en live via FrameWorks**. Bij gebruik gaan video’s en livebeelden naar FrameWorks. Tijdens het kijken krijgt FrameWorks je IP-adres. Akkoord stuurt geen accountgegevens, namen, liedteksten of chatberichten."
+			}
+			text = strings.ReplaceAll(text, "{{frameworks}}", line)
+		}
 		text = strings.ReplaceAll(text, inactiveToken, strconv.Itoa(s.st.InactiveMonths(r.Context())))
 		text = strings.ReplaceAll(text, eveningKeepToken, strconv.Itoa(store.EveningKeepDays))
 		var nav strings.Builder

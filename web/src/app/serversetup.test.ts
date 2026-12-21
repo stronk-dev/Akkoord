@@ -21,7 +21,7 @@ const item = (j: {items: {label: string}[]}, label: string) => j.items.find(i =>
 
 test('a fresh server: keyless sources make song lookup Aan; extras are listed with what they add', () => {
   const j = byId(fresh());
-  assert.deepEqual(Object.keys(j), ['liedjes', 'akkoorden', 'meldingen', 'email', 'opnames', 'publiek', 'partijen']);
+  assert.deepEqual(Object.keys(j), ['liedjes', 'akkoorden', 'meldingen', 'email', 'video', 'opnames', 'publiek', 'partijen']);
   assert.equal(j.liedjes.state, 'aan');
   assert.ok(item(j.liedjes, 'Deezer').on);
   for (const x of ['Spotify', 'YouTube', 'MusicBrainz-index']) {
@@ -198,4 +198,13 @@ test('e-mail: uit without a mail server, deels until a test mail arrives, aan af
   assert.equal(j.state, 'deels');
   assert.equal(j.action.label, 'E-mail aanzetten');
   assert.equal(byId(fresh()).email.state, 'onbekend');
+});
+
+test('FrameWorks is optional and its admin journey requires verification and a healthy connection', () => {
+  const view=(ready:boolean,verified:boolean,failures=0)=>byId({...fresh(),frameworks:{ready,verified,failures,connected:true}}).video;
+  assert.equal(view(false,false).state,'uit');
+  assert.match(view(false,false).items[0].note!,/nog niet geverifieerd/);
+  assert.match(view(false,true,3).items[0].note!,/verstoord/);
+  assert.equal(view(true,true).state,'aan');
+  assert.match(view(true,true).action.to,/focus=admFWBox/);
 });

@@ -1484,6 +1484,53 @@ A lid or invaller can rehearse without making a setlist first. Each browser keep
 - **Pruning and privacy.** The worker only serves its allowlist and matches the member to the band's cached identity. A fresh identity clears memberships no longer eligible, including other bands. Sign-out, a 401 or switching off clears all band caches. Leaving one band removes that band's cache. Deleted songs and sets, superseded versions, old agendas and old months leave after a refresh. Per-owner browser bookkeeping stores ids, revision stamps, view offsets and dates without titles or lyrics. The device requests persistent storage and displays the browser's estimate of total Akkoord usage, including the shell.
 - **Readiness.** The setlist and event badges check actual stored keys, including pinned versions, views, ink and rehearsal agendas. Browser eviction and incomplete downloads show a partial result. Song and setlist drafts still carry their base revision and go through the normal conflict path when back online.
 
+## 9e. FrameWorks video connector
+
+The server owns one optional tenant connection, initially off. The
+operator uses Beheer → Inrichten → Video en live. A fresh admin session is
+required for changes. `internal/frameworks` is the only client. It posts
+typed operations to one HTTPS GraphQL endpoint with a bearer token, refuses
+redirects and discards provider error bodies. Neither credentials nor
+provider IDs appear in admin responses, logs, status reports or exports.
+The server stores the token, tenant ID and signing material sealed under
+`provider.key` and bound to the endpoint and installation prefix. A token
+file is bound to the operator's pinned endpoint instead.
+
+The connection checks tenant verification, tier, retention and active keys.
+An unverified tenant cannot issue playback grants. Initial setup chooses
+the longest allowed VOD and recording retention for this dedicated tenant.
+FrameWorks creates the ES256 key and returns its private half once. Only
+the public identifier is used in policies. Rotation adds the new key to the
+object policies before saving it locally and revoking the old key. Every
+audience check remains Akkoord's responsibility. A signed playback grant
+has one opaque audience, a random subject and a five-minute expiry.
+
+Object names use `ak-{random server}-{kind}-{random id}`. Never include a
+member or band identifier, song, note, chat message, photo, audio track or
+location metadata. A future video or live job must register the source and
+apply the JWT policy before handing out a playback or ingest address.
+Connecting does not itself change placement or expose any audience route.
+The default privacy template expands `{{frameworks}}` to one removable
+line while enabled. A custom policy can place that marker where needed.
+
+`fw_objects` is a durable server-only work queue. A poll or deletion is
+eligible by state and due time, one per second. It survives restarts and
+source deletion, unlike jobs owned by a media file. Removing the media,
+event, band or personal account detaches the row and schedules deletion.
+The account's personal media and the band's shared media have separate
+export projections, with only local IDs, state, usage and dates. A missing
+remote object counts as deleted. Tombstones expire after 30 days.
+Three consecutive failures pause work until the next one-minute probe.
+There is no background tenant inventory and no inbound webhook.
+
+Pausing stops remote work without removing content. Manual *Controleren*
+compares the inventory with the local registry. Confirmed disconnect first
+refuses any sole copy, then includes orphaned objects bearing the exact
+installation prefix. The connector retains the sealed credentials until a
+fresh inventory is empty and its keys are revoked. Restoring a sole original
+belongs to the placement workflow. The in-memory `-fake-frameworks`
+transport supports lifecycle and admin tests without a live provider.
+
 ## 10. Conversations, spaces and notices
 
 ### Part proposals

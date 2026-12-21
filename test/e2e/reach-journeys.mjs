@@ -1299,6 +1299,9 @@ export const JOURNEYS = c => {
     J('adm-admission', 'admin', 'rare', 'phone', 'Suspicious invitations are spreading. Find the pause control before investigating the queue', {
       moment:'glance', hands:'one', eyes:'glance', noise:'quiet', momentBudget:3, home:'Beheer → Toelaten → Pauzes',
       steps:[tap('#admBtn'), ...admTab('toelaten'), tap('[data-jump=admPauses]')], goal:'#admPauses [data-pause=invites] [name=on]' }),
+    J('adm-frameworks', 'admin', 'once', 'desk', 'Connect the server video provider and verify its account', {
+      moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Inrichten → Video en live',
+      steps:[tap('#admBtn'), ...admTab('inrichten'), tap('.admsubs [data-view=video]')], goal:'#fwEndpoint' }),
     J('adm-spotify', 'admin', 'once', 'desk', 'Set up Spotify for the server and see where to enable account links', {
       moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Inrichten → Spotify',
       steps:[tap('#admBtn'), ...admTab('inrichten'), tap('.admsubs [data-view=spotify]')], goal:'#admSpotifyKeys [name=spotify_id]' }),

@@ -15,6 +15,11 @@ What bands see in the app is not listed here.
   working. The `/api/avond` routes add `offer`, `accept`, `mail` and read-only
   `news`. Multi-request writes must specify `request` alongside `code`.
 - Processing machines check H.264 encoders and can make video playback copies with NVIDIA GPUs. `-devices` also selects video hardware. `-slots video=1` and `-nvenc-sessions 1` bound concurrent work.
+- Migration `0170_frameworks` adds the optional video connector and its durable
+  lifecycle queue. Beheer → Inrichten → Video en live and
+  `GET/POST /api/admin/frameworks` manage the connection. Defaults to off.
+  `akkoord admin set frameworks off` pauses it without deleting stored objects.
+  Operators can bind `-frameworks-token-file` to `-frameworks-api`.
 
 - Samen on Podium reports visible line numbers per follower tab for the current cue. Only the leader's tab receives them, in memory for the session lease.
 - `GET /api/me/agenda?open=YYYY-MM-DD` lists the account's unanswered day parts across bands. The band planner and its availability writes remain band-scoped.
