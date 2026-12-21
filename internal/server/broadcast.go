@@ -291,7 +291,13 @@ func (s *server) visibleLiveNotice(ctx context.Context, id, acct int64) bool {
 		return false
 	}
 	b, err := s.st.LiveStream(ctx, id)
-	return err == nil && b.Event == 0 && !b.Trial && s.mayWatch(ctx, c, b, acct)
+	if err != nil || b.Trial || !s.mayWatch(ctx, c, b, acct) {
+		return false
+	}
+	if b.Event == 0 {
+		return s.st.CardChannelVisible(ctx, acct, b.Streamer)
+	}
+	return b.Workspace != 0 && !s.st.ModHidden(ctx, "band", b.Workspace)
 }
 
 // Re-evaluate the entire gate on every grant, including renewals and the

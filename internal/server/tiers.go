@@ -129,7 +129,7 @@ var homeRoutes = []string{
 	"PUT /api/me/videos/{id}/poster", "PUT /api/me/videos/{id}/show",
 	"GET /api/me/agenda", "GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",
 	// An evening can be hosted without a band. The organizer acts only as the account.
-	"GET /api/scene/agenda", "GET /api/scene/events/{id}", "PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
+	"GET /api/scene/live", "GET /api/scene/agenda", "GET /api/scene/events/{id}", "PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
 	"PUT /api/scene/events/{id}/series-follow", "POST /api/scene/events/{id}/rsvps/{rid}", "POST /api/reports",
 	"POST /api/scene/avonden", "PUT /api/scene/avonden/{id}", "POST /api/scene/avonden/{id}/oproep",
 	"GET /api/wbw/events/{id}", "POST /api/wbw/events/{id}/expenses", "GET /api/wbw",
@@ -236,7 +236,7 @@ var aanhangRoutes = []string{
 	// The scene (social.go): the hub agenda, Volgen, an event page trimmed to
 	// the viewer and an RSVP as publiek (store.CheckCategory refuses meespelen
 	// for an aanhang profile). No pool, songs or takes: those are for players.
-	"GET /api/muzikanten/{id}/channel", "GET /api/scene/agenda", "PUT /api/scene/follow/{id}", "PUT /api/muzikanten/{id}/follow", "GET /api/scene/events/{id}",
+	"GET /api/muzikanten/{id}/channel", "GET /api/scene/live", "GET /api/scene/agenda", "PUT /api/scene/follow/{id}", "PUT /api/muzikanten/{id}/follow", "GET /api/scene/events/{id}",
 	"PUT /api/scene/events/{id}/series-follow", "PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
 	// Pleinen (pleinen.go): only those open to aanhang (store.Pleinen and
 	// CanSeeConversation); no proposing, moderating or cards.
