@@ -7563,7 +7563,7 @@ body.landing nav.rail,body.landing header.top{display:none}
 .lnd .float .k{display:flex;gap:6px;align-items:center;font-weight:700}
 .lnd .float .k .ic{color:var(--at)}
 .lnd .yn{display:flex;gap:6px;margin-top:4px}
-.lnd .yn span{flex:1;text-align:center;border:1px solid var(--line);border-radius:8px;padding:4px 0;font-weight:650;font-size:13px;white-space:nowrap}
+.lnd .yn span{flex:1 0 auto;text-align:center;border:1px solid var(--line);border-radius:8px;padding:4px 0;font-weight:650;font-size:13px;white-space:nowrap}
 .lnd .yn span.on{background:var(--ok);border-color:var(--ok);color:#fff}
 /* two sides */
 .lnd .sides{display:grid;grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr);margin-top:34px;align-items:stretch}
@@ -7876,7 +7876,7 @@ body.landing nav.rail,body.landing header.top{display:none}
   .lnd .doors .btn{flex:1 1 100%}
   .lnd .pic{min-height:330px}
   .lndSheet{left:0;width:88%;padding:16px;font-size:13px}
-  .lnd .float.ag{top:62%;width:210px}
+  .lnd .float.ag{top:62%;width:min(224px,100%)}
   .lnd .float.sc{display:none}
   .lnd .sides{grid-template-columns:minmax(0,1fr)}
   .lnd .bridge{height:56px}
