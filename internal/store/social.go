@@ -1120,6 +1120,9 @@ const sceneNoticeShown = `(n.kind!='reply' OR n.what NOT IN ('first-post','unans
     WHERE e.id=n.event_id AND e.state='bevestigd' AND se.visibility='hub'))
     AND (n.kind <> 'event' OR n.what <> 'series' OR EXISTS (
         SELECT 1` + seriesCandidate + ` AND f.account_id=n.account_id AND e.id=n.event_id AND e.day=n.day AND e.day>=?))
+    AND (n.kind <> 'live' OR n.release_id IS NULL OR EXISTS (SELECT 1 FROM releases x
+     WHERE x.id=n.release_id AND x.premiere=1 AND x.release_at IS NULL AND x.state='live' AND x.mod_hidden=0
+     AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind='release' AND h.target_id=x.id)))
     AND (n.kind <> 'release_comment' OR EXISTS (SELECT 1 FROM releases x
      WHERE x.id=n.release_id AND x.state='live' AND x.mod_hidden=0 AND x.replies!='off' AND
      (x.account_id=n.account_id OR EXISTS(SELECT 1 FROM members a WHERE a.workspace_id=x.workspace_id AND a.account_id=n.account_id AND a.tier='lid' AND a.removed_at IS NULL))))
@@ -1187,7 +1190,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 			own = true
 			out = append(out, BandNotice{Notice: n})
 			continue
-		case "release", "post", "rec", "release_comment": // a band or musician you follow (following.go): the release's page, and Niet meer volgen
+		case "live", "release", "post", "rec", "release_comment": // a band or musician you follow (following.go): the release's page, and Niet meer volgen
 			n.Following, n.Release, n.detail = following, release, detail
 		case "digest":
 			if detail != "" {
@@ -1216,6 +1219,34 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 	visible := out[:0]
 	for i := range out {
 		n := &out[i].Notice
+		if n.Kind == "scene-live" && n.Release != 0 {
+			// Re-evaluate the audience even for a delivered notice. The
+			// original room may have ended or become private in the meantime.
+			x, err := s.ReleaseByID(ctx, n.Release)
+			if err != nil || x.Band != n.FollowBand {
+				continue
+			}
+			tiers, err := s.AccountTiers(ctx, acct)
+			if err != nil || !s.ReleaseShownTo(ctx, acct, tiers[x.Band], x) {
+				continue
+			}
+			if x.Account != 0 {
+				owner, err := s.CardAccount(ctx, n.FollowCard)
+				if err != nil || owner != x.Account {
+					continue
+				}
+				n.Page = "/scene/muzikanten/" + strconv.FormatInt(n.FollowCard, 10)
+			} else {
+				n.Page = "/scene/bands/" + strconv.FormatInt(n.FollowBand, 10)
+			}
+			n.Page += "/r/" + strconv.FormatInt(n.Release, 10)
+			n.What = x.Title
+			if !x.PremiereLive(nowMS()) {
+				n.Kind = "scene-release"
+			}
+			visible = append(visible, out[i])
+			continue
+		}
 		if n.Kind == "scene-release_comment" {
 			if s.releaseCommentNotice(ctx, acct, n) {
 				visible = append(visible, out[i])

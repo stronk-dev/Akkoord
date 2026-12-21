@@ -81,7 +81,7 @@ func (s *server) tellFollowers(ctx context.Context, x store.Release, told map[in
 		if told[a] {
 			continue
 		}
-		s.st.TellFollower(ctx, a, store.FollowOwner{Band: x.Band, Name: b.Name}, "release", x.ID, x.Title, now)
+		s.st.TellFollower(ctx, a, store.FollowOwner{Band: x.Band, Name: b.Name}, x.NoticeKind(now.UnixMilli()), x.ID, x.Title, now)
 		s.hub.publishAccount(a, liveEvent{Type: "changed", Topic: "notices"})
 	}
 }

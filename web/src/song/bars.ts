@@ -217,6 +217,24 @@ export function removeBarAt(src: string, row: number, tok: number): string {
 /** A sheet line in the text: rows [start, end) (a chord line over its lyric is two rows). */
 export interface Unit { start: number; end: number }
 
+/**
+ * Boundaries that can move at least one musical line without emptying
+ * either side. Use the editor's existing parse for the permanent handles.
+ */
+export function movableHeads(kinds: ReturnType<typeof lineKinds>, pairs: ReturnType<typeof pairRows>): Set<number> {
+  const out = new Set<number>();
+  let head = -1, prev = 0, count = 0;
+  for (let i = 0; i < kinds.length; i++) {
+    if (kinds[i].kind === 'header') {
+      if (head >= 0 && count > 1) out.add(i);
+      prev = head; head = i; count = 0;
+    } else if (kinds[i].kind !== 'blank' && !pairs.has(i - 1)) {
+      if (++count === 2 && prev >= 0) out.add(head);
+    }
+  }
+  return out;
+}
+
 /** The [Section] headers and sheet lines of a text, in order. */
 export function sheetLines(src: string): { heads: number[]; units: Unit[] } {
   const kinds = lineKinds(src), pr = pairRows(src), heads: number[] = [], units: Unit[] = [];

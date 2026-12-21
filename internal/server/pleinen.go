@@ -1073,12 +1073,18 @@ func (s *server) sweepPleinen(client string) {
 func (s *server) sweepPleinOrphans() {
 	s.publishScheduled(contextBG())
 	s.sweepPleinen("")
+	premiere := time.NewTicker(time.Second)
+	defer premiere.Stop()
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	for {
 		select {
 		case <-s.streams.closing:
 			return
+		case <-premiere.C:
+			if s.st.PremiereDue(contextBG(), s.now().UnixMilli()) {
+				s.publishScheduled(contextBG())
+			}
 		case <-t.C:
 			s.publishScheduled(contextBG())
 			s.sweepPleinen("")

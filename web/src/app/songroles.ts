@@ -10,14 +10,14 @@ import { onLive } from './live.ts';
 import { instSelect, instValue, instStyle, wireInst, showInst, OTHER } from './instpick.ts';
 
 type Source = 'lineup' | 'song' | 'version' | 'set' | 'event';
-interface Player { id:number; offer?:boolean }
+interface Player { id:number; former_name?:string; offer?:boolean }
 interface Person { id:number; name:string; roles?:string[]; tier:string; answer?:string }
 export interface SongPart {
   key:string; label:string; instrument:string; cue?:string;
   state:'open'|'skip'|'assigned'; players:Player[]; source?:Source; review?:boolean;
 }
 export interface Target { song:number; version?:number; set?:number; event?:number }
-interface Change { author:number; at:number; key:string; before?:SongPart; after?:SongPart }
+interface Change { author:number; author_name?:string; at:number; key:string; before?:SongPart; after?:SongPart }
 export interface SongRoles extends Target {
   title:string; base:string; decision_id?:number; scope:Source; parts:SongPart[]; members:Person[]; history?:Change[];
 }
@@ -45,8 +45,8 @@ const problem = (r:SongRoles,p:SongPart) => {
 };
 const pretty=(s:string)=>s.slice(0,1).toLocaleUpperCase('nl')+s.slice(1);
 const roster = (r:SongRoles,p:SongPart) => p.state==='skip'?'Niet nodig':p.state==='open'?'Open':
-  p.players.map(a=>[name(r,a.id),a.offer?'aangeboden':p.source==='lineup'?'':'afgesproken',
-    r.event?({niet:'kan niet',kan:'kan',misschien:'misschien'}[answer(r,a)??'']??'geen antwoord'):''
+  p.players.map(a=>[a.former_name||name(r,a.id),a.offer?'aangeboden':p.source==='lineup'?'':'afgesproken',
+    r.event&&!a.former_name?({niet:'kan niet',kan:'kan',misschien:'misschien'}[answer(r,a)??'']??'geen antwoord'):''
   ].filter(Boolean).join(' · ')).join(', ');
 const describe = (r:SongRoles,p?:SongPart|null) => p?[p.label,roster(r,p),p.cue].filter(Boolean).join(' · '):'Geen eigen afspraak';
 
@@ -309,7 +309,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
         ${secondary?`<button class="sm" data-role="more" aria-controls="srExtra${i}" aria-expanded="false" aria-label="Meer voor ${esc(p.label)}">${icon('dots')}</button>`:''}
         </div><template>${secondary}</template><div id="srExtra${i}" class="srActions srExtra"></div></section>`;
     };
-    const recent=r.history?.filter(h=>h.key).map(h=>`<div class="small"><strong>${esc(name(r,h.author))}</strong> · ${esc(new Date(h.at*1000).toLocaleString('nl-NL'))}<br>${esc(describe(r,h.before))} → ${esc(describe(r,h.after))}</div>`).join('');
+    const recent=r.history?.filter(h=>h.key).map(h=>`<div class="small"><strong>${esc(h.author_name||name(r,h.author))}</strong> · ${esc(new Date(h.at*1000).toLocaleString('nl-NL'))}<br>${esc(describe(r,h.before))} → ${esc(describe(r,h.after))}</div>`).join('');
     const unsaved=pending?`<div class="srDraft"><strong>Niet opgeslagen</strong>
       <p class="small">Nu · ${esc(describe(r,r.parts.find(p=>p.key===pending!.key)))}</p><p>Jouw keuze · ${esc(describe(r,pending.part))}</p>
       <div class="srActions"><button class="sm" data-role="retry">${pending.base===r.base?'Opnieuw proberen':'Keuze bekijken'}</button><button class="sm" data-role="discard">Verwerpen</button></div></div>`:'';

@@ -409,6 +409,24 @@ dialog:is(#songImport,#alignDlg,#rReview,.rec-decision){
 #imNotice:empty,#imLinks [role=status]:empty,#imChordHits:empty{display:none}
 #imHits .imTags{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
 #imHits .imTags span{padding:3px 8px;border-radius:20px;background:var(--bg);font-size:12px}
+#imVocals{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+#imVocals input{width:20px;height:20px}
+#imMissing:empty{display:none}
+#imReview.imCover :is(#imMode,.bron-c label){min-height:44px}
+#imReview.imCover #imModeLabel{font-weight:600}
+#imReview.imCover .imOptions{gap:8px}
+#imReview.imCover #imMode{width:100%}
+.coverFind{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px;overflow-wrap:anywhere}
+.coverFind button{white-space:normal;min-height:44px}
+#coverNext{flex:1 0 100%;min-width:0;gap:6px;flex-wrap:wrap;font-size:14px}
+#coverNext button{min-width:44px;min-height:44px}
+@media(max-width:899px){
+ #imReview.imCover .imTextReview{display:contents}
+ #imReview.imCover #imSheet{grid-row:2;max-height:25dvh}
+ #imReview.imCover .imOptions{grid-row:3}
+ #imReview.imCover #imBody{height:25dvh}
+ #coverNext>span{display:none}
+}
 #imChoices{padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card);overflow-wrap:anywhere}
 .imRelease{display:flex;align-items:center;gap:12px}
 .imRelease img{border-radius:8px;object-fit:cover}
@@ -601,7 +619,10 @@ textarea#src::selection{background:color-mix(in srgb,var(--acc) 30%,transparent)
 textarea#src[readonly]{caret-color:transparent}
 #srcHl{overflow:hidden;background:var(--bg);color:var(--ink);pointer-events:none}
 #srcHl .h-c{color:var(--editor-chord,var(--accent-text));font-weight:var(--ak-chord-w,700)}
-#srcHl .h-s{color:var(--sup,#7a5cff);font-weight:700}
+#srcHl .h-s{position:relative;color:var(--sup,#7a5cff);font-weight:700}
+#srcHl .h-boundary{position:absolute;left:calc(100% + 1ch);width:5ch;top:50%;border-top:1px solid currentColor;opacity:.65}
+#srcHl .h-boundary::after{content:"";position:absolute;left:1.5ch;top:-.33em;width:2ch;height:.56em;background:radial-gradient(currentColor 35%,transparent 42%) 0 0/.5ch .28em,var(--bg)}
+#srcHl .h-hot .h-boundary{opacity:1}
 #srcHl .h-k{color:var(--mut)}#srcHl .h-v{color:var(--ink);font-weight:600}
 #srcHl .h-n{color:light-dark(#2f5fa7,#93baff);background:#2f5fa714}#srcHl .h-t{color:var(--mut)}#srcHl .h-g{color:var(--mut)}#srcHl .h-x{text-decoration:wavy underline var(--acc)}
 #srcHl .h-b{color:var(--mut);font-weight:700}

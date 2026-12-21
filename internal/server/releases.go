@@ -68,7 +68,11 @@ const (
 // releaseView is a release as a viewer sees it. The lid fields are only
 // filled for the band's own lids.
 type releaseView struct {
-	CommentMode string `json:"comment_mode,omitempty"`
+	Premiere      bool   `json:"premiere,omitempty"`
+	PremiereStart int64  `json:"premiere_start,omitempty"`
+	PremiereUntil int64  `json:"premiere_until,omitempty"`
+	ServerNow     int64  `json:"server_now,omitempty"`
+	CommentMode   string `json:"comment_mode,omitempty"`
 
 	ReleaseAt     int64            `json:"release_at,omitempty"`
 	Recs          []store.Rec      `json:"recs,omitempty"`
@@ -238,6 +242,14 @@ func (s *server) releaseOut(ctx context.Context, c releaseCtx, bandName string) 
 	if !c.live() {
 		v.Audio, v.Download = "", ""
 	}
+	if x.Premiere && c.live() {
+		now := s.now().UnixMilli()
+		if x.ReleaseAt != 0 && v.Mine {
+			v.Premiere, v.PremiereStart = true, x.ReleaseAt
+		} else if x.PremiereLive(now) {
+			v.Premiere, v.PremiereStart, v.PremiereUntil = true, x.CreatedAt, x.PremiereUntil
+		}
+	}
 	return v
 }
 
@@ -255,6 +267,7 @@ func (s *server) publicSlug(ctx context.Context, ws int64) string {
 // releaseReq is the form; a field left out keeps its value (on a new
 // release: its default).
 type releaseReq struct {
+	Premiere  *bool                 `json:"premiere"`
 	ReleaseAt *int64                `json:"release_at"`
 	Rights    bool                  `json:"rights"`
 	Credits   []store.ReleaseCredit `json:"credits"`
@@ -278,12 +291,13 @@ type releaseReq struct {
 // refuse answers a refused form with what the app explains.
 func refuseRelease(w http.ResponseWriter, why string) {
 	msg := map[string]string{
-		"rights":   "public release requires everyone’s agreement",
-		"details":  "invalid release links or credits",
-		"own_work": "public and download need eigen werk",
-		"covers":   "covers stay with the band's aanhang on this server",
-		"lyrics":   "no song text in the note",
-		"other":    "someone else's track is never released",
+		"no_duration": "a premiere needs a known duration",
+		"rights":      "public release requires everyone’s agreement",
+		"details":     "invalid release links or credits",
+		"own_work":    "public and download need eigen werk",
+		"covers":      "covers stay with the band's aanhang on this server",
+		"lyrics":      "no song text in the note",
+		"other":       "someone else's track is never released",
 	}[why]
 	writeJSON(w, http.StatusBadRequest, map[string]any{"error": msg, why: true})
 }
@@ -296,6 +310,19 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 			return "", errBadAudience
 		}
 		x.ReleaseAt = *req.ReleaseAt
+	}
+	if req.Premiere != nil && x.Premiere != *req.Premiere {
+		if x.ReleaseAt <= s.now().UnixMilli() {
+			return "", errBadAudience
+		}
+		x.Premiere = *req.Premiere
+		x.PremiereHost = 0
+		if x.Premiere && x.Account == 0 {
+			x.PremiereHost = m.Account
+		}
+	}
+	if x.Premiere && x.ReleaseAt != 0 && rec.Duration <= 0 {
+		return "no_duration", nil
 	}
 	if rec.OtherArtists() {
 		return "other", nil
@@ -725,6 +752,9 @@ func (s *server) getRelease(w http.ResponseWriter, r *http.Request) {
 		follows, _ := s.st.Follows(r.Context(), member(r).Account)
 		f := follows[c.x.Band]
 		v.Followed = &f
+	}
+	if v.Premiere {
+		v.ServerNow = s.now().UnixMilli()
 	}
 	writeJSON(w, http.StatusOK, v)
 }

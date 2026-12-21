@@ -48,9 +48,12 @@ export function spotOf(where: string | undefined): Spot | null {
 }
 
 /** The activities a page may announce (the server keeps this same list, live.go liveDoing). */
-export const DOING: Record<string, string> = { edit: 'bewerkt', play: 'speelt mee', record: 'neemt op', listen: 'luistert' };
+export const DOING = {
+  record: 'neemt op', edit: 'bewerkt', sing: 'zingt mee', practice: 'oefent', play: 'speelt mee', listen: 'luistert',
+};
+export type Activity = keyof typeof DOING;
 /** When a page does several at once, the one that matters most to the band. */
-export const DOING_ORDER = ['record', 'edit', 'play', 'listen'];
+export const DOING_ORDER: readonly string[] = Object.keys(DOING);
 
 /** "Liedjes: Maybe in Time", or the area alone when the item has no title for this viewer. */
 export function placeLabel(s: Spot, title?: string | null): string {
@@ -61,9 +64,11 @@ export function placeLabel(s: Spot, title?: string | null): string {
 /** The whole line: "Anna · Liedjes: Maybe in Time", "Anna bewerkt Maybe in Time",
  *  "Anna luistert · Opnames", "Anna heeft Akkoord open". */
 export function presenceLine(name: string, where: string | undefined, doing: string | undefined, title?: string | null): string {
-  const s = spotOf(where), verb = doing ? DOING[doing] : '';
+  const s = spotOf(where), verb = doing && Object.prototype.hasOwnProperty.call(DOING, doing) ? DOING[doing as Activity] : '';
   if (!s) return verb ? `${name} ${verb}` : `${name} heeft Akkoord open`;
   if (s.own) return `${name} · eigen instellingen`;
+  if (doing === 'practice' && s.root === '/oefenen') return `${name} ${verb}`;
+  if ((doing === 'play' || doing === 'sing') && s.kind === 'song' && title) return `${name} ${verb} met ${title}`;
   if (verb && s.kind && title) return `${name} ${verb} ${s.kind === 'conv' ? '#' : ''}${title}`;
   if (verb) return `${name} ${verb} · ${s.area}`;
   return `${name} · ${placeLabel(s, title)}`;

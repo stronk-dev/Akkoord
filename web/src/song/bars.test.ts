@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tokenize } from './chord.ts';
-import { parseSong, rowOf, headRow } from './parse.ts';
-import { freeCol, moveMark, stepMark, barCols, snapBar, stepBar, moveBarAt, stepBarAt, insertBarAt, insertBarBefore, removeBarAt, isBarAt, sheetLines, aroundHead, moveBoundary } from './bars.ts';
+import { pairRows } from './edit.ts';
+import { lineKinds, parseSong, rowOf, headRow } from './parse.ts';
+import { freeCol, moveMark, stepMark, barCols, snapBar, stepBar, moveBarAt, stepBarAt, insertBarAt, insertBarBefore, removeBarAt, isBarAt, sheetLines, movableHeads, aroundHead, moveBoundary } from './bars.ts';
 
 const LINE = '| Am7  | Dmaj7 | Am7 | E7sus4 |  x2';
 // Column of every chord (not bar) on a line: what a bar move must leave alone.
@@ -134,4 +135,13 @@ test('the parser records header and line rows for the sheet', () => {
   assert.deepEqual(s.sections.map(x => headRow.get(x)), [2, 8, 13]);
   assert.deepEqual(s.sections[2].lines.map(l => rowOf.get(l)), [14]);
   assert.deepEqual(s.sections[1].lines.map(l => rowOf.get(l)), [9, 11]);
+});
+
+test('boundary handles appear only where an adjacent section can spare a whole line', () => {
+  const src = '[Couplet]\nC     G\nOnder de brug\n\n[Brug]\nF  C\n\n[Refrein]\nC  F\nG  C\n[Outro]\nAm';
+  const movable = movableHeads(lineKinds(src), pairRows(src));
+  for (const head of sheetLines(src).heads) {
+    assert.equal(movable.has(head), !!(moveBoundary(src, head, -1) || moveBoundary(src, head, 1)));
+  }
+  assert.deepEqual([...movable], [7, 10]);
 });

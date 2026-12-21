@@ -98,12 +98,14 @@ function setup(e:Appointment,o:Options,edit:boolean,refresh:()=>void){
     if(prepared)void api('POST',path(prepared.id)+'/stop',undefined,true);
     prepared=undefined;release();
   };
-  d.addEventListener('close',()=>{cancel();refresh()},{once:true});
+  const session=new AbortController();
+  d.addEventListener('close',()=>{session.abort();cancel();refresh()},{once:true});
   field('replay').value=s.replay;
   field('record').disabled=!o.budget.video;
   const update=()=>{
     const rec=field('record').checked,pub=field('audience').value==='public';
-    el<HTMLFieldSetElement>('fieldset').disabled=!!prepared||edit&&!field('enabled').checked;
+    el('[data-camera]').inert=busy;
+    el<HTMLFieldSetElement>('fieldset').disabled=busy||!!prepared||edit&&!field('enabled').checked;
     field('session').parentElement!.hidden=!rec;
     field('rights').parentElement!.hidden=!pub||edit;
     field('replay').parentElement!.hidden=!rec||!pub;
@@ -139,6 +141,8 @@ function setup(e:Appointment,o:Options,edit:boolean,refresh:()=>void){
     }catch{if(gen===generation)msg(txt('live.denied'),true)}
     if(gen===generation)update();
   }
+  window.addEventListener('offline',update,{signal:session.signal});
+  window.addEventListener('online',()=>{msg('');update()},{signal:session.signal});
   d.onchange=ev=>{
     const key=(ev.target as HTMLInputElement).name;
     if(key==='record')field('session').checked=field('record').checked&&e.kind==='repetitie';
@@ -162,8 +166,9 @@ function setup(e:Appointment,o:Options,edit:boolean,refresh:()=>void){
 
   async function pollSignal(){
     if(!prepared||!d.open)return;
+    const generationAtPoll=generation;
     const r=await api<Status>('GET',path(prepared.id),undefined,true);
-    if(!prepared||!d.open)return;
+    if(!prepared||!d.open||generationAtPoll!==generation)return;
     prepared.signal=r.ok&&r.j.signal;
     el('[data-signal]').textContent=txt(prepared.signal?'live.signal':'live.waiting');
     update();
@@ -190,9 +195,9 @@ function setup(e:Appointment,o:Options,edit:boolean,refresh:()=>void){
     const reset=document.createElement('button');reset.textContent=txt('live.rotate');box.append(reset);
     reset.onclick=async()=>{
       if(!prepared||busy)return;
-      busy=true;update();reset.disabled=true;
+      busy=true;generation++;clearTimeout(polling);update();reset.disabled=true;
       const res=await api('POST',path(prepared.id)+'/key',undefined,true);
-      if(res.ok&&prepared){prepared.key=res.j.key;prepared.signal=false;await showKey()}else msg(txt('live.down'));
+      if(res.ok&&prepared){prepared.key=res.j.key;prepared.signal=false;await showKey()}else{msg(txt('live.down'));void pollSignal()}
       busy=false;reset.disabled=false;update();
     };
     clearTimeout(polling);void pollSignal();

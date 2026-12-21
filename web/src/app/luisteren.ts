@@ -58,7 +58,7 @@ function travelLabel(id: number) {
   return travelSource(id) ? 'Van dit apparaat halen' : 'Bewaren voor onderweg';
 }
 function row(x: ListenItem, list = false, offline = false) {
-  const sub = [x.band_name, list && travelSource(x.id) && 'Op dit apparaat', x.kind && releaseKinds[x.kind], x.duration && clock(x.duration)].filter(Boolean).join(' · ');
+  const sub = [x.band_name, !offline && x.premiere_until && x.premiere_until > Date.now() && 'Nu in première', list && travelSource(x.id) && 'Op dit apparaat', x.kind && releaseKinds[x.kind], x.duration && clock(x.duration)].filter(Boolean).join(' · ');
   const play = `<button data-play-release="${x.id}" aria-label="${esc(x.title)} afspelen">${icon('play')}</button>`;
   const keep = list ? `<button class="sm" data-travel-one>${travelLabel(x.id)}</button>` : '';
   if (offline) return `<li data-release="${x.id}"><span class="lslink"><span><b>${esc(x.title)}</b><small class="small">${esc(sub)}</small></span></span>${play}

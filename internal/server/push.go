@@ -301,11 +301,13 @@ func alertOf(n store.BandNotice) *Alert {
 			return nil
 		}
 		a.Kind, a.Title, a.Body, a.Path = "requests", "Prikbord", body+" ("+n.Day+")", "/scene/prikbord/"+strconv.FormatInt(n.Post, 10)
-	case "scene-release", "scene-post", "scene-rec":
+	case "scene-live", "scene-release", "scene-post", "scene-rec":
 		// Nieuw van wie je volgt (following.go): the band or musician and a
 		// fixed line, never the title, the note or a post's text.
 		a.Kind, a.Title = "volgen", clip(n.Band, 60)
 		switch {
+		case n.Kind == "scene-live":
+			a.Body = n.Band + " houdt nu een première"
 		case n.Kind == "scene-rec":
 			a.Body = n.Band + " raadt een uitgave aan"
 		case n.Kind == "scene-post":

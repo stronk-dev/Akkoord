@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { syllables, snapCol, stepCol, english } from './syllable.ts';
-import { stepChord, shiftLine, removeChord, renameChord, copyLine, copyTargets, copySection, shiftSection, removeAt, diffSpan, sylPos, colOf, editRow } from './realign.ts';
+import { sectionAt, sectionsOf, matchingSections, stepChord, shiftLine, removeChord, renameChord, copyLine, copyTargets, copySection, shiftSection, removeAt, diffSpan, sylPos, colOf, editRow } from './realign.ts';
 import { anchors } from './anchor.ts';
 
 const split = (l: string, en = false) => syllables(l, en).map(s => l.slice(s.col, s.end)).join('|');
@@ -111,4 +111,22 @@ test('editRow and diffSpan give one small edit', () => {
   assert.equal(SONG.slice(0, d.from) + d.text + SONG.slice(d.to), next);
   assert.ok(d.to - d.from < 40);
   assert.equal(editRow(SONG, 4, () => ['x', 'y']), SONG, 'not a chord row: unchanged');
+});
+
+test('late repeated sections keep their original row and copy targets on a long sheet', () => {
+  const song = 'Title: Langs de kade\n\n[Intro]\nC G Am\n\n' +
+    Array.from({length:8},(_,part)=>'[Couplet]\n'+Array.from({length:24},(_,line)=>
+      `C             G\nLangs de kade tel ik ${part+1} maal ${line+1}\n`).join('')).join('\n');
+  const sections = sectionsOf(song);
+  assert.equal(sections.filter(s=>s.pairs.length).length,8);
+  const last = sections.at(-1)!;
+  const pair = last.pairs.at(-1)!;
+  assert.equal(sectionAt(sections,pair.row),last);
+  const targets = matchingSections(sections,last);
+  assert.equal(targets.length,7);
+  assert.deepEqual(targets,copyTargets(song,pair.row));
+  const next = editRow(song,pair.row,(ch,ly)=>stepChord(ch,ly,0,1,'syl',false));
+  const before = song.split('\n'), after = next.split('\n');
+  assert.equal(after[pair.row].indexOf('C'),6);
+  assert.deepEqual(after.filter((s,i)=>s!==before[i]),[after[pair.row]]);
 });

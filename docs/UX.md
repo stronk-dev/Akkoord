@@ -8,7 +8,11 @@ the other docs ([README](README.md)) are the detail behind it.
 audience and recording defaults. During the event an eligible band member
 can use *Live gaan* with a phone or encoder. Viewers open *Nu live* on
 the same appointment. A recorded stream offers *Vanaf het begin*, a
-timeline, and a return to the live edge. See [Live video](LIVE.md).
+timeline, and a return to the live edge. Signed-in viewers chat next to
+the video on a desktop or beneath it on a phone. A musician about to start
+a song can ask a viewer to post a message, then choose *Chat beheren →
+Moderatoren* to hand off moderation. Each message has a menu for reporting
+abuse. See [Live video](LIVE.md).
 
 **Usual roles.** Open *Mijn vaste rollen* from Bezetting or use *Ik → Mijn
 profiel*. Choose *Vast* for default assignments and automatic planner coverage,
@@ -76,13 +80,13 @@ musician (2.7); low-tech members (2.23) through print and offline.
 | 6. Terugluisteren | any | A recording of the rehearsal or gig; takes go back to step 3. | Sessies, Opnames |
 
 **Measured by.** Kiezen: `lid-propose`, `lid-react-listen`, `lid-vote`, `lid-topic`, `lid-songs-state`,
-`drummer-status`. Uitzoeken: `lid-addsong`, `lid-import-chordlist`, `lid-editsong`, `leider-gegevens`, `lid-bewaard-zien`, `leider-conflict`, `lid-tab-new`, `lid-part-lane`,
+`drummer-status`. Uitzoeken: `lid-addsong`, `lid-cover-zoeken`, `lid-import-chordlist`, `lid-editsong`, `leider-gegevens`, `lid-bewaard-zien`, `leider-conflict`, `lid-tab-new`, `lid-part-lane`,
 `lid-bas-onder-regel`, `lid-tab-plakken`, `lid-fret-op-telefoon`, `lid-blazers-raster`, `lid-podium-eigen-partij`, `invaller-ziet-baslijn`, `lid-zangregel-na-partij`,
 `leider-tabs-opruimen`, `lid-ongedaan-na-inklappen`,
-`lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
+`lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`, `lid-uitlijnen`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`, `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`. Oefenen: `lid-practise`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`,
-`lid-drill`, `lid-grip`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`, `inv-learn`,
+`lid-drill`, `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`, `lid-song-work`.
 Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`, `lid-agenda-last`, `lid-chart`, `lid-opmaak-letters`, `lid-mijn-partij-tik`, `lid-luister-youtube-telefoon`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
@@ -311,10 +315,10 @@ plein moderator for escalation (2.17), providers (2.22).
 | 6. Stoppen | Shutdown per the terms; bands go read-only and download. | Over Akkoord; Beheer |
 
 **Measured by.** `adm-attention`, `adm-admission`, `adm-frameworks`, `adm-spotify`, `adm-agenda`, `adm-no-band`, `adm-requests`, `adm-request`, `adm-recover`, `adm-chain`, `adm-plan`, `adm-health`,
-`adm-backup`, `adm-policy-hosts`, `adm-machines`, `adm-machine-folders`, `adm-video-placement`, `adm-move-review`, `adm-storage`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
+`adm-backup`, `adm-policy-hosts`, `adm-machines`, `adm-machine-folders`, `adm-video-placement`, `adm-video-delivery`, `adm-move-review`, `adm-storage`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
 `adm-mediator`, `lid-report`; the operator's moments (K06): `adm-call-request`, `adm-call-report`,
-`adm-call-backup`, `adm-call-disk`, `adm-call-machine`. Without a path yet (`none`): `adm-setup` (step 1), `adm-stop`
-(step 6), `machine-first` (2.20), `nabestaand-often` (2.25), `minder-report`
+`adm-call-backup`, `adm-call-disk`, `adm-call-machine`. A linked owner checks Ik → Mijn machine (`machine-first`). Without a path yet (`none`): `adm-setup` (step 1), `adm-stop`
+(step 6), `nabestaand-often` (2.25), `minder-report`
 (2.9).
 
 **Flows.** *Operator*, *Machine operator*, *After a death* 2 (a lid
@@ -1076,14 +1080,21 @@ and also browsable on its own.
   big, zoomed to fit: each chord is a chip over shaded syllables. Drag a chip,
   or tap a chip and then a syllable (or a syllable and then a chip); ←/→ moves
   the selected chord a syllable, Alt+←/→ a letter, Shift+←/→ the whole line,
-  Tab picks the next chord, ↑/↓ the next line, Delete removes it. Buttons do the
+  Alt+PageDown / PageUp picks another chord, ↑/↓ the next line, Delete removes it. Buttons do the
   same for touch, plus *Hele sectie* ←/→ and *Uitlijning kopiëren naar* every
   section with the same number of lines and chords (verse 1 → verse 2: chord k
-  goes to the same syllable number). Own undo/redo (Ctrl+Z, Ctrl+Y). Phone:
-  full screen, the line scrolls sideways at the smallest readable size.
+  goes to the same syllable number). Choose a section or line directly,
+  including repeated sections with the same name. The preview scrolls
+  independently next to the controls on a monitor or below them on a phone.
+  Long lines wrap with their chords attached. Undo/redo (Ctrl+Z, Ctrl+Y)
+  returns to the edited section and line. The dialog points to *Timing* in
+  *Meespelen* for following an actual recording.
 - **Bar lines and section boundaries (Dec 2026).** The measure dividers (`|`,
   `||`, `|:`, `:|` on a chord line) and the section headers move like chords.
-  Hover: a resize cursor, a dotted handle (above a bar, left of a header) and a
+  The text editor shows a dotted drag handle on a short rule after each
+  heading where either adjacent section can spare a line. Drag the rule
+  or the heading. With the caret on that heading, Alt+↑/↓ moves the same
+  boundary. Hover shows a resize cursor, a dotted handle (above a bar, left of a header) and a
   tip; the first hover says once that they can be dragged. A bar drags sideways:
   over a lyric it snaps to the gap before a word or a syllable start (Alt: any
   letter) and never pushes a chord off its syllable; on a chord-only line it
@@ -1631,6 +1642,7 @@ keeps the author in the conversation when someone answers.
 - **Recommending music.** On a release or in the listening row menu, *Aanraden* opens a preview naming the band or musician. A current lid can sign for their band. A musician with a visible card can sign as themselves. If both apply the sender chooses. A single optional line accompanies the release. The confirmation explains that the artist sees the name and eligible followers receive a notice. *Aangeraden* opens the same choice to withdraw. The listener sees the note under *Van wie je volgt*. The release page offers *Melden* next to the relevant note. The queue plays a release only once even when several people recommend it.
 - **Listening.** Luisteren opens with music from followed bands and musicians. *Alles afspelen* starts the list in Nu speelt, including its Media Session controls and automatic advance. Below it are *Nieuw op deze server* with region, genre and kind filters, *Jouw lijst* (private saves) and, for musicians, *Van jou*. The server checks every release and every audio request against its current audience. No listener or follower counts appear. Voor jou offers up to three recent releases. A musician without a band can select a file on Vandaag with *Iets laten horen*. It stays private until they confirm the release.
 - **Listening offline.** A listener can choose *Bewaren voor onderweg* for *Jouw lijst* or one song from its menu. *Onderweg afspelen* starts those songs in saved order, including covers. Copies last up to 30 days on this device. *Van dit apparaat halen* keeps the song on the private list. The next connection also removes copies that lost their audience. *Zuinig afspelen* in Ik → Instellingen → Luisteren applies to audio and video.
+- **Listening together.** Select *Inplannen voor later* and *Als première* on a band or musician release. Before publication the owner sees a countdown. A follower’s bell opens the release. *Meeluisteren* joins the current point, and *Vanaf het begin* restarts just that listener. The signed-in room closes when the track ends and ordinary playback stays available.
 - **Releasing music.** The editor suggests the take’s line-up and the URLs from the song header. A musician with an active card can agree to a credit from their bell. Only that musician can opt into public attribution or withdraw on the release page. Changing a role requires fresh permission. An artist confirms everyone on the recording agrees before publishing it outside the app. *Delen* opens after publishing and from the release or *Van jou*. It offers the access-checked link and a QR code. Public releases add an external link and embed code. Native sharing uses the public link when available. External music services are plain links.
 - **Introducing yourself.** A musician without a band can open Café →
   *Stel je voor* and use the hint in the reply field. Nothing is posted
@@ -2431,8 +2443,11 @@ one dot per other member online, ringed when on the same page.
 Presence detail (built 16 Dec 2026). Each page sends its app path (`where`,
 must start with `/`, at most 120 bytes) and an optional activity (`doing`:
 `edit` while the song editor has typing from the last half minute or unsaved
-changes, `play` while Meespelen plays, `record` while recording, `listen`
-while the recording player plays). The server checks both and relays them
+changes, `play` while Meespelen plays, `sing` during playback in Meezingen,
+`practice` during a timed drill, `record` while recording, `listen` while the
+recording player plays). Closing Meezingen while playback continues returns
+to `play`. Browsing the practice list or pausing a song sends no activity of
+its own. The server checks both and relays them
 only within the band and only to lid and invaller; aanhang get who is there,
 nothing more. It never sends titles: each viewer names the path from what
 they may open themselves (`GET /api/songs/{id}`, `/api/setlists/{id}`,
@@ -3643,6 +3658,8 @@ Rules in DESIGN §6.4. In the app:
   The Bandgids has *Officieel eerst* (on by default) and a badge filter.
 
 ## 4ac. Beheer → Machines: one page, one model (M10, designed 18 Dec 2026)
+
+An administrator can link a registered machine to one account in its Details. The name on the join code identifies its issuer and never selects an owner. The administrator checks the account number and name before confirming. Clear the number to unlink it. Ik shows the linked owner a read-only status row with the machine name, assigned duty count, running job count and the lowest free space last reported across healthy storage pools. No duties and no active jobs means the machine can be switched off. Pausing a machine leaves its duties assigned.
 
 Replaces the Machines tab as built by M06–M09 and the storage and catalogue
 location parts of §4j/§4k below. Rules and API in DESIGN §9 (*Machines*,
@@ -6755,7 +6772,9 @@ hammer-on or pull-off; the chord name stays.
 **Reading a chord.** A tap on a symbol or its strip diagram opens a
 read-only card in the existing inspector. Use the song's assigned instrument
 first. Show the grip for this section and its source for a guitarist, or the
-chord name and available notes for a singer. A personal key and a set
+chord name and available notes for a singer. For a named section,
+*Alleen in deze sectie* opens the grip picker at that section. Only choosing
+a grip changes the arrangement. A personal key and a set
 remain read-only. Dragging a chord, bar or section on the sheet requires
 Bewerken. A deliberate hold can still open the text at the marked spot.
 

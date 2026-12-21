@@ -123,7 +123,7 @@ var homeRoutes = []string{
 	"GET /api/live/options", "PUT /api/live/events/{id}", "POST /api/live/streams",
 	"GET /api/live/streams", "GET /api/live/streams/{id}", "POST /api/live/streams/{id}/start",
 	"POST /api/live/streams/{id}/ingest", "POST /api/live/streams/{id}/moments", "POST /api/live/streams/{id}/key", "POST /api/live/streams/{id}/stop", "POST /api/live/streams/{id}/play",
-	"GET /api/me/videos", "POST /api/me/videos", "PUT /api/me/videos/{id}/chunk", "POST /api/me/videos/{id}/complete",
+	"GET /api/me/videos", "GET /api/me/videos/{id}/play", "POST /api/me/videos", "PUT /api/me/videos/{id}/chunk", "POST /api/me/videos/{id}/complete",
 	"PUT /api/me/videos/{id}/poster", "PUT /api/me/videos/{id}/show",
 	"GET /api/me/agenda", "GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",
 	// An evening can be hosted without a band. The organizer acts only as the account.
@@ -221,7 +221,7 @@ var aanhangRoutes = []string{
 	"GET /api/sessions/resolve", "GET /api/sessies", "GET /api/sessies/{id}", "POST /api/sessies/{id}/seen",
 	// Foto's en video's: mayViewMedia admits only shared items of nights a lid
 	// marked "Ook voor aanhang"; no uploads, sharing, deleting or settings.
-	"GET /api/media", "GET /api/media/nights", "GET /api/media/marks", "GET /api/media/{id}", "GET /api/media/{id}/file",
+	"GET /api/media", "GET /api/media/nights", "GET /api/media/marks", "GET /api/media/{id}", "GET /api/media/{id}/file", "GET /api/video/{id}/play",
 	// Melden (trust.go): what aanhang can read, they can report.
 	"POST /api/reports",
 	// Releases and publisher channels: what the
@@ -257,7 +257,7 @@ var aanhangRoutes = []string{
 var oudLidRoutes = []string{
 	"GET /api/afscheid", "GET /api/afscheid/takeaway",
 	"GET /api/recordings/{id}", "GET /api/recordings/{id}/audio", "GET /api/recordings/{id}/peaks",
-	"GET /api/media/{id}", "GET /api/media/{id}/file",
+	"GET /api/media/{id}", "GET /api/media/{id}/file", "GET /api/video/{id}/play",
 	"GET /api/afspraken", "GET /api/rust", "POST /api/rust/wake", "GET /api/kroniek",
 }
 

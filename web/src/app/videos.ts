@@ -2,6 +2,7 @@ import { t as tx } from './i18n.ts';
 // Standalone videos share the album uploader and playback policy. A personal
 // video is visible on the musician's page only after an explicit selection.
 import { api, app, esc, full, modal, onCtx, owner, settings, toast } from './core.ts';
+import { videoPlayback } from './videoplay.ts';
 import { addFiles, bindVideos, changed, loadNights, nightKey, nightLabel, srcOf, videoExpiry, type MItem } from './media.ts';
 import { preferLowVideo, type VideoConnection } from './mediapure.ts';
 import { claimPlayback } from './playback.ts';
@@ -33,10 +34,11 @@ const css = `
 
 const player = (it:ShownVideo) => {
   const low = it.src.z && preferLowVideo(settings.lowVideo,(navigator as Navigator & {connection?:VideoConnection}).connection);
-  return `<video aria-label="${esc(it.name || 'Video')}" controls playsinline preload="none" src="${esc(srcOf(low ? it.src.z : it.src.s))}"${low ? ` data-fallback="${esc(srcOf(it.src.s))}"` : ''}${it.src.p ? ` poster="${esc(srcOf(it.src.p))}"` : ''}></video>`;
+  return `<video aria-label="${esc(it.name || 'Video')}" controls playsinline preload="none" data-play-url="${esc(srcOf(it.src.play))}" src="${esc(srcOf(low ? it.src.z : it.src.s))}"${low ? ` data-fallback="${esc(srcOf(it.src.s))}"` : ''}${it.src.p ? ` poster="${esc(srcOf(it.src.p))}"` : ''}></video>`;
 };
 function players(root:HTMLElement) {
   for (const v of root.querySelectorAll('video')) {
+    videoPlayback(v, v.dataset.playUrl ?? '');
     let release: (() => void) | undefined;
     v.onplay = () => { release = claimPlayback('video', () => v.pause()) };
     v.onpause = () => { release?.(); release = undefined };

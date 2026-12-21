@@ -25,7 +25,7 @@ func TestChecksAfterAllMigrations(t *testing.T) {
 		return def
 	}
 	want := map[string][]string{
-		"scene_notices": {"'release'", "'post'", "'mention'", "'reply'", "'dm'", "'inval'", "'samen'", "'server'"},
+		"scene_notices": {"'release'", "'live'", "'post'", "'mention'", "'reply'", "'dm'", "'inval'", "'samen'", "'server'"},
 		"notices":       {"'release'", "'opheffen'", "'plein'", "'leerlijst'", "'vraag'"},
 		"conversations": {"'kanaal'", "'post'"},
 		"reports":       {"'auteursrecht'"},
