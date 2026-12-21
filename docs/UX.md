@@ -32,7 +32,7 @@ kept unless explicitly replaced. A booking in another band always stays.
 These are dated answers, independent of the standing rehearsal rule. The
 confirmation offers undo for the latest batch for 15 minutes.
 
-## The band's way of working · 19 December 2026
+## The band's way of working · 21 December 2026
 
 Akkoord is not a box of tools. It follows the work a band does, in eight
 domains. Domain 1, making music with a song, is the main one; the other
@@ -47,8 +47,11 @@ step lives (screen names as in the Dutch UI), the journeys in
 `test/e2e/reach-journeys.mjs` that measure it, the narrative flows of
 [PERSONAS.md](PERSONAS.md) §4 it carries (by flow name and step), and its
 rules: what belongs there and what does not. *Designed* means written down,
-not on master. Every journey in `reach-journeys.mjs` is listed under at
-least one domain; `go test ./docs/` fails when one is missing.
+not on master. Each **Measured by** group names a numbered step in that
+domain. When adding a reach journey, place its ID here and record its
+step in [the test index](testdata/journey_steps.tsv). `go test ./docs/`
+checks the step name, domain and IDs in both directions. A journey can
+measure more than one step.
 
 **What a journey measures (K20, K22).** A journey's goal is the element
 that answers the persona's question or completes the action: the names
@@ -79,30 +82,46 @@ musician (2.7); low-tech members (2.23) through print and offline.
 | 4. Klaar | Klaar | The song is in the band's repertoire. | Liedjes |
 | Stoppen | Niet meer | The band no longer plays it: kept in the library, out of every picker; reversible. | The song's status chip; Liedjes → Niet meer |
 | 5. Spelen | Klaar | A gig is planned, a setlist made, the song played from the stage. | Agenda, Setlijsten, Podium |
-| 6. Terugluisteren | any | A recording of the rehearsal or gig; takes go back to step 3. | Sessies, Opnames |
+| 6. Terugluisteren | any | A recording of the rehearsal or gig; takes go back to step 3. | Agenda → Geweest and Opnames |
 
-**Measured by.** Kiezen: `lid-propose`, `lid-react-listen`, `lid-vote`, `lid-topic`, `lid-songs-state`,
-`drummer-status`. Uitzoeken: `lid-addsong`, `lid-cover-zoeken`, `lid-import-chordlist`, `lid-editsong`, `leider-gegevens`, `lid-bewaard-zien`, `leider-conflict`, `lid-tab-new`, `lid-part-lane`,
-`lid-bas-onder-regel`, `lid-tab-plakken`, `lid-fret-op-telefoon`, `lid-blazers-raster`, `lid-podium-eigen-partij`, `invaller-ziet-baslijn`, `lid-zangregel-na-partij`,
-`leider-tabs-opruimen`, `lid-ongedaan-na-inklappen`,
-`lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`, `lid-uitlijnen`,
-`lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
-`lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`, `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`. Oefenen: `lid-practise`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`,
-`lid-drill`, `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`, `inv-learn`,
-`inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
-`inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`, `lid-song-work`.
-Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`, `lid-agenda-last`, `lid-chart`, `lid-opmaak-letters`, `lid-mijn-partij-tik`, `lid-luister-youtube-telefoon`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
-`lid-stage-next`, `lid-stage-letters`, `lid-stage-donker`, `lid-stage-slot`,
-`lid-stage-key`, `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
-`lid-print`, `leider-setbinder`, `leider-set-flow`, `leider-welke-set`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
-`les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `drummer-click`, `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`,
-`leider-lead-section` (`none`), `leider-point` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
-and at a glance `leider-who-sees` (three screens in `followset`), `leider-chunk-see`. Terugluisteren: `lid-session`, `lid-take`,
-`lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-werklijst-erna`, `lid-carry`,
-`lid-lately`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-take-beter`, `lid-idea-to-song`, `lid-fix-cut`, `lid-open-night`, `lid-processing`, `lid-process-session`, `lid-split-session`, `lid-find-old-session`, `lid-find-jam`, `lid-studio-plan`, `lid-studio-mixes`,
-`lid-upload`, `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`. The whole
-loop at a glance (Vandaag → Muziek maken, §4ao): `lid-loop-next`,
-`inv-loop-next`, `new-loop`.
+**Measured by.**
+
+- **1.1 Kiezen** · `lid-propose`, `lid-react-listen`, `lid-vote`, `lid-topic`, `lid-songs-state`,
+  `drummer-status`, `lid-loop-next`, `new-loop`
+- **1.2 Uitzoeken** · `lid-addsong`, `lid-cover-zoeken`, `lid-import-chordlist`, `lid-editsong`,
+  `leider-gegevens`, `lid-bewaard-zien`, `leider-conflict`, `lid-tab-new`, `lid-part-lane`,
+  `lid-bas-onder-regel`, `lid-tab-plakken`, `lid-fret-op-telefoon`, `lid-blazers-raster`,
+  `lid-podium-eigen-partij`, `invaller-ziet-baslijn`, `lid-zangregel-na-partij`, `leider-tabs-opruimen`,
+  `lid-ongedaan-na-inklappen`, `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`,
+  `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`,
+  `lid-aanvullen-tool`, `lid-uitlijnen`, `lid-aanvullen-bron`, `lid-aanvullen-tab`,
+  `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`, `lid-history`,
+  `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`,
+  `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`, `leider-song-part`
+- **1.3 Oefenen** · `lid-practise`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`, `lid-drill`,
+  `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`,
+  `inv-learn`, `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`, `inv-reference`,
+  `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note`, `lid-song-work`,
+  `inv-loop-next`
+- **1.4 Klaar** · `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`,
+  `lid-song-click`
+- **1.5 Spelen** · `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`,
+  `lid-agenda-last`, `lid-chart`, `lid-opmaak-letters`, `lid-mijn-partij-tik`,
+  `lid-luister-youtube-telefoon`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
+  `lid-stage-next`, `lid-stage-letters`, `lid-stage-donker`, `lid-stage-slot`, `lid-stage-key`,
+  `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`,
+  `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
+  `lid-print`, `leider-setbinder`, `leider-set-flow`, `leider-welke-set`, `inv-chart`,
+  `leider-lesbrief`, `laag-often`, `les-songs`, `les-chords`, `les-when`, `drummer-click`,
+  `drummer-stop`, `lid-stage-turn`, `lid-stage-sections`, `leider-lead-section`, `leider-point`,
+  `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`, `leider-who-sees`, `leider-chunk-see`,
+  `lid-stage-alto`
+- **1.6 Terugluisteren** · `lid-session`, `lid-take`, `lid-take-song`, `lid-take-werklijst`,
+  `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-werklijst-erna`, `lid-carry`, `lid-lately`,
+  `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-take-beter`, `lid-idea-to-song`,
+  `lid-fix-cut`, `lid-open-night`, `lid-processing`, `lid-process-session`, `lid-split-session`,
+  `lid-find-old-session`, `lid-find-jam`, `lid-studio-plan`, `lid-studio-mixes`, `lid-upload`,
+  `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`, `lid-band-videos`
 
 **Flows.** *Lid* 2 (songs, recordings), *Invaller* 2–3 (the leerlijst,
 the gig), *Band founder* 3 (the first songs); *Lid publishes a release*
@@ -141,22 +160,29 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 | 8. Bijhouden | Name and logo, plan and storage, the band export. | Band → Instellingen (*Plan en gebruik*) |
 | 9. Wisselen en stoppen | Overdracht and oud-lid, In memoriam, resting and waking, ending the band. | Ik → Instellingen → *Ingrijpend*; Band → Leden (the row); Band → Instellingen → *Ingrijpend*; `/afscheid` |
 
-**Measured by.** `nob-request`, `vis-bandrequest`, `anon-request`, `leider-invite`,
-`leider-requests`, `leider-links`, `leider-tier`, `leider-band-lineup`, `leider-remove`,
-`lid-members`, `lid-roles`, `leider-leerlijst`, `inv-until`,
-`leider-until`, `lid-next`, `lid-answer`, `lid-day-who`, `lid-which`, `inv-answer`,
-`inv-which`, `inv-begin-answer`, `inv-plan`, `inv-own-edit`, `leider-who-open`, `leider-complete`,
-`lid-date-page`, `leider-date-prep`, `lid-wie-speelt`, `leider-date-lineup`, `leider-score`, `leider-band-lineup`, `leider-song-part`, `leider-invite-date`,
-`leider-remind`, `leider-confirm`, `leider-confirm-date`, `lid-still-right`, `lid-plan`, `lid-band-videos`, `lid-gear`, `lid-bring`,
-`lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
-`leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`, `inv-podiumplan`, `inv-room`, `leider-room`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`, `leider-pot-behind`, `lid-pot-owe`,
-`inv-fee`, `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`, `lid-stats`, `lid-kroniek`,
-`leider-name`, `leider-plan`, `leider-export`, `lid-leave`, `inv-leave`,
-`leider-rest`, `leider-ready`, `wacht-status` (2.5). Without a path yet
-(`none`): `wacht-remind` and `leider-remind-waiting` (step 2),
-`geluid-first`, `geluid-often` (2.11), `inv-one-gig` and `lid-gig-gear`
-(step 5), `leider-handover`, `leider-end`, `leider-wake`,
-`nabestaand-first` (2.25; step 9).
+**Measured by.**
+
+- **2.1 Beginnen** · `nob-request`, `vis-bandrequest`, `anon-request`
+- **2.2 Erbij halen** · `leider-invite`, `leider-requests`, `leider-links`, `wacht-status`,
+  `wacht-remind`, `leider-remind-waiting`
+- **2.3 Wie speelt wat** · `leider-tier`, `leider-band-lineup`, `lid-members`, `lid-roles`,
+  `leider-leerlijst`, `inv-until`, `leider-until`
+- **2.4 Plannen** · `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`,
+  `lid-next`, `lid-answer`, `lid-day-who`, `lid-which`, `inv-answer`, `inv-which`, `inv-begin-answer`,
+  `inv-plan`, `inv-own-edit`, `leider-who-open`, `leider-complete`, `lid-date-page`, `leider-date-prep`,
+  `lid-wie-speelt`, `leider-date-lineup`, `leider-score`, `leider-invite-date`, `leider-remind`,
+  `leider-confirm`, `leider-confirm-date`, `lid-still-right`, `lid-plan`, `lid-gear`, `lid-bring`,
+  `inv-room`, `leider-room`
+- **2.5 Optreden regelen** · `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`,
+  `lid-crewtasks`, `leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`,
+  `inv-podiumplan`, `leider-podiumfill`, `leider-ready`, `geluid-first`, `geluid-often`, `inv-one-gig`,
+  `lid-gig-gear`
+- **2.6 Geld** · `lid-pot`, `lid-pot-glance`, `leider-pot-behind`, `lid-pot-owe`, `inv-fee`,
+  `lid-wbw-add`, `lid-gigkosten`, `lid-pot-kosten-check`, `lid-balance`
+- **2.7 Terugkijken** · `lid-stats`, `lid-kroniek`
+- **2.8 Bijhouden** · `leider-name`, `leider-plan`, `leider-export`
+- **2.9 Wisselen en stoppen** · `leider-remove`, `lid-leave`, `inv-leave`, `leider-rest`,
+  `leider-handover`, `leider-end`, `leider-wake`, `nabestaand-first`
 
 **Flows.** *Band founder* 1–4, *Lid* 1, 2 (planner, pot), 4–5, *Invaller*
 1, 3–4, *Waiting member*, *Ex-member* 1 and 3, *Crew helper*, *Sound
@@ -187,12 +213,18 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 | 5. Tussen bands | A space with a connected band; a plein by region, genre or topic. | Overleg → Ruimtes, Scene → Pleinen |
 | 6. Ingrijpen | Close, move, pin or rename a topic. Read the log, hide a message or appeal a decision. | Scene → Pleinen → topic → ⋯, *Logboek*, *Bezwaar maken* |
 
-**Measured by.** `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-topic`, `lid-change-deadline`,
-`lid-wat-is-open`, `lid-vote`, `lid-first`, `lid-waits`, `lid-missed`, `lid-missed-topic`, `lid-missed-take`, `lid-gone`, `lid-inbox`, `lid-dm`, `lid-search`, `lid-channel-rename`, `lid-topic-read`, `lid-topic-new`, `lid-topic-reply`, `lid-announce`, `lid-mute-channel`, `lid-plein`, `lid-cafe-read`, `nob-cafe`, `nob-plein-propose`, `lid-scene-open`, `nob-voorjou`, `inv-voorjou`, `leider-voorjou`, `mod-plein`, `mod-topic`, `leider-promo`, `leider-plein-promo`, `leider-plein-openbaar`,, `nob-day1`, `nob-firstpost`
-`mod-slow`, `mod-rust`. Without a path yet (`none`): `lid-ask-bandmate`,
-`inv-dm-notice`, `lid-prikbord-replies`
-(steps 1, 3, 4), `lid-space`, `buur-first`, `buur-often` (2.16; step 5),
-`lid-report-message` (step 6).
+**Measured by.**
+
+- **3.1 Kletsen** · `lid-chat`, `lid-chat-news`, `aan-chat`, `lid-channel-rename`, `lid-announce`
+- **3.2 Bespreken** · `lid-topic`, `lid-change-deadline`, `lid-wat-is-open`, `lid-vote`
+- **3.3 Bijblijven** · `lid-first`, `lid-waits`, `lid-missed`, `lid-missed-topic`, `lid-missed-take`,
+  `lid-gone`, `lid-inbox`, `lid-search`, `lid-mute-channel`, `lid-scene-open`, `nob-voorjou`,
+  `inv-voorjou`, `leider-voorjou`, `nob-day1`, `lid-prikbord-replies`
+- **3.4 Eén op één** · `lid-dm`, `lid-ask-bandmate`, `inv-dm-notice`
+- **3.5 Tussen bands** · `lid-topic-read`, `lid-topic-new`, `lid-topic-reply`, `lid-plein`,
+  `lid-cafe-read`, `nob-cafe`, `nob-plein-propose`, `nob-firstpost`, `lid-space`, `buur-first`,
+  `buur-often`, `leider-plein-promo`, `leider-plein-openbaar`
+- **3.6 Ingrijpen** · `mod-plein`, `mod-topic`, `mod-slow`, `mod-rust`, `lid-report-message`
 
 **Flows.** *Lid* 2–3 (Overleg, proposals, Bandafspraken, Melden),
 *Aanhang* 2 (the Aanhang channel), *Other bands* 1–2 (spaces, pleinen),
@@ -214,17 +246,28 @@ visitor and audience (2.18).
 | Step | What happens | Where |
 |---|---|---|
 | 1. Laten zien | The band page and the public page, a group photo, *Gevonden worden* (bandgids, repertoire answers). | Band → Bandpagina; `/p/{slug}` |
-| 2. Uitbrengen | A take's audience (band, aanhang, server, public); a release with its page; posts on the band's channel. | Opnames → take → *Wie hoort dit?*; Band → Bandpagina → *Uitgaven* (with the lids' numbers: plays per week, followers, never who), channel |
+| 2. Uitbrengen | Choose an audience, release a take or video, schedule a première or post on the band's channel. | Opnames → take → *Wie hoort dit?*; Band → Bandpagina → *Uitgaven* (with the lids' numbers: plays per week, followers, never who), channel |
 | 3. Aanhang | Aanhang join by link or ask on the public page; they see gigs, takes *Voor aanhang*, RSVP, help. | Vandaag (aanhang start page) → *Optredens*; Agenda; Opnames |
-| 4. Volgen | Follow a band or musician; feed, RSS, `.ics`, the weekly digest. | Scene → Gids → Bands → *Volgen*; `/p/{slug}` feeds |
+| 4. Volgen | Follow a band or musician, watch a live performance or replay, hear releases and get updates. | Scene → Luisteren → Nu live, Voor jou, *Volgen* on a band page or card, `/p/{slug}` feeds |
 | 5. De scene | The hub agenda, event pages with RSVP, open jams with signups and a song pool, *Nog eens samen spelen?*, the Prikbord. | Scene → Voor jou, Pleinen, Prikbord, Agenda, Gids; `/uitagenda` |
 | 6. Melden | Report a post, reply or release, also without an account. | *Melden*; the public report form, `/melden/{code}` |
 
-**Measured by.** `leider-bandpage`, `leider-bandphoto`, `leider-audience`,
-`muzikant-waar-spelen`, `leider-release`, `leider-release-plan`, `lid-nu-live`, `lid-premiere`, `lid-premiere-video`, `leider-geheime-link`, `vis-geheime-link`, `lid-tijdreactie`, `leider-releases`, `lid-cijfers`, `lid-delen-insta`, `leider-post`, `aan-next`,
-`aan-listen`, `aan-luisteren-bus`, `aan-onderweg`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`, `aan-event-nonames`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
-`host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`, `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`, `host-person-jam`,
-`leider-support`, `band-support-reply`, `inv-wilspelen`, `lid-prikbord`, `lid-prikbord-bord`, `oud-often` (2.8, `none`).
+**Measured by.**
+
+- **4.1 Laten zien** · `leider-bandpage`, `leider-bandphoto`, `muzikant-waar-spelen`, `vis-post`,
+  `vis-gig`
+- **4.2 Uitbrengen** · `leider-audience`, `leider-release`, `leider-release-plan`, `lid-premiere`,
+  `lid-premiere-video`, `leider-geheime-link`, `vis-geheime-link`, `lid-tijdreactie`, `leider-releases`,
+  `lid-cijfers`, `lid-delen-insta`, `leider-post`
+- **4.3 Aanhang** · `aan-next`, `aan-listen`, `aan-luisteren-bus`, `aan-onderweg`, `aan-event-nonames`,
+  `aan-rsvp`, `aan-unfollow`, `vis-fan`
+- **4.4 Volgen** · `lid-nu-live`, `lid-luisteren`, `lid-aanraden`, `nieuw-ontdekken`, `nob-demo`,
+  `vis-ics`, `lid-follow`, `oud-often`, `leider-promo`
+- **4.5 De scene** · `host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `lid-scene`,
+  `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`,
+  `host-person-jam`, `band-support-reply`, `inv-wilspelen`, `lid-prikbord`, `lid-prikbord-bord`,
+  `leider-support`
+- **4.6 Melden** · `vis-report`
 
 **Flows.** *Aanhang* 1–5, *Public visitor*, *Lid publishes a release*,
 *Fan follows and gets told*, *Outsider reports a public release for
@@ -250,7 +293,7 @@ ex-member (2.8), invaller looking for work (2.3).
 | 1. Erbij komen | A code, *Aanhang worden*, a band of your own; a musician invite from someone you know (no band, DESIGN §6.4), with K54's second-way sheet right after. Invite a musician yourself once off probation: three open links, a used one comes back after the invitee's probation. | No-band start page → *Erbij komen*; band chip → *Bij een andere band aansluiten*; the link `/i/{code}`; Ik → *Uitnodigen* |
 | 2. Gevonden worden | The Muzikantkaart, the invallerlijst, *Beschikbaar* on the Prikbord, a saved search. Invisible for a while: switch the card off. *Kaart verwijderen…* asks in the app's dialog, names what goes and keeps your own recordings (K14). | Ik → Muzikantkaart; Scene → Prikbord |
 | 3. Gevraagd worden | A band asks you to stand in from your card or a list; you answer. | Scene → Gids → Muzikanten → *Vragen om in te vallen*. Answer in Scene → Voor jou |
-| 4. Eigen werk | Upload, release and post as yourself. Choose whether to share a public musician page. | Ik → Mijn opnames → *Uitbrengen* → Muzikantkaart → *Mijn kanaal* · `/muzikant/{slug}` |
+| 4. Eigen werk | Go live, upload, release and post as yourself. Choose whether to share a public musician page. | Ik → Mijn opnames → *Uitbrengen* → Muzikantkaart → *Mijn kanaal* · `/muzikant/{slug}` |
 | 5. Meerdere bands | One availability answer, clashes marked, switch band. | Vandaag (day ribbon, across bands); Ik → Agenda; band chip |
 | 6. Na een band | Oud-lid: the takeaway and the afscheidsmap; your own recordings and photos of no band (§4q2). In no band at all, the whole home stays for anyone ever let in (§4q3). | `/afscheid`; Vandaag → *Afscheid* tile; Ik → Overzicht → *Mijn opnames* |
 
@@ -259,12 +302,16 @@ asking for a new name. After sign-in, confirm the invitation with the
 existing account. If two accounts already exist, use *Ik → Account →
 Accounts koppelen* for both shared and separate bands.
 
-**Measured by.** `nob-join`, `nob-join-via-invite`, `visitor-second-band`, `lid-invite-musician`, `nob-card`, `nob-card-delete`, `nob-contact`, `nob-koffie`, `nob-prikbord`,
-`nob-channel`, `nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-farewell-recordings`, `nob-own-recordings`, `nob-live-uitgave`, `nob-asked`, `lid-musician`, `lid-instrument`, `lid-stage-alto`,
-`lid-card-instrument`, `lid-own-recording`,
-`leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
-`two-roles`, `two-busy-name`, `lid-agenda`, `lid-ics`, `oud-first` (2.8). `two-answer`
-opens the account's questions and reaches the answer buttons on the band's day sheet.
+**Measured by.**
+
+- **5.1 Erbij komen** · `nob-join`, `nob-join-via-invite`, `visitor-second-band`, `lid-invite-musician`
+- **5.2 Gevonden worden** · `nob-card`, `nob-card-delete`, `nob-prikbord`, `nob-invallerlijst`,
+  `lid-musician`, `lid-card-instrument`
+- **5.3 Gevraagd worden** · `nob-contact`, `nob-koffie`, `nob-replies`, `nob-asked`, `leider-ask-card`
+- **5.4 Eigen werk** · `nob-channel`, `nob-own-recordings`, `nob-live-uitgave`, `lid-own-recording`
+- **5.5 Meerdere bands** · `two-week`, `two-clash`, `two-answer`, `two-switch`, `two-roles`,
+  `two-busy-name`, `lid-agenda`, `lid-ics`
+- **5.6 Na een band** · `nob-takeaway`, `nob-farewell-recordings`, `oud-first`
 
 **Flows.** *Musician without a band*, *Musician without a band publishes
 publicly*, *Multi-band musician* 1–2, *Ex-member* 2, *Invaller* 1 (found
@@ -289,10 +336,14 @@ room staff (2.14), bands sharing a rehearsal room (2.15).
 | 4. Een ruimte delen | A room joined by code, slots, rent split and *Wat staat er*. | Agenda → Repetitie, Band → Pot for rent and membership |
 | 5. De ruimte vragen | The copyable list of what the band needs, counts only. | The rehearsal → *Wat we nodig hebben* → *Lijst voor de ruimte kopiëren* |
 
-**Measured by.** `org-request`, `org-status`, `org-next`, `org-transfer`, `org-delete`, `med-queue`,
-`med-request`, `med-needs`, `leider-bandprofiel`, `leider-boekbaar`, `leider-avond-verlopen`, `leider-card-ownfee`,
-`adm-mediator`, `lid-mediated-gig`, `leider-avond-confirm`. Without a path yet (`none`):
-`ruimte-first`, `ruimte-often` (2.15; step 4), `zaal-first` (2.14; step 5).
+**Measured by.**
+
+- **6.1 Aanvragen** · `org-request`, `org-status`, `org-next`, `org-transfer`, `org-delete`
+- **6.2 Bemiddelen** · `med-queue`, `med-request`, `med-needs`, `leider-bandprofiel`, `leider-boekbaar`,
+  `leider-avond-verlopen`, `leider-card-ownfee`, `adm-mediator`
+- **6.3 Afspreken** · `lid-mediated-gig`, `leider-avond-confirm`
+- **6.4 Een ruimte delen** · `ruimte-first`, `ruimte-often`
+- **6.5 De ruimte vragen** · `zaal-first`
 
 **Flows.** *Organiser*, *Mediator*, *Venue staff*, *Shared-room bands*.
 
@@ -316,12 +367,18 @@ plein moderator for escalation (2.17), providers (2.22).
 | 5. Iedereen iets zeggen | A broadcast notice, policy pages. | Beheer → Publiek |
 | 6. Stoppen | Shutdown per the terms; bands go read-only and download. | Over Akkoord; Beheer |
 
-**Measured by.** `adm-attention`, `adm-admission`, `adm-frameworks`, `adm-spotify`, `adm-agenda`, `adm-no-band`, `adm-requests`, `adm-request`, `adm-recover`, `adm-chain`, `adm-plan`, `adm-health`,
-`adm-backup`, `adm-policy-hosts`, `adm-machines`, `adm-machine-folders`, `adm-video-placement`, `adm-video-delivery`, `adm-move-review`, `adm-storage`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
-`adm-mediator`, `lid-report`; the operator's moments (K06): `adm-call-request`, `adm-call-report`,
-`adm-call-backup`, `adm-call-disk`, `adm-call-machine`. A linked owner checks Ik → Mijn machine (`machine-first`). Without a path yet (`none`): `adm-setup` (step 1), `adm-stop`
-(step 6), `nabestaand-often` (2.25), `minder-report`
-(2.9).
+**Measured by.**
+
+- **7.1 Opzetten** · `adm-setup`
+- **7.2 Toelaten** · `adm-admission`, `adm-requests`, `adm-request`, `adm-recover`, `adm-chain`,
+  `adm-plan`, `adm-mediator`, `adm-call-request`, `nabestaand-often`
+- **7.3 Bewaken** · `adm-attention`, `adm-frameworks`, `adm-spotify`, `adm-no-band`, `adm-health`,
+  `adm-backup`, `adm-machines`, `adm-machine-folders`, `adm-video-placement`, `adm-video-delivery`,
+  `adm-move-review`, `adm-storage`, `adm-failed-jobs`, `lid-report`, `adm-call-backup`, `adm-call-disk`,
+  `adm-call-machine`, `machine-first`
+- **7.4 Modereren** · `adm-reports`, `adm-plein`, `adm-call-report`, `minder-report`
+- **7.5 Iedereen iets zeggen** · `adm-agenda`, `adm-policy-hosts`, `adm-broadcast`
+- **7.6 Stoppen** · `adm-stop`
 
 **Flows.** *Operator*, *Machine operator*, *After a death* 2 (a lid
 invite from the operator), *A reply is reported* 4–5, *Outsider reports a
@@ -357,14 +414,20 @@ Each step offers *Overslaan*. Finishing or skipping returns to the original
 page, retires the offer on this device for that band member and keeps
 *Rondleiding starten* available in Ik.
 
-**Measured by.** `new-first`, `new-tour`, `new-roles`, `new-recovery`, `new-next`,
-`new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
-`new-invite-learn`, `new-invite-set`, `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`, `lid-account-veilig`, `lid-bar-swap`, `lid-recovery`,
-`lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-approve-device`, `lid-weekly`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,
-`lid-video-zuinig`, `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
-`lid-mail`, `lid-export`, `lid-delete`, `lid-news`, `lid-report` (step 6).
-Without a path yet (`none`): `laag-first` (2.23), `taal-first`, `taal-often`
-(2.24).
+**Measured by.**
+
+- **8.1 Eerste keer** · `new-first`, `new-tour`, `new-roles`, `new-recovery`, `new-next`, `new-install`,
+  `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`, `new-invite-learn`,
+  `new-invite-set`, `laag-first`, `taal-first`
+- **8.2 Binnenkomen** · `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`,
+  `lid-account-veilig`, `lid-recovery`, `lid-passkey`, `lid-second-way`, `new-had-account`,
+  `lid-link-accounts`, `lid-otherdevice`, `lid-approve-device`
+- **8.3 Instellen** · `lid-instrument`, `lid-bar-swap`, `lid-photo`, `lid-theme`, `lid-pen`,
+  `lid-offline`, `lid-video-zuinig`, `lid-embed`, `lid-spotify`, `lid-spotify-whole`,
+  `lid-spotify-playlist`, `taal-often`
+- **8.4 Wat bereikt me** · `lid-weekly`, `lid-notify`, `lid-push`, `lid-mail`
+- **8.5 Mijn gegevens** · `lid-export`, `lid-delete`
+- **8.6 Hulp** · `lid-news`, `lid-report`
 
 **Flows.** Every flow's exit by account deletion (*Lid* 5, *Multi-band
 musician* 3, *Ex-member* 4), *Minor* (16 or older at sign-up), *Fan
@@ -416,18 +479,20 @@ map replaces).
 | Vandaag | All: the next step, across bands; 8.1 for newcomers |
 | Liedjes | 1.1, 1.2, 1.4 |
 | Setlijsten | 1.5 (Lesbrief from a set) |
-| Oefenen | 1.3; 2.3 (the invaller's leerlijst) |
-| Agenda | 1.3, 1.5; 2.4, 2.5; 6.3 |
-| Agenda (lid, invaller; the phone bar, the desktop rail) | 1.5; 2.4: *Komend*, then *Maand* (`/planner`) and Setlijsten |
-| Sessies | 1.6 |
+| Oefenen | 1.3, 2.3 (the invaller's leerlijst) |
+| Oefenen → Grepen | 1.2, 1.3 (also from the song) |
+| Agenda (lid, invaller) → Komend, Maand and Setlijsten | 1.3, 1.5, 2.4, 2.5, 6.3 |
+| Agenda → Geweest | 1.6, 2.7 |
 | Opnames | 1.6; 4.2, 4.3 |
 | Overleg | 3.1–3.6; 1.1 |
-| Scene | 4.4, 4.5; 5.2, 5.3 |
+| Scene → Voor jou, Luisteren and Spelen | 4.2, 4.4, 4.5, 5.3 |
+| Scene → Pleinen, Prikbord and Gids | 3.5, 3.6, 4.4–4.6, 5.2, 5.3 |
 | Agenda (aanhang) | 4.3 |
 | Bemiddeling (mediator) | 6.2 |
 | Band → Overzicht | 2.7 (Kroniek); 2.5 readiness for the gig (*Klaar voor …?*, the one home, U99b) |
 | Band → Leden | 2.2, 2.3, 2.9 |
 | Band → Bandpagina | 4.1, 4.2; 6.2 (Boekbaar) |
+| Band → Video’s | 1.6, 4.2 |
 | Band → Pot | 2.6; 6.4 |
 | Band → Podiumplan | 2.5 |
 | Band → Spullen | 2.4 |
@@ -435,76 +500,46 @@ map replaces).
 | Ik → Overzicht | 5.5; 8 (account state) |
 | Ik → Agenda | 5.5 |
 | Ik → Wie betaalde wat | 2.6 |
-| Ik → Muzikantkaart | 5.2, 5.4 |
+| Ik → Muzikantkaart and Mijn opnames | 5.2, 5.4, 5.6 |
 | Ik → Instellingen | 8.2–8.5; 2.3 (*Jij in {band}*); 2.9 (leave) |
 | Beheer | 7.1–7.6 |
 | Top bar: band chip, Samen, Zoeken, bell | 5.1, 5.5; 1.3–1.5; 3.3 |
 
-**Places that serve no step.** Measured on master 8151f6fd (U76) unless
-noted.
-- **Grepen as a rail destination.** The loop reaches grips from the song
-  and from Oefenen; a rail item of its own served no step. Off the phone
-  bar and Meer since U85, off the desktop rail since 19 Dec 2026 (band
-  leader's decision): Oefenen → *Grepen* (next to *Stemmen*) at every width,
-  and `/grepen` still opens it.
-- **Agenda (Maand) header *Statistiek* and *Agenda koppelen*.** Step 2.7 and 5.5
-  have their homes; these buttons served no planner step. Removed in U80:
-  the band-wide agenda link stays under the legend's *Uitleg*, next to a
-  link to Ik → Agenda.
-- **Vandaag *Snel* → *Beschikbaarheid* and *Oefenen*.** Each repeated a
-  rail or bar item. Since U83 Snel hides any button that only opens a place
-  the navigation in view (phone bar or rail) or another tile already links
-  to; actions such as *Opnemen* stay.
-- **A founder's empty start page** offers *Beheerder worden* (7.1, for the first account
-  on a fresh server) and *Opnemen* before anything of steps 2.2 or 1.1.
-- **Band → Statistiek and Kroniek** answer a question but end no cycle;
-  they are the only part of domain 2 with no next step.
+**Where to start when several screens point to the same job.**
 
-**Steps with two homes.**
-- 1.6 *Which sessions did we have*: rail **Sessies** and **Opnames →
-  Sessies** (U76 D1).
-- 1.6 *Record a rehearsal*: Vandaag *Opnemen*, Opnames *Opname toevoegen*,
-  Sessies *Sessie vastleggen* (D2).
-- 2.4 *Answer availability*: one home since U99a, the **day sheet's *Kom
-  je?*** (every width; the Agenda grid's quick cycle at 1440 is the same
-  place). Everything else only counts or points there, by one server rule
-  (any rehearsal or gig that is not geschrapt, from today through 30 days,
-  without your answer for its day part): the bar badge, Straks ("nog jouw
-  antwoord"), Begin hier (a row to the day sheet), Agenda → Komend and
-  Maand (the line *Nog jouw antwoord*), and the notices (they open the day
-  itself). Vandaag *Beschikbaarheid* shows only while the bar has no
-  Agenda (U83, D4).
-- 2.7 *How did the band do*: Band → Statistiek and the Agenda header (D6; the header button went in U80).
-- 5.5 *Subscribe to my calendar*: Ik → Agenda and the Agenda's month header (D7; the header button went in U80).
-- 1.2 *Meespelen* and *Bezetting*: the song header and Liedacties (D8, D9).
-- 2.9 *Leave the band*: Ik → Instellingen → *Ingrijpend* is the home; it
-  still lives in the menu of your own Leden row (`lid-leave`,
-  `inv-leave`) and, for aanhang, the band chip (`aan-unfollow`).
-- 2.4 and 6.4 *When do we rehearse in the room*: Agenda → Repetitie → Oefenruimte.
-- 3.3 *Who wrote to me*: one home, **Overleg → Inbox**. Since U99c Overleg
-  always lands there, at every width, for any number of unread messages and
-  for aanhang with one channel too; unread conversations are on top, then the
-  rest by time. The bell, a notice and a Te doen row open the conversation
-  itself; Vandaag's Kanaal tile ends in *Alle gesprekken* (the inbox).
-- One word, two things: *Kanaal* is the band chat (Vandaag tile, 3.1) and
-  the band's public posts (Band → Bandpagina, 4.2) (D14).
+- **Joining or founding a band (8.1).** A new member enters Vandaag.
+  *Begin hier* leads to the first availability answer and the next set.
+  Open the leerlijst in Oefenen and previous recordings in Agenda → Geweest.
+  For a new band, the same block offers invitations, first songs and a
+  rehearsal date (2.2, 1.1, 2.4).
+- **Song status (1.1–1.4).** Change it from the Liedjes row menu or
+  the open song's status chip. From the song or Oefenen, *Grepen* opens
+  the tool on phone and desktop. `/grepen` still works.
+- **Planning and readiness (2.4, 2.5).** *Kom je?* on the day sheet
+  records the answer. *Nog jouw antwoord*, the badge, a reminder and
+  Vandaag all lead there. *Klaar voor …?* in Band → Overzicht brings the
+  next gig's open questions together. The date itself opens the crew board
+  and Draaiboek. A crew assignment also appears under Vandaag → Te doen.
+- **Recordings (1.6).** Start with *Opnemen* on Vandaag or add a recording
+  in Opnames. Use Agenda → Geweest for past nights and Opnames to find
+  sessions and takes. `/sessies` redirects to `/agenda/geweest`.
+- **History and subscriptions (2.7, 5.5).** Band → Overzicht links to
+  Statistiek and Kroniek. Subscribe to your calendar in Ik → Agenda.
+- **Messages (3.3).** Overleg opens *Alle gesprekken* (`/overleg/inbox`).
+  Unread conversations come first. The bell, a notice or a Te doen row
+  opens the conversation directly. A band's public posts live separately
+  on Band → Bandpagina.
+- **Leaving (2.9).** Ik → Instellingen → *Ingrijpend* and your Leden
+  row lead to the same choice. Aanhang can leave via the band chip.
 
 **Steps that have no home yet.**
-- **Week 1 of a newcomer** (8.1 with 1.3, 1.5, 1.6). An invite link lands
-  on Liedjes, not Vandaag; Vandaag names no week-1 job (answer the
-  planner, open the set, hear the last rehearsal). U76 C1, U70.
-- **The founder's first steps** (2.2, 1.1, 2.4): invite the band, add the
-  first songs, plan the first rehearsal. Nothing leads there from Vandaag.
-- **Set a song's status from its row or menu** (1, rule 1): only the song
-  header has it (D17); the row menu lists 14 actions flat (D18).
-- **My tasks at gigs** (2.5): Ik lost *Mijn taken bij optredens*; only a
-  notice or a Te doen row reaches the crew board (`lid-crewtasks`).
-- **Practice without a band** (5): a person in no band has Ik, the card
-  and Scene, but no songs or Oefenen.
-- **Gear for a gig** (2.5): *Wat we nodig hebben* covers rehearsals only.
-- From PERSONAS: reminders for a waiting member (2.2), *Lid aanwijzen*
-  when a band's only lid is gone (2.9; CLI only), an organiser deleting
-  her request (6.1), a guided drain before unpairing a machine (7.3).
+
+- Practice without a band (5). Ik, the card and Scene remain available,
+  but the band song library and Oefenen need a band.
+- Equipment for a gig (2.5). *Wat we nodig hebben* covers rehearsals.
+- A missing reach fixture is a test gap. For instance, an organiser can
+  delete a request on `/avond` and a band can close in Bandinstellingen
+  even if a particular test account has no such path.
 
 ## Surface review · 17 December 2026
 
@@ -3277,7 +3312,10 @@ to the conversation. They do not notify people who have yet to vote.
   opens a list in the inspector (mentions, replies, shares into a space,
   connection requests and answers, a band joining a space, takes published (one per
   sessie, opens it), a comment on a take you follow: you uploaded it, wrote in it or made
-  it your favourite); a click marks it read and opens the place; *Alles gelezen*. In-app only.
+  it your favourite). Open a notice to mark it read and go to its destination,
+  or choose *Alles gelezen*. Ik → Instellingen → Meldingen also offers
+  per-device notifications and email for selected kinds. Quiet hours
+  defer delivery while the bell stays available (DESIGN §§10.8 and 10.15).
 - **Recording discussion** (Opnames): the lane under the waveform shows the
   messages with a time; the list below holds those and *Algemene opmerking*s
   without one, with an *Alleen op tijd* toggle once there are general ones.
