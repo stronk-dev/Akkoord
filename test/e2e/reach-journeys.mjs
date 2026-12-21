@@ -989,7 +989,7 @@ export const JOURNEYS = c => {
       steps: [...ik, ikSec('uitnodigen', 'Uitnodigen')], alts: [[nav('ik'), ikSec('uitnodigen', 'Uitnodigen')]], goal: '#ivNew button' }),
     J('visitor-second-band', 'bezoeker', 'once', 'phone', 'Sign in before accepting another band’s invitation on a new device', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: '/i/{code} → Log in → device code', act: true,
       start: c.bandInvite || '/', steps: [tap('#inbLogin')], goal: '#loginCard[open] #loginCode',
-      trigger: { kind: 'a band invitation', path: c.bandInvite || '/', steps: [] } }),
+      trigger: { kind: 'a band invitation', path: c.bandInvite || '/', steps: [tap('#inbLogin')] } }),
     // Femke gets the link in WhatsApp from Jules, opens it on her phone (signed out) and signs up; she lands on Vandaag with no band.
     J('nob-join-via-invite', 'bezoeker', 'once', 'phone', 'Sign up with a musician invite from WhatsApp (no band)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: '/i/{code} → name, 16+ → Account maken → Vandaag, the second-way sheet', act: true,
       start: c.musician || '/', steps: [type('#mjName', 'Femke'), tap('#inbAgeBox')], goal: { t: '^Account maken', in: '#inbA', sel: 'button' },
