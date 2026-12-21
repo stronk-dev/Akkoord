@@ -532,19 +532,21 @@ func (s *Store) TakeAdminOffer(ctx context.Context, acct int64, name string, acc
 
 // Plan is a set of limits (0: none). No payments.
 type Plan struct {
-	Rev        int64  `json:"rev"`
-	MaxFileMB  int64  `json:"max_file_mb"`
-	Parts      string `json:"parts"`
-	Video      bool   `json:"video"`
-	Alignment  bool   `json:"alignment"`
-	Live       bool   `json:"live"`
-	Key        string `json:"key"`
-	Label      string `json:"label"`
-	MaxMembers int    `json:"max_members"`
-	StorageMB  int64  `json:"storage_mb"`
-	MediaMB    int64  `json:"media_mb"`
-	MayInvite  bool   `json:"may_invite"`
-	MayPublic  bool   `json:"may_public"` // a public band page (migration 0033)
+	LiveHours    int64  `json:"live_hours"`
+	FrameworksGB int64  `json:"frameworks_gb"`
+	Rev          int64  `json:"rev"`
+	MaxFileMB    int64  `json:"max_file_mb"`
+	Parts        string `json:"parts"`
+	Video        bool   `json:"video"`
+	Alignment    bool   `json:"alignment"`
+	Live         bool   `json:"live"`
+	Key          string `json:"key"`
+	Label        string `json:"label"`
+	MaxMembers   int    `json:"max_members"`
+	StorageMB    int64  `json:"storage_mb"`
+	MediaMB      int64  `json:"media_mb"`
+	MayInvite    bool   `json:"may_invite"`
+	MayPublic    bool   `json:"may_public"` // a public band page (migration 0033)
 	// Band-facing text (≤600 characters). The operator may name terms or a
 	// price here; Akkoord itself stores no price.
 	Description string `json:"description"`
@@ -553,7 +555,7 @@ type Plan struct {
 }
 
 func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT p.key, p.label, p.max_members, p.storage_mb, p.media_mb, p.may_invite, p.may_public,p.max_file_mb,p.parts,p.video,p.alignment,p.live,p.rev,p.description,p.offered, (SELECT count(*) FROM workspaces w WHERE w.plan = p.key)
+	rows, err := s.DB.QueryContext(ctx, `SELECT p.key, p.label, p.max_members, p.storage_mb, p.media_mb, p.may_invite, p.may_public,p.max_file_mb,p.parts,p.video,p.alignment,p.live,p.live_hours,p.frameworks_gb,p.rev,p.description,p.offered, (SELECT count(*) FROM workspaces w WHERE w.plan = p.key)
 		FROM plans p ORDER BY p.key = 'basis' DESC, p.key`)
 	if err != nil {
 		return nil, err
@@ -562,7 +564,7 @@ func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
 	out := []Plan{}
 	for rows.Next() {
 		var p Plan
-		if err := rows.Scan(&p.Key, &p.Label, &p.MaxMembers, &p.StorageMB, &p.MediaMB, &p.MayInvite, &p.MayPublic, &p.MaxFileMB, &p.Parts, &p.Video, &p.Alignment, &p.Live, &p.Rev, &p.Description, &p.Offered, &p.Bands); err != nil {
+		if err := rows.Scan(&p.Key, &p.Label, &p.MaxMembers, &p.StorageMB, &p.MediaMB, &p.MayInvite, &p.MayPublic, &p.MaxFileMB, &p.Parts, &p.Video, &p.Alignment, &p.Live, &p.LiveHours, &p.FrameworksGB, &p.Rev, &p.Description, &p.Offered, &p.Bands); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -618,10 +620,10 @@ type Limits struct {
 func (s *Store) BandLimits(ctx context.Context, ws int64) (Limits, error) {
 	var l Limits
 	var since sql.NullInt64
-	err := s.DB.QueryRowContext(ctx, `SELECT w.plan, coalesce(p.label, w.plan), coalesce(p.max_members, 0), coalesce(p.storage_mb, 0), coalesce(p.media_mb, 0), p.may_invite,p.may_public,p.max_file_mb,p.parts,p.video,p.alignment,p.live,p.rev,coalesce(p.description,''),
+	err := s.DB.QueryRowContext(ctx, `SELECT w.plan, coalesce(p.label, w.plan), coalesce(p.max_members, 0), coalesce(p.storage_mb, 0), coalesce(p.media_mb, 0), p.may_invite,p.may_public,p.max_file_mb,p.parts,p.video,p.alignment,p.live,p.live_hours,p.frameworks_gb,p.rev,coalesce(p.description,''),
 			w.allowed, w.status, w.status_reason, w.status_note, w.status_at, (SELECT count(*) FROM members m WHERE m.workspace_id = w.id AND m.removed_at IS NULL)
 		FROM workspaces w LEFT JOIN plans p ON p.key = w.plan WHERE w.id = ?`, ws).Scan(
-		&l.Plan.Key, &l.Plan.Label, &l.Plan.MaxMembers, &l.Plan.StorageMB, &l.Plan.MediaMB, &l.Plan.MayInvite, &l.Plan.MayPublic, &l.Plan.MaxFileMB, &l.Plan.Parts, &l.Plan.Video, &l.Plan.Alignment, &l.Plan.Live, &l.Plan.Rev, &l.Plan.Description, &l.Allowed, &l.Status.State, &l.Status.Reason, &l.Status.Note, &since, &l.Members)
+		&l.Plan.Key, &l.Plan.Label, &l.Plan.MaxMembers, &l.Plan.StorageMB, &l.Plan.MediaMB, &l.Plan.MayInvite, &l.Plan.MayPublic, &l.Plan.MaxFileMB, &l.Plan.Parts, &l.Plan.Video, &l.Plan.Alignment, &l.Plan.Live, &l.Plan.LiveHours, &l.Plan.FrameworksGB, &l.Plan.Rev, &l.Plan.Description, &l.Allowed, &l.Status.State, &l.Status.Reason, &l.Status.Note, &since, &l.Members)
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrNotFound
 	}
