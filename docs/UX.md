@@ -210,8 +210,8 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 |---|---|---|
 | 1. Kletsen | The band channel, the Aanhang channel, channels per topic; a *Mededeling* that reaches everyone, one per day (K51). | Overleg → Kanalen (*Algemeen*, *Aanhang*) → composer → *Mededeling*; Vandaag → *Wie schreef me* tile |
 | 2. Bespreken | A topic on a song, set or rehearsal; an agreement on a part, chart, reference, set order or retiring a song with a deadline. | Overleg → *Onderwerpen en voorstellen*; the song's Overleg; Vandaag → *Te doen* |
-| 3. Bijblijven | Notices, what changed, who wrote to me; *Stil* for a channel or a band (K51). | The bell (Meldingen); Vandaag → *Wat heb ik gemist?*; Overleg → Inbox; the channel's header → *Stil*; Ik → Instellingen → Meldingen → *Bandgesprekken stil* |
-| 4. Eén op één | A Gesprek with a bandmate (*Bericht* on their card or face) or with a musician in another band, after a contact request; every message is told (bell, push, e-mail per your settings). | Band → Leden → card → *Bericht*; Overleg → Inbox (Gesprekken); Vandaag → *Wie schreef me* |
+| 3. Bijblijven | Notices, what changed, who wrote to me; *Stil* for a channel or a band (K51). | The bell (Meldingen); Vandaag → *Wat heb ik gemist?*; Overleg → Inbox; the channel's header → *Stil*; Ik → Instellingen → Meldingen instellen → *Bandgesprekken stil* |
+| 4. Eén op één | A conversation with a bandmate (*Bericht* on their card or face) or with a musician in another band, after a contact request; every message is told (bell, push, e-mail per your settings). | Band → Leden → card → *Bericht*; Overleg → Inbox → Privé; Vandaag → *Wie schreef me* |
 | 5. Tussen bands | A space with a connected band; a plein by region, genre or topic. | Overleg → Ruimtes, Scene → Pleinen |
 | 6. Ingrijpen | Close, move, pin or rename a topic. Read the log, hide a message or appeal a decision. | Scene → Pleinen → topic → ⋯, *Logboek*, *Bezwaar maken* |
 
@@ -251,7 +251,7 @@ visitor and audience (2.18).
 | 2. Uitbrengen | Choose an audience, release a take or video, schedule a première or post on the band's channel. | Opnames → take → *Wie hoort dit?*; Band → Bandpagina → *Uitgaven* (with the lids' numbers: plays per week, followers, never who), channel |
 | 3. Aanhang | Aanhang join by link or ask on the public page; they see gigs, takes *Voor aanhang*, RSVP, help. | Vandaag (aanhang start page) → *Optredens*; Agenda; Opnames |
 | 4. Volgen | Follow a band or musician, watch a live performance or replay, hear releases and get updates. | Scene → Luisteren → Nu live, Voor jou, *Volgen* on a band page or card, `/p/{slug}` feeds |
-| 5. De scene | The hub agenda, event pages with RSVP, open jams with signups and a song pool, *Nog eens samen spelen?*, the Prikbord. | Scene → Voor jou, Pleinen, Prikbord, Agenda, Gids; `/uitagenda` |
+| 5. De scene | The hub agenda, event pages with RSVP, open jams with signups and a song pool, *Nog eens spelen?*, the Prikbord. | Scene → Voor jou, Pleinen, Prikbord, Agenda, Gids; `/uitagenda` |
 | 6. Melden | Report a post, reply or release, also without an account. | *Melden*; the public report form, `/melden/{code}` |
 
 **Measured by.**
@@ -402,7 +402,7 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 | 1. Eerste keer | Tour the workspace, choose roles, save the recovery code, add another way in and install. | Vandaag → *Begin hier* and *Voor jou*. Replay the tour in Ik. |
 | 2. Binnenkomen | Passkey, password, device code, recovery by code or e-mail; *Ik had al een account* folds a fresh account into the earlier one; the last resort is the admin's return code. A second way in is asked right after joining and the evening before the first gig. | Ik → Instellingen → *Account*, *Apparaten*; the sheet *Kom je er ook in als je telefoon kwijt is?* |
 | 3. Instellen | Display, listening, players, Spotify link, offline songs. | Ik → Instellingen → *Weergave*, *Luisteren*, *Dit apparaat* |
-| 4. Wat bereikt me | Per kind: bell, push on this device, e-mail. | Ik → Instellingen → *Meldingen* |
+| 4. Wat bereikt me | Per kind: bell, push on this device, e-mail. | Ik → Instellingen → *Meldingen instellen* |
 | 5. Mijn gegevens | Privacy choices, download, delete the account. | Ik → Instellingen → *Privacy*, *Je gegevens*, *Ingrijpend* |
 | 6. Hulp | What is new, a problem for the admin, the house rules. | Avatar menu → *Wat is nieuw*, *Probleem melden*; Over Akkoord |
 
@@ -527,7 +527,7 @@ map replaces).
   sessions and takes. `/sessies` redirects to `/agenda/geweest`.
 - **History and subscriptions (2.7, 5.5).** Band → Overzicht links to
   Statistiek and Kroniek. Subscribe to your calendar in Ik → Agenda.
-- **Messages (3.3).** Overleg opens *Alle gesprekken* (`/overleg/inbox`).
+- **Messages (3.3).** Overleg opens *Inbox* (`/overleg/inbox`).
   Unread conversations come first. The bell, a notice or a Te doen row
   opens the conversation directly. A band's public posts live separately
   on Band → Bandpagina.
@@ -939,7 +939,7 @@ and also browsable on its own.
   on touch or pen. A press that turns into scrolling does nothing. On the
   background, show available page shortcuts, search, notices and Vandaag.
   Selection, editing, ordinary links, downloads and media keep their native
-  commands. Dedicated navigation rows such as *Alle gesprekken* retain
+  commands. Dedicated navigation rows such as *Inbox* retain
   open in a new tab and copy link. Only channels offer notification levels.
   The menu never repeats a message preview or copies the current page URL.
 - **Settings follow the account** (Ik → Instellingen), applied everywhere
@@ -1585,7 +1585,7 @@ holds *Statistiek*, the gallery and the Kroniek.
 18 Dec 2026): ten groups with a jump list and a filter, one row pattern
 (`settingsui.ts`). Until U40c moves the profile editor in, the rows of
 *Jij in {band}* show name, photo and roles and their *Wijzigen* opens
-Profiel. Meldingen links to the device list in Apparaten.
+Profiel. Meldingen instellen links to the device list in Apparaten.
 - Grepen, Blad, Akkoorden, Podium en app (what Band → Weergave was), each
   screen-dependent one with *Alleen op dit apparaat*; a line says whether the
   settings are in the account or still waiting for a connection. *Dit
@@ -1607,7 +1607,7 @@ Profiel. Meldingen links to the device list in Apparaten.
 - Ik → Instellingen → Apparaten lists each session with its sign-in,
   last use, push provider and enabled kinds. *Push uitzetten* stops delivery
   without signing the device out. *Uitloggen* revokes the session too.
-- *Meldingen → Rust en weekoverzicht* sets the account's quiet hours.
+- *Meldingen instellen → Rust en weekoverzicht* sets the account's quiet hours.
   Choose Band, Scene and Pleinen independently, then open the week under
   Ik or receive it on Monday at a confirmed address. Untick all to stop.
 
@@ -1786,7 +1786,7 @@ keeps the author in the conversation when someone answers.
 - **Bell.** "De Wolven, 16 december: je staat op de wachtlijst / je bent aangemeld", "… is
   verplaatst / is afgelast", "Iemand wil mee naar …", and *Je week in Akkoord*. A click opens the event
   or the week in Ik.
-- **Nog eens samen spelen?** (built 16 Dec 2026, DESIGN §7.0.3). From the day after a jam or
+- **Nog eens spelen?** (built 16 Dec 2026, DESIGN §7.0.3). From the day after a jam or
   open repetitie, for 14 days, a player's event page shows a quiet card above *Wie komt er*
   (`#scSamen`, a light blue tint, not the orange of things to do): the people they shared a
   line-up with, each with an avatar, "Band · instrument" and a checkbox button *Nog eens samen
@@ -1798,7 +1798,7 @@ keeps the author in the conversation when someone answers.
   verbergen*. After the 14 days only mutual rows stay, under "Jullie willen allebei nog eens
   samen spelen". On a phone the actions wrap under the name. Bell, once per jam: "Nog eens
   samen spelen? Je speelde met 2 muzikanten uit andere bands bij De Wolven (15 december)", and
-  for a mutual tick "Jullie willen allebei nog eens samen spelen: jij en Piet · Uilen" (both
+  for a mutual tick "Jullie willen allebei nog eens spelen · Piet · Uilen" (both
   open the event). The hint *Speelde al met je* is a small blue pill next to the name in *Wie
   komt er*, the host's signup list and the Muzikantkaart list.
 ## 4q. Line-up: vertrek, leerlijst, afspraken, rusten (built Dec 2026)
@@ -1930,9 +1930,9 @@ DESIGN §10.2 *A home without a band*; U32 choice 3. Anyone the server ever let
 in (an approved membership in any tier but *wacht*, at any time) keeps the
 same home when no band is left: the Muzikantkaart and Mijn opnames,
 Scene → Prikbord and Muzikanten, the invallerlijst and its questions,
-Overleg → Gesprekken with reactions, Scene → Pleinen once the Muzikantkaart is on, Opnames
+Overleg → Privé with reactions, Scene → Pleinen once the Muzikantkaart is on, Opnames
 zonder band, live updates and the bell. Someone who only ever waited for
-approval keeps what they had: Ik, their Gesprekken (if anyone wrote) and the
+approval keeps what they had: Ik, their private messages (if anyone wrote) and the
 ways in. No new chrome: the rail of a person in no band gains Scene, exactly
 as an oud-lid's; Ik's tabs at 1440 and its section list on a phone (U92)
 gain Muzikantkaart.
@@ -1941,7 +1941,7 @@ gain Muzikantkaart.
 checks at 390 and 1440): the rail Vandaag, Overleg, Ik; Vandaag said "Je zit
 nu in geen band" with *Erbij komen* only (the card, Prikbord and Gesprek rows
 of §4ad stayed empty because their routes answered 403); Ik had Overzicht and
-Instellingen (plus Mijn opnames, U36); Overleg showed the Gesprekken
+Instellingen (plus Mijn opnames, U36); Overleg showed the Privé
 without reactions and without live updates; Scene was not reachable.
 
 **Journey 1 · someone who left their band (2.6, 2.8).** Sanne, drummer.
@@ -3248,9 +3248,9 @@ to the conversation. They do not notify people who have yet to vote.
   with its channels; *Nieuwe ruimte met een andere band*; the directory moved
   to Scene → Gids → Bands). Right: the open conversation or page. Under 700 px the two panes
   alternate with a back button.
-- **Alle gesprekken** (`/overleg/inbox`) opens with pending *Verzoeken* and
+- **Inbox** (`/overleg/inbox`) opens with pending *Verzoeken* and
   the collapsible list of sent requests (§4l), then every conversation the person may
-  read in one list, newest first, with filters (*Alles, Ongelezen*, then the
+  read in one list, unread first, with filters (*Alles, Ongelezen*, then the
   kinds present) and a search. Each row: the face of who wrote last (an icon
   when there is none), the title, bold with the unread count when unread (a
   plein: *Nieuw*, never a number), the short time (*14:05*, *gisteren*, a
@@ -3338,7 +3338,7 @@ to the conversation. They do not notify people who have yet to vote.
   connection requests and answers, a band joining a space, takes published (one per
   sessie, opens it), a comment on a take you follow: you uploaded it, wrote in it or made
   it your favourite). Open a notice to mark it read and go to its destination,
-  or choose *Alles gelezen*. Ik → Instellingen → Meldingen also offers
+  or choose *Alles gelezen*. Ik → Instellingen → Meldingen instellen also offers
   per-device notifications and email for selected kinds. Quiet hours
   defer delivery while the bell stays available (DESIGN §§10.8 and 10.15).
 - **Recording discussion** (Opnames): the lane under the waveform shows the
@@ -3717,7 +3717,7 @@ Rules in DESIGN §6.4. In the app:
   phone in a pocket, Akkoord closed: a founder's band request, a report, a
   missing or stale backup, a nearly full disk or a machine offline for six
   hours arrives as a notice in the bell, and as a push or a mail when the
-  admin ticked *Serverpunten (beheer)* in Ik → Instellingen → Meldingen →
+  admin ticked *Serverpunten (beheer)* in Ik → Instellingen → Meldingen instellen →
   *Wat komt waar* (only admins see that row; it is on with the device). One
   notice per condition until it is resolved. Tapping it opens the answer:
   from the push, 0 taps to the request rows and 1 to *Goedkeuren*; from the
@@ -4191,7 +4191,7 @@ line or a link to the home, never a second copy.
 | lid | What is our history? | **Band → Overzicht** → *Kroniek* | — |
 | anyone | Who paid for the van? Do I owe anyone? | **Ik → Wie betaalde wat** (and the event's *Kosten*) | Ik's *Geld* tile (your balance); Vandaag row for *Klopt dit?* |
 | lid, invaller | How is the band's money split? | **Band → Pot** | — |
-| anyone | Where do I change my notifications? | **Ik → Instellingen → Meldingen** | a link at the foot of the bell |
+| anyone | Where do I change my notifications? | **Ik → Instellingen → Meldingen instellen** | a link at the foot of the bell |
 | anyone | Is my account safe? Can I get in on a new phone? | **Ik → Instellingen → Account** | Ik's account line; Vandaag row while something is missing |
 | anyone | How do I look to my band? My roles? | **Ik → Instellingen → Jij in {band}** | Ik header (roles per band); Vandaag → Te doen *Kies je rollen in {band}* while a lid or invaller of under 30 days has none |
 | invaller | Until when am I in this band? | **Band → Leden** (my row) | Ik's *Mijn bands* tile line |
@@ -4208,7 +4208,7 @@ line or a link to the home, never a second copy.
 | member of two bands | What is on this week in both bands? | **Vandaag** (across bands) | Ik → Agenda |
 | member of two bands | Which band am I in now, and how do I switch? | **band chip** | Ik's *Mijn bands* tile |
 | member of two bands | Do I have the same roles in both? | **Ik → Instellingen → Jij in {band}** (per band, with a switch link) | — |
-| anyone | Who wrote to me? | **Overleg → Inbox** (Overleg always lands there, unread on top; U99c) | The bell links to a message. The *Wie schreef me* tile on Vandaag links to *Alle gesprekken* (the inbox) |
+| anyone | Who wrote to me? | **Overleg → Inbox** (Overleg always lands there, unread on top; U99c) | The bell links to a message. The *Wie schreef me* tile on Vandaag links to *Inbox* |
 | anyone | How do I leave a band? | **Ik → Instellingen → Ingrijpend** | band menu (aanhang, wacht); my row in Leden |
 
 ### One job per page
@@ -4354,7 +4354,7 @@ Jules (lid) put a take out on Friday. On Tuesday he checks its numbers.
 
 **J4. Changing notifications.** Bram gets too many pings. He opens the
 bell, then *Meldingen instellen* at its foot, which leads to Ik →
-Instellingen → Meldingen. Typing "melding" in the filter gives the same
+Instellingen → Meldingen instellen. Typing "melding" in the filter gives the same
 rows. The group has four blocks:
 1. *Op dit apparaat*: the switch and its kinds, then *Andere apparaten
    met meldingen (2)*. That list moves here from Privacy.
@@ -4928,7 +4928,7 @@ tabs stay as before.
   - *Jij in {band}* (`/ik/profiel`, which `/ik#prRoles` redirects to);
   - *Weergave en muziek*;
   - *Luisteren en diensten*;
-  - *Meldingen*;
+  - *Meldingen instellen*;
   - *Privacy* (`/ik/privacy`);
   - *Account* (`/ik/account`);
   - *Apparaten*;
@@ -5060,11 +5060,11 @@ today.
 | Agenda of all bands, .ics feed | `/ik/agenda` | all but geen | weekly | **I → Agenda** (unchanged); V · Straks shows the next three; the feed stays on Agenda |
 | Wie betaalde wat | `/ik/wiebetaaldwat` | all | per event | **I → Wie betaalde wat**; I · *Geld* tile; V · D for *Klopt dit?* |
 | Muzikantkaart, invallerlijst, nummers die ik ken, prikbord | `/ik/muzikantkaart` | all but geen | rare | **I → Muzikantkaart**; I · tile; V · D for invaller questions |
-| Requests for you and requests sent | `/overleg/inbox` | members and card holders | weekly | **Overleg → Alle gesprekken** and V · D for incoming |
+| Requests for you and requests sent | `/overleg/inbox` | members and card holders | weekly | **Overleg → Inbox** and V · D for incoming |
 | Blocked people | `/ik/privacy` | members and card holders | rare | **I· Privacy** |
 | Contactverzoeken ontvangen, Vindbaar, Laat mijn band zien waar ik ben | `/ik/privacy` | all | once | **I· Privacy** |
 | Probation, frozen notes | `/ik/privacy` | when set | rare | **I· Privacy**; the Ik summary line |
-| Push devices list | `/ik/privacy` | all | rare | **I· Meldingen** (moved) |
+| Push devices list | `/ik/privacy` | all | rare | **I· Meldingen instellen** (moved) |
 | Herstelcode, e-mail address, passkeys, password, account alerts | `/ik/account` | all | once | **I· Account**; I · *Je account* tile; V · D while one is missing |
 | Naar Beheer | `/ik/account` | admin | — | **dropped** (the header lock is home) |
 | Maak mij beheerder, claim code | `/ik/account` | first lid; folded | once | **I· Account** (folded); V · D for the one-time offer |
@@ -5077,7 +5077,7 @@ today.
 | Taal, Vertaling verbeteren | Instellingen | all | once | **I· Weergave en muziek** (first row) |
 | 21 display rows | Instellingen | all | rare | **I· Weergave en muziek** (four sub-blocks, rows unchanged) |
 | Spelers insluiten, YouTube-host, Spotify | Instellingen | all; Spotify when offered | once | **I· Luisteren en diensten**; V · D when Spotify expires within 14 days |
-| Tips, reminders (this band only), Meldingen op dit apparaat, e-mail kinds | Instellingen | full; mail when on | once | **I· Meldingen** (reminders: one row per band) |
+| Tips, reminders (this band only), Meldingen op dit apparaat, e-mail kinds | Instellingen | full; mail when on | once | **I· Meldingen instellen** (reminders: one row per band) |
 | Offline, Nu bijwerken, wissen; pedal test, tuner; panel widths | Instellingen · Dit apparaat | full / all | rare | **I· Dit apparaat** (the pedal as the *Testen* row; the tuner moved to Oefenen's header in U52 and stays in the song and stage menus) |
 | Leave a band | band menu (aanhang, wacht); Leden row (lid, invaller) | all | once | **I· Ingrijpend** (one row per band); the old places stay as shortcuts |
 | Over Akkoord, Huisregels van de server, Wat is nieuw | Ik footer | all | rare | unchanged |
@@ -5514,7 +5514,7 @@ widget for a question that others share. Examples:
 |---|---|---|---|---|
 | *Straks* | rehearsals and gigs; *Repetitie voorbereiden* | only events they are in or asked for; gig pack link | public gigs only, with the song count; no rehearsals | jams and scene events they RSVP'd |
 | *Nieuw om te horen* | shared recordings in Gemist | shared recordings in Gemist | takes marked *Voor aanhang* | — |
-| *Wie schreef me* | unread in channels and private conversations | the same, minus *Alleen leden* | the *Aanhang* channel | conversations (Gesprekken) |
+| *Wie schreef me* | unread in channels and private conversations | the same, minus *Alleen leden* | the *Aanhang* channel | conversations (Privé) |
 | *Geld* | Wie betaalde wat and their Pot lines | the same | Wie betaalde wat | Wie betaalde wat |
 | *Te doen* | everything, *Beslissen* first | without lid-only rows | RSVP, crew task, checks | invaller asks, prikbord replies |
 
@@ -5541,7 +5541,7 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 | `practise` | Oefen vandaag | lid, invaller | What should I practise? | never; Rustig, raised to Binnenkort when a setlist song for a gig ≤ 7 days has your status *nog niet* | card | hide | **1 → play-along** (the song with *Meespelen* open) | 3 | new (replaces *Oefenen* names) |
 | `decide` | Beslissen | lid | Who wants in? What do we vote on? | Nu: a vote or request deadline ≤ 24 h; else Binnenkort | wide, card, row | hide | 1 inline *Ja/Nee*; 1 → Leden | 2 | from Te doen |
 | `todo` | Te doen | everyone | What waits for me? | per row: deadline ≤ 24 h lifts that row into a Nu strip | wide (list) | Kop says "niets" | 1 → home | 3 | built |
-| `chat` | Wie schreef me | lid, invaller, aanhang, Gesprekken without a band | Who wrote to me? | Binnenkort while unread, Nu when you are @named | card, row | hide | 1 → the channel or conversation | 3 | built |
+| `chat` | Wie schreef me | lid, invaller, aanhang, Privé without a band | Who wrote to me? | Binnenkort while unread, Nu when you are @named | card, row | hide | 1 → the channel or conversation | 3 | built |
 | `loop` | Muziek maken | lid, invaller (one tile, a band switcher for more bands) | Where are our songs in the loop, and what is my next step? | never; Wacht op je while its call-out is an undated action for you, else Rustig | wide (full width) | ghost line for an only or just-founded band without songs | 1 → each step's home; 1 → the next step | 4 | built (U96, §4ao) |
 | `takes` | Nieuw om te horen | aanhang | Is there anything new to hear? | Rustig | card, wide | hide | **1 play inline** (mini player); 1 → the take | 4 | built (text only) |
 | `mytake` | Jouw opname | uploader | Did the band hear my take? | Rustig | row | hide | 1 → the take | 6 | new |
@@ -6058,13 +6058,13 @@ landing page:
 
 - **Koffie?** After probation, a musician can send a personal invitation
   from a Muzikantkaart in Gids, next to a named player in a jam line-up, in
-  *Nog eens samen spelen?*, or after mutual interest in a short-term call.
+  *Nog eens spelen?*, or after mutual interest in a short-term call.
   *Scene → Gids → Koffie? → Versturen* takes four taps including sending
   (`nob-koffie`), also for musicians without a band. The note is ready to
   send. A time preference is optional. The invitation explains that contact
   details and the meeting place come later. *Accepteren* opens a conversation
   for just the two musicians. Ignoring or blocking stays invisible.
-- **Alle gesprekken → Verzoeken** (`/overleg/inbox#pvIn`) shows the sender,
+- **Inbox → Verzoeken** (`/overleg/inbox#pvIn`) shows the sender,
   message and *Accepteren*, *Negeren* and *Blokkeren* at the top. The banner’s
   *Bekijken*, *Vandaag → Te doen*, *Scene → Voor jou* and old links to the
   request in Privacy open this list. Accepting a regular request opens the
@@ -6129,7 +6129,7 @@ and the relevant group.
   and enter a name, kind and description. Only the proposer can edit it while
   it waits for an admin decision. A rejection shows the admin's note. On
   approval the proposer becomes the first moderator. Links lead to the
-  week in Ik and to Instellingen → Meldingen → Rust en weekoverzicht.
+  week in Ik and to Instellingen → Meldingen instellen → Rust en weekoverzicht.
 - **A plein** (`/scene/plein/{id}`, back to Pleinen) is a conversation: the header
   has the title, *Meedoen*; for moderators *Langzaam* (slow
   mode), *Logboek*, *Moderatoren*, *Overdragen* and *Bewerken* (pencil: name and *Waarover*, in the inspector; admins also get
@@ -6197,7 +6197,7 @@ and the relevant group.
   and *Verwijderen*, and what they do (bell + weekly line, no push, only new
   posts, never people, private).
 
-## 4w. Gesprekken: 1-on-1s across bands (built 16 Dec 2026; DESIGN §10.10)
+## 4w. Privé: 1-on-1s across bands (built 16 Dec 2026; DESIGN §10.10)
 
 - **The chooser.** Wherever two people of different bands first get in
   touch (accepting a contact request, *Kennismaken*, *Ook interesse*,
@@ -6208,7 +6208,7 @@ and the relevant group.
   leden en invallers van beide bands lezen mee." A dialog (bottom sheet on
   a phone) or, in samen spelen, inside the inspector form. Afterwards a
   toast says where it went.
-- **Overleg → Gesprekken.** A side-list section under Onderwerpen, one row
+- **Overleg → Privé.** A side-list section under Onderwerpen, one row
   per Gesprek: "Naam · Band" of the other, an unread dot; the same in
   every band you are in. No section when you have none.
 - **A Gesprek.** Header "Naam · Band" with *Alleen jullie twee* (tooltip:
@@ -6263,7 +6263,7 @@ and the relevant group.
   *Speelde al met je*) with *Kiezen*; footer "Gevraagd door Lars · note" and
   *Niet meer nodig* (armed). With no takers a lid can post a *Gezocht*
   on Prikbord in one tap after reading what will appear. *Kiezen* opens the
-  Gesprekken chooser with a first message and lands in the conversation.
+  conversation chooser with a first message and lands in the conversation.
   For a gig, pick *aanhang* or *oud-lid* to take effect when access
   ends after the following day. A private link for this one date is ready to copy.
   When the picked player joins, the Pot proposes their agreed fixed share
@@ -6330,7 +6330,7 @@ and the relevant group.
   - *Niemand voor drums op ma 21 dec* · "Het optreden is bevestigd, en wie
     drums speelt kan niet. Vraag muzikanten van de invallerlijst die die
     dag vrij zijn." · *Invaller zoeken*.
-  - *Nog eens samen spelen?* · "Je speelde dinsdag 15 december mee bij De
+  - *Nog eens spelen?* · "Je speelde dinsdag 15 december mee bij De
     Wolven. Vink aan met wie je nog eens wilt spelen. Alleen als het van
     twee kanten komt, horen jullie het." · *Naar de jam*.
   - *Laat de scene jullie vinden* · "Jullie staan nog niet in de bandgids

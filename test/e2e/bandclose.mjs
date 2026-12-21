@@ -9,8 +9,8 @@
 //     in the database) the server wipes the band: Anna, in no other band,
 //     stays signed in with an empty home, Bas too; Carla's space stays,
 //     with Anna's line under her name and without the band's notes.
-//   - A musician who left their last band opens Gesprekken (ownership step
-//     3): Anna, in no band, still finds Overleg → Gesprekken and the bell,
+//   - A musician who left their last band opens Privé (ownership step
+//     3): Anna, in no band, still finds Overleg → Privé and the bell,
 //     reads her 1-on-1 with Carla, writes in it, and Carla reads that.
 // Phone (390) and desktop (1440) layouts of the section and the bar.
 // usage: node test/e2e/bandclose.mjs <baseURL> <invite> <direct1> <direct2> <direct3> <invite band 2> <bin> <db>   (see runner.mjs)
@@ -65,7 +65,7 @@ try {
     await A.size(w, w === 390 ? 844 : 900);
     await settings(A);
     check(await A.until(`return document.getElementById('closeH')?.textContent==='Band opheffen'`), `${w}: Band → Instellingen → Ingrijpend has Band opheffen`);
-    check(await A.ev(`const t=document.getElementById('closeWhat').textContent;return t.includes('30 dagen')&&t.includes('Mijn opnames')&&t.includes('Leden en invallers')&&t.includes('Aanhang')&&t.includes('Wolven en Vossen')&&t.includes('Gesprekken')`), `${w}: it says what happens to lids, invallers, aanhang, the shared space and Gesprekken`);
+    check(await A.ev(`const t=document.getElementById('closeWhat').textContent;return t.includes('30 dagen')&&t.includes('Mijn opnames')&&t.includes('Leden en invallers')&&t.includes('Aanhang')&&t.includes('Wolven en Vossen')&&t.includes('Privé')`), `${w}: it says what happens to lids, invallers, aanhang, the shared space and Privé`);
     check(await A.ev(`return document.getElementById('closeGo').disabled&&document.getElementById('closeExported').textContent.includes('Nog niet')`), `${w}: proposing waits for the export`);
     await A.ev(`document.getElementById('closeWhat').open=true;document.getElementById('closeBox').scrollIntoView()`);
     check(await fits(A, w), `${w}: the section fits`);
@@ -150,12 +150,12 @@ try {
   const wl = spm.find(m => m.body === 'Hallo van de wolven');
   check(wl?.author_name === 'Anna' && !wl.band, 'Anna\'s line in the space is under her name, without the band', wl);
 
-  // ---- a musician who left their last band opens Gesprekken ----
+  // ---- a musician who left their last band opens Privé ----
   for (const w of [1440, 390]) {
     await A.size(w, w === 390 ? 844 : 900);
     await A.go('/overleg');
     check(await A.until(`const a=document.querySelector('nav.rail [data-nav="overleg"]');return !!a&&a.offsetWidth>0`, 9000), `${w}: Anna, in no band, has Overleg`);
-    check(await A.until(`return !!document.querySelector('.tkside a[href="/overleg/${dm}"]')`, 9000), `${w}: Overleg → Gesprekken lists her 1-on-1 with Carla`, await A.ev(`return document.querySelector('.tkside')?.textContent||location.pathname`));
+    check(await A.until(`return !!document.querySelector('.tkside a[href="/overleg/${dm}"]')`, 9000), `${w}: Overleg → Privé lists her 1-on-1 with Carla`, await A.ev(`return document.querySelector('.tkside')?.textContent||location.pathname`));
     check(await A.ev(`const b=document.getElementById('noticeBtn');return !!b&&!b.hidden`), `${w}: the bell is there`);
     check(await fits(A, w), `${w}: Overleg fits`);
     await shot(A, `bandless-overleg-${w}`);

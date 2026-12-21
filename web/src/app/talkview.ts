@@ -1,7 +1,7 @@
 import {mountChannelLive} from './scenelive.ts';
 import { showRequests } from './privacy.ts';
 import { answerCredit } from './releaseinfo.ts';
-import { t as tr } from './i18n.ts';
+import { t as tr, locale } from './i18n.ts';
 import { showGone, isGone } from './gone.ts';
 import { previewHtml } from './preview.ts';
 import { loadRegions } from './regions.ts';
@@ -63,7 +63,7 @@ let route: Route = { kind: 'home' };
 let chans: Chan[] = [];
 let spaces: Space[] = [];
 let spaceChans: Record<number, Chan[]> = {};
-let directs: Chan[] = []; // Gesprekken: my 1-on-1s across bands (the account's, in every band)
+let directs: Chan[] = []; // Privé: my 1-on-1s across bands (the account's, in every band)
 let counts: Counts | null = null;
 
 // Audiences and their tooltips, in the interface language (functions: the catalogue loads after the modules).
@@ -127,10 +127,10 @@ function chanLink(c: Chan, on: boolean) {
   return `<a class="tch${on ? ' on' : ''}${n ? ' unread' : ''}${c.muted ? ' muted' : ''}" href="/overleg/${c.id}" data-conv="${c.id}">${icon(aud()[c.scope]?.[0] ?? 'hash')}<span class="grow">${esc(c.title)}</span>${c.muted ? `<span class="tchm" title="Stil">${icon('belloff')}</span>` : n ? `<i class="udot" title="${tr('talk.newCount', { n })}"></i>` : ''}</a>`;
 }
 
-/** Gesprekken: the 1-on-1s, "Naam · Band" of the other, newest first (none: no section). */
+/** Privé: the 1-on-1s, "Naam · Band" of the other, newest first (none: no section). */
 function directSide(cur: number) {
   if (!directs.length) return '';
-  return `<h4>Gesprekken</h4>${directs.map(c => {
+  return `<h4>${tr('talk.directs')}</h4>${directs.map(c => {
     const n = counts?.directs?.[c.id] ?? c.unread;
     return `<a class="tch${c.id === cur ? ' on' : ''}${n ? ' unread' : ''}" href="/overleg/${c.id}" data-conv="${c.id}" data-direct="${c.id}">${icon('chat')}<span class="grow">${esc(c.other ?? c.title)}</span>${n ? `<i class="udot" title="${n} nieuw"></i>` : ''}</a>`;
   }).join('')}`;
@@ -423,7 +423,7 @@ function muteButton(c: Chan) {
   return `<button class="sm" data-a="chmute" data-id="${c.id}" id="tMute" data-level="${lv}" aria-haspopup="menu" aria-pressed="${!!c.muted}" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${icon(c.muted ? 'belloff' : 'bell')}<span class="lbl"> ${esc(lv === 'quiet' ? tr('context.quietShort') : label)}</span></button>`;
 }
 
-// ---------- a 1-on-1 (Gesprekken) ----------
+// ---------- a 1-on-1 (Privé) ----------
 function showDirect(main: HTMLElement, c: Chan) {
   document.title = `${c.other ?? c.title} · Akkoord`;
   const bands = c.band_space ? `<a class="sm btn" href="/overleg/ruimte/${c.band_space}" id="tToSpace">${icon('space')}<span class="lbl"> Naar de ruimte</span></a>`
@@ -895,20 +895,20 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
     : n.what === 'unanswered' ? `Het eerste onderwerp van <b>${esc(n.by || 'een muzikant')}</b> heeft nog geen antwoord.`
     : `<b>${esc(n.by)}</b> antwoordde je in ${esc(n.conv_title || 'een gesprek')}`,
   dm: n => { const band = (n.conv_title || '').split(' · ')[1]; return `<b>${esc(n.by || (n.conv_title || '').split(' · ')[0] || 'Iemand')}</b>${band ? ` · ${esc(band)}` : ''} stuurde je ${(n.count ?? 1) > 1 ? `${n.count} berichten` : 'een bericht'}` },
-  event: n => `<b>${n.event_kind === 'optreden' ? 'Het optreden' : n.event_kind === 'repetitie' ? 'De repetitie' : n.event_kind === 'studio' ? 'De studiodag' : 'De afspraak'} van ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'announced' ? 'heeft een optreden aangekondigd' : n.what === 'cancelled' ? 'is afgelast' : n.what === 'changed' ? 'is gewijzigd' : 'is verplaatst'}${n.by ? ` door ${esc(n.by)}` : ''}`,
+  event: n => `<b>${n.event_kind === 'optreden' ? 'Het optreden' : n.event_kind === 'repetitie' ? 'De repetitie' : n.event_kind === 'studio' ? 'De studiodag' : 'De afspraak'} van ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'announced' ? 'heeft een optreden aangekondigd' : n.what === 'cancelled' ? 'is afgelast' : n.what === 'changed' ? 'is gewijzigd' : 'is verplaatst'}${n.by ? ` door ${esc(n.by)}` : ''}`,
   share: n => `<b>${esc(n.by)}</b>${n.band ? ` (${esc(n.band)})` : ''} deelde iets in ${esc(n.space_name || n.conv_title || 'een ruimte')}`,
   connect: n => `<b>${esc(n.band)}</b> ${n.state === 'accepted' ? 'is nu met jullie verbonden' : n.state === 'declined' ? 'wil (nu) geen contact' : 'wil contact met jullie band'}`,
   space: n => `<b>${esc(n.band)}</b> doet mee in ${esc(n.space_name || 'een ruimte')}`,
   judge: n => `Takes beoordelen (${n.count ?? 0}) · ${esc(n.day ?? '')}`,
   comment: n => `<b>${esc(n.by)}</b> reageerde op ${esc(n.rec_name || 'een take')} die je volgt`,
   plan: n => n.what === 'ending'
-    ? `<b>Jullie plan loopt nog tot en met ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) : '')}</b>. Daarna werkt alles nog even; verlengen kan de beheerder.`
+    ? `<b>Jullie plan loopt nog tot en met ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')}</b>. Daarna werkt alles nog even; verlengen kan de beheerder.`
     : `<b>De beheerder ${n.what === 'approved' ? 'keurde' : 'wees'} jullie aanvraag ${n.what === 'approved' ? 'goed' : 'af'}</b>${n.plan_label ? `: ${esc(n.plan_label)}` : ''}`,
   // The operator's covers switch made a cover release aanhang-only (store/releases.go): to the lids.
   release: n => `<b>‘${esc(n.subject)}’ is nu alleen voor jullie aanhang</b>. De beheerder van deze server houdt covers bij de eigen aanhang van een band.`,
   // An invaller's end date (store/invallerend.go): to the invaller (self) and the lids.
   invaller: n => {
-    const d = esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) : ''), next = n.tier === 'oud-lid' ? 'oud-lid' : 'aanhang';
+    const d = esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : ''), next = n.tier === 'oud-lid' ? 'oud-lid' : 'aanhang';
     if (n.what === 'ended') return `<b>${esc(n.subject)} is nu ${next}</b>: de invalperiode liep tot en met ${d}.`;
     return n.what === 'self' ? `<b>Je speelt mee als invaller tot en met ${d}</b>. Daarna ben je ${next}.`
       : `<b>${esc(n.subject)} is invaller tot en met ${d}</b>, daarna ${next}. Verlengen kan onder Leden.`;
@@ -933,7 +933,7 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
 };
 // Scene notices (social events, scene.ts): your RSVP moved, an event you go to moved or was cancelled, a request to host, the weekly digest.
 const SCENE_RSVP: Record<string, string> = { going: 'je bent aangemeld (er kwam plek of de host keurde het goed)', waitlist: 'je staat op de wachtlijst', removed: 'de host heeft je afgemeld' };
-const sceneWhat = (n: Notice) => `${esc(n.band)}${n.day ? `, ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }))}` : ''}`;
+const sceneWhat = (n: Notice) => `${esc(n.band)}${n.day ? `, ${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }))}` : ''}`;
 NOTICE_TEXT['scene-rsvp'] = n => `<b>${sceneWhat(n)}</b>: ${esc(SCENE_RSVP[n.what ?? ''] ?? 'je aanmelding is gewijzigd')}`;
 NOTICE_TEXT['scene-event'] = n => n.what === 'series' && n.day
   ? `<b>Jam van ${esc(n.band)}</b> · Ga je ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'}))}? <b>${tier() === 'lid' || tier() === 'invaller' ? 'Ik speel mee' : 'Ik kom'}</b>`
@@ -942,11 +942,11 @@ NOTICE_TEXT['scene-request'] = n => `Iemand wil mee naar <b>${sceneWhat(n)}</b>:
 // Wie betaalde wat (wbw.ts): n.band is who did it, n.day what it was about.
 const WBW_NOTICE: Record<string, string> = { expense: 'zette een uitgave met jou erin', payment: 'noteerde een Betaling met jou', klopt: 'zegt dat je Betaling klopt', klopt_niet: 'zegt dat je Betaling niet klopt' };
 NOTICE_TEXT['scene-wbw'] = n => `<b>${esc(n.band)}</b> ${esc(WBW_NOTICE[n.what ?? ''] ?? 'Wie betaalde wat')}${n.day ? `: ${esc(n.day)}` : ''}`;
-// "Nog eens samen spelen?" (samen.ts): the round opened (n.band: the host,
+// "Nog eens spelen?" (samen.ts): the round opened (n.band: the host,
 // n.count: how many people), or both ticked (n.band: "Naam · Band" of the other).
 NOTICE_TEXT['scene-samen'] = n => n.what === 'mutual'
-  ? `<b>Jullie willen allebei nog eens samen spelen</b>: jij en ${esc(n.band)}`
-  : `<b>Nog eens samen spelen?</b> Je speelde met ${n.count ?? 0} ${n.count === 1 ? 'muzikant' : 'muzikanten'} uit andere bands bij ${esc(n.band)}${n.day ? ` (${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }))})` : ''}`;
+  ? `<b>${tr('chatlabels.mutual')}</b> · ${esc(n.band)}`
+  : `<b>${tr('chatlabels.play')}</b> ${n.count === 1 ? tr('chatlabels.onePerson', {band:esc(n.band)}) : tr('chatlabels.people', {n:n.count ?? 0, band:esc(n.band)})}${n.day ? ` (${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }))})` : ''}`;
 NOTICE_TEXT['scene-digest'] = n => `<b>Je week in Akkoord</b> · Open weekoverzicht ${[n.count ? `${n.count} ${n.count === 1 ? 'nieuw evenement' : 'nieuwe evenementen'} van bands die je volgt` : '', +(n.what || 0) ? `${n.what} ${n.what === '1' ? 'nieuw bericht' : 'nieuwe berichten'} op het prikbord bij je zoekopdrachten` : ''].filter(Boolean).join(' · ')}`
   // Nieuw van wie je volgt (store/following.go): up to five lines, owner and title, no numbers.
   + (n.lines?.length ? `<span class="ntlines" data-digest-follow><span class="small">Nieuw van wie je volgt</span>${n.lines.map(l => `<span>${esc(l.owner)}: ${esc(l.title)}</span>`).join('')}</span>` : '');
@@ -1003,7 +1003,7 @@ function drawBell() {
   const n = counts?.notices ?? 0;
   b.hidden = !app.me;
   b.innerHTML = `${icon('bell')}${n ? `<span class="nb">${n > 99 ? '99+' : n}</span>` : ''}`;
-  b.setAttribute('aria-label', n ? `Meldingen (${n} nieuw)` : 'Meldingen');
+  b.setAttribute('aria-label', n ? tr('chatlabels.noticeCount', {n}) : tr('shell.noticesLabel'));
 }
 
 /** Niet meer volgen under a notice of a band or musician you follow. */
@@ -1020,7 +1020,7 @@ export async function visitNotice(n: Notice) {
   else go(path);
 }
 async function openNotices() {
-  const b = inspector('Meldingen');
+  const b = inspector(tr('shell.noticesLabel'));
   b.innerHTML = '<p class="small">Laden…</p>';
   const r = await api<Notice[]>('GET', '/api/notices');
   if (!r.ok) { b.innerHTML = '<p class="small">Laden lukte niet.</p>'; return }
@@ -1028,10 +1028,10 @@ async function openNotices() {
   b.innerHTML = `<div class="row"><span class="sp"></span>${notices.some(n => !n.read) ? '<button class="sm" data-a="allread">Alles gelezen</button>' : ''}</div>
     <ul class="ntl">${notices.map(n => `<li><button class="${n.read ? '' : 'unread'}" data-n="${n.id}">${icon(NOTICE_ICON[n.kind] ?? 'bell')}<span>${(NOTICE_TEXT[n.kind] ?? (() => 'Melding'))(n)}</span>
       <span class="small">${n.home_slug && n.home_slug !== band() ? `<span class="ntband">${esc(n.home)}</span> · ` : ''}${n.excerpt ? `“${esc(n.excerpt)}” · ` : ''}${esc(ago(Date.now() - n.at))}</span></button>${creditAnswer(n)}${unfollowHtml(n)}</li>`).join('') || '<li class="small">Geen meldingen. Hier komt het als iemand je noemt, je antwoordt, je een bericht stuurt, iets deelt, een optreden verzet, op een take reageert die je volgt of contact vraagt.</li>'}</ul>
-    <p class="ntfoot"><a href="/ik/instellingen#meldingen" id="ntSettings">${icon('sliders')} Meldingen instellen</a></p>`;
+    <p class="ntfoot"><a href="/ik/instellingen#meldingen" id="ntSettings">${icon('sliders')} ${tr('set.gMeldingen')}</a></p>`;
   b.onclick = async e => {
     const t = e.target as HTMLElement;
-    if (t.closest('#ntSettings')) { closeInspector(); return } // the link itself goes to Ik → Instellingen → Meldingen
+    if (t.closest('#ntSettings')) { closeInspector(); return } // the link itself goes to Ik → Instellingen → Meldingen instellen
     if (t.closest('[data-a=allread]')) { await api('POST', '/api/notices/seen'); refreshTalk(); openNotices(); return }
     const credit = t.closest<HTMLButtonElement>('[data-nt-credit]');
     if (credit) {
@@ -1072,7 +1072,7 @@ export function initTalk() {
     if (!$('vTalk').classList.contains('active')) return;
     drawSide();
     // A 1-on-1 that is new here (accepted elsewhere, or opened by the other):
-    // list it. Only the Gesprekken (loadSide would cancel a showTalk under way).
+    // list it. Only the direct messages (loadSide would cancel a showTalk under way).
     if (Object.keys(c.directs ?? {}).some(id => !directs.some(d => d.id === +id))) loadDirects();
   });
   $('noticeBtn').onclick = openNotices;

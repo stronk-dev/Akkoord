@@ -1,9 +1,9 @@
-// Browser test of "Nog eens samen spelen?" (DESIGN §7.0.3, UX §4n). De
+// Browser test of "Nog eens spelen?" (DESIGN §7.0.3, UX §4n). De
 // Wolven hosted an open jam yesterday; Sanne (Koperkapel), Piet (Uilen) and
 // Anna (Vossen) played. Today each sees the others on the jam's page with a
 // private tick, and the bell has one prompt. Sanne ticks Piet: Piet sees
 // nothing of it (page, API, bell). Piet ticks back: both get "Jullie willen
-// allebei nog eens samen spelen", the card shows it, and "Speelde al met je"
+// allebei nog eens spelen", the card shows it, and "Speelde al met je"
 // shows next to each other in Wie komt er and the Muzikantkaart list. Sanne
 // gets in touch without a request step: she picks "Alleen wij tweeën" (the
 // default) and a 1-on-1 opens with her message, under Gesprekken for both. Piet hides the hint for himself only. A tick is withdrawn freely.
@@ -50,19 +50,19 @@ try {
 
   // ---------- the day after: the card and one prompt in the bell ----------
   await S.go(`/b/${K}/scene`);
-  check(await S.until(`return document.querySelector('#scWait a[href="/scene/${ev.id}"]')?.textContent.includes('Nog eens samen spelen?')`), 'Voor jou links a participant back to yesterday’s jam');
+  check(await S.until(`return document.querySelector('#scWait a[href="/scene/${ev.id}"]')?.textContent.includes('Nog eens spelen?')`), 'Voor jou links a participant back to yesterday’s jam');
   await S.click(`#scWait a[href="/scene/${ev.id}"]`);
-  check(await S.until(`return !!document.getElementById('scSamen')`), 'Sanne: the card "Nog eens samen spelen?" on the jam page');
-  check(await S.ev(`return document.querySelector('#scSamen h3').textContent.includes('Nog eens samen spelen?')`), 'card: the question as its title');
+  check(await S.until(`return !!document.getElementById('scSamen')`), 'Sanne: the card "Nog eens spelen?" on the jam page');
+  check(await S.ev(`return document.querySelector('#scSamen h3').textContent.includes('Nog eens spelen?')`), 'card: the question as its title');
   check(await S.ev(`return [...document.querySelectorAll('#scSamen .smwho b')].map(b=>b.textContent).sort().join()`) === 'Anna,Piet', 'card: the people she shared a line-up with');
   check(await S.ev(`return document.querySelector('#scSamen').textContent.includes('Alleen jij ziet je vinkjes')`), 'card: says ticks are private');
   check(await S.ev(`return /Aanvinken kan tot en met/.test(document.querySelector('#scSamen .smfoot')?.textContent||'')`), 'card: says until when');
   check(await S.ev(`return document.querySelector('#scSamen').compareDocumentPosition(document.getElementById('scWho'))===Node.DOCUMENT_POSITION_FOLLOWING`), 'card: above Wie komt er');
   check(await S.ev(`return document.querySelectorAll('#scSamen [data-coffee]').length===2 && !!document.querySelector('#scLineup [data-coffee]') && !document.querySelector('#scLineup [data-coffee][data-with="Sanne"]')`), 'coffee: next to the named co-players on the card and in the jam line-up');
   await S.click('#noticeBtn');
-  check(await S.until(`return [...document.querySelectorAll('#inspB .ntl li')].filter(l=>l.textContent.includes('Nog eens samen spelen?')).length===1`), 'bell: one prompt');
-  check(await S.ev(`return [...document.querySelectorAll('#inspB .ntl li')].find(l=>l.textContent.includes('Nog eens samen spelen?')).textContent.includes('2 muzikanten')`), 'bell: how many people, no names');
-  await S.ev(`[...document.querySelectorAll('#inspB .ntl li button')].find(b=>b.textContent.includes('Nog eens samen spelen?')).click()`);
+  check(await S.until(`return [...document.querySelectorAll('#inspB .ntl li')].filter(l=>l.textContent.includes('Nog eens spelen?')).length===1`), 'bell: one prompt');
+  check(await S.ev(`return [...document.querySelectorAll('#inspB .ntl li')].find(l=>l.textContent.includes('Nog eens spelen?')).textContent.includes('2 muzikanten')`), 'bell: how many people, no names');
+  await S.ev(`[...document.querySelectorAll('#inspB .ntl li button')].find(b=>b.textContent.includes('Nog eens spelen?')).click()`);
   check(await S.until(`return location.pathname.endsWith('/scene/${ev.id}')&&!!document.getElementById('scSamen')`), 'bell: the prompt opens the jam page');
 
   // ---------- a one-sided tick is invisible ----------
@@ -98,7 +98,7 @@ try {
   check(sb.mutual && (await call(S, 'PUT', `/api/scene/events/${ev.id}/samen/${pid}`, { tick: false })).status === 409, 'a mutual tick cannot be withdrawn');
   check(!(await call(A, 'GET', `/api/scene/events/${ev.id}`)).j.samen.people.some(x => x.ticked || x.mutual), 'Anna: learns nothing');
   await S.click('#noticeBtn');
-  check(await S.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>l.textContent.includes('Jullie willen allebei nog eens samen spelen')&&l.textContent.includes('Piet · Uilen'))`), 'Sanne: "Jullie willen allebei nog eens samen spelen" in the bell');
+  check(await S.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(l=>l.textContent.includes('Jullie willen allebei nog eens spelen')&&l.textContent.includes('Piet · Uilen'))`), 'Sanne: "Jullie willen allebei nog eens spelen" in the bell');
   await shot(S, 1440, 900, 'samen-mutual-bell-1440.png');
   await shot(S, 390, 844, 'samen-mutual-bell-390.png');
   await S.size(1280, 900);
@@ -144,7 +144,7 @@ try {
   check(await S.until(`return /\\/overleg\\/\\d+$/.test(location.pathname)&&document.body.textContent.includes('Zin in een sessie volgende week?')&&!!document.querySelector('.tkdirect')`, 10000), 'Sanne lands in the new 1-on-1 with her message', await S.ev(`return location.pathname+' | '+(document.getElementById('toast')?.textContent||'')+' | '+(document.querySelector('#vTalk .tkmain')?.textContent||'').slice(0,300)`));
   const pc = (await call(P, 'GET', '/api/contact')).j;
   check(!(pc.incoming ?? []).length, 'Piet: no request to accept');
-  check(JSON.stringify((await call(P, 'GET', '/api/gesprekken')).j ?? '').includes('Sanne · Koperkapel'), 'Piet: the 1-on-1 is under his Gesprekken');
+  check(JSON.stringify((await call(P, 'GET', '/api/gesprekken')).j ?? '').includes('Sanne · Koperkapel'), 'Piet: the 1-on-1 is under Privé');
   check(!JSON.stringify((await call(P, 'GET', '/api/spaces')).j ?? '').includes('Koperkapel'), 'Piet: no space between the bands');
 
   // ---------- hiding the hint: for yourself only ----------

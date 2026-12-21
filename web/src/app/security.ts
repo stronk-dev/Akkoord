@@ -264,7 +264,7 @@ function alertText(a: Alert): string {
     case 'admin_granted': return `Je account is nu <b>beheerder van deze server</b> (door ${esc(a.detail)}). Was jij dit niet? Vraag een andere beheerder het in te trekken en log onbekende apparaten uit.`;
     case 'admin_revoked': return `Je account is geen beheerder van deze server meer (door ${esc(a.detail)}).`;
     case 'admin_changed': return `Beheer van deze server: ${esc(a.detail)}.`;
-    case 'contact_request': return `Nieuw contactverzoek van <b>${esc(a.detail)}</b>. Bekijk het bericht in Alle gesprekken.`;
+    case 'contact_request': return t('chatlabels.contact', {name:`<b>${esc(a.detail)}</b>`});
     case 'mod_action': return esc(a.detail);
     case 'server_shutdown': return esc(a.detail); // the server stops: the reminders to download (shutdown.go)
     case 'mail_added': return `Er is een e-mailadres bevestigd voor je account (${esc(a.detail)}).`;
