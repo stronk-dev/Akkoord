@@ -2109,10 +2109,10 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
    that is already positioned keeps its own). Rows and the top bar, where neighbours sit closer
    than 44 px, grow the control itself. Controls with their own ::after use ::before. */
 @media (max-width:700px){
-  :where(#bandBtn,button.sm,a.btn,button.btn,a.tmore,a.tmain,a.tsub,button.tsub,.fchip,.seg>button,#sFilter button,summary,
+  :where(#bandBtn,button.sm,a.btn,button.btn,a.tmore,a.tmain,a.tsub,button.tsub,button.fchip,.seg>button,#sFilter button,summary,
     #sBack,#sDn,#sUp,#sRecBtn,#sState,#pStrip,#pPrev,#sStage,#sLinks button,#pInk,#pLay,#sAdd,#prFilter,
     #rSpeed,#rlFiltBtn,#rNew,#pEdit,#sTalk,#ovWait>a,.bhtext a,.tribbon .rev:only-of-type){position:relative}
-  :is(#bandBtn,button.sm,a.btn,button.btn,a.tmore,a.tmain,a.tsub,button.tsub,.fchip,.seg>button,#sFilter button,summary,
+  :is(#bandBtn,button.sm,a.btn,button.btn,a.tmore,a.tmain,a.tsub,button.tsub,button.fchip,.seg>button,#sFilter button,summary,
     #sBack,#sDn,#sUp,#sRecBtn,#sState,#pStrip,#pPrev,#sStage,#sLinks button,#pInk,#pLay,#sAdd,#prFilter,
     #rSpeed,#rlFiltBtn,#rNew,#ovWait>a,.bhtext a):not(#pEdit,#sTalk,#sInfo,#sPractice,#sTrain,.alChip,#bGear summary,#stageDots button,#stageX,#inspB,#railMore,#samenGroup button)::after,
   :is(#pEdit,#sTalk)::before{
@@ -2135,8 +2135,6 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   body #ovBands .tsub{min-height:44px}
   /* Chips that wrap: 36 px with 8 px between the rows, so each owns 44 px. */
   body #sFilter{row-gap:8px;margin-bottom:4px}body #sFilter button{min-height:36px}
-  /* The song header on a 44 px pitch: 38 px controls, 6 px apart. */
-  /* The facts strip scrolls sideways, which clips: it gets the room the chips' hit areas need. */
   body :is(#pInk,#pLay){z-index:1}
   /* Small buttons side by side grow to 44 px wide; a row of them gets air. */
   body :is(.prbtns,#vTalk .tkside h4,.rl-sa,.rtrans,.rtrans .np-ctl,.rtrans .seg) :is(button,a).sm,
