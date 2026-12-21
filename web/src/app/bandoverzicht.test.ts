@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readyDay, readyLink, readyTile, lineupWords, yearTile, overviewTiles, releasesTile, ledenSum, potSum, podiumSum, gearSum, paginaSum, instSum, type Readiness } from './bandoverzicht.ts';
+import { readFileSync } from 'node:fs';
+import { useLanguage } from './i18n.ts';
+import { shortWhen, STATE_LABEL } from './threads.ts';
 import { tile } from './tiles.ts';
 
 const now = new Date('2026-12-16T10:00:00'); // a Wednesday
@@ -79,4 +82,22 @@ test('the phone section list: one line per Band tab, band totals only (U92)', ()
   assert.equal(paginaSum({ live: 2, public: 1, week_plays: 3 }), '2 releases · 1 openbaar · nieuw');
   assert.equal(instSum(undefined), 'Naam, toegang en je gegevens');
   assert.match(instSum({ label: 'Basis', storage: 3.2e9, storage_max: 20e9, members: 5, max_members: 8 }), /^Basis · .+ van .+$/);
+});
+
+test('phone summaries and voting update when a member switches language', () => {
+  const cases = [
+    ['en','4 members · 1 stand-in','Vote'],
+    ['de','4 Mitglieder · 1 Aushilfe','Abstimmen'],
+    ['fr','4 membres · 1 remplaçant','Voter'],
+  ] as const;
+  try {
+    for (const [lang, members, vote] of cases) {
+      const c = JSON.parse(readFileSync(new URL(`../../i18n/${lang}.json`, import.meta.url), 'utf8'));
+      useLanguage(lang, c);
+      assert.equal(ledenSum({lid:4, invaller:1, aanhang:0}), members);
+      assert.equal(STATE_LABEL.open, vote);
+      assert.equal(shortWhen(+now, +now), c['firstday.nowTime']);
+      assert.equal(shortWhen(+now-86400000, +now), c['uiReview.yesterday']);
+    }
+  } finally { useLanguage('nl', null) }
 });

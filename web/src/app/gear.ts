@@ -57,12 +57,12 @@ function card(g:Item,b:GearBoard,date:string) {
   const active=(g.loans||[]).filter(current), past=(g.loans||[]).filter(l=>!current(l)).reverse();
   const out=active.find(l=>l.state==='out');
   const held=active.find(l=>l.state==='reserved'&&l.from<=date&&l.until>=date);
-  const status=out?.overdue?'Te laat':held?'Gereserveerd':out&&out.until>=date?'Uitgeleend':uiText('landing.pinAvail');
+  const status=out?.overdue?'uiReview.late':held?'uiReview.reserved':out&&out.until>=date?'uiReview.onLoan':'landing.pinAvail';
   const label=g.retired?uiText('uiBand.eigenaarVertrokken'):g.band?uiText('learn.band')+(g.owner?' · '+g.owner+` ${uiText('uiBand.beheertDit')}`:` ${uiText('uiBand.geenBeheerder')}`):g.keeper===app.me?.id?uiText('uiBand.vanJou'):`${uiText('venue.from')} `+g.owner;
   return `<article class="gearCard" id="spul-${g.id}" data-item="${g.id}" data-base="${g.base}" tabindex="-1">
     <div class="gearHead"><span class="gearCase">${icon('equipment')}</span>
       <div><h4>${esc(g.name)}</h4><span class="small">${esc(label)}</span></div>
-      <span class="gearStatus" data-free="${status==='Beschikbaar'}">${status}</span>
+      <span class="gearStatus" data-free="${status==='landing.pinAvail'}">${uiText(status)}</span>
     </div>
     ${active.map(l=>entry(g,l)).join('')}
     ${g.actions?.includes('ask')?`<details class="gearAsk">

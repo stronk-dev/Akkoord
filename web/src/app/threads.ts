@@ -1,4 +1,4 @@
-import { t as uiText, uiTable } from './i18n.ts';
+import { t as uiText, uiTable, locale } from './i18n.ts';
 import type { SongPart, Target } from './songroles.ts';
 import { afspraakPath } from './afspraakpure.ts';
 // Overleg logic without DOM: thread and proposal types as the server sends
@@ -55,12 +55,12 @@ export function state(t: Thread): State | null {
   if (t.closed_at) return t.outcome === 'applied' ? 'applied' : 'closed';
   return t.result === 'aangenomen' ? 'accepted' : t.result === 'verworpen' ? 'rejected' : 'open';
 }
-export const STATE_LABEL: Record<State, string> = uiTable(() => ({ open: uiText('uiOverleg.stemmen'), accepted: uiText('talk.isYes'), rejected: 'Verworpen', applied: 'Uitgevoerd', closed: uiText('talk.isClosed') }));
+export const STATE_LABEL: Record<State, string> = uiTable(() => ({ open: uiText('uiOverleg.stemmen'), accepted: uiText('talk.isYes'), rejected: uiText('uiReview.rejected'), applied: uiText('uiReview.applied'), closed: uiText('talk.isClosed') }));
 
 /** "2 van 4 gestemd" plus who still can. */
 export function turnout(t: Thread): string {
   const n = t.votes?.length ?? 0, m = t.members ?? 0;
-  return `${n} ${uiText('uiBand.van')} ${m} gestemd`;
+  return uiText('uiReview.votes', {n,m});
 }
 
 /** The tally bar of a proposal: one part per choice plus "nog niet", each
@@ -80,21 +80,21 @@ export function tally(t: Thread): TallyPart[] {
 export function shortWhen(at: number, now = Date.now()): string {
   if (!at) return '';
   const d = new Date(at), n = new Date(now);
-  if (now - at < 60_000) return 'net';
+  if (now - at < 60_000) return uiText('firstday.nowTime');
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const days = Math.round((day(n) - day(d)) / 864e5);
-  if (days <= 0) return d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
-  if (days === 1) return 'gisteren';
-  if (days < 7) return d.toLocaleDateString('nl-NL', { weekday: 'short' });
-  return d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', ...(d.getFullYear() === n.getFullYear() ? {} : { year: 'numeric' }) });
+  if (days <= 0) return d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  if (days === 1) return uiText('uiReview.yesterday');
+  if (days < 7) return d.toLocaleDateString(locale(), { weekday: 'short' });
+  return d.toLocaleDateString(locale(), { day: 'numeric', month: 'short', ...(d.getFullYear() === n.getFullYear() ? {} : { year: 'numeric' }) });
 }
 
 /** How lively a plein is, in words, never a count: from its last message. */
 export function activity(at: number | undefined, now = Date.now()): string {
   if (!at) return uiText('uiOverleg.nogStil');
   const h = (now - at) / 36e5;
-  if (h < 24) return 'Vandaag actief';
-  if (h < 48) return 'Gisteren actief';
+  if (h < 24) return uiText('uiReview.activeToday');
+  if (h < 48) return uiText('uiReview.activeYesterday');
   if (h < 24 * 7) return uiText('uiOverleg.dezeWeekActief');
   if (h < 24 * 31) return uiText('uiOverleg.dezeMaandActief');
   return uiText('uiOverleg.alEenTijdStil');
@@ -108,7 +108,7 @@ export function applyLabel(t: Thread): string | null {
 }
 
 export interface Anchor { label: string; href?: string; kind: 'song' | 'section' | 'setlist' | 'event' | 'recording' }
-const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 /** The thread's anchors as chips/links. withSong=false: on the song's own page. */
 export function anchors(t: Thread, withSong = true): Anchor[] {
   const out: Anchor[] = [];
