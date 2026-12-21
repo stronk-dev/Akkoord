@@ -61,7 +61,7 @@ import { coverURL } from '../song/discovery.ts';
 import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag, dividerItems } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
-import { objectHead, dropObjectHead, proxyItem, phoneWidth } from './objectpage.ts';
+import { objectHead, dropObjectHead, phoneWidth } from './objectpage.ts';
 import { initFollow, alignTake, openSource, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken } from './follow.ts';
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading, BARE_FILTER } from './bulkbronnen.ts';
@@ -82,7 +82,7 @@ import { talkSong, talkDots, syncStatusLine } from './overleg.ts';
 import { drawKiezen, proposeSong, fromShare, initKiezen } from './kiezen.ts';
 import { diffSong, diffGrips } from '../song/diff.ts';
 import { diffHtml, gripsHtml } from './histdiff.ts';
-import { initVersions, loadVersions, clearVersions, drawVersions, shownVersion, versionList, forkVersion, versionsPanel, pickMerge, undoMerge, dupeHint, dupeClick } from './versions.ts';
+import { initVersions, loadVersions, clearVersions, drawVersions, shownVersion, versionList, versionTabs, versionsPanel, pickMerge, undoMerge, dupeHint, dupeClick } from './versions.ts';
 
 interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null; origin?: string; origin_at?: number; sample?: boolean;
   versions?: number; band_version?: number; version_of?: number; version_name?: string }
@@ -123,8 +123,8 @@ const statusHints = (): Record<string, string> => ({
   nietmeer: tr('songs.stNietmeerHint'),
 });
 let setStatus: (v: string, undoable?: boolean) => void = () => {};
-function statusMenu() {
-  const b = $('sState'), hints = statusHints();
+function statusMenu(b = $('sState')) {
+  const hints = statusHints();
   menu(b, STATUSES.map(([k]) => ({
     icon: STATUS_IC[k], label: statusName(k), hint: hints[k], on: b.dataset.v === k, run: () => setStatus(k),
   })), tr('songs.status'), 'start', { statuses: STATUSES.map(([k]) => k), focus: STATUSES.findIndex(([k]) => k === b.dataset.v) });
@@ -674,6 +674,7 @@ const nPages = (n: number) => `${n} pagina${n > 1 ? "'s" : ''}`, nCols = (n: num
 const chordsShown = (l: SheetLayout) => l.chords === GRIPS_OFF ? 'Uit' : `${l.chords ?? 100}%`;
 function drawLayBar(v: View) {
   const bar = $('pLayBar'), saved = parseLayout(song.meta.layout).layout, l = layOf(v), draft = layHere();
+  for (const t of $('paperDefaults').querySelectorAll('select')) t.value = String(t.dataset.v === 'maxPages' ? settings.maxPages : settings.columns);
   for (const b of bar.querySelectorAll<HTMLButtonElement>('[data-lp]')) {
     const want = b.dataset.n ? +b.dataset.n : undefined, have = l[b.dataset.lp as 'pages' | 'columns'];
     const on = have === want || (b.dataset.n === '4' && (have ?? 0) > 4);
@@ -860,10 +861,11 @@ function drawHead() {
   const emb = embedsAllowed();
   // "Link: … · live": the label follows the service name on the chip.
   const chip = (l: string) => esc(linkName(l) + (song.linkLabels?.[l] ? ' · ' + song.linkLabels[l] : ''));
-  $('sLinks').innerHTML = links.map(l => mediaOf(l)
+  $('sLinks').innerHTML = playButton();
+  $('sourceLinks').innerHTML = links.map(l => mediaOf(l)
     ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${emb ? `Speelt ${esc(linkName(l))} hier in Meespelen; het blad volgt de speler.` : `Opent ${esc(linkName(l))} apart. Start de klok op het blad zelf.`} Rechtsklik: in nieuw tabblad, kopiëren, verwijderen">${icon('listen')} ${chip(l)}${emb ? ' ▸' : ' ↗'}</a>`
     : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="Opent ${esc(linkName(l))} in een nieuw tabblad. ${verb('context')}: meer">${icon('listen')} ${chip(l)} ↗</a>`).join(' ') +
-    (coverURL(song.meta.cover||'')?`<a href="${esc(song.meta.cover)}" target="_blank" rel="noopener noreferrer">Hoes ↗</a>`:'')+playButton();
+    (coverURL(song.meta.cover||'')?`<a href="${esc(song.meta.cover)}" target="_blank" rel="noopener noreferrer">Hoes ↗</a>`:'');
   // A band song keeps Bronnen while an older version is shown (Luisteren; Koppelen says why it is read-only).
   $('sRecBtn').hidden = !!viewing && !(cur?.kind === 'band' && app.me);
   $('sRoles').hidden = cur?.kind !== 'band' || !full();
@@ -891,8 +893,7 @@ function drawHead() {
 
 // ---------- the facts strip (U56) ----------
 // What the song is, as chips that act: the key with −½/+½ around it (sTranspose),
-// the tempo (a tap starts the click), the duration, how often the band played
-// it (a tap opens that history), and on a phone the key and my part.
+// my part, the tempo (a tap starts the click) and the duration.
 let metro: { stop(): void } | null = null;
 let metroBpm = 0;
 function reflectMetro() {
@@ -906,10 +907,17 @@ function factClick(e: MouseEvent) {
   const c = (e.target as Element).closest<HTMLElement>('[data-fact]');
   if (!c || !cur) return;
   if (c.dataset.fact === 'key') {
-    menu(c, [
-      { label: '−½ Halve toon omlaag', run: () => $('sDn').click() },
-      { label: '+½ Halve toon omhoog', run: () => $('sUp').click() },
-    ], 'Transponeren', 'start', { sheet: true });
+    const info = inspector('Toonsoort');
+    info.innerHTML = `<p>${cur.kind === 'band' ? 'Band' : 'Liedje'}: <b>${esc(song.meta.key || '')}</b></p>
+      <p>Jij: <b>${esc(c.textContent || '')}</b></p>
+      <p class="small">Met −½ en +½ op het blad verander je alleen jouw toonsoort.</p>
+      ${$('sApply').hidden ? '' : `<button data-apply>${esc($('sApply').textContent!)}</button>`}
+      ${$('sMine').hidden ? '' : '<button data-reset>Terug naar de oorspronkelijke toonsoort</button>'}`;
+    info.onclick = e => {
+      const t = e.target as HTMLElement;
+      if (!t.matches('[data-apply],[data-reset]')) return;
+      closeInspector(); $(t.matches('[data-apply]') ? 'sApply' : 'sMineX').click();
+    };
   } else if (c.dataset.fact === 'bpm') {
     if (metro) { stopMetro(); return }
     const bpm = sheetGig()?.bpm || parseTempo(song.meta.tempo) || 0;
@@ -917,98 +925,49 @@ function factClick(e: MouseEvent) {
     metro = runClick(0, bpm, parseMeter(song.meta.time, song.meta.tempo), { clicks: true });
     metroBpm = bpm;
     reflectMetro();
-  } else if (c.dataset.fact === 'played') {
-    infoPanel();
-    document.querySelector('#insp [data-played]')?.scrollIntoView({ block: 'start' });
-  } else if (c.dataset.fact === 'roles') $('sRoles').click();
+  }
 }
 function drawFacts() {
-  const box = $('sFacts');
+  const box = $('scoreTime');
   if (!cur) { stopMetro(); box.innerHTML = ''; $('sKeyT').textContent = ''; return }
   const gig = sheetGig(), key = song.meta.key || '';
   const shown = key ? transposeKey(key, trying ? 0 : (gig?.transpose ?? mine.semis)) : '';
-  $('sKeyT').textContent = shown;
   const signature = signatureSvg(shown);
+  $('sKeyT').innerHTML = shown ? `<button class="fchip" data-fact="key" aria-haspopup="dialog" aria-label="Toonsoort ${esc(shown)}" data-tip="Toonsoort">${signature || ''}<b>${esc(shown)}</b></button>` : '';
   const bpm = gig?.bpm || parseTempo(song.meta.tempo) || 0;
   if (metro && bpm !== metroBpm) stopMetro();
   const secs = Math.round(parseClock(song.meta.duration || '') ?? 0);
-  const p = cur.kind === 'band' && app.me && full() ? playedSummary(drawFacts)?.get(cur.id) : undefined;
-  const roles = $('sMineParts').dataset.chip || '';
   const html = [
-    signature ? `<button class="fchip" data-fact="key" aria-haspopup="menu" data-tip="Toonsoort aanpassen">${signature}<b aria-hidden="true">${esc(shown)}</b></button>` : '',
-    bpm ? `<button class="fchip" data-fact="bpm" data-bpm="${bpm}" data-motion="${motion()}" style="--beat:${60/bpm}s" aria-pressed="${!!metro}" aria-label="Metronoom, ${bpm} bpm" data-tip="Tik om de klik op ${bpm} bpm te starten of te stoppen">${signature ? beatNote+' =' : icon('metro', '')} ${bpm}<span class="bpm-unit">bpm</span><span class="bpm-on">klik aan</span></button>` : '',
+    bpm ? `<button class="fchip" data-fact="bpm" data-bpm="${bpm}" data-motion="${motion()}" style="--beat:${60/bpm}s" aria-pressed="${!!metro}" aria-label="Metronoom, ${bpm} bpm" data-tip="Tik om de klik op ${bpm} bpm te starten of te stoppen">${signature ? beatNote : icon('metro', '')} ${bpm}<span class="bpm-unit">bpm</span><span class="bpm-on">klik aan</span></button>` : '',
     secs ? `<span class="fchip" data-fact="duur" aria-label="Duur ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>` : '',
-    p ? `<button class="fchip" data-fact="played" data-tip="Wanneer de band dit speelde">${icon('calendar', '')}${esc(tn('songs.playedOn', p.n, { day: shortDay(p.last) }))}</button>` : '',
-    roles ? `<button class="fchip" data-fact="roles">${icon('users', '')}${esc(roles)}</button>` : '',
   ].join('');
   if (box.innerHTML !== html) box.innerHTML = html;
   songHead();
 }
 
-// ---------- the song page on a phone (U86, UX "Object pages on a phone") ----------
-// The object header replaces the top bar and the page's own title row: back,
-// the title with the status chip beside it (the loop position, a tap changes
-// it), the subtitle and the facts as one quiet line, and ⋯ for U77's grouped
-// song actions as a bottom sheet. Podium stays a big button under it, with
-// −½ +½, Meespelen, Overleg and Bewerken beside it (U93). From
-// 701 px the header is not shown and the page keeps its own head.
+// The phone shares every control below the title with the desktop.
 function songHead() {
   const host = document.querySelector<HTMLElement>('#vSongs .song');
   if (!host) return;
-  if (!cur || !$('vSongs').classList.contains('has-song')) { dropObjectHead(host); return }
-  const info = cur.kind === 'band' ? band.find(b => b.id === (cur as { id: number }).id) : undefined;
-  // The compact head uses the same key and tempo buttons. Keep the
-  // subtitle for the role, artist and performance history beside them.
-  const strip = [...$('sFacts').querySelectorAll<HTMLElement>('[data-fact]')];
-  const facts = strip.filter(c => !c.matches('[data-fact=key],[data-fact=bpm],[data-fact=duur]')).map(c => c.textContent!.trim()).filter(Boolean);
+  const version = $('sVer');
+  if (!cur || !$('vSongs').classList.contains('has-song')) {
+    $('sTitle').after(version); dropObjectHead(host); return;
+  }
+  const id = cur.kind === 'band' ? cur.id : undefined;
+  const info = band.find(b => b.id === id);
   const h = objectHead(host, {
     back: '/liedjes', backLabel: tr('rail.liedjes'), title: song.title || 'Naamloos',
-    sub: [...facts.reverse(), $('sSub').textContent!.trim()].filter(Boolean).join(' · '),
-    chip: info ? { label: statusName(info.status), icon: STATUS_IC[info.status], tip: 'Status: tik om te veranderen',
-      run: el => menu(el, statusCtx(info.id), tr('songs.status'), 'start', { sheet: true }) } : undefined,
-    // Opmaak beside ⋯ (J40): chord size, the room around the sheet and Solonoten are one tap from the song itself.
-    tool: { icon: 'layout', label: 'Opmaak', tip: $('pLay').dataset.tip, pressed: $('pLay').getAttribute('aria-expanded') === 'true', run: () => { $('pLay').click(); songHead() } },
-    more: () => songSheet(host.querySelector<HTMLElement>(':scope > .objhead .objmore')!), moreLabel: 'Liedacties',
-    scroll: $('pages'),
+    sub: $('sSub').textContent!.trim(),
+    chip: info ? { label: statusName(info.status), icon: STATUS_IC[info.status], tip: 'Status: tik om te veranderen', run: statusMenu } : undefined,
+    more: pageActions, moreLabel: 'Liedacties', scroll: $('pages'),
   });
-  const score = h.querySelector<HTMLElement>('.objscore') ?? document.createElement('span');
-  if (!score.parentNode) {
-    score.className = 'objscore';
-    score.onclick = factClick;
-    h.querySelector('.objsub')!.before(score);
-  }
-  const html = strip.filter(c => c.matches('[data-fact=key],[data-fact=bpm],[data-fact=duur]')).map(c => c.outerHTML).join('');
-  if (score.innerHTML !== html) score.innerHTML = html;
   const chip = h.querySelector<HTMLElement>('.objchip')!;
   chip.classList.add('stat');
   if (info) chip.dataset.v = info.status; else delete chip.dataset.v;
-}
-/** ⋯ on the phone's song page: U77's groups (the chip owns the status, the row
- *  under the header owns Bewerken, U93), then what the page shows (its controls,
- *  one implementation each), then Liedacties. */
-function songSheet(from: HTMLElement, wide: ReadonlySet<GroupId> = new Set()): CtxItem[] {
-  const items: CtxItem[] = cur?.kind === 'band'
-    ? songCtx(cur.id, from, wide, { skip: ['status'], omit: ['edit'], reopen: (w, at) => menu(from, songSheet(from, w), 'Liedacties', 'end', { sheet: true, focus: at }) })
-    : [];
-  // Bronnen carries the band's recordings count, as the page's own Bronnen button does.
-  const n = $('sRecBtn').querySelector('.tkn')?.firstChild?.textContent?.trim();
-  if (n) for (const it of items) if (it !== '-' && it.label === 'Bronnen' && it.run) { it.badge = n; it.hint = `${n} ${n === '1' ? 'opname' : 'opnames'} van de band, en links om naar te luisteren` }
-  const view: CtxItem[] = [];
-  const add = (el: HTMLElement | null, label?: string) => { if (el && !el.hidden && !el.closest('[hidden]')) view.push(proxyItem(el, label)) };
-  add($('sVer'));
-  const bpm = document.querySelector<HTMLElement>('#sFacts [data-fact=bpm]');
-  add(bpm, bpm ? 'Klik op ' + bpm.dataset.bpm + ' bpm' : '');
-  add($('pStrip'), 'Grepenbalk');
-  add($('pInk'), 'Tekenen op het blad');
-  add($('pOptions'), 'Bladopties');
-  if (view.length) items.push(...(items.length ? ['-' as const] : []), { label: 'Dit blad' }, ...view);
-  // The words and the earlier versions of this song, straight from the sheet (J40): no Liedacties panel between.
-  const text: CtxItem[] = [];
-  if (!cur || cur.kind === 'band') text.push({ label: 'Geschiedenis', icon: 'undo', hint: 'Eerdere versies van dit liedje', run: () => historyPanel() });
-  text.push({ label: 'Tekst importeren', icon: 'upload', hint: 'De woorden erbij, per sectie na te kijken', run: importLyrics });
-  items.push('-', { label: 'Tekst en versies' }, ...text);
-  items.push('-', { label: 'Alle liedacties…', icon: 'dots', hint: 'Delen, nieuwe versie, verwijderen', run: infoPanel });
-  return items;
+  if (phoneWidth()) chip.before(version); else $('sTitle').after(version);
+  const more = h.querySelector<HTMLElement>('.objmore')!;
+  const n = document.querySelector('#sTalk:not([hidden]) .tkn')?.textContent;
+  if (n) more.dataset.count = n; else delete more.dataset.count;
 }
 
 function linkPop(anchor: HTMLElement) {
@@ -1861,11 +1820,11 @@ function drawPanes() {
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.tabIndex = b.dataset.tab === view.tab ? 0 : -1;
   // A tool works in the text editor: leaving it puts the tool away.
   if (!showEdit || view.tab !== 'text') tools?.off();
+  if (!showPrev) $('pLay').setAttribute('aria-expanded', 'false');
   transposeScope();
   $('split').setAttribute('aria-valuenow', String(Math.round(view.split * 100)));
 }
 function setPanes(p: Partial<Pick<typeof view, 'strip' | 'list' | 'edit' | 'prev' | 'tab'>>) {
-  $('sActions').setAttribute('aria-expanded', 'false');
   Object.assign(view, p);
   if (narrow() && p.prev) view.edit = false;
   saveView(); closeEditorPop(); drawPanes(); rerender();
@@ -2142,8 +2101,17 @@ export type BronPart = 'luisteren' | 'koppelen';
  */
 export function bronnenPanel(part: BronPart = 'luisteren', back?: () => void) {
   const c = cur;
-  if (c?.kind !== 'band' || !app.me) { linkPop($('sRecBtn')); return }
-  const b = inspector(`Bronnen van ${song.title || 'dit liedje'}`);
+  const chips = $('sourceChips');
+  if (c?.kind !== 'band' || !app.me) {
+    if (!$('sourceLinks').childElementCount) { linkPop($('sRecBtn')); return }
+    const b = inspector('Bronnen', () => $('sPrepare').append(chips));
+    const add = document.createElement('button');
+    add.textContent = 'Link toevoegen';
+    add.onclick = () => { closeInspector(); linkPop($('sRecBtn')) };
+    b.replaceChildren(chips, add);
+    return;
+  }
+  const b = inspector(`Bronnen van ${song.title || 'dit liedje'}`, () => $('sPrepare').append(chips));
   b.innerHTML = `<nav class="bron-parts row" aria-label="Delen van Bronnen">${back ? `<button class="sm" data-back-fill data-tip="Terug naar het voorstel in de editor">‹ Aanvullen</button>` : ''}<button class="sm" data-part="luisteren">${icon('wave')} Luisteren</button><button class="sm" data-part="koppelen">${icon('link')} Koppelen</button></nav>
     <section class="bron-part" data-part="luisteren" aria-labelledby="bronPL"><h3 id="bronPL">Luisteren</h3><div id="sRecs" class="sRecs"></div></section>
     <section class="bron-part" data-part="koppelen" aria-labelledby="bronPK"><h3 id="bronPK">Koppelen</h3><div class="bron-card"></div></section>`;
@@ -2154,6 +2122,9 @@ export function bronnenPanel(part: BronPart = 'luisteren', back?: () => void) {
     if (t) go(t.dataset.part as BronPart);
   });
   const card = b.querySelector<HTMLElement>('.bron-card')!;
+  const info = band.find(x => x.id === c.id);
+  card.insertAdjacentHTML('beforebegin', originLine(info?.origin, info?.origin_at));
+  b.querySelector('#bronPL')!.after(chips);
   const listening = listenInto(b.querySelector<HTMLElement>('#sRecs')!);
   sourcesCard(card);
   if (part === 'koppelen') {
@@ -2249,71 +2220,65 @@ function assignHere(id: number) {
 
 /** Tekst importeren (AANVULLEN.md A11): the editor's proposal with the words' card; the whole importer is one tap from there. */
 function importLyrics() { if (app.me && !viewing) { closeInspector(); void fillStart({}, undefined, undefined, 'lyrics') } else startImport(true) }
-/** One action button in Liedacties (songactions.ts): icon, label and, for jargon, a hint line. */
-const actButton = (a: SongAct) => a.id === 'del' ? `<button data-a="del" class="danger">${esc(a.label)}</button>`
-  : `<button data-a="${a.id}"><span class="sa-i" aria-hidden="true">${icon(a.icon)}</span><span>${esc(a.label)}${a.hint ? `<span class="small">${esc(a.hint)}</span>` : ''}</span></button>`;
-function infoPanel() {
-  const b = inspector('Liedacties');
-  const isBand = cur?.kind === 'band';
-  const lid = isBand && may('beheer');
-  const info = isBand ? band.find(x => x.id === (cur as { id: number }).id) : undefined;
-  // Afdrukken, Grepen oefenen and Werklijst exist when the song page offers them (practice.ts adds the last two).
-  const offered = (id: string) => { const x = document.getElementById(id); return !!x && !x.hidden };
-  const has = (a: string) => ({ print: offered('sPrint'), train: offered('sTrain'), practice: offered('sPractice') } as Record<string, boolean>)[a]
-    ?? (['setlist', 'merge', 'versions', 'fork', 'hist'].includes(a) ? isBand : true);
-  // The groups follow the band's loop (status order, UX §4ah); the extras of a group come after its buttons.
-  const extra: Partial<Record<GroupId, string>> = {
-    practise: lid ? '<p class="small" data-learn-of hidden></p>' : '',
-    play: `${isBand ? '<div data-played></div>' : ''}<div class="row"><label class="small">Max. pagina's <select data-v="maxPages">${[1, 2, 3, 4].map(v => `<option${settings.maxPages === v ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
-    <label class="small">Kolommen <select data-v="columns">${[['auto', 'Automatisch'], ['1', '1'], ['2', '2']].map(([v, l]) => `<option value="${v}"${settings.columns === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-    </div>
-    <p class="small">Blad, voor liedjes zonder eigen opmaak; een liedje kan zijn eigen pagina's en kolommen hebben (Opmaak, naast het blad). Meer opties (lettergrootte, papier, notatie…) onder <a style="display:inline-block;line-height:24px" href="/ik/instellingen">Instellingen</a> (je foto rechtsboven). Ze gelden voor alle liedjes, op al je apparaten.</p>`,
-    share: `${!isBand && app.me ? '<button class="pri" data-a="toband">Naar de band</button>' : ''}
-    ${isBand ? '<p class="small">Dit liedje is van de band: iedereen ziet de nieuwste versie.</p>' : '<p class="small">Dit liedje staat alleen op dit apparaat.</p>'}
-    ${isBand ? originLine(info?.origin, info?.origin_at) : ''}
-    ${isBand && copyTargets().length ? `<div class="row">${copyTargets().map(o => `<button data-a="copyto" data-to="${esc(o.slug)}">${icon('copy')} Kopie naar ${esc(o.name)}</button>`).join('')}</div><p class="small">Een eigen kopie voor die band, met eigen geschiedenis. Wijzigingen hier gaan niet mee.</p>` : ''}
-    ${isBand ? `<div class="row"><button data-a="space">${icon('space')} Bandversie met andere band delen…</button></div>` : ''}
-    ${chordProButtons()}
-    ${isBand ? `<div class="row"><button data-a="scat">Delen zonder tekst</button><select data-scat-days aria-label="Geldig"><option value="0">Altijd</option><option value="7">7 dagen</option><option value="30">30 dagen</option></select></div>
-    <p class="small">Een openbare link met akkoorden en opbouw; de tekst wordt scat (da, doo, bap…).</p><div id="scatOut" style="display:grid;gap:4px;overflow-wrap:anywhere" hidden></div>` : ''}`,
-    manage: isBand ? '<p class="small">Een nieuwe versie is een kopie om mee te spelen; de bandversie blijft. Twee keer hetzelfde liedje in de lijst? Voeg ze samen als versies.</p>' : '',
+// One page menu at both widths. An action in the header does not recur here.
+function pageActions(): CtxItem[] {
+  const c = cur;
+  if (!c) return [];
+  const phone = phoneWidth(), id = c.kind === 'band' ? c.id : 0;
+  const offered = (key: string) => {
+    const b = document.getElementById(key);
+    return !!b && !b.hidden;
   };
-  const groups = songGroups('page', { lid, plays: myPlays(), status: info?.status, has });
-  if (!groups.some(g => g.id === 'share')) groups.splice(groups.findIndex(g => g.id === 'manage'), 0, { id: 'share', label: 'Delen', acts: [], more: [] });
-  b.innerHTML = `<div data-song-actions>${groups.map(g => `<section class="sacts" data-group="${g.id}"><h3>${esc(g.label)}</h3>${g.acts.length ? `<div class="sa-list">${g.acts.map(actButton).join('')}</div>` : ''}${g.more.length
-    ? `<details class="sa-more"><summary>Meer <span class="small">${esc(g.more.map(a => a.label).join(', '))}</span></summary><div class="sa-list">${g.more.map(actButton).join('')}</div></details>` : ''}${extra[g.id] ?? ''}</section>`).join('')}</div>`;
-  if (cur?.kind === 'band') { playedInto(b.querySelector<HTMLElement>('[data-played]')!, cur.id) }
-  if (lid && cur?.kind === 'band') {
-    const id = cur.id, line = b.querySelector<HTMLElement>('[data-learn-of]')!;
-    void learnOwnersOf(id).then(who => { if (who.length && line.isConnected) { line.textContent = `Staat op de leerlijst van ${who.join(', ')}.`; line.hidden = false } });
-  }
-  b.onchange = e => {
-    const t = e.target as HTMLInputElement;
-    if (t.dataset.v === 'maxPages') setSetting('maxPages', +t.value);
-    else if (t.dataset.v) setSetting(t.dataset.v as any, t.value as any);
+  const played = id && full() ? playedSummary(drawFacts)?.get(id) : undefined;
+  const count = (key: string) => document.querySelector('#' + key + ' .tkn')?.firstChild?.textContent?.trim();
+  const badge: Record<string, string | undefined> = {
+    talk: count('sTalk'), sources: count('sRecBtn'), played: played ? played.n + '×' : undefined,
   };
-  b.onclick = async e => {
-    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
-    if (!t || !cur) return;
-    if (t.dataset.a === 'print' || t.dataset.a === 'train' || t.dataset.a === 'practice') {
-      const id = { print: 'sPrint', train: 'sTrain', practice: 'sPractice' }[t.dataset.a];
-      if (t.dataset.a !== 'print') closeInspector();
-      document.getElementById(id)?.click(); return;
+  const has = (a: string) => {
+    switch (a) {
+      case 'print': return phone && offered('sPrint');
+      case 'talk': return phone && offered('sTalk');
+      case 'sources': return offered('sRecBtn');
+      case 'ink': return offered('pInk');
+      case 'fill': return !!id && !viewing && full();
+      case 'played': return !!id && full();
+      case 'practice': return offered('sPractice');
+      case 'train': return offered('sTrain');
+      case 'toband': return !id && !!app.me;
+      case 'copyto': return !!id && !!copyTargets().length;
+      case 'setlist': case 'merge': case 'versions': case 'space': case 'scat': case 'link': return !!id;
+      default: return true;
     }
-    if (t.dataset.a === 'setlist' && cur?.kind === 'band') { void addToSetMenu(cur.id); return }
-    if (t.dataset.a === 'learn' && cur?.kind === 'band') { closeInspector(); assignHere(cur.id); return }
-    if (t.dataset.a === 'tune') { closeInspector(); openTuner(song.meta.tuning || '', song.title); return }
-    if (t.dataset.a === 'lyrics') { importLyrics(); return }
-    if (t.dataset.a === 'kant') { kantPickSection(); return }
-    if (t.dataset.a === 'hist') { historyPanel(); return }
-    if (t.dataset.a === 'fork') { closeInspector(); void forkVersion(); return }
-    if (t.dataset.a === 'versions') { void versionsPanel(); return }
-    if (t.dataset.a === 'merge' && cur.kind === 'band') { closeInspector(); void pickMerge(cur.id); return }
-    if (t.dataset.a === 'copyto' && cur.kind === 'band') { const it = copyItems(cur.id).find((_, i) => copyTargets()[i].slug === t.dataset.to); if (it && it !== '-' && it.run) it.run(); return }
-    if (chordProAction(t.dataset.a, src().value, create)) return;
-    if (t.dataset.a === 'space' && cur.kind === 'band') { void shareCard(t,'song',cur.id,song.title); return }
-    if (t.dataset.a === 'scat' && cur.kind === 'band') { shareScat(cur.id, t as HTMLButtonElement, $('scatOut'), +b.querySelector<HTMLSelectElement>('[data-scat-days]')!.value, cur.v); return }
-    if (t.dataset.a === 'toband' && cur.kind === 'local') {
+  };
+  const run: Record<string, () => unknown> = {
+    print: doPrint, setlist: () => addToSetMenu(id),
+    played: () => {
+      const b = inspector(song.title || 'Dit liedje');
+      b.innerHTML = '<div data-played></div>';
+      void playedInto(b.firstElementChild as HTMLElement, id);
+    },
+    sources: () => bronnenPanel(), fill: () => fillStart(), lyrics: importLyrics, kant: kantPickSection,
+    ink: () => $('pInk').click(), practice: () => $('sPractice').click(), train: () => $('sTrain').click(),
+    learn: () => assignHere(id), tune: () => openTuner(song.meta.tuning || '', song.title),
+    talk: () => $('sTalk').click(), merge: () => pickMerge(id), versions: versionsPanel,
+    link: () => navigator.clipboard?.writeText(location.origin + pagePath('/liedjes/' + id)).then(() => toast('Link gekopieerd.')),
+    space: () => shareCard(phone ? document.querySelector<HTMLElement>('#vSongs .objmore')! : $('sInfo'), 'song', id, song.title),
+    scat: () => {
+      if (c.kind !== 'band') return;
+      const b = inspector('Delen zonder tekst');
+      b.innerHTML = `<p>Een openbare link met akkoorden en opbouw. De tekst wordt scat (da, doo, bap…).</p>
+        <div class="row"><label>Geldig <select data-scat-days><option value="0">Altijd</option><option value="7">7 dagen</option><option value="30">30 dagen</option></select></label>
+        <button data-a="scat">Link maken</button></div><div id="scatOut" style="display:grid;gap:4px;overflow-wrap:anywhere" hidden></div>`;
+      const btn = b.querySelector('button')!;
+      btn.onclick = () => shareScat(c.id, btn, $('scatOut'), +b.querySelector('select')!.value, c.v);
+    },
+    chordpro: () => {
+      const b = inspector('ChordPro');
+      b.innerHTML = chordProButtons();
+      b.onclick = e => { const t = (e.target as Element).closest<HTMLElement>('[data-a]'); if (t) chordProAction(t.dataset.a, src().value, create) };
+    },
+    toband: async () => {
+      if (cur?.kind !== 'local') return;
       const lid = cur.lid, ls = local.find(x => x.lid === lid);
       const r = await api<Doc>('POST', '/api/songs', { body: src().value });
       if (!r.ok) { toast('Delen met de band lukte niet.'); return }
@@ -2321,18 +2286,37 @@ function infoPanel() {
       band.push(r.j); await openBand(r.j.id);
       if (ls?.grips?.length) await saveSheet(() => ls.grips!);
       toast('Gedeeld met de band.', 5000, 'nod');
-    }
-    if (t.dataset.a === 'del') arm(t, 'Echt verwijderen?', async () => {
-      if (!cur) return;
-      if (cur.kind === 'band') {
-        const id = cur.id, r = await api('DELETE', `/api/songs/${id}`);
-        if (!r.ok) { toast('Verwijderen lukte niet.'); return }
-        band = band.filter(s => s.id !== id); removeStored(LS_DRAFT() + id);
-      } else { const lid = cur.lid; local = local.filter(s => s.lid !== lid); saveLocal() }
-      cur = null; dirty = false; closeInspector(); showSong(false); history.pushState(null, '', '/liedjes');
-      toast('Verwijderd.'); drawList(); openFirst();
-    });
+    },
+    del: () => {
+      const b = inspector('Liedje verwijderen');
+      b.innerHTML = `<p>${esc(song.title || 'Dit liedje')} verwijderen${id ? ' voor de hele band' : ' van dit apparaat'}?</p>
+        <div class="row"><button data-cancel>Annuleren</button><button class="danger" data-a="del">Echt verwijderen?</button></div>`;
+      b.querySelector<HTMLElement>('[data-cancel]')!.onclick = closeInspector;
+      b.querySelector<HTMLElement>('[data-a=del]')!.onclick = async () => {
+        if (!cur || cur !== c) return;
+        if (cur.kind === 'band') {
+          const id = cur.id, r = await api('DELETE', `/api/songs/${id}`);
+          if (!r.ok) { toast('Verwijderen lukte niet.'); return }
+          band = band.filter(s => s.id !== id); removeStored(LS_DRAFT() + id);
+        } else { const lid = cur.lid; local = local.filter(s => s.lid !== lid); saveLocal() }
+        cur = null; dirty = false; closeInspector(); showSong(false); history.pushState(null, '', '/liedjes');
+        toast('Verwijderd.'); drawList(); openFirst();
+      };
+    },
   };
+  const item = (a: SongAct): CtxItem => {
+    const hint = a.id === 'learn' && learnOwners?.[id]?.length ? 'Nu: ' + learnOwners[id].join(', ') : a.hint;
+    return { action: a.id, label: a.label, icon: a.icon, hint, badge: badge[a.id], danger: a.danger,
+      ...(a.id === 'copyto' ? { sub: copyItems(id) } : { run: () => { if (cur === c) void run[a.id]() } }) };
+  };
+  const items: CtxItem[] = [];
+  for (const g of songGroups('page', { lid: !!id && may('beheer'), plays: myPlays(), has })) {
+    if (items.length) items.push('-');
+    if (g.id !== 'manage') items.push({ label: g.label });
+    items.push(...g.acts.map(item));
+    if (g.more.length) items.push({ label: 'Meer', icon: 'dots', sub: g.more.map(item) });
+  }
+  return items;
 }
 
 // ---------- history: labelled revisions, compare, restore (docs/UX.md §4b3 (edit model), decision 3) ----------
@@ -2364,7 +2348,8 @@ async function historyPanel() {
     return docs.get(id)!;
   };
   const sv = shownVersion();
-  const b = inspector(sv ? `Geschiedenis · ${sv.name}` : 'Geschiedenis', () => { if (!viewing?.trying) leaveViewing() });
+  if (cur !== c) return;
+  const b = inspector('Versies en geschiedenis', () => { if (!viewing?.trying) leaveViewing() });
   const merges = (versionList()?.merges ?? []).filter(m => m.undoable);
   const opt = (v: RevInfo, i: number) => `<option value="${v.id}">${esc(revWhen(v.created_at))}${i === 0 ? ' (huidig)' : ''} · ${esc(revWhat(v))}</option>`;
   b.innerHTML = (sv ? `<p class="small">De geschiedenis van de versie ${esc(sv.name)}${sv.band ? ' (de bandversie)' : ''}. Elke versie heeft zijn eigen geschiedenis.</p>` : '') +
@@ -2374,11 +2359,13 @@ async function historyPanel() {
     <div id="histCmp" hidden><h3>Vergelijken</h3>
       <div class="row small"><span id="histFrom"></span> <label>met <select id="histTo">${revs.map(opt).join('')}</select></label></div>
       <div id="histDiff"></div><div id="histGrips"></div></div>`;
+  versionTabs(b, 'history');
+  const historyList = b.querySelector('ul.hist')!;
   let from = 0;
   const compare = async () => {
     const to = +$<HTMLSelectElement>('histTo').value;
     const [a, z] = await Promise.all([fetchRev(from), fetchRev(to)]);
-    if (!a || !z || cur !== c) return;
+    if (!a || !z || cur !== c || !historyList.isConnected) return;
     $('histDiff').innerHTML = from === to ? '<p class="small">Dezelfde versie.</p>' : diffHtml(diffSong(a.body, z.body));
     $('histGrips').innerHTML = from === to ? '' : gripsHtml(diffGrips(a.chords, z.chords));
   };
@@ -3616,11 +3603,21 @@ function bind() {
     tools.tap(trying?.fill ? trying.fill.baseRow(r) : r);
   }, true);
   // On a phone, keep at most one extra toolbar between the player and the sheet.
-  const toolbars = [$('sActions'), $('pOptions'), $('pLay'), $('edMore')];
+  $('pOptions').onclick = () => {
+    const b = $('pOptions');
+    b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true'));
+  };
+  $('paperDefaults').onchange = e => {
+    const t = e.target as HTMLSelectElement;
+    if (t.dataset.v === 'maxPages') setSetting('maxPages', +t.value);
+    else if (t.dataset.v === 'columns') setSetting('columns', t.value as typeof settings.columns);
+  };
+  const toolbars = [$('pLay'), $('edMore')];
   for (const button of toolbars) button.onclick = () => {
     const expand = button.getAttribute('aria-expanded') !== 'true';
     for (const b of toolbars) b.setAttribute('aria-expanded', String(expand && b === button));
-    if (!view.edit || button.id === 'pLay') rerender();
+    if (button.id === 'pLay' && expand && $('vSongs').dataset.prev !== '1') setPanes({ prev: true });
+    else if (!view.edit || button.id === 'pLay') rerender();
   };
   $('sState').onclick = () => statusMenu();
   setStatus = async (value: string, undoable = true) => {
@@ -3658,7 +3655,8 @@ function bind() {
     if (m === 'reset') setMine({ semis: 0, capo: null }); else if (m === 'apply') void tryStart();
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && trying && $('stage').hidden && !document.querySelector('dialog[open],.ctx')) { e.preventDefault(); tryEnd() } });
-  $('sInfo').onclick = infoPanel;
+  $('sInfo').onclick = () => menu($('sInfo'), pageActions(), 'Liedacties', 'end');
+  matchMedia('(max-width:700px)').addEventListener('change', songHead);
   $('sFacts').onclick = factClick;
   $('sMineParts').addEventListener('chip', drawFacts);
   on('route', stopMetro);
@@ -3785,11 +3783,11 @@ function bind() {
   $('sRecBtn').onclick = () => bronnenPanel();
   $('sRoles').onclick = () => { if (cur?.kind === 'band') void songRoles({song:cur.id,version:shownVersion()?.id}) };
   $('sLearnOf').onclick = () => { if (cur?.kind === 'band') assignHere(cur.id) };
-  $('sLinks').addEventListener('click', e => {
+  $('sourceLinks').addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-inapp]');
     if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); playLink(a.dataset.link!) }
   });
-  onCtx($('sLinks'), t => {
+  onCtx($('sourceLinks'), t => {
     const a = t.closest<HTMLAnchorElement>('[data-link]'); if (!a) return null;
     const url = a.dataset.link!, md = mediaOf(url);
     const items: CtxItem[] = [{ label: linkName(url) }, { label: 'Openen in nieuw tabblad', icon: 'open', run: () => open(url, '_blank', 'noopener') }];
@@ -4201,8 +4199,7 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   }
   if (id && cur?.kind === 'band' && cur.id === id && new URLSearchParams(location.search).get('delen')==='1') {
     history.replaceState(null,'','/liedjes/'+id);
-    infoPanel();
-    document.querySelector<HTMLElement>('#inspB [data-a=space]')?.click();
+    void shareCard($('sInfo'), 'song', id, song.title);
   }
 }
 

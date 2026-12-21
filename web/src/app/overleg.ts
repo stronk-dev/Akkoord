@@ -98,6 +98,10 @@ function drawButton() {
   const t = songId ? counts[songId] : undefined, n = t?.threads ?? 0;
   b.innerHTML = `${icon('chat')}<span class="tkl"> Overleg</span>${n ? ` <span class="tkn">${n}</span>` : ''}`;
   b.classList.toggle('unread', !!t?.unread || !!t?.proposals);
+  const more = document.querySelector<HTMLElement>('#vSongs .objmore');
+  if (more) {
+    if (n && !b.hidden) more.dataset.count = String(n); else delete more.dataset.count;
+  }
 }
 
 // ---------- pieces ----------
@@ -578,7 +582,7 @@ export function initOverleg() {
   b.id = 'sTalk'; b.setAttribute('aria-label', 'Overleg over dit liedje'); b.hidden = true;
   b.dataset.tip = 'Overleg over dit nummer: onderwerpen, berichten en voorstellen van de band';
   b.onclick = () => { if (songId) openTalk(songId) };
-  $('sInfo').before(b);
+  $('songButtons').append(b);
   overlegCss();
   onLive(async e => {
     if(e.type==='changed'&&e.topic==='songroles'&&inspectorMine()&&pane?.kind==='thread'&&pane.thread.decision){

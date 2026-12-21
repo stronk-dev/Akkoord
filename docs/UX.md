@@ -78,7 +78,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`.
-Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
+Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`, `lid-agenda-last`, `lid-chart`, `lid-mijn-partij-tik`, `lid-luister-youtube-telefoon`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
 `lid-stage-key`, `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
 `les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `drummer-click`, `lid-stage-turn`, `lid-stage-sections`,
@@ -594,18 +594,14 @@ Keep a text fallback. Reuse the same underlying authorisation and data source.
 
 ## Song jobs and playback modes · 17 December 2026
 
-**The song bar (U56 B3).** On a wide screen it is two rows. The first is
-the actions: Podium, Meespelen with the listening links, Bewerken, Overleg
-and ⋯ (Liedacties). The second is the facts, each a chip that acts: the key
-between −½ and +½, the tempo (a tap starts the click), the duration, how
-often the band played it (a tap opens that history), Bronnen with its count,
-my part ("Jij: Bas", a tap opens Bezetting) and the leerlijst. Afdrukken,
-Grepen oefenen and Op mijn werklijst sit in Liedacties (grouped by the loop
-since U77, §4ah). A member can read
-their assigned parts on Bezetting. Offers remain separate. On a phone the
-compact header keeps shortcuts to the sheet, edit mode, transpose, Podium,
-Bronnen and chat, with the facts as one row of chips below; Meer expands the
-groups (Spelen, Over dit liedje, Samen) and lets the subtitle wrap.
+**The song bar.** The title shares a row with the status and the song
+menu. A version chip appears when there is another version. The second row
+has the key between −½ and +½, the player's part (tap to open Bezetting),
+the tempo (tap to toggle the click), the duration, then Podium, Luisteren,
+Bewerken, Opmaak, Afdrukken and Overleg. When space runs out, the actions
+move to their own row. The key opens a description of the personal and
+shared keys and the option to apply a personal change to the band. Opmaak
+contains the sheet summary, pane toggles and default paper settings.
 
 **Liedjes rows.** Each row shows the status as icon and word (never colour
 alone), then a quiet line: "4× gespeeld · 17 dec" or "lang niet gespeeld"
@@ -641,7 +637,7 @@ this order:
    unlinks; it plays nothing. Playing stays under Luisteren.
 
 Two buttons at the top jump to either part. The panel opens at
-Luisteren from the song bar, the compact phone header and the song menu.
+Luisteren from the song menu.
 It opens at Koppelen from
 a setlist row that has no recording or playable link. A URL can open
 either part: `?bronnen=1` (Luisteren) and `?bronnen=koppelen`. A shared
@@ -6171,23 +6167,25 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 | Group | Row menu | Liedacties |
 |---|---|---|
 | Status | Suggestie, Uitzoeken, Oefenen, Klaar (one tap, current ticked) | – (the status chip owns it) |
-| Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken, the Opmaak options, how often it was played |
-| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Kanttekening… (asks for the section, §4ai), Tekst importeren (opens Bewerken with the words' card, §4al) |
+| Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken (phone), Gespeeld with its count |
+| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Bronnen, Aanvullen, Tekenen, Kanttekening… (asks for the section, §4ai), Tekst importeren (opens Bewerken with the words' card, §4al) |
 | Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Op mijn werklijst, Op leerlijst van…, Grepen oefenen, Stemmen |
-| Delen | Link kopiëren, Kopie naar ▸ | Naar de band, Kopie naar, other band, ChordPro, Delen zonder tekst |
-| Beheren | Samenvoegen met…, Versies | Samenvoegen met…, Versies, Nieuwe versie, Geschiedenis, Liedje verwijderen |
+| Delen | Link kopiëren, Kopie naar ▸ | Link kopiëren, Naar de band, Kopie naar, other band, ChordPro, Delen zonder tekst |
+| Samen | – | Overleg (phone), Samenvoegen met… |
+| Versies | – | Versies en geschiedenis… |
+| Beheren | Samenvoegen met…, Versies | Liedje verwijderen |
 
 - **Status first** (the loop position, "The band's way of working").
   The status word on each Liedjes row is a shortcut too: a tap opens the
   four statuses (2 taps, as through ⋯).
 - **Spelen next, whatever the status.** Podium is the primary action on a
   song in every status (band leader, 19 Dec 2026): the song bar keeps it as
-  its big button and the menu puts Spelen right after the status. The other
+  its big button and the menu puts Spelen right after the status. In the row menu the other
   two steps follow the loop from where the song is: Suggestie and Uitzoeken
   show Voorbereiden before Oefenen, Oefenen and Klaar the other way round.
   Delen and Beheren come last.
 - **One owner** (§4ad). What the song page already shows has no second entry
-  in Liedacties: the status chip, Podium, Meespelen, Bewerken, Bronnen and
+  in Liedacties: the status chip, Podium, Luisteren, Bewerken, Opmaak and
   Bezetting. The row menu keeps them as shortcuts because its journey starts
   in the list, without opening the song (setting a status there leaves the
   open song as it is). Openen left the row menu: tapping the row opens it.
@@ -6368,49 +6366,17 @@ Gone from the phone: the night's header block, *‹ Opnames* and *‹ Sessies*
 | Archive the session, or mark it for aanhang | 1 tap, on the first screen | ⋯ → Archiveren / Ook voor aanhang: 2 taps | unchanged |
 | Back from a take to its session | ‹ Opnames went to the library | ‹ returns to the session it came from | unchanged |
 
-**The song page on a phone (U86).** Decided by the band leader (19 Dec
-2026): the object header replaces the top bar, Podium always stays the
-primary action, the title and a status chip share one row, and ⋯ opens
-U77's grouped song actions (§4ah). From top to bottom:
+**The song page on a phone.** The shared object header holds Back,
+the title, the optional version chip, the status and ⋯ with the discussion
+count. The facts remain tappable below it. The next row has four labelled
+buttons. Podium starts the stage. Luisteren opens Meespelen with playable
+links available directly. Bewerken toggles the editor and Opmaak opens the
+layout alongside the sheet. Afdrukken and Overleg move to ⋯.
 
-1. The object header: back (to Liedjes when opened from outside), the title
-   with the **status chip** beside it (*Klaar*, *Oefenen*…: the loop
-   position; a tap opens the four steps as a sheet, the current one marked),
-   and under it one quiet line with the subtitle and the facts (*De
-   Demoband · Am · 92 bpm · 3:40 · 4× gespeeld*). The line folds away once
-   the sheet scrolls; the title row stays.
-2. One row: −½ and +½ (your own key), **Podium** (big, 44 px), Meespelen
-   when the song has a recording, Overleg when it has a thread, **Bewerken**
-   (U93, band leader's decision 19 Dec 2026) and your key chip when you look
-   in another key. Every target is 44 px and the row fits at 360; below
-   420 px Meespelen shows only its icon. It stays while the sheet scrolls.
-   −½ and +½ stay directly visible in this row for every part (band leader's
-   decision, 20 Dec 2026): a singer, a horn or a bassist changes key here,
-   and a capo is no general answer (most parts have none, and a casual
-   guitarist's capo only changes the shapes), so the key is never folded
-   behind a key chip or a capo control.
-3. The sheet.
-
-⋯ holds, grouped by the loop from where the song is: Spelen (Op het podium,
-Op setlijst, Afdrukken), Voorbereiden (Bronnen with the recordings
-count, Aanvullen, Bezetting; Bewerken is in the row since U93), Oefenen (Meespelen, Op mijn werklijst, Grepen
-oefenen, Stemmen), Delen, Beheren; then **Dit blad** (the version, the click
-at the song's tempo, Grepenbalk, Tekenen, Opmaak, Bladopties; each taps the
-page's own control) and *Alle liedacties…* (the Liedacties panel: history,
-sharing, a new version, delete). The status is not in the sheet: the chip
-owns it. Gone from the phone: the top bar, ‹ Terug naar de lijst, the
-Meer toggle with its inline groups, the facts row that scrolled sideways,
-and the sheet's options row (it returns while Bladopties is open).
-
-| Journey | Before 390 | After 390 | 1440 |
-|---|---|---|---|
-| Read a song: where the sheet starts (`objectpage.mjs`) | 61% of the screen from the sheet to the phone bar (55% at 360); 18 controls above it in 6 rows | 79% (76% at 360); 8 controls in 2 rows | unchanged |
-| Start Podium from the song | 1 tap, a 38 px button in the second row | 1 tap, the 44 px primary of the only row | unchanged |
-| Mark a song ready (`lid-songstatus`) | the status in the third row: 2 taps | the chip beside the title: 2 taps | unchanged |
-| Put the open song on a setlist (`lid-song-setlist`) | Meer → Liedacties → Op setlijst: 3 taps | ⋯ → Op setlijst: 2 taps | Liedacties → Op setlijst: 2 taps |
-| Open Bronnen (`lid-sources`) | 1 tap (an icon in the title row) | ⋯ → Bronnen: 2 taps | unchanged |
-| Opmaak (`lid-chordsize`) | 1 tap on the options row | ⋯ → Opmaak: 2 taps | unchanged |
-| Back to Liedjes | ‹ in the page, the top bar above it | ‹ in the header returns where you came from | unchanged |
+The same song menu (`4ah) opens as a sheet here. Bronnen contains the
+links and PDFs. Versies en geschiedenis opens a panel with two tabs.
+Drawing, margin notes, undo and the pen palette reserve space below the
+song via `bottom.ts`. Stage placement of the pen palette follows the pen.
 
 **Phone polish (U93, U78 M9).** Bewerken joins the song's row (above).
 Liedjes: search and + (Liedje toevoegen) share one row, then the status
