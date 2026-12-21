@@ -22,7 +22,10 @@ try {
     await A.click('#pTabPaper');
     const visible = await A.until(`return document.querySelector('#pages:not(.screen) .pw:not([hidden]) .ak-page')?.checkVisibility() &&
       document.getElementById('pLpPaper').checkVisibility() && pTabPaper.ariaSelected==='true'`);
-    check(visible, 'Opmaak → Papier opens the page preview', await A.ev(`return { expanded:pLay.ariaExpanded,tab:pLayBar.dataset.tab,panes:{...vSongs.dataset},sheet:pages.className,visible:[pages,pLpPaper,pFit,pTabPaper].map(b=>[b.id,b.hidden,b.offsetWidth,getComputedStyle(b).display]),page:pages.querySelector('.ak-page')?.className,tabState:pTabPaper.ariaSelected,width:innerWidth }`));
+    check(visible, 'Opmaak → Papier opens the page preview', visible || await A.ev(`
+      const trace=[];
+      for(let el=pages;el;el=el.parentElement) trace.push([el.id||el.className,el.offsetWidth,getComputedStyle(el).display]);
+      return [location.pathname,innerWidth,pLpPaper.offsetWidth,pTabPaper.ariaSelected,trace];`));
   };
 
   await A.go('/liedjes');

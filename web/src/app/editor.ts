@@ -551,7 +551,9 @@ function dragStart(e: MouseEvent) {
   if (e.button !== 0 || e.detail > 1 || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || ta.readOnly) return;
   const g = grabAt(e.clientX, e.clientY);
   if (!g) return;
-  e.preventDefault(); ta.focus();
+  // Focusing a scrolled editor must not reveal the old caret between
+  // pointer-down and release, or the click lands on a different row.
+  e.preventDefault(); ta.focus({ preventScroll: true });
   drag = { ...g, x0: e.clientX, y0: e.clientY, pid: -1, touch: false, armed: true, on: false, ghost: null };
   dragged = false;
 }
