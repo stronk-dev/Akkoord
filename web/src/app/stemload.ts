@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Operational telemetry only. No recording names, card UUIDs or worker logs.
 import { esc } from './core.ts';
 import { icon } from './icons.ts';
@@ -38,33 +39,33 @@ export const stemLoadCSS = `
 @container admin (max-width:500px){.admweek{column-gap:2px}#admLoad button{min-height:44px}}
 `;
 
-const reasons: Record<string,string> = {
-  measuring: 'Eerste meting loopt', unknown: 'Geen meetgegevens', video: 'Videoverwerking bezig',
-  memory: 'Te weinig vrij geheugen', busy: 'Hoge belasting', rising: 'Wacht op een rustige minuut',
-  short: 'Alleen korte taken', disabled: 'Alleen meten',
-};
-const days = ['Ma','Di','Wo','Do','Vr','Za','Zo'];
+const reasons: Record<string,string> = uiTable(() => ({
+  measuring: uiText('uiOpnames.eersteMetingLoopt'), unknown: uiText('uiOpnames.geenMeetgegevens'), video: uiText('uiOpnames.videoverwerkingBezig'),
+  memory: uiText('uiOpnames.teWeinigVrijGeheugen'), busy: uiText('uiOpnames.hogeBelasting'), rising: uiText('uiOpnames.wachtOpEenRustigeMinuut'),
+  short: uiText('uiOpnames.alleenKorteTaken'), disabled: uiText('uiOpnames.alleenMeten'),
+}));
+const days = uiTable(() => (['Ma','Di','Wo','Do','Vr','Za',uiText('uiOpnames.zo')]));
 const stamp = (i:number) => days[Math.floor(i/24)]+' '+String(i%24).padStart(2,'0')+':00';
 export const deviceName = (id:string) => id==='cpu' ? 'CPU' : 'GPU '+esc(id.slice(5));
 
 function profile(d:Device, slot:number) {
-  if (!d.week.some(n=>n>=0)) return '<p class="small">Nog te weinig metingen voor een weekprofiel.</p>';
+  if (!d.week.some(n=>n>=0)) return `<p class="small">${uiText('uiOpnames.nogTeWeinigMetingenVoor')}</p>`;
   const labels = d.week.map((n,i)=>n<0?'':stamp(i)+' '+n+'% bezet').filter(Boolean).join(', ');
   const cells = d.week.map((n,i)=>{
-    const tip = stamp(i)+(n<0?' · geen metingen':' · '+n+'% bezet');
+    const tip = stamp(i)+(n<0?` ${uiText('uiOpnames.geenMetingen')}`:' · '+n+'% bezet');
     return (i%24===0?'<b>'+days[i/24]+'</b>':'')+
       `<i title="${tip}" class="${n<0?'sw-empty':n<40?'sw-quiet':'sw-busy'}${i===slot?' sw-now':''}"></i>`;
   }).join('');
-  return `<div class="admweek" role="img" aria-label="Weekprofiel in servertijd. ${labels}">
+  return `<div class="admweek" role="img" aria-label="${uiAttribute('uiOpnames.weekprofielInServertijd')} ${labels}">
     <b></b><span>00</span><span>06</span><span>12</span><span>18</span>${cells}</div>
-    <p class="small">Grijs is rustig, oranje is vaak bezet (40% of meer). Gearceerde uren hebben nog te weinig metingen. Het kader geeft het huidige uur aan in servertijd.</p>`;
+    <p class="small">${uiText('uiOpnames.grijsIsRustigOranjeIs')}</p>`;
 }
 
 function row(d:Device, s:StemLoad, open:boolean) {
   const running = s.active && d.id===s.device;
-  const why = running ? s.model==='checking'?'Modelcontrole':'Sporen maken' : reasons[d.reason] || 'Beschikbaar';
+  const why = running ? s.model==='checking'?'Modelcontrole':uiText('music.create') : reasons[d.reason] || uiText('landing.pinAvail');
   const stats = d.reason==='unknown' ? '' : d.busy+'% belast · '+(d.free/1024).toLocaleString('nl-NL',{maximumFractionDigits:1})+
-    ' GiB vrij'+(d.id==='cpu'?'':` · video in ${d.decode}% / uit ${d.encode}%`);
+    ' GiB vrij'+(d.id==='cpu'?'':` · video in ${d.decode}${uiText('uiOpnames.uit')} ${d.encode}%`);
   let next = '';
   if (d.reason && d.reason!=='disabled' && !running) {
     for(let i=1;i<168;i++) {
@@ -78,26 +79,26 @@ function row(d:Device, s:StemLoad, open:boolean) {
 }
 
 export function drawStemLoad(el: HTMLElement, s: StemInfo, reload:()=>Promise<StemInfo | null>) {
-  el.innerHTML = `<div class="admrow"><h4 class="grow">${icon('wave')} Sporen · wachtrij en apparaten</h4><button class="sm">Vernieuwen</button></div><div id="admStemList"></div>`;
+  el.innerHTML = `<div class="admrow"><h4 class="grow">${icon('wave')} ${uiText('uiOpnames.sporenWachtrijEnApparaten')}</h4><button class="sm">${uiText('uiLiedjes.vernieuwen')}</button></div><div id="admStemList"></div>`;
   const list=el.querySelector<HTMLElement>('#admStemList')!;
   const open=new Set<string>();
   function paint({stems: status, stems_worker:w, stems_queue: q}: StemInfo) {
     const count = (label:string, n:number) => `<div><dt class="small">${label}</dt><dd>${n.toLocaleString('nl-NL')}</dd></div>`;
-    const queue = q ? `<dl>${count('Wacht',q.queued)}${count('Bezig',q.running)}${count('Klaar',q.done)}${count('Mislukt',q.failed)}</dl>` : '';
+    const queue = q ? `<dl>${count(uiText('uiAgenda.wacht'),q.queued)}${count(uiText('uiOpnames.bezig'),q.running)}${count(uiText('uiOpnames.klaar'),q.done)}${count(uiText('uiLiedjes.mislukt'),q.failed)}</dl>` : '';
     for(const d of list.querySelectorAll<HTMLDetailsElement>('details[data-card]')){
       if(d.open)open.add(d.dataset.card!);
       else open.delete(d.dataset.card!);
     }
     if (!status) {
-      const why=w?.paused?'Machine gepauzeerd':w?.stale?'Laatste contact verlopen':w?.model==='missing'?'Model ontbreekt':w?.model==='failed'?'Modelcontrole mislukt':'Geen verbinding met de machine voor Sporen';
-      list.innerHTML = queue+`<p role="status">${why}. Taken blijven in de wachtrij staan.</p>`;
+      const why=w?.paused?uiText('uiOpnames.machineGepauzeerd'):w?.stale?uiText('uiOpnames.laatsteContactVerlopen'):w?.model==='missing'?uiText('uiOpnames.modelOntbreekt'):w?.model==='failed'?uiText('uiOpnames.modelcontroleMislukt'):uiText('uiOpnames.geenVerbindingMetDeMachine');
+      list.innerHTML = queue+`<p role="status">${why}${uiText('uiOpnames.takenBlijvenInDeWachtrij')}</p>`;
       return;
     }
     const {device,active,short,progress} = status;
-    const label = status.model==='checking'?'Modelcontrole bezig.':status.scratch_blocked?'Controleer de werkruimte.':active ? `Sporen maken op ${deviceName(device)} · ${Math.round(progress*100)}%` :
-      !device ? 'Wacht op vrije capaciteit.' : short ? `${deviceName(device)} is vrij voor opnames tot 10 minuten.` : `${deviceName(device)} staat klaar voor de volgende opname.`;
-    list.innerHTML = `${queue}<div role="status">${label}${active&&status.model!=='checking'?`<progress value="${progress}" aria-label="Voortgang"></progress>`:''}</div>
-      <p class="small">Open een apparaat voor het weekprofiel. Bij drukte pauzeert de verwerking na het huidige fragment.</p>
+    const label = status.model==='checking'?uiText('uiOpnames.modelcontroleBezig'):status.scratch_blocked?uiText('uiOpnames.controleerDeWerkruimte'):active ? `${uiText('uiOpnames.sporenMakenOp')} ${deviceName(device)} · ${Math.round(progress*100)}%` :
+      !device ? uiText('uiOpnames.wachtOpVrijeCapaciteit') : short ? `${deviceName(device)} ${uiText('uiOpnames.isVrijVoorOpnamesTot')}` : `${deviceName(device)} ${uiText('uiOpnames.staatKlaarVoorDeVolgende')}`;
+    list.innerHTML = `${queue}<div role="status">${label}${active&&status.model!=='checking'?`<progress value="${progress}" aria-label="${uiAttribute('uiOpnames.voortgang')}"></progress>`:''}</div>
+      <p class="small">${uiText('uiOpnames.openEenApparaatVoorHet')}</p>
       ${(status.devices || []).map(d=>row(d,status,open.has(d.id))).join('')}`;
   }
   paint(s);
@@ -107,7 +108,7 @@ export function drawStemLoad(el: HTMLElement, s: StemInfo, reload:()=>Promise<St
     try {
       const next = await reload();
       if (next) paint(next);
-      else list.innerHTML = '<p role="status">Vernieuwen lukte niet.</p>';
+      else list.innerHTML = `<p role="status">${uiText('uiOpnames.vernieuwenLukteNiet')}</p>`;
     } finally { button.disabled = false }
   };
 }

@@ -1,3 +1,4 @@
+import { t as uiText, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // Context pills on takes (UX §4d): small chips that say where a take comes
 // from and navigate there: its sessie, its song (or "Referentie"), the
@@ -31,8 +32,8 @@ export interface TakeCtx {
 export interface SongFacts { artist?: string; key?: string; tempo?: number | string; status?: string }
 export type PillKind = 'sessie' | 'song' | 'event' | 'setlist' | 'kept' | 'faved' | 'uploader';
 
-const KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden' };
-const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', get oefenen(){return musicText('songs.stOefenen')}, klaar: 'Klaar', nietmeer: 'Niet meer' };
+const KIND: Record<string, string> = uiTable(() => ({ repetitie: uiText('uiOpnames.repetitie'), optreden: uiText('firstsub.gig') }));
+const STATUS: Record<string, string> = uiTable(() => ({ suggestie: uiText('songs.stSuggestie'), uitzoeken: uiText('songs.stUitzoeken'), get oefenen(){return musicText('songs.stOefenen')}, klaar: uiText('uiOpnames.klaar'), nietmeer: uiText('songs.stNietmeer') }));
 const short = (d: string) => { const t = new Date(d + 'T12:00:00'); return isNaN(+t) ? d : t.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }).replace('.', '') };
 
 function pill(ic: string, label: string, href: string, tip: string, cls = '') {
@@ -52,21 +53,21 @@ export function sessieHref(c: Pick<TakeCtx, 'day' | 'part' | 'event' | 'batch'>)
 export function takePills(c: TakeCtx, omit: PillKind[] = []): string {
   const out: string[] = [], no = (k: PillKind) => omit.includes(k);
   if (c.song && c.song_title && !no('song'))
-    out.push(c.reference ? pill('flag', 'Referentie', `/liedjes/${c.song}`, `De referentie van de band voor ${c.song_title}: naar het liedje`, 'ref')
-      : pill('note', c.song_title, `/liedjes/${c.song}`, 'Naar het liedje'));
-  if (c.batch && c.day && !no('sessie')) out.push(pill('wave', `Sessie ${short(c.day)}`, sessieHref(c), 'Naar de sessie: alle takes van die dag'));
-  if (c.event && c.day && !no('event')) out.push(pill('calendar', `${KIND[c.event_kind ?? ''] ?? 'Afspraak'} ${short(c.day)}`, `/planner/${c.day.slice(0, 7)}`, 'Naar de agenda'));
-  if (c.setlist && c.setlist_name && !no('setlist')) out.push(pill('list', c.setlist_name, `/setlijsten/${c.setlist}`, 'Naar de setlijst'));
-  if (c.kept && !no('kept')) out.push(pill('heart', 'Bewaard', '', 'Bewaard: gaat nooit naar het archief'));
-  if (c.faved && !no('faved')) out.push(pill('star', 'Favoriet', '', 'Iemand koos dit als favoriete take'));
-  if (c.uploaded_by && !no('uploader')) out.push(pill('user', c.uploaded_by, '/band/leden', 'Gepubliceerd door; naar de leden'));
+    out.push(c.reference ? pill('flag', uiText('learn.reference'), `/liedjes/${c.song}`, `${uiText('uiOpnames.deReferentieVanDeBand3')} ${c.song_title}${uiText('uiOpnames.naarHetLiedje2')}`, 'ref')
+      : pill('note', c.song_title, `/liedjes/${c.song}`, uiText('uiOpnames.naarHetLiedje3')));
+  if (c.batch && c.day && !no('sessie')) out.push(pill('wave', `${uiText('uiOpnames.sessie2')} ${short(c.day)}`, sessieHref(c), uiText('uiOpnames.naarDeSessieAlleTakes')));
+  if (c.event && c.day && !no('event')) out.push(pill('calendar', `${KIND[c.event_kind ?? ''] ?? uiText('firstday.event')} ${short(c.day)}`, `/planner/${c.day.slice(0, 7)}`, uiText('uiOpnames.naarDeAgenda')));
+  if (c.setlist && c.setlist_name && !no('setlist')) out.push(pill('list', c.setlist_name, `/setlijsten/${c.setlist}`, uiText('uiOpnames.naarDeSetlijst')));
+  if (c.kept && !no('kept')) out.push(pill('heart', 'Bewaard', '', uiText('uiOpnames.bewaardGaatNooitNaarHet')));
+  if (c.faved && !no('faved')) out.push(pill('star', 'Favoriet', '', uiText('uiOpnames.iemandKoosDitAlsFavoriete')));
+  if (c.uploaded_by && !no('uploader')) out.push(pill('user', c.uploaded_by, '/band/leden', uiText('uiOpnames.gepubliceerdDoorNaarDeLeden')));
   return out.length ? `<span class="tpills">${out.join('')}</span>` : '';
 }
 
 /** "A · 96 bpm · Klaar · Stevie Wonder": a song's key facts, for a mapped take. */
 export function songFacts(f: SongFacts | undefined | null): string {
   if (!f) return '';
-  return [f.key ? `Toonsoort ${f.key}` : '', f.tempo ? `${f.tempo} bpm` : '', f.status ? STATUS[f.status] ?? f.status : '', f.artist ?? ''].filter(Boolean).join(' · ');
+  return [f.key ? `${uiText('chart.key')} ${f.key}` : '', f.tempo ? `${f.tempo} bpm` : '', f.status ? STATUS[f.status] ?? f.status : '', f.artist ?? ''].filter(Boolean).join(' · ');
 }
 
 /** Title and subtitle as HTML: <b>Mr Magic</b> <span class="tsub">warmup</span>. */

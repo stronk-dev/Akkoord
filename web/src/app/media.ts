@@ -1,3 +1,4 @@
+import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as mediaText } from './i18n.ts';
 import { bindArchive } from './archiveclip.ts';
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
@@ -82,12 +83,12 @@ export function changed(key?: string) {
 
 // ---------- the album ----------
 /** The album of a night: an empty shell, filled by mountAlbums. */
-export const albumHtml = (key: string) => `<section class="malb" data-night="${esc(key)}" aria-label="Foto's en video's"></section>`;
+export const albumHtml = (key: string) => `<section class="malb" data-night="${esc(key)}" aria-label="${uiAttribute('uiOpnames.fotoSEnVideoS')}"></section>`;
 /** Fill every album shell in root (fetching what is not loaded yet). */
 export function mountAlbums(root: ParentNode = document) {
   for (const el of root.querySelectorAll<HTMLElement>('.malb[data-night]')) {
     const key = el.dataset.night!, a = albums.get(key);
-    if (!a) { void loadAlbum(key); el.innerHTML = '<p class="small">Foto\'s laden…</p>' }
+    if (!a) { void loadAlbum(key); el.innerHTML = `<p class="small">${uiText('uiOpnames.fotoSLaden')}</p>` }
     else if (a !== 'loading') el.innerHTML = albumInner(a);
   }
 }
@@ -98,16 +99,16 @@ function drawAlbums(key: string) {
   }
   drawPage();
 }
-export const videoExpiry=(it:MItem)=>it.fw_expires?`<span class="small">Verdwijnt op ${new Date(it.fw_expires*1000).toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:'numeric'})}</span>`:'';
+export const videoExpiry=(it:MItem)=>it.fw_expires?`<span class="small">${uiText('uiOpnames.verdwijntOp')} ${new Date(it.fw_expires*1000).toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:'numeric'})}</span>`:'';
 
 function tile(it: MItem, tray: boolean, key: string) {
   const t = srcOf(it.src.t || it.src.p);
-  const label = `${it.kind === 'video' ? 'Video' : 'Foto'} van ${it.uploaded_by || 'iemand'}, ${when(it.taken_at)}`;
+  const label = `${it.kind === 'video' ? uiText('uiLiedjes.video') : uiText('set.photo')} ${uiText('uiAgenda.van')} ${it.uploaded_by || 'iemand'}, ${when(it.taken_at)}`;
   const w = it.work, step = w ? stepOf(w.kind, it.kind) : null;
-  const busy = it.state === 'uploading' ? `Onderbroken (${Math.floor((it.received / Math.max(1, it.size)) * 100)}%): kies het bestand opnieuw`
+  const busy = it.state === 'uploading' ? `Onderbroken (${Math.floor((it.received / Math.max(1, it.size)) * 100)}${uiText('uiOpnames.kiesHetBestandOpnieuw')}`
     : w && step && w.state === 'failed' ? `${step.name} mislukt: ${reasonNL(w.reason)}`
     : w && step && (w.state === 'running' || w.state === 'queued') ? `${step.name} · ${w.state === 'running' ? `${Math.floor(w.progress * 100)} %` : 'wacht'}${etaNL(w.eta_s) ? ` · ${etaNL(w.eta_s)}` : ''}`
-    : it.state === 'processing' ? 'Wordt verwerkt…' : it.state === 'failed' ? 'Mislukt' : it.warn === 'meta' ? 'De locatie kon niet worden verwijderd: dit bestand kan niet gedeeld worden' : '';
+    : it.state === 'processing' ? uiText('firstmovie.working') : it.state === 'failed' ? uiText('uiLiedjes.mislukt') : it.warn === 'meta' ? uiText('uiOpnames.deLocatieKonNietWorden') : '';
   const retry = w?.state === 'failed' && it.mine;
   const checked = tray && !unsel.has(it.id) && it.state === 'ready' && !it.warn;
   return `<li class="mtile${it.kind === 'video' ? ' vid' : ''}${busy ? ' busy' : ''}${w?.state === 'failed' ? ' mfail' : ''}" data-id="${it.id}">
@@ -117,8 +118,8 @@ function tile(it: MItem, tray: boolean, key: string) {
       ${busy ? `<span class="mbusy small"${step ? ` data-tip="${esc(step.tip)}"` : ''}>${esc(busy)}</span>` : ''}
     </button>
     ${videoExpiry(it)}
-    ${retry ? `<button class="sm mretry" data-m="retry" data-id="${it.id}" data-tip="${esc(step!.name)} opnieuw laten maken. Het origineel blijft zoals het is.">${icon('auto')} Opnieuw proberen</button>` : ''}
-    ${tray ? `<label class="msel" data-tip="Meenemen bij Delen met band"><input type="checkbox" data-m="pick" data-id="${it.id}"${checked ? ' checked' : ''}${it.state !== 'ready' || it.warn ? ' disabled' : ''} aria-label="Kiezen: ${esc(label)}"></label>` : ''}
+    ${retry ? `<button class="sm mretry" data-m="retry" data-id="${it.id}" data-tip="${esc(step!.name)} ${uiAttribute('uiOpnames.opnieuwLatenMakenHetOrigineel')}">${icon('auto')} ${uiText('learn.retry')}</button>` : ''}
+    ${tray ? `<label class="msel" data-tip="${uiAttribute('uiOpnames.meenemenBijDelenMetBand')}"><input type="checkbox" data-m="pick" data-id="${it.id}"${checked ? ' checked' : ''}${it.state !== 'ready' || it.warn ? ' disabled' : ''} aria-label="${uiAttribute('uiOpnames.kiezen')} ${esc(label)}"></label>` : ''}
   </li>`;
 }
 function albumInner(a: Album) {
@@ -127,20 +128,20 @@ function albumInner(a: Album) {
   const q = a.quota, photoOnly=a.caps?.video===false;
   return `<header class="malb-h">
       <h3>${icon('camera')} Foto's en video's${n ? ` <span class="small">(${n})</span>` : ''}</h3>
-      ${full() ? `<button class="sm pri" data-m="add" data-night="${esc(key)}" data-tip="${photoOnly?"Foto's":"Foto's en video's"} van deze avond kiezen (of sleep ze hierheen). Ze komen eerst in je eigen uploads; alleen jij ziet ze tot je ze deelt.">${icon('upload')} ${photoOnly?"Foto's toevoegen":"Foto's/video's toevoegen"}</button>` : ''}
-      ${a.can_manage ? `<label class="chk small maanh" data-tip="De hele avond ook laten zien aan aanhang (partners, vrienden). Staat er iemand op die geen lid is? Vraag het even."><input type="checkbox" data-m="aanhang" data-night="${esc(key)}"${a.night.aanhang ? ' checked' : ''}> Ook voor aanhang${a.night.aanhang && a.night.aanhang_by ? ` <span class="small">(aangezet door ${esc(a.night.aanhang_by)})</span>` : ''}</label>` : ''}
+      ${full() ? `<button class="sm pri" data-m="add" data-night="${esc(key)}" data-tip="${photoOnly?"Foto's":"Foto's en video's"} van deze avond kiezen (of sleep ze hierheen). Ze komen eerst in je eigen uploads; alleen jij ziet ze tot je ze deelt.">${icon('upload')} ${photoOnly?uiText('uiOpnames.fotoSToevoegen'):uiText('uiOpnames.fotoSVideoSToevoegen')}</button>` : ''}
+      ${a.can_manage ? `<label class="chk small maanh" data-tip="${uiAttribute('uiOpnames.deHeleAvondOokLaten')}"><input type="checkbox" data-m="aanhang" data-night="${esc(key)}"${a.night.aanhang ? ' checked' : ''}> ${uiText('uiOpnames.ookVoorAanhang')}${a.night.aanhang && a.night.aanhang_by ? ` <span class="small">${uiText('uiOpnames.aangezetDoor')} ${esc(a.night.aanhang_by)})</span>` : ''}</label>` : ''}
     </header>
     ${full() && photoOnly?`<p class="small">${esc(blockedVideo)}</p>`:''}
-    ${q?.warn ? `<p class="rnote small">${icon('warn')} De ruimte voor foto's en video's van de band is bijna op: ${fmtBytes(q.used)} van ${fmtBytes(q.max ?? 0)}.</p>` : ''}
+    ${q?.warn ? `<p class="rnote small">${icon('warn')} ${uiText('copy.mediaQuota')} ${fmtBytes(q.used)} ${uiText('uiAgenda.van')} ${fmtBytes(q.max ?? 0)}.</p>` : ''}
     ${a.tray.length ? `<div class="mtray" data-night="${esc(key)}">
-      <div class="mtray-h"><b>Mijn uploads, nog niet gedeeld (${a.tray.length})</b><span class="small">Alleen jij ziet ze.</span>
-        ${shareable.length > 1 ? `<label class="chk small"><input type="checkbox" data-m="all" data-night="${esc(key)}"${chosen.length === shareable.length ? ' checked' : ''}> Alles selecteren</label>` : ''}
+      <div class="mtray-h"><b>${uiText('uiOpnames.mijnUploadsNogNietGedeeld')}${a.tray.length})</b><span class="small">${uiText('uiOpnames.alleenJijZietZe')}</span>
+        ${shareable.length > 1 ? `<label class="chk small"><input type="checkbox" data-m="all" data-night="${esc(key)}"${chosen.length === shareable.length ? ' checked' : ''}> ${uiText('uiOpnames.allesSelecteren')}</label>` : ''}
         <span class="sp"></span>
-        <button class="sm pri" data-m="share" data-night="${esc(key)}"${chosen.length ? '' : ' disabled'}>${icon('users')} Delen met band${chosen.length ? ` (${chosen.length})` : ''}</button>
-        <button class="sm" data-m="traydel" data-night="${esc(key)}"${chosen.length ? '' : ' disabled'}>${icon('x')} Verwijderen</button></div>
+        <button class="sm pri" data-m="share" data-night="${esc(key)}"${chosen.length ? '' : ' disabled'}>${icon('users')} ${uiText('uiOpnames.delenMetBand')}${chosen.length ? ` (${chosen.length})` : ''}</button>
+        <button class="sm" data-m="traydel" data-night="${esc(key)}"${chosen.length ? '' : ' disabled'}>${icon('x')} ${uiText('firstday.delete')}</button></div>
       <ul class="mgrid">${a.tray.map(it => tile(it, true, key)).join('')}</ul></div>` : ''}
     ${n ? `<ul class="mgrid">${a.items.map(it => tile(it, false, key)).join('')}</ul>`
-      : `<p class="small mempty">${icon('camera')} Nog geen foto's of video's van deze avond.${full() && matchMedia('(pointer:fine)').matches ? ' Sleep ze hierheen of kies ze.' : ''}</p>`}`;
+      : `<p class="small mempty">${icon('camera')} Nog geen foto's of video's van deze avond.${full() && matchMedia('(pointer:fine)').matches ? ` ${uiText('uiOpnames.sleepZeHierheenOfKies')}` : ''}</p>`}`;
 }
 
 // ---------- covers in the library and on cards ----------
@@ -148,8 +149,8 @@ function albumInner(a: Album) {
 export const nightChip = (key: string) => (nights || void loadNights(), `<span class="mchip" data-night="${esc(key)}">${chipInner(key)}</span>`);
 function chipInner(key: string) {
   const n = nights?.find(x => x.key === key);
-  const addLabel=videoAllowed(key)?"Foto's/video's toevoegen":"Foto's toevoegen";
-  const add = !full() ? '' : `<button class="sm mchip-add" data-m="add" data-night="${esc(key)}" aria-label="${addLabel}" data-tip="${addLabel} aan deze avond">${icon('camera')}<b>+</b></button>`;
+  const addLabel=videoAllowed(key)?uiText('uiOpnames.fotoSVideoSToevoegen'):uiText('uiOpnames.fotoSToevoegen');
+  const add = !full() ? '' : `<button class="sm mchip-add" data-m="add" data-night="${esc(key)}" aria-label="${addLabel}" data-tip="${addLabel} ${uiAttribute('uiOpnames.aanDezeAvond')}">${icon('camera')}<b>+</b></button>`;
   if (!n || !n.count) return add;
   return `<button class="sm mchip-c" data-m="go" data-href="/opnames/sessie/${esc(key)}" data-tip="${n.count} ${n.count === 1 ? 'foto of video' : "foto's en video's"} van deze avond">${n.cover ? `<img src="${esc(srcOf(n.cover))}" alt="" loading="lazy">` : icon('camera')} ${n.count}</button>${add}`;
 }
@@ -168,7 +169,7 @@ export function fillChips(root: ParentNode = document) {
 export function cardMediaHtml(c: { media?: string[]; media_count?: number; night?: string }) {
   if (!c.media?.length || !c.night) return '';
   const more = (c.media_count ?? 0) - c.media.length;
-  return `<a class="cvmedia" href="/opnames/sessie/${esc(c.night)}" aria-label="${c.media_count} foto's en video's van deze avond">${c.media.map(u => `<img src="${esc(srcOf(u))}" alt="" loading="lazy">`).join('')}${more > 0 ? `<span>+${more}</span>` : ''}</a>`;
+  return `<a class="cvmedia" href="/opnames/sessie/${esc(c.night)}" aria-label="${c.media_count} ${uiAttribute('uiOpnames.fotoSEnVideoS2')}">${c.media.map(u => `<img src="${esc(srcOf(u))}" alt="" loading="lazy">`).join('')}${more > 0 ? `<span>+${more}</span>` : ''}</a>`;
 }
 
 // ---------- the album page (/opnames/album/{key}) ----------
@@ -178,17 +179,17 @@ export function albumPageHtml(key: string) {
   const n = parseNight(key);
   return `<div class="mpage" data-page="${esc(key)}">
     <div class="rhead"><h2>${icon('camera')} Foto's en video's: ${esc(nightLabel(key, true))}</h2>
-      <form class="row mnight" data-m="nightform"><input type="date" name="day" value="${esc(n?.day ?? '')}" aria-label="Datum" required>
-        <select name="part" aria-label="Dagdeel"><option value="">Hele dag</option><option value="middag"${n?.part === 'middag' ? ' selected' : ''}>Middag</option><option value="avond"${n?.part === 'avond' ? ' selected' : ''}>Avond</option></select>
-        <button class="sm" type="submit">Andere avond</button></form></div>
+      <form class="row mnight" data-m="nightform"><input type="date" name="day" value="${esc(n?.day ?? '')}" aria-label="${uiAttribute('setlist.date')}" required>
+        <select name="part" aria-label="${uiAttribute('firstday.part')}"><option value="">${uiText('firstday.allDay')}</option><option value="middag"${n?.part === 'middag' ? ' selected' : ''}>${uiText('firstday.afternoon')}</option><option value="avond"${n?.part === 'avond' ? ' selected' : ''}>${uiText('firstday.evening')}</option></select>
+        <button class="sm" type="submit">${uiText('uiOpnames.andereAvond')}</button></form></div>
     ${albumHtml(key)}
-    <h3 class="mothers-h">Andere avonden met foto's</h3><ul class="mothers"></ul></div>`;
+    <h3 class="mothers-h">${uiText('uiOpnames.andereAvondenMetFotoS')}</h3><ul class="mothers"></ul></div>`;
 }
 function drawPage() {
   const ul = document.querySelector<HTMLElement>(`.mpage[data-page] .mothers`);
   if (!ul) return;
   const list = (nights ?? []).filter(n => n.key !== pageKey).slice(0, 30);
-  ul.innerHTML = list.map(n => `<li><a href="/opnames/album/${esc(n.key)}">${n.cover ? `<img src="${esc(srcOf(n.cover))}" alt="" loading="lazy">` : `<span class="mph">${icon('camera')}</span>`}<span>${esc(nightLabel(n.key))}<br><span class="small">${n.count}${n.tray ? ` · ${n.tray} van jou nog niet gedeeld` : ''}</span></span></a></li>`).join('') || '<li class="small">Nog geen andere.</li>';
+  ul.innerHTML = list.map(n => `<li><a href="/opnames/album/${esc(n.key)}">${n.cover ? `<img src="${esc(srcOf(n.cover))}" alt="" loading="lazy">` : `<span class="mph">${icon('camera')}</span>`}<span>${esc(nightLabel(n.key))}<br><span class="small">${n.count}${n.tray ? ` · ${n.tray} ${uiText('uiOpnames.vanJouNogNietGedeeld')}` : ''}</span></span></a></li>`).join('') || `<li class="small">${uiText('uiOpnames.nogGeenAndere')}</li>`;
 }
 export function mountAlbumPage(root: ParentNode) { mountAlbums(root); void loadNights().then(drawPage) }
 
@@ -200,7 +201,8 @@ const LS_PEND = 'akkoord.mup';
 type Pend = { id: number; night: string; name: string; size: number };
 const pend = () => load<Pend[]>(LS_PEND, []);
 const setPend = (p: Pend[]) => store(LS_PEND, p.slice(-200));
-const blockedVideo='Video uploaden staat uit voor deze band. Je kunt wel foto’s toevoegen.';
+let blockedVideo: string;
+localizeLabel(() => { blockedVideo = uiText('uiOpnames.videoUploadenStaatUitVoor') });
 const videoAllowed=(key:string)=>{
   const album=albums.get(key);
   return !album || album==='loading' || album.caps?.video!==false;
@@ -216,8 +218,8 @@ const SHOT_ACCEPT = 'image/*,video/*';
 /** The quick button for a night ('' for aanhang, who never add). label: show the text (else the icon only). */
 export function shotButton(key: string, label = true, cls = '') {
   if (!full() || !parseNight(key)) return '';
-  const kind=videoAllowed(key)?'Foto/video':'Foto';
-  return `<button type="button" class="sm mshot${cls ? ' ' + cls : ''}" data-m="shot" data-night="${esc(key)}" aria-label="${kind} maken voor het album van vanavond" data-tip="${kind} maken voor het album van vanavond. Eerst alleen voor jou.">${icon('camera')}${label ? ' '+kind : ''}</button>`;
+  const kind=videoAllowed(key)?'Foto/video':uiText('set.photo');
+  return `<button type="button" class="sm mshot${cls ? ' ' + cls : ''}" data-m="shot" data-night="${esc(key)}" aria-label="${kind} ${uiAttribute('uiOpnames.makenVoorHetAlbumVan')}" data-tip="${kind} ${uiAttribute('uiOpnames.makenVoorHetAlbumVan2')}">${icon('camera')}${label ? ' '+kind : ''}</button>`;
 }
 /** Open the camera for a night (a file picker where there is no camera app). */
 export function quickShot(key: string) {
@@ -280,13 +282,13 @@ async function takenOf(f: File): Promise<[number, string]> {
   } catch { /* unreadable: the file's own time */ }
   return [f.lastModified || Date.now(), 'file'];
 }
-const MSG415: Record<string, string> = {
-  heic: 'Dit is een HEIC-foto die deze browser en de server niet kunnen omzetten. Kies hem op je telefoon, of exporteer hem als JPEG.',
-  webm: 'Deze server kan WebM-video niet verwerken (geen ffmpeg). Neem op als MP4 of MOV.',
-  photo_size: 'Deze foto is te groot.',
-  unreadable: 'Dit bestand kan Akkoord niet lezen.',
-  type: 'Dit is geen foto of video die Akkoord kent.',
-};
+const MSG415: Record<string, string> = uiTable(() => ({
+  heic: uiText('uiOpnames.ditIsEenHEICFoto'),
+  webm: uiText('uiOpnames.dezeServerKanWebMVideo'),
+  photo_size: uiText('uiOpnames.dezeFotoIsTeGroot'),
+  unreadable: uiText('uiOpnames.ditBestandKanAkkoordNiet'),
+  type: uiText('uiOpnames.ditIsGeenFotoOf'),
+}));
 async function send(u: Up) {
   const own = u.key === 'video:card', standalone = u.key.startsWith('video:');
   const endpoint = own ? '/api/me/videos' : '/api/media';
@@ -304,9 +306,9 @@ async function send(u: Up) {
   if (!r.ok) {
     if (r.status===403 && r.j?.capability==='video') return fail(u,blockedVideo);
     if (r.status === 413) return fail(u, `Te groot (maximaal ${fmtBytes(r.j?.max ?? 0)}).`);
-    if (r.status === 507 && own && r.j?.error === 'quota') return fail(u, 'Je ruimte voor eigen opnames is vol.');
-    if (r.status === 507) return fail(u, r.j?.plan ? 'De gezamenlijke opslag voor opnames, sporen en media van de band is vol.' : r.j?.error === 'quota' ? 'De ruimte voor foto\'s en video\'s van de band is op.' : 'Er is niet genoeg ruimte op de server.');
-    return fail(u, 'Toevoegen lukte niet.');
+    if (r.status === 507 && own && r.j?.error === 'quota') return fail(u, uiText('uiOpnames.jeRuimteVoorEigenOpnames'));
+    if (r.status === 507) return fail(u, r.j?.plan ? uiText('uiOpnames.deGezamenlijkeOpslagVoorOpnames') : r.j?.error === 'quota' ? uiText('uiOpnames.deRuimteVoorFotoS') : uiText('uiOpnames.erIsNietGenoegRuimte'));
+    return fail(u, uiText('firstbook.addFailed'));
   }
   if (r.j.dup) { u.state = 'dup'; u.sent = u.size; drawPanel(); return }
   const it: MItem = r.j;
@@ -325,16 +327,16 @@ async function send(u: Up) {
     if (res && typeof j?.received === 'number' && (res.ok || res.status === 409)) {
       if (res.status === 409 && j.error === 'complete') break;
       stuck = j.received > u.sent ? 0 : stuck + 1;
-      if (stuck > 3) return fail(u, 'De server neemt het bestand niet aan.');
+      if (stuck > 3) return fail(u, uiText('uiOpnames.deServerNeemtHetBestand'));
       u.sent = j.received; wait = 1500; u.err = ''; drawRow(u); continue;
     }
     if (res?.status===403 && j?.capability==='video')return fail(u,blockedVideo);
     if (res?.status===413 && j?.max)return fail(u,'Te groot (maximaal '+fmtBytes(j.max)+').');
     if (res?.status === 415) { setPend(pend().filter(p => p.id !== u.id)); return fail(u, MSG415[j?.code] ?? MSG415.type) }
-    if (res?.status === 422) return fail(u, 'Dit bestand verschilt van wat er al stond.');
-    if (res && [401, 403, 404].includes(res.status)) return fail(u, 'Deze upload bestaat niet meer.');
-    if (res?.status === 507) return fail(u, 'Er is niet genoeg ruimte op de server.');
-    u.err = 'Geen verbinding, ik probeer het zo opnieuw…'; drawRow(u);
+    if (res?.status === 422) return fail(u, uiText('uiOpnames.ditBestandVerschiltVanWat'));
+    if (res && [401, 403, 404].includes(res.status)) return fail(u, uiText('uiOpnames.dezeUploadBestaatNietMeer'));
+    if (res?.status === 507) return fail(u, uiText('uiOpnames.erIsNietGenoegRuimte'));
+    u.err = uiText('uiOpnames.geenVerbindingIkProbeerHet'); drawRow(u);
     await sleep(wait); wait = Math.min(30000, wait * 2);
   }
   for (let wait = 1500; ; wait = Math.min(30000, wait * 2)) {
@@ -350,8 +352,8 @@ async function send(u: Up) {
     if (c.status===403 && c.j?.capability==='video')return fail(u,blockedVideo);
     if (c.status===413 && c.j?.max)return fail(u,'Te groot (maximaal '+fmtBytes(c.j.max)+').');
     if (c.status === 415) return fail(u, MSG415[c.j?.code] ?? MSG415.unreadable);
-    if (c.status === 404 || c.status === 403) return fail(u, 'Deze upload bestaat niet meer.');
-    u.err = 'Afronden lukte nog niet, ik probeer het zo opnieuw…'; drawRow(u);
+    if (c.status === 404 || c.status === 403) return fail(u, uiText('uiOpnames.dezeUploadBestaatNietMeer'));
+    u.err = uiText('uiOpnames.afrondenLukteNogNietIk'); drawRow(u);
     await sleep(wait);
   }
 }
@@ -378,20 +380,20 @@ function finished() {
   if(done)dispatchEvent(new CustomEvent('nightuploads',{detail:keys}));
   const quick = ups.filter(u => u.quick && u.state === 'done');
   if (quick.length) {
-    const k = quick[quick.length - 1].key, one = quick.length === 1, what = one ? (quick[0].file.type.startsWith('video/') ? 'Video' : 'Foto') : `${quick.length} foto's/video's`;
-    actToast(`${what} in je uploads van ${isTonight(k, new Date()) ? 'vanavond' : nightLabel(k)}. Alleen jij ziet ${one ? 'hem' : 'ze'} tot je deelt.`, [
+    const k = quick[quick.length - 1].key, one = quick.length === 1, what = one ? (quick[0].file.type.startsWith('video/') ? uiText('uiLiedjes.video') : uiText('set.photo')) : `${quick.length} foto's/video's`;
+    actToast(`${what} ${uiText('uiOpnames.inJeUploadsVan')} ${isTonight(k, new Date()) ? 'vanavond' : nightLabel(k)}${uiText('uiOpnames.alleenJijZiet')} ${one ? 'hem' : 'ze'} ${uiText('uiOpnames.totJeDeelt')}`, [
       { label: 'Bekijk album', icon: 'image', run: () => nav(`/opnames/album/${k}`) },
-      { label: 'Nog een', icon: 'camera', run: () => quickShot(k), cls: 'mshot-again' },
+      { label: uiText('uiOpnames.nogEen'), icon: 'camera', run: () => quickShot(k), cls: 'mshot-again' },
     ], 12000, 'nod');
     if (!bad) { ups.length = 0; drawPanel() } // the toast says it; the panel would cover it on a phone
-  } else if (done && keys.some(k => k.startsWith('video:'))) toast('Video toegevoegd. Alleen jij kunt hem nu bekijken.', 5000, 'nod');
-  else if (done) toast(`${done} ${done === 1 ? 'bestand staat' : 'bestanden staan'} in je eigen uploads. Alleen jij ziet ze tot je ze deelt met de band.`, 7000, 'nod');
-  else if (dup && !bad) toast('Die stonden er al.', 4000);
+  } else if (done && keys.some(k => k.startsWith('video:'))) toast(uiText('uiOpnames.videoToegevoegdAlleenJijKunt'), 5000, 'nod');
+  else if (done) toast(`${done} ${done === 1 ? 'bestand staat' : 'bestanden staan'} ${uiText('uiOpnames.inJeEigenUploadsAlleen')}`, 7000, 'nod');
+  else if (dup && !bad) toast(uiText('uiOpnames.dieStondenErAl'), 4000);
   if (!bad) setTimeout(() => { if (!ups.some(u => u.state === 'wait' || u.state === 'send')) { ups.length = 0; drawPanel() } }, 4000);
 }
 function rowHtml(u: Up, i: number) {
   const pct = u.state === 'done' || u.state === 'dup' ? 100 : Math.floor((u.sent / Math.max(1, u.size)) * 100);
-  const st = u.state === 'done' ? 'Klaar' : u.state === 'dup' ? 'Stond er al' : u.state === 'fail' ? u.err : u.state === 'wait' ? 'Wacht' : u.err || `${pct}%`;
+  const st = u.state === 'done' ? uiText('uiOpnames.klaar') : u.state === 'dup' ? uiText('uiOpnames.stondErAl') : u.state === 'fail' ? u.err : u.state === 'wait' ? uiText('uiAgenda.wacht') : u.err || `${pct}%`;
   return `<li data-u="${i}" class="${u.state}"><span class="mupn">${esc(u.name)}</span><span class="mupb"><i style="width:${pct}%"></i></span><span class="small mups">${esc(st)}</span></li>`;
 }
 function drawPanel() {
@@ -399,9 +401,9 @@ function drawPanel() {
   if (!ups.length) { el?.remove(); return }
   if (!el) { el = Object.assign(document.createElement('div'), { id: 'mUp', className: 'mup' }); el.setAttribute('role', 'status'); document.body.append(el) }
   const left = ups.filter(u => u.state === 'wait' || u.state === 'send').length, bad = ups.filter(u => u.state === 'fail').length;
-  el.innerHTML = `<div class="mup-h"><b>${left ? `Uploaden: nog ${left} van ${ups.length}` : bad ? `${bad} ${bad === 1 ? 'bestand' : 'bestanden'} mislukt` : 'Klaar'}</b>
+  el.innerHTML = `<div class="mup-h"><b>${left ? `${uiText('uiOpnames.uploadenNog')} ${left} ${uiText('uiAgenda.van')} ${ups.length}` : bad ? `${bad} ${bad === 1 ? 'bestand' : 'bestanden'} mislukt` : uiText('uiOpnames.klaar')}</b>
     <button class="sm" data-m="uptoggle" aria-expanded="${panelOpen}" aria-label="${panelOpen ? 'Inklappen' : 'Uitklappen'}">${icon(panelOpen ? 'down' : 'up')}</button>
-    ${left ? '' : `<button class="sm" data-m="upclose" aria-label="Sluiten">${icon('x')}</button>`}</div>
+    ${left ? '' : `<button class="sm" data-m="upclose" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button>`}</div>
     ${panelOpen ? `<ul>${ups.map(rowHtml).join('')}</ul>` : ''}`;
 }
 function drawRow(u: Up) {
@@ -441,7 +443,7 @@ export function openLightbox(items: MItem[], at: number, key = '') {
   drawLb();
   if (!lb.open) lb.showModal();
 }
-const footLine = (it: MItem) => `<b>${esc(it.uploaded_by || 'Oud lid')}</b> · ${esc(when(it.taken_at))}${it.taken_src === 'upload' ? ' (upload)' : ''} · ${lbAt + 1} van ${lbItems.length}${!it.shared_at ? ' · <span class="rbadge own">Alleen jij</span>' : ''}${workLine(it)}`;
+const footLine = (it: MItem) => `<b>${esc(it.uploaded_by || uiText('uiOpnames.oudLid'))}</b> · ${esc(when(it.taken_at))}${it.taken_src === 'upload' ? ' (upload)' : ''} · ${lbAt + 1} ${uiText('uiAgenda.van')} ${lbItems.length}${!it.shared_at ? ` · <span class="rbadge own">${uiText('firstmovie.private')}</span>` : ''}${workLine(it)}`;
 function step(d: number) { if (lbAt + d < 0 || lbAt + d >= lbItems.length) return; lbAt += d; drawLb() }
 function drawLb() {
   if (!lb) return;
@@ -453,20 +455,20 @@ function drawLb() {
   const low = it.src.z && preferLowVideo(settings.lowVideo, (navigator as Navigator & {connection?:VideoConnection}).connection);
   const media = it.source_stream && it.warn && !it.src.s ? `<p>${esc(mediaText('archiveClip.part'))}</p>` : it.kind === 'video'
     ? `<video class="mlb-v" controls playsinline preload="metadata" src="${esc(low ? srcOf(it.src.z) : normal)}" ${it.src.p ? ` poster="${esc(srcOf(it.src.p))}"` : ''}></video>`
-    : `<img class="mlb-i" src="${esc(srcOf(it.src.d || it.src.t))}" alt="${esc(`Foto van ${it.uploaded_by}`)}" draggable="false">`;
+    : `<img class="mlb-i" src="${esc(srcOf(it.src.d || it.src.t))}" alt="${esc(`${uiText('uiOpnames.fotoVan')} ${it.uploaded_by}`)}" draggable="false">`;
   const acts = [
     it.src.o ? `<a class="btn sm" href="${esc(srcOf(it.src.o) + (it.src.o.includes('?') ? '&' : '?') + 'dl=1')}" download>${icon('download')} ${esc(mediaText('archiveClip.download'))}</a>` : '',
-    !it.shared_at && it.mine && it.state === 'ready' && !it.warn ? `<button class="sm pri" data-m="lbshare">${icon('users')} Delen met band</button>` : '',
-    it.kind === 'video' && it.mine && it.state === 'ready' && !it.warn ? `<button class="sm" data-m="lbmove">Verplaatsen naar…</button><button class="sm" data-m="lbsong">${it.song ? 'Liedje wijzigen' : 'Koppelen aan een liedje'}</button>` : '',
-    a?.can_manage && it.shared_at && a.night.cover !== it.id ? `<button class="sm" data-m="lbcover" data-tip="De omslag van deze avond in de bibliotheek">${icon('image')} Als omslag</button>` : '',
-    it.work?.state === 'failed' && it.mine ? `<button class="sm" data-m="lbretry">${icon('auto')} Opnieuw proberen</button>` : '',
-    it.can_delete ? `<button class="sm" data-m="lbdel">${icon('x')} Verwijderen</button>` : '',
+    !it.shared_at && it.mine && it.state === 'ready' && !it.warn ? `<button class="sm pri" data-m="lbshare">${icon('users')} ${uiText('uiOpnames.delenMetBand')}</button>` : '',
+    it.kind === 'video' && it.mine && it.state === 'ready' && !it.warn ? `<button class="sm" data-m="lbmove">${uiText('firstmovie.move')}</button><button class="sm" data-m="lbsong">${it.song ? uiText('uiOpnames.liedjeWijzigen') : uiText('uiOpnames.koppelenAanEenLiedje')}</button>` : '',
+    a?.can_manage && it.shared_at && a.night.cover !== it.id ? `<button class="sm" data-m="lbcover" data-tip="${uiAttribute('uiOpnames.deOmslagVanDezeAvond')}">${icon('image')} ${uiText('uiOpnames.alsOmslag')}</button>` : '',
+    it.work?.state === 'failed' && it.mine ? `<button class="sm" data-m="lbretry">${icon('auto')} ${uiText('learn.retry')}</button>` : '',
+    it.can_delete ? `<button class="sm" data-m="lbdel">${icon('x')} ${uiText('firstday.delete')}</button>` : '',
   ].filter(Boolean).join('');
   stopVideo();
   lb.innerHTML = `<div class="mlb-stage" data-kind="${it.kind}">${media}</div>
-    <button class="mlb-x" data-m="lbclose" aria-label="Sluiten (Esc)">${icon('x')}</button>
-    ${lbAt > 0 ? `<button class="mlb-nav prev" data-m="lbprev" aria-label="Vorige (←)">${icon('left')}</button>` : ''}
-    ${lbAt < lbItems.length - 1 ? `<button class="mlb-nav next" data-m="lbnext" aria-label="Volgende (→)">${icon('right')}</button>` : ''}
+    <button class="mlb-x" data-m="lbclose" aria-label="${uiAttribute('chart.close')}">${icon('x')}</button>
+    ${lbAt > 0 ? `<button class="mlb-nav prev" data-m="lbprev" aria-label="${uiAttribute('uiOpnames.vorige')}">${icon('left')}</button>` : ''}
+    ${lbAt < lbItems.length - 1 ? `<button class="mlb-nav next" data-m="lbnext" aria-label="${uiAttribute('uiOpnames.volgende')}">${icon('right')}</button>` : ''}
     <footer class="mlb-f"><span class="small">${footLine(it)}${low ? '<span data-low-copy> · ≤ 480p</span>' : ''}</span>
       <span class="mlb-a">${acts}</span>${it.mine && it.state !== 'uploading' ? `<div class="mlb-files small">${filesHtml('/api/media/' + it.id)}</div>` : ''}</footer>`;
   bindArchive(lb.querySelector<HTMLElement>('.mlb-a')!, it, normal, () => { lb?.close(); changed(lbKey) });
@@ -498,10 +500,10 @@ function drawLb() {
 /** The lightbox's processing line: the step, its state and what plays meanwhile. */
 function workLine(it: MItem) {
   const w = it.work;
-  if (!w) return it.kind === 'video' && !it.stream && !it.error && it.state === 'ready' ? ' · de videokopie wordt nog gemaakt' : '';
+  if (!w) return it.kind === 'video' && !it.stream && !it.error && it.state === 'ready' ? ` ${uiText('uiOpnames.deVideokopieWordtNogGemaakt')}` : '';
   const step = stepOf(w.kind, it.kind);
   const line = w.state === 'failed' ? `${step.name} mislukt: ${reasonNL(w.reason)}` : `${step.name}: ${stateNL(w).toLowerCase()}`;
-  const plays = it.kind !== 'video' || w.kind !== 'mstream' ? '' : origPlays(it) ? ' · Het origineel speelt al' : ' · Afspelen kan zodra de videokopie klaar is';
+  const plays = it.kind !== 'video' || w.kind !== 'mstream' ? '' : origPlays(it) ? ` ${uiText('uiOpnames.hetOrigineelSpeeltAl')}` : ` ${uiText('uiOpnames.afspelenKanZodraDeVideokopie')}`;
   return ` · <span class="mwork" data-state="${w.state}">${esc(line)}</span>${plays}`;
 }
 /** Can this browser play the uploaded original? */
@@ -512,8 +514,8 @@ function origPlays(it: MItem) {
 }
 async function retryItem(id: number, key: string) {
   const r = await api<Work>('POST', `/api/media/${id}/retry`, undefined, true);
-  if (r.ok) { toast('Opnieuw gestart.', 3000, 'nod'); changed(key); return }
-  toast(r.status === 429 ? 'Dat probeerde je net al. Probeer het over een paar minuten nog eens.' : r.status === 409 ? 'Er is hier niets meer om opnieuw te proberen.' : 'Dat lukte niet.', 5000);
+  if (r.ok) { toast(uiText('uiOpnames.opnieuwGestart'), 3000, 'nod'); changed(key); return }
+  toast(r.status === 429 ? uiText('uiOpnames.datProbeerdeJeNetAl') : r.status === 409 ? uiText('uiOpnames.erIsHierNietsMeer') : uiText('firstsub.failed'), 5000);
   changed(key);
 }
 /** A live step of one item: patch its tile and, when open, the lightbox line. */
@@ -594,7 +596,7 @@ export function marksLaneHtml(rec: number, a: number, b: number): string {
   if (!m) { void loadMarks(rec); return '' }
   if (m === 'loading') return '';
   const w = b - a || 1;
-  return m.marks.filter(k => k.t >= a && k.t <= b).map(k => `<button class="mmk" style="left:${((k.t - a) / w) * 100}%" data-mm="${k.id}" data-rec="${rec}" aria-label="${k.kind === 'video' ? 'Video' : 'Foto'} bij ${clock(k.t)}" data-tip="${k.kind === 'video' ? 'Video' : 'Foto'} bij ${clock(k.t)}: ${verb('clickLow')} om te bekijken">${k.thumb ? `<img src="${esc(srcOf(k.thumb))}" alt="">` : icon(k.kind === 'video' ? 'video' : 'camera')}</button>`).join('');
+  return m.marks.filter(k => k.t >= a && k.t <= b).map(k => `<button class="mmk" style="left:${((k.t - a) / w) * 100}%" data-mm="${k.id}" data-rec="${rec}" aria-label="${k.kind === 'video' ? uiText('uiLiedjes.video') : uiText('set.photo')} ${uiText('uiLiedjes.bij')} ${clock(k.t)}" data-tip="${k.kind === 'video' ? uiText('uiLiedjes.video') : uiText('set.photo')} ${uiText('uiLiedjes.bij')} ${clock(k.t)}: ${verb('clickLow')} ${uiAttribute('uiOpnames.omTeBekijken')}">${k.thumb ? `<img src="${esc(srcOf(k.thumb))}" alt="">` : icon(k.kind === 'video' ? 'video' : 'camera')}</button>`).join('');
 }
 async function openMark(rec: number, id: number) {
   const m = marks.get(rec);
@@ -612,11 +614,11 @@ export function clockCardHtml(rec: number): string {
   const m = marks.get(rec);
   if (!m || m === 'loading') { if (!m) void loadMarks(rec); return `<div id="mClock" data-rec="${rec}" hidden></div>` }
   if (!m.clock?.editable) return '';
-  const c = m.clock, src = c.src === 'start' ? 'de klok van het opnameapparaat' : c.src === 'file_end' ? 'de tijd van het bestand' : 'het moment van uploaden (schatting)';
+  const c = m.clock, src = c.src === 'start' ? uiText('uiOpnames.deKlokVanHetOpnameapparaat') : c.src === 'file_end' ? uiText('uiOpnames.deTijdVanHetBestand') : uiText('uiOpnames.hetMomentVanUploadenSchatting');
   const off = c.offset / 1000;
-  return `<details class="re-card mclock" id="mClock" data-rec="${rec}"${load('akkoord.re.clock', false) ? ' open' : ''}><summary><h3>${icon('camera')} Foto's op de tijdlijn</h3> <b class="small">${m.marks.length}</b></summary>
-    <p class="small">De opname begon om <b>${esc(new Date(c.start).toLocaleTimeString('nl-NL'))}</b> (volgens ${src}${off ? `, ${off > 0 ? '+' : ''}${off} s verschoven` : ''}). Staan de foto's te vroeg of te laat, schuif de klok dan.</p>
-    <div class="row">${[-60, -10, -1, 1, 10, 60].map(d => `<button class="sm" data-m="nudge" data-d="${d}">${d > 0 ? '+' : '−'}${Math.abs(d)} s</button>`).join('')}${off ? '<button class="sm" data-m="nudge" data-d="0">Terug</button>' : ''}</div>
+  return `<details class="re-card mclock" id="mClock" data-rec="${rec}"${load('akkoord.re.clock', false) ? ' open' : ''}><summary><h3>${icon('camera')} ${uiText('uiOpnames.fotoSOpDeTijdlijn')}</h3> <b class="small">${m.marks.length}</b></summary>
+    <p class="small">${uiText('uiOpnames.deOpnameBegonOm')} <b>${esc(new Date(c.start).toLocaleTimeString('nl-NL'))}</b> (volgens ${src}${off ? `, ${off > 0 ? '+' : ''}${off} s verschoven` : ''}${uiText('uiOpnames.staanDeFotoSTe')}</p>
+    <div class="row">${[-60, -10, -1, 1, 10, 60].map(d => `<button class="sm" data-m="nudge" data-d="${d}">${d > 0 ? '+' : '−'}${Math.abs(d)} s</button>`).join('')}${off ? `<button class="sm" data-m="nudge" data-d="0">${uiText('venue.back')}</button>` : ''}</div>
   </details>`;
 }
 async function nudge(rec: number, d: number) {
@@ -635,9 +637,9 @@ export function setClock(rec: number, start: number, src: 'start' | 'file_end') 
 function albumOf(el: HTMLElement) { const k = el.closest<HTMLElement>('[data-night]')?.dataset.night ?? ''; const a = albums.get(k); return { key: k, a: a && a !== 'loading' ? a : null } }
 async function shareIds(key: string, ids: number[]) {
   const r = await api<{ shared: number[]; refused: number[] }>('POST', '/api/media/share', { ids });
-  if (!r.ok) { toast('Delen lukte niet.', 5000, 'shake'); return }
+  if (!r.ok) { toast(uiText('uiLiedjes.delenLukteNiet'), 5000, 'shake'); return }
   const n = r.j.shared.length;
-  toast(n ? `${n} ${n === 1 ? 'bestand' : 'bestanden'} gedeeld met de band.` : 'Niets gedeeld.', 4000, n ? 'nod' : undefined);
+  toast(n ? `${n} ${n === 1 ? 'bestand' : 'bestanden'} gedeeld met de band.` : uiText('uiOpnames.nietsGedeeld'), 4000, n ? 'nod' : undefined);
   changed(key);
 }
 async function deleteIds(key: string, ids: number[]) {
@@ -661,7 +663,7 @@ function onClick(e: MouseEvent) {
       openLightbox(list, list.findIndex(x => x.id === id), key); break;
     }
     case 'share': if (a) void shareIds(key, a.tray.filter(it => it.state === 'ready' && !it.warn && !unsel.has(it.id)).map(it => it.id)); break;
-    case 'traydel': if (a) { const ids = a.tray.filter(it => !unsel.has(it.id)).map(it => it.id); if (ids.length) arm(b, `Echt ${ids.length} verwijderen?`, () => void deleteIds(key, ids)) } break;
+    case 'traydel': if (a) { const ids = a.tray.filter(it => !unsel.has(it.id)).map(it => it.id); if (ids.length) arm(b, `Echt ${ids.length} ${uiText('uiOpnames.verwijderen')}`, () => void deleteIds(key, ids)) } break;
     case 'uptoggle': panelOpen = !panelOpen; drawPanel(); break;
     case 'upclose': ups.length = 0; drawPanel(); break;
     case 'lbclose': lb?.close(); break;
@@ -674,8 +676,8 @@ function onClick(e: MouseEvent) {
     case 'lbretry': { const it = lbItems[lbAt]; void retryItem(it.id, lbKey).then(() => lb?.close()); break }
     case 'lbdel': {
       const it = lbItems[lbAt];
-      arm(b, it.mine ? 'Echt verwijderen?' : `Ook voor ${it.uploaded_by || 'de uploader'} en de band weg. Echt?`, () => void api('DELETE', `/api/media/${it.id}`).then(r => {
-        if (!r.ok) { toast('Verwijderen lukte niet.'); return }
+      arm(b, it.mine ? uiText('setlist.really') : `${uiText('uiOpnames.ookVoor')} ${it.uploaded_by || 'de uploader'} en de band weg. Echt?`, () => void api('DELETE', `/api/media/${it.id}`).then(r => {
+        if (!r.ok) { toast(uiText('uiLiedjes.verwijderenLukteNiet')); return }
         lbItems.splice(lbAt, 1); lbAt = Math.min(lbAt, lbItems.length - 1);
         if (lbItems.length) drawLb(); else lb?.close();
         changed(lbKey);
@@ -708,7 +710,7 @@ function onDrag(e: DragEvent) {
   al.classList.toggle('drop', e.type === 'dragover');
   if (e.type === 'drop') {
     const fs = [...e.dataTransfer.files].filter(f => /^(image|video)\//.test(f.type) || /\.(heic|heif|mov|mp4)$/i.test(f.name));
-    if (fs.length) addFiles(fs, al.dataset.night!); else toast('Alleen foto\'s en video\'s.');
+    if (fs.length) addFiles(fs, al.dataset.night!); else toast(uiText('uiOpnames.alleenFotoSEnVideo'));
   }
 }
 
@@ -796,5 +798,5 @@ export function initMedia() {
   on('me', () => { albums.clear(); marks.clear(); nights = null; ups.length = 0; drawPanel() });
   // Uploads interrupted by a reload: say how to continue (the same file picks up where it stopped).
   const p = pend();
-  if (p.length) setTimeout(() => toast(`${p.length} ${p.length === 1 ? 'upload is' : 'uploads zijn'} onderbroken. Kies dezelfde bestanden opnieuw op dezelfde plek om verder te gaan.`, 8000), 3000);
+  if (p.length) setTimeout(() => toast(`${p.length} ${p.length === 1 ? 'upload is' : uiText('uiOpnames.uploadsZijn')} ${uiText('uiOpnames.onderbrokenKiesDezelfdeBestandenOpnieuw')}`, 8000), 3000);
 }

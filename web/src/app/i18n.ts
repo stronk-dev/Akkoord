@@ -62,10 +62,31 @@ export function pluralKey(lang: Lang, key: string, n: number): string {
 let active: Lang = 'nl';
 let chain: Dict[] = [nl];
 
+// Tables of choices are declared before the account language is known.
+// Keep their identities stable for modules holding the original reference.
+const refreshLabels: (() => void)[] = [];
+export function localizeLabel(update: () => void) {
+  update();
+  refreshLabels.push(update);
+}
+export function uiTable<T extends object>(build: () => T): T {
+  const table = build();
+  refreshLabels.push(() => Object.assign(table, build()));
+  return table;
+}
+
+/** Translate a value embedded between double quotes in an HTML template. */
+export function uiAttribute(key: string): string {
+  return t(key).replaceAll('&', '&amp;').replaceAll('"', '&quot;')
+    .replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+
 /** Use lang with its catalogue (cat: null for Dutch or the pseudo-locale). Missing keys fall back to English, then Dutch. */
 export function useLanguage(lang: Lang, cat: Dict | null, english: Dict | null = null) {
   active = lang;
   chain = [...(cat && lang !== 'nl' && lang !== 'xx' ? [cat] : []), ...(english && lang !== 'en' && lang !== 'nl' && lang !== 'xx' ? [english] : []), nl];
+  for (const refresh of refreshLabels) refresh();
   if (typeof document !== 'undefined') document.documentElement.lang = lang === 'xx' ? 'nl' : lang;
 }
 export const lang = (): Lang => active;

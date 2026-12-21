@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // The agenda has one writer (repetitie.ts). These two compact views only
 // prepare operations for it. No private worklist data is posted or cached here.
 import { t as labelText } from './i18n.ts';
@@ -28,8 +29,8 @@ function open(title:string, trigger:string) {
   const d=dialog=document.createElement('dialog');
   d.className='dlg rTool';
   d.setAttribute('aria-labelledby','rToolTitle');
-  d.innerHTML=`<header><h2 id="rToolTitle">${title}</h2><button aria-label="Sluiten" autofocus>${icon('x')}</button></header>
-    <div class="rtBody"><p class="small">Laden…</p></div><footer hidden></footer>`;
+  d.innerHTML=`<header><h2 id="rToolTitle">${title}</h2><button aria-label="${uiAttribute('firstcard.close')}" autofocus>${icon('x')}</button></header>
+    <div class="rtBody"><p class="small">${uiText('firstguide.loading')}</p></div><footer hidden></footer>`;
   document.body.append(d);
   d.querySelector('button')!.onclick=()=>d.close();
   d.onclose=()=>{
@@ -49,31 +50,31 @@ export async function suggestAgenda(view:View) {
   const body=d.querySelector<HTMLElement>('.rtBody')!;
   const r=await api<{gig?:PGig;work:WorkItem[]}>('GET','/api/practice?today='+isoLocal(new Date()),undefined,true);
   if(!d.open||who!==owner())return;
-  if(!r.ok){body.textContent='Voorstellen ophalen lukte niet. Probeer het later opnieuw.';return}
+  if(!r.ok){body.textContent=uiText('uiAgenda.voorstellenOphalenLukteNietProbeer');return}
   const before=view.items();
   const gig=r.j.gig;
   const rows=suggestions(before,gig?.songs??[],splitWork(overlay(r.j.work??[])).open).filter(s=>view.hasSong(s.song));
   const gigCount=rows.filter(s=>s.gig).length;
   const choices=(from:number,to:number)=>rows.slice(from,to).map((s,i)=>{
-    const info=[s.gig?'Nr. '+s.gig:'',s.section,s.practice&&s.gig?'ook op mijn werklijst':'',s.present?labelText('runband.inPlan'):''].filter(Boolean).join(' · ');
+    const info=[s.gig?'Nr. '+s.gig:'',s.section,s.practice&&s.gig?uiText('uiAgenda.ookOpMijnWerklijst'):'',s.present?labelText('runband.inPlan'):''].filter(Boolean).join(' · ');
     return `<label class="rtChoice"><input type="checkbox" value="${from+i}" ${s.present?'disabled':''}>
       <span><b>${esc(view.title({id:'',song:s.song}))}</b>${info?`<small>${esc(info)}</small>`:''}</span></label>`;
   }).join('');
   const date=gig?new Date(gig.day+'T12:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short'}):'';
   body.innerHTML=`<p class="small">${labelText('runband.suggestHint')}</p>
-    <section><h3>Volgende optreden${gig?' · '+esc(date):''}</h3>
-      ${gigCount?`<p class="small">${esc(gig?.setlist_name||'Setlijst')}</p>${choices(0,gigCount)}`:'<p class="small">Geen komend optreden met liedjes op de setlijst.</p>'}
+    <section><h3>${uiText('learn.nextGig')}${gig?' · '+esc(date):''}</h3>
+      ${gigCount?`<p class="small">${esc(gig?.setlist_name||uiText('agenda.setlist'))}</p>${choices(0,gigCount)}`:`<p class="small">${uiText('uiAgenda.geenKomendOptredenMetLiedjes')}</p>`}
     </section>
-    <section><h3>Mijn werklijst</h3>${choices(gigCount,rows.length)||`<p class="small">${rows.some(s=>s.practice)?'Je liedjes staan al bij het optreden.':'Geen open liedjes of secties.'}</p>`}</section>`;
+    <section><h3>${uiText('learn.mine')}</h3>${choices(gigCount,rows.length)||`<p class="small">${rows.some(s=>s.practice)?uiText('uiAgenda.jeLiedjesStaanAlBij'):uiText('uiAgenda.geenOpenLiedjesOfSecties')}</p>`}</section>`;
   const foot=d.querySelector('footer')!;
   foot.hidden=false;
-  foot.innerHTML='<span class="small" role="status"></span><button class="pri" disabled>Toevoegen</button>';
+  foot.innerHTML=`<span class="small" role="status"></span><button class="pri" disabled>${uiText('firstbook.add')}</button>`;
   const add=foot.querySelector('button')!;
   const selected=()=>[...body.querySelectorAll<HTMLInputElement>('input:checked:not(:disabled)')].map(b=>rows[+b.value]);
   sync=()=>{
     const n=selected().length, room=100-view.items().length;
     add.disabled=!n||n>room;
-    foot.querySelector('span')!.textContent=n>room?'Nog plek voor '+room+' punten':n+' gekozen';
+    foot.querySelector('span')!.textContent=n>room?`${uiText('uiAgenda.nogPlekVoor')} `+room+' punten':n+' gekozen';
   };
   sync();
   body.onchange=sync;
@@ -94,9 +95,9 @@ export async function suggestAgenda(view:View) {
  * Only the handle captures touches. Keep the existing DOM during a gesture so
  * a live update cannot break pointer capture or change the drop target. */
 export function orderAgenda(view:View) {
-  const d=open('Volgorde aanpassen','order');
+  const d=open(uiText('setlist.arrange'),'order');
   const body=d.querySelector<HTMLElement>('.rtBody')!;
-  body.innerHTML=`<p class="small" id="rtHelp">Sleep een regel aan de greep of gebruik de pijltjestoetsen. Je wijzigingen worden direct bewaard.</p>
+  body.innerHTML=`<p class="small" id="rtHelp">${uiText('uiAgenda.sleepEenRegelAanDe')}</p>
     <ol class="rtOrder"></ol><span class="rtAnnounce" role="status"></span>`;
   const list=body.querySelector('ol')!;
   const status=body.querySelector<HTMLElement>('[role=status]')!;
@@ -109,13 +110,13 @@ export function orderAgenda(view:View) {
     const items=view.items();
     list.innerHTML=items.map((it,i)=>{
       const label=esc([view.title(it),it.section].filter(Boolean).join(' · '));
-      const info=[it.id===view.current()?'Nu bezig':'',it.minutes?it.minutes+' min':'',it.moved?'doorgeschoven':it.done?labelText('learn.ready'):''].filter(Boolean).join(' · ');
+      const info=[it.id===view.current()?uiText('uiAgenda.nuBezig'):'',it.minutes?it.minutes+' min':'',it.moved?'doorgeschoven':it.done?labelText('learn.ready'):''].filter(Boolean).join(' · ');
       return `<li data-id="${esc(it.id)}">
-        <button class="rtGrab" aria-describedby="rtHelp" aria-label="Verplaats ${label}, plek ${i+1} van ${items.length}" aria-keyshortcuts="ArrowUp ArrowDown Home End">
+        <button class="rtGrab" aria-describedby="rtHelp" aria-label="${uiAttribute('uiAgenda.verplaats')} ${label}, plek ${i+1} ${uiText('uiAgenda.van')} ${items.length}" aria-keyshortcuts="ArrowUp ArrowDown Home End">
           <span aria-hidden="true">${i+1}</span><i aria-hidden="true"></i></button>
         <span><b>${label}</b>${info?`<small>${info}</small>`:''}</span>
-        <button data-step="-1" aria-label="${label} omhoog" ${!i?'disabled':''}>${icon('up')}</button>
-        <button data-step="1" aria-label="${label} omlaag" ${i===items.length-1?'disabled':''}>${icon('down')}</button>
+        <button data-step="-1" aria-label="${label} ${uiAttribute('uiAgenda.omhoog')}" ${!i?'disabled':''}>${icon('up')}</button>
+        <button data-step="1" aria-label="${label} ${uiAttribute('uiAgenda.omlaag')}" ${i===items.length-1?'disabled':''}>${icon('down')}</button>
       </li>`;
     }).join('');
     if(!id)return;

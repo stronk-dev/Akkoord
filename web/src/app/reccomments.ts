@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // The discussion of a recording, SoundCloud style: one conversation (the
 // generic model, conv.ts / /api/convs) anchored to the recording. Messages
 // with a time sit as avatars in the lane under the waveform (click a moment
@@ -109,15 +110,15 @@ export function laneHtml(a: number, b: number): string {
   return top().filter(c => c.at != null && c.at >= a && c.at <= b).map(c => {
     const at = c.at!;
     const n = replies(c.id).length;
-    return `<button class="rcm${focus === c.id ? ' on' : ''}" style="left:${((at - a) / w) * 100}%" data-cm="${c.id}" aria-label="Opmerking van ${esc(c.name)} bij ${host.clock(at)}" data-tip="${esc(c.name)} bij ${host.clock(at)}: ${esc(c.deleted ? '(verwijderd)' : c.body.slice(0, 80))}${n ? ` · ${n} ${n === 1 ? 'reactie' : 'reacties'}` : ''}">${avatar(who(c), 20)}</button>`;
+    return `<button class="rcm${focus === c.id ? ' on' : ''}" style="left:${((at - a) / w) * 100}%" data-cm="${c.id}" aria-label="${uiAttribute('uiOpnames.opmerkingVan')} ${esc(c.name)} ${uiText('uiLiedjes.bij')} ${host.clock(at)}" data-tip="${esc(c.name)} ${uiText('uiLiedjes.bij')} ${host.clock(at)}: ${esc(c.deleted ? '(verwijderd)' : c.body.slice(0, 80))}${n ? ` · ${n} ${n === 1 ? 'reactie' : 'reacties'}` : ''}">${avatar(who(c), 20)}</button>`;
   }).join('');
 }
 
-function formHtml(at: number | undefined, value = '', label = 'Plaatsen', kind = 'new') {
+function formHtml(at: number | undefined, value = '', label = uiText('firstchannel.post'), kind = 'new') {
   return `<form class="rcf" data-cf="${kind}">
-    ${kind === 'new' ? `<span class="small">${at != null ? `Opmerking bij <b class="rtime">${host.clock(at)}</b>` : 'Opmerking over de hele opname'}</span>` : ''}
-    <textarea maxlength="2000" rows="2" placeholder="${kind === 'reply' ? 'Reageer…' : 'Wat valt je op? Bijvoorbeeld: hier gaat de overgang mis.'}" aria-label="Opmerking">${esc(composer?.draft ?? value)}</textarea>
-    <span class="row"><button class="pri sm" type="submit" ${composer?.posting ? 'disabled' : ''}>${label}</button><button class="sm" type="button" data-a="cmcancel">Annuleren</button></span></form>`;
+    ${kind === 'new' ? `<span class="small">${at != null ? `${uiText('uiOpnames.opmerkingBij')} <b class="rtime">${host.clock(at)}</b>` : uiText('uiOpnames.opmerkingOverDeHeleOpname')}</span>` : ''}
+    <textarea maxlength="2000" rows="2" placeholder="${kind === 'reply' ? 'Reageer…' : uiText('uiOpnames.watValtJeOpBijvoorbeeld')}" aria-label="${uiAttribute('uiOpnames.opmerking')}">${esc(composer?.draft ?? value)}</textarea>
+    <span class="row"><button class="pri sm" type="submit" ${composer?.posting ? 'disabled' : ''}>${label}</button><button class="sm" type="button" data-a="cmcancel">${uiText('firstsub.cancel')}</button></span></form>`;
 }
 
 function itemHtml(c: Cm, reply = false): string {
@@ -126,9 +127,9 @@ function itemHtml(c: Cm, reply = false): string {
   return `<li data-cmi="${c.id}" class="${reply ? 'rr' : ''}${focus === c.id ? ' on' : ''}">
     ${avatar(who(c), reply ? 22 : 28)}
     <div class="rcb">
-      <div class="rch"><b>${esc(c.name || 'Oud lid')}</b>${reply || c.at == null ? '' : ` <button class="lnk rtime" data-a="cmseek" data-t="${c.at}" data-tip="Hierheen spoelen">${host.clock(c.at)}</button>`}${edited}</div>
-      ${editing ? formHtml(c.at, c.body, 'Bewaren', 'edit') : c.deleted ? '<p class="small"><i>Verwijderde opmerking</i></p>' : `<div class="cvbody">${renderBody(c.body, [], 0, replaceCodes)}</div>`}
-      ${editing ? '' : `<span class="rca">${!reply && !c.deleted ? `<button class="lnk" data-a="cmreply">Reageren</button>` : ''}${mine ? `<button class="lnk" data-a="cmedit">Bewerken</button><button class="lnk" data-a="cmdel">Verwijderen</button>` : ''}</span>`}
+      <div class="rch"><b>${esc(c.name || 'Oud lid')}</b>${reply || c.at == null ? '' : ` <button class="lnk rtime" data-a="cmseek" data-t="${c.at}" data-tip="${uiAttribute('uiOpnames.hierheenSpoelen')}">${host.clock(c.at)}</button>`}${edited}</div>
+      ${editing ? formHtml(c.at, c.body, uiText('firstcard.save'), 'edit') : c.deleted ? `<p class="small"><i>${uiText('uiOpnames.verwijderdeOpmerking')}</i></p>` : `<div class="cvbody">${renderBody(c.body, [], 0, replaceCodes)}</div>`}
+      ${editing ? '' : `<span class="rca">${!reply && !c.deleted ? `<button class="lnk" data-a="cmreply">${uiText('uiOpnames.reageren')}</button>` : ''}${mine ? `<button class="lnk" data-a="cmedit">${uiText('firstchannel.edit')}</button><button class="lnk" data-a="cmdel">${uiText('firstday.delete')}</button>` : ''}</span>`}
       ${!reply ? `<ul class="rcr">${replies(c.id).map(r => itemHtml(r, true)).join('')}${composer?.parent === c.id ? `<li class="rr">${formHtml(c.at, '', 'Reageren', 'reply')}</li>` : ''}</ul>` : ''}
     </div></li>`;
 }
@@ -139,11 +140,11 @@ export function listHtml(): string {
   const general = list.some(c => !c.parent && c.at == null), timed = list.some(c => !c.parent && c.at != null);
   if (!general || !timed) timedOnly = false;
   const t = top();
-  return `<h3>${icon('chat')} Opmerkingen <span class="small">${t.length || ''}</span></h3>
-    ${composer && !composer.parent && !composer.edit ? formHtml(composer.at) : `<span class="row"><button class="sm" data-a="cmnew" data-tip="Een opmerking bij de afspeelpositie (toets C). Of ${verb('clickLow')} in de strook onder de golfvorm.">${icon('chat')} Opmerking hier</button>
-      <button class="sm" data-a="cmgeneral" data-tip="Een opmerking over de hele opname, zonder tijd">Algemene opmerking</button>
-      ${general && timed ? `<button class="sm${timedOnly ? ' on' : ''}" data-a="cmtimed" aria-pressed="${timedOnly}">Alleen op tijd</button>` : ''}</span>`}
-    <ul class="rcms">${t.map(c => itemHtml(c)).join('') || `<li class="small pad">Nog geen opmerkingen. ${byPointer('Klik in de strook onder de golfvorm of druk op C.', 'Tik in de strook onder de golfvorm.')}</li>`}</ul>`;
+  return `<h3>${icon('chat')} ${uiText('uiOpnames.opmerkingen')} <span class="small">${t.length || ''}</span></h3>
+    ${composer && !composer.parent && !composer.edit ? formHtml(composer.at) : `<span class="row"><button class="sm" data-a="cmnew" data-tip="${uiAttribute('uiOpnames.eenOpmerkingBijDeAfspeelpositie')} ${verb('clickLow')} in de strook onder de golfvorm.">${icon('chat')} ${uiText('uiOpnames.opmerkingHier')}</button>
+      <button class="sm" data-a="cmgeneral" data-tip="${uiAttribute('uiOpnames.eenOpmerkingOverDeHele')}">${uiText('uiOpnames.algemeneOpmerking')}</button>
+      ${general && timed ? `<button class="sm${timedOnly ? ' on' : ''}" data-a="cmtimed" aria-pressed="${timedOnly}">${uiText('uiOpnames.alleenOpTijd')}</button>` : ''}</span>`}
+    <ul class="rcms">${t.map(c => itemHtml(c)).join('') || `<li class="small pad">${uiText('uiOpnames.nogGeenOpmerkingen')} ${byPointer(uiText('uiOpnames.klikInDeStrookOnder'), uiText('uiOpnames.tikInDeStrookOnder'))}</li>`}</ul>`;
 }
 
 function redrawList() {
@@ -184,9 +185,9 @@ export async function commentAction(b: HTMLElement): Promise<boolean> {
     case 'cmreply': composer = { at: list.find(c => c.id === id)?.at, parent: id }; redrawList(); return true;
     case 'cmedit': composer = { edit: id }; redrawList(); return true;
     case 'cmdel': {
-      if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Echt verwijderen?'; setTimeout(() => { if (b.isConnected) { b.dataset.armed = ''; b.textContent = 'Verwijderen' } }, 4000); return true }
+      if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = uiText('setlist.really'); setTimeout(() => { if (b.isConnected) { b.dataset.armed = ''; b.textContent = uiText('firstday.delete') } }, 4000); return true }
       const r = await api('DELETE', `/api/messages/${id}`);
-      if (!r.ok) { toast('Verwijderen lukte niet.'); return true }
+      if (!r.ok) { toast(uiText('uiLiedjes.verwijderenLukteNiet')); return true }
       await loadComments(forRec); redrawList(); return true;
     }
   }
@@ -220,7 +221,7 @@ export async function commentSubmit(f: HTMLFormElement): Promise<boolean> {
       const btn = document.querySelector<HTMLButtonElement>('#rCms .rcf [type=submit]');
       if (btn) btn.disabled = false;
     }
-    toast(r.status === 0 ? 'Geen verbinding. Plaatsen lukte niet.' : 'Plaatsen lukte niet.', 6000, 'shake');
+    toast(r.status === 0 ? uiText('uiOpnames.geenVerbindingPlaatsenLukteNiet') : uiText('uiOpnames.plaatsenLukteNiet'), 6000, 'shake');
     return true;
   }
   // Another draft can open while either the POST or the list refresh is

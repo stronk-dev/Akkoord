@@ -1,3 +1,4 @@
+import { localizeLabel, t as uiText } from './i18n.ts';
 // Listening waveforms share hit testing, but each owns its time scale.
 // Positions and the playhead are in CSS pixels from the left of the bar.
 type Gesture = 'tap' | 'scrub' | 'loop';
@@ -10,7 +11,8 @@ interface Press {
   pan?(from: number, to: number, scale: number): void;
 }
 
-export const waveHint = 'Tik om te springen, sleep om te herhalen of versleep de afspeelkop om te spoelen.';
+export let waveHint: string;
+localizeLabel(() => { waveHint = uiText('uiOpnames.tikOmTeSpringenSleep') });
 
 export function waveGestures(host: HTMLElement, begin: (e: PointerEvent, box: DOMRect) => Press | undefined) {
   const points = new Map<number, number>();

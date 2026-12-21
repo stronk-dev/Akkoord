@@ -1,3 +1,4 @@
+import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // Loose recordings and song tracks (Sporen): docs/TRACKS.md, UX §4d. A
 // recording is a session (a night's recorder file, or a take published from
@@ -14,20 +15,20 @@ export type Kind = 'session' | 'home' | 'original' | 'backing' | 'karaoke' | 'st
 /** A recording as far as its kind goes (Rec, LibRow and the tracks endpoint carry these). */
 export interface Kinded { kind?: string; own_work?: boolean; stem_group?: string; stem_label?: string }
 
-export const KIND_NL: Record<Kind, string> = {
-  session: 'Sessie / repetitie / optreden', home: 'Thuisopname', original: 'Origineel',
+export const KIND_NL: Record<Kind, string> = uiTable(() => ({
+  session: uiText('uiOpnames.sessieRepetitieOptreden'), home: 'Thuisopname', original: 'Origineel',
   backing: 'Instrumentaal', karaoke: 'Karaoke', stem: 'Los spoor',
-};
+}));
 /** Short labels for chips and filters. */
-export const KIND_SHORT: Record<Kind, string> = { session: 'Sessie', home: 'Thuis', original: 'Origineel', backing: 'Instrumentaal', karaoke: 'Karaoke', stem: 'Stem' };
-export const KIND_TIP: Record<Kind, string> = {
-  session: 'Een opname van een avond: repetitie, optreden of jam. Je kiest er de nummers uit die de band krijgt.',
-  home: 'Een take van ons, thuis gemaakt: hoort bij een liedje, niet bij een avond.',
-  original: 'Het origineel waar het liedje vandaan komt (om mee te spelen en akkoorden op te leggen).',
-  backing: 'Een instrumentale versie, zonder zang: om mee te spelen of te zingen.',
-  karaoke: 'Een karaoke-versie: om mee te zingen.',
-  stem: 'Eén spoor (bas, drums, zang…). Meerdere bestanden tegelijk worden één groep sporen.',
-};
+export const KIND_SHORT: Record<Kind, string> = uiTable(() => ({ session: uiText('uiOpnames.sessie2'), home: 'Thuis', original: 'Origineel', backing: 'Instrumentaal', karaoke: 'Karaoke', stem: uiText('uiOpnames.stem2') }));
+export const KIND_TIP: Record<Kind, string> = uiTable(() => ({
+  session: uiText('uiOpnames.eenOpnameVanEenAvond'),
+  home: uiText('uiOpnames.eenTakeVanOnsThuis'),
+  original: uiText('uiOpnames.hetOrigineelWaarHetLiedje'),
+  backing: uiText('uiOpnames.eenInstrumentaleVersieZonderZang'),
+  karaoke: uiText('uiOpnames.eenKaraokeVersieOmMee'),
+  stem: uiText('uiOpnames.eenSpoorBasDrumsZang'),
+}));
 const KIND_IC: Record<Kind, string> = { session: 'calendar', home: 'mic', original: 'note', backing: 'listen', karaoke: 'chat', stem: 'layers' };
 export const LOOSE_KINDS: Kind[] = ['home', 'original', 'backing', 'karaoke', 'stem'];
 export const TRACK_KINDS: Kind[] = ['original', 'backing', 'karaoke'];
@@ -49,17 +50,17 @@ export const AVOND: Origin[] = ['repetitie', 'optreden', 'jam', 'soundcheck'];
 import { ORIGIN_NL } from './growth.ts';
 export { ORIGIN_NL };
 /** The first question of Toevoegen: what is it? (an evening first asks which kind of evening). */
-export const ORIGIN_KINDS: { o: Origin | 'avond'; label: string; ic: string; tip: string }[] = [
-  { o: 'avond', label: 'Een avond', ic: 'calendar', tip: 'Repetitie, optreden, jam of soundcheck: één lange opname die je in nummers knipt.' },
-  { o: 'studio', label: 'Studio', ic: 'layers', tip: 'Een studiodag: mixen of losse sporen (stems) van een liedje.' },
-  { o: 'idee', label: 'Idee', ic: 'bulb', tip: 'Een riff of spraakmemo. Mag zonder liedje: dan staat hij in Opnames onder Jams en losse stukken.' },
-  { o: 'thuis', label: 'Thuis', ic: 'mic', tip: 'Thuis ingespeeld, alleen of tegen een backing track: hoort bij een liedje.' },
-  { o: 'les', label: 'Les', ic: 'user', tip: 'Van je docent of een les: alleen voor jou, nooit voor de band.' },
-  { o: 'referentie', label: 'Origineel', ic: 'note', tip: 'Het origineel of een referentie van de artiest: blijft binnen de band.' },
-];
-export const AVOND_TIP: Record<string, string> = {
-  repetitie: 'Een repetitie', optreden: 'Een optreden', jam: 'Een jam zonder plan', soundcheck: 'Een soundcheck',
-};
+export const ORIGIN_KINDS: { o: Origin | 'avond'; label: string; ic: string; tip: string }[] = uiTable(() => ([
+  { o: 'avond', label: uiText('uiOpnames.eenAvond'), ic: 'calendar', tip: uiText('uiOpnames.repetitieOptredenJamOfSoundcheck') },
+  { o: 'studio', label: 'Studio', ic: 'layers', tip: uiText('uiOpnames.eenStudiodagMixenOfLosse') },
+  { o: 'idee', label: 'Idee', ic: 'bulb', tip: uiText('uiOpnames.eenRiffOfSpraakmemoMag') },
+  { o: 'thuis', label: 'Thuis', ic: 'mic', tip: uiText('uiOpnames.thuisIngespeeldAlleenOfTegen') },
+  { o: 'les', label: 'Les', ic: 'user', tip: uiText('uiOpnames.vanJeDocentOfEen') },
+  { o: 'referentie', label: 'Origineel', ic: 'note', tip: uiText('uiOpnames.hetOrigineelOfEenReferentie') },
+]));
+export const AVOND_TIP: Record<string, string> = uiTable(() => ({
+  repetitie: uiText('uiOpnames.eenRepetitie'), optreden: uiText('uiOpnames.eenOptreden'), jam: uiText('uiOpnames.eenJamZonderPlan'), soundcheck: uiText('uiOpnames.eenSoundcheck'),
+}));
 /** The kind the pipeline needs for an origin (several files of a studio day are one stem group). */
 export function kindOfOrigin(o: Origin | 'avond', files = 1): Kind {
   if (o === 'avond' || AVOND.includes(o as Origin)) return 'session';
@@ -86,12 +87,14 @@ export function originPicker(sel: Origin | 'avond' | '', avond: Origin | ''): st
     const kk = k.o === 'thuis' ? ' data-kind="home"' : k.o === 'referentie' ? ' data-kind="original"' : '';
     return `<button type="button" class="sm" role="radio" data-origin="${k.o}"${kk} aria-checked="${on}" aria-pressed="${on}" data-tip="${esc(k.tip)}">${icon(k.ic)} ${esc(k.label)}</button>`;
   }).join('');
-  const sub = isAvond ? `<div class="rkinds rk-avond" role="radiogroup" aria-label="Wat voor avond?">${AVOND.map(a => `<button type="button" class="sm" role="radio" data-origin="${a}" aria-checked="${avond === a}" aria-pressed="${avond === a}" data-tip="${esc(AVOND_TIP[a])}">${esc(ORIGIN_NL[a])}</button>`).join('')}</div>` : '';
-  return `<div class="rkinds" role="radiogroup" aria-label="Wat is het?">${main}</div>${sub}`;
+  const sub = isAvond ? `<div class="rkinds rk-avond" role="radiogroup" aria-label="${uiAttribute('uiOpnames.watVoorAvond')}">${AVOND.map(a => `<button type="button" class="sm" role="radio" data-origin="${a}" aria-checked="${avond === a}" aria-pressed="${avond === a}" data-tip="${esc(AVOND_TIP[a])}">${esc(ORIGIN_NL[a])}</button>`).join('')}</div>` : '';
+  return `<div class="rkinds" role="radiogroup" aria-label="${uiAttribute('uiOpnames.watIsHet')}">${main}</div>${sub}`;
 }
 
-export const RIGHTS_NOTE = 'Een nummer van een andere artiest blijft binnen de band, net als de tekst: het gaat nooit naar een gedeelde ruimte, een openbaar profiel of een andere band.';
-export const OWN_TIP = 'Eigen werk: de band maakte dit zelf (muziek en opname). Alleen eigen werk kan ooit buiten de band gedeeld worden.';
+export let RIGHTS_NOTE: string;
+localizeLabel(() => { RIGHTS_NOTE = uiText('uiOpnames.eenNummerVanEenAndere') });
+export let OWN_TIP: string;
+localizeLabel(() => { OWN_TIP = uiText('uiOpnames.eigenWerkDeBandMaakte2') });
 
 /** A new stem group key (8–16 a-z0-9, the server's rule). */
 export function newStemGroup(): string {
@@ -109,7 +112,7 @@ export function kindChip(r: Kinded): string {
 
 /** The "what is it?" question: one button per kind (pressed: chosen). */
 export function kindPicker(sel: Kind | '', kinds: Kind[] = ['session', ...LOOSE_KINDS]): string {
-  return `<div class="rkinds" role="radiogroup" aria-label="Wat is het?">${kinds.map(k => `<button type="button" class="sm" role="radio" data-kind="${k}" aria-checked="${sel === k}" aria-pressed="${sel === k}" data-tip="${esc(KIND_TIP[k])}">${icon(KIND_IC[k])} ${esc(KIND_NL[k])}</button>`).join('')}</div>`;
+  return `<div class="rkinds" role="radiogroup" aria-label="${uiAttribute('uiOpnames.watIsHet')}">${kinds.map(k => `<button type="button" class="sm" role="radio" data-kind="${k}" aria-checked="${sel === k}" aria-pressed="${sel === k}" data-tip="${esc(KIND_TIP[k])}">${icon(KIND_IC[k])} ${esc(KIND_NL[k])}</button>`).join('')}</div>`;
 }
 
 /** A track of the tracks endpoint (GET /api/songs/{id}/tracks): enough to play and open it. */
@@ -129,14 +132,14 @@ export function stemGroups(ts: Track[]): Track[][] {
  */
 export function sporenHtml(t: Tracks, clock: (s: number) => string, playing: number, along?: (id: number) => string): string {
   const line = (r: Track, label: string) => `<li class="sr-t sp-t" data-tk="${r.id}">
-      <button class="sm rl-play" data-tp="${r.id}" aria-label="Afspelen" data-tip="Dit spoor afspelen">${icon(playing === r.id ? 'pause' : 'play')}</button>
+      <button class="sm rl-play" data-tp="${r.id}" aria-label="${uiAttribute('context.play')}" data-tip="${uiAttribute('uiOpnames.ditSpoorAfspelen')}">${icon(playing === r.id ? 'pause' : 'play')}</button>
       <span class="rl-when"><b class="sp-k">${esc(label)}</b></span>
-      <span class="sr-i"><a class="sr-o" href="/opnames/${r.id}" data-tip="Openen">${esc(r.name || label)}${r.parts_ready ? ` <span data-tip="${musicText('music.available')}">${icon('sliders')}</span>` : ''}</a>${r.version_name ? ` <span class="vertag" title="Hoort bij de versie ${esc(r.version_name)}">${icon('branch')}${esc(r.version_name)}</span>` : ''}${r.visibility === 'private' ? '<span class="rbadge own">Eigen ronde</span>' : ''}${r.state === 'uploading' ? '<span class="rbadge">Onderbroken</span>' : ''}</span>
+      <span class="sr-i"><a class="sr-o" href="/opnames/${r.id}" data-tip="${uiAttribute('set.open')}">${esc(r.name || label)}${r.parts_ready ? ` <span data-tip="${musicText('music.available')}">${icon('sliders')}</span>` : ''}</a>${r.version_name ? ` <span class="vertag" title="${uiAttribute('uiOpnames.hoortBijDeVersie')} ${esc(r.version_name)}">${icon('branch')}${esc(r.version_name)}</span>` : ''}${r.visibility === 'private' ? `<span class="rbadge own">${uiText('uiOpnames.eigenRonde')}</span>` : ''}${r.state === 'uploading' ? `<span class="rbadge">${uiText('uiOpnames.onderbroken')}</span>` : ''}</span>
       <span class="small rtime">${r.duration ? clock(r.duration) : ''}</span><span class="sr-a"></span>${r.state !== 'uploading' && along ? along(r.id) : ''}</li>`;
   const add = (k: Kind, label: string) => `<li class="sr-t sp-t sp-miss"><span class="rl-play rl-ic" aria-hidden="true">${icon(KIND_IC[k])}</span>
       <span class="rl-when"><b class="sp-k">${esc(KIND_SHORT[k])}</b></span>
-      <span class="sr-i small">Nog geen ${esc(label)}.</span><span></span>
-      <span class="sr-a"><button class="sm" data-tadd="${k}" data-tip="${esc(KIND_TIP[k])}">${icon('upload')} Toevoegen</button></span></li>`;
+      <span class="sr-i small">${uiText('uiOpnames.nogGeen')} ${esc(label)}.</span><span></span>
+      <span class="sr-a"><button class="sm" data-tadd="${k}" data-tip="${esc(KIND_TIP[k])}">${icon('upload')} ${uiText('firstbook.add')}</button></span></li>`;
   const out: string[] = [];
   for (const k of TRACK_KINDS) {
     const rs = t[k] ?? [];
@@ -146,9 +149,9 @@ export function sporenHtml(t: Tracks, clock: (s: number) => string, playing: num
   const groups = stemGroups(t.stem ?? []);
   for (const g of groups) {
     out.push(`<li class="sr-g sp-g">${icon('layers')} <b>${musicText('music.stems')}</b><span>${g.length}</span></li>`);
-    out.push(...g.map(r => line(r, r.stem_label || 'Stem')));
+    out.push(...g.map(r => line(r, r.stem_label || uiText('uiOpnames.stem2'))));
   }
-  out.push(`<li class="sp-more"><button class="sm" data-tadd="stem" data-tip="${esc(KIND_TIP.stem)}">${icon('layers')} Sporen toevoegen</button><button class="sm" data-tadd="home" data-tip="${esc(KIND_TIP.home)}">${icon('mic')} Thuisopname toevoegen</button></li>`);
+  out.push(`<li class="sp-more"><button class="sm" data-tadd="stem" data-tip="${esc(KIND_TIP.stem)}">${icon('layers')} ${uiText('uiOpnames.sporenToevoegen')}</button><button class="sm" data-tadd="home" data-tip="${esc(KIND_TIP.home)}">${icon('mic')} ${uiText('uiOpnames.thuisopnameToevoegen')}</button></li>`);
   return `<section class="sporen" aria-label="${musicText('music.stems')}"><p class="srh small"><span class="srh-n">${icon('layers')} ${musicText('music.stems')}</span><span>origineel, instrumentaal, karaoke en sporen</span></p><ol class="rsong sp-l">${out.join('')}</ol></section>`;
 }
 

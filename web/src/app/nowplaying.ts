@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 import { t as pubText } from './i18n.ts';
 import { partsSlot } from './recparts.ts';
@@ -41,22 +42,22 @@ import { byPointer } from './touch.ts';
 
 const clock = P.clock;
 /** The keys, for the help in the panel (and docs/UX.md). */
-export const NP_KEYS: [string, string][] = [
-  ['Spatie', 'Afspelen / pauzeren'],
-  ['← / →', '5 seconden terug / vooruit'],
-  ['Shift + ← / →', '15 seconden terug / vooruit'],
-  ['J / L', '10 seconden terug / vooruit'],
-  ['K', 'Pauzeren'],
-  [', / .', '1 seconde terug / vooruit'],
+export const NP_KEYS: [string, string][] = uiTable(() => ([
+  [uiText('chart.space'), uiText('uiOpnames.afspelenPauzeren')],
+  ['← / →', uiText('uiOpnames.n5SecondenTerugVooruit')],
+  [uiText('uiOpnames.shift'), uiText('uiOpnames.n15SecondenTerugVooruit')],
+  [uiText('uiOpnames.jL'), uiText('uiOpnames.n10SecondenTerugVooruit')],
+  ['K', uiText('learn.pause')],
+  [', / .', uiText('uiOpnames.n1SecondeTerugVooruit')],
   ['[ / ]', 'Vorig / volgend hoofdstuk (of take in de rij)'],
-  ['R', 'Herhaal het hoofdstuk of de sectie die speelt; nog eens: doorspelen'],
-  ['Shift + R', 'Een stap langzamer (de toonhoogte blijft)'],
-  ['↑ / ↓', 'Volume 5 % harder / zachter (met de focus in de speler, niet op de tijdlijn)'],
-  ['Esc', 'Nu speelt kleiner maken'],
-  ['F / V', 'Vergroten of terug / wissel beeld in de grote speler'],
+  ['R', uiText('uiOpnames.herhaalHetHoofdstukOfDe')],
+  [uiText('uiOpnames.shiftR'), uiText('uiOpnames.eenStapLangzamerDeToonhoogte')],
+  ['↑ / ↓', uiText('uiOpnames.volume5HarderZachterMet')],
+  ['Esc', uiText('uiOpnames.nuSpeeltKleinerMaken')],
+  [uiText('uiOpnames.fV'), uiText('uiOpnames.vergrotenOfTerugWisselBeeld')],
   ['Golfvorm', waveHint],
-  ['Dubbeltik', 'Op de golfvorm: links 10 s terug, rechts 10 s vooruit (vaker tikken telt op)'],
-];
+  ['Dubbeltik', uiText('uiOpnames.opDeGolfvormLinks10')],
+]));
 
 let open = false, help = false;
 let full: ReturnType<typeof fullscreen> | null = null;
@@ -80,8 +81,8 @@ export const nowOpen = () => open;
 
 // ---------- the context, in words ----------
 const dayText = (d: string) => { const x = new Date(d + 'T12:00'); return isNaN(+x) ? d : x.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) };
-const chTitle = (r: P.PRec, i: number) => r.chapters[i]?.title || `Nummer ${i + 1}`;
-const recName = (r: P.PRec) => r.name || (r.day ? `Opname ${dayText(r.day)}` : 'Opname');
+const chTitle = (r: P.PRec, i: number) => r.chapters[i]?.title || `${uiText('uiLiedjes.nummer')} ${i + 1}`;
+const recName = (r: P.PRec) => r.name || (r.day ? `${uiText('firstcard.recording')} ${dayText(r.day)}` : uiText('firstcard.recording'));
 
 /** The context line ("Hoofdstuk 7 van Repetitie vr 12 dec"), the title and the links (take or recording, sessie, song). */
 function describe(r: P.PRec, l: Line): { ctx: string; title: string; links: string } {
@@ -90,44 +91,44 @@ function describe(r: P.PRec, l: Line): { ctx: string; title: string; links: stri
   const recLink = !full && r.id > 0 ? `<a href="/opnames/${r.id}" data-np="go">${esc(recName(r))}</a>` : esc(recName(r));
   let ctx = '', title = recName(r);
   switch (kind) {
-    case 'take': ctx = `Take${r.day ? ` · ${esc(dayText(r.day))}` : ''}`; break;
+    case 'take': ctx = `${uiText('context.take')}${r.day ? ` · ${esc(dayText(r.day))}` : ''}`; break;
     case 'chapter': {
       const i = P.boundChapter();
-      ctx = i >= 0 ? `Hoofdstuk ${i + 1} van ${recLink}` : `Een stuk van ${recLink}`;
+      ctx = i >= 0 ? `Hoofdstuk ${i + 1} ${uiText('uiAgenda.van')} ${recLink}` : `${uiText('uiOpnames.eenStukVan')} ${recLink}`;
       title = i >= 0 ? chTitle(r, i) : here || title;
       break;
     }
-    case 'session': ctx = full ? `Sessie · ${recLink}` : `Hele sessie, zonder overgeslagen stukken · ${recLink}`; title = here || title; break;
+    case 'session': ctx = full ? `${uiText('uiOpnames.sessie')} ${recLink}` : `${uiText('uiOpnames.heleSessieZonderOvergeslagenStukken')} ${recLink}`; title = here || title; break;
     case 'short': ctx = `Ingekorte versie · ${recLink}`; title = here || title; break;
-    default: ctx = `${r.skips.length ? 'Hele opname, ook de overgeslagen stukken' : 'Hele opname'}${r.chapters.length ? ` · ${recLink}` : ''}`; title = here && here !== title ? here : title;
+    default: ctx = `${r.skips.length ? uiText('uiOpnames.heleOpnameOokDeOvergeslagen') : uiText('uiOpnames.heleOpname')}${r.chapters.length ? ` · ${recLink}` : ''}`; title = here && here !== title ? here : title;
   }
   const preview = P.currentPreview();
   if (r.release) ctx = esc(r.release.owner);
   if (preview) ctx = esc(preview.context);
-  if (inQ) ctx = `${q.at + 1} van ${q.items.length} in de rij · ` + ctx;
+  if (inQ) ctx = `${q.at + 1} ${uiText('uiAgenda.van')} ${q.items.length} in de rij · ` + ctx;
   const links: string[] = [];
   if (r.release) {
     const x = r.release;
     links.push(`<a href="${esc(x.page)}" data-np="go">${pubText('firstcard.goRelease')}</a>`);
     if (x.followed === false) links.push(followButton(x.card ? 'card' : 'band', x.card || x.band, false, x.owner));
   }
-  if (r.id > 0) links.push(`<a href="/opnames/${r.id}" data-np="go">${icon('wave')} ${kind === 'take' ? 'Naar de take' : 'Naar de opname'}</a>`);
-  if (r.id > 0 && r.day && (full || kind !== 'take')) links.push(`<a href="/opnames/sessie/${nightKey(r.day, r.part, r.event)}" data-np="go">${icon('calendar')} Sessie</a>`);
+  if (r.id > 0) links.push(`<a href="/opnames/${r.id}" data-np="go">${icon('wave')} ${kind === 'take' ? uiText('uiOpnames.naarDeTake') : uiText('uiOpnames.naarDeOpname')}</a>`);
+  if (r.id > 0 && r.day && (full || kind !== 'take')) links.push(`<a href="/opnames/sessie/${nightKey(r.day, r.part, r.event)}" data-np="go">${icon('calendar')} ${uiText('uiOpnames.sessie2')}</a>`);
   const song = kind === 'chapter' ? (r.chapters[P.boundChapter()] as { song?: number } | undefined)?.song : kind === 'take' ? r.song : undefined;
-  if (song) links.push(`<a href="/liedjes/${song}" data-np="go">${icon('note')} Liedje</a>`);
+  if (song) links.push(`<a href="/liedjes/${song}" data-np="go">${icon('note')} ${uiText('uiLiedjes.liedje')}</a>`);
   return { ctx, title, links: links.join('') };
 }
 
 function timelineBar(chapter: boolean, r?: P.PRec, l?: Line) {
-  return `<div class="np-wave" role="slider" tabindex="0" aria-label="Positie${chapter ? ' in het hoofdstuk' : ''}" aria-description="${waveHint}" aria-valuemin="0">
+  return `<div class="np-wave" role="slider" tabindex="0" aria-label="${uiAttribute('live.position')}${chapter ? ` ${uiText('uiOpnames.inHetHoofdstuk')}` : ''}" aria-description="${waveHint}" aria-valuemin="0">
       <canvas></canvas><i class="np-played"></i><i class="np-loop" hidden></i><div class="np-marks">${l?.marks.map(m => `<span class="np-mk" style="left:${l!.length ? (m.v / l!.length) * 100 : 0}%" data-ch="${m.ch}"><b>${esc(chTitle(r!, m.ch))}</b></span>`).join('') || ''}</div><i class="np-head"></i>
     </div>`;
 }
 
 function loopButtons(l: Line) {
   const loop = P.currentLoop();
-  return `<span class="np-ab">${loop ? `<button class="sm on" data-n="abx" aria-pressed="true" data-tip="Herhalen uitzetten">${icon('repeat')} ${clock(toV(l, loop.start))}–${clock(toV(l, loop.end))} uit</button>`
-        : `<button class="sm" data-n="ab" aria-pressed="${abA !== null}" data-tip="${abA === null ? 'Herhalen: zet A op deze plek, daarna B' : 'Zet B: herhaal van A tot hier'}">${icon('repeat')} ${abA === null ? 'A–B' : `A ${clock(toV(l, abA))} · zet B`}</button>${abA !== null ? `<button class="sm" data-n="abx" aria-label="A wissen">${icon('x')}</button>` : ''}`}</span>`;
+  return `<span class="np-ab">${loop ? `<button class="sm on" data-n="abx" aria-pressed="true" data-tip="${uiAttribute('uiOpnames.herhalenUitzetten')}">${icon('repeat')} ${clock(toV(l, loop.start))}–${clock(toV(l, loop.end))} ${uiText('uiLiedjes.uit')}</button>`
+        : `<button class="sm" data-n="ab" aria-pressed="${abA !== null}" data-tip="${abA === null ? uiText('uiOpnames.herhalenZetAOpDeze') : uiText('uiOpnames.zetBHerhaalVanA')}">${icon('repeat')} ${abA === null ? 'A–B' : `A ${clock(toV(l, abA))} · zet B`}</button>${abA !== null ? `<button class="sm" data-n="abx" aria-label="${uiAttribute('uiOpnames.aWissen')}">${icon('x')}</button>` : ''}`}</span>`;
 }
 
 // Keep the order identical. Practice preserves these nodes during source
@@ -148,12 +149,12 @@ type Panel = {
 function markup(p:Panel) {
   return `<div class="np-grab" aria-hidden="true"></div>
     <header class="np-h">
-      <button type="button" class="sm np-move" aria-label="Speler verplaatsen" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" data-tip="${byPointer('Sleep of gebruik de pijltjestoetsen. Klik om van kant te wisselen. Home zet de speler terug.', 'Sleep om te verplaatsen. Tik om van kant te wisselen.')}">${icon('move')}</button>
+      <button type="button" class="sm np-move" aria-label="${uiAttribute('uiOpnames.spelerVerplaatsen')}" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" data-tip="${byPointer(uiText('uiOpnames.sleepOfGebruikDePijltjestoetsen'), uiText('uiOpnames.sleepOmTeVerplaatsenTik'))}">${icon('move')}</button>
       <div class="np-t">${p.context}<b class="np-title">${esc(p.title)}</b>${p.pills?`<span class="np-pills">${p.pills}</span>`:''}</div>
-      <button class="sm" data-n="full" aria-keyshortcuts="F" aria-label="Vergroten" data-tip="Vergroten (F)">${icon('fullscreen')}<span>Vergroten</span></button>
-      ${p.song?'':`<button class="sm np-q" data-n="keys" aria-label="Sneltoetsen" aria-expanded="${help}" data-tip="Sneltoetsen">?</button>`}
-      <button class="sm" ${p.song?'id="dkMin"':''} data-n="collapse" aria-label="Nu speelt kleiner maken" data-tip="Kleiner (Esc)">${icon('down')}</button>
-      <button class="sm" data-n="close" data-a="close" aria-label="Stoppen en sluiten" data-tip="Stoppen en sluiten">${icon('x')}</button>
+      <button class="sm" data-n="full" aria-keyshortcuts="F" aria-label="${uiAttribute('uiOpnames.vergroten')}" data-tip="${uiAttribute('uiOpnames.vergrotenF')}">${icon('fullscreen')}<span>${uiText('uiOpnames.vergroten')}</span></button>
+      ${p.song?'':`<button class="sm np-q" data-n="keys" aria-label="${uiAttribute('uiOpnames.sneltoetsen')}" aria-expanded="${help}" data-tip="${uiAttribute('uiOpnames.sneltoetsen')}">?</button>`}
+      <button class="sm" ${p.song?'id="dkMin"':''} data-n="collapse" aria-label="${uiAttribute('uiOpnames.nuSpeeltKleinerMaken')}" data-tip="${uiAttribute('uiOpnames.kleinerEsc')}">${icon('down')}</button>
+      <button class="sm" data-n="close" data-a="close" aria-label="${uiAttribute('uiOpnames.stoppenEnSluiten')}" data-tip="${uiAttribute('uiOpnames.stoppenEnSluiten')}">${icon('x')}</button>
     </header>
     ${p.overview||''}
     ${timelineBar(!!p.chapter,p.recording,p.line)}
@@ -230,43 +231,43 @@ export function mountAlong(folded:boolean) {
   el.classList.toggle('np-folded',folded);
   open=!folded;
   el.innerHTML=markup({
-    song:true, title:'Meespelen', unit:'sectie',
-    context:`<button id="dkSources" data-a="sources" aria-controls="dkSrc" aria-expanded="true" data-tip="Geluidsbron kiezen"><span class="np-ctx"></span>${icon('down')}</button>`,
+    song:true, title:uiText('uiOpnames.meespelen'), unit:'sectie',
+    context:`<button id="dkSources" data-a="sources" aria-controls="dkSrc" aria-expanded="true" data-tip="${uiAttribute('uiOpnames.geluidsbronKiezen')}"><span class="np-ctx"></span>${icon('down')}</button>`,
     overview:`<div class="np-source">
-        <div id="dkSrc" class="dk-src" role="group" aria-label="Geluidsbron"></div>
+        <div id="dkSrc" class="dk-src" role="group" aria-label="${uiAttribute('uiOpnames.geluidsbron')}"></div>
         <input type="file" id="dkFile" accept="audio/*,video/*" hidden>
         <div id="dkTakeInfo" class="small" hidden></div>
         <div class="dk-row np-timing">
           <span id="dkTiming" class="small" hidden></span>
-          <button class="sm" data-a="align" id="dkAlign" hidden>Timing…</button>
-          <button class="sm" data-a="copyTiming" id="dkCopyTiming" hidden>Begin vanaf…</button>
-          <button class="sm" id="dkOrig" data-a="orig" data-tip="Naar de originele opname" hidden>${icon('flag')} Origineel als klok</button>
+          <button class="sm" data-a="align" id="dkAlign" hidden>${uiText('uiOpnames.timing')}</button>
+          <button class="sm" data-a="copyTiming" id="dkCopyTiming" hidden>${uiText('uiOpnames.beginVanaf')}</button>
+          <button class="sm" id="dkOrig" data-a="orig" data-tip="${uiAttribute('uiOpnames.naarDeOrigineleOpname')}" hidden>${icon('flag')} ${uiText('uiOpnames.origineelAlsKlok')}</button>
         </div>
       </div>
       <div id="dkMedia" class="dk-media"></div>
       <div id="dkNote" class="dk-note small" role="status" hidden></div>
-      <div id="dkHint" class="small" hidden>Deze speler geeft geen positie door. Druk hier en in de speler tegelijk op afspelen.</div>`,
-    time:`<span id="dkTime" class="dk-time"></span><button class="sm dk-sec" id="dkSec" data-a="loop" aria-pressed="false" aria-keyshortcuts="R" disabled>${icon('repeat')}<span class="dk-secn">·</span><span class="dk-secr" hidden></span></button><button class="sm" id="dkSlow" data-a="slower" aria-keyshortcuts="Shift+R" data-tip="Een stap langzamer, de toonhoogte blijft gelijk; vanaf de laagste terug naar normaal" hidden>Langzamer <b>100%</b></button><button class="sm" id="dkMore" data-n="more" aria-label="Meer afspeelopties" aria-controls="dkOpts dkTools" aria-expanded="false">Meer</button>`,
+      <div id="dkHint" class="small" hidden>${uiText('uiOpnames.dezeSpelerGeeftGeenPositie')}</div>`,
+    time:`<span id="dkTime" class="dk-time"></span><button class="sm dk-sec" id="dkSec" data-a="loop" aria-pressed="false" aria-keyshortcuts="R" disabled>${icon('repeat')}<span class="dk-secn">·</span><span class="dk-secr" hidden></span></button><button class="sm" id="dkSlow" data-a="slower" aria-keyshortcuts="Shift+R" data-tip="${uiAttribute('uiOpnames.eenStapLangzamerDeToonhoogte2')}" hidden>${uiText('learn.slower')} <b>100%</b></button><button class="sm" id="dkMore" data-n="more" aria-label="${uiAttribute('uiOpnames.meerAfspeelopties')}" aria-controls="dkOpts dkTools" aria-expanded="false">${uiText('firstday.more')}</button>`,
     options:`<div id="dkPrac" class="dk-row" hidden>
         ${audioOptions()}
       </div>
-      <button class="sm" id="dkSing" data-a="sing" data-tip="De tekst groot in beeld, regel voor regel met de opname mee" hidden>${icon('mic')} Meezingen</button>
-      <button class="sm" id="dkTap" data-a="meetikken" data-tip="Tik de 1 van elke maat terwijl het liedje speelt; Akkoord maakt er maatstrepen van" hidden>${icon('metro')} Meetikken</button>
+      <button class="sm" id="dkSing" data-a="sing" data-tip="${uiAttribute('uiOpnames.deTekstGrootInBeeld')}" hidden>${icon('mic')} ${uiText('uiOpnames.meezingen')}</button>
+      <button class="sm" id="dkTap" data-a="meetikken" data-tip="${uiAttribute('uiOpnames.tikDe1VanElke')}" hidden>${icon('metro')} ${uiText('landing.hTap')}</button>
       <span id="dkMus"></span>`,
     extra:`<div id="dkTools" class="np-song-tools">
       <div class="dk-row dk-tr">
-        <button class="sm" id="dkCount" data-a="count" data-tip="Eén maat aftellen voor het begint">Aftellen</button>
-        <span class="dk-grp" data-tip="Tempo en maatsoort"><button class="sm" data-a="slower" aria-label="Langzamer">−</button><b id="dkBpm"></b><span class="small">bpm <span id="dkMeter"></span></span><button class="sm" data-a="faster" aria-label="Sneller">+</button><button class="sm" data-a="tap" data-tip="Tik een paar keer mee in de maat">Tik</button></span>
+        <button class="sm" id="dkCount" data-a="count" data-tip="${uiAttribute('uiOpnames.eenMaatAftellenVoorHet')}">${uiText('uiOpnames.aftellen')}</button>
+        <span class="dk-grp" data-tip="${uiAttribute('uiOpnames.tempoEnMaatsoort')}"><button class="sm" data-a="slower" aria-label="${uiAttribute('learn.slower')}">−</button><b id="dkBpm"></b><span class="small">bpm <span id="dkMeter"></span></span><button class="sm" data-a="faster" aria-label="${uiAttribute('learn.faster')}">+</button><button class="sm" data-a="tap" data-tip="${uiAttribute('uiOpnames.tikEenPaarKeerMee')}">${uiText('uiOpnames.tik')}</button></span>
         <span id="dkTempoActions" class="dk-grp">
           <span id="dkTempoFrom" class="small"></span>
           <span id="dkPattern" class="small" hidden></span>
-          <button class="sm" data-a="pattern" hidden>Klik instellen…</button>
+          <button class="sm" data-a="pattern" hidden>${uiText('uiOpnames.klikInstellen')}</button>
           <span id="dkLatency" class="small" hidden></span>
-          <button class="sm" data-a="tempo-reset" hidden>Herstel</button>
-          <button class="sm" data-a="tempo-save" hidden>Als liedtempo bewaren…</button>
-          <button class="sm" data-a="tempo-forget" hidden>Concept weg</button>
+          <button class="sm" data-a="tempo-reset" hidden>${uiText('uiOpnames.herstel')}</button>
+          <button class="sm" data-a="tempo-save" hidden>${uiText('uiOpnames.alsLiedtempoBewaren')}</button>
+          <button class="sm" data-a="tempo-forget" hidden>${uiText('uiOpnames.conceptWeg')}</button>
         </span>
-        <span class="dk-klik"><span class="vc-l" aria-hidden="true">Klik</span><input type="range" id="dkVol" min="0" max="1" step="0.05" aria-label="Volume van de klik" data-tip="Volume van de klik (de metronoom en het aftellen)"></span>
+        <span class="dk-klik"><span class="vc-l" aria-hidden="true">${uiText('landing.laneClick')}</span><input type="range" id="dkVol" min="0" max="1" step="0.05" aria-label="${uiAttribute('uiOpnames.volumeVanDeKlik')}" data-tip="${uiAttribute('uiOpnames.volumeVanDeKlikDe')}"></span>
       </div>
       <label id="dkPartLabel" hidden>${musicText('music.stems')} <select id="dkTakePart">${Object.entries(PRESETS).map(([k, label]) => `<option value="${k}">${label}</option>`).join('')}</select></label>
       <div class="dk-row dk-mix" id="dkMix" hidden></div>
@@ -365,16 +366,16 @@ function draw() {
   el.innerHTML=markup({
     context:`<span class="np-ctx">${d.ctx}</span>`, title:d.title, pills:r.pills,
     unit, chapter:kind==='chapter', recording:r, line:l,
-    overview:ov ? `<div class="np-ov" role="group" aria-label="Hoofdstukken van ${esc(recName(r))}">${r.chapters.map((c, i) => {
+    overview:ov ? `<div class="np-ov" role="group" aria-label="${uiAttribute('uiOpnames.hoofdstukkenVan')} ${esc(recName(r))}">${r.chapters.map((c, i) => {
       const D = P.duration(), a = (c.start / D) * 100, w = Math.max(0.8, ((c.end - c.start) / D) * 100), cur = i === P.boundChapter();
-      return `<button class="np-ovc${cur ? ' on' : ''}" data-n="ch" data-i="${i}" style="left:${a}%;width:${w}%" aria-label="Hoofdstuk ${i + 1}: ${esc(chTitle(r, i))}"${cur ? ' aria-current="true"' : ''} data-tip="${i + 1}. ${esc(chTitle(r, i))}"></button>`;
+      return `<button class="np-ovc${cur ? ' on' : ''}" data-n="ch" data-i="${i}" style="left:${a}%;width:${w}%" aria-label="${uiAttribute('uiOpnames.hoofdstuk')} ${i + 1}: ${esc(chTitle(r, i))}"${cur ? ' aria-current="true"' : ''} data-tip="${i + 1}. ${esc(chTitle(r, i))}"></button>`;
     }).join('')}<i class="np-ovh"></i></div>` : '',
-    time:`<span class="np-pos" data-tip=""></span><span class="np-len"></span>${full ? '<span class="pf-hint">Sleep om te herhalen</span>' : ''}<span class="np-rem"></span>`,
+    time:`<span class="np-pos" data-tip=""></span><span class="np-len"></span>${full ? `<span class="pf-hint">${uiText('uiOpnames.sleepOmTeHerhalen')}</span>` : ''}<span class="np-rem"></span>`,
     options:`${audioOptions(l)}
       ${full || r.release ? '' : partsSlot(r.id, 'npParts')}
       ${volHtml({ id: 'npVol', kind: full ? 'inline' : 'auto' })}
-      ${r.skips.length || r.short ? `<label class="chk small" data-tip="Ook de overgeslagen stukken (praten, stilte) afspelen: de tijdlijn is dan de hele opname"><input type="checkbox" data-n="all"${P.playAll() ? ' checked' : ''}> Alles afspelen</label>` : ''}`,
-    extra:`${d.links ? `<nav class="np-links small" aria-label="Naar">${d.links}</nav>` : ''}
+      ${r.skips.length || r.short ? `<label class="chk small" data-tip="${uiAttribute('uiOpnames.ookDeOvergeslagenStukkenPraten')}"><input type="checkbox" data-n="all"${P.playAll() ? ' checked' : ''}> ${uiText('firstchannel.play')}</label>` : ''}`,
+    extra:`${d.links ? `<nav class="np-links small" aria-label="${uiAttribute('uiLiedjes.naar')}">${d.links}</nav>` : ''}
     ${help ? `<dl class="np-help small">${NP_KEYS.map(([k, t]) => `<dt><kbd>${esc(k)}</kbd></dt><dd>${esc(t)}</dd>`).join('')}</dl>` : ''}`,
   });
   attachTimeline();
@@ -446,7 +447,7 @@ function tick() {
   if (!r) return;
   const l = P.line(), v = drag ? drag.v : toV(l, P.pos()), L = l.length || 0, f = L ? Math.max(0, Math.min(1, v / L)) : 0;
   const mk = l.marks[markAt(l, v)], name = mk ? chTitle(r, mk.ch) : '';
-  const text = `${clock(v)} van ${clock(L)}${name ? `, ${name}` : ''}`;
+  const text = `${clock(v)} ${uiText('uiAgenda.van')} ${clock(L)}${name ? `, ${name}` : ''}`;
   const real = toR(l, v);
   // the mini player's bar
   const mb = document.querySelector<HTMLElement>('#recMini .rmbar');
@@ -476,9 +477,9 @@ function tick() {
   }
   const pe = el.querySelector<HTMLElement>('.np-pos')!;
   pe.textContent = clock(v);
-  const tip = `In de opname: ${clock(real)} van ${clock(P.duration())}`;
+  const tip = `${uiText('uiOpnames.inDeOpname')} ${clock(real)} ${uiText('uiAgenda.van')} ${clock(P.duration())}`;
   pe.dataset.tip = tip; pe.title = tip;
-  el.querySelector('.np-len')!.textContent = ` van ${clock(L)}`;
+  el.querySelector('.np-len')!.textContent = ` ${uiText('uiAgenda.van')} ${clock(L)}`;
   el.querySelector('.np-rem')!.textContent = `−${clock(L - v)}`;
   const t = el.querySelector('.np-title');
   if (t && P.ctxKind() !== 'chapter' && P.ctxKind() !== 'take') { const want = name || recName(r); if (t.textContent !== want) t.textContent = want }
@@ -640,8 +641,8 @@ function act(n: string, b: HTMLElement) {
     case 'more': {
       const shown = el.classList.toggle('np-more');
       b.setAttribute('aria-expanded', String(shown));
-      b.textContent = shown ? 'Minder' : 'Meer';
-      b.setAttribute('aria-label', shown ? 'Minder afspeelopties' : 'Meer afspeelopties');
+      b.textContent = shown ? uiText('setlist.less') : uiText('firstday.more');
+      b.setAttribute('aria-label', shown ? uiText('uiOpnames.minderAfspeelopties') : uiText('uiOpnames.meerAfspeelopties'));
       el.scrollTop = 0;
       return;
     }
@@ -677,9 +678,9 @@ export const alongRepeat = (h: typeof along) => { along = h };
 function repeatNow() {
   if (P.following()) { along?.repeat(); return }
   const r = P.repeatSection(), rec = P.playing();
-  if (r === undefined) toast('Sleep over de golfvorm om een stuk te herhalen.', 3000);
-  else if (r < 0) toast('Herhalen staat uit: het speelt door.', 2200);
-  else if (rec) toast(`${chTitle(rec, r)} herhaalt. Nog eens R of het pedaal om door te spelen.`, 2500, 'nod');
+  if (r === undefined) toast(uiText('uiOpnames.sleepOverDeGolfvormOm'), 3000);
+  else if (r < 0) toast(uiText('uiOpnames.herhalenStaatUitHetSpeelt'), 2200);
+  else if (rec) toast(`${chTitle(rec, r)} ${uiText('uiOpnames.herhaaltNogEensROf')}`, 2500, 'nod');
 }
 function slowerNow() {
   if (P.following()) { along?.slower(); return }
@@ -963,7 +964,7 @@ export function initNowPlaying() {
     }
   });
   el = Object.assign(document.createElement('section'), { id: 'recNow', hidden: true });
-  el.setAttribute('aria-label', 'Nu speelt');
+  el.setAttribute('aria-label', uiText('uiOpnames.nuSpeelt'));
   el.dataset.lvScope = ''; // ↑/↓ (not on the scrubber, which seeks with them): the volume (listen.ts)
   $('recMini').dataset.lvScope = '';
   bub = Object.assign(document.createElement('div'), { id: 'npBub', hidden: true });

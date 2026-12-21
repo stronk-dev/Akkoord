@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Draaiboek: the day sheet of a gig (docs/UX.md, Planner). The event form
 // carries load-in, soundcheck, doors, set start, curfew, the contact person
 // and phone (band-internal), address, parking, catering and notes; the sheet
@@ -20,19 +21,19 @@ export interface Details { load_in?: string; soundcheck?: string; doors?: string
   address?: string; parking?: string; catering?: string; notes?: string }
 interface Ev { id: number; day: string; part: string; kind: string; state?: string; start: string; place: string; note: string; setlist?: number; setlist_name?: string; details?: Details }
 
-const TIMES: [keyof Details, string][] = [['load_in', 'Laden'], ['soundcheck', 'Soundcheck'], ['doors', 'Deuren'], ['set_start', 'Aanvang set'], ['curfew', 'Uiterlijk klaar']];
-const TEXTS: [keyof Details, string, string, number][] = [
-  ['contact', 'Contactpersoon', 'Naam (alleen voor de band)', 80], ['phone', 'Telefoon', 'Alleen voor de band', 40],
-  ['address', 'Adres', 'Straat, plaats', 300], ['parking', 'Parkeren', 'Waar laden en parkeren', 300], ['catering', 'Catering', 'Eten, drinken, consumptiebonnen', 300],
-];
+const TIMES: [keyof Details, string][] = uiTable(() => ([['load_in', uiText('firstday.arrive')], ['soundcheck', uiText('chart.soundcheck')], ['doors', uiText('firstday.doors')], ['set_start', uiText('firstday.setStart')], ['curfew', uiText('chart.curfew')]]));
+const TEXTS: [keyof Details, string, string, number][] = uiTable(() => ([
+  ['contact', 'Contactpersoon', uiText('uiAgenda.naamAlleenVoorDeBand'), 80], ['phone', 'Telefoon', uiText('uiAgenda.alleenVoorDeBand'), 40],
+  ['address', 'Adres', uiText('uiAgenda.straatPlaats'), 300], ['parking', 'Parkeren', uiText('uiAgenda.waarLadenEnParkeren'), 300], ['catering', 'Catering', uiText('uiAgenda.etenDrinkenConsumptiebonnen'), 300],
+]));
 
 /** The draaiboek fieldset in the planner's event form (only for a gig). */
 export function detailsForm(d: Details, hidden: boolean, start: string) {
-  return `<fieldset class="pldb"${hidden ? ' hidden' : ''}><legend>${icon('list')} Draaiboek</legend>
+  return `<fieldset class="pldb"${hidden ? ' hidden' : ''}><legend>${icon('list')} ${uiText('firstday.run')}</legend>
     <div class="tm">${TIMES.map(([k, l]) => `<label class="small">${l}<input type="time" name="d_${k}" value="${esc(d[k] ?? (k === 'set_start' ? start : ''))}"></label>`).join('')}</div>
     ${TEXTS.map(([k, l, ph, max]) => `<label class="small">${l}<input name="d_${k}" maxlength="${max}" placeholder="${esc(ph)}" value="${esc(d[k] ?? '')}"${k === 'phone' ? ' type="tel"' : ''}></label>`).join('')}
-    <label class="small">Notities voor de dag<textarea name="d_notes" rows="2" maxlength="2000" placeholder="Gage, kleedkamer, wifi…">${esc(d.notes ?? '')}</textarea></label>
-    <span class="small">Contact, telefoon, catering en notities blijven in de band: niet in de agenda-link en niet voor aanhang.</span>
+    <label class="small">${uiText('uiAgenda.notitiesVoorDeDag')}<textarea name="d_notes" rows="2" maxlength="2000" placeholder="${uiAttribute('uiAgenda.gageKleedkamerWifi')}">${esc(d.notes ?? '')}</textarea></label>
+    <span class="small">${uiText('uiAgenda.contactTelefoonCateringEnNotities')}</span>
   </fieldset>`;
 }
 
@@ -70,8 +71,8 @@ async function loadSet(id: number): Promise<Loaded | null> {
     const d = docs.get(it.version || it.song!);
     if (!d) continue;
     const s = parseSong(d.body);
-    entries.push({ kind: 'song', id: it.song, rev:d.rev,version:it.version,bpm:it.bpm,occurrence:`${id}:${r.j.rev}:${index}`, title: s.title || 'Naamloos', body: d.body, chords: d.sheet?.chords ?? [], mine: views.get(it.song!), transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '' });
-    ins.push({ song: true, title: s.title || 'Naamloos', seconds: Math.round(parseClock(s.meta.duration || '') ?? 0) });
+    entries.push({ kind: 'song', id: it.song, rev:d.rev,version:it.version,bpm:it.bpm,occurrence:`${id}:${r.j.rev}:${index}`, title: s.title || uiText('firstday.untitled'), body: d.body, chords: d.sheet?.chords ?? [], mine: views.get(it.song!), transpose: it.transpose ?? 0, capo: it.capo ?? null, note: it.note ?? '' });
+    ins.push({ song: true, title: s.title || uiText('firstday.untitled'), seconds: Math.round(parseClock(s.meta.duration || '') ?? 0) });
   }
   return { entries, ins, source: entries.length===r.j.items.length ? {id,rev:r.j.rev} : undefined };
 }
@@ -88,23 +89,23 @@ async function sheetBody(ev: Ev) {
   const band = app.me?.workspace.name ?? '';
   let songNo = 0;
   const songs = p && set ? p.items.map((it, i) => it.kind === 'break'
-    ? `<li class="brk"><span class="t">${start ? clockAt(start, it.at) : ''}</span><i>Pauze ${mins(it.dur)}</i></li>`
+    ? `<li class="brk"><span class="t">${start ? clockAt(start, it.at) : ''}</span><i>${uiText('uiLiedjes.pauze')} ${mins(it.dur)}</i></li>`
     : `<li value="${++songNo}"><span class="t">${start ? clockAt(start, it.at) : ''}</span>${esc(dayTitle(set.entries[i]))}${it.guessed ? ' <span class="small">(~4 min)</span>' : ''}</li>`).join('') : '';
-  const facts: [string, string][] = [['Plaats', ev.place], ['Adres', d.address ?? ''], ['Parkeren', d.parking ?? ''], ['Catering', d.catering ?? '']];
+  const facts: [string, string][] = [[uiText('firstday.place'), ev.place], ['Adres', d.address ?? ''], ['Parkeren', d.parking ?? ''], ['Catering', d.catering ?? '']];
   const body = `
-    <p class="small">${esc(fmtDay(ev.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}${ev.setlist_name ? ` · setlijst ${esc(ev.setlist_name)}` : ''}</p>
-    ${lines.length ? `<dl class="gs-time">${lines.map(l => `<dt${l.cue ? ` data-cue="${l.cue}" tabindex="-1"` : ''}>${esc(l.at)}</dt><dd><b>${esc(l.what)}</b>${l.sub ? ` <span class="small">${esc(l.sub)}</span>` : ''}</dd>`).join('')}</dl>` : '<p class="small">Nog geen tijden: vul het draaiboek in bij het optreden.</p>'}
-    ${over !== null && over > 0 ? `<p class="gs-warn">${icon('warn')} De set loopt ${mins(over)} over het einde (${esc(d.curfew!)}).</p>` : ''}
+    <p class="small">${esc(fmtDay(ev.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}${ev.setlist_name ? ` ${uiText('uiAgenda.setlijst')} ${esc(ev.setlist_name)}` : ''}</p>
+    ${lines.length ? `<dl class="gs-time">${lines.map(l => `<dt${l.cue ? ` data-cue="${l.cue}" tabindex="-1"` : ''}>${esc(l.at)}</dt><dd><b>${esc(l.what)}</b>${l.sub ? ` <span class="small">${esc(l.sub)}</span>` : ''}</dd>`).join('')}</dl>` : `<p class="small">${uiText('uiAgenda.nogGeenTijdenVulHet')}</p>`}
+    ${over !== null && over > 0 ? `<p class="gs-warn">${icon('warn')} ${uiText('uiAgenda.deSetLoopt')} ${mins(over)} ${uiText('uiAgenda.overHetEinde')}${esc(d.curfew!)}).</p>` : ''}
     <dl class="gs-grid">${facts.filter(f => f[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}
-      ${d.contact || d.phone ? `<dt>Contact</dt><dd>${esc(d.contact ?? '')}${d.phone ? ` <a href="tel:${esc(d.phone.replace(/[^\d+]/g, ''))}">${esc(d.phone)}</a>` : ''}</dd>` : ''}
-      ${d.notes ? `<dt>Notities</dt><dd>${esc(d.notes)}</dd>` : ''}</dl>
-    ${songs ? `<h3>Set${start ? ` vanaf ${esc(start)}` : ''}</h3><ol class="gs-songs">${songs}</ol>` : ev.setlist ? '' : '<p class="small">Geen setlijst gekoppeld: dan rekent het draaiboek geen settijden uit.</p>'}
+      ${d.contact || d.phone ? `<dt>${uiText('firstcard.contactButton')}</dt><dd>${esc(d.contact ?? '')}${d.phone ? ` <a href="tel:${esc(d.phone.replace(/[^\d+]/g, ''))}">${esc(d.phone)}</a>` : ''}</dd>` : ''}
+      ${d.notes ? `<dt>${uiText('uiAgenda.notities')}</dt><dd>${esc(d.notes)}</dd>` : ''}</dl>
+    ${songs ? `<h3>${uiText('uiAgenda.set')}${start ? ` vanaf ${esc(start)}` : ''}</h3><ol class="gs-songs">${songs}</ol>` : ev.setlist ? '' : `<p class="small">${uiText('uiAgenda.geenSetlijstGekoppeldDanRekent')}</p>`}
     <p class="small">${icon('layout')} <a href="/band/podiumplan?event=${ev.id}">${labelText('bandtab.stageHint')}</a>.</p>`;
   return { body, set, start, band, plan: p };
 }
 /** Print the sheet (the dialog's and the afspraak page's Afdrukken). */
 function printSheet(ev: Ev, band: string, body: string) {
-  document.getElementById('print')!.innerHTML = `<div class="gsprint"><h1>Draaiboek · ${esc(band)}</h1><h2>${esc(ev.place || 'Optreden')}</h2>${body.replace(/<svg[\s\S]*?<\/svg>/g, '')}</div>`;
+  document.getElementById('print')!.innerHTML = `<div class="gsprint"><h1>${uiText('uiAgenda.draaiboek')} ${esc(band)}</h1><h2>${esc(ev.place || uiText('firstsub.gig'))}</h2>${body.replace(/<svg[\s\S]*?<\/svg>/g, '')}</div>`;
   print();
 }
 /** Play the set on stage; today, with a set start that has passed, the clock runs against the planned start. */
@@ -120,11 +121,11 @@ function stageSet(ev: Ev, set: Loaded, start: string) {
 /** The Draaiboek inline on the afspraak page (K47): the same sheet, with Afdrukken and the set on stage. */
 export async function mountDraaiboek(host: HTMLElement, ev: Ev) {
   const who = owner();
-  host.innerHTML = '<h3>' + icon('list') + ' Draaiboek</h3><p class="small">Laden…</p>';
+  host.innerHTML = '<h3>' + icon('list') + ` ${uiText('firstday.run')}</h3><p class="small">${uiText('firstguide.loading')}</p>`;
   const { body, set, start, band, plan } = await sheetBody(ev);
   if (!host.isConnected || owner() !== who) return;
-  host.innerHTML = `<h3>${icon('list')} Draaiboek</h3>${body}
-    <div class="row"><button class="sm" data-g="print">${icon('page')} Afdrukken</button>${set?.entries.length ? `<button class="sm pri" data-g="stage">${icon('play')} Set op het podium</button>` : ''}</div>`;
+  host.innerHTML = `<h3>${icon('list')} ${uiText('firstday.run')}</h3>${body}
+    <div class="row"><button class="sm" data-g="print">${icon('page')} ${uiText('songs.print')}</button>${set?.entries.length ? `<button class="sm pri" data-g="stage">${icon('play')} ${uiText('uiAgenda.setOpHetPodium')}</button>` : ''}</div>`;
   host.onclick = e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-g]')?.dataset.g;
     if (a === 'print') printSheet(ev, band, body);
@@ -140,10 +141,10 @@ export async function openDaySheet(ev: Ev) {
   const { dialog: dlg, show: showForm } = formDialog('panel');
   dlg.id = 'gigSheet'; dlg.className = 'gigsheet';
   dlg.setAttribute('aria-labelledby', 'gsT');
-  dlg.innerHTML = `<div class="row"><h2 id="gsT">${icon('list')} Draaiboek · ${esc(ev.place || 'Optreden')}</h2><span class="sp"></span><button data-g="x" aria-label="Sluiten">${icon('x')}</button></div>
+  dlg.innerHTML = `<div class="row"><h2 id="gsT">${icon('list')} ${uiText('uiAgenda.draaiboek')} ${esc(ev.place || uiText('firstsub.gig'))}</h2><span class="sp"></span><button data-g="x" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></div>
     <div id="gsBody">${body}</div>
     <section id="gsBrief" class="gsbrief"></section>
-    <div class="row"><button data-g="print">${icon('page')} Afdrukken</button>${set?.entries.length ? `<button data-g="stage">${icon('play')} Set op het podium</button>` : ''}<span class="sp"></span><button class="pri" data-g="x">${labelText('runband.finish')}</button></div>`;
+    <div class="row"><button data-g="print">${icon('page')} ${uiText('songs.print')}</button>${set?.entries.length ? `<button data-g="stage">${icon('play')} ${uiText('uiAgenda.setOpHetPodium')}</button>` : ''}<span class="sp"></span><button class="pri" data-g="x">${labelText('runband.finish')}</button></div>`;
   document.body.append(dlg);
   dlg.addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-g]')?.dataset.g;
@@ -154,5 +155,5 @@ export async function openDaySheet(ev: Ev) {
   dlg.addEventListener('close', () => dlg.remove());
   showForm({head:dlg.querySelector<HTMLElement>('.row')!});
   void briefSection(dlg.querySelector<HTMLElement>('#gsBrief')!, ev);
-  if (!set && ev.setlist) toast('De setlijst kon niet geladen worden.', 3000);
+  if (!set && ev.setlist) toast(uiText('uiAgenda.deSetlijstKonNietGeladen'), 3000);
 }

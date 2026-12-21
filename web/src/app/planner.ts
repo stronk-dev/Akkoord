@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 import { elapsed as ago, eventName, eventState, partName } from './firstday.ts';
 import { openAvailabilityRange } from './availabilityrange.ts';
 import { roomSummary } from './potrooms.ts';
@@ -414,9 +415,9 @@ export async function openBandLineup(after?: () => void) {
 /** One date's own line-up: a part left out, another player, an invaller of the band for that date. */
 async function openEventLineup(e: Ev) {
   const r = await editLineup({
-    title: `Bezetting voor ${fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short' })}`, path: `/api/planner/events/${e.id}/lineup`,
+    title: `${uiText('uiAgenda.bezettingVoor')} ${fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short' })}`, path: `/api/planner/events/${e.id}/lineup`,
     answer: answerOf(e.day,e.part), slots: e.lineup ?? plan.lineup, base: plan.lineup, own: e.lineup_own, players: lineupPlayers(plan.members), vocab: plan.role_vocab, instruments: plan.role_instruments,
-    note: `Alleen voor deze ${e.kind}. Zet een speler uit om een vervanger te kiezen.`,
+    note: `${uiText('uiAgenda.alleenVoorDeze')} ${e.kind}${uiText('uiAgenda.zetEenSpelerUitOm')}`,
   });
   if (!r) return;
   e.lineup = r.lineup; e.lineup_own = r.own;
@@ -524,7 +525,7 @@ function learnLine(e: Ev) {
 }
 const norm = (r: string) => r.trim().toLocaleLowerCase('nl');
 const SLOT_ORDER: (Answer | 'geen')[] = ['kan', 'misschien', 'geen', 'niet'];
-const SLOT_CLASS: Record<SlotState['state'], string> = { optioneel:'a-geen', speelt: 'a-kan', over: 'a-kan', invaller: 'a-kan', misschien: 'a-misschien', wacht: 'a-geen', open: 'a-niet open' };
+const SLOT_CLASS: Record<SlotState['state'], string> = { optioneel:'a-geen', speelt: 'a-kan', over: 'a-kan', invaller: 'a-kan', misschien: 'a-misschien', wacht: 'a-geen', open: ['a-niet', 'open'].join(' ') };
 const SLOT_IC: Record<SlotState['state'], string> = { optioneel:'open', speelt: 'check', over: 'check', invaller: 'check', misschien: 'maybe', wacht: 'open', open: 'x' };
 /** The date's line-up as slots (K47 step 2): per part who plays it, with
  *  face, mark and word. A part whose player said "kan niet" is open and
@@ -573,7 +574,7 @@ async function takeOver(e: Ev, role: string) {
   if (!r.ok) { toast(r.status === 409 ? tr('firstday.taken') : tr('firstday.failed'), 4000, 'shake'); return }
   e.lineup = r.j.lineup; e.lineup_own = r.j.lineup_own;
   { const k = key(me(), e.day, e.part as Part); answers.set(k, 'kan'); confirmed.set(k, Math.floor(nowMs() / 1000)); autos.delete(k) }
-  toast(`Jij speelt ${role} op ${fmtDay(e.day, { weekday: 'long', day: 'numeric', month: 'long' })}.`, 3500, 'nod');
+  toast(`${uiText('uiAgenda.jijSpeelt')} ${role} op ${fmtDay(e.day, { weekday: 'long', day: 'numeric', month: 'long' })}.`, 3500, 'nod');
   drawAll(); if (openDay) drawDay(); drawKom();
 }
 /** Iemand uitnodigen: an invaller link for this date and part only. */
@@ -828,7 +829,7 @@ function manageItems(d: string): CtxItem[] {
     // Herinner of the bar's appointment is in the bar itself, not twice.
     const remind = komRemind(e) && komEvent(d)?.id === e.id ? null : document.querySelector<HTMLElement>(`#inspB .plday [data-remind="${e.id}"]`);
     if (remind && !remind.hasAttribute('disabled')) people.push({ label: tr('firstday.remind'), hint: tr('firstday.remindTip'), icon: 'bell', run: () => void sendReminder(remind, { event: e.id, day: d, part: e.part }) });
-    if (invalFor(e, today())) people.push({ label: tr('firstday.find'), hint: needRoles(c).length ? `Voor ${needRoles(c).join(', ')}` : tr('firstday.free'), icon: 'users', run: () => openInval(e.id, needRoles(c)) });
+    if (invalFor(e, today())) people.push({ label: tr('firstday.find'), hint: needRoles(c).length ? `${uiText('firstchannel.for')} ${needRoles(c).join(', ')}` : tr('firstday.free'), icon: 'users', run: () => openInval(e.id, needRoles(c)) });
     group(tr('firstday.people'), people);
     const arrange: CtxItem[] = [];
     if (e.kind === 'repetitie' && may('oefenruimte')) arrange.push({ label: tr('firstday.book'), icon: 'calendar', run: () => nav(`${afspraakPath(e.id)}#oefenruimte`) });
@@ -1105,8 +1106,8 @@ function go(m: string) {
 export function initPlanner() {
   const style = document.createElement('style'); style.textContent = '.plev a.pllearn{display:inline-flex;align-items:center;gap:4px;color:var(--accent-text);font-weight:600}' + CSS; document.head.append(style);
   // A compact chip legend under the grid; the long explanation folds behind Uitleg.
-  $('plLegend').innerHTML = `<div class="plchips"><span class="a-kan">${icon('check')} ${tr('firstday.can')}</span><span class="a-misschien">${icon('maybe')} ${tr('agenda.fxMaybe')}</span><span class="a-niet">${icon('x')} ${tr('agenda.fxNo')}</span><span><span class="pp ok"><span class="cnt">3/3</span></span> ${tr('firstday.full')}</span><span><span class="pp new" style="--lv:0%"><span class="cnt">1/4</span></span> ${tr('firstday.changed')}</span><span><span class="me a-misschien auto">${icon('maybe')}</span> ${tr('firstday.auto')}</span><span class="evb lg st-voorstel"><i>${tr('firstday.proposal')}</i></span><span class="evb lg st-optie"><i>${tr('firstday.option')}</i></span><span class="evb lg">${tr('firstday.firm')}</span></div>
-    <details class="plexpl"><summary>${tr('firstday.help')}</summary><p><span class="pp" style="--lv:50%"><span class="cnt">2/4</span></span> ${tr('firstday.legendFull')} <span class="pp new" style="--lv:0%"><span class="cnt">1/4</span></span> ${tr('firstday.legendChange')} <span class="pp stale" style="--lv:0%"><span class="cnt">1/4</span></span> ${tr('firstday.legendOld')} <span class="me a-misschien auto">${icon('maybe')}</span> ${tr('firstday.legendAuto')} <span class="evb lg st-geschrapt"><i>${tr('firstday.cancelled')}</i></span> ${tr('firstday.legendCancel')}</p>
+  $('plLegend').innerHTML = `<div class="plchips"><span class="a-kan">${icon('check')} ${tr('firstday.can')}</span><span class="a-misschien">${icon('maybe')} ${tr('agenda.fxMaybe')}</span><span class="a-niet">${icon('x')} ${tr('agenda.fxNo')}</span><span><span class="pp ok"><span class="cnt">3/3</span></span> ${tr('firstday.full')}</span><span><span class="pp new" style="--lv:0%"><span class="cnt">1/4</span></span> ${tr('firstday.changed')}</span><span><span class="${['me','a-misschien','auto'].join(' ')}">${icon('maybe')}</span> ${tr('firstday.auto')}</span><span class="evb lg st-voorstel"><i>${tr('firstday.proposal')}</i></span><span class="evb lg st-optie"><i>${tr('firstday.option')}</i></span><span class="evb lg">${tr('firstday.firm')}</span></div>
+    <details class="plexpl"><summary>${tr('firstday.help')}</summary><p><span class="pp" style="--lv:50%"><span class="cnt">2/4</span></span> ${tr('firstday.legendFull')} <span class="pp new" style="--lv:0%"><span class="cnt">1/4</span></span> ${tr('firstday.legendChange')} <span class="pp stale" style="--lv:0%"><span class="cnt">1/4</span></span> ${tr('firstday.legendOld')} <span class="${['me','a-misschien','auto'].join(' ')}">${icon('maybe')}</span> ${tr('firstday.legendAuto')} <span class="evb lg st-geschrapt"><i>${tr('firstday.cancelled')}</i></span> ${tr('firstday.legendCancel')}</p>
     <p>${phoneWidth() && !mouse()
       ? tr('firstday.legendPhone')
       : mouse()

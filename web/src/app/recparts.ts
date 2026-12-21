@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // Sporen live with the recording player, not a particular view. The three
 // controls share one status and one dialog. Nothing is shown without a worker
@@ -25,7 +26,7 @@ export function partsNote(id: number) {
   const s = states.get(id);
   if (!allowed() || s?.state !== 'ready') return '';
   const demo = s.model?.startsWith('fake-') ? ' · testversie' : '';
-  return `Sporen klaar · gemaakt op de server van de band${demo}`;
+  return `${uiText('uiOpnames.sporenKlaarGemaaktOpDe')}${demo}`;
 }
 function button(id: number, status?: Status) {
   const html = control(id, status);
@@ -44,7 +45,7 @@ function control(id: number, status?: Status) {
   if (!available) return '';
   if (state === 'deferred') return status.request
     ? `<button type="button" class="sm" data-parts-request aria-haspopup="dialog">${icon('sliders')} ${musicText('music.create')}</button>` : '';
-  if (state === 'failed') return retry ? `${musicText('music.failed')} <button type="button" class="sm" data-parts-retry>Opnieuw</button>` : '';
+  if (state === 'failed') return retry ? `${musicText('music.failed')} <button type="button" class="sm" data-parts-retry>${uiText('uiOpnames.opnieuw')}</button>` : '';
   return state === 'running' ? `${musicText('music.progress')} ${Math.floor(100 * progress)}%` : musicText('music.queued');
 }
 const rendered = new WeakMap<HTMLElement, string>();
@@ -116,32 +117,32 @@ function open(id: number, anchor: string) {
   const presets = order.map(k => {
     const href = singleFile(k) ? P.partUrl(id, k) + '&download=1' : bp(`/api/recordings/${id}/audio`);
     return `<div class="rp-choice">
-      <button type="button" data-preset="${k}">${k === 'mix' ? icon('sliders') : ''}${PRESETS[k]}${me === k ? ' (jij)' : ''}</button>
+      <button type="button" data-preset="${k}">${k === 'mix' ? icon('sliders') : ''}${PRESETS[k]}${me === k ? ` ${uiText('firstcard.me')}` : ''}</button>
       ${k !== 'mix' ? `<a download data-part-download="${k}" aria-label="${PRESETS[k]} downloaden" title="${PRESETS[k]} downloaden" href="${esc(href)}">${icon('download')}</a>` : ''}
     </div>`;
   }).join('');
   const rows = Object.entries(PARTS).map(([k, label], i) => `<div data-part="${k}" data-index="${i}">
     <b>${label}</b>
-    <button type="button" data-pmute aria-label="${label} dempen" title="Dempen">M</button>
-    <button type="button" data-psolo aria-label="${label} solo" title="Solo">S</button>
-    <input type="range" min="0" max="100" step="1" data-pgain aria-label="Volume ${label}">
+    <button type="button" data-pmute aria-label="${label} ${uiAttribute('uiOpnames.dempen')}" title="${uiAttribute('context.mute')}">M</button>
+    <button type="button" data-psolo aria-label="${label} solo" title="${uiAttribute('uiOpnames.solo')}">S</button>
+    <input type="range" min="0" max="100" step="1" data-pgain aria-label="${uiAttribute('uiOpnames.volume')} ${label}">
     <output></output>
   </div>`).join('');
   box.innerHTML = `<header>
-    <div><h2 id="partsTitle">${musicText('music.stems')}</h2><div class="small">${esc(r.name || 'Opname')}</div></div>
+    <div><h2 id="partsTitle">${musicText('music.stems')}</h2><div class="small">${esc(r.name || uiText('firstcard.recording'))}</div></div>
     <button type="button" class="pri" data-pplay></button>
     <button type="button" data-pclose autofocus aria-label="${musicText('music.hide')}">${icon('x')}</button>
   </header>
   <div class="rp-body">
-    <div class="rp-choices" role="group" aria-label="Kies een versie">${presets}</div>
-    <section class="rp-mixer" aria-label="Mixer" hidden>
+    <div class="rp-choices" role="group" aria-label="${uiAttribute('uiOpnames.kiesEenVersie')}">${presets}</div>
+    <section class="rp-mixer" aria-label="${uiAttribute('uiOpnames.mixer')}" hidden>
       ${rows}
-      <p class="small">M dempt een spoor. Met S hoor je alleen de gekozen sporen. Rest bevat onder meer gitaar en toetsen.</p>
-      <p class="small">De mixer kan stoppen als je het scherm vergrendelt. Kies dan een losse versie.</p>
+      <p class="small">${uiText('uiOpnames.mDemptEenSpoorMet')}</p>
+      <p class="small">${uiText('uiOpnames.deMixerKanStoppenAls')}</p>
     </section>
-    <p class="small">${icon('download')} Download een versie om de hele opname offline te beluisteren.</p>
-    <div class="rp-note small"><b>Gemaakt op de server van de band${s.bytes ? ` · ${(s.bytes / 1048576).toLocaleString('nl-NL', { maximumFractionDigits: 1 })} MB` : ''}</b><br>
-      ${s.model?.startsWith('fake-') ? 'Testversie met frequentiefilters om de speler uit te proberen.' : 'De computer haalt de sporen uit één opname. Bij een kameropname hoor je de zang soms nog door de rest heen.'}</div>
+    <p class="small">${icon('download')} ${uiText('uiOpnames.downloadEenVersieOmDe')}</p>
+    <div class="rp-note small"><b>${uiText('uiOpnames.gemaaktOpDeServerVan')}${s.bytes ? ` · ${(s.bytes / 1048576).toLocaleString('nl-NL', { maximumFractionDigits: 1 })} MB` : ''}</b><br>
+      ${s.model?.startsWith('fake-') ? uiText('uiOpnames.testversieMetFrequentiefiltersOmDe') : uiText('uiOpnames.deComputerHaaltDeSporen')}</div>
   </div>`;
   box.addEventListener('close', () => {
     box.remove();
@@ -177,7 +178,7 @@ function open(id: number, anchor: string) {
 function draw(box: HTMLDialogElement) {
   const play = box.querySelector('button[data-pplay]')!;
   play.innerHTML = icon(P.isPlaying() ? 'pause' : 'play');
-  play.setAttribute('aria-label', P.isPlaying() ? 'Pauzeren' : 'Afspelen');
+  play.setAttribute('aria-label', P.isPlaying() ? uiText('learn.pause') : uiText('context.play'));
   const mix = P.partMixer();
   for (const b of box.querySelectorAll<HTMLElement>('[data-preset]')) b.setAttribute('aria-pressed', String(P.partPreset() === b.dataset.preset));
   box.querySelector<HTMLElement>('.rp-mixer')!.hidden = !mix;
@@ -206,14 +207,14 @@ export function initParts(ensure: (id: number) => boolean, changed: (id: number)
       const who = owner();
       if (request) {
         if (!await modal({ title: musicText('music.make'), icon: 'sliders', ok: musicText('music.create'),
-          note: 'Akkoord verwerkt de hele opname, ook als je één hoofdstuk afspeelt. Je kunt ondertussen doorluisteren.' })) return;
+          note: uiText('uiOpnames.akkoordVerwerktDeHeleOpname') })) return;
         if (who !== owner() || !allowed() || !states.get(id)?.request || !slots(id).length) return;
       }
       b.disabled = true;
       const r = await api('POST', path(id));
       b.disabled = false;
       if (who !== owner()) return;
-      if (!r.ok) toast(r.status === 507 ? `${musicText('music.wait')} Meer nodig? Band → Instellingen → Plan en gebruik.` : request ? 'Sporen aanvragen lukte niet.' : 'Opnieuw proberen lukte niet.', r.status === 507 ? 7000 : undefined);
+      if (!r.ok) toast(r.status === 507 ? `${musicText('music.wait')} ${uiText('uiOpnames.meerNodigBandInstellingenPlan')}` : request ? uiText('uiOpnames.sporenAanvragenLukteNiet') : uiText('uiOpnames.opnieuwProberenLukteNiet'), r.status === 507 ? 7000 : undefined);
       void refresh(id);
     } else if (P.playing()?.id === id || (slot.id === 'rParts' && ensure(id))) open(id, slot.id);
   });

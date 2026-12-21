@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 import { t as pubText } from './i18n.ts';
 // Only a successful creation returns the bearer URL. Reopening the share
 // sheet lets the owner revoke links without ever fetching that URL again.
@@ -12,15 +13,15 @@ export async function previewLinks(box: HTMLElement, x: Release) {
   const path = `/api/${x.card ? 'me' : 'band'}/releases/secret-links/${x.id}`;
   const r = await api<Links>('GET', path);
   if (!box.isConnected) return;
-  if (!r.ok) { box.textContent = 'Geheime links laden lukt nu niet.'; return }
+  if (!r.ok) { box.textContent = uiText('uiOpnames.geheimeLinksLadenLuktNu'); return }
   const { caps, links, reason } = r.j;
   const date = (s: number) => new Date(s*1000).toLocaleString('nl-NL', { dateStyle:'short', timeStyle:'short' });
-  box.innerHTML = `<h3>Privé laten luisteren</h3>
+  box.innerHTML = `<h3>${uiText('uiOpnames.priveLatenLuisteren')}</h3>
     ${reason ? `<p class="small">${esc(reason)}</p>` : `<p class="small">${pubText('publish.secret')}</p>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-      <label class="dlgf"><span>Dagen geldig</span><input type="number" inputmode="numeric" min="1" max="${caps.days}" name="days" required value="${Math.min(14,caps.days)}"></label>
-      <label class="dlgf"><span>Luisterbeurten</span><input type="number" inputmode="numeric" min="1" max="${caps.plays}" name="plays" required value="${Math.min(20,caps.plays)}"></label>
-    </div><button type="button" data-secret-create>Geheime link maken</button>`}
+      <label class="dlgf"><span>${uiText('uiOpnames.dagenGeldig')}</span><input type="number" inputmode="numeric" min="1" max="${caps.days}" name="days" required value="${Math.min(14,caps.days)}"></label>
+      <label class="dlgf"><span>${uiText('uiOpnames.luisterbeurten')}</span><input type="number" inputmode="numeric" min="1" max="${caps.plays}" name="plays" required value="${Math.min(20,caps.plays)}"></label>
+    </div><button type="button" data-secret-create>${uiText('uiOpnames.geheimeLinkMaken')}</button>`}
     <div data-issued></div><div role="status" class="small"></div><div data-links></div>`;
   const message = box.querySelector<HTMLElement>('[role=status]')!;
   const issued = box.querySelector<HTMLElement>('[data-issued]')!;
@@ -30,14 +31,14 @@ export async function previewLinks(box: HTMLElement, x: Release) {
     list.style.maxHeight='15rem';
     list.style.overflowY='auto';
     list.innerHTML = links.map(l => `<div class="row" style="flex-wrap:wrap;margin-top:8px">
-      <span class="small">Link ${l.id} · ${l.left ? `${l.left}× over · tot ${date(l.expires)}` : 'Opgebruikt'}</span>
-      <button class="sm" type="button" data-revoke="${l.id}">Link ${l.id} intrekken</button></div>`).join('');
+      <span class="small">${uiText('talk.fmtLink')} ${l.id} · ${l.left ? `${l.left}${uiText('uiOpnames.overTot')} ${date(l.expires)}` : 'Opgebruikt'}</span>
+      <button class="sm" type="button" data-revoke="${l.id}">${uiText('talk.fmtLink')} ${l.id} intrekken</button></div>`).join('');
     for (const b of list.querySelectorAll<HTMLButtonElement>('[data-revoke]')) {
-      b.onclick = () => arm(b,'Echt intrekken?',async () => {
+      b.onclick = () => arm(b,uiText('uiAgenda.echtIntrekken'),async () => {
         b.disabled = true;
         const id = Number(b.dataset.revoke);
         const res = await api('DELETE', `${path}/${id}`);
-        if (!res.ok) { b.disabled=false; message.textContent='Intrekken lukt nu niet. Probeer het opnieuw.'; return }
+        if (!res.ok) { b.disabled=false; message.textContent=uiText('uiOpnames.intrekkenLuktNuNietProbeer'); return }
         links.splice(links.findIndex(l=>l.id===id),1);
         if (issued.dataset.id===String(id)) {
           issued.replaceChildren();
@@ -45,7 +46,7 @@ export async function previewLinks(box: HTMLElement, x: Release) {
           for (const input of box.querySelectorAll<HTMLInputElement>('input[type=number]')) input.disabled=false;
         }
         draw();
-        message.textContent=`Link ${id} is ingetrokken.`;
+        message.textContent=`${uiText('talk.fmtLink')} ${id} is ingetrokken.`;
         (create && !create.hidden ? create : box.querySelector<HTMLButtonElement>('[data-secret-copy],[data-revoke]'))?.focus();
       });
     }
@@ -59,14 +60,14 @@ export async function previewLinks(box: HTMLElement, x: Release) {
     create.disabled=true;
     const res = await api<{link:Link;path:string}>('POST',path,{days:days.valueAsNumber,plays:plays.valueAsNumber});
     create.disabled=false;
-    if (!res.ok) { message.textContent='De link is niet gemaakt. Open Delen opnieuw en controleer de limieten.'; return }
+    if (!res.ok) { message.textContent=uiText('uiOpnames.deLinkIsNietGemaakt'); return }
     const { link, path:address }=res.j;
     links.unshift(link);
     days.disabled=plays.disabled=true;
     create.hidden=true;
     issued.dataset.id=String(link.id);
-    issued.innerHTML=`<label class="dlgf"><span>Link ${link.id} · kopieer hem nu, je ziet hem maar één keer</span><input readonly value="${esc(new URL(address,location.origin).href)}"></label>
-      <button type="button" class="pri" data-secret-copy>Geheime link kopiëren</button>`;
+    issued.innerHTML=`<label class="dlgf"><span>${uiText('talk.fmtLink')} ${link.id} ${uiText('uiOpnames.kopieerHemNuJeZiet')}</span><input readonly value="${esc(new URL(address,location.origin).href)}"></label>
+      <button type="button" class="pri" data-secret-copy>${uiText('uiOpnames.geheimeLinkKopieren')}</button>`;
     const button=issued.querySelector<HTMLButtonElement>('[data-secret-copy]')!;
     button.onclick=async()=>{
       const field=issued.querySelector<HTMLInputElement>('input')!;

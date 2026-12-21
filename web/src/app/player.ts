@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Things that play along, behind one small interface: a local file, a band
 // recording, a manual clock (playback outside Akkoord), and the embedded
 // YouTube and Spotify players (AGENTS rule 5: iframe players only, for signed-in
@@ -260,12 +261,12 @@ const timeout = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<T
 /** YouTube's onError codes (IFrame API reference), in plain Dutch. */
 export function youtubeProblem(code: number): string {
   switch (code) {
-    case 101: case 150: return 'De eigenaar van deze video staat afspelen buiten YouTube niet toe.';
-    case 100: return 'Deze video bestaat niet meer of is privé.';
-    case 2: return 'Deze link wijst niet naar een geldige video.';
-    case 5: return 'Deze video speelt niet in de browserspeler.';
-    case 153: return 'YouTube weigert de speler hier (geen herkomst meegestuurd).';
-    default: return `YouTube kan deze video hier niet spelen (fout ${code}).`;
+    case 101: case 150: return uiText('uiOpnames.deEigenaarVanDezeVideo');
+    case 100: return uiText('uiOpnames.dezeVideoBestaatNietMeer');
+    case 2: return uiText('uiOpnames.dezeLinkWijstNietNaar');
+    case 5: return uiText('uiOpnames.dezeVideoSpeeltNietIn');
+    case 153: return uiText('uiOpnames.youtubeWeigertDeSpelerHier');
+    default: return `${uiText('uiOpnames.youtubeKanDezeVideoHier')} ${code}).`;
   }
 }
 
@@ -299,7 +300,7 @@ export async function youtubeSource(m: Extract<Media, { kind: 'youtube' }>, labe
         onStateChange: (e: any) => { state = e.data; speeds.changed() },
         onPlaybackRateChange: (e: any) => speeds.changed(e.data),
         onError: (e: any) => problem({ fatal: true, msg: youtubeProblem(+e.data) }),
-        onAutoplayBlocked: () => problem({ fatal: false, msg: 'De browser hield het starten tegen: druk in de speler zelf op afspelen.' }),
+        onAutoplayBlocked: () => problem({ fatal: false, msg: uiText('uiOpnames.deBrowserHieldHetStarten') }),
       } });
     }), 12000);
     speeds.changed();
@@ -415,7 +416,7 @@ export async function spotifySdkSource(track: string, label: string, box: HTMLEl
   box.innerHTML = `<span class="small sp-via" data-sp-via="sdk">${esc(viaLine('sdk'))}</span>`;
   const quit = (r: Reason) => { if (!alive) return; if (ready) stop(r); else fail(r) };
   for (const ev of ['initialization_error', 'authentication_error', 'account_error']) player.addListener(ev, () => quit(sdkReason(ev)));
-  player.addListener('playback_error', () => problem({ fatal: false, msg: 'Spotify kon dit nummer hier niet afspelen. Probeer het opnieuw.' }));
+  player.addListener('playback_error', () => problem({ fatal: false, msg: uiText('uiOpnames.spotifyKonDitNummerHier') }));
   player.addListener('player_state_changed', (st: any) => {
     if (!st || !alive) return;
     const cur = st.track_window?.current_track;
@@ -423,7 +424,7 @@ export async function spotifySdkSource(track: string, label: string, box: HTMLEl
     if (st.duration) dur = st.duration / 1000;
     clock.poll(st.position / 1000, !st.paused && !st.loading, performance.now());
   });
-  player.addListener('not_ready', () => { if (alive) problem({ fatal: false, msg: 'De Spotify-speler in deze browser is even weg. Druk opnieuw op afspelen.' }) });
+  player.addListener('not_ready', () => { if (alive) problem({ fatal: false, msg: uiText('uiOpnames.deSpotifySpelerInDeze') }) });
   try {
     device = await timeout(new Promise<string>((res, rej) => {
       fail = r => rej(r);
@@ -444,7 +445,7 @@ export async function spotifySdkSource(track: string, label: string, box: HTMLEl
     if (!r.ok && alive) {
       const why = reasonOf(r.j, r.status);
       if (why === 'premium' || why === 'consent' || why === 'relink' || why === 'plek') stop(why);
-      else problem({ fatal: false, msg: 'Spotify reageert nu niet. Probeer het zo opnieuw.' });
+      else problem({ fatal: false, msg: uiText('uiOpnames.spotifyReageertNuNietProbeer') });
       clock.set(clock.time(), false, 0);
     }
   };
@@ -504,9 +505,9 @@ export function spotifyConnectSource(track: string, label: string, box: HTMLElem
     if (r.ok) return false;
     const why = reasonOf(r.j, r.status);
     clock.set(clock.time(), false, 0);
-    if (why === 'device') problem({ fatal: false, msg: 'Er staat geen Spotify open. Open Spotify op je telefoon of computer en druk dan opnieuw op afspelen.', open: 'https://open.spotify.com/track/' + track });
+    if (why === 'device') problem({ fatal: false, msg: uiText('uiOpnames.erStaatGeenSpotifyOpen'), open: 'https://open.spotify.com/track/' + track });
     else if (why === 'premium' || why === 'consent' || why === 'relink' || why === 'plek') stop(why);
-    else problem({ fatal: false, msg: why === 'quota' ? 'Spotify remt deze server even af. Probeer het zo opnieuw.' : 'Spotify reageert nu niet. Probeer het zo opnieuw.' });
+    else problem({ fatal: false, msg: why === 'quota' ? uiText('uiOpnames.spotifyRemtDezeServerEven') : uiText('uiOpnames.spotifyReageertNuNietProbeer') });
     return true;
   };
   return {

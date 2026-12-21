@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // The iframe only accepts a suggestion. The provider owns the real rate.
 // Keep this independent of the last practice speed chosen for a local file.
 import { RATES } from '../music/stems.ts';
@@ -7,7 +8,7 @@ export const audioRates = [...RATES, 1.25, 1.5];
 const speedLabel = (rate: number) => rate === 1 ? 'Normaal tempo' : Math.round(rate * 100) + '%';
 export function speedPicker(id: 'rSpeed' | 'dkRate' | 'npRate', current: number) {
   const rates = audioRates.includes(current) ? audioRates : [...audioRates, current].sort((a,b) => a-b);
-  return `<select class="np-speed" id="${id}" aria-label="Afspeelsnelheid" data-tip="Afspeelsnelheid (de toonhoogte blijft gelijk)">${rates.map(v =>
+  return `<select class="np-speed" id="${id}" aria-label="${uiAttribute('uiLiedjes.afspeelsnelheid')}" data-tip="${uiAttribute('uiOpnames.afspeelsnelheidDeToonhoogteBlijftGelijk')}">${rates.map(v =>
     `<option value="${v}"${v === current ? ' selected' : ''}>${speedLabel(v)}</option>`).join('')}</select>`;
 }
 
@@ -50,8 +51,8 @@ export function drawSpeed(select: HTMLSelectElement, source: Source | null, loca
   const iframe = source?.videoRates;
   const choices = iframe ? iframe.rates() : audioRates;
   const current = iframe ? iframe.current() : local;
-  const label = source?.kind === 'spotify' ? 'Spotify laat de afspeelsnelheid niet aanpassen.'
-    : iframe && choices.length < 2 ? 'Deze YouTube-video biedt geen andere snelheid.' : '';
+  const label = source?.kind === 'spotify' ? uiText('uiLiedjes.spotifyLaatDeAfspeelsnelheidNiet')
+    : iframe && choices.length < 2 ? uiText('uiLiedjes.dezeYouTubeVideoBiedtGeen') : '';
   let note = document.getElementById('dkRateNote');
   if (!note) {
     note = Object.assign(document.createElement('span'), { id: 'dkRateNote', className: 'small' });

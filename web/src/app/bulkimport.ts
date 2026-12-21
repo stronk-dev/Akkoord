@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Verhuizen naar Akkoord (bulk import, docs/UX.md §4s): drop a folder or a
 // zip (read in the browser, zip.ts) of ChordPro, OnSong, plain text and PDFs.
 // A review list marks each file nieuw / mogelijk dubbel (title match) /
@@ -67,7 +68,7 @@ async function gather(src: DataTransfer | FileList): Promise<{ found: Found[]; s
     if (/(^|\/)\./.test(name)) continue;
     if (/\.(?:zip|backup)$/i.test(name)) {
       try {
-        if (f.size > 400 * MB) throw new Error('Meer dan 400 MB. Pak het bestand uit en kies alleen de liedjes en setlijsten.');
+        if (f.size > 400 * MB) throw new Error(uiText('uiLiedjes.meerDan400MBPak'));
         const backup = /\.backup$/i.test(name);
         let db = false;
         const z = await unzip(new Uint8Array(await f.arrayBuffer()), (n,bytes) => {
@@ -79,7 +80,7 @@ async function gather(src: DataTransfer | FileList): Promise<{ found: Found[]; s
         for (const e of z.entries) found.push({ ...e, backup });
         skipped.push(...z.skipped);
         if (db || !z.entries.length) skipped.push({name,why:backup ?
-          'OnSong-database en media overgeslagen. Ontbreekt er iets? Exporteer de liedjes als OnSong-tekst en de setlijsten als titellijsten.' : 'Geen leesbare bestanden gevonden.'});
+          uiText('uiLiedjes.onsongDatabaseEnMediaOvergeslagen') : uiText('uiLiedjes.geenLeesbareBestandenGevonden')});
       } catch (e) {
         if (e instanceof SelectionLimit) throw e;
         skipped.push({ name, why: (e as Error).message });
@@ -103,31 +104,31 @@ let busy = false;
 let move: ReturnType<typeof formDialog> | undefined;
 
 export function openBulkImport(drop?: DataTransfer | FileList) {
-  if (!app.me || !full()) { toast('Verhuizen naar Akkoord is voor bandleden: meld je eerst aan.'); return }
+  if (!app.me || !full()) { toast(uiText('uiLiedjes.verhuizenNaarAkkoordIsVoor')); return }
   let d = document.getElementById('bulkImport') as HTMLDialogElement | null;
   if (!d) {
     move = formDialog('panel');
     d = move.dialog;
     d.id = 'bulkImport'; d.className = 'bulk';
     d.setAttribute('aria-labelledby', 'biTitle');
-    d.innerHTML = `<div class="row"><h2 id="biTitle">${icon('upload')} Verhuizen naar Akkoord</h2><span class="sp"></span><button data-b="x" aria-label="Sluiten">${icon('x')}</button></div>
+    d.innerHTML = `<div class="row"><h2 id="biTitle">${icon('upload')} ${uiText('songs.bulk')}</h2><span class="sp"></span><button data-b="x" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></div>
       <div id="biStart">
         <label class="bi-drop" id="biDrop">Sleep een map of een zip hierheen
-          <span class="small">BandHelper, OnSong, ChordPro, tekst en pdf’s. Je bekijkt alles eerst op dit apparaat en kiest wat je met de band deelt.</span>
-          <span class="row"><button type="button" data-b="files">${icon('file')} Bestanden of zip kiezen</button><button type="button" data-b="dir">Map kiezen</button></span>
+          <span class="small">${uiText('uiLiedjes.bandhelperOnSongChordProTekstEn')}</span>
+          <span class="row"><button type="button" data-b="files">${icon('file')} ${uiText('uiLiedjes.bestandenOfZipKiezen')}</button><button type="button" data-b="dir">${uiText('uiLiedjes.mapKiezen')}</button></span>
         </label>
         <input type="file" id="biFiles" multiple hidden accept=".zip,.cho,.chopro,.chordpro,.crd,.pro,.onsong,.txt,.pdf,.backup,.csv,.tsv,.setlist,.json,.plist">
         <input type="file" id="biDir" hidden webkitdirectory multiple>
-        <details class="small"><summary>Exporteren uit BandHelper of OnSong</summary>
-          <p><b>BandHelper</b> Kies Export op de pagina Songs. Bewaar het werkblad als CSV of tabbestand met kolomnamen. Gebruik de kolommen Title, Artist, Key, Tempo, Lyrics, Chords en Notes. Alleen Title is verplicht.</p>
-          <p><b>OnSong</b> Kies een .backup voor de losse liedbestanden. Liedjes en sets die alleen in de database staan, kun je apart exporteren als OnSong-tekst en titellijsten.</p>
-          <p><b>Setlijsten</b> Voeg een tabel met Set List, Title en eventueel Artist toe, of een bestand met één titel per regel, bijvoorbeeld Zaterdag.setlist.</p>
+        <details class="small"><summary>${uiText('uiLiedjes.exporterenUitBandHelperOfOnSong')}</summary>
+          <p><b>${uiText('uiLiedjes.bandhelper')}</b> ${uiText('uiLiedjes.kiesExportOpDePagina')}</p>
+          <p><b>${uiText('uiLiedjes.onsong')}</b> ${uiText('uiLiedjes.kiesEenBackupVoorDe')}</p>
+          <p><b>${uiText('rail.setlijsten')}</b> Voeg een tabel met Set List, Title en eventueel Artist toe, of een bestand met één titel per regel, bijvoorbeeld Zaterdag.setlist.</p>
         </details>
       </div>
       <div id="biReview" hidden>
         <p id="biSum" role="status"></p>
         <div class="bi-list"><div id="biSets"></div><ul id="biList"></ul></div>
-        <div class="row"><button data-b="again">Andere bestanden</button><span class="sp"></span><button class="pri" data-b="go" id="biGo"></button></div>
+        <div class="row"><button data-b="again">${uiText('uiLiedjes.andereBestanden')}</button><span class="sp"></span><button class="pri" data-b="go" id="biGo"></button></div>
       </div>
       <div id="biProgress" role="status" class="small"></div>`;
     document.body.append(d);
@@ -194,7 +195,7 @@ function plist(source: string): unknown {
     }
   }
   const el = doc.querySelector('plist > *');
-  if (!el) throw new Error('Alleen leesbare XML-plists met setlijsten.');
+  if (!el) throw new Error(uiText('uiLiedjes.alleenLeesbareXMLPlistsMet'));
   return value(el,0);
 }
 
@@ -207,9 +208,9 @@ async function take(src: DataTransfer | FileList) {
   try {
     const [{ found, skipped }, existing, sets] = await Promise.all([gather(src),
       api<(Ref & {id:number})[]>('GET', '/api/songs'), api<{name:string}[]>('GET','/api/setlists')]);
-    if (!existing.ok || !sets.ok || reviewedBy !== owner()) throw new Error('De band kon niet worden gecontroleerd. Probeer het opnieuw.');
+    if (!existing.ok || !sets.ok || reviewedBy !== owner()) throw new Error(uiText('uiLiedjes.deBandKonNietWorden'));
     review(found, skipped, existing.j, sets.j);
-    prog.textContent = rows.length || lists.length ? '' : 'Geen bestanden gevonden.';
+    prog.textContent = rows.length || lists.length ? '' : uiText('uiLiedjes.geenBestandenGevonden');
   } catch(e) { prog.textContent = (e as Error).message }
   finally { busy = false; draw() }
 }
@@ -217,16 +218,16 @@ async function take(src: DataTransfer | FileList) {
 function review(found: Found[], skipped: {name:string; why:string}[], songs: (Ref & {id:number})[], existing: {name:string}[]) {
   const next: Row[] = [], sets: List[] = [];
   for (const f of found) {
-    if (sets.length > MAX_FILES || skipped.length > 2000 || sets.reduce((n,s)=>n+s.items.length,0)>5000) throw new Error('Te veel setlijsten of overgeslagen regels. Kies een kleinere selectie.');
-    if (next.length > MAX_FILES) throw new Error('Meer dan 1000 liedjes. Kies een kleinere selectie.');
+    if (sets.length > MAX_FILES || skipped.length > 2000 || sets.reduce((n,s)=>n+s.items.length,0)>5000) throw new Error(uiText('uiLiedjes.teVeelSetlijstenOfOvergeslagen'));
+    if (next.length > MAX_FILES) throw new Error(uiText('uiLiedjes.meerDan1000LiedjesKies'));
     if (/\.(csv|tsv|txt|text|json|plist|setlist)$/i.test(f.name)) {
       try {
         const name = f.name, raw = text(f.data);
-        if (raw.includes('\0')) throw new Error('Geen leesbaar tekstbestand.');
+        if (raw.includes('\0')) throw new Error(uiText('uiLiedjes.geenLeesbaarTekstbestand'));
         if (/\.(json|plist)$/i.test(name)) {
           const data = /\.json$/i.test(name) ? JSON.parse(raw) : plist(raw);
           const parsed = readSets(name,data);
-          if (!parsed.length) throw new Error('Geen leesbare setlijst gevonden.');
+          if (!parsed.length) throw new Error(uiText('uiLiedjes.geenLeesbareSetlijstGevonden'));
           sets.push(...parsed);
           continue;
         }
@@ -244,7 +245,7 @@ function review(found: Found[], skipped: {name:string; why:string}[], songs: (Re
     const { kind, why } = kindOf(f.name);
     const r: Row = { name: f.name, kind, why, verdict: 'overslaan', take: false, open: false };
     if (kind === 'pdf') {
-      if (String.fromCharCode(...f.data.subarray(0, 5)) !== '%PDF-') { r.kind = 'skip'; r.why = 'geen geldige PDF' }
+      if (String.fromCharCode(...f.data.subarray(0, 5)) !== '%PDF-') { r.kind = 'skip'; r.why = uiText('uiLiedjes.geenGeldigePDF') }
       else { r.song = pdfSong(f.name); r.pdf = f.data }
     } else if (kind !== 'skip') {
       try { r.song = readBulk(f.name.split('/').pop()!, text(f.data)) } catch (e) { r.kind = 'skip'; r.why = (e as Error).message }
@@ -254,7 +255,7 @@ function review(found: Found[], skipped: {name:string; why:string}[], songs: (Re
     r.verify = r.song && verifyBackup(f.name,f.backup);
     next.push(r);
   }
-  if (next.length > MAX_FILES || sets.length > MAX_FILES || skipped.length > 2000 || sets.reduce((n,s)=>n+s.items.length,0)>5000) throw new Error('Te veel liedjes of setlijsten tegelijk. Splits de selectie op.');
+  if (next.length > MAX_FILES || sets.length > MAX_FILES || skipped.length > 2000 || sets.reduce((n,s)=>n+s.items.length,0)>5000) throw new Error(uiText('uiLiedjes.teVeelLiedjesOfSetlijsten'));
   for (const s of skipped) next.push({ name: s.name, kind: 'skip', why: s.why, verdict: 'overslaan', take: false, open: false });
   const v = verdicts(next.map(r => r.song ? r.song.title : null), songs.map(s => s.title));
   const existingSong = referenceResolver(songs);
@@ -285,18 +286,18 @@ function drawSets(resolve: ReturnType<typeof choices>) {
     const existing = targets.filter(t=>t?.id).length;
     const blocked = missing || s.items.length>200;
     if (s.take && !blocked && !s.done) total++;
-    const desc = s.items.length>200 ? 'Maximaal 200 nummers per setlijst' : missing ? `${missing} niet eenduidig gekoppeld. Bekijk de volgorde.` :
-      `${existing} uit de band · ${targets.length-existing} uit deze import`;
-    const details = s.open ? `<ol class="bi-order">${s.items.map((r,j)=>`<li>${esc(r.title || 'Geen titel')}${r.artist ? ' · '+esc(r.artist) : ''} <span>${!targets[j] ? 'Geen unieke match' : targets[j]?.id ? 'Uit de band' : 'Nieuwe import'}</span></li>`).join('')}</ol>` : '';
-    const controls = s.done ? (s.done === 'ok' ? 'Geïmporteerd' : 'Mislukt') : blocked ? 'Overgeslagen' :
-      `<span class="seg" role="group" aria-label="Setlijst importeren of overslaan"><button class="${s.take?'on':''}" data-r="take" aria-pressed="${s.take}">Importeren</button><button class="${!s.take?'on':''}" data-r="skip" aria-pressed="${!s.take}">Overslaan</button></span>`;
-    return `<section class="bi-row" data-set-row="${i}"><div class="bi-main"><span class="bi-badge ${blocked || s.duplicate ? 'dup':'new'}">${s.duplicate?'Mogelijk dubbel':'Setlijst'}</span><b>${esc(s.name)}</b><div class="small">${desc}</div></div>
-      <div class="bi-ctl">${controls}<button class="sm" data-r="pre" aria-expanded="${s.open}">Volgorde (${s.items.length})</button></div>${details}</section>`;
+    const desc = s.items.length>200 ? uiText('uiLiedjes.maximaal200NummersPerSetlijst') : missing ? `${missing} ${uiText('uiLiedjes.nietEenduidigGekoppeldBekijkDe')}` :
+      `${existing} ${uiText('uiLiedjes.uitDeBand')} ${targets.length-existing} ${uiText('uiLiedjes.uitDezeImport')}`;
+    const details = s.open ? `<ol class="bi-order">${s.items.map((r,j)=>`<li>${esc(r.title || uiText('uiLiedjes.geenTitel'))}${r.artist ? ' · '+esc(r.artist) : ''} <span>${!targets[j] ? uiText('uiLiedjes.geenUniekeMatch') : targets[j]?.id ? uiText('uiLiedjes.uitDeBand2') : uiText('uiLiedjes.nieuweImport')}</span></li>`).join('')}</ol>` : '';
+    const controls = s.done ? (s.done === 'ok' ? 'Geïmporteerd' : uiText('uiLiedjes.mislukt')) : blocked ? 'Overgeslagen' :
+      `<span class="seg" role="group" aria-label="${uiAttribute('uiLiedjes.setlijstImporterenOfOverslaan')}"><button class="${s.take?'on':''}" data-r="take" aria-pressed="${s.take}">${uiText('songs.import')}</button><button class="${!s.take?'on':''}" data-r="skip" aria-pressed="${!s.take}">${uiText('tour.skip')}</button></span>`;
+    return `<section class="bi-row" data-set-row="${i}"><div class="bi-main"><span class="bi-badge ${blocked || s.duplicate ? 'dup':'new'}">${s.duplicate?'Mogelijk dubbel':uiText('agenda.setlist')}</span><b>${esc(s.name)}</b><div class="small">${desc}</div></div>
+      <div class="bi-ctl">${controls}<button class="sm" data-r="pre" aria-expanded="${s.open}">${uiText('uiLiedjes.volgorde')}${s.items.length})</button></div>${details}</section>`;
   }).join('');
   return total;
 }
 
-const FORMAT: Record<BulkKind, string> = { chordpro: 'ChordPro', onsong: 'OnSong', text: 'Tekst', pdf: 'PDF', skip: 'overgeslagen' };
+const FORMAT: Record<BulkKind, string> = uiTable(() => ({ chordpro: 'ChordPro', onsong: 'OnSong', text: uiText('songs.textTab'), pdf: 'PDF', skip: 'overgeslagen' }));
 
 function draw() {
   const d = document.getElementById('bulkImport');
@@ -309,26 +310,26 @@ function draw() {
   const count = (k: BulkKind) => rows.filter(r => r.kind === k).length;
   const kinds = (['chordpro', 'onsong', 'text', 'pdf'] as BulkKind[]).filter(k => count(k)).map(k => `${count(k)} ${FORMAT[k]}`);
   const dups = rows.filter(r => r.verdict === 'dubbel').length, skip = count('skip');
-  $('biSum').innerHTML = `<b>${rows.length} bestand${rows.length === 1 ? '' : 'en'} gevonden</b>: ${kinds.join(', ') || 'geen liedjes'}${skip ? `, ${skip} overgeslagen` : ''}.` +
-    (dups ? ` ${dups} mogelijk dubbel (zelfde titel): die staan op overslaan, zet ze aan als het toch een ander liedje is.` : '');
-  if (lists.length) $('biSum').textContent = `${rows.filter(r=>r.song).length} liedjes · ${lists.length} setlijst${lists.length===1?'':'en'}${dups?' · '+dups+' mogelijk dubbel':''}${skip?' · '+skip+' overgeslagen':''}`;
+  $('biSum').innerHTML = `<b>${rows.length} bestand${rows.length === 1 ? '' : 'en'} gevonden</b>: ${kinds.join(', ') || uiText('uiLiedjes.geenLiedjes')}${skip ? `, ${skip} overgeslagen` : ''}.` +
+    (dups ? ` ${dups} ${uiText('uiLiedjes.mogelijkDubbelZelfdeTitelDie')}` : '');
+  if (lists.length) $('biSum').textContent = `${rows.filter(r=>r.song).length} ${uiText('uiLiedjes.liedjes')} ${lists.length} setlijst${lists.length===1?'':'en'}${dups?' · '+dups+' mogelijk dubbel':''}${skip?' · '+skip+' overgeslagen':''}`;
   $('biList').innerHTML = rows.map((r, i) => {
-    const badge = r.kind === 'skip' ? `<span class="bi-badge skip">Overgeslagen</span>` : r.verdict === 'dubbel' ? `<span class="bi-badge dup">Mogelijk dubbel</span>` : `<span class="bi-badge new">Nieuw</span>`;
-    const sub = r.kind === 'skip' ? esc(r.why ?? '') : [r.table ? 'Tabel' : FORMAT[r.kind], r.verify && 'Controleer dit bestand voor je het deelt', r.song?.key && 'toonsoort ' + r.song.key, r.song?.sections.length ? `${r.song.sections.length} sectie${r.song.sections.length===1?'':'s'}` : '',
-      r.kind === 'pdf' ? 'PDF wordt bijlage, tekst overtypen' : ''].filter(Boolean).map(x => esc(x)).join(' · ');
-    const dup = r.dup ? ` · zelfde titel als <a href="/liedjes/${r.dup.id}" target="_blank" rel="noopener">${esc(r.dup.title)}</a>` : '';
-    const ctl = r.kind === 'skip' || r.done ? '' : `<span class="seg" role="group" aria-label="Importeren of overslaan"><button class="${r.take ? 'on' : ''}" data-r="take" aria-pressed="${r.take}">Importeren</button><button class="${r.take ? '' : 'on'}" data-r="skip" aria-pressed="${!r.take}">Overslaan</button></span>`;
-    const done = r.done === 'ok' ? `<span class="bi-badge new">${icon('check')} Geïmporteerd</span>` : r.done === 'fail' ? `<span class="bi-badge skip">Mislukt</span>` : '';
+    const badge = r.kind === 'skip' ? `<span class="bi-badge skip">${uiText('uiLiedjes.overgeslagen')}</span>` : r.verdict === 'dubbel' ? `<span class="bi-badge dup">${uiText('uiLiedjes.mogelijkDubbel')}</span>` : `<span class="bi-badge new">${uiText('uiLiedjes.nieuw2')}</span>`;
+    const sub = r.kind === 'skip' ? esc(r.why ?? '') : [r.table ? 'Tabel' : FORMAT[r.kind], r.verify && uiText('uiLiedjes.controleerDitBestandVoorJe'), r.song?.key && 'toonsoort ' + r.song.key, r.song?.sections.length ? `${r.song.sections.length} sectie${r.song.sections.length===1?'':'s'}` : '',
+      r.kind === 'pdf' ? uiText('uiLiedjes.pdfWordtBijlageTekstOvertypen') : ''].filter(Boolean).map(x => esc(x)).join(' · ');
+    const dup = r.dup ? ` ${uiText('uiLiedjes.zelfdeTitelAls')} <a href="/liedjes/${r.dup.id}" target="_blank" rel="noopener">${esc(r.dup.title)}</a>` : '';
+    const ctl = r.kind === 'skip' || r.done ? '' : `<span class="seg" role="group" aria-label="${uiAttribute('uiLiedjes.importerenOfOverslaan')}"><button class="${r.take ? 'on' : ''}" data-r="take" aria-pressed="${r.take}">${uiText('songs.import')}</button><button class="${r.take ? '' : 'on'}" data-r="skip" aria-pressed="${!r.take}">${uiText('tour.skip')}</button></span>`;
+    const done = r.done === 'ok' ? `<span class="bi-badge new">${icon('check')} Geïmporteerd</span>` : r.done === 'fail' ? `<span class="bi-badge skip">${uiText('uiLiedjes.mislukt')}</span>` : '';
     return `<li class="bi-row" data-i="${i}" data-verdict="${r.kind === 'skip' ? 'overslaan' : r.verdict}">
       <div class="bi-main">${badge}<b class="bi-t">${esc(r.song?.title ?? r.name.split('/').pop())}</b>${r.song?.artist ? ` <span class="small">${esc(r.song.artist)}</span>` : ''}
         <div class="small">${sub}${dup} · <span class="bi-file">${esc(r.name)}</span></div></div>
-      <div class="bi-ctl">${done}${ctl}${r.song ? `<button class="sm" data-r="pre" aria-expanded="${r.open}">Voorbeeld</button>` : ''}</div>
+      <div class="bi-ctl">${done}${ctl}${r.song ? `<button class="sm" data-r="pre" aria-expanded="${r.open}">${uiText('uiLiedjes.voorbeeld')}</button>` : ''}</div>
       ${r.open && r.song ? `<pre class="bi-pre">${esc(r.song.body)}</pre>` : ''}</li>`;
   }).join('');
   const n = rows.filter(r => r.take && !r.done && r.song).length;
   const go = $<HTMLButtonElement>('biGo');
   const selection = [n && `${n} liedje${n===1?'':'s'}`, setCount && `${setCount} setlijst${setCount===1?'':'en'}`].filter(Boolean).join(' en ');
-  go.textContent = selection ? selection+' importeren' : 'Niets gekozen';
+  go.textContent = selection ? selection+' importeren' : uiText('uiLiedjes.nietsGekozen');
   go.disabled = !selection || busy;
 }
 
@@ -340,7 +341,7 @@ async function upload(song: number, name: string, data: Uint8Array) {
 
 async function run() {
   if (busy) return;
-  if (!app.me || !full() || reviewedBy !== owner()) { toast('Open de bestanden opnieuw in de juiste band.'); return }
+  if (!app.me || !full() || reviewedBy !== owner()) { toast(uiText('uiLiedjes.openDeBestandenOpnieuwIn')); return }
   busy = true; draw();
   const resolve = choices();
   const wanted = lists.filter(s=>s.take && !s.done && s.items.length<=200 && resolve(s).every(Boolean));
@@ -348,7 +349,7 @@ async function run() {
   let ok = 0;
   for (const [k, r] of todo.entries()) {
     if (owner() !== reviewedBy) break;
-    $('biProgress').textContent = `Importeren ${k + 1} van ${todo.length}: ${r.song!.title}`;
+    $('biProgress').textContent = `${uiText('songs.import')} ${k + 1} ${uiText('uiAgenda.van')} ${todo.length}: ${r.song!.title}`;
     const c = await api<{ id: number }>('POST', '/api/songs', { body: r.song!.body });
     r.done = c.ok && (!r.pdf || await upload(c.j.id, r.name.split('/').pop()!, r.pdf)) ? 'ok' : 'fail';
     if (r.done === 'ok') { ok++; r.id = c.j.id }
@@ -362,9 +363,9 @@ async function run() {
     if (saved) sets++;
   }
   busy = false;
-  $('biProgress').textContent = `${ok} van ${todo.length} geïmporteerd.${wanted.length ? ' Setlijsten: '+sets+' van '+wanted.length+'.' : ''}${todo.length - ok ? ' Probeer de mislukte later opnieuw.' : ''}`;
+  $('biProgress').textContent = `${ok} ${uiText('uiAgenda.van')} ${todo.length} geïmporteerd.${wanted.length ? ' Setlijsten: '+sets+' van '+wanted.length+'.' : ''}${todo.length - ok ? ` ${uiText('uiLiedjes.probeerDeMislukteLaterOpnieuw')}` : ''}`;
   draw();
-  if (ok) { toast(`${ok} liedje${ok === 1 ? '' : 's'} verhuisd naar Akkoord.`, 5000, 'nod'); mascot('sing', 2000) }
+  if (ok) { toast(`${ok} liedje${ok === 1 ? '' : 's'} ${uiText('uiLiedjes.verhuisdNaarAkkoord')}`, 5000, 'nod'); mascot('sing', 2000) }
   window.dispatchEvent(new Event('akkoord:songs'));
 }
 
@@ -384,7 +385,7 @@ export async function showSongFiles(id: number | null) {
   if (!id || !app.me || !full()) { el.innerHTML = ''; return }
   const r = await api<FileInfo[]>('GET', `/api/songs/${id}/files`, undefined, true);
   if (shown !== id) return;
-  el.innerHTML = r.ok ? r.j.map(f => `<button class="sm lnk" data-file="${f.id}" data-tip="De PDF naast een tekstvak: typ het liedje over">${icon('file')} ${esc(f.name)}</button>`).join(' ') : '';
+  el.innerHTML = r.ok ? r.j.map(f => `<button class="sm lnk" data-file="${f.id}" data-tip="${uiAttribute('uiLiedjes.dePDFNaastEenTekstvak')}">${icon('file')} ${esc(f.name)}</button>`).join(' ') : '';
   el.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-file]');
     const f = b && r.j.find(x => x.id === +b.dataset.file!);
@@ -401,12 +402,12 @@ export function openOvertypen(song: number, f: FileInfo) {
   d.setAttribute('aria-label', 'Overtypen naast de PDF');
   d.innerHTML = `<div class="row"><h2>${icon('file')} Overtypen: ${esc(host.title() || f.name)}</h2><span class="sp"></span>
       <a class="btn sm" href="${esc(bp(`/api/songs/${song}/files/${f.id}`))}" target="_blank" rel="noopener">PDF apart openen</a>
-      <button data-o="del" class="sm">Bijlage verwijderen</button><button data-o="x" aria-label="Sluiten">${icon('x')}</button></div>
+      <button data-o="del" class="sm">${uiText('uiLiedjes.bijlageVerwijderen')}</button><button data-o="x" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></div>
     <div class="ps-panes">
       <iframe id="psPdf" title="${esc(f.name)}" src="${esc(bp(`/api/songs/${song}/files/${f.id}`))}"></iframe>
-      <div class="ps-ed"><label class="small" for="psText">Akkoorden boven de regels, secties tussen [haken]. Bewaren maakt een nieuwe versie.</label>
+      <div class="ps-ed"><label class="small" for="psText">${uiText('uiLiedjes.akkoordenBovenDeRegelsSecties')}</label>
         <textarea id="psText" spellcheck="false" wrap="off"></textarea>
-        <div class="row"><span class="small" id="psState"></span><span class="sp"></span><button class="pri" data-o="save">Bewaren</button></div></div>
+        <div class="row"><span class="small" id="psState"></span><span class="sp"></span><button class="pri" data-o="save">${uiText('firstcard.save')}</button></div></div>
     </div>`;
   document.body.append(d);
   const ta = d.querySelector<HTMLTextAreaElement>('#psText')!;
@@ -414,18 +415,18 @@ export function openOvertypen(song: number, f: FileInfo) {
   let base = ta.value;
   const save = () => {
     if (ta.value === base) return true;
-    if (!host!.set(ta.value)) { toast('Bewaren lukte niet: open het liedje van de band.', 4000, 'shake'); return false }
-    base = ta.value; d.querySelector('#psState')!.textContent = 'Bewaard.';
+    if (!host!.set(ta.value)) { toast(uiText('uiLiedjes.bewarenLukteNietOpenHet'), 4000, 'shake'); return false }
+    base = ta.value; d.querySelector('#psState')!.textContent = uiText('firstsub.saved');
     return true;
   };
   d.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-o]');
-    if (b?.dataset.o === 'save') { if (save()) toast('Bewaard als nieuwe versie.', 2500, 'nod') }
+    if (b?.dataset.o === 'save') { if (save()) toast(uiText('uiLiedjes.bewaardAlsNieuweVersie'), 2500, 'nod') }
     if (b?.dataset.o === 'x') return;
     if (b?.dataset.o === 'del') {
-      if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Echt verwijderen?'; return }
+      if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = uiText('setlist.really'); return }
       const r = await api('DELETE', `/api/songs/${song}/files/${f.id}`);
-      if (r.ok) { d.close(); toast('Bijlage verwijderd.'); void showSongFiles(song) } else toast('Verwijderen lukte niet.');
+      if (r.ok) { d.close(); toast(uiText('uiLiedjes.bijlageVerwijderd')); void showSongFiles(song) } else toast(uiText('uiLiedjes.verwijderenLukteNiet'));
     }
   });
   d.addEventListener('close', () => d.remove());

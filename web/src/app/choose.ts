@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 import { overlay, esc, modal } from './core.ts';
 import { icon } from './icons.ts';
 
@@ -7,8 +8,8 @@ export function choose(title: string, rows: Choice[], create?: string): Promise<
   const d = document.createElement('dialog');
   d.className = 'dlg choose';
   d.setAttribute('aria-label', title);
-  d.innerHTML = `<header class="jhead"><h2>${esc(title)}</h2><button aria-label="Sluiten">${icon('x')}</button></header>
-    <input autofocus type="search" placeholder="Zoeken…" aria-label="Zoeken">
+  d.innerHTML = `<header class="jhead"><h2>${esc(title)}</h2><button aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></header>
+    <input autofocus type="search" placeholder="${uiAttribute('uiLiedjes.zoeken')}" aria-label="${uiAttribute('search.label')}">
     <div class="choices ovBody"></div>
     ${create ? `<button class="sm" data-new>${icon('plus')} ${esc(create)}</button>` : ''}`;
   document.body.append(d);
@@ -19,7 +20,7 @@ export function choose(title: string, rows: Choice[], create?: string): Promise<
     const draw = () => {
       const term = input.value.toLocaleLowerCase().trim();
       const shown = rows.filter(r => (r.name + ' ' + (r.detail || '')).toLocaleLowerCase().includes(term));
-      list.innerHTML = shown.map(row => `<button data-choice="${row.id}"><span>${esc(row.name)}${row.detail ? `<small>${esc(row.detail)}</small>` : ''}</span>${icon('right')}</button>`).join('') || '<p class="small">Geen resultaten.</p>';
+      list.innerHTML = shown.map(row => `<button data-choice="${row.id}"><span>${esc(row.name)}${row.detail ? `<small>${esc(row.detail)}</small>` : ''}</span>${icon('right')}</button>`).join('') || `<p class="small">${uiText('uiLiedjes.geenResultaten')}</p>`;
     };
     d.onclose = () => { d.remove(); resolve(picked) };
     list.onclick = e => {
@@ -31,7 +32,7 @@ export function choose(title: string, rows: Choice[], create?: string): Promise<
     input.oninput = draw;
     input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) list.querySelector('button')?.click() };
     d.querySelector('[data-new]')?.addEventListener('click', async () => {
-      const name = await modal({ title: create!, field: { label: 'Naam', value: input.value.trim() }, ok: 'Maken en toevoegen' });
+      const name = await modal({ title: create!, field: { label: uiText('set.name'), value: input.value.trim() }, ok: uiText('uiLiedjes.makenEnToevoegen') });
       if (typeof name === 'string' && name.trim()) { picked = { id: 0, name: name.trim() }; d.close() }
     });
     draw(); overlay({ kind: 'panel', root: d, head: d.querySelector('header')! });

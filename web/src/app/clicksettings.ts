@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Song-wide pattern, stored as ordinary text in the current revision.
 import { formDialog, esc } from './core.ts';
 import { accentGroups, parseGroups, parseMeter, readMeter, type Meter } from '../music/beat.ts';
@@ -7,14 +8,14 @@ export function choosePattern(name:string, time?:string, tempo?:string):Promise<
   const { dialog: box, show: showForm } = formDialog('ask');
   box.className='dlg'; box.id='clickSettings'; box.setAttribute('aria-labelledby','clickTitle');
   box.innerHTML=`<form method="dialog">
-    <h2 id="clickTitle">Klik instellen</h2>
-    <p class="small"><b>${esc(name)}</b><br>${esc(tempo || 'Geen vast tempo')} · Het liedtempo en settempo blijven gelijk.</p>
-    <label class="dlgf"><span>Maatsoort</span><input id="clickTime" required maxlength="8" value="${meter.beats}/${meter.unit}"></label>
-    <label class="dlgf"><span>Accenten</span><input id="clickGroups" maxlength="64" value="${meter.groups?.join('+') ?? ''}" aria-describedby="clickHelp"></label>
-    <p class="small" id="clickHelp">Elke groep begint met een accent. Schrijf bijvoorbeeld 3+2+2 voor 7/8 of laat leeg voor de standaardindeling.</p>
-    <label class="dlgf"><span>Onderverdeling</span><select id="clickDiv"><option value="1">Alleen de tel</option><option value="2">Twee per tel (achtsten in 4/4)</option><option value="3">Triolen</option></select></label>
-    <p class="small">De band krijgt een nieuwe versie van het liedje.</p>
-    <div class="dlga"><button type="button">Annuleren</button><button class="pri">Bewaren voor de band</button></div>
+    <h2 id="clickTitle">${uiText('uiLiedjes.klikInstellen')}</h2>
+    <p class="small"><b>${esc(name)}</b><br>${esc(tempo || uiText('uiLiedjes.geenVastTempo'))} ${uiText('uiLiedjes.hetLiedtempoEnSettempoBlijven')}</p>
+    <label class="dlgf"><span>${uiText('uiLiedjes.maatsoort')}</span><input id="clickTime" required maxlength="8" value="${meter.beats}/${meter.unit}"></label>
+    <label class="dlgf"><span>${uiText('uiLiedjes.accenten')}</span><input id="clickGroups" maxlength="64" value="${meter.groups?.join('+') ?? ''}" aria-describedby="clickHelp"></label>
+    <p class="small" id="clickHelp">${uiText('uiLiedjes.elkeGroepBegintMetEen')}</p>
+    <label class="dlgf"><span>${uiText('uiLiedjes.onderverdeling')}</span><select id="clickDiv"><option value="1">${uiText('uiLiedjes.alleenDeTel')}</option><option value="2">${uiText('uiLiedjes.tweePerTelAchtstenIn')}</option><option value="3">${uiText('tabsheet.triplets')}</option></select></label>
+    <p class="small">${uiText('uiLiedjes.deBandKrijgtEenNieuwe')}</p>
+    <div class="dlga"><button type="button">${uiText('firstsub.cancel')}</button><button class="pri">${uiText('uiLiedjes.bewarenVoorDeBand')}</button></div>
   </form>`;
   document.body.append(box);
   const signature=box.querySelector<HTMLInputElement>('#clickTime')!, groups=box.querySelector<HTMLInputElement>('#clickGroups')!;
@@ -22,10 +23,10 @@ export function choosePattern(name:string, time?:string, tempo?:string):Promise<
   div.value=String(meter.subdivision ?? 1);
   function validate():Meter | null {
     const m=/^\s*\d{1,2}\s*(?:\/\s*\d{1,2})?\s*$/.test(signature.value) ? readMeter(signature.value) : null;
-    signature.setCustomValidity(m ? '' : 'Kies een maat met 1 tot 16 tellen, bijvoorbeeld 4/4 of 6/8.');
+    signature.setCustomValidity(m ? '' : uiText('uiLiedjes.kiesEenMaatMet1'));
     groups.placeholder=m ? accentGroups(m).join('+') : '';
     const pattern=m && parseGroups(groups.value,m.beats);
-    groups.setCustomValidity(m && groups.value.trim() && !pattern ? `De groepen moeten samen ${m.beats} tellen zijn.` : '');
+    groups.setCustomValidity(m && groups.value.trim() && !pattern ? `De groepen moeten samen ${m.beats} ${uiText('uiLiedjes.tellenZijn')}` : '');
     if (m && pattern) m.groups=pattern;
     if (m && (div.value==='2' || div.value==='3')) m.subdivision=div.value==='2' ? 2 : 3;
     return m;

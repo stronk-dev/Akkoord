@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // The avondstrook (K27 step 2, UX §4aq): an evening as a strip. Each song is
 // a coloured block with its name, talk is hatched ("praten 6 min"), a second
 // recording of the same evening is a second lane, MARK presses are ticks,
@@ -139,7 +140,7 @@ export function strookHtml(st: Strook, l: StrookLayout, r: StrookRender): string
       const txt = it.long ? `praten ${mins(s.end - s.start)} min` : '';
       return `<span class="sk-talk${it.squeezed ? ' sq' : ''}" style="${pos(it.a, it.b, it.lane)}" title="${escH(`Praten · ${mins(s.end - s.start)} min`)}">${txt && (v ? it.b - it.a >= 18 : it.b - it.a >= 70) ? `<i>${txt}</i>` : ''}</span>`;
     }
-    const key = playKey(ln, s), name = s.title || 'Nummer';
+    const key = playKey(ln, s), name = s.title || uiText('uiLiedjes.nummer');
     const style = `${pos(it.a, it.b, it.lane)};--sk:${r.colour(s.song)}`;
     // Section chips: by the block on a phone; on a wide strip inside it, when it has the room.
     const chips = key && r.sections && (v || it.b - it.a >= 110) ? r.sections(s, ln) : [];
@@ -151,14 +152,14 @@ export function strookHtml(st: Strook, l: StrookLayout, r: StrookRender): string
   const ticks = l.ticks.map(t => {
     const p = v ? `top:${t.at.toFixed(1)}px;left:${(t.lane * (lane + gap) + (t.kind === 'mark' ? -4 : lane - 6)).toFixed(0)}px`
       : `left:${t.at.toFixed(1)}px;top:${(t.lane * (lane + gap) + (t.kind === 'mark' ? -5 : lane - 4)).toFixed(0)}px`;
-    const label = t.kind === 'mark' ? 'Markering' : t.kind === 'comment' ? 'Reactie' : "Foto";
+    const label = t.kind === 'mark' ? 'Markering' : t.kind === 'comment' ? 'Reactie' : uiText('set.photo');
     return `<i class="sk-t sk-${t.kind}" style="${p}" title="${label}"${t.id ? ` data-photo="${t.id}"` : ''}></i>`;
   }).join('');
   const times = l.times.map(t => `<span class="sk-time" style="${v ? `top:${t.at.toFixed(1)}px` : `left:${t.at.toFixed(1)}px`}">${t.label}</span>`).join('');
   const across = l.lanes * lane + (l.lanes - 1) * gap;
   const size = v ? `height:${Math.ceil(l.length)}px;width:${across}px` : `width:${Math.ceil(l.length)}px;height:${across}px`;
   const labels = st.lanes.length > 1 ? `<div class="sk-lanes small">${st.lanes.map((x, i) => `<span data-lane="${i}">${escH(x.label)}</span>`).join('')}</div>` : '';
-  return `<div class="sk ${v ? 'sk-v' : 'sk-h'}" role="group" aria-label="De avond als strook">${labels}<div class="sk-body"><div class="sk-axis" style="${v ? `height:${Math.ceil(l.length)}px` : `width:${Math.ceil(l.length)}px`}">${times}</div><div class="sk-lanes-in" style="${size}">${blocks}${ticks}<i class="sk-head" hidden></i></div></div></div>`;
+  return `<div class="sk ${v ? 'sk-v' : 'sk-h'}" role="group" aria-label="${uiAttribute('uiOpnames.deAvondAlsStrook')}">${labels}<div class="sk-body"><div class="sk-axis" style="${v ? `height:${Math.ceil(l.length)}px` : `width:${Math.ceil(l.length)}px`}">${times}</div><div class="sk-lanes-in" style="${size}">${blocks}${ticks}<i class="sk-head" hidden></i></div></div></div>`;
 }
 
 /** A small strip for a list row (Momenten): the night's takes in order, by length, coloured by song. */
@@ -169,7 +170,7 @@ export function miniStrook(takes: { song?: number; duration: number; title?: str
   const gap = takes.length > 1 ? 1 : 0;
   const rects = takes.map(t => {
     const w = Math.max(2, Math.max(1, t.duration) / total * (width - gap * (takes.length - 1)));
-    const r = `<rect x="${x.toFixed(1)}" y="0" width="${w.toFixed(1)}" height="10" rx="2" fill="${colour(t.song)}"><title>${escH(t.title || 'Nummer')}</title></rect>`;
+    const r = `<rect x="${x.toFixed(1)}" y="0" width="${w.toFixed(1)}" height="10" rx="2" fill="${colour(t.song)}"><title>${escH(t.title || uiText('uiLiedjes.nummer'))}</title></rect>`;
     x += w + gap;
     return r;
   }).join('');

@@ -1,3 +1,5 @@
+import { MISMATCH, UNCHECKABLE } from '../song/plausible.ts';
+import { t as uiText, uiAttribute } from './i18n.ts';
 // The Bronnen card (docs/UX.md): one slot per music service for a song.
 // Each slot is Gekoppeld, Voorstel or Niet gekoppeld. A slot searches only
 // its own service, once, on a member's tap; YouTube only on an explicit tap
@@ -53,7 +55,7 @@ const CSS = `.bron-parts{position:sticky;top:-12px;z-index:2;background:var(--bg
 .bron-warn{padding:6px 8px;border-radius:8px;background:var(--warn-bg,#fdf1d8)}
 .bron-v{display:inline-flex;gap:4px;align-items:center;font-weight:600}
 .bron-v svg{width:1em;height:1em;flex:none}
-.bron-hits li[data-verdict="past niet"]{opacity:.85;border-style:dashed}
+.bron-hits li[data-verdict="${MISMATCH}"]{opacity:.85;border-style:dashed}
 .bron-text{max-height:16em;overflow:auto;margin:0;padding:6px 8px;border:1px solid var(--line,#ddd);border-radius:8px;font-size:.85em;white-space:pre}`;
 function style() {
   if (!document.getElementById('bronCss')) document.head.insertAdjacentHTML('beforeend', `<style id="bronCss">${CSS}</style>`);
@@ -80,19 +82,19 @@ function pasted(slot: SlotId, raw: string) {
   return '';
 }
 /** A chart's verdict as a small line with a line icon. */
-const VERDICT_ICON: Record<Verdict, string> = { past: 'check', getransponeerd: 'key', twijfelachtig: 'maybe', 'past niet': 'x', 'niet te controleren': 'info' };
+const VERDICT_ICON: Record<Verdict, string> = { past: 'check', getransponeerd: 'key', twijfelachtig: 'maybe', [MISMATCH]: 'x', [UNCHECKABLE]: 'info' };
 /** The verdict's icon and its own sentence ("Past na transponeren met −5 halve tonen …"). */
 export const verdictHtml = (p: Plausibility, text = p.text) => `<span class="bron-v" data-verdict="${esc(p.verdict)}">${icon(VERDICT_ICON[p.verdict])}</span> ${esc(text)}`;
 /** Who made the chart: Chordonomicon is user-made, ChoCo comes from open collections; neither is official. */
-export const madeBy = (c: Progression) => c.source === 'Chordonomicon' ? 'door gebruikers gemaakt, niet officieel' : 'uit een open verzameling, niet officieel';
+export const madeBy = (c: Progression) => c.source === 'Chordonomicon' ? uiText('uiLiedjes.doorGebruikersGemaaktNietOfficieel') : uiText('uiLiedjes.uitEenOpenVerzamelingNiet');
 /** "Gevonden bij Chordonomicon, maar past niet bij dit liedje (Abm; de akkoorden staan in D)". */
-export const misfitText = (c: Progression, p: Plausibility) => `Gevonden bij ${c.source}, maar past niet bij dit liedje (${p.own}; de akkoorden staan in ${p.chartKey})`;
+export const misfitText = (c: Progression, p: Plausibility) => `${uiText('uiLiedjes.gevondenBij')} ${c.source}${uiText('uiLiedjes.maarPastNietBijDit')}${p.own}${uiText('uiLiedjes.deAkkoordenStaanIn')} ${p.chartKey})`;
 /** The match label after the structure check. */
 const matchLabel = (c: Progression, p?: Plausibility) => matchText(p && p.match ? { ...c, match: p.match } : c).label;
 const hitText = (h?: Hit) => h ? [h.title, h.artist, h.album, h.year, h.duration ? fmtClock(h.duration) : ''].filter(Boolean).join(' · ') : '';
 function linkText(url: string) {
   const m = mediaOf(url);
-  return (m?.kind === 'youtube' ? 'Video ' : 'Nummer ') + (m?.id || String(deezerID(url) || ''));
+  return (m?.kind === 'youtube' ? `${uiText('uiLiedjes.video')} ` : `${uiText('uiLiedjes.nummer')} `) + (m?.id || String(deezerID(url) || ''));
 }
 const viewURL = (s: Pick<Suggestion, 'slot' | 'value'>) => s.slot === 'musicbrainz' ? mbLink(s.value) : isLinkSlot(s.slot) || s.slot === 'cover' ? s.value : '';
 
@@ -118,37 +120,37 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
   const q = encodeURIComponent([o.artist, o.title].filter(Boolean).join(' '));
   const st = o.status;
   const left = st?.youtube_remaining ?? 0;
-  const why = !navigator.onLine ? 'Offline · plak een link.' :
-    o.slot === 'youtube' && !st?.youtube ? 'Zoeken op YouTube staat niet aan op deze server. Plak een link of zoek in een nieuw tabblad.' :
-    o.slot === 'youtube' && left <= 0 ? 'YouTube-zoeken is op voor vandaag. Plak een link of zoek in een nieuw tabblad.' :
-    o.slot === 'spotify' && !st?.spotify ? 'Zoeken via Spotify staat niet aan op deze server. Plak een link of zoek in een nieuw tabblad.' :
-    o.slot === 'deezer' && !st?.deezer ? 'Zoeken via Deezer staat uit op deze server. Plak een link of zoek in een nieuw tabblad.' : '';
+  const why = !navigator.onLine ? uiText('uiLiedjes.offlinePlakEenLink') :
+    o.slot === 'youtube' && !st?.youtube ? uiText('uiLiedjes.zoekenOpYouTubeStaatNiet') :
+    o.slot === 'youtube' && left <= 0 ? uiText('uiLiedjes.youtubeZoekenIsOpVoor') :
+    o.slot === 'spotify' && !st?.spotify ? uiText('uiLiedjes.zoekenViaSpotifyStaatNiet') :
+    o.slot === 'deezer' && !st?.deezer ? uiText('uiLiedjes.zoekenViaDeezerStaatUit') : '';
   const searchable = (!!slot.service || o.slot === 'chords') && !o.off;
-  const go = o.slot === 'youtube' ? `Zoeken op YouTube · nog ${left} vandaag` : o.slot === 'chords' ? 'Zoeken in de akkoordencatalogus' : 'Zoeken op ' + name;
+  const go = o.slot === 'youtube' ? `${uiText('uiLiedjes.zoekenOpYouTubeNog')} ${left} vandaag` : o.slot === 'chords' ? uiText('uiLiedjes.zoekenInDeAkkoordencatalogus2') : `${uiText('uiLiedjes.zoekenOp')} ` + name;
   const canPaste = o.slot !== 'chords';
   el.innerHTML = `<div class="bron-sheet" data-sheet="${o.slot}">
-    <div class="row"><button type="button" class="sm" data-back>‹ Bronnen</button><b>${esc(name)} ${o.replacing ? 'wijzigen' : 'koppelen'}</b></div>
-    ${o.replacing ? '<p class="small">De nieuwe link komt op de plek van de oude. Heeft de oude link een eigen timing (Timing…), dan stel je die opnieuw in.</p>' : ''}
+    <div class="row"><button type="button" class="sm" data-back>${uiText('uiLiedjes.bronnen')}</button><b>${esc(name)} ${o.replacing ? 'wijzigen' : 'koppelen'}</b></div>
+    ${o.replacing ? `<p class="small">${uiText('uiLiedjes.deNieuweLinkKomtOp')}</p>` : ''}
     ${searchable ? `<form data-q class="row">
-      <label>Artiest<input name="artist" value="${esc(o.artist)}" maxlength="160" autocomplete="off"></label>
-      <label>Titel<input name="title" value="${esc(o.title)}" maxlength="160" required autocomplete="off"></label>
+      <label>${uiText('firstbook.artist')}<input name="artist" value="${esc(o.artist)}" maxlength="160" autocomplete="off"></label>
+      <label>${uiText('firstbook.title')}<input name="title" value="${esc(o.title)}" maxlength="160" required autocomplete="off"></label>
       <button class="pri" data-go ${why ? 'disabled' : ''}>${esc(go)}</button></form>
-      ${why ? `<p class="small" data-why>${esc(why)}</p>` : `<p class="small">${o.slot === 'chords' ? 'Zoekt alleen op deze server.' : 'Stuurt alleen artiest en titel naar ' + esc(name) + '.'}</p>`}` :
-      o.slot === 'cover' ? '<p class="small">De hoes komt uit MusicBrainz: koppel eerst de opname, of plak een link uit het Cover Art Archive.</p>' : ''}
+      ${why ? `<p class="small" data-why>${esc(why)}</p>` : `<p class="small">${o.slot === 'chords' ? uiText('uiLiedjes.zoektAlleenOpDezeServer') : `${uiText('uiLiedjes.stuurtAlleenArtiestEnTitel2')} ` + esc(name) + '.'}</p>`}` :
+      o.slot === 'cover' ? `<p class="small">${uiText('uiLiedjes.deHoesKomtUitMusicBrainz')}</p>` : ''}
     <ul class="bron-hits" data-hits></ul>
     <div class="bron-none" data-none hidden></div>
-    ${canPaste ? `<form data-paste class="row"><label>Plak een ${o.slot === 'musicbrainz' ? 'MusicBrainz-opname' : o.slot === 'cover' ? 'hoeslink' : name + '-link'}<input name="url" type="url" maxlength="2048" autocomplete="off"></label><button class="sm">Koppelen</button></form>` : ''}
-    ${SEARCH_TAB[o.slot] ? `<div class="row"><a target="_blank" rel="noopener noreferrer" href="${esc(SEARCH_TAB[o.slot](q))}">Zelf zoeken op ${esc(name)} in een nieuw tabblad ↗</a>${o.extra || ''}</div>` : ''}
+    ${canPaste ? `<form data-paste class="row"><label>${uiText('uiLiedjes.plakEen')} ${o.slot === 'musicbrainz' ? 'MusicBrainz-opname' : o.slot === 'cover' ? 'hoeslink' : name + '-link'}<input name="url" type="url" maxlength="2048" autocomplete="off"></label><button class="sm">${uiText('invite.link')}</button></form>` : ''}
+    ${SEARCH_TAB[o.slot] ? `<div class="row"><a target="_blank" rel="noopener noreferrer" href="${esc(SEARCH_TAB[o.slot](q))}">${uiText('uiLiedjes.zelfZoekenOp')} ${esc(name)} ${uiText('uiLiedjes.inEenNieuwTabblad')}</a>${o.extra || ''}</div>` : ''}
     <p class="small" role="status" data-msg></p></div>`;
   const msg = el.querySelector<HTMLElement>('[data-msg]')!, list = el.querySelector<HTMLElement>('[data-hits]')!, noneBox = el.querySelector<HTMLElement>('[data-none]')!;
   /** Nothing in the open datasets: say so plainly, say why, and offer the next step at once. */
   const none = (why: string) => {
     noneBox.hidden = false;
-    noneBox.innerHTML = `<p><b>Geen akkoorden in de open datasets voor dit nummer.</b></p>
+    noneBox.innerHTML = `<p><b>${uiText('uiLiedjes.geenAkkoordenInDeOpen')}</b></p>
       ${why ? `<p class="small" data-why-none>${esc(why)}</p>` : ''}
-      <div class="row">${o.none ? `<button type="button" class="sm pri" data-none-act="type">Zelf akkoorden typen</button>
-        <button type="button" class="sm" data-none-act="loop">Akkoordenloop bouwen</button>` : ''}
-        <button type="button" class="sm" data-none-act="other">Andere versie zoeken</button></div>`;
+      <div class="row">${o.none ? `<button type="button" class="sm pri" data-none-act="type">${uiText('uiLiedjes.zelfAkkoordenTypen')}</button>
+        <button type="button" class="sm" data-none-act="loop">${uiText('uiLiedjes.akkoordenloopBouwen')}</button>` : ''}
+        <button type="button" class="sm" data-none-act="other">${uiText('uiLiedjes.andereVersieZoeken')}</button></div>`;
     noneBox.onclick = e => {
       const act = (e.target as Element).closest<HTMLElement>('[data-none-act]')?.dataset.noneAct;
       if (act === 'type') o.none?.type();
@@ -156,7 +158,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
       else if (act === 'other') {
         // Another recording of the same song (live, a cover, the original) may be in the datasets.
         const t = form?.querySelector<HTMLInputElement>('[name=title]'), a = form?.querySelector<HTMLInputElement>('[name=artist]');
-        msg.textContent = 'Probeer de originele artiest, een coverversie of de titel zonder toevoeging zoals (Live) of (Remastered).';
+        msg.textContent = uiText('uiLiedjes.probeerDeOrigineleArtiestEen');
         (a?.value ? a : t)?.select(); (a?.value ? a : t)?.focus();
       }
     };
@@ -170,8 +172,8 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
     const go = form.querySelector<HTMLButtonElement>('[data-go]')!;
     if (go.disabled) return;
     const artist = form.querySelector<HTMLInputElement>('[name=artist]')!.value.trim(), title = form.querySelector<HTMLInputElement>('[name=title]')!.value.trim();
-    if (!title) { msg.textContent = 'Vul een titel in.'; return }
-    go.disabled = true; msg.textContent = 'Zoeken…'; list.replaceChildren(); noneBox.hidden = true;
+    if (!title) { msg.textContent = uiText('firstbook.titleNeed'); return }
+    go.disabled = true; msg.textContent = uiText('uiLiedjes.zoeken'); list.replaceChildren(); noneBox.hidden = true;
     try {
       if (o.slot === 'chords') {
         // Every proven path: the own link, MusicBrainz and Spotify by title and artist, ChoCo by title.
@@ -189,27 +191,27 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
         const results = r.ok && r.j ? r.j.results || [] : [];
         if (r.j?.youtube_remaining !== undefined) {
           o.budget?.(r.j.youtube_remaining);
-          go.textContent = `Zoeken op YouTube · nog ${r.j.youtube_remaining} vandaag`;
+          go.textContent = `${uiText('uiLiedjes.zoekenOpYouTubeNog')} ${r.j.youtube_remaining} vandaag`;
           if (r.j.youtube_remaining <= 0) { go.dataset.out = '1' }
         }
         hits = results.map(h => ({ value: hitValue(o.slot, h), hit: h })).filter(h => h.value);
-        msg.textContent = !r.ok ? 'Zoeken lukte niet. Controleer je verbinding.' : [...(r.j.warnings || []), hits.length ? '' : 'Niets gevonden bij ' + name + '. Probeer een kortere titel of plak een link.'].filter(Boolean).join(' ');
+        msg.textContent = !r.ok ? uiText('uiLiedjes.zoekenLukteNietControleerJe') : [...(r.j.warnings || []), hits.length ? '' : `${uiText('uiLiedjes.nietsGevondenBij')} ` + name + uiText('uiLiedjes.probeerEenKortereTitelOf')].filter(Boolean).join(' ');
       }
       list.innerHTML = hits.map((h, i) => {
         const pl = h.pl, gone = h.chart && lastRejected.has(h.chart.id);
         // A chart that fits under no shift is never shown as found: collapsed, with a way to look anyway.
-        if (h.chart && pl?.verdict === 'past niet' && !gone) return `<li data-verdict="past niet"><div><strong>${icon('x')} ${esc(misfitText(h.chart, pl))}</strong>
+        if (h.chart && pl?.verdict === MISMATCH && !gone) return `<li data-verdict="${MISMATCH}"><div><strong>${icon('x')} ${esc(misfitText(h.chart, pl))}</strong>
           <div class="small">${esc(madeBy(h.chart))} · ${esc(matchText(h.chart).how)} · ${esc(h.chart.license)}</div></div>
-          <button type="button" class="sm" data-pick="${i}">Toch bekijken</button>${o.reject ? `<button type="button" class="sm" data-reject="${i}">Niet deze</button>` : ''}</li>`;
+          <button type="button" class="sm" data-pick="${i}">${uiText('uiLiedjes.tochBekijken')}</button>${o.reject ? `<button type="button" class="sm" data-reject="${i}">${uiText('uiLiedjes.nietDeze')}</button>` : ''}</li>`;
         const m = h.chart && matchText(h.chart), key = h.chart && keyCheck(h.chart, '', lastCharts).key;
         const text = h.chart ? `${esc(h.chart.source)} · ${esc(h.chart.artist)} · ${esc(h.chart.title)}` : esc(h.hit!.title);
         const fit = h.chart && pl ? `<div class="small" data-fit>${verdictHtml(pl)}${pl.structure ? ' ' + esc(pl.structure) : ''}</div>` : '';
-        const sub = h.chart ? `${gone ? '<b>Eerder afgewezen voor dit liedje</b> · ' : ''}${esc(matchLabel(h.chart, pl))} · ${esc(m!.how)} · ${chartParts(h.chart).map(p => esc(partLabel(p))).join(', ')}${key ? ' · in ' + esc(key) + ' (geschat)' : ''} · ${esc(madeBy(h.chart))} · ${esc(h.chart.license)}` :
+        const sub = h.chart ? `${gone ? `<b>${uiText('uiLiedjes.eerderAfgewezenVoorDitLiedje')}</b> · ` : ''}${esc(matchLabel(h.chart, pl))} · ${esc(m!.how)} · ${chartParts(h.chart).map(p => esc(partLabel(p))).join(', ')}${key ? ' · in ' + esc(key) + ' (geschat)' : ''} · ${esc(madeBy(h.chart))} · ${esc(h.chart.license)}` :
           esc([h.hit!.artist, h.hit!.album, h.hit!.year, h.hit!.duration ? fmtClock(h.hit!.duration) : ''].filter(Boolean).join(' · '));
         const view = viewURL({ slot: o.slot, value: h.value });
         return `<li${pl ? ` data-verdict="${esc(pl.verdict)}"` : ''}><div><strong>${text}</strong><div class="small">${sub}</div>${fit}</div>
-          <button type="button" class="sm pri" data-pick="${i}">${o.slot === 'chords' ? 'Voorbeeld bekijken' : 'Koppelen'}</button>
-          ${view ? `<a class="small" target="_blank" rel="noopener noreferrer" href="${esc(view)}">Bekijk ↗</a>` : ''}</li>`;
+          <button type="button" class="sm pri" data-pick="${i}">${o.slot === 'chords' ? uiText('uiLiedjes.voorbeeldBekijken') : uiText('invite.link')}</button>
+          ${view ? `<a class="small" target="_blank" rel="noopener noreferrer" href="${esc(view)}">${uiText('uiLiedjes.bekijk')}</a>` : ''}</li>`;
       }).join('');
     } finally { go.disabled = !!go.dataset.out }
   };
@@ -223,7 +225,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
       if (err) { no.disabled = false; msg.textContent = err; return }
       lastRejected.add(h.chart.id);
       no.closest('li')?.remove();
-      msg.textContent = 'Dit schema komt voor niemand in de band meer als voorstel voor dit liedje.';
+      msg.textContent = uiText('uiLiedjes.ditSchemaKomtVoorNiemand');
       return;
     }
     const b = (e.target as Element).closest<HTMLElement>('[data-pick]');
@@ -235,7 +237,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
   if (paste) paste.onsubmit = e => {
     e.preventDefault();
     const raw = paste.querySelector<HTMLInputElement>('input')!.value, value = pasted(o.slot, raw);
-    if (!value) { msg.textContent = o.slot === 'musicbrainz' ? 'Plak een link naar een opname op musicbrainz.org.' : o.slot === 'cover' ? 'Plak een link uit het Cover Art Archive.' : 'Plak een ' + name + '-link die begint met https://'; return }
+    if (!value) { msg.textContent = o.slot === 'musicbrainz' ? 'Plak een link naar een opname op musicbrainz.org.' : o.slot === 'cover' ? uiText('uiLiedjes.plakEenLinkUitHet') : `${uiText('uiLiedjes.plakEen')} ` + name + '-link die begint met https://'; return }
     void o.pick({ slot: o.slot, value, how: 'handmatig' });
   };
   (form?.querySelector<HTMLButtonElement>('[data-go]:not(:disabled)') ?? el.querySelector<HTMLInputElement>('[data-paste] input') ?? el.querySelector<HTMLElement>('[data-back]'))?.focus();
@@ -254,8 +256,8 @@ function changesFor(p: { slot: SlotId; value: string; isrc?: string; chart?: Pro
 }
 const apply = (body: string, changes: Change[]) => changes.reduce(applySource, body);
 
-const stateText = (v: SlotView) => v.state === 'linked' ? 'Gekoppeld' : v.state === 'empty' ? 'Niet gekoppeld' : v.state === 'removed' ? 'Weggehaald' :
-  ['Voorstel', v.suggestion!.match, viaText(v.suggestion!.via)].filter(Boolean).join(' · ');
+const stateText = (v: SlotView) => v.state === 'linked' ? 'Gekoppeld' : v.state === 'empty' ? uiText('uiLiedjes.nietGekoppeld') : v.state === 'removed' ? 'Weggehaald' :
+  [uiText('firstday.proposal'), v.suggestion!.match, viaText(v.suggestion!.via)].filter(Boolean).join(' · ');
 function suggestionText(s: Suggestion) {
   if (s.chart) return `${esc(s.chart.source)} · ${esc(matchText(s.chart).how)} · ${s.chart.chords.slice(0, 8).map(esc).join(' ')}${s.chart.chords.length > 8 ? ' …' : ''} · ${esc(madeBy(s.chart))} · ${esc(s.chart.license)}`;
   if (s.slot === 'musicbrainz') return esc(hitText(s.hit));
@@ -294,7 +296,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
   let note = '', working = false, sheet: { slot: SlotId; replace?: string; auto?: boolean } | null = null;
   /** moved: shown transposed to the song (the default when that is what fits); power: as power chords. */
   let preview: { chart: Progression; others: Progression[]; moved?: boolean; power?: boolean } | null = null;
-  const b = into ?? inspector('Bronnen', () => { shut = true });
+  const b = into ?? inspector(uiText('songs.sources'), () => { shut = true });
   const closed = () => shut || !b.isConnected;
   const dkey = 'akkoord.bronnen.niet.' + host.key;
   /** Charts the band turned down for this song: on the server, the same for every member. */
@@ -310,57 +312,57 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
     const sure = slots.filter(v => v.state === 'suggested' && v.suggestion!.match === 'zeker' && v.id !== 'chords');
     const ids = cascadeIDs(song) && navigator.onLine;
     const dis = ro || working ? ' disabled' : '';
-    const who = (v: SlotView) => { const w = linkedBy(revs, v.id); return w ? `<div class="small">Door ${esc(w.author || '?')} · ${esc(when(w.at))}${w.how ? ' · ' + esc(w.how) : ''}</div>` : '' };
+    const who = (v: SlotView) => { const w = linkedBy(revs, v.id); return w ? `<div class="small">${uiText('uiLiedjes.door')} ${esc(w.author || '?')} · ${esc(when(w.at))}${w.how ? ' · ' + esc(w.how) : ''}</div>` : '' };
     const slotHtml = (v: SlotView) => {
       let body = '', fit: Plausibility | null = null;
       if (v.state === 'linked') {
         if (isLinkSlot(v.id)) body = v.links.map(l => {
           const { url, label } = linkParts(l);
           return `<div class="bron-l"><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(linkText(url))}${label ? ' · ' + esc(label) : ''} ↗</a>
-            <button class="sm" data-act="unlink" data-slot="${v.id}" data-url="${esc(url)}"${dis}>Ontkoppelen</button></div>`;
-        }).join('') + `<div class="row"><button class="sm" data-act="change" data-slot="${v.id}"${dis}>Wijzigen</button></div>`;
-        else if (v.id === 'musicbrainz') body = `<div class="bron-l"><a href="${esc(mbLink(v.value))}" target="_blank" rel="noopener noreferrer">Opname ${esc(v.value.slice(0, 8))}… ↗</a></div>
-          <div class="row"><button class="sm" data-act="change" data-slot="musicbrainz"${dis}>Wijzigen</button><button class="sm" data-act="unlink" data-slot="musicbrainz"${dis}>Ontkoppelen</button></div>`;
-        else if (v.id === 'cover') body = `<div class="bron-l"><a href="${esc(v.value)}" target="_blank" rel="noopener noreferrer">Hoes ↗</a><button class="sm" data-act="unlink" data-slot="cover"${dis}>Ontkoppelen</button></div>`;
-        else body = `<div class="small">${esc(v.value)} · pas de akkoorden aan in de tekst.</div>
-          <div class="row"><button class="sm" data-act="chart-other"${dis}>Ander resultaat zoeken</button><button class="sm" data-act="chart-wrong"${dis}>Klopt niet</button><button class="sm" data-act="chart-unlink"${dis}>Ontkoppelen</button></div>`;
+            <button class="sm" data-act="unlink" data-slot="${v.id}" data-url="${esc(url)}"${dis}>${uiText('uiLiedjes.ontkoppelen')}</button></div>`;
+        }).join('') + `<div class="row"><button class="sm" data-act="change" data-slot="${v.id}"${dis}>${uiText('set.change')}</button></div>`;
+        else if (v.id === 'musicbrainz') body = `<div class="bron-l"><a href="${esc(mbLink(v.value))}" target="_blank" rel="noopener noreferrer">${uiText('firstcard.recording')} ${esc(v.value.slice(0, 8))}… ↗</a></div>
+          <div class="row"><button class="sm" data-act="change" data-slot="musicbrainz"${dis}>${uiText('set.change')}</button><button class="sm" data-act="unlink" data-slot="musicbrainz"${dis}>${uiText('uiLiedjes.ontkoppelen')}</button></div>`;
+        else if (v.id === 'cover') body = `<div class="bron-l"><a href="${esc(v.value)}" target="_blank" rel="noopener noreferrer">${uiText('uiLiedjes.hoes')}</a><button class="sm" data-act="unlink" data-slot="cover"${dis}>${uiText('uiLiedjes.ontkoppelen')}</button></div>`;
+        else body = `<div class="small">${esc(v.value)} ${uiText('uiLiedjes.pasDeAkkoordenAanIn')}</div>
+          <div class="row"><button class="sm" data-act="chart-other"${dis}>${uiText('uiLiedjes.anderResultaatZoeken')}</button><button class="sm" data-act="chart-wrong"${dis}>${uiText('uiLiedjes.kloptNiet')}</button><button class="sm" data-act="chart-unlink"${dis}>${uiText('uiLiedjes.ontkoppelen')}</button></div>`;
         body += who(v);
       } else if (v.state === 'removed') {
         const { source } = creditParts(v.value);
-        body = `<div class="small" data-removed><b>Akkoorden van ${esc(source || 'de catalogus')} weggehaald.</b> De tekst heeft geen akkoorden meer; alleen de bronregel staat er nog (${esc(v.value)}).</div>
-          <div class="row"><button class="sm pri" data-act="chart-again"${dis}>Opnieuw voorstellen</button><button class="sm" data-act="chart-other"${dis}>Ander resultaat zoeken</button><button class="sm" data-act="chart-wrong"${dis}>Klopt niet</button><button class="sm" data-act="chart-unlink"${dis}>Ontkoppelen</button></div>`;
-      } else if (v.state === 'suggested' && v.suggestion!.chart && (fit = plausibility(v.suggestion!.chart, host.body())).verdict === 'past niet') {
+        body = `<div class="small" data-removed><b>${uiText('uiLiedjes.akkoordenVan')} ${esc(source || 'de catalogus')} weggehaald.</b> ${uiText('uiLiedjes.deTekstHeeftGeenAkkoorden')}${esc(v.value)}).</div>
+          <div class="row"><button class="sm pri" data-act="chart-again"${dis}>${uiText('uiLiedjes.opnieuwVoorstellen')}</button><button class="sm" data-act="chart-other"${dis}>${uiText('uiLiedjes.anderResultaatZoeken')}</button><button class="sm" data-act="chart-wrong"${dis}>${uiText('uiLiedjes.kloptNiet')}</button><button class="sm" data-act="chart-unlink"${dis}>${uiText('uiLiedjes.ontkoppelen')}</button></div>`;
+      } else if (v.state === 'suggested' && v.suggestion!.chart && (fit = plausibility(v.suggestion!.chart, host.body())).verdict === MISMATCH) {
         // Found by the song's own track, but it fits under no shift: never a plain Voorstel.
         const c = v.suggestion!.chart!;
         body = `<div class="small" data-fit>${icon('x')} ${esc(misfitText(c, fit))}.</div><div class="small">${esc(madeBy(c))} · ${esc(c.license)}</div>
-          <div class="row"><button class="sm" data-act="take" data-slot="chords"${dis}>Toch bekijken</button><button class="sm" data-act="dismiss" data-slot="chords"${dis}>Niet deze</button>
-          <button class="sm" data-act="search" data-slot="chords"${dis}>Zelf zoeken</button></div>`;
+          <div class="row"><button class="sm" data-act="take" data-slot="chords"${dis}>${uiText('uiLiedjes.tochBekijken')}</button><button class="sm" data-act="dismiss" data-slot="chords"${dis}>${uiText('uiLiedjes.nietDeze')}</button>
+          <button class="sm" data-act="search" data-slot="chords"${dis}>${uiText('uiLiedjes.zelfZoeken')}</button></div>`;
       } else if (v.state === 'suggested') {
         const s = v.suggestion!, view = viewURL(s);
-        body = `${fit ? `<div class="small" data-fit>${verdictHtml(fit)}${fit.structure ? ' ' + esc(fit.structure) : ''}</div>` : ''}<div class="small">${suggestionText(s)}${view ? ` · <a target="_blank" rel="noopener noreferrer" href="${esc(view)}">Bekijk ↗</a>` : ''}</div>
-          <div class="row"><button class="sm pri" data-act="take" data-slot="${v.id}"${dis}>${v.id === 'chords' ? 'Voorbeeld bekijken' : 'Overnemen'}</button>
-          <button class="sm" data-act="dismiss" data-slot="${v.id}">Niet deze</button>
-          ${v.id !== 'cover' ? `<button class="sm" data-act="search" data-slot="${v.id}"${dis}>Zelf zoeken</button>` : ''}</div>`;
+        body = `${fit ? `<div class="small" data-fit>${verdictHtml(fit)}${fit.structure ? ' ' + esc(fit.structure) : ''}</div>` : ''}<div class="small">${suggestionText(s)}${view ? ` · <a target="_blank" rel="noopener noreferrer" href="${esc(view)}">${uiText('uiLiedjes.bekijk')}</a>` : ''}</div>
+          <div class="row"><button class="sm pri" data-act="take" data-slot="${v.id}"${dis}>${v.id === 'chords' ? uiText('uiLiedjes.voorbeeldBekijken') : uiText('songKey.use')}</button>
+          <button class="sm" data-act="dismiss" data-slot="${v.id}">${uiText('uiLiedjes.nietDeze')}</button>
+          ${v.id !== 'cover' ? `<button class="sm" data-act="search" data-slot="${v.id}"${dis}>${uiText('uiLiedjes.zelfZoeken')}</button>` : ''}</div>`;
       } else {
         const can = !off || v.id !== 'chords';
-        body = can ? `<div class="row"><button class="sm" data-act="search" data-slot="${v.id}"${dis}>${off || v.id === 'cover' ? 'Link plakken' : 'Zoeken'}</button></div>` : '';
+        body = can ? `<div class="row"><button class="sm" data-act="search" data-slot="${v.id}"${dis}>${off || v.id === 'cover' ? 'Link plakken' : uiText('search.label')}</button></div>` : '';
       }
-      const st = fit?.verdict === 'past niet' ? 'Past niet' : fit ? stateText({ ...v, suggestion: { ...v.suggestion!, match: (fit.match || v.suggestion!.match) as Suggestion['match'] } }) : stateText(v);
+      const st = fit?.verdict === MISMATCH ? uiText('uiLiedjes.pastNiet') : fit ? stateText({ ...v, suggestion: { ...v.suggestion!, match: (fit.match || v.suggestion!.match) as Suggestion['match'] } }) : stateText(v);
       return `<section class="bron" data-slot="${v.id}" data-state="${v.state}"${fit ? ` data-verdict="${esc(fit.verdict)}"` : ''}><div class="bron-h"><b>${esc(v.name)}</b><span class="bron-st">${esc(st)}</span></div>${body}</section>`;
     };
-    const budget = status?.youtube ? ` YouTube-zoeken kost dagbudget: nog ${status.youtube_remaining} van ${status.youtube_limit}.` : '';
-    b.innerHTML = `<p class="small"><b>${esc(song.title || 'Naamloos')}</b>${song.artist ? ' · ' + esc(song.artist) : ''}</p>
+    const budget = status?.youtube ? ` ${uiText('uiLiedjes.youtubeZoekenKostDagbudgetNog')} ${status.youtube_remaining} ${uiText('uiAgenda.van')} ${status.youtube_limit}.` : '';
+    b.innerHTML = `<p class="small"><b>${esc(song.title || uiText('firstday.untitled'))}</b>${song.artist ? ' · ' + esc(song.artist) : ''}</p>
       ${ro ? `<p class="small" role="note">${esc(ro)}</p>` : ''}
-      ${off ? `<div class="bron-own" data-own><b>Eigen nummer, niet opzoeken</b><div class="small">Akkoord zoekt dit liedje bij geen enkele muziekdienst op. Links plakken kan wel.</div>
-        <div class="row"><button class="sm" data-act="own-off"${dis}>Toch opzoeken</button></div></div>` : ''}
+      ${off ? `<div class="bron-own" data-own><b>${uiText('uiLiedjes.eigenNummerNietOpzoeken')}</b><div class="small">${uiText('uiLiedjes.akkoordZoektDitLiedjeBij')}</div>
+        <div class="row"><button class="sm" data-act="own-off"${dis}>${uiText('uiLiedjes.tochOpzoeken')}</button></div></div>` : ''}
       ${slots.map(slotHtml).join('')}
-      ${sure.length > 1 && !ro ? `<button class="pri" data-act="take-all"${dis}>Alle ${sure.length} zekere voorstellen overnemen</button>` : ''}
+      ${sure.length > 1 && !ro ? `<button class="pri" data-act="take-all"${dis}>${uiText('songs.all')} ${sure.length} zekere voorstellen overnemen</button>` : ''}
       <p class="small" role="status" data-msg>${esc([note, ...warnings].filter(Boolean).join(' '))}</p>
-      ${!off && ids ? `<button class="sm" data-act="ids"${working ? ' disabled' : ''} data-tip="Vraagt MusicBrainz, Deezer en Spotify naar deze opname, alleen met de opnamecodes, nooit met de titel.">Andere diensten zoeken op code</button>` : ''}
-      ${off ? '' : `<p class="small">Bij openen kijkt Akkoord alleen in de eigen catalogus van deze server. Voorstellen komen via opnamecodes, nooit via de titel. Zoeken doet elke dienst apart, alleen als je erop tikt.${esc(budget)}</p>
-      <div class="row"><button class="sm" data-act="own-on"${dis}>Eigen nummer, niet opzoeken</button></div>`}
-      <div class="row"><button class="sm" data-act="text"${ro ? ' disabled' : ''}>Tekst of akkoorden zoeken…</button></div>
-      <p class="small">Tekst en akkoorden haal je met het importvenster; je ziet eerst een voorbeeld.</p>`;
+      ${!off && ids ? `<button class="sm" data-act="ids"${working ? ' disabled' : ''} data-tip="${uiAttribute('uiLiedjes.vraagtMusicBrainzDeezerEnSpotify')}">${uiText('uiLiedjes.andereDienstenZoekenOpCode')}</button>` : ''}
+      ${off ? '' : `<p class="small">${uiText('uiLiedjes.bijOpenenKijktAkkoordAlleen')}${esc(budget)}</p>
+      <div class="row"><button class="sm" data-act="own-on"${dis}>${uiText('uiLiedjes.eigenNummerNietOpzoeken')}</button></div>`}
+      <div class="row"><button class="sm" data-act="text"${ro ? ' disabled' : ''}>${uiText('uiLiedjes.tekstOfAkkoordenZoeken')}</button></div>
+      <p class="small">${uiText('uiLiedjes.tekstEnAkkoordenHaalJe')}</p>`;
   }
   function drawSheet() {
     const s = sheet!, song = parseSong(host.body());
@@ -389,7 +391,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
     const err = await host.reject(id, true);
     if (err) return err;
     band.add(id);
-    undoToast('Schema afgewezen voor de hele band', async () => {
+    undoToast(uiText('uiLiedjes.schemaAfgewezenVoorDeHele'), async () => {
       const back = await host.reject(id, false);
       if (back) throw new Error(back);
       band.delete(id); draw();
@@ -402,17 +404,17 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
     const l = loop!, ro = host.readonly();
     const chords = (v: string) => v.trim().split(/[\s|,]+/).filter(Boolean);
     let placed: ReturnType<typeof placeLoop> | null = null, err = '';
-    if (l.verse.trim()) try { placed = placeLoop(host.body(), chords(l.verse), chords(l.chorus)) } catch (e) { err = (e as Error).message.replace('Dit schema heeft', 'Deze loop heeft') + ' Bijvoorbeeld Am F C G.' }
+    if (l.verse.trim()) try { placed = placeLoop(host.body(), chords(l.verse), chords(l.chorus)) } catch (e) { err = (e as Error).message.replace(uiText('uiLiedjes.ditSchemaHeeft'), uiText('uiLiedjes.dezeLoopHeeft')) + ` ${uiText('uiLiedjes.bijvoorbeeldAmFCG')}` }
     b.innerHTML = `<div class="bron-sheet" data-loop>
-      <div class="row"><button type="button" class="sm" data-lp="back">‹ Bronnen</button><b>Akkoordenloop bouwen</b></div>
-      <p class="small">Typ de akkoorden die steeds terugkomen. Akkoord zet ze over de regels van elke sectie; je ziet eerst waar ze komen.</p>
+      <div class="row"><button type="button" class="sm" data-lp="back">${uiText('uiLiedjes.bronnen')}</button><b>${uiText('uiLiedjes.akkoordenloopBouwen')}</b></div>
+      <p class="small">${uiText('uiLiedjes.typDeAkkoordenDieSteeds')}</p>
       <form data-loop-form class="row">
-        <label>Couplet en de rest<input name="verse" value="${esc(l.verse)}" maxlength="160" autocomplete="off" placeholder="Am F C G" required></label>
-        <label>Refrein (leeg: dezelfde)<input name="chorus" value="${esc(l.chorus)}" maxlength="160" autocomplete="off" placeholder="F G C"></label>
-        <button class="sm">Voorbeeld bekijken</button></form>
+        <label>${uiText('uiLiedjes.coupletEnDeRest')}<input name="verse" value="${esc(l.verse)}" maxlength="160" autocomplete="off" placeholder="Am F C G" required></label>
+        <label>${uiText('uiLiedjes.refreinLeegDezelfde')}<input name="chorus" value="${esc(l.chorus)}" maxlength="160" autocomplete="off" placeholder="${uiAttribute('uiLiedjes.fGC')}"></label>
+        <button class="sm">${uiText('uiLiedjes.voorbeeldBekijken')}</button></form>
       ${err ? `<p class="small bron-warn" data-loop-err>${esc(err)}</p>` : ''}
-      ${placed ? `<ul class="bron-plan">${placed.plan.map(r => `<li data-row="${esc(r.section)}"><b>${esc(r.section)}</b><span>${r.part ? `← <span class="bron-ch">${r.part.chords.map(esc).join(' ')}</span> · ` : ''}${r.action === 'over' ? `over ${r.lines} ${r.lines === 1 ? 'regel' : 'regels'}` : r.action === 'inserted' ? 'als akkoordregels' : r.action === 'kept' ? 'heeft al akkoorden, blijft staan' : 'blijft leeg'}</span></li>`).join('')}</ul>
-      <details><summary>Tekst na toevoegen</summary><pre class="bron-text">${esc(placed.body)}</pre></details>` : ''}
+      ${placed ? `<ul class="bron-plan">${placed.plan.map(r => `<li data-row="${esc(r.section)}"><b>${esc(r.section)}</b><span>${r.part ? `← <span class="bron-ch">${r.part.chords.map(esc).join(' ')}</span> · ` : ''}${r.action === 'over' ? `${uiText('uiLiedjes.over')} ${r.lines} ${r.lines === 1 ? 'regel' : 'regels'}` : r.action === 'inserted' ? uiText('uiLiedjes.alsAkkoordregels') : r.action === 'kept' ? uiText('uiLiedjes.heeftAlAkkoordenBlijftStaan') : uiText('uiLiedjes.blijftLeeg')}</span></li>`).join('')}</ul>
+      <details><summary>${uiText('uiLiedjes.tekstNaToevoegen')}</summary><pre class="bron-text">${esc(placed.body)}</pre></details>` : ''}
       ${ro ? `<p class="small" role="note">${esc(ro)}</p>` : ''}
       <div class="row"><button type="button" class="pri" data-lp="apply"${!placed || ro || working ? ' disabled' : ''}>In de tekst zetten</button></div>
       <p class="small" role="status" data-msg></p></div>`;
@@ -430,7 +432,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
       if (msg) { t.disabled = false; const m = b.querySelector('[data-msg]'); if (m) m.textContent = msg; return }
       revs = await host.revisions();
       loop = null; restore();
-      note = 'Akkoordenloop in de tekst gezet. Schuif de akkoorden in de editor op hun plek.';
+      note = uiText('uiLiedjes.akkoordenloopInDeTekstGezet');
       draw();
       undoToast('Akkoordenloop in de tekst gezet', async () => {
         const back = await host.commit(body => body === after ? before : body, 'Akkoordenloop ongedaan gemaakt');
@@ -451,26 +453,26 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
     let placed: ReturnType<typeof placeProgression>;
     try { placed = placeProgression(before, chart) } catch (e) { preview = null; note = (e as Error).message; draw(); return }
     const m = matchText(pl.match ? { ...found, match: pl.match } : found), k = keyCheck(chart, before, others), ro = host.readonly();
-    const fitLine = pl.verdict === 'niet te controleren' ? (k.warn ? `<p class="small bron-warn" data-keywarn>${esc(k.warn)}</p>` : k.key ? `<p class="small">Toonsoort van het schema: ${esc(k.key)} (geschat).</p>` : '') + `<p class="small" data-fit>${verdictHtml(pl)}</p>` :
-      `<p class="small${pl.verdict === 'past' ? '' : ' bron-warn'}" data-fit>${verdictHtml(pl, pl.verdict === 'past niet' ? misfitText(found, pl) + '.' : pl.text)}</p>`;
-    const toggles = [canMove ? `<button type="button" class="sm" data-pv="move" aria-pressed="${pv.moved ? 'true' : 'false'}">${pv.moved ? `Zoals in het schema (${esc(pl.chartKey)})` : `Omzetten naar ${esc(pl.own)} (${pl.shift > 0 ? '+' : '−'}${Math.abs(pl.shift)})`}</button>` : '',
-      pl.power ? `<button type="button" class="sm" data-pv="power" aria-pressed="${pv.power ? 'true' : 'false'}">${pv.power ? 'Toon als gewone akkoorden' : 'Toon als powerchords'}</button>` : ''].filter(Boolean).join('');
-    const what = (r: (typeof placed.plan)[number]) => r.action === 'over' ? `over ${r.lines} ${r.lines === 1 ? 'regel' : 'regels'}` :
-      r.action === 'inserted' ? 'als akkoordregels' : r.action === 'kept' ? 'heeft al akkoorden, blijft staan' : 'geen deel in dit schema';
+    const fitLine = pl.verdict === UNCHECKABLE ? (k.warn ? `<p class="small bron-warn" data-keywarn>${esc(k.warn)}</p>` : k.key ? `<p class="small">${uiText('uiLiedjes.toonsoortVanHetSchema')} ${esc(k.key)} (geschat).</p>` : '') + `<p class="small" data-fit>${verdictHtml(pl)}</p>` :
+      `<p class="small${pl.verdict === 'past' ? '' : ' bron-warn'}" data-fit>${verdictHtml(pl, pl.verdict === MISMATCH ? misfitText(found, pl) + '.' : pl.text)}</p>`;
+    const toggles = [canMove ? `<button type="button" class="sm" data-pv="move" aria-pressed="${pv.moved ? 'true' : 'false'}">${pv.moved ? `${uiText('uiLiedjes.zoalsInHetSchema')}${esc(pl.chartKey)})` : `${uiText('uiLiedjes.omzettenNaar')} ${esc(pl.own)} (${pl.shift > 0 ? '+' : '−'}${Math.abs(pl.shift)})`}</button>` : '',
+      pl.power ? `<button type="button" class="sm" data-pv="power" aria-pressed="${pv.power ? 'true' : 'false'}">${pv.power ? uiText('uiLiedjes.toonAlsGewoneAkkoorden') : uiText('uiLiedjes.toonAlsPowerchords')}</button>` : ''].filter(Boolean).join('');
+    const what = (r: (typeof placed.plan)[number]) => r.action === 'over' ? `${uiText('uiLiedjes.over')} ${r.lines} ${r.lines === 1 ? 'regel' : 'regels'}` :
+      r.action === 'inserted' ? uiText('uiLiedjes.alsAkkoordregels') : r.action === 'kept' ? uiText('uiLiedjes.heeftAlAkkoordenBlijftStaan') : uiText('uiLiedjes.geenDeelInDitSchema');
     b.innerHTML = `<div class="bron-sheet" data-preview="${esc(chart.id)}">
-      <div class="row"><button type="button" class="sm" data-pv="back">‹ Bronnen</button><b>Akkoorden · voorbeeld</b></div>
+      <div class="row"><button type="button" class="sm" data-pv="back">${uiText('uiLiedjes.bronnen')}</button><b>${uiText('uiLiedjes.akkoordenVoorbeeld')}</b></div>
       <p class="small"><b>${esc(chart.source)}</b> · ${esc(chart.artist)} · ${esc(chart.title)} · ${esc(chart.license)}</p>
-      <p class="small" data-match="${esc(pl.match || found.match || '')}"><b>${esc(m.label)}</b> ${esc(m.how)}. Dit schema is ${esc(madeBy(found))}: controleer het.</p>
+      <p class="small" data-match="${esc(pl.match || found.match || '')}"><b>${esc(m.label)}</b> ${esc(m.how)}${uiText('uiLiedjes.ditSchemaIs')} ${esc(madeBy(found))}${uiText('uiLiedjes.controleerHet')}</p>
       ${fitLine}${pl.structure ? `<p class="small bron-warn" data-structure>${esc(pl.structure)}</p>` : ''}
       ${toggles ? `<div class="row" data-toggles>${toggles}</div>` : ''}
       <ul class="bron-plan">${placed.plan.map(r => `<li data-row="${esc(r.section)}"><b>${esc(r.section)}</b><span>${r.part ? `← ${esc(partLabel(r.part))} · <span class="bron-ch">${r.part.chords.map(esc).join(' ')}</span> · ` : ''}${esc(what(r))}</span></li>`).join('')}</ul>
-      ${placed.unused.length ? `<p class="small">Niet geplaatst: ${placed.unused.map(p => esc(partLabel(p)) + ' (' + p.chords.map(esc).join(' ') + ')').join(', ')}.</p>` : ''}
-      <p class="small">De akkoorden staan als voorstel aan het begin van de woorden. Schuif ze daarna in de editor op hun plek.</p>
-      <details><summary>Tekst na toevoegen</summary><pre class="bron-text">${esc(placed.body)}</pre></details>
+      ${placed.unused.length ? `<p class="small">${uiText('uiLiedjes.nietGeplaatst')} ${placed.unused.map(p => esc(partLabel(p)) + ' (' + p.chords.map(esc).join(' ') + ')').join(', ')}.</p>` : ''}
+      <p class="small">${uiText('uiLiedjes.deAkkoordenStaanAlsVoorstel')}</p>
+      <details><summary>${uiText('uiLiedjes.tekstNaToevoegen')}</summary><pre class="bron-text">${esc(placed.body)}</pre></details>
       ${ro ? `<p class="small" role="note">${esc(ro)}</p>` : ''}
       <div class="row"><button type="button" class="pri" data-pv="apply"${ro || working ? ' disabled' : ''}>In de tekst zetten</button>
-        ${host.reviewChart && !ro ? `<button type="button" class="sm" data-pv="review" data-tip="In de editor: per sectie zien wat er verandert, met Overnemen en Laten.">Per sectie nakijken</button>` : ''}
-        <button type="button" class="sm" data-pv="other">Ander resultaat zoeken</button><button type="button" class="sm" data-pv="no">Niet dit schema</button></div>
+        ${host.reviewChart && !ro ? `<button type="button" class="sm" data-pv="review" data-tip="${uiAttribute('uiLiedjes.inDeEditorPerSectie')}">${uiText('uiLiedjes.perSectieNakijken')}</button>` : ''}
+        <button type="button" class="sm" data-pv="other">${uiText('uiLiedjes.anderResultaatZoeken')}</button><button type="button" class="sm" data-pv="no">${uiText('uiLiedjes.nietDitSchema')}</button></div>
       <p class="small" role="status" data-msg></p></div>`;
     b.querySelector<HTMLElement>('[data-pv=apply]')?.focus();
     b.onclick = async e => {
@@ -485,7 +487,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
       if (act === 'no') {
         const err = await reject(found.id);
         if (err) { const msg = b.querySelector('[data-msg]'); if (msg) msg.textContent = err; return }
-        preview = null; restore(); note = 'Dit schema komt voor niemand in de band meer als voorstel voor dit liedje.'; draw(); return;
+        preview = null; restore(); note = uiText('uiLiedjes.ditSchemaKomtVoorNiemand'); draw(); return;
       }
       t.disabled = true;
       const label = sourceLabel(['chords'], 'gekoppeld', chart.via);
@@ -494,12 +496,12 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
       if (err) { t.disabled = false; const msg = b.querySelector('[data-msg]'); if (msg) msg.textContent = err; return }
       revs = await host.revisions();
       preview = null; restore();
-      note = 'Akkoorden in de tekst gezet. Controleer ze in de editor.';
+      note = uiText('uiLiedjes.akkoordenInDeTekstGezet');
       draw();
-      undoToast('Akkoorden in de tekst gezet', async () => {
-        const back = await host.commit(body => body === after ? before : body, 'Bronnen: Akkoorden ongedaan gemaakt');
+      undoToast(uiText('uiLiedjes.akkoordenInDeTekstGezet2'), async () => {
+        const back = await host.commit(body => body === after ? before : body, uiText('uiLiedjes.bronnenAkkoordenOngedaanGemaakt'));
         if (back || host.body() !== before) throw new Error(back || 'changed');
-        revs = await host.revisions(); note = 'Akkoorden weer weggehaald.'; draw();
+        revs = await host.revisions(); note = uiText('uiLiedjes.akkoordenWeerWeggehaald'); draw();
       });
     };
   }
@@ -529,7 +531,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
     draw();
     if (!ids || !navigator.onLine || closed()) return;
     const before = note;
-    note = 'Andere diensten opzoeken met de codes van dit liedje…'; draw();
+    note = uiText('uiLiedjes.andereDienstenOpzoekenMetDe'); draw();
     const r = await discover({ ids });
     if (closed()) return;
     const found = suggestionsOf(r.results, r.charts || []);
@@ -548,7 +550,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
     if (act === 'ids') { void cascade(); return }
     if (act === 'dismiss' && v?.suggestion) {
       // A chart is turned down for the whole band; other suggestions only on this device.
-      if (slot === 'chords') { const err = await reject(v.suggestion.value); note = err || 'Dit schema komt voor niemand in de band meer als voorstel voor dit liedje.' }
+      if (slot === 'chords') { const err = await reject(v.suggestion.value); note = err || uiText('uiLiedjes.ditSchemaKomtVoorNiemand') }
       else store(dkey, [...load<string[]>(dkey, []), dismissKey(v.suggestion)].slice(-200));
       draw(); return;
     }
@@ -569,8 +571,8 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
       }
       const err = await save([{ slot: 'chords', remove: true }], sourceLabel(['chords'], 'ontkoppeld'));
       if (!err) {
-        note = (act === 'chart-wrong' ? 'Dit schema komt voor niemand in de band meer als voorstel voor dit liedje. ' : 'Akkoorden ontkoppeld. ') +
-          (song.chords.length ? 'De akkoorden zelf staan nog in de tekst: haal ze weg in de editor of zet een eerdere versie terug via Geschiedenis.' : '');
+        note = (act === 'chart-wrong' ? `${uiText('uiLiedjes.ditSchemaKomtVoorNiemand')} ` : `${uiText('uiLiedjes.akkoordenOntkoppeld')} `) +
+          (song.chords.length ? uiText('uiLiedjes.deAkkoordenZelfStaanNog') : '');
         draw();
       }
       return;
@@ -589,12 +591,12 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
     if (act === 'unlink') {
       const change: Change = isLinkSlot(slot) ? { slot, remove: t.dataset.url! } : slot === 'musicbrainz' ? { slot, remove: true } : { slot: 'cover', remove: true };
       const err = await save([change], sourceLabel([slot], 'ontkoppeld'));
-      if (!err) { note = slotName(slot) + ' ontkoppeld. Terugzetten kan via Geschiedenis.'; draw() }
+      if (!err) { note = slotName(slot) + ` ${uiText('uiLiedjes.ontkoppeldTerugzettenKanViaGeschiedenis')}`; draw() }
       return;
     }
     if (act === 'own-on' || act === 'own-off') {
       const on = act === 'own-on';
-      const err = await save([{ slot: 'none', on }], on ? 'Bronnen: eigen nummer, niet opzoeken' : 'Bronnen: weer opzoeken');
+      const err = await save([{ slot: 'none', on }], on ? uiText('uiLiedjes.bronnenEigenNummerNietOpzoeken') : uiText('uiLiedjes.bronnenWeerOpzoeken'));
       if (!err && !on) void local();
     }
   };
@@ -634,13 +636,13 @@ export function draftSources(box: HTMLElement, o: { current?: Song; hit?: Hit; f
         // One compact row per found source; the album line above already
         // names the recording, so the preview's save button stays in view.
         const p = v.state === 'suggested' ? picks.get(v.id) : undefined, view = p && viewURL(p.s);
-        const what = p ? `<label title="${esc(suggestionText(p.s).replace(/<[^>]+>/g, ''))}"><input type="checkbox" name="source" value="${esc(p.s.value)}" data-slot="${v.id}"${p.on ? ' checked' : ''}> ${esc(stateText(v).replace(/^Voorstel/, 'Overnemen'))}</label>` : 'Gekoppeld';
+        const what = p ? `<label title="${esc(suggestionText(p.s).replace(/<[^>]+>/g, ''))}"><input type="checkbox" name="source" value="${esc(p.s.value)}" data-slot="${v.id}"${p.on ? ' checked' : ''}> ${esc(stateText(v).replace(/^Voorstel/, uiText('songKey.use')))}</label>` : 'Gekoppeld';
         return `<section class="bron bron-c" data-slot="${v.id}" data-state="${v.state}"><b>${esc(v.name)}</b><span class="bron-st">${what}</span>
-          ${view ? `<a class="small" target="_blank" rel="noopener noreferrer" href="${esc(view)}">Bekijk ↗</a>` : ''}
-          ${p && v.id !== 'cover' ? `<button type="button" class="sm" data-find="${v.id}">Zelf zoeken</button>` : ''}</section>`;
+          ${view ? `<a class="small" target="_blank" rel="noopener noreferrer" href="${esc(view)}">${uiText('uiLiedjes.bekijk')}</a>` : ''}
+          ${p && v.id !== 'cover' ? `<button type="button" class="sm" data-find="${v.id}">${uiText('uiLiedjes.zelfZoeken')}</button>` : ''}</section>`;
       }).join('')}
-      ${(() => { const open = slots.filter(v => v.state === 'empty' && v.id !== 'cover'); return open.length ? `<div class="bron-c small">Ook zoeken: ${open.map(v => `<button type="button" class="sm" data-find="${v.id}">${esc(v.name)}</button>`).join(' ')}</div>` : '' })()}
-      <p class="small">${o.found?.warnings?.length ? esc(o.found.warnings.join(' ')) + ' ' : ''}Aangevinkt = zeker via codes; op titel staat uit.</p>`;
+      ${(() => { const open = slots.filter(v => v.state === 'empty' && v.id !== 'cover'); return open.length ? `<div class="bron-c small">${uiText('uiLiedjes.ookZoeken')} ${open.map(v => `<button type="button" class="sm" data-find="${v.id}">${esc(v.name)}</button>`).join(' ')}</div>` : '' })()}
+      <p class="small">${o.found?.warnings?.length ? esc(o.found.warnings.join(' ')) + ' ' : ''}${uiText('uiLiedjes.aangevinktZekerViaCodesOp')}</p>`;
   }
   box.oninput = e => {
     const c = e.target as HTMLInputElement;

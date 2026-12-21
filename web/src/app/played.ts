@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Gespeeld: mark a setlist (or a planner event) as played, a small history
 // block per song, the "lang niet gespeeld" list filter, and setlist fill
 // suggestions. The log itself is a list of frozen snapshots (server side);
@@ -18,7 +19,7 @@ export interface BandSong extends SongLite { artist: string; key: string }
 export interface SetLike { id: number; name: string; date: string; place: string; items: { song?: number; version?: number; break?: boolean; transpose?: number; capo?: number }[] }
 export interface EventLike { id: number; day: string; kind: Kind; place: string; setlist?: number }
 
-export const KIND_NL: Record<Kind, string> = { optreden: 'Optreden', repetitie: 'Repetitie', studio: 'Studiodag' };
+export const KIND_NL: Record<Kind, string> = uiTable(() => ({ optreden: uiText('firstsub.gig'), repetitie: uiText('uiOpnames.repetitie'), studio: uiText('agenda.studio') }));
 export const today = () => isoLocal(new Date());
 export const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) =>
   d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', o) : '';
@@ -102,11 +103,11 @@ export async function markPlayed(src: { setlist?: SetLike; event?: EventLike; en
   let { setlist, event } = src;
   if (src.entry?.event && !event) event = { id: src.entry.event, day: src.entry.day, kind: src.entry.kind, place: src.entry.place, setlist: src.entry.setlist };
   if (event?.setlist && !setlist) { const r = await api<SetLike>('GET', `/api/setlists/${event.setlist}`); if (r.ok) setlist = r.j }
-  const plan = (setlist?.items ?? []).flatMap(it => it.song ? [{ song: it.song, transpose: it.transpose, capo: it.capo, version: it.version, title: title(it.song) ?? 'Verwijderd liedje' }] : []);
+  const plan = (setlist?.items ?? []).flatMap(it => it.song ? [{ song: it.song, transpose: it.transpose, capo: it.capo, version: it.version, title: title(it.song) ?? uiText('setlist.gone') }] : []);
   let entry = src.entry;
   if (event) {
     const r = await api<Played[]>('GET', `/api/played?event=${event.id}`, undefined, true);
-    if (!r.ok) { toast('Het logboek is niet bereikbaar. Probeer het opnieuw.'); return }
+    if (!r.ok) { toast(uiText('uiAgenda.hetLogboekIsNietBereikbaar')); return }
     entry = r.j[0];
   }
   const base = { plan, setName: setlist?.name ?? '' };
@@ -117,7 +118,7 @@ export async function markPlayed(src: { setlist?: SetLike; event?: EventLike; en
     // Marking a setlist as played starts from the set; an event starts empty (its recording fills it).
     rows: event ? [] : (setlist?.items ?? []).flatMap(it => it.song && title(it.song) ? [{ song: it.song, title: title(it.song)!, transpose: it.transpose, capo: it.capo, version: it.version }] : []),
   };
-  const b = inspector('Gespeeld', () => { detailDialog()?.close(); draft = null });
+  const b = inspector(uiText('setlist.played'), () => { detailDialog()?.close(); draft = null });
   b.onclick = formClick; b.onchange = formChange; b.oninput = formInput; b.onkeydown = formKey;
   b.onsubmit = ev => { ev.preventDefault(); save() };
   drawForm();
@@ -125,7 +126,7 @@ export async function markPlayed(src: { setlist?: SetLike; event?: EventLike; en
 
 /** Saved already (or an event, which saves on the first change): every change is stored at once. */
 const live = (d: Draft) => !!d.id || !!d.event;
-const trOf = (r: Row) => [r.transpose ? fmtSteps(r.transpose) : '', r.capo !== undefined && r.capo !== null ? (r.capo ? `capo ${r.capo}` : 'geen capo') : ''].filter(Boolean).join(' · ');
+const trOf = (r: Row) => [r.transpose ? fmtSteps(r.transpose) : '', r.capo !== undefined && r.capo !== null ? (r.capo ? `capo ${r.capo}` : uiText('setlist.noCapo')) : ''].filter(Boolean).join(' · ');
 const detailDialog = () => document.querySelector<HTMLDialogElement>('#pfDetail[open]');
 
 function drawForm() {
@@ -135,33 +136,33 @@ function drawForm() {
   const notPlayed = unplayed(d.plan, d.rows);
   const takes = d.rows.filter(r => r.take).length;
   const head = d.event
-    ? `<p class="pfev">${icon('calendar')} <b>${KIND_NL[d.kind]}</b> <span>${esc([fmtDay(d.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), d.place].filter(Boolean).join(' · '))}</span>${d.setName ? `<span class="small">Setlijst: ${d.setlist ? `<a href="/setlijsten/${d.setlist}">${esc(d.setName)}</a>` : esc(d.setName)}</span>` : ''}</p>`
-    : `<div class="seg" role="group" aria-label="Soort">${(['optreden', 'repetitie'] as const).map(k => `<button type="button" data-kind="${k}" class="${d.kind === k ? 'on' : ''}" aria-pressed="${d.kind === k}">${KIND_NL[k]}</button>`).join('')}</div>
-    <div class="row"><input type="date" name="day" value="${esc(d.day)}" required aria-label="Datum"><input name="place" maxlength="120" value="${esc(d.place)}" placeholder="Plaats, bv. Café de Zon" aria-label="Plaats"></div>
-    ${d.setName ? `<p class="small">Setlijst: <b>${esc(d.setName)}</b></p>` : ''}`;
+    ? `<p class="pfev">${icon('calendar')} <b>${KIND_NL[d.kind]}</b> <span>${esc([fmtDay(d.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), d.place].filter(Boolean).join(' · '))}</span>${d.setName ? `<span class="small">${uiText('firstday.setlist')} ${d.setlist ? `<a href="/setlijsten/${d.setlist}">${esc(d.setName)}</a>` : esc(d.setName)}</span>` : ''}</p>`
+    : `<div class="seg" role="group" aria-label="${uiAttribute('firstday.type')}">${(['optreden', 'repetitie'] as const).map(k => `<button type="button" data-kind="${k}" class="${d.kind === k ? 'on' : ''}" aria-pressed="${d.kind === k}">${KIND_NL[k]}</button>`).join('')}</div>
+    <div class="row"><input type="date" name="day" value="${esc(d.day)}" required aria-label="${uiAttribute('setlist.date')}"><input name="place" maxlength="120" value="${esc(d.place)}" placeholder="${uiAttribute('uiAgenda.plaatsBvCafeDeZon')}" aria-label="${uiAttribute('firstday.place')}"></div>
+    ${d.setName ? `<p class="small">${uiText('firstday.setlist')} <b>${esc(d.setName)}</b></p>` : ''}`;
   const src = !d.event ? ''
-    : d.id && d.auto ? `<p class="pfsrc" data-src="auto">${icon('rec')} <span><b>Uit de opname</b> <span class="small">Volgt de getagde liedjes van deze avond. Tag je de opname anders, dan past dit zich aan.</span></span></p>`
-    : d.id && d.recorded ? `<p class="pfsrc" data-src="hand">${icon('pencil')} <span><b>Aangepast</b> <span class="small">De opname heeft ${d.recorded} liedje${d.recorded === 1 ? '' : 's'}; deze lijst volgt hem niet meer.</span></span><button type="button" class="sm" data-a="reset">${icon('undo')} Terug naar opname</button></p>`
-    : d.id ? `<p class="pfsrc" data-src="hand">${icon('pencil')} <span><b>Handmatig</b><span class="small">Deze lijst blijft staan als je later een opname toevoegt.</span></span></p>`
-    : `<p class="pfsrc" data-src="none">${icon('mic')} <span class="small">Nog geen gedeelde opname met getagde liedjes van deze avond. Die vult dit vanzelf; <a href="/opnames?dag=${esc(d.day)}">opname toevoegen</a>. Of zet hieronder zelf wat jullie speelden.</span></p>`;
+    : d.id && d.auto ? `<p class="pfsrc" data-src="auto">${icon('rec')} <span><b>${uiText('uiLiedjes.uitDeOpname')}</b> <span class="small">${uiText('uiAgenda.volgtDeGetagdeLiedjesVan')}</span></span></p>`
+    : d.id && d.recorded ? `<p class="pfsrc" data-src="hand">${icon('pencil')} <span><b>${uiText('uiAgenda.aangepast')}</b> <span class="small">${uiText('uiAgenda.deOpnameHeeft')} ${d.recorded} ${uiText('setlist.song')}${d.recorded === 1 ? '' : 's'}${uiText('uiAgenda.dezeLijstVolgtHemNiet')}</span></span><button type="button" class="sm" data-a="reset">${icon('undo')} ${uiText('uiAgenda.terugNaarOpname')}</button></p>`
+    : d.id ? `<p class="pfsrc" data-src="hand">${icon('pencil')} <span><b>${uiText('uiAgenda.handmatig')}</b><span class="small">${uiText('uiAgenda.dezeLijstBlijftStaanAls')}</span></span></p>`
+    : `<p class="pfsrc" data-src="none">${icon('mic')} <span class="small">${uiText('uiAgenda.nogGeenGedeeldeOpnameMet')} <a href="/opnames?dag=${esc(d.day)}">${uiText('uiAgenda.opnameToevoegen')}</a>${uiText('uiAgenda.ofZetHieronderZelfWat')}</span></p>`;
   b.innerHTML = `<form class="pform" id="pfForm">
     ${head}${src}
-    <div class="pfh"><h3>Gespeeld <span class="small">${d.rows.length} liedje${d.rows.length === 1 ? '' : 's'}</span></h3>${takes > 1 ? `<button type="button" class="sm" data-a="playall">${icon('play')} Alles afspelen</button>` : ''}</div>
+    <div class="pfh"><h3>${uiText('setlist.played')} <span class="small">${d.rows.length} ${uiText('setlist.song')}${d.rows.length === 1 ? '' : 's'}</span></h3>${takes > 1 ? `<button type="button" class="sm" data-a="playall">${icon('play')} ${uiText('firstchannel.play')}</button>` : ''}</div>
     <ol class="pfitems" id="pfItems">${d.rows.map((r, i) => `<li data-i="${i}"${r.song ? '' : ' class="los"'}>
-      ${r.take ? `<button type="button" class="sm pfplay" data-a="play" aria-label="${esc(r.title)} afspelen" data-tip="Take van deze avond afspelen">${icon('play')}</button>` : `<span class="pfn" aria-hidden="true">${i + 1}</span>`}
-      <span class="pft">${r.take ? `<a href="/opnames/${r.take}">${esc(r.title || 'Naamloos')}</a>` : r.song ? `<a href="/liedjes/${r.song}">${esc(r.title || 'Naamloos')}</a>` : esc(r.title)}${r.song ? '' : ' <span class="pfbadge">los nummer</span>'}${trOf(r) ? ` <span class="small">${esc(trOf(r))}</span>` : ''}${r.song ? '' : `<button type="button" class="pfadopt" data-a="adopt" data-tip="Een liedje van de band maken (status uitzoeken)">${icon('plus')} Maak er een liedje van</button>`}</span>
-      <span class="pfact"><button type="button" class="sm" data-a="detail" aria-label="Details van ${i + 1}. ${esc(r.title)}" data-tip="Bandnotitie en overgang">${icon('pencil')}</button><button type="button" class="sm" data-a="up" aria-label="Omhoog"${i ? '' : ' disabled'}>${icon('up')}</button><button type="button" class="sm" data-a="dn" aria-label="Omlaag"${i < d.rows.length - 1 ? '' : ' disabled'}>${icon('down')}</button><button type="button" class="sm" data-a="rm" aria-label="${esc(r.title)} weghalen" data-tip="Niet gespeeld">${icon('x')}</button></span>
+      ${r.take ? `<button type="button" class="sm pfplay" data-a="play" aria-label="${esc(r.title)} ${uiAttribute('uiAgenda.afspelen')}" data-tip="${uiAttribute('uiAgenda.takeVanDezeAvondAfspelen')}">${icon('play')}</button>` : `<span class="pfn" aria-hidden="true">${i + 1}</span>`}
+      <span class="pft">${r.take ? `<a href="/opnames/${r.take}">${esc(r.title || uiText('firstday.untitled'))}</a>` : r.song ? `<a href="/liedjes/${r.song}">${esc(r.title || uiText('firstday.untitled'))}</a>` : esc(r.title)}${r.song ? '' : ' <span class="pfbadge">los nummer</span>'}${trOf(r) ? ` <span class="small">${esc(trOf(r))}</span>` : ''}${r.song ? '' : `<button type="button" class="pfadopt" data-a="adopt" data-tip="${uiAttribute('uiAgenda.eenLiedjeVanDeBand')}">${icon('plus')} ${uiText('uiAgenda.maakErEenLiedjeVan')}</button>`}</span>
+      <span class="pfact"><button type="button" class="sm" data-a="detail" aria-label="${uiAttribute('uiAgenda.detailsVan')} ${i + 1}. ${esc(r.title)}" data-tip="${uiAttribute('uiAgenda.bandnotitieEnOvergang')}">${icon('pencil')}</button><button type="button" class="sm" data-a="up" aria-label="${uiAttribute('setlist.up')}"${i ? '' : ' disabled'}>${icon('up')}</button><button type="button" class="sm" data-a="dn" aria-label="${uiAttribute('setlist.down')}"${i < d.rows.length - 1 ? '' : ' disabled'}>${icon('down')}</button><button type="button" class="sm" data-a="rm" aria-label="${esc(r.title)} weghalen" data-tip="${uiAttribute('uiAgenda.nietGespeeld')}">${icon('x')}</button></span>
       ${r.performance ? `<div class="pfObservation">${esc(performanceText(r, d.rows[i+1]))}</div>` : ''}</li>`).join('')}</ol>
     ${d.rows.length ? '' : notPlayed.length
       // K27 (journey C): without a recording, the set as played in one tap; then take out what was skipped.
-      ? `<div class="pfasset"><button type="button" class="pri" data-a="asset">${icon('list')} Zoals de setlijst</button><span class="small">Alle ${notPlayed.length} liedjes van de setlijst als gespeeld; haal daarna weg wat niet gespeeld is.</span></div>`
-      : `<p class="small pfempty">Nog geen liedjes. Zoek hieronder een liedje of typ een titel.</p>`}
-    ${notPlayed.length ? `<ul class="pfitems pfnot" aria-label="Niet gespeeld van de setlijst">${notPlayed.map(p => `<li data-song="${p.song}" data-plan="${d.plan.indexOf(p)}"><span class="pft">${esc(p.title)}</span><span class="small">niet gespeeld</span><button type="button" class="sm" data-a="addplan" aria-label="${esc(p.title)} toch gespeeld" data-tip="Toch gespeeld">${icon('plus')}</button></li>`).join('')}</ul>` : ''}
-    <div class="pfadd"><input id="pfAdd" autocomplete="off" maxlength="120" placeholder="Liedje toevoegen: zoek of typ een titel" aria-label="Liedje toevoegen" aria-controls="pfSug" aria-autocomplete="list"><div id="pfSug" class="pfsug" role="listbox" hidden></div></div>
-    <textarea name="note" maxlength="1000" rows="2" placeholder="Notitie, bv. geluid was matig" aria-label="Notitie">${esc(d.note)}</textarea>
+      ? `<div class="pfasset"><button type="button" class="pri" data-a="asset">${icon('list')} ${uiText('uiAgenda.zoalsDeSetlijst')}</button><span class="small">${uiText('songs.all')} ${notPlayed.length} ${uiText('uiAgenda.liedjesVanDeSetlijstAls')}</span></div>`
+      : `<p class="small pfempty">${uiText('uiAgenda.nogGeenLiedjesZoekHieronder')}</p>`}
+    ${notPlayed.length ? `<ul class="pfitems pfnot" aria-label="${uiAttribute('uiAgenda.nietGespeeldVanDeSetlijst')}">${notPlayed.map(p => `<li data-song="${p.song}" data-plan="${d.plan.indexOf(p)}"><span class="pft">${esc(p.title)}</span><span class="small">${uiText('uiAgenda.nietGespeeld2')}</span><button type="button" class="sm" data-a="addplan" aria-label="${esc(p.title)} toch gespeeld" data-tip="${uiAttribute('uiAgenda.tochGespeeld')}">${icon('plus')}</button></li>`).join('')}</ul>` : ''}
+    <div class="pfadd"><input id="pfAdd" autocomplete="off" maxlength="120" placeholder="${uiAttribute('uiAgenda.liedjeToevoegenZoekOfTyp')}" aria-label="${uiAttribute('songs.addLabel')}" aria-controls="pfSug" aria-autocomplete="list"><div id="pfSug" class="pfsug" role="listbox" hidden></div></div>
+    <textarea name="note" maxlength="1000" rows="2" placeholder="${uiAttribute('uiAgenda.notitieBvGeluidWasMatig')}" aria-label="${uiAttribute('firstday.note')}">${esc(d.note)}</textarea>
     <div class="row">${live(d)
-      ? `<button type="button" class="pri" data-a="cancel">${icon('check')} ${labelText('runband.finish')}</button>${d.id && d.rows.length ? '<span class="sp"></span><button type="button" data-a="del" data-tip="Deze avond niet in het logboek">Uit het logboek</button>' : ''}`
-      : `<button class="pri" type="submit">${icon('check')} Vastleggen</button><button type="button" data-a="cancel">Annuleren</button>`}</div>
+      ? `<button type="button" class="pri" data-a="cancel">${icon('check')} ${labelText('runband.finish')}</button>${d.id && d.rows.length ? `<span class="sp"></span><button type="button" data-a="del" data-tip="${uiAttribute('uiAgenda.dezeAvondNietInHet')}">${uiText('uiAgenda.uitHetLogboek')}</button>` : ''}`
+      : `<button class="pri" type="submit">${icon('check')} ${uiText('uiAgenda.vastleggen')}</button><button type="button" data-a="cancel">${uiText('firstsub.cancel')}</button>`}</div>
   </form>`;
   if (keep !== null) { const i = $('pfAdd') as HTMLInputElement; i.value = keep; i.focus(); suggest() }
 }
@@ -180,7 +181,7 @@ function suggest() {
   sugs = hits.map(s => ({ song: s.id, title: s.title }));
   if (!hits.some(s => s.title.trim().toLowerCase() === ql)) sugs.push({ song: 0, title: q });
   sugAt = Math.min(sugAt, sugs.length - 1);
-  box.innerHTML = sugs.map((s, k) => `<button type="button" role="option" data-sug="${k}" class="${k === sugAt ? 'on' : ''}" aria-selected="${k === sugAt}">${s.song ? esc(s.title) : `${icon('plus')} ‘${esc(s.title)}’ toevoegen <span class="small">los nummer</span>`}</button>`).join('');
+  box.innerHTML = sugs.map((s, k) => `<button type="button" role="option" data-sug="${k}" class="${k === sugAt ? 'on' : ''}" aria-selected="${k === sugAt}">${s.song ? esc(s.title) : `${icon('plus')} ‘${esc(s.title)}${uiText('uiAgenda.toevoegen')} <span class="small">los nummer</span>`}</button>`).join('');
   box.hidden = false;
 }
 function addRow(r: Row) {
@@ -220,8 +221,8 @@ async function replaceRows(d: Draft, rows: Row[]) {
   const edges = changedTransitions(d.rows, rows);
   const removal = d.rows.some(r => r.performance && !rows.includes(r));
   if (removal || edges.length) {
-    const note = [removal && 'De details van dit liedje gaan verloren.',
-      edges.length && 'Een overgang naar een ander liedje klopt dan niet meer. We wissen de gewijzigde overgangen.'].filter(Boolean).join(' ');
+    const note = [removal && uiText('uiAgenda.deDetailsVanDitLiedje'),
+      edges.length && uiText('uiAgenda.eenOvergangNaarEenAnder')].filter(Boolean).join(' ');
     if (!await modal({ title: 'Details wissen?', note, ok: 'Doorgaan' })) return false;
   }
   if (draft !== d || busy) return false;
@@ -237,15 +238,15 @@ function openDetails(d: Draft, i: number) {
   const row = d.rows[i], next = d.rows[i+1], old = row.performance;
   const { dialog, show: showForm } = formDialog('ask');
   dialog.className = 'dlg'; dialog.id = 'pfDetail'; dialog.setAttribute('aria-labelledby', 'pfTitle');
-  dialog.innerHTML = `<header><h2 id="pfTitle">${i+1}. ${esc(row.title)}</h2><button type="button" aria-label="Sluiten" autofocus>${icon('x')}</button></header>
+  dialog.innerHTML = `<header><h2 id="pfTitle">${i+1}. ${esc(row.title)}</h2><button type="button" aria-label="${uiAttribute('firstcard.close')}" autofocus>${icon('x')}</button></header>
     <form>
-      <label class="dlgf">Bandnotitie<textarea rows="3" maxlength="300" name="note" placeholder="Hoe ging deze uitvoering?">${esc(old?.note ?? '')}</textarea></label>
-      ${next ? `<label class="dlgf">Overgang naar ${esc(next.title)}<select name="segue">
-        <option value="">Niet ingevuld</option><option value="door"${old?.segue === 'door' ? ' selected' : ''}>Meteen door</option>
-        <option value="stop"${old?.segue === 'stop' ? ' selected' : ''}>Eerst stoppen</option></select></label>` : ''}
-      <p class="small">Zichtbaar voor de band, alleen bij deze uitvoering.${d.auto ? ' Na opslaan staat de lijst op Aangepast en volgt deze de opname niet meer.' : ''}</p>
+      <label class="dlgf">${uiText('uiAgenda.bandnotitie')}<textarea rows="3" maxlength="300" name="note" placeholder="${uiAttribute('uiAgenda.hoeGingDezeUitvoering')}">${esc(old?.note ?? '')}</textarea></label>
+      ${next ? `<label class="dlgf">${uiText('uiAgenda.overgangNaar')} ${esc(next.title)}<select name="segue">
+        <option value="">${uiText('uiAgenda.nietIngevuld')}</option><option value="door"${old?.segue === 'door' ? ' selected' : ''}>${uiText('uiAgenda.meteenDoor')}</option>
+        <option value="stop"${old?.segue === 'stop' ? ' selected' : ''}>${uiText('uiAgenda.eerstStoppen')}</option></select></label>` : ''}
+      <p class="small">${uiText('uiAgenda.zichtbaarVoorDeBandAlleen')}${d.auto ? ` ${uiText('uiAgenda.naOpslaanStaatDeLijst')}` : ''}</p>
       <p role="alert" hidden></p>
-      <div class="dlga"><button type="button">Annuleren</button><button type="submit" class="pri">${live(d) ? 'Opslaan' : 'Toepassen'}</button></div>
+      <div class="dlga"><button type="button">${uiText('firstsub.cancel')}</button><button type="submit" class="pri">${live(d) ? uiText('firstday.save') : uiText('setlist.apply')}</button></div>
     </form>`;
   document.body.append(dialog);
   const form = dialog.querySelector('form')!, save = form.querySelector<HTMLButtonElement>('[type=submit]')!;
@@ -272,7 +273,7 @@ function openDetails(d: Draft, i: number) {
       if (draft !== d || !dialog.open) return;
       if (!r.ok) {
         const stale = r.status === 409 || r.status === 404;
-        error.textContent = stale ? 'De avond is gewijzigd. Kopieer je notitie, sluit dit venster en kies de juiste uitvoering opnieuw.' : 'Opslaan lukte niet. Probeer het opnieuw.';
+        error.textContent = stale ? uiText('uiAgenda.deAvondIsGewijzigdKopieer') : uiText('uiAgenda.opslaanLukteNietProbeerHet');
         error.hidden = false; error.scrollIntoView({ block: 'nearest' });
         save.disabled = stale;
         if (stale) refreshConflict(d, r.j.current);
@@ -323,14 +324,14 @@ async function formClick(e: MouseEvent) {
     case 'play': case 'playall': playTakes(b.dataset.a === 'play' ? d.rows[i].take! : 0); break;
     case 'adopt': adopt(i, b); break;
     case 'reset':
-      if (d.rows.some(r => r.performance)) arm(b, 'Ook de details per liedje wissen?', reset);
+      if (d.rows.some(r => r.performance)) arm(b, uiText('uiAgenda.ookDeDetailsPerLiedje'), reset);
       else reset();
       break;
     case 'cancel': closeInspector(); break;
-    case 'del': arm(b, d.rows.some(r => r.performance) ? 'Ook de details per liedje wissen?' : 'Echt uit het logboek?', async () => {
+    case 'del': arm(b, d.rows.some(r => r.performance) ? uiText('uiAgenda.ookDeDetailsPerLiedje') : uiText('uiAgenda.echtUitHetLogboek'), async () => {
       const r = await api('DELETE', `/api/played/${d.id}?rev=${d.rev}`);
-      if (!r.ok && r.status !== 404) { toast('Verwijderen lukte niet.', 5000, 'shake'); return }
-      log = null; changed(); toast('Uit het logboek gehaald.');
+      if (!r.ok && r.status !== 404) { toast(uiText('uiLiedjes.verwijderenLukteNiet'), 5000, 'shake'); return }
+      log = null; changed(); toast(uiText('uiAgenda.uitHetLogboekGehaald'));
       if (d.event) reopen(); else closeInspector();
     }); break;
   }
@@ -340,7 +341,7 @@ async function formClick(e: MouseEvent) {
 async function playTakes(from: number) {
   const ids = (draft?.rows ?? []).flatMap(r => r.take ? [r.take] : []);
   const rs = (await Promise.all(ids.map(id => api<PRec>('GET', `/api/recordings/${id}`, undefined, true)))).flatMap(g => g.ok ? [g.j] : []);
-  if (!rs.length) { toast('Deze takes kun je niet (meer) afspelen.'); return }
+  if (!rs.length) { toast(uiText('uiAgenda.dezeTakesKunJeNiet')); return }
   playQueue(rs, Math.max(0, rs.findIndex(r => r.id === from)));
 }
 
@@ -358,11 +359,11 @@ async function reset() {
   const d = draft;
   if (!d?.id) return;
   const r = await api<Played>('POST', `/api/played/${d.id}/reset?rev=${d.rev}`);
-  if (!r.ok) { toast('Terugzetten lukte niet.', 5000, 'shake'); return }
+  if (!r.ok) { toast(uiText('uiAgenda.terugzettenLukteNiet'), 5000, 'shake'); return }
   log = null; changed();
   if (r.status === 204 || draft !== d) { reopen(); return }
   draft = fromEntry(r.j, d); drawForm();
-  toast('Weer uit de opname.', 3000, 'nod');
+  toast(uiText('uiAgenda.weerUitDeOpname'), 3000, 'nod');
 }
 async function adopt(i: number, b: HTMLElement) {
   const d = draft, row = d?.rows[i];
@@ -370,17 +371,17 @@ async function adopt(i: number, b: HTMLElement) {
   (b as HTMLButtonElement).disabled = true;
   if (d.id) {
     const r = await api<{ song: number; entry: Played }>('POST', `/api/played/${d.id}/adopt`, { title: row.title });
-    if (!r.ok) { toast('Liedje maken lukte niet.', 5000, 'shake'); (b as HTMLButtonElement).disabled = false; return }
+    if (!r.ok) { toast(uiText('uiAgenda.liedjeMakenLukteNiet'), 5000, 'shake'); (b as HTMLButtonElement).disabled = false; return }
     songs = null; await bandSongs(); log = null; changed();
     if (draft === d) { draft = fromEntry(r.j.entry, d); drawForm() }
   } else {
     const r = await api<{ id: number }>('POST', '/api/songs', { body: `Title: ${row.title}\n` });
-    if (!r.ok) { toast('Liedje maken lukte niet.', 5000, 'shake'); (b as HTMLButtonElement).disabled = false; return }
+    if (!r.ok) { toast(uiText('uiAgenda.liedjeMakenLukteNiet'), 5000, 'shake'); (b as HTMLButtonElement).disabled = false; return }
     songs = null; await bandSongs();
     for (const x of d.rows) if (!x.song && x.title.trim().toLowerCase() === row.title.trim().toLowerCase()) x.song = r.j.id;
     drawForm();
   }
-  toast(`‘${row.title}’ staat nu bij de liedjes (uitzoeken).`, 5000, 'nod');
+  toast(`‘${row.title}${uiText('uiAgenda.staatNuBijDeLiedjes')}`, 5000, 'nod');
 }
 
 function body(d: Draft) {
@@ -412,16 +413,16 @@ async function persist() {
   if (!d.rows.length) {
     if (d.id) { // nothing left: the night is not in the log
       const r = await api('DELETE', `/api/played/${d.id}?rev=${d.rev}`);
-      if (!r.ok && r.status !== 404) { toast('Verwijderen lukte niet. Controleer het logboek opnieuw.', 5000, 'shake'); refreshConflict(d); return }
+      if (!r.ok && r.status !== 404) { toast(uiText('uiAgenda.verwijderenLukteNietControleerHet'), 5000, 'shake'); refreshConflict(d); return }
       refreshPlayed();
       if (draft === d) { if (d.event) reopen(); else closeInspector() }
     }
     return;
   }
-  if (!d.day) { toast('Kies een datum.', 4000, 'shake'); return }
+  if (!d.day) { toast(uiText('uiAgenda.kiesEenDatum'), 4000, 'shake'); return }
   const r = await writePlayed(d);
-  if (r.status === 409) { toast('Iemand anders heeft dit intussen aangepast. Controleer het logboek opnieuw.', 6000, 'shake'); refreshConflict(d, r.j.current); return }
-  if (!r.ok) { toast('Opslaan lukte niet.', 5000, 'shake'); return }
+  if (r.status === 409) { toast(uiText('uiAgenda.iemandAndersHeeftDitIntussen'), 6000, 'shake'); refreshConflict(d, r.j.current); return }
+  if (!r.ok) { toast(uiText('firstday.failedSave'), 5000, 'shake'); return }
   log = null; changed();
   if (draft !== d) return;
   draft = fromEntry(r.j, d);
@@ -431,10 +432,10 @@ async function save() {
   const d = draft;
   if (!d) return;
   if (live(d)) { closeInspector(); return }
-  if (!d.rows.length) { toast('Voeg minstens één liedje toe.', 4000, 'shake'); return }
-  if (!d.day) { toast('Kies een datum.', 4000, 'shake'); return }
+  if (!d.rows.length) { toast(uiText('uiAgenda.voegMinstensEenLiedjeToe'), 4000, 'shake'); return }
+  if (!d.day) { toast(uiText('uiAgenda.kiesEenDatum'), 4000, 'shake'); return }
   const r = await api<Played>('POST', '/api/played', body(d));
-  if (!r.ok) { toast('Vastleggen lukte niet.', 5000, 'shake'); return }
+  if (!r.ok) { toast(uiText('uiAgenda.vastleggenLukteNiet'), 5000, 'shake'); return }
   log = null; closeInspector(); changed();
   toast(`${KIND_NL[d.kind]} vastgelegd: ${d.rows.length} liedje${d.rows.length === 1 ? '' : 's'} gespeeld.`, 5000, 'nod');
 }
@@ -444,29 +445,29 @@ async function save() {
 export async function playedAsSet(event: EventLike): Promise<boolean> {
   if (!event.setlist) return false;
   const [set, all] = await Promise.all([api<SetLike>('GET', `/api/setlists/${event.setlist}`, undefined, true), bandSongs()]);
-  if (!set.ok) { toast('De setlijst is niet bereikbaar.', 4000, 'shake'); return false }
+  if (!set.ok) { toast(uiText('uiAgenda.deSetlijstIsNietBereikbaar'), 4000, 'shake'); return false }
   const ids = new Set(all.map(s => s.id));
   const items = (set.j.items ?? []).flatMap(it => it.song && ids.has(it.song) ? [{ song: it.song, transpose: it.transpose ?? 0, capo: it.capo ?? null, ...(it.version ? { version: it.version } : {}) }] : []);
-  if (!items.length) { toast('De setlijst heeft nog geen liedjes.', 4000); return false }
+  if (!items.length) { toast(uiText('uiAgenda.deSetlijstHeeftNogGeen'), 4000); return false }
   const r = await api<Played>('POST', '/api/played', { day: event.day, kind: event.kind, place: event.place ?? '', note: '', setlist: event.setlist, event: event.id, reviewed_performance: true, items });
-  if (!r.ok) { toast('Vastleggen lukte niet.', 5000, 'shake'); return false }
+  if (!r.ok) { toast(uiText('uiAgenda.vastleggenLukteNiet'), 5000, 'shake'); return false }
   log = null; changed();
-  toast(`Gespeeld: ${items.length} liedje${items.length === 1 ? '' : 's'} zoals de setlijst. Haal weg wat niet gespeeld is met Gespeeld bijwerken.`, 6000, 'nod');
+  toast(`Gespeeld: ${items.length} liedje${items.length === 1 ? '' : 's'} ${uiText('uiAgenda.zoalsDeSetlijstHaalWeg')}`, 6000, 'nod');
   return true;
 }
 
 // ---------- per song (song's Meer panel) ----------
 /** Fill `el` with the song's played history. */
 export async function playedInto(el: HTMLElement, id: number) {
-  el.innerHTML = '<h3>Gespeeld</h3><p class="small">Laden…</p>';
+  el.innerHTML = `<h3>${uiText('setlist.played')}</h3><p class="small">${uiText('firstguide.loading')}</p>`;
   const h = songHistory(await playedLog(), id);
   const total = h.gigs + h.rehearsals;
-  el.innerHTML = `<h3>Gespeeld</h3>` + (total ? `
-    <p class="pfcount"><b>${total}× gespeeld</b> <span class="small">${[h.gigs ? `${h.gigs}× live` : '', h.rehearsals ? `${h.rehearsals}× op repetitie` : ''].filter(Boolean).join(', ')}</span></p>
-    <p class="small">Laatst: ${esc([fmtDay(h.last!.day), h.last!.place].filter(Boolean).join(', '))}${h.lastGig && h.lastGig !== h.last ? ` · laatste optreden ${esc(fmtDay(h.lastGig.day))}` : ''}</p>
-    <details class="pfocc"><summary>Alle keren</summary><ul>${h.occurrences.map(o => `<li>${o.event?`<a href="${afspraakPath(o.event, 'erna')}#afronden">${esc(fmtDay(o.day))}</a>`:`<span>${esc(fmtDay(o.day))}</span>`} <span class="small">${esc([KIND_NL[o.kind], o.place, o.setlist_name].filter(Boolean).join(' · '))}</span>${o.details.map(s => `<div class="pfObservation">${esc(s)}</div>`).join('')}</li>`).join('')}</ul></details>`
-    : '<p class="small">Nog niet gespeeld. Leg de nummers vast via Sessies of Setlijsten.</p>') +
-    `<p><button class="sm" data-stats>Statistiek van de band</button></p>`;
+  el.innerHTML = `<h3>${uiText('setlist.played')}</h3>` + (total ? `
+    <p class="pfcount"><b>${total}× gespeeld</b> <span class="small">${[h.gigs ? `${h.gigs}× live` : '', h.rehearsals ? `${h.rehearsals}${uiText('uiAgenda.opRepetitie')}` : ''].filter(Boolean).join(', ')}</span></p>
+    <p class="small">${uiText('uiAgenda.laatst')} ${esc([fmtDay(h.last!.day), h.last!.place].filter(Boolean).join(', '))}${h.lastGig && h.lastGig !== h.last ? ` ${uiText('uiAgenda.laatsteOptreden')} ${esc(fmtDay(h.lastGig.day))}` : ''}</p>
+    <details class="pfocc"><summary>${uiText('uiAgenda.alleKeren')}</summary><ul>${h.occurrences.map(o => `<li>${o.event?`<a href="${afspraakPath(o.event, 'erna')}#afronden">${esc(fmtDay(o.day))}</a>`:`<span>${esc(fmtDay(o.day))}</span>`} <span class="small">${esc([KIND_NL[o.kind], o.place, o.setlist_name].filter(Boolean).join(' · '))}</span>${o.details.map(s => `<div class="pfObservation">${esc(s)}</div>`).join('')}</li>`).join('')}</ul></details>`
+    : `<p class="small">${uiText('uiAgenda.nogNietGespeeldLegDe')}</p>`) +
+    `<p><button class="sm" data-stats>${uiText('uiAgenda.statistiekVanDeBand')}</button></p>`;
   el.querySelector<HTMLElement>('[data-stats]')!.onclick = e => { e.stopPropagation(); closeInspector(); goStats() };
 }
 
@@ -475,7 +476,7 @@ export const STALE_FILTER = 'rust';
 // Open choice (U56): three months without a Gespeeld, for the filter and the list's quiet line alike.
 export const STALE_MONTHS = 3;
 export const staleChip = (filter: string) =>
-  `<button class="sm${filter === STALE_FILTER ? ' on' : ''}" data-f="${STALE_FILTER}" data-tip="Klaar maar nooit gespeeld, of al ${STALE_MONTHS} maanden of langer niet gespeeld; langst geleden bovenaan">Lang niet gespeeld</button>`;
+  `<button class="sm${filter === STALE_FILTER ? ' on' : ''}" data-f="${STALE_FILTER}" data-tip="${uiAttribute('uiAgenda.klaarMaarNooitGespeeldOf')} ${STALE_MONTHS} ${uiAttribute('uiAgenda.maandenOfLangerNietGespeeld')}">${uiText('uiAgenda.langNietGespeeld')}</button>`;
 /**
  * The song list for the stale filter (null when another filter is on). The
  * log loads on first use; `redraw` runs once it is there.
@@ -483,7 +484,7 @@ export const staleChip = (filter: string) =>
 export function staleList<S extends BandSong>(filter: string, band: S[], redraw: () => void): { song: S; sub: string }[] | null {
   if (filter !== STALE_FILTER) return null;
   if (!log) { playedLog().then(() => { if (log) redraw() }); return [] }
-  return staleSongs(band, log, today(), STALE_MONTHS).map(x => ({ song: x.song, sub: x.last ? `laatst ${fmtDay(x.last, { day: 'numeric', month: 'short', year: 'numeric' })}` : 'nog nooit gespeeld' }));
+  return staleSongs(band, log, today(), STALE_MONTHS).map(x => ({ song: x.song, sub: x.last ? `laatst ${fmtDay(x.last, { day: 'numeric', month: 'short', year: 'numeric' })}` : uiText('uiAgenda.nogNooitGespeeld') }));
 }
 
 /**

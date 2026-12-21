@@ -1,3 +1,4 @@
+import { t as uiText, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // What you can do with a song, grouped by the band's loop (docs/UX.md, "The
 // band's way of working", and §4ah): the status is the loop position and
@@ -28,59 +29,59 @@ export interface SongGroup { id: GroupId; label: string; acts: SongAct[] }
 /** The groups. On the song page the status chip owns the status, and Podium,
  *  Luisteren, Bewerken and Bezetting have their own buttons there, so
  *  those are row-only (one owner, UX §4ad). */
-export const SONG_GROUPS: SongGroup[] = [
-  { id: 'status', label: 'Status', acts: [
-    { id: 'st:suggestie', label: 'Suggestie', hint: 'Een idee: zullen we dit doen?', icon: 'bulb', where: ['row'] },
-    { id: 'st:uitzoeken', label: 'Uitzoeken', hint: 'Blad, toonsoort en wie wat speelt', icon: 'search', where: ['row'] },
-    { id: 'st:oefenen', get label(){return musicText('songs.stOefenen')}, hint: 'De vorm staat, nu oefenen tot het zit', icon: 'repeat', where: ['row'] },
-    { id: 'st:klaar', label: 'Klaar', hint: 'Kan op de setlijst', icon: 'check', where: ['row'] },
-    { id: 'st:nietmeer', label: 'Niet meer', hint: 'We spelen het niet meer; blijft in Liedjes', icon: 'archive', where: ['row'] },
+export const SONG_GROUPS: SongGroup[] = uiTable(() => ([
+  { id: 'status', label: uiText('firstday.status'), acts: [
+    { id: 'st:suggestie', label: uiText('songs.stSuggestie'), hint: uiText('uiLiedjes.eenIdeeZullenWeDit'), icon: 'bulb', where: ['row'] },
+    { id: 'st:uitzoeken', label: uiText('songs.stUitzoeken'), hint: uiText('uiLiedjes.bladToonsoortEnWieWat'), icon: 'search', where: ['row'] },
+    { id: 'st:oefenen', get label(){return musicText('songs.stOefenen')}, hint: uiText('uiLiedjes.deVormStaatNuOefenen'), icon: 'repeat', where: ['row'] },
+    { id: 'st:klaar', label: uiText('uiOpnames.klaar'), hint: uiText('uiLiedjes.kanOpDeSetlijst'), icon: 'check', where: ['row'] },
+    { id: 'st:nietmeer', label: uiText('songs.stNietmeer'), hint: uiText('uiLiedjes.weSpelenHetNietMeer'), icon: 'archive', where: ['row'] },
   ] },
   // Step 2 (Uitzoeken): the sheet, the sources, who plays what.
-  { id: 'prepare', label: 'Voorbereiden', acts: [
-    { id: 'edit', label: 'Bewerken', icon: 'pencil', where: ['row'] },
-    { id: 'sources', label: 'Bronnen', hint: 'Opnames en links om naar te luisteren', icon: 'wave', where: ['row', 'page'] },
-    { id: 'fill', label: 'Aanvullen', hint: 'Ontbrekende akkoorden of tekst laten voorstellen', icon: 'fill', where: ['row'] },
-    { id: 'roles', label: 'Bezetting', hint: 'Wie speelt en zingt wat', icon: 'users', where: ['row'] },
-    { id: 'ink', label: 'Tekenen op het blad', icon: 'pencil', where: ['page'] },
+  { id: 'prepare', label: uiText('setlist.prepare'), acts: [
+    { id: 'edit', label: uiText('firstchannel.edit'), icon: 'pencil', where: ['row'] },
+    { id: 'sources', label: uiText('songs.sources'), hint: uiText('uiLiedjes.opnamesEnLinksOmNaar'), icon: 'wave', where: ['row', 'page'] },
+    { id: 'fill', label: uiText('cover.fill'), hint: uiText('uiLiedjes.ontbrekendeAkkoordenOfTekstLaten'), icon: 'fill', where: ['row'] },
+    { id: 'roles', label: uiText('firstday.standing'), hint: uiText('uiLiedjes.wieSpeeltEnZingtWat'), icon: 'users', where: ['row'] },
+    { id: 'ink', label: uiText('uiLiedjes.tekenenOpHetBlad'), icon: 'pencil', where: ['page'] },
     { id: 'lyrics', label: 'Tekst importeren', icon: 'upload', where: ['page'] },
   ] },
   // Step 3 (Oefenen): at home, and someone else's leerlijst.
-  { id: 'practise', label: 'Oefenen', acts: [
-    { id: 'along', label: 'Meespelen', hint: 'Met een opname of de metronoom', icon: 'metro', where: ['row'] },
-    { id: 'practice', label: 'Op mijn werklijst', hint: 'Voor jezelf: hier moet je nog aan werken', icon: 'list', where: ['row', 'page'] },
-    { id: 'learn', label: 'Op leerlijst van…', hint: 'Voor een nieuw lid of een invaller', icon: 'people', lid: true, where: ['row', 'page'] },
-    { id: 'train', label: 'Grepen oefenen', hint: 'Akkoordwissels van dit liedje trainen', icon: 'chords', needs: 'chords', where: ['row', 'page'] },
-    { id: 'tune', get label(){return musicText('set.tune')}, hint: 'Stemming van je instrument', icon: 'note', needs: 'tuning', where: ['row', 'page'] },
+  { id: 'practise', label: uiText('rail.oefenen'), acts: [
+    { id: 'along', label: uiText('uiOpnames.meespelen'), hint: uiText('uiLiedjes.metEenOpnameOfDe'), icon: 'metro', where: ['row'] },
+    { id: 'practice', label: uiText('songs.workLabel'), hint: uiText('uiLiedjes.voorJezelfHierMoetJe'), icon: 'list', where: ['row', 'page'] },
+    { id: 'learn', label: uiText('context.assign'), hint: uiText('uiLiedjes.voorEenNieuwLidOf'), icon: 'people', lid: true, where: ['row', 'page'] },
+    { id: 'train', label: uiText('uiLiedjes.grepenOefenen'), hint: uiText('uiLiedjes.akkoordwisselsVanDitLiedjeTrainen'), icon: 'chords', needs: 'chords', where: ['row', 'page'] },
+    { id: 'tune', get label(){return musicText('set.tune')}, hint: uiText('uiLiedjes.stemmingVanJeInstrument'), icon: 'note', needs: 'tuning', where: ['row', 'page'] },
   ] },
   // Step 5 (Spelen): a setlist, the stage, paper.
-  { id: 'play', label: 'Spelen', acts: [
-    { id: 'stage', label: 'Op het podium', hint: 'Groot blad om van te spelen', icon: 'play', where: ['row'] },
-    { id: 'setlist', label: 'Op setlijst…', icon: 'plus', where: ['row', 'page'] },
-    { id: 'print', label: 'Afdrukken', icon: 'page', where: ['row', 'page'] },
-    { id: 'played', label: 'Gespeeld', icon: 'calendar', where: ['page'] },
+  { id: 'play', label: uiText('uiOpnames.spelen'), acts: [
+    { id: 'stage', label: uiText('landing.fH'), hint: uiText('uiLiedjes.grootBladOmVanTe'), icon: 'play', where: ['row'] },
+    { id: 'setlist', label: uiText('uiLiedjes.opSetlijst'), icon: 'plus', where: ['row', 'page'] },
+    { id: 'print', label: uiText('songs.print'), icon: 'page', where: ['row', 'page'] },
+    { id: 'played', label: uiText('setlist.played'), icon: 'calendar', where: ['page'] },
   ] },
-  { id: 'together', label: 'Samen', acts: [
-    { id: 'talk', label: 'Overleg', icon: 'chat', where: ['page'] },
-    { id: 'merge', label: 'Samenvoegen met…', hint: 'Twee keer hetzelfde liedje in de lijst', icon: 'merge', where: ['page'] },
+  { id: 'together', label: uiText('setlist.together'), acts: [
+    { id: 'talk', label: uiText('rail.overleg'), icon: 'chat', where: ['page'] },
+    { id: 'merge', label: uiText('uiLiedjes.samenvoegenMet'), hint: uiText('uiLiedjes.tweeKeerHetzelfdeLiedjeIn'), icon: 'merge', where: ['page'] },
   ] },
   { id: 'versions', label: 'Versies', acts: [
     { id: 'versions', label: 'Versies en geschiedenis…', icon: 'layers', where: ['page'] },
   ] },
-  { id: 'share', label: 'Delen', acts: [
+  { id: 'share', label: uiText('setlist.share'), acts: [
     { id: 'link', get label() { return t('terms.song') }, icon: 'link', where: ['row', 'page'] },
-    { id: 'copyto', label: 'Kopie naar…', icon: 'copy', where: ['page'] },
-    { id: 'scat', label: 'Delen zonder tekst…', icon: 'link', where: ['page'] },
-    { id: 'space', label: 'Bandversie met andere band delen…', icon: 'space', where: ['page'] },
-    { id: 'toband', label: 'Naar de band', icon: 'people', where: ['page'] },
+    { id: 'copyto', label: uiText('uiLiedjes.kopieNaar'), icon: 'copy', where: ['page'] },
+    { id: 'scat', label: uiText('uiLiedjes.delenZonderTekst'), icon: 'link', where: ['page'] },
+    { id: 'space', label: uiText('uiLiedjes.bandversieMetAndereBandDelen'), icon: 'space', where: ['page'] },
+    { id: 'toband', label: uiText('invite.toBand'), icon: 'people', where: ['page'] },
     { id: 'chordpro', label: 'ChordPro', icon: 'file', where: ['page'] },
   ] },
-  { id: 'manage', label: 'Beheren', acts: [
-    { id: 'merge', label: 'Samenvoegen met…', hint: 'Twee keer hetzelfde liedje in de lijst', icon: 'merge', where: ['row'] },
+  { id: 'manage', label: uiText('firstday.manage'), acts: [
+    { id: 'merge', label: uiText('uiLiedjes.samenvoegenMet'), hint: uiText('uiLiedjes.tweeKeerHetzelfdeLiedjeIn'), icon: 'merge', where: ['row'] },
     { id: 'versions', label: 'Versies', icon: 'layers', where: ['row'] },
-    { id: 'del', label: 'Liedje verwijderen', icon: 'x', danger: true, where: ['page'] },
+    { id: 'del', label: uiText('uiLiedjes.liedjeVerwijderen'), icon: 'x', danger: true, where: ['page'] },
   ] },
-];
+]));
 
 /** The step groups after Status. Spelen always comes first: Podium is the
  *  primary action on a song whatever its status (band leader, 19 Dec). The

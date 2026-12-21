@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Finite answers for the planner, independent of the standing rehearsal rule.
 import { t as labelText } from './i18n.ts';
 import { formDialog, api, esc, owner, toast } from './core.ts';
@@ -7,8 +8,8 @@ import { rangeDays, rangePreview, sixWeeks, type DateAnswer, type RangePart } fr
 
 const names = ['zondag', 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag'];
 const week = [1, 2, 3, 4, 5, 6, 0];
-const parts = { middag: 'Middag', avond: 'Avond', dag: 'Hele dag' };
-const answers = { kan: 'Kan', misschien: 'Misschien', niet: 'Kan niet' };
+const parts = uiTable(() => ({ middag: uiText('firstday.afternoon'), avond: uiText('firstday.evening'), dag: uiText('firstday.allDay') }));
+const answers = uiTable(() => ({ kan: uiText('firstsub.can'), misschien: uiText('agenda.maybe'), niet: uiText('firstsub.cant') }));
 const label = (day: string) => new Date(day).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const css = `
 .plrange form{grid-template-columns:minmax(0,1fr)}
@@ -38,19 +39,19 @@ export function openAvailabilityRange(start: string, member: number, refresh: ()
   d.className = 'dlg plrange';
   d.setAttribute('aria-labelledby', 'rangeTitle');
   d.innerHTML = `<style>${css}</style><form>
-    <h2 id="rangeTitle">${icon('calendar')} Meerdere dagen invullen</h2>
-    <div class="row"><b>Periode</b><button type="button" data-six>6 weken</button></div>
-    <div class="rr dates"><label class="dlgf">Vanaf<input name="from" type="date" required min="2000-01-01" max="2100-12-31" value="${start}"></label>
-      <label class="dlgf">Tot en met<input name="to" type="date" required min="2000-01-01" max="2100-12-31" value="${sixWeeks(start)}"></label></div>
-    <details><summary>Sleep over dagen</summary>
-      <div class="row"><button type="button" data-shift="-1" aria-label="Vorige maand">${icon('left')}</button>
-      <b data-month></b><button type="button" data-shift="1" aria-label="Volgende maand">${icon('right')}</button></div>
+    <h2 id="rangeTitle">${icon('calendar')} ${uiText('context.range')}</h2>
+    <div class="row"><b>${uiText('uiAgenda.periode')}</b><button type="button" data-six>6 weken</button></div>
+    <div class="rr dates"><label class="dlgf">${uiText('uiAgenda.vanaf')}<input name="from" type="date" required min="2000-01-01" max="2100-12-31" value="${start}"></label>
+      <label class="dlgf">${uiText('firstday.through')}<input name="to" type="date" required min="2000-01-01" max="2100-12-31" value="${sixWeeks(start)}"></label></div>
+    <details><summary>${uiText('uiAgenda.sleepOverDagen')}</summary>
+      <div class="row"><button type="button" data-shift="-1" aria-label="${uiAttribute('firstday.prev')}">${icon('left')}</button>
+      <b data-month></b><button type="button" data-shift="1" aria-label="${uiAttribute('firstday.nextMonth')}">${icon('right')}</button></div>
       <div class="week calendar"></div></details>
-    <b data-filter>Elke dag</b>
-    <div class="week" role="group" aria-label="Weekdagen">${week.map(i => `<button type="button" data-weekday="${i}" aria-label="${names[i]}" aria-pressed="false">${names[i].slice(0, 2)}</button>`).join('')}</div>
-    ${choices('part', 'Dagdeel', parts)}${choices('answer', 'Mijn antwoord', answers)}
+    <b data-filter>${uiText('uiAgenda.elkeDag')}</b>
+    <div class="week" role="group" aria-label="${uiAttribute('uiAgenda.weekdagen')}">${week.map(i => `<button type="button" data-weekday="${i}" aria-label="${names[i]}" aria-pressed="false">${names[i].slice(0, 2)}</button>`).join('')}</div>
+    ${choices('part', uiText('firstday.part'), parts)}${choices('answer', uiText('context.answer'), answers)}
     <p class="small" role="status"></p><p role="alert"></p>
-    <div class="dlga"><button type="button" data-close>Annuleren</button><button class="pri" data-preview>Voorbeeld</button></div>
+    <div class="dlga"><button type="button" data-close>${uiText('firstsub.cancel')}</button><button class="pri" data-preview>${uiText('uiLiedjes.voorbeeld')}</button></div>
   </form>`;
   const form = d.querySelector('form')!;
   const from = form.querySelector<HTMLInputElement>('[name=from]')!, to = form.querySelector<HTMLInputElement>('[name=to]')!;
@@ -73,7 +74,7 @@ export function openAvailabilityRange(start: string, member: number, refresh: ()
       const t = b.dataset;
       b.setAttribute('aria-pressed', String(t.date ? days.has(t.date) : t.weekday ? weekdays.has(+t.weekday) : t.part ? part === t.part : answer === t.answer));
     }
-    form.querySelector('[role=status]')!.textContent = days.size ? `${days.size} ${days.size === 1 ? 'dag' : 'dagen'} · ${parts[part]} · ${answers[answer]}` : 'Kies een periode van maximaal 400 dagen met minstens één geselecteerde dag.';
+    form.querySelector('[role=status]')!.textContent = days.size ? `${days.size} ${days.size === 1 ? 'dag' : 'dagen'} · ${parts[part]} · ${answers[answer]}` : uiText('uiAgenda.kiesEenPeriodeVanMaximaal');
     form.querySelector<HTMLButtonElement>('[data-preview]')!.disabled = !days.size;
   }
   let drag: { id: number; anchor: string; from: string; to: string } | undefined;
@@ -132,12 +133,12 @@ export function openAvailabilityRange(start: string, member: number, refresh: ()
     const r = await api<{ availability: DateAnswer[] }>('GET', `/api/planner?from=${from.value}&to=${to.value}`);
     if (!d.open) return;
     lock(false);
-    if (!r.ok) { error('Je beschikbaarheid ophalen lukte niet. Probeer het opnieuw.'); return }
-    step(`<h2 id="rangeTitle">Voorbeeld · ${parts[part]} · ${answers[answer]}</h2>
-      <p class="small">Je vaste antwoord voor repetities blijft gelden buiten deze wijzigingen. Boekingen bij andere bands slaan we over.</p>
-      <label class="keep"><input type="checkbox" data-replace> Ook bestaande antwoorden vervangen</label>
+    if (!r.ok) { error(uiText('uiAgenda.jeBeschikbaarheidOphalenLukteNiet')); return }
+    step(`<h2 id="rangeTitle">${uiText('uiAgenda.voorbeeld')} ${parts[part]} · ${answers[answer]}</h2>
+      <p class="small">${uiText('uiAgenda.jeVasteAntwoordVoorRepetities')}</p>
+      <label class="keep"><input type="checkbox" data-replace> ${uiText('uiAgenda.ookBestaandeAntwoordenVervangen')}</label>
       <ul class="rrlist"></ul><p role="status"></p><p role="alert"></p>
-      <div class="dlga"><button type="button" data-back>Terug</button><button type="button" class="pri" data-save>Opslaan</button></div>`);
+      <div class="dlga"><button type="button" data-back>${uiText('venue.back')}</button><button type="button" class="pri" data-save>${uiText('firstday.save')}</button></div>`);
     const save = d.querySelector<HTMLButtonElement>('[data-save]')!, replace = d.querySelector<HTMLInputElement>('[data-replace]')!;
     d.querySelector<HTMLButtonElement>('[data-back]')!.onclick = () => {
       d.querySelector('form')!.replaceWith(form); error(''); form.querySelector<HTMLButtonElement>('[data-preview]')!.focus();
@@ -147,11 +148,11 @@ export function openAvailabilityRange(start: string, member: number, refresh: ()
       const batch = rows.filter(x => !x.skip).map(x => x.base);
       replace.parentElement!.hidden = !replace.checked && !rows.some(x => x.skip === 'keep');
       d.querySelector('ul')!.innerHTML = rows.map(({ base, previous, skip }) => {
-        const old = previous ? answers[previous] + (base.weekly ? ' (vast)' : '') : 'Open';
-        const text = skip === 'busy' ? 'Bezet bij andere band' : skip ? old + ' · blijft' : `${old} → <b>${answers[answer]}</b>`;
+        const old = previous ? answers[previous] + (base.weekly ? ' (vast)' : '') : uiText('firstday.open');
+        const text = skip === 'busy' ? uiText('uiAgenda.bezetBijAndereBand') : skip ? old + ' · blijft' : `${old} → <b>${answers[answer]}</b>`;
         return `<li class="${skip ? 'small' : ''}"><time datetime="${base.day}">${esc(label(base.day))}</time> · ${base.part} · ${text}</li>`;
       }).join('');
-      d.querySelector('[role=status]')!.textContent = `Te wijzigen dagdelen · ${batch.length} van ${rows.length}`;
+      d.querySelector('[role=status]')!.textContent = `${uiText('uiAgenda.teWijzigenDagdelen')} ${batch.length} ${uiText('uiAgenda.van')} ${rows.length}`;
       save.disabled = !batch.length;
       save.onclick = () => void submit({ batch, answer }, batch.length);
     }
@@ -164,15 +165,15 @@ export function openAvailabilityRange(start: string, member: number, refresh: ()
     const res = await api<{ undo: string }>('PUT', '/api/planner/availability', body);
     lock(false);
     if (!res.ok) {
-      error(res.status === 409 ? count ? 'Je agenda is veranderd. Ga terug en bekijk een nieuw voorbeeld.' :
-        'Ongedaan maken kan niet meer. Controleer je agenda.' : 'Opslaan lukte niet. Probeer het opnieuw.');
+      error(res.status === 409 ? count ? uiText('uiAgenda.jeAgendaIsVeranderdGa') :
+        uiText('uiAgenda.ongedaanMakenKanNietMeer') : uiText('uiAgenda.opslaanLukteNietProbeerHet'));
       return;
     }
     void refresh();
     if (!count) { d.close(); toast('Wijzigingen ongedaan gemaakt.'); return }
-    step(`<h2 id="rangeTitle">${icon('check')} Beschikbaarheid opgeslagen</h2>
-      <p>${count} ${count === 1 ? 'dagdeel' : 'dagdelen'} ingevuld. Je kunt dit hier nog 15 minuten ongedaan maken.</p>
-      <p role="alert"></p><div class="dlga"><button type="button" data-undo>Ongedaan maken</button><button type="button" class="pri" data-close>${labelText('runband.finish')}</button></div>`);
+    step(`<h2 id="rangeTitle">${icon('check')} ${uiText('uiAgenda.beschikbaarheidOpgeslagen')}</h2>
+      <p>${count} ${count === 1 ? 'dagdeel' : 'dagdelen'} ${uiText('uiAgenda.ingevuldJeKuntDitHier')}</p>
+      <p role="alert"></p><div class="dlga"><button type="button" data-undo>${uiText('uiAgenda.ongedaanMaken')}</button><button type="button" class="pri" data-close>${labelText('runband.finish')}</button></div>`);
     d.querySelector<HTMLButtonElement>('[data-undo]')!.onclick = () => void submit({ undo: res.j.undo }, 0);
   }
   d.onclick = e => { if (!pending && (e.target as HTMLElement).closest('[data-close]')) d.close() };

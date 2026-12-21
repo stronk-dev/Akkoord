@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 import { invalReason } from './invalreason.ts';
 import { t as tx, locale } from './i18n.ts';
 // Repertoire answers (DESIGN §10.12, UX §4y, docs/SOCIAL.md §8.4):
@@ -94,25 +95,25 @@ export async function bandRepertoire(el: HTMLElement) {
   const { info: i, lid } = r.j;
   el.innerHTML = `<section class="rpsec flat" id="rpBand" aria-labelledby="rpBandH">
     <h3 id="rpBandH">Repertoire-overlap</h3>
-    <p class="rplead">Zoeken jullie een invaller of reageert iemand op jullie prikbordbericht, dan zie je hoeveel van jullie nummers die persoon kent: <i>kent 9 van de 14</i>. Alleen het getal, nooit welke nummers. Standaard staat dit uit.</p>
-    <label class="rpsw${lid ? '' : ' dim'}"><span><b>Overlap tonen bij invallers, prikbord en jams</b><span class="small">${lid ? 'Geldt voor de hele band.' : 'Een lid zet dit aan of uit.'}</span></span>
-      <input type="checkbox" class="rptg" role="switch" id="rpOn"${i.on ? ' checked' : ''}${lid ? '' : ' disabled'} aria-label="Overlap tonen bij invallers, prikbord en jams"></label>
+    <p class="rplead">${uiText('uiLiedjes.zoekenJullieEenInvallerOf')} <i>${uiText('uiLiedjes.kent9VanDe14')}</i>${uiText('uiLiedjes.alleenHetGetalNooitWelke')}</p>
+    <label class="rpsw${lid ? '' : ' dim'}"><span><b>${uiText('uiLiedjes.overlapTonenBijInvallersPrikbord')}</b><span class="small">${lid ? uiText('uiLiedjes.geldtVoorDeHeleBand') : uiText('uiLiedjes.eenLidZetDitAan')}</span></span>
+      <input type="checkbox" class="rptg" role="switch" id="rpOn"${i.on ? ' checked' : ''}${lid ? '' : ' disabled'} aria-label="${uiAttribute('uiLiedjes.overlapTonenBijInvallersPrikbord')}"></label>
     <ul class="rpfacts">
-      <li>${icon('check')}<span>Akkoord vergelijkt de <b>titel en artiest</b> van jullie nummers, alleen op deze server. Hoofdletters, accenten, leestekens en “The” tellen niet.</span></li>
-      <li class="no">${icon('lock')}<span>Nooit songteksten, akkoorden of grepen, en nooit welke nummers het zijn of van welke band.</span></li>
-      <li class="no">${icon('lock')}<span>Eigen nummers (zonder artiest, of met jullie bandnaam als artiest) tellen buiten jullie band nooit mee.</span></li>
-      <li>${icon('lock')}<span>Bij jullie open jams ziet elke speler hoeveel nummers die zelf kent. Alleen covers van bands die dit aanzetten kunnen een match geven. Verandert de lijst? Dan kan het een uur duren voor je het getal weer ziet.</span></li>
-      <li>${icon('users')}<span>Andersom tellen jullie nummers mee voor wat jullie leden en invallers kennen, als een andere band die dit ook aanzette naar hen kijkt.</span></li>
+      <li>${icon('check')}<span>${uiText('uiLiedjes.akkoordVergelijktDe')} <b>titel en artiest</b> ${uiText('uiLiedjes.vanJullieNummersAlleenOp')}</span></li>
+      <li class="no">${icon('lock')}<span>${uiText('uiLiedjes.nooitSongtekstenAkkoordenOfGrepen')}</span></li>
+      <li class="no">${icon('lock')}<span>${uiText('uiLiedjes.eigenNummersZonderArtiestOf')}</span></li>
+      <li>${icon('lock')}<span>${uiText('uiLiedjes.bijJullieOpenJamsZiet')}</span></li>
+      <li>${icon('users')}<span>${uiText('uiLiedjes.andersomTellenJullieNummersMee')}</span></li>
     </ul>
     ${i.on ? `<div class="rpstat" id="rpStat"><div><b>${i.songs}</b><span>actieve nummers</span></div><div><b>${i.songs - i.originals}</b><span>covers</span></div><div><b>${i.originals}</b><span>eigen nummers</span></div></div>
-      ${i.taken_at ? `<p class="rpnote">${icon('calendar')}<span>Vergeleken wordt de lijst van ${esc(when(i.taken_at))}. Wat jullie daarna toevoegen of wijzigen, telt mee vanaf ${esc(when(i.next!))}.</span></p>` : ''}` : ''}
-    <p class="rpfine">Een getal verschijnt pas bij een lijst van minstens ${i.min_list} nummers en als iemand er minstens ${i.min_shown} van kent; anders staat er niets. Een lijst wordt hoogstens één keer per dag bijgewerkt, en per dag krijgen jullie getallen voor hoogstens ${i.per_day} verschillende lijsten. Zo kan niemand een lijst uitpluizen. De uitkomst wordt nergens bewaard.</p>
+      ${i.taken_at ? `<p class="rpnote">${icon('calendar')}<span>${uiText('uiLiedjes.vergelekenWordtDeLijstVan')} ${esc(when(i.taken_at))}${uiText('uiLiedjes.watJullieDaarnaToevoegenOf')} ${esc(when(i.next!))}.</span></p>` : ''}` : ''}
+    <p class="rpfine">${uiText('uiLiedjes.eenGetalVerschijntPasBij')} ${i.min_list} ${uiText('uiLiedjes.nummersEnAlsIemandEr')} ${i.min_shown} ${uiText('uiLiedjes.vanKentAndersStaatEr')} ${i.per_day} ${uiText('uiLiedjes.verschillendeLijstenZoKanNiemand')}</p>
   </section>`;
   const sw = el.querySelector<HTMLInputElement>('#rpOn')!;
   sw.onchange = async () => {
     const s = await api<{ info: Info }>('PUT', '/api/band/repertoire', { on: sw.checked });
-    if (!s.ok) { toast(s.j?.message ?? 'Opslaan lukte niet.', 4000, 'shake'); sw.checked = !sw.checked; return }
-    toast(sw.checked ? 'Repertoire-overlap staat aan.' : 'Repertoire-overlap staat uit.', 3500, 'nod');
+    if (!s.ok) { toast(s.j?.message ?? uiText('firstday.failedSave'), 4000, 'shake'); sw.checked = !sw.checked; return }
+    toast(sw.checked ? uiText('uiLiedjes.repertoireOverlapStaatAan') : uiText('uiLiedjes.repertoireOverlapStaatUit'), 3500, 'nod');
     bandRepertoire(el);
   };
 }
