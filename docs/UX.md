@@ -805,12 +805,22 @@ and also browsable on its own.
   own 44 px square, and the room that frees goes to the band name. The logo
   is a link to Vandaag the keyboard reaches; the faces are one 44 px button
   that opens *Nu in Akkoord*. Only next to Samen and Beheer below 366 px does
-  the logo give way. **Ik is the avatar** on every tier (its name row opens
-  Ik → Overzicht); **Grepen** is a tool of steps 2 and 3, reached from the
+  the logo give way. **Ik is the avatar** on every tier. Its name row
+  reopens Ik, initially Overzicht. **Grepen** is a tool of steps 2 and 3, reached from the
   song and from Oefenen (*Grepen* next to *Stemmen*), not from the bar,
   Meer or the desktop rail (band leader's decision, 19 Dec 2026; `/grepen`
   stays a route, and Oefenen is lit on it). Meer gets a dot when a tab inside it has something new.
-  **Agenda** opens *Komend* (`/agenda`) on the rail and phone bar. The
+  **Returning to a section.** Choosing a tab in Agenda, Scene (including
+  Gids), Band, Ik or Oefenen sets the next destination of its main navigation
+  entry. This includes Meer and the avatar's name row. The same applies to
+  the recording library's three scopes and the Beheer lock and subviews.
+  On a phone the Band and Ik section lists select tabs too. Their back row
+  returns to the overview and makes that the default again. The device keeps
+  one tab code per section, account, band and membership. It checks the current
+  role before reuse and falls back to the normal entry if unavailable. Direct
+  links, history, filters, object identifiers and task-specific parameters
+  remain independent of this preference.
+  **Agenda** initially opens *Komend* (`/agenda`) on the rail and phone bar. The
   same strip switches between *Komend*, *Maand* (`/planner`) and
   *Geweest* (`/agenda/geweest`) at all widths. On phones *Setlijsten* is a
   fourth tab. On larger screens it has its own rail link.
