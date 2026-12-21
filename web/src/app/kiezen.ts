@@ -155,7 +155,7 @@ async function onCard(e: MouseEvent) {
       s.listened = true; render();
       const playable = s.links.find(l => mediaOf(l)), any = playable ?? s.links[0];
       // The song's own link chip plays it in Meespelen (or opens it outside, per Instellingen).
-      const chip = playable ? document.querySelector<HTMLAnchorElement>(`#sLinks a[data-inapp][data-link="${CSS.escape(playable)}"]`) : null;
+      const chip = playable ? document.querySelector<HTMLAnchorElement>(`#sourceLinks a[data-inapp][data-link="${CSS.escape(playable)}"]`) : null;
       if (chip) chip.click(); else if (any) open(any, '_blank', 'noopener');
       else document.querySelector<HTMLElement>('#sLinks [data-play]')?.click(); // the reference take in Meespelen
       break;

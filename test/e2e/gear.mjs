@@ -29,8 +29,9 @@ try{
  const board=await call(b,'GET','/api/gear');
  const room=await call(b,'POST','/api/rooms',{name:'De kelder',rent:0});
  await call(b,'POST','/api/rooms/'+room.id+'/bookings',{day:board.today,start:'18:00',until:'22:00',note:'privéafspraak'});
- await b.go('/band/pot#potRooms');
- const shortcut='#potRooms [data-bk] a[href*="/band/spullen"]';
+ const rehearsal=await call(b,'POST','/api/planner/events',{day:board.today,kind:'repetitie',part:'avond',start:'18:00'});
+ await b.go(`/afspraak/${rehearsal.id}#oefenruimte`);
+ const shortcut='#afRooms [data-bk] a[href*="/band/spullen"]';
  check(await seen(b,shortcut),'room booking links to equipment');
  await b.click(shortcut);
  const amp='#spul-'+board.items.find(g=>g.name==='Basversterker').id;

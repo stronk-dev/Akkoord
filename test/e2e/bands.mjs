@@ -9,6 +9,7 @@
 // - log in by typing a code (both directions), a wrong code, an expired code,
 //   and the rate limit (last: it blocks this IP for the rest of the minute).
 // usage: node test/e2e/bands.mjs <baseURL> <inviteBand1> <inviteBand2> <directBand2> <inviteBand1b> <db>   (see run.sh)
+import { songAction, sources } from './song-actions.mjs';
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 import { WIDTHS, THEMES, key, theme, menuState, checkMenu, checkKeys, checkDismiss, checkModal } from './menus.mjs';
@@ -43,17 +44,21 @@ try {
   // ---------- song copy between my bands ----------
   const s1 = (await call(A, 'POST', '/api/b/wolven/songs', { body: 'Title: Huilen naar de maan\nKey: Am\n\n[Couplet]\nAm      F\nhet bos is stil vannacht\n' })).j;
   await A.go(`/b/wolven/liedjes/${s1.id}`);
-  await A.click('#sInfo');
-  check(await A.until(`return !!document.querySelector('#inspB [data-a=copyto][data-to=koperkapel]')`), 'song: "Kopie naar Koperkapel" offered');
-  await A.click('#inspB [data-a=copyto][data-to=koperkapel]');
+  const copyToBand = async () => {
+    await songAction(A,'copyto');
+    const to = `[...document.querySelectorAll('.pop [role=menuitem]')].find(b=>b.textContent.includes('Kopie naar Koperkapel'))`;
+    check(await A.until(`return !!${to}?.offsetWidth`), 'song: copy to Koperkapel offered');
+    await A.ev(`${to}.click()`);
+  };
+  await copyToBand();
   check(await A.until(`return document.querySelector('dialog.dlg')?.textContent.includes('zelf verantwoordelijk voor de rechten')`), 'song copy: rights notice');
   await A.ev(`document.querySelector('dialog.dlg form').requestSubmit()`);
   const copied = await A.until(`const l=await (await fetch('/api/b/koperkapel/songs')).json();return l.find(s=>s.title==='Huilen naar de maan')`);
   check(copied && copied.origin === 'Wolven' && copied.id !== s1.id, 'song copy: in the other band, origin kept', copied);
-  await A.click('#inspB [data-a=copyto][data-to=koperkapel]');
+  await copyToBand();
   check(await A.until(`const l=await (await fetch('/api/b/koperkapel/songs')).json();return l.filter(s=>s.title==='Huilen naar de maan').length===2`) && !(await A.ev(`return !!document.querySelector('dialog.dlg')`)), 'song copy: the notice shows once');
   await A.go(`/b/koperkapel/liedjes/${copied.id}`);
-  await A.click('#sInfo');
+  await sources(A);
   check(await A.until(`return document.querySelector('#inspB .origin')?.textContent.includes('Gekopieerd uit Wolven')`), 'song copy: origin shown (no link)');
 
   // ---------- the menus and modals: one primitive, anchored, themed, keyboard ----------
@@ -93,9 +98,11 @@ try {
     await key(A, 'ArrowRight');
     const sub = await menuState(A);
     const row = await A.ev(`const r=[...document.querySelectorAll('.pop.ctx button')].find(b=>b.textContent.startsWith('Kopie naar')).getBoundingClientRect();return {l:r.left,r:r.right,t:r.top,b:r.bottom}`);
-    // On a phone the song menu is a bottom sheet (U77): no room beside or below, so the submenu opens above its row.
+    // A phone has one sheet at a time. A wider menu stays beside its parent.
+    const phoneSheet = w==='phone' && await A.ev(`const [first,second]=document.querySelectorAll('.pop.ctx');
+      return first.hidden && !!second.querySelector('.ovBack')?.offsetWidth && second.classList.contains('sheet')`);
     const beside = sub && (sub.box.l >= row.r - 4 || sub.box.r <= row.l + 4 || sub.box.t >= row.b - 1 || sub.box.b <= row.t + 1);
-    check(sub && sub.n === 2 && sub.focus === 0 && beside && sub.box.l >= 0 && sub.box.r <= sub.vw && sub.box.b <= sub.vh, `song menu (${w}): Kopie naar opens a submenu beside it, focused, in the viewport`, [sub, row]);
+    check(sub && sub.n === 2 && sub.focus === 0 && (w === 'phone' ? phoneSheet : beside) && sub.box.l >= 0 && sub.box.r <= sub.vw && sub.box.b <= sub.vh, `song menu (${w}): Kopie naar opens the next menu level, focused, in the viewport`, [sub, row]);
     check(await A.ev(`return [...document.querySelectorAll('.pop.ctx')][1].textContent.includes('Koperkapel')`), `song menu (${w}): the submenu lists my other band`);
     await key(A, 'ArrowLeft');
     check(await A.ev(`return document.querySelectorAll('.pop.ctx').length===1&&document.activeElement.textContent.startsWith('Kopie naar')&&document.activeElement.getAttribute('aria-expanded')==='false'`), `song menu (${w}): ArrowLeft closes the submenu, focus back on its row`);

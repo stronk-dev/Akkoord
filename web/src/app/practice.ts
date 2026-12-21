@@ -1030,7 +1030,7 @@ export function practiceSong(id: number | null, sections: () => string[]) {
     btn.id = 'sPractice'; btn.className = 'sm'; btn.innerHTML = icon('list'); btn.setAttribute('aria-label', 'Op mijn werklijst');
     btn.dataset.tip = 'Op je werklijst: dit liedje of een stuk eruit moet nog werk hebben';
     btn.onclick = () => { const b = document.getElementById('prBar'); if (b && !b.hidden) b.hidden = true; else if (barSong) openBar('') };
-    $('sInfo').before(btn);
+    bar.append(btn);
   }
   let tr = document.getElementById('sTrain');
   if (!tr && bar) {
@@ -1038,7 +1038,7 @@ export function practiceSong(id: number | null, sections: () => string[]) {
     tr.id = 'sTrain'; tr.className = 'sm'; tr.innerHTML = icon('repeat'); tr.setAttribute('aria-label', 'Oefen deze grepen');
     tr.dataset.tip = 'Oefen de grepen van dit liedje: wissels, reeksen per sectie of door elkaar';
     tr.onclick = () => { if (barSong) nav(`/oefenen?bron=song:${barSong}`) };
-    bar.insertBefore(tr, $('sPrint'));
+    bar.append(tr);
   }
   if (btn) btn.hidden = !id || !app.me;
   if (tr) tr.hidden = !id || !app.me;

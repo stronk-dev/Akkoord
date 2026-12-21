@@ -291,15 +291,25 @@ func lineSeed(seed uint64, class map[string]int, line string) uint64 {
 	return r.next()
 }
 
+// Only call on a line already classified as music. Canonicalise
+// directions and never emit a free-text token, even in a marked bar.
+func notationTokens(line string) []token {
+	var out []token
+	for _, t := range tokenize(line) {
+		if rhythmMark(t.text) != "" {
+			t.text = strings.ToUpper(t.text)
+		} else if !t.chord && !isBar(t.text) {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
 // chordsOnly keeps a chord-only line's chords and bar marks at their columns
 // and blanks out remarks like "(mute)", which could be words.
 func chordsOnly(l string) string {
-	var toks []token
-	for _, t := range tokenize(l) {
-		if t.chord || isBar(t.text) {
-			toks = append(toks, t)
-		}
-	}
+	toks := notationTokens(l)
 	pos := make([]int, len(toks))
 	for i, t := range toks {
 		pos[i] = t.col
@@ -329,12 +339,7 @@ func pair(chordLine, lyric string, en bool, seed uint64) (string, string) {
 	words := lyricWords(lyric, en)
 	lyricEnd := len([]rune(lyric))
 
-	var toks []token
-	for _, t := range tokenize(chordLine) {
-		if t.chord || isBar(t.text) {
-			toks = append(toks, t)
-		}
-	}
+	toks := notationTokens(chordLine)
 
 	// Syllable list with columns, and the scat syllable for each.
 	type syl struct {

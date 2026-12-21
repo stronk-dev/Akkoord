@@ -24,10 +24,12 @@ import (
 // recordings, the id of its backups folder while it holds database backups,
 // and how to reach the lanes.
 type Assignment struct {
-	ID      string
-	Duties  []string
-	Vault   string
-	Backups string
+	// Managed folders are resolved locally and never decoded from the app.
+	recordings, backups, catalogue managedFolder
+	ID                             string
+	Duties                         []string
+	Vault                          string
+	Backups                        string
 	// Base is the listener that answered (https://ip:port); Client makes
 	// a client with the machine's certificate (timeout 0: none).
 	Base   string
@@ -35,7 +37,7 @@ type Assignment struct {
 }
 
 func (a Assignment) key() string {
-	return a.Base + "|" + a.Vault + "|" + a.Backups + "|" + strings.Join(a.Duties, ",")
+	return a.recordings.key() + a.backups.key() + a.catalogue.key() + a.Base + "|" + a.Vault + "|" + a.Backups + "|" + strings.Join(a.Duties, ",")
 }
 
 // Has reports a duty.
@@ -87,6 +89,20 @@ func (l *Lanes) log() *slog.Logger {
 // catalogue only for class:catalogue, and only the kinds the app assigned
 // are claimed.
 func (l *Lanes) Run(ctx context.Context, a Assignment) {
+	// Each run owns a snapshot. A budget change also restarts a running duty.
+	local := *l
+	l = &local
+	backupRoot := ""
+	backupBudget := l.Store.BudgetMiB
+	if l.Store.Root != "" {
+		backupRoot = filepath.Join(filepath.Clean(l.Store.Root), vaultdisk.BackupsDir)
+	} else {
+		l.Store.Root, l.Store.BudgetMiB = a.recordings.path, a.recordings.budget
+		backupRoot, backupBudget = a.backups.path, a.backups.budget
+	}
+	if l.Catalogue == "" {
+		l.Catalogue, l.CatalogueBudgetMiB = a.catalogue.path, a.catalogue.budget
+	}
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	var disk *vaultdisk.Disk
@@ -99,8 +115,8 @@ func (l *Lanes) Run(ctx context.Context, a Assignment) {
 		}
 	}
 	var backups *vaultdisk.Disk
-	if a.Has("class:backups") && l.Store.Root != "" {
-		d, err := l.openBackups(a.Backups)
+	if a.Has("class:backups") && backupRoot != "" {
+		d, err := l.openBackups(a.Backups, backupRoot, backupBudget)
 		if err != nil {
 			l.log().Error("machine backups folder unavailable: the app keeps warning that backups are not made", "err", err)
 		} else {
@@ -209,19 +225,17 @@ func (l *Lanes) openStore(vault string) (*vaultdisk.Disk, error) {
 	return d, nil
 }
 
-// openBackups opens the backups folder (backups/ in the store folder) for
+// openBackups opens the backups folder (backups/ for -store) for
 // the app's backup id. It is a pool of its own: an empty folder is marked
 // for that id, a folder of another id is refused. The store folder itself
 // need not be marked for recordings.
-func (l *Lanes) openBackups(id string) (*vaultdisk.Disk, error) {
+func (l *Lanes) openBackups(id, root string, budget int64) (*vaultdisk.Disk, error) {
 	if !vaultlink.ValidID(id) {
 		return nil, errors.New("the app sent no valid backup id")
 	}
-	budget := l.Store.BudgetMiB
 	if budget <= 0 {
 		budget = 1 << 20
 	}
-	root := filepath.Join(filepath.Clean(l.Store.Root), vaultdisk.BackupsDir)
 	cfg := vaultdisk.Config{Root: root, Mount: l.Store.Mount, Backing: l.Store.Backing, ID: id, Budget: budget << 20}
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, err

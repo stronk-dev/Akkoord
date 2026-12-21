@@ -38,6 +38,7 @@ var overviewSubjects = []struct {
 	{"db", "keep", []string{"class:db"}},
 	{"recordings", "keep", []string{"class:recordings"}},
 	{"media", "keep", []string{"class:media"}},
+	{"video_original", "keep", []string{"class:video"}},
 	{"catalogue", "keep", []string{"class:catalogue"}},
 	{"backups", "keep", []string{"class:backups"}},
 	{"audio", "make", []string{"job:peaks", "job:proxy"}},
@@ -273,6 +274,10 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 			revoked = append(revoked, v)
 			continue
 		}
+		v.Folders, err = s.st.MachineFolders(ctx, m.ID)
+		if err != nil {
+			return nil, err
+		}
 		var o machine.Offers
 		json.Unmarshal(m.Offers, &o)
 		v.Health.CPUs = o.CPUs
@@ -300,6 +305,23 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 			v.Consequences = consequences(m.ID, ds, place, duties, working)
 		}
 		out = append(out, v)
+	}
+
+	video, err := s.videoReport(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		m := &out[i]
+		if m.Builtin {
+			for j := range m.Rows {
+				if m.Rows[j].Subject == "class:video" {
+					m.Rows[j].Held = video.LocalHome
+				}
+			}
+		} else if slices.Contains(m.Duties, "class:recordings") {
+			m.Rows = append(m.Rows, ovRow{Subject: "class:video", Group: "keep", Can: true, Held: video.WorkerHome})
+		}
 	}
 
 	// The matrix: one row per subject, one cell per active machine.
@@ -389,7 +411,7 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 	if storage {
 		session = s.vault.session
 	}
-	return map[string]any{"listener": listener, "listen": listen, "storage": storage, "storage_session": session, "summary": sum,
+	return map[string]any{"video": video, "listener": listener, "listen": listen, "storage": storage, "storage_session": session, "summary": sum,
 		"machines": machines, "subjects": subjects, "attention": attention, "remote": remote}, nil
 }
 
@@ -476,6 +498,7 @@ func (s *server) appRows(ctx context.Context, ds []string, place map[string]stor
 		{Subject: "class:db", Group: "keep", Held: true, Can: true, Fixed: true, Why: "always"},
 		{Subject: "class:recordings", Group: "keep", Held: true, Can: true, Fixed: true, Why: "originals", Status: "original"},
 		{Subject: "class:media", Group: "keep", Held: true, Can: true, Fixed: true, Why: "media", Status: "original"},
+		{Subject: "class:video", Group: "keep", Can: true},
 	}
 	// With a machine holding recordings, where the originals live is chosen
 	// in one place, Opslag van opnames under Verplaatsen; these rows only
@@ -565,7 +588,7 @@ func machineRows(m store.Machine, o machine.Offers, ds []string, place map[strin
 			}
 		}
 		rows = append(rows, row)
-		// Photo and video originals follow the recordings duty (DESIGN §9b,
+		// Photos follow the recordings duty (DESIGN §9b,
 		// Placement): one tick, shown as its own Bewaren row.
 		if class == "recordings" {
 			rows = append(rows, ovRow{Subject: "class:media", Group: "keep", Held: row.Held, Can: row.Can, Why: row.Why, Status: row.Status, With: sub})

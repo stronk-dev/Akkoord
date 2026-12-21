@@ -346,6 +346,41 @@ try {
   check(await Kp.until(`const h=document.getElementById('tCardName');return h&&h.getBoundingClientRect().width>0&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1`), 'phone: the band page fits');
   if (SHOTS) { await L.shot(`${SHOTS}/avail-states-phone.png`); await Kp.shot(`${SHOTS}/avail-card-phone.png`) }
 
+  // Six Tuesdays across two months. The preview has no side effects.
+  await L.size(390,844);
+  await L.go(`/b/${W}/planner/2099-03`);
+  const ownRange = async () => (await call(L, 'GET', '/api/planner?from=2099-03-01&to=2099-04-30')).j.availability || [];
+  const range = '#plHead [data-a=range]';
+  const pressRange = sel => L.click('.plrange ' + sel);
+  await L.click(range);
+  await pressRange('[data-weekday="2"]');
+  await pressRange('[data-preview]');
+  check(await L.until(`const d=document.querySelector('.plrange');return d?.querySelectorAll('li').length===6&&d.querySelector('li:last-child time').dateTime.startsWith('2099-04')&&d.scrollWidth<=d.clientWidth+1`), 'six Tuesdays fit the phone and include April');
+  check(!(await ownRange()).length, 'preview alone changes nothing');
+  await pressRange('[data-save]');
+  check(await L.until(`return !!document.querySelector('.plrange [data-undo]')`), 'undo offered after saving');
+  const filled = await ownRange();
+  check(filled.length===6 && filled.every(a=>a.answer==='kan'&&a.part==='avond'&&new Date(a.day).getUTCDay()===2), 'six weeks of Tuesday evenings saved');
+  await pressRange('[data-undo]');
+  check(await L.until(`return !document.querySelector('.plrange')`) && !(await ownRange()).length, 'one undo restores the entire selection');
+
+  // Drag over three dates in reverse order, then preview both day parts.
+  await L.size(1440,900);
+  await L.click(range);
+  await pressRange('summary');
+  const xy = day => L.ev(`const r=document.querySelector('.plrange [data-date="2099-03-${day}"]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}`);
+  const start = await xy(12), end = await xy(10);
+  await L.send('Input.dispatchMouseEvent',{type:'mousePressed',...start,button:'left',buttons:1,clickCount:1});
+  await L.send('Input.dispatchMouseEvent',{type:'mouseMoved',...end,button:'left',buttons:1});
+  await L.send('Input.dispatchMouseEvent',{type:'mouseReleased',...end,button:'left',buttons:0,clickCount:1});
+  await pressRange('[data-part=dag]');
+  await pressRange('[data-answer=niet]');
+  await pressRange('[data-preview]');
+  check(await L.until(`const list=[...document.querySelectorAll('.plrange li')];return list.length===6 && list.every(x=>x.textContent.includes('Kan niet')) && list[0].querySelector('time').dateTime==='2099-03-10' && list[5].querySelector('time').dateTime==='2099-03-12'`), 'backwards drag includes both ends and both day parts');
+  await pressRange('[data-back]');
+  await pressRange('[data-close]');
+  check(!(await ownRange()).length, 'back and cancel preserve the empty days');
+
   // Four weekly rehearsals. One dated exception stays outside the folded run.
   const dayAfter = n => { const x = new Date(); x.setDate(x.getDate() + n); return iso(x) };
   const n = dayAfter(65) < DAY || dayAfter(42) > '2027-03-16' ? 42 : 90;

@@ -127,6 +127,81 @@ try {
   check(await F.ev(`const pane=document.querySelector('#vIk').getBoundingClientRect(),row=document.querySelector('#ownRecs li').getBoundingClientRect();return Math.abs(row.left-pane.left)<55&&Math.abs(row.right-pane.right)<55&&row.width>880`), 'desktop recording rows occupy the usable library width');
   await shot(F, 'bandless-added');
   check((await call(A, 'GET', `/api/me/recordings/${fr.id}/audio`)).status === 404, 'Anna, who uploaded the file, does not reach Femke\'s recording');
+  // Private index fixture, with Femke's real retained file oldest, and two
+  // namespaces interleaved by day. Only the original files above have bytes.
+  const owner = Number(sql(`SELECT owner_account FROM recordings WHERE id=${fr.id}`));
+  const series = 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<101)';
+  sql(`BEGIN;
+    UPDATE recordings SET day='2020-03-01' WHERE id=${fr.id};
+    ${series} INSERT INTO recordings(owner_account,name,day,state,visibility,ext,mime,size,received,duration)
+      SELECT ${owner},printf('Solo · repetitie %03d',i),date('2025-01-01','+'||i||' days'),'draft','private','mp3','audio/mpeg',20000,20000,218 FROM n;
+    ${series} INSERT INTO card_recordings(account_id,name,size,received,state,duration,ext,mime,derived,created_at,updated_at)
+      SELECT ${owner},printf('Solo · thuis %03d',i)||CASE WHEN i=101 THEN ' ${'A'.repeat(60)}' ELSE '' END,
+        20000,20000,'ready',112,'mp3','audio/mpeg',1,unixepoch('2025-01-01 12:00','+'||i||' days')*1000,1 FROM n;
+    ${series} INSERT INTO media(owner_account,kind,name,day,state,size,received,taken_at,created_at,updated_at)
+      SELECT ${owner},kind,printf('%s %03d',kind,i),'2025-06-02','ready',20000,20000,i,1,1
+      FROM n CROSS JOIN (SELECT 'photo' AS kind UNION ALL SELECT 'video');
+    COMMIT;`);
+  const own = (await call(F, 'GET', '/api/me/recordings?library=1')).j;
+  const lastMedia = own.media.at(-1), lastUpload = own.recordings.filter(x => x.upload).at(-1);
+  check(own.recordings.length === 204 && own.media.length === 202, 'the owner sees the complete private index');
+  const other = (await call(A, 'GET', '/api/me/recordings?library=1')).j;
+  check(!other.recordings.length && !other.media.length, 'the same search index is empty for another member');
+  check((await call(A, 'PUT', '/api/me/opnames/' + lastUpload.id, {name:'Anders'})).status === 404 &&
+    (await call(A, 'GET', lastMedia.file)).status === 404, 'private uploads and media reject another account');
+
+  const find = value => F.ev(`const i=document.querySelector('#ownFind');i.value=${JSON.stringify(value)};i.dispatchEvent(new Event('input',{bubbles:true}))`);
+  const lastPage = () => F.ev(`const s=document.querySelector('#ownResults select');s.selectedIndex=s.options.length-1;s.dispatchEvent(new Event('change',{bubbles:true}))`);
+  const lastRow = `#ownRecs li:last-child[data-upload="false"][data-rec="${fr.id}"]`;
+  for (const w of [390, 1440]) {
+    await F.size(w, w === 390 ? 844 : 900);
+    await F.go('/ik/opnames');
+    check(await F.until(`return !!document.querySelector('#ownFind') && document.querySelectorAll('#ownRecs audio').length===12`), `${w}: first twelve players out of 204`);
+    check(await F.ev(`const p=document.querySelector('#vIk'),pane=p.getBoundingClientRect(),rows=[...document.querySelectorAll('#ownRecs li')];
+      return p.scrollWidth<=p.clientWidth+1&&p.scrollHeight<${w===390?4500:2400}&&rows.some(r=>r.dataset.upload==='true')&&rows.some(r=>r.dataset.upload==='false')&&rows.every(r=>{
+        const [box,h,a,b]=[r,r.querySelector('header'),r.querySelector('audio'),r.querySelector('.oacts')].map(e=>e.getBoundingClientRect());
+        const fits=box.left>=pane.left&&box.left-pane.left<55&&box.right<=pane.right&&pane.right-box.right<55&&r.scrollWidth<=r.clientWidth+1;
+        return fits&&[...r.querySelectorAll('button,a')].every(e=>e.getBoundingClientRect().height>=44)&&
+          (${w===390}?h.bottom<=a.top&&a.bottom<=b.top:box.width>880&&h.right<=a.left&&a.right<=b.left&&b.height<60)
+      })`), `${w}: every mixed row fits the actual pane, with reachable actions and bounded page height`);
+    await shot(F, 'mixed-' + w);
+    await F.click('#ownResults [data-step="1"]');
+    check(await F.ev(`return document.querySelector('#ownResults select').value==='2'`), `${w}: next page`);
+    await F.click('#ownResults [data-step="-1"]');
+    await lastPage();
+    check(await F.ev(`const row=document.querySelector('${lastRow}');if(!row)return false;
+      row.scrollIntoView({block:'end'});const box=row.getBoundingClientRect(),pane=document.querySelector('#vIk').getBoundingClientRect();
+      return box.bottom<=pane.bottom+1&&box.top>=pane.top-1&&(await fetch(row.querySelector('audio').src)).ok`), `${w}: reach and play the very last retained file`);
+    await find('1 maart 2020');
+    check(await F.ev(`return document.querySelectorAll('#ownRecs li').length===1 && !!document.querySelector('${lastRow}')`), `${w}: local date finds the oldest file`);
+    await find('<geen resultaat>');
+    check(await F.ev(`return !document.querySelector('#ownResults li')&&document.querySelector('#ownResults [role=status]')?.textContent.includes('<geen resultaat>')`), `${w}: no results, query rendered as text`);
+    await F.click('#ownClear');
+    await F.click('#ownResults [data-kind=media]');
+    check(await F.ev(`const p=document.querySelector('#vIk'),grid=document.querySelector('#ownMedia'),g=grid.getBoundingClientRect(),pane=p.getBoundingClientRect();
+      return grid.children.length===12&&!document.querySelector('#ownResults audio')&&p.scrollWidth<=p.clientWidth+1&&
+        g.left-pane.left<55&&pane.right-g.right<55&&grid.scrollWidth<=grid.clientWidth+1&&
+        [...grid.children].filter(e=>e.offsetTop===grid.firstElementChild.offsetTop).length>=${w===390?2:5}`), `${w}: twelve private media tiles fill the pane`);
+    await shot(F, 'private-media-' + w);
+    await lastPage();
+    check(await F.ev(`const tile=document.querySelector('#ownMedia li:last-child[data-item="${lastMedia.id}"]');
+      if(!tile)return false;tile.scrollIntoView({block:'end'});return tile.querySelector('a').getAttribute('href')==='${lastMedia.play??lastMedia.display??lastMedia.file}'&&tile.getBoundingClientRect().bottom<=document.querySelector('#vIk').getBoundingClientRect().bottom+1`), `${w}: the last private tile opens the owner's item`);
+    await find('video 001');
+    check(await F.ev(`return document.querySelectorAll('#ownMedia li').length===1 && document.querySelector('#ownMedia b').textContent==='video 001'`), `${w}: search also reaches private videos`);
+    await find('Solo');
+    await lastPage();
+    const before = await F.ev(`document.querySelector('${lastRow}').scrollIntoView({block:'end'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return document.querySelector('#vIk').scrollTop`);
+    await F.click(lastRow + ' [data-rename]');
+    const renamed = 'Solo van Femke ' + w;
+    await F.ev(`document.querySelector('dialog.dlg[open] input[name=v]').value='${renamed}';document.querySelector('dialog.dlg[open] .pri').click()`);
+    const kept = `document.querySelector('#ownFind')?.value==='Solo'&&document.querySelector('#ownResults select')?.value==='17'&&document.querySelector('${lastRow} b')?.textContent==='${renamed}'&&Math.abs(document.querySelector('#vIk').scrollTop-${before})<3`;
+    check(before > 0 && await F.until('return '+kept), `${w}: renaming a retained row keeps the query, page and scroll`);
+    await F.ev(`window.oldList=document.querySelector('#ownRecs')`);
+    await F.click('#ikOpnames .otop a');
+    check(await F.until(`return location.pathname.endsWith('/ik/muzikantkaart')&&!!document.querySelector('#mkLibrary')`), `${w}: visit the card selector`);
+    await F.click('#mkLibrary');
+    check(await F.until(`return location.pathname.endsWith('/ik/opnames')&&!window.oldList.isConnected&&${kept}`), `${w}: reopening from the card restores the same private results`);
+  }
   await sleep(50);
 } catch (e) {
   check(false, 'exception: ' + (e?.stack || e));

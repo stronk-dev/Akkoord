@@ -1,3 +1,5 @@
+import { songAction } from './song-actions.mjs';
+import { editorTool } from './editor-ui.mjs';
 // Inset and overlap regressions. Use a central hit test after scrolling,
 // then send a real touch to the dismiss button. A .click() on a hidden
 // control would also pass and miss the original phone bug.
@@ -31,11 +33,12 @@ export async function checkOverlays(a, song) {
       };
       await a.click('#sStage');
       await dismiss('Podium','#stage','#stageX');
-      await a.click('#sTalk');
+      if (await a.ev('return !!sTalk.offsetWidth')) await a.click('#sTalk');
+      else await songAction(a,'talk');
       await dismiss('inspector','#insp','#inspX');
       if (!await a.ev("return document.getElementById('vSongs').dataset.edit==='1'")) await a.click('#pEdit');
       await a.ev(`const t=document.querySelector('#src'), at=t.value.indexOf('Langs');t.setSelectionRange(at,at)`);
-      await a.click('#edAlign');
+      await editorTool(a,'Uitlijnen');
       await dismiss('Uitlijnen','#alignDlg','#alignDlg .alHead [data-a=close]');
       await a.click('#sImport');
       await dismiss('import','#songImport','#imClose');

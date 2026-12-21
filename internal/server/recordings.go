@@ -596,6 +596,14 @@ func (s *server) fullView(r *http.Request, rec store.Recording) recView {
 		}
 	}
 	v.Disk = s.diskUse(rec)
+	// A processing machine may have disconnected since the upload. Read
+	// retained steps here without adding a lookup to every library row.
+	if !s.ffEnabled() && len(s.remoteKinds()) == 0 {
+		v.Jobs = s.jobs.recorded(rec.ID)
+	}
+	if store.Full(m.Tier) {
+		v.Jobs = append(v.Jobs, s.timingSteps(r.Context(), m.Workspace.ID, rec.ID)...)
+	}
 	s.annotate(r.Context(), v.Jobs)
 	if store.Full(m.Tier) {
 		if parts, err := s.st.Parts(r.Context(), m.Workspace.ID, rec.ID, m.ID); err == nil {

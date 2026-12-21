@@ -2,14 +2,14 @@
 // the equipment a rehearsal needs from its room, derived on the server from
 // who comes and what they play. The band profile lives in Band → Spullen,
 // what a member brings in Ik → Mijn profiel, and a shared room's list in
-// Pot. Only the evening's changes are stored. The copied text for the room
+// the rehearsal. Only the evening's changes are stored. The copied text for the room
 // has counts and kinds, never names.
 import { api, app, esc, full, owner, toast, copy, modal, may } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { roleIcon } from './roleicon.ts';
 import { avatarStack } from './avatar.ts';
-import { nightKey } from './mediapure.ts';
+import { afspraakPath } from './afspraakpure.ts';
 import { amount, andList, noun, roomText, sameLine, status, type NeedChanges, type NeedLine, type NeedsOp, type NeedWho } from './needstext.ts';
 
 interface Attendee { id?: number; name: string; answer: string; counts: boolean; maybe?: boolean; override?: boolean; guest?: boolean }
@@ -31,7 +31,7 @@ interface ProfileView {
 const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
 const readonly = () => app.me?.band_status?.state === 'readonly';
 const path = (id: number) => `/api/planner/events/${id}/needs`;
-export const needsHref = (day: string, part: string, id: number) => `/opnames/sessie/${nightKey(day, part, id)}?deel=plan#needs`;
+export const needsHref = (id: number) => afspraakPath(id) + '#needs';
 
 let kindCache: Promise<Kind[]> | null = null, kindOwner = '';
 function kinds(): Promise<Kind[]> {
@@ -51,8 +51,6 @@ const itemText = (it: Item, ks: Kind[]) => {
 // ---------- the block in the session ----------
 
 const views = new WeakMap<HTMLElement, NeedsView>();
-// A link to #needs (Vandaag, the planner chip) scrolls to the block once it loads.
-let pendingScroll = false;
 
 export function needsSlot(id: number) {
   return `<section class="ndBox" id="needs" data-event="${id}" aria-live="polite"><p class="small">Wat we nodig hebben laden…</p></section>`;
@@ -64,7 +62,6 @@ export async function showNeeds(box: HTMLElement) {
   if (!box.isConnected || who !== owner()) return;
   if (!r.ok) { box.innerHTML = '<h3>Wat we nodig hebben</h3><p class="small">Niet bereikbaar. Probeer het later opnieuw.</p>'; return }
   draw(box, r.j);
-  if ((location.hash === '#needs' || pendingScroll) && !box.dataset.scrolled) { pendingScroll = false; box.dataset.scrolled = '1'; box.scrollIntoView({ block: 'start' }) }
 }
 
 const ANSWER: Record<string, string> = { kan: 'kan', misschien: 'misschien', niet: 'kan niet', '': 'nog geen antwoord' };
@@ -72,6 +69,7 @@ const ANSWER: Record<string, string> = { kan: 'kan', misschien: 'misschien', nie
 function draw(box: HTMLElement, v: NeedsView) {
   views.set(box, v);
   const edit = v.can_edit && !readonly();
+  const atRehearsal=!!box.parentElement?.querySelector('#afRooms');
   const maybeLines = v.lines.filter(l => (l.maybe ?? 0) > 0);
   const label = (l: NeedLine) => l.n ? amount(l, l.n) : 'Misschien ' + amount(l, l.maybe ?? 0);
   const row = (l: NeedLine) => `<li data-key="${esc(l.key)}" data-open="${l.open > 0}">
@@ -100,11 +98,11 @@ function draw(box: HTMLElement, v: NeedsView) {
         `<button type="button" class="sm ${String(a.override ?? '') === on ? 'on' : ''}" aria-pressed="${String(a.override ?? '') === on}" data-nd="attend" data-on="${on}">${t}</button>`).join('')}</span>` :
         `<span class="small">${a.counts ? 'telt mee' : a.maybe ? 'misschien' : 'telt niet'}</span>`}</li>`).join('')}</ul></details>
     ${edit ? `<div class="row ndActions"><button type="button" class="sm" data-nd="extra">${icon('plus')} Extra</button>
-      ${v.lines.length ? `<button type="button" class="sm pri" data-nd="copy">${icon('copy')} Lijst voor de ruimte kopiëren</button>` : ''}</div>
+      ${v.lines.length || atRehearsal ? `<button type="button" class="sm pri" data-nd="copy">${icon('copy')} ${atRehearsal?'Oefenruimte vragen':'Lijst voor de ruimte kopiëren'}</button>` : ''}</div>
       <div class="ndAsk" role="status" hidden>Gekopieerd. Gevraagd aan de ruimte? <button type="button" class="sm" data-nd="asked">Ja, gevraagd</button></div>` :
       '<p class="small">Wat je zelf meeneemt, zet je bij <a href="/ik/profiel#prBrings">Mijn profiel</a>.</p>'}
     ${v.asked ? `<p class="small ndAsked">Gevraagd op ${esc(asked)} door ${esc(v.asked.name)}.</p>` : ''}
-    ${v.lines.length ? `<details class="ndPreview"><summary>Voorbeeld van de tekst</summary><pre class="ndText">${esc(text)}</pre></details>` : ''}`;
+    ${v.lines.length || atRehearsal ? `<details class="ndPreview"><summary>Voorbeeld van de tekst</summary><pre class="ndText">${esc(text)}</pre></details>` : ''}`;
 }
 
 async function send(box: HTMLElement, op: NeedsOp): Promise<boolean> {
@@ -287,7 +285,7 @@ function nightCard(v: NeedsView) {
       <span class="ndWhat">${esc(l.n ? amount(l, l.n) : 'Misschien ' + amount(l, l.maybe ?? 0))}</span><span class="ndWho2">${state}</span></li>`;
   };
   return `<article class="ndNight" data-event="${v.event}">
-    <a class="ndNightHead" href="${needsHref(v.day, v.part, v.event)}"><span class="ndDate"><b>${esc(fmtDay(v.day))}</b><span class="small">${esc(v.start || (v.part === 'middag' ? 'middag' : 'avond'))}</span></span>
+    <a class="ndNightHead" href="${needsHref(v.event)}"><span class="ndDate"><b>${esc(fmtDay(v.day))}</b><span class="small">${esc(v.start || (v.part === 'middag' ? 'middag' : 'avond'))}</span></span>
       <span class="ndComing">${avatarStack(coming.map(a => ({ id: a.id ?? 0, name: a.name })), 24, 6)}<span class="small">${coming.length} ${coming.length === 1 ? 'komt' : 'komen'}</span></span>
       ${v.lines.length ? `<span class="ndBadge" data-open="${v.open > 0}">${v.open ? v.open + ' regelen' : 'Geregeld'}</span>` : ''}</a>
     ${v.lines.length ? `<ul class="ndCheck">${v.lines.map(row).join('')}</ul>` : v.profile ? '<p class="small ndNone">Niets nodig voor deze avond.</p>' : ''}
@@ -410,7 +408,7 @@ async function onBringChange(e: Event) {
   } finally { delete set.dataset.saving }
 }
 
-// ---------- Pot: what stands in a shared room ----------
+// ---------- Rehearsal: what stands in a shared room ----------
 
 export async function fillRoomGear(root: HTMLElement) {
   const boxes = [...root.querySelectorAll<HTMLElement>('.ndRoomGear')];
@@ -472,7 +470,6 @@ export const taskHint = (t: NeedsTask) => `${t.open} nog te regelen voor de repe
 export function initNeeds() {
   const style = document.createElement('style'); style.textContent = styles; document.head.append(style);
   document.addEventListener('click', e => {
-    if ((e.target as Element).closest?.('a[href*="deel=plan#needs"]')) pendingScroll = true;
     void onClick(e); onProfileClick(e);
   });
   document.addEventListener('change', e => { void onBringChange(e); itemKind(e) });

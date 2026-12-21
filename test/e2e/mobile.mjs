@@ -1,4 +1,5 @@
 // Optional screenshot audit for run-mobile.sh. Generated songs and audio only.
+import { songMenu } from './song-actions.mjs';
 import { page, sleep, finish, check } from './cdp.mjs';
 import fs from 'node:fs';
 import { join } from 'node:path';
@@ -44,7 +45,7 @@ await A.ev(src.split('const MAKE_WAV = `')[1].split('`;')[0].replace('${DAY}',DA
 await A.ev("const dt=new DataTransfer();dt.items.add(window.__wav);const i=document.querySelector('#rFile');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))");
 await A.click('#rForm [type=submit]');
 let rec=await A.until("return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'').includes('bewerken')&&location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'').split('/')[2]",20000);
-let routes={songs:'/liedjes',song,editor:[song,'#pEdit'],paper:[song,'[data-sv=paper]'],stage:[song,'#sStage'],import:['/liedjes','#sImport'],grips:'/grepen',sets:'/setlijsten',set:'/setlijsten/'+sl.id,planner:'/planner/2026-12',day:['/planner/2026-12','.pday[data-day="2026-12-12"] .dn'],agenda:'/repetitie/'+ev.id,practice:'/oefenen',trainer:'/oefenen?bron=song:'+songs[0],talk:'/overleg',recs:'/opnames',upload:'/opnames?dag='+DAY,listen:'/opnames/'+rec,studio:'/opnames/'+rec+'/bewerken',band:'/band',members:'/band/leden',settings:'/band/instellingen',stats:'/band/statistiek',me:'/ik',prefs:'/ik/instellingen',account:'/ik/account'};
+let routes={songs:'/liedjes',song,editor:[song,'#pEdit'],paper:[song,'#pTabPaper'],stage:[song,'#sStage'],import:['/liedjes','#sImport'],grips:'/grepen',sets:'/setlijsten',set:'/setlijsten/'+sl.id,planner:'/planner/2026-12',day:['/planner/2026-12','.pday[data-day="2026-12-12"] .dn'],agenda:'/repetitie/'+ev.id,practice:'/oefenen',trainer:'/oefenen?bron=song:'+songs[0],talk:'/overleg',recs:'/opnames',upload:'/opnames?dag='+DAY,listen:'/opnames/'+rec,studio:'/opnames/'+rec+'/bewerken',band:'/band',members:'/band/leden',settings:'/band/instellingen',stats:'/band/statistiek',me:'/ik',prefs:'/ik/instellingen',account:'/ik/account'};
 
 const listen=routes.listen, studio=routes.studio, set=routes.set;
 Object.assign(routes,{
@@ -54,7 +55,7 @@ Object.assign(routes,{
   accountDevices:['/ik/instellingen#apparaten','[data-unfold=devices]','@#devices'],
   setOptions:[set,'.lhead [data-a=options]'], played:[set,'.lhead [data-a=options]','.lhead [data-a=played]'],
   setSearch:[set,'@#lAdd','!#lAdd'],
-  practiceSong:[song,'#sPractice'], drill:[routes.trainer,'#prChanges [data-drill="0"]'],
+  practiceSong:[song,'.pop [data-a=practice]'], drill:[routes.trainer,'#prChanges [data-drill="0"]'],
   recOptions:[listen,'#rMain [data-a=more]'],
   fullSource:[listen,'#rMain [data-a=more]','#rMain [data-a=share]'],
   helpers:[listen,'#rMain [data-a=more]','#rMain [data-a=helpers]','@.rmore'],
@@ -84,9 +85,9 @@ for (const [w,h] of [[320,640],[390,844],[844,390]]) {
       await A.go(path);
       if (['song','editor','paper','stage'].includes(name)) await A.ev(`
         if(document.getElementById('vSongs').dataset.edit==='1')document.querySelector('#pEdit').click();
-        document.querySelector('[data-sv=screen]')?.click()`);
-      if(name==='practiceSong')await A.ev("if(document.querySelector('#sActions')?.offsetWidth)document.querySelector('#sActions').click()");
-      if(name==='paper')await A.ev("if(document.querySelector('#pOptions')?.offsetWidth)document.querySelector('#pOptions').click()");
+        if(document.getElementById('pLay').getAttribute('aria-expanded')==='true')document.querySelector('#pLay').click()`);
+      if(name==='practiceSong')await songMenu(A);
+      if(name==='paper')await A.click('#pLay');
       for (const step of steps) {
         const op=step[0], sel='@!'.includes(op)?step.slice(1).trim():step;
         if(!await A.until(`return !!document.querySelector(${JSON.stringify(sel)})`,1800))
@@ -96,7 +97,8 @@ for (const [w,h] of [[320,640],[390,844],[844,390]]) {
         else await A.click(sel);
         await sleep(100);
       }
-      if(name==='paper')await A.ev("if(document.querySelector('#pOptions')?.getAttribute('aria-expanded')==='true')document.querySelector('#pOptions').click()");
+      if(name==='paper')check(await A.until(`return document.getElementById('pLpPaper').checkVisibility() && !document.getElementById('pages').classList.contains('screen') &&
+        document.querySelector('#paperDefaults [data-v=columns]').checkVisibility()`),`Opmaak → Papier renders a print preview at ${w}`);
       await probe(name,w,h);
     } catch(e) { check(false,`${name} ${w} · ${e.message.slice(0,125)}`) }
   }
