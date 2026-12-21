@@ -135,6 +135,7 @@ var homeRoutes = []string{
 	"POST /api/me/releases",
 	"PUT /api/me/releases/{id}",
 	"PUT /api/me/releases/{id}/cover",
+	"GET /api/me/releases/secret-links/{id}", "POST /api/me/releases/secret-links/{id}", "DELETE /api/me/releases/secret-links/{id}/{ref}",
 	"POST /api/me/posts",
 	"PUT /api/me/posts/{id}",
 	"DELETE /api/me/posts/{id}",

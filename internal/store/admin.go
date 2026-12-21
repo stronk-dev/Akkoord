@@ -105,13 +105,14 @@ type Config struct {
 	ReleaseCovers  bool             `json:"release_covers"` // covers may reach beyond the band's aanhang (releases.go)
 	DefaultPlan    string           `json:"default_plan"`   // the plan new bands get (plans.go)
 	GraceDays      int              `json:"plan_grace_days"`
+	SecretCaps     SecretCaps       `json:"secret_caps"`
 	// Months without use before an account is listed under Lang niet
 	// gebruikt (inactive.go).
 	InactiveMonths int `json:"inactive_months"`
 }
 
 func (s *Store) Config(ctx context.Context) Config {
-	c := Config{Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx), PublicAgenda: !s.PublicAgendaOff(ctx), PublicDiscover: s.PublicDiscoverOn(ctx), ReleaseCovers: s.ReleaseCoversOn(ctx),
+	c := Config{SecretCaps: s.SecretCaps(ctx), Pauses: map[string]Pause{}, Access: s.Access(ctx), BandsPerWeek: s.BandsPerWeek(ctx), PowBits: s.PowBits(ctx), Push: !s.PushOff(ctx), PublicAgenda: !s.PublicAgendaOff(ctx), PublicDiscover: s.PublicDiscoverOn(ctx), ReleaseCovers: s.ReleaseCoversOn(ctx),
 		DefaultPlan: s.DefaultPlan(ctx), GraceDays: s.PlanGraceDays(ctx), InactiveMonths: s.InactiveMonths(ctx)}
 	for _, p := range Pauses {
 		on, msg := s.switchOn(ctx, p)

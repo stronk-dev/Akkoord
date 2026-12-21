@@ -1198,6 +1198,11 @@ internal/server/spaces.go        volgen
 test/e2e/volgen.mjs              SELF
 # ---- public release, feed, embed and Melden without an account (§7.0.5, P4) ----
 internal/server/publicrelease.go      publicrelease
+internal/server/publicsecret.go       publicrelease release reach
+internal/server/publicsecret_test.go  NONE
+internal/store/releasesecret.go       publicrelease release reach
+internal/db/migrations/0174_release_links_secret.sql publicrelease release reach trust
+web/src/app/releasesecret.ts          publicrelease release reach
 internal/server/publicnotice.go       publicrelease lesbrief
 internal/server/publicrelease_test.go NONE
 internal/store/publicnotices.go       publicrelease trust
