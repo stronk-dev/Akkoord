@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { workOwners, staleWorkKeys, localOverlay, replaceLocal, changeFor, type PendingWork } from './workedits.ts';
-import { sectionWork, plan, resolveEntry, visibleWork, reorderWork, type PracticeParts } from './workplan.ts';
+import { assignedTo, datedRows, datedParts, sectionWork, plan, resolveEntry, visibleWork, reorderWork, type PracticeParts } from './workplan.ts';
 const base={song:7,id:1,section:'Refrein',pos:1,note:'',created:300};
 const bass={...base,id:2,part:'b',part_label:'Bas',instrument:'Bas',pos:2};
 const second={...base,id:3,part:'v',part_label:'Tweede stem',instrument:'Zang',pos:3};
@@ -81,4 +81,36 @@ test('switches preserve queues and bookmarks but sign-out and access loss drop t
     assert.deepEqual(staleWorkKeys(keys,area,undefined,'rock'),[b]);
     assert.deepEqual(staleWorkKeys(keys,area),[a,b]);
   }
+});
+
+test('volunteering does not preselect or claim a part on the work list',()=>{
+  const offer={key:'b',label:'Bas',instrument:'bas',state:'assigned',players:[{id:1,offer:true},{id:2}]};
+  assert.ok(!assignedTo(offer,1));
+  assert.ok(assignedTo(offer,2));
+  assert.ok(!assignedTo({...offer,state:'skip'},2));
+  assert.ok(!visibleWork(bass,new Map([[7,[offer]]]),'mine',1));
+  assert.equal(sectionWork([base,bass],7,'Refrein',[offer],1),base);
+});
+
+test('one rehearsal follows the ordered set and scopes, including both repeated parts',()=>{
+  const role=(label:string,instrument:string)=>({key:label,label,instrument,state:'assigned',players:[{id:1},{id:2}]});
+  const first={song:7,title:'Light',set:5,event:12,parts:[role('Bas','basgitaar')],set_rev:8};
+  const singers={...first,version:21,version_name:'Duet',parts:[role('Tweede stem','tweede stem')]};
+  const guitars={...first,song:9,parts:[role('Lead','lead gitaar'),role('Ritme','slaggitaar')]};
+  const set={id:5,name:'Night',rev:8,items:[{song:7},{},{song:7,version:21,bpm:96},{song:9},{song:7,version:21,bpm:122}]};
+  const roles=[guitars,singers,first,{...first,event:13,parts:[]}];
+  const rows=datedRows(set,12,roles,1)!;
+  const positions=(filter:string)=>rows.filter(r=>datedParts(r,filter).length).map(r=>r.position);
+  assert.deepEqual(positions('i:bas'),[1]);
+  assert.deepEqual(positions('i:zang'),[3,5]);
+  assert.deepEqual(positions('p:Tweede stem'),[3,5]);
+  assert.deepEqual(positions('i:gitaar'),[4]);
+  assert.deepEqual(datedParts(rows[2],'p:Ritme').map(p=>p.label),['Ritme']);
+  assert.equal(rows[3].item.bpm,122);
+  assert.equal(rows[1].item.bpm,96);
+  assert.equal(datedRows(set,12,roles,2)![1].mine.length,1);
+  assert.ok(datedRows(set,12,roles,3)!.every(r=>!r.mine.length));
+  assert.equal(datedRows(set,13,roles,1),null);
+  assert.equal(datedRows({...set,rev:9},12,roles,1),null);
+  assert.equal(datedRows(set,12,[first,guitars,{...singers,version_missing:true}],1),null);
 });
