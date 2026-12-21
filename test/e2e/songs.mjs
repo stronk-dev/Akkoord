@@ -557,6 +557,33 @@ try {
   await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sourceLinks a[data-inapp]')`);
   // U77: a second song for the row menu: status set in one tap from the list, without leaving the open song.
   const other = await A.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({body:'Title: Rijtjeshuis\\n\\n[Couplet]\\nC   G\\nla la la'})})).json()).id`);
+  // Desktop shows the preloaded library while entering Liedjes refreshes
+  // it. Finish the list request between a single tap and its chart response.
+  await A.go('/');
+  const pickedRow = `#sList [data-k="b${id}"]`;
+  check(await A.until(`return !!document.querySelector('${pickedRow}')`), 'the library has the earlier song before opening Liedjes');
+  await A.ev(`const original=window.fetch;
+    window.fetch=async (input,init)=>{
+      const response=await original(input,init), url=new URL(input.url||input,location.href);
+      if(url.pathname.endsWith('/songs')&&url.searchParams.get('all')==='1'&&!window.releaseList)
+        await new Promise(resolve=>window.releaseList=resolve);
+      if(url.pathname.endsWith('/songs/${id}')&&!window.releaseChart)
+        await new Promise(resolve=>window.releaseChart=resolve);
+      return response;
+    }`);
+  await A.click('nav.rail [data-nav=liedjes]');
+  check(await A.until(`return !!window.releaseList&&document.querySelector('${pickedRow}')?.checkVisibility()`), 'previously loaded rows are usable during the refresh');
+  await A.click(pickedRow);
+  check(await A.until(`return !!window.releaseChart`), 'the selected chart starts loading before the library returns');
+  await A.ev(`window.previousRow=document.querySelector('${pickedRow}');window.releaseList?.()`);
+  check(await A.until(`return !window.previousRow.isConnected&&!!document.querySelector('${pickedRow}')`),
+    'the library redraws before the chart response');
+  await A.ev(`window.releaseChart?.()`);
+  check(await A.until(`return location.pathname.endsWith('/liedjes/${id}') &&
+    document.querySelector('${pickedRow}').classList.contains('cur') &&
+    document.getElementById('vSongs').dataset.sheetKey==='b${id}:0'`),
+    'a desktop library refresh cannot replace the chosen song with the newest one',
+    await A.ev(`return [location.pathname,document.getElementById('vSongs').dataset.sheetKey]`));
   await A.go('/liedjes/' + id); await A.until(`return document.querySelector('#sList [data-song-menu="${other}"]')`);
   await A.click(`#sList [data-song-menu="${other}"]`);
   const heads = await A.until(`const m=document.querySelector('.pop.ctx');return m&&[...m.querySelectorAll('.ctxh')].map(h=>h.textContent).join()`);
