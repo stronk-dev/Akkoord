@@ -697,6 +697,9 @@ func (s *Store) UpdateEvent(ctx context.Context, m Member, baseRev int64, e Even
 	if n, _ := res.RowsAffected(); n == 0 {
 		return cur, ErrStale
 	}
+	if err := checkGigSupport(ctx, s.DB, m.Workspace.ID, e.ID, s.clock()); err != nil {
+		return cur, err
+	}
 	return cur, logChange(ctx, s.DB, m, e.Day, e.Part, "gewijzigd", e.Kind)
 }
 
@@ -722,6 +725,9 @@ func (s *Store) SetEventState(ctx context.Context, m Member, id, baseRev int64, 
 	if n, _ := res.RowsAffected(); n == 0 {
 		cur, _ = s.Event(ctx, m.Workspace.ID, id)
 		return cur, ErrStale
+	}
+	if err := checkGigSupport(ctx, s.DB, m.Workspace.ID, id, s.clock()); err != nil {
+		return cur, err
 	}
 	what := state
 	switch {
@@ -916,11 +922,15 @@ func (s *Store) withAuto(ctx context.Context, ws, viewer int64, from, to string,
 
 func (s *Store) DeleteEvent(ctx context.Context, m Member, id, rev int64) error {
 	var day, part, kind string
-	err := s.DB.QueryRowContext(ctx, `DELETE FROM events WHERE workspace_id = ? AND id = ? AND rev = ? RETURNING day, part, kind`, m.Workspace.ID, id, rev).Scan(&day, &part, &kind)
+	var support int64
+	err := s.DB.QueryRowContext(ctx, `DELETE FROM events WHERE workspace_id = ? AND id = ? AND rev = ? RETURNING day, part, kind,coalesce(json_extract(details,'$.announcement.support'),0)`, m.Workspace.ID, id, rev).Scan(&day, &part, &kind, &support)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrStale
 	}
 	if err != nil {
+		return err
+	}
+	if err := closeSupport(ctx, s.DB, m.Workspace.ID, support, s.clock()); err != nil {
 		return err
 	}
 	return logChange(ctx, s.DB, m, day, part, "geschrapt", kind)

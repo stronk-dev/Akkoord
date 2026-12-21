@@ -84,3 +84,105 @@ func TestAnnounceGig(t *testing.T) {
 		t.Fatal(gigs, err)
 	}
 }
+
+func TestSpelenSupport(t *testing.T) {
+	ctx := context.Background()
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(ctx, "De Bogen")
+	other, _ := st.CreateWorkspace(ctx, "De Brug")
+	host := joined(t, ts, st, ws, "Mira")
+	player := joined(t, ts, st, other, "Rik")
+	sub := joined(t, ts, st, other, "Jasmijn")
+	setTierDB(t, st, sub, store.TierInvaller)
+	aged(t, st, ws)
+	trusted(t, st, host, sub)
+	plan := func(offset int) store.Event {
+		var e store.Event
+		want(t, host.do("POST", "/api/planner/events", map[string]string{"day": time.Now().AddDate(0, 0, offset).Format(time.DateOnly), "part": "avond", "kind": "optreden", "state": "bevestigd", "place": "Priveplek", "note": "Eigen notitie"}, &e), 201)
+		return e
+	}
+	event := plan(3)
+	path := "/api/scene/events/" + itoa(event.ID)
+	data := map[string]any{"support": true, "support_text": "Een opener voor de avond", "rev": event.Rev, "region": "utrecht", "blurb": "Afgeschermde tekst"}
+	var shown store.SceneEvent
+	want(t, host.do("PUT", path+"/announce", data, &shown), 200)
+	want(t, player.do("GET", path, nil, nil), 404)
+	list := board(t, player, "?section=support")
+	if len(list.Posts) != 1 {
+		t.Fatalf("support: %+v", list)
+	}
+	post := list.Posts[0]
+	if post.Text != "Een opener voor de avond" || post.Band != ws || post.Region != "utrecht" || onBoard(board(t, player, "?section=prikbord"), post.ID) {
+		t.Fatal(post)
+	}
+	if code, body := raw(t, player, "/api/prikbord/"+itoa(post.ID)); code != 200 || strings.Contains(body, "Priveplek") || strings.Contains(body, "Afgeschermde") || strings.Contains(body, "Eigen notitie") {
+		t.Fatal("private gig leaked", code, body)
+	}
+	data["scene_rev"] = shown.SceneRev
+	want(t, host.do("PUT", path+"/announce", data, &shown), 200)
+	if ps := board(t, player, "?section=support").Posts; len(ps) != 1 || ps[0].ID != post.ID {
+		t.Fatal("repeat announcement created a duplicate")
+	}
+	another := plan(5)
+	want(t, host.do("PUT", "/api/scene/events/"+itoa(another.ID)+"/announce", map[string]any{"rev": another.Rev, "support": true, "scene": true}, nil), 409)
+	if e, _ := st.SceneEvent(ctx, another.ID); e.Visibility == "hub" {
+		t.Fatal("failed support request also published the gig")
+	}
+	url := "/api/prikbord/" + itoa(post.ID)
+	reply := map[string]string{"text": "Wij spelen een korte set."}
+	want(t, sub.do("POST", url+"/react", reply, nil), 403)
+	want(t, player.do("POST", url+"/react", reply, nil), 403)
+	trusted(t, st, player)
+	listBand(t, player, slugOfMember(t, st, player))
+	want(t, player.do("POST", url+"/react", reply, nil), 201)
+	second := joined(t, ts, st, other, "Roos")
+	trusted(t, st, second)
+	want(t, second.do("POST", url+"/react", reply, nil), 409)
+	var page struct{ Reactions []store.PostReaction }
+	want(t, host.do("GET", url, nil, &page), 200)
+	if len(page.Reactions) != 1 || page.Reactions[0].Band != other || page.Reactions[0].Who != "De Brug" || page.Reactions[0].Knows != nil {
+		t.Fatalf("not sent as band: %+v", page)
+	}
+	var pair store.Pair
+	want(t, host.do("POST", url+"/reactions/"+itoa(page.Reactions[0].ID), map[string]string{"action": "accept", "mode": "bands"}, &pair), 200)
+	if pair.Space == 0 {
+		t.Fatal("missing shared space")
+	}
+	data["support"], data["scene_rev"] = false, shown.SceneRev
+	want(t, host.do("PUT", path+"/announce", data, &shown), 200)
+	if len(board(t, player, "?section=support").Posts) != 0 {
+		t.Fatal("withdrawn request")
+	}
+	data["support"], data["scene_rev"] = true, shown.SceneRev
+	want(t, host.do("PUT", path+"/announce", data, &shown), 200)
+	want(t, host.do("PUT", path, map[string]any{"kind": "gig", "visibility": "band", "day": another.Day}, nil), 200)
+	if len(board(t, player, "?section=support").Posts) != 0 {
+		t.Fatal("old date still advertised")
+	}
+}
+
+func TestSpelenAvailability(t *testing.T) {
+	ctx := context.Background()
+	ts, st := setup(t)
+	ws, _ := st.CreateWorkspace(ctx, "De Bogen")
+	other, _ := st.CreateWorkspace(ctx, "De Brug")
+	host := joined(t, ts, st, ws, "Mira")
+	player := joined(t, ts, st, other, "Rik")
+	setTierDB(t, st, player, store.TierInvaller)
+	cardOn(t, player, "Rik")
+	data := beschikbaar("gitaar")
+	data["commitments"] = []string{"jammen", "sessie"}
+	var post store.Post
+	want(t, player.do("POST", "/api/prikbord", data, &post), 201)
+	if onBoard(board(t, host, "?section=prikbord"), post.ID) || !onBoard(board(t, host, "?section=wil-spelen&commitment=sessie"), post.ID) {
+		t.Fatal("wrong section")
+	}
+	if code, body := raw(t, host, "/api/prikbord?section=wil-spelen"); code != 200 || strings.Contains(body, "Rik") || strings.Contains(body, "De Brug") {
+		t.Fatal("name before mutual interest", body)
+	}
+	data["commitments"] = []string{"vast", "jammen"}
+	want(t, player.do("PUT", "/api/prikbord/"+itoa(post.ID), data, nil), 200)
+	if !onBoard(board(t, host, "?section=prikbord"), post.ID) || !onBoard(board(t, host, "?section=wil-spelen"), post.ID) {
+		t.Fatal("mixed availability lost")
+	}
+}

@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Find support bands and anonymous jam or session availability in Spelen. Request an opening band when announcing a gig.
+
 - Plein moderators can lock, move, pin and rename topics. Readers get a separate moderation log. Authors may appeal a hidden message to administrators.
 - Forum first-post and unanswered-topic prompts use the account bell and
   the existing delayed-delivery queue. No schema change.
