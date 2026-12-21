@@ -449,6 +449,9 @@ function bindPage(page: HTMLElement) {
 function bindPen() {
   const pageAt = (t: EventTarget | null) => (t as Element | null)?.closest?.<HTMLElement>('.ak-page') ?? null;
   addEventListener('pointerdown', e => {
+    // A stylus can reuse its pointer ID. This is a new contact, even
+    // inside the previous stroke's delayed-click window.
+    tookRecent.delete(e.pointerId);
     if (e.pointerType === 'touch') return fingerDown(e);
     if (e.pointerType !== 'pen') return;
     P.penSeen(pen, performance.now(), e.clientX, e.clientY, false);
@@ -546,9 +549,10 @@ function bindPen() {
   // The click that ends a pen stroke is the stroke's: no grips, no section panel, no page turn.
   // A pen tap that clicked itself (above) is the only click of that tap.
   addEventListener('click', e => {
-    const now = performance.now();
-    if (palEl?.contains(e.target as Node)) return; // the palette right after a stroke is a new tap
-    if (inkTook(e as PointerEvent) || (e.isTrusted && now < eatNative)) { e.stopImmediatePropagation(); e.preventDefault() }
+    // Only a pointer click on the sheet could finish a stroke. A keyboard
+    // activation or a tap on Samen, its menu or the palette belongs to that control.
+    if (!pageAt(e.target) || (e.detail === 0 && ((e as PointerEvent).pointerId ?? -1) < 0)) return;
+    if (inkTook(e as PointerEvent) || (e.isTrusted && performance.now() < eatNative)) { e.stopImmediatePropagation(); e.preventDefault() }
   }, true);
   // A pen's barrel button is a right click on Windows: on the sheet it erases, never a browser menu.
   addEventListener('contextmenu', e => {
