@@ -72,6 +72,31 @@ func (s *Store) NextPlayableSet(ctx context.Context, workspaceID int64, today st
 	return &v, err
 }
 
+// SetlistVersionNames resolves a single set in one query. A fixed entry is
+// indexed by the version id, an entry following the band by the song id.
+// Names belong to this particular read and never enter the saved set body.
+func (s *Store) SetlistVersionNames(ctx context.Context, ws int64, body json.RawMessage) (map[int64]string, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT DISTINCT coalesce(nullif(json_extract(i.value,'$.version'),0),r.id), v.version_name
+		FROM json_each(?, '$.items') i
+		JOIN songs r ON r.id=json_extract(i.value,'$.song') AND r.workspace_id=? AND r.deleted_at IS NULL
+		JOIN songs v ON v.id=coalesce(nullif(json_extract(i.value,'$.version'),0),r.band_row)
+			AND v.workspace_id=r.workspace_id AND v.version_of=r.id AND v.deleted_at IS NULL`, string(body), ws)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	names := make(map[int64]string)
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		names[id] = name
+	}
+	return names, rows.Err()
+}
+
 // SetlistSources reads each referenced current revision once, including pinned
 // versions. The caller derives timing metadata without sending song text.
 func (s *Store) SetlistSources(ctx context.Context, workspaceID int64, ids []int64, visit func(int64, string)) error {

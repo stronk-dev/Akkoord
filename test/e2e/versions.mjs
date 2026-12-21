@@ -6,13 +6,14 @@
 // Meespelen) and its undo puts it back; undo of the merge splits the songs
 // exactly; Nieuwe versie from the editor; a setlist item pinned to a version.
 // usage: node test/e2e/versions.mjs <baseURL> <invite> [screenshot dir]  (or E2E_SHOTS=dir)
+import { songAction } from './song-actions.mjs';
 import { page, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV, SHOTS = process.env.E2E_SHOTS] = process.argv.slice(2);
 
 const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();return {status:r.status,j:t?JSON.parse(t):null}})()`;
 const BAND = 'Title: Maybe in Time\nArtist: Rose Merrie\nKey: G\n\n[Couplet]\nG        D\nhet eerste licht op straat\nEm       C\nwe lopen langzaam door\n';
 const ACOU = 'Title: Maybe in time\nArtist: Rose Merrie\nKey: Am\n\n[Couplet]\nAm       F\nzacht gespeeld bij kaarslicht\nC        G\nwe lopen langzaam door\n';
-const SNEL = BAND.replace('het eerste licht op straat', 'dubbel zo snel vanavond');
+const SNEL = BAND.replace('[Couplet]', '[Aanloop]').replace('het eerste licht op straat', 'dubbel zo snel vanavond');
 const UPLOAD = (meta) => `
   const rate=8000, sec=30, n=rate*sec, data=new Int16Array(n);
   for(let i=0;i<n;i++){const t=i/rate;data[i]=t%15>=1&&t%15<13?Math.round(9000*Math.sin(2*Math.PI*220*t)):0}
@@ -180,5 +181,77 @@ try {
   await A.click('#lItems [data-a=play]');
   check(await A.until(`return (document.getElementById('stage').hidden?'':document.getElementById('stage').textContent).includes('dubbel zo snel')`), 'stage plays the pinned version', await stageText(A));
   await esc(A);
+  // One fixed and one following arrangement, in that order. A label alone
+  // is insufficient: each entry point must open the corresponding chart.
+  const repeated = (await A.ev(req('POST', '/api/setlists', { name:'Twee inzetten', items:[{song:a.id,version:snel.id},{song:a.id}] }))).j;
+  const day = new Date(Date.now()+3*86400000).toISOString().slice(0,10);
+  const event = (await A.ev(req('POST', '/api/planner/events', {day,part:'avond',kind:'repetitie',state:'bevestigd',setlist:repeated.id}))).j;
+  const setPath = `/setlijsten/${repeated.id}?event=${event.id}`, datePath = `/afspraak/${event.id}?fase=voor`;
+  const pin = `/liedjes/${a.id}?versie=${snel.id}`;
+  await A.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`);
+  async function chart(via, index, bandFast, width) {
+    const date = via === 'date', expected = index === 0 || bandFast ? 'dubbel zo snel' : 'het eerste licht';
+    await A.go(date ? datePath : setPath);
+    const row = date ? `#vAfspraak .afset li:nth-child(${index+1})` : `#lItems li[data-i="${index}"]`;
+    const label = index === 0 || bandFast ? 'Snel' : 'Origineel';
+    const ready = await A.until(date
+      ? `return document.querySelector('${row} a')?.textContent.includes('${label}')`
+      : `const o=document.querySelector('${row} select[data-a=ver]');return o?.value==='${index===0?snel.id:''}'&&o.selectedOptions[0].textContent.includes('${label}')`);
+    check(ready, `${via} ${index+1}: ${label}, ${index===0?'fixed':'follow'} at ${width}`);
+    if (!ready) return;
+    if (via === 'context') {
+      await A.ev(`document.querySelector('${row} .tw').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:100,clientY:120}))`);
+      const opened = await A.until(`const b=[...document.querySelectorAll('.ctx button')].find(x=>x.textContent.includes('Liedje openen'));if(!b)return false;b.click();return true`);
+      check(opened, 'right-click → Liedje openen');
+    } else await A.click(row + (date ? ' a' : ' a.t'));
+    const ok = await A.until(`const q=new URLSearchParams(location.search);
+      return q.get('set')==='${repeated.id}' && q.get('event')==='${event.id}' && q.get('versie')===${index===0?JSON.stringify(String(snel.id)):'null'}
+        && [...document.querySelectorAll('#vSongs.active #pages .ak-ly')].some(l=>l.offsetWidth&&l.textContent.includes('${expected}'))`);
+    check(ok, `${via} ${index+1} at ${width}: actual chart contains ${expected}`, await A.ev(`return [location.href,document.querySelector('#pages')?.textContent.slice(0,160)]`));
+  }
+  await A.size(390,844);
+  for (const i of [1,0]) await chart('date', i, false, 390);
+  await A.size(1440,900);
+  await chart('context', 0, false, 1440);
+  // Start on Snel, then open the topic from the default chart. Choosing a
+  // section and adding a note must still edit Snel, not the current default.
+  async function topics() {
+    if (await A.ev('return !!sTalk.offsetWidth')) await A.click('#sTalk'); else await songAction(A,'talk');
+    await A.until(`return !!document.querySelector('#inspB [data-new=topic]')?.offsetWidth`);
+  }
+  await topics();
+  await A.click('#inspB [data-new=topic]');
+  check(await A.until(`return [...document.querySelectorAll('#inspB .tknew [name=section] option')].map(o=>o.value).join('|')==='|Aanloop'`), 'a new discussion uses the displayed sections');
+  await A.type('#inspB .tknew [name=section]', 'Aanloop');
+  await A.type('#inspB .tknew [name=title]', 'Korte inzet');
+  await A.type('#inspB .tknew [name=text]', 'Tel twee vooraf');
+  await A.click('#inspB .tknew button.pri');
+  const topic = await A.until(`return (await (await fetch('/api/threads?song=${a.id}')).json()).find(x=>x.title==='Korte inzet')`);
+  check(topic?.song===a.id && topic.version===snel.id && topic.section==='Aanloop', 'thread keeps root, version and section', topic);
+  await chart('title', 1, false, 1440);
+  await topics();
+  await A.click(`#inspB [data-open="${topic.id}"]`);
+  check(await A.until(`return !!document.querySelector('#inspB .tkthread a[href*="versie=${snel.id}"]') && !!document.querySelector('#inspB [data-a=promote]')`), 'the thread links to the original arrangement');
+  await A.click('#inspB [data-a=promote]');
+  check(await A.until(`return document.querySelector('#inspB .rprom select')?.value==='Aanloop'`), 'promote uses sections from the thread version');
+  await A.click('#inspB .rprom [data-a=doprom]');
+  check(await A.until(`return (await (await fetch('/api/songs/${snel.id}')).json()).body.includes('[Aanloop]\\n> Tel twee vooraf')`), 'the note is in the pinned arrangement');
+  check((await A.ev(req('GET', '/api/songs/'+a.id))).j.body===BAND, 'promoting a version note leaves the default chart untouched');
+
+  for (const fast of [true,false]) {
+    const change = await A.ev(req('PUT', `/api/songs/${a.id}/band`, {base:fast?fk.band:snel.id,version:fast?snel.id:fk.band,retire:false}));
+    check(change.j?.band===(fast?snel.id:fk.band), 'switch the default without editing the set', change.status);
+    for (const i of [0,1]) await chart('title', i, fast, 1440);
+    await chart('context', 0, fast, 1440);
+    await A.size(390,844);
+    for (const i of [0,1]) await chart('date', i, fast, 390);
+    await A.size(1440,900);
+  }
+  await A.ev(req('PATCH', `/api/songs/${a.id}/versions/${snel.id}`, {old:true}));
+  check((await A.ev(req('DELETE', `/api/songs/${a.id}/versions/${snel.id}`))).status===200, 'the pinned arrangement was deleted');
+  await A.go(pin);
+  check(await A.until(`return !!document.querySelector('#vGone.active[data-kind=song]') && !document.querySelector('#vSongs.active') && location.search==='?versie=${snel.id}'`), 'an old version link never opens a different chart');
+  const cleared = (await A.ev(req('GET', '/api/setlists/'+repeated.id))).j;
+  check(!cleared.items[0].version && cleared.rev>repeated.rev, 'deletion clears the saved pin and advances the set revision');
   finish();
 } catch (e) { finish(e) }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dayLines } from './settimes.ts';
-import { cueLayout, afspraakPath, phaseOf, blocksFor, agendaTitle } from './afspraakpure.ts';
+import { setPracticePath, setSongPath, cueLayout, afspraakPath, phaseOf, blocksFor, agendaTitle } from './afspraakpure.ts';
 
 test('the page opens on the phase of the date, or the one asked for', () => {
   assert.equal(phaseOf('2027-03-12', '2027-03-10'), 'voor');
@@ -10,6 +10,15 @@ test('the page opens on the phase of the date, or the one asked for', () => {
   assert.equal(phaseOf('2027-03-12', '2027-03-13', 'voor'), 'voor');
   assert.equal(phaseOf('2027-03-12', '2027-03-10', 'onzin'), 'voor');
   assert.equal(phaseOf('2027-03-12', '2027-03-13', null), 'erna');
+});
+
+test('a set entry opens its exact chart, with the date only for a dated set', () => {
+  assert.equal(setSongPath(2, 8), '/liedjes/2?versie=8');
+  assert.equal(setSongPath(2, undefined, 5), '/liedjes/2');
+  assert.equal(setSongPath(2, 8, 5, 6), '/liedjes/2?versie=8&set=5&event=6');
+  assert.equal(setSongPath(2, undefined, 5, 6), '/liedjes/2?set=5&event=6');
+  assert.equal(setPracticePath(5), '/oefenen?voor=setlist:5');
+  assert.equal(setPracticePath(5, 6), '/oefenen?voor=setlist:5&event=6');
 });
 
 test('one path per appointment, the phase optional', () => {
