@@ -3546,9 +3546,10 @@ export function initRecordings() {
   initParts(id => cur?.id === id && ensure(), id => { if (cur?.id === id && active()) drawJobs() });
   bindFilesPanels();
   const v = $('vRec');
-  v.innerHTML = `<section class="rlib" id="rLib" aria-label="${uiAttribute('uiOpnames.bibliotheekVanOpnames')}"></section>
-    <button id="rLibShow" class="sm" aria-label="${uiAttribute('uiOpnames.bibliotheekTonen')}" aria-expanded="false" aria-controls="rLib" data-tip="${uiAttribute('uiOpnames.bibliotheekUitklappen')}">${icon('right')}<span class="rail-l" aria-hidden="true">${uiText('rail.opnames')}</span></button>
-    <section class="recm" aria-label="${uiAttribute('firstcard.recording')}"><button id="rClose" class="sm" aria-label="${uiAttribute('firstcard.close')}" data-tip="${uiAttribute('uiOpnames.sluitenEscTerugNaarAlle')}">${icon('x')}</button><button id="rBack" class="sm" aria-label="${uiAttribute('uiOpnames.terugNaarDeBibliotheek')}" data-tip="${uiAttribute('uiOpnames.terugNaarAlleOpnamesEsc')}">${icon('back')} ${uiText('rail.opnames')}</button><div id="rMain"></div></section>`;
+  // The library frame is installed before the language catalogue arrives.
+  v.innerHTML = `<section class="rlib" id="rLib" data-i18n-label="uiOpnames.bibliotheekVanOpnames" aria-label="${uiAttribute('uiOpnames.bibliotheekVanOpnames')}"></section>
+    <button id="rLibShow" class="sm" data-i18n-label="uiOpnames.bibliotheekTonen" aria-label="${uiAttribute('uiOpnames.bibliotheekTonen')}" aria-expanded="false" aria-controls="rLib" data-i18n-tip="uiOpnames.bibliotheekUitklappen" data-tip="${uiAttribute('uiOpnames.bibliotheekUitklappen')}">${icon('right')}<span class="rail-l" data-i18n="rail.opnames" aria-hidden="true">${uiText('rail.opnames')}</span></button>
+    <section class="recm" data-i18n-label="firstcard.recording" aria-label="${uiAttribute('firstcard.recording')}"><button id="rClose" class="sm" data-i18n-label="firstcard.close" aria-label="${uiAttribute('firstcard.close')}" data-i18n-tip="uiOpnames.sluitenEscTerugNaarAlle" data-tip="${uiAttribute('uiOpnames.sluitenEscTerugNaarAlle')}">${icon('x')}</button><button id="rBack" data-i18n="rail.opnames" class="sm" data-i18n-label="uiOpnames.terugNaarDeBibliotheek" aria-label="${uiAttribute('uiOpnames.terugNaarDeBibliotheek')}" data-i18n-tip="uiOpnames.terugNaarAlleOpnamesEsc" data-tip="${uiAttribute('uiOpnames.terugNaarAlleOpnamesEsc')}">${icon('back')} ${uiText('rail.opnames')}</button><div id="rMain"></div></section>`;
   document.head.append(Object.assign(document.createElement('style'), { id: 'recCss', textContent: RECORDINGS_CSS + LIB_CSS + JUDGE_CSS + COMMENT_CSS + EXPORT_CSS + RECORD_CSS }));
   initJudge(async id => {
     const r = await api<Rec>('GET', `/api/recordings/${id}`, undefined, true);

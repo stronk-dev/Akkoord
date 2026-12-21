@@ -5925,7 +5925,7 @@
   "uiOpnames.setlijstVanDeAfspraak": "Setliste für den Termin",
   "uiOpnames.bibliotheekUitklappen": "Bibliothek erweitern",
   "uiOpnames.bibliotheekTonen": "Ausstellungsbibliothek",
-  "uiOpnames.bibliotheekVanOpnames": "Aufzeichnungsbibliothek",
+  "uiOpnames.bibliotheekVanOpnames": "Aufnahmebibliothek",
   "uiOpnames.sluitenEscTerugNaarAlle": "Close (Esc): Zurück zu allen Aufnahmen",
   "uiOpnames.terugNaarAlleOpnamesEsc": "Zurück zu allen Aufnahmen (Esc)",
   "uiOpnames.terugNaarDeBibliotheek": "Zurück zur Bibliothek",
@@ -10901,7 +10901,7 @@
   "uiIk.geenLuisterversieVoorDeKaart": "Keine Hörkopie für die Karte",
   "uiIk.uitbrengen": "Veröffentlichen…",
   "uiIk.ditLuktNuNietProbeer": "Ich kann das jetzt nicht machen.",
-  "uiIk.kunJeEenVoorbeeldKiezen": "Sie können ein Beispiel auswählen und Ihre eigenen Uploads freigeben.",
+  "uiIk.kunJeEenVoorbeeldKiezen": "kannst du ein Beispiel auswählen und eigene Aufnahmen veröffentlichen.",
   "uiIk.opJe": "Auf deiner",
   "uiIk.uploads": "Uploads ·",
   "uiIk.opnameToevoegen": "Aufnahme hinzufügen",
@@ -11837,5 +11837,7 @@
   "copy.blocked": "Blockiert?",
   "copy.http": "HTTP-Fehler",
   "copy.redirect": "Weiterleitung",
-  "copy.error": "Fehler"
+  "copy.error": "Fehler",
+  "copy.brand": "Akkoord",
+  "copy.keepAudio": "Deine Aufnahmen bleiben hier, wenn du eine Band verlässt oder deine Karte löschst."
 }

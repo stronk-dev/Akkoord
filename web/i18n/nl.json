@@ -11837,5 +11837,7 @@
   "copy.blocked": "Geblokkeerd?",
   "copy.http": "HTTP-fout",
   "copy.redirect": "Doorverwijzing",
-  "copy.error": "Fout"
+  "copy.error": "Fout",
+  "copy.brand": "Akkoord",
+  "copy.keepAudio": "Je eigen opnames blijven hier als je een band verlaat of je kaart verwijdert."
 }

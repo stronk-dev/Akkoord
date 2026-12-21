@@ -205,7 +205,7 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
     if(filter.open)params.set('open','1');
     $('snReset').hidden=!params.size;
     const active=['song','place','who'].filter(k=>params.has(k)).length;
-    toggle.innerHTML=icon('sliders')+' Filters'+(active?' ('+active+')':'');
+    toggle.innerHTML=icon('sliders')+' '+uiText('uiOpnames.filters')+(active?' ('+active+')':'');
     result.setAttribute('aria-busy','true');
     if(!result.childElementCount)status.textContent=uiText('firstguide.loading');
     const response=await page(params,offset,limit);

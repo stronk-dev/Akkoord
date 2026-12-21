@@ -904,7 +904,7 @@ export function landingHtml(): string {
   const chips = sections().map(([id, n]) => `<a href="#${id}" data-sec="${id}">${n}</a>`).join('');
   return `<div class="lnd">
 <div class="bar"><div class="wrap row">
-  <a class="logo" href="/" aria-label="Akkoord"><img src="/brand/akkoord-logo.svg" alt="">Akkoord</a>
+  <a class="logo" href="/" aria-label="${t('copy.brand')}"><img src="/brand/akkoord-logo.svg" alt="">${t('copy.brand')}</a>
   <nav class="chips" aria-label="${esc(t('landing.navLabel'))}">${chips}</nav>
   <span class="sp"></span>
   <button class="btn sm pri" id="lndBarLogin" data-login>${icon('key')} ${t('landing.barLogin')}</button>
