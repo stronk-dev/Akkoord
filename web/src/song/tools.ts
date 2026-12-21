@@ -5,7 +5,7 @@
 // person takes or leaves. Only the explicit words tool can replace lyrics.
 //
 // The first tools: Maatstrepen hier (bars from the text's times or counted,
-// barlines.ts, never on a sung line), Wissen (chord rows or bar lines),
+// barlines.ts for grids and pairedBars.ts for chords above lyrics), Wissen (chord rows or bar lines),
 // Transponeren hier (half steps for that part only) and Uitlijnen (opens the
 // existing line view; it has no changes of its own).
 
