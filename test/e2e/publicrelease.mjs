@@ -185,6 +185,33 @@ try {
 
   // ----- Beheer → Meldingen: the admin hides it -----
   cli('grant', '-account', sql1(`SELECT account_id FROM members WHERE display_name = 'Anna'`));
+  // The host can list public releases together. A visitor uses either the
+  // signed player or the feed, then both lose the item after moderation.
+  check((await get('/luisteren')).status === 404 && (await get('/luisteren/feed.rss')).status === 404, 'public discovery starts off');
+  const openDiscovery = async () => {
+    await A.go('/beheer?tab=publiek&view=luisteren');
+    check(await A.until(`return !!document.querySelector('#admDiscover [name=discover]')`), 'Beheer → Publiek → Luisteren');
+  };
+  await openDiscovery();
+  await A.click('#admDiscover [name=discover]');
+  check(await A.until(`return document.querySelector('#admDiscover a[href="/luisteren"]')?.offsetWidth>0 && !document.querySelector('#admDiscover [name=discover]').disabled`), 'operator can open the public list');
+  await A.go('/scene/luisteren');
+  check(await A.until(`return document.querySelector('[data-listen=nieuw] [data-discover]')?.offsetWidth>0`), 'Nieuw links to the public list');
+  await plain(V, '/luisteren');
+  const listed = await V.ev(`const a=document.querySelector('article h2 a[href=${JSON.stringify(pub)}]');return {title:a?.textContent,audio:a?.closest('article').querySelector('audio')?.src,html:document.documentElement.outerHTML}`);
+  check(listed.title==='Lantaarn' && !listed.html.includes(LYRIC) && !listed.html.includes('Cmaj7') && !listed.html.includes('<script'), 'public discovery shows the release without lyrics or application scripts');
+  check((await get(listed.audio ?? '/', { Range: 'bytes=0-15' })).status === 206, 'public list signs the player');
+  const publicFeed = await (await get('/luisteren/feed.rss')).text();
+  check(publicFeed.includes('Lantaarn') && publicFeed.includes('<enclosure') && !publicFeed.includes(LYRIC), 'the public RSS feed carries the release');
+  for(const w of [1440,390]) {
+    await V.size(w,w===390?844:960);
+    await sleep(120);
+    check(await V.ev(fits) && await V.ev(`return [...document.querySelectorAll('form button,form input,form select,article a,article audio')].every(e=>e.offsetHeight>=44 && e.getBoundingClientRect().right<=innerWidth+1)`),'public controls and player fit at '+w);
+    if(SHOTS) await V.shot(`${SHOTS}/publicrelease-listen-${w}.png`);
+  }
+  await V.ev(`document.querySelector('[name=genre]').value='Geen resultaten';document.querySelector('form button').click()`);
+  check(await V.until(`return location.search.includes('genre=') && document.body.textContent.includes('Geen uitgaven met deze filters')`), 'a visitor filters without JavaScript');
+  await V.size(1280,900);
   await A.go('/beheer');
   await A.until(`return !!document.querySelector('#admWrap [data-tab=moderatie]')`, 10000);
   await A.ev(`document.querySelector('#admWrap [data-tab=moderatie]').click()`);
@@ -199,6 +226,13 @@ try {
   await shot(V, 'decided');
   check((await get(pub)).status === 404, 'the release page is gone');
   check(!/Lantaarn/.test(await (await get(`/p/${slug}/feed.rss`)).text()), 'and out of the feed');
+  for (const p of ['/luisteren','/luisteren/feed.rss']) {
+    const response = await get(p);
+    check(response.status===200 && !(await response.text()).includes('Lantaarn'), 'moderation removes the release from '+p);
+  }
+  await openDiscovery();
+  await A.click('#admDiscover [name=discover]');
+  check(await A.until(`return document.querySelector('#admDiscover .admrow')?.hidden && !document.querySelector('#admDiscover [name=discover]').disabled`) && (await get('/luisteren')).status===404 && (await get('/luisteren/feed.rss')).status===404, 'switching off closes both routes');
   const mine = (await A.ev(req('GET', '/api/band/releases'))).j?.releases?.[0];
   check(mine?.hidden === true, 'the band sees it as hidden by beheer', mine);
   finish();

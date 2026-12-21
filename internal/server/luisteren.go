@@ -45,14 +45,38 @@ type listenItem struct {
 	Genres []string `json:"genres,omitempty"`
 }
 type listenPage struct {
-	Items  []listenItem `json:"items"`
-	Before string       `json:"before,omitempty"`
-	Local  bool         `json:"local,omitempty"`
+	Items    []listenItem `json:"items"`
+	Before   string       `json:"before,omitempty"`
+	Discover bool         `json:"public_discover,omitempty"`
+	Local    bool         `json:"local,omitempty"`
 }
 type listenFilter struct {
 	part, region, genre, kind string
 	at, id                    int64
 	size                      int
+}
+
+func (f *listenFilter) cursor(before string) bool {
+	if before == "" {
+		return true
+	}
+	a, b, _ := strings.Cut(before, ".")
+	var err, errID error
+	f.at, err = strconv.ParseInt(a, 10, 64)
+	f.id, errID = strconv.ParseInt(b, 10, 64)
+	return err == nil && errID == nil && f.at > 0 && f.id > 0
+}
+
+func (f listenFilter) matchesGenre(genres []string) bool {
+	if f.genre == "" {
+		return true
+	}
+	for _, g := range genres {
+		if strings.EqualFold(g, f.genre) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *server) luisteren(w http.ResponseWriter, r *http.Request) {
@@ -69,15 +93,9 @@ func (s *server) luisteren(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalid filter")
 		return
 	}
-	if before := q.Get("before"); before != "" {
-		a, b, _ := strings.Cut(before, ".")
-		var err, errID error
-		f.at, err = strconv.ParseInt(a, 10, 64)
-		f.id, errID = strconv.ParseInt(b, 10, 64)
-		if err != nil || errID != nil || f.at <= 0 || f.id <= 0 {
-			writeErr(w, 400, "invalid cursor")
-			return
-		}
+	if !f.cursor(q.Get("before")) {
+		writeErr(w, 400, "invalid cursor")
+		return
 	}
 	out, err := s.listeningPage(r.Context(), member(r), f)
 	if err != nil {
@@ -97,6 +115,7 @@ func (s *server) listeningPage(ctx context.Context, m store.Member, f listenFilt
 	}
 	local := map[string]bool{}
 	if f.part == "nieuw" {
+		out.Discover = !s.publicOff && s.st.PublicDiscoverOn(ctx)
 		regions, err := s.st.ListeningRegions(ctx, m.Account)
 		if err != nil {
 			return out, err
@@ -132,17 +151,8 @@ func (s *server) listeningPage(ctx context.Context, m store.Member, f listenFilt
 					continue
 				}
 			}
-			if f.genre != "" {
-				match := false
-				for _, g := range it.Genres {
-					if strings.EqualFold(g, f.genre) {
-						match = true
-						break
-					}
-				}
-				if !match {
-					continue
-				}
+			if !f.matchesGenre(it.Genres) {
+				continue
 			}
 			c, err := s.releaseContext(ctx, m, x, tiers)
 			if err != nil {

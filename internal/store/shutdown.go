@@ -393,7 +393,7 @@ type AdminRef struct {
 // exportedKeys are the server_settings keys whose values the export carries
 // (through Config, About, Notice, Shutdown and Policies).
 func exportedKeys() map[string]bool {
-	m := map[string]bool{keyAccess: true, keyBandsPerWeek: true, keyPowBits: true, keyPush: true, keyPublicAgenda: true, keyDefaultPlan: true,
+	m := map[string]bool{keyAccess: true, keyBandsPerWeek: true, keyPowBits: true, keyPush: true, keyPublicAgenda: true, keyPublicDiscover: true, keyDefaultPlan: true,
 		keyPlanGrace: true, keyInactiveMonths: true, keyOperatorName: true, keyOperatorContact: true, keySupportMode: true, keySupportLinks: true,
 		keyShutdownTerms: true, keyNoticeMsg: true, keyNoticeUntil: true, keyShutdownNotice: true, keyShutdownReadonly: true,
 		keyShutdownFinal: true, keyShutdownSetAt: true}

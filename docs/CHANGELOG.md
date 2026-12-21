@@ -22,6 +22,7 @@ What bands see in the app is not listed here.
   Operators can bind `-frameworks-token-file` to `-frameworks-api`.
 - Migration 0172 adds a release conversation with millisecond offsets. The signed-in `/api/releases/{id}/comments` routes intersect the release audience and reply mode. Private recording and channel conversations remain separate. The bell groups responses per release over a rolling hour.
 - Scheduled band and musician releases stay private until the startup or minute sweep publishes them, including the optional announcement and follower notices (0173).
+- Beheer → Publiek → Luisteren and `akkoord admin set public_discover on|off` enable `/luisteren` and `/luisteren/feed.rss`. Both start off and list only public original releases.
 
 - Migration 0171 adds named band and musician recommendations to the signed-in listening feed. PUT and DELETE under `/api/releases/{id}/recommend` check the signing identity. Recommendations use the existing `volgen` notification preference and the `rec` moderation kind. No recommendations during probation.
 

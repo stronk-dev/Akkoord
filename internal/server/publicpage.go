@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -95,19 +96,23 @@ func (l *rateLimit) wrap(next http.HandlerFunc) http.HandlerFunc {
 
 // publicBand: the band behind slug when its public page may be shown.
 func (s *server) publicBand(w http.ResponseWriter, r *http.Request) (int64, store.BandPage, bool) {
-	slug := r.PathValue("slug")
+	ws, p, ok := s.visiblePublicBand(r.Context(), r.PathValue("slug"))
+	if !ok {
+		notFoundPage(w)
+	}
+	return ws, p, ok
+}
+
+func (s *server) visiblePublicBand(ctx context.Context, slug string) (int64, store.BandPage, bool) {
 	if s.publicOff || !validSlug(slug) {
-		notFoundPage(w)
 		return 0, store.BandPage{}, false
 	}
-	ws, err := s.st.PublicBand(r.Context(), slug)
-	if err != nil || !s.st.MayPublic(r.Context(), ws) {
-		notFoundPage(w)
+	ws, err := s.st.PublicBand(ctx, slug)
+	if err != nil || !s.st.MayPublic(ctx, ws) {
 		return 0, store.BandPage{}, false
 	}
-	p, err := s.st.BandPageOf(r.Context(), ws)
-	if err != nil || !p.Public.On || s.st.ModHidden(r.Context(), "band", ws) { // beheer hid the band after a report: its public pages go too
-		notFoundPage(w)
+	p, err := s.st.BandPageOf(ctx, ws)
+	if err != nil || !p.Public.On || s.st.ModHidden(ctx, "band", ws) { // beheer hid the band after a report: its public pages go too
 		return 0, store.BandPage{}, false
 	}
 	return ws, p, true
