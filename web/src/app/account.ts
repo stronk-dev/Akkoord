@@ -7,7 +7,7 @@ import { $, api, app, arm, copy, emit, esc, toast, type Me } from './core.ts';
 import { icon } from './icons.ts';
 import { flushCollections } from './grepen.ts';
 import { clearOffline } from './offline.ts';
-import { forgetDevice } from './notify.ts';
+import { forgetDevice, KIND_LABEL, notifySummary } from './notify.ts';
 import { refreshAccess } from './links.ts';
 import { linkHtml, linkClick } from './bands.ts';
 import { approveDevice, returnToInvite } from './login.ts';
@@ -21,7 +21,7 @@ import { motion } from './staff.ts';
 import { drawMailAccount, drawMailRecover, onAccountMail } from './mail.ts';
 import { openSecondWay, openReturn } from './secondway.ts';
 
-interface Device { ref: string; label: string; created: number; seen: number; current: boolean }
+interface Device { ref: string; label: string; created: number; seen: number; current: boolean; push?: number; service?: string; kinds?: string }
 interface Account extends Acc { devices: Device[] }
 const date = (n: number) => fmtDate(n, { dateStyle: 'medium', timeStyle: 'short' });
 const privateInput = 'type="password" autocomplete="off" autocapitalize="off" spellcheck="false" autocorrect="off"';
@@ -55,8 +55,8 @@ export function accountRowsHtml(): string {
 /** The rows of the Apparaten group. */
 export function devicesRowsHtml(): string {
   if (!app.me) return '';
-  return row({ id: 'devices', label: t('account.devicesH'), labelId: 'myDevices', valueId: 'devVal', more: t('set.view'), words: 'apparaten devices sessies afmelden uitloggen',
-      editor: `<p class="small">${t('account.devicesNote')}</p><div id="devices"></div>` })
+  return row({ id: 'devices', label: t('account.devicesH'), labelId: 'myDevices', valueId: 'devVal', more: t('set.view'), words: 'apparaten devices sessies afmelden uitloggen push meldingen',
+      editor: `<p class="small">${t('account.devicesNote')} Meldingen bij gesloten browser gaan versleuteld via de pushdienst. Alleen de meldingen uitzetten laat je ingelogd.</p><div id="devices"></div>` })
     + row({ id: 'pair', label: t('set.pairRow'), hint: t('account.signInElsewhereTip'), words: 'ander apparaat inloggen koppelen goedkeuren',
       action: `<button class="sm" data-b="dev" data-tip="${t('account.signInElsewhereTip')}">${icon('device')} ${t('account.signInElsewhere')}</button>
     <button class="sm" data-b="approve" data-tip="${t('account.approveTip')}">${icon('link')} ${t('account.approve')}</button>` })
@@ -100,7 +100,7 @@ export async function refreshAccount() {
   setText('phraseVal', t(active ? 'set.phraseOn' : 'set.phraseOff'));
   setText('signinVal', r.j.second_way && !r.j.second_way.ok ? (pk ? 'Passkey alleen op dit apparaat' : t('set.signinNone'))
     : [pk ? (pk === 1 ? t('set.onePasskey') : t('set.passkeys', { n: pk })) : '', r.j.password ? t('set.password') : '', r.j.second_way?.mail ? 'e-mail' : ''].filter(Boolean).join(' · ') || t('set.signinNone'));
-  setText('devVal', String(r.j.devices.length));
+  setText('devVal', `${r.j.devices.length} ingelogd · ${r.j.devices.filter(d => d.push).length} met push`);
   if (panel.dataset.active !== String(active)) panel.innerHTML = `<b>${t(active ? 'account.phraseActive' : 'account.phraseNone')}</b>
     <span class="small">${t(active ? 'account.phraseActiveNote' : 'account.phraseNoneNote')}</span>
     <button id="generate" ${active ? '' : 'class="pri"'}>${t(active ? 'account.phraseReplace' : 'account.phraseMake')}</button>`;
@@ -108,7 +108,9 @@ export async function refreshAccount() {
   const html = r.j.devices.map(d => `<div class="grant">
     <div><b>${esc(d.label || t('account.unknownDevice'))}</b>
       <span class="small">${t('account.since', { date: date(d.created) })} · ${esc(d.ref.slice(0, 4))}</span>
-      <span class="small">${t('account.lastSeen', { date: date(d.seen) })}</span></div>
+      <span class="small">Ingelogd · ${t('account.lastSeen', { date: date(d.seen) })}</span>
+      <span class="small">Meldingen${d.push ? ` via ${esc(d.service ?? '')} · ${esc(d.kinds?.split(',').map(k => KIND_LABEL[k] ?? k).join(', ') || 'geen soorten')}` : d.current ? ` · ${esc(notifySummary())} · geen push` : ' · geen push'}</span>
+      ${d.push ? `<button type="button" class="sm" data-pushdel="${d.push}"${d.current ? ' data-current' : ''}>Push uitzetten</button>` : ''}</div>
     ${d.current ? `<b class="small">${t('account.thisDevice')}</b>` : `<button class="sm" data-signout="${esc(d.ref)}">${t('account.signOut')}</button>`}
   </div>`).join('');
   const list = $('devices');

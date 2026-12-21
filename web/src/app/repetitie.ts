@@ -1,3 +1,4 @@
+import { t as msg } from './i18n.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { reviewRehearsal } from './rehearsallog.ts';
 import { goneCopy, goneLine } from './goneinfo.ts';
@@ -226,7 +227,7 @@ function itemHtml(it: Item, i: number, n: number) {
         ${it.minutes ? `<span class="small">${it.minutes} min</span>` : ''}
         ${cur ? `<span class="rnow">${icon('play')} Nu bezig</span>` : ''}
         ${it.from ? `<span class="small">doorgeschoven</span>` : ''}${it.moved ? `<span class="small">naar ${a.next?.id === it.moved ? esc(shortDay(a.next.day)) : 'volgende repetitie'}</span>` : ''}${!it.moved && !it.done && revived.has(it.id) ? `<span class="small rback">terug: die repetitie ging niet door</span>` : ''}</div>
-        ${!cur ? `<button class="sm" data-a="now" data-tip="Iedereen ziet waar jullie mee bezig zijn">${icon('play')} Nu</button>` : ''}
+        ${!cur ? `<button class="sm" data-a="now" data-tip="Iedereen ziet waar jullie mee bezig zijn">${icon('play')} ${msg('daypanel.now')}</button>` : ''}
         <button class="sm" data-a="configure" aria-label="Wijzig ${esc(title(it))}" aria-controls="re-edit-${esc(it.id)}" aria-expanded="false" data-tip="Tijd, volgorde en agendapunt wijzigen">${icon('pencil')}</button>
       </div>
       <div class="row rctl" id="re-edit-${esc(it.id)}" hidden>
@@ -248,7 +249,7 @@ function itemHtml(it: Item, i: number, n: number) {
 
 function nowHtml() {
   const a = ag!, it = a.items.find(i => i.id === a.current);
-  if (!it) return `<div class="rnowbar idle"><span class="small">Tik bij een punt op <b>Nu</b> om te beginnen; iedereen ziet live wat er bezig is.</span></div>`;
+  if (!it) return `<div class="rnowbar idle"><span class="small">${msg('daypanel.start')}</span></div>`;
   const left = timeLeft(a, Date.now());
   return `<div class="rnowbar"><span>${icon('play')} <b>Nu bezig:</b> ${esc(title(it))}${it.section ? ` · ${esc(it.section)}` : ''}</span>
     <span id="rLeft" class="rleft${left !== null && left < 0 ? ' over' : ''}">${left === null ? '' : left < 0 ? `${clock(-left)} over tijd` : `nog ${clock(left)}`}</span>
@@ -261,7 +262,7 @@ function summaryHtml() {
   const block = (h: string, xs: Item[]) => xs.length ? `<h3>${h} <span class="small">${xs.length}</span></h3><ul class="rsl">${xs.map(line).join('')}</ul>` : '';
   const loose = a.notes.filter(n => !a.items.some(i => i.id === n.item));
   const completed = s.done.some(it => it.song && !it.moved);
-  return `<details class="rsum" id="rSum"${(past || completed && !s.open.length) ? ' open' : ''}><summary>Samenvatting</summary>
+  return `<details class="rsum" id="rSum"${(past || completed && !s.open.length) ? ' open' : ''}><summary>${msg('daypanel.summary')}</summary>
     <p class="small">${s.done.length} van ${a.items.length} gedaan${s.planned ? ` · ${s.doneMinutes} van ${s.planned} min gepland` : ''} · ${a.notes.length} notitie${a.notes.length === 1 ? '' : 's'}</p>
     ${completed && a.event.state === 'bevestigd' ? `<button class="sm" data-a="reconcile">${icon('check')} Vergelijk met Gespeeld</button>` : ''}
     ${block('Gedaan', s.done)}${block('Nog open', s.open)}${block('Doorgeschoven', s.moved)}
@@ -311,18 +312,18 @@ function draw(force = true) {
   v.innerHTML = `<div class="rwrap">
     <div id="rRoles"></div><div id="rPrep"></div>
     <div class="rAgendaHead"><h3>Agenda</h3>
-      <button class="sm" data-a="suggest" aria-haspopup="dialog" aria-label="Voorstellen uit het volgende optreden en mijn werklijst">${icon('bulb')} Voorstellen</button>
-      ${n>1?`<button class="sm" data-a="order" aria-haspopup="dialog">${icon('list')} Volgorde</button>`:''}</div>
+      <button class="sm" data-a="suggest" aria-haspopup="dialog" aria-label="${esc(msg('daypanel.suggest'))}">${icon('bulb')} ${msg('setlist.suggest')}</button>
+      ${n>1?`<button class="sm" data-a="order" aria-haspopup="dialog">${icon('list')} ${msg('setlist.order')}</button>`:''}</div>
     ${prevHtml()}
     ${bouncedHtml()}
     ${n > 1 ? `<div class="rehProgress small"><progress max="${n}" value="${summary(a).done.length}" aria-label="Agendapunten klaar"></progress>${summary(a).done.length} van ${n} klaar</div>` : ''}
     ${nowHtml()}
     ${!n && a.event.setlist ? `<button class="primary" data-a="from-set">${icon('list')} Liedjes uit ${esc(a.event.setlist_name || 'de setlijst')} toevoegen</button>` : ''}
-    <ol class="ritems">${a.items.map((it, i) => itemHtml(it, i, n)).join('') || '<li class="small pad">Nog niets op de agenda. Voeg hieronder liedjes of onderwerpen toe.</li>'}</ol>
-    <p class="small">${a.items.length ? `${a.items.reduce((t, i) => t + (i.minutes ?? 0), 0)} min gepland · ` : ''}${a.rev ? `bijgewerkt door ${esc(a.updated_by || '?')}` : 'nog niet opgeslagen'}</p>
+    <ol class="ritems">${a.items.map((it, i) => itemHtml(it, i, n)).join('') || `<li class="small pad">${msg('daypanel.empty')}</li>`}</ol>
+    <p class="small">${a.items.length ? `${a.items.reduce((t, i) => t + (i.minutes ?? 0), 0)} min gepland · ` : ''}${a.rev ? esc(msg('daypanel.updated',{name:a.updated_by || '?'})) : msg('daypanel.unsaved')}</p>
     <div class="radd">
-      <div class="lsearch"><input id="rAdd" placeholder="Zoek een liedje…" autocomplete="off" aria-label="Liedje toevoegen" value="${esc(keepAdd)}"><div id="rAddRes" class="lres" hidden></div></div>
-      <form id="rTopicF" class="row"><input id="rTopic" maxlength="200" placeholder="Onderwerp…" aria-label="Onderwerp" value="${esc(keepTopic)}"><button>${icon('plus')} Onderwerp</button></form>
+      <div class="lsearch"><input id="rAdd" placeholder="${esc(msg('daypanel.search'))}" autocomplete="off" aria-label="${esc(msg('songs.addLabel'))}" value="${esc(keepAdd)}"><div id="rAddRes" class="lres" hidden></div></div>
+      <form id="rTopicF" class="row"><input id="rTopic" maxlength="200" placeholder="${esc(msg('daypanel.topic'))}…" aria-label="${esc(msg('daypanel.topic'))}" value="${esc(keepTopic)}"><button>${icon('plus')} ${msg('daypanel.topic')}</button></form>
     </div>
     ${summaryHtml()}
   </div>`;

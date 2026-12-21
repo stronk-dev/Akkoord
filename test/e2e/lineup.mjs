@@ -65,6 +65,7 @@ try {
   check(await A.ev(`return [...document.querySelectorAll('#depPanel [data-choice]')].every(b=>b.disabled)&&document.querySelectorAll('#depPanel .depitems li').length===2`), 'leave: the lid sees her two songs, the choices are hers');
   check(await A.ev(`return document.querySelector('#depPanel .lnagree')?.textContent.includes('Een maand van tevoren')`), 'afspraken: shown when someone leaves');
 
+  check(await A.ev(`return document.querySelector('#depPanel [data-dep=finish]')?.textContent==='Vertrek voltooien'`), 'a departure has its own completion action');
   await A.click('#depAfscheid');
   check(await A.until(`return (await (await fetch('/api/departures')).json()).some(d=>d.afscheid)`), 'lid leaves the folder open');
 
@@ -102,6 +103,10 @@ try {
   check((await call(A, 'GET', `/api/recordings/${solo.id}/audio`)).status === 404, 'the former band has no access to the private original');
   await S.go('/liedjes');
   check(await S.until(`${path}==='/afscheid'`), 'oud-lid: Liedjes leads to the farewell page');
+  await S.go('/ik');
+  check(await S.until(`return !!document.querySelector('#ikOverview [data-farewell][href$="/afscheid"]')`), 'Ik shows the open farewell folder');
+  await S.click('#ikOverview [data-farewell]');
+  check(await S.until(`${path}==='/afscheid'&&!!document.querySelector('#byeMap [data-rec="${source.id}"]')`), 'the folder opens with my recording');
   // The kept part is a labelled band layer; the taken one left.
   const ink0 = (await call(A, 'GET', `/api/ink/${songs[0]}`)).j, ink1 = (await call(A, 'GET', `/api/ink/${songs[1]}`)).j;
   check(ink0.length === 1 && ink0[0].layer === sid && ink0[0].part === 'Partij van Sanne (drums)', 'leave: the kept part is a band layer', ink0);

@@ -14,6 +14,9 @@ func (s *server) listenRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/releases/{id}/recommend", s.auth(s.recommend))
 	mux.Handle("DELETE /api/releases/{id}/recommend/{rec}", s.auth(s.withdrawRec))
 	mux.Handle("GET /api/scene/luisteren", s.auth(s.luisteren))
+	mux.Handle("PUT /api/releases/{id}/offline", s.auth(s.setOfflineRelease))
+	mux.Handle("GET /api/releases/{id}/offline", s.auth(s.offlineAudio))
+	mux.Handle("GET /api/scene/luisteren/offline", s.auth(s.offlineList))
 	mux.Handle("PUT /api/releases/{id}/save", s.auth(s.saveRelease))
 }
 

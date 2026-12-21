@@ -64,6 +64,7 @@ type ovAccount struct {
 }
 type ovOut struct {
 	Bands     []ovBand   `json:"bands"`
+	Farewells []ovBand   `json:"farewells,omitempty"`
 	Money     *ovMoney   `json:"money,omitempty"`
 	Storage   *ovStorage `json:"storage,omitempty"`
 	Card      *ovCard    `json:"card,omitempty"`
@@ -90,6 +91,9 @@ func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
 	var full []store.MyBand
 	for _, b := range bands {
 		if b.Tier == store.TierOudLid {
+			if s.st.AfscheidOpen(ctx, b.Member) {
+				out.Farewells = append(out.Farewells, ovBand{Name: b.Name, Slug: b.Slug, Tier: b.Tier})
+			}
 			continue
 		}
 		o := ovBand{Slug: b.Slug, Name: b.Name, Tier: b.Tier, Logo: b.Logo, Roles: []string{}, Unread: b.Unread}

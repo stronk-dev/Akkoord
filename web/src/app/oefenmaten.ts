@@ -1,3 +1,4 @@
+import { t as msg, tn, locale } from './i18n.ts';
 // Oefenmaten is a view of the member's existing tick log. Date arithmetic
 // uses calendar days, with the work item's local date as the only input.
 import { dayKey, type WorkItem } from '../music/practice.ts';
@@ -22,7 +23,7 @@ export function practiceBars(work: Pick<WorkItem,'done'>[], today: string, gigDa
   return { bars, played, count, gig };
 }
 
-const stamp = (day:string, weekday = true) => new Date(day + 'T12:00').toLocaleDateString('nl-NL',
+const stamp = (day:string, weekday = true) => new Date(day + 'T12:00').toLocaleDateString(locale(),
   { weekday:weekday?'short':undefined, day:'numeric', month:'short' }).replaceAll('.','');
 const orange = 'var(--st-jump)';
 const sign = (s:string) => `<svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">${s}</svg>`;
@@ -31,15 +32,15 @@ const target = (attr:string, label:string, cls='') =>
 
 export function practiceStaff(work: Pick<WorkItem,'done'>[], today:string, gigDay:string|undefined, weeks:number, start:string) {
   const {bars,played,count,gig} = practiceBars(work,today,gigDay,weeks);
-  const gigLabel = gig ? 'Optreden ' + stamp(gig) : '';
-  const summary = `Oefenmaten van ${weeks} weken. Op ${played} ${played===1?'dag':'dagen'} geoefend, ${count} keer afgevinkt. Vandaag ${stamp(today)}.${gig?' '+gigLabel+'.':''}`;
+  const gigLabel = gig ? msg('learn.gig', {day:stamp(gig)}) : '';
+  const summary = msg('learn.summary',{weeks, days:tn('learn.activeDays',played), count, today:stamp(today)}) + (gig?' '+gigLabel+'.':'');
   // A gig beyond Sunday, or on today's playhead, gets its own destination
   // in the heading. The marks for today's session and ticks stay distinct.
   const apart = gig && (gig === today || gig > bars[weeks-1][6].day);
   const call = apart ? `<button type="button" class="sm" data-om-gig>${sign(fermata(8,11,orange))} ${esc(gigLabel)}</button>` : '';
   const body = bars.map((week,i) => {
     const current=i===weeks-1, col=current?statusColour('oefenen'):INK;
-    const label=current?'deze week':stamp(week[0].day,false);
+    const label=current?msg('learn.week'):stamp(week[0].day,false);
     const beats=week.map(d=>{
       const event = d.gig && !apart, session = d.today && start, note = !!d.heads;
       let mark = '';
@@ -54,9 +55,9 @@ export function practiceStaff(work: Pick<WorkItem,'done'>[], today:string, gigDa
       const text=event||note ? stamp(d.day) : '';
       return `<div class="omBeat${event||session||note?' action':''}" data-om-day="${d.day}"${d.today?' aria-current="date"':''}>
         <svg width="24" height="88" viewBox="0 0 24 88" aria-hidden="true">${mark}</svg>
-        ${session?target('data-om-start', 'Vandaag · '+start,note?'upper':''):''}
-        ${note?target(`data-om-log="${d.day}"`,`${text} · ${d.ticks} keer afgevinkt · Bekijk Klaar`,session?'lower':''):''}
-        ${event?target('data-om-gig',gigLabel+' · Bekijk voorbereiding')+`<span>${text.split(' ')[0]}</span>`:''}
+        ${session?target('data-om-start', msg('rail.vandaag')+' · '+start,note?'upper':''):''}
+        ${note?target(`data-om-log="${d.day}"`,`${text} · ${msg('learn.doneLog',{count:d.ticks})}`,session?'lower':''):''}
+        ${event?target('data-om-gig',gigLabel+' · '+msg('learn.seePrep'))+`<span>${text.split(' ')[0]}</span>`:''}
       </div>`;
     });
     const actions=week.filter(d=>d.ticks||(d.today && start)||(d.gig&&!apart)).length;
@@ -65,14 +66,14 @@ export function practiceStaff(work: Pick<WorkItem,'done'>[], today:string, gigDa
       <time datetime="${week[0].day}">${label}</time>
     </div>`;
   }).join('');
-  return `<header><b>Oefenmaten</b>${call||`<span>${weeks} weken</span>`}</header>
+  return `<header><b>${msg('learn.meter')}</b>${call||`<span>${msg('learn.weekCount',{weeks})}</span>`}</header>
     <div class="omScore">${body}${staffSvg(8,32,summary,lines(0,8,16,0,1,INK,.55)+finalBar(6,2,30),'omEnd')}</div>
     <div class="omLegend">
-      <span>${sign(playhead(8,6,14))} Vandaag</span>
-      <span>${sign(head(8,7,{rx:4,ry:3}))} Afgevinkt</span>
-      <span>${sign(head(6,10,{rx:3.4,ry:2.6})+head(10,4,{rx:3.4,ry:2.6}))} Vaker op één dag</span>
-      <span>${sign(restQ(8,9,MUT,.46))} Rust</span>
-      ${gig?`<span>${sign(fermata(8,11,orange))} Optreden</span>`:''}
+      <span>${sign(playhead(8,6,14))} ${msg('rail.vandaag')}</span>
+      <span>${sign(head(8,7,{rx:4,ry:3}))} ${msg('learn.marked')}</span>
+      <span>${sign(head(6,10,{rx:3.4,ry:2.6})+head(10,4,{rx:3.4,ry:2.6}))} ${msg('learn.repeat')}</span>
+      <span>${sign(restQ(8,9,MUT,.46))} ${msg('learn.rest')}</span>
+      ${gig?`<span>${sign(fermata(8,11,orange))} ${msg('learn.show')}</span>`:''}
     </div>`;
 }
 

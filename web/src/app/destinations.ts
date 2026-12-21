@@ -1,3 +1,5 @@
+import { eventName } from './firstday.ts';
+import { t, lang } from './i18n.ts';
 import { afspraakPath } from './afspraakpure.ts';
 // One path per intent, independent of the current band. Resolve the band
 // only after choosing the destination, so cross-band actions keep the detail.
@@ -32,9 +34,10 @@ export function commitmentPath(e: Commitment) {
   // A band's own rehearsal or gig opens its page (K47); aanhang sees the band's Agenda.
   return '/b/' + e.slug + (e.tier === 'aanhang' ? '/agenda?event='+e.id+'&dag='+e.day : afspraakPath(e.id));
 }
-export const commitmentLabel = (e: Commitment) => e.source === 'scene'
-  ? ({jam: 'Open jam', open: 'Open repetitie', gig: 'Optreden'} as Record<string,string>)[e.kind] || e.kind
-  : e.source === 'invaller' ? 'Invallen · ' + e.kind : e.kind;
+export function commitmentLabel(e: Commitment) {
+  const name = e.source !== 'scene' && lang() === 'nl' ? e.kind : eventName(e.kind);
+  return e.source === 'invaller' ? t('firstday.standIn') + ' · ' + name : name;
+}
 
 interface Destination {
   kind: string; band?: string; night?: string; expense?: number; event?: number; day?: string; request?: number; what?: string; post?: number;
@@ -68,6 +71,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'scene-prikbord') return n.post ? '/scene/prikbord/' + n.post : '/scene/prikbord';
   if (n.kind === 'scene-credit' || n.kind === 'scene-release' || n.kind === 'scene-post') return n.page && /^\/scene\/(?:bands\/\d+\/r\/\d+|muzikanten\/\d+(?:\/r\/\d+)?)$/.test(n.page) ? n.page : n.follow_band ? '/scene/bands/' + n.follow_band : '/scene/muzikanten';
   if (n.kind === 'scene-server') return opsPath(n.what, n.band);
+  if (n.kind === 'scene-digest') return '/ik#week';
   if (n.kind.startsWith('scene-')) return n.event ? '/scene/' + n.event : '/scene';
   // Moved or cancelled: the day itself; a deleted event (no id) opens the day it was on.
   if (n.kind === 'event') return n.event || !n.day ? eventPath(n.day, n.event) : eventPath(n.day) + '?dag=' + n.day;

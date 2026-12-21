@@ -47,6 +47,34 @@ func (s *Store) Setlists(ctx context.Context, workspaceID int64) ([]Setlist, err
 	return out, rows.Err()
 }
 
+// SetlistSources reads each referenced current revision once, including pinned
+// versions. The caller derives timing metadata without sending song text.
+func (s *Store) SetlistSources(ctx context.Context, workspaceID int64, ids []int64, visit func(int64, string)) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	selected, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT s.id,r.body FROM songs s
+ JOIN revisions r ON r.id=s.head_revision_id
+ WHERE s.workspace_id=? AND s.deleted_at IS NULL AND s.id IN (SELECT value FROM json_each(?))`, workspaceID, string(selected))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var body string
+		if err := rows.Scan(&id, &body); err != nil {
+			return err
+		}
+		visit(id, body)
+	}
+	return rows.Err()
+}
+
 func (s *Store) Setlist(ctx context.Context, workspaceID, id int64) (Setlist, error) {
 	return scanSetlist(s.DB.QueryRowContext(ctx,
 		`SELECT id, name, rev, body_json, updated_at FROM setlists WHERE workspace_id = ? AND id = ?`, workspaceID, id))

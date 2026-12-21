@@ -1,3 +1,4 @@
+import { t as msg, locale } from './i18n.ts';
 // The stage pack (docs/UX.md §4b3): a pedal test and mapping page (which key
 // does your pedal send → next/previous page or song), Podiumlicht (red or
 // amber on black), a performance lock (taps ignored until the lock is held for
@@ -12,9 +13,9 @@ import { icon } from './icons.ts';
 import { plan as mkPlan, clock, clockText, type Plan, type PlanIn } from './settimes.ts';
 
 export type PedalAction = 'page+' | 'page-' | 'section+' | 'section-' | 'song+' | 'song-' | 'auto' | 'loop' | 'slower';
-export const PEDAL_ACTIONS: [PedalAction, string][] = [
-  ['page+', 'Volgende pagina'], ['page-', 'Vorige pagina'], ['section+', 'Volgende sectie'], ['section-', 'Vorige sectie'], ['song+', 'Volgend liedje'], ['song-', 'Vorig liedje'], ['auto', 'Automatisch bladeren aan/uit'],
-  ['loop', 'Herhaal de sectie die speelt, aan/uit'], ['slower', 'Herhalen: een stap langzamer'],
+const pedalActions = (): [PedalAction, string][] => [
+  ['page+', msg('chart.nextPage')], ['page-', msg('chart.prevPage')], ['section+', msg('chart.nextSec')], ['section-', msg('chart.prevSec')], ['song+', msg('chart.nextSong')], ['song-', msg('chart.prevSong')], ['auto', msg('chart.toggleAuto')],
+  ['loop', msg('chart.loop')], ['slower', msg('chart.slow')],
 ];
 /** Practice actions work wherever something plays (sheet, stage, a recording), not only on stage. */
 const PRACTICE: Partial<Record<PedalAction, string>> = { loop: 'R', slower: 'Shift + R' };
@@ -28,7 +29,7 @@ let pedal: Record<string, PedalAction> = load(LS_PEDAL, {});
 
 /** A key as the pedal sends it: the physical code, else the key value. */
 export const keyName = (e: KeyboardEvent) => e.code || e.key;
-const keyLabel = (k: string) => ({ ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', Space: 'Spatie', ' ': 'Spatie' } as Record<string, string>)[k] ?? k.replace(/^Key/, '').replace(/^Digit/, '');
+const keyLabel = (k: string) => ({ ArrowRight: '→', ArrowLeft: '←', ArrowUp: '↑', ArrowDown: '↓', Space: msg('chart.space'), ' ': msg('chart.space') } as Record<string, string>)[k] ?? k.replace(/^Key/, '').replace(/^Digit/, '');
 
 interface Hooks { page: (d: number) => void; section: (d: number) => void; song: (d: number) => void; auto: () => void; open: () => boolean }
 let hooks: Hooks | null = null;
@@ -38,7 +39,7 @@ export function initStagePack(h: Hooks) {
   hooks = h;
   const lock = document.createElement('div');
   lock.id = 'stageLock'; lock.hidden = true;
-  lock.innerHTML = `<button id="stageUnlock" type="button" aria-label="Ontgrendelen: houd 1,5 seconde vast"><span class="ul-ring"></span>${icon('lock')} <span>Vergrendeld · houd vast om te ontgrendelen</span></button>`;
+  lock.innerHTML = `<button id="stageUnlock" data-i18n-label="chart.unlock" type="button" aria-label="${esc(msg('chart.unlock'))}"><span class="ul-ring"></span>${icon('lock')} <span data-i18n="chart.locked">${msg('chart.locked')}</span></button>`;
   document.body.append(lock);
   const clk = document.createElement('div');
   clk.id = 'stageClock'; clk.hidden = true; clk.setAttribute('role', 'timer'); clk.setAttribute('aria-live', 'off');
@@ -70,7 +71,7 @@ export function initStagePack(h: Hooks) {
   const start = () => {
     if (hold || !locked) return;
     $('stageUnlock').classList.add('holding');
-    hold = window.setTimeout(() => { cancel(); setLock(false); toast('Ontgrendeld.', 2000) }, 1500);
+    hold = window.setTimeout(() => { cancel(); setLock(false); toast(msg('chart.unlocked'), 2000) }, 1500);
   };
   $('stageUnlock').addEventListener('keydown', e => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start() }
@@ -79,7 +80,7 @@ export function initStagePack(h: Hooks) {
   lock.addEventListener('pointerdown', e => {
     e.preventDefault(); e.stopPropagation();
     if ((e.target as HTMLElement).closest('#stageUnlock')) start();
-    else if (Date.now() - hinted > 3000) { hinted = Date.now(); toast('Vergrendeld: houd het slot onderaan 1,5 seconde vast.', 2500) }
+    else if (Date.now() - hinted > 3000) { hinted = Date.now(); toast(msg('chart.hold'), 2500) }
   });
   for (const t of ['pointerup', 'pointercancel', 'pointerleave'] as const) lock.addEventListener(t, cancel);
   for (const t of ['click', 'dblclick', 'contextmenu', 'wheel', 'touchstart'] as const) lock.addEventListener(t, e => { e.preventDefault(); e.stopPropagation() }, { passive: false });
@@ -104,7 +105,7 @@ export function stageKey(e: KeyboardEvent): boolean {
 
 // ---------- lock ----------
 
-export const lockHint = () => toast('Op slot: houd het slot vast om te ontgrendelen.', 2500);
+export const lockHint = () => toast(msg('chart.holdHint'), 2500);
 export const stageLocked = () => locked;
 export function setLock(on: boolean) {
   locked = on;
@@ -116,7 +117,7 @@ export function setLock(on: boolean) {
   document.body.classList.toggle('stage-locked', on);
   const b = document.getElementById('stageLockBtn');
   if (b) b.setAttribute('aria-pressed', String(on));
-  if (on) toast('Vergrendeld: tikken doet niets meer, je pedaal werkt wel. Houd het slot vast om te ontgrendelen.', 3500);
+  if (on) toast(msg('chart.lockedTip'), 3500);
 }
 
 // ---------- Podiumlicht ----------
@@ -131,10 +132,10 @@ export function applyLight() {
   $('stage').dataset.light = l;
   $('stageNav').dataset.light = l;
   document.body.dataset.stagelight = $('stage').hidden ? '' : l;
-  const name = { normal: 'Normaal', dark: 'Donker', amber: 'Amber', red: 'Rood' }[l];
+  const name = { normal: msg('set.normal'), dark: msg('set.dark'), amber: msg('chart.amber'), red: msg('set.red') }[l];
   const b = $('stageLight');
   b.innerHTML = icon('bulb') + name;
-  b.setAttribute('aria-label', 'Podiumlicht · ' + name);
+  b.setAttribute('aria-label', msg('set.stageLight')+' · '+name);
   for (const choice of $('stageLights').querySelectorAll<HTMLButtonElement>('[data-light]')) {
     choice.setAttribute('aria-pressed', String(choice.dataset.light === l));
   }
@@ -198,7 +199,7 @@ export const stageAllParts = () => allParts ?? settings.otherParts === 'show';
 export function stageParts(available: boolean, redraw: () => void) {
   const button = $('stageParts');
   button.hidden = !available;
-  button.textContent = stageAllParts() ? 'Andere partijen verbergen' : 'Andere partijen tonen';
+  button.textContent = stageAllParts() ? msg('chart.hide') : msg('chart.show');
   button.setAttribute('aria-pressed', String(stageAllParts()));
   button.onclick = () => {
     if (locked) return;
@@ -224,9 +225,9 @@ export function nextCard(n: NextInfo | null) {
   if (!el) return;
   el.hidden = !n;
   if (!n) { el.innerHTML = ''; return }
-  el.innerHTML = `<span class="sn-k">Volgende</span> <b class="sn-t">${esc(n.title || 'Naamloos')}</b>` +
-    (n.key ? ` <span class="sn-key" data-tip="Toonsoort">${esc(n.key)}</span>` : '') +
-    (n.first ? ` <span class="sn-first">begint op <b>${esc(n.first)}</b></span>` : '') +
+  el.innerHTML = `<span class="sn-k">${msg('tour.next')}</span> <b class="sn-t">${esc(n.title || msg('songs.untitled'))}</b>` +
+    (n.key ? ` <span class="sn-key" data-tip="${esc(msg('chart.key'))}">${esc(n.key)}</span>` : '') +
+    (n.first ? ` <span class="sn-first">${msg('chart.starts')} <b>${esc(n.first)}</b></span>` : '') +
     (n.capo ? ` <span>capo ${n.capo}</span>` : '') + (n.tuning ? ` <span class="sn-tun">${esc(n.tuning)}</span>` : '');
 }
 
@@ -254,7 +255,7 @@ export function drawClock() {
   if (!el) return;
   if (!plan || $('stage').hidden) { el.hidden = true; return }
   const now = Date.now(), c = clock(plan, at, entered, now, anchor);
-  const t = new Date(now).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+  const t = new Date(now).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
   el.hidden = false;
   el.dataset.pace = Math.abs(c.delta) < 60 ? 'ok' : c.delta > 0 ? 'over' : 'under';
   el.innerHTML = `<b>${t}</b> · ${esc(clockText(c))}`;
@@ -268,18 +269,18 @@ export function openPedal() {
   d.id = 'pedalDlg';
   d.setAttribute('aria-labelledby', 'pdT');
   let assigning: PedalAction | null = null, last = '';
-  d.innerHTML = `<h2 id="pdT">${icon('key')} Pedaal</h2><div class="ovBody"></div>
-    <div class="ovFoot row"><button data-p="reset">Alles terug naar standaard</button><span class="sp"></span><button class="pri" data-p="x">Klaar</button></div>`;
+  d.innerHTML = `<h2 id="pdT">${icon('key')} ${msg('chart.pedal')}</h2><div class="ovBody"></div>
+    <div class="ovFoot row"><button data-p="reset">${msg('chart.reset')}</button><span class="sp"></span><button class="pri" data-p="x">${msg('setlist.done')}</button></div>`;
   const draw = () => {
-    d.querySelector('.ovBody')!.innerHTML = `<p class="small">Een bluetooth-pedaal doet zich voor als toetsenbord. Druk op je pedaal om te zien welke toets het stuurt, en kies wat die toets doet: bladeren op het podium, of een sectie herhalen terwijl je meespeelt. Geldt alleen op dit apparaat.</p>
-      <div class="pd-test" id="pdTest" aria-live="polite">${last ? `Ontvangen: <b id="pdLast">${esc(keyLabel(last))}</b> <span class="small">(${esc(last)})</span>${pedal[last] ? ` · doet nu: <b>${esc(PEDAL_ACTIONS.find(a => a[0] === pedal[last])![1])}</b>` : ''}` : 'Druk op je pedaal…'}</div>
-      <table class="pd-map"><tbody>${PEDAL_ACTIONS.map(([a, l]) => {
+    d.querySelector('.ovBody')!.innerHTML = `<p class="small">${msg('chart.pedalHint')}</p>
+      <div class="pd-test" id="pdTest" aria-live="polite">${last ? `${msg('chart.received')}: <b id="pdLast">${esc(keyLabel(last))}</b> <span class="small">(${esc(last)})</span>${pedal[last] ? ` · ${msg('chart.action')}: <b>${esc(pedalActions().find(a => a[0] === pedal[last])![1])}</b>` : ''}` : msg('chart.press')}</div>
+      <table class="pd-map"><tbody>${pedalActions().map(([a, l]) => {
         const keys = Object.entries(pedal).filter(([, v]) => v === a).map(([k]) => k);
-        return `<tr data-act="${a}"><th>${l}</th><td>${keys.map(k => `<span class="pd-key">${esc(keyLabel(k))}<button class="sm" data-p="rm" data-k="${esc(k)}" aria-label="${esc(keyLabel(k))} loskoppelen">${icon('x')}</button></span>`).join(' ') || `<span class="small">${PRACTICE[a] ? 'toets ' + PRACTICE[a] : 'standaard'}</span>`}</td>
-          <td><button class="sm${assigning === a ? ' pri' : ''}" data-p="set" data-a="${a}">${assigning === a ? 'Druk nu op het pedaal…' : 'Toewijzen'}</button></td></tr>`;
+        return `<tr data-act="${a}"><th>${l}</th><td>${keys.map(k => `<span class="pd-key">${esc(keyLabel(k))}<button class="sm" data-p="rm" data-k="${esc(k)}" aria-label="${esc(msg('chart.unbind',{key:keyLabel(k)}))}">${icon('x')}</button></span>`).join(' ') || `<span class="small">${PRACTICE[a] ? msg('chart.keyName',{key:PRACTICE[a]!}) : msg('chart.default')}</span>`}</td>
+          <td><button class="sm${assigning === a ? ' pri' : ''}" data-p="set" data-a="${a}">${assigning === a ? msg('chart.pressNow') : msg('chart.assign')}</button></td></tr>`;
       }).join('')}</tbody></table>
-      <p class="small">Altijd: pijltjes, PageUp/PageDown en spatie bladeren. Een toegewezen toets gaat voor.</p>
-      <p class="small">Loopt het blad vanzelf (Bladeren), dan hoef je niets te drukken. Volgende of vorige pagina is dan een sectie verder of terug: het blad stelt zich bij op waar je bent.</p>`;
+      <p class="small">${msg('chart.keysNote')}</p>
+      <p class="small">${msg('chart.autoNote')}</p>`;
   };
   draw();
   d.addEventListener('keydown', e => {
@@ -291,7 +292,7 @@ export function openPedal() {
     if (assigning) {
       for (const [kk, v] of Object.entries(pedal)) if (kk === k || v === undefined) delete pedal[kk];
       pedal[k] = assigning; assigning = null; store(LS_PEDAL, pedal);
-      toast(`${keyLabel(k)} is nu: ${PEDAL_ACTIONS.find(a => a[0] === pedal[k])![1]}.`, 2500, 'nod');
+      toast(msg('chart.assigned',{key:keyLabel(k),action:pedalActions().find(a => a[0] === pedal[k])![1]}), 2500, 'nod');
     }
     draw();
   });

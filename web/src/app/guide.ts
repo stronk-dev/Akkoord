@@ -1,5 +1,7 @@
+import { t as tx, locale } from './i18n.ts';
 // Both sides of the Gids work on the same visible results as their map.
 // Only an explicit label on a musician's card counts, never private matching.
+import { showInst } from './instpick.ts';
 import { esc, settings, setSetting } from './core.ts';
 import { viewSwitch, type Located } from './regionmap.ts';
 
@@ -11,15 +13,15 @@ export function guide<T extends Entry>(box: HTMLElement, list: HTMLElement, entr
   const regions = new Map<string, string>(), instruments = new Map<string, string>();
   for (const e of entries) {
     if (e.region) regions.set(e.region, e.region_name || e.region);
-    for (const i of e.instruments ?? []) instruments.set(i.toLowerCase(), i);
+    for (const i of e.instruments ?? []) instruments.set(i.toLowerCase(), showInst(i));
   }
-  const options = (values: Map<string, string>) => [...values].sort((a,b) => a[1].localeCompare(b[1], 'nl'))
+  const options = (values: Map<string, string>) => [...values].sort((a,b) => a[1].localeCompare(b[1], locale()))
     .map(([key, name]) => `<option value="${esc(key)}">${esc(name)}</option>`).join('');
-  box.innerHTML = `<div class="guidefilters" role="group" aria-label="Filter de gids">
-    ${musicians ? `<select aria-label="Instrument" name="instrument"><option value="">Alle instrumenten</option>${options(instruments)}</select>` : ''}
-    <select aria-label="Regio" name="region"><option value="">Alle regio’s</option>${options(regions)}</select>
-    ${musicians ? '<label class="check"><input type="checkbox" name="sub"> Invallers</label>' : ''}
-    <button class="sm" type="button" hidden>Filters wissen</button>
+  box.innerHTML = `<div class="guidefilters" role="group" aria-label="${esc(tx('firstguide.filter'))}">
+    ${musicians ? `<select aria-label="${esc(tx('firstguide.instrument'))}" name="instrument"><option value="">${tx('firstguide.instAll')}</option>${options(instruments)}</select>` : ''}
+    <select aria-label="${esc(tx('firstsub.region'))}" name="region"><option value="">${tx('firstguide.regAll')}</option>${options(regions)}</select>
+    ${musicians ? `<label class="check"><input type="checkbox" name="sub"> ${tx('firstguide.sub')}</label>` : ''}
+    <button class="sm" type="button" hidden>${tx('firstguide.reset')}</button>
   </div><div class="guideviews"></div>`;
   const filters = box.querySelector<HTMLElement>('.guidefilters')!;
   const region = filters.querySelector<HTMLSelectElement>('[name=region]')!;
