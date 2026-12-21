@@ -1,3 +1,4 @@
+import { bindArchive } from './archiveclip.ts';
 import { t as tx } from './i18n.ts';
 // Standalone videos share the album uploader and playback policy. A personal
 // video is visible on the musician's page only after an explicit selection.
@@ -68,6 +69,7 @@ function tile(it:MItem,lib:Library) {
     : own ? it.shown ? lib.on ? tx('firstmovie.card') : tx('firstmovie.off') : tx('firstmovie.private')
     : it.shared ? `Gedeeld door ${esc(it.uploaded_by || 'oud lid')}` : 'Mijn uploads · alleen jij';
   const actions:string[] = [];
+  if (it.source_stream && it.src.o) actions.push(`<a class="btn sm" download href="${esc(srcOf(it.src.o) + (it.src.o.includes('?') ? '&' : '?') + 'dl=1')}">${esc(tx('archiveClip.download'))}</a>`);
   if (ready && own && lib.card) actions.push(action('show',it.shown ? tx('firstmovie.unshow') : tx('firstmovie.show'),!it.shown));
   if (ready && own && !lib.card) actions.push(`<a class="small" href="/ik/muzikantkaart">${tx('firstmovie.saveCard')}</a>`);
   if (ready && !own && !it.shared) actions.push(action('share','Delen met band',true));
@@ -148,6 +150,10 @@ export function mountVideos(root:HTMLElement,scope:Scope) {
       list.innerHTML=`<div class="vgrid">${rows.slice((page-1)*12,page*12).map(it=>tile(it,lib)).join('')}</div>
         ${max>1 ? `<div class="vbar">${page>1?action('prev',tx('firstmovie.prev')):''}<span role="status">${tx('firstmovie.page', { page, max })}</span>${page<max?action('next',tx('firstmovie.next')):''}</div>` : query&&!rows.length ? `<p role="status">${tx('firstmovie.none')}</p>` : ''}`;
       players(list);
+      for (const el of list.querySelectorAll<HTMLElement>('.vitem[data-video-id]')) {
+        const it=rows.find(x=>x.id===Number(el.dataset.videoId));
+        if (it) bindArchive(el.querySelector<HTMLElement>('.vactions')!,it,srcOf(it.src.s),refresh);
+      }
     };
     draw();
     const search=root.querySelector<HTMLInputElement>('[type=search]');
