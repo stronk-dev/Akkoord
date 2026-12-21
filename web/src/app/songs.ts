@@ -1205,7 +1205,8 @@ async function fillStart(scope: FillScope = {}, sources?: FillSources, tool?: To
   });
   rerender(); drawMine();
   // A hand-off lands on its card's search; otherwise on the first change.
-  const land = focus ? $('fillPane')?.querySelector<HTMLElement>(focus === 'both' ? '[data-card]' : `[data-card="${focus}"]`) : null;
+  const card = tool?.repair?.kind ?? focus;
+  const land = card ? $('fillPane')?.querySelector<HTMLElement>(card === 'both' ? '[data-card]' : `[data-card="${card}"]`) : null;
   if (land) { land.scrollIntoView({ block: 'nearest' }); land.querySelector<HTMLElement>('form[data-find] button,button')?.focus({ preventScroll: true }) }
   else $('fillPane')?.querySelector<HTMLElement>('[data-take],[data-nav],#fScope')?.focus({ preventScroll: true });
 }
@@ -1228,6 +1229,12 @@ function toolApply(tool: ToolId, row: number, end: number | undefined, o: ToolOp
     if (trying) { tools.say('Uitlijnen kan weer na Overnemen of Terug.'); return }
     const r = alignRow(base, spot);
     if ('note' in r) tools.say(r.note); else openAlign(edHost, r.row);
+    return;
+  }
+  if (tool === 'revoice' || tool === 'words') {
+    if (spot.kind === 'tab') { tools.say('Tik een zangregel, akkoordregel of sectiekop.'); return }
+    const run: ToolRun = { title: `${TOOL_NAME[tool]} · ${spotName(spot)}`, changes: [], repair: { spot, kind: tool === 'revoice' ? 'chords' : 'lyrics' } };
+    if (trying?.fill) trying.fill.tool(run); else void fillStart(spot.scope, undefined, run);
     return;
   }
   const r = runTool(base, spot, tool, o);
@@ -1275,11 +1282,13 @@ async function fillApply() {
 function fillRetry(current: Doc) {
   const t = trying;
   if (!t?.fill || cur?.kind !== 'band') return;
-  const scope = t.fill.scope(), sources = t.fill.sources(), panes = t.panes;
+  const scope = t.fill.scope(), sources = t.fill.sources(), panes = t.panes, oneSpot = t.fill.isTool();
   sheet = current.sheet ?? { id: null, rev: 0, chords: [] };
   cur.rev = current.rev; savedAt=current.updated_at;
   setText(current.body); savedChip();
   if (panes) setPanes(panes);
+  // A source row can name a different line after another member's edit.
+  if (oneSpot) { toast('Nieuwste versie geladen. Kies opnieuw waar je de wijziging wilt toepassen.', 5000); return }
   void fillStart(scope, sources);
 }
 
@@ -2002,12 +2011,15 @@ function chordLook(sym: string, section: string | null, strip: boolean) {
       ${source && r ? `<span class="small">${esc(source + simpleTip(r.grip))}</span>` : ''}
       ${marks.length ? `<span class="small">${marks.map(o => esc(ornTitle(o))).join(' · ')}</span>` : ''}
       ${canPick ? `<button type="button">${r?.grip ? 'Andere greep kiezen…' : 'Zelf een greep maken…'}</button>` : ''}
+      ${canPick && section ? `<button type="button" class="sm" data-section-grip data-tip="Andere greep alleen in ${esc(section)}">Alleen in deze sectie</button>` : ''}
     </div>`;
-    const pick = body.querySelector('button');
-    if (pick) pick.onclick = () => {
-      if (edHost.editable() && !mineOn() && !sheetGig() && !trying && !followedPane) chordPanel(sym, section);
-      else draw();
-    };
+    body.querySelectorAll<HTMLButtonElement>('#chordLook button').forEach(pick => {
+      pick.onclick = () => {
+        if (edHost.editable() && !mineOn() && !sheetGig() && !trying && !followedPane && !viewing)
+          chordPanel(sym, section, pick.hasAttribute('data-section-grip'));
+        else draw();
+      };
+    });
   };
   chordRedraw = draw;
   draw();
@@ -2026,7 +2038,7 @@ function chordPanel(sym: string, section: string | null, force = false, targets?
     const r = resolve(sym, scope, sheet.chords, song);
     const picked = r.source === 'song' || r.source === 'section';
     const scopeLabel = multi ? `${multi.length} kolommen` : scope ? `alleen ${scope}` : 'dit liedje';
-    const srcTxt = r.source === 'section' ? `Gekozen voor ${scope}.` : r.source === 'song' ? 'Gekozen voor dit liedje.'
+    const srcTxt = r.source === 'section' ? `Gekozen voor ${esc(scope)}.` : r.source === 'song' ? 'Gekozen voor dit liedje.'
       : r.source === 'text' ? 'Uit de greeptabel in de tekst. Kies hieronder om hem vast te leggen.' : r.source === 'library' ? 'Voorstel: nog niet gekozen. Tik hieronder een greep.'
       : fc ? 'Geen greep gevonden. Maak hem hieronder zelf: tik de snaren en fretten aan.' : 'Dit akkoord ken ik niet. Maak de greep hieronder zelf: tik de snaren en fretten aan.';
     const simple = (r.grip?.dropped?.length ? ` Vereenvoudigd: zonder ${r.grip.dropped.map(esc).join(' en ')}.` : '') +
@@ -3865,7 +3877,7 @@ function bind() {
     apply: toolApply,
     selection: selectedRows,
     mode: on => { setToolMode(on); $('vSongs').classList.toggle('tooling', on) },
-    leave: () => { if (trying?.fill?.isTool()) tryEnd() },
+    leave: () => { if (trying?.fill?.isTool()) tryEnd(); else trying?.fill?.cancelRepair() },
   });
   // A tap on the sheet names the spot while a tool is active (the sheet shows the text as it would be saved).
   const sheetRow = (t: HTMLElement): number | undefined => {

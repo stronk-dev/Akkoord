@@ -13,10 +13,11 @@
 // it. A row with a Nakijken mark is not taken by default (band leader's
 // decision, 18 Dec 2026), unless its only doubt is a chord placed by guess
 // (spread.ts): that row is taken with the "?" shown (20 Dec 2026). Both
-// respect gaps.ts sheetGaps: only sections and
+// respect gaps.ts sheetGaps by default: only sections and
 // rows that lack the piece are written, existing lines are never replaced
 // (a sung line keeps its words; a chord row keeps its chords and their order),
 // and a narrowed scope (sections, rows) leaves the rest byte-identical.
+// A source tool explicitly requests replacement inside its one spot only.
 //
 // A8 (chords): the chart's parts are matched to the song's sections by name,
 // then by kind and number (Couplet 2 ← verse_2, else the nearest lower verse),
@@ -305,6 +306,8 @@ function mapLines(target: string[], src: ChartLine[], en: boolean): { line: Char
 // ---------- A8: chords into the words ----------
 
 export interface ChordFillOptions {
+  /** Gereedschap only. Rework existing rows in this spot without adding fields. */
+  redo?: 'paste' | 'chart';
   scope?: GapScope;
   /** Semitones chart → sounding, instead of P29's (the person chose one). */
   shift?: number;
@@ -342,7 +345,7 @@ function verdictCap(pl: Plausibility, shift: number, capo: number): { cap: numbe
   }
 }
 
-function chordEdits(src: string, song: Song, parts: ChartPart[], gaps: SectionGaps[], scope: GapScope, cap: { cap: number; why: string }): { edits: FillEdit[]; notes: RowNote[]; unused: string[] } {
+function chordEdits(src: string, song: Song, parts: ChartPart[], gaps: SectionGaps[], scope: GapScope, cap: { cap: number; why: string }, redo?: ChordFillOptions['redo']): { edits: FillEdit[]; notes: RowNote[]; unused: string[] } {
   const raw = src.split('\n');
   const en = english(song.sections.flatMap(s => sungLines(s).map(l => (l as { lyric: string }).lyric)));
   const all = song.sections.map((s, i) => ({ s, i, kind: sectionKind(s.name), name: s.name }));
@@ -361,12 +364,21 @@ function chordEdits(src: string, song: Song, parts: ChartPart[], gaps: SectionGa
     const st = g.pieces.chords.state;
     const x = all[g.index];
     const ord = sungLines(x.s).length || g.sung ? order++ : order;
-    if (st !== 'missing' && st !== 'partial') continue;
+    if (!redo && st !== 'missing' && st !== 'partial') continue;
     const pick = partFor(x.name, x.kind, nums[g.index], parts, named, ord, concat);
     if (!pick) { notes.push({ section: g.index, row: g.row ?? g.from, level: 'Nakijken', why: 'geen deel in de bron voor deze sectie' }); continue }
     if (pick.part !== concat) used.add(pick.part); else parts.forEach(p => used.add(p));
     const base = { conf: Math.min(pick.conf, cap.cap), why: cap.cap < pick.conf ? cap.why : pick.why || cap.why };
-    const lines = sungLines(x.s);
+    let lines = sungLines(x.s);
+    if (redo) {
+      // A pasted fragment with exactly as many lines as the selection belongs
+      // there. For a full chart, match against the whole section first.
+      const allLines = sourceRows(x.s);
+      const local = allLines.filter(l => inRows(rowOf.get(l)!) && (l.kind !== 'pair' || inRows(rowOf.get(l)! + 1)));
+      if (allLines.length && !local.length) continue;
+      if (!allLines.length && x.s.lines.some(l => l.kind !== 'blank')) continue;
+      lines = redo === 'paste' && parts.length === 1 && (!pick.part.lines.length || local.length === pick.part.lines.length) ? local : allLines;
+    }
     if (!lines.length) {
       // An empty section: the chart's rows under its header.
       if (g.row === undefined || !inRows(g.row + 1)) continue;
@@ -375,21 +387,26 @@ function chordEdits(src: string, song: Song, parts: ChartPart[], gaps: SectionGa
       edits.push({ kind: 'chords', section: g.index, where: x.name, from: at, to: at, before: [], after: rows.map(r => r + cr(raw[g.row!])), bars, ...judged(bars, base) });
       continue;
     }
-    const texts = lines.map(l => noCr((l as { lyric: string }).lyric));
+    const texts = lines.map(l => 'lyric' in l ? noCr(l.lyric) : '');
     const chartLines = pick.part.lines;
     const map = chartLines.length ? mapLines(texts, chartLines, en) : null;
     const spreadOver = chartLines.length ? null : spread(pick.part.chords, lines.length);
     const want = new Set(g.pieces.chords.rows ?? []);
     lines.forEach((l, k) => {
-      const row = rowOf.get(l)!;
-      if (l.kind !== 'lyric' || !want.has(row) || !inRows(row)) return;
+      const from = rowOf.get(l)!, row = from + (l.kind === 'pair' ? 1 : 0);
+      if ((!redo && (l.kind !== 'lyric' || !want.has(row))) || !inRows(from) || !inRows(row)) return;
       const m = map?.[k];
       const chords = m ? m.line!.chords : spreadOver![k];
       if (!chords?.length) return;
       const lineBase = m && m.conf < 1 ? { conf: Math.min(base.conf, m.conf), why: base.conf <= m.conf ? base.why : m.why } : spreadOver && chords.length && pick.part.chords.length % lines.length ? { conf: Math.min(base.conf, 0.65), why: base.conf <= 0.65 ? base.why : 'akkoorden gelijk over de regels verdeeld' } : base;
       const end = cr(raw[row]);
+      if (l.kind === 'chords') {
+        const bars = [mark(0, 0, lineBase.conf, lineBase.why)];
+        edits.push({ kind: 'chords', section: g.index, where: x.name, from, to: row + 1, before: [raw[row]], after: [chords.join('   ') + end], bars, ...judged(bars, lineBase) });
+        return;
+      }
       jobs.push({ lyric: raw[row], chords, src: m?.line?.cols ? m.line : null, base: lineBase, done: p =>
-        edits.push({ kind: 'chords', section: g.index, where: x.name, from: row, to: row + 1, before: [raw[row]], after: [p.line + end, p.lyric + end], bars: p.marks, ...judged(p.marks, lineBase) }) });
+        edits.push({ kind: 'chords', section: g.index, where: x.name, from, to: row + 1, before: raw.slice(from, row + 1), after: [p.line + end, p.lyric + end], bars: p.marks, ...judged(p.marks, lineBase) }) });
     });
   }
   const loose = jobs.filter(j => !j.src);
@@ -417,7 +434,7 @@ export function chordsIntoText(src: string, chart: ChordChart, opts: ChordFillOp
   const semis = shift - (pl.from === 'key' ? capo : 0);
   const flats = songFlats(src);
   const cap = verdictCap(pl, shift, pl.from === 'key' ? capo : 0);
-  const { edits, notes, unused } = chordEdits(src, song, moved(chart, semis, flats), gaps, scope, cap);
+  const { edits, notes, unused } = chordEdits(src, song, moved(chart, semis, flats), gaps, scope, cap, opts.redo);
   edits.sort((a, b) => a.from - b.from);
   const out: FillResult = {
     text: applyEdits(src, edits), edits, notes, source: chart.credit,
@@ -425,7 +442,7 @@ export function chordsIntoText(src: string, chart: ChordChart, opts: ChordFillOp
     check: { verdict: pl.verdict, shift, cause: pl.cause, text: pl.text, plausibility: pl },
   };
   // Capo shapes one tap away: the chart as written plus Capo: (§3 J6). Only when the sheet has no capo yet.
-  if (shift > 0 && !capo && edits.length) {
+  if (!opts.redo && shift > 0 && !capo && edits.length) {
     const alt = chordEdits(src, song, chart.parts, gaps, scope, { cap: cap.cap, why: cap.why.replace('klinkend gezet', `vormen met Capo: ${shift}`) }).edits;
     const row = fieldRow(src), end = cr(src.split('\n')[Math.max(0, row - 1)] ?? '');
     const field: FillEdit = {
@@ -475,11 +492,26 @@ interface Play {
   rows: Line[];
 }
 
-function playsOf(song: Song, gaps: SectionGaps[]): Play[] {
+/** Editable song rows. A chord above a staff belongs to that staff, and
+ * instrument lanes (including timing and labels) are never a lyric target. */
+function sourceRows(sec: Section): Line[] {
+  const staff = new Set(staffGroups(sec.lines).flatMap(x => x.chord === undefined ? [] : [x.chord]));
+  const lanes = new Set(sec.lanes?.flatMap(l => l.lines));
+  return sec.lines.filter((l, i) => !lanes.has(l) && !staff.has(i) && (l.kind === 'chords' || l.kind === 'pair' || l.kind === 'lyric'));
+}
+
+function playsOf(song: Song, gaps: SectionGaps[], redo = false): Play[] {
   const byIndex = new Map(gaps.map(g => [g.index, g]));
   return arranged(song).flatMap((sec, seq) => {
     const index = song.sections.indexOf(sec), g = byIndex.get(index);
-    if (!g?.sung) return [];
+    if (!g) return [];
+    if (redo) {
+      const rows = sourceRows(sec);
+      if (!rows.length && (!g.sung || sec.lines.some(l => l.kind !== 'blank'))) return [];
+      // Current wording can be precisely what the user wants to replace.
+      return [{ seq, sec, index, kind: sectionKind(sec.name), expect: rows.length, known: [], rows }];
+    }
+    if (!g.sung) return [];
     const staffChords = new Set(staffGroups(sec.lines).flatMap(x => (x.chord !== undefined ? [x.chord] : [])));
     const rows = sec.lines.filter((l, i) => l.kind === 'chords' && !staffChords.has(i));
     const known = sungLines(sec).map(l => norm((l as { lyric: string }).lyric));
@@ -539,6 +571,8 @@ function laidOut(lines: string[], chunk: Cue[], end: number | undefined, en: boo
 }
 
 export interface TextFillOptions {
+  /** Gereedschap only. Allow replacement of words in the chosen spot. */
+  redo?: boolean;
   scope?: GapScope;
   /** How the proposal names the source ("LRCLIB", "Geplakt"); default from the import's format. */
   source?: string;
@@ -558,7 +592,7 @@ export function textIntoChords(src: string, lyrics: Imported | string, opts: Tex
   const song = parseSong(src), scope = opts.scope ?? {};
   const all = sheetGaps(src).sections;
   const inScope = new Set(sheetGaps(src, scope).sections.map(g => g.index));
-  const plays = playsOf(song, all);
+  const plays = playsOf(song, all, opts.redo);
   const raw = src.split('\n');
   const en = english(cues.map(c => c.text));
   const gapOf = new Map(all.map(g => [g.index, g]));
@@ -566,11 +600,19 @@ export function textIntoChords(src: string, lyrics: Imported | string, opts: Tex
 
   let st = stanzas(cues);
   const labelled = st.some(s => s.name);
+  const inRows = (a: number, b: number) => !scope.rows || (a >= scope.rows[0] && b <= scope.rows[1]);
+  // One unlabelled fragment matching the selected lines goes exactly there.
+  const targets = new Map<Line, Cue>();
+  if (opts.redo && !labelled) {
+    const local = [...new Set(plays.filter(p => inScope.has(p.index)).flatMap(p => p.rows))]
+      .filter(l => inRows(rowOf.get(l)!, rowOf.get(l)! + (l.kind === 'pair' ? 2 : 1)))
+      .sort((a, b) => rowOf.get(a)! - rowOf.get(b)!);
+    if (local.length === cues.length) local.forEach((l, i) => targets.set(l, cues[i]));
+  }
   if (!labelled && st.length < plays.length) st = splitFlat(plays, cues);
   const match = matchStanzas(plays, st);
   const taken = new Set(match.filter((j): j is number => j !== null));
   const edits: FillEdit[] = [], notes: RowNote[] = [];
-  const inRows = (a: number, b: number) => !scope.rows || (a >= scope.rows[0] && b <= scope.rows[1]);
   const done = new Set<Section>();
   // What a stanza says after its first line, as a check on a repeat.
   const words = (s: Stanza) => s.lines.map(c => norm(c.text)).join('\n');
@@ -579,19 +621,21 @@ export function textIntoChords(src: string, lyrics: Imported | string, opts: Tex
     if (done.has(p.sec)) return;
     done.add(p.sec);
     const g = gapOf.get(p.index)!;
-    if (g.pieces.lyrics.state !== 'missing' || !inScope.has(p.index)) return;
+    if ((!opts.redo && g.pieces.lyrics.state !== 'missing') || !inScope.has(p.index)) return;
     const j = match[k];
-    if (j === null) { notes.push({ section: p.index, row: g.row ?? g.from, level: 'Nakijken', why: 'geen tekst voor deze sectie in de bron' }); return }
-    const chunk = st[j].lines;
-    const nextAt = st[j + 1]?.lines[0]?.at;
+    const local = p.rows.filter(l => targets.has(l));
+    if (targets.size && !local.length) return;
+    if (j === null && !local.length) { notes.push({ section: p.index, row: g.row ?? g.from, level: 'Nakijken', why: 'geen tekst voor deze sectie in de bron' }); return }
+    const chunk = local.length ? local.map(l => targets.get(l)!) : st[j!].lines;
+    const nextAt = j === null || local.length ? undefined : st[j + 1]?.lines[0]?.at;
     // The section's other plays: their stanzas must say the same.
     const again = plays.map((q, i) => ({ q, j: match[i] })).filter(x => x.q.sec === p.sec && x.q !== p && x.j !== null);
-    const agree = again.length ? again.every(x => words(st[x.j!]) === words(st[j])) : null;
-    const anchored = !!(st[j].kind && st[j].kind === p.kind);
+    const agree = !local.length && j !== null && again.length ? again.every(x => words(st[x.j!]) === words(st[j])) : null;
+    const anchored = !local.length && j !== null && !!(st[j].kind && st[j].kind === p.kind);
     let conf = anchored ? 0.8 : 0.7, why = anchored ? 'strofe hoort bij deze sectie' : 'strofe op volgorde gekozen';
     if (agree === true) { conf = Math.max(conf, 0.85); why = 'herhaling klopt' }
     if (agree === false) { conf = CHECK; why = 'de herhaling heeft andere tekst' }
-    const rows = p.rows;
+    const rows = local.length ? local : p.rows;
     const end = g.row !== undefined ? cr(raw[g.row]) : '';
     if (!rows.length) {
       // An empty sung section: the words under its header, without chords.
@@ -601,13 +645,20 @@ export function textIntoChords(src: string, lyrics: Imported | string, opts: Tex
       edits.push({ kind: 'lyrics', section: p.index, where: p.sec.name, from: g.row + 1, to: g.row + 1, before: [], after, bars, ...judged(bars, { conf: c2, why }) });
       return;
     }
-    if (rows.length === chunk.length) {
+    if (opts.redo || rows.length === chunk.length) {
       // Line for line: the words under each chord row, the chords on their syllables.
       rows.forEach((l, i) => {
         const row = rowOf.get(l)!;
-        if (!inRows(row, row + 1)) return;
+        const to = row + (l.kind === 'pair' ? 2 : 1);
+        if (!inRows(row, to) || !chunk[i]) return;
         const text = noCr(raw[row]), e = cr(raw[row]);
         const plain = plainRow(text);
+        if (rows.length !== chunk.length) { conf = CHECK; why = 'de bron heeft een ander aantal regels' }
+        if (l.kind === 'lyric') {
+          const bars = [mark(0, 0, conf, why)];
+          edits.push({ kind: 'lyrics', section: p.index, where: p.sec.name, from: row, to, before: [raw[row]], after: [chunk[i].text + e], bars, ...judged(bars, { conf, why }) });
+          return;
+        }
         const next = chunk[i + 1]?.at ?? nextAt;
         const after = laidOut([plain], [chunk[i]], next, en).map(x => x + e);
         const grid = plain !== text;
@@ -615,7 +666,7 @@ export function textIntoChords(src: string, lyrics: Imported | string, opts: Tex
         const lc = chunk[i].words?.length && anchored && agree !== false ? Math.max(conf, 0.85) : conf;
         const bars = tokenize(after[0]).filter(t => t.chord).map(t => mark(0, t.col, lc, why));
         edits.push({
-          kind: 'lyrics', section: p.index, where: p.sec.name, from: row, to: row + 1, before: [raw[row]], after, bars,
+          kind: 'lyrics', section: p.index, where: p.sec.name, from: row, to, before: raw.slice(row, to), after, bars,
           ...judged(bars, { conf: lc, why }), ...(grid ? { dropsBars: true, withBars } : {}),
         });
       });

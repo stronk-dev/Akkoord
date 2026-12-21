@@ -794,6 +794,12 @@ export const JOURNEYS = c => {
       steps:[...songs,T('Zes snaren',{sel:'[data-k]'})].map(step=>({...step,pre:true})).concat(tap('#pages:has([data-showparts]) .ak-c[data-c="D"]')),
       trigger:{kind:'the open song',path:`/liedjes/${c.ids.zessnaren}`, steps:[tap('#pages:has([data-showparts]) .ak-c[data-c="D"]')]},
       goal:'#inspB #chordLook svg' }),
+    J('lid-grip-section', 'lid', 'monthly', 'phone', 'Choose a grip for just the section being played, directly from the sheet', {
+      moment:'one-hand', hands:'one', eyes:'chart', noise:'rehearsal', momentBudget:2,
+      home:'Liedje → akkoord → Alleen in deze sectie', prep:c.sheetShown, act:true,
+      steps:[...songs,T('Zes snaren',{sel:'[data-k]'})].map(step=>({...step,pre:true})).concat(tap('#pages:has([data-showparts]) .ak-c[data-c="D"]'),tap('#chordLook [data-section-grip]')),
+      trigger:{kind:'the open song',path:`/liedjes/${c.ids.zessnaren}`, steps:[tap('#pages:has([data-showparts]) .ak-c[data-c="D"]'),tap('#chordLook [data-section-grip]')]},
+      goal:'#inspB [data-scope="1"].on' }),
     // During rehearsal the next grip should take one query. Keep the extra
     // Meer navigation visible when the musician starts at home on a phone.
     J('lid-grip', 'lid', 'weekly', 'phone', 'Look up how to play a chord', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Grepen',

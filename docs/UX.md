@@ -1078,7 +1078,10 @@ and also browsable on its own.
   full screen, the line scrolls sideways at the smallest readable size.
 - **Bar lines and section boundaries (Dec 2026).** The measure dividers (`|`,
   `||`, `|:`, `:|` on a chord line) and the section headers move like chords.
-  Hover: a resize cursor, a dotted handle (above a bar, left of a header) and a
+  The text editor shows a dotted drag handle on a short rule after each
+  heading where either adjacent section can spare a line. Drag the rule
+  or the heading. With the caret on that heading, Alt+↑/↓ moves the same
+  boundary. Hover shows a resize cursor, a dotted handle (above a bar, left of a header) and a
   tip; the first hover says once that they can be dragged. A bar drags sideways:
   over a lyric it snaps to the gap before a word or a syllable start (Alt: any
   letter) and never pushes a chord off its syllable; on a chord-only line it
@@ -6732,7 +6735,9 @@ hammer-on or pull-off; the chord name stays.
 **Reading a chord.** A tap on a symbol or its strip diagram opens a
 read-only card in the existing inspector. Use the song's assigned instrument
 first. Show the grip for this section and its source for a guitarist, or the
-chord name and available notes for a singer. A personal key and a set
+chord name and available notes for a singer. For a named section,
+*Alleen in deze sectie* opens the grip picker at that section. Only choosing
+a grip changes the arrangement. A personal key and a set
 remain read-only. Dragging a chord, bar or section on the sheet requires
 Bewerken. A deliberate hold can still open the text at the marked spot.
 

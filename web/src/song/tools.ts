@@ -2,8 +2,7 @@
 // Pure, no DOM. A tap names a spot (a section header, a sung line with its
 // chord line, a chord row, a tab staff, or selected rows); a tool turns that
 // spot into changes of the Aanvullen proposal (proposal.ts Change), which the
-// person takes or leaves. Nothing outside the spot changes, and words are
-// never written by these tools.
+// person takes or leaves. Only the explicit words tool can replace lyrics.
 //
 // The first tools: Maatstrepen hier (bars from the text's times or counted,
 // barlines.ts, never on a sung line), Wissen (chord rows or bar lines),
@@ -14,9 +13,11 @@ import { headRow, lineKinds, parseSong, rowOf, type Song } from './parse.ts';
 import { pairRows, tabOptions, transposeRows } from './edit.ts';
 import { fmtSteps, isBarMark, prefersFlats, tokenize, transposeKey } from './chord.ts';
 import { transposeTabLines } from './tabs.ts';
-import { buildProposal, type Change, type Scope } from './proposal.ts';
+import { chordsIntoText, textIntoChords } from './fill.ts';
+import { buildProposal, fromEdit, type Change, type Scope, type ChordSource, type TextSource } from './proposal.ts';
 
-export type ToolId = 'bars' | 'erase' | 'transpose' | 'align';
+export type SourceTool = 'revoice' | 'words';
+export type ToolId = SourceTool | 'bars' | 'erase' | 'transpose' | 'align';
 /** Wissen takes away the chord rows (with their bar lines) or only the bar lines. */
 export type EraseWhat = 'chords' | 'bars';
 
@@ -37,6 +38,7 @@ export interface ToolResult {
 }
 
 export const TOOL_NAME: Record<ToolId, string> = {
+  revoice: 'Akkoorden hier opnieuw', words: 'Tekst hier ophalen',
   bars: 'Maatstrepen hier', erase: 'Wissen', transpose: 'Transponeren hier', align: 'Uitlijnen',
 };
 
@@ -182,8 +184,25 @@ export function alignRow(src: string, spot: Spot): { row: number } | { note: str
   return { note: spot.kind === 'chords' || spot.kind === 'tab' ? 'Uitlijnen werkt op een regel met tekst en akkoorden erboven.' : 'Hier staat geen regel met akkoorden boven de tekst.' };
 }
 
+/**
+ * A source tool works from the base, even in a pending proposal. Only the
+ * named rows are replaceable. No new sections, global capo or key changes.
+ */
+export function sourceHere(src: string, spot: Spot, source: ChordSource | TextSource): ToolResult {
+  const scope = spot.scope;
+  const id = 'chart' in source ? 'revoice' : 'words';
+  const result = 'chart' in source
+    ? chordsIntoText(src, source.chart, { scope, redo: source.id === 'paste' ? 'paste' : 'chart' })
+    : textIntoChords(src, source.lyrics, { scope, redo: true });
+  const [a, b] = spot.rows;
+  const changes = result.edits.filter(e => e.kind !== 'field' && e.section >= 0 && e.from >= a && e.to <= b &&
+    e.before.join('\n') !== e.after.join('\n'))
+    .map(e => fromEdit(e, source.label, false)).map(tag(TOOL_NAME[id], id));
+  return changes.length ? { changes } : { changes, note: 'Geen verschil op deze plek. Probeer een andere bron of plak alleen de gewenste regels.' };
+}
+
 /** Run a tool that makes changes on a spot. */
-export function runTool(src: string, spot: Spot, tool: Exclude<ToolId, 'align'>, o: { erase?: EraseWhat; semis?: number } = {}): ToolResult {
+export function runTool(src: string, spot: Spot, tool: Exclude<ToolId, 'align' | SourceTool>, o: { erase?: EraseWhat; semis?: number } = {}): ToolResult {
   if (tool === 'bars') return barsHere(src, spot);
   if (tool === 'erase') return eraseHere(src, spot, o.erase ?? 'chords');
   return transposeHere(src, spot, o.semis ?? 1);

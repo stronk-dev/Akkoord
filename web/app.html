@@ -601,7 +601,10 @@ textarea#src::selection{background:color-mix(in srgb,var(--acc) 30%,transparent)
 textarea#src[readonly]{caret-color:transparent}
 #srcHl{overflow:hidden;background:var(--bg);color:var(--ink);pointer-events:none}
 #srcHl .h-c{color:var(--editor-chord,var(--accent-text));font-weight:var(--ak-chord-w,700)}
-#srcHl .h-s{color:var(--sup,#7a5cff);font-weight:700}
+#srcHl .h-s{position:relative;color:var(--sup,#7a5cff);font-weight:700}
+#srcHl .h-boundary{position:absolute;left:calc(100% + 1ch);width:5ch;top:50%;border-top:1px solid currentColor;opacity:.65}
+#srcHl .h-boundary::after{content:"";position:absolute;left:1.5ch;top:-.33em;width:2ch;height:.56em;background:radial-gradient(currentColor 35%,transparent 42%) 0 0/.5ch .28em,var(--bg)}
+#srcHl .h-hot .h-boundary{opacity:1}
 #srcHl .h-k{color:var(--mut)}#srcHl .h-v{color:var(--ink);font-weight:600}
 #srcHl .h-n{color:light-dark(#2f5fa7,#93baff);background:#2f5fa714}#srcHl .h-t{color:var(--mut)}#srcHl .h-g{color:var(--mut)}#srcHl .h-x{text-decoration:wavy underline var(--acc)}
 #srcHl .h-b{color:var(--mut);font-weight:700}

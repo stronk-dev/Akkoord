@@ -2,7 +2,8 @@ import { editorTool, chooseEditorItem } from './editor-ui.mjs';
 // Browser test of Gereedschap (AANVULLEN.md §5.3, A5): the tool palette next
 // to the Aanvullen icon in the text editor (docked at the bottom on a phone),
 // four tools with an icon, a tooltip and a key: Maatstrepen hier (M), Wissen
-// (W), Transponeren hier (P), Uitlijnen (U). Pick a tool, tap a line or a
+// (W), Transponeren hier (P), Uitlijnen (U), Akkoorden hier opnieuw (A), Tekst hier ophalen (T).
+// Pick a tool, tap a line or a
 // section header: the result opens as a review for that spot only, with
 // Overnemen and Laten; nothing is saved before Overnemen, which saves one
 // labelled revision with undo. The tool stays active until Esc or Klaar.
@@ -45,6 +46,14 @@ const tapRow = async row => {
 const reviewOpen = () => p.until(`return !!document.querySelector('#fillPane .fch') && !document.getElementById('tryBar').hidden`, 4000);
 const reviewGone = () => p.until(`return !document.getElementById('fillPane') && document.getElementById('tryBar').hidden`, 6000);
 
+async function pasteHere(kind, value) {
+  const panel = `#fillPane [data-card="${kind}"]`;
+  check(await p.until(`return !!document.querySelector('${panel} [data-card-tab=paste]')`),'the explicit source card opens for '+kind);
+  await p.click(panel+' [data-card-tab=paste]');
+  await p.ev(`const el=document.querySelector('${panel} textarea');el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('input',{bubbles:true}))`);
+  await p.click(panel+' [data-use-paste]');
+}
+
 async function openSong(id) {
   await p.go('/liedjes/' + id);
   await p.until(`return !!document.getElementById('src') && document.querySelectorAll('#pages .ak-c').length>0`, 8000);
@@ -64,6 +73,15 @@ try {
     const S = SONG.replace('Title: Gereedschap', `Title: Gereedschap ${w}`);
     const id = await make(S);
     await openSong(id);
+    // Opening source cards and using paste never contacts a catalogue or lyric provider.
+    await p.ev(`const original=window.fetch;window.toolSearches=0;
+      window.fetch=(req,opts)=>{
+        const url=new URL(req instanceof Request?req.url:req,location.href);
+        if(url.hostname==='lrclib.net'||['/api/catalogue/search','/api/song-lookup'].includes(url.pathname)){
+          window.toolSearches++;return Promise.resolve(new Response(null,{status:503}));
+        }
+        return original(req,opts);
+      }`);
 
     // ---- the palette: next to the Aanvullen icon, docked at the bottom on a phone ----
     check(await bewerken(), 'Bewerken shows the tool palette at ' + w);
@@ -72,8 +90,8 @@ try {
       return {inBar:pal.parentElement.id==='edTools'&&pal.previousElementSibling===fill,dockHidden:!dock?.offsetHeight,
         tools:[...document.querySelectorAll('.ctx [role=menuitem]')].map(b=>({label:b.querySelector('.mi-l')?.firstChild.textContent,key:b.querySelector('kbd')?.textContent,tip:b.querySelector('.small')?.textContent,icon:!!b.querySelector('svg'),hit:Math.min(b.offsetWidth,b.offsetHeight)})),
         head:pal.dataset.tip}`);
-    check(pal.tools.map(t=>t.label).join('|')==='Maatstrepen hier|Wissen|Transponeren hier|Uitlijnen','one menu lists all four tools',pal.tools);
-    check(pal.tools.every(t=>t.icon&&t.tip)&&pal.tools.map(t=>t.key).join('')==='MWPU','each tool shows its key, icon and explanation',pal.tools);
+    check(pal.tools.map(t=>t.label).join('|')==='Maatstrepen hier|Wissen|Transponeren hier|Uitlijnen|Akkoorden hier opnieuw|Tekst hier ophalen','one menu lists all six tools',pal.tools);
+    check(pal.tools.every(t=>t.icon&&t.tip)&&pal.tools.map(t=>t.key).join('')==='MWPUAT','each tool shows its key, icon and explanation',pal.tools);
     check(pal.head?.startsWith('Gereedschap: één plek op het blad verbeteren'),'the menu says what it is for',pal.head);
     check(pal.inBar && pal.dockHidden && (w>700 || pal.tools.every(t=>t.hit>=40)),'tools have one entry and take no space below the editor when idle',pal);
     const n0 = (await revs(id)).length;
@@ -116,6 +134,16 @@ try {
     check((await toolOn()) === null && !(await p.ev(`return document.getElementById('src').classList.contains('tooling')`)), 'and puts the tool away: typing again');
     check((await revs(id)).length === n0 + 1 && (await doc(id)).body === d.body, 'Esc saves nothing');
 
+    // A source tool on an existing pair: the chart changes, the words stay.
+    await editorTool(p, 'Akkoorden hier opnieuw');
+    await tapRow(await rowOf('de fiets'));
+    await pasteHere('chords', 'Am F');
+    check(await reviewOpen() && await p.ev(`return document.querySelectorAll('.fch.ftool').length===1 && !!document.querySelector('[data-change-repair]') && document.querySelector('.fch .fold').textContent.includes('de fiets')`), 'a replacement and its old pair, with a choice of source');
+    await p.click('.fch.ftool [data-take]');
+    check((await src()).includes('de fiets staat scheef tegen het hek') && !(await src()).includes('C                G'), 'the selected chord line changes without replacing lyrics');
+    await key('Escape');
+    check(await reviewGone() && (await doc(id)).body===d.body,'leaving the chart preview writes nothing');
+
     // ---- Transponeren hier by key, +1, on the Solo ----
     await p.ev(`document.getElementById('src').blur()`);
     await key('p');
@@ -147,6 +175,12 @@ try {
     check(after && !after.includes(`bars:${soloRow + 1}`) && after.includes(`tool:erase:${soloRow + 1}`) && after.includes(before.find(x => x.startsWith('bars:') && x !== `bars:${soloRow + 1}`)),
       `a tap on the Solo ${w === 1440 ? 'on the sheet' : 'in the review'} replaces its bar lines with the erase, the rest stays`, { before, after });
     check((await p.text('#tryApply')) === 'Alles overnemen' && (await p.ev(`return document.querySelectorAll('#fillPane .fch.ftool .ftl').length`)) === 1, 'the proposal keeps Alles overnemen; the tool change carries its marker');
+    await editorTool(p,'Tekst hier ophalen');
+    await p.ev(`[...document.querySelectorAll('#fillPane [data-scope-section]')].find(x=>x.textContent.startsWith('[Couplet]')).click()`);
+    await pasteHere('lyrics', 'Een lichtje in de verte\nRimpels op de gracht');
+    const joined = await ids();
+    check(joined.filter(x=>x.startsWith('tool:words:')).length===2 && after.every(id=>joined.includes(id)), 'a section source joins the proposal without dropping the other tool or unused changes',joined);
+    check((await src()).includes('Rimpels op de gracht') && (await src()).includes('we wachten op de laatste tram'), 'only the requested section has new words');
     await shot('proposal-tool-' + w);
     await p.click('#tryBack');
     check(await reviewGone(), 'Terug leaves the proposal');
@@ -158,6 +192,18 @@ try {
     await tapRow(await rowOf('de fiets'));
     check(await p.until(`return !!document.querySelector('#alignDlg[open]')`, 3000), 'a tap on a sung line opens Uitlijnen');
     await p.ev(`document.getElementById('alignDlg').close();document.getElementById('alignDlg').remove()`);
+    await p.click('#toolOpt [data-tool-off]');
+
+    // A fragment to replace just the second sung pair, as a single revision.
+    await editorTool(p,'Tekst hier ophalen');
+    await tapRow(await rowOf('de fiets'));
+    await pasteHere('lyrics', 'De nachtboot draait het water op');
+    check(await reviewOpen() && (await revs(id)).length===rl.length,'text replacement is private to the preview');
+    await p.click('#tryApply');
+    check(await reviewGone() && (await revs(id)).length===rl.length+1, 'accepting the words saves one revision');
+    check(await p.ev('return window.toolSearches===0'), 'opening the cards and previewing pasted fragments sends no search request');
+    const changed = (await doc(id)).body;
+    check(changed.includes('De nachtboot draait het water op') && !changed.includes('de fiets') && changed.includes('De lantaarn knippert in de straat'), 'only the chosen line is replaced in the saved song');
     await p.click('#toolOpt [data-tool-off]');
 
     if (w === 1440) {

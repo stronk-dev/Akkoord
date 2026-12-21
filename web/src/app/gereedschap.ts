@@ -29,16 +29,20 @@ export interface ToolsCtl {
   off(): void;
 }
 
-const ORDER: ToolId[] = ['bars', 'erase', 'transpose', 'align'];
-const KEY: Record<ToolId, string> = { bars: 'M', erase: 'W', transpose: 'P', align: 'U' };
-const ICON: Record<ToolId, string> = { bars: 'bars', erase: 'eraser', transpose: 'key', align: 'align' };
+const ORDER: ToolId[] = ['bars', 'erase', 'transpose', 'align', 'revoice', 'words'];
+const KEY: Record<ToolId, string> = { bars: 'M', erase: 'W', transpose: 'P', align: 'U', revoice: 'A', words: 'T' };
+const ICON: Record<ToolId, string> = { bars: 'bars', erase: 'eraser', transpose: 'key', align: 'align', revoice: 'chords', words: 'pencil' };
 const TIP: Record<ToolId, string> = {
+  revoice: 'Kies een akkoordschema of plak er een. Bekijk de nieuwe akkoorden boven je eigen tekst.',
+  words: 'Haal tekst op bij LRCLIB of plak zelf tekst. Bekijk eerst hoe de woorden onder je akkoorden passen.',
   bars: 'Maatstrepen hier: tik een akkoordregel of sectiekop. De maten komen uit Tempo, Maat en de tijden in de tekst; zang krijgt geen maatstrepen.',
   erase: 'Wissen: akkoorden of maatstrepen weghalen op één plek. De tekst blijft altijd staan.',
   transpose: 'Transponeren hier: alleen het deel dat je tikt hoger of lager, de rest en de toonsoort blijven.',
   align: 'Uitlijnen: akkoorden op de juiste lettergreep zetten in de regel die je tikt.',
 };
 const HINT: Record<ToolId, string> = {
+  revoice: 'Tik een regel of sectiekop en kies een akkoordschema.',
+  words: 'Tik een regel of sectiekop en kies een tekstbron.',
   bars: 'Tik een akkoordregel of sectiekop.',
   erase: 'Tik een regel of sectiekop. De tekst blijft staan.',
   transpose: 'Tik een regel of sectiekop.',
@@ -111,7 +115,7 @@ export function initTools(host: ToolHost): ToolsCtl {
     const se = t.closest<HTMLElement>('[data-semis]');
     if (se) { semis = Math.max(-11, Math.min(11, semis + +se.dataset.semis!)); if (!semis) semis += +se.dataset.semis!; draw(); opt.querySelector<HTMLElement>(`[data-semis="${se.dataset.semis}"]`)?.focus(); return }
     if (t.closest('[data-on-sel]') && tool) { const s = host.selection(); if (s) run(s[0], s[1] - s[0] > 1 ? s[1] : undefined); return }
-    if (t.closest('[data-tool-off]')) pick(null);
+    if (t.closest('[data-tool-off]')) { host.leave(); pick(null) }
   });
   // The selection button follows the editor's selection.
   document.addEventListener('selectionchange', () => { if (tool && document.activeElement?.id === 'src') { const had = !!opt.querySelector('[data-on-sel]'); if (had !== !!host.selection()) draw() } });
@@ -124,7 +128,7 @@ export function initTools(host: ToolHost): ToolsCtl {
     host.apply(tool, row, end, { erase, semis });
   }
 
-  // Keys: M, W, P, U pick a tool while the editor is open (not while typing in a field); Esc leaves.
+  // Keys: M, W, P, U, A, T pick a tool while the editor is open (not while typing in a field); Esc leaves.
   addEventListener('keydown', e => {
     if (!pal.isConnected || !pal.offsetParent || document.querySelector('.ctx[role=menu]')) return;
     if (document.querySelector('dialog[open]') || document.getElementById('stage')?.hidden === false) return;
