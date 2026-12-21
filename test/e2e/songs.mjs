@@ -79,6 +79,8 @@ try {
   check(d && d.sheet.chords.some(g => g.n === 'F' && g.s === 'Refrein'), 'section pick: F only for Refrein', d && d.sheet.chords);
   check(await A.until(`return !!document.querySelector('#strip [data-sym="F"][data-sec="Refrein"]')`), 'section pick: extra strip entry for the section');
 
+  // The reader and the editor have different sheet widths.
+  await A.click('#pEditX');
   // Bas sees the grips.
   await B.go(`/liedjes/${id}`);
   await B.ev(`document.getElementById('vSongs').dataset.strip==='1' || document.getElementById('pStrip').click()`);
