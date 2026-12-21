@@ -35,7 +35,8 @@ import { findChord } from '../music/find.ts';
 import { dia } from '../music/diagram.ts';
 import { installStaffCss, motion } from './staff.ts';
 import { beatNote, rhythmSvg, signatureSvg } from './songscore.ts';
-import { onPlayed, playedRhythm, playedInto, staleChip, staleList, playedSummary, STALE_FILTER } from './played.ts';
+import { nextDated } from './setcurve.ts';
+import { today, onPlayed, playedRhythm, playedInto, staleChip, staleList, playedSummary, STALE_FILTER } from './played.ts';
 import { originLine, copyTargets, copyItems, copyMenu } from './bands.ts';
 import { sheetTempo, songGroups, playsFrom, folded, type GroupId, type SongAct } from './songactions.ts';
 import { assignSong, practiceLater } from './prepare.ts';
@@ -1385,7 +1386,6 @@ function drawList() {
   }
   $('sList').innerHTML = h;
   talkDots($('sList'));
-  $('sAnon').hidden = !!app.me;
 }
 
 async function refreshList() {
@@ -2990,9 +2990,48 @@ function jumpToCue(p:{index:number;page:number;section:number;scroll?:number;chu
     else if (!scrolling) turnTo(p.page);
   } finally {remoteTurn=false}
 }
+// A pedal with only a single sheet open can suggest the next set. Never
+// change songs on that key alone, while locked, or during a shared run.
+let stageSession = 0, pendingSet = 0;
+function resetSetOffer() {
+  stageSession++;
+  if (document.querySelector('#toast.act .stage-offer')) $('toast').hidden = true;
+}
+async function offerStageSet() {
+  const who = owner(), session = stageSession;
+  const current = () => session === stageSession && owner() === who && !queue && !$('stage').hidden && !stageLocked() && samenRole() === 'watch';
+  if (!who || !full() || !current()) { toast(tr('chart.noSet'), 3000); return }
+  if (pendingSet === session) return;
+  pendingSet = session;
+  const day = today();
+  type Offer = { id: number; rev: number; date: string };
+  const r = navigator.onLine && await api<Offer | null>('GET', '/api/setlists?upcoming=' + day);
+  let set = r && r.ok ? r.j : null;
+  if ((!r || !r.status) && current()) {
+    // Offline copies include the dated lists, but no upcoming query.
+    const lists = await api<(Offer & {items:{song?:number}[]})[]>('GET', '/api/setlists');
+    if (lists.ok) set = nextDated(lists.j.filter(s => s.items.some(i => i.song)), day) ?? null;
+  }
+  if (pendingSet === session) pendingSet = 0;
+  if (!current()) return;
+  if (!set) { toast(tr('chart.noSet'), 3000); return }
+  const { id, rev, date } = set;
+  const weekday = new Date(date + 'T12:00').toLocaleDateString(locale(), { weekday: 'short' });
+  actToast(tr('chart.noSet'), [{ label: tr('chart.playSetDay', { day: weekday }), icon: 'play', cls: 'stage-offer', run: async () => {
+    if (!current() || pendingSet === session) return;
+    pendingSet = session;
+    const { liveEntries } = await import('./setlists.ts');
+    const entries = current() && await liveEntries(id, rev, current);
+    if (pendingSet === session) pendingSet = 0;
+    if (!current()) return;
+    if (!entries || !entries.length) { toast(tr('chart.setUnavailable'), 5000); return }
+    playSet(entries, 0, undefined, { id, rev });
+  } }], 10000);
+}
+
 /** Next or previous song of the set (a pedal or the card), from any page. */
 function stageSong(d: number) {
-  if (!queue) { toast(tr('chart.noSet'), 3000); return }
+  if (!queue) { void offerStageSet(); return }
   const to = qi + d;
   if (to < 0 || to >= queue.length) return;
   const st = $('stage');
@@ -3561,6 +3600,7 @@ export function presentSong(entry:Extract<SetEntry,{kind:'song'}>, remote:boolea
   void stageOpen(undefined,remote);
 }
 async function stageOpen(source?:{id:number;rev:number}, remote=false) {
+  resetSetOffer();
   const replacing=!$('stage').hidden;
   if(replacing){autoStop();inkStop();viewSemis=0}
   $('stage').scrollTop=0;
@@ -3608,6 +3648,7 @@ function requestStageClose() {
   overlay({kind:'ask', root:d, focusHeading:true});
 }
 function stageClose() {
+  resetSetOffer();
   clearSight();
   localTurn = undefined;
   (document.getElementById('stageLeave') as HTMLDialogElement | null)?.close();

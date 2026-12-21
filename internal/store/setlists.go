@@ -47,6 +47,31 @@ func (s *Store) Setlists(ctx context.Context, workspaceID int64) ([]Setlist, err
 	return out, rows.Err()
 }
 
+// UpcomingSet is a pedal suggestion. Only a tap loads the songs, and only
+// if the offered revision is still current.
+type UpcomingSet struct {
+	ID   int64  `json:"id"`
+	Rev  int64  `json:"rev"`
+	Date string `json:"date"`
+}
+
+// NextPlayableSet uses a linked appointment's actual day, or the date on
+// the set itself if unlinked. Never revive a cancelled gig via its set date.
+func (s *Store) NextPlayableSet(ctx context.Context, workspaceID int64, today string) (*UpcomingSet, error) {
+	var v UpcomingSet
+	err := s.DB.QueryRowContext(ctx, `SELECT l.id, l.rev, coalesce(e.day, json_extract(l.body_json, '$.date')) AS due
+		FROM setlists l LEFT JOIN events e ON e.workspace_id=l.workspace_id AND e.setlist_id=l.id
+		WHERE l.workspace_id=? AND (e.id IS NULL OR e.state<>'geschrapt')
+		  AND coalesce(e.day, json_extract(l.body_json, '$.date')) >= ?
+		  AND EXISTS (SELECT 1 FROM json_each(l.body_json, '$.items') i WHERE json_extract(i.value, '$.song') > 0)
+		ORDER BY due, e.part='avond', e.start, l.updated_at DESC, l.id DESC LIMIT 1`, workspaceID, today).
+		Scan(&v.ID, &v.Rev, &v.Date)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return &v, err
+}
+
 // SetlistSources reads each referenced current revision once, including pinned
 // versions. The caller derives timing metadata without sending song text.
 func (s *Store) SetlistSources(ctx context.Context, workspaceID int64, ids []int64, visit func(int64, string)) error {

@@ -306,6 +306,8 @@ try {
   const xBand = await X.ev(`return fetch('/api/directory').then(()=>fetch('/api/directory/profile')).then(r=>r.json()).then(p=>p.band)`);
   await X.go(`/scene/bands/${xBand}`);
   check(await X.until(`return document.getElementById('tCardOwn')?.textContent.includes('eigen band')&&!document.querySelector('#tCardConnect')&&!/bestaat niet/.test(document.querySelector('#vScene').textContent)`), 'own band card: shows how others see it (no "bestaat niet", no contact button)');
+  await X.click('#tCardOwn a');
+  check(await X.until(`return location.pathname.endsWith('/band/bandpagina')&&location.hash==='#overdeband'&&document.getElementById('overdeband')?.checkVisibility()`), 'the own band card links straight to its editable Bandpagina');
   // Overleg → Nieuwe ruimte met een andere band: its own page, the band picked from the bandgids.
   await A.go('/overleg');
   await A.until(`return !!document.querySelector('#tNewSpace')`);

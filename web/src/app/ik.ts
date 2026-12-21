@@ -53,7 +53,7 @@ import { notifyHtml, notifySummary, wireNotify, notifyGridHtml, gridSummary } fr
 import { hasNews } from './about.ts';
 import { registerPlaces, type Place } from './places.ts';
 import { spotifyHtml, loadSpotify, wireSpotify, spotifyReturn, spotifyLinked } from './spotify.ts';
-import { row, sub, group, jumpList, filterRows, toggleRow, reveal, settingsCss, type Group } from './settingsui.ts';
+import { pairRow, row, sub, group, jumpList, filterRows, toggleRow, reveal, settingsCss, type Group } from './settingsui.ts';
 import { openSearch } from './search.ts';
 
 export type IkTab = 'overzicht' | 'profiel' | 'instellingen' | 'account' | 'agenda' | 'privacy' | 'muzikantkaart' | 'uitnodigen' | 'wiebetaaldwat' | 'opnames';
@@ -157,7 +157,7 @@ export function whoItems(): CtxItem[] {
     { label: t('menu.problem'), icon: 'flag', hint: t('menu.problemHint'), run: () => reportProblem() },
     { label: t('menu.news'), icon: 'star', hint: t(news ? 'menu.newsHintNew' : 'menu.newsHint'), dot: news, run: () => nav('/nieuw') },
     '-',
-    { label: t('account.signOut'), icon: 'logout', run: () => { logout(); nav('/ik/account') } },
+    { label: t('account.signOut'), icon: 'logout', run: logout },
   ] : [
     { label: t('menu.signedOut') },
     { label: t('login.title'), icon: 'key', hint: t('menu.signInHint'), run: () => { nav('/liedjes'); openLogin() } },
@@ -496,7 +496,7 @@ function places(): Place[] {
     own('Rust en weekoverzicht', 'meldingen', '[data-row=pleinrust]', 'pleinen rust stille uren weekoverzicht uit je pleinen'),
     own(t('set.signinRow'), 'account', '#signinH', 'passkey wachtwoord gebruikersnaam inloggen'),
     own(t('set.linkRow'), 'account', '[data-row=link]', 'koppelen koppelcode twee accounts'),
-    own(t('set.pairRow'), 'apparaten', '[data-row=pair]', 'ander apparaat inloggen koppelen goedkeuren'),
+    own(pairRow.label(), pairRow.group, `[data-row=${pairRow.id}]`, 'ander apparaat inloggen koppelen goedkeuren'),
     own(t('set.test'), 'dit-apparaat', '[data-ik=pedal]', 'pedaal pedal testen'),
     own('Mijn gegevens downloaden', 'gegevens', '#aExport', 'download export zip gegevens'),
     own('Account verwijderen', 'ingrijpend', '#aDelete', 'account verwijderen opzeggen'),

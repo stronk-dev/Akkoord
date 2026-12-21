@@ -9,6 +9,18 @@
 import { t } from './i18n.ts';
 import { icon } from './icons.ts';
 
+// These directions are read on a different device, before sign-in. Use
+// the same row and button labels as on the signed-in device.
+export const pairRow = {
+  id: 'pair',
+  group: 'apparaten',
+  label: () => t('set.pairRow'),
+  action: (key: 'dev' | 'approve') => key === 'dev' ? t('account.signInElsewhere') : t('account.approve'),
+} as const;
+export function pairPath(key?: 'dev' | 'approve'): string {
+  return [t('rail.ik'), t('menu.settings'), t('set.gApparaten'), key ? pairRow.action(key) : pairRow.label()].join(' → ');
+}
+
 export interface Row {
   /** Stable id: the fold state and the filter key. */
   id: string;

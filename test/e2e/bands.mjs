@@ -231,8 +231,8 @@ try {
   await C.ev(`document.querySelector('#secAlerts [data-seen]')?.click()`);
 
   // ---------- log in on another device by typing a code ----------
-  await A.go('/ik/account');
-  await A.until(`return !!document.querySelector('[data-b=dev]')`);
+  await A.go('/ik/instellingen#pair');
+  check(await A.until(`return document.querySelector('[data-group=apparaten] [data-row=pair] [data-b=dev]')?.checkVisibility()`), 'a login code is made in the linked Devices row');
   await A.click('[data-b=dev]');
   const code = await A.until(`return document.getElementById('devCode')?.textContent`);
   check(/^[2-9A-HJKMNP-TW-Z]{4}-[2-9A-HJKMNP-TW-Z]{4}$/.test(code), 'device code: short, grouped, unambiguous', code);
@@ -280,8 +280,10 @@ try {
   await G.ev(`document.querySelector('#loginCard [data-l=pair]').click()`);
   const shown = await G.until(`return document.getElementById('pairCode')?.textContent`);
   check(/^[2-9A-Z]{4}-[2-9A-Z]{4}$/.test(shown) && await G.ev(`return !!document.querySelector('.pairQr svg path')`), 'pairing: code and QR shown', shown);
-  await A.go('/ik/account');
-  await A.until(`return !!document.querySelector('[data-b=approve]')`);
+  check(await G.ev(`return document.querySelector('#loginCard').textContent.includes('Ik → Instellingen → Apparaten → Apparaat koppelen')`), 'the new device names the actual approval button');
+  await A.size(390, 844);
+  await A.go('/ik/instellingen#pair');
+  check(await A.until(`return document.querySelector('[data-group=apparaten] [data-row=pair] [data-b=approve]')?.checkVisibility()`), 'the pair anchor opens the right group on a phone');
   await A.click('[data-b=approve]');
   await A.until(`return !!document.querySelector('dialog.dlg input')`);
   await A.type('dialog.dlg input', shown.toLowerCase());

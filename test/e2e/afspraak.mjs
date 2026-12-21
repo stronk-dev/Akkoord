@@ -130,6 +130,9 @@ try {
     await A.go(`/afspraak/${past.id}`);
     check(await A.until(`return document.querySelector('#vAfspraak [data-fase=erna]')?.getAttribute('aria-selected')==='true'&&!!document.querySelector('#vAfspraak #rnCheck:not([hidden])')`), `a past rehearsal opens on Erna with Afronden (${w})`);
     await shot(A, `repetitie-erna-${w}`);
+    await B.go(`/afspraak/${past.id}?fase=voor`);
+    check(await B.until(`const k=document.querySelector('#vAfspraak .plkom[data-ev="${past.id}"]');return !!k&&k.textContent.includes('19:30')&&!k.textContent.includes('Kom je?')&&!k.querySelector('[data-ans]')`),
+      `a visitor to an earlier rehearsal sees its details without an empty attendance question (${w})`);
   }
 
   // Vandaag: the next appointment opens its page; no separate Repetitie voorbereiden.

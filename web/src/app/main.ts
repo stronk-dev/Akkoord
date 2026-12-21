@@ -1,3 +1,4 @@
+import { pairPath } from './settingsui.ts';
 import { t, has, locale, fmtTime, localize } from './i18n.ts';
 import { startLanguage } from './language.ts';
 import { initCrew, closeCrew, crewInvite } from './crew.ts';
@@ -297,7 +298,7 @@ function waitForApproval(p: Pending, stay = false) {
     await api('POST', '/api/claim', { ticket: p.ticket, cancel: true });
     if (stay) closeBanner(); else leave();
   };
-  const hint = t(p.device ? 'invite.waitDevice' : 'invite.waitMember');
+  const hint = p.device ? t('invite.waitDevice', { path: esc(pairPath()) }) : t('invite.waitMember');
   const asked = p.asked ? new Date(p.asked * 1000).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }) : '';
   const until = p.expires ? t('invite.waiting', { time: fmtTime(p.expires) }) : t('invite.waitingOpen') + (asked ? ' ' + t('invite.askedOn', { date: esc(asked) }) : '');
   banner(`${p.band ? `<b id="inbPending">${t('invite.pendingAt', { band: esc(p.band) })}</b> ` : ''}<strong class="plate">${esc(p.check)}</strong> · ${hint} ${until}`,

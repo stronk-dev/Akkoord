@@ -11,7 +11,9 @@ import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV, BASS, WIND, KIT, SUB, SHOTS] = process.argv.slice(2);
 const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{};return {status:r.status,j,t}})()`;
 const fx = n => readFileSync(new URL('../../testdata/bulk/' + n, import.meta.url), 'utf8');
-const DAY = '2027-01-15';
+const friday = new Date();
+friday.setUTCDate(friday.getUTCDate() + 7 + (12 - friday.getUTCDay()) % 7);
+const DAY = friday.toISOString().slice(0, 10);
 
 try {
   const A = await newPage(BASE);
@@ -188,6 +190,24 @@ try {
   check(await A.until(`return /pauze: nog/.test(document.getElementById('stageClock').textContent)`), 'the clock counts down the break');
   await A.click('#stageX');
   check(await A.until(`return document.getElementById('stage').hidden&&document.getElementById('stageClock').hidden`), 'closing the stage stops the clock');
+
+  // A single sheet has no queue. A key alone must not replace the music.
+  for (const width of [390, 1440]) {
+    await A.size(width, 860);
+    await A.go('/liedjes/' + s2);
+    await A.until(`return document.getElementById('sStage')?.checkVisibility()`);
+    await A.click('#sStage');
+    await A.until(`return !document.getElementById('stage').hidden`);
+    await key('b', 'KeyB', 66);
+    check(await A.until(`const b=document.querySelector('#toast.act button.stage-offer');if(!b?.checkVisibility())return false;
+      const r=b.getBoundingClientRect();return b.textContent.includes('Speel de set van vr')&&r.left>=0&&r.right<=innerWidth+1&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))&&!document.getElementById('stageQ').textContent`),
+      `${width}: a pedal on a single sheet offers Friday’s set without starting it`);
+    await A.click('#toast .stage-offer');
+    check(await A.until(`return document.getElementById('stageQ').textContent.startsWith('1/4')`), `${width}: accepting the offer starts the linked set`);
+    await A.click('#stageX');
+    await A.until(`return document.getElementById('stage').hidden`);
+  }
+  await A.size(1280, 860);
 
   // ---------- the tuner on a fake microphone (an A4 oscillator) ----------
   // The tuner lives in Oefenen's header (one tap); Instellingen keeps only the pedal test.
