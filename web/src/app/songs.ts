@@ -3815,7 +3815,9 @@ function bind() {
     const s = t.closest<HTMLElement>('[data-sec]')?.dataset.sec;
     const kt: CtxItem[] = row !== undefined ? kantItems(row, false) : [];
     const ed = edHost.editable(), fl = ed ? fixLine(t) : null;
-    if (ed && row !== undefined) kt.push(tabItem(row));
+    // A transposing instrument changes the displayed pitches, not the
+    // source row for a new part. The grid works on the original text.
+    if (row !== undefined && cur && !viewing && !src().readOnly) kt.push(tabItem(row));
     const c = chordOf(t); if (c && !$('vSongs').classList.contains('transformed')) {
       // A chord over a lyric: also move it, rename it, remove it, or open Uitlijnen.
       const el = t.closest<HTMLElement>('.ak-c[data-t]'), ln = el?.closest<HTMLElement>('.ak-cl[data-ln],.ak-cl[data-r]');

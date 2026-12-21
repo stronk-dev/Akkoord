@@ -41,7 +41,7 @@ try {
   await open('#sState');
   check(await p.until(`return !!document.querySelector('[data-overlay=menu] [data-status]')`),'the song status uses the shared menu');
   await esc();
-  check(await p.until(`return !document.querySelector('[data-overlay=menu]') && document.activeElement===sState`),'the menu returns focus to the status control');
+  check(await p.until(`return !document.querySelector('[data-overlay=menu]') && document.activeElement===document.getElementById('sState')`),'the menu returns focus to the status control', await p.ev(`return document.activeElement.outerHTML.slice(0,200)`));
 
   const dialog='dialog.dlg[open][data-overlay=ask]';
   const field=dialog+' input[name=v]';

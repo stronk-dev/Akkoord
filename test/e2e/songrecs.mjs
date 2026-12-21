@@ -85,10 +85,10 @@ try {
   const shot = async (P, name) => { if (SHOTS) { await sleep(400); await P.shot(`${SHOTS}/${PREFIX}-${name}.png`) } };
 
   // ----- wide: the panel next to the sheet -----
-  check(await open(A), 'Liedjes: the song bar\'s Opnames opens the panel with the song\'s versions');
+  check(await open(A), 'Liedjes: Bronnen opens the panel with the song\'s versions');
   check(await A.ev(`return document.querySelector('#inspT').textContent.includes('Bronnen') &&
     !!document.querySelector('#sRecs [data-along^="take:"]') &&
-    !document.querySelector('#sLinks [data-karaoke]') && document.querySelectorAll('.song-job[role=group]').length===3`),'Bronnen groups playable takes and link search by song');
+    !document.querySelector('#sLinks [data-karaoke]') && !!document.querySelector('#inspB .bron-part[data-part=koppelen] .bron[data-slot=spotify]')`),'Bronnen groups playable takes and link search by song');
   const parts = `return [...document.querySelectorAll('#inspB section.bron-part')].map(s=>s.dataset.part+':'+!!s.querySelector(s.dataset.part==='luisteren'?'#sRecs [data-rp]':'.bron[data-slot=spotify]')).join()`;
   check(await A.until(`return (${parts.slice(7)})==='luisteren:true,koppelen:true'`), 'one panel: Luisteren with the takes, then Koppelen with the services', await A.ev(parts));
   // U56: the technical facts sit behind Details on each take.
