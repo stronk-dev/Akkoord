@@ -11903,5 +11903,6 @@
   "journeyToday.suggest": "Jeder Song beginnt bei „Auswählen“. Schlag einen in „{talk}“ vor.",
   "journeyToday.progress": "{ready} von {total} fertig",
   "journeyToday.yes": "{n} Zusagen",
-  "journeyToday.pending": "{n} offen"
+  "journeyToday.pending": "{n} offen",
+  "copy.availability": "{part} · Deine Antwort: {answer}"
 }

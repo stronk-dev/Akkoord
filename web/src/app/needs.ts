@@ -66,7 +66,7 @@ export async function showNeeds(box: HTMLElement) {
   draw(box, r.j);
 }
 
-const ANSWER: Record<string, string> = uiTable(() => ({ kan: 'kan', misschien: 'misschien', niet: uiText('agenda.fxNo'), '': uiText('firstday.waitingReply') }));
+const ANSWER: Record<string, string> = uiTable(() => ({ kan: uiText('firstday.can'), misschien: uiText('agenda.fxMaybe'), niet: uiText('agenda.fxNo'), '': uiText('firstday.waitingReply') }));
 
 function draw(box: HTMLElement, v: NeedsView) {
   views.set(box, v);
@@ -95,7 +95,7 @@ function draw(box: HTMLElement, v: NeedsView) {
     ${v.removed.length ? `<details class="ndRemoved"><summary>${uiText('uiAgenda.weggehaaldVoorDezeAvond')}${v.removed.length})</summary><ul>${v.removed.map(l =>
       `<li data-key="${esc(l.key)}"><span>${esc(amount(l, l.n || 1))}</span>${edit ? `<button class="sm" data-nd="restore">${uiText('uiLiedjes.terugzetten')}</button>` : ''}</li>`).join('')}</ul></details>` : ''}
     <details class="ndWho"><summary>${msg('daypanel.counts')}</summary><ul>${v.attendees.map(a => `<li data-member="${a.id ?? 0}">
-      <span><b>${esc(a.name)}</b> <span class="small">${a.guest ? 'invaller' : esc(ANSWER[a.answer] ?? a.answer)}</span></span>
+      <span><b>${esc(a.name)}</b> <span class="small">${a.guest ? uiText('agenda.substitute') : esc(ANSWER[a.answer] ?? a.answer)}</span></span>
       ${edit && !a.guest ? `<span class="seg" role="group" aria-label="${uiAttribute('uiAgenda.telt')} ${esc(a.name)} mee?">${[['true', uiText('uiAgenda.teltMee')], ['false', uiText('uiAgenda.teltNiet')], ['', uiText('uiAgenda.volgensAgenda')]].map(([on, t]) =>
         `<button type="button" class="sm ${String(a.override ?? '') === on ? 'on' : ''}" aria-pressed="${String(a.override ?? '') === on}" data-nd="attend" data-on="${on}">${t}</button>`).join('')}</span>` :
         `<span class="small">${a.counts ? 'telt mee' : a.maybe ? 'misschien' : uiText('uiAgenda.teltNiet2')}</span>`}</li>`).join('')}</ul></details>
