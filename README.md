@@ -234,6 +234,7 @@ compose.yaml has HTTPS with Caddy and database backups with Litestream ready to 
 
 | Document | What's in it |
 |---|---|
+| [Verified upgrades](deploy/UPDATES.md) | Optional operator staging, admin approval, maintenance windows and interrupted upgrades |
 | [SELFHOST.md](SELFHOST.md) | Running your own server: flags, proxy, backups, upgrades, Docker |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Setup, tests, conventions, the public-domain dedication |
 | [SECURITY.md](SECURITY.md) | Reporting a vulnerability privately; what counts as critical |
