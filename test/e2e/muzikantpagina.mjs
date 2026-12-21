@@ -167,6 +167,7 @@ try {
       await a.click(fromDetail);
     }
     check(await focused(),w+' exact release is focused in Mijn opnames');
+    if (shots) await a.shot(`${shots}/muzikantpagina-manager-${w}.png`);
     check(await a.ev(`const r=document.querySelector('${row}'),p=document.getElementById('vIk'),b=r.getBoundingClientRect();
       return p.scrollWidth<=p.clientWidth+1&&b.top>=0&&b.bottom<=innerHeight&&[...r.querySelectorAll('button')].every(x=>x.offsetHeight>=44)`),
       w+' release row fits the actual pane with reachable controls');
