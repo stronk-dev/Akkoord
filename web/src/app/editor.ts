@@ -22,12 +22,10 @@ import { aroundHead, movableHeads, freeCol, moveBarAt, moveBoundary, snapBar, st
 import { $, esc, placePopup, ctxMenu, toast, playing, menu, overlay, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { dividerItems, dividerCss, headName, type DivAt } from './sheetdrag.ts';
-import { t } from './i18n.ts';
 import { verb } from './touch.ts';
 
 export interface EditorHooks {
   parts(): {mine:string[];names:string[]};
-  partsReady(): Promise<boolean>;
   tabEdit(next:string): void;
   tabGrip(sym:string, section:string): (number | null)[] | null;
   /** Diagram SVG and a short label for a chord as resolved in a section. */
@@ -316,7 +314,7 @@ function tabContext() {
   const names = namesFor(inst?.strings && inst.id !== 'guitar' ? inst.strings :
     tuning ? parseTuning(tuning).midi : [40,45,50,55,59,64]);
   const apply = (next: string) => {
-    if (ta.value !== base) { toast(t('tabsheet.textChanged')); return }
+    if (ta.value !== base) { toast('De tekst is intussen veranderd. Open de tab opnieuw.'); return }
     hooks.tabEdit(next);
     folds.redraw();
   };
@@ -360,11 +358,7 @@ export function editTabAt(row: number, column?: number): boolean {
 }
 
 /** All insertion points resolve to a row of the same original source. */
-let tabRequest = 0;
-export async function insertTab(row = rowColOf(ta.selectionStart).row, paste?:string) {
-  const request = ++tabRequest, source = ta.value;
-  if (!await hooks.partsReady() || request !== tabRequest) return;
-  if (source !== ta.value) { toast('De tekst is intussen veranderd. Open de tab opnieuw.'); return }
+export function insertTab(row = rowColOf(ta.selectionStart).row, paste?:string) {
   if (ta.readOnly) { toast('De tekst staat nu op slot.'); return }
   closePop();
   const {base,parts,time,names,apply} = tabContext();

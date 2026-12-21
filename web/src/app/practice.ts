@@ -309,8 +309,6 @@ function setTab(t: Tab) {
 export async function showPractice() {
   document.title = msg('rail.oefenen')+' · Akkoord';
   const q = new URLSearchParams(location.search);
-  // A direct list link wins over a prior exercise on this tab.
-  tab = q.get('tab') === 'wissels' ? 'wissels' : 'lijst';
   // ?bron=song:N|setlist:N|gig|lijst|coll:<id> [&sectie=…] [&oefening=wissels|reeks|mix]; old ?wissel=N|lijst still works.
   if (q.has('wissel')) { const w = q.get('wissel')!; bronSel = w === 'lijst' || w === 'rij' ? 'lijst' : 'song:' + w; bronSec = undefined; tab = 'wissels' }
   if (q.has('lijst')) tab = 'lijst';
@@ -1154,8 +1152,7 @@ async function openBar(section: string, fromTile = false, selected?: string) {
   if (section && !secs.includes(section)) secs.push(section);
   bar.innerHTML = `<span class="lbl">${icon('list')} ${msg('learn.list')}</span><select id="prBarSec" aria-label="${esc(msg('learn.which'))}"><option value="">${msg('learn.whole')}</option>${secs.map(s => `<option${s === section ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>
     <select id="prBarPart" aria-label="${esc(msg('learn.part'))}" hidden></select>
-    <span id="prBarPrivacy" class="small">${msg('firstchannel.private')}</span>
-    <input id="prBarNote" aria-describedby="prBarPrivacy" autocomplete="off" maxlength="200" placeholder="${esc(msg('learn.optional'))}" aria-label="${esc(msg('setlist.note'))}">
+    <input id="prBarNote" autocomplete="off" maxlength="200" placeholder="${esc(msg('learn.optional'))}" aria-label="${esc(msg('setlist.note'))}">
     <button class="pri" id="prBarAdd" disabled>${msg('common.loading')}</button>
     <span class="small" role="status" id="prBarMsg"></span>
     <button type="button" class="sm" data-x aria-label="${esc(msg('common.close'))}">${icon('x')}</button>`;
