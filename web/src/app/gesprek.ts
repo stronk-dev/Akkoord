@@ -1,3 +1,4 @@
+import { t as tx } from './i18n.ts';
 // "Alleen wij tweeën" or "Met onze bands" (DESIGN §10.10, docs/UX.md
 // "Gesprekken"): when two people of different bands get in touch after a
 // mutual match or an accepted contact request, the one who takes the step
@@ -33,11 +34,11 @@ export function pairFields(o: { other: string; mine: string; theirs?: string }):
   css();
   const n = 'pm' + uid();
   return `<fieldset class="pairpick">
-    <legend>Hoe praten jullie verder?</legend>
-    <label><input type="radio" name="${n}" value="pair" checked><span><b>${icon('chat')} Alleen wij tweeën</b>
-      <span class="small">Een gesprek tussen jou en ${esc(o.other)}. Niemand uit jullie bands leest mee.</span></span></label>
-    <label><input type="radio" name="${n}" value="bands"><span><b>${icon('space')} Met onze bands</b>
-      <span class="small">Een gedeelde ruimte tussen ${esc(o.mine)} en ${esc(o.theirs || 'die band')}: de leden en invallers van beide bands lezen mee.</span></span></label>
+    <legend>${tx('firstguide.who')}</legend>
+    <label><input type="radio" name="${n}" value="pair" checked><span><b>${icon('chat')} ${tx('firstguide.pair')}</b>
+      <span class="small">${tx('firstguide.private', { other: esc(o.other) })}</span></span></label>
+    <label><input type="radio" name="${n}" value="bands"><span><b>${icon('space')} ${tx('firstguide.both')}</b>
+      <span class="small">${tx('firstguide.shared', { mine: esc(o.mine), other: esc(o.theirs || tx('firstguide.otherBand')) })}</span></span></label>
   </fieldset>`;
 }
 

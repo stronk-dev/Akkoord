@@ -14,6 +14,9 @@ type Device struct {
 	Created int64  `json:"created"`
 	Seen    int64  `json:"seen"`
 	Current bool   `json:"current"`
+	Push    int64  `json:"push,omitempty"`
+	Service string `json:"service,omitempty"`
+	Kinds   string `json:"kinds,omitempty"`
 }
 type Account struct {
 	Recovery bool      `json:"recovery"`
@@ -47,16 +50,22 @@ func (s *Store) Account(ctx context.Context, acct int64, token string) (Account,
 	}
 	a.Fresh = s.FreshUntil(ctx, token)
 	a.First = a.Password == 0 && len(a.Passkeys) == 0
-	rows, err := s.DB.QueryContext(ctx, `SELECT s.ref,s.device,s.created_at,coalesce(s.seen,s.last_seen_at),s.token_hash=?
- FROM sessions s WHERE s.account_id=? ORDER BY 5 DESC,4 DESC`, HashToken(token), acct)
+	rows, err := s.DB.QueryContext(ctx, `SELECT s.ref,s.device,s.created_at,coalesce(s.seen,s.last_seen_at),s.token_hash=?,
+ coalesce(p.id,0),coalesce(p.endpoint,''),coalesce(p.kinds,'')
+ FROM sessions s LEFT JOIN push_subscriptions p ON p.session_hash=s.token_hash AND p.account_id=s.account_id
+ WHERE s.account_id=? ORDER BY 5 DESC,4 DESC`, HashToken(token), acct)
 	if err != nil {
 		return a, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var d Device
-		if err := rows.Scan(&d.Ref, &d.Label, &d.Created, &d.Seen, &d.Current); err != nil {
+		var endpoint string
+		if err := rows.Scan(&d.Ref, &d.Label, &d.Created, &d.Seen, &d.Current, &d.Push, &endpoint, &d.Kinds); err != nil {
 			return a, err
+		}
+		if d.Push != 0 {
+			d.Service = PushService(endpoint)
 		}
 		a.Devices = append(a.Devices, d)
 	}

@@ -40,7 +40,7 @@ try {
   check(await A.until(`return document.querySelector('nav.rail a[data-nav=ik]').classList.contains('on')&&document.querySelector('nav.rail a.on')?.dataset.nav==='ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='agenda'`), 'rail: Ik is lit on /ik/agenda');
   await A.ev(`document.getElementById('whoBtn').click()`);
   const rows = await A.until(`const m=document.querySelector('[role=menu]');return m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.querySelector('.mi-l').firstChild.textContent.trim())`);
-  check(JSON.stringify(rows) === JSON.stringify(['Anna · Wolven', 'Account', 'Instellingen', 'Probleem melden', 'Wat is nieuw', 'Uitloggen']), 'avatar menu: exactly the name · band row (opens Ik, U85), Account, Instellingen, Probleem melden, Wat is nieuw, Uitloggen', rows);
+  check(JSON.stringify(rows) === JSON.stringify(['Anna · Wolven', 'Instellingen', 'Probleem melden', 'Wat is nieuw', 'Uitloggen']), 'avatar menu: exactly the name · band row (opens Ik, U85), Instellingen, Probleem melden, Wat is nieuw, Uitloggen', rows);
   check(await A.ev(`const m=document.querySelector('[role=menu]');return m.querySelector('[role=menuitem]').getAttribute('aria-current')==='true'&&m.querySelectorAll('hr').length===1&&m.querySelector('hr').nextElementSibling.textContent.includes('Uitloggen')`), 'avatar menu: the name row is lit on Ik, a separator before Uitloggen');
   await shot(A, 'avatar-menu-1440');
   await A.ev(`document.getElementById('whoBtn').click()`);

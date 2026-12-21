@@ -71,6 +71,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'scene-prikbord') return n.post ? '/scene/prikbord/' + n.post : '/scene/prikbord';
   if (n.kind === 'scene-credit' || n.kind === 'scene-release' || n.kind === 'scene-post') return n.page && /^\/scene\/(?:bands\/\d+\/r\/\d+|muzikanten\/\d+(?:\/r\/\d+)?)$/.test(n.page) ? n.page : n.follow_band ? '/scene/bands/' + n.follow_band : '/scene/muzikanten';
   if (n.kind === 'scene-server') return opsPath(n.what, n.band);
+  if (n.kind === 'scene-digest') return '/ik#week';
   if (n.kind.startsWith('scene-')) return n.event ? '/scene/' + n.event : '/scene';
   // Moved or cancelled: the day itself; a deleted event (no id) opens the day it was on.
   if (n.kind === 'event') return n.event || !n.day ? eventPath(n.day, n.event) : eventPath(n.day) + '?dag=' + n.day;

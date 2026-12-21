@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strings"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -74,6 +75,35 @@ func setOut(sl store.Setlist) map[string]any {
 	return map[string]any{"id": sl.ID, "name": sl.Name, "rev": sl.Rev, "date": b.Date, "place": b.Place, "items": b.Items, "updated_at": sl.UpdatedAt}
 }
 
+// The client applies the same tempo and clock parsers as in the open set.
+// Keep these derived fields separate from the editable items and overrides.
+type setTiming struct {
+	Tempo    string `json:"tempo,omitempty"`
+	Duration string `json:"duration,omitempty"`
+}
+
+func timingFromChart(body string) (out setTiming) {
+	for len(body) > 0 {
+		var line string
+		line, body, _ = strings.Cut(body, "\n")
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			break
+		}
+		k, v, ok := strings.Cut(line, ":")
+		if !ok || len(v) > 96 {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(k)) {
+		case "tempo", "bpm":
+			out.Tempo = strings.TrimSpace(v)
+		case "duration", "duur", "length", "lengte", "tijd":
+			out.Duration = strings.TrimSpace(v)
+		}
+	}
+	return
+}
+
 func (s *server) listSetlists(w http.ResponseWriter, r *http.Request) {
 	ls, err := s.st.Setlists(r.Context(), member(r).Workspace.ID)
 	if err != nil {
@@ -83,6 +113,43 @@ func (s *server) listSetlists(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, len(ls))
 	for i, sl := range ls {
 		out[i] = setOut(sl)
+	}
+	if r.URL.Query().Get("timing") == "1" {
+		refs := map[int64][]int{}
+		timing := make([]map[int64]setTiming, len(out))
+		for i, sl := range out {
+			timing[i] = make(map[int64]setTiming)
+			for _, it := range sl["items"].([]SetItem) {
+				id := it.Song
+				if it.Version != 0 {
+					id = it.Version
+				}
+				if id != 0 {
+					refs[id] = append(refs[id], i)
+				}
+			}
+		}
+		ids := make([]int64, 0, len(refs))
+		for id := range refs {
+			ids = append(ids, id)
+		}
+		err = s.st.SetlistSources(r.Context(), member(r).Workspace.ID, ids, func(id int64, body string) {
+			t := timingFromChart(body)
+			if t != (setTiming{}) {
+				for _, i := range refs[id] {
+					timing[i][id] = t
+				}
+			}
+		})
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		for i, sl := range out {
+			if len(timing[i]) > 0 {
+				sl["timing"] = timing[i]
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

@@ -949,7 +949,15 @@ func (s *server) listNotices(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, withAlerts(ns)) // push.go: what a notification would say
+	out := withAlerts(ns)
+	if len(out) > 0 {
+		now := s.now()
+		if until := store.QuietUntil(s.st.PleinPrefsOf(r.Context(), member(r).Account), now); !until.IsZero() {
+			// An open tab defers its notifications, never the bell itself.
+			out[0].QuietMS = until.Sub(now).Milliseconds()
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // seenNotices: {ids: [...]} or {} for all.

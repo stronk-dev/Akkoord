@@ -59,6 +59,14 @@ type vaultReport struct {
 	Unknown    int    `json:"unknown"`
 }
 
+// encrypted reports the policy for new objects. Existing objects retain
+// their own header and may have been stored under an earlier policy.
+func (v *vaultService) encrypted() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.cfg.ActiveKey != ""
+}
+
 func (s *server) vaultReport() *vaultReport {
 	v := s.vault
 	if v == nil || v.storage == nil {
@@ -85,7 +93,8 @@ func (s *server) vaultReport() *vaultReport {
 	return r
 }
 
-// WithStorageWorker lets a machine hold recordings, with the app's storage
+// WithStorageWorker configures the app's local codec. It opens no listener.
+// A linked machine holds recordings, with the app's storage
 // settings in dir (made on first use). Remote writes fail closed, while the
 // app and local media stay available when something is missing.
 func WithStorageWorker(dir string) Option {

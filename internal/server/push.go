@@ -64,7 +64,8 @@ type Alert struct {
 
 type alertNotice struct {
 	store.BandNotice
-	Alert *Alert `json:"alert,omitempty"`
+	Alert   *Alert `json:"alert,omitempty"`
+	QuietMS int64  `json:"quiet_ms,omitempty"`
 }
 
 func nlDay(d string) string {
@@ -411,15 +412,16 @@ type pusher struct {
 	kick    chan struct{}
 	sem     chan struct{}
 	wg      sync.WaitGroup
-	// Quiet hours (23:00–09:00) hold "Nieuw van wie je volgt" until the
-	// morning: in memory only (after a restart the bell still has them).
+	// Defer only opaque tags. Recheck access, unread state, content and
+	// device preferences when quiet hours end. The bell survives a restart.
 	now  func() time.Time
 	zone *time.Location
-	held map[int64][]*Alert
+	held map[int64]map[string]bool
 }
 
-// pushQuiet: the hours a follow notice waits for the morning.
-func pushQuiet(t time.Time) bool { return t.Hour() >= 23 || t.Hour() < 9 }
+func (p *pusher) quiet(ctx context.Context, acct int64) bool {
+	return !store.QuietUntil(p.s.st.PleinPrefsOf(ctx, acct), p.now()).IsZero()
+}
 
 // withPush is for tests: which endpoints are allowed, and no waiting.
 func withPush(allow func(*url.URL) bool, retry ...time.Duration) Option {
@@ -436,7 +438,7 @@ func newPusher(s *server) *pusher {
 	if s.pushAllow != nil {
 		p.allow, p.delay, p.retry = s.pushAllow, 10*time.Millisecond, s.pushRetry
 	}
-	p.now, p.held = time.Now, map[int64][]*Alert{}
+	p.now, p.held = time.Now, map[int64]map[string]bool{}
 	if s.pushNow != nil {
 		p.now = s.pushNow
 	}
@@ -562,18 +564,16 @@ func (p *pusher) deliver(ctx context.Context, acct int64) {
 		}
 	}
 	p.s.st.SetPushMarks(ctx, acct, nb, nsc)
-	if pushQuiet(p.now().In(p.zone)) { // follow notices wait for the morning
-		keep := alerts[:0]
-		for _, a := range alerts {
-			if a.Kind == "volgen" {
-				p.mu.Lock()
-				p.held[acct] = append(p.held[acct], a)
-				p.mu.Unlock()
-				continue
-			}
-			keep = append(keep, a)
+	if len(alerts) > 0 && p.quiet(ctx, acct) {
+		p.mu.Lock()
+		if p.held[acct] == nil {
+			p.held[acct] = map[string]bool{}
 		}
-		alerts = keep
+		for _, a := range alerts {
+			p.held[acct][a.Tag] = true
+		}
+		p.mu.Unlock()
+		return
 	}
 	p.sendTo(subs, alerts)
 }
@@ -595,36 +595,35 @@ func (p *pusher) sendTo(subs []store.PushSub, alerts []*Alert) {
 	}
 }
 
-// releaseHeld: after the quiet hours, the follow notices held overnight
-// that are still unread (and still shown: a withdrawn release is not).
+// releaseHeld uses the current hours of each account independently.
 func (p *pusher) releaseHeld() {
-	if pushQuiet(p.now().In(p.zone)) {
-		return
-	}
 	p.mu.Lock()
-	held := p.held
-	p.held = map[int64][]*Alert{}
+	var accounts []int64
+	for acct := range p.held {
+		accounts = append(accounts, acct)
+	}
 	p.mu.Unlock()
 	ctx := context.Background()
-	for acct, alerts := range held {
+	for _, acct := range accounts {
+		if p.quiet(ctx, acct) {
+			continue
+		}
+		p.mu.Lock()
+		held := p.held[acct]
+		delete(p.held, acct)
+		p.mu.Unlock()
 		if p.key == nil || p.s.st.PushOff(ctx) {
-			return
+			continue
 		}
 		ns, err := p.s.st.AccountNotices(ctx, acct)
 		if err != nil {
 			continue
 		}
-		unread := map[string]*Alert{}
-		for _, n := range ns {
-			if a := alertOf(n); a != nil && !n.Read {
-				unread[a.Tag] = a
-			}
-		}
 		var send []*Alert
-		for _, a := range alerts {
-			if cur := unread[a.Tag]; cur != nil {
-				send = append(send, cur)
-				delete(unread, a.Tag) // once, even if it was held twice
+		for _, n := range ns {
+			if a := alertOf(n); a != nil && !n.Read && held[a.Tag] {
+				send = append(send, a)
+				delete(held, a.Tag)
 			}
 		}
 		if subs, err := p.s.st.PushSubs(ctx, acct, ""); err == nil && len(send) > 0 {
@@ -686,7 +685,7 @@ func (p *pusher) reminderCurrent(sub store.PushSub, a *Alert) bool {
 			return false
 		}
 		for _, n := range ns {
-			if n.Kind == "reminder" && !n.Read && n.At >= time.Now().Add(-pushFresh).UnixMilli() && *alertOf(n) == *a {
+			if n.Kind == "reminder" && !n.Read && *alertOf(n) == *a {
 				return true
 			}
 		}
@@ -780,7 +779,7 @@ func (s *server) pushRoutes(mux *http.ServeMux) {
 // getPush: whether the server sends push, its VAPID key, and this device's subscription.
 func (s *server) getPush(w http.ResponseWriter, r *http.Request) {
 	m := member(r)
-	out := map[string]any{"push": !s.st.PushOff(r.Context()) && s.push.publicKey() != "", "key": s.push.publicKey(), "subscribed": false, "kinds": []string{}}
+	out := map[string]any{"paused": s.st.PushPaused(r.Context(), m.Account, sessionToken(r)), "push": !s.st.PushOff(r.Context()) && s.push.publicKey() != "", "key": s.push.publicKey(), "subscribed": false, "kinds": []string{}}
 	subs, err := s.st.PushSubs(r.Context(), m.Account, sessionToken(r))
 	if err != nil {
 		serverErr(w, err)
@@ -798,6 +797,7 @@ func (s *server) getPush(w http.ResponseWriter, r *http.Request) {
 func (s *server) putPush(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Endpoint string `json:"endpoint"`
+		Resume   bool   `json:"resume"`
 		Keys     struct {
 			P256dh string `json:"p256dh"`
 			Auth   string `json:"auth"`
@@ -832,7 +832,11 @@ func (s *server) putPush(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := member(r)
-	id, err := s.st.SavePushSub(r.Context(), m.Account, sessionToken(r), deviceLabel(r.UserAgent()), store.PushSub{Endpoint: req.Endpoint, P256dh: p256, Auth: auth, Kinds: kinds})
+	id, err := s.st.SavePushSub(r.Context(), m.Account, sessionToken(r), deviceLabel(r.UserAgent()), store.PushSub{Endpoint: req.Endpoint, P256dh: p256, Auth: auth, Kinds: kinds, Resume: req.Resume})
+	if err == store.ErrConflict {
+		writeErr(w, 409, "device paused")
+		return
+	}
 	if err != nil {
 		serverErr(w, err)
 		return

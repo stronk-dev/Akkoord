@@ -1,3 +1,4 @@
+import { t as tx } from './i18n.ts';
 // "Nog eens samen spelen?" (DESIGN §7.0.3, UX §4n): the quiet card on a
 // jam's page the day after, for the people who played, and the "Speelde al
 // met je" hint wherever people are listed. Ticks are private: the server
@@ -51,7 +52,7 @@ export function samenCss() {
 export function playedHint(on: boolean | undefined) {
   if (!on) return '';
   samenCss();
-  return `<span class="smhint" title="Jullie wilden allebei nog eens samen spelen">${icon('note')}Speelde al met je</span>`;
+  return `<span class="smhint" title="${esc(tx('firstguide.playAgain'))}">${icon('note')}${tx('firstguide.played')}</span>`;
 }
 
 const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });

@@ -72,7 +72,7 @@ try {
   check(await A.until(`return (await (await fetch('/api/b/koperkapel/reminders')).json()).enabled===false`), 'Koperkapel off from De Wolven, no band switch');
   check(await A.until(`return /De Wolven aan · Koperkapel uit/.test(document.querySelector('[data-row=reminders] .srv').textContent)&&location.pathname.startsWith('/b/de-wolven/')`), 'the value follows; still in De Wolven');
   check((await call(A, 'GET', '/api/b/de-wolven/reminders')).j?.enabled === true, 'De Wolven stays on');
-  check(await A.ev(`return !!document.querySelector('[data-group=meldingen] #pvPush')&&!document.querySelector('#ikPrivacy #pvPush')&&!!document.querySelector('[data-group=meldingen] [data-field=moments]')`), 'Meldingen holds the push devices and the tips; Privacy not');
+  check(await A.ev(`return !!document.querySelector('[data-group=meldingen] #ntDevices')&&!document.querySelector('#pvPush')&&!!document.querySelector('[data-group=apparaten] #devices')&&!!document.querySelector('[data-group=meldingen] [data-field=moments]')`), 'Meldingen links to the single device list and keeps the tips');
   // Bandgesprekken stil, per band: Stil, and under it "Ook vermeldingen stil" (only with Stil).
   await A.click('[data-unfold=talkmute]');
   await A.until(`return !!document.querySelector('#ikTalkMute input[data-talkmute=koperkapel]:not([disabled])')`);

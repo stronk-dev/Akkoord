@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { playsFrom, songGroups, folded, SONG_GROUPS } from './songactions.ts';
+import { sheetTempo, playsFrom, songGroups, folded, SONG_GROUPS } from './songactions.ts';
 
 const ids = (g: ReturnType<typeof songGroups>) => g.map(x => `${x.id}: ${x.acts.map(a => a.id).join(' ')}${x.more.length ? ' | meer: ' + x.more.map(a => a.id).join(' ') : ''}`);
 
@@ -60,13 +60,22 @@ test('Liedacties leaves out what the song page shows elsewhere; lid-only items f
   ]);
 });
 
-test('the page menu only offers printing and discussion when their header buttons are absent', () => {
+test('the click uses the written tempo or the drummer’s practice tempo, with song assignments first', () => {
+  assert.equal(sheetTempo(93, ['drums'], []),93);
+  assert.equal(sheetTempo(0, ['drums'], ['gitaar']),100);
+  assert.equal(sheetTempo(0, ['gitaar'], ['drums']),0);
+  assert.equal(sheetTempo(0, [], ['drums']),100);
+  assert.equal(sheetTempo(0, [], []),0);
+});
+
+test('visible toolbar actions stay out of the song menu', () => {
   for (const phone of [false, true]) {
-    const groups = songGroups('page', { lid: true, plays: playsFrom(['zang']), has: id => phone || !['print', 'talk'].includes(id) });
+    const groups = songGroups('page', { lid: true, plays: playsFrom(['zang']), has: id => !['print','train','practice'].includes(id) && (phone || id!=='talk') });
     const all = groups.flatMap(g => [...g.acts, ...g.more].map(a => a.id));
     assert.equal(all.length, new Set(all).size);
     for (const id of ['edit','along','stage','roles','fill','kant']) assert.equal(all.includes(id), false);
-    for (const id of ['talk','print']) assert.equal(all.includes(id), phone);
+    assert.equal(all.includes('talk'), phone);
+    for (const id of ['print','train','practice']) assert.ok(!all.includes(id));
     assert.equal(all.at(-1), 'del');
   }
 });

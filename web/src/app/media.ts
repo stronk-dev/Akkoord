@@ -368,6 +368,7 @@ function finished() {
   const done = ups.filter(u => u.state === 'done').length, dup = ups.filter(u => u.state === 'dup').length, bad = ups.filter(u => u.state === 'fail').length;
   const keys = [...new Set(ups.map(u => u.key))];
   for (const k of keys) changed(k);
+  if(done)dispatchEvent(new CustomEvent('nightuploads',{detail:keys}));
   const quick = ups.filter(u => u.quick && u.state === 'done');
   if (quick.length) {
     const k = quick[quick.length - 1].key, one = quick.length === 1, what = one ? (quick[0].file.type.startsWith('video/') ? 'Video' : 'Foto') : `${quick.length} foto's/video's`;

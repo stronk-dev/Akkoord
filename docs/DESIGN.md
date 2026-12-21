@@ -673,9 +673,8 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   independent of following the band. It replaces that series in the band digest with one
   in-app question per person and series in weeks with a visible, confirmed, unanswered jam.
   The first count that week picks the earliest remaining date. Both the bell and its count
-  recheck visibility, blocks, attendance and the follow. The app has no quiet-hours setting;
-  the digest is in-app and made while the person has the app open (never a browser
-  notification, §10.8; a moved or cancelled event and a pending signup can be).
+  recheck visibility, blocks, attendance and the follow. Scene is one selectable
+  section of the account overview (see Weekoverzicht). Never a browser alert.
 - **Tiers.** Aanhang may call the agenda, Volgen, the event page and their own RSVP
   (`aanhangRoutes`); nothing that carries songs. Live: `changed/scene` with the event path, to
   the host band and every account with an answer.
@@ -1002,12 +1001,12 @@ withdrawn, hidden and refused items all give the same 404.
   the musician as kind `talk`, at most once per post per hour).
 - **Push** (§10.8): a new device kind *volgen* (*Nieuw van wie je volgt*), off by default even
   when push is on; payload the notice's band or person and its fixed line, never the post text or
-  the release note. Quiet hours 23–9 hold it.
+  the release note. The account's quiet hours hold it.
 - **Digest.** *Deze week in de scene* (§7.0.2) gains *Nieuw van wie je volgt*: up to five lines
   (owner and title), no numbers.
 - **E-mail** (§10.15): *Meldingen per e-mail* gains the kind *volgen*, off by default, only for a
   confirmed address. The usual rules: unread after 15 minutes, at most one mail per 15 minutes,
-  held between 23:00 and 08:00, the daily cap. The mail carries the owner's name, the fixed line
+  held during the account's quiet hours, the daily cap. The mail carries the owner's name, the fixed line
   and a link, never the post or note, with `List-Unsubscribe`.
 - **Feeds without an account.** `/p/{slug}/feed.rss` and `/muzikant/{slug}/feed.rss`: RSS 2.0
   with `atom:link rel=self`, one `<item>` per public release (title, the note, the page link, an
@@ -2037,7 +2036,7 @@ live sync, cards) is Overleg's, with the rules below on top.
   the person's quiet hours (`plein_prefs`, default 23:00–09:00) they wait in
   `plein_held` and are delivered after. The optional weekly digest *Uit je
   pleinen* (off by default) shows up to three recent lines per joined plein
-  on the Pleinen page, without numbers.
+  in the week in Ik, without numbers.
 - **Live:** a post, edit or hide pings every member who may read the pleinen
   (topic `talk`, path `/api/convs/{id}`); plein settings ping
   `/api/pleinen`.
@@ -2474,13 +2473,20 @@ docs/SOCIAL.md §8), *events* (a planned optie/bevestigd gig or rehearsal of
 the band moved or cancelled, a scene event you answered moved or
 cancelled), *wbw* (an expense with you, a Betaling to confirm or answered),
 and *volgen* (*Nieuw van wie je volgt*, §7.0.5: a band or musician you follow
-released something; off until ticked, and held between 23:00 and 09:00), and
+released something; off until ticked, and held during quiet hours), and
 *beheer* (*Serverpunten*, §6.4 *The server calls its admins*: a band request
 or a report waits, no or a stale backup, a nearly full disk, a machine
 offline; the row shows only for admins, on with the device for them, and no
 one else ever gets such a notice).
 Never moment cards, the weekly digests, shares, takes or anything
 promotional: those notice kinds have no alert.
+
+**Quiet hours.** One local interval per account (initially 23:00–09:00)
+defers push, open-tab alerts and notice mail. The browser supplies its zone
+when saving, with a fixed offset for older choices and servers without zone data. The bell remains available.
+A tab reads the delay on the first notice and rechecks when it expires.
+Push holds only notice tags in memory and rechecks the audience, unread
+state and device choices. Security mail and server shutdown remain immediate.
 
 **One text, made on the server.** `alertOf` (push.go) turns a notice of the
 bell (`store.AccountNotices`, the same audience rules) into
@@ -2578,8 +2584,10 @@ key: devices subscribe again on their next visit.
 (unique), p256dh, auth, kinds, the session's coarse device label, created,
 last accepted, failures. The page re-subscribes on every load while the
 setting is on (`PUT` upserts by endpoint; one per session). The service
-worker answers `pushsubscriptionchange`. Ik → Privacy lists them per
-device (device, push service, since, kinds) with *Verwijderen*; the
+worker answers `pushsubscriptionchange`. Ik → Apparaten joins push to
+the session by account and session hash. Only the push ID, provider and kinds
+join the public device fields. Stopping push sets `sessions.push_paused` until
+the next explicit switch-on. The
 account export has `push_subscriptions` (device, service, kinds, dates; no
 keys); deleting the account deletes them and the watermark.
 
@@ -3207,8 +3215,8 @@ kind in the last 30 days; deleting the account deletes it all.
 ticked) and the *Weekoverzicht*. A notice
 goes by mail only if it is still unread 15 minutes after it was made (the
 open tab and push come first), at most one mail per person per 15 minutes
-(several notices go together), never between 23:00 and 08:00 (server zone,
-Europe/Amsterdam; held until morning), never older than 12 hours. The
+(several notices go together), outside the person's quiet hours and never
+older than 12 hours. The
 content is the notice's `Alert` (§10.8: band, a short line, a link), read
 from the person's own notice list at send time, so the audience rules
 apply. Never lyrics or the text of a message. Every such mail carries
@@ -3217,10 +3225,17 @@ switch one kind or all of them off (`/m/u/…`, stateless, bound to the
 account and its current address; it can only switch mail off). Three
 refused deliveries in a row mark the address as not working.
 
-**Weekoverzicht.** Monday from 08:00, once per ISO week, only when there is
-something in it: per band the week's optie and bevestigd gigs and
-rehearsals (day, kind, start; never the place or notes), and counts of what
-waits for the person.
+**Weekoverzicht.** Migration 0175 extends `plein_prefs`. `GET/PUT
+/api/me/notifications` controls the account's quiet interval and the Band,
+Scene and Pleinen sections. The bell opens `/ik#week`, loaded on demand
+from `GET /api/me/week` with current audience checks. The mail option needs
+an enabled relay and a confirmed address, with consent in `mail_addresses`.
+Earlier band mail and in-app topics stay separate until the first explicit
+weekly edit. A quiet-hours or notice-kind edit never opts back into mail.
+Once per ISO week from Monday 08:00, outside quiet hours, mail the selected
+non-empty sections only. Band carries dates, event kinds, start times and
+counts. Scene has totals and Pleinen only a link when there is news. Never
+include places, notes, profile names, releases or message text in those lines.
 
 **Security mail.** Credential changes, address changes and a sign-in by
 e-mail also go to the confirmed address. Not a choice, no unsubscribe link.

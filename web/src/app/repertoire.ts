@@ -1,3 +1,5 @@
+import { invalReason } from './invalreason.ts';
+import { t as tx, locale } from './i18n.ts';
 // Repertoire answers (DESIGN §10.12, UX §4y, docs/SOCIAL.md §8.4):
 //
 //   - Bandinstellingen: "Overlap tonen bij invallers, prikbord en jams", a lid switches it (bandRepertoire).
@@ -11,7 +13,7 @@
 
 import { esc, api, toast, arm } from './core.ts';
 import { icon } from './icons.ts';
-import { parseTunes, knowsText } from './reppure.ts';
+import { parseTunes } from './reppure.ts';
 
 interface Can { ok: boolean; code?: string; message?: string }
 interface Info { on: boolean; songs: number; originals: number; taken_at?: number; next?: number; min_list: number; min_shown: number; per_day: number }
@@ -71,14 +73,14 @@ function css() {
 export function knowsHint(k: Knows | undefined, jullie = false) {
   if (!k) return '';
   css();
-  const what = jullie ? `${k.of} actieve nummers van jullie band` : `de ${k.of} nummers van deze setlijst`;
-  return `<span class="rphint" data-knows="${k.known}/${k.of}" title="Kent ${k.known} van ${what}. Welke nummers, laat Akkoord nooit zien.">${icon('list')}${knowsText(k, jullie)}</span>`;
+  const what = jullie ? tx('firstbook.active', { n: k.of }) : tx('firstbook.set', { n: k.of });
+  return `<span class="rphint" data-knows="${k.known}/${k.of}" title="${esc(tx('firstbook.tip', { known: k.known, what }))}">${icon('list')}${tx(jullie ? 'firstbook.theirs' : 'firstbook.knows', { n: k.known, total: k.of })}</span>`;
 }
 
 const when = (s: number) => {
   const d = new Date(s * 1000), today = new Date(), tom = new Date(Date.now() + 864e5);
-  const day = d.toDateString() === today.toDateString() ? 'vandaag' : d.toDateString() === tom.toDateString() ? 'morgen' : d.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
-  return `${day} ${d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}`;
+  const day = d.toDateString() === today.toDateString() ? tx('firstbook.today') : d.toDateString() === tom.toDateString() ? tx('firstbook.tomorrow') : d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
+  return `${day} ${d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}`;
 };
 
 // ---------- Bandinstellingen ----------
@@ -127,31 +129,31 @@ export async function tunebook(el: HTMLElement) {
   el.hidden = false;
   const b = r.j, blocked = !b.can.ok, dis = blocked ? ' disabled' : '';
   el.innerHTML = `<section class="rpsec" id="rpOwn" aria-labelledby="rpOwnH">
-    <h3 id="rpOwnH">${icon('note')} Nummers die ik ken</h3>
-    <p class="rplead">Covers die je kunt meespelen, ook buiten je bands. <b>Alleen jij ziet deze lijst.</b> Een band die repertoire-overlap aanzette, ziet bij je invalantwoord of prikbordreactie alleen een getal, zoals <i>kent 9 van de 14</i>. De nummers van je eigen bands tellen al mee als die band het aanzette.</p>
-    ${blocked ? `<p class="rpnote rpwarn" id="rpRefused">${icon('lock')}<span>${esc(b.can.message ?? 'Dit kan niet vanuit dit account.')}</span></p>` : ''}
+    <h3 id="rpOwnH">${icon('note')} ${tx('firstbook.heading')}</h3>
+    <p class="rplead">${tx('firstbook.intro')}</p>
+    ${blocked ? `<p class="rpnote rpwarn" id="rpRefused">${icon('lock')}<span>${esc(invalReason(b.can, tx('firstsub.forbidden')))}</span></p>` : ''}
     <form class="rpadd" id="rpAdd">
-      <label>Titel<input name="title" maxlength="120" autocomplete="off" placeholder="bv. Jolene"${dis}></label>
-      <label>Artiest<input name="artist" maxlength="120" autocomplete="off" placeholder="bv. Dolly Parton"${dis}></label>
-      <button class="pri"${dis}>${icon('plus')} Toevoegen</button>
+      <label>${tx('firstbook.title')}<input name="title" maxlength="120" autocomplete="off" placeholder="${esc(tx('firstbook.titlePh'))}"${dis}></label>
+      <label>${tx('firstbook.artist')}<input name="artist" maxlength="120" autocomplete="off" placeholder="${esc(tx('firstbook.artistPh'))}"${dis}></label>
+      <button class="pri"${dis}>${icon('plus')} ${tx('firstbook.add')}</button>
     </form>
-    <details class="rppaste" id="rpPaste"${pasteOpen ? ' open' : ''}><summary>${icon('right')} Een hele lijst plakken</summary>
-      <div><textarea id="rpText" aria-label="Lijst met nummers" placeholder="Hey Jude - The Beatles&#10;Jolene - Dolly Parton&#10;Zoutelande - BLØF"${dis}></textarea>
-      <div class="row"><button class="pri" id="rpPasteGo"${dis}>${icon('plus')} Alles toevoegen</button><span class="small" id="rpPasteSum">Eén nummer per regel: titel - artiest.</span></div></div>
+    <details class="rppaste" id="rpPaste"${pasteOpen ? ' open' : ''}><summary>${icon('right')} ${tx('firstbook.paste')}</summary>
+      <div><textarea id="rpText" aria-label="${esc(tx('firstbook.list'))}" placeholder="Hey Jude - The Beatles&#10;Jolene - Dolly Parton&#10;Zoutelande - BLØF"${dis}></textarea>
+      <div class="row"><button class="pri" id="rpPasteGo"${dis}>${icon('plus')} ${tx('firstbook.addAll')}</button><span class="small" id="rpPasteSum">${tx('firstbook.line')}</span></div></div>
     </details>
-    ${b.songs.length ? `<div class="rphead"><b id="rpCount">${b.songs.length} ${b.songs.length === 1 ? 'nummer' : 'nummers'}</b><button class="sm" id="rpClear">Alles weghalen</button></div>
-      <ul class="rplist" id="rpList">${b.songs.map(t => `<li data-tune="${t.id}"><span class="t"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></span><button class="sm" data-rm="${t.id}" aria-label="${esc(t.title)} weghalen" data-tip="Weghalen">${icon('x')}</button></li>`).join('')}</ul>`
-      : '<p class="rpempty" id="rpEmpty">Nog geen nummers. Voeg er een toe, of plak je lijst.</p>'}
-    ${b.pending ? `<p class="rpnote" id="rpPending">${icon('calendar')}<span>Je wijzigingen tellen mee vanaf ${esc(when(b.from))}. Een lijst wordt hoogstens één keer per dag bijgewerkt, zodat niemand hem kan uitpluizen.</span></p>` : ''}
-    <p class="rpfine">Titel en artiest zijn allebei nodig. Hoogstens ${b.max} nummers. Een getal verschijnt pas bij een lijst van minstens ${b.min_list} nummers en als je er minstens ${b.min_shown} van kent. Wat een band over je zag, wordt nergens bewaard. Je lijst zit in je eigen export (Ik → Instellingen → Je gegevens en hulp).</p>
+    ${b.songs.length ? `<div class="rphead"><b id="rpCount">${tx(b.songs.length === 1 ? 'firstbook.single' : 'firstbook.count', { n: b.songs.length })}</b><button class="sm" id="rpClear">${tx('firstbook.clear')}</button></div>
+      <ul class="rplist" id="rpList">${b.songs.map(t => `<li data-tune="${t.id}"><span class="t"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></span><button class="sm" data-rm="${t.id}" aria-label="${esc(tx('firstcard.remove', { item: t.title }))}" data-tip="${esc(tx('firstbook.remove'))}">${icon('x')}</button></li>`).join('')}</ul>`
+      : `<p class="rpempty" id="rpEmpty">${tx('firstbook.empty')}</p>`}
+    ${b.pending ? `<p class="rpnote" id="rpPending">${icon('calendar')}<span>${tx('firstbook.pending', { from: esc(when(b.from)) })}</span></p>` : ''}
+    <p class="rpfine">${tx('firstbook.privacy', { max: b.max, min: b.min_list, match: b.min_shown })}</p>
   </section>`;
   const add = async (songs: { title: string; artist: string }[], skipped = 0) => {
     const s = await api<{ added: number; dupes: number; bad: number }>('POST', '/api/me/repertoire', { songs });
-    if (!s.ok) { toast(s.j?.message ?? 'Toevoegen lukte niet.', 5000, 'shake'); return false }
+    if (!s.ok) { toast(invalReason(s.j, tx('firstbook.addFailed')), 5000, 'shake'); return false }
     const bad = s.j.bad + skipped;
-    const parts = [s.j.added === 1 ? '1 nummer toegevoegd' : `${s.j.added} nummers toegevoegd`];
-    if (s.j.dupes) parts.push(`${s.j.dupes} stond${s.j.dupes === 1 ? '' : 'en'} er al`);
-    if (bad) parts.push(`${bad} zonder artiest overgeslagen`);
+    const parts = [s.j.added === 1 ? tx('firstbook.added') : tx('firstbook.addedMore', { n: s.j.added })];
+    if (s.j.dupes) parts.push(tx(s.j.dupes === 1 ? 'firstbook.duplicate' : 'firstbook.duplicates', { n: s.j.dupes }));
+    if (bad) parts.push(tx('firstbook.skipped', { n: bad }));
     toast(parts.join(', ') + '.', 4500, s.j.added ? 'nod' : undefined);
     return true;
   };
@@ -159,7 +161,7 @@ export async function tunebook(el: HTMLElement) {
   f.onsubmit = async e => {
     e.preventDefault();
     const title = (f.elements.namedItem('title') as HTMLInputElement).value.trim(), artist = (f.elements.namedItem('artist') as HTMLInputElement).value.trim();
-    if (!title || !artist) { toast(title ? 'Vul ook de artiest in.' : 'Vul een titel in.', 3000, 'shake'); (f.elements.namedItem(title ? 'artist' : 'title') as HTMLInputElement).focus(); return }
+    if (!title || !artist) { toast(title ? tx('firstbook.artistNeed') : tx('firstbook.titleNeed'), 3000, 'shake'); (f.elements.namedItem(title ? 'artist' : 'title') as HTMLInputElement).focus(); return }
     if (await add([{ title, artist }])) { await tunebook(el); el.querySelector<HTMLInputElement>('#rpAdd [name=title]')?.focus() }
   };
   const det = el.querySelector<HTMLDetailsElement>('#rpPaste')!;
@@ -167,24 +169,24 @@ export async function tunebook(el: HTMLElement) {
   const ta = el.querySelector<HTMLTextAreaElement>('#rpText')!, sum = el.querySelector<HTMLElement>('#rpPasteSum')!;
   ta.oninput = () => {
     const p = parseTunes(ta.value);
-    sum.textContent = ta.value.trim() ? `${p.songs.length} ${p.songs.length === 1 ? 'nummer' : 'nummers'} herkend${p.bad.length ? `, ${p.bad.length} zonder artiest` : ''}.` : 'Eén nummer per regel: titel - artiest.';
+    sum.textContent = ta.value.trim() ? `${tx(p.songs.length === 1 ? 'firstbook.recognisedOne' : 'firstbook.recognised', { n: p.songs.length })}${p.bad.length ? `, ${tx('firstbook.noArtist', { n: p.bad.length })}` : ''}.` : tx('firstbook.line');
   };
   el.querySelector<HTMLButtonElement>('#rpPasteGo')!.onclick = async () => {
     const p = parseTunes(ta.value);
-    if (!p.songs.length) { toast('Geen nummers herkend. Schrijf ze als titel - artiest, één per regel.', 4500, 'shake'); return }
+    if (!p.songs.length) { toast(tx('firstbook.none'), 4500, 'shake'); return }
     if (await add(p.songs, p.bad.length)) { pasteOpen = false; tunebook(el) }
   };
   el.querySelector<HTMLElement>('#rpList')?.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-rm]');
     if (!b) return;
     const s = await api('DELETE', '/api/me/repertoire/' + b.dataset.rm);
-    if (!s.ok) { toast('Weghalen lukte niet.', 3000, 'shake'); return }
+    if (!s.ok) { toast(tx('firstbook.removeFail'), 3000, 'shake'); return }
     tunebook(el);
   });
   const clear = el.querySelector<HTMLElement>('#rpClear');
-  if (clear) clear.onclick = () => arm(clear, 'Echt alles weghalen?', async () => {
+  if (clear) clear.onclick = () => arm(clear, tx('firstbook.clearAsk'), async () => {
     const s = await api('DELETE', '/api/me/repertoire');
-    toast(s.ok ? 'Je lijst is leeg.' : 'Weghalen lukte niet.', 3000, s.ok ? 'nod' : 'shake');
+    toast(s.ok ? tx('firstbook.cleared') : tx('firstbook.removeFail'), 3000, s.ok ? 'nod' : 'shake');
     tunebook(el);
   });
 }

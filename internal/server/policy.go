@@ -59,8 +59,8 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 - **Leeftijdsverklaring**: dat je hebt aangevinkt 16 jaar of ouder te zijn, met de datum. Geen geboortedatum. Grondslag: de overeenkomst. Bewaard zolang je account bestaat.
 - **Accounts die lang niet gebruikt zijn**: niets verdwijnt vanzelf. Is een account {{maanden}} maanden niet gebruikt (geen bezoek en geen inlog), dan ziet de beheerder het in een lijst en beslist per account of het weg kan. Verwijderen gaat net als *Account verwijderen*: wat je voor een band maakte blijft bij die band, onder je naam.
 - **Apparaten**: een sessiecookie en een grove omschrijving van je apparaat (zoals "Firefox · Macintosh"), voor *Mijn apparaten*. Bewaard tot je uitlogt, of 400 dagen na je laatste bezoek.
-- **Meldingen op je apparaat** (alleen als je ze aanzet): het adres dat je browser ons geeft om meldingen te bezorgen, met de sleutels om ze te versleutelen, en welke soorten je wilt. Per apparaat; weg als je het uitzet, uitlogt of je account verwijdert.
-- **E-mailadres** (alleen als je het zelf toevoegt): voor de meldingen per mail die je kiest, het weekoverzicht als je dat aanzet, beveiligingsmeldingen over je account en een herstellink als je je apparaat kwijt bent. De beheerder van deze server kan het zien, voor hulp bij inloggen; je bandleden niet. Een niet bevestigd adres is na een dag weg; een bevestigd adres tot je het verwijdert of je account verwijdert. [[haal deze regel weg als je e-mail niet gebruikt]]
+{{device}}
+{{email}}
 - **IP-adressen**: alleen in het geheugen, tegen misbruik (te veel pogingen). Bij een openbare *Band aanvragen* bewaren we een grof deel (de eerste drie getallen) 30 dagen.
 - **Meldingen zonder account** (/melden, over een openbare pagina of geheime luisterlink): wat je invult, met je naam en contactgegevens om je over de beslissing te laten weten. Alleen de beheerder ziet naam en contact, de band nooit. Naam en contact gaan 6 maanden na de beslissing weg; de melding zelf en de beslissing blijven.
 - **Vragen aan een band via de openbare bandpagina** (*Vraag het de band*): je naam, hoe de band je bereikt (telefoon of e-mail), wanneer en je vraag. Alleen de leden en invallers van die band zien het, in hun eigen kanaal; het staat nooit op de pagina. Weg na 90 dagen, of eerder als de band het weghaalt. We bewaren er geen IP-adres of apparaat bij.
@@ -77,21 +77,23 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 ## Met wie we iets delen
 Alleen als jij er zelf om vraagt:
 - **LRCLIB** krijgt artiest en titel als je in de importer een songtekst opzoekt. Bij het ophalen van tekst gaat alleen het nummer van de gekozen opname mee.
-- Als je online naar een liedje of afspeellink zoekt, kan de server de artiest, titel of een opnamecode opvragen bij **MusicBrainz, iTunes, Deezer, Cover Art Archive, YouTube** en, als de beheerder sleutels heeft ingesteld, **Spotify**. De beheerder kan Deezer uitzetten. Deze diensten krijgen geen accountgegevens, bandgegevens, bladen of audio. Met Alleen lokaal zoek je zonder externe diensten.
+{{lookup}}
 - **YouTube** (youtube-nocookie.com, of youtube.com als je dat kiest) en **Spotify** krijgen het nummer van de video of het lied als je op een ingesloten speler drukt. Uit te zetten of te kiezen in Ik → Instellingen.
-- **Spotify**, als je in Ik → Instellingen je eigen Spotify koppelt: Akkoord bewaart je koppeling versleuteld en stuurt alleen de naam van een afspeellijst die jij kiest en de Spotify-nummers die al bij jullie liedjes staan. Zet je Hele nummers aan, dan krijgt Spotify ook waar je in het nummer bent en op welk apparaat het speelt, alleen als jij afspeelt, pauzeert of verspringt; de speler van Spotify laadt dan in je browser (sdk.scdn.co). Spotify vraagt daarbij toestemming voor je naam en e-mailadres; Akkoord vraagt die niet op en bewaart niets van wat Spotify terugstuurt. Nooit teksten, akkoorden, bandnamen of leden. Ontkoppelen wist de koppeling meteen. [[haal deze regel weg als je Koppelen per lid niet aanzet]]
+{{spotify}}
 {{frameworks}}
-- **De pushdienst van je browsermaker** (Google, Mozilla, Apple of Microsoft) bezorgt een melding als je meldingen op een apparaat aanzet en Akkoord dicht is. Het bericht is versleuteld: de pushdienst ziet dat er iets binnenkomt, niet wat. Er staan nooit songteksten of berichten in. [[haal deze regel weg als je pushmeldingen uitzet met akkoord admin set push off]]
-- **De mailserver van de beheerder** ([[naam van je mailprovider of hoster]]) verstuurt de mail als je een e-mailadres toevoegt. Mail is niet versleuteld zoals een pushmelding: de mailserver en je eigen mailprovider kunnen hem lezen. Er staan nooit songteksten of berichten in. [[haal deze regel weg als je e-mail niet gebruikt]]
+{{push}}
+{{relay}}
 Waar de server staat: [[kies er één: "De server staat bij de beheerder thuis, in (land). Er is geen hostingbedrijf dat de gegevens bewaart." of "De server is gehuurd bij (hostingbedrijf) in (land), dat de gegevens voor ons bewaart."]]
-[[als er een proxy voor staat, bijvoorbeeld: "Het verkeer loopt via Cloudflare (VS), dat de verbinding beveiligt en doorgeeft. Cloudflare slaat geen liedjes, teksten of opnames op." Anders: haal deze regel weg.]]
+[[Vermeld hier of het verkeer via een tussenpartij loopt, welke gegevens die verwerkt en waar.]]
 Back-ups staan [[waar: "op een tweede schijf bij de beheerder thuis" of "bij (bedrijf) in (land)"]] en worden [[hoe lang]] bewaard.
 
-## Wat openbaar is (alleen als een band dat aanzet)
-- **Openbare bandpagina**: wat een lid van de band aanzet (de tekst over de band, links, logo en bandfoto, optredens, takes die Openbaar zijn), en de naam en foto van een bandlid alleen als dat lid dat zelf aanzet. Locatiegegevens van de bandfoto halen we weg voordat we hem bewaren.
-- **Openbare uitgaven**: een take die de band als eigen werk uitbrengt voor *Iedereen*, op de openbare bandpagina, in een RSS-feed voor podcast-apps en als speler om in te sluiten op een andere site. Hoes, titel, datum en de toelichting van de band; nooit songtekst, akkoorden of namen van leden. Een cover wordt nooit openbaar. Niemand ziet tellers. Downloaden alleen als de band dat per uitgave aanzet.
-- **Openbare agenda** (/uitagenda, met een iCal- en een RSS-feed): optredens, open jams en open repetities die de band Openbaar maakt, met soort, band, dag en tijd, regio en de tekst van de band. Nooit het adres, en nooit wie er komen of meespelen. [[haal deze regel weg als je de openbare agenda uitzet met akkoord admin set public_agenda off]]
-Het adres van een evenement zie je pas als je bent ingelogd en je hebt aangemeld.
+{{pages}}
+{{musician}}
+{{discover}}
+{{agenda}}
+
+## Delen via een geheime luisterlink
+{{preview}}
 
 ## Jouw rechten
 Je mag zien wat we van je hebben, het meenemen, laten verbeteren of laten verwijderen.
@@ -220,11 +222,7 @@ func (s *server) policyPage(key string) http.HandlerFunc {
 		// The Lang niet gebruikt threshold (Beheer → Mensen), also in the
 		// operator's own text while it keeps the {{maanden}} fill-in.
 		if key == "privacy" {
-			line := ""
-			if c, err := s.st.Frameworks(r.Context()); err == nil && c.On {
-				line = "- **Video en live via FrameWorks**. Bij gebruik gaan video’s en livebeelden naar FrameWorks. Tijdens het kijken krijgt FrameWorks je IP-adres. Akkoord stuurt geen accountgegevens, namen, liedteksten of chatberichten."
-			}
-			text = strings.ReplaceAll(text, "{{frameworks}}", line)
+			text = renderModules(text, s.privacyModules(r.Context()))
 		}
 		text = strings.ReplaceAll(text, inactiveToken, strconv.Itoa(s.st.InactiveMonths(r.Context())))
 		text = strings.ReplaceAll(text, eveningKeepToken, strconv.Itoa(store.EveningKeepDays))

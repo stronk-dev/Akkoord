@@ -4,7 +4,7 @@
 // subscription (pushManager is stubbed: headless has no push service). Joris
 // mentions him: the open tab shows a local notification (Notification and
 // showNotification are spied), not for the page he is looking at, and not for
-// a kind he switched off. Ik → Privacy lists the device. The admin switches
+// a kind he switched off. Ik → Instellingen → Apparaten lists the device. The admin switches
 // push off with the CLI: the setting says "Uitgezet door de beheerder", the
 // subscription is gone, local notifications still come.
 // usage: node test/e2e/notify.mjs <baseURL> <newWolven> <directWolven> <bin> <db>   (see runner.mjs)
@@ -69,6 +69,11 @@ try {
   check(await L.until(`return /^Aan · 5 van 7/.test(document.querySelector('[data-row=notify] .srv').textContent)`), 'the row says Aan · 5 van 7 soorten');
   if (SHOTS) { await L.ev(`document.getElementById('ntGrid').scrollIntoView()`); await sleep(200); await L.shot(`${SHOTS}/notify-settings-1280.png`) }
 
+  // The chosen interval, not the runner clock, decides whether the next mention is shown.
+  await L.until(`return !!document.querySelector('#plPrefs')`);
+  if (await L.ev(`return document.querySelector('#sre-pleinrust').hidden`)) await L.click('[data-unfold=pleinrust]');
+  await L.click('#plPrefs [name=quiet]');
+  check(await L.until(`return !(await (await fetch('/api/me/notifications')).json()).quiet`), 'switch off account quiet hours before testing delivery');
   // ---------- a mention: a local notification from the live channel ----------
   await L.go('/liedjes');
   await sleep(500);
@@ -109,6 +114,17 @@ try {
   const wide = await L.ev(`return document.documentElement.scrollWidth - innerWidth`);
   check(wide <= 1, 'phone: no sideways scroll', wide);
   if (SHOTS) { await sleep(200); await L.shot(`${SHOTS}/notify-settings-390.png`) }
+  for (const [width, height] of [[390,844],[1440,900]]) {
+    await L.size(width,height);
+    await L.go('/ik/instellingen#meldingen');
+    await L.until(`return !!document.querySelector('#plPrefs')`);
+    if (await L.ev(`return document.querySelector('#sre-pleinrust').hidden`)) await L.click('[data-unfold=pleinrust]');
+    check(await L.until(`const f=document.querySelector('#plPrefs');return f.offsetWidth&&f.querySelector('[name=channel]').offsetWidth&&!f.querySelector('[name=quiet]').checked&&f.querySelector('[name=channel] option[value=mail]').disabled&&document.documentElement.scrollWidth<=innerWidth+1`), `${width}: weekly settings fit and mail needs a confirmed address`);
+    await L.click('#plPrefs [name=band]');
+    check(await L.until(`const prefs=await (await fetch('/api/me/notifications')).json();return prefs.band===${width===390}&&prefs.scene&&!prefs.digest&&!prefs.email`), `${width}: only my band section changed`);
+    await L.click('#plPrefs [data-delivery] a');
+    check(await L.until(`return document.querySelector('#ovWeek')?.open&&!!document.querySelector('#ovWeekBody a[href$="#plRustH"]')&&document.documentElement.scrollWidth<=innerWidth+1`), `${width}: read this week in Ik`);
+  }
   await L.size(1440, 900);
   await L.go('/ik/instellingen#meldingen');
   await L.until(`return !!document.getElementById('ntGrid')`);
@@ -119,10 +135,18 @@ try {
 
   // ---------- Ik → Instellingen → Meldingen: the device, removable ----------
   await L.go('/ik/instellingen#meldingen');
-  const dev = await L.until(`const t=document.getElementById('pvPush')?.textContent??'';return t.includes('dit apparaat')&&t`);
-  check(!!dev && dev.includes('via Google'), 'Meldingen: this device gets push via Google', dev || await L.ev(`const a=await fetch('/api/me/privacy'),b=await fetch('/api/push/devices');return [location.pathname,[...document.querySelectorAll('.ikpane')].filter(x=>!x.hidden).map(x=>x.id),document.querySelector('.view.active,[id^=v].active')?.id,document.title,a.status,b.status,await b.text(),(document.getElementById('ikPrivacy')?.textContent??'').slice(0,300)]`));
-  check(await L.ev(`return !document.querySelector('#ikPrivacy #pvPush')&&document.querySelector('[data-row=pushdevs] .srv').textContent.startsWith('1 ·')`), 'the devices are listed under Meldingen, not Privacy');
-  if (SHOTS) { await L.ev(`const b=document.querySelector('[data-unfold=pushdevs]');if(b.getAttribute('aria-expanded')==='false')b.click();document.getElementById('pvPush').scrollIntoView()`); await sleep(200); await L.shot(`${SHOTS}/notify-devices-1280.png`) }
+  await L.until(`return !!document.querySelector('#ntDevices')`);
+  await L.click('#ntDevices');
+  const dev = await L.until(`const d=document.querySelector('#devices .grant');return d?.offsetWidth&&d.querySelector('[data-current]')&&d.textContent`);
+  check(!!dev && dev.includes('via Google') && dev.includes('Ingelogd'), 'one row for my sign-in and notifications via Google', dev);
+  check(await L.ev(`return !document.querySelector('#pvPush,[data-row=pushdevs]')&&document.querySelector('#devVal').textContent.includes('1 met push')`), 'device count and push status share one list');
+  if (SHOTS) { await L.shot(`${SHOTS}/notify-devices-1280.png`) }
+  await L.click('#devices [data-pushdel]');
+  check(await L.until(`const p=await (await fetch('/api/push')).json();return p.paused&&!p.subscribed&&!document.querySelector('#devices [data-pushdel]')&&!!document.querySelector('#devices .grant')&&!document.getElementById('ntOn').checked`), 'push stops without signing out');
+  await L.go('/ik/instellingen#meldingen');
+  await L.until(`return !!document.getElementById('ntOn')`);
+  await L.ev(`document.getElementById('ntOn').click()`);
+  check(await L.until(`return (await (await fetch('/api/push')).json()).subscribed`), 'only switching on again resumes push');
 
   // ---------- the admin switches push off ----------
   cli('set', 'push', 'off');

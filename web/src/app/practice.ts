@@ -1067,21 +1067,21 @@ let barSong: number | null = null, sectionsOf: () => string[] = () => [];
 export function practiceSong(id: number | null, sections: () => string[]) {
   sectionsOf = sections;
   let btn = document.getElementById('sPractice');
-  const bar = $('vSongs').querySelector('#sPrepare');
+  const bar = $('songButtons');
   if (!btn && bar) {
     btn = document.createElement('button');
-    btn.id = 'sPractice'; btn.className = 'sm'; btn.innerHTML = icon('list'); btn.setAttribute('aria-label', msg('context.myList'));
+    btn.id = 'sPractice'; btn.className = 'sm'; btn.innerHTML = icon('list') + ` ${esc(msg('songs.work'))}<span class="compactLabel" aria-hidden="true">${esc(msg('songs.practiceShort'))}</span>`; btn.setAttribute('aria-label', msg('songs.workLabel'));
     btn.dataset.tip = msg('learn.myListHint');
     btn.onclick = () => { const b = document.getElementById('prBar'); if (b && !b.hidden) b.hidden = true; else if (barSong) openBar('') };
-    bar.append(btn);
+    $('sPrint').after(btn);
   }
   let tr = document.getElementById('sTrain');
   if (!tr && bar) {
     tr = document.createElement('button');
-    tr.id = 'sTrain'; tr.className = 'sm'; tr.innerHTML = icon('repeat'); tr.setAttribute('aria-label', msg('learn.theseChords'));
+    tr.id = 'sTrain'; tr.className = 'sm'; tr.innerHTML = icon('chords') + ` ${esc(msg('songs.train'))}<span class="compactLabel" aria-hidden="true">${esc(msg('rail.grepen'))}</span>`; tr.setAttribute('aria-label', msg('songs.train'));
     tr.dataset.tip = msg('learn.trainSong');
     tr.onclick = () => { if (barSong) nav(`/oefenen?bron=song:${barSong}`) };
-    bar.append(tr);
+    btn!.after(tr);
   }
   if (btn) btn.hidden = !id || !app.me;
   if (tr) tr.hidden = !id || !app.me;

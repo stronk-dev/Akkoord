@@ -1,3 +1,4 @@
+import { t as tx } from './i18n.ts';
 import { coffeeButton } from './coffee.ts';
 import { offerTrial } from './trialinvite.ts';
 import { viewSwitch, type Mode } from './regionmap.ts';
@@ -760,10 +761,10 @@ export async function cardPrikbord(el: HTMLElement) {
   const mine = r.j.filter(p => !p.band && p.kind === 'beschikbaar');
   const open = mine.find(p => !p.closed_at && daysLeft(p) > 0);
   el.hidden = false;
-  el.innerHTML = `<h3>Beschikbaar op het prikbord</h3>
-    <p class="small">Zoek je een band? Zet een <b>Beschikbaar</b> op het prikbord: wat je speelt, waar, en waar je naar zoekt (een vaste band, invallen, een project, jammen). Je bericht toont geen naam; bands tonen interesse en pas als jij ook wilt, zien jullie elkaars naam. Je Muzikantkaart moet daarvoor aan staan.</p>
+  el.innerHTML = `<h3>${tx('firstchannel.board')}</h3>
+    <p class="small">${tx('firstchannel.boardHow')}</p>
     ${open ? `<ul class="pklist">${[open].map(p => `<li>${card(p)}</li>`).join('')}</ul>` : ''}
-    <div class="row">${open ? `<a class="btn" href="/scene/prikbord/${open.id}">${icon('heart')} Interesse bekijken</a>` : `<a class="btn pri" href="/scene/prikbord/nieuw?soort=beschikbaar" id="mkBeschikbaar">${icon('plus')} Beschikbaar plaatsen</a>`}<a class="btn" href="/scene/prikbord">${icon('flag')} Naar het prikbord</a></div>`;
+    <div class="row">${open ? `<a class="btn" href="/scene/prikbord/${open.id}">${icon('heart')} ${tx('firstchannel.interest')}</a>` : `<a class="btn pri" href="/scene/prikbord/nieuw?soort=beschikbaar" id="mkBeschikbaar">${icon('plus')} ${tx('firstchannel.offering')}</a>`}<a class="btn" href="/scene/prikbord">${icon('flag')} ${tx('firstchannel.goBoard')}</a></div>`;
 }
 
 /** Posts as list items with their cards (a musician's page: the bands on the card). */

@@ -46,6 +46,7 @@ let events: Ev[] = [];
 let avail: Avail[] = [];
 let form: { kind: string; entry?: Entry } | null = null;
 let accepting = 0;
+let feeTarget = 0;
 /** The faders recall their positions once when the Pot opens, not on every redraw. */
 let recall = true;
 /** The member whose lines Regels shows alone (a tap on their channel), 0 for everyone. */
@@ -61,6 +62,9 @@ export async function showPot(el: HTMLElement) {
   if (!document.getElementById('potCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'potCss', textContent: CSS }));
   installStaffCss();
   host = el;
+  const query = new URLSearchParams(location.search);
+  feeTarget = lid() ? Number(query.get('gage')) : 0;
+  if (feeTarget && /^\d{4}$/.test(query.get('jaar') ?? '')) year = query.get('jaar')!;
   recall = true;
   who = 0;
   if (!el.dataset.bound) { el.dataset.bound = '1'; bind(el) }
@@ -124,7 +128,7 @@ function draw() {
   if (lid()) drawRooms(box.querySelector('#potRooms')!, () => load());
   if (!lid()) return;
   drawShared(box.querySelector('#potShared')!);
-  drawGage(box.querySelector<HTMLElement>('#potGage')!);
+  void drawGage(box.querySelector<HTMLElement>('#potGage')!);
 }
 
 // A mediated evening that is rond (store/mediation.go): its gage waits here
@@ -136,6 +140,27 @@ async function drawGage(el: HTMLElement) {
   if (!el.isConnected) return;
   const list = r.ok ? r.j : [];
   el.hidden = !list.length;
+  if (feeTarget && host && r.ok && lid() && host.closest('.view.active')) {
+    const id = feeTarget;
+    feeTarget = 0;
+    const proposal = list.find(g => g.event===id);
+    const booked = pot?.entries.find(e => e.event===id && e.category==='gage');
+    const gig = events.find(e => e.id===id && e.kind==='optreden');
+    // Prefer a booked fee or the mediator's proposal over a second entry.
+    if (booked) host.querySelector(`[data-e="${booked.id}"]`)?.scrollIntoView({block:'center'});
+    else if (proposal) requestAnimationFrame(()=>el.querySelector(`[data-gage="${proposal.request}"]`)?.scrollIntoView({block:'center'}));
+    else if (gig && !form) {
+      host.querySelector<HTMLButtonElement>('[data-p=new][data-kind=inkomst]')?.click();
+      const f=host.querySelector<HTMLFormElement>('#potForm[data-kind=inkomst]');
+      const select=f?.querySelector<HTMLSelectElement>('[name=event]');
+      if(select){
+        select.value=String(id);
+        select.dispatchEvent(new Event('change',{bubbles:true}));
+        f?.querySelector<HTMLInputElement>('[name=amount]')?.focus();
+      }
+      return;
+    } else if (form) toast('Maak de openstaande regel eerst af.');
+  }
   if (!list.length) return;
   el.innerHTML = `<h4>Gage via bemiddeling</h4>${list.map(g => `<div class="row" data-gage="${g.request}" style="flex-wrap:wrap;gap:8px;align-items:center">
       <span class="grow"><b>${euro(g.amount)}</b> · ${esc(fmtDay(g.day))} · ${esc(g.town)}<span class="small"> Afgesproken op de kaart van de avond. Accepteren zet het als gage in de pot.</span></span>
