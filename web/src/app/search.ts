@@ -46,6 +46,26 @@ const CSS = `
 
 let el: HTMLElement, inp: HTMLInputElement, list: HTMLElement;
 let timer = 0, seq = 0, hits: Hit[] = [], sel = 0, back: HTMLElement | null = null;
+let pending = false, openWhenReady = false;
+
+// Invalidate the previous query as soon as the text changes. A fast Enter
+// can arrive during the debounce or while the previous request is in flight.
+function cancelQuery() {
+  clearTimeout(timer);
+  seq++;
+  pending = openWhenReady = false;
+}
+
+function search(delay = 0) {
+  cancelQuery();
+  if (inp.value.trim().length < 2) { draw(null); return }
+  hits = [];
+  inp.removeAttribute('aria-activedescendant');
+  list.innerHTML = `<p class="srnote small">${tr('common.loading')}</p>`;
+  pending = true;
+  if (delay) timer = window.setTimeout(run, delay);
+  else void run();
+}
 
 /** Open the search dialog (optionally with text). */
 export function openSearch(text = '') {
@@ -54,10 +74,11 @@ export function openSearch(text = '') {
   el.hidden = false;
   if (text) inp.value = text;
   inp.focus(); inp.select();
-  if (inp.value.trim().length >= 2) run(); else draw(null);
+  search();
 }
 
 export function closeSearch() {
+  cancelQuery();
   el.hidden = true;
   back?.focus?.();
 }
@@ -72,18 +93,25 @@ function go(path: string, place?: Place) {
 }
 
 async function run() {
-  const q = inp.value.trim(), me = ++seq;
-  if (q.length < 2) { draw(null); return }
+  const q = inp.value.trim(), me = seq;
   const places = placeHits(q).filter(p => p.href !== '/band/spullen' || (app.me && may('beheer'))).map(p => ({ kind: 'place', id: 0, title: p.title, sub: p.where, href: p.href, place: p }) as Hit);
   if (places.length) draw({ q, groups: [{ kind: 'place', hits: places }] }); // at once, before the server answers
   const r = await api<Res>('GET', `/api/search?q=${encodeURIComponent(q)}`, undefined, true);
   if (me !== seq || el.hidden) return; // a newer query or closed meanwhile
   const groups = [...(places.length ? [{ kind: 'place', hits: places }] : []), ...(r.ok ? r.j.groups : [])];
+  pending = false;
   draw({ q, groups }, !r.ok && !places.length);
+  // Before seeing the results, Enter can only choose an unambiguous match.
+  // Never start proposing a new song on the strength of an empty search.
+  if (openWhenReady) {
+    const matches = hits.filter(h => h.href !== PROPOSE);
+    if (matches.length === 1) go(matches[0].href, matches[0].place);
+  }
 }
 
 function draw(res: Res | null, failed = false) {
   hits = []; sel = 0;
+  inp.removeAttribute('aria-activedescendant');
   if (!res) { list.innerHTML = `<p class="srnote small">${tr('search.intro')}</p>`; return }
   if (failed) { list.innerHTML = `<p class="srnote small">${tr('search.failed')}</p>`; return }
   // A song you looked for and the band does not have yet: propose it from here (one route, kiezen.ts).
@@ -129,13 +157,17 @@ export function initSearch() {
     <div class="srlist" id="srList" role="listbox" aria-label="Resultaten" data-i18n-label="search.results"></div></div>`;
   document.body.append(el);
   inp = el.querySelector('input')!; list = el.querySelector('.srlist')!;
-  inp.oninput = () => { clearTimeout(timer); timer = window.setTimeout(run, 160) };
+  inp.oninput = () => search(160);
   el.addEventListener('mousedown', e => { if (e.target === el) closeSearch() });
   el.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSearch() }
     else if (e.key === 'ArrowDown') { e.preventDefault(); move(1) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1) }
-    else if (e.key === 'Enter' && hits[sel]) { e.preventDefault(); go(hits[sel].href, hits[sel].place) }
+    else if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      if (hits[sel]) go(hits[sel].href, hits[sel].place);
+      else if (pending) openWhenReady = true;
+    }
   });
   list.addEventListener('click', e => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-i]');

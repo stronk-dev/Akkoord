@@ -12,6 +12,14 @@ Existing instruments all stay on *Vast* until changed. An instrument symbol
 identifies the part beside the member portrait or initials. The names, offer
 and availability remain readable without the symbol.
 
+**Finite availability.** In *Agenda → Maand → Meerdere dagen*, pick weekdays
+or drag over dates, then choose afternoon, evening or both. The period starts
+today in the current month or on the first day of another month. It defaults
+to six weeks. Preview shows each day part before saving. Existing answers are
+kept unless explicitly replaced. A booking in another band always stays.
+These are dated answers, independent of the standing rehearsal rule. The
+confirmation offers undo for the latest batch for 15 minutes.
+
 ## The band's way of working · 19 December 2026
 
 Akkoord is not a box of tools. It follows the work a band does, in eight
@@ -62,21 +70,21 @@ musician (2.7); low-tech members (2.23) through print and offline.
 | 6. Terugluisteren | any | A recording of the rehearsal or gig; takes go back to step 3. | Sessies, Opnames |
 
 **Measured by.** Kiezen: `lid-propose`, `lid-react-listen`, `lid-vote`, `lid-topic`, `lid-songs-state`,
-`drummer-status`. Uitzoeken: `lid-addsong`, `lid-import-chordlist`, `lid-editsong`, `lid-tab-new`, `lid-part-lane`,
+`drummer-status`. Uitzoeken: `lid-addsong`, `lid-import-chordlist`, `lid-editsong`, `lid-tab-new`, `lid-part-lane`, `lid-zangregel-na-partij`,
 `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
-`lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
+`lid-drill`, `lid-grip`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`.
-Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
+Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-availability-range`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
 `lid-stage-key`, `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
 `les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `drummer-click`, `lid-stage-turn`, `lid-stage-sections`,
 `leider-lead-section` (`none`), `leider-point` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
 and at a glance `leider-who-sees` (`none`), `leider-chunk-see`. Terugluisteren: `lid-session`, `lid-take`,
 `lid-take-song`, `lid-take-werklijst`, `lid-new-take`, `lid-wrapup`, `lid-wrapup-check`, `lid-carry`,
-`lid-lately`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-idea-to-song`, `lid-fix-cut`, `lid-open-night`, `lid-split-session`, `lid-find-old-session`, `lid-find-jam`, `lid-studio-plan`, `lid-studio-mixes`,
+`lid-lately`, `stil-past`, `lid-evening-strip`, `lid-take-october`, `lid-idea-to-song`, `lid-fix-cut`, `lid-open-night`, `lid-processing`, `lid-split-session`, `lid-find-old-session`, `lid-find-jam`, `lid-studio-plan`, `lid-studio-mixes`,
 `lid-upload`, `lid-recorder-marks`, `lid-record`, `lid-record-vandaag`. The whole
 loop at a glance (Vandaag → Muziek maken, §4ao): `lid-loop-next`,
 `inv-loop-next`, `new-loop`.
@@ -126,7 +134,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
 `lid-date-page`, `leider-date-prep`, `lid-wie-speelt`, `leider-date-lineup`, `leider-score`, `leider-band-lineup`, `leider-song-part`, `leider-invite-date`,
 `leider-remind`, `leider-confirm`, `leider-confirm-date`, `lid-still-right`, `lid-plan`, `lid-gear`, `lid-bring`,
 `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`, `lid-crewtasks`,
-`leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`, `inv-podiumplan`, `inv-room`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`, `leider-pot-behind`, `lid-pot-owe`,
+`leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`, `inv-podiumplan`, `inv-room`, `leider-room`, `leider-podiumfill`, `lid-pot`, `lid-pot-glance`, `leider-pot-behind`, `lid-pot-owe`,
 `inv-fee`, `lid-wbw-add`, `lid-balance`, `lid-stats`, `lid-kroniek`,
 `leider-name`, `leider-plan`, `leider-export`, `lid-leave`, `inv-leave`,
 `leider-rest`, `leider-ready`, `wacht-status` (2.5). Without a path yet
@@ -263,7 +271,7 @@ room staff (2.14), bands sharing a rehearsal room (2.15).
 | 1. Aanvragen | An organiser asks for an evening, without account, with a private code. | `/avond` (linked from `/uitagenda` and band pages) |
 | 2. Bemiddelen | The mediator calls, asks bands that are Boekbaar and free, composes one proposal. | Bemiddeling (`/bemiddeling`); the band sets *Boekbaar* on Bandpagina and answers requests on Vandaag |
 | 3. Afspreken | Each side confirms its line. The selected band's gig shows its slot, venue and Draaiboek. | `/avond` status page and the gig under Agenda → *Afspraken van de avond* (`/afspraak/{id}`) |
-| 4. Een ruimte delen | A room joined by code: slots, rent split, *Wat staat er*. | Band → Pot (shared room) |
+| 4. Een ruimte delen | A room joined by code, slots, rent split and *Wat staat er*. | Agenda → Repetitie, Band → Pot for rent and membership |
 | 5. De ruimte vragen | The copyable list of what the band needs, counts only. | The rehearsal → *Wat we nodig hebben* → *Lijst voor de ruimte kopiëren* |
 
 **Measured by.** `org-request`, `org-status`, `org-delete`, `med-queue`,
@@ -336,7 +344,7 @@ page, retires the offer on this device for that band member and keeps
 
 **Measured by.** `new-first`, `new-tour`, `new-roles`, `new-recovery`, `new-next`,
 `new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
-`new-invite-learn`, `new-invite-set`, `vis-login`, `vis-getin`, `lid-me`, `lid-bar-swap`, `lid-recovery`,
+`new-invite-learn`, `new-invite-set`, `vis-login`, `vis-lost-phone`, `vis-getin`, `lid-me`, `lid-bar-swap`, `lid-recovery`,
 `lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,
 `lid-video-zuinig`, `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`, `lid-report` (step 6).
@@ -457,8 +465,7 @@ noted.
 - 2.9 *Leave the band*: Ik → Instellingen → *Ingrijpend* is the home; it
   still lives in the menu of your own Leden row (`lid-leave`,
   `inv-leave`) and, for aanhang, the band chip (`aan-unfollow`).
-- 2.4 and 6.4 *When do we rehearse in the room*: the Agenda and the
-  shared room's slot calendar in Band → Pot.
+- 2.4 and 6.4 *When do we rehearse in the room*: Agenda → Repetitie → Oefenruimte.
 - 3.3 *Who wrote to me*: one home, **Overleg → Inbox**. Since U99c Overleg
   always lands there, at every width, for any number of unread messages and
   for aanhang with one channel too; unread conversations are on top, then the
@@ -856,7 +863,7 @@ and also browsable on its own.
   no app header and no band data. A sticky bar carries the logo, nine section
   chips (a scrolling row on a phone; the chip of the section in view is lit)
   and *Inloggen*, always in view. Sections, in order: the hero ("Akkoord: waar
-  je band het eens wordt", the band's tool and the Scene around it, *Inloggen
+  muziek samenkomt", the band's tool and the Scene around it, *Inloggen
   of code invullen*, *Hoe kom ik erbij?* and the line "tik op je link"); *Een
   week bij De Wolven* (a fictional band from choosing a song to playing
   it live, with links that reveal the corresponding examples); *Wat Akkoord
@@ -1909,7 +1916,7 @@ A ledger only (DESIGN §10.6). Akkoord pays and collects nothing. A line at the 
   - *Huur verdelen* puts a month's rent as a proposal in every band's pot, once per month.
   - *Code voor een andere band* makes a single-use code (7 days) that is copied to give to that band's lid. *Code van een andere band* joins with one.
   - *Verlaten* leaves the room.
-  - **Agenda:** the next three months of slots per band. A slot that overlaps another is orange, with "Botst met {band} {van}–{tot}" on both. *Inplannen* takes a day, from, to and a note (only our band sees the note). *Weghalen* is offered on our own slots only.
+  - **Rehearsal**. *Oefenruimte boeken* opens the rehearsal itself. The day and time carry over. A lid or invaller can book a slot, see what is in the room or remove their own band's slot. The rehearsal and its planner card show a clash by band and time. Only the booking band sees its note. *Oefenruimte vragen* copies the day, time, head count and equipment list for the room staff without member names.
 - **Live.** Another lid's change, or another band's answer to a shared cost, redraws the tab, unless a form is open.
 
 ## 4u. Song versions (built 16 Dec 2026, DESIGN §4b)
@@ -5764,7 +5771,7 @@ Inloggen card steps aside, as on /aanvragen), from the footer of the Ik page
 (Wat is nieuw also from the avatar menu), the signed-out avatar menu and from the
 landing page:
 
-- **Over Akkoord** (`/over`): logo, *Waar je band het eens wordt.*, what the
+- **Over Akkoord** (`/over`): logo, *Waar muziek samenkomt.*, what the
   name means (notes that sound together, and agreeing), the version. *Wie deze
   server draait* (only when the admin filled it in: name, contact; questions go
   to the admin, not the makers). *Vrij van rechten*: the Unlicense, *Broncode
@@ -6210,45 +6217,21 @@ beside the first two lines of the verse.
 - *Somewhere else.* Liedacties → Voorbereiden → *Kanttekening…* asks for the
   section, then opens the bar on it.
 
-**The section header's menu** follows U77's grouped model (§4ah): a heading
-with the section's name, *Kanttekening* first (or *bewerken* and *weghalen*
-when it has one), then *Deze sectie* (Aanvullen in …, Uitlijnen…, Op mijn
-werklijst, Oefen de reeks), *Grepen* (Grepen in de tabel, Grepen uit
-collectie…; folded under *Meer* without a chord instrument) and *Verplaatsen*
-(the section boundary a line earlier or later). Every item has a plain hint.
-A compact menu at 1440, a bottom sheet with headings on a phone.
+### The section panel
 
-Before (editable band text): Refrein · Kanttekening… · Sectie een regel
-eerder/later laten beginnen · Aanvullen in Refrein… (editor only) · Toon in
-de grepen-tabel · Grepen uit collectie… · Uitlijnen… · Op mijn werklijst ·
-Oefen de reeks van deze sectie, mostly without hints. In a transposed view a
-tap did nothing, and a long press showed only the grip and practice items.
+A musician on the bus opens the chorus to practise it later. Tapping the
+header, holding it with a finger or pen and right-clicking all show the
+same reading panel. The title and comment identify the section. **Oefenen**
+starts the chord exercise, **Werklijst** opens a personal item and
+**Kanttekening** opens the band's margin note. Reading has no arrangement
+commands or drag handle.
 
-**A comment after the header** (`[Refrein] fuzz aan`) is a separate, smaller
-thing: a word or two after the name in quieter type, typed in the text.
+At rehearsal, an arranger opens **Bewerken** to change the section. On a
+phone the editor replaces the sheet, so the arranger taps the header line
+in the text. On desktop either header works. The panel now contains the
+name and comment, repeat, duplicate, order and boundary commands. Grips
+stay with the chord tools. Aanvullen and Uitlijnen stay in the editor.
 
-### The section panel: what a tap on a header does (P53, 19 Dec 2026)
-
-**Trigger.** P50 regrouped the header's items, but a tap still opened the
-generic right-click menu under the header: a small list at 1440 that looked
-like nothing, and on a phone a sheet that covered the very section it was
-about. In Bewerken a click on a header line in the text opened yet another
-popover (a bold `[Refrein]` and a row of plain text buttons). A context menu
-was doing the job of a visible element's main action.
-
-**Journey.** A guitarist is going through the band's sheet, in the normal view
-or in Bewerken, and the chorus needs work: a better name, a note, played
-twice, earlier in the song, other grips, and practice at home.
-- *Tap the header* (on the sheet, or the header line in Bewerken's text). The
-  section panel opens and the section is lit. Title: the section's name, its
-  comment in quiet type, its kanttekening under it with the pencil. Four
-  tiles with line icons for what a player does most: **Kanttekening**,
-  **Werklijst** (Op mijn werklijst), **Oefenen** (the section's chord
-  changes) and **Grepen** (the grip table for this section; folded under
-  *Grepen → Meer* without a chord instrument). Below, small labelled groups:
-  *Deze sectie* (Herhalen, Dupliceren, Aanvullen in …, Uitlijnen…),
-  *Verplaatsen* (Sectie omhoog, Sectie omlaag, the boundary a line earlier
-  or later). Every item has a hint.
 - *Recall a private note.* Werklijst shows my note for this section when
   the exercise is open. The tile opens the same exercise for editing. A
   specific part in the link wins, then my single assigned part, a general
@@ -6263,9 +6246,10 @@ twice, earlier in the song, other grips, and practice at home.
   copy to change, such as a second verse.
 - *Move.* *Sectie omhoog/omlaag* swaps it with its neighbour, notes included.
 - Each is one sheet edit: *Ongedaan maken* undoes it.
-- *Taps.* From the open song: rename 3 (header, pencil, the typed name),
-  repeat or move 2, a kanttekening 3, on the werklijst 2-3, practice 2. The
-  same at 390 and at 1440.
+- *Taps.* From a song in reading mode, open a section and choose practice
+  or the work list in two taps. To repeat or move it, first open Bewerken,
+  then tap the header and the action. Inline rename takes a tap on the
+  title and typing with Enter after the panel opens.
 
 **Where it stands.** It never covers its section. At 1440 it stands beside
 the page when there is room, else above or below the section (in Bewerken,
@@ -6275,20 +6259,10 @@ up above it; when the section cannot move it opens from the top. It closes
 with ×, Esc, a second tap on the header, a tap elsewhere, or by running an
 item.
 
-**A reader without edit rights** (or a transposed, capo or old view) gets the
-same panel without the editing items: Werklijst, Oefenen and Grepen work,
-Kanttekening is greyed with the reason in plain Dutch, there is no pencil and
-no *Verplaatsen* group.
-
-**The full menu stays.** A right click, a long press on the header or a long
-press in the section's body opens the grouped menu of P50, built from the
-same items (`secMenu` in `secbar.ts`); in the body, the line's Kanttekening
-takes the header's place. While an editing tool of Bewerken is on, a header
-tap belongs to that tool and opens no panel.
-
-Before: a header tap showed the generic context menu under the header (a
-bottom sheet over the section on a phone); in the text editor a separate
-popover with Grepen van deze sectie, Dupliceren, Aanvullen and two arrows.
+**Locked views** keep the reading panel and explain when a note cannot
+be changed. The keyboard context menu uses the active mode's commands.
+Holding a lyric line still offers that line's actions. While an editing
+tool is active, a tap on a header belongs to the tool.
 
 ## 4aj. Object pages on a phone (U90, built 19 Dec 2026)
 
@@ -7495,7 +7469,7 @@ Use *Voorstellen* to find an active or completed decision. Compare the current a
 
 ### Equipment inside a band
 
-Open *Band → Spullen* to add one item, choose personal or band ownership and request dates. A band's own rehearsal room slot in *Pot* offers *Spullen lenen* with the day prefilled. The inventory shows reservations separately from physical custody. *Vandaag* links to the relevant item for requests, pickup and returns. Confirm *Meegeven* at pickup. The borrower needs a different full member to confirm *Terug ontvangen*. Expand *Recente aanvragen* to see who confirmed. Stock and loans stay within this band.
+Open *Band → Spullen* to add one item, choose personal or band ownership and request dates. A band's own rehearsal room slot on the rehearsal offers *Spullen lenen* with the day prefilled. The inventory shows reservations separately from physical custody. *Vandaag* links to the relevant item for requests, pickup and returns. Confirm *Meegeven* at pickup. The borrower needs a different full member to confirm *Terug ontvangen*. Expand *Recente aanvragen* to see who confirmed. Stock and loans stay within this band.
 
 ### What the band needs from a room
 
@@ -7505,6 +7479,6 @@ A member books a rehearsal room and must say how many amplifiers, vocal micropho
 - **Once per person.** *Ik → Mijn profiel → Wat neem je zelf mee?* has checkboxes per role, from the band profile: *Mijn eigen versterker*, *Mijn eigen microfoon*, for drums *Bekkens*, *Snare*, *Voetpedaal*. Only the member sets their own. The line then says *Cas neemt mee*, and a kit reads *drumstel zonder bekkens en snare*.
 - **Per evening.** Tap a line for its sheet: the count for this evening, *Wie regelt het?* (the room has it, ask the room, still to arrange, or a named member brings it), *Terug naar afgeleid* and *Weghalen voor deze avond*. *+ Extra* adds anything (congas) with who brings it. *Wie telt mee* overrides one person's planner answer. The next rehearsal starts from this one: extras, removed lines and counts carry over until removed. A line whose count was changed stays even when nobody who uses it comes, marked *Niemand meer die dit gebruikt*, so the member removes it; room answers and who brings what stay with their evening. Two devices that change different lines both keep theirs; the same line asks which to keep.
 - **Asking the room.** *Lijst voor de ruimte kopiëren* copies plain text with the date, time, number of people and counts only, never names: *Graag aanwezig*, *Nemen we zelf mee* and, with maybes, how much more if they come. Akkoord sends nothing. *Ja, gevraagd* keeps the text with date and name. If attendance changes later, *Gewijzigd sinds je het vroeg* lists the difference (1 zangmicrofoon op de PA minder) with *Nieuwe lijst kopiëren*.
-- **The shared room.** In *Pot*, a shared room has *Wat staat er*: one list every band in the room sees and edits. When the band booked that room on the rehearsal's day, lines it covers read *Ruimte heeft*. The other bands never see the band's lines, names or attendance.
+- **The shared room.** On the rehearsal page, a shared room has *Wat staat er*: one list every band in the room sees and edits. When the band booked that room on the rehearsal's day, lines it covers read *Ruimte heeft*. The other bands never see the band's lines, names or attendance.
 - **Reminders.** A rehearsal card in Agenda shows *Spullen: n regelen* or *Spullen geregeld*. *Vandaag* shows *Spullen regelen · day* to the member who asked the room (else who planned the rehearsal) while lines are open within a week.
 - **Who.** Full members change the profile and every evening. A stand-in reads the list and sets only what they bring. Aanhang and other bands see nothing. Gigs are not covered yet.

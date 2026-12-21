@@ -89,8 +89,8 @@ try {
   await p.click('[data-a=undoDel]');
   check(await p.ev(`return (await (await fetch('/api/agenda/${ev.id}')).json()).items?.[0]?.song===${song.id}`),'undo retains agenda and identity');
   await api('/api/rooms',{name:'De kelder',rent:1000});
-  await p.click(card+' a[href*="potRooms"]');
-  await see('#potRooms .roomBook');
+  await p.click(card+' a[href*="#oefenruimte"]');
+  await see('#afRooms .roomBook');
   check(await p.ev("return document.querySelector('.roomBook [name=day]').value==='"+day+"' && document.querySelector('.roomBook [name=start]').value==='20:30'"),'room booking carries date and time');
   await p.go('/setlijsten/'+set.id+'?event='+ev.id);
   await see('#lMain [data-a=played]');

@@ -271,6 +271,21 @@ func TestRoomRentAndBookings(t *testing.T) {
 		t.Fatalf("conflicts = %+v %+v", b2, b3)
 	}
 	want(t, x.do("POST", "/api/rooms/"+itoa(room.ID)+"/bookings", map[string]any{"day": "2026-12-08", "start": "23:00", "until": "22:00"}, nil), 400)
+	var slots []store.Room
+	want(t, x.do("GET", "/api/rooms?day=2026-12-08", nil, &slots), 200)
+	if len(slots) != 1 || len(slots[0].Bookings) != 3 || slots[0].Bookings[0].Note != "" || len(slots[0].Bookings[0].Conflicts) != 1 {
+		t.Fatalf("shared rehearsal day = %+v", slots)
+	}
+	slots = nil
+	want(t, x.do("GET", "/api/rooms?day=2026-12-09", nil, &slots), 200)
+	if len(slots) != 1 || len(slots[0].Bookings) != 0 {
+		t.Fatal("other day's bookings")
+	}
+	want(t, z.do("GET", "/api/rooms?day=2026-12-08", nil, &slots), 200)
+	if len(slots) != 0 {
+		t.Fatal("outside room")
+	}
+	want(t, x.do("GET", "/api/rooms?day=invalid", nil, nil), 400)
 	var seen store.Room
 	want(t, x.do("GET", "/api/rooms/"+itoa(room.ID)+"?from=2026-12-01&to=2026-12-31", nil, &seen), 200)
 	if len(seen.Bookings) != 3 || seen.Bookings[0].Note != "" || seen.Bookings[0].BandName != "Een" || len(seen.Bookings[0].Conflicts) != 1 {

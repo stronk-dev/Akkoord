@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -123,10 +124,12 @@ func (s *server) getPlanner(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) putAvailability(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Day    string  `json:"day"`
-		Part   string  `json:"part"`
-		Answer *string `json:"answer"`
-		Weekly bool    `json:"weekly"`
+		Day    string                   `json:"day"`
+		Part   string                   `json:"part"`
+		Answer *string                  `json:"answer"`
+		Weekly bool                     `json:"weekly"`
+		Batch  []store.AvailabilityBase `json:"batch"`
+		Undo   string                   `json:"undo"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -134,6 +137,14 @@ func (s *server) putAvailability(w http.ResponseWriter, r *http.Request) {
 	ans := ""
 	if req.Answer != nil {
 		ans = *req.Answer
+	}
+	if req.Batch != nil || req.Undo != "" {
+		if req.Weekly || req.Day != "" || req.Part != "" {
+			writeErr(w, 400, "mixed availability request")
+			return
+		}
+		s.putAvailabilityRange(w, r, req.Batch, ans, req.Undo)
+		return
 	}
 	if !validDay(req.Day) || !validPart(req.Part) || (ans != "" && ans != "kan" && ans != "misschien" && ans != "niet") {
 		writeErr(w, http.StatusBadRequest, "bad day, part or answer")
@@ -151,6 +162,73 @@ func (s *server) putAvailability(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type rangeUndo struct {
+	token   string
+	changes store.AvailabilityUndo
+	expiry  *time.Timer
+}
+
+func (s *server) putAvailabilityRange(w http.ResponseWriter, r *http.Request, batch []store.AvailabilityBase, answer, token string) {
+	m := member(r)
+	var err error
+	if token != "" {
+		if batch != nil || answer != "" {
+			writeErr(w, 400, "mixed availability request")
+			return
+		}
+		v, _ := s.availabilityUndo.Load(m.ID)
+		undo, _ := v.(*rangeUndo)
+		if undo == nil || undo.token != token {
+			writeErr(w, 409, "no undo available")
+			return
+		}
+		err = s.st.UndoAvailabilityRange(r.Context(), m, undo.changes)
+		if err == nil {
+			s.availabilityUndo.CompareAndDelete(m.ID, undo)
+			undo.expiry.Stop()
+			w.WriteHeader(204)
+			return
+		}
+	} else {
+		if len(batch) == 0 || len(batch) > 2*maxPlannerDays || (answer != "kan" && answer != "niet" && answer != "misschien") {
+			writeErr(w, 400, "bad answer or count")
+			return
+		}
+		first, last := batch[0].Day, batch[0].Day
+		seen := map[string]bool{}
+		for _, a := range batch {
+			if !validDay(a.Day) || !validPart(a.Part) || seen[a.Day+a.Part] || a.Answer == answer {
+				writeErr(w, 400, "bad day part")
+				return
+			}
+			seen[a.Day+a.Part] = true
+			first, last = min(first, a.Day), max(last, a.Day)
+		}
+		from, _ := time.Parse(time.DateOnly, first)
+		to, _ := time.Parse(time.DateOnly, last)
+		if to.Sub(from) >= maxPlannerDays*24*time.Hour {
+			writeErr(w, 400, "bad date range")
+			return
+		}
+		undo := &rangeUndo{token: rand.Text()}
+		undo.changes, err = s.st.SetAvailabilityRange(r.Context(), m, batch, answer)
+		if err == nil {
+			id := m.ID
+			undo.expiry = time.AfterFunc(15*time.Minute, func() { s.availabilityUndo.CompareAndDelete(id, undo) })
+			if prev, ok := s.availabilityUndo.Swap(id, undo); ok {
+				prev.(*rangeUndo).expiry.Stop()
+			}
+			writeJSON(w, 200, map[string]string{"undo": undo.token})
+			return
+		}
+	}
+	if errors.Is(err, store.ErrStale) {
+		writeErr(w, 409, "availability changed")
+		return
+	}
+	serverErr(w, err)
 }
 
 func (s *server) putRoles(required bool) http.HandlerFunc {

@@ -2,7 +2,7 @@
 // the equipment a rehearsal needs from its room, derived on the server from
 // who comes and what they play. The band profile lives in Band → Spullen,
 // what a member brings in Ik → Mijn profiel, and a shared room's list in
-// Pot. Only the evening's changes are stored. The copied text for the room
+// the rehearsal. Only the evening's changes are stored. The copied text for the room
 // has counts and kinds, never names.
 import { api, app, esc, full, owner, toast, copy, modal, may } from './core.ts';
 import { icon } from './icons.ts';
@@ -72,6 +72,7 @@ const ANSWER: Record<string, string> = { kan: 'kan', misschien: 'misschien', nie
 function draw(box: HTMLElement, v: NeedsView) {
   views.set(box, v);
   const edit = v.can_edit && !readonly();
+  const atRehearsal=!!box.parentElement?.querySelector('#afRooms');
   const maybeLines = v.lines.filter(l => (l.maybe ?? 0) > 0);
   const label = (l: NeedLine) => l.n ? amount(l, l.n) : 'Misschien ' + amount(l, l.maybe ?? 0);
   const row = (l: NeedLine) => `<li data-key="${esc(l.key)}" data-open="${l.open > 0}">
@@ -100,11 +101,11 @@ function draw(box: HTMLElement, v: NeedsView) {
         `<button type="button" class="sm ${String(a.override ?? '') === on ? 'on' : ''}" aria-pressed="${String(a.override ?? '') === on}" data-nd="attend" data-on="${on}">${t}</button>`).join('')}</span>` :
         `<span class="small">${a.counts ? 'telt mee' : a.maybe ? 'misschien' : 'telt niet'}</span>`}</li>`).join('')}</ul></details>
     ${edit ? `<div class="row ndActions"><button type="button" class="sm" data-nd="extra">${icon('plus')} Extra</button>
-      ${v.lines.length ? `<button type="button" class="sm pri" data-nd="copy">${icon('copy')} Lijst voor de ruimte kopiëren</button>` : ''}</div>
+      ${v.lines.length || atRehearsal ? `<button type="button" class="sm pri" data-nd="copy">${icon('copy')} ${atRehearsal?'Oefenruimte vragen':'Lijst voor de ruimte kopiëren'}</button>` : ''}</div>
       <div class="ndAsk" role="status" hidden>Gekopieerd. Gevraagd aan de ruimte? <button type="button" class="sm" data-nd="asked">Ja, gevraagd</button></div>` :
       '<p class="small">Wat je zelf meeneemt, zet je bij <a href="/ik/profiel#prBrings">Mijn profiel</a>.</p>'}
     ${v.asked ? `<p class="small ndAsked">Gevraagd op ${esc(asked)} door ${esc(v.asked.name)}.</p>` : ''}
-    ${v.lines.length ? `<details class="ndPreview"><summary>Voorbeeld van de tekst</summary><pre class="ndText">${esc(text)}</pre></details>` : ''}`;
+    ${v.lines.length || atRehearsal ? `<details class="ndPreview"><summary>Voorbeeld van de tekst</summary><pre class="ndText">${esc(text)}</pre></details>` : ''}`;
 }
 
 async function send(box: HTMLElement, op: NeedsOp): Promise<boolean> {
@@ -410,7 +411,7 @@ async function onBringChange(e: Event) {
   } finally { delete set.dataset.saving }
 }
 
-// ---------- Pot: what stands in a shared room ----------
+// ---------- Rehearsal: what stands in a shared room ----------
 
 export async function fillRoomGear(root: HTMLElement) {
   const boxes = [...root.querySelectorAll<HTMLElement>('.ndRoomGear')];

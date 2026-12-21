@@ -1,8 +1,8 @@
 # Akkoord
 
-*Waar je band het eens wordt: akkoorden, liedjes, setlijsten, repetities en opnames, op je eigen server.*
+*Waar muziek samenkomt: je band met akkoorden, liedjes, setlijsten, repetities en opnames, en de Scene om je heen, op je eigen server.*
 
-Akkoord is a private workspace for a band. Write songs as chords over lyrics, agree on how each chord is played, build setlists, play from a stage view, plan rehearsals and gigs, and keep the recordings of every session. *Akkoord* means both "chord" and "agreed" in Dutch: it's where the band agrees on how a song goes.
+Akkoord is a private workspace for a band. Write songs as chords over lyrics, agree on how each chord is played, build setlists, play from a stage view, plan rehearsals and gigs, and keep the recordings of every session. *Akkoord* means both "chord" and "agreed" in Dutch: where music comes together, in the band and in the scene around it.
 
 It runs as a single Go binary with SQLite, and needs no external services. The interface is in Dutch.
 

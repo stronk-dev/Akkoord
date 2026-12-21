@@ -93,14 +93,10 @@ try {
   check(await p.ev(`return !document.querySelector('#pages svg.ak-ink path[data-id]')`), 'a pen hold draws nothing');
   await outside(); await hidePal();
 
-  // 4. A pen long press on a header: the grouped section menu, as with a finger.
+  // 4. A pen long press on a header: the same section panel, as with a finger.
   pt = await at(header('Refrein'), 10);
   await penHold(pt.x, pt.y);
-  const hm = await p.until(`const c=document.querySelector('.ctx');if(!c)return;return [...c.children].filter(k=>k.classList.contains('ctxh')).map(k=>k.textContent)`, 3000);
-  check(hm && hm[0] === 'Refrein', 'a pen long press on a header opens the section menu', hm);
-  // When the header can be dragged (sheetdrag.ts), the press arms it and the menu opens on the
-  // release instead of at 500 ms; a menu listens for a tap beside it from the next task on, so
-  // the tap must not come in the same few milliseconds as the release.
+  check(await p.until(`const b=document.querySelector('#secBar:not([hidden])');return b&&!document.querySelector('.ctx')&&b.querySelector('.sb-n')?.textContent==='Refrein'&&b.querySelectorAll('.sb-tile').length===3`),'a pen hold opens the same reading panel as a tap');
   await sleep(150);
   await outside();
   if (!(await p.ev(`return document.getElementById('secBar').hidden`))) await esc();

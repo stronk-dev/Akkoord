@@ -1,0 +1,39 @@
+{
+  "sections": [
+    {
+      "title": "Couplet",
+      "lanes": [
+        {
+          "part": "Bas",
+          "row": 1,
+          "end": 6,
+          "n": 0,
+          "strings": [
+            "G",
+            "D",
+            "A",
+            "E"
+          ]
+        },
+        {
+          "part": "Bas",
+          "row": 8,
+          "end": 13,
+          "n": 1,
+          "anchor": 6,
+          "strings": [
+            "G",
+            "D",
+            "A",
+            "E"
+          ]
+        }
+      ],
+      "shared": [
+        6,
+        7
+      ]
+    }
+  ],
+  "warnings": []
+}

@@ -209,6 +209,32 @@ func (s *server) annotate(ctx context.Context, vs []jobView) {
 	}
 }
 
+// timingSteps is called only on an authorised recording detail. The replay
+// of progress after a refresh must be as narrow as the live event. In
+// particular, no song, chapter, worker diagnostic or recipe is selected.
+func (s *server) timingSteps(ctx context.Context, ws, rec int64) []jobView {
+	rows, err := s.st.DB.QueryContext(ctx, `SELECT id,kind,state,attempt,reason FROM jobs
+		WHERE workspace_id=? AND recording_id=? AND kind IN ('align','align-vocal') ORDER BY id`, ws, rec)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []jobView
+	for rows.Next() {
+		q := store.Job{JobSpec: store.JobSpec{Recording: rec, Workspace: ws}}
+		if rows.Scan(&q.ID, &q.Kind, &q.State, &q.Attempt, &q.Reason) != nil {
+			return nil
+		}
+		v := s.jobs.live(q)
+		v.Chapter, v.Error, v.Result = "", "", 0
+		out = append(out, v)
+	}
+	if rows.Err() != nil {
+		return nil
+	}
+	return out
+}
+
 // retried remembers members' retries, one per job per retryEvery.
 type retryLimit struct {
 	mu sync.Mutex

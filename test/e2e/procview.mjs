@@ -99,6 +99,17 @@ try {
   check(await A.ev(`return [200,206].includes((await fetch('${path}/audio',{headers:{Range:'bytes=0-99'}})).status)`), 'the original still plays');
   sql(`UPDATE placement SET mode='auto' WHERE subject='job:proxy'`);
 
+  // Reopen late. The timing job has no public chapter key, recipe or diagnostics.
+  sql(`DELETE FROM alignment_pending WHERE recording_id=${rec.id};
+    UPDATE jobs SET updated_at=1 WHERE recording_id=${rec.id} AND kind='peaks';
+    INSERT INTO jobs(workspace_id,recording_id,kind,chapter,spec_json,state,created_at,updated_at,reason,error)
+    SELECT workspace_id,id,'align','hidden-chapter','{"clock":"hidden-clock"}','failed',1,1,'timeout','hidden-diagnostic'
+    FROM recordings WHERE id=${rec.id}`);
+  await A.go(`/opnames/${rec.id}`);
+  check(await A.until(`const li=document.querySelector('#rJobs li[data-kind=align]');return li?.textContent.includes('Timingvoorstel')&&li.textContent.includes('Mislukt: duurde te lang')&&!li.querySelector('button')&&document.querySelector('#rJobs li[data-kind=peaks]')?.dataset.state==='done'`), 'after reopening: the failed timing proposal and completed waveform, no unsupported retry');
+  check(await A.ev(`return !(await (await fetch('${path}')).text()).includes('hidden-')`), 'no private chapter key, recipe or worker error in the response');
+  await shots(A, 'timing');
+
   // ----- a video copy fails: visible, still shareable, retried -----
   if (clip) {
     const it = await A.ev(`const b=Uint8Array.from(atob(${JSON.stringify(clip)}),c=>c.charCodeAt(0));

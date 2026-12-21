@@ -1,0 +1,41 @@
+{
+  "sections": [
+    {
+      "title": "Intro",
+      "lanes": [
+        {
+          "part": "Bas",
+          "row": 1,
+          "end": 6,
+          "n": 0,
+          "strings": [
+            "G",
+            "D",
+            "A",
+            "E"
+          ]
+        }
+      ],
+      "shared": []
+    },
+    {
+      "title": "Refrein",
+      "lanes": [
+        {
+          "part": "Bas",
+          "row": 9,
+          "end": 10,
+          "n": 0,
+          "ref": "Riff A",
+          "times": 2,
+          "anchor": 7
+        }
+      ],
+      "shared": [
+        7,
+        8
+      ]
+    }
+  ],
+  "warnings": []
+}

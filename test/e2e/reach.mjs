@@ -178,6 +178,12 @@ async function act(p, spec, how, value) {
     if(!e)throw Error('target disappeared after scrolling');
     ${how === 'type' || how === 'enter' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));${how === 'enter' ? `await new Promise(r=>setTimeout(r,120));e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));` : ''}`
     : how === 'ctx' ? `const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));`
+    : spec.sectionHead ? `const lines=e.value.split('\\n'),row=lines.findIndex(l=>l.startsWith('['+${JSON.stringify(spec.sectionHead)}+']'));
+      if(row<0)throw Error('section missing');
+      const cs=getComputedStyle(e),lh=parseFloat(cs.lineHeight),r=e.getBoundingClientRect();
+      if(row*lh<e.scrollTop||(row+1)*lh>e.scrollTop+e.clientHeight){e.scrollTop=Math.max(0,row*lh-40);scrolled=true}
+      e.focus();const at=lines.slice(0,row).join('\\n').length+4;e.setSelectionRange(at,at);
+      e.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+parseFloat(cs.paddingLeft)+32,clientY:r.top+parseFloat(cs.paddingTop)+(row+.5)*lh-e.scrollTop}));`
     : `e.click();`}
     return {scrolled}`);
 }
@@ -472,13 +478,16 @@ async function fixture() {
   const cafe = (await must(people.Noor, 'GET', '/api/pleinen')).pleinen.find(p => p.kind === 'cafe');
   const cafePost = await must(people.Noor, 'POST', `/api/pleinen/${cafe.id}/topics`, { title: 'Samen naar een jamsessie?', text: 'Wie gaat er mee deze week?' });
   const cafeUnread = () => { sql(`DELETE FROM account_reads WHERE account_id=${jules} AND conversation_id=${cafePost.id}`) };
+  // A daily visitor has already joined this plein. The general conversation
+  // is in Alle gesprekken as well as under Scene → Pleinen.
+  await resume('Jules');
+  await must(people.Jules, 'POST', `/api/pleinen/${pl.id}/join`, { on: true });
   await must(people.Finn, 'POST', `/api/convs/${pl.conv}/messages`, { text: 'Wie heeft er zaterdag een PA te leen?' }); // something said in the plein (lid-plein)
   // What waits for Noor (the operator's moments): a founder's band request and a member's report.
   sql(`INSERT INTO band_requests(status_hash,name,band_name,region,instruments_json,note,age16_at,created_at,expires_at) VALUES(randomblob(16),'Robin','','utrecht','["basgitaar"]','Ik speel bas en zoek een groep in de buurt.',unixepoch(),unixepoch(),unixepoch()+14*86400)`);
   // The report wakes the server's check, which puts both in Noor's bell (opsnotices.go).
   sql(`INSERT INTO band_requests(status_hash, name, band_name, note, created_at, expires_at) VALUES (randomblob(16), 'Lotte', 'De Nieuwe', 'Ik speel bas en wil een band beginnen.', unixepoch(), unixepoch()+14*86400)`);
   await park('Finn');
-  await resume('Jules');
   await must(people.Jules, 'POST', '/api/reports', { kind: 'member', id: +id('Kees'), category: 'spam', note: 'Reclame in Algemeen' });
   // Marit mediates (the admin's switch in Beheer → Mensen).
   sql(`UPDATE accounts SET mediator_at=unixepoch() WHERE id=${acct('Marit')}`);
@@ -495,6 +504,15 @@ async function fixture() {
   await must(S, 'POST', '/api/pot/entries', { kind: 'inkomst', day: day(-9), description: 'Gage De Binnentuin', holder: +id('Sanne'), event: 0, category: 'gage', amount: 40000, split: 'equal',
     shares: ['Sanne', 'Jules', 'Noor', 'Finn', 'Vera'].map(n => ({ member: +id(n) })) });
   // The link sits on Lantaarn: Zomerregen keeps its reference take as Meespelen's source (K77, lid-repeat-section).
+  // The singer needs the line after another player's staff without
+  // expanding that part. Keep this song separate from the demo takes.
+  const afterStaff = await must(S, 'POST', '/api/songs', {body:[
+    'Title: Waterpoort','','[Couplet]','Bas:','G|-----|','D|-----|','A|-3---|','E|-----|','D       G','De boot vaart uit'
+  ].join('\n')});
+  demo.ids.waterpoort=afterStaff.id;
+  const rolesPath='/api/songroles/'+afterStaff.id;
+  const currentRoles=await must(S,'GET',rolesPath);
+  await must(S,'PUT',rolesPath,{key:'',base:currentRoles.base,part:{label:'Gitaar',instrument:'gitaar',cue:'',players:[{id:+id('Jules')}],state:'assigned'}});
   const zr = (await call(S, 'GET', `/api/songs/${demo.ids.lantaarn}`)).j;
   if (zr?.body) await must(S, 'PUT', `/api/songs/${demo.ids.lantaarn}`, { body: zr.body.replace(/^(Duration: .*)$/m, '$1\nLink: https://www.youtube.com/watch?v=AkkoordDemo'), base: zr.rev, kind: 'text', label: '' });
   await call(M, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'Folk', about: '' });
@@ -628,6 +646,9 @@ async function fixture() {
   const whole = (name, dayPart, ev, state, chapters) => +sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, part, event_id, size, received, state, visibility, ext, mime, kind, duration, chapters_json)
     VALUES (${ws}, ${id('Jules')}, '${name}', ${dayPart}, ${ev || 'NULL'}, 1000, 1000, '${state}', 'private', 'mp3', 'audio/mpeg', 'session', 5400, '${chapters}') RETURNING id`) || 0;
   const wholeNew = whole('Repetitie van Jules', `(SELECT day FROM events WHERE id=${demo.last}), (SELECT part FROM events WHERE id=${demo.last})`, demo.last, 'draft', '[]');
+  // A past timing attempt remains visible on reopening this private recording.
+  sql(`INSERT INTO jobs(workspace_id,recording_id,kind,chapter,spec_json,state,created_at,updated_at)
+    VALUES (${ws},${wholeNew},'align','a','{}','done',1,1)`);
   const wholeOld = whole('Repetitie oktober', `'${day(-62)}', 'avond'`, 0, 'published', '[{"id":"a","title":"","song":' + demo.ids.zomerregen + ',"start":60,"end":300},{"id":"b","title":"Jam in E","start":400,"end":700}]');
   const jam = +sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, part, size, received, state, visibility, ext, mime, kind, duration, chapters_json, source_id, source_chapter, source_rev)
     VALUES (${ws}, ${id('Jules')}, 'Jam in E', '${day(-62)}', 'avond', 1000, 1000, 'published', 'band', 'mp3', 'audio/mpeg', 'session', 300, '[{"id":"b","title":"Jam in E","start":0,"end":300}]', ${wholeOld}, 'b', 1) RETURNING id`) || 0;

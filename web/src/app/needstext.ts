@@ -45,7 +45,7 @@ export function status(l: NeedLine) {
 /** The plain text to send the room. when: "do 14 jan"; part: middag | avond. */
 export function roomText(lines: NeedLine[], when: string, start: string, part: string, people: number, maybe: number) {
   const time = start || (part === 'middag' ? "'s middags" : "'s avonds");
-  const out = [`Repetitie ${when}, ${time}, ${people === 1 ? '1 persoon' : people + ' personen'}.`];
+  const out = [`Repetitie ${when}, ${time}, ${!people ? 'aantal personen volgt' : people === 1 ? '1 persoon' : people + ' personen'}.`];
   const ask = lines.filter(l => l.ask > 0).map(l => amount(l, l.ask));
   if (ask.length) out.push(`Graag aanwezig: ${ask.join(', ')}.`);
   const own = lines.flatMap(l => [
@@ -55,6 +55,7 @@ export function roomText(lines: NeedLine[], when: string, start: string, part: s
   if (own.length) out.push(`Nemen we zelf mee: ${[...new Set(own)].join(', ')}.`);
   const more = lines.filter(l => (l.maybe ?? 0) > 0).map(l => amount({ ...l, without: [] }, l.maybe!));
   if (maybe && more.length) out.push(`Misschien ${maybe === 1 ? 'komt er 1 persoon' : 'komen er ' + maybe + ' personen'} bij: dan ook ${andList(more)}.`);
+  if (maybe && !more.length) out.push(`Misschien ${maybe === 1 ? 'komt er 1 persoon' : 'komen er ' + maybe + ' personen'} bij.`);
   return out.join('\n');
 }
 

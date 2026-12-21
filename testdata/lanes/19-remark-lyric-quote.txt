@@ -1,0 +1,6 @@
+[Intro]
+Bas: stop op "bijna leeg"
+G|-----|
+D|-----|
+A|-3---|
+E|---3-|

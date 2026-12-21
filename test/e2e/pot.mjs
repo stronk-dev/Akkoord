@@ -212,22 +212,20 @@ try {
 
   const day = new Date(); day.setDate(day.getDate() + 7);
   const BOOK = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
-  await openPot(S);
-  await S.until(`return !!document.querySelector('.roomBook')`);
-  await S.type('.roomBook [name=day]', BOOK);
-  await S.type('.roomBook [name=start]', '19:00');
-  await S.type('.roomBook [name=until]', '22:00');
+  const rehearsal=async (p,start)=>(await call(p,'POST','/api/planner/events',{day:BOOK,part:'avond',kind:'repetitie',start,place:'De Kelder'})).j.id;
+  const wolven=await rehearsal(S,'19:00'), kraaien=await rehearsal(K,'21:00');
+  const atRoom=(p,id)=>p.go(`/afspraak/${id}#oefenruimte`);
+  await atRoom(S,wolven);
+  check(await S.until(`const f=document.querySelector('#afRooms .roomBook');return f && f.elements.day.value==='${BOOK}' && f.elements.start.value==='19:00' && f.elements.until.value==='22:00'`),'the rehearsal carries the date and time');
   await S.ev(`document.querySelector('.roomBook').requestSubmit()`);
   check(await S.until(`return document.querySelectorAll('.potbook li').length===1`), 'De Wolven book 19:00–22:00');
-  await openPot(K);
-  await K.until(`return !!document.querySelector('.roomBook')`);
-  await K.type('.roomBook [name=day]', BOOK);
-  await K.type('.roomBook [name=start]', '21:00');
+  await atRoom(K,kraaien);
+  check(await K.until(`return document.querySelector('#afRooms .potbook li')?.textContent.includes('De Wolven')`),'the other band sees the first booking before choosing a slot');
   await K.type('.roomBook [name=until]', '23:00');
   await K.ev(`document.querySelector('.roomBook').requestSubmit()`);
   const clash = await K.until(`const l=[...document.querySelectorAll('.potbook li.potclash')];return l.length===2&&l.map(x=>x.textContent.replace(/\\s+/g,' ')).join('|')`);
   check(clash && clash.includes('Botst met De Wolven 19:00–22:00') && clash.includes('Botst met De Kraaien 21:00–23:00'), 'booking conflict: shown on both slots', clash);
-  await openPot(S);
+  await atRoom(S,wolven);
   check(await S.until(`return document.querySelectorAll('.potbook li.potclash').length===2`, 12000), 'De Wolven see the clash too');
 
   // One list of what stands in the room, for every band in it (G15).
@@ -237,15 +235,19 @@ try {
   await S.type('.ndRoomGear .ndItem select', 'drumstel');
   await S.ev(`document.querySelector('.ndRoomGear form').requestSubmit()`);
   check(await S.until(`return document.querySelector('.ndRoomGear p')?.textContent.includes('drumstel')`, 8000), 'room: Wat staat er saved');
-  await openPot(K);
+  await atRoom(K,kraaien);
   check(await K.until(`return document.querySelector('.ndRoomGear p')?.textContent.includes('drumstel')`, 8000), 'room: the other band sees the same list');
   await K.click('.ndRoomGear details summary');
   await K.click('.ndRoomGear [data-np=add]');
   await K.ev(`const rows=document.querySelectorAll('.ndRoomGear .ndItem');const s=rows[rows.length-1].querySelector('select');s.value='versterker:bas';s.dispatchEvent(new Event('change',{bubbles:true}))`);
   await K.ev(`document.querySelector('.ndRoomGear form').requestSubmit()`);
   check(await K.until(`return document.querySelector('.ndRoomGear p')?.textContent.includes('1 basversterker')`, 8000), 'room: the other band can add to it');
-  await openPot(S);
+  await atRoom(S,wolven);
   check(await S.until(`return document.querySelector('.ndRoomGear p')?.textContent.includes('drumstel, 1 basversterker')`, 8000), 'room: De Wolven see the addition');
+  await S.go(`/planner/${BOOK.slice(0,7)}?event=${wolven}`);
+  check(await S.until(`return document.querySelector('.plev[data-ev="${wolven}"] [data-room-summary]')?.textContent.includes('Botst met De Kraaien 21:00–23:00')`),'the planner shows the conflict directly on the rehearsal');
+  await openPot(S);
+  check(await S.until(`return !!document.querySelector('#potRooms .roomRent')&&!document.querySelector('#potRooms .roomBook,#potRooms .potbook')`),'rent stays in the Pot without a second calendar');
   if (process.env.SHOTS) { await S.size(1280, 1600); await sleep(300); await S.shot(`${process.env.SHOTS}/pot.png`) }
   finish();
 } catch (e) { finish(e) }

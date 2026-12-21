@@ -8,6 +8,8 @@ G|-----|-----|
 D|-----|-----|
 A|-3---|-----|
 E|-----|-3---|
+C       G
+di da shoo bop-da bee ba la-baa
 Drums:
 HH|x-x-x-x-|
 SD|--o---o-|

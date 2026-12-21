@@ -81,20 +81,66 @@ la la la la la
 
 ### Named parts within one song
 
-A part belongs to a section. A recognised instrument or Bezetting label
-followed by a colon and then a staff or note grid introduces its lines.
-For example, `Drums:` above `HH|x-x-x-x-|`, `SD|--o---o-|` and `BD|o---o---|`.
-The block ends at a blank, another label or a section boundary. Ordinary
-lyrics with a colon stay lyrics. A part is a derived range of source rows.
-Folding only changes the text editor's display. Clipboard, transforms,
-exports, drafts and revisions use the expanded source. ChordPro uses
-labelled tab environments under the same section.
+A part belongs to its section. The stored form is ordinary song text.
+A known instrument, a label in the line-up or `Zang N` introduces a part
+when followed by notation. Existing aliases such as `Bass riff` and
+`Horns` still work. Metadata above the first section stays metadata.
+A song without headings may begin with a labelled staff.
 
-On a stale save the editor compares base, draft and current snapshot by
-section name, occurrence and part. It retries independent changes once
-against the current revision. A competing edit to the same part keeps
-unrelated edits on both sides of the choice. Ambiguous changes go through
-the ordinary song conflict dialog. No partial source is saved.
+```text
+[Intro]
+C        G
+Bas (4): Riff A
+G|-----|-----|
+D|-----|-----|
+A|-3---|-----|
+E|-----|-3---|
+[Couplet]
+C       G
+De boot vaart uit
+Bas: Riff A x2
+```
+
+- A label is `Part (spec): remark`. Both the parenthesised spec and the
+  text after the colon are optional. A spec gives the string count, a
+  low-to-high tuning such as `BEADG`, `D A D G B E` or `drop D`, or both.
+  Complete string names on the staff win. Otherwise use the spec, the
+  song tuning for guitar, then the instrument defaults. The written staff
+  starts with the high string. The parser reports a contradictory count.
+- One system contains named strings (`e|`, `F#|`), bare or spaced strings
+  in a run of at least four or the specified count, drum rows (`HH`,
+  `SD`, `BD` and related rows) or a barred chord grid. Staff annotations
+  include palm mute, let ring and timing tokens such as `Q E E Q`.
+  Repeat bars and tails such as `x4` remain in the source.
+- One blank between systems continues a part. Another label, a heading,
+  a note, a margin note, a lyric or chords over a lyric end it. Chord
+  names directly above a staff may belong to the notation. A sung line
+  after a staff needs no separating blank. A colon in a lyric does not
+  by itself create a part. Keep unrecognised text available verbatim.
+- Immediately after a chord line or chord-and-lyric pair the part is
+  anchored to the chord row. Consecutive parts share that anchor and
+  stack in written order. A blank before a label detaches the part.
+  Source rows start at zero and the end of a range is exclusive.
+- A body with the remark `Riff A` defines that name for the part on
+  first use. A later label for the same part with no body can refer to
+  it with an optional repeat count. Unresolved names stay in the shared
+  text with a warning. References point to the original source row.
+- ChordPro exports a labelled tab or grid at its original position,
+  closing and reopening the surrounding environment as needed. Import
+  rejoins the section. References export with their notation. Scat
+  retains the recognised label and tuning, discards private remarks
+  and references, and renders the subsequent sung lines as syllables.
+  The TS and Go parsers share the boundary cases and examples under
+  `testdata/lanes/`. Changes need no migration or share-code conversion.
+
+Folding is a display choice. Clipboard, transforms, drafts, exports and
+revisions use the source. When a save is stale, compare the section name
+and occurrence, part and its zero-based index within that section.
+Retry independent changes once against the current revision. Preserve
+the position of an inserted part relative to shared lines. If edits
+make the identity or position ambiguous, use the whole-song conflict
+dialog. A competing edit to one part keeps unrelated edits on both
+sides of the choice. Never save a partial source.
 
 ### 4b. Song versions: Bandversie, Nieuwe versie, Samenvoegen als versies (built 16 Dec 2026)
 One song can have several named versions (an acoustic and an electric arrangement, the band's old and new take on it). Each version has its own text, grips and revision history. Title, artist and status belong to the song. Exactly one version is the **Bandversie**: the default for setlists, Podium, Meespelen/Meezingen, share links and scat. Migration `0049_song_versions.sql`.
@@ -1305,7 +1351,7 @@ The client previews the next gig and the current member's open work in *Voorstel
   - Every claim increases the attempt. Leases last 60 seconds with a heartbeat every 15 seconds. The owner, attempt and expiry guard progress through the queue and final writes. Outputs stage under attempt-specific names. The installation transaction checks ownership and, for selection-dependent operations, the source revision. Each published take commits independently so a retry can skip completed work. Derived files can be regenerated. A crash between file installation and queuing the next step can cause a repeat pass at startup.
   - Retryable failures and expired leases wait one second, then two, up to three attempts. Timeouts, stale selections and missing inputs fail immediately. Repeated scans do not reset exhausted jobs. An explicit retry resets the failure budget and preserves the attempt counter. Finished jobs remain visible to the recording's audience for ten minutes. The admin view exposes only operational metadata via `GET /api/admin/jobs` and logs `POST /api/admin/jobs/{id}/retry`. Both require a fresh admin session. Rows carry `runner`, `ran_ms` and a fixed failure `reason` (`decode`, `encode`, `input`, `gpu`, `disk`, `timeout`, `cancelled`, `other`), never ffmpeg's text. No outbound request.
   - **Processing on a machine** (migration `0090_job_placement.sql`; since M08 a linked machine, *Machines* above, replaces the separate `akkoord-stems` worker). A machine with processing duties may make the waveform, the listening copy, the condensed version, a chapter's download and the published takes over the jobs lane of the machine link, as it does Partijen. It offers a kind only when the operator lists it (`akkoord machine -kinds peaks,proxy,short,chapter,publish`, default `parts`) and its ffmpeg passes a self-check (libopus, a one-second encode), and it reports `caps {jobs: "akkoord-jobs-v1", kinds, slots}` in `/status`. The app offers derivations only to a worker on the same `version.JobsProtocol`; a worker without caps gets Partijen only. Both sides link `internal/mediaproc`, so outputs are identical. `job_placement(kind, mode, fallback_s, rev)` decides per kind: `app` (this server), `auto` (the worker when a fresh one offers the kind, this server once the job waited `fallback_s`, or at once when no worker offers it) and `worker` (only the worker). Defaults: peaks and proxy `auto` 60 s, short, chapter and publish `auto` 120 s, the rest `app`. A media item whose location could not be removed is never offered to the worker (claim SQL). Location removal is the app-only step `mclean`; `mprep`, `mstream`, `align` and `align-vocal` are offered to machines too (*One machines page*, M16). Beheer → Verwerking edits placement (`GET /api/admin/job-placement`, `PUT /api/admin/job-placement/{kind} {mode, fallback_s, rev, confirm}`, audit `job_placement`; `worker` for a kind no worker offers needs `confirm`). Protocol, all additive: `/ready` reports `jobs` and `ranges`; `POST /claim {kinds}` with `X-Jobs` returns `{lease, kind, size, duration, recipe, deadline_s}` (numbers only, never names, titles, bands or visibility): `recipe.channels` for peaks and proxy, `recipe.render` for a short or a chapter and `recipe.takes: [{chapter, render}]` for publish, where `render` is `mediaproc.RenderRecipe {keeps, gains, duration, rec_gain, norm, limiter, bitrate}` (spans as times, gains in dB, planned by the same `renderPlan`/`takesPlan` the local lane runs; chapter ids are opaque timeline ids); several leases at once, bounded by the advertised `audio` slots; `GET /source` honours `Range: bytes=N-` and the worker resumes a broken download with it; `PUT /output/{name}` takes only the kind's allowlisted names (`peaks.256|1024|4096`, `proxy.webm`, `render.webm`, `take-<chapter>.webm` for a chapter of the claimed recipe) into attempt-scoped temp names, size-capped and refused with 507 on a full disk; `POST /complete {outputs: [{name, size, sha256}], meta: {samples | duration}}` is checked (SHA-256, WebM magic, peaks sizes against `samples`, proxy duration within 0.5 s of a measured one) and installed through the same store functions and lease fencing as the local lane (a short through `CompleteShort` replacing older shorts, a chapter renamed to its revision's download under `CommitJobOutput`); a publish job installs each take with `POST /complete?part=<chapter>` as it is made (the job's `result` counts them, a retry's recipe lists only the takes still missing) and ends with `POST /complete` without outputs, refused while a planned take is missing; renders must be WebM and, when this server has ffprobe, as long as their recipe; `POST /fail {reason}`. A deleted or replaced subject answers 410 and its staged files are removed at once. Private rounds are processed on the worker as Partijen are; the worker never sees names or visibility and the app keeps deciding who sees progress. The app derives when its own ffmpeg or a fresh worker can; `caps.ffmpeg` stays true only when every audio kind (peaks, proxy, short, chapter, publish) can run somewhere. Runs record `started_at`, `ran_ms`, `units` and `reason` for later estimates.
-  - **Verwerking for members** (`internal/server/procview.go`). The recording page lists each automatic step (Gegevens lezen, Golfvorm, Luisterkopie, Ingekorte versie, Takes maken) with its state; photos and videos show theirs in the tray and lightbox. A failure shows a fixed reason in plain Dutch, never ffmpeg's text. Members never see where a step runs, how many jobs wait or whose they are. An estimate (`eta_s`) is the sum of measured durations ahead in the shared lane (80th percentile per kind over the last 50 runs, per second of media), rounded up to a bucket, and only when every job ahead has at least five measured runs; otherwise no number. A step placed only on the worker while none offers it reads "Wacht tot de verwerking weer beschikbaar is". The uploader and helpers may retry a failed step of the current revision once per ten minutes (media: the uploader); live `job` events follow the recording's audience, and a media failure reaches only its uploader.
+  - **Verwerking for members** (`internal/server/procview.go`). The recording page lists each automatic step (Gegevens lezen, Golfvorm, Luisterkopie, Timingvoorstel, Timingvoorstel met zang, Partijen, Ingekorte versie, Takes maken) with its state. The waveform and listening copy remain visible after the ten-minute window for transient jobs. Timing steps are restored only on an authorised recording detail for a lid or invaller, without chapter keys, job inputs or diagnostics. They group matching results across chapters. Partijen uses its own status, audience and retry route, including when other processing is unavailable. Timing retries remain administrative. For other media, photos and videos show theirs in the tray and lightbox. A failure shows a fixed reason in plain Dutch, never ffmpeg's text. Members never see where a step runs, how many jobs wait or whose they are. An estimate (`eta_s`) is the sum of measured durations ahead in the shared lane (80th percentile per kind over the last 50 runs, per second of media), rounded up to a bucket, and only when every job ahead has at least five measured runs; otherwise no number. A step placed only on the worker while none offers it reads "Wacht tot de verwerking weer beschikbaar is". The uploader and helpers may retry a failed step of the current revision once per ten minutes (media: the uploader); live `job` events follow the recording's audience, and a media failure reaches only its uploader.
   - **Bestanden** (`internal/server/recfiles.go`, `web/src/app/filespanel.ts`). Per recording (uploader and helpers) and per photo or video (uploader) a disclosure lists what exists, not what ran: the original, listening copy, waveform levels, condensed version, chapter downloads, Partijen and published takes (media: original, display copy, thumbnail, poster, video copy), each with its size from disk and its place in plain words, "deze server" or "de opslag" (a verified storage copy says so); never a machine name. *Opnieuw maken* re-queues the waveform, listening copy, condensed version or video copy with `by` set and deletes nothing first: the old file is served until the job installs the new one (once per kind per ten minutes). *Nu opruimen* removes chapter downloads, which the daily sweep would remove anyway. No route deletes or rewrites an original; deleting a source stays *Bron verwijderen*. The admin sees only totals per band and kind (Machines → Opslag van opnames, `GET /api/admin/storage/derived`) and can queue what existing recordings and media miss.
   - **Operator view** (Beheer → Machines → *Wat draait waar*, `web/src/app/adminruns.ts`; M10 replaces it with the overview and the per-machine checklists, UX §4ac). Per kind: placement, counts, the median run (per hour of media when runs measured one) and the machine running it now; below it the job list (also under Server → Verwerking; M13: views *Bezig*, *Wachtend*, *Mislukt*, *Klaar vandaag* with counts, filters by machine and kind), *Opnieuw* and *Annuleren*. Cancel (`POST /api/admin/jobs/{id}/cancel`, audit `job_cancel`) fails a waiting or running job with reason `cancelled`, stops a local attempt at once and answers 410 to the worker's next request for that lease; storage transfers are not cancelled here. Machine names come from one lookup (`machineName(runner)`), so a machine registry replaces the table, not the views.
 - **Server-side ffmpeg (optional).** At startup the server looks up `ffmpeg` and `ffprobe` on PATH, or takes `-ffmpeg path` / `-ffprobe path` (`none` disables). Without ffmpeg everything above works as described: the browser analyses, draws, condenses and exports. With it, the local runner (`internal/server/jobrunner.go`) runs one job at a time, each a fixed argument list through `exec.CommandContext` (no shell, a minimal environment, the input is only ever the stored file that the upload sniffed), at nice 10, in its own process group (killed whole on cancel), with a timeout of 10 min + 2× the recording's duration. Progress goes out on the live channel (type `job`, topic `recordings`, to those who may see the recording, at most once a second); a `changed` event follows a finished job. `GET /api/recordings/{id}` includes its recent `jobs`; `GET /api/recordings/caps → {ffmpeg, ffprobe}`. After an upload completes (not for condensed versions), and at startup for recordings that still miss them:
@@ -1585,7 +1631,7 @@ and walks the invaller through the room booking and the refusals.
 | rule (`may`) | lid | invaller | covers |
 |---|---|---|---|
 | `muziek` | yes | yes | full musical access: everything not under a lid-only rule. Songs with lyrics, versions, setlists, planning and proposing (editing, moving or deleting only events they planned, `store.MayManageEvent`), their own roles, availability, practice, recordings, Overleg except "Alleen leden", reading and printing the Podiumplan, share links of songs and sheets |
-| `oefenruimte` | yes | yes | booking a slot in the shared rehearsal room and removing the band's own slot (Band → Pot → *Gedeelde oefenruimte*, *Oefenruimte boeken* on a rehearsal); the invaller sees the room, its bands and its agenda, not the rent or the shares |
+| `oefenruimte` | yes | yes | booking a slot in the shared rehearsal room and removing the band's own slot (*Oefenruimte boeken* on a rehearsal); the invaller sees the room, its bands and its agenda, not the rent or the shares |
 | `bandnaam` | yes | no | the band's name and logo (`PATCH /api/band`, the logo); an invaller reads the name |
 | `bandagenda` | yes | no | the band's calendar feed (band ics): making, sharing and revoking it. The invaller's own feed is Ik → Agenda |
 | `beheer` | yes | no | everything else that manages the band: invites, approvals, tiers, removal, reclaims, an invaller's end date, band settings, the planner's *Vereist* roles, Zichtbaarheid, Invaller zoeken (asking, picking, closing, the jam-oproep), the Podiumplan and its links, brief and lesbrief links, the band page and its posts and releases, money (the pot, shared costs, renting and sharing rooms, the Wie-betaalde-wat flag), spaces and connections with other bands, Boekbaar and the mediated evening's answers, Leerlijsten, resting, the Bandafspraken, exports, plan and sample songs |
@@ -2063,7 +2109,7 @@ day part in the planner, and a lid adjusts that.
   conflicts to every band. A slot's note is seen only by its own band. Only
   a band's own slots can be removed. An invaller books and removes the
   band's slots (rule `oefenruimte`, §10.2), from *Oefenruimte boeken* on a
-  rehearsal or Band → Pot → *Gedeelde oefenruimte*; she sees the room, its
+  rehearsal. With `GET /api/rooms?day=YYYY-MM-DD` she sees the room, its
   bands and the agenda but not the rent or the shares (`roomFor`). Renting,
   shares, codes, leaving and the room's list are a lid's.
 

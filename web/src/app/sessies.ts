@@ -362,6 +362,7 @@ const styles=`
 .snLoose{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--line)}.snLoose .snLine{border-bottom:0;min-width:0}.snLoose>[data-link-night]{justify-self:start;margin:-6px 0 12px 6px;min-height:40px}
 /* Inside the Agenda's column (app.html, J68): its padding and width are the column's, not a second frame. */
 #gw.jdwrap{grid-template-columns:minmax(0,1fr);padding:0;max-width:none}
+@media(max-width:700px){#gw.jdwrap{gap:6px}}
 #gw h3{margin:0;font-size:17px}
 #gw button,#sessionForm button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 #snForm{display:grid;gap:12px}
@@ -410,6 +411,10 @@ const styles=`
 #sessionForm :is(input,select){width:100%;font-size:16px;font-weight:400;color:var(--ink)}
 #sessionForm .dlga button{white-space:normal;min-height:42px}
 @container sessies (max-width:680px){
+  /* The rhythm strip already reserves room for labels and a scrollbar.
+     Keep the search, filters and first evenings together on a phone. */
+  #snRhythm .deMaat{margin-bottom:0}
+  .snSearch{row-gap:2px}
   #gw :is(button,input:not([type=checkbox])){min-height:42px;font-size:14px}
   #gw input:not([type=checkbox]){font-size:16px}
   .snNext,#snFilters{grid-template-columns:1fr}
