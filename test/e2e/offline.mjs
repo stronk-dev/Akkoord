@@ -34,6 +34,15 @@ try {
   await A.go(`/liedjes/${id}`);
   check(await A.until(`return document.getElementById('src').value.includes('Offline proef')`), 'offline: song opens with the server down');
   check(!(await A.ev(`return document.getElementById('net').hidden`)), 'offline: badge shown');
+  for (const [w,h] of [[390,844],[360,740],[1440,900]]) {
+    await A.size(w,h);
+    check(await A.until(`const s=document.querySelector('#vSongs.active .objoffline'),n=document.getElementById('net');
+      if(!s||s.checkVisibility()!==${w<700}||n.checkVisibility()!==${w>700})return false;
+      const badge=${w<700} ? s : n,r=badge.getBoundingClientRect();
+      return badge.textContent.trim()==='Offline'&&r.x>=0&&r.right<=innerWidth&&r.y>=0&&badge.scrollWidth<=badge.clientWidth+1&&
+        (${w>700}||s.closest('.objhead').offsetHeight<=47)`), `${w}: one visible offline indicator without an extra row above the song`);
+    if(process.env.E2E_SHOTS)await A.shot(`${process.env.E2E_SHOTS}/offline-header-${w}.png`);
+  }
   // `/` still opens the start page offline, with Straks from the offline planner copy (UX §4ad, C13).
   await A.go('/');
   check(await A.until(`return location.pathname.endsWith('/vandaag')&&!!document.getElementById('jdOffline')`, 9000), 'offline: / opens the start page with the offline line', await A.ev(`return [location.pathname, document.getElementById('vToday')?.textContent.slice(0,200)]`));
@@ -61,6 +70,8 @@ try {
   await A.go(`/liedjes/${id}`);
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('laatste')`, 9000), 'offline: edit sent when back online');
   check(await A.until(`return document.getElementById('net').hidden`), 'offline: badge gone');
+  await A.size(390,844);
+  check(await A.until(`const s=document.querySelector('#vSongs.active .objoffline');return s&&!s.checkVisibility()`),'object no longer shows Offline');
   await A.go('/ik/instellingen');
   await A.click('[data-ik=clearOffline]');
   check(await A.until(`return !(await caches.keys()).some(k=>k.startsWith('akkoord-data-member-'))`),'offline copies can be removed');

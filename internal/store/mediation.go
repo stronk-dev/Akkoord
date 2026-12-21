@@ -578,19 +578,20 @@ func (s *Store) candidate(ctx context.Context, q queryer, r EveningRequest, ws i
 // Ask is one band asked for a request, as the mediator sees it. A band
 // that did not answer by the deadline, or said Niet nu, is not listed.
 type Ask struct {
-	Band     int64  `json:"band"`
-	Name     string `json:"name"`
-	Slug     string `json:"public_slug,omitempty"` // its public page, when on
-	Asked    int64  `json:"asked_at"`
-	Deadline int64  `json:"deadline"`
-	Answer   string `json:"answer"` // "" (waiting) | interesse
-	Note     string `json:"note,omitempty"`
-	Role     string `json:"role,omitempty"` // gekozen | reserve
-	FeeLow   int64  `json:"fee_low"`
-	FeeHigh  int64  `json:"fee_high"`
-	Again    bool   `json:"again,omitempty"` // asked again from the reservelijst
-	Event    int64  `json:"-"`
-	Member   int64  `json:"-"`
+	Availability *BandAvailability `json:"availability,omitempty"`
+	Band         int64             `json:"band"`
+	Name         string            `json:"name"`
+	Slug         string            `json:"public_slug,omitempty"` // its public page, when on
+	Asked        int64             `json:"asked_at"`
+	Deadline     int64             `json:"deadline"`
+	Answer       string            `json:"answer"` // "" (waiting) | interesse
+	Note         string            `json:"note,omitempty"`
+	Role         string            `json:"role,omitempty"` // gekozen | reserve
+	FeeLow       int64             `json:"fee_low"`
+	FeeHigh      int64             `json:"fee_high"`
+	Again        bool              `json:"again,omitempty"` // asked again from the reservelijst
+	Event        int64             `json:"-"`
+	Member       int64             `json:"-"`
 }
 
 func (s *Store) asks(ctx context.Context, q queryer, id int64, all bool) ([]Ask, error) {
@@ -627,6 +628,39 @@ type MediatorView struct {
 	CallOrganiser bool           `json:"call_organiser,omitempty"`
 }
 
+// BandAvailability exposes only explicit yes answers and the size of the
+// current playing line-up. No individual answers leave the planner.
+type BandAvailability struct {
+	Yes   int `json:"yes"`
+	Total int `json:"total"`
+}
+
+func (s *Store) interestCounts(ctx context.Context, r EveningRequest, asks []Ask) error {
+	rows, err := s.DB.QueryContext(ctx, `SELECT a.workspace_id,count(av.member_id),count(m.id)
+      FROM evening_asks a LEFT JOIN members m ON m.workspace_id=a.workspace_id
+        AND m.removed_at IS NULL AND m.tier IN ('lid','invaller')
+      LEFT JOIN availability av ON av.member_id=m.id AND av.workspace_id=m.workspace_id
+        AND av.day=? AND av.part=? AND av.answer='kan'
+      WHERE a.request_id=? AND a.answer='interesse' GROUP BY a.workspace_id`, r.Day, r.Part, r.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ws int64
+		var n BandAvailability
+		if err := rows.Scan(&ws, &n.Yes, &n.Total); err != nil {
+			return err
+		}
+		for i := range asks {
+			if asks[i].Band == ws && asks[i].Answer == "interesse" {
+				asks[i].Availability = &n
+			}
+		}
+	}
+	return rows.Err()
+}
+
 // Evening is the mediator's view of request id.
 func (s *Store) Evening(ctx context.Context, id int64) (MediatorView, error) {
 	r, err := s.request(ctx, s.DB, id)
@@ -644,6 +678,11 @@ func (s *Store) Evening(ctx context.Context, id int64) (MediatorView, error) {
 	}
 	if v.Asks, err = s.asks(ctx, s.DB, id, false); err != nil {
 		return v, err
+	}
+	if len(v.Asks) > 0 && r.State != "afgezegd" && r.State != "afgewezen" && r.Deleted == 0 && r.Purged == 0 {
+		if err = s.interestCounts(ctx, r, v.Asks); err != nil {
+			return v, err
+		}
 	}
 	if r.ProposalAt != 0 {
 		c, err := s.EveningCard(ctx, id)

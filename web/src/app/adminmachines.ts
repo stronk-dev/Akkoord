@@ -7,7 +7,7 @@
 // Deze server ticked next to a machine is the reserve. Every row that stays
 // on Deze server says once why. "Machine toevoegen" makes a single-use join
 // code (shown once, never stored). Reads GET /api/admin/machines/overview.
-import { esc, toast, modal, overlay, copy, type ApiRes } from './core.ts';
+import { esc, toast, modal, formDialog, copy, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { videoRow, videoCSS, bindVideo } from './adminvideo.ts';
 import { bytes, freeOnDisk } from './units.ts';
@@ -236,7 +236,7 @@ async function chooseFolder(adm:Admin,m:OvMachine,kind:string,remove:boolean){
   }
   const grants:Space[]=(m.offers.spaces||[]).filter((g:Space)=>!f||g.id===f.space);
   if(!grants.length)return false;
-  const d=document.createElement('dialog');
+  const {dialog:d,show}=formDialog('ask');
   d.id='admFolder';d.className='dlg';d.setAttribute('aria-labelledby','admFolderTitle');
   d.innerHTML=`<form><h2 id="admFolderTitle">${f?'Budget':'Map'} voor ${esc(name)} op ${esc(m.name)}</h2>
     <fieldset><legend>Schijf</legend>${grants.map((g,i)=>{
@@ -279,7 +279,7 @@ async function chooseFolder(adm:Admin,m:OvMachine,kind:string,remove:boolean){
         err.hidden=false;err.textContent='Opslaan lukt niet. Controleer de schijf en het budget.';
       }
     };
-    const surface=overlay({kind:'ask',root:d,busy:()=>save.disabled});
+    const surface=show({busy:()=>save.disabled});
     d.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>{void surface.dismiss()};
   });
 }
@@ -664,7 +664,7 @@ function reviewMove(p:MovePlan,m:OvMachine,mode:string,o:Overview):Promise<boole
   const title=only?`Alleen op ${name}?`:local?'Terug naar Deze server?':`Kopie op ${name}?`;
   const size=(label:string,x:MoveSize)=>`<div><b>${label} · ${bytes(x.bytes)}</b><br>${bytes(x.local)} lokaal · ${bytes(x.remote)} gecontroleerd op ${name}</div>`;
   const back=document.activeElement as HTMLElement|null;
-  const d=document.createElement('dialog');
+  const {dialog:d,show}=formDialog('ask');
   d.className='dlg';d.id='admStoragePlan';d.setAttribute('aria-labelledby','admStoragePlanTitle');
   d.innerHTML=`<form method="dialog"><h2 id="admStoragePlanTitle">${icon('archive')}<span>${title}</span></h2>
     <p>${p.band?`<b>${esc(p.band)}</b>`:'<b>Alle bands zonder eigen keuze</b>'}<br>${place(p.from)} → ${place(p.to)}${mode==='inherit'?' (zoals de server)':''}</p>
@@ -689,9 +689,9 @@ function reviewMove(p:MovePlan,m:OvMachine,mode:string,o:Overview):Promise<boole
     <div class="dlga"><button type="button" data-cancel>${p.blocked?'Sluiten':'Annuleren'}</button>${p.plan?`<button class="pri" value="approve">${modeWords[mode]}</button>`:''}</div></form>`;
   document.body.append(d);
   return new Promise(resolve=>{
-    d.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>d.close();
+    d.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>{void surface.dismiss()};
     d.onclose=()=>{d.remove();back?.focus?.({preventScroll:true});resolve(d.returnValue==='approve')};
-    d.showModal();
+    const surface=show({opener:back});
   });
 }
 
@@ -720,7 +720,7 @@ async function perBand(adm:Admin, o:Overview, m:OvMachine, done:()=>Promise<void
   const words:Record<string,string>={local:'Niet hier','local+s3':'Kopie hier','s3+local':'Kopie hier',s3:'Alleen hier'};
   const def=words[r.j.default]||'Niet hier';
   const back=document.activeElement as HTMLElement|null;
-  const d=document.createElement('dialog');
+  const {dialog:d,show}=formDialog('panel');
   d.className='dlg'; d.id='admPerBand'; d.setAttribute('aria-labelledby','admPerBandH');
   d.innerHTML=`<form method="dialog"><h2 id="admPerBandH">${icon('archive')}<span>Opnames per band op ${esc(m.name)}</span></h2>
     <p class="small">Een band zonder eigen keuze volgt de server: <b>${esc(def)}</b>.</p>
@@ -740,17 +740,17 @@ async function perBand(adm:Admin, o:Overview, m:OvMachine, done:()=>Promise<void
       b.override=policy;changed=true;
     }else sel.value=was;
   };
-  d.showModal();
+  show({opener:back,dirty:()=>false});
 }
 
 function machinePlan(title:string,html:string,ok:string,alt=''):Promise<string>{
-  const d=document.createElement('dialog');
+  const {dialog:d,show}=formDialog('ask');
   d.id='admMachinePlan'; d.className='dlg';d.setAttribute('aria-labelledby','admMachinePlanTitle');
   d.innerHTML=`<form method="dialog"><h2 id="admMachinePlanTitle">${esc(title)}</h2>${html}
     <div class="dlga"><button value="cancel" autofocus>Annuleren</button>${alt?`<button value="off">${esc(alt)}</button>`:''}
       ${ok?`<button class="pri" value="approve">${esc(ok)}</button>`:''}</div></form>`;
   document.body.append(d);
-  return new Promise(resolve=>{d.onclose=()=>{d.remove();resolve(d.returnValue)};d.showModal()});
+  return new Promise(resolve=>{d.onclose=()=>{d.remove();resolve(d.returnValue)};show()});
 }
 
 interface CataloguePlan {plan:string;where:string;pending?:string;datasets:string[];need:number;free:number;reason?:string}
@@ -805,7 +805,7 @@ async function setDuty(adm:Admin, o:Overview, m:OvMachine, subject:string, on:bo
  *  install, then wait until the machine reports in and go to its card. */
 async function addMachine(adm:Admin, done:(id?:string)=>void) {
   const back=document.activeElement as HTMLElement|null;
-  const d=document.createElement('dialog');
+  const {dialog:d,show}=formDialog('ask');
   d.className='dlg'; d.id='admMachineDlg'; d.setAttribute('aria-labelledby','admMachineDlgH');
   d.innerHTML=`<form><h2 id="admMachineDlgH">${icon('device')}<span>Machine toevoegen</span></h2>
     <label class="dlgf"><span>Naam</span><input name="name" required maxlength="40" autocomplete="off" spellcheck="false" placeholder="bijvoorbeeld kelder"></label>
@@ -818,8 +818,8 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
   const end=()=>{ if(closed)return; closed=true; clearInterval(timer); if(d.open)d.close(); d.remove(); back?.focus?.({preventScroll:true}); done(linked||undefined) };
   d.onclose=end;
   const form=d.querySelector('form')!;
-  form.querySelector<HTMLButtonElement>('[data-close]')!.onclick=end;
-  d.showModal();
+  form.querySelector<HTMLButtonElement>('[data-close]')!.onclick=()=>{void surface.dismiss()};
+  const surface=show({opener:back});
   form.querySelector<HTMLInputElement>('[name=name]')!.focus();
   form.onsubmit=async e=>{
     e.preventDefault();
@@ -839,7 +839,8 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
     const route=(label:string,text:string,id:string)=>`<div class="route"><span class="small">${label}</span><div><code data-copy-text="${id}">${esc(text)}</code>
       <button type="button" class="sm" data-copy="${id}" aria-label="${esc(label)} kopiëren">${icon('copy')}</button></div></div>`;
     form.onsubmit=e=>{e.preventDefault(); end()};
-    form.innerHTML=`<h2 id="admMachineDlgH">${icon('device')}<span>${esc(n)} toevoegen</span></h2>
+    d.querySelector('#admMachineDlgH span')!.textContent=n+' toevoegen';
+    form.innerHTML=`
       ${route(`Koppelcode · één keer te gebruiken, geldig tot ${until}`,code,'code')}
       <p class="small">Installeer Akkoord op die machine. Kies wat bij je past:</p>
       ${route('Vanaf je beheerlaptop (checkout)',`make machine HOST=beheer@${n.replace(/\s+/g,'-')} CODE=${code}`,'make')}

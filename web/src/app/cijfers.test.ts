@@ -16,12 +16,12 @@ test('the last weeks fill quiet weeks with zero, oldest first', () => {
 });
 
 test('lines in plain Dutch, counts only', () => {
-  assert.equal(playsLine(undefined, '2026-W51'), 'Nog niet beluisterd');
-  assert.equal(playsLine({ id: 1, total: 30, weeks: [{ week: '2026-W51', plays: 12 }] }, '2026-W51'), '30 keer beluisterd · 12 deze week');
-  assert.equal(playsLine({ id: 1, total: 1, weeks: [{ week: '2026-W40', plays: 1 }] }, '2026-W51'), '1 keer beluisterd');
+  assert.equal(playsLine(undefined, '2026-W51'), 'Nog niet afgespeeld of gedownload');
+  assert.equal(playsLine({ id: 1, total: 30, weeks: [{ week: '2026-W51', plays: 12 }] }, '2026-W51'), '30 keer afgespeeld of gedownload · 12 deze week');
+  assert.equal(playsLine({ id: 1, total: 1, weeks: [{ week: '2026-W40', plays: 1 }] }, '2026-W51'), '1 keer afgespeeld of gedownload');
   assert.deepEqual(summary({ followers: 1, week: '2026-W51', releases: [{ id: 1, total: 5, weeks: [{ week: '2026-W51', plays: 3 }] }, { id: 2, total: 2, weeks: [{ week: '2026-W51', plays: 2 }] }] }),
-    { followers: '1 volger', week: '5 keer beluisterd deze week' });
-  assert.deepEqual(summary({ followers: 0, week: '2026-W51', releases: [] }), { followers: '0 volgers', week: 'Deze week nog niet beluisterd' });
+    { followers: '1 volger', week: 'Deze week 5 keer afgespeeld of gedownload' });
+  assert.deepEqual(summary({ followers: 0, week: '2026-W51', releases: [] }), { followers: '0 volgers', week: 'Deze week nog niet afgespeeld of gedownload' });
   assert.equal(weekTileLine(0), '');
-  assert.equal(weekTileLine(7), '7 keer beluisterd deze week');
+  assert.equal(weekTileLine(7), 'nieuw');
 });

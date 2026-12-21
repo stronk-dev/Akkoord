@@ -86,7 +86,7 @@ export async function gigSheet(id: number, done?: () => void) {
     promo.disabled = !broad || !open.length;
     if (promo.disabled) promo.checked = false;
     f.querySelector('[data-reach]')!.textContent = broad
-      ? 'Ook op de uitagenda, in iCal en op jullie openbare bandpagina als die optredens toont. De locatie uit de planner blijft privé.'
+      ? 'Ook op de uitagenda, in iCal en op jullie openbare bandpagina als die optredens toont. De locatie uit de agenda blijft privé.'
       : scene ? 'Op de agenda van de Scene en op jullie kaart voor ingelogde bands.'
       : v==='aanhang' ? 'Alleen de band en jullie aanhang zien dit optreden.' : 'Dit optreden blijft binnen de band.';
     f.querySelector<HTMLElement>('[data-choose]')!.hidden = !promo.checked;

@@ -213,6 +213,28 @@ func TestMediatedEvening(t *testing.T) {
 	if len(plan.Events) != 1 || plan.Events[0].State != "voorstel" || plan.Events[0].Mediated != w.request {
 		t.Fatalf("Kraaien planner: %+v", plan.Events)
 	}
+	want(t, w.kees.do("PUT", "/api/planner/availability", map[string]string{"day": w.day, "part": "avond", "answer": "kan"}, nil), 204)
+	want(t, w.bo.do("PUT", "/api/planner/availability", map[string]string{"day": w.day, "part": "middag", "answer": "kan"}, nil), 204)
+	var counts store.MediatorView
+	want(t, w.mediatorView(&counts), 200)
+	for _, a := range counts.Asks {
+		if a.Answer != "interesse" {
+			if a.Availability != nil {
+				t.Fatal("unanswered band exposed availability")
+			}
+			continue
+		}
+		yes := 0
+		if a.Band == w.ws["De Kraaien"] {
+			yes = 1
+		}
+		if a.Availability == nil || a.Availability.Yes != yes || a.Availability.Total != 1 {
+			t.Fatalf("availability %s: %+v", a.Name, a.Availability)
+		}
+	}
+	if strings.Contains(medRaw(t, w.marit, "GET", "/api/bemiddeling/"+itoa(w.request), nil), "Kees") {
+		t.Fatal("availability exposed a player")
+	}
 	kraaienEvent := plan.Events[0].ID
 	// Mudlarks stays silent past the deadline: gone from the column, no state for it.
 	w.skip(6 * 24 * time.Hour)

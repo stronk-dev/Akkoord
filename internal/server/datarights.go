@@ -130,7 +130,7 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
   gesprekken.json      je gesprekken met één persoon uit een andere band
                        ("Alleen wij tweeën"): met wie, en elk bericht erin,
                        van jullie allebei (het gesprek is van jullie twee).
-  beschikbaarheid.json je antwoorden in de planner (kan, misschien, niet).
+  beschikbaarheid.json je antwoorden in de agenda (kan, misschien, niet).
   collecties.json      je eigen grepencollecties.
   inkt.json            wat je zelf in liedjes tekende (je inktlaag), per
                        band en titel: streken bij de namen van de delen,

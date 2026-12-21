@@ -1,8 +1,10 @@
 // Beheer → Inrichten → Spotify → Spotify koppelen per lid (DESIGN §7.0c): the
 // switch, the number of seats Spotify allows and who uses one (name and
 // dates only: never tokens, Spotify ids or anyone's playlists).
+import {t} from './i18n.ts';
 import {esc,copy,toast,modal,type ApiRes} from './core.ts';
 
+interface Slot {id:number;name:string;email:string}
 interface Linked {name:string;linked_at:number;expires_at:number;ended_at?:number}
 interface Cfg {rev:number;on:boolean;seats:number;ready:boolean;used:number;redirect:string;linked:Linked[]}
 type Admin=<T=any>(method:string,path:string,body?:unknown)=>Promise<ApiRes<T>>;
@@ -14,18 +16,20 @@ export async function spotifyAdmin(box:HTMLElement,adm:Admin,saved:(r:ApiRes,ok?
   if(!r.ok){box.textContent='Spotify-koppelingen niet bereikbaar.';return}
   const c=r.j,draw=()=>spotifyAdmin(box,adm,saved);
   box.innerHTML=`<h3>Spotify koppelen per lid</h3>
-    <p class="small">Leden kunnen na het koppelen setlijsten en hun werklijst als privéafspeellijst bewaren, nummers uit Spotify toevoegen en met Premium hele nummers afspelen. Spotify laat een app in de persoonlijke vorm maar ${c.seats} accounts naast de eigenaar toe: voeg elk account toe bij User Management in het Spotify-dashboard. De eigenaar van de app moet Spotify Premium hebben; zonder Premium stopt ook het zoeken in Spotify. Alleen voor persoonlijk, niet-commercieel gebruik.</p>
+    <p class="small">${esc(t('slot.features'))}</p>
+    <p class="small">${esc(t('slot.limit'))} <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">${esc(t('slot.dashboard'))}</a></p>
+    <div data-spa-requests hidden></div>
     ${c.ready?'':'<p role="alert">Vul eerst de Spotify Client ID en Client Secret hierboven in.</p>'}
     <div class="admrow" data-spa-switch><b>${c.on?'Aan':'Uit'}</b><button ${c.on?'':'class="pri"'} data-spa-toggle>${c.on?'Uitzetten':'Aanzetten'}</button></div>
-    <label class="catField">Plekken (Spotify staat er nu 5 toe)<input type="number" min="1" max="100" value="${c.seats}" data-spa-seats></label>
+    <label class="catField">${esc(t('slot.seats'))}<input type="number" min="1" max="100" value="${c.seats}" data-spa-seats></label>
     <p class="small">Redirect-URI in je Spotify-app: <code data-spa-redirect>${esc(c.redirect)}</code> <button class="sm" data-spa-copy>Kopiëren</button></p>
     <p data-spa-used><b>Gekoppeld: ${c.used} van ${c.seats}</b></p>
     ${c.linked.length?`<ul class="small" data-spa-list>${c.linked.map(l=>`<li>${esc(l.name||'Iemand zonder band')} · ${l.ended_at?'verlopen op '+day(l.ended_at):'sinds '+day(l.linked_at)+', verloopt '+day(l.expires_at)}</li>`).join('')}</ul>`:''}
-    <p class="small"><a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Spotify-dashboard openen</a> · Wie ontkoppelt, maakt hier een plek vrij; haal het account dan ook uit User Management.</p>
+    <p class="small">Wie ontkoppelt, maakt hier een plek vrij; haal het account dan ook uit User Management.</p>
     ${c.linked.length?'<div class="admrow"><button data-spa-all>Alle koppelingen verbreken</button></div>':''}`;
   const $=(s:string)=>box.querySelector<HTMLElement>(s);
   $('[data-spa-toggle]')!.onclick=async()=>{
-    if(c.on&&c.linked.length&&!await modal({title:'Koppelen per lid uitzetten?',ok:'Uitzetten',note:'Alle Spotify-koppelingen van leden worden meteen gewist. De afspeellijsten blijven in hun eigen Spotify staan.'}))return;
+    if(c.on&&(c.linked.length||$('[data-spa-done]'))&&!await modal({title:'Koppelen per lid uitzetten?',ok:'Uitzetten',note:esc(t('slot.disable'))}))return;
     if(saved(await adm('PUT','/api/admin/spotify',{rev:c.rev,on:!c.on}),c.on?'Koppelen per lid staat uit.':'Koppelen per lid staat aan.'))await draw();
   };
   const seats=$('[data-spa-seats]') as HTMLInputElement;
@@ -39,5 +43,27 @@ export async function spotifyAdmin(box:HTMLElement,adm:Admin,saved:(r:ApiRes,ok?
   if(all)all.onclick=async()=>{
     if(!await modal({title:'Alle Spotify-koppelingen verbreken?',ok:'Verbreken',note:'Gebruik dit als je de Spotify-app vervangt of stopt. Leden kunnen daarna opnieuw koppelen.'}))return;
     if(saved(await adm('POST','/api/admin/spotify/unlink-all',{}),'Alle koppelingen verbroken.'))await draw();
+  };
+  if(!c.on)return;
+  // Fetch addresses only on the Spotify administration page, never in the
+  // general server overview. A replaced panel must not receive a late response.
+  const list=$('[data-spa-requests]')!;
+  const slots=await adm<Slot[]>('GET','/api/admin/spotify/slots');
+  if(!list.isConnected)return;
+  if(!slots.ok){list.hidden=false;list.textContent=t('slot.error');return}
+  if(!slots.j.length)return;
+  const full=c.used>=c.seats;
+  list.hidden=false;
+  list.innerHTML=`<h4>${esc(t('slot.heading'))}</h4>
+    <p class="small">${esc(t('slot.explain'))}</p>${full?`<p role="status">${esc(t('slot.capacity'))}</p>`:''}
+    ${slots.j.map(x=>`<div class="admrow" data-spa-request><span style="min-width:0;overflow-wrap:anywhere"><b>${esc(x.name)}</b><br>${esc(x.email)}</span>
+      <button data-spa-done="${x.id}" aria-label="${esc(t('slot.done')+' · '+x.name)}"${full?' disabled':''}>${esc(t('slot.done'))}</button></div>`).join('')}`;
+  for(const b of list.querySelectorAll<HTMLButtonElement>('[data-spa-done]')) b.onclick=async()=>{
+    b.disabled=true;
+    const result=await adm('POST',`/api/admin/spotify/slots/${b.dataset.spaDone}/ready`,{});
+    if(result.ok||result.status===404)b.closest('[data-spa-request]')?.remove();
+    if(result.status===409)toast(t('slot.capacity'));
+    else saved(result,t('slot.saved'));
+    if(box.isConnected)await draw();
   };
 }

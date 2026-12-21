@@ -1,8 +1,10 @@
 // Operator views. The server verifies both admin rights and a fresh credential.
 // Never fetch band content to explain access or account state here.
+import { sectionHome } from './sectionlinks.ts';
 import { tabs, views, route, path, link, positive, list, listStyle, type Tab, type Page } from './adminlists.ts';
 import { dashboard, dashboardStyle, count, attentionCount, type Attention } from './admindashboard.ts';
-import { $, api, app, esc, on, toast, mascot, arm, modal, nav, copy, type ApiRes } from './core.ts';
+import { $, api, app, formDialog, esc, on, toast, mascot, arm, modal, nav, copy, type ApiRes } from './core.ts';
+import { t as planText } from './i18n.ts';
 import { icon } from './icons.ts';
 import { row } from './settingsui.ts';
 import { reauth } from './security.ts';
@@ -27,7 +29,7 @@ interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; 
 type Parts = 'auto'|'request'|'off';
 interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
 interface Ceilings extends Omit<Features,'parts'> { parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
-interface Plan extends Features { max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number; description?: string; offered?: boolean }
+interface Plan extends Features { rank?: number; max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number; description?: string; offered?: boolean }
 interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number; shutdown?: Shutdown | null }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
 interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string;
@@ -603,7 +605,7 @@ function drawPlans(body:HTMLElement) {
         <button class="sm">Opslaan</button></form>
       <p class="small">Opslag is het totaal van opnames, partijen en media. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische partijen volgen de selectie onder Inrichten → Partijen.
         Bands zien hun plan, de beschrijving en hun gebruik onder Band → Instellingen → Plan en gebruik. Akkoord toont geen prijzen: zet eventuele voorwaarden zelf in de beschrijving.
-        Loopt de einddatum van een band af, dan werkt alles nog tijdens het respijt. Daarna gaat de band terug naar Basis. Er wordt niets verwijderd of op slot gezet.</p>
+        ${esc(planText('plans.order'))}</p>
       ${ov!.ceilings.live?'':'<p class="small" data-live-later>Live via FrameWorks staat uit. Lokale video blijft beschikbaar. Kijk bij <a href="/beheer?tab=inrichten&amp;view=video">Video en live</a> voor de verbinding.</p>'}
       <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0, rev:0, parts:'off', max_file_mb:0, video:false, alignment:false, live:false, description:'', offered:true })}</div></section>`;
   drawPlanRequests(body.querySelector<HTMLElement>('#admPlanReqs')!);
@@ -622,11 +624,19 @@ function drawPlans(body:HTMLElement) {
     ov.plans = r.j.plans;
     if (!body.isConnected) return;
     const add = plans.querySelector<HTMLFormElement>('form[data-plan=""]')!;
+    const sorted = () => {
+      const rows = new Map([...plans.querySelectorAll<HTMLFormElement>('form[data-plan]')].map(row => [row.dataset.plan,row]));
+      for (const p of ov!.plans) {
+        const row = rows.get(p.key);
+        if (row) add.before(row);
+      }
+    };
     const plan = ov.plans.find(p => p.key === f.dataset.plan);
     if (plan) {
       f.insertAdjacentHTML('afterend', planRow(plan));
       bindPlan(f.nextElementSibling as HTMLFormElement);
       f.remove();
+      sorted();
       return;
     }
     if (f === add) add.reset();
@@ -637,6 +647,7 @@ function drawPlans(body:HTMLElement) {
       add.insertAdjacentHTML('beforebegin', planRow(p));
       bindPlan(add.previousElementSibling as HTMLFormElement);
     }
+    sorted();
   }
   function bindPlan(f: HTMLFormElement) {
     const val = (k: string) => (f.elements.namedItem(k) as HTMLInputElement);
@@ -649,7 +660,7 @@ function drawPlans(body:HTMLElement) {
         val('key').focus(); return;
       }
       const r = await adm('PUT', '/api/admin/plans/' + encodeURIComponent(key), {
-        rev: Number(f.dataset.rev), parts:val('parts').value, video:val('video').checked,
+        rev: Number(f.dataset.rev), rank: +val('rank').value, parts:val('parts').value, video:val('video').checked,
         alignment:val('alignment').checked, live:val('live').checked, max_file_mb:+val('max_file_mb').value,
         description:(f.elements.namedItem('description') as HTMLTextAreaElement).value, offered:val('offered').checked,
         label: val('label').value, max_members: +val('max_members').value, storage_mb: +val('storage_mb').value, media_mb: +val('media_mb').value, may_invite: val('may_invite').checked, may_public: val('may_public').checked });
@@ -718,6 +729,7 @@ function planRow(p:Plan) {
       ${p.key?link(p.bands+' band'+(p.bands===1?'':'s'),'bands',{plan:p.key}):''}</div>
     <div class="admplanname">${p.key?'':'<label class="field"><span>Plancode</span><input name="key" maxlength="24" placeholder="bijv. plus" required></label>'}
       <label class="field"><span>Naam</span><input name="label" maxlength="40" value="${esc(p.label)}"></label>
+      <label class="field"><span>${esc(planText('plans.rank'))}</span><input name="rank" type="number" step="1" min="${p.key==='basis'?0:1}" max="1000000000" value="${p.rank??''}" ${p.key==='basis'?'disabled':p.key?'required':''}></label>
       <label class="field"><span>Partijen ${ceiling('parts')?'· '+ceiling('parts'):''}</span><select name="parts">${partsOptions(p.parts)}</select></label></div>
     <div class="admplanfields">
       ${num('max_members','Leden',p.max_members)}${num('storage_mb','Opslag (MB)',p.storage_mb)}
@@ -871,7 +883,7 @@ async function drawBand(body:HTMLElement,id:number) {
         <label class="admswitch"><input type="checkbox" data-allow${b.allowed?' checked':''}> Op toegangslijst</label></div>
       <form class="admrow" id="admUntil"><label class="field"><span>Plan loopt tot en met</span><input type="date" name="until" value="${untilValue(b.plan_until)}"></label>
         <button class="sm" type="submit">Einddatum opslaan</button>${b.plan_until?'<button class="sm" type="button" data-until-clear>Geen einddatum</button>':''}</form>
-      <p class="small">${b.plan_until?`Na ${lastDay(b.plan_until)} werkt alles nog ${ov!.config.plan_grace_days} dagen; daarna gaat de band terug naar Basis. Er wordt niets verwijderd.`:'Geen einddatum: het plan loopt door tot je het wijzigt.'}</p>
+      <p class="small" data-plan-next>${b.plan_until?esc(b.plan==='basis'?planText('plans.ends',{date:lastDay(b.plan_until)}):planText('plans.back',{date:lastDay(b.plan_until+ov!.config.plan_grace_days*86400+1),plan:ov!.plans[Math.max(0,ov!.plans.findIndex(p=>p.key===b.plan)-1)]?.label??''})):'Geen einddatum: het plan loopt door tot je het wijzigt.'}</p>
       <p class="small">${ov!.config.access==='allowlist'?'Alleen bands op de lijst mogen groeien.':'De server staat open. De toegangslijst geldt pas als je die inschakelt.'}
         ${link('Toegang wijzigen','toelaten',{focus:'admAccess'})}</p>
       ${b.invite_review?`<p class="small" data-review>Nieuwe uitnodigingen van deze band wachten op goedkeuring. ${link('Bekijken','toelaten',{view:'uitnodigingen'})} <button class="sm" data-unreview>Weer vrijgeven</button></p>`:''}
@@ -945,7 +957,7 @@ const stateLabel = (s: BandState) => s.state === 'grace' ? 'Plan loopt af' : s.s
 /** A band's state: active, grace (the plan runs out; it still works) or
  *  read-only (paused by the admin, or the plan expired). One state, one reason. */
 function stateDialog(b: ABand, save: (s: BandState) => void) {
-  const d = document.createElement('dialog');
+  const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg'; d.id = 'admStateDlg'; d.setAttribute('aria-labelledby', d.id + 'Title');
   const s = b.status, opt = (v: string, l: string, hint: string) => `<label class="admswitch"><input type="radio" name="state" value="${v}"${s.state === v ? ' checked' : ''}> <span>${l}<br><span class="small">${hint}</span></span></label>`;
   d.innerHTML = `<form method="dialog"><h2 id="${d.id}Title">${icon('lock')}<span>Status van ${esc(b.name)}</span></h2>
@@ -959,7 +971,7 @@ function stateDialog(b: ABand, save: (s: BandState) => void) {
   document.body.append(d);
   const f = d.querySelector('form')!;
   const end = () => { if (d.open) d.close(); d.remove() };
-  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { void surface.dismiss() };
   f.onsubmit = e => {
     e.preventDefault();
     const state = (f.querySelector<HTMLInputElement>('[name=state]:checked')?.value ?? 'active') as BandState['state'];
@@ -967,11 +979,11 @@ function stateDialog(b: ABand, save: (s: BandState) => void) {
     end();
   };
   d.onclose = () => d.remove();
-  d.showModal();
+  const surface = show();
 }
 
 function badgeDialog(b: ABand, done: () => void) {
-  const d = document.createElement('dialog');
+  const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg'; d.id = 'admBadgeDlg'; d.setAttribute('aria-labelledby', d.id + 'Title');
   const has = new Set(b.badges.map(x => x.key));
   const custom = b.badges.filter(x => !ov!.badges.some(y => y.key === x.key));
@@ -985,7 +997,7 @@ function badgeDialog(b: ABand, done: () => void) {
   document.body.append(d);
   const f = d.querySelector('form')!;
   const end = () => { if (d.open) d.close(); d.remove() };
-  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { void surface.dismiss() };
   f.onsubmit = async e => {
     e.preventDefault();
     const list: Partial<Badge>[] = [...f.querySelectorAll<HTMLInputElement>('[name=b]:checked')].map(x => ({ key: x.value }));
@@ -995,7 +1007,7 @@ function badgeDialog(b: ABand, done: () => void) {
     if (saved(await adm('PUT', '/api/admin/bands/' + b.id, { badges: list }), 'Badges opgeslagen.')) { end(); done() }
   };
   d.onclose = () => d.remove();
-  d.showModal();
+  const surface = show();
 }
 
 // ---------- invitation chain ----------
@@ -1177,7 +1189,7 @@ async function drawRecoveries(body: HTMLElement) {
 
 /** Terugzetcode…: the note for the audit log, then the code, shown once. */
 function recoverDialog(a: Acct, done: () => void) {
-  const d = document.createElement('dialog');
+  const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg'; d.id = 'admRecoverDlg'; d.setAttribute('aria-labelledby', 'admRecoverH');
   d.innerHTML = `<form method="dialog"><h2 id="admRecoverH">${icon('key')}<span>Terugzetcode voor ${esc(a.name)}</span></h2>
     <p class="small">Alleen als ${esc(a.name)} er op geen enkele manier meer in komt en het je zelf vraagt. Lukt het met een passkey, het e-mailadres of de herstelcode, dan is dat beter. ${esc(a.name)} typt de code (24 uur geldig) op een nieuw apparaat in het vak Inloggen. Daarna wacht het 72 uur; alle apparaten en het bevestigde e-mailadres van dit account krijgen een melding, en alleen een passkey, wachtwoord of herstelcode van dit account kan het stoppen. Na de wachttijd zijn de oude apparaten uitgelogd en de oude inloggegevens gewist.</p>
@@ -1188,27 +1200,27 @@ function recoverDialog(a: Acct, done: () => void) {
   const f = d.querySelector('form')!, note = d.querySelector<HTMLTextAreaElement>('#admRecoverNote')!, go = d.querySelector<HTMLButtonElement>('#admRecoverGo')!;
   note.oninput = () => { go.disabled = !note.value.trim() };
   const end = () => { if (d.open) d.close(); d.remove(); done() };
-  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
-  d.onclose = () => d.remove();
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { void surface.dismiss() };
+  d.onclose = end;
   f.onsubmit = async e => {
     e.preventDefault();
     if (go.disabled) return;
     go.disabled = true;
     const r = await adm<Rcv>('POST', `/api/admin/accounts/${a.id}/recover`, { note: note.value.trim() });
     if (!r.ok) { toast(r.status === 409 ? 'Voor dit account loopt al een terugzetcode.' : 'Code maken lukte niet.', 6000, 'shake'); go.disabled = false; return }
-    note.disabled = true; go.hidden = true;
+    note.disabled = true; go.hidden = true; surface.clean();
     d.querySelector('#admRecoverOut')!.innerHTML = `<p class="small">Geef deze code zelf aan ${esc(a.name)} (niet via een kanaal waar een ander meeleest). Je ziet hem maar één keer. Geldig tot ${rcvWhen(r.j.code_until)}.</p>
       <strong class="plate" id="admRecoverCode">${esc(r.j.code ?? '')}</strong> <button type="button" class="sm" id="admRecoverCopy">Kopiëren</button>`;
     d.querySelector<HTMLButtonElement>('#admRecoverCopy')!.onclick = async () => toast(await copy(r.j.code ?? '') ? 'Code gekopieerd.' : 'Kopieer de code hierboven.');
   };
-  d.showModal();
+  const surface = show();
   note.focus();
 }
 
 /** Delete an account at the request of next of kin (DESIGN §10.2d): the
  *  typed word and a note for the audit log; everything stays with the bands. */
 function kinDialog(a: Acct, done: () => void) {
-  const d = document.createElement('dialog');
+  const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg'; d.id = 'admKinDlg'; d.setAttribute('aria-labelledby', 'admKinH');
   d.innerHTML = `<form method="dialog"><h2 id="admKinH">${icon('heart')}<span>${esc(a.name)} verwijderen voor nabestaanden</span></h2>
     <p class="small">Doe dit alleen op verzoek van nabestaanden, nadat je het hebt gecontroleerd (bijvoorbeeld via een lid van de band). ${esc(a.name)} kan daarna niet meer inloggen. Naam, opnames, liedjes, berichten en partijen blijven bij de bands. Een band waarvan dit het laatste lid was, wordt alleen-lezen.</p>
@@ -1220,7 +1232,7 @@ function kinDialog(a: Acct, done: () => void) {
   const ready = () => { go.disabled = !note.value.trim() || word.value.trim().toLowerCase() !== 'verwijderen' };
   note.oninput = ready; word.oninput = ready;
   const end = () => { if (d.open) d.close(); d.remove() };
-  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { void surface.dismiss() };
   d.onclose = () => d.remove();
   f.onsubmit = async e => {
     e.preventDefault();
@@ -1229,7 +1241,7 @@ function kinDialog(a: Acct, done: () => void) {
     if (saved(await adm('POST', `/api/admin/accounts/${a.id}/delete`, { confirm: word.value, note: note.value.trim() }), 'Account verwijderd. Het staat in het logboek.')) { end(); done() }
     else go.disabled = false;
   };
-  d.showModal();
+  const surface = show();
   note.focus();
 }
 
@@ -1950,7 +1962,7 @@ function drawPausedBar() {
   if (!el) { el = document.createElement('div'); el.id = 'bandPausedBar'; el.setAttribute('role', 'status'); $('inbox').after(el) }
   el.hidden = false;
   el.dataset.state = p.state;
-  el.innerHTML = `${icon(p.state === 'grace' ? 'warn' : 'lock')}<span>${bandStateText(p)}${p.note && p.reason !== 'shutdown' ? ` Bericht van de beheerder: “${esc(p.note)}”` : ''}</span>`; // shutdown: its notice is in the bar on top (about.ts)
+  el.innerHTML = `${icon(p.state === 'grace' ? 'warn' : 'lock')}<span>${esc(bandStateText(p))}${p.note && p.reason !== 'shutdown' ? ` Bericht van de beheerder: “${esc(p.note)}”` : ''}</span>`; // shutdown: its notice is in the bar on top (about.ts)
 }
 
 // The header button for admins (16 Dec): a lock icon
@@ -1996,7 +2008,7 @@ export function initBeheer() {
   admBtn.setAttribute('aria-label', 'Beheer');
   admBtn.innerHTML = icon('lock');
   (document.getElementById('srchBtn') ?? $('noticeBtn')).before(admBtn);
-  admBtn.onclick = () => nav('/beheer');
+  admBtn.onclick = () => nav(sectionHome('/beheer'));
   addEventListener('popstate', () => void drawAdmBtn());
   setInterval(() => { if (!document.hidden) void drawAdmBtn() }, 60000);
   on('me', () => { drawPausedBar(); drawAdminBox(); void drawAdmBtn() });

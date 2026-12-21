@@ -618,6 +618,7 @@ func (s *Store) DeleteAccount(ctx context.Context, acct int64, name string, o De
 			`DELETE FROM event_rsvps WHERE account_id = ? AND member_id IS NULL`,
 			`UPDATE scene_people SET name='Oud-lid',account_id=NULL WHERE account_id=?`,
 			// A linked Spotify account and the playlist ids it made (spotify.go).
+			`DELETE FROM spotify_slots WHERE account_id = ?`,
 			`DELETE FROM provider_links WHERE account_id = ?`,
 			`DELETE FROM provider_playlists WHERE account_id = ?`,
 			// The prikbord: my own person posts and saved searches go; a band post stays the band's.

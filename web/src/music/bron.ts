@@ -184,19 +184,3 @@ export function oldShapes<T extends G>(change: string, section: string, resolve:
   const a = vormKey(resolve(from, section)), b = vormKey(resolve(to, section));
   return a && b ? pairKey(a, b) : '';
 }
-
-/**
- * How much of a song a set of vormen covers: chord occurrences in play order
- * whose vorm is in the set, and the distinct chords that are missing.
- */
-export function coverage<T extends G>(have: Set<string>, song: Song, resolve: Resolver<T>): { total: number; covered: number; missing: Step<T>[] } {
-  let total = 0, covered = 0;
-  const missing: Step<T>[] = [];
-  for (const c of chordSequence(song)) {
-    const s = step(c.sym, resolve(c.sym, c.section));
-    total++;
-    if (s.key && have.has(s.key)) covered++;
-    else if (!missing.some(m => same(m, s))) missing.push(s);
-  }
-  return { total, covered, missing };
-}

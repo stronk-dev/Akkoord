@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -13,7 +12,7 @@ import (
 // figures (money, storage, the Muzikantkaart), the state of your account,
 // and how many things wait on Vandaag. No task list: the count links there.
 //
-//	GET /api/me/overzicht → {bands, money?, storage?, card?, own?, account, todo_count}
+//	GET /api/me/overzicht → {bands, money?, storage?, card?, own?, account, todo_count, crew_count}
 //
 // Your own figures only: balances are yours with each person, storage is
 // what you uploaded yourself. The browser writes the sentences (in the
@@ -72,6 +71,7 @@ type ovOut struct {
 	Storage   *ovStorage         `json:"storage,omitempty"`
 	Card      *ovCard            `json:"card,omitempty"`
 	Account   ovAccount          `json:"account"`
+	CrewCount int                `json:"crew_count"`
 	TodoCount int                `json:"todo_count"`
 	// Own: recordings and media you keep without a band (ownrec.go), when any,
 	// and always for someone in no band they play in (where to add one).
@@ -243,10 +243,19 @@ func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
 
 	// ---- how many things wait on Vandaag (its own rows, through its own handler) ----
 	var start struct {
-		Todo []json.RawMessage `json:"todo"`
+		Todo []struct {
+			Kind string `json:"kind"`
+		} `json:"todo"`
 	}
 	if s.sub(r, tab, "/api/me/start", &start) == http.StatusOK {
 		out.TodoCount = len(start.Todo)
+		// Count confirmed upcoming tasks without copying the crew board
+		// (especially handover details) into the overview.
+		for _, row := range start.Todo {
+			if row.Kind == "crew" {
+				out.CrewCount++
+			}
+		}
 	}
 	// Sub-requests remember their band as this device's: put the tab's back.
 	if tab != "" {

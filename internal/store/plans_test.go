@@ -18,8 +18,8 @@ func TestPlanDefaultsAndPeriod(t *testing.T) {
 	}
 	now := time.Unix(1_800_000_000, 0)
 	s.Now = func() time.Time { return now }
-	check(s.SavePlan(ctx, CLI, Plan{Key: "proef", Label: "Proef", Parts: "off", Offered: false}))
-	check(s.SavePlan(ctx, CLI, Plan{Key: "plus", Label: "Plus", Parts: "auto", Video: true, StorageMB: 100, Description: "Meer opslag. Zie de site van de beheerder.", Offered: true}))
+	check(s.SavePlan(ctx, CLI, Plan{Key: "proef", Rank: 30, Label: "Proef", Parts: "off", Offered: false}))
+	check(s.SavePlan(ctx, CLI, Plan{Key: "plus", Rank: 10, Label: "Plus", Parts: "auto", Video: true, StorageMB: 100, Description: "Meer opslag. Zie de site van de beheerder.", Offered: true}))
 
 	// The default plan reaches new bands and cannot be deleted meanwhile.
 	if s.DefaultPlan(ctx) != BasePlan {
@@ -191,5 +191,54 @@ func TestPartsWaitForStorage(t *testing.T) {
 	check(err)
 	if j.Kind != "parts" || j.Workspace != 1 {
 		t.Fatal(j)
+	}
+}
+
+func TestPlanOrderAndExpiry(t *testing.T) {
+	ctx := t.Context()
+	s, _, _ := jobFixture(t)
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, p := range []Plan{{Key: "alpha", Rank: 40}, {Key: "delta", Label: "Middle", Rank: 20}, {Key: "plus", Rank: 10}} {
+		check(s.SavePlan(ctx, CLI, p))
+	}
+	check(s.SetBandPlan(ctx, CLI, 1, "alpha"))
+	expired := s.clock() - 86400*(DefaultGraceDays+2)
+	expire := func(want string) {
+		t.Helper()
+		check(s.SetPlanUntil(ctx, CLI, 1, &expired))
+		v, err := s.BandPlanOf(ctx, 1, 0)
+		check(err)
+		if v.Fallback != want || v.FallbackLabel == "" {
+			t.Fatalf("preview %+v", v)
+		}
+		_, err = s.ExpirePlans(ctx)
+		check(err)
+		v, err = s.BandPlanOf(ctx, 1, 0)
+		check(err)
+		if v.Plan.Key != want || v.Until != 0 {
+			t.Fatalf("wanted %s, got %+v", want, v)
+		}
+	}
+	expire("delta")
+	expire("plus")
+	expire(BasePlan)
+	expire(BasePlan)
+	check(s.SetBandPlan(ctx, CLI, 1, "alpha"))
+	check(s.SetPlanUntil(ctx, CLI, 1, &expired))
+	check(s.DeletePlan(ctx, CLI, "delta"))
+	expire("plus")
+	// An expiry queued before a renewal cannot change the renewed plan.
+	later := s.clock() + 86400
+	check(s.SetPlanUntil(ctx, CLI, 1, &later))
+	check(s.fallBack(ctx, 1, expired))
+	v, err := s.BandPlanOf(ctx, 1, 0)
+	check(err)
+	if v.Until != later || v.Plan.Key != "plus" {
+		t.Fatalf("renewal lost %+v", v)
 	}
 }

@@ -3,7 +3,7 @@
 # pass, turns docs/CHANGELOG.md's "## Onuitgebracht" section into a dated
 # release section, commits that, and creates a local annotated calendar tag
 # (v2026.12.16; v2026.12.16.2 for a second release on the same day).
-# Nothing is pushed: run `git push && git push --tags` yourself.
+# Nothing is pushed: run `git push --atomic origin master refs/tags/$tag` yourself.
 # RELEASE_E2E=1 also runs the full browser suite first.
 #
 # README images: after the tests, when anything the gallery shows changed since
@@ -27,18 +27,79 @@ shots_plan() {
 }
 if [ "${1:-}" = --shots-plan ]; then shots_plan; exit 0; fi
 
+# The shared flow separates the reviewable changelog from tagging.
+# All modes leave publication to the operator.
+die() { echo "release: $*" >&2; exit 1; }
+clean() {
+  [ "$(git rev-parse HEAD)" = "$head" ] && [ -z "$(git status --porcelain)" ] || die "checkout changed or dirty"
+}
+read_remote() {
+  refs=$(git ls-remote origin refs/heads/master 'refs/tags/v*') || die "cannot read origin"
+  [ "$(printf '%s\n' "$refs" | awk '$2=="refs/heads/master"{print $1}')" = "$head" ] || die "HEAD differs from origin/master"
+}
+check_tag() {
+  ref="refs/tags/$tag"
+  other=$(printf '%s\n' "$refs" | awk -v ref="$ref" -v head="$head" '$1==head && $2 ~ /^refs\/tags\/v/ && $2!=ref"^{}"{print $2}')
+  [ -z "$other" ] || die "another version already names this commit"
+  if git show-ref --verify --quiet "$ref"; then
+    [ "$(git cat-file -t "$ref")" = tag ] && [ "$(git rev-parse "$ref^{}")" = "$head" ] || die "conflicting local $tag"
+  fi
+  if printf '%s\n' "$refs" | awk -v ref="$ref" '$2==ref{found=1} END{exit !found}'; then
+    target=$(printf '%s\n' "$refs" | awk -v ref="$ref" '$2==ref"^{}"{print $1}')
+    [ "$target" = "$head" ] || die "$tag already exists on origin with a different target or type"
+    echo "release: origin already has $tag at $head"
+    exit 0
+  fi
+}
+mode=${1:-local}
 branch=$(git rev-parse --abbrev-ref HEAD)
-[ "$branch" = master ] || { echo "release: on '$branch', not master" >&2; exit 1; }
-git diff --quiet && git diff --cached --quiet || { echo "release: uncommitted changes" >&2; exit 1; }
+head=$(git rev-parse HEAD)
+case $mode in
+  --prepare) [ "$branch" != master ] && [ "$branch" != HEAD ] || die "start a review branch at origin/master" ;;
+  local|--reviewed) [ "$branch" = master ] || die "on '$branch', not master" ;;
+  *) die "unknown option $mode" ;;
+esac
+clean
 cl=docs/CHANGELOG.md
-grep -q '^## Onuitgebracht' "$cl" || { echo "release: no '## Onuitgebracht' section in $cl" >&2; exit 1; }
+grep -q '^## Onuitgebracht' "$cl" || die "missing unreleased section"
 body=$(awk '/^## Onuitgebracht/{on=1;next} on&&/^## /{exit} on' "$cl" | sed '/^[[:space:]]*$/d')
-[ -n "$body" ] || { echo "release: '## Onuitgebracht' is empty; nothing to release" >&2; exit 1; }
-day=$(date +%Y.%m.%d); tag="v$day"; n=2
-while git rev-parse -q --verify "refs/tags/$tag" >/dev/null; do tag="v$day.$n"; n=$((n+1)); done
+if [ "$mode" != local ]; then
+  export TZ=UTC
+  read_remote
+fi
+if [ "$mode" = --reviewed ]; then
+  [ "${REVIEWED_SHA:-}" = "$head" ] || die "set REVIEWED_SHA to the full reviewed master commit"
+  [ -z "$body" ] || die "prepare and review the changelog first"
+  tag=$(awk '/^## v/{print $2;exit}' "$cl")
+  printf '%s\n' "$tag" | grep -Eq '^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?$' || die "missing calendar version"
+  git rev-parse --verify HEAD^1 >/dev/null || die "release needs a parent"
+  changes=$(git diff --name-only HEAD^1 HEAD -- "$cl") || die "cannot inspect release commit"
+  [ "$changes" = "$cl" ] || die "the reviewed release must update $cl"
+  git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' -- "$cl" | grep -q '<.*>' || die "missing changelog sign-off"
+  body=$(awk '/^## v/{if(on)exit;on=1;next} on{print}' "$cl" | sed '/^[[:space:]]*$/d')
+  [ -n "$body" ] || die "empty release notes"
+  check_tag
+else
+  [ -n "$body" ] || die "'## Onuitgebracht' is empty; nothing to release"
+  day=$(date +%Y.%m.%d)
+  tag="v$day"; n=2
+  while git show-ref --verify --quiet "refs/tags/$tag" || printf '%s\n' "${refs:-}" | awk -v ref="refs/tags/$tag" '$2==ref{found=1} END{exit !found}'; do
+    tag="v$day.$n"; n=$((n+1))
+  done
+fi
 echo "release: testing before $tag"
 make test || { echo "release: make test failed" >&2; exit 1; }
 if [ "${RELEASE_E2E:-}" = 1 ]; then make e2e || { echo "release: make e2e failed" >&2; exit 1; }; fi
+clean
+if [ "$mode" = --reviewed ]; then
+  read_remote
+  check_tag
+  if ! git show-ref --verify --quiet "$ref"; then
+    printf 'Akkoord %s\n\n%s\n' "$tag" "$body" | git tag -a "$tag" "$head" -F -
+  fi
+  echo "release: reviewed $tag at $head. Publish only this ref with git push origin $ref"
+  exit 0
+fi
 plan=$(shots_plan)
 echo "release: README images: $plan"
 case $plan in refresh*)
@@ -64,6 +125,10 @@ esac
 today=$(date +%Y-%m-%d)
 awk -v h="## $tag ($today)" '/^## Onuitgebracht/&&!done{print "## Onuitgebracht\n"; print h; done=1; next} {print}' "$cl" > "$cl.tmp" && mv "$cl.tmp" "$cl"
 git add "$cl"
+if [ "$mode" = --prepare ]; then
+  echo "release: review staged files for $tag, sign off the commit and open a pull request"
+  exit 0
+fi
 git commit -q -m "Release $tag"
 printf 'Akkoord %s\n\n%s\n' "$tag" "$body" | git tag -a "$tag" -F -
-echo "release: tagged $tag. Push it yourself: git push && git push --tags"
+echo "release: tagged $tag. Push it yourself: git push --atomic origin master refs/tags/$tag"

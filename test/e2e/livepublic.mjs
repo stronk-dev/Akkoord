@@ -75,8 +75,13 @@ try{
   check(await owner.until(`const r=await fetch('/api${path}');return r.ok&&(await r.json()).replay`,20000),'replay available after recording is finalized');
   await go(visitor,band);
   check(await visitor.ev(`return document.querySelector('${movie}')?.textContent.includes('Terugkijken')`),'public replay on the band page');
-  await visitor.click(movie);
-  check(await visitor.until(`return location.pathname==='${path}'&&document.querySelector('#watch')?.disabled&&document.body.innerText.includes('Safari')&&!window.edges.length`),'unsupported browser explains native HLS without requesting video');
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await visitor.size(w,h);
+    await go(visitor,band);
+    await visitor.click(movie);
+    check(await visitor.until(`return location.pathname==='${path}'&&document.querySelector('#watch')?.disabled&&!document.querySelector('.screen').offsetWidth&&document.body.innerText.includes('Safari')&&!window.edges.length`)&&await fits(visitor),w+' unsupported replay explains where to watch without a blank player or grant');
+    await shot(visitor,'replay',w);
+  }
   // Simulate native HLS without sending a real media request.
   await visitor.send('Page.addScriptToEvaluateOnNewDocument',{source:`
     HTMLMediaElement.prototype.canPlayType=()=>'probably';

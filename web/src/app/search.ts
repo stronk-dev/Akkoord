@@ -9,6 +9,7 @@ import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
 import { takePills, type TakeCtx } from './takepills.ts';
 import { placeHits, land, type Place } from './places.ts';
+import { libraryChord } from './grepen.ts';
 import { proposeSong } from './kiezen.ts';
 
 /** The last option for a lid: propose what you typed as a song (Kiezen, kiezen.ts). */
@@ -19,6 +20,7 @@ interface Hit { event?: { kind: string; place?: string; day: string; time: strin
 interface Res { q: string; groups: { kind: string; hits: Hit[] }[] }
 
 const head = (): Record<string, [string, string]> => ({
+  grip: [tr('rail.grepen'), 'chords'],
   propose: [tr('search.proposeHead'), 'bulb'], song: [tr('rail.liedjes'), 'note'], setlist: [tr('rail.setlijsten'), 'list'], event: [tr('search.events'), 'calendar'],
   recording: [tr('rail.opnames'), 'listen'], conv: [tr('rail.overleg'), 'chat'], collectie: [tr('search.collections'), 'chords'], place: [tr('search.places'), 'sliders'],
 });
@@ -57,9 +59,19 @@ function cancelQuery() {
   pending = openWhenReady = false;
 }
 
+function gripGroups(q: string): Res['groups'] {
+  if (!libraryChord(q)) return [];
+  return [{ kind: 'grip', hits: [{ kind: 'grip', id: 0, title: q, href: '/grepen?akkoord=' + encodeURIComponent(q) }] }];
+}
+
 function search(delay = 0) {
   cancelQuery();
-  if (inp.value.trim().length < 2) { draw(null); return }
+  const q = inp.value.trim();
+  if (q.length < 2) {
+    const groups = gripGroups(q);
+    draw(groups.length ? { q, groups } : null);
+    return;
+  }
   hits = [];
   inp.removeAttribute('aria-activedescendant');
   list.innerHTML = `<p class="srnote small">${tr('common.loading')}</p>`;
@@ -96,12 +108,14 @@ function go(path: string, place?: Place) {
 async function run() {
   const q = inp.value.trim(), me = seq;
   const places = placeHits(q).filter(p => p.href !== '/band/spullen' || (app.me && may('beheer'))).map(p => ({ kind: 'place', id: 0, title: p.title, sub: p.where, href: p.href, place: p }) as Hit);
-  if (places.length) draw({ q, groups: [{ kind: 'place', hits: places }] }); // at once, before the server answers
+  const local = gripGroups(q);
+  if (places.length) local.push({ kind: 'place', hits: places });
+  if (local.length) draw({ q, groups: local }); // at once, before the server answers
   const r = await api<Res>('GET', `/api/search?q=${encodeURIComponent(q)}`, undefined, true);
   if (me !== seq || el.hidden) return; // a newer query or closed meanwhile
-  const groups = [...(places.length ? [{ kind: 'place', hits: places }] : []), ...(r.ok ? r.j.groups : [])];
+  const groups = [...local, ...(r.ok ? r.j.groups : [])];
   pending = false;
-  draw({ q, groups }, !r.ok && !places.length);
+  draw({ q, groups }, !r.ok && !local.length);
   // Before seeing the results, Enter can only choose an unambiguous match.
   // Never start proposing a new song on the strength of an empty search.
   if (openWhenReady) {
@@ -117,7 +131,7 @@ function draw(res: Res | null, failed = false) {
   if (failed) { list.innerHTML = `<p class="srnote small">${tr('search.failed')}</p>`; return }
   // A song you looked for and the band does not have yet: propose it from here (one route, kiezen.ts).
   const known = res.groups.some(g => g.kind === 'song' && g.hits.some(h => h.title.trim().toLowerCase() === res.q.toLowerCase()));
-  if (may('beheer') && !known) res = { ...res, groups: [...res.groups, { kind: 'propose', hits: [{ kind: 'propose', id: 0, title: tr('search.propose', { q: res.q }), sub: tr('search.proposeSub'), href: PROPOSE }] }] };
+  if (res.q.length >= 2 && may('beheer') && !known) res = { ...res, groups: [...res.groups, { kind: 'propose', hits: [{ kind: 'propose', id: 0, title: tr('search.propose', { q: res.q }), sub: tr('search.proposeSub'), href: PROPOSE }] }] };
   if (!res.groups.length) { list.innerHTML = `<p class="srnote small">${tr('search.none', { q: esc(res.q) })}</p>`; return }
   const heads = head();
   list.innerHTML = res.groups.map(g => {

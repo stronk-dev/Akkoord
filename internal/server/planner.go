@@ -552,6 +552,17 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 		}
 		if old.Day != cur.Day || old.Part != cur.Part || old.Start != cur.Start || old.Place != cur.Place {
 			s.pingNotices(r, s.st.NotifyEventChange(r.Context(), member(r), old, "moved")) // the band's bell (and push)
+			if old.Kind == "optreden" && old.State == "bevestigd" {
+				// A helper can belong to another band. The trigger stored the
+				// notice in the same transaction that changed the appointment.
+				ids, err := crewIDs(r.Context(), s.st.DB, `SELECT DISTINCT h.member_id
+                    FROM crew_jobs j JOIN crew_active h ON h.job_id=j.id
+                    WHERE j.workspace_id=? AND j.event_id=? AND h.state IN ('pending','confirmed')`, member(r).Workspace.ID, id)
+				if err == nil && len(ids) > 0 {
+					s.hub.publishMembers(ids, liveEvent{Type: "changed", Topic: "crew", Client: clientID(r)})
+					s.pingNotices(r, ids)
+				}
+			}
 		}
 		s.pingLinkedBands(r)
 		writeJSON(w, http.StatusOK, cur)
