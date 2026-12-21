@@ -14,6 +14,7 @@
   "Vandaag": "Aujourd’hui",
   "Liedjes": "Morceaux",
   "Setlijsten": "Setlists",
+  "Planner": "Planning",
   "Oefenen": "Entraînement",
   "Opnames": "Enregistrements",
   "Sessies": "Sessions",
@@ -34,14 +35,5 @@
   "Drums": "Batterie",
   "Toetsen": "Claviers",
   "Bemiddeling": "Programmation",
-  "Agenda": "Agenda",
-  "Werklijst": "Liste de travail",
-  "Setlijst": "Setlist",
-  "Optreden": "Concert",
-  "Toonsoort": "Tonalité",
-  "Opname": "Enregistrement",
-  "Draaiboek": "Feuille de route",
-  "Soundcheck": "Balances",
-  "Bronnen": "Sources",
-  "Grepenbalk": "Barre des doigtés"
+  "Agenda": "Agenda"
 }

@@ -31,7 +31,7 @@ func dmNotices(ns []store.BandNotice, conv int64) []store.BandNotice {
 
 // Noor writes Bram from his card in Leden: no channel, a Gesprek only the
 // two of them read; every message tells Bram (bell, push and e-mail line
-// without the text), a burst once; Bram sees it on the Vandaag message tile.
+// without the text), a burst once; Bram sees it in Voor jou on Vandaag.
 func TestBerichtBandmate(t *testing.T) {
 	ts, st := setup(t)
 	ctx := context.Background()
@@ -120,19 +120,26 @@ func TestBerichtBandmate(t *testing.T) {
 		t.Fatalf("after a pause = %+v", ns)
 	}
 
-	// ---- Vandaag: direct messages have their own count, never a task ----
+	// ---- Vandaag: a row in Voor jou for a band member ----
 	v, _ := startOf(t, bram, ws)
-	chat := v.messages(t)
-	if chat.Count != 4 || len(chat.Rows) != 1 || len(chat.Previews) != 1 ||
-		chat.Previews[0].Line != "Hallo?" || chat.Previews[0].At == 0 {
-		t.Fatalf("message tile = %+v", chat)
+	found := false
+	for _, td := range v.Todo {
+		if td.Kind == "gesprek" {
+			found = true
+			if td.Group != "" || td.Href != "/overleg/"+itoa(conv) || !strings.Contains(td.Title, "Noor · Wolven") || !strings.Contains(td.Title, "4 nieuw") {
+				t.Fatalf("gesprek row = %+v", td)
+			}
+		}
 	}
-	td := chat.Rows[0]
-	if td.Kind != "gesprek" || td.Group != "" || td.Href != "/overleg/"+itoa(conv) || !strings.Contains(td.Title, "Noor · Wolven") || !strings.Contains(td.Title, "4 nieuw") {
-		t.Fatalf("gesprek row = %+v", td)
+	if !found {
+		t.Fatalf("no Gesprek row on Vandaag: %+v", v.Todo)
 	}
-	if v, _ := startOf(t, noor, ws); v.messages(t).Count != 0 {
-		t.Fatal("own messages make a row")
+	if v, _ := startOf(t, noor, ws); len(v.Todo) > 0 {
+		for _, td := range v.Todo {
+			if td.Kind == "gesprek" {
+				t.Fatal("own messages make a row")
+			}
+		}
 	}
 
 	// ---- reading it reads the notice; the next message starts a new one ----

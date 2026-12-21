@@ -87,7 +87,7 @@ type startDay struct {
 	Mark string `json:"mark"`
 }
 
-// startChat: a channel or private conversation with unread messages.
+// startChat: an unread channel, for the Kanaal widget's preview line.
 type startChat struct {
 	Slug    string `json:"slug"`
 	Band    string `json:"band"`
@@ -288,10 +288,12 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		mine(straks)
 		ws[straks].appt = true
 	}
-	// Te doen splits into Beslissen and Voor jou. Messages have their own count.
-	var decide, account, todo []startTodo
+	// Te doen splits into Beslissen, Kanaal and Voor jou; the rest stays.
+	var decide, chat, account, todo []startTodo
 	for _, t := range rest {
 		switch {
+		case t.Kind == "chat":
+			chat = append(chat, t)
 		case t.Kind == "vote" || t.Decide && t.Kind != "ask":
 			decide = append(decide, t)
 		case t.Group == "" && accountKind[t.Kind]:
@@ -306,24 +308,14 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	if len(todo) > 0 {
 		mine(add("todo", uWaits, 99, map[string]any{"rows": todo}))
 	}
-	if len(out.chats) > 0 {
-		// Rows may fold several channels together. Count individual messages,
-		// including all fan bands, before taking the two most recent previews.
-		count := 0
-		var fans []startChat
-		for _, c := range out.chats {
-			count += c.Unread
-			if c.Aanhang {
-				fans = append(fans, startChat{Slug: c.Slug, Band: c.Band, Unread: c.Unread, Href: c.Href})
-			}
-		}
+	if len(chat) > 0 || out.Channel != nil && out.Channel.Count > 0 {
 		// The latest unread message first; the second is the tile's other face.
 		previews := append([]startChat{}, out.chats...)
 		sort.SliceStable(previews, func(i, j int) bool { return previews[i].At > previews[j].At })
 		if len(previews) > 2 {
 			previews = previews[:2]
 		}
-		add("chat", uSoon, 99, map[string]any{"count": count, "rows": out.chatRows, "fans": fans, "channel": out.Channel, "previews": previews})
+		add("chat", uSoon, 99, map[string]any{"rows": chat, "channel": out.Channel, "previews": previews})
 	}
 	// One answer to "wat moet ik nog oefenen?": with a Leerlijst open, its
 	// tile counts the own items too and links to the same list.
@@ -381,8 +373,8 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 	if len(f.full) > 0 {
 		add("quick", uCalm, 99, map[string]any{"buttons": []map[string]string{
 			{"id": "record", "label": "Opnemen", "icon": "mic", "href": "/opnames?microfoon=1"},
-			// An evening the planner did not have, such as a jam (K27 step 2): opens Avond vastleggen in Agenda → Geweest.
-			{"id": "night", "label": "Avond vastleggen", "icon": "plus", "href": "/agenda/geweest?vastleggen=1"},
+			// An evening the planner did not have, such as a jam (K27 step 2): opens Avond vastleggen in Momenten.
+			{"id": "night", "label": "Avond vastleggen", "icon": "plus", "href": "/opnames?tab=momenten&vastleggen=1"},
 			{"id": "availability", "label": "Beschikbaarheid", "icon": "calendar", "href": "/planner"},
 			{"id": "practise", "label": "Oefenen", "icon": "repeat", "href": "/oefenen"},
 		}})

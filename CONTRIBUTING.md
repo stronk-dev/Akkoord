@@ -23,7 +23,7 @@ Open the printed link to join your local band. [SELFHOST.md](SELFHOST.md) explai
 |---|---|
 | `make test` | Always. Go tests plus the pure TypeScript modules on Node's built-in test runner. |
 | `make e2e-changed` | While iterating: only the browser scripts that [test/e2e/map.txt](test/e2e/map.txt) picks for your diff against `master`. |
-| `make e2e` | The integration owner verifies one full browser run on the combined candidate before merge. Record the commit and any scoped repairs. |
+| `make e2e` | **Before you open or update a PR**: the full browser suite, green. |
 | `make verify-remote REMOTE=my-ssh-alias` | Run TypeScript, Go vet, Go tests and the complete browser suite in one temporary job. |
 | `make e2e-remote REMOTE=my-ssh-alias` | Run the same browser suite on a [disposable Linux runner](test/e2e/README.md#disposable-remote-run) from a clean commit. |
 | `make e2e-clean` | Kills browsers and servers left behind by an interrupted run. |
@@ -94,26 +94,3 @@ Much of Akkoord is written with an AI coding assistant, so assisted contribution
 Security problems go through [private reporting](SECURITY.md), not a PR or an issue.
 
 Everyone taking part follows the [code of conduct](.github/CODE_OF_CONDUCT.md).
-
-## Preparing a release with a second maintainer
-
-The hosted test job checks vet and unit tests at the exact event commit. Review the dedication and every contributor sign-off in the PR before merging. Never send an unreviewed PR to a private runner. A maintainer records browser evidence for the integrated version, including changes since the tested commit.
-
-1. Fetch master and tags. Start a clean review branch at origin/master. Run `make release-prepare`. It tests, checks the README gallery and stages the UTC calendar version and notes for review. Review the staged files, commit with `git commit -s` and open the PR. If master moves, reconcile and review again.
-2. After independent review and merge, check out the exact merged master with its history. Confirm the green hosted check for that commit and review any difference from the browser evidence. Run `make release-reviewed REVIEWED_SHA=<full-commit-id>`. It checks origin/master, the signed-off changelog change, an empty unreleased section, local tests and existing tags. The operation only creates a local annotated tag.
-3. The designated publisher pushes only the printed tag ref, without force. A competing push for that name cannot overwrite the winner. Retry the same reviewed command to confirm the published target. A conflicting target requires review. Never move a published tag. `make release` remains the local single-maintainer workflow.
-
-### Repository settings for maintainers
-
-Require review and the hosted test on master. Require an independent maintainer for deployment, workflow and release changes. Restrict creation of version tags to publishers and prohibit tag updates and deletions. The operator configures these protections separately. A commit ID or a sign-off trailer alone cannot prove independent approval. Publishers need no access to the application host.
-
-### Local release proof
-
-Use a clean checkout of the reviewed annotated tag on a build host with Go, Node and tar. The draft must be a new directory outside the checkout. Supply a reviewed JSON file with integer schemaBefore, schemaAfter and minimumUpdater, an images object with full and slim OCI index digests (sha256 followed by a colon and 64 hex digits), and a models array of SHA-256 hex digests for separately verified weights. Review any change to that list and its processing cost before approving the manifest.
-
-    make release-package DRAFT="$dir" TAG="$tag" REVIEWED_SHA="$sha" COMPATIBILITY="$json"
-    make release-verify DRAFT="$dir" TAG="$tag" REVIEWED_SHA="$sha" MANIFEST_SHA256="$approved"
-
-Build once per Linux architecture (amd64 and arm64). Each package contains the app, both service templates and the role guide. Processing and storage use the same executable in machine mode. Keep the two packages, the developer section for this tag, the reviewed Dutch news feed, SHA256SUMS and manifest.json together. Check the printed manifest digest through the independent review channel against the build provenance, image digests, dependency lock, schema and worker protocols. Verify a downloaded copy against that approved digest. A digest supplied only by the download site gives no independent assurance.
-
-These commands have no publishing credentials. The local alias plan models an operator holding the publication lock after verifying the complete immutable release. It accepts a newer published calendar tag and refuses drafts, branch builds, late versions and retries. The existing registry workflow is separate. This rehearsal does not enable automated publication or installation.

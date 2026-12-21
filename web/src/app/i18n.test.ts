@@ -128,68 +128,6 @@ test('product names follow the glossary of each language; Akkoord and chord name
   for (const l of shipped) assert.ok(cat(l)['login.invalid'].includes('K7QM-3XPA'));
 });
 
-test('a practice list, setlist, key, gig and recording keep their musical meaning across screens', () => {
-  const names: Record<string, string[]> = {
-    Werklijst: ['learn.list', 'songs.work', 'firstday.worklist'],
-    Setlijst: ['agenda.setlist'],
-    Optreden: ['agenda.gig', 'learn.show'],
-    Toonsoort: ['chart.key'],
-    Opname: ['firstday.take'],
-    Draaiboek: ['firstday.run'],
-    Soundcheck: ['chart.soundcheck'],
-    Bronnen: ['songs.sources'],
-    Grepenbalk: ['songs.stripLabel'],
-  };
-  for (const l of shipped) {
-    const glossary: Dict = JSON.parse(readFileSync(new URL('glossary/' + l + '.json', root), 'utf8'));
-    const c = cat(l);
-    for (const [term, keys] of Object.entries(names)) {
-      assert.ok(glossary[term], `${l}: glossary entry for ${term}`);
-      for (const key of keys) {
-        assert.equal(nl[key], term);
-        assert.equal(c[key], glossary[term], `${l}: ${key}`);
-      }
-    }
-    // Laden in a gig schedule has a different meaning from loading a page.
-    const arrival = {en: 'Load-in', de: 'Aufbau', fr: 'Installation'}[l];
-    assert.equal(c['chart.loadIn'], arrival);
-    assert.equal(c['firstday.arrive'], arrival);
-    assert.ok(c['agenda.loadIn'].startsWith(arrival + ' '));
-    assert.equal(c['context.recording'], c['archive.open']);
-    assert.equal(c['setpreview.open'], c['firstday.openSet']);
-    assert.equal(c['setpreview.open'], c['context.setlist']);
-    assert.ok(c['firstday.line'].toLowerCase().includes(glossary.Werklijst.toLowerCase()));
-  }
-  assert.equal(cat('en')['learn.list'], 'Practice list');
-  assert.equal(cat('fr')['chart.soundcheck'], 'Balances');
-  assert.equal(cat('de')['chart.key'], 'Tonart');
-});
-
-test('calendar links use the same name as the rail and keep the original route', () => {
-  for (const l of LANGS) {
-    const c = cat(l);
-    const name = c['rail.agenda'];
-    assert.equal(c['rail.planner'], name);
-    assert.equal(c['firstday.planner'], name);
-    for (const key of ['firstday.inPlanner', 'firstday.toPlanner', 'firstcard.planner']) {
-      assert.ok(c[key].toLowerCase().includes(name.toLowerCase()), `${l} ${key}${c[key]}`);
-    }
-    for (const [k,v] of Object.entries(c)) assert.doesNotMatch(v, /\bplanner\b/i, l + ' ' + k);
-    if (l === 'nl') continue;
-    const g = JSON.parse(readFileSync(new URL('glossary/' + l + '.json', root), 'utf8'));
-    assert.equal(g.Agenda, name);
-    assert.equal(g.Planner, undefined);
-  }
-  // Old URLs, catalogue keys and planner API identifiers remain valid.
-  const dir = new URL('./',import.meta.url);
-  const oldCopy = /(?:\b(?:de|geen|naar|in|je)\s+planner\b|>\s*planner\s*<|(?:aria-label|title|data-tip)="planner")/i;
-  assert.doesNotMatch(shell, oldCopy);
-  for (const f of readdirSync(dir).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
-    const lines = readFileSync(new URL(f,dir), 'utf8').split('\n').filter(line => !/^\s*(?:\/\/|\/\*|\*)/.test(line));
-    for (const line of lines) assert.doesNotMatch(line, oldCopy, f);
-  }
-});
-
 test('negotiate: a choice wins, then the browser by primary subtag, else English', () => {
   assert.equal(negotiate('de', ['fr-FR']), 'de');
   assert.equal(negotiate('', ['fr-BE', 'nl']), 'fr');
