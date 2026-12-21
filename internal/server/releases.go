@@ -333,7 +333,7 @@ func refuseRelease(w http.ResponseWriter, why string) {
 // applyRelease merges req into x for take rec and checks the rules. It
 // returns the reason a save is refused ("" when it may be saved).
 func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Release, rec store.Recording, req releaseReq) (string, error) {
-	if req.MediaID != 0 && req.MediaID != x.MediaID || x.MediaID != 0 && (req.Recording != 0 || req.Premiere != nil && *req.Premiere) {
+	if req.MediaID != 0 && req.MediaID != x.MediaID || x.MediaID != 0 && req.Recording != 0 {
 		return "", errBadAudience
 	}
 	if req.ReleaseAt != nil && *req.ReleaseAt != x.ReleaseAt {

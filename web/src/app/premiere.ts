@@ -1,4 +1,6 @@
-import { api } from './core.ts';
+import { premiereVideo } from './premierevideo.ts';
+import { t } from './i18n.ts';
+import { api, esc, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { clock } from './recplayer.ts';
 import { previewFrom } from './preview.ts';
@@ -11,7 +13,7 @@ class Premiere extends HTMLElement {
   disconnectedCallback() { this.cleanup?.() }
 }
 
-// Keep the ordinary authorised release player and its single audio transport.
+// The ordinary authorised players also handle regional and local fallback.
 // Joining and replaying both require a gesture. A late listener can go back
 // without interrupting anybody else, then catch up with another click.
 export function mountPremiere(main: HTMLElement, x: Release, sent: number, refresh: () => void) {
@@ -21,14 +23,20 @@ export function mountPremiere(main: HTMLElement, x: Release, sent: number, refre
   const start = x.premiere_start, until = x.premiere_until || 0;
   let offset = serverOffset(sent, performance.now(), x.server_now);
   const current = () => premiereAt(start, until, performance.now() + offset);
+  const video = x.video && until ? main.querySelector<HTMLVideoElement>('[data-release-video] video') : null;
+  const film = video ? premiereVideo(video, () => {
+    const pos = current();
+    return pos.phase === 'live' ? pos.seconds : null;
+  }) : undefined;
   host.innerHTML = `<div class="premiereControls">
     <strong>Première</strong>
     <span class="small" data-premiere-clock></span>
-    ${until ? `<button type="button" class="pri" data-join>${icon('play')} Meeluisteren</button>
+    ${until ? `<button type="button" class="pri" data-join>${icon('play')} ${video ? esc(t('premfilm.join')) : 'Meeluisteren'}</button>
+      ${video ? `<button type="button" class="sm" data-sound>${esc(t('relfilm.sound'))}</button>` : ''}
       <button type="button" class="sm" data-restart>Vanaf het begin</button>` : ''}
   </div>${until ? '<aside aria-label="Premièrechat"></aside>' : ''}`;
   const time = host.querySelector<HTMLElement>('[data-premiere-clock]')!;
-  let stopped = false, loading = false, next = 0;
+  let stopped = false, loading = false, next = video ? performance.now() + 10000 : 0;
   const check = async () => {
     if (loading || stopped || document.hidden) return;
     loading = true;
@@ -38,7 +46,14 @@ export function mountPremiere(main: HTMLElement, x: Release, sent: number, refre
     if (stopped) return;
     if (r.ok && r.j.server_now && r.j.premiere_start === start && (r.j.premiere_until || 0) === until) {
       offset = serverOffset(before, performance.now(), r.j.server_now);
-    } else if (r.ok || [401,403,404].includes(r.status)) refresh();
+    } else if (r.ok || [401,403,404].includes(r.status)) {
+      if (!r.ok && video) {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      }
+      refresh();
+    }
   };
   const visible = () => { if (!document.hidden) void check() };
   document.addEventListener('visibilitychange', visible);
@@ -46,8 +61,8 @@ export function mountPremiere(main: HTMLElement, x: Release, sent: number, refre
   const draw = () => {
     const pos = current();
     if (pos.phase === 'ended') { host.remove(); return }
-    if (pos.phase === 'waiting' && performance.now() >= next) {
-      next = performance.now() + 1500;
+    if ((pos.phase === 'waiting' || video) && performance.now() >= next) {
+      next = performance.now() + (video ? 10000 : 1500);
       void check();
     }
     const label = pos.phase === 'early' ? 'Begint over ' + clock(pos.seconds)
@@ -57,17 +72,30 @@ export function mountPremiere(main: HTMLElement, x: Release, sent: number, refre
   };
   if (until) {
     host.dataset.live = '';
-    host.querySelector<HTMLButtonElement>('[data-join]')!.onclick = () => {
+    const sound = (restart = false) => {
       const pos = current();
-      if (pos.phase === 'live') previewFrom(main, pos.seconds);
+      if (pos.phase !== 'live') return;
+      video?.pause();
+      previewFrom(main, restart ? 0 : pos.seconds);
     };
-    host.querySelector<HTMLButtonElement>('[data-restart]')!.onclick = () => previewFrom(main, 0);
+    const startPlayer = (restart: boolean) => {
+      if (!film) { sound(restart); return }
+      void film.start(restart).catch(() => {
+        if (!stopped) toast(t('premfilm.retry'));
+      });
+    };
+    host.querySelector<HTMLButtonElement>('[data-join]')!.onclick = () => startPlayer(false);
+    host.querySelector<HTMLButtonElement>('[data-restart]')!.onclick = () => startPlayer(true);
+    const audio = host.querySelector<HTMLButtonElement>('[data-sound]');
+    if (audio) audio.onclick = () => sound();
   }
   const timer = window.setInterval(draw, 500);
   host.cleanup = () => {
     stopped = true;
     clearInterval(timer);
     document.removeEventListener('visibilitychange', visible);
+    film?.close();
+    if (video && !video.isConnected) video.pause();
     unmount?.();
   };
   draw();

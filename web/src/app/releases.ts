@@ -195,8 +195,8 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
         <div id="relPlan"${rel ? '' : ' hidden'}><label class="dlgf"><span>Datum en tijd (${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)})</span>
         <input name="release_at" type="datetime-local" value="${rel?.release_at ? localDateTime(rel.release_at) : ''}">
         <span class="small">Tot dan is de uitgave alleen voor ${person ? 'jou' : 'bandleden'}${video ? '' : ' en mensen met een geheime link'}.</span></label>
-        ${video ? '' : `<label class="check"><input type="checkbox" name="premiere"${rel?.premiere ? ' checked' : ''}> Als première</label>
-        <span class="small">Bij een première krijgen je volgers een melding. Wie de uitgave mag horen, kan ingelogd samen luisteren en chatten zolang het nummer speelt.</span>`}
+        <label class="check"><input type="checkbox" name="premiere"${rel?.premiere ? ' checked' : ''}> Als première</label>
+        <span class="small">${video ? esc(t('premfilm.about')) : 'Bij een première krijgen je volgers een melding. Wie de uitgave mag horen, kan ingelogd samen luisteren en chatten zolang het nummer speelt.'}</span>
         </div></fieldset>` : ''}
       <fieldset><legend>Hoes</legend>
         <label class="check"><input type="radio" name="cover" value="none"${cover === 'none' ? ' checked' : ''}> ${person ? "Mijn initialen" : "Initialen van de band"}</label>
@@ -297,7 +297,7 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
           toast('Kies een geldige datum en tijd in de toekomst.'); input.focus(); return;
         }
         body.release_at = at;
-        if (!video) body.premiere = el('premiere').checked;
+        body.premiere = el('premiere').checked;
       }
       if (coverPick !== 'image') body.cover = coverPick;
       if (!rel) body[video ? 'media_id' : 'recording'] = take.id;
@@ -363,7 +363,7 @@ export async function showRelease(main: HTMLElement, band: number, id: number, c
       <div class="relmeta">
         <h2 id="relTitle">${esc(x.title)}</h2>
         <p class="small"><a href="${backTo}">${esc(x.band_name)}</a> · ${esc(planned(x) || longDay(x.day))}${x.kind ? ' · ' + releaseKinds[x.kind] : ''} · ${icon('eye')} ${esc(AUD[x.audience])}${x.updated ? ' · <span class="rbadge" id="relUpdated" data-tip="De band heeft de take sindsdien opnieuw geknipt">Bijgewerkt</span>' : ''}</p>
-        ${x.video ? `<div data-release-video></div><strong>${esc(t('relfilm.sound'))}</strong>` : ''}
+        ${x.video ? `<div data-release-video></div>${x.premiere_until ? '' : `<strong>${esc(t('relfilm.sound'))}</strong>`}` : ''}
         ${x.premiere ? '<ak-premiere></ak-premiere>' : ''}
         ${x.audio ? previewHtml(releaseURL(x.audio), x.title, x.band_name, x.duration ?? 0, true) : ''}
         ${releaseWave(x)}

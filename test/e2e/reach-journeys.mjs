@@ -886,6 +886,10 @@ export const JOURNEYS = c => {
       liveNow:true,act:true,moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:2,
       home:'Scene → Voor jou → Nu live bij wie je volgt',prep:c.listenFollow?.(true),
       steps:[nav('scene')],goal:`#scLive a[href="/live/${c.liveId}"]` }),
+    J('lid-premiere-video', 'lid', 'monthly', 'phone', 'Join a video première at the shared position', {
+      moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:1, act:true,
+      home:'Video première notification → Meekijken', prep:c.premiereVideo,
+      start:`/scene/muzikanten/${c.premiereVideoCard}/r/${c.premiereFilm}`, steps:[], goal:'#relPage:has([data-release-video] video) ak-premiere [data-join]' }),
     J('lid-premiere', 'lid', 'monthly', 'phone', 'Join a musician’s audio première from the notification', {
       moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:1, act:true,
       home:'Première notification → Meeluisteren', prep:c.premiere,

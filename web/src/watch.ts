@@ -1,4 +1,6 @@
 // Public viewing is isolated from the signed-in app, its caches and chat.
+import { premiereVideo } from './app/premierevideo.ts';
+import { premiereAt, serverOffset } from './app/premiereclock.ts';
 import {nativeHLS} from './app/fwhls.ts';
 import {connectPeer} from './app/broadcastrtc.ts';
 
@@ -10,6 +12,25 @@ const tag=document.querySelector<HTMLElement>('.tag')!;
 const sound=document.querySelector<HTMLButtonElement>('#sound')!;
 const watch=document.querySelector<HTMLButtonElement>('#watch')!;
 const partField=form.querySelector<HTMLInputElement>('[name=part]')!;
+const premiereStart=Number(main.dataset.start), premiereUntil=Number(main.dataset.until);
+let offset=Number(main.dataset.now)-((performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.responseStart || performance.now());
+if (!Number.isFinite(offset)) offset=Number(main.dataset.now)-performance.now();
+const restart=document.querySelector<HTMLButtonElement>('#restart');
+const catchUp=document.querySelector<HTMLButtonElement>('#catchUp');
+const position=()=>{
+  const pos=premiereAt(premiereStart,premiereUntil,performance.now()+offset);
+  return pos.phase==='live'?pos.seconds:null;
+};
+const premiere=premiereStart?premiereVideo(video,position):null;
+function premiereButtons(enabled:boolean){
+  if (!premiere || !restart || !catchUp) return;
+  restart.hidden=catchUp.hidden=!enabled||position()===null;
+  if (position()===null) tag.textContent='Opname';
+}
+if (premiere && restart && catchUp) {
+  catchUp.onclick=()=>void premiere.start().catch(()=>failed());
+  restart.onclick=()=>void premiere.start(true).catch(()=>failed());
+}
 const protocol=form.querySelector<HTMLInputElement>('[name=protocol]')!;
 const parts=document.querySelector('select');
 const replay=main.dataset.replay==='true';
@@ -36,6 +57,7 @@ function stop(){
   video.removeAttribute('src');
   video.load();
   sound.hidden=true;
+  premiereButtons(false);
 }
 function failed(){
   stop();
@@ -59,12 +81,17 @@ async function status(){
   if(!active)return;
   const signal=controller.signal;
   try{
+    const sent=performance.now();
     const r=await fetch(endpoint,{cache:'no-store',signal});
     if(r.status===404||r.status===403){ended();return}
     if(!r.ok)throw Error();
     const data=await r.json();
     if(signal.aborted)return;
     if(data.replay!==replay){ended(data.replay);return}
+    if (premiere) {
+      if (data.server_now) offset=serverOffset(sent,performance.now(),data.server_now);
+      premiereButtons(data.premiere_start===premiereStart);
+    }
   }catch{
     if(signal.aborted)return;
     if(Date.now()>=validUntil){failed();return}
@@ -115,7 +142,8 @@ async function play(url:string,expires:number,part:number,position=0,paused=fals
     };
     timer=window.setTimeout(status,10000);
     renewal=window.setTimeout(()=>void renew(current,replay?video.currentTime:0),Math.max(1000,validUntil-Date.now()-30000));
-    message.textContent=replay?'Opname':'Je kijkt live mee.';
+    premiereButtons(true);
+    message.textContent=premiere && position()!==null ? 'Nu in première' : replay?'Opname':'Je kijkt live mee.';
     if(!paused)await video.play();
     if(!signal.aborted)sound.hidden=!video.muted;
   }catch(e){
@@ -142,4 +170,4 @@ if(!hls&&(replay||typeof RTCPeerConnection==='undefined')){
   watch.disabled=true;
   watch.textContent='Afspelen niet ondersteund';
   message.textContent='Deze browser kan de uitzending niet afspelen. Probeer Safari op een iPhone, iPad of Mac.';
-}else if(source)void play(source,Number(video.dataset.exp),current);
+}else if(source)void play(source,Number(video.dataset.exp),current,premiere ? (position() ?? 0) : 0);

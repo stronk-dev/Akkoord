@@ -14,12 +14,15 @@ import (
 )
 
 type publicLiveRow struct {
-	Key    string `json:"-"`
-	Date   string `json:"-"`
-	Replay bool   `json:"replay"`
-	Event  int64  `json:"-"`
-	Title  string `json:"title"`
-	Parts  int    `json:"parts"`
+	PremiereStart int64  `json:"premiere_start,omitempty"`
+	PremiereUntil int64  `json:"premiere_until,omitempty"`
+	ServerNow     int64  `json:"server_now,omitempty"`
+	Key           string `json:"-"`
+	Date          string `json:"-"`
+	Replay        bool   `json:"replay"`
+	Event         int64  `json:"-"`
+	Title         string `json:"title"`
+	Parts         int    `json:"parts"`
 }
 
 type publicLiveGrant struct {
@@ -102,7 +105,11 @@ func (s *server) publicLiveItem(ctx context.Context, key string) (publicLiveRow,
 
 func (s *server) publicLiveFor(r *http.Request, key string) (publicLiveRow, bool) {
 	v, _, ok := s.publicRequest(r, key)
-	return projectLive(v), ok
+	row := projectLive(v)
+	if now := s.now().UnixMilli(); ok && v.PremiereStart > 0 && v.PremiereStart <= now && now < v.PremiereUntil {
+		row.PremiereStart, row.PremiereUntil, row.ServerNow = v.PremiereStart, v.PremiereUntil, now
+	}
+	return row, ok
 }
 
 // A browser with a stale session or a blocked viewer does not fall back

@@ -1802,7 +1802,7 @@ web/src/app/coffee.ts            trust profile social samenspelen prikbord reach
 # ONLY=reach:changed uses these additional rules. Left: script names from
 # the map above. Right: a regexp over ID, home, actual steps and trigger.
 # Unknown screens keep the whole catalogue. The full suite never narrows.
-# reach-screen premiere => lid-premiere
+# reach-screen premiere => lid-premiere(-video)?
 # reach-screen livescene livehome => lid-nu-live
 # reach-screen recordings recfind judge nightpage opnames sessionpage tracksplay procview publish recorder => opname|recording|take|session|/sessie|knip|studio|growth|album|upload|#r[ls]|#tTakes|aan-listen
 # reach-screen gig afspraak agenda beschikbaar availability sessies mijnagenda played => agenda|planner|afspraak|avond|gig|event|date|kom je|straks|wrapup|carry|day|setlist|laatste|repetitie|studio|meeting
@@ -1885,3 +1885,14 @@ internal/store/releasevideo.go livearchive videostandalone release publicrelease
 web/src/app/archiveclip.ts livearchive videostandalone release publicrelease reach
 web/src/app/releases.ts livearchive videostandalone release publicrelease reach
 test/e2e/video-standalone.mjs livearchive videostandalone release publicrelease
+
+# Scheduled video playback through signed-in or isolated public viewers.
+internal/db/migrations/0186_video_premiere.sql premiere livepublic frameworksvideo
+internal/server/premierevideo_test.go NONE
+web/src/app/premierevideo.ts premiere livepublic
+web/src/app/premierevideo.test.ts NONE
+internal/server/publiclive.go premiere
+internal/server/publicwatch.go premiere
+internal/server/releasevideo.go premiere
+web/src/watch.ts premiere
+test/e2e/video-standalone.mjs premiere
