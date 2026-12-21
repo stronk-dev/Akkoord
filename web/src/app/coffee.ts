@@ -1,5 +1,6 @@
 // A personal invitation. A card, a shared stage or mutual interest
 // identifies the person. The server checks that context again on send.
+import { serverProblem } from './serverproblem.ts';
 import { formDialog, app, api, esc, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { t } from './i18n.ts';
@@ -61,7 +62,7 @@ function invite(name: string, target: Recipient) {
     }
     send.disabled = false;
     error.hidden = false;
-    error.textContent = r.j?.reach ? r.j.message : t(r.status === 429 ? 'coffee.limit' : r.status === 400 ? 'coffee.invalid' : r.j?.closed ? 'coffee.closed' : 'coffee.failed');
+    error.textContent = serverProblem(r.j) ?? t(r.status === 429 ? 'coffee.limit' : r.status === 400 ? 'coffee.invalid' : r.j?.closed ? 'coffee.closed' : 'coffee.failed');
   };
   showForm();
 }

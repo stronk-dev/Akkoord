@@ -1,3 +1,4 @@
+import { serverProblem } from './serverproblem.ts';
 import { t as uiText, uiAttribute } from './i18n.ts';
 import { invalReason } from './invalreason.ts';
 import { t as tx, locale } from './i18n.ts';
@@ -112,7 +113,7 @@ export async function bandRepertoire(el: HTMLElement) {
   const sw = el.querySelector<HTMLInputElement>('#rpOn')!;
   sw.onchange = async () => {
     const s = await api<{ info: Info }>('PUT', '/api/band/repertoire', { on: sw.checked });
-    if (!s.ok) { toast(s.j?.message ?? uiText('firstday.failedSave'), 4000, 'shake'); sw.checked = !sw.checked; return }
+    if (!s.ok) { toast(serverProblem(s.j) ?? uiText('firstday.failedSave'), 4000, 'shake'); sw.checked = !sw.checked; return }
     toast(sw.checked ? uiText('uiLiedjes.repertoireOverlapStaatAan') : uiText('uiLiedjes.repertoireOverlapStaatUit'), 3500, 'nod');
     bandRepertoire(el);
   };

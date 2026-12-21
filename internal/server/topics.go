@@ -36,7 +36,7 @@ func (s *server) startTopic(w http.ResponseWriter, r *http.Request) {
 	body, ok := cleanText(req.Text, 4000)
 	region := regionKey(req.Region)
 	if title == "" || len([]rune(strings.TrimSpace(req.Title))) > 120 || !ok || body == "" || req.Region != "" && region == "" {
-		writeErr(w, 400, "Vul een titel en bericht in en kies een bekende regio of geen regio.")
+		writeProblem(w, 400, "topic_fields", "Vul een titel en bericht in en kies een bekende regio of geen regio.")
 		return
 	}
 	m := member(r)
@@ -50,7 +50,7 @@ func (s *server) startTopic(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := s.st.StartTopic(ctx, m, p.ID, title, body, region, s.now())
 	if errors.Is(err, store.ErrLimit) {
-		writeErr(w, 429, "Vandaag kun je geen nieuw onderwerp meer beginnen. Tijdens de proeftijd mag je er twee per dag beginnen, daarna vijf.")
+		writeProblem(w, 429, "topic_limit", "Vandaag kun je geen nieuw onderwerp meer beginnen. Tijdens de proeftijd mag je er twee per dag beginnen, daarna vijf.")
 		return
 	}
 	if err != nil {
@@ -142,7 +142,7 @@ func (s *server) moderateTopic(w http.ResponseWriter, r *http.Request) {
 	ch.Reason = strings.TrimSpace(ch.Reason)
 	ch.Rename = strings.TrimSpace(ch.Rename)
 	if ch.Reason == "" || len([]rune(ch.Reason)) > 200 || ch.Action == "rename" && (ch.Rename == "" || len([]rune(ch.Rename)) > 120) {
-		writeErr(w, 400, "Vul een korte reden en een geldige titel in.")
+		writeProblem(w, 400, "topic_reason", "Vul een korte reden en een geldige titel in.")
 		return
 	}
 	ch.Reason = cleanName(ch.Reason, 200)
@@ -152,7 +152,7 @@ func (s *server) moderateTopic(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.st.ModerateTopic(ctx, m, id, ch); err != nil {
 		if errors.Is(err, store.ErrLimit) {
-			writeErr(w, 409, "Er staan al drie onderwerpen vast. Maak er eerst één los.")
+			writeProblem(w, 409, "pin_limit", "Er staan al drie onderwerpen vast. Maak er eerst één los.")
 			return
 		}
 		storeErr(w, err)

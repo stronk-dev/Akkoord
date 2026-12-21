@@ -1,3 +1,4 @@
+import { serverProblem } from './serverproblem.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { mountAgendaLive, mountEventLive } from './scenelive.ts';
 import { mountLive } from './broadcast.ts';
@@ -401,7 +402,7 @@ async function showAgenda(main: HTMLElement) {
     k.disabled = true;
     const id = +k.dataset.come!, rr = await api<{ status: string }>('PUT', `/api/scene/events/${id}/rsvp`, { category: 'publiek', show_name: false });
     k.disabled = false;
-    if (!rr.ok) { toast(rr.j?.message ?? uiText('uiScene.aanmeldenLukteNietOpenHet'), 5000, 'shake'); return }
+    if (!rr.ok) { toast(serverProblem(rr.j) ?? uiText('uiScene.aanmeldenLukteNietOpenHet'), 5000, 'shake'); return }
     const it = items.find(x => x.id === id);
     if (it) it.mine = rr.j.status;
     toast(rr.j.status === 'going' ? uiText('uiScene.aangemeldZonderNaamJeVindt') : rr.j.status === 'waitlist' ? uiText('uiScene.volJeStaatOpDe') : uiText('uiScene.gevraagdDeHostLaatHet'), 5000, 'nod');

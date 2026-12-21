@@ -1,3 +1,4 @@
+import { serverProblem } from './serverproblem.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Bemiddeling (/bemiddeling): the mediator's screen (store/mediation.go).
 // Only accounts with the Bemiddelaar role reach it; everyone else gets a
@@ -161,7 +162,7 @@ async function refresh() {
 async function act(path: string, body: object = {}, method = 'POST') {
   const r = await api<View>(method, `/api/bemiddeling/${current}${path}`, body, true);
   if (r.ok) { mascot('nod'); await refresh(); return true }
-  toast(r.j?.message ?? (r.status === 409 ? uiText('uiScene.erIsIntussenIetsVeranderd') : uiText('firstsub.failed')), 6000, 'shake');
+  toast(serverProblem(r.j, 'booking') ?? (r.status === 409 ? uiText('uiScene.erIsIntussenIetsVeranderd') : uiText('firstsub.failed')), 6000, 'shake');
   if (r.status === 409) await refresh();
   return false;
 }

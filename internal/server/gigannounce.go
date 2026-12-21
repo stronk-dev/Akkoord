@@ -15,11 +15,11 @@ func (s *server) announceGig(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, m, e := r.Context(), member(r), v.e
 	if m.Tier != store.TierLid {
-		writeErr(w, 403, "Alleen een lid kan het optreden bekendmaken.")
+		writeProblem(w, 403, "gig_member", "Alleen een lid kan het optreden bekendmaken.")
 		return
 	}
 	if e.PlanKind != "optreden" || e.Kind != "gig" || e.State != "bevestigd" || e.Day < s.now().Format(time.DateOnly) {
-		writeErr(w, 409, "Kies een bevestigd optreden dat nog moet plaatsvinden.")
+		writeProblem(w, 409, "gig_upcoming", "Kies een bevestigd optreden dat nog moet plaatsvinden.")
 		return
 	}
 	var req struct {
@@ -40,28 +40,28 @@ func (s *server) announceGig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Rev != e.Rev || req.SceneRev != e.SceneRev || req.PageGig != s.st.PublicPageGig(ctx, e.Band, e.ID) {
-		writeErr(w, 409, "Het optreden is gewijzigd. Open het blad opnieuw.")
+		writeProblem(w, 409, "gig_stale", "Het optreden is gewijzigd. Open het blad opnieuw.")
 		return
 	}
 	if !req.Scene && (req.Public || req.Followers) || req.Plein != 0 && !req.Public {
-		writeErr(w, 400, "Volgers en Openbaar vereisen de Scene-agenda. Een pleinbericht vereist Openbaar.")
+		writeProblem(w, 400, "gig_scope", "Volgers en Openbaar vereisen de Scene-agenda. Een pleinbericht vereist Openbaar.")
 		return
 	}
 	if req.Public && (!s.publicAgendaOn(r) || !s.st.MayPublic(ctx, e.Band)) {
-		writeErr(w, 403, "Openbaar is hier niet beschikbaar.")
+		writeProblem(w, 403, "gig_public", "Openbaar is hier niet beschikbaar.")
 		return
 	}
 	region := regionKey(req.Region)
 	if req.Region != "" && region == "" {
 		if req.Region != e.Region {
-			writeErr(w, 400, "Kies een regio uit de lijst.")
+			writeProblem(w, 400, "gig_region", "Kies een regio uit de lijst.")
 			return
 		}
 		region = e.Region
 	}
 	blurb, valid := cleanText(req.Blurb, 1000)
 	if !valid && req.Blurb != "" {
-		writeErr(w, 400, "Gebruik maximaal 1000 tekens.")
+		writeProblem(w, 400, "gig_length", "Gebruik maximaal 1000 tekens.")
 		return
 	}
 	if !s.allowSocialText(w, r, blurb) {
@@ -92,11 +92,11 @@ func (s *server) announceGig(w http.ResponseWriter, r *http.Request) {
 	if req.Plein != 0 {
 		p, err := s.st.Plein(ctx, m, req.Plein)
 		if err != nil || p.State != store.PleinOpen {
-			writeErr(w, 403, "Kies een open plein.")
+			writeProblem(w, 403, "gig_forum", "Kies een open plein.")
 			return
 		}
 		if p.Slow > 0 && !p.Moderator && s.now().UnixMilli()-s.st.LastPleinPost(ctx, p.Conv, m.Account) < int64(p.Slow)*1000 {
-			writeErr(w, 429, "Dit plein staat op Langzaam. Wacht even.")
+			writeProblem(w, 429, "gig_slow", "Dit plein staat op Langzaam. Wacht even.")
 			return
 		}
 		if !s.pleinText(w, r, blurb) || !s.allowPost(w, m) {
@@ -135,7 +135,7 @@ func (s *server) announceGig(w http.ResponseWriter, r *http.Request) {
 			}
 			data, why := prikPostIn(post, "support", true)
 			if why != "" {
-				writeErr(w, 400, "Controleer de supportoproep en gebruik maximaal 600 tekens.")
+				writeProblem(w, 400, "gig_support", "Controleer de supportoproep en gebruik maximaal 600 tekens.")
 				return
 			}
 			choice.NewSupport = &data
@@ -143,15 +143,15 @@ func (s *server) announceGig(w http.ResponseWriter, r *http.Request) {
 	}
 	after, err := s.st.AnnounceGig(ctx, m, e, in, choice, targets, conv, card, s.now().Add(-promoWeek).UnixMilli())
 	if errors.Is(err, store.ErrPostLimit) {
-		writeErr(w, 409, "Jullie hebben al een open supportoproep. Sluit die eerst in Spelen. Er is niets gewijzigd.")
+		writeProblem(w, 409, "gig_open", "Jullie hebben al een open supportoproep. Sluit die eerst in Spelen. Er is niets gewijzigd.")
 		return
 	}
 	if errors.Is(err, store.ErrRate) {
-		writeErr(w, 429, "Je hebt vandaag al te veel oproepen geplaatst. Er is niets gewijzigd.")
+		writeProblem(w, 429, "gig_daily", "Je hebt vandaag al te veel oproepen geplaatst. Er is niets gewijzigd.")
 		return
 	}
 	if errors.Is(err, store.ErrLimit) {
-		writeErr(w, 429, "Eén promo per band per week in dit plein. Er is niets gewijzigd.")
+		writeProblem(w, 429, "gig_promo", "Eén promo per band per week in dit plein. Er is niets gewijzigd.")
 		return
 	}
 	if err != nil {

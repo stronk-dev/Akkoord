@@ -1,3 +1,4 @@
+import { serverProblem } from './serverproblem.ts';
 import { t as uiText, uiAttribute } from './i18n.ts';
 // Pleinen (/scene/pleinen, /scene/plein/{id}): the Scene's forum, for
 // musicians only (a lid or invaller, or anyone let in with the Muzikantkaart
@@ -211,7 +212,7 @@ function newTopic(d: Data, current?: Plein) {
     const r = await api('POST', `/api/pleinen/${plein.value}/topics`, { title: title.value, text: form.querySelector('textarea')!.value, region: region.value });
     btn.disabled = false;
     if (!form.isConnected) return;
-    if (!r.ok) { form.querySelector('[role=alert]')!.textContent = r.j?.message || r.j?.error || uiText('uiOverleg.plaatsenLukteNiet'); return }
+    if (!r.ok) { form.querySelector('[role=alert]')!.textContent = serverProblem(r.j, 'forum') ?? uiText('uiOverleg.plaatsenLukteNiet'); return }
     closeInspector();
     go('/scene/onderwerp/' + r.j.id);
   };
@@ -266,7 +267,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
     const v = (n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
     const kind = v('kind');
     const r = await api<Plein>('POST', '/api/pleinen/propose', { title: v('title'), kind, about: v('about') });
-    if (!r.ok) { toast(r.j?.error && /[a-z] [a-z]/.test(r.j.error) && !r.j.error.includes('required') ? r.j.error : uiText('uiOverleg.vulEenNaamInVoor'), 5000, 'shake'); return }
+    if (!r.ok) { toast(serverProblem(r.j, 'forum') ?? uiText('uiOverleg.vulEenNaamInVoor'), 5000, 'shake'); return }
     toast(uiText('uiOverleg.voorgesteldEenBeheerderKijktErnaar'), 5000, 'nod');
     await loadPleinen();
     showPleinen(main, onSide);
@@ -406,12 +407,7 @@ function mountDiscussion(p: Plein, topic?: Topic) {
       ? `<select id="plHat" aria-label="${uiAttribute('uiOverleg.postenAls')}"><option value="me">${esc(hat(me.name, me.workspace.name))}</option><option value="band">${esc(me.workspace.name)} ${uiText('uiOverleg.alsBand2')}</option></select>`
       : `<b>${esc(full() ? hat(me.name, me.workspace.name) : me.name)}</b>`}</div>`,
     postExtra: () => ({ as_band: hatSel()?.value === 'band' }),
-    failText: (status, j) => {
-      if (status === 429 && j?.slow) return `${uiText('uiOverleg.langzameModusNog')} ${j.wait ?? j.slow} seconden wachten.`;
-      if (j?.promo || j?.everyone || j?.as_band || j?.probation || j?.blocked || j?.reach) return j.error;
-      if (status === 400 && typeof j?.error === 'string' && /^[A-Z]/.test(j.error) && j.error.endsWith('.')) return j.error;
-      return null;
-    },
+    failText: (_, j) => serverProblem(j, 'forum') ?? null,
     action: (a, m) => {
       if (a !== 'appeal' || !m?.mine || !m.hidden_reason || m.moderated) return false;
       appeal(p, m, topic);
@@ -477,12 +473,12 @@ function changeTopic(p: Plein, t: Topic, action: string, label: string, targets:
     }, true);
     submit.disabled = false;
     if (!r.ok && r.status !== 409) {
-      error.textContent = r.status === 403 ? uiText('uiOverleg.jeKuntDitOnderwerpHier') : uiText('uiOverleg.aanpassenLukteNietControleerJe');
+      error.textContent = serverProblem(r.j, 'forum') ?? (r.status === 403 ? uiText('uiOverleg.jeKuntDitOnderwerpHier') : uiText('uiOverleg.aanpassenLukteNietControleerJe'));
       return;
     }
     if (f.isConnected) closeInspector();
-    if (!r.ok) toast(r.j?.error?.startsWith(uiText('uiOverleg.erStaan')) ? r.j.error : uiText('uiOverleg.hetOnderwerpIsIntussenGewijzigd'), 5000);
-    else toast('Onderwerp aangepast.', 2000, 'nod');
+    if (!r.ok) toast(serverProblem(r.j, 'forum') ?? uiText('uiOverleg.hetOnderwerpIsIntussenGewijzigd'), 5000);
+    else toast(uiText('uiError.topic_saved'), 2000, 'nod');
     refresh();
   };
 }

@@ -1,3 +1,4 @@
+import { serverProblem } from './serverproblem.ts';
 import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as tx } from './i18n.ts';
 import { coffeeButton } from './coffee.ts';
@@ -34,7 +35,8 @@ export interface Post {
   created_at: number; expires_at: number; closed_at?: number; outcome?: string;
   mine?: boolean; full?: boolean; open?: number; reacted?: boolean; interested?: boolean; mutual?: boolean; coffee?: number; space?: number; conv?: number;
 }
-interface Can { ok: boolean; code?: string; message?: string }
+interface Can { ok: boolean; code?: string; available_from?: string }
+const boardReason = (c: Can) => serverProblem(c, 'board') ?? uiText('firstcard.notNow');
 interface Board { posts: Post[]; can: Record<string, Can>; kinds: string[]; commitments: string[]; instruments: string[]; regions: Region[]; searches: number; searches_max: number; cap: number; days: number }
 interface Reaction { band?: number; genres?: string[]; region_name?: string; id: number; member: number; who: string; text: string; state: string; space?: number; conv?: number; direct?: boolean; at: number; knows?: Knows }
 interface Interest { id: number; state: string; region?: string; region_name?: string; genres: string[]; about?: Post; band?: string; who?: string; space?: number; conv?: number; at: number }
@@ -234,7 +236,7 @@ function card(p: Post, link = true): string {
     <div class="pkfoot">${status(p)}<span>${stateLine(p)}</span><span>geplaatst ${esc(posted(p))}</span></div></${tag}>`;
 }
 
-const errMsg = (r: { status: number; j: any }, fallback: string) => r.j?.message || (r.status === 429 ? uiText('uiScene.evenRustigAanDatLukt') : fallback);
+const errMsg = (r: { status: number; j: any }, fallback: string) => serverProblem(r.j, 'board') ?? (r.status === 429 ? uiText('uiScene.evenRustigAanDatLukt') : fallback);
 
 // ---------- the board ----------
 
@@ -296,9 +298,10 @@ function placeMenu(b: Board): CtxItem[] {
   for (const k of b.kinds) {
     if (k === 'support') continue;
     const who = k === 'beschikbaar' || k === 'gezocht' ? b.can[k] : (k === 'support' || k === 'ruimte') ? b.can.band : (b.can.band.ok ? b.can.band : b.can.person);
-    if (!who.ok && who.message && !reasons.has(who.message)) {
-      reasons.add(who.message);
-      items.push({ label: who.message, off:true, run: () => {} });
+    const reason = !who.ok && boardReason(who);
+    if (reason && !reasons.has(reason)) {
+      reasons.add(reason);
+      items.push({ label: reason, off:true, run: () => {} });
     }
     items.push({ label: KIND[k], icon: k === 'beschikbaar' ? 'user' : 'users', hint: who.ok ? KIND_HINT[k] : undefined, off: !who.ok, run: () => go(`/scene/prikbord/nieuw?soort=${k}`) });
   }
@@ -336,10 +339,10 @@ async function showBoard(main: HTMLElement) {
   const blocked = Object.values(b.can).find(c => c.code === 'frozen');
   wrap.innerHTML = `<div class="pkintro">${area ? `<p class="small">${support ? uiText('uiScene.eenVoorprogrammaOfSamenDe') : uiText('uiScene.vindIemandVoorEenJam')}</p>` : `${eveningLinks()}<p class="small">${uiText('uiScene.bandsZoekenMuzikantenMuzikantenZoeken')} ${b.days} ${uiText('uiScene.dagenEenBandNoemtZijn')}</p>`}
       <div class="row"><a class="btn sm" href="/scene/prikbord/mijn" id="pkMine">${icon('list')} ${uiText('uiBand.vanMij')}</a><a class="btn sm" href="/scene/prikbord/zoekopdrachten" id="pkSearchesLink">${icon('bell')} ${uiText('uiScene.zoekopdrachten')} <span class="pkcount">${b.searches}/${b.searches_max}</span></a></div></div>
-    ${blocked ? `<p class="pknote" id="pkWhy">${esc(blocked.message)}</p>` : ''}
+    ${blocked ? `<p class="pknote" id="pkWhy">${esc(boardReason(blocked))}</p>` : ''}
     <div class="pksum" id="pkSum"><button type="button" class="pksumchip" id="pkSumBtn" aria-expanded="${filtersOpen}" aria-controls="pkFilters">${icon('sliders')}<span>${esc(filterSummary() || uiText('uiScene.alleBerichten'))}</span><u>${filtersOpen ? tx('runband.finish') : uiText('set.change')}</u></button>
       ${anyFilter ? `<button type="button" class="sm" id="pkClear">${icon('x')} ${uiText('firstday.erase')}</button>` : ''}<span class="sp"></span>
-      <button type="button" id="pkSave" ${support || (area ? shortTerm(filter.commitment) : anyFilter) ? '' : 'disabled '}data-tip="${esc(b.can.search.ok ? uiText('uiScene.bewaarDezeFiltersJeKrijgt') : b.can.search.message ?? '')}">${icon('bell')} ${uiText('uiScene.laatMeWeten')}</button></div>
+      <button type="button" id="pkSave" ${support || (area ? shortTerm(filter.commitment) : anyFilter) ? '' : 'disabled '}data-tip="${esc(b.can.search.ok ? uiText('uiScene.bewaarDezeFiltersJeKrijgt') : boardReason(b.can.search))}">${icon('bell')} ${uiText('uiScene.laatMeWeten')}</button></div>
     <form class="pkfilters" id="pkFilters" aria-label="${uiAttribute('uiOpnames.filters')}" onsubmit="return false"${filtersOpen ? '' : ' hidden'}>
       ${support ? '' : `<div class="pkfrow" role="group" aria-label="${uiAttribute('firstday.type')}"><span class="lbl">${uiText('firstday.type')}</span>${chip('kind', '', uiText('talk.all'))}${b.kinds.filter(k => area ? k === 'gezocht' || k === 'beschikbaar' : k !== 'support').map(k => chip('kind', k, KIND_SHORT[k])).join('')}</div>`}
       ${showCommit ? `<div class="pkfrow" role="group" aria-label="${uiAttribute('uiScene.vorm')}"><span class="lbl">${uiText('uiScene.vorm')}</span>${chip('commitment', '', 'Elke vorm')}${commits.map(c => chip('commitment', c, COMMIT[c][0])).join('')}</div>` : ''}
@@ -382,7 +385,7 @@ async function showBoard(main: HTMLElement) {
     if (t.name in filter) { (filter as Record<string, string>)[t.name] = t.value.trim(); keepFilter(); showBoard(main) }
   };
   $('pkSave').onclick = async () => {
-    if (!b.can.search.ok) { toast(b.can.search.message ?? uiText('firstcard.notNow'), 6000, 'shake'); return }
+    if (!b.can.search.ok) { toast(boardReason(b.can.search), 6000, 'shake'); return }
     const s = await api<Search>('POST', '/api/prikbord-searches', filter);
     if (s.ok) toast(uiText('uiScene.bewaardKomtErEenNieuw'), 6000, 'nod');
     else toast(s.j?.already ? uiText('uiScene.dezeZoekopdrachtHadJeAl') : s.status === 409 ? `${uiText('uiScene.jeHebtErAl')} ${b.searches_max}${uiText('uiScene.haalErEerstEenWeg')}` : errMsg(s, uiText('firstchannel.saveError')), 6000, 'shake');
@@ -474,7 +477,7 @@ function viewerHtml(c: Page): string {
         : p.space ? `<p>${esc(p.band_name)} ${uiText('uiScene.wilKennismakenJulliePratenVerder2')}</p><div class="row"><a class="btn pri" href="/overleg/ruimte/${p.space}">${icon('space')} ${uiText('firstsub.space')}</a></div>`
         : `<p>${uiText('uiScene.verstuurdDeBandLeestHet')} ${p.kind === 'support' ? uiText('uiScene.eenRuimteTussenJullieBands') : uiText('uiScene.eenGesprekOfEenRuimte')}.</p><div class="row"><button class="sm" data-a="unreact">${uiText('uiScene.terugnemen')}</button></div>`}</section>`;
     if (p.full) return `<section class="pksec" id="pkReact"><h3>${icon('chat')} ${uiText('uiOpnames.reageren')}</h3><p>${uiText('uiScene.volDeBandHeeftAl')} ${c.cap} ${uiText('uiScene.reactiesOmTeLezenKijk')}</p></section>`;
-    if (!c.can.react.ok) return `<section class="pksec" id="pkReact"><h3>${icon('chat')} ${uiText('uiOpnames.reageren')}</h3><p class="small">${esc(c.can.react.message)}</p></section>`;
+    if (!c.can.react.ok) return `<section class="pksec" id="pkReact"><h3>${icon('chat')} ${uiText('uiOpnames.reageren')}</h3><p class="small">${esc(boardReason(c.can.react))}</p></section>`;
     if (p.kind === 'support') return `<section class="pksec" id="pkReact"><h3>${uiText('uiScene.wijWillenWel')}</h3>
       <form id="pkReactForm" class="form"><label class="field"><span>${uiText('uiScene.berichtAan')} ${esc(p.band_name)}</span>
       <textarea name="text" maxlength="500" required rows="3" placeholder="${uiAttribute('uiScene.watSpelenJullieEnWaarom')}"></textarea></label>
@@ -494,7 +497,7 @@ function viewerHtml(c: Page): string {
       : `<p>${uiText('uiScene.jullieHebbenAllebeiInteresseDe')}</p>`)
       : `<p>${uiText('uiScene.gestuurdNamens')} ${esc(app.me?.workspace.name ?? uiText('firstsub.yourBand'))}${uiText('uiScene.dezeMuzikantZietDatEen')}</p>
         <div class="row"><button class="sm" data-a="uninterest">${uiText('uiScene.terugnemen')}</button></div>`}</section>`;
-  if (!c.can.interest.ok) return `<section class="pksec" id="pkInterest"><h3>${icon('heart')} ${uiText('uiScene.interesse')}</h3><p class="small">${esc(c.can.interest.message)}</p></section>`;
+  if (!c.can.interest.ok) return `<section class="pksec" id="pkInterest"><h3>${icon('heart')} ${uiText('uiScene.interesse')}</h3><p class="small">${esc(boardReason(c.can.interest))}</p></section>`;
   return `<section class="pksec" id="pkInterest"><h3>${icon('heart')} ${uiText('uiScene.interesse')}</h3>
     <form id="pkInterestForm" class="form">
       <p>${uiText('uiOpnames.tik')} <b>${uiText('uiScene.interesse')}</b> namens ${esc(app.me?.workspace.name ?? uiText('login.yourBand'))}${uiText('uiScene.dezeMuzikantZietEenBand')}${c.about?.length ? uiText('uiScene.enHetBerichtDatJe') : ''}${uiText('uiScene.maarNietJullieNaamPas')}</p>
@@ -677,7 +680,7 @@ async function showForm(main: HTMLElement, id: number) {
       ${!bandOnly && !personOnly ? `<fieldset class="field"><legend>${uiText('uiScene.namens')}</legend><div class="checks">
         <label class="check"><input type="radio" name="as" value="band"${asBand ? ' checked' : ''}><span>${esc(app.me?.workspace.name ?? uiText('firstsub.band'))}<span class="small">${uiText('uiScene.metJullieBandnaam')}</span></span></label>
         <label class="check"><input type="radio" name="as" value="person"${asBand ? '' : ' checked'}><span>${uiText('uiScene.mezelf')}<span class="small">${uiText('uiScene.zonderNaamMetJeMuzikantkaart')}</span></span></label></div></fieldset>` : ''}`}
-      ${can.ok || edit ? '' : `<p class="pknote" id="pkFormWhy">${esc(can.message)}${can.code === 'card' ? ` <a href="/ik/muzikantkaart">${uiText('uiScene.naarJeMuzikantkaart')}</a>` : ''}</p>`}
+      ${can.ok || edit ? '' : `<p class="pknote" id="pkFormWhy">${esc(boardReason(can))}${can.code === 'card' ? ` <a href="/ik/muzikantkaart">${uiText('uiScene.naarJeMuzikantkaart')}</a>` : ''}</p>`}
       <p class="pknote">${asBand ? `${uiText('uiScene.iedereenDieAlsLidOf')} <b>${esc(edit?.band_name ?? app.me?.workspace.name ?? '')}</b>${uiText('uiScene.reactiesLezenJullieLedenEn')}` : uiText('uiScene.jeBerichtToontGeenNaam')}</p>
       ${kind === 'gezocht' ? `<fieldset class="field"><legend>${uiText('uiScene.waarvoor')}</legend><div class="checks cols">${forms.map(c => `<label class="check"><input type="radio" name="commit" value="${c}"${commits[0] === c ? ' checked' : ''}><span>${esc(COMMIT[c][0])}<span class="small">${esc(COMMIT[c][1])}</span></span></label>`).join('')}</div></fieldset>` : ''}
       ${kind === 'beschikbaar' ? `<fieldset class="field"><legend>${uiText('uiScene.waarZoekJeNaarMeer')}</legend><div class="checks cols">${forms.map(c => `<label class="check"><input type="checkbox" name="commit" value="${c}"${commits.includes(c) ? ' checked' : ''}><span>${esc(COMMIT[c][0])}<span class="small">${esc(COMMIT[c][1])}</span></span></label>`).join('')}</div></fieldset>` : ''}

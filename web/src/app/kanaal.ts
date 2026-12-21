@@ -1,3 +1,4 @@
+import { serverProblem } from './serverproblem.ts';
 import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as pubText } from './i18n.ts';
 // A band's channel (DESIGN §7.0.5, docs/SOCIAL.md §6): the band writes short
@@ -142,7 +143,7 @@ function wireComposer(el: HTMLElement, band: number) {
     });
     btn.disabled = false;
     if (!r.ok) {
-      toast(r.j?.message ?? (r.j?.lyrics ? uiText('uiOverleg.geenSongtekstInEenOpenbaar') : r.j?.limit ? uiText('uiOverleg.genoegBerichtenVoorVandaagMorgen') : uiText('uiOverleg.plaatsenLukteNiet')), 6000, 'shake');
+      toast(serverProblem(r.j) ?? (r.j?.lyrics ? uiText('uiOverleg.geenSongtekstInEenOpenbaar') : r.j?.limit ? uiText('uiOverleg.genoegBerichtenVoorVandaagMorgen') : uiText('uiOverleg.plaatsenLukteNiet')), 6000, 'shake');
       return;
     }
     toast(r.j.public ? uiText('uiOverleg.geplaatstOokOpJullieOpenbare') : 'Geplaatst.', 3000, 'nod');
@@ -229,7 +230,7 @@ function wirePost(main: HTMLElement, p: Post, band: number) {
     const r = await api<{ message?: string; replies_off?: boolean; limit?: boolean }>('POST', `/api/convs/${p.id}/messages`, { text }, true);
     btn.disabled = false;
     if (!r.ok) {
-      toast(r.j?.message ?? (r.j?.replies_off ? uiText('uiOverleg.reagerenIsHierUitgezet') : r.j?.limit || r.status === 429 ? uiText('uiOverleg.evenRustigAanProbeerHet') : uiText('uiLiedjes.reagerenLukteNiet')), 6000, 'shake');
+      toast(serverProblem(r.j) ?? (r.j?.replies_off ? uiText('uiOverleg.reagerenIsHierUitgezet') : r.j?.limit || r.status === 429 ? uiText('uiOverleg.evenRustigAanProbeerHet') : uiText('uiLiedjes.reagerenLukteNiet')), 6000, 'shake');
       if (r.j?.replies_off) reload();
       return;
     }
@@ -259,7 +260,7 @@ function wirePost(main: HTMLElement, p: Post, band: number) {
         ta.focus();
         save.onclick = async () => {
           const r = await api<{ lyrics?: boolean; message?: string }>('PUT', `${endpoint}/${p.id}`, { body: ta.value }, true);
-          if (!r.ok) { toast(r.j?.lyrics ? uiText('uiOverleg.geenSongtekstInEenBericht') : r.j?.message ?? uiText('firstchannel.saveError'), 5000, 'shake'); return }
+          if (!r.ok) { toast(r.j?.lyrics ? uiText('uiOverleg.geenSongtekstInEenBericht') : serverProblem(r.j) ?? uiText('firstchannel.saveError'), 5000, 'shake'); return }
           reload();
         };
         return;

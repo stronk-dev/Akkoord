@@ -1,3 +1,4 @@
+import { serverProblem } from './serverproblem.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Operator views. The server verifies both admin rights and a fresh credential.
 // Never fetch band content to explain access or account state here.
@@ -533,7 +534,7 @@ async function reload() {
 
 function saved(r: ApiRes, ok = uiText('livepub.saved')) {
   if (r.ok) { toast(ok, 3000, 'nod'); return true }
-  toast(r.j?.last_admin ? uiText('uiBeheer.deLaatsteBeheerderKanNiet') : r.j?.in_use ? uiText('uiBeheer.ditPlanIsNogIn') : r.status === 409 ? uiText('uiBeheer.iemandWijzigdeDitIntussenHerlaad') : r.status === 400 ? `${uiText('uiBeheer.datKloptNiet')} ` + (r.j?.error ?? '') : uiText('firstday.failedSave'), 6000, 'shake');
+  toast(r.j?.last_admin ? uiText('uiBeheer.deLaatsteBeheerderKanNiet') : r.j?.in_use ? uiText('uiBeheer.ditPlanIsNogIn') : r.status === 409 ? uiText('uiBeheer.iemandWijzigdeDitIntussenHerlaad') : r.status === 400 ? serverProblem(r.j, 'admin') ?? uiText('uiError.admin_fields') : uiText('firstday.failedSave'), 6000, 'shake');
   return false;
 }
 
