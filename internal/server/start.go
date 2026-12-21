@@ -78,15 +78,16 @@ func (w *subWriter) WriteHeader(c int) {
 }
 
 type startTodo struct {
-	Kind   string `json:"kind"`
-	Group  string `json:"group"` // "" = Voor jou, else the band's slug
-	Band   string `json:"band,omitempty"`
-	Decide bool   `json:"decide,omitempty"`
-	Icon   string `json:"icon"`
-	Title  string `json:"title"`
-	Hint   string `json:"hint,omitempty"`
-	Href   string `json:"href"`
-	Vote   *struct {
+	Details *startDetails `json:"details,omitempty"`
+	Kind    string        `json:"kind"`
+	Group   string        `json:"group"` // "" = Voor jou, else the band's slug
+	Band    string        `json:"band,omitempty"`
+	Decide  bool          `json:"decide,omitempty"`
+	Icon    string        `json:"icon"`
+	Title   string        `json:"title"`
+	Hint    string        `json:"hint,omitempty"`
+	Href    string        `json:"href"`
+	Vote    *struct {
 		Thread int64 `json:"thread"`
 	} `json:"vote,omitempty"`
 	Ask  *startAsk  `json:"ask,omitempty"`
@@ -620,7 +621,7 @@ func (s *server) startAccount(r *http.Request, acct string, bands, waiting []sto
 		Verified  bool   `json:"verified"`
 	}
 	if s.sub(r, acct, "/api/mail", &mail) == http.StatusOK && mail.Available && mail.Address != "" && !mail.Verified {
-		todo(startTodo{Kind: "mail", Icon: "send", Title: "Bevestig je e-mailadres", Hint: "We stuurden een link naar " + mail.Address + ".", Href: "/ik/instellingen#aMail"})
+		todo(startTodo{Kind: "mail", Details: &startDetails{Name: mail.Address}, Icon: "send", Title: "Bevestig je e-mailadres", Hint: "We stuurden een link naar " + mail.Address + ".", Href: "/ik/instellingen#aMail"})
 	}
 	var sp struct {
 		Enabled bool   `json:"enabled"`
@@ -658,7 +659,7 @@ func (s *server) startAccount(r *http.Request, acct string, bands, waiting []sto
 	if s.sub(r, acct, "/api/invaller/vragen", &asks) == http.StatusOK {
 		for _, q := range asks {
 			if q.Answer == "" && !q.Picked {
-				todo(startTodo{Kind: "invaller", Icon: "chat", Title: q.Band + " vraagt: kun je op " + dayNL(q.Day, now) + " invallen (" + q.Instrument + ")?", Hint: "Scene · Voor jou", Href: fmt.Sprintf("/scene?vraag=%d", q.ID)})
+				todo(startTodo{Kind: "invaller", Details: &startDetails{Day: q.Day, Name: q.Band, Part: q.Instrument}, Icon: "chat", Title: q.Band + " vraagt: kun je op " + dayNL(q.Day, now) + " invallen (" + q.Instrument + ")?", Hint: "Scene · Voor jou", Href: fmt.Sprintf("/scene?vraag=%d", q.ID)})
 			}
 		}
 	}
@@ -863,7 +864,7 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 	if s.sub(r, b.Slug, "/api/notices", &ns) == http.StatusOK {
 		for _, n := range ns {
 			if n.Kind == "mededeling" && !n.Read && n.HomeSlug == b.Slug {
-				add(startTodo{Kind: "mededeling", Icon: "megaphone", Title: "Mededeling van " + n.By + " · " + n.Title, Hint: firstLine(n.Excerpt), Href: fmt.Sprintf("/overleg/%d#m%d", n.Conv, n.Message)})
+				add(startTodo{Kind: "mededeling", Details: &startDetails{Name: n.By, Title: n.Title}, Icon: "megaphone", Title: "Mededeling van " + n.By + " · " + n.Title, Hint: firstLine(n.Excerpt), Href: fmt.Sprintf("/overleg/%d#m%d", n.Conv, n.Message)})
 			}
 		}
 	}
@@ -1016,7 +1017,7 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 	}
 	if s.sub(r, b.Slug, "/api/needs/tasks", &needs) == http.StatusOK {
 		for _, n := range needs {
-			add(startTodo{Kind: "needs", Icon: "equipment", Title: "Spullen regelen · " + dayNL(n.Day, now), Hint: fmt.Sprintf("%d nog te regelen voor de repetitie", n.Open),
+			add(startTodo{Kind: "needs", Details: &startDetails{Day: n.Day, N: n.Open}, Icon: "equipment", Title: "Spullen regelen · " + dayNL(n.Day, now), Hint: fmt.Sprintf("%d nog te regelen voor de repetitie", n.Open),
 				Href: fmt.Sprintf("/afspraak/%d#needs", n.Event)})
 		}
 	}
@@ -1316,7 +1317,7 @@ func (s *server) startFan(r *http.Request, b store.MyBand, out *startOut, now ti
 					if place == "" {
 						place = b.Name
 					}
-					out.Todo = append(out.Todo, startTodo{Kind: "rsvp", Group: b.Slug, Band: b.Name, Icon: "calendar", Title: "Kom je " + dayNL(e.Day, now) + "?", Hint: place,
+					out.Todo = append(out.Todo, startTodo{Kind: "rsvp", Details: &startDetails{Day: e.Day}, Group: b.Slug, Band: b.Name, Icon: "calendar", Title: "Kom je " + dayNL(e.Day, now) + "?", Hint: place,
 						Href: fmt.Sprintf("/scene/%d", e.ID), RSVP: &startRSVP{e.ID}})
 				}
 			}

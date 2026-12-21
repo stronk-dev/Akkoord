@@ -28,7 +28,7 @@ func TestBeginRows(t *testing.T) {
 	band := store.MyBand{Slug: "de-demoband", Name: "De Demoband", Tier: store.TierLid}
 	week1 := func() store.BeginFacts {
 		return store.BeginFacts{Joined: now.AddDate(0, 0, -2), BandCreated: now.AddDate(-1, 0, 0), Tier: store.TierLid, Others: 5, Songs: 9, Klaar: 7, Events: 4,
-			Ask:  &store.BeginAsk{Event: 7, Day: "2026-12-23", Part: "avond", Start: "19:30", State: "voorstel"},
+			Ask:  &store.BeginAsk{Event: 7, Kind: "repetitie", Day: "2026-12-23", Part: "avond", Start: "19:30", State: "voorstel"},
 			Gig:  &store.BeginGig{Event: 8, Day: "2026-12-25", Place: "De Muziekkamer", Setlist: 3, Name: "Live aan de kade", Songs: 7},
 			Take: &store.BeginTake{ID: 11, Day: "2026-12-17", Kind: "repetitie", Unread: true}}
 	}
@@ -71,6 +71,9 @@ func TestBeginRows(t *testing.T) {
 	// only): no answer in place.
 	b, _ := beginRows(week1(), band, now)
 	p := b.Rows[0]
+	if d := p.Details; d == nil || d.Kind != "repetitie" || d.Day != "2026-12-23" || d.State != "voorstel" || d.Start != "19:30" {
+		t.Fatalf("missing event facts for localised newcomer row: %+v", d)
+	}
 	if p.Title != "Repetitie wo 23 dec" || p.Hint != "Kom je? · voorstel · 19:30" || p.Href != "/planner/2026-12?event=7" || p.Group != band.Slug {
 		t.Fatalf("planner row = %+v", p)
 	}

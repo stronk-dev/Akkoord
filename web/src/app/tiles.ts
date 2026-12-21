@@ -5,6 +5,7 @@
 import { icon } from './icons.ts';
 import { SPOOR_CSS } from './spoor.ts';
 
+import { locale, t } from './i18n.ts';
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 /** The mascot's mood from the summary's kind: nod when nothing waits, look
@@ -22,10 +23,10 @@ export interface Kop {
   /** Something is urgent (Nu): the summary reads as a larger headline (UX §4ag). */
   urgent?: boolean;
 }
-const date = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+const date = () => new Intl.DateTimeFormat(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
 /** Vandaag's picture: the day in a block ("DO / 19"). */
 export function dateBlock(d: Date): string {
-  const day = date.formatToParts(d).find(p => p.type === 'weekday')?.value.replace('.', '') ?? '';
+  const day = date().formatToParts(d).find(p => p.type === 'weekday')?.value.replace('.', '') ?? '';
   return `<span class="tkday" aria-hidden="true"><small>${esc(day.toUpperCase())}</small><b>${d.getDate()}</b></span>`;
 }
 export function kop(k: Kop): string {
@@ -109,7 +110,7 @@ export function list(id: string, title: string, groups: { name?: string; rows: s
   }).join('');
   const total = all.reduce((n, g) => n + g.rows.length, 0);
   return `<section class="jcard tlist${cls ? ' ' + cls : ''}" id="${esc(id)}"${attrs ? ' ' + attrs : ''}><div class="jhead"><h3>${esc(title)}${total ? ` <span class="small">· ${total}</span>` : ''}</h3>${action}</div>${html}
-    ${hidden ? `<button type="button" class="sm tall" data-all>Alles tonen</button>` : ''}</section>`;
+    ${hidden ? `<button type="button" class="sm tall" data-all>${t('firstday.showAll')}</button>` : ''}</section>`;
 }
 /** Quiet links at the foot of a page. */
 export const foot = (links: { href: string; label: string }[]) =>

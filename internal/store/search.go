@@ -24,15 +24,18 @@ import (
 
 // SearchHit is one result.
 type SearchHit struct {
-	Kind  string   `json:"kind"` // song | setlist | event | recording | conv | collectie
-	ID    int64    `json:"id"`
-	Title string   `json:"title"`
-	Sub   string   `json:"sub,omitempty"` // facts: artist, date, …
-	Hit   string   `json:"hit,omitempty"` // where it matched, when not the title ("in de tekst: …")
-	Href  string   `json:"href"`
-	T     *float64 `json:"t,omitempty"` // a recording: seconds of the hit (marker, timed comment)
-	Take  bool     `json:"take,omitempty"`
-	Kept  bool     `json:"kept,omitempty"`
+	// Display the event kind and day part in the reader's language. Place
+	// names and the (members-only) note excerpt stay as written.
+	Event *EventLabel `json:"event,omitempty"`
+	Kind  string      `json:"kind"` // song | setlist | event | recording | conv | collectie
+	ID    int64       `json:"id"`
+	Title string      `json:"title"`
+	Sub   string      `json:"sub,omitempty"` // facts: artist, date, …
+	Hit   string      `json:"hit,omitempty"` // where it matched, when not the title ("in de tekst: …")
+	Href  string      `json:"href"`
+	T     *float64    `json:"t,omitempty"` // a recording: seconds of the hit (marker, timed comment)
+	Take  bool        `json:"take,omitempty"`
+	Kept  bool        `json:"kept,omitempty"`
 	// A recording: its subtitle and context pills (takename.go).
 	Subtitle string   `json:"subtitle,omitempty"`
 	Ctx      *TakeCtx `json:"ctx,omitempty"`
@@ -247,6 +250,14 @@ func (s *Store) searchSetlists(ctx context.Context, ws int64, m Member, q string
 	return out, rows.Err()
 }
 
+type EventLabel struct {
+	Kind  string `json:"kind"`
+	Place string `json:"place,omitempty"`
+	Day   string `json:"day"`
+	Time  string `json:"time"`
+	Note  string `json:"note,omitempty"`
+}
+
 var eventKindNL = map[string]string{"repetitie": "Repetitie", "optreden": "Optreden", "studio": "Studiodag"}
 
 func (s *Store) searchEvents(ctx context.Context, ws int64, m Member, q string) ([]SearchHit, error) {
@@ -271,11 +282,13 @@ func (s *Store) searchEvents(ctx context.Context, ws int64, m Member, q string) 
 			start = part
 		}
 		h.Sub = joinFacts(day, start)
+		h.Event = &EventLabel{Kind: kind, Place: place, Day: day, Time: start}
 		if len(day) >= 7 {
 			h.Href = "/planner/" + day[:7] + "?event=" + strconv.FormatInt(h.ID, 10)
 		}
 		if contains(note, q) && !contains(place, q) {
-			h.Hit = "notitie: " + snippet(note, q)
+			h.Event.Note = snippet(note, q)
+			h.Hit = "notitie: " + h.Event.Note
 		}
 		out = append(out, h)
 	}
@@ -303,6 +316,7 @@ func (s *Store) searchGigs(ctx context.Context, ws int64, m Member, q string) ([
 		if start == "" {
 			start = part
 		}
+		h.Event = &EventLabel{Kind: "optreden", Place: place, Day: day, Time: start}
 		h.Kind, h.Title, h.Sub, h.Href = "event", joinFacts(eventKindNL["optreden"], place), joinFacts(day, start), "/agenda?event="+strconv.FormatInt(h.ID, 10)+"&dag="+day
 		out = append(out, h)
 	}

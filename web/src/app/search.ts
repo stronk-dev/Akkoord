@@ -14,7 +14,8 @@ import { proposeSong } from './kiezen.ts';
 /** The last option for a lid: propose what you typed as a song (Kiezen, kiezen.ts). */
 const PROPOSE = '#voorstellen';
 
-interface Hit { place?: Place; kind: string; id: number; title: string; sub?: string; hit?: string; href: string; t?: number; take?: boolean; kept?: boolean; subtitle?: string; ctx?: TakeCtx }
+import { eventName, partName } from './firstday.ts';
+interface Hit { event?: { kind: string; place?: string; day: string; time: string; note?: string }; place?: Place; kind: string; id: number; title: string; sub?: string; hit?: string; href: string; t?: number; take?: boolean; kept?: boolean; subtitle?: string; ctx?: TakeCtx }
 interface Res { q: string; groups: { kind: string; hits: Hit[] }[] }
 
 const head = (): Record<string, [string, string]> => ({
@@ -123,6 +124,9 @@ function draw(res: Res | null, failed = false) {
     const [title, ic] = heads[g.kind] ?? [g.kind, 'search'];
     return `<h3 id="srh-${g.kind}">${title}</h3><div role="group" aria-labelledby="srh-${g.kind}">${g.hits.map(h => {
       const i = hits.push(h) - 1;
+      const e = h.event;
+      if (e) h = { ...h, title: [eventName(e.kind), e.place].filter(Boolean).join(' · '),
+        sub: [e.day, partName(e.time)].filter(Boolean).join(' · '), hit: e.note ? tr('firstday.note').toLowerCase() + ': ' + e.note : '' };
       return `<a class="sropt" role="option" id="sro${i}" data-i="${i}" href="${esc(h.href)}" aria-selected="${i === 0}">${icon(ic)}<span><b>${esc(h.title)}</b>${h.subtitle ? ` <span class="tsub">${esc(h.subtitle)}</span>` : ''}
         ${h.sub || (h.kept && !h.ctx) ? `<span class="small">${esc([h.sub, h.kept && !h.ctx ? tr('search.kept') : ''].filter(Boolean).join(' · '))}</span>` : ''}${h.hit ? `<span class="small">${esc(h.hit)}</span>` : ''}${h.ctx ? takePills(h.ctx) : ''}</span></a>`;
     }).join('')}</div>`;

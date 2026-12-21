@@ -7,11 +7,12 @@
 import { bindDemo, demoButton } from './demo.ts';
 import { $, api, app, esc, full, toast, band, mascot, load, store } from './core.ts';
 import { tourOffer } from './tour.ts';
-import { t as translate } from './i18n.ts';
+import { t as tr, tn, locale, lang } from './i18n.ts';
 import { wrapUp } from './sessies.ts';
 import { songRoles } from './songroles.ts';
 import { icon } from './icons.ts';
-import { ago, addMonths, isoLocal } from './quorum.ts';
+import { elapsed as ago, eventName, eventState, shortDate as date, dayText, todoText } from './firstday.ts';
+import { addMonths, isoLocal } from './quorum.ts';
 import { commitmentPath, commitmentLabel, type Commitment } from './destinations.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { askHtml, bindAsks, type BandAsk } from './boekbaar.ts';
@@ -25,7 +26,12 @@ import { spoor, type Loop } from './spoor.ts';
 
 type Shape = 'full' | 'aanhang' | 'home' | 'mixed' | 'wacht';
 /** One Te doen row. group: '' for Voor jou, else the band's slug. */
+interface Details {
+  day?: string; start?: string; kind?: string; state?: string; name?: string; place?: string;
+  title?: string; part?: string; n?: number; ready?: number;
+}
 export interface Todo {
+  details?: Details;
   kind: string; group: string; band?: string; decide?: boolean; icon: string; title: string; hint?: string; href: string;
   vote?: { thread: number };
   ask?: { ask: BandAsk; may: boolean };
@@ -47,9 +53,9 @@ export interface Start {
   channel?: { slug: string; band: string; count: number; href: string };
   home?: { card?: { visible: boolean; lines: string[] }; wanted?: number; prikbord?: boolean; afscheid?: { band: string; since: string } };
   missed: { slug: string; name: string; count: number }[];
-  kop?: { title?: string; text: string; context: string; kind: Kind; urgent: boolean };
+  kop?: { welcome?: string; steps?: number; title?: string; text: string; context: string; kind: Kind; urgent: boolean };
   /** Zo staat de band ervoor: for someone without roles in the tab's band, instead of an empty Gemist. */
-  band_state?: { slug: string; band: string; lines: { icon: string; text: string; href: string }[] };
+  band_state?: { slug: string; band: string; lines: { details?: Details; icon: string; text: string; href: string }[] };
   ribbon?: Day[];
   widgets?: Widget[];
 }
@@ -63,15 +69,9 @@ interface Chat { slug: string; band: string; title: string; by?: string; line?: 
 export interface Learn { slug: string; day?: string; place?: string; total: number; done: number; own?: number; items: { song: number; title: string; done: boolean; reference?: number }[]; spoor?: string }
 
 let render = 0;
-const date = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
-const dayText = (day: string) => {
-  const d = new Date(day + 'T12:00'), t = new Date(); t.setHours(12, 0, 0, 0);
-  const n = Math.round((+d - +t) / 864e5);
-  return n === 0 ? 'vandaag' : n === 1 ? 'morgen' : date.format(d);
-};
 const empty = (text: string) => `<p class="small">${esc(text)}</p>`;
 const ROLE_ICON = { admin: 'lock', mediator: 'calendar' } as const;
-const RSVP: [string, string][] = [['ja', 'Ja, ik kom'], ['nee', 'Nee']];
+const RSVP = (): [string, string][] => ([['ja', tr('firstday.imIn')], ['nee', tr('firstday.no')]]);
 /** "Nee" to a Kom je? is kept on this device only: the scene RSVP has no "not coming". */
 const noKey = (id: number) => 'akkoord.rsvp.nee.' + id;
 
@@ -81,17 +81,17 @@ function nextRows(items: { day: string; href: string; title: string; sub: string
   if (!rows.length) return '';
   const near = (e: typeof items[number]) => ribbon && ribbonSide(e.day, now) === 'phone';
   const row = (e: typeof items[number]) => {
-    const d = new Date(e.day + 'T12:00'), wd = date.formatToParts(d).find(p => p.type === 'weekday')?.value.replace('.', '') ?? '';
+    const d = new Date(e.day + 'T12:00'), wd = date().formatToParts(d).find(p => p.type === 'weekday')?.value.replace('.', '') ?? '';
     return `<li${near(e) ? ' class="rib14"' : ''}><a class="tnrow" href="${esc(e.href)}" data-band-link><span class="tnday" aria-hidden="true"><small>${esc(wd.toUpperCase())}</small><b>${d.getDate()}</b></span>
       <span class="rt"><b>${esc(e.title)}</b><small>${esc([dayText(e.day), ...e.sub].filter(Boolean).join(' · '))}</small></span></a></li>`;
   };
-  return `<ul class="tnext${rows.every(near) ? ' rib14' : ''}" aria-label="Daarna"><li class="tnh" aria-hidden="true">Daarna</li>${rows.map(row).join('')}</ul>`;
+  return `<ul class="tnext${rows.every(near) ? ' rib14' : ''}" aria-label="${esc(tr('firstday.later'))}"><li class="tnh" aria-hidden="true">${tr('firstday.later')}</li>${rows.map(row).join('')}</ul>`;
 }
 /** How many Daarna rows show at 1440 (for the tile's height estimate). */
 const deskRows = (days: string[], ribbon: boolean) => days.slice(0, 2).filter(d => !ribbon || ribbonSide(d) === 'both').length;
 
 /** Whether it needs your answer (the server's one rule); you answer on the day sheet the row opens. */
-const waitsText = (e: Commitment) => e.waits ? [e.state && e.state !== 'bevestigd' ? e.state : '', 'nog jouw antwoord'].filter(Boolean).join(' · ') : '';
+const waitsText = (e: Commitment) => e.waits ? [e.state && e.state !== 'bevestigd' ? eventState(e.state).toLowerCase() : '', tr('firstday.wait')].filter(Boolean).join(' · ') : '';
 /** The line under Straks: the kind, whether it waits for your answer, the place and band. */
 const straksLine = (e: Commitment) => [commitmentLabel(e), waitsText(e), e.place, e.band].filter(Boolean).join(' · ');
 
@@ -99,18 +99,18 @@ const straksLine = (e: Commitment) => [commitmentLabel(e), waitsText(e), e.place
  * after only where the ribbon does not show it already. */
 function straks(next: Commitment[], ribbon = false): Tile {
   const [first, ...rest] = next;
-  if (!first) return { id: 'tStraks', title: 'Straks', lines: [] };
+  if (!first) return { id: 'tStraks', title: tr('firstday.next'), lines: [] };
   return {
-    id: 'tStraks', title: 'Straks', wide: true, accent: true, band: true,
+    id: 'tStraks', title: tr('firstday.next'), wide: true, accent: true, band: true,
     value: dayText(first.day) + (first.start ? ' · ' + first.start : ''),
     lines: [straksLine(first)],
     href: commitmentPath(first),
     // The set of what comes next, one tap from the start page (the gig pack's setlist, UX §4ad).
     // The tile opens the appointment's page (K47), which holds the rehearsal's programme too.
     extra: (first.setlist ? `<div class="row">${first.setlist
-      ? `<a class="btn sm" href="/b/${esc(first.slug)}/setlijsten/${first.setlist}" data-band-link data-setlist="${first.setlist}"${first.setlist_name ? ` aria-label="Setlijst: ${esc(first.setlist_name)}" data-tip="${esc(first.setlist_name)}"` : ''}>${icon('list')} Setlijst</a>` : ''}</div>` : '') +
+      ? `<a class="btn sm" href="/b/${esc(first.slug)}/setlijsten/${first.setlist}" data-band-link data-setlist="${first.setlist}"${first.setlist_name ? ` aria-label="${esc(tr('firstday.setlist'))} ${esc(first.setlist_name)}" data-tip="${esc(first.setlist_name)}"` : ''}>${icon('list')} ${tr('agenda.setlist')}</a>` : ''}</div>` : '') +
       nextRows(rest.slice(0, 2).map(e => ({ day: e.day, href: commitmentPath(e), title: cap(commitmentLabel(e)) + (e.start ? ' ' + e.start : ''), sub: [waitsText(e), e.band, e.place ?? ''] })), ribbon),
-    more: { href: '/ik/agenda', label: 'Hele agenda' },
+    more: { href: '/ik/agenda', label: tr('firstday.diary') },
   };
 }
 
@@ -120,25 +120,26 @@ function straks(next: Commitment[], ribbon = false): Tile {
 export function learnTile(l: Learn, when: (day: string) => string = dayText): Tile {
   const open = l.items.filter(i => !i.done), max = 3, own = l.own ?? 0;
   return {
-    id: 'tLeren', title: l.day ? `Leren voor ${when(l.day)}` : 'Mijn leerlijst', wide: true, accent: true,
-    value: open.length === 1 ? '1 liedje te gaan' : `${open.length} liedjes te gaan`,
-    lines: [[`${l.done} van ${l.total} afgevinkt`, l.place, own ? (own === 1 ? 'ook 1 eigen oefening' : `ook ${own} eigen oefeningen`) : ''].filter(Boolean).join(' · '),
-      open.slice(0, max).map(it => it.title).join(', ') + (open.length > max ? ` en nog ${open.length - max}` : '')],
+    id: 'tLeren', title: l.day ? tr('firstday.learnFor', { when: when(l.day) }) : tr('firstday.learn'), wide: true, accent: true,
+    value: tn('firstday.songsLeft', open.length),
+    lines: [[tr('firstday.done', { done:l.done, total:l.total }), l.place, own ? tn('firstday.own', own) : ''].filter(Boolean).join(' · '),
+      open.slice(0, max).map(it => it.title).join(', ') + (open.length > max ? ' ' + tr('agenda.asksMore', { n:open.length - max }) : '')],
     href: '/oefenen?lijst=1#prLearnG',
     // An invaller's Oefenen station is this list: while it is her step, this tile stands in for the Spoor (UX §4ao).
-    ...(l.spoor ? { kicker: `Jouw stap op het Spoor: ${l.spoor}`, attrs: `data-spoor="${esc(l.spoor.toLowerCase())}"` } : {}),
+    ...(l.spoor ? { kicker: tr('firstday.step', { step:lang() === 'nl' ? l.spoor : tr('rail.oefenen') }), attrs: `data-spoor="${esc(l.spoor.toLowerCase())}"` } : {}),
   };
 }
 
 function todoRow(t: Todo): string {
+  const { title, hint } = todoText(t);
   const data: Record<string, string> = { kind: t.kind };
   if (t.group && t.group !== band()) { data.switch = t.group; data['band-link'] = '' } // fixHref leaves it: the band switch adds the prefix
   let inline: string | undefined;
-  if (t.vote) { data.vote = String(t.vote.thread); inline = `<button class="sm" data-v="ja">${icon('check')} Ja</button><button class="sm" data-v="nee">Nee</button>` }
-  if (t.rsvp) { data.rsvp = String(t.rsvp.event); inline = RSVP.map(([v, l], i) => `<button class="sm${i ? '' : ' pri'}" data-r="${v}">${l}</button>`).join('') }
+  if (t.vote) { data.vote = String(t.vote.thread); inline = `<button class="sm" data-v="ja">${icon('check')} ${tr('firstday.yes')}</button><button class="sm" data-v="nee">${tr('firstday.no')}</button>` }
+  if (t.rsvp) { data.rsvp = String(t.rsvp.event); inline = RSVP().map(([v, l], i) => `<button class="sm${i ? '' : ' pri'}" data-r="${v}">${l}</button>`).join('') }
   // Answered in place in the tab's band; another band's ask opens there (its answer call is that band's).
   if (t.ask && !data.switch) return `<div class="jdrow trow" data-kind="ask">${askHtml(t.ask.ask, t.ask.may)}</div>`;
-  return row({ icon: t.icon, title: t.title, hint: [t.hint, t.group && t.group !== band() ? t.band : ''].filter(Boolean).join(' · '), href: t.href, inline, data });
+  return row({ icon: t.icon, title, hint: [hint, t.group && t.group !== band() ? t.band : ''].filter(Boolean).join(' · '), href: t.href, inline, data });
 }
 
 /** Te doen: Voor jou first, then one group per band (the tab's band first),
@@ -147,18 +148,18 @@ export function todoGroups(todo: Todo[], tab: string): { name?: string; decide?:
   const mine = todo.filter(t => !t.group);
   const slugs = [...new Set(todo.filter(t => t.group).map(t => t.group))].sort((a, b) => +(b === tab) - +(a === tab));
   const out: { name?: string; decide?: boolean; rows: Todo[] }[] = [];
-  if (mine.length) out.push({ name: slugs.length ? 'Voor jou' : undefined, rows: mine });
+  if (mine.length) out.push({ name: slugs.length ? tr('firstday.forYou') : undefined, rows: mine });
   for (const s of slugs) {
     const rows = todo.filter(t => t.group === s), name = rows[0].band ?? s;
     const decide = rows.filter(t => t.decide), rest = rows.filter(t => !t.decide);
-    if (decide.length) out.push({ name: name + ' · Beslissen', decide: true, rows: decide });
+    if (decide.length) out.push({ name: name + ' · ' + tr('firstday.decide'), decide: true, rows: decide });
     if (rest.length) out.push({ name, rows: rest });
   }
   return out;
 }
 
 /** The urgency in words, in the kicker and the accessible name (never by colour alone). */
-const UWORD: Record<Urgency, string> = { 1: 'Nu', 2: 'Binnenkort', 3: 'Wacht op je', 4: '' };
+const UWORD = (): Record<Urgency, string> => ({ 1: tr('firstday.now'), 2: tr('firstday.soon'), 3: tr('firstday.waiting'), 4: '' });
 /** The look of the page (UX §4ag), one switch each: colour (one solid tile,
  * the most urgent) and motion (live tiles that flip now and then; a small
  * spring when a widget changes band). Reduced motion turns motion off. */
@@ -174,23 +175,23 @@ const dayLabel = (e: Commitment) => cap(commitmentLabel(e)) + (e.start ? ' ' + e
  * marked; on a phone one line under it says what is on today and tomorrow. */
 export function ribbon(days: Day[], bands: { slug: string; name: string }[], now = new Date()): string {
   const multi = bands.length > 1, colour = (slug: string) => multi ? BAND_COLOURS[Math.max(0, bands.findIndex(b => b.slug === slug)) % BAND_COLOURS.length] : 'var(--ink)';
-  const wd = new Intl.DateTimeFormat('nl-NL', { weekday: 'short' }), long = new Intl.DateTimeFormat('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+  const wd = new Intl.DateTimeFormat(locale(), { weekday: 'short' }), long = new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
   const base = new Date(now); base.setHours(12, 0, 0, 0);
   let cells = '';
   for (let i = 0; i < 14; i++) {
     const d = new Date(+base + i * 864e5), iso = isoLocal(d), evs = days.filter(e => e.day === iso), we = d.getDay() === 0 || d.getDay() === 6;
-    const short = wd.format(d).replace('.', ''), when = i === 0 ? 'vandaag' : i === 1 ? 'morgen' : short;
+    const short = wd.format(d).replace('.', ''), when = i === 0 ? tr('firstday.today') : i === 1 ? tr('firstday.tomorrow') : short;
     // A shape for the kind (in the band's colour) and the time on one line; the
     // kind's word only where it fits whole (fitRibbon); everything in words in
     // the accessible name and the tooltip.
     const items = evs.map(e => { const full = [long.format(d), dayLabel(e), e.place, e.band].filter(Boolean).join(' · ');
       return `<a class="rev" href="${esc(commitmentPath(e))}" data-band-link style="--c:${colour(e.slug)}" aria-label="${esc(full)}" title="${esc(full)}"><span class="rl"><i class="mk mk-${e.mark}" aria-hidden="true"></i>${e.start ? `<span class="rt">${esc(e.start)}</span>` : ''}</span><span class="kw" aria-hidden="true">${esc(cap(commitmentLabel(e)))}</span></a>` }).join('');
-    cells += `<li class="rd${i === 0 ? ' today' : ''}${we ? ' we' : ''}${i >= 7 ? ' far' : ''}"${evs.length ? '' : ` aria-label="${esc(long.format(d))}: niets"`}><span class="wd"><span class="wl">${esc(when)}</span><span class="ws" aria-hidden="true">${esc(short)}</span></span><b class="dn">${d.getDate()}</b>${items}</li>`;
+    cells += `<li class="rd${i === 0 ? ' today' : ''}${we ? ' we' : ''}${i >= 7 ? ' far' : ''}"${evs.length ? '' : ` aria-label="${esc(long.format(d))}: ${tr('firstday.none')}"`}><span class="wd"><span class="wl">${esc(when)}</span><span class="ws" aria-hidden="true">${esc(short)}</span></span><b class="dn">${d.getDate()}</b>${items}</li>`;
   }
   const soon = days.filter(e => { const n = Math.round((+new Date(e.day + 'T12:00') - +base) / 864e5); return n >= 0 && n < 7 }).slice(0, 2);
-  const say = (e: Commitment) => { const n = Math.round((+new Date(e.day + 'T12:00') - +base) / 864e5); return `<b>${n === 0 ? 'vandaag' : n === 1 ? 'morgen' : esc(wd.format(new Date(e.day + 'T12:00')).replace('.', ''))}</b> ${esc(dayLabel(e).toLowerCase())}${multi ? ' · ' + esc(e.band) : ''}` };
-  return `<nav class="tribbon" id="jdRibbon" aria-label="De komende dagen"><ol>${cells}</ol></nav>
-    <p class="rnext" id="jdRibbonNext">${soon.length ? soon.map(say).join(' · ') : 'Niets gepland deze week.'}</p>`;
+  const say = (e: Commitment) => { const n = Math.round((+new Date(e.day + 'T12:00') - +base) / 864e5); return `<b>${n === 0 ? tr('firstday.today') : n === 1 ? tr('firstday.tomorrow') : esc(wd.format(new Date(e.day + 'T12:00')).replace('.', ''))}</b> ${esc(dayLabel(e).toLowerCase())}${multi ? ' · ' + esc(e.band) : ''}` };
+  return `<nav class="tribbon" id="jdRibbon" aria-label="${esc(tr('firstday.days'))}"><ol>${cells}</ol></nav>
+    <p class="rnext" id="jdRibbonNext">${soon.length ? soon.map(say).join(' · ') : tr('firstday.emptyWeek')}</p>`;
 }
 
 /** Ribbon words show only where they fit whole: never cut, never broken. */
@@ -213,7 +214,7 @@ function quickTrim(root: ParentNode = document) {
 
 /** One widget as a tile: its HTML from the data, and what a flip may show. */
 function widgetTile(w: Widget, s: Start, attrs: string): string {
-  const badge = UWORD[w.u] || undefined, d = w.data ?? {};
+  const badge = UWORD()[w.u] || undefined, d = w.data ?? {};
   // Muziek maken (spoor.ts): one tile, the other bands behind its band switcher.
   if (w.id === 'loop') return spoor(d as Loop, { badge, attrs });
   const T = (t: Tile) => tile({ ...t, wide: false, accent: false, badge, attrs: [attrs, t.attrs].filter(Boolean).join(' ') });
@@ -222,87 +223,88 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
   switch (w.id) {
     case 'beheer': case 'mediation': {
       const r = d as Start['roles'][number];
-      return T({ id: w.id === 'beheer' ? 'wBeheer' : 'wBemiddeling', title: w.id === 'beheer' ? 'Beheer' : 'Bemiddeling', extra: `<div class="troles">${row({ icon: ROLE_ICON[r.role], title: r.text, href: r.href, data: { role: r.role } })}</div>` });
+      return T({ id: w.id === 'beheer' ? 'wBeheer' : 'wBemiddeling', title: w.id === 'beheer' ? tr('firstday.admin') : tr('rail.bemiddeling'), extra: `<div class="troles">${row({ icon: ROLE_ICON[r.role], title: r.text, href: r.href, data: { role: r.role } })}</div>` });
     }
     case 'learn': return T(learnTile(d as Learn));
     case 'straks': {
       const next = (d.next ?? []) as Commitment[];
-      if (!next.length) return T({ id: 'tStraks', title: 'Straks', value: 'Nog niets gepland', lines: [], more: { href: '/planner', label: 'Beschikbaarheid invullen' } });
+      if (!next.length) return T({ id: 'tStraks', title: tr('firstday.next'), value: tr('firstday.empty'), lines: [], more: { href: '/planner', label: tr('firstday.availability') } });
       const rib = !!s.ribbon, t = straks(next, rib), second = next[1], ready = d.ready as Readiness | undefined;
       // The band's readiness for this gig: one line that points to its home, the tile on Band → Overzicht (U99b).
       const rl = readyLink(ready);
       if (rl) t.extra = (t.extra ?? '') + `<a class="tready" id="tReady" href="/b/${esc(next[0].slug)}/band#bReady" data-band-link>${esc(rl)} ${icon('right')}</a>`;
-      return T({ ...t, accent: false, back: second ? { q: 'Daarna', v: `${dayText(second.day)} · ${dayLabel(second)}` } : undefined });
+      return T({ ...t, accent: false, back: second ? { q: tr('firstday.later'), v: `${dayText(second.day)} · ${dayLabel(second)}` } : undefined });
     }
     case 'gigs': {
       const [g, ...more] = (d.gigs ?? []) as Gig[];
-      if (!g) return T({ id: 'tGigs', title: 'Optredens', value: 'Nog geen optreden gepland', lines: [] });
+      if (!g) return T({ id: 'tGigs', title: tr('firstday.gigs'), value: tr('firstday.emptyGig'), lines: [] });
       return T({
-        id: 'tGigs', title: 'Optredens', band: true,
+        id: 'tGigs', title: tr('firstday.gigs'), band: true,
         value: dayText(g.day) + (g.start ? ' · ' + g.start : ''),
-        lines: [[g.place, g.songs ? g.songs + (g.songs === 1 ? ' liedje' : ' liedjes') : '', s.bands.length > 1 ? g.band : ''].filter(Boolean).join(' · ')],
-        extra: nextRows(more.slice(0, 2).map(x => ({ day: x.day, href: `/b/${x.slug}/agenda?event=${x.id}&dag=${x.day}`, title: 'Optreden' + (x.start ? ' ' + x.start : ''), sub: [s.bands.length > 1 ? x.band : '', x.place ?? ''] })), !!s.ribbon),
+        lines: [[g.place, g.songs ? tn('firstday.song', g.songs) : '', s.bands.length > 1 ? g.band : ''].filter(Boolean).join(' · ')],
+        extra: nextRows(more.slice(0, 2).map(x => ({ day: x.day, href: `/b/${x.slug}/agenda?event=${x.id}&dag=${x.day}`, title: tr('agenda.gig') + (x.start ? ' ' + x.start : ''), sub: [s.bands.length > 1 ? x.band : '', x.place ?? ''] })), !!s.ribbon),
         href: `/b/${g.slug}/agenda?event=${g.id}&dag=${g.day}`,
-        more: { href: `/b/${g.slug}/agenda`, label: 'Alle optredens' },
-        back: more[0] ? { q: 'Daarna', v: date.format(new Date(more[0].day + 'T12:00')) + (more[0].place ? ' · ' + more[0].place : '') } : undefined,
+        more: { href: `/b/${g.slug}/agenda`, label: tr('firstday.allGigs') },
+        back: more[0] ? { q: tr('firstday.later'), v: date().format(new Date(more[0].day + 'T12:00')) + (more[0].place ? ' · ' + more[0].place : '') } : undefined,
       });
     }
     // Begin hier (startbegin.go): a newcomer's first jobs as steps of the loop, or a new band's set-up.
-    case 'begin': return list('jdBegin', translate('tour.begin'), [{ rows: (d.rows as Todo[]).map(todoRow) }], 6, attrs, d.kind === 'newcomer' ? 'tile firstweek' : 'tile', tourOffer());
-    case 'decide': return L('jdDecide', 'Beslissen', bandGroups(d.rows as Todo[]));
-    case 'todo': return L('jdTodo', 'Te doen', todoGroups(d.rows as Todo[], band()));
-    case 'account': return L('jdAccount', 'Voor jou', [{ rows: d.rows as Todo[] }]);
+    case 'begin': return list('jdBegin', tr('tour.begin'), [{ rows: (d.rows as Todo[]).map(todoRow) }], 6, attrs, d.kind === 'newcomer' ? 'tile firstweek' : 'tile', tourOffer());
+    case 'decide': return L('jdDecide', tr('firstday.decide'), bandGroups(d.rows as Todo[]));
+    case 'todo': return L('jdTodo', tr('firstday.todo'), todoGroups(d.rows as Todo[], band()));
+    case 'account': return L('jdAccount', tr('firstday.forYou'), [{ rows: d.rows as Todo[] }]);
     case 'chat': {
       const rows = (d.rows ?? []) as Todo[], ch = d.channel as Start['channel'], [p, p2] = (d.previews ?? []) as Chat[];
       const n = rows.reduce((k, r) => k + (+(/^\d+/.exec(r.title)?.[0] ?? 0)), 0) + (ch?.count ?? 0);
-      const channel = ch?.count ? row({ icon: 'chat', title: `Aanhang-kanaal · ${ch.count === 1 ? '1 nieuw bericht' : ch.count + ' nieuwe berichten'}`, hint: s.bands.length > 1 ? ch.band : '', href: ch.href, data: { channel: ch.slug } }) : '';
+      const channel = ch?.count ? row({ icon: 'chat', title: tr('firstday.fans') + ' · ' + tn('firstday.news', ch.count), hint: s.bands.length > 1 ? ch.band : '', href: ch.href, data: { channel: ch.slug } }) : '';
       return T({
-        id: 'jdChat', title: p ? `${p.title}${s.bands.length > 1 ? ' · ' + p.band : ''}` : 'Kanaal', value: p?.by || (n ? (n === 1 ? '1 nieuw bericht' : n + ' nieuwe berichten') : 'Kanaal'),
+        id: 'jdChat', title: p ? `${p.title}${s.bands.length > 1 ? ' · ' + p.band : ''}` : tr('firstday.channel'), value: p?.by || (n ? tn('firstday.news', n) : tr('firstday.channel')),
         extra: (p?.line ? `<p class="tquote">“${esc(p.line)}”</p>` : '') + `<div class="trows">${rows.map(todoRow).join('')}${channel}</div>`,
         back: p2?.line ? { q: `${p2.title}${p2.by ? ' · ' + p2.by : ''}`, v: '“' + p2.line + '”' } : undefined,
         // Who wrote to me: the tile shows what is new, the inbox (its home, UX §4ad) everything.
-        more: { href: '/overleg/inbox', label: 'Alle gesprekken' },
+        more: { href: '/overleg/inbox', label: tr('firstday.talk') },
       });
     }
     case 'practise': {
       const ps = (d.items ?? []) as Start['practice'];
       return T({
-        id: 'tOefenen', title: 'Oefenen', value: ps[0].title, href: '/oefenen?lijst=1',
+        id: 'tOefenen', title: tr('rail.oefenen'), value: ps[0].title, href: '/oefenen?lijst=1',
         lines: [ps[0].hint ?? '', ...ps.slice(1, 3).map(p => p.title + (p.hint ? ' · ' + p.hint : ''))].filter(Boolean),
-        more: { href: '/oefenen?lijst=1', label: 'Werklijst' },
-        back: ps[1] ? { q: 'Daarna', v: ps[1].title } : undefined,
+        more: { href: '/oefenen?lijst=1', label: tr('firstday.worklist') },
+        back: ps[1] ? { q: tr('firstday.later'), v: ps[1].title } : undefined,
       });
     }
     case 'takes': {
       const t = d as NonNullable<Start['new_takes']>;
       // Only a band followed as aanhang uses this listening tile.
-      return T({ id: 'tTakes', title: 'Nieuw om te horen', value: t.count === 1 ? '1 nieuwe opname' : t.count + ' nieuwe opnames',
+      return T({ id: 'tTakes', title: tr('firstday.listen'), value: tn('firstday.takes', t.count),
         lines: (t.titles ?? []).slice(0, 2),
         href: t.latest ? `/b/${t.slug}/opnames/${t.latest}` : `/b/${t.slug}/opnames`, band: true,
-        more: t.count > 1 ? { href: `/b/${t.slug}/opnames`, label: 'Alle opnames' } : undefined });
+        more: t.count > 1 ? { href: `/b/${t.slug}/opnames`, label: tr('firstday.allTakes') } : undefined });
     }
     case 'missed': {
       const others = (d.others ?? []) as Start['missed'], here = +(d.here ?? 0);
-      return T({ id: 'tGemist', title: 'Gemist', value: here ? here + ' nieuw' : 'Elders nieuw', lines: others.map(m => `${m.name} · ${m.count}`), href: here ? '#jdCatchup' : `/b/${others[0]?.slug}/vandaag#jdCatchup`, band: !here });
+      return T({ id: 'tGemist', title: tr('firstday.missed'), value: here ? tr('firstday.new', { n:here }) : tr('firstday.newElse'), lines: others.map(m => `${m.name} · ${m.count}`), href: here ? '#jdCatchup' : `/b/${others[0]?.slug}/vandaag#jdCatchup`, band: !here });
     }
     case 'join': {
       const h = d as { prikbord?: boolean };
       return T({
-        id: 'tErbij', title: 'Erbij komen',
-        extra: `<div class="row"><button class="pri" data-code>${icon('link')} Code invullen</button><a class="btn" href="/aanvragen">${icon('plus')} Band aanvragen</a></div>` +
-          (h.prikbord ? `<a class="tsub" href="/scene">Voor jou in de Scene ›</a>` : ''),
-        lines: ['Met een code kom je erbij, of vraag een band aan.'],
+        id: 'tErbij', title: tr('firstday.join'),
+        extra: `<div class="row"><button class="pri" data-code>${icon('link')} ${tr('firstday.code')}</button><a class="btn" href="/aanvragen">${icon('plus')} ${tr('firstday.request')}</a></div>` +
+          (h.prikbord ? `<a class="tsub" href="/scene">${tr('firstday.scene')}</a>` : ''),
+        lines: [tr('firstday.joinTip')],
       });
     }
-    case 'demo': return T({ id: 'tDemo', title: 'Muziek delen', extra: demoButton('Iets laten horen') });
-    case 'card': return T({ id: 'tKaart', title: 'Muzikantkaart', value: d.visible ? 'Zichtbaar' : 'Uit', lines: d.lines ?? [], href: '/ik/muzikantkaart' });
-    case 'afscheid': return T({ id: 'tAfscheid', title: 'Afscheid', value: d.band, lines: ['sinds ' + date.format(new Date(d.since + 'T12:00')), 'Je afscheidsmap'], href: '/afscheid' });
+    case 'demo': return T({ id: 'tDemo', title: tr('firstday.music'), extra: demoButton(tr('firstday.demo')) });
+    case 'card': return T({ id: 'tKaart', title: tr('firstday.musician'), value: d.visible ? tr('firstday.visible') : tr('firstday.off'), lines: d.lines ?? [], href: '/ik/muzikantkaart' });
+    case 'afscheid': return T({ id: 'tAfscheid', title: tr('firstday.bye'), value: d.band, lines: [tr('firstday.sinceWhen') + ' ' + date().format(new Date(d.since + 'T12:00')), tr('firstday.byeBox')], href: '/afscheid' });
     case 'quick': {
+      const quick: Record<string,string> = { record:tr('firstday.record'), night:tr('firstday.session'), availability:tr('firstday.avail'), practise:tr('rail.oefenen') };
       // Snel holds actions; a button that only opens a place the navigation or another tile already shows is dropped (quickTrim).
       const bs = (d.buttons ?? []) as { id: string; label: string; icon: string; href: string }[];
-      return `<section class="tile tquick" id="wSnel" ${attrs}><span class="tq">Snel</span><div class="row">${bs.map(b => `<a class="btn" data-q="${esc(b.id)}" href="${esc(b.href)}">${icon(b.icon)} ${esc(b.label)}</a>`).join('')}</div></section>`;
+      return `<section class="tile tquick" id="wSnel" ${attrs}><span class="tq">${tr('firstday.quick')}</span><div class="row">${bs.map(b => `<a class="btn" data-q="${esc(b.id)}" href="${esc(b.href)}">${icon(b.icon)} ${esc(quick[b.id] ?? b.label)}</a>`).join('')}</div></section>`;
     }
-    case 'jubilee': return T({ id: 'wJubileum', title: 'Vandaag', value: d.text, lines: [d.line], href: `/b/${d.slug}/band`, band: true });
+    case 'jubilee': return T({ id: 'wJubileum', title: tr('agenda.today'), value: d.text, lines: [d.line], href: `/b/${d.slug}/band`, band: true });
   }
   return '';
 }
@@ -329,7 +331,7 @@ export function tiled(ws: Widget[], s: Start): string {
   const area = (p?: Place) => p ? `${p.c}/span ${p.cs}` : 'auto';
   const rows = (p?: Place) => p ? `${p.r}/span ${p.rs}` : 'auto';
   const html = ws.map(w => {
-    const dp = desk.get(w.id), pp = phone.get(w.id), word = UWORD[w.u];
+    const dp = desk.get(w.id), pp = phone.get(w.id), word = UWORD()[w.u];
     const attrs = `data-w="${w.id}" data-u="${w.u}" data-sd="${dp?.size}" data-sp="${pp?.size}"${w.id === master ? ' data-master' : ''}${w.mine ? ' data-mine' : ''} style="--dc:${area(dp)};--dr:${rows(dp)};--pc:${area(pp)};--pr:${rows(pp)}"${word ? ` data-word="${word}"` : ''}`;
     return widgetTile(w, s, attrs);
   }).filter(Boolean);
@@ -339,18 +341,33 @@ export function tiled(ws: Widget[], s: Start): string {
 /** The widgets of an older response (before the composer): none, so the page draws nothing but the Kop. */
 const widgetsOf = (s: Start): Widget[] => s.widgets ?? [];
 
+function startHeading(s: Start) {
+  const k = s.kop ?? { text:s.summary.text, context:s.context, kind:s.summary.kind, urgent:false };
+  if (lang() === 'nl') return k;
+  const bands = s.bands.filter(b => b.tier !== 'wacht'), first = bands[0];
+  const name = bands.map(b => b.name).join(', ');
+  const context = !first ? tr('firstday.noBand') : bands.length === 1 && first.tier === 'invaller'
+    ? tr('firstday.fillIn', { name }) : s.shape === 'aanhang' ? tr('firstday.supporters', { name }) : name;
+  if (k.welcome && k.steps) return { ...k, context, title:tr('firstday.welcome', { name:k.welcome }), text:tn('firstday.start', k.steps) };
+  const n = s.todo.length, e = s.next[0], g = s.gigs[0];
+  const next = e ? [dayText(e.day), e.start, commitmentLabel(e), e.band, e.place] :
+    g ? [tr('firstday.nextGig', { day:dayText(g.day) }), g.band, g.place] : [];
+  const text = [next.filter(Boolean).join(' · '), n ? tn('firstday.waits', n) : s.shape === 'home' ? tr('firstday.joinTip') : tr('firstday.noTodo')].filter(Boolean).join(' · ');
+  return { ...k, context, text };
+}
+
 function draw(root: HTMLElement, s: Start) {
   s.todo = s.todo.filter(t => !t.rsvp || !load(noKey(t.rsvp.event), false));
   for (const w of s.widgets ?? []) if (w.id === 'todo' && w.data?.rows) w.data.rows = (w.data.rows as Todo[]).filter(t => !t.rsvp || !load(noKey(t.rsvp.event), false));
   const ws = widgetsOf(s).filter(w => w.id !== 'todo' || (w.data?.rows ?? []).length);
   const tab = s.bands.find(b => b.slug === band());
   const bandFull = !!tab && (tab.tier === 'lid' || tab.tier === 'invaller');
-  const k = s.kop ?? { text: s.summary.text, context: s.context, kind: s.summary.kind, urgent: false };
+  const k = startHeading(s);
   const before = new Map([...root.querySelectorAll<HTMLElement>('[data-w]')].map(el => [el.dataset.w!, { r: el.getBoundingClientRect(), u: el.dataset.u }]));
   const wasMaster = root.querySelector<HTMLElement>('[data-w][data-master]')?.dataset.w;
   const motion = LOOK.motion === 'levendig' && !reduced() ? 'on' : 'off';
   root.innerHTML = `<div class="jdwrap" data-colour="${LOOK.colour}" data-motion="${motion}">
-    ${kop({ pic: dateBlock(new Date()), title: k.title || 'Vandaag', context: k.context, summary: k.text, kind: k.kind, urgent: k.urgent })}
+    ${kop({ pic: dateBlock(new Date()), title: k.title || tr('agenda.today'), context: k.context, summary: k.text, kind: k.kind, urgent: k.urgent })}
     ${s.ribbon ? ribbon(s.ribbon, s.bands.filter(b => b.tier !== 'wacht')) : ''}
     <p class="sr" id="jdLive" aria-live="polite"></p>
     ${tiled(ws, s)}
@@ -435,9 +452,9 @@ async function offline(root: HTMLElement, active: () => boolean) {
   for (const r of months) for (const e of r?.ok ? r.j.events ?? [] : []) if (!seen.has(e.id)) { seen.add(e.id); events.push(e) }
   const next: Commitment[] = nextEvents(events, today).slice(0, 3).map(e => ({ id: e.id, day: e.day, part: (e as { part?: string }).part ?? '', kind: e.kind, start: e.start, place: e.place, band: app.me?.workspace.name ?? '', slug: band(), state: e.state ?? '' } as Commitment));
   root.innerHTML = `<div class="jdwrap">
-    ${kop({ pic: dateBlock(now), title: 'Vandaag', context: app.me?.workspace.name ?? '', kind: 'calm' })}
-    <p class="toff" id="jdOffline">${icon('device')} <span>Offline. Te doen en Gemist komen terug zodra je verbinding hebt. <a href="/liedjes">Je liedjes staan klaar ›</a></span></p>
-    ${tiles([next.length ? { ...straks(next), href: afspraakPath(next[0].id), band: false } : { id: 'tStraks', title: 'Straks' }])}
+    ${kop({ pic: dateBlock(now), title: tr('agenda.today'), context: app.me?.workspace.name ?? '', kind: 'calm' })}
+    <p class="toff" id="jdOffline">${icon('device')} <span>${tr('firstday.offline')} <a href="/liedjes">${tr('firstday.ready')}</a></span></p>
+    ${tiles([next.length ? { ...straks(next), href: afspraakPath(next[0].id), band: false } : { id: 'tStraks', title: tr('firstday.next') }])}
   </div>`;
   root.querySelectorAll<HTMLAnchorElement>('#tStraks a[data-band-link]').forEach(a => { a.removeAttribute('data-band-link') });
   bindList(root);
@@ -448,15 +465,15 @@ async function offline(root: HTMLElement, active: () => boolean) {
 export async function showToday() {
   style();
   const turn = ++render, root = $('vToday'), who = app.me?.id;
-  document.title = 'Vandaag · Akkoord';
-  if (!app.me) { root.innerHTML = empty('Log in om je overzicht te bekijken.'); return }
+  document.title = tr('agenda.today') + ' · Akkoord';
+  if (!app.me) { root.innerHTML = empty(tr('firstday.signin')); return }
   const active = () => turn === render && who === app.me?.id && root.classList.contains('active');
-  if (!root.querySelector('.jdwrap')) root.innerHTML = `<div class="jdwrap">${empty('Laden…')}</div>`;
+  if (!root.querySelector('.jdwrap')) root.innerHTML = `<div class="jdwrap">${empty(tr('common.loading'))}</div>`;
   const r = await api<Start>('GET', '/api/me/start', undefined, true);
   if (!active()) return;
   if (!r.ok) {
     if (r.status === 0 || !navigator.onLine) { await offline(root, active); return }
-    root.innerHTML = `<div class="jdwrap">${empty('Vandaag is nu niet bereikbaar. Probeer het zo opnieuw.')}</div>`;
+    root.innerHTML = `<div class="jdwrap">${empty(tr('firstday.todayFail'))}</div>`;
     return;
   }
   const focus = document.activeElement?.closest('#vToday') ? (document.activeElement as HTMLElement).id : '';
@@ -484,8 +501,8 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     b.disabled = true;
     const res = await api('POST', `${r.dataset.switch ? '/api/b/' + r.dataset.switch : '/api'}/threads/${r.dataset.vote}/vote`, { choice: b.dataset.v }, true);
     if (!active()) return;
-    if (!res.ok) { b.disabled = false; toast('Stemmen lukte niet.', 6000, 'shake'); return }
-    mascot('nod'); toast('Je stem is bewaard.');
+    if (!res.ok) { b.disabled = false; toast(tr('firstday.voteFail'), 6000, 'shake'); return }
+    mascot('nod'); toast(tr('firstday.voteSaved'));
     void showToday();
   }));
   // RSVP (aanhang): Ja / Misschien / Nee in place.
@@ -494,8 +511,8 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     const id = +r.dataset.rsvp!, no = b.dataset.r === 'nee';
     const ok = no ? store(noKey(id), true) || true : await rsvp(id, r.dataset.switch);
     if (!active()) return;
-    if (!ok) { b.disabled = false; toast('Antwoorden lukte niet.', 6000, 'shake'); return }
-    mascot('nod'); toast(no ? 'Genoteerd: je komt niet.' : 'Leuk! Je staat op de lijst.');
+    if (!ok) { b.disabled = false; toast(tr('firstday.answerFail'), 6000, 'shake'); return }
+    mascot('nod'); toast(no ? tr('firstday.declined') : tr('firstday.accepted'));
     void showToday();
   }));
   const asks = root.querySelector<HTMLElement>('#jdTodo');
@@ -520,43 +537,52 @@ interface BandChange {
 interface Catchup { items: BandChange[]; receipt?: string; since?: number }
 
 /** Wat heb ik gemist? for the tab's band, in full; its explicit Alles als gelezen. */
+function stateText(l: { details?:Details; icon:string; text:string }) {
+  const d = l.details;
+  if (!d || lang() === 'nl') return l.text;
+  const day = d.day ? dayText(d.day) : '';
+  if (l.icon === 'note') return tr('firstday.readySongs', { songs:tn('firstday.song', d.n ?? 0), n:d.ready ?? 0 });
+  if (l.icon === 'list') return [tr('firstday.nextGig', { day }), d.place, tr('agenda.setlist') + ' ' + d.name].filter(Boolean).join(' · ');
+  return [tr('firstday.last'), eventName(d.kind ?? ''), day].filter(Boolean).join(' · ');
+}
+
 async function catchup(box: HTMLElement, active: () => boolean, state?: Start['band_state']) {
   const res = await api<Catchup>('GET', '/api/catchup', undefined, true);
   if (!active() || !box.isConnected) return;
-  const title = 'Wat heb ik gemist?';
+  const title = tr('firstday.catchUp');
   const tileValue = (v: string) => { const t = document.querySelector('#tGemist:has(a.tmain[href="#jdCatchup"]) .tv'); if (t) t.textContent = v };
   if (!res.ok) {
-    box.innerHTML = empty(title + ' Het overzicht is nu niet bereikbaar.');
+    box.innerHTML = empty(title + ' ' + tr('firstday.loginIssue'));
     tileValue('—');
     return;
   }
   const { items, receipt, since } = res.j;
-  const when = since ? ' sinds ' + new Date(since).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-  tileValue(items.length ? items.length + ' nieuw' : 'Niets nieuws');
+  const when = since ? ' ' + tr('firstday.sinceWhen') + ' ' + new Date(since).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  tileValue(items.length ? tr('firstday.new', { n:items.length }) : tr('firstday.nothing'));
   const tl = document.querySelector('#tGemist .tl') ?? document.querySelector('#tGemist .tq');
   if (tl && !document.querySelector('#tGemist .tband')) tl.insertAdjacentHTML('afterend', `<span class="tl tband">in ${esc(app.me?.workspace.name ?? '')}</span>`);
   if (!items.length && state?.lines.length) {
     // No roles yet: "nothing new for your parts" would read as an empty band.
     box.className = 'jcard';
-    box.innerHTML = `<div class="jhead"><h3>Zo staat de band ervoor</h3><span class="small">${esc(state.band)}</span></div>
-      ${state.lines.map(l => row({ icon: l.icon, title: l.text, href: l.href, data: { state: '' } })).join('')}`;
-    tileValue('Niets nieuws');
+    box.innerHTML = `<div class="jhead"><h3>${tr('firstday.state')}</h3><span class="small">${esc(state.band)}</span></div>
+      ${state.lines.map(l => row({ icon: l.icon, title: stateText(l), href: l.href, data: { state: '' } })).join('')}`;
+    tileValue(tr('firstday.nothing'));
     return;
   }
   if (!items.length) {
     box.className = '';
-    box.innerHTML = empty('Geen nieuwe bandafspraken, onderwerpen bij jouw liedjes of opnames' + when + '.');
+    box.innerHTML = empty(tr('firstday.noChanges') + when + '.');
     return;
   }
   box.className = 'jcard';
   const describe = (it: BandChange) => {
-    const day = it.day ? date.format(new Date(it.day + 'T12:00')) : '';
-    const action = { role: it.mine ? 'Jouw partij' : 'Bezetting gewijzigd', add: 'Toegevoegd aan het repertoire', drop: 'Uit het repertoire', recording: it.take ? 'Nieuwe take' : 'Nieuwe opname', reference: 'Nieuwe referentie', topic: 'Nieuw onderwerp' }[it.kind];
-    const context = day || (it.set ? 'Setlijst' : it.version ? 'Versie' : '');
+    const day = it.day ? date().format(new Date(it.day + 'T12:00')) : '';
+    const action = { role: it.mine ? tr('firstday.yourPart') : tr('firstday.lineup'), add: tr('firstday.added'), drop: tr('firstday.removed'), topic: tr('firstday.newTopic'), recording: it.take ? tr('firstday.newPerformance') : tr('firstday.newTake'), reference: tr('firstday.newRef') }[it.kind];
+    const context = day || (it.set ? tr('agenda.setlist') : it.version ? tr('firstday.version') : '');
     return [action, it.song_title, it.label, context, ago(Date.now() - it.at)].filter(Boolean).join(' · ');
   };
   const rowHtml = (it: BandChange, i: number) => {
-    const hint = describe(it), name = it.title || 'Naamloos';
+    const hint = describe(it), name = it.title || tr('firstday.untitled');
     if (it.kind === 'role') return `<button type="button" class="jdrow" data-change="${i}"><span><b>${esc(name)}</b><small>${esc(hint)}</small></span>${icon('right')}</button>`;
     // Open the evening strip at the take or recording for that date.
     // References and standalone recordings open at the exact chapter.
@@ -568,9 +594,9 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
   // Do not mark unseen rows below a collapsed disclosure as read.
   const drawList = (all: boolean) => {
     const n = all ? items.length : Math.min(items.length, 3);
-    box.innerHTML = `<div class="jhead"><h3>${title}</h3><span class="small">${items.length} nieuw${esc(when)}</span></div>
+    box.innerHTML = `<div class="jhead"><h3>${title}</h3><span class="small">${tr('firstday.new', { n:items.length })}${esc(when)}</span></div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));column-gap:20px">${items.slice(0, n).map(rowHtml).join('')}</div>
-      <div class="row"><button class="sm" data-catchup="${n < items.length ? 'more' : 'read'}">${n < items.length ? 'Nog ' + (items.length - n) + ' tonen' : 'Alles als gelezen markeren'}</button></div>`;
+      <div class="row"><button class="sm" data-catchup="${n < items.length ? 'more' : 'read'}">${n < items.length ? tr('firstday.showMore', { n:items.length - n }) : tr('firstday.markAll')}</button></div>`;
     box.querySelectorAll<HTMLButtonElement>('[data-change]').forEach(b => b.onclick = () => {
       if (active()) void songRoles(items[+b.dataset.change!]);
     });
@@ -585,8 +611,8 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
       button.disabled = true;
       const mark = await api('POST', '/api/catchup', { receipt }, true);
       if (!active()) return;
-      if (!mark.ok && mark.status !== 409) { button.disabled = false; toast('Opslaan lukte niet. Je overzicht blijft staan.'); return }
-      if (mark.status === 409) toast('Er is iets veranderd. Bekijk het bijgewerkte overzicht.');
+      if (!mark.ok && mark.status !== 409) { button.disabled = false; toast(tr('firstday.saveFail')); return }
+      if (mark.status === 409) toast(tr('firstday.updated'));
       await catchup(box, active);
     };
   };
