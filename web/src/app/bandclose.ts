@@ -40,7 +40,7 @@ export async function closePane(box: HTMLElement) {
   const c = r.j;
   let body = '';
   if (c.phase === 'bedenktijd') {
-    body = `<p id="closeState"><b>${uiText('uiBand.deBandWordtOp')} ${day(c.wipe_at!)} opgeheven.</b> ${uiText('uiBand.alleLedenWarenAkkoord')}${names(c.agreed)}${uiText('uiBand.totDieDagIsAlles')}</p>
+    body = `<p id="closeState"><b>${uiText('uiBand.deBandWordtOp', {date: day(c.wipe_at!)})}</b> ${uiText('uiBand.alleLedenWarenAkkoord')}${names(c.agreed)}${uiText('uiBand.totDieDagIsAlles')}</p>
       ${what(c)}
       <div class="row"><button class="pri" id="closeUndo">${icon('undo')} ${uiText('uiBand.opheffenTerugdraaien')}</button></div>`;
   } else if (c.phase === 'voorstel') {

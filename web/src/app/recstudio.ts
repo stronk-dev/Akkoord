@@ -174,29 +174,35 @@ function plan(v: Verb, at?: number): Plan {
     case 'split': {
       const n = T.split(d, D, t);
       if (!n) return { doc: null, text: '', why: uiText('uiOpnames.zetDeAfspeelpositieBinnenEen') };
-      return { doc: n, text: s.kind === 'song' ? `Splitsen: “${name}${uiText('uiOpnames.wordtTweeLiedjesGekniptOp')} ${clock(t)}${uiText('uiOpnames.hetTweedeDeelKrijgtEen')}` : `${uiText('uiOpnames.splitsenDezePauzeWordtTwee')} ${clock(t)}${uiText('uiOpnames.daarnaKunJeElkDeel')}`, select: { start: s.start, end: t } };
+      const at = clock(t);
+      const text = s.kind === 'song' ? uiText('copy.cutSong', {name, at}) : uiText('copy.cutPause', {at});
+      return { doc: n, text, select: { start: s.start, end: t } };
     }
     case 'merge': {
       const nx = ss[i + 1];
       if (!nx) return { doc: null, text: '', why: uiText('uiOpnames.ditIsHetLaatsteSegment') };
       const n = T.merge(d, D, i);
       const keep = s.kind === 'song' ? name : nx.kind === 'song' ? T.segName(d, nx, songTitle) : '';
-      return { doc: n, text: keep ? `Samenvoegen: “${name}” en “${T.segName(d, nx, songTitle)}${uiText('uiOpnames.wordenSamenEenLiedje')}${keep}” (${clock(s.start)}–${clock(nx.end)}).` : `Samenvoegen: de twee pauzes worden één pauze (${clock(s.start)}–${clock(nx.end)}).`, select: { start: s.start, end: nx.end } };
+      const span = `${clock(s.start)}–${clock(nx.end)}`;
+      const text = keep ? uiText('copy.joinSong', {name, next: T.segName(d, nx, songTitle), keep, span})
+        : uiText('copy.joinPause', {span});
+      return { doc: n, text, select: { start: s.start, end: nx.end } };
     }
     case 'skip': {
       const n = T.setSkip(d, D, i, !s.skip);
-      return { doc: n, text: s.skip ? `${uiText('uiOpnames.overslaanUitDeBandHoort')}${name}” (${clock(s.end - s.start)}) weer.` : `${uiText('uiOpnames.overslaanAanBijLuisterenSpringt')}${name}” heen (${clock(s.end - s.start)}${uiText('uiOpnames.inDeEditorHoorJe')}`, select: s };
+      const text = uiText(s.skip ? 'copy.unskip' : 'copy.skip', {name, duration: clock(s.end - s.start)});
+      return { doc: n, text, select: s };
     }
     case 'remove': {
       if (s.kind !== 'song') return { doc: null, text: '', why: uiText('uiOpnames.eenPauzeKunJeNiet') };
-      return { doc: T.remove(d, D, i), text: `${uiText('uiOpnames.verwijderen2')}${name}${uiText('uiOpnames.isDanGeenLiedjeMeer')}`, select: s };
+      return { doc: T.remove(d, D, i), text: uiText('copy.toBreak', {name}), select: s };
     }
     case 'song': {
       if (s.kind !== 'pause') return { doc: null, text: '', why: uiText('uiOpnames.ditIsAlEenLiedje') };
-      return { doc: T.toSong(d, D, i), text: `${uiText('uiOpnames.liedjeMakenDezePauze')}${clock(s.start)}–${clock(s.end)}${uiText('uiOpnames.wordtEenLiedjeDatDe')}`, select: s };
+      return { doc: T.toSong(d, D, i), text: uiText('copy.toSong', {span: `${clock(s.start)}–${clock(s.end)}`}), select: s };
     }
     case 'link':
-      return { doc: null, text: s.kind === 'song' ? `${uiText('uiOpnames.koppelenKiesHiernaastWelkLiedje')}${name}” is.` : uiText('uiOpnames.koppelenKiesHiernaastEenLiedje') };
+      return { doc: null, text: s.kind === 'song' ? uiText('copy.selectSong', {name}) : uiText('uiOpnames.koppelenKiesHiernaastEenLiedje') };
   }
 }
 

@@ -240,25 +240,25 @@ function alertText(a: Alert): string {
     case 'password_set': return `${uiText('uiIk.erIsEenGebruikersnaamEn')}${esc(a.detail)}).`;
     case 'password_changed': return uiText('uiIk.hetWachtwoordVanJeAccount');
     case 'password_removed': return uiText('uiIk.deGebruikersnaamEnHetWachtwoord');
-    case 'accounts_linked': return `${uiText('uiIk.eenAnderAccountIsMet')}${esc(a.detail === 'herstelcode' ? 'met de 12 woorden' : a.detail === 'beheer' ? uiText('uiIk.doorDeBeheerder') : uiText('uiIk.metEenKoppelcode'))}${uiText('uiIk.allesVanBeideStaatNu')}`;
+    case 'accounts_linked': return `${uiText('uiIk.eenAnderAccountIsMet')}${esc(a.detail === 'herstelcode' ? uiText('copy.words') : a.detail === 'beheer' ? uiText('uiIk.doorDeBeheerder') : uiText('uiIk.metEenKoppelcode'))}${uiText('uiIk.allesVanBeideStaatNu')}`;
     case 'reclaim_target': return r?.state === 'waiting'
       ? `${uiText('uiBand.ledenVan')} <b>${band}</b> ${uiText('uiIk.zettenJouwPlekInDe')}${who}${uiText('uiIk.overNaarEenNieuwAccount')} ${due}${uiText('uiOpnames.alleen2')} ${band} ${uiText('uiIk.gaatMeeJeAndereBands')}`
-      : `${uiText('uiIk.hetOverzettenVanJouwPlek')} ${band} ${r?.state === 'done' ? 'is gebeurd' : 'is gestopt'}.`;
+      : `${uiText('uiIk.hetOverzettenVanJouwPlek')} ${band} ${r?.state === 'done' ? uiText('copy.done') : uiText('copy.stopped')}.`;
     case 'reclaim_peer': return r?.state === 'waiting'
-      ? `${uiText('uiIk.inEenAndereBandWordt')} <b>${who}</b> ${uiText('uiIk.overgezetNaarEenNieuwAccount')}${due}), omdat ${who} ${uiText('uiIk.deToegangKwijtZouZijn')}`
-      : `${uiText('uiIk.hetOverzettenVan')} ${who} ${uiText('uiIk.inEenAndereBand')} ${r?.state === 'done' ? 'is gebeurd' : 'is gestopt'}.`;
+      ? `${uiText('uiIk.inEenAndereBandWordt')} <b>${who}</b> ${uiText('uiIk.overgezetNaarEenNieuwAccount')}${due}), ${uiText('copy.because')} ${who} ${uiText('uiIk.deToegangKwijtZouZijn')}`
+      : `${uiText('uiIk.hetOverzettenVan')} ${who} ${uiText('uiIk.inEenAndereBand')} ${r?.state === 'done' ? uiText('copy.done') : uiText('copy.stopped')}.`;
     case 'reclaim_ask': return r?.asked
-      ? `${who} vraagt de plek in <b>${band}</b> ${uiText('uiIk.terugVanafHetAccountWaar')} ${who} ${uiText('uiIk.alNaartoeZetteKloptDat')}`
-      : `${esc(r?.started_by ?? uiText('uiAgenda.eenLid'))} wil ${who} ${uiText('uiIk.terugkoppelenAanEenNieuwAccount')}`;
-    case 'reclaim_wait': return `${who} ${uiText('uiIk.heeftDeTerugkoppelcodeGebruikt')} ${due ? 'Op ' + due + ` ${uiText('uiIk.gaatDePlekOver')}` : ''}`;
-    case 'reclaim_new': return `${uiText('uiIk.jeHebtDeTerugkoppelcodeGebruikt')} ${due ? 'Op ' + due + ' ' : 'Na 72 uur '}${uiText('uiIk.krijgJeJePlekIn')} <b>${band}</b> ${uiText('uiIk.terugAls')} ${who}.`;
+      ? `${who} ${uiText('copy.asked')} <b>${band}</b> ${uiText('uiIk.terugVanafHetAccountWaar')} ${who} ${uiText('uiIk.alNaartoeZetteKloptDat')}`
+      : `${esc(r?.started_by ?? uiText('uiAgenda.eenLid'))} ${uiText('copy.wants')} ${who} ${uiText('uiIk.terugkoppelenAanEenNieuwAccount')}`;
+    case 'reclaim_wait': return `${who} ${uiText('uiIk.heeftDeTerugkoppelcodeGebruikt')} ${due ? uiText('copy.onDate', {date: due}) + ` ${uiText('uiIk.gaatDePlekOver')}` : ''}`;
+    case 'reclaim_new': return `${uiText('uiIk.jeHebtDeTerugkoppelcodeGebruikt')} ${due ? uiText('copy.onDate', {date: due}) + ' ' : uiText('uiIk.na72Uur') + ' '}${uiText('uiIk.krijgJeJePlekIn')} <b>${band}</b> ${uiText('uiIk.terugAls')} ${who}.`;
     case 'reclaim_done': return r?.side === 'old' ? `${uiText('uiIk.jePlekIn')} <b>${band}</b> (${who}${uiText('uiIk.isOvergezetNaarEenNieuw')}`
       : r?.side === 'new' ? `${uiText('uiIk.welkomTerugIn')} <b>${band}</b> ${uiText('uiIk.als')} ${who}${uiText('uiIk.zatJeOudeAccountOok')}` : `${who} ${uiText('uiIk.isOvergezetNaarEenNieuw2')}`;
     case 'recover_admin': return `${esc(a.detail)} ${uiText('uiIk.jeZietHetOnderBeheer')}`;
     case 'recover_target': { const x = a.recovery; return x?.state === 'waiting'
-      ? `${uiText('uiIk.iemandHeeftEen')} <b>${uiText('uiIk.terugzetcodeVanDeBeheerder')}</b> ${uiText('uiIk.gebruiktVoorDitAccount')} ${x.due ? 'Op ' + esc(when(x.due)) : uiText('uiIk.na72Uur')} ${uiText('uiIk.wordtDatNieuweAccountMet')} ${x.credential ? uiText('uiIk.wasJijDitNietStop') : uiText('uiIk.ditAccountHeeftGeenPasskey')}`
-      : `${uiText('uiIk.deTerugzetcodeVoorDitAccount')} ${x?.state === 'done' ? uiText('uiIk.isGebruiktHetAccountIs') : 'is gestopt'}.` }
-    case 'recover_new': { const x = a.recovery; return `${uiText('uiIk.jeHebtDeTerugzetcodeGebruikt')} ${x?.due ? 'Op ' + esc(when(x.due)) : 'Na 72 uur'} ${uiText('uiIk.krijgJeJeAccount')}${x?.account_name ? ' (' + esc(x.account_name) + ')' : ''} ${uiText('uiIk.terugMetAlJeBands')}` }
+      ? `${uiText('uiIk.iemandHeeftEen')} <b>${uiText('uiIk.terugzetcodeVanDeBeheerder')}</b> ${uiText('uiIk.gebruiktVoorDitAccount')} ${x.due ? uiText('copy.onDate', {date: esc(when(x.due))}) : uiText('uiIk.na72Uur')} ${uiText('uiIk.wordtDatNieuweAccountMet')} ${x.credential ? uiText('uiIk.wasJijDitNietStop') : uiText('uiIk.ditAccountHeeftGeenPasskey')}`
+      : `${uiText('uiIk.deTerugzetcodeVoorDitAccount')} ${x?.state === 'done' ? uiText('uiIk.isGebruiktHetAccountIs') : uiText('copy.stopped')}.` }
+    case 'recover_new': { const x = a.recovery; return `${uiText('uiIk.jeHebtDeTerugzetcodeGebruikt')} ${x?.due ? uiText('copy.onDate', {date: esc(when(x.due))}) : uiText('uiIk.na72Uur')} ${uiText('uiIk.krijgJeJeAccount')}${x?.account_name ? ' (' + esc(x.account_name) + ')' : ''} ${uiText('uiIk.terugMetAlJeBands')}` }
     case 'recover_done': return uiText('uiIk.jeAccountIsTeruggezetDe');
     case 'recover_stopped': return `${uiText('uiIk.deTerugzetcodeIsGestopt')}${a.recovery?.ended_how === 'admin' ? ` ${uiText('uiIk.doorDeBeheerder')}` : a.recovery?.ended_how === 'old_account' ? ` ${uiText('uiIk.vanafHetAccountZelf')}` : ''}.`;
     case 'second_way_gig': return `${uiText('uiIk.morgenSpeelJeMet')} <b>${esc(a.detail || uiText('login.yourBand'))}</b>${uiText('uiIk.raakJeJeTelefoonKwijt')}`;
@@ -271,14 +271,14 @@ function alertText(a: Alert): string {
     case 'mail_added': return `${uiText('uiIk.erIsEenEMailadres')}${esc(a.detail)}).`;
     case 'mail_changed': return `${uiText('uiIk.hetEMailadresVanJe2')} ${esc(a.detail)}${uiText('uiIk.wasJijDitNietVerwijder2')}`;
     case 'mail_removed': return `${uiText('uiIk.hetEMailadresVanJe3')}${esc(a.detail)}).`;
-    case 'mail_recovered': return `${uiText('uiIk.iemandIsIngelogdOpJe')}${esc(a.detail || 'onbekend apparaat')}${uiText('uiIk.wasJijDitNietLog')}`;
+    case 'mail_recovered': return `${uiText('uiIk.iemandIsIngelogdOpJe')}${esc(a.detail || uiText('copy.unknown'))}${uiText('uiIk.wasJijDitNietLog')}`;
     case 'invites_paused': return uiText('uiIk.jeUitnodigingenStaanStilTot');
     case 'invites_resumed': return uiText('uiIk.jeKuntWeerMuzikantenUitnodigen');
     case 'invite_review': return `${uiText('uiIk.nieuweUitnodigingenVan')} <b>${esc(a.detail)}</b> ${uiText('uiIk.gaanVoorlopigEerstLangsBeheer')}`;
     case 'memoriam': return a.memoriam?.active
       ? `${uiText('uiBand.ledenVan')} <b>${esc(a.memoriam.band)}</b> ${uiText('uiIk.hebbenJeOp')} <b>${uiText('uiIk.inMemoriam')}</b> ${uiText('uiIk.gezetZeDenkenDatJe')} ${esc(day(a.memoriam.until))} ${uiText('uiIk.kunJeHetHierTerugdraaien')}`
-      : `${uiText('uiIk.inMemoriamIn')} <b>${esc(a.memoriam?.band ?? uiText('uiIk.eenBand'))}</b> ${a.memoriam?.until ? uiText('uiIk.kanNietMeerWordenTeruggedraaid') : 'is teruggedraaid.'}`;
-    case 'reclaim_stopped': return `${uiText('uiIk.hetTerugkoppelenVan')} ${who} is gestopt${r?.ended_by ? ' door ' + esc(r.ended_by) : r?.ended_how === 'expired' ? ': de code of goedkeuring verliep' : ''}.`;
+      : `${uiText('uiIk.inMemoriamIn')} <b>${esc(a.memoriam?.band ?? uiText('uiIk.eenBand'))}</b> ${a.memoriam?.until ? uiText('uiIk.kanNietMeerWordenTeruggedraaid') : uiText('copy.undo')}`;
+    case 'reclaim_stopped': return `${uiText('uiIk.hetTerugkoppelenVan')} ${who} ${uiText('copy.stopped')}${r?.ended_by ? ' ' + uiText('copy.stoppedBy', {name: esc(r.ended_by)}) : r?.ended_how === 'expired' ? uiText('copy.expired') : ''}.`;
   }
   return uiText('uiIk.erIsIetsAanJe');
 }
