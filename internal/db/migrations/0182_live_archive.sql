@@ -16,7 +16,7 @@ CREATE INDEX archive_due ON live_streams(archive_due) WHERE archive_state IN ('f
 
 -- A zero-width moment remains a private mark. An explicit selection creates
 -- at most one clip. Deleting a delivered clip never schedules it again.
-ALTER TABLE live_moments ADD COLUMN source_media INTEGER REFERENCES media(id) ON DELETE CASCADE;
+ALTER TABLE live_moments ADD COLUMN source_media INTEGER REFERENCES media(id) ON DELETE SET NULL;
 ALTER TABLE live_moments ADD COLUMN rendered_at INTEGER;
 ALTER TABLE live_moments ADD COLUMN render_due INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX clip_due ON live_moments(render_due) WHERE to_ms>from_ms AND rendered_at IS NULL;
@@ -27,6 +27,11 @@ WHEN new.state='ended' AND old.state!='ended' AND new.record AND NOT new.trial A
 END;
 UPDATE live_streams SET archive_state='fetch' WHERE state='ended' AND record AND NOT trial AND seen_at>0;
 
+-- Previously delivered clips survive removal of their source. Stop pending
+-- cuts from falling back to another copy after their source is gone.
+CREATE TRIGGER archive_remove_source BEFORE DELETE ON media WHEN old.source_stream IS NOT NULL BEGIN
+ UPDATE live_moments SET rendered_at=unixepoch() WHERE source_media=old.id AND rendered_at IS NULL;
+END;
 -- A deliberate removal is final, even if the connector is retrying.
 CREATE TRIGGER archive_remove_clip BEFORE DELETE ON media WHEN old.source_moment IS NOT NULL AND old.state!='uploading' BEGIN
  UPDATE live_moments SET rendered_at=unixepoch() WHERE id=old.source_moment;

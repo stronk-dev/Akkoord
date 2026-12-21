@@ -15,6 +15,8 @@ type cardUploadScope struct{}
 func (s *server) standaloneRoutes(mux *http.ServeMux) {
 	route := func(path string, f http.HandlerFunc) { mux.Handle(path, s.auth(s.mediaOn(f))) }
 	route("GET /api/videos", s.videos)
+	route("GET /api/media/{id}/clips", s.archiveClips)
+	route("POST /api/media/{id}/clips", s.archiveClips)
 	route("PUT /api/media/{id}/move", s.moveVideo)
 	route("PUT /api/media/{id}/song", s.videoSong)
 	route("GET /api/muzikanten/{id}/videos/{video}", s.visibleVideo)
@@ -30,6 +32,8 @@ func (s *server) standaloneRoutes(mux *http.ServeMux) {
 		})
 	}
 	own("GET /api/me/videos", s.videos)
+	own("GET /api/me/videos/{id}/clips", s.archiveClips)
+	own("POST /api/me/videos/{id}/clips", s.archiveClips)
 	own("GET /api/me/videos/{id}/play", s.videoPlay)
 	own("POST /api/me/videos", s.createMedia)
 	own("PUT /api/me/videos/{id}/chunk", s.mediaChunk)

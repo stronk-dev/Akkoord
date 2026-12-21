@@ -117,7 +117,8 @@ func (s *Store) FWUsage(ctx context.Context) ([]FWUsage, error) {
 	rows, err := s.DB.QueryContext(ctx, `WITH usage AS (
  SELECT workspace_id,owner_account,1 AS objects,bytes,
  CASE WHEN kind='stream' AND created_at>=?1 AND NOT EXISTS(SELECT 1 FROM live_streams l WHERE l.object_id=f.id) THEN seconds ELSE 0 END AS seconds,
- state IN ('pending','deleting') AS pending,state='failed' OR issue<>'' AS failed,only_copy
+ state IN ('pending','deleting') OR EXISTS(SELECT 1 FROM live_streams l WHERE l.object_id=f.id AND l.archive_state IN ('fetch','placing')) AS pending,
+ state='failed' OR issue<>'' OR EXISTS(SELECT 1 FROM live_streams l WHERE l.object_id=f.id AND l.archive_error!='') AS failed,only_copy
  FROM fw_objects f WHERE state<>'gone'
  UNION ALL
  SELECT workspace_id,owner_account,0,0,max(0,coalesce(nullif(stopped_at,0),?2)-max(started_at,?1)),0,0,0
@@ -183,6 +184,7 @@ func (s *Store) PurgeFW(ctx context.Context) error {
 func (s *Store) DisconnectFW(ctx context.Context, c FWConfig, a Actor, inventory []FWObject) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE fw_connector SET rev=rev+1,enabled=0,disconnecting=1 WHERE rev=? AND NOT EXISTS(SELECT 1 FROM media_copies WHERE target='frameworks')
+ AND NOT EXISTS(SELECT 1 FROM live_streams WHERE archive_state IN ('fetch','placing') OR (record AND NOT trial AND seen_at>0 AND state!='ended'))
  AND NOT EXISTS(SELECT 1 FROM video_policies WHERE policy LIKE 'frameworks%' OR delivery)
  AND NOT EXISTS(SELECT 1 FROM fw_objects WHERE only_copy AND state<>'gone')`, c.Rev)
 		if err != nil {
