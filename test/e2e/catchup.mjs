@@ -71,7 +71,10 @@ try{
       return links.length===1&&el.textContent.includes('Zomerregen')&&el.textContent.includes('Einde na de brug?')&&
         !el.textContent.includes('Gaan we meteen')&&el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1`),'song, topic and no private message preview at '+w);
     await b.click(news);
-    check(await b.until("return document.getElementById('tConv')?.textContent.includes('Gaan we meteen naar het slot?')"),'opens the actual discussion at '+w);
+    check(await b.until(`return location.pathname==='/overleg/onderwerpen'&&new URLSearchParams(location.search).get('onderwerp')==='${thread.id}'&&
+      document.querySelector('#inspB .tkh')?.textContent.includes('Einde na de brug?')&&
+      document.querySelector('#inspB .cvl')?.textContent.includes('Gaan we meteen naar het slot?')&&
+      document.querySelector('#inspB .cvl').getBoundingClientRect().width>0`),'opens the actual discussion at '+w);
   }
   await b.go('/vandaag');
   const personal=await call(a,'POST','/api/convs/'+thread.id+'/messages',{text:'@Pim kun jij beginnen?'});
