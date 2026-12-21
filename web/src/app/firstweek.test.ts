@@ -22,7 +22,7 @@ const areas: Record<string,string[]> = {
   setlists: ['setlists','setcurve','sethints','settimes'],
   practice: ['practice','practicecopy','oefenmaten','workparts'],
   musician: ['muzikant'],
-  standIn: ['invaller'],
+  standIn: ['invaller','scenevoorjou','scenemaat'],
 };
 const markup: Record<string,string> = {
   songs: panel('vSongs','vSets') + panel('stage','inkBar'),
