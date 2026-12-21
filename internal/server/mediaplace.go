@@ -61,6 +61,20 @@ func (s *server) mediaOriginal(ctx context.Context, it store.Media) (io.ReadSeek
 	if err != nil {
 		return nil, err
 	}
+	if p.Target == store.FWTarget && p.Remote {
+		if p.Local {
+			if f, e := local(); e == nil {
+				return f, nil
+			}
+		}
+		tmp, e := s.stageMedia(ctx, p)
+		if e != nil {
+			return nil, recstore.ErrUnavailable
+		}
+		f, e := os.Open(tmp)
+		os.Remove(tmp)
+		return f, e
+	}
 	if p.Key == "" || !p.Remote || p.Target != s.target || s.remote == nil {
 		if p.Local {
 			return local()
@@ -112,19 +126,25 @@ func (s *server) mediaSource(ctx context.Context, it store.Media) (path string, 
 // name in the media folder and checks it before anyone uses it.
 func (s *server) stageMedia(ctx context.Context, p store.MediaPlacement) (string, error) {
 	l := s.mediaLocal()
-	if !p.Remote || p.Target != s.target || s.remote == nil || l == nil {
+	if !p.Remote || p.Target != store.FWTarget && (p.Target != s.target || s.remote == nil) || l == nil {
 		return "", os.ErrNotExist
 	}
 	if free, ok := s.media.Free(); ok && free < uint64(p.Size)+diskReserve {
 		return "", errDiskFull
 	}
-	f, err := s.remote.Get(ctx, p.Key)
+	var f io.ReadCloser
+	var err error
+	if p.Target == store.FWTarget {
+		f, err = s.fwDownload(ctx, p)
+	} else {
+		f, err = s.remote.Get(ctx, p.Key)
+	}
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
 	key := "restore-" + rand.Text() + ".tmp"
-	if err = l.Put(ctx, key, f, p.Size, p.Digest); err != nil {
+	if err = l.Put(ctx, key, io.LimitReader(f, p.Size+1), p.Size, p.Digest); err != nil {
 		return "", err
 	}
 	path := s.media.Path(key)

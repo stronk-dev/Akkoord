@@ -28,9 +28,9 @@ func (s *Store) CheckTarget(ctx context.Context, target string) error {
 		var inUse bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM server_settings WHERE key=? AND value!='local')
  OR EXISTS(SELECT 1 FROM recording_policies WHERE policy!='local')
- OR EXISTS(SELECT 1 FROM video_policies WHERE policy NOT IN ('local','follow'))
+ OR EXISTS(SELECT 1 FROM video_policies WHERE policy NOT IN ('local','follow','frameworks','frameworks+local'))
  OR EXISTS(SELECT 1 FROM recording_copies)
- OR EXISTS(SELECT 1 FROM media_copies)
+ OR EXISTS(SELECT 1 FROM media_copies WHERE target!='frameworks')
  OR EXISTS(SELECT 1 FROM recording_parts WHERE target!='')
  OR EXISTS(SELECT 1 FROM part_retirements WHERE target!='')`, storageSetting).Scan(&inUse); err != nil {
 			return err
