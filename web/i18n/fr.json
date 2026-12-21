@@ -41,6 +41,7 @@
   "live.rescue": "Le son n’a pas été enregistré sur le serveur. Cherche une copie locale dans Mes enregistrements.",
   "live.retryAudio": "Enregistrer la copie audio",
   "live.keepAudio": "Télécharger le son",
+  "live.deleteLocal": "Cette copie sera définitivement supprimée. Les enregistrements déjà sauvegardés seront conservés.",
   "live.deleteAudio": "Effacer de cet appareil",
   "live.deleteConfirm": "Effacer définitivement la copie audio de cet appareil ?",
   "live.go": "Diffuser en direct",
