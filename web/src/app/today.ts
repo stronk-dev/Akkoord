@@ -5,7 +5,7 @@
 // on weighted tiles (tiling.ts) under a day ribbon. Below them stay Afronden
 // and Wat heb ik gemist?. Opening the page marks nothing read.
 import { bindDemo, demoButton } from './demo.ts';
-import { $, api, app, esc, full, toast, band, mascot, load, store } from './core.ts';
+import { $, api, app, esc, full, toast, band, mascot, load, store, owner, type Me } from './core.ts';
 import { tourOffer } from './tour.ts';
 import { t as tr, tn, locale, lang } from './i18n.ts';
 import { wrapUp } from './sessies.ts';
@@ -462,6 +462,25 @@ async function offline(root: HTMLElement, active: () => boolean) {
 
 /** Only read personal data while the signed-in person has this view open.
  * Opening the start page must not mark the planner, messages or notices seen. */
+// A pending membership may be approved in a different tab. Keep just a
+// one-shot marker for that seat, never the band's text or draft in storage.
+const welcomeKey = (seat: string) => 'akkoord.newBandMember.' + seat;
+export function markBandWelcome(me: Me) {
+  if (me.workspace?.id && me.id && (!me.tier || ['lid','invaller','wacht'].includes(me.tier)))
+    store(welcomeKey(me.workspace.id + '.' + me.id), true);
+}
+function showAgreement(root: HTMLElement, body: string) {
+  const box = document.createElement('section');
+  box.id = 'jdAgreement';
+  box.className = 'jcard';
+  box.innerHTML = `<h3>${esc(tr('welcome.rules'))}</h3>
+    <div tabindex="0">${esc(body)}</div>
+    <div class="row"><a href="/band/leden#afspraken">${esc(tr('welcome.find'))}</a>
+    <button class="sm">${esc(tr('welcome.close'))}</button></div>`;
+  box.querySelector('button')!.onclick = () => box.remove();
+  root.querySelector('.tkop')!.after(box);
+}
+
 export async function showToday() {
   style();
   const turn = ++render, root = $('vToday'), who = app.me?.id;
@@ -469,7 +488,12 @@ export async function showToday() {
   if (!app.me) { root.innerHTML = empty(tr('firstday.signin')); return }
   const active = () => turn === render && who === app.me?.id && root.classList.contains('active');
   if (!root.querySelector('.jdwrap')) root.innerHTML = `<div class="jdwrap">${empty(tr('common.loading'))}</div>`;
-  const r = await api<Start>('GET', '/api/me/start', undefined, true);
+  const key = welcomeKey(owner());
+  const pending = full() && load(key, false);
+  const [r, rules] = await Promise.all([
+    api<Start>('GET', '/api/me/start', undefined, true),
+    pending ? api<{ current?: { body:string } }>('GET', '/api/afspraken', undefined, true) : null,
+  ]);
   if (!active()) return;
   if (!r.ok) {
     if (r.status === 0 || !navigator.onLine) { await offline(root, active); return }
@@ -477,7 +501,14 @@ export async function showToday() {
     return;
   }
   const focus = document.activeElement?.closest('#vToday') ? (document.activeElement as HTMLElement).id : '';
+  // A live refresh while reading must keep the same panel and scroll position.
+  const current = root.querySelector('#jdAgreement');
   draw(root, r.j);
+  if (current && full()) root.querySelector('.tkop')!.after(current);
+  else if (rules?.ok && full() && key === welcomeKey(owner()) && load(key, false)) {
+    localStorage.removeItem(key);
+    if (rules.j.current?.body) showAgreement(root, rules.j.current.body);
+  }
   if (focus) document.getElementById(focus)?.focus();
   bind(root, r.j, active);
   flips(root, active);
