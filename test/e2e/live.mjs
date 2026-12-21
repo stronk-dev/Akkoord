@@ -104,7 +104,9 @@ try{
     await a.click('.bc [data-start]');
     check(await visible(a,'.bc-air [data-stop]'),w+' broadcasting');
     check(await a.until(`return window.edges.some(e=>e.host==='ingest.test'&&e.safe)&&document.querySelector('.bc-air [data-count]')?.textContent.includes('4')`,19000),w+' WHIP and private viewer count');
-    check(await fit(a,'.bc-air .bc-stage')&&await a.ev(`const b=document.querySelector('.bc-air [data-stop]').getBoundingClientRect();return b.height>=56&&b.bottom<=innerHeight+1`),w+' stop is large and visible');
+    const stopBox=await a.ev(`const el=document.querySelector('.bc-air [data-stop]'),b=el.getBoundingClientRect();
+      return {height:b.height,bottom:b.bottom,viewport:innerHeight,hit:el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))}`);
+    check(await fit(a,'.bc-air .bc-stage')&&stopBox.height>=56&&stopBox.bottom<=stopBox.viewport+1&&stopBox.hit,w+' stop is large and visible',stopBox);
     await shot(a,'broadcast',w);
     await hold(a,false);
     check(await visible(a,'.bc-air [data-stop]')&&(await a.text('.bc-air [data-info]')).includes('Houd vast'),w+' short press explains hold to stop');

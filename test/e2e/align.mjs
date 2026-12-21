@@ -743,7 +743,7 @@ try {
         follows:list.scrollHeight>list.clientHeight&&r.top>=l.top-1&&r.bottom<=l.bottom+1,
         fits:[d,list,stage,...d.querySelectorAll('.alWork,.alLine,.alJump,.alPreview,.alLines button')].every(e=>e.scrollWidth<=e.clientWidth+1),
         side:l.left>=s.right-1&&l.top<s.bottom};`);
-    check(geometry.active&&geometry.copies===7&&geometry.selected&&geometry.follows&&geometry.fits&&geometry.side===(w===1440)&&geometry.targets.every(x=>x.ok),'last line is editable with its own bounded preview at '+w,geometry);
+    check(geometry.active&&geometry.copies===7&&geometry.selected&&geometry.follows&&geometry.fits&&geometry.side===(w===1440)&&geometry.targets.every(x=>x.ok),'last line is editable with its own bounded preview at '+w,{...geometry,targets:geometry.targets.filter(x=>!x.ok)});
     await shot('uitlijnen-long-'+w);
     const right = geometry.targets[3];
     await mouse('mousePressed',right); await mouse('mouseReleased',right,0);

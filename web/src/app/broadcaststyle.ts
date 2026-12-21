@@ -36,7 +36,7 @@ dialog.bc-edit[open]{--ov-width:580px}
 .bc-stat span:empty{display:none}
 .bc-stage [data-seek] input{width:100%;min-height:38px}
 .bc-stage .bc-keys{display:flex;gap:8px}
-.bc-stage .bc-keys button{min-height:58px;min-width:0;flex:1;padding:8px;font-size:16px}
+dialog.bc-air .bc-stage .bc-keys button{min-height:58px;min-width:0;flex:1;padding:8px;font-size:16px}
 .bc-stage [data-stop]{background:#9e2039;color:white;touch-action:none;user-select:none;-webkit-user-select:none}
 .bc-stage [data-stop].holding{background:linear-gradient(#761428,#761428) no-repeat #9e2039;animation:bcStop 1s linear forwards}
 @keyframes bcStop{from{background-size:0 100%}to{background-size:100% 100%}}
@@ -64,7 +64,7 @@ dialog.bc-air[open]{--ov-width:1440px}
   .bc-air .bc-stage .bc-main{flex:2;min-height:0}
   .bc-air .bc-chat{flex:1}
   .bc-air .bc-keys{display:flex;flex-direction:column;width:130px}
-  .bc-air .bc-keys button{min-height:52px;font-size:14px}
+  dialog.bc-air .bc-stage .bc-keys button{min-height:52px;font-size:14px}
   .bc-stat{font-size:14px;gap:6px}
 }
 `;
