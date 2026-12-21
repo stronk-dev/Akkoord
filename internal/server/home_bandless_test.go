@@ -287,8 +287,9 @@ func TestHomeInNoBand(t *testing.T) {
 
 	// Ik keeps working; the start page shows her card.
 	var start struct {
-		Shape string
-		Home  *struct {
+		Widgets []startWidget
+		Shape   string
+		Home    *struct {
 			Card *struct{ Visible bool }
 		}
 	}
@@ -296,6 +297,12 @@ func TestHomeInNoBand(t *testing.T) {
 	if start.Shape != "home" || start.Home == nil || start.Home.Card == nil || !start.Home.Card.Visible {
 		t.Fatalf("start = %+v", start)
 	}
+	for _, widget := range start.Widgets {
+		if widget.ID == "demo" {
+			return
+		}
+	}
+	t.Fatal("no way to share a personal demo from the home page")
 }
 
 // Someone who only ever waited (an invite to a four-eyes band, withdrawn)

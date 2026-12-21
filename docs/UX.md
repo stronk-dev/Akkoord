@@ -210,7 +210,7 @@ visitor and audience (2.18).
 
 **Measured by.** `leider-bandpage`, `leider-bandphoto`, `leider-audience`,
 `leider-release`, `leider-releases`, `lid-cijfers`, `leider-post`, `aan-next`,
-`aan-listen`, `aan-event-nonames`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
+`aan-listen`, `aan-luisteren-bus`, `lid-luisteren`, `nieuw-ontdekken`, `nob-demo`, `aan-event-nonames`, `aan-rsvp`, `aan-unfollow`, `vis-fan`, `vis-post`, `vis-gig`, `vis-ics`,
 `host-jam-night`, `host-jam-repeat`, `vis-uitagenda`, `vis-share`, `vis-report`, `lid-follow`, `lid-scene`, `lid-event-names`, `lid-spelen-week`, `lid-spelen-vanavond`, `lid-vaste-avond`, `doc-beginners`, `host-person-jam`,
 `leider-support`, `band-support-reply`, `inv-wilspelen`, `lid-prikbord`, `lid-prikbord-bord`, `oud-often` (2.8, `none`).
 
@@ -1584,7 +1584,7 @@ keeps the author in the conversation when someone answers.
 
 - **Where.**
   **Scene** is a rail item after Overleg (a globe; on a phone under *Meer*), `web/src/app/sceneview.ts`.
-  Its tabs (`.tabs` with `fitTabs`, like Band and Ik) are *Voor jou* (`/scene`), *Pleinen*
+  Its tabs (`.tabs` with `fitTabs`, like Band and Ik) are *Voor jou* (`/scene`), *Luisteren* (`/scene/luisteren`), *Pleinen*
   (`/scene/pleinen`, the forum, §4o; SC01 moved it out of Overleg; a dot when a joined plein has
   something new), *Prikbord*
   (`/scene/prikbord`, §4v), *Spelen* (`/scene/spelen`, formerly `/scene/agenda`) and *Gids*. The directory groups *Muzikanten* (`/scene/muzikanten`: every Muzikantkaart that is on,
@@ -1592,15 +1592,16 @@ keeps the author in the conversation when someone answers.
   *Onze vermelding*, blocked bands; another band's card is `/scene/bands/{id}`). Each tab's page
   has its own heading with its actions (*Plaatsen* on the prikbord); a page under a tab (an
   event, a post, *Van mij*, a plein) keeps the tab lit and has a back button. Pleinen, Prikbord
-  and Muzikanten are for musicians (band leader's decision, 20 Dec 2026): aanhang get Spelen
-  only, without the tab bar, until their Muzikantkaart is on; then Voor jou, Pleinen, Prikbord, Agenda and
-  Gids (Muzikanten). A former member or someone in no band gets Voor jou, Prikbord and Muzikanten, and Pleinen
+  and Muzikanten are for musicians (band leader's decision, 20 Dec 2026): aanhang open on Luisteren
+  with Spelen alongside until their Muzikantkaart is on. Then they get Voor jou, Luisteren, Pleinen, Prikbord, Spelen and
+  Gids (Muzikanten). A former member or someone in no band gets Voor jou, Luisteren, Spelen, Prikbord and Muzikanten, and Pleinen
   with the card on. The rule is account-wide (the Scene is the account's): lid or invaller in any band, or the card on, is a musician from every band tab. The server enforces it (`store.Musician`, `musicianRoutes`, `store.PleinReader`). The band directory stays for lids and invallers. The old routes
   (`/overleg/scene…`, `/overleg/prikbord…`, `/overleg/banden`, `/overleg/band/{id}`,
   `/overleg/pleinen`, `/overleg/plein/{id}`) redirect. Overleg keeps the band's channels,
   Onderwerpen and *Andere bands* (spaces and *Nieuwe ruimte*); its inbox still lists the joined
   pleinen, which open in the Scene. The planner's event card
   has a *Scene* button that opens the event page (`/scene/{id}`), where the host band sets it up.
+- **Listening.** Luisteren opens with music from followed bands and musicians. *Alles afspelen* starts the list in Nu speelt, including its Media Session controls and automatic advance. Below it are *Nieuw op deze server* with region, genre and kind filters, *Jouw lijst* (private saves) and, for musicians, *Van jou*. The server checks every release and every audio request against its current audience. No listener or follower counts appear. Voor jou offers up to three recent releases. A musician without a band can select a file on Vandaag with *Iets laten horen*. It stays private until they confirm the release.
 - **Introducing yourself.** A musician without a band can open Café →
   *Stel je voor* and use the hint in the reply field. Nothing is posted
   until they send it. Personal messages show *Nieuw hier* during the first

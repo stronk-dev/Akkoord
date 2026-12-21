@@ -49,6 +49,7 @@ func (s *server) releaseRoutes(mux *http.ServeMux) {
 	// The band's own numbers (numbers.go).
 	s.numbersRoutes(mux)
 	s.cardPublishRoutes(mux)
+	s.listenRoutes(mux)
 }
 
 const (
@@ -60,6 +61,8 @@ const (
 // releaseView is a release as a viewer sees it. The lid fields are only
 // filled for the band's own lids.
 type releaseView struct {
+	Kind     string  `json:"kind"`
+	Saved    bool    `json:"saved,omitempty"`
 	Card     int64   `json:"card,omitempty"`
 	ID       int64   `json:"id"`
 	Band     int64   `json:"band"`
@@ -166,7 +169,7 @@ func (s *server) releaseContext(ctx context.Context, m store.Member, x store.Rel
 func (s *server) releaseOut(ctx context.Context, c releaseCtx, bandName string) releaseView {
 	x := c.x
 	id := strconv.FormatInt(x.ID, 10)
-	v := releaseView{ID: x.ID, Band: x.Band, BandName: bandName, Title: x.Title, Note: x.Note, Day: x.Day, Cover: x.Cover, Audience: c.aud,
+	v := releaseView{Kind: x.Kind, ID: x.ID, Band: x.Band, BandName: bandName, Title: x.Title, Note: x.Note, Day: x.Day, Cover: x.Cover, Audience: c.aud,
 		Page: "/scene/bands/" + strconv.FormatInt(x.Band, 10) + "/r/" + id}
 	switch x.Cover {
 	case "image":
@@ -233,6 +236,7 @@ func (s *server) publicSlug(ctx context.Context, ws int64) string {
 // releaseReq is the form; a field left out keeps its value (on a new
 // release: its default).
 type releaseReq struct {
+	Kind      *string `json:"kind"`
 	Recording int64   `json:"recording"`
 	Title     *string `json:"title"`
 	Note      *string `json:"note"`
@@ -273,6 +277,27 @@ func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Rele
 	}
 	if req.OwnWork != nil {
 		own = rec.OwnWork || *req.OwnWork
+	}
+	if req.Kind != nil {
+		x.Kind = *req.Kind
+	} else if x.ID == 0 {
+		switch {
+		case x.Account != 0:
+			x.Kind = "demo"
+		case rec.Event != 0:
+			x.Kind = "live"
+		case rec.Source != 0:
+			if src, err := s.st.Recording(ctx, m.Workspace.ID, rec.Source); err == nil {
+				if src.Event != 0 {
+					x.Kind = "live"
+				} else if src.Kind == store.KindSession || src.Kind == "" {
+					x.Kind = "demo"
+				}
+			}
+		}
+	}
+	if !store.ValidReleaseKind(x.Kind) {
+		return "", errBadAudience
 	}
 	if req.Title != nil {
 		x.Title = cleanName(*req.Title, releaseTitleMax)
@@ -627,6 +652,7 @@ func (s *server) getRelease(w http.ResponseWriter, r *http.Request) {
 	}
 	b, _ := s.st.Band(r.Context(), c.x.Band)
 	v := s.releaseOut(r.Context(), c, b.Name)
+	v.Saved = s.st.ReleaseSaved(r.Context(), member(r).Account, c.x.ID)
 	if c.x.Account != 0 && !v.Mine {
 		follows, _ := s.st.CardFollows(r.Context(), member(r).Account)
 		f := follows[c.x.Account]

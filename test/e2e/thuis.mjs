@@ -90,7 +90,7 @@ try {
   await both(J, 'geenband-kaart', '#mkForm');
   await J.click('nav.rail a[data-nav=scene]');
   check(await J.until(`return location.pathname.endsWith('/scene')&&!!document.getElementById('scWeek')`), 'no band: Scene opens on Voor jou', await J.ev(path));
-  check(await J.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'voorjou,pleinen,prikbord,agenda,gids', 'no band: with the card on, Scene shows Pleinen, Prikbord, Spelen and Muzikanten');
+  check(await J.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'voorjou,luisteren,pleinen,prikbord,agenda,gids', 'no band: with the card on, Scene shows Pleinen, Prikbord, Spelen and Muzikanten');
   await J.click('#scTabs a[data-tab=agenda]');
   check(await J.until(`return !!document.querySelector('#scOrganize')`), 'a musician without a band can find the organizer form');
   await J.click('#scOrganize');
@@ -139,7 +139,7 @@ try {
   await both(S, 'muzikantkaart', '#mkForm');
   await S.go('/scene/prikbord');
   check(await S.until(`return !!document.getElementById('pkMine')&&location.pathname.endsWith('/scene/prikbord')`), 'oud-lid: the Prikbord opens', await S.ev(path));
-  check(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'voorjou,pleinen,prikbord,agenda,gids', 'oud-lid: with the card on, Scene shows Pleinen, Prikbord, Spelen and Muzikanten');
+  check(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'voorjou,luisteren,pleinen,prikbord,agenda,gids', 'oud-lid: with the card on, Scene shows Pleinen, Prikbord, Spelen and Muzikanten');
   await both(S, 'prikbord', '#pkBoard');
   await S.go('/overleg/inbox');
   check(await S.until(`return !!document.querySelector('#vTalk .tkside')&&(!!document.getElementById('tNoDirects')||!!document.querySelector('#vTalk [data-direct]'))`), 'oud-lid: Overleg opens with her Gesprekken');

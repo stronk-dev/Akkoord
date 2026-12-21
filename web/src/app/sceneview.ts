@@ -1,6 +1,6 @@
 // Scene: the rail item for what happens beyond the band (UX §4n, §4v;
 // band leader, 16 Dec 2026).
-// Tabs Voor jou | Pleinen | Prikbord | Spelen | Gids over one pane:
+// Tabs Voor jou | Luisteren | Pleinen | Prikbord | Spelen | Gids over one pane:
 //
 //   /scene                      personal overview (scenevoorjou.ts)
 //   /scene/spelen               the hub agenda (scene.ts)
@@ -17,8 +17,8 @@
 //
 // The forum (Pleinen), the Prikbord and Muzikanten are for musicians (UX
 // §4n): a lid or invaller, or anyone let in whose Muzikantkaart is on
-// (musician(); the server's store.PleinReader). Aanhang get the Agenda only,
-// without the tab bar, until their card is on; a former member (oud-lid) or
+// (musician(); the server's store.PleinReader). Aanhang start on Luisteren,
+// with Spelen alongside until their card is on; a former member (oud-lid) or
 // someone in no band keeps Spelen, the Prikbord and Muzikanten (their home, the
 // server's homeRoutes), and the Pleinen with the card on. The band directory
 // is for lids and invallers; a band's page shows aanhang and former members
@@ -28,6 +28,7 @@
 
 import { $, esc, app, full, fitTabs, here, homeOnly, musician } from './core.ts';
 import { icon } from './icons.ts';
+import { showListening } from './luisteren.ts';
 import { showForYou } from './scenevoorjou.ts';
 import { showScene } from './scene.ts';
 import { showPrikbord, prikRoute, type PrikRoute } from './prikbord.ts';
@@ -39,11 +40,12 @@ import { showPost } from './kanaal.ts';
 import { settingsReady } from './prefs.ts';
 import { showPleinen, showPlein, showTopic, markPleinTab, loadPleinen } from './pleinen.ts';
 
-type Tab = 'voorjou' | 'agenda' | 'pleinen' | 'prikbord' | 'gids';
-type Route = { kind: 'voorjou' } | { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | { kind: 'pleinen' } | { kind: 'plein'; id: number } | { kind: 'topic'; id: number } | PrikRoute | { kind: 'muzikanten' } | { kind: 'muzikant'; id: number } | DirRoute | { kind: 'release'; band: number; id: number; card?: number } | { kind: 'post'; band: number; id: number; card?: number };
+type Tab = 'luisteren' | 'voorjou' | 'agenda' | 'pleinen' | 'prikbord' | 'gids';
+type Route = { kind: 'luisteren' } | { kind: 'voorjou' } | { kind: 'scene' } | { kind: 'sceneEvent'; id: number } | { kind: 'pleinen' } | { kind: 'plein'; id: number } | { kind: 'topic'; id: number } | PrikRoute | { kind: 'muzikanten' } | { kind: 'muzikant'; id: number } | DirRoute | { kind: 'release'; band: number; id: number; card?: number } | { kind: 'post'; band: number; id: number; card?: number };
 
 const TABS: [Tab, string, string, string][] = [
   ['voorjou', '/scene', 'user', 'Voor jou'],
+  ['luisteren', '/scene/luisteren', 'play', 'Luisteren'],
   ['pleinen', '/scene/pleinen', 'globe', 'Pleinen'],
   ['prikbord', '/scene/prikbord', 'flag', 'Prikbord'],
   ['agenda', '/scene/spelen', 'calendar', 'Spelen'],
@@ -66,7 +68,8 @@ export function scenePath(p: string): string | null {
 
 function parse(p: string): Route {
   let m: RegExpExecArray | null;
-  if (/^\/scene\/?$/.test(p) && allowed('voorjou')) return { kind: 'voorjou' };
+  if (/^\/scene\/?$/.test(p)) return { kind: allowed('voorjou') ? 'voorjou' : 'luisteren' };
+  if (/^\/scene\/luisteren\/?$/.test(p)) return { kind: 'luisteren' };
   const pk = prikRoute(p);
   if (pk) return pk;
   if ((m = /^\/scene\/(\d+)\/?$/.exec(p))) return { kind: 'sceneEvent', id: +m[1] };
@@ -83,7 +86,7 @@ function parse(p: string): Route {
   return { kind: 'scene' };
 }
 
-const tabOf = (r: Route): Tab => r.kind === 'voorjou' ? 'voorjou' : r.kind === 'pleinen' || r.kind === 'plein' || r.kind === 'topic' ? 'pleinen' : r.kind === 'prikbord' || r.kind === 'prikPost' ? 'prikbord' : r.kind === 'muzikanten' || r.kind === 'muzikant' ? 'gids' : r.kind === 'bands' || r.kind === 'band' || r.kind === 'release' || r.kind === 'post' ? 'gids' : 'agenda';
+const tabOf = (r: Route): Tab => r.kind === 'luisteren' ? 'luisteren' : r.kind === 'voorjou' ? 'voorjou' : r.kind === 'pleinen' || r.kind === 'plein' || r.kind === 'topic' ? 'pleinen' : r.kind === 'prikbord' || r.kind === 'prikPost' ? 'prikbord' : r.kind === 'muzikanten' || r.kind === 'muzikant' ? 'gids' : r.kind === 'bands' || r.kind === 'band' || r.kind === 'release' || r.kind === 'post' ? 'gids' : 'agenda';
 
 const CSS = `
 #vScene{overflow:auto;width:100%}
@@ -145,7 +148,7 @@ function allowed(k: Route['kind']): boolean {
   if (k === 'pleinen' || k === 'plein' || k === 'topic') return musician(); // the forum: musicians only
   if (k === 'voorjou' || k === 'prikbord' || k === 'prikPost' || k === 'muzikanten' || k === 'muzikant') return oud || musician();
   if (k === 'band' || k === 'release' || k === 'post') return true; // a band's page and releases (the server trims them)
-  if (k === 'scene' || k === 'sceneEvent') return true;
+  if (k === 'luisteren' || k === 'scene' || k === 'sceneEvent') return true;
   return false; // the band directory: lids and invallers
 }
 
@@ -159,9 +162,8 @@ export async function showSceneView() {
   const r = parse(here());
   if (!allowed(r.kind)) { go(homeOnly() ? '/scene/prikbord' : '/scene'); return }
   const tab = here().startsWith('/scene/spelen/') && allowed('scene') ? 'agenda' : tabOf(r), bar = $('scTabs');
-  const TAB_KIND: Record<Tab, Route['kind']> = { voorjou: 'voorjou', agenda: 'scene', pleinen: 'pleinen', prikbord: 'prikbord', gids: 'muzikanten' };
+  const TAB_KIND: Record<Tab, Route['kind']> = { voorjou: 'voorjou', luisteren: 'luisteren', agenda: 'scene', pleinen: 'pleinen', prikbord: 'prikbord', gids: 'muzikanten' };
   for (const a of bar.querySelectorAll<HTMLAnchorElement>('a')) a.hidden = !allowed(TAB_KIND[a.dataset.tab as Tab]);
-  // One tab left (aanhang without a Muzikantkaart: the Agenda): no tab bar (UX §4n).
   bar.hidden = [...bar.querySelectorAll('a')].filter(a => !a.hidden).length < 2;
   for (const a of bar.querySelectorAll<HTMLAnchorElement>('a')) {
     const on = a.dataset.tab === tab;
@@ -184,6 +186,7 @@ export async function showSceneView() {
   // The dot on Pleinen when a plein I joined has something new (never a number).
   if (musician() && r.kind !== 'pleinen' && r.kind !== 'plein') void loadPleinen().then(markPleinTab);
   switch (r.kind) {
+    case 'luisteren': return showListening(main);
     case 'voorjou': return showForYou(main);
     case 'scene': case 'sceneEvent': return showScene(main, r);
     case 'pleinen': await showPleinen(main, markPleinTab); return markPleinTab();

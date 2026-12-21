@@ -44,7 +44,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { browserSend, page as newPage, check, finish, sleep, errors } from './cdp.mjs';
-import { uploadRound } from './listenshots.mjs';
+import { MAKE_WAV, uploadRound } from './listenshots.mjs';
 import { seedDemo } from './demo-band.mjs';
 import { JOURNEYS, countStep, overMoment, EXPLORE_PATHS } from './reach-journeys.mjs';
 
@@ -619,6 +619,20 @@ async function fixture() {
   };
   const mediatedGig = booking(false), expiredGig = booking(true);
   // An organiser's request through /avond, with its private code.
+  // One real, playable release outside the listener's band. Set follows
+  // before each trip so following from the player remains repeatable.
+  let listeningCard = 0;
+  if (!ONLY.length || ONLY.some(id => ['lid-luisteren', 'aan-luisteren-bus', 'nieuw-ontdekken'].includes(id))) {
+    listeningCard = (await must(M, 'GET', '/api/me/muzikantkaart')).card.id;
+    const upload = await M.ev(`${MAKE_WAV}
+      const headers={'X-Akkoord':'1','Content-Type':'application/json'};
+      const x=await (await fetch('/api/me/opnames',{method:'POST',headers,body:JSON.stringify({name:'De heuvel',size:b.length})})).json();
+      await fetch('/api/me/opnames/'+x.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+      return x.id`);
+    await must(M, 'POST', '/api/me/opnames/'+upload+'/complete', { duration:12 });
+    await must(M, 'POST', '/api/me/releases', { recording:upload, title:'De heuvel', own_work:true, audience:'scene' });
+  }
+  const listenFollow = on => p => must(p, 'PUT', '/api/muzikanten/'+listeningCard+'/follow', { on });
   await park('Marit');
   console.log(`${shard}: lesson link ready`);
   const O = await newPage(BASE); await visible(O); await O.size(1440, 900);
@@ -726,7 +740,7 @@ async function fixture() {
   // Straks leads Vandaag. The journeys marked gigDay run on that day, after all others.
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
-  return { demo, slug, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh };
+  return { demo, slug, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh };
 }
 
 // ---------------------------------------------------------------------------

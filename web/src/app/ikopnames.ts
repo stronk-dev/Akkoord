@@ -11,7 +11,7 @@ interface OwnItem { id: number; kind: string; name: string; day: string; thumb?:
 interface Own { recordings: OwnRec[]; media: OwnItem[]; used?: number; quota?: number }
 
 /** Upload one of the person's own recordings in chunks, like a band recording. */
-async function uploadOwn(file: File, status: (t: string) => void): Promise<boolean> {
+export async function uploadOwn(file: File, status: (t: string) => void): Promise<number | false> {
   const c = await api<{ id: number }>('POST', '/api/me/opnames', { name: file.name.replace(/\.[^.]+$/, '').slice(0, 80), size: file.size });
   if (!c.ok) {
     toast(c.j?.error === 'quota' ? 'Je ruimte voor eigen opnames is vol. Verwijder eerst een opname.' : c.status === 413 ? 'Dit bestand is te groot voor deze server.'
@@ -40,7 +40,7 @@ async function uploadOwn(file: File, status: (t: string) => void): Promise<boole
     a.src = url;
   });
   const fin = await api('POST', `/api/me/opnames/${id}/complete`, { duration: Math.round(duration * 1000) / 1000 });
-  return fin.ok;
+  return fin.ok ? id : false;
 }
 
 const clock = (s: number) => s > 0 ? `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}` : '';
