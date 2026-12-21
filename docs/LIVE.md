@@ -81,39 +81,6 @@ The optional `volgen` device and email settings govern delivery, including
 quiet hours. The alert contains only the card name, a fixed line and
 `/live/{id}`. This link opens the ordinary player, which checks access again.
 
-### Finding a performance in Scene
-
-The signed-in live feed filters every item for the current listener.
-Voor jou shows only performers the listener follows. Luisteren puts
-those performances first, then lists other accessible streams alongside
-the existing premiere section. Spelen matches the same entries to their
-event IDs, so filtering the agenda never moves a live chip onto a
-different event.
-
-A band or musician page offers the next eligible stream when there is
-no current performance. The reminder explains that it follows that
-performer and uses the existing follow action. It changes no device
-notification preferences. Earlier broadcasts link to the current
-authorized replay. If an audio-only release is available instead, the
-release page handles playback and checks access again. No browser
-derives a public link from a private recording or stream ID.
-
-### Signed-in controls
-
-The Scene agenda and the RSVP form display the organiser's live and
-recording choices before participation. The event opens the same player
-as a band date. A viewer with `can_stop` can end the performance for
-everyone after confirmation. The server repeats its host check at stop.
-
-An archive item with `can_public` opens a management dialog in the album
-or video library. A band-page listing requires a shared video or clip and
-an explicit rights decision for that item. The dialog sends the revision
-it read, checks readiness before offering the link and reloads current
-state on a conflict. Withdrawing the listing leaves the band's copy alone.
-An original public broadcast may also have an independent replay. Its
-withdrawal action is separate from the listing and from the choice to
-show a video on the musician card.
-
 ## Start and watch
 
 - Set `preview: true` to prepare an encoder without recording or admitting

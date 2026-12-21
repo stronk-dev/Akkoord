@@ -132,6 +132,10 @@ func (s *server) publicSource(ctx context.Context, key string, acct int64) (stor
 		return zero, c, false
 	}
 	rows, err := s.st.PublicLive(ctx, 0, 0, key, !s.st.PublicAgendaOff(ctx))
+	if err == nil && len(rows) == 0 {
+		v, ok := s.releasedVideo(ctx, key, acct)
+		return v, c, ok
+	}
 	if err != nil || len(rows) != 1 {
 		return zero, c, false
 	}

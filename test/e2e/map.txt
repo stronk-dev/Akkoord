@@ -759,30 +759,6 @@ web/brand/akkoord-logo-mail.png mail mailrecover
 # FrameWorks: only the isolated test transport
 internal/frameworks/*.go       frameworksadmin
 internal/frameworks/fwfake/*.go frameworksadmin
-web/src/app/archivepublic.ts livehome livearchive
-web/src/app/archiveclip.ts livehome
-web/src/app/media.ts livehome
-web/src/app/scene.ts livehome
-test/e2e/livescene.mjs SELF
-internal/server/scenelive.go livescene
-internal/server/broadcast.go livescene
-internal/server/social.go livescene
-internal/server/tiers.go livescene
-internal/store/scenelive.go livescene
-internal/store/broadcast.go livescene
-internal/store/social.go livescene
-internal/store/livefollowers.go livescene
-test/e2e/live-rtc.mjs livescene
-web/src/app/scenelive.ts livescene livehome
-web/src/app/scenelivepure.ts livescene livehome
-web/src/app/broadcaststyle.ts livescene
-web/src/app/luisteren.ts livescene
-web/src/app/scenevoorjou.ts livescene
-web/src/app/talkview.ts livescene
-web/src/app/scene.ts livescene
-web/src/app/bandpage.ts livescene
-web/src/app/muzikant.ts livescene
-web/src/app/volgen.ts livescene
 test/e2e/livehome.mjs SELF
 test/e2e/live-rtc.mjs livehome
 internal/db/migrations/0183_live_followers.sql livehome
@@ -803,20 +779,6 @@ web/src/app/luisteren.ts livehome
 web/src/app/muzikant.ts livehome
 web/src/app/scenevoorjou.ts livehome
 test/e2e/livepublic.mjs SELF
-internal/db/migrations/0184_public_video.sql livepublic livearchive livehome
-internal/server/publiclive.go livepublic livehome livearchive
-internal/server/publiclive_test.go NONE
-internal/server/publicvideo.go livearchive livepublic
-internal/store/publiclive.go livepublic livehome livearchive
-internal/store/livearchive.go livepublic
-internal/server/broadcast.go livepublic
-internal/server/frameworks.go livepublic
-internal/server/social.go livepublic
-internal/server/tiers.go livepublic
-internal/server/videoplay.go livepublic
-internal/store/frameworks.go livepublic
-internal/store/fwvideo.go livepublic
-internal/store/social.go livepublic
 internal/server/publicwatch.go livepublic
 internal/server/publicwatch_test.go NONE
 web/src/watch.ts livepublic
@@ -1803,7 +1765,6 @@ web/src/app/coffee.ts            trust profile social samenspelen prikbord reach
 # the map above. Right: a regexp over ID, home, actual steps and trigger.
 # Unknown screens keep the whole catalogue. The full suite never narrows.
 # reach-screen premiere => lid-premiere
-# reach-screen livescene livehome => lid-nu-live
 # reach-screen recordings recfind judge nightpage opnames sessionpage tracksplay procview publish recorder => opname|recording|take|session|/sessie|knip|studio|growth|album|upload|#r[ls]|#tTakes|aan-listen
 # reach-screen gig afspraak agenda beschikbaar availability sessies mijnagenda played => agenda|planner|afspraak|avond|gig|event|date|kom je|straks|wrapup|carry|day|setlist|laatste|repetitie|studio|meeting
 # reach-screen jam prikbord invaller pleinen samenspelen social => scene|prikbord|plein|#sc|jam|musician|muzikant|vraag|invaller|^mod-|^nob-|^inv-|follow

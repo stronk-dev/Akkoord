@@ -125,20 +125,9 @@ func (s *server) extractSession(ctx context.Context, a store.SessionAudio) (int6
 	}
 	defer os.RemoveAll(dir)
 	out := filepath.Join(dir, "sound.m4a")
-	ff := s.ff.mp()
-	if err = ff.Run(ctx, nil, "-protocol_whitelist", "file", "-i", source, "-map", "0:a:0", "-vn", "-map_metadata", "-1", "-map_chapters", "-1", "-c:a", "aac", "-ac", "2", "-b:a", "192k", "-fs", strconv.FormatInt(limit, 10), out); err != nil {
-		return 0, err
-	}
-	duration, _, err := ff.Probe(ctx, out, maxRecDuration)
+	duration, info, err := s.extractVideoSound(ctx, source, out, limit, a.Duration)
 	if err != nil {
 		return 0, err
-	}
-	info, err := os.Stat(out)
-	if err != nil {
-		return 0, err
-	}
-	if info.Size() <= 0 || info.Size() >= limit || duration <= 0 || math.Abs(duration-a.Duration) > endTol(a.Duration) {
-		return 0, store.ErrBadChoice
 	}
 	a.Name = cleanName(strings.TrimSuffix(a.Name, filepath.Ext(a.Name)), 120)
 	s.recAdmission.Lock()
@@ -163,4 +152,24 @@ func (s *server) extractSession(ctx context.Context, a store.SessionAudio) (int6
 		os.Remove(linked)
 	}
 	return id, err
+}
+
+// Map just one audio stream. Never keep video frames, attachments, chapters or source tags.
+func (s *server) extractVideoSound(ctx context.Context, source, out string, limit int64, expected float64) (float64, os.FileInfo, error) {
+	ff := s.ff.mp()
+	if err := ff.Run(ctx, nil, "-protocol_whitelist", "file", "-i", source, "-map", "0:a:0", "-vn", "-map_metadata", "-1", "-map_chapters", "-1", "-c:a", "aac", "-ac", "2", "-b:a", "192k", "-fs", strconv.FormatInt(limit, 10), out); err != nil {
+		return 0, nil, err
+	}
+	duration, _, err := ff.Probe(ctx, out, maxRecDuration)
+	if err != nil {
+		return 0, nil, err
+	}
+	info, err := os.Stat(out)
+	if err != nil {
+		return 0, nil, err
+	}
+	if info.Size() <= 0 || info.Size() >= limit || duration <= 0 || math.Abs(duration-expected) > endTol(expected) {
+		return 0, nil, store.ErrBadChoice
+	}
+	return duration, info, nil
 }

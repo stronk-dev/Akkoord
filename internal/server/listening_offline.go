@@ -104,7 +104,7 @@ func (s *server) offlineAudio(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	if c.x.ReleaseAt != 0 || s.recDir == "" {
+	if c.x.ReleaseAt != 0 || s.recDir == "" && c.video.ID == 0 {
 		writeErr(w, 404, "not found")
 		return
 	}
@@ -138,6 +138,10 @@ func (s *server) offlineAudio(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) releaseCopy(w http.ResponseWriter, r *http.Request, c releaseCtx, low bool) bool {
+	if c.video.ID != 0 {
+		s.serveReleaseSound(w, r, c, false)
+		return true
+	}
 	if c.x.Account != 0 {
 		return low && c.take.Proxy != "" && s.serveListeningFile(w, r, s.cardPath(c.take.ID, "rlow.webm"))
 	}

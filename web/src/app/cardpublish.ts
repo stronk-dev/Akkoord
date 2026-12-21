@@ -93,7 +93,7 @@ export async function publishPanel(el: HTMLElement, on: boolean, recordings: Upl
   };
   for (const b of el.querySelectorAll<HTMLButtonElement>('[data-edit]')) b.onclick = async () => {
     const x = c.releases.find(x => x.id === Number(b.dataset.edit))!;
-    if (await releaseDialog({ id: x.recording!, name: x.title, day: x.day }, x, c.covers_on, c.public_url, true)) void refresh();
+    if (await releaseDialog({ id: x.media_id ?? x.recording!, name: x.title, day: x.day }, x, c.covers_on, c.public_url, true)) void refresh();
   };
   for (const b of el.querySelectorAll<HTMLButtonElement>('[data-withdraw]')) b.onclick = () => arm(b, tx('firstchannel.really'), async () => {
     const r = await api('PUT', `/api/me/releases/${b.dataset.withdraw}`, { state: 'withdrawn' });

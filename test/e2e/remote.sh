@@ -61,9 +61,7 @@ run_job() {
       export CGO_ENABLED=0
       make test-web VERSION=dev
       make vet VERSION=dev
-      # The server package includes real media processing and database
-      # migrations. Keep the full remote run bounded on shared hosts.
-      GOFLAGS="-timeout=15m" make test-go VERSION=dev
+      make test-go VERSION=dev
     elif [[ -n "$3" ]]; then
       # Repair a failed Go check before a pending browser phase. Reuse
       # this same disposable workspace, dependency fetch and build cache.

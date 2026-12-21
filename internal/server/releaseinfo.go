@@ -62,12 +62,21 @@ func (s *server) releaseSuggestions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		x.Band = m.Workspace.ID
-		rec, err := s.st.Recording(ctx, x.Band, id)
-		if err != nil || !rec.Published() {
+		var rec store.Recording
+		var err error
+		if r.URL.Query().Get("video") == "1" {
+			x.MediaID, x.CreatedBy = id, m.ID
+			_, rec, err = s.videoSource(ctx, x)
+			x.ID = s.st.LiveVideoRelease(ctx, id)
+		} else {
+			rec, err = s.st.Recording(ctx, x.Band, id)
+			x.ID = s.st.LiveRelease(ctx, id, true)
+		}
+		if err != nil || x.MediaID == 0 && !rec.Published() {
 			writeErr(w, 404, "take")
 			return
 		}
-		x.ID = s.st.LiveRelease(ctx, id, true)
+
 		songID := rec.Song
 		if songID == 0 {
 			var chapters []recChapter
