@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -217,6 +218,7 @@ func (s *server) putRoles(required bool) http.HandlerFunc {
 			serverErr(w, err)
 			return
 		}
+		s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "planner"})
 		writeJSON(w, http.StatusOK, out)
 	}
 }
@@ -506,6 +508,35 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Older clients omitted own_part. Preserve their required vocal parts,
+// while an explicit false from the editor means optional backing.
+type lineupInput []store.LineupSlot
+
+func (l *lineupInput) UnmarshalJSON(data []byte) error {
+	var parts []struct {
+		Role    string `json:"role"`
+		Member  int64  `json:"member"`
+		Lead    bool   `json:"lead"`
+		OwnPart *bool  `json:"own_part"`
+	}
+	if err := json.Unmarshal(data, &parts); err != nil {
+		return err
+	}
+	if parts == nil {
+		*l = nil
+		return nil
+	}
+	*l = make(lineupInput, len(parts))
+	for i, p := range parts {
+		own := store.DefaultVoicePart(p.Role)
+		if p.OwnPart != nil {
+			own = *p.OwnPart
+		}
+		(*l)[i] = store.LineupSlot{Role: p.Role, Member: p.Member, Lead: p.Lead, OwnPart: own}
+	}
+	return nil
+}
+
 // putBandLineup saves the standing line-up (Band → Leden); slots null goes
 // back to the automatic line-up (every lid on their usual role). Leden only.
 func (s *server) putBandLineup(w http.ResponseWriter, r *http.Request) {
@@ -515,12 +546,16 @@ func (s *server) putBandLineup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Slots []store.LineupSlot `json:"slots"`
+		Slots lineupInput        `json:"slots"`
+		Base  []store.LineupSlot `json:"base"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if err := s.st.SetBandLineup(r.Context(), m.Workspace.ID, req.Slots); errors.Is(err, store.ErrLineup) {
+	if err := s.st.SaveLineup(r.Context(), m, 0, req.Slots, req.Base); errors.Is(err, store.ErrStale) {
+		writeErr(w, http.StatusConflict, "stale")
+		return
+	} else if errors.Is(err, store.ErrLineup) {
 		writeErr(w, http.StatusBadRequest, "invalid line-up")
 		return
 	} else if err != nil {
@@ -555,7 +590,8 @@ func (s *server) putEventLineup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Slots []store.LineupSlot `json:"slots"`
+		Slots lineupInput        `json:"slots"`
+		Base  []store.LineupSlot `json:"base"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -564,7 +600,10 @@ func (s *server) putEventLineup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "a line-up needs a part")
 		return
 	}
-	if err := s.st.SetEventLineup(r.Context(), m.Workspace.ID, id, req.Slots); errors.Is(err, store.ErrLineup) {
+	if err := s.st.SaveLineup(r.Context(), m, id, req.Slots, req.Base); errors.Is(err, store.ErrStale) {
+		writeErr(w, http.StatusConflict, "stale")
+		return
+	} else if errors.Is(err, store.ErrLineup) {
 		writeErr(w, http.StatusBadRequest, "invalid line-up")
 		return
 	} else if err != nil {
