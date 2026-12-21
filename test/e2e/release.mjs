@@ -51,6 +51,8 @@ async function shot(P, name, at) {
     if (at) await P.ev(`document.querySelector(${JSON.stringify(at)})?.scrollIntoView({block:'start'})`);
     await sleep(250);
     check(await P.ev(fits), `${name} fits at ${w}`);
+    if(name==='done'||name==='scheduled')check(await P.ev(`const r=document.getElementById('relDone').getBoundingClientRect();
+      return Math.abs(r.width-Math.min(innerWidth,440))<=1&&Math.abs(r.left+r.right-innerWidth)<=1`),`${name} uses the sheet width at ${w}`);
     await P.shot(`${SHOTS}/release-${name}-${w}.png`);
   }
   await P.size(1280, 900);
@@ -75,6 +77,10 @@ try {
   const begin=async()=>{
     await A.click(start);
     check(await A.until(`return document.querySelectorAll('#releaseStart [data-source]').length===3 && !!document.querySelector('#releaseStart input[type=file]')`),'choose a file, take or video');
+    check(await A.ev(`const tiles=[...document.querySelectorAll('#releaseStart [data-source]')];
+      const rects=tiles.map(el=>el.getBoundingClientRect());
+      return tiles.every((el,i)=>el.querySelector('svg path,svg rect')&&rects[i].height>=64
+        &&(!i||(innerWidth<=590?rects[i].top>=rects[i-1].bottom:rects[i].left>=rects[i-1].right)))`),'each source has a distinct icon and room for its hint');
     if(SHOTS)await A.shot(`${SHOTS}/release-sources-${await A.ev('return innerWidth')}.png`);
     await A.click('#releaseStart [data-source=take]');
   };
@@ -522,7 +528,10 @@ try {
       check(await listener.ev(`return !(await fetch('${source}')).ok&&!(await fetch('${source}/audio')).ok`),'listeners cannot read the master');
     }
     await A.go('/opnames/'+master.recording);
-    check(await A.until(`const h=document.querySelector('#rMain h2');return h&&/Studio/.test(h.innerText)&&/Master/.test(h.innerText)&&!/Thuisopname/.test(h.innerText)`),'the studio origin and master label agree');
+    const masterHead='#rMain .rhead h2';
+    check(await A.until(`const h=document.querySelector('${masterHead}');return h?.querySelector('.rkind')?.innerText.includes('Studio')&&/Master/.test(h.innerText)&&!/Thuisopname/.test(h.innerText)`),
+      'the studio origin and master label agree',await A.ev(`return [...document.querySelectorAll('#rMain h2')].map(h=>h.innerText)`));
+    await shot(A,later?'master-plan-preview':'master-preview',masterHead);
   }
   finish();
 } catch (e) { finish(e) }

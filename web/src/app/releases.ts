@@ -102,7 +102,7 @@ const CSS = `
 #lsUpcoming h2{margin-bottom:10px}
 @media(max-width:600px){.rellist [data-upcoming]{display:grid;grid-template-columns:48px minmax(0,1fr)}[data-upcoming] button{grid-column:2;justify-self:start}}
 [data-release-status]{display:block;overflow-wrap:anywhere}
-#relDone{width:min(560px,calc(100vw - 24px));overflow-wrap:anywhere}
+#relDone{overflow-wrap:anywhere}
 #relDone :is(.doneArt,.doneActions){display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 #relDone .doneArt{gap:14px;margin:0 0 10px}
 #relDone .doneSeal{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:color-mix(in srgb,#33945f 16%,var(--card));color:color-mix(in srgb,#33945f 62%,var(--ink))}
@@ -170,6 +170,10 @@ ak-premiere[data-live]+ak-preview:not([data-current]){display:none}
 .relcov.relart{padding:calc(var(--s)*.08)}.relart b,.relart small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.relart small{font:500 12px/1.2 var(--body,system-ui);margin-top:5px;-webkit-line-clamp:1}
 .relcov.relart b{font:inherit;max-width:100%}
 .relcov.relart[data-mini] b{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+@media(max-width:700px){
+  #relPage:has(ak-premiere,video) .relart{padding:5px}
+  #relPage:has(ak-premiere,video) .relart :is(b,small){font-size:11px;display:block;max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+}
 #relPage{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(16px,3vw,42px)}
 .relheading{display:grid;grid-template-columns:min(38%,180px) minmax(0,1fr);gap:14px;align-items:center;margin-bottom:8px}
 .relheading p{margin:5px 0}.relheading .relcov{max-width:none;width:100%;height:auto;aspect-ratio:1}

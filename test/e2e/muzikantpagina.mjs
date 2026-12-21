@@ -275,6 +275,10 @@ try {
   await guestCard.go('/ik/muzikantkaart');
   check(await find(guestCard,'#mkForm') && await guestCard.ev(`return !document.querySelector('#mkPhotoSet') &&
     !!document.querySelector('#mkReleases') && (await (await fetch('/api/me')).json()).tier==='geen'`),'without a band the card offers personal releases but no unavailable profile link');
+  await placement(guestCard,'#ikCard [data-demo]','card-launch');
+  await guestCard.click('#ikCard [data-demo]');
+  check(await guestCard.until(`const d=document.querySelector('#releaseStart[open]');return d?.querySelectorAll('[data-source]').length===3 && d.querySelector('[data-source=take]')?.innerText.includes('Eigen opname')`),'the artist can launch a personal release directly from the card');
+  await guestCard.click('#releaseStart [data-close]');
   // Her first demo has a bare card and no followers. A release must
   // never turn the original into a public sample on her card.
   const account=Number((await api(guestCard,'/api/me')).account);
@@ -283,9 +287,11 @@ try {
   for(const w of [390,1440]){
     const pub=w===1440;
     await guestCard.size(w,w===390?844:900);
-    await guestCard.go('/');
-    check(await find(guestCard,'#tDemo [data-demo]'),'no band needed to release at '+w);
-    await guestCard.click('#tDemo [data-demo]');
+    await guestCard.go(pub?'/':'/ik/muzikantkaart');
+    const launch=pub?'#tDemo [data-demo]':'#ikCard [data-demo]';
+    check(await find(guestCard,launch),'no band needed to release at '+w);
+    if(!pub)await guestCard.type('#mkForm [name=about]','Een schets');
+    await guestCard.click(launch);
     if(!await find(guestCard,'#releaseStart [data-source=file]')){check(false,'Bestand at '+w);break}
     await guestCard.click('#releaseStart [data-source=file]');
     await guestCard.ev(`${MAKE_WAV}
@@ -310,10 +316,25 @@ try {
     const card=(await api(guestCard,'/api/me/muzikantkaart')).card;
     const rel=(await api(guestCard,'/api/me/releases')).releases.find(x=>x.title==='Zondagmiddag'&&x.audience===(pub?'public':'scene'));
     check(card.on&&card.instruments.includes('gitaar')&&card.region==='utrecht'&&!card.sample_rec,'the card shows only the chosen details');
+    if(!pub)check(await guestCard.ev(`return document.querySelector('#mkOn').checked&&document.querySelector('#mkForm [name=about]').value==='Een schets'&&
+      document.querySelector('#mkForm [name=instruments]').value==='gitaar'&&document.querySelector('#mkForm [name=region]').value==='utrecht'`)&&!card.about,'the editor reflects publication and keeps the unsaved introduction private');
     check(rel?.kind==='demo'&&rel.own_work&&rel.replies==='on'&&!!rel.public_url===pub,'the demo keeps its intended audience and replies',rel);
     if(!rel)break;
     check(await b.ev(`return !(await fetch('/api/me/opnames/${rel.recording}/audio')).ok&&(await fetch('/api/releases/${rel.id}/audio')).ok`),'the listener hears only the release');
     if(pub)check((await fetch(new URL(rel.public_url,BASE))).ok,'inline agreement also enables her musician page');
   }
+  // A second tab removes the artist's card while a new release is open.
+  await guestCard.go('/');
+  check(await find(guestCard,'#tDemo [data-demo]'),'start another demo');
+  await guestCard.click('#tDemo [data-demo]');
+  check(await find(guestCard,'#releaseStart [data-source=file]'),'choose a different file');
+  await guestCard.ev(`${MAKE_WAV}
+    const i=document.querySelector('#releaseStart input[type=file]'),dt=new DataTransfer();
+    dt.items.add(new File([b],'Middagzon.wav',{type:'audio/wav'}));
+    i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
+  check(await find(guestCard,'#relSave:enabled'),'a new release on the visible card is ready');
+  check(await guestCard.ev(`return (await fetch('/api/me/muzikantkaart',{method:'DELETE',headers:{'X-Akkoord':'1'}})).ok`),'remove the card in a second session');
+  await guestCard.click('#relSave');
+  check(await guestCard.until(`return /Controleer je Muzikantkaart/.test(document.querySelector('#relDlg [role=alert]')?.innerText)`)&&!(await api(guestCard,'/api/me/muzikantkaart')).card.id,'a stale sheet cannot silently recreate the deleted card');
   finish();
 } catch (e) { finish(e) }

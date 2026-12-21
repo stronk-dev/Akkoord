@@ -348,7 +348,7 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
       }
       if (!current()||finished) return end(null);
       if(failed||!take.id)return fail(t('rs.failed'));
-      if(person&&!rel&&!await saveCardLine(f))return fail(t('uiOpnames.controleerJeMuzikantkaartVoordatJe'));
+      if(person&&!rel&&!await saveCardLine(f,take.newCard))return fail(t('uiOpnames.controleerJeMuzikantkaartVoordatJe'));
       if(!person&&selection()===-1&&!song){
         const created=await api<Song>('POST','/api/songs',{body:'Title: '+field('title').value.trim()+'\n\n',if_new:true},true);
         if(!created.ok)return fail(t(created.status===409?'rs.stale':'rs.saveError'));
