@@ -596,7 +596,7 @@ func (s *server) pleinCardRef(r *http.Request, in cardIn) (json.RawMessage, bool
 		// The public agenda's rule (store.PromoGig): an Openbaar, bevestigd gig of the band.
 		ev, err := s.st.PromoGig(ctx, ws, in.ID)
 		if err != nil || ev.Cancelled {
-			return nil, false, http.StatusBadRequest, errors.New("Alleen openbare, bevestigde optredens van je band. Kies Laten weten in de planner.")
+			return nil, false, http.StatusBadRequest, errors.New("Alleen openbare, bevestigde optredens van je band. Kies Laten weten in de agenda.")
 		}
 		pc.Promo = true
 	default:

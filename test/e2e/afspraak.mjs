@@ -51,7 +51,27 @@ try {
 
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await A.size(w, h); await B.size(w, h);
-    // The Planner's day sheet opens the page; Sessie openen is gone.
+    // The explicit calendar destination must return to the same event at
+    // both widths, including the phone's menu and direct-entry back arrow.
+    await A.go(`/afspraak/${reh.id}`);
+    const toCalendar = w === 390 ? '.pop [role=menuitem]' : '#vAfspraak .afacts a';
+    if (w === 390) {
+      check(await A.until(`return document.querySelector('#vAfspraak .objback')?.dataset.tip.includes('Agenda')`),
+        'the back arrow names Agenda');
+      await A.click('#vAfspraak .objmore');
+    }
+    check(await A.until(`const a=document.querySelector('${toCalendar}');return a?.offsetWidth>0 && a.textContent.includes('In de Agenda')`),
+      `${w}: In de Agenda is a visible action`);
+    await A.click(toCalendar);
+    check(await A.until(`return document.querySelector('#vPlan.active [data-agseg=maand][aria-selected=true]')?.offsetWidth>0 &&
+      !!document.querySelector('#inspB [data-afspraak="${reh.id}"]')`), `${w}: Agenda opens this rehearsal on Maand`);
+    const workspace = await A.ev("return location.pathname.split('/planner')[0]");
+    await A.go(workspace + '/afspraak/987654321');
+    const fallback = '#vAfspraak.active a[href$="/planner"]';
+    check(await A.until(`return document.querySelector('${fallback}')?.innerText.trim()==='Naar de Agenda'`), `${w}: missing event offers Agenda`);
+    await A.click(fallback);
+    check(await A.until("return !!document.querySelector('#vPlan.active #plGrid .pday')"), `${w}: missing event returns to the calendar`);
+    // The day sheet opens the page. Sessie openen is gone.
     await A.go(`/planner/${reh.day.slice(0, 7)}`);
     await A.click(`.pday[data-day="${reh.day}"] .dn`);
     check(await A.until(`return !!document.querySelector('#inspB [data-afspraak="${reh.id}"]')&&!document.querySelector('#inspB [data-session]')`), `day sheet: Afspraak openen, no Sessie openen (${w})`);

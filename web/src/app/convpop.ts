@@ -130,7 +130,7 @@ async function pleinOptions(): Promise<Opt[]> {
   const add = (ref: CardRef, card: Card, label: string, off?: string) => out.push({ ref, card, label, off, search: [label, ...cardFacts(card)].join(' ').toLowerCase() });
   const why = (id: number, publicGig: boolean) => may('beheer')
     ? `${publicGig ? '' : 'Alleen openbare optredens kunnen in een plein. '}<a href="/scene/${id}?aankondigen=1" data-openbaar>${icon('globe')} ${publicGig ? 'Laten weten' : 'Openbaar maken'}</a>`
-    : 'Een lid kan een openbaar optreden delen via Laten weten in de planner.';
+    : 'Een lid kan een openbaar optreden delen via Laten weten in de agenda.';
   for (const x of g.ok ? g.j : [])
     add({ kind: 'event', id: x.id, promo: true }, { kind: 'event', event_kind: 'optreden', day: x.day, start: x.start, part: x.part }, `Optreden ${shortDay(x.day)} (promo)`, why(x.id, x.openbaar));
   for (const x of h.ok ? h.j : []) {
