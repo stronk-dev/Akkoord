@@ -1,4 +1,11 @@
 {
+  "songKey.guess": "Die Tonart scheint {key} zu sein. Übernehmen?",
+  "songKey.use": "Übernehmen",
+  "crew.moved": "Der Auftritt wurde verschoben. Neuer Termin ist der {day} um {time}.",
+  "crew.movedPart": "Der Auftritt wurde verschoben. Neuer Termin ist der {day} ({part}).",
+  "mediation.free": "{count} von {total} Mitgliedern können",
+  "follow.choice": "Folgen bringt dir Neuigkeiten. Im Umfeld bist du dabei.",
+  "follow.private": "Folgen ist privat. {band} sieht nicht, wer folgt.",
   "livefeed.until": "bis {date}",
   "livefeed.followed": "Gefolgte",
   "livefeed.followedLive": "Jetzt live bei deinen Abos",

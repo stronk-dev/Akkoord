@@ -17,7 +17,7 @@ func CrewExpiry(day string) int64 {
 	return time.Date(d.Year(), d.Month(), d.Day()+1, 12, 0, 0, 0, time.Local).Unix()
 }
 
-func (s *Store) currentCrewNotice(ctx context.Context, m Member, n Notice) bool {
+func (s *Store) currentCrewNotice(ctx context.Context, m Member, n *Notice) bool {
 	var day string
 	if n.What == "ended" {
 		var ok bool
@@ -27,6 +27,14 @@ func (s *Store) currentCrewNotice(ctx context.Context, m Member, n Notice) bool 
 	id, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil {
 		return false
+	}
+	if state == "moved" {
+		err := s.DB.QueryRowContext(ctx, `SELECT e.day, e.part, coalesce(e.start,'')
+          FROM crew_jobs j JOIN events e ON e.id=j.event_id AND e.workspace_id=j.workspace_id
+          JOIN crew_active h ON h.job_id=j.id
+          WHERE j.id=? AND e.kind='optreden' AND e.state='bevestigd'
+          AND h.member_id=? AND h.account_id=? AND h.state IN ('pending','confirmed')`, id, m.ID, m.Account).Scan(&n.Day, &n.CrewPart, &n.CrewStart)
+		return err == nil && CrewExpiry(n.Day) > time.Now().Unix()
 	}
 	if state == "changed" {
 		state = "confirmed"

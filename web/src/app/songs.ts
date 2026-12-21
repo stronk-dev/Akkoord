@@ -85,6 +85,7 @@ import { sectionPanel, insertPanel, type SheetWrite } from './reeks.ts';
 import { talkSong, talkDots, syncStatusLine } from './overleg.ts';
 import { drawKiezen, proposeSong, fromShare, initKiezen } from './kiezen.ts';
 import { diffSong, diffGrips } from '../song/diff.ts';
+import { suggestedKey, readMeta, writeMeta } from './songmeta.ts';
 import { metadataPanel, chooseLines } from './songpanels.ts';
 import { diffHtml, gripsHtml } from './histdiff.ts';
 import { mountVideos } from './videos.ts';
@@ -1552,7 +1553,29 @@ async function create(body: string) {
 }
 
 let saveT = 0;
+// Autosave should never interrupt typing. Offer a correction once per open
+// document and estimate, without replacing an existing action (such as Undo).
+const offeredKeys = new WeakMap<Cur, string>();
+function dismissKeyOffer() {
+  const toast = $('toast');
+  if (toast.querySelector('.use-song-key')) toast.hidden = true;
+}
+function offerKey(c: Cur, body: string) {
+  const who = owner();
+  const current = () => cur === c && owner() === who && !dirty && !saving && saved === body &&
+    src().value === body && view.edit && view.tab === 'text' && $('vSongs').classList.contains('active') && canEditData();
+  if (!current() || $('toast').matches('.act:not([hidden])')) return;
+  const parts = laneChoices(openParts).names;
+  const key = suggestedKey(body, parts);
+  if (!key || offeredKeys.get(c) === key) return;
+  offeredKeys.set(c, key);
+  actToast(tr('songKey.guess', { key }), [{ cls: 'use-song-key', label: tr('songKey.use'), run: () => {
+    if (!current()) return;
+    applySource(writeMeta(body, { ...readMeta(body, parts), key }, parts));
+  } }]);
+}
 function queueSave() {
+  dismissKeyOffer();
   if (!checkpoint()) status('Lokale kopie mislukt. Houd dit venster open tot de server heeft opgeslagen.', true);
   clearTimeout(saveT);
   const c = cur;
@@ -1566,7 +1589,7 @@ async function save(opts: { rebased?: boolean; label?: string; sheet?: { id: num
   if (cur.kind === 'local') {
     const s = local.find(x => x.lid === (cur as any).lid);
     if (s) { s.body = body; s.t = Date.now(); s.grips = sheet.chords = renamedPicks(parseSong(saved), parseSong(body), sheet.chords); rerender(); if (!saveLocal()) { saveFailed=true; status('Lokale opslag vol. Kopieer je tekst.', true); return } }
-    saved = body; dirty = false; status('Alleen op dit apparaat.'); drawList(); return;
+    saved = body; dirty = false; status('Alleen op dit apparaat.'); drawList(); offerKey(cur, body); return;
   }
   const c = cur;
   if (!app.me) return;
@@ -1588,6 +1611,7 @@ async function save(opts: { rebased?: boolean; label?: string; sheet?: { id: num
     else if (load<Draft | null>(key, null)?.t === before?.t) removeStored(key);
     const i = c.v ? -1 : band.findIndex(s => s.id === c.id); if (i >= 0) band[i] = r.j;
     status(dirty ? 'Niet opgeslagen…' : c.v ? `Opgeslagen in ${shownVersion()?.name || 'deze versie'}.` : 'Opgeslagen voor de band.'); drawList();
+    if (!opts.label && !opts.sheet && body !== baseText) offerKey(c, body);
     // "Status: Oefenen" in the text moves the song in the funnel too.
     const want = statusFromText(parseSong(body).meta.status);
     if (want && i >= 0 && band[i].status !== want) {
@@ -4080,6 +4104,7 @@ function bind() {
   $('sFacts').onclick = factClick;
   $('sMineParts').addEventListener('chip', drawFacts);
   on('route', stopMetro);
+  on('route', dismissKeyOffer);
   $('sStage').onclick = openStage;
   $('sPrint').onclick = doPrint;
   const mineHint = () => toast(sheetGig()?'Je leest dit liedje in de set. Kies Bandblad bewerken om grepen te wijzigen.':trying ? 'Je probeert een andere toonsoort. Kies grepen na Toepassen of Terug.' : `Je bekijkt je eigen weergave (${fmtSemis(mine.semis)}), alleen voor jou. Grepen kies je voor de band in de bandtoonsoort: tik × bij je weergave.`, 6000);

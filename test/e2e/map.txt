@@ -1082,6 +1082,7 @@ testdata/keysig/**                       NONE
 # Gig assignments and manual participation reminders
 internal/server/crew*.go         crew tiers availability
 internal/store/crew.go           crew availability
+internal/db/migrations/0188_move_crew.sql crew availability
 web/src/app/crew.ts              crew
 test/e2e/crew.mjs                SELF
 web/src/app/ik.ts                crew notify

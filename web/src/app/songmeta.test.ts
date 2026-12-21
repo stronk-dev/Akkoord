@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readMeta,writeMeta} from './songmeta.ts';
+import {readMeta,writeMeta,suggestedKey} from './songmeta.ts';
 import {mergeRows,mergeText} from './songmerge.ts';
 
 test('Gegevens preserves source, aliases and bare links unless changed',()=>{
@@ -37,4 +37,14 @@ test('merge requires a choice for each difference, preserves blanks and reconstr
   }
   const mix=new Map(rows.map((_,i)=>[i,i===0?'mine':'theirs'] as const));
   assert.equal(mergeText(rows,mix),'C\n\nlaat\nextra\n[Slot]\nG');
+});
+
+test('a saved chart offers only a missing key with enough chord evidence', () => {
+  const text='Title: Het pad\r\nLink: https://example.org\r\n\r\n[Intro]\r\nAm Dm E7 Am\r\n';
+  assert.equal(suggestedKey(text),'Am');
+  assert.equal(suggestedKey(text.replace('Am Dm E7 Am','Am Dm')),'');
+  assert.equal(suggestedKey('Key: G\n'+text),'');
+  const next=writeMeta(text,{...readMeta(text),key:suggestedKey(text)});
+  assert.equal(next,'Key: Am\r\n'+text);
+  assert.equal(suggestedKey(next),'');
 });

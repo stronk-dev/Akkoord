@@ -1,4 +1,11 @@
 {
+  "songKey.guess": "Toonsoort lijkt {key}, overnemen?",
+  "songKey.use": "Overnemen",
+  "crew.moved": "Het optreden is verplaatst naar {day} om {time}.",
+  "crew.movedPart": "Het optreden is verplaatst naar {day} ({part}).",
+  "mediation.free": "{count} van {total} leden kunnen",
+  "follow.choice": "Volgen: je hoort nieuws. Aanhang: je zit erbij.",
+  "follow.private": "Volgen is privé: {band} ziet niet wie volgt.",
   "livefeed.until": "tot {date}",
   "livefeed.followed": "Wie je volgt",
   "livefeed.followedLive": "Nu live bij wie je volgt",

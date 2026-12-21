@@ -100,6 +100,36 @@ func TestCrewJourney(t *testing.T) {
 	if j := read(fan, board); j.Mine != "pending" || !j.Filled || j.Contact != "" || j.People != nil {
 		t.Fatal(j)
 	}
+	// Moving the actual booking retains both the outside helper and the
+	// pending reserve with the same permissions and a new job revision.
+	rev := job.Rev
+	for _, start := range []string{"18:30", "19:45"} {
+		want(t, host.do("PUT", "/api/planner/events/"+itoa(ev.ID), map[string]any{"rev": ev.Rev, "day": dayAhead(4), "part": "avond", "place": "New hall", "start": start, "kind": "optreden", "setlist": sl.ID, "note": "private note"}, &ev), 200)
+	}
+	job = read(guest, path)
+	if job.Rev <= rev || job.Mine != "confirmed" || job.Contact != "Eva" || job.Start != "19:45" || job.Day != dayAhead(4) {
+		t.Fatal(job)
+	}
+	for _, helper := range []*client{fan, guest} {
+		var ns []store.Notice
+		want(t, helper.do("GET", "/api/notices", nil, &ns), 200)
+		found := 0
+		for _, n := range ns {
+			if n.Kind == "crew" && strings.HasPrefix(n.What, "moved:") {
+				found++
+				if n.Day != dayAhead(4) || n.CrewStart != "19:45" || n.Event != 0 || n.CrewPart != "avond" {
+					t.Fatal(n)
+				}
+			}
+		}
+		if found != 1 {
+			t.Fatal(ns)
+		}
+	}
+	if j := read(fan, board); j.Mine != "pending" || j.Contact != "" {
+		t.Fatal(j)
+	}
+	job = read(host, board)
 	req(host, "accept", reserve, 200)
 	var empty crewBoard
 	want(t, guest.do("GET", path, nil, &empty), 200)
@@ -168,12 +198,23 @@ func TestCrewExpiryAndMembership(t *testing.T) {
 	add()
 	exec(`UPDATE events SET place='New hall' WHERE id=?`, ev.ID)
 	exec(`UPDATE events SET place='' WHERE id=?`, ev.ID)
-	count(0)
+	count(1)
 	exec(`UPDATE events SET day=? WHERE id=?`, time.Now().AddDate(0, 0, -2).Format(time.DateOnly), ev.ID)
+	count(0)
 	exec(`INSERT INTO crew_jobs(workspace_id,event_id,role,contact) VALUES(?,?,'merch','expired')`, ws, ev.ID)
 	add()
 	count(0)
 	want(t, a.do("GET", "/api/crew?event="+itoa(ev.ID), nil, nil), 404)
+	// Moving an expired or cancelled assignment back into the future must
+	// never revive a previously granted handover.
+	exec(`UPDATE events SET day=? WHERE id=?`, day, ev.ID)
+	count(0)
+	exec(`INSERT INTO crew_jobs(workspace_id,event_id,role,contact) VALUES(?,?,'merch','active')`, ws, ev.ID)
+	add()
+	count(1)
+	exec(`UPDATE events SET state='geschrapt' WHERE id=?`, ev.ID)
+	exec(`UPDATE events SET state='bevestigd' WHERE id=?`, ev.ID)
+	count(0)
 	if got := time.Unix(store.CrewExpiry("2027-03-27"), 0).Format("2006-01-02 15:04"); got != "2027-03-28 12:00" {
 		t.Fatal(got)
 	}
