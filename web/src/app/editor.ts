@@ -163,9 +163,13 @@ function measure() {
   const s = document.createElement('span'); s.textContent = 'M'.repeat(100); s.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:' + cs.font;
   document.body.append(s); cw = s.getBoundingClientRect().width / 100 || 8; s.remove();
 }
-// The phone source wraps visually. Read the corresponding painted line so
-// soft breaks never become song offsets, including after a folded part.
-const wraps = () => matchMedia('(max-width:700px)').matches;
+// The source and its highlight layer both wrap. A wide viewport can
+// still have a narrow editor next to the preview. Keep the monospace
+// fast path only if the painted rows fit on their logical lines.
+function wraps() {
+  const first = hl.firstElementChild, last = hl.lastElementChild;
+  return !!first && !!last && last.getBoundingClientRect().bottom - first.getBoundingClientRect().top > lh * (hl.childElementCount + .25);
+}
 function glyph(line: Element, col: number) {
   const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
@@ -185,9 +189,10 @@ function alignFoldButtons() {
   const buttons = ta.parentElement!.querySelectorAll<HTMLElement>('[data-staff]');
   if (!buttons.length) return;
   const top = hl.getBoundingClientRect().top + padT - hl.scrollTop;
+  const wrapped = wraps();
   for (const b of buttons) {
     const at = folds.screenRow(Number(b.dataset.staff)), line = hl.children[at];
-    b.style.top = (wraps() && line ? line.getBoundingClientRect().top - top : at * lh) + 'px';
+    b.style.top = (wrapped && line ? line.getBoundingClientRect().top - top : at * lh) + 'px';
   }
 }
 function cellAt(x: number, y: number) {

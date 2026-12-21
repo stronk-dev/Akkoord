@@ -25,7 +25,7 @@ function call(p, path, body, method = body === undefined ? 'GET' : 'POST') {
 
 // Run in the browser so the samples never have to cross CDP. Create short
 // arpeggiated chords, with a different rhythm and key for each tagged excerpt.
-async function record(meta, chapters, publish) {
+export async function record(meta, chapters, publish) {
   async function send(path, body, method = 'POST') {
     const binary = body instanceof Uint8Array;
     const r = await fetch('/api/recordings' + path, { method,

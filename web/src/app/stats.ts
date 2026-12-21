@@ -173,8 +173,6 @@ const CSS = `
   .stwrap{padding:10px;gap:10px}
   .stcard{grid-template-columns:minmax(0,1fr);padding:12px;min-width:0;overflow-wrap:anywhere}
   .styear{grid-template-columns:1fr}.styear akkoord-mascot{width:52px}
-  .stmonths{overflow-x:auto;overscroll-behavior-inline:contain}
-  .stmonths svg{min-width:370px}
   .stmonths .ax,.stmonths .val{font-size:16px}
   .stmonths .yr{font-size:14px}
   .stread{display:block;color:var(--ink);font-weight:600;margin:6px 0}
