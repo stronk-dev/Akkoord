@@ -669,6 +669,9 @@ of takes and the viewer's own leerlijst tick (te leren, geleerd).
 | Afspraak | A calendar event with availability and optional set or rehearsal agenda. |
 | Bezetting | Who plays each part, including substitutions for one set or evening. |
 | Sporen | Separated audio tracks. Partijen are the parts musicians play. |
+| Instuderen | Song status between Uitzoeken and Klaar. Oefenen opens a personal practice list. |
+| Releases | Published band recordings. Uitgaven are expenses. |
+| Podiumplan | The band's stage plot at `/band/podiumplan`. Podium opens the sheet for playing live. |
 
 **Bronnen: one button, one panel.** A song has one Bronnen button. Its
 badge counts recordings. It opens one panel with two parts, always in
