@@ -158,6 +158,8 @@ try {
   await tap('#acTap');
   check(await A.ev("return !acStatus.textContent.includes('accent')&&!acStop.disabled"), 'first tap sets phase without a downbeat');
   await tap('#acOne');
+  check(await A.ev("return document.activeElement===acTitle"), 'the pulse panel opens without summoning the tempo keyboard');
+  await A.ev('acBpm.focus()'); // touch activation can leave focus in the number field
   await tap('#acHalf');
   check(await A.ev("return acBpm.value==='60'"), 'half the pulse, not the recording');
   await tap('#acDouble');
