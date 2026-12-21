@@ -4,7 +4,7 @@
 // switcher next to the title, Nieuwe versie, Maak dit de bandversie, Oude
 // versies and Samenvoegen als versies live here; songs.ts opens and saves.
 
-import { $, esc, api, toast, undoToast, menu, inspector, closeInspector, modal, arm, load, store, band as bandSlug, type CtxItem, may } from './core.ts';
+import { overlay, $, esc, api, toast, undoToast, menu, inspector, closeInspector, modal, arm, load, store, band as bandSlug, type CtxItem, may } from './core.ts';
 import { icon } from './icons.ts';
 import { dupeGroups, dupeKey, type DupeGroup } from './dupes.ts';
 import { verb } from './touch.ts';
@@ -266,7 +266,6 @@ export async function pickMerge(id: number) {
   const others = host.songs().filter(s => s.id !== id)
     .sort((a, b) => +likely.has(b.id) - +likely.has(a.id) || (a.title || '').localeCompare(b.title || '', 'nl'));
   if (!others.length) { toast('Er is geen ander liedje om mee samen te voegen.'); return }
-  const back = document.activeElement as HTMLElement | null;
   const d = document.createElement('dialog');
   d.className = 'dlg mergedlg'; d.setAttribute('aria-labelledby', 'mpT');
   d.innerHTML = `<form method="dialog"><h2 id="mpT">${icon('merge')}<span>Samenvoegen met…</span></h2>
@@ -274,8 +273,8 @@ export async function pickMerge(id: number) {
     <label class="dlgf"><span>Ander liedje</span><select name="o">${others.map(s => `<option value="${s.id}">${esc(s.title || 'Naamloos')}${s.artist ? ` · ${esc(s.artist)}` : ''}${likely.has(s.id) ? ' (zelfde titel)' : ''}</option>`).join('')}</select></label>
     <div class="dlga"><button type="button" value="">Annuleren</button><button class="pri" value="ok">Verder</button></div></form>`;
   document.body.append(d);
-  const end = () => { if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }) };
-  d.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  const end = () => { if (d.open) d.close(); d.remove() };
+  const cancel = d.querySelector<HTMLButtonElement>('[type=button]')!;
   d.onclose = () => d.remove();
   d.querySelector('form')!.onsubmit = e => {
     e.preventDefault();
@@ -285,8 +284,8 @@ export async function pickMerge(id: number) {
     // A song with versions stays the song; otherwise the one open now does.
     void ((o?.versions ?? 0) > 1 && (me.versions ?? 0) < 2 ? mergeDialog(other, id) : mergeDialog(id, other));
   };
-  d.showModal();
-  d.querySelector('select')!.focus();
+  const surface = overlay({ kind: 'ask', root: d, onDismiss: end });
+  cancel.onclick = () => { void surface.dismiss() };
 }
 
 /** What moves, as [icon, text] lines (only what there is). */
@@ -317,7 +316,6 @@ export async function mergeDialog(into: number, from: number) {
   if (!r.ok) { toast('Samenvoegen kan nu niet (offline?).', 5000, 'shake'); return }
   const p = r.j, lines = countLines(p.counts);
   const sub = (s: Brief) => esc([s.artist, s.key].filter(Boolean).join(' · ') || ' ');
-  const back = document.activeElement as HTMLElement | null;
   const d = document.createElement('dialog');
   d.className = 'dlg mergedlg'; d.setAttribute('aria-labelledby', 'mgT');
   d.innerHTML = `<form method="dialog"><h2 id="mgT">${icon('merge')}<span>Samenvoegen als versies</span></h2>
@@ -334,12 +332,11 @@ export async function mergeDialog(into: number, from: number) {
     <p class="small">De bandversie blijft ${p.into.versions > 1 ? 'zoals hij is' : `die van ${esc(p.into.title || 'het liedje')}`}. Oude links naar ${esc(p.from.title || 'het andere liedje')} openen voortaan deze versie. Ongedaan maken kan meteen, of later onder Versies.</p>
     <div class="dlga"><button type="button" value="" data-m="cancel">Annuleren</button><button class="pri" value="ok">Samenvoegen</button></div></form>`;
   document.body.append(d);
-  const end = () => { if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }) };
+  const end = () => { if (d.open) d.close(); d.remove() };
   const f = d.querySelector('form')!;
-  d.querySelector<HTMLButtonElement>('[data-m=cancel]')!.onclick = end;
   d.onclose = () => d.remove();
   f.elements.namedItem('b')!.addEventListener('input', e => { d.querySelector('[data-m=bn]')!.textContent = (e.target as HTMLInputElement).value });
-  d.querySelector<HTMLButtonElement>('[data-m=swap]')?.addEventListener('click', () => { end(); void mergeDialog(from, into) });
+  d.querySelector<HTMLButtonElement>('[data-m=swap]')?.addEventListener('click', () => { void surface.dismiss(() => { end(); void mergeDialog(from, into) }) });
   f.onsubmit = async e => {
     e.preventDefault();
     const a = (f.elements.namedItem('a') as HTMLInputElement).value.trim(), b = (f.elements.namedItem('b') as HTMLInputElement).value.trim();
@@ -351,8 +348,8 @@ export async function mergeDialog(into: number, from: number) {
     await host.open(into);
     undoToast(`Samengevoegd: ${p.into.title || 'het liedje'} heeft nu de versies ${a} en ${b}.`, () => undoMerge(m.j.id), 10000);
   };
-  d.showModal();
-  f.querySelector<HTMLButtonElement>('.pri')!.focus();
+  const surface = overlay({ kind: 'panel', root: d, onDismiss: end });
+  d.querySelector<HTMLButtonElement>('[data-m=cancel]')!.onclick = () => { void surface.dismiss() };
 }
 
 /** Split a merge back: two songs again, every link where it was. */

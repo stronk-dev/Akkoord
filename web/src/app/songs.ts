@@ -43,7 +43,7 @@ import { parseTempo, parseMeter } from '../music/beat.ts';
 import { run as runClick } from './metronome.ts';
 import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
 import { showGone, isGone } from './gone.ts';
-import { modal, nav, pagePath, actToast, $, esc, placePopup, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may } from './core.ts';
+import { modal, nav, pagePath, actToast, $, esc, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, inkTook, refitAfterInk } from './ink.ts';
 import { stageFix } from './stagefix.ts';
@@ -123,20 +123,10 @@ const statusHints = (): Record<string, string> => ({
 });
 let setStatus: (v: string, undoable?: boolean) => void = () => {};
 function statusMenu() {
-  const b = $('sState'), r = b.getBoundingClientRect();
-  document.querySelector('.smenu')?.remove();
-  const m = document.createElement('div');
-  m.className = 'pop smenu'; m.setAttribute('role', 'menu');
-  const hints = statusHints();
-  m.innerHTML = `<div class="popDismiss"><b>${tr('songs.status')}</b><button type="button" role="menuitem" aria-label="${tr('common.close')}">${icon('x')}</button></div>` + STATUSES.map(([k]) => `<button role="menuitemradio" aria-checked="${b.dataset.v === k}" class="${b.dataset.v === k ? 'on' : ''}" data-status="${k}">${icon(STATUS_IC[k])}<b>${statusName(k)}</b><span class="small">${hints[k]}</span></button>`).join('');
-  document.body.append(m);
-  placePopup(m, r.left, r.bottom + 6);
-  const close = (e?: Event) => { if (e && m.contains(e.target as Node)) return; m.remove(); document.removeEventListener('mousedown', close) };
-  setTimeout(() => document.addEventListener('mousedown', close));
-  m.querySelector<HTMLButtonElement>('.popDismiss button')!.onclick = () => { close(); b.focus({preventScroll:true}) };
-  m.onclick = e => { const k = (e.target as HTMLElement).closest<HTMLElement>('[data-status]')?.dataset.status; if (k) { close(); setStatus(k) } };
-  (m.querySelector('.on') as HTMLElement ?? m.querySelector('button'))?.focus({ preventScroll: true } as any);
-  m.onkeydown = e => { if (e.key === 'Escape') { close(); b.focus() } };
+  const b = $('sState'), hints = statusHints();
+  menu(b, STATUSES.map(([k]) => ({
+    icon: STATUS_IC[k], label: statusName(k), hint: hints[k], on: b.dataset.v === k, run: () => setStatus(k),
+  })), tr('songs.status'), 'start', { statuses: STATUSES.map(([k]) => k), focus: STATUSES.findIndex(([k]) => k === b.dataset.v) });
 }
 const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
 

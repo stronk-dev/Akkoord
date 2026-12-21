@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Shared menu, question, panel and page controls use the available viewport. Song dialogs guard unsaved edits on dismissal and restore keyboard focus.
+
 - Song display follows each player’s part, including written wind keys, lyrics only and scale degrees.
 
 - Migrations 0154 and 0155 add Scene event levels and account-owned evenings.
