@@ -202,8 +202,20 @@ try {
   await nav(a,'/liedjes/'+first.id);
   await a.until("return src.value.includes('De steiger')");
   await sleep(230);
-  await action(b,'Weer volgen');
+  for(const [w,h] of [[1440,900],[360,740],[390,844]]){
+    await b.size(w,h);
+    check(await b.until(`const o=document.querySelector('#vSongs.active .objsamen.resume');
+      if(!o||o.checkVisibility()!==${w<700}||samenResume.checkVisibility()!==${w>700})return false;
+      const btn=${w<700}?o:samenResume,r=btn.getBoundingClientRect();
+      return btn.innerText.includes('Weer volgen')&&btn.scrollWidth<=btn.clientWidth+1&&r.left>=0&&r.right<=innerWidth&&
+        (${w>700}||o.closest('.objhead').offsetHeight<=47&&o.getAttribute('aria-label')==='Samen · Weer volgen')&&
+        btn.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`),w+': resume is visible and reachable exactly once without taking sheet space');
+    if(shots)await b.shot(`${shots}/followset-resume-${w}.png`);
+  }
+  const pos=await b.ev(`const r=document.querySelector('#vSongs.active .objsamen').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}`);
+  for(const type of ['mousePressed','mouseReleased'])await b.send('Input.dispatchMouseEvent',{type,button:'left',clickCount:1,...pos});
   check(await status(b,'Volgt Lars'),'caught up after finishing local work');
+  check(await b.until(`const o=document.querySelector('#vSongs.active .objsamen');return o?.checkVisibility()&&o.innerText.includes('Volgt Lars')&&!o.classList.contains('resume')`),'the phone header shows the active leader');
   await a.click(`#sList [data-k="b${song.id}"]`);
   check(await b.until("return src.value.includes('Havenlicht')"),'clicking a library result updates the other device');
   await a.ev("pLayout.value='scroll';pLayout.dispatchEvent(new Event('change'))");

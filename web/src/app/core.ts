@@ -24,7 +24,7 @@ export interface Me { id: number; name: string; workspace: { id: number; name: s
   musician?: boolean;
   can_coffee?: boolean;
   /** Server admin (only ever sent to the admin), the one-time offer, a band paused by the admin (DESIGN §6.4). */
-  admin?: boolean; admin_offer?: boolean; /** The Bemiddelaar role (the mediated evening). */ mediator?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; /** A member's own Spotify link (spotify.ts), only while the admin offers it. */ spotify?: 'none' | 'linked' | 'expired'; band_status?: { state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown'; note?: string; /** unix ms: the band is being closed and is deleted then (bandclose.ts) */ closes?: number } }
+  admin?: boolean; admin_offer?: boolean; /** The Bemiddelaar role (the mediated evening). */ mediator?: boolean; /** Ik → Privacy: don't show the band where I am (presence detail). */ hide_where?: boolean; /** A member's own Spotify link (spotify.ts), only while the admin offers it. */ spotify?: 'none' | 'linked' | 'expired'; band_status?: { fallback?: string; state: 'grace' | 'readonly'; reason?: 'admin' | 'plan' | 'rustend' | 'opheffen' | 'shutdown'; note?: string; /** unix ms: the band is being closed and is deleted then (bandclose.ts) */ closes?: number } }
 
 // ---------- the band of this tab (docs/BANDS.md) ----------
 // A person can be in several bands. Each tab is in one, named by its URL:

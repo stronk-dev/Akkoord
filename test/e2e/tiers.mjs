@@ -57,6 +57,23 @@ async function invite(A, approver, P, tier, name) {
   return { txt, grant };
 }
 
+const agreement = 'Iedereen geeft toestemming voor het delen van een opname. <stemmen>';
+async function welcome(p, tier, width) {
+  await p.size(width,width===390?844:900);
+  check(await p.until(`const s=document.querySelector('#jdAgreement');
+    return s?.offsetWidth&&s.querySelector('h3').textContent==='Dit spraken we af'&&
+      s.innerText.includes(${JSON.stringify(agreement)})&&!s.innerText.includes('concept')&&
+      s.scrollWidth<=s.clientWidth+1&&s.querySelector('a').getAttribute('href').endsWith('/band/leden#afspraken')`),
+    tier+': only the accepted agreement is in the welcome at '+width);
+  if(process.env.E2E_SHOTS)await p.shot(`${process.env.E2E_SHOTS}/rules-${tier}-${width}.png`);
+  check(await p.ev(`return !JSON.stringify([localStorage,sessionStorage]).includes('Iedereen geeft toestemming')`),tier+': no agreement text in browser storage');
+  await p.click('#jdAgreement a');
+  check(await p.until(`return location.hash==='#afspraken'&&document.querySelector('#agCurrent pre')?.textContent===${JSON.stringify(agreement)}`),tier+': can find the agreement under Leden');
+  await p.go('/vandaag');
+  check(await p.until(`return document.querySelector('#vToday.active .tkop')&&!document.querySelector('#jdAgreement')`),
+    tier+': the next visit has no repeated welcome');
+}
+
 try {
   const A = await page(), B = await page(), G = await page(), V = await page(), W = await page();
   await G.send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
@@ -74,11 +91,13 @@ try {
   await call(A, 'POST', `/api/convs/${aan.id}/messages`, { text: 'Welkom bij de aanhang!' });
   await call(A, 'POST', '/api/convs', { kind: 'channel', title: 'Bestuur', audience: 'internal' });
 
+  check((await call(A,'PUT','/api/afspraken',{base:0,body:agreement})).j?.current?.version===1,'the only member agreed on the first version');
   // ---- invite an aanhang: in at once ----
   const g = await invite(A, A, G, 'aanhang', 'Groupie');
   check(/als <b>aanhang<\/b>|als aanhang/i.test(g.txt), 'invite aanhang: the link says what it grants', g.txt);
   check(/wil erbij als aanhang/.test(g.grant), 'invite aanhang: the request names the tier', g.grant);
   check(await tierOf(G) === 'aanhang', 'invite aanhang: in at once, as aanhang');
+  check(await G.ev(`return !document.querySelector('#jdAgreement')`),'no band rules on a supporter welcome');
 
   // ---- the aanhang view ----
   await G.send('Page.bringToFront');
@@ -136,6 +155,9 @@ try {
   await invite(A, A, B, 'lid', 'Bas');
   check(await tierOf(B) === 'lid', 'invite lid in a one-lid band: in at once');
 
+  await welcome(B,'lid',1440);
+  check((await call(A,'PUT','/api/afspraken',{base:1,body:'Nieuw concept'})).j?.draft?.version===2,'next draft needs a second vote');
+
   // ---- the setting: Band → Instellingen → Toegang → Nieuwe leden en invallers ----
   await A.send('Page.bringToFront');
   await A.size(1440, 900);
@@ -174,6 +196,8 @@ try {
   check(await VT.until(`return document.body.dataset.tier==='invaller'&&!document.getElementById('vWait').classList.contains('active')`, 15000), 'approval: the waiting page opens as invaller',
     await VT.ev(`return [document.body.dataset.tier, document.querySelector('.view.active')?.id]`));
 
+  await VT.go('/vandaag');
+  await welcome(VT,'invaller',390);
   // ---- the invaller view: songs, no internal channel ----
   await V.go('/overleg');
   check(await V.until(`const t=[...document.querySelectorAll('#vTalk .tkside .tch')].map(a=>a.textContent);return t.some(x=>x.includes('Algemeen'))&&!t.some(x=>x.includes('Bestuur'))`), 'invaller: Algemeen, not the internal channel',

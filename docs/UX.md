@@ -207,10 +207,10 @@ moderators (2.17), musicians across bands (2.6, 2.7).
 
 | Step | What happens | Where |
 |---|---|---|
-| 1. Kletsen | The band channel, the Aanhang channel, channels per topic; a *Mededeling* that reaches everyone, one per day (K51). | Overleg → Kanalen (*Algemeen*, *Aanhang*) → composer → *Mededeling*; Vandaag → *Kanaal* tile |
+| 1. Kletsen | The band channel, the Aanhang channel, channels per topic; a *Mededeling* that reaches everyone, one per day (K51). | Overleg → Kanalen (*Algemeen*, *Aanhang*) → composer → *Mededeling*; Vandaag → *Wie schreef me* tile |
 | 2. Bespreken | A topic on a song, set or rehearsal; an agreement on a part, chart, reference, set order or retiring a song with a deadline. | Overleg → *Onderwerpen en voorstellen*; the song's Overleg; Vandaag → *Te doen* |
 | 3. Bijblijven | Notices, what changed, who wrote to me; *Stil* for a channel or a band (K51). | The bell (Meldingen); Vandaag → *Wat heb ik gemist?*; Overleg → Inbox; the channel's header → *Stil*; Ik → Instellingen → Meldingen → *Bandgesprekken stil* |
-| 4. Eén op één | A Gesprek with a bandmate (*Bericht* on their card or face) or with a musician in another band, after a contact request; every message is told (bell, push, e-mail per your settings). | Band → Leden → card → *Bericht*; Overleg → Inbox (Gesprekken); Vandaag → *Voor jou* |
+| 4. Eén op één | A Gesprek with a bandmate (*Bericht* on their card or face) or with a musician in another band, after a contact request; every message is told (bell, push, e-mail per your settings). | Band → Leden → card → *Bericht*; Overleg → Inbox (Gesprekken); Vandaag → *Wie schreef me* |
 | 5. Tussen bands | A space with a connected band; a plein by region, genre or topic. | Overleg → Ruimtes, Scene → Pleinen |
 | 6. Ingrijpen | Close, move, pin or rename a topic. Read the log, hide a message or appeal a decision. | Scene → Pleinen → topic → ⋯, *Logboek*, *Bezwaar maken* |
 
@@ -4200,7 +4200,7 @@ line or a link to the home, never a second copy.
 | member of two bands | What is on this week in both bands? | **Vandaag** (across bands) | Ik → Agenda |
 | member of two bands | Which band am I in now, and how do I switch? | **band chip** | Ik's *Mijn bands* tile |
 | member of two bands | Do I have the same roles in both? | **Ik → Instellingen → Jij in {band}** (per band, with a switch link) | — |
-| anyone | Who wrote to me? | **Overleg → Inbox** (Overleg always lands there, unread on top; U99c) | bell; Vandaag shows only what needs an answer, and its Kanaal tile ends in *Alle gesprekken* (the inbox) |
+| anyone | Who wrote to me? | **Overleg → Inbox** (Overleg always lands there, unread on top; U99c) | bell; Vandaag shows only what needs an answer, and its *Wie schreef me* tile ends in *Alle gesprekken* (the inbox) |
 | anyone | How do I leave a band? | **Ik → Instellingen → Ingrijpend** | band menu (aanhang, wacht); my row in Leden |
 
 ### One job per page
@@ -4270,6 +4270,12 @@ Wolven. Every invite, for every tier, lands on the start page (`/` →
 Vandaag) with the hello toast (U79). The Ik rail item carries a dot until
 opened once.
 - The Kop reads *Welkom in De Wolven* and "Vier dingen om mee te beginnen."
+- *Dit spraken we af.* On first arrival after joining, a player sees the
+  current accepted band agreement on Vandaag. A pending invitation waits
+  for approval. A device sign-in does not start the welcome. Only a flag
+  for that membership survives the redirect. Neither the agreement text
+  nor a draft is kept in browser storage by this feature. The permanent
+  route is Band → Leden → Bandafspraken.
 - *A newcomer's Vandaag* (U79, built): for the first 14 days in a band the
   person did not start, *Begin hier* names the week-1 jobs as steps of the
   loop, each one tap to where it is done, each gone once done:
@@ -4704,8 +4710,11 @@ into a list. Example: `⚙ Beheer · 2 bandaanvragen · 1 melding ›` and
 
 - Built (U43): `/ik` is Overzicht (`ikoverzicht.ts`, `GET /api/me/overzicht`).
   The picture opens Jij in {band} at `/ik/profiel`, with its rows unfolded.
-  An account in no band gets Overzicht and Instellingen. The *Mijn taken bij
-  optredens* button is gone; `/ik?crew=` still opens the crew board.
+  An account in no band gets Overzicht and Instellingen. A player or
+  supporter gets a *Mijn taken* row with the number of confirmed upcoming
+  jobs. It opens the account’s crew board across bands, including pending
+  applications. Vandaag → Te doen opens that same board at the selected
+  job with `/ik?crew={id}`. Instructions and contacts stay on the board.
 - **Kop.** Your picture, your name and one line per band with your usual
   roles. The summary is about you: the account state and your balance.
 - **Tiles**, in order:
@@ -5497,12 +5506,12 @@ widget for a question that others share. Examples:
 |---|---|---|---|---|
 | *Straks* | rehearsals and gigs; *Repetitie voorbereiden* | only events they are in or asked for; gig pack link | public gigs only, with the song count; no rehearsals | jams and scene events they RSVP'd |
 | *Nieuw om te horen* | shared recordings in Gemist | shared recordings in Gemist | takes marked *Voor aanhang* | — |
-| *Kanaal* | unread in the band's channels | the same, minus *Alleen leden* | the *Aanhang* channel | conversations (Gesprekken) |
+| *Wie schreef me* | unread in channels and private conversations | the same, minus *Alleen leden* | the *Aanhang* channel | conversations (Gesprekken) |
 | *Geld* | Wie betaalde wat and their Pot lines | the same | Wie betaalde wat | Wie betaalde wat |
 | *Te doen* | everything, *Beslissen* first | without lid-only rows | RSVP, crew task, checks | invaller asks, prikbord replies |
 
 A member of two bands gets one *Straks*, one *Deze week* and one
-*Kanaal*, each mixing both bands under that band's gate; band-scoped
+*Wie schreef me*, each mixing both bands under that band's gate; band-scoped
 widgets (*Beslissen*, *Klaar voor*, *Leren voor*) appear once per band
 that has something, each naming the band.
 
@@ -5524,7 +5533,7 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
 | `practise` | Oefen vandaag | lid, invaller | What should I practise? | never; Rustig, raised to Binnenkort when a setlist song for a gig ≤ 7 days has your status *nog niet* | card | hide | **1 → play-along** (the song with *Meespelen* open) | 3 | new (replaces *Oefenen* names) |
 | `decide` | Beslissen | lid | Who wants in? What do we vote on? | Nu: a vote or request deadline ≤ 24 h; else Binnenkort | wide, card, row | hide | 1 inline *Ja/Nee*; 1 → Leden | 2 | from Te doen |
 | `todo` | Te doen | everyone | What waits for me? | per row: deadline ≤ 24 h lifts that row into a Nu strip | wide (list) | Kop says "niets" | 1 → home | 3 | built |
-| `chat` | Kanaal | lid, invaller, aanhang; no band: Gesprekken | Did my band say something? | Binnenkort while unread; Nu when you are @named | card, row | hide | 1 → the channel at the first unread | 3 | from Te doen / channel line |
+| `chat` | Wie schreef me | lid, invaller, aanhang; no band: Gesprekken | Did my band say something? | Binnenkort while unread; Nu when you are @named | card, row | hide | 1 → the channel at the first unread | 3 | from Te doen / channel line |
 | `loop` | Muziek maken | lid, invaller (one tile, a band switcher for more bands) | Where are our songs in the loop, and what is my next step? | never; Wacht op je while its call-out is an undated action for you, else Rustig | wide (full width) | ghost line for an only or just-founded band without songs | 1 → each step's home; 1 → the next step | 4 | built (U96, §4ao) |
 | `takes` | Nieuw om te horen | aanhang | Is there anything new to hear? | Rustig | card, wide | hide | **1 play inline** (mini player); 1 → the take | 4 | built (text only) |
 | `mytake` | Jouw opname | uploader | Did the band hear my take? | Rustig | row | hide | 1 → the take | 6 | new |
@@ -5564,9 +5573,15 @@ row family that today hides inside *Te doen*. *Pri* is `base`.
   7 days with your status below *kan ik*, then the werklijst's next item.
 - **Nieuw om te horen** gains a play button per take, playing in the
   shared mini player without leaving the page.
-- **Kanaal** shows the channel name, the unread count, and the last
-  sender with the first line of their message (signed-in, same gate as
-  the channel). Push and e-mail keep their rule: no chat text.
+- **Wie schreef me** counts unread messages from the person's direct
+  conversations and eligible channels, including Aanhang. It totals them
+  before folding rows and shows the latest sender and first line behind
+  the original audience gate. Reading the conversation clears that count.
+  Messages leave the task total on both Vandaag and Ik unchanged. Votes
+  and membership approvals remain actionable. Push and e-mail omit chat text.
+  In the inbox a proposal's conversation remains under Onderwerpen or
+  Voorstellen. The chord link opens its thread. The *Nog open* heading
+  opens the proposal list in Onderwerpen. There is no separate Stemmen filter.
 - **Opslag** appears only near the limit: "De Wolven gebruikt 18,6 van
   20 GB".
 - **Jubileum** uses only data that exists: "Vandaag 3 jaar in De Wolven"
@@ -5614,7 +5629,7 @@ tiles. Lists show three rows and *Alles tonen*.
 **1440: two columns** inside the existing 1080 max width. The left column
 (`act`, 2/3) holds the lead, the Nu strip, *Te doen*, *Beslissen*, *Kun
 je?*, *Afronden*, *Gemist*. The right column (`glance`, 1/3) holds *Deze
-week*, *Kanaal*, *Nieuw om te horen*, *Oefen vandaag*, *Geld*, *Opslag*,
+week*, *Wie schreef me*, *Nieuw om te horen*, *Oefen vandaag*, *Geld*, *Opslag*,
 *De bandpagina*, *Snel*. A glance widget in *Nu* moves to the left column
 top. The lead spans both columns only when it is `lead`-sized. At 820
 the right column folds under the left.
@@ -6503,7 +6518,12 @@ wide nothing changes: the top bar, the page's own header and its links stay.
   - **Title** on one line, **sub** (the meta line) under it.
   - **⋯** (44 px) calls `more()` and opens its items as a bottom sheet
     (core.ts `menu(…, { sheet: true })`, `CtxItem` headings for groups).
-    Without `more` there is no ⋯.
+    When band search is available, this sheet also opens the existing
+    search dialog. With neither page actions nor search, ⋯ stays hidden.
+  - **Status** uses the second line of the title while offline or in a
+    shared session. A follower can tap the session for controls or
+    *Weer volgen* to catch up directly after a pause. The status survives
+    scrolling and does not add a toolbar above the music.
 - **The header is the flag.** While the active view holds an `.objhead`, CSS
   hides `header.top` at 700 px and below (`body:has(.view.active .objhead)`).
   Leaving the view, or redrawing it without a header (a list, a form), gives

@@ -1,6 +1,6 @@
 // Private until Nu spelen. Search terms, the highlighted row, pending
 // choice and the import preview never enter the shared session or history.
-import { api, esc, modal, owner, toast } from './core.ts';
+import { formDialog, api, esc, modal, owner, toast } from './core.ts';
 import { importDialog } from './import.ts';
 import { icon } from './icons.ts';
 
@@ -39,7 +39,7 @@ function importRequest(title:string,a:Actions){
 
 export async function pickRequest(a:Actions,ready?:RequestSong){
   if(!a.valid()||document.getElementById('tussendoor'))return;
-  const dialog=document.createElement('dialog');
+  const { dialog, show: showForm } = formDialog('panel');
   dialog.id='tussendoor';
   dialog.setAttribute('aria-labelledby','tdTitle');
   dialog.innerHTML=`<header><h2 id="tdTitle">Tussendoor</h2>
@@ -94,7 +94,7 @@ export async function pickRequest(a:Actions,ready?:RequestSong){
     dialog.close();importRequest(search.value.trim(),a);
   };
   select(ready);
-  dialog.showModal();
+  showForm({head:dialog.querySelector<HTMLElement>('header')!});
   const r=await api<RequestSong[]>('GET','/api/songs',undefined,true);
   if(!dialog.open)return;
   if(!a.valid()){dialog.close();return}

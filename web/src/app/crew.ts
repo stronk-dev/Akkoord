@@ -1,7 +1,9 @@
 // Gig tasks stay out of the cached planner. Only the server knows whether a
 // member or invited musician may still see a task and its handover.
-import { $, api, app, bp, copy, esc, here, modal, on, owner } from './core.ts';
+import { formDialog, $, api, app, bp, copy, esc, here, modal, on, owner } from './core.ts';
 import { icon } from './icons.ts';
+import { t, locale } from './i18n.ts';
+import { crewRole } from './firstday.ts';
 import { onLive, onLiveOpen } from './live.ts';
 
 interface Gig { id:number; rev?:number; day:string; state:string; place:string; start:string }
@@ -15,14 +17,13 @@ interface Job {
   invite?:boolean; people?:Person[];
 }
 interface Board { event?:number; rev?:number; expires?:number; host:boolean; jobs:Job[]; media?:Asset[] }
-const roles: Record<string,[string,string]> = {
-  welcome:['Ontvangst','smile'], door:['Deur','key'], merch:['Merch','card'],
-  photo:['Fotografie','camera'], sound:['Geluid','sliders'], house:['Huisband','note'], close:['Afbouw','archive'],
+const roles: Record<string,string> = {
+  welcome:'smile', door:'key', merch:'card', photo:'camera', sound:'sliders', house:'note', close:'archive',
 };
 const times = {load_in:'Laden en lossen', soundcheck:'Soundcheck', doors:'Deuren open', set_start:'Aanvang', curfew:'Einde'};
-const date = (d:Date) => d.toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+const date = (d:Date) => d.toLocaleDateString(locale(),{weekday:'short',day:'numeric',month:'short',year:'numeric'});
 const when = (e:Gig|Job) => [date(new Date(e.day+'T12:00')),e.start,e.place].filter(Boolean).join(' · ');
-const roleName = (role:string) => roles[role]?.[0] ?? 'Taak';
+const roleName = (role:string) => roles[role] ? crewRole(role) : t('myCrew.task');
 const button = (action:string, text:string, primary=false, person?:number) =>
   `<button type="button" class="sm${primary?' pri':''}" data-crew="${action}" ${person?'data-person="'+person+'"':''}>${text}</button>`;
 
@@ -45,6 +46,7 @@ export function crewInbox() {
   history.replaceState(history.state,'',here()+(params.size?'?'+params:''));
   openBoard(undefined,job,token);
 }
+export function myCrew() { openBoard() }
 export function openCrew(e:Gig, job:number) { openBoard({id:e.id,rev:e.rev,caption:when(e)},job) }
 
 function details(j:Job) {
@@ -78,10 +80,10 @@ function hostControls(j:Job) {
 }
 
 function jobCard(j:Job, host:boolean, own:boolean) {
-  const state = j.mine==='confirmed'?'Voor jou bevestigd':j.mine==='declined'?'Afgewezen':
-    j.mine==='pending' ? (j.filled?'Op de reservelijst':'Aangemeld') : (j.filled?'Bezet':'Open');
+  const state = j.mine==='confirmed'?t('myCrew.confirmed'):j.mine==='declined'?t('myCrew.declined'):
+    j.mine==='pending' ? t(j.filled?'myCrew.reserve':'myCrew.pending') : (j.filled?'Bezet':'Open');
   return `<article data-crew-job="${j.id}" tabindex="-1">
-    <div class="crewHead"><h3>${icon(roles[j.role]?.[1]??'user')} ${esc(roleName(j.role))}</h3>
+    <div class="crewHead"><h3>${icon(roles[j.role]??'user')} ${esc(roleName(j.role))}</h3>
       <strong class="crewState" data-state="${j.mine??''}">${state}</strong></div>
     ${own ? `<p><b>${esc(j.band)}</b><br>${esc(when(j))}</p>` : ''}
     ${host || j.mine==='confirmed' ? details(j) : ''}
@@ -95,7 +97,7 @@ function jobCard(j:Job, host:boolean, own:boolean) {
 function formHTML(b:Board, j?:Job) {
   return `<form id="crewForm" autocomplete="off">
     ${j ? `<h3>${esc(roleName(j.role))} bewerken</h3>` :
-    `<label>Taak<select id="crewRole">${Object.entries(roles).map(([v,[label]])=>`<option value="${v}">${label}</option>`).join('')}</select></label>`}
+    `<label>Taak<select id="crewRole">${Object.keys(roles).map(v=>`<option value="${v}">${esc(roleName(v))}</option>`).join('')}</select></label>`}
     <p class="small">${icon('lock')} Na bevestiging ziet de helper de tijden, de titels van de setlijst en wat je hier deelt. Vraag toestemming voor je contactgegevens of bestanden deelt.</p>
     <p id="crewScope" class="small"></p>
     <label>Instructies<textarea id="crewBrief" rows="3" maxlength="400" placeholder="Waar en hoe laat spreken we af? Wat moet er gebeuren?">${esc(j?.brief)}</textarea></label>
@@ -127,9 +129,10 @@ export function initCrew() {
 
 function openBoard(event?:EventRef, target=0, token='') {
   closeCrew();
+  const invitation = !!token;
   const who = owner();
   if (!who) return;
-  const dialog = document.createElement('dialog');
+  const {dialog,show}=formDialog('panel');
   dialog.className = 'dlg';
   dialog.id = 'crewDialog';
   dialog.setAttribute('aria-labelledby','crewTitle');
@@ -163,6 +166,7 @@ function openBoard(event?:EventRef, target=0, token='') {
     hide();
     token = ''; draft = link = undefined;
     dialog.close(); dialog.remove();
+    if (!event && !invitation && here() === '/ik') document.getElementById('ikCrew')?.focus();
   }
   function unavailable(reason:string,retry=false) {
     hide();
@@ -175,7 +179,7 @@ function openBoard(event?:EventRef, target=0, token='') {
     const {host,jobs} = view;
     msg.textContent = note;
     body.inert = false;
-    title.textContent = token?'Uitnodiging om te helpen':event?'Taken bij dit optreden':'Mijn taken bij optredens';
+    title.textContent = token?'Uitnodiging om te helpen':event?'Taken bij dit optreden':t('myCrew.title');
     const intro = event ? `<p>${esc(event.caption)}</p>` : '';
     if (draft && host) {
       const job = jobs.find(j=>j.id===draft!.id);
@@ -225,10 +229,10 @@ function openBoard(event?:EventRef, target=0, token='') {
     const explanation = token ? `Je meldt je aan als <b>${esc(app.me?.name)}</b>. De band ziet je naam en beslist wie helpt. Je wordt geen bandlid.` :
       host ? 'Per taak bevestig je één helper. Andere aanmeldingen blijven op de reservelijst.' :
       event ? 'De band ziet je naam als je je aanmeldt. Na bevestiging vind je de instructies hier en onder Ik.' :
-      'Jouw aanmeldingen bij alle bands. Taken vervallen om 12.00 uur op de dag na het optreden.';
+      t('myCrew.note');
     body.innerHTML = `${intro}<div class="crewActions"><p class="small">${explanation}</p>${host?button('create',icon('plus')+' Taak plaatsen',true):''}</div>
       ${jobs.length ? jobs.map(j=>jobCard(j,host,!event)).join('') :
-      `<p>${event?'Voor dit optreden zijn nog geen taken geplaatst.':'Je hebt op dit moment geen taken.'}</p>`}`;
+      `<p>${event?'Voor dit optreden zijn nog geen taken geplaatst.':t('myCrew.empty')}</p>`}`;
     const card = (id:number)=>body.querySelector<HTMLElement>(`[data-crew-job="${id}"]`);
     if (link) {
       const j = jobs.find(j=>j.id===link!.id);
@@ -303,7 +307,7 @@ function openBoard(event?:EventRef, target=0, token='') {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-crew]');
     const action = b?.dataset.crew;
     if (!action || action==='save') return;
-    if (action==='close') { if (await discard()) close(); return }
+    if (action==='close') return; // the overlay checks for edits
     if (action==='retry') { void refresh(); return }
     if (!view || busy) return;
     const j = view.jobs.find(j=>j.id===Number(b!.closest<HTMLElement>('[data-crew-job]')?.dataset.crewJob));
@@ -345,9 +349,8 @@ function openBoard(event?:EventRef, target=0, token='') {
     await write({action,id:j.id,rev:j.rev,...(person?{person}:{}),...(token && action==='apply'?{token}:{})});
   };
   active = {close, hide, refresh};
-  dialog.oncancel = e=>{ if (!draft?.changed) return; e.preventDefault(); void discard().then(go=>{ if (go) close() }) };
   dialog.onclose = close;
-  dialog.showModal();
+  show({head:dialog.querySelector('header')!,busy:()=>busy,dirty:()=>false,onDismiss:()=>{void discard().then(go=>{if(go)close()})}});
   title.textContent = 'Taken bij optredens';
   msg.textContent = 'Taken laden…';
   void refresh();

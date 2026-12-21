@@ -1,5 +1,6 @@
 // Gegevens edits the same plain-text header as the editor. Untouched fields,
 // free-form titles, unknown keys, grips and the entire score stay verbatim.
+import { estimateKey } from '../song/progression.ts';
 import { FIELDS, linkParts, metaEnd, parseSong } from '../song/parse.ts';
 
 export const metaKeys = ['title','artist','key','capo','tempo','time','duration','tuning'] as const;
@@ -29,6 +30,12 @@ export function readMeta(src:string,parts: readonly string[]=[]):SongMeta {
   const song=parseSong(src,parts);
   const data=Object.fromEntries(metaKeys.map(k=>[k,song.meta[k]??''])) as Record<MetaKey,string>;
   return {...data,title:song.title,artist:song.artist,links:header(src,parts).links};
+}
+
+/** A proposal only. The normal metadata edit and revision path persists it on acceptance. */
+export function suggestedKey(src: string, parts: readonly string[] = []) {
+  const song = parseSong(src, parts);
+  return song.meta.key?.trim() ? '' : estimateKey(song.chords);
 }
 
 export function writeMeta(src:string,next:SongMeta,parts: readonly string[]=[]):string {

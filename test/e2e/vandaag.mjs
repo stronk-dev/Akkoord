@@ -227,6 +227,23 @@ try {
   await B.ev(`document.activeElement?.blur()`);
   check(await B.until(`const t=document.querySelector('.tile.flipped');return !!t&&[...t.querySelectorAll('.trow,.tnrow,button,.tmore')].every(e=>getComputedStyle(e).visibility==='visible')`, 14000), 'motion: a tile flipped its head to the second face; its rows and buttons stay in reach');
   check(await B.until(`return !document.querySelector('.tile.flipped')`, 8000), 'motion: and flipped back');
+  // One decision, one membership request and one direct message at the same
+  // time. The message has its own count and still opens the original thread.
+  const bram=(await call(B,'GET','/api/b/de-wolven/me')).j.id;
+  const dm=(await call(V,'POST',`/api/b/de-wolven/members/${bram}/gesprek`,{})).j.conv;
+  const taskCount=async()=> (await call(B,'GET','/api/b/de-wolven/me/overzicht')).j.todo_count;
+  const before=await taskCount();
+  for(const text of ['Gaan de standaards mee?','Ik neem er twee mee.'])
+    check((await call(V,'POST',`/api/b/de-wolven/convs/${dm}/messages`,{text})).status===201,'player sends a direct message');
+  await B.go('/b/de-wolven/vandaag');
+  check(await B.until(`const chat=document.querySelector('#jdChat');return chat?.innerText.includes('Wie schreef me')&&
+    chat.querySelector('.tv')?.textContent.includes('2 nieuwe berichten')&&chat.querySelector('a[data-kind=gesprek]')?.href.endsWith('/overleg/${dm}')&&
+    !document.querySelector('#jdTodo [data-kind=gesprek],#jdAccount [data-kind=gesprek]')&&
+    !!document.querySelector('#jdDecide [data-vote="${vote.id}"]')&&!!document.querySelector('#jdDecide [data-kind=request]')`),
+    'messages, a vote and a membership decision coexist in their own places');
+  check(await taskCount()===before,'two private messages do not add a task to Ik');
+  await B.click('#jdChat [data-kind=gesprek]');
+  check(await B.until(`return location.pathname.endsWith('/overleg/${dm}')&&document.querySelector('#vTalk .tkmain')?.textContent.includes('twee mee')`),'the message row opens the conversation');
   // Reduced motion: no flips, no spring.
   await B.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await B.go('/b/de-wolven/'); await ready(B);

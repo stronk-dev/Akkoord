@@ -17,6 +17,7 @@ import { batch } from './batch.ts';
 // Every conversation renders with conv.ts; the server decides who sees what.
 
 import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, menu, modal, settings, setSetting, nav, onCtx, type CtxItem } from './core.ts';
+import { partName } from './firstday.ts';
 import { contextLink } from './context.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
@@ -35,7 +36,7 @@ import { bandTalk, onCounts, openThread, refreshTalk, type Counts } from './over
 import { sceneLive } from './scene.ts';
 import { chordSign, openChords, type Chord } from './akkoorden.ts';
 import { installStaffCss } from './staff.ts';
-import { state as proposalState, decisionLabel, shortWhen, type Thread } from './threads.ts';
+import { decisionLabel, shortWhen, type Thread } from './threads.ts';
 import { avatar } from './avatar.ts';
 import { messageBandmate } from './gesprek.ts';
 import { joinedPleinen, loadPleinen, initPleinen, forumNews } from './pleinen.ts';
@@ -51,7 +52,7 @@ interface Profile { use_profile?: boolean; band: number; name: string; listed: b
   names?: { member: number; name: string; roles?: string[]; photo?: string }[] }
 interface ContactPerson { member: number; name: string; instrument?: string; state?: string }
 interface Conn { id: number; from: number; from_name: string; to: number; to_name: string; by: string; note?: string; state: string; incoming: boolean; space?: number; created_at: number }
-export interface Notice { credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
+export interface Notice { crew_start?: string; crew_part?: string; credit?: number; night?: string; expense?: number; event?: number; what?: string; event_kind?: string; id: number; kind: string; at: number; read: boolean; home?: string; home_slug?: string; by?: string; band?: string; conv?: number; conv_title?: string; space?: number; space_name?: string; message?: number; excerpt?: string; connection?: number; state?: string; batch?: number; count?: number; recording?: number; rec_name?: string; day?: string; t?: number; subject?: string; tier?: string; joining?: boolean; one_lid?: boolean; request?: number; post?: number; instrument?: string; plan_label?: string; page?: string; plein?: number; plein_title?: string; follow_band?: number; follow_card?: number; following?: boolean; lines?: { owner: string; title: string; page: string }[] }
 
 /** Scene → Bands (/scene/bands) and another band's card (/scene/bands/{id}). */
 export type DirRoute = { kind: 'bands' } | { kind: 'band'; id: number };
@@ -77,7 +78,7 @@ const audTip = (): Record<string, string> => ({
   direct: tr('talk.audDirectTip'),
 });
 /** The inbox filters: the ids stay Dutch (they are in the URL), the buttons follow the language. */
-const groupName = (g: string) => (({ Alles: tr('talk.all'), Ongelezen: tr('talk.unread'), Privé: tr('talk.audPrivate'), Ruimtes: tr('talk.spaces'), Band: tr('rail.band'), Pleinen: tr('talk.pleinen'), Onderwerpen: tr('talk.topics'), Voorstellen: tr('talk.proposals'), Stemmen: tr('talk.vote') }) as Record<string, string>)[g] ?? g;
+const groupName = (g: string) => (({ Alles: tr('talk.all'), Ongelezen: tr('talk.unread'), Privé: tr('talk.audPrivate'), Ruimtes: tr('talk.spaces'), Band: tr('rail.band'), Pleinen: tr('talk.pleinen'), Onderwerpen: tr('talk.topics'), Voorstellen: tr('talk.proposals') }) as Record<string, string>)[g] ?? g;
 const go = (path: string) => { if (here() + location.search + location.hash !== path) history.pushState(null, '', path); dispatchEvent(new PopStateEvent('popstate')) };
 
 function parse(p: string): Route {
@@ -239,7 +240,7 @@ function proposalStrip(open: Chord[], recent: Chord[], now: number) {
   };
   const total = open.length + recent.length;
   const more = (n: number) => n > 0 ? esc(tr('talk.moreVotes', { n })) : '';
-  return `<div class="chord-head">${open.length ? `<button type="button" class="sm" data-show-votes>${tr('talk.openVotes')} (${open.length})</button>` : `<b>${tr('talk.recentVotes')}</b>`}
+  return `<div class="chord-head">${open.length ? `<a class="btn sm" href="/overleg/onderwerpen?groep=Voorstellen" data-show-votes>${tr('talk.openVotes')} (${open.length})</a>` : `<b>${tr('talk.recentVotes')}</b>`}
     <span class="chord-wide">${more(total-Math.min(open.length,4)-Math.min(recent.length,3))}</span>
     <span class="chord-slim">${more(total-Math.min(open.length,3)-Math.min(recent.length,1))}</span></div>
     <div class="chord-line">${open.slice(0,4).map(link).join('')}${recent.slice(0,3).map(link).join('')}</div>`;
@@ -293,7 +294,6 @@ async function showInbox(main: HTMLElement) {
   const draw = () => {
     const now = Date.now();
     const {open, recent} = openChords(threads?.ok ? threads.j : [], app.me?.id ?? 0, now);
-    const voting = new Set(open.map(c => threadPath(c.thread)));
     const news = forumNews();
     const latest = new Map(news.map(n => [n.plein, n.at] as const).reverse());
     const rows: Row[] = [
@@ -307,19 +307,19 @@ async function showInbox(main: HTMLElement) {
       // Keep general discussion links, but don't repeat the same post as a plein preview.
       ...joinedPleinen().filter(p=>!p.muted && (!latest.has(p.id) || (p.last_at || 0)>latest.get(p.id)!)).map(p=>({group:'Pleinen',title:p.title,audience:'Plein',path:'/scene/plein/'+p.id,unread:p.unread?1:0,dot:true,at:p.last_at||0,by:p.last_by,body:p.last_body,icon:'globe'})),
       ...(threads?.ok ? threads.j : []).filter(t=>!t.closed_at || (t.decision && t.unread)).map(t=>({
-        group:t.decision?(t.decision.muted?'Onderwerpen':'Voorstellen'):proposalState(t)==='open' && !t.votes?.some(v=>v.member===app.me?.id)?'Stemmen':'Onderwerpen',title:t.title || t.song_title || t.recording_name || 'Onderwerp',
+        group:t.decision&&!t.decision.muted?'Voorstellen':'Onderwerpen',title:t.title || t.song_title || t.recording_name || 'Onderwerp',
         audience:[t.decision?decisionLabel(t):'Band',t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),
         path:threadPath(t),unread:t.unread,at:t.last_at||0,
         by:t.last_by, who:t.last_member, body:t.last_body, icon:t.decision ? 'users' : t.kind === 'topic' ? 'chat' : 'flag',
       }))
     ].sort((a,b)=>(b.unread?1:0)-(a.unread?1:0) || b.at-a.at);
-    const groups = ['Alles','Ongelezen',...new Set([...rows.map(r=>r.group), ...(open.length ? ['Stemmen'] : [])])];
+    const groups = ['Alles','Ongelezen',...new Set(rows.map(r=>r.group))];
     if (!groups.includes(group)) group='Alles';
     filters.innerHTML = groups.map(g=>`<button class="sm" data-group="${g}" aria-pressed="${g===group}">${groupName(g)}</button>`).join('');
     const term = input.value.toLocaleLowerCase().trim();
     strip.innerHTML = group === 'Alles' && !term ? proposalStrip(open, recent, now) : '';
     strip.hidden = !strip.innerHTML;
-    const matches = rows.filter(r=>(group==='Alles' || (group==='Stemmen' ? voting.has(r.path) : group==='Ongelezen'?r.unread:r.group===group)) && [r.title,r.audience,r.by,r.body].join(' ').toLocaleLowerCase().includes(term));
+    const matches = rows.filter(r=>(group==='Alles' || (group==='Ongelezen'?r.unread:r.group===group)) && [r.title,r.audience,r.by,r.body].join(' ').toLocaleLowerCase().includes(term));
     results.innerHTML = matches.map(r=>{
       const face = r.who && r.by ? avatar({ id: r.who, name: r.by.split(' · ')[0] }, 36) : `<span class="tkixic" aria-hidden="true">${icon(r.icon)}</span>`;
       const count = r.unread ? (r.dot ? `<b class="tkixn dot" aria-label="${tr('talk.new')}">${tr('talk.new')}</b>` : `<b class="tkixn" aria-label="${tr('talk.newCount', { n: r.unread })}">${r.unread > 99 ? '99+' : r.unread}</b>`) : '';
@@ -328,9 +328,6 @@ async function showInbox(main: HTMLElement) {
         ${line ? `<span class="small tkixl">${line}</span>` : ''}<small>${esc(r.audience)}</small></span></a>`;
     }).join('') || `<p class="small">${tr('talk.noneSelected')}</p>`;
     if (threads && !threads.ok) results.insertAdjacentHTML('beforeend',`<p class="small">${tr('talk.topicsFailed')}</p>`);
-  };
-  strip.onclick = e => {
-    if ((e.target as Element).closest('[data-show-votes]')) filters.querySelector<HTMLButtonElement>('[data-group=Stemmen]')?.click();
   };
   filters.onclick = e => {
     const b = (e.target as Element).closest<HTMLElement>('[data-group]');
@@ -354,7 +351,7 @@ async function bandmateItems(): Promise<CtxItem[]> {
 }
 
 async function showTopics(main: HTMLElement) {
-  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('talk.backToChannels')}">${icon('back')}</a><h2>${tr('talk.topicsAndProposals')}</h2></header><section id="bTalk" class="tkpanel"></section>`; await bandTalk($('bTalk'));
+  main.innerHTML = `<header><a class="sm btn tkback" href="/overleg/kanalen" data-a="side" aria-label="${tr('talk.backToChannels')}">${icon('back')}</a><h2>${tr('talk.topicsAndProposals')}</h2></header><section id="bTalk" class="tkpanel"></section>`; await bandTalk($('bTalk'), new URLSearchParams(location.search).get('groep') === 'Voorstellen' ? 'voorstellen' : undefined);
   const id = Number(new URLSearchParams(location.search).get('onderwerp'));
   if (id > 0 && route.kind === 'topics' && here().startsWith('/overleg/onderwerpen')) await openThread(id);
 }
@@ -612,7 +609,7 @@ async function showBandCard(main: HTMLElement, id: number) {
     if (ch && box.innerHTML) {
       document.title = `${ch.name} · Akkoord`;
       main.innerHTML = `<header>${full() ? `<a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a>` : ''}${icon('people')}<h2 id="tCardName">${esc(ch.name)}</h2></header><div class="tkpanel tkcard" id="tCardReleasesBox"></div>`;
-      if (!ch.own) $('tCardReleasesBox').insertAdjacentHTML('beforebegin', `<p class="tkpanel" id="tCardFollow">${followButton('band', id, !!ch.followed, ch.name)} <span class="small">Volgen is privé: ${esc(ch.name)} ziet niet wie volgt.</span></p>`);
+      if (!ch.own) $('tCardReleasesBox').insertAdjacentHTML('beforebegin', `<p class="tkpanel" id="tCardFollow">${followButton('band', id, !!ch.followed, ch.name)} <span class="small">${tr('follow.choice')} ${esc(tr('follow.private', {band:ch.name}))}</span></p>`);
       $('tCardReleasesBox').insertAdjacentHTML('beforebegin','<section id="tCardLive" hidden></section>');
       mountChannelLive($('tCardLive'),{kind:'band',id});
       $('tCardReleasesBox').append(...box.childNodes);
@@ -651,7 +648,7 @@ async function showBandCard(main: HTMLElement, id: number) {
       ${p.gigs?.length ? `<h3>Optredens</h3>${gigTimeline(p.gigs, 'tCardGigs')}` : ''}
       ${p.names?.length ? `<h3 id="tCardNames">Wie spelen er</h3>${faceList(p.names.map(n => ({ ...n, photo: n.photo && bp(n.photo) })), 'tCardFaces')}` : ''}
       ${p.shared ? `<p class="small">${icon('users')} Iemand van jullie speelt ook in ${esc(p.name)} en laat dat zien. Daarom zien jullie in de agenda soms <i>Bezet bij ${esc(p.name)}</i>: alleen de bandnaam en of het een optie is, nooit wat, waar of hoe laat.</p>` : ''}
-      ${own ? '' : `<p id="tCardFollow">${followButton('band', p.band, !!p.followed, p.name)} <span class="small">Volgen is privé: ${esc(p.name)} ziet niet wie volgt.</span></p>`}
+      ${own ? '' : `<p id="tCardFollow">${followButton('band', p.band, !!p.followed, p.name)} <span class="small">${tr('follow.choice')} ${esc(tr('follow.private', {band:p.name}))}</span></p>`}
       ${act}
       <div id="tCardPeople"></div>
       ${own ? '' : `<p class="small tkcardrep">${reportButton('band', p.band).replace('class="ctxi"', 'class="sm"')}</p>`}
@@ -883,7 +880,9 @@ async function submit(e: SubmitEvent) {
 let notices: Notice[] = [];
 const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   reminder: n => n.conv ? 'Wil je nog stemmen op het voorstel?' : `Wil je je beschikbaarheid voor ${esc(n.day)} (${esc(n.what)}) invullen?`,
-  crew: n => ({
+  crew: n => n.what?.startsWith('moved:') ? esc(n.crew_start
+    ? tr('crew.moved', {day: n.day ?? '', time: n.crew_start})
+    : tr('crew.movedPart', {day: n.day ?? '', part: partName(n.crew_part ?? '')})) : ({
     host: 'De aanmeldingen voor een taak zijn gewijzigd.',
     confirmed: 'Je helpt mee bij een optreden. Bekijk je taak en de afspraken.',
     declined: 'Je bent niet ingedeeld voor deze taak.',

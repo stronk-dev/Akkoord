@@ -17,7 +17,7 @@ import (
 const (
 	keyDefaultPlan = "default_plan"
 	keyPlanGrace   = "plan_grace_days"
-	// BasePlan is the plan a band falls back to when its period ends. It
+	// BasePlan is the floor for automatic plan changes. It
 	// always exists and can never be deleted.
 	BasePlan = "basis"
 	// DefaultGraceDays: how long a band keeps its plan after its end date.
@@ -37,7 +37,7 @@ func (s *Store) DefaultPlan(ctx context.Context) string {
 	return key
 }
 
-// PlanGraceDays: days between a plan's end date and the fallback to basis.
+// PlanGraceDays: days between a plan's end date and the next lower plan.
 func (s *Store) PlanGraceDays(ctx context.Context) int {
 	return s.intSetting(ctx, keyPlanGrace, DefaultGraceDays)
 }
@@ -108,7 +108,7 @@ var systemActor = Actor{Name: "Akkoord"}
 
 // ExpirePlans moves bands along their plan period: at the end date the band
 // enters grace (it keeps everything and is told); after the grace days it
-// falls back to basis. Nothing is deleted or locked: over a limit only new
+// steps down one plan. Nothing is deleted or locked: over a limit only new
 // growth stops, and export keeps working. Returns the bands that changed.
 func (s *Store) ExpirePlans(ctx context.Context) ([]int64, error) {
 	now := s.clock()
@@ -152,30 +152,36 @@ func (s *Store) ExpirePlans(ctx context.Context) ([]int64, error) {
 	return changed, nil
 }
 
-// fallBack puts a band whose period and grace ended on basis. The checked
-// until keeps a renewal that raced the tick from being undone.
+// The previous row in the operator's plan list, evaluated again at
+// expiration so deleting or reordering a plan cannot leave a stale key.
+func planBelow(ctx context.Context, q queryer, key string) (string, string, error) {
+	var next, label string
+	err := q.QueryRowContext(ctx, `SELECT p.key,p.label FROM plans p JOIN plans current ON current.key=?
+        WHERE p.key='basis' OR (current.key!='basis' AND (p.plan_rank,p.key)<(current.plan_rank,current.key))
+        ORDER BY p.key='basis',p.plan_rank DESC,p.key DESC LIMIT 1`, key).Scan(&next, &label)
+	return next, label, err
+}
+
+// Claim the same period under the write lock. Revision, limits, grace
+// and audit change together, and a concurrent renewal wins.
 func (s *Store) fallBack(ctx context.Context, ws, until int64) error {
-	var plan string
-	err := s.DB.QueryRowContext(ctx, `SELECT plan FROM workspaces WHERE id=? AND plan_until=?`, ws, until).Scan(&plan)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if plan != BasePlan {
-		base := BasePlan
-		if err := s.SetBandFeatures(ctx, systemActor, ws, &base, nil, nil); err != nil {
-			return err
-		}
-	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE workspaces SET plan_until=NULL WHERE id=? AND plan_until=?`, ws, until)
+		var plan string
+		err := tx.QueryRowContext(ctx, `UPDATE workspaces SET plan_until=NULL WHERE id=? AND plan_until=? RETURNING plan`, ws, until).Scan(&plan)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return nil
+		next, _, err := planBelow(ctx, tx, plan)
+		if err != nil {
+			return err
+		}
+		if plan != next {
+			if err = s.setBandFeaturesTx(ctx, tx, systemActor, ws, &next, nil, nil); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET status='active',status_reason='',status_note='',status_at=NULL
  WHERE id=? AND status='grace' AND status_reason='plan'`, ws); err != nil {
@@ -188,7 +194,7 @@ func (s *Store) fallBack(ctx context.Context, ws, until int64) error {
 		if plan == BasePlan {
 			return nil
 		}
-		return s.logTx(ctx, tx, systemActor, "plan_expired", name, plan+" → "+BasePlan)
+		return s.logTx(ctx, tx, systemActor, "plan_expired", name, plan+" → "+next)
 	})
 }
 
@@ -220,23 +226,24 @@ type PlanRequest struct {
 
 // BandPlan is what the band's lids see of their plan and use.
 type BandPlan struct {
-	Plan       PlanOffer    `json:"plan"`
-	Until      int64        `json:"until,omitempty"`
-	GraceUntil int64        `json:"grace_until,omitempty"`
-	Fallback   string       `json:"fallback"`
-	Status     BandStatus   `json:"status"`
-	Members    int          `json:"members"`
-	MaxMembers int          `json:"max_members"`
-	Storage    int64        `json:"storage"`
-	StorageMax int64        `json:"storage_max"`
-	Media      int64        `json:"media"`
-	MediaMax   int64        `json:"media_max"`
-	Features   Capabilities `json:"features"`
-	MayInvite  bool         `json:"may_invite"`
-	MayPublic  bool         `json:"may_public"`
-	MaxFile    int64        `json:"max_file_mb"`
-	Offers     []PlanOffer  `json:"offers"`
-	Request    *PlanRequest `json:"request,omitempty"`
+	Plan          PlanOffer    `json:"plan"`
+	Until         int64        `json:"until,omitempty"`
+	GraceUntil    int64        `json:"grace_until,omitempty"`
+	Fallback      string       `json:"fallback"`
+	FallbackLabel string       `json:"fallback_label"`
+	Status        BandStatus   `json:"status"`
+	Members       int          `json:"members"`
+	MaxMembers    int          `json:"max_members"`
+	Storage       int64        `json:"storage"`
+	StorageMax    int64        `json:"storage_max"`
+	Media         int64        `json:"media"`
+	MediaMax      int64        `json:"media_max"`
+	Features      Capabilities `json:"features"`
+	MayInvite     bool         `json:"may_invite"`
+	MayPublic     bool         `json:"may_public"`
+	MaxFile       int64        `json:"max_file_mb"`
+	Offers        []PlanOffer  `json:"offers"`
+	Request       *PlanRequest `json:"request,omitempty"`
 }
 
 // BandPlanOf reads a band's plan, use against its limits, features and the
@@ -261,7 +268,10 @@ func (s *Store) BandPlanOf(ctx context.Context, ws, mediaLimit int64) (BandPlan,
 		v.Until = until.Int64
 		v.GraceUntil = until.Int64 + int64(s.PlanGraceDays(ctx))*86400
 	}
-	v.Fallback = BasePlan
+	v.Fallback, v.FallbackLabel, err = planBelow(ctx, s.DB, l.Plan.Key)
+	if err != nil {
+		return v, err
+	}
 	q, err := s.UploadQuota(ctx, ws, mediaLimit)
 	if err != nil {
 		return v, err
@@ -273,7 +283,7 @@ func (s *Store) BandPlanOf(ctx context.Context, ws, mediaLimit int64) (BandPlan,
 	if v.Features, err = s.Features(ctx, ws); err != nil {
 		return v, err
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT key,label,description FROM plans WHERE offered AND key!=? ORDER BY key=?2 DESC,label COLLATE NOCASE,key`, l.Plan.Key, BasePlan)
+	rows, err := s.DB.QueryContext(ctx, `SELECT key,label,description FROM plans WHERE offered AND key!=? ORDER BY key=?2 DESC,plan_rank,key`, l.Plan.Key, BasePlan)
 	if err != nil {
 		return v, err
 	}

@@ -7,6 +7,7 @@
 // why others are not), Vragen, the Interesse answers, composing the
 // proposal and, once sent, the agreement card (afspraken.ts).
 import { $, api, esc, toast, mascot } from './core.ts';
+import { t } from './i18n.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { cardHtml, CARD_CSS, KIND, PRESENT, euro, eveningDay, cardState, type EveningCard, type CardLine } from './afspraken.ts';
@@ -18,7 +19,7 @@ interface Req {
   same_client: number; confirmed: number; lines: number; replace_needed?: boolean; cancelled_at?: number; deleted_at?: number; purged_at?: number;
 }
 interface Cand { band: number; name: string; region: string; kinds: string[]; for_fun: boolean; min_fee: number; own_pa: number; set_length: string; musicians: number; fee_low: number; fee_high: number; wider?: boolean }
-interface Ask { band: number; name: string; public_slug?: string; asked_at: number; deadline: number; answer: string; note?: string; role?: string; fee_low: number; fee_high: number; again?: boolean }
+interface Ask { availability?: { yes: number; total: number }; band: number; name: string; public_slug?: string; asked_at: number; deadline: number; answer: string; note?: string; role?: string; fee_low: number; fee_high: number; again?: boolean }
 interface View { request: Req; call_organiser?: boolean; candidates: Cand[]; asks: Ask[]; card?: EveningCard; ask_max: number }
 
 const CSS = `
@@ -192,7 +193,7 @@ async function detail() {
   const cands = closed ? '' : v.candidates.map(x => `<div class="medband"><label><input type="checkbox" data-pick="${x.band}"${sel.has(x.band) ? ' checked' : ''}${q.state === 'nieuw' ? ' disabled' : ''}> ${esc(x.name)}</label>
       <span class="small">${esc(reason(x, q))}</span></div>`).join('') || `<p class="small">Geen boekbare band in ${esc(regions[q.region] ?? q.region)} is vrij op ${esc(eveningDay(q.day))}. Bel de organisator: ruimere regio, een andere datum of voor de lol?</p>`;
   const askRows = asks.map(a => `<div class="medband" data-ask="${a.band}"><b>${esc(a.name)}</b>
-      <span class="small">${a.answer === 'interesse' ? `<span class="int">Interesse</span>${a.note ? ' · “' + esc(a.note) + '”' : ''}` : 'Gevraagd · wacht tot ' + esc(new Date(a.deadline * 1000).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }))}
+      <span class="small">${a.answer === 'interesse' ? `<span class="int">Interesse</span>${a.availability ? ` · <span class="medFree">${t('mediation.free', { count: a.availability.yes, total: a.availability.total })}</span>` : ''}${a.note ? ' · “' + esc(a.note) + '”' : ''}` : 'Gevraagd · wacht tot ' + esc(new Date(a.deadline * 1000).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }))}
       ${a.role === 'gekozen' ? ' · in het voorstel' : a.role === 'reserve' ? (a.again ? ' · reservelijst: nog steeds vrij? gevraagd' : ' · reservelijst') : ''} · ${euro(a.fee_low)}–${euro(a.fee_high)} p.p.</span></div>`).join('');
   const compose = !c && interest.length && !closed ? `<section class="medcol" id="medCompose"><h2>${icon('list')} Voorstel</h2>
       <p class="small">Kies bands die Interesse hebben, zet tijden en gage per regel. Niet gekozen bands komen op de reservelijst.</p>

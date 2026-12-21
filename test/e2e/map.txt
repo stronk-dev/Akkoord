@@ -165,6 +165,17 @@ test/e2e/reach-plan.test.mjs    NONE
 test/e2e/*.mjs                  SELF
 test/e2e/song-actions.mjs        bands embed followset gig i18n import journeys judge kant nightpage overleg pen played player practice recordings review samples signedout songrecs sources spotify tracks tracksplay
 test/e2e/wide-indexes.mjs       widescreen
+test/e2e/wideobjects.mjs        SELF
+test/e2e/demo-band.mjs          wideobjects
+test/e2e/song-actions.mjs       wideobjects
+web/src/app/afspraak.ts         wideobjects
+web/src/app/setlists.ts         wideobjects
+web/src/app/songs.ts            wideobjects
+web/src/app/objectpage.ts       wideobjects
+web/src/app/recordings.ts       wideobjects
+web/src/app/bottom.ts           wideobjects
+web/src/app/recplayer.ts        wideobjects
+web/src/app/nowplaying.ts       wideobjects
 web/src/app/prikbord.ts         widescreen
 web/src/app/pleinen.ts          widescreen
 web/src/app/tiers.ts            widescreen
@@ -191,6 +202,12 @@ web/src/app/bands.ts            bands band signin availability admin widescreen 
 web/src/app/bandswitch.ts       bands reach
 web/src/app/badges.ts           bands admin social signin tiers lineup plans
 web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord repertoire widescreen plans release bemiddeling songs pleinen
+web/src/app/ik.ts               wideforms
+web/src/app/settingsui.ts       wideforms
+web/src/app/ikoverzicht.ts      wideforms
+web/src/app/beheer.ts           wideforms
+web/src/app/adminmachines.ts    wideforms
+web/src/app/account.ts          wideforms
 web/src/app/ik.ts               spotify i18n band bands offline embed signin admin signedout about trust profile datarights gig wbw notify widescreen offlinenext
 web/src/app/profile.ts          band bands social review
 web/src/app/camera.ts           band
@@ -1082,7 +1099,7 @@ internal/store/nightlink.go              sessies sessionpage
 internal/store/nightindex.go             sessies sessionpage
 
 # Object pages on a phone (U90): the compact header, the session and the take
-web/src/app/objectpage.ts                objectpage sessionpage nightpage reach
+web/src/app/objectpage.ts                objectpage sessionpage nightpage reach offline followset
 web/src/app/recordings.ts                objectpage
 web/src/app/sessionpage.ts               objectpage
 web/src/app/reclib.ts                    objectpage
@@ -1099,7 +1116,12 @@ testdata/keysig/**                       NONE
 # Gig assignments and manual participation reminders
 internal/server/crew*.go         crew tiers availability
 internal/store/crew.go           crew availability
-web/src/app/crew.ts              crew
+web/src/app/crew.ts              crew ik
+web/src/app/firstday.ts          crew
+web/src/app/today.ts             crew tiers
+internal/server/start.go         crew
+internal/server/overzicht.go     crew
+internal/db/migrations/0188_move_crew.sql crew availability
 test/e2e/crew.mjs                SELF
 web/src/app/ik.ts                crew notify
 web/src/app/planner.ts           crew notify
@@ -1162,6 +1184,7 @@ web/src/app/today.ts            gear
 web/src/app/bandplan.ts         plans
 internal/server/plans.go        plans admin
 internal/store/plans.go         plans admin partijen jobs
+internal/db/migrations/0187_plan_order.sql plans admin
 test/e2e/plans.mjs              SELF
 # plan notices (bell and push): the decision and the end-date reminder
 internal/store/notices.go       plans notify
