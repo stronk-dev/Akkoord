@@ -91,7 +91,7 @@ try {
   check((await X.ev(req('GET',`/api/releases/${hidden.id}`))).status===404,'the restricted release is inaccessible by id');
   await target(X,row+' [data-play-release]','discovery');
   await X.ev(`const el=document.querySelector('${row} b');el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`);
-  check(await X.until(`const m=document.querySelector('.ctx[aria-label="Uitgave"]');return m&&['Afspelen','Uitgave openen','Bewaren'].every(t=>m.textContent.includes(t))`),'right-click offers the row actions');
+  check(await X.until(`const m=document.querySelector('.ctx[aria-label="Release"]');return m&&['Afspelen','Release openen','Bewaren'].every(t=>m.textContent.includes(t))`),'right-click offers the row actions');
   await X.ev(`document.querySelector('.ctx [role=menuitem]').click()`);
   check(await find(X,'#recNow [data-volg=band][aria-pressed=false]'),'Nu speelt offers Volgen');
   await X.click('#recNow [data-volg=band]');

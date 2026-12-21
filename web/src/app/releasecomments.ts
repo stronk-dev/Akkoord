@@ -1,3 +1,4 @@
+import { t as pubText } from './i18n.ts';
 import { api, arm, esc, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { previewFrom } from './preview.ts';
@@ -20,7 +21,7 @@ export function releaseWave(x: Release) {
   return `<div class="relTimeline">
       <div class="relPins" hidden></div>
       <div class="relScrub">${shape}<i></i>
-      <input type="range" min="0" max="${duration(x)}" step="1" value="0" aria-label="Kies een moment op de uitgave"></div>
+      <input type="range" min="0" max="${duration(x)}" step="1" value="0" aria-label="${pubText('publish.position')}"></div>
       <div class="row"><button class="sm" type="button" data-at-comment>${icon('chat')} Reageer op <span>0:00</span></button>
       <button class="sm" type="button" data-at-now>Waar ik nu luister</button></div>
     </div>`;
@@ -67,7 +68,7 @@ export function bindDiscussion(root: HTMLElement, x: Release) {
   function now() {
     const bar = root.querySelector<HTMLInputElement>('ak-preview[data-current] input[type=range]');
     if (bar) select(Math.round(Number(bar.value) * 1000));
-    else toast('Speel de uitgave eerst af of kies een plek op de golfvorm.');
+    else toast(pubText('publish.pickTime'));
   }
   text.onfocus = () => {
     if (!parent && !picked && !text.value && root.querySelector('ak-preview[data-current]')) now();

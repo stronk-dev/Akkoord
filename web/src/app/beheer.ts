@@ -1273,7 +1273,7 @@ async function drawReports(body: HTMLElement) {
   const rows=ui.local(r.j,x=>({at:x.at,category:x.state,terms:[x.id,x.target_label,x.target_band,x.reporter,x.category,CAT[x.category],x.note]}));
   const card = (x: Report) => `<div class="admcard${x.state === 'open' ? ' on' : ''}" data-report-card="${x.id}"><h3>${esc(x.target_label || x.kind)} <span class="admpill">${esc(CAT[x.category] ?? x.category)}</span>
       ${x.probation ? '<span class="admpill">nieuw account</span>' : ''}${x.hidden ? '<span class="admpill">verborgen</span>' : ''}${x.frozen_until ? '<span class="admpill">bevroren</span>' : ''}${x.state !== 'open' ? ` <span class="admpill">${x.state === 'dismissed' ? 'afgewezen' : 'afgehandeld'}</span>` : ''}</h3>
-    <p class="small">Gemeld door ${esc(x.reporter)} · ${day(x.at)} · ${esc(({ message: 'bericht', member: 'persoon', band: 'band', release: 'uitgave', secret_link:'geheime luisterlink', rec: 'aanbeveling', release_comment: 'reactie op een uitgave', live_chat:'livechat' } as Record<string, string>)[x.kind] ?? x.kind)}${x.target_band ? ' · band ' + esc(x.target_band) : ''}</p>
+    <p class="small">Gemeld door ${esc(x.reporter)} · ${day(x.at)} · ${esc(({ message: 'bericht', member: 'persoon', band: 'band', release: planText('publish.releaseItem'), secret_link:'geheime luisterlink', rec: 'aanbeveling', release_comment: planText('publish.comment'), live_chat:'livechat' } as Record<string, string>)[x.kind] ?? x.kind)}${x.target_band ? ' · band ' + esc(x.target_band) : ''}</p>
     ${x.note ? `<p>“${esc(x.note)}”</p>` : ''}
     ${x.notice ? `<p class="small" data-notice="${esc(x.notice.code)}">Melding zonder account, kenmerk <b>${esc(x.notice.code)}</b>${x.notice.role ? ` · ${x.notice.role === 'rechthebbende' ? 'de rechthebbende' : 'namens de rechthebbende'}` : ''}${x.notice.name || x.notice.contact ? ` · ${esc(x.notice.name ?? '')} (${esc(x.notice.contact ?? '')})` : ' · contact verlopen'}. Je toelichting en de beslissing staan op /melden/${esc(x.notice.code)}${x.notice.contact?.includes('@') ? ' en gaan per mail als mail aanstaat' : ''}.</p>` : ''}
     <ol class="admsnap">${x.snapshot.map(s => `<li${s.reported ? ' class="rep"' : ''}><b>${esc(s.who ?? '')}</b> ${esc(s.text)}</li>`).join('')}</ol>
@@ -1721,7 +1721,7 @@ function drawPublicDiscover(box: HTMLElement) {
   box.innerHTML = `<section><h3>Openbare luisterpagina</h3>
     <form class="admcard form" id="admDiscover">
       <label class="admswitch"><input type="checkbox" name="discover"${c.public_discover ? ' checked' : ''}> Luisterpagina en RSS-feed aan</label>
-      <p class="small">Iedereen kan zonder account het nieuwste eigen werk van bands en muzikanten beluisteren. Alleen uitgaven die al op hun openbare pagina staan komen in dit overzicht.</p>
+      <p class="small">${planText('publish.discover')}</p>
       <p class="small">Als je dit uitzet, blijven de eigen pagina’s van bands en muzikanten bereikbaar.</p>
       <div class="admrow"${c.public_discover ? '' : ' hidden'}><a class="btn" href="/luisteren" target="_blank" rel="noopener">Luisterpagina openen</a>
         <a class="btn" href="/luisteren/feed.rss" target="_blank" rel="noopener">RSS-feed openen</a></div>
@@ -1743,9 +1743,9 @@ function drawReleaseCovers(box: HTMLElement) {
   const c = ov!.config;
   box.innerHTML = `<section><h3>${icon('send')} Covers uitbrengen</h3>
     <form class="admcard form${c.release_covers ? '' : ' on'}" id="admCovers"><label class="admswitch"><input type="checkbox" name="covers"${c.release_covers ? ' checked' : ''}> Covers uitbrengen binnen de server</label>
-    <p class="small">Aan: een band kan een cover (een take zonder het vinkje <i>Eigen werk</i>) uitbrengen voor iedereen die op deze server is ingelogd. Uit: een cover bereikt hooguit de eigen aanhang van de band, en uitgaven die verder gingen gaan terug naar de aanhang. Openbaar en downloaden kan alleen met eigen werk, wat je hier ook kiest. Ook met <code>akkoord admin set release_covers off</code>.</p></form>
+    <p class="small">${planText('publish.covers')} ${planText('publish.adminCommand')} <code>akkoord admin set release_covers off</code>.</p></form>
     <form class="admcard form" id="admSecretCaps"><h3>Geheime luisterlinks</h3>
-    <p class="small">Voor één uitgave, ook een cover. Wie de link heeft, kan zonder account luisteren. Standaard geldt de link 14 dagen en 20 luisterbeurten, of minder als je hier een lager maximum kiest.</p>
+    <p class="small">${planText('publish.previewLimit')}</p>
     <div class="admrow">
       <label class="field"><span>Maximaal aantal dagen</span><input required name="days" type="number" min="1" max="90" value="${c.secret_caps.days}"></label>
       <label class="field"><span>Maximaal aantal luisterbeurten</span><input required name="plays" type="number" min="1" max="500" value="${c.secret_caps.plays}"></label>

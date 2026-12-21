@@ -117,7 +117,7 @@ function recordingRow(x: OwnRec) {
         <small>${[status, hint].filter(Boolean).join(' · ')}</small></header>
       ${ready ? `<audio controls preload="none" aria-label="${esc(x.name || 'Opname')}" src="${esc(x.audio)}"></audio>` : ''}
       <div class="oacts">
-        ${x.upload && x.shareable ? `<a class="btn sm" href="/ik/muzikantkaart#mkChannel-${x.id}">${icon('send')} ${x.release ? 'Uitgave beheren' : 'Uitbrengen…'}</a>` : ''}
+        ${x.upload && x.shareable ? `<a class="btn sm" href="/ik/muzikantkaart#mkChannel-${x.id}">${icon('send')} ${x.release ? t('publish.manage') : 'Uitbrengen…'}</a>` : ''}
         ${ready ? `<button type="button" class="sm" data-rename="${x.id}">${icon('pencil')} Naam</button>
         <a class="btn sm" href="${esc(download(x))}" download="${esc(x.name + '.' + x.ext)}">${icon('download')} Downloaden</a>` : ''}
         <button type="button" class="sm" data-drop-rec="${x.id}">${icon('x')} Verwijderen</button>
@@ -243,7 +243,7 @@ function bindRows(root: HTMLElement, recordings: OwnRec[], items: OwnItem[]) {
     row.querySelector<HTMLButtonElement>('[data-drop-rec]')!.onclick = async () => {
       const what = [day(x.day), clock(x.duration)].filter(Boolean).join(', ');
       if (!await modal({ title: `${x.name || 'Opname'} verwijderen?`, icon: 'warn', ok: 'Opname verwijderen',
-        note: `De opname${what ? ` (${esc(what)})` : ''} gaat voorgoed weg${x.selected ? ', ook van je Muzikantkaart' : ''}. ${x.release ? 'Ook je uitgave en de aankondiging verdwijnen. ' : ''}Dit kan niet ongedaan.${x.state === 'ready' ? ` <a href="${esc(download(x))}" download>Eerst downloaden</a>` : ''}` })) return;
+        note: `De opname${what ? ` (${esc(what)})` : ''} gaat voorgoed weg${x.selected ? ', ook van je Muzikantkaart' : ''}. ${x.release ? t('publish.delete')+' ' : ''}Dit kan niet ongedaan.${x.state === 'ready' ? ` <a href="${esc(download(x))}" download>Eerst downloaden</a>` : ''}` })) return;
       const d = await api('DELETE', endpoint(x));
       toast(d.ok ? 'Opname verwijderd.' : 'Verwijderen lukte niet.', 3000, d.ok ? 'nod' : 'shake');
       if (d.ok) void showOwnRecordings(root);

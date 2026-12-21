@@ -217,13 +217,13 @@ article:only-child audio{grid-column:3;grid-row:1/3}}
 <label>Soort<select name="soort"><option value="">Alle soorten</option><option value="demo" {{if eq .Kind "demo"}}selected{{end}}>Demo</option><option value="live" {{if eq .Kind "live"}}selected{{end}}>Live</option><option value="studio" {{if eq .Kind "studio"}}selected{{end}}>Studio</option></select></label>
 <button class="btn pri">Filteren</button>{{if or .Genre .Region .Kind .Next}}<a class="btn" href="/luisteren">Alles tonen</a>{{end}}
 </form>
-<section aria-label="Uitgaven">
+<section aria-label="Releases">
 {{range .Items}}<article>
 {{if .Cover}}<img class="cov" loading="lazy" src="{{.Cover}}" alt="">{{else}}<div class="cov" aria-hidden="true"><span>{{.Initials}}</span></div>{{end}}
 <div><h2><a href="{{.Path}}">{{.Title}}</a></h2><a href="{{.ArtistURL}}">{{.Artist}}</a></div>
 <p>{{.Meta}}</p>
 {{if .Audio}}<audio controls preload="none" src="{{.Audio}}" aria-label="{{.Title}} van {{.Artist}}"></audio>{{end}}
-</article>{{else}}<p>{{if or .Genre .Region .Kind}}Geen uitgaven met deze filters.{{else}}Er zijn nog geen openbare uitgaven.{{end}}</p>{{end}}
+</article>{{else}}<p>{{if or .Genre .Region .Kind}}Geen releases met deze filters.{{else}}Er zijn nog geen openbare releases.{{end}}</p>{{end}}
 </section>
-{{if .Next}}<a class="btn" href="{{.Next}}">Oudere uitgaven</a>{{end}}
+{{if .Next}}<a class="btn" href="{{.Next}}">Oudere releases</a>{{end}}
 </main></body></html>`))

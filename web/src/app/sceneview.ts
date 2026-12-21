@@ -1,7 +1,7 @@
 import { t as tx } from './i18n.ts';
 // Scene: the rail item for what happens beyond the band (UX §4n, §4v;
 // band leader, 16 Dec 2026).
-// Tabs Voor jou | Luisteren | Pleinen | Prikbord | Spelen | Gids over one pane:
+// Tabs Voor jou | Luisteren | Pleinen | Prikbord | Uitagenda | Gids over one pane:
 //
 //   /scene                      personal overview (scenevoorjou.ts)
 //   /scene/spelen               the hub agenda (scene.ts)
@@ -19,8 +19,8 @@ import { t as tx } from './i18n.ts';
 // The forum (Pleinen), the Prikbord and Muzikanten are for musicians (UX
 // §4n): a lid or invaller, or anyone let in whose Muzikantkaart is on
 // (musician(); the server's store.PleinReader). Aanhang start on Luisteren,
-// with Spelen alongside until their card is on; a former member (oud-lid) or
-// someone in no band keeps Spelen, the Prikbord and Muzikanten (their home, the
+// with Uitagenda alongside until their card is on; a former member (oud-lid) or
+// someone in no band keeps Uitagenda, the Prikbord and Muzikanten (their home, the
 // server's homeRoutes), and the Pleinen with the card on. The band directory
 // is for lids and invallers; a band's page shows aanhang and former members
 // only its releases, and a release page is anyone's who may see it (the

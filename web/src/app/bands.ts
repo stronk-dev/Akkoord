@@ -113,8 +113,8 @@ export function bandMenu(anchor: HTMLElement) {
     { label: 'Agenda van al je bands', icon: 'calendar', run: () => { history.pushState(null, '', '/ik/agenda'); dispatchEvent(new PopStateEvent('popstate')) } },
     { label: 'Bij een andere band aansluiten', icon: 'link', hint: 'Met een uitnodigingscode', run: joinWithCode });
   if (app.me?.band_start === 'direct') items.push({ label: t('bandStart.title'), icon: 'plus', hint: t('bandStart.direct'), run: newBand });
-  // Aanhang stop following; someone waiting withdraws (lid and invaller leave through Overdracht).
-  if (tier() === 'aanhang') items.push('-', { label: `${app.me?.workspace.name ?? 'Deze band'} niet meer volgen…`, icon: 'leave', danger: true, run: leaveCurrent });
+  // Entourage members leave the band; someone waiting withdraws (lid and invaller leave through Overdracht).
+  if (tier() === 'aanhang') items.push('-', { label: t('set.unfollow', { band: app.me!.workspace.name }), icon: 'leave', danger: true, run: leaveCurrent });
   if (tier() === 'wacht') items.push('-', { label: t('wait.withdraw') + '…', icon: 'x', danger: true, run: leaveCurrent });
   menu(anchor, items, 'Je bands');
 }
@@ -146,15 +146,15 @@ export async function newBand() {
   switchTo(r.j.slug, '/band/leden');
 }
 
-/** Niet meer volgen (aanhang) or Verzoek intrekken (waiting): out of this band
- *  only, after a confirmation. With no band left, the devices are signed out. */
+/** Uit de aanhang or Verzoek intrekken (waiting): out of this band
+ *  only, after a confirmation. The account stays signed in. */
 export async function leaveCurrent() {
   const name = app.me?.workspace.name ?? 'deze band', waiting = tier() === 'wacht';
   const others = otherBands().length;
   const ok = await modal(waiting
     ? { title: t('wait.withdrawAsk', { band: name }), icon: 'x', note: t('wait.withdrawNote'), ok: t('wait.withdraw') }
-    : { title: `${name} niet meer volgen?`, icon: 'leave', ok: 'Niet meer volgen',
-      note: `Je ziet dan niets meer van ${esc(name)}: geen optredens, kanaal of opnames. ${others ? 'Je andere bands blijven zoals ze zijn.' : 'Je zit verder in geen band. Je blijft ingelogd en houdt Ik: je account, instellingen en gegevens.'} Terugkomen kan met een nieuwe uitnodiging of via de bandpagina.` });
+    : { title: t('publish.leaveAsk', { band: name }), icon: 'leave', ok: t('publish.leave'),
+      note: t('publish.leaveNote', { band: esc(name) }) + ' ' + t(others ? 'publish.leaveOthers' : 'publish.leaveLast') });
   if (!ok) return;
   const r = await api<{ bandless: boolean }>('POST', '/api/band/leave');
   if (!r.ok) { toast(r.status === 409 ? 'Uit de band gaan doe je met Overdracht (Band → Leden).' : 'Dat lukte niet. Probeer het zo opnieuw.', 6000, 'shake'); return }

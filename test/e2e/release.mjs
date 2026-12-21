@@ -4,7 +4,7 @@
 // refused. A bandmate and an aanhang member see it on the band page and on
 // its own page; a musician of another band gets the 404 page until the
 // release goes to the scene; a band the lids blocked and a visitor without an
-// account never see it. Band → Bandpagina → Uitgaven edits and withdraws it; a
+// account never see it. Band → Bandpagina → Releases edits and withdraws it; a
 // withdrawn release is gone for everyone. Screenshots at 1440 and 390.
 // usage: node test/e2e/release.mjs <baseURL> <invite (new band)> <invite2 (same band, direct)> <invite3 (another band)> <invite4 (a band to block)>
 import { clip, releaseClip } from './video-standalone.mjs';
@@ -83,7 +83,7 @@ try {
     'the take leads with its waveform; Wie hoort dit? stands at Band');
   check(await A.until(`return document.querySelector('#rMain [data-step=release]:not([disabled])')`), 'the ladder offers Uitgebracht');
   await A.click('#rMain [data-step=release]');
-  check(await A.until(`return document.getElementById('ladAsk')?.open&&/wie de uitgave kan openen/.test(ladAsk.textContent)`), 'Uitbrengen asks first, naming who can hear it');
+  check(await A.until(`return document.getElementById('ladAsk')?.open&&/wie de release kan openen/.test(ladAsk.textContent)`), 'Uitbrengen asks first, naming who can hear it');
   await A.click('#ladAsk [data-lad=ok]');
   check(await A.until(`const d=document.getElementById('relDlg');return d?.open&&d.querySelector('[name=title]').value==='Lantaarn'&&d.querySelector('[name=aud][value=aanhang]').checked&&!d.querySelector('[name=down]').checked&&d.querySelector('[name=down]').disabled`),
     'the form: the song title, Band en aanhang, no download (not eigen werk)');
@@ -139,7 +139,7 @@ try {
   check(await X.until(`return document.getElementById('relGone')`, 8000), 'another band gets the not-found page');
   check((await X.ev(req('GET', `/api/releases/${rel.id}`))).status === 404, 'and a 404 from the server');
 
-  // ----- Band → Bandpagina → Uitgaven: to the scene -----
+  // ----- Band → Bandpagina → Releases: to the scene -----
   await A.go('/band/bandpagina');
   check(await A.until(`return document.querySelector('#bRelList [data-release="${rel.id}"]')&&!document.getElementById('uitgaven').hidden`, 8000), 'Band → Bandpagina lists the release');
   await shot(A, 'uitgaven', '#uitgaven');

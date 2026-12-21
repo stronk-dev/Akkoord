@@ -94,7 +94,7 @@ try {
   check(await X.ev(`return document.getElementById('tCardFollow').textContent.includes('Volgen: je hoort nieuws. Aanhang: je zit erbij.')`), 'the band card explains following and joining');
   check(await X.ev(`return /niet wie volgt/.test(document.getElementById('tCardFollow').textContent)`), 'it says following is private');
   await X.click('#tCardFollow [data-volg=band]');
-  check(await X.until(`return document.querySelector('#tCardFollow [data-volg=band]')?.getAttribute('aria-pressed')==='true'&&/Je volgt De Wolven/.test(${toast.slice(7)})`), 'Volgend, with a toast');
+  check(await X.until(`return document.querySelector('#tCardFollow [data-volg=band]')?.getAttribute('aria-pressed')==='true'&&document.querySelector('#tCardFollow [data-volg=band]').textContent.trim()==='Volgend'&&/Je volgt De Wolven/.test(${toast.slice(7)})`), 'Volgend, with a toast');
   await shot(X, 'bandcard', '#tCardFollow');
   await B.go(`/scene/bands/${wolven}`);
   check(await B.until(`return document.getElementById('tCardOwn')`, 8000) && !(await B.ev(`return !!document.querySelector('[data-volg]')`)), 'a member sees no Volgen on their own band');

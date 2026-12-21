@@ -1,6 +1,6 @@
 // Band: the band as a whole (UX §4ad, U40d). Header (logo, name, bio) and tabs:
 //   /band                    Overzicht    tiles (bandoverzicht.ts): Klaar voor {dag}?, Leden (the faces), Dit jaar,
-//                                         Uitgaven and Plan en opslag; then #kroniek: the band's timeline (lineup.ts)
+//                                         Releases and Plan en opslag; then #kroniek: the band's timeline (lineup.ts)
 //   /band/leden              Leden        #wacht (departures, In memoriam, requests, approvals, reclaims),
 //                                         #ledenlijst, #uitnodigen (invite, active links, Iemand zoeken),
 //                                         #afspraken (Bandregels) and #leerlijst (lineup.ts)
@@ -400,10 +400,10 @@ function header(me: NonNullable<typeof app.me>) {
 
 /** Open the band's posts in place, keeping a draft while reading. */
 function kanaalPane(me: NonNullable<typeof app.me>) {
-  return `<h3 id="kanaalH">${icon('chat')} Kanaal</h3>
+  return `<h3 id="kanaalH">${icon('chat')} ${titleText('publish.bandPosts')}</h3>
     <p class="small">Nieuws voor jullie aanhang, de Scene of iedereen.</p>
     <div class="row">${may('beheer') ? `<button type="button" class="pri sm" id="bPost" aria-controls="bChannelPanel">${icon('send')} Bericht plaatsen</button>` : ''}
-      <button type="button" class="sm" id="bChannel" aria-controls="bChannelPanel">Kanaal bekijken</button>
+      <button type="button" class="sm" id="bChannel" aria-controls="bChannelPanel">${titleText('publish.seePosts')}</button>
       <button type="button" class="sm" id="bChannelClose" hidden>Sluiten</button></div>
     <div id="bChannelPanel" data-band="${me.workspace.id}" hidden></div>`;
 }
@@ -562,8 +562,8 @@ function draw() {
       <section id="kroniek" class="bpane bsec" aria-labelledby="kroniekH"><h3 id="kroniekH">${icon('calendar')} Kroniek</h3><div id="bKron" class="bpane"></div></section>
       <div id="bPageTop" class="bpane"><p class="small bpstate" id="bpState" role="status" hidden></p>
         <nav class="jlinks lnjump" aria-label="Naar een deel van Bandpagina">
-          <a class="btn sm" href="/band/bandpagina#kanaal">Kanaal</a>
-          <a class="btn sm lidonly" href="/band/bandpagina#uitgaven">Uitgaven</a>
+          <a class="btn sm" href="/band/bandpagina#kanaal">${titleText('firstchannel.posts')}</a>
+          <a class="btn sm lidonly" href="/band/bandpagina#uitgaven">${titleText('firstchannel.releases')}</a>
           <a class="btn sm" href="/band/bandpagina#bPageBox">Pagina bewerken</a>
           <a class="btn sm" href="/band/bandpagina#gevonden">Gevonden worden</a>
         </nav>

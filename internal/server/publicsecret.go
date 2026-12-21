@@ -117,7 +117,7 @@ func (s *server) manageSecret(w http.ResponseWriter, r *http.Request, person boo
 		if err := s.mayReach(ctx, acct, 0, "link"); err != nil {
 			reason = reachMessage(err)
 		} else if _, _, available := s.previewSource(ctx, x, acct); !available {
-			reason = "Deze uitgave is niet beschikbaar om te delen."
+			reason = "Deze release is niet beschikbaar om te delen."
 		}
 		writeJSON(w, 200, map[string]any{"links": items, "caps": s.st.SecretCaps(ctx), "reason": reason})
 		return
