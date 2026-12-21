@@ -191,7 +191,8 @@ try {
   await A.click('#relDone [data-done-share]');
   check(await A.until(`return !!document.querySelector('#relShare[open] #relSecret')&&!document.querySelector('#relEmbed')`),'the artist can share a private preview from the done card');
   await A.click('#relShare .dlga button');
-  check(await A.until(`return !!document.querySelector('#rReleased') && document.querySelector('#rMain .lad-step.here')?.dataset.step==='band' && !document.querySelector('#rMain [data-release-take]')`), 'release management is separate from the recording audience');
+  check(await A.until(`return !!document.querySelector('#rMain .rladder #rReleased') && document.querySelector('#rMain .lad-step.here')?.dataset.step==='band' && !document.querySelector('#rMain .rladder [data-release-take]')`), 'release management is separate from the recording audience',
+    await A.ev(`return [...document.querySelectorAll('#rReleased,#rMain [data-release-take],#rMain .lad-step.here')].map(e=>[e.parentElement.className,e.outerHTML.slice(0,164)])`));
   const songPath='/api/songs/'+song.j.id;
   const attributed=(await A.ev(req('GET',songPath))).j;
   check(attributed.work==='own','the first release saves attribution on the song');
@@ -298,6 +299,7 @@ try {
   await A.go('/band/bandpagina');
   await A.until(`return !!document.querySelector('#uitgaven [data-band-release]')`);
   await A.click('#uitgaven [data-band-release]');
+  check(await A.until(`return !!document.querySelector('#releaseStart[open] [data-source=take]')`),'Band releases opens the same picker');
   await A.click('#releaseStart [data-source=take]');
   check(await A.until(`return !!document.querySelector('${pick}[data-manage]:enabled')`), 'a released take can be managed from the chooser');
   await A.click(pick);
