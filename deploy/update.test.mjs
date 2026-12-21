@@ -164,3 +164,20 @@ test('a lost final receipt remains recoverable past the offer deadline',async t=
   assert.deepEqual(r.switched,['web','audio']);
   assert.equal((await r.run('local')).targets[1].state,'done');
 });
+
+test('direct administration is confined to the installed native database',async t=>{
+  const r=rig(t);
+  const binary=join(r.root,'fixture');
+  writeFileSync(binary, '#!/bin/sh\ntest "$*" = "admin update status -data /var/lib/akkoord/akkoord.db" || exit 1\necho \'{"reason":"hold"}\'\n',{mode:0o700});
+  const status=async()=>{
+    r.local('installation.json',r.config);
+    return update(r.root,'status');
+  };
+  r.config.bridge={binary,data:'/var/lib/akkoord/akkoord.db'};
+  assert.deepEqual(await status(),{reason:'hold'});
+  r.config.bridge.data='/other.db';
+  await assert.rejects(status(),/native service database/);
+  r.config.bridge.data='/var/lib/akkoord/akkoord.db';
+  r.config.targets[0].service.kind='compose';
+  await assert.rejects(status(),/native service database/);
+});
