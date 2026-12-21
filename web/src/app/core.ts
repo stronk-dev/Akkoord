@@ -396,7 +396,7 @@ export function toast(t: string, ms = 5000, mood?: Mood, background=false) {
  * 8 s like the sheet-drag undo; it waits while the pointer is on it.
  */
 export function undoToast(label: string, undo: () => unknown, ms = 8000, mood: Mood | undefined = 'nod') {
-  actToast(label, [{ label: 'Ongedaan maken', icon: 'undo', run: async () => { try { await undo() } catch { toast('Ongedaan maken lukte niet.', 5000, 'shake') } } }], ms, mood);
+  actToast(label, [{ label: translate('firstday.undo'), icon: 'undo', run: async () => { try { await undo() } catch { toast(translate('firstday.undoFail'), 5000, 'shake') } } }], ms, mood);
 }
 /** A toast with one or two actions (buttons); it waits while the pointer is on it. */
 export function actToast(label: string, acts: { label: string; icon?: string; run: () => unknown; cls?: string }[], ms = 8000, mood?: Mood) {
@@ -474,8 +474,8 @@ export function overlay(o: OverlayOptions) {
     heading.id ||= 'ov' + uid();
     root.setAttribute('aria-labelledby', heading.id);
   }
-  const x = head.querySelector<HTMLButtonElement>('button[aria-label="Sluiten"]') ?? document.createElement('button');
-  x.type = 'button'; x.classList.add('ovClose'); x.setAttribute('aria-label', 'Sluiten');
+  const x = head.querySelector<HTMLButtonElement>('button.ovClose,button[aria-label="Sluiten"]') ?? document.createElement('button');
+  x.type = 'button'; x.classList.add('ovClose'); x.setAttribute('aria-label', translate('common.close'));
   if (!x.parentNode) { x.innerHTML = icon('x'); head.append(x) }
   const grab = head.querySelector<HTMLElement>('.ovGrab') ?? document.createElement('span');
   grab.className = 'ovGrab'; grab.setAttribute('aria-hidden', 'true'); head.prepend(grab);
@@ -488,7 +488,7 @@ export function overlay(o: OverlayOptions) {
     if (asking || signal.aborted || o.busy?.()) return;
     if ((o.dirty ?? changed)()) {
       asking = true;
-      const discard = await modal({ title: 'Weggooien?', note: 'Je wijzigingen zijn nog niet bewaard.', ok: 'Weggooien', cancel: 'Verder bewerken' });
+      const discard = await modal({ title: translate('firstday.discard'), note: translate('firstday.dirty'), ok: translate('firstday.throw'), cancel: translate('firstday.resume') });
       asking = false;
       if (!discard || signal.aborted || o.busy?.()) return;
     }
@@ -504,7 +504,7 @@ export function overlay(o: OverlayOptions) {
   x.addEventListener('click', request, { signal });
   if (kind === 'page') {
     const back = document.createElement('button');
-    back.type = 'button'; back.innerHTML = icon('left') + ' Terug'; back.className = 'ovBack';
+    back.type = 'button'; back.innerHTML = icon('left') + ' ' + esc(translate('context.back')); back.className = 'ovBack';
     back.addEventListener('click', request, { signal }); head.prepend(back);
   }
   // Start only on the handle. Scrolling a list, typing or moving the caret
@@ -881,7 +881,7 @@ export function modal(o: { title: string; icon?: string; note?: string; field?: 
     d.innerHTML = `<form method="dialog"><h2 id="${id}">${o.icon ? icon(o.icon) : ''}<span>${esc(o.title)}</span></h2>
       ${o.field ? `<label class="dlgf"><span>${esc(o.field.label)}</span><input name="v" ${o.field.optional ? '' : 'required'} maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(o.field.value ?? '')}"${o.field.type ? ` type="${o.field.type}"` : ''}></label>` : ''}
       ${o.note ? `<p class="small">${o.note}</p>` : ''}
-      <div class="dlga"><button type="button" value="">${esc(o.cancel ?? 'Annuleren')}</button><button class="pri" value="ok">${esc(o.ok)}</button></div></form>`;
+      <div class="dlga"><button type="button" value="">${esc(o.cancel ?? translate('common.cancel'))}</button><button class="pri" value="ok">${esc(o.ok)}</button></div></form>`;
     document.body.append(d);
     // Settle at once (not on the dialog's close event, which a background tab may hold back).
     let done = false;

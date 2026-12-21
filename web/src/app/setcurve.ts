@@ -1,3 +1,4 @@
+import { t as msg, tn, locale } from './i18n.ts';
 // Het verloop (J53-1): a setlist drawn as a tempo map. Pure layout and SVG,
 // no DOM, so the unit tests pin it; setlists.ts only feeds it and inserts it.
 //
@@ -9,7 +10,6 @@
 // gets the minimum width, like the duration strip before it. The blocks are
 // links to the song, as the row's title is; they add no new tap target type.
 
-import { t as msg } from './i18n.ts';
 import { TEMPO_JUMP } from './sethints.ts';
 import { INK, MUT, LINE, statusColour, staffSvg, caesura, finalBar } from './staff.ts';
 import { keyLabel } from '../music/keysig.ts';
@@ -77,13 +77,13 @@ export function layout(items: CurveItem[], W: number): Curve {
 
 /** The name in words: what the drawing tells that the rows do not (the arc, the jumps, the breaks). */
 function words(blocks: Block[], breaks: number, jumps: Jump[], lo: number | null, hi: number | null, minutes: number, untimed: number): string {
-  const parts = [`${blocks.length} liedje${blocks.length === 1 ? '' : 's'}${minutes ? `, ongeveer ${minutes} min` : ''}`];
-  parts.push(lo && hi ? (lo === hi ? `tempo ${lo} bpm` : `tempo van ${lo} tot ${hi} bpm`) : 'geen tempo bekend');
-  if (jumps.length) parts.push(`${jumps.length === 1 ? 'een temposprong' : jumps.length + ' temposprongen'} van ${TEMPO_JUMP} bpm of meer: ${jumps.map(j => `${j.a} naar ${j.b}, ${j.from} naar ${j.to}`).join('; ')}`);
-  else if (lo && hi) parts.push(`geen temposprong van ${TEMPO_JUMP} bpm of meer`);
-  if (breaks) parts.push(breaks === 1 ? 'met een pauze' : `met ${breaks} pauzes`);
-  if (untimed && lo) parts.push(`${untimed} zonder tempo`);
-  return 'Het verloop van de set: ' + parts.join('; ') + '.';
+  const parts = [`${tn('setlist.songs', blocks.length)}${minutes ? `, ${msg('setlist.durationMin', {n:minutes})}` : ''}`];
+  parts.push(lo && hi ? (lo === hi ? `tempo ${lo} bpm` : msg('setlist.range', {low:lo, high:hi})) : msg('setlist.noTempo'));
+  if (jumps.length) parts.push(`${msg(jumps.length === 1 ? 'setlist.jumpOne' : 'setlist.jumpMore', {count:jumps.length, limit:TEMPO_JUMP})}: ${jumps.map(j => msg('setlist.jump', {a:j.a, b:j.b, from:j.from, to:j.to})).join('; ')}`);
+  else if (lo && hi) parts.push(msg('setlist.noJump', {limit:TEMPO_JUMP}));
+  if (breaks) parts.push(breaks === 1 ? msg('setlist.oneBreak') : msg('setlist.breaks', {n:breaks}));
+  if (untimed && lo) parts.push(msg('setlist.untimed', {n:untimed}));
+  return msg('setlist.curveName') + ': ' + parts.join('; ') + '.';
 }
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -91,9 +91,9 @@ const r1 = (v: number) => String(Math.round(v * 10) / 10);
 const pct = (v: number, W: number) => r1(v / W * 100) + '%';
 
 /** What a block's link says: number, title, key, tempo, length, and where it goes. */
-export function blockLabel(b: Block, inSet = false): string {
-  return [`${b.n}. ${b.title || 'Liedje'}`, b.key ? keyLabel(b.key) + (b.from ? ` (van ${keyLabel(b.from)})` : '') : 'toonsoort onbekend',
-    b.bpm ? `${b.bpm} bpm` : 'tempo onbekend', b.sec ? clock(b.sec) : 'duur onbekend'].join(' · ') + (inSet ? '. ' + msg('setpreview.go') : '. Open het liedje');
+export function blockLabel(b: Block, open = true, inSet = false): string {
+  return [`${b.n}. ${b.title || msg('songs.add')}`, b.key ? keyLabel(b.key) + (b.from ? ` (${msg('setlist.fromKey',{key:keyLabel(b.from)})})` : '') : msg('setlist.keyUnknown'),
+    b.bpm ? `${b.bpm} bpm` : msg('setlist.tempoUnknown'), b.sec ? clock(b.sec) : msg('setlist.durationUnknown')].join(' · ') + (open ? '. ' + (inSet ? msg('setpreview.go') : msg('setlist.openSong')) : '');
 }
 
 /**
@@ -126,8 +126,8 @@ export function draw(c: Curve, motion: 'on' | 'off' = 'off', setId?: number): st
     foot += `<circle cx="${r1(desk ? cx - 8 : cx)}" cy="${r1(bot + (desk ? 14 : 11))}" r="${desk ? 3.5 : 2.6}" fill="${col}"/>`;
     if (desk) foot += `<text x="${r1(cx + 2)}" y="${r1(bot + 18)}" text-anchor="middle" font-size="11" font-weight="700" fill="${MUT}">${b.n}</text>`;
     if (desk && wide > 70) foot += `<text x="${r1(cx)}" y="${r1(bot + 31)}" text-anchor="middle" font-size="10" fill="${MUT}">${esc(b.title.length > 14 ? b.title.slice(0, 13) + '…' : b.title)}</text>`;
-    if (b.y === null && wide > 16) foot += `<text x="${r1(cx)}" y="${r1(bot - 7)}" text-anchor="middle" font-size="${desk ? 10 : 8.5}" fill="${MUT}">${desk && wide > 60 ? 'geen tempo' : '?'}</text>`;
-    links += `<a class="vlb${b.bpm ? '' : ' none'}" href="${setId ? `/setlijsten/${setId}#set-${b.pos}` : `/liedjes/${b.song}`}" data-pos="${b.pos}" data-bpm="${b.bpm ?? ''}" style="left:${pct(b.x0, W)};width:${pct(b.x1 - b.x0, W)}" aria-label="${esc(blockLabel(b, !!setId))}" data-tip="${esc(blockLabel(b).replace(/\. Open het liedje$/, ''))}"></a>`;
+    if (b.y === null && wide > 16) foot += `<text x="${r1(cx)}" y="${r1(bot - 7)}" text-anchor="middle" font-size="${desk ? 10 : 8.5}" fill="${MUT}">${desk && wide > 60 ? msg('setlist.noBpm') : '?'}</text>`;
+    links += `<a class="vlb${b.bpm ? '' : ' none'}" href="${setId ? `/setlijsten/${setId}#set-${b.pos}` : `/liedjes/${b.song}`}" data-pos="${b.pos}" data-bpm="${b.bpm ?? ''}" style="left:${pct(b.x0, W)};width:${pct(b.x1 - b.x0, W)}" aria-label="${esc(blockLabel(b, true, !!setId))}" data-tip="${esc(blockLabel(b, false))}"></a>`;
     prev = b;
   }
   if (run) runs.push(run);
@@ -137,17 +137,17 @@ export function draw(c: Curve, motion: 'on' | 'off' = 'off', setId?: number): st
     if (desk) marks += `<text x="${r1(j.x + 7)}" y="${r1(j.y - 8)}" font-size="10.5" font-weight="700" fill="var(--st-jump)">${j.from} → ${j.to}</text>`;
   }
   for (const b of c.breaks) {
-    marks += `<g class="vlbrk">${caesura(b.x, top + 22, 12, INK)}<text x="${r1(b.x)}" y="${r1(bot + (desk ? 14 : 12))}" text-anchor="middle" font-size="${desk ? 10.5 : 9}" fill="${MUT}">pauze</text></g>`;
+    marks += `<g class="vlbrk">${caesura(b.x, top + 22, 12, INK)}<text x="${r1(b.x)}" y="${r1(bot + (desk ? 14 : 12))}" text-anchor="middle" font-size="${desk ? 10.5 : 9}" fill="${MUT}">${msg('context.pause').toLocaleLowerCase(locale())}</text></g>`;
   }
   const svg = staffSvg(W, H, c.words, grid + foot + fill + none + contour + marks + keys + finalBar(W - 4, top - 4, bot), 'vlsvg');
-  return `<div class="verloop" data-motion="${motion}" data-w="${W}">${svg}<div class="vllinks" role="group" aria-label="Liedjes in het verloop">${links}</div></div>`;
+  return `<div class="verloop" data-motion="${motion}" data-w="${W}">${svg}<div class="vllinks" role="group" aria-label="${esc(msg('setlist.curveSongs'))}">${links}</div></div>`;
 }
 
 /** The line above the visual: tempo range and, wide, how to read it. */
 export function legend(c: Curve): string {
-  const range = c.lo && c.hi ? `♩ ${c.lo === c.hi ? c.lo : c.lo + '–' + c.hi}` : 'nog geen tempo';
+  const range = c.lo && c.hi ? `♩ ${c.lo === c.hi ? c.lo : c.lo + '–' + c.hi}` : msg('setlist.noTempoYet');
   const tri = '<svg class="vltri" viewBox="0 0 10 9" aria-hidden="true"><path d="M5 9 L0.5 1 h9 z" fill="var(--st-jump)"/></svg>';
-  return `<div class="vlhead"><span><b>Het verloop</b> · ${range}</span>${c.desk ? '<span class="vlhow">breedte = duur · hoogte = tempo · boven: toonsoort</span>' : ''}${c.jumps.length ? `<span class="vlj">${tri} tempo springt (${TEMPO_JUMP}+)</span>` : ''}</div>`;
+  return `<div class="vlhead"><span><b>${msg('setlist.flow')}</b> · ${range}</span>${c.desk ? `<span class="vlhow">${msg('setlist.legend')}</span>` : ''}${c.jumps.length ? `<span class="vlj">${tri} ${msg('setlist.jumps')} (${TEMPO_JUMP}+)</span>` : ''}</div>`;
 }
 
 /** A compact, non-interactive outline inside the row's single button.

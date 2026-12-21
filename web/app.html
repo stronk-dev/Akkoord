@@ -2285,8 +2285,8 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           </div>
           <div id="songButtons">
             <button class="pri" id="sStage" data-tip="Volledig scherm om van te spelen: grote letters, bladeren met pijltjes of automatisch" data-i18n="songs.stage" data-i18n-tip="songs.stageTip">Podium</button><span id="sLinks"></span>
-            <button id="pEdit" aria-pressed="false" aria-label="Bewerken" data-tip="Bewerken tonen of verbergen: tekst en grepen (alleen op dit apparaat)" data-i18n-tip="songs.editTip" data-i18n-label="songs.editLabel"><span data-ic="editor"></span> Bewerken<span class="compactLabel" aria-hidden="true" data-i18n="songs.editShort">Bewerk</span></button>
-            <button class="sm" id="pLay" aria-controls="pLayBar" aria-expanded="false" data-tip="Opmaak: dit liedje voor de band, jouw scherm en jouw papier (marges, gaten voor de map, dubbelzijdig)"><span data-ic="layout"></span> Opmaak<span class="compactLabel" aria-hidden="true" data-i18n="songs.layoutShort">Opmaak</span></button>
+            <button id="pEdit" data-i18n="songs.editLabel" aria-pressed="false" aria-label="Bewerken" data-tip="Bewerken tonen of verbergen: tekst en grepen (alleen op dit apparaat)" data-i18n-tip="songs.editTip" data-i18n-label="songs.editLabel"><span data-ic="editor"></span> Bewerken<span class="compactLabel" aria-hidden="true" data-i18n="songs.editShort">Bewerk</span></button>
+            <button class="sm" id="pLay" data-i18n="songs.layoutShort" aria-controls="pLayBar" aria-expanded="false" data-tip="Opmaak: dit liedje voor de band, jouw scherm en jouw papier (marges, gaten voor de map, dubbelzijdig)"><span data-ic="layout"></span> Opmaak<span class="compactLabel" aria-hidden="true" data-i18n="songs.layoutShort">Opmaak</span></button>
             <button id="sPrint" class="sm" data-tip="Afdrukken of als PDF bewaren, precies zoals het blad hier" data-i18n="songs.print" data-i18n-tip="songs.printTip"><span data-ic="printer"></span> Afdrukken<span class="compactLabel" aria-hidden="true" data-i18n="songs.printShort">Print</span></button>
           </div>
         </div>
@@ -2392,11 +2392,11 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   </div>
 
   <div class="view" id="vSets">
-    <aside class="slist" aria-label="Setlijsten">
+    <aside class="slist" aria-label="Setlijsten" data-i18n-label="rail.setlijsten">
       <button class="pri" id="lNew" data-tour="sets" data-i18n="tour.newSet">Nieuwe setlijst</button>
       <div id="lList"></div>
     </aside>
-    <section class="setl" aria-label="Setlijst"><button id="lBack" class="sm" aria-label="Terug naar de lijst"><span data-ic="back"></span></button><div id="lMain"></div><p id="lLive" class="vh" aria-live="polite"></p></section>
+    <section class="setl" aria-label="Setlijst" data-i18n-label="agenda.setlist"><button id="lBack" class="sm" aria-label="Terug naar de lijst" data-i18n-label="setlist.back"><span data-ic="back"></span></button><div id="lMain"></div><p id="lLive" class="vh" aria-live="polite"></p></section>
   </div>
 
   <div class="view" id="vPrac"></div>
@@ -2470,40 +2470,40 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
 <aside id="insp" hidden aria-label="Details"><header><h2 id="inspT"></h2><button id="inspX" aria-label="Sluiten"><span data-ic="x"></span></button></header><div id="inspB"></div></aside>
 
 <div id="toast" role="status" hidden></div>
-<div id="stage" role="region" aria-label="Podium" tabindex="-1" hidden></div>
+<div id="stage" role="region" aria-label="Podium" data-i18n-label="songs.stage" tabindex="-1" hidden></div>
 <div id="stageBar" hidden><i></i></div>
 <div id="stageNav" hidden>
   <div id="stageTransport"></div>
   <div id="stageStrip">
-    <button id="stagePrev" aria-label="Vorige liedje"><span data-ic="left"></span>Vorige</button>
-    <button id="stageSkip"><span><span id="stageQ"></span><span data-ic="right"></span></span><span class="stage-forward">Volgende<span id="stageNextTitle"></span></span></button>
+    <button id="stagePrev" aria-label="Vorige liedje" data-i18n-label="chart.previous" data-i18n="learn.previous"><span data-ic="left"></span>Vorige</button>
+    <button id="stageSkip"><span><span id="stageQ"></span><span data-ic="right"></span></span><span class="stage-forward" data-i18n="tour.next">Volgende<span id="stageNextTitle"></span></span></button>
     <div id="stagePosition"><span id="stageP"></span><div id="stageDots" hidden></div></div>
-    <button id="stagePlay" aria-label="Automatisch doorbladeren" data-tip="Het blad vanzelf laten doorlopen">Bladeren</button>
-    <button id="stageNow" hidden data-tip="Terug naar het stuk dat de band speelt"><span data-ic="right"></span>Naar nu</button>
-    <button id="stageMore" aria-controls="stageTools" aria-expanded="false" aria-label="Meer podiumknoppen"><span data-ic="dots"></span>Meer</button>
-    <div id="stageTools" aria-label="Podium">
-      <div id="stageToolsHead"><b>Podium</b></div>
-      <button id="stageLockBtn" aria-pressed="false" data-tip="Je pedaal blijft werken. Houd het slot vast om te ontgrendelen" aria-label="Vergrendelen"><span data-ic="lock"></span>Vergrendelen</button>
-      <section id="stageSongTools"><h3>Dit liedje</h3>
-        <div class="grp" data-tip="Alleen op dit scherm"><button id="stageDn" aria-label="Halve toon omlaag">−½</button><span><b>Toon <span id="stageT">±0</span></b><small id="stageKeyName"></small></span><button id="stageUp" aria-label="Halve toon omhoog">+½</button></div>
-        <button id="stageParts" hidden aria-pressed="false">Andere partijen tonen</button>
+    <button id="stagePlay" aria-label="Automatisch doorbladeren" data-i18n-label="chart.automatic" data-tip="Het blad vanzelf laten doorlopen" data-i18n-tip="chart.autoTip" data-i18n="chart.turn">Bladeren</button>
+    <button id="stageNow" hidden data-tip="Terug naar het stuk dat de band speelt" data-i18n-tip="chart.back" data-i18n="chart.now"><span data-ic="right"></span>Naar nu</button>
+    <button id="stageMore" aria-controls="stageTools" aria-expanded="false" aria-label="Meer podiumknoppen" data-i18n-label="chart.more" data-i18n="rail.more"><span data-ic="dots"></span>Meer</button>
+    <div id="stageTools" aria-label="Podium" data-i18n-label="songs.stage">
+      <div id="stageToolsHead"><b data-i18n="songs.stage">Podium</b></div>
+      <button id="stageLockBtn" aria-pressed="false" data-tip="Je pedaal blijft werken. Houd het slot vast om te ontgrendelen" data-i18n-tip="chart.lockTip" aria-label="Vergrendelen" data-i18n-label="chart.lock" data-i18n="chart.lock"><span data-ic="lock"></span>Vergrendelen</button>
+      <section id="stageSongTools"><h3 data-i18n="chart.this">Dit liedje</h3>
+        <div class="grp" data-tip="Alleen op dit scherm" data-i18n-tip="chart.here"><button id="stageDn" aria-label="Halve toon omlaag" data-i18n-label="setlist.lower">−½</button><span><b data-i18n="chart.pitch">Toon <span id="stageT">±0</span></b><small id="stageKeyName"></small></span><button id="stageUp" aria-label="Halve toon omhoog" data-i18n-label="setlist.raise">+½</button></div>
+        <button id="stageParts" hidden aria-pressed="false" data-i18n="chart.show">Andere partijen tonen</button>
       </section>
-      <section id="stageSheetTools"><h3>Blad</h3>
-        <div class="grp"><button id="stageSmaller" aria-label="Kleinere letters">−</button><span>Letters<small id="stageScale"></small></span><button id="stageBigger" aria-label="Grotere letters">+</button></div>
-        <button id="stageLay" data-tip="Wissel tussen pagina’s en scrollen"></button>
-        <div class="grp"><button id="stageSlow" aria-label="Langzamer bladeren">−</button><span><span class="stageSpeedName">Blader<wbr>snelheid</span><small id="stageSpd"></small></span><button id="stageFast" aria-label="Sneller bladeren">+</button></div>
+      <section id="stageSheetTools"><h3 data-i18n="songs.sheetLabel">Blad</h3>
+        <div class="grp"><button id="stageSmaller" aria-label="Kleinere letters" data-i18n-label="chart.smaller">−</button><span data-i18n="chart.text">Letters<small id="stageScale"></small></span><button id="stageBigger" aria-label="Grotere letters" data-i18n-label="chart.larger">+</button></div>
+        <button id="stageLay" data-tip="Wissel tussen pagina’s en scrollen" data-i18n-tip="chart.toggle"></button>
+        <div class="grp"><button id="stageSlow" aria-label="Langzamer bladeren" data-i18n-label="chart.slower">−</button><span><span class="stageSpeedName" data-i18n="chart.speed">Bladersnelheid</span><small id="stageSpd"></small></span><button id="stageFast" aria-label="Sneller bladeren" data-i18n-label="chart.faster">+</button></div>
       </section>
-      <section id="stageLights"><h3>Licht</h3>
-        <button id="stageLight" aria-label="Podiumlicht"></button>
-        <div class="grp"><button data-light="normal">Normaal</button><button data-light="dark">Donker</button><button data-light="amber">Amber</button><button data-light="red">Rood</button></div>
+      <section id="stageLights"><h3 data-i18n="chart.light">Licht</h3>
+        <button id="stageLight" aria-label="Podiumlicht" data-i18n-label="set.stageLight"></button>
+        <div class="grp"><button data-light="normal" data-i18n="set.normal">Normaal</button><button data-light="dark" data-i18n="set.dark">Donker</button><button data-light="amber" data-i18n="chart.amber">Amber</button><button data-light="red" data-i18n="set.red">Rood</button></div>
       </section>
-      <section id="stageExtras"><h3>Gereedschap</h3>
-        <button id="stageInk" hidden aria-label="Tekenen"><span data-ic="pencil"></span>Tekenen</button>
-        <button id="stageTune" aria-label="Stemmen"><span data-ic="note"></span>Stemmen</button>
-        <button id="stagePedal" aria-label="Pedaal"><span data-ic="key"></span>Pedaal<span class="stageMobile"> instellen</span></button>
+      <section id="stageExtras"><h3 data-i18n="chart.tools">Gereedschap</h3>
+        <button id="stageInk" hidden aria-label="Tekenen" data-i18n-label="chart.draw" data-i18n="chart.draw"><span data-ic="pencil"></span>Tekenen</button>
+        <button id="stageTune" aria-label="Stemmen" data-i18n-label="set.tune" data-i18n="set.tune"><span data-ic="note"></span>Stemmen</button>
+        <button id="stagePedal" aria-label="Pedaal" data-i18n-label="chart.pedal" data-i18n="chart.pedal"><span data-ic="key"></span>Pedaal<span class="stageMobile" data-i18n="chart.setup"> instellen</span></button>
       </section>
     </div>
-    <button id="stageX" aria-label="Sluiten" data-tip="Sluiten (Esc)"><span data-ic="x"></span>Sluiten</button>
+    <button id="stageX" aria-label="Sluiten" data-i18n-label="common.close" data-tip="Sluiten (Esc)" data-i18n-tip="chart.close" data-i18n="common.close"><span data-ic="x"></span>Sluiten</button>
   </div>
 </div>
 <div id="inkBar" hidden></div>
