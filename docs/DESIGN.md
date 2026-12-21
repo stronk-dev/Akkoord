@@ -84,8 +84,14 @@ la la la la la
 A part belongs to a section. A recognised instrument or Bezetting label
 followed by a colon and then a staff or note grid introduces its lines.
 For example, `Drums:` above `HH|x-x-x-x-|`, `SD|--o---o-|` and `BD|o---o---|`.
-The block ends at a blank, another label or a section boundary. Ordinary
-lyrics with a colon stay lyrics. A part is a derived range of source rows.
+The block holds only notation: staff and drum lines, palm-mute and timing
+lines (`Q  E E  Q`), grid lines with bar marks, and a chord line right above
+a staff. It ends at the first other line: a blank, another label, a `>` note,
+a section boundary, a lyric, or a chord line over a lyric (a bar-marked one
+included). A chord line and a sung line are therefore never part of a part;
+no blank line is needed after one. `web/src/song/lanes.ts` (`laneLine`) and
+`internal/scat/lanes.go` implement the same rule and both run
+`testdata/lanes/cases.json`. Ordinary lyrics with a colon stay lyrics. A part is a derived range of source rows.
 Folding only changes the text editor's display. Clipboard, transforms,
 exports, drafts and revisions use the expanded source. ChordPro uses
 labelled tab environments under the same section.

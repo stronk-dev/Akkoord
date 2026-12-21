@@ -1,0 +1,172 @@
+{
+  "about": "Shared by web/src/song/lanes.test.ts and internal/scat/lanes_test.go: where a part lane starts and ends (DESIGN §4). A lane ends at the first line that is not staff, drum, timing or grid notation; a chord line over a lyric and a lyric are never part of it. lanes: [part, label row, end row (exclusive)] over the whole text. sung: lines that must stay shared sung lines (sheet, every part, scat syllables). Fictional text.",
+  "cases": [
+    {
+      "name": "chord and lyric right after a lane (regression)",
+      "text": [
+        "[Couplet 1]",
+        "C            G",
+        "Ik loop langs de rivier",
+        "Bas:",
+        "G|-----|-----|",
+        "D|-----|-----|",
+        "A|-3---|-----|",
+        "E|-----|-3---|",
+        "D            G",
+        "En tel de bruggen een voor een"
+      ],
+      "lanes": [["Bas", 3, 8]],
+      "sung": ["Ik loop langs de rivier", "En tel de bruggen een voor een"]
+    },
+    {
+      "name": "lyric without chords right after a lane",
+      "text": [
+        "[Couplet]",
+        "Bas: rustig",
+        "G|--5--|",
+        "D|-----|",
+        "A|-----|",
+        "E|-3---|",
+        "Zo zacht als de regen"
+      ],
+      "lanes": [["Bas", 1, 6]],
+      "sung": ["Zo zacht als de regen"]
+    },
+    {
+      "name": "lane at the end of a section",
+      "text": [
+        "[Intro]",
+        "Bas:",
+        "G|-----|",
+        "D|-----|",
+        "A|-3---|",
+        "E|---3-|",
+        "[Refrein]",
+        "C        F",
+        "Daar gaat de laatste boot"
+      ],
+      "lanes": [["Bas", 1, 6]],
+      "sung": ["Daar gaat de laatste boot"]
+    },
+    {
+      "name": "lane at the end of the song",
+      "text": [
+        "[Slot]",
+        "Am",
+        "Tot morgen dan",
+        "Drums:",
+        "HH|x-x-x-x-|",
+        "SD|--o---o-|",
+        "BD|o---o---| x4"
+      ],
+      "lanes": [["Drums", 3, 7]],
+      "sung": ["Tot morgen dan"]
+    },
+    {
+      "name": "two lanes back to back, then a pair",
+      "text": [
+        "[Brug]",
+        "Bas:",
+        "G|-----|",
+        "D|-----|",
+        "A|-3---|",
+        "E|---3-|",
+        "Drums:",
+        "HH|x-x-x-x-|",
+        "SD|--o---o-|",
+        "BD|o---o---|",
+        "Em       C",
+        "Het licht gaat uit"
+      ],
+      "lanes": [["Bas", 1, 6], ["Drums", 6, 10]],
+      "sung": ["Het licht gaat uit"]
+    },
+    {
+      "name": "grid lane, then a lane, then a lyric",
+      "text": [
+        "[Tussenspel]",
+        "Blazers:",
+        "| F  A  B  . | A  .  .  . |",
+        "| G  .  .  . | C  .  .  . |",
+        "Bas:",
+        "G|-----|",
+        "D|-----|",
+        "A|-3---|",
+        "E|---3-|",
+        "Nog een keer"
+      ],
+      "lanes": [["Blazers", 1, 4], ["Bas", 4, 9]],
+      "sung": ["Nog een keer"]
+    },
+    {
+      "name": "lane followed by a section header",
+      "text": [
+        "[Couplet]",
+        "G          D",
+        "We rijden door de nacht",
+        "Gitaar:",
+        "e|-----|",
+        "B|--3--|",
+        "G|-----|",
+        "D|-----|",
+        "A|-----|",
+        "E|-3---|",
+        "[Refrein]",
+        "C",
+        "Rijden maar"
+      ],
+      "lanes": [["Gitaar", 3, 10]],
+      "sung": ["We rijden door de nacht", "Rijden maar"]
+    },
+    {
+      "name": "timing line and chord names above the staff stay in the lane",
+      "text": [
+        "[Intro]",
+        "Bas:",
+        "Q  E E  Q  Q",
+        "G         C",
+        "G|-----|-----|",
+        "D|-----|-----|",
+        "A|-3---|-----|",
+        "E|-----|-3---|",
+        "G         C",
+        "Kom maar binnen"
+      ],
+      "lanes": [["Bas", 1, 8]],
+      "sung": ["Kom maar binnen"]
+    },
+    {
+      "name": "a note or a blank line ends the lane",
+      "text": [
+        "[Couplet]",
+        "Bas:",
+        "G|-----|",
+        "D|-----|",
+        "A|-3---|",
+        "E|---3-|",
+        "> zachter",
+        "Bas:",
+        "G|-----|",
+        "D|-----|",
+        "A|-5---|",
+        "E|---5-|",
+        "",
+        "Am",
+        "Daar staan we weer"
+      ],
+      "lanes": [["Bas", 1, 6], ["Bas", 7, 12]],
+      "sung": ["Daar staan we weer"]
+    },
+    {
+      "name": "bar-marked chords over a lyric are not a grid lane",
+      "text": [
+        "[Refrein]",
+        "Blazers:",
+        "| F  .  . | G  .  . |",
+        "Zing maar mee"
+      ],
+      "lanes": [],
+      "sung": ["Zing maar mee"]
+    }
+  ]
+}
