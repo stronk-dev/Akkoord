@@ -25,7 +25,10 @@ export async function sceneAction(p, name, selector) {
               !el.contains(document.elementFromPoint(x,y))) return;
           return {x,y}`, 2200);
         const tag = 'scene-'+name+'-'+width+'-'+mode;
-        check(!!point, tag+' action fits and receives the pointer', selector);
+        check(!!point, tag+' action fits and receives the pointer', point ? selector : await p.ev(`
+          const el=document.querySelector(${target}), r=el?.getBoundingClientRect();
+          return {selector:${target}, disabled:el?.disabled, rect:r?.toJSON(), width:document.documentElement.scrollWidth,
+            hit:r && document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.tagName}`));
         if (process.env.E2E_SHOTS) await p.shot(process.env.E2E_SHOTS+'/'+tag+'.png');
       }
     }

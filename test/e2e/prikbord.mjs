@@ -98,6 +98,8 @@ try {
   await A.size(390, 844); await sleep(300);
   check(JSON.stringify(await A.ev(segGrid)) === '{"n":6,"rows":2,"cols":3,"even":true,"inside":true}', 'form (phone): the kinds are a clean 3×2 grid', await A.ev(segGrid));
   await A.size(1440, 900); await sleep(200);
+  check(await A.ev(`const f=document.querySelector('#pkForm');return f.offsetWidth>=f.parentElement.clientWidth-2`),
+    'the instrument grid uses the available board width on desktop');
   await shots(A, 'form');
   await sceneAction(A, 'recruit', '#pkSubmit');
   const gid = await A.until(`return /^\\/scene\\/prikbord\\/(\\d+)$/.exec(location.pathname.replace(/^\\/b\\/[^/]+/,''))?.[1]`);

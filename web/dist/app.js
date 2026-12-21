@@ -8646,7 +8646,7 @@ a.pkcard:hover{border-color:var(--mut);border-left-color:var(--k)}
 .pkabout{border-left:3px solid var(--line);padding-left:9px;margin-top:4px;display:grid;gap:3px}
 .pkowner{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .pkcount{font-size:12px;color:var(--mut);font-weight:500}
-.pkform{max-width:620px}
+.pkform{width:100%;min-width:0;padding-bottom:24px}
 /* The kind picker: six equal cells in one row, a clean 3×2 grid on a phone (never a crooked wrap). */
 .pkform .seg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));justify-self:stretch}
 .pkform .seg button{min-width:0;padding-inline:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
