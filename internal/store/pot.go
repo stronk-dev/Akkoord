@@ -28,6 +28,7 @@ type PotShare struct {
 
 // PotEntry is one line of the ledger.
 type PotEntry struct {
+	VenueRev    int64      `json:"-"`
 	ID          int64      `json:"id"`
 	Kind        string     `json:"kind"` // inkomst | kosten | verrekend
 	Category    string     `json:"category"`
@@ -466,6 +467,11 @@ func (s *Store) createPotEntry(ctx context.Context, m Member, e PotEntry, shared
 		return PotEntry{}, err
 	}
 	id, _ := res.LastInsertId()
+	if e.VenueRev != 0 {
+		if err := claimVenueCost(ctx, tx, m.Workspace.ID, e.Event, e.VenueRev, 0, id); err != nil {
+			return PotEntry{}, err
+		}
+	}
 	if err := writeShares(ctx, tx, id, e.Shares); err != nil {
 		return PotEntry{}, err
 	}

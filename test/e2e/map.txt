@@ -1195,6 +1195,9 @@ web/src/app/destinations.ts     plans
 web/src/app/notify.ts           plans
 
 # ---- what the band needs from a rehearsal room (G15, DESIGN §10.6b) ----------
+internal/server/venue_test.go   NONE
+internal/store/venue.go         needs pot wbw agenda
+web/src/app/venue.ts            needs
 internal/store/needs.go         needs
 internal/store/needs_store.go   needs pot gear
 internal/store/needs_test.go    NONE

@@ -226,5 +226,47 @@ try {
   await A.click('#bNeeds [data-np=plot]');
   check(await A.until(`return (await (await fetch('/api/needs/profile')).json()).profile.extras.length===2`), 'Overnemen adds the surplus as fixed extras');
   check(await A.until(`return !!document.querySelector('#bGear .gearTitle')`), 'the inventory still renders below the profile');
+  // The room pilot is invisible until the fixture explicitly opts in.
+  const venue=`/api/planner/events/${ev.id}/venue`;
+  check((await call(A,'GET',venue)).j.enabled===false,'no pilot by default');
+  const sql=q=>execFileSync('sqlite3',[DB,'.timeout 5000',q],{encoding:'utf8'}).trim();
+  sql(`INSERT INTO venue_pilot SELECT workspace_id FROM events WHERE id=${ev.id}`);
+  check(!(await call(N,'GET',venue)).j?.enabled && (await call(B,'GET',venue)).status===403,'another band and a stand-in cannot read a room choice');
+  const current=()=>sql(`SELECT rev FROM events WHERE id=${ev.id}`);
+  const base=Number(current());
+  await A.go(`/afspraak/${ev.id}#oefenruimte`);
+  const root='[data-venue]';
+  const open=async()=>{
+    check(await A.until(`return !!document.querySelector('[data-venue] summary')`,10000),'room discovery on the rehearsal');
+    await A.click(root+' summary');
+  };
+  await open();
+  await A.ev(`const n=document.querySelector('[data-venue] [name=people]');n.value='5';n.dispatchEvent(new Event('input',{bubbles:true}))`);
+  check(await A.ev(`return document.querySelector('[data-venue]').textContent.includes('Te klein') && document.querySelectorAll('[data-v=call]').length===1`),'capacity excludes the small room');
+  await shots(A,'rooms',root,root);
+  await A.click('[data-v=call]');
+  await A.click('[data-v=pending]');
+  const state=phase=>A.until(`return (await (await fetch('${venue}')).json()).choice.phase==='${phase}'`,10000);
+  await sleep(600);
+  check(await state('pending') && Number(current())===base,'phone enquiry leaves the plan untouched');
+  await open();
+  await A.click('[data-v=yes]');
+  await shots(A,'terms',root,root);
+  await A.click('[data-v=confirmed]');
+  await sleep(600);
+  check(await state('confirmed') && Number(current())===base+1,'confirmed room updates the same appointment once');
+  const plan={event_rev:base,rev:1,phase:'confirmed',day:DAY,start:'19:00',until:'22:00',room:'B',amount:4500};
+  check((await call(A,'PUT',venue,plan)).status===409,'stale phone review is refused');
+  const costs=`/api/wbw/events/${ev.id}`;
+  const before=await call(A,'GET',costs);
+  check(before.j?.venue?.amount===4500,'only the reviewed price is offered',JSON.stringify(before.j)?.slice(0,200));
+  const payer=await id(A);
+  const charge={venue_rev:2,payer,amount:4500,description:'Studio Demo',mode:'weights',parts:[{member:payer,weight:2},{member:cas,weight:2}]};
+  const first=await call(A,'POST',costs+'/expenses',charge);
+  check(first.status===201,'record an advance once',JSON.stringify(first.j)?.slice(0,180));
+  const again=await call(A,'POST',costs+'/expenses',{...charge,pot:true});
+  check(again.status===409 && sql(`SELECT count(*) FROM pot_entries WHERE event_id=${ev.id} AND description='Studio Demo'`)==='0','a retry through the other ledger rolls back');
+  check((await call(A,'PUT',venue,{event_rev:base+1,rev:3,phase:'lost'})).status===200,'release just this room');
+  check(sql(`SELECT place='' AND state!='geschrapt' FROM events WHERE id=${ev.id}`)==='1' && (await call(A,'GET',venue)).j.choice.recorded,'rehearsal and paid cost survive');
   finish();
 } catch (e) { finish(e) }
