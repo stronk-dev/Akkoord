@@ -610,6 +610,7 @@
   "shell.whoMenuNews": "Moi : {name}, du nouveau (menu)",
   "shell.whoMenuSignedOut": "Pas connecté (menu)",
   "shell.whoMenuSignedOutNews": "Pas connecté, du nouveau (menu)",
+  "context.back": "Retour",
   "context.changed": "La liste a changé. Sélectionne à nouveau l’élément.",
   "context.newTab": "Ouvrir dans un nouvel onglet",
   "context.copyLink": "Copier le lien",

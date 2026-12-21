@@ -618,6 +618,7 @@
   "shell.whoMenuSignedOut": "Niet aangemeld (menu)",
   "shell.whoMenuSignedOutNews": "Niet aangemeld, iets nieuws (menu)",
 
+  "context.back": "Terug",
   "context.changed": "De lijst is veranderd. Kies de regel opnieuw.",
   "context.newTab": "Openen in nieuw tabblad",
   "context.copyLink": "Link kopiëren",

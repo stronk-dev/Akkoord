@@ -4,6 +4,7 @@ import { useInstrument } from '../music/instrument.ts';
 import { byId, gripId } from '../music/instruments.ts';
 import { instrumentFor, profileInstruments, type PartLite, type Playing } from './instrumentfor.ts';
 import { icon } from './icons.ts';
+import { t as translate } from './i18n.ts';
 import { effective, type Doc } from './prefsync.ts';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -755,6 +756,7 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
   const btns = (m: HTMLElement) => [...m.querySelectorAll<HTMLButtonElement>(':scope>button:not([disabled])')];
   const closeFrom = (level: number) => {
     while (stack.length > level) { const s = stack.pop()!; s.release(false); s.m.remove(); s.from?.setAttribute('aria-expanded', 'false') }
+    if (sheet && level) stack[level - 1].m.hidden = false;
   };
   const close = (focusBack = false) => {
     clearTimeout(hoverT); closeFrom(0);
@@ -798,7 +800,18 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
     }
     stack.push({ m, release: surface.release, items: its, from });
     from?.setAttribute('aria-expanded', 'true');
-    place(m);
+    if (sheet && level) {
+      // Keep the parent mounted so Back can restore its scroll position and focus.
+      stack[level - 1].m.hidden = true;
+      m.classList.add('sheet');
+      const up = document.createElement('button');
+      up.type = 'button';
+      up.className = 'ovBack';
+      up.setAttribute('aria-label', translate('context.back'));
+      up.innerHTML = icon('left');
+      up.onclick = () => { closeFrom(level); from?.focus({ preventScroll: true }) };
+      m.querySelector('.ovHead')!.prepend(up);
+    } else place(m);
     const focusRow = (row?: HTMLButtonElement) => {
       if (!row) return;
       row.focus({ preventScroll: true });
@@ -817,6 +830,7 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = 'Acties', opts: M
     };
     m.oncontextmenu = e => { if (!contextSelection(m)) e.preventDefault() };
     m.onpointerover = e => {
+      if (sheet) return;
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ci]'); if (!b || byPress(e as PointerEvent)) return;
       clearTimeout(hoverT);
       const it = its[+b.dataset.ci!] as Exclude<CtxItem, '-'>;

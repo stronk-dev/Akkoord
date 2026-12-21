@@ -93,9 +93,11 @@ try {
     await key(A, 'ArrowRight');
     const sub = await menuState(A);
     const row = await A.ev(`const r=[...document.querySelectorAll('.pop.ctx button')].find(b=>b.textContent.startsWith('Kopie naar')).getBoundingClientRect();return {l:r.left,r:r.right,t:r.top,b:r.bottom}`);
-    // On a phone the song menu is a bottom sheet (U77): no room beside or below, so the submenu opens above its row.
+    // A phone has one sheet at a time. A wider menu stays beside its parent.
+    const phoneSheet = w==='phone' && await A.ev(`const [first,second]=document.querySelectorAll('.pop.ctx');
+      return first.hidden && !!second.querySelector('.ovBack')?.offsetWidth && second.classList.contains('sheet')`);
     const beside = sub && (sub.box.l >= row.r - 4 || sub.box.r <= row.l + 4 || sub.box.t >= row.b - 1 || sub.box.b <= row.t + 1);
-    check(sub && sub.n === 2 && sub.focus === 0 && beside && sub.box.l >= 0 && sub.box.r <= sub.vw && sub.box.b <= sub.vh, `song menu (${w}): Kopie naar opens a submenu beside it, focused, in the viewport`, [sub, row]);
+    check(sub && sub.n === 2 && sub.focus === 0 && (w === 'phone' ? phoneSheet : beside) && sub.box.l >= 0 && sub.box.r <= sub.vw && sub.box.b <= sub.vh, `song menu (${w}): Kopie naar opens the next menu level, focused, in the viewport`, [sub, row]);
     check(await A.ev(`return [...document.querySelectorAll('.pop.ctx')][1].textContent.includes('Koperkapel')`), `song menu (${w}): the submenu lists my other band`);
     await key(A, 'ArrowLeft');
     check(await A.ev(`return document.querySelectorAll('.pop.ctx').length===1&&document.activeElement.textContent.startsWith('Kopie naar')&&document.activeElement.getAttribute('aria-expanded')==='false'`), `song menu (${w}): ArrowLeft closes the submenu, focus back on its row`);

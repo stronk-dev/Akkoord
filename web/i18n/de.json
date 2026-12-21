@@ -608,6 +608,7 @@
   "shell.whoMenuNews": "Ich: {name}, etwas Neues (Menü)",
   "shell.whoMenuSignedOut": "Nicht angemeldet (Menü)",
   "shell.whoMenuSignedOutNews": "Nicht angemeldet, etwas Neues (Menü)",
+  "context.back": "Zurück",
   "context.changed": "Die Liste hat sich geändert. Wähle den Eintrag erneut.",
   "context.newTab": "In neuem Tab öffnen",
   "context.copyLink": "Link kopieren",

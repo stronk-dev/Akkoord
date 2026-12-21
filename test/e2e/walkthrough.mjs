@@ -102,6 +102,15 @@ async function run() {
       return r.left>=0 && r.right<=innerWidth+1 && r.top>=0 && r.bottom<=innerHeight+1 && m.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`),
       'the current notification option is visible and receives pointer events at '+width);
     await shot('inbox-alerts-'+width);
+    if(width===390) {
+      check(await p.ev(`const sheets=[...document.querySelectorAll('.pop.ctx.sheet')].filter(s=>s.offsetWidth);
+        return sheets.length===1 && !!sheets[0].querySelector('.ovBack[aria-label="Terug"]') && sheets[0].querySelectorAll('.ovClose').length===1`),
+        'only the notification level is visible with one close and one back button');
+      await p.click('.pop.ctx:not([hidden]) .ovBack');
+      check(await p.ev(`return document.activeElement.matches('.pop.ctx [aria-haspopup=menu]')`),'Back restores the channel action');
+      await enter();
+      await visible('.pop.ctx [aria-current=true]');
+    }
     await key(p,'Escape');
     check(await p.ev(`return document.activeElement.matches('.pop.ctx [aria-haspopup=menu]')`),'Escape from notification levels restores its trigger');
     await key(p,'Home');
