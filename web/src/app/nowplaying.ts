@@ -976,6 +976,7 @@ export function initNowPlaying() {
   phone.addEventListener('change', inspect);
   mini.addEventListener('click', e => {
     const t = e.target as HTMLElement;
+    if (P.following()?.livePage) return;
     if (t.closest('[data-m=expand]') || (phone.matches && t.closest('.rmt') && !t.closest('.tpill'))) { e.preventDefault(); e.stopPropagation(); expand(true) }
   }, true);
   P.setMiniHook(shown => {
