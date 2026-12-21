@@ -12,7 +12,7 @@
 // The source id never reaches anyone who may not see it: the server answers
 // 403 with the uploader's name, and the dialog offers to tell them.
 
-import { formDialog, api, esc, toast, modal, bp } from './core.ts';
+import { api, esc, toast, modal, bp } from './core.ts';
 import { icon } from './icons.ts';
 import { envelope } from './recpeaks.ts';
 import { snapQuiet, type Envelope } from '../music/recedit.ts';
@@ -77,7 +77,7 @@ export async function openKnip(take: KnipTake, host: KnipHost) {
   const audio = new Audio(bp(`/api/recordings/${rc.source}/audio`) + (rc.proxy ? '?v=proxy' : ''));
   audio.preload = 'none';
 
-  const { dialog: d, show: showForm } = formDialog('panel');
+  const d = document.createElement('dialog');
   d.className = 'dlg knip';
   d.setAttribute('aria-label', 'Knip aanpassen');
   d.innerHTML = `<header class="jhead"><h2>${icon('scissors')} Knip aanpassen</h2><button data-k="x" aria-label="Sluiten">${icon('x')}</button></header>
@@ -209,7 +209,7 @@ export async function openKnip(take: KnipTake, host: KnipHost) {
   });
   d.querySelector<HTMLInputElement>('#knSnap')!.onchange = e => { snap = (e.target as HTMLInputElement).checked };
   d.addEventListener('close', () => { stop(); audio.removeAttribute('src'); d.remove() });
-  showForm({head:d.querySelector<HTMLElement>('header')!});
+  d.showModal();
   drawWave(); draw();
   addEventListener('resize', drawWave);
   d.addEventListener('close', () => removeEventListener('resize', drawWave));

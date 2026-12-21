@@ -107,10 +107,12 @@ func TestMededeling(t *testing.T) {
 	}
 	// Vandaag: no chat row for Jules (muted channel) nor Kees (muted band).
 	for _, c := range []*client{jules, kees} {
-		var start startView
+		var start struct{ Todo []startTodo }
 		want(t, c.do("GET", "/api/me/start", nil, &start), 200)
-		if m := start.messages(t); m.Count != 0 {
-			t.Fatalf("chat row while muted: %+v", m)
+		for _, td := range start.Todo {
+			if td.Kind == "chat" {
+				t.Fatalf("chat row while muted: %+v", td)
+			}
 		}
 	}
 

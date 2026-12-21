@@ -539,8 +539,7 @@ async function restore(id: number) {
 
 // ---------- the Band page: every thread, newest activity first ----------
 /** band.ts hook: the Overleg section of the Band page. */
-export async function bandTalk(el: HTMLElement, filter?: Filter) {
-  if (filter !== undefined) bandFilter = filter;
+export async function bandTalk(el: HTMLElement) {
   overlegCss();
   bandEl = el;
   if (!el.onclick) {
