@@ -43,8 +43,8 @@ import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 import { showToday } from './today.ts';
 import { showGone } from './gone.ts';
 import { bareObject, type GoneKind } from './goneinfo.ts';
-type View = 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'afspraak' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling' | 'gone';
-const VIEWS: Record<View, string> = { vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie:'vRec', afspraak:'vAfspraak', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', aanhang: 'vFan', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed', gone: 'vGone' };
+type View = 'live' | 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'afspraak' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling' | 'gone';
+const VIEWS: Record<View, string> = { live:'vLive', vandaag:'vToday', liedjes: 'vSongs', setlijsten: 'vSets', planner: 'vPlan', oefenen: 'vPrac', opnames: 'vRec', repetitie:'vRec', afspraak:'vAfspraak', grepen: 'vGrepen', band: 'vBand', overleg: 'vTalk', scene: 'vScene', ik: 'vIk', agenda: 'vAgenda', wacht: 'vWait', afscheid: 'vBye', beheer: 'vAdmin', aanvragen: 'vAanvraag', aanhang: 'vFan', over: 'vOver', avond: 'vAvond', bemiddeling: 'vMed', gone: 'vGone' };
 import { initSecurity } from './security.ts';
 import { openSecondWay } from './secondway.ts';
 import { musicianJoin, markWelcome, welcomeDue } from './uitnodigen.ts';
@@ -53,6 +53,7 @@ import { initReclaims } from './reclaim.ts';
 import { initTiers, tierView, showAgenda, showWait, moreTabs } from './tiers.ts';
 import { showAfscheid } from './lineup.ts';
 import { initRehearsal } from './repetitie.ts';
+import { initBroadcasts, broadcastRoute } from './broadcastviewer.ts';
 import { initAfspraak, showAfspraak } from './afspraak.ts';
 import { initSessies, makeAppointment } from './sessies.ts';
 import { initSessionPage, sectionOf, type Appointment } from './sessionpage.ts';
@@ -109,6 +110,7 @@ async function route(following?:()=>boolean) {
   // The past evenings are Agenda → Geweest (K27): the old Sessies page and Opnames' Momenten tab land there.
   else if (/^\/sessies\/?$/.test(p)) { history.replaceState(history.state, '', location.pathname.replace(/\/sessies\/?$/, '/agenda/geweest')); v = 'agenda' }
   else if ((m = /^\/repetitie\/(\d+)\/?$/.exec(p))) { v = 'repetitie'; id = +m[1] }
+  else if ((m = /^\/live\/(\d+)\/?$/.exec(p))) { v = 'live'; id = +m[1] }
   else if ((m = /^\/afspraak\/(\d+)\/?$/.exec(p))) { v = 'afspraak'; id = +m[1] }
   else if (/^\/grepen\/?$/.test(p)) v = 'grepen';
   else if ((m = /^\/band(?:\/(statistiek|podium|podiumplan|leden|leerlijst|afspraken|kroniek|bandpagina|videos|instellingen|pot|spullen))?\/?$/.exec(p))) { v = 'band'; sub = m[1] ?? 'profiel' }
@@ -148,6 +150,7 @@ async function route(following?:()=>boolean) {
     history.replaceState(history.state, '', afspraakPath(id!, erna ? 'erna' : undefined) + (deel === 'afronden' || deel === 'kosten' || deel === 'gespeeld' ? '#afronden' : ''));
     v = 'afspraak';
   }
+  broadcastRoute(v === 'live' && !gated() ? id : null);
   if (landing()) { // signed out at /: the landing page, not the app
     for (const el of [...Object.values(VIEWS), 'vSkel']) $(el).classList.remove('active');
     closeInspector(); leaveEditor(false);
@@ -436,6 +439,7 @@ initPreviews();
 initMedia(); initVideos();
 initRehearsal();
 initAfspraak();
+initBroadcasts();
 initSessionPage();
 initSessies();
 initNeeds(); // what the band needs from a rehearsal room
@@ -480,7 +484,7 @@ document.addEventListener('click', e => {
   const mine = '/b/' + band();
   let h = a.getAttribute('href')!;
   if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
-  if (!a.hasAttribute('data-nav') && !/^\/(vandaag|liedjes|setlijsten|grepen|oefenen|opnames|planner|repetitie|afspraak|overleg|scene|band|ik|agenda|beheer|bemiddeling|aanvragen|avond|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
+  if (!a.hasAttribute('data-nav') && !/^\/(live|vandaag|liedjes|setlijsten|grepen|oefenen|opnames|planner|repetitie|afspraak|overleg|scene|band|ik|agenda|beheer|bemiddeling|aanvragen|avond|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
   e.preventDefault();
   if (here() + location.search + location.hash !== h) history.pushState(null, '', h);
   route();
