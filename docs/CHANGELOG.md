@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The desktop live viewer fits playback, rewind, clipping and chat in the available workspace.
+
 - Phone song editing shares the conversation keyboard handling and wraps long lines without changing the saved source.
 - An empty chord search in Aanvullen offers a manual preview and a second search with an editable title.
 
