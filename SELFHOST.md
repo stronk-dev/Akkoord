@@ -62,6 +62,25 @@ Environment: `AKKOORD_PUBLIC_URL` (the default for `-public-url`; the old name `
 
 `akkoord -h` and `akkoord admin help` print the full list.
 
+### Optional FrameWorks connection
+
+Beheer → Inrichten → Video en live accepts the full HTTPS GraphQL endpoint
+and an API token for a dedicated tenant. The connector starts off. Use an
+account with verification, billing tier, retention, key, stream and artifact
+access. Connecting sets the VOD and recording defaults to the longest period
+the tier permits. Review the limits and the privacy page before enabling it.
+Keep `provider.key` with the encrypted database backup. To supply the token
+outside the database, set `-frameworks-token-file` and pin its destination
+using `-frameworks-api`. The file is read by the server, never the browser.
+The connector still requires an administrator to select *Verbinden*.
+
+`akkoord admin set frameworks off` pauses the connection. Use `on` to resume
+a verified connection. *Controleren* checks the tenant and signing key and
+counts unlinked objects. *Ontkoppelen en opruimen* permanently deletes only
+this installation's objects. It refuses to delete a sole original. The
+connection itself does not move videos, start broadcasts or enable public
+playback. Never use `-fake-frameworks` outside an isolated test instance.
+
 ### Local recording space
 
 On Linux and macOS, Akkoord checks free space before accepting a new recording, even when the final copy goes to S3. It sets aside the remaining bytes of every unfinished recording upload across bands, including after a restart. New uploads that would use the reserve receive HTTP 507. Accepted uploads can still finish.

@@ -30,9 +30,11 @@ func (s *server) planRoutes(mux *http.ServeMux) {
 	go s.expirePlans()
 }
 
-// liveReady: live streaming through Frameworks is not built yet. The plan
-// flag is kept and enforced against this server ceiling.
-func (s *server) liveReady() bool { return false }
+// liveReady reports the connector ceiling. Plans still gate every use.
+func (s *server) liveReady() bool {
+	c, err := s.st.Frameworks(context.Background())
+	return err == nil && c.Ready()
+}
 
 // available is what this server can run at all, whatever the plan says:
 // on its own tools or on a machine holding the duty (derives).

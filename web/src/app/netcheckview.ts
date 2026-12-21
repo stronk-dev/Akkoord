@@ -6,7 +6,7 @@ import { esc, type ApiRes } from './core.ts';
 export interface ProbeResult { host:string; group:string; label:string; use:string; cause:string; status?:number; ms:number; text:string }
 type Admin = <T=any>(method:string, path:string, body?:unknown) => Promise<ApiRes<T>>;
 
-const GROUPS:Record<string,string> = {catalogue:'Muziekcatalogus', lookup:'Liedjes zoeken', push:'Meldingen (Web Push)'};
+const GROUPS:Record<string,string> = {catalogue:'Muziekcatalogus', lookup:'Liedjes zoeken', push:'Meldingen (Web Push)', frameworks:'Video en live'};
 const PILL:Record<string,string> = {ok:'Bereikbaar', dns:'DNS', blocked:'Geblokkeerd?', tls:'TLS', http:'HTTP-fout', redirect:'Doorverwijzing', other:'Fout'};
 
 export const netCheckStyle = `

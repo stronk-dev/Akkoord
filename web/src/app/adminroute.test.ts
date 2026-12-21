@@ -31,6 +31,7 @@ test('notifications and old bookmarks keep the intended section', () => {
     'tab=machines&jobs=failed': 'bewaken/taken',
     'tab=machines&focus=admRuns&machine=app': 'bewaken/taken',
     'tab=server&focus=admMailBox': 'inrichten/email',
+    'tab=server&focus=admFWBox': 'inrichten/video',
     'tab=server&focus=admAccess': 'toelaten',
     'tab=overzicht&focus=admPauses': 'toelaten',
     'tab=server&focus=admAgendaBox': 'publiek/agenda',

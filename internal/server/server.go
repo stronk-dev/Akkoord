@@ -145,6 +145,7 @@ type server struct {
 	mailDNS   txtResolver // Domein controleren (mail_domain.go); nil = the system resolver
 	// provider secrets at rest (internal/sealed): the key file next to the
 	// database; a member's own Spotify link (spotify.go)
+	fw      fwLink
 	box     *sealed.Box
 	spotify spotifyLink
 }
@@ -203,6 +204,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	}
 	s.push = newPusher(s)
 	s.mail = newMailer(s)
+	s.startFrameworks()
 	s.startDecisions()
 	if s.transfers != nil {
 		s.transfers.wg.Add(1)

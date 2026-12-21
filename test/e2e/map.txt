@@ -732,6 +732,14 @@ web/src/app/notify.ts           notify
 internal/mail/**                mail mailrecover
 test/e2e/eml.mjs                mail mailrecover
 web/brand/akkoord-logo-mail.png mail mailrecover
+# FrameWorks: only the isolated test transport
+internal/frameworks/*.go       frameworksadmin
+internal/frameworks/fwfake/*.go frameworksadmin
+internal/db/migrations/0170_frameworks.sql frameworksadmin
+internal/store/frameworks.go  frameworksadmin datarights
+internal/server/frameworks.go frameworksadmin admin
+web/src/app/adminframeworks.ts frameworksadmin
+test/e2e/frameworksadmin.mjs frameworksadmin
 internal/server/mail*.go        mail mailrecover
 internal/store/mail.go          mail mailrecover
 web/src/app/mail.ts             mail mailrecover

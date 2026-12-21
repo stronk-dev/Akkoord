@@ -87,6 +87,7 @@ var adminRoutes = []string{
 	// backup.go
 	"GET /api/admin/backups", "POST /api/admin/backups/run", "POST /api/admin/backups/drill", "PUT /api/admin/backups/policy",
 
+	"GET /api/admin/frameworks", "POST /api/admin/frameworks",
 	// mail.go
 	"GET /api/admin/mail", "PUT /api/admin/mail", "POST /api/admin/mail/test",
 	"POST /api/admin/mail/domain", // mail_domain.go
@@ -136,6 +137,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	// Database backups on a machine (backup.go).
 	h["GET /api/admin/backups"], h["POST /api/admin/backups/run"] = s.adminBackups, s.adminBackupRun
 	h["POST /api/admin/backups/drill"], h["PUT /api/admin/backups/policy"] = s.adminBackupDrill, s.adminBackupPolicy
+	h["GET /api/admin/frameworks"], h["POST /api/admin/frameworks"] = s.adminFrameworks, s.adminFrameworks
 	// E-mail: the relay and its uses (mail.go).
 	h["GET /api/admin/mail"], h["PUT /api/admin/mail"], h["POST /api/admin/mail/test"] = s.adminMail, s.adminMail, s.adminMailTest
 	h["POST /api/admin/mail/domain"], h["GET /api/admin/mail/preview"] = s.adminMailDomain, s.adminMailPreview
@@ -211,10 +213,16 @@ func (s *server) actor(r *http.Request) store.Actor {
 
 // adminChanged: the other admins' open /beheer pages refresh.
 func (s *server) adminChanged() {
+	s.adminViewChanged()
+	s.opsKick() // a request or a report came in, or one was handled
+}
+
+// A connector change only refreshes the admin views. It has no effect on
+// the request/report notices and should not start a whole operator sweep.
+func (s *server) adminViewChanged() {
 	for _, id := range s.st.Admins(contextBG()) {
 		s.hub.publishAccount(id, liveEvent{Type: "changed", Topic: "admin"})
 	}
-	s.opsKick() // a request or a report came in, or one was handled: the notices follow
 }
 
 func adminErr(w http.ResponseWriter, err error) {

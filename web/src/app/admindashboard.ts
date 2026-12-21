@@ -77,9 +77,9 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
     <section class="admcard" id="admNetCheck"><h4>Verbinding testen</h4>
       <p class="small">Probeert één keer elke vaste host die deze server mag bereiken: catalogusbronnen, zoekdiensten en pushdiensten. Er gaat niets over leden of bands mee. Handig als de catalogus of het zoeken niet lukt achter een firewall.</p>
       <div data-netcheck-box></div></section>`;
-  const [health,info,storage,lookup,catalogue,mail,machines]=await Promise.all([adm<Check>('GET','/api/admin/health'),adm<About>('GET','/api/admin/about'),adm<Placement>('GET','/api/admin/storage'),
+  const [health,info,storage,lookup,catalogue,mail,machines,frameworks]=await Promise.all([adm<Check>('GET','/api/admin/health'),adm<About>('GET','/api/admin/about'),adm<Placement>('GET','/api/admin/storage'),
     adm<SetupFacts['lookup']>('GET','/api/admin/song-lookup'),adm<SetupFacts['catalogue']>('GET','/api/admin/catalogue'),adm<SetupFacts['mail']>('GET','/api/admin/mail'),
-    adm<MachinesOverview>('GET','/api/admin/machines/overview')]);
+    adm<MachinesOverview>('GET','/api/admin/machines/overview'),adm<SetupFacts['frameworks']>('GET','/api/admin/frameworks')]);
   if(!el.isConnected)return;
   const summary=el.querySelector('#admSummary')!;
   const notice = info.ok ? info.j.notice?.message || 'Geen mededeling actief.' : 'Mededeling niet beschikbaar.';
@@ -88,6 +88,7 @@ export async function dashboard(el:HTMLElement,o:Attention & {me:number;config:{
   list.removeAttribute('aria-busy');
   const facts:SetupFacts={
     lookup:lookup.ok?lookup.j:undefined, catalogue:catalogue.ok?catalogue.j:undefined,
+    frameworks:frameworks.ok?frameworks.j:undefined,
     push:o.config.push, agenda:o.config.public_agenda, mail:mail.ok?mail.j:undefined, about:info.ok?info.j.about:undefined,
     health:health.ok?health.j:undefined, storage:storage.ok?storage.j:undefined,
     parts:{available:o.ceilings.parts,online:o.ceilings.parts_online}, origin:location.origin,
