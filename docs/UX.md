@@ -840,6 +840,15 @@ and also browsable on its own.
   click on the trigger. Questions with one field or one confirmation use `modal()`
   (`dialog.dlg`): centred, a bottom sheet on a phone. Both use only the theme
   tokens.
+- **Right click in the signed-in workspace.** A row offers its own actions
+  before the surrounding page does. This also works with Shift+F10 or
+  the Context Menu key on the focused row, and with a stationary long press
+  on touch or pen. A press that turns into scrolling does nothing. On the
+  background, show available page shortcuts, search, notices and Vandaag.
+  Selection, editing, ordinary links, downloads and media keep their native
+  commands. Dedicated navigation rows such as *Alle gesprekken* retain
+  open in a new tab and copy link. Only channels offer notification levels.
+  The menu never repeats a message preview or copies the current page URL.
 - **Settings follow the account** (Ik → Instellingen), applied everywhere
   (song strip, library, print, stage, PNG): left/right-handed, dot labels
   (fingers/intervals/notes), ♯/♭ preference, theme, stage text size. Settings

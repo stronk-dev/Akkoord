@@ -43,6 +43,7 @@ web/brand/**                    ALL
 web/fonts/**                    ALL
 web/src/app/core.ts             ALL
 web/src/app/main.ts             ALL
+web/src/app/context.ts          walkthrough bands gesprek agenda practice recordings songrecs availability band pen pleinen sessies
 web/src/app/icons.ts            ALL
 web/src/app/live.ts             ALL
 web/src/app/presencepure.ts     ALL
