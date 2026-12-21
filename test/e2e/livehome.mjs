@@ -74,6 +74,9 @@ try{
   check(await visible(fan,`#mpLive a[href="/live/${first}"]`),'card offers this stream');
   await fan.go('/scene');
   check(await visible(fan,`#scLive a[href="/live/${first}"]`)&&await fit(fan,'#scLive a'),'Scene offers the same stream');
+  check(await fan.ev(`const a=document.querySelector('#scLive a'),s=getComputedStyle(a);
+    a.scrollIntoView({block:'center'});const r=a.getBoundingClientRect();
+    return !!a.querySelector('.bc-play svg')&&r.height>=52&&s.textDecorationLine==='none'&&a.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`),'discovery is one full touch row with a play icon');
   await shot(fan,'scene',390);
   await fan.go('/scene/luisteren');
   check(await visible(fan,`#lsLive a[href="/live/${first}"]`),'Luisteren shares its live section with performances');
@@ -110,5 +113,54 @@ try{
   await member.click('#mpLive a');await watch(member,next);
   check((await call(fan,'GET','/api/live/streams/'+next)).status===404,'outside band cannot view');
   await stop(host);
+  // The account owner can end a public replay without deleting the original.
+  sql('UPDATE accounts SET probation_off=unixepoch() WHERE id=(SELECT min(id) FROM accounts)');
+  await host.go('/ik/muzikantkaart');await visible(host,'#mkLive button');
+  await host.click('#mkLive button');await visible(host,'.bc [data-start]:enabled');
+  await choose(host,'audience','public');
+  check(await visible(host,'.bc [name=rights]')&&await visible(host,'.bc [data-start]:disabled'),'no public performance before the rights tick');
+  await host.click('.bc [name=rights]');await host.click('.bc [name=device]');
+  await host.click('.bc [name=record]');await choose(host,'replay','30d');
+  const publicId=await onAir(host);
+  await stop(host);
+  const replay=await host.until(`return (await (await fetch('/api/me/videos')).json()).items.find(v=>v.source_stream===${publicId}&&v.state==='ready'&&v.can_public)`,55000);
+  check(replay&&!replay.shown,'public replay is distinct from showing the archive on the card');
+  await host.go('/ik/opnames');
+  const article=`#ownVideos [data-video-id="${replay.id}"]`,manage=article+' [data-archive-action=public]';
+  check(await visible(host,manage),'private library offers management of this replay');
+  await host.click(manage);
+  check(await visible(host,'#archivePublic [data-revoke]')&&!await host.ev(`return !!document.querySelector('#archivePublic [data-publish]')`),'no band publication of a personal performance');
+  const replayPath=await host.until(`return document.querySelector('#archivePublic [data-view]')?.getAttribute('href')`,19000);
+  check(!!replayPath,'owner receives a playback link');
+  await host.click('#archivePublic [data-revoke]');
+  check(await host.until(`return !document.querySelector('#archivePublic [data-revoke]')`),'withdraw replay');
+  await host.click('#archivePublic [data-close]');
+  check(await host.until(`return !!document.querySelector('${article}')&&!document.querySelector('${manage}')`),'original remains in the library after withdrawal');
+  check((await call(fan,'GET','/api'+replayPath)).status===404,'withdrawn replay link no longer resolves');
+
+  // Warn performers before RSVP. Another organiser can stop an active jam.
+  const jam=(await call(host,'POST','/api/planner/events',{day:sql("SELECT date('now','localtime')"),kind:'optreden',part:'middag',state:'bevestigd',start:'15:00'})).j.id;
+  check((await call(host,'PUT','/api/scene/events/'+jam,{visibility:'hub',kind:'jam',region:'utrecht',instruments:{bas:1}})).status===200,'open jam on Scene');
+  check((await call(host,'PUT','/api/live/events/'+jam,{enabled:true,rev:0,audience:'hub',chat:true,record:true})).status===200,'organiser schedules live and recording');
+  await front(fan);await fan.go('/scene/'+jam);
+  check(await visible(fan,'#scMine [data-live-notice]')&&await fan.ev(`const n=document.querySelector('#scMine [data-live-notice]');return n.textContent.includes('opgenomen')&&n.getBoundingClientRect().bottom<=document.querySelector('#scRsvp').getBoundingClientRect().top+1`),'390: recording notice precedes participation');
+  await fan.ev(`document.querySelector('#scMine').scrollIntoView({block:'center'})`);
+  await shot(fan,'jam',390);
+  await front(host);await host.go('/scene/'+jam);
+  check(await visible(host,'#scEvent [data-bc=open]'),'organiser starts from the event on Scene');
+  await host.click('#scEvent [data-bc=open]');await visible(host,'.bc [name=notice]');
+  await host.click('.bc [name=notice]');await host.click('.bc [name=device]');
+  const activeJam=await onAir(host);
+  await front(fan);await fan.go('/scene/'+jam);
+  check(await visible(fan,'#scEvent .bc-event a'),'the visitor can watch from the event');
+  await fan.click('#scEvent .bc-event a');await watch(fan,activeJam);
+  check(!await fan.ev(`return !!document.querySelector('#vLive [data-emergency]')?.offsetWidth`)&&(await call(fan,'POST','/api/live/streams/'+activeJam+'/stop',{})).status===404,'ordinary viewer has no stop authority');
+  await front(member);await member.go('/scene/'+jam);
+  await visible(member,'#scEvent .bc-event a');await member.click('#scEvent .bc-event a');
+  check(await visible(member,'#vLive [data-emergency]')&&await fit(member,'#vLive [data-emergency]'),'1440: co-organiser has an emergency stop');
+  await member.click('#vLive [data-emergency]');await visible(member,'dialog.dlg[open] [value=ok]');
+  await member.click('dialog.dlg[open] [value=ok]');
+  await front(host);
+  check(await host.until(`return !document.querySelector('.bc-air[open]')`,17000),'streamer stops after organiser action');
   finish();
 }catch(e){finish(e)}
