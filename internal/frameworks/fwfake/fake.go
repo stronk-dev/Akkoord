@@ -20,26 +20,31 @@ import (
 const Endpoint = "https://frameworks.test/graphql"
 
 type Fake struct {
-	AutoSignal bool // CLI test instances simulate a connected encoder
-	streams    map[string]*fakeBroadcast
-	Uploads    map[string]*Upload
-	Corrupt    bool
-	mu         sync.Mutex
-	Keys       map[string]fw.Key
-	Objects    map[string]fw.Object
-	Status     map[string]string
-	Calls      []string
-	Fail       int
-	Unverified bool
+	AutoSignal   bool   // CLI test instances simulate a connected encoder
+	ChapterBytes []byte // test override for the synthetic five-second MKV
+	chapters     map[string]*fakeChapter
+	streams      map[string]*fakeBroadcast
+	Uploads      map[string]*Upload
+	Corrupt      bool
+	mu           sync.Mutex
+	Keys         map[string]fw.Key
+	Objects      map[string]fw.Object
+	Status       map[string]string
+	Calls        []string
+	Fail         int
+	Unverified   bool
 }
 
 func New() *Fake {
-	return &Fake{Keys: map[string]fw.Key{}, Objects: map[string]fw.Object{}, Status: map[string]string{}}
+	return &Fake{chapters: map[string]*fakeChapter{}, Keys: map[string]fw.Key{}, Objects: map[string]fw.Object{}, Status: map[string]string{}}
 }
 
 type m = map[string]any
 
 func (f *Fake) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Host == "chapters.test" {
+		return f.chapterResponse(req)
+	}
 	if req.URL.Host == "storage.test" {
 		return f.signed(req)
 	}
@@ -79,6 +84,8 @@ func (f *Fake) answer(token, op, name, id string, in m) (m, int) {
 		return out, code
 	}
 	switch op {
+	case "DVRChapters", "DownloadChapter", "RetainDVR":
+		return f.dvr(op, id, in)
 	case "Ingest":
 		for _, b := range f.streams {
 			if b.key == id && b.secured {
@@ -161,6 +168,7 @@ func (f *Fake) answer(token, op, name, id string, in m) (m, int) {
 		if _, ok := f.Objects[id]; !ok {
 			typ = "NotFoundError"
 		}
+		delete(f.chapters, id)
 		delete(f.Uploads, id)
 		delete(f.Objects, id)
 		return m{key: m{"__typename": typ}}, 200

@@ -1,9 +1,6 @@
 package fwfake
 
-import (
-	fw "github.com/stronk-dev/akkoord/internal/frameworks"
-	"time"
-)
+import fw "github.com/stronk-dev/akkoord/internal/frameworks"
 
 type fakeBroadcast struct {
 	key, playback         string
@@ -18,12 +15,7 @@ func (f *Fake) Signal(live bool, viewers int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for id, b := range f.streams {
-		if b.record && live && !b.live {
-			hash := fw.RandomID()
-			b.recordings = append(b.recordings, m{"kind": "DVR", "deleteId": hash, "playbackId": fw.RandomID(), "sizeBytes": 1200, "createdAt": time.Now().UTC()})
-			f.Objects[hash] = fw.Object{Kind: "dvr", ID: hash, Name: f.Objects[id].Name, Bytes: 1200}
-		}
-		b.live, b.viewers = live, viewers
+		f.signal(id, b, live, viewers)
 	}
 }
 
@@ -76,15 +68,15 @@ func (f *Fake) broadcast(op, id string, in m) (m, int) {
 		}
 		return m{"stream": m{"streamKey": b.key}}, 200
 	case "EndPublisher":
-		b.key, b.live = fw.RandomID(), false
+		b.key = fw.RandomID()
+		f.signal(id, b, false, 0)
 		return m{"refreshStreamKey": m{"__typename": "Stream"}}, 200
 	case "DisconnectEncoder":
-		b.live = false
+		f.signal(id, b, false, 0)
 		return m{"disconnectIngest": m{"__typename": "IngestDisconnectSuccess"}}, 200
 	case "BroadcastState":
 		if f.AutoSignal {
-			b.live = true
-			b.viewers = 4
+			f.signal(id, b, true, 4)
 		}
 		return m{"stream": m{"ingest": m{"isLive": b.live}}}, 200
 	case "Viewers":
