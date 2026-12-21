@@ -95,6 +95,27 @@ try {
   check(upd.id === tid && upd.rev > edr.rev && upd.chid === edr.chid && Math.abs(upd.seconds - 11) < 0.01 && (await A.ev(`return (await (await fetch('/api/recordings')).json()).filter(r=>r.take).length`)) === 1,
     'the same take, new audio (rendered here again), no second take', upd);
   check((await A.ev(`return (await (await fetch('/api/recordings/${id}')).json()).visibility`)) === 'private', 'the source stays in the own round');
+  // A browser-rendered take must be an independent file even without
+  // a server encoder. Use the actual phone controls and keep the same id.
+  await A.size(390, 844);
+  await A.go('/opnames/' + id);
+  check(await A.until(`const r=await fetch('/api/recordings/${id}/process');return r.ok && (await r.json()).token &&
+    document.querySelector('.view.active .objhead .objmore')?.offsetWidth>0`, 15000), '390: ready to process this session');
+  await A.click('.view.active .objhead .objmore');
+  check(await A.until(`const b=[...document.querySelectorAll('.pop.sheet [role=menuitem]')].find(x=>x.textContent.includes('Sessie verwerken'));
+    if(!b?.offsetWidth || b.disabled)return false;b.click();return true`), '390: the uploader can open the preview from the session menu');
+  check(await A.until(`const d=document.querySelector('dialog.dlg[open]');return d?.textContent.includes('Blijft bewaard') &&
+    d.textContent.includes('Gaat definitief weg') && d.textContent.includes('Eén hoofdstuk heeft geen take') && d.scrollWidth<=d.clientWidth+1 && d.querySelector('button[value=ok]').textContent==='Bron definitief wissen'`),
+    '390: the irreversible action is separate from the preview and fits the phone');
+  await A.click('dialog.dlg[open] button[value=ok]');
+  check(await A.until(`return location.pathname.endsWith('/opnames/${tid}') &&
+    document.querySelector('#rMain .rsrc')?.textContent.includes('Sessie verwerkt') &&
+    (await fetch('/api/recordings/${id}/audio')).status===404`, 15000), 'processing opens the retained take, with no source audio left');
+  const kept = await wavOf(tid);
+  check(kept.id===tid && kept.chid===upd.chid && kept.seconds===upd.seconds, 'the same independent take still plays', kept);
+  check(await A.ev(`return (await fetch('/api/recordings/${id}/publish',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+    body:JSON.stringify({rev:${ed.rev}})})).status===404 && (await fetch('/api/recordings/${tid}/recut')).status===410`),
+    'the removed source cannot publish again and the take explains why another cut is unavailable');
   finish();
 } catch (e) {
   finish(e);

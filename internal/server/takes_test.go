@@ -427,9 +427,7 @@ func TestTakesRepublish(t *testing.T) {
 	}
 
 	// Bron verwijderen: every take keeps its own file and plays.
-	if code := a.do("DELETE", f.path, nil, nil); code != 204 {
-		t.Fatalf("delete source = %d", code)
-	}
+	f.process(t)
 	if files, _ := filepath.Glob(filepath.Join(f.dir, itoa(f.src.ID)+".*")); len(files) != 0 {
 		t.Fatalf("source files left: %v", files)
 	}

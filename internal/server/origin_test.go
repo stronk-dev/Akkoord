@@ -257,7 +257,7 @@ func TestTakeRecut(t *testing.T) {
 	}
 
 	// The source is gone: the take stays, the recut cannot.
-	want(t, a.do("DELETE", f.path, nil, nil), 204)
+	f.process(t)
 	if code := a.do("GET", tPath+"/recut", nil, nil); code != 410 {
 		t.Fatalf("recut without a source = %d", code)
 	}

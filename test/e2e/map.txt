@@ -549,6 +549,8 @@ internal/server/recjobs.go      jobs workerjobs recordings recedit recformats so
 internal/server/recprivacy.go   recordings recedit recformats recordingdates recnoff photos songrecs nightpage judge
 internal/store/recderive.go     recordings recedit recformats songrecs nightpage
 internal/server/takes.go        recordings recedit search songrecs nightpage judge partijen workerjobs
+internal/server/processsession.go recordings recnoff recedit sessionpage procview reach
+internal/store/processsession.go  recordings recnoff recedit sessionpage procview reach
 internal/store/takes.go         recordings recedit search songrecs nightpage
 internal/store/takename.go      recordings recedit songrecs
 internal/server/library.go      recordings recedit recformats recordingdates recnoff photos played songrecs tracks
