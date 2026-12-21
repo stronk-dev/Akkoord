@@ -212,7 +212,7 @@ try {
   check(/2 kolommen|2 pagina/.test(await A.text('#pInfo')), 'long song uses columns/pages', await A.text('#pInfo'));
   const ph = await A.until(`const pg=[...document.querySelectorAll('#pages .ak-page')];const on=pg.filter(p=>p.querySelector('svg.ak-ink path[data-id=phantom1]'));const own=pg.filter(p=>[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Extra'&&b.dataset.o==='9'));const ex=pg.filter(p=>[...p.querySelectorAll('.ak-b')].some(b=>b.dataset.s==='Extra'));return on.length&&{pages:pg.length,on:on.map(p=>pg.indexOf(p)),own:own.map(p=>pg.indexOf(p)),extra:ex.map(p=>pg.indexOf(p))}`, 5000);
   check(ph && ph.on.length === 1 && ph.own.includes(ph.on[0]), 'ink: a mark on a repeated section is drawn once, on its own page', ph);
-  // Stage: swipe the page to turn it; a tap in the middle does nothing.
+  // Stage: swipe the page to turn it; a middle tap toggles the bar without turning the page.
   await A.click('#sStage'); await sleep(500);
   await A.size(900, 420); await sleep(400); // a small landscape stage: the song needs several pages
   const lay0 = await A.text('#stageLay');
@@ -228,6 +228,14 @@ try {
     check((await A.text('#stageP')).startsWith('2/'), 'stage: swipe turns the page', await A.text('#stageP'));
     await sm('mousePressed', W / 2, H / 2); await sm('mouseReleased', W / 2, H / 2); await sleep(300);
     check((await A.text('#stageP')).startsWith('2/'), 'stage: a tap in the middle does not turn');
+    check(await A.ev("return stageNav.classList.contains('dimmed')&&!stageX.checkVisibility({visibilityProperty:true})"), 'a middle tap hides controls');
+    const stageTap = async f => { await sm('mousePressed', W*f, H/2); await sm('mouseReleased', W*f, H/2); await sleep(350) };
+    await stageTap(.5);
+    check(await A.ev("return !stageNav.classList.contains('dimmed')"), 'a second middle tap restores them');
+    await stageTap(.30);
+    check((await A.text('#stageP')).startsWith('1/'), 'the full left third turns back');
+    await stageTap(.70);
+    check((await A.text('#stageP')).startsWith('2/'), 'the full right third turns forward');
     const dots = await A.ev(`const d=document.getElementById('stageDots');return {shown:!d.hidden,n:d.querySelectorAll('button').length,on:[...d.querySelectorAll('button')].findIndex(b=>b.classList.contains('on')),t:d.querySelector('span').textContent,pages:document.getElementById('stage').children.length}`);
     check(dots.shown && dots.n === dots.pages && dots.on === 1 && dots.t.startsWith('2 /'), 'stage: page dots show how many pages and which one', dots);
     const same = await A.ev(`window.__pg=document.querySelector('#stage .ak-page');return true`);
@@ -257,7 +265,7 @@ try {
       return page.isConnected && page.offsetWidth > 0`);
     check(settled, `stage carousel (${tag}): pages rendered for the new viewport`);
     let bumps = 0;
-    for (; bumps < 3 && !(await pg()); bumps++) { await A.ev(`document.querySelector('[data-ts="1"]').click()`); await sleep(400) }
+    for (; bumps < 3 && !((+(await pg()).split('/')[1]) > 1); bumps++) { await A.ev(`document.querySelector('[data-ts="1"]').click()`); await sleep(400) }
     const n = +(await pg()).split('/')[1] || 1;
     // The stage controls never overlap each other (or the dots) and stay on screen.
     const lay = await A.ev(`const nav=document.getElementById('stageNav');const els=[...nav.children].filter(e=>e.offsetParent&&e.getBoundingClientRect().width>0);
@@ -564,7 +572,7 @@ try {
   await A.click('#sStage'); await sleep(300);
   await A.click('#stageUp'); await sleep(100);
   check(await A.ev(`return [...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent).join(' ')`) === 'Eb Bb' && (await A.text('#stageT')) === '+½', 'stage: view-only transpose', await A.ev(`return [[...document.querySelectorAll('#stage .ak-c')].map(c=>c.textContent), document.getElementById('stageT').textContent]`));
-  await A.click('#stageLay'); await A.click('#stageLay'); await sleep(200);
+  await A.click('#stageLay'); await sleep(200);
   check(await A.ev(`return document.getElementById('stage').classList.contains('scroll')`), 'stage: scroll layout');
   await A.click('#stageLay'); await sleep(100);
   await A.click('#stagePlay');
@@ -619,7 +627,7 @@ try {
     // Scrolling: the sheet glides along with the section that plays.
     await A.size(1024, 768); await A.go('/liedjes/' + run); await A.until(`return document.getElementById('src').value.includes('Meeloper')`);
     await A.click('#sStage'); await A.until(`return !document.getElementById('stage').hidden`);
-    await A.click('#stageLay'); await A.click('#stageLay'); await sleep(200);
+    await A.click('#stageLay'); await sleep(200);
     check(await A.ev(`return document.getElementById('stage').classList.contains('scroll')`), 'bladeren: scroll layout');
     await A.ev(`document.getElementById('stagePlay').click()`);
     for (let k = 0; k < 8; k++) await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}))`);

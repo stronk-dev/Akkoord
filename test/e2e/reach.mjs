@@ -287,6 +287,7 @@ async function arrive(p, j, vp, from, tag, all) {
   const out = { from, steps: [], taps: 0, momentTaps: 0, ok: false };
   try {
     await p.size(vp[0], vp[1]);
+    if (j.darkTheme) await p.send('Emulation.setEmulatedMedia', { features:[{name:'prefers-color-scheme', value:'dark'}] });
     if (j.prep) await j.prep();
     await open(p, from);
     const steps = all.filter(s => !s.vp || s.vp === vp[0]);
@@ -324,6 +325,8 @@ async function arrive(p, j, vp, from, tag, all) {
     out.error = 'exception: ' + e.message;
     out.shot = `${j.id}-${tag}-${vp[0]}-error.png`;
     await p.shot(`${OUT}/${out.shot}`).catch(() => { delete out.shot });
+  } finally {
+    if (j.darkTheme) await p.send('Emulation.setEmulatedMedia', { features:[] });
   }
   return out;
 }

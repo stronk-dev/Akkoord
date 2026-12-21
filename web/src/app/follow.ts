@@ -1446,7 +1446,7 @@ export function initFollow(h: FollowHooks) {
   }, true);
   // On stage: a button to open the dock.
   const sb = document.createElement('button');
-  sb.id = 'stagePlayAlong'; sb.innerHTML = icon('metro'); sb.setAttribute('aria-label', 'Meespelen');
+  sb.id = 'stagePlayAlong'; sb.innerHTML = icon('metro') + 'Meespelen'; sb.setAttribute('aria-label', 'Meespelen');
   sb.dataset.tip = 'Meespelen: opname of metronoom, het blad volgt';
   sb.onclick = e => {
     e.stopPropagation();
@@ -1454,12 +1454,7 @@ export function initFollow(h: FollowHooks) {
     else if (dock) closeDock();
     else openDock();
   };
-  $('stageTools').prepend(sb);
-  $('stageMore').onclick = e => {
-    e.stopPropagation();
-    const more = $('stageMore');
-    more.setAttribute('aria-expanded', String(more.getAttribute('aria-expanded') !== 'true'));
-  };
+  $('stageExtras').append(sb);
   // On stage: the source by name, with play/pause and the time. The dock may be folded away; it keeps playing.
   const ss = document.createElement('span');
   ss.id = 'stageSrc'; ss.className = 'grp'; ss.hidden = true;
@@ -1481,7 +1476,7 @@ export function initFollow(h: FollowHooks) {
   const opts = document.createElement('span');
   opts.id = 'stageAudio'; opts.className = 'grp'; opts.hidden = true;
   opts.setAttribute('role','group'); opts.setAttribute('aria-label','Geluid van de speler');
-  sb.after(ss, opts);
+  $('stageTransport').append(ss, opts);
 }
 
 // Lend the rate, tuning and personal click controls to the compact bar. Keep
@@ -1508,7 +1503,6 @@ function drawStage() {
   // sheet restore the expanded controls only if they were open on entry.
   if (stageOpen() !== onStage) {
     onStage = stageOpen();
-    $('stageMore').setAttribute('aria-expanded', 'false');
     if (onStage) {
       restorePanel = !!dock && !dock.classList.contains('np-folded');
       if (restorePanel) collapse();

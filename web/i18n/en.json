@@ -865,7 +865,7 @@
   "set.stageLight": "Stage light",
   "set.amber": "Amber on black",
   "set.redOnBlack": "Red on black",
-  "set.stageLightHint": "On a dark stage: the sheet doesn't light up. Also with the Light button on stage.",
+  "set.stageLightHint": "Automatic follows the app theme. On a small screen you can also choose Stage → More → Light.",
   "set.pen": "Pen",
   "set.penDraw": "Pen draws right away",
   "set.penDrawHint": "Your stylus (Apple Pencil, S Pen, Surface Pen) writes on the sheet without choosing Draw, on Stage too. A quick tap stays a tap, a long press opens the menu. Your finger scrolls and turns pages. Off: the pen works like your finger.",

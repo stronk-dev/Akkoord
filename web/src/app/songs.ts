@@ -45,7 +45,7 @@ import { parseTempo, parseMeter } from '../music/beat.ts';
 import { run as runClick } from './metronome.ts';
 import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
 import { showGone, isGone } from './gone.ts';
-import { modal, nav, pagePath, actToast, $, esc, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may } from './core.ts';
+import { overlay, modal, nav, pagePath, actToast, $, esc, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, inkTook, refitAfterInk } from './ink.ts';
 import { stageFix } from './stagefix.ts';
@@ -69,9 +69,9 @@ import { shareCard } from './spaceshare.ts';
 import { listenInto, recSong, songTakeCounts } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord, fmtSteps } from '../song/chord.ts';
-import { stageView, stageMoved, stageReflow, sheetRendered, samenRole, sessionScreens, screenOwner, reportScreen } from './bandsession.ts';
+import { stageView, stopStageSession, stageMoved, stageReflow, sheetRendered, samenRole, sessionScreens, screenOwner, reportScreen } from './bandsession.ts';
 import { units as chunkUnits, cut as chunkCut, chordsIn, breaks as chunkBreaks, screens as chunkScreens, screenAt, fitScreen, head as chunkHead, encode as chunkEncode, decode as chunkDecode, screenOfSize, stageOpts, floorOf, READABLE, type Env as ChunkEnv, type Range as ChunkRange, type Screen as ChunkScreen, type Head as ChunkHeadT } from '../song/chunks.ts';
-import { stageParts, stageAllParts, initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, cycleLight, openPedal, nextCard, clockStart, clockEnter, clockStop } from './stagepack.ts';
+import { stageParts, stageAllParts, initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, lockHint, showStageBar, toggleStageBar, openPedal, nextCard, clockStart, clockEnter, clockStop } from './stagepack.ts';
 import { openTuner } from './tuner.ts';
 import { facts } from './sethints.ts';
 import { initSongFiles, showSongFiles } from './bulkimport.ts';
@@ -2500,10 +2500,25 @@ function entryView(e: Extract<SetEntry, { kind: 'song' }>, extra = 0, personal =
   return gigView(viewOf(e.body, base, e.chords, (personal ? entrySteps(e) : e.transpose) + extra, m?.capo ?? e.capo ?? capoOf(base)),e.bpm);
 }
 const curEntry = () => (queue ? queue[qi] : soloEntry);
+// The explicit song arrows skip breaks. Page turns and the pedal still
+// follow the running order, including each break and repeated occurrence.
+function songDistance(step: number) {
+  if (queue) for (let i = qi + step; queue[i]; i += step) {
+    if (queue[i].kind === 'song') return i - qi;
+  }
+  return 0;
+}
 function stageQueueInfo() {
+  const prev = $('stagePrev') as HTMLButtonElement, skip = $('stageSkip') as HTMLButtonElement;
+  prev.hidden = skip.hidden = !queue;
   if (!queue) { $('stageQ').textContent = ''; nextCard(null); return }
-  const next = queue.slice(qi + 1).find(e => e.kind === 'song') as any;
-  $('stageQ').textContent = `${qi + 1}/${queue.length}${next ? ' · volgende: ' + next.title : ' · laatste'}`;
+  const next = queue.slice(qi + 1).find(e => e.kind === 'song');
+  prev.disabled = !songDistance(-1);
+  skip.disabled = !next;
+  $('stageQ').textContent = `${qi + 1}/${queue.length}`;
+  $('stageNextTitle').textContent = next?.title || '';
+  skip.dataset.tip = next ? 'Volgende · ' + next.title : 'Laatste liedje';
+  skip.setAttribute('aria-label', `${qi + 1} van ${queue.length} · ${next ? 'Volgende: ' + next.title : 'Laatste liedje'}`);
   clockEnter(qi);
   nextShow();
 }
@@ -2855,6 +2870,12 @@ function stageRender() {
   // cue must never obscure a chord even when the last page is full.
   $('stage').classList.toggle('in-set', !!queue);
   $('stage').classList.toggle('has-next', !!queue?.slice(qi + 1).some(x => x.kind === 'song'));
+  $('stageSongTools').hidden = e?.kind === 'break';
+  $('stageNow').hidden = true;
+  $('stageScale').textContent = Math.round(settings.stageScale * 100) + '%';
+  ($('stageSmaller') as HTMLButtonElement).disabled = settings.stageScale <= .8;
+  ($('stageBigger') as HTMLButtonElement).disabled = settings.stageScale >= 1.5;
+  $('stageLay').textContent = stageMode() === 'scroll' ? 'Scrollen' : 'Pagina’s';
   if (e?.kind === 'break') {
     stageParts(false, stageRender);
     scrolling = false; stagePage = 0;
@@ -2867,9 +2888,13 @@ function stageRender() {
   const v = e ? entryView(e, viewSemis) : makeView(viewSemis);
   stageParts(!!v.mine?.length && !settings.hideTabs && v.song.sections.some(s => visibleParts(s, v.mine!).hiddenParts?.length), stageRender);
   if (samenRole() === 'lead') leadChunks(v);
+  // The sounding key comes from the original, before personal capo or
+  // written sax notation, and includes the temporary stage shift.
+  const own = (e ? entrySteps(e) : trying ? 0 : sheetGig()?.transpose ?? mine.semis) + viewSemis;
+  const key = (e ? parsed.get(e.body) ?? parseSong(e.body) : song).meta.key;
+  $('stageT').textContent = fmtSemis(own);
+  $('stageKeyName').textContent = key ? 'klinkt in ' + transposeKey(key, own) : '';
   if (chunkMode()) {
-    $('stageT').textContent = fmtSemis((e ? entrySteps(e) : trying ? 0 : sheetGig()?.transpose ?? mine.semis) + viewSemis);
-    $('stageLay').textContent = { auto: 'Indeling', pages: 'Pagina’s', scroll: 'Scrollen' }[settings.stageLayout];
     const n = chunkStage(v);
     stageQueueInfo(); stageSource();
     if (!remoteTurn) stageReflow();
@@ -2877,12 +2902,9 @@ function stageRender() {
   }
   scrolling = stageMode() === 'scroll';
   const size = stageSize();
-  const { f, html } = stageLayout(v, scrolling, size.width, queue ? Math.max(100, $('stage').clientHeight) : size.height);
+  const { f, html } = stageLayout(v, scrolling, size.width, Math.max(100, $('stage').clientHeight));
   scrolling ||= f.over;
-  // The number describes the sounding shift, independent of capo.
-  const own = (e ? entrySteps(e) : trying ? 0 : sheetGig()?.transpose ?? mine.semis) + viewSemis;
-  $('stageT').textContent = fmtSemis(own);
-  $('stageLay').textContent = { auto: 'Indeling', pages: 'Pagina’s', scroll: 'Scrollen' }[settings.stageLayout];
+  $('stageLay').textContent = scrolling ? 'Scrollen' : 'Pagina’s';
   stagePage = Math.min(stagePage, f.pages - 1);
   const st = $('stage'), top = st.scrollTop;
   delete st.dataset.chunks; delete st.dataset.cur;
@@ -2893,7 +2915,7 @@ function stageRender() {
   if (scrolling) st.scrollTop = top;
   stagePages = f.pages;
   if (!scrolling) showStagePage();
-  else { $('stageP').textContent = ''; drawDots() }
+  else { $('stageP').textContent = 'Scrollen'; drawDots() }
   stageQueueInfo(); stageSource();
   if (!remoteTurn) stageReflow();
   return f.pages;
@@ -2956,7 +2978,7 @@ function showStagePage() {
 }
 function showLabel() {
   const cm = chunkMode();
-  $('stageP').textContent = cm ? chunkText() : stagePages > 1 ? `${stagePage + 1}/${stagePages}` : '';
+  $('stageP').textContent = cm ? chunkText() : `${stagePage + 1}/${stagePages}`;
   $('stageP').title = cm === 'lead' && chunkSet ? 'Alles boven de volgende grens ziet iedereen. De maat komt van ' + chunkSet.binding : '';
   $('stageNow').hidden = !(cm === 'follow' && chunkSet && !scrolling && stagePage !== screenAt(chunkScr, chunkCur));
   drawDots();
@@ -3083,8 +3105,9 @@ function drawAuto() {
   const turn = $('stagePlay');
   const on = !!auto || autoSet;
   if (turn.getAttribute('aria-pressed') !== String(on)) {
-    turn.textContent = on ? 'Stop bladeren' : 'Bladeren';
+    turn.innerHTML = icon(on ? 'pause' : 'play') + (on ? 'Pauze' : 'Bladeren');
     turn.setAttribute('aria-pressed', String(on));
+    showStageBar();
   }
   $('stageSpd').textContent = Math.round(speed() * 100) + '%';
   $('stageBar').hidden = !auto;
@@ -3278,7 +3301,6 @@ async function stageOpen(source?:{id:number;rev:number}, remote=false) {
     return e?.kind==='break'?'Pauze':e?.title;
   },song:source?undefined:solo,position:stagePosition,jump:jumpToCue});
   if(replacing){$('stage').focus({preventScroll:true});return}
-  ($('stageMascot') as any).play?.('sing');
   stageReturn = document.activeElement as HTMLElement;
   stagePackOpen();
   for (const el of document.querySelectorAll<HTMLElement>('body > main,body > header,body > nav,body > #insp,body > #inbox')) {
@@ -3291,7 +3313,31 @@ async function stageOpen(source?:{id:number;rev:number}, remote=false) {
   if(!remote)try { await document.documentElement.requestFullscreen?.() } catch { /* not allowed */ }
   await keepAwake();
 }
+// A host can leave full screen and keep leading on the ordinary sheet.
+// Stopping the session is a separate, explicit choice.
+function requestStageClose() {
+  if (stageLocked()) { lockHint(); return }
+  if ($('stage').hidden || document.getElementById('stageLeave')) return;
+  if (samenRole() !== 'lead') { stageClose(); return }
+  const d = document.createElement('dialog');
+  d.id = 'stageLeave';
+  d.innerHTML = `<h2>Samen stoppen?</h2><p>Je kunt ook op het liedblad verder leiden.</p>
+    <div class="dlga"><button data-action="stay">Op Podium blijven</button>
+    <button data-action="sheet">Verder op het blad</button>
+    <button data-action="stop">Samen stoppen</button></div>`;
+  d.addEventListener('close', () => d.remove());
+  d.onclick = e => {
+    const action = (e.target as Element).closest<HTMLElement>('[data-action]')?.dataset.action;
+    if (!action) return;
+    d.close();
+    if (action === 'stay' || $('stage').hidden || stageLocked()) return;
+    if (action === 'stop') stopStageSession();
+    stageClose();
+  };
+  overlay({kind:'ask', root:d, focusHeading:true});
+}
 function stageClose() {
+  (document.getElementById('stageLeave') as HTMLDialogElement | null)?.close();
   leaveStageRun();
   stageView();
   stagePackClose();
@@ -3891,13 +3937,21 @@ function bind() {
     if (h === 'restore' && viewing) tryRestore();
     if (h === 'apply' && viewing?.trying) void applyRestore();
   });
-  $('stageX').onclick = stageClose;
+  $('stageX').onclick = requestStageClose;
+  $('stagePrev').onclick = () => stageSong(songDistance(-1));
+  $('stageSkip').onclick = () => stageSong(songDistance(1));
+  const scale = (step:number) => {
+    const levels = [.8, 1, 1.25, 1.5];
+    const value = levels[levels.indexOf(settings.stageScale) + step];
+    if (value) { setSetting('stageScale', value); stageRender(); reportScreen() }
+  };
+  $('stageBigger').onclick = () => scale(1);
+  $('stageSmaller').onclick = () => scale(-1);
   addEventListener('popstate', () => { if (!$('stage').hidden) stageClose() });
   $('stageDn').onclick = () => { viewSemis = Math.max(-11, viewSemis - 1); stageRender() };
   $('stageUp').onclick = () => { viewSemis = Math.min(11, viewSemis + 1); stageRender() };
   $('stageLay').onclick = () => {
-    const order = ['auto', 'pages', 'scroll'] as const;
-    setSetting('stageLayout', order[(order.indexOf(settings.stageLayout) + 1) % 3]);
+    setSetting('stageLayout', scrolling ? 'pages' : 'scroll');
     const was = !!auto; autoStop(); stagePage = 0; autoP = 0; $('stage').scrollTop = 0; stageRender(); if (was) autoStart();
     toast({ auto: 'Automatisch: bladeren op elk scherm, het scherm vol.', pages: 'Pagina’s: het scherm vol, bladeren met pijltjes of tikken.', scroll: 'Scrollen: één kolom, van boven naar beneden.' }[settings.stageLayout], 3500);
   };
@@ -3908,7 +3962,6 @@ function bind() {
   for (const event of ['wheel','touchmove']) $('stage').addEventListener(event, () => { if (scrolling && chunkMode() !== 'follow') stageMoved() }, {passive:true});
   $('stageNow').onclick = () => { remoteTurn = true; try { chunkShow() } finally { remoteTurn = false } };
   initStagePack({ page: stageGo, section: sectionStep, song: stageSong, auto: autoToggle, open: () => !$('stage').hidden });
-  $('stageLight').onclick = cycleLight;
   $('stageLockBtn').onclick = () => setLock(!stageLocked());
   $('stagePedal').onclick = openPedal;
   $('stageTune').onclick = () => { const e = curEntry(); const b = e?.kind === 'song' ? parsed.get(e.body) ?? parseSong(e.body) : song; openTuner(b.meta.tuning || '', b.title) };
@@ -3968,16 +4021,16 @@ function bind() {
   };
   onCtx($('stage'), stageCtx, 'Podium');
   // Page turns: grab the page strip and swipe (finger, pen or mouse); the neighbouring
-  // page comes along. A tap only turns at the outer quarters. The pen (ink) owns the
+  // page comes along. A tap only turns at the outer thirds. The pen (ink) owns the
   // pointer while drawing, so no swipe then; nor for a pen stroke outside Tekenen or a
   // two-finger tap (undo): those pointers and their clicks are ink's (inkTook).
   {
     const st = $('stage');
     let x0 = 0, y0 = 0, t0 = 0, pid = -1, dragging = false, swiped = false, base = 0, trail: [number, number][] = [], tapped = 0;
-    // A tap turns at the outer quarters: on the click for a mouse, on the release for a finger or pen
+    // A tap turns at the outer thirds: on the click for a mouse, on the release for a finger or pen
     // (a touch tap's click can be late or missing), never twice.
-    const tapTurn = (x: number) => { const f = x / innerWidth; if (f > 0.75) stageGo(1); else if (f < 0.25) stageGo(-1) };
-    const busy = (t: EventTarget | null) => !!(t as HTMLElement)?.closest?.('button,a,input,select,.stbar,#inkBar') || document.body.classList.contains('inking');
+    const tapTurn = (x: number) => { const f = x / innerWidth; if (f > 2/3) stageGo(1); else if (f < 1/3) stageGo(-1); else toggleStageBar() };
+    const busy = (t: EventTarget | null) => stageLocked() || !!(t as HTMLElement)?.closest?.('button,a,input,select,.stbar,#inkBar') || document.body.classList.contains('inking');
     st.addEventListener('pointerdown', e => {
       if (scrolling || busy(e.target) || e.button > 0 || inkTook(e)) return;
       x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); pid = e.pointerId; dragging = false; swiped = false;
@@ -4033,12 +4086,24 @@ function bind() {
     if ($('stage').hidden || e.defaultPrevented || document.querySelector('dialog[open]')) return;
     if ((e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable]') || (e.key === ' ' && (e.target as HTMLElement)?.closest?.('button,a'))) return;
     if (stageKey(e)) return; // the pedal's mapping and the lock (stagepack.ts)
-    if (e.key === 'Escape') stageClose();
+    if (e.key === 'Escape') { if (!$('stageTools').matches(':popover-open')) requestStageClose() }
     else if (e.key === 'p' || e.key === 'P') autoToggle();
     else if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); stageGo(1) }
     else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); stageGo(-1) }
   });
   addEventListener('resize', () => { rerender(); if (!$('stage').hidden) stageRender(); reportScreen() });
+  // Fit to the actual status and active source rows. A pulse changing
+  // beat, the clock ticking or a time label updating must not reflow.
+  const rows = new ResizeObserver(() => {
+    const st = $('stage');
+    if (st.hidden) return;
+    const before = st.clientHeight;
+    const status = $('stageStatus').offsetHeight;
+    st.style.setProperty('--stage-top', (status ? status + 10 : 0) + 'px');
+    st.style.setProperty('--stage-source', $('stageTransport').offsetHeight + 'px');
+    if (before !== st.clientHeight) { stageRender(); reportScreen() }
+  });
+  rows.observe($('stageStatus')); rows.observe($('stageTransport')); rows.observe($('stageNav'));
   // The podium preview scales with the pane (split drag, panes opening/closing).
   let boxSz = '';
   new ResizeObserver(() => {
@@ -4066,7 +4131,7 @@ function bind() {
   // leaving fullscreen while the stage is open closes the stage in one go.
   document.addEventListener('fullscreenchange', () => {
     if ($('stage').hidden) return;
-    if (!document.fullscreenElement && stageFull) { stageFull = false; stageClose(); return }
+    if (!document.fullscreenElement && stageFull) { stageFull = false; requestStageClose(); return }
     stageFull = !!document.fullscreenElement; stageRender();
   });
   $('stageDots').addEventListener('click', e => {

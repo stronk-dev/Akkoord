@@ -149,7 +149,14 @@ export const JOURNEYS = c => {
   const fixFret = [tap('#pages .ak-sf[data-fret-row="12"][data-col="3"]'),tap('#tabEdit.tgfix [data-k="5"]')];
   const horns = [tap('#pEdit',{opt:true}),tap('#edTab'),tap('#tabEdit .tgpad [data-k="F#"]')];
   const pasteTab = [tap('#pEdit',{opt:true}),tap('#src'),{op:'paste',spec:'#src',text:'G|-----|\nD|-----|\nA|-3---|\nE|-----|'}];
-  const leadSection = [startStage, tap('#samen[data-mode=start]', { pre: true }), pedalTo(leadTurned, 6)];
+  const stageMenu = tap('#stageMore', {vp:390, opener:true});
+  const onStage = steps => ({
+    prep: c.stageFresh,
+    steps: [...nextSet.map(s => ({ ...s, pre: true })), startStage, ...steps],
+    alts: [[{ ...straksSet, pre:true }, startStage, ...steps]],
+    trigger: { ...openSet, steps:[startStage, ...steps] }
+  });
+  const leadSection = [startStage, {...stageMenu, pre:true}, tap('#samen[data-mode=start]', { pre: true }), pedalTo(leadTurned, 6)];
   const openSet = { kind: 'the open setlist before the first song', path: `/setlijsten/${c.demo.set}` };
   const J = (id, persona, freq, device, title, o) => {
     checkMoment(id, o);
@@ -242,6 +249,20 @@ export const JOURNEYS = c => {
     J('lid-set-podium', 'lid', 'weekly', 'phone', "Open the setlist for Friday and start Podium (U89)", { gigDay: true, moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 1, home: 'Vandaag → Straks → Setlijst, then the sticky Podium', act: true,
       steps: [nav('vandaag'), straksSet], alts: [[...nextSet]], goal: '.setl .lplay [data-a=playall]',
       trigger: { kind: 'Vandaag (already open)', path: '/vandaag', steps: [straksSet] } }),
+    J('lid-stage-next', 'lid', 'weekly', 'phone', 'Go straight to the next song before finishing this page', {
+      moment:'one-hand', hands:'one', eyes:'glance', noise:'stage', momentBudget:1,
+      home:'Podium → Volgende', ...onStage([tap('#stageSkip')]), goal:{sel:'#stageQ', t:'^2/'} }),
+    J('lid-stage-letters', 'lid', 'monthly', 'phone', 'Enlarge the sheet from the music stand', {
+      moment:'one-hand', hands:'one', eyes:'chart', noise:'rehearsal', momentBudget:2,
+      home:'Podium → Meer → Blad → Letters', ...onStage([stageMenu]), act:true, goal:'#stageBigger:not(:disabled)' }),
+    J('lid-stage-donker', 'lid', 'weekly', 'phone', 'Read white on black immediately on a dark device', {
+      moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0,
+      home:'Podium follows the dark app theme', ...onStage([]), darkTheme:true, goal:'#stage[data-light=dark] .ak-page' }),
+    J('lid-stage-slot', 'lid', 'monthly', 'phone', 'Escape leaves the locked stage open', {
+      moment:'one-hand', hands:'one', eyes:'glance', noise:'stage', momentBudget:1,
+      home:'Podium → Vergrendelen, then Escape while locked',
+      ...onStage([{...stageMenu, pre:true}, tap('#stageLockBtn',{pre:true}),
+        {op:'press', key:'Escape', until:"return !stage.hidden && !stageLock.hidden"}]), goal:'#stageUnlock' }),
     J('lid-stage-run', 'lid', 'weekly', 'phone', 'Start the ready band recording from the stage in one tap', {
       moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 1, act: true,
       home: 'Setlijst → Podium → play on the compact source control',

@@ -114,9 +114,7 @@ try {
     }],
     stage: [`/liedjes/${song}`, async (P, theme) => {
       await P.click('#sStage');
-      // Podium has its own light setting, independent of the shell theme.
-      const light = theme==='dark' ? 'amber' : 'normal';
-      for (let n=0; n<2 && await P.ev(`return stage.dataset.light!=='${light}'`); n++) await P.click('#stageLight');
+      const light = theme==='dark' ? 'dark' : 'normal';
       await ready(P, `stage.dataset.light==='${light}' && !!document.querySelector('#stage .ak-page')`);
     }],
     grips: ['/grepen', P => ready(P, `!!document.querySelector('.view.active [data-gtab=coll]')`)],

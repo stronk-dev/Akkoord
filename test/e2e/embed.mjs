@@ -281,7 +281,7 @@ try {
   for (const [w, h] of [[390, 844], [820, 1180], [1024, 768], [1366, 860], [1440, 900]]) {
     await A.size(w, h); await sleep(300); await shot('stage-' + w);
     const lay = await A.ev(`const s=document.getElementById('stageSrc').getBoundingClientRect(),x=document.getElementById('stageX').getBoundingClientRect(),n=document.getElementById('stageNav').getBoundingClientRect();
-      return {s:[s.left,s.right,s.top,s.bottom],x:[x.left,x.right],n:[n.left,n.right],ok:s.width>0&&s.left>=n.left-1&&s.right<=x.left+1&&s.right<=innerWidth}`);
+      return {s:[s.left,s.right,s.top,s.bottom],x:[x.left,x.right],n:[n.left,n.right],ok:s.width>0&&s.left>=n.left-1&&s.bottom<=x.top+1&&s.right<=innerWidth}`);
     check(lay.ok && await A.ev(`return stageTools.scrollWidth<=stageTools.clientWidth+1`), `stage ${w}px: the source and controls fit without clipping under Sluiten`, lay);
     if (w === 390) {
       check(await A.ev(`return stageMore.offsetWidth>0&&!stageLay.offsetWidth`), 'secondary stage controls are tucked under More');

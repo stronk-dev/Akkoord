@@ -10,12 +10,14 @@ const status=(p,txt)=>p.until(`return samenGroup.textContent.includes(${JSON.str
 async function action(p,name){
   if(name==='Weer volgen'){await p.click('#samenResume');return}
   if(!await p.until("return !samen.hidden && samen.textContent!=='Offline' && samen.textContent!=='Verbinden…'"))throw Error('control unavailable '+await p.text('#samen'));
+  if(await p.ev("return !stage.hidden&&stageMore.offsetWidth&&!samen.offsetWidth&&stageTools.contains(samen)"))await p.click('#stageMore');
   // On Podium with nobody leading, Samen reads Samen leiden and the first tap starts leading (no menu, P54b).
   if(name==='Sessie starten'&&await p.ev("return samen.dataset.mode==='start'")){
     if(!await p.ev("return !stage.hidden&&samen.textContent==='Samen leiden'"))throw Error('Samen leiden off Podium: '+await p.text('#samen'));
     await p.click('#samen');return}
   await p.click('#samen');
   const ok=await p.ev(`const b=[...document.querySelectorAll('.ctx button')].find(x=>x.querySelector('.mi-l')?.firstChild?.textContent===${JSON.stringify(name)});b?.click();return !!b`);
+  if(name==='Stoppen'&&ok)check(await p.until("return samen.dataset.mode!=='lead'"),'the local leader has stopped before leaving');
   if(!ok)throw Error(name+' unavailable: '+await p.ev("return document.querySelector('.ctx')?.innerText+' '+samen.textContent"));
 }
 // Chunks across screen sizes (UX §4aq). An original song: 8 section occurrences, 34 lines, an 11-line solo.
@@ -227,6 +229,11 @@ try {
   await action(b,'Weergave weer volgen');
   check(await b.until("return !stage.hidden"),'one action follows presentation again');
   await a.click('#stageX');
+  check(await a.until("return stageLeave.open&&stageLeave.textContent.includes('Samen stoppen?')&&!stage.hidden"),'the leader chooses what happens to the session');
+  await a.click('#stageLeave [data-action=stay]');
+  check(await a.until("return !document.querySelector('#stageLeave')&&!stage.hidden")&&await status(a,'Jij leidt'),'staying keeps the leader on stage');
+  await a.click('#stageX');
+  await a.click('#stageLeave [data-action=sheet]');
   check(await b.until('return stage.hidden'),'closing solo stage restores sheet');
   check(await status(a,'Jij leidt')&&await status(b,'Volgt Lars'),'closing Podium preserves session');
   await action(a,'Stoppen');
@@ -249,7 +256,7 @@ try {
   check(transpose===await b.text('#stageT') && transpose!==await a.text('#stageT'),'separate transpose');
   // Looking back on your own screen keeps following; Naar nu brings you back.
   await key(b,'ArrowLeft');
-  check(await status(b,'Volgt Lars')&&await b.until('return !stageNow.hidden'),'a follower looks back and keeps following');
+  check(await status(b,'Volgt Lars')&&await b.until('return !stageNow.hidden&&stageNow.offsetWidth>0&&!stagePlay.offsetWidth'),'a follower looks back and keeps following');
   await b.click('#stageNow');
   check(await b.until('return stageNow.hidden')&&await status(b,'Volgt Lars'),'Naar nu returns to the current chunk');
   const section=await a.ev(`return document.querySelector('#stage .ak-page:not([hidden]) .ak-chunk.cur [data-seq]').dataset.seq`);
@@ -259,6 +266,7 @@ try {
   await action(a,'Volgen');
   check(await status(a,'Volgt Pien'),'former leader joins');
   await b.click('#stageX');
+  await b.click('#stageLeave [data-action=sheet]');
   check(await a.until(`return stage.hidden&&location.pathname.endsWith('/setlijsten/${set.id}')`)&&await status(b,'Jij leidt'),'closing leader stage shares underlying set');
   await nav(b,'/planner');
   check(await at(a,'/planner'),'leave the set for another shared page');
@@ -266,6 +274,7 @@ try {
   check(await b.until("return !stage.hidden&&stageQ.textContent.startsWith('2/2')"),'leader resumes the saved occurrence');
   check(await a.until(`return !stage.hidden&&stageQ.textContent.startsWith('2/2')`),'other device resumes the same slot');
   await b.click('#stageX');
+  await b.click('#stageLeave [data-action=sheet]');
   check(await at(a,'/planner'),'closing the resumed set returns to the Agenda');
   await action(b,'Stoppen');
   check(await status(a,'Samen'),'stopped');
@@ -348,8 +357,9 @@ try {
   await action(a,'Sessie starten');
   await b.go('/planner');
   check(await status(b,'Lars leidt')&&await at(b,'/planner'),'reload sees invitation without automatic movement');
-  await action(a,'Stoppen');
   await a.click('#stageX');
+  await a.click('#stageLeave [data-action=stop]');
+  check(await b.until("return samen.textContent==='Samen'"),'stopping from Podium ends the session for followers');
   // A repeated song, then a break. No implicit player command and no
   // persistent edits to the plan during the unplanned performance.
   const plays=()=>a.ev("return JSON.stringify(await (await fetch('/api/played')).json())");
@@ -551,7 +561,7 @@ try {
       check(await b.until(`return stageP.textContent.startsWith('${j}/${samen.phone.pages}')`)&&await settled(b),`the phone turns to its screen ${j}`);
       const off=await b.ev('return '+OFF);check(!off,`nothing off-screen on the phone at screen ${j}`,off);
     }
-    check(await status(b,'Volgt Lars')&&await b.until('return !stageNow.hidden'),'a follower reads ahead and keeps following');
+    check(await status(b,'Volgt Lars')&&await b.until('return !stageNow.hidden&&stageNow.offsetWidth>0&&!stagePlay.offsetWidth'),'a follower reads ahead and keeps following');
     await b.click('#stageNow');
     check(await b.until("return stageNow.hidden&&stageP.textContent.startsWith('1/')"),'Naar nu returns to the leader\'s place');
     // The phone leads (Overnemen, one menu tap): each turn moves one phone screen, the laptop and tablet mark the chunk it is on.
