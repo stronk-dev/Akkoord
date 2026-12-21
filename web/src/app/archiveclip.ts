@@ -1,6 +1,6 @@
 // A range belongs to its maker, even when the source has been shared.
 // Always use the current video's scoped endpoint, including on a card.
-import { api, esc, overlay, owner, toast } from './core.ts';
+import { api, esc, overlay, owner, tier, toast } from './core.ts';
 import { t } from './i18n.ts';
 import { claimPlayback } from './playback.ts';
 import type { MItem } from './media.ts';
@@ -26,6 +26,12 @@ export function bindArchive(root: HTMLElement, it: MItem, preview: string, refre
   };
   if (it.can_public) add('public', t(it.card_video ? 'livepub.replay' : 'livepub.page'), () => publicArchive(it, refresh));
   if (it.can_clip && it.duration && preview) add('clip', t('live.clip'), () => void editClip(it, preview));
+  if (it.mine && it.kind === 'video' && it.state === 'ready' && !it.warn && it.duration && (it.card_video || tier() === 'lid')) {
+    add('release', t('firstchannel.publish'), async () => {
+      const { releaseVideo } = await import('./releases.ts');
+      if (who === owner() && root.isConnected) await releaseVideo(it);
+    });
+  }
   if (it.source_stream && it.mine && it.state === 'ready' && !it.warn) {
     archiveAudioActions({ ...it, ...it.night }, refresh).forEach(({key, label, run}) => add(key, label, run));
   }

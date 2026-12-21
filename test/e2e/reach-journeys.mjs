@@ -1332,6 +1332,10 @@ export const JOURNEYS = c => {
       steps: [nav('scene')], goal: '#scWeek .scene-measure a[data-spot]' }),
     J('nob-demo', 'zonderband', 'monthly', 'phone', 'Choose a personal demo to share from Vandaag', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Vandaag → Iets laten horen → bestand → Uitbrengen', act:true,
       steps:[], goal:'#tDemo [data-demo]' }),
+    J('nob-live-uitgave', 'zonderband', 'monthly', 'phone', 'Release my own video without joining a band', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, home: 'Ik → Mijn opnames → Video → Uitbrengen', act: true,
+      steps: [...ik, tap('#ovOwn .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=opnames]', { vp: 390 }), tap('#ownVideos [data-archive-action=release]')],
+      goal: '#relDlg[open] #relSave' }),
     J('nob-own-recordings', 'zonderband', 'rare', 'desk', 'Where do my own recordings go now I have no band? Add one (U36)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Overzicht → Mijn opnames → Opname toevoegen', act: true,
       steps: [...ik, tap('#ovOwn .tmain', { vp: 1440 }), tap('#ikSecs [data-tab=opnames]', { vp: 390 })], goal: '#ownAdd' }),
     J('nob-request', 'zonderband', 'rare', 'desk', 'Start a band of my own', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'band chip → Nieuwe band beginnen', act: true,

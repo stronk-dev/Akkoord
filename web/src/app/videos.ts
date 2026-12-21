@@ -54,6 +54,11 @@ function players(root:HTMLElement) {
   }
 }
 
+export function mountReleaseVideo(root: HTMLElement, it: ShownVideo) {
+  root.innerHTML = player(it);
+  players(root);
+}
+
 export function mountShown(root:HTMLElement,items:ShownVideo[]) {
   root.classList.add('videos');
   root.innerHTML = `<h3>${icon('video')} ${tx('firstmovie.videos')}</h3><div class="vgrid">${items.map(it=>`<div class="vitem">${player(it)}<b>${esc(it.name)}</b></div>`).join('')}</div>`;

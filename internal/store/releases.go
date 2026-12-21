@@ -35,6 +35,7 @@ type Release struct {
 	Links         []ReleaseLink   `json:"-"`
 	Kind          string          `json:"kind"`
 	Account       int64           `json:"-"`
+	MediaID       int64           `json:"-"`
 	CardRecording int64           `json:"-"`
 	ID            int64           `json:"id"`
 	Band          int64           `json:"band"`
@@ -106,12 +107,12 @@ func ReleaseVisible(tier string, blocked bool, aud string) bool {
 
 const releaseCols = `x.id, coalesce(x.workspace_id, 0), coalesce(x.recording_id, 0), x.title, x.note, x.day, x.cover, x.audience,
 	x.download, x.own_work, x.replies, x.take_rev, x.state, x.mod_hidden OR EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id),
-	coalesce(x.created_by, 0), x.created_at, x.updated_at, coalesce(x.withdrawn_at, 0), coalesce((SELECT c.updated_at FROM release_covers c WHERE c.release_id = x.id), 0), coalesce(x.account_id,0), coalesce(x.card_recording_id,0),x.kind,coalesce(x.release_at,0),x.scheduled_post,x.premiere,x.premiere_until,coalesce(x.premiere_host, CASE WHEN x.premiere THEN x.account_id END,0)`
+	coalesce(x.created_by, 0), x.created_at, x.updated_at, coalesce(x.withdrawn_at, 0), coalesce((SELECT c.updated_at FROM release_covers c WHERE c.release_id = x.id), 0), coalesce(x.account_id,0), coalesce(x.card_recording_id,0),x.kind,coalesce(x.release_at,0),x.scheduled_post,x.premiere,x.premiere_until,coalesce(x.premiere_host, CASE WHEN x.premiere THEN x.account_id END,0),coalesce(x.media_id,0)`
 
 func scanRelease(row interface{ Scan(...any) error }, extra ...any) (Release, error) {
 	var x Release
 	dest := []any{&x.ID, &x.Band, &x.Recording, &x.Title, &x.Note, &x.Day, &x.Cover, &x.Audience, &x.Download, &x.OwnWork, &x.Replies,
-		&x.TakeRev, &x.State, &x.ModHidden, &x.CreatedBy, &x.CreatedAt, &x.UpdatedAt, &x.WithdrawnAt, &x.CoverV, &x.Account, &x.CardRecording, &x.Kind, &x.ReleaseAt, &x.ScheduledPost, &x.Premiere, &x.PremiereUntil, &x.PremiereHost}
+		&x.TakeRev, &x.State, &x.ModHidden, &x.CreatedBy, &x.CreatedAt, &x.UpdatedAt, &x.WithdrawnAt, &x.CoverV, &x.Account, &x.CardRecording, &x.Kind, &x.ReleaseAt, &x.ScheduledPost, &x.Premiere, &x.PremiereUntil, &x.PremiereHost, &x.MediaID}
 	err := row.Scan(append(dest, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return x, ErrNotFound
@@ -162,14 +163,24 @@ func (s *Store) CreateRelease(ctx context.Context, m Member, x Release) (Release
 	var id int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var exists bool
-		tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM releases WHERE recording_id = ? AND state = 'live')`, x.Recording).Scan(&exists)
+		if x.MediaID != 0 {
+			if x.Recording != 0 || x.CardRecording != 0 || m.Tier != TierLid {
+				return ErrBadChoice
+			}
+			if err := checkReleaseVideo(ctx, tx, x.MediaID, m.Workspace.ID, m.Account, m.ID); err != nil {
+				return err
+			}
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM releases WHERE (recording_id = ? OR media_id=?) AND state = 'live')`, nullable(x.Recording), nullable(x.MediaID)).Scan(&exists); err != nil {
+			return err
+		}
 		if exists {
 			return ErrConflict
 		}
 		now := nowMS()
-		if err := tx.QueryRowContext(ctx, `INSERT INTO releases(workspace_id, recording_id, title, note, day, cover, audience, download, own_work, replies, take_rev, created_by, created_at, updated_at,kind,release_at,scheduled_post,premiere,premiere_host)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
-			m.Workspace.ID, x.Recording, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.TakeRev, m.ID, now, now, x.Kind, nullable(x.ReleaseAt), x.ScheduledPost, x.Premiere, nullable(x.PremiereHost)).Scan(&id); err != nil {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO releases(workspace_id, recording_id, media_id,title, note, day, cover, audience, download, own_work, replies, take_rev, created_by, created_at, updated_at,kind,release_at,scheduled_post,premiere,premiere_host)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+			m.Workspace.ID, nullable(x.Recording), nullable(x.MediaID), x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.TakeRev, m.ID, now, now, x.Kind, nullable(x.ReleaseAt), x.ScheduledPost, x.Premiere, nullable(x.PremiereHost)).Scan(&id); err != nil {
 			return err
 		}
 		return writeReleaseInfo(ctx, tx, id, x, &notify)
@@ -260,8 +271,8 @@ func (s *Store) SetTakeOwnWork(ctx context.Context, m Member, id int64, own bool
 
 // takeOwnSQL: the live release x's take is ticked eigen werk now (the SQL
 // form of TakeOwnWork).
-const takeOwnSQL = `EXISTS (SELECT 1 FROM recordings r WHERE r.id = x.recording_id AND r.kind NOT IN ('original', 'backing', 'karaoke')
-	AND (r.own_work = 1 OR EXISTS (SELECT 1 FROM band_page_takes t WHERE t.recording_id = r.id AND t.own_work = 1)))`
+const takeOwnSQL = `((x.media_id IS NOT NULL AND x.own_work=1) OR EXISTS (SELECT 1 FROM recordings r WHERE r.id = x.recording_id AND r.kind NOT IN ('original', 'backing', 'karaoke')
+	AND (r.own_work = 1 OR EXISTS (SELECT 1 FROM band_page_takes t WHERE t.recording_id = r.id AND t.own_work = 1))))`
 
 // ReleaseCoversOn: may a cover reach beyond the band's aanhang (on by default)?
 func (s *Store) ReleaseCoversOn(ctx context.Context) bool {
@@ -377,7 +388,7 @@ func (s *Store) ReleaseExport(ctx context.Context, ws int64) ([]map[string]any, 
 	}
 	out := []map[string]any{}
 	for _, x := range xs {
-		row := map[string]any{"id": x.ID, "recording": x.Recording, "title": x.Title, "note": x.Note, "day": x.Day, "cover": x.Cover,
+		row := map[string]any{"id": x.ID, "recording": x.Recording, "media_id": x.MediaID, "title": x.Title, "note": x.Note, "day": x.Day, "cover": x.Cover,
 			"audience": x.Audience, "download": x.Download, "own_work": x.OwnWork, "replies": x.Replies, "state": x.State,
 			"created_at": x.CreatedAt, "updated_at": x.UpdatedAt}
 		if x.WithdrawnAt > 0 {

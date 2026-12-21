@@ -89,16 +89,16 @@ func (s *Store) CardReleaseMax(ctx context.Context) int {
 }
 
 func (s *Store) SaveCardRelease(ctx context.Context, x Release) (Release, error) {
-	if x.Account == 0 || x.CardRecording == 0 || x.Audience != AudScene && x.Audience != AudPublic || !x.OwnWork && (x.Download || x.Audience == AudPublic || !s.ReleaseCoversOn(ctx)) {
+	if x.Account == 0 || (x.CardRecording == 0) == (x.MediaID == 0) || x.Recording != 0 || x.Audience != AudScene && x.Audience != AudPublic || !x.OwnWork && (x.Download || x.Audience == AudPublic || !s.ReleaseCoversOn(ctx)) {
 		return Release{}, ErrBadChoice
 	}
-	r, err := s.CardRecording(ctx, x.CardRecording)
-	if err != nil || r.Account != x.Account || !r.Shareable() {
+	var err error
+	if !s.cardReleaseReady(ctx, x) {
 		return Release{}, ErrNotFound
 	}
 	if x.ID != 0 {
 		old, err := s.ReleaseByID(ctx, x.ID)
-		if err != nil || old.Account != x.Account || old.CardRecording != x.CardRecording {
+		if err != nil || old.Account != x.Account || old.CardRecording != x.CardRecording || old.MediaID != x.MediaID {
 			return Release{}, ErrNotFound
 		}
 		if err = s.UpdateRelease(ctx, x); err != nil {
@@ -109,7 +109,16 @@ func (s *Store) SaveCardRelease(ctx context.Context, x Release) (Release, error)
 		max := s.CardReleaseMax(ctx)
 		var notify []int64
 		err = s.tx(ctx, func(tx *sql.Tx) error {
-			if err := tx.QueryRowContext(ctx, `INSERT INTO releases(account_id,card_recording_id,title,note,day,cover,audience,download,own_work,replies,created_at,updated_at,kind,release_at,scheduled_post,premiere)
+			if x.MediaID != 0 {
+				if err := checkReleaseVideo(ctx, tx, x.MediaID, 0, x.Account, 0); err != nil {
+					return err
+				}
+				if err := tx.QueryRowContext(ctx, `INSERT INTO releases(account_id,media_id,title,note,day,cover,audience,download,own_work,replies,created_at,updated_at,kind,release_at,scheduled_post,premiere)
+   SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM releases WHERE account_id=? AND state='live')<?
+   ON CONFLICT DO NOTHING RETURNING id`, x.Account, x.MediaID, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, at, at, x.Kind, nullable(x.ReleaseAt), x.ScheduledPost, x.Premiere, x.Account, max).Scan(&x.ID); err != nil {
+					return err
+				}
+			} else if err := tx.QueryRowContext(ctx, `INSERT INTO releases(account_id,card_recording_id,title,note,day,cover,audience,download,own_work,replies,created_at,updated_at,kind,release_at,scheduled_post,premiere)
     SELECT account_id,id,?,?,?,?,?,?,?,?,?,?,?,?,?,? FROM card_recordings WHERE id=? AND account_id=? AND state='ready' AND kind='audio'
     AND (SELECT count(*) FROM releases WHERE account_id=? AND state='live')<?
     ON CONFLICT DO NOTHING RETURNING id`, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, at, at, x.Kind, nullable(x.ReleaseAt), x.ScheduledPost, x.Premiere, x.CardRecording, x.Account, x.Account, max).Scan(&x.ID); err != nil {
