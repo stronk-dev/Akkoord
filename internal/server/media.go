@@ -202,6 +202,10 @@ func (s *server) announce(r *http.Request, items ...store.Media) {
 // ---------- views ----------
 
 type mediaView struct {
+	CanClip          bool  `json:"can_clip,omitempty"`
+	SourceStream     int64 `json:"source_stream,omitempty"`
+	SourceMoment     int64 `json:"source_moment,omitempty"`
+	SessionRecording int64 `json:"session_recording,omitempty"`
 	store.Media
 	FWExpires int64             `json:"fw_expires,omitempty"`
 	Src       map[string]string `json:"src"`
@@ -215,6 +219,10 @@ func (s *server) mview(v *viewer, it store.Media) mediaView {
 	out := mediaView{Media: it, Src: map[string]string{}, Mine: it.Uploader == v.id, Shared: it.SharedAt != 0, CanDelete: mayDeleteMedia(v.id, v.tier, it)}
 	if v.cardOwner != 0 || v.id != 0 && v.id == it.Uploader || v.tier == tierLid {
 		out.FWExpires = it.FWExpiry
+	}
+	out.CanClip = it.SourceStream != 0 && it.SourceMoment == 0 && it.State == "ready" && it.Warn == "" && s.mediaFF() && (store.Full(v.tier) || v.cardOwner != 0)
+	if out.Mine {
+		out.SourceStream, out.SourceMoment, out.SessionRecording = it.SourceStream, it.SourceMoment, it.SessionRecording
 	}
 	if it.Uploader != v.id {
 		out.Received, out.Size = 0, it.Size
@@ -231,7 +239,7 @@ func (s *server) mview(v *viewer, it store.Media) mediaView {
 	if it.Poster {
 		out.Src["p"] = s.mediaSrc(it.Workspace, it.ID, "p")
 	}
-	if it.Kind == "video" && it.State == "ready" {
+	if it.Kind == "video" && it.State == "ready" && !(it.SourcePart > 0 && it.Warn != "") {
 		out.Src["s"] = s.mediaSrc(it.Workspace, it.ID, "s")
 		if it.SharedAt != 0 && it.Workspace != 0 {
 			out.Src["play"] = "/api/video/" + strconv.FormatInt(it.ID, 10) + "/play"
@@ -244,6 +252,9 @@ func (s *server) mview(v *viewer, it store.Media) mediaView {
 	}
 	if it.State == "ready" {
 		out.Src["o"] = s.mediaSrc(it.Workspace, it.ID, "o")
+		if it.SourcePart > 0 && it.Warn != "" && it.Workspace != 0 {
+			out.Src["o"] = "/api/media/" + strconv.FormatInt(it.ID, 10) + "/file?v=o"
+		}
 	}
 	return out
 }
@@ -1575,7 +1586,9 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 		if it.Kind != "video" {
 			return nil
 		}
-		if it.State == "processing" || it.Warn != "" {
+		// An archive original was already remuxed, stripped and checked
+		// locally. Do not change the bytes behind its verified digest.
+		if it.State == "processing" && it.SourceStream == 0 || it.Warn != "" {
 			clean := staged(mOrig(it.ID, it.Ext))
 			if err := s.ff.remuxClean(ctx, orig, clean, it.Ext); err == nil {
 				outputs = append(outputs, mOrig(it.ID, it.Ext))

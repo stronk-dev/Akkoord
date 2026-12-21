@@ -116,7 +116,7 @@ func (s *server) collectBroadcastParts(ctx context.Context, c store.FWConfig, ap
 		return err
 	}
 	for _, part := range parts {
-		if part.CreatedAt.IsZero() || part.CreatedAt.Unix() < b.Started || part.SizeBytes < 0 {
+		if part.CreatedAt.IsZero() || part.CreatedAt.Unix() < b.Started || b.Stopped > 0 && part.CreatedAt.Unix() > b.Stopped || part.SizeBytes < 0 {
 			continue
 		}
 		id, err := s.st.KnownRecording(ctx, part.DeleteID)
