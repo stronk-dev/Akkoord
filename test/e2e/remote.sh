@@ -207,7 +207,8 @@ defslots=${REMOTE_SLOTS:-3}
 host='' slots='' lanes=2
 wide=0
 # The load test takes a small slot with two lanes, never the wide one.
-[[ -n "$full" && -z "$only" && "$mode" != gallery && "$mode" != load ]] && wide=1
+# Reproduce timing-sensitive journeys under the full slot's CPU limits.
+[[ -n "$full" && ( -z "$only" || "${REMOTE_WIDE:-0}" == 1 ) && "$mode" != gallery && "$mode" != load ]] && wide=1
 [[ "$mode" != load || -n "$pool" ]] || { echo 'make load-remote needs a small slot: set REMOTE or E2E_REMOTE' >&2; exit 2; }
 
 limits=(MemoryMax=6G CPUQuota=300% TasksMax=1400) tmpfs=4G
