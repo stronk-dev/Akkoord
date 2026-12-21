@@ -149,6 +149,13 @@ const CSS = `
 #ikOverview .ovjoin svg{width:16px;height:16px}
 #ikCrew{display:flex;align-items:center;gap:10px;min-height:48px;white-space:normal;text-align:left;padding-block:6px}
 #ikCrew .ic{flex:none}#ikCrew span{margin-left:auto;text-align:right}
+@media(max-width:700px){
+  /* Make room for a second band and the gig tasks row on a phone. Keep
+     two lines per section and let the membership text wrap in its column. */
+  #ikOverview{gap:8px}
+  #ikOverview .secrow{min-height:48px;line-height:1.25;padding:4px 12px}
+  #ikOverview .ovband{display:grid;grid-template-columns:fit-content(45%) minmax(0,1fr);overflow-wrap:anywhere}
+}
 #ikOverview .ovwait{margin:0;font-size:16px}
 #ikOverview .ovwait a{font-weight:600}
 `;
