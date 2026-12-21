@@ -12,7 +12,7 @@ import { playsLine, type BandNumbers } from './cijfers.ts';
 import type { MyChannel } from './cardpublish.ts';
 import { day, libraryPage, type Place } from './ownlibrary.ts';
 
-interface OwnRec { release?: number; ext: string; id: number; name: string; day: string; size: number; duration: number; audio: string; upload: boolean; state: string; working?: boolean; selected: boolean; shown: boolean; shareable: boolean }
+interface OwnRec { release?: number; peaks?: number[]; ext: string; id: number; name: string; day: string; size: number; duration: number; audio: string; upload: boolean; state: string; working?: boolean; selected: boolean; shown: boolean; shareable: boolean }
 interface OwnItem { id: number; kind: string; name: string; day: string; thumb?: string; display?: string; poster?: string; file: string; play?: string }
 interface Own { recordings: OwnRec[]; media: OwnItem[]; used?: number; quota?: number }
 
@@ -51,7 +51,7 @@ export async function uploadOwn(file: File, status: (t: string) => void, expecte
 
 // A personal file with embedded tags may need a listening copy before
 // it can be released. Keep the upload private if processing fails.
-export async function uploadDemo(file:File,status:(text:string)=>void,account:number|undefined,signal:AbortSignal):Promise<number|false> {
+export async function uploadDemo(file:File,status:(text:string)=>void,account:number|undefined,signal:AbortSignal,onPeaks?:(peaks:number[])=>void):Promise<number|false> {
   if(!account||signal.aborted)return false;
   const id=await uploadOwn(file,status,account);
   if(!id)return false;
@@ -62,7 +62,10 @@ export async function uploadDemo(file:File,status:(text:string)=>void,account:nu
     // WAV and MP3 can already be shared while the server is measuring
     // them. Give short demos a chance to include their waveform on the
     // first visit without holding up a large file or a busy server.
-    if(rec?.shareable&&(!rec.working||i>=4))return id;
+    if(rec?.shareable&&(!rec.working||i>=4)){
+      if(rec.peaks?.length)onPeaks?.(rec.peaks);
+      return id;
+    }
     if(!rec?.working)return false;
     status(t('uiLanding.luisterversieMaken'));
     await new Promise(resolve=>setTimeout(resolve,rec.shareable?500:2000));

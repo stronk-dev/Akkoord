@@ -138,15 +138,36 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
     play.onclick=()=>{ if (preview.paused) void preview.play().catch(()=>{error.textContent=t('rs.badFile')});else preview.pause() };
     const canvas=q<HTMLCanvasElement>('canvas'), ctx=canvas.getContext('2d')!;
     canvas.hidden=true;
-    const wave=(peaks:number[])=>{
-      if(!peaks.length||finished)return;
+    let measured=false;
+    const wave=(peaks:number[],live=false)=>{
+      if(!peaks.length||finished||!current())return;
+      // The server provides signed int8 min/max pairs. Keep the highest
+      // peak per column. A playback analyser only fills in until then.
+      if(!live)measured=true;
       canvas.hidden=false;ctx.fillStyle=getComputedStyle(play).color;
+      ctx.clearRect(0,0,76,32);
       for(let x=0;x<38;x++){
-        const h=Math.max(1,Math.min(16,Math.abs(peaks[Math.floor(x*peaks.length/38)])*16));
+        const start=Math.floor(x*peaks.length/38),end=Math.ceil((x+1)*peaks.length/38);
+        let height=0;
+        for(let i=start;i<end;i++)height=Math.max(height,Math.abs(peaks[i]));
+        const h=Math.max(1,Math.min(16,Math.round(height/8)));
         ctx.fillRect(x*2,16-h,1,2*h);
       }
     };
-    if (!person&&!video&&take.id) void api<{peaks?:number[]}>('GET','/api/recordings/'+take.id,undefined,true).then(r=>wave(r.j?.peaks??[]));
+    const loadWave=async()=>{
+      if(video||!take.id||finished||measured||!current())return;
+      if(person){
+        const r=await api<{recordings:{id:number;peaks?:number[]}[]}>('GET','/api/me/opnames',undefined,true);
+        if(r.ok)wave(r.j.recordings.find(x=>x.id===take.id)?.peaks??[]);
+      }else{
+        const r=await api<{peaks?:number[]}>('GET','/api/recordings/'+take.id,undefined,true);
+        if(r.ok)wave(r.j.peaks??[]);
+      }
+    };
+    if(!file)void loadWave();
+    if(!person&&!video)window.addEventListener('takepeaks',e=>{
+      if((e as CustomEvent<number>).detail===take.id)void loadWave();
+    },{signal:abort.signal});
     let context:AudioContext|undefined;
     preview.onplay=()=>{
       release=claimPlayback('preview',()=>preview.pause());
@@ -157,9 +178,9 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
         context.createMediaElementSource(preview).connect(analyser).connect(context.destination);
         const bins=new Uint8Array(analyser.frequencyBinCount);
         const draw=()=>{
-          if (finished||preview.paused) return;
+          if (finished||measured||preview.paused) return;
           analyser.getByteTimeDomainData(bins);
-          ctx.clearRect(0,0,76,32);wave(Array.from(bins,b=>(b-128)/128));requestAnimationFrame(draw);
+          wave(Array.from(bins,b=>b-128),true);requestAnimationFrame(draw);
         };
         requestAnimationFrame(draw);
       }
@@ -188,7 +209,13 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
       renderArt(value==='image'&&artwork?objectURL(artwork):url?bp(url):undefined);
     };
     displayCover(cover);
-    field('title').oninput=()=>{if(!artButton.querySelector('img'))renderArt()};
+    const showNewSong=()=>{
+      if(person)return;
+      const title=field('title').value.trim();
+      q('option[value="-1"]').textContent=[t('rs.newSong'),title].filter(Boolean).join(' · ');
+    };
+    showNewSong();
+    field('title').oninput=()=>{showNewSong();if(!artButton.querySelector('img'))renderArt()};
     const useArt=(pic:File)=>{
       artwork=pic;dirty=true;renderArt(objectURL(pic));q<HTMLInputElement>('[name=cover][value=image]').checked=true;
       q('#relFileName').textContent=pic.name;
@@ -255,12 +282,13 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
       if (!file)return;
       failed=false;uploading=true;retry.hidden=true;progress.textContent=t('rs.upload',{n:0});sync();
       try {
-        const id=person?await uploadDemo(file,x=>progress.textContent=x,app.me?.account,abort.signal):await uploadMaster(file,{
+        const id=person?await uploadDemo(file,x=>progress.textContent=x,app.me?.account,abort.signal,wave):await uploadMaster(file,{
           day:take.day,name:take.name,resume:uploadId,signal:abort.signal,preview,
           onProgress:(id,n,total)=>{uploadId=id;progress.textContent=t('rs.upload',{n:Math.round(n*100/total)})}
         });
         if(!id)throw Error('upload');
         take.id=id;uploadId=undefined;progress.textContent=t('rs.ready');
+        if(!person)void loadWave();
       } catch(e) {
         const issue=e as {status?:number;j?:{quota?:number;used?:number;max?:number}};
         const free=issue.j?.quota?issue.j.quota-(issue.j.used||0):issue.j?.max;
@@ -274,7 +302,11 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
     const changeSong=async()=>{
       changeWork=false;
       song=songs.find(s=>s.id===selection());
-      if(song)field('title').value=song.title;
+      if(song){
+        field('title').value=song.title;
+        showNewSong();
+        if(!artButton.querySelector('img'))renderArt();
+      }
       for(const radio of f.querySelectorAll<HTMLInputElement>('[name=own]'))radio.checked=song?.work===radio.value;
       field('makers').value=song?.makers||'';
       if(!picked) q<HTMLInputElement>('[name=aud][value="'+defaultAudience()+'"]').checked=true;

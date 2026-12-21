@@ -310,6 +310,7 @@ try {
       await guestCard.click('#relDlg [name=rights]');
     }
     check(await guestCard.until(`return !!document.querySelector('#relSave:enabled')`,15000),'ready to publish');
+    check(await guestCard.until(`return document.querySelector('#relDlg .rsPreview canvas')?.offsetWidth>0`,10000),'a measured personal demo shows its waveform without pressing Play');
     if(shots)await guestCard.shot(shots+'/muzikantpagina-demo-'+w+'.png');
     await guestCard.click('#relSave');
     check(await guestCard.until(`return document.querySelector('#relDone')?.innerText.includes('Nog niemand volgt je')`,10000),'a first release explains how listeners can find it');
