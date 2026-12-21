@@ -67,6 +67,36 @@ The JWT audience changes even for a fixed encoder.
   the connector blocks grants immediately. Previously issued passes can
   live until their five-minute expiry.
 
+## Session recordings
+
+When recording a rehearsal, the start panel initially selects *Is de opname
+van deze avond*. The publisher may clear it. A browser capturing the sound
+locally sends `device: true` at broadcast creation and `broadcast` (the local
+stream ID) with its normal resumable recording request. The server binds the
+first capture from the broadcaster at that event. A delayed or unfinished
+upload keeps its place. The archive never creates a second recording for it.
+
+For an encoder, *Geluid naar Opnames* prepares a private recording. An
+owner with a band can also choose *Als opname van een avond…* later, including
+on a video from their musician profile. A move uses the usual band storage
+limits and sharing checks. Sharing a video grants no access to the audio.
+
+- `POST /api/media/{id}/session` accepts `to: "night"`, the destination
+  `night`, the `previous` night key (empty if unassigned), `from_card` and
+  `guests`. The video move and the request commit together. It returns 204.
+- `GET /api/media/{id}/session` is for the uploader in the destination
+  band. It returns `night`, `status` (empty, `pending`, `failed` or `ready`),
+  `waiting` while a device copy is outstanding and `recording` once linked.
+
+A separate serial worker reads the local or verified remote video original
+through its normal placement. It extracts the first audio track with ffmpeg,
+discards metadata, checks the duration and atomically installs one private
+draft after checking the uploader, destination and quotas again. Only that
+person receives the recording update. Failed extraction leaves the video in
+place for a retry. The ordinary recording jobs handle placement, listening
+copies and Partijen. Moving the video later leaves its audio in the original
+band. Deleting a recording never queues an automatic replacement.
+
 ## Limits and failure handling
 
 A reservation prevents simultaneous starts for the same person, event or
