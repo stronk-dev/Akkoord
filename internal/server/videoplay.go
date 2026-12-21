@@ -36,36 +36,37 @@ func (s *server) resolveVideo(w http.ResponseWriter, r *http.Request, read func(
 		writeErr(w, 404, "not found")
 		return
 	}
+	if grant, ok := s.checkedVideoGrant(r.Context(), it, read); ok {
+		writeJSON(w, 200, grant)
+	}
+}
+
+func (s *server) checkedVideoGrant(ctx context.Context, it store.Media, read func() (store.Media, bool)) (videoGrant, bool) {
 	local := videoGrant{Via: "akkoord"}
-	ctx := r.Context()
 	c, err := s.st.Frameworks(ctx)
 	if err != nil || !c.Ready() {
-		writeJSON(w, 200, local)
-		return
+		return local, true
 	}
 	v, ok := s.st.FWPlayable(ctx, it.ID)
 	if !ok {
-		writeJSON(w, 200, local)
-		return
+		return local, true
 	}
 	grant := s.videoGrant(ctx, c, v)
 	if grant.Token == "" {
-		writeJSON(w, 200, local)
-		return
+		return local, true
 	}
 	// A band might remove an item, a musician withdraw their card, or an
 	// operator change the target while routing the request to an edge.
 	current, ok := read()
 	if !ok {
-		return
+		return videoGrant{}, false
 	}
 	fresh, err := s.st.Frameworks(ctx)
 	now, ok := s.st.FWPlayable(ctx, current.ID)
 	if err != nil || !fresh.Ready() || c.Rev != fresh.Rev || !ok || v.ID != now.ID || v.Name != now.Name || v.Remote != now.Remote || v.Workspace != now.Workspace || v.Account != now.Account {
-		writeJSON(w, 200, local)
-		return
+		return local, true
 	}
-	writeJSON(w, 200, grant)
+	return grant, true
 }
 
 func (s *server) videoGrant(parent context.Context, c store.FWConfig, v store.FWVideo) videoGrant {

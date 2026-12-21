@@ -58,13 +58,17 @@ func (s *server) publicRelease(ctx context.Context, ws, id int64) (releaseCtx, b
 		return releaseCtx{}, false
 	}
 	c := releaseCtx{x: x}
-	if rec, err := s.st.Recording(ctx, ws, x.Recording); err == nil && rec.Published() {
+	if x.MediaID != 0 {
+		s.loadReleaseVideo(ctx, &c)
+	} else if rec, err := s.st.Recording(ctx, ws, x.Recording); err == nil && rec.Published() {
 		c.rec, c.recOK = rec, true
 	} else if x.State == "live" {
 		s.st.WithdrawRelease(ctx, x.ID) // the take follows
 		return c, false
 	}
-	c.own = s.st.TakeOwnWork(ctx, ws, c.rec)
+	if x.MediaID == 0 {
+		c.own = s.st.TakeOwnWork(ctx, ws, c.rec)
+	}
 	c.aud = store.EffectiveAudience(x.Audience, c.own, s.st.ReleaseCoversOn(ctx))
 	return c, c.live() && c.own && c.aud == store.AudPublic
 }
@@ -155,7 +159,7 @@ func (s *server) pubReleaseAudio(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.recDir == "" || !s.signedRel(r, c.x.Band, c.x.ID, "audio") {
+	if s.recDir == "" && c.video.ID == 0 || !s.signedRel(r, c.x.Band, c.x.ID, "audio") {
 		notFoundPage(w)
 		return
 	}
@@ -168,8 +172,12 @@ func (s *server) pubReleaseDownload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.recDir == "" || !c.x.Download || !s.signedRel(r, c.x.Band, c.x.ID, "download") {
+	if s.recDir == "" && c.video.ID == 0 || !c.x.Download || !s.signedRel(r, c.x.Band, c.x.ID, "download") {
 		notFoundPage(w)
+		return
+	}
+	if c.video.ID != 0 {
+		s.serveReleaseSound(w, r, c, true)
 		return
 	}
 	f, err := s.original(r.Context(), c.rec.ID, c.rec.Ext)
@@ -219,6 +227,8 @@ func (s *server) pubReleaseCover(w http.ResponseWriter, r *http.Request) {
 
 // pubReleaseView is everything the release templates get.
 type pubReleaseView struct {
+	Video                                                                                                            string
+	IsVideo                                                                                                          bool
 	Wave                                                                                                             string
 	Links                                                                                                            []store.ReleaseLink
 	Credits                                                                                                          []store.ReleaseCredit
@@ -247,7 +257,7 @@ func (s *server) releasePublicView(r *http.Request, c releaseCtx, name, slug str
 	v := pubReleaseView{Wave: releaseWave(c), Links: s.st.ReleaseLinks(ctx, c.x.ID), Credits: s.st.Credits(ctx, c.x.ID, 0, false), OwnerURL: pathBase, Band: name, Slug: slug, Title: c.x.Title, Date: nlDate(c.x.Day), Note: c.x.Note, Initials: bandInitials(name),
 		URL: base + path, Indexable: indexable, Feed: pathBase + "/feed.rss", Melden: "/melden?u=" + path,
 		Updated: c.x.TakeRev > 0 && c.rec.SourceRev > c.x.TakeRev}
-	if s.recDir != "" {
+	if s.recDir != "" || c.video.ID != 0 {
 		v.Audio = s.relURL(slug, owner, c.x.ID, "a")
 		if c.x.Download {
 			v.Download = s.relURL(slug, owner, c.x.ID, "d")
@@ -307,6 +317,7 @@ func (s *server) pubReleasePage(w http.ResponseWriter, r *http.Request) {
 	if !v.Indexable {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
+	s.publicVideo(w, r, c, &v)
 	if err := pubReleaseTmpl.Execute(w, v); err != nil {
 		serverErr(w, err)
 	}
@@ -418,7 +429,7 @@ func (s *server) pubFeed(w http.ResponseWriter, r *http.Request) {
 		it := podItem{Title: c.x.Title, Link: page, Description: c.x.Note,
 			GUID:    rssGUID{Value: fmt.Sprintf("release-%d@%s", c.x.ID, host)},
 			PubDate: at.Format(time.RFC1123Z)}
-		if s.recDir != "" {
+		if s.recDir != "" || c.video.ID != 0 {
 			it.Enclosure = &podEnclosed{URL: base + s.relURL(slug, ws, c.x.ID, "f"), Length: c.rec.Size, Type: c.rec.Mime}
 		}
 		items = append(items, dated{at, it})
@@ -508,6 +519,8 @@ h1{font-size:clamp(32px,5vw,56px);font-weight:900;line-height:1.05;letter-spacin
 <div class="meta">
 <p class="kicker"><a href="{{.OwnerURL}}">{{.Band}}</a> · {{.Date}}{{if .Updated}}<span class="badge" id="updated">Bijgewerkt</span>{{end}}</p>
 <h1 id="title">{{.Title}}</h1>
+{{if .Video}}<video id="film" style="width:100%" controls playsinline crossorigin="anonymous" preload="none" aria-label="Kijk naar {{.Title}}" src="{{.Video}}"></video>{{end}}
+{{if .IsVideo}}<h2>Alleen geluid</h2>{{end}}
 {{if .Audio}}<audio id="player" controls preload="none" aria-label="Luister naar {{.Title}}" src="{{.Audio}}"></audio>{{end}}
 {{if .Wave}}<svg viewBox="0 0 480 60" width="100%" aria-hidden="true"><path stroke="currentColor" d="{{.Wave}}"/></svg>{{end}}
 {{if .Credits}}<h2>Wie speelt</h2>{{range .Credits}}<p>{{.Name}}{{if .Role}} · {{.Role}}{{end}}</p>{{end}}{{end}}
