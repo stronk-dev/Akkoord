@@ -9,6 +9,7 @@
 // code (shown once, never stored). Reads GET /api/admin/machines/overview.
 import { esc, toast, modal, overlay, copy, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
+import { videoRow, videoCSS, bindVideo } from './adminvideo.ts';
 import { bytes, freeOnDisk } from './units.ts';
 import { cellText, delay, rowStatus, rowTitle, subjectTitle, summaryText, whyText, consequenceText,
   type OvMachine, type OvRow, type Overview } from './machinesview.ts';
@@ -22,7 +23,7 @@ interface Space { id:string; mount:string; fs:string; total:number; free:number;
 interface Offers { spaces?:Space[]; version?:string; os?:string; arch?:string; cpus?:number; pools?:Pool[]; processing?:{ kinds:string[]; restricted?:boolean; checks:Check[] } }
 interface Linked { id:string; name:string; state:string; offers:Offers }
 
-export const linkedCSS=`
+export const linkedCSS=`${videoCSS}
 [data-move-steps]{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
 [data-move-steps] progress{display:block;width:100%;height:8px;accent-color:var(--accent)}
 [data-move-steps] p{margin:4px 0}
@@ -166,7 +167,7 @@ export function machinesLayout() {
 
 function overview(o:Overview) {
   const ms=o.machines.filter(m=>m.state!=='revoked');
-  const first=(sub:string)=>({db:'class:db',recordings:'class:recordings',media:'class:media',catalogue:'class:catalogue',backups:'class:backups',audio:'job:peaks',renders:'job:short',
+  const first=(sub:string)=>({db:'class:db',recordings:'class:recordings',media:'class:media',video_original:'class:video',catalogue:'class:catalogue',backups:'class:backups',audio:'job:peaks',renders:'job:short',
     parts:'job:parts',video:'job:mstream',align:'job:align',mprep:'job:mprep',mclean:'job:mclean',probe:'job:probe'} as Record<string,string>)[sub]||sub;
   const mark={does:'●',reserve:'○',can:'○',fixed:'●',off:'–',no:'–'};
   const group=(g:string)=>o.subjects.filter(s=>s.group===g);
@@ -315,7 +316,7 @@ function recordingsRow(m:OvMachine, r:OvRow, o:Overview) {
     <span class="admdutyname"><span>Opnames</span></span>
     <div class="admseg" role="radiogroup" aria-label="Opnames op ${esc(m.name)}">${recModes.map(([v,l])=>`<label><input type="radio" name="rec-${esc(m.id)}" value="${v}" data-rec="${esc(m.id)}"${v===pick?' checked':''}><span>${l}</span></label>`).join('')}</div>
     <p class="small" data-status>${esc(status)}</p>
-    <div class="admrecnote"><p class="small" data-rec-note>Inclusief foto’s en video’s zonder locatie, en Partijen.${r.bands?` <b data-rec-bands-n>${r.bands} ${r.bands===1?'band kiest':'banden kiezen'} zelf.</b>`:''}</p>
+    <div class="admrecnote"><p class="small" data-rec-note>Inclusief Partijen en foto’s zonder locatie. De opslag van foto’s en video’s kan verschillen. Kies bij Video’s wat met opnames meegaat.${r.bands?` <b data-rec-bands-n>${r.bands} ${r.bands===1?'band kiest':'banden kiezen'} zelf.</b>`:''}</p>
       <button type="button" class="sm" data-rec-bands="${esc(m.id)}">Per band anders…</button></div>
     ${r.held?'<div class="small" data-move-steps aria-live="polite"></div>':''}</div>`;
 }
@@ -346,6 +347,10 @@ export function paintMove(root:HTMLElement,data:PlacementReport|null){
 
 function dutyRow(m:OvMachine, r:OvRow, o:Overview) {
   const label=rowTitle(r,m.builtin);
+  if(r.subject==='class:video'&&o.video){
+    if(m.builtin)return videoRow(o.video);
+    return textRow(m,r,label,'','Kies de opslag van video’s bij Deze server.',{id:'app',name:'Deze server',row:'class:video'});
+  }
   if(!m.builtin&&r.subject==='class:recordings')return recordingsRow(m,r,o);
   // Deze server's data rows say where it lives and link to the machine that has the setting.
   if(m.builtin&&['class:recordings','class:media','class:catalogue','class:backups'].includes(r.subject)){
@@ -497,6 +502,7 @@ export function showCard(root:HTMLElement, id:string, row?:string) {
 
 function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
   const redraw=async()=>{ await drawMachineCards(root,adm,hooks); hooks.changed() };
+  bindVideo(root,adm,redraw);
   const find=(id:string)=>o.machines.find(m=>m.id===id)!;
   for(const b of root.querySelectorAll<HTMLButtonElement>('[data-folder],[data-remove-folder]'))b.onclick=async()=>{
     const m=find(b.closest<HTMLElement>('[data-machine]')!.dataset.machine!);

@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Beheer → Machines can place video originals independently for each band. `GET/PUT /api/admin/video-placement` reviews moves before applying them. Migration 0161 seeds `class:video` from recording placement and adds playback cache settings.
+
 - Machines can grant disks with `SPACES` or `-spaces`. Beheer assigns a budget for each folder and waits for the host to confirm before offering a duty. Migration 0160 stores the allocations.
 
 - Section headers now use one panel per mode for taps, holds and secondary clicks. Arrangement edits and header dragging require Bewerken.
