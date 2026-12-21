@@ -200,7 +200,7 @@ async function pickNight(it:MItem) {
   const pick=await choose(uiText('uiOpnames.bijWelkeAvond'), [{id:0,name:uiText('uiOpnames.datumKiezen')},...nights.map((n,i)=>({id:i+1,name:nightLabel(n.key,true)}))]);
   if(!pick)return '';
   if(pick.id) return nights[pick.id-1].key;
-  const day=await modal({title:'Datum kiezen',field:{label:uiText('setlist.date'),type:'date',value:new Date(it.taken_at||Date.now()).toISOString().slice(0,10)},ok:uiText('uiAgenda.verder')});
+  const day=await modal({title: uiText('copy.datum'),field:{label:uiText('setlist.date'),type:'date',value:new Date(it.taken_at||Date.now()).toISOString().slice(0,10)},ok:uiText('uiAgenda.verder')});
   if(typeof day!=='string')return '';
   const r=await api<{events:{id:number;part:string;kind:string;place:string}[]}>('GET',`/api/planner?from=${day}&to=${day}`);
   if(!r.ok)return '';

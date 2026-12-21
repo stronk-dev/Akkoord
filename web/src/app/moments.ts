@@ -133,16 +133,16 @@ export function momentWords(c: MomentCard): Words {
     case 'be_found':
       return {
         icon: 'globe', kicker: c.band ?? 'Jullie band',
-        title: 'Laat de scene jullie vinden',
+        title: uiText('copy.discovery'),
         why: uiText('uiOpnames.jullieStaanNogNietIn'),
-        actions: [{ label: 'In de bandgids', icon: 'globe', pri: true, to: '/band/bandpagina#bandgids' }, { label: t('landing.ss1H'), icon: 'calendar', to: '/scene/spelen' }],
+        actions: [{ label: uiText('copy.directory'), icon: 'globe', pri: true, to: '/band/bandpagina#bandgids' }, { label: t('landing.ss1H'), icon: 'calendar', to: '/scene/spelen' }],
       };
     case 'sub_list':
       return {
         icon: 'users', kicker: uiText('firstsub.list'),
-        title: 'Op de invallerlijst?',
+        title: uiText('copy.subList'),
         why: `${uiText('uiOpnames.bandsIn')} ${c.region ?? uiText('uiOpnames.jouwRegio')} ${uiText('uiOpnames.zochtenDeAfgelopenWekenEen')}`,
-        actions: [{ label: 'Instrumenten kiezen', icon: 'plus', pri: true, to: '/ik/muzikantkaart#invallerlijst' }],
+        actions: [{ label: uiText('copy.chooseInstruments'), icon: 'plus', pri: true, to: '/ik/muzikantkaart#invallerlijst' }],
       };
   }
 }

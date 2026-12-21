@@ -169,7 +169,7 @@ export function wireSpotify(root: HTMLElement, redraw: () => void) {
     if (b.dataset.sp === 'link') { b.disabled = true; await startSpotifyLink(); b.disabled = false; return }
     if (b.dataset.sp === 'play') { await askWholeSongs(); return }
     if (b.dataset.sp === 'unlink') {
-      const ok = await modal({ title: 'Spotify ontkoppelen?', ok: 'Ontkoppelen',
+      const ok = await modal({ title: uiText('copy.unlinkSpotify'), ok: uiText('uiLiedjes.ontkoppelen'),
         note: 'Akkoord vergeet je Spotify-koppeling en de afspeellijsten die het voor je bijhield. De afspeellijsten zelf blijven in Spotify staan. Wil je Akkoord ook bij Spotify de toegang ontnemen? Dat doe je op spotify.com bij Apps.' });
       if (!ok) return;
       const r = await api('DELETE', '/api/spotify/link');

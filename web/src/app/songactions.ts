@@ -44,7 +44,7 @@ export const SONG_GROUPS: SongGroup[] = uiTable(() => ([
     { id: 'fill', label: uiText('cover.fill'), hint: uiText('uiLiedjes.ontbrekendeAkkoordenOfTekstLaten'), icon: 'fill', where: ['row'] },
     { id: 'roles', label: uiText('firstday.standing'), hint: uiText('uiLiedjes.wieSpeeltEnZingtWat'), icon: 'users', where: ['row'] },
     { id: 'ink', label: uiText('uiLiedjes.tekenenOpHetBlad'), icon: 'pencil', where: ['page'] },
-    { id: 'lyrics', label: 'Tekst importeren', icon: 'upload', where: ['page'] },
+    { id: 'lyrics', label: uiText('copy.import'), icon: 'upload', where: ['page'] },
   ] },
   // Step 3 (Oefenen): at home, and someone else's leerlijst.
   { id: 'practise', label: uiText('rail.oefenen'), acts: [
@@ -65,8 +65,8 @@ export const SONG_GROUPS: SongGroup[] = uiTable(() => ([
     { id: 'talk', label: uiText('rail.overleg'), icon: 'chat', where: ['page'] },
     { id: 'merge', label: uiText('uiLiedjes.samenvoegenMet'), hint: uiText('uiLiedjes.tweeKeerHetzelfdeLiedjeIn'), icon: 'merge', where: ['page'] },
   ] },
-  { id: 'versions', label: 'Versies', acts: [
-    { id: 'versions', label: 'Versies en geschiedenis…', icon: 'layers', where: ['page'] },
+  { id: 'versions', label: uiText('uiLiedjes.versies'), acts: [
+    { id: 'versions', label: uiText('copy.versions'), icon: 'layers', where: ['page'] },
   ] },
   { id: 'share', label: uiText('setlist.share'), acts: [
     { id: 'link', get label() { return t('terms.song') }, icon: 'link', where: ['row', 'page'] },
@@ -78,7 +78,7 @@ export const SONG_GROUPS: SongGroup[] = uiTable(() => ([
   ] },
   { id: 'manage', label: uiText('firstday.manage'), acts: [
     { id: 'merge', label: uiText('uiLiedjes.samenvoegenMet'), hint: uiText('uiLiedjes.tweeKeerHetzelfdeLiedjeIn'), icon: 'merge', where: ['row'] },
-    { id: 'versions', label: 'Versies', icon: 'layers', where: ['row'] },
+    { id: 'versions', label: uiText('uiLiedjes.versies'), icon: 'layers', where: ['row'] },
     { id: 'del', label: uiText('uiLiedjes.liedjeVerwijderen'), icon: 'x', danger: true, where: ['page'] },
   ] },
 ]));

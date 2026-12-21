@@ -43,7 +43,7 @@ export const dataRowsHtml = () => `<div id="aData">
   ${row({ id: 'problem', label: uiText('uiIk.probleemMelden'), words: 'hulp fout bug melden beheerder',
     hint: uiText('uiIk.jeMeldingGaatNaarDe'),
     action: `<button class="sm" id="aProblem">${icon('flag')} ${uiText('uiIk.melden')}</button>` })}
-  ${row({ id: 'rules', label: 'De regels', value: policyLinks(), words: 'privacy huisregels cookies regels' })}</div>`;
+  ${row({ id: 'rules', label: uiText('copy.rules'), value: policyLinks(), words: 'privacy huisregels cookies regels' })}</div>`;
 
 /** The last row of Ingrijpend. */
 export const deleteRowHtml = () => row({ id: 'delete', label: uiText('uiBeheer.accountVerwijderen2'), danger: true, value: uiText('uiIk.ditGaatOverJeHele'), words: uiText('uiIk.accountVerwijderenOpzeggenWeg'),

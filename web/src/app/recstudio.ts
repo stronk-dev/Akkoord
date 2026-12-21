@@ -975,8 +975,8 @@ function ctxItems(t: number): CtxItem[] {
     s.kind === 'pause' ? { label: uiText('uiOpnames.liedjeMaken'), icon: 'plus', hint: 'N', run: () => run('song') } : { label: uiText('uiOpnames.verwijderenWordtPauze'), icon: 'x', hint: 'Del', danger: true, run: () => run('remove') },
     '-',
     s.kind === 'song' ? { label: isPicked(s) ? uiText('uiOpnames.uitDeSelectieHalen') : uiText('uiOpnames.kiezenVoorEenEigenOpname'), icon: 'share', hint: byPointer('Shift-klik', ''), on: isPicked(s), run: () => togglePick(s) } : '-',
-    { label: 'Segment passend in beeld', hint: 'F', run: () => { view = V.fit(s, dur()); drawCanvas() } },
-    { label: 'Knip beluisteren', icon: 'hop', hint: 'A', off: !rec()!.skips.length, run: audition },
+    { label: uiText('copy.fit'), hint: 'F', run: () => { view = V.fit(s, dur()); drawCanvas() } },
+    { label: uiText('uiOpnames.knipBeluisteren'), icon: 'hop', hint: 'A', off: !rec()!.skips.length, run: audition },
   ];
 }
 

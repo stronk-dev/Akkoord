@@ -55,7 +55,7 @@ export async function openKnip(take: KnipTake, host: KnipHost) {
   if (g.status === 403) {
     const who = g.j?.uploader || 'wie hem opnam';
     const ok = await modal({ title: uiText('context.trim'), icon: 'scissors', note: `<p>${uiText('uiOpnames.alleen')} <b>${esc(who)}</b> ${uiText('uiOpnames.kanDezeTakeOpnieuwKnippen')} ${esc(who)}${uiText('uiOpnames.sOpnameVanDeAvond')}</p><p class="small">${uiText('uiOpnames.laatHetWetenMetEen')}</p>`,
-      field: { label: 'Reactie', value: uiText('uiOpnames.deKnipKloptNietDeze') }, ok: uiText('uiOpnames.reactiePlaatsen') });
+      field: { label: uiText('copy.reaction'), value: uiText('uiOpnames.deKnipKloptNietDeze') }, ok: uiText('uiOpnames.reactiePlaatsen') });
     if (typeof ok === 'string' && ok.trim()) {
       const r = await api('POST', `/api/recordings/${take.id}/comments`, { body: ok.trim(), at: 0 });
       toast(r.ok ? `${uiText('uiOpnames.reactieGeplaatst')} ${who} ${uiText('uiOpnames.krijgtEenMelding')}` : uiText('uiOpnames.plaatsenLukteNiet'), 4000, r.ok ? 'nod' : 'shake');

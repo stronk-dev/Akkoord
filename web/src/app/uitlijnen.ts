@@ -169,7 +169,7 @@ export function chordItems(host: AlignHost, row: number, tok: number): CtxItem[]
     { label: uiText('uiOpnames.naarVolgendeLettergreep'), icon: 'right', off, run: step(1) },
     { label: uiText('uiOpnames.naarHetBeginVanDe'), icon: 'start', off, run: () => apply(host, editRow(host.text(), row, (c, l) => { const s = syllables(l)[0]; const m = moveChord(c, l, tok, s ? s.col : 0); return [m.chords, m.lyric] })) },
     { label: uiText('uiOpnames.akkoordWijzigen'), icon: 'pencil', off, run: () => openAlign(host, row, tok, 'name') },
-    { label: 'Uitlijnen…', icon: 'align', hint: tr('align.question'), off, run: () => openAlign(host, row, tok) },
+    { label: uiText('copy.align'), icon: 'align', hint: tr('align.question'), off, run: () => openAlign(host, row, tok) },
     { label: uiText('uiOpnames.akkoordVerwijderen'), icon: 'x', danger: true, off, run: () => apply(host, removeAt(host.text(), row, tok)) },
   ];
 }

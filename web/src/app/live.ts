@@ -301,7 +301,7 @@ export function presenceItems(): CtxItem[] {
   const items: CtxItem[] = [{ label: uiText('uiScene.nuInAkkoord') }, ...list.map(o => {
     const t = o.state ? null : titleFor(o.where), to = o.state ? '' : goTarget(o.where, t);
     const it: CtxItem = { label: lineOf(o), lead: o.state ? `<span class="hstate pr-${o.state}">${avatar(o, 20)}</span>` : avatar(o, 20) };
-    if (to && to !== path()) Object.assign(it, { hint: 'Ga erheen', run: () => nav(to) });
+    if (to && to !== path()) Object.assign(it, { hint: uiText('copy.go'), run: () => nav(to) });
     else if (o.same) it.hint = uiText('landing.navLabel');
     return it;
   })];

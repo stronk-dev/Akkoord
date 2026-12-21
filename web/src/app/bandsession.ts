@@ -150,7 +150,7 @@ function openControl(anchor:HTMLElement){
     if(privateLook||!d||unavailable)items.push({label:uiText('uiBand.jeKijktPriveDeBand')});
     const prepared=ready;
     if(prepared)items.push({label:uiText('uiBand.nuSpelen'),hint:prepared.title,icon:'play',off:!online(),run:()=>void callSong(s.session,prepared.id)});
-    items.push({label:'Tussendoor',hint:ready?uiText('uiBand.anderLiedjeKiezen'):uiText('uiBand.liedjeKiezenOfImporteren'),icon:'search',off:!online(),run:()=>requests(s.session)});
+    items.push({label: uiText('uiShell.tussendoor'),hint:ready?uiText('uiBand.anderLiedjeKiezen'):uiText('uiBand.liedjeKiezenOfImporteren'),icon:'search',off:!online(),run:()=>requests(s.session)});
     if(s.return&&nextSlot)items.push({label:`${uiText('uiBand.verderMet')} `+((s.return.index??0)+2),hint:nextSlot,off:!online()||returning,run:()=>void resumeSet(s,true)});
     if(s.return)items.push({label:uiText('uiBand.terugNaarDeSet'),hint:`${uiText('uiBand.verderBijNummer')} `+((s.return.index??0)+1),off:!online()||returning,run:()=>void resumeSet(s)});
     if(s.review)items.push({label:uiText('uiBand.gewijzigdeSetBekijken'),hint:uiText('uiBand.bekijkDeNieuweVolgordeEerst'),run:()=>{
@@ -173,7 +173,7 @@ function openControl(anchor:HTMLElement){
       }});
     }
     else items.push({label:uiText('object.resume'),run:()=>join(s),off:!online()});
-    items.push({label:'Loslaten',run:leave});
+    items.push({label: uiText('copy.release'),run:leave});
   }
   if(s&&mode!=='paused'&&(reading?.song||(reading?.id && !$('stage').querySelector('.ak-pause'))||d?.view==='song')){
     items.push({label:uiText('uiBand.meespelenHier'),hint:uiText('uiBand.geluidsbronKiezenOpDitApparaat'),icon:'listen',run:localSources});
@@ -182,7 +182,7 @@ function openControl(anchor:HTMLElement){
   if(mode!=='lead'&&online()){
     for(const l of sessions){
       const who=name(l.leader);
-      if(l!==s)items.push({label:who+' leidt'},{label:uiText('uiBand.volgen2'),hint:'Ga mee met '+who,run:()=>join(l)});
+      if(l!==s)items.push({label:who+' leidt'},{label:uiText('uiBand.volgen2'),hint: uiText('copy.follow') + ' '+who,run:()=>join(l)});
       if(d)items.push({label:uiText('songKey.use'),hint:`${uiText('uiBand.neemHetOverVan')} `+who+' bij '+describe(d),run:()=>void send('take',l)});
     }
     if(!sessions.some(x=>x.leader===app.me?.id))items.push(d?

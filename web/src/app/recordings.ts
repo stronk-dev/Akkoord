@@ -1350,7 +1350,7 @@ function summaryHtml(r: Rec) {
 type Step = 'band' | 'aanhang' | 'hub' | 'bandpagina' | 'release';
 const STEPS: { k: Step; label: string; icon: string }[] = uiTable(() => ([
   { k: 'band', label: uiText('rail.band'), icon: 'users' }, { k: 'aanhang', label: uiText('gigsub.fan'), icon: 'heart' }, { k: 'hub', label: 'Hub', icon: 'space' },
-  { k: 'bandpagina', label: uiText('bandtab.bandpagina'), icon: 'globe' }, { k: 'release', label: 'Uitgebracht', icon: 'send' },
+  { k: 'bandpagina', label: uiText('bandtab.bandpagina'), icon: 'globe' }, { k: 'release', label: uiText('copy.released'), icon: 'send' },
 ]));
 const stepOn = (r: Rec, k: Step) => k === 'band' ? true : k === 'aanhang' ? !!r.aanhang : k === 'hub' ? !!r.hub : k === 'bandpagina' ? !!r.band_page : !!r.release;
 const stepAt = (r: Rec) => STEPS.reduce((top, s, i) => stepOn(r, s.k) ? i : top, 0);

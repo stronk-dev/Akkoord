@@ -372,7 +372,7 @@ export function initGrepen() {
     const edit = (f: () => void) => () => { snap(); f(); persist(); drawColl() };
     return [{ label: cs[i].n || uiText('uiLiedjes.greep') },
       { label: uiText('set.open'), icon: 'open', run: () => gripPanel(cs[i], { coll: i }) },
-      { label: 'Dupliceren', icon: 'copy', run: edit(() => cs.splice(i + 1, 0, cpGrip(cs[i]))) },
+      { label: uiText('copy.duplicate'), icon: 'copy', run: edit(() => cs.splice(i + 1, 0, cpGrip(cs[i]))) },
       { label: uiText('uiLiedjes.naarHetBegin'), icon: 'left', off: i === 0, run: edit(() => cs.unshift(...cs.splice(i, 1))) },
       { label: uiText('uiLiedjes.naarHetEind'), icon: 'right', off: i === cs.length - 1, run: edit(() => cs.push(...cs.splice(i, 1))) },
       '-', { label: uiText('firstday.delete'), icon: 'x', danger: true, run: edit(() => cs.splice(i, 1)) }];
@@ -380,7 +380,7 @@ export function initGrepen() {
   onCtx($('gGrid'), t => {
     const g = t.closest<HTMLElement>('[data-i]'); if (!g) return null;
     const it = items[+g.dataset.i!];
-    return [{ label: 'Details', icon: 'open', run: () => gripPanel(it.c, { lib: +g.dataset.i! }) },
+    return [{ label: uiText('sheetUI.details'), icon: 'open', run: () => gripPanel(it.c, { lib: +g.dataset.i! }) },
       { label: `${uiText('uiLiedjes.toevoegenAan')} ${cur().name || 'collectie'}`, icon: 'plus', run: () => { snap(); cur().chords.push(cpGrip(it.c)); persist(); drawColl(); toast('Toegevoegd.') } }];
   });
   addEventListener('keydown', e => {

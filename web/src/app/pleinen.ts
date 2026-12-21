@@ -416,8 +416,8 @@ function mountDiscussion(p: Plein, topic?: Topic) {
     menu: (m: Msg): CtxItem[] => {
       const out: CtxItem[] = [];
       if (p.moderator && !m.deleted) out.push(m.hidden
-        ? { label: 'Weer tonen', icon: 'eye', run: () => { hide(p, m, false, '') } }
-        : { label: 'Verbergen…', icon: 'eye', danger: true, run: () => askHide(p, m) });
+        ? { label: uiText('copy.show'), icon: 'eye', run: () => { hide(p, m, false, '') } }
+        : { label: uiText('copy.hide'), icon: 'eye', danger: true, run: () => askHide(p, m) });
       // Melden… (report.ts) comes from conv.ts's menu for every message of someone else.
       return out;
     },

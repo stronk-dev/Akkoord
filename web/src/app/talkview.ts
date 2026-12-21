@@ -753,7 +753,7 @@ async function click(e: MouseEvent) {
           if (!r.ok) toast(uiText('uiOverleg.hernoemenLukteNiet')); else showTalk();
         }) },
         { label: tr(on ? 'talk.archive' : 'talk.restore'), icon: 'archive', danger: on, hint: on ? uiText('uiOverleg.hetKanaalVerdwijntUitDe') : undefined, run: async () => {
-          if (on && await modal({ title: 'Kanaal archiveren?', note: `<b>${esc(c?.title ?? '')}</b> ${uiText('uiOverleg.verdwijntUitDeLijstVan')}`, ok: tr('talk.archive') }) !== true) return;
+          if (on && await modal({ title: uiText('copy.archive'), note: `<b>${esc(c?.title ?? '')}</b> ${uiText('uiOverleg.verdwijntUitDeLijstVan')}`, ok: tr('talk.archive') }) !== true) return;
           const r = await api('PUT', `/api/convs/${id}/archived`, { archived: on });
           if (!r.ok) toast(uiText('firstday.failedAction')); else showTalk();
         } },

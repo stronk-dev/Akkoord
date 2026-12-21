@@ -504,7 +504,7 @@ export function dividerItems(text: () => string, t: DivTarget, edit: (next: stri
     const { row, tok } = t;
     const go = (dir: 1 | -1) => () => done(stepBarAt(text(), row, tok, dir), dir < 0 ? uiText('uiLiedjes.verderNaarLinksKanNiet') : uiText('uiLiedjes.hierIsGeenPlekDe'));
     return [
-      { label: 'Maatstreep' },
+      { label: uiText('uiLiedjes.maatstreep') },
       { label: uiText('uiLiedjes.naarLinks'), icon: 'left', run: go(-1) },
       { label: uiText('uiLiedjes.naarRechts'), icon: 'right', run: go(1) },
       { label: uiText('uiLiedjes.maatstreepVerwijderen'), icon: 'x', danger: true, run: () => { const next = removeBarAt(text(), row, tok); if (next !== text()) edit(next) } },

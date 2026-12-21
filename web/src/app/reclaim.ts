@@ -61,7 +61,7 @@ function draw(box: HTMLElement) {
 /** The member menu: "Lid terugkoppelen…". */
 export async function startReclaim(m: { id: number; name: string }) {
   const band = esc(app.me?.workspace.name ?? uiText('firstday.theBand'));
-  const ok = await modal({ title: `${m.name} terugkoppelen?`, icon: 'users', ok: 'Starten',
+  const ok = await modal({ title: `${m.name} terugkoppelen?`, icon: 'users', ok: uiText('copy.start'),
     note: `${uiText('uiIk.alleenDoenAls')} <b>${esc(m.name)}</b> echt alle manieren om in te loggen kwijt is (apparaten, passkey, wachtwoord en herstelcode) en het je zelf heeft gevraagd.
       <br><br>${uiText('uiIk.eenTweedeLidMoetAkkoord')} ${esc(m.name)} een code. Na het gebruik van de code wacht het 72 uur; het oude account krijgt een melding en kan het stoppen.
       <br><br>${uiText('uiIk.erGaatAlleenDePlek')} <b>${band}</b> ${uiText('uiIk.overNaamRollenGeschiedenisOpnames')}` });

@@ -51,7 +51,7 @@ export async function showPrivacy(el: HTMLElement) {
       <div id="pvBusy">${busy.map(b => `<label class="check"><input type="checkbox" data-busy-member="${b.member}"${b.on ? ' checked' : ''}> ${uiText('uiLanding.laatZienDatHetBij')} <b>${esc(b.band)}</b> is</label>`).join('')}</div>` }) : ''}
     ${liveBlocks.length?row({ id:'pvLiveBlocks',label:t('livechat.blockList'),value:count(liveBlocks.length),more:uiText('set.view'),words:'livechat blokkade deblokkeren',
       editor:`<ul class="tkcards">${liveBlocks.map(b=>`<li><span class="grow">${esc(b.name)}</span><button class="sm" data-pv="live-unblock" data-id="${b.id}">${t('livechat.unblock')}</button></li>`).join('')}</ul>`}):''}
-    ${row({ id: 'pvBlocks', label: 'Geblokkeerd', value: count(blocks.length), more: uiText('set.view'), words: 'blokkeren deblokkeren geblokkeerd',
+    ${row({ id: 'pvBlocks', label: uiText('uiOverleg.geblokkeerd'), value: count(blocks.length), more: uiText('set.view'), words: 'blokkeren deblokkeren geblokkeerd',
       editor: `<ul class="tkcards" id="pvBlocks">${blocks.map(b => `<li data-member="${b.member}"><span class="grow">${esc(b.name)} <span class="small">sinds ${day(b.at)}</span></span><span class="acts"><button class="sm" data-pv="unblock" data-id="${b.member}" data-blok="${b.id}">${uiText('livechat.unblock')}</button></span></li>`).join('') || `<li class="small">${uiText('uiLanding.niemand')}</li>`}</ul>` })}`;
   if (location.hash === '#pvBusy' && document.getElementById('pvBusy')) { reveal(document.getElementById('pvBusy')); document.getElementById('pvBusyH')?.scrollIntoView({ block: 'start' }) }
 }

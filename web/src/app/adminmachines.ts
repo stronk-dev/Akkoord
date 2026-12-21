@@ -520,8 +520,8 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
   const find=(id:string)=>o.machines.find(m=>m.id===id)!;
   for(const b of root.querySelectorAll<HTMLButtonElement>('[data-machine-reader]'))b.onclick=async()=>{
     const m=find(b.dataset.machineReader!);
-    const raw=await modal({title:`${uiText('uiBeheer.eigenaarVan')} ${m.name}`,field:{label:'Accountnummer',type:'number',min:1,optional:!!m.status_account,value:m.status_account?.toString()},
-      note:uiText('uiBeheer.zoekHetNummerOpIn')+(m.status_account?` ${uiText('uiBeheer.maakHetVeldLeegOm')}`:''),ok:'Controleren'});
+    const raw=await modal({title:`${uiText('uiBeheer.eigenaarVan')} ${m.name}`,field:{label: uiText('copy.account'),type:'number',min:1,optional:!!m.status_account,value:m.status_account?.toString()},
+      note:uiText('uiBeheer.zoekHetNummerOpIn')+(m.status_account?` ${uiText('uiBeheer.maakHetVeldLeegOm')}`:''),ok: uiText('uiBeheer.controleren')});
     if(typeof raw!=='string')return;
     const account=Number(raw);
     if(account===(m.status_account||0))return;
@@ -567,7 +567,7 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
   for(const b of root.querySelectorAll<HTMLButtonElement>('[data-all]'))b.onclick=async()=>{
     const m=find(b.dataset.all!), rows=m.rows.filter(r=>r.group==='make'&&r.can&&!r.held);
     const names=rows.map(r=>rowTitle(r,false).toLowerCase());
-    const go=await modal({title:`${uiText('uiBeheer.allesWat')} ${m.name} ${uiText('uiBeheer.kan2')}`,note:esc(`${m.name} ${uiText('uiBeheer.gaatDitMaken')} ${names.join(', ')}${uiText('uiBeheer.waarDezeServerHetOok')}`),ok:'Aanvinken'});
+    const go=await modal({title:`${uiText('uiBeheer.allesWat')} ${m.name} ${uiText('uiBeheer.kan2')}`,note:esc(`${m.name} ${uiText('uiBeheer.gaatDitMaken')} ${names.join(', ')}${uiText('uiBeheer.waarDezeServerHetOok')}`),ok: uiText('copy.check')});
     if(go!=='ok'&&go!==true)return;
     b.disabled=true;
     let rev=m.rev;
@@ -618,7 +618,7 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
   };
   for(const b of root.querySelectorAll<HTMLButtonElement>('[data-machine-revoke]'))b.onclick=async()=>{
     const m=find(b.dataset.machineRevoke!);
-    if(!await modal({title:`${uiText('uiBeheer.toegangVan')} ${m.name} intrekken?`,note:uiText('uiBeheer.voorNoodgevallenDeMachineWordt'),ok:'Toegang intrekken'}))return;
+    if(!await modal({title:`${uiText('uiBeheer.toegangVan')} ${m.name} intrekken?`,note:uiText('uiBeheer.voorNoodgevallenDeMachineWordt'),ok: uiText('uiBeheer.toegangIntrekken')}))return;
     if(!b.isConnected)return;
     b.disabled=true;
     const res=await adm('POST',`/api/admin/machines/${encodeURIComponent(m.id)}/revoke`,{rev:m.rev});
@@ -629,7 +629,7 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
   const add=root.querySelector<HTMLButtonElement>('[data-machine-add]')!;
   add.onclick=()=>{
     if(o.listener!=='on'){
-      void modal({title:uiText('uiBeheer.koppelenStaatUit'),note:`${uiText('uiLiedjes.zet')} <code>AKKOORD_MACHINES_LISTEN</code> ${uiText('uiBeheer.inDeDeployInstellingenEen')} <code>127.0.0.1:42090</code>${uiText('uiBeheer.enDeployOpnieuwDaarnaKun')} <span data-grant-intro>`+grantIntro+'</span>',ok:'Begrepen'});
+      void modal({title:uiText('uiBeheer.koppelenStaatUit'),note:`${uiText('uiLiedjes.zet')} <code>AKKOORD_MACHINES_LISTEN</code> ${uiText('uiBeheer.inDeDeployInstellingenEen')} <code>127.0.0.1:42090</code>${uiText('uiBeheer.enDeployOpnieuwDaarnaKun')} <span data-grant-intro>`+grantIntro+'</span>',ok: uiText('uiIk.begrepen')});
       return;
     }
     void addMachine(adm,async id=>{await redraw(); if(id)showCard(root,id)});
@@ -773,7 +773,7 @@ async function setCatalogue(adm:Admin,m:OvMachine,on:boolean){
   if(choice==='off'){
     body.where='off';r=await review();
     if(!r.ok||r.j.where!=='worker')return fail(r.j?.reason);
-    if(!await modal({title:uiText('uiBeheer.catalogusUitzetten'),note:uiText('uiBeheer.zoekenGebruiktAlleenOnlineZoekdiensten'),ok:'Uitzetten'}))return false;
+    if(!await modal({title:uiText('uiBeheer.catalogusUitzetten'),note:uiText('uiBeheer.zoekenGebruiktAlleenOnlineZoekdiensten'),ok: uiText('copy.disable')}))return false;
   }else if(choice!=='approve')return false;
   const saved=await adm<{reason?:string}>('PUT',url,{...body,plan:r.j.plan});
   if(!saved.ok)return fail(saved.j?.reason);

@@ -739,7 +739,7 @@ function menuAt(x: number, y: number): boolean {
     const b = barAt(row, col);
     if (b >= 0) { ctxMenu(x, y, dividerItems(text, { kind: 'bar', row, tok: b }, edit)); return true }
     if (col < 0 || col > line.trimEnd().length + 6) return false;
-    ctxMenu(x, y, [{ label: 'Maatstreep' }, ...dividerItems(text, { kind: 'spot', row, col }, edit)]);
+    ctxMenu(x, y, [{ label: uiText('uiLiedjes.maatstreep') }, ...dividerItems(text, { kind: 'spot', row, col }, edit)]);
     return true;
   }
   if (kinds[row]?.kind === 'header' && (col < line.trimEnd().length || headAt(row, col))) {
@@ -878,12 +878,12 @@ export function initEditor(h: EditorHooks) {
       ...(h.fromCollectie?[{label:uiText('uiLiedjes.uitCollectie'),run:()=>hooks.fromCollectie?.()}]:[])]},
     {label:'Tab',icon:'plus',run:()=>insertTab()},
     {label:uiText('firstday.note'),icon:'pencil',run:insertNote},
-    {label:'Gegevens',icon:'list',run:hooks.metadata},
+    {label: uiText('uiLiedjes.gegevens'),icon:'list',run:hooks.metadata},
   ],uiText('firstbook.add'));
   $('edMore').onclick=()=>menu($('edMore'),[
     {label:uiText('uiLiedjes.volgen'),icon:'link',on:follow,run:()=>$('edFollow').click()},
-    {label:'Hulp',icon:'info',run:()=>$('edHelp').click()},
-    '-', {label:'Partijen'}, ...partItems(),
+    {label: uiText('copy.help'),icon:'info',run:()=>$('edHelp').click()},
+    '-', {label: uiText('uiLiedjes.partijen2')}, ...partItems(),
   ],uiText('uiLiedjes.meerTekstgereedschap'));
   $('edFold').onclick=()=>menu($('edFold'),partItems(),'Partijen');
   $('edSec').onchange = e => { const s = e.target as HTMLSelectElement; if (s.value === '@coll') hooks.fromCollectie?.(); else if (s.value) insertSection(s.value); s.value = '' };

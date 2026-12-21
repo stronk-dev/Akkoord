@@ -339,11 +339,11 @@ function openBoard(event?:EventRef, target=0, token='') {
     const nm = esc(name ?? 'de helper'), prev = esc(replacing?.name ?? uiText('uiBand.deVorigeHelper'));
     const question:Record<string,{title:string;ok:string;note:string}|undefined> = {
       cancel:{title:uiText('uiBand.taakSchrappen'), ok:uiText('uiBand.taakSchrappen2'), note:uiText('uiBand.deTaakEnAlleAanmeldingen')},
-      withdraw:j.mine==='confirmed'?{title:'Afmelden?', ok:'Afmelden', note:uiText('uiBand.deTaakKomtWeerVrij')}:undefined,
+      withdraw:j.mine==='confirmed'?{title: uiText('copy.leave'), ok: uiText('uiScene.afmelden'), note:uiText('uiBand.deTaakKomtWeerVrij')}:undefined,
       remove:{title:`${name ?? 'Helper'} ${uiText('uiBand.vanDeTaakHalen')}`, ok:uiText('uiBand.vanDeTaakHalen2'), note:`${nm} verliest meteen toegang tot de instructies. De plek gaat weer open.`},
-      decline:{title:'Aanmelding afwijzen?', ok:'Afwijzen', note:`${uiText('uiBand.deAanmeldingVan')} ${nm} gaat weg.`},
-      accept:replacing ? {title:'Helper vervangen?', ok:'Vervangen', note:`${nm} ${uiText('uiBand.komtInDePlaatsVan')} ${prev}. ${prev} verliest meteen toegang tot de instructies.`} : undefined,
-      invite:j.invite?{title:uiText('uiBand.nieuwePrivelink'), ok:'Vervangen', note:uiText('uiBand.deHuidigePrivelinkWerktDaarna')}:undefined,
+      decline:{title: uiText('copy.rejectSignUp'), ok: uiText('uiLiedjes.afwijzen'), note:`${uiText('uiBand.deAanmeldingVan')} ${nm} gaat weg.`},
+      accept:replacing ? {title: uiText('copy.replaceHelper'), ok: uiText('copy.replace'), note:`${nm} ${uiText('uiBand.komtInDePlaatsVan')} ${prev}. ${prev} verliest meteen toegang tot de instructies.`} : undefined,
+      invite:j.invite?{title:uiText('uiBand.nieuwePrivelink'), ok: uiText('copy.replace'), note:uiText('uiBand.deHuidigePrivelinkWerktDaarna')}:undefined,
     };
     const q = question[action];
     if (q && !await modal({ title:q.title, icon:'warn', ok:q.ok, note:q.note })) return;

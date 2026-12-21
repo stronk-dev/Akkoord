@@ -107,7 +107,7 @@ function bindList(root: HTMLElement, page: Page, query: string, onSave?: (x: Lis
       ...travel,
       { label: liveText('publish.open'), run: run('.lslink') },
       { label: saved ? uiText('uiScene.uitJouwLijstHalen') : uiText('firstcard.save'), run: run('[data-save-release]') },
-      ...(li.querySelector('[data-recommend]') ? [{ label: 'Aanraden', run: run('[data-recommend]') }] : []),
+      ...(li.querySelector('[data-recommend]') ? [{ label: uiText('copy.recommend'), run: run('[data-recommend]') }] : []),
       { label: uiText('setlist.share'), icon: 'link', run: run('[data-ls-share]') },
     ];
   }, liveText('publish.release'));
