@@ -136,7 +136,13 @@ export async function loadSpotify(redraw: () => void) {
   const r = await api<Status>('GET', '/api/spotify', undefined, true);
   const next = r.ok ? r.j : null;
   if (JSON.stringify(next) !== JSON.stringify(status)) { status = next; redraw() }
-  if (location.hash === '#diensten') { const at = document.getElementById('diensten'); reveal(at); at?.scrollIntoView({ block: 'start' }) }
+  if (location.hash === '#diensten') {
+    // The anchor is on the label, outside the folded editor. Reveal the
+    // editor itself so both the service link and the bell lead to its actions.
+    const editor = document.getElementById('sre-spotify');
+    reveal(editor);
+    editor?.closest('.srow')?.scrollIntoView({ block: 'start' });
+  }
 }
 
 export function wireSpotify(root: HTMLElement, redraw: () => void) {
