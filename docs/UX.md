@@ -248,7 +248,7 @@ existing account. If two accounts already exist, use *Ik → Account →
 Accounts koppelen* for both shared and separate bands.
 
 **Measured by.** `nob-join`, `nob-join-via-invite`, `visitor-second-band`, `lid-invite-musician`, `nob-card`, `nob-card-delete`, `nob-contact`, `nob-koffie`, `nob-prikbord`,
-`nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-farewell-recordings`, `nob-own-recordings`, `nob-asked`, `lid-musician`, `lid-instrument`, `lid-stage-alto`,
+`nob-channel`, `nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-farewell-recordings`, `nob-own-recordings`, `nob-asked`, `lid-musician`, `lid-instrument`, `lid-stage-alto`,
 `lid-card-instrument`, `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
 `two-roles`, `two-busy-name`, `lid-agenda`, `lid-ics`, `oud-first` (2.8). `two-answer`
