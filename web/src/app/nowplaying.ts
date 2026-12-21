@@ -156,6 +156,7 @@ function markup(p:Panel) {
       <button class="sm" ${p.song?'id="dkMin"':''} data-n="collapse" aria-label="${uiAttribute('uiOpnames.nuSpeeltKleinerMaken')}" data-tip="${uiAttribute('uiOpnames.kleinerEsc')}">${icon('down')}</button>
       <button class="sm" data-n="close" data-a="close" aria-label="${uiAttribute('uiOpnames.stoppenEnSluiten')}" data-tip="${uiAttribute('uiOpnames.stoppenEnSluiten')}">${icon('x')}</button>
     </header>
+    ${p.song?'<section id="dkReview" hidden></section>':''}
     ${p.overview||''}
     ${timelineBar(!!p.chapter,p.recording,p.line)}
     <div class="np-time">${p.time}</div>
@@ -736,6 +737,17 @@ const CSS = `
 @keyframes npIn{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
 body.np-open #recMini{display:none!important}
 /* Keep the selected iframe mounted when Meespelen is folded. */
+#dkReview:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;grid-column:1/-1;background:var(--card);border-radius:12px;padding:4px 8px;min-width:0;order:0}
+#dkReview :is(.tr-line,.tr-position){display:flex;align-items:center;gap:6px;flex:1 0 100%;min-width:0}
+#dkReview .tr-line b{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.35;max-height:3em;overflow:auto}
+#dkReview .tr-position output{font-variant-numeric:tabular-nums}
+#dkReview input{min-width:0;flex:1;height:44px;touch-action:pan-y}
+#dkReview button{min-height:44px;min-width:44px;justify-content:center;white-space:normal}
+#dkReview button[data-trial=save]{background:var(--ink);color:var(--bg)}
+#dkReview small{flex:1 1 92px}
+#dkReview .tr-notice:empty{display:none}
+#dkReview .tr-notice{flex-basis:100%}
+#pages .ak-ly.ak-singing{background:color-mix(in srgb,var(--ink) 12%,transparent);box-shadow:inset 3px 0 currentColor}
 body>#recNow.np-folded{left:-10000px;right:auto;pointer-events:none;opacity:0;animation:none}
 body>#recNow.np-clock .np-wave{height:28px}
 #recNow.np-along .np-mk{container-type:inline-size}

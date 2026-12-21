@@ -477,6 +477,12 @@ export const JOURNEYS = c => {
       // In place: a take line's play, or the newest recording's own player on its night page (Gemist).
       goal: '.sRecs .sr-t .rl-play,.view.active #rPlay,.view.active [data-a=cplay],#vAfspraak .af-strook .sk-b.sk-on' }),
     // On a phone use the song row or the library. One tap on the latest waveform plays it on the already open roll.
+    J('lid-take-timing','lid','weekly','phone','Play the newest take with its own sheet from the song roll',{
+      moment:'one-hand',hands:'one',eyes:'glance',noise:'quiet',momentBudget:2,
+      home:'Opnames → Liedjes → Meespelen met nieuwste take → play', act:true,
+      steps:[...songTakes(),tap('#rSongPane [data-newest-along]')],
+      trigger:{kind:'on the open take roll',path:`/opnames/liedje/${c.ids.zomerregen}`,steps:[tap('#rSongPane [data-newest-along]')]},
+      goal:'#recNow #dkPlay' }),
     J('lid-take-beter', 'lid', 'weekly', 'desk', 'See and hear our latest performance alongside the band reference', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Opnames → Liedjes → De takenrol', act: true,
       steps: songTakes(), alts: [[...songs, tap(rowTakes(c.ids.zomerregen))]],

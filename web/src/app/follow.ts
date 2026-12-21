@@ -13,7 +13,7 @@ import { dateFormatter, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Media elements can loop a section and slow down with the pitch kept; stems
 // get a mixer (mute/solo/volume); Meezingen (sing.ts) scrolls the lyrics.
 
-import { $, app, on, owner, esc, api, load, settings, store, removeStored, toast, bp, full } from './core.ts';
+import { $, app, on, owner, esc, api, load, settings, store, removeStored, toast, bp, full, modal } from './core.ts';
 import * as P from './recplayer.ts';
 import { mountAlong, unmountAlong, listenAlong, expand, collapse, alongRepeat } from './nowplaying.ts';
 import { icon } from './icons.ts';
@@ -40,7 +40,8 @@ import { PARTS, PRESETS, type PartPreset } from '../music/parts.ts';
 import { onLive, onLiveOpen, setDoing } from './live.ts';
 import { editTiming, dismissTiming } from './performance.ts';
 import { toR, toV } from '../music/playline.ts';
-import { corrected, estimated, legacy, performanceSpans, performanceLines, validBlocks, type Alignment, type Block } from '../song/performance.ts';
+import { TakeReview } from './takereview.ts';
+import { entranceAt, matchingEntrance, type Entrance, corrected, estimated, legacy, performanceSpans, performanceLines, validBlocks, type Alignment, type Block } from '../song/performance.ts';
 import { volHtml } from './listen.ts';
 import { playbackPrefs, registerSink, pitchSlot, redrawMixSheet, type PlayKey } from './playstate.ts';
 import { drawSpeed, audioRates } from './speed.ts';
@@ -163,6 +164,7 @@ const playingOrPending = () => playing() || busy || wantPlay;
 
 async function play() {
   if (busy || playing()) return;
+  if(transferring){transferring=undefined;review?.resume()}
   if (mode === 'none') {
     // A quick tap can precede the authorized track list or the iframe clock.
     // Wait for that same selection. A second tap can cancel the pending play.
@@ -193,6 +195,7 @@ function pause() {
   draw();
 }
 function seek(t: number) {
+  if(transferring){transferring=undefined;review?.resume()}
   t = Math.max(0, t);
   if (mode === 'metro') {
     const was = !!metro; if (metro) { metro.stop(); metro = null }
@@ -207,7 +210,9 @@ function leaveMatchedKey() {
   undoMatch = undefined;
   restore?.();
 }
-function stopAll() {
+function stopAll(preserveReview=false) {
+  transferring=undefined;
+  if(!preserveReview)dropReview();
   leaveMatchedKey();
   dismissTiming();
   closeMeetikken();
@@ -218,6 +223,75 @@ function stopAll() {
   gen++; requestedRate=undefined; waveforms = []; activeTake = undefined; takePart = 'all';
   media?.destroy(); media = null; mediaId = ''; metroPos = 0; mode = 'none';
   if (dock) { $('dkMedia').replaceChildren(); note('') }
+}
+
+
+// Review belongs to this dock and this concrete chapter only. Opening the
+// advanced editor directly must keep its usual untouched starting draft.
+let review:TakeReview|undefined;
+let reviewEnabled=false;
+let transferring:{point?:Entrance;path:string;rev?:number;section:number;at?:number;until:number}|undefined;
+function dropReview(){
+  review?.dispose();
+  review=undefined;
+}
+function reviewing(){
+  return reviewEnabled && !!dock && !!activeTake && !exercise && !runSlot &&
+    !stageOpen() && sessionRole==='watch' && practiceContext==='song' && !detached();
+}
+function reviewMap(a:Alignment|undefined,duration:number){
+  if(!a || !reviewing() || !duration || a.stale || !a.song_rev ||
+      !!activeTake?.private!==!!a.private || shownSource()?.rev!==a.song_rev){
+    dropReview();
+    return;
+  }
+  if(review?.matches(a,mappingPath))review.refresh(a);
+  else{
+    dropReview();
+    const local:TakeReview=new TakeReview($('dkReview'),mappingPath,a,song,duration,playing(),{
+      changed(){mapChange++;tick()},
+      saved:saveTiming,
+      valid:()=>review===local && reviewing() && a.source===concrete() &&
+        !shownSource()?.dirty && shownSource()?.rev===a.song_rev && mappingPath===local.path,
+      revoked(){unavailable();void refreshMappings()},
+      refresh(){dropReview();void refreshMappings()},
+      restart(){transferring=undefined;seek(0)},
+      replay(t){seek(t);if(!playing())void play()},
+    });
+    review=local;
+  }
+}
+
+// Wait for both the authorised chapter and its playable clock. A media
+// seek is only a request. Don't move the reader through zero while loading.
+function transferPending(){
+  const p=transferring;
+  if(!p)return false;
+  if(!reviewing() || p.path!==mappingPath || p.rev!==mappedRev || playing()){
+    transferring=undefined;review?.resume();return false;
+  }
+  if(p.at===undefined){
+    const target=review?.timing;
+    const at=p.point && target ? matchingEntrance(p.point,target):undefined;
+    if(at===undefined){
+      if(!p.until)return true;
+      p.until=0;
+      if(review)review.unmatched();
+      else note(esc(uiText('takeReview.missing')));
+      return true;
+    }
+    p.at=at;
+    media?.seek(at);
+  }
+  const clock=$<HTMLAudioElement>('plAudio');
+  if(clock?.readyState && !clock.seeking && Math.abs(now()-p.at)<.12){
+    transferring=undefined;review?.resume();return false;
+  }
+  if(p.until && performance.now()>p.until){
+    p.until=0;
+    review?.unmatched();
+  }
+  return true;
 }
 
 let automaticReason:'plan'|'server'|undefined;
@@ -244,6 +318,7 @@ async function refreshMappings(){
   if(!mappingPath||!app.me||!full())return;
   const r=await api<{items:Alignment[];automatic?:boolean;reason?:'plan'|'server'}>('GET',mappingPath,undefined,true);
   if(epoch!==mappingEpoch||!dock)return;
+  if(!r.ok && !r.status)return; // A lost connection alone does not revoke a local correction.
   automaticReason=r.ok && r.j.automatic===false?r.j.reason:undefined;
   mappings=r.ok?r.j.items??[]:[];
   mapChange++;
@@ -268,14 +343,16 @@ function bindMap(opts:TimelineOpts,duration:number){
   sourceLength=duration||Math.max(plain.at(-1)?.end??1,activeMap?.blocks?.length?(activeMap.blocks.at(-1)!.start+15):1);
   const use=activeMap&&!activeMap.stale&&compatible&&validBlocks(activeMap.blocks,plain.length,sourceLength)?activeMap.blocks:undefined;
   inherited=!use&&validBlocks(old,plain.length,sourceLength);
-  passes=use??(inherited?old:k?estimated(song,opts,duration):[]);
-  passesReal=!!use||inherited;
-  tl=passes.length?performanceSpans(song,passes,sourceLength,!!use||inherited):plain;
+  reviewMap(compatible && (!activeMap?.blocks.length || use) ? activeMap:undefined,duration);
+  const trial=review?.preview;
+  passes=trial??use??(inherited?old:k?estimated(song,opts,duration):[]);
+  passesReal=!trial&&(!!use||inherited);
+  tl=passes.length?performanceSpans(song,passes,sourceLength,!!trial||!!use||inherited):plain;
   directions = rhythmTrack(song, meter, tl, passes);
   if(!dock)return; // Stage also resolves a source before the panel is mounted.
   const show=!!k&&!!refFor&&!!plain.length;
   $('dkTiming').hidden=!show;
-  $('dkTiming').textContent=activeMap&&!compatible?uiText('uiShell.slaHetLiedjeOpEn'):timingStatus();
+  $('dkTiming').textContent=trial?uiText('takeReview.proposal'):activeMap&&!compatible?uiText('uiShell.slaHetLiedjeOpEn'):timingStatus();
   $('dkAlign').hidden=!show||!activeMap?.writable||!compatible;
   $('dkAlign').dataset.tip=tr('timing.question');
   $('dkCopyTiming').hidden=$('dkAlign').hidden||!copies().length;
@@ -289,14 +366,14 @@ function saveTiming(a:Alignment){
   void refreshMappings();
 }
 function alignSource(copy=false,fromSing?:Block[]){
-  if(!activeMap?.writable||$('dkAlign').hidden||!passes.length)return;
+  if(review?.blocked||!activeMap?.writable||$('dkAlign').hidden||!passes.length)return;
   const current=activeMap,session=gen,sourceBody=body;
   const take=activeTake,recording=take?.recording??tracks.find(t=>t.id===mediaId)?.tracks[0].id;
   const line=take?takeLine(take):null;
   const valid=()=>!!dock&&session===gen&&sourceBody===body&&current.source===activeMap?.source&&!!activeMap?.writable;
   editTiming({current,automaticReason,path:mappingPath,title:song.title+' · '+sourceName(),song,duration:sourceLength,
-    available:copies(),initial:fromSing??passes,changed:!!fromSing,copy,recording,waves:waveforms,toRaw:t=>line?toR(line,t):t,
-    time:now,playing,toggle:P.toggle,seek,saved:saveTiming,valid});
+    available:copies(),initial:fromSing??passes,changed:!!fromSing||!!review?.dirty,copy,recording,waves:waveforms,toRaw:t=>line?toR(line,t):t,
+    time:now,playing,toggle:P.toggle,seek,saved:a=>{dropReview();saveTiming(a)},valid});
 }
 
 /** Direct entry from a linked chapter or the song inspector, never via
@@ -359,6 +436,7 @@ async function loadTracks(want: number) {
 }
 function sync(s = shownSource()): boolean {
   if (!s) {
+    dropReview();
     if (tempoScope) {
       tempoScope=''; bpmSet=false; taps=[]; pendingTempo=undefined; slotBpm=undefined;
       cancelCount();
@@ -444,7 +522,7 @@ function sync(s = shownSource()): boolean {
   }
   // Without stamps, section lengths follow the tempo: the metronome's own, or the song's Tempo:.
   const duration = media?.duration() || 0;
-  const tk = [mode, tempoScope, slotBpm, mediaId, mapChange, s.rev, s.dirty, duration, bpm, meter.beats, body].join('|');
+  const tk = [mode, reviewing(), tempoScope, slotBpm, mediaId, mapChange, s.rev, s.dirty, duration, bpm, meter.beats, body].join('|');
   if (tk === timelineKey) return true;
   timelineKey = tk;
   bindMap({ bpm: mode === 'metro' ? bpm : slotBpm ?? parseTempo(song.meta.tempo), beats: meter.beats },duration);
@@ -485,7 +563,7 @@ function sourceName(): string {
 // ---------- highlight + stage ----------
 function paint() {
   for (const el of document.querySelectorAll('.ak-b.ak-now')) el.classList.remove('ak-now');
-  const seq=passes[cur]?.seq??cur;
+  const seq=transferring?.section??passes[cur]?.seq??cur;
   if (!dock || seq < 0 || detached()) return;
   for (const el of document.querySelectorAll(`#pages [data-seq="${seq}"], #stage [data-seq="${seq}"]`)) el.classList.add('ak-now');
   paintRepeat();
@@ -535,8 +613,10 @@ function tick() {
   if (!independent && shown && (shown.semis !== pitchKey?.semis || shown.stage !== pitchKey?.stage ||
     shown.transpose !== pitchKey?.transpose || shown.occurrence !== pitchKey?.occurrence || shown.song !== pitchKey?.song)) practicePitch(shown);
   if ((!independent || mode==='metro' || !shown) && !sync(shown)) { secLabel(uiText('uiLiedjes.pauze')); P.tickFollow(); return }
-  const t = now(), i = mode === 'none' ? -1 : spanAt(tl, t);
+  const waiting=transferPending();
+  const t = now(), i = waiting ? -1 : mode === 'none' ? -1 : spanAt(tl, t);
   if (i !== cur) { cur = i; paint() }
+  if(!waiting)review?.tick(t);
   // The loop: back to its start at its end (the media's own seek: no tick from inside a tick).
   if (loop && media && mode === 'media' && media.playing()) { const j = loopJump(loop, t); if (j !== null) media.seek(j) }
   const seq=passes[cur]?.seq??cur;
@@ -869,11 +949,13 @@ function external(l: { m: Media; label: string }, why: string, open: boolean) {
   if (dock?.classList.contains('np-folded')) expand();
 }
 
-function useTake(id: string, t: PracticeTake, part: PartPreset, lesson?: Lesson) {
+function useTake(id: string, t: PracticeTake, part: PartPreset, lesson?: Lesson, transfer?:typeof transferring) {
   const same = !!activeTake && sameTake(activeTake, t);
   const keepTempo = same ? exercise : undefined;
   const position = same ? now() : 0, resume = same && playing(), previousLoop = same ? loop : null;
-  stopAll();
+  stopAll(same);
+  transferring=transfer;
+  if(transfer){wantPlay=false;wantRepeat=null}
   exercise = keepTempo;
   if (lesson) {
     exercise = { song: refFor, bpm: lesson.bpm };
@@ -911,6 +993,13 @@ function useTake(id: string, t: PracticeTake, part: PartPreset, lesson?: Lesson)
 }
 
 async function choose(id: string, pick = false, part?: PartPreset) {
+  if(pick && review?.blocked){drawSources();return}
+  if(pick && review?.dirty && id!==mediaId){
+    const was=review;
+    const discard=await modal({title:uiText('firstday.discard'),note:uiText('firstday.dirty'),ok:uiText('firstday.throw'),cancel:uiText('firstday.resume')});
+    if(!discard||was!==review){drawSources();return}
+    review.cancel();
+  }
   if(pick)manualSelection=true;
   if (id === 'file') { $<HTMLInputElement>('dkFile').click(); return }
   if (id === 'addlink') { awaitLink = mediaLinks().length; hooks.addLink($('dkSrc')); return }
@@ -918,7 +1007,13 @@ async function choose(id: string, pick = false, part?: PartPreset) {
     const t = takeFor(takes, id);
     if (!t) { unavailable(); return }
     if (pick) remember(id);
-    if (mediaId !== id || !activeTake || !sameTake(activeTake, t)) useTake(id, t, prefs(t.recording).preset());
+    if (mediaId !== id || !activeTake || !sameTake(activeTake, t)){
+      const switching=pick && reviewing() && activeTake && !sameTake(activeTake,t);
+      const point=switching && review?.timing ? entranceAt(review.timing,now()):undefined;
+      const transfer=switching && now()>0 ? {point,path:mappingPath,rev:mappedRev,
+        section:point?.section??passes[cur]?.seq??-1,until:performance.now()+5000}:undefined;
+      useTake(id,t,prefs(t.recording).preset(),undefined,transfer);
+    }
     return;
   }
   if (id[0] === 't' || id[0] === 'g') {
@@ -1221,6 +1316,7 @@ export function openDock(o: { lesson?: Lesson; prepared?:boolean; pickOnly?:bool
   });
   rack = document.createElement('div'); rack.id = 'followTracks'; rack.hidden = true;
   document.body.append(rack);
+  reviewEnabled=!o.align && !o.lesson && !o.prepared;
   dock = mountAlong(!!o.min);
   secShown = '';
   $<HTMLInputElement>('dkVol').value = String(getVolume());

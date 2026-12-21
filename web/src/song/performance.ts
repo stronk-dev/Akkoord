@@ -102,3 +102,47 @@ export function corrected(blocks:Block[],lines:LineTime[],duration:number):Block
   }
   return out;
 }
+
+/** Only an untouched take can try a suggestion automatically. In particular
+ * rev > 0 with no blocks is a deliberate reset, not a new performance. */
+export function freshProposal(a:Alignment, count:number, duration:number) {
+  const b=a.proposal?.blocks;
+  return a.source.startsWith('take:') && !a.stale && !a.rev && !a.blocks.length &&
+    b && validBlocks(b,count,duration) ? b : undefined;
+}
+
+/** Carry a musical entrance between performances of the same sheet.
+ * Never carry a raw clock value, a section name or an interpolated cue. */
+export interface Entrance { section:number; occurrence:number; row?:number }
+export function entranceAt(blocks:Block[], t:number):Entrance|undefined {
+  const i=blocks.findLastIndex(b=>b.start<=t);
+  const b=blocks[i];
+  if(!b || b.seq<0)return;
+  const occurrence=blocks.slice(0,i).filter(x=>x.seq===b.seq).length;
+  const row=b.lines?.findLastIndex(x=>x>=0&&x<=t)??-1;
+  const end=b.ends?.[row]??-1;
+  return {section:b.seq,occurrence,row:row>=0&&(end<0||t<end)?row:undefined};
+}
+export function matchingEntrance(point:Entrance, blocks:Block[]) {
+  const b=blocks.filter(x=>x.seq===point.section)[point.occurrence];
+  if(!b)return;
+  if(point.row===undefined)return b.start;
+  const t=b.lines?.[point.row];
+  return t!=null&&t>=0?t:undefined;
+}
+
+/** Only the selected explicit entrance moves. Never move an adjacent
+ * section, stamp inferred lyrics, or shorten a previously saved end. */
+export function adjustEntrance(blocks:Block[], pass:number,row:number,time:number,count:number,duration:number) {
+  const lines=blocks[pass]?.lines;
+  if(!(lines && lines[row]>=0) || !Number.isFinite(time) || time<0)return;
+  const next=blocks.slice();
+  const changed=lines.slice();
+  changed[row]=ms(time);
+  // The detector sets each section start to its first vocal entrance.
+  // Let that boundary move earlier with the voice, but keep a real intro.
+  const b=blocks[pass];
+  const start=!row && b.start===lines[0] ? Math.min(changed[0],b.start) : b.start;
+  next[pass]={...b,start,lines:changed};
+  return validBlocks(next,count,duration)?next:undefined;
+}

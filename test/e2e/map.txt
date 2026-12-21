@@ -1083,6 +1083,7 @@ internal/db/migrations/0129_tuning_range.sql pitch pitchnofx
 
 test/e2e/performance.mjs                 SELF
 web/src/app/performance.ts               performance tracksplay embed
+web/src/app/takereview.ts                performance songrecs player playerfull reach
 web/src/song/**                          performance
 web/src/app/follow.ts                    performance
 web/src/app/sing.ts                      performance
