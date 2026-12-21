@@ -110,10 +110,16 @@ export async function drawMailAccount() {
   if (box.dataset.html !== html && !box.querySelector('input:focus')) { box.dataset.html = html; box.innerHTML = html }
   accountRow(i);
 }
+// The tuner needs the state of this setting, never the address.
+type MailState = '' | 'none' | 'unconfirmed' | 'confirmed';
+let updateAccountMail: ((state: MailState) => void) | undefined;
+export function onAccountMail(update: (state: MailState) => void) { updateAccountMail = update }
+
 /** Show the row only where mail exists; its value says the address. */
 function accountRow(i: MailInfo) {
   const v = document.getElementById('aMailVal'), r = v?.closest<HTMLElement>('.srow');
   if (!v || !r) return;
+  updateAccountMail?.(!i.available ? '' : !i.address ? 'none' : i.verified ? 'confirmed' : 'unconfirmed');
   v.innerHTML = accountValue(i);
   r.hidden = !accountHtml(i);
   if (location.hash === '#aMail' && !r.hidden) { reveal(document.getElementById('aMail')); r.scrollIntoView({ block: 'start' }) }

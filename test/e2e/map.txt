@@ -1293,6 +1293,7 @@ web/src/app/settingsui.ts       ik notify i18n spotify signedout thuis search ba
 web/src/app/settingsui.test.ts  NONE
 web/src/app/ik.ts               ik
 web/src/app/ikoverzicht.ts      ik thuis tiers band crew
+web/src/app/accounttuner.ts     ik thuis mail reach
 web/src/app/profile.ts          ik band needs songroles tiers walkthrough
 internal/server/overzicht.go    ik thuis tiers
 internal/store/mystorage.go     ik

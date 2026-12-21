@@ -515,6 +515,8 @@ export const JOURNEYS = c => {
       steps: [...ik, tap('.ovpic')], goal: '[data-prole]' }),
     J('lid-photo', 'lid', 'rare', 'phone', 'Change my photo', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Jij in {band}', act: true,
       steps: [...ik, tap('.ovpic')], goal: '[data-p=pick]' }),
+    J('lid-account-veilig', 'lid', 'monthly', 'desk', 'See what is missing from my account and open its setting', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Ik → Overzicht → Je account', act: true,
+      steps: [...ik], goal: '#ovAccount .tuneString[data-tuned=false]' }),
     J('lid-recovery', 'lid', 'rare', 'desk', 'Save my recovery code', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Account', act: true,
       steps: [...who, menu('Account'), tap('[data-unfold="phrase"]')], goal: '#generate' }),
     J('lid-passkey', 'lid', 'rare', 'desk', 'Sign in without this device (passkey or password)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Account',

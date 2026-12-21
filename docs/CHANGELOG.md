@@ -25,6 +25,7 @@ What bands see in the app is not listed here.
   Its notes filter *Klaar*, the playhead opens the session and the fermata
   returns to the next gig. The shared staff renderer adds fermata and ring signs.
 
+- Ik and Account settings derive the same interactive tuner from the existing personal sign-in, device and mail data. Each string opens its setting.
 - Shared rhythm directions in bar grids use the song's subdivision and section timing. The chart and scat classifiers share `testdata/rhythm.json` to keep sung words private.
 - Opmaak separates device display settings, versioned song layout and personal paper defaults. The diagram stepper starts at 50%. Existing songs with `akkoorden uit` still render as stored.
 

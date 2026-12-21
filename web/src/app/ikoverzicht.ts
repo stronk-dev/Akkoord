@@ -5,6 +5,8 @@
 // GET /api/me/overzicht (internal/server/overzicht.go); the sentences are
 // written here, in the interface language. Opening it marks nothing read.
 import { api, app, band, esc, nav } from './core.ts';
+import { accountTuning, tuner, type AccountState } from './accounttuner.ts';
+import { motion } from './staff.ts';
 import { t, tn } from './i18n.ts';
 import { icon } from './icons.ts';
 import { avatar } from './avatar.ts';
@@ -22,7 +24,7 @@ export interface Overzicht {
   storage?: { bytes: number; private: number };
   own?: { recordings: number; media: number; bytes: number };
   card?: { on: boolean; instruments: string[]; region?: string; invallerlijst?: boolean };
-  account: { recovery: boolean; password: boolean; passkeys: number; mail?: '' | 'none' | 'unconfirmed' | 'confirmed'; devices: number; missing: number; second_way?: boolean };
+  account: AccountState & { password: boolean; passkeys: number; missing: number };
   todo_count: number;
 }
 
@@ -48,11 +50,12 @@ export function contextLine(bands: OvBand[]): string {
 
 /** The summary: the account first, then your balance when it is not zero. */
 export function summaryOf(o: Overzicht): { text: string; kind: Kind } {
-  const parts = [o.account.missing ? tn('ov.sumMissing', o.account.missing) : t('ov.sumOk')];
+  const { missing } = accountTuning(o.account);
+  const parts = [missing ? tn('ov.sumMissing', missing) : t('ov.sumOk')];
   const m = o.money;
   if (m && m.total > 0) parts.push(tn('ov.sumOwed', m.owed_by.length, { amount: euro(m.total) }));
   if (m && m.total < 0) parts.push(tn('ov.sumOwe', m.owe_to.length, { amount: euro(-m.total) }));
-  return { text: parts.join(' '), kind: o.account.missing ? 'waiting' : 'calm' };
+  return { text: parts.join(' '), kind: missing ? 'waiting' : 'calm' };
 }
 
 const TIER: Record<string, string> = { lid: 'ov.tierLid', invaller: 'ov.tierInvaller', aanhang: 'ov.tierAanhang', wacht: 'ov.tierWacht' };
@@ -81,25 +84,20 @@ function moneyTile(m: NonNullable<Overzicht['money']>): Tile {
   };
 }
 
-/** Where the account's first missing thing is set (the tile, and the phone's Instellingen row). */
-export const accountHref = (a: Overzicht['account']) => !a.recovery ? '/ik/instellingen#personal' : !a.second_way ? '/ik/account?tweede=1' : a.mail === 'unconfirmed' ? '/ik/instellingen#aMail' : '/ik/instellingen#account';
-
 function accountTile(a: Overzicht['account']): Tile {
-  const tick = (ok: boolean, label: string) => `<span class="ovchk${ok ? ' ok' : ''}">${icon(ok ? 'check' : 'warn')} ${esc(label)}</span>`;
-  const href = accountHref(a);
-  const signin = a.passkeys ? t('ov.passkey') : a.password ? t('ov.password') : t('ov.signin');
+  const { missing, href } = accountTuning(a);
+  const foot = [tn('ov.devices', a.devices), t('ov.push', { v: notifySummary().toLowerCase() })].join(' · ');
   return {
     id: 'ovAccount', title: t('ov.account'), wide: true, href,
-    value: a.missing ? tn('ov.accMissing', a.missing) : t('ov.accOk'),
-    lines: [[tn('ov.devices', a.devices), t('ov.push', { v: notifySummary().toLowerCase() })].join(' · ')],
-    extra: `<p class="ovchks">${tick(a.recovery, t('ov.recovery'))}${tick(!!a.second_way, signin)}${a.mail ? tick(a.mail === 'confirmed', t(a.mail === 'none' ? 'ov.mailNone' : 'ov.mail')) : ''}</p>`,
+    value: missing ? tn('ov.accMissing', missing) : t('ov.accOk'),
+    extra: tuner(a, motion()) + `<p class="small">${esc(foot)}</p>`,
   };
 }
 
 /** The phone's section list (U92): one line per Ik tab, from the same figures as the tiles. */
 export function ikSums(o: Overzicht): { wiebetaaldwat?: string; muzikantkaart?: string; opnames?: string; instellingen: string } {
-  const m = o.money, a = o.account;
-  const acc = a.missing ? tn('ov.accMissing', a.missing) : t('ov.accOk');
+  const m = o.money, { missing } = accountTuning(o.account);
+  const acc = missing ? tn('ov.accMissing', missing) : t('ov.accOk');
   return {
     wiebetaaldwat: m ? (m.total > 0 ? '+ ' + euro(m.total) : m.total < 0 ? '− ' + euro(-m.total) : t('ov.even')) + (m.check ? ' · ' + tn('ov.check', m.check) : '') : undefined,
     muzikantkaart: o.card ? [t(o.card.on ? 'ov.cardOn' : 'ov.cardOff'), o.card.instruments.join(', ')].filter(Boolean).join(' · ') : undefined,
@@ -142,10 +140,6 @@ const CSS = `
 #ikOverview .ovband b{font-weight:700}
 #ikOverview .ovjoin{background:none;border:0;padding:6px 0;color:var(--accent-text);font:inherit;font-size:14px;font-weight:600;cursor:pointer;justify-self:start;display:inline-flex;gap:6px;align-items:center;min-height:40px}
 #ikOverview .ovjoin svg{width:16px;height:16px}
-#ikOverview .ovchks{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0;font-size:14px}
-#ikOverview .ovchk{display:inline-flex;gap:4px;align-items:center;color:var(--accent-text)}
-#ikOverview .ovchk.ok{color:var(--ink)}
-#ikOverview .ovchk svg{width:16px;height:16px}
 #ikOverview .ovwait{margin:0;font-size:16px}
 #ikOverview .ovwait a{font-weight:600}
 `;

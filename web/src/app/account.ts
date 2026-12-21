@@ -11,12 +11,14 @@ import { forgetDevice } from './notify.ts';
 import { refreshAccess } from './links.ts';
 import { linkHtml, linkClick } from './bands.ts';
 import { approveDevice, returnToInvite } from './login.ts';
-import { drawSignin, signinClick, signinSubmit, type Acc } from './security.ts';
+import { onSigninState, drawSignin, signinClick, signinSubmit, type Acc } from './security.ts';
 import { drawAdminBox } from './beheer.ts';
 import { row } from './settingsui.ts';
 import { t, lang, locale, fmtDate } from './i18n.ts';
 import { phraseWords } from './recoverywords.ts';
-import { drawMailAccount, drawMailRecover } from './mail.ts';
+import { tuner, type AccountState } from './accounttuner.ts';
+import { motion } from './staff.ts';
+import { drawMailAccount, drawMailRecover, onAccountMail } from './mail.ts';
 import { openSecondWay, openReturn } from './secondway.ts';
 
 interface Device { ref: string; label: string; created: number; seen: number; current: boolean }
@@ -39,7 +41,8 @@ export const restoreForm = () => `<details id="restore" open>
 /** The rows of the Account group (ik.ts builds the page once per person). */
 export function accountRowsHtml(): string {
   if (!app.me) return `<p class="small">${t('account.signedOut')}</p>${restoreForm()}<div id="mailRecover"></div>`;
-  return row({ id: 'phrase', label: t('account.phraseH'), valueId: 'phraseVal', words: 'herstelcode herstel recovery code kwijt woorden',
+  return '<div id="accountTuner"></div>'
+    + row({ id: 'phrase', label: t('account.phraseH'), valueId: 'phraseVal', words: 'herstelcode herstel recovery code kwijt woorden',
       editor: `<div id="personal" class="accountBox"><span class="small">${t('account.needNet')}</span></div><div id="draft" class="accountBox" hidden></div>` })
     + row({ id: 'mail', label: t('set.mailH'), valueId: 'aMailVal', words: 'e-mailadres mail email adres herstellen', editor: '<div id="aMail"></div>', attrs: 'hidden' })
     + row({ id: 'signin', label: t('set.signinRow'), labelId: 'signinH', valueId: 'signinVal', words: 'passkey wachtwoord gebruikersnaam inloggen beveiliging meldingen over je account', editor: '<div id="aSignin"></div>' })
@@ -180,8 +183,36 @@ async function signOut(b: HTMLButtonElement) {
 /** Sign out from anywhere (the header menu). */
 export const logout = () => signOut(document.createElement('button'));
 
+// Join the two existing settings reads. The server decides what counts
+// as another way in, including whether a confirmed address can be used.
+function followTuning() {
+  let person: Me | null = null, account: AccountState | undefined, mail: AccountState['mail'];
+  const views = new WeakMap<HTMLElement, string>();
+  const draw = () => {
+    const box = document.getElementById('accountTuner');
+    if (!box || !account || mail === undefined || !person || person !== app.me) return;
+    const html = tuner({ ...account, mail }, motion());
+    if (views.get(box) !== html) { box.innerHTML = html; views.set(box, html) }
+  };
+  const reset = () => {
+    if (person === app.me) return;
+    person = app.me;
+    account = undefined;
+    mail = undefined;
+  };
+  onSigninState(state => { reset(); account = state; draw() });
+  onAccountMail(state => {
+    reset();
+    const changed = mail !== undefined && (mail === 'confirmed') !== (state === 'confirmed');
+    mail = state;
+    if (changed && shown()) void refreshAccount();
+    else draw();
+  });
+}
+
 export function initAccount() {
   const root = $('ikSettings');
+  followTuning();
   addEventListener('pagehide', discard);
   // Leaving the page (another view or another Ik tab) drops any phrase on screen.
   const leave = () => { if (!shown()) discard() };

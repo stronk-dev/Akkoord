@@ -118,6 +118,10 @@ try {
   await L.go('/ik/account');
   check(await L.until(`return !!document.getElementById('mailAddr')`), 'Ik → Account → E-mailadres: a field to add one');
   check(await L.ev(`return /bandleden zien dit adres niet/.test(document.getElementById('aMail').textContent)`), 'it says bandmates do not see it');
+  check(await L.until(`return document.querySelectorAll('#accountTuner .tuneString').length===4 &&
+    !!document.querySelector('#accountTuner [data-string=mail][data-tuned=false]')`), 'an unset address counts as a missing string when mail is on');
+  await L.click('#accountTuner [data-string=mail]');
+  check(await L.until(`return document.getElementById('mailAddr')?.offsetWidth>0`), 'the mail string opens the address setting');
   await L.ev(`document.getElementById('mailAddr').value='lars@voorbeeld.nl';document.getElementById('mailForm').requestSubmit()`);
   check(await L.until(`return /Wacht op bevestiging/.test(document.getElementById('aMail').textContent)`), 'pending: Wacht op bevestiging');
   const verify = await mailTo('lars@voorbeeld.nl', m => !!linkIn(m, '/m/v/'));
@@ -132,6 +136,9 @@ try {
   await L.send('Page.bringToFront', {});
   check(await L.until(`return /Bevestigd/.test(document.getElementById('aMail')?.textContent||'')`, 8000), 'the open Ik → Account shows Bevestigd live');
   check(await L.ev(`return /lars@voorbeeld\\.nl/.test(document.getElementById('aMail').textContent)&&/Via e-mail/.test(document.getElementById('aMail').textContent)`), 'it shows the address and how to recover with it');
+  check(await L.until(`const a=document.getElementById('accountTuner');
+    return !!a?.querySelector('[data-string=mail][data-tuned=true]') && !!a.querySelector('[data-string=signin][data-tuned=true]') &&
+      !a.innerHTML.includes('lars@voorbeeld.nl')`), 'confirmed mail tunes both the address and the second way in without displaying the address');
   if (SHOTS) await L.shot(join(SHOTS, 'mail-account-1440.png'));
   await L.size(390, 844); await sleep(300);
   check(await L.ev(`return document.documentElement.scrollWidth<=390`), 'Ik → Account fits at 390 px');

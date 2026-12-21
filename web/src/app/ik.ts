@@ -24,7 +24,9 @@ import { INSTS, byId } from '../music/instruments.ts';
 import { instSelect, instName, instStyle } from './instpick.ts';
 import { icon } from './icons.ts';
 import { showProfile, initProfile, unfoldProfile } from './profile.ts';
-import { showOverview, ikSums, accountHref, type Overzicht } from './ikoverzicht.ts';
+import { showOverview, ikSums, type Overzicht } from './ikoverzicht.ts';
+import { accountTuning, TUNER_CSS } from './accounttuner.ts';
+import { installStaffCss } from './staff.ts';
 import { secListHtml, setSums, secPhone, type SecRow } from './seclist.ts';
 import { type Commitment } from './destinations.ts';
 import { showAccount, initAccount, logout, accountRowsHtml, devicesRowsHtml } from './account.ts';
@@ -124,7 +126,8 @@ function ikList(o?: Overzicht): string {
   ];
   // Mijn opnames is also the entry point for a first upload.
   if (o?.own) rows.push({ tab: 'opnames', href: '/ik/opnames', icon: 'mic', name: t('ov.own'), sum: s?.opnames ?? '' });
-  rows.push({ tab: 'instellingen', href: o?.account.missing ? accountHref(o.account) : '/ik/instellingen', icon: 'sliders', name: t('menu.settings'), sum: s?.instellingen ?? '' });
+  const tuning = o && accountTuning(o.account);
+  rows.push({ tab: 'instellingen', href: tuning?.missing ? tuning.href : '/ik/instellingen', icon: 'sliders', name: t('menu.settings'), sum: s?.instellingen ?? '' });
   return secListHtml('ikSecs', t('ik.secsLabel'), rows);
 }
 /** Agenda's line: the next thing in any of your bands (the same list as Ik → Agenda). */
@@ -500,6 +503,8 @@ function places(): Place[] {
 }
 
 export function initIk() {
+  installStaffCss();
+  document.head.append(Object.assign(document.createElement('style'), { textContent: TUNER_CSS }));
   registerPlaces(places);
   initAccount();
   initPrivacy(() => active() && tab === 'instellingen');
