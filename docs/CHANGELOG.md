@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- The date page and folded Vandaag reminder share the wrap-up list for each kind of evening. Account settings sync dismissals and personal rehearsal reviews. The session index returns the open agenda count and limits ledger status to full band members.
+
 - Samen on Podium reports visible line numbers per follower tab for the current cue. Only the leader's tab receives them, in memory for the session lease.
 - `GET /api/me/agenda?open=YYYY-MM-DD` lists the account's unanswered day parts across bands. The band planner and its availability writes remain band-scoped.
 

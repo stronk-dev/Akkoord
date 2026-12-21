@@ -1733,7 +1733,7 @@ Rules in DESIGN §10.2b. In the app:
   *Meenemen*). They can fill in their part ("drums") and download what they
   take. The current Bandafspraken are under *Wat we afspraken*. A lid sees
   the same list read-only, plus *Afscheidsmap openlaten*. *Afscheid nemen* /
-  *Afronden* (armed) finishes it, and *Toch niet* / *Annuleren* drops it. An
+  *Vertrek voltooien* (armed) finishes it, and *Toch niet* / *Annuleren* drops it. An
   open departure shows at the top of Leden.
 - **Oud-lid.** *Afscheid* (`/afscheid`) shows the date, a link to *Opnames
   zonder band*, the takeaway download, the optional afscheidsmap (their uploads
@@ -2978,7 +2978,7 @@ to the conversation. They do not notify people who have yet to vote.
 - **Listen first, then decide who hears it** (U56 #7, built 19 Dec 2026). A take's page leads with its title, waveform and transport; below them the facts, the actions and one ladder, *Wie hoort dit?*: Band → Aanhang → Hub → Bandpagina → Uitgebracht. The current step is filled in ink, the steps below it are ticked, and a line says who hears it now in words. Each step also reaches everyone below it, so choosing a step turns on the steps under it and turns off the ones above. Any step can be chosen directly (open choice, see below); Bandpagina and Uitgebracht first ask, naming who can hear the take afterwards. A release is withdrawn only under Band → Bandpagina → Uitgaven, so below a release the steps wait. Only a lid reaches the bandpagina or releases; the aanhang and hub steps are for the take's publisher or a lid; the server checks each step's own endpoint as before. *Delen met andere band…*, *Met deelnemers…*, *Openbaar op de bandpagina…* and *Van de bandpagina halen* sit under ⋯. Open choice for the band leader: *stap voor stap of meteen kiezen?* Built as recommended: elke trede direct kiezen, met een bevestiging voor bandpagina en uitbrengen.
 - **Take strips** (U56 #13). In Opnames (by session or Per liedje) and on a session page each take is a strip: play, the uploader's face, name and date, a small waveform (server thumbnail, 40 bins) and the rating. Tapping the waveform plays that take from that spot in the mini player.
 - **Sessies as a timeline** (U56 #16). Past sessions hang on a rail with month headings: who said *kan* as faces (named in the label), what was played as chips (at most eight, then +n) and a small waveform when the night has a whole recording the member sees.
-- **Afronden on every width** (U56 #15, K24). A past session's plan, Opnames and Afronden views start with a checklist: takes rated by you (*1 van 4*), Gespeeld, a recording still being edited, open agenda points and costs. It is the same list as Vandaag's *Afronden* box, which shows its open items in the same words (`wrapup.ts`). Photos and videos never keep a night open: a gig offers them as an optional line, a rehearsal lists them only when there are some. Each open item has one action that goes where it is done. On a phone the collapsed recording still shows its chapter waveform; the bar opens the transport and the chapters.
+- **Afronden on every width.** On a rehearsal’s date page, review the takes, put songs from *Gespeeld* on your own *Werklijst*, carry open agenda points to the next rehearsal and settle room expenses. Marking the list *Klaar* records a personal decision. It does not complete the songs or change the band’s log. For a gig the list covers *Gespeeld*, the fee in *Pot*, expenses and optional photos or videos. The file picker uploads to the member’s private tray. An unpaid gig never needs a fee, and missing photos never keep an evening open. Only a band member who can manage *Pot* sees the ledger action. On wide screens the checklist, date and played songs stay beside the expense form.
 ## 4d. Overleg: rehearsals, threads, proposals (built Dec 2026, reworked)
 
 - **Samen.** Share the visible band song on entering Liedjes, including
@@ -3001,9 +3001,10 @@ to the conversation. They do not notify people who have yet to vote.
   `/opnames/sessie/{key}`; the Agenda opens the appointment's own page
   instead (§4ar). *Repetitie*
   or *Afspraak* opens planning and discussion. *Opnames* shows media and takes.
-  *Afronden* groups the play log and the viewer's costs. Vandaag links to each
-  remaining task on the latest past session. Hiding that reminder applies to
-  the current member on this browser and has an undo action.
+  *Afronden* lives on the date page. Vandaag folds the same rows while the
+  latest past night still has work left. Hiding it has an undo action and
+  follows the account across devices, separately per band. The last 256
+  personal rehearsal reviews also follow the account.
 - **Repetitie.** A rehearsal has a live agenda inside its session. Items are a
   song (optionally one section) or a free topic, each with an optional time box
   in minutes. *Voorstellen* previews the next set and your open practice goals.
@@ -7383,7 +7384,7 @@ A band remembers an evening by what it played in it ("after the break we did Zou
 - *Gespeeld without a recording*: Afronden on Erna offers *Zoals de setlijst* while nothing is logged and the date has a set, one tap that logs the set as played. *Gespeeld bijwerken* then takes out what was skipped; the inspector offers the same button on top of the set's songs.
 - *Spoor, Terugluisteren*: for a band without recordings the station opens the last evening's Erna ("Vorige keer: de repetitie van do 17 dec · wat er gespeeld is") with *Alle avonden in Geweest*, instead of "Nog geen opnames".
 - *The avondstrook* (top of *Erna*): the evening as a strip. Songs are blocks in their song colour with the name in them, talk is grey hatched with "praten N min", a recorder MARK is a tick, a comment a dot, a photo a pin. A second recording of the evening is a second lane, labelled. A tap on a block plays that take (or the source from there) and the play head runs over the strip. At 390 the strip runs vertically, like Spoor: a time axis on the left, blocks at least 44 px high, long talk squeezed to a small wave, and section chips by the block when the take is aligned. What a member may not open shows only as the published takes (the server builds the lanes per viewer, `GET /api/recordings/strook`).
-- *One Afronden* (Erna, under the takes): the checklist, then Gespeeld and the evening's costs right there. The night page has no Afronden tab or list any more; its tabs are Repetitie, Opnames and *De avond*. Old `?deel=gespeeld` and `?deel=kosten` links open Erna. Vandaag's reminder links there too.
+- *One Afronden* on *Erna*. A link to `/afspraak/{id}?fase=erna#afronden` opens the checklist. The recordings view links back to *De avond*. Session links with `?deel=afronden` and older `?deel=gespeeld` or `?deel=kosten` open the same checklist.
 - *Adding a recording has three places*: **Toevoegen** in Opnames (with "Wat is het?"), **Opnemen** on the date page, and Ik → Mijn opnames for what is personal. The night page, the date page and the Planner's day link all say *Toevoegen* and open the first, with the day and event filled in.
 - *Sessies* is gone from the rail, Meer and the views. `/sessies` redirects to Agenda → Geweest.
 - *Direct ways in* (the evening opens where the member already is, its strip with the take marked, so one more tap plays it): Vandaag's *Nieuw om te horen* reads *Nieuw: de avond van do 17 dec* and opens the evening's page; a takes notice (and its push) and an old publish link open it too; a take's *Naar de herkomst* on the song page opens its block in the strip. Vandaag → Snel has *Avond vastleggen*.

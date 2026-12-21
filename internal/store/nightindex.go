@@ -38,6 +38,9 @@ type NightIndexRow struct {
 	Photos     int    `json:"photos"`
 	Videos     int    `json:"videos"`
 	Costs      int    `json:"costs"`
+	AgendaOpen int    `json:"agenda_open,omitempty"`
+	PotCosts   int    `json:"pot_costs,omitempty"`
+	Fee        bool   `json:"fee,omitempty"`
 	CostsOpen  bool   `json:"costs_open"`
 	// Judge and Rated: the night's takes in the judge queue, and how many
 	// of them this member rated (personal: the Afronden item "takes").
@@ -205,8 +208,13 @@ var nightIndexSQL = `WITH` + nightBalances + `
    WHERE p.workspace_id=?1 AND p.auto=0 AND p.event_id IS NOT NULL GROUP BY p.event_id
  ),
  agenda AS (
-   SELECT a.event_id ev,max(NOT coalesce(i.value->>'done',0) AND NOT coalesce(i.value->>'moved',0)) unfinished
+   SELECT a.event_id ev,sum(NOT coalesce(i.value->>'done',0) AND NOT coalesce(i.value->>'moved',0)) unfinished
    FROM agendas a,json_each(a.body_json,'$.items') i WHERE a.workspace_id=?1 GROUP BY a.event_id
+ ),
+ -- As in the gig costs form, only a lid of this band sees its ledger.
+ ledger AS (
+   SELECT event_id ev,sum(kind='kosten') booked,max(kind='inkomst' AND category='gage') fee
+   FROM pot_entries WHERE ?18 AND workspace_id=?1 AND event_id IS NOT NULL GROUP BY event_id
  ),
  -- Search only identifiers and names, never song text, personal notes or
  -- somebody else's expenses. Avoid expanding the set lists on normal pages.
@@ -245,7 +253,7 @@ var nightIndexSQL = `WITH` + nightBalances + `
           coalesce(h.plays,d.plays,0) played,coalesce(a.takes,0) takes,coalesce(a.recordings,0) recordings,
           coalesce(m.photos,0) photos,coalesce(m.videos,0) videos,
           coalesce(c.expenses,0) expenses,coalesce(c.outstanding,0) outstanding,
-          coalesce(a.unfinished,0) audio_open,coalesce(g.unfinished,0) notes_open,
+          coalesce(a.unfinished,0) audio_open,coalesce(g.unfinished,0) notes_open,coalesce(z.booked,0) booked,coalesce(z.fee,0) fee,
           n.ev!=0 AND (n.day>?4 OR (n.day=?4 AND (n.part!='middag' OR ?5<18))) upcoming,
           coalesce(s.titles,'') titles,coalesce(p.names,'') names,coalesce(a.matches,0) recording_match
    FROM nights n
@@ -255,6 +263,7 @@ var nightIndexSQL = `WITH` + nightBalances + `
    LEFT JOIN derived d USING(ev)
    LEFT JOIN costs c ON c.event_id=n.ev
    LEFT JOIN agenda g USING(ev)
+   LEFT JOIN ledger z USING(ev)
    LEFT JOIN songs_by_night s USING(day,part,ev)
    LEFT JOIN people p USING(day,part)
    LEFT JOIN events e ON e.id=n.ev AND e.workspace_id=?1
@@ -262,7 +271,7 @@ var nightIndexSQL = `WITH` + nightBalances + `
  ),
  filtered AS MATERIALIZED (
    SELECT day,part,ev,kind,state,title,place,start,played,takes,recordings,photos,videos,
-          expenses,outstanding,audio_open,notes_open,upcoming,
+          expenses,outstanding,audio_open,notes_open,booked,fee,upcoming,
           state='bevestigd' AND played=0 AND NOT upcoming played_open
    FROM summary
    WHERE (?6='' OR recording_match OR instr(lower(day||' '||part||' '||kind||' '||title||' '||place||' '||titles||' '||names),lower(?6)))
@@ -295,15 +304,15 @@ func (s *Store) NightIndex(ctx context.Context, m Member, q NightIndexQuery) (Ni
 		}
 	}
 	keys, _ := json.Marshal(unrated)
-	rows, err := s.DB.QueryContext(ctx, nightIndexSQL, m.Workspace.ID, m.ID, m.Account, q.Today, q.Hour, q.Text, q.Song, q.Place, q.Who, q.Open, q.Limit+1, q.Offset, q.Night, q.NightDay, q.NightPart, q.NightEv, string(keys))
+	rows, err := s.DB.QueryContext(ctx, nightIndexSQL, m.Workspace.ID, m.ID, m.Account, q.Today, q.Hour, q.Text, q.Song, q.Place, q.Who, q.Open, q.Limit+1, q.Offset, q.Night, q.NightDay, q.NightPart, q.NightEv, string(keys), m.Tier == TierLid)
 	if err != nil {
 		return page, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var r NightIndexRow
-		var audio, notes, next, played bool
-		if err := rows.Scan(&r.Day, &r.Part, &r.Event, &r.Kind, &r.State, &r.Title, &r.Place, &r.Time, &r.Played, &r.Takes, &r.Recordings, &r.Photos, &r.Videos, &r.Costs, &r.CostsOpen, &audio, &notes, &next, &played); err != nil {
+		var audio, next, played bool
+		if err := rows.Scan(&r.Day, &r.Part, &r.Event, &r.Kind, &r.State, &r.Title, &r.Place, &r.Time, &r.Played, &r.Takes, &r.Recordings, &r.Photos, &r.Videos, &r.Costs, &r.CostsOpen, &audio, &r.AgendaOpen, &r.PotCosts, &r.Fee, &next, &played); err != nil {
 			return page, err
 		}
 		r.Key = NightKey(r.Day, r.Part, r.Event)
@@ -322,7 +331,7 @@ func (s *Store) NightIndex(ctx context.Context, m Member, q NightIndexQuery) (Ni
 		if audio {
 			r.Open = append(r.Open, "opnames")
 		}
-		if notes {
+		if r.AgendaOpen > 0 {
 			r.Open = append(r.Open, "notities")
 		}
 		if r.CostsOpen {
