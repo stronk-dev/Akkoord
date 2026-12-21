@@ -1610,9 +1610,9 @@ dialog.pdfsplit:not([open]){display:none}
 .laybar .ltabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
 .laybar .lpane{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
 .laybar .lpane[hidden],.laybar[data-tab=screen] #pLayNow,.laybar:not([data-tab=screen]) #pInfo .psum{display:none}
-.laybar #paperDefaults{display:grid;gap:6px}
-.laybar #paperDefaults label{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600}
-.laybar #paperDefaults select{min-width:7rem}
+.laybar #pScreenSync{font-size:13px}
+.laybar #pScreenSync summary{cursor:pointer;line-height:1.35;padding:10px 0}
+.laybar #pScreenSync button{min-height:44px;white-space:normal}
 .laybar .ll{overflow-wrap:anywhere}
 .laybar .lstep button:disabled{opacity:.45}
 @media(max-width:700px){
@@ -2350,8 +2350,15 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           <span id="pInfo" class="small"></span>
           <div class="lpane" id="pLpScreen" role="tabpanel" aria-labelledby="pTabScreen" data-lpane="screen">
           <p class="lsub">Alleen op dit apparaat. Je ziet je wijzigingen meteen.</p>
-          <div class="lg"><span class="ll" id="pLlScale">Letters<small>jouw zoom op dit scherm</small></span><span class="lstep" role="group" aria-labelledby="pLlScale"><button data-pstep="stageScale" data-d="-1" aria-label="Letters kleiner">−</button><b data-pv="stageScale"></b><button data-pstep="stageScale" data-d="1" aria-label="Letters groter">+</button></span></div>
-          <label class="lg"><span class="ll">Indeling<small>Auto past zich aan de ruimte op het blad aan.</small></span><select id="pLayout" aria-label="Indeling" data-tip="Auto kiest scrollen bij een hoog, smal blad en bladeren bij een breed blad (alleen op dit apparaat)"><option value="pages">Pagina’s</option><option value="scroll">Scrollen</option><option value="auto">Auto</option></select></label>
+          <div class="lg"><span class="ll" id="pLlScale">Letters<small>op dit scherm, ook in Podium</small></span><span class="lstep" role="group" aria-labelledby="pLlScale"><button data-pstep="stageScale" data-d="-1" aria-label="Letters kleiner">−</button><b data-pv="stageScale"></b><button data-pstep="stageScale" data-d="1" aria-label="Letters groter">+</button></span></div>
+          <label class="lg"><span class="ll">Indeling<small>Auto volgt de vorm van het blad. In Podium blader je dan per pagina.</small></span><select id="pLayout" aria-label="Indeling" data-tip="Auto kiest scrollen bij een hoog, smal blad en bladeren bij een breed blad (alleen op dit apparaat)"><option value="pages">Pagina’s</option><option value="scroll">Scrollen</option><option value="auto">Auto</option></select></label>
+          <details id="pScreenSync" hidden>
+            <summary data-i18n="set.screenChoices">Letters en indeling op andere apparaten</summary>
+            <div class="row">
+              <button type="button" class="sm" data-screen-default="save" data-i18n="set.screenSave">Als mijn standaard bewaren</button>
+              <button type="button" class="sm" data-screen-default="restore" data-i18n="set.screenRestore">Weer mijn standaard volgen</button>
+            </div>
+          </details>
           <div class="lg"><span class="ll" id="pLlRand">Rand<small>ruimte rond het blad</small></span><span class="seg" role="group" aria-labelledby="pLlRand"><button data-ps="screenMargin" data-v="narrow">Smal</button><button data-ps="screenMargin" data-v="normal">Normaal</button><button data-ps="screenMargin" data-v="wide">Ruim</button></span></div>
           <div class="lg"><span class="ll" id="pLlGrips">Grepen<small>waar de diagrammen staan, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlGrips"><button data-ps="grips" data-v="top">Boven</button><button data-ps="grips" data-v="sections">Per sectie</button><button data-ps="grips" data-v="off">Geen</button></span></div>
           <div class="lg"><span class="ll" id="pLlTabs">Tabs<small>notenbalken met fretnummers, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlTabs"><button data-ps="hideTabs" data-v="false">Tonen</button><button data-ps="hideTabs" data-v="true">Verbergen</button></span></div>
@@ -2376,11 +2383,6 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           <div class="lpane" id="pLpPaper" role="tabpanel" aria-labelledby="pTabPaper" data-lpane="paper">
           <p class="lsub">Voor jou, op al je apparaten. Bij het afdrukken van een liedje of setlijst.</p>
           <div class="lg"><span class="ll">Voorbeeld</span><span class="seg" role="group" aria-label="Pagina's in beeld" id="pFit"><button data-pf="page" data-tip="Eén hele pagina in beeld; bladeren met de pijltjes of het scrollwiel (alleen op dit apparaat)">Pagina</button><button data-pf="all" data-tip="Alle pagina's naast elkaar in beeld (alleen op dit apparaat)">Alles</button><button data-pf="width" data-tip="Paginabreedte; scrollen door de pagina's (alleen op dit apparaat)">Breedte</button></span></div>
-          <div class="row small" id="paperDefaults">
-            <label>Max. pagina's <select data-v="maxPages"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
-            <label>Kolommen <select data-v="columns"><option value="auto">Automatisch</option><option>1</option><option>2</option></select></label>
-            <span>Voor liedjes zonder eigen opmaak.</span>
-          </div>
           <div class="paperrows" id="pPaperRows"></div>
           <div class="lfoot"><span class="small lmine">Afdrukken van je browser: kies daar geen extra marges en "Werkelijke grootte".</span><button class="pri" data-ly="print"><span data-ic="page"></span> Afdrukken</button></div>
           </div>
