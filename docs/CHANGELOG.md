@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+## v2026.12.21 (2026-12-21)
+
 - Migrations 0185 and 0186 add video to releases and scheduled premières.
   Publishing requires a usable audio track and local ffmpeg and ffprobe.
   See `docs/LIVE.md` for playback, delivery and withdrawal.
