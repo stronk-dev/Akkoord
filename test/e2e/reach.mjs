@@ -174,21 +174,26 @@ async function locate(p, spec, ms = 4000) {
 }
 async function act(p, spec, how, value) {
   if (spec.sectionHead) {
-    // Let the browser place the caret on the visible header. Focusing a
-    // textarea after scrolling it can otherwise return it to the first line.
+    // Aim at the rendered title. A folded part may put it several
+    // display lines above its position in the saved text.
     const { x, y, scrolled } = await inPage(p, `
-      const e=find(${JSON.stringify(spec)}), lines=e.value.split('\\n');
-      const row=lines.findIndex(l=>l.startsWith('['+${JSON.stringify(spec.sectionHead)}+']'));
-      if(row<0) throw Error('section missing');
-      const cs=getComputedStyle(e), lh=parseFloat(cs.lineHeight), before=e.scrollTop;
-      e.scrollTop=Math.max(0,row*lh-40);
-      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-      const r=e.getBoundingClientRect(), x=r.left+parseFloat(cs.paddingLeft)+4*parseFloat(cs.fontSize)*.6,
-        y=r.top+parseFloat(cs.paddingTop)+(row+.5)*lh-e.scrollTop;
+      const e=find(${JSON.stringify(spec)}), before=e.scrollTop;
+      const title=()=>[...document.querySelectorAll('#srcHl .h-s')].find(el=>el.textContent==='['+${JSON.stringify(spec.sectionHead)}+']');
+      const settle=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      await settle();
+      if(!title())throw Error('section missing');
+      const rect=e.getBoundingClientRect();
+      e.scrollTop+=title().getBoundingClientRect().top-rect.top-50;
+      await settle();
+      const r=title().getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
       if(document.elementFromPoint(x,y)!==e) throw Error('editor header is covered');
       return {x,y,scrolled:before!==e.scrollTop}`);
     for(const type of ['mousePressed','mouseReleased'])
       await p.send('Input.dispatchMouseEvent',{ type, x, y, button:'left', clickCount:1 });
+    if(!await p.until(`return !!document.querySelector('#secBar:not([hidden]) .sb-nm')`,1000)){
+      const state=await p.ev(`const t=document.getElementById('src');return [t.scrollTop,t.selectionStart,t.selectionEnd,t.readOnly,document.getElementById('vSongs').className,document.getElementById('secBar')?.hidden,document.activeElement?.id]`);
+      throw Error('no section editor at '+JSON.stringify([x,y,state]));
+    }
     return { scrolled };
   }
   return inPage(p, `let e=find(${JSON.stringify(spec)});if(!e)throw Error('target disappeared');let scrolled=false;

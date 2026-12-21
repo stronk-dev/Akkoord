@@ -754,8 +754,6 @@ function erase(page: HTMLElement, x: number, y: number, hw = false) {
 
 // ---------- the pen palette (P58): beside the tip on hover or first contact, gone 4 s after the pen ----------
 const PAL_CSS = `#penPal{position:fixed;z-index:70;display:grid;grid-template-columns:repeat(7,auto);gap:4px;align-items:center;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 8px 28px #0003;transition:opacity .35s;touch-action:none}
-body:has(#stage:not([hidden])) #penPal{left:var(--safe-center,50%)!important;top:auto!important;bottom:calc(var(--safe-end) + var(--below,8px));transform:translateX(-50%)}
-body:has(#stage:not([hidden])) #penPal details>div{top:auto;bottom:calc(100% + 8px);max-height:40dvh;overflow:auto}
 #penPal[hidden]{display:none}#penPal.fade{opacity:0;pointer-events:none}
 #penPal button{min-width:34px;min-height:34px;padding:0;display:grid;place-items:center}
 #penPal button.on{background:var(--acc);color:#fff}
