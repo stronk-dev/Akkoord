@@ -32,14 +32,14 @@ func (s *server) adminNetworkCheck(w http.ResponseWriter, r *http.Request) {
 	if cfg, err := s.st.Frameworks(ctx); err == nil && cfg.On {
 		if u, e := url.Parse(cfg.Endpoint); e == nil {
 			start := time.Now()
-			result := netcheck.Result{Host: netcheck.Host{Host: u.Host, Group: "frameworks", Label: "FrameWorks", Use: "frameworks"}, Cause: "ok", Text: "Bereikbaar."}
+			result := netcheck.Result{Host: netcheck.Host{Host: u.Host, Group: "frameworks", Label: "Frameworks", Use: "frameworks"}, Cause: "ok", Text: "Bereikbaar."}
 			api, _, e := s.fwClient(cfg, "")
 			if e == nil {
 				_, e = api.Facts(ctx)
 			}
 			if e != nil {
 				result.Cause = "other"
-				result.Text = "FrameWorks kan de verbinding niet bevestigen."
+				result.Text = "Frameworks kan de verbinding niet bevestigen."
 			}
 			result.Ms = time.Since(start).Milliseconds()
 			results = append(results, result)

@@ -138,10 +138,43 @@ try{
       await b.go('/live/'+id);
       check(await visible(b,'#vLive [data-unmute]'),'viewer recovers');
     }
+    await visible(a,'.bc-air .liveChat form input');
+    await a.type('.bc-air .liveChat form input','Fijne avond '+w);
+    await a.click('.bc-air .liveChat form [type=submit]');
+    check(await a.until(`return document.querySelector('.bc-air .lc-log')?.innerText.includes('Fijne avond ${w}')`),w+' host closes with a message');
     await hold(a,true);
     check(await a.until(`return !document.querySelector('.bc-air[open]')`,10000),w+' deliberate hold ends the show');
+    const after='.bc-after[open]';
+    const ended=await a.until(`return document.querySelector('${after}')?.innerText.includes('Klaar.')`,2500);
+    check(ended,w+' stopping opens a persistent after-stream page');
+    if(ended){
+      check(await fit(a,after)&&await a.ev(`const d=document.querySelector('${after}');return d.innerText.includes('4 kijkers')&&d.innerText.includes('Opnames')&&!!d.querySelector('[data-after=night]')`),w+' audience, audio and evening fit the host screen');
+      await shot(a,'after',w);
+      await a.click(after+' [data-after=chat]');
+      check(await a.until(`return document.querySelector('${after} .lc-log')?.innerText.includes('Fijne avond ${w}')&&!document.querySelector('${after} .liveChat form')?.offsetWidth`,12000),w+' read the completed stream chat');
+      const take=await a.until(`return document.querySelector('${after} a[data-after=audio]')?.getAttribute('href')`,35000);
+      check(take&&/\/opnames\/\d+/.test(take)&&await a.ev(`return (await fetch('/api/recordings/'+decodeURI('${take}').split('/opnames/')[1].split('/')[0])).ok`),w+' saved sound links to the real private recording',take);
+      if(take){
+        await a.click(after+' [data-after=audio]');
+        check(await a.until(`return location.pathname.includes('/opnames/'+decodeURI('${take}').split('/opnames/')[1].split('/')[0])&&!document.querySelector('${after}')`),w+' open the uploaded recording');
+      }
+    }
     check(await b.until(`return document.querySelector('#vLive [data-controls]')?.hidden&&document.querySelector('#vLive [data-cover]')?.textContent.includes('Afgelopen')`,11000),w+' viewer sees end, not a stale picture');
     check((await post(b,'/api/live/streams/'+id+'/play',{})).status===404,w+' cannot renew after stop');
+  }
+  await a.go(day);
+  await visible(a,'[data-bc=open]');
+  await a.click('[data-bc=open]');
+  await a.until(`return !!document.querySelector('.bc [data-start]:enabled')`);
+  await a.click('.bc [name=device]');
+  await a.click('.bc [data-start]');
+  check(await a.until(`return document.querySelector('.bc-air [data-count]')?.textContent.includes('4')`,19000),'start without a recording');
+  await hold(a,true);
+  check(await a.until(`const d=document.querySelector('.bc-after[open]');return d?.innerText.includes('geen video')&&d.innerText.includes('7 dagen')&&!d.querySelector('[data-after=video],[data-after=audio]')`,5000),'no recording promises no video or sound, and names chat expiry');
+  if(await a.ev(`return !!document.querySelector('.bc-after[open]')`)){
+    await shot(a,'no-recording',1440);
+    await a.click('.bc-after [data-after=done]');
+    check(await a.until(`return !document.querySelector('.bc-after[open]')&&!!document.querySelector('[data-bc=open]')`),'done returns to the event');
   }
   await a.go(day);
   check(await visible(a,'[data-bc=open]'),'next show can be prepared');

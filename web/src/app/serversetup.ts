@@ -182,7 +182,7 @@ export function journeys(f:SetupFacts):Journey[] {
     journey('akkoorden', uiText('uiBeheer.akkoorden'), chords, {label: uiText('copy.viewCat'), to:TO.index}, !!c),
     journey('meldingen', uiText('shell.noticesLabel'), push, {label: uiText('copy.viewNotices'), to:TO.push}),
     journey('email', uiText('tune.mail'), mail, {label: uiText('copy.viewMail'), to:TO.mail}, !!m),
-    journey('video', uiText('uiBeheer.videoEnLive'), [{label:'FrameWorks', on:!!f.frameworks?.ready, need:'instelling', to:TO.frameworks, action:f.frameworks?.connected?uiText('uiBeheer.verbindingControleren'):uiText('uiBeheer.frameworksKoppelen'),
+    journey('video', uiText('uiBeheer.videoEnLive'), [{label:'Frameworks', on:!!f.frameworks?.ready, need:'instelling', to:TO.frameworks, action:f.frameworks?.connected?uiText('uiBeheer.verbindingControleren'):uiText('uiBeheer.frameworksKoppelen'),
       note:!f.frameworks?.connected?uiText('uiBeheer.voorLiveEnExternAfspelen'):f.frameworks.failures>=3?uiText('uiBeheer.deVerbindingIsVerstoord'):!f.frameworks.verified?uiText('uiBeheer.hetAccountIsNogNiet'):f.frameworks.ready?uiText('uiBeheer.gekoppeldEnGeverifieerd'):uiText('uiBeheer.deKoppelingStaatUit')},...reach(f,'video')],
       {label: uiText('copy.viewVideo'), to:TO.frameworks}, !!f.frameworks),
     journey('opnames', uiText('uiBeheer.opnamesEnOpslag'), recordings, {label:uiText('uiBeheer.opslagBekijken'), to:TO.storage}, !!h && !!s),

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/stronk-dev/akkoord/internal/instruments"
 )
@@ -189,6 +190,50 @@ func (s *Store) EventLineups(ctx context.Context, ws int64, ids []int64) (map[in
 func (s *Store) EventLineup(ctx context.Context, ws, ev int64) ([]LineupSlot, bool, error) {
 	l, own, err := s.EventLineups(ctx, ws, []int64{ev})
 	return l[ev], own[ev], err
+}
+
+// StageLineup keeps a player's place until they decline. A replacement
+// must have confirmed, or be a substitute found for this particular event.
+// Read only the answers here, never the private calendar behind them.
+func (s *Store) StageLineup(ctx context.Context, ws, event int64, members []Member) ([]SlotState, error) {
+	ev, err := s.Event(ctx, ws, event)
+	if err != nil {
+		return nil, err
+	}
+	slots, _, err := s.EventLineup(ctx, ws, event)
+	if err != nil {
+		return nil, err
+	}
+	asks, err := s.eventAsks(ctx, ws, []int64{event})
+	if err != nil {
+		return nil, err
+	}
+	answers, err := s.availabilityForDates(ctx, ws, 0, ev.Day, ev.Day, nowMS())
+	if err != nil {
+		return nil, err
+	}
+	assigned := map[int64]bool{}
+	for _, slot := range slots {
+		assigned[slot.Member] = true
+	}
+	answer := map[int64]string{}
+	stale := time.Now().Add(-StaleAfter).Unix()
+	for _, a := range answers {
+		if a.Part != ev.Part {
+			continue
+		}
+		if a.Answer == "kan" && !a.Auto && a.Confirmed > 0 && a.Confirmed < stale {
+			continue
+		}
+		answer[a.Member] = a.Answer
+	}
+	states, _ := ResolveLineup(slots, lineupPlayers(members), func(id int64) string {
+		if assigned[id] && answer[id] != "niet" {
+			return "kan"
+		}
+		return answer[id]
+	}, asks.subs[event])
+	return states, nil
 }
 
 // GroupByMember orders each person's parts with their main one first.

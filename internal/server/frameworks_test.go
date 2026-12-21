@@ -60,7 +60,7 @@ func TestFrameworksAdmin(t *testing.T) {
 	if !c.Ready() || len(fake.Keys) != 1 || len(c.Secret) == 0 || bytes.Contains(c.Secret, []byte(secret)) || bytes.Contains(c.Secret, []byte("PRIVATE KEY")) {
 		t.Fatal("credentials not sealed")
 	}
-	if _, p := a.page("/privacy"); !strings.Contains(p, "Video en live via FrameWorks") {
+	if _, p := a.page("/privacy"); !strings.Contains(p, "Video en live via Frameworks") {
 		t.Fatal("missing disclosure")
 	}
 	for _, p := range []string{path, "/api/admin/settings-export"} {
@@ -87,7 +87,7 @@ func TestFrameworksAdmin(t *testing.T) {
 	if c.On || len(fake.Keys) != 1 || len(fake.Objects) != 2 {
 		t.Fatal("off deleted content")
 	}
-	if _, p := a.page("/privacy"); strings.Contains(p, "Video en live via FrameWorks") {
+	if _, p := a.page("/privacy"); strings.Contains(p, "Video en live via Frameworks") {
 		t.Fatal("disclosure while off")
 	}
 	run("on", "", false, 200)

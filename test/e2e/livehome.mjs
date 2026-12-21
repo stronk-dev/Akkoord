@@ -89,6 +89,7 @@ try{
   await stop(host);
   const video=await host.until(`return (await (await fetch('/api/me/videos')).json()).items.find(v=>v.source_stream===${first}&&v.state==='ready')`,55000);
   check(video&&!video.shown,'recording reaches the private collection');
+  check(await host.until(`const d=document.querySelector('.bc-after[open]');return d?.querySelector('[data-after=video]')?.href.endsWith('#video-${video.id}')&&d.querySelector('[data-after=audio]')?.href.includes('/ik/opnames#upload-')&&d.querySelector('[data-replay]')?.hidden`,25000),'personal video and device audio lead to the private account');
   check(await host.until(`return (await (await fetch('/api/me/opnames')).json()).recordings.some(r=>r.name.includes('Live gaan')&&r.state==='ready')`,25000),'device audio goes to the private account');
   check(!(await call(fan,'GET','/api/muzikanten/'+card.id)).j.videos?.length,'archiving never publishes the video');
 
@@ -125,7 +126,8 @@ try{
   await stop(host);
   const replay=await host.until(`return (await (await fetch('/api/me/videos')).json()).items.find(v=>v.source_stream===${publicId}&&v.state==='ready'&&v.can_public)`,55000);
   check(replay&&!replay.shown,'public replay is distinct from showing the archive on the card');
-  await host.go('/ik/opnames');
+  check(await host.until(`const d=document.querySelector('.bc-after[open]');return d?.querySelector('[data-replay]')?.innerText.includes('30 dagen')&&d.innerText.includes('De chat blijft')&&d.querySelector('[data-after=video]')?.href.endsWith('#video-${replay.id}')`),'the public term, chat and exact hidden original appear together');
+  await host.click('.bc-after [data-after=video]');
   const article=`#ownVideos [data-video-id="${replay.id}"]`,manage=article+' [data-archive-action=public]';
   check(await visible(host,manage),'private library offers management of this replay');
   await host.click(manage);

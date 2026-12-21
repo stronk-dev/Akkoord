@@ -63,7 +63,9 @@ try {
     const intro = await rowOf('| E5'), n0=(await revs(id)).length;
     await p.click('#edAdd');
     check(await p.until(`const entries=[...document.querySelectorAll('.ctx [role=menuitem]')].filter(e=>e.offsetWidth&&e.querySelector('.mi-l')?.firstChild.textContent==='Tab');
-      return entries.length===1 && entries[0].querySelector('kbd')?.textContent==='B' && !document.querySelector('#toolPal [data-tool=tab]')`),'a single Tab action under Invoegen with its shortcut');
+      const direct=edTab.offsetWidth>0;
+      return (direct?entries.length===0 && edTab.getAttribute('aria-keyshortcuts')==='B':entries.length===1 && entries[0].querySelector('kbd')?.textContent==='B') &&
+        !document.querySelector('#toolPal [data-tool=tab]')`),'a single Tab action with its shortcut');
     await p.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
     await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
     check(await p.until("return !document.querySelector('.ctx') && document.activeElement.id==='edAdd'"),'Escape returns focus to Invoegen');

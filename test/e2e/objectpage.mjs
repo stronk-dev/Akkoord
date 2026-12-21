@@ -154,8 +154,8 @@ try {
     await A.ev(`document.querySelector('.pop.sheet [role=menuitemradio]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     await A.until(`return !document.querySelector('.pop.sheet')`);
     const row = results[`songrow-${w}`] = await A.ev(`return [...document.querySelectorAll('#songButtons button')].filter(e=>e.checkVisibility())
-        .map(e=>{const r=e.getBoundingClientRect();const label=e.querySelector('.compactLabel')||e;return {text:label.innerText.trim(),w:Math.round(r.width),h:Math.round(r.height),top:Math.round(r.top),right:Math.round(r.right),fits:e.scrollWidth<=e.clientWidth+1}})`);
-    check(row.map(c=>c.text).join(',')==='Podium,Speel,Bewerk,Opmaak,Print,Lijst,Grepen', `${w}: seven labelled song actions`, row);
+        .map(e=>{const r=e.getBoundingClientRect();return {text:e.innerText.trim(),w:Math.round(r.width),h:Math.round(r.height),top:Math.round(r.top),right:Math.round(r.right),fits:e.scrollWidth<=e.clientWidth+1}})`);
+    check(row.map(c=>c.text).join(',')==='Podium,Luisteren,Bewerken,Opmaak', `${w}: four labelled song actions`, row);
     check(row.every(c => c.h >= 44 && c.w >= 44 && c.right <= w && c.fits), `${w}: the row's targets are 44 px and inside the screen`, row);
     check(Math.max(...row.map(c => c.top)) - Math.min(...row.map(c => c.top)) < 4, `${w}: the actions share one row`, row);
     check(await A.ev(`return ['sDn','sUp','sRoles'].every(id=>{const r=document.getElementById(id).getBoundingClientRect();return r.height>=44&&r.bottom<=document.getElementById('sStage').getBoundingClientRect().top})`), `${w}: transpose and parts sit above the labelled row`);
@@ -166,10 +166,10 @@ try {
     check(lay, `${w}: song: Opmaak opens Dit scherm with Rand and Solonoten, keeping the sheet scrollable`);
     await A.click('#pLay');
     await A.until(`return document.getElementById('pLay').getAttribute('aria-expanded')!=='true'`);
-    const sh = await sheet(A, ['Bronnen', 'Op setlijst', 'Versies en geschiedenis', 'Tekst importeren', 'Zoeken']);
+    const sh = await sheet(A, ['Afdrukken', 'Op mijn werklijst', 'Bronnen', 'Op setlijst', 'Versies en geschiedenis', 'Tekst importeren', 'Zoeken']);
     check(await A.ev(`return document.querySelector('#vSongs .objmore')?.getAttribute('aria-label')==='Meer'`) &&
       sh && sh.labels.includes('Link naar dit liedje'), `${w}: Meer provides the song link`,sh);
-    check(sh && !sh.labels.some(l => /^(Bewerken|Opmaak|Podium|Luisteren|Meespelen|Afdrukken|Op mijn werklijst|Grepen oefenen|Alle liedacties|Aanvullen|Kanttekening)/.test(l)), `${w}: song: ⋯ opens the grouped song actions as a bottom sheet, without a duplicate action, with Geschiedenis and Tekst importeren`, sh);
+    check(sh && !sh.labels.some(l => /^(Bewerken|Opmaak|Podium|Luisteren|Meespelen|Alle liedacties|Aanvullen|Kanttekening)/.test(l)), `${w}: song: ⋯ opens the grouped song actions as a bottom sheet, without a duplicate action, with Geschiedenis and Tekst importeren`, sh);
     await A.click('.view.active .objhead .objmore');
     await A.click('.pop.sheet [data-a=objectSearch]');
     check(await A.until(`return document.querySelector('#srch input:focus')?.checkVisibility()`), `${w}: search opens from the object menu, ready to type`);

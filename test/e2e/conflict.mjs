@@ -52,8 +52,8 @@ try{
     await a.until("return !document.querySelector('#edGuide[open]')");
     for(const [choice,needle,expected] of [['Sectie','[Refrein]','[Intro]\n\n[Refrein]'],['Notitie','Zie de kust','> \nC    F\nZie de kust']]){
       await a.ev(`const t=document.getElementById('src');t.focus();const i=t.value.indexOf('${needle}');t.setSelectionRange(i,i)`);
-      await a.click('#edAdd');
-      await chooseEditorItem(a,choice);
+      await a.click(w===1440 && choice==='Notitie'?'#edNote':'#edAdd');
+      if(w===390)await chooseEditorItem(a,choice);
       if(choice==='Sectie')await chooseEditorItem(a,'Intro');
       check(await a.until(`const t=document.getElementById('src');return document.activeElement===t && t.value.includes(${JSON.stringify(expected)})`),
         choice+' is inserted at the lyric pair or section with typing focus at '+w);

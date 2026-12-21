@@ -187,7 +187,7 @@ func TestLiveChatRecordedRetention(t *testing.T) {
 		t.Fatalf("chat survived expired replay: %d %v", n, err)
 	}
 }
-func TestLiveChatPublicStillSignedIn(t *testing.T) {
+func TestLiveChatPublicManagementRequiresSignIn(t *testing.T) {
 	f := broadcastSetup(t)
 	f.exec("UPDATE accounts SET probation_off=unixepoch()")
 	if _, err := f.st.SaveCard(t.Context(), account(f.host), store.MusicianCard{Name: "Noor", On: true}); err != nil {
@@ -203,4 +203,38 @@ func TestLiveChatPublicStillSignedIn(t *testing.T) {
 	if !v.Public || v.Manager || v.Moderate {
 		t.Fatalf("public state %+v", v)
 	}
+}
+
+func TestLiveChatPublicWatchAccess(t *testing.T) {
+	f, p, key := publicJam(t)
+	path := "/api/kijken/" + key + "/chat"
+	id := chatSay(t, f.member, p, "Mooi gespeeld")
+	var got map[string]any
+	want(t, f.guest.do("GET", path, nil, &got), 200)
+	row := got["messages"].([]any)[0].(map[string]any)
+	if len(got) != 3 || len(row) != 2 || row["name"] != "Lars" || row["body"] != "Mooi gespeeld" || got["closed"] != false {
+		t.Fatalf("public reply %+v", got)
+	}
+	want(t, f.guest.do("POST", path, map[string]string{"action": "post", "body": "Gast"}, nil), 405)
+	for _, action := range []string{"post", "remove", "block", "assign"} {
+		chatChange(t, f.guest, p, action, id, "Gast", 401)
+	}
+	f.exec("INSERT INTO person_blocks(account_id,blocked_account,created_at) VALUES(?,?,unixepoch())", account(f.host), account(f.visitor))
+	want(t, f.visitor.do("GET", path, nil, nil), 404)
+	f.exec("INSERT INTO person_blocks(account_id,blocked_account,created_at) VALUES(?,?,unixepoch())", account(f.member), account(f.host))
+	want(t, f.host.do("GET", path, nil, &got), 200)
+	if len(got["messages"].([]any)) != 0 {
+		t.Fatal("blocked speaker visible")
+	}
+	want(t, f.host.do("POST", p.path()+"/stop", nil, nil), 200)
+	f.s.fwTick(t.Context())
+	want(t, f.guest.do("GET", path, nil, &got), 200)
+	if got["closed"] != true || len(got["messages"].([]any)) != 1 {
+		t.Fatal("public replay chat missing")
+	}
+	f.exec("UPDATE social_events SET public=0 WHERE event_id=?", f.event)
+	want(t, f.guest.do("GET", path, nil, nil), 404)
+	f.exec("UPDATE social_events SET public=1 WHERE event_id=?", f.event)
+	f.exec("UPDATE live_streams SET replay_until=1 WHERE id=?", p.ID)
+	want(t, f.guest.do("GET", path, nil, nil), 404)
 }

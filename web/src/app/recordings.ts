@@ -3383,7 +3383,7 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
 .rladder> :is(#rReleased,[data-step=release]){min-height:44px;justify-self:start}
 .lad-h{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}.lad-h .small{color:var(--mut)}
 .lad-steps{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0}
-.lad-step{display:inline-flex;align-items:center;gap:5px;min-height:38px;justify-content:center;background:var(--bg);color:var(--mut)}
+.rladder .lad-step{display:inline-flex;align-items:center;gap:5px;min-height:38px;justify-content:center;background:var(--bg);color:var(--mut)}
 .lad-step.on:not(.here){background:var(--card);color:var(--ink);border-color:var(--line)}.lad-step .ic{width:14px;height:14px}
 .lad-step.here{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .lad-step[disabled]{opacity:.78}

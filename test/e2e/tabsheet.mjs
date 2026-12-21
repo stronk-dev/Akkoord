@@ -59,8 +59,8 @@ try {
         fit:b.scrollWidth<=b.clientWidth+1&&visible.every(n=>n.getBoundingClientRect().bottom<=b.getBoundingClientRect().bottom+1 &&
           n.scrollWidth<=n.clientWidth+1 && (innerWidth>700 || Math.min(n.offsetWidth,n.offsetHeight)>=44)),
         clear:!document.getElementById('toolDock')?.offsetHeight&&!document.getElementById('edAlign')}`);
-    check(toolbar.fit && toolbar.clear && toolbar.order===toolbar.ids && toolbar.ids===(w===390?'edAdd toolPal edFill edMore':'edAdd toolPal edFill edMore edHelp'),'one toolbar row in keyboard order and no idle dock at '+w,toolbar);
-    check(await toggleChordMove(p,true) && await toggleChordMove(p,false),'More toggles chord movement, preserves text and reports the new state at '+w);
+    check(toolbar.fit && toolbar.clear && toolbar.order===toolbar.ids && toolbar.ids===(w===390?'edAdd toolPal edFill edMore':'edAdd edTab edNote edField toolPal edFill edParts edFollow edHelp'),'one toolbar row in keyboard order and no idle dock at '+w,toolbar);
+    check(await toggleChordMove(p,true) && await toggleChordMove(p,false),'The editor toggles chord movement, preserves text and reports the new state at '+w);
     await place('In de avond'); await newTab(p);
     check(await open() && await p.ev(`return document.getElementById('tgPart').selectedOptions[0].textContent==='Bas (jij)' &&
       document.getElementById('tgWhere').selectedOptions[0].textContent.includes('In de avond') &&

@@ -101,6 +101,7 @@ func (s *Store) TrackFW(ctx context.Context, o FWObject) (int64, error) {
 }
 
 type FWUsage struct {
+	Plan      string `json:"plan,omitempty"`
 	Workspace int64  `json:"workspace,omitempty"`
 	Account   int64  `json:"account,omitempty"`
 	Name      string `json:"name"`
@@ -126,7 +127,8 @@ func (s *Store) FWUsage(ctx context.Context) ([]FWUsage, error) {
  FROM live_time WHERE stopped_at=0 OR stopped_at>?1
  )
  SELECT coalesce(f.workspace_id,0),coalesce(f.owner_account,0),coalesce(w.name,(SELECT display_name FROM members WHERE account_id=f.owner_account ORDER BY id LIMIT 1),''),
- sum(f.objects),sum(f.bytes),sum(f.seconds),sum(f.pending),sum(f.failed),sum(f.only_copy)
+ sum(f.objects),sum(f.bytes),sum(f.seconds),sum(f.pending),sum(f.failed),sum(f.only_copy),
+ CASE WHEN f.owner_account IS NOT NULL THEN 'basis' ELSE coalesce(w.plan,'') END
  FROM usage f LEFT JOIN workspaces w ON w.id=f.workspace_id
  GROUP BY f.workspace_id,f.owner_account ORDER BY sum(f.bytes) DESC`, month.Unix(), now.Unix())
 	if err != nil {
@@ -136,7 +138,7 @@ func (s *Store) FWUsage(ctx context.Context) ([]FWUsage, error) {
 	var out []FWUsage
 	for rows.Next() {
 		var u FWUsage
-		if err = rows.Scan(&u.Workspace, &u.Account, &u.Name, &u.Count, &u.Bytes, &u.Seconds, &u.Pending, &u.Failed, &u.Only); err != nil {
+		if err = rows.Scan(&u.Workspace, &u.Account, &u.Name, &u.Count, &u.Bytes, &u.Seconds, &u.Pending, &u.Failed, &u.Only, &u.Plan); err != nil {
 			return nil, err
 		}
 		out = append(out, u)

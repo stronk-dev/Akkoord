@@ -3,6 +3,7 @@
 import { releaseClip } from './video-standalone.mjs';
 import {execFileSync} from 'node:child_process';
 import {page, check, finish} from './cdp.mjs';
+import {hlsEdge,watchHLS} from './live-hls.mjs';
 import {fake} from './live-rtc.mjs';
 
 const [base, invite, second, bin, db] = process.argv.slice(2);
@@ -62,6 +63,21 @@ try {
   const source=await ready(host,night,stream,false);
   check(source?.name==='Uitzending.mp4'&&source.mine&&!source.shared&&source.can_clip&&source.duration>4&&!source.session_recording,'the playable original reaches only the host’s tray at this event',source);
   if (!source) throw Error('archive did not arrive at '+night);
+  for(const [w,h] of [[390,844],[1440,960]]){
+    await host.size(w,h);
+    const video='.bc-after[open] [data-after=video]';
+    const offered=await visible(host,video,3500);
+    check(offered,w+' finished archive opens from the stop screen');
+    if(offered){
+      check(await fit(host,'.bc-after')&&await host.ev(`return document.querySelector('.bc-after [data-after=night]')?.href.includes('/opnames/sessie/${night}')&&!document.querySelector('.bc-after [data-after=audio]')`),w+' the recording points at this exact evening without inventing a take');
+      await shot(host,'ready',w);
+      await host.click(video);
+      check(await visible(host,'dialog.mlb[open] [data-archive-action=clip]')&&await host.ev(`return document.querySelector('dialog.mlb[open] [download]')?.href.includes('/media/${source.id}/')`),w+' open the saved video with its clip action');
+      await host.click('dialog.mlb[open] [data-m=lbclose]');
+    }
+  }
+  await host.click('.bc-after [data-after=night]');
+  check(await visible(host,tile(source.id)),'the stop screen opens the private tray at the same rehearsal');
   const url=media(source.id);
   check(await status(member,url)===404&&await status(member,url+'/file?v=o')===404&&await status(member,url+'/clips')===404,'a bandmate cannot inspect, download or list marks on the private source');
   check((await post(member,url+'/clips',{from:0,to:1000})).status===404,'a bandmate cannot clip the private source');
@@ -142,6 +158,15 @@ try {
   await host.click('#archivePublic [data-publish]');
   const listed=await host.until(`return document.querySelector('#archivePublic [data-view]')?.getAttribute('href')`,55000);
   check(!!listed&&await status(member,'/api'+listed)===200,'the clip reaches the public player');
+  const visitor=await page(base);
+  await hlsEdge(visitor);
+  await visitor.size(390,844);
+  await visitor.send('Page.bringToFront');
+  await visitor.send('Page.navigate',{url:base+listed});
+  await watchHLS(visitor,'signed-out archive clip');
+  check(await visitor.ev("return !document.querySelector('[role=log]')"),'a published clip never inherits the source chat');
+  await shot(visitor,'visitor',390);
+  await host.send('Page.bringToFront');
   await host.click('#archivePublic [data-close]');
   await host.size(1440,960);await host.go('/opnames/album/'+night);
   await visible(host,shared);await host.click(shared);await visible(host,manage);await host.click(manage);

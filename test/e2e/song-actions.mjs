@@ -28,3 +28,22 @@ export async function sources(p) {
   if (!await p.until(`return !!document.querySelector('#inspB #sRecs')?.offsetWidth`))
     throw Error('The song sources did not open');
 }
+
+// Measure visible labels, not aria-labels on icon buttons. A wrapping row or
+// a label clipped inside a flex item can leave the document width unchanged.
+export async function songHeader(p,check,w) {
+  const row=await p.ev(`const mid=e=>{const b=e.getBoundingClientRect();return b.top+b.height/2};
+    const buttons=[...document.querySelectorAll('#songButtons button')].filter(b=>b.offsetWidth);
+    const tools=document.querySelector('.song-tools');
+    const clipped=[tools,...tools.querySelectorAll('*')].filter(e=>e.clientWidth &&
+      (e.scrollWidth>e.clientWidth+1 || e.getBoundingClientRect().right>innerWidth+1 || e.getBoundingClientRect().left<0));
+    return {labels:buttons.map(b=>b.innerText.trim()),clipped:clipped.map(e=>e.id||e.className),
+      centers:buttons.map(mid),facts:mid(sFacts),title:mid(sInfo),
+      reachable:buttons.every(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.left+r.width/2,mid(b)))&&
+        Math.min(r.width,r.height)>=(innerWidth<=700?44:32)})}`);
+  const centers=w===390?row.centers:[...row.centers,row.facts];
+  check(row.reachable && !row.clipped.length && Math.max(...centers)-Math.min(...centers)<6 &&
+    (w===390?row.labels.length===4:row.facts>row.title+20 && row.labels[4]==='Afdrukken' && row.labels[5]?.startsWith('Overleg')) &&
+    row.labels.slice(0,4).join('|')==='Podium|Luisteren|Bewerken|Opmaak',
+    'labelled song actions fit beneath the title at '+w,row);
+}

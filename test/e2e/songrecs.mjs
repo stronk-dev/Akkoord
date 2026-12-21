@@ -6,7 +6,7 @@
 // the panel; the header has the title, a count and close; Esc closes it; the
 // width is draggable and remembered; on a phone it is a bottom sheet.
 // usage: node test/e2e/songrecs.mjs <baseURL> <invite1> <invite2> [screenshot dir] [screenshot prefix]
-import { songMenu, sources } from './song-actions.mjs';
+import { songHeader, songMenu, sources } from './song-actions.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2, SHOTS = process.env.E2E_SHOTS, PREFIX = 'songrecs'] = process.argv.slice(2);
 const strip = `location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
@@ -30,7 +30,7 @@ try {
   await A.join(INV1, 'Anna'); await B.join(INV2, 'Bas');
   await A.size(1440, 900); await B.size(1440, 900);
   await A.go('/liedjes');
-  const mk = async t => (await A.ev(req('POST', '/api/songs', { body: `Title: ${t}\nKey: C\n\n[Couplet]\nC G\nZomaar een regel\nAm F\nNog een regel\n\n[Refrein]\nF G C\nLa la la\n` }))).j.id;
+  const mk = async t => (await A.ev(req('POST', '/api/songs', { body: `Title: ${t}\nKey: C\nTempo: 101\nDuration: 3:10\nLink: https://open.spotify.com/track/0123456789ABCDEFGHIJKL\n\n[Couplet]\nC G\nZomaar een regel\nAm F\nNog een regel\n\n[Refrein]\nF G C\nLa la la\n` }))).j.id;
   const song = await mk('Lange avond'), other = await mk('Korte dag');
   const ff = (await A.ev(req('GET', '/api/recordings/caps'))).j?.ffmpeg;
 
@@ -84,6 +84,29 @@ try {
   };
   const shot = async (P, name) => { if (SHOTS) { await sleep(400); await P.shot(`${SHOTS}/${PREFIX}-${name}.png`) } };
 
+  for(const [P,w,theme] of [[A,390,'light'],[B,1440,'dark']]) {
+    await P.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:theme}]});
+    await P.size(w,w===390?844:900);
+    await P.go('/liedjes/'+song);
+    await P.until("return /[0-9]/.test(sRecBtn.textContent) && !!document.querySelector('#pages .ak-c')");
+    await shot(P,'header-'+w);
+    await songHeader(P,check,w);
+    await P.click('#sLinks [data-play]');
+    const take='#dkSrc .dk-picks [data-src]';
+    const picker=await P.until(`return document.querySelector('#dkSrc [data-src=m0]')?.innerText.includes('Spotify') &&
+      !!document.querySelector('${take}')?.offsetWidth`);
+    check(picker,'Luisteren offers both Spotify and a band recording at '+w);
+    if(picker) {
+      await P.click(take);
+      const ready=await P.until("return document.querySelector('#plAudio')?.readyState>=1 && dkPlay.offsetWidth>0",8000);
+      if(ready) await P.click('#dkPlay');
+      check(ready && await P.until("return plAudio.currentTime>0 && !plAudio.paused",10000),
+        'the selected recording plays at '+w);
+    }
+    await P.ev("document.querySelector('#recNow.np-along [data-a=close]')?.click()");
+    await P.send('Emulation.setEmulatedMedia',{features:[]});
+    await P.size(1440,900);
+  }
   // ----- wide: the panel next to the sheet -----
   check(await open(A), 'Liedjes: Bronnen opens the panel with the song\'s versions');
   check(await A.ev(`return document.querySelector('#inspT').textContent.includes('Bronnen') &&

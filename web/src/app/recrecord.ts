@@ -309,6 +309,11 @@ export async function recordBroadcast(meta: Meta, source: MediaStream) {
   if (!own || own.stream !== audio) { audio.getTracks().forEach(t => t.stop()); return }
   return {
     active: () => live === own && !own.stopping,
+    receipt: () => {
+      const {d,error,sent}=own.p;
+      return {id:d.remote&&!pending.has(d.id)?d.remote:0,seconds:own.seconds,
+        progress:d.sealed&&d.saved?sent/d.saved:undefined,error};
+    },
     mark: (btn:HTMLElement) => { if (live === own) void recorderAction('recmark',meta,btn) },
     stop: () => { if (live === own) stop(own) },
   };

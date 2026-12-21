@@ -1,4 +1,4 @@
-import { newTab, partChoice } from './editor-ui.mjs';
+import { bassToolbar, newTab, partChoice } from './editor-ui.mjs';
 // Browser test of the tab editor (P32): a tap on a staff in the song editor
 // offers Tab bewerken; the grid keeps notes in their measure, writes the
 // aligned staff back as one edit that saves like typing, and leaves a staff
@@ -127,6 +127,7 @@ try {
     ta.select();ta.dispatchEvent(new ClipboardEvent('copy',{cancelable:true,clipboardData:data}));ta.setSelectionRange(0,0);
     return data.getData('text/plain')===ta.value`),'copy expands every folded part');
   await shot('parts');
+  await bassToolbar(p,check,shot);
   await p.click('#pages [data-showparts]');
   check(await p.until(`return !document.querySelector('#pages [data-showparts]')&&[...document.querySelectorAll('#pages .ak-lb')].some(l=>l.textContent.includes('Drums'))`),
     'one tap reveals the other parts in this section');

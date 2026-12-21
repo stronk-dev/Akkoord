@@ -417,4 +417,16 @@ try {
   lk = await leak(V);
   check(!lk.dom && !lk.net.length && !lk.ls.length, 'aanhang session: no lyric anywhere it went', lk);
   finish();
+  const mainPlayer=(await call(A,'GET','/api/me')).j.id;
+  const slots=[{member:mainPlayer,role:'gitaar'},{member:mainPlayer,role:'zang',own_part:true},{member:gid,role:'drums'}];
+  check((await call(A,'PUT','/api/planner/lineup',{slots})).status===200,'two members, three roles');
+  for(const [member,answer] of [[A,'kan'],[G,'misschien']]){
+    check((await call(member,'PUT','/api/planner/availability',{day:gig.day,part:'avond',answer})).status<300,'answer for the gig');
+  }
+  await A.go('/agenda');
+  for(const w of [390,1440]){
+    await A.size(w,w===390?844:900);
+    check(await A.until(`const r=document.querySelector('#agList [data-gig="${gig.id}"] .agline');
+      return r?.querySelectorAll('.agmark').length===2 && r.querySelectorAll('.agmark.yes svg').length===2 && r.querySelectorAll('.agmark.maybe').length===1 && r.innerText.includes('+ 1?') && !r.innerText.includes('Mist:') && r.scrollWidth<=r.clientWidth+1`,3000),'Komend groups players and counts a tentative drummer at '+w);
+  }
 } catch (e) { finish(e) }

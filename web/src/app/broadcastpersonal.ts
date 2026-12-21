@@ -3,6 +3,7 @@
 import {app,modal,toast} from './core.ts';
 import {prefix,type Draft} from './capture.ts';
 import {append,createDraft,drafts,pieces,removeDraft} from './capturestore.ts';
+import {locale} from './i18n.ts';
 import {txt} from './broadcastcontrols.ts';
 import {uploadOwn} from './ikopnames.ts';
 
@@ -20,9 +21,11 @@ async function audioFile(d:Draft){
 async function save(d:Draft){
   if(!d.sealed)return false;
   const file=await audioFile(d);
-  if(!file||identity()!==d.who||!await uploadOwn(file,()=>{},app.me!.account))return false;
+  if(!file||identity()!==d.who)return false;
+  const id=await uploadOwn(file,()=>{},app.me!.account);
+  if(!id)return false;
   await removeDraft(d);
-  return true;
+  return id;
 }
 
 export async function personalAudio(source:MediaStream,title:string){
@@ -34,9 +37,10 @@ export async function personalAudio(source:MediaStream,title:string){
   try{
     const mimeType=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t));
     const mr=new MediaRecorder(copy,{mimeType,audioBitsPerSecond:128000});
-    const d:Draft={who,id,name:title+' '+new Date().toLocaleString(),mime:mr.mimeType,saved:0,sealed:false,created:Date.now()};
+    const d:Draft={who,id,name:title+' '+new Date().toLocaleString(locale()),mime:mr.mimeType,saved:0,sealed:false,created:Date.now()};
     await createDraft(d);
-    let writes=Promise.resolve(),failed=false;
+    let writes=Promise.resolve(),failed=false,upload=0,seconds=0;
+    const receipt=()=>({id:upload,seconds,error:!upload&&!active.has(id)?txt('live.rescue'):''});
     const stop=()=>{if(mr.state!=='inactive')mr.stop();release()};
     const fail=()=>{failed=true;stop()};
     mr.ondataavailable=({data})=>{
@@ -45,18 +49,20 @@ export async function personalAudio(source:MediaStream,title:string){
     };
     mr.onerror=fail;
     mr.onstop=async()=>{
+      seconds=(Date.now()-d.created)/1000;
       release();
       try{
         await writes;
         if(!d.saved){await removeDraft(d);rescue();return}
         if(failed){rescue();return}
         await append(d);
-        if(!await save(d))rescue();
+        upload=await save(d)||0;
+        if(!upload)rescue();
       }catch{rescue()}finally{active.delete(id)}
     };
     if(who!==identity()){release();await removeDraft(d);return}
     mr.start(3000);active.add(id);
-    return {stop,active:()=>mr.state==='recording'};
+    return {stop,receipt,active:()=>mr.state==='recording'};
   }catch{release();return}
 }
 

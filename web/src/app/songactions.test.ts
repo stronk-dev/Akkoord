@@ -75,12 +75,13 @@ test('the click uses the written tempo or the drummer’s practice tempo, with s
 
 test('visible toolbar actions stay out of the song menu', () => {
   for (const phone of [false, true]) {
-    const groups = songGroups('page', { lid: true, plays: playsFrom(['zang']), has: id => !['print','train','practice'].includes(id) && (phone || id!=='talk') });
+    const groups = songGroups('page', { lid: true, plays: playsFrom(['zang']), has: id => phone || !['print','talk'].includes(id) });
     const all = groups.flatMap(g => [...g.acts, ...g.more].map(a => a.id));
     assert.equal(all.length, new Set(all).size);
     for (const id of ['edit','along','stage','roles','fill','kant']) assert.equal(all.includes(id), false);
     assert.equal(all.includes('talk'), phone);
-    for (const id of ['print','train','practice']) assert.ok(!all.includes(id));
+    assert.equal(all.includes('print'), phone);
+    for (const id of ['train','practice']) assert.ok(all.includes(id));
     assert.equal(all.at(-1), 'del');
   }
 });

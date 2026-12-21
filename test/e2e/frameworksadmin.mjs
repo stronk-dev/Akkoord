@@ -1,6 +1,7 @@
 // Go through the operator's setup journey. This runs only with
 // -fake-frameworks, which has no network transport.
 import { execFileSync } from 'node:child_process';
+import { uploadClip } from './video-zuinig.mjs';
 import { page, check, finish } from './cdp.mjs';
 const [base,invite,bin,db]=process.argv.slice(2);
 try {
@@ -10,14 +11,14 @@ try {
   const id=await a.ev(`return (await (await fetch('/api/me')).json()).id`);
   execFileSync(bin,['admin','grant','-account',String(id),'-data',db]);
   const state=expected=>a.until(`return document.querySelector('#admFW')?.dataset.state===${JSON.stringify(expected)}`,8000);
-  const privacy=()=>a.ev(`return (await (await fetch('/privacy')).text()).includes('Video en live via FrameWorks')`);
+  const privacy=()=>a.ev(`return (await (await fetch('/privacy')).text()).includes('Video en live via Frameworks')`);
   // An admin event can redraw the panel after our own POST. Resolve the
   // enabled control and act on that same render in one browser turn.
   const click=async(key,prepare='')=>{
     if(!await a.until(`const b=document.querySelector('[data-fw="${key}"]:enabled');
       if(!b)return false;
       ${prepare}
-      b.click();return true`))throw Error('Missing enabled FrameWorks action: '+key);
+      b.click();return true`))throw Error('Missing enabled Frameworks action: '+key);
   };
   await a.go('/beheer');
   check(await a.until(`return document.querySelector('#admSetup [data-journey=video]')?.dataset.state==='uit'`,8000),'connector off on a new server');
@@ -49,9 +50,54 @@ try {
   check(await state('Uit')&&!await privacy()&&(await status()).connected,'off pauses without removing the connection');
   await click('on');
   check(await state('Aan'),'resume the connection');
-  await click('disconnect',`
-    document.querySelector('#fwRemove summary').click();
-    document.querySelector('#fwConfirm').click();`);
+  check(await a.ev(`return !document.querySelector('#fwRisk')`),'no Free warning before a video is kept there alone');
+  const media=await uploadClip(a);
+  await a.go('/beheer?tab=machines');
+  const edit='#admMachineCards [data-machine="app"] [data-row="class:video"] [data-video-settings]';
+  await a.until(`return !!document.querySelector('${edit}')`);
+  await a.click(edit);
+  const review=async()=>{
+    await a.click('#admVideo[open] .pri');
+    await a.until(`return !!document.querySelector('dialog[open] [value=ok]')`);
+    await a.click('dialog[open] [value=ok]');
+    await a.until(`return !document.querySelector('#admVideo[open]')`);
+  };
+  await a.until(`return !!document.querySelector('#admVideo[open] [name=policy] option[value=frameworks]')`);
+  await a.type('#admVideo [name=policy]','frameworks');
+  await a.click('#admVideo [name=copy]');
+  await review();
+  const expires=await a.until(`return (await (await fetch('/api/media/${media}')).json()).fw_expires`,35000);
+  check(!!expires,'the verified original is the only copy');
+  for(const [w,h] of [[390,844],[1440,1000]]){
+    await a.size(w,h);
+    await a.go('/opnames/album/n2026-12-12_avond_0');
+    check(await a.until(`const t=document.querySelector('.mtile[data-id="${media}"]');return t?.querySelector('.videoExpiry')?.getBoundingClientRect().bottom<=t?.getBoundingClientRect().bottom+1&&t.innerText.includes('Verdwijnt op '+new Date(${expires}*1000).toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:'numeric'}))`),w+' uploader sees the date on this video');
+    await a.go('/beheer?tab=inrichten&view=video');
+    await state('Aan');
+    check(await a.ev(`const el=document.querySelector('#admFW');return el.innerText.includes('Op het gratis plan van Frameworks verdwijnt elke video na 30 dagen')&&el.scrollWidth<=el.clientWidth+1`),w+' the operator sees the risk before disconnecting');
+    check(await a.ev(`const el=document.querySelector('#admFW');return el.innerText.includes('Waar video staat')&&el.innerText.includes('Grenzen per plan')&&el.querySelector('table')?.innerText.includes('Basis')&&!el.innerText.includes('FrameWorks')`),w+' placement and actual plan limits on the same screen');
+    await a.ev(`document.querySelector('#fwRisk')?.scrollIntoView({block:'start'})`);
+    if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/connector-risk-'+w+'.png');
+    if(await a.ev(`return !!document.querySelector('#fwRisk button')`)){
+      await a.click('#fwRisk button');
+      check(await a.until(`return document.querySelector('#admVideo[open] [name=policy]')?.value==='frameworks'&&location.search.includes('view=video')`),w+' edit the real placement here');
+      await a.ev(`document.querySelector('#admVideo').close()`);
+    }
+  }
+  await a.click('#fwRemove summary');
+  check(await a.ev(`return !document.querySelector('[data-fw=disconnect]')&&!!document.querySelector('[data-restore=default]')`),'must bring the original home first');
+  await a.click('[data-restore=default]');
+  await a.until(`return !!document.querySelector('#admVideo[open] [name=policy]')`);
+  await review();
+  check(await a.until(`const s=await (await fetch('/api/admin/frameworks')).json();return !s.video_bytes&&!s.video_rule&&!s.usage?.length`,35000),'the sole copy was restored');
+  await a.go('/beheer?tab=inrichten&view=video');
+  await state('Aan');
+  await a.click('#fwRemove summary');
+  check(await a.ev(`return !!document.querySelector('#fwConfirm[type=text]')&&!document.querySelector('#fwRisk')&&document.querySelector('[data-fw=disconnect]').disabled`),'confirmation asks for the server name');
+  await a.type('#fwConfirm','wrong');
+  check(await a.ev(`return document.querySelector('[data-fw=disconnect]').disabled`),'another name cannot disconnect this server');
+  await a.type('#fwConfirm',await a.ev('return location.hostname'));
+  await click('disconnect');
   check(await state('Uit')&&!(await status()).connected&&!await privacy(),'explicit disconnect removes the connection');
   finish();
 } catch(e){finish(e)}

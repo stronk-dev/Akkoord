@@ -1,3 +1,4 @@
+import { bassToolbar } from './editor-ui.mjs';
 // Browser test of the edit model (docs/UX.md §4b3 (edit model), E1): the song head's −½/+½
 // is Bekijken (a personal view, remembered per member per song, no revision),
 // Podium and a setlist start from it (the set key takes precedence), Toepassen voor de
@@ -267,6 +268,15 @@ try {
     'accepting the key adds a labelled revision and preserves the keyless edit', afterKey.slice(0,2));
   await A.go(`/setlijsten/${list.id}`);
   check(await A.until(`return document.querySelector('#lItems .slotKey')?.textContent.trim()==='Am'`),'the set now displays the chosen key');
+  await A.size(1440,900);
+  const roles='/api/songroles/'+sample.id;
+  const me=(await call(A,'GET','/api/me')).j, lineup=(await call(A,'GET',roles)).j;
+  await call(A,'PUT',roles,{key:'',base:lineup.base,part:{label:'Bas',instrument:'bas',cue:'',players:[{id:me.id}],state:'assigned'}});
+  await A.go('/liedjes/'+sample.id);
+  await A.until("return src.offsetWidth && sRoles.textContent.includes('Bas')");
+  await bassToolbar(A,check,async name=>{
+    if(process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS+'/editview-'+name+'.png');
+  });
   finish();
 } catch (e) {
   finish(e);

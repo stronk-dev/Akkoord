@@ -728,6 +728,22 @@ func (s *server) getBroadcast(w http.ResponseWriter, r *http.Request) {
 	}
 	if acct == b.Streamer {
 		v["owner"] = true
+		if finished {
+			v["stopped"] = b.Stopped
+			if b.Record {
+				// Return only the publisher's queue status. The ordinary album
+				// and account library still authorize every video and clip.
+				var failed, pending bool
+				err := s.st.DB.QueryRowContext(ctx, `SELECT archive_error!='',
+ EXISTS(SELECT 1 FROM live_moments m WHERE m.stream_id=l.id AND m.account_id=l.streamer AND m.to_ms>m.from_ms AND m.rendered_at IS NULL)
+ FROM live_streams l WHERE l.id=? AND l.streamer=?`, id, acct).Scan(&failed, &pending)
+				if err != nil {
+					serverErr(w, err)
+					return
+				}
+				v["archive_failed"], v["clips_pending"] = failed, pending
+			}
+		}
 		v["audience"], v["replay"], v["trial"] = b.Audience, b.Replay, b.Trial
 		if o, e := s.broadcastOptions(ctx, c, acct, b.Event); e == nil {
 			v["budget"] = o.Budget

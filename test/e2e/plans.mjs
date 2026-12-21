@@ -64,7 +64,7 @@ try {
   await A.until(`return !!document.querySelector('#admBasis textarea[name=description]')`);
   await A.ev(`const f=document.getElementById('admBasis');f.elements.description.value='Het gratis plan van deze server.';f.requestSubmit()`);
   check(await A.until(`return (await (await fetch('/api/admin')).json()).plans.find(p=>p.key==='basis').description==='Het gratis plan van deze server.'`), 'Plannen: the description is saved');
-  check(await A.ev(`return document.querySelector('[data-live-later]')?.innerText.includes('FrameWorks staat uit')&&![...document.querySelectorAll('.admplans label')].some(l=>l.textContent.includes('Live'))`), 'Plannen: Live explains that the connector is off, no switch');
+  check(await A.ev(`return document.querySelector('[data-live-later]')?.innerText.includes('Frameworks staat uit')&&![...document.querySelectorAll('.admplans label')].some(l=>l.textContent.includes('Live'))`), 'Plannen: Live explains that the connector is off, no switch');
 
   // ---- the band's lid: Plan en gebruik ----
   await B.size(1440, 900);

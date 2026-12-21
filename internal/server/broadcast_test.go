@@ -192,6 +192,13 @@ func TestBroadcastRecordAndReconnect(t *testing.T) {
 	}
 	want(t, f.host.do("POST", p.path()+"/stop", nil, nil), 200)
 	want(t, f.member.do("POST", p.path()+"/play?part="+itoa(parts[0].ID), nil, nil), 404)
+	f.exec("UPDATE live_streams SET archive_error='archive' WHERE id=?", p.ID)
+	var host, viewer map[string]any
+	want(t, f.host.do("GET", p.path(), nil, &host), 200)
+	want(t, f.member.do("GET", p.path(), nil, &viewer), 200)
+	if host["archive_failed"] != true || host["clips_pending"] != false || viewer["archive_failed"] != nil || viewer["clips_pending"] != nil || host["viewers"] != nil {
+		t.Fatal("only the publisher may see archive progress and viewer counts are transient")
+	}
 }
 func TestBroadcastHome(t *testing.T) {
 	f := broadcastSetup(t)

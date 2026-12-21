@@ -6,6 +6,7 @@
 // member sees nothing; the Wisseltrainer ranks the hardest change first and a
 // weak drill goes onto the list in one click.
 // usage: node test/e2e/practice.mjs <baseURL> <invite> <invite for a second member>
+import { songAction } from './song-actions.mjs';
 import { mkdir } from 'node:fs/promises';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV, INV2] = process.argv.slice(2);
@@ -49,9 +50,9 @@ try {
     await A.until(`return !document.querySelector('#prAdd .prAddMore').hidden`);
   };
 
-  // Song bar: put the Refrein on the list with a note.
+  // Song menu: put the Refrein on the list with a note.
   await A.go(`/liedjes/${song.id}`);
-  check(await A.until(`return !document.getElementById('sPractice').hidden`), 'song bar: werklijst button');
+  await A.until("return !!document.querySelector('#pages .ak-c')");
   await A.ev(`const original=window.fetch;
     const wait=new Promise(resolve=>window.releaseWork=resolve);
     window.fetch=async(...args)=>{
@@ -60,7 +61,7 @@ try {
       }
       return original(...args)
     }`);
-  await A.click('#sPractice');
+  await songAction(A,'practice');
   check(await A.until(`const b=document.getElementById('prBar');return b&&!b.hidden`), 'werklijst bar opens');
   await A.type('#prBarSec', 'Refrein');
   await A.type('#prBarNote', 'wissel naar Bm');
@@ -255,10 +256,10 @@ try {
 
   // ---- Trainer (docs/PRACTICE.md) ----
   const syms = P => P.ev(`return [...document.querySelectorAll('#prChanges li')].map(l=>[...l.querySelectorAll('.prpair b')].map(b=>b.textContent).join('-'))`);
-  // Song → practice: the song bar's button opens the trainer on this song.
+  // Song → practice: the song menu opens the trainer on this song.
   await A.go(`/liedjes/${song.id}`);
-  check(await A.until(`return !document.getElementById('sTrain').hidden`), 'song bar: Oefen deze grepen');
-  await A.click('#sTrain');
+  await A.until("return !!document.querySelector('#pages .ak-c')");
+  await songAction(A,'train');
   check(await A.until(`return location.search==='?bron=song:${song.id}' && document.querySelectorAll('#prChanges li').length===6 && 1`), 'song → trainer: 6 wissels (A⇄B and B⇄A are one)', await A.ev(`return [location.href, document.querySelectorAll('#prChanges li').length]`));
   const ws = await syms(A);
   check(ws[0].includes('Bm') && ws.every(x => x.split('-').length === 2), 'wissels: the barre wissel first', ws);

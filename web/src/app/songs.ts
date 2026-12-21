@@ -56,7 +56,7 @@ import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, inkTook, refitAfterInk } from './ink.ts';
 import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, refreshFolds, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
+import { initEditor, refreshFolds, refreshPartLabel, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl, type ToolRun } from './aanvullen.ts';
 import { initTools, type ToolOptions, type ToolsCtl } from './gereedschap.ts';
@@ -271,6 +271,7 @@ export function initSongs() {
     const changed = JSON.stringify(parts)!==JSON.stringify(openParts);
     openParts=parts;
     if (setSongParts(parts) || changed) {
+      refreshPartLabel();
       if (!dirty && text().includes(':') && parseSong(text(),laneChoices(parts).names).sections.some(s=>s.lanes?.length)) refreshFolds();
       rerender();
       // A quick tap can open the chord before the song's player assignments arrive.
@@ -2552,13 +2553,13 @@ function pageActions(): CtxItem[] {
   };
   const has = (a: string) => {
     switch (a) {
-      case 'print': return false;
+      case 'print': return phone;
       case 'talk': return phone && offered('sTalk');
       case 'sources': return offered('sRecBtn');
       case 'ink': return offered('pInk');
       case 'played': return !!id && full();
-      case 'practice': return false;
-      case 'train': return false;
+      case 'practice': return offered('sPractice');
+      case 'train': return offered('sTrain');
       case 'toband': return !id && !!app.me;
       case 'copyto': return !!id && !!copyTargets().length;
       case 'setlist': case 'merge': case 'versions': case 'space': case 'scat': case 'link': return !!id;
@@ -4084,7 +4085,7 @@ function bind() {
   const fillBtn = fillButton();
   fillBtn.onmousedown = e => e.preventDefault();
   fillBtn.onclick = () => { if (trying?.fill) tryEnd(); else void fillStart() };
-  $('edAdd').after(fillBtn);
+  $('edField').after(fillBtn);
   // Gereedschap (AANVULLEN.md §5.3): the palette next to the Aanvullen icon; a tool, then a tap on a line or header.
   tools = initTools({
     align: () => { const t=src(); openAlign(edHost,t.value.slice(0,t.selectionStart).split('\n').length-1) },
