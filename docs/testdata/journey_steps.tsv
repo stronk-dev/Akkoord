@@ -10,7 +10,7 @@
 2.3	Wie speelt wat	leider-tier leider-band-lineup lid-members lid-roles leider-leerlijst inv-until leider-until
 2.4	Plannen	leider-rehearsal-repeat lid-weekly-answer lid-availability-range lid-next lid-answer lid-day-who lid-which inv-answer inv-which inv-begin-answer inv-plan inv-own-edit leider-who-open leider-complete lid-date-page leider-date-prep lid-wie-speelt leider-date-lineup leider-score leider-invite-date leider-remind leider-confirm leider-confirm-date lid-still-right lid-plan lid-gear lid-bring inv-room leider-room
 2.5	Optreden regelen	lid-gigpack inv-gig leider-ready-day leider-crew aan-crew lid-crewtasks leider-findsub engineer-inputs leider-plot-gig leider-podiumplan inv-podiumplan leider-podiumfill leider-ready geluid-first geluid-often inv-one-gig lid-gig-gear
-2.6	Geld	lid-pot lid-pot-glance leider-pot-behind lid-pot-owe inv-fee lid-wbw-add lid-gigkosten lid-pot-kosten-check lid-balance
+2.6	Geld	lid-pot lid-pot-glance lid-fund-en leider-fund-de leider-pot-behind lid-pot-owe inv-fee lid-wbw-add lid-gigkosten lid-pot-kosten-check lid-balance
 2.7	Terugkijken	lid-stats lid-kroniek
 2.8	Bijhouden	leider-name leider-plan leider-export
 2.9	Wisselen en stoppen	leider-remove lid-leave inv-leave leider-rest leider-handover leider-end leider-wake nabestaand-first

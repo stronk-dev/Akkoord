@@ -26,6 +26,7 @@
 // a pill on every member, a lid changes it in the member's card from Leden (a raise waits for a
 // second lid, links.ts shows the approvals), invites pick a tier.
 
+import { t as titleText } from './i18n.ts';
 import { mountVideos } from './videos.ts';
 import { showGear, initGear } from './gear.ts';
 import { showNeedsProfile } from './needs.ts';
@@ -61,7 +62,11 @@ export interface Member { id: number; name: string; avatar?: number; roles?: str
 const memoriamMark = '<span class="small mmem" data-memoriam data-tip="Twee leden zetten deze naam op In memoriam. Naam, opnames en partijen blijven.">in memoriam</span>';
 interface Band { id: number; name: string; bio: string; logo?: number; second_lid?: boolean }
 export type BandTab = 'overzicht' | 'leden' | 'bandpagina' | 'instellingen' | 'pot' | 'podium' | 'spullen' | 'videos';
-const TAB_TITLE: Record<BandTab, string> = { overzicht: 'Band', videos: "Video's", leden: 'Leden', bandpagina: 'Bandpagina', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podiumplan', spullen: 'Spullen' };
+const TAB_TITLE: Record<BandTab, string> = {
+  overzicht: 'rail.band', videos: 'bandtab.videos', leden: 'bandtab.leden', bandpagina: 'bandtab.bandpagina',
+  instellingen: 'bandtab.instellingen', pot: 'bandtab.pot', podium: 'bandtab.podium', spullen: 'bandtab.spullen',
+};
+const tabTitle = (tab: BandTab) => titleText(TAB_TITLE[tab]);
 /** Instellingen: the groups, and the anchors that open one (with the row to unfold). */
 type SetGroup = 'band' | 'toegang' | 'plan' | 'gegevens' | 'ingrijpend';
 const SET_AT: Record<string, [SetGroup, string?]> = {
@@ -109,7 +114,7 @@ export async function showBand(t: BandTab | 'profiel' | 'statistiek' | 'podiumpl
   if (section === 'kroniek') kronAll = true;
   hideStats($('vBand'));
   tab = tt;
-  document.title = TAB_TITLE[tt] + ' · Akkoord';
+  document.title = tabTitle(tt) + ' · Akkoord';
   draw();
   if (tt === 'videos' && full()) mountVideos($('bVideos'), 'band');
   if (tt === 'spullen' && document.getElementById('bGear')) { void showNeedsProfile($('bNeeds')); showGear($('bGear')) }
@@ -313,13 +318,13 @@ async function setTier(id: number, t: Tier) {
 
 /** The rows of the phone's section list (U92): the tabs this viewer has, each with its summary. */
 function bandRows(): SecRow[] {
-  const rows: SecRow[] = [{ tab: 'leden', href: '/band/leden', icon: 'people', name: 'Leden', sum: ledenLine() }];
-  if (full()) rows.push({ tab: 'bandpagina', href: '/band/bandpagina', icon: 'globe', name: 'Bandpagina', sum: paginaSum(ov?.releases) },
-    { tab: 'videos', href: '/band/videos', icon: 'video', name: "Video's", sum: "Uitleg, covers en demo's" },
-    { tab: 'pot', href: '/band/pot', icon: 'card', name: 'Pot', sum: sums.pot ?? 'Gages, kosten en wie wat krijgt' },
-    { tab: 'podium', href: '/band/podium', icon: 'layout', name: 'Podiumplan', sum: sums.podium ?? 'Opstelling en inputlijst voor de techniek' });
-  if (may('beheer')) rows.push({ tab: 'spullen', href: '/band/spullen', icon: 'equipment', name: 'Spullen', sum: sums.spullen ?? 'Gear en wie wat leent' });
-  rows.push({ tab: 'instellingen', href: '/band/instellingen', icon: 'sliders', name: 'Bandinstellingen', sum: instSum(ov?.plan) });
+  const rows: SecRow[] = [{ tab: 'leden', href: '/band/leden', icon: 'people', name: tabTitle('leden'), sum: ledenLine() }];
+  if (full()) rows.push({ tab: 'bandpagina', href: '/band/bandpagina', icon: 'globe', name: tabTitle('bandpagina'), sum: paginaSum(ov?.releases) },
+    { tab: 'videos', href: '/band/videos', icon: 'video', name: tabTitle('videos'), sum: "Uitleg, covers en demo's" },
+    { tab: 'pot', href: '/band/pot', icon: 'card', name: tabTitle('pot'), sum: sums.pot ?? 'Gages, kosten en wie wat krijgt' },
+    { tab: 'podium', href: '/band/podium', icon: 'layout', name: tabTitle('podium'), sum: sums.podium ?? 'Opstelling en inputlijst voor de techniek' });
+  if (may('beheer')) rows.push({ tab: 'spullen', href: '/band/spullen', icon: 'equipment', name: tabTitle('spullen'), sum: sums.spullen ?? 'Gear en wie wat leent' });
+  rows.push({ tab: 'instellingen', href: '/band/instellingen', icon: 'sliders', name: tabTitle('instellingen'), sum: instSum(ov?.plan) });
   return rows;
 }
 /** The header count: who plays in the band, leden and invallers, the same
@@ -367,19 +372,19 @@ function header(me: NonNullable<typeof app.me>) {
       <div class="bslot" data-slot="directory" id="bFacts" hidden></div><!-- region · genres · links (bandpage.ts) -->
       ${playersLine() ? `<span class="small" id="bCount">${playersLine()}</span>` : ''}
     </div></header>
-    <nav class="tabs" id="bTabs" aria-label="Band">
-      <a href="/band" data-tab="overzicht">${icon('mic')} Overzicht</a>
-      <a href="/band/leden" data-tab="leden" data-tip="Wie er in de band zit, wie er wacht, uitnodigen, de bandafspraken en leerlijsten">${icon('people')} Leden<span class="tabn" id="bReqN" hidden></span></a>
-      ${full() ? `<a href="/band/bandpagina" data-tab="bandpagina" data-tip="Alles wat anderen van de band zien">${icon('globe')} Bandpagina</a>
-      <a href="/band/videos" data-tab="videos">${icon('video')} Video's</a>
-      <a href="/band/pot" data-tab="pot" data-tip="Gages, kosten en wie wat krijgt (geen betalingen)">${icon('card')} Pot</a>
-      <a href="/band/podium" data-tab="podium" data-tip="Podiumplan en inputlijst voor de techniek">${icon('layout')} Podiumplan</a>` : ''}
-      ${may('beheer') ? `<a href="/band/spullen" data-tab="spullen">${icon('equipment')} Spullen</a>` : ''}
-      <a href="/band/instellingen" data-tab="instellingen" aria-label="Bandinstellingen">${icon('sliders')} Instellingen</a>
+    <nav class="tabs" id="bTabs" aria-label="${esc(tabTitle('overzicht'))}">
+      <a href="/band" data-tab="overzicht">${icon('mic')} ${esc(titleText('ik.tabOverzicht'))}</a>
+      <a href="/band/leden" data-tab="leden" data-tip="${esc(titleText('bandtab.membersHint'))}">${icon('people')} ${esc(tabTitle('leden'))}<span class="tabn" id="bReqN" hidden></span></a>
+      ${full() ? `<a href="/band/bandpagina" data-tab="bandpagina" data-tip="${esc(titleText('bandtab.pageHint'))}">${icon('globe')} ${esc(tabTitle('bandpagina'))}</a>
+      <a href="/band/videos" data-tab="videos">${icon('video')} ${esc(tabTitle('videos'))}</a>
+      <a href="/band/pot" data-tab="pot" data-tip="${esc(titleText('bandtab.fundHint'))}">${icon('card')} ${esc(tabTitle('pot'))}</a>
+      <a href="/band/podium" data-tab="podium" data-tip="${esc(titleText('bandtab.stageHint'))}">${icon('layout')} ${esc(tabTitle('podium'))}</a>` : ''}
+      ${may('beheer') ? `<a href="/band/spullen" data-tab="spullen">${icon('equipment')} ${esc(tabTitle('spullen'))}</a>` : ''}
+      <a href="/band/instellingen" data-tab="instellingen" aria-label="${esc(tabTitle('instellingen'))}">${icon('sliders')} ${esc(titleText('menu.settings'))}</a>
     </nav>
-    ${secBackHtml('bBack', '/band', 'Band', TAB_TITLE[tab], land)}
+    ${secBackHtml('bBack', '/band', tabTitle('overzicht'), tabTitle(tab), land)}
     ${land && full() && ov ? (tileStyle(), `<div class="tgrid" id="bReadyTop">${tile(readyTile(ov.ready))}</div>`) : ''}
-    ${secListHtml('bSecs', 'Onderdelen van de band', bandRows(), !land)}`;
+    ${secListHtml('bSecs', titleText('bandtab.sections'), bandRows(), !land)}`;
 }
 
 /** Open the band's posts in place, keeping a draft while reading. */
