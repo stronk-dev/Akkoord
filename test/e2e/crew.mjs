@@ -92,6 +92,17 @@ try {
   await g.go('/ik?crew='+id);
   await wait(g,'.crewBrief');
   await h.send('Page.bringToFront');
+  check(await h.ev(`const r=await fetch('/api/planner/events/${event.id}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+    body:JSON.stringify({rev:${event.rev},day:'${day}',part:'avond',kind:'optreden',place:'De Kelder',start:'21:15'})});return r.ok`),'move the gig after confirmation');
+  await g.go('/ik');
+  await g.click('#noticeBtn');
+  const moved=`[...document.querySelectorAll('.ntl [data-n]')].find(b=>b.textContent.includes('21:15'))`;
+  check(await g.until(`return !!${moved}`), 'the outside helper receives the new time in the bell');
+  await g.ev(`${moved}.click()`);
+  await wait(g,'.crewBrief');
+  check((await g.text('#crewDialog')).includes('Daan bij de bar')&&(await g.text('#crewDialog')).includes('21:15'),'the move keeps the helper and reopens the updated assignment');
+  await h.send('Page.bringToFront');
+  await h.go(planner+'&crew='+id);
   await wait(h,action('remove'));
   // Removing a helper asks in the app's own dialog (K14), never the browser's confirm.
   await h.ev("window.confirm=()=>{throw new Error('native confirm')}");
