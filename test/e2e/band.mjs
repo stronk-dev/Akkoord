@@ -389,7 +389,7 @@ try {
   check(await A.ev(`return document.querySelector('#plHead [data-a=confirmAll]')?.textContent.includes('Alles klopt nog')&&document.getElementById('plConfAt').textContent.includes('nog nooit')`), 'planner: confirm button always there');
   check(await A.ev(`return !document.querySelector('[data-a=confirmAll]').closest('details') && document.querySelector('[data-a=confirmAll]').checkVisibility()`), 'the schedule can be confirmed outside the folded roles');
   await A.click('#plHead [data-a=confirmAll]');
-  check(await A.until(`return document.getElementById('plConfAt')?.textContent.includes('laatst bevestigd')`), 'planner: shows when last confirmed', await A.ev(`return document.getElementById('plConfAt')?.textContent`));
+  check(await A.until(`return document.getElementById('plConfAt')?.textContent.startsWith('Laatst bevestigd ')`), 'planner: shows when last confirmed', await A.ev(`return document.getElementById('plConfAt')?.textContent`));
   // The standing line-up (K47, UX §4as) replaced Vereist: one part, zang, played by the member who can.
   await A.ev(`const me=(await (await fetch('/api/me')).json()).id;await fetch('/api/planner/lineup',{method:'PUT',headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:JSON.stringify({slots:[{role:'zang',member:me}]})})`);
   await A.go('/planner/' + day.slice(0, 7));
