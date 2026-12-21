@@ -43,7 +43,7 @@ function cardHtml(c: Card, i: number): string {
   const m = c.m, lk = look();
   const cells = m.cells.map(x => {
     const cls = x.ok ? (x.grip ? 'ok' : 'open') : 'no';
-    const tip = !x.have ? 'De sectie is korter dan de reeks' : x.ok ? (x.grip ? `${x.have}${uiText('uiAgenda.greepUitDeCollectie')}` : `${x.have}${uiText('uiAgenda.openGreepVerschuiftNietMee')}`) : `${uiText('uiAgenda.hierStaat')} ${x.have}${uiText('uiAgenda.deCollectieHeeft')} ${x.want}: blijft zoals hij was`;
+    const tip = !x.have ? uiText('musicMsg.shortSection') : x.ok ? (x.grip ? `${x.have}${uiText('uiAgenda.greepUitDeCollectie')}` : `${x.have}${uiText('uiAgenda.openGreepVerschuiftNietMee')}`) : uiText('uiAgenda.hierStaat', {current: x.have, wanted: x.want});
     return `<span class="rkx ${cls}" data-tip="${esc(tip)}">${x.ok && x.grip ? dia({ ...x.grip, n: '' }, { ...lk }) : ''}<b>${esc(x.have ?? '–')}</b>${x.ok ? '' : `<small>${esc(x.want)}</small>`}</span>`;
   }).join('');
   const skip = m.skipped.length ? `<p class="small">${uiText('uiAgenda.blijftZoalsHetWas')} ${m.skipped.map(s => `${esc(s.sym)} (${s.why === 'open' ? uiText('uiAgenda.openGreep') : uiText('uiAgenda.andersDanDeCollectie')})`).join(', ')}.</p>` : '';
@@ -130,7 +130,7 @@ export async function findPanel(c: Coll) {
   const order = { exact: 0, transposed: 1, partial: 2 };
   cards.sort((p, q) => order[p.m.kind] - order[q.m.kind] || q.m.hits / q.m.total - p.m.hits / p.m.total);
   const n = (k: Match['kind']) => cards.filter(x => x.m.kind === k).length;
-  b.innerHTML = `<p class="small">De volgorde ${reeks.map(g => `<b>${esc(g.n)}</b>`).join(' → ')} ${uiText('uiAgenda.alsLusInDeAkkoorden')} ${leftNote(left)}</p>
+  b.innerHTML = `<p class="small">${uiText('musicMsg.order')} ${reeks.map(g => `<b>${esc(g.n)}</b>`).join(' → ')} ${uiText('uiAgenda.alsLusInDeAkkoorden')} ${leftNote(left)}</p>
     <p class="small" id="rkSum">${cards.length ? `${n('exact')} precies · ${n('transposed')} verschoven · ${n('partial')} bijna` : uiText('uiAgenda.dezeReeksZitNogIn')}</p>
     <div id="rkList"></div>${seed}`;
   bindCards($('rkList'), cards);

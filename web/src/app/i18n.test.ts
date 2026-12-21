@@ -418,3 +418,27 @@ test('recording merge previews keep each title and time span, even with braces i
     for (const value of Object.values(values)) assert.equal(preview.split(value).length, 2, language + ' ' + value);
   }
 });
+
+test('source hints and recording actions point to the same Play along control', () => {
+  for (const language of LANGS) {
+    const c = cat(language);
+    for (const key of ['copy.sourcePlay', 'uiLiedjes.hierAfspelenMeespelen', 'uiLiedjes.tempoLokaalBewaardControleerHet',
+      'uiOpnames.geenReferentieMeerKiesIn', 'uiOpnames.nogGeenReferentieGekozenMeespelen', 'uiLiedjes.meespelen']) {
+      assert.ok(c[key].includes(c['songs.playAlong']), language + ' ' + key);
+    }
+  }
+});
+
+test('recording and upload counters track the chosen language and number', () => {
+  try {
+    for (const language of LANGS) {
+      useLanguage(language, cat(language));
+      for (const key of ['copy.performances', 'copy.proposedSongs', 'copy.published', 'copy.myUploads', 'copy.failedUploads']) {
+        for (const n of [1, 2]) {
+          const label = tn(key, n);
+          assert.ok(label.includes(String(n)) && label !== key && !label.includes('{'), language + ' ' + key);
+        }
+      }
+    }
+  } finally { useLanguage('nl', null) }
+});

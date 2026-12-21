@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // The line-up (K47 step 2, UX §4as): the one answer to "who plays?". Pure
 // rules, shared by the planner's Compleet, its role slots and Kom je?, and
 // the afspraak page. The same rule runs on the server for Klaar voor
@@ -15,7 +16,7 @@ import { meets as instMeets, partWord, familyOf } from '../music/instruments.ts'
 export interface Slot { role: string; member?: number; lead?: boolean; own_part?: boolean }
 export const vocal = (role: string) => familyOf(role) === 'vocals';
 export const optionalVoice = (s:Slot) => vocal(s.role) && s.own_part === false;
-export const slotLabel = (s:Slot) => optionalVoice(s) ? 'backing' : s.role || 'speelt mee';
+export const slotLabel = (s:Slot) => optionalVoice(s) ? 'backing' : s.role || uiText('copy.plays');
 
 /** A player owns one row, main part first. Separate open parts follow. */
 export function groupByMember<T extends Slot>(slots: readonly T[]): {member:number; slots:T[]}[] {

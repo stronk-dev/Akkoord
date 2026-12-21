@@ -42,8 +42,8 @@ export function transitions(items: HintItem[], factsOf: (id: number) => SongFact
     if (prev) {
       const h = out[i];
       if (prev.f.tuning !== f.tuning) h.push(`${msg('setlist.tune')}: ${prev.f.tuningName} → ${f.tuningName}`);
-      if (prev.capo !== capo) h.push(capo ? (prev.capo ? `Capo ${prev.capo} → ${capo}` : msg('setlist.capoOn', {fret:capo})) : msg('setlist.capoOff'));
-      if (prev.f.tempo && f.tempo && Math.abs(prev.f.tempo - f.tempo) >= TEMPO_JUMP) h.push(`Tempo ${Math.round(prev.f.tempo)} → ${Math.round(f.tempo)} BPM`);
+      if (prev.capo !== capo) h.push(capo ? (prev.capo ? `${msg('musicMsg.capo')} ${prev.capo} → ${capo}` : msg('setlist.capoOn', {fret:capo})) : msg('setlist.capoOff'));
+      if (prev.f.tempo && f.tempo && Math.abs(prev.f.tempo - f.tempo) >= TEMPO_JUMP) h.push(`${msg('uiOpnames.tempo')} ${Math.round(prev.f.tempo)} → ${Math.round(f.tempo)} BPM`);
     }
     prev = { f, capo };
   });

@@ -93,7 +93,7 @@ export function shareRelease(x: Release) {
     ${link(inside, uiText('uiOpnames.linkVoorIngelogdeLuisteraarsMet'))}
     ${outside ? `<details id="relEmbed"><summary>${uiText('uiOpnames.spelerInsluiten')}</summary><textarea readonly rows="4" aria-label="${uiAttribute('uiOpnames.insluitcode')}">${esc(embedCode(x))}</textarea>
       <button type="button" data-copy="${esc(embedCode(x))}">${uiText('uiOpnames.codeKopieren')}</button></details>` : ''}
-    ${qr ? `<details id="relQR"><summary>QR-code${outside ? '' : ` ${uiText('uiOpnames.voorIngelogdeLuisteraars')}`}</summary>${qr}</details>` : ''}
+    ${qr ? `<details id="relQR"><summary>${uiText('adminMsg.qr', {suffix:outside ? '' : ' ' + uiText('uiOpnames.voorIngelogdeLuisteraars')})}</summary>${qr}</details>` : ''}
     ${x.mine && !x.media_id && !x.video && x.state!=='withdrawn' && !x.hidden && !x.take_gone ? `<section id="relSecret" style="min-width:0">${uiText('uiOpnames.geheimeLinksLaden')}</section>` : ''}
     <div class="dlga"><button formnovalidate>${uiText('firstcard.close')}</button></div></form>`;
   document.body.append(d);

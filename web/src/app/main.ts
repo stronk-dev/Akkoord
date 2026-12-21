@@ -284,7 +284,7 @@ function welcome(me: Me, joining: boolean) {
 
 /** Signed up with a musician invite: a fresh start on Vandaag in no band, then K54's second-way sheet. */
 function welcomeMusician(me: Me) {
-  sessionStorage.setItem('akkoord.hello', `Welkom op Akkoord, ${me.name}!`);
+  sessionStorage.setItem('akkoord.hello', uiText('adminMsg.hello', {name:me.name}));
   markWelcome();
   try { localStorage.removeItem('akkoord.band') } catch { /* storage disabled */ }
   location.assign('/');

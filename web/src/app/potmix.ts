@@ -8,6 +8,7 @@
 // Only what the Pot already returns is drawn: an invaller's Pot has only
 // their own balance and no kas, so they get one channel and no master.
 
+import { t as uiText } from './i18n.ts';
 import { euro, balanceText } from './potmoney.ts';
 import { staffSvg } from './staff.ts';
 
@@ -39,12 +40,12 @@ export function mixLayout(balances: MixBal[], kas: number, income: number, limit
     const frac = income > 0 ? r3(Math.min(1, Math.max(0, kas / income))) : 0;
     const lit = kas > 0 && income > 0 ? Math.max(1, Math.round(frac * SEGS)) : 0;
     master = { kas, income, frac, lit, segs: SEGS,
-      words: income > 0 ? `De pot: in kas ${euro(kas)}, ${Math.round(frac * 100)} % van ${euro(income)} binnengekomen in ${year}` : `De pot: in kas ${euro(kas)}` };
+      words: income > 0 ? uiText('socialMsg.cashFlow', {cash: euro(kas), pct: Math.round(frac * 100), total: euro(income), year}) : uiText('socialMsg.cash', {cash: euro(kas)}) };
   }
   const parts = channels.map(c => c.words);
   if (master) parts.push(master.words.replace(/^De pot: /, 'de pot ').replace(', ', ' · '));
-  const words = limited ? `Jouw saldo: ${balanceText(channels[0]?.balance ?? 0)}`
-    : parts.length ? `Wie krijgt wat, als mengtafel: ${parts.join('; ')}` : 'Iedereen staat quitte';
+  const words = limited ? uiText('socialMsg.balance', {value: balanceText(channels[0]?.balance ?? 0)})
+    : parts.length ? uiText('socialMsg.mix', {parts: parts.join('; ')}) : uiText('socialMsg.square');
   return { channels, master, words };
 }
 

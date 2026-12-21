@@ -858,7 +858,7 @@ async function submit(e: SubmitEvent) {
     btn.disabled = true;
     const r = await api('POST', '/api/contact', { to: +f.dataset.member!, text });
     btn.disabled = false;
-    if (r.ok) { f.remove(); toast(`Verstuurd. ${f.dataset.name} ${uiText('uiOverleg.beslistAlsHetGeaccepteerdWordt')}`, 6000, 'nod'); if (route.kind === 'band') redo(); return }
+    if (r.ok) { f.remove(); toast(uiText('socialMsg.sent', {name:f.dataset.name ?? ''}), 6000, 'nod'); if (route.kind === 'band') redo(); return }
     toast(r.j?.reach ? serverProblem(r.j) ?? uiText('firstsub.failed') : r.j?.closed ? uiText('uiOverleg.dezePersoonNeemtGeenContactverzoeken') : r.j?.already ? uiText('firstcard.already')
       : r.j?.sent ? uiText('uiOverleg.jeHebtDezePersoonAl') : r.j?.blocked ? uiText('uiOverleg.jeHebtDezePersoonGeblokkeerd') : r.status === 429 ? uiText('uiOverleg.jeHebtVandaagAlGenoeg') : uiText('firstcard.sendFail'), 7000, 'shake');
     return;
@@ -897,28 +897,28 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   reply: n => n.what === 'first-post' ? `<b>${esc(n.by || uiText('uiScene.eenMuzikant'))}</b> ${uiText('uiOverleg.plaatsteEenEersteBerichtIn')} ${esc(n.plein_title || uiText('uiOverleg.eenPlein'))}.`
     : n.what === 'unanswered' ? `${uiText('uiOverleg.hetEersteOnderwerpVan')} <b>${esc(n.by || uiText('uiOverleg.eenMuzikant'))}</b> ${uiText('uiOverleg.heeftNogGeenAntwoord')}`
     : `<b>${esc(n.by)}</b> ${uiText('uiOverleg.antwoorddeJeIn')} ${esc(n.conv_title || uiText('uiOverleg.eenGesprek'))}`,
-  dm: n => { const band = (n.conv_title || '').split(' · ')[1]; return `<b>${esc(n.by || (n.conv_title || '').split(' · ')[0] || 'Iemand')}</b>${band ? ` · ${esc(band)}` : ''} ${uiText('uiOverleg.stuurdeJe')} ${(n.count ?? 1) > 1 ? `${n.count} berichten` : uiText('uiOverleg.eenBericht')}` },
-  event: n => `<b>${n.event_kind === 'optreden' ? uiText('uiOverleg.hetOptreden') : n.event_kind === 'repetitie' ? uiText('uiOverleg.deRepetitie') : n.event_kind === 'studio' ? uiText('uiOverleg.deStudiodag') : uiText('uiOverleg.deAfspraak')} ${uiText('uiBand.van')} ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'announced' ? uiText('uiOverleg.heeftEenOptredenAangekondigd') : n.what === 'cancelled' ? 'is afgelast' : n.what === 'changed' ? uiText('uiOverleg.isGewijzigd') : 'is verplaatst'}${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}`,
+  dm: n => { const band = (n.conv_title || '').split(' · ')[1]; return `<b>${esc(n.by || (n.conv_title || '').split(' · ')[0] || uiText('socialMsg.someone'))}</b>${band ? ` · ${esc(band)}` : ''} ${uiText('uiOverleg.stuurdeJe')} ${(n.count ?? 1) > 1 ? uiText('socialMsg.messages', {n:n.count ?? 0}) : uiText('uiOverleg.eenBericht')}` },
+  event: n => `<b>${n.event_kind === 'optreden' ? uiText('uiOverleg.hetOptreden') : n.event_kind === 'repetitie' ? uiText('uiOverleg.deRepetitie') : n.event_kind === 'studio' ? uiText('uiOverleg.deStudiodag') : uiText('uiOverleg.deAfspraak')} ${uiText('uiBand.van')} ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')}</b> ${n.what === 'announced' ? uiText('uiOverleg.heeftEenOptredenAangekondigd') : n.what === 'cancelled' ? uiText('socialMsg.cancelled') : n.what === 'changed' ? uiText('uiOverleg.isGewijzigd') : uiText('socialMsg.moved')}${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}`,
   share: n => `<b>${esc(n.by)}</b>${n.band ? ` (${esc(n.band)})` : ''} ${uiText('uiOverleg.deeldeIetsIn')} ${esc(n.space_name || n.conv_title || uiText('uiOverleg.eenRuimte'))}`,
   connect: n => `<b>${esc(n.band)}</b> ${n.state === 'accepted' ? uiText('uiOverleg.isNuMetJullieVerbonden') : n.state === 'declined' ? uiText('uiOverleg.wilNuGeenContact') : uiText('uiOverleg.wilContactMetJullieBand')}`,
-  space: n => `<b>${esc(n.band)}</b> doet mee in ${esc(n.space_name || uiText('uiOverleg.eenRuimte'))}`,
-  judge: n => `Takes beoordelen (${n.count ?? 0}) · ${esc(n.day ?? '')}`,
-  comment: n => `<b>${esc(n.by)}</b> reageerde op ${esc(n.rec_name || uiText('uiOverleg.eenTake'))} ${uiText('uiOverleg.dieJeVolgt')}`,
+  space: n => `<b>${esc(n.band)}</b> ${uiText('socialMsg.takesPart')} ${esc(n.space_name || uiText('uiOverleg.eenRuimte'))}`,
+  judge: n => `${uiText('uiShell.takesBeoordelen')} (${n.count ?? 0}) · ${esc(n.day ?? '')}`,
+  comment: n => `<b>${esc(n.by)}</b> ${uiText('socialMsg.reacted')} ${esc(n.rec_name || uiText('uiOverleg.eenTake'))} ${uiText('uiOverleg.dieJeVolgt')}`,
   plan: n => n.what === 'ending'
     ? `<b>${uiText('uiOverleg.julliePlanLooptNogTot')} ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : '')}</b>${uiText('uiOverleg.daarnaWerktAllesNogEven')}`
-    : `<b>De beheerder ${n.what === 'approved' ? 'keurde' : 'wees'} jullie aanvraag ${n.what === 'approved' ? 'goed' : 'af'}</b>${n.plan_label ? `: ${esc(n.plan_label)}` : ''}`,
+    : `<b>${n.what === 'approved' ? uiText('socialMsg.approved') : uiText('socialMsg.denied')}</b>${n.plan_label ? `: ${esc(n.plan_label)}` : ''}`,
   // The operator's covers switch made a cover release aanhang-only (store/releases.go): to the lids.
   release: n => `<b>‘${esc(n.subject)}${uiText('uiOverleg.isNuAlleenVoorJullie')}</b>${uiText('uiOverleg.deBeheerderVanDezeServer')}`,
   // An invaller's end date (store/invallerend.go): to the invaller (self) and the lids.
   invaller: n => {
-    const d = esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : ''), next = n.tier === 'oud-lid' ? 'oud-lid' : 'aanhang';
-    if (n.what === 'ended') return `<b>${esc(n.subject)} ${uiText('uiBand.isNu')} ${next}</b>: de invalperiode liep tot en met ${d}.`;
+    const d = esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : ''), next = n.tier === 'oud-lid' ? uiText('ov.afterOud') : uiText('ov.afterAanhang');
+    if (n.what === 'ended') return `<b>${esc(n.subject)} ${uiText('uiBand.isNu')} ${next}</b>: ${uiText('socialMsg.ended', {day:d})}`;
     return n.what === 'self' ? `<b>${uiText('uiOverleg.jeSpeeltMeeAlsInvaller')} ${d}</b>${uiText('uiOverleg.daarnaBenJe')} ${next}.`
-      : `<b>${esc(n.subject)} is invaller tot en met ${d}</b>, daarna ${next}${uiText('uiOverleg.verlengenKanOnderLeden')}`;
+      : `<b>${esc(n.subject)} ${uiText('socialMsg.standin', {day:d})}</b>, ${uiText('socialMsg.next', {role:next})}${uiText('uiOverleg.verlengenKanOnderLeden')}`;
   },
   // Songs on your Leerlijst (store/transitions.go): who, how many, for which gig. Never a title.
   roles: n => `<b>${esc(n.by || uiText('uiOverleg.eenBandlid2'))}</b> ${uiText('uiOverleg.heeftJeRollenAangepastBekijk')}`,
-  leerlijst: n => `<b>${n.by ? esc(n.by) + ' zette' : uiText('uiOverleg.erStaan')} ${n.count === 1 ? uiText('uiOverleg.n1Liedje') : `${n.count ?? 0} liedjes`} ${uiText('learn.learning')}</b>${n.day ? ` ${uiText('uiOverleg.voorHetOptredenVan')} ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long' }))}` : ''}`,
+  leerlijst: n => `<b>${n.by ? uiText('socialMsg.added', {name:esc(n.by)}) : uiText('uiOverleg.erStaan')} ${n.count === 1 ? uiText('uiOverleg.n1Liedje') : uiText('socialMsg.songs', {n:n.count ?? 0})} ${uiText('learn.learning')}</b>${n.day ? ` ${uiText('uiOverleg.voorHetOptredenVan')} ${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long' }))}` : ''}`,
   // Band opheffen (bandclose.ts): to each lid who has not answered yet.
   opheffen: n => `<b>${uiText('uiOverleg.opheffenVanDeBandVoorgesteld')}</b>${n.by ? ` ${uiText('uiScene.door')} ${esc(n.by)}` : ''}${uiText('uiOverleg.gaJeAkkoordElkLid')}`,
   // A plein without a moderator, a hand-over (store/pleinhandover.go). n.state: why; n.subject: who offers it.
@@ -929,18 +929,18 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
     return `${uiText('uiOverleg.jijBeheertNu')} ${t}${uiText('uiOverleg.jeKuntZelfModeratorenToevoegen')}`;
   },
   // A visitor's question from the public band page (publicquestion.go): never the visitor's name or text.
-  vraag: n => `<b>${uiText('uiOverleg.eenVraagViaJullieBandpagina')}</b> in ${esc(n.conv_title || 'Algemeen')}`,
+  vraag: n => `<b>${uiText('uiOverleg.eenVraagViaJullieBandpagina')}</b> in ${esc(n.conv_title || uiText('uiBand.algemeen'))}`,
   // A join request that waited a day (store/invites.go): who, and since when.
-  aanvraag: n => `<b>${esc(n.subject)}</b> wacht${n.day ? ` sinds ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }))}` : ''} ${uiText('uiOverleg.opEenAntwoordOmErbij')} ${n.tier === 'invaller' ? 'de invaller' : n.tier === 'aanhang' ? 'de aanhang' : uiText('uiOverleg.hetNieuweLid')} ${uiText('uiOverleg.toe')}`,
-  approval: n => n.one_lid ? `<b>${esc(n.subject)}</b> ${uiText('uiOverleg.wilDatEenLidWeer')}` : n.joining && n.tier === 'aanhang' ? `<b>${esc(n.subject)}</b> ${uiText('uiOverleg.wilAanhangWordenViaDe')}` : `<b>${esc(n.subject)}</b> ${n.joining ? uiText('uiOverleg.wilErbijAls') : 'wordt'} ${esc((n.tier === 'invaller' ? 'invaller' : 'lid'))}${uiText('uiOverleg.keurJeHetGoed')}${n.by ? ` ${uiText('uiOverleg.gevraagdDoor')} ${esc(n.by)})` : ''}`,
+  aanvraag: n => `<b>${esc(n.subject)}</b> ${uiText('socialMsg.waiting')}${n.day ? ` ${uiText('firstday.sinceWhen')} ${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }))}` : ''} ${uiText('uiOverleg.opEenAntwoordOmErbij')} ${n.tier === 'invaller' ? uiText('socialMsg.theStandin') : n.tier === 'aanhang' ? uiText('socialMsg.theEntourage') : uiText('uiOverleg.hetNieuweLid')} ${uiText('uiOverleg.toe')}`,
+  approval: n => n.one_lid ? `<b>${esc(n.subject)}</b> ${uiText('uiOverleg.wilDatEenLidWeer')}` : n.joining && n.tier === 'aanhang' ? `<b>${esc(n.subject)}</b> ${uiText('uiOverleg.wilAanhangWordenViaDe')}` : `<b>${esc(n.subject)}</b> ${n.joining ? uiText('uiOverleg.wilErbijAls') : uiText('socialMsg.becomes')} ${n.tier === 'invaller' ? uiText('ov.tierInvaller') : uiText('ov.tierLid')}${uiText('uiOverleg.keurJeHetGoed')}${n.by ? ` ${uiText('uiOverleg.gevraagdDoor')} ${esc(n.by)})` : ''}`,
 };
 // Scene notices (social events, scene.ts): your RSVP moved, an event you go to moved or was cancelled, a request to host, the weekly digest.
 const SCENE_RSVP: Record<string, string> = uiTable(() => ({ going: uiText('uiOverleg.jeBentAangemeldErKwam'), waitlist: uiText('uiOverleg.jeStaatOpDeWachtlijst'), removed: uiText('uiOverleg.deHostHeeftJeAfgemeld') }));
 const sceneWhat = (n: Notice) => `${esc(n.band)}${n.day ? `, ${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }))}` : ''}`;
 NOTICE_TEXT['scene-rsvp'] = n => `<b>${sceneWhat(n)}</b>: ${esc(SCENE_RSVP[n.what ?? ''] ?? uiText('uiOverleg.jeAanmeldingIsGewijzigd'))}`;
 NOTICE_TEXT['scene-event'] = n => n.what === 'series' && n.day
-  ? `<b>${uiText('uiOverleg.jamVan')} ${esc(n.band)}</b> ${uiText('uiOverleg.gaJe')} ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'}))}? <b>${tier() === 'lid' || tier() === 'invaller' ? uiText('firstsub.join') : uiText('uiScene.ikKom')}</b>`
-  : `<b>${sceneWhat(n)}</b> ${n.what === 'cancelled' ? 'is afgelast' : 'is verplaatst'}`;
+  ? `<b>${uiText('uiOverleg.jamVan')} ${esc(n.band)}</b> ${uiText('uiOverleg.gaJe')} ${esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), {weekday: 'short', day: 'numeric', month: 'short'}))}? <b>${tier() === 'lid' || tier() === 'invaller' ? uiText('firstsub.join') : uiText('uiScene.ikKom')}</b>`
+  : `<b>${sceneWhat(n)}</b> ${n.what === 'cancelled' ? uiText('socialMsg.cancelled') : uiText('socialMsg.moved')}`;
 NOTICE_TEXT['scene-request'] = n => `${uiText('uiOverleg.iemandWilMeeNaar')} <b>${sceneWhat(n)}</b>${uiText('uiOverleg.keurJeHetGoed')}`;
 // Wie betaalde wat (wbw.ts): n.band is who did it, n.day what it was about.
 const WBW_NOTICE: Record<string, string> = uiTable(() => ({ expense: uiText('uiOverleg.zetteEenUitgaveMetJou'), payment: uiText('uiOverleg.noteerdeEenBetalingMetJou'), klopt: uiText('uiOverleg.zegtDatJeBetalingKlopt'), klopt_niet: uiText('uiOverleg.zegtDatJeBetalingNiet') }));
@@ -957,44 +957,44 @@ NOTICE_TEXT['scene-digest'] = n => `<b>${uiText('uiOverleg.jeWeekInAkkoord')}</b
 NOTICE_TEXT['scene-credit'] = n => `<b>${esc(n.band)}</b> ${uiText('uiOverleg.wilJeBij', {title: esc(n.subject)})}${n.what ? ' · ' + esc(n.what) : ''}${uiText('uiOverleg.laatJeNaamZienAan')}`;
 NOTICE_TEXT['scene-live'] = n => n.what === 'broadcast' ? `<b>${esc(n.band)}</b> ${uiText('uiOverleg.isNuLiveKijken')}` : `${uiText('uiOverleg.premiereBij')} <b>${esc(n.band)}</b> ${uiText('uiOverleg.meeluisteren')}`;
 NOTICE_TEXT['scene-release'] = n => (n.count ?? 1) > 1
-  ? `<b>${esc(n.band)}</b> bracht ${n.count} ${uiText('uiOverleg.nieuweOpnamesUitAlsLaatste')} <b>${esc(n.what)}</b>`
-  : `<b>${esc(n.band)}</b> bracht <b>${esc(n.what)}</b> ${uiText('uiOverleg.uit')}`;
+  ? `<b>${esc(n.band)}</b> ${uiText('socialMsg.releases', {n:n.count ?? 0})} <b>${esc(n.what)}</b>`
+  : `<b>${esc(n.band)}</b> ${uiText('socialMsg.release', {title:'<b>' + esc(n.what) + '</b>'})}`;
 NOTICE_TEXT['scene-release_comment'] = n => `${uiText('uiOverleg.nieuweReactieOp')} <b>${esc(n.what ?? tr('publish.yourRelease'))}</b>`;
-NOTICE_TEXT['scene-rec'] = n => `<b>${esc(n.band)}</b> raadt ${esc(n.what ?? tr('publish.aRelease'))} ${uiText('uiOverleg.aan')}`;
+NOTICE_TEXT['scene-rec'] = n => `<b>${esc(n.band)}</b> ${uiText('socialMsg.recommend', {release:esc(n.what ?? tr('publish.aRelease'))})}`;
 NOTICE_TEXT['scene-post'] = n => `<b>${esc(n.band)}</b> ${uiText('uiOverleg.schreefEenBericht')}`;
 // The prikbord (prikbord.ts): n.day is the post's title, n.band who (empty when it must stay anonymous).
 NOTICE_TEXT['scene-prikbord'] = n => ({
-  reaction: `<b>${esc(n.band)}</b> reageerde op ${esc(n.day)}`,
+  reaction: `<b>${esc(n.band)}</b> ${uiText('socialMsg.reacted')} ${esc(n.day)}`,
   interest: `<b>${uiText('uiScene.eenBand')}</b> ${uiText('uiOverleg.heeftInteresseInJeBericht')} ${esc(n.day)}`,
   mutual: `<b>${esc(n.band)}</b> ${uiText('uiOverleg.enJijHebbenAllebeiInteresse')}${esc(n.day)}${uiText('uiOverleg.erIsEenRuimteGeopend')}`,
   accepted: `<b>${esc(n.band)}</b> ${uiText('uiOverleg.wilKennismakenNaJeReactie')} ${esc(n.day)}`,
   match: `${uiText('uiOverleg.nieuwOpHetPrikbord')} <b>${esc(n.day)}</b>${n.band ? ` ${uiText('uiBand.van')} ${esc(n.band)}` : ''}`,
-} as Record<string, string>)[n.what ?? ''] ?? `Prikbord: ${esc(n.day)}`;
+} as Record<string, string>)[n.what ?? ''] ?? uiText('socialMsg.board', {title:esc(n.day)});
 // Invaller zoeken (invaller.ts): n.band is the band (or, for kan, the person), n.instrument what, n.day when.
-const ivDay = (n: Notice) => n.day ? esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long' })) : '';
+const ivDay = (n: Notice) => n.day ? esc(new Date(n.day + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long' })) : '';
 NOTICE_TEXT['scene-inval'] = n => ({
   ask: `<b>${uiText('uiOverleg.kanJijOp')} ${ivDay(n)}?</b> ${esc(n.band)} ${uiText('uiOverleg.zoektEenInvaller')}${esc(n.instrument)})`,
   lastminute: `<b>${uiText('firstsub.line')}</b>: ${esc(n.band)} ${uiText('uiOverleg.zoektNogIemand')}${esc(n.instrument)}${uiText('uiOverleg.voor')} ${ivDay(n)}`,
-  jam: `<b>${uiText('uiOverleg.speelJeMee')}</b> ${esc(n.band)} zoekt ${esc(n.instrument)} ${uiText('uiOverleg.voorDeJamVan')} ${ivDay(n)}`,
+  jam: `<b>${uiText('uiOverleg.speelJeMee')}</b> ${esc(n.band)} ${uiText('socialMsg.seeks')} ${esc(n.instrument)} ${uiText('uiOverleg.voorDeJamVan')} ${ivDay(n)}`,
   kan: `<b>${esc(n.band)} · ${esc(n.instrument)}</b> ${uiText('uiOverleg.kanInvallenOp')} ${ivDay(n)}`,
   picked: `<b>${esc(n.band)}</b> ${uiText('uiOverleg.koosJouAlsInvallerOp')} ${ivDay(n)}`,
   found: `${esc(n.band)}${uiText('uiOverleg.erIsAlIemandGevonden')} ${ivDay(n)}${uiText('uiOverleg.dankJe')}`,
   closed: `${esc(n.band)}${uiText('uiOverleg.deInvalvraagVoor')} ${ivDay(n)} ${uiText('uiOverleg.isNietMeerNodig')}`,
 } as Record<string, string>)[n.what ?? ''] ?? `${uiText('uiOverleg.invalvraagVan')} ${esc(n.band)}`;
 // The server calls its admins (server/opsnotices.go): the same words as the push. n.band is the disk or the machine.
-const OPS_DISK: Record<string, string> = uiTable(() => ({ db: 'de database', recordings: uiText('uiOverleg.deOpnames'), media: "de foto's en video's" }));
+const OPS_DISK: Record<string, string> = uiTable(() => ({ db: uiText('socialMsg.database'), recordings: uiText('uiOverleg.deOpnames'), media: uiText('socialMsg.photos') }));
 NOTICE_TEXT['scene-spotify'] = () => esc(tr('slot.readyNotice'));
 NOTICE_TEXT['scene-server'] = n => {
   const c = n.count ?? 1;
   switch (n.what) {
     case 'spotify': return esc(tr('slot.askNotice', {name:n.band ?? ''}));
     case 'musicians': return `<b>${uiText('firstday.admin')}</b>: ${c === 1 ? uiText('uiOverleg.n1AanvraagVanEenMuzikant') : `${c} ${uiText('uiOverleg.aanvragenVanMuzikantenWachten')}`} ${uiText('uiOverleg.opJeBesluit')}`;
-    case 'requests': return `<b>${uiText('firstday.admin')}</b>: ${c === 1 ? uiText('uiOverleg.n1BandaanvraagWacht') : `${c} bandaanvragen wachten`} ${uiText('uiOverleg.opJeBesluit')}`;
-    case 'reports': return `<b>${uiText('firstday.admin')}</b>: ${c === 1 ? uiText('uiOverleg.n1MeldingWacht') : `${c} meldingen wachten`} op beoordeling`;
+    case 'requests': return `<b>${uiText('firstday.admin')}</b>: ${c === 1 ? uiText('uiOverleg.n1BandaanvraagWacht') : uiText('socialMsg.requests', {n:c})} ${uiText('uiOverleg.opJeBesluit')}`;
+    case 'reports': return `<b>${uiText('firstday.admin')}</b>: ${c === 1 ? uiText('uiOverleg.n1MeldingWacht') : uiText('socialMsg.reports', {n:c})} ${uiText('socialMsg.review')}`;
     case 'backup_none': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.erIsGeenBackUp')}`;
     case 'backup_stale': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deBackUpIsTe')}`;
-    case 'disk': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deSchijfVan')} ${esc(OPS_DISK[n.band ?? ''] ?? uiText('uiOverleg.eenOpslag'))} is bijna vol`;
-    case 'machine': return `<b>${uiText('firstday.admin')}</b>: ${esc(n.band || uiText('uiOverleg.eenMachine'))} is offline`;
+    case 'disk': return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deSchijfVan')} ${esc(OPS_DISK[n.band ?? ''] ?? uiText('uiOverleg.eenOpslag'))} ${uiText('socialMsg.almostFull')}`;
+    case 'machine': return `<b>${uiText('firstday.admin')}</b>: ${esc(n.band || uiText('uiOverleg.eenMachine'))} ${uiText('socialMsg.offline')}`;
   }
   return `<b>${uiText('firstday.admin')}</b>${uiText('uiOverleg.deServerVraagtIetsVan')}`;
 };
@@ -1115,7 +1115,7 @@ export async function spaceInvite(token: string, banner: (html: string, buttons:
   };
   // In several bands: say which one accepts (one of yours may even have sent it; both get a notice).
   const choices: [string, () => void][] = mine.length > 1
-    ? mine.slice(0, 4).map(b => [`Namens ${b.name}`, () => accept(b.slug, b.name)] as [string, () => void])
+    ? mine.slice(0, 4).map(b => [uiText('socialMsg.onBehalf', {name:b.name}), () => accept(b.slug, b.name)] as [string, () => void])
     : [[uiText('request.accept'), () => mine[0] ? accept(mine[0].slug, mine[0].name) : accept(band() || app.me!.workspace.slug || '', app.me!.workspace.name)]];
   banner(`<b>${esc(r.j.by)}</b> (${esc(r.j.bands.join(', '))}) ${uiText('copy.inviteVerb')} ${mine.length > 1 ? uiText('uiOverleg.eenVanJeBands') : `<b>${esc(mine[0]?.name ?? app.me.workspace.name)}</b>`} ${uiText('uiOverleg.uitVoorDeRuimte')}${esc(r.j.name)}${uiText('uiOverleg.jeAccepteertNamensJeBand')}`, [
     ...choices,

@@ -1,4 +1,4 @@
-import { t as uiText } from './i18n.ts';
+import { t as uiText, uiTable } from './i18n.ts';
 // Presence detail, the pure part: what a bandmate's page path ("where") and
 // activity ("doing") mean, worded for the top bar. The server only relays the
 // path; titles are looked up by the viewer from what they may open themselves
@@ -37,7 +37,7 @@ export function spotOf(where: string | undefined): Spot | null {
   if (p === '/grepen') return { area: uiText('rail.grepen'), root: '/grepen' };
   if (/^\/band(?:\/(?:statistiek|leden|instellingen))?$/.test(p)) return { area: uiText('rail.band'), root: '/band' };
   if (/^\/(?:ik|account|privacy)(?:\/|$)/.test(p)) return { area: uiText('uiShell.eigenInstellingen'), root: '', own: true };
-  if ((m = /^\/scene\/plein\/(\d+)$/.exec(p))) return { area: uiText('talk.pleinen'), item: 'Plein', kind: 'plein', id: n(m[1]), root: '/scene/pleinen' };
+  if ((m = /^\/scene\/plein\/(\d+)$/.exec(p))) return { area: uiText('talk.pleinen'), item: uiText('uiOverleg.plein'), kind: 'plein', id: n(m[1]), root: '/scene/pleinen' };
   if (p === '/scene/pleinen') return { area: uiText('talk.pleinen'), root: '/scene/pleinen' };
   if ((m = /^\/overleg\/ruimte\/(\d+)$/.exec(p))) return { area: uiText('rail.overleg'), item: uiText('uiScene.ruimte'), kind: 'space', id: n(m[1]), root: '/overleg' };
   if ((m = /^\/overleg\/(\d+)$/.exec(p))) return { area: uiText('rail.overleg'), item: uiText('rail.overleg'), kind: 'conv', id: n(m[1]), root: '/overleg' };
@@ -49,9 +49,10 @@ export function spotOf(where: string | undefined): Spot | null {
 }
 
 /** The activities a page may announce (the server keeps this same list, live.go liveDoing). */
-export const DOING = {
-  record: 'neemt op', edit: 'bewerkt', sing: 'zingt mee', practice: 'oefent', play: 'speelt mee', listen: 'luistert',
-};
+export const DOING = uiTable(() => ({
+  record: uiText('copy.records'), edit: uiText('copy.edits'), sing: uiText('copy.sings'),
+  practice: uiText('copy.practises'), play: uiText('copy.plays'), listen: uiText('copy.listens'),
+}));
 export type Activity = keyof typeof DOING;
 /** When a page does several at once, the one that matters most to the band. */
 export const DOING_ORDER: readonly string[] = Object.keys(DOING);

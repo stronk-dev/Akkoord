@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Money in the pot (pot.ts): euro cents as integers, Dutch notation. Pure.
 
 /** 123450 → "€ 1.234,50"; negative with a minus. */
@@ -20,9 +21,8 @@ export function parseEuro(s: string): number | null {
 
 /** A balance in words: who gets what, who still has to pay out. */
 export function balanceText(cents: number, pot = false): string {
-  if (cents === 0) return 'quitte';
-  if (pot) return cents > 0 ? `krijgt nog ${euro(cents)}` : `heeft ${euro(-cents)} te verdelen`;
-  return cents > 0 ? `krijgt nog ${euro(cents)}` : `moet nog ${euro(-cents)} afdragen`;
+  if (cents === 0) return uiText('copy.even');
+  return uiText(cents > 0 ? 'copy.credit' : pot ? 'copy.distribute' : 'copy.owes', {amount: euro(Math.abs(cents))});
 }
 
 // Already visible to the acting member at one event. Advances and pot

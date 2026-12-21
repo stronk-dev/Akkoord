@@ -1,4 +1,4 @@
-import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { tn, localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as mediaText } from './i18n.ts';
 import { bindArchive } from './archiveclip.ts';
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
@@ -127,8 +127,8 @@ function albumInner(a: Album) {
   const shareable = a.tray.filter(it => it.state === 'ready' && !it.warn), chosen = shareable.filter(it => !unsel.has(it.id));
   const q = a.quota, photoOnly=a.caps?.video===false;
   return `<header class="malb-h">
-      <h3>${icon('camera')} Foto's en video's${n ? ` <span class="small">(${n})</span>` : ''}</h3>
-      ${full() ? `<button class="sm pri" data-m="add" data-night="${esc(key)}" data-tip="${photoOnly?"Foto's":"Foto's en video's"} van deze avond kiezen (of sleep ze hierheen). Ze komen eerst in je eigen uploads; alleen jij ziet ze tot je ze deelt.">${icon('upload')} ${photoOnly?uiText('uiOpnames.fotoSToevoegen'):uiText('uiOpnames.fotoSVideoSToevoegen')}</button>` : ''}
+      <h3>${icon('camera')} ${uiText('uiOpnames.fotoSEnVideoS')}${n ? ` <span class="small">(${n})</span>` : ''}</h3>
+      ${full() ? `<button class="sm pri" data-m="add" data-night="${esc(key)}" data-tip="${uiAttribute(photoOnly?'musicMsg.pickPhotos':'musicMsg.pickMedia')}">${icon('upload')} ${photoOnly?uiText('uiOpnames.fotoSToevoegen'):uiText('uiOpnames.fotoSVideoSToevoegen')}</button>` : ''}
       ${a.can_manage ? `<label class="chk small maanh" data-tip="${uiAttribute('uiOpnames.deHeleAvondOokLaten')}"><input type="checkbox" data-m="aanhang" data-night="${esc(key)}"${a.night.aanhang ? ' checked' : ''}> ${uiText('uiOpnames.ookVoorAanhang')}${a.night.aanhang && a.night.aanhang_by ? ` <span class="small">${uiText('uiOpnames.aangezetDoor')} ${esc(a.night.aanhang_by)})</span>` : ''}</label>` : ''}
     </header>
     ${full() && photoOnly?`<p class="small">${esc(blockedVideo)}</p>`:''}
@@ -141,7 +141,7 @@ function albumInner(a: Album) {
         <button class="sm" data-m="traydel" data-night="${esc(key)}"${chosen.length ? '' : ' disabled'}>${icon('x')} ${uiText('firstday.delete')}</button></div>
       <ul class="mgrid">${a.tray.map(it => tile(it, true, key)).join('')}</ul></div>` : ''}
     ${n ? `<ul class="mgrid">${a.items.map(it => tile(it, false, key)).join('')}</ul>`
-      : `<p class="small mempty">${icon('camera')} Nog geen foto's of video's van deze avond.${full() && matchMedia('(pointer:fine)').matches ? ` ${uiText('uiOpnames.sleepZeHierheenOfKies')}` : ''}</p>`}`;
+      : `<p class="small mempty">${icon('camera')} ${uiText('musicMsg.noMedia')}${full() && matchMedia('(pointer:fine)').matches ? ` ${uiText('uiOpnames.sleepZeHierheenOfKies')}` : ''}</p>`}`;
 }
 
 // ---------- covers in the library and on cards ----------
@@ -152,7 +152,7 @@ function chipInner(key: string) {
   const addLabel=videoAllowed(key)?uiText('uiOpnames.fotoSVideoSToevoegen'):uiText('uiOpnames.fotoSToevoegen');
   const add = !full() ? '' : `<button class="sm mchip-add" data-m="add" data-night="${esc(key)}" aria-label="${addLabel}" data-tip="${addLabel} ${uiAttribute('uiOpnames.aanDezeAvond')}">${icon('camera')}<b>+</b></button>`;
   if (!n || !n.count) return add;
-  return `<button class="sm mchip-c" data-m="go" data-href="/opnames/sessie/${esc(key)}" data-tip="${n.count} ${n.count === 1 ? 'foto of video' : "foto's en video's"} van deze avond">${n.cover ? `<img src="${esc(srcOf(n.cover))}" alt="" loading="lazy">` : icon('camera')} ${n.count}</button>${add}`;
+  return `<button class="sm mchip-c" data-m="go" data-href="/opnames/sessie/${esc(key)}" data-tip="${uiText(n.count === 1 ? 'musicMsg.photo' : 'musicMsg.photos',{n:n.count})}">${n.cover ? `<img src="${esc(srcOf(n.cover))}" alt="" loading="lazy">` : icon('camera')} ${n.count}</button>${add}`;
 }
 /** The night's cover for the library's grid card and night page (the slot library v2 left for it). */
 export function coverHtml(key: string) {
@@ -178,7 +178,7 @@ export function albumPageHtml(key: string) {
   pageKey = key;
   const n = parseNight(key);
   return `<div class="mpage" data-page="${esc(key)}">
-    <div class="rhead"><h2>${icon('camera')} Foto's en video's: ${esc(nightLabel(key, true))}</h2>
+    <div class="rhead"><h2>${icon('camera')} ${uiText('uiOpnames.fotoSEnVideoS')}: ${esc(nightLabel(key, true))}</h2>
       <form class="row mnight" data-m="nightform"><input type="date" name="day" value="${esc(n?.day ?? '')}" aria-label="${uiAttribute('setlist.date')}" required>
         <select name="part" aria-label="${uiAttribute('firstday.part')}"><option value="">${uiText('firstday.allDay')}</option><option value="middag"${n?.part === 'middag' ? ' selected' : ''}>${uiText('firstday.afternoon')}</option><option value="avond"${n?.part === 'avond' ? ' selected' : ''}>${uiText('firstday.evening')}</option></select>
         <button class="sm" type="submit">${uiText('uiOpnames.andereAvond')}</button></form></div>
@@ -387,7 +387,7 @@ function finished() {
     ], 12000, 'nod');
     if (!bad) { ups.length = 0; drawPanel() } // the toast says it; the panel would cover it on a phone
   } else if (done && keys.some(k => k.startsWith('video:'))) toast(uiText('uiOpnames.videoToegevoegdAlleenJijKunt'), 5000, 'nod');
-  else if (done) toast(`${done} ${done === 1 ? 'bestand staat' : 'bestanden staan'} ${uiText('uiOpnames.inJeEigenUploadsAlleen')}`, 7000, 'nod');
+  else if (done) toast(tn('copy.myUploads', done), 7000, 'nod');
   else if (dup && !bad) toast(uiText('uiOpnames.dieStondenErAl'), 4000);
   if (!bad) setTimeout(() => { if (!ups.some(u => u.state === 'wait' || u.state === 'send')) { ups.length = 0; drawPanel() } }, 4000);
 }
@@ -401,8 +401,8 @@ function drawPanel() {
   if (!ups.length) { el?.remove(); return }
   if (!el) { el = Object.assign(document.createElement('div'), { id: 'mUp', className: 'mup' }); el.setAttribute('role', 'status'); document.body.append(el) }
   const left = ups.filter(u => u.state === 'wait' || u.state === 'send').length, bad = ups.filter(u => u.state === 'fail').length;
-  el.innerHTML = `<div class="mup-h"><b>${left ? `${uiText('uiOpnames.uploadenNog')} ${left} ${uiText('uiAgenda.van')} ${ups.length}` : bad ? `${bad} ${bad === 1 ? 'bestand' : 'bestanden'} mislukt` : uiText('uiOpnames.klaar')}</b>
-    <button class="sm" data-m="uptoggle" aria-expanded="${panelOpen}" aria-label="${panelOpen ? 'Inklappen' : 'Uitklappen'}">${icon(panelOpen ? 'down' : 'up')}</button>
+  el.innerHTML = `<div class="mup-h"><b>${left ? uiText('uiOpnames.uploadenNog', {left, total: ups.length}) : bad ? tn('copy.failedUploads', bad) : uiText('uiOpnames.klaar')}</b>
+    <button class="sm" data-m="uptoggle" aria-expanded="${panelOpen}" aria-label="${uiAttribute(panelOpen ? 'copy.fold' : 'copy.unfold')}">${icon(panelOpen ? 'down' : 'up')}</button>
     ${left ? '' : `<button class="sm" data-m="upclose" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button>`}</div>
     ${panelOpen ? `<ul>${ups.map(rowHtml).join('')}</ul>` : ''}`;
 }
@@ -424,7 +424,7 @@ export function openLightbox(items: MItem[], at: number, key = '') {
   if (!lbItems.length) return;
   if (!lb) {
     lb = Object.assign(document.createElement('dialog'), { className: 'mlb' });
-    lb.setAttribute('aria-label', "Foto's en video's");
+    lb.setAttribute('aria-label', uiText('uiOpnames.fotoSEnVideoS'));
     document.body.append(lb);
     // A queued close can arrive after another tile has already reopened the viewer.
     lb.addEventListener('close', () => {
@@ -639,7 +639,7 @@ async function shareIds(key: string, ids: number[]) {
   const r = await api<{ shared: number[]; refused: number[] }>('POST', '/api/media/share', { ids });
   if (!r.ok) { toast(uiText('uiLiedjes.delenLukteNiet'), 5000, 'shake'); return }
   const n = r.j.shared.length;
-  toast(n ? `${n} ${n === 1 ? 'bestand' : 'bestanden'} gedeeld met de band.` : uiText('uiOpnames.nietsGedeeld'), 4000, n ? 'nod' : undefined);
+  toast(n ? uiText(n === 1 ? 'musicMsg.shared' : 'musicMsg.sharedFiles',{n}) : uiText('uiOpnames.nietsGedeeld'), 4000, n ? 'nod' : undefined);
   changed(key);
 }
 async function deleteIds(key: string, ids: number[]) {
@@ -663,7 +663,7 @@ function onClick(e: MouseEvent) {
       openLightbox(list, list.findIndex(x => x.id === id), key); break;
     }
     case 'share': if (a) void shareIds(key, a.tray.filter(it => it.state === 'ready' && !it.warn && !unsel.has(it.id)).map(it => it.id)); break;
-    case 'traydel': if (a) { const ids = a.tray.filter(it => !unsel.has(it.id)).map(it => it.id); if (ids.length) arm(b, `Echt ${ids.length} ${uiText('uiOpnames.verwijderen')}`, () => void deleteIds(key, ids)) } break;
+    case 'traydel': if (a) { const ids = a.tray.filter(it => !unsel.has(it.id)).map(it => it.id); if (ids.length) arm(b, uiText('musicMsg.really',{n:ids.length}), () => void deleteIds(key, ids)) } break;
     case 'uptoggle': panelOpen = !panelOpen; drawPanel(); break;
     case 'upclose': ups.length = 0; drawPanel(); break;
     case 'lbclose': lb?.close(); break;
@@ -676,7 +676,7 @@ function onClick(e: MouseEvent) {
     case 'lbretry': { const it = lbItems[lbAt]; void retryItem(it.id, lbKey).then(() => lb?.close()); break }
     case 'lbdel': {
       const it = lbItems[lbAt];
-      arm(b, it.mine ? uiText('setlist.really') : `${uiText('uiOpnames.ookVoor')} ${it.uploaded_by || 'de uploader'} en de band weg. Echt?`, () => void api('DELETE', `/api/media/${it.id}`).then(r => {
+      arm(b, it.mine ? uiText('setlist.really') : uiText('musicMsg.removeAll',{name:it.uploaded_by || uiText('musicMsg.uploader')}), () => void api('DELETE', `/api/media/${it.id}`).then(r => {
         if (!r.ok) { toast(uiText('uiLiedjes.verwijderenLukteNiet')); return }
         lbItems.splice(lbAt, 1); lbAt = Math.min(lbAt, lbItems.length - 1);
         if (lbItems.length) drawLb(); else lb?.close();

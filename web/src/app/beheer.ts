@@ -702,7 +702,7 @@ async function drawPlanRequests(box:HTMLElement) {
       const v=(k:string)=>(f.elements.namedItem(k) as HTMLInputElement).value;
       const until=untilOf(v('until'));
       const res=await adm('POST','/api/admin/plan-requests/'+f.dataset.planReq,{approve,note:v('note'),...(approve&&until?{until}:{})});
-      if(saved(res,approve?uiText('uiBeheer.goedgekeurdDeBandHeeftHet'):'Afgewezen.'))await reload();
+      if(saved(res,approve?uiText('uiBeheer.goedgekeurdDeBandHeeftHet'):uiText('adminMsg.decline')))await reload();
     };
     f.onsubmit=e=>{e.preventDefault();decide(true)};
     f.querySelector<HTMLButtonElement>('[data-reject]')!.onclick=()=>decide(false);
@@ -791,10 +791,10 @@ async function drawRequests(body: HTMLElement) {
       if (saved(await adm('POST', `/api/admin/requests/${t.dataset.approve}`, { approve: true, note: note === true ? '' : note }), 'Toegelaten.')) await admissionDecision(body,drawRequests);
       return;
     }
-    if (t.dataset.approve) { if (saved(await adm('POST', `/api/admin/requests/${t.dataset.approve}`, { approve: true }), 'Goedgekeurd.')) await admissionDecision(body,drawRequests); return }
+    if (t.dataset.approve) { if (saved(await adm('POST', `/api/admin/requests/${t.dataset.approve}`, { approve: true }), uiText('adminMsg.approve'))) await admissionDecision(body,drawRequests); return }
     const note = await modal({ title: uiText('uiBeheer.aanvraagAfwijzen'), icon: 'x', ok: uiText('uiLiedjes.afwijzen'), field: { label: uiText('uiBeheer.berichtVoorDeAanvragerOptioneel'), optional: true }, note: uiText('uiBeheer.ditBerichtZietAlleenDe') });
     if (note === null) return;
-    if (saved(await adm('POST', `/api/admin/requests/${t.dataset.reject}`, { approve: false, note: note === '-' || note === true ? '' : note }), 'Afgewezen.')) await admissionDecision(body,drawRequests);
+    if (saved(await adm('POST', `/api/admin/requests/${t.dataset.reject}`, { approve: false, note: note === '-' || note === true ? '' : note }), uiText('adminMsg.decline'))) await admissionDecision(body,drawRequests);
   };
 }
 
@@ -944,12 +944,12 @@ async function drawBand(body:HTMLElement,id:number) {
   picker.onchange=async()=>{if(draft()||!await put({plan:picker.value}))picker.value=b.plan};
   const allow=box.querySelector<HTMLInputElement>('[data-allow]')!;
   allow.onchange=async()=>{if(draft()||!await put({allowed:allow.checked}))allow.checked=b.allowed};
-  box.querySelector<HTMLButtonElement>('[data-statebtn]')!.onclick=()=>{if(!draft())stateDialog(b,x=>put({status:x},'Status opgeslagen.'))};
+  box.querySelector<HTMLButtonElement>('[data-statebtn]')!.onclick=()=>{if(!draft())stateDialog(b,x=>put({status:x},uiText('adminMsg.change')))};
   box.querySelector<HTMLButtonElement>('[data-badges]')!.onclick=()=>{if(!draft())badgeDialog(b,()=>{if(body.isConnected)void reload()})};
   box.querySelector<HTMLButtonElement>('[data-unreview]')?.addEventListener('click',()=>{if(!draft())void put({invite_review:false},'Uitnodigingen weer vrij.')});
   const until=box.querySelector<HTMLFormElement>('#admUntil')!;
-  until.onsubmit=e=>{e.preventDefault();const v=untilOf((until.elements.namedItem('until') as HTMLInputElement).value);if(!draft())void put({plan_until:v||null},v?'Einddatum opgeslagen.':'Einddatum gewist.')};
-  until.querySelector<HTMLButtonElement>('[data-until-clear]')?.addEventListener('click',()=>{if(!draft())void put({plan_until:null},'Einddatum gewist.')});
+  until.onsubmit=e=>{e.preventDefault();const v=untilOf((until.elements.namedItem('until') as HTMLInputElement).value);if(!draft())void put({plan_until:v||null},v?uiText('adminMsg.date'):uiText('adminMsg.clear'))};
+  until.querySelector<HTMLButtonElement>('[data-until-clear]')?.addEventListener('click',()=>{if(!draft())void put({plan_until:null},uiText('adminMsg.clear'))});
   const log=$('admBandLog');
   await Promise.all([drawStorage($('admStorage'),id,true),
     adm<Page<Entry>>('GET','/api/admin/log?page=1&band='+id).then(res=>{
@@ -1069,12 +1069,12 @@ async function drawChain(body: HTMLElement) {
         const r = await adm('PUT', url + '/' + x.id, change);
         if (saved(r, message) || r.status === 409) await load(x.id);
       };
-      el.querySelector<HTMLButtonElement>('[data-switch]')!.onclick = () => save({action: x.paused ? 'resume' : 'pause'}, x.paused ? 'Uitnodigingen hervat.' : 'Uitnodigingen gepauzeerd.');
+      el.querySelector<HTMLButtonElement>('[data-switch]')!.onclick = () => save({action: x.paused ? 'resume' : 'pause'}, x.paused ? uiText('adminMsg.again') : uiText('adminMsg.pause'));
       const form = el.querySelector('form')!;
       form.onsubmit = e => {
         e.preventDefault();
         const quota = Number(new FormData(form).get('quota'));
-        if (quota !== x.quota) void save({action:'quota', previous:x.quota, quota}, 'Limiet opgeslagen.');
+        if (quota !== x.quota) void save({action:'quota', previous:x.quota, quota}, uiText('adminMsg.limitSaved'));
       };
       el.querySelector<HTMLButtonElement>('[data-freeze]')!.onclick = async () => {
         const targets = [];
@@ -1159,14 +1159,14 @@ async function drawAdmins(body: HTMLElement) {
     if (tr) {
       const id = +(tr.dataset.lift ?? tr.dataset.unfreeze ?? tr.dataset.resume!);
       const body_ = tr.dataset.lift ? { lift_probation: true } : tr.dataset.resume ? { resume_invites: true } : { unfreeze: true };
-      if (saved(await adm('PUT', `/api/admin/accounts/${id}/trust`, body_), tr.dataset.lift ? 'Proeftijd opgeheven.' : tr.dataset.resume ? 'Uitnodigingen hervat.' : 'Bevriezing opgeheven.')) drawAdmins(body);
+      if (saved(await adm('PUT', `/api/admin/accounts/${id}/trust`, body_), tr.dataset.lift ? 'Proeftijd opgeheven.' : tr.dataset.resume ? uiText('adminMsg.again') : 'Bevriezing opgeheven.')) drawAdmins(body);
       return;
     }
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-grant],[data-revoke]');
     if (!t) return;
     const id = +(t.dataset.grant ?? t.dataset.revoke!), on = !!t.dataset.grant;
     arm(t, on ? uiText('uiBeheer.echtBeheerderMaken') : uiText('uiBeheer.echtIntrekken'), async () => {
-      if (saved(await adm('PUT', `/api/admin/accounts/${id}/admin`, { on }), on ? 'Beheerder gemaakt.' : uiText('request.withdrawn'))) {
+      if (saved(await adm('PUT', `/api/admin/accounts/${id}/admin`, { on }), on ? uiText('adminMsg.grant') : uiText('request.withdrawn'))) {
         if (!on && id === ov!.me) { location.reload(); return }
         drawAdmins(body);
       }
@@ -1309,7 +1309,7 @@ async function drawReports(body: HTMLElement) {
         note: uiText('uiBeheer.verwijderenHaaltDeInloggegevensApparaten') });
       if (ok !== true) return;
     }
-    const msg: Record<string, string> = { hide: uiText('uiBeheer.verborgenDePersoonKrijgtUitleg'), freeze: uiText('uiBeheer.bevrorenDePersoonKrijgtUitleg'), readonly: uiText('uiBeheer.deBandStaatOpAlleen'), dismiss: 'Afgewezen.', remove: uiText('uiBeheer.hetAccountIsVerwijderd') };
+    const msg: Record<string, string> = { hide: uiText('uiBeheer.verborgenDePersoonKrijgtUitleg'), freeze: uiText('uiBeheer.bevrorenDePersoonKrijgtUitleg'), readonly: uiText('uiBeheer.deBandStaatOpAlleen'), dismiss: uiText('adminMsg.decline'), remove: uiText('uiBeheer.hetAccountIsVerwijderd') };
     if (saved(await adm('POST', `/api/admin/reports/${c.dataset.reportCard}`, { action, days, reason }), msg[action])) reload();
   };
 }
@@ -1562,7 +1562,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
   box.innerHTML=`<div class="admrow"><h3 class="grow">${icon('wave')} ${uiText('uiBeheer.opslagVanOpnames')}</h3>${fixed?'':`<span class="admpill${stWarn?' warn':''}" data-storage-state>${esc(worker?.name&&worker.machine?worker.name+' · ':'')}${esc(stLabel)}</span>`}<button class="sm" data-refresh>${uiText('uiLiedjes.vernieuwen')}</button></div>
     ${!fixed&&stHint?`<p class="small admworkerhint${stWarn?' warn':''}" data-storage-hint>${stHint}</p>`:''}
     ${!fixed&&worker?.machine?`<p class="small" data-protection>${storageProtection(worker)}</p>`:''}
-    ${!fixed?`<p class="small" data-durable><b>${esc(labels[data.default]||uiText('uiOverleg.opDezeServer'))}</b> · ${storageSize(totals('LocalBytes'))} ${uiText('uiBeheer.aanOpnamesEn')} ${storageSize(totals('LocalPartBytes'))} ${uiText('uiBeheer.aanSporenLokaal')} ${worker?.machine?`Afspeelcache ${storageSize(worker.cache)} ${uiText('uiBeheer.vanMaximaal')} ${storageSize(worker.limit)}.`:''}</p>`:''}
+    ${!fixed?`<p class="small" data-durable><b>${esc(labels[data.default]||uiText('uiOverleg.opDezeServer'))}</b> · ${storageSize(totals('LocalBytes'))} ${uiText('uiBeheer.aanOpnamesEn')} ${storageSize(totals('LocalPartBytes'))} ${uiText('uiBeheer.aanSporenLokaal')} ${worker?.machine?`${uiText('adminMsg.cache', {used:storageSize(worker.cache),max:storageSize(worker.limit)})}`:''}</p>`:''}
     <p class="small" data-space>${space.known?size(space.free)+' vrij':uiText('ov.noFree')} · ${size(space.reserve)} reserve · ${size(space.pending)} ${uiText('uiBeheer.voorLopendeUploads')}</p>
     ${space.paused?`<p role="alert">${uiText('uiBeheer.weinigSchijfruimteVerwerkingWachtTot')}</p>`:''}
     ${(worker||data.s3)&&totals('Total','Media')?`<h4>${worker?'Op '+(worker.name||'de opslagmachine'):uiText('uiBeheer.inS3')} · ${fixed?uiText('uiBand.dezeBand'):uiText('uiBeheer.alleBands')}</h4>
@@ -1608,7 +1608,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
       button.hidden=true;
       const policy=choice.value;
       const res=await adm('PUT','/api/admin/storage',{band:id,policy});
-      if(saved(res,'Opslagkeuze bewaard.'))await drawStorage(box,current(),fixed,report);
+      if(saved(res,uiText('adminMsg.saved')))await drawStorage(box,current(),fixed,report);
       else button.hidden=false;
     };
   };
@@ -1880,7 +1880,7 @@ async function drawPleinen(body: HTMLElement) {
     if (rj) {
       const note = await modal({ title: uiText('copy.reject'), icon: 'x', ok: uiText('uiLiedjes.afwijzen'), field: { label: uiText('uiBeheer.waaromDeBandZietDit') } });
       if (note === null) return;
-      if (saved(await adm('POST', `/api/admin/pleinen/${rj.dataset.preject}`, { approve: false, note: note === '-' || note === true ? '' : note }), 'Afgewezen.')) drawPleinen(body);
+      if (saved(await adm('POST', `/api/admin/pleinen/${rj.dataset.preject}`, { approve: false, note: note === '-' || note === true ? '' : note }), uiText('adminMsg.decline'))) drawPleinen(body);
       return;
     }
     if (st) { const id = st.closest<HTMLElement>('[data-plein]')!.dataset.plein; if (saved(await adm('PUT', `/api/admin/pleinen/${id}`, { state: st.dataset.pstate }))) drawPleinen(body) }

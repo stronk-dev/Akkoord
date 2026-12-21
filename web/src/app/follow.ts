@@ -593,7 +593,7 @@ const takeDate = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'shor
 const takeDay = (t: PracticeTake) => takeDate.format(new Date(t.day + 'T12:00'));
 const takeLabel = (id: string, t: PracticeTake) => aliases[id as keyof typeof aliases] || 'Take · ' + takeDay(t);
 function takeDescription(t: PracticeTake) {
-  const kind = t.kind === 'take' ? 'Gepubliceerde take' : t.kind === 'home' ? 'Thuisopname' : 'Hoofdstuk';
+  const kind = t.kind === 'take' ? uiText('socialMsg.published') : t.kind === 'home' ? uiText('socialMsg.home') : uiText('socialMsg.chapter');
   return [t.helping ? uiText('premfilm.join') : t.private ? 'Eigen ronde' : kind, takeDay(t), t.title || t.name,
     fmtClock(t.start) + '–' + fmtClock(t.end)].filter(Boolean).join(' · ');
 }
@@ -652,7 +652,7 @@ function drawTempo() {
   actions.querySelector<HTMLButtonElement>('[data-a=pattern]')!.hidden=!editable;
   save.hidden=!(editable && (bpmSet || pendingTempo));
   actions.querySelector<HTMLButtonElement>('[data-a=tempo-forget]')!.hidden=save.hidden || !pendingTempo;
-  save.textContent=!bpmSet && pendingTempo ? `Controleer ${pendingTempo} bpm…` : uiText('uiShell.alsLiedtempoBewaren');
+  save.textContent=!bpmSet && pendingTempo ? uiText('socialMsg.tempo', {tempo:pendingTempo}) : uiText('uiShell.alsLiedtempoBewaren');
   $('dkMeter').textContent = `${meter.beats}/${meter.unit}`;
   const groups = accentGroups(meter);
   const pattern = [groups.length > 1 ? groups.join('+') : '', meter.subdivision===3 ? 'triolen' : meter.subdivision===2 ? 'twee per tel' : ''].filter(Boolean).join(' · ');

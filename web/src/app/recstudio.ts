@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // The recording editor ("Bewerken", /opnames/{id}/bewerken): a full-window
 // shell over the app for one recording (UX §4d). Listening stays the simple
 // view in recordings.ts; this is where segments, levels and detection
@@ -484,7 +484,7 @@ function pickHtml(): string {
   const r = rec()!, keep = (c: Chapter) => Math.max(0, c.end - c.start - r.skips.reduce((a, k) => a + Math.max(0, Math.min(c.end, k.end) - Math.max(c.start, k.start)), 0));
   return `<section class="re-card re-pick"><h3>${icon('share')} ${uiText('uiOpnames.selectieVoorEenEigenOpname')}</h3>
     <ol class="re-pl">${chs.map(c => `<li><b>${esc(takeLine(takeName(c, songTitle, uiText('firstday.untitled'))))}</b> <span class="rtime small">${clock(keep(c))}</span></li>`).join('')}</ol>
-    <p class="small">${chs.length} ${chs.length === 1 ? 'liedje' : 'liedjes'}, samen ${clock(chs.reduce((a, c) => a + keep(c), 0))}${uiText('uiOpnames.deBandKrijgtEenAparte')} ${r.visibility === 'private' ? uiText('uiOpnames.dezeOpnameBlijftPrive2') : ''}</p>
+    <p class="small">${tn('firstday.song',chs.length)}${uiText('musicMsg.total')} ${clock(chs.reduce((a, c) => a + keep(c), 0))}${uiText('uiOpnames.deBandKrijgtEenAparte')} ${r.visibility === 'private' ? uiText('uiOpnames.dezeOpnameBlijftPrive2') : ''}</p>
     <div class="row"><button class="sm pri" data-e="pubsel">${icon('share')} ${uiText('uiOpnames.selectiePublicerenAlsEigenOpname')}</button><button class="sm" data-e="pickall">${uiText('learn.allSongs')}</button><button class="sm" data-e="picknone">${uiText('firstday.erase')}</button></div>
   </section>`;
 }
@@ -495,7 +495,7 @@ function levelHtml(): string {
   return `<details class="re-card re-level" id="reLevel"${load('akkoord.re.level', true) ? ' open' : ''}><summary><h3>${icon('gain')} ${uiText('uiOpnames.niveau')}</h3> <b class="small" id="reLvlSum">${L.fmtDb(L.recDb(l))}</b></summary>
     <div class="re-normrow">
       <button class="sm" data-e="norm" id="reNorm" aria-pressed="${l.norm}" data-tip="${proxy ? uiText('uiOpnames.normaliserenDeServerMaakteEen') : uiText('uiOpnames.normaliserenAkkoordZetHetLuide')}">${icon('auto')} ${uiText('uiOpnames.normaliseren')}</button>
-      <span class="small">${l.norm ? `${proxy ? 'server, ' : ''}≈ ${L.fmtDb(l.normDb)}` : 'uit'}</span>
+      <span class="small">${l.norm ? `${proxy ? 'server, ' : ''}≈ ${L.fmtDb(l.normDb)}` : uiText('uiShell.uit')}</span>
     </div>
     <label class="re-f" data-tip="${uiAttribute('uiOpnames.hetVolumeVanDeHele')}">Volume hele opname
       <span class="re-gainrow"><input type="range" id="reGain" min="${L.MIN_REC_GAIN}" max="${L.MAX_REC_GAIN}" step="0.5" value="${l.gain}"><input type="number" id="reGainN" min="${L.MIN_REC_GAIN}" max="${L.MAX_REC_GAIN}" step="0.5" value="${l.gain}" aria-label="${uiAttribute('uiOpnames.volumeInDB')}"> dB</span></label>
@@ -508,7 +508,7 @@ function drawLevels() {
   if (!el || !rec()) return;
   if (!lv) { el.textContent = uiText('uiOpnames.nogGeenGolfvormOmHet'); return }
   const peak = L.peakAfter(lv.amp, lv.step, dbAt), clip = L.clipping(lv.amp, lv.step, dbAt);
-  el.innerHTML = `${uiText('uiOpnames.piekNaVersterking')} <b>${L.fmtDb(peak).replace(' dB', ' dBFS')}</b>${clip.bins ? ` · <span class="re-clip">${icon('warn')} te hard op ${clip.spans.length} ${clip.spans.length === 1 ? 'plek' : 'plekken'}</span> <button class="sm" data-e="clipnext">${uiText('chart.pitch')}</button> <button class="sm" data-e="clipfix" data-tip="${uiAttribute('uiOpnames.hetVolumeZoVerOmlaag')}">${uiText('uiOpnames.oplossen')}</button>` : ` ${uiText('uiOpnames.nietsTeHard')}`}${rec()!.peak_ref == null && !rec()!.peak_rate ? `<br>${uiText('uiOpnames.hetNiveauVanDezeOpname')}` : ''}`;
+  el.innerHTML = `${uiText('uiOpnames.piekNaVersterking')} <b>${L.fmtDb(peak).replace(' dB', ' dBFS')}</b>${clip.bins ? ` · <span class="re-clip">${icon('warn')} ${uiText(clip.spans.length === 1 ? 'musicMsg.clip' : 'musicMsg.clips',{n:clip.spans.length})}</span> <button class="sm" data-e="clipnext">${uiText('chart.pitch')}</button> <button class="sm" data-e="clipfix" data-tip="${uiAttribute('uiOpnames.hetVolumeZoVerOmlaag')}">${uiText('uiOpnames.oplossen')}</button>` : ` ${uiText('uiOpnames.nietsTeHard')}`}${rec()!.peak_ref == null && !rec()!.peak_rate ? `<br>${uiText('uiOpnames.hetNiveauVanDezeOpname')}` : ''}`;
 }
 
 function suggHtml(): string {
@@ -960,7 +960,7 @@ function audition() {
   for (const k of r.skips) { const d = t >= k.start && t <= k.end ? 0 : Math.min(Math.abs(t - k.start), Math.abs(t - k.end)); if (d < bd) { bd = d; best = k } }
   if (!best) { toast(uiText('uiOpnames.erWordtNietsOvergeslagen')); return }
   const plan = auditionPlan(best, dur());
-  if (plan.length) { P.playPlan(plan); toast(`Knip ${clock(best.start)}–${clock(best.end)}: 3 seconden ervoor, dan erna.`, 3000) }
+  if (plan.length) { P.playPlan(plan); toast(uiText('musicMsg.cut',{start:clock(best.start),end:clock(best.end)}), 3000) }
 }
 
 function keepInView(t: number) { if (t < view.start || t > view.start + view.span) { view = V.centerOn(view, t, dur()); drawCanvas() } }
@@ -989,7 +989,7 @@ function ctxItems(t: number): CtxItem[] {
 // ---------- shortcuts ----------
 const KEYS: [string, string][] = uiTable(() => ([
   [uiText('chart.space'), uiText('uiOpnames.afspelenPauze')], [uiText('uiOpnames.jKL'), uiText('uiOpnames.terugStopVooruitLNog')], ['← / →', uiText('uiOpnames.n5SecondenTerugVooruitOf')],
-  ['Shift + ← / →', 'Vorig / volgend segment'], ['Alt + PageUp / PageDown', 'Vorig / volgend segment kiezen'], ['Esc', 'Rand of venster loslaten'],
+  ['Shift + ← / →', uiText('musicMsg.segment')], ['Alt + PageUp / PageDown', uiText('musicMsg.chooseSegment')], ['Esc', uiText('musicMsg.release')],
   ['S', uiText('uiOpnames.splitsenOpDeAfspeelpositie')], ['V', uiText('uiOpnames.samenvoegenMetHetVolgendeSegment')], ['O', uiText('uiOpnames.overslaanAanUit')], ['Enter', uiText('uiOpnames.koppelenAanLiedje2')], ['N', uiText('uiOpnames.pauzeWordtLiedje')], ['Delete', uiText('uiOpnames.liedjeVerwijderenWordtPauze')],
   ['A', uiText('uiOpnames.knipBeluisteren')], ['R', uiText('uiOpnames.gekozenSegmentHerhalen')], ['B', uiText('uiOpnames.speelZoalsDeBandHoort2')], ['M', uiText('uiOpnames.markeringOpDeAfspeelpositie')],
   ['+ / −', uiText('uiOpnames.inUitzoomen')], ['F', uiText('uiOpnames.segmentPassend')], ['0', uiText('uiOpnames.allesInBeeld')], [uiText('uiOpnames.shiftCmdKlik'), uiText('uiOpnames.liedjeKiezenVoorSelectiePubliceren')], [uiText('uiOpnames.ctrlCmdZ'), uiText('uiAgenda.ongedaanMaken')], [uiText('uiOpnames.shiftCtrlCmdZ'), uiText('uiOpnames.opnieuw')], ['?', uiText('uiOpnames.dezeLijst')],

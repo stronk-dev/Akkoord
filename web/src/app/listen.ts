@@ -205,11 +205,11 @@ const ICONS = { off: 'voloff', low: 'vollow', mid: 'volmid', high: 'volhigh' } a
 const btnIcon = () => icon(ICONS[V.level(vol, muted)]);
 function tipOf(el: HTMLElement): string {
   if (el.dataset.lvOff) return el.dataset.lvOff;
-  const now = `Volume: ${V.volText(capped(el), muted)}`;
+  const now = `${uiText('uiOpnames.volume')}: ${V.volText(capped(el), muted)}`;
   const cap = el.dataset.lvCap ? ` ${el.dataset.lvCap}` : '';
   return isPop(el) && !el.classList.contains('vc-in')
-    ? `${now}. ${verb('click')} ${uiText('uiOpnames.voorDeSchuif')} ${byPointer('dubbelklik of lang indrukken', 'lang drukken')}${uiText('uiOpnames.terugNaar100')}${cap}`
-    : `${now}. ${verb('click')}: ${muted ? uiText('uiOpnames.geluidAan') : uiText('uiOpnames.geluidUit')}; ${byPointer('dubbelklik of lang indrukken', 'lang drukken')}${uiText('uiOpnames.terugNaar100')}${cap}`;
+    ? `${now}. ${verb('click')} ${uiText('uiOpnames.voorDeSchuif')} ${byPointer(uiText('musicMsg.double'), uiText('musicMsg.hold'))}${uiText('uiOpnames.terugNaar100')}${cap}`
+    : `${now}. ${verb('click')}: ${muted ? uiText('uiOpnames.geluidAan') : uiText('uiOpnames.geluidUit')}; ${byPointer(uiText('musicMsg.double'), uiText('musicMsg.hold'))}${uiText('uiOpnames.terugNaar100')}${cap}`;
 }
 const capped = (el: HTMLElement) => (el.dataset.lvCap ? Math.min(1, vol) : vol);
 
@@ -232,7 +232,7 @@ function drawOne(el: HTMLElement) {
     const ic = V.level(vol, muted);
     if (b.dataset.ic !== ic) { b.dataset.ic = ic; b.innerHTML = btnIcon() }
     b.dataset.tip = tipOf(el);
-    if (pop) { b.setAttribute('aria-label', off ? uiText('uiOpnames.volumeNietInTeStellen') : `Volume, ${V.volText(capped(el), muted)}`); b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', String(popFor === el)); b.removeAttribute('aria-pressed') }
+    if (pop) { b.setAttribute('aria-label', off ? uiText('uiOpnames.volumeNietInTeStellen') : `${uiText('uiOpnames.volume')}, ${V.volText(capped(el), muted)}`); b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', String(popFor === el)); b.removeAttribute('aria-pressed') }
     else { b.setAttribute('aria-label', uiText('uiOpnames.geluidUit2')); b.setAttribute('aria-pressed', String(muted)); b.removeAttribute('aria-haspopup'); b.removeAttribute('aria-expanded') }
   }
   el.classList.toggle('vc-muted', muted);
@@ -296,7 +296,7 @@ function flash(scope: HTMLElement) {
   const c = scope.querySelector<HTMLElement>('[data-lv]') ?? scope;
   let f = document.getElementById('lvFlash');
   if (!f) { f = Object.assign(document.createElement('div'), { id: 'lvFlash' }); f.setAttribute('role', 'status'); document.body.append(f) }
-  f.textContent = `Volume ${V.volText(vol, muted)}`;
+  f.textContent = `${uiText('uiOpnames.volume')} ${V.volText(vol, muted)}`;
   f.hidden = false;
   anchorPopup(f, c.getBoundingClientRect(), { align: 'end' });
   clearTimeout(flashT); flashT = window.setTimeout(() => { f!.hidden = true }, 1100);

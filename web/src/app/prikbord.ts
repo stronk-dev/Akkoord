@@ -1,5 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
-import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { localizeLabel, locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as tx } from './i18n.ts';
 import { coffeeButton } from './coffee.ts';
 import { offerTrial } from './trialinvite.ts';
@@ -190,7 +190,7 @@ function stateLine(p: Post): string {
   if (d <= 0) return `<span class="st gone">${uiText('uiOpnames.verlopen')}</span>`;
   return d === 1 ? 'Verloopt morgen' : `${uiText('uiOpnames.nog')} ${d} dagen`;
 }
-const posted = (p: Post) => new Date(p.created_at * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' });
+const posted = (p: Post) => new Date(p.created_at * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
 
 /** "Gezocht: basgitaar" (as the server's PostTitle). */
 export function postTitle(p: Post): string {
@@ -424,7 +424,7 @@ async function showSearches(main: HTMLElement) {
   main.innerHTML = `<header>${back('/scene/prikbord', uiText('uiScene.terugNaarHetPrikbord'))}${icon('bell')}<h2>${uiText('uiScene.zoekopdrachten')}</h2></header>
     <div class="pkwrap" id="pkSearches">
       <p class="small">${uiText('uiScene.eenBewaardeZoekopdrachtWachtOp')} ${max}.</p>
-      ${xs.length ? `<ul class="pkitems">${xs.map(x => `<li data-search="${x.id}"><div><b>${esc(describeSearch(x))}</b>${x.paused ? ' <span class="small">(gepauzeerd)</span>' : ''}<br><span class="small">${uiText('uiAgenda.sinds')} ${esc(new Date(x.created_at * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }))}</span></div>
+      ${xs.length ? `<ul class="pkitems">${xs.map(x => `<li data-search="${x.id}"><div><b>${esc(describeSearch(x))}</b>${x.paused ? ' <span class="small">(gepauzeerd)</span>' : ''}<br><span class="small">${uiText('uiAgenda.sinds')} ${esc(new Date(x.created_at * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }))}</span></div>
         <span class="acts"><button class="sm" data-pause="${x.id}" data-on="${x.paused ? 0 : 1}">${icon(x.paused ? 'play' : 'pause')} ${x.paused ? 'Hervatten' : uiText('learn.pause')}</button>
         <button class="sm" data-del="${x.id}" aria-label="${uiAttribute('firstday.delete')}">${icon('x')} ${uiText('firstday.delete')}</button></span></li>`).join('')}</ul>`
         : `<div class="pkempty"><p><b>${uiText('uiScene.nogGeenZoekopdrachten')}</b></p><p class="small">${uiText('uiScene.kiesFiltersOpHetPrikbord')} <i>${uiText('uiScene.laatMeWeten')}</i>.</p><a class="btn sm" href="/scene/prikbord">${uiText('firstchannel.goBoard')}</a></div>`}
@@ -510,13 +510,13 @@ function ownerHtml(c: Page): string {
   const owner = manage ? `<div class="pkowner" id="pkOwner">${!p.closed_at ? `<a class="btn sm" href="/scene/prikbord/${p.id}/bewerken">${icon('pencil')} ${uiText('firstchannel.edit')}</a>
       <button class="sm" data-a="renew" data-tip="${uiAttribute('uiOpnames.nog')} ${30} dagen vanaf vandaag">${icon('repeat')} ${uiText('uiScene.verlengen')}</button>
       <button class="sm" data-a="close" aria-haspopup="menu">${icon('check')} ${uiText('firstcard.close')}</button>` : `<span class="small">${uiText('uiScene.gesloten')} ${p.outcome === 'gevonden' ? 'gevonden' : uiText('uiScene.nietMeerNodig')}.</span>`}
-      <span class="small">${live ? `Verloopt ${new Date(p.expires_at * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })}.` : p.closed_at ? '' : uiText('uiScene.verlopenNiemandZietHetMeer')}</span></div>`
+      <span class="small">${live ? uiText('socialMsg.expires', {day: new Date(p.expires_at * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}) : p.closed_at ? '' : uiText('uiScene.verlopenNiemandZietHetMeer')}</span></div>`
     : `<p class="small" id="pkOwner">${uiText('uiScene.eenLidBeheertDeBerichten')}</p>`;
   if (p.band) {
     const rs = c.reactions ?? [];
     return `${owner}<section class="pksec" id="pkReactions"><h3>${icon('chat')} ${uiText('uiOverleg.reacties')} <span class="pkcount">${p.open ?? 0} ${uiText('uiBand.van')} ${c.cap} open</span></h3>
       <p class="small">${uiText('uiScene.alleenJullieBandZietDe')} ${p.kind === 'support' ? uiText('uiScene.bijEenMatchOpenenJullie') : c.lid ? `<b>${uiText('uiScene.kennismaken')}</b>${uiText('uiScene.jeKiestEenGesprekMet')} <b>${uiText('uiScene.latenLiggen')}</b> ${uiText('uiScene.haaltDeReactieWegZonder')}` : uiText('uiScene.eenLidBeslist')} ${uiText('uiBand.bij')} ${c.cap} ${uiText('uiScene.openReactiesStaatHetBericht')}</p>
-      ${rs.length ? `<ul class="pkitems">${rs.map(x => `<li data-reaction="${x.id}" class="${x.state === 'accepted' ? 'done' : ''}"><div><b>${esc(x.who)}</b>${x.band ? ` · <a href="/scene/bands/${x.band}">${uiText('bandtab.bandpagina')}</a> <span class="small">${esc([x.region_name, ...(x.genres ?? [])].filter(Boolean).join(' · '))}</span>` : ''}${knowsHint(x.knows, true)} <span class="small">${esc(new Date(x.at * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }))}</span><p>${esc(x.text)}</p></div>
+      ${rs.length ? `<ul class="pkitems">${rs.map(x => `<li data-reaction="${x.id}" class="${x.state === 'accepted' ? 'done' : ''}"><div><b>${esc(x.who)}</b>${x.band ? ` · <a href="/scene/bands/${x.band}">${uiText('bandtab.bandpagina')}</a> <span class="small">${esc([x.region_name, ...(x.genres ?? [])].filter(Boolean).join(' · '))}</span>` : ''}${knowsHint(x.knows, true)} <span class="small">${esc(new Date(x.at * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }))}</span><p>${esc(x.text)}</p></div>
         <span class="acts">${x.state === 'accepted' ? (x.conv ? `<a class="btn sm" href="/overleg/${x.conv}">${icon('chat')} ${uiText('context.chat')}</a>` : x.direct ? `<span class="small">${uiText('uiScene.gesprekMetZNTweeen')}</span>` : `<a class="btn sm" href="/overleg/ruimte/${x.space}">${icon('space')} ${uiText('uiScene.ruimte')}</a>`)
           : c.lid ? `<button class="sm pri" data-accept="${x.id}">${icon('check')} ${p.kind === 'support' ? 'Ruimte openen' : 'Kennismaken'}</button><button class="sm" data-ignore="${x.id}">${uiText('uiScene.latenLiggen')}</button>` : ''}
           ${c.lid && live && p.kind === 'gezocht' && x.state === 'accepted' && (x.conv || x.space) ? trialButton : ''}

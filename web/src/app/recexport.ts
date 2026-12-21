@@ -221,7 +221,7 @@ async function opusOf(src: ReturnType<typeof fileBytes>, cond: Condenser, rate: 
       while (at - ctx.currentTime > 8) {
         if (job?.cancel) throw new Error('cancelled');
         await new Promise(r => setTimeout(r, 250));
-        progress(Math.min(1, (ctx.currentTime - t0) / secs), `Opnemen in Opus: ${clock(ctx.currentTime - t0)} ${uiText('uiAgenda.van')} ${clock(secs)}`);
+        progress(Math.min(1, (ctx.currentTime - t0) / secs), uiText('musicMsg.opus',{elapsed:clock(ctx.currentTime - t0),duration:clock(secs)}));
       }
       if (cond.done) break;
     }
@@ -229,7 +229,7 @@ async function opusOf(src: ReturnType<typeof fileBytes>, cond: Condenser, rate: 
     while (ctx.currentTime < at + 0.2) {
       if (job?.cancel) throw new Error('cancelled');
       await new Promise(r => setTimeout(r, 250));
-      progress(Math.min(1, (ctx.currentTime - t0) / secs), `Opnemen in Opus: ${clock(ctx.currentTime - t0)} ${uiText('uiAgenda.van')} ${clock(secs)}`);
+      progress(Math.min(1, (ctx.currentTime - t0) / secs), uiText('musicMsg.opus',{elapsed:clock(ctx.currentTime - t0),duration:clock(secs)}));
     }
   } finally {
     if (mr.state !== 'inactive') mr.stop();

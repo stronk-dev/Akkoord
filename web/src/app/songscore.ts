@@ -24,8 +24,8 @@ export function rhythmSvg(beats: readonly RhythmBeat[], title: string) {
     }
   }
   const words = count === 1 ? (hits ? uiText('uiLiedjes.gespeeldOpDeLaatsteAvond') : uiText('uiLiedjes.nietGespeeldOpDeLaatste'))
-    : `Gespeeld op ${hits} ${uiText('uiLiedjes.vanDeLaatste')} ${count} avonden`;
-  const label = (title ? title + ': ' : '') + words + (gigs ? `, waarvan ${gigs} ${uiText('uiLiedjes.keerOpEenOptreden')}` : '');
+    : uiText('musicMsg.nights',{hits,count});
+  const label = (title ? title + ': ' : '') + words + (gigs ? uiText('musicMsg.gigs',{gigs}) : '');
   return staffSvg(w, 30, label, ink, 'sl-rhythm');
 }
 

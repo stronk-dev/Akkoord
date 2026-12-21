@@ -94,7 +94,7 @@ function describe(r: P.PRec, l: Line): { ctx: string; title: string; links: stri
     case 'take': ctx = `${uiText('context.take')}${r.day ? ` · ${esc(dayText(r.day))}` : ''}`; break;
     case 'chapter': {
       const i = P.boundChapter();
-      ctx = i >= 0 ? `Hoofdstuk ${i + 1} ${uiText('uiAgenda.van')} ${recLink}` : `${uiText('uiOpnames.eenStukVan')} ${recLink}`;
+      ctx = i >= 0 ? uiText('musicMsg.chapter',{ n:i+1, recording:recLink }) : `${uiText('uiOpnames.eenStukVan')} ${recLink}`;
       title = i >= 0 ? chTitle(r, i) : here || title;
       break;
     }
@@ -128,7 +128,7 @@ function timelineBar(chapter: boolean, r?: P.PRec, l?: Line) {
 function loopButtons(l: Line) {
   const loop = P.currentLoop();
   return `<span class="np-ab">${loop ? `<button class="sm on" data-n="abx" aria-pressed="true" data-tip="${uiAttribute('uiOpnames.herhalenUitzetten')}">${icon('repeat')} ${clock(toV(l, loop.start))}–${clock(toV(l, loop.end))} ${uiText('uiLiedjes.uit')}</button>`
-        : `<button class="sm" data-n="ab" aria-pressed="${abA !== null}" data-tip="${abA === null ? uiText('uiOpnames.herhalenZetAOpDeze') : uiText('uiOpnames.zetBHerhaalVanA')}">${icon('repeat')} ${abA === null ? 'A–B' : `A ${clock(toV(l, abA))} · zet B`}</button>${abA !== null ? `<button class="sm" data-n="abx" aria-label="${uiAttribute('uiOpnames.aWissen')}">${icon('x')}</button>` : ''}`}</span>`;
+        : `<button class="sm" data-n="ab" aria-pressed="${abA !== null}" data-tip="${abA === null ? uiText('uiOpnames.herhalenZetAOpDeze') : uiText('uiOpnames.zetBHerhaalVanA')}">${icon('repeat')} ${abA === null ? 'A–B' : uiText('musicMsg.setB',{time:clock(toV(l, abA))})}</button>${abA !== null ? `<button class="sm" data-n="abx" aria-label="${uiAttribute('uiOpnames.aWissen')}">${icon('x')}</button>` : ''}`}</span>`;
 }
 
 // Keep the order identical. Practice preserves these nodes during source
@@ -686,7 +686,7 @@ function slowerNow() {
   if (P.following()) { along?.slower(); return }
   const next = slowerRate(P.recordingSpeed(), audioRates);
   P.setSpeed(next);
-  toast(next === 1 ? 'Weer op normaal tempo.' : `Tempo ${Math.round(next * 100)}%, de toonhoogte blijft.`, 1800);
+  toast(next === 1 ? uiText('musicMsg.normal') : uiText('musicMsg.speed',{n:Math.round(next*100)}), 1800);
 }
 /** A pedal key mapped to a practice action (Ik → Instellingen → Pedaal) works wherever something plays, also on stage. */
 function pedalKey(e: KeyboardEvent) {

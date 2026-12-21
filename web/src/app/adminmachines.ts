@@ -12,7 +12,7 @@ import { t as labelText } from './i18n.ts';
 import { esc, toast, modal, formDialog, copy, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { videoRow, videoCSS, bindVideo } from './adminvideo.ts';
-import { bytes, freeOnDisk } from './units.ts';
+import { bytes } from './units.ts';
 import { cellText, delay, rowStatus, rowTitle, subjectTitle, summaryText, whyText, consequenceText,
   type OvMachine, type OvRow, type Overview } from './machinesview.ts';
 import type { PlacementReport } from './adminworkers.ts';
@@ -128,6 +128,7 @@ const reasons:Record<string,string>=uiTable(() => ({ missing:uiText('journeyAdmi
 const when=(t:number)=>t?new Date(t*1000).toLocaleString(locale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'}):uiText('uiBeheer.nogNooit');
 const date=(t:number)=>new Date(t*1000).toLocaleDateString(locale(),{day:'numeric',month:'short',year:'numeric'});
 const fact=(t:string,v:string)=>`<dt class="small">${t}</dt><dd>${v}</dd>`;
+const freeOnDisk=(size:number)=>uiText('adminMsg.diskFree', {size:bytes(size)});
 const reserves=[30,60,120,300,600,1800];
 
 /** What a machine says it can do, in words (the add dialog). */
@@ -264,7 +265,7 @@ async function chooseFolder(adm:Admin,m:OvMachine,kind:string,remove:boolean){
       const max=Math.min(cap||Infinity, Math.floor(g.total/2**20)-used, Math.floor(g.free/2**20)+(f?.budget_mib||0));
       budget.max=String(Math.round(max*2**20/1e6)/1000);
       budget.value=String(f?Math.round(f.budget_mib*2**20/1e6)/1000:Math.min(kind==='catalogue'?60:100,Number(budget.max)));
-      d.querySelector('#admFolderHint')!.textContent=`Maximaal ${bytes(max*2**20)} ${uiText('uiBeheer.opDezeSchijf')}`;
+      d.querySelector('#admFolderHint')!.textContent=uiText('adminMsg.limit', {size:bytes(max*2**20)});
     };
     for(const radio of form.querySelectorAll<HTMLInputElement>('[name=space]'))radio.onchange=select;
     select();
@@ -339,7 +340,7 @@ export function paintMove(root:HTMLElement,data:PlacementReport|null){
   const box=root.querySelector<HTMLElement>('[data-move-steps]');
   if(!box)return;
   const id=box.closest<HTMLElement>('[data-machine]')?.dataset.machine;
-  if(!data||data.worker?.machine!==id){box.textContent='Wachten op de opslagcontrole…';return}
+  if(!data||data.worker?.machine!==id){box.textContent=uiText('adminMsg.waitCheck');return}
   let total=0,done=0;
   for(const band of data.bands){
     const local=(band.override||data.default)==='local';
@@ -350,10 +351,10 @@ export function paintMove(root:HTMLElement,data:PlacementReport|null){
   const remaining=t.running+t.queued+t.waiting;
   const status=failed?`${failed} ${uiText('uiBeheer.overdrachtenMisluktControleerDeOpslag')}`:
     !data.worker?.connected?uiText('uiBeheer.geenVerbindingKopierenGaatVerder'):
-    remaining?`${t.running} ${uiText('uiLiedjes.bezig')} ${t.queued+t.waiting} in de wachtrij`:
+    remaining?`${t.running} ${uiText('uiLiedjes.bezig')} ${t.queued+t.waiting} ${uiText('adminMsg.queue')}`:
     done<total?uiText('uiBeheer.wachtenOpDeVolgendeControle'):total?uiText('uiBeheer.alleGekozenKopieenZijnGecontroleerd'):uiText('uiBeheer.nogGeenBestandenOmTe');
   const html=`${total?`<progress max="${total}" value="${done}" aria-label="${uiAttribute('uiBeheer.bestandenOpDeGekozenBestemming')}"></progress>
-    <p>${done} ${uiText('uiBeheer.van')} ${total} op de gekozen bestemming</p>`:''}<p${failed?' role="alert"':''}>${status}</p>`;
+    <p>${uiText('adminMsg.dest', {n:done,total})}</p>`:''}<p${failed?' role="alert"':''}>${status}</p>`;
   if(box.innerHTML!==html)box.innerHTML=html;
 }
 
@@ -379,7 +380,7 @@ function dutyRow(m:OvMachine, r:OvRow, o:Overview) {
   const locked=!!r.fixed||!!r.with||!r.can&&!r.held||m.status==='revoked';
   let status=esc(rowStatus(r,m.builtin));
   if(locked){
-    const why=r.with&&r.can?`Volgt ${rowTitle({subject:r.with},m.builtin)}.`:whyText(r.why,r.subject,m.name);
+    const why=r.with&&r.can?uiText('adminMsg.follows', {name:rowTitle({subject:r.with},m.builtin)}):whyText(r.why,r.subject,m.name);
     return textRow(m,r,label,status,why);
   }
   // Deze server's reserve delay is set in its own row.
@@ -665,7 +666,7 @@ function reviewMove(p:MovePlan,m:OvMachine,mode:string,o:Overview):Promise<boole
   const name=esc(m.name), only=p.to==='s3', local=p.to==='local';
   const place=(policy:string)=>policy==='local'?uiText('uiBeheer.dezeServer'):policy==='s3'?name:`${uiText('uiBeheer.dezeServerEn')} `+name;
   const title=only?`${uiText('uiBeheer.alleenOp')} ${name}?`:local?uiText('uiBeheer.terugNaarDezeServer'):`${uiText('uiBeheer.kopieOp')} ${name}?`;
-  const size=(label:string,x:MoveSize)=>`<div><b>${label} · ${bytes(x.bytes)}</b><br>${bytes(x.local)} lokaal · ${bytes(x.remote)} gecontroleerd op ${name}</div>`;
+  const size=(label:string,x:MoveSize)=>`<div><b>${label} · ${bytes(x.bytes)}</b><br>${uiText('adminMsg.checked', {local:bytes(x.local),remote:bytes(x.remote),name})}</div>`;
   const back=document.activeElement as HTMLElement|null;
   const {dialog:d,show}=formDialog('ask');
   d.className='dlg';d.id='admStoragePlan';d.setAttribute('aria-labelledby','admStoragePlanTitle');
@@ -675,15 +676,15 @@ function reviewMove(p:MovePlan,m:OvMachine,mode:string,o:Overview):Promise<boole
     ${p.blocked?`<p role="alert">${esc(moveBlocked[p.blocked]||dutyErr[p.blocked]||uiText('uiBeheer.opnieuwControlerenIsNodig'))}</p>`:''}
     <p data-move-bytes>${p.to_remote?`<b>${bytes(p.to_remote)}</b> ${uiText('uiBeheer.naar')} ${name}. `:''}${p.to_local?`<b>${bytes(p.to_local)}</b> ${uiText('uiBeheer.naarDezeServer')} `:''}
       ${!p.to_local&&!p.to_remote?`${uiText('uiBeheer.erHoevenNuGeenBestanden')} `:''}
-      ${bytes(p.verify)} controleren. ${bytes(p.retain)} ${uiText('uiBeheer.aanBestaandeKopieenBlijftStaan')}
-      ${p.retire_local?`Na controle verdwijnt ${bytes(p.retire_local)} ${uiText('uiBeheer.vanDezeServer')} `:''}${p.retire_remote?`Na controle verdwijnt ${bytes(p.retire_remote)} ${uiText('uiBeheer.van')} ${name}.`:''}</p>
-    <div class="small admMoveSizes">${size('Originelen',p.originals)}${size(uiText('uiBeheer.sporen'),p.parts)}${size('Foto’s en video’s',p.media)}</div>
+      ${uiText('adminMsg.verify', {size:bytes(p.verify)})} ${bytes(p.retain)} ${uiText('uiBeheer.aanBestaandeKopieenBlijftStaan')}
+      ${p.retire_local?`${uiText('adminMsg.retireHere', {size:bytes(p.retire_local)})} `:''}${p.retire_remote?uiText('adminMsg.retireThere', {size:bytes(p.retire_remote),name}):''}</p>
+    <div class="small admMoveSizes">${size(uiText('adminMsg.originals'),p.originals)}${size(uiText('uiBeheer.sporen'),p.parts)}${size(uiText('adminMsg.media'),p.media)}</div>
     ${p.exceptions.length?`<details data-exceptions><summary>${uiText('uiBeheer.eigenKeuzeBlijftGelden')}${p.exceptions.length})</summary>${p.exceptions.map(b=>`<p class="small">${esc(b.band)} · ${place(b.policy)}</p>`).join('')}</details>`:''}
     <details data-move-space><summary>${uiText('uiBeheer.schijfruimteCacheEnLopendWerk')}</summary>
       <p class="small">${uiText('uiBeheer.dezeServer3')} ${p.space.known?freeOnDisk(p.space.free):uiText('ov.noFree')} · ${bytes(p.space.reserve)} reserve · ${bytes(p.space.pending)} ${uiText('uiBeheer.voorUploadsExtraNodigVoor')} ${bytes(p.local_peak)}.</p>
-      ${p.media_peak?`<p class="small">${uiText('uiBeheer.fotoSEnVideoS')} ${freeOnDisk(p.media_free)} · extra nodig ${bytes(p.media_peak)}.</p>`:''}
-      <p class="small">${name} · ${bytes(p.remote_free)} beschikbaar · extra nodig tot ${bytes(p.remote_peak)}, inclusief verpakking.</p>
-      <p class="small">${uiText('uiBeheer.afspeelcache')} ${bytes(p.cache)} ${uiText('uiBeheer.vanMaximaal')} ${bytes(p.limit)}. ${p.running} ${uiText('uiBeheer.overdrachtenBezig')} ${p.queued} in de wachtrij.</p>
+      ${p.media_peak?`<p class="small">${uiText('uiBeheer.fotoSEnVideoS')} ${freeOnDisk(p.media_free)} · ${uiText('adminMsg.more', {size:bytes(p.media_peak)})}</p>`:''}
+      <p class="small">${name} · ${uiText('adminMsg.peak', {free:bytes(p.remote_free),peak:bytes(p.remote_peak)})}</p>
+      <p class="small">${uiText('uiBeheer.afspeelcache')} ${bytes(p.cache)} ${uiText('uiBeheer.vanMaximaal')} ${bytes(p.limit)}. ${p.running} ${uiText('uiBeheer.overdrachtenBezig')} ${p.queued} ${uiText('adminMsg.queue')}.</p>
     </details>
     <p class="small" data-rollback>${only?`${uiText('uiBeheer.zonder')} ${name} ${uiText('uiBeheer.kunJeDezeOriginelenNiet')} <b>${uiText('uiBeheer.nietHier')}</b> ${uiText('uiBeheer.omDeBestandenEerstTerug')}`:local?`${uiText('uiBeheer.deKopieOp')} ${name} ${uiText('uiBeheer.blijftTotHetTerughalenGelukt')} <b>${uiText('uiBeheer.kopieHier')}</b> ${uiText('uiBeheer.omWeerEenKopieTe')}`:`${uiText('uiBeheer.dezeServerHoudtEenAfspeelbaar')} ${name} ${uiText('uiBeheer.uitvaltMet')} <b>${uiText('uiBeheer.nietHier')}</b> ${uiText('uiBeheer.haalJeDeKopieNa')}`}
       Toegang en delen blijven gelijk. Volg de voortgang bij Verplaatsen.</p>
@@ -711,7 +712,7 @@ async function setRecordings(adm:Admin,o:Overview,m:OvMachine,mode:string,was:st
     return false;
   }
   m.rev=res.j.rev;
-  toast(`${r.j.band||'Standaardopslag'} · ${modeWords[mode]}${uiText('uiBeheer.deVoortgangStaatBijOpnames')}`,4000,'nod');
+  toast(`${r.j.band||uiText('adminMsg.base')} · ${modeWords[mode]}${uiText('uiBeheer.deVoortgangStaatBijOpnames')}`,4000,'nod');
   return true;
 }
 
@@ -769,7 +770,7 @@ async function setCatalogue(adm:Admin,m:OvMachine,on:boolean){
     <p>${p.where==='off'?uiText('uiBeheer.zoekenGaatVoorlopigOnline'):uiText('uiBeheer.dezeServerBlijftZoekenTot')} ${uiText('uiBeheer.jeKuntDeVerhuizingHier')}</p>`:
     serving?`<p>${uiText('uiBeheer.dezeServerBouwtDeIndex')}</p>`:
     moving?`<p>${uiText('uiBeheer.deBouwOpDeMachine')}</p>`:`<p>${uiText('uiBeheer.deCatalogusWordtHierNiet')}</p>`;
-  const choice=await machinePlan(on?`${uiText('uiBeheer.catalogusNaar')} ${m.name}?`:`${uiText('uiBeheer.catalogusVan')} ${m.name} halen?`,info,on?'Verhuizen':serving?uiText('uiBeheer.terugNaarDezeServer2'):moving?uiText('uiBeheer.verhuizingStoppen'):uiText('uiBeheer.taakWeghalen'),serving?uiText('firstday.off'):'');
+  const choice=await machinePlan(on?`${uiText('uiBeheer.catalogusNaar')} ${m.name}?`:`${uiText('uiBeheer.catalogusVan')} ${m.name} halen?`,info,on?uiText('adminMsg.move'):serving?uiText('uiBeheer.terugNaarDezeServer2'):moving?uiText('uiBeheer.verhuizingStoppen'):uiText('uiBeheer.taakWeghalen'),serving?uiText('firstday.off'):'');
   if(choice==='off'){
     body.where='off';r=await review();
     if(!r.ok||r.j.where!=='worker')return fail(r.j?.reason);

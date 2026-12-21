@@ -525,8 +525,8 @@ function bind(root: HTMLElement, s: Start, active: () => boolean) {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault(); e.stopPropagation();
     const slug = a.dataset.switch!, name = s.bands.find(b => b.slug === slug)?.name ?? slug;
-    sessionStorage.setItem('akkoord.hello', `Naar ${name}.`);
-    toast(`Naar ${name}.`);
+    sessionStorage.setItem('akkoord.hello', tr('socialMsg.switch', {name}));
+    toast(tr('socialMsg.switch', {name}));
     switchTo(slug, a.getAttribute('href')!);
   });
   root.querySelector<HTMLButtonElement>('[data-code]')?.addEventListener('click', () => void joinWithCode());

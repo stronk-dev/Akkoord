@@ -252,11 +252,11 @@ function bindRows(root: HTMLElement, recordings: OwnRec[], items: OwnItem[]) {
   });
   root.querySelectorAll<HTMLButtonElement>('[data-drop-item]').forEach(b => b.onclick = async () => {
     const x = items.find(y => y.id === +b.dataset.dropItem!);
-    const kind = x?.kind === 'video' ? 'video' : 'foto';
-    if (!await modal({ title: `${uiText('uiIk.deze')} ${kind} ${uiText('uiOpnames.verwijderen')}`, icon: 'warn', ok: uiText('firstday.delete'),
-      note: `De ${kind}${x?.day ? ` ${uiText('uiBeheer.van')} ${esc(day(x.day))}` : ''} ${uiText('uiIk.gaatWegVoorAltijdGeen')}${x ? ` <a href="${esc(x.file)}&dl=1" download>${uiText('uiIk.eerstDownloaden')}</a>` : ''}` })) return;
+    const video = x?.kind === 'video';
+    if (!await modal({ title: uiText(video ? 'musicMsg.dropVideo' : 'musicMsg.dropPhoto'), icon: 'warn', ok: uiText('firstday.delete'),
+      note: `${uiText(video ? 'musicMsg.loseVideo' : 'musicMsg.losePhoto',{date:x?.day ? ' ' + uiText('musicMsg.dated',{day:esc(day(x.day))}) : ''})}${x ? ` <a href="${esc(x.file)}&dl=1" download>${uiText('uiIk.eerstDownloaden')}</a>` : ''}` })) return;
     const d = await api('DELETE', `/api/me/media/${b.dataset.dropItem}`);
-    toast(d.ok ? 'Verwijderd.' : uiText('uiIk.verwijderenLukteNiet'), 3000, d.ok ? 'nod' : 'shake');
+    toast(d.ok ? uiText('musicMsg.deleted') : uiText('uiIk.verwijderenLukteNiet'), 3000, d.ok ? 'nod' : 'shake');
     if (d.ok) void showOwnRecordings(root);
   });
 }

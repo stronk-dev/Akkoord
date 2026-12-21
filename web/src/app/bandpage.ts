@@ -482,7 +482,7 @@ export function initBandPage(el: HTMLElement) {
     if (!ok) return;
     if (f.dataset.dirty === stamp) delete f.dataset.dirty;
     editing = '';
-    toast('Bandpagina bewaard.', 3000, 'nod');
+    toast(uiText('copy.bandPageSaved'), 3000, 'nod');
     await reload();
   });
   el.addEventListener('change', async e => {

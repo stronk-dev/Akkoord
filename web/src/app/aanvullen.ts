@@ -299,16 +299,16 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     if (toolOnly) return uiText('uiLiedjes.alleenDezePlekOvernemenBewaart');
     const m = p.meter, used = p.used.join(' · ');
     const bars = p.changes.some(c => c.kind === 'bars');
-    const meter = bars || m.given ? ` Maatsoort ${m.given ? uiText('uiLiedjes.uitTime') : 'geschat'}: ${m.beats}/${m.unit}${m.given ? '' : ` (${m.conf >= 0.8 ? 'zeker' : m.conf >= 0.5 ? 'waarschijnlijk' : 'nakijken'})`}.` : '';
+    const meter = bars || m.given ? ` ${uiText('musicMsg.meter')} ${m.given ? uiText('uiLiedjes.uitTime') : uiText('musicMsg.estimated')}: ${m.beats}/${m.unit}${m.given ? '' : ` (${m.conf >= 0.8 ? uiText('musicMsg.certain') : m.conf >= 0.5 ? uiText('musicMsg.likely') : uiText('musicMsg.review')})`}.` : '';
     const counted = p.source === 'count' && bars ? ` ${uiText('uiLiedjes.zonderTijdenGeteldElkeMaat')}` : '';
     const later = p.later.length ? ` ${uiText('uiLiedjes.nietInDitVoorstel')} ${esc(p.later.join(', '))}.` : '';
-    return `${used ? `Gebruikt: ${esc(used)}.` : ''}${meter}${counted}${later}`.trim();
+    return `${used ? uiText('musicMsg.used', { sources:esc(used) }) : ''}${meter}${counted}${later}`.trim();
   }
 
   function summary(): string {
     const n = counts(p), on = p.changes.filter(c => taken(c, chosen)).length;
     if (!n.all) return repair || p.cards.length ? uiText('uiLiedjes.kiesEenBron') : uiText('uiLiedjes.nietsAanTeVullen');
-    return `${n.all} wijziging${n.all > 1 ? 'en' : ''} · ${on} overgenomen${n.check ? ` · ${n.check} nakijken` : ''}`;
+    return `${uiText(n.all > 1 ? 'musicMsg.changes' : 'musicMsg.change', {n:n.all,on})}${n.check ? ` · ${uiText('musicMsg.check', { n:n.check })}` : ''}`;
   }
 
   function chip(f: Filter, label: string, n: number): string {

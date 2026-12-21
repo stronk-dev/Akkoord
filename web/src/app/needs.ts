@@ -459,7 +459,7 @@ export async function fillNeedsChips(root: HTMLElement) {
     a.dataset.filled = '1';
     const r = await api<NeedsView>('GET', path(Number(a.dataset.needs)), undefined, true);
     if (!a.isConnected || !r.ok || !r.j.lines.length) continue;
-    a.innerHTML = `${icon('equipment')} ${r.j.open ? `Spullen: ${r.j.open} regelen` : 'Spullen geregeld'}`;
+    a.innerHTML = `${icon('equipment')} ${r.j.open ? uiText('socialMsg.gearOpen', {count:r.j.open}) : uiText('socialMsg.gearReady')}`;
     a.dataset.open = String(r.j.open > 0);
     a.hidden = false;
   }

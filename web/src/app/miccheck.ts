@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { t as uiText, locale, uiAttribute, uiTable } from './i18n.ts';
 // A sound check is private and disposable. Only the explicit Start action
 // transfers a live stream to the recorder. No draft or upload is made here.
 import { icon } from './icons.ts';
@@ -63,10 +63,10 @@ export function watchMeter(root: HTMLElement | (() => HTMLElement | null), sourc
     if (right) lane(b,right);
     const msg = {
       quiet:clipped?uiText('uiOpnames.deLaatstePiekWasTe'):uiText('uiOpnames.nuGeenDuidelijkSignaal'),
-      mono: channels === 1 ? 'Mono.' : 'Eén signaal gemeten.',
+      mono: channels === 1 ? 'Mono.' : uiText('musicMsg.oneSignal'),
       single:uiText('uiOpnames.signaalAanEenKantControleer'),
-      same:'Links en rechts klinken gelijk.',
-      different:'Links en rechts verschillen.',
+      same:uiText('musicMsg.sameSignal'),
+      different:uiText('musicMsg.differentSignal'),
     }[signal];
     const hint = box.querySelector('.micSignal')!;
     if (hint.textContent !== msg) hint.textContent = msg;
@@ -91,8 +91,8 @@ async function checkSpace(el: HTMLElement) {
   const free = size?.quota != null && size.usage != null ? Math.max(0, size.quota - size.usage) : null;
   const small = free != null && free < 300e6;
   el.classList.toggle('micWarning',small);
-  const amount = free == null ? 'Vrije ruimte onbekend.' : `Ongeveer ${free >= 1e9
-    ? (free/1e9).toLocaleString('nl-NL',{ maximumFractionDigits:1 })+' GB' : Math.floor(free/1e6)+' MB'} ${uiText('uiOpnames.vrijVoorAkkoord')}`;
+  const amount = free == null ? uiText('uiBeheer.vrijeRuimteOnbekend') : uiText('musicMsg.free',{size:free >= 1e9
+    ? (free/1e9).toLocaleString(locale(),{maximumFractionDigits:1})+' GB' : Math.floor(free/1e6)+' MB'});
   el.textContent = [amount, small ? uiText('uiOpnames.weinigRuimteMaakEerstRuimte') : '',
     persistent ? '' : uiText('uiOpnames.langdurigeOpslagIsNietGegarandeerd')].filter(Boolean).join(' ');
 }

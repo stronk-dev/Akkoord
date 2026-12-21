@@ -56,7 +56,7 @@ function notesHtml(c: Grip): string {
   for (let s = 0; s < N; s++) {
     if (c.f[s] < 0) continue;
     const pc = (TUN[s] + c.f[s]) % 12, iv = rt !== null ? ivName(q, (pc - rt + 12) % 12) : '';
-    h += `<span title="${NOTES[pc]}${iv ? ' = ' + esc((IVN as any)[iv] || iv) : ''} · ${N - s}e snaar (${esc(sn[s])})"><b>${NOTES[pc]}</b><i>${iv ? esc(iv) : '&nbsp;'}</i></span>`;
+    h += `<span title="${NOTES[pc]}${iv ? ' = ' + esc((IVN as any)[iv] || iv) : ''} · ${uiText('adminMsg.string', {n:N-s,note:esc(sn[s])})}"><b>${NOTES[pc]}</b><i>${iv ? esc(iv) : '&nbsp;'}</i></span>`;
   }
   return h;
 }
@@ -112,7 +112,7 @@ export class Detail {
         if (this.inSong()) {
           const why = this.o.song!.lock();
           if (why) { toast(why, 5000); return }
-          if (!this.on(i) && this.count() >= ORN_MAX) { toast(`Hooguit ${ORN_MAX} ${uiText('uiShell.versieringenPerAkkoordZetEr')}`, 5000); return }
+          if (!this.on(i) && this.count() >= ORN_MAX) { toast(uiText('adminMsg.ornaments', {n:ORN_MAX}), 5000); return }
           this.o.song!.toggle({ s: this.emb[i].s, f: this.emb[i].f }); return;
         }
         this.pin.has(i) ? this.pin.delete(i) : this.pin.add(i);
@@ -167,7 +167,7 @@ export class Detail {
   drawSong() {
     const lock = this.o.song!.lock(), n = this.count(), stale = this.o.song!.stale(), full = n >= ORN_MAX;
     const intro = lock ? `${uiText('uiShell.aangevinktStaatBijDitAkkoord')} ${esc(lock)}`
-      : `Vink er hooguit ${ORN_MAX} ${uiText('uiShell.aanZoKunJeMet')}`;
+      : uiText('adminMsg.ornamentsHelp', {n:ORN_MAX});
     const rows = this.emb.map((e, i) => {
       const on = this.on(i), off = !!lock || (full && !on);
       return `<div class="oi${on ? ' pin' : ''}"><button type="button" style="text-align:left;white-space:normal" data-o="${i}" aria-pressed="${on}"${off ? ' aria-disabled="true"' : ''}>` +

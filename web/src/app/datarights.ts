@@ -64,9 +64,9 @@ interface FarewellBand { id: number; name: string; slug: string; tier: string; a
 const INK: [InkChoice, string, string][] = uiTable(() => ([
   ['keep', uiText('firstcard.save'), uiText('uiIk.blijftAlsJePartijIn')],
   ['give', uiText('uiIk.aanDeBand'), uiText('uiIk.gaatNaarDeGedeeldeBandlaag')],
-  ['take', 'Meenemen', 'Zit in je download (inkt.json) en verdwijnt uit de band.'],
+  ['take', uiText('adminMsg.take'), uiText('adminMsg.takeHelp')],
 ]));
-const tierWord: Record<string, string> = { lid: 'lid', invaller: 'invaller', aanhang: 'aanhang', 'oud-lid': 'oud-lid' };
+const tierWord: Record<string, string> = uiTable(() => ({ lid: uiText('adminMsg.member'), invaller: uiText('adminMsg.standIn'), aanhang: uiText('adminMsg.fan'), 'oud-lid': uiText('adminMsg.former') }));
 
 /** Per band: keep the name or become "Oud-lid", and the ink choices. */
 const farewellHtml = (bands: FarewellBand[]) => bands.length ? `<section id="delBands" aria-label="${uiAttribute('uiIk.perBand')}">

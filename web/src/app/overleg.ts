@@ -498,7 +498,7 @@ async function castVote(t: Thread, choice: Choice) {
   if (!r.ok) toast(uiText('uiOverleg.ditVoorstelIsAlAfgesloten'));
   else if(nt.decision?.state==='applied')toast(nt.decision.change?uiText('uiOverleg.iedereenAkkoordVoorstelToegepast'):uiText('uiOverleg.iedereenAkkoordBezettingBijgewerkt'),3500,'nod');
   else if (state(nt) === 'accepted' && state(t) !== 'accepted') toast(uiText('uiOverleg.aangenomenIemandKanHetNu'), 6000, 'nod');
-  else if (!(pane?.kind === 'thread' && pane.thread.id === t.id)) toast(`Gestemd: ${CHOICES.find(c => c[0] === choice)?.[1] ?? choice}.`, 2500, 'nod');
+  else if (!(pane?.kind === 'thread' && pane.thread.id === t.id)) toast(uiText('socialMsg.voted', {choice: CHOICES.find(c => c[0] === choice)?.[1] ?? choice}), 2500, 'nod');
   if(pane?.kind==='thread' && pane.thread.id===t.id){
     draw(true);
     if(t.decision&&r.ok&&choice==='nee')document.querySelector<HTMLTextAreaElement>('#inspB .cvf textarea')?.focus();

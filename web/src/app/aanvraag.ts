@@ -244,7 +244,7 @@ async function drawStatus(root: HTMLElement, code: string) {
     b.disabled = false;
     if (!x.ok) { $('aqMsg').textContent = x.status === 429 ? uiText('uiLanding.teVeelPogingenWachtEen') : uiText('uiLanding.deStartcodeWerktNietMeer'); mascot('shake'); return }
     keep('');
-    sessionStorage.setItem('akkoord.hello', `Welkom in ${x.j.workspace.name}, ${x.j.name}${uiText('uiLanding.nodigJeBandledenUitOnder')}`);
+    sessionStorage.setItem('akkoord.hello', uiText('socialMsg.hello', {band: x.j.workspace.name, name: x.j.name}));
     sessionStorage.setItem('akkoord.joined', '1');
     location.assign('/b/' + x.j.workspace.slug + '/band/leden');
   });

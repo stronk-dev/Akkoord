@@ -59,18 +59,18 @@ export function drawVersions() {
   if (v) {
     chip.classList.toggle('alt', alt);
     chip.innerHTML = `${icon('branch')}<span><span class="k">${uiText('uiLiedjes.versie')} </span>${esc(v.name)}</span>${icon('down')}`;
-    chip.setAttribute('aria-label', `Versie: ${v.name}${uiText('uiLiedjes.andereVersieKiezen')}`);
-    chip.dataset.tip = alt ? `${uiText('uiLiedjes.jeBekijkt')} ${v.name}; de bandversie is ${bandName()}. ${verb('click')} ${uiText('uiLiedjes.voorDeAndereVersies')}` : `${v.name} is de bandversie. ${verb('click')} ${uiText('uiLiedjes.voorDeAndereVersies')}`;
+    chip.setAttribute('aria-label', uiText('musicMsg.version',{ name:v.name }));
+    chip.dataset.tip = alt ? `${uiText('musicMsg.preview',{name:v.name,band:bandName()})} ${verb('click')} ${uiText('uiLiedjes.voorDeAndereVersies')}` : `${uiText('musicMsg.bandVersion',{name:v.name})} ${verb('click')} ${uiText('uiLiedjes.voorDeAndereVersies')}`;
   }
   let html = '';
   if (alt) {
-    html = `${icon('branch')}<span class="vt">${uiText('uiLiedjes.jeBekijkt')} <b>${esc(v!.name)}</b>${v!.old ? ` ${uiText('uiLiedjes.eenOudeVersie')}` : ''}. De bandversie is <b>${esc(bandName())}</b>: die opent standaard en gaat mee in setlijsten en deellinks.</span>
+    html = `${icon('branch')}<span class="vt">${uiText('uiLiedjes.jeBekijkt')} <b>${esc(v!.name)}</b>${v!.old ? ` ${uiText('uiLiedjes.eenOudeVersie')}` : ''}${uiText('musicMsg.defaultVersion',{band:`<b>${esc(bandName())}</b>`})}</span>
       <button class="sm" data-vn="back">${uiText('uiLiedjes.naarDeBandversie')}</button><button class="pri sm" data-vn="band">${uiText('uiLiedjes.maakDitDeBandversie')}</button>`;
   } else if (c) {
     const g = dupeOf(c.id);
     if (g) {
       const n = g.ids.length - 1;
-      html = `${icon('merge')}<span class="vt">Er ${n === 1 ? uiText('uiLiedjes.staatNogEen') : `${uiText('uiLiedjes.staanNog')} ${n} keer`} <b>${esc(g.title)}</b> in de lijst${g.how === 'title' ? ` ${uiText('uiLiedjes.andereArtiest2')}` : ''}${uiText('uiLiedjes.eenLiedjeMetVersies')}</span>
+      html = `${icon('merge')}<span class="vt">${uiText(n === 1 ? 'musicMsg.duplicate' : 'musicMsg.duplicates',{n,title:`<b>${esc(g.title)}</b>`})}${g.how === 'title' ? ` ${uiText('uiLiedjes.andereArtiest2')}` : ''}${uiText('uiLiedjes.eenLiedjeMetVersies')}</span>
         <button class="sm" data-vn="nodupe">${uiText('uiLiedjes.nietHetzelfde')}</button><button class="pri sm" data-vn="merge">${uiText('uiLiedjes.samenvoegenAlsVersies')}</button>`;
     }
   }
@@ -82,7 +82,7 @@ export function versionTabs(panel: HTMLElement, active: 'versions' | 'history') 
   const tabs = document.createElement('div');
   tabs.className = 'seg';
   tabs.setAttribute('role', 'group');
-  tabs.setAttribute('aria-label', 'Versies en geschiedenis');
+  tabs.setAttribute('aria-label', uiText('musicMsg.versions'));
   tabs.innerHTML = `<button data-va="versions" aria-pressed="${active === 'versions'}">${uiText('uiLiedjes.versies')}</button>
     <button data-va="history" aria-pressed="${active === 'history'}">${uiText('uiLiedjes.geschiedenis')}</button>`;
   tabs.onclick = e => {
@@ -133,7 +133,7 @@ export async function forkVersion() {
     if (u.status === 403) u = await api('PATCH', `/api/songs/${c.id}/versions/${made.id}`, { old: true });
     if (!u.ok) { toast(uiText('firstday.undoFail'), 5000, 'shake'); return }
     await host.refresh(); await host.open(c.id, c.v);
-    toast(u.status === 200 && may('beheer') ? uiText('setlist.undone') : 'Ongedaan gemaakt: de versie staat onder Oude versies.', 4000, 'nod');
+    toast(u.status === 200 && may('beheer') ? uiText('setlist.undone') : uiText('musicMsg.oldVersion'), 4000, 'nod');
   });
 }
 
@@ -149,12 +149,12 @@ export async function makeBand(vid: number) {
   vl = r.j;
   await host.refresh();
   await host.open(c.id);
-  undoToast(`${name} ${uiText('uiLiedjes.isNuDeBandversie')} ${prevName} staat onder Oude versies.`, async () => {
+  undoToast(uiText('uiLiedjes.isNuDeBandversie', {name, prevName}), async () => {
     const u = await api('PUT', `/api/songs/${c.id}/band`, { version: prev, base: vid, retire: r.j.was_old });
     if (u.status === 409) { toast(uiText('uiLiedjes.kanNietMeerIntussenIs'), 7000, 'shake'); return }
     if (!u.ok) { toast(uiText('uiLiedjes.ongedaanMakenLukteNietOffline'), 5000, 'shake'); return }
     await host.refresh(); await host.open(c.id);
-    toast(`${prevName} is weer de bandversie.`, 4000, 'nod');
+    toast(uiText('musicMsg.restored',{name:prevName}), 4000, 'nod');
   });
 }
 
@@ -164,7 +164,7 @@ export async function versionsPanel() {
   if (!c) return;
   await loadVersions(c.id);
   if (host.cur()?.id !== c.id) return;
-  const b = inspector('Versies en geschiedenis');
+  const b = inspector(uiText('musicMsg.versions'));
   const draw = () => {
     const shown = shownVersion();
     const row = (v: Version) => `<li data-ver="${v.id}" class="${shown?.id === v.id ? 'on' : ''}">
@@ -181,7 +181,7 @@ export async function versionsPanel() {
       <h3>${uiText('uiLiedjes.oudeVersies')}</h3>
       ${old.length ? `<ul class="verlist">${old.map(row).join('')}</ul>` : `<p class="small">${uiText('uiLiedjes.geenOudeVersiesAlsJe')}</p>`}
       ${merges.length ? `<h3>${uiText('uiLiedjes.samengevoegd')}</h3><ul class="verlist">${merges.map(m => `<li data-merge="${m.id}"><span class="vn">${icon('merge')}<span>${esc(m.name)}</span></span>
-        <span class="small">${uiText('uiLiedjes.wasEenEigenLiedjeSamengevoegd')}${m.by ? ` door ${esc(m.by)}` : ''} op ${when(m.at)}</span>
+        <span class="small">${uiText('uiLiedjes.wasEenEigenLiedjeSamengevoegd')}${m.by ? ` ${uiText('musicMsg.by')} ${esc(m.by)}` : ''} ${uiText('musicMsg.on')} ${when(m.at)}</span>
         <span class="vm"><button class="sm" data-va="split">${icon('undo')} ${uiText('uiLiedjes.weerApartZetten')}</button></span></li>`).join('')}</ul>` : ''}`;
     versionTabs(b, 'versions');
   };
@@ -216,7 +216,7 @@ export async function versionsPanel() {
       if (!r.ok) { toast(r.status === 403 ? uiText('uiLiedjes.alleenEenLidVerwijdertEen') : uiText('uiLiedjes.verwijderenLukteNiet'), 5000, 'shake'); return }
       vl = r.j; draw();
       if (now.v === id) await host.open(c.id);
-      toast(`${v.name} is verwijderd.`, 4000);
+      toast(uiText('musicMsg.removed',{name:v.name}), 4000);
     });
   };
 }
@@ -239,7 +239,7 @@ export function dupeHint(): string {
   const gs = dupes();
   if (!gs.length) return '';
   const g = gs[0], n = g.ids.length;
-  return `<div class="dupehint" data-dupe="${dupeKey(g.ids)}"><span class="dh">${icon('merge')}<span>${n === 2 ? 'Twee' : n === 3 ? 'Drie' : n} keer <b>${esc(g.title)}</b>${g.how === 'title' ? uiText('uiLiedjes.bijVerschillendeArtiesten') : ''}${uiText('uiLiedjes.eenLiedjeMetVersies')}</span></span>
+  return `<div class="dupehint" data-dupe="${dupeKey(g.ids)}"><span class="dh">${icon('merge')}<span>${n === 2 ? uiText('musicMsg.two') : n === 3 ? uiText('musicMsg.three') : n} ${uiText('musicMsg.times')} <b>${esc(g.title)}</b>${g.how === 'title' ? uiText('uiLiedjes.bijVerschillendeArtiesten') : ''}${uiText('uiLiedjes.eenLiedjeMetVersies')}</span></span>
     <span class="row"><button class="sm pri" data-dupe-a="merge">${uiText('uiLiedjes.samenvoegenAlsVersies')}</button><button class="sm" data-dupe-a="no">${uiText('uiLiedjes.nietHetzelfde')}</button>${gs.length > 1 ? `<span class="small">${uiText('uiLiedjes.enNog')} ${gs.length - 1}</span>` : ''}</span></div>`;
 }
 /** Clicks inside the list's suggestion; true when handled. */
@@ -271,7 +271,7 @@ export async function pickMerge(id: number) {
   d.className = 'dlg mergedlg'; d.setAttribute('aria-labelledby', 'mpT');
   d.innerHTML = `<form method="dialog"><h2 id="mpT">${icon('merge')}<span>${uiText('uiLiedjes.samenvoegenMet')}</span></h2>
     <p class="small">${uiText('uiLiedjes.kiesHetLiedjeDatEigenlijk')} <b>${esc(me.title || uiText('firstday.untitled'))}</b>${uiText('uiLiedjes.jeZietEerstWatEr')}</p>
-    <label class="dlgf"><span>${uiText('uiLiedjes.anderLiedje')}</span><select name="o">${others.map(s => `<option value="${s.id}">${esc(s.title || uiText('firstday.untitled'))}${s.artist ? ` · ${esc(s.artist)}` : ''}${likely.has(s.id) ? ' (zelfde titel)' : ''}</option>`).join('')}</select></label>
+    <label class="dlgf"><span>${uiText('uiLiedjes.anderLiedje')}</span><select name="o">${others.map(s => `<option value="${s.id}">${esc(s.title || uiText('firstday.untitled'))}${s.artist ? ` · ${esc(s.artist)}` : ''}${likely.has(s.id) ? ' ' + uiText('musicMsg.sameTitle') : ''}</option>`).join('')}</select></label>
     <div class="dlga"><button type="button" value="">${uiText('firstsub.cancel')}</button><button class="pri" value="ok">${uiText('uiAgenda.verder')}</button></div></form>`;
   document.body.append(d);
   const end = () => { if (d.open) d.close(); d.remove() };
@@ -296,8 +296,8 @@ function countLines(c: Counts): [string, string][] {
     ...n('listen', c.chapters + c.takes, uiText('uiLiedjes.opnameOfTake'), uiText('uiLiedjes.opnamesEnTakes')),
     ...n('layers', c.tracks, 'spoor', 'sporen'),
     ...n('chat', c.threads, uiText('uiLiedjes.gesprekInOverleg'), uiText('uiLiedjes.gesprekkenInOverleg')),
-    ...n('list', c.setlist_items, uiText('uiLiedjes.plekOpEenSetlijst'), 'plekken op setlijsten'),
-    ...n('check', c.played, 'keer in Gespeeld', 'keer in Gespeeld'),
+    ...n('list', c.setlist_items, uiText('uiLiedjes.plekOpEenSetlijst'), uiText('musicMsg.slots')),
+    ...n('check', c.played, uiText('musicMsg.logged'), uiText('musicMsg.logged')),
     ...n('star', c.favourites, 'favoriete take', 'favoriete takes'),
     ...(c.refs ? [['flag', uiText('uiLiedjes.deReferentieOpname')] as [string, string]] : []),
     ...n('link', c.share_links, 'deellink', 'deellinks'),
@@ -325,12 +325,12 @@ export async function mergeDialog(into: number, from: number) {
       <div><span class="small">${uiText('uiLiedjes.wordtEenVersieErvan')}</span><b>${esc(p.from.title || uiText('firstday.untitled'))}</b><span class="small">${sub(p.from)}</span></div></div>
     ${p.from.versions > 1 ? '' : `<div class="row"><button type="button" class="sm" data-m="swap">${icon('repeat')} ${uiText('uiLiedjes.andersom')}</button></div>`}
     <div class="mnames">
-      <label class="dlgf"><span>${uiText('uiLiedjes.naamVanDeVersieUit')} <b>${esc(p.into.title || uiText('firstday.untitled'))}</b>${p.into.versions > 1 ? ' (de huidige bandversie)' : ''}</span><input name="a" required maxlength="60" value="${esc(p.into_name)}"></label>
+      <label class="dlgf"><span>${uiText('uiLiedjes.naamVanDeVersieUit')} <b>${esc(p.into.title || uiText('firstday.untitled'))}</b>${p.into.versions > 1 ? ' ' + uiText('musicMsg.currentVersion') : ''}</span><input name="a" required maxlength="60" value="${esc(p.into_name)}"></label>
       <label class="dlgf"><span>${uiText('uiLiedjes.naamVanDeVersieUit')} <b>${esc(p.from.title || uiText('firstday.untitled'))}</b></span><input name="b" required maxlength="60" value="${esc(p.from_name)}"></label>
     </div>
     <div><b class="small">${uiText('uiLiedjes.gaatMeeNaar')} ${esc(p.into.title || uiText('uiLiedjes.hetLiedje'))}${uiText('uiLiedjes.gemerktAls')}<span data-m="bn">${esc(p.from_name)}</span>»:</b>
     ${lines.length ? `<ul class="mcounts">${lines.map(([ic, l]) => `<li>${icon(ic)}${esc(l)}</li>`).join('')}</ul>` : `<p class="small">${uiText('uiLiedjes.erHangtNogNietsAan')}</p>`}</div>
-    <p class="small">${uiText('uiLiedjes.deBandversieBlijft')} ${p.into.versions > 1 ? 'zoals hij is' : `${uiText('uiLiedjes.dieVan')} ${esc(p.into.title || uiText('uiLiedjes.hetLiedje'))}`}${uiText('uiLiedjes.oudeLinksNaar')} ${esc(p.from.title || uiText('uiLiedjes.hetAndereLiedje'))} ${uiText('uiLiedjes.openenVoortaanDezeVersieOngedaan')}</p>
+    <p class="small">${uiText('uiLiedjes.deBandversieBlijft')} ${p.into.versions > 1 ? uiText('musicMsg.asIs') : `${uiText('uiLiedjes.dieVan')} ${esc(p.into.title || uiText('uiLiedjes.hetLiedje'))}`}${uiText('uiLiedjes.oudeLinksNaar')} ${esc(p.from.title || uiText('uiLiedjes.hetAndereLiedje'))} ${uiText('uiLiedjes.openenVoortaanDezeVersieOngedaan')}</p>
     <div class="dlga"><button type="button" value="" data-m="cancel">${uiText('firstsub.cancel')}</button><button class="pri" value="ok">${uiText('uiOpnames.samenvoegen')}</button></div></form>`;
   document.body.append(d);
   const end = () => { if (d.open) d.close(); d.remove() };
@@ -347,7 +347,7 @@ export async function mergeDialog(into: number, from: number) {
     if (!m.ok) { toast(m.status === 409 ? uiText('uiLiedjes.samenvoegenLukteNietEenVan') : uiText('uiLiedjes.samenvoegenLukteNietOffline'), 6000, 'shake'); return }
     await host.refresh();
     await host.open(into);
-    undoToast(`Samengevoegd: ${p.into.title || uiText('uiLiedjes.hetLiedje')} ${uiText('uiLiedjes.heeftNuDeVersies')} ${a} ${uiText('uiOpnames.en')} ${b}.`, () => undoMerge(m.j.id), 10000);
+    undoToast(uiText('musicMsg.merged', { title:p.into.title || uiText('uiLiedjes.hetLiedje'), a, b }), () => undoMerge(m.j.id), 10000);
   };
   const surface = overlay({ kind: 'panel', root: d, onDismiss: end });
   d.querySelector<HTMLButtonElement>('[data-m=cancel]')!.onclick = () => { void surface.dismiss() };
