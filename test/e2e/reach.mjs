@@ -173,6 +173,24 @@ async function locate(p, spec, ms = 4000) {
   return null;
 }
 async function act(p, spec, how, value) {
+  if (spec.sectionHead) {
+    // Let the browser place the caret on the visible header. Focusing a
+    // textarea after scrolling it can otherwise return it to the first line.
+    const { x, y, scrolled } = await inPage(p, `
+      const e=find(${JSON.stringify(spec)}), lines=e.value.split('\\n');
+      const row=lines.findIndex(l=>l.startsWith('['+${JSON.stringify(spec.sectionHead)}+']'));
+      if(row<0) throw Error('section missing');
+      const cs=getComputedStyle(e), lh=parseFloat(cs.lineHeight), before=e.scrollTop;
+      e.scrollTop=Math.max(0,row*lh-40);
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const r=e.getBoundingClientRect(), x=r.left+parseFloat(cs.paddingLeft)+4*parseFloat(cs.fontSize)*.6,
+        y=r.top+parseFloat(cs.paddingTop)+(row+.5)*lh-e.scrollTop;
+      if(document.elementFromPoint(x,y)!==e) throw Error('editor header is covered');
+      return {x,y,scrolled:before!==e.scrollTop}`);
+    for(const type of ['mousePressed','mouseReleased'])
+      await p.send('Input.dispatchMouseEvent',{ type, x, y, button:'left', clickCount:1 });
+    return { scrolled };
+  }
   return inPage(p, `let e=find(${JSON.stringify(spec)});if(!e)throw Error('target disappeared');let scrolled=false;
     // A person scrolls, then taps: let the scroll settle so it cannot close a menu the tap opens.
     if(!inView(e)){e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});scrolled=true;await new Promise(r=>setTimeout(r,100))}
@@ -190,12 +208,6 @@ async function act(p, spec, how, value) {
     : how === 'paste' ? `e.focus();const data=new DataTransfer();data.setData('text/plain',${JSON.stringify(value)});
       e.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));`
     : how === 'ctx' ? `const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));`
-    : spec.sectionHead ? `const lines=e.value.split('\\n'),row=lines.findIndex(l=>l.startsWith('['+${JSON.stringify(spec.sectionHead)}+']'));
-      if(row<0)throw Error('section missing');
-      const cs=getComputedStyle(e),lh=parseFloat(cs.lineHeight),r=e.getBoundingClientRect();
-      if(row*lh<e.scrollTop||(row+1)*lh>e.scrollTop+e.clientHeight){e.scrollTop=Math.max(0,row*lh-40);scrolled=true}
-      e.focus();const at=lines.slice(0,row).join('\\n').length+4;e.setSelectionRange(at,at);
-      e.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+parseFloat(cs.paddingLeft)+32,clientY:r.top+parseFloat(cs.paddingTop)+(row+.5)*lh-e.scrollTop}));`
     : `e.click();`}
     return {scrolled}`);
 }
