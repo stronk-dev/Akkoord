@@ -1,4 +1,4 @@
-# Stem separation for recordings (Partijen)
+# Stem separation for recordings (Sporen)
 
 Status: **built, optional, operator activation required.** Installation and
 operation: [deploy/stems/README.md](../deploy/stems/README.md). Engine, model
@@ -6,13 +6,13 @@ installation and listening checks: [tools/stems/README.md](../tools/stems/README
 
 Akkoord can split a recording into parts so a member can practise along with,
 for example, the band without the vocals. In the Dutch UI they are called
-**Partijen** (never *Stemmen*, which already means the tuner and voting).
-Without a Partijen machine nothing changes: no parts and no Partijen UI on recordings.
+**Sporen** (*partijen* describe who plays what, *Stemmen* is for voting).
+Without a Sporen machine nothing changes: no parts and no Sporen UI on recordings.
 Previously installed sets keep playing while the machine is away.
 
 Read with DESIGN §9 (recordings, ffmpeg, durable local jobs), TOPOLOGY §4.3,
 §4.4 and §11 (runners and scopes), TRACKS.md (song tracks, playing stems) and
-UX §4b (the Partijen mixer).
+UX §4b (the Sporen mixer).
 
 To open a screen, append its path to your Akkoord server address. For example, `/beheer` opens the admin dashboard.
 
@@ -43,7 +43,7 @@ To open a screen, append its path to your Akkoord server address. For example, `
 
 ## 2. Architecture
 
-- **App side.** Partijen run on a linked machine with the duty `job:parts`
+- **App side.** Sporen run on a linked machine with the duty `job:parts`
   (DESIGN §9, deploy/machine/README.md). The machine dials the app's private
   machine listener (`-machines-listen`) over mutual TLS; the jobs lane
   `/m/v1/jobs/` identifies it by its certificate (`internal/server/stems.go`,
@@ -51,7 +51,7 @@ To open a screen, append its path to your Akkoord server address. For example, `
   public app port. Routes: `GET /ready`, `POST /status`, `POST /claim`,
   `GET /source`, `POST /heartbeat`, `POST /yield`, `POST /complete`,
   `POST /fail`. Requests with an `Origin` header are refused. Every band gets
-  Partijen by its plan and its own choice; the old one-band limit
+  Sporen by its plan and its own choice; the old one-band limit
   (`-stems-workspace`, `AKKOORD_STEMS_WORKSPACE`) is ignored with a log line.
 - **Jobs.** `parts` is a job kind in the persisted job table
   (`internal/store/jobs.go`, migration 0060), claimed only by machines
@@ -113,7 +113,7 @@ To open a screen, append its path to your Akkoord server address. For example, `
 - **Placement** follows the recording storage rules (local, S3 or the
   machine holding recordings; DESIGN §9, TOPOLOGY §11).
 - **Policy** (migration 0067): a server default and per-band overrides,
-  `all` or `takes`, revision-checked (Beheer → Inrichten → Partijen (`/beheer?tab=inrichten&view=partijen`)). With `takes`, only published takes with their own audio,
+  `all` or `takes`, revision-checked (Beheer → Inrichten → Sporen (`/beheer?tab=inrichten&view=partijen`)). With `takes`, only published takes with their own audio,
   home recordings and original song tracks are automatic. Other originals
   wait for an explicit request by the uploader or a helper
   (`POST /api/recordings/{id}/parts`), which covers that audio revision across
