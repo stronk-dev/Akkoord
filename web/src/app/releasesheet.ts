@@ -7,6 +7,7 @@ import { localDateTime, localDraftKey } from './releasestart.ts';
 import { uploadPicture } from './profile.ts';
 import { uploadDemo } from './ikopnames.ts';
 import { uploadMaster } from './releasemaster.ts';
+import { coarse } from './recpeaks.ts';
 import { embeddedArt } from '../music/releaseart.ts';
 import { matchReleaseSong } from '../music/releasetitle.ts';
 import { cardLine, saveCardLine } from './demo.ts';
@@ -160,8 +161,12 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
         const r=await api<{recordings:{id:number;peaks?:number[]}[]}>('GET','/api/me/opnames',undefined,true);
         if(r.ok)wave(r.j.recordings.find(x=>x.id===take.id)?.peaks??[]);
       }else{
-        const r=await api<{peaks?:number[]}>('GET','/api/recordings/'+take.id,undefined,true);
-        if(r.ok)wave(r.j.peaks??[]);
+        // A client-made overview travels with the recording. A server
+        // derived waveform is stored as levels; draw the coarsest one.
+        const id=take.id, r=await api<{peaks?:number[]}>('GET','/api/recordings/'+id,undefined,true);
+        if(r.ok&&r.j.peaks?.length)return wave(r.j.peaks);
+        const levels=await coarse(id);
+        if(levels&&take.id===id)wave(Array.from(levels.amp,a=>a*127));
       }
     };
     if(!file)void loadWave();
