@@ -1,0 +1,73 @@
+// A regular sound engineer may see one gig's released technical information
+// while contact details remain behind a separate task confirmation.
+import { check } from './cdp.mjs';
+
+export async function regularCrew({base,h,g,day,wait,press,capture}) {
+  const request = (p,method,path,body)=>p.ev(`const r=await fetch(${JSON.stringify(path)},{method:'${method}',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:${body?JSON.stringify(JSON.stringify(body)):'undefined'}});
+    if(!r.ok)throw Error('${method} ${path} '+r.status); return r.status===204?null:r.json()`);
+  const post=(p,path,b)=>request(p,'POST',path,b);
+  const read=p=>request(p,'GET','/api/me/crew');
+  const next=new Date(Date.parse(day)+86400000).toISOString().slice(0,10);
+  const gig=await post(h,'/api/planner/events',{day:next,part:'avond',state:'bevestigd',kind:'optreden',place:'De Zolder',start:'21:00'});
+  const planner='/planner/'+next.slice(0,7)+'?event='+gig.id;
+  const enter=async()=>{
+    await h.go(planner);
+    const selector='[data-crew-event="'+gig.id+'"]';
+    await wait(h,selector); await h.click(selector);
+  };
+  await request(h,'PUT','/api/stageplot',{body:{items:[{k:'drums',x:50,y:20}],inputs:[{ch:1,src:'Kick',mic:'Beta 52'}]},rev:0});
+  await h.go('/band/leden');
+  await wait(h,'#bCrewSeats select');
+  await h.type('#bCrewSeats select','sound');
+  await h.click('[data-seat-action=invite]');
+  await wait(h,'#bCrewSeats input');
+  const link=await h.ev("return document.querySelector('#bCrewSeats input').value");
+  check(link.startsWith(base+'/ik#crew-seat='),'standing role uses a separate fragment');
+  await g.go(link.slice(base.length));
+  await wait(g,'#seatJoin');
+  check(await g.ev("return !location.hash&&!crewBody.innerText.includes('De Zolder')"),'preview clears the token and shows no agenda');
+  await g.type('#seatJoin input','Noor');
+  await g.click('#seatJoin button');
+  await wait(g,'#crewStanding');
+  check(!(await read(g)).gigs?.length,'pending access is empty');
+  await h.go('/band/leden');
+  await wait(h,'[data-seat-action=accept]');
+  await h.click('[data-seat-action=accept]');
+  check(await h.until("return !document.querySelector('[data-seat-action=accept]')&&!!document.querySelector('[data-seat-action=remove]')"),'host approves seat');
+  const own=await read(g);
+  check(own.seats.length===1 && own.gigs.some(e=>e.event===gig.id&&!e.shared&&!e.plot)&&!own.jobs?.length,'seat gives dates without automatic assignment or plot',own);
+  await enter();
+  await press(h,'create');
+  await h.type('#crewRole','sound');
+  await h.type('#crewBrief','Zet de monitors bij de microfoons.');
+  await h.type('#crewContact','Linde bij de ingang');
+  await press(h,'save');
+  await wait(h,'[data-crew=ask]');
+  await press(h,'share');
+  const confirm='dialog.dlg[open]:not(#crewDialog) .pri';
+  await wait(h,confirm); await h.click(confirm);
+  await wait(h,'[data-crew=unshare]');
+  await g.go('/ik?crew=0');
+  const plan='#crewBody a[href*="/api/me/crew/seats/"]';
+  await wait(g,plan);
+  const url=await g.ev(`return document.querySelector('${plan}').getAttribute('href')`);
+  check(await g.ev(`return (await fetch('${url}')).ok&&!crewBody.innerText.includes('Linde')`),'only the selected gig’s technical plan is accessible');
+  await capture(g,'regular');
+  await h.send('Page.bringToFront');
+  await press(h,'ask');
+  check(await h.until("return !document.querySelector('[data-crew=ask]')&&crewBody.innerText.includes('Gevraagd')"),'asking leaves confirmation to the helper and band');
+  await g.go('/ik?crew=0');
+  await press(g,'apply');
+  await wait(g,'[data-crew=withdraw]');
+  check(!(await g.text('#crewBody')).includes('Linde'),'a request still withholds private contact details');
+  await enter(); await press(h,'accept'); await wait(h,'[data-crew=remove]');
+  await g.go('/ik?crew=0');
+  await wait(g,'#crewBody .crewBrief');
+  check((await g.text('#crewBody')).includes('Linde'),'confirmed task provides the handover');
+  const seat=own.seats[0];
+  const seats='/api/crew/seats';
+  const current=(await request(h,'GET',seats)).seats.find(s=>s.id===seat.id);
+  await post(h,seats,{action:'remove',id:seat.id,rev:current.rev});
+  check(await g.until("return !document.querySelector('#crewStanding')&&!document.querySelector('#crewBody .crewBrief')&&crewBody.innerText.length>0",20000),'open board clears the withdrawn role and contact');
+  check(await g.ev(`return !(await fetch('${url}')).ok && (await (await fetch('/api/bands')).json()).length===1`),'withdrawn URL fails, musician membership is unchanged');
+}

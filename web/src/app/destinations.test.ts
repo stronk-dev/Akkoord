@@ -57,6 +57,9 @@ test('personal commitments do not take a guest to a private planner', () => {
 test('volunteer and reminder notices reopen the specific decision', () => {
   assert.equal(noticePath({kind:'crew', what:'host:42', event:7, day:'2026-12-29'}), '/planner/2026-12?event=7&crew=42');
   assert.equal(noticePath({kind:'crew', what:'confirmed:42'}), '/ik?crew=42');
+  assert.equal(noticePath({kind:'crew', what:'seat:3'}), '/band/leden#vastecrew');
+  assert.equal(noticePath({kind:'crew', what:'asked:3'}), '/ik?crew=3');
+  assert.equal(noticePath({kind:'crew', what:'accepted'}), '/ik?crew=0');
   assert.equal(noticePath({kind:'crew', what:'ended'}), '/ik');
   assert.equal(noticePath({kind:'reminder', conv:81, what:'vote'}), '/overleg/onderwerpen?onderwerp=81');
   assert.equal(noticePath({kind:'reminder', event:7, day:'2026-12-29', what:'avond'}), '/afspraak/7');

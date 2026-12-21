@@ -1,3 +1,4 @@
+import { manageSeats } from './crewseats.ts';
 import { locale, localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Band: the band as a whole (UX §4ad, U40d). Header (logo, name, bio) and tabs:
 //   /band                    Overzicht    tiles (bandoverzicht.ts): Klaar voor {dag}?, Leden (the faces), Dit jaar,
@@ -78,7 +79,7 @@ const SET_AT: Record<string, [SetGroup, string?]> = {
 /** The sections of a tab: an anchor opens the tab it lives on (old URLs and moved sections land there). */
 const SECTION_TAB: Record<string, BandTab> = {
   kroniek: 'overzicht', bReady: 'overzicht',
-  wacht: 'leden', ledenlijst: 'leden', uitnodigen: 'leden', links: 'leden', afspraken: 'leden', leerlijst: 'leden',
+  vastecrew:'leden', wacht: 'leden', ledenlijst: 'leden', uitnodigen: 'leden', links: 'leden', afspraken: 'leden', leerlijst: 'leden',
   kanaal: 'bandpagina', overdeband: 'bandpagina', bPageBox: 'bandpagina', uitgaven: 'bandpagina', gevonden: 'bandpagina', bGids: 'bandpagina', bandgids: 'bandpagina', boekbaar: 'bandpagina',
   ...Object.fromEntries(Object.keys(SET_AT).map(k => [k, 'instellingen' as BandTab])),
 };
@@ -175,7 +176,7 @@ async function lineupPane() {
   if (!app.me || !open()) return;
   if (tab === 'overzicht') await Promise.all([loadOverview(), kroniekPane($('bKron'), kronAll ? 0 : KRON_SHOWN), loadSums()]);
   if (tab === 'instellingen') await Promise.all([rustPane($('rustBox')), closePane($('closeBox'))]);
-  if (tab === 'leden') await Promise.all([ledenExtras($('lnExtras')), afsprakenPane($('bAgree')), bandLineupPane(document.getElementById('bLineup'), may('beheer'), id => {
+  if (tab === 'leden') await Promise.all([manageSeats(document.getElementById('bCrewSeats')), ledenExtras($('lnExtras')), afsprakenPane($('bAgree')), bandLineupPane(document.getElementById('bLineup'), may('beheer'), id => {
     const member = members.find(m => m.id === id);
     if (member) memberPanel(member);
   }, () => void showBand("leden")),
@@ -456,7 +457,8 @@ function ledenPane(me: NonNullable<typeof app.me>) {
       <div id="reclaims" aria-live="polite" hidden></div>
     </section>
     <section id="bezetting" aria-labelledby="bezettingH"><h3 id="bezettingH">${icon('people')} ${uiText('firstday.fixedLine')}</h3><div id="bLineup"></div></section>
-    <section id="ledenlijst" aria-labelledby="ledenlijstH"><h3 id="ledenlijstH">${icon('people')} ${uiText('bandtab.leden')}</h3>
+    ${lid?`<section id="vastecrew" aria-labelledby="crewSeatsHead"><h3 id="crewSeatsHead">${icon('people')} ${uiText('crewSeat.title')}</h3><div id="bCrewSeats"></div></section>`:''}
+    <section id="ledenlijst"  aria-labelledby="ledenlijstH"><h3 id="ledenlijstH">${icon('people')} ${uiText('bandtab.leden')}</h3>
     <p class="small">${uiText('uiBand.tikOpIemandVoorHet')}${lid ? uiText('uiBand.soortLidEinddatumVertrekOf') : ''}.</p>
     ${lid ? `<div class="lninv" id="uitnodigen"><div id="lnInvite">
       <div class="lninvrow"><span class="lnplus" aria-hidden="true">${icon('plus')}</span><b id="invLabel">${uiText('uiBand.uitnodigenAls')}</b>

@@ -1,3 +1,4 @@
+import { type Seat, type CrewGig, seatInvite, seatOnly, standingCrew, confirmLeaving, previewSeat } from './crewseats.ts';
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Gig tasks stay out of the cached planner. Only the server knows whether a
 // member or invited musician may still see a task and its handover.
@@ -8,22 +9,22 @@ import { crewRole } from './firstday.ts';
 import { onLive, onLiveOpen } from './live.ts';
 
 interface Gig { id:number; rev?:number; day:string; state:string; place:string; start:string }
-type State = 'pending' | 'confirmed' | 'declined';
-interface Person { id:number; name:string; state:State; outside:boolean }
+type State = 'asked' | 'pending' | 'confirmed' | 'declined';
+interface Person { seat?:number; id:number; name:string; state:State; outside:boolean }
 interface Asset { id:number; name:string; video:boolean }
-interface Job {
+interface Job { seat?:number; event?:number;
   id:number; role:string; day:string; place:string; band:string; start:string;
   expires:number; rev:number; filled:boolean; mine?:State; brief?:string; contact?:string;
   media?:Asset[]; times?:Record<string,string>; titles?:string[]; plot?:boolean;
   invite?:boolean; people?:Person[];
 }
-interface Board { event?:number; rev?:number; expires?:number; host:boolean; jobs:Job[]; media?:Asset[] }
+interface Board { seats?:Seat[]; gigs?:CrewGig[]; event?:number; rev?:number; expires?:number; host:boolean; jobs:Job[]; media?:Asset[] }
 const roles: Record<string,string> = {
   welcome:'smile', door:'key', merch:'card', photo:'camera', sound:'sliders', house:'note', close:'archive',
 };
 const times = uiTable(() => ({load_in:uiText('uiBand.ladenEnLossen'), soundcheck:uiText('chart.soundcheck'), doors:uiText('chart.doors'), set_start:uiText('chart.begin'), curfew:uiText('firstday.end')}));
 const date = (d:Date) => d.toLocaleDateString(locale(),{weekday:'short',day:'numeric',month:'short',year:'numeric'});
-const when = (e:Gig|Job) => [date(new Date(e.day+'T12:00')),e.start,e.place].filter(Boolean).join(' · ');
+const when = (e:Gig|Job|CrewGig) => [date(new Date(e.day+'T12:00')),e.start,e.place].filter(Boolean).join(' · ');
 const roleName = (role:string) => roles[role] ? crewRole(role) : t('myCrew.task');
 const button = (action:string, text:string, primary=false, person?:number) =>
   `<button type="button" class="sm${primary?' pri':''}" data-crew="${action}" ${person?'data-person="'+person+'"':''}>${text}</button>`;
@@ -37,22 +38,23 @@ export function crewButton(e:Gig) {
 
 // A login redirect can carry a fragment. Never save a token in history state,
 // local storage or a query string, or consume the invitation just by opening it.
-export const crewInvite = () => /^\/ik\/?$/.test(here()) && location.hash.startsWith('#crew=');
+export const crewInvite = () => /^\/ik\/?$/.test(here()) && (seatInvite() || location.hash.startsWith('#crew='));
 export function crewInbox() {
-  const token = crewInvite() ? location.hash.slice(6) : '';
+  const standing = seatInvite();
+  const token = crewInvite() ? location.hash.slice(standing?11:6) : '';
   const params = new URLSearchParams(location.search);
   const job = Number(params.get('crew'));
   if (!crewInvite() && !params.has('crew')) return;
   params.delete('crew');
   history.replaceState(history.state,'',here()+(params.size?'?'+params:''));
-  openBoard(undefined,job,token);
+  openBoard(undefined,job,token,standing);
 }
 export function myCrew() { openBoard() }
 export function openCrew(e:Gig, job:number) { openBoard({id:e.id,rev:e.rev,caption:when(e)},job) }
 
 function details(j:Job) {
   const rows = Object.entries(times).filter(([k])=>j.times?.[k]);
-  const path = bp('/api/crew/'+j.id);
+  const path = j.seat?'/api/me/crew/'+j.id:bp('/api/crew/'+j.id);
   return `${j.brief ? `<p class="crewBrief">${esc(j.brief)}</p>` : ''}
     ${j.contact ? `<p><b>${uiText('firstcard.contactButton')}</b> · ${esc(j.contact)}</p>` : ''}
     ${rows.length ? `<dl>${rows.map(([k,label])=>`<div><dt>${label}</dt><dd>${esc(j.times![k])}</dd></div>`).join('')}</dl>` : ''}
@@ -61,16 +63,19 @@ function details(j:Job) {
     ${(j.media??[]).map(a=>`<a target="_blank" rel="noopener noreferrer" href="${path}/media/${a.id}">${icon(a.video?'video':'image')} ${esc(a.name)}</a>`).join('')}`;
 }
 
-function hostControls(j:Job) {
+function hostControls(j:Job,seats:Seat[]) {
   const people = j.people??[];
   const row = (p:Person) => `<div class="crewPerson">
-    <span><b>${esc(p.name)}</b> ${p.outside?`<small>${uiText('uiBand.gast')}</small>`:''}<br><small>${p.state==='confirmed'?uiText('venue.confirmed'):p.state==='declined'?uiText('myCrew.declined'):j.filled?'Reserve':uiText('myCrew.pending')}</small></span>
+    <span><b>${esc(p.name)}</b> ${p.outside?`<small>${uiText('uiBand.gast')}</small>`:''}<br><small>${p.state==='asked'?t('crewSeat.asked'):p.state==='confirmed'?uiText('venue.confirmed'):p.state==='declined'?uiText('myCrew.declined'):j.filled?'Reserve':uiText('myCrew.pending')}</small></span>
     ${p.state==='pending' ? button('accept',j.filled?'In plaats hiervan kiezen':uiText('agenda.confirm'),!j.filled,p.id)+button('decline','Afwijzen',false,p.id)
     : p.state==='confirmed' ? button('remove','Plek vrijmaken',false,p.id) : ''}
   </div>`;
   const declined = people.filter(p=>p.state==='declined');
   return `${people.filter(p=>p.state==='confirmed').map(row).join('')}
     ${people.filter(p=>p.state==='pending').map(row).join('')}
+    ${people.filter(p=>p.state==='asked').map(row).join('')}
+    ${seats.filter(s=>s.role===j.role&&!people.some(p=>p.seat===s.id)).map(s=>`<div class="crewPerson"><span>${esc(s.name)} · ${t('crewSeat.title')}</span>
+      <button class="sm" data-crew="ask" data-seat="${s.id}">${t('crewSeat.ask')}</button></div>`).join('')}
     ${declined.length ? `<details><summary>${uiText('uiBand.afgewezen')} ${declined.length}</summary>${declined.map(row).join('')}</details>` : ''}
     <div class="crewActions">
       ${button('edit',icon('pencil')+` ${uiText('uiBand.taakBewerken')}`)}
@@ -80,8 +85,8 @@ function hostControls(j:Job) {
     </div>`;
 }
 
-function jobCard(j:Job, host:boolean, own:boolean) {
-  const state = j.mine==='confirmed'?t('myCrew.confirmed'):j.mine==='declined'?t('myCrew.declined'):
+function jobCard(j:Job, host:boolean, own:boolean,seats:Seat[]=[]) {
+  const state = j.mine==='asked'?t('crewSeat.asked'):j.mine==='confirmed'?t('myCrew.confirmed'):j.mine==='declined'?t('myCrew.declined'):
     j.mine==='pending' ? t(j.filled?'myCrew.reserve':'myCrew.pending') : (j.filled?uiText('firstday.busy'):uiText('uiBand.open'));
   return `<article data-crew-job="${j.id}" tabindex="-1">
     <div class="crewHead"><h3>${icon(roles[j.role]??'user')} ${esc(roleName(j.role))}</h3>
@@ -89,9 +94,10 @@ function jobCard(j:Job, host:boolean, own:boolean) {
     ${own ? `<p><b>${esc(j.band)}</b><br>${esc(when(j))}</p>` : ''}
     ${host || j.mine==='confirmed' ? details(j) : ''}
     ${j.mine==='confirmed'?`<p class="small">${uiText('uiBand.beschikbaarTot')} ${esc(new Date(j.expires*1000).toLocaleString(locale(),{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}))}.</p>`:''}
+    ${j.mine==='asked'?`<div class="crewActions">${button('apply',t('uiBand.ikHelpMee'),true)}${button('decline',t('crewSeat.pass'))}</div>`:''}
     ${j.mine==='pending' || j.mine==='confirmed' ? `<div>${button('withdraw',j.mine==='pending'?'Aanmelding intrekken':'Afmelden')}</div>` :
       !j.mine ? `<div>${button('apply',j.filled?uiText('uiBand.alsReserveAanmelden'):host?uiText('uiBand.mezelfAanmelden'):uiText('uiBand.ikHelpMee'),!host)}</div>` : ''}
-    ${host ? hostControls(j) : ''}
+    ${host ? hostControls(j,seats) : ''}
   </article>`;
 }
 
@@ -128,9 +134,11 @@ export function initCrew() {
   });
 }
 
-function openBoard(event?:EventRef, target=0, token='') {
+function openBoard(event?:EventRef, target=0, token='', standing=false) {
   closeCrew();
   const invitation = !!token;
+  let filter=0;
+  const accountPath='/api/me/crew';
   const who = owner();
   if (!who) return;
   const {dialog,show}=formDialog('panel');
@@ -175,12 +183,41 @@ function openBoard(event?:EventRef, target=0, token='') {
     body.innerHTML = `<p>${reason}</p>${retry?button('retry',uiText('learn.retry')):''}`;
     body.inert = false;
   }
+  function schedule(board:Board) {
+    const seats = board.seats??[];
+    if (filter&&!seats.some(s=>s.id===filter)) filter=0;
+    const gigs=(board.gigs??[]).filter(g=>!filter||g.seat===filter);
+    const overlap=(g:Job|CrewGig)=>g.start && board.gigs?.some(x=>x.seat!==g.seat&&x.day===g.day&&x.start===g.start);
+    const list=board.jobs.filter(j=>!filter||j.seat===filter).map(j=>({day:j.day+j.start,card:(overlap(j)?`<strong>${t('crewSeat.overlap')}</strong>`:'')+jobCard(j,false,true)}));
+    for (const g of gigs) {
+      const job=board.jobs.find(j=>j.seat===g.seat&&j.event===g.event);
+      if (job&&!g.shared) continue;
+      const link='/api/me/crew/seats/'+g.seat+'/events/'+g.event+'/plot';
+      list.push({day:g.day+g.start,card:`<article><b>${esc(g.band)}</b>${esc(when(g))}${!job&&overlap(g)?`<strong>${t('crewSeat.overlap')}</strong>`:''}
+        ${g.shared?`<span>${t('crewSeat.shared')}</span>${g.plot?`<a href="${link}" target="_blank" rel="noopener noreferrer">${t('uiBand.podiumplanEnPriklijst')}</a>`:''}
+        <small>${t('crewSeat.noGear')}</small>`:`<small>${t('crewSeat.notAsked')}</small>`}</article>`});
+    }
+    const picker=seats.length?`<select id="crewBandFilter" aria-label="${t('crewSeat.all')}"><option value="0">${t('crewSeat.all')}</option>
+      ${seats.map(s=>`<option value="${s.id}" ${filter===s.id?'selected':''}>${esc(s.band)}</option>`).join('')}</select>`:'';
+    return picker+standingCrew(seats)+(list.sort((a,b)=>a.day.localeCompare(b.day)).map(i=>i.card).join('')||`<p>${t('myCrew.empty')}</p>`);
+  }
   function draw(note='') {
     if (!view) return;
     const {host,jobs} = view;
     msg.textContent = note;
     body.inert = false;
     title.textContent = token?uiText('uiBand.uitnodigingOmTeHelpen'):event?uiText('uiBand.takenBijDitOptreden'):t('myCrew.title');
+    if (standing && token) {
+      title.textContent=t('crewSeat.title');
+      body.innerHTML=previewSeat(view.seats![0]);
+      const form=$<HTMLFormElement>('seatJoin');
+      form.onsubmit=e=>{
+        e.preventDefault();
+        const name = String(new FormData(form).get('name')??'').trim();
+        if (name) void write({action:'join',token,name});
+      };
+      return;
+    }
     const intro = event ? `<p>${esc(event.caption)}</p>` : '';
     if (draft && host) {
       const job = jobs.find(j=>j.id===draft!.id);
@@ -231,9 +268,14 @@ function openBoard(event?:EventRef, target=0, token='') {
       host ? uiText('uiBand.perTaakBevestigJeEen') :
       event ? uiText('uiBand.deBandZietJeNaam2') :
       t('myCrew.note');
-    body.innerHTML = `${intro}<div class="crewActions"><p class="small">${explanation}</p>${host?button('create',icon('plus')+` ${uiText('uiBand.taakPlaatsen')}`,true):''}</div>
-      ${jobs.length ? jobs.map(j=>jobCard(j,host,!event)).join('') :
+    const seats=view.seats??[];
+    const tech=host?seats.filter(s=>s.role==='sound').map(s=>`<div class="crewPerson"><span>${esc(s.name)} · ${esc(roleName(s.role))}</span>
+      <button class="sm" data-crew="${s.shared?'unshare':'share'}" data-seat="${s.id}">${t(s.shared?'crewSeat.unshare':'crewSeat.share')}</button></div>`).join(''):'';
+    body.innerHTML = `${intro}${tech}<div class="crewActions"><p class="small">${explanation}</p>${host?button('create',icon('plus')+` ${uiText('uiBand.taakPlaatsen')}`,true):''}</div>
+      ${!event&&!token?schedule(view):jobs.length ? jobs.map(j=>jobCard(j,host,!event,seats)).join('') :
       `<p>${event?uiText('uiBand.voorDitOptredenZijnNog'):t('myCrew.empty')}</p>`}`;
+    const picker=body.querySelector<HTMLSelectElement>('#crewBandFilter');
+    if (picker) picker.onchange=()=>{filter=Number(picker.value);draw();$('crewBandFilter')?.focus()};
     const card = (id:number)=>body.querySelector<HTMLElement>(`[data-crew-job="${id}"]`);
     if (link) {
       const j = jobs.find(j=>j.id===link!.id);
@@ -256,8 +298,20 @@ function openBoard(event?:EventRef, target=0, token='') {
     if (!valid() || document.hidden || busy) return;
     if (!navigator.onLine) { unavailable(uiText('uiBand.deTakenZijnAlleenOnline'),true); return }
     const request = ++serial;
-    const r = token ? await api<Board>('POST','/api/crew/preview',{token},true) :
+    const account = !event&&!token;
+    const preview = standing&&token ? await api<Seat>('POST',accountPath,{action:'preview',token},true) : undefined;
+    const r = preview ? {...preview,j:{host:false,jobs:[],seats:[preview.j]} as Board} :
+      account&&seatOnly() ? {ok:true,status:200,j:{host:false,jobs:[]} as Board} :
+      token ? await api<Board>('POST','/api/crew/preview',{token},true) :
       await api<Board>('GET','/api/crew'+(event?'?event='+event.id:''),undefined,true);
+    if (r.ok && account && valid() && serial===request) {
+      const extra=await api<Board>('GET',accountPath,undefined,true);
+      if (!valid() || serial!==request) return;
+      if (!extra.ok) { unavailable(uiText('uiBand.takenLadenLuktNuNiet'),true);return }
+      r.j.seats=extra.j.seats??[];
+      r.j.gigs=extra.j.gigs??[];
+      r.j.jobs=[...(r.j.jobs??[]),...(extra.j.jobs??[])];
+    }
     if (!valid() || serial!==request) return;
     if (!r.ok) {
       const retry = !r.status || r.status>=500 || r.status===429;
@@ -271,7 +325,7 @@ function openBoard(event?:EventRef, target=0, token='') {
       unavailable(uiText('uiBand.hetOptredenIsGewijzigdSluit'));
       return;
     }
-    const end = Math.min((b.expires||Infinity)*1000,...b.jobs.map(j=>j.expires*1000));
+    const end = Math.min((b.expires||Infinity)*1000,...b.jobs.map(j=>j.expires*1000),...(b.gigs??[]).map(g=>g.expires*1000));
     clearTimeout(expiry);
     if (end<=Date.now()) { unavailable(uiText('uiBand.dezeTaakIsVerlopen'),true); return }
     if (end-Date.now()<2147483647) expiry = window.setTimeout(()=>{hide(); draft=link=undefined; void refresh()},end-Date.now()+1);
@@ -285,7 +339,8 @@ function openBoard(event?:EventRef, target=0, token='') {
     if (!valid() || !view || busy) return;
     const request = ++serial;
     busy = body.inert = true;
-    const r = await api<{token?:string}>('POST','/api/crew',payload,true);
+    const personal = !event && (!!payload.seat || ['join','leave'].includes(payload.action));
+    const r = await api<{token?:string}>('POST',personal?accountPath:'/api/crew',payload,true);
     if (!valid() || request!==serial) return;
     busy = body.inert = false;
     if (!r.ok) {
@@ -296,11 +351,13 @@ function openBoard(event?:EventRef, target=0, token='') {
     }
     const action = payload.action;
     if (action==='invite' && r.j.token) link = {id:payload.id!,url:location.origin+'/ik#crew='+r.j.token};
-    if (action==='apply') token = '';
+    if (action==='apply'||action==='join') token = '';
+    if (action==='leave') filter=0;
+    if (personal&&action==='decline') { view=undefined; body.replaceChildren();await refresh(t('crewSeat.pass'));return }
     draft = view = undefined;
-    target = action==='cancel' ? 0 : payload.id??0;
+    target = ['cancel','leave'].includes(action) ? 0 : payload.id??0;
     body.replaceChildren();
-    await refresh(({create:uiText('uiBand.taakGeplaatst'),edit:uiText('uiBand.taakBijgewerkt'),cancel:uiText('uiBand.taakGeschrapt'),apply:uiText('uiBand.aangemeldJeVindtDeTaak'),withdraw:'Afgemeld.',revoke:uiText('uiBand.linkIngetrokken'),invite:uiText('uiBand.privelinkGemaakt'),accept:uiText('uiBand.helperBevestigd'),decline:uiText('uiBand.aanmeldingAfgewezen'),remove:uiText('uiBand.deTaakIsWeerOpen')} as Record<string,string>)[action]);
+    await refresh(({join:t('crewSeat.wait'),ask:t('crewSeat.asked'),create:uiText('uiBand.taakGeplaatst'),edit:uiText('uiBand.taakBijgewerkt'),cancel:uiText('uiBand.taakGeschrapt'),apply:uiText('uiBand.aangemeldJeVindtDeTaak'),withdraw:'Afgemeld.',revoke:uiText('uiBand.linkIngetrokken'),invite:uiText('uiBand.privelinkGemaakt'),accept:uiText('uiBand.helperBevestigd'),decline:uiText('uiBand.aanmeldingAfgewezen'),remove:uiText('uiBand.deTaakIsWeerOpen')} as Record<string,string>)[action]);
     if (action==='invite' && valid()) $('crewLink')?.focus();
   }
 
@@ -324,7 +381,19 @@ function openBoard(event?:EventRef, target=0, token='') {
       ($('crewRole')??$('crewBrief')).focus();
       return;
     }
+    const seat=view.seats?.find(s=>s.id===Number(b!.dataset.seat));
+    if (seat&&action==='leave') {
+      if (await confirmLeaving(seat)) await write({action,id:seat.id,rev:seat.rev});
+      return;
+    }
+    if (seat&&event&&view.host&&(action==='share'||action==='unshare')) {
+      const rev=view.rev;
+      if (action==='share'&&!await modal({title:t('crewSeat.share'),note:t('crewSeat.scope',{name:esc(seat.name)}),ok:t('crewSeat.share')})) return;
+      await write({action,event:event.id,rev,seat:seat.id,seat_rev:seat.rev});
+      return;
+    }
     if (!j) return;
+    if (action==='ask' && seat) {await write({action,id:j.id,rev:j.rev,seat:seat.id});return}
     if (action==='copy' && link) {
       const input = $<HTMLInputElement>('crewLink');
       const done = await copy(link.url);
@@ -345,9 +414,9 @@ function openBoard(event?:EventRef, target=0, token='') {
       accept:replacing ? {title: uiText('copy.replaceHelper'), ok: uiText('copy.replace'), note:`${nm} ${uiText('uiBand.komtInDePlaatsVan')} ${prev}. ${prev} verliest meteen toegang tot de instructies.`} : undefined,
       invite:j.invite?{title:uiText('uiBand.nieuwePrivelink'), ok: uiText('copy.replace'), note:uiText('uiBand.deHuidigePrivelinkWerktDaarna')}:undefined,
     };
-    const q = question[action];
+    const q = j.seat && action==='decline'?undefined:question[action];
     if (q && !await modal({ title:q.title, icon:'warn', ok:q.ok, note:q.note })) return;
-    await write({action,id:j.id,rev:j.rev,...(person?{person}:{}),...(token && action==='apply'?{token}:{})});
+    await write({action,id:j.id,rev:j.rev,...(person?{person}:{}),...(j.seat?{seat:j.seat}:{}),...(token && action==='apply'?{token}:{})});
   };
   active = {close, hide, refresh};
   dialog.onclose = close;
