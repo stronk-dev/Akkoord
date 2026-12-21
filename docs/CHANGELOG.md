@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration `0168_band_identity` links guide and booking settings independently to the band profile. The public calendar uses the approved gig projection.
+
 - Samen on Podium reports visible line numbers per follower tab for the current cue. Only the leader's tab receives them, in memory for the session lease.
 - `GET /api/me/agenda?open=YYYY-MM-DD` lists the account's unanswered day parts across bands. The band planner and its availability writes remain band-scoped.
 

@@ -138,7 +138,8 @@ export const overMoment = (j, result) => result.momentTaps > j.momentBudget;
 export const JOURNEYS = c => {
   const m = c.day(4).slice(0, 7), prop = c.day(4), gigDay = c.day(6);
   const promoSheet = tap(`[data-a=announce][data-id="${c.announcedGig}"]`);
-  const promoTrigger = { kind: 'the confirmed gig in the planner', path: `/planner/${c.day(40).slice(0,7)}?event=${c.announcedGig}`, steps: [promoSheet] };
+  const chooseAudience = field => field==='followers' || field==='promo' ? [tap(`#gigAnnounce [name=audience][value=${field==='followers'?'scene':'public'}]`)] : [];
+  const promoTrigger = field => ({ kind: 'the confirmed gig in the planner', path: `/planner/${c.day(40).slice(0,7)}?event=${c.announcedGig}`, steps: [promoSheet,...chooseAudience(field)] });
   const gig = `/planner/${gigDay.slice(0, 7)}?event=${c.demo.jam}`;
   const cutMenu = tap('.sRecs .sr-t[data-take] [data-rm]', { opener: true });
   const addPart = [tap('#sRoles'), tap('.songRoles [data-role=add]')];
@@ -1054,6 +1055,10 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('Bandinstellingen', { sel: '[data-tab=instellingen]' }), bandGroup('ingrijpend')], goal: '#restBtn' }),
     J('leider-crew', 'leider', 'rare', 'desk', 'Ask a helper for the door at a gig (crew task)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Agenda → gig → Taken', act: true,
       steps: daySheet(gigDay, c.demo.jam), goal: '#insp [data-crew-event]' }),
+    J('leider-bandprofiel', 'leider', 'monthly', 'desk', 'Edit the profile shown by the guide, the booking service and the public page', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, home: 'Band → Bandpagina → Bandprofiel',
+      steps: [nav('band'), tap('[data-tab=bandpagina]'), tap('#overdeband [data-bp=edit]')], goal: '#bEdit [name=region]',
+      trigger: { kind: 'the guide listing', path: '/band/bandpagina#bandgids', steps: [tap('#tProfile [data-edit-profile]')] } }),
     J('leider-boekbaar', 'leider', 'rare', 'desk', 'Become bookable through a mediator', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Bandpagina → Boekbaar', act: true,
       steps: [nav('band'), tap('[data-tab=bandpagina]')], goal: see('Boekbaar via bemiddeling') }),
     J('leider-avond-verlopen', 'leider', 'rare', 'desk', 'Why does that evening request show no details any more? (U73)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'The past gig → Verlopen',
@@ -1382,12 +1387,12 @@ export const JOURNEYS = c => {
       ['leider-plein-openbaar', 'See who can read the announcement and make it public', 'public'],
     ].map(([id,title,field]) => J(id, 'leider', 'monthly', 'desk', title, {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
-      home: 'Agenda → Komend → confirmed gig → Laten weten', trigger: promoTrigger,
+      home: 'Agenda → Komend → confirmed gig → Laten weten', trigger: promoTrigger(field),
       steps: [...upcoming,
         tap(`#agList [data-gig="${c.announcedGig}"] .agwhen`),
         tap('#vAfspraak.active .objtool[aria-label="Laten weten"]', { vp: 390 }),
-        tap(`#vAfspraak.active [data-a=announce][data-id="${c.announcedGig}"]`, { vp: 1440 })],
-      goal: `#gigAnnounce [name=${field}]` })),
+        tap(`#vAfspraak.active [data-a=announce][data-id="${c.announcedGig}"]`, { vp: 1440 }), ...chooseAudience(field)],
+      goal: field==='public' ? '#gigAnnounce [name=audience][value=public]' : `#gigAnnounce [name=${field}]` })),
     J('mod-rust', 'moderator', 'rare', 'desk', 'Quiet hours for the pleinen', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Meldingen',
       steps: inst('meldingen', 'pleinrust'), goal: '#plPrefs' }),
     J('mod-slow', 'moderator', 'rare', 'desk', 'Slow mode or the plein log', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'the plein → its menu', act: true,

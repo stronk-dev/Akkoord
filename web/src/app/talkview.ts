@@ -21,7 +21,7 @@ import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
 import { volHtml } from './listen.ts';
-import { linkPills, factChips, gigTimeline, faceList } from './bandpage.ts';
+import { refreshProfileLinks, linkPills, factChips, gigTimeline, faceList } from './bandpage.ts';
 import { avatarColor, initials } from './avatar.ts';
 import { followButton, setFollow } from './volgen.ts';
 import { bandChannel } from './kanaal.ts';
@@ -41,7 +41,7 @@ interface Chan extends ConvInfo { unread: number; last_at: number; people?: numb
 interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: number; mine?: boolean; badges?: Badge[] }
 interface Space { id: number; name: string; created_at: number; bands: SpaceBand[] }
 interface SpaceItem extends Card { shared_by: string; created_at: number; copyable?: boolean }
-interface Profile { band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number; shared?: boolean; space?: number; badges?: Badge[]; contact?: boolean; followed?: boolean;
+interface Profile { use_profile?: boolean; band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number; shared?: boolean; space?: number; badges?: Badge[]; contact?: boolean; followed?: boolean;
   // The band page (bandpage.ts), when the band lets us see it.
   bio?: string; logo?: number; region?: string; region_name?: string; genres?: string[]; links?: Record<string, string>;
   gigs?: { event: number; day: string; part: string; start?: string; place?: string }[]; takes?: { id: number; name: string; day: string; audio: string; duration: number }[];
@@ -461,22 +461,29 @@ async function showSpace(main: HTMLElement, id: number) {
 /** The band's directory listing (opt-in), for band settings: renders into el. */
 export async function directorySettings(el: HTMLElement) {
   const r = await api<Profile>('GET', '/api/directory/profile', undefined, true);
-  const p = r.ok ? r.j : { listed: false, city: '', style: '', about: '' } as Profile;
-  el.innerHTML = `<form class="form" id="tProfile">
-    <label class="check"><input type="checkbox" name="listed"${p.listed ? ' checked' : ''}><span>Vermeld onze band in de bandgids van deze server<span class="small">Andere bands zien dan de naam, plaats, stijl en het korte stukje hieronder, en kunnen contact vragen. Verder niets. Standaard staat dit uit.</span></span></label>
-    <div class="field-pair">
-      <label class="field"><span>Plaats</span><input name="city" maxlength="60" value="${esc(p.city)}" autocomplete="address-level2"></label>
-      <label class="field"><span>Stijl</span><input name="style" maxlength="60" value="${esc(p.style)}" placeholder="bv. funk, americana, covers"></label>
-    </div>
-    <label class="field"><span>Over ons</span><textarea name="about" maxlength="400" rows="3">${esc(p.about)}</textarea></label>
-    <div class="actions"><button class="pri">Bewaren</button></div></form>`;
+  if (!r.ok) { el.textContent = 'De vermelding in de bandgids kon niet worden geladen.'; return }
+  const p = r.j;
+  if (tier() !== 'lid') { el.textContent = p.listed ? 'Jullie staan in de bandgids.' : 'Jullie staan niet in de bandgids.'; return }
+  const legacy = !p.use_profile && [p.style,p.about].filter(Boolean).join(' · ');
+  el.innerHTML = `<form class="form" id="tProfile" data-on="${p.listed}">
+    <label class="check"><input type="checkbox" name="listed"${p.listed ? ' checked' : ''}><span>Vermeld onze band in de bandgids van deze server</span></label>
+    <p class="small">Andere bands zien jullie naam en bandprofiel. De openbare pagina en Boekbaar blijven zoals ze zijn.</p>
+    <p data-profile-facts style="overflow-wrap:anywhere"></p>
+    ${legacy ? `<p class="small" data-old-guide>Oude gidstekst · ${esc(legacy)}<br>Bij het bewaren vervangt het bandprofiel deze tekst.</p>` : ''}
+    <div class="actions"><button type="button" data-edit-profile>Bandprofiel bewerken</button><button class="pri" disabled>Bewaren</button></div></form>`;
+  refreshProfileLinks();
 }
 
-/** Save the band's listing in the bandgids (Band → Bandpagina → Gevonden worden). */
+/** The guide only decides whether to list the band. */
 export async function saveDirectory(f: HTMLFormElement) {
-  const val = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
-  const r = await api('PUT', '/api/directory/profile', { listed: (f.elements.namedItem('listed') as HTMLInputElement).checked, city: val('city'), style: val('style'), about: val('about') });
-  toast(r.ok ? 'Bewaard.' : 'Bewaren lukte niet.', 3000, r.ok ? 'nod' : 'shake');
+  const listed = (f.elements.namedItem('listed') as HTMLInputElement).checked;
+  const r = await api('PUT', '/api/directory/profile', { listed, use_profile: true });
+  if (r.ok) {
+    f.querySelector('[data-old-guide]')?.remove();
+    f.dataset.on = String(listed);
+    refreshProfileLinks();
+  }
+  toast(r.ok ? (listed ? 'Jullie staan in de bandgids.' : 'Jullie staan niet in de bandgids.') : 'Bewaren lukte niet.', 3000, r.ok ? 'nod' : 'shake');
 }
 
 // Scene → Bands: Officieel eerst and the badge, the account's last choice (J42).
@@ -587,7 +594,7 @@ async function showBandCard(main: HTMLElement, id: number) {
   const sameArea = key(p.region_name).replace(/ e\.o\.$/, '') === key(p.city);
   const place = [sameArea ? '' : p.city, p.region_name].filter(Boolean).join(' · ');
   const genres = [...(p.genres ?? [])];
-  if (p.style && !genres.some(g => key(g) === key(p.style))) genres.unshift(p.style);
+  if (p.style && key(p.style) !== key(genres.join(', ')) && !genres.some(g => key(g) === key(p.style))) genres.unshift(p.style);
   const chips = [place, ...genres].filter(Boolean);
   main.innerHTML = `<header><a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a>${icon('people')}<h2 id="tCardName">${esc(p.name)}</h2></header>
     <div class="tkpanel tkcard">
@@ -597,7 +604,7 @@ async function showBandCard(main: HTMLElement, id: number) {
         <div>${factChips(chips, 'tCardFacts')}${p.names?.length ? `<a class="avs" href="#tCardNames" aria-label="Wie spelen er">${p.names.slice(0, 6).map(n => n.photo ? `<img class="av" src="${esc(bp(n.photo))}" alt="" width="28" height="28" style="--s:28px">` : `<span class="av" style="--s:28px;--av:${avatarColor(n.member)}">${esc(initials(n.name))}</span>`).join('')}</a>` : ''}</div></div>
       <div id="tCardReleasesBox"></div>
       ${p.bio ? `<p class="bbio" id="tCardBio">${esc(p.bio)}</p>` : ''}
-      ${p.about ? `<p>${esc(p.about)}</p>` : ''}
+      ${p.about && p.about !== p.bio ? `<p>${esc(p.about)}</p>` : ''}
       ${linkPills(p.links, 'tCardLinks')}
       ${p.takes?.length ? `<div class="vcrow" data-lv-scope><h3>Opnames</h3>${volHtml()}</div><ul class="bplist" id="tCardTakes">${p.takes.map(t => `<li><span class="grow"><b>${esc(t.name)}</b> <span class="small">${esc(t.day)}</span></span>${previewHtml(bp(t.audio), t.name, p.name, t.duration)}</li>`).join('')}</ul>` : ''}
       ${p.gigs?.length ? `<h3>Optredens</h3>${gigTimeline(p.gigs, 'tCardGigs')}` : ''}

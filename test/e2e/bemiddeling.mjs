@@ -55,10 +55,15 @@ try {
 
   // ---------- Kees: Boekbaar in Bandinstellingen ----------
   await K.go('/band/bandpagina#boekbaar');
-  check(await K.until(`return !!document.querySelector('#bkForm')`, 8000), 'Bandpagina → Gevonden worden: the Boekbaar section');
+  check(await K.until(`return !!document.querySelector('#bkForm [data-edit-profile]:enabled')`, 8000), 'Bandpagina → Gevonden worden: the Boekbaar section');
   check(await K.ev(`return !document.querySelector('#bkForm [name=on]').checked&&document.querySelector('[data-slot=boekbaar-settings]').textContent.includes('Standaard staat dit uit')`), 'Boekbaar: off by default, says so');
+  await K.click('#bkForm [data-edit-profile]');
+  check(await K.until(`return document.activeElement===document.querySelector('#bEdit [name=region]')&&!document.querySelector('#bkForm [name=region]')`), 'the region is edited once in the profile');
+  await K.type('#bEdit [name=region]','utrecht');
+  await K.click('#bEdit .pri');
+  check(await K.until(`return document.querySelector('#bkForm')?.dataset.region==='utrecht'`),'the booking preview follows the profile');
   await K.ev(`const f=document.getElementById('bkForm');f.elements.on.checked=true;for(const k of ['feest','cafe'])f.querySelector('[name=kinds][value='+k+']').checked=true;
-    f.elements.region.value='utrecht';f.elements.min_fee.value='80';f.elements.own_pa.value='150';f.elements.set_length.value='2×45';f.elements.contact.selectedIndex=1;f.requestSubmit()`);
+    f.elements.min_fee.value='80';f.elements.own_pa.value='150';f.elements.set_length.value='2×45';f.elements.contact.selectedIndex=1;f.requestSubmit()`);
   check(await toast(K, /boekbaar via bemiddeling/), 'save: "Jullie zijn boekbaar via bemiddeling"');
   const kb = (await call(K, 'GET', '/api/band/boekbaar')).j.boekbaar;
   check(kb.on && kb.region === 'utrecht' && kb.min_fee === 8000 && kb.kinds.slice().sort().join() === 'cafe,feest', 'saved: feest and café, Utrecht, €80 per musician', kb);

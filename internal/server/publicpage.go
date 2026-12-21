@@ -382,8 +382,10 @@ func (s *server) publicICS(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				continue
 			}
-			e.Note, e.SetlistName, e.Setlist, e.CreatedBy, e.Creator = "", "", 0, "", 0 // never notes, setlists or who planned it
-			evs = append(evs, e)
+			// Project the same approved fields as the public page. Fetching
+			// the sequence must never bring back an unshared planner place.
+			evs = append(evs, store.Event{ID: g.Event, Day: g.Day, Part: g.Part, Start: g.Start, Place: g.Place,
+				State: "bevestigd", Kind: "optreden", Rev: e.Rev, UpdatedAt: e.UpdatedAt})
 		}
 	}
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")

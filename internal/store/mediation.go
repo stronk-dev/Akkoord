@@ -148,6 +148,7 @@ func (s *Store) Mediators(ctx context.Context) []int64 {
 
 // Boekbaar is a band's setting for mediated evenings. Amounts in cents.
 type Boekbaar struct {
+	UseProfile   bool     `json:"use_profile,omitempty"`
 	On           bool     `json:"on"`
 	Kinds        []string `json:"kinds"`
 	Region       string   `json:"region"`
@@ -166,8 +167,8 @@ func (s *Store) BoekbaarOf(ctx context.Context, ws int64) Boekbaar {
 	b := Boekbaar{Kinds: []string{}}
 	var kinds string
 	var contact sql.NullInt64
-	err := s.DB.QueryRowContext(ctx, `SELECT active, kinds, region, wider, for_fun, min_fee, own_pa, set_length, contact_member, contact_phone, updated_at FROM boekbaar WHERE workspace_id = ?`, ws).
-		Scan(&b.On, &kinds, &b.Region, &b.Wider, &b.ForFun, &b.MinFee, &b.OwnPA, &b.SetLength, &contact, &b.ContactPhone, &b.Updated)
+	err := s.DB.QueryRowContext(ctx, `SELECT active, kinds, CASE WHEN use_profile THEN coalesce((SELECT region FROM band_pages WHERE workspace_id=boekbaar.workspace_id),'') ELSE region END, wider, for_fun, min_fee, own_pa, set_length, contact_member, contact_phone, updated_at, use_profile FROM boekbaar WHERE workspace_id = ?`, ws).
+		Scan(&b.On, &kinds, &b.Region, &b.Wider, &b.ForFun, &b.MinFee, &b.OwnPA, &b.SetLength, &contact, &b.ContactPhone, &b.Updated, &b.UseProfile)
 	if err != nil {
 		// Default region: the band page's.
 		s.DB.QueryRowContext(ctx, `SELECT region FROM band_pages WHERE workspace_id = ?`, ws).Scan(&b.Region)
@@ -199,13 +200,19 @@ func (s *Store) SetBoekbaar(ctx context.Context, m Member, b Boekbaar) (Boekbaar
 		}
 	}
 	kj, _ := json.Marshal(kinds)
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO boekbaar(workspace_id, active, kinds, region, wider, for_fun, min_fee, own_pa, set_length, contact_member, contact_phone, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(workspace_id) DO UPDATE SET active = excluded.active, kinds = excluded.kinds, region = excluded.region,
+	// Reject a region changed between reviewing and enabling a booking offer.
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO boekbaar(workspace_id, active, kinds, region, wider, for_fun, min_fee, own_pa, set_length, contact_member, contact_phone, updated_at,use_profile)
+		SELECT ?1,?2,?3,CASE WHEN ?13 THEN '' ELSE ?4 END,?5,?6,?7,?8,?9,?10,?11,?12,?13
+        WHERE NOT ?13 OR NOT ?2 OR (?4!='' AND ?4=(SELECT region FROM band_pages WHERE workspace_id=?1))
+        ON CONFLICT(workspace_id) DO UPDATE SET active = excluded.active, kinds = excluded.kinds, region = excluded.region, use_profile=excluded.use_profile,
 		wider = excluded.wider, for_fun = excluded.for_fun, min_fee = excluded.min_fee, own_pa = excluded.own_pa, set_length = excluded.set_length,
 		contact_member = excluded.contact_member, contact_phone = excluded.contact_phone, updated_at = excluded.updated_at`,
-		ws, b.On, string(kj), b.Region, b.Wider, b.ForFun, b.MinFee, b.OwnPA, b.SetLength, nullable(b.Contact), b.ContactPhone, s.clock())
+		ws, b.On, string(kj), b.Region, b.Wider, b.ForFun, b.MinFee, b.OwnPA, b.SetLength, nullable(b.Contact), b.ContactPhone, s.clock(), b.UseProfile)
 	if err != nil {
 		return Boekbaar{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Boekbaar{}, ErrStale
 	}
 	return s.BoekbaarOf(ctx, ws), nil
 }

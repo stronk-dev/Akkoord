@@ -278,7 +278,7 @@ room staff (2.14), bands sharing a rehearsal room (2.15).
 | 5. De ruimte vragen | The copyable list of what the band needs, counts only. | The rehearsal → *Wat we nodig hebben* → *Lijst voor de ruimte kopiëren* |
 
 **Measured by.** `org-request`, `org-status`, `org-delete`, `med-queue`,
-`med-request`, `med-needs`, `leider-boekbaar`, `leider-avond-verlopen`, `leider-card-ownfee`,
+`med-request`, `med-needs`, `leider-bandprofiel`, `leider-boekbaar`, `leider-avond-verlopen`, `leider-card-ownfee`,
 `adm-mediator`, `lid-mediated-gig`, `leider-avond-confirm`. Without a path yet (`none`):
 `ruimte-first`, `ruimte-often` (2.15; step 4), `zaal-first` (2.14; step 5).
 
@@ -1413,10 +1413,9 @@ holds *Statistiek*, the gallery and the Kroniek.
 - **Overzicht** (`/band`): *Statistiek*, the members gallery and the Kroniek.
 - **Bandpagina** (`/band/bandpagina`): a state line ("Openbaar op /p/… ·
   Bekijken · Link kopiëren", or "Alleen voor ingelogde bands op deze
-  server"), jump buttons, then the monthly parts first: *Kanaal* (the way to
-  the band's own channel on its scene page: *Bericht plaatsen* for a lid,
-  which lands on the composer, and *Kanaal bekijken*; Overzicht links to it
-  too), *Uitgaven* (lid), then *Over de band*, *Op de bandpagina* (§4ad) and
+  server"), jump buttons, then *Kanaal*. Members read and write posts in
+  place. New posts start at *Aanhang*. The Scene card links here to write.
+  *Uitgaven* (lid) follows, then *Bandprofiel*, *Op de bandpagina* (§4ad) and
   *Gevonden worden* (bandgids, Repertoire-overlap, Boekbaar). *Over de
   band* has *Bewerken* (logo, bio; any member; the logo row
   has *Logo of foto kiezen*, *Foto maken* with the back camera
@@ -1570,8 +1569,8 @@ The model and its server rules are in DESIGN §10.2. In the app:
 
 The rules are in DESIGN §6.5. In the app:
 
-- **Band → Profiel → Bandpagina** (below the members): *Regio* (a list, never an address), *Genres*, five link fields. *Bewaren*; a link on the wrong service is refused with a toast. The band header shows region, genres and the links. Invallers see it read-only.
-- **Optredens op de bandpagina**: each upcoming confirmed gig with *Op de bandpagina* and *Openbaar* (Openbaar implies the first).
+- **Band → Bandpagina**. *Bandprofiel* edits the bio, region, genres and guide-only town. The guide and Boekbaar show the relevant facts and link back to this editor. Each has a separate switch. The public page has its own switch and per-block choices. There are five link fields. *Bewaren*; a link on the wrong service is refused with a toast. The band header shows region, genres and the links. Invallers see it read-only.
+- **Optredens op de bandpagina**. Each upcoming confirmed gig has *Laten weten*. The audience chosen there also controls the public calendar.
 - **Takes op de bandpagina**: only the takes that are on the page, one line each: name (and subtitle), date, a segmented choice *Alleen ingelogde bands* / *Openbaar*, and a × (*Van de bandpagina halen*, immediate; a public link stops working). Empty: one sentence and the button. **Take kiezen…** opens a small dialog with a search field over the band's published takes (name, song, subtitle or date such as "december"), newest first, 20 at a time; a take already on the page is greyed with *Staat erop*; picking one puts it on for signed-in bands and closes the dialog. *Openbaar* (here or from the take's menu) opens a dialog: what it means (anyone with the link, no account), *Gezongen woorden zijn te horen*, the checkbox *Eigen werk / we mogen dit delen* and *Openbaar maken*; nothing happens without the checkbox.
 - **From the take itself** (Opnames, a published take, lid only): the ⋯ menu has *Op de bandpagina zetten*, or, when it is on, *Openbaar op de bandpagina…* and *Van de bandpagina halen*; the take's heading shows a badge *Op de bandpagina* / *Openbaar op de bandpagina*.
 - **Openbaar**: *Openbare bandpagina* (off by default; a line says why when the server or the plan does not allow it). On: the address (opens in a new tab) and what is on it (Over de band, Logo, Links, Optredens, Takes, *Vindbaar voor zoekmachines*).
@@ -5964,7 +5963,7 @@ and the relevant group.
 
 - **Topics** (SC02). Musicians open a question in Scene → Pleinen, or start one directly from the list or a plein. The optional region filters titles across the account. A title suggestion links to an existing discussion without blocking submission. The topic page (`/scene/onderwerp/{id}`) uses flat chronological messages with inline quotes. Starting or replying follows the topic until explicitly switched off. The archive keeps old message links. Regional channels remain available during the transition.
 - **Voor jou** (SC06). Scene opens with the musician's outstanding requests, their own and band calls, contextual tips and up to five recommendations for this week. The region switch follows the account. The rehearsal preparation card stays on Liedjes. The Agenda lives at `/scene/agenda` and Gids combines the musician and band directories. The audience without a musician card retains its agenda. Musicians can sign up for events and open Spelen even without a band.
-- **Announce a gig** (SC13). In a confirmed gig on the planner day, *Laten weten* offers followers, the Scene agenda, public visibility and a plein card. The appointment, event audience line and card picker open that same sheet. Previous band choices are suggestions until submitted. After the date the host can read the names of people who answered *Ik kom* in *Hoe ging het*. These are RSVPs, not attendance.
+- **Announce a gig** (SC13). On a confirmed gig, *Laten weten* opens the same audience choice from the planner, appointment, band page, event and plein card picker. A fresh gig starts at *Alleen de band*. *Band en aanhang*, *Scene* and *Iedereen* progressively widen access. Notifying followers requires Scene. Posting to a plein requires Iedereen. Both are separate, explicit actions. After the date the host can read the names of people who answered *Ik kom* in *Hoe ging het*. These are RSVPs, not attendance.
 - **Where** (SC01, 20 Dec 2026). The Scene's *Pleinen* tab (`/scene/pleinen`,
   §4n): the forum is beyond the band, so it left Overleg's side list; old
   `/overleg/plein…` links, notices and pushes open it there. For musicians
