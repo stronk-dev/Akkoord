@@ -149,7 +149,7 @@ func TestRecordingJobsWithFFmpeg(t *testing.T) {
 	if !got.Probed || got.Duration != 3 || got.Proxy != "webm" || got.PeakRate != peakRate || got.Meta.Codec != "mp3" || got.Meta.Channels != 2 {
 		t.Fatalf("derived: %+v", got)
 	}
-	if len(got.Jobs) != 3 || got.Jobs[0].Kind != "probe" || got.Jobs[1].Kind != "peaks" || got.Jobs[2].Kind != "proxy" || got.Jobs[2].State != "done" {
+	if len(got.Jobs) != 4 || got.Jobs[3].Kind != "rlow" || got.Jobs[3].State != "done" || got.Jobs[0].Kind != "probe" || got.Jobs[1].Kind != "peaks" || got.Jobs[2].Kind != "proxy" || got.Jobs[2].State != "done" {
 		t.Fatalf("jobs: %+v", got.Jobs)
 	}
 	// Spans past the measured end are clipped, the rest kept; the rev did not move.
@@ -193,6 +193,12 @@ func TestRecordingJobsWithFFmpeg(t *testing.T) {
 		if code := a.do("GET", path+"/peaks?"+q, nil, nil); code != 400 {
 			t.Fatalf("peaks?%s = %d", q, code)
 		}
+	}
+	if data, err := os.ReadFile(filepath.Join(bin, "args.log")); err != nil || !strings.Contains(string(data), "-b:a 48k -f webm") {
+		t.Fatal("missing low-rate encode", err)
+	}
+	if code, body, h := a.raw("GET", path+"/audio?v=rlow", nil, nil); code != 200 || string(body) != "fake opus in webm" || h.Get("Content-Type") != "audio/webm" {
+		t.Fatalf("low copy = %d %q", code, body)
 	}
 	// The proxy streams; the original still does.
 	if code, body, h := a.raw("GET", path+"/audio?v=proxy", nil, nil); code != 200 || string(body) != "fake opus in webm" || h.Get("Content-Type") != "audio/webm" {
@@ -297,7 +303,7 @@ func TestRecordingJobTimeoutAndCancel(t *testing.T) {
 	}
 	var got struct{ Jobs []jobView }
 	a.do("GET", "/api/recordings/"+itoa(rec.ID), nil, &got)
-	if len(got.Jobs) != 3 || got.Jobs[1].State != "failed" || got.Jobs[1].Error != "timeout" || got.Jobs[2].Error != "timeout" {
+	if len(got.Jobs) != 4 || got.Jobs[3].Error != "timeout" || got.Jobs[1].State != "failed" || got.Jobs[1].Error != "timeout" || got.Jobs[2].Error != "timeout" {
 		t.Fatalf("timed out jobs: %+v", got.Jobs)
 	}
 
@@ -506,7 +512,7 @@ func TestWorkerRestart(t *testing.T) {
 	defer next.Close()
 	next.jobs.waitIdle()
 	js, err := st.RecordingJobs(ctx, rec.ID, 0)
-	if err != nil || len(js) != 3 || js[1].ID != leased || js[1].Attempt != 2 || js[2].Attempt != 1 {
+	if err != nil || len(js) != 4 || js[1].ID != leased || js[1].Attempt != 2 || js[2].Attempt != 1 {
 		t.Fatalf("restart: %+v %v", js, err)
 	}
 	for _, job := range js {

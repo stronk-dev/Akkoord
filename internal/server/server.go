@@ -280,6 +280,9 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 
 	// Member API.
 	mux.Handle("GET /api/account", s.auth(s.account))
+	mux.Handle("GET /api/me/notifications", s.auth(s.notificationPrefs))
+	mux.Handle("PUT /api/me/notifications", s.auth(s.notificationPrefs))
+	mux.Handle("GET /api/me/week", s.auth(s.weekOverview))
 	mux.Handle("DELETE /api/devices/{ref}", s.auth(s.revokeDevice))
 	mux.Handle("POST /api/account/preview", s.auth(s.previewRecovery))
 	mux.Handle("POST /api/account/activate", s.auth(s.activateRecovery))
@@ -289,6 +292,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("GET /api/links", s.auth(s.links))
 	mux.Handle("DELETE /api/links/{ref}", s.auth(s.revoke))
 	mux.Handle("GET /api/me", s.auth(s.getMe))
+	s.broadcastRoutes(mux, limits)
 	mux.Handle("GET /api/live", s.auth(s.liveStream))
 	mux.Handle("GET /api/ink/{song}", s.auth(s.getInk))
 	mux.Handle("PUT /api/ink/{song}/{layer}", s.auth(s.putInk))

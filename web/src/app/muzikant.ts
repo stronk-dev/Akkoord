@@ -1,3 +1,5 @@
+import { invalReason } from './invalreason.ts';
+import { t as tx, locale } from './i18n.ts';
 import { coffeeButton } from './coffee.ts';
 import { guide, subLabel } from './guide.ts';
 // The Muzikantkaart (DESIGN §6.6): one per account, off
@@ -12,7 +14,7 @@ import { guide, subLabel } from './guide.ts';
 
 import { $, api, app, bp, esc, modal, toast, nav, uid, may, homeOnly, musician, suggestedInstruments } from './core.ts';
 import { icon } from './icons.ts';
-import { instSelect, instValue, instStyle, wireInst, instOptions, OTHER } from './instpick.ts';
+import { showInst, instSelect, instValue, instStyle, wireInst, instOptions, OTHER } from './instpick.ts';
 import { partWord } from '../music/instruments.ts';
 import { settingsReady } from './prefs.ts';
 import { roleIcon } from './roleicon.ts';
@@ -43,8 +45,8 @@ import { mountVideos, mountShown, type ShownVideo } from './videos.ts';
 interface Page extends CardChannel { videos?: ShownVideo[]; card: PublicCard; posts: Post[]; contact?: boolean; inval?: Inval; sample?: { id: number; title: string; band_name: string; day: string; audio: string; page: string; duration?: number; own?: boolean; peaks?: number[] } }
 
 /** The four steps of a level, in words (never a number), lowest first. */
-export const STEPS: [string, string][] = [['leert', 'Aan het leren'], ['speelt', 'Speelt mee'], ['podium', 'Speelt op podia'], ['ervaren', 'Ervaren']];
-const stepWord = (s: string) => STEPS.find(x => x[0] === s)?.[1] ?? '';
+export const STEPS: [string, string][] = [['leert', 'firstcard.learning'], ['speelt', 'firstcard.play'], ['podium', 'firstcard.stage'], ['ervaren', 'firstcard.expert']];
+const stepWord = (s: string) => { const key = STEPS.find(x => x[0] === s)?.[1]; return key ? tx(key) : '' };
 const dots = (s: string) => {
   const n = STEPS.findIndex(x => x[0] === s) + 1;
   return n ? `<b class="mkdots" aria-hidden="true">${STEPS.map((_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</b>` : '';
@@ -121,31 +123,31 @@ function css() {
 export function musicianCard(c: PublicCard, preview = false, page = false) {
   css();
   const lv = c.levels ?? {};
-  const chips = [...c.instruments.map(x => `<span>${esc(x)}${page ? '' : dots(lv[x]?.step ?? '')}</span>`), c.region_name ? `<span class="mkreg">${esc(c.region_name)}</span>` : ''].join('');
+  const chips = [...c.instruments.map(x => `<span>${esc(showInst(x))}${page ? '' : dots(lv[x]?.step ?? '')}</span>`), c.region_name ? `<span class="mkreg">${esc(c.region_name)}</span>` : ''].join('');
   const levels = page ? c.instruments.filter(x => lv[x]) : [];
   const name = `<b class="mkn">${esc(c.name)}</b>`;
-  const ask = !c.mine && !preview && !page && may('beheer') ? `<button type="button" class="sm" data-mk="inval" data-card="${c.id}" data-name="${esc(c.name)}">${icon('users')} Vragen om in te vallen</button>` : '';
+  const ask = !c.mine && !preview && !page && may('beheer') ? `<button type="button" class="sm" data-mk="inval" data-card="${c.id}" data-name="${esc(c.name)}">${icon('users')} ${tx('firstcard.ask')}</button>` : '';
   return `<div class="mkcard" data-card="${c.id}">${c.photo ? `<img class="av mkav" src="${esc(preview ? c.photo : bp(c.photo))}" alt="" width="48" height="48" style="--s:48px" decoding="async" draggable="false">`
     : `<span class="av mkav" aria-hidden="true" style="--s:48px;--av:${avatarColor(-1000 - c.id)}">${esc(initials(c.name))}</span>`}
-    <span class="grow">${preview || page || !c.id ? name : `<a class="mkname" href="/scene/muzikanten/${c.id}">${name}</a>`}${c.mine ? ' <span class="small">(jij)</span>' : ''}${playedHint(c.played_with)}
+    <span class="grow">${preview || page || !c.id ? name : `<a class="mkname" href="/scene/muzikanten/${c.id}">${name}</a>`}${c.mine ? ` <span class="small">${tx('firstcard.me')}</span>` : ''}${playedHint(c.played_with)}
     ${chips ? `<span class="mkchips">${chips}</span>` : ''}
-    ${levels.length ? `<ul class="mklevels" aria-label="Niveau per instrument">${levels.map(x => `<li><span>${esc(x)}</span>${dots(lv[x].step)}<span class="small">${esc(stepWord(lv[x].step))}${lv[x].line ? ` · ${esc(lv[x].line)}` : ''}</span></li>`).join('')}</ul>` : ''}
+    ${levels.length ? `<ul class="mklevels" aria-label="${esc(tx('firstcard.levels'))}">${levels.map(x => `<li><span>${esc(showInst(x))}</span>${dots(lv[x].step)}<span class="small">${esc(stepWord(lv[x].step))}${lv[x].line ? ` · ${esc(lv[x].line)}` : ''}</span></li>`).join('')}</ul>` : ''}
     ${c.genres.length ? `<span class="small mkline">${esc(c.genres.join(', '))}</span>` : ''}
     ${c.availability ? `<span class="small mkline">${icon('calendar')} ${esc(c.availability)}</span>` : ''}${c.about ? `<span class="small mkline">${esc(c.about)}</span>` : ''}
-    ${c.bands.length ? `<span class="small mkline">Speelt in ${c.bands.map(b => `<a href="/scene/bands/${b.id}">${esc(b.name)}</a>`).join(', ')}</span>` : ''}</span>${c.mine || preview || page ? '' : `<span class="acts">${ask}${coffeeButton(c.name, { card: c.id })}${followButton('card', c.id, !!c.followed, c.name)}${reportButton('card', c.id).replace('class="ctxi"', 'class="sm"')}</span>`}</div>`;
+    ${c.bands.length ? `<span class="small mkline">${tx('firstcard.plays')} ${c.bands.map(b => `<a href="/scene/bands/${b.id}">${esc(b.name)}</a>`).join(', ')}</span>` : ''}</span>${c.mine || preview || page ? '' : `<span class="acts">${ask}${coffeeButton(c.name, { card: c.id })}${followButton('card', c.id, !!c.followed, c.name)}${reportButton('card', c.id).replace('class="ctxi"', 'class="sm"')}</span>`}</div>`;
 }
 
 /** The list for a social place: every card that is on. */
 export async function musicianList(el: HTMLElement) {
   const r = await api<PublicCard[]>('GET', '/api/muzikanten', undefined, true);
   if (!el.isConnected) return;
-  if (!r.ok) { el.innerHTML = '<p class="small">Muzikanten laden lukt nu niet.</p>'; return }
-  if (!r.j.length) { el.innerHTML = '<p class="small" id="mkList">Nog niemand heeft een Muzikantkaart aangezet.</p>'; return }
-  el.innerHTML = '<div id="mkViews"></div><ul class="tkcards" id="mkList"></ul>';
+  if (!r.ok) { el.innerHTML = `<p class="small">${tx('firstcard.listFail')}</p>`; return }
+  if (!r.j.length) { el.innerHTML = `<p class="small" id="mkList">${tx('firstcard.empty')}</p>`; return }
+  el.innerHTML = `<div id="mkViews"></div><ul class="tkcards" id="mkList"></ul>`;
   const list = el.querySelector<HTMLElement>('#mkList')!;
   guide(el.querySelector<HTMLElement>('#mkViews')!, list, r.j, true, results => {
     list.innerHTML = results.map(c => `<li>${musicianCard(c)}</li>`).join('') ||
-      '<li class="small">Geen muzikanten gevonden. Probeer minder filters.</li>';
+      `<li class="small">${tx('firstcard.noResults')}</li>`;
   });
   el.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mk=inval]');
@@ -155,51 +157,50 @@ export async function musicianList(el: HTMLElement) {
 
 // ---------- the page per musician (Scene, U65) ----------
 
-const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
-const KIND_NL: Record<string, string> = { optreden: 'Optreden', repetitie: 'Repetitie' };
+const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
 
 /** Scene → Muzikanten → a name: the musician's page. */
 export async function showMusician(main: HTMLElement, id: number) {
   if (!musician() && !homeOnly()) {
     const r = await api<{ name: string; followed: boolean; posts: CardChannel['channel_posts']; releases: CardChannel['releases']; public_url?: string }>('GET', `/api/muzikanten/${id}/channel`, undefined, true);
     if (!main.isConnected) return;
-    main.innerHTML = `<header><a class="sm btn tkback" href="/scene/luisteren" aria-label="Terug naar Luisteren">${icon('back')}</a><h2>${esc(r.ok ? r.j.name : 'Muzikant')}</h2></header>`;
-    if (!r.ok) { main.insertAdjacentHTML('beforeend', '<p>Hier is geen muziek of bericht voor je beschikbaar.</p>'); return }
+    main.innerHTML = `<header><a class="sm btn tkback" href="/scene/luisteren" aria-label="${esc(tx('firstcard.backListen'))}">${icon('back')}</a><h2>${esc(r.ok ? r.j.name : tx('firstcard.musician'))}</h2></header>`;
+    if (!r.ok) { main.insertAdjacentHTML('beforeend', `<p>${tx('firstcard.noMusic')}</p>`); return }
     css();
     main.insertAdjacentHTML('beforeend', followButton('card', id, r.j.followed, r.j.name) + cardMusic({ ...r.j, channel_posts: r.j.posts }));
     bindChannel(main, r.j.releases, r.j.followed);
     return;
   }
   css();
-  const back = `<a class="sm btn tkback" href="/scene/muzikanten" aria-label="Terug naar Muzikanten">${icon('back')}</a>`;
-  main.innerHTML = `<header>${back}${icon('user')}<h2>Muzikant</h2></header><p class="small">Laden…</p>`;
+  const back = `<a class="sm btn tkback" href="/scene/muzikanten" aria-label="${esc(tx('firstcard.back'))}">${icon('back')}</a>`;
+  main.innerHTML = `<header>${back}${icon('user')}<h2>${tx('firstcard.musician')}</h2></header><p class="small">${tx('firstcard.loading')}</p>`;
   const r = await api<Page>('GET', `/api/muzikanten/${id}`, undefined, true);
   if (!main.isConnected) return;
   if (!r.ok) {
-    main.innerHTML = `<header>${back}${icon('user')}<h2>Muzikant</h2></header><p class="tkpanel" id="mpGone">Deze Muzikantkaart staat uit of bestaat niet (meer).</p>`;
+    main.innerHTML = `<header>${back}${icon('user')}<h2>${tx('firstcard.musician')}</h2></header><p class="tkpanel" id="mpGone">${tx('firstcard.gone')}</p>`;
     return;
   }
   const p = r.j, c = p.card;
-  document.title = `${c.name} · Muzikanten · Akkoord`;
+  document.title = `${c.name} · ${tx('firstcard.people')} · Akkoord`;
   const s = p.sample;
   main.innerHTML = `<header>${back}${icon('user')}<h2 id="mpTitle">${esc(c.name)}</h2></header>
     <div class="mppage" id="mpPage" data-card="${c.id}">
       <div class="mplayout"><div><section class="mphero">${musicianCard(c, false, true)}
-        <div class="mpacts">${c.mine ? `<a class="btn sm" href="/ik/muzikantkaart">${icon('pencil')} Mijn Muzikantkaart</a>` : `
-          ${p.inval ? `<button class="pri" id="mpInval">${icon('users')} Vragen om in te vallen</button>` : ''}
+        <div class="mpacts">${c.mine ? `<a class="btn sm" href="/ik/muzikantkaart">${icon('pencil')} ${tx('firstcard.mine')}</a>` : `
+          ${p.inval ? `<button class="pri" id="mpInval">${icon('users')} ${tx('firstcard.ask')}</button>` : ''}
           ${coffeeButton(c.name, { card: c.id })}
-          ${p.contact ? `<button id="mpContact">${icon('chat')} Contact</button>` : ''}
+          ${p.contact ? `<button id="mpContact">${icon('chat')} ${tx('firstcard.contactButton')}</button>` : ''}
           ${followButton('card', c.id, !!c.followed, c.name, '')}<span class="sp"></span>${reportButton('card', c.id).replace('class="ctxi"', 'class="sm"')}`}</div>
       </section>
-      ${s ? `<section class="mpsec" id="mpSample"><h3>${icon('play')} Zo klinkt het</h3>
-        <div class="mpsample"><span><b>${esc(s.title)}</b> <span class="small">· ${s.own ? 'eigen opname' : esc(s.band_name)} · ${esc(longDay(s.day))}</span></span>
+      ${s ? `<section class="mpsec" id="mpSample"><h3>${icon('play')} ${tx('firstcard.sound')}</h3>
+        <div class="mpsample"><span><b>${esc(s.title)}</b> <span class="small">· ${s.own ? tx('firstcard.own') : esc(s.band_name)} · ${esc(longDay(s.day))}</span></span>
           ${s.own ? waveSvg(s.peaks, 'mpWave') : ''}<audio controls preload="none" src="${esc(bp(s.audio))}"></audio>
-          ${s.own ? '' : `<a class="small" href="${esc(s.page)}">Naar de uitgave</a>`}</div></section>` : ''}
-      ${p.videos?.length ? '<section class="mpsec" id="mpVideos"></section>' : ''}
-      ${c.bands.length ? `<section class="mpsec" id="mpBands"><h3>${icon('people')} Speelt in</h3>
+          ${s.own ? '' : `<a class="small" href="${esc(s.page)}">${tx('firstcard.goRelease')}</a>`}</div></section>` : ''}
+      ${p.videos?.length ? `<section class="mpsec" id="mpVideos"></section>` : ''}
+      ${c.bands.length ? `<section class="mpsec" id="mpBands"><h3>${icon('people')} ${tx('firstcard.plays')}</h3>
         <div class="mpbands">${c.bands.map(b => `<a class="btn sm" href="/scene/bands/${b.id}">${esc(b.name)}</a>`).join('')}</div></section>` : ''}
-      ${p.posts.length ? `<section class="mpsec" id="mpPosts"><h3>${icon('flag')} Op het prikbord</h3><ul class="pklist">${postItems(p.posts)}</ul></section>` : ''}
-      <p class="mpfine">${c.mine ? 'Je kiest zelf wat je hier deelt.' : 'Op de kaart staat wat ' + esc(c.name) + ' zelf deelt.'} Beschikbaarheid is alleen te zien voor wie inlogt.</p>
+      ${p.posts.length ? `<section class="mpsec" id="mpPosts"><h3>${icon('flag')} ${tx('firstcard.board')}</h3><ul class="pklist">${postItems(p.posts)}</ul></section>` : ''}
+      <p class="mpfine">${c.mine ? tx('firstcard.control') : tx('firstcard.shares', { name: esc(c.name) })} ${tx('firstcard.visibility')}</p>
       </div>${cardMusic(p)}</div>
     </div>`;
   if (p.videos?.length) mountShown($('mpVideos'), p.videos);
@@ -212,10 +213,10 @@ export async function showMusician(main: HTMLElement, id: number) {
 function contact(c: PublicCard) {
   const d = document.createElement('dialog'), hid = 'mpc' + uid();
   d.className = 'dlg'; d.setAttribute('aria-labelledby', hid);
-  d.innerHTML = `<form method="dialog" id="mpContactForm"><h2 id="${hid}">${icon('chat')}<span>Contact met ${esc(c.name)}</span></h2>
-    <p class="small">Eén bericht. ${esc(c.name)} accepteert, negeert of blokkeert; pas als ${esc(c.name)} accepteert, praten jullie verder in een gesprek. Je hoort niet of het genegeerd wordt.</p>
-    <label class="dlgf">Bericht<textarea name="text" rows="4" maxlength="500" required placeholder="Wie je bent en waarom je ${esc(c.name)} wilt spreken"></textarea></label>
-    <div class="dlga"><button type="button" value="">Annuleren</button><button class="pri" value="ok">${icon('send')} Versturen</button></div></form>`;
+  d.innerHTML = `<form method="dialog" id="mpContactForm"><h2 id="${hid}">${icon('chat')}<span>${tx('firstcard.contact', { name: esc(c.name) })}</span></h2>
+    <p class="small">${tx('firstcard.consent', { name: esc(c.name) })}</p>
+    <label class="dlgf">${tx('firstcard.message')}<textarea name="text" rows="4" maxlength="500" required placeholder="${tx('firstcard.contactPh', { name: esc(c.name) })}"></textarea></label>
+    <div class="dlga"><button type="button" value="">${tx('firstsub.cancel')}</button><button class="pri" value="ok">${icon('send')} ${tx('firstcard.send')}</button></div></form>`;
   document.body.append(d);
   const f = d.querySelector('form')!, end = () => { if (d.open) d.close(); d.remove() };
   f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
@@ -226,9 +227,9 @@ function contact(c: PublicCard) {
     if (!text) return;
     const r = await api('POST', '/api/contact', { card: c.id, text });
     end();
-    toast(r.ok ? `Verstuurd. Accepteert ${c.name}, dan vind je het gesprek onder Overleg → Gesprekken.`
-      : r.j?.reach ? r.j.message : r.j?.closed ? `${c.name} neemt geen contactverzoeken aan.` : r.j?.already ? `Jullie kunnen elkaar al bereiken: jullie delen een band of ruimte.`
-      : r.j?.sent ? 'Je vroeg dit al eerder.' : r.status === 429 ? 'Genoeg verzoeken voor vandaag. Morgen kan het weer.' : 'Versturen lukte niet.', 6000, r.ok ? 'nod' : 'shake');
+    toast(r.ok ? tx('firstcard.contactSent', { name: c.name })
+      : r.j?.reach ? invalReason(r.j, tx('firstcard.sendFail')) : r.j?.closed ? tx('firstcard.noContact', { name: c.name }) : r.j?.already ? tx('firstcard.already')
+      : r.j?.sent ? tx('firstcard.repeat') : r.status === 429 ? tx('firstcard.max') : tx('firstcard.sendFail'), 6000, r.ok ? 'nod' : 'shake');
   };
   d.showModal();
   f.querySelector('textarea')!.focus();
@@ -240,7 +241,7 @@ function contact(c: PublicCard) {
 async function askInval(id: number, name: string, page?: Page) {
   if (!page) {
     const r = await api<Page>('GET', `/api/muzikanten/${id}`, undefined, true);
-    if (!r.ok || !r.j.inval) { toast('Dat kan nu niet.', 4000, 'shake'); return }
+    if (!r.ok || !r.j.inval) { toast(tx('firstcard.notNow'), 4000, 'shake'); return }
     page = r.j;
   }
   const iv = page.inval!, c = page.card;
@@ -251,18 +252,18 @@ async function askInval(id: number, name: string, page?: Page) {
   const d = document.createElement('dialog'), hid = 'mpi' + uid();
   d.className = 'dlg'; d.setAttribute('aria-labelledby', hid);
   const evs = iv.events;
-  const body = !iv.can.ok ? `<p class="small" id="mpInvalWhy">${esc(iv.can.message ?? 'Dat kan nu niet.')}</p>`
-    : !evs.length ? `<p class="small" id="mpInvalNone">${esc(iv.band)} heeft geen bevestigd optreden of repetitie gepland. Zet er eerst een vast in de agenda.</p>`
+  const body = !iv.can.ok ? `<p class="small" id="mpInvalWhy">${esc(invalReason(iv.can, tx('firstcard.notNow')))}</p>`
+    : !evs.length ? `<p class="small" id="mpInvalNone">${tx('firstcard.noDate', { band: esc(iv.band) })}</p>`
     : `<div class="ivcard">
-      <label>Wanneer<select name="event">${evs.map(e => `<option value="${e.id}" data-day="${esc(e.day)}">${esc(KIND_NL[e.kind] ?? e.kind)} · ${esc(longDay(e.day))}${e.start ? ` ${esc(e.start)}` : `, ${esc(e.part)}`}${e.place ? ` · ${esc(e.place)}` : ''}</option>`).join('')}</select></label>
-      <fieldset class="mklvedit"><legend>Welk instrument</legend><div class="ivchips" role="group">${chips.map(x => `<button type="button" class="ivchip" data-chip="${esc(x)}" aria-pressed="${picked.has(x)}">${esc(x)}</button>`).join('')}
-        <select data-more aria-label="Ander instrument"><option value="">Ander…</option>${instOptions(iv.instruments.filter(x => !chips.includes(x)))}</select></div></fieldset>
-      <label>Regio<select name="region">${iv.regions.map(x => `<option value="${esc(x.id)}"${x.id === iv.region ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-      <label>Erbij zeggen <span class="small">(optioneel)</span><textarea name="note" rows="2" maxlength="200" placeholder="bv. covers, twee sets, soundcheck 19:00"></textarea></label>
-      <p class="small">We vragen ${esc(name)} als eerste, als ${esc(name)} op de invallerlijst staat voor dit instrument en die dag vrij is. Verder vragen we anderen van de lijst in deze regio die vrij zijn, hoogstens ${iv.ask_max}. Jullie zien alleen wie Kan zegt; nooit wie bezet is.</p></div>`;
-  d.innerHTML = `<form method="dialog" id="mpInvalForm"><h2 id="${hid}">${icon('users')}<span>${esc(name)} vragen om in te vallen</span></h2>
+      <label>${tx('firstcard.when')}<select name="event">${evs.map(e => `<option value="${e.id}" data-day="${esc(e.day)}">${esc(e.kind === 'optreden' ? tx('firstsub.gig') : e.kind === 'repetitie' ? tx('firstsub.rehearsal') : e.kind)} · ${esc(longDay(e.day))}${e.start ? ` ${esc(e.start)}` : `, ${esc(e.part === 'middag' ? tx('firstsub.afternoon') : e.part === 'avond' ? tx('firstsub.evening') : e.part)}`}${e.place ? ` · ${esc(e.place)}` : ''}</option>`).join('')}</select></label>
+      <fieldset class="mklvedit"><legend>${tx('firstcard.which')}</legend><div class="ivchips" role="group">${chips.map(x => `<button type="button" class="ivchip" data-chip="${esc(x)}" aria-pressed="${picked.has(x)}">${esc(showInst(x))}</button>`).join('')}
+        <select data-more aria-label="${esc(tx('firstsub.other'))}"><option value="">${tx('firstsub.otherOption')}</option>${instOptions(iv.instruments.filter(x => !chips.includes(x)))}</select></div></fieldset>
+      <label>${tx('firstsub.region')}<select name="region">${iv.regions.map(x => `<option value="${esc(x.id)}"${x.id === iv.region ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      <label>${tx('firstsub.extra')} <span class="small">${tx('firstsub.optional')}</span><textarea name="note" rows="2" maxlength="200" placeholder="${esc(tx('firstsub.note'))}"></textarea></label>
+      <p class="small">${tx('firstcard.who', { name: esc(name), max: iv.ask_max })}</p></div>`;
+  d.innerHTML = `<form method="dialog" id="mpInvalForm"><h2 id="${hid}">${icon('users')}<span>${tx('firstcard.request', { name: esc(name) })}</span></h2>
     ${body}
-    <div class="dlga"><button type="button" value="">${iv.can.ok && evs.length ? 'Annuleren' : 'Sluiten'}</button>${iv.can.ok && evs.length ? `<button class="pri" value="ok">${icon('send')} Vragen</button>` : !evs.length && iv.can.ok ? `<a class="btn pri" href="/planner">${icon('calendar')} Naar de planner</a>` : ''}</div></form>`;
+    <div class="dlga"><button type="button" value="">${iv.can.ok && evs.length ? tx('firstsub.cancel') : tx('firstcard.close')}</button>${iv.can.ok && evs.length ? `<button class="pri" value="ok">${icon('send')} ${tx('firstsub.ask')}</button>` : !evs.length && iv.can.ok ? `<a class="btn pri" href="/planner">${icon('calendar')} ${tx('firstcard.planner')}</a>` : ''}</div></form>`;
   document.body.append(d);
   const f = d.querySelector('form')!, end = () => { if (d.open) d.close(); d.remove() };
   f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
@@ -283,16 +284,16 @@ async function askInval(id: number, name: string, page?: Page) {
   };
   f.onsubmit = async e => {
     e.preventDefault();
-    if (!picked.size) { toast('Kies welk instrument jullie missen.', 3500, 'shake'); return }
+    if (!picked.size) { toast(tx('firstsub.select'), 3500, 'shake'); return }
     const sel = f.elements.namedItem('event') as HTMLSelectElement, ev = +sel.value, day = sel.selectedOptions[0]?.dataset.day;
     const btn = f.querySelector<HTMLButtonElement>('.pri')!;
     btn.disabled = true;
     const r = await api('POST', `/api/planner/events/${ev}/invaller`, { instruments: [...picked], region: (f.elements.namedItem('region') as HTMLSelectElement).value,
       note: (f.elements.namedItem('note') as HTMLTextAreaElement).value, card: id });
     btn.disabled = false;
-    if (!r.ok) { toast(r.j?.message ?? 'Vragen lukte niet.', 6000, 'shake'); return }
+    if (!r.ok) { toast(invalReason(r.j, tx('firstsub.askFailed')), 6000, 'shake'); return }
     end();
-    toast('Gevraagd. Wie kan, zie je bij het optreden in de agenda.', 6000, 'nod');
+    toast(tx('firstcard.asked'), 6000, 'nod');
     nav(eventPath(day, ev));
   };
   d.showModal();
@@ -316,39 +317,39 @@ export async function showCardEditor() {
   css();
   const el = $('ikCard');
   const [r] = await Promise.all([api<{ card: MyCard; bands: { id: number; name: string }[]; samples: Sample[]; own?: Own }>('GET', '/api/me/muzikantkaart?library=1'), loadRegions(), settingsReady()]);
-  if (!r.ok) { el.innerHTML = '<h2>Muzikantkaart</h2><p class="small">Je Muzikantkaart komt er zodra een band je heeft toegelaten.</p>'; return }
+  if (!r.ok) { el.innerHTML = `<h2>${tx('ik.tabCard')}</h2><p class="small">${tx('firstcard.wait')}</p>`; return }
   const c = r.j.card, bands = r.j.bands, samples = r.j.samples ?? [];
   const own = r.j.own;
   const levels: Record<string, Level> = { ...(c.levels ?? {}) };
-  el.innerHTML = `<h2>Muzikantkaart</h2>
-    <p class="small">Eén kaart voor jou, los van je bands: wat je speelt, waar en wanneer je kunt. Andere muzikanten op deze server (ingelogd) zien hem onder Scene → Muzikanten, met een eigen pagina. Standaard staat hij uit. Hij toont je beginletters (of je foto, als je dat aanvinkt) en alleen de bands die je hieronder aanvinkt.</p>
-    <div class="mplayout"><div>${!c.on && location.hash.startsWith('#mkChannel') ? '<p id="mkPublishHint">Om je opname uit te brengen moet je eerst je Muzikantkaart aanzetten en bewaren.</p>' : ''}<div class="mkpreview" id="mkPreview" aria-live="polite"></div>
+  el.innerHTML = `<h2>${tx('ik.tabCard')}</h2>
+    <p class="small">${tx('firstcard.intro')}</p>
+    <div class="mplayout"><div>${!c.on && location.hash.startsWith('#mkChannel') ? `<p id="mkPublishHint">${tx('firstcard.publishFirst')}</p>` : ''}<div class="mkpreview" id="mkPreview" aria-live="polite"></div>
     <form id="mkForm" class="form">
-      <label class="check"><input type="checkbox" name="on" id="mkOn"${c.on ? ' checked' : ''}><span>Mijn Muzikantkaart laten zien<span class="small">Uit: niemand ziet hem.</span></span></label>
+      <label class="check"><input type="checkbox" name="on" id="mkOn"${c.on ? ' checked' : ''}><span>${tx('firstcard.show')}<span class="small">${tx('firstcard.hidden')}</span></span></label>
       <div class="field-pair">
-        <label class="field"><span>Naam op de kaart</span><input name="name" maxlength="40" value="${esc(c.name)}"></label>
-        <div class="field"><span id="mkInstL">Instrumenten</span><div class="mkinsts" id="mkInsts" role="list" aria-labelledby="mkInstL"></div>
+        <label class="field"><span>${tx('firstcard.name')}</span><input name="name" maxlength="40" value="${esc(c.name)}"></label>
+        <div class="field"><span id="mkInstL">${tx('firstcard.instruments')}</span><div class="mkinsts" id="mkInsts" role="list" aria-labelledby="mkInstL"></div>
           <div class="row" id="mkSuggest" hidden></div>
-          ${instSelect({ name: 'addinst', as: 'part', empty: 'Instrument toevoegen…', label: 'Instrument toevoegen' })}
+          ${instSelect({ name: 'addinst', as: 'part', empty: tx('firstcard.add'), label: tx('firstsub.add') })}
           <input type="hidden" name="instruments" value="${esc(c.instruments.join(', '))}"></div>
       </div>
       <fieldset class="mklvedit" id="mkLevels"></fieldset>
       <div class="field-pair">
-        <label class="field"><span>Regio</span><select name="region">${regionOptions(c.region)}</select></label>
-        <label class="field"><span>Genres</span><input name="genres" maxlength="200" value="${esc(c.genres.join(', '))}" placeholder="bv. folk, funk"></label>
+        <label class="field"><span>${tx('firstsub.region')}</span><select name="region">${regionOptions(c.region,tx('firstcard.noRegion'))}</select></label>
+        <label class="field"><span>${tx('firstcard.genres')}</span><input name="genres" maxlength="200" value="${esc(c.genres.join(', '))}" placeholder="${esc(tx('firstcard.genrePh'))}"></label>
       </div>
-      <label class="field"><span>Wanneer kun je</span><input name="availability" maxlength="200" value="${esc(c.availability)}" placeholder="bv. doordeweeks 's avonds, niet in juli"><span class="small">Wat je hier typt. Akkoord haalt niets uit je agenda.</span></label>
+      <label class="field"><span>${tx('firstcard.free')}</span><input name="availability" maxlength="200" value="${esc(c.availability)}" placeholder="${esc(tx('firstcard.freePh'))}"><span class="small">${tx('firstcard.calendar')}</span></label>
       <div class="row"><button type="button" class="sm" id="mkSubLabel"></button>
-        <span class="small">Met #invaller vinden muzikanten je via het filter Invallers in de Gids. De invallerlijst staat hier los van.</span></div>
-      <label class="field"><span>Over jou</span><textarea name="about" maxlength="400" rows="3">${esc(c.about)}</textarea></label>
-      <fieldset class="mkbands"><legend class="small">Bands op de kaart (standaard geen)</legend>${bands.map(b => `<label class="check"><input type="checkbox" name="band" value="${b.id}"${c.bands.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>
-      <label class="field" id="mkSampleField"><span>Zo klinkt het</span><select name="sample" id="mkSample"></select><span class="small" id="mkSampleHint"></span></label>
-      ${own ? `<div id="mkListen"></div><a id="mkLibrary" href="/ik/opnames">Naar Mijn opnames ›</a>` : ''}
-      <label class="check"><input type="checkbox" name="photo" id="mkPhoto"${c.photo ? ' checked' : ''}><span>Foto tonen<span class="small">Je foto uit de eerste band die je hierboven aanvinkt. Uit: je beginletters. <a href="/ik/profiel" id="mkPhotoSet">Foto kiezen of maken</a> doe je bij Jij in je band.</span></span></label>
-      <div class="actions"><button class="pri">${icon('check')} Bewaren</button></div>
+        <span class="small">${tx('firstcard.tag')}</span></div>
+      <label class="field"><span>${tx('firstcard.about')}</span><textarea name="about" maxlength="400" rows="3">${esc(c.about)}</textarea></label>
+      <fieldset class="mkbands"><legend class="small">${tx('firstcard.bands')}</legend>${bands.map(b => `<label class="check"><input type="checkbox" name="band" value="${b.id}"${c.bands.includes(b.id) ? ' checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</fieldset>
+      <label class="field" id="mkSampleField"><span>${tx('firstcard.sound')}</span><select name="sample" id="mkSample"></select><span class="small" id="mkSampleHint"></span></label>
+      ${own ? `<div id="mkListen"></div><a id="mkLibrary" href="/ik/opnames">${tx('firstcard.library')}</a>` : ''}
+      <label class="check"><input type="checkbox" name="photo" id="mkPhoto"${c.photo ? ' checked' : ''}><span>${tx('firstcard.photo')}<span class="small">${tx('firstcard.photoSource')} <a href="/ik/profiel" id="mkPhotoSet">${tx('firstcard.photoEdit')}</a> ${tx('firstcard.photoAt')}</span></span></label>
+      <div class="actions"><button class="pri">${icon('check')} ${tx('firstcard.save')}</button></div>
     </form>
-    ${c.id ? `<p class="small mkdelp"><button type="button" class="sm" id="mkDelete">${icon('x')} Kaart verwijderen…</button> Je opnames blijven bewaard bij Mijn opnames.</p>` : ''}
-    </div><section id="mkChannel" class="mpchannel" aria-label="Mijn kanaal" hidden></section></div>
+    ${c.id ? `<p class="small mkdelp"><button type="button" class="sm" id="mkDelete">${icon('x')} ${tx('firstcard.removeCard')}</button> ${tx('firstcard.keep')}</p>` : ''}
+    </div><section id="mkChannel" class="mpchannel" aria-label="${esc(tx('firstcard.channel'))}" hidden></section></div>
     <section id="mkVideos"></section>
     <section id="ivOptIn" class="mkinval" hidden></section>
     <section id="rpOwnBox" hidden></section>
@@ -372,12 +373,12 @@ export async function showCardEditor() {
     const remaining = suggestions.filter(x => !known.has(x));
     const offer = $('mkSuggest');
     offer.hidden = !remaining.length || insts.length >= 12;
-    offer.innerHTML = `<span class="small">Uit je profiel</span>${remaining.map(x =>
-      `<button type="button" class="sm" data-addinst="${esc(x)}">${icon('plus')} ${esc(x)}</button>`).join('')}`;
-    $('mkInsts').innerHTML = insts.map(x => `<span class="mkinst" role="listitem">${roleIcon(x)}${esc(x)}<button type="button" class="sm" data-rminst="${esc(x)}" aria-label="${esc(x)} weghalen">${icon('x')}</button></span>`).join('') || '<span class="small">Nog geen instrument.</span>';
-    $('mkLevels').innerHTML = insts.length ? `<legend>Niveau per instrument <span class="small">(niet verplicht, in woorden)</span></legend>${insts.map(x => `<div class="mklvrow" data-lvinst="${esc(x)}"><b>${esc(x)}</b>
-      <select data-lv="step" aria-label="Niveau ${esc(x)}"><option value="">Niet invullen</option>${STEPS.map(([k, w]) => `<option value="${k}"${levels[x]?.step === k ? ' selected' : ''}>${esc(w)}</option>`).join('')}</select>
-      <input data-lv="line" maxlength="60" aria-label="Over ${esc(x)}" placeholder="bv. tweede stem, alleen akoestisch" value="${esc(levels[x]?.line ?? '')}"${levels[x]?.step ? '' : ' hidden'}></div>`).join('')}` : '';
+    offer.innerHTML = `<span class="small">${tx('firstcard.fromProfile')}</span>${remaining.map(x =>
+      `<button type="button" class="sm" data-addinst="${esc(x)}">${icon('plus')} ${esc(showInst(x))}</button>`).join('')}`;
+    $('mkInsts').innerHTML = insts.map(x => `<span class="mkinst" role="listitem">${roleIcon(x)}${esc(showInst(x))}<button type="button" class="sm" data-rminst="${esc(x)}" aria-label="${esc(tx('firstcard.remove', { item: showInst(x) }))}">${icon('x')}</button></span>`).join('') || `<span class="small">${tx('firstcard.emptyInstruments')}</span>`;
+    $('mkLevels').innerHTML = insts.length ? `<legend>${tx('firstcard.levels')} <span class="small">${tx('firstcard.optional')}</span></legend>${insts.map(x => `<div class="mklvrow" data-lvinst="${esc(x)}"><b>${esc(showInst(x))}</b>
+      <select data-lv="step" aria-label="${esc(tx('firstcard.levelOf', { instrument: showInst(x) }))}"><option value="">${tx('firstcard.skip')}</option>${STEPS.map(([k, w]) => `<option value="${k}"${levels[x]?.step === k ? ' selected' : ''}>${esc(tx(w))}</option>`).join('')}</select>
+      <input data-lv="line" maxlength="60" aria-label="${esc(tx('firstcard.aboutInst', { instrument: showInst(x) }))}" placeholder="${esc(tx('firstcard.notesPh'))}" value="${esc(levels[x]?.line ?? '')}"${levels[x]?.step ? '' : ' hidden'}></div>`).join('')}` : '';
   };
   // Preview only the selected recording. The two sources have independent ids.
   const key = (x: OwnRec) => (x.upload ? 'o:' : 'd:') + x.id;
@@ -388,9 +389,9 @@ export async function showCardEditor() {
   };
   const drawSample = (keep: string) => {
     const t = ticked(), opts = samples.filter(s => t.includes(s.band)), mine = (own?.recordings ?? []).filter(x => x.shareable);
-    $('mkSample').innerHTML = `<option value="">Geen</option>${mine.length ? `<optgroup label="Mijn opnames">${mine.map(x => `<option value="${key(x)}"${key(x) === keep ? ' selected' : ''}>${esc(x.name || 'Opname')} · ${esc(x.day)}</option>`).join('')}</optgroup>` : ''}${opts.length ? `<optgroup label="Uitgaven van je bands">${opts.map(s => `<option value="r:${s.id}"${'r:' + s.id === keep ? ' selected' : ''}>${esc(s.title)} · ${esc(s.band_name)}</option>`).join('')}</optgroup>` : ''}`;
-    $('mkSampleHint').textContent = mine.length || opts.length ? 'Kies één opname of uitgave. Na het bewaren hoort iedereen die je kaart ziet de hele opname.'
-      : own ? 'Voeg een bestand toe bij Mijn opnames of kies een uitgave van een band op je kaart.' : 'Kies een uitgave van een band op je kaart.';
+    $('mkSample').innerHTML = `<option value="">${tx('firstcard.none')}</option>${mine.length ? `<optgroup label="${esc(tx('firstcard.recordings'))}">${mine.map(x => `<option value="${key(x)}"${key(x) === keep ? ' selected' : ''}>${esc(x.name || tx('firstcard.recording'))} · ${esc(x.day)}</option>`).join('')}</optgroup>` : ''}${opts.length ? `<optgroup label="${esc(tx('firstcard.releases'))}">${opts.map(s => `<option value="r:${s.id}"${'r:' + s.id === keep ? ' selected' : ''}>${esc(s.title)} · ${esc(s.band_name)}</option>`).join('')}</optgroup>` : ''}`;
+    $('mkSampleHint').textContent = mine.length || opts.length ? tx('firstcard.samplePrivacy')
+      : own ? tx('firstcard.sampleHow') : tx('firstcard.sampleBand');
     listen();
   };
   const availability = f0.elements.namedItem('availability') as HTMLInputElement;
@@ -399,7 +400,7 @@ export async function showCardEditor() {
     const text = availability.value;
     const next = subLabel.test(text) ? text.replace(/(^|\s)#invaller(?=\s|$)/gi, '').trim() : (text.trimEnd() + ' #invaller').trimStart();
     if (next.length > availability.maxLength) {
-      toast('Maak bij ‘Wanneer kun je’ wat ruimte voor #invaller.');
+      toast(tx('firstcard.tagLong', { tag: '#invaller' }));
       availability.focus();
       return;
     }
@@ -407,12 +408,12 @@ export async function showCardEditor() {
     availability.dispatchEvent(new Event('input', { bubbles: true }));
   };
   const preview = () => {
-    label.textContent = subLabel.test(availability.value) ? '#invaller weghalen' : '#invaller toevoegen';
+    label.textContent = subLabel.test(availability.value) ? tx('firstcard.tagOff', { tag: '#invaller' }) : tx('firstcard.tagOn', { tag: '#invaller' });
     const on = $<HTMLInputElement>('mkOn').checked, t = ticked();
     const me = app.me, photo = $<HTMLInputElement>('mkPhoto').checked && t.length && me?.avatar && me.workspace.id === t[0] ? bp(avatarUrl(me.id, me.avatar)) : '';
     const card: PublicCard = { id: 0, name: v('name').trim() || '…', instruments: list(v('instruments')), region_name: regionName(v('region')), genres: list(v('genres')), availability: v('availability'), about: v('about'),
       bands: bands.filter(b => t.includes(b.id)), mine: true, photo: photo || undefined, levels };
-    $('mkPreview').innerHTML = `<p class="small">${icon(on ? 'eye' : 'lock')} ${on ? 'Zo zien andere muzikanten je kaart' : 'Zo zou je kaart eruitzien. Hij staat uit: niemand ziet hem.'}</p>${musicianCard(card, true)}`;
+    $('mkPreview').innerHTML = `<p class="small">${icon(on ? 'eye' : 'lock')} ${on ? tx('firstcard.preview') : tx('firstcard.previewOff')}</p>${musicianCard(card, true)}`;
   };
   drawLevels(); drawSample(c.sample_rec ? 'o:' + c.sample_rec : c.sample_own ? 'd:' + c.sample_own : c.sample ? 'r:' + c.sample : '');
   f0.addEventListener('input', e => {
@@ -456,12 +457,11 @@ export async function showCardEditor() {
   cardPrikbord($('mkPrikbord'));
   document.getElementById('mkDelete')?.addEventListener('click', async () => {
     const n = own?.recordings.length ?? 0;
-    const kept = n ? `<b>Je ${n === 1 ? 'eigen opname blijft' : n + ' eigen opnames blijven'}</b> bij Ik → Mijn opnames, alleen voor jou.` : '';
-    if (!await modal({ title: 'Kaart verwijderen?', icon: 'warn', ok: 'Kaart verwijderen',
-      note: `Je kaart, je openbare pagina, je uitgaven, je volgers en je berichten met reacties verdwijnen. Andere muzikanten vinden je niet meer onder Scene → Muzikanten. Dit kan niet ongedaan. ${kept}
-        <br>Alleen even onzichtbaar? Zet dan <b>Mijn Muzikantkaart laten zien</b> uit: dan blijft alles staan.` })) return;
+    const kept = n ? tx(n === 1 ? 'firstcard.keptOne' : 'firstcard.keptMore', { n }) : '';
+    if (!await modal({ title: tx('firstcard.deleteTitle'), icon: 'warn', ok: tx('firstcard.delete'),
+      note: tx('firstcard.deleteNote', { kept }) })) return;
     const d = await api('DELETE', '/api/me/muzikantkaart');
-    toast(d.ok ? (n ? 'Je kaart is weg. Je eigen opnames staan er nog.' : 'Je kaart is weg.') : 'Verwijderen lukte niet.', 4000, d.ok ? 'nod' : 'shake');
+    toast(d.ok ? (n ? tx('firstcard.deletedKept') : tx('firstcard.deleted')) : tx('firstcard.deleteFail'), 4000, d.ok ? 'nod' : 'shake');
     if (d.ok) void refreshMusician();
     if (d.ok) void showCardEditor();
   });
@@ -473,7 +473,7 @@ export async function showCardEditor() {
       levels: Object.fromEntries(Object.entries(levels).filter(([k]) => insts.includes(k))),
       sample: v('sample').startsWith('r:') ? +v('sample').slice(2) : 0, sample_own: v('sample').startsWith('d:') ? +v('sample').slice(2) : 0, sample_rec: v('sample').startsWith('o:') ? +v('sample').slice(2) : 0 };
     const s = await api('PUT', '/api/me/muzikantkaart', body);
-    toast(s.ok ? (body.on ? 'Je Muzikantkaart staat aan.' : 'Bewaard. Je kaart staat uit.') : 'Bewaren lukte niet.', 3500, s.ok ? 'nod' : 'shake');
+    toast(s.ok ? (body.on ? tx('firstcard.on') : tx('firstcard.off')) : tx('firstsub.saveFailed'), 3500, s.ok ? 'nod' : 'shake');
     if (s.ok) void refreshMusician(); // the card on makes a musician: the Scene's Pleinen (sceneview.ts)
     if (s.ok) { mountVideos($('mkVideos'), 'card'); if (body.on) document.getElementById('mkPublishHint')?.remove(); void publishPanel($('mkChannel'), body.on, own?.recordings ?? []); cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]) }
   };

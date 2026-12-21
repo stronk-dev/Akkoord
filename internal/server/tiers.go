@@ -80,7 +80,7 @@ var personalRoutes = []string{
 	// The start page (start.go): every row comes from a sub-request through these same gates.
 	"GET /api/me/start",
 	// Ik → Overzicht (overzicht.go): the account's own figures; lists come from sub-requests through these gates.
-	"GET /api/me/overzicht",
+	"GET /api/me/overzicht", "GET /api/me/notifications", "PUT /api/me/notifications", "GET /api/me/week",
 	// Ik → Uitnodigen (accountinvites.go): the account's own musician invites; the handler checks who may invite.
 	"GET /api/me/uitnodigingen", "POST /api/me/uitnodigingen", "DELETE /api/me/uitnodigingen/{ref}",
 	// The personal agenda feed (agendafeed.go): the account's own link; each band filters by its tier.
@@ -117,6 +117,9 @@ var personalRoutes = []string{
 // Each handler acts for the person: nothing of the open band is reachable
 // through them for TierHome (no band posts, no Interesse, no spaces).
 var homeRoutes = []string{
+	"GET /api/live/options", "PUT /api/live/events/{id}", "POST /api/live/streams",
+	"GET /api/live/streams", "GET /api/live/streams/{id}", "POST /api/live/streams/{id}/start",
+	"POST /api/live/streams/{id}/key", "POST /api/live/streams/{id}/stop", "POST /api/live/streams/{id}/play",
 	"GET /api/me/videos", "POST /api/me/videos", "PUT /api/me/videos/{id}/chunk", "POST /api/me/videos/{id}/complete",
 	"PUT /api/me/videos/{id}/poster", "PUT /api/me/videos/{id}/show",
 	"GET /api/me/agenda", "GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",
@@ -167,6 +170,7 @@ var homeRoutes = []string{
 	// Releases (releases.go): a band's releases and a release page, as the
 	// person (store.ReleaseVisible decides per account: aanhang of the band
 	// see its aanhang releases, everyone else signed in its scene releases).
+	"GET /api/scene/luisteren/offline", "PUT /api/releases/{id}/offline", "GET /api/releases/{id}/offline",
 	"GET /api/scene/luisteren", "PUT /api/releases/{id}/credit", "PUT /api/releases/{id}/save", "PUT /api/releases/{id}/recommend", "DELETE /api/releases/{id}/recommend/{rec}",
 	"GET /api/releases/{id}/comments", "POST /api/releases/{id}/comments", "PUT /api/releases/{id}/comments/{msg}", "DELETE /api/releases/{id}/comments/{msg}",
 	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/cover",
@@ -217,6 +221,7 @@ var aanhangRoutes = []string{
 	"POST /api/reports",
 	// Releases and publisher channels: what the
 	// release rule admits; a reply goes through POST /api/convs/{id}/messages.
+	"GET /api/scene/luisteren/offline", "PUT /api/releases/{id}/offline", "GET /api/releases/{id}/offline",
 	"GET /api/scene/luisteren", "PUT /api/releases/{id}/credit", "PUT /api/releases/{id}/save", "PUT /api/releases/{id}/recommend", "DELETE /api/releases/{id}/recommend/{rec}",
 	"GET /api/releases/{id}/comments", "POST /api/releases/{id}/comments", "PUT /api/releases/{id}/comments/{msg}", "DELETE /api/releases/{id}/comments/{msg}",
 	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/cover",
@@ -345,7 +350,7 @@ func patConv(r *http.Request, pat string, s *server) (int64, bool) {
 // in). Every handler here works on the account alone, never on a member or
 // a band: who am I, sign-in and devices, settings, export and deleting.
 var bandlessRoutes = []string{
-	"GET /api/me", "GET /api/bands", "GET /api/me/settings", "PUT /api/me/settings", "POST /api/logout", "GET /api/me/start", "GET /api/me/overzicht",
+	"GET /api/me", "GET /api/bands", "GET /api/me/settings", "PUT /api/me/settings", "POST /api/logout", "GET /api/me/start", "GET /api/me/overzicht", "GET /api/me/notifications", "PUT /api/me/notifications", "GET /api/me/week",
 	"GET /api/account", "DELETE /api/devices/{ref}",
 	"POST /api/account/reauth", "POST /api/account/reauth/options", "POST /api/account/reauth/passkey",
 	"POST /api/passkeys/options", "POST /api/passkeys", "DELETE /api/passkeys/{id}", "PUT /api/account/password", "DELETE /api/account/password",

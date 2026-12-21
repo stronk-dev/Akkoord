@@ -35,7 +35,7 @@ func (s *Store) ScheduleMediaStorage(ctx context.Context, id int64) error {
  SELECT m.workspace_id,m.id,'storage','{}',?1,?1 FROM media m
  LEFT JOIN recording_policies p ON p.workspace_id=m.workspace_id
  LEFT JOIN media_copies c ON c.media_id=m.id
- WHERE (?2=0 OR m.id=?2) AND (m.workspace_id IS NOT NULL OR m.card_video) AND `+mediaPlacedSQL+` AND
+ WHERE coalesce(c.target,'')!='frameworks' AND (?2=0 OR m.id=?2) AND (m.workspace_id IS NOT NULL OR m.card_video) AND `+mediaPlacedSQL+` AND
  (CASE `+s.mediaPlacementSQL()+` WHEN 'local' THEN c.object_key IS NOT NULL
  WHEN 's3' THEN coalesce(c.local_ok,1) OR NOT coalesce(c.s3_ok,0)
  ELSE NOT coalesce(c.s3_ok,0) OR NOT coalesce(c.local_ok,1) END)

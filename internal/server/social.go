@@ -1186,7 +1186,7 @@ func (s *server) sceneChanged(r *http.Request, before store.SceneEvent, deleted 
 // sceneDigest: the weekly digest, made when the person's notices are counted.
 func (s *server) sceneDigest(r *http.Request) {
 	now := s.now()
-	s.st.MaybeDigest(r.Context(), member(r).Account, now)
+	s.st.MaybeDigest(r.Context(), member(r).Account, now.In(s.st.PleinPrefsOf(r.Context(), member(r).Account).Location()))
 	s.st.MaybeSeries(r.Context(), member(r).Account, now)
 	s.pushNotices(s.st.MaybeSamen(r.Context(), member(r).Account)) // "Nog eens samen spelen?" (samen.go)
 }
