@@ -98,7 +98,7 @@ for (const [w,h] of [[320,640],[390,844],[844,390]]) {
         await sleep(100);
       }
       if(name==='paper')check(await A.until(`return document.getElementById('pLpPaper').checkVisibility() && !document.getElementById('pages').classList.contains('screen') &&
-        document.querySelector('#paperDefaults [data-v=columns]').checkVisibility()`),`Opmaak → Papier renders a print preview at ${w}`);
+        document.querySelector('#pLpPaper [data-ps=columns].on').checkVisibility()`),`Opmaak → Papier renders a print preview at ${w}`);
       await probe(name,w,h);
     } catch(e) { check(false,`${name} ${w} · ${e.message.slice(0,125)}`) }
   }

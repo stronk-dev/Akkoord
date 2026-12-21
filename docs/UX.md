@@ -2202,7 +2202,15 @@ together. Neither layout rewrites the song text.
   desktop row and the phone menu. *Opmaak → Papier* shows the preview
   with the holes drawn in the margin and has its own *Afdrukken*.
 
-**One panel, three tabs.** Ik → Instellingen links to the song.
+**One panel, three tabs.** Ik → Instellingen → Weergave → *Standaard
+voor nieuwe liedjes* opens *Opmaak → Dit scherm* directly, including on
+a phone. The sheet and Podium share the same device settings for text
+size and layout. Podium has zoom buttons and one switch between pages and
+scrolling. After a local change, *Letters en indeling op andere apparaten*
+in *Dit scherm* lets a member save the change as their account default
+or follow that default again. Neither action changes a band arrangement.
+*Papier* and the set print dialog use the same controls for the default
+page limit and column count. A song's own settings take precedence.
 
 | Tab | Scope | Controls |
 |---|---|---|

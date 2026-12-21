@@ -954,7 +954,7 @@ web/src/app/sethints.ts           tempo
 web/src/app/setlists.ts           tempo
 internal/server/setlists.go       tempo
 web/src/app/draaiboek.ts          tempo
-web/src/app/songs.ts              tempo layout
+web/src/app/songs.ts              tempo layout band reach
 web/src/app/follow.ts             tempo tracksplay gig play followset player setphone reach judge recordings playerfull pitch pitchnofx
 web/src/app/audioClick.ts         tracksplay player
 web/src/music/clickgrid.ts        tracksplay player
