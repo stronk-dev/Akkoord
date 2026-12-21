@@ -93,6 +93,9 @@ internal/dbbackup/**            backups
 web/src/app/adminbackup.ts      backups
 test/e2e/fakemachine.mjs        jobs machines
 internal/server/machines.go     machinelink machines backups
+internal/server/machinefolders.go machinelink machines catworker backups
+internal/store/machinefolders.go machinelink machines catworker backups
+internal/db/migrations/0160_machine_folders.sql machinelink machines catworker backups
 internal/store/machines.go      machinelink machines catworker
 web/src/app/adminmachines.ts    machinelink machines catworker jobs workerjobs bestanden admin backups
 internal/server/machinesview.go machines machinelink workerjobs admin backups

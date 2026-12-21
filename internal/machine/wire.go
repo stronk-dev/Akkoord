@@ -27,12 +27,15 @@ type Offers struct {
 	Arch       string         `json:"arch,omitempty"`
 	CPUs       int            `json:"cpus,omitempty"`
 	Pools      []Pool         `json:"pools"`
+	Spaces     []Space        `json:"spaces,omitempty"`
+	Folders    []FolderStatus `json:"folders,omitempty"`
 	Processing Processing     `json:"processing"`
 }
 
 // Pool is a folder the host made available (-store, -catalogue). Beheer
 // never sends a path; the host chooses it.
 type Pool struct {
+	Managed bool     `json:"managed,omitempty"`
 	ID      string   `json:"id"`
 	Classes []string `json:"classes"`
 	Path    string   `json:"path"`
@@ -69,6 +72,7 @@ type ControlReply struct {
 	Vault     string   `json:"vault,omitempty"`
 	Backups   string   `json:"backups,omitempty"`
 	Renew     bool     `json:"renew"`
+	Folders   []Folder `json:"folders,omitempty"`
 	Heartbeat int      `json:"heartbeat_s"`
 }
 

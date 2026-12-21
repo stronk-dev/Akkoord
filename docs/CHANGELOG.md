@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Machines can grant disks with `SPACES` or `-spaces`. Beheer assigns a budget for each folder and waits for the host to confirm before offering a duty. Migration 0160 stores the allocations.
+
 - Section headers now use one panel per mode for taps, holds and secondary clicks. Arrangement edits and header dragging require Bewerken.
 
 - `PUT /api/planner/availability` accepts a batch of day parts with preview values. A stale save or undo returns 409 and changes nothing. Undo for the last batch per member lives in memory for 15 minutes.
