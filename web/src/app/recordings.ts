@@ -3393,17 +3393,20 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
 .rtmarks{margin:6px 0 0}.rtmarks .rmks{padding-left:0}
 .rsum{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}.rsum .ic{vertical-align:-3px}.rsum-h{color:var(--mut)}
 /* Wie hoort dit?: one ladder, the current step in ink, the steps below it ticked; calm, no colour fields. */
-.rladder{display:grid;gap:6px;border-top:1px solid var(--line);margin-top:8px;padding-top:8px;max-width:820px}
+.rladder{container-type:inline-size;display:grid;gap:6px;border-top:1px solid var(--line);margin-top:8px;padding-top:8px;max-width:820px}
 .lad-h{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}.lad-h .small{color:var(--mut)}
 .lad-steps{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0}
 .lad-step{display:inline-flex;align-items:center;gap:5px;min-height:38px;justify-content:center;background:var(--bg);color:var(--mut)}
-.lad-step.on{color:var(--ink)}.lad-step .ic{width:14px;height:14px}
+.lad-step.on:not(.here){background:var(--card);color:var(--ink);border-color:var(--line)}.lad-step .ic{width:14px;height:14px}
 .lad-step.here{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.lad-step[disabled]{opacity:.55}
+.lad-step[disabled]{opacity:.78}
 .lad-sep{width:14px;height:1px;background:var(--line);flex:none}
 .rhead-after{margin-top:4px}
-@media(max-width:600px){.lad-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}.lad-sep{display:none}
-  .lad-step{flex-direction:column;gap:2px;min-height:48px;padding:4px 2px;font-size:11.5px;white-space:normal;overflow-wrap:anywhere;line-height:1.15}}
+@container (max-width:680px){
+  .lad-steps{gap:6px}.lad-sep{display:none}
+  .lad-steps .lad-step{flex:1 1 calc((100% - 12px)/3);min-width:min-content;max-width:100%;min-height:44px;padding:5px 7px;font-size:13px;white-space:normal;overflow-wrap:normal;line-height:1.25}
+  .lad-steps .lad-step .ic{flex-shrink:0}
+}
 .rbar .rfav .avs{margin-left:4px}
 .rpills{margin:2px 0 4px}.rpills .tpills{margin:0}
 .rhead h2 .tname{font-weight:inherit}.rhead h2 .tsub{font-size:.7em}

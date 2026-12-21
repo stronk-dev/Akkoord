@@ -137,6 +137,18 @@ try {
 
   check(await A.until(`return document.querySelector('#relShare[open]')?.textContent.includes('cover')&&!document.querySelector('#relEmbed')&&!!document.querySelector('#relSecret')`),'a cover can have a private preview but no public embed');
   await A.click('#relShare .dlga button');
+  await shot(A,'audience','#rMain .rladder');
+  await A.size(390,844);
+  check(await A.ev(`const steps=[...document.querySelectorAll('#rMain .lad-step')];
+    return steps.length===5 && steps.every(b=>{
+      const style=getComputedStyle(b), r=b.getBoundingClientRect();
+      const label=[...b.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());
+      if(!label)return false;
+      const word=document.createRange();word.selectNodeContents(label);
+      return word.getClientRects().length===1 && style.color!==style.backgroundColor &&
+        r.height>=44 && r.width>=44 && r.left>=0 && r.right<=innerWidth+1 && b.scrollWidth<=b.clientWidth+1;
+    })`), 'all five audience labels stay readable and unbroken after release on a phone');
+  await A.size(1280,900);
   // ----- a bandmate: the band page and the release page -----
   await B.go('/scene/bands/1');
   check(await B.until(`return document.querySelector('#tCardReleases [data-release="${rel.id}"] a')?.textContent==='Lantaarn (live)'`, 8000), 'a bandmate sees it on the band page');
