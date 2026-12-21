@@ -592,7 +592,6 @@
   "account.deviceOutFailed": "Uitloggen lukte niet.",
 
   "menu.account": "Account",
-  "menu.accountHint": "Inloggen, apparaten en herstel",
   "menu.ikHint": "Jouw pagina: overzicht, agenda, muzikantkaart",
   "menu.settings": "Instellingen",
   "menu.settingsHint": "Weergave, instrument, blad en podium",
@@ -948,7 +947,6 @@
   "set.change": "Wijzigen",
   "set.view": "Bekijken",
   "set.open": "Openen",
-  "set.none": "Geen",
   "set.backToAll": "Terug naar Instellingen",
   "set.filter": "Zoek een instelling…",
   "set.noHit": "Geen instelling gevonden.",
@@ -986,7 +984,6 @@
   "set.notifyRow": "Op dit apparaat",
   "set.notifyOn": "Aan · {n} van {all} soorten",
   "set.notifyBlocked": "Geblokkeerd door je browser",
-  "set.pushDevices": "Andere apparaten met meldingen",
   "set.mailRow": "Per e-mail",
   "set.remindersRow": "Herinneringen van bandleden",
   "set.tipsRow": "Tips op het juiste moment",
