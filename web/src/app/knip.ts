@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Knip aanpassen (docs/UX.md §4ak): fix where one take starts or ends, from
 // the take itself. Bram hears that a take stops 20 s early; under ⋯ on that
 // take he opens this, sees only that take with what comes before and after
@@ -53,16 +54,16 @@ export async function openKnip(take: KnipTake, host: KnipHost) {
   const g = await api<Recut & { uploader?: string; error?: string }>('GET', `/api/recordings/${take.id}/recut`, undefined, true);
   if (g.status === 403) {
     const who = g.j?.uploader || 'wie hem opnam';
-    const ok = await modal({ title: 'Knip aanpassen', icon: 'scissors', note: `<p>Alleen <b>${esc(who)}</b> kan deze take opnieuw knippen: het is ${esc(who)}s opname van de avond.</p><p class="small">Laat het weten met een reactie bij de take, op het eind.</p>`,
-      field: { label: 'Reactie', value: 'De knip klopt niet: deze take stopt te vroeg.' }, ok: 'Reactie plaatsen' });
+    const ok = await modal({ title: uiText('context.trim'), icon: 'scissors', note: `<p>${uiText('uiOpnames.alleen')} <b>${esc(who)}</b> ${uiText('uiOpnames.kanDezeTakeOpnieuwKnippen')} ${esc(who)}${uiText('uiOpnames.sOpnameVanDeAvond')}</p><p class="small">${uiText('uiOpnames.laatHetWetenMetEen')}</p>`,
+      field: { label: 'Reactie', value: uiText('uiOpnames.deKnipKloptNietDeze') }, ok: uiText('uiOpnames.reactiePlaatsen') });
     if (typeof ok === 'string' && ok.trim()) {
       const r = await api('POST', `/api/recordings/${take.id}/comments`, { body: ok.trim(), at: 0 });
-      toast(r.ok ? `Reactie geplaatst. ${who} krijgt een melding.` : 'Plaatsen lukte niet.', 4000, r.ok ? 'nod' : 'shake');
+      toast(r.ok ? `${uiText('uiOpnames.reactieGeplaatst')} ${who} ${uiText('uiOpnames.krijgtEenMelding')}` : uiText('uiOpnames.plaatsenLukteNiet'), 4000, r.ok ? 'nod' : 'shake');
     }
     return;
   }
-  if (g.status === 410) { toast('De opname waar deze take uit komt, bestaat niet meer.'); return }
-  if (!g.ok) { toast('Knip aanpassen lukt nu niet.'); return }
+  if (g.status === 410) { toast(uiText('uiOpnames.deOpnameWaarDezeTake')); return }
+  if (!g.ok) { toast(uiText('uiOpnames.knipAanpassenLuktNuNiet')); return }
   const rc = g.j;
   // The waveform of the window: the server's fine peaks, else the recording's overview.
   const [w0, w1] = knipWindow(rc.chapter.start, rc.chapter.end, rc.duration);
@@ -80,24 +81,24 @@ export async function openKnip(take: KnipTake, host: KnipHost) {
 
   const { dialog: d, show: showForm } = formDialog('panel');
   d.className = 'dlg knip';
-  d.setAttribute('aria-label', 'Knip aanpassen');
-  d.innerHTML = `<header class="jhead"><h2>${icon('scissors')} Knip aanpassen</h2><button data-k="x" aria-label="Sluiten">${icon('x')}</button></header>
+  d.setAttribute('aria-label', uiText('context.trim'));
+  d.innerHTML = `<header class="jhead"><h2>${icon('scissors')} ${uiText('context.trim')}</h2><button data-k="x" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></header>
     <p class="kn-kick small">${esc(take.name)} · ${esc(new Date(take.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }))}</p>
-    <p class="small">Uit de opname van de avond (${clock(rc.chapter.start)}–${clock(rc.chapter.end)}). Je ziet alleen deze take en wat ervoor en erna komt.</p>
-    <div class="kn-wave" id="knWave"><canvas aria-hidden="true"></canvas><span class="kn-old" data-e="s" title="Oude begin"></span><span class="kn-old" data-e="e" title="Oude eind"></span>
+    <p class="small">${uiText('uiOpnames.uitDeOpnameVanDe')}${clock(rc.chapter.start)}–${clock(rc.chapter.end)}${uiText('uiOpnames.jeZietAlleenDezeTake')}</p>
+    <div class="kn-wave" id="knWave"><canvas aria-hidden="true"></canvas><span class="kn-old" data-e="s" title="${uiAttribute('uiOpnames.oudeBegin')}"></span><span class="kn-old" data-e="e" title="${uiAttribute('uiOpnames.oudeEind')}"></span>
       <span class="kn-sel"></span><span class="kn-head" hidden></span>
-      <button class="kn-grip" data-g="s" role="slider" aria-label="Begin van de take" aria-valuemin="${lo}" aria-valuemax="${hi}">${icon('left')}</button>
-      <button class="kn-grip" data-g="e" role="slider" aria-label="Eind van de take" aria-valuemin="${lo}" aria-valuemax="${hi}">${icon('right')}</button></div>
+      <button class="kn-grip" data-g="s" role="slider" aria-label="${uiAttribute('uiOpnames.beginVanDeTake')}" aria-valuemin="${lo}" aria-valuemax="${hi}">${icon('left')}</button>
+      <button class="kn-grip" data-g="e" role="slider" aria-label="${uiAttribute('uiOpnames.eindVanDeTake')}" aria-valuemin="${lo}" aria-valuemax="${hi}">${icon('right')}</button></div>
     <p class="small kn-times" aria-live="polite"></p>
-    <label class="chk small"><input type="checkbox" id="knSnap" checked> ${icon('magnet')} Naar stilte: een losgelaten greep springt naar het stilste punt</label>
+    <label class="chk small"><input type="checkbox" id="knSnap" checked> ${icon('magnet')} ${uiText('uiOpnames.naarStilteEenLosgelatenGreep')}</label>
     <div class="kn-nudge">
-      <span class="g"><span class="small">Begin</span><button class="sm" data-k="s-">−1 s</button><button class="sm" data-k="s+">+1 s</button><button class="sm" data-k="ps" data-tip="Beluister de overgang naar het begin">${icon('play')} Overgang</button></span>
-      <span class="g"><span class="small">Eind</span><button class="sm" data-k="e-">−1 s</button><button class="sm" data-k="e+">+1 s</button><button class="sm" data-k="pe" data-tip="Beluister de overgang na het eind">${icon('play')} Overgang</button></span>
+      <span class="g"><span class="small">${uiText('live.from')}</span><button class="sm" data-k="s-">−1 s</button><button class="sm" data-k="s+">+1 s</button><button class="sm" data-k="ps" data-tip="${uiAttribute('uiOpnames.beluisterDeOvergangNaarHet')}">${icon('play')} ${uiText('uiOpnames.overgang')}</button></span>
+      <span class="g"><span class="small">${uiText('live.to')}</span><button class="sm" data-k="e-">−1 s</button><button class="sm" data-k="e+">+1 s</button><button class="sm" data-k="pe" data-tip="${uiAttribute('uiOpnames.beluisterDeOvergangNaHet')}">${icon('play')} ${uiText('uiOpnames.overgang')}</button></span>
     </div>
     <p class="small kn-prog" aria-live="polite" hidden></p>
     <div class="kn-foot"><button class="pri" data-k="ok">${icon('check')} ${labelText('runband.finish')}</button>
-      <span class="small">Alleen deze take wordt opnieuw gemaakt. Reacties en beoordelingen blijven staan.</span>
-      <a class="small" href="/opnames/${rc.source}/bewerken" data-k="full">Hele opname bewerken ›</a></div>`;
+      <span class="small">${uiText('uiOpnames.alleenDezeTakeWordtOpnieuw')}</span>
+      <a class="small" href="/opnames/${rc.source}/bewerken" data-k="full">${uiText('uiOpnames.heleOpnameBewerken')}</a></div>`;
   document.body.append(d);
   const wave = d.querySelector<HTMLElement>('#knWave')!, cv = wave.querySelector('canvas')!;
   const pct = (t: number) => `${((t - w0) / (w1 - w0) * 100).toFixed(3)}%`;
@@ -129,7 +130,7 @@ export async function openKnip(take: KnipTake, host: KnipHost) {
     ge.setAttribute('aria-valuenow', String(end)); ge.setAttribute('aria-valuetext', clock(end));
     for (const o of wave.querySelectorAll<HTMLElement>('.kn-old')) { const t = o.dataset.e === 's' ? rc.chapter.start : rc.chapter.end; o.style.left = pct(t); o.hidden = Math.abs(t - (o.dataset.e === 's' ? start : end)) < 0.05 }
     const was = rc.chapter.end - rc.chapter.start, now = end - start, diff = now - was;
-    d.querySelector('.kn-times')!.textContent = `Begin ${clock(start)} · eind ${clock(end)} · ${clock(now)} lang${Math.abs(diff) >= 0.5 ? ` (${diff > 0 ? '+' : '−'}${clock(Math.abs(diff))})` : ''}`;
+    d.querySelector('.kn-times')!.textContent = `${uiText('live.from')} ${clock(start)} · eind ${clock(end)} · ${clock(now)} lang${Math.abs(diff) >= 0.5 ? ` (${diff > 0 ? '+' : '−'}${clock(Math.abs(diff))})` : ''}`;
     d.querySelector<HTMLButtonElement>('[data-k=ok]')!.disabled = busy;
   };
   const set = (which: 's' | 'e', t: number) => {
@@ -146,7 +147,7 @@ export async function openKnip(take: KnipTake, host: KnipHost) {
     stop();
     const head = wave.querySelector<HTMLElement>('.kn-head')!;
     audio.currentTime = Math.max(0, from);
-    void audio.play().catch(() => toast('Afspelen lukt niet in deze browser.'));
+    void audio.play().catch(() => toast(uiText('uiOpnames.afspelenLuktNietInDeze')));
     head.hidden = false;
     const tick = () => { head.style.left = pct(audio.currentTime); if (!audio.paused) raf = requestAnimationFrame(tick) };
     raf = requestAnimationFrame(tick);
@@ -174,21 +175,21 @@ export async function openKnip(take: KnipTake, host: KnipHost) {
     if (Math.abs(start - rc.chapter.start) < 0.001 && Math.abs(end - rc.chapter.end) < 0.001) { d.close(); return }
     busy = true; draw(); stop();
     const prog = d.querySelector<HTMLElement>('.kn-prog')!;
-    prog.hidden = false; prog.textContent = 'Opslaan…';
+    prog.hidden = false; prog.textContent = uiText('setlist.saving');
     const r = await api<{ state: 'done' | 'queued' | 'browser'; render?: string[]; rev: number }>('POST', `/api/recordings/${take.id}/recut`, { rev: rc.rev, start, end });
     if (!r.ok) {
       busy = false; prog.hidden = true; draw();
-      toast(r.status === 409 ? 'De opname is intussen gewijzigd. Open Knip aanpassen opnieuw.' : r.status === 403 ? 'Alleen wie de avond opnam, kan knippen.' : 'Opslaan lukte niet.', 6000, 'shake');
+      toast(r.status === 409 ? uiText('uiOpnames.deOpnameIsIntussenGewijzigd') : r.status === 403 ? uiText('uiOpnames.alleenWieDeAvondOpnam') : uiText('firstday.failedSave'), 6000, 'shake');
       return;
     }
     try {
       if (r.j.state === 'browser') {
         await host.browser(rc.source, rc.chapter.id, (f, msg) => { prog.textContent = `${msg} ${Math.floor(f * 100)}%` });
-        toast('De take is opnieuw geknipt. Reacties en beoordelingen staan er nog.', 5000, 'nod');
-      } else if (r.j.state === 'queued') toast('De server knipt de take opnieuw. Reacties en beoordelingen blijven staan.', 5000, 'nod');
+        toast(uiText('uiOpnames.deTakeIsOpnieuwGeknipt'), 5000, 'nod');
+      } else if (r.j.state === 'queued') toast(uiText('uiOpnames.deServerKniptDeTake'), 5000, 'nod');
       else toast('Bijgewerkt.', 3000, 'nod');
     } catch (err) {
-      toast((err as Error).message || 'Opnieuw maken lukte niet.', 6000, 'shake');
+      toast((err as Error).message || uiText('uiOpnames.opnieuwMakenLukteNiet'), 6000, 'shake');
     }
     d.close();
     host.done();

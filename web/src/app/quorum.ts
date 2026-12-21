@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Planner logic without DOM: answer cycling, day-part coverage (quorum) and
 // month grids. Pure, so it is unit-tested (quorum.test.ts).
 
@@ -136,7 +137,7 @@ export function ageLabel(sec: number) {
   if (d < 14) return d === 1 ? '1 dag' : `${d} dagen`;
   if (d < 63) return `${Math.floor(d / 7)} weken`;
   const m = Math.floor(d / 30);
-  return m === 1 ? '1 maand' : `${m} maanden`;
+  return m === 1 ? uiText('uiLiedjes.n1Maand') : `${m} maanden`;
 }
 /** "net", "5 min geleden", "3 uur geleden", "gisteren", "4 dagen geleden" */
 export function ago(ms: number) {

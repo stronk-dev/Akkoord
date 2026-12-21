@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Condensed export of a recording: the whole thing or one chapter, with the
 // skipped parts cut out and 20 ms fades at every cut, made in the browser.
 //
@@ -36,10 +37,10 @@ let srvJob: { rec: number; chapter: string; ready: boolean } | null = null;
 export function exportJobDone(chapter: string) {
   if (!srvJob || srvJob.chapter !== chapter) return;
   srvJob.ready = true;
-  toast('Het hoofdstuk staat klaar om te downloaden.', 4000, 'nod');
+  toast(uiText('uiOpnames.hetHoofdstukStaatKlaarOm'), 4000, 'nod');
   const el = document.getElementById('rExport'); if (el) el.querySelector<HTMLElement>('[data-srv]')?.replaceWith(Object.assign(document.createElement('span'), { innerHTML: srvLink(srvJob.rec, chapter) }));
 }
-const srvLink = (rec: number, chapter: string) => `<a class="btn sm" id="rExSrv" href="${bp(`/api/recordings/${rec}/render/${chapter}`)}" download>${icon('download')} Hoofdstuk downloaden (Opus)</a>`;
+const srvLink = (rec: number, chapter: string) => `<a class="btn sm" id="rExSrv" href="${bp(`/api/recordings/${rec}/render/${chapter}`)}" download>${icon('download')} ${uiText('uiOpnames.hoofdstukDownloadenOpus')}</a>`;
 
 const OPUS = 'audio/webm;codecs=opus';
 const canOpus = () => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.(OPUS);
@@ -69,36 +70,36 @@ export function exportHtml(r: ExRec): string {
   const srvBusy = !!srvJob && srvJob.rec === r.id && !srvJob.ready && srvJob.chapter === (ch?.id ?? '');
   const srvReady = !!srvJob && srvJob.rec === r.id && srvJob.ready && !!ch && srvJob.chapter === ch.id;
   const server = r.srv ? `<div class="row rexsrv">
-      <button class="pri sm" data-a="exsrv"${keeps.length && (!ch || ch.id) ? '' : ' disabled'} data-tip="${all ? 'De server maakt de ingekorte versie voor de band (Opus, gelijkmatig volume); daarna kun je hem ook downloaden' : 'De server maakt dit hoofdstuk als Opus-bestand, met het volume dat je instelde'}">${icon('auto')} Op de server maken</button>
-      ${srvBusy ? '<span class="small" data-srv>De server is bezig (zie de voortgang hierboven)…</span>' : srvReady ? srvLink(r.id, ch!.id!) : ''}
-      <span class="small">Opus, gelijkmatig volume, snel.${all ? ' Wordt de ingekorte versie voor de band.' : ''}</span>
-    </div><p class="small"><b>Of in deze browser</b> (WAV of Opus):</p>` : '';
-  return `<h3>${icon('download')} Ingekort downloaden</h3>
-    <p class="small">Zonder de overgeslagen stukken (praten, stemmen, stilte), met een korte fade bij elke knip.${r.srv ? '' : ` Gemaakt in deze browser${r.file ? ' van het bestand op dit apparaat' : ', van de opname op de server'}.`}</p>
+      <button class="pri sm" data-a="exsrv"${keeps.length && (!ch || ch.id) ? '' : ' disabled'} data-tip="${all ? uiText('uiOpnames.deServerMaaktDeIngekorte') : uiText('uiOpnames.deServerMaaktDitHoofdstuk')}">${icon('auto')} ${uiText('uiOpnames.opDeServerMaken')}</button>
+      ${srvBusy ? `<span class="small" data-srv>${uiText('uiOpnames.deServerIsBezigZie')}</span>` : srvReady ? srvLink(r.id, ch!.id!) : ''}
+      <span class="small">${uiText('uiOpnames.opusGelijkmatigVolumeSnel')}${all ? ` ${uiText('uiOpnames.wordtDeIngekorteVersieVoor')}` : ''}</span>
+    </div><p class="small"><b>${uiText('uiOpnames.ofInDezeBrowser')}</b> ${uiText('uiOpnames.wavOfOpus')}</p>` : '';
+  return `<h3>${icon('download')} ${uiText('uiOpnames.ingekortDownloaden')}</h3>
+    <p class="small">${uiText('uiOpnames.zonderDeOvergeslagenStukkenPraten')}${r.srv ? '' : ` ${uiText('uiOpnames.gemaaktInDezeBrowser')}${r.file ? ` ${uiText('uiOpnames.vanHetBestandOpDit')}` : uiText('uiOpnames.vanDeOpnameOpDe')}.`}</p>
     <div class="row">
-      <select data-ex="what" aria-label="Wat">
-        <option value="-1"${all ? ' selected' : ''}>Hele opname (${clock(lengthOf(keepSpans(r.skips, 0, r.duration)))} van ${clock(r.duration)})</option>
-        ${r.chapters.map((c, i) => `<option value="${i}"${o.what === i ? ' selected' : ''}>${i + 1}. ${esc(c.title || 'Naamloos')} (${clock(lengthOf(keepSpans(r.skips, c.start, c.end)))})</option>`).join('')}
+      <select data-ex="what" aria-label="${uiAttribute('uiAgenda.wat')}">
+        <option value="-1"${all ? ' selected' : ''}>${uiText('uiOpnames.heleOpname2')}${clock(lengthOf(keepSpans(r.skips, 0, r.duration)))} ${uiText('uiAgenda.van')} ${clock(r.duration)})</option>
+        ${r.chapters.map((c, i) => `<option value="${i}"${o.what === i ? ' selected' : ''}>${i + 1}. ${esc(c.title || uiText('firstday.untitled'))} (${clock(lengthOf(keepSpans(r.skips, c.start, c.end)))})</option>`).join('')}
       </select>
-      <span class="seg" role="group" aria-label="Formaat">
-        <button class="sm" data-a="exfmt" data-v="wav" aria-pressed="${o.fmt === 'wav'}" data-tip="WAV: snel klaar, overal af te spelen, maar groot">WAV</button>
-        ${canOpus() ? `<button class="sm" data-a="exfmt" data-v="opus" aria-pressed="${o.fmt === 'opus'}" data-tip="Opus (WebM): ongeveer tien keer kleiner, maar het maken duurt even lang als het resultaat">Opus</button>` : ''}
+      <span class="seg" role="group" aria-label="${uiAttribute('uiOpnames.formaat')}">
+        <button class="sm" data-a="exfmt" data-v="wav" aria-pressed="${o.fmt === 'wav'}" data-tip="${uiAttribute('uiOpnames.wavSnelKlaarOveralAf')}">WAV</button>
+        ${canOpus() ? `<button class="sm" data-a="exfmt" data-v="opus" aria-pressed="${o.fmt === 'opus'}" data-tip="${uiAttribute('uiOpnames.opusWebMOngeveerTienKeer')}">${uiText('uiOpnames.opus')}</button>` : ''}
       </span>
-      <select data-ex="ch" aria-label="Kanalen"><option value="1"${o.ch === 1 ? ' selected' : ''}>Mono</option><option value="2"${o.ch === 2 ? ' selected' : ''}>Stereo</option></select>
-      ${o.fmt === 'wav' ? `<select data-ex="rate" aria-label="Kwaliteit"><option value="22050"${o.rate === 22050 ? ' selected' : ''}>22,05 kHz</option><option value="44100"${o.rate === 44100 ? ' selected' : ''}>44,1 kHz</option></select>` : ''}
+      <select data-ex="ch" aria-label="${uiAttribute('talk.channels')}"><option value="1"${o.ch === 1 ? ' selected' : ''}>${uiText('uiOpnames.mono')}</option><option value="2"${o.ch === 2 ? ' selected' : ''}>${uiText('uiOpnames.stereo')}</option></select>
+      ${o.fmt === 'wav' ? `<select data-ex="rate" aria-label="${uiAttribute('uiOpnames.kwaliteit')}"><option value="22050"${o.rate === 22050 ? ' selected' : ''}>22,05 kHz</option><option value="44100"${o.rate === 44100 ? ' selected' : ''}>44,1 kHz</option></select>` : ''}
     </div>
     ${server}
-    ${all ? `<label class="chk small" data-tip="De band luistert dan naar deze kortere versie (sneller laden); met Alles afspelen hoor je nog steeds alles"><input type="checkbox" data-ex="band"${o.band ? ' checked' : ''}> Ook als ingekorte versie voor de band uploaden</label>` : ''}
-    <p class="small">${clock(secs)} · ongeveer ${mb(size)}${o.fmt === 'opus' ? ` · maken duurt ${clock(secs)}; laat dit tabblad open` : ''}</p>
+    ${all ? `<label class="chk small" data-tip="${uiAttribute('uiOpnames.deBandLuistertDanNaar')}"><input type="checkbox" data-ex="band"${o.band ? ' checked' : ''}> ${uiText('uiOpnames.ookAlsIngekorteVersieVoor')}</label>` : ''}
+    <p class="small">${clock(secs)} · ongeveer ${mb(size)}${o.fmt === 'opus' ? ` ${uiText('uiOpnames.makenDuurt')} ${clock(secs)}${uiText('uiOpnames.laatDitTabbladOpen')}` : ''}</p>
     <div class="row">
-      ${busy ? `<button class="sm" data-a="excancel">Stoppen</button>` : `<button class="pri sm" data-a="exgo"${keeps.length ? '' : ' disabled'}>${icon('download')} Maken</button>`}
+      ${busy ? `<button class="sm" data-a="excancel">${uiText('learn.stop')}</button>` : `<button class="pri sm" data-a="exgo"${keeps.length ? '' : ' disabled'}>${icon('download')} ${uiText('uiOpnames.maken')}</button>`}
       ${job?.url && job.id === r.id ? `<a class="btn sm" id="rExLink" href="${job.url}" download="${esc(job.name!)}">${icon('download')} ${esc(job.name!)} (${mb(job.bytes ?? 0)})</a>` : ''}
     </div>
     ${busy || (job && job.id === r.id && job.msg) ? `<div class="rprog an"><i id="rExBar" style="width:${Math.floor((job!.frac) * 100)}%"></i></div><p class="small" id="rExTxt">${esc(job!.msg)}</p>` : ''}
-    ${sh ? `<p class="small">${icon('hop')} Ingekorte versie voor de band: ${clock(sh.duration)} · ${mb(sh.size)}${sh.probed ? ' · gemaakt door de server' : sh.uploaded_by ? ` · door ${esc(sh.uploaded_by)}` : ''}.
-      <a class="lnk" id="rExShort" href="${bp(`/api/recordings/${sh.id}/audio`)}" download="${esc(exportName([r.name, 'ingekort'], sh.type === 'audio/wav' ? 'wav' : 'webm'))}">Downloaden</a>
-      ${shortStale(r) ? '<b>Verouderd:</b> wat er overgeslagen wordt is sindsdien veranderd; maak hem opnieuw.' : ''}
-      <button class="lnk" data-a="exshortdel">Weghalen</button></p>` : ''}`;
+    ${sh ? `<p class="small">${icon('hop')} ${uiText('uiOpnames.ingekorteVersieVoorDeBand')} ${clock(sh.duration)} · ${mb(sh.size)}${sh.probed ? ` ${uiText('uiOpnames.gemaaktDoorDeServer')}` : sh.uploaded_by ? ` ${uiText('uiOpnames.door2')} ${esc(sh.uploaded_by)}` : ''}.
+      <a class="lnk" id="rExShort" href="${bp(`/api/recordings/${sh.id}/audio`)}" download="${esc(exportName([r.name, 'ingekort'], sh.type === 'audio/wav' ? 'wav' : 'webm'))}">${uiText('account.download')}</a>
+      ${shortStale(r) ? `<b>${uiText('uiOpnames.verouderd')}</b> ${uiText('uiOpnames.watErOvergeslagenWordtIs')}` : ''}
+      <button class="lnk" data-a="exshortdel">${uiText('firstbook.remove')}</button></p>` : ''}`;
 }
 
 function redraw(r: ExRec) { const el = document.getElementById('rExport'); if (el) el.innerHTML = exportHtml(r) }
@@ -130,17 +131,17 @@ export async function exportAction(b: HTMLElement, r: ExRec, onShort: (r: { id: 
       if (!r.short) return true;
       if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Echt weghalen?'; return true }
       const res = await api('DELETE', `/api/recordings/${r.short.id}`);
-      if (!res.ok && res.status !== 404) { toast('Weghalen lukte niet.'); return true }
-      onShort({ id: r.id, short: null }); toast('De band luistert weer naar de hele opname.');
+      if (!res.ok && res.status !== 404) { toast(uiText('uiOpnames.weghalenLukteNiet')); return true }
+      onShort({ id: r.id, short: null }); toast(uiText('uiOpnames.deBandLuistertWeerNaar'));
       return true;
     }
     case 'exgo': await run(r, onShort); return true;
     case 'exsrv': {
       const ch = o.what >= 0 ? r.chapters[o.what] : null;
       const res = await api('POST', `/api/recordings/${r.id}/render`, ch ? { kind: 'chapter', chapter: ch.id } : { kind: 'short' });
-      if (!res.ok) { toast(res.status === 503 ? 'De server kan dit niet (geen ffmpeg); maak het in deze browser.' : 'Dat lukte niet.'); return true }
+      if (!res.ok) { toast(res.status === 503 ? uiText('uiOpnames.deServerKanDitNiet') : uiText('firstsub.failed')); return true }
       srvJob = { rec: r.id, chapter: ch?.id ?? '', ready: false };
-      toast(ch ? 'De server maakt het hoofdstuk.' : 'De server maakt de ingekorte versie voor de band.', 4000, 'nod');
+      toast(ch ? uiText('uiOpnames.deServerMaaktHetHoofdstuk') : uiText('uiOpnames.deServerMaaktDeIngekorte2'), 4000, 'nod');
       redraw(r); return true;
     }
   }
@@ -148,7 +149,7 @@ export async function exportAction(b: HTMLElement, r: ExRec, onShort: (r: { id: 
 }
 
 async function run(r: ExRec, onShort: (r: { id: number; short: ExShort | null }) => void) {
-  if (job?.running) { toast('Er wordt al iets gemaakt.'); return }
+  if (job?.running) { toast(uiText('uiOpnames.erWordtAlIetsGemaakt')); return }
   if (job?.url) URL.revokeObjectURL(job.url);
   const keeps = keepsOf(r), opts = { ...o };
   const band = opts.band && opts.what < 0;
@@ -167,7 +168,7 @@ async function run(r: ExRec, onShort: (r: { id: number; short: ExShort | null })
         if (job.cancel) throw new Error('cancelled');
         for (const p of cond.push(blk.chs, blk.t0)) { const b = toPCM16(p); pend.push(b); pendBytes += b.length }
         if (pendBytes > 16 << 20) { parts.push(new Blob(pend as BlobPart[])); pend = []; pendBytes = 0 } // big blobs may go to disk
-        progress(cond.emitted / cond.total, `Maken: ${clock(cond.emitted / rate)} van ${clock(secs)}`);
+        progress(cond.emitted / cond.total, `${uiText('uiOpnames.maken2')} ${clock(cond.emitted / rate)} ${uiText('uiAgenda.van')} ${clock(secs)}`);
         if (cond.done) break;
       }
       const pad = cond.finish();
@@ -179,13 +180,13 @@ async function run(r: ExRec, onShort: (r: { id: number; short: ExShort | null })
     const what = opts.what >= 0 ? `${opts.what + 1} ${r.chapters[opts.what]?.title ?? ''}` : '';
     job.running = false;
     job.url = URL.createObjectURL(blob); job.name = exportName([r.name, what, 'ingekort'], ext); job.bytes = blob.size; job.seconds = secs;
-    progress(1, `Klaar: ${clock(secs)}.`);
+    progress(1, `${uiText('uiOpnames.klaar2')} ${clock(secs)}.`);
     redraw(r);
     (document.getElementById('rExLink') as HTMLAnchorElement | null)?.click();
     if (band) await uploadShort(r, blob, cutsOf(keepSpans(r.skips, 0, r.duration), r.duration), secs, onShort);
   } catch (e) {
     const m = (e as Error).message;
-    job.msg = m === 'cancelled' ? 'Gestopt.' : m === 'too large' ? 'Dit bestand is te groot om in deze browser te verwerken.' : 'Dat lukte niet in deze browser.';
+    job.msg = m === 'cancelled' ? 'Gestopt.' : m === 'too large' ? uiText('uiOpnames.ditBestandIsTeGroot') : uiText('uiOpnames.datLukteNietInDeze');
     job.frac = 0; job.running = false;
     redraw(r);
   }
@@ -220,7 +221,7 @@ async function opusOf(src: ReturnType<typeof fileBytes>, cond: Condenser, rate: 
       while (at - ctx.currentTime > 8) {
         if (job?.cancel) throw new Error('cancelled');
         await new Promise(r => setTimeout(r, 250));
-        progress(Math.min(1, (ctx.currentTime - t0) / secs), `Opnemen in Opus: ${clock(ctx.currentTime - t0)} van ${clock(secs)}`);
+        progress(Math.min(1, (ctx.currentTime - t0) / secs), `Opnemen in Opus: ${clock(ctx.currentTime - t0)} ${uiText('uiAgenda.van')} ${clock(secs)}`);
       }
       if (cond.done) break;
     }
@@ -228,7 +229,7 @@ async function opusOf(src: ReturnType<typeof fileBytes>, cond: Condenser, rate: 
     while (ctx.currentTime < at + 0.2) {
       if (job?.cancel) throw new Error('cancelled');
       await new Promise(r => setTimeout(r, 250));
-      progress(Math.min(1, (ctx.currentTime - t0) / secs), `Opnemen in Opus: ${clock(ctx.currentTime - t0)} van ${clock(secs)}`);
+      progress(Math.min(1, (ctx.currentTime - t0) / secs), `Opnemen in Opus: ${clock(ctx.currentTime - t0)} ${uiText('uiAgenda.van')} ${clock(secs)}`);
     }
   } finally {
     if (mr.state !== 'inactive') mr.stop();
@@ -240,9 +241,9 @@ async function opusOf(src: ReturnType<typeof fileBytes>, cond: Condenser, rate: 
 
 /** Upload the condensed whole recording as its "ingekorte versie". */
 async function uploadShort(r: ExRec, blob: Blob, cuts: Span[], secs: number, onShort: (r: { id: number; short: ExShort | null }) => void) {
-  progress(0, 'Uploaden voor de band…');
+  progress(0, uiText('uiOpnames.uploadenVoorDeBand'));
   const c = await api<{ id: number }>('POST', '/api/recordings', { parent: r.id, cuts, duration: Math.round(secs * 1000) / 1000, size: blob.size, name: r.name, day: r.day });
-  if (!c.ok) { progress(0, c.status === 413 ? 'Te groot voor de server; kies Opus of een lagere kwaliteit.' : 'Uploaden lukte niet.'); return }
+  if (!c.ok) { progress(0, c.status === 413 ? uiText('uiOpnames.teGrootVoorDeServer') : uiText('uiLiedjes.uploadenLukteNiet')); return }
   const CH = 16 << 20;
   let sent = 0, tries = 0;
   while (sent < blob.size) {
@@ -251,15 +252,15 @@ async function uploadShort(r: ExRec, blob: Blob, cuts: Span[], secs: number, onS
       res = await fetch(`/api/recordings/${c.j.id}/chunk?offset=${sent}`, { method: 'PUT', credentials: 'same-origin', body: blob.slice(sent, Math.min(blob.size, sent + CH)), headers: { 'X-Akkoord': '1', 'X-Akkoord-Client': clientId, 'Content-Type': 'application/octet-stream' } });
       j = await res.json().catch(() => null);
     } catch { res = null }
-    if (res && typeof j?.received === 'number' && (res.ok || res.status === 409)) { sent = j.received; tries = 0; progress(sent / blob.size, `Uploaden voor de band: ${Math.floor((sent / blob.size) * 100)}%`); continue }
-    if (++tries > 5 || (res && res.status >= 400 && res.status < 500 && res.status !== 409)) { progress(0, 'Uploaden lukte niet.'); return }
+    if (res && typeof j?.received === 'number' && (res.ok || res.status === 409)) { sent = j.received; tries = 0; progress(sent / blob.size, `${uiText('uiOpnames.uploadenVoorDeBand2')} ${Math.floor((sent / blob.size) * 100)}%`); continue }
+    if (++tries > 5 || (res && res.status >= 400 && res.status < 500 && res.status !== 409)) { progress(0, uiText('uiLiedjes.uploadenLukteNiet')); return }
     await new Promise(res2 => setTimeout(res2, 2000 * tries));
   }
   const done = await api('POST', `/api/recordings/${c.j.id}/complete`, undefined, true);
-  if (!done.ok) { progress(0, 'Afronden lukte niet.'); return }
+  if (!done.ok) { progress(0, uiText('uiOpnames.afrondenLukteNiet')); return }
   const g = await api<{ short: ExShort | null }>('GET', `/api/recordings/${r.id}`);
-  progress(1, 'De band luistert nu naar de ingekorte versie.');
-  toast('Ingekorte versie staat klaar voor de band.', 5000, 'nod');
+  progress(1, uiText('uiOpnames.deBandLuistertNuNaar'));
+  toast(uiText('uiOpnames.ingekorteVersieStaatKlaarVoor'), 5000, 'nod');
   if (g.ok) onShort({ id: r.id, short: g.j.short });
 }
 

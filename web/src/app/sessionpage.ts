@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // A section URL is a read destination. It never submits an edit or starts media.
 import { t as labelText } from './i18n.ts';
 import { $, api, app, esc, full, modal, on, owner, setSetting, tier, toast } from './core.ts';
@@ -76,12 +77,12 @@ async function playedSummary(){
   // Without a recording or an entry: the set as played in one tap (K27, journey C).
   const ev=asSet&&String(asSet.id)===id?asSet:null;
   if(r.ok&&!rows&&ev?.setlist&&ev.day<=isoLocal(new Date())){
-    el.innerHTML=`<span>Nog niet vastgelegd.</span> <button class="sm pri" data-a="asset">${icon('list')} Zoals de setlijst</button>`;
+    el.innerHTML=`<span>${uiText('uiAgenda.nogNietVastgelegd')}</span> <button class="sm pri" data-a="asset">${icon('list')} ${uiText('uiAgenda.zoalsDeSetlijst')}</button>`;
     el.querySelector('[data-a=asset]')!.addEventListener('click',e=>{(e.currentTarget as HTMLButtonElement).disabled=true;void playedAsSet(ev).then(ok=>{if(!ok)void playedSummary()})});
     return;
   }
-  el.innerHTML=!r.ok?'Logboek niet bereikbaar.':!rows?'Nog niet vastgelegd.':!rows.length?'Geen liedjes gespeeld.':
-    `<ol>${rows.map((i,k)=>`<li>${i.song?`<a href="/liedjes/${i.song}">${esc(i.title)}</a>`:esc(i.title)}${i.take?` · <a href="/opnames/${i.take}">Take</a>`:''}${i.song && ev?.kind==='repetitie'?` <button class="sm" data-practice="${i.song}" aria-label="Op mijn werklijst · ${esc(i.title)}">${icon('plus')} Werklijst</button>`:''}${i.performance?`<div class="pfObservation">${esc(performanceText(i,rows[k+1]))}</div>`:''}</li>`).join('')}</ol>`;
+  el.innerHTML=!r.ok?uiText('uiAgenda.logboekNietBereikbaar'):!rows?uiText('uiAgenda.nogNietVastgelegd'):!rows.length?uiText('uiAgenda.geenLiedjesGespeeld'):
+    `<ol>${rows.map((i,k)=>`<li>${i.song?`<a href="/liedjes/${i.song}">${esc(i.title)}</a>`:esc(i.title)}${i.take?` · <a href="/opnames/${i.take}">${uiText('context.take')}</a>`:''}${i.song && ev?.kind==='repetitie'?` <button class="sm" data-practice="${i.song}" aria-label="${uiAttribute('uiAgenda.opMijnWerklijst')} ${esc(i.title)}">${icon('plus')} ${uiText('uiOpnames.werklijst')}</button>`:''}${i.performance?`<div class="pfObservation">${esc(performanceText(i,rows[k+1]))}</div>`:''}</li>`).join('')}</ol>`;
 }
 export function initSessionPage(){
   onPlayed(()=>{ if(document.querySelector('#vRec.active #rnPlayed, #vAfspraak.active #rnPlayed')) void playedSummary(); refillChecklist() });
@@ -119,7 +120,7 @@ async function fillChecklist(el:HTMLElement,key:string,night:string){
   if(!el.isConnected||owner()!==who||seq!==checkSeq)return;
   if(!found || (found.upcoming && found.row.day>isoLocal(new Date()))) {
     el.hidden=false;
-    el.innerHTML=`<div class="rnCheckH"><h3 id="rnCheckH">${labelText('runband.wrap')}</h3></div><p class="small">${found?'De checklist verschijnt op de dag van de afspraak.':'De checklist kon niet worden geladen.'}</p>`;
+    el.innerHTML=`<div class="rnCheckH"><h3 id="rnCheckH">${labelText('runband.wrap')}</h3></div><p class="small">${found?uiText('uiAgenda.deChecklistVerschijntOpDe'):uiText('uiAgenda.deChecklistKonNietWorden')}</p>`;
     checklistRows.delete(el);
     return;
   }
@@ -137,17 +138,17 @@ function drawChecklist(el: HTMLElement, key: string, night: string, r: SessionRo
   }
   const action = agenda?.next
     ? `<button class="sm pri" data-check-carry>${esc(agenda.next)}</button>`
-    : agenda?.plan ? `<a class="btn sm" href="${esc(agenda.plan)}">Plan de volgende repetitie</a>` : '';
+    : agenda?.plan ? `<a class="btn sm" href="${esc(agenda.plan)}">${uiText('uiAgenda.planDeVolgendeRepetitie')}</a>` : '';
   const review = r.event && reviewed().includes(r.event);
   const act:Partial<Record<WrapTask,string>>={
-    takes:`<button class="sm" data-judge-night="${esc(night)}">Beoordelen</button>`,
-    gespeeld:'<button class="sm" data-check-play>Invullen</button>',
-    opnames:`<a class="btn sm" href="${sessionHref(key,'opnames')}">Openen</a>`,
-    werklijst:`<div class="row"><a class="btn sm" href="/oefenen?lijst=1">Bekijken</a><button class="sm" data-reviewed aria-pressed="${!!review}">${review?'Heropenen':labelText('context.done')}</button></div>`,
-    notities:action||'<button class="sm" data-check-agenda>Bekijken</button>',
-    kosten:`<button class="sm" data-check-cost>${r.costs||r.pot_costs?'Bekijken':'Toevoegen'}</button>`,
-    gage:`<a class="btn sm" href="/band/pot?gage=${r.event}&amp;jaar=${r.day.slice(0,4)}">${r.fee?'Bekijken':'Invoeren'}</a>`,
-    media: r.photos||r.videos?`<a class="btn sm" href="/opnames/album/${esc(night)}">Album</a>`:'<button class="sm" data-check-media data-tip="Kies bestanden voor je eigen uploads van deze avond. Alleen jij ziet ze tot je ze deelt.">Toevoegen</button>'
+    takes:`<button class="sm" data-judge-night="${esc(night)}">${uiText('uiAgenda.beoordelen')}</button>`,
+    gespeeld:`<button class="sm" data-check-play>${uiText('uiAgenda.invullen')}</button>`,
+    opnames:`<a class="btn sm" href="${sessionHref(key,'opnames')}">${uiText('set.open')}</a>`,
+    werklijst:`<div class="row"><a class="btn sm" href="/oefenen?lijst=1">${uiText('set.view')}</a><button class="sm" data-reviewed aria-pressed="${!!review}">${review?uiText('learn.reopen'):labelText('context.done')}</button></div>`,
+    notities:action||`<button class="sm" data-check-agenda>${uiText('set.view')}</button>`,
+    kosten:`<button class="sm" data-check-cost>${r.costs||r.pot_costs?uiText('set.view'):uiText('firstbook.add')}</button>`,
+    gage:`<a class="btn sm" href="/band/pot?gage=${r.event}&amp;jaar=${r.day.slice(0,4)}">${r.fee?uiText('set.view'):'Invoeren'}</a>`,
+    media: r.photos||r.videos?`<a class="btn sm" href="/opnames/album/${esc(night)}">${uiText('uiAgenda.album')}</a>`:`<button class="sm" data-check-media data-tip="${uiAttribute('uiAgenda.kiesBestandenVoorJeEigen')}">${uiText('firstbook.add')}</button>`
   };
   const items=eveningTasks({...r,open:[...open],agenda_open:agenda?.count??r.agenda_open});
   const total=items.filter(i=>!i.optional).length, left=items.filter(pending).length;
@@ -167,7 +168,7 @@ function drawChecklist(el: HTMLElement, key: string, night: string, r: SessionRo
   el.querySelector('[data-check-agenda]')?.addEventListener('click',()=>scope.querySelector('[data-b=agenda]')?.scrollIntoView({block:'start'}));
   el.querySelector('[data-check-cost]')?.addEventListener('click',()=>{
     const slot=scope.querySelector<HTMLElement>('[data-wbw]');
-    if(!slot || slot.hidden){toast('Kosten zijn nog niet beschikbaar.');return}
+    if(!slot || slot.hidden){toast(uiText('uiAgenda.kostenZijnNogNietBeschikbaar'));return}
     if(!r.costs&&!r.pot_costs)slot.querySelector<HTMLButtonElement>('[data-w=new]')?.click();
     (slot.querySelector('.wbwform')??slot).scrollIntoView({block:'nearest'});
   });
@@ -202,9 +203,9 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
   if(!key||!app.me||!full())return;
   const night=parseNight(key);
   if(!night)return;
-  const back=`<a class="small sessBack" href="/agenda/geweest">${icon('back')} Geweest</a>`;
+  const back=`<a class="small sessBack" href="/agenda/geweest">${icon('back')} ${uiText('agenda.past')}</a>`;
   if(!night.event){
-    box.innerHTML=`<div class="sessionLinks">${back}${app.me.band_status?.state!=='readonly'?' <button class="sm" data-link-night>Afspraak van maken</button>':''}</div>`;
+    box.innerHTML=`<div class="sessionLinks">${back}${app.me.band_status?.state!=='readonly'?` <button class="sm" data-link-night>${uiText('context.newEvent')}</button>`:''}</div>`;
     box.querySelector<HTMLButtonElement>('[data-link-night]')?.addEventListener('click',()=>makeAppointment(key));
     return;
   }
@@ -215,25 +216,25 @@ export function mountSession(box:HTMLElement,raw:string,section:string,ev?:Appoi
     return;
   }
   box.innerHTML=`<div class="sessionLinks"><a class="small sessBack" href="${afspraakPath(night.event,'erna')}">${icon('back')} De avond</a>
-    <h3 class="sessAll">Alle opnames van de avond</h3></div>`;
+    <h3 class="sessAll">${uiText('firstday.allEvening')}</h3></div>`;
   if(match?.groups?.length){
     const choices=match.groups.map(group=>{
       const part=parseNight(group)?.part;
-      const label=group===key?'Bij afspraak':part?'Los · '+part:'Los · hele dag';
+      const label=group===key?uiText('uiAgenda.bijAfspraak'):part?`${uiText('uiAgenda.los')} `+part:uiText('uiAgenda.losHeleDag');
       return group===raw?`<strong>${label}</strong>`:`<a class="btn sm" href="${sessionHref(group,'opnames')}">${label}</a>`;
     });
     box.insertAdjacentHTML('beforeend',choices.length>1
-      ? `<div class="sessionActions" aria-label="Opnames en albums">${choices.join('')}</div>`
-      : '<p class="small">Los geüpload · op datum gekoppeld aan deze afspraak.</p>');
+      ? `<div class="sessionActions" aria-label="${uiAttribute('uiAgenda.opnamesEnAlbums')}">${choices.join('')}</div>`
+      : `<p class="small">${uiText('uiAgenda.losGeuploadOpDatumGekoppeld')}</p>`);
   }
   if(!ev)return;
   // Adding a recording has three places (K27): Toevoegen in Opnames, Opnemen on the evening's page, Ik → Mijn opnames.
-  box.insertAdjacentHTML('beforeend',`<div class="sessionActions sessUpload"><a class="btn sm" href="/opnames?dag=${ev.day}&amp;event=${ev.id}" data-tip="Toevoegen in Opnames, bij deze avond">${icon('upload')} Toevoegen</a></div>`);
+  box.insertAdjacentHTML('beforeend',`<div class="sessionActions sessUpload"><a class="btn sm" href="/opnames?dag=${ev.day}&amp;event=${ev.id}" data-tip="${uiAttribute('uiAgenda.toevoegenInOpnamesBijDeze')}">${icon('upload')} ${uiText('firstbook.add')}</a></div>`);
 }
 
 /** Afronden on the evening's page (K27 step 2: the one Afronden): what was played and the costs, inline. */
 export function mountWrapUp(host:HTMLElement,ev:Appointment){
-  const played=`<section class="rnLog"><div class="sessionInfo"><h3>Gespeeld</h3><button class="sm" data-a="played" data-id="${ev.id}">${icon('pencil')} Gespeeld bijwerken</button></div><div class="small" id="rnPlayed" data-event="${ev.id}">Laden…</div></section>`;
+  const played=`<section class="rnLog"><div class="sessionInfo"><h3>${uiText('setlist.played')}</h3><button class="sm" data-a="played" data-id="${ev.id}">${icon('pencil')} ${uiText('uiAgenda.gespeeldBijwerken')}</button></div><div class="small" id="rnPlayed" data-event="${ev.id}">${uiText('firstguide.loading')}</div></section>`;
   asSet=ev;
   const review=host.querySelector<HTMLElement>('.afreview')!;
   review.insertAdjacentHTML('beforeend',played);
@@ -259,33 +260,33 @@ export async function processSource(id: number, current: () => boolean, bytes: (
   const url = `/api/recordings/${id}/process`;
   const r = await api<ProcessPlan>('GET', url, undefined, true);
   if (!current()) return;
-  if (!r.ok) { toast('De bron kon niet worden gecontroleerd. Open de opname opnieuw.', 6000, 'shake'); return }
+  if (!r.ok) { toast(uiText('uiAgenda.deBronKonNietWorden'), 6000, 'shake'); return }
   const p = r.j;
   const unavailable: Record<string, string> = {
-    unpublished: 'Publiceer eerst een of meer takes voor de band.',
-    busy: 'Er wordt nog aan deze opname gewerkt. Probeer het opnieuw als alle taken klaar zijn.',
-    in_use: 'Deze bron is nog in gebruik. Controleer of ze is gemarkeerd als bewaard, favoriet, referentie of master, of ergens anders aan gekoppeld.',
-    incomplete: 'Niet alle takes hebben een eigen bestand. De bron blijft bewaard.',
+    unpublished: uiText('uiAgenda.publiceerEerstEenOfMeer'),
+    busy: uiText('uiAgenda.erWordtNogAanDeze'),
+    in_use: uiText('uiAgenda.dezeBronIsNogIn'),
+    incomplete: uiText('uiAgenda.nietAlleTakesHebbenEen'),
   };
   if (!p.token || p.blocked) { toast(unavailable[p.blocked ?? ''] || unavailable.incomplete, 9000, 'shake'); return }
-  const kept = p.takes.map(t => [esc(t.name || 'Naamloos'), t.faved && 'favoriet', t.reference && 'referentie', t.private && 'eigen ronde'].filter(Boolean).join(' · '));
-  const loss = [p.shorts && 'de ingekorte versie', p.comments && (p.comments === 1 ? '1 reactie' : `${p.comments} reacties`), 'de bewerkingen en alle ongepubliceerde stukken'].filter(Boolean).join(', ');
-  const missing = p.unpublished === 1 ? ' Eén hoofdstuk heeft geen take voor de band.'
-    : p.unpublished ? ` ${p.unpublished} van de ${p.chapters} hoofdstukken hebben geen take voor de band.` : '';
+  const kept = p.takes.map(t => [esc(t.name || uiText('firstday.untitled')), t.faved && 'favoriet', t.reference && 'referentie', t.private && 'eigen ronde'].filter(Boolean).join(' · '));
+  const loss = [p.shorts && 'de ingekorte versie', p.comments && (p.comments === 1 ? '1 reactie' : `${p.comments} reacties`), uiText('uiAgenda.deBewerkingenEnAlleOngepubliceerde')].filter(Boolean).join(', ');
+  const missing = p.unpublished === 1 ? ` ${uiText('uiAgenda.eenHoofdstukHeeftGeenTake')}`
+    : p.unpublished ? ` ${p.unpublished} ${uiText('uiAgenda.vanDe')} ${p.chapters} ${uiText('uiAgenda.hoofdstukkenHebbenGeenTakeVoor')}` : '';
   const accepted = await modal({
-    title: 'Sessie verwerken?', icon: 'warn', ok: 'Bron definitief wissen', cancel: 'Annuleren',
-    note: `<b>${esc(p.name || 'Hele opname')}</b> · ${bytes(p.bytes)}${p.shared ? ' · gedeeld met de band' : ' · eigen ronde'}<br><br>
-      <b id="keptTakes">Blijft bewaard</b><br><span role="list" aria-labelledby="keptTakes">${kept.map(name => `<span role="listitem">${name}</span>`).join('<br>')}</span><br>
+    title: uiText('uiAgenda.sessieVerwerken'), icon: 'warn', ok: uiText('uiAgenda.bronDefinitiefWissen'), cancel: uiText('firstsub.cancel'),
+    note: `<b>${esc(p.name || uiText('uiOpnames.heleOpname'))}</b> · ${bytes(p.bytes)}${p.shared ? ' · gedeeld met de band' : ' · eigen ronde'}<br><br>
+      <b id="keptTakes">${uiText('uiAgenda.blijftBewaard')}</b><br><span role="list" aria-labelledby="keptTakes">${kept.map(name => `<span role="listitem">${name}</span>`).join('<br>')}</span><br>
       De losse takes houden hun eigen audio, reacties, favorieten en referenties.<br><br>
-      <strong>Gaat definitief weg</strong><br>De hele bronopname, ${loss}.${missing} Ook luisterkopieën en sporen van de bron verdwijnen.<br><br>
+      <strong>${uiText('uiAgenda.gaatDefinitiefWeg')}</strong><br>${uiText('uiAgenda.deHeleBronopname')} ${loss}.${missing} ${uiText('uiAgenda.ookLuisterkopieenEnSporenVan')}<br><br>
       Je kunt daarna geen knip meer aanpassen of opnieuw publiceren uit deze bron.`,
   });
   if (!accepted || !current()) return;
   const result = await api('POST', url, { token: p.token, confirm: true }, true);
   if (!result.ok) {
-    toast(result.j?.error === 'take unavailable' ? 'Een take is niet leesbaar. De bron blijft bewaard.'
-      : result.status === 409 ? 'De sessie is veranderd. Controleer de opnames opnieuw.'
-      : 'Verwerken kon niet worden bevestigd. Open de sessie opnieuw.', 7000, 'shake');
+    toast(result.j?.error === 'take unavailable' ? uiText('uiAgenda.eenTakeIsNietLeesbaar')
+      : result.status === 409 ? uiText('uiAgenda.deSessieIsVeranderdControleer')
+      : uiText('uiAgenda.verwerkenKonNietWordenBevestigd'), 7000, 'shake');
     return;
   }
   return p.takes.find(t => !t.private)?.id;

@@ -1,3 +1,4 @@
+import { t as uiText, uiTable } from './i18n.ts';
 // A song's tracks in use (Meespelen, docs/TRACKS.md): the original, an
 // instrumental, a karaoke track, home takes and stems, uploaded through the
 // recordings pipeline and linked to the song (tracks.ts holds the kinds, the
@@ -14,7 +15,7 @@ export interface Track {
   stem_group: string | null; stem_label: string | null; own_work: boolean;
   day?: string; duration?: number; parts_ready?: boolean; rev?: number;
 }
-export const KIND_NAME: Record<TrackKind, string> = { original: 'Origineel', backing: 'Instrumentaal', karaoke: 'Karaoke', home: 'Thuisopname', stem: 'Stem' };
+export const KIND_NAME: Record<TrackKind, string> = uiTable(() => ({ original: 'Origineel', backing: 'Instrumentaal', karaoke: 'Karaoke', home: 'Thuisopname', stem: uiText('uiOpnames.stem') }));
 const KINDS = Object.keys(KIND_NAME) as TrackKind[];
 
 /** One track from the server's row (song may be an id or {id}). Null for session recordings and unknown kinds. */
@@ -54,7 +55,7 @@ export function trackSources(ts: Track[]): TrackSource[] {
       out.push({ id: 't' + t.id, label, kind: k, tracks: [t] });
       if (k === 'original' && t.parts_ready && app.me && full()) {
         out.push({ id: `t${t.id}-parts`, label: label + ' · sporen', kind: 'parts', tracks: [t] });
-        out.push({ id: `t${t.id}-no-vocals`, label: label + ' · zonder zang', kind: 'no-vocals', tracks: [t] });
+        out.push({ id: `t${t.id}-no-vocals`, label: label + ` ${uiText('uiOpnames.zonderZang')}`, kind: 'no-vocals', tracks: [t] });
       }
     }
   }

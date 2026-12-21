@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // "Uitlijnen": a big, zoomed view of one sung line where every chord is a chip
 // you drag (mouse or touch) or nudge onto a syllable. Works on any text host:
 // the song editor (each change is a normal text edit, saved as a revision on
@@ -164,12 +165,12 @@ export function chordItems(host: AlignHost, row: number, tok: number): CtxItem[]
   const off = !host.editable();
   const step = (dir: 1 | -1) => () => apply(host, editRow(host.text(), row, (c, l) => stepChord(c, l, tok, dir, 'syl', songEnglish(host.text()))));
   return [
-    { label: 'Naar vorige lettergreep', icon: 'left', off, run: step(-1) },
-    { label: 'Naar volgende lettergreep', icon: 'right', off, run: step(1) },
-    { label: 'Naar het begin van de regel', icon: 'start', off, run: () => apply(host, editRow(host.text(), row, (c, l) => { const s = syllables(l)[0]; const m = moveChord(c, l, tok, s ? s.col : 0); return [m.chords, m.lyric] })) },
-    { label: 'Akkoord wijzigen…', icon: 'pencil', off, run: () => openAlign(host, row, tok, 'name') },
+    { label: uiText('uiOpnames.naarVorigeLettergreep'), icon: 'left', off, run: step(-1) },
+    { label: uiText('uiOpnames.naarVolgendeLettergreep'), icon: 'right', off, run: step(1) },
+    { label: uiText('uiOpnames.naarHetBeginVanDe'), icon: 'start', off, run: () => apply(host, editRow(host.text(), row, (c, l) => { const s = syllables(l)[0]; const m = moveChord(c, l, tok, s ? s.col : 0); return [m.chords, m.lyric] })) },
+    { label: uiText('uiOpnames.akkoordWijzigen'), icon: 'pencil', off, run: () => openAlign(host, row, tok, 'name') },
     { label: 'Uitlijnen…', icon: 'align', hint: tr('align.question'), off, run: () => openAlign(host, row, tok) },
-    { label: 'Akkoord verwijderen', icon: 'x', danger: true, off, run: () => apply(host, removeAt(host.text(), row, tok)) },
+    { label: uiText('uiOpnames.akkoordVerwijderen'), icon: 'x', danger: true, off, run: () => apply(host, removeAt(host.text(), row, tok)) },
   ];
 }
 function apply(host: AlignHost, next: string) { if (next !== host.text()) host.apply(next) }
@@ -230,7 +231,7 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
     const e = from.pop();
     if (!e) return;
     const want = which === 'before' ? e.after : e.before;
-    if (host.text() !== want) { undo.length = redo.length = 0; say('De tekst is intussen veranderd: ongedaan maken kan hier niet meer.'); draw(); return }
+    if (host.text() !== want) { undo.length = redo.length = 0; say(uiText('uiOpnames.deTekstIsIntussenVeranderd')); draw(); return }
     host.apply(which === 'before' ? e.before : e.after);
     secRow = e.secRow; li = e.line; pend = -1;
     to.push(e); msg = ''; draw();
@@ -243,7 +244,7 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
     const c = cur(); if (!c) return;
     if (isBar(tokenize(c.p.chords)[t])) {
       const m = moveBarAt(host.text(), c.p.row, t, col);
-      if (!m) { say('Daar past de maatstreep niet zonder een akkoord van zijn lettergreep te duwen.'); return }
+      if (!m) { say(uiText('uiLiedjes.daarPastDeMaatstreepNiet')); return }
       commit(m.text); sel = m.tok; draw();
       return;
     }
@@ -260,11 +261,11 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
     const before = tokenize(c.p.chords)[sel]?.text;
     if (isBar(tokenize(c.p.chords)[sel])) {
       const m = stepBarAt(host.text(), c.p.row, sel, dir, unit, en());
-      if (!m) { say(dir < 0 ? 'Verder naar links kan niet.' : 'Hier is geen plek: de akkoorden schuiven niet opzij.'); return }
+      if (!m) { say(dir < 0 ? uiText('uiLiedjes.verderNaarLinksKanNiet') : uiText('uiLiedjes.hierIsGeenPlekDe')); return }
       commit(m.text); sel = m.tok; draw();
       return;
     }
-    commit(editRow(host.text(), c.p.row, (ch, ly) => stepChord(ch, ly, sel, dir, unit, en())), dir < 0 ? 'Begin van de regel bereikt.' : '');
+    commit(editRow(host.text(), c.p.row, (ch, ly) => stepChord(ch, ly, sel, dir, unit, en())), dir < 0 ? uiText('uiOpnames.beginVanDeRegelBereikt') : '');
     const toks = tokenize(cur()!.p.chords);
     if (toks[sel]?.text !== before) sel = Math.max(0, toks.findIndex(x => x.text === before));
   };
@@ -287,43 +288,43 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
     // Match the section selector's numbering when headings repeat.
     const labels = new Map<number,string>();
     const names = new Set(choices.map(q => q.name));
-    if (names.size !== choices.length) choices.forEach((q,i) => labels.set(q.row, `${i+1}. ${q.name || 'Liedje'}`));
-    const copies = targets.map(t => `<button class="sm" data-a="copy" data-to="${t.row}" data-tip="${t.same ? 'Zelfde akkoordenschema: elk akkoord komt op dezelfde lettergreep (tel) als hier' : 'Zelfde aantal akkoorden, andere namen: alleen de plaatsen worden gekopieerd'}" ${ro ? 'disabled' : ''}>${icon('copy')} ${esc(labels.get(t.row) || t.name || 'Liedje')}${t.same ? '' : ' (andere akkoorden)'}</button>`).join('');
-    const name = s.name || 'Liedje';
+    if (names.size !== choices.length) choices.forEach((q,i) => labels.set(q.row, `${i+1}. ${q.name || uiText('uiLiedjes.liedje')}`));
+    const copies = targets.map(t => `<button class="sm" data-a="copy" data-to="${t.row}" data-tip="${t.same ? uiText('uiOpnames.zelfdeAkkoordenschemaElkAkkoordKomt') : uiText('uiOpnames.zelfdeAantalAkkoordenAndereNamen')}" ${ro ? 'disabled' : ''}>${icon('copy')} ${esc(labels.get(t.row) || t.name || uiText('uiLiedjes.liedje'))}${t.same ? '' : ` ${uiText('uiOpnames.andereAkkoorden')}`}</button>`).join('');
+    const name = s.name || uiText('uiLiedjes.liedje');
     dlg.innerHTML = `<div class="alWrap">
-      <div class="alHead">${icon('align')}<h2 id="alT">Uitlijnen</h2>${jump ? '' : `<span class="small">${esc(name)}</span>`}<span class="sp"></span>
-        <button class="sm" data-a="undo" ${undo.length ? '' : 'disabled'} data-tip="Ongedaan maken (Ctrl+Z)" aria-label="Ongedaan maken">${icon('undo')}</button>
-        <button class="sm" data-a="redo" ${redo.length ? '' : 'disabled'} data-tip="Opnieuw (Ctrl+Shift+Z)" aria-label="Opnieuw">${icon('redo')}</button>
-        <button class="sm" data-a="close" aria-label="Sluiten">${icon('x')}</button></div>
+      <div class="alHead">${icon('align')}<h2 id="alT">${uiText('uiLiedjes.uitlijnen')}</h2>${jump ? '' : `<span class="small">${esc(name)}</span>`}<span class="sp"></span>
+        <button class="sm" data-a="undo" ${undo.length ? '' : 'disabled'} data-tip="${uiAttribute('uiOpnames.ongedaanMakenCtrlZ')}" aria-label="${uiAttribute('uiAgenda.ongedaanMaken')}">${icon('undo')}</button>
+        <button class="sm" data-a="redo" ${redo.length ? '' : 'disabled'} data-tip="${uiAttribute('uiOpnames.opnieuwCtrlShiftZ')}" aria-label="${uiAttribute('uiOpnames.opnieuw')}">${icon('redo')}</button>
+        <button class="sm" data-a="close" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></div>
       <div class="alIntro">
         <p class="small alPurpose" id="alPurpose"><b>${esc(tr('align.question'))}</b> ${esc(tr('align.timing'))}</p>
         ${jump ? `<div class="alJump">
-          <select data-al-section aria-label="${esc(tr('align.section'))}" ${choices.length<2?'disabled':''}>${choices.map((q,i) => `<option value="${q.row}" ${q===s?'selected':''}>${i+1}. ${esc(q.name || 'Liedje')}</option>`).join('')}</select>
+          <select data-al-section aria-label="${esc(tr('align.section'))}" ${choices.length<2?'disabled':''}>${choices.map((q,i) => `<option value="${q.row}" ${q===s?'selected':''}>${i+1}. ${esc(q.name || uiText('uiLiedjes.liedje'))}</option>`).join('')}</select>
           <select data-al-line aria-label="${esc(tr('align.line'))}" ${s.pairs.length<2?'disabled':''}>${s.pairs.map((_,i) => `<option value="${i}" ${i===li?'selected':''}>${esc(tr('align.line'))} ${i+1} / ${s.pairs.length}</option>`).join('')}</select>
         </div>` : ''}
       </div>
       <div class="alWork">
       <div class="alStage"></div>
-      <span class="small">Sleep een akkoord naar een lettergreep, of tik een akkoord en daarna de lettergreep.<span class="kbd"> Pijltjes: per lettergreep · Alt+pijltje: per letter · Shift+pijltje: hele regel · Alt+PageDown / PageUp: ander akkoord · ↑↓: regel · Ctrl+Z: terug.</span></span>
+      <span class="small">${uiText('uiOpnames.sleepEenAkkoordNaarEen')}<span class="kbd"> ${uiText('uiOpnames.pijltjesPerLettergreepAltPijltje')}</span></span>
       <div class="row">
-        <span class="grp"><b class="small">Akkoord</b>
-          <button class="sm" data-a="l" aria-label="Akkoord een lettergreep naar links" data-tip="Een lettergreep naar links (←)" ${ro ? 'disabled' : ''}>${icon('left')}</button>
-          <button class="sm" data-a="r" aria-label="Akkoord een lettergreep naar rechts" data-tip="Een lettergreep naar rechts (→)" ${ro ? 'disabled' : ''}>${icon('right')}</button>
-          <input class="alName" aria-label="Akkoordnaam" value="${esc(bareToken(toks[sel]?.text ?? ''))}" ${ro ? 'disabled' : ''}>
-          <button class="sm" data-a="rename" ${ro ? 'disabled' : ''}>Wijzigen</button>
-          <button class="sm" data-a="del" aria-label="Akkoord verwijderen" data-tip="Akkoord verwijderen (Delete)" ${ro ? 'disabled' : ''}>${icon('x')}</button></span>
-        <span class="grp"><b class="small">Hele regel</b>
-          <button class="sm" data-a="lineL" aria-label="Hele regel naar links" data-tip="Alle akkoorden van deze regel een lettergreep naar links (Shift+←)" ${ro ? 'disabled' : ''}>${icon('left')}</button>
-          <button class="sm" data-a="lineR" aria-label="Hele regel naar rechts" data-tip="Alle akkoorden van deze regel een lettergreep naar rechts (Shift+→)" ${ro ? 'disabled' : ''}>${icon('right')}</button></span>
-        <span class="grp"><b class="small">Hele ${esc(name)}</b>
-          <button class="sm" data-a="secL" aria-label="Hele sectie naar links" data-tip="Alle akkoorden van deze sectie een lettergreep naar links" ${ro ? 'disabled' : ''}>${icon('left')}</button>
-          <button class="sm" data-a="secR" aria-label="Hele sectie naar rechts" data-tip="Alle akkoorden van deze sectie een lettergreep naar rechts" ${ro ? 'disabled' : ''}>${icon('right')}</button></span>
+        <span class="grp"><b class="small">${uiText('uiLiedjes.akkoord')}</b>
+          <button class="sm" data-a="l" aria-label="${uiAttribute('uiOpnames.akkoordEenLettergreepNaarLinks')}" data-tip="${uiAttribute('uiOpnames.eenLettergreepNaarLinks')}" ${ro ? 'disabled' : ''}>${icon('left')}</button>
+          <button class="sm" data-a="r" aria-label="${uiAttribute('uiOpnames.akkoordEenLettergreepNaarRechts')}" data-tip="${uiAttribute('uiOpnames.eenLettergreepNaarRechts')}" ${ro ? 'disabled' : ''}>${icon('right')}</button>
+          <input class="alName" aria-label="${uiAttribute('uiOpnames.akkoordnaam')}" value="${esc(bareToken(toks[sel]?.text ?? ''))}" ${ro ? 'disabled' : ''}>
+          <button class="sm" data-a="rename" ${ro ? 'disabled' : ''}>${uiText('set.change')}</button>
+          <button class="sm" data-a="del" aria-label="${uiAttribute('uiOpnames.akkoordVerwijderen')}" data-tip="${uiAttribute('uiOpnames.akkoordVerwijderenDelete')}" ${ro ? 'disabled' : ''}>${icon('x')}</button></span>
+        <span class="grp"><b class="small">${uiText('uiOpnames.heleRegel')}</b>
+          <button class="sm" data-a="lineL" aria-label="${uiAttribute('uiOpnames.heleRegelNaarLinks')}" data-tip="${uiAttribute('uiOpnames.alleAkkoordenVanDezeRegel')}" ${ro ? 'disabled' : ''}>${icon('left')}</button>
+          <button class="sm" data-a="lineR" aria-label="${uiAttribute('uiOpnames.heleRegelNaarRechts')}" data-tip="${uiAttribute('uiOpnames.alleAkkoordenVanDezeRegel2')}" ${ro ? 'disabled' : ''}>${icon('right')}</button></span>
+        <span class="grp"><b class="small">${uiText('uiOpnames.hele')} ${esc(name)}</b>
+          <button class="sm" data-a="secL" aria-label="${uiAttribute('uiOpnames.heleSectieNaarLinks')}" data-tip="${uiAttribute('uiOpnames.alleAkkoordenVanDezeSectie')}" ${ro ? 'disabled' : ''}>${icon('left')}</button>
+          <button class="sm" data-a="secR" aria-label="${uiAttribute('uiOpnames.heleSectieNaarRechts')}" data-tip="${uiAttribute('uiOpnames.alleAkkoordenVanDezeSectie2')}" ${ro ? 'disabled' : ''}>${icon('right')}</button></span>
       </div>
-      ${targets.length>3 ? `<details class="alCopies"><summary>Uitlijning kopiëren naar…</summary><div class="row">${copies}</div></details>`
-        : copies ? `<div class="row"><span class="small">Uitlijning van ${esc(name)} kopiëren naar</span>${copies}</div>` : ''}
+      ${targets.length>3 ? `<details class="alCopies"><summary>${uiText('uiOpnames.uitlijningKopierenNaar')}</summary><div class="row">${copies}</div></details>`
+        : copies ? `<div class="row"><span class="small">${uiText('uiOpnames.uitlijningVan')} ${esc(name)} ${uiText('uiOpnames.kopierenNaar')}</span>${copies}</div>` : ''}
       </div>
-      <div class="alLines" role="listbox" aria-label="Regels van ${esc(name)}">${s.pairs.map((q, i) => `<button role="option" tabindex="${i === li ? 0 : -1}" aria-selected="${i === li}" class="${i === li ? 'on' : ''}${doubt.has(q.row) ? ' doubt' : ''}" data-li="${i}"></button>`).join('')}</div>
-      <div class="row alFoot"><button class="sm" data-a="prev" ${li ? '' : 'disabled'}>${icon('up')} Vorige regel</button><button class="sm" data-a="next" ${li + 1 < s.pairs.length ? '' : 'disabled'}>${icon('down')} Volgende regel</button>
+      <div class="alLines" role="listbox" aria-label="${uiAttribute('uiOpnames.regelsVan')} ${esc(name)}">${s.pairs.map((q, i) => `<button role="option" tabindex="${i === li ? 0 : -1}" aria-selected="${i === li}" class="${i === li ? 'on' : ''}${doubt.has(q.row) ? ' doubt' : ''}" data-li="${i}"></button>`).join('')}</div>
+      <div class="row alFoot"><button class="sm" data-a="prev" ${li ? '' : 'disabled'}>${icon('up')} ${uiText('uiOpnames.vorigeRegel')}</button><button class="sm" data-a="next" ${li + 1 < s.pairs.length ? '' : 'disabled'}>${icon('down')} ${uiText('uiOpnames.volgendeRegel')}</button>
         <span class="small alMsg" role="status">${esc(msg)}</span><span class="sp"></span><button class="pri" data-a="close">${tr('runband.finish')}</button></div>
     </div>`;
     fit();
@@ -375,7 +376,7 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
         text += `<span class="alSyl${y.n % 2 ? ' b' : ''}${y.col === pend ? ' pend' : ''}${anchored.has(y.col) ? ' on' : ''}" data-c="${y.col}" data-e="${y.end}">${esc(p.lyric.slice(from, at))}</span>`;
       }
       text += esc(p.lyric.slice(at, end));
-      if (last) text += `<span class="alTrail" data-c="${p.lyric.trimEnd().length + 1}" data-tip="Na de laatste lettergreep"> </span>`;
+      if (last) text += `<span class="alTrail" data-c="${p.lyric.trimEnd().length + 1}" data-tip="${uiAttribute('uiOpnames.naDeLaatsteLettergreep')}"> </span>`;
       return `<div class="alLine" data-start="${start}" data-end="${end}" style="font-size:${size}px;--chip:${height}px"><div class="alChords" style="height:${edges.length * step}px">${chips}</div><div class="alLyric">${text}</div></div>`;
     }).join('');
 
@@ -474,14 +475,14 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
       case 'redo': doRedo(); break;
       case 'l': step(-1, 'syl'); break;
       case 'r': step(1, 'syl'); break;
-      case 'lineL': case 'lineR': commit(editRow(host.text(), c.p.row, (ch, ly) => shiftLine(ch, ly, b.dataset.a === 'lineL' ? -1 : 1, 'syl', en())), 'Een akkoord staat al aan het begin.'); break;
-      case 'secL': case 'secR': commit(shiftSection(host.text(), c.p.row, b.dataset.a === 'secL' ? -1 : 1), 'Niets te verschuiven.'); break;
+      case 'lineL': case 'lineR': commit(editRow(host.text(), c.p.row, (ch, ly) => shiftLine(ch, ly, b.dataset.a === 'lineL' ? -1 : 1, 'syl', en())), uiText('uiOpnames.eenAkkoordStaatAlAan')); break;
+      case 'secL': case 'secR': commit(shiftSection(host.text(), c.p.row, b.dataset.a === 'secL' ? -1 : 1), uiText('uiOpnames.nietsTeVerschuiven')); break;
       case 'del': remove(); break;
       case 'rename': rename(); break;
       case 'copy': {
         const to = +b.dataset.to!, name = b.textContent!.trim();
-        if (commit(copySection(host.text(), c.s.row, to))) say(`Uitlijning gekopieerd naar ${name}.`);
-        else say(`${name} stond al zo.`);
+        if (commit(copySection(host.text(), c.s.row, to))) say(`${uiText('uiOpnames.uitlijningGekopieerdNaar')} ${name}.`);
+        else say(`${name} ${uiText('uiOpnames.stondAlZo')}`);
         break;
       }
       case 'prev': li--; sel = 0; pend = -1; draw(); break;

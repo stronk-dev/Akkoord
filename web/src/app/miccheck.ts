@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // A sound check is private and disposable. Only the explicit Start action
 // transfers a live stream to the recorder. No draft or upload is made here.
 import { icon } from './icons.ts';
@@ -37,10 +38,10 @@ export function meterHtml(live = false) {
   ensureStyle();
   const lane = (first:boolean) => `<div class="micLane" ${first?'':'hidden'}>
     <span>${first?'M':'R'}</span><div class="micBar" aria-hidden="true"><i ${first&&live?'id="rRecLvl"':''}></i><b ${first&&live?'id="rRecPk"':''}></b></div><span>– dB</span></div>`;
-  return `<div class="micMeter" role="group" aria-label="Microfoonniveau en piek in dBFS">
+  return `<div class="micMeter" role="group" aria-label="${uiAttribute('uiOpnames.microfoonniveauEnPiekInDBFS')}">
     ${lane(true)}${lane(false)}
-    <div class="small micSignal" ${live?'':'id="micSignal"'}>Speel even om het niveau te controleren.</div>
-    <div class="small micClip" ${live?'':'id="micClip"'} role="alert" hidden>Kans op vervorming. Zet de ingang zachter.</div></div>`;
+    <div class="small micSignal" ${live?'':'id="micSignal"'}>${uiText('uiOpnames.speelEvenOmHetNiveau')}</div>
+    <div class="small micClip" ${live?'':'id="micClip"'} role="alert" hidden>${uiText('uiOpnames.kansOpVervormingZetDe')}</div></div>`;
 }
 
 export function watchMeter(root: HTMLElement | (() => HTMLElement | null), source: MediaStreamAudioSourceNode, channels?: number) {
@@ -61,9 +62,9 @@ export function watchMeter(root: HTMLElement | (() => HTMLElement | null), sourc
     b.hidden = !right;
     if (right) lane(b,right);
     const msg = {
-      quiet:clipped?'De laatste piek was te hoog.':'Nu geen duidelijk signaal.',
+      quiet:clipped?uiText('uiOpnames.deLaatstePiekWasTe'):uiText('uiOpnames.nuGeenDuidelijkSignaal'),
       mono: channels === 1 ? 'Mono.' : 'Eén signaal gemeten.',
-      single:'Signaal aan één kant. Controleer de kabels.',
+      single:uiText('uiOpnames.signaalAanEenKantControleer'),
       same:'Links en rechts klinken gelijk.',
       different:'Links en rechts verschillen.',
     }[signal];
@@ -91,17 +92,17 @@ async function checkSpace(el: HTMLElement) {
   const small = free != null && free < 300e6;
   el.classList.toggle('micWarning',small);
   const amount = free == null ? 'Vrije ruimte onbekend.' : `Ongeveer ${free >= 1e9
-    ? (free/1e9).toLocaleString('nl-NL',{ maximumFractionDigits:1 })+' GB' : Math.floor(free/1e6)+' MB'} vrij voor Akkoord.`;
-  el.textContent = [amount, small ? 'Weinig ruimte. Maak eerst ruimte vrij voor een lange opname.' : '',
-    persistent ? '' : 'Langdurige opslag is niet gegarandeerd.'].filter(Boolean).join(' ');
+    ? (free/1e9).toLocaleString('nl-NL',{ maximumFractionDigits:1 })+' GB' : Math.floor(free/1e6)+' MB'} ${uiText('uiOpnames.vrijVoorAkkoord')}`;
+  el.textContent = [amount, small ? uiText('uiOpnames.weinigRuimteMaakEerstRuimte') : '',
+    persistent ? '' : uiText('uiOpnames.langdurigeOpslagIsNietGegarandeerd')].filter(Boolean).join(' ');
 }
 
-const errors:Record<string,string> = {
-  NotAllowedError:'Geen toegang. Sta de microfoon toe in je browser en probeer opnieuw.',
-  NotFoundError:'Geen microfoon gevonden. Sluit een microfoon aan en probeer opnieuw.',
-  OverconstrainedError:'De gekozen ingang is niet beschikbaar. Kies een andere.',
-  NotReadableError:'De microfoon is bezet of niet bereikbaar. Controleer de aansluiting.',
-};
+const errors:Record<string,string> = uiTable(() => ({
+  NotAllowedError:uiText('uiOpnames.geenToegangStaDeMicrofoon'),
+  NotFoundError:uiText('uiOpnames.geenMicrofoonGevondenSluitEen'),
+  OverconstrainedError:uiText('uiOpnames.deGekozenIngangIsNiet'),
+  NotReadableError:uiText('uiOpnames.deMicrofoonIsBezetOf'),
+}));
 
 let cancel: (() => void) | undefined;
 export function closeMicCheck() { cancel?.() }
@@ -112,28 +113,28 @@ export function chooseInput(): Promise<MediaStream|null> {
   const d = document.createElement('dialog');
   d.className = 'dlg micCheck'; d.id = 'micCheck';
   d.setAttribute('aria-labelledby','micTitle');
-  d.innerHTML = `<header><h2 id="micTitle">${icon('mic')} Geluidscheck</h2>
-    <button id="micClose" aria-label="Sluiten">${icon('x')}</button></header>
+  d.innerHTML = `<header><h2 id="micTitle">${icon('mic')} ${uiText('uiOpnames.geluidscheck')}</h2>
+    <button id="micClose" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></header>
     <div class="micControls">
-      <label for="micInput">Microfoon</label>
-      <select id="micInput" disabled><option value="">Standaardingang</option></select>
-      <p class="small" id="micSettings" role="status">Stereo aangevraagd.</p>
+      <label for="micInput">${uiText('live.mic')}</label>
+      <select id="micInput" disabled><option value="">${uiText('uiOpnames.standaardingang')}</option></select>
+      <p class="small" id="micSettings" role="status">${uiText('uiOpnames.stereoAangevraagd')}</p>
       <p class="small micWarning" id="micError" role="alert" hidden></p>
-      <button id="micRefresh" hidden>Opnieuw verbinden</button>
+      <button id="micRefresh" hidden>${uiText('uiOpnames.opnieuwVerbinden')}</button>
       <div id="micMeters" hidden>${meterHtml()}</div>
       <div class="micSample">
-        <p class="small" id="micHint">Neem een proef op en luister terug. De proef blijft alleen in dit venster.</p>
-        <audio id="micPreview" aria-label="Proefopname beluisteren" controls hidden></audio>
-        <div class="row"><button id="micTest" aria-describedby="micHint" disabled>Proef opnemen · 10 s</button>
-          <button id="micDiscard" hidden>Proef wissen</button></div>
+        <p class="small" id="micHint">${uiText('uiOpnames.neemEenProefOpEn')}</p>
+        <audio id="micPreview" aria-label="${uiAttribute('uiOpnames.proefopnameBeluisteren')}" controls hidden></audio>
+        <div class="row"><button id="micTest" aria-describedby="micHint" disabled>${uiText('uiOpnames.proefOpnemen10S')}</button>
+          <button id="micDiscard" hidden>${uiText('uiOpnames.proefWissen')}</button></div>
       </div>
-      <p class="small">Je browser bewaart je opname onversleuteld, ook na uitloggen, en kan die kopie wissen. Zodra je online bent, uploadt Akkoord de opname privé.</p>
-      <p id="micStorage" class="small" role="status">Opslagruimte controleren…</p>
+      <p class="small">${uiText('uiOpnames.jeBrowserBewaartJeOpname')}</p>
+      <p id="micStorage" class="small" role="status">${uiText('uiOpnames.opslagruimteControleren')}</p>
     </div>
-    <footer><button id="micCancel">Annuleren</button><button id="micStart" class="pri" disabled>${icon('rec')} Start opname</button></footer>`;
+    <footer><button id="micCancel">${uiText('firstsub.cancel')}</button><button id="micStart" class="pri" disabled>${icon('rec')} ${uiText('uiOpnames.startOpname')}</button></footer>`;
   const get = <T extends HTMLElement = HTMLElement>(id:string) => d.querySelector<T>('#mic'+id)!;
   const select = get<HTMLSelectElement>('Input'), settings = get('Settings'), warn = get('Error');
-  const start = get<HTMLButtonElement>('Start'), test = get<HTMLButtonElement>('Test');
+  const start = get<HTMLButtonElement>(uiText('learn.begin')), test = get<HTMLButtonElement>('Test');
   const audio = get<HTMLAudioElement>('Preview'), discard = get('Discard'), meters = get('Meters');
   let stream: MediaStream | undefined, ctx: AudioContext | undefined, unwatch: (()=>void) | undefined;
   let recorder: MediaRecorder | undefined, timer = 0, url = '';
@@ -175,16 +176,16 @@ export function chooseInput(): Promise<MediaStream|null> {
       const data: Blob[] = [];
       r.ondataavailable = e => { if (recorder === r && e.data.size) data.push(e.data) };
       r.onerror = () => {
-        if (recorder === r) { forgetSample(); notice('De proefopname is mislukt. Probeer opnieuw.') }
+        if (recorder === r) { forgetSample(); notice(uiText('uiOpnames.deProefopnameIsMisluktProbeer')) }
       };
       r.onstop = () => {
         if (recorder !== r) return;
         forgetSample();
-        if (!data.length) { notice('Geen geluid vastgelegd. Probeer opnieuw.'); return }
+        if (!data.length) { notice(uiText('uiOpnames.geenGeluidVastgelegdProbeerOpnieuw')); return }
         url = URL.createObjectURL(new Blob(data,{type:r.mimeType || data[0].type}));
         audio.src = url;
         audio.hidden = discard.hidden = false;
-        test.textContent = 'Opnieuw opnemen';
+        test.textContent = uiText('uiOpnames.opnieuwOpnemen');
       };
       r.start(); recorder = r;
       controls();
@@ -194,7 +195,7 @@ export function chooseInput(): Promise<MediaStream|null> {
         if (left<=0) endSample(); else test.textContent = 'Proef stoppen · '+left+' s';
       };
       tick(); timer = window.setInterval(tick,200);
-    } catch { forgetSample(); notice('Geen proefopname mogelijk met deze ingang.') }
+    } catch { forgetSample(); notice(uiText('uiOpnames.geenProefopnameMogelijkMetDeze')) }
   };
   discard.onclick = forgetSample;
 
@@ -210,8 +211,8 @@ export function chooseInput(): Promise<MediaStream|null> {
   function lost() {
     generation++;
     release();
-    settings.textContent = 'Geen actieve microfoon.';
-    notice('Verbinding met de microfoon verbroken. Kies een ingang of verbind opnieuw.');
+    settings.textContent = uiText('uiOpnames.geenActieveMicrofoon');
+    notice(uiText('uiOpnames.verbindingMetDeMicrofoonVerbroken'));
     controls();
   }
   async function refresh() {
@@ -226,7 +227,7 @@ export function chooseInput(): Promise<MediaStream|null> {
     if (track && (track.readyState === 'ended' || (list && wasListed && !inputs.some(i=>i.deviceId===id)))) lost();
     select.replaceChildren();
     if (!active() || !inputs.some(i=>i.deviceId===id)) select.add(new Option(active()?.label || 'Standaardingang',''));
-    inputs.forEach((i,n)=>select.add(new Option(i.label || 'Microfoon '+(n+1),i.deviceId)));
+    inputs.forEach((i,n)=>select.add(new Option(i.label || `${uiText('live.mic')} `+(n+1),i.deviceId)));
     if (active() && id && inputs.some(i=>i.deviceId===id)) select.value = id;
     controls();
   }
@@ -247,8 +248,8 @@ export function chooseInput(): Promise<MediaStream|null> {
       const show = () => {
         if (invalid()) return;
         const id = track.getSettings?.().deviceId;
-        notice(track.muted ? 'Microfoon tijdelijk stil. Wacht tot het geluid terug is.'
-          : deviceId && id && id !== deviceId ? 'De browser gebruikt een andere ingang. Controleer het geluid.' : '');
+        notice(track.muted ? uiText('uiOpnames.microfoonTijdelijkStilWachtTot')
+          : deviceId && id && id !== deviceId ? uiText('uiOpnames.deBrowserGebruiktEenAndere') : '');
         controls();
       };
       track.onended = () => { if (!invalid()) { lost(); void refresh() } };
@@ -258,13 +259,13 @@ export function chooseInput(): Promise<MediaStream|null> {
       if (ctx) {
         void ctx.resume().catch(()=>{});
         unwatch = watchMeter(meters,ctx.createMediaStreamSource(stream),track.getSettings?.().channelCount);
-      } else meters.textContent = 'Niveaumeter niet beschikbaar.';
+      } else meters.textContent = uiText('uiOpnames.niveaumeterNietBeschikbaar');
       show();
     } catch (e) {
       if (done || token !== generation) return;
       release();
-      settings.textContent = 'Geen actieve microfoon.';
-      notice(errors[(e as Error).name] || 'De microfoon kon niet starten. Probeer opnieuw.');
+      settings.textContent = uiText('uiOpnames.geenActieveMicrofoon');
+      notice(errors[(e as Error).name] || uiText('uiOpnames.deMicrofoonKonNietStarten'));
     } finally {
       if (!done) { opening = false; controls(); if (stream) void refresh() }
     }
@@ -303,7 +304,7 @@ export function chooseInput(): Promise<MediaStream|null> {
     try { ctx = new AudioContext(); void ctx.resume().catch(()=>{}) } catch { /* microphone can still record */ }
     const space = get('Storage');
     timeout = window.setTimeout(()=>{
-      if (!done && !checked) { checked = true; space.textContent = 'Vrije ruimte onbekend. Controleer je opslag voor je begint.'; controls() }
+      if (!done && !checked) { checked = true; space.textContent = uiText('uiOpnames.vrijeRuimteOnbekendControleerJe'); controls() }
     },2000);
     void checkSpace(space).catch(()=>{space.textContent='Vrije ruimte onbekend.'}).finally(()=>{
       clearTimeout(timeout); checked = true; controls();

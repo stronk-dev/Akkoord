@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // The recording editor ("Bewerken", /opnames/{id}/bewerken): a full-window
 // shell over the app for one recording (UX §4d). Listening stays the simple
 // view in recordings.ts; this is where segments, levels and detection
@@ -100,7 +101,7 @@ let preview: { doc: T.Doc; text: string } | null = null;
 let rejected = new Set<string>();
 let picked = new Set<string>(); // songs chosen for an edition (chapter keys)
 let helpOpen = false;
-let band = false; // "Speel zoals de band hoort"
+let band = false; // audition the shared mix
 let raf = 0;
 let lv: { amp: Float32Array; step: number } | null = null; // amplitudes for measuring (server's coarse peaks or the overview)
 let lvFor = 0;
@@ -134,7 +135,7 @@ function pickedChapters(): Chapter[] {
   return have;
 }
 function togglePick(s: T.Seg | undefined) {
-  if (!s || s.kind !== 'song') { toast('Alleen liedjes kun je kiezen voor een eigen opname.'); return }
+  if (!s || s.kind !== 'song') { toast(uiText('uiOpnames.alleenLiedjesKunJeKiezen')); return }
   const k = chKey(rec()!.chapters[s.ch]);
   if (picked.has(k)) picked.delete(k); else picked.add(k);
   drawAll();
@@ -167,35 +168,35 @@ function plan(v: Verb, at?: number): Plan {
   let i = selIdx(ss);
   if (v === 'split' || i < 0) i = T.segAt(ss, v === 'split' ? t : host.now());
   const s = ss[i], D = dur(), d = doc();
-  if (!s) return { doc: null, text: '', why: 'Kies eerst een segment.' };
+  if (!s) return { doc: null, text: '', why: uiText('uiOpnames.kiesEerstEenSegment') };
   const name = T.segName(d, s, songTitle);
   switch (v) {
     case 'split': {
       const n = T.split(d, D, t);
-      if (!n) return { doc: null, text: '', why: 'Zet de afspeelpositie binnen een segment, niet vlak bij een rand.' };
-      return { doc: n, text: s.kind === 'song' ? `Splitsen: “${name}” wordt twee liedjes, geknipt op ${clock(t)}. Het tweede deel krijgt een nieuwe naam.` : `Splitsen: deze pauze wordt twee pauzes, geknipt op ${clock(t)}. Daarna kun je elk deel apart overslaan of tot liedje maken.`, select: { start: s.start, end: t } };
+      if (!n) return { doc: null, text: '', why: uiText('uiOpnames.zetDeAfspeelpositieBinnenEen') };
+      return { doc: n, text: s.kind === 'song' ? `Splitsen: “${name}${uiText('uiOpnames.wordtTweeLiedjesGekniptOp')} ${clock(t)}${uiText('uiOpnames.hetTweedeDeelKrijgtEen')}` : `${uiText('uiOpnames.splitsenDezePauzeWordtTwee')} ${clock(t)}${uiText('uiOpnames.daarnaKunJeElkDeel')}`, select: { start: s.start, end: t } };
     }
     case 'merge': {
       const nx = ss[i + 1];
-      if (!nx) return { doc: null, text: '', why: 'Dit is het laatste segment: er is geen volgend segment om mee samen te voegen.' };
+      if (!nx) return { doc: null, text: '', why: uiText('uiOpnames.ditIsHetLaatsteSegment') };
       const n = T.merge(d, D, i);
       const keep = s.kind === 'song' ? name : nx.kind === 'song' ? T.segName(d, nx, songTitle) : '';
-      return { doc: n, text: keep ? `Samenvoegen: “${name}” en “${T.segName(d, nx, songTitle)}” worden samen één liedje “${keep}” (${clock(s.start)}–${clock(nx.end)}).` : `Samenvoegen: de twee pauzes worden één pauze (${clock(s.start)}–${clock(nx.end)}).`, select: { start: s.start, end: nx.end } };
+      return { doc: n, text: keep ? `Samenvoegen: “${name}” en “${T.segName(d, nx, songTitle)}${uiText('uiOpnames.wordenSamenEenLiedje')}${keep}” (${clock(s.start)}–${clock(nx.end)}).` : `Samenvoegen: de twee pauzes worden één pauze (${clock(s.start)}–${clock(nx.end)}).`, select: { start: s.start, end: nx.end } };
     }
     case 'skip': {
       const n = T.setSkip(d, D, i, !s.skip);
-      return { doc: n, text: s.skip ? `Overslaan uit: de band hoort “${name}” (${clock(s.end - s.start)}) weer.` : `Overslaan aan: bij luisteren springt de speler over “${name}” heen (${clock(s.end - s.start)}). In de editor hoor je het nog wel.`, select: s };
+      return { doc: n, text: s.skip ? `${uiText('uiOpnames.overslaanUitDeBandHoort')}${name}” (${clock(s.end - s.start)}) weer.` : `${uiText('uiOpnames.overslaanAanBijLuisterenSpringt')}${name}” heen (${clock(s.end - s.start)}${uiText('uiOpnames.inDeEditorHoorJe')}`, select: s };
     }
     case 'remove': {
-      if (s.kind !== 'song') return { doc: null, text: '', why: 'Een pauze kun je niet verwijderen: het geluid blijft altijd staan. Zet Overslaan aan, of voeg hem samen met een liedje.' };
-      return { doc: T.remove(d, D, i), text: `Verwijderen: “${name}” is dan geen liedje meer maar een pauze. Het geluid blijft staan.`, select: s };
+      if (s.kind !== 'song') return { doc: null, text: '', why: uiText('uiOpnames.eenPauzeKunJeNiet') };
+      return { doc: T.remove(d, D, i), text: `${uiText('uiOpnames.verwijderen2')}${name}${uiText('uiOpnames.isDanGeenLiedjeMeer')}`, select: s };
     }
     case 'song': {
-      if (s.kind !== 'pause') return { doc: null, text: '', why: 'Dit is al een liedje.' };
-      return { doc: T.toSong(d, D, i), text: `Liedje maken: deze pauze (${clock(s.start)}–${clock(s.end)}) wordt een liedje dat de band hoort.`, select: s };
+      if (s.kind !== 'pause') return { doc: null, text: '', why: uiText('uiOpnames.ditIsAlEenLiedje') };
+      return { doc: T.toSong(d, D, i), text: `${uiText('uiOpnames.liedjeMakenDezePauze')}${clock(s.start)}–${clock(s.end)}${uiText('uiOpnames.wordtEenLiedjeDatDe')}`, select: s };
     }
     case 'link':
-      return { doc: null, text: s.kind === 'song' ? `Koppelen: kies hiernaast welk liedje “${name}” is.` : 'Koppelen: kies hiernaast een liedje; deze pauze wordt dan dat liedje.' };
+      return { doc: null, text: s.kind === 'song' ? `${uiText('uiOpnames.koppelenKiesHiernaastWelkLiedje')}${name}” is.` : uiText('uiOpnames.koppelenKiesHiernaastEenLiedje') };
   }
 }
 
@@ -264,58 +265,58 @@ async function measure() {
 function shell(): string {
   const r = rec()!;
   return `<header class="re-top">
-      <input id="reName" class="re-name" value="${esc(r.name)}" placeholder="Naam van de opname" aria-label="Naam van de opname" maxlength="120">
+      <input id="reName" class="re-name" value="${esc(r.name)}" placeholder="${uiAttribute('uiOpnames.naamVanDeOpname')}" aria-label="${uiAttribute('uiOpnames.naamVanDeOpname')}" maxlength="120">
       <span id="reSrc"></span>
       <span class="small re-state" id="reState"></span>
       <span class="sp"></span>
-      <button class="sm" data-e="help" aria-label="Sneltoetsen" data-tip="Alle sneltoetsen (?)">?</button>
+      <button class="sm" data-e="help" aria-label="${uiAttribute('uiOpnames.sneltoetsen')}" data-tip="${uiAttribute('uiOpnames.alleSneltoetsen')}">?</button>
       <button class="pri" data-e="done" data-tip="${labelText('runband.finishEdit')}">${icon('check')} ${labelText('runband.finish')}</button>
     </header>
-    <div class="re-trans" role="toolbar" aria-label="Afspelen">
+    <div class="re-trans" role="toolbar" aria-label="${uiAttribute('context.play')}">
       <div class="rc-badge"></div>
-      <button data-e="prev" aria-label="Vorig segment" data-tip="Naar het begin van het vorige segment (Shift + ←)">${icon('prev')}</button>
-      <button class="pri" data-e="play" id="rePlay" aria-label="Afspelen of pauzeren" data-tip="Afspelen / pauze (spatie)">${icon('play')}</button>
-      <button data-e="next" aria-label="Volgend segment" data-tip="Naar het volgende segment (Shift + →)">${icon('next')}</button>
+      <button data-e="prev" aria-label="${uiAttribute('uiOpnames.vorigSegment')}" data-tip="${uiAttribute('uiOpnames.naarHetBeginVanHet')}">${icon('prev')}</button>
+      <button class="pri" data-e="play" id="rePlay" aria-label="${uiAttribute('uiOpnames.afspelenOfPauzeren')}" data-tip="${uiAttribute('uiOpnames.afspelenPauzeSpatie')}">${icon('play')}</button>
+      <button data-e="next" aria-label="${uiAttribute('uiOpnames.volgendSegment')}" data-tip="${uiAttribute('uiOpnames.naarHetVolgendeSegmentShift')}">${icon('next')}</button>
       <b class="rtime re-time" id="reTime">0:00,0</b>
-      <button class="sm re-more" data-e="more" aria-expanded="false">Meer gereedschap</button>
-      <span class="seg" role="group" aria-label="Shuttle">
-        <button class="sm" data-e="j" data-tip="J: terug en afspelen (vaker drukken: verder terug)">J</button><button class="sm" data-e="k" data-tip="K: stop">K</button><button class="sm" data-e="l" data-tip="L: afspelen; nog eens drukken: sneller (1,5×, 2×, 3×)">L</button>
+      <button class="sm re-more" data-e="more" aria-expanded="false">${uiText('uiOpnames.meerGereedschap')}</button>
+      <span class="seg" role="group" aria-label="${uiAttribute('uiOpnames.shuttle')}">
+        <button class="sm" data-e="j" data-tip="${uiAttribute('uiOpnames.jTerugEnAfspelenVaker')}">J</button><button class="sm" data-e="k" data-tip="${uiAttribute('uiOpnames.kStop')}">K</button><button class="sm" data-e="l" data-tip="${uiAttribute('uiOpnames.lAfspelenNogEensDrukken')}">L</button>
       </span>
-      <button class="sm" data-e="loop" id="reLoop" aria-pressed="false" data-tip="Het gekozen segment herhalen (R)">${icon('repeat')} Herhalen</button>
-      <label class="small" data-tip="Afspeelsnelheid (de toonhoogte blijft gelijk)">Snelheid <select id="reSpeed">${[0.5, 0.75, 1, 1.25, 1.5].map(v => `<option value="${v}"${P.playSpeed() === v ? ' selected' : ''}>${String(v).replace('.', ',')}×</option>`).join('')}</select></label>
-      <label class="chk small re-band" data-tip="Aan: je hoort het zoals de band het hoort, de overgeslagen stukken worden overgeslagen. Uit (standaard in de editor): je hoort alles, ook wat overgeslagen wordt, zodat je het kunt beoordelen. (B)"><input type="checkbox" id="reBand"${band ? ' checked' : ''}> Speel zoals de band hoort</label>
+      <button class="sm" data-e="loop" id="reLoop" aria-pressed="false" data-tip="${uiAttribute('uiOpnames.hetGekozenSegmentHerhalenR')}">${icon('repeat')} ${uiText('uiLiedjes.herhalen')}</button>
+      <label class="small" data-tip="${uiAttribute('uiOpnames.afspeelsnelheidDeToonhoogteBlijftGelijk')}">${uiText('uiOpnames.snelheid')} <select id="reSpeed">${[0.5, 0.75, 1, 1.25, 1.5].map(v => `<option value="${v}"${P.playSpeed() === v ? ' selected' : ''}>${String(v).replace('.', ',')}×</option>`).join('')}</select></label>
+      <label class="chk small re-band" data-tip="${uiAttribute('uiOpnames.aanJeHoortHetZoals')}"><input type="checkbox" id="reBand"${band ? ' checked' : ''}> ${uiText('uiOpnames.speelZoalsDeBandHoort')}</label>
       <span class="sp"></span>
-      <span class="re-meter" data-tip="Het niveau dat de band hoort, na normaliseren en volume. Rood: te hard (vervormt)."><i id="reMeterBar"></i><b id="reMeterTxt" class="small">−∞</b></span>
-      <button class="sm" data-e="tab-level" id="reGainChip" data-tip="Niveau: normaliseren en volume van de hele opname">${icon('gain')} <span id="reGainTxt"></span></button>
+      <span class="re-meter" data-tip="${uiAttribute('uiOpnames.hetNiveauDatDeBand')}"><i id="reMeterBar"></i><b id="reMeterTxt" class="small">−∞</b></span>
+      <button class="sm" data-e="tab-level" id="reGainChip" data-tip="${uiAttribute('uiOpnames.niveauNormaliserenEnVolumeVan')}">${icon('gain')} <span id="reGainTxt"></span></button>
     </div>
-    <div class="re-tools" role="toolbar" aria-label="Bewerken">
-      <button class="sm" data-v="split" data-tip="Splitsen (S): knip het segment op de afspeelpositie in twee. Een liedje wordt twee liedjes; er gaat geen geluid verloren.">${icon('scissors')} Splitsen</button>
-      <button class="sm" data-v="merge" data-tip="Samenvoegen (V): maak van het gekozen segment en het volgende één segment. Is een van beide een liedje, dan wordt het samen dat liedje.">${icon('merge')} Samenvoegen</button>
-      <button class="sm" data-v="skip" data-tip="Overslaan aan/uit (O): of de band dit stuk hoort. Aan: bij luisteren springt de speler eroverheen (praten, stemmen, stilte). In de editor hoor je alles.">${icon('hop')} Overslaan</button>
-      <button class="sm" data-v="link" data-tip="Koppelen aan liedje (Enter): zeg welk liedje van de band dit is. Een pauze wordt dan dat liedje.">${icon('link')} Koppelen</button>
-      <button class="sm" data-v="song" data-tip="Liedje maken (N): deze pauze is toch een liedje.">${icon('plus')} Liedje maken</button>
-      <button class="sm" data-v="remove" data-tip="Verwijderen (Delete): het liedje wordt een pauze. Het geluid blijft staan.">${icon('x')} Verwijderen</button>
+    <div class="re-tools" role="toolbar" aria-label="${uiAttribute('firstchannel.edit')}">
+      <button class="sm" data-v="split" data-tip="${uiAttribute('uiOpnames.splitsenSKnipHetSegment')}">${icon('scissors')} ${uiText('uiOpnames.splitsen')}</button>
+      <button class="sm" data-v="merge" data-tip="${uiAttribute('uiOpnames.samenvoegenVMaakVanHet')}">${icon('merge')} ${uiText('uiOpnames.samenvoegen')}</button>
+      <button class="sm" data-v="skip" data-tip="${uiAttribute('uiOpnames.overslaanAanUitOOf')}">${icon('hop')} ${uiText('tour.skip')}</button>
+      <button class="sm" data-v="link" data-tip="${uiAttribute('uiOpnames.koppelenAanLiedjeEnterZeg')}">${icon('link')} ${uiText('invite.link')}</button>
+      <button class="sm" data-v="song" data-tip="${uiAttribute('uiOpnames.liedjeMakenNDezePauze')}">${icon('plus')} ${uiText('uiOpnames.liedjeMaken')}</button>
+      <button class="sm" data-v="remove" data-tip="${uiAttribute('uiOpnames.verwijderenDeleteHetLiedjeWordt')}">${icon('x')} ${uiText('firstday.delete')}</button>
       <span class="re-div"></span>
-      <button class="sm re-pub" data-e="pubsel" id="rePub">${icon('share')} <span id="rePubL">Selectie publiceren</span> <b id="rePubN"></b></button>
+      <button class="sm re-pub" data-e="pubsel" id="rePub">${icon('share')} <span id="rePubL">${uiText('uiLiedjes.selectiePubliceren')}</span> <b id="rePubN"></b></button>
       <span class="re-div"></span>
-      <button class="sm" data-e="snap" id="reSnap" aria-pressed="${host.snapOn()}" data-tip="Naar stilte: een rand die je loslaat springt naar het stilste punt in de buurt (houd Alt ingedrukt voor precies waar je hem zet)">${icon('magnet')} Naar stilte</button>
-      <span class="seg"><button class="sm" data-e="undo" id="reUndo" aria-label="Ongedaan maken" data-tip="Ongedaan maken (Ctrl/Cmd + Z)">${icon('undo')}</button><button class="sm" data-e="redo" id="reRedo" aria-label="Opnieuw" data-tip="Opnieuw (Shift + Ctrl/Cmd + Z)">${icon('redo')}</button></span>
+      <button class="sm" data-e="snap" id="reSnap" aria-pressed="${host.snapOn()}" data-tip="${uiAttribute('uiOpnames.naarStilteEenRandDie')}">${icon('magnet')} ${uiText('uiOpnames.naarStilte')}</button>
+      <span class="seg"><button class="sm" data-e="undo" id="reUndo" aria-label="${uiAttribute('uiAgenda.ongedaanMaken')}" data-tip="${uiAttribute('uiOpnames.ongedaanMakenCtrlCmdZ')}">${icon('undo')}</button><button class="sm" data-e="redo" id="reRedo" aria-label="${uiAttribute('uiOpnames.opnieuw')}" data-tip="${uiAttribute('uiOpnames.opnieuwShiftCtrlCmdZ')}">${icon('redo')}</button></span>
       <span class="sp"></span>
-      <span class="seg" role="group" aria-label="Zoomen">
-        <button class="sm" data-e="zout" aria-label="Uitzoomen" data-tip="Uitzoomen (−). Ctrl/Cmd + scrollen of knijpen zoomt waar je wijst">−</button>
-        <button class="sm" data-e="zin" aria-label="Inzoomen" data-tip="Inzoomen rond de afspeelpositie (+)">+</button>
-        <button class="sm" data-e="fitseg" data-tip="Het gekozen segment passend in beeld (F)">Segment</button>
-        <button class="sm" data-e="fitall" data-tip="De hele opname in beeld (0)">Alles</button>
+      <span class="seg" role="group" aria-label="${uiAttribute('uiOpnames.zoomen')}">
+        <button class="sm" data-e="zout" aria-label="${uiAttribute('uiOpnames.uitzoomen')}" data-tip="${uiAttribute('uiOpnames.uitzoomenCtrlCmdScrollenOf')}">−</button>
+        <button class="sm" data-e="zin" aria-label="${uiAttribute('uiOpnames.inzoomen')}" data-tip="${uiAttribute('uiOpnames.inzoomenRondDeAfspeelpositie')}">+</button>
+        <button class="sm" data-e="fitseg" data-tip="${uiAttribute('uiOpnames.hetGekozenSegmentPassendIn')}">${uiText('uiOpnames.segment')}</button>
+        <button class="sm" data-e="fitall" data-tip="${uiAttribute('uiOpnames.deHeleOpnameInBeeld')}">${uiText('talk.all')}</button>
       </span>
     </div>
     <p class="re-hint small" id="reHint" aria-live="polite"></p>
     <div class="re-body">
       <div class="re-waves">
-        <canvas id="reOv" class="re-ov" aria-label="Overzicht van de hele opname: sleep het kader om te schuiven, klik om ernaartoe te gaan"></canvas>
-        <div class="re-mainwrap"><canvas id="reMain" class="re-main" aria-label="Golfvorm: klik om te spoelen, sleep de achtergrond om te schuiven, sleep een rand om een segment aan te passen, sleep de afspeellijn om te scrubben"></canvas></div>
-        <p class="small re-legend">${icon('scissors')} Sleep een rand (Alt: precies). Scrollen schuift, Ctrl/Cmd + scrollen of knijpen zoomt. ${byPointer('Klik op een rand en gebruik ← → om hem te verschuiven.', '')}</p>
+        <canvas id="reOv" class="re-ov" aria-label="${uiAttribute('uiOpnames.overzichtVanDeHeleOpname')}"></canvas>
+        <div class="re-mainwrap"><canvas id="reMain" class="re-main" aria-label="${uiAttribute('uiOpnames.golfvormKlikOmTeSpoelen')}"></canvas></div>
+        <p class="small re-legend">${icon('scissors')} ${uiText('uiOpnames.sleepEenRandAltPrecies')} ${byPointer(uiText('uiOpnames.klikOpEenRandEn'), '')}</p>
       </div>
-      <aside class="re-side" id="reSide" aria-label="Segment en niveau"></aside>
+      <aside class="re-side" id="reSide" aria-label="${uiAttribute('uiOpnames.segmentEnNiveau')}"></aside>
     </div>
     <div class="re-help" id="reHelp" hidden></div>`;
 }
@@ -336,9 +337,9 @@ function drawSource() {
   if (!el || !r) return;
   const eds = r.editions ?? [];
   el.innerHTML = [
-    r.source ? `<a class="rbadge re-ed" href="/opnames/${r.source.id}" data-tip="Deze opname is een eigen opname gemaakt uit “${esc(r.source.name)}”">Editie van ${esc(r.source.name)}</a>` : '',
-    r.visibility === 'private' ? `<span class="rbadge own" data-tip="De bron: alleen jij (en wie meekijkt) ziet en hoort deze opname. Wat je met Selectie publiceren deelt, wordt een aparte opname.">${icon('lock')} Privé bron</span>` : '',
-    eds.length ? `<span class="small re-eds">Gepubliceerd als: ${eds.map(e => `<a href="/opnames/${e.id}">${esc(e.name)}</a>`).join(', ')}</span>` : '',
+    r.source ? `<a class="rbadge re-ed" href="/opnames/${r.source.id}" data-tip="${uiAttribute('uiOpnames.dezeOpnameIsEenEigen')}${esc(r.source.name)}”">${uiText('uiOpnames.editieVan')} ${esc(r.source.name)}</a>` : '',
+    r.visibility === 'private' ? `<span class="rbadge own" data-tip="${uiAttribute('uiOpnames.deBronAlleenJijEn')}">${icon('lock')} ${uiText('uiOpnames.priveBron')}</span>` : '',
+    eds.length ? `<span class="small re-eds">${uiText('uiOpnames.gepubliceerdAls')} ${eds.map(e => `<a href="/opnames/${e.id}">${esc(e.name)}</a>`).join(', ')}</span>` : '',
   ].join(' ');
 }
 
@@ -353,12 +354,12 @@ function drawTools() {
     pb.disabled = busy || !host.canPublish() || !r.chapters.length;
     pb.dataset.e = upd ? 'pubupd' : 'pubsel';
     pb.classList.toggle('pri', upd || n > 0);
-    pb.dataset.tip = !host.canPublish() ? 'Alleen wie de opname uploadde, publiceert voor de band.' : busy ? 'De takes worden gemaakt…'
-      : upd ? 'Bijwerken: wat je na het publiceren veranderde (randen, knippen, volume, titel) naar de band; gesprek en favorieten blijven'
-      : n ? 'De gekozen liedjes publiceren: elk wordt een eigen take voor de band. Deze opname en het geluid ervan blijven privé.'
-      : `Selectie publiceren: kies welke nummers elk een eigen take voor de band worden${byPointer(' (Shift- of Cmd-klik kiest liedjes hier)', '')}. Deze opname blijft privé.`;
+    pb.dataset.tip = !host.canPublish() ? uiText('uiOpnames.alleenWieDeOpnameUploadde2') : busy ? uiText('uiOpnames.deTakesWordenGemaakt')
+      : upd ? uiText('uiOpnames.bijwerkenWatJeNaHet')
+      : n ? uiText('uiOpnames.deGekozenLiedjesPublicerenElk')
+      : `${uiText('uiOpnames.selectiePublicerenKiesWelkeNummers')}${byPointer(` ${uiText('uiOpnames.shiftOfCmdKlikKiest')}`, '')}${uiText('uiOpnames.dezeOpnameBlijftPrive')}`;
   }
-  if (pl) pl.textContent = busy ? 'Takes worden gemaakt…' : upd ? 'Bijwerken' : 'Selectie publiceren';
+  if (pl) pl.textContent = busy ? 'Takes worden gemaakt…' : upd ? uiText('uiLiedjes.bijwerken') : 'Selectie publiceren';
   if (pn) pn.textContent = n ? `(${n})` : upd ? `(${changedN()})` : '';
   for (const b of root.querySelectorAll<HTMLButtonElement>('[data-v]')) {
     const v = b.dataset.v as Verb, p = v === 'link' ? { doc: {} as T.Doc, text: '' } : plan(v);
@@ -403,12 +404,12 @@ async function showChapterVersions(slot: HTMLElement) {
   if (!slot.isConnected || who !== owner() || chapterLists.get(song) !== pending) return;
   if (!list) {
     chapterLists.delete(song);
-    slot.textContent = 'Versies laden lukt nu niet.';
+    slot.textContent = uiText('uiOpnames.versiesLadenLuktNuNiet');
     slot.hidden = false;
     return;
   }
   if (list.versions.length < 2) return;
-  slot.innerHTML = `<label class="re-f">Versie <select id="reVersion" data-song="${song}">${list.versions.map(v =>
+  slot.innerHTML = `<label class="re-f">${uiText('firstday.version')} <select id="reVersion" data-song="${song}">${list.versions.map(v =>
     `<option value="${v.id}"${v.id === (current || list.band) ? ' selected' : ''}>${esc(v.name)}${v.band ? ' · Bandversie' : v.old ? ' · Oud' : ''}</option>`
   ).join('')}</select></label>`;
   slot.hidden = false;
@@ -416,30 +417,30 @@ async function showChapterVersions(slot: HTMLElement) {
 
 function segHtml(): string {
   const r = rec()!, ss = segs(), i = selIdx(ss), s = ss[i];
-  if (!s) return `<section class="re-card"><h3>Segment</h3><p class="small">${verb('click')} op een segment in de golfvorm of in de lijst hieronder.</p></section>`;
+  if (!s) return `<section class="re-card"><h3>${uiText('uiOpnames.segment')}</h3><p class="small">${verb('click')} ${uiText('uiOpnames.opEenSegmentInDe')}</p></section>`;
   const c = s.kind === 'song' ? r.chapters[s.ch] : null;
   const nudger = (edge: 'start' | 'end') => {
     const b = edge === 'start' ? i - 1 : i, fixed = b < 0 || b >= ss.length - 1;
-    return `<span class="re-tin"><input id="re${edge}" value="${clock(s[edge])}" aria-label="${edge === 'start' ? 'Begin' : 'Eind'}" inputmode="decimal"${fixed ? ' disabled' : ''} data-b="${b}">
-      ${fixed ? '' : `<button class="sm" data-nb="${b}" data-d="-0.1" aria-label="0,1 s eerder" data-tip="0,1 seconde eerder (← als deze rand gekozen is)">−</button><button class="sm" data-nb="${b}" data-d="0.1" aria-label="0,1 s later" data-tip="0,1 seconde later (→)">+</button><button class="sm" data-pb="${b}" aria-label="Op de afspeelpositie" data-tip="Deze rand op de afspeelpositie">${icon(edge === 'start' ? 'start' : 'end')}</button>`}</span>`;
+    return `<span class="re-tin"><input id="re${edge}" value="${clock(s[edge])}" aria-label="${edge === 'start' ? uiText('live.from') : uiText('live.to')}" inputmode="decimal"${fixed ? ' disabled' : ''} data-b="${b}">
+      ${fixed ? '' : `<button class="sm" data-nb="${b}" data-d="-0.1" aria-label="0,1 s eerder" data-tip="${uiAttribute('uiOpnames.n01SecondeEerderAls')}">−</button><button class="sm" data-nb="${b}" data-d="0.1" aria-label="${uiAttribute('uiOpnames.n01SLater')}" data-tip="${uiAttribute('uiOpnames.n01SecondeLater')}">+</button><button class="sm" data-pb="${b}" aria-label="${uiAttribute('uiOpnames.opDeAfspeelpositie')}" data-tip="${uiAttribute('uiOpnames.dezeRandOpDeAfspeelpositie')}">${icon(edge === 'start' ? 'start' : 'end')}</button>`}</span>`;
   };
   const marks = c?.marks ?? [];
   return `<section class="re-card re-seg">
-    <h3><span class="re-kind" data-kind="${s.kind}" style="--c:${segColor(s)}">${s.kind === 'song' ? 'Liedje' : 'Pauze'}</span> ${i + 1} van ${ss.length}${s.skip ? ' <span class="rbadge">Overgeslagen</span>' : ''}</h3>
+    <h3><span class="re-kind" data-kind="${s.kind}" style="--c:${segColor(s)}">${s.kind === 'song' ? uiText('uiLiedjes.liedje') : uiText('uiLiedjes.pauze')}</span> ${i + 1} ${uiText('uiAgenda.van')} ${ss.length}${s.skip ? ` <span class="rbadge">${uiText('uiLiedjes.overgeslagen')}</span>` : ''}</h3>
     ${c ? titleField(c) : ''}
-    ${c && pubChip(c) ? `<p class="re-f re-pubrow small">Voor de band ${pubChip(c)}</p>` : ''}
-    <label class="re-f" data-tip="Koppelen aan liedje: welk liedje van de band dit is${s.kind === 'pause' ? ' (de pauze wordt dan dat liedje)' : ''}">Liedje <select id="reSong"><option value="0">${s.kind === 'song' ? 'Geen liedje' : 'Kies om er een liedje van te maken'}</option>${host.songs().map(x => `<option value="${x.id}"${c?.song === x.id ? ' selected' : ''}>${esc(x.title || 'Naamloos')}</option>`).join('')}</select></label>
+    ${c && pubChip(c) ? `<p class="re-f re-pubrow small">${uiText('uiLiedjes.voorDeBand')} ${pubChip(c)}</p>` : ''}
+    <label class="re-f" data-tip="${uiAttribute('uiOpnames.koppelenAanLiedjeWelkLiedje')}${s.kind === 'pause' ? ` ${uiText('uiOpnames.dePauzeWordtDanDat')}` : ''}">${uiText('uiLiedjes.liedje')} <select id="reSong"><option value="0">${s.kind === 'song' ? uiText('uiOpnames.geenLiedje') : uiText('uiOpnames.kiesOmErEenLiedje')}</option>${host.songs().map(x => `<option value="${x.id}"${c?.song === x.id ? ' selected' : ''}>${esc(x.title || uiText('firstday.untitled'))}</option>`).join('')}</select></label>
     ${c?.song ? `<div hidden data-versions="${c.song}" data-selected="${c.version || 0}"></div>` : ''}
-    <div class="re-f">Begin ${nudger('start')}</div>
-    <div class="re-f">Eind ${nudger('end')}</div>
-    <p class="small">Lengte ${clock(s.end - s.start)}</p>
-    <label class="chk re-f" data-tip="Aan: de band hoort dit stuk niet (de speler springt eroverheen). Je hoort het hier wel."><input type="checkbox" id="reSkip"${s.skip ? ' checked' : ''}> Overslaan bij luisteren</label>
-    ${c ? `<label class="re-f" data-tip="Volume van dit liedje bovenop het volume van de hele opname">Volume <input type="range" id="reChGain" min="${L.MIN_REC_GAIN}" max="12" step="0.5" value="${c.gain ?? 0}"> <b id="reChGainTxt">${L.fmtDb(c.gain ?? 0)}</b></label>` : ''}
-    ${c ? `<div class="re-f"><span>Markeringen</span><div class="re-marks">${marks.map((m, k) => `<span class="rmk"><button class="sm" data-mj="${m.t}">${icon('flag')} ${clock(m.t)} ${esc(m.label)}</button><button class="sm rm" data-md="${k}" aria-label="Markering weghalen">${icon('x')}</button></span>`).join('')}
-      <form class="re-mkf" data-mkf><input maxlength="60" placeholder="Markering op de afspeelpositie" aria-label="Naam van de markering"><button class="sm" type="submit">${icon('flag')} Zetten</button></form></div></div>` : ''}
+    <div class="re-f">${uiText('live.from')} ${nudger('start')}</div>
+    <div class="re-f">${uiText('live.to')} ${nudger('end')}</div>
+    <p class="small">${uiText('uiOpnames.lengte')} ${clock(s.end - s.start)}</p>
+    <label class="chk re-f" data-tip="${uiAttribute('uiOpnames.aanDeBandHoortDit')}"><input type="checkbox" id="reSkip"${s.skip ? ' checked' : ''}> ${uiText('uiOpnames.overslaanBijLuisteren')}</label>
+    ${c ? `<label class="re-f" data-tip="${uiAttribute('uiOpnames.volumeVanDitLiedjeBovenop')}">${uiText('uiOpnames.volume')} <input type="range" id="reChGain" min="${L.MIN_REC_GAIN}" max="12" step="0.5" value="${c.gain ?? 0}"> <b id="reChGainTxt">${L.fmtDb(c.gain ?? 0)}</b></label>` : ''}
+    ${c ? `<div class="re-f"><span>${uiText('uiOpnames.markeringen')}</span><div class="re-marks">${marks.map((m, k) => `<span class="rmk"><button class="sm" data-mj="${m.t}">${icon('flag')} ${clock(m.t)} ${esc(m.label)}</button><button class="sm rm" data-md="${k}" aria-label="${uiAttribute('uiOpnames.markeringWeghalen')}">${icon('x')}</button></span>`).join('')}
+      <form class="re-mkf" data-mkf><input maxlength="60" placeholder="${uiAttribute('uiOpnames.markeringOpDeAfspeelpositie')}" aria-label="${uiAttribute('uiOpnames.naamVanDeMarkering')}"><button class="sm" type="submit">${icon('flag')} ${uiText('uiOpnames.zetten')}</button></form></div></div>` : ''}
     <div class="re-acts">
-      <button class="sm" data-e="segplay">${icon('play')} Afspelen</button>
-      ${s.skip || ss[i - 1]?.skip || ss[i + 1]?.skip ? `<button class="sm" data-e="audition" data-tip="De knip beluisteren zoals de band hem hoort: 3 seconden ervoor, eroverheen springen, 3 seconden erna (A)">${icon('hop')} Knip beluisteren</button>` : ''}
+      <button class="sm" data-e="segplay">${icon('play')} ${uiText('context.play')}</button>
+      ${s.skip || ss[i - 1]?.skip || ss[i + 1]?.skip ? `<button class="sm" data-e="audition" data-tip="De knip beluisteren zoals de band hem hoort: 3 seconden ervoor, eroverheen springen, 3 seconden erna (A)">${icon('hop')} ${uiText('uiOpnames.knipBeluisteren')}</button>` : ''}
     </div>
   </section>`;
 }
@@ -451,18 +452,18 @@ function segHtml(): string {
  */
 function titleField(c: Chapter & { song?: number }): string {
   const st = c.song ? songTitle(c.song) : '';
-  if (!st) return `<label class="re-f" id="reTitleL">Naam van het stuk <input id="reTitle" value="${esc(c.title)}" maxlength="120" placeholder="bv. Jam in E"></label>`;
+  if (!st) return `<label class="re-f" id="reTitleL">${uiText('uiOpnames.naamVanHetStuk')} <input id="reTitle" value="${esc(c.title)}" maxlength="120" placeholder="${uiAttribute('uiOpnames.bvJamInE')}"></label>`;
   const facts = songFacts(host.songs().find(x => x.id === c.song));
   return `<p class="re-songh"><b>${esc(st)}</b>${facts ? ` <span class="small">${esc(facts)}</span>` : ''}</p>
-    <label class="re-f" id="reTitleL">Ondertitel <input id="reTitle" value="${esc(subtitleOf(c.title, st))}" maxlength="120" placeholder="bv. eerste poging, warming-up" aria-label="Ondertitel (bv. eerste poging, warming-up)"></label>`;
+    <label class="re-f" id="reTitleL">${uiText('uiOpnames.ondertitel')} <input id="reTitle" value="${esc(subtitleOf(c.title, st))}" maxlength="120" placeholder="${uiAttribute('uiOpnames.bvEerstePogingWarmingUp')}" aria-label="${uiAttribute('uiOpnames.ondertitelBvEerstePogingWarming')}"></label>`;
 }
 
-const PUB: Record<string, [string, string]> = {
-  none: ['niet gepubliceerd', 'De band heeft dit nummer nog niet'],
-  published: ['gepubliceerd', 'De band heeft dit nummer als eigen take: naar de take'],
-  changed: ['gewijzigd', 'Veranderd sinds het publiceren: Bijwerken geeft de band de nieuwe versie (naar de take)'],
-  withdrawn: ['uit de band', 'Uit de band gehaald: publiceer opnieuw om hem terug te brengen'],
-};
+const PUB: Record<string, [string, string]> = uiTable(() => ({
+  none: [uiText('uiLiedjes.nietGepubliceerd'), uiText('uiOpnames.deBandHeeftDitNummer')],
+  published: ['gepubliceerd', uiText('uiOpnames.deBandHeeftDitNummer2')],
+  changed: ['gewijzigd', uiText('uiOpnames.veranderdSindsHetPublicerenBijwerken')],
+  withdrawn: [uiText('uiOpnames.uitDeBand'), uiText('uiOpnames.uitDeBandGehaaldPubliceer')],
+}));
 /** A song segment's publication state as a chip (a source only): niet gepubliceerd / gepubliceerd → / gewijzigd. */
 function pubChip(c: Chapter | undefined): string {
   const r = rec();
@@ -475,23 +476,23 @@ function pickHtml(): string {
   const chs = pickedChapters();
   if (!chs.length) return '';
   const r = rec()!, keep = (c: Chapter) => Math.max(0, c.end - c.start - r.skips.reduce((a, k) => a + Math.max(0, Math.min(c.end, k.end) - Math.max(c.start, k.start)), 0));
-  return `<section class="re-card re-pick"><h3>${icon('share')} Selectie voor een eigen opname</h3>
-    <ol class="re-pl">${chs.map(c => `<li><b>${esc(takeLine(takeName(c, songTitle, 'Naamloos')))}</b> <span class="rtime small">${clock(keep(c))}</span></li>`).join('')}</ol>
-    <p class="small">${chs.length} ${chs.length === 1 ? 'liedje' : 'liedjes'}, samen ${clock(chs.reduce((a, c) => a + keep(c), 0))}. De band krijgt een aparte opname met alleen deze liedjes (overgeslagen stukken vallen weg). ${r.visibility === 'private' ? 'Deze opname blijft privé.' : ''}</p>
-    <div class="row"><button class="sm pri" data-e="pubsel">${icon('share')} Selectie publiceren als eigen opname</button><button class="sm" data-e="pickall">Alle liedjes</button><button class="sm" data-e="picknone">Wissen</button></div>
+  return `<section class="re-card re-pick"><h3>${icon('share')} ${uiText('uiOpnames.selectieVoorEenEigenOpname')}</h3>
+    <ol class="re-pl">${chs.map(c => `<li><b>${esc(takeLine(takeName(c, songTitle, uiText('firstday.untitled'))))}</b> <span class="rtime small">${clock(keep(c))}</span></li>`).join('')}</ol>
+    <p class="small">${chs.length} ${chs.length === 1 ? 'liedje' : 'liedjes'}, samen ${clock(chs.reduce((a, c) => a + keep(c), 0))}${uiText('uiOpnames.deBandKrijgtEenAparte')} ${r.visibility === 'private' ? uiText('uiOpnames.dezeOpnameBlijftPrive2') : ''}</p>
+    <div class="row"><button class="sm pri" data-e="pubsel">${icon('share')} ${uiText('uiOpnames.selectiePublicerenAlsEigenOpname')}</button><button class="sm" data-e="pickall">${uiText('learn.allSongs')}</button><button class="sm" data-e="picknone">${uiText('firstday.erase')}</button></div>
   </section>`;
 }
 
 function levelHtml(): string {
   const r = rec()!, l = levelOf();
   const proxy = !!r.proxy;
-  return `<details class="re-card re-level" id="reLevel"${load('akkoord.re.level', true) ? ' open' : ''}><summary><h3>${icon('gain')} Niveau</h3> <b class="small" id="reLvlSum">${L.fmtDb(L.recDb(l))}</b></summary>
+  return `<details class="re-card re-level" id="reLevel"${load('akkoord.re.level', true) ? ' open' : ''}><summary><h3>${icon('gain')} ${uiText('uiOpnames.niveau')}</h3> <b class="small" id="reLvlSum">${L.fmtDb(L.recDb(l))}</b></summary>
     <div class="re-normrow">
-      <button class="sm" data-e="norm" id="reNorm" aria-pressed="${l.norm}" data-tip="${proxy ? 'Normaliseren: de server maakte een versie met gelijkmatig volume (EBU R128); de band hoort die. Uit: het bestand zoals het is.' : 'Normaliseren: Akkoord zet het luide deel op een goed niveau (berekend uit de golfvorm). Uit: het bestand zoals het is.'}">${icon('auto')} Normaliseren</button>
+      <button class="sm" data-e="norm" id="reNorm" aria-pressed="${l.norm}" data-tip="${proxy ? uiText('uiOpnames.normaliserenDeServerMaakteEen') : uiText('uiOpnames.normaliserenAkkoordZetHetLuide')}">${icon('auto')} ${uiText('uiOpnames.normaliseren')}</button>
       <span class="small">${l.norm ? `${proxy ? 'server, ' : ''}≈ ${L.fmtDb(l.normDb)}` : 'uit'}</span>
     </div>
-    <label class="re-f" data-tip="Het volume van de hele opname, bovenop normaliseren. Zachte opnames: omhoog.">Volume hele opname
-      <span class="re-gainrow"><input type="range" id="reGain" min="${L.MIN_REC_GAIN}" max="${L.MAX_REC_GAIN}" step="0.5" value="${l.gain}"><input type="number" id="reGainN" min="${L.MIN_REC_GAIN}" max="${L.MAX_REC_GAIN}" step="0.5" value="${l.gain}" aria-label="Volume in dB"> dB</span></label>
+    <label class="re-f" data-tip="${uiAttribute('uiOpnames.hetVolumeVanDeHele')}">Volume hele opname
+      <span class="re-gainrow"><input type="range" id="reGain" min="${L.MIN_REC_GAIN}" max="${L.MAX_REC_GAIN}" step="0.5" value="${l.gain}"><input type="number" id="reGainN" min="${L.MIN_REC_GAIN}" max="${L.MAX_REC_GAIN}" step="0.5" value="${l.gain}" aria-label="${uiAttribute('uiOpnames.volumeInDB')}"> dB</span></label>
     <div class="re-gainbtns"><button class="sm" data-gd="-3">−3 dB</button><button class="sm" data-gd="3">+3 dB</button><button class="sm" data-gd="6">+6 dB</button><button class="sm" data-e="gain0">0 dB</button></div>
     <p class="small" id="reLvlStat"></p>
   </details>`;
@@ -499,9 +500,9 @@ function levelHtml(): string {
 function drawLevels() {
   const el = root?.querySelector('#reLvlStat');
   if (!el || !rec()) return;
-  if (!lv) { el.textContent = 'Nog geen golfvorm om het niveau te meten.'; return }
+  if (!lv) { el.textContent = uiText('uiOpnames.nogGeenGolfvormOmHet'); return }
   const peak = L.peakAfter(lv.amp, lv.step, dbAt), clip = L.clipping(lv.amp, lv.step, dbAt);
-  el.innerHTML = `Piek na versterking: <b>${L.fmtDb(peak).replace(' dB', ' dBFS')}</b>${clip.bins ? ` · <span class="re-clip">${icon('warn')} te hard op ${clip.spans.length} ${clip.spans.length === 1 ? 'plek' : 'plekken'}</span> <button class="sm" data-e="clipnext">Toon</button> <button class="sm" data-e="clipfix" data-tip="Het volume zo ver omlaag dat niets meer te hard is">Oplossen</button>` : ' · niets te hard'}${rec()!.peak_ref == null && !rec()!.peak_rate ? '<br>Het niveau van deze opname is nog niet gemeten (geschat). Analyseer opnieuw voor een precieze meting.' : ''}`;
+  el.innerHTML = `${uiText('uiOpnames.piekNaVersterking')} <b>${L.fmtDb(peak).replace(' dB', ' dBFS')}</b>${clip.bins ? ` · <span class="re-clip">${icon('warn')} te hard op ${clip.spans.length} ${clip.spans.length === 1 ? 'plek' : 'plekken'}</span> <button class="sm" data-e="clipnext">${uiText('chart.pitch')}</button> <button class="sm" data-e="clipfix" data-tip="${uiAttribute('uiOpnames.hetVolumeZoVerOmlaag')}">${uiText('uiOpnames.oplossen')}</button>` : ` ${uiText('uiOpnames.nietsTeHard')}`}${rec()!.peak_ref == null && !rec()!.peak_rate ? `<br>${uiText('uiOpnames.hetNiveauVanDezeOpname')}` : ''}`;
 }
 
 function suggHtml(): string {
@@ -509,37 +510,37 @@ function suggHtml(): string {
   const list = p ? T.suggestions(doc(), p, dur()).filter(x => !rejected.has(sugKey(x))) : [];
   const row = (k: keyof Sensitivity, label: string, min: number, max: number, step: number, fmt: (v: number) => string, tip: string) =>
     `<label class="small re-sens" data-tip="${tip}">${label} <input type="range" data-sens="${k}" min="${min}" max="${max}" step="${step}" value="${s[k]}"> <b data-sv="${k}">${fmt(s[k])}</b></label>`;
-  return `<details class="re-card" id="reSugg"${list.length || load('akkoord.re.sugg', false) ? ' open' : ''}><summary><h3>${icon('auto')} Voorstel</h3> ${list.length ? `<span class="rbadge new">${list.length}</span>` : ''}</summary>
+  return `<details class="re-card" id="reSugg"${list.length || load('akkoord.re.sugg', false) ? ' open' : ''}><summary><h3>${icon('auto')} ${uiText('firstday.proposal')}</h3> ${list.length ? `<span class="rbadge new">${list.length}</span>` : ''}</summary>
     ${busy ? `<p class="small">${esc(busy)}</p>` : ''}
-    ${list.length ? `<p class="small">Akkoord hoort het anders dan het nu staat. Neem een voorstel over of wijs het af; gestippeld in de golfvorm.</p>
-      <ol class="re-sugs">${list.map((x, k) => `<li data-sg="${k}"><button class="sm re-sgo" data-sgo="${k}" data-tip="Laat zien">${x.kind === 'song' ? `<b>Liedje</b>${x.ch >= 0 ? ` (${esc(rec()!.chapters[x.ch]?.title ?? '')})` : ''}` : `<b>Pauze</b>${x.skip ? ', overslaan' : ''}`} <span class="rtime small">${clock(x.start)}–${clock(x.end)}</span></button>
-        <button class="sm" data-sga="${k}" aria-label="Overnemen" data-tip="Dit voorstel overnemen">${icon('check')}</button><button class="sm" data-sgr="${k}" aria-label="Afwijzen" data-tip="Dit voorstel afwijzen">${icon('x')}</button></li>`).join('')}</ol>
-      <div class="row"><button class="sm pri" data-e="sugall" data-tip="Alle voorstellen overnemen; namen, koppelingen en markeringen van liedjes die blijven, blijven staan">Alles overnemen</button><button class="sm" data-e="sugnone">Alles afwijzen</button></div>`
-      : `<p class="small">${p ? 'Geen verschillen met het voorstel.' : 'Nog geen voorstel in deze sessie.'}</p>`}
-    <p class="small"><b>Gevoeligheid</b></p>
-    ${row('music', 'Muziek of praten', -2, 2, 0.5, v => v > 0 ? 'meer muziek' : v < 0 ? 'meer praten' : 'normaal', 'Hoort Akkoord te veel als praten (een zachte akoestische set)? Schuif naar meer muziek. Telt rumoer als muziek? Naar meer praten.')}
-    ${row('silence', 'Stilte onder', 20, 50, 1, v => `${v} dB`, 'Hoeveel zachter dan het luide deel telt als stilte')}
-    ${row('minSong', 'Kortste nummer', 15, 180, 5, v => V.tickLabel(v, 1), 'Muziek die korter duurt wordt geen liedje (inspelen, een riffje)')}
-    ${row('gap', 'Pauze binnen een nummer', 2, 30, 1, v => `${v} s`, 'Stiltes binnen een nummer korter dan dit horen er nog bij (een break)')}
-    <div class="row"><button class="sm" data-e="propose" data-tip="Een nieuw voorstel met deze gevoeligheid. Er verandert niets tot je het overneemt.">${icon('auto')} Opnieuw voorstellen</button><button class="sm" data-e="sensreset">Standaard</button></div>
+    ${list.length ? `<p class="small">${uiText('uiOpnames.akkoordHoortHetAndersDan')}</p>
+      <ol class="re-sugs">${list.map((x, k) => `<li data-sg="${k}"><button class="sm re-sgo" data-sgo="${k}" data-tip="${uiAttribute('uiOpnames.laatZien')}">${x.kind === 'song' ? `<b>${uiText('uiLiedjes.liedje')}</b>${x.ch >= 0 ? ` (${esc(rec()!.chapters[x.ch]?.title ?? '')})` : ''}` : `<b>${uiText('uiLiedjes.pauze')}</b>${x.skip ? ', overslaan' : ''}`} <span class="rtime small">${clock(x.start)}–${clock(x.end)}</span></button>
+        <button class="sm" data-sga="${k}" aria-label="${uiAttribute('songKey.use')}" data-tip="${uiAttribute('uiOpnames.ditVoorstelOvernemen')}">${icon('check')}</button><button class="sm" data-sgr="${k}" aria-label="${uiAttribute('uiLiedjes.afwijzen')}" data-tip="${uiAttribute('uiOpnames.ditVoorstelAfwijzen')}">${icon('x')}</button></li>`).join('')}</ol>
+      <div class="row"><button class="sm pri" data-e="sugall" data-tip="${uiAttribute('uiOpnames.alleVoorstellenOvernemenNamenKoppelingen')}">${uiText('uiOpnames.allesOvernemen')}</button><button class="sm" data-e="sugnone">${uiText('uiOpnames.allesAfwijzen')}</button></div>`
+      : `<p class="small">${p ? uiText('uiOpnames.geenVerschillenMetHetVoorstel') : uiText('uiOpnames.nogGeenVoorstelInDeze')}</p>`}
+    <p class="small"><b>${uiText('uiOpnames.gevoeligheid')}</b></p>
+    ${row('music', uiText('uiOpnames.muziekOfPraten'), -2, 2, 0.5, v => v > 0 ? uiText('uiOpnames.meerMuziek') : v < 0 ? uiText('uiOpnames.meerPraten') : 'normaal', uiText('uiOpnames.hoortAkkoordTeVeelAls'))}
+    ${row('silence', uiText('uiOpnames.stilteOnder'), 20, 50, 1, v => `${v} dB`, uiText('uiOpnames.hoeveelZachterDanHetLuide'))}
+    ${row('minSong', uiText('uiOpnames.kortsteNummer'), 15, 180, 5, v => V.tickLabel(v, 1), uiText('uiOpnames.muziekDieKorterDuurtWordt'))}
+    ${row('gap', uiText('uiOpnames.pauzeBinnenEenNummer'), 2, 30, 1, v => `${v} s`, uiText('uiOpnames.stiltesBinnenEenNummerKorter'))}
+    <div class="row"><button class="sm" data-e="propose" data-tip="${uiAttribute('uiOpnames.eenNieuwVoorstelMetDeze')}">${icon('auto')} ${uiText('uiLiedjes.opnieuwVoorstellen')}</button><button class="sm" data-e="sensreset">${uiText('uiOpnames.standaard')}</button></div>
   </details>`;
 }
 
 function listHtml(): string {
   const ss = segs(), i = selIdx(ss), d = doc();
-  return `<details class="re-card" id="reList"${load('akkoord.re.list', true) ? ' open' : ''}><summary><h3>${icon('list')} Alle segmenten</h3> <span class="small">${d.chapters.length} liedjes · ${clock(T.skippedTime(d))} overgeslagen</span></summary>
-    <ol class="re-segs">${ss.map((s, k) => `<li>${s.kind === 'song' ? `<input type="checkbox" data-pick="${k}"${isPicked(s) ? ' checked' : ''} aria-label="Kiezen voor een eigen opname" data-tip="Kiezen voor Selectie publiceren als eigen opname">` : '<span></span>'}<button class="${k === i ? 'cur' : ''}${s.skip ? ' skip' : ''}" data-si="${k}" style="--c:${segColor(s)}"><i></i><b>${esc(T.segName(d, s, songTitle))}</b><span class="rtime small">${clock(s.start)}</span><span class="small">${clock(s.end - s.start)}${s.skip ? ' · overslaan' : ''}</span></button>${s.kind === 'song' ? pubChip(rec()!.chapters[s.ch]) : ''}</li>`).join('')}</ol>
+  return `<details class="re-card" id="reList"${load('akkoord.re.list', true) ? ' open' : ''}><summary><h3>${icon('list')} ${uiText('uiOpnames.alleSegmenten')}</h3> <span class="small">${d.chapters.length} ${uiText('uiLiedjes.liedjes')} ${clock(T.skippedTime(d))} overgeslagen</span></summary>
+    <ol class="re-segs">${ss.map((s, k) => `<li>${s.kind === 'song' ? `<input type="checkbox" data-pick="${k}"${isPicked(s) ? ' checked' : ''} aria-label="${uiAttribute('uiOpnames.kiezenVoorEenEigenOpname')}" data-tip="${uiAttribute('uiOpnames.kiezenVoorSelectiePublicerenAls')}">` : '<span></span>'}<button class="${k === i ? 'cur' : ''}${s.skip ? ' skip' : ''}" data-si="${k}" style="--c:${segColor(s)}"><i></i><b>${esc(T.segName(d, s, songTitle))}</b><span class="rtime small">${clock(s.start)}</span><span class="small">${clock(s.end - s.start)}${s.skip ? ' · overslaan' : ''}</span></button>${s.kind === 'song' ? pubChip(rec()!.chapters[s.ch]) : ''}</li>`).join('')}</ol>
   </details>`;
 }
 
 function metaHtml(): string {
   const r = rec()!;
-  return `<details class="re-card" id="reMeta"${load('akkoord.re.meta', false) ? ' open' : ''}><summary><h3>${icon('calendar')} Gegevens</h3></summary>
-    <label class="re-f">Datum <input type="date" min="2000-01-01" max="2100-12-31" required id="reDay" value="${esc(r.day)}"></label>
-    <label class="re-f">Dagdeel <select id="rePart"><option value="">Geen</option><option value="middag"${r.part === 'middag' ? ' selected' : ''}>Middag</option><option value="avond"${r.part === 'avond' ? ' selected' : ''}>Avond</option></select></label>
-    <label class="re-f">Afspraak <select id="reEvent">${host.eventOptions()}</select></label>
-    <label class="re-f">Setlijst <select id="reSet">${host.setOptions()}</select></label>
-    ${r.setlist ? `<button class="sm" data-e="assign" data-tip="De liedjes krijgen de liedjes van de setlijst, in volgorde (pauzes overgeslagen)">${icon('link')} Liedjes uit de setlijst</button>` : ''}
+  return `<details class="re-card" id="reMeta"${load('akkoord.re.meta', false) ? ' open' : ''}><summary><h3>${icon('calendar')} ${uiText('uiLiedjes.gegevens')}</h3></summary>
+    <label class="re-f">${uiText('setlist.date')} <input type="date" min="2000-01-01" max="2100-12-31" required id="reDay" value="${esc(r.day)}"></label>
+    <label class="re-f">${uiText('firstday.part')} <select id="rePart"><option value="">${uiText('uiAgenda.geen')}</option><option value="middag"${r.part === 'middag' ? ' selected' : ''}>${uiText('firstday.afternoon')}</option><option value="avond"${r.part === 'avond' ? ' selected' : ''}>${uiText('firstday.evening')}</option></select></label>
+    <label class="re-f">${uiText('firstday.event')} <select id="reEvent">${host.eventOptions()}</select></label>
+    <label class="re-f">${uiText('agenda.setlist')} <select id="reSet">${host.setOptions()}</select></label>
+    ${r.setlist ? `<button class="sm" data-e="assign" data-tip="${uiAttribute('uiOpnames.deLiedjesKrijgenDeLiedjes')}">${icon('link')} ${uiText('uiOpnames.liedjesUitDeSetlijst')}</button>` : ''}
   </details>`;
 }
 
@@ -590,7 +591,7 @@ function drawMain() {
   const g = fit(cv);
   if (!g) return;
   const W = cv.clientWidth, H = cv.clientHeight, r = rec()!, d = dur();
-  if (!d) { g.fillStyle = getComputedStyle(cv).color; g.fillText('De duur is nog niet bekend.', 12, 40); return }
+  if (!d) { g.fillStyle = getComputedStyle(cv).color; g.fillText(uiText('uiOpnames.deDuurIsNogNiet'), 12, 40); return }
   const ink = getComputedStyle(cv).color;
   const top = RULER + LANE + 4, bottom = H - 8, mid = (top + bottom) / 2, amp = (bottom - top) / 2;
   const x = (t: number) => V.xOf(t, view, W);
@@ -614,7 +615,7 @@ function drawMain() {
     if (isPicked(s)) { g.strokeStyle = '#e2462c'; g.lineWidth = 3; g.strokeRect(a + 2, RULER + 2, Math.max(2, b - a - 4), LANE - 4) }
     g.save(); g.beginPath(); g.rect(a + 4, RULER, Math.max(0, b - a - 8), LANE); g.clip();
     g.fillStyle = s.kind === 'song' ? '#fff' : ink; g.font = '600 12px Inter, system-ui, sans-serif';
-    g.fillText(`${isPicked(s) ? '✓ ' : ''}${s.kind === 'song' ? T.segName(doc(), s, songTitle) : 'Pauze'}${s.skip ? ' · overslaan' : ''}`, a + 6, RULER + LANE / 2); g.restore();
+    g.fillText(`${isPicked(s) ? '✓ ' : ''}${s.kind === 'song' ? T.segName(doc(), s, songTitle) : uiText('uiLiedjes.pauze')}${s.skip ? ' · overslaan' : ''}`, a + 6, RULER + LANE / 2); g.restore();
   });
   // the waveform at the level the band hears; red where it clips
   const fineLv = levelFor(r.id, view.span, W, r.peaks ? r.peaks.length / 2 : 0, d);
@@ -781,7 +782,7 @@ function bindMain(cv: HTMLCanvasElement) {
       if (!drag.free && !e.altKey) t = magnet(t, drag.i, W);
       const n = T.moveBoundary(doc(), dur(), drag.i, t);
       if (n) { const r = rec()!; r.chapters = n.chapters as Chapter[]; r.skips = n.skips; bounds = n.bounds ?? [] }
-      hint(`Rand op ${clock(segs()[drag.i]?.end ?? t)}${e.altKey || drag.free ? ' (precies)' : host.snapOn() ? ' · loslaten: naar de stilte in de buurt' : ''}`);
+      hint(`${uiText('uiOpnames.randOp')} ${clock(segs()[drag.i]?.end ?? t)}${e.altKey || drag.free ? ' (precies)' : host.snapOn() ? ` ${uiText('uiOpnames.loslatenNaarDeStilteIn')}` : ''}`);
       drawCanvas(); return;
     }
     if (drag?.k === 'scrub') {
@@ -951,7 +952,7 @@ function audition() {
   const t = host.now();
   let best: T.Span | null = null, bd = Infinity;
   for (const k of r.skips) { const d = t >= k.start && t <= k.end ? 0 : Math.min(Math.abs(t - k.start), Math.abs(t - k.end)); if (d < bd) { bd = d; best = k } }
-  if (!best) { toast('Er wordt niets overgeslagen.'); return }
+  if (!best) { toast(uiText('uiOpnames.erWordtNietsOvergeslagen')); return }
   const plan = auditionPlan(best, dur());
   if (plan.length) { P.playPlan(plan); toast(`Knip ${clock(best.start)}–${clock(best.end)}: 3 seconden ervoor, dan erna.`, 3000) }
 }
@@ -965,36 +966,36 @@ function ctxItems(t: number): CtxItem[] {
   sel = s; drawSide(); drawTools(); drawCanvas();
   const can = (v: Verb) => !!plan(v, t).doc;
   return [
-    { label: 'Hier afspelen', icon: 'play', run: () => { host.seek(t); if (host.ensure() && !P.isPlaying()) P.play() } },
+    { label: uiText('uiOpnames.hierAfspelen'), icon: 'play', run: () => { host.seek(t); if (host.ensure() && !P.isPlaying()) P.play() } },
     '-',
-    { label: 'Splitsen hier', icon: 'scissors', hint: 'S', off: !can('split'), run: () => run('split', t) },
-    { label: 'Samenvoegen met volgende', icon: 'merge', hint: 'V', off: !can('merge'), run: () => run('merge') },
-    { label: s.skip ? 'Overslaan uit' : 'Overslaan aan', icon: 'hop', hint: 'O', on: s.skip, run: () => run('skip') },
-    { label: 'Koppelen aan liedje…', icon: 'link', hint: 'Enter', run: () => run('link') },
-    s.kind === 'pause' ? { label: 'Liedje maken', icon: 'plus', hint: 'N', run: () => run('song') } : { label: 'Verwijderen (wordt pauze)', icon: 'x', hint: 'Del', danger: true, run: () => run('remove') },
+    { label: uiText('uiOpnames.splitsenHier'), icon: 'scissors', hint: 'S', off: !can('split'), run: () => run('split', t) },
+    { label: uiText('uiOpnames.samenvoegenMetVolgende'), icon: 'merge', hint: 'V', off: !can('merge'), run: () => run('merge') },
+    { label: s.skip ? uiText('uiOpnames.overslaanUit') : uiText('uiOpnames.overslaanAan'), icon: 'hop', hint: 'O', on: s.skip, run: () => run('skip') },
+    { label: uiText('uiOpnames.koppelenAanLiedje'), icon: 'link', hint: 'Enter', run: () => run('link') },
+    s.kind === 'pause' ? { label: uiText('uiOpnames.liedjeMaken'), icon: 'plus', hint: 'N', run: () => run('song') } : { label: uiText('uiOpnames.verwijderenWordtPauze'), icon: 'x', hint: 'Del', danger: true, run: () => run('remove') },
     '-',
-    s.kind === 'song' ? { label: isPicked(s) ? 'Uit de selectie halen' : 'Kiezen voor een eigen opname', icon: 'share', hint: byPointer('Shift-klik', ''), on: isPicked(s), run: () => togglePick(s) } : '-',
+    s.kind === 'song' ? { label: isPicked(s) ? uiText('uiOpnames.uitDeSelectieHalen') : uiText('uiOpnames.kiezenVoorEenEigenOpname'), icon: 'share', hint: byPointer('Shift-klik', ''), on: isPicked(s), run: () => togglePick(s) } : '-',
     { label: 'Segment passend in beeld', hint: 'F', run: () => { view = V.fit(s, dur()); drawCanvas() } },
     { label: 'Knip beluisteren', icon: 'hop', hint: 'A', off: !rec()!.skips.length, run: audition },
   ];
 }
 
 // ---------- shortcuts ----------
-const KEYS: [string, string][] = [
-  ['Spatie', 'Afspelen / pauze'], ['J / K / L', 'Terug / stop / vooruit (L nog eens: sneller)'], ['← / →', '5 seconden terug / vooruit, of de gekozen rand 0,1 s verschuiven (Shift: 1 s, Alt: 0,01 s)'],
+const KEYS: [string, string][] = uiTable(() => ([
+  [uiText('chart.space'), uiText('uiOpnames.afspelenPauze')], [uiText('uiOpnames.jKL'), uiText('uiOpnames.terugStopVooruitLNog')], ['← / →', uiText('uiOpnames.n5SecondenTerugVooruitOf')],
   ['Shift + ← / →', 'Vorig / volgend segment'], ['Alt + PageUp / PageDown', 'Vorig / volgend segment kiezen'], ['Esc', 'Rand of venster loslaten'],
-  ['S', 'Splitsen op de afspeelpositie'], ['V', 'Samenvoegen met het volgende segment'], ['O', 'Overslaan aan/uit'], ['Enter', 'Koppelen aan liedje'], ['N', 'Pauze wordt liedje'], ['Delete', 'Liedje verwijderen (wordt pauze)'],
-  ['A', 'Knip beluisteren'], ['R', 'Gekozen segment herhalen'], ['B', 'Speel zoals de band hoort aan/uit'], ['M', 'Markering op de afspeelpositie'],
-  ['+ / −', 'In- / uitzoomen'], ['F', 'Segment passend'], ['0', 'Alles in beeld'], ['Shift/Cmd + klik', 'Liedje kiezen voor Selectie publiceren als eigen opname'], ['Ctrl/Cmd + Z', 'Ongedaan maken'], ['Shift + Ctrl/Cmd + Z', 'Opnieuw'], ['?', 'Deze lijst'],
-];
+  ['S', uiText('uiOpnames.splitsenOpDeAfspeelpositie')], ['V', uiText('uiOpnames.samenvoegenMetHetVolgendeSegment')], ['O', uiText('uiOpnames.overslaanAanUit')], ['Enter', uiText('uiOpnames.koppelenAanLiedje2')], ['N', uiText('uiOpnames.pauzeWordtLiedje')], ['Delete', uiText('uiOpnames.liedjeVerwijderenWordtPauze')],
+  ['A', uiText('uiOpnames.knipBeluisteren')], ['R', uiText('uiOpnames.gekozenSegmentHerhalen')], ['B', uiText('uiOpnames.speelZoalsDeBandHoort2')], ['M', uiText('uiOpnames.markeringOpDeAfspeelpositie')],
+  ['+ / −', uiText('uiOpnames.inUitzoomen')], ['F', uiText('uiOpnames.segmentPassend')], ['0', uiText('uiOpnames.allesInBeeld')], [uiText('uiOpnames.shiftCmdKlik'), uiText('uiOpnames.liedjeKiezenVoorSelectiePubliceren')], [uiText('uiOpnames.ctrlCmdZ'), uiText('uiAgenda.ongedaanMaken')], [uiText('uiOpnames.shiftCtrlCmdZ'), uiText('uiOpnames.opnieuw')], ['?', uiText('uiOpnames.dezeLijst')],
+]));
 function drawHelp() {
   const h = root.querySelector<HTMLElement>('#reHelp');
   if (!h) return;
   const closing = !h.hidden && !helpOpen;
   for (const child of root.children) if (child !== h) (child as HTMLElement).inert = helpOpen;
   h.hidden = !helpOpen;
-  h.innerHTML = helpOpen ? `<div class="re-helpbox" role="dialog" aria-modal="true" aria-label="Sneltoetsen"><header class="row"><h3>Sneltoetsen</h3><span class="sp"></span><button class="pri" data-e="help">Sluiten</button></header><dl>${KEYS.map(([k, v]) => `<dt><kbd>${esc(k)}</kbd></dt><dd>${esc(v)}</dd>`).join('')}</dl>
-    <p class="small">Muis en trackpad: scrollen schuift, Ctrl/Cmd + scrollen of knijpen zoomt waar je wijst. Sleep de achtergrond of het kader in het overzicht om te schuiven; sleep de afspeellijn om te scrubben; sleep een rand om een segment te veranderen (Alt: precies). Rechtsklik op een segment voor alle acties.</p>
+  h.innerHTML = helpOpen ? `<div class="re-helpbox" role="dialog" aria-modal="true" aria-label="${uiAttribute('uiOpnames.sneltoetsen')}"><header class="row"><h3>${uiText('uiOpnames.sneltoetsen')}</h3><span class="sp"></span><button class="pri" data-e="help">${uiText('firstcard.close')}</button></header><dl>${KEYS.map(([k, v]) => `<dt><kbd>${esc(k)}</kbd></dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    <p class="small">${uiText('uiOpnames.muisEnTrackpadScrollenSchuift')}</p>
     </div>` : '';
   if (helpOpen) h.querySelector('button')?.focus({ preventScroll: true });
   else if (closing) root.querySelector<HTMLButtonElement>('.re-top [data-e=help]')?.focus({ preventScroll: true });
@@ -1059,7 +1060,7 @@ function setBand(on: boolean) {
   band = on; store('akkoord.re.band', on);
   P.setEditMode(on ? 'band' : 'all');
   const c = root.querySelector<HTMLInputElement>('#reBand'); if (c) c.checked = on;
-  toast(on ? 'Je hoort het nu zoals de band: overgeslagen stukken worden overgeslagen.' : 'Je hoort alles, ook wat overgeslagen wordt.', 3000);
+  toast(on ? uiText('uiOpnames.jeHoortHetNuZoals') : uiText('uiOpnames.jeHoortAllesOokWat'), 3000);
 }
 
 // ---------- binding ----------
@@ -1070,7 +1071,7 @@ function bind() {
     if (b.dataset.e === 'more') {
       const expanded = b.getAttribute('aria-expanded') !== 'true';
       b.setAttribute('aria-expanded', String(expanded));
-      b.textContent = expanded ? 'Minder gereedschap' : 'Meer gereedschap';
+      b.textContent = expanded ? uiText('uiOpnames.minderGereedschap') : uiText('uiOpnames.meerGereedschap');
       return;
     }
     if (b.dataset.v) { run(b.dataset.v as Verb); return }
@@ -1094,7 +1095,7 @@ function bind() {
     if (!b) return;
     const p = plan(b.dataset.v as Verb);
     preview = p.doc ? { doc: p.doc, text: p.text } : null;
-    hint(p.doc ? `Voorbeeld — ${p.text}` : p.text || p.why || '');
+    hint(p.doc ? `${uiText('uiOpnames.voorbeeld')} ${p.text}` : p.text || p.why || '');
     drawCanvas();
   };
   const hide = (e: Event) => { if ((e.target as HTMLElement).closest?.('[data-v]')) { preview = null; hint(''); drawCanvas() } };
@@ -1102,7 +1103,7 @@ function bind() {
   root.addEventListener('pointerout', hide); root.addEventListener('focusout', hide);
   root.addEventListener('focusout', e => {
     const t = e.target as HTMLInputElement, r = rec();
-    if (t.id === 'reDay' && r && !t.validity.valid) { t.value = r.day; toast('Vul een geldige datum in tussen 2000 en 2100. De vorige datum is behouden.') }
+    if (t.id === 'reDay' && r && !t.validity.valid) { t.value = r.day; toast(uiText('uiOpnames.vulEenGeldigeDatumIn')) }
   });
   root.addEventListener('input', e => {
     const t = e.target as HTMLInputElement, r = rec();
@@ -1118,7 +1119,7 @@ function bind() {
     }
     if (t.dataset.sens) {
       const k = t.dataset.sens as keyof Sensitivity, v = +t.value, b = root.querySelector(`[data-sv="${k}"]`);
-      if (b) b.textContent = k === 'music' ? (v > 0 ? 'meer muziek' : v < 0 ? 'meer praten' : 'normaal') : k === 'silence' ? `${v} dB` : k === 'minSong' ? V.tickLabel(v, 1) : `${v} s`;
+      if (b) b.textContent = k === 'music' ? (v > 0 ? uiText('uiOpnames.meerMuziek') : v < 0 ? uiText('uiOpnames.meerPraten') : 'normaal') : k === 'silence' ? `${v} dB` : k === 'minSong' ? V.tickLabel(v, 1) : `${v} s`;
     }
   });
   root.addEventListener('change', e => {
@@ -1144,7 +1145,7 @@ function bind() {
     }
     if (t.id === 'restart' || t.id === 'reend') {
       const v = V.parseTime(t.value), b = +t.dataset.b!;
-      if (v === null || !apply(T.moveBoundary(doc(), dur(), b, v), '', sel)) { toast('Die tijd past hier niet.'); drawSide() }
+      if (v === null || !apply(T.moveBoundary(doc(), dur(), b, v), '', sel)) { toast(uiText('uiOpnames.dieTijdPastHierNiet')); drawSide() }
       return;
     }
     if (t.id === 'reDay') { if (t.validity.valid) host.day(t.value); return }
@@ -1158,7 +1159,7 @@ function bind() {
     e.preventDefault();
     const r = rec(), label = f.querySelector('input')!.value, ss = segs(), i = T.segAt(ss, host.now()), s = ss[i];
     if (!r || !label.trim()) return;
-    if (s?.kind !== 'song') { toast('Een markering hoort bij een liedje: zet de afspeelpositie in een liedje.'); return }
+    if (s?.kind !== 'song') { toast(uiText('uiOpnames.eenMarkeringHoortBijEen2')); return }
     r.chapters[s.ch] = addMark(r.chapters[s.ch], host.now(), label);
     host.changed(); drawAll();
   });
@@ -1189,7 +1190,7 @@ export function initStudio(h: StudioHost) {
   host = h;
   root = Object.assign(document.createElement('div'), { id: 'recEd', hidden: true });
   root.tabIndex = -1; root.setAttribute('aria-modal','true');
-  root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Opname bewerken');
+  root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', uiText('uiOpnames.opnameBewerken'));
   document.body.append(root);
   document.head.append(Object.assign(document.createElement('style'), { id: 'recEdCss', textContent: CSS }));
   band = load('akkoord.re.band', false);

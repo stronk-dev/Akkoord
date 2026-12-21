@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 import { t as pubText } from './i18n.ts';
 import { api, arm, esc, toast } from './core.ts';
 import { icon } from './icons.ts';
@@ -22,19 +23,19 @@ export function releaseWave(x: Release) {
       <div class="relPins" hidden></div>
       <div class="relScrub">${shape}<i></i>
       <input type="range" min="0" max="${duration(x)}" step="1" value="0" aria-label="${pubText('publish.position')}"></div>
-      <div class="row"><button class="sm" type="button" data-at-comment>${icon('chat')} Reageer op <span>0:00</span></button>
-      <button class="sm" type="button" data-at-now>Waar ik nu luister</button></div>
+      <div class="row"><button class="sm" type="button" data-at-comment>${icon('chat')} ${uiText('uiOpnames.reageerOp')} <span>0:00</span></button>
+      <button class="sm" type="button" data-at-now>${uiText('uiOpnames.waarIkNuLuister')}</button></div>
     </div>`;
 }
 
 export function discussionHtml(x: Release) {
   if (!x.comment_mode) return '';
   return `<section id="releaseComments">
-    <h3>Reacties op de opname</h3>
+    <h3>${uiText('uiOpnames.reactiesOpDeOpname')}</h3>
     <form hidden>
-      <label class="dlgf"><span data-writing></span><textarea rows="2" maxlength="500" required placeholder="Wat valt je hier op?"></textarea></label>
+      <label class="dlgf"><span data-writing></span><textarea rows="2" maxlength="500" required placeholder="${uiAttribute('uiOpnames.watValtJeHierOp')}"></textarea></label>
       <p class="small" data-reach></p>
-      <div class="row"><button type="submit" class="pri">Plaatsen</button><button type="button" data-unreply hidden>Antwoord annuleren</button></div>
+      <div class="row"><button type="submit" class="pri">${uiText('firstchannel.post')}</button><button type="button" data-unreply hidden>${uiText('uiOpnames.antwoordAnnuleren')}</button></div>
       <p role="alert"></p>
     </form>
     <div data-comments></div>
@@ -58,7 +59,7 @@ export function bindDiscussion(root: HTMLElement, x: Release) {
       timeline.style.setProperty('--pos', (at * 100 / end) + '%');
       timeline.querySelector('[data-at-comment] span')!.textContent = stamp(at);
     }
-    form.querySelector('[data-writing]')!.textContent = (reply ? 'Antwoord op ' + reply.name : 'Reactie') + ' bij ' + stamp(at);
+    form.querySelector('[data-writing]')!.textContent = (reply ? `${uiText('uiOpnames.antwoordOp')} ` + reply.name : 'Reactie') + ' bij ' + stamp(at);
     form.querySelector<HTMLElement>('[data-unreply]')!.hidden = !reply;
   }
   function focus() {
@@ -99,7 +100,7 @@ export function bindDiscussion(root: HTMLElement, x: Release) {
       const px = Math.max(22,Math.min(pins.clientWidth - 22,t * pins.clientWidth / end));
       if (px - last < 44) return '';
       last = px;
-      return `<button data-pin="${t}" style="left:${px}px" aria-label="Reactie bij ${stamp(t)}">${icon('chat')}</button>`;
+      return `<button data-pin="${t}" style="left:${px}px" aria-label="${uiAttribute('uiOpnames.reactieBij')} ${stamp(t)}">${icon('chat')}</button>`;
     }).join('');
   }
   if (pins) new ResizeObserver(placePins).observe(pins);
@@ -108,14 +109,14 @@ export function bindDiscussion(root: HTMLElement, x: Release) {
     list.innerHTML = lines.map(l => {
       const parent = l.parent && byId.get(l.parent);
       return `<article data-line="${l.id}" tabindex="-1">
-        <div class="row"><button class="sm" data-jump="${l.at}" aria-label="Beluister vanaf ${stamp(l.at)}">${icon('play')} ${stamp(l.at)}</button>
-          <b>${esc(l.name)}</b>${parent ? `<span class="small">antwoord op ${esc(parent.name)}</span>` : ''}</div>
-        ${l.hidden ? '<p class="small">Verborgen door de maker</p>' : ''}
+        <div class="row"><button class="sm" data-jump="${l.at}" aria-label="${uiAttribute('uiOpnames.beluisterVanaf')} ${stamp(l.at)}">${icon('play')} ${stamp(l.at)}</button>
+          <b>${esc(l.name)}</b>${parent ? `<span class="small">${uiText('uiOpnames.antwoordOp2')} ${esc(parent.name)}</span>` : ''}</div>
+        ${l.hidden ? `<p class="small">${uiText('uiOpnames.verborgenDoorDeMaker')}</p>` : ''}
         <p>${esc(l.body)}</p>
         <div class="row">
-          ${!l.parent && !l.hidden ? '<button class="sm" data-answer>Antwoorden</button>' : ''}
-          ${x.mine ? `<button class="sm" data-hide-comment>${l.hidden ? 'Terugzetten' : 'Verbergen'}</button>` : ''}
-          ${l.mine ? '<button class="sm" data-remove-comment>Verwijderen</button>' : l.hidden ? '' : '<button class="sm" data-report-line>Melden</button>'}
+          ${!l.parent && !l.hidden ? `<button class="sm" data-answer>${uiText('uiOpnames.antwoorden')}</button>` : ''}
+          ${x.mine ? `<button class="sm" data-hide-comment>${l.hidden ? uiText('uiLiedjes.terugzetten') : 'Verbergen'}</button>` : ''}
+          ${l.mine ? `<button class="sm" data-remove-comment>${uiText('firstday.delete')}</button>` : l.hidden ? '' : `<button class="sm" data-report-line>${uiText('uiOpnames.melden')}</button>`}
         </div></article>`;
     }).join('');
     if (!pins) return;
@@ -141,12 +142,12 @@ export function bindDiscussion(root: HTMLElement, x: Release) {
     if (!box!.isConnected || token !== requested) return;
     if (!r.ok) {
       form.hidden = true; lines = []; render();
-      list.textContent = 'Reacties zijn nu niet beschikbaar.';
+      list.textContent = uiText('uiOpnames.reactiesZijnNuNietBeschikbaar');
       return;
     }
     form.hidden = false; lines = r.j.items;
     const reach = x.comment_mode === 'aanhang' || x.audience === 'aanhang' ? 'de band en de aanhang' : 'ingelogde luisteraars';
-    form.querySelector('[data-reach]')!.textContent = 'Je reageert als ' + r.j.name + '. Zichtbaar voor ' + reach + '.';
+    form.querySelector('[data-reach]')!.textContent = `${uiText('firstsub.hat')} ` + r.j.name + `${uiText('uiOpnames.zichtbaarVoor')} ` + reach + '.';
     render();
   }
   form.onsubmit = async ev => {
@@ -156,7 +157,7 @@ export function bindDiscussion(root: HTMLElement, x: Release) {
     const r = await api<{lyrics?: boolean; id: number}>('POST', path, { at, body: text.value.trim(), parent: parent?.id }, true);
     submit.disabled = false;
     if (!r.ok) {
-      error.textContent = r.j?.lyrics ? 'Geen songtekst in reacties.' : r.status === 403 ? 'Je kunt deze reactie nu niet plaatsen. Tijdens je proeftijd kun je geen links delen.' : 'Plaatsen lukte niet. Controleer of reageren nog aanstaat.';
+      error.textContent = r.j?.lyrics ? uiText('uiOpnames.geenSongtekstInReacties') : r.status === 403 ? uiText('uiOpnames.jeKuntDezeReactieNu') : uiText('uiOpnames.plaatsenLukteNietControleerOf');
       return;
     }
     text.value = ''; select(at); picked = false;
@@ -170,7 +171,7 @@ export function bindDiscussion(root: HTMLElement, x: Release) {
     if (!l) return;
     if (b.hasAttribute('data-jump')) { picked = true; select(l.at); previewFrom(root, l.at / 1000) }
     if (b.hasAttribute('data-answer')) { select(l.at,l); focus() }
-    if (b.hasAttribute('data-remove-comment')) arm(b, 'Zeker verwijderen?', async () => {
+    if (b.hasAttribute('data-remove-comment')) arm(b, uiText('uiOpnames.zekerVerwijderen'), async () => {
       if ((await api('DELETE',path + '/' + l.id)).ok) await load();
     });
     if (b.hasAttribute('data-hide-comment') && (await api('PUT',path + '/' + l.id, { hide: !l.hidden })).ok) await load();

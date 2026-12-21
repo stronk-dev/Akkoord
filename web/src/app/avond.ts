@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // "Avond aanvragen" (/avond): an organiser asks for an evening with live
 // music. No account required: the page solves a small proof of work
 // while the person types (pow.ts), a hidden field catches bots, and the
@@ -84,7 +85,7 @@ export async function showAvond() {
   if (news) {
     history.replaceState(null, '', '/avond');
     const r = await api<Status>('POST', '/api/avond/news', { token: news }, true);
-    if (!r.ok) { root.innerHTML = '<section><p>De link is verlopen of niet beschikbaar.</p><a href="/avond">Verder met een code</a></section>'; return }
+    if (!r.ok) { root.innerHTML = `<section><p>${uiText('uiAgenda.deLinkIsVerlopenOf')}</p><a href="/avond">${uiText('uiAgenda.verderMetEenCode')}</a></section>`; return }
     await drawStatus(root, '', r.j); return;
   }
   const code = saved();
@@ -96,9 +97,9 @@ export async function showAvond() {
 const opts = (list: [string, string][], sel = '') => list.map(([k, l]) => `<option value="${esc(k)}"${k === sel ? ' selected' : ''}>${esc(l)}</option>`).join('');
 
 function mailFields() {
-  return `<label><input type="checkbox" name="consent" id="avConsent"> Mail me over deze aanvraag</label>
+  return `<label><input type="checkbox" name="consent" id="avConsent"> ${uiText('uiAgenda.mailMeOverDezeAanvraag')}</label>
     <div id="avEmailField" hidden><label for="avEmail">E-mailadres</label><input type="email" name="email" id="avEmail" autocomplete="email" disabled>
-    <p class="small">Bevestig je adres binnen 24 uur. Daarna ziet ook de bemiddelaar het. Bij afmelden of overdracht wissen we het, uiterlijk 30 dagen na de avond.</p></div>`;
+    <p class="small">${uiText('uiAgenda.bevestigJeAdresBinnen24')}</p></div>`;
 }
 function wireConsent() {
   const consent = $<HTMLInputElement>('avConsent');
@@ -113,56 +114,56 @@ function wireConsent() {
 
 async function drawForm(root: HTMLElement, code = '') {
   const wish=bandWish(location.search);
-  root.innerHTML = '<section><p class="small">Laden…</p></section>';
+  root.innerHTML = `<section><p class="small">${uiText('firstguide.loading')}</p></section>`;
   const r = await api<Form>('GET', '/api/avond/form', undefined, true);
-  if (!r.ok) { root.innerHTML = '<section><p>Geen verbinding. Probeer het zo opnieuw.</p></section>'; return }
+  if (!r.ok) { root.innerHTML = `<section><p>${uiText('common.offline')}</p></section>`; return }
   form = r.j; fetched = Date.now();
   work = solve(form.challenge, form.bits);
   const via = new URLSearchParams(location.search).get('via') ?? '';
   const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
-  root.innerHTML = `<div class="avrow"><button type="button" data-q="other">${icon('key')} ${tr('firstday.code')}</button></div><section><h2 id="avH">${icon('calendar')} Avond aanvragen</h2>
-    <p>Je vertelt wat je hebt, wij zoeken bands en wat nog ontbreekt. Een bemiddelaar belt je eerst. Daarna krijg je één voorstel.</p>
-    ${code ? '<p>Deze aanvraag komt bij je andere aanvragen onder dezelfde code. Wie de code heeft, kan ze allemaal beheren. Een openstaande overdrachtscode vervalt.</p><div class="avrow"><button data-q="back">Mijn aanvragen</button><button data-q="separate">Aparte code gebruiken</button></div>' : ''}
+  root.innerHTML = `<div class="avrow"><button type="button" data-q="other">${icon('key')} ${tr('firstday.code')}</button></div><section><h2 id="avH">${icon('calendar')} ${uiText('landing.d4Btn')}</h2>
+    <p>${uiText('uiAgenda.jeVerteltWatJeHebt')}</p>
+    ${code ? `<p>${uiText('uiAgenda.dezeAanvraagKomtBijJe')}</p><div class="avrow"><button data-q="back">${uiText('uiAgenda.mijnAanvragen')}</button><button data-q="separate">${uiText('uiAgenda.aparteCodeGebruiken')}</button></div>` : ''}
     <form id="avForm" autocomplete="on">
-      <fieldset><legend>Wanneer</legend>
-        <div class="avgrid"><label for="avDay">Datum</label><input id="avDay" name="day" type="date" min="${tomorrow}" required>
-          <label for="avStart">Begin</label><input id="avStart" name="start" type="time" value="20:00" required>
-          <label for="avEnd">Einde</label><input id="avEnd" name="end" type="time" value="01:00" required></div>
-        <div class="avgrid"><label><input type="radio" name="recurring" value="0" checked> Eenmalig</label><label><input type="radio" name="recurring" value="1"> Terugkerend</label></div>
+      <fieldset><legend>${uiText('firstcard.when')}</legend>
+        <div class="avgrid"><label for="avDay">${uiText('setlist.date')}</label><input id="avDay" name="day" type="date" min="${tomorrow}" required>
+          <label for="avStart">${uiText('live.from')}</label><input id="avStart" name="start" type="time" value="20:00" required>
+          <label for="avEnd">${uiText('firstday.end')}</label><input id="avEnd" name="end" type="time" value="01:00" required></div>
+        <div class="avgrid"><label><input type="radio" name="recurring" value="0" checked> ${uiText('uiAgenda.eenmalig')}</label><label><input type="radio" name="recurring" value="1"> ${uiText('uiAgenda.terugkerend')}</label></div>
       </fieldset>
-      <fieldset><legend>Waar</legend>
-        <div class="avgrid"><label><input type="radio" name="has_place" value="1" checked> We hebben een plek</label><label><input type="radio" name="has_place" value="0"> Nog geen plek</label></div>
-        <label for="avPlace">Naam van de plek (het adres pas na de afspraken)</label><input id="avPlace" name="place" maxlength="80" placeholder="Bijvoorbeeld Feestkeet De Hooiberg">
-        <div class="avgrid"><label for="avTown">Plaats</label><input id="avTown" name="town" maxlength="60" required>
-          <label for="avRegion">Regio</label><select id="avRegion" name="region" required><option value="">Kies…</option>${form.regions.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div>
-        <div class="avgrid"><label><input type="checkbox" name="indoor" checked> Binnen</label><label for="avGuests">Gasten (ongeveer)</label><input id="avGuests" name="guests" type="number" min="0" max="100000" inputmode="numeric" value="100"></div>
+      <fieldset><legend>${uiText('tabsheet.where')}</legend>
+        <div class="avgrid"><label><input type="radio" name="has_place" value="1" checked> ${uiText('uiAgenda.weHebbenEenPlek')}</label><label><input type="radio" name="has_place" value="0"> ${uiText('uiAgenda.nogGeenPlek')}</label></div>
+        <label for="avPlace">${uiText('uiAgenda.naamVanDePlekHet')}</label><input id="avPlace" name="place" maxlength="80" placeholder="${uiAttribute('uiAgenda.bijvoorbeeldFeestkeetDeHooiberg')}">
+        <div class="avgrid"><label for="avTown">${uiText('firstday.place')}</label><input id="avTown" name="town" maxlength="60" required>
+          <label for="avRegion">${uiText('firstsub.region')}</label><select id="avRegion" name="region" required><option value="">${uiText('uiAgenda.kies')}</option>${form.regions.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div>
+        <div class="avgrid"><label><input type="checkbox" name="indoor" checked> ${uiText('uiAgenda.binnen')}</label><label for="avGuests">${uiText('uiAgenda.gastenOngeveer')}</label><input id="avGuests" name="guests" type="number" min="0" max="100000" inputmode="numeric" value="100"></div>
       </fieldset>
-      <fieldset><legend>Wat is er al</legend>
+      <fieldset><legend>${uiText('uiAgenda.watIsErAl')}</legend>
         <div class="avchecks">${form.present.map(([k, l]) => `<label><input type="checkbox" name="present" value="${esc(k)}"> ${esc(l)}</label>`).join('')}</div>
       </fieldset>
-      <fieldset><legend>Wat voor avond</legend>
-        <div class="avgrid"><label for="avKind">Soort</label><select id="avKind" name="kind">${opts(form.kinds, 'feest')}</select>
-          <label for="avStyle">Stijl</label><input id="avStyle" name="style" maxlength="80" placeholder="Rock, pop, blues…"></div>
-        <div class="avgrid"><span>Bands:</span><label><input type="radio" name="bands" value="1"> 1</label><label><input type="radio" name="bands" value="2" checked> 2</label><label><input type="radio" name="bands" value="3"> 3 of meer</label></div>
-        <div class="avgrid"><label><input type="radio" name="for_fun" value="0" checked> Bedrag voor de muziek</label><label><input type="radio" name="for_fun" value="1"> Voor de lol: eten en drinken</label></div>
-        <label for="avBudget">Budget voor alle muziek samen (€)</label><input id="avBudget" name="budget" type="number" min="0" max="100000" step="10" inputmode="numeric" value="900">
-        ${wish ? `<p>Je vraagt <b>${esc(wish)}</b> als voorkeur. De bemiddelaar kijkt of deze band kan en bespreekt andere mogelijkheden met je. Je kunt je wens hieronder aanpassen.</p>` : ''}
-        <label for="avWishes">Verzoeknummers of wensen (één per regel, hooguit 10)</label><textarea id="avWishes" name="wishes" maxlength="2000">${wish ? esc(`Voorkeur voor de band ${wish}`) : ''}</textarea>
+      <fieldset><legend>${uiText('uiAgenda.watVoorAvond')}</legend>
+        <div class="avgrid"><label for="avKind">${uiText('firstday.type')}</label><select id="avKind" name="kind">${opts(form.kinds, 'feest')}</select>
+          <label for="avStyle">${uiText('uiAgenda.stijl')}</label><input id="avStyle" name="style" maxlength="80" placeholder="${uiAttribute('uiAgenda.rockPopBlues')}"></div>
+        <div class="avgrid"><span>${uiText('uiAgenda.bands')}</span><label><input type="radio" name="bands" value="1"> 1</label><label><input type="radio" name="bands" value="2" checked> 2</label><label><input type="radio" name="bands" value="3"> ${uiText('uiAgenda.n3OfMeer')}</label></div>
+        <div class="avgrid"><label><input type="radio" name="for_fun" value="0" checked> ${uiText('uiAgenda.bedragVoorDeMuziek')}</label><label><input type="radio" name="for_fun" value="1"> ${uiText('uiAgenda.voorDeLolEtenEn')}</label></div>
+        <label for="avBudget">${uiText('uiAgenda.budgetVoorAlleMuziekSamen')}</label><input id="avBudget" name="budget" type="number" min="0" max="100000" step="10" inputmode="numeric" value="900">
+        ${wish ? `<p>${uiText('uiAgenda.jeVraagt')} <b>${esc(wish)}</b> ${uiText('uiAgenda.alsVoorkeurDeBemiddelaarKijkt')}</p>` : ''}
+        <label for="avWishes">${uiText('uiAgenda.verzoeknummersOfWensenEenPer')}</label><textarea id="avWishes" name="wishes" maxlength="2000">${wish ? esc(`${uiText('uiAgenda.voorkeurVoorDeBand')} ${wish}`) : ''}</textarea>
       </fieldset>
-      <fieldset><legend>Wie ben je</legend>
-        <div class="avgrid"><label for="avName">Naam</label><input id="avName" name="name" maxlength="60" required autocomplete="name">
-          <label for="avOrg">Organisatie (mag leeg)</label><input id="avOrg" name="org" maxlength="80" autocomplete="organization"></div>
-        <label for="avPhone">Telefoon (alleen de bemiddelaar ziet dit en belt je)</label><input id="avPhone" name="phone" type="tel" maxlength="20" required autocomplete="tel">
+      <fieldset><legend>${uiText('uiAgenda.wieBenJe')}</legend>
+        <div class="avgrid"><label for="avName">${uiText('set.name')}</label><input id="avName" name="name" maxlength="60" required autocomplete="name">
+          <label for="avOrg">${uiText('uiAgenda.organisatieMagLeeg')}</label><input id="avOrg" name="org" maxlength="80" autocomplete="organization"></div>
+        <label for="avPhone">${uiText('uiAgenda.telefoonAlleenDeBemiddelaarZiet')}</label><input id="avPhone" name="phone" type="tel" maxlength="20" required autocomplete="tel">
         ${form.mail ? mailFields() : ''}
-        <label><input type="checkbox" name="adult" id="avAdult"> Ik ben 18 of ouder</label>
+        <label><input type="checkbox" name="adult" id="avAdult"> ${uiText('uiAgenda.ikBen18OfOuder')}</label>
       </fieldset>
-      <div class="hp" aria-hidden="true"><label for="avSite">Website</label><input id="avSite" name="website" tabindex="-1" autocomplete="off"></div>
+      <div class="hp" aria-hidden="true"><label for="avSite">${uiText('uiAgenda.website')}</label><input id="avSite" name="website" tabindex="-1" autocomplete="off"></div>
       <input type="hidden" name="via" value="${esc(via)}">
-      <p class="small">${code ? 'Bewaar je bestaande code.' : 'Na het versturen krijg je een code. Dit apparaat onthoudt hem.'} Daarmee volg je hier je aanvraag.</p>
-      <button class="pri" id="avSend">${icon('send')} Aanvraag versturen</button>
+      <p class="small">${code ? uiText('uiAgenda.bewaarJeBestaandeCode') : uiText('uiAgenda.naHetVersturenKrijgJe')} ${uiText('uiAgenda.daarmeeVolgJeHierJe')}</p>
+      <button class="pri" id="avSend">${icon('send')} ${uiText('uiAgenda.aanvraagVersturen')}</button>
       <div id="avMsg" role="alert"></div>
     </form>
-    <p class="small"><button type="button" class="sm" data-q="claim">Aanvragen overnemen</button></p></section>`;
+    <p class="small"><button type="button" class="sm" data-q="claim">${uiText('uiAgenda.aanvragenOvernemen')}</button></p></section>`;
   wireConsent();
   root.querySelector('[data-q=claim]')!.addEventListener('click', () => claimForm(root));
   root.querySelector('[data-q=back]')?.addEventListener('click', () => { history.replaceState(null,'','/avond'); drawStatus(root,code) });
@@ -181,7 +182,7 @@ function otherCode(root: HTMLElement) {
 async function send(root: HTMLElement, code:string, retry = true) {
   const f = $<HTMLFormElement>('avForm'), btn = $<HTMLButtonElement>('avSend'), msg = $('avMsg');
   const fd = new FormData(f), v = (n: string) => String(fd.get(n) ?? '');
-  if (!fd.get('adult')) { msg.textContent = 'Een aanvraag kan alleen als je 18 of ouder bent.'; return }
+  if (!fd.get('adult')) { msg.textContent = uiText('uiAgenda.eenAanvraagKanAlleenAls'); return }
   btn.disabled = true;
   msg.textContent = 'Even rekenen (bescherming tegen bots)…';
   try {
@@ -203,37 +204,37 @@ async function send(root: HTMLElement, code:string, retry = true) {
       const g = await api<Form>('GET', '/api/avond/form', undefined, true);
       if (g.ok) { form = g.j; fetched = Date.now(); work = solve(form.challenge, form.bits); await send(root, code, false); return }
     }
-    const field: Record<string, string> = { day: 'Kies een datum vanaf morgen.', start: 'Vul een begin- en eindtijd in.', town: 'Vul de plaats in en kies een regio.',
-      email: 'Controleer je e-mailadres of verstuur zonder e-mail.', phone: 'Vul je naam en een telefoonnummer in: de bemiddelaar belt je.', adult: 'Een aanvraag kan alleen als je 18 of ouder bent.', bands: 'Kijk de getallen nog even na.', kind: 'Kies wat voor avond het is.' };
-    msg.textContent = r.status === 404 ? 'Deze code werkt niet meer. Gebruik een aparte code.' : r.status === 429 ? (r.j?.message ?? 'Te veel aanvragen vanaf dit adres. Probeer het morgen opnieuw.')
-      : field[r.j?.field] ?? (!r.status || r.status >= 500 ? 'Geen verbinding. Probeer het zo opnieuw.' : 'Versturen lukte niet. Kijk de velden nog even na.');
+    const field: Record<string, string> = { day: uiText('uiAgenda.kiesEenDatumVanafMorgen'), start: uiText('uiAgenda.vulEenBeginEnEindtijd'), town: uiText('uiAgenda.vulDePlaatsInEn'),
+      email: uiText('uiAgenda.controleerJeEMailadresOf'), phone: uiText('uiAgenda.vulJeNaamEnEen'), adult: uiText('uiAgenda.eenAanvraagKanAlleenAls'), bands: uiText('uiAgenda.kijkDeGetallenNogEven'), kind: uiText('uiAgenda.kiesWatVoorAvondHet') };
+    msg.textContent = r.status === 404 ? uiText('uiAgenda.dezeCodeWerktNietMeer') : r.status === 429 ? (r.j?.message ?? uiText('uiAgenda.teVeelAanvragenVanafDit'))
+      : field[r.j?.field] ?? (!r.status || r.status >= 500 ? uiText('common.offline') : uiText('uiAgenda.versturenLukteNietKijkDe'));
     mascot('shake');
   } finally { if (btn.isConnected) btn.disabled = false }
 }
 
 function drawSent(root: HTMLElement, code: string, pending=false, title='Aanvragen overgenomen') {
   root.innerHTML = `<section><h2 id="avH">${icon('check')} ${title}</h2>
-    <p>Bewaar je code veilig. Hiermee beheer je je aanvragen.</p>
-    ${pending ? '<p>Bevestig je adres via de link in de mail binnen 24 uur. Tot die tijd kun je de aanvraag hier volgen.</p>' : ''}
+    <p>${uiText('uiAgenda.bewaarJeCodeVeiligHiermee')}</p>
+    ${pending ? `<p>${uiText('uiAgenda.bevestigJeAdresViaDe')}</p>` : ''}
     <div class="avcode" id="avCode">${esc(code)}</div>
-    <div class="avrow"><button data-q="copy">${icon('copy')} Kopiëren</button><button class="pri" data-q="status">Verder</button></div>
-    <p class="small">Dit apparaat onthoudt de code: open later <b>${esc(location.host)}/avond</b> om te kijken. De bemiddelaar kan je bellen.</p></section>`;
+    <div class="avrow"><button data-q="copy">${icon('copy')} ${uiText('gigsub.copy')}</button><button class="pri" data-q="status">${uiText('uiAgenda.verder')}</button></div>
+    <p class="small">${uiText('uiAgenda.ditApparaatOnthoudtDeCode')} <b>${esc(location.host)}/avond</b> ${uiText('uiAgenda.omTeKijkenDeBemiddelaar')}</p></section>`;
   root.querySelector('[data-q=copy]')!.addEventListener('click', async () => toast(await copy(code) ? 'Code gekopieerd.' : 'Kopieer de code hierboven.'));
   root.querySelector('[data-q=status]')!.addEventListener('click', () => drawStatus(root, code));
 }
 
-const STEPS: [string, string][] = [['nieuw', 'Ontvangen'], ['gebeld', 'In behandeling'], ['voorstel', 'Voorstel'], ['afspraken', 'Afspraken'], ['rond', 'Rond']];
+const STEPS: [string, string][] = uiTable(() => ([['nieuw', uiText('chart.received')], ['gebeld', 'In behandeling'], ['voorstel', uiText('firstday.proposal')], ['afspraken', uiText('search.events')], ['rond', 'Rond']]));
 
 function claimForm(root:HTMLElement) {
-  root.innerHTML=`<section><h2>Aanvragen overnemen</h2>
-    <p>Gebruik de overdrachtscode van het vorige bestuur. Je neemt alle aanvragen onder die code over. Jij wordt de contactpersoon voor de bemiddelaar. De oude code en maillinks vervallen.</p>
+  root.innerHTML=`<section><h2>${uiText('uiAgenda.aanvragenOvernemen')}</h2>
+    <p>${uiText('uiAgenda.gebruikDeOverdrachtscodeVanHet')}</p>
     <form id="avClaim">
-      <label for="avTransfer">Overdrachtscode</label><input id="avTransfer" name="claim" autocomplete="off" required>
-      <label for="avNext">Naam</label><input id="avNext" name="name" autocomplete="name" required maxlength="60">
-      <label for="avTel">Telefoon</label><input type="tel" id="avTel" name="phone" autocomplete="tel" required maxlength="20">
-      <label><input type="checkbox" required> Ik ben 18 of ouder en neem de aanvragen over.</label>
+      <label for="avTransfer">${uiText('uiAgenda.overdrachtscode')}</label><input id="avTransfer" name="claim" autocomplete="off" required>
+      <label for="avNext">${uiText('set.name')}</label><input id="avNext" name="name" autocomplete="name" required maxlength="60">
+      <label for="avTel">${uiText('uiAgenda.telefoon')}</label><input type="tel" id="avTel" name="phone" autocomplete="tel" required maxlength="20">
+      <label><input type="checkbox" required> ${uiText('uiAgenda.ikBen18OfOuder2')}</label>
       <div role="alert" id="avMsg"></div>
-      <div class="avrow"><button class="pri">Overnemen</button><button type="button" id="avBack">Terug</button></div>
+      <div class="avrow"><button class="pri">${uiText('songKey.use')}</button><button type="button" id="avBack">${uiText('venue.back')}</button></div>
     </form></section>`;
   $('avBack').onclick=()=>drawForm(root);
   $<HTMLFormElement>('avClaim').onsubmit=async e=>{
@@ -241,7 +242,7 @@ function claimForm(root:HTMLElement) {
     const f=e.currentTarget as HTMLFormElement, b=f.querySelector('button')!;
     b.disabled=true;
     const r=await api<{code:string}>('POST','/api/avond/accept',{...Object.fromEntries(new FormData(f)),adult:true},true);
-    if (!r.ok) { b.disabled=false; $('avMsg').textContent=r.status===400 ? 'Controleer je naam en telefoonnummer.' : 'Controleer de overdrachtscode. Die werkt één keer, binnen 24 uur.'; return }
+    if (!r.ok) { b.disabled=false; $('avMsg').textContent=r.status===400 ? uiText('uiAgenda.controleerJeNaamEnTelefoonnummer') : uiText('uiAgenda.controleerDeOverdrachtscodeDieWerkt'); return }
     keep(r.j.code);
     drawSent(root,r.j.code);
   };
@@ -250,10 +251,10 @@ function claimForm(root:HTMLElement) {
 function runSheet(c:EveningCard) {
   if(c.cancelled_at) return '';
   const lines=schedule(c);
-  return `<section id="avSchedule"><h3>Draaiboek${c.state==='rond'?'':' · voorlopig'}</h3>
+  return `<section id="avSchedule"><h3>${uiText('firstday.run')}${c.state==='rond'?'':' · voorlopig'}</h3>
     <p>${esc(eveningDay(c.day))} · ${esc(c.start)}–${esc(c.end)} · ${esc([c.place,c.town].filter(Boolean).join(', '))}</p>
-    <ol>${lines.map(l=>`<li><time>${esc(l.time)}</time><div><b>${esc(l.label)}</b>${l.confirmed?'':' · nog te bevestigen'}${l.included?`<p>${esc(l.included)}</p>`:''}</div></li>`).join('')}</ol>
-    <p class="small">Je code werkt tot 30 dagen na deze avond.</p></section>`;
+    <ol>${lines.map(l=>`<li><time>${esc(l.time)}</time><div><b>${esc(l.label)}</b>${l.confirmed?'':` ${uiText('uiAgenda.nogTeBevestigen')}`}${l.included?`<p>${esc(l.included)}</p>`:''}</div></li>`).join('')}</ol>
+    <p class="small">${uiText('uiAgenda.jeCodeWerktTot30')}</p></section>`;
 }
 
 async function drawStatus(root: HTMLElement, code: string, again?: Status, request=0) {
@@ -263,62 +264,62 @@ async function drawStatus(root: HTMLElement, code: string, again?: Status, reque
   }
   const r = again ? { ok: true, status: 200, j: again } : await api<Status>('POST', '/api/avond/status', { code,request }, true);
   if (r.status === 404 && request) { await drawStatus(root,code); return }
-  if (r.status === 404) { keep(''); await drawForm(root); toast('Die code kennen we niet (meer).', 6000, 'shake'); return }
-  if (!r.ok) { root.innerHTML = `<section><p>${r.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : 'Geen verbinding. Probeer het zo opnieuw.'}</p></section>`; return }
+  if (r.status === 404) { keep(''); await drawForm(root); toast(uiText('uiAgenda.dieCodeKennenWeNiet'), 6000, 'shake'); return }
+  if (!r.ok) { root.innerHTML = `<section><p>${r.status === 429 ? uiText('common.tooMany') : uiText('common.offline')}</p></section>`; return }
   const s = r.j, c = s.card, list=s.requests??[], multiple=list.length>1;
   const key={code,request:s.request};
-  const picker=multiple ? `<label for="avRequests">Mijn aanvragen</label><select id="avRequests">${list.map(q=>`<option value="${q.id}"${s.request===q.id?' selected':''}>${esc(eveningDay(q.day))} · ${esc(q.start)} · ${esc(q.town)} · ${esc(KIND[q.kind]??q.kind)}</option>`).join('')}</select>`:'';
+  const picker=multiple ? `<label for="avRequests">${uiText('uiAgenda.mijnAanvragen')}</label><select id="avRequests">${list.map(q=>`<option value="${q.id}"${s.request===q.id?' selected':''}>${esc(eveningDay(q.day))} · ${esc(q.start)} · ${esc(q.town)} · ${esc(KIND[q.kind]??q.kind)}</option>`).join('')}</select>`:'';
   const news = !s.mail||['afgezegd','afgewezen'].includes(s.state) ? '' : s.subscription
-    ? `<p>${s.subscription==='failed'?'De laatste e-mail kwam niet aan. Volg je aanvraag hier met je code.':s.subscription==='verified'?'Je krijgt nieuws over deze aanvraag per e-mail.':'Bevestig je adres via de mail binnen 24 uur.'}</p>`
-    : `<form id="avSubscribe">${mailFields()}<button type="submit" hidden>Bevestigingsmail aanvragen</button></form>`;
+    ? `<p>${s.subscription==='failed'?uiText('uiAgenda.deLaatsteEMailKwam'):s.subscription==='verified'?uiText('uiAgenda.jeKrijgtNieuwsOverDeze'):uiText('uiAgenda.bevestigJeAdresViaDe2')}</p>`
+    : `<form id="avSubscribe">${mailFields()}<button type="submit" hidden>${uiText('uiAgenda.bevestigingsmailAanvragen')}</button></form>`;
   const ahead = !['afgezegd', 'afgewezen'].includes(s.state) && s.day >= new Date().toISOString().slice(0, 10);
   const at = STEPS.findIndex(x => x[0] === s.state);
   const head = `${esc(KIND[s.kind] ?? s.kind)} · ${esc(eveningDay(s.day))} · ${esc(s.start)}–${esc(s.end)} · ${esc(s.town)}`;
-  const steps = s.state === 'afgezegd' || s.state === 'afgewezen' ? '' : `<div class="avsteps" aria-label="Stappen">${STEPS.map(([k, l], i) => `<span class="${i === at ? 'on' : ''}"${i === at ? ' aria-current="step"' : ''}>${esc(l)}</span>`).join('')}</div>`;
+  const steps = s.state === 'afgezegd' || s.state === 'afgewezen' ? '' : `<div class="avsteps" aria-label="${uiAttribute('uiAgenda.stappen')}">${STEPS.map(([k, l], i) => `<span class="${i === at ? 'on' : ''}"${i === at ? ' aria-current="step"' : ''}>${esc(l)}</span>`).join('')}</div>`;
   let body = '';
-  if (s.state === 'nieuw') body = '<p id="avState" class="avstate" data-state="nieuw">Ontvangen</p><p>Een bemiddelaar belt je op het nummer dat je gaf. Daarna zoeken we bands.</p>';
-  else if (s.state === 'gebeld') body = `<p id="avState" class="avstate" data-state="gebeld">In behandeling: ${esc(s.mediator ?? '')} (bemiddelaar)</p><p>We vragen bands die passen en die avond vrij zijn. Je krijgt één voorstel.</p>`;
-  else if (s.state === 'afgewezen') body = `<p id="avState" class="avstate" data-state="afgewezen">Afgewezen</p>${s.note ? `<p>“${esc(s.note)}”</p>` : ''}`;
-  else if (s.state === 'afgezegd') body = '<p id="avState" class="avstate" data-state="afgezegd">Afgezegd</p><p>De avond gaat niet door. Wat de afspraken zeggen over annuleren staat hieronder; afrekenen gaat buiten Akkoord.</p>';
-  else body = `<p id="avState" class="avstate" data-state="${esc(s.state)}">${s.state === 'voorstel' ? 'Je voorstel' : s.state === 'rond' ? 'Rond: alle partijen bevestigd' : 'Afspraken'}</p>
-    ${s.state === 'voorstel' ? `<p>Dit is wat de bemiddelaar voorstelt. ${verb('click')} op een band voor haar openbare pagina.</p>` : ''}`;
+  if (s.state === 'nieuw') body = `<p id="avState" class="avstate" data-state="nieuw">${uiText('chart.received')}</p><p>${uiText('uiAgenda.eenBemiddelaarBeltJeOp')}</p>`;
+  else if (s.state === 'gebeld') body = `<p id="avState" class="avstate" data-state="gebeld">${uiText('uiAgenda.inBehandeling')} ${esc(s.mediator ?? '')} (bemiddelaar)</p><p>${uiText('uiAgenda.weVragenBandsDiePassen')}</p>`;
+  else if (s.state === 'afgewezen') body = `<p id="avState" class="avstate" data-state="afgewezen">${uiText('myCrew.declined')}</p>${s.note ? `<p>“${esc(s.note)}”</p>` : ''}`;
+  else if (s.state === 'afgezegd') body = `<p id="avState" class="avstate" data-state="afgezegd">${uiText('uiAgenda.afgezegd')}</p><p>${uiText('uiAgenda.deAvondGaatNietDoor')}</p>`;
+  else body = `<p id="avState" class="avstate" data-state="${esc(s.state)}">${s.state === 'voorstel' ? uiText('uiAgenda.jeVoorstel') : s.state === 'rond' ? uiText('uiAgenda.rondAllePartijenBevestigd') : uiText('search.events')}</p>
+    ${s.state === 'voorstel' ? `<p>${uiText('uiAgenda.ditIsWatDeBemiddelaar')} ${verb('click')} ${uiText('uiAgenda.opEenBandVoorHaar')}</p>` : ''}`;
   const card = c ? cardHtml(c, { mine: l => l.party === 'organisator', canConfirm: l => !!code && l.party === 'organisator' && s.answer === 'goed', links: true }) : '';
   const answer = code && c && !c.cancelled_at && s.state !== 'rond' ? `<div class="avrow" id="avAnswer">
-      ${s.answer !== 'goed' ? `<button class="pri" data-a="goed">${icon('check')} Zo is het goed</button>` : ''}
-      <button data-a="anders">Ik wil iets anders</button><button data-a="niet">Toch niet</button></div>
-      <div id="avOther" hidden><label for="avOtherNote">Wat wil je anders? (de bemiddelaar leest het)</label><textarea id="avOtherNote" maxlength="1000" style="width:100%;min-height:70px;font-size:16px"></textarea>
-      <div class="avrow"><button class="pri" data-a="send">Versturen</button></div></div>` : '';
-  root.innerHTML = `<section><h2 id="avH">${icon('calendar')} Avond aanvragen</h2>${picker}<p class="small">${head}</p>${steps}${body}
-    ${s.answer === 'anders' ? '<p class="small">Je vroeg om iets anders. De bemiddelaar past het voorstel aan of belt je.</p>' : ''}</section>
+      ${s.answer !== 'goed' ? `<button class="pri" data-a="goed">${icon('check')} ${uiText('uiAgenda.zoIsHetGoed')}</button>` : ''}
+      <button data-a="anders">${uiText('uiAgenda.ikWilIetsAnders')}</button><button data-a="niet">${uiText('firstsub.noAfterAll')}</button></div>
+      <div id="avOther" hidden><label for="avOtherNote">${uiText('uiAgenda.watWilJeAndersDe')}</label><textarea id="avOtherNote" maxlength="1000" style="width:100%;min-height:70px;font-size:16px"></textarea>
+      <div class="avrow"><button class="pri" data-a="send">${uiText('firstcard.send')}</button></div></div>` : '';
+  root.innerHTML = `<section><h2 id="avH">${icon('calendar')} ${uiText('landing.d4Btn')}</h2>${picker}<p class="small">${head}</p>${steps}${body}
+    ${s.answer === 'anders' ? `<p class="small">${uiText('uiAgenda.jeVroegOmIetsAnders')}</p>` : ''}</section>
     ${c?runSheet(c):''}${card}${answer ? `<section>${answer}</section>` : ''}
     ${code ? `<section class="avnews">${news}<div id="avMsg" role="alert"></div><div class="avrow">
-      <button data-q="again">Opnieuw kijken</button><button data-q="new">Nieuwe aanvraag</button>
+      <button data-q="again">${uiText('uiAgenda.opnieuwKijken')}</button><button data-q="new">${uiText('uiAgenda.nieuweAanvraag')}</button>
       <button data-q="other">${tr('firstday.code')}</button>
-      <button data-q="forget">Code vergeten op dit apparaat</button><button data-q="delete">${icon('x')} Aanvraag verwijderen</button></div>
-      <details id="avOffer"><summary>Aanvragen overdragen</summary>
-        <p>Je draagt ${multiple?`alle ${list.length} aanvragen`:'deze aanvraag'} over. Deel de overdrachtscode alleen met je opvolger. Zodra die de aanvragen overneemt, vervallen je eigen code en maillinks. De bemiddelaar krijgt de nieuwe contactgegevens.</p>
-        <button data-q="offer">Overdrachtscode maken</button><div class="avcode" id="avOffered" role="status"></div>
-        <p class="small">Deze code werkt één keer, binnen 24 uur. Je opvolger kiest op /avond voor Aanvragen overnemen. Een nieuwe code vervangt de vorige.</p>
-        <button data-q="revoke">Overdrachtscode intrekken</button>
+      <button data-q="forget">${uiText('uiAgenda.codeVergetenOpDitApparaat')}</button><button data-q="delete">${icon('x')} ${uiText('uiAgenda.aanvraagVerwijderen')}</button></div>
+      <details id="avOffer"><summary>${uiText('uiAgenda.aanvragenOverdragen')}</summary>
+        <p>${uiText('uiAgenda.jeDraagt')} ${multiple?`alle ${list.length} aanvragen`:uiText('uiAgenda.dezeAanvraag')} ${uiText('uiAgenda.overDeelDeOverdrachtscodeAlleen')}</p>
+        <button data-q="offer">${uiText('uiAgenda.overdrachtscodeMaken')}</button><div class="avcode" id="avOffered" role="status"></div>
+        <p class="small">${uiText('uiAgenda.dezeCodeWerktEenKeer')}</p>
+        <button data-q="revoke">${uiText('uiAgenda.overdrachtscodeIntrekken')}</button>
       </details></section>
-    <section class="avdel" id="avDelete" hidden aria-labelledby="avDelH"><h3 id="avDelH">Aanvraag verwijderen?</h3>
-      <p>Dit gaat meteen en voorgoed weg:</p>
-      <ul><li>je naam, organisatie, telefoonnummer en e-mailadres</li><li>je wensen en de naam van de plek</li><li>${multiple?'je toegang tot deze aanvraag. Je code blijft werken voor de andere aanvragen.':'je code om deze aanvraag te volgen'}</li></ul>
-      ${ahead ? '<p>De avond gaat dan niet door. Bands die al ja zeiden halen de datum uit hun agenda.</p>' : ''}
-      <p class="small">Bands die al reageerden zien “Verwijderd door de organisator”. Zonder jouw gegevens blijven alleen de datum, het soort avond en de plaats over, zodat zij weten waarom het niet doorgaat.</p>
-      <div class="avrow"><button class="danger" data-q="delyes">${icon('x')} Ja, verwijderen</button><button data-q="delno">Laten staan</button></div></section>` : '<section><p>Je kijkt via een maillink. Gebruik je aanvraagcode om te reageren.</p><a href="/avond">Verder met een code</a></section>'}`;
+    <section class="avdel" id="avDelete" hidden aria-labelledby="avDelH"><h3 id="avDelH">${uiText('uiAgenda.aanvraagVerwijderen2')}</h3>
+      <p>${uiText('uiAgenda.ditGaatMeteenEnVoorgoed')}</p>
+      <ul><li>${uiText('uiAgenda.jeNaamOrganisatieTelefoonnummerEn')}</li><li>${uiText('uiAgenda.jeWensenEnDeNaam')}</li><li>${multiple?uiText('uiAgenda.jeToegangTotDezeAanvraag'):uiText('uiAgenda.jeCodeOmDezeAanvraag')}</li></ul>
+      ${ahead ? `<p>${uiText('uiAgenda.deAvondGaatDanNiet')}</p>` : ''}
+      <p class="small">${uiText('uiAgenda.bandsDieAlReageerdenZien')}</p>
+      <div class="avrow"><button class="danger" data-q="delyes">${icon('x')} ${uiText('uiAgenda.jaVerwijderen')}</button><button data-q="delno">${uiText('uiAgenda.latenStaan')}</button></div></section>` : `<section><p>${uiText('uiAgenda.jeKijktViaEenMaillink')}</p><a href="/avond">${uiText('uiAgenda.verderMetEenCode')}</a></section>`}`;
   if (!code) return;
   if (multiple) $<HTMLSelectElement>('avRequests').onchange=e=>drawStatus(root,code,undefined,+(e.target as HTMLSelectElement).value);
   for(const action of ['offer','revoke']){
     root.querySelector<HTMLButtonElement>(`[data-q=${action}]`)!.onclick=async()=>{
       const res=await api<{claim:string}>('POST','/api/avond/offer',{code,revoke:action==='revoke'},true);
-      $('avOffered').textContent=res.ok?(res.j.claim||'Ingetrokken'):'Dat lukte niet. Probeer het opnieuw.';
+      $('avOffered').textContent=res.ok?(res.j.claim||'Ingetrokken'):uiText('request.failed');
     };
   }
   const post = async (path: string, b: object) => {
     const x = await api<Status>('POST', path, { ...key, ...b }, true);
     if (x.ok) { mascot('nod'); await drawStatus(root, code, x.j); return }
-    $('avMsg').textContent = x.status === 409 ? 'Er is intussen iets veranderd. Bekijk het voorstel opnieuw.' : x.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : 'Dat lukte niet. Probeer het zo opnieuw.';
+    $('avMsg').textContent = x.status === 409 ? uiText('uiAgenda.erIsIntussenIetsVeranderd') : x.status === 429 ? uiText('common.tooMany') : uiText('uiAgenda.datLukteNietProbeerHet');
     mascot('shake');
     if (x.status === 409) setTimeout(() => drawStatus(root, code,undefined,s.request), 1200);
   };
@@ -350,13 +351,13 @@ async function drawStatus(root: HTMLElement, code: string, again?: Status, reque
   root.querySelector('[data-q=delno]')!.addEventListener('click', () => { $('avDelete').hidden = true });
   root.querySelector('[data-q=delyes]')!.addEventListener('click', async () => {
     const x = await api<{ state: string }>('POST', '/api/avond/delete',key, true);
-    if (!x.ok && x.status !== 404) { $('avMsg').textContent = x.status === 429 ? 'Te veel pogingen. Wacht een minuut.' : 'Verwijderen lukte niet. Probeer het zo opnieuw.'; mascot('shake'); return }
+    if (!x.ok && x.status !== 404) { $('avMsg').textContent = x.status === 429 ? uiText('common.tooMany') : uiText('uiAgenda.verwijderenLukteNietProbeerHet'); mascot('shake'); return }
     if (multiple) { toast('Aanvraag verwijderd.'); await drawStatus(root,code); return }
     keep('');
     mascot('nod');
-    root.innerHTML = `<section><h2 id="avH">${icon('calendar')} Avond aanvragen</h2><p id="avState" class="avstate" data-state="verwijderd">Verwijderd</p>
-      <p>Je aanvraag en je gegevens zijn weg. Bands die al reageerden zien dat jij hem verwijderde.</p>
-      <div class="avrow"><button data-q="new">Nieuwe aanvraag</button></div></section>`;
+    root.innerHTML = `<section><h2 id="avH">${icon('calendar')} ${uiText('landing.d4Btn')}</h2><p id="avState" class="avstate" data-state="verwijderd">${uiText('uiAgenda.verwijderd')}</p>
+      <p>${uiText('uiAgenda.jeAanvraagEnJeGegevens')}</p>
+      <div class="avrow"><button data-q="new">${uiText('uiAgenda.nieuweAanvraag')}</button></div></section>`;
     root.querySelector('[data-q=new]')!.addEventListener('click', () => drawForm(root));
   });
 }

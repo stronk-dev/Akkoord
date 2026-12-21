@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Timing edits the selected performance. The source player remains mounted.
 import { esc, api } from './core.ts';
 import { t as tr } from './i18n.ts';
@@ -94,31 +95,31 @@ export function editTiming(h:Host){
   let blocks=structuredClone(h.initial),selected=0,line=-1,preview=false,saving=false,changed=h.changed;
   const history:Block[][]=[];
   const btn=(action:string,text:string,extra='')=>`<button type="button" class="sm" data-te="${action}" ${extra}>${text}</button>`;
-  dlg.innerHTML=`<style>${css}</style><header><div><b id="teHeading">Timing</b><span class="small">${esc(h.title)}</span></div>
-    ${btn('exit',icon('x'),'aria-label="Sluiten"')}</header>
-    <div class="te-wave"><canvas aria-label="Tijdbalk"></canvas><div class="te-handles"></div><i class="te-head"></i></div>
-    <div class="te-row te-transport">${btn('play',icon('play'),'aria-label="Afspelen"')}<output></output>
-    <button class="pri" data-te="tap" aria-keyshortcuts="Space">Begint nu</button></div>
+  dlg.innerHTML=`<style>${css}</style><header><div><b id="teHeading">${uiText('uiLiedjes.timing')}</b><span class="small">${esc(h.title)}</span></div>
+    ${btn('exit',icon('x'),`aria-label="${uiAttribute('firstcard.close')}"`)}</header>
+    <div class="te-wave"><canvas aria-label="${uiAttribute('uiLiedjes.tijdbalk')}"></canvas><div class="te-handles"></div><i class="te-head"></i></div>
+    <div class="te-row te-transport">${btn('play',icon('play'),`aria-label="${uiAttribute('context.play')}"`)}<output></output>
+    <button class="pri" data-te="tap" aria-keyshortcuts="Space">${uiText('uiLiedjes.begintNu')}</button></div>
     <main>
     <div class="te-notice small" hidden></div>
     <p class="te-purpose small" id="tePurpose"><b>${esc(tr('timing.question'))}</b> ${esc(tr('timing.align'))}</p>
     <div class="te-row">${btn('undo','Ongedaan')}${btn('preview','Bekijk met blad')}</div>
     <div class="te-options">
-    ${list.length?`<details class="te-copy" ${h.copy?'open':''}><summary>Begin vanaf…</summary><p class="small">Neem de indeling over. Verschuif alle tijden evenveel, in seconden.</p><div class="te-row">
-      <select aria-label="Bron om te kopiëren">${list.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select>
-      <label>Verschuif <input type="number" step=".1" value="0" aria-label="Verschuiving in seconden"></label>${btn('copy','Overnemen')}</div></details>`:''}
-    ${h.recording&&h.automaticReason&&!h.current.proposal?`<p class="small">Automatische timing staat uit ${h.automaticReason==='plan'?'voor deze band':'op deze server'}. Je kunt zelf de tijden instellen.</p>`:''}
-    ${h.current.proposal?.blocks.length?`<p class="te-row">${btn('proposal','Voorstel bekijken')}<span class="small">${h.current.proposal.vocal?'Zang':'Mix'} · nog nalopen</span></p>`:''}
-    ${h.current.rev>1?`<details class="te-history"><summary>Eerdere versies</summary><div class="te-row"></div></details>`:''}
-    <p class="small">Tik op Begint nu of druk op de spatiebalk bij elke inzet. Sleep de grens op de tijdbalk om bij te stellen.</p></div>
+    ${list.length?`<details class="te-copy" ${h.copy?'open':''}><summary>${uiText('uiOpnames.beginVanaf')}</summary><p class="small">${uiText('uiLiedjes.neemDeIndelingOverVerschuif')}</p><div class="te-row">
+      <select aria-label="${uiAttribute('uiLiedjes.bronOmTeKopieren')}">${list.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select>
+      <label>${uiText('uiLiedjes.verschuif')} <input type="number" step=".1" value="0" aria-label="${uiAttribute('uiLiedjes.verschuivingInSeconden')}"></label>${btn('copy',uiText('songKey.use'))}</div></details>`:''}
+    ${h.recording&&h.automaticReason&&!h.current.proposal?`<p class="small">${uiText('uiLiedjes.automatischeTimingStaatUit')} ${h.automaticReason==='plan'?uiText('uiLiedjes.voorDezeBand'):uiText('uiLiedjes.opDezeServer')}${uiText('uiLiedjes.jeKuntZelfDeTijden')}</p>`:''}
+    ${h.current.proposal?.blocks.length?`<p class="te-row">${btn('proposal',uiText('uiLiedjes.voorstelBekijken'))}<span class="small">${h.current.proposal.vocal?uiText('family.vocals'):'Mix'} ${uiText('uiLiedjes.nogNalopen')}</span></p>`:''}
+    ${h.current.rev>1?`<details class="te-history"><summary>${uiText('uiAgenda.eerdereVersies')}</summary><div class="te-row"></div></details>`:''}
+    <p class="small">${uiText('uiLiedjes.tikOpBegintNuOf')}</p></div>
     <div class="te-list"></div></main>
-    <footer><span class="small" role="status"></span>${btn('cancel','Annuleren')}<button class="pri" data-te="save">${h.current.private?'Voor mij opslaan':'Opslaan'}</button></footer>`;
+    <footer><span class="small" role="status"></span>${btn('cancel',uiText('firstsub.cancel'))}<button class="pri" data-te="save">${h.current.private?uiText('uiLiedjes.voorMijOpslaan'):uiText('firstday.save')}</button></footer>`;
   document.body.append(dlg);
   const el=<T extends HTMLElement=HTMLElement>(s:string)=>dlg.querySelector<T>(s)!;
   const action=(a:string)=>el<HTMLButtonElement>('[data-te="'+a+'"]');
   const message=(s:string)=>el('[role=status]').textContent=s;
   const wave=el('.te-wave'),cv=el<HTMLCanvasElement>('canvas');
-  const names=(b:Block)=>sections[b.seq]?.name??'Niet in het blad';
+  const names=(b:Block)=>sections[b.seq]?.name??uiText('uiLiedjes.nietInHetBlad');
   const position=(t:number)=>100*Math.min(1,Math.max(0,t/length))+'%';
   function paint(){
     const w=wave.clientWidth,height=wave.clientHeight,dpr=devicePixelRatio||1;
@@ -143,7 +144,7 @@ export function editTiming(h:Host){
   function tick(){
     if(!h.valid()){dismissTiming();return}
     const t=h.time(),p=h.playing(),a=action('play');
-    if(a.dataset.on!==String(p)){a.dataset.on=String(p);a.innerHTML=icon(p?'pause':'play');a.setAttribute('aria-label',p?'Pauze':'Afspelen')}
+    if(a.dataset.on!==String(p)){a.dataset.on=String(p);a.innerHTML=icon(p?'pause':'play');a.setAttribute('aria-label',p?uiText('uiLiedjes.pauze'):uiText('context.play'))}
     el('output').textContent=fmtClock(t)+' / '+fmtClock(length);
     el('.te-head').style.left=position(t);
     const idx=spanAt(spans,t);
@@ -157,11 +158,11 @@ export function editTiming(h:Host){
   function draw(){
     spans=performanceSpans(h.song,blocks,length,true);
     const timing=performanceLines(h.song,blocks,length);
-    el('.te-handles').innerHTML=blocks.map((b,i)=>`<button class="te-edge ${selected===i?'on':''}" aria-label="Grens ${i+1} · ${esc(names(b))}" data-edge="${i}" style="left:${position(b.start)}"><i>${i+1}</i></button>`).join('');
+    el('.te-handles').innerHTML=blocks.map((b,i)=>`<button class="te-edge ${selected===i?'on':''}" aria-label="${uiAttribute('uiLiedjes.grens')} ${i+1} · ${esc(names(b))}" data-edge="${i}" style="left:${position(b.start)}"><i>${i+1}</i></button>`).join('');
     action('undo').disabled=!history.length||preview;
-    action('preview').textContent=preview?'Bewerken':'Bekijk met blad';
+    action('preview').textContent=preview?uiText('firstchannel.edit'):'Bekijk met blad';
     action('tap').hidden=preview;
-    action('tap').textContent=line>=0?'Regel begint nu':'Begint nu';
+    action('tap').textContent=line>=0?uiText('uiLiedjes.regelBegintNu'):uiText('uiLiedjes.begintNu');
     el('.te-options').hidden=preview;
     const panel=el('.te-list');
     panel.classList.toggle('te-preview',preview);
@@ -176,22 +177,22 @@ export function editTiming(h:Host){
       }
       return `<section class="te-block ${selected===i?'selected':''}" data-pass="${i}"><button class="te-label" data-te="select" aria-expanded="${i===selected}"><span class="te-n">${i+1}</span><b>${esc(names(b))}</b>${fmtClock(b.start)} ${icon('down')}</button>
       ${i!==selected?'':`<div class="te-details"><div class="te-row">
-        <select data-section aria-label="Sectie in het blad"><option value="-1" ${b.seq<0?'selected':''}>Niet in het blad</option>${sections.map((s,k)=>`<option value="${k}" ${k===b.seq?'selected':''}>${k+1} · ${esc(s.name)}</option>`).join('')}</select>
-        <label>Start (s) <input data-start aria-label="Start in seconden" type="number" step=".1" min="0" value="${ms(b.start)}"></label>
-        ${btn('listen',icon('play')+' Hierheen')}${btn('repeat','Herhalen')}${btn('gap','Niet in het blad')}${btn('remove','Overslaan',blocks.length===1?'disabled':'')}</div>
-        <details ${line>=0?'open':''} ${!rows.length?'hidden':''}><summary>Timing per regel (${rows.length})</summary>
+        <select data-section aria-label="${uiAttribute('uiLiedjes.sectieInHetBlad')}"><option value="-1" ${b.seq<0?'selected':''}>${uiText('uiLiedjes.nietInHetBlad')}</option>${sections.map((s,k)=>`<option value="${k}" ${k===b.seq?'selected':''}>${k+1} · ${esc(s.name)}</option>`).join('')}</select>
+        <label>${uiText('uiLiedjes.startS')} <input data-start aria-label="${uiAttribute('uiLiedjes.startInSeconden')}" type="number" step=".1" min="0" value="${ms(b.start)}"></label>
+        ${btn('listen',icon('play')+' Hierheen')}${btn('repeat',uiText('uiLiedjes.herhalen'))}${btn('gap',uiText('uiLiedjes.nietInHetBlad'))}${btn('remove',uiText('tour.skip'),blocks.length===1?'disabled':'')}</div>
+        <details ${line>=0?'open':''} ${!rows.length?'hidden':''}><summary>${uiText('uiLiedjes.timingPerRegel')}${rows.length})</summary>
           ${rows.map((r,j)=>`<div class="te-row" data-line="${j}">${btn('line',esc(r.text),`aria-pressed="${line===j}" style="flex:1;text-align:left;white-space:normal;overflow-wrap:anywhere"`)}
-            <input data-line-time type="number" step=".1" min="0" aria-label="Regel ${j+1} in seconden" value="${ms(r.start)}">
-            ${btn('now','Nu','aria-label="Regel '+(j+1)+' begint nu"')}</div>`).join('')}</details></div>`}
+            <input data-line-time type="number" step=".1" min="0" aria-label="${uiAttribute('align.line')} ${j+1} in seconden" value="${ms(r.start)}">
+            ${btn('now',uiText('firstday.now'),'aria-label="Regel '+(j+1)+` ${uiText('uiLiedjes.begintNu2')}`)}</div>`).join('')}</details></div>`}
       </section>`;
     }).join('');
     active=-2;paint();tick();
   }
   function apply(next:Block[],pick=selected,row=-1){
-    if(!validBlocks(next,sections.length,length)){message('Controleer de volgorde en de lengte van de opname.');return}
+    if(!validBlocks(next,sections.length,length)){message(uiText('uiLiedjes.controleerDeVolgordeEnDe'));return}
     history.push(blocks);if(history.length>80)history.shift();
     changed=true;blocks=next;selected=pick;line=row;
-    message('Nog niet opgeslagen');draw();
+    message(uiText('uiLiedjes.nogNietOpgeslagen'));draw();
   }
   function mark(t:number,row=-1,advance=false){
     const next=structuredClone(blocks),b=next[selected];
@@ -220,16 +221,16 @@ export function editTiming(h:Host){
   }
   async function save(){
     if(saving||!h.valid()||!validBlocks(blocks,sections.length,length))return;
-    saving=true;action('save').disabled=true;message('Opslaan…');
+    saving=true;action('save').disabled=true;message(uiText('setlist.saving'));
     const {source,rev,song_rev,signature}=h.current;
     const r=await api<Alignment>('PUT',h.path,{source,rev,song_rev,signature,blocks},true);
     if(!dlg.isConnected||!h.valid())return;
     saving=false;action('save').disabled=false;
     if(r.ok){finish();h.saved(r.j);return}
     const warn=el('.te-notice');warn.hidden=false;
-    warn.textContent=r.status===409?'De bron of de timing is gewijzigd. Je bewerking blijft hier staan. Sluit en open opnieuw om de nieuwste versie te bekijken.':
-      r.status===404||r.status===403?'Geen toegang meer tot deze bron.':'Opslaan lukt niet. Controleer je verbinding en probeer opnieuw.';
-    el('main').scrollTop=0;message('Niet opgeslagen');
+    warn.textContent=r.status===409?uiText('uiLiedjes.deBronOfDeTiming'):
+      r.status===404||r.status===403?uiText('uiLiedjes.geenToegangMeerTotDeze'):uiText('uiLiedjes.opslaanLuktNietControleerJe');
+    el('main').scrollTop=0;message(uiText('uiLiedjes.nietOpgeslagen'));
   }
   // History is private to the source audience. Load it only on demand.
   // Restoring is a draft and still saves against the current revision.
@@ -244,18 +245,18 @@ export function editTiming(h:Host){
     const r=await api<{items:Alignment[]}>('GET',h.path+'/history?source='+encodeURIComponent(h.current.source),undefined,true);
     loadingVersions=false;
     if(!dlg.isConnected||!h.valid())return;
-    if(!r.ok){box.textContent='Versies ophalen lukt nu niet.';return}
+    if(!r.ok){box.textContent=uiText('uiLiedjes.versiesOphalenLuktNuNiet');return}
     versions.push(...r.j.items.filter(x=>x.rev<h.current.rev&&x.blocks.length));
-    box.innerHTML=versions.length?`<select aria-label="Versie van de timing">${versions.map((x,i)=>
-      `<option value="${i}">Versie ${x.rev} · ${esc(x.author)}${x.stale?' · nalopen':''}</option>`).join('')}</select>
-      ${btn('restore','Inladen')}`:'Geen eerdere timing beschikbaar.';
+    box.innerHTML=versions.length?`<select aria-label="${uiAttribute('uiLiedjes.versieVanDeTiming')}">${versions.map((x,i)=>
+      `<option value="${i}">${uiText('firstday.version')} ${x.rev} · ${esc(x.author)}${x.stale?' · nalopen':''}</option>`).join('')}</select>
+      ${btn('restore','Inladen')}`:uiText('uiLiedjes.geenEerdereTimingBeschikbaar');
   };
   function finish(){clearInterval(timer);observer.disconnect();unsubscribe();dlg.close();dlg.remove();closeEditor=undefined}
   function exit(){
     if(saving)return;
     if(!changed){finish();return}
     const warn=el('.te-notice');warn.hidden=false;
-    warn.innerHTML='Je wijzigingen zijn nog niet opgeslagen. '+btn('discard','Weggooien')+' '+btn('stay','Verder werken');
+    warn.innerHTML=`${uiText('uiLiedjes.jeWijzigingenZijnNogNiet')} `+btn('discard',uiText('firstday.throw'))+' '+btn('stay',uiText('uiLiedjes.verderWerken'));
     el('main').scrollTop=0;action('stay').focus();
   }
   dlg.oncancel=e=>{e.preventDefault();exit()};
@@ -336,7 +337,7 @@ export function editTiming(h:Host){
   const observer=new ResizeObserver(paint);observer.observe(wave);
   const timer=window.setInterval(tick,100);
   dlg.showModal();draw();
-  message(changed?'Controleer de correctie voor je opslaat.':h.current.private?'Alleen voor jou':'Voor de band');
+  message(changed?uiText('uiLiedjes.controleerDeCorrectieVoorJe'):h.current.private?uiText('firstchannel.private'):uiText('uiLiedjes.voorDeBand'));
   const current=()=>dlg.isConnected&&h.valid();
   for(const src of h.waves) void loadOverview(src,current).then(loaded=>{if(loaded&&current())paint()});
 }

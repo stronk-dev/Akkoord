@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // One sheet on the shared player. Player capabilities come from the
 // active source, never the currently visible song or recording page.
@@ -37,14 +38,14 @@ function presets(c: MixControls) {
   const me = withoutMe(app.me?.roles ?? [], app.me?.instrument || settings.instrument);
   const keys = Object.keys(PRESETS) as PartPreset[];
   const order = [me, ...keys.filter(k => k !== me)];
-  return `<div class="row">${order.map(k => `<button type="button" class="sm" data-tm-part="${k}" aria-pressed="${c.preset === k}">${k === me ? 'Zonder mij · ' : ''}${PRESETS[k]}</button>`).join('')}</div>`;
+  return `<div class="row">${order.map(k => `<button type="button" class="sm" data-tm-part="${k}" aria-pressed="${c.preset === k}">${k === me ? `${uiText('uiOpnames.zonderMij')} ` : ''}${PRESETS[k]}</button>`).join('')}</div>`;
 }
 
 function mixer(mix: StemMix) {
   return mix.stems.map((st,i) => `<div class="tmStem"><b>${esc(st.label)}</b>
-    <button class="sm" data-mute="${i}" aria-label="${esc(st.label)} dempen" aria-pressed="${st.mute}">M</button>
+    <button class="sm" data-mute="${i}" aria-label="${esc(st.label)} ${uiAttribute('uiOpnames.dempen')}" aria-pressed="${st.mute}">M</button>
     <button class="sm" data-solo="${i}" aria-label="${esc(st.label)} solo" aria-pressed="${st.solo}">S</button>
-    <input type="range" min="0" max="1" step="0.05" value="${st.vol}" data-gain="${i}" aria-label="Volume ${esc(st.label)}"></div>`).join('');
+    <input type="range" min="0" max="1" step="0.05" value="${st.vol}" data-gain="${i}" aria-label="${uiAttribute('uiOpnames.volume')} ${esc(st.label)}"></div>`).join('');
 }
 
 export function drawMixSheet(dialog: HTMLDialogElement, t: Session, sound: PlayResolved, actions: Actions, message = '') {
@@ -52,7 +53,7 @@ export function drawMixSheet(dialog: HTMLDialogElement, t: Session, sound: PlayR
   const c = t.controls(), stage = t.stage != null, moment = t.transpose != null;
   const previous = dialog.scrollTop;
   const key = stage ? t.stage! : t.override ?? (moment ? 0 : t.semis ?? 0);
-  const origin = moment ? 'Optreden ' + (fmtSteps(t.transpose!) || '±0') : t.song ? 'Jouw toonsoort' : 'Tijdelijk';
+  const origin = moment ? `${uiText('firstsub.gig')} ` + (fmtSteps(t.transpose!) || '±0') : t.song ? uiText('uiOpnames.jouwToonsoort') : 'Tijdelijk';
   const limit = t.setKey ? 11 : 12;
   const ready = c.choose && (c.ready ?? partsReady(t.recording));
   const pulse = audioClickSlot();
@@ -62,46 +63,46 @@ export function drawMixSheet(dialog: HTMLDialogElement, t: Session, sound: PlayR
   const band = t.tuning?.cents ?? 0, writable = !!t.tuning?.writable;
   // Saving for the band compares with the band's value; my own with what I hear now.
   const unchanged = t.preview == null || t.preview === (writable ? band : t.mine ?? band);
-  dialog.innerHTML = `<header><h2 id="pitchHeading">Toon en mix</h2><button class="sm" data-close-pitch>Sluiten</button></header>
+  dialog.innerHTML = `<header><h2 id="pitchHeading">${uiText('uiOpnames.toonEnMix')}</h2><button class="sm" data-close-pitch>${uiText('firstcard.close')}</button></header>
     <p class="small">${esc(t.title)}</p>
-    <section><h3>Toonsoort</h3>
-      <p class="small">${origin}${stage ? ' · Podium ' + (fmtSteps(key) || '±0') + ' (alleen dit scherm)' : ''}</p>
-      ${t.audio || t.setKey ? `<div class="row"><button data-key-step="-1" aria-label="Halve toon lager"${key <= -limit ? ' disabled' : ''}>−½</button>
-        <b data-key>${esc(sound.sheet.key || 'Blad')} ${fmtSteps(sound.sheet.steps) || '±0'}</b>
-        <button data-key-step="1" aria-label="Halve toon hoger"${key >= limit ? ' disabled' : ''}>+½</button>
-        <button class="sm" data-reset-pitch>${moment ? 'Terug naar optreden' : stage || t.setKey ? 'Terug naar blad' : 'Mijn weergave'}</button></div>
-      ${!t.setKey ? `<label class="small">Tijdelijk voor mij · tonen <select data-steps>${range(12, key)}</select></label>` : ''}` : ''}
+    <section><h3>${uiText('chart.key')}</h3>
+      <p class="small">${origin}${stage ? ' · Podium ' + (fmtSteps(key) || '±0') + ` ${uiText('uiOpnames.alleenDitScherm')}` : ''}</p>
+      ${t.audio || t.setKey ? `<div class="row"><button data-key-step="-1" aria-label="${uiAttribute('uiLiedjes.halveToonLager')}"${key <= -limit ? ' disabled' : ''}>−½</button>
+        <b data-key>${esc(sound.sheet.key || uiText('songs.sheetLabel'))} ${fmtSteps(sound.sheet.steps) || '±0'}</b>
+        <button data-key-step="1" aria-label="${uiAttribute('uiLiedjes.halveToonHoger')}"${key >= limit ? ' disabled' : ''}>+½</button>
+        <button class="sm" data-reset-pitch>${moment ? uiText('uiOpnames.terugNaarOptreden') : stage || t.setKey ? uiText('uiOpnames.terugNaarBlad') : uiText('uiOpnames.mijnWeergave')}</button></div>
+      ${!t.setKey ? `<label class="small">${uiText('uiOpnames.tijdelijkVoorMijTonen')} <select data-steps>${range(12, key)}</select></label>` : ''}` : ''}
       ${sound.notes.length ? `<p class="small tmNote">${sound.notes.map(esc).join(' ')}</p>` : ''}
-      ${t.match && (sound.follow != null || t.matching) ? `<button class="sm" data-match>${t.matching ? 'Mijn blad terug' : 'Blad in ' + esc(t.base || 'de originele toonhoogte') + ' zolang dit speelt'}</button>` : ''}
+      ${t.match && (sound.follow != null || t.matching) ? `<button class="sm" data-match>${t.matching ? uiText('uiOpnames.mijnBladTerug') : `${uiText('uiOpnames.bladIn')} ` + esc(t.base || 'de originele toonhoogte') + ` ${uiText('uiOpnames.zolangDitSpeelt')}`}</button>` : ''}
     </section>
-    ${t.audio ? `<section><h3>Opname klinkt</h3>
+    ${t.audio ? `<section><h3>${uiText('uiOpnames.opnameKlinkt')}</h3>
     <output data-heard aria-live="polite"></output>
-    <button class="sm" data-original aria-pressed="${t.original}">Origineel</button>
+    <button class="sm" data-original aria-pressed="${t.original}">${uiText('uiOpnames.origineel')}</button>
     ${t.tuning ? `
-      <p class="small">Voor de band: ${esc(fmtCents(band) || 'geen correctie')}${t.tuning.updated ? ' · '+esc(t.tuning.author || 'Bandlid')+' · '+new Date(t.tuning.updated).toLocaleDateString('nl-NL') : ''}${t.mine != null ? ` · <span data-mine>jij: ${esc(fmtCents(t.mine) || '0 ct')} (alleen jij)</span>` : ''}</p>
-      <label>Halve tonen <select data-cent-semis${t.saving ? ' disabled' : ''}>${range(12, semis)}</select></label>
-      <label>Fijn <strong data-cent-value>${signed(fine)} cent</strong></label>
+      <p class="small">${uiText('uiOpnames.voorDeBand2')} ${esc(fmtCents(band) || uiText('uiOpnames.geenCorrectie'))}${t.tuning.updated ? ' · '+esc(t.tuning.author || uiText('uiLiedjes.bandlid'))+' · '+new Date(t.tuning.updated).toLocaleDateString('nl-NL') : ''}${t.mine != null ? ` · <span data-mine>${uiText('copy.you')}: ${esc(fmtCents(t.mine) || '0 ct')} ${uiText('uiOpnames.alleenJij2')}</span>` : ''}</p>
+      <label>${uiText('uiOpnames.halveTonen')} <select data-cent-semis${t.saving ? ' disabled' : ''}>${range(12, semis)}</select></label>
+      <label>${uiText('uiOpnames.fijn')} <strong data-cent-value>${signed(fine)} cent</strong></label>
       <div class="fine"><button class="sm" data-fine="-1" aria-label="1 cent lager"${t.saving ? ' disabled' : ''}>−</button>
-        <input type="range" min="-50" max="50" step="1" value="${fine}" data-cents aria-label="Fijn, in cent"${t.saving ? ' disabled' : ''}>
+        <input type="range" min="-50" max="50" step="1" value="${fine}" data-cents aria-label="${uiAttribute('uiOpnames.fijnInCent')}"${t.saving ? ' disabled' : ''}>
         <button class="sm" data-fine="1" aria-label="1 cent hoger"${t.saving ? ' disabled' : ''}>+</button></div>
-      <p class="small">100 cent is één halve toon. Klinkt de opname te laag? Zet hem hoger.</p>
-      <div class="row">${writable ? `<button class="sm pri" data-save-cents${t.saving || unchanged ? ' disabled' : ''}>Opslaan voor de band</button>`
-        : `<button class="sm pri" data-save-mine${unchanged ? ' disabled' : ''}>Alleen voor mij</button>`}
-        ${t.mine != null ? '<button class="sm" data-clear-mine>Mijn correctie wissen</button>' : ''}</div>
-      ${writable ? '' : '<p class="small">Alleen wie de opname deelde en de helpers slaan de stemming op voor de band. Jouw correctie blijft op dit apparaat.</p>'}`
-        : t.recording ? `<p class="small">${t.unavailable ? 'De gedeelde stemming kon niet worden opgehaald.' : 'Stemming ophalen…'}</p>` : ''}
+      <p class="small">${uiText('uiOpnames.n100CentIsEenHalve')}</p>
+      <div class="row">${writable ? `<button class="sm pri" data-save-cents${t.saving || unchanged ? ' disabled' : ''}>${uiText('uiOpnames.opslaanVoorDeBand')}</button>`
+        : `<button class="sm pri" data-save-mine${unchanged ? ' disabled' : ''}>${uiText('uiOpnames.alleenVoorMij')}</button>`}
+        ${t.mine != null ? `<button class="sm" data-clear-mine>${uiText('uiOpnames.mijnCorrectieWissen')}</button>` : ''}</div>
+      ${writable ? '' : `<p class="small">${uiText('uiOpnames.alleenWieDeOpnameDeelde')}</p>`}`
+        : t.recording ? `<p class="small">${t.unavailable ? uiText('uiOpnames.deGedeeldeStemmingKonNiet') : uiText('uiOpnames.stemmingOphalen')}</p>` : ''}
       <div role="status">${esc(message)}</div></section>` : ''}
     ${t.audio ? `<section class="tmParts"><h3>${musicText('music.stems')}</h3>
       ${ready ? presets(c) : t.recording && (c.choose || !partsReady(t.recording)) ? partsSlot(t.recording,'tmParts') : ''}
       ${c.mix ? mixer(c.mix) : ''}
-      ${ready || c.mix ? `<p class="small">Je mix blijft op dit apparaat bij ${t.song ? 'dit liedje' : 'deze opname'}.</p>` : ''}
-    </section>` : `<section class="tmOff" aria-disabled="true"><h3>Opname klinkt · niet instelbaar</h3><h3>${musicText('music.stems')} · niet beschikbaar</h3></section>`}
-    ${c.rates.length ? `<section><h3>Tempo</h3><div class="row">${c.rates.map(v => `<button class="sm" data-tm-rate="${v}" aria-pressed="${c.speed === v}">${v === 1 ? 'Normaal' : Math.round(v*100)+'%'}</button>`).join('')}</div>
-    ${c.rates.length === 1 ? '<p class="small">Deze video biedt geen andere snelheid.</p>' :
-      stage || moment ? '<p class="small">Je begint op 100%. Aanpassingen gelden alleen voor deze keer.</p>' :
-      t.song || t.recording ? '<p class="small">Je oefentempo blijft op dit apparaat bewaard.</p>' : ''}</section>` : '<section class="tmOff" aria-disabled="true"><h3>Tempo · niet instelbaar</h3></section>'}
-    ${canPulse || c.toggleCount ? `<section><h3>Klik</h3><div class="row">
-      ${c.toggleCount ? `<button class="sm" data-tm-count aria-pressed="${c.count}">Aftellen</button>` : ''}
+      ${ready || c.mix ? `<p class="small">${uiText('uiOpnames.jeMixBlijftOpDit')} ${t.song ? uiText('uiLiedjes.ditLiedje') : uiText('uiOpnames.dezeOpname')}.</p>` : ''}
+    </section>` : `<section class="tmOff" aria-disabled="true"><h3>${uiText('uiOpnames.opnameKlinktNietInstelbaar')}</h3><h3>${musicText('music.stems')} ${uiText('uiOpnames.nietBeschikbaar2')}</h3></section>`}
+    ${c.rates.length ? `<section><h3>${uiText('uiOpnames.tempo')}</h3><div class="row">${c.rates.map(v => `<button class="sm" data-tm-rate="${v}" aria-pressed="${c.speed === v}">${v === 1 ? uiText('set.normal') : Math.round(v*100)+'%'}</button>`).join('')}</div>
+    ${c.rates.length === 1 ? `<p class="small">${uiText('uiOpnames.dezeVideoBiedtGeenAndere')}</p>` :
+      stage || moment ? `<p class="small">${uiText('uiOpnames.jeBegintOp100Aanpassingen')}</p>` :
+      t.song || t.recording ? `<p class="small">${uiText('uiOpnames.jeOefentempoBlijftOpDit')}</p>` : ''}</section>` : `<section class="tmOff" aria-disabled="true"><h3>${uiText('uiOpnames.tempoNietInstelbaar')}</h3></section>`}
+    ${canPulse || c.toggleCount ? `<section><h3>${uiText('landing.laneClick')}</h3><div class="row">
+      ${c.toggleCount ? `<button class="sm" data-tm-count data-enabled-label=" · ${uiText('copy.on')}" aria-pressed="${c.count}">${uiText('uiOpnames.aftellen')}</button>` : ''}
       ${pulse}</div></section>` : ''}`;
   dialog.scrollTop = previous;
   const change = (n: number, reset = false) => {
@@ -186,7 +187,7 @@ export function mixStyle() {
     #pitchDialog .tmParts:not(:has(.tmStem,[data-tm-part],#tmParts:not([hidden]))){display:none}
     #pitchDialog .tmOff{color:var(--mut)}#pitchDialog .tmOff h3+h3{margin-top:8px}
     #pitchDialog #tmParts,#pitchDialog [data-match]{margin-top:8px}
-    #pitchDialog [data-tm-count][aria-pressed=true]::after{content:" · aan"}
+    #pitchDialog [data-tm-count][aria-pressed=true]::after{content:attr(data-enabled-label)}
     #pitchDialog [data-heard]{font-size:14px}
     #pitchDialog [data-key]{text-align:center;min-width:62px}
     #pitchDialog [data-key-step]{padding-inline:6px}

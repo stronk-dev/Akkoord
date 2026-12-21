@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { t as musicText } from './i18n.ts';
 // Opnames starts per song, with shortcuts to recent sessions and loose pieces.
 // Each scope has a bounded server page. Growth lines appear as rows enter view.
@@ -23,7 +24,7 @@ export interface Overview { counts?: Record<OverviewScope, number>; scope?: Over
 
 // Pure (no app core), so it is unit-tested (recsongs.test.ts): its own escape.
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-const STATUS: Record<string, string> = { suggestie: 'Suggestie', uitzoeken: 'Uitzoeken', get oefenen(){return musicText('songs.stOefenen')}, klaar: 'Klaar' };
+const STATUS: Record<string, string> = uiTable(() => ({ suggestie: uiText('songs.stSuggestie'), uitzoeken: uiText('songs.stUitzoeken'), get oefenen(){return musicText('songs.stOefenen')}, klaar: uiText('uiOpnames.klaar') }));
 const dayFmt = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) => d ? new Date(d + 'T12:00').toLocaleDateString('nl-NL', o) : '';
 const clock = (s: number) => { const t = Math.round(s), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), x = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}` };
 const norm = (s: string) => s.toLocaleLowerCase('nl').normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -62,13 +63,13 @@ export function wholesInOrder(ws: OvWhole[]): OvWhole[] {
 }
 const WHOLE_SHOWN = 3;
 function wholeHtml(w: OvWhole): string {
-  const state = w.pieces ? `<span class="rs-wst">${w.pieces} ${w.pieces === 1 ? 'stuk' : 'stukken'}</span>` : '<span class="rs-wst todo">Nog op te delen</span>';
-  const act = w.edit ? `<a class="btn sm${w.pieces ? '' : ' pri'}" href="/opnames/${w.id}/bewerken" data-wedit="${w.id}" data-tip="${w.pieces ? 'De editor: een knip verschuiven, stukken samenvoegen of splitsen, publiceren' : 'De editor: de avond in nummers en stukken knippen, en ze publiceren voor de band'}">${icon(w.pieces ? 'pencil' : 'scissors')} ${w.pieces ? 'Bewerken' : 'Opdelen'}</a>` : '';
-  const session = w.night ? `<a class="btn sm" href="/opnames/sessie/${esc(w.night)}" data-session="${w.id}">Sessie</a>` : '';
-  const eve = w.event ? `<a class="btn sm" href="${afspraakPath(w.event, 'erna')}" data-tip="De avond: wat er gespeeld is, de takes en het afronden" aria-label="De avond">${icon('calendar')}<span class="lbl"> De avond</span></a>` : '';
+  const state = w.pieces ? `<span class="rs-wst">${w.pieces} ${w.pieces === 1 ? 'stuk' : 'stukken'}</span>` : `<span class="rs-wst todo">${uiText('uiOpnames.nogOpTeDelen2')}</span>`;
+  const act = w.edit ? `<a class="btn sm${w.pieces ? '' : ' pri'}" href="/opnames/${w.id}/bewerken" data-wedit="${w.id}" data-tip="${w.pieces ? uiText('uiOpnames.deEditorEenKnipVerschuiven') : uiText('uiOpnames.deEditorDeAvondIn')}">${icon(w.pieces ? 'pencil' : 'scissors')} ${w.pieces ? uiText('firstchannel.edit') : uiText('context.split')}</a>` : '';
+  const session = w.night ? `<a class="btn sm" href="/opnames/sessie/${esc(w.night)}" data-session="${w.id}">${uiText('uiOpnames.sessie2')}</a>` : '';
+  const eve = w.event ? `<a class="btn sm" href="${afspraakPath(w.event, 'erna')}" data-tip="${uiAttribute('uiOpnames.deAvondWatErGespeeld')}" aria-label="${uiAttribute('uiOpnames.deAvond')}">${icon('calendar')}<span class="lbl"> ${uiText('uiOpnames.deAvond')}</span></a>` : '';
   return `<div class="rs-lrow rs-wrow" data-whole="${w.id}">
-      <button class="sm rl-play" data-lplay="${w.id}" aria-label="Afspelen" data-tip="De hele opname afspelen">${icon('play')}</button>
-      <span class="rs-li"><a class="rs-ln" href="/opnames/${w.id}" data-wopen="${w.id}">${esc(w.name || 'Opname')}</a> ${state}${w.failed ? ' <span class="rbadge warn" data-work="failed" data-tip="Open de opname om de verwerking opnieuw te proberen.">Mislukt</span>' : ''}${w.sample ? ' <span class="rbadge smpb">Voorbeeld</span>' : ''}<span class="small rs-lm">${esc([dayFmt(w.day), w.duration ? clock(w.duration) : '', w.mine ? 'van jou' : `van ${w.by}`, w.shared ? '' : 'alleen jij'].filter(Boolean).join(' · '))}</span>${w.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</span>
+      <button class="sm rl-play" data-lplay="${w.id}" aria-label="${uiAttribute('context.play')}" data-tip="${uiAttribute('uiOpnames.deHeleOpnameAfspelen')}">${icon('play')}</button>
+      <span class="rs-li"><a class="rs-ln" href="/opnames/${w.id}" data-wopen="${w.id}">${esc(w.name || uiText('firstcard.recording'))}</a> ${state}${w.failed ? ` <span class="rbadge warn" data-work="failed" data-tip="${uiAttribute('uiOpnames.openDeOpnameOmDe')}">${uiText('uiLiedjes.mislukt')}</span>` : ''}${w.sample ? ` <span class="rbadge smpb">${uiText('uiLiedjes.voorbeeld')}</span>` : ''}<span class="small rs-lm">${esc([dayFmt(w.day), w.duration ? clock(w.duration) : '', w.mine ? uiText('uiOpnames.vanJou') : `${uiText('uiAgenda.van')} ${w.by}`, w.shared ? '' : uiText('uiOpnames.alleenJij')].filter(Boolean).join(' · '))}</span>${w.unread ? ` <span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : ''}</span>
       <span class="rs-la">${act}${session}${eve}</span>
     </div>`;
 }
@@ -79,21 +80,21 @@ export function wholesHtml(ov: Overview, q: string): string {
   const paged = ov.counts || q.trim();
   const shown = paged ? all : all.slice(0, WHOLE_SHOWN), rest = paged ? [] : all.slice(WHOLE_SHOWN);
   const todo = all.filter(w => w.edit && !w.pieces).length;
-  return `<section class="rs-sec rs-whole" aria-labelledby="rsWholeH"><h3 id="rsWholeH">${icon('wave')} Hele opnames <span class="small">${ov.counts?.whole ?? all.length}${todo && !ov.counts ? ` · ${todo} nog op te delen` : ''}</span></h3>
-    <p class="small rs-lnote">De lange opname van een avond, waar de takes uit komen. Deel hem op in nummers en stukken, of pas een knip aan.</p>
+  return `<section class="rs-sec rs-whole" aria-labelledby="rsWholeH"><h3 id="rsWholeH">${icon('wave')} ${uiText('uiOpnames.heleOpnames')} <span class="small">${ov.counts?.whole ?? all.length}${todo && !ov.counts ? ` · ${todo} ${uiText('uiOpnames.nogOpTeDelen')}` : ''}</span></h3>
+    <p class="small rs-lnote">${uiText('uiOpnames.deLangeOpnameVanEen')}</p>
     ${shown.map(wholeHtml).join('')}
-    ${rest.length ? `<details class="rs-wmore"><summary class="small">Alle ${all.length} hele opnames</summary>${rest.map(wholeHtml).join('')}</details>` : ''}</section>`;
+    ${rest.length ? `<details class="rs-wmore"><summary class="small">${uiText('songs.all')} ${all.length} ${uiText('uiOpnames.heleOpnames2')}</summary>${rest.map(wholeHtml).join('')}</details>` : ''}</section>`;
 }
 /** Jams en losse stukken: pieces that belong to no song. Fine as they are; Bij een liedje is optional. */
 function looseHtml(ov: Overview, q: string): string {
   const ls = searchRows(ov.loose, q);
   if (!ls.length) return '';
-  return `<section class="rs-sec rs-loose" aria-labelledby="rsLooseH"><h3 id="rsLooseH">${icon('note')} Jams en losse stukken <span class="small">${ov.counts?.loose ?? ls.length}</span></h3>
-    <p class="small rs-lnote">Een jam, een idee, iets van thuis: stukken die bij geen liedje horen. Ze mogen zo blijven. Hoort er een bij een liedje, zet hem er dan bij.</p>
+  return `<section class="rs-sec rs-loose" aria-labelledby="rsLooseH"><h3 id="rsLooseH">${icon('note')} ${uiText('uiOpnames.jamsEnLosseStukken')} <span class="small">${ov.counts?.loose ?? ls.length}</span></h3>
+    <p class="small rs-lnote">${uiText('uiOpnames.eenJamEenIdeeIets')}</p>
     ${ls.map(l => `<div class="rs-lrow" data-loose="${l.id}">
-      <button class="sm rl-play" data-lplay="${l.id}" aria-label="Afspelen" data-tip="Afspelen">${icon('play')}</button>
-      <span class="rs-li"><a class="rs-ln" href="/opnames/${l.id}" data-tip="Openen: luisteren, reageren, delen">${esc(l.name || 'Opname')}</a> <span class="small rs-lm">${esc([`${ORIGIN_NL[l.origin] ?? 'Opname'} van ${l.mine ? 'jou' : l.by}`, dayFmt(l.day), l.duration ? clock(l.duration) : ''].filter(Boolean).join(' · '))}</span>${l.unread ? ' <span class="rbadge new">Nieuw</span>' : ''}</span>
-      <span class="rs-la">${l.event ? `<a class="btn sm" href="${afspraakPath(l.event, 'erna')}" data-tip="De avond waar dit stuk vandaan komt" aria-label="De avond">${icon('calendar')}<span class="lbl"> De avond</span></a>` : ''}${l.mine && l.take ? `<button class="sm" data-lrename="${l.id}" aria-label="Naam wijzigen: ${esc(l.name)}" data-tip="Naam wijzigen">${icon('pencil')}</button>` : ''}<button class="sm" data-lsong="${l.id}" data-tip="Hoort het toch bij een liedje? Kies welk (hoeft niet)">${icon('link')} Bij een liedje</button>${ov.lid && !l.take && l.mine ? `<button class="sm" data-lprop="${l.id}" data-tip="Maak er een suggestie van: de band stemt in Overleg (Kiezen), de opname gaat mee">${icon('bulb')} Voorstellen</button>` : ''}</span>
+      <button class="sm rl-play" data-lplay="${l.id}" aria-label="${uiAttribute('context.play')}" data-tip="${uiAttribute('context.play')}">${icon('play')}</button>
+      <span class="rs-li"><a class="rs-ln" href="/opnames/${l.id}" data-tip="${uiAttribute('uiOpnames.openenLuisterenReagerenDelen')}">${esc(l.name || uiText('firstcard.recording'))}</a> <span class="small rs-lm">${esc([`${ORIGIN_NL[l.origin] ?? uiText('firstcard.recording')} ${uiText('uiAgenda.van')} ${l.mine ? 'jou' : l.by}`, dayFmt(l.day), l.duration ? clock(l.duration) : ''].filter(Boolean).join(' · '))}</span>${l.unread ? ` <span class="rbadge new">${uiText('uiLiedjes.nieuw2')}</span>` : ''}</span>
+      <span class="rs-la">${l.event ? `<a class="btn sm" href="${afspraakPath(l.event, 'erna')}" data-tip="${uiAttribute('uiOpnames.deAvondWaarDitStuk')}" aria-label="${uiAttribute('uiOpnames.deAvond')}">${icon('calendar')}<span class="lbl"> ${uiText('uiOpnames.deAvond')}</span></a>` : ''}${l.mine && l.take ? `<button class="sm" data-lrename="${l.id}" aria-label="${uiAttribute('uiOpnames.naamWijzigen')} ${esc(l.name)}" data-tip="${uiAttribute('context.rename')}">${icon('pencil')}</button>` : ''}<button class="sm" data-lsong="${l.id}" data-tip="${uiAttribute('uiOpnames.hoortHetTochBijEen')}">${icon('link')} ${uiText('context.linkSong')}</button>${ov.lid && !l.take && l.mine ? `<button class="sm" data-lprop="${l.id}" data-tip="${uiAttribute('uiOpnames.maakErEenSuggestieVan')}">${icon('bulb')} ${uiText('search.proposeHead')}</button>` : ''}</span>
     </div>`).join('')}</section>`;
 }
 
@@ -102,7 +103,7 @@ export function songsTabHtml(ov: Overview, q: string, width: number, phone: bool
   const { songs, hi, month } = searchSongs(ov, q);
   const lw = Math.max(160, Math.min(phone ? width - 24 : 340, width));
   if (ov.scope && ov.scope !== 'songs') {
-    return (ov.scope === 'whole' ? wholesHtml(ov, q) : looseHtml(ov, q)) || '<p class="rl-empty">Geen opnames in deze selectie.</p>';
+    return (ov.scope === 'whole' ? wholesHtml(ov, q) : looseHtml(ov, q)) || `<p class="rl-empty">${uiText('uiOpnames.geenOpnamesInDezeSelectie')}</p>`;
   }
   const legend: ReturnType<typeof legendOf> = { shapes: new Set(), ref: false, master: false, fresh: false };
   const rows = songs.map(s => {
@@ -114,21 +115,21 @@ export function songsTabHtml(ov: Overview, q: string, width: number, phone: bool
     const st = STATUS[s.status ?? ''];
     return `<div class="rs-row" data-song="${s.id}" data-point="${esc(pointAt(s, hi.get(s.id)))}" role="button" tabindex="0" aria-label="${esc(s.title)}: ${s.takes.length} ${s.takes.length === 1 ? 'take' : 'takes'}, laatst ${esc(dayFmt(s.last))}">
       <span class="rs-cov" style="background:${songColour(s.id)}" aria-hidden="true">${esc(initials(s.title))}</span>
-      <span class="rs-t"><span class="rs-tt"><b>${esc(s.title || 'Naamloos')}</b>${st ? `<span class="rs-st st-${esc(s.status!)}">${esc(st)}</span>` : ''}${fresh ? '<i class="rs-new" title="Nieuwe take"></i>' : ''}</span>
+      <span class="rs-t"><span class="rs-tt"><b>${esc(s.title || uiText('firstday.untitled'))}</b>${st ? `<span class="rs-st st-${esc(s.status!)}">${esc(st)}</span>` : ''}${fresh ? `<i class="rs-new" title="${uiAttribute('firstday.newPerformance')}"></i>` : ''}</span>
         <span class="small rs-sub">${s.takes.length} ${s.takes.length === 1 ? 'take' : 'takes'} · laatst ${esc(dayFmt(s.last))}${ref ? ` · ${icon('star')} referentie` : ''}${master ? ` · ${icon('flag')} master` : ''}</span></span>
       <span class="rs-gl">${ov.counts ? '' : songLine(s, lw, phone, hi.get(s.id))}</span>
     </div>`;
   }).join('');
-  const empty = !songs.length && !(ov.counts && (ov.counts.whole || ov.counts.loose)) ? `<div class="rl-empty"><p>${q.trim() ? (month ? 'Geen takes in die maand bij een liedje dat zo heet.' : 'Geen liedje met opnames dat zo heet.') : 'Nog geen takes bij een liedje. Deel een hele opname op (hierboven, of bij de avond in <a href="/agenda/geweest">Agenda → Geweest</a>), of voeg een opname toe met <b>Toevoegen</b>.'}</p></div>` : '';
-  const hint = month && songs.length ? `<p class="small rs-hint">${icon('search')} Gemarkeerd: de takes uit die maand. Tik een liedje om ze te horen.</p>` : '';
-  const head = songs.length ? `<div class="rs-songsh"><h3 class="rs-h">${icon('note')} Per liedje</h3>${legendSvg(legend)}</div>` : '';
+  const empty = !songs.length && !(ov.counts && (ov.counts.whole || ov.counts.loose)) ? `<div class="rl-empty"><p>${q.trim() ? (month ? uiText('uiOpnames.geenTakesInDieMaand') : uiText('uiOpnames.geenLiedjeMetOpnamesDat')) : `${uiText('uiOpnames.nogGeenTakesBijEen')} <a href="/agenda/geweest">${uiText('uiOpnames.agendaGeweest')}</a>${uiText('uiOpnames.ofVoegEenOpnameToe')} <b>${uiText('firstbook.add')}</b>.`}</p></div>` : '';
+  const hint = month && songs.length ? `<p class="small rs-hint">${icon('search')} ${uiText('uiOpnames.gemarkeerdDeTakesUitDie')}</p>` : '';
+  const head = songs.length ? `<div class="rs-songsh"><h3 class="rs-h">${icon('note')} ${uiText('uiLiedjes.perLiedje')}</h3>${legendSvg(legend)}</div>` : '';
   const shortcuts = wholesHtml(ov, q) + looseHtml(ov, q);
   return `${shortcuts ? `<div class="rs-preview">${shortcuts}</div>` : ''}${hint}${head}<div class="rs-rows${phone ? ' phone' : ''}">${rows}</div>${empty}`;
 }
 
 function songLine(s: OvSong, width: number, phone: boolean, hi?: Set<string>): string {
   const lay = layout(s.takes, { width, height: 46, base: 3, step: 1.3, pad: 10, axis: 15 });
-  const label = (key: string) => { const t = s.takes.find(x => x.key === key); return t ? esc(`${dayFmt(t.day, { day: 'numeric', month: 'short', year: 'numeric' })} · ${ORIGIN_NL[t.origin] ?? 'Opname'}`) : '' };
+  const label = (key: string) => { const t = s.takes.find(x => x.key === key); return t ? esc(`${dayFmt(t.day, { day: 'numeric', month: 'short', year: 'numeric' })} · ${ORIGIN_NL[t.origin] ?? uiText('firstcard.recording')}`) : '' };
   return growthSvg(lay, songInk(s.id), phone ? { hi } : { hi, label: d => label(d.key) });
 }
 

@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Confirm missing plays after rehearsal. Only explicit extra occurrences
 // travel to the server, never a reconstructed copy of the night's history.
 import { api, esc, inspector, owner, toast } from './core.ts';
@@ -12,15 +13,15 @@ interface Review { base: string; day: string; place: string; existing?: Played; 
 
 function choice(s: ReviewSong) {
   const available = s.missing ? 0 : s.done - s.logged;
-  const name = s.missing ? 'Liedje niet meer beschikbaar' : s.title || 'Naamloos';
+  const name = s.missing ? uiText('uiAgenda.liedjeNietMeerBeschikbaar') : s.title || uiText('firstday.untitled');
   const sections = [...new Set(s.sections)].join(', ');
   return `<li><span><b>${esc(name)}</b>
-    <small>${s.done}× afgevinkt · ${s.logged}× in Gespeeld</small>
+    <small>${s.done}× afgevinkt · ${s.logged}${uiText('uiAgenda.inGespeeld')}</small>
     ${sections ? `<small>${esc(sections)}</small>` : ''}</span>
-    ${available > 0 ? `<select data-song="${s.song}" aria-label="Extra keren gespeeld voor ${esc(name)}">
-      <option value="0">Geen</option>
+    ${available > 0 ? `<select data-song="${s.song}" aria-label="${uiAttribute('uiAgenda.extraKerenGespeeldVoor')} ${esc(name)}">
+      <option value="0">${uiText('uiAgenda.geen')}</option>
       ${Array.from({ length: available }, (_, i) => `<option value="${i+1}">+ ${i+1}×</option>`).join('')}
-    </select>` : s.missing ? '' : `<span class="small">${icon('check')} Geteld</span>`}
+    </select>` : s.missing ? '' : `<span class="small">${icon('check')} ${uiText('uiAgenda.geteld')}</span>`}
   </li>`;
 }
 
@@ -33,14 +34,14 @@ export async function reviewRehearsal(event: EventLike) {
   panel.replaceChildren(box);
   const current = () => box.isConnected && user === owner();
   function problem(status: number) {
-    const message = status === 409 ? 'De agenda, opname of het logboek is veranderd. Vergelijk opnieuw voor je iets toevoegt.'
-      : status === 403 || status === 404 ? 'Deze repetitie is niet meer beschikbaar.'
-      : 'Vergelijken lukt nu niet. Controleer je verbinding en probeer het opnieuw.';
-    box.innerHTML = `<p role="alert">${message}</p>${status === 403 || status === 404 ? '' : '<button>Opnieuw vergelijken</button>'}`;
+    const message = status === 409 ? uiText('uiAgenda.deAgendaOpnameOfHet')
+      : status === 403 || status === 404 ? uiText('uiAgenda.dezeRepetitieIsNietMeer')
+      : uiText('uiAgenda.vergelijkenLuktNuNietControleer');
+    box.innerHTML = `<p role="alert">${message}</p>${status === 403 || status === 404 ? '' : `<button>${uiText('uiAgenda.opnieuwVergelijken')}</button>`}`;
     const again = box.querySelector('button');
     if (again) { again.onclick = () => void reviewRehearsal(event); again.focus() }
   }
-  box.innerHTML = '<p role="status">Gespeeld ophalen…</p>';
+  box.innerHTML = `<p role="status">${uiText('uiAgenda.gespeeldOphalen')}</p>`;
   const result = await api<Review>('GET', url);
   if (!current()) return;
   if (!result.ok) { problem(result.status); return }
@@ -50,17 +51,17 @@ export async function reviewRehearsal(event: EventLike) {
   const manual = p && !p.auto;
   box.innerHTML = `
     <p class="small">${esc([fmtDay(r.day), r.place].filter(Boolean).join(' · '))}</p>
-    ${p ? `<details class="rrExisting"><summary>${total}× gespeeld · ${manual ? 'Handmatig' : 'Uit de opname'}</summary>
-      <ol>${p.items.map(it => `<li>${esc(it.title || 'Naamloos')}</li>`).join('')}</ol>
-      ${p.note ? `<p class="small">${esc(p.note)}</p>` : ''}</details>` : '<p>Nog niets in Gespeeld voor deze repetitie.</p>'}
-    <h3>Afgevinkt op de agenda</h3>
-    <p class="small">${left ? 'Hoe vaak hebben jullie elk liedje nog extra gespeeld? Alleen een stukje geoefend? Laat dan Geen staan.' : 'Er zijn geen ontbrekende uitvoeringen om toe te voegen.'}</p>
+    ${p ? `<details class="rrExisting"><summary>${total}× gespeeld · ${manual ? 'Handmatig' : uiText('uiLiedjes.uitDeOpname')}</summary>
+      <ol>${p.items.map(it => `<li>${esc(it.title || uiText('firstday.untitled'))}</li>`).join('')}</ol>
+      ${p.note ? `<p class="small">${esc(p.note)}</p>` : ''}</details>` : `<p>${uiText('uiAgenda.nogNietsInGespeeldVoor')}</p>`}
+    <h3>${uiText('uiAgenda.afgevinktOpDeAgenda')}</h3>
+    <p class="small">${left ? uiText('uiAgenda.hoeVaakHebbenJullieElk') : uiText('uiAgenda.erZijnGeenOntbrekendeUitvoeringen')}</p>
     <ul class="rrChoices">${r.songs.map(choice).join('')}</ul>
-    ${left ? `<p class="small">${manual ? 'Je voegt alleen de gekozen uitvoeringen toe. De eerdere lijst en notitie blijven staan.' :
-      'Na toevoegen staat deze avond op handmatig. Nieuwe opnames werken de lijst dan niet meer bij. Met ‘Terug naar opname’ vervang je je aanpassingen door de opname.'}</p>` : ''}
+    ${left ? `<p class="small">${manual ? uiText('uiAgenda.jeVoegtAlleenDeGekozen') :
+      uiText('uiAgenda.naToevoegenStaatDezeAvond')}</p>` : ''}
     <div class="rrActions">
-      ${left ? '<button data-save class="pri" disabled>Toevoegen</button>' : ''}
-      <button data-open>Gespeeld openen</button>
+      ${left ? `<button data-save class="pri" disabled>${uiText('firstbook.add')}</button>` : ''}
+      <button data-open>${uiText('uiAgenda.gespeeldOpenen')}</button>
     </div>
     <p class="small" role="status" aria-live="polite"></p>`;
   const open = box.querySelector<HTMLButtonElement>('[data-open]')!;
@@ -78,8 +79,8 @@ export async function reviewRehearsal(event: EventLike) {
       n += +pick.value;
     }
     save.disabled = n === 0 || total + n > 200;
-    save.textContent = n ? `${n}× toevoegen` : 'Toevoegen';
-    status.textContent = total + n > 200 ? 'Maximaal 200 uitvoeringen per avond.' : n ? `Nieuw totaal voor deze avond: ${total+n}× gespeeld.` : '';
+    save.textContent = n ? `${n}${uiText('uiAgenda.toevoegen2')}` : uiText('firstbook.add');
+    status.textContent = total + n > 200 ? 'Maximaal 200 uitvoeringen per avond.' : n ? `${uiText('uiAgenda.nieuwTotaalVoorDezeAvond')} ${total+n}× gespeeld.` : '';
   };
   save.onclick = async () => {
     if (!current() || save.disabled) return;
@@ -88,7 +89,7 @@ export async function reviewRehearsal(event: EventLike) {
     if (saved.ok && owner() === user) refreshPlayed();
     if (!current()) return;
     if (!saved.ok) { problem(saved.status); return }
-    toast('Toegevoegd aan Gespeeld.', 3000, 'nod');
+    toast(uiText('uiAgenda.toegevoegdAanGespeeld'), 3000, 'nod');
     void markPlayed({ event });
   };
 }

@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Verbeteren on Podium (P58 B12): a long press on a chord or a line opens the song's text in a
 // dialog over Podium, with the caret on that line. Podium stays open underneath, on the same page
 // or chunk, so a Samen session goes on as it was; saving makes a new revision the usual way, and
@@ -26,9 +27,9 @@ export function stageFix(o: StageFix): Promise<boolean> {
   d.id = 'stageFix'; d.className = 'dlg'; d.setAttribute('aria-labelledby', 'sfT');
   d.innerHTML = `<form method="dialog"><h2 id="sfT">${icon('pencil')}<span>${esc(o.title)}</span></h2>
     ${o.note ? `<p class="small">${esc(o.note)}</p>` : ''}
-    <textarea id="sfText" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Liedtekst met akkoorden"></textarea>
+    <textarea id="sfText" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="${uiAttribute('uiLiedjes.liedtekstMetAkkoorden')}"></textarea>
     <p class="small sfmsg" hidden></p>
-    <div class="dlga"><button type="button" data-a="cancel">Annuleren</button><button type="button" class="pri" data-a="save">Bewaren</button></div></form>`;
+    <div class="dlga"><button type="button" data-a="cancel">${uiText('firstsub.cancel')}</button><button type="button" class="pri" data-a="save">${uiText('firstcard.save')}</button></div></form>`;
   document.body.append(d);
   const ta = d.querySelector<HTMLTextAreaElement>('#sfText')!, msg = d.querySelector<HTMLElement>('.sfmsg')!;
   ta.value = o.text;

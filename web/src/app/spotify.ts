@@ -1,3 +1,4 @@
+import { localizeLabel, t as uiText, uiTable } from './i18n.ts';
 // A member's own Spotify (DESIGN §7.0c), shown only while the administrator
 // offers it (Beheer → Zoekdiensten → Spotify):
 //   Ik → Instellingen → Diensten   link, unlink, expiry (this file: spotifyHtml/wireSpotify)
@@ -43,16 +44,16 @@ export async function startSpotifyLink(feature?: 'play', back?: string): Promise
   if (r.status === 403 && (r.j as any)?.reauth) { if (!await reauth()) return; r = await api('POST', '/api/spotify/link', body) }
   if (r.ok && r.j.url) { location.assign(r.j.url); return }
   if (r.j?.seats_full) { nav('/ik/instellingen#diensten'); toast(t('slot.full'), 7000); return }
-  toast(r.j?.unavailable ? 'Spotify is op deze server nu niet beschikbaar.' : 'Koppelen lukt nu niet. Probeer het later opnieuw.', 7000);
+  toast(r.j?.unavailable ? uiText('uiOpnames.spotifyIsOpDezeServer') : uiText('uiOpnames.koppelenLuktNuNietProbeer'), 7000);
 }
 
-const RESULT: Record<string, [string, 'sing' | undefined]> = {
+const RESULT: Record<string, [string, 'sing' | undefined]> = uiTable(() => ({
   gekoppeld: ['Spotify gekoppeld.', 'sing'],
-  geweigerd: ['Koppelen geannuleerd. Er is niets bewaard.', undefined],
-  fout: ['Koppelen met Spotify lukte niet. Probeer het later opnieuw.', undefined],
-  spelen: ['Hele nummers via je Spotify staan aan. Druk op afspelen.', 'sing'],
-  'spelen-geweigerd': ['Geen toestemming gegeven. De speler speelt fragmenten; aanzetten kan later in Ik → Instellingen.', undefined],
-};
+  geweigerd: [uiText('uiOpnames.koppelenGeannuleerdErIsNiets'), undefined],
+  fout: [uiText('uiOpnames.koppelenMetSpotifyLukteNiet'), undefined],
+  spelen: [uiText('uiOpnames.heleNummersViaJeSpotify'), 'sing'],
+  'spelen-geweigerd': [uiText('uiOpnames.geenToestemmingGegevenDeSpeler'), undefined],
+}));
 
 /** The link's state for the dock: loaded once per page, refreshed by Instellingen. */
 let asked: Promise<Status | null> | null = null;
@@ -67,14 +68,15 @@ export const playGranted = (s: Status | null) => !!s?.features?.includes('play')
 /** Linked now (Instellingen shows the whole-songs rows then). */
 export const spotifyLinked = () => status?.state === 'linked';
 
-const CONSENT = 'Akkoord vraagt Spotify om muziek af te spelen in deze browser en op je eigen Spotify-apparaten. Daarvoor moet je bij Spotify ook je naam en e-mailadres laten zien; Akkoord vraagt die nooit op en bewaart niets van Spotify. Werkt alleen met Spotify Premium.';
+let CONSENT: string;
+localizeLabel(() => { CONSENT = uiText('uiOpnames.akkoordVraagtSpotifyOmMuziek') });
 
 /** Zet Hele nummers aan: the switch on, and Spotify's consent for the play scopes when it is still missing. */
 export async function askWholeSongs(): Promise<void> {
   if (!settings.spPlay) setSetting('spPlay', true);
   const s = await spotifyStatus();
-  if (s?.state === 'linked' && playGranted(s)) { toast('Hele nummers via je Spotify staan aan. Druk op afspelen.', 5000, 'sing'); return }
-  const ok = await modal({ title: 'Hele nummers via je Spotify', ok: 'Naar Spotify', note: CONSENT });
+  if (s?.state === 'linked' && playGranted(s)) { toast(uiText('uiOpnames.heleNummersViaJeSpotify'), 5000, 'sing'); return }
+  const ok = await modal({ title: uiText('uiOpnames.heleNummersViaJeSpotify2'), ok: uiText('setlist.spotify'), note: CONSENT });
   if (!ok) return;
   await startSpotifyLink('play', location.pathname);
 }
@@ -99,34 +101,34 @@ export function spotifyHtml(): string {
   const s = status;
   if (!s?.enabled) return '';
   style();
-  const seats = s.seats ? `${Math.max(0, s.seats.total - s.seats.used)} van ${s.seats.total} vrij` : '';
-  const share = `<details class="spshare"><summary class="small">Wat deelt Akkoord met Spotify?</summary>
-    <p class="small">Alleen de naam van een afspeellijst die jij ziet en kiest, de Spotify-nummers die al bij jullie liedjes staan en, bij hele nummers, waar in het nummer je bent. Nooit teksten, akkoorden, bandnamen of leden. Akkoord bewaart je koppeling versleuteld, zet afspeellijsten niet op je profiel en bewaart niets van wat Spotify terugstuurt (geen naam, e-mailadres of apparaten).</p></details>`;
+  const seats = s.seats ? `${Math.max(0, s.seats.total - s.seats.used)} ${uiText('uiAgenda.van')} ${s.seats.total} vrij` : '';
+  const share = `<details class="spshare"><summary class="small">${uiText('uiOpnames.watDeeltAkkoordMetSpotify')}</summary>
+    <p class="small">${uiText('uiOpnames.alleenDeNaamVanEen')}</p></details>`;
   let body: string;
   if (s.state === 'linked') {
     const left = s.expires_at ? Math.ceil((s.expires_at - Date.now() / 1000) / 86400) : 99;
-    body = `<p data-sp-state="linked"><b>Gekoppeld</b> <span class="small">sinds ${esc(day(s.linked_at))}</span></p>
-      <p class="small">Gebruikt voor: ${[s.features?.includes('playlists') ? 'afspeellijsten maken' : '', playGranted(s) ? 'hele nummers afspelen' : ''].filter(Boolean).join(' en ') || 'nog niets'}.</p>
+    body = `<p data-sp-state="linked"><b>${uiText('uiOpnames.gekoppeld')}</b> <span class="small">sinds ${esc(day(s.linked_at))}</span></p>
+      <p class="small">${uiText('uiOpnames.gebruiktVoor')} ${[s.features?.includes('playlists') ? uiText('uiOpnames.afspeellijstenMaken') : '', playGranted(s) ? uiText('uiOpnames.heleNummersAfspelen') : ''].filter(Boolean).join(' en ') || uiText('uiOpnames.nogNiets')}.</p>
       <p class="small" data-sp-play>${playGranted(s)
-        ? 'Hele nummers spelen via je eigen Spotify (Premium): hier in de browser of op je Spotify-app. Kies hieronder hoe.'
-        : `Hele nummers spelen via je eigen Spotify (Premium) als je dat aanzet. Akkoord vraagt Spotify daar eerst toestemming voor. <button class="sm" data-sp="play">Zet Hele nummers aan</button>`}</p>
-      ${left <= 14 ? `<p class="small" data-sp-soon>Verloopt over ${left} dag${left === 1 ? '' : 'en'}. Spotify vraagt elk half jaar opnieuw toestemming. <button class="sm" data-sp="link">Vernieuwen</button></p>` : ''}
+        ? uiText('uiOpnames.heleNummersSpelenViaJe')
+        : `${uiText('uiOpnames.heleNummersSpelenViaJe2')} <button class="sm" data-sp="play">${uiText('uiOpnames.zetHeleNummersAan')}</button>`}</p>
+      ${left <= 14 ? `<p class="small" data-sp-soon>${uiText('uiOpnames.verlooptOver')} ${left} dag${left === 1 ? '' : 'en'}${uiText('uiOpnames.spotifyVraagtElkHalfJaar')} <button class="sm" data-sp="link">${uiText('uiLiedjes.vernieuwen')}</button></p>` : ''}
       ${share}
-      <div class="row"><button data-sp="unlink">Ontkoppelen</button><a class="small" href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener noreferrer">Ook bij Spotify intrekken ${icon('open')}</a></div>`;
+      <div class="row"><button data-sp="unlink">${uiText('uiLiedjes.ontkoppelen')}</button><a class="small" href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener noreferrer">${uiText('uiOpnames.ookBijSpotifyIntrekken')} ${icon('open')}</a></div>`;
   } else {
     const full = !!s.seats && s.seats.used >= s.seats.total;
-    body = `${s.state === 'expired' ? `<p data-sp-state="expired"><b>Verlopen</b> <span class="small">op ${esc(day(s.ended_at))}. Spotify vraagt elk half jaar opnieuw toestemming.</span></p>`
-        : '<p data-sp-state="none"><b>Niet gekoppeld</b></p>'}
-      <p class="small">Koppel je eigen Spotify om setlijsten en je werklijst als afspeellijst in je Spotify op te slaan, niet op je profiel. Akkoord krijgt alleen toegang tot wat je hier gebruikt. Ontkoppelen kan altijd.</p>
+    body = `${s.state === 'expired' ? `<p data-sp-state="expired"><b>${uiText('uiOpnames.verlopen')}</b> <span class="small">${uiText('uiLiedjes.op')} ${esc(day(s.ended_at))}${uiText('uiOpnames.spotifyVraagtElkHalfJaar')}</span></p>`
+        : `<p data-sp-state="none"><b>${uiText('uiLiedjes.nietGekoppeld')}</b></p>`}
+      <p class="small">${uiText('uiOpnames.koppelJeEigenSpotifyOm')}</p>
       ${share}
-      <div class="row"><button class="pri" data-sp="link"${full || !s.ready ? ' disabled' : ''}>${s.state === 'expired' ? 'Opnieuw koppelen' : 'Spotify koppelen'}</button><span class="small">${!s.ready ? 'Spotify is op deze server nu niet beschikbaar.' : full ? '' : 'Plekken: ' + seats}</span></div>
+      <div class="row"><button class="pri" data-sp="link"${full || !s.ready ? ' disabled' : ''}>${s.state === 'expired' ? uiText('uiOpnames.opnieuwKoppelen') : uiText('uiOpnames.spotifyKoppelen')}</button><span class="small">${!s.ready ? uiText('uiOpnames.spotifyIsOpDezeServer') : full ? '' : 'Plekken: ' + seats}</span></div>
       ${s.slot ? `<div class="row"><span role="status" data-sp-pending>${esc(t('slot.sent'))}</span>
           <button class="sm" data-sp="withdraw" data-slot="${s.slot}">${esc(t('slot.withdraw'))}</button></div>`
         : s.ready ? `<div class="row"><span class="small">${esc(t(full ? 'slot.full' : 'slot.hint'))}</span>
           <button data-sp="ask">${esc(t('slot.ask'))}</button></div>` : ''}`;
   }
-  const value = s.state === 'linked' ? 'Gekoppeld' : s.state === 'expired' ? 'Verlopen' : 'Niet gekoppeld';
-  return row({ id: 'spotify', label: 'Spotify', labelId: 'diensten', value, cls: 'spcard', attrs: 'data-field="spotify"', words: 'spotify afspeellijst playlist koppelen diensten',
+  const value = s.state === 'linked' ? 'Gekoppeld' : s.state === 'expired' ? 'Verlopen' : uiText('uiLiedjes.nietGekoppeld');
+  return row({ id: 'spotify', label: 'Spotify', labelId: 'diensten', value, cls: 'spcard', attrs: 'data-field="spotify"', words: uiText('uiOpnames.spotifyAfspeellijstPlaylistKoppelenDiensten'),
     open: s.state === 'expired', editor: body });
 }
 
@@ -171,7 +173,7 @@ export function wireSpotify(root: HTMLElement, redraw: () => void) {
         note: 'Akkoord vergeet je Spotify-koppeling en de afspeellijsten die het voor je bijhield. De afspeellijsten zelf blijven in Spotify staan. Wil je Akkoord ook bij Spotify de toegang ontnemen? Dat doe je op spotify.com bij Apps.' });
       if (!ok) return;
       const r = await api('DELETE', '/api/spotify/link');
-      if (!r.ok) { toast('Ontkoppelen lukte niet. Probeer het opnieuw.'); return }
+      if (!r.ok) { toast(uiText('uiOpnames.ontkoppelenLukteNietProbeerHet')); return }
       if (app.me) app.me.spotify = 'none';
       toast('Spotify ontkoppeld.', 4000);
       status = null;
@@ -185,28 +187,28 @@ export function wireSpotify(root: HTMLElement, redraw: () => void) {
 interface Preview { name: string; songs: PlaylistSong[]; state: string; playlist: { id: string; url: string; tracks: string[] } | null }
 type SaveRes = { id: string; url: string; count: number; created: boolean; profile?: boolean } & Record<string, unknown>;
 
-const MSG: Record<string, string> = {
-  relink: 'Je Spotify-koppeling is verlopen. Opnieuw koppelen?',
-  consent: 'Akkoord vraagt Spotify om afspeellijsten te mogen maken.',
-  gone: 'De afspeellijst bestaat niet meer in Spotify. Nieuwe maken?',
-  quota: 'Spotify heeft deze server even afgeremd. Probeer het later.',
-  plek: 'Je Spotify-account moet eerst worden toegevoegd door de beheerder.',
-  empty: 'Geen van deze liedjes heeft een Spotify-link.',
-};
+const MSG: Record<string, string> = uiTable(() => ({
+  relink: uiText('uiOpnames.jeSpotifyKoppelingIsVerlopen'),
+  consent: uiText('uiOpnames.akkoordVraagtSpotifyOmAfspeellijsten'),
+  gone: uiText('uiOpnames.deAfspeellijstBestaatNietMeer'),
+  quota: uiText('uiOpnames.spotifyHeeftDezeServerEven'),
+  plek: uiText('uiOpnames.jeSpotifyAccountMoetEerst'),
+  empty: uiText('uiOpnames.geenVanDezeLiedjesHeeft'),
+}));
 
 // Spotify's `public` flag is only the profile listing; who can open the
 // playlist (anyone with its link) only the Spotify app changes. Said plainly.
-const VIS = {
-  preview: 'Komt niet op je profiel. Wie de link heeft, kan hem wel openen: helemaal privé maken kan alleen in Spotify.',
-  saved: 'Niet op je profiel, wel te openen met de link totdat je in Spotify bij de lijst kiest voor ⋯ → Privé maken.',
-  listed: 'Spotify zet hem toch op je profiel. Haal hem eraf in Spotify bij de lijst: ⋯ → Verwijderen uit profiel.',
-};
+const VIS = uiTable(() => ({
+  preview: uiText('uiOpnames.komtNietOpJeProfiel'),
+  saved: uiText('uiOpnames.nietOpJeProfielWel'),
+  listed: uiText('uiOpnames.spotifyZetHemTochOp'),
+}));
 
 /** A setlist (kind 'setlist', its id) or the werklijst as a playlist off the member's profile. */
 export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0) {
   const q = kind === 'setlist' ? `?kind=setlist&id=${id}` : '?kind=werklijst';
   const r = await api<Preview>('GET', '/api/spotify/playlist' + q);
-  if (!r.ok) { toast(r.status === 0 ? 'Geen verbinding.' : 'Naar Spotify lukt nu niet.'); return }
+  if (!r.ok) { toast(r.status === 0 ? uiText('uiAgenda.geenVerbinding') : uiText('uiOpnames.naarSpotifyLuktNuNiet')); return }
   style();
   const p = r.j, plan = playlistPlan(p.songs), made = p.playlist;
   const linked = p.state === 'linked';
@@ -214,18 +216,18 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
   const { dialog: d, show: showForm } = formDialog('ask'), hid = 'dlg' + uid();
   d.className = 'dlg spdlg'; d.setAttribute('aria-labelledby', hid);
   const change = made ? diffText(playlistDiff(made.tracks, plan.tracks)) : '';
-  d.innerHTML = `<form method="dialog"><h2 id="${hid}">${icon('listen')}<span>${made ? 'Bijwerken in Spotify' : 'Naar Spotify'}</span></h2>
+  d.innerHTML = `<form method="dialog"><h2 id="${hid}">${icon('listen')}<span>${made ? uiText('uiOpnames.bijwerkenInSpotify') : uiText('setlist.spotify')}</span></h2>
     <p><b>${esc(p.name)}</b><br><span class="small">${p.songs.length} nummer${p.songs.length === 1 ? '' : 's'}</span></p>
-    <p class="small" data-sp-count>${icon('check')} ${plan.tracks.length} met Spotify-link${plan.missing.length ? ` · ${icon('warn')} ${plan.missing.length} zonder link` : ''}</p>
-    ${plan.missing.length ? `<ul class="small spmissing">${plan.missing.map(m => `<li><a href="/liedjes/${m.song}" data-sp-song>${esc(m.title || 'Naamloos')}</a></li>`).join('')}</ul>
-      <p class="small">Zet een Spotify-link bij het liedje (bij Bronnen of als <i>Link:</i>) om het mee te nemen.</p>` : ''}
-    ${!linked ? `<p class="small" data-sp-msg>${p.state === 'expired' ? MSG.relink : 'Koppel eerst je eigen Spotify. Dat kan ook in Ik → Instellingen → Diensten.'}</p>`
-      : made ? `<p class="small" data-sp-diff>Al opgeslagen in Spotify · nu: ${esc(change)}. <a href="${esc(made.url)}" target="_blank" rel="noopener noreferrer">Openen in Spotify ${icon('open')}</a></p>`
-      : `<label class="dlgf"><span>Naam</span><input name="name" maxlength="100" value="${esc(p.name)}"></label><p class="small" data-sp-vis>${VIS.preview}</p>`}
+    <p class="small" data-sp-count>${icon('check')} ${plan.tracks.length} met Spotify-link${plan.missing.length ? ` · ${icon('warn')} ${plan.missing.length} ${uiText('uiOpnames.zonderLink')}` : ''}</p>
+    ${plan.missing.length ? `<ul class="small spmissing">${plan.missing.map(m => `<li><a href="/liedjes/${m.song}" data-sp-song>${esc(m.title || uiText('firstday.untitled'))}</a></li>`).join('')}</ul>
+      <p class="small">${uiText('uiOpnames.zetEenSpotifyLinkBij')} <i>${uiText('uiOpnames.link')}</i>${uiText('uiOpnames.omHetMeeTeNemen')}</p>` : ''}
+    ${!linked ? `<p class="small" data-sp-msg>${p.state === 'expired' ? MSG.relink : uiText('uiOpnames.koppelEerstJeEigenSpotify')}</p>`
+      : made ? `<p class="small" data-sp-diff>${uiText('uiOpnames.alOpgeslagenInSpotifyNu')} ${esc(change)}. <a href="${esc(made.url)}" target="_blank" rel="noopener noreferrer">${uiText('uiOpnames.openenInSpotify')} ${icon('open')}</a></p>`
+      : `<label class="dlgf"><span>${uiText('set.name')}</span><input name="name" maxlength="100" value="${esc(p.name)}"></label><p class="small" data-sp-vis>${VIS.preview}</p>`}
     <p class="small" role="status" data-sp-result></p>
-    <div class="dlga"><button type="button" data-sp-close>Sluiten</button>
-      ${!linked ? `<button type="button" class="pri" data-sp-link>${p.state === 'expired' ? 'Opnieuw koppelen' : 'Spotify koppelen'}</button>`
-        : `<button class="pri" data-sp-save${plan.tracks.length ? '' : ' disabled'}>${made ? 'Bijwerken in Spotify' : 'Opslaan in Spotify'}</button>`}</div></form>`;
+    <div class="dlga"><button type="button" data-sp-close>${uiText('firstcard.close')}</button>
+      ${!linked ? `<button type="button" class="pri" data-sp-link>${p.state === 'expired' ? uiText('uiOpnames.opnieuwKoppelen') : uiText('uiOpnames.spotifyKoppelen')}</button>`
+        : `<button class="pri" data-sp-save${plan.tracks.length ? '' : ' disabled'}>${made ? uiText('uiOpnames.bijwerkenInSpotify') : uiText('uiOpnames.opslaanInSpotify')}</button>`}</div></form>`;
   document.body.append(d);
   let done = false;
   const end = () => { if (done) return; done = true; if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }) };
@@ -247,14 +249,14 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
   const save = async (fresh = false) => {
     const btn = d.querySelector<HTMLButtonElement>('[data-sp-save],[data-sp-next]');
     if (btn) btn.disabled = true;
-    out.textContent = 'Bezig met opslaan in Spotify…';
+    out.textContent = uiText('uiOpnames.bezigMetOpslaanInSpotify');
     const name = d.querySelector<HTMLInputElement>('input[name=name]')?.value.trim() || p.name;
     const res: ApiRes<SaveRes> = await api('POST', '/api/spotify/playlist', { kind, id, name, new: fresh });
     if (!d.isConnected) return;
     if (btn) btn.disabled = false;
     if (res.ok) {
-      out.innerHTML = `${res.j.created ? 'Afspeellijst opgeslagen in Spotify' : 'Afspeellijst bijgewerkt in Spotify'} (${res.j.count} nummer${res.j.count === 1 ? '' : 's'}). <a data-sp-open href="${esc(res.j.url)}" target="_blank" rel="noopener noreferrer">Openen in Spotify ${icon('open')}</a><br><span data-sp-vis>${res.j.profile ? VIS.listed : VIS.saved}</span>`;
-      toast(res.j.profile ? 'Opgeslagen in Spotify, maar hij staat op je profiel.' : res.j.created ? 'Afspeellijst opgeslagen in Spotify.' : 'Afspeellijst bijgewerkt in Spotify.', res.j.profile ? 7000 : 4000, res.j.profile ? 'nod' : 'sing');
+      out.innerHTML = `${res.j.created ? 'Afspeellijst opgeslagen in Spotify' : 'Afspeellijst bijgewerkt in Spotify'} (${res.j.count} nummer${res.j.count === 1 ? '' : 's'}). <a data-sp-open href="${esc(res.j.url)}" target="_blank" rel="noopener noreferrer">${uiText('uiOpnames.openenInSpotify')} ${icon('open')}</a><br><span data-sp-vis>${res.j.profile ? VIS.listed : VIS.saved}</span>`;
+      toast(res.j.profile ? uiText('uiOpnames.opgeslagenInSpotifyMaarHij') : res.j.created ? uiText('uiOpnames.afspeellijstOpgeslagenInSpotify') : uiText('uiOpnames.afspeellijstBijgewerktInSpotify'), res.j.profile ? 7000 : 4000, res.j.profile ? 'nod' : 'sing');
       // Done: what is left is opening it in Spotify or closing the sheet.
       d.querySelector('[data-sp-save]')?.remove();
       d.querySelector('label.dlgf')?.remove();
@@ -262,10 +264,10 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
       return;
     }
     const j = res.j as Record<string, unknown> | null;
-    if (j?.gone) { ask(MSG.gone, 'Nieuwe maken', () => void save(true)); return }
-    if (j?.relink) { if (app.me) app.me.spotify = 'expired'; ask(MSG.relink, 'Opnieuw koppelen', link); return }
+    if (j?.gone) { ask(MSG.gone, uiText('uiOpnames.nieuweMaken'), () => void save(true)); return }
+    if (j?.relink) { if (app.me) app.me.spotify = 'expired'; ask(MSG.relink, uiText('uiOpnames.opnieuwKoppelen'), link); return }
     if (j?.consent) { ask(MSG.consent, 'Toestemming geven', link); return }
-    out.textContent = j?.quota ? MSG.quota : j?.plek ? MSG.plek : j?.empty ? MSG.empty : res.status === 0 ? 'Geen verbinding.' : 'Geen verbinding met Spotify. Probeer het later.';
+    out.textContent = j?.quota ? MSG.quota : j?.plek ? MSG.plek : j?.empty ? MSG.empty : res.status === 0 ? uiText('uiAgenda.geenVerbinding') : uiText('uiOpnames.geenVerbindingMetSpotifyProbeer');
   };
   d.querySelector('form')!.onsubmit = e => { e.preventDefault(); if (d.querySelector('[data-sp-save]')) void save() };
   showForm();

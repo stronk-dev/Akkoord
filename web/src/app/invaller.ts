@@ -1,3 +1,4 @@
+const yesClass = 'kan';
 import { invalReason } from './invalreason.ts';
 import { t as tx, locale } from './i18n.ts';
 import { euro, parseEuro } from './potmoney.ts';
@@ -163,9 +164,9 @@ function questionHtml(q: Question) {
     q.curfew && tx('chart.curfew')+' '+q.curfew].filter(Boolean).join(' · ');
   let acts: string;
   if (q.picked) {
-    acts = `<span class="ivstate kan">${icon('check')} ${tx('firstsub.chosen', { band: esc(q.band) })}</span>${q.conv ? `<button class="sm pri" data-iv="conv" data-conv="${q.conv}">${icon('chat')} ${tx('firstsub.yourChat')}</button>` : ''}`;
+    acts = `<span class="ivstate ${yesClass}">${icon('check')} ${tx('firstsub.chosen', { band: esc(q.band) })}</span>${q.conv ? `<button class="sm pri" data-iv="conv" data-conv="${q.conv}">${icon('chat')} ${tx('firstsub.yourChat')}</button>` : ''}`;
   } else if (q.answer === 'kan') {
-    acts = `<span class="ivstate kan">${icon('check')} ${tx('firstsub.yes')}</span><span class="ivfine">${jam ? tx('firstsub.signed') : tx('firstsub.bandPicks')}</span>
+    acts = `<span class="ivstate ${yesClass}">${icon('check')} ${tx('firstsub.yes')}</span><span class="ivfine">${jam ? tx('firstsub.signed') : tx('firstsub.bandPicks')}</span>
       <button class="sm" data-iv="niet" data-q="${q.id}">${tx('firstsub.noAfterAll')}</button>${jam && q.event ? `<a class="btn sm" href="/scene/${q.event}">${icon('calendar')} ${tx('firstsub.theJam')}</a>` : ''}`;
   } else if (q.answer === 'niet') {
     acts = `<span class="ivstate">${icon('x')} ${tx('firstsub.no')}</span><button class="sm" data-iv="kan" data-q="${q.id}">${tx('firstsub.yesAfterAll')}</button>`;

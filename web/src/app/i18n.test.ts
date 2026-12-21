@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { negotiate, format, pseudo, lookup, pluralKey, useLanguage, t, tn, loadLanguage, LANGS, MACHINE, type Dict, type Lang } from './i18n.ts';
+import { negotiate, format, pseudo, lookup, pluralKey, useLanguage, t, tn, uiAttribute, uiTable, loadLanguage, LANGS, MACHINE, type Dict, type Lang } from './i18n.ts';
 
 const root = new URL('../../i18n/', import.meta.url);
 const cat = (l: string): Dict => JSON.parse(readFileSync(new URL(l + '.json', root), 'utf8'));
@@ -113,6 +113,12 @@ test('product names follow the glossary of each language; Akkoord and chord name
       const re = new RegExp('(?<![\\p{L}])' + term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}])', cased ? 'u' : 'iu');
       for (const [k, v] of Object.entries(nl)) {
         if (!re.test(strip(v)) || !(k in c)) continue;
+        // Akkoord also means a chord on the music sheet. Check that
+        // these specific actions use the musical term in every language.
+        if (term === 'Akkoord' && /^ui(?:Liedjes|Opnames)\.akkoord(?:NaarRechts|NaarLinks|Aanpassen|Wijzigen|Verwijderen|VerwijderenDelete)$/.test(k)) {
+          assert.match(c[k], l==='en'?/chord/i:l==='de'?/Akkord/:/accord/i);
+          continue;
+        }
         // German distinguishes the whole instrument family from the keyboard part.
         if (l === 'de' && k === 'family.keys' && term === 'Toetsen') {
           assert.equal(c[k], 'Tasteninstrumente');
@@ -353,4 +359,17 @@ test('musical roles, rehearsal status, recordings and releases keep distinct nam
       assert.ok(glossary[term], language + ' ' + term);
     }
   }
+});
+
+test('static choice lists and attribute labels follow the account on every switch', () => {
+  const build = () => [[1, t('rail.oefenen')]];
+  useLanguage('nl', null);
+  const items = uiTable(build);
+  const dutch = items[0][1];
+  try {
+    useLanguage('en', { 'rail.oefenen': 'Play "A&B" <again>' });
+    assert.equal(items[0][1], 'Play "A&B" <again>');
+    assert.equal(uiAttribute('rail.oefenen'), 'Play &quot;A&amp;B&quot; &lt;again&gt;');
+  } finally { useLanguage('nl', null) }
+  assert.equal(items[0][1], dutch);
 });

@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // The recording and the editor share one per-member review queue. Never
 // advance its cursor when merely mounting the badge or dismissing the dialog.
 import { t as labelText } from './i18n.ts';
@@ -17,22 +18,22 @@ interface Host {
   save: (doc:Edit, rev:number) => Promise<boolean>;
   title: (song:number) => string;
 }
-const names = {
-  added:'Liedje toegevoegd',removed:'Liedje verwijderd',split:'Segment gesplitst',merged:'Segmenten samengevoegd',
-  edge:'Grens verschoven',rename:'Naam gewijzigd',link:'Koppeling gewijzigd',skip:'Overslaan',gain:'Volume gewijzigd',
-  norm:'Normaliseren',marks:'Markering gewijzigd',omit:'Weglaten bij publiceren',keep:'Bewaren',
-};
+const names = uiTable(() => ({
+  added:uiText('uiOpnames.liedjeToegevoegd'),removed:uiText('uiOpnames.liedjeVerwijderd'),split:uiText('uiOpnames.segmentGesplitst'),merged:uiText('uiOpnames.segmentenSamengevoegd'),
+  edge:uiText('uiOpnames.grensVerschoven'),rename:uiText('uiOpnames.naamGewijzigd'),link:uiText('uiOpnames.koppelingGewijzigd'),skip:uiText('tour.skip'),gain:uiText('uiOpnames.volumeGewijzigd'),
+  norm:'Normaliseren',marks:uiText('uiOpnames.markeringGewijzigd'),omit:uiText('uiOpnames.weglatenBijPubliceren'),keep:uiText('firstcard.save'),
+}));
 const num = (n:number) => n.toLocaleString('nl-NL',{maximumFractionDigits:3});
-const author = (c:Review)=>c.by.name || (c.by.author ? 'een bandlid' : 'Akkoord');
+const author = (c:Review)=>c.by.name || (c.by.author ? uiText('uiOpnames.eenBandlid') : 'Akkoord');
 const fmt = (c: Review, value:string, host:Host) => {
   if(c.kind==='edge')return clockT(+value);
   if(c.kind==='gain')return num(+value)+' dB';
   if(c.kind==='link'){
     const [song,version,item]=value.split('/').map(Number);
-    return song ? (host.title(song)||'Liedje '+song)+(version?' · versie '+version:'')+(item>=0?' · plek '+(item+1):'') : 'Geen liedje';
+    return song ? (host.title(song)||`${uiText('uiLiedjes.liedje')} `+song)+(version?' · versie '+version:'')+(item>=0?' · plek '+(item+1):'') : uiText('uiOpnames.geenLiedje');
   }
-  if(['skip','norm','keep','omit'].includes(c.kind))return value==='true'?'Aan':'Uit';
-  return value||'Geen';
+  if(['skip','norm','keep','omit'].includes(c.kind))return value==='true'?uiText('common.on'):uiText('firstday.off');
+  return value||uiText('uiAgenda.geen');
 };
 let closeStale: (()=>void) | undefined;
 export const checkReview = () => closeStale?.();
@@ -55,13 +56,13 @@ export async function changeBadge(el: HTMLElement, rec: Rec, host: Host) {
   if(!items.length)return;
   const authors=[...new Set(items.map(author))];
   const count=items.length===1?'1 wijziging':items.length+' wijzigingen';
-  el.innerHTML=`<div><span>${count} sinds je laatste keer <small>door ${esc(authors[0])}${authors.length>1?' en anderen':''}</small></span>
-    <button class="sm">Wijzigingen bekijken ${icon('right')}</button></div>`;
+  el.innerHTML=`<div><span>${count} ${uiText('uiOpnames.sindsJeLaatsteKeer')} <small>${uiText('uiAgenda.door')} ${esc(authors[0])}${authors.length>1?' en anderen':''}</small></span>
+    <button class="sm">${uiText('uiOpnames.wijzigingenBekijken')} ${icon('right')}</button></div>`;
   el.querySelector('button')!.onclick=()=>{
-    if(!host.current() || rec.rev!==rev || !host.canReview()) {toast('Wacht tot de opname is opgeslagen.');return}
+    if(!host.current() || rec.rev!==rev || !host.canReview()) {toast(uiText('uiOpnames.wachtTotDeOpnameIs'));return}
     openChanges(rec,rev,host,history,items,async()=>{
       const res=await api('POST',path+'/seen',{rev},true);
-      if(!res.ok){toast(res.status===409?'Er zijn nieuwe wijzigingen. Open de opname opnieuw.':'Gezien opslaan is niet gelukt.');return false}
+      if(!res.ok){toast(res.status===409?uiText('uiOpnames.erZijnNieuweWijzigingenOpen'):uiText('uiOpnames.gezienOpslaanIsNietGelukt'));return false}
       if(el.dataset.rev===String(rev))el.replaceChildren();
       return true;
     });
@@ -75,15 +76,15 @@ function openChanges(r:Rec,rev:number,host:Host,history:Snapshot[],items:Review[
   const d=document.createElement('dialog');
   d.id='recReview';
   d.setAttribute('aria-labelledby','rcTitle');
-  d.innerHTML=`<header><strong id="rcTitle">Wijzigingen bekijken</strong><button class="sm" data-action="close" aria-label="Sluiten">${icon('x')}</button></header>
+  d.innerHTML=`<header><strong id="rcTitle">${uiText('uiOpnames.wijzigingenBekijken')}</strong><button class="sm" data-action="close" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></header>
    <div class="rc-body">
     <article aria-live="polite"></article>
-    <div class="rc-graph"><canvas aria-label="Golfvorm met de oude en nieuwe indeling"></canvas><i hidden></i></div>
+    <div class="rc-graph"><canvas aria-label="${uiAttribute('uiOpnames.golfvormMetDeOudeEn')}"></canvas><i hidden></i></div>
     <div class="rc-play"><button data-action="before" aria-keyshortcuts="V"></button><button data-action="after" aria-keyshortcuts="N"></button></div>
     <p class="rc-status small" role="status"></p>
-    <div class="rc-actions"><button data-action="restore">${icon('undo')} Terugzetten</button><button data-action="seen">${icon('check')} Alles gezien</button></div>
+    <div class="rc-actions"><button data-action="restore">${icon('undo')} ${uiText('uiLiedjes.terugzetten')}</button><button data-action="seen">${icon('check')} ${uiText('uiOpnames.allesGezien')}</button></div>
    </div>
-   <footer><button data-action="prev" aria-keyshortcuts="ArrowLeft">${icon('left')} Vorige</button><button class="pri" data-action="next" aria-keyshortcuts="ArrowRight"></button></footer>`;
+   <footer><button data-action="prev" aria-keyshortcuts="ArrowLeft">${icon('left')} ${uiText('firstmovie.prev')}</button><button class="pri" data-action="next" aria-keyshortcuts="ArrowRight"></button></footer>`;
   document.body.append(d);
   const $=(key:string)=>d.querySelector<HTMLButtonElement>(`[data-action="${key}"]`)!;
   const status=d.querySelector<HTMLElement>('.rc-status')!;
@@ -114,7 +115,7 @@ function openChanges(r:Rec,rev:number,host:Host,history:Snapshot[],items:Review[
         const a=x(ch.start),b=x(ch.end);
         if(i){g.fillStyle=accent;g.globalAlpha=.24;g.fillRect(a,y,b-a,22);g.globalAlpha=1}
         g.strokeRect(a+1,y,Math.max(1,b-a-2),22);
-        if(b-a>40){g.fillStyle=style.color;g.font='600 12px Inter, sans-serif';g.fillText(ch.title||'Liedje',a+5,y+15,b-a-10)}
+        if(b-a>40){g.fillStyle=style.color;g.font='600 12px Inter, sans-serif';g.fillText(ch.title||uiText('uiLiedjes.liedje'),a+5,y+15,b-a-10)}
       }
       for(const k of doc.skips) {
         const a=x(k.start),b=x(k.end);
@@ -129,7 +130,7 @@ function openChanges(r:Rec,rev:number,host:Host,history:Snapshot[],items:Review[
   }
   function controls(){
     for(const [i,k] of ['before','after'].entries()){
-      $(k).innerHTML=icon(active===i?'pause':'play')+(i?' Na':' Voor')+` <kbd>${i?'N':'V'}</kbd>`;
+      $(k).innerHTML=icon(active===i?'pause':'play')+(i?' Na':` ${uiText('firstchannel.for')}`)+` <kbd>${i?'N':'V'}</kbd>`;
       $(k).setAttribute('aria-pressed',String(active===i));
     }
   }
@@ -144,7 +145,7 @@ function openChanges(r:Rec,rev:number,host:Host,history:Snapshot[],items:Review[
     if(was||!current())return;
     const doc=docs[i], at=span(), pieces=audibleSpans(at,doc.skips);
     side=i;
-    if(!pieces.length){status.textContent='Dit hele stuk wordt overgeslagen.';return}
+    if(!pieces.length){status.textContent=uiText('uiOpnames.ditHeleStukWordtOvergeslagen');return}
     touched=true;P.pause();
     P.loadRec({...host.play(doc),short:null});
     P.setEditMode('all');
@@ -163,18 +164,18 @@ function openChanges(r:Rec,rev:number,host:Host,history:Snapshot[],items:Review[
     stop();
     const c=change(), s=span();
     const title=names[c.kind]+(c.delta!=null?` (${c.delta>0?'+':''}${num(c.delta)} s)`:'');
-    d.querySelector('article')!.innerHTML=`<div class="rc-meta"><b>${idx+1} van ${items.length}</b><span>${esc(author(c))} · ${ago(Date.now()-c.by.at*1000)}</span></div>
-      <h2>${title}</h2><div class="rc-diff"><span><small>Voor</small>${esc(fmt(c,c.from,host))}</span><span><small>Na</small>${esc(fmt(c,c.to,host))}</span></div>`;
-    status.textContent=`${clockT(s.start)} – ${clockT(s.end)} · Boven oud · Onder nieuw`;
+    d.querySelector('article')!.innerHTML=`<div class="rc-meta"><b>${idx+1} ${uiText('uiAgenda.van')} ${items.length}</b><span>${esc(author(c))} · ${ago(Date.now()-c.by.at*1000)}</span></div>
+      <h2>${title}</h2><div class="rc-diff"><span><small>${uiText('firstchannel.for')}</small>${esc(fmt(c,c.from,host))}</span><span><small>Na</small>${esc(fmt(c,c.to,host))}</span></div>`;
+    status.textContent=`${clockT(s.start)} – ${clockT(s.end)} ${uiText('uiOpnames.bovenOudOnderNieuw')}`;
     $('prev').disabled=idx===0;
-    $('next').innerHTML=idx===items.length-1?labelText('runband.finish')+' '+icon('check'):'Volgende '+icon('right');
+    $('next').innerHTML=idx===items.length-1?labelText('runband.finish')+' '+icon('check'):`${uiText('firstmovie.next')} `+icon('right');
     $('restore').hidden=!!r.read_only && c.kind!=='marks';
     paint();
   }
   async function act(k:string){
     if(busy)return;
     if(k==='close'){d.close();return}
-    if(!current()){d.close();toast('De opname is gewijzigd. Open de wijzigingen opnieuw.');return}
+    if(!current()){d.close();toast(uiText('uiOpnames.deOpnameIsGewijzigdOpen'));return}
     if(k==='before'||k==='after'){ play(k==='before'?0:1);return }
     if(k==='prev'||(k==='next'&&idx<items.length-1)){
       idx=Math.max(0,idx+(k==='prev'?-1:1));draw();return;
@@ -182,7 +183,7 @@ function openChanges(r:Rec,rev:number,host:Host,history:Snapshot[],items:Review[
     busy=true;stop();
     try {
       if(k==='restore'){
-        if(await host.save(change().restore(),rev)){ d.close();toast('Wijziging teruggezet. De andere bewerkingen zijn bewaard.') }
+        if(await host.save(change().restore(),rev)){ d.close();toast(uiText('uiOpnames.wijzigingTeruggezetDeAndereBewerkingen')) }
       } else if(await seen()) d.close();
     } finally {busy=false}
   }

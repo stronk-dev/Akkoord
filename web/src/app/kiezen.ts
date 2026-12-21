@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Kiezen, step 1 of the song loop (docs/UX.md §1): one route. Proposing makes
 // a song with status Suggestie, and that song carries its conversation: the
 // votes and the discussion are its open proposal (store/kiezen.go). Every
@@ -26,18 +27,18 @@ export { fromShare } from './threads.ts';
  *  new song opens with its Kiezen card. */
 export function proposeSong(pre: Proposal = {}): Promise<number | null> {
   overlegCss();
-  if (!may('beheer')) { toast('Alleen leden stellen liedjes voor aan de band.', 5000); return Promise.resolve(null) }
+  if (!may('beheer')) { toast(uiText('uiLiedjes.alleenLedenStellenLiedjesVoor'), 5000); return Promise.resolve(null) }
   const back = document.activeElement as HTMLElement | null;
   return new Promise(resolve => {
     const { dialog: d, show: showForm } = formDialog('ask'), id = 'dlg' + uid();
     d.className = 'dlg kzdlg'; d.setAttribute('aria-labelledby', id);
-    d.innerHTML = `<form><h2 id="${id}">${icon('bulb')}<span>Liedje voorstellen</span></h2>
-      <p class="small">Het komt als <b>Suggestie</b> in Liedjes. De band luistert, reageert en kiest.</p>
-      <label class="dlgf"><span>Titel</span><input name="title" required maxlength="120" autocomplete="off" value="${esc(pre.title ?? '')}"></label>
-      <label class="dlgf"><span>Artiest <i class="small">(mag leeg)</i></span><input name="artist" maxlength="120" autocomplete="off" value="${esc(pre.artist ?? '')}"></label>
-      <label class="dlgf"><span>Link om te luisteren <i class="small">(Spotify, YouTube; mag leeg)</i></span><input name="link" type="url" inputmode="url" maxlength="500" placeholder="https://…" value="${esc(pre.link ?? '')}"></label>
-      <label class="dlgf"><span>Waarom dit nummer? <i class="small">(mag leeg)</i></span><textarea name="text" rows="2" maxlength="2000">${esc(pre.text ?? '')}</textarea></label>
-      <div class="dlga"><button type="button" value="">Annuleren</button><button class="pri">${icon('bulb')} Voorstellen</button></div></form>`;
+    d.innerHTML = `<form><h2 id="${id}">${icon('bulb')}<span>${uiText('uiLiedjes.liedjeVoorstellen')}</span></h2>
+      <p class="small">${uiText('uiLiedjes.hetKomtAls')} <b>${uiText('songs.stSuggestie')}</b> ${uiText('uiLiedjes.inLiedjesDeBandLuistert')}</p>
+      <label class="dlgf"><span>${uiText('firstbook.title')}</span><input name="title" required maxlength="120" autocomplete="off" value="${esc(pre.title ?? '')}"></label>
+      <label class="dlgf"><span>${uiText('firstbook.artist')} <i class="small">${uiText('uiLiedjes.magLeeg')}</i></span><input name="artist" maxlength="120" autocomplete="off" value="${esc(pre.artist ?? '')}"></label>
+      <label class="dlgf"><span>${uiText('uiLiedjes.linkOmTeLuisteren')} <i class="small">${uiText('uiLiedjes.spotifyYouTubeMagLeeg')}</i></span><input name="link" type="url" inputmode="url" maxlength="500" placeholder="https://…" value="${esc(pre.link ?? '')}"></label>
+      <label class="dlgf"><span>${uiText('uiLiedjes.waaromDitNummer')} <i class="small">${uiText('uiLiedjes.magLeeg')}</i></span><textarea name="text" rows="2" maxlength="2000">${esc(pre.text ?? '')}</textarea></label>
+      <div class="dlga"><button type="button" value="">${uiText('firstsub.cancel')}</button><button class="pri">${icon('bulb')} ${uiText('search.proposeHead')}</button></div></form>`;
     document.body.append(d);
     let done = false;
     const end = (v: number | null) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); if (v === null) back?.focus?.({ preventScroll: true }); resolve(v) };
@@ -52,9 +53,9 @@ export function proposeSong(pre: Proposal = {}): Promise<number | null> {
       go.disabled = true;
       const r = await api<Thread>('POST', '/api/threads', { kind: 'add', title: val('title'), artist: val('artist'), link, text: val('text'), song: pre.song ?? 0 });
       go.disabled = false;
-      if (!r.ok) { toast(r.status === 409 ? 'Dit liedje is al voorgesteld.' : r.status === 403 ? 'Alleen leden stellen liedjes voor.' : 'Voorstellen lukte niet. Probeer het opnieuw.', 5000, 'shake'); return }
+      if (!r.ok) { toast(r.status === 409 ? uiText('uiLiedjes.ditLiedjeIsAlVoorgesteld') : r.status === 403 ? uiText('uiLiedjes.alleenLedenStellenLiedjesVoor2') : uiText('uiLiedjes.voorstellenLukteNietProbeerHet'), 5000, 'shake'); return }
       end(r.j.song ?? null);
-      toast('Voorgesteld. De band kan nu luisteren en reageren.', 5000, 'nod');
+      toast(uiText('uiLiedjes.voorgesteldDeBandKanNu'), 5000, 'nod');
       refreshTalk();
       if (r.j.song) nav(`/liedjes/${r.j.song}`);
     };
@@ -104,21 +105,21 @@ function render() {
   const parts = t ? tally(t) : [];
   const words = parts.map(p => `${p.label} ${p.n}`).join(', ');
   const waiting = (t?.waiting ?? []).map(v => v.member === app.me?.id ? 'jij' : v.name);
-  const who = t ? `Voorgesteld door ${esc(t.creator || '?')}, ${esc(ago(Date.now() - t.created_at))}` : 'Een idee: zullen we dit doen?';
-  const listen = listenTo || s.ref ? `<button class="${s.listened || mine ? '' : 'pri '}kzlisten" data-kz="listen">${icon('listen')} Luisteren${playable.length || !listenTo ? '' : ' ↗'}</button>` : '';
+  const who = t ? `${uiText('uiLiedjes.voorgesteldDoor')} ${esc(t.creator || '?')}, ${esc(ago(Date.now() - t.created_at))}` : uiText('uiLiedjes.eenIdeeZullenWeDit');
+  const listen = listenTo || s.ref ? `<button class="${s.listened || mine ? '' : 'pri '}kzlisten" data-kz="listen">${icon('listen')} ${uiText('firstchannel.listen')}${playable.length || !listenTo ? '' : ' ↗'}</button>` : '';
   const votes = lid && st !== 'applied' && st !== 'closed'
-    ? `<div class="tkquick kzvote" role="group" aria-label="Wat vind jij van dit nummer?">${CHOICES.map(([c, l]) => `<button class="sm${mine === c ? ' on' : ''}" data-kz-vote="${c}" aria-pressed="${mine === c}">${l}</button>`).join('')}</div>` : '';
+    ? `<div class="tkquick kzvote" role="group" aria-label="${uiAttribute('uiLiedjes.watVindJijVanDit')}">${CHOICES.map(([c, l]) => `<button class="sm${mine === c ? ' on' : ''}" data-kz-vote="${c}" aria-pressed="${mine === c}">${l}</button>`).join('')}</div>` : '';
   const decide = !lid || !t ? '' : st === 'accepted'
-    ? `<button class="sm pri" data-kz="apply">${icon('check')} Naar Uitzoeken</button>`
-    : st === 'rejected' ? `<button class="sm" data-kz="retire">${icon('archive')} Niet meer</button>` : '';
-  box.innerHTML = `<div class="kzcard" role="region" aria-label="Kiezen">
-    <p class="kzhead">${icon('bulb')}<b>Suggestie</b><span class="small">${who}</span></p>
-    ${listen || votes ? `<div class="kzrow">${listen}${listen && votes ? `<span class="small kzthen">${s.listened || mine ? 'Wat vind jij?' : 'Eerst luisteren, dan reageren'}</span>` : ''}${votes}</div>` : ''}
-    ${!lid ? '<p class="small">De leden kiezen of dit nummer erbij komt.</p>' : ''}
+    ? `<button class="sm pri" data-kz="apply">${icon('check')} ${uiText('uiLiedjes.naarUitzoeken')}</button>`
+    : st === 'rejected' ? `<button class="sm" data-kz="retire">${icon('archive')} ${uiText('songs.stNietmeer')}</button>` : '';
+  box.innerHTML = `<div class="kzcard" role="region" aria-label="${uiAttribute('firstsub.pick')}">
+    <p class="kzhead">${icon('bulb')}<b>${uiText('songs.stSuggestie')}</b><span class="small">${who}</span></p>
+    ${listen || votes ? `<div class="kzrow">${listen}${listen && votes ? `<span class="small kzthen">${s.listened || mine ? uiText('uiLiedjes.watVindJij') : uiText('uiLiedjes.eerstLuisterenDanReageren')}</span>` : ''}${votes}</div>` : ''}
+    ${!lid ? `<p class="small">${uiText('uiLiedjes.deLedenKiezenOfDit')}</p>` : ''}
     ${t && parts.some(p => p.n) ? `<div class="tkbar" role="img" aria-label="${esc(words)}">${parts.filter(p => p.n).map(p => `<i class="tb-${p.key}" style="flex:${p.n}"></i>`).join('')}</div>
       <p class="small tkbarw">${parts.map(p => `<span class="tw-${p.key}"><i aria-hidden="true"></i>${p.label} <b>${p.n}</b></span>`).join('')}</p>` : ''}
-    ${waiting.length && t ? `<p class="small tkwait"><span class="tkfaces" aria-hidden="true">${t.waiting!.slice(0, 8).map(v => avatar({ id: v.member, name: v.name }, 22)).join('')}</span><span class="tkwaitw">Nog niet gereageerd: ${esc(waiting.join(', '))}</span></p>` : ''}
-    <div class="kzrow">${t ? `<button class="sm" data-kz="talk">${icon('chat')} Gesprek${t.messages ? ` <span class="tkn">${t.messages}</span>` : ''}</button>` : ''}${decide}</div>
+    ${waiting.length && t ? `<p class="small tkwait"><span class="tkfaces" aria-hidden="true">${t.waiting!.slice(0, 8).map(v => avatar({ id: v.member, name: v.name }, 22)).join('')}</span><span class="tkwaitw">${uiText('uiLiedjes.nogNietGereageerd')} ${esc(waiting.join(', '))}</span></p>` : ''}
+    <div class="kzrow">${t ? `<button class="sm" data-kz="talk">${icon('chat')} ${uiText('context.chat')}${t.messages ? ` <span class="tkn">${t.messages}</span>` : ''}</button>` : ''}${decide}</div>
   </div>`;
   box.hidden = false;
 }
@@ -128,7 +129,7 @@ async function ensure(): Promise<Thread | null> {
   if (!s) return null;
   if (s.thread) return s.thread;
   const r = await api<Thread>('POST', `/api/songs/${s.song}/proposal`);
-  if (!r.ok) { toast('Dit lukte niet. Controleer je verbinding.', 5000, 'shake'); return null }
+  if (!r.ok) { toast(uiText('uiLiedjes.ditLukteNietControleerJe'), 5000, 'shake'); return null }
   if (shown === s) s.thread = r.j;
   return r.j;
 }
@@ -141,10 +142,10 @@ async function onCard(e: MouseEvent) {
     const th = await ensure();
     if (!th) return;
     const r = await api<any>('POST', `/api/threads/${th.id}/vote`, { choice: v.dataset.kzVote as Choice });
-    if (!r.ok && !(r.status === 409 && r.j?.current)) { toast('Reageren lukte niet.', 5000, 'shake'); return }
+    if (!r.ok && !(r.status === 409 && r.j?.current)) { toast(uiText('uiLiedjes.reagerenLukteNiet'), 5000, 'shake'); return }
     const nt: Thread = r.ok ? r.j : r.j.current;
     if (shown === s) { s.thread = nt.closed_at ? null : nt; render() }
-    toast(state(nt) === 'accepted' && state(th) !== 'accepted' ? 'Aangenomen. Iemand zet het nu op Uitzoeken.' : 'Je reactie is bewaard.', 3500, 'nod');
+    toast(state(nt) === 'accepted' && state(th) !== 'accepted' ? uiText('uiLiedjes.aangenomenIemandZetHetNu') : uiText('uiLiedjes.jeReactieIsBewaard'), 3500, 'nod');
     refreshTalk();
     return;
   }
@@ -165,18 +166,18 @@ async function onCard(e: MouseEvent) {
       if (!s.thread) return;
       b.setAttribute('disabled', '');
       const r = await api<any>('POST', `/api/threads/${s.thread.id}/apply`);
-      if (!r.ok) { b.removeAttribute('disabled'); toast(r.status === 409 ? 'Iemand anders was je net voor.' : 'Dit lukte niet.', 5000, 'shake'); return }
-      toast('Staat nu op Uitzoeken.', 4000, 'nod'); refreshTalk();
+      if (!r.ok) { b.removeAttribute('disabled'); toast(r.status === 409 ? uiText('uiLiedjes.iemandAndersWasJeNet') : uiText('uiLiedjes.ditLukteNiet'), 5000, 'shake'); return }
+      toast(uiText('uiLiedjes.staatNuOpUitzoeken'), 4000, 'nod'); refreshTalk();
       dispatchEvent(new Event('akkoord:songs')); // the list and the head redraw; the card goes with Suggestie
       break;
     }
     case 'retire': {
       const th = s.thread;
       if (!th) return;
-      arm(b, 'Echt naar Niet meer?', async () => {
+      arm(b, uiText('uiLiedjes.echtNaarNietMeer'), async () => {
         const r = await api<any>('POST', `/api/threads/${th.id}/close?retire=1`);
-        if (!r.ok) { toast('Dit lukte niet.', 5000, 'shake'); return }
-        toast('Staat nu op Niet meer. Terughalen kan altijd vanuit Liedjes.', 5000, 'nod'); refreshTalk();
+        if (!r.ok) { toast(uiText('uiLiedjes.ditLukteNiet'), 5000, 'shake'); return }
+        toast(uiText('uiLiedjes.staatNuOpNietMeer'), 5000, 'nod'); refreshTalk();
         dispatchEvent(new Event('akkoord:songs'));
       });
       break;

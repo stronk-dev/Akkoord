@@ -1,3 +1,4 @@
+import { t as uiText, uiTable } from './i18n.ts';
 import { batch } from './batch.ts';
 // "Gebruik in liedje" (docs/PRACTICE.md §9, options B and C).
 //  B: "Waar zit deze reeks?" finds a collectie's chord order in song sections
@@ -26,10 +27,10 @@ function reeksOf(c: Coll): { reeks: Grip[]; left: number } {
   const reeks = c.chords.filter(g => instOf(g) === instrument().id && parseChord(g.n || ''));
   return { reeks, left: c.chords.length - reeks.length };
 }
-const leftNote = (n: number) => n ? `${n === 1 ? 'Eén greep doet' : n + ' grepen doen'} niet mee (geen akkoordnaam of een ander instrument).` : '';
+const leftNote = (n: number) => n ? `${n === 1 ? uiText('uiAgenda.eenGreepDoet') : n + ` ${uiText('uiAgenda.grepenDoen')}`} ${uiText('uiAgenda.nietMeeGeenAkkoordnaamOf')}` : '';
 
 function kindLabel(m: Match): string {
-  if (m.kind === 'partial') return `${m.hits} van ${m.total}`;
+  if (m.kind === 'partial') return `${m.hits} ${uiText('uiAgenda.van')} ${m.total}`;
   if (m.kind === 'exact') return 'precies';
   const d = m.semis > 6 ? m.semis - 12 : m.semis;
   return `verschoven, ${d > 0 ? '+' : '−'}${Math.abs(d)} ${Math.abs(d) === 1 ? 'halve toon' : 'halve tonen'}`;
@@ -42,15 +43,15 @@ function cardHtml(c: Card, i: number): string {
   const m = c.m, lk = look();
   const cells = m.cells.map(x => {
     const cls = x.ok ? (x.grip ? 'ok' : 'open') : 'no';
-    const tip = !x.have ? 'De sectie is korter dan de reeks' : x.ok ? (x.grip ? `${x.have}: greep uit de collectie` : `${x.have}: open greep, verschuift niet mee; blijft zoals hij was`) : `Hier staat ${x.have}, de collectie heeft ${x.want}: blijft zoals hij was`;
+    const tip = !x.have ? 'De sectie is korter dan de reeks' : x.ok ? (x.grip ? `${x.have}${uiText('uiAgenda.greepUitDeCollectie')}` : `${x.have}${uiText('uiAgenda.openGreepVerschuiftNietMee')}`) : `${uiText('uiAgenda.hierStaat')} ${x.have}${uiText('uiAgenda.deCollectieHeeft')} ${x.want}: blijft zoals hij was`;
     return `<span class="rkx ${cls}" data-tip="${esc(tip)}">${x.ok && x.grip ? dia({ ...x.grip, n: '' }, { ...lk }) : ''}<b>${esc(x.have ?? '–')}</b>${x.ok ? '' : `<small>${esc(x.want)}</small>`}</span>`;
   }).join('');
-  const skip = m.skipped.length ? `<p class="small">Blijft zoals het was: ${m.skipped.map(s => `${esc(s.sym)} (${s.why === 'open' ? 'open greep' : 'anders dan de collectie'})`).join(', ')}.</p>` : '';
+  const skip = m.skipped.length ? `<p class="small">${uiText('uiAgenda.blijftZoalsHetWas')} ${m.skipped.map(s => `${esc(s.sym)} (${s.why === 'open' ? uiText('uiAgenda.openGreep') : uiText('uiAgenda.andersDanDeCollectie')})`).join(', ')}.</p>` : '';
   const head = c.href ? `<a href="${c.href}">${esc(c.title)}</a>` : `<b>${esc(c.title)}</b>`;
   const act = c.done
-    ? `<p class="rkdone">${icon('check')} Gebruikt in ${esc(m.section)}. <button class="sm" data-rk="undo" data-i="${i}">Ongedaan maken</button></p>`
-    : m.writes.length ? `<button class="sm pri" data-rk="use" data-i="${i}">Gebruik deze grepen in ${esc(m.section)}</button>` : '<p class="small">Geen greep die mee kan.</p>';
-  return `<div class="rkm" data-k="${esc(c.key)}"><div class="rkh">${head} · ${esc(m.section)} <span class="badge">${esc(kindLabel(m))}</span>${m.rotate ? ` <span class="small">begint bij ${esc(m.cells[0].have ?? '')}</span>` : ''}</div>
+    ? `<p class="rkdone">${icon('check')} ${uiText('uiAgenda.gebruiktIn')} ${esc(m.section)}. <button class="sm" data-rk="undo" data-i="${i}">${uiText('uiAgenda.ongedaanMaken')}</button></p>`
+    : m.writes.length ? `<button class="sm pri" data-rk="use" data-i="${i}">${uiText('uiAgenda.gebruikDezeGrepenIn')} ${esc(m.section)}</button>` : `<p class="small">${uiText('uiAgenda.geenGreepDieMeeKan')}</p>`;
+  return `<div class="rkm" data-k="${esc(c.key)}"><div class="rkh">${head} · ${esc(m.section)} <span class="badge">${esc(kindLabel(m))}</span>${m.rotate ? ` <span class="small">${uiText('uiAgenda.begintBij')} ${esc(m.cells[0].have ?? '')}</span>` : ''}</div>
     <div class="rkc">${cells}</div>${skip}${c.note ? `<p class="rknote">${esc(c.note)}</p>` : ''}${act}</div>`;
 }
 
@@ -65,20 +66,20 @@ async function onCard(cards: Card[], t: HTMLElement, redraw: () => void) {
     if (c.check) { // the song text may have changed since the preview
       const now = await c.check();
       const same = (a: Match | null) => !!a && a.writes.map(w => w.sym + ':' + w.grip.f.join('.')).join() === c.m.writes.map(w => w.sym + ':' + w.grip.f.join('.')).join();
-      if (!same(now)) { if (now) c.m = now; c.note = now ? 'Het liedje is intussen veranderd: dit is de sectie zoals hij nu is. Kijk en kies nog eens.' : 'Het liedje is intussen veranderd: de reeks zit niet meer in deze sectie.'; redraw(); return }
+      if (!same(now)) { if (now) c.m = now; c.note = now ? uiText('uiAgenda.hetLiedjeIsIntussenVeranderd') : uiText('uiAgenda.hetLiedjeIsIntussenVeranderd2'); redraw(); return }
     }
     const st: { before: ReturnType<typeof matchBefore> | null } = { before: null };
     const r = await c.write(sheet => { st.before = matchBefore(sheet, c.m); return applyMatch(sheet, c.m) },
       sheet => !st.before || untouched(sheet, c.m.section, st.before));
-    if (r === 'ok' && st.before) { c.done = { before: st.before }; toast(`Grepen gebruikt in ${c.m.section}.`, 5000, 'nod') }
-    else if (r === 'conflict') { c.note = `Iemand heeft net de grepen van ${c.m.section} gewijzigd. Er is niets overschreven; kies nog eens als je ze toch wilt vervangen.`; mascot('shake') }
-    else toast('Grepen opslaan lukte niet (offline?).', 5000, 'shake');
+    if (r === 'ok' && st.before) { c.done = { before: st.before }; toast(`${uiText('uiAgenda.grepenGebruiktIn')} ${c.m.section}.`, 5000, 'nod') }
+    else if (r === 'conflict') { c.note = `${uiText('uiAgenda.iemandHeeftNetDeGrepen')} ${c.m.section} ${uiText('uiAgenda.gewijzigdErIsNietsOverschreven')}`; mascot('shake') }
+    else toast(uiText('uiAgenda.grepenOpslaanLukteNietOffline'), 5000, 'shake');
   } else if (b.dataset.rk === 'undo' && c.done) {
     const st: { kept: string[] } = { kept: [] };
     const before = c.done.before;
     const r = await c.write(sheet => { const u = undoMatch(sheet, c.m, before); st.kept = u.kept; return u.sheet }, () => true);
-    if (r === 'ok') { c.done = undefined; c.note = st.kept.length ? `Teruggezet, behalve ${st.kept.join(', ')}: die heeft iemand intussen anders gekozen.` : 'Teruggezet.' }
-    else toast('Terugzetten lukte niet (offline?).', 5000, 'shake');
+    if (r === 'ok') { c.done = undefined; c.note = st.kept.length ? `Teruggezet, behalve ${st.kept.join(', ')}${uiText('uiAgenda.dieHeeftIemandIntussenAnders')}` : 'Teruggezet.' }
+    else toast(uiText('uiAgenda.terugzettenLukteNietOffline'), 5000, 'shake');
   }
   redraw();
 }
@@ -101,23 +102,23 @@ function bandWrite(id: number, base: SheetBase): SheetWrite {
 
 // ---------- B from a collectie: every song ----------
 export async function findPanel(c: Coll) {
-  const b = inspector(`Waar zit “${c.name || 'Naamloos'}”?`);
-  if (!app.me) { b.innerHTML = '<p class="small">Meld je aan om de liedjes van de band te doorzoeken.</p>'; return }
+  const b = inspector(`${uiText('uiAgenda.waarZit')}${c.name || uiText('firstday.untitled')}”?`);
+  if (!app.me) { b.innerHTML = `<p class="small">${uiText('uiAgenda.meldJeAanOmDe')}</p>`; return }
   const { reeks, left } = reeksOf(c);
-  const seed = `<p class="rkseed"><button class="sm" data-rk="seed">${icon('plus')} Nieuw liedje van deze reeks</button></p>`;
-  if (reeks.length < 2) { b.innerHTML = `<p class="small">Een reeks heeft minstens twee grepen met een akkoordnaam nodig. ${leftNote(left)}</p>`; return }
-  b.innerHTML = '<p class="small">Liedjes doorzoeken…</p>';
+  const seed = `<p class="rkseed"><button class="sm" data-rk="seed">${icon('plus')} ${uiText('uiAgenda.nieuwLiedjeVanDezeReeks')}</button></p>`;
+  if (reeks.length < 2) { b.innerHTML = `<p class="small">${uiText('uiAgenda.eenReeksHeeftMinstensTwee')} ${leftNote(left)}</p>`; return }
+  b.innerHTML = `<p class="small">${uiText('uiAgenda.liedjesDoorzoeken')}</p>`;
   const pending = b.firstChild, who = app.me;
   const current = () => b.firstChild === pending && app.me === who;
   const list = await api<any[]>('GET', '/api/songs');
   if (!current()) return;
-  if (!list.ok) { b.innerHTML = '<p class="small">Liedjes laden lukte niet.</p>'; return }
+  if (!list.ok) { b.innerHTML = `<p class="small">${uiText('uiAgenda.liedjesLadenLukteNiet')}</p>`; return }
   const docs = await batch(list.j, s => api<any>('GET', `/api/songs/${s.id}`), current);
   if (!docs) return;
   const cards: Card[] = [];
   for (const d of docs) {
     if (!d.ok) continue;
-    const id = d.j.id as number, title = (d.j.title as string) || 'Naamloos';
+    const id = d.j.id as number, title = (d.j.title as string) || uiText('firstday.untitled');
     const base: SheetBase = d.j.sheet ? { id: d.j.sheet.id, rev: d.j.sheet.rev, chords: d.j.sheet.chords } : { id: null, rev: 0, chords: [] };
     const write = bandWrite(id, base);
     for (const m of findReeks(parseSong(d.j.body), reeks))
@@ -129,8 +130,8 @@ export async function findPanel(c: Coll) {
   const order = { exact: 0, transposed: 1, partial: 2 };
   cards.sort((p, q) => order[p.m.kind] - order[q.m.kind] || q.m.hits / q.m.total - p.m.hits / p.m.total);
   const n = (k: Match['kind']) => cards.filter(x => x.m.kind === k).length;
-  b.innerHTML = `<p class="small">De volgorde ${reeks.map(g => `<b>${esc(g.n)}</b>`).join(' → ')} (als lus) in de akkoorden van elke sectie: precies, verschoven naar een andere toonsoort, of bijna. Gebruiken zet alleen de grepen van de akkoorden die kloppen, voor die ene sectie. Tekst en akkoorden in het liedje blijven zoals ze zijn. ${leftNote(left)}</p>
-    <p class="small" id="rkSum">${cards.length ? `${n('exact')} precies · ${n('transposed')} verschoven · ${n('partial')} bijna` : 'Deze reeks zit (nog) in geen enkel liedje.'}</p>
+  b.innerHTML = `<p class="small">De volgorde ${reeks.map(g => `<b>${esc(g.n)}</b>`).join(' → ')} ${uiText('uiAgenda.alsLusInDeAkkoorden')} ${leftNote(left)}</p>
+    <p class="small" id="rkSum">${cards.length ? `${n('exact')} precies · ${n('transposed')} verschoven · ${n('partial')} bijna` : uiText('uiAgenda.dezeReeksZitNogIn')}</p>
     <div id="rkList"></div>${seed}`;
   bindCards($('rkList'), cards);
   b.querySelector<HTMLElement>('[data-rk=seed]')!.onclick = () => seedPanel(c);
@@ -139,51 +140,51 @@ export async function findPanel(c: Coll) {
 // ---------- B from a song's section ----------
 export interface SectionHost { title: string; song: Song; section: string; write: SheetWrite }
 export function sectionPanel(h: SectionHost) {
-  const b = inspector(`Grepen uit collectie · ${h.section}`);
+  const b = inspector(`${uiText('uiAgenda.grepenUitCollectie')} ${h.section}`);
   const seq = sectionSeq(h.song, h.section);
   const cards: Card[] = [];
   let none = 0;
   for (const c of collecties()) {
     const { reeks } = reeksOf(c);
     const m = reeks.length >= 2 ? matchSection(seq, reeks, h.section) : null;
-    if (m) cards.push({ key: c.id, title: c.name || 'Naamloos', m, write: h.write });
+    if (m) cards.push({ key: c.id, title: c.name || uiText('firstday.untitled'), m, write: h.write });
     else none++;
   }
   const order = { exact: 0, transposed: 1, partial: 2 };
   cards.sort((p, q) => order[p.m.kind] - order[q.m.kind] || q.m.hits / q.m.total - p.m.hits / p.m.total);
-  b.innerHTML = `<p class="small">Collecties waarvan de volgorde in ${esc(h.section)} zit (${seq.map(esc).join(' → ') || 'geen akkoorden'}). Gebruiken zet alleen de grepen van de akkoorden die kloppen, voor deze sectie; de tekst blijft zoals hij is.</p>
-    <div id="rkList"></div>${!cards.length ? `<p class="small">Geen collectie past${none ? ` (${none} bekeken)` : ''}. Maak er een in Grepen, of bewaar de grepen van een liedje als collectie in Oefenen.</p>` : ''}`;
+  b.innerHTML = `<p class="small">${uiText('uiAgenda.collectiesWaarvanDeVolgordeIn')} ${esc(h.section)} zit (${seq.map(esc).join(' → ') || uiText('uiAgenda.geenAkkoorden')}${uiText('uiAgenda.gebruikenZetAlleenDeGrepen')}</p>
+    <div id="rkList"></div>${!cards.length ? `<p class="small">${uiText('uiAgenda.geenCollectiePast')}${none ? ` (${none} bekeken)` : ''}${uiText('uiAgenda.maakErEenInGrepen')}</p>` : ''}`;
   bindCards($('rkList'), cards);
 }
 
 // ---------- C: a new song from a collectie ----------
-const SECS = ['Intro', 'Couplet', 'Refrein', 'Brug', 'Solo', 'Outro'];
+const SECS = uiTable(() => (['Intro', uiText('landing.verse'), uiText('landing.chorus'), 'Brug', 'Solo', 'Outro']));
 function seedForm(names: string[], want: string): string {
-  return `<div class="rkform"><label>Sectie <input id="rkSec" maxlength="40" list="rkSecs" value="${esc(freeName(want, names))}"></label><datalist id="rkSecs">${SECS.map(s => `<option value="${s}">`).join('')}</datalist>
-    <label>Maten per akkoord <select id="rkBars">${[1, 2, 4].map(n => `<option${n === 1 ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
-    <label>Tellen per maat <select id="rkBeats">${[2, 3, 4, 6].map(n => `<option${n === 4 ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
+  return `<div class="rkform"><label>${uiText('align.section')} <input id="rkSec" maxlength="40" list="rkSecs" value="${esc(freeName(want, names))}"></label><datalist id="rkSecs">${SECS.map(s => `<option value="${s}">`).join('')}</datalist>
+    <label>${uiText('uiAgenda.matenPerAkkoord')} <select id="rkBars">${[1, 2, 4].map(n => `<option${n === 1 ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label>${uiText('uiOpnames.tellenPerMaat')} <select id="rkBeats">${[2, 3, 4, 6].map(n => `<option${n === 4 ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
     <pre class="rkpre" id="rkPre"></pre>`;
 }
 const formOpts = (names: string[]) => ({ section: freeName(($('rkSec') as HTMLInputElement).value.replace(/[[\]\n]/g, '').trim() || 'Intro', names), bars: +($('rkBars') as HTMLSelectElement).value, beats: +($('rkBeats') as HTMLSelectElement).value });
 
 export function seedPanel(c: Coll) {
-  const b = inspector(`Nieuw liedje van “${c.name || 'Naamloos'}”`);
-  if (!app.me) { b.innerHTML = '<p class="small">Meld je aan om een liedje voor de band te maken.</p>'; return }
+  const b = inspector(`${uiText('uiAgenda.nieuwLiedjeVan')}${c.name || uiText('firstday.untitled')}”`);
+  if (!app.me) { b.innerHTML = `<p class="small">${uiText('uiAgenda.meldJeAanOmEen')}</p>`; return }
   const { reeks, left } = reeksOf(c);
-  if (!reeks.length) { b.innerHTML = `<p class="small">Geen grepen met een akkoordnaam. ${leftNote(left)}</p>`; return }
-  b.innerHTML = `<p class="small">Een liedje met alleen akkoorden, in de volgorde van de collectie. De grepen komen erbij als keuze voor die sectie. Tekst schrijf je er daarna zelf onder. ${leftNote(left)}</p>
-    <label class="rkt">Titel <input id="rkTitle" maxlength="80" value="${esc(c.name || '')}"></label>${seedForm([], 'Couplet')}
-    <button class="pri" id="rkMake">${icon('plus')} Maak liedje</button>`;
+  if (!reeks.length) { b.innerHTML = `<p class="small">${uiText('uiAgenda.geenGrepenMetEenAkkoordnaam')} ${leftNote(left)}</p>`; return }
+  b.innerHTML = `<p class="small">${uiText('uiAgenda.eenLiedjeMetAlleenAkkoorden')} ${leftNote(left)}</p>
+    <label class="rkt">${uiText('firstbook.title')} <input id="rkTitle" maxlength="80" value="${esc(c.name || '')}"></label>${seedForm([], uiText('landing.verse'))}
+    <button class="pri" id="rkMake">${icon('plus')} ${uiText('uiAgenda.maakLiedje')}</button>`;
   const draw = () => { $('rkPre').textContent = seedSong(($('rkTitle') as HTMLInputElement).value, reeks, formOpts([])).body };
   b.oninput = draw; draw();
   $('rkMake').onclick = async () => {
     ($('rkMake') as HTMLButtonElement).disabled = true;
     const s = seedSong(($('rkTitle') as HTMLInputElement).value, reeks, formOpts([]));
     const r = await api<any>('POST', '/api/songs', { body: s.body });
-    if (!r.ok) { toast('Liedje maken lukte niet.', 5000, 'shake'); ($('rkMake') as HTMLButtonElement).disabled = false; return }
+    if (!r.ok) { toast(uiText('uiAgenda.liedjeMakenLukteNiet'), 5000, 'shake'); ($('rkMake') as HTMLButtonElement).disabled = false; return }
     const sh = await api<any>('POST', `/api/songs/${r.j.id}/sheet`, { name: '', chords: s.picks });
-    if (!sh.ok) toast('Het liedje staat er, maar de grepen opslaan lukte niet.', 6000, 'shake');
-    else toast('Liedje gemaakt met de grepen van de collectie.', 5000, 'nod');
+    if (!sh.ok) toast(uiText('uiAgenda.hetLiedjeStaatErMaar'), 6000, 'shake');
+    else toast(uiText('uiAgenda.liedjeGemaaktMetDeGrepen'), 5000, 'nod');
     await loadBandSongs();
     nav(`/liedjes/${r.j.id}`);
   };
@@ -192,12 +193,12 @@ export function seedPanel(c: Coll) {
 // ---------- C: a section in the editor ----------
 export interface InsertHost { names: string[]; insert(text: string): void; addPicks(change: (c: Grip[]) => Grip[]): void }
 export function insertPanel(h: InsertHost) {
-  const b = inspector('Sectie uit collectie');
+  const b = inspector(uiText('uiAgenda.sectieUitCollectie'));
   const colls = collecties().filter(c => reeksOf(c).reeks.length);
-  if (!colls.length) { b.innerHTML = '<p class="small">Nog geen collectie met grepen. Maak er een in Grepen.</p>'; return }
-  b.innerHTML = `<p class="small">Een nieuwe sectie met alleen akkoorden, op de regel van de cursor. De grepen van de collectie worden de keuze voor die sectie. Het gaat via de tekst, dus het wordt bewaard zoals typen.</p>
-    <label class="rkt">Collectie <select id="rkColl">${colls.map((c, i) => `<option value="${i}">${esc(c.name || 'Naamloos')}</option>`).join('')}</select></label>${seedForm(h.names, 'Couplet')}
-    <p class="small" id="rkLeft"></p><button class="pri" id="rkIns">${icon('plus')} Invoegen</button>`;
+  if (!colls.length) { b.innerHTML = `<p class="small">${uiText('uiAgenda.nogGeenCollectieMetGrepen')}</p>`; return }
+  b.innerHTML = `<p class="small">${uiText('uiAgenda.eenNieuweSectieMetAlleen')}</p>
+    <label class="rkt">${uiText('learn.collection')} <select id="rkColl">${colls.map((c, i) => `<option value="${i}">${esc(c.name || uiText('firstday.untitled'))}</option>`).join('')}</select></label>${seedForm(h.names, uiText('landing.verse'))}
+    <p class="small" id="rkLeft"></p><button class="pri" id="rkIns">${icon('plus')} ${uiText('uiAgenda.invoegen')}</button>`;
   const pickd = () => reeksOf(colls[+($('rkColl') as HTMLSelectElement).value]);
   const draw = () => { const p = pickd(); $('rkPre').textContent = seedSection(p.reeks.map(g => g.n), formOpts(h.names)); $('rkLeft').textContent = leftNote(p.left) };
   b.oninput = draw; draw();
@@ -205,6 +206,6 @@ export function insertPanel(h: InsertHost) {
     const { reeks } = pickd(), o = formOpts(h.names);
     h.insert(seedSection(reeks.map(g => g.n), o));
     h.addPicks(sheet => seedPicks(sheet, reeks, o.section));
-    b.innerHTML = `<p class="rkdone">${icon('check')} ${esc(o.section)} ingevoegd. Ongedaan maken kan in de tekst (Ctrl/Cmd+Z).</p>`;
+    b.innerHTML = `<p class="rkdone">${icon('check')} ${esc(o.section)} ${uiText('uiAgenda.ingevoegdOngedaanMakenKanIn')}</p>`;
   };
 }

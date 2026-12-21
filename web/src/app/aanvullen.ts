@@ -1,3 +1,5 @@
+import { MISMATCH, UNCHECKABLE } from '../song/plausible.ts';
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Aanvullen: the review of one proposal for the whole song (docs/AANVULLEN.md
 // §5.2, A2). It takes the place of the text field in the editor while it is
 // open: the song as a diff, every change inline (old struck through, new in the
@@ -103,7 +105,7 @@ export interface FillCtl {
 }
 
 type Filter = 'all' | 'bars' | 'chords' | 'lyrics' | 'field' | 'check';
-const WHAT: Record<Change['kind'], string> = { bars: 'Maatstrepen', field: 'Veld', chords: 'Akkoorden', lyrics: 'Tekst' };
+const WHAT: Record<Change['kind'], string> = uiTable(() => ({ bars: 'Maatstrepen', field: 'Veld', chords: uiText('cover.chords'), lyrics: uiText('songs.textTab') }));
 const LEVEL: Record<string, string> = { Zeker: 'Zeker', Waarschijnlijk: 'Waarschijnlijk', Nakijken: 'Nakijken' };
 const CONTEXT = 2; // unchanged rows shown around a change
 let open: FillCtl | null = null;
@@ -116,9 +118,9 @@ export function fillButton(): HTMLButtonElement {
   const b = document.createElement('button');
   b.id = 'edFill';
   b.setAttribute('aria-pressed', 'false');
-  b.setAttribute('aria-label', 'Aanvullen: ontbrekende akkoorden, maatstrepen, tekst of timing voorstellen');
-  b.dataset.tip = 'Aanvullen: ontbrekende akkoorden, maatstrepen, tekst of timing voorstellen. Je ziet eerst het voorstel; niets wordt bewaard tot Alles overnemen.';
-  b.innerHTML = `${icon('fill')}<span class="efl"> Aanvullen</span><span class="fbadge" id="edFillN" hidden></span>`;
+  b.setAttribute('aria-label', uiText('uiLiedjes.aanvullenOntbrekendeAkkoordenMaatstrepenTekst'));
+  b.dataset.tip = uiText('uiLiedjes.aanvullenOntbrekendeAkkoordenMaatstrepenTekst2');
+  b.innerHTML = `${icon('fill')}<span class="efl"> ${uiText('cover.fill')}</span><span class="fbadge" id="edFillN" hidden></span>`;
   return b;
 }
 
@@ -135,7 +137,7 @@ export function fillBadge(text: () => string, on: boolean) {
     try { const p = buildProposal(text()); k = p.changes.length + p.cards.length } catch { k = 0 }
     n.hidden = !k;
     n.textContent = String(k);
-    document.getElementById('edFill')?.setAttribute('aria-label', `Aanvullen: ontbrekende akkoorden, maatstrepen, tekst of timing voorstellen${k ? ` (${k} voorstel${k > 1 ? 'len' : ''})` : ''}`);
+    document.getElementById('edFill')?.setAttribute('aria-label', `${uiText('uiLiedjes.aanvullenOntbrekendeAkkoordenMaatstrepenTekst')}${k ? ` (${k} voorstel${k > 1 ? 'len' : ''})` : ''}`);
   }, 500);
 }
 
@@ -147,25 +149,25 @@ function newLine(c: Change, i: number, line: string): string {
   const cols = unsure(c).get(i);
   if (!cols?.size) return esc(line);
   let out = '';
-  for (let k = 0; k < line.length; k++) out += cols.has(k) ? `<span class="fqb" title="Nakijken">${esc(line[k])}</span>` : esc(line[k]);
+  for (let k = 0; k < line.length; k++) out += cols.has(k) ? `<span class="fqb" title="${uiAttribute('uiLiedjes.nakijken')}">${esc(line[k])}</span>` : esc(line[k]);
   return out;
 }
 
 interface CardState { open: boolean; tab: 'find' | 'paste'; artist: string; title: string; paste: string; msg: string; busy: boolean }
-const CARD: Record<Card, { title: string; ic: string; find: string; none: string; note: string; paste: string }> = {
+const CARD: Record<Card, { title: string; ic: string; find: string; none: string; note: string; paste: string }> = uiTable(() => ({
   chords: {
-    title: 'Akkoorden erbij', ic: 'chords', find: 'Catalogus', none: 'Nog zonder akkoorden',
-    note: 'Zoekt in de akkoordencatalogus van deze server, met artiest en titel', paste: 'Plak een akkoordschema: akkoorden boven de tekst, akkoordregels of ChordPro.',
+    title: uiText('uiLiedjes.akkoordenErbij'), ic: 'chords', find: 'Catalogus', none: uiText('uiLiedjes.nogZonderAkkoorden'),
+    note: uiText('uiLiedjes.zoektInDeAkkoordencatalogusVan'), paste: uiText('uiLiedjes.plakEenAkkoordschemaAkkoordenBoven'),
   },
   lyrics: {
-    title: 'Tekst erbij', ic: 'file', find: 'LRCLIB', none: 'Nog zonder tekst',
-    note: 'Stuurt alleen artiest en titel naar LRCLIB, daarna het nummer van de opname die je kiest. De tekst blijft in de band.', paste: 'Plak de tekst, met lege regels tussen de coupletten.',
+    title: uiText('uiLiedjes.tekstErbij'), ic: 'file', find: 'LRCLIB', none: uiText('uiLiedjes.nogZonderTekst'),
+    note: uiText('uiLiedjes.stuurtAlleenArtiestEnTitel'), paste: uiText('uiLiedjes.plakDeTekstMetLege'),
   },
-};
+}));
 
 /** Bar-line source from a Meetikken result. */
 export const tapSource = (r: DockTaps): NonNullable<Sources['bars']> => ({ inputs: r.inputs, used: r.used.map(u => USED_LABEL[u]), label: `Meetikken · ${r.source}` });
-const takeName = (t: PracticeTake) => [t.reference ? 'Referentie' : '', t.title || t.name, t.day].filter(Boolean).join(' · ');
+const takeName = (t: PracticeTake) => [t.reference ? uiText('learn.reference') : '', t.title || t.name, t.day].filter(Boolean).join(' · ');
 
 /** Open the review in the editor pane. */
 export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillCtl {
@@ -220,7 +222,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   root.id = 'fillPane';
   root.className = 'fillpane';
   root.setAttribute('role', 'region');
-  root.setAttribute('aria-label', 'Voorstel');
+  root.setAttribute('aria-label', uiText('firstday.proposal'));
   pane.querySelector('.edwrap')?.before(root);
   pane.classList.add('filling');
   document.getElementById('edFill')?.setAttribute('aria-pressed', 'true');
@@ -249,11 +251,11 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     if (!source || kind !== repair.kind) return;
     let result;
     try { result = sourceHere(base, repair.spot, source) }
-    catch (e) { cs[kind].msg = (e as Error).message || 'Deze bron is niet te lezen.'; draw(); return }
+    catch (e) { cs[kind].msg = (e as Error).message || uiText('uiLiedjes.dezeBronIsNietTe'); draw(); return }
     if (result.changes.length) {
       ctl.tool({ changes: result.changes, title: toolTitle, fromSource: repair });
     } else {
-      cs[kind].msg = result.note ?? 'Geen verschil.';
+      cs[kind].msg = result.note ?? uiText('uiLiedjes.geenVerschil');
       draw();
     }
   }
@@ -261,7 +263,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   /** Use other sources; a source that cannot be read says why on its card. */
   function use(next: Sources, kind: Card): boolean {
     let q: Proposal;
-    try { q = make(scope, next) } catch (e) { cs[kind].msg = (e as Error).message || 'Deze bron is niet te lezen.'; draw(); return false }
+    try { q = make(scope, next) } catch (e) { cs[kind].msg = (e as Error).message || uiText('uiLiedjes.dezeBronIsNietTe'); draw(); return false }
     sources = next; cs[kind].msg = '';
     adopt(q);
     return true;
@@ -286,26 +288,26 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   }
   function scopeOptions(): string {
     const cur = scope.sections?.length === 1 ? `s${scope.sections[0]}` : scope.rows ? 'sel' : '';
-    const opts = [`<option value="">Hele liedje</option>`];
+    const opts = [`<option value="">${uiText('uiLiedjes.heleLiedje')}</option>`];
     song.sections.forEach((s, i) => { if (s.name) opts.push(`<option value="s${i}"${cur === `s${i}` ? ' selected' : ''}>${esc(s.name)}</option>`) });
     const sel = o.selection ?? scope.rows;
-    if (sel) opts.push(`<option value="sel"${cur === 'sel' ? ' selected' : ''}>Selectie (regel ${sel[0] + 1}${sel[1] - 1 > sel[0] ? `–${sel[1]}` : ''})</option>`);
+    if (sel) opts.push(`<option value="sel"${cur === 'sel' ? ' selected' : ''}>${uiText('uiLiedjes.selectieRegel')} ${sel[0] + 1}${sel[1] - 1 > sel[0] ? `–${sel[1]}` : ''})</option>`);
     return opts.join('');
   }
 
   function plan(): string {
-    if (toolOnly) return 'Alleen deze plek. Overnemen bewaart het meteen als nieuwe versie, met ongedaan maken.';
+    if (toolOnly) return uiText('uiLiedjes.alleenDezePlekOvernemenBewaart');
     const m = p.meter, used = p.used.join(' · ');
     const bars = p.changes.some(c => c.kind === 'bars');
-    const meter = bars || m.given ? ` Maatsoort ${m.given ? 'uit Time' : 'geschat'}: ${m.beats}/${m.unit}${m.given ? '' : ` (${m.conf >= 0.8 ? 'zeker' : m.conf >= 0.5 ? 'waarschijnlijk' : 'nakijken'})`}.` : '';
-    const counted = p.source === 'count' && bars ? ' Zonder tijden geteld: elke maat is nakijken.' : '';
-    const later = p.later.length ? ` Niet in dit voorstel: ${esc(p.later.join(', '))}.` : '';
+    const meter = bars || m.given ? ` Maatsoort ${m.given ? uiText('uiLiedjes.uitTime') : 'geschat'}: ${m.beats}/${m.unit}${m.given ? '' : ` (${m.conf >= 0.8 ? 'zeker' : m.conf >= 0.5 ? 'waarschijnlijk' : 'nakijken'})`}.` : '';
+    const counted = p.source === 'count' && bars ? ` ${uiText('uiLiedjes.zonderTijdenGeteldElkeMaat')}` : '';
+    const later = p.later.length ? ` ${uiText('uiLiedjes.nietInDitVoorstel')} ${esc(p.later.join(', '))}.` : '';
     return `${used ? `Gebruikt: ${esc(used)}.` : ''}${meter}${counted}${later}`.trim();
   }
 
   function summary(): string {
     const n = counts(p), on = p.changes.filter(c => taken(c, chosen)).length;
-    if (!n.all) return repair || p.cards.length ? 'kies een bron' : 'niets aan te vullen';
+    if (!n.all) return repair || p.cards.length ? uiText('uiLiedjes.kiesEenBron') : uiText('uiLiedjes.nietsAanTeVullen');
     return `${n.all} wijziging${n.all > 1 ? 'en' : ''} · ${on} overgenomen${n.check ? ` · ${n.check} nakijken` : ''}`;
   }
 
@@ -318,7 +320,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   /** The sections in scope that lack a piece, for the card's first line. */
   function lacking(kind: Card): string {
     const piece = kind === 'chords' ? 'chords' : 'lyrics';
-    const names = sheetGaps(base, scope).sections.filter(g => ['missing', 'partial'].includes(g.pieces[piece].state)).map(g => g.name || 'zonder naam');
+    const names = sheetGaps(base, scope).sections.filter(g => ['missing', 'partial'].includes(g.pieces[piece].state)).map(g => g.name || uiText('learn.unnamed'));
     return names.length ? `${CARD[kind].none}: ${names.length > 4 ? names.slice(0, 4).join(', ') + ` +${names.length - 4}` : names.join(', ')}.` : '';
   }
 
@@ -327,52 +329,52 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
       const info = p.chords, s = sources.chords;
       if (!s || !info) return '';
       const label = s.list.find(x => x.id === s.pick)?.label ?? '';
-      const checks = info.checks.map(c => `<p class="small fverdict" data-verdict="${esc(c.verdict)}">${verdictHtml({ verdict: c.verdict, text: c.text } as Plausibility, `${c.source}: ${c.text}`)}${c.doubt ? ' <b>Elke wijziging is nakijken.</b>' : ''}</p>`).join('');
-      const shapes = info.shapes ? `<button class="sm" data-shapes aria-pressed="${info.shapes.on}" data-tip="Zet de akkoorden in de vormen van de bron en voeg Capo: ${info.shapes.capo} toe. Zonder: de klinkende akkoorden.">${icon('key')} ${esc(info.shapes.label)}</button>` : '';
-      const unused = info.unused.length ? `<p class="small">Niet gebruikt uit de bron: ${esc(info.unused.join(', '))}.</p>` : '';
-      return `<div class="fused"><p class="small">Uit <b>${esc(label)}</b>${counts(p).chords ? '' : ' · geen sectie kon akkoorden krijgen'}.</p>${checks}${shapes ? `<div class="fopt">${shapes}</div>` : ''}${unused}</div>`;
+      const checks = info.checks.map(c => `<p class="small fverdict" data-verdict="${c.verdict===MISMATCH?'mismatch':esc(c.verdict)}">${verdictHtml({ verdict: c.verdict, text: c.text } as Plausibility, `${c.source}: ${c.text}`)}${c.doubt ? ` <b>${uiText('uiLiedjes.elkeWijzigingIsNakijken')}</b>` : ''}</p>`).join('');
+      const shapes = info.shapes ? `<button class="sm" data-shapes aria-pressed="${info.shapes.on}" data-tip="${uiAttribute('uiLiedjes.zetDeAkkoordenInDe')} ${info.shapes.capo} ${uiAttribute('uiLiedjes.toeZonderDeKlinkendeAkkoorden')}">${icon('key')} ${esc(info.shapes.label)}</button>` : '';
+      const unused = info.unused.length ? `<p class="small">${uiText('uiLiedjes.nietGebruiktUitDeBron')} ${esc(info.unused.join(', '))}.</p>` : '';
+      return `<div class="fused"><p class="small">${uiText('firstday.off')} <b>${esc(label)}</b>${counts(p).chords ? '' : ` ${uiText('uiLiedjes.geenSectieKonAkkoordenKrijgen')}`}.</p>${checks}${shapes ? `<div class="fopt">${shapes}</div>` : ''}${unused}</div>`;
     }
     const s = sources.text, info = p.text;
     if (!s || !info) return '';
     const label = s.list.find(x => x.id === s.pick)?.label ?? '';
     const drops = p.changes.filter(c => c.dropsBars);
     const off = drops.filter(c => !dropping(c, chosen)).length;
-    const group = drops.length ? `<div class="fopt fdropg"><span class="small"><b>Maatstrepen boven zang weg</b> (${drops.length}): zangregels krijgen geen maatstrepen.</span><span class="seg" role="group" aria-label="Maatstrepen boven zang weg"><button class="sm" data-dropall="1" aria-pressed="${!off}">Weghalen</button><button class="sm" data-dropall="0" aria-pressed="${off === drops.length}">Houden</button></span></div>` : '';
-    const unused = info.unused.length ? `<p class="small">Nieuw uit de bron (niet aangevinkt): ${esc(info.unused.join(', '))}.</p>` : '';
-    return `<div class="fused"><p class="small">Uit <b>${esc(label)}</b>${counts(p).lyrics ? '' : ' · geen sectie kon tekst krijgen'}.</p>${group}${unused}</div>`;
+    const group = drops.length ? `<div class="fopt fdropg"><span class="small"><b>${uiText('uiLiedjes.maatstrepenBovenZangWeg')}</b> (${drops.length}${uiText('uiLiedjes.zangregelsKrijgenGeenMaatstrepen')}</span><span class="seg" role="group" aria-label="${uiAttribute('uiLiedjes.maatstrepenBovenZangWeg')}"><button class="sm" data-dropall="1" aria-pressed="${!off}">${uiText('firstbook.remove')}</button><button class="sm" data-dropall="0" aria-pressed="${off === drops.length}">${uiText('uiLiedjes.houden')}</button></span></div>` : '';
+    const unused = info.unused.length ? `<p class="small">${uiText('uiLiedjes.nieuwUitDeBronNiet')} ${esc(info.unused.join(', '))}.</p>` : '';
+    return `<div class="fused"><p class="small">${uiText('firstday.off')} <b>${esc(label)}</b>${counts(p).lyrics ? '' : ` ${uiText('uiLiedjes.geenSectieKonTekstKrijgen')}`}.</p>${group}${unused}</div>`;
   }
 
   function hitsHtml(kind: Card): string {
     if (kind === 'chords') return chartHits.length ? `<ul class="fhits">${chartHits.slice(0, 6).map((h, i) => `<li><div><strong>${esc(h.chart.source)} · ${esc(h.chart.artist)} · ${esc(h.chart.title)}</strong>` +
       `<div class="small" data-fit>${verdictHtml(h.pl)}</div><div class="small">${chartParts(h.chart).map(x => esc(partLabel(x))).join(', ')} · ${esc(madeBy(h.chart))} · ${esc(h.chart.license)}</div></div>` +
-      `<button type="button" class="sm pri" data-use-hit="${i}">Gebruiken</button></li>`).join('')}</ul>` : '';
+      `<button type="button" class="sm pri" data-use-hit="${i}">${uiText('uiLiedjes.gebruiken')}</button></li>`).join('')}</ul>` : '';
     return recHits.length ? `<ul class="fhits">${recHits.slice(0, 5).map((r, i) => `<li><div><strong>${esc(r.trackName)} · ${esc(r.artistName)}</strong>` +
-      `<div class="small">${esc([r.albumName, r.duration > 0 ? fmtClock(r.duration) : '', r.instrumental ? 'Instrumentaal' : r.hasSyncedLyrics ? 'Met tijdcodes' : r.hasPlainLyrics ? 'Zonder tijdcodes' : 'Geen tekst'].filter(Boolean).join(' · '))}</div></div>` +
-      `<button type="button" class="sm pri" data-use-rec="${i}"${r.instrumental || !(r.hasSyncedLyrics || r.hasPlainLyrics) ? ' disabled' : ''}>Gebruiken</button></li>`).join('')}</ul>` : '';
+      `<div class="small">${esc([r.albumName, r.duration > 0 ? fmtClock(r.duration) : '', r.instrumental ? 'Instrumentaal' : r.hasSyncedLyrics ? uiText('uiLiedjes.metTijdcodes') : r.hasPlainLyrics ? uiText('uiLiedjes.zonderTijdcodes') : uiText('uiLiedjes.geenTekst')].filter(Boolean).join(' · '))}</div></div>` +
+      `<button type="button" class="sm pri" data-use-rec="${i}"${r.instrumental || !(r.hasSyncedLyrics || r.hasPlainLyrics) ? ' disabled' : ''}>${uiText('uiLiedjes.gebruiken')}</button></li>`).join('')}</ul>` : '';
   }
 
   const forced = (kind: Card) => o.focus === kind || o.focus === 'both';
   function cardHtml(kind: Card): string {
     const st = cs[kind], c = CARD[kind], used = kind === 'chords' ? !!sources.chords : !!sources.text;
     const none = repair ? spotName(repair.spot) : lacking(kind);
-    const title = repair ? (kind === 'chords' ? 'Akkoorden hier opnieuw' : 'Tekst hier ophalen') : c.title;
+    const title = repair ? (kind === 'chords' ? uiText('uiLiedjes.akkoordenHierOpnieuw') : uiText('uiLiedjes.tekstHierOphalen')) : c.title;
     // Brought here on purpose while nothing is missing: say what a source would do.
-    const full = !repair && forced(kind) && !none && !used ? `<p class="small" data-full>${kind === 'chords' ? 'Overal staan al akkoorden.' : 'Overal staat al tekst.'} Een bron vult alleen aan wat ontbreekt; je ziet eerst het voorstel.</p>` : '';
-    const more = !repair && kind === 'lyrics' && o.importer && forced(kind) ? `<div class="fopt"><button type="button" class="sm" data-importer data-tip="De importer: een bestand, audio naar akkoorden of de hele tekst opnieuw indelen. Ook daar zie je eerst een voorbeeld.">${icon('upload')} Bestand, audio of hele tekst…</button></div>` : '';
-    const note = kind === 'chords' ? `${c.note}${spotify ? ' en de Spotify-code van het liedje' : ''}. Er gaat geen tekst mee.` : c.note;
+    const full = !repair && forced(kind) && !none && !used ? `<p class="small" data-full>${kind === 'chords' ? uiText('uiLiedjes.overalStaanAlAkkoorden') : uiText('uiLiedjes.overalStaatAlTekst')} ${uiText('uiLiedjes.eenBronVultAlleenAan')}</p>` : '';
+    const more = !repair && kind === 'lyrics' && o.importer && forced(kind) ? `<div class="fopt"><button type="button" class="sm" data-importer data-tip="${uiAttribute('uiLiedjes.deImporterEenBestandAudio')}">${icon('upload')} ${uiText('uiLiedjes.bestandAudioOfHeleTekst')}</button></div>` : '';
+    const note = kind === 'chords' ? `${c.note}${spotify ? ` ${uiText('uiLiedjes.enDeSpotifyCodeVan')}` : ''}${uiText('uiLiedjes.erGaatGeenTekstMee')}` : c.note;
     const retry = kind === 'chords' && chartMiss && st.tab === 'find' && !st.busy
       ? `<div class="fopt" data-no-chart>
-          <button type="button" class="sm pri" data-card-tab="paste">Zelf typen of plakken</button>
-          <button type="button" class="sm" data-retry-chart>Andere versie zoeken</button>
+          <button type="button" class="sm pri" data-card-tab="paste">${uiText('uiLiedjes.zelfTypenOfPlakken')}</button>
+          <button type="button" class="sm" data-retry-chart>${uiText('uiLiedjes.andereVersieZoeken')}</button>
         </div>` : '';
     const body = !st.open && !repair ? '' :
-      `<div class="seg ftabs" role="group" aria-label="Bron"><button type="button" class="sm" data-card-tab="find" aria-pressed="${st.tab === 'find'}">${c.find}</button><button type="button" class="sm" data-card-tab="paste" aria-pressed="${st.tab === 'paste'}">Plakken</button></div>` +
+      `<div class="seg ftabs" role="group" aria-label="${uiAttribute('uiLiedjes.bron')}"><button type="button" class="sm" data-card-tab="find" aria-pressed="${st.tab === 'find'}">${c.find}</button><button type="button" class="sm" data-card-tab="paste" aria-pressed="${st.tab === 'paste'}">${uiText('uiLiedjes.plakken')}</button></div>` +
       (st.tab === 'find'
-        ? `<form class="fsrcf" data-find="${kind}"><input name="artist" placeholder="Artiest" aria-label="Artiest" value="${esc(st.artist)}" maxlength="200"><input name="title" placeholder="Titel" aria-label="Titel" value="${esc(st.title)}" maxlength="200"><button class="sm pri"${st.busy ? ' disabled' : ''}>${icon('search')} Zoeken</button></form><p class="small fnote">${esc(note)}</p>`
-        : `<textarea class="fpaste" data-paste="${kind}" rows="6" aria-label="${esc(c.paste)}" placeholder="${esc(c.paste)}">${esc(st.paste)}</textarea><div class="fopt"><button type="button" class="sm pri" data-use-paste="${kind}">Voorbeeld</button><span class="small">Blijft in deze browser tot je overneemt.</span></div>`) +
+        ? `<form class="fsrcf" data-find="${kind}"><input name="artist" placeholder="${uiAttribute('firstbook.artist')}" aria-label="${uiAttribute('firstbook.artist')}" value="${esc(st.artist)}" maxlength="200"><input name="title" placeholder="${uiAttribute('firstbook.title')}" aria-label="${uiAttribute('firstbook.title')}" value="${esc(st.title)}" maxlength="200"><button class="sm pri"${st.busy ? ' disabled' : ''}>${icon('search')} ${uiText('search.label')}</button></form><p class="small fnote">${esc(note)}</p>`
+        : `<textarea class="fpaste" data-paste="${kind}" rows="6" aria-label="${esc(c.paste)}" placeholder="${esc(c.paste)}">${esc(st.paste)}</textarea><div class="fopt"><button type="button" class="sm pri" data-use-paste="${kind}">${uiText('uiLiedjes.voorbeeld')}</button><span class="small">${uiText('uiLiedjes.blijftInDezeBrowserTot')}</span></div>`) +
       `<p class="small fmsg" role="status">${esc(st.msg)}</p>` + retry + (st.tab === 'find' ? hitsHtml(kind) : '');
     return `<section class="fsrc" data-card="${kind}" aria-label="${title}"><div class="fsrch">${icon(c.ic)}<b>${title}</b><span class="small">${esc(none)}</span><span class="sp"></span>` +
-      (repair ? toolOnly ? '' : '<button type="button" class="sm" data-cancel-repair>Annuleren</button>' : used ? `<button type="button" class="sm" data-card-toggle aria-expanded="${st.open}">${st.open ? 'Dicht' : 'Andere bron'}</button>` : '') + `</div>${full}${repair ? '' : inUse(kind)}${body}${more}</section>`;
+      (repair ? toolOnly ? '' : `<button type="button" class="sm" data-cancel-repair>${uiText('firstsub.cancel')}</button>` : used ? `<button type="button" class="sm" data-card-toggle aria-expanded="${st.open}">${st.open ? 'Dicht' : uiText('uiLiedjes.andereBron')}</button>` : '') + `</div>${full}${repair ? '' : inUse(kind)}${body}${more}</section>`;
   }
 
   /** Maatstrepen uit tellen: bar lines from the band's take or from Meetikken instead of the text's times. */
@@ -381,20 +383,20 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const open = sheetGaps(base, scope).open.includes('bars') || p.changes.some(c => c.kind === 'bars') || p.kept.length;
     if (!open && !sources.bars) return '';
     const last = meetikkenFor(o.song);
-    const lastOk = last && !sources.bars?.label.startsWith('Meetikken') ? last : null;
-    const takes = bt.takes && bt.takes.length > 1 ? `<label class="fbron"><span class="small">Take</span><select data-take-pick aria-label="Welke take">${bt.takes.map((t, i) => `<option value="${i}"${i === bt.pick ? ' selected' : ''}>${esc(takeName(t))}</option>`).join('')}</select></label>` : '';
-    return `<section class="fsrc" data-card="bars" aria-label="Maatstrepen uit tellen"><div class="fsrch">${icon('metro')}<b>Maatstrepen uit tellen</b><span class="small">Nu: ${esc(sources.bars?.label ?? 'uit de tekst (Tempo, Maat en tijden)')}.</span></div>` +
-      `<div class="fopt"><button type="button" class="sm" data-bars="take"${bt.busy ? ' disabled' : ''} data-tip="De tellen, secties en akkoordwissels van de take van de band. Voor de opname zelf vraagt Akkoord eerst hoe groot die is.">${icon('listen')} ${bt.takes && bt.takes.length > 1 ? 'Deze take gebruiken' : 'Uit de opname'}</button>${takes}` +
-      `<button type="button" class="sm" data-bars="tap" data-tip="Speel het liedje af in Meespelen en tik op de 1 van elke maat.">${icon('metro')} Meetikken</button>` +
-      (lastOk ? `<button type="button" class="sm" data-bars="last">Getikte maten gebruiken (${Math.max(0, lastOk.taps.length - 1)})</button>` : '') +
-      (sources.bars ? `<button type="button" class="sm" data-bars="text">Uit de tekst</button>` : '') + `</div>` +
+    const lastOk = last && !sources.bars?.label.startsWith(uiText('landing.hTap')) ? last : null;
+    const takes = bt.takes && bt.takes.length > 1 ? `<label class="fbron"><span class="small">${uiText('context.take')}</span><select data-take-pick aria-label="${uiAttribute('uiLiedjes.welkeTake')}">${bt.takes.map((t, i) => `<option value="${i}"${i === bt.pick ? ' selected' : ''}>${esc(takeName(t))}</option>`).join('')}</select></label>` : '';
+    return `<section class="fsrc" data-card="bars" aria-label="${uiAttribute('uiLiedjes.maatstrepenUitTellen')}"><div class="fsrch">${icon('metro')}<b>${uiText('uiLiedjes.maatstrepenUitTellen')}</b><span class="small">${uiText('uiLiedjes.nu')} ${esc(sources.bars?.label ?? uiText('uiLiedjes.uitDeTekstTempoMaat'))}.</span></div>` +
+      `<div class="fopt"><button type="button" class="sm" data-bars="take"${bt.busy ? ' disabled' : ''} data-tip="${uiAttribute('uiLiedjes.deTellenSectiesEnAkkoordwissels')}">${icon('listen')} ${bt.takes && bt.takes.length > 1 ? uiText('uiLiedjes.dezeTakeGebruiken') : uiText('uiLiedjes.uitDeOpname')}</button>${takes}` +
+      `<button type="button" class="sm" data-bars="tap" data-tip="${uiAttribute('uiLiedjes.speelHetLiedjeAfIn')}">${icon('metro')} ${uiText('landing.hTap')}</button>` +
+      (lastOk ? `<button type="button" class="sm" data-bars="last">${uiText('uiLiedjes.getikteMatenGebruiken')}${Math.max(0, lastOk.taps.length - 1)})</button>` : '') +
+      (sources.bars ? `<button type="button" class="sm" data-bars="text">${uiText('uiLiedjes.uitDeTekst')}</button>` : '') + `</div>` +
       `<p class="small fmsg" role="status" id="fBarsMsg">${esc(bt.msg)}</p>` +
-      (bt.link && o.toSources ? `<div class="fopt"><button type="button" class="sm" data-to-sources data-tip="Bronnen: een take uploaden of een opname koppelen. Daarna kom je hier terug.">${icon('wave')} Naar Bronnen</button></div>` : '') + `</section>`;
+      (bt.link && o.toSources ? `<div class="fopt"><button type="button" class="sm" data-to-sources data-tip="${uiAttribute('uiLiedjes.bronnenEenTakeUploadenOf')}">${icon('wave')} ${uiText('uiLiedjes.naarBronnen')}</button></div>` : '') + `</section>`;
   }
 
   function cardsHtml(): string {
     if (repair) return `<div class="fsrcs">${cardHtml(repair.kind)}</div>`;
-    if (toolOnly && lastRepair) return '<div class="fsrcs"><button type="button" class="sm" data-change-repair>Andere bron</button></div>';
+    if (toolOnly && lastRepair) return `<div class="fsrcs"><button type="button" class="sm" data-change-repair>${uiText('uiLiedjes.andereBron')}</button></div>`;
     if (toolOnly) return '';
     const bars = barsCard();
     const list = p.cards.filter(k => k === 'chords' || k === 'lyrics');
@@ -412,7 +414,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const s = kind === 'chords' ? sources.chords : sources.text;
     if (!s || s.list.length < 2) return '';
     const cur = s.bySection?.[sec] ?? s.pick, name = song.sections[sec]?.name ?? '';
-    return `<label class="fbron"><span class="small">${kind === 'chords' ? 'Akkoorden' : 'Tekst'} uit</span><select data-bron="${kind}:${sec}" aria-label="Bron voor ${kind === 'chords' ? 'akkoorden' : 'tekst'} in ${esc(name)}">` +
+    return `<label class="fbron"><span class="small">${kind === 'chords' ? uiText('cover.chords') : uiText('songs.textTab')} ${uiText('uiLiedjes.uit')}</span><select data-bron="${kind}:${sec}" aria-label="${uiAttribute('uiLiedjes.bronVoor')} ${kind === 'chords' ? 'akkoorden' : 'tekst'} in ${esc(name)}">` +
       s.list.map(x => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(x.label)}</option>`).join('') + `</select></label>`;
   }
 
@@ -424,24 +426,24 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const lines = written(c, chosen, edited);
     const gone = !lines.length;
     const neu = own ? lines.map(l => `<ins>${esc(l.replace(/\r$/, ''))}</ins>`).join('\n') : lines.map((l, i) => `<ins>${lines === c.after ? newLine(c, i, l.replace(/\r$/, '')) : esc(l.replace(/\r$/, ''))}</ins>`).join('\n');
-    const what = WHAT[c.kind] + (c.section < 0 && c.kind === 'lyrics' ? ' · nieuw' : '');
-    const from = c.source ? ` · uit ${esc(c.source)}` : '';
+    const what = WHAT[c.kind] + (c.section < 0 && c.kind === 'lyrics' ? ` ${uiText('uiLiedjes.nieuw')}` : '');
+    const from = c.source ? ` ${uiText('uiLiedjes.uit2')} ${esc(c.source)}` : '';
     const edit = editing === c.id
-      ? `<textarea class="fedit" rows="${Math.min(12, lines.length + 1)}" aria-label="${esc(what)} aanpassen" spellcheck="false">${esc(lines.map(l => l.replace(/\r$/, '')).join('\n'))}</textarea><div class="fopt"><button type="button" class="sm pri" data-edit-done>${labelText('runband.finish')}</button><button type="button" class="sm" data-edit-cancel>Annuleren</button>${own ? '<button type="button" class="sm" data-edit-reset>Voorstel terug</button>' : ''}</div>`
-      : gone ? `<p class="small fgone">${icon('eraser')} De regel gaat weg.</p>` : `<pre class="fnew" aria-label="Wordt">${neu}</pre>`;
-    const drop = c.dropsBars ? `<p class="small fdrop">${dropping(c, chosen) ? 'De maatstrepen boven deze zang gaan weg.' : 'De maatstrepen blijven staan.'} <button type="button" class="sm" data-keepbars aria-pressed="${!dropping(c, chosen)}">Maatstrepen houden</button></p>` : '';
+      ? `<textarea class="fedit" rows="${Math.min(12, lines.length + 1)}" aria-label="${esc(what)} aanpassen" spellcheck="false">${esc(lines.map(l => l.replace(/\r$/, '')).join('\n'))}</textarea><div class="fopt"><button type="button" class="sm pri" data-edit-done>${labelText('runband.finish')}</button><button type="button" class="sm" data-edit-cancel>${uiText('firstsub.cancel')}</button>${own ? `<button type="button" class="sm" data-edit-reset>${uiText('uiLiedjes.voorstelTerug')}</button>` : ''}</div>`
+      : gone ? `<p class="small fgone">${icon('eraser')} ${uiText('uiLiedjes.deRegelGaatWeg')}</p>` : `<pre class="fnew" aria-label="${uiAttribute('uiLiedjes.wordt')}">${neu}</pre>`;
+    const drop = c.dropsBars ? `<p class="small fdrop">${dropping(c, chosen) ? uiText('uiLiedjes.deMaatstrepenBovenDezeZang') : uiText('uiLiedjes.deMaatstrepenBlijvenStaan')} <button type="button" class="sm" data-keepbars aria-pressed="${!dropping(c, chosen)}">${uiText('uiLiedjes.maatstrepenHouden')}</button></p>` : '';
     return `<div class="fch ${on ? 'on' : 'off'}${decided ? ' decided' : ''}${matches(c) ? '' : ' dim'}${c.tool ? ' ftool' : ''} lv-${c.level} k-${c.kind}" id="fc-${esc(c.id.replace(/[:+]/g, '-'))}" data-id="${esc(c.id)}" data-row="${c.from}" tabindex="-1">` +
-      `<div class="fbar">${c.tool ? `<span class="ftl" title="Gereedschap">${icon('brush')} ${esc(c.tool)}</span>` : ''}${levelChip(c)}<span class="fwhat">${what}${c.where ? ` · ${esc(c.where)}` : ''}${from}</span>${own ? '<span class="flv">aangepast</span>' : ''}<span class="fwhy small">${esc(c.why)}</span><span class="sp"></span>` +
-      `<span class="seg" role="group" aria-label="${esc(what)}${c.where ? ' in ' + esc(c.where) : ''}"><button class="sm" data-take aria-pressed="${on}">${icon('check')} Overnemen</button><button class="sm" data-leave aria-pressed="${!on}">${icon('x')} Laten</button>` +
-      `<button class="sm" data-adjust aria-label="Aanpassen" data-tip="Aanpassen: zelf de nieuwe regels typen">${icon('pencil')}<span class="fel"> Aanpassen</span></button></span></div>` +
-      (old ? `<pre class="fold" aria-label="Was">${old}</pre>` : '') + edit + drop + `</div>`;
+      `<div class="fbar">${c.tool ? `<span class="ftl" title="${uiAttribute('chart.tools')}">${icon('brush')} ${esc(c.tool)}</span>` : ''}${levelChip(c)}<span class="fwhat">${what}${c.where ? ` · ${esc(c.where)}` : ''}${from}</span>${own ? '<span class="flv">aangepast</span>' : ''}<span class="fwhy small">${esc(c.why)}</span><span class="sp"></span>` +
+      `<span class="seg" role="group" aria-label="${esc(what)}${c.where ? ' in ' + esc(c.where) : ''}"><button class="sm" data-take aria-pressed="${on}">${icon('check')} ${uiText('songKey.use')}</button><button class="sm" data-leave aria-pressed="${!on}">${icon('x')} ${uiText('uiLiedjes.laten')}</button>` +
+      `<button class="sm" data-adjust aria-label="${uiAttribute('setlist.edit')}" data-tip="${uiAttribute('uiLiedjes.aanpassenZelfDeNieuweRegels')}">${icon('pencil')}<span class="fel"> ${uiText('setlist.edit')}</span></button></span></div>` +
+      (old ? `<pre class="fold" aria-label="${uiAttribute('uiLiedjes.was')}">${old}</pre>` : '') + edit + drop + `</div>`;
   }
 
   function doc(): string {
-    if (repair && !p.changes.length) return '<p class="fnone">Kies een bron voor deze plek. Je ziet eerst het voorstel.</p>';
+    if (repair && !p.changes.length) return `<p class="fnone">${uiText('uiLiedjes.kiesEenBronVoorDeze')}</p>`;
     if (!p.changes.length) return p.cards.length && !sources.chords && !sources.text
-      ? `<p class="fnone">${icon('fill')} Kies hierboven een bron. Het voorstel verschijnt hier; niets wordt bewaard tot Alles overnemen.</p>`
-      : `<p class="fnone">${icon('check')} Niets aan te vullen${scope.sections || scope.rows ? ' in dit deel' : ''}: elke akkoordregel heeft al maatstrepen, of er is geen akkoordregel zonder zang.</p>`;
+      ? `<p class="fnone">${icon('fill')} ${uiText('uiLiedjes.kiesHierbovenEenBronHet')}</p>`
+      : `<p class="fnone">${icon('check')} ${uiText('uiLiedjes.nietsAanTeVullen2')}${scope.sections || scope.rows ? ` ${uiText('uiLiedjes.inDitDeel')}` : ''}${uiText('uiLiedjes.elkeAkkoordregelHeeftAlMaatstrepen')}</p>`;
     const at = new Map<number, Change[]>();
     for (const c of p.changes) at.set(c.from, [...(at.get(c.from) ?? []), c]);
     // Rows worth showing: headers, and a few rows around each change.
@@ -454,7 +456,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
       if (!gap.length) return;
       const key = gap[0];
       if (shown.has(key) || gap.length <= 2) h += gap.map(i => `<pre class="fctx" data-row="${i}">${ctxRow(i)}</pre>`).join('');
-      else h += `<button class="fgap" data-gap="${key}">${icon('dots')} ${gap.length} regels zonder wijziging</button>`;
+      else h += `<button class="fgap" data-gap="${key}">${icon('dots')} ${gap.length} ${uiText('uiLiedjes.regelsZonderWijziging')}</button>`;
       gap = [];
     };
     for (let i = 0; i <= rows.length; i++) {
@@ -469,7 +471,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
         flush();
         const mine = perSection.get(sec) ?? [];
         const bron = (mine.some(c => c.kind === 'chords') ? bronSelect('chords', sec) : '') + (mine.some(c => c.kind === 'lyrics') ? bronSelect('lyrics', sec) : '');
-        h += `<div class="fhdr"><button type="button" class="sm fctx" data-row="${i}" data-scope-section="${sec}">${esc(rows[i])}</button>${mine.length > 1 ? `<span class="seg" role="group" aria-label="Alles in ${esc(song.sections[sec]?.name ?? '')}"><button class="sm" data-sec-take="${sec}">Sectie overnemen</button><button class="sm" data-sec-leave="${sec}">Laten</button></span>` : ''}${bron}</div>`;
+        h += `<div class="fhdr"><button type="button" class="sm fctx" data-row="${i}" data-scope-section="${sec}">${esc(rows[i])}</button>${mine.length > 1 ? `<span class="seg" role="group" aria-label="${uiAttribute('uiLiedjes.allesIn')} ${esc(song.sections[sec]?.name ?? '')}"><button class="sm" data-sec-take="${sec}">${uiText('uiLiedjes.sectieOvernemen')}</button><button class="sm" data-sec-leave="${sec}">${uiText('uiLiedjes.laten')}</button></span>` : ''}${bron}</div>`;
         continue;
       }
       if (near.has(i)) { flush(); h += `<pre class="fctx" data-row="${i}">${ctxRow(i)}</pre>` } else gap.push(i);
@@ -482,19 +484,19 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     if (toolOnly) return '';
     const k = p.kept.filter(x => x.level !== 'Zeker');
     if (!k.length) return '';
-    return `<details class="fkept"><summary>Laten staan (${k.length})</summary><ul>${k.map(x => `<li>${esc(x.where || 'Regel ' + (x.row + 1))} · regel ${x.row + 1}: ${esc(x.why)}</li>`).join('')}</ul></details>`;
+    return `<details class="fkept"><summary>${uiText('uiLiedjes.latenStaan')}${k.length})</summary><ul>${k.map(x => `<li>${esc(x.where || `${uiText('align.line')} ` + (x.row + 1))} · regel ${x.row + 1}: ${esc(x.why)}</li>`).join('')}</ul></details>`;
   }
 
   function draw() {
     const n = counts(p);
     root.innerHTML =
       (toolOnly ? `<div class="fhd"><div class="fttl">${icon('brush')}<b>${esc(toolTitle)}</b><span class="small" id="fSum">${summary()}</span></div>`
-        : `<div class="fhd"><div class="fttl">${icon('fill')}<b>Voorstel</b><span class="small" id="fSum">${summary()}</span><span class="sp"></span>` +
-      `<label class="fscope"><span class="small">Deel</span><select id="fScope" aria-label="Alleen een deel">${scopeOptions()}</select></label></div>`) +
-      (staleNote ? `<div class="banner fstale" role="alert">${icon('warn')} Iemand anders heeft dit liedje intussen aangepast. Er is niets bewaard. <button class="sm pri" data-retry>Opnieuw op de nieuwste versie</button></div>` : '') +
+        : `<div class="fhd"><div class="fttl">${icon('fill')}<b>${uiText('firstday.proposal')}</b><span class="small" id="fSum">${summary()}</span><span class="sp"></span>` +
+      `<label class="fscope"><span class="small">${uiText('uiLiedjes.deel')}</span><select id="fScope" aria-label="${uiAttribute('uiLiedjes.alleenEenDeel')}">${scopeOptions()}</select></label></div>`) +
+      (staleNote ? `<div class="banner fstale" role="alert">${icon('warn')} ${uiText('uiLiedjes.iemandAndersHeeftDitLiedje')} <button class="sm pri" data-retry>${uiText('uiLiedjes.opnieuwOpDeNieuwsteVersie')}</button></div>` : '') +
       `<p class="small fplan">${plan()}</p>` +
-      (n.all && !toolOnly ? `<div class="fnav"><span class="fchips" role="group" aria-label="Soort wijziging">${chip('all', 'Alles', n.all)}${chip('bars', 'Maatstrepen', n.bars)}${chip('chords', 'Akkoorden', n.chords)}${chip('lyrics', 'Tekst', n.lyrics)}${chip('field', 'Velden', n.field)}${chip('check', 'Nakijken', n.check)}</span><span class="sp"></span>` +
-        `<button class="sm fstep" data-nav="-1" aria-label="Vorige wijziging" data-tip="Vorige wijziging (K)">${icon('up')}</button><button class="sm fstep" data-nav="1" aria-label="Volgende wijziging" data-tip="Volgende wijziging, eerst wat je moet nakijken (J)">${icon('down')}</button></div>` : '') +
+      (n.all && !toolOnly ? `<div class="fnav"><span class="fchips" role="group" aria-label="${uiAttribute('uiLiedjes.soortWijziging')}">${chip('all', uiText('talk.all'), n.all)}${chip('bars', 'Maatstrepen', n.bars)}${chip('chords', uiText('cover.chords'), n.chords)}${chip('lyrics', uiText('songs.textTab'), n.lyrics)}${chip('field', 'Velden', n.field)}${chip('check', 'Nakijken', n.check)}</span><span class="sp"></span>` +
+        `<button class="sm fstep" data-nav="-1" aria-label="${uiAttribute('uiLiedjes.vorigeWijziging')}" data-tip="${uiAttribute('uiLiedjes.vorigeWijzigingK')}">${icon('up')}</button><button class="sm fstep" data-nav="1" aria-label="${uiAttribute('uiLiedjes.volgendeWijziging')}" data-tip="${uiAttribute('uiLiedjes.volgendeWijzigingEerstWatJe')}">${icon('down')}</button></div>` : '') +
       `</div>${cardsHtml()}<div class="fdoc">${doc()}</div>${keptList()}`;
   }
 
@@ -529,7 +531,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   async function findChords(artist: string, title: string) {
     const st = cs.chords;
     chartMiss = false;
-    st.busy = true; st.msg = 'Zoeken in de akkoordencatalogus…'; chartHits = []; draw();
+    st.busy = true; st.msg = uiText('uiLiedjes.zoekenInDeAkkoordencatalogus'); chartHits = []; draw();
     const r = await discover({ artist, title, ...(spotify ? { spotify } : {}), wide: true }, true);
     if (open !== ctl) return;
     st.busy = false;
@@ -547,8 +549,8 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     chartHits = (r.charts || []).filter(c => progressionBody(c)).map(c => ({ chart: c, pl: plausibility(c, base) }))
       .sort((a, b) => VERDICT_RANK[a.pl.verdict] - VERDICT_RANK[b.pl.verdict] || b.pl.score - a.pl.score);
     chartMiss = !chartHits.length;
-    st.msg = chartMiss ? (r.chart_note || r.warnings?.join(' ') || 'Geen akkoordschema gevonden voor deze versie.')
-      : 'Kies een schema. Je ziet eerst het voorstel.';
+    st.msg = chartMiss ? (r.chart_note || r.warnings?.join(' ') || uiText('uiLiedjes.geenAkkoordschemaGevondenVoorDeze'))
+      : uiText('uiLiedjes.kiesEenSchemaJeZiet');
     draw();
     root.querySelector<HTMLElement>('[data-card=chords] :is([data-use-hit],[data-no-chart] button)')?.focus();
   }
@@ -558,12 +560,12 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     lrc?.abort();
     const ac = lrc = new AbortController();
     const timeout = setTimeout(() => ac.abort(), 18000);
-    st.busy = true; st.msg = 'Zoeken bij LRCLIB…'; recHits = []; draw();
+    st.busy = true; st.msg = uiText('uiLiedjes.zoekenBijLRCLIB'); recHits = []; draw();
     try {
       recHits = await lrclibSearch(artist, title, parseClock(song.meta.duration || '') ?? null, ac.signal);
-      st.msg = recHits.length ? 'Kies een opname op basis van album en duur.' : 'Niets gevonden bij LRCLIB. Probeer een kortere titel, of plak de tekst.';
+      st.msg = recHits.length ? uiText('uiLiedjes.kiesEenOpnameOpBasis') : uiText('uiLiedjes.nietsGevondenBijLRCLIBProbeer');
     } catch (e) {
-      st.msg = e instanceof TypeError || e instanceof DOMException || e instanceof SyntaxError ? 'Verbinding met LRCLIB mislukt. Probeer opnieuw of plak de tekst.' : (e as Error).message;
+      st.msg = e instanceof TypeError || e instanceof DOMException || e instanceof SyntaxError ? uiText('uiLiedjes.verbindingMetLRCLIBMisluktProbeer') : (e as Error).message;
     } finally { clearTimeout(timeout); if (lrc === ac) lrc = null }
     if (open !== ctl) return;
     st.busy = false; draw();
@@ -577,7 +579,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     st.busy = true; st.msg = 'Tekst ophalen…'; draw();
     let json = '';
     try { json = await lrclibGet(r.id, ac.signal) }
-    catch (e) { st.msg = e instanceof TypeError || e instanceof DOMException ? 'Verbinding met LRCLIB mislukt. Probeer opnieuw of plak de tekst.' : (e as Error).message }
+    catch (e) { st.msg = e instanceof TypeError || e instanceof DOMException ? uiText('uiLiedjes.verbindingMetLRCLIBMisluktProbeer') : (e as Error).message }
     finally { if (lrc === ac) lrc = null }
     if (open !== ctl || repair !== pending || ac.signal.aborted) return;
     st.busy = false;
@@ -600,7 +602,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
 
   function usePaste(kind: Card) {
     const st = cs[kind], text = st.paste;
-    if (!text.trim()) { st.msg = kind === 'chords' ? 'Plak eerst een akkoordschema.' : 'Plak eerst de tekst.'; draw(); return }
+    if (!text.trim()) { st.msg = kind === 'chords' ? uiText('uiLiedjes.plakEerstEenAkkoordschema') : uiText('uiLiedjes.plakEerstDeTekst'); draw(); return }
     if (kind === 'chords') {
       let chart;
       try { chart = chartFromPaste(text) } catch (e) { st.msg = (e as Error).message; draw(); return }
@@ -629,16 +631,16 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
       bt.takes ??= await practiceTakes(o.song);
       if (open !== ctl) return;
       const take = bt.takes[bt.pick] ?? bt.takes[0];
-      if (!take) { bt.msg = 'Koppel eerst een opname: dit liedje heeft nog geen take die je mag afspelen. Of probeer Meetikken.'; bt.link = true; return }
+      if (!take) { bt.msg = uiText('uiLiedjes.koppelEerstEenOpnameDit'); bt.link = true; return }
       const say = (what: string) => { const m = root.querySelector('#fBarsMsg'); if (m) m.textContent = what };
       const r = await analyseTake({ song: o.song, ...(o.version ? { version: o.version } : {}), take, audio: 'ask',
         progress: (f, what) => say(what ? `${what} ${Math.round(f * 100)}%` : ''), cancelled: () => open !== ctl });
       if (open !== ctl) return;
-      if (!r || !r.used.length) { bt.msg = ['Uit deze take kwam niets om maten mee te tellen.', ...(r?.notes ?? [])].join(' '); return }
+      if (!r || !r.used.length) { bt.msg = [uiText('uiLiedjes.uitDezeTakeKwamNiets'), ...(r?.notes ?? [])].join(' '); return }
       bt.busy = false;
-      useBars({ inputs: r.inputs, used: r.used.map(u => USED_LABEL[u]), label: `Uit de opname · ${takeName(take)}` }, r.notes.join('. ') + (r.notes.length ? '.' : ''));
+      useBars({ inputs: r.inputs, used: r.used.map(u => USED_LABEL[u]), label: `${uiText('uiLiedjes.uitDeOpname2')} ${takeName(take)}` }, r.notes.join('. ') + (r.notes.length ? '.' : ''));
       return;
-    } catch { bt.msg = 'De take kon niet worden gelezen.' }
+    } catch { bt.msg = uiText('uiLiedjes.deTakeKonNietWorden') }
     finally { if (bt.busy) { bt.busy = false; if (open === ctl) draw() } }
   }
 
@@ -651,7 +653,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     st.artist = f.querySelector<HTMLInputElement>('[name=artist]')!.value.trim();
     st.title = f.querySelector<HTMLInputElement>('[name=title]')!.value.trim();
     if (kind === 'chords') chartMiss = false;
-    if (!st.title) { st.msg = 'Vul een titel in.'; draw(); return }
+    if (!st.title) { st.msg = uiText('firstbook.titleNeed'); draw(); return }
     void (kind === 'chords' ? findChords(st.artist, st.title) : findText(st.artist, st.title));
   });
   root.addEventListener('input', e => {
@@ -700,7 +702,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     if (bb) {
       const a = bb.dataset.bars;
       if (a === 'take') void fromTake();
-      else if (a === 'tap') { bt.msg = 'Speel het liedje af in Meespelen en tik op de 1 van elke maat; daarna komt het voorstel hier terug.'; draw(); meetikken() }
+      else if (a === 'tap') { bt.msg = uiText('uiLiedjes.speelHetLiedjeAfIn2'); draw(); meetikken() }
       else if (a === 'last' && o.song) { const r = meetikkenFor(o.song); if (r) useBars(tapSource(r)) }
       else if (a === 'text') useBars(null);
       return;
@@ -716,7 +718,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     if (kind && t.closest('[data-card-toggle]')) { cs[kind].open = !cs[kind].open; draw(); root.querySelector<HTMLElement>(`[data-card="${kind}"] [data-card-toggle]`)?.focus(); return }
     if (kind === 'chords' && t.closest('[data-retry-chart]')) {
       const field = cardEl!.querySelector<HTMLInputElement>('[name=title]')!;
-      cardEl!.querySelector('.fmsg')!.textContent = 'Probeer de titel zonder Live of Remastered, of vul de oorspronkelijke artiest in.';
+      cardEl!.querySelector('.fmsg')!.textContent = uiText('uiLiedjes.probeerDeTitelZonderLive');
       field.focus(); field.select();
       return;
     }

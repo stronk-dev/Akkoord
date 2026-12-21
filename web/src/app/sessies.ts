@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // The band's evenings (GET /api/sessions): Agenda → Geweest, the past half of
 // the agenda (band leader's decision of 20 Dec 2026, after the K27 journeys);
 // Vandaag's Afronden reminder; and the dialog that logs an evening the planner
@@ -18,7 +19,7 @@ import { thumbSvg } from './thumbwave.ts';
 import { wrapItems, pending as isPending, type WrapItem } from './wrapup.ts';
 import { settingsReady, pull } from './prefs.ts';
 
-const pending = {takes:'Takes te beoordelen', gespeeld:'Gespeeld ontbreekt', opnames:'Opname in bewerking', notities:'Open agendapunten', kosten:'Open saldo'};
+const pending = uiTable(() => ({takes:uiText('uiAgenda.takesTeBeoordelen'), gespeeld:uiText('uiAgenda.gespeeldOntbreekt'), opnames:uiText('uiAgenda.opnameInBewerking'), notities:uiText('uiAgenda.openAgendapunten'), kosten:uiText('uiAgenda.openSaldo')}));
 type Task = keyof typeof pending;
 interface Row {
   key:string; day:string; part?:string; event?:number; kind?:string; state?:string;
@@ -37,7 +38,7 @@ const path = (key:string, section:string) => '/opnames/sessie/'+encodeURICompone
 // A logged evening opens its page (K47).
 const page0 = (key:string) => { const ev=parseNight(key)?.event; return ev?afspraakPath(ev):path(key,'opnames') };
 const href = (r:Row) => r.event?afspraakPath(r.event,'erna'):path(r.key,'opnames');
-const kind = (r:Row) => !r.event?'Losse opname':r.kind==='optreden'?'Optreden':r.kind==='studio'?'Studiodag':'Repetitie';
+const kind = (r:Row) => !r.event?uiText('uiAgenda.losseOpname'):r.kind==='optreden'?uiText('firstsub.gig'):r.kind==='studio'?uiText('agenda.studio'):uiText('uiOpnames.repetitie');
 const heading = (r:Row) => [kind(r),r.title,r.place].filter(Boolean).join(' · ');
 const timing = (r:Row) => [date(r.day), r.time || r.part].filter(Boolean).join(' · ');
 function page(filters:URLSearchParams, offset:number, size:number) {
@@ -61,9 +62,9 @@ export type SessionRow=Row;
 
 function facts(r:Row) {
   const n = (value:number,singular:string,plural:string) => value ? value+' '+(value===1 ? singular : plural) : '';
-  return [n(r.played,'liedje gespeeld','liedjes gespeeld'),n(r.takes,'take','takes'),
+  return [n(r.played,uiText('uiAgenda.liedjeGespeeld'),uiText('uiAgenda.liedjesGespeeld')),n(r.takes,'take','takes'),
     n(r.recordings,'opname','opnames'),n(r.photos,'foto',"foto’s"),n(r.videos,'video',"video’s"),
-    r.costs ? (r.costs_open?n(r.costs,'uitgave','uitgaven'):'Kosten verrekend') : ''].filter(Boolean).join(' · ') || 'Niets vastgelegd';
+    r.costs ? (r.costs_open?n(r.costs,'uitgave','uitgaven'):'Kosten verrekend') : ''].filter(Boolean).join(' · ') || uiText('uiAgenda.nietsVastgelegd');
 }
 // A past session on the timeline (U56 #16): who said "kan" as faces, what
 // was played as chips, and a small waveform when it was recorded. Upcoming
@@ -72,8 +73,8 @@ function facts(r:Row) {
 function faces(r:Row, upcoming:boolean) {
   const f=r.faces??[];
   if(!f.length)return '';
-  const label=`${upcoming?'Kunnen':'Zeiden ‘kan’'}: ${f.map(x=>x.name).join(', ')}`;
-  return `<span class="snFaces" role="img" aria-label="${esc(label)}" title="${esc(label)}">${avatarStack(f,22,5)}<small>${f.length} ${upcoming?(f.length===1?'kan':'kunnen'):'zeiden ‘kan’'}</small></span>`;
+  const label=`${upcoming?'Kunnen':uiText('uiAgenda.zeidenKan')}: ${f.map(x=>x.name).join(', ')}`;
+  return `<span class="snFaces" role="img" aria-label="${esc(label)}" title="${esc(label)}">${avatarStack(f,22,5)}<small>${f.length} ${upcoming?(f.length===1?'kan':'kunnen'):uiText('uiAgenda.zeidenKan2')}</small></span>`;
 }
 function songChips(r:Row) {
   const s=r.songs??[];
@@ -83,7 +84,7 @@ function songChips(r:Row) {
 }
 function line(r:Row, upcoming=false) {
   const info=facts(r);
-  const state=r.state==='voorstel'?'Voorstel':r.state==='optie'?'Optie':r.state==='geschrapt'?'Geschrapt':'';
+  const state=r.state==='voorstel'?uiText('firstday.proposal'):r.state==='optie'?uiText('firstday.option'):r.state==='geschrapt'?uiText('firstday.cancelled'):'';
   const flag=[state,...(upcoming?[]:r.open??[]).map(t=>pending[t])].filter(Boolean).join(' · ');
   const extra=faces(r,upcoming)+(upcoming?'':songChips(r));
   const wave=upcoming?'':thumbSvg(r.thumb,'snWave');
@@ -95,7 +96,7 @@ function line(r:Row, upcoming=false) {
     ${icon('right')}</a>`;
   // A recording without an appointment: one tap makes it an evening in the agenda.
   return !r.event&&!upcoming&&app.me?.band_status?.state!=='readonly'
-    ? `<div class="snLoose">${a}<button class="sm lidonly" data-link-night="${esc(r.key)}">${icon('calendar')} Afspraak van maken</button></div>` : a;
+    ? `<div class="snLoose">${a}<button class="sm lidonly" data-link-night="${esc(r.key)}">${icon('calendar')} ${uiText('context.newEvent')}</button></div>` : a;
 }
 const monthName=new Intl.DateTimeFormat('nl-NL',{month:'long',year:'numeric'});
 /** The past as a timeline: a month heading whenever the month changes. */
@@ -157,20 +158,20 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
   if(filterOwner!==who){filterOwner=who;filter=blank();offset=0;expanded=false}
   const ro=app.me?.band_status?.state==='readonly';
   box.innerHTML=`${tabs}<div id="gw" class="jdwrap">
-    <div class="jhead"><h2 id="agTitle">Geweest</h2>
-      ${ro?'':`<button class="sm lidonly" id="snNew" data-tip="Een avond vastleggen die niet in de agenda stond, zoals een jam">${icon('plus')} Avond vastleggen</button>`}</div>
+    <div class="jhead"><h2 id="agTitle">${uiText('agenda.past')}</h2>
+      ${ro?'':`<button class="sm lidonly" id="snNew" data-tip="${uiAttribute('uiAgenda.eenAvondVastleggenDieNiet')}">${icon('plus')} ${uiText('firstday.session')}</button>`}</div>
     <div id="snRhythm" hidden></div>
     <form role="search" id="snForm" autocomplete="off">
       <div class="snSearch">
-        <input type="search" name="q" maxlength="100" placeholder="Zoek in wat geweest is" aria-label="Zoek in wat geweest is">
-        <button type="button" aria-controls="snFilters" aria-expanded="${expanded}" id="snToggle">${icon('sliders')} Filters</button>
-        <label><input type="checkbox" name="open"> Open punten</label>
-        <button type="button" class="lnk" id="snReset">Wissen</button>
+        <input type="search" name="q" maxlength="100" placeholder="${uiAttribute('uiAgenda.zoekInWatGeweestIs')}" aria-label="${uiAttribute('uiAgenda.zoekInWatGeweestIs')}">
+        <button type="button" aria-controls="snFilters" aria-expanded="${expanded}" id="snToggle">${icon('sliders')} ${uiText('uiOpnames.filters')}</button>
+        <label><input type="checkbox" name="open"> ${uiText('uiAgenda.openPunten')}</label>
+        <button type="button" class="lnk" id="snReset">${uiText('firstday.erase')}</button>
       </div>
       <div id="snFilters" ${expanded?'':'hidden'}>
-        <label class="dlgf">Liedje<input name="song" maxlength="100" placeholder="Titel"></label>
-        <label class="dlgf">Locatie<input name="place" maxlength="100" placeholder="Plaats of zaal"></label>
-        <label class="dlgf">Wie zei ‘kan’?<input name="who" maxlength="100" placeholder="Naam"></label>
+        <label class="dlgf">${uiText('uiLiedjes.liedje')}<input name="song" maxlength="100" placeholder="${uiAttribute('firstbook.title')}"></label>
+        <label class="dlgf">${uiText('uiAgenda.locatie')}<input name="place" maxlength="100" placeholder="${uiAttribute('firstday.room')}"></label>
+        <label class="dlgf">${uiText('uiAgenda.wieZeiKan')}<input name="who" maxlength="100" placeholder="${uiAttribute('set.name')}"></label>
       </div>
     </form>
     <div id="snStatus" role="status" class="small"></div>
@@ -206,23 +207,23 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
     const active=['song','place','who'].filter(k=>params.has(k)).length;
     toggle.innerHTML=icon('sliders')+' Filters'+(active?' ('+active+')':'');
     result.setAttribute('aria-busy','true');
-    if(!result.childElementCount)status.textContent='Laden…';
+    if(!result.childElementCount)status.textContent=uiText('firstguide.loading');
     const response=await page(params,offset,limit);
     if(!current()||seq!==serial)return;
     result.removeAttribute('aria-busy');
     if(!response.ok){
-      status.textContent=response.status===0?'Geen verbinding. Eerder bewaarde afspraken vind je in Maand.':'Ophalen is niet gelukt.';
-      result.innerHTML='<div class="row"><button id="snRetry">Opnieuw</button></div>';
+      status.textContent=response.status===0?uiText('uiAgenda.geenVerbindingEerderBewaardeAfspraken'):uiText('uiAgenda.ophalenIsNietGelukt');
+      result.innerHTML=`<div class="row"><button id="snRetry">${uiText('uiOpnames.opnieuw')}</button></div>`;
       $('snRetry').onclick=()=>void draw();
       return;
     }
     const {past,more}=response.j;
     if(offset&&!past.length){offset=0;void draw(focus);return}
-    status.textContent=past.length?'':params.size?'Niets gevonden. Probeer een andere zoekopdracht.':'Hier komen de repetities, optredens en jams van je band zodra ze geweest zijn, met wat er gespeeld is, de kosten, opnames en foto’s.';
+    status.textContent=past.length?'':params.size?uiText('uiAgenda.nietsGevondenProbeerEenAndere'):uiText('uiAgenda.hierKomenDeRepetitiesOptredens');
     result.innerHTML=`${past.length?`<section><div class="snPast" id="snPast" tabindex="-1">${timeline(past)}</div></section>`:''}
       ${offset||more?`<div class="snPager">
-        <button id="snPrev" ${offset?'':'disabled'}>Nieuwer</button><span>Pagina ${1+offset/limit}</span>
-        <button id="snMore" ${more?'':'disabled'}>Ouder</button></div>`:''}`;
+        <button id="snPrev" ${offset?'':'disabled'}>${uiText('uiAgenda.nieuwer')}</button><span>${uiText('places.page')} ${1+offset/limit}</span>
+        <button id="snMore" ${more?'':'disabled'}>${uiText('uiAgenda.ouder')}</button></div>`:''}`;
     result.querySelector<HTMLButtonElement>('#snPrev')?.addEventListener('click',()=>{offset=Math.max(0,offset-limit);void draw(true)});
     result.querySelector<HTMLButtonElement>('#snMore')?.addEventListener('click',()=>{offset+=limit;void draw(true)});
     if(focus){
@@ -283,7 +284,7 @@ export async function wrapUp(box:HTMLElement) {
   const target=(i:WrapItem)=>i.task==='takes'||i.task==='opnames' ? path(row.key,'opnames') : dest;
   box.dataset.key=row.key;
   box.innerHTML=`<div class="jhead"><h3>${labelText('runband.wrap')}</h3>
-      <button class="sm" data-dismiss title="Op al je apparaten verbergen">Verbergen</button></div>
+      <button class="sm" data-dismiss title="${uiAttribute('uiAgenda.opAlJeApparatenVerbergen')}">${uiText('uiAgenda.verbergen')}</button></div>
     <a class="snLatest" href="${dest}">${esc(timing(row))} · ${esc(heading(row))}</a>
     <details${expanded?' open':''}><summary>${count} ${count===1?'punt':'punten'} open</summary>
       <div class="snTasks">${items.map(i=>`<a class="jdrow" data-task="${i.task}" href="${target(i)}">
@@ -297,7 +298,7 @@ export async function wrapUp(box:HTMLElement) {
     box.replaceChildren();
     setSetting('hiddenNight',{...settings.hiddenNight,[who]:row.key});
     void pull();
-    undoToast('Deze avond is voor jou verborgen.',()=>{
+    undoToast(uiText('uiAgenda.dezeAvondIsVoorJou'),()=>{
       if(owner()!==who||settings.hiddenNight[who]!==row.key)return;
       const hidden={...settings.hiddenNight};
       if(previous)hidden[who]=previous;else delete hidden[who];
@@ -314,27 +315,27 @@ export function makeAppointment(key='') {
   if(!who||!full()||app.me?.band_status?.state==='readonly'||dialog?.open||fixed?.event||(key&&!fixed))return;
   const now=new Date(),day=fixed?.day||sessionDay(now);
   const part=fixed?.part||(now.getHours()>=4&&now.getHours()<18?'middag':'avond');
-  const label=key?'Afspraak van maken':'Avond vastleggen';
+  const label=key?uiText('context.newEvent'):uiText('firstday.session');
   const { dialog: d, show: showForm } = formDialog('ask');
   dialog=d;
   d.className='dlg';
   d.setAttribute('aria-labelledby','sessionTitle');
   d.innerHTML=`<form id="sessionForm">
     <h2 id="sessionTitle">${icon('calendar')} ${label}</h2>
-    <p class="small">${key?'Maak voor deze sessie een bevestigde afspraak in de Agenda. De opnames en foto’s houden dezelfde toegang.':'Leg een spontane jam vast als repetitie, of kies een optreden. De afspraak komt als bevestigd in de Agenda.'}</p>
+    <p class="small">${key?uiText('uiAgenda.maakVoorDezeSessieEen'):uiText('uiAgenda.legEenSpontaneJamVast')}</p>
     <div class="snPair">
-      <label class="dlgf">Datum<input type="date" name="day" min="2000-01-01" max="2100-12-31" required value="${day}" ${fixed?'disabled':''}></label>
-      <label class="dlgf">Dagdeel<select name="part" ${fixed?.part?'disabled':''}>
-        <option value="middag" ${part==='middag'?'selected':''}>Middag</option>
-        <option value="avond" ${part==='avond'?'selected':''}>Avond</option></select></label>
-      <label class="dlgf">Soort<select name="kind">
-        <option value="repetitie">Repetitie</option><option value="optreden">Optreden</option><option value="studio">Studiodag</option></select></label>
-      <label class="dlgf">Aanvang (optioneel)<input type="time" name="time"></label>
+      <label class="dlgf">${uiText('setlist.date')}<input type="date" name="day" min="2000-01-01" max="2100-12-31" required value="${day}" ${fixed?'disabled':''}></label>
+      <label class="dlgf">${uiText('firstday.part')}<select name="part" ${fixed?.part?'disabled':''}>
+        <option value="middag" ${part==='middag'?'selected':''}>${uiText('firstday.afternoon')}</option>
+        <option value="avond" ${part==='avond'?'selected':''}>${uiText('firstday.evening')}</option></select></label>
+      <label class="dlgf">${uiText('firstday.type')}<select name="kind">
+        <option value="repetitie">${uiText('uiOpnames.repetitie')}</option><option value="optreden">${uiText('firstsub.gig')}</option><option value="studio">${uiText('agenda.studio')}</option></select></label>
+      <label class="dlgf">${uiText('uiAgenda.aanvangOptioneel')}<input type="time" name="time"></label>
     </div>
-    <label class="dlgf">Locatie (optioneel)<input name="place" maxlength="120" placeholder="Plaats of zaal"></label>
-    <label class="dlgf">Notitie voor de band (optioneel)<input name="title" maxlength="120"></label>
+    <label class="dlgf">${uiText('uiAgenda.locatieOptioneel')}<input name="place" maxlength="120" placeholder="${uiAttribute('firstday.room')}"></label>
+    <label class="dlgf">${uiText('uiAgenda.notitieVoorDeBandOptioneel')}<input name="title" maxlength="120"></label>
     <p class="small" role="alert"></p>
-    <div class="dlga"><button type="button">Annuleren</button><button type="submit" class="pri">${label}</button></div>
+    <div class="dlga"><button type="button">${uiText('firstsub.cancel')}</button><button type="submit" class="pri">${label}</button></div>
   </form>`;
   document.body.append(d);
   const form=d.querySelector('form')!;
@@ -352,7 +353,7 @@ export function makeAppointment(key='') {
     form.setAttribute('aria-busy','true');
     d.oncancel=e=>e.preventDefault();
     fields.forEach(f=>f.disabled=true);
-    alert.textContent='Opslaan…';
+    alert.textContent=uiText('setlist.saving');
     const response=key
       ?await api<{key:string;event:number}>('POST','/api/sessions/link',{key,part,kind,time,place,title})
       :await api<{id:number}>('POST','/api/planner/events',{day,part,kind,start:time,place,note:title,state:'bevestigd'});
@@ -362,14 +363,14 @@ export function makeAppointment(key='') {
     form.removeAttribute('aria-busy');
     if(!response.ok){
       if(response.status===409&&key){
-        alert.textContent='Deze sessie is al gekoppeld. ';
+        alert.textContent=`${uiText('uiAgenda.dezeSessieIsAlGekoppeld')} `;
         const a=document.createElement('a');
         a.href=page0(response.j&&'key' in response.j?response.j.key:key);a.textContent='Avond openen';a.onclick=()=>d.close();
         alert.append(a);
-      }else alert.textContent=response.status===404?'Deze sessie is niet meer beschikbaar.':
-        response.status===403?'Je mag hier geen afspraak maken.':
-        response.status===0?'Geen verbinding. Controleer in de Agenda of de afspraak is opgeslagen voordat je het opnieuw probeert.':
-        'Opslaan is niet gelukt. Controleer de invoer en probeer het opnieuw.';
+      }else alert.textContent=response.status===404?uiText('uiAgenda.dezeSessieIsNietMeer'):
+        response.status===403?uiText('uiAgenda.jeMagHierGeenAfspraak'):
+        response.status===0?uiText('uiAgenda.geenVerbindingControleerInDe'):
+        uiText('uiAgenda.opslaanIsNietGeluktControleer');
       return;
     }
     const result=response.j;

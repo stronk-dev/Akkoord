@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Podiumplan (Band → Podiumplan, /band/podiumplan; the old /band/podium lands there): the band's stage plot (positions on a grid:
 // instruments, mics, monitors, DI, power) and input list (channel, source,
 // mic/DI, stand, notes). Printable, and shareable with the sound engineer by
@@ -15,8 +16,8 @@ interface Body { items: Item[]; inputs: Input[]; note?: string; auto?:boolean; r
 interface Plan { body:Body; rev:number; band_rev:number; own:boolean; day:string; links?:Link[]; fill:Body }
 interface Link { ref: string; by: string; created_at: number }
 
-export const KINDS: [string, string][] = [['zang', 'Zang'], ['gitaar', 'Gitaar'], ['bas', 'Bas'], ['drums', 'Drums'], ['toetsen', 'Toetsen'], ['blazers', 'Blazers'],
-  ['mic', 'Microfoon'], ['monitor', 'Monitor'], ['di', 'DI'], ['versterker', 'Versterker'], ['stroom', 'Stroom'], ['overig', 'Overig']];
+export const KINDS: [string, string][] = uiTable(() => ([['zang', uiText('family.vocals')], ['gitaar', uiText('instrument.guitar')], ['bas', uiText('landing.whoBas')], ['drums', uiText('instrument.drums')], ['toetsen', uiText('family.keys')], ['blazers', uiText('family.wind')],
+  ['mic', uiText('live.mic')], ['monitor', 'Monitor'], ['di', 'DI'], ['versterker', 'Versterker'], ['stroom', 'Stroom'], ['overig', 'Overig']]));
 const NAME = Object.fromEntries(KINDS);
 
 let body: Body = { items: [], inputs: [] }, rev = 0, links: Link[] = [], sel = -1, host: HTMLElement | null = null;
@@ -38,9 +39,9 @@ export async function showPlot(el: HTMLElement) {
   if (dirty) await save();
   event = new URLSearchParams(location.search).get('event') ?? '';
   fresh=''; preview=false; host = box;
-  box.innerHTML='<p>Podiumplan laden…</p>';
+  box.innerHTML=`<p>${uiText('uiOpnames.podiumplanLaden')}</p>`;
   document.title = t('bandtab.podium') + ' · Akkoord';
-  if (!app.me || !full()) { box.innerHTML = '<h2>Podiumplan</h2><p>Het podiumplan is van de band. Meld je aan als bandlid.</p>'; return }
+  if (!app.me || !full()) { box.innerHTML = `<h2>${uiText('bandtab.podium')}</h2><p>${uiText('uiOpnames.hetPodiumplanIsVanDe')}</p>`; return }
   await load();
 }
 export function hidePlot(el: HTMLElement) {
@@ -61,7 +62,7 @@ async function load() {
   const id=++loadId;
   const r=await api<Plan>('GET',endpoint());
   if (id!==loadId || dirty || saving || !host) return;
-  if (!r.ok) { host.innerHTML='<p>Het podiumplan kon niet geladen worden.</p>'; return }
+  if (!r.ok) { host.innerHTML=`<p>${uiText('uiOpnames.hetPodiumplanKonNietGeladen')}</p>`; return }
   apply(r.j);
 }
 
@@ -76,36 +77,36 @@ function itemHtml(it: Item, i: number) {
 
 function peopleHtml() {
   const people=body.items.filter(i=>i.k==='persoon');
-  return people.length ? `<section class="pppeople"><h3>Per persoon</h3>${people.map(it=>`<div>${it.out?`<del>${spot(it)}</del> · niet deze avond`:spot(it)}${it.for?' · voor '+esc(it.for):''}${it.omitted?.length?` · <del>${esc(it.omitted.join(' · '))}</del> niet deze avond`:''}${it.monitor?' · Monitor '+esc(it.monitor):''}</div>`).join('')}</section>`:'';
+  return people.length ? `<section class="pppeople"><h3>${uiText('uiOpnames.perPersoon')}</h3>${people.map(it=>`<div>${it.out?`<del>${spot(it)}</del> ${uiText('uiOpnames.nietDezeAvond')}`:spot(it)}${it.for?` ${uiText('uiOpnames.voor')} `+esc(it.for):''}${it.omitted?.length?` · <del>${esc(it.omitted.join(' · '))}</del> ${uiText('uiOpnames.nietDezeAvond2')}`:''}${it.monitor?' · Monitor '+esc(it.monitor):''}</div>`).join('')}</section>`:'';
 }
-function gridHtml() { return `<div class="${body.auto?'ppcanvas':''}">${peopleHtml()}<div class="ppgrid" id="ppGrid" aria-label="Podium, publiek onderaan">${body.items.map(itemHtml).join('')}</div><div class="ppfront">PUBLIEK</div></div>` }
+function gridHtml() { return `<div class="${body.auto?'ppcanvas':''}">${peopleHtml()}<div class="ppgrid" id="ppGrid" aria-label="${uiAttribute('uiOpnames.podiumPubliekOnderaan')}">${body.items.map(itemHtml).join('')}</div><div class="ppfront">PUBLIEK</div></div>` }
 
 function inputsHtml(edit: boolean) {
-  const fields = [['ch','Kanaal'],['src','Bron'],['who','Wie'],['mic','Mic / DI'],['stand','Statief'],['note','Opmerking']] as const;
+  const fields = [['ch','Kanaal'],['src',uiText('uiLiedjes.bron')],['who','Wie'],['mic','Mic / DI'],['stand','Statief'],['note',uiText('uiOpnames.opmerking')]] as const;
   const drums=body.inputs.some(l=>l.src_ref && roleKind(l.src_ref.role)==='drums');
   const house=edit && drums?`<label class="small"><input type="checkbox" id="ppHouse" ${body.house?'checked':''}> De zaal verzorgt de drummicrofoons</label>`:body.house?'<p>De zaal verzorgt de drummicrofoons.</p>':'';
   return `${house}<table class="pptab"${edit?' id="ppIn"':''}><thead><tr>${fields.map(([,label])=>`<th>${label}</th>`).join('')}${edit?'<th></th>':''}</tr></thead><tbody>${body.inputs.map((x,i)=>`<tr data-in="${i}" class="${x.out?'ppout':''}">${fields.map(([f,label])=>{
     const value=esc(String(x[f]||''));
     const attr=f==='ch'?'type="number" min="0" max="256"':`maxlength="${f==='note'?120:f==='stand'||f==='who'?40:60}"`;
     return `<td class="${f}">${edit && !(f==='who' && x.src_ref)?`<input ${attr} data-f="${f}" value="${value}" placeholder="${label}" aria-label="${label}">`:value}</td>`;
-  }).join('')}${edit?`<td><button class="sm" data-p="rmin" aria-label="Kanaal ${x.ch||i+1} weghalen">${icon('x')}</button></td>`:''}</tr>`).join('')}</tbody></table>
-  ${edit?`<button class="sm" data-p="addin">${icon('plus')} Kanaal</button>`:''}`;
+  }).join('')}${edit?`<td><button class="sm" data-p="rmin" aria-label="${uiAttribute('uiOpnames.kanaal')} ${x.ch||i+1} weghalen">${icon('x')}</button></td>`:''}</tr>`).join('')}</tbody></table>
+  ${edit?`<button class="sm" data-p="addin">${icon('plus')} ${uiText('uiOpnames.kanaal')}</button>`:''}`;
 }
 
 function gigHtml() {
   if (!event) return '';
-  return `<div class="ppstart"><span><b>Optreden · ${esc(day)}</b> · ${own?'Alleen voor dit optreden':editable()?'Wijzigingen gelden alleen voor dit optreden.':'Volgt het bandplan.'}</span>
-    <a href="/afspraak/${encodeURIComponent(event)}">Naar de afspraak</a>
-    ${editable() && own?'<button class="sm" data-p="reset">Terug naar het bandplan</button>':''}</div>`;
+  return `<div class="ppstart"><span><b>${uiText('uiOpnames.optreden')} ${esc(day)}</b> · ${own?uiText('uiOpnames.alleenVoorDitOptreden'):editable()?uiText('uiOpnames.wijzigingenGeldenAlleenVoorDit'):uiText('uiOpnames.volgtHetBandplan')}</span>
+    <a href="/afspraak/${encodeURIComponent(event)}">${uiText('uiOpnames.naarDeAfspraak')}</a>
+    ${editable() && own?`<button class="sm" data-p="reset">${uiText('uiOpnames.terugNaarHetBandplan')}</button>`:''}</div>`;
 }
 
 /** An invaller's view: the plan as it is, to read and print. */
 function readHtml() {
-  return `<div class="row"><h2>${icon('layout')} ${t('bandtab.podium')}</h2><span class="sp"></span><button data-p="print">${icon('page')} Afdrukken</button></div>
-    ${gigHtml()}<p class="small">Zo staan we op het podium. Aanpassen en delen met de geluidsman doet een lid.</p>
-    ${body.items.length ? gridHtml() : '<p class="small">Nog geen posities.</p>'}
-    <h3>Inputlijst</h3>${body.inputs.length ? inputsHtml(false) : '<p class="small">Nog geen kanalen.</p>'}
-    ${body.note ? `<h3>Voor de techniek</h3><p style="white-space:pre-wrap">${esc(body.note)}</p>` : ''}`;
+  return `<div class="row"><h2>${icon('layout')} ${t('bandtab.podium')}</h2><span class="sp"></span><button data-p="print">${icon('page')} ${uiText('songs.print')}</button></div>
+    ${gigHtml()}<p class="small">${uiText('uiOpnames.zoStaanWeOpHet')}</p>
+    ${body.items.length ? gridHtml() : `<p class="small">${uiText('uiOpnames.nogGeenPosities')}</p>`}
+    <h3>${uiText('uiOpnames.inputlijst')}</h3>${body.inputs.length ? inputsHtml(false) : `<p class="small">${uiText('uiOpnames.nogGeenKanalen')}</p>`}
+    ${body.note ? `<h3>${uiText('uiOpnames.voorDeTechniek')}</h3><p style="white-space:pre-wrap">${esc(body.note)}</p>` : ''}`;
 }
 
 function draw() {
@@ -114,26 +115,26 @@ function draw() {
   const it = body.items[sel];
   const converting = body.items.some(i=>i.l && !['monitor','mic','stroom','versterker','di'].includes(i.k));
   const offer = !body.auto && lineup.items.length && editable();
-  host.innerHTML = `<div class="row"><h2>${icon('layout')} ${t('bandtab.podium')}</h2><span class="sp"></span><span class="small" id="ppState">${rev ? 'Opgeslagen.' : bandRev ? 'Bandplan' : 'Nog leeg.'}</span><button data-p="print">${icon('page')} Afdrukken</button></div>
+  host.innerHTML = `<div class="row"><h2>${icon('layout')} ${t('bandtab.podium')}</h2><span class="sp"></span><span class="small" id="ppState">${rev ? uiText('livepub.saved') : bandRev ? 'Bandplan' : uiText('firstday.emptySet')}</span><button data-p="print">${icon('page')} ${uiText('songs.print')}</button></div>
     <div id="ppGig">${gigHtml()}</div>
-    ${offer?`<div class="ppstart" id="ppStart"><span><b>Begin met jullie bezetting</b> · ${lineup.items.length} posities en ${lineup.inputs.length} kanalen.</span>
-    ${converting && !preview?'<button class="sm" data-p="preview">Omzetten naar personen</button>':`${preview?`<p>Voorbeeld · ${lineupFill(lineup.items,body.items).map(i=>esc([i.l||NAME[i.k],...i.roles??[]].join(' · '))).join(' / ')}. Handmatige kanalen blijven staan.</p><button class="sm" data-p="cancel">Annuleren</button>`:''}
-      <button class="pri sm" data-p="fill">${icon('people')} Bezetting neerzetten</button>`}</div>`:!body.items.length?'<p class="small">Kies eerst rollen in Band → Leden of voeg losse posities toe.</p>':''}
-    <p class="small">Sleep een positie of verplaats die met de pijltjestoetsen. Tik op een muzikant voor de monitormix.</p>
-    <div class="pppal" role="group" aria-label="Toevoegen">${KINDS.map(([k, l]) => `<button class="sm" data-add="${k}">${icon('plus')} ${l}</button>`).join('')}</div>
+    ${offer?`<div class="ppstart" id="ppStart"><span><b>${uiText('uiOpnames.beginMetJullieBezetting')}</b> · ${lineup.items.length} posities en ${lineup.inputs.length} kanalen.</span>
+    ${converting && !preview?`<button class="sm" data-p="preview">${uiText('uiOpnames.omzettenNaarPersonen')}</button>`:`${preview?`<p>${uiText('uiAgenda.voorbeeld')} ${lineupFill(lineup.items,body.items).map(i=>esc([i.l||NAME[i.k],...i.roles??[]].join(' · '))).join(' / ')}${uiText('uiOpnames.handmatigeKanalenBlijvenStaan')}</p><button class="sm" data-p="cancel">${uiText('firstsub.cancel')}</button>`:''}
+      <button class="pri sm" data-p="fill">${icon('people')} ${uiText('uiOpnames.bezettingNeerzetten')}</button>`}</div>`:!body.items.length?`<p class="small">${uiText('uiOpnames.kiesEerstRollenInBand')}</p>`:''}
+    <p class="small">${uiText('uiOpnames.sleepEenPositieOfVerplaats')}</p>
+    <div class="pppal" role="group" aria-label="${uiAttribute('firstbook.add')}">${KINDS.map(([k, l]) => `<button class="sm" data-add="${k}">${icon('plus')} ${l}</button>`).join('')}</div>
     ${gridHtml()}
-    <div class="row" id="ppSel">${it?.k==='persoon'?`<b>${esc(it.l)}</b><label>Monitor <input id="ppMonitor" maxlength="100" value="${esc(it.monitor)}" placeholder="Mix 1, meer zang…"></label>`:it ? `<b>${esc(NAME[it.k])}</b><label class="small">Label <input id="ppLabel" maxlength="40" value="${esc(it.l ?? '')}" placeholder="Anna, mon 1…"></label><button class="sm" data-p="rm">${icon('x')} Weghalen</button>` : '<span class="small">Tik een positie aan om een label te geven of hem weg te halen. Pijltjes schuiven hem.</span>'}</div>
-    <h3>Inputlijst</h3>${inputsHtml(true)}
-    <label class="small">Voor de techniek<textarea id="ppNote" rows="3" maxlength="1000" placeholder="Monitormixen, backline, aankomsttijd…">${esc(body.note ?? '')}</textarea></label>
-    ${event ? `<p>Deel dit plan via de <a href="/afspraak/${encodeURIComponent(event)}">briefing van dit optreden</a>.</p>` : `<h3>Delen met de geluidsman</h3><p class="small">Op de link staan voornamen, rollen, kanalen en je aanwijzingen voor de techniek.</p>
-    <ul class="pplinks">${links.map(l => `<li><span>${icon('link')} Link van ${esc(l.by || 'onbekend')}, ${new Date(l.created_at * 1000).toLocaleDateString('nl-NL')}</span><button class="sm" data-p="revoke" data-ref="${esc(l.ref)}">Intrekken</button></li>`).join('') || '<li class="small">Nog geen links.</li>'}</ul>
-    ${fresh ? `<p class="row"><input id="ppUrl" readonly value="${esc(fresh)}" aria-label="Nieuwe link"><button class="sm" data-p="copy">${icon('copy')} Kopiëren</button></p><p class="small">Deze link zie je maar één keer: kopieer hem nu.</p>` : ''}
-    <button data-p="link">${icon('link')} Nieuwe link voor de techniek</button>`}`;
+    <div class="row" id="ppSel">${it?.k==='persoon'?`<b>${esc(it.l)}</b><label>${uiText('uiOpnames.monitor')} <input id="ppMonitor" maxlength="100" value="${esc(it.monitor)}" placeholder="${uiAttribute('uiOpnames.mix1MeerZang')}"></label>`:it ? `<b>${esc(NAME[it.k])}</b><label class="small">${uiText('uiOpnames.label')} <input id="ppLabel" maxlength="40" value="${esc(it.l ?? '')}" placeholder="${uiAttribute('uiOpnames.annaMon1')}"></label><button class="sm" data-p="rm">${icon('x')} ${uiText('firstbook.remove')}</button>` : `<span class="small">${uiText('uiOpnames.tikEenPositieAanOm')}</span>`}</div>
+    <h3>${uiText('uiOpnames.inputlijst')}</h3>${inputsHtml(true)}
+    <label class="small">${uiText('uiOpnames.voorDeTechniek')}<textarea id="ppNote" rows="3" maxlength="1000" placeholder="${uiAttribute('uiOpnames.monitormixenBacklineAankomsttijd')}">${esc(body.note ?? '')}</textarea></label>
+    ${event ? `<p>${uiText('uiOpnames.deelDitPlanViaDe')} <a href="/afspraak/${encodeURIComponent(event)}">${uiText('uiOpnames.briefingVanDitOptreden')}</a>.</p>` : `<h3>${uiText('uiOpnames.delenMetDeGeluidsman')}</h3><p class="small">${uiText('uiOpnames.opDeLinkStaanVoornamen')}</p>
+    <ul class="pplinks">${links.map(l => `<li><span>${icon('link')} ${uiText('uiAgenda.linkVan')} ${esc(l.by || 'onbekend')}, ${new Date(l.created_at * 1000).toLocaleDateString('nl-NL')}</span><button class="sm" data-p="revoke" data-ref="${esc(l.ref)}">${uiText('firstchannel.withdraw')}</button></li>`).join('') || `<li class="small">${uiText('uiAgenda.nogGeenLinks')}</li>`}</ul>
+    ${fresh ? `<p class="row"><input id="ppUrl" readonly value="${esc(fresh)}" aria-label="${uiAttribute('uiAgenda.nieuweLink')}"><button class="sm" data-p="copy">${icon('copy')} ${uiText('gigsub.copy')}</button></p><p class="small">${uiText('uiAgenda.dezeLinkZieJeMaar')}</p>` : ''}
+    <button data-p="link">${icon('link')} ${uiText('uiOpnames.nieuweLinkVoorDeTechniek')}</button>`}`;
 }
 
 function queueSave() {
   dirty = true;
-  const st = host?.querySelector('#ppState'); if (st) st.textContent = 'Niet opgeslagen…';
+  const st = host?.querySelector('#ppState'); if (st) st.textContent = uiText('setlist.pending');
   clearTimeout(saveT); saveT = window.setTimeout(() => { void save() }, 500);
 }
 async function save() {
@@ -142,9 +143,9 @@ async function save() {
   saving = (async () => {
     const r = await api<any>('PUT', endpoint(), { body, rev, band_rev:bandRev });
     if (r.ok) { rev = r.j.rev; bandRev=r.j.band_rev; own=r.j.own;
-      const gig=host?.querySelector('#ppGig'); if (gig) gig.innerHTML=gigHtml(); links = r.j.links ?? links; const st = host?.querySelector('#ppState'); if (st) st.textContent = 'Opgeslagen.' }
-    else if (r.status === 409) { toast('Iemand anders paste het podiumplan net aan; je ziet nu hun versie.', 5000, 'shake'); apply(r.j.current) }
-    else { dirty = true; toast('Opslaan lukte niet.', 4000, 'shake') }
+      const gig=host?.querySelector('#ppGig'); if (gig) gig.innerHTML=gigHtml(); links = r.j.links ?? links; const st = host?.querySelector('#ppState'); if (st) st.textContent = uiText('livepub.saved') }
+    else if (r.status === 409) { toast(uiText('uiOpnames.iemandAndersPasteHetPodiumplan'), 5000, 'shake'); apply(r.j.current) }
+    else { dirty = true; toast(uiText('firstday.failedSave'), 4000, 'shake') }
   })();
   await saving; saving = null;
 }
@@ -173,12 +174,12 @@ function bind(box: HTMLElement) {
         body.auto=true; preview=false; sel=-1; draw(); queueSave();
       } break;
       case 'reset': {
-        arm(t.closest<HTMLButtonElement>('[data-p]')!, 'Eigen plan verwijderen?', async ()=>{
+        arm(t.closest<HTMLButtonElement>('[data-p]')!, uiText('uiOpnames.eigenPlanVerwijderen'), async ()=>{
           if (saving) await saving;
           if (!own || dirty) return;
           const r=await api<any>('PUT',endpoint(),{reset:true,rev});
           if (r.ok) apply(r.j);
-          else { if (r.status===409) apply(r.j.current); toast('Het plan kon niet worden teruggezet.') }
+          else { if (r.status===409) apply(r.j.current); toast(uiText('uiOpnames.hetPlanKonNietWorden')) }
         }); break;
       }
       case 'rm': if (sel >= 0) { body.items.splice(sel, 1); sel = -1; draw(); queueSave() } break;
@@ -187,17 +188,17 @@ function bind(box: HTMLElement) {
       case 'print': printPlot(); break;
       case 'link': {
         const r = await api<{ url: string; ref: string }>('POST', '/api/stageplot/links');
-        if (!r.ok) { toast('Link maken lukte niet.'); return }
+        if (!r.ok) { toast(uiText('firstday.noLink')); return }
         fresh = r.j.url; links.push({ ref: r.j.ref, by: app.me?.name ?? '', created_at: Date.now() / 1000 }); draw();
         copy?.(fresh); break;
       }
       case 'copy': copy?.(fresh); break;
       case 'revoke': {
         const b = t.closest<HTMLButtonElement>('[data-p]')!, ref = b.dataset.ref!;
-        arm(b, 'Echt intrekken?', async () => {
+        arm(b, uiText('uiAgenda.echtIntrekken'), async () => {
           const r = await api('DELETE', `/api/stageplot/links/${encodeURIComponent(ref)}`);
-          if (r.ok || r.status === 404) { links = links.filter(l => l.ref !== ref); fresh = ''; draw(); toast('Link ingetrokken: hij werkt niet meer.', 4000, 'nod') }
-          else toast('Intrekken lukte niet.');
+          if (r.ok || r.status === 404) { links = links.filter(l => l.ref !== ref); fresh = ''; draw(); toast(uiText('uiAgenda.linkIngetrokkenHijWerktNiet'), 4000, 'nod') }
+          else toast(uiText('uiAgenda.intrekkenLukteNiet'));
         });
         break;
       }
@@ -259,6 +260,6 @@ function bind(box: HTMLElement) {
 
 function printPlot() {
   const band = app.me?.workspace.name ?? '';
-  document.getElementById('print')!.innerHTML = `<div class="ppprint"><h1>${t('bandtab.podium')} · ${esc(band)} ${esc(day)}</h1>${gridHtml().replace(' id="ppGrid"', '')}<h2>Inputlijst</h2>${inputsHtml(false)}${body.note ? `<h2>Voor de techniek</h2><p style="white-space:pre-wrap">${esc(body.note)}</p>` : ''}</div>`;
+  document.getElementById('print')!.innerHTML = `<div class="ppprint"><h1>${t('bandtab.podium')} · ${esc(band)} ${esc(day)}</h1>${gridHtml().replace(' id="ppGrid"', '')}<h2>${uiText('uiOpnames.inputlijst')}</h2>${inputsHtml(false)}${body.note ? `<h2>${uiText('uiOpnames.voorDeTechniek')}</h2><p style="white-space:pre-wrap">${esc(body.note)}</p>` : ''}</div>`;
   print();
 }

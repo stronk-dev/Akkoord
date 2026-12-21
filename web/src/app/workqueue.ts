@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 import { api, band, full, load, owner, removeStored, store, toast } from './core.ts';
 import { changeFor, localOverlay, replaceLocal, sameSource, type PendingWork } from '../music/workedits.ts';
 import type { WorkItem } from '../music/practice.ts';
@@ -40,7 +41,7 @@ async function flush(current:string, q:PendingWork[]) {
     q.shift();
     last=r.j.item??true;
     if(op.edit.action==='add'&&r.j.item)replaceLocal(q,op.local,r.j.item.id);
-    if(!persist(q)){toast('Opslag vol. Probeer het opnieuw.');return null}
+    if(!persist(q)){toast(uiText('uiLiedjes.opslagVolProbeerHetOpnieuw'));return null}
   }
   return q.length?null:last;
 }
@@ -65,7 +66,7 @@ export function changeWork(items:WorkItem[],method:string,path:string,body?:unkn
     if(!edit)return null;
     const op={edit,created,local:-(Date.now()*1024+(bytes[0]%1024)),collection};
     q.push(op);
-    if(!persist(q)){toast('Opslag vol. De wijziging is niet bewaard.');return null}
+    if(!persist(q)){toast(uiText('uiLiedjes.opslagVolDeWijzigingIs'));return null}
     const result=await flush(key,q);
     if(!permitted()||queueKey()!==key)return null;
     if(result){
@@ -74,8 +75,8 @@ export function changeWork(items:WorkItem[],method:string,path:string,body?:unkn
       return result;
     }
     if(!workState().count)return null;
-    if(workState().conflict){toast('Controleer de wijziging op je werklijst.');return null}
-    toast('Bewaard op dit apparaat. Je werklijst wordt straks bijgewerkt.');
+    if(workState().conflict){toast(uiText('uiLiedjes.controleerDeWijzigingOpJe'));return null}
+    toast(uiText('uiLiedjes.bewaardOpDitApparaatJe'));
     if(edit.action==='order'||edit.action==='remove')return true;
     const list=localOverlay(items,[op]);
     return list.find(w=>edit.action==='add'?sameSource(w,edit.source!):w.id===edit.id)??null;

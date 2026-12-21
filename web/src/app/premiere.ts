@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 import { premiereVideo } from './premierevideo.ts';
 import { t } from './i18n.ts';
 import { api, esc, toast } from './core.ts';
@@ -29,12 +30,12 @@ export function mountPremiere(main: HTMLElement, x: Release, sent: number, refre
     return pos.phase === 'live' ? pos.seconds : null;
   }) : undefined;
   host.innerHTML = `<div class="premiereControls">
-    <strong>Première</strong>
+    <strong>${uiText('uiOpnames.premiere')}</strong>
     <span class="small" data-premiere-clock></span>
     ${until ? `<button type="button" class="pri" data-join>${icon('play')} ${video ? esc(t('premfilm.join')) : 'Meeluisteren'}</button>
       ${video ? `<button type="button" class="sm" data-sound>${esc(t('relfilm.sound'))}</button>` : ''}
-      <button type="button" class="sm" data-restart>Vanaf het begin</button>` : ''}
-  </div>${until ? '<aside aria-label="Premièrechat"></aside>' : ''}`;
+      <button type="button" class="sm" data-restart>${uiText('live.first')}</button>` : ''}
+  </div>${until ? `<aside aria-label="${uiAttribute('uiOpnames.premierechat')}"></aside>` : ''}`;
   const time = host.querySelector<HTMLElement>('[data-premiere-clock]')!;
   let stopped = false, loading = false, next = video ? performance.now() + 10000 : 0;
   const check = async () => {
@@ -65,9 +66,9 @@ export function mountPremiere(main: HTMLElement, x: Release, sent: number, refre
       next = performance.now() + (video ? 10000 : 1500);
       void check();
     }
-    const label = pos.phase === 'early' ? 'Begint over ' + clock(pos.seconds)
-      : pos.phase === 'waiting' ? 'De première begint zo…'
-      : 'Nu samen · ' + clock(pos.seconds) + ' / ' + clock((until - start) / 1000);
+    const label = pos.phase === 'early' ? `${uiText('uiOpnames.begintOver')} ` + clock(pos.seconds)
+      : pos.phase === 'waiting' ? uiText('uiOpnames.dePremiereBegintZo')
+      : `${uiText('uiOpnames.nuSamen')} ` + clock(pos.seconds) + ' / ' + clock((until - start) / 1000);
     if (time.textContent !== label) time.textContent = label;
   };
   if (until) {

@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Band and date share one editor. The wire format remains a list of parts,
 // so moving someone for one evening never rewrites their profile.
 import { t as labelText } from './i18n.ts';
@@ -56,7 +57,7 @@ export function editLineup(o: LineupEdit): Promise<{ lineup: Slot[]; own?: boole
   const off = new Set<number>();
   const replacements = new Map<Slot,number>(); // -1 omitted, 0 open, otherwise a member
   const proposed = new Map<Slot,number>();
-  const label = (id:number) => players.find(p=>p.id===id)?.name ?? 'Open';
+  const label = (id:number) => players.find(p=>p.id===id)?.name ?? uiText('firstday.open');
   let picker:number | undefined, selected: Slot | undefined;
   instStyle();
   const vocab: RoleWord[] = (o.vocab?.length ? o.vocab : vocabOf(o.players)).map(w => ({ ...w }));
@@ -78,20 +79,20 @@ export function editLineup(o: LineupEdit): Promise<{ lineup: Slot[]; own?: boole
       const value = replacements.get(s) ?? (optionalVoice(s) ? -1 : 0);
       if (s.member) proposed.set(s,suggest(s));
       const {plays,others} = candidates(s);
-      const opts = (list:RolePlayer[]) => list.map(p=>`<option value="${p.id}" ${value===p.id?'selected':''}>${esc(p.name)}${p.tier==='invaller'?' · invaller':''}${o.answer?.(p.id)==='kan'?' · kan':''}</option>`).join('');
-      return `<label class="lureplace"><span>${esc(slotLabel(s))}${optionalVoice(s)?' (optioneel)':''}</span>
-        <select data-for="${rows.indexOf(s)}"><option value="0">Open</option><option value="-1" ${value===-1?'selected':''}>Niet deze avond</option>
-          ${plays.length?`<optgroup label="Speelt ${esc(s.role)}">${opts(plays)}</optgroup>`:''}
-          ${others.length?`<optgroup label="Andere spelers">${opts(others)}</optgroup>`:''}</select></label>`;
+      const opts = (list:RolePlayer[]) => list.map(p=>`<option value="${p.id}" ${value===p.id?'selected':''}>${esc(p.name)}${p.tier==='invaller'?' · invaller':''}${o.answer?.(p.id)==='kan'?` ${uiText('uiAgenda.kan')}`:''}</option>`).join('');
+      return `<label class="lureplace"><span>${esc(slotLabel(s))}${optionalVoice(s)?` ${uiText('firstsub.optional')}`:''}</span>
+        <select data-for="${rows.indexOf(s)}"><option value="0">${uiText('firstday.open')}</option><option value="-1" ${value===-1?'selected':''}>${uiText('uiAgenda.nietDezeAvond')}</option>
+          ${plays.length?`<optgroup label="${uiAttribute('uiAgenda.speelt')} ${esc(s.role)}">${opts(plays)}</optgroup>`:''}
+          ${others.length?`<optgroup label="${uiAttribute('uiAgenda.andereSpelers')}">${opts(others)}</optgroup>`:''}</select></label>`;
     };
     const choices = (id:number) => {
       const chosen = (r:string) => !!id && rows.some(s=>s.member===id && normRole(s.role)===normRole(r));
       const list = [...new Set([...vocab.map(v=>v.role),'zang','tweede stem'])];
       const pick = (role:string, title:string) => `<button type="button" class="sm" data-pick="${esc(role)}" aria-pressed="${chosen(role)}" ${chosen(role)?'disabled':''}>${esc(title)}</button>`;
       return `<div class="lupick"><div class="row">${list.filter(r=>!vocal(r)).map(r=>pick(r,r)).join('')}</div>
-        <div class="row">${pick('zang','Zang (eigen partij)')}${pick('tweede stem','Backing (zingt mee)')}</div>
-        <div class="row">${instSelect({name:'extra',as:'part',empty:'Ander instrument…',label:'Ander instrument',without:['zang','tweede stem']})}
-        <button type="button" class="sm" data-extra>Toevoegen</button><button type="button" class="sm" data-close>${labelText('runband.finish')}</button></div></div>`;
+        <div class="row">${pick('zang',uiText('uiAgenda.zangEigenPartij'))}${pick('tweede stem',uiText('uiAgenda.backingZingtMee'))}</div>
+        <div class="row">${instSelect({name:'extra',as:'part',empty:uiText('uiAgenda.anderInstrument'),label:uiText('firstsub.other'),without:['zang','tweede stem']})}
+        <button type="button" class="sm" data-extra>${uiText('firstbook.add')}</button><button type="button" class="sm" data-close>${labelText('runband.finish')}</button></div></div>`;
     };
     const personRow = (id:number) => {
       const slots = groupByMember(rows).find(g=>g.member===id)?.slots ?? [];
@@ -101,9 +102,9 @@ export function editLineup(o: LineupEdit): Promise<{ lineup: Slot[]; own?: boole
       const advice = slots.filter(s=>(proposed.get(s)??0)>0 && replacements.get(s)!==proposed.get(s));
       return `<li data-person="${id}"><div class="luhead">
         ${date?`<label class="lucheck"><input type="checkbox" class="luedm" data-play="${id}" aria-label="${esc(label(id))} speelt mee" ${away?'':'checked'}><b>${esc(label(id))}</b></label>`:`<b>${esc(label(id))}</b>`}
-        ${away?'':`${controls}<button type="button" class="sm luedr" data-add="${id}" aria-label="Rol toevoegen voor ${esc(label(id))}">+ rol</button>`}</div>
-        ${!away && selected?.member===id ? `<div class="row"><button type="button" class="sm" data-main>Hoofdrol maken</button><button type="button" class="sm" data-drop>${esc(slotLabel(selected))} weghalen</button></div>`:''}
-        ${replace}${away && advice.length?`<button type="button" class="sm" data-propose="${id}">Voorstel overnemen · ${advice.map(s=>esc(label(proposed.get(s)!))+' op '+esc(s.role)).join(', ')}</button>`:''}
+        ${away?'':`${controls}<button type="button" class="sm luedr" data-add="${id}" aria-label="${uiAttribute('uiAgenda.rolToevoegenVoor')} ${esc(label(id))}">+ rol</button>`}</div>
+        ${!away && selected?.member===id ? `<div class="row"><button type="button" class="sm" data-main>${uiText('uiAgenda.hoofdrolMaken')}</button><button type="button" class="sm" data-drop>${esc(slotLabel(selected))} weghalen</button></div>`:''}
+        ${replace}${away && advice.length?`<button type="button" class="sm" data-propose="${id}">${uiText('uiAgenda.voorstelOvernemen')} ${advice.map(s=>esc(label(proposed.get(s)!))+' op '+esc(s.role)).join(', ')}</button>`:''}
         ${picker===id?choices(id):''}</li>`;
     };
     const draw = () => {
@@ -112,18 +113,18 @@ export function editLineup(o: LineupEdit): Promise<{ lineup: Slot[]; own?: boole
       const extra = players.filter(p=>date&&!names.includes(p));
       d.innerHTML = `<form><header><h2 id="luedH">${esc(o.title)}</h2><p class="small">${esc(o.note)}</p></header>
         <ul class="luedl">${names.map(p=>personRow(p.id)).join('')}
-        ${rows.filter(s=>!s.member&&s.role).map(s=>`<li class="luhead">${date?takeover(s):`<b>Open · ${esc(slotLabel(s))}</b>`}<button type="button" class="sm" data-remove="${rows.indexOf(s)}">Weglaten</button></li>`).join('')}</ul>
-        <div class="row">${extra.length?`<select aria-label="Speler toevoegen" data-new><option value="">+ speler</option>${extra.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>`:''}
-        <button type="button" class="sm" data-add="0">+ open rol</button>${o.own?'<button class="sm" type="button" data-reset>Terug naar de vaste bezetting</button>':''}</div>
+        ${rows.filter(s=>!s.member&&s.role).map(s=>`<li class="luhead">${date?takeover(s):`<b>${uiText('uiAgenda.open')} ${esc(slotLabel(s))}</b>`}<button type="button" class="sm" data-remove="${rows.indexOf(s)}">${uiText('uiAgenda.weglaten')}</button></li>`).join('')}</ul>
+        <div class="row">${extra.length?`<select aria-label="${uiAttribute('uiAgenda.spelerToevoegen')}" data-new><option value="">+ speler</option>${extra.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>`:''}
+        <button type="button" class="sm" data-add="0">+ open rol</button>${o.own?`<button class="sm" type="button" data-reset>${uiText('uiAgenda.terugNaarDeVasteBezetting')}</button>`:''}</div>
         ${picker===0?choices(0):''}
-        <footer><button type="button" data-cancel>Annuleren</button><button type="submit" class="pri" data-save>Opslaan</button></footer></form>`;
+        <footer><button type="button" data-cancel>${uiText('firstsub.cancel')}</button><button type="submit" class="pri" data-save>${uiText('firstday.save')}</button></footer></form>`;
     };
     const save = async (slots: Slot[] | null) => {
       const btn = d.querySelector<HTMLButtonElement>('.pri');
       if (btn) btn.disabled = true;
       const r = await api<{ lineup: Slot[]; lineup_own?: boolean; lineup_set?: boolean }>('PUT', o.path, { slots, base:o.slots });
       if (btn) btn.disabled = false;
-      if (!r.ok) { toast(r.status === 409 ? 'De bezetting is intussen gewijzigd. Open de bezetting opnieuw.' : r.status === 403 ? 'Alleen wie deze afspraak mag beheren past de bezetting aan.' : 'Opslaan lukte niet. Heeft elke partij een rol of een speler?', 5000, 'shake'); return }
+      if (!r.ok) { toast(r.status === 409 ? uiText('uiAgenda.deBezettingIsIntussenGewijzigd') : r.status === 403 ? uiText('uiAgenda.alleenWieDezeAfspraakMag') : uiText('uiAgenda.opslaanLukteNietHeeftElke'), 5000, 'shake'); return }
       toast(slots ? 'Bezetting opgeslagen.' : 'Weer de vaste bezetting.', 3000, 'nod');
       end({ lineup: r.j.lineup, own: r.j.lineup_own, set: r.j.lineup_set });
     };
@@ -154,7 +155,7 @@ export function editLineup(o: LineupEdit): Promise<{ lineup: Slot[]; own?: boole
       if('close' in a) picker=undefined;
       if(a.pick || 'extra' in a){
         const typed= a.pick || instValue(d.querySelector('select[data-inst]'),'part');
-        if(!typed || (vocal(typed)&&!a.pick)) {toast('Kies een instrument of kies Zang of Backing.');return}
+        if(!typed || (vocal(typed)&&!a.pick)) {toast(uiText('uiAgenda.kiesEenInstrumentOfKies'));return}
         const {role}=addRole(typed,vocab);
         if(picker && rows.some(s=>s.member===picker && normRole(s.role)===normRole(role)))return;
         const blank=rows.findIndex(s=>s.member===picker&&!s.role);
@@ -179,7 +180,7 @@ export function editLineup(o: LineupEdit): Promise<{ lineup: Slot[]; own?: boole
         if(by<0 || !s.role)return [];
         return [{...s,member:by,lead:false}];
       }));
-      if(!slots.length){toast('Een bezetting heeft minstens één partij.');return}
+      if(!slots.length){toast(uiText('uiAgenda.eenBezettingHeeftMinstensEen'));return}
       void save(o.base && sameLineup(slots,o.base)?null:slots);
     };
     d.onclose=()=>end(null);
@@ -220,12 +221,12 @@ export const lineupPlayers = (ms: { id: number; name: string; tier?: string; rol
 function peopleHtml(p: PlanLite, today:string, lid:boolean){
   const people=groupByMember(p.lineup).map(({member,slots})=>{
     const who=p.members.find(m=>m.id===member), tag=who||lid?'button':'span';
-    return `<${tag} class="lnlabel" ${who?`data-ln-member="${member}"`:lid?'data-ln-edit':''}><b>${esc(who?.name??'Open')}</b><span>${slots.map(s=>`<small>${s.role?roleIcon(s.role):''}${esc(slotLabel(s))}</small>`).join('')}</span></${tag}>`;
+    return `<${tag} class="lnlabel" ${who?`data-ln-member="${member}"`:lid?'data-ln-edit':''}><b>${esc(who?.name??uiText('firstday.open'))}</b><span>${slots.map(s=>`<small>${s.role?roleIcon(s.role):''}${esc(slotLabel(s))}</small>`).join('')}</span></${tag}>`;
   }).join('');
   const dates=lineupScore(p,today).bars.map(({event,resolved,complete})=>{
     const gaps=resolved.filter(s=>s.state==='open');
     const waiting=new Set(resolved.filter(s=>s.state==='wacht'||s.state==='misschien').map(s=>s.member));
-    const verdict=complete?'Compleet':gaps.length?'Mist '+gaps.map(s=>s.role||p.members.find(m=>m.id===s.member)?.name||'speler').join(', '):'Wacht op '+waiting.size;
+    const verdict=complete?uiText('agenda.complete'):gaps.length?'Mist '+gaps.map(s=>s.role||p.members.find(m=>m.id===s.member)?.name||'speler').join(', '):`${uiText('uiAgenda.wachtOp')} `+waiting.size;
     return `<a class="lnbar ${complete?'lnok':gaps.length?'lnopen':''}" href="${afspraakPath(event.id)}"><span>${new Date(event.day+'T12:00').toLocaleDateString('nl-NL',{weekday:'short',day:'numeric',month:'short'})}</span><b>${esc(verdict)}</b></a>`;
   }).join('');
   return `<div class="lnpeople">${people}</div><div class="lndates">${dates}</div>`;
@@ -239,15 +240,15 @@ export async function bandLineupPane(box: HTMLElement | null, lid: boolean, show
   end.setDate(end.getDate() + 60);
   const r = await api<PlanLite>('GET', `/api/planner?from=${day}&to=${isoLocal(end)}`, undefined, true);
   if (!box.isConnected) return;
-  if (!r.ok) { box.innerHTML = '<p class="small">De bezetting is nu niet te laden.</p>'; return }
+  if (!r.ok) { box.innerHTML = `<p class="small">${uiText('uiAgenda.deBezettingIsNuNiet')}</p>`; return }
   const p = r.j, players = lineupPlayers(p.members);
   box.innerHTML = `${peopleHtml(p, day, lid)}
-    ${lid ? `<button class="sm" data-lineup-band>${icon('pencil')} Bezetting aanpassen</button>` : ''}`;
+    ${lid ? `<button class="sm" data-lineup-band>${icon('pencil')} ${uiText('firstday.lineEdit')}</button>` : ''}`;
   box.querySelectorAll<HTMLElement>('[data-ln-member]').forEach(b => b.onclick = () => showMember(+b.dataset.lnMember!));
   box.querySelectorAll<HTMLElement>('[data-lineup-band],[data-ln-edit]').forEach(b => b.onclick = async () => {
     const res = await editLineup({
-      title: 'Vaste bezetting', path: '/api/planner/lineup', slots: p.lineup, focus:+(b.dataset.focus??0), players, vocab: p.role_vocab, instruments: p.role_instruments,
-      note: 'De eerste rol is de hoofdrol. Tik op een rol om die te wijzigen. Een ander krijgt een melding als je diens rollen aanpast.',
+      title: uiText('firstday.fixedLine'), path: '/api/planner/lineup', slots: p.lineup, focus:+(b.dataset.focus??0), players, vocab: p.role_vocab, instruments: p.role_instruments,
+      note: uiText('uiAgenda.deEersteRolIsDe'),
     });
     delete b.dataset.focus;
     if (res) refresh();

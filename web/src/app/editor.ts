@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // The song text editor: still a plain textarea (the text is the source of
 // truth), with a highlighted copy behind it, chord/section popovers on hover
 // and click, chord autocomplete, and a small toolbar of helpers.
@@ -50,7 +51,7 @@ export interface EditorHooks {
 }
 
 const QUALS = ['', 'm', '7', 'm7', 'maj7', 'sus4', 'sus2', 'add9', '6', 'm6', '9', 'dim', 'aug', '5', '7sus4', 'm7b5'];
-const SECTIONS = ['Intro', 'Couplet', 'Pre-refrein', 'Refrein', 'Brug', 'Solo', 'Tussenspel', 'Outro'];
+const SECTIONS = uiTable(() => (['Intro', uiText('landing.verse'), 'Pre-refrein', uiText('landing.chorus'), 'Brug', 'Solo', 'Tussenspel', 'Outro']));
 
 let ta: HTMLTextAreaElement, hl: HTMLElement, hooks: EditorHooks;
 let folds: ReturnType<typeof folding>;
@@ -106,7 +107,7 @@ export function highlight() {
   alignFoldButtons();
   const w = hooks.warnings();
   $('edWarn').hidden = !w.length;
-  $('edWarn').innerHTML = w.map(x => `${icon('warn')} ${esc(x)}`).join('<br>') + (w.some(x => /Onbekend veld/.test(x)) ? ` <button data-a="fields">Welke velden?</button>` : '');
+  $('edWarn').innerHTML = w.map(x => `${icon('warn')} ${esc(x)}`).join('<br>') + (w.some(x => /Onbekend veld/.test(x)) ? ` <button data-a="fields">${uiText('uiLiedjes.welkeVelden')}</button>` : '');
 }
 /** A lyric under a chord line, with a tick on the character each chord belongs to. */
 function lyricHtml(l: string, chords: string): string {
@@ -260,8 +261,8 @@ function chordPop(sym: string, row: number, col: number, kind: 'hover' | 'click'
   const sec = secOf(row), g = hooks.grip(sym, sec);
   const p = pointOf(row + 1, col);
   active = sym; highlight();
-  openPop(`<b>${esc(sym)}${sec ? ` <span class="small">· ${esc(sec)}</span>` : ''}</b>` + (g ? g.svg + `<span class="small">${esc(g.label)}</span>` : '<span class="small">Geen greep gevonden</span>') +
-    `<button data-a="pick" data-sym="${esc(sym)}" data-sec="${esc(sec)}">${g?'Greep kiezen':'Greep maken'}</button>`,
+  openPop(`<b>${esc(sym)}${sec ? ` <span class="small">· ${esc(sec)}</span>` : ''}</b>` + (g ? g.svg + `<span class="small">${esc(g.label)}</span>` : `<span class="small">${uiText('learn.noGrip')}</span>`) +
+    `<button data-a="pick" data-sym="${esc(sym)}" data-sec="${esc(sec)}">${g?uiText('uiLiedjes.greepKiezen'):uiText('uiLiedjes.greepMaken')}</button>`,
     p.x, p.y + 4, kind);
 }
 function onPopClick(e: MouseEvent) {
@@ -351,7 +352,7 @@ export function editTabAt(row: number, column?: number): boolean {
     done: (out,part) => {
       if (column !== undefined) {
         lines[row] = changeFret(line,column,out[0]);
-        if (lines[row] === line) { toast('Geen ruimte voor dit nummer. Open het raster om de maat aan te passen.'); return }
+        if (lines[row] === line) { toast(uiText('uiLiedjes.geenRuimteVoorDitNummer')); return }
       } else {
         const first = st.chord ?? st.from, from = lane?.row ?? first;
         const label = part ? [part+':'+(lane?.remark?' '+lane.remark:'')] : lane?.remark ? ['> '+lane.remark] : [];
@@ -369,8 +370,8 @@ let tabRequest = 0;
 export async function insertTab(row = rowColOf(ta.selectionStart).row, paste?:string) {
   const request = ++tabRequest, source = ta.value;
   if (!await hooks.partsReady() || request !== tabRequest) return;
-  if (source !== ta.value) { toast('De tekst is intussen veranderd. Open de tab opnieuw.'); return }
-  if (ta.readOnly) { toast('De tekst staat nu op slot.'); return }
+  if (source !== ta.value) { toast(uiText('tabsheet.textChanged')); return }
+  if (ta.readOnly) { toast(uiText('uiLiedjes.deTekstStaatNuOp')); return }
   closePop();
   const {base,parts,time,names,apply} = tabContext();
   openTabEditor({
@@ -386,7 +387,7 @@ export async function insertTab(row = rowColOf(ta.selectionStart).row, paste?:st
 let tracked = false;
 function replaceRange(from: number, to: number, text: string, caret = from + text.length) {
   // Paused (an old version, another key just for you, or a try-out): no edits from the toolbar either.
-  if (ta.readOnly) { toast('De tekst staat nu op slot: je bekijkt een oude versie, een andere toonsoort of een probeersel.', 5000); return }
+  if (ta.readOnly) { toast(uiText('uiLiedjes.deTekstStaatNuOp2'), 5000); return }
   folds.beginEdit();
   try {
     folds.revealRange(from,to);
@@ -453,7 +454,7 @@ export function removeMetaValue(value: string) {
 function insertSection(name: string) {
   const used = kinds.map((k, i) => k.kind === 'header' ? (/\[([^\]]+)\]/.exec(lineAt(i)) ?? [])[1] : '').filter(Boolean) as string[];
   let label = name;
-  if (name === 'Couplet') { let n = 1; while (used.includes(`Couplet ${n}`)) n++; label = `Couplet ${n}` }
+  if (name === 'Couplet') { let n = 1; while (used.includes(`${uiText('landing.verse')} ${n}`)) n++; label = `${uiText('landing.verse')} ${n}` }
   const pos = ta.selectionStart, ls = ta.value.lastIndexOf('\n', pos - 1) + 1;
   const before = ta.value.slice(0, ls), prefix = before && !before.endsWith('\n\n') ? '\n' : '';
   replaceRange(ls, ls, `${prefix}[${label}]\n\n`, ls + prefix.length + label.length + 3);
@@ -626,7 +627,7 @@ function dragTo(x: number, y: number, alt: boolean) {
     if (!d.on) {
       lift(d);
       d.ghost = document.createElement('div'); d.ghost.id = 'akSecGo'; d.ghost.className = 'ed'; d.ghost.innerHTML = '<span></span>';
-      d.ghost.querySelector('span')!.textContent = `${d.name} begint hier`;
+      d.ghost.querySelector('span')!.textContent = `${d.name} ${uiText('uiLiedjes.begintHier')}`;
       document.getElementById('akSecGo')?.remove(); document.body.append(d.ghost);
     }
     const r = ta.getBoundingClientRect();
@@ -673,7 +674,7 @@ function commit(d: EdDrag) {
   if (d.to === d.col0) return;
   const m = moveBarAt(ta.value, d.row, d.tok, d.to);
   if (m) applyAt(m.text, { bar: [m.row, m.tok] });
-  else toast('Daar past de maatstreep niet zonder een akkoord van zijn lettergreep te duwen.', 4000);
+  else toast(uiText('uiLiedjes.daarPastDeMaatstreepNiet'), 4000);
 }
 function dragMove(e: MouseEvent) { if (drag && !drag.touch) dragTo(e.clientX, e.clientY, e.altKey) }
 function dragEnd(e: MouseEvent) {
@@ -730,7 +731,7 @@ function menuAt(x: number, y: number): boolean {
     const ch = chordTokAt(row, col);
     if (ch >= 0) {
       const extra = dividerItems(text, { kind: 'chord', row, tok: ch }, edit);
-      extra.unshift({label:'Greep bekijken',run:()=>chordPop(tokenize(line)[ch].text,row,col,'click')});
+      extra.unshift({label:uiText('uiLiedjes.greepBekijken'),run:()=>chordPop(tokenize(line)[ch].text,row,col,'click')});
       if (pairs.has(row) && hooks.chordMenu) hooks.chordMenu(row, ch, x, y, extra);
       else ctxMenu(x, y, [{ label: tokenize(line)[ch].text }, ...extra]);
       return true;
@@ -754,7 +755,7 @@ function nudgeBar(dir: 1 | -1, unit: 'syl' | 'char'): boolean {
   if (!c || tok < 0) return false;
   const m = stepBarAt(ta.value, c.row, tok, dir, unit);
   if (m) applyAt(m.text, { bar: [m.row, m.tok] });
-  else toast(dir < 0 ? 'Verder naar links kan niet.' : 'Hier is geen plek: de akkoorden schuiven niet opzij.', 2500);
+  else toast(dir < 0 ? uiText('uiLiedjes.verderNaarLinksKanNiet') : uiText('uiLiedjes.hierIsGeenPlekDe'), 2500);
   return true;
 }
 function nudgeHead(dir: 1 | -1): boolean {
@@ -762,7 +763,7 @@ function nudgeHead(dir: 1 | -1): boolean {
   if (!c || kinds[c.row]?.kind !== 'header') return false;
   const m = moveBoundary(ta.value, c.row, dir);
   if (m) applyAt(m.text, { head: m.row });
-  else toast((aroundHead(ta.value, c.row)?.prevHead ?? -1) < 0 ? 'De eerste sectie heeft geen grens erboven.' : 'Verder kan niet: een sectie houdt minstens één regel.', 2500);
+  else toast((aroundHead(ta.value, c.row)?.prevHead ?? -1) < 0 ? uiText('uiLiedjes.deEersteSectieHeeftGeen') : uiText('uiLiedjes.verderKanNietEenSectie'), 2500);
   return true;
 }
 /** The bar or header under the caret shows its handle (what Alt+arrow moves). */
@@ -801,7 +802,7 @@ function suggest() {
   if (!items.length) return closeAc();
   ac = { items, i: 0, moved: false, from: ls + col - tok.length, to: pos };
   const p = pointOf(row + 1, col - tok.length);
-  openPop(`<div class="acl">${items.map((c, i) => `<button data-ac="${i}" class="${i === 0 ? 'on' : ''}">${esc(c)}</button>`).join('')}</div><span class="small">Tab = invullen</span>`, p.x, p.y + 2, 'ac');
+  openPop(`<div class="acl">${items.map((c, i) => `<button data-ac="${i}" class="${i === 0 ? 'on' : ''}">${esc(c)}</button>`).join('')}</div><span class="small">${uiText('uiLiedjes.tabInvullen')}</span>`, p.x, p.y + 2, 'ac');
   ac.items = items;
 }
 function closeAc() { if (popKind === 'ac') { pop?.remove(); pop = null; popKind = '' } ac = null }
@@ -815,25 +816,25 @@ function acceptAc(i: number) {
 export function fieldsHelp(x: number, y: number) {
   // (a wide list; place() keeps it on screen)
   const have = new Set(kinds.filter(k => k.kind === 'kv').map(k => k.key!.trim().toLowerCase()));
-  openPop(`<b>Velden bovenaan</b><span class="small">${verb('click')} om toe te voegen. Nederlandse en Engelse namen werken allebei.</span><div class="plist">` +
-    FIELDS.map(f => `<button data-a="field" data-k="${f.key}"><b>${esc(f.label)}${f.names.some(n => have.has(n)) ? ' ' + icon('check', 'staat er al') : ''}</b><span class="small">${esc(f.hint)} Bv. <code>${esc(f.example)}</code></span></button>`).join('') + `</div>`,
+  openPop(`<b>${uiText('uiLiedjes.veldenBovenaan')}</b><span class="small">${verb('click')} ${uiText('uiLiedjes.omToeTeVoegenNederlandse')}</span><div class="plist">` +
+    FIELDS.map(f => `<button data-a="field" data-k="${f.key}"><b>${esc(f.label)}${f.names.some(n => have.has(n)) ? ' ' + icon('check', uiText('uiLiedjes.staatErAl')) : ''}</b><span class="small">${esc(f.hint)} Bv. <code>${esc(f.example)}</code></span></button>`).join('') + `</div>`,
     x, y, 'click').classList.add('wide');
 }
 
 /** A single review of the unlabelled staves. Never guess guitar from
  * six rows, or write a partial choice into the autosaving source. */
 function labelParts() {
-  if (ta.readOnly) { toast('De tekst staat nu op slot.'); return }
+  if (ta.readOnly) { toast(uiText('uiLiedjes.deTekstStaatNuOp')); return }
   const base=ta.value, {names}=hooks.parts(), proposals=unlabelledStaves(base,names);
-  if (!proposals.length) {toast('Er zijn geen tabs zonder partij.');return}
-  const choices=[...new Set(['Bas','Gitaar','Drums',...names.map(capital),'Iedereen'])];
+  if (!proposals.length) {toast(uiText('uiLiedjes.erZijnGeenTabsZonder'));return}
+  const choices=[...new Set([uiText('landing.whoBas'),uiText('instrument.guitar'),uiText('instrument.drums'),...names.map(capital),uiText('landing.whoIedereen')])];
   const d=document.createElement('dialog');
   d.id='edLabels'; d.className='dlg';
-  d.innerHTML=`<h2>Tabs zonder partij labelen</h2><div class="ovBody">
-    ${proposals.map(p=>`<label>${esc(p.section||'Liedje')} · regel ${p.row+1}
-      <select required><option value="">Kies een partij…</option>${choices.map(c=>`<option${c===p.suggested?' selected':''}>${esc(c)}</option>`).join('')}</select>
+  d.innerHTML=`<h2>${uiText('uiLiedjes.tabsZonderPartijLabelen')}</h2><div class="ovBody">
+    ${proposals.map(p=>`<label>${esc(p.section||uiText('uiLiedjes.liedje'))} · regel ${p.row+1}
+      <select required><option value="">${uiText('uiLiedjes.kiesEenPartij')}</option>${choices.map(c=>`<option${c===p.suggested?' selected':''}>${esc(c)}</option>`).join('')}</select>
     </label><pre>${esc(p.preview)}</pre>`).join('')}</div>
-    <div class="ovFoot"><button class="pri" disabled>Overnemen</button></div>`;
+    <div class="ovFoot"><button class="pri" disabled>${uiText('songKey.use')}</button></div>`;
   const apply=d.querySelector<HTMLButtonElement>('.pri')!;
   const selections=()=>[...d.querySelectorAll('select')].map(e=>e.value);
   const review=()=>{
@@ -843,7 +844,7 @@ function labelParts() {
   d.addEventListener('change',review);review();
   apply.onclick=()=>{
     d.close();
-    if (base!==ta.value || ta.readOnly) {toast('De tekst is intussen veranderd. Bekijk de tabs opnieuw.');return}
+    if (base!==ta.value || ta.readOnly) {toast(uiText('uiLiedjes.deTekstIsIntussenVeranderd'));return}
     hooks.tabEdit(labelStaves(base,proposals,selections()));
     folds.redraw();
   };
@@ -852,7 +853,7 @@ function labelParts() {
 }
 
 function partItems():CtxItem[] {
-  return [...folds.menuItems(),'-',{label:'Tabs zonder partij labelen…',icon:'pencil',off:ta.readOnly,run:labelParts}];
+  return [...folds.menuItems(),'-',{label:uiText('uiLiedjes.tabsZonderPartijLabelen2'),icon:'pencil',off:ta.readOnly,run:labelParts}];
 }
 
 // ---------- wiring ----------
@@ -863,27 +864,27 @@ export function initEditor(h: EditorHooks) {
   measure(); document.fonts?.ready.then(measure);
   new ResizeObserver(() => { if (ta.clientWidth) { measure(); alignFoldButtons() } }).observe(ta);
   $('edTools').innerHTML =
-    `<button id="edAdd" aria-label="Toevoegen" aria-haspopup="menu">${icon('plus')} ▾</button>` +
-    `<select id="edSec" data-tip="Nieuwe sectie op de regel van de cursor" aria-label="Sectie invoegen"><option value="">+ Sectie</option>${SECTIONS.map(s => `<option>${s}</option>`).join('')}${h.fromCollectie ? '<option value="@coll">Uit collectie…</option>' : ''}</select>` +
-    `<button id="edTab" data-tip="Tab onder de regel invoegen (B)">+ Tab</button>` +
-    `<button id="edNote" data-tip="Een notitie voor de band op de regel van de cursor">+ Notitie</button>` +
-    `<button id="edField" data-tip="Titel, toonsoort, stemming, notities, link… bovenaan het liedje">Gegevens</button>` +
-    `<button id="edFold" aria-haspopup="menu">Partijen ▾</button>` +
-    `<button id="edFollow" aria-pressed="${follow}" data-tip="Akkoorden volgen de tekst en blijven bij hun lettergreep.">Volgen</button>` +
-    `<button id="edMore" aria-label="Meer tekstgereedschap" aria-haspopup="menu">${icon('dots')}</button>`;
+    `<button id="edAdd" aria-label="${uiAttribute('firstbook.add')}" aria-haspopup="menu">${icon('plus')} ▾</button>` +
+    `<select id="edSec" data-tip="${uiAttribute('uiLiedjes.nieuweSectieOpDeRegel')}" aria-label="${uiAttribute('uiLiedjes.sectieInvoegen')}"><option value="">${uiText('uiLiedjes.sectie')}</option>${SECTIONS.map(s => `<option>${s}</option>`).join('')}${h.fromCollectie ? `<option value="@coll">${uiText('uiLiedjes.uitCollectie')}</option>` : ''}</select>` +
+    `<button id="edTab" data-tip="${uiAttribute('uiLiedjes.tabOnderDeRegelInvoegen')}">${uiText('uiLiedjes.tab')}</button>` +
+    `<button id="edNote" data-tip="${uiAttribute('uiLiedjes.eenNotitieVoorDeBand')}">${uiText('uiLiedjes.notitie')}</button>` +
+    `<button id="edField" data-tip="${uiAttribute('uiLiedjes.titelToonsoortStemmingNotitiesLink')}">${uiText('uiLiedjes.gegevens')}</button>` +
+    `<button id="edFold" aria-haspopup="menu">${uiText('uiLiedjes.partijen')}</button>` +
+    `<button id="edFollow" aria-pressed="${follow}" data-tip="${uiAttribute('uiLiedjes.akkoordenVolgenDeTekstEn')}">${uiText('uiLiedjes.volgen')}</button>` +
+    `<button id="edMore" aria-label="${uiAttribute('uiLiedjes.meerTekstgereedschap')}" aria-haspopup="menu">${icon('dots')}</button>`;
   $('edTools').append($('edHelp'));
   $('edAdd').onclick=()=>menu($('edAdd'),[
-    {label:'Sectie',icon:'plus',sub:[...SECTIONS.map(s=>({label:s,run:()=>insertSection(s)})),
-      ...(h.fromCollectie?[{label:'Uit collectie…',run:()=>hooks.fromCollectie?.()}]:[])]},
+    {label:uiText('align.section'),icon:'plus',sub:[...SECTIONS.map(s=>({label:s,run:()=>insertSection(s)})),
+      ...(h.fromCollectie?[{label:uiText('uiLiedjes.uitCollectie'),run:()=>hooks.fromCollectie?.()}]:[])]},
     {label:'Tab',icon:'plus',run:()=>insertTab()},
-    {label:'Notitie',icon:'pencil',run:insertNote},
+    {label:uiText('firstday.note'),icon:'pencil',run:insertNote},
     {label:'Gegevens',icon:'list',run:hooks.metadata},
-  ],'Toevoegen');
+  ],uiText('firstbook.add'));
   $('edMore').onclick=()=>menu($('edMore'),[
-    {label:'Volgen',icon:'link',on:follow,run:()=>$('edFollow').click()},
+    {label:uiText('uiLiedjes.volgen'),icon:'link',on:follow,run:()=>$('edFollow').click()},
     {label:'Hulp',icon:'info',run:()=>$('edHelp').click()},
     '-', {label:'Partijen'}, ...partItems(),
-  ],'Meer tekstgereedschap');
+  ],uiText('uiLiedjes.meerTekstgereedschap'));
   $('edFold').onclick=()=>menu($('edFold'),partItems(),'Partijen');
   $('edSec').onchange = e => { const s = e.target as HTMLSelectElement; if (s.value === '@coll') hooks.fromCollectie?.(); else if (s.value) insertSection(s.value); s.value = '' };
   $('edFollow').onmousedown = e => e.preventDefault();
@@ -1001,10 +1002,10 @@ export function initEditor(h: EditorHooks) {
       if (popKind === 'hover' && hoverKey === key) return;
       hoverT = window.setTimeout(() => {
         const p = pointOf(row + 1, Math.max(0, col));
-        openPop(b >= 0 ? `<b>Maatstreep</b><span class="small">Slepen: verplaatsen, de akkoorden blijven staan. Cursor erop + Alt+←/→: per plek. Rechtsklik: invoegen of weghalen.</span>`
-          : `<b>Sectiegrens · ${esc(headName(lineAt(row)))}</b><span class="small">Omhoog of omlaag slepen: de sectie begint een regel eerder of later. Cursor erop + Alt+↑/↓. Klik: meer.</span>`, p.x, p.y + 4, 'hover');
+        openPop(b >= 0 ? `<b>${uiText('uiLiedjes.maatstreep')}</b><span class="small">${uiText('uiLiedjes.slepenVerplaatsenDeAkkoordenBlijven')}</span>`
+          : `<b>${uiText('uiLiedjes.sectiegrens')} ${esc(headName(lineAt(row)))}</b><span class="small">${uiText('uiLiedjes.omhoogOfOmlaagSlepenDe')}</span>`, p.x, p.y + 4, 'hover');
         hoverKey = key;
-        if (!localStorage.getItem('akkoord.hint.bars')) { localStorage.setItem('akkoord.hint.bars', '1'); toast('Tip: maatstrepen en sectiekoppen kun je slepen, net als akkoorden. Esc breekt af, Ctrl+Z maakt ongedaan.', 7000) }
+        if (!localStorage.getItem('akkoord.hint.bars')) { localStorage.setItem('akkoord.hint.bars', '1'); toast(uiText('uiLiedjes.tipMaatstrepenEnSectiekoppenKun'), 7000) }
       }, 280);
       return;
     }

@@ -1,20 +1,21 @@
+import { t as uiText, uiTable } from './i18n.ts';
 import { t as labelText } from './i18n.ts';
 
 // Only reconstruct read routes from these fields. Never forward a URL,
 // a fragment, a free-text filter or a query that performs an action.
-const pages: Record<string,string> = {
-  sessies:'Geweest', vandaag:'Vandaag', liedjes:'Liedjes', setlijsten:'Setlijsten', oefenen:'Oefenen', opnames:'Opnames',
-  band:'Band', 'band/statistiek':'Statistiek', get 'band/podium'(){return labelText('bandtab.podium')}, get 'band/podiumplan'(){return labelText('bandtab.podium')},
-  'band/leden':'Leden', 'band/bandpagina':'Bandpagina', 'band/leerlijst':'Leerlijst', get 'band/afspraken'(){return labelText('bandset.rules')},
-  'band/kroniek':'Kroniek', 'band/pot':'Bandpot',
-  scene:'Scene', 'scene/prikbord':'Prikbord', 'scene/muzikanten':'Muzikanten', 'scene/bands':'Bands',
-  over:'Over Akkoord', get afspraken(){return labelText('invite.age16Terms')}, nieuw:'Wat is er nieuw?',
-};
+const pages: Record<string,string> = uiTable(() => ({
+  sessies:uiText('agenda.past'), vandaag:uiText('agenda.today'), liedjes:uiText('rail.liedjes'), setlijsten:uiText('rail.setlijsten'), oefenen:uiText('rail.oefenen'), opnames:uiText('rail.opnames'),
+  band:uiText('rail.band'), 'band/statistiek':uiText('bandset.stats'), get 'band/podium'(){return labelText('bandtab.podium')}, get 'band/podiumplan'(){return labelText('bandtab.podium')},
+  'band/leden':uiText('bandtab.leden'), 'band/bandpagina':uiText('bandtab.bandpagina'), 'band/leerlijst':uiText('bandset.learn'), get 'band/afspraken'(){return labelText('bandset.rules')},
+  'band/kroniek':uiText('bandset.history'), 'band/pot':'Bandpot',
+  scene:uiText('rail.scene'), 'scene/prikbord':uiText('landing.ss2H'), 'scene/muzikanten':uiText('venue.people'), 'scene/bands':uiText('firstguide.bands'),
+  over:uiText('landing.footAbout'), get afspraken(){return labelText('invite.age16Terms')}, nieuw:uiText('uiAgenda.watIsErNieuw'),
+}));
 // Keep the historical cue on the wire so an older screen can follow.
 const sessionPart = (s?:string|null) => s==='afronden' ? 'gespeeld' : s && ['agenda','plan','notities','kosten','gespeeld','opnames'].includes(s) ? s : undefined;
-const details:Record<string,string> = { planner:'Agenda', repetitie:'Repetitie', song:'Liedje',
-  set:'Setlijst', slot:'Setlijst', grepen:'Grepen', recording:'Opname', night:'Sessie',
-  album:'Album', post:'Prikbord', card:'Band', gig:'Scene' };
+const details:Record<string,string> = uiTable(() => ({ planner:uiText('firstday.planner'), repetitie:uiText('uiOpnames.repetitie'), song:uiText('uiLiedjes.liedje'),
+  set:uiText('agenda.setlist'), slot:uiText('agenda.setlist'), grepen:uiText('rail.grepen'), recording:uiText('firstcard.recording'), night:uiText('uiOpnames.sessie2'),
+  album:uiText('uiAgenda.album'), post:uiText('landing.ss2H'), card:uiText('rail.band'), gig:uiText('rail.scene') }));
 export interface Destination {
   view:string; id?:number; version?:number; month?:string; day?:string; night?:string; offset?:number;
   podium?:boolean; rev?:number; index?:number; page?:number; section?:number;
@@ -23,7 +24,7 @@ export interface Destination {
   /** Podium in Samen: the current chunk and the shared chunk breaks (song/chunks.ts encode). */
   chunk?:number; chunks?:string;
 }
-export const describe = (d?:Destination) => (d?.view==='slot'||(d?.view==='set'&&d.rev)) ? 'Set · '+((d.index??0)+1) : d?.podium ? 'Podium' : d ? pages[d.view] || details[d.view] : 'Niet beschikbaar';
+export const describe = (d?:Destination) => (d?.view==='slot'||(d?.view==='set'&&d.rev)) ? `${uiText('uiAgenda.set2')} `+((d.index??0)+1) : d?.podium ? uiText('songs.stage') : d ? pages[d.view] || details[d.view] : uiText('object.missing');
 export function destination(path:string, search:string): Destination | undefined {
   const view=path.replace(/^\/|\/$/g,'');
   const q=new URLSearchParams(search), part=sessionPart(q.get('deel'));

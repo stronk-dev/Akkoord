@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // Moment cards (DESIGN §10.13, UX §4z, docs/SOCIAL.md §8.5): one
 // calm card at the top of the Liedjes list that suggests the right
 // discovery tool a day after a moment called for it. In-app only: never
@@ -75,8 +76,8 @@ function css() {
 }
 
 const day = (d: string, long = false) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' });
-const list = (xs: string[]) => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} en ${xs[xs.length - 1]}`;
-const evWord = (c: MomentCard) => c.event_kind === 'repetitie' ? 'de repetitie' : 'het optreden';
+const list = (xs: string[]) => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${uiText('uiOpnames.en')} ${xs[xs.length - 1]}`;
+const evWord = (c: MomentCard) => c.event_kind === 'repetitie' ? uiText('uiOpnames.deRepetitie') : uiText('uiAgenda.hetOptreden');
 const plannerTo = (c: MomentCard) => `/planner/${(c.day ?? '').slice(0, 7)}?dag=${c.day}&inval=${c.event}${c.instruments?.length ? `&inst=${encodeURIComponent(c.instruments.join(','))}` : ''}`;
 
 /** The words and actions of a card (pure, for the tests too). */
@@ -87,60 +88,60 @@ export function momentWords(c: MomentCard): Words {
       const event = eventPath(c.day,c.event);
       const room = `/afspraak/${c.event}#oefenruimte`;
       const tip = (title:string,why:string,label:string,to=event,icon='calendar'):Words=>({
-        icon,kicker:`${c.event_kind==='optreden'?'Optreden':c.event_kind==='studio'?'Studiodag':'Repetitie'} · ${day(c.day!)}`,title,why,actions:[{label,to,pri:true,icon}]
+        icon,kicker:`${c.event_kind==='optreden'?uiText('firstsub.gig'):c.event_kind==='studio'?uiText('agenda.studio'):uiText('uiOpnames.repetitie')} · ${day(c.day!)}`,title,why,actions:[{label,to,pri:true,icon}]
       });
       switch(c.check){
-        case 'open': return tip(`${c.name} · ${c.label}`,`Wie speelt deze partij op ${when}? Er is nog niemand ingedeeld.`,'Partij bekijken',event,'users');
-        case 'absent': return tip(`Vervanging voor ${c.label} op ${c.name}`,`Geen van de spelers voor deze partij kan op ${when}.`,'Bezetting bekijken',event,'users');
-        case 'song': return tip(`${c.name} nog uitzoeken`,`Dit liedje staat op de setlijst voor ${when} en heeft nog de status Uitzoeken.`,'Liedje openen','/liedjes/'+c.target!.song,'note');
-        case 'date': return tip(`Gaat ${when} door?`,`Deze datum is nog een voorstel en valt binnen een week.`,'Voorstel bekijken');
-        case 'book': return tip('Is er een ruimte geregeld?',`Voor ${when} is geen locatie ingevuld en geen boeking op dit tijdstip gevonden.`,'Ruimte boeken',room);
-        case 'clash': return tip('Dubbele boeking',`De boeking voor ${when} overlapt met een andere reservering.`,'Boekingen bekijken',room);
-        case 'place': return tip('Waar repeteren jullie?',`Bij de repetitie van ${when} staat nog geen locatie.`,'Locatie invullen');
-        case 'next': return tip('Volgende repetitie plannen?',`Na ${when} staat er nog geen repetitie in de agenda.`,'Datum prikken','/planner');
+        case 'open': return tip(`${c.name} · ${c.label}`,`${uiText('uiOpnames.wieSpeeltDezePartijOp')} ${when}? Er is nog niemand ingedeeld.`,'Partij bekijken',event,'users');
+        case 'absent': return tip(`${uiText('uiOpnames.vervangingVoor')} ${c.label} op ${c.name}`,`${uiText('uiOpnames.geenVanDeSpelersVoor')} ${when}.`,'Bezetting bekijken',event,'users');
+        case 'song': return tip(`${c.name} ${uiText('uiOpnames.nogUitzoeken')}`,`${uiText('uiOpnames.ditLiedjeStaatOpDe')} ${when} ${uiText('uiOpnames.enHeeftNogDeStatus')}`,uiText('context.song'),'/liedjes/'+c.target!.song,'note');
+        case 'date': return tip(`Gaat ${when} ${uiText('uiOpnames.door')}`,`${uiText('uiOpnames.dezeDatumIsNogEen')}`,'Voorstel bekijken');
+        case 'book': return tip(uiText('uiOpnames.isErEenRuimteGeregeld'),`${uiText('firstchannel.for')} ${when} ${uiText('uiOpnames.isGeenLocatieIngevuldEn')}`,uiText('uiOpnames.ruimteBoeken'),room);
+        case 'clash': return tip('Dubbele boeking',`${uiText('uiOpnames.deBoekingVoor')} ${when} ${uiText('uiOpnames.overlaptMetEenAndereReservering')}`,'Boekingen bekijken',room);
+        case 'place': return tip(uiText('uiOpnames.waarRepeterenJullie'),`${uiText('uiOpnames.bijDeRepetitieVan')} ${when} ${uiText('uiOpnames.staatNogGeenLocatie')}`,uiText('uiOpnames.locatieInvullen'));
+        case 'next': return tip(uiText('uiOpnames.volgendeRepetitiePlannen'),`Na ${when} ${uiText('uiOpnames.staatErNogGeenRepetitie')}`,uiText('uiOpnames.datumPrikken'),'/planner');
       }
       throw new Error('unknown band check');
     }
     case 'member_left': {
       const plays = c.roles?.length ? c.roles : c.instruments ?? [];
-      const acts: Action[] = [{ label: 'Nieuw bandlid zoeken', icon: 'flag', pri: true,
+      const acts: Action[] = [{ label: uiText('uiOpnames.nieuwBandlidZoeken'), icon: 'flag', pri: true,
         to: `/scene/prikbord/nieuw?soort=gezocht&vorm=vast${c.instruments?.length ? `&inst=${encodeURIComponent(c.instruments.join(','))}` : ''}` }];
-      if (c.event && c.day) acts.push({ label: `Invaller voor ${day(c.day)}`, icon: 'users', to: plannerTo(c) });
+      if (c.event && c.day) acts.push({ label: `${uiText('uiOpnames.invallerVoor')} ${day(c.day)}`, icon: 'users', to: plannerTo(c) });
       return {
         icon: 'users', kicker: c.band ?? 'Jullie band',
-        title: `${c.name} is uit de band. Een nieuw bandlid zoeken?`,
-        why: `${plays.length ? `${c.name} speelde ${list(plays)}. ` : ''}Je maakt eerst een concept voor het prikbord; er gaat niets vanzelf online.${c.event ? ` Of zoek een invaller voor ${evWord(c)} van ${day(c.day!, true)}.` : ''}`,
+        title: `${c.name} ${uiText('uiOpnames.isUitDeBandEen')}`,
+        why: `${plays.length ? `${c.name} speelde ${list(plays)}. ` : ''}${uiText('uiOpnames.jeMaaktEerstEenConcept')}${c.event ? ` ${uiText('uiOpnames.ofZoekEenInvallerVoor')} ${evWord(c)} ${uiText('uiAgenda.van')} ${day(c.day!, true)}.` : ''}`,
         actions: acts,
       };
     }
     case 'gig_gap': {
       const roles = c.roles ?? [];
       return {
-        icon: 'calendar', kicker: `${c.event_kind === 'repetitie' ? 'Repetitie' : 'Optreden'} · ${day(c.day!)}`,
-        title: `Niemand voor ${list(roles)} op ${day(c.day!)}`,
-        why: `${evWord(c)[0].toUpperCase()}${evWord(c).slice(1)} is bevestigd, en wie ${list(roles)} speelt kan niet${roles.length > 1 ? ' of is er niet' : ''}. Vraag muzikanten van de invallerlijst die die dag vrij zijn.`,
-        actions: [{ label: 'Invaller zoeken', icon: 'users', pri: true, to: plannerTo(c) }],
+        icon: 'calendar', kicker: `${c.event_kind === 'repetitie' ? uiText('uiOpnames.repetitie') : uiText('firstsub.gig')} · ${day(c.day!)}`,
+        title: `${uiText('uiOpnames.niemandVoor')} ${list(roles)} op ${day(c.day!)}`,
+        why: `${evWord(c)[0].toUpperCase()}${evWord(c).slice(1)} is bevestigd, en wie ${list(roles)} ${uiText('uiOpnames.speeltKanNiet')}${roles.length > 1 ? ` ${uiText('uiOpnames.ofIsErNiet')}` : ''}${uiText('uiOpnames.vraagMuzikantenVanDeInvallerlijst')}`,
+        actions: [{ label: uiText('firstsub.search'), icon: 'users', pri: true, to: plannerTo(c) }],
       };
     }
     case 'after_jam':
       return {
         icon: 'note', kicker: `Jam · ${c.band ?? ''}`,
         title: t('chatlabels.play'),
-        why: `Je speelde ${c.day ? `${day(c.day, true)} ` : ''}mee bij ${c.band}. Vink aan met wie je nog eens wilt spelen. Alleen als het van twee kanten komt, horen jullie het.`,
-        actions: [{ label: 'Naar de jam', icon: 'note', pri: true, to: `/scene/${c.event}` }],
+        why: `${uiText('uiOpnames.jeSpeelde')} ${c.day ? `${day(c.day, true)} ` : ''}${uiText('uiOpnames.meeBij')} ${c.band}${uiText('uiOpnames.vinkAanMetWieJe')}`,
+        actions: [{ label: uiText('uiOpnames.naarDeJam'), icon: 'note', pri: true, to: `/scene/${c.event}` }],
       };
     case 'be_found':
       return {
         icon: 'globe', kicker: c.band ?? 'Jullie band',
         title: 'Laat de scene jullie vinden',
-        why: 'Jullie staan nog niet in de bandgids en deelden niets op de agenda. Andere bands en muzikanten op deze server vinden jullie zo niet.',
+        why: uiText('uiOpnames.jullieStaanNogNietIn'),
         actions: [{ label: 'In de bandgids', icon: 'globe', pri: true, to: '/band/bandpagina#bandgids' }, { label: t('landing.ss1H'), icon: 'calendar', to: '/scene/spelen' }],
       };
     case 'sub_list':
       return {
-        icon: 'users', kicker: 'Invallerlijst',
+        icon: 'users', kicker: uiText('firstsub.list'),
         title: 'Op de invallerlijst?',
-        why: `Bands in ${c.region ?? 'jouw regio'} zochten de afgelopen weken een invaller. Op de lijst krijg je alleen een vraag als je die dag vrij bent, en een band ziet je pas als je Kan zegt.`,
+        why: `${uiText('uiOpnames.bandsIn')} ${c.region ?? uiText('uiOpnames.jouwRegio')} ${uiText('uiOpnames.zochtenDeAfgelopenWekenEen')}`,
         actions: [{ label: 'Instrumenten kiezen', icon: 'plus', pri: true, to: '/ik/muzikantkaart#invallerlijst' }],
       };
   }
@@ -148,13 +149,13 @@ export function momentWords(c: MomentCard): Words {
 
 export function momentHtml(c: MomentCard) {
   const w = momentWords(c);
-  return `<section class="momc" data-kind="${c.kind}" aria-label="Tip: ${esc(w.title)}">
+  return `<section class="momc" data-kind="${c.kind}" aria-label="${uiAttribute('uiOpnames.tip')} ${esc(w.title)}">
     <div class="momk">${icon(w.icon)}<span>${esc(w.kicker)}</span></div>
-    <button class="momx" data-mc="dismiss" aria-label="Tip sluiten" data-tip="Sluiten: deze tip komt niet terug">${icon('x')}</button>
+    <button class="momx" data-mc="dismiss" aria-label="${uiAttribute('uiOpnames.tipSluiten')}" data-tip="${uiAttribute('uiOpnames.sluitenDezeTipKomtNiet')}">${icon('x')}</button>
     <h3>${esc(w.title)}</h3>
     <p>${esc(w.why)}</p>
     <div class="moma">${w.actions.map((a, i) => `<button class="${a.pri ? 'pri' : ''}" data-mc="act" data-i="${i}">${a.icon ? icon(a.icon) : ''}${esc(a.label)}</button>`).join('')}
-      <button class="momnot" data-mc="mute" data-tip="30 dagen geen tips van deze soort">Niet nu</button></div>
+      <button class="momnot" data-mc="mute" data-tip="${uiAttribute('uiOpnames.n30DagenGeenTipsVan')}">${uiText('common.notNow')}</button></div>
   </section>`;
 }
 
@@ -192,7 +193,7 @@ async function click(e: MouseEvent, c: MomentCard, el: HTMLElement, cardOwner: R
   el.hidden = true; el.replaceChildren();
   const who = owner();
   const done = api('POST', '/api/momenten/done', { kind: c.kind, subject: c.subject, how }, true);
-  if (how === 'mute') toast('Deze tips zie je 30 dagen niet. Alle tips uitzetten kan in Ik → Instellingen.', 5000);
+  if (how === 'mute') toast(uiText('uiOpnames.dezeTipsZieJe30'), 5000);
   if (how === 'act') {
     await done;
     if (el.isConnected && who===owner()) openMoment(c,+b.dataset.i!);
@@ -207,8 +208,8 @@ export function momentSwitchHtml() {
   if (!app.me) return '';
   const on = switchOn ?? true;
   return row({ id: 'moments', label: t('set.tipsRow'), attrs: 'data-field="moments"', words: 'tips momentkaarten',
-    hint: 'Tips voor jou in de Scene en over jullie voorbereiding bij Liedjes. Nooit als melding. Geldt voor al je bands.',
-    action: `<div class="seg"><button class="${on ? 'on' : ''}" data-moments="1">Ja</button><button class="${on ? '' : 'on'}" data-moments="0">Nee</button></div>` });
+    hint: uiText('uiOpnames.tipsVoorJouInDe'),
+    action: `<div class="seg"><button class="${on ? 'on' : ''}" data-moments="1">${uiText('firstday.yes')}</button><button class="${on ? '' : 'on'}" data-moments="0">${uiText('firstday.no')}</button></div>` });
 }
 
 /** Load the switch once and redraw; clicks on [data-moments] save it. */
@@ -218,11 +219,11 @@ export function wireMomentSwitch(root: HTMLElement, redraw: () => void) {
     if (!b) return;
     const on = b.dataset.moments === '1';
     const r = await api<{ on: boolean }>('PUT', '/api/me/momenten', { on });
-    if (!r.ok) { toast('Opslaan lukte niet.', 4000, 'shake'); return }
+    if (!r.ok) { toast(uiText('firstday.failedSave'), 4000, 'shake'); return }
     prep=undefined;
     switchOn = r.j.on;
     redraw();
-    toast(on ? 'Tips staan aan.' : 'Geen tips meer. Aanzetten kan hier altijd.', 3000);
+    toast(on ? uiText('uiOpnames.tipsStaanAan') : uiText('uiOpnames.geenTipsMeerAanzettenKan'), 3000);
   });
 }
 
@@ -269,7 +270,7 @@ export async function prepChecks(box:HTMLElement,event:number){
   box.innerHTML=`<details class="prepChecks" ${state.open?'open':''}><summary>${heading(cards.length)}</summary>${cards.map((c,i)=>{
     const w=momentWords(c);
     return `<div class="prepCheck" data-check="${c.check}"><button type="button" data-prep="${i}" data-tip="${esc(w.actions[0].label)}"><strong>${esc(w.title)} ${icon('right')}</strong><small>${esc(w.why)}</small></button>
-      <button type="button" data-hide="${i}" aria-label="Verbergen voor mij · ${esc(w.title)}">${icon('x')}</button></div>`;
+      <button type="button" data-hide="${i}" aria-label="${uiAttribute('uiOpnames.verbergenVoorMij')} ${esc(w.title)}">${icon('x')}</button></div>`;
   }).join('')}</details>`;
   const details=box.querySelector('details')!;
   details.ontoggle=()=>{if(details.isConnected)state.open=details.open};
@@ -281,7 +282,7 @@ export async function prepChecks(box:HTMLElement,event:number){
     button.disabled=true;
     const r=await api('POST',path,{subject:c.subject},true);
     if(who!==owner())return;
-    if(!r.ok&&r.status!==404){button.disabled=false;toast('Verbergen lukte niet. Probeer het opnieuw.');return}
+    if(!r.ok&&r.status!==404){button.disabled=false;toast(uiText('uiOpnames.verbergenLukteNietProbeerHet'));return}
     if(prep?.key===key)prep.at=0;
     if(!details.isConnected)return;
     button.closest('.prepCheck')?.remove();

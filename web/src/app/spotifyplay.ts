@@ -1,3 +1,4 @@
+import { t as uiText } from './i18n.ts';
 // Which way a Spotify track plays along (band leader's decision, 19 Dec 2026;
 // DESIGN §7.0b, §7.0c). With the member's own Spotify linked and whole songs
 // granted, a track plays whole:
@@ -49,19 +50,19 @@ export function next(ways: Way[], way: Way, reason: Reason): Way[] {
 /** What the dock says when whole songs stop and the embed takes over. */
 export function fallbackNote(reason: Reason): string {
   switch (reason) {
-    case 'premium': return 'Hele nummers via je Spotify vragen om Spotify Premium. Je hoort nu het fragment.';
-    case 'consent': return 'Akkoord mag je Spotify-speler nog niet bedienen. Je hoort nu het fragment.';
-    case 'relink': return 'Je Spotify-koppeling is verlopen. Koppel opnieuw in Ik → Instellingen. Je hoort nu het fragment.';
-    case 'plek': return 'Je Spotify-account staat nog niet op de lijst van de beheerder. Je hoort nu het fragment.';
-    case 'quota': return 'Spotify remt deze server even af. Je hoort nu het fragment.';
-    default: return 'Spotify speelt hier nu geen hele nummers. Je hoort het fragment.';
+    case 'premium': return uiText('uiOpnames.heleNummersViaJeSpotify3');
+    case 'consent': return uiText('uiOpnames.akkoordMagJeSpotifySpeler');
+    case 'relink': return uiText('uiOpnames.jeSpotifyKoppelingIsVerlopen2');
+    case 'plek': return uiText('uiOpnames.jeSpotifyAccountStaatNog');
+    case 'quota': return uiText('uiOpnames.spotifyRemtDezeServerEven2');
+    default: return uiText('uiOpnames.spotifySpeeltHierNuGeen');
   }
 }
 
 /** The dock's line for what plays: "Speelt via Spotify in deze browser" or "op <apparaat>". */
 export function viaLine(way: Way, device = ''): string {
-  if (way === 'sdk') return 'Speelt via Spotify in deze browser';
-  if (way === 'connect') return device ? `Speelt via Spotify op ${device}` : 'Speelt via je Spotify-app';
+  if (way === 'sdk') return uiText('uiOpnames.speeltViaSpotifyInDeze');
+  if (way === 'connect') return device ? `${uiText('uiOpnames.speeltViaSpotifyOp')} ${device}` : uiText('uiOpnames.speeltViaJeSpotifyApp');
   return '';
 }
 

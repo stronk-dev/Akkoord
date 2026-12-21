@@ -1,3 +1,5 @@
+import { MISMATCH, UNCHECKABLE } from '../song/plausible.ts';
+import { t as uiText, uiAttribute } from './i18n.ts';
 import {t} from './i18n.ts';
 import { localPreview, previewFrom, stopPreview } from './preview.ts';
 import { $, esc, app, on, overlay } from './core.ts';
@@ -56,49 +58,49 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const who = app.me;
   const current = opts.current && parseSong(opts.current.body);
   const ctx={current,attach:opts.attach,linksOnly:opts.linksOnly,karaoke:opts.karaoke};
-  const findTitle=opts.linksOnly?'Afspeellink zoeken':current?'Tekst of akkoorden zoeken':'Liedje zoeken';
-  dialog.innerHTML = `<div class="imHead"><button id="imBack" class="sm" hidden>Terug</button><h2 id="imTitle">Waar vandaan</h2><button id="imClose" aria-label="Sluiten">×</button></div>
+  const findTitle=opts.linksOnly?uiText('uiLiedjes.afspeellinkZoeken'):current?uiText('uiLiedjes.tekstOfAkkoordenZoeken2'):uiText('songs.lookup');
+  dialog.innerHTML = `<div class="imHead"><button id="imBack" class="sm" hidden>${uiText('venue.back')}</button><h2 id="imTitle">${uiText('uiLiedjes.waarVandaan')}</h2><button id="imClose" aria-label="${uiAttribute('firstcard.close')}">×</button></div>
     <div class="imWrap ovBody">
     <div id="imStart"><b id="imTask"></b>
-      <button id="imReflow" hidden>Bestaande tekst opnieuw indelen</button>
-      <div id="imTabs" role="group" aria-label="Bron">
-        ${who ? '<button data-tab="Lookup">Zoeken</button>' : ''}
-        <button data-tab="Text">Tekst</button>
-        <button data-tab="Audio">Audio → akkoorden</button>
+      <button id="imReflow" hidden>${uiText('uiLiedjes.bestaandeTekstOpnieuwIndelen')}</button>
+      <div id="imTabs" role="group" aria-label="${uiAttribute('uiLiedjes.bron')}">
+        ${who ? `<button data-tab="Lookup">${uiText('search.label')}</button>` : ''}
+        <button data-tab="Text">${uiText('songs.textTab')}</button>
+        <button data-tab="Audio">${uiText('uiLiedjes.audioAkkoorden')}</button>
       </div>
       <section id="imFindView" hidden>
       <form id="imLookup"><fieldset>
         <div class="row">
-          <label>Artiest<input name="artist" value="${esc(current?.meta.artist??opts.cover?.artist)}" maxlength="160" autocomplete="off"></label>
-          <label>Titel<input name="title" value="${esc(current?.meta.title??opts.cover?.title??opts.title)}" required maxlength="160" autocomplete="off"></label>
+          <label>${uiText('firstbook.artist')}<input name="artist" value="${esc(current?.meta.artist??opts.cover?.artist)}" maxlength="160" autocomplete="off"></label>
+          <label>${uiText('firstbook.title')}<input name="title" value="${esc(current?.meta.title??opts.cover?.title??opts.title)}" required maxlength="160" autocomplete="off"></label>
         </div>
-        <div class="imActions"><button class="pri" id="imFind">${opts.linksOnly?'Links zoeken':current?'Opnames zoeken':t('cover.search')}</button>
-          <button type="button" id="imChordFind" data-tip="Zoek zonder externe diensten">Alleen lokaal</button></div>
+        <div class="imActions"><button class="pri" id="imFind">${opts.linksOnly?uiText('uiLiedjes.linksZoeken'):current?uiText('uiLiedjes.opnamesZoeken'):t('cover.search')}</button>
+          <button type="button" id="imChordFind" data-tip="${uiAttribute('uiLiedjes.zoekZonderExterneDiensten')}">${uiText('uiLiedjes.alleenLokaal')}</button></div>
         <span class="small">${navigator.onLine?
           (opts.linksOnly?'MusicBrainz zoekt op artiest en titel.':t('cover.notice'))+' '+t('cover.local'):
-          'Offline · plak tekst of kies een eigen bestand.'}</span>
+          uiText('uiLiedjes.offlinePlakTekstOfKies')}</span>
         <div id="imNotice" class="small"></div>
         <span role="status" class="small"></span>
         <div id="imHits"></div>
         <div id="imChordHits" aria-live="polite"></div>
       </fieldset></form>
       ${who||ctx.attach?linkFields(ctx):''}
-      <button type="button" id="imNoLyrics" class="sm">Zelf een schema maken</button>
+      <button type="button" id="imNoLyrics" class="sm">${uiText('uiLiedjes.zelfEenSchemaMaken')}</button>
       </section>
       <div id="imAudio" hidden>
-        <b>Akkoorden uit een opname</b>
-        <span class="small">Kies een lokaal audiobestand van maximaal 15 minuten en 100 MB. De audio blijft op je apparaat. Je krijgt een nieuw blad met geschatte akkoorden en waar mogelijk tempo en toonsoort.</span>
-        <input aria-label="Opname kiezen" type="file" id="imRecording" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg">
-        <span class="small">Ook zangtekst nodig? Importeer eerst tekst met tijdcodes en kies in het voorbeeld dezelfde opname.</span>
+        <b>${uiText('uiLiedjes.akkoordenUitEenOpname')}</b>
+        <span class="small">${uiText('uiLiedjes.kiesEenLokaalAudiobestandVan')}</span>
+        <input aria-label="${uiAttribute('uiLiedjes.opnameKiezen')}" type="file" id="imRecording" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg">
+        <span class="small">${uiText('uiLiedjes.ookZangtekstNodigImporteerEerst')}</span>
       </div>
       <div id="imText">
       <label id="imDrop">Sleep een bestand hierheen of kies een bestand
         <input id="imFile" type="file" accept=".txt,.lrc,.json,.cho,.chopro,.chordpro,.crd,.pro">
-        <span class="small">Tekst, LRC met tijdcodes, LRCLIB-JSON of ChordPro</span>
+        <span class="small">${uiText('uiLiedjes.tekstLRCMetTijdcodesLRCLIB')}</span>
       </label>
       <label for="imRaw">Of plak de tekst</label>
-      <textarea id="imRaw" spellcheck="false" placeholder="Plak hier je liedtekst of een compleet blad…" autofocus></textarea>
-      <button id="imShow" class="pri">Voorbeeld bekijken</button>
+      <textarea id="imRaw" spellcheck="false" placeholder="${uiAttribute('uiLiedjes.plakHierJeLiedtekstOf')}" autofocus></textarea>
+      <button id="imShow" class="pri">${uiText('uiLiedjes.voorbeeldBekijken')}</button>
       </div>
     </div>
     <div id="imReview" hidden>
@@ -108,9 +110,9 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         <label id="imVocals"><input type="checkbox" id="imWords" checked> <span id="imLyricSource"></span></label>
         <span id="imMissing" class="small"></span>
       </div>
-      <label id="imModeLabel" for="imMode">Wat wil je overnemen?</label>
-      <select id="imMode">${current ? `<option value="merge">Toevoegen aan ${esc(current.title)}</option>` : ''}
-        <option value="new">Nieuw liedje</option></select>
+      <label id="imModeLabel" for="imMode">${uiText('uiLiedjes.watWilJeOvernemen')}</label>
+      <select id="imMode">${current ? `<option value="merge">${uiText('uiLiedjes.toevoegenAan')} ${esc(current.title)}</option>` : ''}
+        <option value="new">${uiText('uiLiedjes.nieuwLiedje')}</option></select>
       <span class="small" id="imHint"></span>
       <section id="imChoices" hidden></section>
       <details id="imChanges" style="overflow-wrap:anywhere"><summary></summary><div class="small" style="white-space:pre-line"></div></details>
@@ -119,63 +121,63 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         <div id="imSource" hidden>
           <div class="small" id="imChartInfo"></div>
           <div class="row">
-            <label id="imShiftLabel">Verschuiving (s) <input type="number" id="imShift" value="0" min="-60" max="60" step="0.25" style="width:82px"></label>
-            <label><input id="imClean" type="checkbox" checked> Korte wissels weglaten</label>
-            <button id="imRecalc" class="sm">Opnieuw plaatsen</button>
+            <label id="imShiftLabel">${uiText('uiLiedjes.verschuivingS')} <input type="number" id="imShift" value="0" min="-60" max="60" step="0.25" style="width:82px"></label>
+            <label><input id="imClean" type="checkbox" checked> ${uiText('uiLiedjes.korteWisselsWeglaten')}</label>
+            <button id="imRecalc" class="sm">${uiText('uiLiedjes.opnieuwPlaatsen')}</button>
           </div>
-          <span class="small">Bewerkte MIDI-schatting · <a href="https://huggingface.co/datasets/ohollo/lmd_chords" target="_blank" rel="noreferrer">Oliver Holloway, LMD</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a></span>
+          <span class="small">${uiText('uiLiedjes.bewerkteMIDISchatting')} <a href="https://huggingface.co/datasets/ohollo/lmd_chords" target="_blank" rel="noreferrer">${uiText('uiLiedjes.oliverHollowayLMD')}</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a></span>
         </div>
         <details id="imLoop">
-          <summary>Loop-schema · zelf een akkoordschema herhalen</summary>
-          <div class="small">Maak een apart voorstel. Het schema begint opnieuw bij elke sectie.</div>
+          <summary>${uiText('uiLiedjes.loopSchemaZelfEenAkkoordschema')}</summary>
+          <div class="small">${uiText('uiLiedjes.maakEenApartVoorstelHet')}</div>
           <div id="imCollections" hidden>
-            <label>Uit collectie <select id="imCollection" style="max-width:100%"></select></label>
-            <button type="button" class="sm" id="imUseVerse">Vul schema in</button>
-            <button type="button" class="sm" id="imUseHook">Vul refrein in</button>
+            <label>${uiText('uiLiedjes.uitCollectie2')} <select id="imCollection" style="max-width:100%"></select></label>
+            <button type="button" class="sm" id="imUseVerse">${uiText('uiLiedjes.vulSchemaIn')}</button>
+            <button type="button" class="sm" id="imUseHook">${uiText('uiLiedjes.vulRefreinIn')}</button>
           </div>
           <div class="row">
-            <label>Schema <input id="imVerse" maxlength="160" placeholder="Am F C G" style="width:145px"></label>
-            <label id="imHookLabel">Refrein <input id="imHook" maxlength="160" placeholder="Als schema" style="width:145px"></label>
-            <label id="imCountLabel">Per regel <select id="imCount"><option>1</option><option selected>2</option><option>4</option></select></label>
-            <button id="imLoopApply" class="sm">Schema plaatsen</button>
+            <label>${uiText('uiLiedjes.schema')} <input id="imVerse" maxlength="160" placeholder="Am F C G" style="width:145px"></label>
+            <label id="imHookLabel">${uiText('landing.chorus')} <input id="imHook" maxlength="160" placeholder="${uiAttribute('uiLiedjes.alsSchema')}" style="width:145px"></label>
+            <label id="imCountLabel">${uiText('uiLiedjes.perRegel')} <select id="imCount"><option>1</option><option selected>2</option><option>4</option></select></label>
+            <button id="imLoopApply" class="sm">${uiText('uiLiedjes.schemaPlaatsen')}</button>
           </div>
         </details>
       </div>
       <div id="imExtra" hidden>
-        <details><summary>Audio · akkoorden schatten</summary>
-        <input id="imMatch" aria-label="Opname voor akkoordenschatting" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg">
-        <span class="small">Optioneel · de audio blijft op dit apparaat. Je krijgt een apart voorstel met geschatte akkoorden.</span></details>
+        <details><summary>${uiText('uiLiedjes.audioAkkoordenSchatten')}</summary>
+        <input id="imMatch" aria-label="${uiAttribute('uiLiedjes.opnameVoorAkkoordenschatting')}" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg">
+        <span class="small">${uiText('uiLiedjes.optioneelDeAudioBlijftOp')}</span></details>
       </div>
       <div id="imListen" hidden>
         <div id="imPlayer" data-lv-scope></div>
-        <div class="row"><button id="imSeek" class="sm">Vanaf deze sectie</button></div><div id="imWeak" class="small"></div>
+        <div class="row"><button id="imSeek" class="sm">${uiText('uiLiedjes.vanafDezeSectie')}</button></div><div id="imWeak" class="small"></div>
       </div>
       <details id="imCheck" hidden></details>
-      <details id="imTools"><summary>Splitsen en akkoorden verschuiven</summary>
-        <span class="small">Zet de cursor op een akkoord (Alt + ← of →) of kies een regel om de sectie daar te splitsen. Samenvoegen verwijdert de huidige sectiekop en starttijd.</span>
-        <div class="row"><button class="sm" data-edit="left" aria-label="Akkoord naar links">←</button><button class="sm" data-edit="right" aria-label="Akkoord naar rechts">→</button>
-        <label><input id="imRepeat" type="checkbox"> Ook identieke regels</label></div>
-        <div class="row"><button class="sm" data-edit="split">Hier splitsen</button><button class="sm" data-edit="join">Bij vorige voegen</button>
-        <button class="sm" id="imUndo" disabled>Ongedaan maken</button></div>
+      <details id="imTools"><summary>${uiText('uiLiedjes.splitsenEnAkkoordenVerschuiven')}</summary>
+        <span class="small">${uiText('uiLiedjes.zetDeCursorOpEen')}</span>
+        <div class="row"><button class="sm" data-edit="left" aria-label="${uiAttribute('uiLiedjes.akkoordNaarLinks')}">←</button><button class="sm" data-edit="right" aria-label="${uiAttribute('uiLiedjes.akkoordNaarRechts')}">→</button>
+        <label><input id="imRepeat" type="checkbox"> ${uiText('uiLiedjes.ookIdentiekeRegels')}</label></div>
+        <div class="row"><button class="sm" data-edit="split">${uiText('uiLiedjes.hierSplitsen')}</button><button class="sm" data-edit="join">${uiText('uiLiedjes.bijVorigeVoegen')}</button>
+        <button class="sm" id="imUndo" disabled>${uiText('uiAgenda.ongedaanMaken')}</button></div>
       </details>
       </div>
       <div class="imTextReview">
       <div id="imSheet" hidden></div>
-      <label id="imBodyLabel" for="imBody">Voorbeeld · pas gerust aan</label>
-      <div id="imTimes" role="region" aria-label="Nieuwe regeltijden" tabindex="0" hidden></div>
+      <label id="imBodyLabel" for="imBody">${uiText('uiLiedjes.voorbeeldPasGerustAan')}</label>
+      <div id="imTimes" role="region" aria-label="${uiAttribute('uiLiedjes.nieuweRegeltijden')}" tabindex="0" hidden></div>
       <textarea id="imBody" wrap="off" spellcheck="false"></textarea>
       </div>
-      <button id="imSave" class="pri">Bewaren</button>
+      <button id="imSave" class="pri">${uiText('firstcard.save')}</button>
     </div>
     <div id="imProgress" role="status" hidden></div>
     <div id="imError" role="alert"></div>
-    <span class="small" id="imWhere">Het voorbeeld blijft op dit apparaat. Gebruik alleen tekst die je mag delen.</span>
+    <span class="small" id="imWhere">${uiText('uiLiedjes.hetVoorbeeldBlijftOpDit')}</span>
   </div>`;
   document.body.append(dialog);
   const el = <T extends HTMLElement = HTMLElement>(key: string) => dialog.querySelector<T>('#im'+key)!;
   const input = el<HTMLTextAreaElement>('Raw'), output = el<HTMLTextAreaElement>('Body');
   const mode = el<HTMLSelectElement>('Mode'), save = el<HTMLButtonElement>('Save');
-  const message = (e: unknown) => { el('Error').textContent = e instanceof Error ? e.message : 'Importeren lukte niet.' };
+  const message = (e: unknown) => { el('Error').textContent = e instanceof Error ? e.message : uiText('uiLiedjes.importerenLukteNiet') };
   const undo=el<HTMLButtonElement>('Undo');
   const history:{body:string; caret:number; restore?:()=>void}[]=[];
   const clearUndo=()=>{ history.length=0; undo.disabled=true };
@@ -192,13 +194,13 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     if(linksOnly){el('Sheet').hidden=true;return}
     drawImportSheet(el('Sheet'),sheetHost);
     const next = parseSong(output.value);
-    const order = arranged(next).map(s => s.name || 'Zonder naam');
+    const order = arranged(next).map(s => s.name || uiText('uiLiedjes.zonderNaam'));
     const lines = next.sections.flatMap(s => s.lines);
     const timed = next.sections.filter(s => s.at !== undefined).length;
     const vocals = lines.filter(l => l.kind==='pair' || l.kind==='lyric').length;
     if(cover)el('Stats').textContent=coverSummary(next.title,next.artist,vocals,next.chords.length,extras());
     const notes = [
-      'Volgorde · ' + (order.join(' → ') || 'Geen secties'),
+      `${uiText('uiLiedjes.volgorde2')} ` + (order.join(' → ') || uiText('uiLiedjes.geenSecties')),
       [timed+(timed===1?' sectie':' secties')+' met tijd', next.meta['line times'] && 'regeltijden', next.meta['word times'] && 'woordtijden'].filter(Boolean).join(' · ')
     ];
     const updating = updates();
@@ -217,17 +219,17 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       }
       picks.forEach((g,i) => { if (g.s !== was[i].s) changes.add(was[i].s+' → '+g.s) });
       loose = active.filter(g => !used.has(g)).map(g => [g.n,g.s].filter(Boolean).join(' in '));
-      notes.unshift('Bestaand blad · '+used.size+' gekozen grepen in gebruik voor dit instrument');
-      if (changes.size) notes.push('Grepen verhuizen mee · '+[...changes].join(', '));
+      notes.unshift(`${uiText('uiLiedjes.bestaandBlad')} `+used.size+` ${uiText('uiLiedjes.gekozenGrepenInGebruikVoor')}`);
+      if (changes.size) notes.push(`${uiText('uiLiedjes.grepenVerhuizenMee')} `+[...changes].join(', '));
       if (inherited.size) notes.push('Overgenomen · '+[...inherited].join(', '));
-      if (loose.length) notes.push('Bewaard maar niet gebruikt · '+loose.join(', '));
+      if (loose.length) notes.push(`${uiText('uiLiedjes.bewaardMaarNietGebruikt')} `+loose.join(', '));
       if (current.meta['word times'] && !next.meta['word times']) notes.push('Oude woordtijden vervallen.');
       if (current.meta['line times'] && !next.meta['line times']) notes.push('Oude regeltijden vervallen.');
-    } else if (current) notes.push('Nieuw blad. Het vorige blad en de gekozen grepen blijven apart.');
+    } else if (current) notes.push(uiText('uiLiedjes.nieuwBladHetVorigeBlad'));
     const details=el<HTMLDetailsElement>('Changes');
     const count=(n:number,single:string,multiple:string)=>n+' '+(n===1?single:multiple);
     details.querySelector('summary')!.textContent=[count(order.length,'deel','delen'),count(vocals,'zangregel','zangregels'),
-      count(next.chords.length,'akkoord','akkoorden'),loose.length?count(loose.length,'ongebruikte greep','ongebruikte grepen'):''].filter(Boolean).join(' · ');
+      count(next.chords.length,'akkoord','akkoorden'),loose.length?count(loose.length,uiText('uiLiedjes.ongebruikteGreep'),uiText('uiLiedjes.ongebruikteGrepen')):''].filter(Boolean).join(' · ');
     details.querySelector('div')!.textContent=notes.join('\n');
     const check=el<HTMLDetailsElement>('Check');
     if (mode.value!=='merge' && !mode.value.startsWith('chart') && mode.value!=='loop' && el('Listen').hidden) { check.hidden=true;return }
@@ -300,7 +302,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     for (const section of ['Text','Audio']) el(section).hidden=id!==section;
     el('FindView').hidden=id!=='Lookup';
     lookup.hidden=!who||id!=='Lookup';
-    el('Task').textContent=id==='Lookup'?findTitle:'Liedje importeren';
+    el('Task').textContent=id==='Lookup'?findTitle:uiText('uiLiedjes.liedjeImporteren');
     el('Tabs').hidden=!!opts.linksOnly;
     el('NoLyrics').hidden=!!opts.linksOnly;
     if(opts.linksOnly)el('Reflow').hidden=true;
@@ -314,10 +316,10 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   let returnTo:HTMLElement|null=null;
   el('Back').onclick = () => void page.dismiss(()=>{
     release(); previewEdited=false; clearUndo();
-    el('Back').hidden=true; el('Title').textContent='Waar vandaan';
-    el('Start').hidden = false; el('Review').hidden = true; el('Error').textContent = '';
+    el('Back').hidden=true; el('Title').textContent=uiText('uiLiedjes.waarVandaan');
+    el(uiText('learn.begin')).hidden = false; el('Review').hidden = true; el('Error').textContent = '';
     dialog.querySelector('.imWrap')!.scrollTop=0; returnTo?.focus();
-    el('Where').textContent = 'Het voorbeeld blijft op dit apparaat. Gebruik alleen tekst die je mag delen.';
+    el('Where').textContent = uiText('uiLiedjes.hetVoorbeeldBlijftOpDit');
   });
   function preview(source: string, name = '', audio = false, local = false, charts:Chart[]=[], chosen?:ChartChoice, selection?:Selection) {
     el('Error').textContent = '';
@@ -333,8 +335,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       words.checked=true;
       el('Vocals').hidden=!data.cues.length;
       el('LyricSource').textContent=t(data.cues.some(c=>c.at!==undefined)?'cover.timed':'cover.lyrics');
-      el('ModeLabel').textContent=cover?t('cover.chords'):'Wat wil je overnemen?';
-      mode.querySelector('option[value=new]')!.textContent=cover?t('cover.silent'):'Nieuw liedje';
+      el('ModeLabel').textContent=cover?t('cover.chords'):uiText('uiLiedjes.watWilJeOvernemen');
+      mode.querySelector('option[value=new]')!.textContent=cover?t('cover.silent'):uiText('uiLiedjes.nieuwLiedje');
       if (audio) data.format='Audio';
       guessed=data.format==='Akkoord' ? respace(source).doubt : [];
       untimedMerge=!data.cues.some(c=>(c.words?.length??0)>1);
@@ -349,9 +351,9 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       const addDuration = data.metadataOnly && data.duration && current && !('duration' in current.meta) &&
         current.title.trim().toLowerCase()===data.title.toLowerCase() &&
         (!data.artist || !current.artist || current.artist.trim().toLowerCase()===data.artist.toLowerCase());
-      if (addDuration) mode.add(new Option('Alleen duur invullen bij '+current!.title,'duration'));
+      if (addDuration) mode.add(new Option(`${uiText('uiLiedjes.alleenDuurInvullenBij')} `+current!.title,'duration'));
       const hasWords=!!timing && /^Word times:/m.test(timing);
-      if (timing) mode.add(new Option(hasWords?'Regel- en woordtijden overnemen':'Alleen regeltijden overnemen','timing'));
+      if (timing) mode.add(new Option(hasWords?uiText('uiLiedjes.regelEnWoordtijdenOvernemen'):uiText('uiLiedjes.alleenRegeltijdenOvernemen'),'timing'));
       const drafts:Record<string,string> = { merge:'', new:data.body, audio:'', timing:timing||'',
         duration:addDuration ? 'Duration: '+data.duration+'\n'+opts.current!.body : '' };
       const schemeOption=(name:string,key:string)=>{
@@ -361,28 +363,28 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       const supplement=!!opts.current && !!selection && !!el('Choices').querySelector('input');
       if(supplement){
         drafts.supplement=opts.current!.body;
-        schemeOption('Alleen de gekozen links toevoegen','supplement');
+        schemeOption(uiText('uiLiedjes.alleenDeGekozenLinksToevoegen'),'supplement');
       }
       const found=selection?.progressions.find(p=>progressionBody(p));
       // Checked against the open song's key and chords; a chart that fits after a shift comes transposed.
       const fit=found&&plausibility(found,opts.current?.body||'');
       const progression=found&&fit&&(fit.verdict==='getransponeerd'||(fit.verdict==='twijfelachtig'&&fit.lean))?transposeChart(found,fit.shift,songFlats(opts.current?.body||'')):found;
-      const misfit=fit?.verdict==='past niet';
+      const misfit=fit?.verdict===MISMATCH;
       let placement='';
       if(progression&&fit)try{
         // Chords over the matching sections' lines, never a block at the end (progression.ts).
         const place=(original:string)=>placeProgression(original,progression);
         const fresh=place(data.metadataOnly?data.body.replace(/\[Spel\]\s*$/,''):data.body);
         drafts.catalogue=fresh.body;
-        schemeOption((misfit?'Past niet · ':'Nieuw met akkoorden · ')+progression.source,'catalogue');
+        schemeOption((misfit?`${uiText('uiLiedjes.pastNiet2')} `:`${uiText('uiLiedjes.nieuwMetAkkoorden')} `)+progression.source,'catalogue');
         const m=matchText(fit.match?{...progression,match:fit.match}:progression),k=keyCheck(progression,opts.current?.body||'',selection!.progressions);
-        placement=[m.label+', '+m.how+'.',progression.source==='Chordonomicon'?'Door gebruikers gemaakt, niet officieel.':'',
-          fit.verdict==='niet te controleren'?k.warn||(k.key?'Schema in '+k.key+' (geschat).':''):fit.text,fit.structure].filter(Boolean).join(' ');
+        placement=[m.label+', '+m.how+'.',progression.source==='Chordonomicon'?uiText('uiLiedjes.doorGebruikersGemaaktNietOfficieel2'):'',
+          fit.verdict===UNCHECKABLE?k.warn||(k.key?`${uiText('uiLiedjes.schemaIn')} `+k.key+' (geschat).':''):fit.text,fit.structure].filter(Boolean).join(' ');
         if(opts.current && current && !current.chords.length){
           const into=place(opts.current.body);
           drafts.extend=into.body;
-          schemeOption((misfit?'Past niet · ':'')+'Akkoorden in '+(current.title||'dit liedje')+' zetten · '+progression.source,'extend');
-          placement+=' '+into.plan.map(r=>r.section+(r.part?' ← '+partLabel(r.part):'')+(r.action==='over'?' ('+r.lines+' regels)':r.action==='none'?' (geen deel)':'')).join(', ')+'.';
+          schemeOption((misfit?`${uiText('uiLiedjes.pastNiet2')} `:'')+`${uiText('uiLiedjes.akkoordenIn')} `+(current.title||uiText('uiLiedjes.ditLiedje'))+' zetten · '+progression.source,'extend');
+          placement+=' '+into.plan.map(r=>r.section+(r.part?' ← '+partLabel(r.part):'')+(r.action==='over'?' ('+r.lines+' regels)':r.action==='none'?` ${uiText('uiLiedjes.geenDeel')}`:'')).join(', ')+'.';
         }
       }catch{ /* A bad catalogue chart must never block the import. */ }
       const proposals=new Map<string,{chart:Chart; mismatch:boolean; timed:boolean; shift:number; clean:boolean}>();
@@ -393,7 +395,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
           drafts[key]=suggestion.body;
           proposals.set(key,{chart,mismatch:suggestion.mismatch,timed:suggestion.timed,shift:0,clean:true});
           const label=chart.title+' · '+fmtClock(chart.centiseconds/100);
-          schemeOption((suggestion.mismatch?'Afwijkende duur · ':'Nieuw met akkoorden · ')+label,key);
+          schemeOption((suggestion.mismatch?`${uiText('uiLiedjes.afwijkendeDuur')} `:`${uiText('uiLiedjes.nieuwMetAkkoorden')} `)+label,key);
         } catch { /* A bad catalog entry must never block the lyric import. */ }
       }
       el<HTMLInputElement>('Verse').value=el<HTMLInputElement>('Hook').value='';
@@ -402,7 +404,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       for (const c of collecties()) {
         const names = c.chords.filter(g => instOf(g) === instrument().id && parseChord(g.n || '')).map(g=>g.n);
         if (!names.length || names.length > 32 || names.join(' ').length > 160) continue;
-        select.add(new Option((c.name || 'Naamloos')+' · '+names.join(' '),names.join(' ')));
+        select.add(new Option((c.name || uiText('firstday.untitled'))+' · '+names.join(' '),names.join(' ')));
       }
       el('Collections').hidden = !select.options.length;
       el('UseHook').hidden = !data.cues.length;
@@ -423,7 +425,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         }
       }
       const canMerge=!!opts.current && !audio && data.cues.length>0;
-      let why=opts.current && !canMerge?'Een volledig blad wordt als nieuw liedje geopend.':'';
+      let why=opts.current && !canMerge?uiText('uiLiedjes.eenVolledigBladWordtAls'):'';
       el('Layout').replaceChildren();
       const planner=canMerge ? arrange(el('Layout'),opts.current!.body,data,output,body=>{
         clearUndo(); drafts.merge=body;
@@ -431,8 +433,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       },local) : undefined;
       if (opts.current) {
         mode.options[0].disabled=!canMerge;
-        mode.options[0].textContent=(planner?.existing?'Zangtekst opnieuw indelen in ':'Toevoegen aan ')+current!.title;
-        if (planner?.existing) why='Dit liedje bevat al tekst. Kies opnieuw indelen om de zangregels in de gekozen secties te vervangen.';
+        mode.options[0].textContent=(planner?.existing?`${uiText('uiLiedjes.zangtekstOpnieuwIndelenIn')} `:`${uiText('uiLiedjes.toevoegenAan')} `)+current!.title;
+        if (planner?.existing) why=uiText('uiLiedjes.ditLiedjeBevatAlTekst');
       }
       const differs = (a: string,b: string) => {
         const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
@@ -440,8 +442,8 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         return !x.includes(y) && !y.includes(x);
       };
       if (current && canMerge && (differs(current.artist,data.artist) ||
-          (data.title !== 'Nieuw liedje' && differs(current.title,data.title)))) {
-        why = 'De titel of artiest wijkt af. Controleer het liedje voordat je samenvoegt.';
+          (data.title !== uiText('uiLiedjes.nieuwLiedje') && differs(current.title,data.title)))) {
+        why = uiText('uiLiedjes.deTitelOfArtiestWijkt');
       }
       mode.value = canMerge && (!why || local) ? 'merge' : 'new';
       if (chosen || (!opts.current && mode.value==='new')) {
@@ -473,18 +475,18 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
           el('ModeLabel').hidden=mode.hidden=mode.options.length===1;
         }else el('ModeLabel').hidden=mode.hidden=false;
         el('Stats').textContent = [data.format, data.title, data.artist, data.cues.length ? data.cues.length+' regels' : '',data.cues.some(c=>c.words?.length)?'Woordtijden':''].filter(Boolean).join(' · ');
-        el('Hint').textContent = merge ? (planner?.existing?'De gekozen zangregels worden vervangen. De vorige versie blijft in de bandgeschiedenis. ':'')+'Controleer de geschatte indeling en akkoordposities.' : why;
-        if (timingOnly) el('Hint').textContent='Alle '+data.cues.length+' zangregels komen overeen. Alleen de tijden bij de tekst veranderen. De indeling, sectietijden en akkoorden blijven staan.';
-        else if (timing && mode.value==='new') el('Hint').textContent+=' Je kunt ook alleen de tijden overnemen.';
+        el('Hint').textContent = merge ? (planner?.existing?`${uiText('uiLiedjes.deGekozenZangregelsWordenVervangen')} `:'')+uiText('uiLiedjes.controleerDeGeschatteIndelingEn') : why;
+        if (timingOnly) el('Hint').textContent=`${uiText('songs.all')} `+data.cues.length+` ${uiText('uiLiedjes.zangregelsKomenOvereenAlleenDe')}`;
+        else if (timing && mode.value==='new') el('Hint').textContent+=` ${uiText('uiLiedjes.jeKuntOokAlleenDe')}`;
         if (timingOnly && current?.meta['word times'] && !hasWords)
-          el('Hint').textContent+=' Bij de nieuwe regeltijden vervallen de oude woordtijden.';
+          el('Hint').textContent+=` ${uiText('uiLiedjes.bijDeNieuweRegeltijdenVervallen')}`;
         times.hidden=!timingOnly;
         output.hidden=el('BodyLabel').hidden=timingOnly || mode.value==='supplement';
         output.readOnly=timingOnly || durationOnly;
         el('Tools').hidden=timingOnly || durationOnly;
         if (data.metadataOnly&&!cover) el('Hint').textContent=durationOnly
-          ? 'Je bestaande blad blijft staan. Alleen de duur wordt toegevoegd.'
-          : 'Geen zangtekst. Vul zelf het schema in of laat akkoorden, tempo en toonsoort schatten uit een opname.';
+          ? uiText('uiLiedjes.jeBestaandeBladBlijftStaan')
+          : uiText('uiLiedjes.geenZangtekstVulZelfHet');
         const p=proposals.get(mode.value);
         el('Scheme').hidden=!words.checked || audio || local || !((data.cues.length || data.metadataOnly) &&
           (mode.value==='new' || mode.value==='loop' || p));
@@ -494,31 +496,31 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
           el<HTMLInputElement>('Shift').value=String(p.shift);
           el<HTMLInputElement>('Clean').checked=p.clean;
           el('ChartInfo').textContent='Bron · '+p.chart.artist+' · '+p.chart.title+' · '+fmtClock(p.chart.centiseconds/100)+' → '+destination;
-          el('Hint').textContent=chosen==='other' ? 'Andere artiest. Controleer de uitvoering, de duur en de geschatte akkoorden.' :
+          el('Hint').textContent=chosen==='other' ? uiText('uiLiedjes.andereArtiestControleerDeUitvoering') :
             (p.mismatch?'De duur wijkt sterk af. ':'')+
-            (p.timed?'Akkoorden bij de zang geplaatst. Controleer vooral het begin en de solo’s.':
-              data.cues.length?'Geen tijdcodes. De wissels zijn over de regels verdeeld.':'Controleer de geschatte akkoorden en herhalingen.');
-        } else if (mode.value==='loop') el('Hint').textContent='Eigen schema · controleer de wissels en pas het blad hieronder aan.';
-        else if(!cover && mode.value==='new' && proposals.size) el('Hint').textContent+=' Kies een voorstel met akkoorden.';
+            (p.timed?uiText('uiLiedjes.akkoordenBijDeZangGeplaatst'):
+              data.cues.length?uiText('uiLiedjes.geenTijdcodesDeWisselsZijn'):uiText('uiLiedjes.controleerDeGeschatteAkkoordenEn'));
+        } else if (mode.value==='loop') el('Hint').textContent=uiText('uiLiedjes.eigenSchemaControleerDeWissels');
+        else if(!cover && mode.value==='new' && proposals.size) el('Hint').textContent+=` ${uiText('uiLiedjes.kiesEenVoorstelMetAkkoorden')}`;
         if(mode.value==='supplement'){
-          el('Stats').textContent='Links voor '+current!.title;
-          el('Hint').textContent='Kies hierboven de links die je wilt bewaren. Je blad blijft verder gelijk.';
+          el('Stats').textContent=`${uiText('uiLiedjes.linksVoor')} `+current!.title;
+          el('Hint').textContent=uiText('uiLiedjes.kiesHierbovenDeLinksDie');
           save.disabled=!el('Choices').querySelector(':checked');
           output.readOnly=true;el('Tools').hidden=true;
         }
         if(['catalogue','extend'].includes(mode.value))
-          el('Hint').textContent='Schema zonder tijdcodes · '+progression!.source+' · '+progression!.license+'. '+placement+' De akkoorden staan aan het begin van de woorden: controleer ze en schuif ze op hun plek.';
+          el('Hint').textContent=`${uiText('uiLiedjes.schemaZonderTijdcodes')} `+progression!.source+' · '+progression!.license+'. '+placement+` ${uiText('uiLiedjes.deAkkoordenStaanAanHet')}`;
         if(cover&&!words.checked){
           el('Hint').textContent=t('cover.noWords');
         }
         const estimated = audio || mode.value==='audio';
         el('Listen').hidden=!estimated || !audioURL;
         if (!estimated) stopPreview(player);
-        if (estimated) el('Hint').textContent='Akkoorden, toonsoort en tempo zijn schattingen. Zet de cursor in een sectie en luister mee.';
+        if (estimated) el('Hint').textContent=uiText('uiLiedjes.akkoordenToonsoortEnTempoZijn');
         el('Extra').hidden=!words.checked||mode.value==='supplement' || merge || timingOnly || durationOnly || estimated || !!drafts.audio ||
           (!data.metadataOnly && !data.cues.length) || data.cues.some(c=>c.at===undefined);
-        el('Where').textContent = 'Bestemming · '+destination+'. Gebruik alleen tekst die je hiervoor mag gebruiken.';
-        save.textContent = mode.value==='supplement' ? 'Gekozen links bewaren' : updates() ? 'Nieuwe versie bewaren' : opts.saveLabel??'Nieuw liedje bewaren';
+        el('Where').textContent = 'Bestemming · '+destination+uiText('uiLiedjes.gebruikAlleenTekstDieJe');
+        save.textContent = mode.value==='supplement' ? uiText('uiLiedjes.gekozenLinksBewaren') : updates() ? uiText('uiLiedjes.nieuweVersieBewaren') : opts.saveLabel??uiText('uiLiedjes.nieuwLiedjeBewaren');
         output.scrollTop = 0;
         refreshReview();
       };
@@ -549,7 +551,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         if (!p) return;
         try {
           const shift=p.timed?el<HTMLInputElement>('Shift').valueAsNumber:0;
-          if (!Number.isFinite(shift) || Math.abs(shift)>60) throw new Error('Gebruik een verschuiving tussen −60 en 60 seconden.');
+          if (!Number.isFinite(shift) || Math.abs(shift)>60) throw new Error(uiText('uiLiedjes.gebruikEenVerschuivingTussen60'));
           const clean=el<HTMLInputElement>('Clean').checked;
           const body=chartDraft(data,p.chart,shift,clean).body;
           const before={shift:p.shift,clean:p.clean};
@@ -565,7 +567,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         try {
           const body=loopDraft(data,el<HTMLInputElement>('Verse').value,el<HTMLInputElement>('Hook').value,+el<HTMLSelectElement>('Count').value);
           if (mode.value==='loop') { replaceProposal(body);return }
-          if (!drafts.loop) schemeOption('Nieuw met eigen schema','loop');
+          if (!drafts.loop) schemeOption(uiText('uiLiedjes.nieuwMetEigenSchema'),'loop');
           drafts[previous]=output.value;drafts.loop=body;
           previous='loop';mode.value='loop';paint();el('Error').textContent='';
         } catch(e) {message(e)}
@@ -573,11 +575,11 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       el<HTMLInputElement>('Match').onchange = e=>analyze(e.target as HTMLInputElement,(changes,seconds,name,hints)=>{
         drafts.audio=recordingDraft(changes,seconds,name,data,hints);
         drafts[previous]=output.value;
-        mode.add(new Option('Nieuw liedje met geschatte akkoorden','audio'));
+        mode.add(new Option(uiText('uiLiedjes.nieuwLiedjeMetGeschatteAkkoorden'),'audio'));
         previous='audio'; mode.value='audio'; paint();
       });
       el('Back').hidden=false; el('Title').textContent='Controleren';
-      el('Start').hidden = true; el('Review').hidden = false; dialog.querySelector('.imWrap')!.scrollTop=0; paint();
+      el(uiText('learn.begin')).hidden = true; el('Review').hidden = false; dialog.querySelector('.imWrap')!.scrollTop=0; paint();
       (mode.hidden?save:mode).focus({preventScroll:true});
       dialog.querySelector('.imWrap')!.scrollTop=0;
     } catch (e) { message(e) }
@@ -586,21 +588,21 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     const file=field.files?.[0];
     field.value='';
     if (!file) return;
-    if (file.size>100*1024*1024) { message(new Error('Kies een opname van maximaal 100 MB.')); return }
+    if (file.size>100*1024*1024) { message(new Error(uiText('uiLiedjes.kiesEenOpnameVanMaximaal'))); return }
     const progress=el('Progress');
     const estimator=new ChordEstimator();
     const cancelled=()=>!dialog.open;
     const tooLong=()=>estimator.samples>SR*900;
-    const panel=el(el('Start').hidden?'Review':'Start');
+    const panel=el(el(uiText('learn.begin')).hidden?'Review':uiText('learn.begin'));
     panel.hidden=true;
     progress.hidden=false;
-    progress.textContent='Opname lezen…';
+    progress.textContent=uiText('uiLiedjes.opnameLezen');
     el('Error').textContent='';
     try {
-      await decodeInto(fileBytes(file),estimator,f=>progress.textContent='Akkoorden schatten · '+Math.round(100*f)+'%',()=>cancelled() || tooLong());
+      await decodeInto(fileBytes(file),estimator,f=>progress.textContent=`${uiText('uiLiedjes.akkoordenSchatten')} `+Math.round(100*f)+'%',()=>cancelled() || tooLong());
     } catch {
-      if (!cancelled()) message(new Error(tooLong() ? 'Kies een opname van maximaal 15 minuten.' :
-        'Kan deze opname niet lezen. Probeer WAV of MP3.'));
+      if (!cancelled()) message(new Error(tooLong() ? uiText('uiLiedjes.kiesEenOpnameVanMaximaal2') :
+        uiText('uiLiedjes.kanDezeOpnameNietLezen')));
       return;
     } finally { progress.hidden=true; panel.hidden=false }
     if (!cancelled()) {
@@ -635,7 +637,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     tab('Text');
     if (file.size>1024*1024) { message(new Error('Bestand te groot (maximaal 1 MB).')); return }
     try { input.value = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()); preview(input.value,file.name) }
-    catch { message(new Error('Gebruik een UTF-8-tekstbestand.')) }
+    catch { message(new Error(uiText('uiLiedjes.gebruikEenUTF8Tekstbestand'))) }
   };
   el<HTMLInputElement>('File').onchange = e => {
     const field = e.target as HTMLInputElement;
@@ -645,7 +647,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   dialog.ondrop = e => {
     if (!e.dataTransfer?.files.length) return;
     e.preventDefault();
-    if (!el('Start').hidden) choose(e.dataTransfer.files[0]);
+    if (!el(uiText('learn.begin')).hidden) choose(e.dataTransfer.files[0]);
   };
   el('Show').onclick = () => preview(input.value);
   const page=overlay({root:dialog,kind:'page',head:dialog.querySelector<HTMLElement>('.imHead')!,

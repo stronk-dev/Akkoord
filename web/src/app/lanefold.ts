@@ -1,3 +1,4 @@
+import { t as uiText, uiAttribute } from './i18n.ts';
 // The native editing buffer holds a single character for a folded block.
 // Every consumer of #src (save, drafts, transpose, diff and alignment) reads
 // expanded text and uses offsets into that text. Only painting and hit tests
@@ -40,7 +41,7 @@ export function folding(ta: HTMLTextAreaElement, parts:()=>{mine:string[];names:
   }
   function paintActions() {
     actions.innerHTML=[...display.entries()].map(([row,info])=>
-      `<button type="button" class="sm" data-staff="${row}" aria-label="${esc(info.fold.part)} bewerken" style="top:${info.at*1.45}em">Bewerken</button>`).join('');
+      `<button type="button" class="sm" data-staff="${row}" aria-label="${esc(info.fold.part)} ${uiAttribute('uiLiedjes.bewerken')}" style="top:${info.at*1.45}em">${uiText('firstchannel.edit')}</button>`).join('');
     positionActions();
   }
   const selection=()=>({start:ta.selectionStart,end:ta.selectionEnd,scroll:ta.scrollTop});
@@ -218,7 +219,7 @@ export function folding(ta: HTMLTextAreaElement, parts:()=>{mine:string[];names:
   },true);
   state();
   function menuItems():CtxItem[] {
-    return [['mine','Mijn partij open, rest ingeklapt'],['show','Alles open'],['hide','Alles ingeklapt']].map(([value,label])=>({
+    return [['mine',uiText('uiLiedjes.mijnPartijOpenRestIngeklapt')],['show',uiText('uiLiedjes.allesOpen')],['hide',uiText('uiLiedjes.allesIngeklapt')]].map(([value,label])=>({
       label,on:mode===value,run:()=>{
         mode=value;visible.clear();localStorage.setItem(key,mode);redraw();
         ta.focus({preventScroll:true});
