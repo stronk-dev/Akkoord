@@ -13,6 +13,7 @@ import (
 )
 
 func (s *server) broadcastRoutes(mux *http.ServeMux, limits *attempts) {
+	s.publicLiveRoutes(mux, limits)
 	s.liveChatRoutes(mux)
 	mux.Handle("GET /api/live/options", s.auth(s.liveOptions))
 	mux.Handle("PUT /api/live/events/{id}", s.auth(s.saveLiveOptions))
@@ -26,8 +27,7 @@ func (s *server) broadcastRoutes(mux *http.ServeMux, limits *attempts) {
 	mux.Handle("POST /api/live/streams/{id}/stop", s.auth(s.stopBroadcast))
 	// A signed-in viewer cannot fall back to anonymous access on a failed
 	// audience check. Public minting has a separate rate bucket.
-	rate := &attempts{proxy: limits.proxy}
-	public := rate.every(func(w http.ResponseWriter, r *http.Request) { s.playBroadcast(w, r, 0) })
+	public := s.publicLiveLimit(limits, func(w http.ResponseWriter, r *http.Request) { s.playBroadcast(w, r, 0) })
 	signed := s.auth(func(w http.ResponseWriter, r *http.Request) { s.playBroadcast(w, r, member(r).Account) })
 	mux.HandleFunc("POST /api/live/streams/{id}/play", func(w http.ResponseWriter, r *http.Request) {
 		if _, err := r.Cookie(sessionCookie); err == nil {
@@ -52,16 +52,17 @@ func (s *server) broadcastReady(w http.ResponseWriter, r *http.Request) (store.F
 }
 
 type broadcastOptions struct {
-	Retention int                `json:"dvr_days"`
-	Settings  store.LiveSettings `json:"settings"`
-	Budget    store.LiveBudget   `json:"budget"`
-	Choices   map[string]string  `json:"audiences"` // empty reason means selectable
-	Probation int64              `json:"probation_until,omitempty"`
-	Always    bool               `json:"always"`
-	Notice    bool               `json:"notice_required"`
-	Window    bool               `json:"window"`
-	Bands     []int64            `json:"bands,omitempty"`
-	Event     store.SceneEvent   `json:"-"`
+	Events    []store.BroadcastChoice `json:"events,omitempty"`
+	Retention int                     `json:"dvr_days"`
+	Settings  store.LiveSettings      `json:"settings"`
+	Budget    store.LiveBudget        `json:"budget"`
+	Choices   map[string]string       `json:"audiences"` // empty reason means selectable
+	Probation int64                   `json:"probation_until,omitempty"`
+	Always    bool                    `json:"always"`
+	Notice    bool                    `json:"notice_required"`
+	Window    bool                    `json:"window"`
+	Bands     []int64                 `json:"bands,omitempty"`
+	Event     store.SceneEvent        `json:"-"`
 }
 
 func liveRank(a string) int { return map[string]int{"band": 1, "aanhang": 2, "hub": 3, "public": 4}[a] }
@@ -224,6 +225,21 @@ func (s *server) liveOptions(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "not found")
 		return
 	}
+	if id == 0 {
+		choices, err := s.st.BroadcastChoices(r.Context(), member(r).Account)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		for _, choice := range choices {
+			v, err := s.broadcastOptions(r.Context(), c, member(r).Account, choice.ID)
+			if err != nil || !v.Window || !v.Budget.Live || v.Budget.Hours > 0 && v.Budget.Seconds >= v.Budget.Hours*3600 {
+				continue
+			}
+			choice.Enabled = v.Settings.Enabled
+			o.Events = append(o.Events, choice)
+		}
+	}
 	writeJSON(w, 200, o)
 }
 
@@ -267,6 +283,15 @@ func (s *server) saveLiveOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Rev++
 	writeJSON(w, 200, v)
+}
+
+func (s *server) visibleLiveNotice(ctx context.Context, id, acct int64) bool {
+	c, err := s.st.Frameworks(ctx)
+	if err != nil || !c.Ready() {
+		return false
+	}
+	b, err := s.st.LiveStream(ctx, id)
+	return err == nil && b.Event == 0 && !b.Trial && s.mayWatch(ctx, c, b, acct)
 }
 
 // Re-evaluate the entire gate on every grant, including renewals and the
@@ -648,8 +673,10 @@ func (s *server) listBroadcasts(w http.ResponseWriter, r *http.Request) {
 		v := broadcastView(b)
 		if b.Event != 0 {
 			v["event"] = b.Event
-		} else if card, err := s.st.Card(ctx, b.Streamer); err == nil {
-			v["card"] = card.ID
+		} else if card, err := s.st.Card(ctx, b.Streamer); err == nil && card.On {
+			v["card"], v["title"], v["owner"] = card.ID, card.Name, acct == b.Streamer
+		} else {
+			continue
 		}
 		list = append(list, v)
 	}
@@ -678,7 +705,12 @@ func (s *server) getBroadcast(w http.ResponseWriter, r *http.Request) {
 	if b.Event > 0 {
 		if e, err := s.st.SceneEvent(ctx, b.Event); err == nil {
 			v["title"] = e.BandName
+			if _, host := s.streamHost(ctx, acct, b.Event); host && !finished {
+				v["can_stop"] = true
+			}
 		}
+	} else if card, err := s.st.Card(ctx, b.Streamer); err == nil && card.On {
+		v["title"], v["card"] = card.Name, card.ID
 	}
 	if s.canClip(ctx, b, acct) && s.mayWatch(ctx, c, b, acct) {
 		moments, err := s.st.LiveMoments(ctx, id, acct)

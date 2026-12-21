@@ -317,7 +317,7 @@ func (s *server) pubReleasePage(w http.ResponseWriter, r *http.Request) {
 	if !v.Indexable {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
-	s.publicVideo(w, r, c, &v)
+	s.publicReleaseVideo(r, c, &v)
 	if err := pubReleaseTmpl.Execute(w, v); err != nil {
 		serverErr(w, err)
 	}
@@ -519,7 +519,7 @@ h1{font-size:clamp(32px,5vw,56px);font-weight:900;line-height:1.05;letter-spacin
 <div class="meta">
 <p class="kicker"><a href="{{.OwnerURL}}">{{.Band}}</a> · {{.Date}}{{if .Updated}}<span class="badge" id="updated">Bijgewerkt</span>{{end}}</p>
 <h1 id="title">{{.Title}}</h1>
-{{if .Video}}<video id="film" style="width:100%" controls playsinline crossorigin="anonymous" preload="none" aria-label="Kijk naar {{.Title}}" src="{{.Video}}"></video>{{end}}
+{{if .Video}}<p class="acts"><a class="btn pri" id="film" href="{{.Video}}">Video bekijken</a></p>{{end}}
 {{if .IsVideo}}<h2>Alleen geluid</h2>{{end}}
 {{if .Audio}}<audio id="player" controls preload="none" aria-label="Luister naar {{.Title}}" src="{{.Audio}}"></audio>{{end}}
 {{if .Wave}}<svg viewBox="0 0 480 60" width="100%" aria-hidden="true"><path stroke="currentColor" d="{{.Wave}}"/></svg>{{end}}

@@ -91,11 +91,18 @@ func TestReleaseVideo(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		f.s.fwTick(t.Context())
 	}
+	key := f.st.ReleaseVideoKey(t.Context(), saved.ID)
 	code, body, h = pubGet(t, f.ts.URL+page, nil)
-	if code != 200 || !strings.Contains(body, `<video id="film"`) || !strings.Contains(body, "fwjwt=") || !strings.Contains(h.Get("Content-Security-Policy"), "https://playback.test") || !strings.Contains(h.Get("Cache-Control"), "no-store") {
-		t.Fatalf("missing edge %d %v %v", code, h, f.fake.Calls)
+	if code != 200 || key == "" || !strings.Contains(body, "/kijken/"+key) || strings.Contains(body, "fwjwt=") {
+		t.Fatalf("missing viewer %d %v %v", code, h, f.fake.Calls)
+	}
+	var grant publicLiveGrant
+	want(t, f.visitor.do("POST", "/api/kijken/"+key+"/play?protocol=HLS", nil, &grant), 200)
+	if !strings.HasPrefix(grant.URL, "https://playback.test/") || !strings.Contains(grant.URL, "fwjwt=") || !grant.Replay {
+		t.Fatal("missing protected edge")
 	}
 	want(t, f.host.do("PUT", path+"/"+id, map[string]any{"own_work": false, "download": false, "audience": "scene"}, nil), 200)
+	want(t, f.visitor.do("POST", "/api/kijken/"+key+"/play?protocol=HLS", nil, nil), 404)
 	code, _, _ = pubGet(t, f.ts.URL+page, nil)
 	want(t, code, 404)
 	want(t, f.visitor.do("GET", api, nil, nil), 200)

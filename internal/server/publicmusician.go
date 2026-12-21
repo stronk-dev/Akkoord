@@ -129,7 +129,7 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 			}
 			page := s.releasePublicView(r, c, card.Name, slug, p.Indexable)
 			if t == pubReleaseTmpl {
-				s.publicVideo(w, r, c, &page)
+				s.publicReleaseVideo(r, c, &page)
 			}
 			if err := t.Execute(w, page); err != nil {
 				serverErr(w, err)

@@ -64,6 +64,7 @@ type Notice struct {
 	Following  bool         `json:"following,omitempty"`
 	Lines      []FollowLine `json:"lines,omitempty"`
 	Release    int64        `json:"-"` // scene-release: its latest live release
+	stream     int64        // private link target, never a playback grant
 	detail     string       // scene-release: the releases it tells of (JSON ids)
 }
 

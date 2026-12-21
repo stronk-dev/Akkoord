@@ -929,8 +929,10 @@ func (s *Store) Follows(ctx context.Context, acct int64) (map[int64]bool, error)
 // AgendaItem is an event in the hub agenda.
 type AgendaItem struct {
 	SceneEvent
-	Match  string   `json:"match,omitempty"`  // first open instrument the viewer plays
-	Genres []string `json:"genres,omitempty"` // listed band genres only
+	LiveNotice    bool     `json:"live_notice,omitempty"`
+	LiveRecording bool     `json:"live_recording,omitempty"`
+	Match         string   `json:"match,omitempty"`  // first open instrument the viewer plays
+	Genres        []string `json:"genres,omitempty"` // listed band genres only
 
 	Followed bool   `json:"followed"`
 	Mine     string `json:"mine,omitempty"` // my answer's status
@@ -988,7 +990,10 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string, musici
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+sceneCols+`,
 		coalesce((SELECT r.status FROM event_rsvps r WHERE r.event_id = e.id AND r.account_id = ?1), ''),
 		coalesce((SELECT r.show_name FROM event_rsvps r WHERE r.event_id = e.id AND r.account_id = ?1), 0),
-		EXISTS(SELECT 1 FROM event_series_follows f WHERE f.account_id=?1 AND f.series_id=e.series_id)`+sceneFrom+`
+		EXISTS(SELECT 1 FROM event_series_follows f WHERE f.account_id=?1 AND f.series_id=e.series_id),
+        EXISTS(SELECT 1 FROM live_settings l WHERE l.event_id=e.id AND l.enabled AND e.state='bevestigd'),
+        coalesce((SELECT record FROM live_streams WHERE event_id=e.id AND NOT trial AND state IN ('starting','live','interrupted')),
+            (SELECT record FROM live_settings WHERE event_id=e.id AND enabled AND e.state='bevestigd'),0)`+sceneFrom+`
 		WHERE se.visibility IN ('aanhang', 'hub') AND e.day >= ?2 AND e.state != 'geschrapt' ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id LIMIT 1000`, acct, from)
 	if err != nil {
 		return nil, err
@@ -1002,7 +1007,7 @@ func (s *Store) SceneAgenda(ctx context.Context, acct int64, from string, musici
 		var showMine, following bool
 		err := rows.Scan(&e.ID, &e.Band, &e.BandName, &e.Day, &e.Part, &e.Start, &e.PlanKind, &e.State, &e.Visibility, &e.Kind,
 			&e.Region, &e.Address, &e.Blurb, &e.Approval, &e.GuestCap, &e.PlayCap, &e.Rules, &e.ShareLyrics, &e.VotesLocked, &e.SharedAt, &e.HostAccount, &e.Public, &e.Rev, &e.SceneRev, &anchor, &e.Level, &e.Venue, &e.City,
-			&a.Mine, &showMine, &following)
+			&a.Mine, &showMine, &following, &a.LiveNotice, &a.LiveRecording)
 		if err != nil {
 			return nil, err
 		}
@@ -1120,6 +1125,8 @@ const sceneNoticeShown = `(n.kind!='reply' OR n.what NOT IN ('first-post','unans
     WHERE e.id=n.event_id AND e.state='bevestigd' AND se.visibility='hub'))
     AND (n.kind <> 'event' OR n.what <> 'series' OR EXISTS (
         SELECT 1` + seriesCandidate + ` AND f.account_id=n.account_id AND e.id=n.event_id AND e.day=n.day AND e.day>=?))
+    AND (n.stream_id IS NULL OR (n.kind='live' AND n.what='broadcast' AND EXISTS (
+      SELECT 1 FROM live_followers v WHERE v.stream_id=n.stream_id AND v.account_id=n.account_id AND v.streamer=n.owner_account)))
     AND (n.kind <> 'live' OR n.release_id IS NULL OR EXISTS (SELECT 1 FROM releases x
      WHERE x.id=n.release_id AND x.premiere=1 AND x.release_at IS NULL AND x.state='live' AND x.mod_hidden=0
      AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind='release' AND h.target_id=x.id)))
@@ -1145,9 +1152,9 @@ const sceneNoticeShown = `(n.kind!='reply' OR n.what NOT IN ('first-post','unans
 // sceneNotices lists a person's scene notices as notices (ids negated, so
 // they never clash with band notices in one list).
 func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(CASE WHEN n.kind='inval' AND n.what LIKE 'kan:%' THEN q.event_id ELSE n.event_id END, 0), n.what, n.count, n.day, n.band_name, coalesce(n.post_id, 0),
+	rows, err := s.DB.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.read_at IS NOT NULL, coalesce(CASE WHEN n.kind='inval' AND n.what LIKE 'kan:%' THEN q.event_id ELSE n.event_id END, 0), n.what, n.count, n.day, CASE WHEN n.stream_id IS NOT NULL THEN mc.name ELSE n.band_name END, coalesce(n.post_id, 0),
 		coalesce(n.request_id, 0), coalesce(w.name, ''), coalesce(w.slug, ''),
-		coalesce(n.workspace_id, 0), coalesce(mc.id, 0), coalesce(n.release_id, 0), n.detail,
+		coalesce(n.workspace_id, 0), coalesce(mc.id, 0), coalesce(n.release_id, 0), coalesce(n.stream_id,0), n.detail,
 		EXISTS (SELECT 1 FROM band_follows f WHERE f.account_id = n.account_id AND f.workspace_id = n.workspace_id)
 			OR EXISTS (SELECT 1 FROM card_follows f WHERE f.account_id = n.account_id AND f.card_account_id = n.owner_account),
 		coalesce(n.conversation_id, 0), coalesce(n.message_id, 0), coalesce(am.display_name, msg.author_label, ''), coalesce(msg.body, ''),
@@ -1167,7 +1174,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 		var release int64
 		var following, gone bool
 		if err := rows.Scan(&n.ID, &n.Kind, &n.At, &n.Read, &n.Event, &n.What, &n.Count, &n.Day, &n.Band, &n.Post, &n.Request, &home, &slug,
-			&n.FollowBand, &n.FollowCard, &release, &detail, &following, &n.Conv, &n.Message, &n.By, &n.Excerpt, &gone); err != nil {
+			&n.FollowBand, &n.FollowCard, &release, &n.stream, &detail, &following, &n.Conv, &n.Message, &n.By, &n.Excerpt, &gone); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -1219,6 +1226,14 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 	visible := out[:0]
 	for i := range out {
 		n := &out[i].Notice
+		if n.Kind == "scene-live" && n.stream != 0 {
+			if s.BroadcastVisible != nil && !s.BroadcastVisible(ctx, n.stream, acct) {
+				continue
+			}
+			n.Page = "/live/" + strconv.FormatInt(n.stream, 10)
+			visible = append(visible, out[i])
+			continue
+		}
 		if n.Kind == "scene-live" && n.Release != 0 {
 			// Re-evaluate the audience even for a delivered notice. The
 			// original room may have ended or become private in the meantime.
@@ -1343,7 +1358,22 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 // SceneUnread: a person's unread scene notices.
 func (s *Store) SceneUnread(ctx context.Context, acct int64) int {
 	var n int
-	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM scene_notices n WHERE n.account_id = ? AND n.read_at IS NULL AND `+sceneNoticeShown, acct, s.clock(), s.today()).Scan(&n)
+	var streams string
+	if err := s.DB.QueryRowContext(ctx, `SELECT count(*), json_group_array(n.stream_id) FILTER(WHERE n.stream_id IS NOT NULL)
+    FROM scene_notices n WHERE n.account_id = ? AND n.read_at IS NULL AND `+sceneNoticeShown, acct, s.clock(), s.today()).Scan(&n, &streams); err != nil {
+		return 0
+	}
+	if streams != "[]" && s.BroadcastVisible != nil {
+		var ids []int64
+		if err := json.Unmarshal([]byte(streams), &ids); err != nil {
+			return 0
+		}
+		for _, id := range ids {
+			if !s.BroadcastVisible(ctx, id, acct) {
+				n--
+			}
+		}
+	}
 	return n
 }
 

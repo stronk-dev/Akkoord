@@ -61,3 +61,13 @@ func (s *Store) LiveVideoRelease(ctx context.Context, id int64) int64 {
 	s.DB.QueryRowContext(ctx, `SELECT id FROM releases WHERE media_id=? AND state='live'`, id).Scan(&x)
 	return x
 }
+
+func (s *Store) ReleaseVideoKey(ctx context.Context, id int64) string {
+	var key string
+	s.DB.QueryRowContext(ctx, `SELECT video_key FROM released_videos WHERE id=? AND published`, id).Scan(&key)
+	return key
+}
+
+func (s *Store) VideoReleaseByKey(ctx context.Context, key string) (Release, error) {
+	return scanRelease(s.DB.QueryRowContext(ctx, `SELECT `+releaseCols+` FROM releases x WHERE x.video_key=?`, key))
+}

@@ -35,12 +35,12 @@ const sessionCookie = "ak_s"
 
 type server struct {
 	// api: the API mux behind the band prefix, for the start page's sub-requests (start.go).
-	api http.Handler
+	api              http.Handler
 	availabilityUndo sync.Map // member id → *rangeUndo
-	reportForm    bool // the signed-out report form (/melden) is served: Lesbrief links to it
-	catalogueDir  string
+	reportForm       bool     // the signed-out report form (/melden) is served: Lesbrief links to it
+	catalogueDir     string
 	// lookupHTTP paces the song lookup hosts for every caller.
-	lookupHTTP *lookupClient
+	lookupHTTP    *lookupClient
 	catalogueWake chan catalogue.Request
 	// The catalogue on the storage worker (cataloguework.go).
 	catalogueSync chan struct{}
@@ -108,10 +108,10 @@ type server struct {
 	plays   playMemo // the "counted this hour" set of release plays, memory only (numbers.go)
 	pwFails backoff
 	// Band aanvragen (bandrequests.go): used challenges, requests per client
-	reqGuard requestGuard
-	fanGuard requestGuard // Aanhang worden (fanrequests.go)
-	noticeGuard noticeGuard // Melden without an account (publicnotice.go)
-	askGuard    noticeGuard // Vraag het de band on the public page (publicquestion.go)
+	reqGuard    requestGuard
+	fanGuard    requestGuard // Aanhang worden (fanrequests.go)
+	noticeGuard noticeGuard  // Melden without an account (publicnotice.go)
+	askGuard    noticeGuard  // Vraag het de band on the public page (publicquestion.go)
 	// Avond aanvragen (mediation.go): the same guard for the organiser form
 	eveGuard    requestGuard
 	organiserMu sync.RWMutex // handover vs. status checks and subsequent actions
@@ -119,8 +119,8 @@ type server struct {
 	publicOff bool
 	// data rights and health (datarights.go): the file the backup job touches
 	backupStamp string
-	opsKickCh   chan struct{} // a sweep of the operator's notices is wanted (opsnotices.go)
-	opsMu       sync.Mutex    // one sweep at a time
+	opsKickCh   chan struct{}                  // a sweep of the operator's notices is wanted (opsnotices.go)
+	opsMu       sync.Mutex                     // one sweep at a time
 	opsDisks    func(context.Context) []string // tests: the full disks (nil: fullDisks)
 	backups     *backupService
 	// browser notifications (push.go): the Web Push dispatcher; pushAllow and
@@ -181,6 +181,8 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 			o(s)
 		}
 	}
+	s.st.BroadcastVisible = s.visibleLiveNotice
+	s.st.BroadcastChanged = func(account int64) { s.hub.publishAccount(account, liveEvent{Type: "changed", Topic: "notices"}) }
 	s.initSpotify()
 	s.jobs = newJobRunner(s)
 	if s.recDir != "" && s.remote != nil {
@@ -293,6 +295,7 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	mux.Handle("DELETE /api/links/{ref}", s.auth(s.revoke))
 	mux.Handle("GET /api/me", s.auth(s.getMe))
 	s.broadcastRoutes(mux, limits)
+	s.publicWatchRoutes(mux, limits)
 	mux.Handle("GET /api/live", s.auth(s.liveStream))
 	mux.Handle("GET /api/ink/{song}", s.auth(s.getInk))
 	mux.Handle("PUT /api/ink/{song}/{layer}", s.auth(s.putInk))
@@ -455,22 +458,22 @@ func New(db *sql.DB, opts ...Option) http.Handler {
 	s.aboutRoutes(mux)
 	s.trustRoutes(mux)
 	s.requestRoutes(mux, limits)
-	s.mediationRoutes(mux, limits) // the mediated evening: /avond, Bemiddeling, Boekbaar (mediation.go)
+	s.mediationRoutes(mux, limits)                   // the mediated evening: /avond, Bemiddeling, Boekbaar (mediation.go)
 	s.sceneRoutes(mux)                               // social events and open jams (social.go)
 	mux.HandleFunc("GET /api/regions", s.getRegions) // the one region list (regions.go)
 	s.wbwRoutes(mux)                                 // Wie betaalde wat (wbw.go)
 	s.dataRoutes(mux)
-	s.pushRoutes(mux)       // browser notifications (push.go)
-	s.prikbordRoutes(mux)   // the prikbord and saved searches (prikbord.go)
-	s.gesprekRoutes(mux)    // 1-on-1s across bands (gesprekken.go)
-	s.invallerRoutes(mux)   // Invaller zoeken, the invallerlijst, the jam-oproep (invaller.go)
-	s.repertoireRoutes(mux) // repertoire answers: the band's opt-in, Nummers die ik ken (repertoire.go)
-	s.momentRoutes(mux)     // moment cards (moments.go)
-	s.planRoutes(mux)       // the band's plan and use, asking for another plan (plans.go)
+	s.pushRoutes(mux)         // browser notifications (push.go)
+	s.prikbordRoutes(mux)     // the prikbord and saved searches (prikbord.go)
+	s.gesprekRoutes(mux)      // 1-on-1s across bands (gesprekken.go)
+	s.invallerRoutes(mux)     // Invaller zoeken, the invallerlijst, the jam-oproep (invaller.go)
+	s.repertoireRoutes(mux)   // repertoire answers: the band's opt-in, Nummers die ik ken (repertoire.go)
+	s.momentRoutes(mux)       // moment cards (moments.go)
+	s.planRoutes(mux)         // the band's plan and use, asking for another plan (plans.go)
 	s.mailRoutes(mux, limits) // e-mail (mail.go)
 	s.invallerEndRoutes(mux)
-	s.startRoutes(mux) // the start page, Vandaag (start.go)
-	s.overzichtRoutes(mux) // Ik → Overzicht (overzicht.go)
+	s.startRoutes(mux)         // the start page, Vandaag (start.go)
+	s.overzichtRoutes(mux)     // Ik → Overzicht (overzicht.go)
 	s.bandOverzichtRoutes(mux) // Band → Overzicht (bandoverzicht.go)
 	s.api = bandPrefix(mux)
 	go s.sweepReclaims()

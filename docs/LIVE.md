@@ -42,6 +42,45 @@ persist or log it. Set `encoder: true` for an external encoder. A home
 encoder keeps its key between broadcasts. Later creates omit the key.
 The JWT audience changes even for a fixed encoder.
 
+### Home stream choices and notices
+
+When the musician card is on, `GET /api/live/options` also returns today's
+confirmed events that the account may host. Each option identifies its
+band and workspace slug, or the personal evening the account organises.
+Disabled events open live settings before starting. The server repeats
+the host, time window and plan checks at start. The authenticated listing
+for a home broadcast includes the visible card ID and title. Only the
+publisher sees their own controls and viewer count.
+
+The Ik overview and the owner's active musician card open the same setup
+sheet as a date. It starts on the card. Choosing an event reloads its
+settings, and returning to the card resets the event-specific fields.
+Choosing a band for a personal stream requires an explicit selection.
+The current workspace is never a fallback audience. Signed-in listeners
+can find the performance on the artist's card, in Scene and in Luisteren.
+These entry points only display live rows from the access-checked list.
+
+A device audio copy of a personal performance is separate from the
+optional video archive. The browser stores chunks under the account in
+IndexedDB. It submits the finished file to the private account library
+with an expected account ID, so a session switch cannot transfer a copy.
+Mijn opnames offers recovery after a failed transfer. An incomplete
+prefix can only be downloaded or discarded. Only the current band's
+event uses its band recorder. An event in another workspace or a
+personal evening uses the same private audio path as a home performance.
+Only a band event can request automatic session association.
+
+The first live signal and the eligible followers' bell rows commit together.
+A preview, a trial or an event never sends this card notice. Reconnecting
+neither repeats it nor sends it to someone who followed after the start.
+The player audience, current card, follow, blocks in either direction and
+band membership still apply when reading the bell or delivering an alert.
+Unfollowing or blocking retracts the notice. It expires on stop.
+
+The optional `volgen` device and email settings govern delivery, including
+quiet hours. The alert contains only the card name, a fixed line and
+`/live/{id}`. This link opens the ordinary player, which checks access again.
+
 ## Start and watch
 
 - Set `preview: true` to prepare an encoder without recording or admitting
@@ -261,3 +300,22 @@ Removed messages still count toward the interval.
 `test/e2e/livechat.mjs` exercises the real signed-in screens with one host,
 two viewers and a delegated moderator at 390 and 1440 pixels. It shares the
 synthetic media boundary in `live-rtc.mjs` with the playback journey.
+
+## Watching without signing in
+
+The public band page and agenda link to `/kijken/{key}` for an eligible
+performance. Both pages remain script-free. Opening a link checks current
+access without contacting the media service. Only the play button posts
+the chosen protocol and part to the same page. Its response is never
+cached and allows only the single resolved HTTPS media origin alongside
+same-origin requests. No chat, private venue, attendee list or app session
+data is embedded in the player.
+
+Live playback uses native HLS where available and WHEP elsewhere. Public
+replays require native HLS. Other browsers explain the limit before a
+grant is issued. Public playback never falls back to a private media URL.
+The viewer checks availability with `GET /api/kijken/{key}`, and renews
+the five-minute grant with `POST /api/kijken/{key}/play`. A change of edge
+requires a new page policy. Withdrawing the performance removes the
+listing and prevents new grants. The viewer drops playback on withdrawal
+or when the page closes. Recording parts have their own playback grants.

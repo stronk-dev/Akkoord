@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -132,35 +131,50 @@ func (s *server) releaseVideoPlay(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// Only the detail page asks for an edge. On failure it keeps the signed
-// audio URL. There is deliberately no public Akkoord video file route.
-func (s *server) publicVideo(w http.ResponseWriter, r *http.Request, c releaseCtx, page *pubReleaseView) {
+// Detail pages never resolve an edge. They link to the same explicit
+// player as replays, with an independent key and the signed audio fallback.
+func (s *server) publicReleaseVideo(r *http.Request, c releaseCtx, page *pubReleaseView) {
 	if c.video.ID == 0 {
 		return
 	}
 	page.IsVideo = true
-	ctx := r.Context()
-	grant, ok := s.checkedVideoGrant(ctx, c.video, func() (store.Media, bool) {
-		if c.x.Account != 0 {
-			fresh, ok := s.musicianRelease(ctx, c.x.Account, c.x.ID)
-			return fresh.video, ok && s.cardPublicPath(ctx, c.x.Account) == "/muzikant/"+page.Slug
+	key := s.st.ReleaseVideoKey(r.Context(), c.x.ID)
+	if key != "" {
+		if _, ok := s.publicLiveFor(r, key); ok {
+			page.Video = "/kijken/" + key
 		}
-		fresh, ok := s.publicRelease(ctx, c.x.Band, c.x.ID)
-		return fresh.video, ok && s.publicSlug(ctx, c.x.Band) == page.Slug
-	})
-	if !ok || grant.Token == "" {
-		return
 	}
-	u, err := url.Parse(grant.HLS)
-	if err != nil || u.Scheme != "https" || u.Host == "" || strings.ContainsAny(u.Host, " ;'") {
-		return
+}
+
+// Called both before and after the provider lookup and on each renewal.
+// The key locates a release, not its stream, source video or original chat.
+func (s *server) releasedVideo(ctx context.Context, key string, acct int64) (store.PublicLive, bool) {
+	var zero store.PublicLive
+	x, err := s.st.VideoReleaseByKey(ctx, key)
+	if err != nil || x.MediaID == 0 || x.Audience != store.AudPublic || !x.OwnWork || x.ReleaseAt != 0 || x.State != "live" || x.ModHidden {
+		return zero, false
 	}
-	q := u.Query()
-	q.Set("fwjwt", grant.Token)
-	u.RawQuery = q.Encode()
-	page.Video = u.String()
-	h := w.Header()
-	h.Set("Cache-Control", "private, no-store")
-	h.Set("Referrer-Policy", "no-referrer")
-	h.Set("Content-Security-Policy", strings.Replace(publicCSP("'none'"), "media-src 'self'", "media-src 'self' https://"+u.Host, 1))
+	if x.Account != 0 {
+		owner, _, _, ok := s.publicMusician(ctx, s.st.CardPage(ctx, x.Account).Slug)
+		if !ok || owner != x.Account || !s.st.CardChannelVisible(ctx, acct, x.Account) {
+			return zero, false
+		}
+	} else {
+		ws, _, ok := s.visiblePublicBand(ctx, s.publicSlug(ctx, x.Band))
+		if !ok || ws != x.Band || acct != 0 && s.st.ReleaseBlocked(ctx, x.Band, acct) {
+			return zero, false
+		}
+	}
+	if _, err := s.st.ReleaseVideo(ctx, x); err != nil {
+		return zero, false
+	}
+	b, err := s.st.LiveBudget(ctx, x.Band, x.Account)
+	if err != nil || !b.Video || !b.Public {
+		return zero, false
+	}
+	v, err := s.st.PublicFWVideo(ctx, x.MediaID)
+	if err != nil {
+		return zero, false
+	}
+	return store.PublicLive{Key: key, Title: x.Title, Date: x.Day, Replay: true, Parts: 1, Workspace: x.Band, Owner: x.Account, Media: x.MediaID, VideoAudience: v.Audience()}, true
 }

@@ -1,6 +1,7 @@
 // Mijn opnames is the single management page for account uploads and
 // recordings retained on departure. The card only selects a sample.
 import { api, app, clientId, esc, modal, on, toast } from './core.ts';
+import { recoverAudio } from './broadcastpersonal.ts';
 import { icon } from './icons.ts';
 import { mountVideos } from './videos.ts';
 import { bytes } from './units.ts';
@@ -12,8 +13,8 @@ interface OwnItem { id: number; kind: string; name: string; day: string; thumb?:
 interface Own { recordings: OwnRec[]; media: OwnItem[]; used?: number; quota?: number }
 
 /** Upload one of the person's own recordings in chunks, like a band recording. */
-export async function uploadOwn(file: File, status: (t: string) => void): Promise<number | false> {
-  const c = await api<{ id: number }>('POST', '/api/me/opnames', { name: file.name.replace(/\.[^.]+$/, '').slice(0, 80), size: file.size });
+export async function uploadOwn(file: File, status: (t: string) => void, expected_account?:number): Promise<number | false> {
+  const c = await api<{ id: number }>('POST', '/api/me/opnames', { name: file.name.replace(/\.[^.]+$/, '').slice(0, 80), size: file.size, expected_account });
   if (!c.ok) {
     toast(c.j?.error === 'quota' ? 'Je ruimte voor eigen opnames is vol. Verwijder eerst een opname.' : c.status === 413 ? 'Dit bestand is te groot voor deze server.'
       : c.status === 507 ? 'De server heeft nu geen ruimte.' : 'Uploaden lukte niet.', 5000, 'shake');
@@ -168,7 +169,8 @@ export async function showOwnRecordings(root: HTMLElement) {
       ${o.quota ? `<div><label class="btn sm pri" id="ownAdd">${icon('upload')} Opname toevoegen<input type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" id="ownFile" aria-label="Opname toevoegen"></label>
       <small id="ownUse" role="status">Uploads · ${bytes(o.used ?? 0)} van ${bytes(o.quota)}</small></div>` : ''}</div>
     ${o.recordings.length + o.media.length > 8 || place.query ? `<input type="search" id="ownFind" value="${esc(place.query)}" aria-label="Opnames zoeken" placeholder="Zoek op naam of datum">` : ''}
-    <div id="ownResults"></div><section id="ownVideos"></section>`;
+    <div id="ownAudioRecovery"></div><div id="ownResults"></div><section id="ownVideos"></section>`;
+  void recoverAudio(root.querySelector<HTMLElement>('#ownAudioRecovery')!,()=>{if(mine===turn&&account===owner())void showOwnRecordings(root)});
   if (picker) mountVideos(root.querySelector<HTMLElement>('#ownVideos')!, 'card');
   const results = root.querySelector<HTMLElement>('#ownResults')!;
   const find = root.querySelector<HTMLInputElement>('#ownFind');
