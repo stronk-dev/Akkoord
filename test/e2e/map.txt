@@ -1472,6 +1472,9 @@ internal/server/spaces.go        volgen
 test/e2e/volgen.mjs              SELF
 # ---- public release, feed, embed and Melden without an account (§7.0.5, P4) ----
 internal/server/publicrelease.go      publicrelease
+internal/server/releasepreview.go     publicrelease muzikantpagina reach
+internal/server/releasepreview_test.go NONE
+internal/server/releaseplayer.js      publicrelease muzikantpagina reach
 internal/server/publicsecret.go       publicrelease release reach
 internal/server/publicsecret_test.go  NONE
 internal/store/releasesecret.go       publicrelease release reach

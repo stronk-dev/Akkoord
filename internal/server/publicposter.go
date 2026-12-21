@@ -111,7 +111,7 @@ audio{display:block;width:100%;min-width:0;height:44px}
 .face{width:64px;height:64px;border-radius:50%;object-fit:cover;flex:none;display:grid;place-items:center;font-size:22px;font-weight:850;color:#fff;background:hsl(var(--h) 52% 40%)}
 .rels{display:grid;gap:10px}.rel{display:flex;gap:14px;align-items:center;border-top:1px solid var(--line);padding-top:10px}
 .rel img,.rel .ini{width:64px;height:64px;border-radius:10px;object-fit:cover;flex:none;display:grid;place-items:center;background:var(--ink);color:var(--cream);font-weight:900}
-.rel a{font-weight:700;font-size:18px}.rel span{display:block;color:#4d5e59;font-size:14px}
+.rel>div{flex:1;min-width:0}.rel a{font-weight:700;font-size:18px}.rel span{display:block;color:#4d5e59;font-size:14px}
 .psts{display:grid;gap:12px}.pst{border-top:1px solid var(--line);padding-top:10px;display:grid;gap:4px;max-width:70ch}
 .pst p{white-space:pre-line}.pst .pmeta{color:#4d5e59;font-size:14px;font-weight:600}.pst a{font-weight:700;justify-self:start}
 .fans{display:flex;align-items:center;gap:22px;background:#d9ebd9;padding:clamp(22px,3vw,34px);border-radius:16px;margin-block:44px 20px}
@@ -160,9 +160,9 @@ audio{display:block;width:100%;min-width:0;height:44px}
 {{if .Upcoming}}<section id="binnenkort" class="releases program-full" style="margin-top:clamp(28px,4vw,48px)"><h2 style="margin-bottom:16px">Binnenkort</h2><ul class="rels">{{range .Upcoming}}<li class="rel">
 {{if .Cover}}<img src="{{.Cover}}" alt="" width="64" height="64">{{else}}<span class="ini" aria-hidden="true">{{$.Initials}}</span>{{end}}
 <div><strong>{{.Title}}</strong><span>{{.Date}}</span><a href="{{.Href}}">Herinner me in Akkoord</a></div></li>{{end}}</ul></section>{{end}}
-{{if .Releases}}<section id="uitgaven" class="releases program-full" style="margin-top:clamp(28px,4vw,48px)"><h2 style="margin-bottom:16px">Releases</h2><ul class="rels">{{range .Releases}}<li class="rel">
+{{if .Releases}}<section id="uitgaven" class="releases program-full" style="margin-top:clamp(28px,4vw,48px)"><h2 style="margin-bottom:16px">Luisteren</h2><ul class="rels">{{range .Releases}}<li class="rel">
 {{if .Cover}}<img src="{{.Cover}}" alt="" width="64" height="64">{{else}}<span class="ini" aria-hidden="true">{{$.Initials}}</span>{{end}}
-<div><a href="{{.Href}}">{{.Title}}</a><span>{{.Date}}</span></div></li>{{end}}</ul>
+<div><a href="{{.Href}}">{{.Title}}</a><span>{{.Date}}</span>{{if .Audio}}<audio controls preload="none" style="width:100%;height:44px" src="{{.Audio}}" aria-label="Luister naar {{.Title}}"></audio>{{end}}</div></li>{{end}}</ul>
 <a class="calendar" id="feedLink" href="/p/{{.Slug}}/feed.rss"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19h.01M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14"/></svg>Volgen in je podcast-app of RSS-lezer</a></section>{{end}}
 {{if .Posts}}<section id="berichten" class="posts program-full" style="margin-top:clamp(28px,4vw,48px)"><h2 style="margin-bottom:16px">Berichten</h2><ul class="psts">{{range .Posts}}<li class="pst">
 <span class="pmeta">{{.Author}} · {{.Date}}</span><p>{{.Text}}</p><a href="{{.Href}}">Lees het bericht</a></li>{{end}}</ul>

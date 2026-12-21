@@ -24,7 +24,7 @@ func (s *server) publicCardRoutes(mux *http.ServeMux, lim *rateLimit) {
 		}
 		http.Redirect(w, r, "/muzikant/"+slug, http.StatusFound)
 	})
-	for _, suffix := range []string{"", "/photo", "/feed.rss", "/bericht/{pid}", "/r/{rid}", "/r/{rid}/audio", "/r/{rid}/download", "/r/{rid}/cover", "/r/{rid}/embed"} {
+	for _, suffix := range []string{"", "/photo", "/feed.rss", "/bericht/{pid}", "/r/{rid}", "/r/{rid}/audio", "/r/{rid}/download", "/r/{rid}/cover", "/r/{rid}/og.jpg", "/r/{rid}/embed"} {
 		mux.HandleFunc("GET /muzikant/{slug}"+suffix, lim.wrap(s.pubMusician))
 	}
 }
@@ -120,6 +120,8 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			s.cardDownload(w, r, c)
+		case "/og.jpg":
+			s.serveReleasePreview(w, r, c)
 		case "/cover":
 			mime, b, _, err := s.st.ReleaseCover(ctx, id)
 			if err != nil || c.x.Cover != "image" {
@@ -139,7 +141,7 @@ func (s *server) pubMusician(w http.ResponseWriter, r *http.Request) {
 			}
 			page := s.releasePublicView(r, c, card.Name, slug, p.Indexable)
 			if t == pubReleaseTmpl {
-				s.publicReleaseVideo(r, c, &page)
+				s.releasePlayer(w, r, c, &page, false)
 			}
 			if err := t.Execute(w, page); err != nil {
 				serverErr(w, err)

@@ -29,7 +29,7 @@ export async function releaseClip(p,row,id,person=false,outside=false) {
   const selector=row+' [data-archive-action=release]';
   await click(p,selector);
   if (!await present(p,'#relDlg[open] [name=title]')) throw Error('Video editor missing');
-  check(await p.ev(`const d=document.querySelector('#relDlg');return !!d.querySelector('[name=premiere]')&&!d.querySelector('[name=premiere]').checked&&
+  check(await p.ev(`const d=document.querySelector('#relDlg');return !!d.querySelector('[name=when][value=premiere]')&&!d.querySelector('[name=when][value=premiere]').checked&&
     d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().right<=innerWidth+1&&
     !d.querySelector('[name=own]').checked&&d.querySelector('[name=aud][value=public]').disabled`),'release editor fits and keeps covers signed in');
   await click(p,'#relDlg [name=own]');

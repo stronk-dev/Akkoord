@@ -989,11 +989,12 @@ function editData() {
   if(!canEditData()){toast(uiText('uiLiedjes.deTekstStaatNuOp'));return}
   const original=src().value,target=cur;
   const song=target?.kind==='band'&&!target.v?band.find(x=>x.id===target.id):undefined;
+  const base=target?.kind==='band'?target.rev:undefined;
   metadataPanel(original,laneChoices(openParts).names,(next,a)=>{
     if(target!==cur||original!==src().value||!canEditData())return false;
     // The modal releases keyboard focus before the native undoable edit.
     const apply=()=>{if(next!==original&&target===cur&&original===src().value)applySource(next)};
-    if(a)return commitBand({body:next,kind:'text',attribution:a}).then(r=>{
+    if(a)return commitBand({body:next,kind:'text',base,attribution:a}).then(r=>{
       if(r.ok)setTimeout(apply,0);
       return r.ok;
     });

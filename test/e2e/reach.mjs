@@ -906,7 +906,7 @@ async function fixture() {
   };
   const restoreTitle=async p=>{await must(p,'PUT','/api/band/releases/'+secretID,{title:'Lantaarn'})};
   let secretPath='', secretID=0;
-  if (!ONLY.length || ['leider-release-bewerken','lid-delen-insta','leider-geheime-link','vis-geheime-link','aan-luisteren-bus'].some(id=>ONLY.includes(id))) {
+  if (!ONLY.length || ['leider-release-bewerken','lid-delen-insta','leider-geheime-link','vis-geheime-link','aan-luisteren-bus','vis-instagram'].some(id=>ONLY.includes(id))) {
     const second = (await must(S, 'GET', '/api/recordings')).find(r => r.take && r.song === demo.ids.lantaarn);
     const own=await must(S, 'POST', '/api/band/releases', { recording: second.id, audience: 'public', own_work: true, rights: true, title: 'Lantaarn' });
     secretID=own.id;

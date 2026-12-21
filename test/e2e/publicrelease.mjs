@@ -14,7 +14,7 @@ import { clip, releaseClip } from './video-standalone.mjs';
 import { execFileSync } from 'node:child_process';
 import { page as newPage, sleep, check, finish, browserSend } from './cdp.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
-const [BASE, INV, BIN, DB] = process.argv.slice(2);
+const [BASE, INV, BIN, DB, OTHER] = process.argv.slice(2);
 const DAY = '2026-12-05';
 const LYRIC = 'Zing de geheime regel van de nacht';
 const CHORDS = 'Cmaj7/G    F#m7b5    Bbsus4';
@@ -110,6 +110,9 @@ try {
   check(await A.until(`return document.querySelector('#relShare[open] [data-copy]')?.dataset.copy===location.origin+${JSON.stringify(pub)}&&!!document.querySelector('#relQR svg')`),'public release opens Delen with the public URL and QR code');
   check(await A.until(`const d=document.querySelector('#relSecret');return d?.querySelector('[name=days]')?.value==='14'&&d.querySelector('[name=plays]')?.value==='20'`),
     'a private preview starts with fourteen days and twenty plays');
+  check(await A.ev(`const d=document.querySelector('#relShare');return d.querySelector('[data-share-card]')?.innerText.includes('Lantaarn')&&
+    d.querySelectorAll('[data-copy]:not(details *)').length===1&&!d.querySelector('input[readonly]')&&
+    !d.querySelector('#relQR').open&&!d.querySelector('#relEmbed').open&&!d.querySelector('#relSecret [name=plays]').offsetWidth`),'one link beneath the preview with advanced choices folded');
   await shot(A, 'delen');
   await A.ev(`document.querySelector('#relSecret [name=plays]').value='3'`);
   await A.click('#relSecret [data-secret-create]');
@@ -143,22 +146,38 @@ try {
   await A.go(`/scene/bands/1/r/${rel.id}`);
   await A.until(`return !!document.querySelector('#relPage [data-rel-share]')`);
   await A.click('#relPage [data-rel-share]');
-  check(await A.until(`return document.querySelector('#relPublic a')?.getAttribute('href')===${JSON.stringify(pub)}&&/\\/embed/.test(document.querySelector('#relEmbed textarea')?.value)`, 8000),
+  check(await A.until(`return !document.querySelector('#relPublic')&&document.querySelector('#relShare [data-copy]')?.dataset.copy===location.origin+${JSON.stringify(pub)}&&/\\/embed/.test(document.querySelector('#relEmbed textarea')?.value)`, 8000),
     'the app shows the public page and the embed code');
 
   // ----- a visitor without an account -----
   await plain(V, `/p/${slug}`);
-  check(await V.until(`return !!document.querySelector('#uitgaven a[href=${JSON.stringify(pub)}]')&&!!document.getElementById('feedLink')&&!!document.getElementById('melden')`),
+  check(await V.until(`return !!document.querySelector('#uitgaven a[href=${JSON.stringify(pub)}]')&&!!document.getElementById('feedLink')&&!!document.getElementById('melden')&&!!document.querySelector('#uitgaven audio[controls]')&&document.querySelector('#uitgaven h2')?.innerText==='Luisteren'`),
     'visitor: the band page lists the release, the feed and Melden');
   await V.ev(`document.querySelector('#uitgaven a[href=${JSON.stringify(pub)}]').click()`);
   await sleep(300);
   await V.until(`return location.pathname===${JSON.stringify(pub)}&&document.readyState==='complete'`);
   check(await V.ev(`return document.getElementById('title')?.textContent==='Lantaarn'&&/december/.test(document.getElementById('note')?.textContent)&&!!document.getElementById('player')`),
     'visitor: title, note and player');
-  check(await V.ev(`return document.querySelector('meta[property="og:image"]')?.content===document.querySelector('#release img.cov')?.src&&!!document.querySelector('a[href="https://lantaarn.bandcamp.com/track/weg"]')&&!document.querySelector('iframe')`), 'link previews use the uploaded cover, Ook op is a plain link');
+  check(await V.ev(`return document.querySelector('meta[property="og:image"]')?.content.includes('/og.jpg')&&document.querySelector('meta[name="twitter:card"]')?.content==='summary_large_image'&&!!document.querySelector('a[href="https://lantaarn.bandcamp.com/track/weg"]')&&!document.querySelector('iframe')`), 'link previews use the uploaded cover, Ook op is a plain link');
   const pageText = await V.ev(`return document.documentElement.outerHTML`);
-  check(!/geheime regel|Cmaj7|F#m7b5|Bbsus4|Anna|Repetitie/i.test(pageText) && !/<script/i.test(pageText), 'no song text, chords, member names, session or script on the page');
+  check(!/geheime regel|Cmaj7|F#m7b5|Bbsus4|Anna|Repetitie/i.test(pageText) && !/<script src|<textarea/i.test(pageText), 'no song text, chords, member names, session, remote script or embed form on the page');
   check(await V.until(`const a=document.getElementById('player');if(a.preload!=='metadata'){a.preload='metadata';a.load()}return a.readyState>=1&&a.duration>5`, 10000), 'visitor: the player loads the take');
+  const img=await V.ev(`return document.querySelector('meta[property="og:image"]').content`);
+  check((await get(img)).headers.get('Content-Type')==='image/jpeg'&&await V.ev(`const i=new Image();i.src=${JSON.stringify(img)};await i.decode();return i.naturalWidth===1200&&i.naturalHeight===630`),'social preview is a 1200 by 630 JPEG');
+  check(await V.ev(`return !!document.querySelector('#listen svg path[d]')&&document.querySelector('#follow')?.innerText.includes('Volg met je account')&&!!document.querySelector('#feed')&&!!document.querySelector('#ask[href$="#vraag"]')`),'a guest can listen, sign in to follow, subscribe or ask the band');
+  await V.click('#listen button');
+  check(await V.until(`return player.currentTime>0 && Number(document.querySelector('#listen input')?.value)>0`),'the public waveform advances with playback');
+  await V.click('#listen button');
+  const B=await newPage(BASE);await B.join(OTHER,'Nova');
+  sql1("UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Nova')");
+  await plain(B,pub);await B.click('button#follow');
+  check(await B.until(`return document.querySelector('button#follow')?.getAttribute('aria-pressed')==='true'`),'a signed-in listener follows in one tap');
+  await B.go(rel.page);
+  await B.until(`return !!document.querySelector('#relPage [data-rel-share]')`);
+  await B.click('#relPage [data-rel-share]');
+  check(await B.until(`return !!document.querySelector('#relShare [data-recommend]')&&!document.querySelector('#relSecret')`),'another artist can recommend without access to secret links');
+  await B.click('#relShare [data-recommend]');
+  check(await B.until(`return !!document.querySelector('#recDlg[open] [type=submit]')`),'recommendation is a separate choice');
   const player = await V.ev(`return document.getElementById('player').src`);
   check((await get(player, { Range: 'bytes=0-15' })).status === 206, 'and serves ranges');
   const dl = await get(await V.ev(`return document.getElementById('download').href`));
@@ -276,5 +295,13 @@ try {
   const localVideo=await get(film.video);
   check(sound.status===206&&sound.headers.get('Content-Type')==='audio/mp4'&&(await sound.arrayBuffer()).byteLength===16&&localVideo.status===401,'anonymous audio works and the local video remains private');
   await shot(V,'video-sound');
+  await A.go(film.page);
+  await A.until(`return !!document.querySelector('#relPage [data-rel-share]')`);
+  await A.size(390,844);await A.click('#relPage [data-rel-share]');
+  check(await A.until(`return !!document.querySelector('#relShare [data-share-card]')&&!!document.querySelector('#relSecret [data-secret-create]')`),'a video release offers a secret listening link');
+  await A.click('#relSecret [data-secret-create]');
+  const filmSecret=await A.until(`return document.querySelector('#relSecret [data-issued] input')?.value`);
+  await plain(V,filmSecret);
+  check(await V.ev(`return document.body.innerText.includes('Alleen geluid')&&!!document.querySelector('audio')&&!document.querySelector('video,[download],iframe')&&!document.body.innerHTML.includes('/api/media/')`),'video preview gives only a revocable listening copy when Frameworks is off');
   finish();
 } catch (e) { finish(e) }

@@ -163,7 +163,7 @@ type publicTake struct {
 	Name, Date, Src, Length string
 	Bars                    []waveBar
 }
-type publicRel struct{ Title, Date, Href, Cover string }
+type publicRel struct{ Title, Date, Href, Cover, Audio string }
 type publicPostLine struct{ Author, Date, Text, Href string }
 
 // publicMember: a member who ticked their own name (and maybe their photo).
@@ -305,6 +305,9 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 	for _, c := range s.publicReleases(ctx, ws) { // public releases: eigen werk only (publicrelease.go)
 		x, href := c.x, "/p/"+p.Public.Slug+"/r/"+strconv.FormatInt(c.x.ID, 10)
 		rel := publicRel{Title: x.Title, Date: nlDate(x.Day), Href: href}
+		if s.recDir != "" || c.video.ID != 0 {
+			rel.Audio = s.relURL(p.Public.Slug, ws, x.ID, "a")
+		}
 		if x.Cover == "image" && x.CoverV > 0 {
 			rel.Cover = href + "/cover?v=" + strconv.FormatInt(x.CoverV, 10)
 		} else if x.Cover == "logo" && b.Logo != 0 {

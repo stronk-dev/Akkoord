@@ -8,7 +8,6 @@ import {mountSceneLive} from './scenelive.ts';
 import { keepTravel, travelReady, travelList, travelSource } from './travel.ts';
 import { api, esc, homeOnly, may, musician, onCtx, settings, setSetting } from './core.ts';
 import { icon } from './icons.ts';
-import { bindDemo, demoButton } from './demo.ts';
 import { recommend, recButton, recLines } from './recommend.ts';
 import { releaseStatus } from './releasedone.ts';
 import { listenUpcoming } from './releaseupcoming.ts';
@@ -60,11 +59,8 @@ const CSS = `
 .lskeep{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .lskeep small{flex:1 1 152px}
 .lsoptions[hidden]{display:none}
-#scListenOwn{display:grid;gap:6px;margin-bottom:12px}
-#scListenOwn>div{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:6px;align-items:start}
-#scListenOwn .row{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:0}
-#scListenOwn [data-demo-status]:empty{display:none}
-#scListenOwn :is(button,.btn){justify-content:flex-start;white-space:normal;text-align:left;overflow-wrap:anywhere;line-height:1.3}
+#scListenOwn{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:6px;margin-bottom:12px}
+#scListenOwn .btn{min-height:44px;white-space:normal;text-align:left;overflow-wrap:anywhere;line-height:1.3}
 #scListenOwn .ic{flex-shrink:0}
 #scListenOwn .btn{justify-content:space-between}
 .lsmanage{display:flex;align-items:center;gap:6px;flex-wrap:wrap;grid-column:1/-1}
@@ -250,14 +246,14 @@ export function showListening(main: HTMLElement) {
     ${part === 'nieuw' ? `<div id="scListenFilters"><select name="region" aria-label="${uiAttribute('firstsub.region')}"><option value="mijn">${uiText('uiScene.mijnRegioS')}</option><option value="overal">${uiText('firstguide.anywhere')}</option></select>
       <input type="search" name="genre" aria-label="${uiAttribute('uiScene.genre')}" placeholder="${uiAttribute('uiScene.alleGenres')}" list="lsGenres" maxlength="60"><datalist id="lsGenres"></datalist>
       <select name="kind" aria-label="${uiAttribute('firstday.type')}"><option value="">${uiText('uiScene.alleSoorten')}</option>${Object.entries(releaseKinds).map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select></div>` : ''}
-    ${part === 'eigen' ? `<div id="scListenOwn"><div>${demoButton(uiText('uiScene.ietsUitbrengen'))}<a class="btn sm" href="/ik/opnames#releases">${liveText('personalMusic.title')} ${icon('right')}</a></div>
-      ${may('beheer') ? `<div><a class="btn sm" href="/band/bandpagina#uitgaven">${liveText('publish.bandReleases')} ${icon('right')}</a></div>` : ''}</div>` : ''}
+    ${part === 'eigen' ? `<div id="scListenOwn">
+      ${may('beheer') ? `<a class="btn sm" href="/band/bandpagina#uitgaven">${liveText('publish.bandReleases')} ${icon('right')}</a>` : ''}
+      <a class="btn sm" href="/ik/opnames#releases">${liveText('personalMusic.title')} ${icon('right')}</a></div>` : ''}
     ${part==='live'?'<div id="lsLive" hidden></div>':''}<div class="lsbody" aria-live="polite"></div></section>`;
   main.innerHTML = `<div id="scListening"><div><section id="lsFresh" hidden></section><div data-follow-news hidden></div>${section('live')}<section id="lsUpcoming" hidden></section>${section('volg')}${section('nieuw')}</div><div>${section('lijst')}${owner ? section('eigen') : ''}</div></div>`;
   const upcoming = main.querySelector<HTMLElement>('#lsUpcoming')!;
   void listenUpcoming(upcoming);
   mountSceneLive(main.querySelector<HTMLElement>('#lsLive')!,main.querySelector<HTMLElement>('[data-listen=live]')!);
-  bindDemo(main);
   const field = (name: string) => main.querySelector<HTMLInputElement | HTMLSelectElement>(`#scListenFilters [name="${name}"]`)!;
   const remembered = settings.listeningFilter ?? {};
   const filters = { region: remembered.region === 'overal' ? 'overal' : 'mijn', genre: remembered.genre || '', kind: remembered.kind || '' };

@@ -87,10 +87,10 @@ export async function startRelease(button: HTMLButtonElement, person=false, song
   draw();
   const library=async(video:boolean)=>{
     choices.textContent=t('firstguide.loading');
-    const r=await api<{items:MItem[];recordings:(TakeRef & {state:string;upload:boolean})[]}>('GET',video?person?'/api/me/videos':'/api/videos?all=1':'/api/me/recordings?library=1');
+    const r=await api<{items:MItem[];recordings:(TakeRef & {state:string;upload:boolean;shareable:boolean})[]}>('GET',video?person?'/api/me/videos':'/api/videos?all=1':'/api/me/recordings?library=1');
     if (!d.open || !current()) return;
     if (!r.ok) { choices.textContent=t('firstmovie.load');return }
-    const rows=video?r.j.items.filter(x=>x.state==='ready' && !x.warn):r.j.recordings.filter(x=>x.upload && x.state!=='uploading');
+    const rows=video?r.j.items.filter(x=>x.state==='ready' && !x.warn):r.j.recordings.filter(x=>x.upload && x.shareable && x.state!=='uploading');
     choices.innerHTML=rows.length?rows.map((x,i)=>`<button type="button" data-row="${i}">${esc(x.name||t('firstcard.recording'))}</button>`).join(''):`<p>${t(video?'rs.emptyVideo':'rs.emptyOwn')}</p><button type="button" data-source="file">${t('rs.file')}</button>`;
     choices.querySelectorAll<HTMLButtonElement>('[data-row]').forEach((el,i)=>el.onclick=()=>{
       if (!current()) return close();

@@ -117,7 +117,8 @@ type server struct {
 	eveGuard    requestGuard
 	organiserMu sync.RWMutex // handover vs. status checks and subsequent actions
 	// public band pages (publicpage.go): -public-pages=false switches them off
-	publicOff bool
+	publicOff    bool
+	previewCards releaseCardCache
 	// data rights and health (datarights.go): the file the backup job touches
 	backupStamp string
 	opsKickCh   chan struct{}                  // a sweep of the operator's notices is wanted (opsnotices.go)
