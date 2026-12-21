@@ -1265,6 +1265,7 @@ textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);pad
 #stage .ak-b.ak-now{box-shadow:-9px 0 0 -5px var(--acc)}
 #stage[hidden] ~ #stageStatus #stagePulse{display:none}
 #stagePulse{display:flex;align-items:center;gap:8px;flex:none;padding:4px 8px;border-radius:12px;background:#201e1c;color:white;font:700 19px/1.1 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#stagePulse[data-rhythm]::after{content:attr(data-rhythm);font-size:.84em;border:1px solid currentColor;border-radius:4px;padding:.1em .3em}
 #stagePulse b{text-align:center;width:2ch}#stagePulse span{display:flex;gap:3px}
 #stagePulse i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.38}
 #stagePulse .now{opacity:1;transform:scale(1.35)}

@@ -10,7 +10,7 @@ import { FIELDS, parseSong, isHeaderLine, type Line, type Section } from './pars
 import { lanePart, laneSpec, type Lane } from './lanes.ts';
 import { instOf, familyOf } from '../music/instruments.ts';
 import { kantMarks } from './kant.ts';
-import { isChordLine, parseChord, tokenize } from './chord.ts';
+import { hasRhythm, isChordLine, parseChord, tokenize } from './chord.ts';
 import { layoutPair } from './anchor.ts';
 
 const ALIAS = new Map(FIELDS.flatMap(f => f.names.map(n => [n, f.key] as const)));
@@ -76,7 +76,7 @@ export function splitInline(line: string): string[] {
   // Only bar marks and the like besides the chords ("[C] / / / [G] / / /"): one
   // chord line. Each chord goes over its own column, made room for if it would
   // touch the marks.
-  if (lyric.trim() && !/[^\s|/%.\-:x×\d()]/i.test(lyric)) {
+  if (lyric.trim() && (!/[^\s|/%.\-:x×\d()]/i.test(lyric) || lyric.includes('|') && hasRhythm(lyric))) {
     let flat = lyric, shift = 0;
     for (const k of marks) {
       const at = k.col + shift, room = flat.slice(at, at + k.sym.length + 1);

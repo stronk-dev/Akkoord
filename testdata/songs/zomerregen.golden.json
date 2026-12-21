@@ -120,9 +120,12 @@
    "name": "Outro",
    "lines": [
     {
-     "kind": "pair",
-     "chords": "Am7   Dmaj7   Am7",
-     "lyric": "N.C."
+     "kind": "chords",
+     "chords": "Am7   Dmaj7   Am7"
+    },
+    {
+     "kind": "chords",
+     "chords": "N.C."
     }
    ]
   }

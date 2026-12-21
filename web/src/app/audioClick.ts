@@ -1,6 +1,7 @@
 // A pulse follows the currently authorised player. It reads the same
 // playable seconds as the waveform and never moves or resamples the music.
 import { on, owner } from './core.ts';
+import { cueMeter, markedClick, type CueAt } from '../song/rhythm.ts';
 import { audio, click, visualTrack, getVolume, setVolume } from './metronome.ts';
 import { clampBpm, tapTempo, type Meter } from '../music/beat.ts';
 import { pulseRange, schedulePulse, type Pulse, type Window } from '../music/clickgrid.ts';
@@ -11,6 +12,7 @@ export interface ClickSource {
   recording?: number;
   bpm?: number | null;
   meter?: Meter;
+  cue?: CueAt;
   time(): number;
   start(): number;
   end(): number;
@@ -57,15 +59,19 @@ function pump() {
   }
   const ctx = audio();
   if (ctx.state !== 'running') { cancelNotes(); return }
-  const slot = schedulePulse(s.pulse, {
-    position, start: Math.max(zone.start, s.src.start()), end: Math.min(zone.end, s.src.end()), rate: el.playbackRate, clock: ctx.currentTime,
+  const clock = ctx.currentTime;
+  const slot = schedulePulse({...s.pulse, meter: cueMeter(s.pulse.meter, s.src.cue)}, {
+    position, start: Math.max(zone.start, s.src.start()), end: Math.min(zone.end, s.src.end()), rate: el.playbackRate, clock,
   }, cursor);
   if (!slot) { cancelNotes(); return }
   if (slot.jump) cancelNotes();
   cursor = slot.cursor;
   for (const b of slot.beats) {
-    const n = click(b.at, b.accent, b.sub);
-    if (!b.sub) visuals.add(b.at, { beat: b.beat, accent: b.accent, meter: s.pulse.meter });
+    const time = position + (b.at - clock) * el.playbackRate;
+    const {mark, visible, strike, silent} = markedClick(s.src.cue, time, b.sub, s.pulse.meter, s.pulse.bpm);
+    if (silent) continue;
+    const n = click(b.at, b.accent || s.pulse.accent && strike, b.sub);
+    if (visible) visuals.add(b.at, { beat: b.beat, accent: b.accent, meter: s.pulse.meter, mark });
     nodes.add(n);
     n.onended = () => nodes.delete(n);
   }

@@ -1,7 +1,7 @@
 // Named staves and note grids stay in the shared song source. Row ranges
 // include the label and end at the first line that is not lane notation.
 import { instOf, familyOf, known, meets, normWord, partWord } from '../music/instruments.ts';
-import { isChordLine } from './chord.ts';
+import { isChordLine, hasRhythm } from './chord.ts';
 import type { Tuning } from '../music/tuning.ts';
 import { parseStaff, splitSystems, staffNames } from './staff.ts';
 import { sameHead, tabPrefix, type Line, type Section } from './parse.ts';
@@ -71,7 +71,7 @@ export function laneLine(lines: string[], tabs: number[], header: (line:string)=
   if (l === undefined || !l.trim() || header(l)) return false;
   if (tabs[i] || drumRow.test(l)) return true;
   if (tabs[i+2] === 1 && timingLine(l) && isChordLine(lines[i+1])) return true;
-  if (!isChordLine(l)) return false;
+  if (!isChordLine(l) || hasRhythm(l)) return false; // a shared break ends a player's grid
   if (tabs[i+1]) return true;
   if (!l.includes('|')) return false;
   const n = lines[i+1];
