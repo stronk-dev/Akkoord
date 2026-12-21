@@ -390,7 +390,7 @@ function setArrange(on: boolean) {
   if (!on) document.getElementById('lAddRes')?.setAttribute('hidden', '');
   head();
 }
-/** The ⋯ sheet: Spelen, Voorbereiden, Aanpassen, Delen, Beheren; each taps the page's own control where it has one. */
+/** The ⋯ sheet: Spelen, Voorbereiden, Aanpassen, Delen, Samen, Beheren; each taps the page's own control where it has one. */
 function sheetItems(): CtxItem[] {
   const c = cur;
   if (!c) return [];
@@ -412,7 +412,8 @@ function sheetItems(): CtxItem[] {
     { label: msg('setlist.addBreak'), icon: 'pause', run: () => { setArrange(true); document.querySelector<HTMLElement>('#lMain [data-a=brk]')?.click() } },
     { label: msg('setlist.fields'), icon: 'pencil', run: () => { setArrange(true); const n = $<HTMLInputElement>('lName'); n.scrollIntoView({ block: 'center' }); n.focus() } },
   ]);
-  group(msg('setlist.share'), [px('lesbrief', 'link', msg('setlist.lesson')), px('space', 'space', msg('setlist.shareBand')), px('spotify', 'listen', msg('setlist.spotify')), px('print', 'page', msg('songs.print')), px('discuss', 'chat', msg('rail.overleg'))]);
+  group(msg('setlist.share'), [px('lesbrief', 'link', msg('setlist.lesson')), px('space', 'space', msg('setlist.shareBand')), px('spotify', 'listen', msg('setlist.spotify')), px('print', 'page', msg('songs.print'))]);
+  group(msg('setlist.together'), [px('discuss', 'chat', msg('rail.overleg'))]);
   if (app.me) group(msg('setlist.manage'), [{ label: msg('setlist.delete'), icon: 'x', hint: msg('setlist.keep'), danger: true, run: () => void confirmRemove(c) }]);
   return out;
 }

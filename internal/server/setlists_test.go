@@ -44,6 +44,50 @@ func TestSetlistTiming(t *testing.T) {
 	}
 }
 
+func TestSetlistPedalSuggestion(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	one, _ := st.CreateWorkspace(ctx, "One")
+	two, _ := st.CreateWorkspace(ctx, "Two")
+	a, b := joined(t, ts, st, one, "Anna"), joined(t, ts, st, two, "Bas")
+	add := func(c *client, date string, item map[string]any) setDoc {
+		t.Helper()
+		var d setDoc
+		if code := c.do("POST", "/api/setlists", map[string]any{"date": date, "items": []any{item}}, &d); code != 201 {
+			t.Fatal(code)
+		}
+		return d
+	}
+	song := map[string]any{"song": 1}
+	add(b, "2027-01-03", song)
+	add(a, "2027-01-01", song)
+	add(a, "2027-01-03", map[string]any{"break": true})
+	want := func(id, rev int64, date string) {
+		t.Helper()
+		var got *setDoc
+		code := a.do("GET", "/api/setlists?upcoming=2027-01-03", nil, &got)
+		if code != 200 || (id == 0 && got != nil) || (id != 0 && (got == nil || got.ID != id || got.Rev != rev || got.Date != date || len(got.Items) != 0)) {
+			t.Fatalf("want %d/%d on %q, got %d %+v", id, rev, date, code, got)
+		}
+	}
+	want(0, 0, "")
+	later := add(a, "2027-01-18", song)
+	want(later.ID, later.Rev, later.Date)
+	first := add(a, "2027-01-05", song)
+	var e struct{ ID, Rev int64 }
+	if code := a.do("POST", "/api/planner/events", map[string]any{"day": "2027-01-15", "part": "avond", "kind": "optreden", "setlist": first.ID}, &e); code != 201 {
+		t.Fatal(code)
+	}
+	want(first.ID, first.Rev, "2027-01-15")
+	if code := a.do("PUT", "/api/planner/events/"+itoa(e.ID)+"/state", map[string]any{"state": "geschrapt", "rev": e.Rev}, nil); code != 200 {
+		t.Fatal(code)
+	}
+	want(later.ID, later.Rev, later.Date)
+	if code := a.do("GET", "/api/setlists?upcoming=never", nil, nil); code != 400 {
+		t.Fatal(code)
+	}
+}
+
 func TestSetlists(t *testing.T) {
 	ts, st := setup(t)
 	ctx := context.Background()

@@ -616,8 +616,11 @@ try {
   check(await A.until(`return document.querySelector('#personal').textContent.includes('Herstelcode actief') && !document.querySelector('.words')`), 'recovery: confirmed and hidden');
 
   // Logout drops band collecties from the device.
+  await A.go('/ik/instellingen#apparaten');
   await A.click('[data-b=out]');
-  check(await A.until(`return document.getElementById('who').textContent.includes('Niet aangemeld')&&!!document.querySelector('#ikAccount #restoreForm')`), 'logout: back to logged out, Account offers recovery');
+  check(await A.until(`return location.pathname==='/'&&document.body.classList.contains('landing')&&document.getElementById('who').textContent.includes('Niet aangemeld')`), 'logout from Apparaten returns to the public landing page');
+  await A.go('/ik/account');
+  check(await A.until(`return !!document.querySelector('#ikAccount #restoreForm')`), 'after logout Account still offers recovery');
   await A.go('/band');
   check(await A.until(`return document.getElementById('loginCard')?.open&&!document.getElementById('vBand').classList.contains('active')`), 'logout: /band is behind the Inloggen dialog');
   await A.go('/grepen');

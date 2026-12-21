@@ -377,8 +377,8 @@ internal/store/lineup.go        lineup tiers
 web/src/app/lineup.ts           lineup
 internal/server/scat.go         songs review versions
 internal/scat/**                songs review lesbrief kant
-internal/server/setlists.go     songs practice review played recordings tiers songrecs editview
-internal/store/setlists.go      setphone reach songs practice review played recordings tiers songrecs
+internal/server/setlists.go     gig songs practice review played recordings tiers songrecs editview
+internal/store/setlists.go      gig setphone reach songs practice review played recordings tiers songrecs
 internal/server/practice.go     practice reeks tiers
 internal/store/practice.go      practice reeks tiers
 internal/server/played.go       played songs

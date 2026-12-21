@@ -179,6 +179,10 @@ try {
   check(await A.ev(`return document.getElementById('vIk').scrollWidth<=document.getElementById('vIk').clientWidth+1`), 'phone: the Ik page fits the width');
   check(await A.ev(`const t=document.querySelector('#whoBtn .whot'),b=document.querySelector('#bandBtn');return !!t&&!t.offsetWidth&&b.scrollWidth<=b.clientWidth+1&&document.getElementById('whoBtn').getAttribute('aria-label').startsWith('Ik: ')`), 'phone: header shows your picture without your name, so the band name is not cut off');
   await shot(A, 'ik-agenda-390');
+  await A.click('#whoBtn');
+  await A.until(`return document.querySelector('[role=menu] hr + [role=menuitem]')?.textContent.includes('Uitloggen')`);
+  await A.click('[role=menu] hr + [role=menuitem]');
+  check(await A.until(`return location.pathname==='/'&&document.body.classList.contains('landing')&&(await fetch('/api/me')).status===401`), 'signing out via the avatar lands on the public homepage');
   await A.size(1440, 900);
 
   // ---- phone ----
