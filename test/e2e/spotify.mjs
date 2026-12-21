@@ -270,6 +270,12 @@ try {
   const st = await call(A, 'GET', '/api/spotify');
   check(st.j.features?.includes('play'), 'the play scopes are granted', st.j);
 
+  // The consent toast is shown before routing. Wait for the song itself,
+  // as on an ordinary navigation, before touching its action menu.
+  check(await A.until(`return document.body.dataset.ready==='1' &&
+    !!document.querySelector('#vSongs.active.has-song[data-sheet-key="b${zon}:0"] .song:not([inert]):not([aria-busy=true])')`, 8000),
+    'the same song is ready for actions after consent');
+
   // In this browser: the SDK plays the whole track.
   await sources(A);
   await A.click('#sourceLinks a.srcchip');
