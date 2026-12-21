@@ -183,11 +183,12 @@ try {
   await A.size(1440,900);
   check(await A.until(`return document.querySelector('#pages .ak-c')?.textContent==='B'`),
     'closing the key editor restores the chosen practice key before entering a set');
-  const stageSet=(await request(A,'POST','/api/setlists',{name:'Op de repetitie',items:[{song:song.id,transpose:0}]})).json;
+  const stageSet=(await request(A,'POST','/api/setlists',{name:'Op de repetitie',items:[{song:song.id,transpose:0},{song:song.id,transpose:-2,bpm:120},{break:true}]})).json;
   await A.go('/setlijsten/'+stageSet.id);
   await A.until("return !!document.querySelector('#lMain [data-a=playall]')");
   await A.click('#lMain [data-a=playall]');
   check(await A.until("return !stage.hidden && stage.querySelector('.ak-c')?.textContent==='A'"),'unshifted set entry replaces personal key');
+  check(await A.until("return document.querySelector('#plAudio')?.readyState>=2 && plAudio.paused && stageSrc.querySelector('[data-ss=play]').offsetWidth>=44"),'Podium prepares the first reference paused');
   await playAlong('#stagePlayAlong');
   await tone(A,30,'stage plays the set key with recording correction');
   check(await A.until(`return !!document.querySelector('#stageSrc [data-pitch]')?.offsetWidth`),'stage bar has a chip with the player expanded');
@@ -198,12 +199,25 @@ try {
   await tone(A,130,'stage shift moves the speaker by the same semitone');
   const practiceView = (await get(A,'/api/songs/'+song.id+'/myview')).json;
   check(practiceView.semis===2,'stage shift leaves practice key intact', practiceView);
+  // The same song twice: the temporary shift and the old clock stop.
+  const advance = () => A.ev("stage.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))");
+  await A.ev("window.firstClock=plAudio; if(dkCount.getAttribute('aria-pressed')!=='true')dkCount.click()");
+  await advance();
+  check(await A.until("return stageQ.textContent.startsWith('2/3') && document.querySelector('#plAudio')?.readyState>=2 && plAudio!==window.firstClock && plAudio.paused && plAudio.currentTime<.1 && plAudio.playbackRate===1 && dkBpm.textContent==='120'"),
+    'the next occurrence prepares a new paused clock at set tempo');
+  await A.click('#stageSrc [data-ss=play]');
+  check(await A.ev("return plAudio.paused && dkPlay.dataset.on==='true'"),'one tap starts the count-in before the recording');
+  check(await A.until("return !plAudio.paused && plAudio.currentTime>.1"),'the new stage occurrence plays after the count-in');
+  await tone(A,-170,'the repeated slot has its own set key plus the recording correction');
+  await advance();
+  check(await A.until("return !!stage.querySelector('.ak-pause') && !document.querySelector('#plAudio') && stageSrc.hidden"),'a set break stops the performance');
+
   const linked=(await request(A,'POST','/api/songs',{body:'Title: Luisterbron\nLink: https://www.youtube.com/watch?v=Example_123\n\n[Intro]\nG D\n'})).json;
   const set=(await request(A,'POST','/api/setlists',{name:'Op het podium',items:[{song:song.id,transpose:-2,capo:1},{song:linked.id}]})).json;
   await A.go('/setlijsten/'+set.id);
   await A.until(`return !!document.querySelector('#lMain [data-a=listen]')`);
   await A.click('#lMain [data-a=listen]');
-  check(await A.until(`return !recAudio.paused&&recAudio.currentTime>.1`),'setlist plays');
+  check(await A.until(`return stage.hidden && recAudio.paused && document.querySelector('#plAudio')?.paused===false && plAudio.currentTime>.1`),'Luisteren uses the same play-along transport off stage');
   await tone(A,-170,'gig transpose plus shared cents ignores capo');
   check(await A.ev(`return document.querySelector('#lItems .tr b').textContent==='−1' && recMini.textContent.includes('Optreden −1')`),'set row and mini both show a whole tone down');
   check(await A.ev(`return !!document.querySelector('#recMini [data-pitch]')?.offsetWidth`),'the setlist queue exposes Toon en mix before expansion');

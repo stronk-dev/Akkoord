@@ -129,7 +129,7 @@ try {
   check(await M.until(`return !!document.getElementById('medCompose')`, 8000), 'Voorstel: compose from the Interesse bands');
   check(await M.ev(`return document.getElementById('medBands').textContent.includes('“Graag!”')`), 'the Interesse note comes back');
   await M.ev(`const c=document.querySelector('[data-comp] [data-use]');const el=c.closest('[data-comp]');if(!el.textContent.includes('De Kraaien'))throw 'order';c.checked=true;
-    el.querySelector('[data-k=set_end]').value='22:00';el.querySelector('[data-k=fee]').value='400';el.querySelector('[data-k=fee_note]').value='4 × €100';
+    el.querySelector('[data-k=set_start]').value='22:15';el.querySelector('[data-k=set_end]').value='23:15';el.querySelector('[data-k=fee]').value='400';el.querySelector('[data-k=fee_note]').value='4 × €100';
     document.getElementById('medProdAdd').click();const p=document.querySelector('#medProd .medcompose');p.querySelector('[data-p=label]').value='Geluidsman';p.querySelector('[data-p=fee]').value='150'`);
   await M.ev(`document.getElementById('medSend').click()`);
   check(await M.until(`return !!document.querySelector('.afcard')`, 8000), 'sent: the agreement card');
@@ -154,19 +154,23 @@ try {
 
   // ---------- Kees: his line on the card (S4) ----------
   await K.go('/band/bandpagina#boekbaar');
-  check(await K.until(`return !!document.querySelector('#bkAsks [data-card]')`, 8000), 'Boekbaar: the evening with Afspraken van de avond');
-  await K.ev(`document.querySelector('#bkAsks [data-card]').click()`);
-  check(await K.until(`return !!document.querySelector('#bkAsks .afline.mine [data-confirm]')`), 'the card: his own line to confirm; all lines open');
-  check(await K.ev(`return document.querySelector('#bkAsks .afcard').textContent.includes('Geluidsman')`), 'Kees sees the other lines too');
+  check(await K.until(`return !!document.getElementById('bkForm') && !document.getElementById('bkAsks')`), 'Boekbaar only has the settings');
+  await K.go('/afspraak/' + kev.id);
+  check(await K.until(`return document.querySelector('#vAfspraak .afhead')?.textContent.includes('22:15–23:15 · Feestkeet De Hooiberg')`), 'Kees: the agreed slot and venue head the gig');
+  check(await K.until(`const t=document.querySelector('#vAfspraak [data-b=draaiboek]')?.textContent||''; return ['Feestkeet De Hooiberg','22:15','23:15'].every(v=>t.includes(v))`), 'Draaiboek: the band’s set and venue');
+  await K.click('#afAgreement summary');
+  check(await K.until(`return !!document.querySelector('#afAgreement .afline.mine [data-confirm]')`), 'the card: his own line to confirm; all lines open');
+  check(await K.ev(`return document.querySelector('#afAgreement .afcard').textContent.includes('Geluidsman')`), 'Kees sees the other lines too');
   // Each band sees only its own fee (band leader's decision, 20 Dec 2026): the production's €150 never reaches Kees.
-  const kc = await K.ev(`const c=document.querySelector('#bkAsks .afcard');return {prod:c.querySelector('.afline[data-party=productie] .affee')?.textContent.trim(),own:document.getElementById('afOwnFee')?.textContent,note:!!document.getElementById('afOwnOnly'),
+  const kc = await K.ev(`const c=document.querySelector('#afAgreement .afcard');return {prod:c.querySelector('.afline[data-party=productie] .affee')?.textContent.trim(),own:document.getElementById('afOwnFee')?.textContent,note:!!document.getElementById('afOwnOnly'),
     leak:/150|Totaal/.test(c.textContent),changed:/Gewijzigd op \\d/.test(c.querySelector('.afstate').textContent),rev:/\\brev\\b/.test(c.querySelector('header').textContent)}`);
   check(kc.prod === 'Bedrag alleen voor organisator en bemiddelaar' && /400/.test(kc.own) && kc.note && !kc.leak && kc.changed && !kc.rev, 'Kees: his own gage (€400), the production line without its amount, no total; the head says Gewijzigd op', kc);
+  check(await K.ev(`return document.querySelector('#afAgreement .afcard').textContent.includes('Iets om op te dansen')`), 'the organiser’s wishes are on the gig');
   const kraw = await K.ev(`const r=await fetch('/api/band/bemiddeling/${kp[0].mediated}/card');return r.text()`);
   check(!/"fee":15000/.test(kraw) && /"fee_hidden":true/.test(kraw) && /"fee":40000/.test(kraw), 'Kees: the server sends no other line\'s amount', kraw.slice(0, 300));
-  await both(K, 'card', '#bkAsks .afcard', 'Afspraken van de avond');
-  await K.ev(`document.querySelector('#bkAsks .afline.mine [data-confirm]').click()`);
-  check(await K.until(`return !!document.querySelector('#bkAsks .afline.mine .ok')`), 'Kees: the band\'s line Bevestigd');
+  await both(K, 'card', '#afAgreement .afcard', 'Afspraken van de avond');
+  await K.ev(`document.querySelector('#afAgreement .afline.mine [data-confirm]').click()`);
+  check(await K.until(`return !!document.querySelector('#afAgreement .afline.mine .ok')`), 'Kees: the band\'s line Bevestigd');
 
   // ---------- Marit: the production line; Rond ----------
   await M.go('/bemiddeling');
@@ -189,6 +193,13 @@ try {
   await M.ev(`document.querySelector('.afline[data-party=productie] [data-confirm]').click()`);
   check(await M.until(`return document.querySelector('.afstate')?.dataset.s==='rond'&&!document.querySelector('.afcard [data-reopened]')`), 'confirmed again: Rond');
 
+  // A revised band line reaches the open gig, including the end time.
+  await M.ev(`document.querySelector('.afline[data-party=band] [data-edit]').click()`);
+  await M.until(`return !!document.querySelector('.afline[data-party=band] form [name=set_start]')`);
+  await M.ev(`const f=document.querySelector('.afline[data-party=band] form');f.elements.set_start.value='22:30';f.elements.set_end.value='23:30';f.requestSubmit()`);
+  check(await K.until(`return document.querySelector('#vAfspraak .afhead')?.textContent.includes('22:30–23:30')&&!!document.querySelector('#afAgreement .afline.mine [data-confirm]')`,10000), 'the open gig follows the new times and asks for a fresh confirmation');
+  await K.click('#afAgreement .afline.mine [data-confirm]');
+  check(await K.until(`return document.querySelector('#afAgreement .afstate')?.dataset.s==='rond'`), 'Kees: agreed again on the gig');
   // ---------- the handoff: planner and pot ----------
   const done = (await call(K, 'GET', `/api/planner?from=${DAY}&to=${DAY}`)).j.events[0];
   check(done.state === 'bevestigd', 'Kraaien: the gig is bevestigd', done.state);
@@ -197,6 +208,8 @@ try {
   await K.click(`.pday[data-day="${DAY}"] .dn`);
   check(await K.until(`return !!document.querySelector('.plev .plmed')`), 'planner: the gig marked Bemiddeling');
   await both(K, 'planner', '.plev', 'Planner');
+  await K.ev(`document.querySelector('.plev .plmed a').click()`);
+  check(await K.until(`return location.pathname.endsWith('/afspraak/${kev.id}')&&!!document.querySelector('#afAgreement[open] .afcard')`), 'planner: the card link opens the agreement on this specific gig');
   await K.go('/band/pot');
   check(await K.until(`return !document.getElementById('potGage')?.hidden&&document.getElementById('potGage').textContent.includes('400')`, 8000), 'Pot: Gage via bemiddeling, €400');
   await both(K, 'pot', '#potGage', 'Pot');
@@ -220,16 +233,16 @@ try {
   check(await O.until(`return document.getElementById('avState')?.dataset.state==='verwijderd'`, 8000), 'Verwijderd: the request and the details are gone');
   check(await O.ev(`return !localStorage.getItem('akkoord.avond')`) && (await call(O, 'POST', '/api/avond/status', { code })).status === 404, 'the code no longer works, and this browser forgot it');
   check(sql(`SELECT name || '|' || phone || '|' || place || '|' || wishes || '|' || (deleted_at IS NOT NULL) FROM evening_requests`) === '||||1', 'the stored name, phone, place and wishes are blank');
-  await K.go('/band/bandpagina#boekbaar');
-  check(await K.until(`return /Verwijderd door de organisator/.test(document.querySelector('#bkAsks [data-deleted]')?.textContent||'')`, 8000), 'De Kraaien: "Verwijderd door de organisator"');
+  await K.go('/afspraak/' + kev.id);
+  check(await K.until(`return /Verwijderd door de organisator/.test(document.querySelector('#vAfspraak [data-deleted]')?.textContent||'')`, 8000), 'De Kraaien: "Verwijderd door de organisator"');
   await M.go('/bemiddeling');
   check(await M.until(`return /Verwijderd door de organisator/.test(document.querySelector('.medq')?.textContent||'')&&!/06 1234 5678/.test(document.getElementById('medWrap').textContent)`, 8000), 'Bemiddeling: the request shows it, without the phone');
 
   // ---------- the term passes: "Verlopen; gegevens gewist" (U73) ----------
   sql(`UPDATE evening_requests SET purged_at = deleted_at`);
-  await K.go('/band/bandpagina#boekbaar');
-  check(await K.until(`return /Verlopen; gegevens gewist/.test(document.querySelector('#bkAsks [data-purged]')?.textContent||'')`, 8000), 'De Kraaien: "Verlopen; gegevens gewist"');
-  await both(K, 'purged', '#bkAsks', 'Boekbaar');
+  await K.go('/afspraak/' + kev.id);
+  check(await K.until(`return /Verlopen; gegevens gewist/.test(document.querySelector('#vAfspraak [data-purged]')?.textContent||'')`, 8000), 'De Kraaien: "Verlopen; gegevens gewist"');
+  await both(K, 'purged', '#vAfspraak [data-purged]', 'Expired agreement');
   await M.go('/bemiddeling');
   check(await M.until(`return /Verlopen; gegevens gewist/.test(document.querySelector('.medq')?.textContent||'')`, 8000), 'Bemiddeling: the request reads Verlopen; gegevens gewist');
   finish();

@@ -116,20 +116,12 @@ try {
       await p.click('#tryBack');
       check(await p.until(`return !document.getElementById('fillPane') && document.getElementById('tryBar').hidden`), 'Terug closes the proposal');
       check((await src()) === S && (await revs(id)).length === n0, 'Terug saves nothing and gives the text back');
-      // The header's menu in the editor: Aanvullen in Solo….
+      // Section editing and the fill tool have distinct homes.
       await p.ev(`const ta=document.getElementById('src'),row=ta.value.split('\\n').findIndex(l=>l.startsWith('[Solo'));ta.scrollTop=Math.max(0,row*parseFloat(getComputedStyle(ta).lineHeight)-40);
-        const cs=getComputedStyle(ta),r=ta.getBoundingClientRect(),lh=parseFloat(cs.lineHeight),y=r.top+parseFloat(cs.paddingTop)+(row+.5)*lh-ta.scrollTop,x=r.left+parseFloat(cs.paddingLeft)+12;
+        const cs=getComputedStyle(ta),r=ta.getBoundingClientRect(),lh=parseFloat(cs.lineHeight),y=r.top+parseFloat(cs.paddingTop)+(row+.5)*lh-ta.scrollTop,x=r.left+parseFloat(cs.paddingLeft)+32;
         ta.focus();const at=ta.value.split('\\n').slice(0,row).join('\\n').length+2;ta.setSelectionRange(at,at);ta.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:x,clientY:y}))`);
-      // P53: the header opens the section panel, with Aanvullen in Solo… under Deze sectie.
-      const fillBtn = `[...document.querySelectorAll('#secBar:not([hidden]) button')].find(b=>b.textContent.startsWith('Aanvullen in'))`;
-      const fillIn = await p.until(`return ${fillBtn}?.textContent`, 3000);
-      check(fillIn?.includes('Aanvullen in Solo'), 'the section header offers Aanvullen in Solo…', fillIn);
-      if (fillIn) {
-        await p.ev(`${fillBtn}.click()`);
-        check(await p.until(`return document.getElementById('fScope')?.value==='s2' && document.querySelectorAll('#fillPane .fch').length===2`), 'it opens the proposal narrowed to the Solo');
-        await p.click('#tryBack');
-        await p.until(`return !document.getElementById('fillPane')`);
-      }
+      check(await p.until(`const b=document.querySelector('#secBar:not([hidden])');return b?.querySelector('.sb-nm')&&!b.textContent.includes('Aanvullen')`),'the section editor leaves Aanvullen in the toolbar');
+      await p.click('#secBar [data-sb=x]');
       await p.click('#edFill');
       await p.until(`return !!document.querySelector('#fillPane .fch')`);
     }

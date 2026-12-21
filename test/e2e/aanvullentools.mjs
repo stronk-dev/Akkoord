@@ -155,7 +155,7 @@ try {
       // ---- P53: without a tool a tap on the section header opens the section panel ----
       check(!await p.ev(`return document.body.classList.contains('tooling')`), 'Klaar clears body.tooling');
       await p.ev(`[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith('Couplet')).click()`);
-      check(await p.until(`const b=document.getElementById('secBar');return !!b&&!b.hidden&&[...b.querySelectorAll('button')].some(x=>x.textContent.includes('Kanttekening'))`, 3000), 'without a tool a tap on a header opens the section panel with Kanttekening');
+      check(await p.until(`const b=document.getElementById('secBar');return !!b&&!b.hidden&&!!b.querySelector('.sb-nm')&&b.textContent.includes('Dupliceren')&&!b.querySelector('.sb-tile')`, 3000), 'without a tool a tap on a header opens the editing panel');
       await p.ev(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
     }
   }

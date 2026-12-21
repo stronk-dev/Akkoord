@@ -3,7 +3,7 @@
 // gear, studio, driving), balances per member and "verrekend" (a settlement
 // done outside the app), a CSV per year and a year summary. Shared costs
 // with other bands arrive as proposals a lid accepts; shared rehearsal rooms
-// (rent by agreed shares, a booking calendar) live in potrooms.ts.
+// (rent by agreed shares) live in potrooms.ts.
 // A ledger only: no payments, payment links or bank numbers. A lid sees and
 // edits everything; an invaller sees only the lines they are in.
 
@@ -114,12 +114,11 @@ function draw() {
     ${p.limited ? '' : monthsHtml(p)}
     <section class="potcard potwide" id="potRegels"><h4>Regels ${year}</h4>${whoHtml(p)}${listHtml(p)}</section>
     ${p.summary ? summaryHtml(p.summary) : ''}
-    ${lid() ? '<section class="potcard potwide" id="potShared"></section>' : ''}${may('oefenruimte') ? '<section class="potcard potwide" id="potRooms"></section>' : ''}
+    ${lid() ? '<section class="potcard potwide" id="potShared"></section>' : ''}${lid() ? '<section class="potcard potwide" id="potRooms"></section>' : ''}
   </div>`;
   if (keep) fillForm(keep);
   for (const [k, sel] of [['shared', '#potShared'], ['rooms', '#potRooms']] as const) { const n = box.querySelector(sel), o = old[k]; if (n && o) n.replaceWith(o) }
-  // Booking a slot in the shared rehearsal room is an invaller's too (tierrules.go oefenruimte).
-  if (may('oefenruimte')) drawRooms(box.querySelector('#potRooms')!, () => load());
+  if (lid()) drawRooms(box.querySelector('#potRooms')!, () => load());
   if (!lid()) return;
   drawShared(box.querySelector('#potShared')!);
   drawGage(box.querySelector<HTMLElement>('#potGage')!);

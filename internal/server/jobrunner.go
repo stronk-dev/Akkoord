@@ -124,6 +124,10 @@ func (j *jobRunner) of(id int64) []jobView {
 	if !j.s.ffEnabled() && len(j.s.remoteKinds()) == 0 {
 		return nil
 	}
+	return j.recorded(id)
+}
+
+func (j *jobRunner) recorded(id int64) []jobView {
 	js, err := j.s.st.RecordingJobs(j.ctx, id, time.Now().Add(-jobKeep).UnixMilli())
 	if err != nil {
 		return nil
@@ -259,9 +263,9 @@ func (j *jobRunner) execute(c store.Job) {
 	}()
 	var err error
 	alignment := q.Kind == "align" || q.Kind == "align-vocal"
-	var proposed bool
 	if alignment {
-		proposed, err = j.s.runAlignment(ctx, c)
+		j.s.publishJob(q, true)
+		_, err = j.s.runAlignment(ctx, c)
 	} else if q.Kind == "storage" && q.media != 0 {
 		err = j.s.runMediaStorage(ctx, q)
 	} else if q.Kind == "storage" {
@@ -288,6 +292,9 @@ func (j *jobRunner) execute(c store.Job) {
 		j.mu.Unlock()
 	} else if errors.Is(err, errAlignmentBusy) {
 		finish = j.runner.Yield(j.ctx, c, 15*time.Second)
+		j.mu.Lock()
+		q.State, q.Progress = "queued", 0
+		j.mu.Unlock()
 	} else if errors.Is(err, errDiskFull) || errors.Is(err, syscall.ENOSPC) {
 		finish = j.runner.Yield(j.ctx, c, time.Minute)
 		j.mu.Lock()
@@ -343,9 +350,7 @@ func (j *jobRunner) execute(c store.Job) {
 		return
 	}
 	if alignment {
-		if proposed && err == nil {
-			j.s.publishJob(q, true)
-		}
+		j.s.publishJob(q, true)
 		return
 	}
 	if q.Kind == "storage" {
@@ -512,9 +517,7 @@ func (s *server) adminCancelJob(w http.ResponseWriter, r *http.Request) {
 	}
 	j.State, j.Reason, j.Error = "failed", "cancelled", "cancelled"
 	q := &job{jobView: viewOf(j), ws: j.Workspace, media: j.Media}
-	if j.Kind != "align" && j.Kind != "align-vocal" {
-		s.publishJob(q, true)
-	}
+	s.publishJob(q, true)
 	w.WriteHeader(http.StatusNoContent)
 }
 

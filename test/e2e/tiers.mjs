@@ -232,7 +232,6 @@ try {
   const me = (await call(V, 'GET', '/api/me')).j;
   check(JSON.stringify(me.may) === '["muziek","oefenruimte"]', 'rule: /api/me tells the invaller muziek and oefenruimte', me.may);
   const room = (await call(A, 'POST', '/api/rooms', { name: 'De Kelder', rent: 30000 })).j;
-  const roomUrl = `/band/pot?dag=${own.day}&start=19:30&event=${own.id}#potRooms`;
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await V.size(w, h);
     await V.go(`/planner/${own.day.slice(0, 7)}?event=${own.id}`);
@@ -247,11 +246,11 @@ try {
       check(items && items.some(x => x.includes('Oefenruimte boeken')), '390: Oefenruimte boeken in the ⋯ sheet of the rehearsal', items);
       await V.ev(`[...document.querySelectorAll('.pop.ctx.sheet [role=menuitem]')].find(x=>x.textContent.includes('Oefenruimte boeken')).click()`);
     }
-    const f = await V.until(`const r=document.querySelector('#potRooms [data-room="${room.id}"]');const b=r?.querySelector('form.roomBook');return b&&b.querySelector('[name=day]').value?{day:b.querySelector('[name=day]').value,shares:!!r.querySelector('.roomShares'),rent:!!r.querySelector('.roomRent'),code:!!r.querySelector('[data-r=code]'),add:!!document.getElementById('roomNew'),money:/30[.,]00|300/.test(r.textContent),wide:document.documentElement.scrollWidth<=innerWidth+1}:null`, 15000);
-    check(f && f.day === own.day && !f.shares && !f.rent && !f.code && !f.add && !f.money && f.wide, `${w}: the room opens on her day with Inplannen; no rent, shares, code or Ruimte toevoegen`, f);
+    const f = await V.until(`const r=document.querySelector('#afRooms [data-room="${room.id}"]');const b=r?.querySelector('form.roomBook');return r && (b || r.querySelector('[data-r=unbook]'))?{day:b?b.querySelector('[name=day]').value:location.pathname.endsWith('/afspraak/${own.id}')?'${own.day}':'', shares:!!r.querySelector('.roomShares'),rent:!!r.querySelector('.roomRent'),code:!!r.querySelector('[data-r=code]'),add:!!document.getElementById('roomNew'),money:/30[.,]00|300/.test(r.textContent),wide:document.documentElement.scrollWidth<=innerWidth+1}:null`, 15000);
+    check(f && f.day === own.day && !f.shares && !f.rent && !f.code && !f.add && !f.money && f.wide, `${w}: the rehearsal offers booking or removal on her day; no rent, shares, code or Ruimte toevoegen`, f);
     if (w === 1440) {
-      await V.ev(`const b=document.querySelector('#potRooms form.roomBook');b.querySelector('[name=start]').value='19:30';b.querySelector('[name=until]').value='22:00';b.querySelector('[name=note]').value='Oefenen voor zaterdag';b.requestSubmit()`);
-      check(await V.until(`return [...document.querySelectorAll('#potRooms .potbook li')].some(li=>li.textContent.includes('19:30')&&li.querySelector('[data-r=unbook]'))`, 10000), '1440: Inplannen: her slot in the room\'s agenda, hers to remove');
+      await V.ev(`const b=document.querySelector('#afRooms form.roomBook');b.querySelector('[name=start]').value='19:30';b.querySelector('[name=until]').value='22:00';b.querySelector('[name=note]').value='Oefenen voor zaterdag';b.requestSubmit()`);
+      check(await V.until(`return [...document.querySelectorAll('#afRooms .potbook li')].some(li=>li.textContent.includes('19:30')&&li.querySelector('[data-r=unbook]'))`, 10000), '1440: Inplannen: her slot in the room\'s agenda, hers to remove');
     }
   }
   const rv = (await call(V, 'GET', `/api/rooms/${room.id}?from=${own.day}&to=${own.day}`)).j;

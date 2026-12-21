@@ -238,6 +238,14 @@ func TestMediatedEvening(t *testing.T) {
 	if ev.State != "optie" {
 		t.Fatalf("Kraaien gig = %s", ev.State)
 	}
+	if ev.Agreement != "kaart" || ev.Start != "20:30" || ev.Place != "Feestkeet De Hooiberg" || ev.Details == nil || ev.Details.SetStart != "20:30" || ev.Details.SetEnd != "22:00" {
+		t.Fatalf("chosen gig missing agreement: %+v %+v", ev, ev.Details)
+	}
+	var reserve store.Planner
+	want(t, w.bo.do("GET", "/api/planner?from="+w.day+"&to="+w.day, nil, &reserve), 200)
+	if len(reserve.Events) != 1 || reserve.Events[0].Agreement != "reserve" || reserve.Events[0].Place != "Houten" || reserve.Events[0].Details != nil {
+		t.Fatalf("reserve got booking details: %+v", reserve.Events)
+	}
 	var bus map[string]any
 	w.bo.do("GET", "/api/band/bemiddeling", nil, &bus)
 	if a := bus["asks"].([]any)[0].(map[string]any); a["state"] != "reserve" || a["card"] != false {
@@ -285,6 +293,32 @@ func TestMediatedEvening(t *testing.T) {
 	if ev, _ = st.Event(ctx, w.ws["De Kraaien"], kraaienEvent); ev.State != "bevestigd" {
 		t.Fatalf("after rond: %s", ev.State)
 	}
+	// A changed slot follows the same gig and leaves the rest of the sheet intact.
+	if _, err := st.DB.Exec(`UPDATE events SET details=json_set(details,'$.soundcheck','18:15','$.curfew','01:00','$.announcement',json('{"on":true}')) WHERE id=?`, kraaienEvent); err != nil {
+		t.Fatal(err)
+	}
+	before := ev.Rev
+	change := map[string]any{"rev": v.EveningCard.Rev, "set_start": "22:15", "set_end": "00:15"}
+	want(t, w.marit.do("PUT", "/api/bemiddeling/"+itoa(w.request)+"/lines/"+itoa(band.ID), change, &v), 200)
+	want(t, w.marit.do("PUT", "/api/bemiddeling/"+itoa(w.request)+"/lines/"+itoa(band.ID), change, nil), 409)
+	ev, _ = st.Event(ctx, w.ws["De Kraaien"], kraaienEvent)
+	if ev.Rev != before+1 || ev.State != "bevestigd" || ev.Start != "22:15" || ev.Details == nil || ev.Details.SetStart != "22:15" || ev.Details.SetEnd != "00:15" || ev.Details.Soundcheck != "18:15" || ev.Details.Curfew != "01:00" {
+		t.Fatalf("revised gig: %+v %+v", ev, ev.Details)
+	}
+	var notices int
+	if err := st.DB.QueryRow(`SELECT count(*) FROM notices n JOIN members m ON m.id=n.member_id
+      JOIN events e ON e.id=n.event_id WHERE n.kind='event' AND n.what='changed:optreden' AND n.by_member IS NULL
+      AND m.display_name='Kees' AND e.id=? AND json_extract(e.details,'$.announcement.on')=1`, kraaienEvent).Scan(&notices); err != nil || notices != 1 {
+		t.Fatalf("notice count=%d, error=%v", notices, err)
+	}
+	feed := ics("De Kraaien", "example.org", []store.Event{ev}, time.Now())
+	next, _ := time.Parse(time.DateOnly, w.day)
+	if !strings.Contains(feed, "DTEND:"+next.AddDate(0, 0, 1).Format("20060102")+"T001500") {
+		t.Fatalf("wrong end time: %s", feed)
+	}
+	want(t, w.kees.do("POST", "/api/band/bemiddeling/"+itoa(w.request)+"/confirm", map[string]any{"line": band.ID, "rev": v.EveningCard.Rev}, &bc), 200)
+	want(t, w.mediatorView(&v), 200)
+
 	// Changing Kraaien's fee clears only its confirmation and shows old → new.
 	want(t, w.marit.do("PUT", "/api/bemiddeling/"+itoa(w.request)+"/lines/"+itoa(band.ID), map[string]any{"rev": v.EveningCard.Rev - 1, "fee": 45000}, nil), 409)
 	rev := v.EveningCard.Rev

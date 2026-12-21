@@ -9,7 +9,7 @@ import (
 
 // The planner's Vereist roles become the band's standing line-up, each
 // part played by the lid whose usual role it is; a band without required
-// roles keeps the automatic line-up (no rows).
+// roles is seeded from the members’ usual roles.
 func TestEventLineupMigration(t *testing.T) {
 	conn, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "old.db")+"?_pragma=foreign_keys(1)")
 	if err != nil {
@@ -50,7 +50,7 @@ func TestEventLineupMigration(t *testing.T) {
 		rows.Scan(&ws, &role, &m)
 		got = append(got, role+"="+string(rune('0'+m)))
 	}
-	want := []string{"bas=2", "drums=3", "toetsen=0", "zang=1"}
+	want := []string{"bas=2", "drums=3", "toetsen=0", "zang=1", "gitaar=4"}
 	if len(got) != len(want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}

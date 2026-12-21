@@ -39,6 +39,35 @@ func slugOf(t *testing.T, st *store.Store, ws int64) string {
 	return s
 }
 
+func TestJoinRequiresDisplayedAccount(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	w1, _ := st.CreateWorkspace(ctx, "De Wolven")
+	w2, _ := st.CreateWorkspace(ctx, "Koperkapel")
+	a := joined(t, ts, st, w1, "Anna")
+	var before, after meRes
+	want(t, a.do("GET", "/api/me", nil, &before), 200)
+	tok, err := st.CreateSetup(ctx, w2, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := map[string]any{"token": tok, "name": "Anna", "age16": true, "force": true, "expected_account": before.Account}
+	// Sign-out, account switch and sign-in elsewhere all need fresh confirmation.
+	want(t, newClient(t, ts.URL).do("POST", "/api/join", req, nil), 409)
+	req["expected_account"] = before.Account + 1
+	want(t, a.do("POST", "/api/join", req, nil), 409)
+	req["expected_account"] = 0
+	want(t, a.do("POST", "/api/join", req, nil), 409)
+	// The single-use link survived. The existing account needs no new age check.
+	req["expected_account"] = before.Account
+	delete(req, "age16")
+	want(t, a.do("POST", "/api/join", req, nil), 200)
+	want(t, a.do("GET", "/api/me", nil, &after), 200)
+	if after.Account != before.Account || len(after.Bands) != 2 {
+		t.Fatalf("joined as %+v", after)
+	}
+}
+
 func TestJoinSecondBandSignedIn(t *testing.T) {
 	ts, st := setup(t)
 	ctx := context.Background()

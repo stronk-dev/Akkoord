@@ -1,6 +1,8 @@
 package server
 
 import (
+	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -99,6 +101,12 @@ func (s *server) getPlanner(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, counts)
 		return
 	}
+	if r.URL.Query().Get("maat") == "1" {
+		if err := s.st.MarkRecorded(r.Context(), member(r), from, to, p.Events); err != nil {
+			serverErr(w, err)
+			return
+		}
+	}
 	if m := member(r); store.Full(m.Tier) && r.URL.Query().Get("upcoming") == "1" {
 		gigs, err := s.st.UpcomingProgress(r.Context(), m, p.Events)
 		if err != nil {
@@ -116,10 +124,12 @@ func (s *server) getPlanner(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) putAvailability(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Day    string  `json:"day"`
-		Part   string  `json:"part"`
-		Answer *string `json:"answer"`
-		Weekly bool    `json:"weekly"`
+		Day    string                   `json:"day"`
+		Part   string                   `json:"part"`
+		Answer *string                  `json:"answer"`
+		Weekly bool                     `json:"weekly"`
+		Batch  []store.AvailabilityBase `json:"batch"`
+		Undo   string                   `json:"undo"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -127,6 +137,14 @@ func (s *server) putAvailability(w http.ResponseWriter, r *http.Request) {
 	ans := ""
 	if req.Answer != nil {
 		ans = *req.Answer
+	}
+	if req.Batch != nil || req.Undo != "" {
+		if req.Weekly || req.Day != "" || req.Part != "" {
+			writeErr(w, 400, "mixed availability request")
+			return
+		}
+		s.putAvailabilityRange(w, r, req.Batch, ans, req.Undo)
+		return
 	}
 	if !validDay(req.Day) || !validPart(req.Part) || (ans != "" && ans != "kan" && ans != "misschien" && ans != "niet") {
 		writeErr(w, http.StatusBadRequest, "bad day, part or answer")
@@ -144,6 +162,73 @@ func (s *server) putAvailability(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type rangeUndo struct {
+	token   string
+	changes store.AvailabilityUndo
+	expiry  *time.Timer
+}
+
+func (s *server) putAvailabilityRange(w http.ResponseWriter, r *http.Request, batch []store.AvailabilityBase, answer, token string) {
+	m := member(r)
+	var err error
+	if token != "" {
+		if batch != nil || answer != "" {
+			writeErr(w, 400, "mixed availability request")
+			return
+		}
+		v, _ := s.availabilityUndo.Load(m.ID)
+		undo, _ := v.(*rangeUndo)
+		if undo == nil || undo.token != token {
+			writeErr(w, 409, "no undo available")
+			return
+		}
+		err = s.st.UndoAvailabilityRange(r.Context(), m, undo.changes)
+		if err == nil {
+			s.availabilityUndo.CompareAndDelete(m.ID, undo)
+			undo.expiry.Stop()
+			w.WriteHeader(204)
+			return
+		}
+	} else {
+		if len(batch) == 0 || len(batch) > 2*maxPlannerDays || (answer != "kan" && answer != "niet" && answer != "misschien") {
+			writeErr(w, 400, "bad answer or count")
+			return
+		}
+		first, last := batch[0].Day, batch[0].Day
+		seen := map[string]bool{}
+		for _, a := range batch {
+			if !validDay(a.Day) || !validPart(a.Part) || seen[a.Day+a.Part] || a.Answer == answer {
+				writeErr(w, 400, "bad day part")
+				return
+			}
+			seen[a.Day+a.Part] = true
+			first, last = min(first, a.Day), max(last, a.Day)
+		}
+		from, _ := time.Parse(time.DateOnly, first)
+		to, _ := time.Parse(time.DateOnly, last)
+		if to.Sub(from) >= maxPlannerDays*24*time.Hour {
+			writeErr(w, 400, "bad date range")
+			return
+		}
+		undo := &rangeUndo{token: rand.Text()}
+		undo.changes, err = s.st.SetAvailabilityRange(r.Context(), m, batch, answer)
+		if err == nil {
+			id := m.ID
+			undo.expiry = time.AfterFunc(15*time.Minute, func() { s.availabilityUndo.CompareAndDelete(id, undo) })
+			if prev, ok := s.availabilityUndo.Swap(id, undo); ok {
+				prev.(*rangeUndo).expiry.Stop()
+			}
+			writeJSON(w, 200, map[string]string{"undo": undo.token})
+			return
+		}
+	}
+	if errors.Is(err, store.ErrStale) {
+		writeErr(w, 409, "availability changed")
+		return
+	}
+	serverErr(w, err)
 }
 
 func (s *server) putRoles(required bool) http.HandlerFunc {
@@ -217,6 +302,7 @@ func (s *server) putRoles(required bool) http.HandlerFunc {
 			serverErr(w, err)
 			return
 		}
+		s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "planner"})
 		writeJSON(w, http.StatusOK, out)
 	}
 }
@@ -506,6 +592,35 @@ func (s *server) putEventState(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Older clients omitted own_part. Preserve their required vocal parts,
+// while an explicit false from the editor means optional backing.
+type lineupInput []store.LineupSlot
+
+func (l *lineupInput) UnmarshalJSON(data []byte) error {
+	var parts []struct {
+		Role    string `json:"role"`
+		Member  int64  `json:"member"`
+		Lead    bool   `json:"lead"`
+		OwnPart *bool  `json:"own_part"`
+	}
+	if err := json.Unmarshal(data, &parts); err != nil {
+		return err
+	}
+	if parts == nil {
+		*l = nil
+		return nil
+	}
+	*l = make(lineupInput, len(parts))
+	for i, p := range parts {
+		own := store.DefaultVoicePart(p.Role)
+		if p.OwnPart != nil {
+			own = *p.OwnPart
+		}
+		(*l)[i] = store.LineupSlot{Role: p.Role, Member: p.Member, Lead: p.Lead, OwnPart: own}
+	}
+	return nil
+}
+
 // putBandLineup saves the standing line-up (Band → Leden); slots null goes
 // back to the automatic line-up (every lid on their usual role). Leden only.
 func (s *server) putBandLineup(w http.ResponseWriter, r *http.Request) {
@@ -515,12 +630,16 @@ func (s *server) putBandLineup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Slots []store.LineupSlot `json:"slots"`
+		Slots lineupInput        `json:"slots"`
+		Base  []store.LineupSlot `json:"base"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if err := s.st.SetBandLineup(r.Context(), m.Workspace.ID, req.Slots); errors.Is(err, store.ErrLineup) {
+	if err := s.st.SaveLineup(r.Context(), m, 0, req.Slots, req.Base); errors.Is(err, store.ErrStale) {
+		writeErr(w, http.StatusConflict, "stale")
+		return
+	} else if errors.Is(err, store.ErrLineup) {
 		writeErr(w, http.StatusBadRequest, "invalid line-up")
 		return
 	} else if err != nil {
@@ -555,7 +674,8 @@ func (s *server) putEventLineup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Slots []store.LineupSlot `json:"slots"`
+		Slots lineupInput        `json:"slots"`
+		Base  []store.LineupSlot `json:"base"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -564,7 +684,10 @@ func (s *server) putEventLineup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "a line-up needs a part")
 		return
 	}
-	if err := s.st.SetEventLineup(r.Context(), m.Workspace.ID, id, req.Slots); errors.Is(err, store.ErrLineup) {
+	if err := s.st.SaveLineup(r.Context(), m, id, req.Slots, req.Base); errors.Is(err, store.ErrStale) {
+		writeErr(w, http.StatusConflict, "stale")
+		return
+	} else if errors.Is(err, store.ErrLineup) {
 		writeErr(w, http.StatusBadRequest, "invalid line-up")
 		return
 	} else if err != nil {
@@ -795,7 +918,15 @@ func icsCalendar(name, host string, bands []store.FeedBand) string {
 			if e.Start != "" {
 				start, _ := time.Parse("2006-01-02 15:04", e.Day+" "+e.Start)
 				add("DTSTART:" + start.Format("20060102T150405"))
-				add("DURATION:PT3H")
+				if e.Details != nil && startRe.MatchString(e.Details.SetEnd) && e.Details.SetEnd != e.Start {
+					end, _ := time.Parse("2006-01-02 15:04", e.Day+" "+e.Details.SetEnd)
+					if end.Before(start) {
+						end = end.AddDate(0, 0, 1)
+					}
+					add("DTEND:" + end.Format("20060102T150405"))
+				} else {
+					add("DURATION:PT3H")
+				}
 				title = kind
 			} else {
 				add("DTSTART;VALUE=DATE:" + d.Format("20060102"))

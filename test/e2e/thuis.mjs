@@ -79,7 +79,7 @@ try {
   await J.click('nav.rail a[data-nav=ik]');
   // The same Ik as anyone's (UX §4ad): Overzicht, without a band; the ways back in stay on the start page.
   check(await J.until(`return location.pathname==='/ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='overzicht'&&/geen band/.test(document.querySelector('#ikOverview .tkctx')?.textContent||'')&&!!document.getElementById('ovAccount')`), 'no band: Ik opens on Overzicht, who you are and your account', await J.ev(`return location.pathname`));
-  check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`) === 'overzicht,muzikantkaart,uitnodigen,instellingen', 'no band: Ik has Overzicht, Muzikantkaart, Uitnodigen (SC08) and Instellingen');
+  check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`) === 'overzicht,agenda,wiebetaaldwat,muzikantkaart,uitnodigen,instellingen', 'no band: Ik includes the personal agenda and shared expenses');
   // The home in no band (U35): the card editor, and Scene → Prikbord as themselves.
   await refused();
   await J.click('#ikTabs a[data-tab=muzikantkaart]');
@@ -90,7 +90,11 @@ try {
   await both(J, 'geenband-kaart', '#mkForm');
   await J.click('nav.rail a[data-nav=scene]');
   check(await J.until(`return location.pathname.endsWith('/scene')&&!!document.getElementById('scWeek')`), 'no band: Scene opens on Voor jou', await J.ev(path));
-  check(await J.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'voorjou,pleinen,prikbord,gids', 'no band: with the card on, Scene shows Pleinen, Prikbord and Muzikanten (no agenda or bands)');
+  check(await J.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'voorjou,pleinen,prikbord,agenda,gids', 'no band: with the card on, Scene shows Pleinen, Prikbord, Spelen and Muzikanten');
+  await J.click('#scTabs a[data-tab=agenda]');
+  check(await J.until(`return !!document.querySelector('#scOrganize')`), 'a musician without a band can find the organizer form');
+  await J.click('#scOrganize');
+  check(await J.until(`const el=document.querySelector('#scNewNight');return !!el && (!!el.querySelector('[name=venue]') || el.textContent.includes('proeftijd'))`), 'the form or the end of probation');
   await J.click('#scTabs a[data-tab=prikbord]');
   await J.until(`return !!document.querySelector('#pkMine')`);
   await both(J, 'geenband-prikbord', '#pkBoard');
@@ -135,7 +139,7 @@ try {
   await both(S, 'muzikantkaart', '#mkForm');
   await S.go('/scene/prikbord');
   check(await S.until(`return !!document.getElementById('pkMine')&&location.pathname.endsWith('/scene/prikbord')`), 'oud-lid: the Prikbord opens', await S.ev(path));
-  check(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'voorjou,pleinen,prikbord,gids', 'oud-lid: with the card on, Scene shows Pleinen, Prikbord and Muzikanten (no agenda or bands)');
+  check(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'voorjou,pleinen,prikbord,agenda,gids', 'oud-lid: with the card on, Scene shows Pleinen, Prikbord, Spelen and Muzikanten');
   await both(S, 'prikbord', '#pkBoard');
   await S.go('/overleg/inbox');
   check(await S.until(`return !!document.querySelector('#vTalk .tkside')&&(!!document.getElementById('tNoDirects')||!!document.querySelector('#vTalk [data-direct]'))`), 'oud-lid: Overleg opens with her Gesprekken');

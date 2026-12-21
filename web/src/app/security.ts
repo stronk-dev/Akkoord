@@ -4,7 +4,7 @@
 //     the recovery phrase), when the session did not sign in in the last 10 minutes;
 //   - security notices on every device of the person ("Er is een passkey
 //     toegevoegd…", a band that wants to move your member: "Dit ben ik niet, stoppen").
-import { locale } from './i18n.ts';
+import { locale, t } from './i18n.ts';
 import { $, api, app, esc, on, toast, nav, uid, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -97,11 +97,12 @@ async function changing<T>(acc: Acc, call: () => Promise<ApiRes<T>>): Promise<Ap
 // ---------- Ik → Account: passkeys and password ----------
 
 let acc: Acc | null = null;
-export const FORGOT = 'Er is geen e-mail, dus een vergeten wachtwoord kan niemand herstellen. Kom dan binnen met een passkey, je herstelcode, een ander ingelogd apparaat, of als laatste met een terugzetcode van de beheerder.';
-/** The forgotten-password line: with recovery by e-mail on this server, that way first. */
-export const forgot = (none = FORGOT) => methods?.mail_recovery
-  ? 'Kom binnen via je e-mail (Account herstellen → Via e-mail), met een passkey, je herstelcode, een ander ingelogd apparaat, of als laatste met een terugzetcode van de beheerder.'
-  : none;
+// Use the same capability report as the sign-in buttons.
+export const recoveryGuide = (setup = false) => [
+  setup ? t('account.secondAccess') : t('login.forgot'),
+  methods?.mail_recovery ? t('login.recoverMail') : '',
+  t('login.recoverLast'),
+].filter(Boolean).join(' ');
 
 /** account.ts calls this with /api/account. */
 export async function drawSignin(a: Acc) {
@@ -113,7 +114,7 @@ export async function drawSignin(a: Acc) {
   const keys = a.passkeys.map(p => `<div class="grant" data-pk="${p.id}"><div><b>${icon('key')} ${esc(p.name || 'Passkey')}</b>
       <span class="small">Toegevoegd ${day(p.created)}${p.synced ? ' · gesynchroniseerd, ook op je nieuwe telefoon' : ' · alleen op dit apparaat'} · ${p.last_used ? 'laatst gebruikt ' + esc(when(p.last_used)) : 'nog niet gebruikt'}</span></div>
       <button class="sm" data-pkrm="${p.id}" aria-label="Passkey ${esc(p.name)} verwijderen">Verwijderen</button></div>`).join('');
-  const html = `<p class="small">Telefoon kwijt of een nieuwe computer? Dan kom je terug in je account, met al je bands, met een passkey die meegaat naar je nieuwe telefoon, je gebruikersnaam en wachtwoord, je bevestigde e-mailadres, je herstelcode of een ander ingelogd apparaat. Lukt geen van die, dan kan de beheerder van de server een terugzetcode maken (daarna 72 uur wachten). Een band zet alleen je plek in die band over, nooit je account.</p>
+  const html = `<p class="small" id="accountRecoveryGuide">${esc(recoveryGuide(true))}</p>
     <div class="accountBox" id="pkBox"><b>Passkeys</b>
       <span class="small">${pk ? 'Een passkey bewaart je apparaat of wachtwoordmanager; inloggen gaat met je vingerafdruk, gezicht of pincode. Voeg er alleen een toe op een apparaat dat van jou is.' : 'Deze browser of server kan (nog) geen passkeys.'}</span>
       <div id="pkList">${keys || '<span class="small">Nog geen passkey.</span>'}</div>
@@ -124,7 +125,7 @@ export async function drawSignin(a: Acc) {
         <div class="field"><label for="pwUser">Gebruikersnaam</label><input id="pwUser" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="32" value="${esc(a.username ?? '')}" required></div>
         <div class="field"><label for="pwNew">${a.password ? 'Nieuw wachtwoord' : 'Wachtwoord'}</label><input id="pwNew" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="256" required></div>
       </div>
-      <span class="small">Minstens 10 tekens. ${forgot()}</span>
+      <span class="small">Minstens 10 tekens. ${methods?.mail_recovery ? '' : esc(t('account.noMailRecovery'))}</span>
       <div class="row"><button class="pri">${a.password ? 'Wachtwoord wijzigen' : 'Opslaan'}</button>${a.password ? '<button type="button" data-b="pwRm">Verwijderen</button>' : ''}</div>
       <span role="alert" id="pwMsg" class="small"></span></form>
     <div id="secList"></div>`;

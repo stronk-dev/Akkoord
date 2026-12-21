@@ -15,7 +15,7 @@ import { codePath } from './links.ts';
 import { qrSvg } from './qr.ts';
 import { askDialog } from './bands.ts';
 import { getAssertion, autofillHere } from './passkey.ts';
-import { serverPasskeys, forgot, when, type Reclaim, type Recovery } from './security.ts';
+import { serverPasskeys, recoveryGuide, when, type Reclaim, type Recovery } from './security.ts';
 import { requestLink } from './aanvraag.ts';
 import { policyLinks } from './datarights.ts';
 import { t, tn, fmtTime } from './i18n.ts';
@@ -47,6 +47,8 @@ const CSS = `
 #loginCode{flex:1 1 220px;min-height:52px;font-size:24px;letter-spacing:.08em;font-family:ui-monospace,Menlo,Consolas,monospace;padding:10px 12px;min-width:0}
 #loginCard form .pri{font-size:16px;padding:0 20px;min-height:52px}
 #loginCard .loginHead{display:flex;align-items:center;position:sticky;top:0;z-index:1;background:var(--bg);padding-block:6px;margin-block:-6px}
+#loginHelp summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+#loginHelp[open] summary .ic{transform:rotate(180deg)}
 #loginCard .alt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #loginCard .alt button{min-width:0;white-space:normal;overflow-wrap:anywhere;min-height:44px}
 #loginAanvraag{display:inline-block;line-height:28px}
@@ -88,6 +90,15 @@ export const landing = () => !app.me && here() === '/' && !shareHash();
 export const gated = () => !app.me && here() !== '/' && !OPEN.test(here()) && !shareHash();
 /** The landing page's "Ik heb een uitnodiging" (or Ik → Inloggen) asked for the dialog. */
 let asked = false;
+const onInvitation = () => /^\/i\//.test(here()) && !!document.getElementById('inbLogin');
+let restoreInvite = '';
+/** The twelve-word recovery form lives in Ik. Keep the unfinished invitation
+ *  in memory for this tab only, never on a recovery URL or in browser storage. */
+export function returnToInvite() {
+  if (!restoreInvite) return false;
+  location.replace(restoreInvite);
+  return true;
+}
 
 const BEHIND = ['header.top', 'nav.rail', 'main', '#insp'];
 function inertBehind(on: boolean) { for (const s of BEHIND) { const e = document.querySelector<HTMLElement>(s); if (e) e.inert = on } }
@@ -96,8 +107,11 @@ function inertBehind(on: boolean) { for (const s of BEHIND) { const e = document
 export function drawLogin() {
   style();
   let el = document.getElementById('loginCard') as HTMLDialogElement | null;
-  if (!landing()) asked = false;
-  const show = (gated() || asked) && $('inbox').hidden;
+  if (restoreInvite && here() === restoreInvite && !app.me) $('inbox').hidden = false;
+  if (here() !== '/ik/account') restoreInvite = '';
+  const invitation = !app.me && onInvitation();
+  if (!landing() && !invitation) asked = false;
+  const show = (gated() || asked) && ($('inbox').hidden || invitation);
   if (!show) {
     if (el) { el.hidden = true; if (el.open) el.close() }
     inertBehind(false); stopAutofill(); if (!app.me && pairing) stopPairing(); return;
@@ -111,7 +125,10 @@ export function drawLogin() {
       const a = (e.target as HTMLElement).closest<HTMLElement>('[data-l]')?.dataset.l;
       if (a === 'pair') startPairing();
       if (a === 'unpair') { stopPairing(); drawForm() }
-      if (a === 'restore') { history.pushState(null, '', '/ik/account'); dispatchEvent(new PopStateEvent('popstate')) }
+      if (a === 'restore') {
+        if (onInvitation()) { restoreInvite = location.pathname; $('inbox').hidden = true }
+        history.pushState(null, '', '/ik/account'); dispatchEvent(new PopStateEvent('popstate'));
+      }
       if (a === 'passkey') passkeyLogin();
       if (a === 'form') { showForm = true; drawForm() }
       if (a === 'forget') { forgetReclaim(); drawForm() }
@@ -147,7 +164,7 @@ function back() {
 }
 let showForm = false;
 /** Show the dialog again (from the Ik menu when signed out). */
-export function openLogin() { asked = true; drawLogin(); $<HTMLInputElement>('loginCode')?.focus() }
+export function openLogin() { asked = true; drawLogin(); if (!onInvitation()) $<HTMLInputElement>('loginCode')?.focus() }
 
 /** Signed out on an event page (from the public agenda /uitagenda): say why to sign in. */
 const sceneEvent = () => /^\/(?:overleg\/)?scene\/\d+\/?$/.test(here());
@@ -160,7 +177,7 @@ function drawForm() {
     <div class="loginHead"><h2 id="loginH"><akkoord-mascot data-react aria-hidden="true"></akkoord-mascot> ${t(ev ? 'login.titleEvent' : 'login.title')}</h2>${gated() ? '' : `<button type="button" data-l="close" id="loginClose">${t('login.back')}</button>`}</div>
     ${ev ? `<div id="loginScene">${icon('calendar')}<p>${t('login.eventNote')}</p></div>` : ''}
     ${crewInvite()?`<div id="loginScene">${icon('people')}<p>${t('login.crewNote')}</p></div>`:''}
-    <p class="small">${crewInvite()?'':t('login.codeHint') + ' '}${t('login.otherDevice')}</p>
+    <p class="small">${onInvitation() ? t('invite.return') + ' ' : crewInvite() ? '' : t('login.codeHint') + ' '}${t('login.otherDevice')}</p>
     <form id="loginForm"><input id="loginCode" aria-label="${t('login.code')}" placeholder="${t('login.code')}" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autocorrect="off" maxlength="300" required>
       <button class="pri">${t('login.submit')}</button></form>
     <div id="loginMsg" role="alert"></div>
@@ -170,7 +187,9 @@ function drawForm() {
           <input id="loginUser" name="username" autocomplete="username webauthn" autocapitalize="off" spellcheck="false" maxlength="32" required>
           <label for="loginPass" class="small">${t('login.password')}</label><input id="loginPass" name="password" type="password" autocomplete="current-password" maxlength="256" required>
           <button class="pri">${t('login.submit')}</button><div id="loginPwMsg" role="alert"></div>
-          <p class="small" id="loginForgot">${t('login.forgotQ')} ${forgot(t('login.forgot'))}</p></form></details></div>
+        </form></details></div>
+    <details id="loginHelp"><summary>${t('login.lostPhone')} ${t('login.forgotQ')} ${icon('down')}</summary>
+      <p class="small" id="loginForgot">${recoveryGuide()}</p></details>
     <div class="alt"><button type="button" data-l="pair">${icon('device')} ${t('login.pair')}</button><button type="button" data-l="restore">${icon('key')} ${t('login.restore')}</button></div>
     ${ev ? `<p class="small" id="loginSceneNew">${t('login.eventNew')} <a href="/uitagenda">${t('login.eventBack')}</a></p>` : ''}
     ${requestLink()}
@@ -187,7 +206,7 @@ function stopAutofill() { autofill?.abort(); autofill = null }
 async function passkeyWays() {
   const pk = await serverPasskeys();
   const f = document.getElementById('loginForgot'); // the server's ways are known now
-  if (f) f.textContent = 'Wachtwoord vergeten? ' + forgot();
+  if (f) f.textContent = recoveryGuide();
   if (!pk) return;
   const b = document.getElementById('loginPasskey');
   if (b) b.hidden = false;
@@ -328,7 +347,7 @@ function signedIn(me: Me) {
   if (!me?.workspace) { location.reload(); return }
   sessionStorage.setItem('akkoord.hello', t('login.hello', { name: me.name }));
   // Assigning the same fragment may only scroll the document, skipping startup.
-  if (crewInvite()) { location.reload(); return }
+  if (crewInvite() || onInvitation()) { location.reload(); return }
   const mine = (me.bands ?? [me.workspace]).some(b => b.slug === band());
   const deep = here() !== '/' && !OPEN.test(here());
   if (deep && (!band() || mine)) { location.assign(location.pathname + location.search + location.hash); return }

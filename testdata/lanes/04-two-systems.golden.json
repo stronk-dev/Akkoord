@@ -1,0 +1,23 @@
+{
+  "sections": [
+    {
+      "title": "Intro",
+      "lanes": [
+        {
+          "part": "Bas",
+          "row": 1,
+          "end": 11,
+          "n": 0,
+          "strings": [
+            "G",
+            "D",
+            "A",
+            "E"
+          ]
+        }
+      ],
+      "shared": []
+    }
+  ],
+  "warnings": []
+}

@@ -143,7 +143,10 @@ func (s *Store) wbwPeople(ctx context.Context, ids []int64) (map[int64]WbwPerson
 	if len(ids) == 0 {
 		return out, nil
 	}
-	q := `SELECT m.id, m.display_name, w.name, coalesce(m.account_id, 0) FROM members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.id IN (?` + strings.Repeat(",?", len(ids)-1) + `)`
+	q := `SELECT * FROM (
+		SELECT m.id AS id, m.display_name, w.name, coalesce(m.account_id, 0) FROM members m JOIN workspaces w ON w.id = m.workspace_id
+		UNION ALL SELECT -id,name,'',coalesce(account_id,0) FROM scene_people
+	) WHERE id IN (?` + strings.Repeat(",?", len(ids)-1) + `)`
 	args := make([]any, len(ids))
 	for i, id := range ids {
 		args[i] = id
@@ -167,6 +170,9 @@ func person(ps map[int64]WbwPerson, id int64) WbwPerson {
 	if p, ok := ps[id]; ok {
 		return p
 	}
+	if id < 0 {
+		return WbwPerson{Member: id, Name: "oud lid", Account: id}
+	}
 	return WbwPerson{Member: id, Name: "oud lid", Account: -id} // gone: nobody's account
 }
 
@@ -176,13 +182,17 @@ func person(ps map[int64]WbwPerson, id int64) WbwPerson {
 // host band, else their accepted answer (going). ok=false: not there.
 func (s *Store) WbwAttendee(ctx context.Context, e SceneEvent, acct int64) (int64, bool) {
 	var id int64
+	if e.Band == 0 && e.HostAccount == acct {
+		err := s.DB.QueryRowContext(ctx, `SELECT -id FROM scene_people WHERE account_id=?`, acct).Scan(&id)
+		return id, err == nil
+	}
 	err := s.DB.QueryRowContext(ctx, `SELECT id FROM members WHERE account_id = ? AND workspace_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller')
 		ORDER BY id LIMIT 1`, acct, e.Band).Scan(&id)
 	if err == nil {
 		return id, true
 	}
-	err = s.DB.QueryRowContext(ctx, `SELECT r.member_id FROM event_rsvps r JOIN members m ON m.id = r.member_id
-		WHERE r.event_id = ? AND r.account_id = ? AND r.status = 'going' AND m.removed_at IS NULL AND m.tier != 'wacht'`, e.ID, acct).Scan(&id)
+	err = s.DB.QueryRowContext(ctx, `SELECT coalesce(r.member_id,-sp.id) FROM event_rsvps r LEFT JOIN members m ON m.id = r.member_id LEFT JOIN scene_people sp ON sp.account_id=r.account_id
+		WHERE r.event_id = ? AND r.account_id = ? AND r.status = 'going' AND m.removed_at IS NULL AND (m.tier != 'wacht' OR r.member_id IS NULL)`, e.ID, acct).Scan(&id)
 	return id, err == nil
 }
 
@@ -192,9 +202,11 @@ func (s *Store) WbwAttendee(ctx context.Context, e SceneEvent, acct int64) (int6
 // member id order.
 func (s *Store) WbwCandidates(ctx context.Context, e SceneEvent, acct int64) ([]WbwPerson, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, 0 FROM members WHERE workspace_id = ?1 AND removed_at IS NULL AND tier IN ('lid', 'invaller')
-		UNION ALL SELECT r.member_id, 1 FROM event_rsvps r JOIN members m ON m.id = r.member_id
-		WHERE r.event_id = ?2 AND r.status = 'going' AND m.removed_at IS NULL AND m.tier != 'wacht'
-		ORDER BY 2, 1`, e.Band, e.ID)
+		UNION ALL SELECT -id,0 FROM scene_people WHERE account_id=?3 AND ?1=0
+		UNION ALL SELECT coalesce(r.member_id,-sp.id), 1 FROM event_rsvps r LEFT JOIN members m ON m.id = r.member_id LEFT JOIN scene_people sp ON sp.account_id=r.account_id
+		WHERE r.event_id = ?2 AND r.status = 'going' AND m.removed_at IS NULL AND (m.tier != 'wacht' OR r.member_id IS NULL)
+		AND (?1!=0 OR r.show_name=1 OR r.account_id=?4 OR ?3=?4)
+		ORDER BY 2, 1`, e.Band, e.ID, e.HostAccount, acct)
 	if err != nil {
 		return nil, err
 	}
@@ -320,7 +332,7 @@ func WbwSplit(in WbwExpenseIn) ([]WbwPart, error) {
 	out := make([]WbwPart, len(ps))
 	vals := make([]int64, len(ps))
 	for i, p := range ps {
-		if p.Member <= 0 || i > 0 && ps[i-1].Member == p.Member {
+		if p.Member == 0 || i > 0 && ps[i-1].Member == p.Member {
 			return nil, ErrWbwSplit
 		}
 		out[i].Member = p.Member
@@ -482,6 +494,9 @@ func (s *Store) wbwNotice(ctx context.Context, acct int64, what, who, about stri
 func (s *Store) memberLabel(ctx context.Context, id int64) string {
 	ps, _ := s.wbwPeople(ctx, []int64{id})
 	p := person(ps, id)
+	if p.Band == "" {
+		return p.Name
+	}
 	return p.Name + " · " + p.Band
 }
 
@@ -707,7 +722,7 @@ func (s *Store) wbwLoad(ctx context.Context, where string, args ...any) ([]WbwEx
 }
 
 // accountMembers: every member id of an account (removed ones too).
-const accountMembers = `SELECT id FROM members WHERE account_id = ?`
+const accountMembers = `SELECT id FROM members WHERE account_id = ? UNION ALL SELECT -id FROM scene_people WHERE account_id=?`
 
 // WbwEventExpenses: the expenses at event ev that acct may see.
 func (s *Store) WbwEventExpenses(ctx context.Context, ev, acct int64) ([]WbwExpense, error) {
@@ -726,7 +741,7 @@ func (s *Store) WbwEventExpenses(ctx context.Context, ev, acct int64) ([]WbwExpe
 
 // wbwInvolved: every expense acct paid or shares (deleted ones too).
 func (s *Store) wbwInvolved(ctx context.Context, acct int64) ([]WbwExpense, error) {
-	return s.wbwLoad(ctx, `e.payer IN (`+accountMembers+`) OR e.id IN (SELECT expense_id FROM wbw_parts WHERE member_id IN (`+accountMembers+`))`, acct, acct)
+	return s.wbwLoad(ctx, `e.payer IN (`+accountMembers+`) OR e.id IN (SELECT expense_id FROM wbw_parts WHERE member_id IN (`+accountMembers+`))`, acct, acct, acct, acct)
 }
 
 // ---------- Betalingen ----------
@@ -753,7 +768,7 @@ func (p WbwPayment) counts() bool { return p.State != "klopt_niet" }
 
 // wbwPayments: acct's Betalingen (either side), newest first.
 func (s *Store) wbwPayments(ctx context.Context, acct int64) ([]WbwPayment, error) {
-	return s.wbwPaymentsWhere(ctx, acct, `deleted_at IS NULL AND (from_member IN (`+accountMembers+`) OR to_member IN (`+accountMembers+`))`, acct, acct)
+	return s.wbwPaymentsWhere(ctx, acct, `deleted_at IS NULL AND (from_member IN (`+accountMembers+`) OR to_member IN (`+accountMembers+`))`, acct, acct, acct, acct)
 }
 
 func (s *Store) wbwPaymentsWhere(ctx context.Context, acct int64, where string, args ...any) ([]WbwPayment, error) {
@@ -825,6 +840,23 @@ func (s *Store) CreateWbwPayment(ctx context.Context, by Member, other int64, iP
 	}
 	if !known || s.BlockedBy(ctx, oacct, by.Account) {
 		return WbwPayment{}, ErrNotFound
+	}
+	// If the caller paid for a personal evening, settle as that same person
+	// even when recording the payment with a band open.
+	for _, x := range ov.Expenses {
+		if x.payerAcct != by.Account || x.Payer.Member >= 0 || x.Deleted {
+			continue
+		}
+		for _, p := range x.Parts {
+			if p.Member == other {
+				by.ID = x.Payer.Member
+			}
+		}
+	}
+	if by.Tier == TierHome {
+		if err := s.DB.QueryRowContext(ctx, `SELECT -id FROM scene_people WHERE account_id=?`, by.Account).Scan(&by.ID); err != nil {
+			return WbwPayment{}, ErrNotFound
+		}
 	}
 	from, to := other, by.ID
 	if iPay {

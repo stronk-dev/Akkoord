@@ -70,6 +70,34 @@ try {
   await A.click('#prBarAdd');
   check(await A.until(`return /Op je werklijst/.test(document.getElementById('prBarMsg').textContent)`), 'added from the song bar', await A.text('#prBarMsg'));
 
+  // The return visit starts on the song. No practice page or cached note first.
+  const tile = '#secBar:not([hidden]) .sb-tile:has(.sb-private)';
+  const enterChorus = async (p, width) => {
+    await p.size(width, width === 390 ? 844 : 900);
+    await p.go(`/liedjes/${song.id}`);
+    const head = '#pages [data-sec="Refrein"] .ak-sh[data-hr]';
+    await p.until(`return !!document.querySelector('${head}')`);
+    await p.click(head);
+  };
+  const secret = 'Eerder ademhalen <rust> & "stil"';
+  for (const [width, before, after] of [[390, 'wissel naar Bm', secret], [1440, secret, 'wissel naar Bm']]) {
+    await enterChorus(A, width);
+    check(await A.until(`const b=document.querySelector('${tile}'), note=${JSON.stringify(before)};
+      return b?.dataset.tip===note && b.getAttribute('aria-description')===note && b.querySelector('small')?.textContent===note
+        && b.offsetWidth>=44 && b.offsetHeight>=44 && b.getBoundingClientRect().right<=innerWidth+1
+        && !document.querySelector('#pages').textContent.includes(note)`), `section panel at ${width}: private note on the work tile only`);
+    await A.click(tile);
+    check(await A.until(`return document.querySelector('#prBar:not([hidden]) #prBarAdd:not([disabled])')
+      && prBarSec.value==='Refrein' && prBarNote.value===${JSON.stringify(before)} && document.activeElement===prBarNote`),
+      `one tap opens the existing exercise for editing at ${width}`);
+    await A.type('#prBarNote', after);
+    await A.click('#prBarAdd');
+    check(await A.until(`const w=(await (await fetch('/api/practice')).json()).work;
+      return w.length===1 && w[0].note===${JSON.stringify(after)} && !prBarAdd.disabled`),'edited the single existing work item');
+    await A.click('#prBar [data-x]');
+  }
+  await A.size(1280,800);
+
   // Section context menu: the Couplet.
   await A.ev(`const s=document.querySelector('#pages [data-sec="Couplet"]');const r=s.getBoundingClientRect();s.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.x+5,clientY:r.y+5}))`);
   const item = await A.until(`return [...document.querySelectorAll('.ctx button')].find(b=>/Op mijn werklijst/.test(b.textContent))?.textContent`);
@@ -157,6 +185,13 @@ try {
   await B.join(INV2, 'Bas');
   const bw = await B.ev(`return (await (await fetch('/api/practice')).json()).work`);
   check(Array.isArray(bw) && bw.length === 0, 'another member: empty work list', bw);
+  await enterChorus(B, 390);
+  const ownTile = `[...document.querySelectorAll('#secBar .sb-tile')].find(t=>t.textContent.startsWith('Werklijst'))`;
+  check(await B.until(`const b=${ownTile}; if (!b || b.hasAttribute('aria-busy')) return;
+    if (b.querySelector('.sb-private') || b.dataset.tip.includes('bridge: wissel naar F#m')) return false;
+    b.click();return true`), 'a second member sees no private note on the same tile');
+  check(await B.until(`return document.querySelector('#prBarAdd:not([disabled])') && prBarSec.value==='Refrein' && !prBarNote.value
+    && !document.querySelector('#pages').textContent.includes('bridge: wissel naar F#m')`), 'no other member’s note in the editor or on the shared sheet');
   await B.go('/oefenen');
   check(await B.until(`return document.querySelector('#prLijst .empty') && !document.getElementById('prWork')`), 'another member: empty view');
 

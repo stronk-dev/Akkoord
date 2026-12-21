@@ -16,6 +16,12 @@ const lines: NeedLine[] = [
   L({ key: 'x:a1', k: 'overig', one: 'congas', many: 'congas', n: 1, brought_n: 1, brought: [{ id: 4, name: 'Dewi' }], extra: 'a1' }),
 ];
 
+test('a room request without gear still gives the time and head count', () => {
+  assert.equal(roomText([], 'do 14 jan', '20:30', 'avond', 3, 1),
+    'Repetitie do 14 jan, 20:30, 3 personen.\nMisschien komt er 1 persoon bij.');
+  assert.match(roomText([], 'do 14 jan', '', 'middag', 0, 0), /aantal personen volgt/);
+});
+
 test('the text for the room matches the fixture byte for byte', () => {
   assert.equal(roomText(lines, 'do 14 jan', '19:00', 'avond', 4, 1),
     'Repetitie do 14 jan, 19:00, 4 personen.\n' +

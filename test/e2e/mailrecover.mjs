@@ -62,6 +62,7 @@ try {
   await L.go('/ik/account');
   check(await L.until(`return /Bevestigd/.test(document.getElementById('aMail')?.textContent||'')`), 'Lars sees his confirmed address');
 
+  check(await L.until(`return document.getElementById('accountRecoveryGuide')?.textContent.includes('bevestigde e-mailadres')`), 'account offers confirmed email when recovery is enabled');
   // ---------- a new device, signed out ----------
   const R = await newPage(BASE);
   await R.size(1440, 1000);
