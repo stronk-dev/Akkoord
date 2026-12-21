@@ -30,7 +30,7 @@ func TestEventLineup(t *testing.T) {
 
 	var p lineupPlan
 	noor.do("GET", dec, nil, &p)
-	if p.LineupSet || len(p.Lineup) != 2 || p.Lineup[0] != (store.LineupSlot{Role: "zang", Member: nid}) || p.Lineup[1] != (store.LineupSlot{Role: "bas", Member: bid}) {
+	if p.LineupSet || len(p.Lineup) != 2 || p.Lineup[0] != (store.LineupSlot{Role: "zang", Member: nid, OwnPart: true}) || p.Lineup[1] != (store.LineupSlot{Role: "bas", Member: bid}) {
 		t.Fatalf("automatic line-up = %+v set=%v", p.Lineup, p.LineupSet)
 	}
 	var ev store.Event
@@ -38,7 +38,7 @@ func TestEventLineup(t *testing.T) {
 		t.Fatalf("event = %d", code)
 	}
 	// The standing line-up: a lid saves it; an invaller may not.
-	band := []store.LineupSlot{{Role: "zang", Member: nid}, {Role: "bas", Member: bid}, {Role: "drums"}}
+	band := []store.LineupSlot{{Role: "zang", Member: nid, OwnPart: true}, {Role: "bas", Member: bid}, {Role: "drums"}}
 	if code := vera.do("PUT", "/api/planner/lineup", map[string]any{"slots": band}, nil); code != 403 {
 		t.Fatalf("invaller saves the band line-up = %d", code)
 	}
@@ -50,7 +50,7 @@ func TestEventLineup(t *testing.T) {
 		t.Fatalf("saved line-up = %+v, event follows = %+v", p.Lineup, p.Events)
 	}
 	// One date: Vera on bass, no drums (an acoustic set). Someone outside the band is refused.
-	date := []store.LineupSlot{{Role: "zang", Member: nid}, {Role: "bas", Member: vid}}
+	date := []store.LineupSlot{{Role: "zang", Member: nid, OwnPart: true}, {Role: "bas", Member: vid}}
 	if code := noor.do("PUT", "/api/planner/events/"+itoa(ev.ID)+"/lineup", map[string]any{"slots": []store.LineupSlot{{Role: "bas", Member: 99999}}}, nil); code != 400 {
 		t.Fatalf("a stranger in the line-up = %d", code)
 	}
@@ -118,7 +118,7 @@ func TestInvallerForOneDate(t *testing.T) {
 	nid, bid := meID(noor), meID(bram)
 	noor.do("PUT", "/api/planner/roles", map[string]any{"roles": []string{"zang"}}, nil)
 	bram.do("PUT", "/api/planner/roles", map[string]any{"roles": []string{"bas"}}, nil)
-	want(t, noor.do("PUT", "/api/planner/lineup", map[string]any{"slots": []store.LineupSlot{{Role: "zang", Member: nid}, {Role: "bas", Member: bid}}}, nil), 200)
+	want(t, noor.do("PUT", "/api/planner/lineup", map[string]any{"slots": []store.LineupSlot{{Role: "zang", Member: nid, OwnPart: true}, {Role: "bas", Member: bid}}}, nil), 200)
 	song, _ := mkSong(t, noor, "Title: Avondlicht\n\n[Vers]\nC\n")
 	var sl store.Setlist
 	want(t, noor.do("POST", "/api/setlists", map[string]any{"name": "Kade", "items": []SetItem{{Song: song}}}, &sl), 201)
@@ -204,5 +204,51 @@ func TestInvallerForOneDate(t *testing.T) {
 	st.DB.QueryRow(`SELECT answer FROM availability WHERE member_id=? AND day=?`, bid, ev.Day).Scan(&ans)
 	if ans != "kan" {
 		t.Fatalf("Bram's answer = %q", ans)
+	}
+}
+
+func TestPersonRoles(t *testing.T) {
+	ts, st := setup(t)
+	ctx := t.Context()
+	ws, _ := st.CreateWorkspace(ctx, "De Wolven")
+	n, b := joined(t, ts, st, ws, "Noor"), joined(t, ts, st, ws, "Bram")
+	nid, bid := meID(n), meID(b)
+	want(t, b.do("PUT", "/api/planner/roles", map[string]any{"roles": []string{"bas", "gitaar"}, "usual": []string{"bas"}}, nil), 200)
+	var orig, line lineupPlan
+	want(t, n.do("GET", dec, nil, &orig), 200)
+	path := "/api/planner/lineup"
+	slots := []store.LineupSlot{{Member: nid, Role: "zang", OwnPart: true}, {Member: bid, Role: "bas", Lead: true}, {Member: bid, Role: "tweede stem"}}
+	body := map[string]any{"base": orig.Lineup, "slots": slots}
+	want(t, n.do("PUT", path, body, &line), 200)
+	want(t, n.do("PUT", path, body, nil), 409)
+	var notices []store.Notice
+	want(t, b.do("GET", "/api/notices", nil, &notices), 200)
+	roles := 0
+	for _, x := range notices {
+		if x.Kind == "roles" && x.By == "Noor" {
+			roles++
+		}
+	}
+	var audits int
+	st.DB.QueryRow(`SELECT COUNT(*) FROM admin_log WHERE action='roles'`).Scan(&audits)
+	if roles != 1 || audits != 1 {
+		t.Fatalf("expected one notice and audit row, got %v and %d", notices, audits)
+	}
+	var me store.Member
+	want(t, b.do("GET", "/api/me", nil, &me), 200)
+	if len(me.Usual) != 2 || len(me.Roles) != 3 {
+		t.Fatalf("usual and occasional roles: %+v", me.MemberRoles)
+	}
+	var ev store.Event
+	want(t, n.do("POST", "/api/planner/events", map[string]any{"day": "2026-12-19", "part": "avond", "kind": "optreden"}, &ev), 201)
+	want(t, n.do("PUT", "/api/planner/events/"+itoa(ev.ID)+"/lineup", map[string]any{"slots": slots, "base": line.Lineup}, nil), 200)
+	want(t, b.do("PUT", "/api/planner/roles", map[string]any{"roles": []string{"bas", "piano"}}, nil), 200)
+	band, _, err := st.BandLineup(ctx, ws)
+	if err != nil || len(band) != 3 || band[2].Role == "tweede stem" || !band[1].Lead {
+		t.Fatalf("profile edits update the band: %+v %v", band, err)
+	}
+	date, own, err := st.EventLineup(ctx, ws, ev.ID)
+	if err != nil || !own || len(date) != 3 || date[2].Role != "tweede stem" || date[2].OwnPart {
+		t.Fatalf("date copy changed: %+v %v", date, err)
 	}
 }

@@ -129,7 +129,7 @@ func (s *server) wbwEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	m := member(r)
 	out := map[string]any{"event": e.ID, "label": store.WbwEventLabel(e), "me": by.ID, "candidates": cands, "expenses": xs}
-	if tierMay(m.Tier, ruleBeheer) {
+	if e.Band != 0 && tierMay(m.Tier, ruleBeheer) {
 		out["pot_band"] = m.Workspace.Name // "naar de pot": this band's, for its own members as payer
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -244,7 +244,7 @@ func (s *server) wbwAdd(w http.ResponseWriter, r *http.Request, e store.SceneEve
 	if q.Pot {
 		// Naar de pot: a band cost in the acting band's pot (a lid), paid by one of its members.
 		m := member(r)
-		if !tierMay(m.Tier, ruleBeheer) {
+		if e.Band == 0 || !tierMay(m.Tier, ruleBeheer) {
 			writeErr(w, http.StatusForbidden, "lid only")
 			return
 		}
@@ -314,7 +314,7 @@ func (s *server) wbwPay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	note, ok := potText(q.Note, 200)
-	if !ok || q.Amount <= 0 || q.Amount > maxCents || q.Other <= 0 {
+	if !ok || q.Amount <= 0 || q.Amount > maxCents || q.Other == 0 {
 		writeErr(w, http.StatusBadRequest, "amount 1..10000000 cents, a person, a note up to 200 characters")
 		return
 	}

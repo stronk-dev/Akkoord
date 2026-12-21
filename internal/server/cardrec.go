@@ -2,7 +2,7 @@ package server
 
 // A musician's own recordings on the Muzikantkaart (DESIGN §7.0.5, §6.6;
 // U71): a solo or practice recording that belongs to the card's account,
-// never to a band. Uploaded in Ik → Muzikantkaart with the recordings'
+// never to a band. Uploaded in Ik → Mijn opnames with the recordings'
 // chunked upload and sniffing; with ffmpeg here the server measures it,
 // draws an overview waveform and makes a listening copy without the file's
 // metadata (title, artist, encoder, cover art); without ffmpeg the browser's
@@ -372,7 +372,10 @@ func (s *server) ownCardRecAudio(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not ready")
 		return
 	}
-	s.serveCardRec(w, r, c, true)
+	if r.URL.Query().Get("dl") == "1" {
+		c.Proxy = ""
+	}
+	s.serveCardRec(w, r, personalSample{CardRecording: c}, true)
 }
 
 // cardRecAudio: "Zo klinkt het" from the card's own recordings, for whoever
@@ -392,27 +395,42 @@ func (s *server) cardRecAudio(w http.ResponseWriter, r *http.Request) {
 	s.serveCardRec(w, r, rec, rec.Account == m.Account)
 }
 
-// cardSampleRec: the own recording card id plays as Zo klinkt het to
-// viewer, when there is one the viewer may hear.
-func (s *server) cardSampleRec(ctx context.Context, viewer, id int64) (store.CardRecording, bool) {
+type personalSample struct {
+	store.CardRecording
+	detached bool
+}
+
+func detachedSample(o store.OwnRecording, acct int64) store.CardRecording {
+	return store.CardRecording{Account: acct, ID: o.ID, Name: o.Name, Created: o.CreatedAt * 1000, Size: o.Size, Duration: o.Duration, Proxy: o.Proxy, Ext: o.Ext, Mime: o.Mime, State: "ready"}
+}
+
+// Recheck both the card and the exact source at every read. A band's own
+// recordings and a different account's library never qualify.
+func (s *server) cardSampleRec(ctx context.Context, viewer, id int64) (personalSample, bool) {
 	c, err := s.st.CardOf(ctx, viewer, id)
-	if err != nil || c.SampleRec == 0 || s.st.BlockedBy(ctx, c.Acct, viewer) || s.st.BlockedBy(ctx, viewer, c.Acct) { // a block either way
-		return store.CardRecording{}, false
+	if err != nil || c.Sample != 0 || (c.SampleRec == 0 && c.SampleOwn == 0) || s.st.BlockedBy(ctx, c.Acct, viewer) || s.st.BlockedBy(ctx, viewer, c.Acct) {
+		return personalSample{}, false
+	}
+	if c.SampleOwn != 0 {
+		o, err := s.st.OwnRecordingOf(ctx, c.Acct, c.SampleOwn)
+		rec := detachedSample(o, c.Acct)
+		return personalSample{CardRecording: rec, detached: true}, err == nil && cardShareable(rec)
 	}
 	rec, err := s.st.CardRecording(ctx, c.SampleRec)
-	if err != nil || rec.Account != c.Acct || !cardShareable(rec) {
-		return store.CardRecording{}, false
-	}
-	return rec, true
+	return personalSample{CardRecording: rec}, err == nil && rec.Account == c.Acct && cardShareable(rec)
 }
 
 // serveCardRec streams the listening copy when there is one; else the
 // original, to others only with its tags cut out (mp3, wav).
-func (s *server) serveCardRec(w http.ResponseWriter, r *http.Request, c store.CardRecording, owner bool) {
+func (s *server) serveCardRec(w http.ResponseWriter, r *http.Request, c personalSample, owner bool) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Disposition", "inline")
 	if c.Proxy != "" {
-		if f, err := os.Open(s.cardPath(c.ID, "proxy."+c.Proxy)); err == nil {
+		path := s.cardPath(c.ID, "proxy."+c.Proxy)
+		if c.detached {
+			path = s.derivedPath(c.ID, "proxy."+c.Proxy)
+		}
+		if f, err := os.Open(path); err == nil {
 			defer f.Close()
 			w.Header().Set("Content-Type", "audio/webm")
 			http.ServeContent(w, r, "", time.UnixMilli(c.Created), f)
@@ -423,7 +441,13 @@ func (s *server) serveCardRec(w http.ResponseWriter, r *http.Request, c store.Ca
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	f, err := s.cardOriginal(r.Context(), c)
+	var f io.ReadSeekCloser
+	var err error
+	if c.detached {
+		f, err = s.original(r.Context(), c.ID, c.Ext)
+	} else {
+		f, err = s.cardOriginal(r.Context(), c.CardRecording)
+	}
 	if err != nil {
 		audioReadError(w, err)
 		return

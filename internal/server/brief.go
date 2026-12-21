@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"errors"
 	"html"
 	"io"
@@ -23,7 +22,7 @@ import (
 // The page is built from a fixed list of fields: the band name, the day, the
 // times, the place, address and parking. The contact person and phone, the
 // catering, the stage plot and the setlist's song titles only when ticked.
-// Never song text, member names, the event note or the draaiboek notes. A link works
+// Never song text, member lists, the event note or the draaiboek notes. A link works
 // while the gig is confirmed, until the end of the day after it.
 
 func (s *server) briefLinks(w http.ResponseWriter, r *http.Request) {
@@ -133,13 +132,16 @@ func (s *server) publicBrief(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if show.Plot {
-		p, err := s.st.StagePlot(ctx, ws.ID)
+		p, err := s.st.GigPlot(ctx, ws.ID, ev.ID)
 		if err != nil {
 			serverErr(w, err)
 			return
 		}
-		var b plotBody
-		json.Unmarshal(p.Body, &b)
+		b, _, err := s.stageBody(ctx, ws.ID, ev.ID, p)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
 		if len(b.Items) > 0 || len(b.Inputs) > 0 || b.Note != "" {
 			v.Plot = &b
 		}

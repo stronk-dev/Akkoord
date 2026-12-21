@@ -172,6 +172,7 @@ export interface Settings {
   screenMargin: 'narrow' | 'normal' | 'wide';
   // chords
   accidentals: 'auto' | 'sharp' | 'flat';
+  sheetReading: import('../song/reading.ts').ReadingMode;
   capoView: 'shapes' | 'sounding'; // with a capo: the shapes you play, or what sounds
   hNotation: boolean;
   chordColor: 'red' | 'blue' | 'ink';
@@ -204,7 +205,7 @@ export interface ViewMemo { mode?: string; gebied?: string }
 const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: this device's settings)
 const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
 export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, hideSolos: false, otherParts: 'hide', printAllParts: false, maxPages: 2, columns: 'auto',
-  paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', lowVideo: false, embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', penDraw: true, penTaps: true, lang: '',
+  paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', sheetReading: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', lowVideo: false, embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', penDraw: true, penTaps: true, lang: '',
   prikView: {}, prikFilter: {}, agendaView: {}, agendaFilter: {}, topicMine: false, sceneEverywhere: false, sceneWelcome: '', musiciansView: {}, musiciansFilter: {}, bandsView: {}, bandsFilter: {}, bar3: '' };
 /** Settings that may differ per device (they depend on the screen, or on what this browser is signed in to). */
 export const SCREEN_KEYS: (keyof Settings)[] = ['diaSize', 'textSize', 'maxPages', 'columns', 'screenMargin', 'stageLayout', 'stageScale', 'stageLight', 'theme', 'lowVideo', 'embeds', 'ytHost', 'spDevice', 'penDraw', 'penTaps'];
@@ -702,7 +703,8 @@ export function modal(o: { title: string; icon?: string; note?: string; field?: 
 export const byPress = (e: { pointerType?: string }) => e.pointerType === 'touch' || e.pointerType === 'pen';
 /** Hooks a context menu on root: build(target) returns items for what was clicked, or null for the browser's own menu.
  *  Keyboard: Shift+F10 or Context Menu on the focused item. Touch or pen: a long press (500 ms without moving) opens it too. */
-export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number; y: number }) => CtxItem[] | null, label?: string, opts?: MenuOpts) {
+// Return true when the target opened a custom panel and consumed the gesture.
+export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number; y: number; keyboard?:boolean }) => CtxItem[] | true | null, label?: string, opts?: MenuOpts) {
   const editable = 'input,textarea,select,[contenteditable]';
   root.addEventListener('keydown', e => {
     if (e.defaultPrevented || !(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
@@ -710,9 +712,9 @@ export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number;
     if (t.closest(editable)) return;
     const r = t.getBoundingClientRect();
     const x = r.left + Math.min(20, r.width / 2), y = r.top + Math.min(32, r.height / 2);
-    const items = build(t, { x, y });
+    const items = build(t, { x, y, keyboard:true });
     if (!items) return;
-    e.preventDefault(); ctxMenu(x, y, items, label, opts);
+    e.preventDefault(); if (items !== true) ctxMenu(x, y, items, label, opts);
   });
   root.addEventListener('contextmenu', e => {
     if (e.defaultPrevented) return;
@@ -721,7 +723,7 @@ export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number;
     if (Date.now() - firedAt < 1000) { e.preventDefault(); return } // the long press below already opened it
     const items = build(t, { x: e.clientX, y: e.clientY });
     if (!items) return;
-    e.preventDefault(); ctxMenu(e.clientX, e.clientY, items, label, opts);
+    e.preventDefault(); if (items !== true) ctxMenu(e.clientX, e.clientY, items, label, opts);
   });
   let lp = 0, sx = 0, sy = 0, fired = false, firedAt = 0;
   root.addEventListener('pointerdown', e => {
@@ -733,7 +735,7 @@ export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number;
     lp = window.setTimeout(() => {
       if (!t.isConnected || !t.getClientRects().length) return;
       const items = build(t, { x: sx, y: sy });
-      if (items) { fired = true; firedAt = Date.now(); tipHide(); navigator.vibrate?.(10); ctxMenu(sx, sy, items, label, opts) }
+      if (items) { fired = true; firedAt = Date.now(); tipHide(); navigator.vibrate?.(10); if (items !== true) ctxMenu(sx, sy, items, label, opts) }
     }, 500);
   });
   const cancel = (e: PointerEvent) => { if (e.type !== 'pointermove' || Math.hypot(e.clientX - sx, e.clientY - sy) > 8) clearTimeout(lp) };

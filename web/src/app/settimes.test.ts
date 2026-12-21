@@ -31,6 +31,8 @@ test('clock times and the day sheet timeline', () => {
   assert.equal(clockAt('20:30', 2880), '21:18');
   assert.equal(clockAt('23:50', 1200), '00:10');
   const p = plan([S('Een', 1440), S('Twee', 1440), B('15 min'), S('Drie', 2400)]);
+  assert.deepEqual(dayLines({ set_start: '22:15', set_end: '00:15', curfew: '01:00' }, null).map(l => [l.at, l.what]),
+    [['22:15', 'Aanvang'], ['00:15', 'Einde afgesproken set'], ['01:00', 'Uiterlijk klaar']]);
   const lines = dayLines({ load_in: '17:30', soundcheck: '18:15', doors: '20:00', set_start: '20:30', curfew: '23:00' }, p);
   assert.deepEqual(lines.map(l => `${l.at} ${l.what}`), ['17:30 Laden', '18:15 Soundcheck', '20:00 Deuren open', '20:30 Set 1', '21:18 Pauze', '21:33 Set 2', '22:13 Einde', '23:00 Uiterlijk klaar']);
   assert.equal(lines[3].sub, '48 min, 2 liedjes');

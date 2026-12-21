@@ -51,9 +51,10 @@ try {
   await L.click(`#inspB [data-scene="${ev.id}"]`);
   check(await L.until(`return location.pathname.endsWith('/scene/${ev.id}')&&!!document.getElementById('scHost')`), 'Scene link opens the event page with the host form');
   // The jam's instruments are rows of the one list (J57): an instrument and its places.
-  await L.ev(`const fill=(f,l)=>{const ol=f.querySelector('.scinsts');while(ol.children.length<l.length)f.querySelector('[data-sc=addinst]').click();while(ol.children.length>l.length)ol.lastElementChild.remove();l.forEach(([w,n],i)=>{const li=ol.children[i];li.querySelector('select').value=w;li.querySelector('[name=jcap]').value=n||''})};const f=document.getElementById('scHost');f.querySelector('[name=vis][value=hub]').click();f.querySelector('[name=kind]').value='jam';f.elements.kind.dispatchEvent(new Event('change',{bubbles:true}));fill(f,[['gitaar',3],['drums',1]]);
+  await L.ev(`const fill=(f,l)=>{const ol=f.querySelector('.scinsts');while(ol.children.length<l.length)f.querySelector('[data-sc=addinst]').click();while(ol.children.length>l.length)ol.lastElementChild.remove();l.forEach(([w,n],i)=>{const li=ol.children[i];li.querySelector('select').value=w;li.querySelector('[name=jcap]').value=n||''})};const f=document.getElementById('scHost');f.querySelector('[name=vis][value=hub]').click();f.querySelector('[name=kind]').value='jam';f.elements.kind.dispatchEvent(new Event('change',{bubbles:true}));f.elements.level.value='beginners';fill(f,[['gitaar',3],['drums',1]]);
     f.querySelector('[name=region]').value='utrecht';f.querySelector('[name=address]').value='Kerkstraat 12';f.querySelector('[name=blurb]').value='Blues en funk, iedereen welkom';f.requestSubmit()`);
   check(await L.until(`return !!document.querySelector('#scHost .scinst select')&&document.getElementById('scTitle').textContent.includes('Open jam')`), 'host: saved as an open jam on the scene');
+  check(await L.ev(`return document.getElementById('scLevelText').textContent==='Beginners welkom' && !!document.querySelector('[data-sc=share]')`), 'a beginner-friendly evening can be shared by signed-in link');
   check(await L.ev(`return [...document.querySelectorAll('#scHost .scinst select optgroup')].map(g=>g.label).join('|').includes('Blazers')`), 'host: the instruments come from the one list, grouped by family');
   await L.ev(`const fill=(f,l)=>{const ol=f.querySelector('.scinsts');while(ol.children.length<l.length)f.querySelector('[data-sc=addinst]').click();while(ol.children.length>l.length)ol.lastElementChild.remove();l.forEach(([w,n],i)=>{const li=ol.children[i];li.querySelector('select').value=w;li.querySelector('[name=jcap]').value=n||''})};const f=document.getElementById('scHost');fill(f,[['gitaar',2],['drums',1]]);f.querySelector('[name=rules]').value='Speel zacht als een ander soleert.';
     f.elements.monthly_count.value='3'; f.elements.monthly_count.dispatchEvent(new Event('change',{bubbles:true}))`);
@@ -278,5 +279,21 @@ try {
   await L.go(`/b/${W}/scene/${later.event.id}`);
   await L.click('#scNight summary');
   check(await L.ev(`${guitar} return names.join('|')==='Sanne|Sanne' && document.querySelector('.nightpair strong').textContent==='Ronde 1'`),'without a pool only this date’s confirmed players rotate');
+  // The host can also run a separate evening without giving that role to their band.
+  await S.go(`/b/${K}/scene/spelen`);
+  await S.click('#scOrganize');
+  check(await S.until(`const f=document.querySelector('#scNewNight #scHost');return !!f && !f.querySelector('[name=kind] option[value=gig]') && !f.querySelector('[name=public]')`),'organize as a person, gigs and public listing stay with the band');
+  await S.ev(`const f=document.querySelector('#scNewNight #scHost'); f.elements.venue.value='De Kelder'; f.elements.city.value='Zeist'; f.elements.address.value='Bosweg 28'; f.elements.region.value='utrecht'; f.elements.level.value='beginners'; f.querySelector('.scinst select').value='gitaar'; f.requestSubmit()`);
+  check(await S.until(`return document.getElementById('scVenue')?.textContent.includes('Sanne') && !!document.querySelector('#scCancelNight') && !document.querySelector('#scNight')`),'a named organizer, with no band-only tools');
+  const evening = await S.ev(`return document.getElementById('scEvent').dataset.id`);
+  await Kp.go(`/b/${K}/scene/spelen`);
+  check(await Kp.until(`return !!document.querySelector('#scList [data-ev="${evening}"]')`),'the unfiltered evening appears');
+  await Kp.click('#scLevel [data-level=advanced]');
+  check(await Kp.ev(`return !document.querySelector('#scList [data-ev="${evening}"]')`),'an advanced-only filter excludes this event');
+  await Kp.click('#scLevel [data-level=beginners]');
+  await Kp.click(`#scList [data-ev="${evening}"]`);
+  check(await Kp.until(`return document.getElementById('scVenue')?.textContent.includes('Zeist') && !!document.querySelector('[data-report=event]') && !document.querySelector('#scAddress,#scHost,#scFollow')`),'even her bandmate only sees the town and can report the evening');
+  await Kp.click('#scRsvp [type=submit]');
+  check(await Kp.until(`return document.getElementById('scAddress')?.textContent==='Bosweg 28'`),'the address opens after confirmation');
   finish();
 } catch (e) { finish(e) }

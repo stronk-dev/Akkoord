@@ -1,0 +1,17 @@
+{
+  "sections": [
+    {
+      "title": "Brug",
+      "lanes": [
+        {
+          "part": "Blazers",
+          "row": 1,
+          "end": 4,
+          "n": 0
+        }
+      ],
+      "shared": []
+    }
+  ],
+  "warnings": []
+}

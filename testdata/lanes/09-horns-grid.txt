@@ -1,0 +1,4 @@
+[Brug]
+Blazers:
+| F#  A  B  . | G  .  .  . |
+| F   .  .  . | C  .  G  . |

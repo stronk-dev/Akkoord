@@ -1,9 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { practiceKey, takeFor, takeLine, specific, sameTake, type PracticeTake } from './practicetake.ts';
+import { practiceKey, runTake, takeFor, takeLine, specific, sameTake, type PracticeTake } from './practicetake.ts';
 import { toR, toV } from './playline.ts';
 
 const t: PracticeTake = { kind:'session', recording: 11, chapter: 'b', day:'2026-10-12', title:'Intro', name:'Eerste', start:4, end:17, skips:[{start:8,end:12}], audio_rev:1 };
+test('a set run pins the right chapter and never substitutes after access is lost', () => {
+  const personal = {...t, recording:12, private:true};
+  const fresh = {...t, kind:'take' as const, recording:13};
+  const ref = {...t, chapter:'c', reference:true};
+  assert.equal(runTake([personal,t]),undefined);
+  assert.equal(runTake([personal,t,fresh]),fresh);
+  assert.equal(runTake([fresh,t,ref]),ref);
+  assert.equal(runTake([fresh,t,ref],{id:11,chapter:'b'}),t);
+  assert.equal(runTake([fresh,t],{id:11,chapter:'c'}),undefined);
+  assert.equal(runTake([fresh,personal],{id:12,chapter:'b'}),undefined);
+});
+
 test('a changing shortcut and a pinned run-through are different choices', () => {
   const earlier = { ...t, chapter:'a', reference:true, good:true };
   const helper = { ...t, recording:12, private:true, helping:true };

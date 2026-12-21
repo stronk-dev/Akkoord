@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -27,12 +28,14 @@ import (
 
 // LineupSlot is one part of a line-up; Member 0 is open (nobody assigned).
 type LineupSlot struct {
-	Role   string `json:"role"`
-	Member int64  `json:"member,omitempty"`
+	Role    string `json:"role"`
+	Member  int64  `json:"member,omitempty"`
+	Lead    bool   `json:"lead,omitempty"`
+	OwnPart bool   `json:"own_part"`
 }
 
 // LineupMax: the most parts a line-up holds.
-const LineupMax = 16
+const LineupMax = 192
 
 // ErrLineup: a line-up with a part nobody can name or a player outside the band.
 var ErrLineup = errors.New("invalid line-up")
@@ -54,7 +57,7 @@ func (s *Store) BandLineup(ctx context.Context, ws int64) ([]LineupSlot, bool, e
 }
 
 func bandLineup(ctx context.Context, q queryer, ws int64) ([]LineupSlot, bool, error) {
-	out, err := lineupRows(ctx, q, `SELECT role, coalesce(member_id, 0) FROM band_lineup WHERE workspace_id = ? ORDER BY pos, id`, ws)
+	out, err := lineupRows(ctx, q, `SELECT role, coalesce(member_id, 0), lead, own_part FROM band_lineup WHERE workspace_id = ? ORDER BY pos, id`, ws)
 	if err != nil || len(out) > 0 {
 		return out, len(out) > 0, err
 	}
@@ -64,7 +67,7 @@ func bandLineup(ctx context.Context, q queryer, ws int64) ([]LineupSlot, bool, e
 
 // dateLineup: one date's line-up (its own copy, else the standing one) inside q.
 func dateLineup(ctx context.Context, q queryer, ws, ev int64) ([]LineupSlot, bool, error) {
-	own, err := lineupRows(ctx, q, `SELECT role, coalesce(member_id, 0) FROM event_lineup WHERE workspace_id = ? AND event_id = ? ORDER BY pos, id`, ws, ev)
+	own, err := lineupRows(ctx, q, `SELECT role, coalesce(member_id, 0), lead, own_part FROM event_lineup WHERE workspace_id = ? AND event_id = ? ORDER BY pos, id`, ws, ev)
 	if err != nil || len(own) > 0 {
 		return own, len(own) > 0, err
 	}
@@ -78,7 +81,7 @@ func writeDateLineup(ctx context.Context, q queryer, ws, ev int64, slots []Lineu
 		return err
 	}
 	for i, sl := range slots {
-		if _, err := q.ExecContext(ctx, `INSERT INTO event_lineup(workspace_id, event_id, pos, role, member_id) VALUES (?,?,?,?,?)`, ws, ev, i, sl.Role, nullable(sl.Member)); err != nil {
+		if _, err := q.ExecContext(ctx, `INSERT INTO event_lineup(workspace_id, event_id, pos, role, member_id, lead, own_part) VALUES (?,?,?,?,?,?,?)`, ws, ev, i, sl.Role, nullable(sl.Member), sl.Lead, sl.OwnPart); err != nil {
 			return err
 		}
 	}
@@ -117,14 +120,16 @@ func placeOnPart(ctx context.Context, q queryer, ws, ev int64, role string, memb
 // singer who plays guitar: zang and gitaar), in member order; a lid without
 // a usual role plays along without a part name.
 func autoLineup(ctx context.Context, q queryer, ws int64) ([]LineupSlot, error) {
-	all, err := lineupRows(ctx, q, `SELECT coalesce(r.role, ''), m.id FROM members m LEFT JOIN member_roles r ON r.member_id = m.id AND r.usual = 1
+	all, err := lineupRows(ctx, q, `SELECT coalesce(r.role, ''), m.id, 0, 0 FROM members m LEFT JOIN member_roles r ON r.member_id = m.id AND r.usual = 1
 		WHERE m.workspace_id = ? AND m.removed_at IS NULL AND m.tier = 'lid'
 		AND NOT EXISTS (SELECT 1 FROM memoriam x WHERE x.member_id = m.id AND x.set_at IS NOT NULL) ORDER BY m.id, r.role`, ws)
 	if err != nil {
 		return nil, err
 	}
 	out := all[:0]
-	for _, sl := range all { // "bas" and "basgitaar" of one lid are one part
+	for _, sl := range all {
+		sl.OwnPart = DefaultVoicePart(sl.Role)
+		// "bas" and "basgitaar" of one lid are one part
 		if !slices.ContainsFunc(out, func(x LineupSlot) bool { return x.Member == sl.Member && NormRole(x.Role) == NormRole(sl.Role) }) {
 			out = append(out, sl)
 		}
@@ -153,7 +158,7 @@ func (s *Store) EventLineups(ctx context.Context, ws int64, ids []int64) (map[in
 	for _, id := range ids {
 		args = append(args, id)
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT event_id, role, coalesce(member_id, 0) FROM event_lineup WHERE workspace_id = ? AND event_id IN (`+
+	rows, err := s.DB.QueryContext(ctx, `SELECT event_id, role, coalesce(member_id, 0), lead, own_part FROM event_lineup WHERE workspace_id = ? AND event_id IN (`+
 		strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`) ORDER BY event_id, pos, id`, args...)
 	if err != nil {
 		return nil, nil, err
@@ -162,7 +167,7 @@ func (s *Store) EventLineups(ctx context.Context, ws int64, ids []int64) (map[in
 	for rows.Next() {
 		var ev int64
 		var sl LineupSlot
-		if err := rows.Scan(&ev, &sl.Role, &sl.Member); err != nil {
+		if err := rows.Scan(&ev, &sl.Role, &sl.Member, &sl.Lead, &sl.OwnPart); err != nil {
 			return nil, nil, err
 		}
 		out[ev], own[ev] = append(out[ev], sl), true
@@ -186,19 +191,51 @@ func (s *Store) EventLineup(ctx context.Context, ws, ev int64) ([]LineupSlot, bo
 	return l[ev], own[ev], err
 }
 
-// SetBandLineup saves the standing line-up; none goes back to automatic.
+// GroupByMember orders each person's parts with their main one first.
+// Unassigned parts retain their separate identities after the players.
+type LineupPerson struct {
+	Member int64
+	Slots  []LineupSlot
+}
+
+func GroupByMember(slots []LineupSlot) []LineupPerson {
+	var people, open []LineupPerson
+	seen := map[int64]int{}
+	for _, sl := range slots {
+		if sl.Member == 0 {
+			open = append(open, LineupPerson{Slots: []LineupSlot{sl}})
+			continue
+		}
+		i, ok := seen[sl.Member]
+		if !ok {
+			i = len(people)
+			seen[sl.Member] = i
+			people = append(people, LineupPerson{Member: sl.Member})
+		}
+		p := &people[i]
+		if sl.Lead {
+			p.Slots = append([]LineupSlot{sl}, p.Slots...)
+		} else {
+			p.Slots = append(p.Slots, sl)
+		}
+	}
+	return append(people, open...)
+}
+
+// Profile choices name their vocal part directly. A second voice is optional.
+func DefaultVoicePart(role string) bool {
+	return instruments.FamilyOf(role) == "vocals" && instruments.Word(role) != "tweede stem"
+}
+
 func (s *Store) SetBandLineup(ctx context.Context, ws int64, slots []LineupSlot) error {
-	return s.saveLineup(ctx, ws, `DELETE FROM band_lineup WHERE workspace_id = ?`, ws,
-		`INSERT INTO band_lineup(workspace_id, pos, role, member_id) VALUES (?,?,?,?)`, nil, slots)
+	return s.SaveLineup(ctx, Member{Workspace: Workspace{ID: ws}}, 0, slots, nil)
 }
 
-// SetEventLineup gives event ev its own line-up; none follows the standing one again.
-func (s *Store) SetEventLineup(ctx context.Context, ws, ev int64, slots []LineupSlot) error {
-	return s.saveLineup(ctx, ws, `DELETE FROM event_lineup WHERE event_id = ?`, ev,
-		`INSERT INTO event_lineup(workspace_id, pos, role, member_id, event_id) VALUES (?,?,?,?,?)`, &ev, slots)
-}
-
-func (s *Store) saveLineup(ctx context.Context, ws int64, del string, key int64, ins string, ev *int64, slots []LineupSlot) error {
+// SaveLineup compares the original slots in the same transaction, so an
+// open editor cannot overwrite another member's changes. Only a standing
+// edit changes profiles. Date copies have independent parts and players.
+func (s *Store) SaveLineup(ctx context.Context, actor Member, ev int64, slots, base []LineupSlot) error {
+	ws := actor.Workspace.ID
 	if len(slots) > LineupMax {
 		return ErrLineup
 	}
@@ -207,17 +244,21 @@ func (s *Store) saveLineup(ctx context.Context, ws int64, del string, key int64,
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, del, key); err != nil {
-		return err
-	}
 	words, err := roleVocab(ctx, tx, ws)
 	if err != nil {
 		return err
 	}
 	vocab := vocabRoles(words)
+	before, _, err := dateLineup(ctx, tx, ws, ev)
+	if err != nil {
+		return err
+	}
+	matchSlots(vocab, before)
+	if base != nil && !slices.Equal(base, before) {
+		return ErrStale
+	}
+	slots = slices.Clone(slots)
 	for i, sl := range slots {
-		// A part is named from the band's vocabulary; a role that matches
-		// nothing (typed before, or a new one) is kept as typed.
 		if r, ok := MatchRole(sl.Role, vocab); ok {
 			sl.Role = r
 		} else {
@@ -226,27 +267,87 @@ func (s *Store) saveLineup(ctx context.Context, ws int64, del string, key int64,
 		if len([]rune(sl.Role)) > 40 || (sl.Role == "" && sl.Member == 0) {
 			return ErrLineup
 		}
-		var member any
 		if sl.Member != 0 {
 			var ok bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members WHERE id = ? AND workspace_id = ? AND removed_at IS NULL AND tier IN ('lid', 'invaller'))`,
-				sl.Member, ws).Scan(&ok); err != nil {
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members m WHERE id=? AND workspace_id=? AND removed_at IS NULL AND (tier='lid' OR (?<>0 AND tier='invaller')) AND NOT EXISTS (SELECT 1 FROM memoriam x WHERE x.member_id=m.id AND x.set_at IS NOT NULL))`, sl.Member, ws, ev).Scan(&ok); err != nil {
 				return err
 			}
 			if !ok {
 				return ErrLineup
 			}
-			member = sl.Member
 		}
-		args := []any{ws, i, sl.Role, member}
-		if ev != nil {
-			args = append(args, *ev)
+		slots[i] = sl
+	}
+	if ev != 0 {
+		if err := writeDateLineup(ctx, tx, ws, ev, slots); err != nil {
+			return err
 		}
-		if _, err := tx.ExecContext(ctx, ins, args...); err != nil {
+		return tx.Commit()
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM band_lineup WHERE workspace_id=?`, ws); err != nil {
+		return err
+	}
+	for i, sl := range slots {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO band_lineup(workspace_id,pos,role,member_id,lead,own_part) VALUES(?,?,?,?,?,?)`, ws, i, sl.Role, nullable(sl.Member), sl.Lead, sl.OwnPart); err != nil {
 			return err
 		}
 	}
-	return tx.Commit()
+	var changed []int64
+	if actor.ID != 0 && len(slots) > 0 {
+		// Compare each person, ignoring a change in the order of the rows.
+		old := map[int64][]LineupSlot{}
+		next := map[int64][]LineupSlot{}
+		for _, p := range GroupByMember(before) {
+			if p.Member > 0 {
+				old[p.Member] = p.Slots
+			}
+		}
+		for _, p := range GroupByMember(slots) {
+			if p.Member > 0 {
+				next[p.Member] = p.Slots
+				if _, exists := old[p.Member]; !exists {
+					old[p.Member] = nil
+				}
+			}
+		}
+		for id, prev := range old {
+			if slices.Equal(prev, next[id]) {
+				continue
+			}
+			res, err := tx.ExecContext(ctx, `UPDATE member_roles SET usual=0 WHERE member_id=? AND member_id IN (SELECT id FROM members WHERE workspace_id=? AND tier='lid' AND removed_at IS NULL)`, id, ws)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 && len(next[id]) == 0 {
+				continue
+			}
+			for _, sl := range next[id] {
+				if sl.Role == "" {
+					continue
+				}
+				if _, err := tx.ExecContext(ctx, `INSERT INTO member_roles(member_id,role,usual) VALUES (?,?,1) ON CONFLICT(member_id,role) DO UPDATE SET usual=1`, id, sl.Role); err != nil {
+					return err
+				}
+			}
+			if id == actor.ID {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO notices(member_id,kind,by_member,created_at) VALUES(?,'roles',?,?)`, id, actor.ID, nowMS()); err != nil {
+				return err
+			}
+			if err := s.logTx(ctx, tx, Actor{Account: actor.Account, Name: actor.DisplayName}, "roles", fmt.Sprintf("member %d", id), ""); err != nil {
+				return err
+			}
+			changed = append(changed, id)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	for _, id := range changed {
+		s.noticed(0, id, 0)
+	}
+	return nil
 }
 
 // LineupFromRoles: a standing line-up from a list of parts, each played by
@@ -260,7 +361,7 @@ func (s *Store) LineupFromRoles(ctx context.Context, ws int64, roles []string) (
 	out := []LineupSlot{}
 	used := map[int64]bool{}
 	for _, r := range roles {
-		sl := LineupSlot{Role: r}
+		sl := LineupSlot{Role: r, OwnPart: DefaultVoicePart(r)}
 		pick := func(ok func(Member) bool) {
 			for _, m := range ms {
 				if sl.Member == 0 && !used[m.ID] && !m.Memoriam && ok(m) {
@@ -289,7 +390,7 @@ func lineupRows(ctx context.Context, db queryer, q string, args ...any) ([]Lineu
 	out := []LineupSlot{}
 	for rows.Next() {
 		var sl LineupSlot
-		if err := rows.Scan(&sl.Role, &sl.Member); err != nil {
+		if err := rows.Scan(&sl.Role, &sl.Member, &sl.Lead, &sl.OwnPart); err != nil {
 			return nil, err
 		}
 		out = append(out, sl)
@@ -309,12 +410,13 @@ type SlotPlayer struct {
 
 // Slot states, as the planner names them.
 const (
-	SlotPlays   = "speelt"    // the assigned player said kan
-	SlotOver    = "over"      // someone else of the band who plays it said kan
-	SlotSub     = "invaller"  // a substitute was found for it (Invaller zoeken)
-	SlotMaybe   = "misschien" // the assigned player said misschien
-	SlotWaiting = "wacht"     // the assigned player has not answered
-	SlotOpen    = "open"      // nobody plays it (kan niet, or nobody assigned)
+	SlotOptional = "optioneel"
+	SlotPlays    = "speelt"    // the assigned player said kan
+	SlotOver     = "over"      // someone else of the band who plays it said kan
+	SlotSub      = "invaller"  // a substitute was found for it (Invaller zoeken)
+	SlotMaybe    = "misschien" // the assigned player said misschien
+	SlotWaiting  = "wacht"     // the assigned player has not answered
+	SlotOpen     = "open"      // nobody plays it (kan niet, or nobody assigned)
 )
 
 // SlotState is one part read with the answers: who plays it (By) and how.
@@ -356,6 +458,10 @@ func ResolveLineup(slots []LineupSlot, players []SlotPlayer, answer func(int64) 
 		if out[i].State != SlotOpen {
 			continue
 		}
+		if !out[i].OwnPart && instruments.FamilyOf(out[i].Role) == "vocals" {
+			out[i].State = SlotOptional
+			continue
+		}
 		for _, p := range players {
 			if used[p.ID] || answer(p.ID) != "kan" || !slices.ContainsFunc(p.Roles, func(r string) bool { return RoleMeets(out[i].Role, r) }) {
 				continue
@@ -382,7 +488,7 @@ func ResolveLineup(slots []LineupSlot, players []SlotPlayer, answer func(int64) 
 	}
 	complete = len(out) > 0
 	for _, x := range out {
-		if x.State != SlotPlays && x.State != SlotOver && x.State != SlotSub {
+		if x.State != SlotOptional && x.State != SlotPlays && x.State != SlotOver && x.State != SlotSub {
 			complete = false
 		}
 	}
@@ -509,9 +615,9 @@ func (s *Store) TakeOverPart(ctx context.Context, m Member, ev int64, role strin
 		if open < 0 {
 			return ErrConflict
 		}
-		for i := range slots { // one part per person on a date
-			if i != open && slots[i].Member == m.ID {
-				slots[i].Member = 0
+		for i := range slots {
+			if i != open && slots[i].Member == m.ID && instruments.FamilyOf(role) != "vocals" && instruments.FamilyOf(slots[i].Role) != "vocals" && slots[i].Role != "" {
+				return ErrConflict
 			}
 		}
 		slots[open].Member = m.ID

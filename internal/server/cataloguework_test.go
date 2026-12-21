@@ -368,7 +368,7 @@ func TestCatalogueOverMachineLink(t *testing.T) {
 	if s.catalogueOffered() {
 		t.Fatal("catalogue offered without the duty")
 	}
-	want(t, r.ad.do("PUT", "/api/admin/machines/"+mid+"/duties", map[string]any{"subject": "class:catalogue", "on": true}, nil), 200)
+
 	ws, _ := s.st.CreateWorkspace(ctx, "Test")
 	a := joined(t, ts, s.st, ws, "Anna")
 	makeAdmin(t, s.st, a)
@@ -380,12 +380,31 @@ func TestCatalogueOverMachineLink(t *testing.T) {
 			}
 		}
 	}
-	wait("catalogue offered", s.catalogueOffered)
+
 	c, _ := s.st.Catalogue(ctx)
 	c.MusicBrainz = true
 	want(t, a.do("PUT", "/api/admin/catalogue", c, nil), 200)
 	wait("local build", func() bool { return ready(catalogue.Config{MusicBrainz: true}, s.localStatus(ctx)) })
-	want(t, a.do("POST", "/api/admin/catalogue/location", map[string]string{"where": "worker"}, nil), 200)
+	url := "/api/admin/machines/" + mid + "/duties"
+	in := map[string]any{"subject": "class:catalogue", "on": true, "rev": r.machine(mid).Rev, "where": "worker", "preview": true}
+	var review struct {
+		Plan string
+		Need uint64
+	}
+	want(t, r.ad.do("PUT", url, in, &review), 200)
+	if review.Plan == "" || review.Need == 0 || s.catalogueOnMachine(ctx) || s.catalogueOffered() {
+		t.Fatal("preview assigned a duty or failed to estimate the build")
+	}
+	in["preview"], in["plan"] = false, "old"
+	want(t, r.ad.do("PUT", url, in, nil), 409)
+	if s.catalogueOnMachine(ctx) || s.catalogueOffered() {
+		t.Fatal("invalid confirmation changed placement")
+	}
+	in["plan"] = review.Plan
+	want(t, r.ad.do("PUT", url, in, nil), 200)
+	wait("catalogue offered", s.catalogueOffered)
+	want(t, r.ad.do("PUT", url, in, nil), 409)
+
 	wait("switch", func() bool { return s.catalogueWhere(ctx).Where == "worker" })
 	search := func() (out struct {
 		Results   []catalogue.Recording

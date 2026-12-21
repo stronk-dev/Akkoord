@@ -57,10 +57,11 @@ func (s *server) getInvite(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) join(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Token string `json:"token"`
-		Name  string `json:"name"`
-		Force bool   `json:"force"` // join as a new member even if the name exists
-		Age16 bool   `json:"age16"` // "Ik ben 16 of ouder": needed for a new account (U12)
+		ExpectedAccount *int64 `json:"expected_account"` // optional for clients predating the sign-in choice
+		Token           string `json:"token"`
+		Name            string `json:"name"`
+		Force           bool   `json:"force"` // join as a new member even if the name exists
+		Age16           bool   `json:"age16"` // "Ik ben 16 of ouder": needed for a new account (U12)
 		// A musician invite (accountinvites.go): what goes on the card, which stays off.
 		Instruments []string `json:"instruments"`
 		Region      string   `json:"region"`
@@ -74,6 +75,12 @@ func (s *server) join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	acct := s.signedInAccount(r)
+	// The confirmation in an open tab may have become stale. Re-read the
+	// invitation with the current session before using its token.
+	if req.ExpectedAccount != nil && *req.ExpectedAccount != acct {
+		writeJSON(w, http.StatusConflict, map[string]bool{"session_changed": true})
+		return
+	}
 	// Same name as a member: probably them on a new device. Warn first.
 	// (Signed in, the person is never a duplicate of themselves.)
 	if name != "" && !req.Force && acct == 0 {
