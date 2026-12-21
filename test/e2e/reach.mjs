@@ -316,6 +316,7 @@ async function arrive(p, j, vp, from, tag, all) {
     if (j.darkTheme) await p.send('Emulation.setEmulatedMedia', { features:[{name:'prefers-color-scheme', value:'dark'}] });
     if (j.prep) await j.prep(p);
     await open(p, from);
+    if(j.afterOpen)await j.afterOpen(p);
     const steps = all.filter(s => !s.vp || s.vp === vp[0]);
     for (const s of steps) {
       const r = await runStep(p, s, vp);

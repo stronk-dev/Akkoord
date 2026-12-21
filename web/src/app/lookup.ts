@@ -1,5 +1,6 @@
 // The Akkoord API wrapper is for same-origin catalogue requests only.
 // Explicit browser requests to LRCLIB must never carry application headers.
+import {t} from './i18n.ts';
 import { api, app, type Me } from './core.ts';
 import type { Chart } from '../song/schemes.ts';
 import {bindLinks,discover,progressionBody,type FindContext} from './songfind.ts';
@@ -97,7 +98,13 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
   const offer=bindLinks(linkPanel,ctx,url=>void byURL(url));
   const existing=(ctx.current?.meta.link||'').split('\n').map(trackURL).find(l=>l.startsWith('https://open.spotify.com/track/'));
   const current=(token:number)=>token===generation&&form.isConnected&&!!who&&app.me?.id===who.id&&app.me?.workspace.id===who.workspace.id;
+  // Keep a single in-flight local search for this explicit query. An
+  // exact track discovered after the pick can refine it locally without
+  // doing a second external title search.
+  let localCharts:ReturnType<typeof discover>|undefined;
   const reset = () => {
+    localCharts=undefined;
+    active?.abort(); active=undefined;fields.disabled=false;
     notice.textContent='';
     generation++; status.textContent=''; results.replaceChildren(); panel.replaceChildren();
     manual.textContent=manualLabel;
@@ -112,8 +119,10 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     const requested=artist.value.trim();
     panel.textContent='Akkoorden zoeken…';
     // The server's chord catalogue by every proven path, next to the timed charts.
-    const [result,cat]=await Promise.all([lookup(requested,title.value.trim()),
-      discover({artist:requested,title:title.value.trim(),...(existing?{spotify:existing}:{}),wide:true},true) as Promise<Awaited<ReturnType<typeof discover>>&{chart_note?:string}>]);
+    const song={artist:requested,title:title.value.trim()};
+    const same=match(song.title,ctx.current?.title||'')&&match(song.artist,ctx.current?.artist||'');
+    localCharts=discover({...song,...(same&&existing?{spotify:existing}:{}),...(!only?{wide:true}:{})},true);
+    const [result,cat]=await Promise.all([lookup(requested,song.title),localCharts]);
     if (token!==generation || !form.isConnected) return [];
     const list=result?.charts??[];
     const catalogue=(cat.charts||[]).filter(c=>progressionBody(c));
@@ -209,7 +218,8 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
       offer(hit);return;
     }
     const spotify=trackURL(hit.spotify||'')||trackURL(more?.results.find(r=>r.source==='Spotify'&&r.match==='zeker')?.spotify||'')||(same?existing:undefined);
-    const local=await discover({...song,spotify,wide:true},true);
+    const original=match(song.title,ctx.current?.title||'')&&match(song.artist,ctx.current?.artist||'')?existing:undefined;
+    const local=await (same&&localCharts&&spotify===original?localCharts:discover({...song,spotify},true));
     if(!current(token)||pick!==selection)return;
     preview(source,charts,undefined,{hit,progressions:local.charts||[],found:more});
   }
@@ -252,7 +262,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     const loop = document.querySelector<HTMLDetailsElement>('#imLoop');
     if (loop) loop.open = true;
   };
-  async function run(path: string, done: (value: any)=>void) {
+  async function run(path: string, done: (value: any)=>void, skip?:()=>void) {
     if (active||!who) return;
     const controller = active = new AbortController();
     const timeout = setTimeout(()=>controller.abort(),18000);
@@ -264,6 +274,11 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     } catch (e) {
       if (active===controller) status.textContent = e instanceof TypeError || e instanceof DOMException || e instanceof SyntaxError ?
         'Verbinding met LRCLIB mislukt. Probeer opnieuw of gebruik een bestand.' : (e as Error).message;
+      if(active===controller&&skip){
+        const button=document.createElement('button');
+        button.type='button';button.className='sm';button.textContent=t('cover.skipWords');
+        button.onclick=skip;status.append(' ',button);
+      }
     } finally {
       clearTimeout(timeout);
       if (active===controller) { fields.disabled=false; active=undefined }
@@ -315,13 +330,23 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
       item.append(sub);
       const metadataOnly = r.instrumental || !(r.hasSyncedLyrics || r.hasPlainLyrics);
       if (metadataOnly) badge.textContent='Blad maken';
-      if(r.hit){
-        badge.textContent=r.hit.source;
+      if(r.hit||!ctx.linksOnly){
+        if(r.hit)badge.textContent=r.hit.source;
         const tags=document.createElement('span');
         tags.className='imTags';
-        for(const text of [r.id<0||r.instrumental?'':r.hasSyncedLyrics?'Tekst met tijdcodes':r.hasPlainLyrics?'Tekst zonder tijdcodes':'Geen tekst',r.hit.isrc?'ISRC':'']){
+        for(const text of [r.id<0||r.instrumental?'':r.hasSyncedLyrics?'Tekst met tijdcodes':r.hasPlainLyrics?'Tekst zonder tijdcodes':'Geen tekst',r.hit?.isrc?'ISRC':'',r.hit?.spotify?'Spotify':'',r.hit?.youtube?'YouTube':'']){
           if(!text)continue;
           const tag=document.createElement('span');tag.textContent=text;tags.append(tag);
+        }
+        if(!ctx.linksOnly&&sameTitle&&sameArtist){
+          const token=generation;
+          void Promise.all([found,localCharts]).then(([charts,local])=>{
+            if(token!==generation||!item.isConnected)return;
+            if(charts.length||local?.charts?.some(c=>progressionBody(c))){
+              const tag=document.createElement('span');tag.textContent=t('cover.proposal');tags.append(tag);
+              if(!tags.isConnected)item.append(tags);
+            }
+          });
         }
         if(tags.childElementCount)item.append(tags);
       }
@@ -333,7 +358,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
           return withoutText({...r,instrumental:!!record.instrumental});
         if (typeof trackName!=='string' || typeof artistName!=='string') throw new Error('Onverwacht antwoord van LRCLIB.');
         return selected({...r,trackName,artistName},JSON.stringify({trackName,artistName,duration,lyricsfile,...(timed ? {syncedLyrics} : {plainLyrics})}));
-      });
+      },()=>withoutText(r));
       results.append(item);
     }
     status.textContent = seen.size ? 'Kies een opname op basis van album en duur.' : 'Niets gevonden. Probeer een kortere titel of maak een blad zonder tekst.';
@@ -357,7 +382,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     // One recording search: MusicBrainz (the local index first), next to
     // LRCLIB for the text. Each other service is searched in its own slot.
     const [data]=await Promise.all([
-      discover(local?{...song,spotify}:{...song,service:'musicbrainz'},local),
+      local?(localCharts??discover({...song,spotify},true)):discover({...song,service:'musicbrainz'}),
       !ctx.linksOnly&&!local&&song.artist?run('v2/search?'+new URLSearchParams({track_name:song.title,artist_name:song.artist}),value=>{if(Array.isArray(value))rows=value}):undefined
     ]);
     if(!current(token))return;
@@ -367,7 +392,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
     if(error&&error!=='Opnames zoeken…')status.textContent=error;
     else if(local&&!data.results.length)status.textContent=ctx.linksOnly?'Geen lokale afspeellink gevonden. Plak zelf een link.':'';
     notice.textContent=(data.warnings||[]).join(' ');
-    if(local&&data.charts?.length&&!data.results.length){
+    if(local&&!ctx.linksOnly&&data.charts?.length&&!data.results.length){
       const h={...song,source:data.charts[0].source};
       show([],[h]);
     }

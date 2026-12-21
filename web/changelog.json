@@ -1,11 +1,11 @@
 [
   {
-    "id": "2026-12-21-onderweg",
+    "id": "2026-12-21-cover",
     "date": "2026-12-21",
-    "title": "Luister onderweg zonder internet",
+    "title": "Een cover toevoegen met één zoekopdracht",
     "items": [
-      "Kies in Luisteren bij Jouw lijst voor Bewaren voor onderweg. Je kunt ook één nummer bewaren via het menu ernaast.",
-      "Je kunt de muziek tot 30 dagen op dit apparaat afspelen, ook als je geen bereik hebt."
+      "Typ artiest – titel in Liedjes of kies Opzoeken bij + Liedje. Kies de opname en bekijk de tekst, akkoorden en links samen voordat je iets bewaart.",
+      "Na het bewaren kun je op hetzelfde liedje verder met Bronnen en Aanvullen."
     ]
   },
   {
@@ -15,6 +15,15 @@
     "items": [
       "Kies bij Bewerken → Gereedschap voor Akkoorden hier opnieuw of Tekst hier ophalen. Tik een regel of sectiekop aan en kies een bron of plak zelf een fragment.",
       "Je ziet de oude en nieuwe regels in het voorstel. Kies per regel wat je overneemt. De rest van je liedje blijft staan."
+    ]
+  },
+  {
+    "id": "2026-12-21-onderweg",
+    "date": "2026-12-21",
+    "title": "Luister onderweg zonder internet",
+    "items": [
+      "Kies in Luisteren bij Jouw lijst voor Bewaren voor onderweg. Je kunt ook één nummer bewaren via het menu ernaast.",
+      "Je kunt de muziek tot 30 dagen op dit apparaat afspelen, ook als je geen bereik hebt."
     ]
   },
   {

@@ -23,6 +23,7 @@
 // Personas (reach.mjs): leider Sanne, lid Jules, nieuw Kees, invaller Vera,
 // uitgenodigd Mila (joined through an invite link in the fixture), aanhang Joris, zonderband Femke, muzikantnieuw Puck, tweebands Anna, admin Noor, beheerzonderband Olaf (admin in no band), moderator Finn,
 // bemiddelaar Marit, organisator Olga, bezoeker (signed out), leerling.
+import {coverLookup} from './cover-fixture.mjs';
 const nav = (name, o = {}) => ({ op: 'nav', name, ...o });
 const tap = (spec, o = {}) => ({ op: 'tap', spec, ...o });
 const ctx = (spec, o = {}) => ({ op: 'ctx', spec, ...o });
@@ -168,6 +169,7 @@ export const JOURNEYS = c => {
     if (!o.none && !o.goal) throw Error(`journey ${id}: a goal (the answer itself) or none (why there is no path)`);
     return { id, persona, freq, device, title, budget: BUDGET[freq], fold: ['daily', 'weekly', 'once'].includes(freq), ...o };
   };
+  const coverSearch=[type('#sFind','Dwaallicht – Zon op de kade'),tap('#sList [data-find-cover]'),tap('#imHits button')];
   const day = d => `.pday[data-day="${d}"]`;
   // The date opens the appointment, the separate answer button opens the day sheet.
   const daySheet = (_d, ev) => [...upcoming, tap(`#agList [data-gig="${ev}"] .aganswer`)];
@@ -592,6 +594,13 @@ export const JOURNEYS = c => {
     J('lid-meetikken', 'lid', 'rare', 'desk', 'Tap the first beats so the chord rows get bar lines (Meetikken)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Song → Meespelen → Meetikken, or Bewerken → Aanvullen → Meetikken', none: 'needs a source that plays (a take, a file or a link); covered by meetikken.mjs: from the song 3 taps at 1440 (Meespelen, source, Meetikken), 4 at 390 (Meer)' }),
     J('lid-addsong', 'lid', 'monthly', 'desk', 'Add a new song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Liedjes → Liedje toevoegen', act: true,
       steps: [...songs], goal: '#sAdd' }),
+    // Sunday at a desk. The answer is the reviewed sheet with words,
+    // a matching chart and a playable link, before the irreversible save.
+    J('lid-cover-zoeken','lid','monthly','desk','Review a cover with lyrics, chords and a playable link from one recording search',{
+      moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Liedjes → Artiest – Titel → Zoek tekst, akkoorden en links → opname',
+      afterOpen:coverLookup,steps:[...songs,...coverSearch],
+      trigger:{kind:'Checking the repertoire for a new cover',path:'/liedjes',steps:coverSearch},
+      goal:'#imReview:has(#imWords:checked):has(#imChoices input[data-slot=youtube]:checked) #imSheet .imPair b' }),
     // K84: Sunday at the desk, a cover with chords from one site and words from another: the preview says which chords to check.
     // A desk import requires a preview. The initial trip to Liedjes counts,
     // even though the monthly target fits once the musician is in the list.

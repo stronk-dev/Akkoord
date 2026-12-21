@@ -27,6 +27,7 @@ import { FILL } from '../song/anchor.ts';
 import { chordStrip, renamedPicks, resolve, pick, transposeSheet, sectionChords, withOrn, type Grip, type StripItem } from '../song/resolve.ts';
 import { sheetStrip, ORN_LEGEND, planHead } from '../song/strip.ts';
 import { songOrn, toggleOrn, ornGrip, ornKey, ornTitle } from '../song/versiering.ts';
+import {coverQuery} from '../song/cover.ts';
 import { bindImport, importDialog } from './import.ts';
 import { bindChordProPaste, chordProButtons, chordProAction } from './chordpro.ts';
 import { useTuning, parseTuning } from '../music/tuning.ts';
@@ -1356,7 +1357,8 @@ function rowMeta(id: number, st: string, played: ReturnType<typeof playedSummary
     learn !== undefined ? `<span class="sl-learn${learn ? ' done' : ''}">${icon(learn ? 'check' : 'list', '')}${tr(learn ? 'songs.learnDone' : 'songs.learnTodo')}</span>` : ''}</span>`;
 }
 function drawList() {
-  const q = $<HTMLInputElement>('sFind').value.trim().toLowerCase();
+  const raw=$<HTMLInputElement>('sFind').value.trim(), q=raw.toLowerCase();
+  const cover=coverQuery(raw);
   const match = (t: string) => !q || t.toLowerCase().includes(q);
   const played = app.me && full() ? playedSummary(drawMeta) : null;
   const item = (key: string, title: string, sub: string, on: boolean, st = '', sample = false, versions = 0) =>
@@ -1370,12 +1372,22 @@ function drawList() {
     const playing = band.filter(inPlay);
     const stale = staleList(view.filter, playing.filter(s => match(s.title + ' ' + s.artist)), drawList);
     const bare = bareList(view.filter, playing.filter(s => match(s.title + ' ' + s.artist)), drawList);
-    const bs = stale?.map(x => x.song) ?? bare ?? band.filter(s => match(s.title + ' ' + s.artist) && (view.filter ? s.status === view.filter : q || inPlay(s)))
+    const matches=(s:Info)=>match(s.title+' '+s.artist)||!!cover&&s.artist?.toLowerCase()===cover.artist.toLowerCase()&&s.title.toLowerCase()===cover.title.toLowerCase();
+    const bs = stale?.map(x => x.song) ?? bare ?? band.filter(s => matches(s) && (view.filter ? s.status === view.filter : q || inPlay(s)))
       .sort((a, b) => (a.title || '').localeCompare(b.title || '', locale()));
     if (!q && !view.filter) h += dupeHint();
     if (bare && full()) h += bareBar(bs.length);
     h += `<ul>` + (bs.map((s, i) => item('b' + s.id, s.title, [s.artist, s.key, stale?.[i].sub].filter(Boolean).join(' · '), cur?.kind === 'band' && cur.id === s.id, s.status, s.sample, s.versions ?? 0)).join('') ||
       (bare && bareLoading() ? `<li class="small pad">${tr('songs.checking')}</li>` : band.length ? `<li class="small pad">${tr('songs.nothingFound')}</li>` : `<li class="emptyl"><akkoord-mascot follow></akkoord-mascot><span>${tr('songs.emptyFirst')}</span><span class="row"><button class="sm" data-empty="import" data-tip="${tr('songs.importTip')}">${icon('upload')} ${tr('songs.import')}</button>${may('beheer') ? `<button class="sm" data-smp="add" data-tip="${tr('songs.samplesAddTip')}">${icon('plus')} ${tr('songs.samplesAdd')}</button>` : ''}</span></li>`)) + '</ul>';
+    // A list filter never sends a query. Only an explicit artist and title
+    // and a second action authorise lookup. Don't offer duplicates hidden by a filter.
+    if(q&&!bs.length&&(!view.filter||!band.some(matches))&&full()&&app.me.band_status?.state!=='readonly'&&!local.some(s=>match(s.body.slice(0,200)))){
+      h+=cover
+        ? `<div class="coverFind"><b>${esc(cover.title)}</b><span>${esc(cover.artist)}</span>
+            <button type="button" class="pri" data-find-cover>${icon('search')} ${tr('cover.search')}</button>
+            <span class="small">${tr('cover.notice')}</span></div>`
+        : `<p class="small pad">${tr('cover.pair')}</p>`;
+    }
     // Samples: one click takes them all out again (lid only, like adding).
     // An empty band: no search or status filters over nothing; the empty state names the first step.
     $('sFilter').hidden = !band.length;
@@ -1457,6 +1469,8 @@ function caretBack(): boolean {
 }
 const caretHome = () => { if (!caretBack()) src().setSelectionRange(0, 0) };
 function showSong(on: boolean) {
+  const followup=document.getElementById('coverNext');
+  if(followup&&(!on||followup.dataset.key!==docKey()))followup.remove();
   const view = $('vSongs');
   if (on) view.dataset.sheetKey = songKeyOpen() + ':' + (cur?.kind === 'band' ? cur.v ?? 0 : '');
   if (!on && view.matches('.active.has-song')) leaveSheet();
@@ -2222,12 +2236,12 @@ export async function poll() {
 }
 
 // ---------- info + history (inspector) ----------
-function startImport(existing: boolean, file?: File, pasted?: string, search = false, linksOnly=false) {
+function startImport(existing: boolean, file?: File, pasted?: string, search = false, linksOnly=false, cover?:ReturnType<typeof coverQuery>) {
   const target = cur, original = src().value, who = app.me;
   const revision = target?.kind === 'band' ? target.rev : null;
   const destination = who ? 'Band '+who.workspace.name : 'Alleen dit apparaat';
   importDialog({
-    destination, search, linksOnly,
+    destination, search, linksOnly, cover,
     karaoke:existing?karaokeLink(song.title,song.artist):undefined,
     attach:existing&&!viewing ? url=>{
       if(!target||target!==cur||src().value!==original||viewing||conflict||app.me?.id!==who?.id||
@@ -2237,14 +2251,19 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
     }:undefined,
     current: existing && target && !viewing && original.trim() !== NEW_SONG.trim()
       ? { body: original, picks: sheet.chords, destination: target.kind==='band' ? destination : 'Alleen dit apparaat' } : undefined,
-    async apply(body, merge) {
+    async apply(body, merge, fromSearch) {
       if (app.me?.id !== who?.id || app.me?.workspace.id !== who?.workspace.id) throw new Error('Je aanmelding is veranderd. Open het voorbeeld opnieuw.');
       if (creating || saving || conflict || dirty) throw new Error('Bewaar eerst je wijzigingen of los het conflict op.');
       if (!merge) {
         if (who) {
           const r = await api<Doc>('POST','/api/songs',{ body });
           if (!r.ok) throw new Error('Aanmaken lukte niet. Controleer je verbinding.');
+          if(cover)$<HTMLInputElement>('sFind').value='';
           await openBand(r.j.id);
+          if(fromSearch&&cur?.kind==='band'&&cur.id===r.j.id&&app.me?.id===who.id){
+            renderNow();
+            coverFollowup();
+          }
         } else {
           const s = { lid: uid(), body, t: Date.now() };
           local.unshift(s);
@@ -2269,9 +2288,31 @@ function startImport(existing: boolean, file?: File, pasted?: string, search = f
         }
       }
       setPanes({edit:true,tab:'text'});
-      toast('Geïmporteerd. Controleer de tekst en akkoorden.',5000,'nod');
+      if(!fromSearch)toast('Geïmporteerd. Controleer de tekst en akkoorden.',5000,'nod');
     }
   },file,pasted);
+}
+
+// Reuse the song's existing tools after a lookup. The prompt belongs to
+// this sheet and disappears when dismissed or on leaving the sheet.
+function coverFollowup(){
+  document.getElementById('coverNext')?.remove();
+  const bar=document.createElement('div');
+  bar.id='coverNext';
+  bar.dataset.key=docKey();
+  bar.className='row';
+  bar.innerHTML=`<span role="status">${tr('cover.saved')}</span>
+    <button class="sm" data-cover-sources>${icon('link')} ${tr('songs.sources')}</button>
+    <button class="sm" data-cover-fill>${icon('chords')} ${tr('cover.fill')}</button>
+    <button class="sm" aria-label="${tr('cover.close')}">${icon('x')}</button>`;
+  bar.onclick=e=>{
+    const button=(e.target as Element).closest('button');
+    if(!button||bar.dataset.key!==docKey())return;
+    if(button.hasAttribute('data-cover-sources'))bronnenPanel('koppelen');
+    else if(button.hasAttribute('data-cover-fill')){closeInspector();bar.remove();void fillStart({},undefined,undefined,'both')}
+    else bar.remove();
+  };
+  $('songTitleRow').parentElement!.append(bar);
 }
 
 export type BronPart = 'luisteren' | 'koppelen';
@@ -3839,6 +3880,11 @@ function bind() {
     if (tk && tkk?.[0] === 'b') { e.preventDefault(); e.stopPropagation(); const id = +tkk.slice(1); void openBand(id).then(() => { if (cur?.kind === 'band' && cur.id === id) { renderNow(); bronnenPanel() } }); return }
     const sb = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-smp]');
     if (sb) { samples(sb.dataset.smp as 'add' | 'remove', sb); return }
+    if((e.target as Element).closest('[data-find-cover]')){
+      const pair=coverQuery($<HTMLInputElement>('sFind').value);
+      if(pair&&app.me&&full()&&app.me.band_status?.state!=='readonly')startImport(false,undefined,undefined,true,false,pair);
+      return;
+    }
     if ((e.target as HTMLElement).closest('[data-empty=import]')) { $('sImport').click(); return }
     if (dupeClick(e.target as HTMLElement)) return;
     if ((e.target as Element).closest('[data-bulk-sources]')) {
