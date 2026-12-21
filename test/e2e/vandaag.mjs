@@ -23,6 +23,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
+import { MAKE_WAV } from './listenshots.mjs';
 const [BASE, NEW_W, NEW_K, DW1, DW2, DK1, DK2, BIN, DB] = process.argv.slice(2);
 const cli = (...args) => execFileSync(BIN, ['admin', ...args, '-data', DB], { encoding: 'utf8' }).trim();
 const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q], { encoding: 'utf8' }).trim();
@@ -382,6 +383,31 @@ try {
     if(SHOTS)await solo.shot(SHOTS+'/vandaag-demo-'+w+'.png');
     await solo.click('#tDemo [data-demo]');
     check(await solo.until(`return document.querySelectorAll('#releaseStart [data-source]').length===3`),'file, own recording and video at '+w);
+    // A musician invite stores a private card. Opening or saving a draft
+    // must not show it, even after the checkbox was ticked and cancelled.
+    if(w===390){
+      await solo.click('#releaseStart [data-source=file]');
+      await solo.ev(`${MAKE_WAV}
+        const i=document.querySelector('#releaseStart input[type=file]'),dt=new DataTransfer();
+        dt.items.add(new File([b],'Zondagmiddag.wav',{type:'audio/wav'}));
+        i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
+      check(await solo.until(`return document.querySelector('#rsProgress')?.textContent==='Geüpload'`,15000),'the private upload finishes');
+    }else{
+      check(await solo.until(`return document.querySelector('#releaseStart [data-resume]')?.innerText.includes('Zondagmiddag')`),'the saved demo can be resumed');
+      await solo.click('#releaseStart [data-resume]');
+    }
+    const cardOn=async()=> (await call(solo,'GET','/api/me/muzikantkaart')).j.card.on;
+    check(await solo.until(`return !!document.querySelector('#relDlg[open] [name=showCard]:not(:checked)')&&document.querySelector('#relSave').disabled`)
+      &&!await cardOn(),'a hidden card needs explicit consent at '+w);
+    await solo.click('#relDlg [name=showCard]');
+    check(await solo.until(`return !!document.querySelector('#relSave:enabled')`)&&!await cardOn(),'consent alone changes no visibility at '+w);
+    if(w===390){
+      await solo.click('#relDlg [data-rel=no]');
+      check(await solo.until(`return !document.querySelector('#relDlg[open]')`)&&!await cardOn(),'closing leaves the musician card private');
+    }else{
+      await solo.click('#relSave');
+      check(await solo.until(`return document.querySelector('#relDone[open] h3')?.textContent.includes('Zondagmiddag')`,10000)&&await cardOn(),'publishing enables the card only after fresh consent');
+    }
     await solo.go('/ik/opnames');
     check(await solo.until(`return !!document.querySelector('#ikOpnames [data-release-start]')`),'same entry from Mijn opnames');
   }

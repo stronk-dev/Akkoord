@@ -3977,7 +3977,7 @@
   "publish.premiere": "Je volgers krijgen een melding van de première. Wie de release mag horen, kan ingelogd samen luisteren en chatten zolang het nummer speelt.",
   "publish.newCard": "Je maakt een Muzikantkaart met de naam {name}. Mensen met een account kunnen je kaart en deze release zien.",
   "publish.limit": "Je kunt maximaal {n} releases tegelijk tonen. Trek eerst een release in.",
-  "publish.conflict": "Deze take is al uitgebracht. Bewerk de release onder Band → Bandpagina.",
+  "publish.conflict": "Deze take is al uitgebracht.",
   "publish.saved": "Release bewaard.",
   "publish.gone": "Deze release is verwijderd of is niet zichtbaar voor jou.",
   "publish.start": "Kies een take die je al met de band hebt gedeeld. Een video breng je uit vanuit Video’s.",

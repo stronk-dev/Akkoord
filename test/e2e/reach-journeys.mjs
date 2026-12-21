@@ -1382,7 +1382,7 @@ export const JOURNEYS = c => {
 
     // ---------------- aanhang (Joris) ----------------
     J('aan-binnenkort','aanhang','weekly','phone','Remind me when this release comes out',{ moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:3,home:'Scene → Luisteren → Binnenkort → Herinner me',
-      prep:c.prepareReminder, steps:[nav('scene'),tap('#lsUpcoming [data-remind]')],goal:'#lsUpcoming [data-remind][aria-pressed=true]',cleanup:c.removeReminder }),
+      prep:c.prepareReminder, steps:[nav('scene'),tap('#lsUpcoming [data-remind][aria-pressed=false]')],goal:'#lsUpcoming [data-remind][aria-pressed=true]',cleanup:c.removeReminder }),
     J('aan-luisteren-bus', 'aanhang', 'daily', 'phone', 'Start the music I follow one-handed on the bus', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:2, home:'Scene → Luisteren → Alles afspelen',
       steps:[nav('scene'),tap('[data-play-all]')], goal:`#recNow .np-links a[href$="/r/${c.secretID}"]` }),
     J('aan-niet-volgen','aanhang','rare','phone','Turn off release notices without leaving the band',{moment:'glance',hands:'one',eyes:'glance',noise:'ambient',momentBudget:6,home:'Scene → Je volgt de band nu → Niet meer volgen',

@@ -45,7 +45,6 @@ export async function startRelease(button: HTMLButtonElement, person=false, song
   if (!current()) return;
   if (!page.ok || profile && !profile.ok) { toast(t('firstmovie.load')); return }
   const card=profile?.j.card;
-  if (card?.id && !card.on) { toast(t('relfilm.card')); return }
   const existing=new Map(page.j.releases.filter(x=>x.recording && x.state!=='withdrawn' && !x.media_id && !x.video_locked).map(x=>[x.recording!,x]));
   const {dialog:d,show}=formDialog('ask');
   d.id='releaseStart'; d.className='dlg'; d.setAttribute('aria-labelledby','rsStartTitle');
@@ -62,7 +61,7 @@ export async function startRelease(button: HTMLButtonElement, person=false, song
     if (!current()) return;
     const rel=!take.video && existing.get(take.id);
     if (rel && !person) { nav(manageReleasePath(rel)); return }
-    void releaseDialog({...take, song:take.song??song, newCard:card && !card.on?card.name:undefined},rel||undefined,person?page.j.covers_on:page.j.covers,person?page.j.public_url:page.j.public_page,person);
+    void releaseDialog({...take, song:take.song??song, newCard:card && !card.on&&!card.id?card.name:undefined},rel||undefined,person?page.j.covers_on:page.j.covers,person?page.j.public_url:page.j.public_page,person);
   };
   let resume:Draft|undefined;
   const pick=(file?:File)=>{

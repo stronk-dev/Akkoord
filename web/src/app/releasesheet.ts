@@ -1,4 +1,4 @@
-import { api, app, arm, bp, esc, formDialog, owner, toast } from './core.ts';
+import { api, app, arm, bp, esc, formDialog, nav, owner, toast } from './core.ts';
 import { t, locale } from './i18n.ts';
 import { icon } from './icons.ts';
 import { type Release, type TakeRef, releaseKinds } from './releases.ts';
@@ -31,7 +31,7 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
   const video=!!(take.video||rel?.media_id), draft=take.draft, from=draft?.fields;
   const file=take.file, master=!!file||draft?.source_kind==='file';
   const [policy,catalogue]=await Promise.all([
-    api<Page>('GET',path+'/public-page',undefined,true),
+    api<Page>('GET',path+'/public-page'+(person&&!rel?'?with_card=1':''),undefined,true),
     person?null:api<Song[]>('GET','/api/songs',undefined,true)
   ]);
   if (!current()) return null;
@@ -48,7 +48,8 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
   const defaultAudience=()=>person?'scene':master && song?.work==='own' && page.previous_audience!=='aanhang'?'scene':'aanhang';
   const audience=from?.audience||rel?.chosen||take.reissue?.chosen||defaultAudience();
   const work=song?.work||from?.work||rel?.work||(rel?.own_work||take.own_work||person&&!video&&!rel?'own':'');
-  const cover=from?.cover??rel?.cover??(!person && page.photo_url?'photo':!person && page.logo_url?'logo':'none');
+  const selectedCover=from?.cover||rel?.cover;
+  const cover=(selectedCover==='logo'&&!page.logo_url?'none':selectedCover)||(!person && page.photo_url?'photo':!person && page.logo_url?'logo':'none');
   const coverURL=(value:string)=>value==='photo'?page.photo_url:value==='logo'?page.logo_url:value==='image'?rel?.cover_url:undefined;
   const personalCard=person&&!rel?await cardLine():'';
   const options=await suggestions(take.id,person,rel?.id,video,song?.id);
@@ -243,10 +244,10 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
       q('#relMore summary small').textContent=[field('kind').value && releaseKinds[field('kind').value as keyof typeof releaseKinds],
         t('rs.details',{n:details.credits?.length??0,l:details.links?.length??0}),field('replies').value==='off'?t('rs.off'):t('rs.on')].filter(Boolean).join(' · ');
       const reason=!chosen('own')?t('rs.chooseWork'):!field('title').value.trim()?t('firstbook.title'):person&&scene.disabled?t('uiOpnames.jeKuntAlleenEigenWerk'):
-        publicly&&!field('rights').checked?t('rs.agree'):!valid?t('uiOpnames.kiesEenGeldigeDatumEn'):failed?t('rs.failed'):'';
+        field('showCard')&&!field('showCard').checked?t(video?'relfilm.card':'firstscene.enable'):publicly&&!field('rights').checked?t('rs.agree'):!valid?t('uiOpnames.kiesEenGeldigeDatumEn'):failed?t('rs.failed'):'';
       error.textContent=reason;
       save.disabled=!!reason||busy;
-      save.textContent=busy&&uploading?t('rs.wait'):rel?t('firstcard.save'):plan&&valid?t(chosen('when')==='premiere'?'rs.planPremiere':'rs.plan',{at:format(time)}):take.newCard?t('uiOpnames.kaartAanzettenEnUitbrengen'):t('publish.action');
+      save.textContent=busy&&uploading?t('rs.wait'):rel?t('firstcard.save'):plan&&valid?t(chosen('when')==='premiere'?'rs.planPremiere':'rs.plan',{at:format(time)}):(take.newCard||field('showCard'))?t('uiOpnames.kaartAanzettenEnUitbrengen'):t('publish.action');
       void counts();
     };
     const progress=q('#rsProgress'), retry=q<HTMLButtonElement>('[data-retry]');
@@ -364,7 +365,7 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
       const body:Record<string,unknown>={...fields(),rights:field('rights').checked,enable_page:enable,
         page_url:enable?page.url:undefined,draft_id:draft?.id,draft_updated_at:draft?.id?draft.updated_at:undefined};
       if(person){delete body.include_followers;delete body.song_id}
-      if(!['image','photo'].includes(chosen('cover')))body.cover=chosen('cover');
+      if(['none','logo'].includes(chosen('cover')))body.cover=chosen('cover');
       if(!rel){body[video?'media_id':'recording']=take.id;if(field('announce').checked)body.post=''}
       const result=await api<Release & {lyrics?:boolean;max?:number;no_duration?:boolean;video_audio?:boolean;rights?:boolean;details?:boolean;release?:number}>(rel?'PUT':'POST',rel?path+'/'+rel.id:path,body,true);
       if(!current())return end(null);
@@ -373,6 +374,13 @@ export async function openSheet(take:TakeRef, rel:Release|undefined, covers:bool
         if(j?.lyrics||j?.details)q<HTMLDetailsElement>('#relMore').open=true;
         fail(j?.lyrics?t('uiOpnames.geenSongtekstInDeToelichting'):j?.details?t('rs.checkDetails'):j?.rights?t('rs.agree'):j?.video_audio?t('relfilm.failed'):
           j?.no_duration?t('uiOpnames.voorEenPremiereMoetDe'):j?.max?t('publish.limit',{n:j.max}):result.status===409?t(j?.release?'publish.conflict':'rs.stale'):t('rs.saveError'));
+        if(result.status===409 && j?.release && !person) {
+          const path='/scene/bands/'+app.me?.workspace.id+'/r/'+j.release;
+          const link=document.createElement('button');
+          link.type='button';link.textContent=t('firstcard.goRelease');
+          link.onclick=()=>{end(null);nav(path)};
+          error.append(' ',link);
+        }
         if(j?.lyrics)field('note').focus();
         return;
       }

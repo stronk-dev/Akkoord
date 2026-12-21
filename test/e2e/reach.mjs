@@ -220,10 +220,10 @@ async function act(p, spec, how, value) {
     if(!e)throw Error('target disappeared after scrolling');
     // Synthetic keydown does not perform native implicit form submission.
     ${how === 'type' || how === 'enter' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));${how === 'enter' ? `await new Promise(r=>setTimeout(r,120));const submit=e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));if(submit && e.form?.id==='gFind')e.form.requestSubmit();` : ''}`
-    : how === 'replace' ? `const {from,to}=${JSON.stringify(value)},at=e.value.indexOf(from);
-      if(at<0)throw Error('lyric missing');
+    : how === 'replace' ? `const {from,to}=${JSON.stringify(value)},before=e.value,at=before.indexOf(from);
+      if(at<0)throw Error('original text missing');
       e.focus();e.setSelectionRange(at,at+from.length);
-      if(!document.execCommand('insertText',false,to)||e.value.includes(from))throw Error('text did not change');`
+      if(!document.execCommand('insertText',false,to)||e.value!==before.slice(0,at)+to+before.slice(at+from.length))throw Error('text replacement failed');`
     : how === 'undo' ? `const before=e.value;e.focus();
       e.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true}));
       if(e.value===before)throw Error('undo made no change');`
@@ -984,13 +984,15 @@ async function fixture() {
     await must(S, 'PUT', path+'/songs/'+v.id, {base:v.rev,body:body.replace('Langzaam aan','Korte voorzet')});
     pinnedSet = (await must(S, 'POST', path+'/setlists', {name:'Dubbele inzet', items:[{song:root.id},{song:root.id,version:v.id}]})).id;
   }
-  // Each viewport starts with the same unread notice as a new supporter.
+  // sqlite3 defaults to foreign_keys=OFF. Cascade the reminder before the
+  // next viewport reuses this release ID, just as the app would.
+  const removeReminder = () => sql(`PRAGMA foreign_keys=ON; DELETE FROM releases WHERE workspace_id=${ws} AND recording_id=${jam} AND title='Morgenlicht'`);
   const prepareReminder = () => {
     if (!sql("SELECT name FROM pragma_table_info('releases') WHERE name='announce'")) return;
     sql(`INSERT INTO releases(workspace_id,recording_id,title,day,release_at,announce,created_at,updated_at)
       VALUES(${ws},${jam},'Morgenlicht',date('now'),(unixepoch()+3*86400)*1000,1,unixepoch()*1000,unixepoch()*1000)`);
   };
-  const removeReminder = () => sql(`DELETE FROM releases WHERE workspace_id=${ws} AND recording_id=${jam} AND title='Morgenlicht'`);
+  // Each viewport starts with the same unread notice as a new supporter.
   const repeatAanhang = () => {
     if (!sql("SELECT name FROM sqlite_schema WHERE name='band_follow_off'")) return;
     const person = Number(sql('SELECT account_id FROM members WHERE id='+id('Joris')));

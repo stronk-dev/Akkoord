@@ -3977,7 +3977,7 @@
   "publish.premiere": "Deine Follower werden über die Premiere benachrichtigt. Wer die Veröffentlichung hören darf, kann sich anmelden und beim Abspielen gemeinsam zuhören und chatten.",
   "publish.newCard": "Du erstellst eine Musikerkarte mit dem Namen {name}. Personen mit einem Konto sehen deine Karte und diese Veröffentlichung.",
   "publish.limit": "Du kannst höchstens {n} Veröffentlichungen gleichzeitig zeigen. Ziehe zuerst eine zurück.",
-  "publish.conflict": "Dieser Take wurde bereits veröffentlicht. Bearbeite die Veröffentlichung unter Band → Bandseite.",
+  "publish.conflict": "Dieser Take wurde bereits veröffentlicht.",
   "publish.saved": "Veröffentlichung gespeichert.",
   "publish.gone": "Diese Veröffentlichung wurde entfernt oder ist für dich nicht sichtbar.",
   "publish.start": "Wähle einen Take, den du bereits mit der Band geteilt hast. Videos veröffentlichst du unter Videos.",

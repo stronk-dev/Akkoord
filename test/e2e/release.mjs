@@ -75,6 +75,7 @@ try {
   const begin=async()=>{
     await A.click(start);
     check(await A.until(`return document.querySelectorAll('#releaseStart [data-source]').length===3 && !!document.querySelector('#releaseStart input[type=file]')`),'choose a file, take or video');
+    if(SHOTS)await A.shot(`${SHOTS}/release-sources-${await A.ev('return innerWidth')}.png`);
     await A.click('#releaseStart [data-source=take]');
   };
   await A.until(`return !!document.querySelector('${start}')`);
@@ -135,7 +136,7 @@ try {
     for(const mode of ['light','dark']){
       await A.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:mode}]});
       check(await A.ev(`const d=document.querySelector('#relDlg'),b=d.querySelector('#relSave').getBoundingClientRect();
-        return d.scrollTop===0 && d.scrollWidth<=d.clientWidth+1 && b.bottom<=innerHeight && b.height>=44 && b.top>=0 && d.querySelectorAll('[name=aud]').length===3 && d.querySelectorAll('[data-when]').length===3 && !d.querySelector('#relMore')?.open && !!d.querySelector('[data-source-preview]')`),'three audiences and times with visible action at '+width+' '+mode);
+        return d.scrollTop===0 && d.offsetWidth<=440 && d.scrollWidth<=d.clientWidth+1 && b.bottom<=innerHeight && b.height>=44 && b.top>=0 && d.querySelectorAll('[name=aud]').length===3 && d.querySelectorAll('[data-when]').length===3 && !d.querySelector('#relMore')?.open && !!d.querySelector('[data-source-preview]')`),'three audiences and times with visible action at '+width+' '+mode);
       if(SHOTS)await A.shot(`${SHOTS}/release-sheet-${mode}-${width}.png`);
     }
     await A.send('Emulation.setEmulatedMedia',{features:[]});
@@ -153,6 +154,7 @@ try {
   check(await B.until(`return document.querySelector('#relDlg [name=title]')?.value==='Lantaarn bij nacht'`),'resume the same title and source');
   await B.click('#relDlg [data-rel=no]');
   await B.click(start);
+  check(await B.until(`return !!document.querySelector('#releaseStart[open] [data-discard]')`),'the resumed draft remains available until discarded');
   await B.click('#releaseStart [data-discard]');
   check(await B.until(`return !document.querySelector('#releaseStart [data-resume]')`),'discard the shared draft without releasing');
   await B.click('#releaseStart [data-close]');
