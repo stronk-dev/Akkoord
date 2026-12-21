@@ -1483,9 +1483,10 @@ function showSong(on: boolean) {
   songHead();
 }
 
-// The previous sheet stays on screen beside the library until the new
-// chart, personal settings and versions arrive together. Its menu still
-// targets the old song and its inspector would close as the load commits.
+// The sheet stays on screen beside the library until the new chart,
+// personal settings and versions arrive together. Before the first song
+// is bound its menu would be empty. Later it still targets the old song
+// and its inspector would close as the load commits.
 // Keep the library usable, including choosing a different song meanwhile.
 function switchingSheet(busy: boolean) {
   const panel = document.querySelector<HTMLElement>('#vSongs .song');
@@ -1497,7 +1498,7 @@ function switchingSheet(busy: boolean) {
 
 export async function openBand(id: number, push = true, v?: number, following?:()=>boolean) {
   const seq = ++opening;
-  switchingSheet(push && !!cur);
+  switchingSheet(push || cur?.kind !== 'band' || cur.id !== id || cur.v !== v);
   try {
     await loadSelectedSong(seq, id, push, v, following);
   } finally {

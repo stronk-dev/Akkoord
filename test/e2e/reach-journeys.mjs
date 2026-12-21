@@ -1236,7 +1236,9 @@ export const JOURNEYS = c => {
     J('leider-bandprofiel', 'leider', 'monthly', 'desk', 'Edit the profile shown by the guide, the booking service and the public page', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, home: 'Band → Bandpagina → Bandprofiel',
       steps: [nav('band'), tap('[data-tab=bandpagina]'), tap('#overdeband [data-bp=edit]')], goal: '#bEdit [name=region]',
-      trigger: { kind: 'the guide listing', path: '/band/bandpagina#bandgids', steps: [tap('#tProfile [data-edit-profile]')] } }),
+      // The guide renders while the band profile and its regions are
+      // still loading. Its edit action requires the current band's data.
+      trigger: { kind: 'the guide listing', path: '/band/bandpagina#bandgids', steps: [tap('#tProfile [data-edit-profile]:enabled')] } }),
     J('leider-boekbaar', 'leider', 'rare', 'desk', 'Become bookable through a mediator', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Bandpagina → Boekbaar', act: true,
       steps: [nav('band'), tap('[data-tab=bandpagina]')], goal: see('Boekbaar via bemiddeling') }),
     J('leider-avond-verlopen', 'leider', 'rare', 'desk', 'Why does that evening request show no details any more? (U73)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'The past gig → Verlopen',

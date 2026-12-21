@@ -48,8 +48,29 @@ try {
   const made = await A.ev(`return (await (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:${JSON.stringify(body)}})})).json()).id`);
   const id = +made;
   const server = who => who.ev(`return (await (await fetch('/api/songs/${id}')).json()).body`);
-  await A.go('/liedjes/' + id);
-  await A.until(`return document.querySelector('#src')?.value.includes('Fietspad')`);
+  // Hold the first chart response. Until it arrives the actions would
+  // open an empty menu, even though the library is already usable.
+  const {identifier} = await A.send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{
+    const original=window.fetch.bind(window);
+    let held=false;
+    window.fetch=async (input,init)=>{
+      const response=await original(input,init);
+      if(!held && (init?.method||'GET')==='GET' && new URL(input.url||input,location.href).pathname.endsWith('/songs/${id}')){
+        held=true;
+        await new Promise(resolve=>window.releaseFirstChart=resolve);
+      }
+      return response;
+    };
+  })()` });
+  const opening = A.go('/liedjes/' + id);
+  check(await A.until(`return !!window.releaseFirstChart &&
+    !!document.querySelector('#sInfo').closest('[inert][aria-busy=true]') &&
+    !document.querySelector('#sList').closest('[inert]')`), 'first chart actions wait for a bound song while the list remains available');
+  await A.ev(`window.releaseFirstChart?.();delete window.releaseFirstChart`);
+  await opening;
+  await A.send('Page.removeScriptToEvaluateOnNewDocument', {identifier});
+  check(await A.until(`return document.querySelector('#src')?.value.includes('Fietspad') &&
+    !document.querySelector('#sInfo').closest('[inert],[aria-busy=true]')`), 'the first song enables its actions');
   await A.ev(STUB);
   await songMenu(A);
   check(await A.ev(`return !!document.querySelector('.pop [data-a=lyrics]') && document.querySelectorAll('.pop [data-a=sources]').length===1`),
