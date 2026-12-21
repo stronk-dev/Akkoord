@@ -503,7 +503,7 @@ web/src/app/takepills.ts        recordings recedit search social songrecs nightp
 web/src/app/media.ts            photos recordings songrecs nightpage procview
 web/src/app/mediapure.ts        photos nightpage videozuinig
 test/e2e/video-zuinig.mjs       videozuinig videoplacement frameworksvideo
-test/e2e/frameworks-video.mjs   frameworksvideo
+test/e2e/frameworksvideo.mjs    SELF
 internal/frameworks/viewer.go   frameworksvideo
 internal/server/videoplay.go    frameworksvideo
 web/src/app/fwhls.ts            frameworksvideo
