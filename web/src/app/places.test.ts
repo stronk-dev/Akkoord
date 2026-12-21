@@ -14,6 +14,11 @@ test('synonyms and accents: bluetooth, uitnodigen, Uitnodiging', () => {
   assert.ok(placeHits('UITNODIGING').some(p => p.title === 'Iemand uitnodigen'));
 });
 
+test('contact requests open the inbox while block settings stay in Privacy', () => {
+  assert.equal(placeHits('contactverzoeken')[0]?.href, '/overleg/inbox#pvIn');
+  assert.equal(placeHits('geblokkeerd')[0]?.href, '/ik/privacy');
+});
+
 test('settings from Ik register themselves', () => {
   registerPlaces([{ title: 'Podiumlicht', where: 'Ik → Instellingen → Podium en app', href: '/ik/instellingen', at: '[data-field="stageLight"]', words: 'Amber op zwart' }]);
   assert.equal(placeHits('podiumlicht')[0]?.title, 'Podiumlicht');

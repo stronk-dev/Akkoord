@@ -247,7 +247,7 @@ asking for a new name. After sign-in, confirm the invitation with the
 existing account. If two accounts already exist, use *Ik → Account →
 Accounts koppelen* for both shared and separate bands.
 
-**Measured by.** `nob-join`, `nob-join-via-invite`, `visitor-second-band`, `lid-invite-musician`, `nob-card`, `nob-card-delete`, `nob-koffie`, `nob-prikbord`,
+**Measured by.** `nob-join`, `nob-join-via-invite`, `visitor-second-band`, `lid-invite-musician`, `nob-card`, `nob-card-delete`, `nob-contact`, `nob-koffie`, `nob-prikbord`,
 `nob-invallerlijst`, `nob-replies`, `nob-takeaway`, `nob-farewell-recordings`, `nob-own-recordings`, `nob-asked`, `lid-musician`, `lid-instrument`, `lid-stage-alto`,
 `lid-card-instrument`, `lid-own-recording`,
 `leider-ask-card`, `two-week`, `two-clash`, `two-answer`, `two-switch`,
@@ -1888,7 +1888,7 @@ for a second lid, and withdrew (or was not approved). She was never let in.
 Tap counts are within budget: weekly journeys (Prikbord, replies, answering
 a question) ≤ 3, monthly (card) ≤ 4, rare (own recordings, invallerlijst)
 ≤ 6. Measured by `nob-card`, `nob-prikbord`, `nob-invallerlijst`,
-`nob-replies`, `nob-own-recordings` (Femke) and `nob-asked` (the invaller
+`nob-replies`, `nob-contact`, `nob-own-recordings` (Femke) and `nob-asked` (the invaller
 question from Vandaag).
 
 **Rules.** In the home a person speaks as themselves: no band label, no
@@ -3105,7 +3105,8 @@ to the conversation. They do not notify people who have yet to vote.
   with its channels; *Nieuwe ruimte met een andere band*; the directory moved
   to Scene → Gids → Bands). Right: the open conversation or page. Under 700 px the two panes
   alternate with a back button.
-- **Alle gesprekken** (`/overleg/inbox`): every conversation the person may
+- **Alle gesprekken** (`/overleg/inbox`) opens with pending *Verzoeken* and
+  the collapsible list of sent requests (§4l), then every conversation the person may
   read in one list, newest first, with filters (*Alles, Ongelezen*, then the
   kinds present) and a search. Each row: the face of who wrote last (an icon
   when there is none), the title, bold with the unread count when unread (a
@@ -4778,7 +4779,7 @@ tabs stay as before.
   de beheerder", "Niet op deze server". They are never hidden while the
   feature exists on another server. E-mail is the exception: it stays
   absent until a relay exists, as today.
-- **Lists** (contact requests, blocked people, devices, passkeys, push
+- **Lists** (blocked people, devices, passkeys, push
   devices) show as one row with the count ("Geblokkeerd · 1 · Bekijken")
   and unfold in place.
 
@@ -4886,7 +4887,8 @@ today.
 | Agenda of all bands, .ics feed | `/ik/agenda` | all but geen | weekly | **I → Agenda** (unchanged); V · Straks shows the next three; the feed stays on Agenda |
 | Wie betaalde wat | `/ik/wiebetaaldwat` | all | per event | **I → Wie betaalde wat**; I · *Geld* tile; V · D for *Klopt dit?* |
 | Muzikantkaart, invallerlijst, nummers die ik ken, prikbord | `/ik/muzikantkaart` | all but geen | rare | **I → Muzikantkaart**; I · tile; V · D for invaller questions |
-| Contact requests for you, sent, blocked | `/ik/privacy` | all | rare | **I· Privacy** (`/ik/privacy`); V · D for incoming |
+| Requests for you and requests sent | `/overleg/inbox` | members and card holders | weekly | **Overleg → Alle gesprekken** and V · D for incoming |
+| Blocked people | `/ik/privacy` | members and card holders | rare | **I· Privacy** |
 | Contactverzoeken ontvangen, Vindbaar, Laat mijn band zien waar ik ben | `/ik/privacy` | all | once | **I· Privacy** |
 | Probation, frozen notes | `/ik/privacy` | when set | rare | **I· Privacy**; the Ik summary line |
 | Push devices list | `/ik/privacy` | all | rare | **I· Meldingen** (moved) |
@@ -5883,18 +5885,18 @@ landing page:
   send. A time preference is optional. The invitation explains that contact
   details and the meeting place come later. *Accepteren* opens a conversation
   for just the two musicians. Ignoring or blocking stays invisible.
-- **Ik → Privacy** (`/ik/privacy`; becomes the *Privacy* group of Ik →
-  Instellingen with U40a, §4ad, and the push devices move to
-  *Meldingen*): three switches
-  (*Contactverzoeken ontvangen*, on; *Vindbaar op de bandkaart*, off; under
-  *In je band*, *Laat mijn band zien waar ik ben in Akkoord*, on, see §4c
-  Live channel), a
-  note when the account is new (probation) or frozen,
-  the requests waiting for you (for ordinary requests *Accepteren* opens the chooser of §4w /
-  *Negeren* / *Blokkeren*), the ones you sent (*Intrekken*, or once
-  accepted *Naar het gesprek* or *Naar de ruimte*, whichever they chose) and the
-  people you blocked (*Deblokkeren*). A banner announces a new request with
-  *Bekijken*.
+- **Alle gesprekken → Verzoeken** (`/overleg/inbox#pvIn`) shows the sender,
+  message and *Accepteren*, *Negeren* and *Blokkeren* at the top. The banner’s
+  *Bekijken*, *Vandaag → Te doen*, *Scene → Voor jou* and old links to the
+  request in Privacy open this list. Accepting a regular request opens the
+  chooser of §4w for players. Someone without a band goes straight into
+  a private conversation. *Door jou verstuurd* offers *Intrekken*, then
+  *Naar het gesprek* or *Naar de ruimte* once accepted.
+- **Ik → Instellingen → Privacy** (`/ik/privacy`) keeps *Contactverzoeken
+  ontvangen*, on by default, and the block list with *Deblokkeren*, including
+  for a card holder without a band. It also shows probation or freeze notices.
+  In a band it includes *Vindbaar op de bandkaart* (off) and *Laat mijn band
+  zien waar ik ben in Akkoord* (on, see §4c Live channel).
 - **Band card** (`/scene/bands/{id}`): under the card, *Muzikanten* lists
   the findable people of a listed band with *Contact opnemen* (an inline
   form, one message, 500 characters, a counter), *Blokkeren* and *Melden*.

@@ -157,9 +157,11 @@ var homeRoutes = []string{
 	// A band's channel (posts.go): reading a post as the person. Replying
 	// goes through POST /api/convs/{id}/messages from a band the person is in.
 	"GET /api/posts/{id}",
-	// Contact requests to the person (trust.go): the list and the answer
-	// (a request from a musician's page reaches a card holder in no band).
-	"GET /api/contact", "POST /api/contact/{id}", "POST /api/contact/koffie",
+	// Only the account's own requests and privacy controls. A card holder
+	// can answer or withdraw a request in no band, but sending a regular
+	// contact request still needs a player (trust.go).
+	"GET /api/contact", "POST /api/contact/{id}", "DELETE /api/contact/{id}", "POST /api/contact/koffie",
+	"GET /api/me/privacy", "PUT /api/me/privacy", "DELETE /api/person-blocks/{member}",
 	// Pleinen (pleinen.go): those open to everyone, as the person (store.pleinVisible
 	// and TierSees treat thuis as aanhang); reading and writing go through the
 	// conversation routes above. The handlers check the musician and moderator roles.
