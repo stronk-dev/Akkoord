@@ -142,7 +142,7 @@ try {
     check((await toolOn()) === 'erase', 'a tool can be picked while the proposal is open');
     const soloRow = await rowOf('[Solo]');
     if (w === 1440) await p.ev(`[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith('Solo')).click()`);
-    else await p.ev(`[...document.querySelectorAll('#fillPane pre[data-row]')].find(x=>x.textContent.startsWith('[Solo]')).click()`);
+    else await p.ev(`[...document.querySelectorAll('#fillPane [data-scope-section]')].find(x=>x.textContent.startsWith('[Solo]')).click()`);
     const after = await p.until(`const l=[...document.querySelectorAll('#fillPane .fch')].map(b=>b.dataset.id);return l.some(x=>x.startsWith('tool:erase:'))&&l`, 3000);
     check(after && !after.includes(`bars:${soloRow + 1}`) && after.includes(`tool:erase:${soloRow + 1}`) && after.includes(before.find(x => x.startsWith('bars:') && x !== `bars:${soloRow + 1}`)),
       `a tap on the Solo ${w === 1440 ? 'on the sheet' : 'in the review'} replaces its bar lines with the erase, the rest stays`, { before, after });

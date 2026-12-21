@@ -511,9 +511,12 @@ try {
     return {acts:acts.map(mid), facts:facts.map(mid), title:mid(r('sInfo')), hidden:['sRecBtn','sTrain','sPractice'].map(id=>document.getElementById(id)?.offsetWidth||0)}`);
   check(Math.max(...bar.acts) - Math.min(...bar.acts) < 6 && Math.max(...bar.facts) - Math.min(...bar.facts) < 6 && bar.facts[0] > bar.title + 20 && bar.hidden.every(w => !w),
     'song bar: labelled actions below the title, secondary actions in the menu', bar);
+  check(await A.ev(`return document.querySelector('#sState').getAttribute('aria-label')?.startsWith('Status:')
+    && document.querySelector('#sInfo').getAttribute('aria-label')==='Meer opties'`),
+    'desktop status and more controls have distinct accessible names');
   await A.click('#sInfo');
   const menu = await A.ev(`return {groups:[...document.querySelectorAll('.pop .ctxh')].map(e=>e.textContent).join(','), acts:[...document.querySelectorAll('.pop [data-a]')].map(b=>b.dataset.a)}`);
-  check(menu.groups==='Spelen,Voorbereiden,Oefenen,Samen,Versies,Delen' && ['sources','practice','setlist','versions','merge','del'].every(a => menu.acts.includes(a)) && !['talk','print','stage','edit','along'].some(a => menu.acts.includes(a)) && menu.acts.length===new Set(menu.acts).size,
+  check(menu.groups==='Spelen,Voorbereiden,Oefenen,Samen,Versies,Delen' && ['sources','practice','setlist','versions','merge','del'].every(a => menu.acts.includes(a)) && !['talk','print','stage','edit','along','kant','fill'].some(a => menu.acts.includes(a)) && menu.acts.length===new Set(menu.acts).size,
     'Liedacties groups each action once and leaves out the visible row', menu);
   await A.click('.pop [data-a=sources]');
   await A.until(`return !!document.querySelector('#inspB .bron[data-slot=youtube] [data-act=search]')`);

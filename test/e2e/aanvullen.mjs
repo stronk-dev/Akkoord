@@ -106,7 +106,13 @@ try {
       t = await src();
       check(row(t, SOLO) && !row(t, INTRO), 'Overnemen and Laten change the sheet at once');
       check((await p.text('#fSum')).includes('1 overgenomen'), 'the summary counts what is taken', await p.text('#fSum'));
-      // Alleen een deel: Solo only, the rest locked.
+      // A heading on the preview narrows the existing proposal, keeping the decision in that section.
+      await p.ev(`[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith('Solo')).click()`);
+      check(await p.until(`return document.getElementById('fScope').value==='s2'
+        && !document.querySelector('#secBar:not([hidden])')`), 'a sheet heading picks the section in Aanvullen');
+      b = await blocks();
+      check(b.some(x => x.id==='bars:17' && x.on), 'the accepted Solo change survives narrowing the scope', b);
+      await p.type('#fScope', '');
       await p.type('#fScope', 's2');
       b = await blocks();
       check(b.map(x => x.id).join(' ') === 'field:time bars:17', 'Alleen een deel: only the Solo and the field', b);
@@ -127,7 +133,14 @@ try {
     }
 
     // ---- J3 step 3: Alles overnemen ----
-    if (w === 390) await tapIn('bars:17', 'take');
+    if (w === 390) {
+      await p.click('#fillPane [data-scope-section="2"]');
+      check(await p.until(`return document.getElementById('fScope').value==='s2'`)
+        && (await blocks()).map(x=>x.id).join(' ')==='field:time bars:17',
+        'at 390 the review heading narrows to the Solo without needing the sheet');
+      await p.type('#fScope', '');
+      await tapIn('bars:17', 'take');
+    }
     await p.click('#tryApply');
     check(await p.until(`return !document.getElementById('fillPane') && document.getElementById('tryBar').hidden`, 6000), 'Alles overnemen closes the proposal at ' + w);
     const d = await doc(id), rl = await revs(id);

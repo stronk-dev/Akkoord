@@ -76,6 +76,8 @@ export interface FillCtl {
   /** The revision label ("Aangevuld: …"), empty when nothing is taken. */
   label(): string;
   scope(): Scope;
+  /** A header on the preview sheet, in the coordinates of the proposed text. */
+  sectionAt(row: number): void;
   /** The sources brought in, to make the proposal again on another base. */
   sources(): Sources;
   /** Bar lines from a Meetikken result (follow.ts onMeetikken). */
@@ -225,6 +227,23 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     return true;
   }
 
+  // The Deel selector, review headings and sheet headings all narrow the
+  // same proposal. Keep sources and decisions on unchanged rows in scope.
+  function setScope(next: Scope) {
+    if (editing) {
+      // Do not discard unfinished typing when someone taps the sheet.
+      const selector = root.querySelector<HTMLSelectElement>('#fScope');
+      if (selector) selector.innerHTML = scopeOptions();
+      root.querySelector<HTMLTextAreaElement>('.fedit')?.focus();
+      return;
+    }
+    scope = next;
+    shown = new Set(); filter = 'all';
+    let q: Proposal;
+    try { q = make(scope, sources) } catch { q = make(scope) }
+    adopt(q);
+    root.querySelector<HTMLSelectElement>('#fScope')?.focus();
+  }
   function scopeOptions(): string {
     const cur = scope.sections?.length === 1 ? `s${scope.sections[0]}` : scope.rows ? 'sel' : '';
     const opts = [`<option value="">Hele liedje</option>`];
@@ -401,7 +420,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
         flush();
         const mine = perSection.get(sec) ?? [];
         const bron = (mine.some(c => c.kind === 'chords') ? bronSelect('chords', sec) : '') + (mine.some(c => c.kind === 'lyrics') ? bronSelect('lyrics', sec) : '');
-        h += `<div class="fhdr"><pre class="fctx" data-row="${i}">${esc(rows[i])}</pre>${mine.length > 1 ? `<span class="seg" role="group" aria-label="Alles in ${esc(song.sections[sec]?.name ?? '')}"><button class="sm" data-sec-take="${sec}">Sectie overnemen</button><button class="sm" data-sec-leave="${sec}">Laten</button></span>` : ''}${bron}</div>`;
+        h += `<div class="fhdr"><button type="button" class="sm fctx" data-row="${i}" data-scope-section="${sec}">${esc(rows[i])}</button>${mine.length > 1 ? `<span class="seg" role="group" aria-label="Alles in ${esc(song.sections[sec]?.name ?? '')}"><button class="sm" data-sec-take="${sec}">Sectie overnemen</button><button class="sm" data-sec-leave="${sec}">Laten</button></span>` : ''}${bron}</div>`;
         continue;
       }
       if (near.has(i)) { flush(); h += `<pre class="fctx" data-row="${i}">${ctxRow(i)}</pre>` } else gap.push(i);
@@ -582,6 +601,11 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
   root.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     // A tool is active: a tap on a row of the review names that spot.
+    const heading = t.closest<HTMLElement>('[data-scope-section]');
+    if (heading) {
+      if (!o.rowTap?.(+heading.dataset.row!) && !toolOnly) setScope({ sections: [+heading.dataset.scopeSection!] });
+      return;
+    }
     const rowEl = o.rowTap && !t.closest('button,select,input,textarea,a,label,summary') ? t.closest<HTMLElement>('[data-row]') : null;
     if (rowEl && o.rowTap!(+rowEl.dataset.row!)) return;
     const ch = t.closest<HTMLElement>('[data-id]');
@@ -658,11 +682,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     }
     if (s.id !== 'fScope') return;
     const v = s.value;
-    scope = v.startsWith('s') ? { sections: [+v.slice(1)] } : v === 'sel' && (o.selection ?? scope.rows) ? { rows: (o.selection ?? scope.rows)! } : {};
-    try { p = make(scope, sources) } catch { p = make(scope) }
-    chosen = new Map(); edited = new Map(); editing = null; shown = new Set(); cursor = -1; filter = 'all';
-    draw(); push();
-    document.getElementById('fScope')?.focus();
+    setScope(v.startsWith('s') ? { sections: [+v.slice(1)] } : v === 'sel' && (o.selection ?? scope.rows) ? { rows: (o.selection ?? scope.rows)! } : {});
   });
   // J/K and the arrow keys step through the changes at a keyboard.
   root.addEventListener('keydown', e => {
@@ -676,6 +696,10 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     text: now,
     label: () => proposalLabel(p, chosen),
     scope: () => scope,
+    sectionAt(row) {
+      const i = secAt.get(baseRow(p, chosen, row, edited));
+      if (i !== undefined && !toolOnly) setScope({ sections: [i] });
+    },
     sources: () => sources,
     taps(r) { useBars(tapSource(r), `${Math.max(0, r.taps.length - 1)} maten getikt.`) },
     stale(retry) { staleNote = { retry }; draw(); root.querySelector<HTMLElement>('[data-retry]')?.focus() },

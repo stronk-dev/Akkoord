@@ -121,12 +121,25 @@ try {
   await a.go('/liedjes/'+scope.id);
   if(!await a.ev("return document.getElementById('vSongs').dataset.edit==='1'")) await a.click('#pEdit');
   await a.ev(`const t=document.querySelector('#src'), start=t.value.indexOf('C    G');t.focus();t.setSelectionRange(start,start+6)`);
-  check(await a.until("return document.querySelector('#sTranspose').classList.contains('selection') && !document.querySelector('#edUp')"),'one transpose pair signals selected lines');
   await a.click('#sUp');
-  check(await a.ev(`const t=document.querySelector('#src').value;
-    return /Key: C\\n/.test(t) && !t.includes('C    G') && t.includes('F    C')`),'selection leaves the key and other section untouched');
+  check(await a.ev(`const t=document.querySelector('#src');
+    return t.readOnly && t.value.includes('C    G') && !document.querySelector('#sMine').hidden &&
+      !document.querySelector('#sTranspose.selection,#edUp,#edAlign,#sActions')`),'with selected lines +½ is still a personal view');
+  await a.click('#sMineX');
+  await a.ev(`const t=document.querySelector('#src'), start=t.value.indexOf('C    G');t.focus();t.setSelectionRange(start,start+7)`);
+  await editorTool(a,'Transponeren hier');
+  check(await a.until(`return document.querySelector('#toolOpt [data-on-sel]')?.textContent.includes('(regel 5)')`),
+    'selecting the newline still targets exactly one row');
+  await a.click('#toolOpt [data-on-sel]');
+  check(await a.until(`const t=document.querySelector('#src').value;
+    return !document.querySelector('#tryBar').hidden && /Key: C\\n/.test(t) && !t.includes('C    G') && t.includes('F    C')`),
+    'Transponeren hier previews the selection and leaves the key and other section untouched');
+  check((await call('GET','/api/songs/'+scope.id)).body.includes('C    G'),'the preview has not changed the song');
+  await a.click('#tryApply');
+  check(await a.until(`return document.querySelector('#tryBar').hidden && !(await (await fetch('/api/songs/${scope.id}')).json()).body.includes('C    G')`),
+    'Overnemen saves the selected lines');
+  await a.click('#toolOpt [data-tool-off]');
   await a.ev("const t=document.querySelector('#src');t.setSelectionRange(0,0)");
-  check(await a.until("return !document.querySelector('#sTranspose').classList.contains('selection')"),'clearing selection restores song transpose');
   // Without a selection ± is my own view (E1); Toepassen voor de band makes it the song's.
   await a.click('#sUp'); await a.click('#sApply');
   await a.until("return !document.getElementById('tryBar').hidden");

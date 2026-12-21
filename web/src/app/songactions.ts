@@ -38,9 +38,8 @@ export const SONG_GROUPS: SongGroup[] = [
   { id: 'prepare', label: 'Voorbereiden', acts: [
     { id: 'edit', label: 'Bewerken', icon: 'pencil', where: ['row'] },
     { id: 'sources', label: 'Bronnen', hint: 'Opnames en links om naar te luisteren', icon: 'wave', where: ['row', 'page'] },
-    { id: 'fill', label: 'Aanvullen', hint: 'Ontbrekende akkoorden of tekst laten voorstellen', icon: 'fill', where: ['row', 'page'] },
+    { id: 'fill', label: 'Aanvullen', hint: 'Ontbrekende akkoorden of tekst laten voorstellen', icon: 'fill', where: ['row'] },
     { id: 'roles', label: 'Bezetting', hint: 'Wie speelt en zingt wat', icon: 'users', where: ['row'] },
-    { id: 'kant', label: 'Kanttekening…', hint: 'Een notitie in de kantlijn naast een sectie of een paar regels', icon: 'pencil', where: ['page'] },
     { id: 'ink', label: 'Tekenen op het blad', icon: 'pencil', where: ['page'] },
     { id: 'lyrics', label: 'Tekst importeren', icon: 'upload', where: ['page'] },
   ] },

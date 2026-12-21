@@ -3,12 +3,10 @@
 // section), kept in the song text (">> text" under a header or line, ">> text {"
 // … ">> }" around a run). Added from the sheet: "+ Kanttekening" in the margin
 // (mouse over a header or line), the section panel a header tap opens (P53:
-// Kanttekening first; the full grouped menu on a right click or long press), or
-// Liedacties → Voorbereiden. Works in a
+// the full grouped menu on a right click or long press). Works in a
 // transposed view. Shown in the margin at 1440 (and on stage and paper), with
 // the brace and a marker at 390. A comment after a header ("[Couplet 1] rustig")
 // shows quietly after the name. The scat drops all of it (Go: internal/scat).
-import { songMenu } from './song-actions.mjs';
 import { page, check, finish, sleep } from './cdp.mjs';
 const [base, invite] = process.argv.slice(2);
 const p = await page(base);
@@ -31,8 +29,6 @@ Laat maar komen
 Am        F
 alles wat er komt
 `;
-const menuItem = (label) => `[...document.querySelectorAll('.ctx button')].find(b=>b.querySelector('.mi-l')?.firstChild?.textContent.trim().startsWith(${JSON.stringify(label)}))`;
-const pick = (label) => p.until(`const b=${menuItem(label)};if(b){b.click();return true}`, 3000);
 const header = name => `[...document.querySelectorAll('#pages .ak-sh[data-hr]')].find(h=>h.textContent.startsWith(${JSON.stringify(name)}))`;
 const lyric = text => `[...document.querySelectorAll('#pages .ak-ly')].find(x=>x.textContent.includes(${JSON.stringify(text)}))`;
 // The mouse over a header or line, then a press on "+ Kanttekening" (no drag).
@@ -138,10 +134,9 @@ try {
   check(await p.until(`const b=(await (await fetch('/api/songs/${id}')).json()).body;return b.includes('[Refrein]\\n>> Fuzz aan\\nF') && b.split('>> ').length===5`, 8000), 'editing replaces the line, never adds one');
   check(await p.until("return !document.getElementById('sheetUndo').hidden", 2000), 'Ongedaan maken is offered after the edit');
 
-  // Liedacties → Voorbereiden → Kanttekening… asks for the section first.
-  await songMenu(p);
-  check(await p.until("const b=document.querySelector('.pop [data-a=kant]');if(b){b.click();return true}", 4000), 'Liedacties → Voorbereiden has Kanttekening…');
-  check(await pick('Couplet 1'), 'it asks for the section');
+  // The section itself is the entry for a note on a whole verse.
+  await p.ev(`${header('Couplet 1')}.click()`);
+  check(await p.until("const b=[...document.querySelectorAll('#secBar .sb-tile')].find(x=>x.textContent.trim()==='Kanttekening');if(b){b.click();return true}", 3000), 'Kanttekening on the desktop section panel');
   check(await p.until("return document.querySelector('#kantBar [data-kb-what]')?.textContent.includes('Couplet 1 (hele sectie)')", 3000), 'then the bar opens on that section');
   await p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
   check(await p.until("return document.getElementById('kantBar').hidden", 2000), 'Esc closes the bar without saving');

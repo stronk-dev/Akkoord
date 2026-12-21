@@ -14,8 +14,7 @@ import { changeFret, placeTab, tabTargets, usesNotes } from '../song/tabcard.ts'
 import { folding } from './lanefold.ts';
 import { openTabEditor } from './tabedit.ts';
 import { tokenize, isBarMark } from '../song/chord.ts';
-import { transposeTabLines } from '../song/tabs.ts';
-import { tabOptions, pairRows, transposeRows } from '../song/edit.ts';
+import { pairRows } from '../song/edit.ts';
 import { moveChord, followEdit, editPair } from '../song/anchor.ts';
 import { diffSpan } from '../song/realign.ts';
 import { aroundHead, freeCol, moveBarAt, moveBoundary, snapBar, stepBarAt, type Unit } from '../song/bars.ts';
@@ -75,8 +74,9 @@ export function setToolMode(on: boolean) {
 /** The source rows [from, to) of the editor's selection, or null without one. */
 export function selectedRows(): [number, number] | null {
   if (!ta || ta.selectionStart === ta.selectionEnd) return null;
-  const v = ta.value, a = v.slice(0, ta.selectionStart).split('\n').length - 1, b = v.slice(0, ta.selectionEnd).split('\n').length;
-  return [a, b];
+  // A line selected through its newline ends before the next row.
+  const v = ta.value, a = v.slice(0, ta.selectionStart).split('\n').length - 1;
+  return [a, v.slice(0, ta.selectionEnd - 1).split('\n').length];
 }
 
 // ---------- highlight ----------
@@ -408,20 +408,6 @@ export function insertBlock(text: string) {
   const prefix = before && !before.endsWith('\n\n') ? '\n' : '';
   replaceRange(ls, ls, prefix + text + '\n\n', ls + prefix.length + text.length);
 }
-export function transposeSelection(d: number) {
-  const { selectionStart: a, selectionEnd: b } = ta;
-  if (a === b) return;
-  const from = ta.value.lastIndexOf('\n', a - 1) + 1;
-  let to = ta.value.indexOf('\n', b - (b > a && ta.value[b - 1] === '\n' ? 1 : 0)); if (to < 0) to = ta.value.length;
-  const r0 = rowColOf(from).row, all = ta.value.split('\n'), pairs = pairRows(ta.value);
-  let r1 = rowColOf(to).row + 1;
-  if (pairs.has(r1 - 1) && r1 < all.length) { r1++; to = from + all.slice(r0, r1).join('\n').length } // its lyric may widen
-  const lines = all.slice(r0, r1);
-  transposeRows(lines, 0, lines.length, d, null, new Set([...pairs].map(r => r - r0)));
-  const out = transposeTabLines(lines, d, tabOptions(ta.value)).lines.join('\n');
-  replaceRange(from, to, out); ta.setSelectionRange(from, from + out.length);
-}
-
 // ---------- moving chords (docs/ANCHORING.md) ----------
 /** The chord at the caret: on a chord line over a lyric, or the lyric character it belongs to. */
 function chordAtCaret(): { row: number; tok: number; onLyric: boolean } | null {
