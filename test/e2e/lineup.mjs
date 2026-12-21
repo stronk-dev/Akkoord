@@ -1,5 +1,5 @@
 import { listenShots, uploadRound } from './listenshots.mjs';
-// Browser test of band transitions (docs/DESIGN.md §10.2b, UX §4q): Bandafspraken
+// Browser test of band transitions (docs/DESIGN.md §10.2b, UX §4q): Bandregels
 // accepted by the lids; a member
 // leaves through the Overdracht (keeps one part as a band layer, takes one
 // along) and becomes oud-lid; a newcomer gets a Leerlijst with the
@@ -38,7 +38,7 @@ try {
   const solo = await uploadRound(S, 'Thuisopname');
   check(source.id && solo.id && (await call(S, 'POST', `/api/recordings/${source.id}/share`, { band: true })).status < 300, 'one shared and one private upload');
 
-  // ---- Bandafspraken: Anna proposes, Bas and Nina accept (3 of 4 lids) ----
+  // ---- Bandregels: Anna proposes, Bas and Nina accept (3 of 4 lids) ----
   await A.size(1280, 860);
   await A.go('/band/leden#afspraken');
   check(await A.until(`return document.getElementById('agBody')?.value.includes('Vertrekken')`), 'afspraken: the form starts from the prompts');
@@ -137,7 +137,7 @@ try {
   await N.ev(`document.getElementById('prLearnShare').click()`);
   await sleep(400);
   await A.go('/band/leden');
-  check(await A.until(`return document.getElementById('learnOverview')?.textContent.includes('klaar voor de gig: 1 van 3')`), 'leerlijst: shared, the band sees only the count',
+  check(await A.until(`return document.getElementById('learnOverview')?.textContent.includes('1 van 3 afgevinkt')`), 'leerlijst: shared, the band sees only the count',
     await A.ev(`return document.getElementById('learnOverview')?.textContent`));
 
   // ---- Rustend ----

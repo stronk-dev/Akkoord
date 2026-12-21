@@ -112,7 +112,7 @@ try {
   const lines = `return [...document.querySelectorAll('#gigSheet .gs-time dt')].map((d,i)=>d.textContent+' '+document.querySelectorAll('#gigSheet .gs-time dd b')[i].textContent).join('|')`;
   check(await A.until(`return (${lines.replace('return ', '')})==='17:30 Laden|18:15 Soundcheck|20:00 Deuren open|20:30 Set 1|20:37 Pauze|20:52 Set 2|20:57 Einde|23:00 Uiterlijk klaar'`, 8000), 'set times computed from the setlist (durations, the break)', await A.ev(lines));
   check(await A.ev(`return [...document.querySelectorAll('#gigSheet .gs-songs li')].map(l=>l.querySelector('.t').textContent).join(' ')==='20:30 20:34 20:37 20:52'`), 'each song has its planned time');
-  check(await A.ev(`return !!document.querySelector('#gigSheet a[href^="tel:"]')&&!!document.querySelector('#gigSheet a[href^="/band/podium?event="]')`), 'contact phone and the stage plot link on the sheet');
+  check(await A.ev(`return !!document.querySelector('#gigSheet a[href^="tel:"]')&&!!document.querySelector('#gigSheet a[href^="/band/podiumplan?event="]')`), 'contact phone and the stage plot link on the sheet');
   await A.ev(`window.__printed=0;window.print=()=>{window.__printed++}`);
   await A.click('#gigSheet [data-g=print]');
   check(await A.ev(`return window.__printed===1&&/Draaiboek · Gigband/.test(document.getElementById('print').textContent)&&/20:52/.test(document.getElementById('print').textContent)`), 'Afdrukken prints the day sheet');
@@ -242,8 +242,10 @@ try {
   const others=[...parts(anna,'gitaar','zang'),...parts(lies,'altsaxofoon','toetsen'),...parts(jules,'drums','backings')];
   check((await A.ev(req('PUT','/api/planner/lineup',{slots:[...others,...parts(bram,'bas','zang')]}))).status===200,'four players with two parts each');
   check((await A.ev(req('PUT',`/api/planner/events/${ev.id}/lineup`,{slots:[...others,...parts(vera,'bas')]}))).status===200,'the gig has its own line-up');
-  await A.go("/band/podium");
-  check(await A.until(`return document.querySelector('#ppStart [data-p=fill]')&&document.getElementById('ppStart').textContent.includes('Begin met jullie bezetting')`), 'Podium: an empty plan offers Begin met jullie bezetting');
+  await A.go(`/band/podium?event=${ev.id}`);
+  check(await A.until(`return location.pathname.endsWith('/band/podiumplan') && location.search==='?event=${ev.id}' && !!document.querySelector('#ppGrid')`), 'the Podiumplan alias retains the selected date');
+  await A.go("/band/podiumplan");
+  check(await A.until(`return document.querySelector('#ppStart [data-p=fill]')&&document.getElementById('ppStart').textContent.includes('Begin met jullie bezetting')`), 'Podiumplan: an empty plan offers Begin met jullie bezetting');
   await A.click('#ppStart [data-p=fill]');
   const filled = await A.until(`const p=await (await fetch('/api/stageplot')).json();return p.rev>0&&p.body.items.length>=2&&p.body`, 8000);
   const bass=filled?.items?.find(i=>i.m===bram);

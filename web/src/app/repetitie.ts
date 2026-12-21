@@ -86,7 +86,7 @@ const shown = (): Agenda | null => base && queue.reduce((a, op) => ({ ...a, ...(
 function apply(op: Op) {
   const next=ag&&op(ag);
   if (!next) return;
-  if(next.items.length>100){toast('Er passen maximaal 100 punten op de agenda.');return}
+  if(next.items.length>100){toast(msg('runband.planLimit'));return}
   queue.push(op);
   ag = shown(); draw();
   if (queue.length === 1) flush();
@@ -101,7 +101,7 @@ async function flush() {
       if (base?.event.id !== id||queue[0]!==op) return;
       if (r.ok) { if(base.rev<=r.j.rev)base = take(r.j); break }
       if (r.status !== 409) {
-        toast(r.status ? 'Opslaan van de agenda lukte niet.' : 'Geen verbinding: de agenda is niet opgeslagen.', 6000, 'shake');
+        toast(r.status ? msg('runband.planSave') : msg('runband.planOffline'), 6000, 'shake');
         queue = [];
         ag=base;
         draw(false);
@@ -110,7 +110,7 @@ async function flush() {
       }
       if(base.rev<=r.j.current.rev)base = take(r.j.current);
       next = op(base);
-      if(next&&i===3)toast('De agenda verandert te snel. Controleer je laatste wijziging.',6000,'shake');
+      if(next&&i===3)toast(msg('runband.planChanged'),6000,'shake');
     }
     queue.shift();
     ag = shown();
@@ -171,7 +171,7 @@ function bouncedHtml() {
     return `<div class="rbitem" data-src="${g.source.id}" data-id="${esc(it.id)}">
       <div class="rbhead"><span class="rbt"><b>${esc(title(it))}</b>${it.section ? ` · ${esc(it.section)}` : ''}</span>
       <span class="small rback">terug: die repetitie ging niet door</span> <span class="small">van <a href="${afspraakPath(g.source.id, 'erna')}">${esc(shortDay(g.source.day))}</a></span>
-      <button class="sm" data-a="takeback" data-src="${g.source.id}" data-id="${esc(it.id)}">${icon('plus')} Op deze agenda</button></div>
+      <button class="sm" data-a="takeback" data-src="${g.source.id}" data-id="${esc(it.id)}">${icon('plus')} ${msg('runband.planAdd')}</button></div>
       ${ns.length ? `<details class="rprev" data-id="${esc(key)}"><summary>Notities · ${count(ns.length, 'notitie', 'notities')}</summary>
         <ul class="rnotes">${ns.map(n => `<li data-note="${n.id}"><span><b>${esc(n.author_name || '?')}</b> <span class="small">${esc(n.event_day ? shortDay(n.event_day) : ago(Date.now() - n.created_at))}</span></span>
         <span class="rntext">${esc(n.body)}</span></li>`).join('')}</ul></details>` : ''}
@@ -228,13 +228,13 @@ function itemHtml(it: Item, i: number, n: number) {
         ${cur ? `<span class="rnow">${icon('play')} Nu bezig</span>` : ''}
         ${it.from ? `<span class="small">doorgeschoven</span>` : ''}${it.moved ? `<span class="small">naar ${a.next?.id === it.moved ? esc(shortDay(a.next.day)) : 'volgende repetitie'}</span>` : ''}${!it.moved && !it.done && revived.has(it.id) ? `<span class="small rback">terug: die repetitie ging niet door</span>` : ''}</div>
         ${!cur ? `<button class="sm" data-a="now" data-tip="Iedereen ziet waar jullie mee bezig zijn">${icon('play')} ${msg('daypanel.now')}</button>` : ''}
-        <button class="sm" data-a="configure" aria-label="Wijzig ${esc(title(it))}" aria-controls="re-edit-${esc(it.id)}" aria-expanded="false" data-tip="Tijd, volgorde en agendapunt wijzigen">${icon('pencil')}</button>
+        <button class="sm" data-a="configure" aria-label="Wijzig ${esc(title(it))}" aria-controls="re-edit-${esc(it.id)}" aria-expanded="false" data-tip="${msg('runband.planEdit')}">${icon('pencil')}</button>
       </div>
       <div class="row rctl" id="re-edit-${esc(it.id)}" hidden>
         ${it.song ? `<select data-f="section" aria-label="Sectie"><option value="">Hele liedje</option>${secs.map(x => `<option${x === it.section ? ' selected' : ''}>${esc(x)}</option>`).join('')}${it.section && !secs.includes(it.section) ? `<option selected>${esc(it.section)}</option>` : ''}</select>` : ''}
         <label class="small rmin">min <input type="number" data-f="minutes" min="0" max="240" step="5" value="${it.minutes ?? ''}" aria-label="Minuten"></label>
         <button class="sm" data-a="up" aria-label="Omhoog" ${i === 0 ? 'disabled' : ''}>${icon('up')}</button><button class="sm" data-a="down" aria-label="Omlaag" ${i === n - 1 ? 'disabled' : ''}>${icon('down')}</button>
-        <button class="sm" data-a="del" aria-label="Van de agenda halen" data-tip="Van de agenda halen">${icon('x')}</button>
+        <button class="sm" data-a="del" aria-label="${msg('runband.planRemove')}" data-tip="${msg('runband.planRemove')}">${icon('x')}</button>
       </div>
       ${it.song ? `<div class="jlinks">
         <a href="/oefenen?bron=song:${it.song}${it.section ? '&sectie='+encodeURIComponent(it.section) : ''}&oefening=reeks" class="btn sm">${icon('repeat')} Oefenen</a>
@@ -253,7 +253,7 @@ function nowHtml() {
   const left = timeLeft(a, Date.now());
   return `<div class="rnowbar"><span>${icon('play')} <b>Nu bezig:</b> ${esc(title(it))}${it.section ? ` · ${esc(it.section)}` : ''}</span>
     <span id="rLeft" class="rleft${left !== null && left < 0 ? ' over' : ''}">${left === null ? '' : left < 0 ? `${clock(-left)} over tijd` : `nog ${clock(left)}`}</span>
-    <span class="sp"></span><button class="sm pri" data-a="next" data-id="${esc(it.id)}">${icon('check')} Klaar, volgende</button><button class="sm" data-a="stop">Stop</button></div>`;
+    <span class="sp"></span><button class="sm pri" data-a="next" data-id="${esc(it.id)}">${icon('check')} ${msg('runband.planNext')}</button><button class="sm" data-a="stop">Stop</button></div>`;
 }
 
 function summaryHtml() {
@@ -280,7 +280,7 @@ function carryHtml(a: Agenda, open: number) {
   const pending = a.pending && (!a.next || a.pending.day < a.next.day)
     ? `<p class="small" id="rPending">De repetitie van ${esc(fmtDay(a.pending.day))} is nog ${a.pending.state === 'optie' ? 'een optie' : 'een voorstel'}; punten gaan pas mee als hij bevestigd is. <a href="${eventPath(a.pending.day, a.pending.id)}">Bekijk in de agenda</a></p>` : '';
   if (a.next) return `${back}<button class="pri" data-a="carry">${icon('right')} Naar volgende repetitie (${esc(shortDay(a.next.day))})</button>
-      <p class="small">Zet de ${pts} op de agenda van ${esc(fmtDay(a.next.day))}.</p>${pending}`;
+      <p class="small">${esc(msg('runband.planCarry',{n:open,day:fmtDay(a.next.day)}))}.</p>${pending}`;
   const day = nextWeekDay(a.event.day, isoLocal(new Date()));
   return `${back}<p class="small">Er is nog geen bevestigde volgende repetitie; daarna kun je de ${pts} doorschuiven.</p>
       <a class="btn sm" id="rPlanNext" href="/planner/${day.slice(0, 7)}?dag=${day}&amp;plannen=${a.event.part}">${icon('calendar')} Plan de volgende repetitie</a>${pending}`;
@@ -311,12 +311,12 @@ function draw(force = true) {
   const keepAdd = keep('rAdd'), keepTopic = keep('rTopic');
   v.innerHTML = `<div class="rwrap">
     <div id="rRoles"></div><div id="rPrep"></div>
-    <div class="rAgendaHead"><h3>Agenda</h3>
+    <div class="rAgendaHead"><h3>${msg('runband.plan')}</h3>
       <button class="sm" data-a="suggest" aria-haspopup="dialog" aria-label="${esc(msg('daypanel.suggest'))}">${icon('bulb')} ${msg('setlist.suggest')}</button>
       ${n>1?`<button class="sm" data-a="order" aria-haspopup="dialog">${icon('list')} ${msg('setlist.order')}</button>`:''}</div>
     ${prevHtml()}
     ${bouncedHtml()}
-    ${n > 1 ? `<div class="rehProgress small"><progress max="${n}" value="${summary(a).done.length}" aria-label="Agendapunten klaar"></progress>${summary(a).done.length} van ${n} klaar</div>` : ''}
+    ${n > 1 ? `<div class="rehProgress small"><progress max="${n}" value="${summary(a).done.length}" aria-label="${msg('runband.planChecked')}"></progress>${msg('firstday.done',{done:summary(a).done.length,total:n})}</div>` : ''}
     ${nowHtml()}
     ${!n && a.event.setlist ? `<button class="primary" data-a="from-set">${icon('list')} Liedjes uit ${esc(a.event.setlist_name || 'de setlijst')} toevoegen</button>` : ''}
     <ol class="ritems">${a.items.map((it, i) => itemHtml(it, i, n)).join('') || `<li class="small pad">${msg('daypanel.empty')}</li>`}</ol>
@@ -374,7 +374,7 @@ async function addLinkedSet(button: HTMLButtonElement) {
   if (!r.ok) return toast('De setlijst kon niet worden opgehaald.');
   const ids = r.j.items.flatMap(it => it.song && !it.break && songOf(it.song) ? [it.song] : []);
   if (!ids.length) return toast('Geen beschikbare liedjes in deze setlijst.');
-  if (ids.length > 100) return toast('Deze set is te lang. Kies maximaal 100 agendapunten.');
+  if (ids.length > 100) return toast(msg('runband.planLong'));
   const items = ids.map(song => ({ id: newId(), song }));
   apply(a => a.items.length || (a as Agenda).event.setlist !== event.setlist ? null : { ...a, items });
   if (await loadBodies(ids) && ag?.event.id === event.id) draw(false);
@@ -520,7 +520,7 @@ function onClick(e: MouseEvent) {
   switch (b.dataset.a) {
     case 'configure': setConfig(b.closest<HTMLElement>('.ritem')!, b.getAttribute('aria-expanded') !== 'true'); break;
     case 'reconcile':
-      if (queue.length) toast('Even wachten tot de agenda is opgeslagen.');
+      if (queue.length) toast(msg('runband.planWait'));
       else void reviewRehearsal({ ...ag.event, kind: 'repetitie' });
       break;
     case 'work': document.getElementById('rAdd')?.blur(); if (it?.song) void practiceLater(it.song,it.section); break;
@@ -586,9 +586,9 @@ async function carry(b: HTMLElement) {
     target=s.j.current;
   }
   if(ag?.event.id!==from)return;
-  if(!copied){toast('Doorschuiven lukte niet. Controleer de volgende agenda.',5000,'shake');b.removeAttribute('disabled');return}
+  if(!copied){toast(msg('runband.planFail'),5000,'shake');b.removeAttribute('disabled');return}
   apply(a=>c.from(a,open));
-  toast(`${open.length} punt${open.length === 1 ? '' : 'en'} op de volgende agenda.`,5000,'nod');
+  toast(msg('runband.planMoved',{n:open.length}),5000,'nod');
 }
 
 function onChange(e: Event) {

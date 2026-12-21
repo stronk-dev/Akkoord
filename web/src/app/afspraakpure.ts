@@ -1,6 +1,8 @@
 // The afspraak page (K47 step 1, UX §4ar): one page per rehearsal or gig, in
 // three phases. Pure rules only (no DOM), so they are tested on their own.
 
+import { t } from './i18n.ts';
+
 export type Phase = 'voor' | 'dag' | 'erna';
 export const PHASES: Phase[] = ['voor', 'dag', 'erna'];
 export const PHASE_NL: Record<Phase, string> = { voor: 'Vóór', dag: 'De dag', erna: 'Erna' };
@@ -51,7 +53,7 @@ export function blocksFor(kind: string, phase: Phase, state = 'bevestigd'): Bloc
 
 /** The agenda block's heading per phase: the same rehearsal agenda before,
  *  during (Nu bezig) and after it (the summary and Doorschuiven). */
-export const agendaTitle = (phase: Phase) => phase === 'voor' ? 'Programma' : phase === 'dag' ? 'Programma · nu bezig' : 'Programma · terugblik';
+export const agendaTitle = (phase: Phase) => t(phase === 'voor' ? 'firstday.programme' : phase === 'dag' ? 'firstday.inProgress' : 'firstday.review');
 
 /** Ordinal rehearsal letters, leaving extra room for the music from D.
  *  Work in minutes from the date's midnight, even for a curfew after it. */

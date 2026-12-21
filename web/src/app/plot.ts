@@ -1,9 +1,10 @@
-// Podiumplan (Band → Podium, /band/podium; the old /band/podiumplan lands there): the band's stage plot (positions on a grid:
+// Podiumplan (Band → Podiumplan, /band/podiumplan; the old /band/podium lands there): the band's stage plot (positions on a grid:
 // instruments, mics, monitors, DI, power) and input list (channel, source,
 // mic/DI, stand, notes). Printable, and shareable with the sound engineer by
 // a read-only token link (/podiumplan/<token>: the plot only, no lyrics, no
 // member contacts; revocable). A gig follows the band plan until edited.
 
+import { t } from './i18n.ts';
 import { esc, api, app, toast, copy, full, arm, on, may } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -38,7 +39,7 @@ export async function showPlot(el: HTMLElement) {
   event = new URLSearchParams(location.search).get('event') ?? '';
   fresh=''; preview=false; host = box;
   box.innerHTML='<p>Podiumplan laden…</p>';
-  document.title = 'Podiumplan · Akkoord';
+  document.title = t('bandtab.podium') + ' · Akkoord';
   if (!app.me || !full()) { box.innerHTML = '<h2>Podiumplan</h2><p>Het podiumplan is van de band. Meld je aan als bandlid.</p>'; return }
   await load();
 }
@@ -100,7 +101,7 @@ function gigHtml() {
 
 /** An invaller's view: the plan as it is, to read and print. */
 function readHtml() {
-  return `<div class="row"><h2>${icon('layout')} Podiumplan</h2><span class="sp"></span><button data-p="print">${icon('page')} Afdrukken</button></div>
+  return `<div class="row"><h2>${icon('layout')} ${t('bandtab.podium')}</h2><span class="sp"></span><button data-p="print">${icon('page')} Afdrukken</button></div>
     ${gigHtml()}<p class="small">Zo staan we op het podium. Aanpassen en delen met de geluidsman doet een lid.</p>
     ${body.items.length ? gridHtml() : '<p class="small">Nog geen posities.</p>'}
     <h3>Inputlijst</h3>${body.inputs.length ? inputsHtml(false) : '<p class="small">Nog geen kanalen.</p>'}
@@ -113,7 +114,7 @@ function draw() {
   const it = body.items[sel];
   const converting = body.items.some(i=>i.l && !['monitor','mic','stroom','versterker','di'].includes(i.k));
   const offer = !body.auto && lineup.items.length && editable();
-  host.innerHTML = `<div class="row"><h2>${icon('layout')} Podiumplan</h2><span class="sp"></span><span class="small" id="ppState">${rev ? 'Opgeslagen.' : bandRev ? 'Bandplan' : 'Nog leeg.'}</span><button data-p="print">${icon('page')} Afdrukken</button></div>
+  host.innerHTML = `<div class="row"><h2>${icon('layout')} ${t('bandtab.podium')}</h2><span class="sp"></span><span class="small" id="ppState">${rev ? 'Opgeslagen.' : bandRev ? 'Bandplan' : 'Nog leeg.'}</span><button data-p="print">${icon('page')} Afdrukken</button></div>
     <div id="ppGig">${gigHtml()}</div>
     ${offer?`<div class="ppstart" id="ppStart"><span><b>Begin met jullie bezetting</b> · ${lineup.items.length} posities en ${lineup.inputs.length} kanalen.</span>
     ${converting && !preview?'<button class="sm" data-p="preview">Omzetten naar personen</button>':`${preview?`<p>Voorbeeld · ${lineupFill(lineup.items,body.items).map(i=>esc([i.l||NAME[i.k],...i.roles??[]].join(' · '))).join(' / ')}. Handmatige kanalen blijven staan.</p><button class="sm" data-p="cancel">Annuleren</button>`:''}
@@ -258,6 +259,6 @@ function bind(box: HTMLElement) {
 
 function printPlot() {
   const band = app.me?.workspace.name ?? '';
-  document.getElementById('print')!.innerHTML = `<div class="ppprint"><h1>Podiumplan · ${esc(band)} ${esc(day)}</h1>${gridHtml().replace(' id="ppGrid"', '')}<h2>Inputlijst</h2>${inputsHtml(false)}${body.note ? `<h2>Voor de techniek</h2><p style="white-space:pre-wrap">${esc(body.note)}</p>` : ''}</div>`;
+  document.getElementById('print')!.innerHTML = `<div class="ppprint"><h1>${t('bandtab.podium')} · ${esc(band)} ${esc(day)}</h1>${gridHtml().replace(' id="ppGrid"', '')}<h2>Inputlijst</h2>${inputsHtml(false)}${body.note ? `<h2>Voor de techniek</h2><p style="white-space:pre-wrap">${esc(body.note)}</p>` : ''}</div>`;
   print();
 }

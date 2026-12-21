@@ -261,14 +261,14 @@ try {
     await V.go(`/planner/${own.day.slice(0, 7)}?event=${own.id}`);
     await V.until(`return !!document.querySelector('.plev[data-ev="${own.id}"]')`, 15000);
     if (w === 1440) {
-      check(await V.until(`return document.querySelector('.plev[data-ev="${own.id}"] a.plroom')?.offsetWidth>0`), '1440: Oefenruimte boeken on the invaller\'s rehearsal');
+      check(await V.until(`return document.querySelector('.plev[data-ev="${own.id}"] a.plroom')?.offsetWidth>0`), '1440: Oefenruimterooster on the invaller\'s rehearsal');
       await V.click(`.plev[data-ev="${own.id}"] a.plroom`);
     } else {
       await V.until(`return document.querySelector('#inspB .plkom [data-a=manage]')?.offsetWidth>0`, 10000);
       await V.click('#inspB .plkom [data-a=manage]');
       const items = await V.until(`const m=document.querySelector('.pop.ctx.sheet');return m&&[...m.querySelectorAll('[role=menuitem]')].map(x=>x.textContent.trim())`);
-      check(items && items.some(x => x.includes('Oefenruimte boeken')), '390: Oefenruimte boeken in the ⋯ sheet of the rehearsal', items);
-      await V.ev(`[...document.querySelectorAll('.pop.ctx.sheet [role=menuitem]')].find(x=>x.textContent.includes('Oefenruimte boeken')).click()`);
+      check(items && items.some(x => x.includes('Oefenruimterooster')), '390: Oefenruimterooster in the ⋯ sheet of the rehearsal', items);
+      await V.ev(`[...document.querySelectorAll('.pop.ctx.sheet [role=menuitem]')].find(x=>x.textContent.includes('Oefenruimterooster')).click()`);
     }
     const f = await V.until(`const r=document.querySelector('#afRooms [data-room="${room.id}"]');const b=r?.querySelector('form.roomBook');return r && (b || r.querySelector('[data-r=unbook]'))?{day:b?b.querySelector('[name=day]').value:location.pathname.endsWith('/afspraak/${own.id}')?'${own.day}':'', shares:!!r.querySelector('.roomShares'),rent:!!r.querySelector('.roomRent'),code:!!r.querySelector('[data-r=code]'),add:!!document.getElementById('roomNew'),money:/30[.,]00|300/.test(r.textContent),wide:document.documentElement.scrollWidth<=innerWidth+1}:null`, 15000);
     check(f && f.day === own.day && !f.shares && !f.rent && !f.code && !f.add && !f.money && f.wide, `${w}: the rehearsal offers booking or removal on her day; no rent, shares, code or Ruimte toevoegen`, f);

@@ -324,7 +324,7 @@ export function openAlign(host: AlignHost, row: number, tok?: number, focus?: 'n
       </div>
       <div class="alLines" role="listbox" aria-label="Regels van ${esc(name)}">${s.pairs.map((q, i) => `<button role="option" tabindex="${i === li ? 0 : -1}" aria-selected="${i === li}" class="${i === li ? 'on' : ''}${doubt.has(q.row) ? ' doubt' : ''}" data-li="${i}"></button>`).join('')}</div>
       <div class="row alFoot"><button class="sm" data-a="prev" ${li ? '' : 'disabled'}>${icon('up')} Vorige regel</button><button class="sm" data-a="next" ${li + 1 < s.pairs.length ? '' : 'disabled'}>${icon('down')} Volgende regel</button>
-        <span class="small alMsg" role="status">${esc(msg)}</span><span class="sp"></span><button class="pri" data-a="close">Klaar</button></div>
+        <span class="small alMsg" role="status">${esc(msg)}</span><span class="sp"></span><button class="pri" data-a="close">${tr('runband.finish')}</button></div>
     </div>`;
     fit();
     // Redrawing removed the focused element: keep the keyboard on the selected chord.

@@ -1,4 +1,4 @@
-// Browser test of Over Akkoord, Onze afspraken, Wat is nieuw and the bars
+// Browser test of Over Akkoord, Huisregels van de server, Wat is nieuw and the bars
 // (docs/UX.md §4k): the version and (once set in /beheer) the operator on
 // Over Akkoord; Steun hides when the admin turns it off; /afspraken signed
 // out; "Nieuw in Akkoord" once after a changelog change (simulated by an
@@ -90,8 +90,9 @@ try {
   check(await P.ev(`return !document.getElementById('ovSupport')`), 'Steun Akkoord is gone once the admin hides it');
   check(await P.ev(`return document.getElementById('loginCard')?.hidden!==false`), 'Over Akkoord signed out: no Inloggen card over it');
 
-  // ---- Onze afspraken, signed out ----
+  // ---- Huisregels van de server, signed out ----
   await P.go('/afspraken');
+  check(await P.until(`return document.querySelector('#ovPromises h2')?.textContent.includes('Huisregels van de server')`), 'the server rules are distinct from band rules');
   check(await P.until(`return document.getElementById('ovPromises')?.textContent.includes('Geen AI-training')`), '/afspraken readable signed out: the promises');
   check(await P.ev(`return document.getElementById('ovPromises').textContent.includes('16 jaar en ouder')`), '/afspraken: Akkoord is for 16 and older (U12)');
   check(await P.ev(`return document.getElementById('ovShutdown').textContent.includes('3 maanden')`), '/afspraken: Als het stopt (the default terms)');

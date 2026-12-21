@@ -1519,7 +1519,7 @@ func (s *Store) Kroniek(ctx context.Context, ws int64) ([]ChronEntry, error) {
 				add(r.ms, "session", "Sessie opgenomen ("+r.a+" opnames)")
 			}
 		}},
-		{`SELECT accepted_at, CAST(version AS TEXT), '' FROM band_agreements WHERE workspace_id = ?1 AND accepted_at IS NOT NULL`, func(r row) { add(r.ms, "afspraken", "Bandafspraken versie "+r.a+" aangenomen") }},
+		{`SELECT accepted_at, CAST(version AS TEXT), '' FROM band_agreements WHERE workspace_id = ?1 AND accepted_at IS NOT NULL`, func(r row) { add(r.ms, "afspraken", "Bandregels versie "+r.a+" aangenomen") }},
 		{`SELECT at, kind, names FROM rest_log WHERE workspace_id = ?1`, func(r row) {
 			if r.a == "rest" {
 				add(r.ms, "rest", "De band gaat rusten")

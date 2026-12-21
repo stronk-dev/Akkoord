@@ -660,7 +660,7 @@ var ReportCategories = map[string]string{
 	"intimidatie":  "geen intimidatie of ongewenste toenadering",
 	"onwettig":     "niets wat in strijd is met de wet (melding onder de DSA)",
 	"anders":       "de huisregels van deze server",
-	"jonger16":     "Akkoord is voor mensen van 16 jaar en ouder (Onze afspraken)",
+	"jonger16":     "Akkoord is voor mensen van 16 jaar en ouder (Huisregels van de server)",
 	"auteursrecht": "alleen eigen werk of werk dat de band mag delen (auteursrecht)",
 }
 

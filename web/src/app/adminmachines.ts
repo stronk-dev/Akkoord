@@ -7,6 +7,7 @@
 // Deze server ticked next to a machine is the reserve. Every row that stays
 // on Deze server says once why. "Machine toevoegen" makes a single-use join
 // code (shown once, never stored). Reads GET /api/admin/machines/overview.
+import { t as labelText } from './i18n.ts';
 import { esc, toast, modal, formDialog, copy, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { videoRow, videoCSS, bindVideo } from './adminvideo.ts';
@@ -729,7 +730,7 @@ async function perBand(adm:Admin, o:Overview, m:OvMachine, done:()=>Promise<void
       <option value="local"${b.override==='local'?' selected':''}>Niet hier</option>
       <option value="local+s3"${b.override==='local+s3'||b.override==='s3+local'?' selected':''}>Kopie hier</option>
       <option value="s3"${b.override==='s3'?' selected':''}>Alleen hier</option></select></label>`).join('')}</div>`:'<p class="small">Nog geen banden.</p>'}
-    <div class="dlga"><button class="pri" value="">Klaar</button></div></form>`;
+    <div class="dlga"><button class="pri" value="">${labelText('runband.finish')}</button></div></form>`;
   document.body.append(d);
   let changed=false;
   d.onclose=()=>{d.remove();back?.focus?.({preventScroll:true});if(changed)void done()};
