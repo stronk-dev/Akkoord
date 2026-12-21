@@ -44,7 +44,7 @@ export const linkedCSS=`
 #admOverview [data-mark=no]{color:var(--muted,inherit);opacity:.7}
 #admOverview ul{list-style:none;margin:0;padding:0;display:none;gap:8px}
 #admOverview li{line-height:1.5;padding:6px 0;border-top:1px solid var(--line)}
-#admMachineCards{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));align-items:start}
+#admMachineCards{display:grid;container:machinecards / inline-size;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));align-items:start}
 .admmach{display:grid;gap:10px;min-width:0;scroll-margin-top:70px}
 .admmach.flash{outline:2px solid var(--accent-text);outline-offset:2px}
 .admmach header{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -52,6 +52,11 @@ export const linkedCSS=`
 .admmach p{margin:0}
 .admmach fieldset{border:0;margin:0;padding:0;display:grid;gap:2px;min-width:0}
 .admmach fieldset+fieldset{margin-top:12px}
+/* A lone server has two checklists to compare. With peers, compare the machines instead. */
+@container machinecards (min-width:740px){
+  .admmach[data-builtin]:only-child [data-duties]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+  .admmach[data-builtin]:only-child fieldset+fieldset{margin-top:0}
+}
 .admmach legend{font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:0;margin-bottom:2px}
 .admduty{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:center;min-height:40px;padding:2px 0;border-top:1px solid var(--line)}
 .admduty.flash{background:color-mix(in srgb,var(--accent-text) 12%,transparent)}
