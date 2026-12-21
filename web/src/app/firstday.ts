@@ -48,6 +48,13 @@ export function crewRole(role: string) { return t(crewKeys[role] ?? 'myCrew.task
 // The response keeps its original Dutch fallback for cached clients. Use
 // structured facts only, never pattern-match a name, title or message.
 export function todoText(row: Todo): { title:string; hint?:string } {
+  if (row.details?.n && (row.kind === 'gesprek' || row.kind === 'chat')) {
+    const { name, n } = row.details;
+    if (!name) return {title:t('firstday.otherChannels',{n}),hint:t('rail.overleg')};
+    const count = tn('firstday.news',n);
+    return row.kind === 'gesprek' ? {title:t('firstday.direct',{name}) + ' · ' + count} :
+      {title:t('firstday.inChannel',{count,name}),hint:t('rail.overleg')};
+  }
   if (row.kind === 'crew' && row.details?.kind && row.details.day)
     return { title: crewRole(row.details.kind) + ' · ' + dayText(row.details.day), hint: t('myCrew.path') };
   if (lang() === 'nl') return row;

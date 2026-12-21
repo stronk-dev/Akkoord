@@ -175,7 +175,7 @@ button.cvctitle{color:inherit;font-size:15px}
 .tkcards{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 #inboxChords{container-type:inline-size;min-width:0;background:var(--card);border-radius:14px;padding:8px 10px 12px}
 .chord-head{display:flex;align-items:center;gap:12px;font-size:13px;margin-bottom:4px}
-.chord-head button.sm{min-height:44px;font-weight:700}
+.chord-head a.sm{min-height:44px;font-weight:700}
 .chord-slim{display:none}
 .chord-line{display:flex;align-items:stretch;background:repeating-linear-gradient(to bottom,var(--st-line) 0 1px,transparent 1px 8px) left 16px / 100% 33px no-repeat}
 .chord-line a{display:flex;flex-direction:column;align-items:center;min-width:0;flex:1;padding:2px;color:var(--ink);border-radius:8px;text-align:center;font-size:13px;text-decoration:none}
