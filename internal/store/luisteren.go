@@ -50,10 +50,19 @@ type FeedCandidate struct {
 const FeedBatch = 48
 
 func (s *Store) ListeningCandidates(ctx context.Context, acct int64, part, kind string, before, id int64) ([]FeedCandidate, error) {
-	stamp, filter := "x.created_at", ""
+	stamp, filter, join := "x.created_at", "", ""
 	switch part {
 	case "volg":
-		filter = " AND (f.workspace_id IS NOT NULL OR cf.card_account_id IS NOT NULL)"
+		// Merge repeated tips and direct follows into one queue entry. The
+		// latest tip sorts the release, keeping the two-part cursor stable.
+		join = ` LEFT JOIN (
+          SELECT release_id,max(created_at) AS tip_at FROM release_recs
+          WHERE workspace_id IN (SELECT workspace_id FROM band_follows WHERE account_id=?1)
+             OR account_id IN (SELECT card_account_id FROM card_follows WHERE account_id=?1)
+          GROUP BY release_id
+        ) tips ON tips.release_id=x.id `
+		stamp = "max(x.created_at,coalesce(tips.tip_at,0))"
+		filter = " AND (f.workspace_id IS NOT NULL OR cf.card_account_id IS NOT NULL OR tips.release_id IS NOT NULL)"
 	case "nieuw":
 	case "lijst":
 		stamp = "l.saved_at"
@@ -72,7 +81,7 @@ func (s *Store) ListeningCandidates(ctx context.Context, acct int64, part, kind 
   LEFT JOIN release_saves l ON l.release_id=x.id AND l.account_id=?1
   LEFT JOIN band_follows f ON f.workspace_id=x.workspace_id AND f.account_id=?1
   LEFT JOIN card_follows cf ON cf.card_account_id=x.account_id AND cf.account_id=?1
-  WHERE x.state='live' AND x.mod_hidden=0 AND (?2='' OR x.kind=?2)
+  `+join+` WHERE x.state='live' AND x.mod_hidden=0 AND (?2='' OR x.kind=?2)
   AND (?3=0 OR (`+stamp+`,x.id)<(?3,?4))`+filter+`
   ORDER BY `+stamp+` DESC,x.id DESC LIMIT ?5`, acct, kind, before, id, FeedBatch)
 	if err != nil {

@@ -16,6 +16,7 @@ import { $, api, esc, toast, arm, bp, may } from './core.ts';
 import { answerCredit, bindChannel, readDetails, releaseInfo, shareRelease, suggestions, type Credit, type ExternalLink } from './releaseinfo.ts';
 import { icon } from './icons.ts';
 import { previewHtml } from './preview.ts';
+import { recommend, recButton, recLines, type RecOwner, type Recommendation } from './recommend.ts';
 import { reportButton } from './report.ts';
 import { uploadPicture } from './profile.ts';
 import { followButton } from './volgen.ts';
@@ -24,6 +25,7 @@ import { lastWeeks, playsLine, summary, type BandNumbers } from './cijfers.ts';
 
 export const releaseKinds = { demo: 'Demo', live: 'Live', studio: 'Studio' } as const;
 export interface Release {
+  recommendable?: boolean; rec_owners?: RecOwner[]; recs?: Recommendation[];
   credits?: Credit[]; links?: ExternalLink[]; wave?: string; cover_only?: boolean;
   kind?: keyof typeof releaseKinds | ''; saved?: boolean;
   card?: number;
@@ -270,14 +272,17 @@ export async function showRelease(main: HTMLElement, band: number, id: number, c
         ${releaseInfo(x)}
         ${x.public_url ? `<p class="small" id="relPublic">${icon('globe')} Openbaar: <a href="${esc(x.public_url)}" target="_blank" rel="noopener">${esc(location.origin + x.public_url)}</a></p>` : ''}
         <p class="row">${x.download ? `<a class="btn sm" href="${esc(bp(x.download))}" download>${icon('download')} Downloaden</a>` : ''}
-          ${x.audio ? saveButton(x) : ''}
+          ${x.audio ? saveButton(x) + recButton(x) : ''}
           <button class="sm" data-rel-share>${icon('link')} Delen</button>
           ${x.followed !== undefined ? followButton(card ? 'card' : 'band', card || x.band, x.followed, x.band_name) : ''}
           ${x.mine ? `<a class="btn sm" href="${card ? '/ik/muzikantkaart#mkChannel' : '/band/bandpagina#uitgaven'}">${icon('pencil')} Bewerken of intrekken</a>` : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</p>
+        ${recLines(x, true)}
         ${x.post ? `<a class="btn" href="${esc(x.post)}">${icon('chat')} Bericht en reacties</a>` : ''}
       </div>
     </div>`;
   main.querySelector<HTMLButtonElement>('[data-rel-share]')!.onclick = () => shareRelease(x);
+  const tip = main.querySelector<HTMLButtonElement>('[data-recommend]');
+  if (tip) tip.onclick = () => recommend(x, () => { if (main.contains(tip)) void showRelease(main, band, id, card) });
   const ownCredit = x.credits?.find(c => c.request);
   if (ownCredit) for (const b of main.querySelectorAll<HTMLButtonElement>('[data-credit]')) b.onclick = async () => {
     const outside = main.querySelector<HTMLInputElement>('[name=creditPublic]')!.checked;
