@@ -69,6 +69,7 @@ class Preview extends HTMLElement {
     this.bar.disabled = !Number.isFinite(end) || end <= 0;
     this.bar.max = String(this.bar.disabled ? 0 : end);
     this.bar.value = String(pos);
+    if(this.closest('#relPage')) this.dispatchEvent(new CustomEvent('position',{detail:pos}));
     const text = clock(pos) + (this.bar.disabled ? '' : ' / ' + clock(end));
     if (this.time.textContent !== text) {
       this.bar.setAttribute('aria-valuetext', text);

@@ -155,6 +155,12 @@ export function afterBroadcast(pub:Publisher,dest:Destination,device:Recorder|un
         get('[data-after=video]').onclick=()=>openLightbox(videos,0,dest.night);
       }
     }
+    if(!other && !slot.querySelector('[data-after=release]')){
+      const button=document.createElement('button');
+      button.dataset.after='release';button.textContent=txt('publish.action');
+      button.onclick=async()=>{if(current())await (await import('./releases.ts')).releaseVideo(item)};
+      slot.append(button);
+    }
     let audioPending=false;
     if(dest.session&&!device){
       const session=await api<{status:string;recording:number}>('GET','/api'+prefix+'/media/'+item.id+'/session',undefined,true);

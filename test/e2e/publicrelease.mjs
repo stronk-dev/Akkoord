@@ -75,21 +75,19 @@ try {
 
   // ----- Uitbrengen… for everyone -----
   await A.go(`/opnames/${take.id}`);
-  await A.until(`return document.querySelector('#rMain [data-step=release]:not([disabled])')`, 10000);
-  await A.click('#rMain [data-step=release]');
+  const proposal=(await A.ev(req('GET','/api/band/releases/public-page'))).j;
+  check(proposal?.url?.startsWith('/p/')&&!proposal.on,'the first public release has a proposed band page address');
+  const offer=await A.until(`return !!document.querySelector('[data-release-take]:not([disabled])')?.offsetWidth`,4500);
+  check(offer,'there is a direct Uitbrengen action on the take');
+  if(!offer)throw Error('Missing take release action');
+  await A.click('[data-release-take]');
   await A.until(`return document.getElementById('relDlg')?.open`);
-  check(await A.ev(`const f=document.querySelector('#relDlg form');return f.querySelector('[name=aud][value=public]').disabled&&f.down.disabled&&/openbare bandpagina/.test(document.getElementById('relPublicNote').textContent)`),
-    'Iedereen and Downloaden wait for Eigen werk; the form says where it goes');
-  await A.ev(`const f=document.querySelector('#relDlg form');f.own.click()`);
-  check(await A.ev(`const f=document.querySelector('#relDlg form');return !f.querySelector('[name=aud][value=public]').disabled&&!f.down.disabled`), 'ticking Eigen werk offers Iedereen and Downloaden');
-  await A.ev(`const f=document.querySelector('#relDlg form');f.querySelector('[name=aud][value=public]').click();f.down.click();f.title.value='Lantaarn';f.note.value='Opgenomen in de oefenruimte, december.'`);
-  check(await A.until(`const w=document.getElementById('relPublicWarn');return w&&!w.hidden&&/staat uit/.test(w.textContent)&&!!w.querySelector('[data-rel=pubon]')`),
-    'Iedereen with the public band page off: a warning with a button to switch it on');
-  await A.click('#relPublicWarn [data-rel=pubon]');
-  check(await A.until(`return document.getElementById('relPublicWarn').hidden&&/staat aan/.test(${toast.slice(7)})`, 8000), 'the button switches the band page on, in the dialog', await A.ev(toast));
-  const pageOn = await A.ev(req('GET', '/api/band/page'));
-  const slug = pageOn.j?.page?.public?.slug;
-  check(pageOn.j?.page?.public?.on && pageOn.j?.page?.public?.bio && slug, 'the public band page is on, its other choices kept', pageOn.j?.page?.public);
+  check(await A.ev(`return document.querySelector('#relDlg [name=aud][value=public]').disabled&&document.querySelector('#relDlg [name=down]').disabled`),'public and download wait for own work');
+  await A.click('#relDlg [name=own]');
+  await A.click('#relDlg [name=aud][value=public]');
+  check(await A.until(`return document.querySelector('#relPublicWarn')?.innerText.includes('${proposal?.url}')&&document.querySelector('#relSave').disabled`),'the public address is shown before consent');
+  await A.ev(`document.getElementById('relMore').open=true;const f=document.querySelector('#relDlg form');f.down.click();f.title.value='Lantaarn';f.note.value='Opgenomen in de oefenruimte, december.'`);
+  check(!(await A.ev(req('GET','/api/band/page'))).j.page.public.on,'selecting public alone cannot publish the band page');
   // A cover image: a picture made in the page, as if picked.
   await A.ev(`const c=document.createElement('canvas');c.width=600;c.height=400;const g=c.getContext('2d');g.fillStyle='#d9480f';g.fillRect(0,0,600,400);g.fillStyle='#fff';g.fillRect(250,150,100,100);
     const b=await new Promise(r=>c.toBlob(r,'image/png'));const dt=new DataTransfer();dt.items.add(new File([b],'hoes.png',{type:'image/png'}));
@@ -100,7 +98,11 @@ try {
   check(await A.ev(`return document.querySelector('#relDlg')?.open&&!document.querySelector('#relDlg [name=rights]').checked`), 'everyone on the recording must agree');
   await A.click('#relDlg [name=rights]');
   await A.click('#relSave');
-  check(await A.until(`return !document.getElementById('relDlg')&&/Uitgebracht voor iedereen, ook zonder account/.test(${toast.slice(7)})`, 10000), 'released for everyone', await A.ev(toast));
+  check(await A.until(`return !!document.querySelector('#relDone [data-done-share]')?.offsetWidth`,10000),'a public release finishes on the confirmation card',await A.ev(toast));
+  const pageOn=await A.ev(req('GET','/api/band/page'));
+  const slug=pageOn.j?.page?.public?.slug;
+  check(pageOn.j?.page?.public?.on&&pageOn.j.page.public.bio&&pageOn.j.page.public.takes&&proposal.url==='/p/'+slug,'consent activates the announced page with its existing choices');
+  await A.click('#relDone [data-done-share]');
   const rel = (await A.ev(req('GET', '/api/band/releases'))).j?.releases?.[0];
   const pub = `/p/${slug}/r/${rel?.id}`;
   check(rel?.audience === 'public' && rel.allow_download && rel.public_url === pub, 'stored: public, download, its public address', rel);

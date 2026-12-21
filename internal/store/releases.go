@@ -8,9 +8,8 @@ import (
 	"strings"
 )
 
-// Releases (DESIGN §7.0.5, migration 0102): a band publishes one of its
-// published takes with a title, a cover, a note and a day, for an audience.
-// Who may see one is decided here, in ReleaseVisible, next to SceneVisible.
+// Releases (DESIGN §7.0.5) give a band recording its own title, cover,
+// note, date and audience. Hearing it grants no access to the source.
 
 // Release audiences.
 const (
@@ -26,36 +25,49 @@ const (
 
 // Release is one release as stored.
 type Release struct {
-	Premiere      bool            `json:"-"`
-	PremiereUntil int64           `json:"-"`
-	PremiereHost  int64           `json:"-"`
-	ReleaseAt     int64           `json:"release_at,omitempty"`
-	ScheduledPost string          `json:"-"`
-	Credits       []ReleaseCredit `json:"-"`
-	Links         []ReleaseLink   `json:"-"`
-	Kind          string          `json:"kind"`
-	Account       int64           `json:"-"`
-	MediaID       int64           `json:"-"`
-	CardRecording int64           `json:"-"`
-	ID            int64           `json:"id"`
-	Band          int64           `json:"band"`
-	Recording     int64           `json:"recording"`
-	Title         string          `json:"title"`
-	Note          string          `json:"note"`
-	Day           string          `json:"day"`
-	Cover         string          `json:"cover"`
-	Audience      string          `json:"audience"`
-	Download      bool            `json:"download"`
-	OwnWork       bool            `json:"own_work"`
-	Replies       string          `json:"replies"`
-	TakeRev       int64           `json:"-"`
-	State         string          `json:"state"`
-	ModHidden     bool            `json:"-"`
-	CreatedBy     int64           `json:"-"`
-	CreatedAt     int64           `json:"created_at"`
-	UpdatedAt     int64           `json:"updated_at"`
-	WithdrawnAt   int64           `json:"withdrawn_at,omitempty"`
-	CoverV        int64           `json:"-"` // the cover image's version (0: none)
+	Announce         bool            `json:"-"`
+	ToldCount        int             `json:"-"`
+	ToldAt           int64           `json:"-"`
+	DraftID          int64           `json:"-"`
+	DraftUpdatedAt   int64           `json:"-"`
+	Premiere         bool            `json:"-"`
+	PremiereUntil    int64           `json:"-"`
+	PremiereHost     int64           `json:"-"`
+	ReleaseAt        int64           `json:"release_at,omitempty"`
+	ScheduledPost    string          `json:"-"`
+	Credits          []ReleaseCredit `json:"-"`
+	Links            []ReleaseLink   `json:"-"`
+	Kind             string          `json:"kind"`
+	Account          int64           `json:"-"`
+	MediaID          int64           `json:"-"`
+	CardRecording    int64           `json:"-"`
+	ID               int64           `json:"id"`
+	Band             int64           `json:"band"`
+	Recording        int64           `json:"recording"`
+	Title            string          `json:"title"`
+	Note             string          `json:"note"`
+	Day              string          `json:"day"`
+	Cover            string          `json:"cover"`
+	Audience         string          `json:"audience"`
+	Download         bool            `json:"download"`
+	SongID           int64           `json:"-"`
+	SongWork         `json:"-"`
+	WorkBase         int64  `json:"-"`
+	EditorID         int64  `json:"-"`
+	OwnWork          bool   `json:"own_work"`
+	IncludeFollowers bool   `json:"include_followers,omitempty"`
+	PageSlug         string `json:"-"`
+	PageMember       int64  `json:"-"`
+	EnablePage       bool   `json:"-"`
+	Replies          string `json:"replies"`
+	TakeRev          int64  `json:"-"`
+	State            string `json:"state"`
+	ModHidden        bool   `json:"-"`
+	CreatedBy        int64  `json:"-"`
+	CreatedAt        int64  `json:"created_at"`
+	UpdatedAt        int64  `json:"updated_at"`
+	WithdrawnAt      int64  `json:"withdrawn_at,omitempty"`
+	CoverV           int64  `json:"-"` // the cover image's version (0: none)
 }
 
 // ValidAudience: the audiences a band release may have.
@@ -64,11 +76,9 @@ func ValidAudience(a string) bool { return a == AudAanhang || a == AudScene || a
 // ValidReplies: the reply modes stored for a band's posts.
 func ValidReplies(r string) bool { return r == "on" || r == "aanhang" || r == "off" }
 
-// EffectiveAudience: who a release reaches now. Public and download need
-// the take's eigen werk tick, read again on every request: without it a
-// public release is a scene release. With the operator switch "Covers
-// uitbrengen binnen de server" off, a cover reaches at most the band's own
-// aanhang.
+// Public playback and downloads depend on the linked song's current
+// declaration, or the release's own declaration when it has no song.
+// With covers disabled, covers reach at most the band's own aanhang.
 func EffectiveAudience(aud string, ownWork, coversOn bool) string {
 	if ownWork {
 		return aud
@@ -107,12 +117,14 @@ func ReleaseVisible(tier string, blocked bool, aud string) bool {
 
 const releaseCols = `x.id, coalesce(x.workspace_id, 0), coalesce(x.recording_id, 0), x.title, x.note, x.day, x.cover, x.audience,
 	x.download, x.own_work, x.replies, x.take_rev, x.state, x.mod_hidden OR EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id),
-	coalesce(x.created_by, 0), x.created_at, x.updated_at, coalesce(x.withdrawn_at, 0), coalesce((SELECT c.updated_at FROM release_covers c WHERE c.release_id = x.id), 0), coalesce(x.account_id,0), coalesce(x.card_recording_id,0),x.kind,coalesce(x.release_at,0),x.scheduled_post,x.premiere,x.premiere_until,coalesce(x.premiere_host, CASE WHEN x.premiere THEN x.account_id END,0),coalesce(x.media_id,0)`
+	coalesce(x.created_by, 0), x.created_at, x.updated_at, coalesce(x.withdrawn_at, 0), coalesce((SELECT c.updated_at FROM release_covers c WHERE c.release_id = x.id), 0), coalesce(x.account_id,0), coalesce(x.card_recording_id,0),x.kind,coalesce(x.release_at,0),x.scheduled_post,x.premiere,x.premiere_until,coalesce(x.premiere_host, CASE WHEN x.premiere THEN x.account_id END,0),coalesce(x.media_id,0),
+ x.announce,coalesce(x.told_count,0),coalesce(x.told_at,0),x.include_followers,coalesce(x.song_id,0),coalesce((SELECT s.work FROM songs s WHERE s.id=x.song_id AND s.workspace_id=x.workspace_id),''),
+ coalesce((SELECT s.makers FROM songs s WHERE s.id=x.song_id AND s.workspace_id=x.workspace_id),'')`
 
 func scanRelease(row interface{ Scan(...any) error }, extra ...any) (Release, error) {
 	var x Release
 	dest := []any{&x.ID, &x.Band, &x.Recording, &x.Title, &x.Note, &x.Day, &x.Cover, &x.Audience, &x.Download, &x.OwnWork, &x.Replies,
-		&x.TakeRev, &x.State, &x.ModHidden, &x.CreatedBy, &x.CreatedAt, &x.UpdatedAt, &x.WithdrawnAt, &x.CoverV, &x.Account, &x.CardRecording, &x.Kind, &x.ReleaseAt, &x.ScheduledPost, &x.Premiere, &x.PremiereUntil, &x.PremiereHost, &x.MediaID}
+		&x.TakeRev, &x.State, &x.ModHidden, &x.CreatedBy, &x.CreatedAt, &x.UpdatedAt, &x.WithdrawnAt, &x.CoverV, &x.Account, &x.CardRecording, &x.Kind, &x.ReleaseAt, &x.ScheduledPost, &x.Premiere, &x.PremiereUntil, &x.PremiereHost, &x.MediaID, &x.Announce, &x.ToldCount, &x.ToldAt, &x.IncludeFollowers, &x.SongID, &x.Work, &x.Makers}
 	err := row.Scan(append(dest, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return x, ErrNotFound
@@ -160,9 +172,8 @@ func (s *Store) TakeRelease(ctx context.Context, rec int64, includePending bool)
 	return id, at
 }
 
-// CreateRelease stores a new live release of a band's take. ErrConflict:
-// the take already has a live release. There is no maximum: the plan's
-// storage limit bounds what a band can release.
+// CreateRelease stores one live release per band recording or video.
+// The plan's storage limit bounds what a band can release.
 func (s *Store) CreateRelease(ctx context.Context, m Member, x Release) (Release, error) {
 	var notify []int64
 	var id int64
@@ -183,9 +194,32 @@ func (s *Store) CreateRelease(ctx context.Context, m Member, x Release) (Release
 			return ErrConflict
 		}
 		now := nowMS()
-		if err := tx.QueryRowContext(ctx, `INSERT INTO releases(workspace_id, recording_id, media_id,title, note, day, cover, audience, download, own_work, replies, take_rev, created_by, created_at, updated_at,kind,release_at,scheduled_post,premiere,premiere_host)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
-			m.Workspace.ID, nullable(x.Recording), nullable(x.MediaID), x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.TakeRev, m.ID, now, now, x.Kind, nullable(x.ReleaseAt), x.ScheduledPost, x.Premiere, nullable(x.PremiereHost)).Scan(&id); err != nil {
+		if x.Recording != 0 {
+			// Recheck the source at the write boundary. A completed file chosen
+			// in the sheet becomes the song master when publication succeeds.
+			var master bool
+			err := tx.QueryRowContext(ctx, `SELECT release_master FROM recordings WHERE id=? AND workspace_id=? AND visibility='band' AND parent_id IS NULL AND state!='uploading' AND kind NOT IN ('original','backing','karaoke')`, x.Recording, m.Workspace.ID).Scan(&master)
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if master {
+				if err := linkStudioMaster(ctx, tx, m, x); err != nil {
+					return err
+				}
+			}
+		}
+		if err := checkReleaseSong(ctx, tx, x, m.ID); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO releases(workspace_id, include_followers, song_id, recording_id, media_id,title, note, day, cover, audience, download, own_work, replies, take_rev, created_by, created_at, updated_at,kind,release_at,scheduled_post,premiere,premiere_host)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+			m.Workspace.ID, x.IncludeFollowers, nullable(x.SongID), nullable(x.Recording), nullable(x.MediaID), x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.TakeRev, m.ID, now, now, x.Kind, nullable(x.ReleaseAt), x.ScheduledPost, x.Premiere, nullable(x.PremiereHost)).Scan(&id); err != nil {
+			return err
+		}
+		if err := s.consumeDraft(ctx, tx, x); err != nil {
 			return err
 		}
 		return writeReleaseInfo(ctx, tx, id, x, &notify)
@@ -203,8 +237,11 @@ func (s *Store) CreateRelease(ctx context.Context, m Member, x Release) (Release
 func (s *Store) UpdateRelease(ctx context.Context, x Release) error {
 	var notify []int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE releases SET title = ?, note = ?, day = ?, cover = ?, audience = ?, download = ?, own_work = ?, replies = ?, kind=?, updated_at = ?, release_at=?, premiere=?, premiere_host=?
-		WHERE id = ? AND state = 'live' AND (release_at IS NULL) = (? IS NULL)`, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.Kind, nowMS(), nullable(x.ReleaseAt), x.Premiere, nullable(x.PremiereHost), x.ID, nullable(x.ReleaseAt))
+		if err := checkReleaseSong(ctx, tx, x, x.EditorID); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE releases SET include_followers=?,song_id=?,title = ?, note = ?, day = ?, cover = ?, audience = ?, download = ?, own_work = ?, replies = ?, kind=?, updated_at = ?, release_at=?, premiere=?, premiere_host=?
+		WHERE id = ? AND state = 'live' AND (release_at IS NULL) = (? IS NULL)`, x.IncludeFollowers, nullable(x.SongID), x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.Kind, nowMS(), nullable(x.ReleaseAt), x.Premiere, nullable(x.PremiereHost), x.ID, nullable(x.ReleaseAt))
 		if err != nil {
 			return err
 		}
@@ -254,11 +291,69 @@ func (s *Store) ReleaseCover(ctx context.Context, id int64) (mime string, b []by
 	return
 }
 
-// TakeOwnWork: the take's eigen werk tick now. A track of someone else's
+// A loose home recording appears in the song's Opnames panel through
+// its chapter. Attach one only for an unedited file, never replace a cut.
+func linkStudioMaster(ctx context.Context, tx *sql.Tx, m Member, x Release) error {
+	if err := snapshotEdit(ctx, tx, m.Workspace.ID, x.Recording, 0, true); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE recordings SET master=1,song_id=?1,rev=rev+1,updated_at=?2,
+		chapters_json=CASE WHEN ?1 IS NOT NULL AND duration>0 AND chapters_json='[]' AND skips_json='[]'
+		THEN json_array(json_object('id',lower(hex(randomblob(4))),'start',0,'end',duration,'title','','song',?1,
+			'version',coalesce(version_id,(SELECT band_row FROM songs WHERE id=?1),0)))
+		ELSE chapters_json END,
+		version_id=coalesce(version_id,(SELECT band_row FROM songs WHERE id=?1))
+		WHERE id=?3 AND workspace_id=?4 AND release_master AND kind='home' AND (song_id IS NULL OR song_id=?1)`,
+		nullable(x.SongID), now(), x.Recording, m.Workspace.ID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return ErrConflict
+	}
+	return snapshotEdit(ctx, tx, m.Workspace.ID, x.Recording, m.ID, false)
+}
+
+// checkReleaseSong closes the window between reading the declaration
+// and creating or updating a release. A concurrent change requires a retry.
+func checkReleaseSong(ctx context.Context, tx *sql.Tx, x Release, author int64) error {
+	if x.SongID == 0 {
+		return nil
+	}
+	if x.WorkBase != 0 {
+		return legacySongWork(ctx, tx, x.Band, x.SongID, x.WorkBase, author, x.OwnWork)
+	}
+	var own bool
+	err := tx.QueryRowContext(ctx, "SELECT work='own' FROM songs WHERE id=? AND workspace_id=? AND version_of IS NULL AND deleted_at IS NULL", x.SongID, x.Band).Scan(&own)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && own != x.OwnWork {
+		return ErrConflict
+	}
+	return err
+}
+
+// ReleaseOwnWork uses the chosen song even for a source without a song.
+func (s *Store) ReleaseOwnWork(ctx context.Context, x Release, rec Recording) bool {
+	if !x.OwnWork || rec.OtherArtists() {
+		return false
+	}
+	if x.SongID == 0 {
+		return true
+	}
+	var own bool
+	return s.DB.QueryRowContext(ctx, "SELECT work='own' FROM songs WHERE id=? AND workspace_id=? AND deleted_at IS NULL", x.SongID, x.Band).Scan(&own) == nil && own
+}
+
+// TakeOwnWork reads the song, falling back only for an unlinked take. A track of someone else's
 // song (Origineel, Instrumentaal, Karaoke) is never own work.
 func (s *Store) TakeOwnWork(ctx context.Context, ws int64, rec Recording) bool {
 	if rec.OtherArtists() {
 		return false
+	}
+	if rec.Song != 0 || rec.SongID != 0 {
+		var own bool
+		return s.DB.QueryRowContext(ctx, "SELECT work='own' FROM songs WHERE workspace_id=? AND id=coalesce(?,?)", ws, nullable(rec.SongID), rec.Song).Scan(&own) == nil && own
 	}
 	if rec.OwnWork {
 		return true
@@ -267,17 +362,9 @@ func (s *Store) TakeOwnWork(ctx context.Context, ws int64, rec Recording) bool {
 	return own
 }
 
-// SetTakeOwnWork sets a published take's eigen werk tick (band_page_takes),
-// keeping its band page marks; unticking also takes it off the public page.
-func (s *Store) SetTakeOwnWork(ctx context.Context, m Member, id int64, own bool) error {
-	pinned, public, _ := s.TakeMarks(ctx, m.Workspace.ID, id)
-	return s.MarkTake(ctx, m, id, pinned, public && own, own)
-}
-
-// takeOwnSQL: the live release x's take is ticked eigen werk now (the SQL
-// form of TakeOwnWork).
-const takeOwnSQL = `((x.media_id IS NOT NULL AND x.own_work=1) OR EXISTS (SELECT 1 FROM recordings r WHERE r.id = x.recording_id AND r.kind NOT IN ('original', 'backing', 'karaoke')
-	AND (r.own_work = 1 OR EXISTS (SELECT 1 FROM band_page_takes t WHERE t.recording_id = r.id AND t.own_work = 1))))`
+// The cache follows the song. An unlinked recording or a video keeps
+// its declaration on the release itself.
+const takeOwnSQL = `(x.own_work=1)`
 
 // ReleaseCoversOn: may a cover reach beyond the band's aanhang (on by default)?
 func (s *Store) ReleaseCoversOn(ctx context.Context) bool {

@@ -9,6 +9,9 @@ import (
 // The startup and minute sweep use the same path. Re-read the take and
 // current audience before sending any announcement.
 func (s *server) publishScheduled(ctx context.Context) {
+	if err := s.st.ExpireReleaseDrafts(ctx); err != nil {
+		slog.Error("expire release drafts", "err", err)
+	}
 	at := s.now().UnixMilli()
 	due, err := s.st.DueReleases(ctx, at)
 	if err != nil {
@@ -54,10 +57,10 @@ func (s *server) publishScheduled(ctx context.Context) {
 		x.ReleaseAt = 0
 		ev := liveEvent{Type: "changed", Topic: "releases"}
 		if x.Account != 0 {
-			s.tellCardFollowers(ctx, x.Account, x, 0)
+			s.tellCardFollowers(ctx, x.Account, &x, 0)
 			s.hub.publishAccount(x.Account, ev)
 		} else {
-			s.tellFollowers(ctx, x, nil)
+			s.tellFollowers(ctx, &x, nil)
 			s.hub.publish(x.Band, ev)
 		}
 	}

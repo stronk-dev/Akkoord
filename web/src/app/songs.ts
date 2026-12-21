@@ -90,12 +90,12 @@ import { talkSong, talkDots, syncStatusLine } from './overleg.ts';
 import { drawKiezen, proposeSong, fromShare, initKiezen } from './kiezen.ts';
 import { diffSong, diffGrips } from '../song/diff.ts';
 import { suggestedKey, readMeta, writeMeta } from './songmeta.ts';
-import { metadataPanel, chooseLines } from './songpanels.ts';
+import { metadataPanel, chooseLines, type Attribution } from './songpanels.ts';
 import { diffHtml, gripsHtml } from './histdiff.ts';
 import { mountVideos } from './videos.ts';
 import { initVersions, loadVersions, clearVersions, drawVersions, shownVersion, versionList, versionTabs, versionsPanel, pickMerge, undoMerge, dupeHint, dupeClick } from './versions.ts';
 
-interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null; origin?: string; origin_at?: number; sample?: boolean;
+interface Info extends Partial<Attribution> { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null; origin?: string; origin_at?: number; sample?: boolean;
   versions?: number; band_version?: number; version_of?: number; version_name?: string }
 interface SheetDoc { id: number; rev: number; chords: Grip[] }
 interface Doc extends Info { body: string; sheet: SheetDoc | null }
@@ -988,12 +988,18 @@ function canEditData(){ return edHost.editable()&&!conflict&&!trying&&!sheetGig(
 function editData() {
   if(!canEditData()){toast(uiText('uiLiedjes.deTekstStaatNuOp'));return}
   const original=src().value,target=cur;
-  metadataPanel(original,laneChoices(openParts).names,next=>{
+  const song=target?.kind==='band'&&!target.v?band.find(x=>x.id===target.id):undefined;
+  metadataPanel(original,laneChoices(openParts).names,(next,a)=>{
     if(target!==cur||original!==src().value||!canEditData())return false;
     // The modal releases keyboard focus before the native undoable edit.
-    queueMicrotask(()=>applySource(next));
+    const apply=()=>{if(next!==original&&target===cur&&original===src().value)applySource(next)};
+    if(a)return commitBand({body:next,kind:'text',attribution:a}).then(r=>{
+      if(r.ok)setTimeout(apply,0);
+      return r.ok;
+    });
+    queueMicrotask(apply);
     return true;
-  });
+  }, song?{work:song.work??'',makers:song.makers??''}:undefined);
 }
 function clickTempo() {
   const assigned = (openParts ?? []).filter(p => p.state === 'assigned' && p.players.some(a => a.id === app.me?.id && !a.offer));
@@ -1754,14 +1760,14 @@ async function saveSheet(change: (chords: Grip[]) => Grip[], undoLabel?: string)
  * (docs/UX.md §4b3 (edit model), decision 3). Waits for a save in flight; typing not yet
  * saved stays pending and is saved after it.
  */
-export async function commitBand(o: { body: string; chords?: Grip[]; kind: 'text' | 'transpose' | 'grips' | 'status' | 'restore' | 'import'; label?: string; base?: number }):
+export async function commitBand(o: { attribution?: Attribution; body: string; chords?: Grip[]; kind: 'text' | 'transpose' | 'grips' | 'status' | 'restore' | 'import'; label?: string; base?: number }):
   Promise<{ ok: true; doc: Doc } | { ok: false; status: number; current?: Doc }> {
   const c = cur;
   if (c?.kind !== 'band' || !app.me) return { ok: false, status: 0 };
   while (saving) await saving;
   if (cur !== c) return { ok: false, status: 0 };
   const grips = o.chords && (sheet.id !== null || o.chords.length) ? { id: sheet.id ?? 0, rev: sheet.rev, chords: o.chords } : undefined;
-  const request = api<Doc>('PUT', `/api/songs/${docId(c)}`, { body: o.body, base: o.base ?? c.rev, sheet: grips, kind: o.kind, label: o.label ?? '' });
+  const request = api<Doc>('PUT', `/api/songs/${docId(c)}`, { ...o.attribution, body: o.body, base: o.base ?? c.rev, sheet: grips, kind: o.kind, label: o.label ?? '' });
   saving = request.then(() => {});
   const r = await request;
   saving = null;
@@ -2568,12 +2574,14 @@ function pageActions(): CtxItem[] {
       case 'practice': return offered('sPractice');
       case 'train': return offered('sTrain');
       case 'toband': return !id && !!app.me;
+      case 'release': return !!id && may('beheer');
       case 'copyto': return !!id && !!copyTargets().length;
       case 'setlist': case 'merge': case 'versions': case 'space': case 'scat': case 'link': return !!id;
       default: return true;
     }
   };
   const run: Record<string, () => unknown> = {
+    release: async () => (await import('./releases.ts')).startRelease($('sInfo') as HTMLButtonElement, false, id),
     print: doPrint, setlist: () => addToSetMenu(id),
     played: () => {
       const b = inspector(song.title || uiText('chart.this'));

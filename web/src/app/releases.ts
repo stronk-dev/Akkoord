@@ -13,18 +13,22 @@ import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // the members is ever on a release. Plays are counted per release per week
 // for the band's lids only, never who (numbers.go).
 
+import { releaseStatus } from './releasedone.ts';
+import { upcomingList, showUpcoming, type Upcoming } from './releaseupcoming.ts';
 import { releaseURL, forgetTravel } from './travel.ts';
 import { formDialog, $, api, esc, toast, arm, bp, may, owner, app, nav } from './core.ts';
 import { answerCredit, bindChannel, readDetails, releaseInfo, shareRelease, suggestions, type Credit, type ExternalLink } from './releaseinfo.ts';
 import { icon } from './icons.ts';
 import { releaseWave, bindDiscussion, discussionHtml } from './releasecomments.ts';
 import { previewHtml } from './preview.ts';
+import { previewLinks } from './releasesecret.ts';
 import { mountPremiere } from './premiere.ts';
 import { recommend, recButton, recLines, type RecOwner, type Recommendation } from './recommend.ts';
 import { reportButton } from './report.ts';
 import { uploadPicture } from './profile.ts';
 import { followButton } from './volgen.ts';
-import { publicPageOn, chooseReleaseTake } from './bandpage.ts';
+import { startRelease } from './releasestart.ts';
+import { openSheet } from './releasesheet.ts';
 import { lastWeeks, playsLine, summary, type BandNumbers } from './cijfers.ts';
 
 import { t } from './i18n.ts';
@@ -33,10 +37,14 @@ import type { MItem } from './media.ts';
 
 export const releaseKinds = { demo: 'Demo', live: 'Live', studio: 'Studio' } as const;
 export interface Release {
+  announce?: boolean;
+  listeners?: { aanhang: number; followers: number };
+  told_count?: number; told_at?: number; released_at?: number; week_plays?: number;
   media_id?: number; video_locked?: boolean; video?: string; low_video?: string;
   comment_mode?: 'on' | 'aanhang';
   recommendable?: boolean; rec_owners?: RecOwner[]; recs?: Recommendation[];
   credits?: Credit[]; links?: ExternalLink[]; wave?: string; cover_only?: boolean;
+  work?: ''|'own'|'cover'; makers?: string; song_id?: number; include_followers?: boolean;
   kind?: keyof typeof releaseKinds | ''; saved?: boolean;
   card?: number;
   id: number; band: number; band_name: string; title: string; note?: string; day: string;
@@ -52,7 +60,7 @@ export interface Release {
   public_url?: string;
 }
 /** The take a release is made from. */
-export interface TakeRef { video?: boolean; newCard?: string; kind?: Release['kind']; id: number; name: string; day: string; own_work?: boolean }
+export interface TakeRef { reissue?:Release; song?: number; file?: File; duration?: number; preview?: string; draft?: import('./releasestart.ts').Draft; video?: boolean; newCard?: string; kind?: Release['kind']; id: number; name: string; day: string; own_work?: boolean }
 
 export function saveButton(x: Release) {
   return `<button type="button" class="sm" data-save-release="${x.id}" aria-pressed="${!!x.saved}">${icon(x.saved ? 'check' : 'plus')} ${x.saved ? 'Bewaard' : uiText('firstcard.save')}</button>`;
@@ -79,6 +87,23 @@ const CSS = `
 #relShare svg[role=img]{display:block;margin:auto;max-width:100%}
 #relRights[hidden]{display:none}
 #relPage section h3{margin:8px 0}
+#relSoon [data-countdown]{font-variant-numeric:tabular-nums;font-weight:700}
+[data-upcoming] [data-remind],#relSoon [data-remind]{min-height:44px;white-space:normal;max-width:100%}
+[data-upcoming] [aria-pressed=true],#relSoon [aria-pressed=true]{color:var(--accent-text)}
+#lsUpcoming h2{margin-bottom:10px}
+@media(max-width:600px){.rellist [data-upcoming]{display:grid;grid-template-columns:48px minmax(0,1fr)}[data-upcoming] button{grid-column:2;justify-self:start}}
+[data-release-status]{display:block;overflow-wrap:anywhere}
+#relDone{width:min(560px,calc(100vw - 24px));overflow-wrap:anywhere}
+#relDone :is(.doneArt,.doneActions){display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#relDone .doneArt{gap:14px;margin:10px 0 16px}
+#relDone .doneSeal{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:color-mix(in srgb,#33945f 16%,var(--card));color:color-mix(in srgb,#33945f 62%,var(--ink))}
+#relDone .doneSeal.planned{background:var(--accent-soft);color:var(--accent-text)}
+#relDone .doneSeal svg{width:28px;height:28px}
+#relDone h3{font:700 clamp(23px,5vw,30px)/1.12 var(--display);margin:0 0 8px;letter-spacing:-.02em}
+#relDone p{margin:8px 0;line-height:1.55}
+#relDone :is(button,.btn){min-height:44px;white-space:normal}
+#relDone .doneActions{margin:16px 0 10px}
+#relDone .doneActions button{flex:1 0 auto;max-width:100%}
 #relPage .relwave{color:var(--accent-text);display:block}
 .relTimeline{display:grid;gap:6px;--pos:0%}
 .relPins,.relScrub{height:44px;position:relative}
@@ -132,6 +157,23 @@ ak-premiere[data-live]+ak-preview:not([data-current]){display:none}
 #relDlg form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}#relDlg fieldset,#relDlg label{min-width:0}#relDlg h2{overflow-wrap:anywhere}#relDlg textarea{width:100%;font:inherit;min-height:88px}
 #relDlg fieldset{border:0;padding:0;margin:0;display:grid;gap:4px}#relDlg legend{font-size:13px;font-weight:600;color:var(--mut);margin-bottom:4px}
 @media (max-width:700px){.relpage{grid-template-columns:1fr}.relpage .relcov{max-width:260px}.rellist li{flex-wrap:wrap}}
+.relcov.relart{font:700 clamp(9px,calc(var(--s)*.15),22px)/1.07 var(--display);display:flex;flex-direction:column;justify-content:flex-end;align-items:start;color:white;letter-spacing:-.02em;text-shadow:0 1px 3px #0007;overflow-wrap:anywhere;background:radial-gradient(circle at 72% 21%,hsl(var(--hue) 88% 77% / .78) 0 15%,transparent 16%),linear-gradient(148deg,hsl(var(--hue) 66% 56%),hsl(calc(var(--hue) + 52) 65% 18%) 83%)}
+.relcov.relart{padding:calc(var(--s)*.08)}.relart b,.relart small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.relart small{font:500 12px/1.2 var(--body,system-ui);margin-top:5px;-webkit-line-clamp:1}
+#relPage{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(16px,3vw,42px)}
+.relheading{display:grid;grid-template-columns:min(38%,180px) minmax(0,1fr);gap:14px;align-items:center;margin-bottom:8px}
+.relheading p{margin:5px 0}.relheading .relcov{max-width:none;width:100%;height:auto;aspect-ratio:1}
+#relPage .relTimeline .row{justify-content:space-between;font-variant-numeric:tabular-nums}
+#relPage .relScrub{height:64px;background:linear-gradient(to right,var(--accent-soft) var(--pos),var(--bg) var(--pos))}
+#relPage .relPins button{border-radius:50%;background:var(--ink);color:var(--bg);font-weight:750}
+#relPage [data-release-actions]{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#relPage [data-release-actions] button{white-space:normal;height:auto}
+#relPage [data-listen]{background:var(--acc);color:var(--on-acc,#fff)}#relPage .pv-track{display:none}
+#relPage:has(ak-premiere[data-live]) ak-preview:not([data-current]){display:none}
+#relPage [data-release-status]{padding:10px 12px;border-radius:10px;background:var(--accent-soft)}
+#relPage #releaseComments{border-top:none;margin:0;min-width:0}
+#relPage [data-jump]{border-radius:20px;color:var(--accent-text);font-variant-numeric:tabular-nums}
+@media(max-width:980px){#relPage{grid-template-columns:minmax(0,1fr)}.relheading{grid-template-columns:min(35%,120px) minmax(0,1fr)}#relPage .relart{font-size:15px;padding:8px}.relheading h2{font-size:21px}}
+
 `;
 function css() {
   if (document.getElementById('releaseCss')) return;
@@ -141,13 +183,14 @@ function css() {
 export const planned = (x: Release) => x.release_at ? (x.premiere ? `${uiText('uiOpnames.premiereOp')} ` : `${uiText('uiOpnames.ingeplandVoor')} `) + new Date(x.release_at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : '';
 const localDateTime = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
-const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map(w => [...w][0]).join('').toUpperCase() || '♪';
-
-/** The cover: the picture, or the band's initials. */
-export function coverHtml(r: Release, size = 56) {
+/** Artwork is made from the release title and artist when no image was chosen. */
+export function coverHtml(r: Pick<Release, 'cover_url'|'band_name'> & { title?: string }, size = 56) {
   css();
+  const artist=r.band_name||'', title=r.title||artist;
+  let hue=0;
+  for(const char of title)hue=(hue*31+char.charCodeAt(0))%360;
   return r.cover_url ? `<img class="relcov" src="${esc(bp(r.cover_url))}" alt="" width="${size}" height="${size}" style="--s:${size}px" decoding="async">`
-    : `<span class="relcov" style="--s:${size}px" aria-hidden="true">${esc(initials(r.band_name))}</span>`;
+    : `<span class="relcov relart" style="--s:${size}px;--hue:${hue}" aria-hidden="true"><b>${esc(title.slice(0,32))}</b>${size>=100?`<small>${esc(artist)}</small>`:''}</span>`;
 }
 
 // Both libraries open the same editor. Existing releases of this video
@@ -163,187 +206,40 @@ export async function releaseVideo(it: MItem) {
   const profile = card?.j.card;
   if (profile?.id && !profile.on) { toast(t('relfilm.card')); return }
   const rel = page.j.releases?.find(x => x.media_id === it.id && x.state === 'live');
-  const ref: TakeRef = { video: true, id: it.id, day: it.night?.day || localDateTime(Date.now()).slice(0, 10),
+  const ref: TakeRef = { video: true, preview: it.src?.v || it.src?.o, duration: it.duration, id: it.id, day: it.night?.day || localDateTime(Date.now()).slice(0, 10),
     name: it.name.replace(/\.[a-z0-9]{2,5}$/i, '') || uiText('uiLiedjes.video'), kind: it.source_stream || it.night?.event ? 'live' : 'demo',
     newCard: profile && !profile.on ? profile.name : undefined };
   await releaseDialog(ref, rel, person ? page.j.covers_on : page.j.covers, person ? page.j.public_url : page.j.public_page, person);
 }
 
-/** Uitbrengen… (or Bewerken when rel is given). Resolves the saved release, or null.
- *  covers: this server lets covers go beyond the aanhang; publicPage: the band's public page slug ("" = off). */
-export async function releaseDialog(take: TakeRef, rel?: Release, covers = true, publicPage = '', person = false): Promise<Release | null> {
+export function releaseDialog(take: TakeRef, rel?: Release, covers = true, publicPage = '', person = false): Promise<Release | null> {
   css();
-  const endpoint = person ? '/api/me/releases' : '/api/band/releases';
-  const back = document.activeElement as HTMLElement | null;
-  const video = !!(take.video || rel?.media_id);
-  const who = owner();
-  const options = await suggestions(take.id, person, rel?.id, video);
-  if (who !== owner()) return null;
-  const own = rel ? !!rel.own_work : !!take.own_work;
-  return new Promise(resolve => {
-    const { dialog: d, show: showForm } = formDialog('ask');
-    d.className = 'dlg'; d.id = 'relDlg'; d.setAttribute('aria-labelledby', 'relDlgT');
-    const aud = rel?.chosen ?? (person ? 'scene' : 'aanhang'), cover = rel?.cover ?? 'none';
-    d.innerHTML = `<form method="dialog" novalidate><h2 id="relDlgT">${icon('send')}<span>${rel ? t('publish.edit') : esc(t('publish.newTitle', { name: take.name }))}</span></h2>
-      ${video ? `<p class="small">${esc(t('relfilm.info'))}</p>` : ''}
-      <p class="small">${t('publish.about')}</p>
-      <label class="dlgf"><span>${uiText('firstbook.title')}</span><input name="title" maxlength="80" value="${esc(rel?.title ?? take.name)}" required></label>
-      <label class="dlgf"><span>${uiText('firstday.type')}</span><select name="kind"><option value="">${uiText('uiOpnames.geenSoort')}</option>${Object.entries(releaseKinds).map(([v, label]) => `<option value="${v}"${v === (rel?.kind ?? take.kind ?? (person ? 'demo' : '')) ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
-      <label class="dlgf"><span>${uiText('uiOpnames.toelichtingNietVerplicht')}</span><textarea name="note" maxlength="1000" rows="3" placeholder="${uiAttribute('uiOpnames.waarEnWanneerOpgenomenWie')}">${esc(rel?.note ?? '')}</textarea>
-        <span class="small">${uiText('uiOpnames.geenSongtekstEenRegelUit')}</span></label>
-      <label class="dlgf"><span>${t('publish.date')}</span><input name="day" type="date" value="${esc(rel?.day ?? take.day)}"></label>
-      ${!rel || rel.release_at ? `<fieldset><legend>${uiText('uiOpnames.wanneerUitbrengen')}</legend>
-        ${!rel ? `<label class="check"><input type="checkbox" name="schedule"> ${uiText('uiOpnames.inplannenVoorLater')}</label>` : ''}
-        <div id="relPlan"${rel ? '' : ' hidden'}><label class="dlgf"><span>${uiText('uiOpnames.datumEnTijd')}${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)})</span>
-        <input name="release_at" type="datetime-local" value="${rel?.release_at ? localDateTime(rel.release_at) : ''}">
-        <span class="small">${t(person ? 'publish.beforeOwn' : 'publish.beforeBand')}${video ? '' : ' ' + t('publish.beforeSecret')}</span></label>
-        <label class="check"><input type="checkbox" name="premiere"${rel?.premiere ? ' checked' : ''}> ${uiText('uiOpnames.alsPremiere')}</label>
-        <span class="small">${video ? esc(t('premfilm.about')) : t('publish.premiere')}</span>
-        </div></fieldset>` : ''}
-      <fieldset><legend>${uiText('uiOpnames.hoes')}</legend>
-        <label class="check"><input type="radio" name="cover" value="none"${cover === 'none' ? ' checked' : ''}> ${person ? uiText('uiOpnames.mijnInitialen') : uiText('uiOpnames.initialenVanDeBand')}</label>
-        ${person ? '' : `<label class="check"><input type="radio" name="cover" value="logo"${cover === 'logo' ? ' checked' : ''}> ${uiText('uiOpnames.logoVanDeBand')}</label>`}
-        <label class="check"><input type="radio" name="cover" value="image"${cover === 'image' ? ' checked' : ''}> ${uiText('uiOpnames.eigenAfbeelding')}</label>
-        <span class="relpick"><button type="button" class="sm" data-rel="pick">${icon('upload')} ${uiText('uiOpnames.afbeeldingKiezen')}</button> <span class="small mut" id="relFileName">${cover === 'image' ? uiText('uiOpnames.deHuidigeHoesBlijftTot') : ''}</span><input type="file" name="file" accept="image/png,image/jpeg,image/webp" hidden></span>
-      </fieldset>
-      <fieldset><legend>${uiText('uiOpnames.wieHoortHem')}</legend>
-        ${person ? '' : `<label class="check"><input type="radio" name="aud" value="aanhang"${aud === 'aanhang' ? ' checked' : ''}> <span>${AUD.aanhang}<span class="small">${uiText('uiOpnames.jullieBandEnWieJullie')}</span></span></label>`}
-        <label class="check"><input type="radio" name="aud" value="scene"${aud === 'scene' ? ' checked' : ''}> <span>${AUD.scene}<span class="small">${uiText('uiOpnames.iedereenMetEenAccountOp')}</span></span></label>
-        <label class="check"><input type="radio" name="aud" value="public"${aud === 'public' ? ' checked' : ''}> <span>${AUD.public}<span class="small" id="relPublicNote">${person ? (publicPage ? uiText('uiOpnames.opJeOpenbareMuzikantpaginaEn') : uiText('uiOpnames.zetEerstJeOpenbarePagina')) : publicPage
-          ? `${uiText('uiOpnames.opJullieOpenbareBandpaginaIn')}`
-          : `${uiText('uiOpnames.alleenEigenWerkOpJullie')}`}</span></span></label>
-        <p class="relwarn" id="relPublicWarn" role="status" hidden>${icon('lock')} <span>${t('publish.hiddenPage')}</span>
-          ${!person && may('beheer') ? `<button type="button" class="sm" data-rel="pubon">${icon('globe')} ${uiText('uiOpnames.openbareBandpaginaAanzetten')}</button>` : ''}</p>
-      </fieldset>
-      <label class="check" id="relRights" hidden><input type="checkbox" name="rights"${aud === 'public' ? ' checked' : ''}> ${video ? esc(t('relfilm.rights')) : uiText('uiOpnames.iedereenDieTeHorenIs')}</label>
-      ${options}
-      <label class="check"><input type="checkbox" name="own"${own ? ' checked' : ''}> <span>${person ? uiText('uiOpnames.ikHebDeMuziekEn') : uiText('uiOpnames.eigenWerkDeBandMaakte')}<span class="small" id="relCoverNote"></span></span></label>
-      <label class="check"><input type="checkbox" name="down"${rel?.allow_download ? ' checked' : ''}> <span>${video ? esc(t('relfilm.download')) : uiText('uiOpnames.downloadenToestaan')}<span class="small">${uiText('uiOpnames.alleenVoorEigenWerkStandaard')}</span></span></label>
-      <label class="dlgf"><span>${uiText('uiOpnames.reactiesOpDeOpname')}</span>
-        <select name="replies">${[['on',t('publish.listeners')], ...(person ? [] : [['aanhang',uiText('talk.audAanhang')]]), ['off',uiText('firstday.off')]].map(([value,label]) => `<option value="${value}"${(rel?.replies ?? (person ? 'off' : 'on')) === value ? ' selected' : ''}>${label}</option>`).join('')}</select>
-        <span class="small">${t('publish.comments')}</span></label>
-      ${rel ? '' : `<label class="check"><input type="checkbox" name="announce" checked> <span>${t('publish.announce')}<span class="small">${person ? uiText('uiOpnames.jeVolgersKrijgenEenMelding') : t('publish.announceBand')}</span></span></label>`}
-      ${take.newCard ? `<p>${t('publish.newCard', { name: '<b>'+esc(take.newCard)+'</b>' })}</p>` : ''}
-      ${!person && !video && !rel ? `<p class="small">${t('publish.separate')}</p>` : ''}
-      <div class="dlga"><button type="button" data-rel="no">${uiText('firstsub.cancel')}</button><button class="pri" id="relSave">${take.newCard ? uiText('uiOpnames.kaartAanzettenEnUitbrengen') : rel ? uiText('firstcard.save') : t('publish.action')}</button></div></form>`;
-    document.body.append(d);
-    const f = d.querySelector('form')!;
-    const el = <T extends Element = HTMLInputElement>(n: string) => f.elements.namedItem(n) as unknown as T;
-    if (!rel) el('schedule').onchange = () => {
-      const later = el('schedule').checked;
-      $('relPlan').hidden = !later;
-      $('relSave').textContent = later ? t(take.newCard ? 'publish.scheduleCard' : 'uiBand.inplannen') : t(take.newCard ? 'uiOpnames.kaartAanzettenEnUitbrengen' : 'publish.action');
-      if (later) el('release_at').focus();
-    };
-    const sync = () => {
-      const isOwn = el('own').checked;
-      const down = el('down');
-      down.disabled = !isOwn; if (!isOwn) down.checked = false;
-      const sceneRadio = f.querySelector<HTMLInputElement>('[name=aud][value=scene]')!;
-      const publicRadio = f.querySelector<HTMLInputElement>('[name=aud][value=public]')!;
-      publicRadio.disabled = !isOwn || (person && !publicPage);
-      if (publicRadio.disabled && publicRadio.checked) sceneRadio.checked = true;
-      sceneRadio.disabled = !isOwn && !covers;
-      if (person) ($('relSave') as HTMLButtonElement).disabled = sceneRadio.disabled;
-      if (!person && sceneRadio.disabled && sceneRadio.checked) f.querySelector<HTMLInputElement>('[name=aud][value=aanhang]')!.checked = true;
-      $('relRights').hidden = !publicRadio.checked;
-      $('relPublicWarn').hidden = !!publicPage || !publicRadio.checked;
-      $('relCoverNote').textContent = person ? isOwn ? uiText('uiOpnames.jeKuntDownloadenToestaanEn') : covers ? uiText('uiOpnames.eenCoverIsAlleenVoor') : uiText('uiOpnames.jeKuntAlleenEigenWerk')
-        : isOwn ? uiText('uiOpnames.muziekEnOpnameVanJullie')
-        : covers ? uiText('uiOpnames.eenCoverKanNaarDe')
-        : uiText('uiOpnames.eenCoverBlijftOpDeze');
-    };
-    f.addEventListener('change', e => {
-      const t = e.target as HTMLInputElement;
-      if (t.name === 'file' && t.files?.length) { f.querySelector<HTMLInputElement>('[name=cover][value=image]')!.checked = true; $('relFileName').textContent = t.files[0].name }
-      sync();
-    });
-    sync();
-    let done = false;
-    const end = (v: Release | null) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); back?.focus?.({ preventScroll: true }); resolve(v) };
-    d.querySelector<HTMLButtonElement>('[data-rel=no]')!.onclick = () => end(null);
-    d.querySelector<HTMLButtonElement>('[data-rel=pick]')!.onclick = () => f.querySelector<HTMLInputElement>('[name=file]')!.click();
-    const pubOn = d.querySelector<HTMLButtonElement>('[data-rel=pubon]');
-    if (pubOn) pubOn.onclick = async () => {
-      pubOn.disabled = true;
-      const slug = await publicPageOn();
-      pubOn.disabled = false;
-      if (!slug) return;
-      publicPage = slug;
-      $('relPublicNote').textContent = uiText('uiOpnames.opJullieOpenbareBandpaginaIn');
-      toast(uiText('uiOpnames.deOpenbareBandpaginaStaatAan'), 4000, 'nod');
-      sync();
-    };
-    d.onclose = () => end(null);
-    f.onsubmit = async e => {
-      e.preventDefault();
-      if (who !== owner()) { end(null); return }
-      const save = $('relSave') as HTMLButtonElement;
-      const coverPick = (f.querySelector<HTMLInputElement>('[name=cover]:checked')?.value ?? 'none') as Release['cover'];
-      const file = el('file').files?.[0];
-      if (coverPick === 'image' && !file && rel?.cover !== 'image') { toast(uiText('uiOpnames.kiesEerstEenAfbeeldingVoor'), 5000, 'shake'); return }
-      if (!$('relRights').hidden && !el('rights').checked) {
-        toast(video ? t('relfilm.rights') : uiText('uiOpnames.vraagEerstToestemmingAanIedereen'));
-        el('rights').focus();
-        return;
-      }
-      const body: Record<string, unknown> = {
-        ...readDetails(f), rights: el('rights').checked, replies: el<HTMLSelectElement>('replies').value,
-        title: el('title').value.trim(), kind: el<HTMLSelectElement>('kind').value, note: el<HTMLTextAreaElement>('note').value, day: el('day').value,
-        audience: f.querySelector<HTMLInputElement>('[name=aud]:checked')?.value ?? 'aanhang',
-        own_work: el('own').checked, download: el('down').checked,
-      };
-      if (rel?.release_at || (!rel && el('schedule').checked)) {
-        const input = el('release_at');
-        const at = new Date(input.value).getTime();
-        if (!Number.isFinite(at) || at <= Date.now() || localDateTime(at) !== input.value) {
-          toast(uiText('uiOpnames.kiesEenGeldigeDatumEn')); input.focus(); return;
-        }
-        body.release_at = at;
-        body.premiere = el('premiere').checked;
-      }
-      if (coverPick !== 'image') body.cover = coverPick;
-      if (!rel) body[video ? 'media_id' : 'recording'] = take.id;
-      if (!rel && el('announce').checked) body.post = '';
-      save.disabled = true;
-      if (take.newCard) {
-        const c = await api<{ card: { id?: number } }>('GET', '/api/me/muzikantkaart');
-        if (!c.ok || c.j.card.id || !(await api('PUT', '/api/me/muzikantkaart', { on: true, name: take.newCard })).ok) {
-          toast(uiText('uiOpnames.controleerJeMuzikantkaartVoordatJe'));
-          end(null);
-          return;
-        }
-        take.newCard = undefined;
-        save.textContent = t(body.release_at ? 'uiBand.inplannen' : 'publish.action');
-        toast(uiText('firstcard.on'));
-      }
-      const r = await api<Release & { video_audio?: boolean; no_duration?: boolean; lyrics?: boolean; covers?: boolean; own_work?: boolean; release?: number; max?: number }>(rel ? 'PUT' : 'POST', rel ? `${endpoint}/${rel.id}` : endpoint, body);
-      if (who !== owner() || !d.open) { end(null); return }
-      save.disabled = false;
-      if (!r.ok) {
-        const j = r.j;
-        if (j?.video_audio) { toast(t('relfilm.failed'), 6000, 'shake'); return }
-        if (j?.no_duration) { toast(uiText('uiOpnames.voorEenPremiereMoetDe')); return }
-        if (j?.details) { toast('Controleer de links en de gekozen muzikanten.'); return }
-        if (j?.rights) { toast(video ? t('relfilm.rights') : uiText('uiOpnames.vraagEerstToestemmingAanIedereen')); return }
-        if (j?.lyrics) { toast(uiText('uiOpnames.geenSongtekstInDeToelichting'), 7000, 'shake'); el<HTMLTextAreaElement>('note').focus(); return }
-        toast(person && j?.max ? t('publish.limit', { n: j.max }) : person && r.status === 409 ? t('publish.releaseToast') : j?.covers ? uiText('uiOpnames.opDezeServerBlijftEen') : j?.own_work ? uiText('uiOpnames.downloadenKanAlleenBijEigen')
-          : r.status === 409 && j?.release ? t('publish.conflict')
-          : r.status === 403 ? uiText('uiOpnames.alleenLedenBrengenIetsUit') : uiText('firstsub.failed'), 6000, 'shake');
-        return;
-      }
-      let saved = r.j;
-      if (coverPick === 'image' && file) {
-        const up = await uploadPicture(file, `${endpoint}/${saved.id}/cover`);
-        if (up) { const again = await api<Release>('GET', `/api/releases/${saved.id}`, undefined, true); if (again.ok) saved = { ...saved, ...again.j } }
-      }
-      toast(planned(saved) || (rel ? t('publish.saved') : `${uiText('uiOpnames.uitgebrachtVoor')} ${AUD[saved.audience].toLowerCase()}.`), 4000, 'nod');
-      end(saved);
-      if (!rel) shareRelease(saved);
-    };
-    showForm();
-    el('title').focus();
-  });
+  return openSheet(take, rel, covers, publicPage, person);
+}
+
+async function editHere(x:Release,refresh:()=>void) {
+  const personal=!!x.card;
+  if(!personal&&app.me?.workspace.id!==x.band){
+    const slug=app.me?.bands?.find(b=>b.id===x.band)?.slug;
+    if (slug) location.assign('/b/'+slug+x.page+'#edit-release');
+    return;
+  }
+  const who=owner(), url=location.href;
+  const policy=personal?await api<{covers_on:boolean;public_url?:string}>('GET','/api/me/releases',undefined,true):null;
+  const options=policy?{covers:policy.j?.covers_on!==false,publicPage:policy.j?.public_url??''}:await releaseOptions();
+  if (who!==owner()||location.href!==url) return;
+  const again=x.state==='withdrawn';
+  const saved=await releaseDialog({id:x.media_id??x.recording??0,video:!!x.media_id,name:x.take_name||x.title,day:x.day,song:x.song_id,
+    duration:x.duration,preview:x.audio,kind:x.kind,own_work:x.own_work,reissue:again?x:undefined},
+    again?undefined:x,options.covers,options.publicPage,personal);
+  if(saved&&who===owner()&&location.href===url&&!again)refresh();
+}
+
+function plannedStatus(x:Release){
+  if(!x.release_at||!x.mine)return releaseStatus(x);
+  const count=x.listeners?x.listeners.aanhang+x.listeners.followers:0;
+  return `<div class="small" data-release-status>${esc(planned(x))} · ${t(x.card?'released.alone':'released.before')} ${count?t('released.then',{listeners:String(count)}):''}
+    ${x.card?'':`<button type="button" class="sm" data-release-secret>${icon('key')} ${t('released.secret')}</button><section hidden></section>`}</div>`;
 }
 
 /** The release page: /scene/bands/{band}/r/{id}. */
@@ -352,6 +248,22 @@ export async function showRelease(main: HTMLElement, band: number, id: number, c
   const sent = performance.now();
   const r = await api<Release>('GET', `/api/releases/${id}`);
   const backTo = card ? `/scene/muzikanten/${card}` : `/scene/bands/${band}`;
+  if (r.status===404 && await showUpcoming(main,band,card,id,backTo,()=>void showRelease(main,band,id,card))) return;
+  const refresh=()=>void showRelease(main,band,id,card);
+  if (r.status===404) {
+    const info=await api<Release>('GET',`/api/releases/${id}?withdrawal=1`,undefined,true);
+    const x=info.j;
+    if(info.ok&&x?.state==='withdrawn'&&x.band===band&&(x.card??0)===card){
+      main.innerHTML=`<section class="tkpanel" id="relGone"><p>${t('discussion.withdrawn',{name:esc(x.band_name)})}</p>
+        <div class="row"><a class="btn" href="${backTo}">${icon('back')} ${esc(x.band_name)}</a>
+        ${x.mine&&!x.video_locked?`<button type="button" class="pri" data-reissue>${t('discussion.again')}</button>`:''}</div></section>`;
+      document.title=t('publish.withdrawn')+' · Akkoord';
+      const button=main.querySelector<HTMLButtonElement>('[data-reissue]');
+      if(button)button.onclick=()=>void editHere(x,refresh);
+      if(button&&location.hash==='#edit-release')button.click();
+      return;
+    }
+  }
   if (!r.ok || r.j.band !== band || (r.j.card ?? 0) !== card) {
     main.innerHTML = `<header><a class="sm btn tkback" href="${backTo}" aria-label="${uiAttribute('venue.back')}">${icon('back')}</a><h2>${t('publish.release')}</h2></header>
       <p class="tkpanel" id="relGone">${t('publish.gone')}</p>`;
@@ -362,26 +274,41 @@ export async function showRelease(main: HTMLElement, band: number, id: number, c
   document.title = `${x.title} · ${x.band_name} · Akkoord`;
   main.innerHTML = `<header><a class="sm btn tkback" href="${backTo}" aria-label="${uiAttribute('uiOpnames.terugNaar')} ${esc(x.band_name)}">${icon('back')}</a><h2>${esc(x.band_name)}</h2></header>
     <div class="tkpanel relpage" id="relPage">
-      ${coverHtml(x, 220)}
       <div class="relmeta">
-        <h2 id="relTitle">${esc(x.title)}</h2>
-        <p class="small"><a href="${backTo}">${esc(x.band_name)}</a> · ${esc(planned(x) || longDay(x.day))}${x.kind ? ' · ' + releaseKinds[x.kind] : ''} · ${icon('eye')} ${esc(AUD[x.audience])}${x.updated ? ` · <span class="rbadge" id="relUpdated" data-tip="${uiAttribute('uiOpnames.deBandHeeftDeTake')}">${uiText('uiOpnames.bijgewerkt')}</span>` : ''}</p>
+        ${plannedStatus(x)}
+        <div class="relheading">${coverHtml(x,180)}
+          <div><h2 id="relTitle">${esc(x.title)}</h2>
+            <p class="small"><a href="${backTo}">${esc(x.band_name)}</a>${x.kind ? ' · ' + releaseKinds[x.kind] : ''}</p>
+            ${x.released_at?`<time class="small" data-release-day datetime="${new Date(x.released_at).toISOString()}">${esc(new Date(x.released_at).toLocaleDateString(locale(),{weekday:'short',day:'numeric',month:'short',year:'numeric'}))}</time>`:''}
+            <p class="small">${icon('eye')} ${esc(AUD[x.audience])}${x.updated ? ` · <span class="rbadge" id="relUpdated" data-tip="${uiAttribute('uiOpnames.deBandHeeftDeTake')}">${uiText('uiOpnames.bijgewerkt')}</span>` : ''}</p></div>
+        </div>
         ${x.video ? `<div data-release-video></div>${x.premiere_until ? '' : `<strong>${esc(t('relfilm.sound'))}</strong>`}` : ''}
         ${x.premiere ? '<ak-premiere></ak-premiere>' : ''}
-        ${x.audio ? previewHtml(releaseURL(x.audio), x.title, x.band_name, x.duration ?? 0, true) : ''}
         ${releaseWave(x)}
-        ${releaseInfo(x)}
-        ${x.public_url ? `<p class="small" id="relPublic">${icon('globe')} ${uiText('uiOpnames.openbaar')} <a href="${esc(x.public_url)}" target="_blank" rel="noopener">${esc(location.origin + x.public_url)}</a></p>` : ''}
-        <p class="row">${x.download ? `<a class="btn sm" href="${esc(bp(x.download))}" download>${icon('download')} ${uiText('account.download')}</a>` : ''}
-          ${x.audio ? saveButton(x) + recButton(x) : ''}
-          <button class="sm" data-rel-share>${icon('link')} ${uiText('setlist.share')}</button>
+        <div data-release-actions>
+          ${x.audio ? previewHtml(releaseURL(x.audio),x.title,x.band_name,x.duration??0,true)+saveButton(x)+recButton(x) : ''}
+          <button class="sm" data-rel-share>${icon('share')} ${uiText('setlist.share')}</button>
+          ${x.mine ? x.video_locked?'':`<button class="sm" type="button" data-edit-release>${icon('pencil')} ${uiText('firstchannel.edit')}</button>` : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}
+          ${x.download ? `<a class="btn sm" href="${esc(bp(x.download))}" download>${icon('download')} ${uiText('account.download')}</a>` : ''}
           ${x.followed !== undefined ? followButton(card ? 'card' : 'band', card || x.band, x.followed, x.band_name) : ''}
-          ${x.mine ? `<a class="btn sm" href="${esc(manageReleasePath(x))}">${icon('pencil')} ${uiText('uiOpnames.bewerkenOfIntrekken')}</a>` : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</p>
+        </div>
+        ${releaseInfo(x)}
         ${recLines(x, true)}
-        ${x.post ? `<a class="btn" href="${esc(x.post)}">${icon('chat')} ${uiText('uiOpnames.berichtEnReacties')}</a>` : ''}
-        ${discussionHtml(x)}
       </div>
+      ${discussionHtml(x)}
     </div>`;
+  const edit=main.querySelector<HTMLButtonElement>('[data-edit-release]');
+  if(edit)edit.onclick=()=>void editHere(x,refresh);
+  if(edit&&location.hash==='#edit-release'){
+    history.replaceState(history.state,'',location.pathname+location.search);
+    edit.click();
+  }
+  const secret=main.querySelector<HTMLButtonElement>('[data-release-secret]');
+  if(secret)secret.onclick=()=>{
+    const target=secret.nextElementSibling as HTMLElement;
+    target.hidden=!target.hidden;
+    if(!target.hidden&&!target.childElementCount)void previewLinks(target,x);
+  };
   main.querySelector<HTMLButtonElement>('[data-rel-share]')!.onclick = () => shareRelease(x);
   if (x.video) mountReleaseVideo(main.querySelector<HTMLElement>('[data-release-video]')!, {
     name: x.title, src: { s: x.video, z: x.low_video || '', play: '/api/releases/' + x.id + '/play' },
@@ -407,10 +334,15 @@ export async function showRelease(main: HTMLElement, band: number, id: number, c
 /** Releases on a band's page: what this viewer may see. Empty: nothing shown. */
 export async function bandReleases(el: HTMLElement, band: number): Promise<{ name: string; followed?: boolean; own?: boolean } | null> {
   css();
-  const r = await api<{ name: string; releases: Release[]; followed?: boolean; own?: boolean }>('GET', `/api/directory/${band}/channel`, undefined, true);
+  const r = await api<{ name: string; releases: Release[]; upcoming?: Upcoming[]; followed?: boolean; own?: boolean }>('GET', `/api/directory/${band}/channel`, undefined, true);
   if (!r.ok) { el.innerHTML = ''; return null }
   el.innerHTML = r.j.releases.length ? `<div class="row"><h3>${uiText('firstchannel.listen')}</h3><button data-channel-play>${icon('play')} ${uiText('firstchannel.play')}</button></div><ul class="rellist" id="tCardReleases">${r.j.releases.map(x => `<li data-release="${x.id}">${coverHtml(x, 48)}
       <span class="grow"><a class="relt" href="${esc(x.page)}">${esc(x.title)}</a><br><span class="small">${x.premiere_until ? `${uiText('uiOpnames.nuInPremiere')} ` : ''}${esc(longDay(x.day))}${x.updated ? ' · Bijgewerkt' : ''}</span></span></li>`).join('')}</ul>` : '';
+  if (r.j.upcoming?.length) {
+    const soon = document.createElement('section');
+    el.prepend(soon);
+    upcomingList(soon, r.j.upcoming);
+  }
   bindChannel(el, r.j.releases, r.j.followed);
   return { name: r.j.name, followed: r.j.followed, own: r.j.own };
 }
@@ -428,23 +360,9 @@ export function manageReleasePath(x: Release) {
   return `${prefix}/band/bandpagina#release-${x.id}`;
 }
 
-export async function startBandRelease(button: HTMLButtonElement) {
-  if (!may('beheer') || button.disabled) return;
-  const who = owner(), url = location.href;
-  const current = () => who === owner() && location.href === url && button.isConnected;
-  button.disabled = true;
-  const r = await api<{ releases: Release[] }>('GET', '/api/band/releases');
-  button.disabled = false;
-  if (!current() || !r.ok) return;
-  const existing = new Map<number, Release>();
-  for (const x of r.j.releases) {
-    if (x.recording && x.state !== 'withdrawn' && !x.media_id && !x.video_locked) existing.set(x.recording, x);
-  }
-  button.focus({ preventScroll: true });
-  const take = await chooseReleaseTake(new Set(existing.keys()));
-  if (!take || !current()) return;
-  const release = existing.get(take.id);
-  nav(release ? manageReleasePath(release) : `/opnames/${take.id}?uitbrengen=1`);
+export { startRelease, bindReleaseDrop } from './releasestart.ts';
+export function startBandRelease(button: HTMLButtonElement) {
+  return startRelease(button);
 }
 
 /** The band's own releases (lids): edit, cover and withdraw. */
@@ -469,12 +387,12 @@ export async function showOwnReleases(el: HTMLElement) {
     const gone = x.state === 'withdrawn';
     const why = x.hidden ? uiText('uiOpnames.verborgenDoorBeheer') : gone ? (x.take_gone ? uiText('uiOpnames.ingetrokkenDeTakeIsNiet') : t('publish.withdrawn')) : AUD[x.audience] + (x.chosen && x.chosen !== x.audience ? ` ${uiText('uiOpnames.eenCoverBlijftOpDeze2')}` : '');
     return `<li data-release="${x.id}" id="bRelease-${x.id}" tabindex="-1" class="${gone ? 'gone' : ''}">${coverHtml(x, 48)}<span class="grow">${gone ? `<b>${esc(x.title)}</b>` : `<a class="relt" href="${esc(x.page)}">${esc(x.title)}</a>`}
-      <br><span class="small">${esc(planned(x) || longDay(x.day))} · ${esc(why)} · ${t(x.own_work ? 'uiOpnames.eigenWerk' : 'publish.coverSong')}${x.updated && !gone ? ' · ' + t('uiOpnames.bijgewerkt') : ''}${x.public_url && !gone ? ` · <a href="${esc(x.public_url)}" target="_blank" rel="noopener">${uiText('firstchannel.public')}</a>` : ''}</span>${plays(x)}</span>
+      <br><span class="small">${esc(planned(x) || longDay(x.day))} · ${esc(why)}${x.work==='cover'?' · '+t('publish.coverSong'):x.own_work?' · '+t('uiOpnames.eigenWerk'):''}${x.updated && !gone ? ' · ' + t('uiOpnames.bijgewerkt') : ''}${x.public_url && !gone ? ` · <a href="${esc(x.public_url)}" target="_blank" rel="noopener">${uiText('firstchannel.public')}</a>` : ''}</span>${releaseStatus(x, false)}${plays(x)}</span>
       ${gone ? '' : `<span class="acts">${x.video_locked ? '' : `<button type="button" class="sm" data-rel="edit">${icon('pencil')} ${uiText('firstchannel.edit')}</button>`}<button type="button" class="sm" data-rel="withdraw">${icon('x')} ${uiText('firstchannel.withdraw')}</button></span>`}</li>`;
   };
   const sum = nums && summary(nums);
   el.innerHTML = `<h3 id="uitgavenH">${icon('send')} ${t('firstchannel.releases')}</h3>
-    <button type="button" data-band-release>${icon('send')} ${t('uiScene.eenTakeVanDeBand')}</button>
+    <button type="button" data-band-release>${icon('send')} ${t('rs.start')}</button>
     <p class="small">${t('publish.start')}</p>
     ${sum ? `<div id="relNums" role="group" aria-label="${esc(t('plays.title'))}"><span id="relFollowers">${icon('users')} <b>${esc(sum.followers)}</b></span><span id="relWeek">${icon('play')} <b>${esc(sum.week)}</b></span></div>
     <p class="small" id="relNumsWhy">${esc(t('plays.why'))}</p>` : ''}

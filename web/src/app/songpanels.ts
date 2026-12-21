@@ -8,17 +8,38 @@ const labels: Record<MetaKey,string> = uiTable(() => ({
   title:uiText('firstbook.title'), artist:uiText('firstbook.artist'), key:uiText('chart.key'), capo:'Capo',
   tempo:'Tempo', time:uiText('uiLiedjes.maatsoort'), duration:uiText('setlist.duration'), tuning:uiText('uiLiedjes.tuning'),
 }));
-export function metadataPanel(text:string, parts: readonly string[], apply:(s:string)=>boolean) {
+export interface Attribution { work:string; makers:string }
+export function metadataPanel(text:string, parts: readonly string[], apply:(s:string,attribution?:Attribution)=>boolean|Promise<boolean>, song?:Attribution) {
   const d=document.createElement('dialog'), original=readMeta(text,parts);
   d.id='edData';
   d.innerHTML=`<form class="ovBody" id="edDataFields">
     <div class="metaFields">${metaKeys.map(k=>`<label>${labels[k]}<input name="${k}" value="${esc(original[k])}"></label>`).join('')}</div>
     <p class="small">${uiText('uiLiedjes.toonsoortVerandertAlleenDeVermelding')}</p>
+    ${song?`<div class="metaFields"><label>${uiText('songWork.question')}<select name="work">
+      <option value="">${uiText('songWork.unknown')}</option><option value="own">${uiText('uiOpnames.eigenWerk')}</option>
+      <option value="cover">${uiText('publish.coverSong')}</option></select></label>
+      <label data-makers><span></span><input name="makers" maxlength="200" value="${esc(song.makers)}"></label></div>`:''}
     <h3>${uiText('uiLiedjes.links')}</h3><div class="metaLinks"></div><button type="button" data-add>${uiText('uiLiedjes.link')}</button>
     <p role="alert"></p>
   </form>
   <div class="ovFoot row"><button class="pri" form="edDataFields">${uiText('firstcard.save')}</button><button type="button" data-cancel>${uiText('firstsub.cancel')}</button></div>`;
   const form=d.querySelector('form')!;
+  const work=form.querySelector<HTMLSelectElement>('[name=work]'), makers=form.querySelector<HTMLInputElement>('[name=makers]');
+  if(work&&makers&&song){
+    const show=()=>{
+      const label=form.querySelector<HTMLElement>('[data-makers]')!;
+      label.hidden=!work.value;
+      label.querySelector('span')!.textContent=work.value==='cover'?uiText('songWork.original'):uiText('songWork.writers');
+    };
+    work.value=song.work;
+    work.onchange=show;
+    show();
+  }
+  const attribution=()=>{
+    if(!work||!makers||!song)return;
+    const names=work.value?makers.value.trim():'';
+    if(work.value!==song.work||names!==song.makers)return {work:work.value,makers:names};
+  };
   const links=d.querySelector('.metaLinks')!;
   const add=({url='',label=''}={})=>{
     const row=document.createElement('div');
@@ -39,13 +60,19 @@ export function metadataPanel(text:string, parts: readonly string[], apply:(s:st
     data.links=fd.getAll('url').map((url,i)=>({url:String(url),label:String(labels[i])}));
     return writeMeta(text,data,parts);
   };
-  const panel=overlay({root:d,kind:'panel',title: uiText('uiLiedjes.gegevens'),dirty:()=>next()!==text});
+  const panel=overlay({root:d,kind:'panel',title: uiText('uiLiedjes.gegevens'),dirty:()=>next()!==text||!!attribution()});
   d.querySelector<HTMLButtonElement>('[data-cancel]')!.onclick=()=>void panel.dismiss();
   d.onclose=()=>d.remove();
-  form.onsubmit=e=>{
+  form.onsubmit=async e=>{
     e.preventDefault();
-    const value=next();
-    if(value===text||apply(value))d.close();
+    const save=d.querySelector<HTMLButtonElement>('.pri')!;
+    if(save.disabled)return;
+    const value=next(), a=attribution();
+    save.disabled=true;
+    const result=value===text&&!a||apply(value,a);
+    const ok=typeof result==='boolean'?result:await result;
+    save.disabled=false;
+    if(ok)d.close();
     else d.querySelector('[role=alert]')!.textContent=uiText('uiLiedjes.hetLiedjeIsIntussenVeranderd');
   };
 }

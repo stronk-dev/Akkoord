@@ -50,6 +50,7 @@ func (s *server) prepareReleaseSound(ctx context.Context, v store.Media) error {
 	if _, _, err = s.extractVideoSound(ctx, source, out, limit, v.Duration); err != nil {
 		return err
 	}
+	s.releaseSoundWave(ctx, v, out, dir)
 	if err = os.Rename(out, target); err != nil {
 		return err
 	}

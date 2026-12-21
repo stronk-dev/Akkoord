@@ -1,4 +1,5 @@
 import { dateFormatter, t as uiText } from './i18n.ts';
+import {supporterFollow,type Supporter} from './volgen.ts';
 import {mountCardLive} from './broadcast.ts';
 // Ik → Overzicht (/ik, UX §4ad): you as a person. Your bands and roles, your
 // own figures (Wie betaalde wat, storage, the Muzikantkaart), the state of
@@ -20,7 +21,7 @@ import { crewInbox, myCrew } from './crew.ts';
 import { showWeek } from './weekly.ts';
 import { kop, tiles, style, bindList, type Tile, type Kind } from './tiles.ts';
 
-export interface OvBand { slug: string; name: string; tier: string; logo?: number; roles: string[]; unread: number; until?: string; after?: string }
+export interface OvBand { follow?: Supporter; slug: string; name: string; tier: string; logo?: number; roles: string[]; unread: number; until?: string; after?: string }
 export interface Overzicht {
   machines?: {name:string; duties:number; running:number; free?:number; can_stop:boolean}[];
   bands: OvBand[];
@@ -71,7 +72,7 @@ const bandHome = (b: OvBand) => b.tier === 'lid' || b.tier === 'invaller' ? '/ba
 function bandsTile(o: Overzicht): Tile {
   const rows = o.bands.map(b => {
     const bits = [t(TIER[b.tier] ?? 'ov.tierLid'), b.roles.join(', '), untilLine(b), b.unread ? t('ov.unread', { n: b.unread }) : ''].filter(Boolean).join(' · ');
-    return `<a class="tsub ovband" href="/b/${esc(b.slug)}${bandHome(b)}" data-band-link data-switch="${esc(b.slug)}" data-path="${bandHome(b)}"><b>${esc(b.name)}</b> <small>${esc(bits)}</small></a>`;
+    return `<a class="tsub ovband" href="/b/${esc(b.slug)}${bandHome(b)}" data-band-link data-switch="${esc(b.slug)}" data-path="${bandHome(b)}"><b>${esc(b.name)}</b> <small>${esc(bits)}</small></a>${b.follow?supporterFollow(b.follow):''}`;
   }).join('');
   return {
     id: 'ovBands', title: t('ov.bands'), wide: true, accent: true,
@@ -144,6 +145,7 @@ const CSS = `
 }
 #ikOverview .ovpic{display:block;border-radius:50%}
 #ikOverview .ovband{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)}
+#ikOverview [data-aanhang-follow]{min-height:44px}
 #ikOverview .ovband:first-of-type{border-top:0}
 #ikOverview .ovband b{font-weight:700}
 #ikOverview .ovjoin{background:none;border:0;padding:6px 0;color:var(--accent-text);font:inherit;font-size:14px;font-weight:600;cursor:pointer;justify-self:start;display:inline-flex;gap:6px;align-items:center;min-height:40px}

@@ -28,7 +28,8 @@ import { t as tx } from './i18n.ts';
 // server decides). The old routes under /overleg redirect here (scenePath),
 // so links in old notices keep working.
 
-import { $, esc, app, full, fitTabs, here, homeOnly, musician } from './core.ts';
+import { startRelease, bindReleaseDrop } from './releases.ts';
+import { $, esc, app, may, full, fitTabs, here, homeOnly, musician, tier } from './core.ts';
 import { icon } from './icons.ts';
 import { showListening } from './luisteren.ts';
 import { showForYou } from './scenevoorjou.ts';
@@ -70,7 +71,7 @@ export function scenePath(p: string): string | null {
 
 function parse(p: string): Route {
   let m: RegExpExecArray | null;
-  if (/^\/scene\/?$/.test(p)) return { kind: allowed('voorjou') ? 'voorjou' : 'luisteren' };
+  if (/^\/scene\/?$/.test(p)) return { kind: tier() !== 'aanhang' && allowed('voorjou') ? 'voorjou' : 'luisteren' };
   if (/^\/scene\/luisteren\/?$/.test(p)) return { kind: 'luisteren' };
   const pk = prikRoute(p);
   if (pk) return pk;
@@ -88,7 +89,7 @@ function parse(p: string): Route {
   return { kind: 'scene' };
 }
 
-const tabOf = (r: Route): Tab => r.kind === 'luisteren' ? 'luisteren' : r.kind === 'voorjou' ? 'voorjou' : r.kind === 'pleinen' || r.kind === 'plein' || r.kind === 'topic' ? 'pleinen' : r.kind === 'prikbord' || r.kind === 'prikPost' ? 'prikbord' : r.kind === 'muzikanten' || r.kind === 'muzikant' ? 'gids' : r.kind === 'bands' || r.kind === 'band' || r.kind === 'release' || r.kind === 'post' ? 'gids' : 'agenda';
+const tabOf = (r: Route): Tab => r.kind === 'luisteren' || r.kind === 'release' ? 'luisteren' : r.kind === 'voorjou' ? 'voorjou' : r.kind === 'pleinen' || r.kind === 'plein' || r.kind === 'topic' ? 'pleinen' : r.kind === 'prikbord' || r.kind === 'prikPost' ? 'prikbord' : r.kind === 'muzikanten' || r.kind === 'muzikant' ? 'gids' : r.kind === 'bands' || r.kind === 'band' || r.kind === 'post' ? 'gids' : 'agenda';
 
 const CSS = `
 /* Content decides the shell's height. Stretching a grid inside the flex
@@ -243,9 +244,14 @@ export async function showSceneView() {
   const v = $('vScene');
   document.title = tx('rail.scene') + ' · Akkoord';
   if (!app.me) { v.innerHTML = `<div class="scpage"><p>${uiText('copy.sceneLogin')}</p></div>`; return }
-  if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><nav class="tabs" id="scTabs" aria-label="${esc(tx('rail.scene'))}">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(tx(label))}</a>`).join('')}</nav><section class="tkmain" id="scMain"></section></div>`;
+  if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><div class="rsSceneHead"><nav class="tabs" id="scTabs" aria-label="${esc(tx('rail.scene'))}">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(tx(label))}</a>`).join('')}</nav>${may('beheer')||musician()||homeOnly()?`<button type="button" class="pri" data-release-start>${icon('send')} ${uiText('rs.start')}</button>`:''}</div><section class="tkmain" id="scMain"></section></div>`;
   const r = parse(here());
   if (!allowed(r.kind)) { go(homeOnly() ? '/scene/prikbord' : '/scene'); return }
+  const launch=v.querySelector<HTMLButtonElement>('[data-release-start]');
+  if(launch&&!launch.onclick){
+    launch.onclick=()=>void startRelease(launch,!may('beheer'));
+    bindReleaseDrop(v,launch,!may('beheer'));
+  }
   const tab = here().startsWith('/scene/spelen/') && allowed('scene') ? 'agenda' : !allowed('muzikanten') && tabOf(r) === 'gids' ? 'luisteren' : tabOf(r), bar = $('scTabs');
   const TAB_KIND: Record<Tab, Route['kind']> = { voorjou: 'voorjou', luisteren: 'luisteren', agenda: 'scene', pleinen: 'pleinen', prikbord: 'prikbord', gids: 'muzikanten' };
   for (const a of bar.querySelectorAll<HTMLAnchorElement>('a')) a.hidden = !allowed(TAB_KIND[a.dataset.tab as Tab]);

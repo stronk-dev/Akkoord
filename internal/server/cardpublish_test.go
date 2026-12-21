@@ -12,6 +12,7 @@ import (
 
 func TestMusicianPagePublishing(t *testing.T) {
 	f := newReleaseFixture(t)
+	establishPublisher(t, f)
 	type obj = map[string]any
 	rec := cardUpload(t, f.a, "Private file name", fakeMP3(1000))
 	cardRecReady(t, f.a, rec.ID)

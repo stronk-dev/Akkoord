@@ -152,6 +152,7 @@ type publicView struct {
 	Gigs                                                []publicGig
 	Takes                                               []publicTake
 	Releases                                            []publicRel
+	Upcoming                                            []publicRel
 	Posts                                               []publicPostLine
 	Names                                               []publicMember
 }
@@ -300,6 +301,7 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 			}
 		}
 	}
+	v.Upcoming = s.publicUpcoming(ctx, ws, p.Public.Slug)
 	for _, c := range s.publicReleases(ctx, ws) { // public releases: eigen werk only (publicrelease.go)
 		x, href := c.x, "/p/"+p.Public.Slug+"/r/"+strconv.FormatInt(c.x.ID, 10)
 		rel := publicRel{Title: x.Title, Date: nlDate(x.Day), Href: href}

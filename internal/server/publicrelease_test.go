@@ -23,6 +23,7 @@ const chordLine = "Cmaj7/G    F#m7b5    Bbsus4"
 func newPublicFixture(t *testing.T) *publicFixture {
 	t.Helper()
 	f := &publicFixture{releaseFixture: newReleaseFixture(t)}
+	establishPublisher(t, f.releaseFixture)
 	a := f.a
 	var song struct{ Rev int64 }
 	a.do("GET", "/api/songs/"+itoa(f.song), nil, &song)

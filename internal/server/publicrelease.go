@@ -43,6 +43,7 @@ func (s *server) publicReleaseRoutes(mux *http.ServeMux, lim *rateLimit) {
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/audio", lim.wrap(s.pubReleaseAudio))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/download", lim.wrap(s.pubReleaseDownload))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/cover", lim.wrap(s.pubReleaseCover))
+	mux.HandleFunc("GET /p/{slug}/r/{rid}/upcoming-cover", lim.wrap(s.publicUpcomingCover))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/embed", lim.wrap(s.pubReleaseEmbed))
 	mux.HandleFunc("GET /p/{slug}/feed.rss", lim.wrap(s.pubFeed))
 	mux.HandleFunc("GET /p/{slug}/bericht/{pid}", lim.wrap(s.pubPostPage))
@@ -53,21 +54,25 @@ const feedURLLife = 7 * 24 * time.Hour
 
 // publicRelease: release id of band ws when it is public now.
 func (s *server) publicRelease(ctx context.Context, ws, id int64) (releaseCtx, bool) {
+	return s.publicCandidate(ctx, ws, id, false)
+}
+
+func (s *server) publicCandidate(ctx context.Context, ws, id int64, upcoming bool) (releaseCtx, bool) {
 	x, err := s.st.ReleaseByID(ctx, id)
-	if err != nil || x.Band != ws || x.ReleaseAt != 0 {
+	if err != nil || x.Band != ws || (x.ReleaseAt != 0) != upcoming || upcoming && !x.Announce {
 		return releaseCtx{}, false
 	}
 	c := releaseCtx{x: x}
 	if x.MediaID != 0 {
 		s.loadReleaseVideo(ctx, &c)
-	} else if rec, err := s.st.Recording(ctx, ws, x.Recording); err == nil && rec.Published() {
+	} else if rec, err := s.st.Recording(ctx, ws, x.Recording); err == nil && rec.ReleaseSource() {
 		c.rec, c.recOK = rec, true
 	} else if x.State == "live" {
 		s.st.WithdrawRelease(ctx, x.ID) // the take follows
 		return c, false
 	}
 	if x.MediaID == 0 {
-		c.own = s.st.TakeOwnWork(ctx, ws, c.rec)
+		c.own = s.st.ReleaseOwnWork(ctx, x, c.rec)
 	}
 	c.aud = store.EffectiveAudience(x.Audience, c.own, s.st.ReleaseCoversOn(ctx))
 	return c, c.live() && c.own && c.aud == store.AudPublic
@@ -209,15 +214,19 @@ func (s *server) pubReleaseCover(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.serveAnnouncementCover(w, r, c.x)
+}
+
+func (s *server) serveAnnouncementCover(w http.ResponseWriter, r *http.Request, x store.Release) {
 	ctx := r.Context()
-	switch c.x.Cover {
+	switch x.Cover {
 	case "image":
-		if mime, b, v, err := s.st.ReleaseCover(ctx, c.x.ID); err == nil {
+		if mime, b, v, err := s.st.ReleaseCover(ctx, x.ID); err == nil {
 			serveSocialImage(w, r, mime, b, v) // short and private: a withdrawal is soon gone everywhere
 			return
 		}
 	case "logo":
-		if mime, b, v, err := s.st.BandLogo(ctx, c.x.Band); err == nil {
+		if mime, b, v, err := s.st.BandLogo(ctx, x.Band); err == nil {
 			serveSocialImage(w, r, mime, b, v)
 			return
 		}
@@ -525,7 +534,7 @@ h1{font-size:clamp(32px,5vw,56px);font-weight:900;line-height:1.05;letter-spacin
 {{if .IsVideo}}<h2>Alleen geluid</h2>{{end}}
 {{if .Audio}}<audio id="player" controls preload="none" aria-label="Luister naar {{.Title}}" src="{{.Audio}}"></audio>{{end}}
 {{if .Wave}}<svg viewBox="0 0 480 60" width="100%" aria-hidden="true"><path stroke="currentColor" d="{{.Wave}}"/></svg>{{end}}
-{{if .Credits}}<h2>Wie speelt</h2>{{range .Credits}}<p>{{.Name}}{{if .Role}} · {{.Role}}{{end}}</p>{{end}}{{end}}
+{{if .Credits}}<h2>Wie werkte mee</h2>{{range .Credits}}<p>{{.Name}}{{if .Role}} · {{.Role}}{{end}}</p>{{end}}{{end}}
 {{if .Links}}<h2>Ook op</h2><p class="acts">{{range .Links}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Kind}}</a>{{end}}</p>{{end}}
 {{if .Note}}<p class="note" id="note">{{.Note}}</p>{{end}}
 <p class="acts">{{if .Download}}<a class="btn pri" id="download" href="{{.Download}}" download>Downloaden</a>{{end}}<a class="btn" id="feed" href="{{.Feed}}">Volgen in je podcast-app of RSS-lezer</a></p>
