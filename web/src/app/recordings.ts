@@ -1221,7 +1221,7 @@ function playerHtml(r: Rec) {
   const edit = r.read_only ? '' : `<button${src || !r.take ? ' class="pri"' : ''} data-a="edit" data-tip="${src ? uiText('uiOpnames.deEditorDeNummersEn') : uiText('uiOpnames.deEditorSegmentenWatDe')}">${icon('pencil')} ${r.take ? uiText('uiOpnames.takeBewerken') : uiText('firstchannel.edit')}</button>`;
   // Back to step 3 (Oefenen): the take's song on my own werklijst, a visible action, not under Meer (U90).
   // Practising with this take: the song's sheet with this take playing, where a tap on a section's name repeats it (K77).
-  const along = song && full() && ch0?.id ? `<a class="btn" data-a="alongTake" href="/liedjes/${song}?meespelen=${r.id}:${esc(ch0.id)}" data-tip="${uiAttribute('uiOpnames.meespelenMetDezeTakeOp')}">${icon('metro')} ${uiText('uiOpnames.meespelen')}</a>` : '';
+  const along = song && full() && ch0?.id ? `<a class="btn" data-a="alongTake" href="/liedjes/${song}?${ch0.version?`versie=${ch0.version}&amp;`: ''}meespelen=${r.id}:${esc(ch0.id)}" data-tip="${uiAttribute('uiOpnames.meespelenMetDezeTakeOp')}">${icon('metro')} ${uiText('uiOpnames.meespelen')}</a>` : '';
   const practice = song && full() ? `${along}<button data-a="practiceTake" data-tip="${uiAttribute('uiOpnames.hetLiedjeVanDezeTake')}">${icon('list')} ${uiText('songs.workLabel')}</button>` : '';
   const more: string[] = [];
   if (loose) {
@@ -2630,7 +2630,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
   const practice = ctx && full();
   const [l, k, x, tr, timing] = await Promise.all([listCached(), api<TakeVote[]>('GET', `/api/recordings/takes?song=${songId}`), api<SongRef[]>('GET', `/api/recordings/refs?song=${songId}`),
     api<Tracks | { tracks: Tracks; takes: PracticeTake[] }>('GET', `/api/songs/${songId}/tracks${practice ? '?practice=1' : ''}`, undefined, true),
-    practice ? api<SourceTiming>('GET', `/api/songs/${ctx!.version || songId}/alignments`, undefined, true) : null, loadJudge()]);
+    full() ? api<SourceTiming>('GET', `/api/songs/${ctx?.version || songId}/alignments`, undefined, true) : null, loadJudge()]);
   const tracks: Tracks = tr.ok ? ('tracks' in tr.j ? tr.j.tracks : tr.j) : {};
   const allowed = tr.ok && 'takes' in tr.j ? tr.j.takes ?? [] : [];
   let votes: TakeVote[] = k.ok ? k.j : [];
@@ -2732,21 +2732,32 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     const comparison = base && latest && since.length ? `<div class="small roll-compare">${uiText('uiOpnames.sindsDeReferentieVan')} ${date(base.day)} · ${since.length} ${since.length === 1 ? 'take' : 'takes'} · ${since.filter(t => t.rated).length} beoordeeld · nieuwste ${esc(rateWords(byKey.get(latest.key)!))}
       <button class="sm" data-latest-ab="${esc(latest.key)}" data-base="${esc(base.key)}">${uiText('uiOpnames.vergelijk')} ${date(latest.day)} met de referentie</button></div>` : '';
     const h = gsel ? byKey.get(gsel) : undefined;
+    const focus=h || (latest && byKey.get(latest.key));
+    const a=full() && focus && timing?.ok ? timing.j.items.find(a=>a.source==='take:'+key(focus)) : undefined;
+    const ready=a && !a.rev && !a.stale && a.proposal?.blocks.length ? esc(uiText('takeReview.ready')) : '';
+    const review=full() && !h && focus?.chapter ? `<button class="sm" data-newest-along data-gmee="${esc(key(focus))}">${icon('metro')} ${uiText('takeReview.latest')}</button>` : '';
     const tip = h ? `<div class="gl-tip" role="group" aria-label="${esc(dotLine(h))}"><b>${esc(fmtDay(h.r.day, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</b> · ${esc(dotLine(h).split(' · ').slice(1).join(' · '))}
         <div class="row"><button class="sm pri" data-gplay="${esc(key(h))}">${icon(on(h) ? 'pause' : 'play')} ${on(h) ? uiText('uiLiedjes.pauze') : uiText('uiOpnames.spelen')}</button>
         <button class="sm" data-gmee="${esc(key(h))}" data-tip="${uiAttribute('uiOpnames.openHetLiedjeEnSpeel')}">${icon('metro')} ${uiText('uiOpnames.meespelen')}</button>
         <a class="btn sm" href="${esc(herkomst(h))}" data-tip="${uiAttribute('uiOpnames.waarHijVandaanKomtDe')}">${icon('calendar')} ${uiText('context.origin')}</a>
         <button class="sm" data-gab="${esc(key(h))}" aria-pressed="${ab.includes(key(h))}" data-tip="${uiAttribute('uiOpnames.vergelijkMetEenAndereTake')}">A/B</button></div></div>`
       : '';
-    return `<div class="gl-wrap"><p class="small gl-h"><b>${uiText('uiOpnames.deTakenrol')}</b> · ${marks.length < gt.length ? `${uiText('uiOpnames.laatste5Van')} ` : ''}${gt.length} ${gt.length === 1 ? 'take' : 'takes'}</p>
+    return `<div class="gl-wrap"><p class="small gl-h"><b>${uiText('uiOpnames.deTakenrol')}</b> · ${marks.length < gt.length ? `${uiText('uiOpnames.laatste5Van')} ` : ''}${gt.length} ${gt.length === 1 ? 'take' : 'takes'} ${review} ${ready}</p>
       <div class="gl-big"><div class="roll-track" style="width:${span}px">${buttons}</div></div>
       <div class="gl-legend small"><span>${uiText('uiOpnames.brederIsLangerHogerIs')}</span>
       ${marks.some(t => t.gig) ? `<span>${uiText('uiOpnames.optreden3')}</span>` : ''}${marks.some(t => t.ref) ? `<span><svg width="18" height="14" aria-hidden="true">${fermata(9,11)}</svg> referentie</span>` : ''}${marks.some(t => t.favourite) ? '<span>★ favoriet</span>' : ''}</div>
       ${comparison}${tip}</div>`;
   };
   const along = (h: Hit) => {
-    if (ctx && panel) { closeInspector(); openSource('take:' + key(h)); return }
-    nav(`/liedjes/${songId}?meespelen=${h.r.id}:${encodeURIComponent(h.chapter ?? '')}`);
+    const version=(h.c as RChapter).version;
+    if (ctx && panel && !version) { closeInspector(); openSource('take:' + key(h)); return }
+    if(ctx && panel)closeInspector();
+    if(el.id==='rSongRecs'){
+      const back=new URL(location.href);
+      back.searchParams.set('take',key(h));
+      history.replaceState(history.state,'',back);
+    }
+    nav(`/liedjes/${songId}?${version?`versie=${version}&`:''}meespelen=${h.r.id}:${encodeURIComponent(h.chapter ?? '')}`);
   };
   const setMaster = async (h: Hit) => {
     const r = await api<Rec>('PUT', `/api/recordings/${h.r.id}/master`, { master: !h.r.master });
