@@ -3,7 +3,8 @@ package server
 // Opnames on a machine's card (Beheer → Machines, UX §4ac): one choice per
 // machine with a store, in the card of the machine that does the work.
 //
-//	PUT /api/admin/machines/{id}/recordings {mode, rev, session} → {rev, mode}
+// PUT .../recordings with preview=true returns an estimate without changing
+// a duty or a policy. Confirm with its single-use plan and current revision.
 //
 // mode is the server-wide choice for originals of recordings, Partijen and
 // photos and videos without location data:
@@ -13,16 +14,23 @@ package server
 //	copy  Kopie hier   originals here, a verified copy on the machine (local+s3)
 //	only  Alleen hier  originals only on the machine (s3); a cache here
 //
-// Bands may differ (Per band anders…, PUT /api/admin/storage {band}). The
+// Bands may differ (Per band anders…, same request with band). The
 // remote-only switch follows the choice: on for "only", off again once no
 // policy keeps originals only on the machine.
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
 
+	"github.com/stronk-dev/akkoord/internal/machine"
 	"github.com/stronk-dev/akkoord/internal/store"
 	"github.com/stronk-dev/akkoord/internal/vaultlink"
 )
@@ -45,10 +53,118 @@ func (s *server) recordingsMode(ctx context.Context) (mode string, bands, left, 
 		left = s.st.RemoteObjects(ctx, s.target)
 		cleanup = s.st.RemoteCleanup(ctx, s.target)
 	}
-	if mode == "none" && left > 0 {
+	if mode == "none" && left > 0 && !s.st.RecordingsRemote(ctx) {
 		mode = "returning"
 	}
 	return
+}
+
+type recordingApproval struct {
+	hub                                       *vaultlink.Hub
+	epoch                                     uint64
+	token, machine, fingerprint, holder, mode string
+	rev, band                                 int64
+	expires                                   time.Time
+	stamp                                     [32]byte
+}
+
+type recordingEstimate struct {
+	store.PlacementPlan
+	Space      recordingSpace `json:"space"`
+	RemoteFree int64          `json:"remote_free"`
+	MediaFree  uint64         `json:"media_free"`
+	Cache      int64          `json:"cache"`
+	Limit      int64          `json:"limit"`
+	Blocked    string         `json:"blocked,omitempty"`
+	Plan       string         `json:"plan,omitempty"`
+}
+
+// Only read database receipts and the latest capacity reports. Never open
+// a private file, create a store on the machine, or start a transfer here.
+func (s *server) recordingEstimate(ctx context.Context, m store.Machine, holder string, band int64, policy string) (out recordingEstimate, err error) {
+	out.PlacementPlan, err = s.st.PreviewPlacement(ctx, s.target, band, policy)
+	if err != nil {
+		return
+	}
+	out.Space, err = s.recordingSpace(ctx)
+	if err != nil {
+		return
+	}
+	w := s.vaultReport()
+	out.Cache, out.Limit = w.Cache, w.Limit
+	var offer machine.Offers
+	if err = json.Unmarshal(m.Offers, &offer); err != nil {
+		return
+	}
+	var disk int64
+	for _, p := range offer.Pools {
+		if p.OK && slices.Contains(p.Classes, "recordings") {
+			disk = int64(p.Free)
+			break
+		}
+	}
+	out.RemoteFree = disk
+	if holder == m.ID {
+		out.RemoteFree = min(disk, w.Free)
+	}
+	var mediaOK bool
+	if out.MediaPeak > 0 && s.media != nil {
+		out.MediaFree, mediaOK = s.media.Free()
+	}
+	s.previewRecordingSpace(&out.Space)
+	status := s.machineStatus(m, false)
+	switch {
+	case holder != "" && holder != m.ID:
+		out.Blocked = "held"
+	case m.Paused != 0:
+		out.Blocked = "paused"
+	case m.State != "active" || status == "unreachable" || status == "expired":
+		out.Blocked = "offline"
+	case !OffersDuty(m.Offers, "class:recordings"):
+		out.Blocked = "offer"
+	case out.Unsafe:
+		out.Blocked = "receipt"
+	case holder == "" && out.To == "s3":
+		out.Blocked = "mirror"
+	case holder != "" && (!w.Connected || !w.Healthy):
+		out.Blocked = "offline"
+	case holder != "" && (!w.Ready || w.Missing != 0 || w.Unknown != 0):
+		out.Blocked = "inventory"
+	default:
+		out.Blocked = out.capacityBlock(mediaOK)
+	}
+	return
+}
+
+// The first upload creates the recordings directory. A photo can come back
+// before that happens. Check the volume where the directory would be created
+// without writing anything during preview. Never substitute a different disk
+// for an existing path, a broken symlink or an inaccessible directory.
+func (s *server) previewRecordingSpace(space *recordingSpace) {
+	if space.Known || s.recDir == "" {
+		return
+	}
+	dir := filepath.Clean(s.recDir)
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		return
+	}
+	space.Free, space.Known = s.recFree(filepath.Dir(dir))
+	space.Paused = !space.canDerive(0)
+}
+
+// Allow for both folders sharing a volume. Staging consumes the incoming
+// bytes once and projected retirement never counts as free space.
+func (p recordingEstimate) capacityBlock(mediaOK bool) string {
+	need := p.LocalPeak + p.MediaPeak
+	switch {
+	case p.RemotePeak > 0 && p.RemoteFree < p.RemotePeak:
+		return "remote_space"
+	case need > 0 && (!p.Space.Known || !p.Space.canDerive(need)):
+		return "local_space"
+	case p.MediaPeak > 0 && (!mediaOK || p.MediaFree < uint64(p.MediaPeak)+diskReserve):
+		return "media_space"
+	}
+	return ""
 }
 
 func (s *server) adminMachineRecordings(w http.ResponseWriter, r *http.Request) {
@@ -56,6 +172,10 @@ func (s *server) adminMachineRecordings(w http.ResponseWriter, r *http.Request) 
 		Mode    string `json:"mode"`
 		Rev     int64  `json:"rev"`
 		Session string `json:"session"`
+		Band    int64  `json:"band"`
+		Preview bool   `json:"preview"`
+		Plan    string `json:"plan"`
+		Backup  bool   `json:"backup"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -67,7 +187,7 @@ func (s *server) adminMachineRecordings(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	policy := map[string]string{"none": "local", "copy": "local+s3", "only": "s3"}[in.Mode]
-	if policy == "" || m.Transport == "builtin" {
+	if (policy == "" && !(in.Band > 0 && in.Mode == "inherit")) || in.Band < 0 || m.Transport == "builtin" {
 		writeErr(w, http.StatusBadRequest, "invalid mode")
 		return
 	}
@@ -80,12 +200,45 @@ func (s *server) adminMachineRecordings(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "storage session changed", "reason": "session"})
 		return
 	}
-	if in.Rev == 0 {
-		in.Rev = -1
+	v.planMu.Lock()
+	defer v.planMu.Unlock()
+	holder, hub := s.objectsHub()
+	var epoch uint64
+	if hub != nil {
+		epoch = hub.Epoch()
 	}
-	holder := s.classHolder("recordings")
+	if m.Rev != in.Rev {
+		writeErr(w, 409, "machine changed")
+		return
+	}
+	estimate, err := s.recordingEstimate(ctx, m, holder, in.Band, policy)
+	if err != nil {
+		adminErr(w, err)
+		return
+	}
+	actor := s.actor(r)
+	if in.Preview {
+		if estimate.Blocked == "" {
+			if v.previews == nil {
+				v.previews = make(map[int64]recordingApproval)
+			}
+			estimate.Plan = rand.Text()
+			v.previews[actor.Account] = recordingApproval{hub: hub, epoch: epoch, token: estimate.Plan, machine: m.ID, fingerprint: m.Fingerprint,
+				holder: holder, mode: in.Mode, rev: m.Rev, band: in.Band, stamp: estimate.Stamp, expires: s.now().Add(5 * time.Minute)}
+		}
+		writeJSON(w, 200, estimate)
+		return
+	}
+	plan, ok := v.previews[actor.Account]
+	if !ok || plan.hub != hub || plan.epoch != epoch || plan.token != in.Plan || plan.machine != m.ID || plan.fingerprint != m.Fingerprint || plan.rev != m.Rev ||
+		plan.mode != in.Mode || plan.band != in.Band || plan.holder != holder || plan.stamp != estimate.Stamp ||
+		!s.now().Before(plan.expires) || estimate.Blocked != "" || estimate.To == "s3" && !in.Backup {
+		writeErr(w, 409, "review the storage change again")
+		return
+	}
+	delete(v.previews, actor.Account)
 	rev := m.Rev
-	if in.Mode != "none" {
+	if estimate.To != "local" {
 		if holder != "" && holder != m.ID {
 			writeJSON(w, http.StatusConflict, map[string]any{"error": "another machine holds recordings", "reason": "held"})
 			return
@@ -106,24 +259,38 @@ func (s *server) adminMachineRecordings(w http.ResponseWriter, r *http.Request) 
 			}
 			s.placementChanged()
 		}
-	} else if holder != m.ID {
+	} else if holder != m.ID && in.Band == 0 {
 		writeJSON(w, http.StatusOK, map[string]any{"rev": rev, "mode": "none"})
 		return
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if in.Mode == "only" && !v.cfg.AllowRemoteOnly {
+	enable := estimate.To == "s3" && !v.cfg.AllowRemoteOnly
+	if enable {
 		if err := s.setRemoteOnly(r, true); err != nil {
 			serverErr(w, err)
 			return
 		}
 	}
-	if err := s.st.SetPlacement(ctx, s.actor(r), 0, policy); err != nil {
+	if holder == m.ID || estimate.To != "local" {
+		m.Rev = rev
+		estimate.Machine = &m
+	}
+	if err := s.st.SetPlannedPlacement(ctx, actor, in.Band, policy, &estimate.PlacementPlan); err != nil {
+		if enable {
+			if err := s.setRemoteOnly(r, false); err != nil {
+				slog.Error("restoring remote-only setting", "err", err)
+			}
+		}
+		if errors.Is(err, store.ErrConflict) {
+			writeErr(w, 409, "storage changed")
+			return
+		}
 		serverErr(w, err)
 		return
 	}
 	// Remote-only follows the choice: off once nothing uses it.
-	if in.Mode != "only" && v.cfg.AllowRemoteOnly {
+	if estimate.To != "s3" && v.cfg.AllowRemoteOnly {
 		if inUse, err := s.st.RemoteOnlyInUse(ctx); err == nil && !inUse {
 			if err := s.setRemoteOnly(r, false); err != nil {
 				slog.Error("switching remote-only off", "err", err)
@@ -134,7 +301,7 @@ func (s *server) adminMachineRecordings(w http.ResponseWriter, r *http.Request) 
 		s.jobs.place(0)
 		s.jobs.placeMedia(0)
 	}
-	if in.Mode == "none" {
+	if s.st.ServerPolicy(ctx) == "local" && holder == m.ID && !s.st.RecordingsRemote(ctx) {
 		s.st.SetReturning(ctx, m.ID)
 		rev = s.finishReturn(ctx, s.actor(r), m.ID, rev)
 	} else {

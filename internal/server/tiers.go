@@ -152,7 +152,7 @@ var homeRoutes = []string{
 	"GET /api/posts/{id}",
 	// Contact requests to the person (trust.go): the list and the answer
 	// (a request from a musician's page reaches a card holder in no band).
-	"GET /api/contact", "POST /api/contact/{id}",
+	"GET /api/contact", "POST /api/contact/{id}", "POST /api/contact/koffie",
 	// Pleinen (pleinen.go): those open to everyone, as the person (store.pleinVisible
 	// and TierSees treat thuis as aanhang); reading and writing go through the
 	// conversation routes above. The handlers check the musician and moderator roles.
@@ -605,6 +605,7 @@ func (s *server) plannerFor(r *http.Request, tier string, p *store.Planner) {
 	if store.Full(tier) {
 		return
 	}
+	p.Weekly = nil
 	p.Members, p.Availability, p.Required, p.Feed = []store.PlanMember{}, []store.Availability{}, []string{}, false
 	p.Lineup, p.LineupSet, p.RoleVocab = []store.LineupSlot{}, false, []store.RoleWord{}
 	p.StaleDays, p.MyStale, p.MyConfirmed = 0, 0, 0

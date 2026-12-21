@@ -272,8 +272,11 @@ func (s *server) meOut(r *http.Request, m store.Member) map[string]any {
 	// A musician account-wide (lid or invaller in any band, or the card on)
 	// gets the Scene's musician tabs and the pleinen from any band tab
 	// (store.Musician, store.PleinReader).
-	if !store.Full(tier) && s.st.Musician(r.Context(), m.Account) {
-		out["musician"] = true
+	if store.Full(tier) || s.st.Musician(r.Context(), m.Account) {
+		if !store.Full(tier) {
+			out["musician"] = true
+		}
+		out["can_coffee"] = s.mayReach(r.Context(), m.Account, 0, "contact") == nil
 	}
 	return out
 }
@@ -286,6 +289,7 @@ func (s *server) bandlessMe(r *http.Request, m store.Member) map[string]any {
 	if s.st.HasHome(r.Context(), m.Account) {
 		out["home"] = true
 		if s.st.Musician(r.Context(), m.Account) {
+			out["can_coffee"] = s.mayReach(r.Context(), m.Account, 0, "contact") == nil
 			out["musician"] = true // the pleinen as the person (store.PleinReader)
 		}
 	}

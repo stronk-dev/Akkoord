@@ -20,6 +20,7 @@ type JobSpec struct {
 	Input                       JobInput
 }
 type JobInput struct {
+	Low bool `json:"low,omitempty"` // mstream also produces a 480p playback copy
 	// Alignment base tokens. Rev is reserved for jobs editing recordings.
 	Song  int64  `json:"song,omitempty"`
 	Sheet int64  `json:"sheet,omitempty"`
@@ -97,6 +98,7 @@ func (s *Store) EnqueueJob(ctx context.Context, spec JobSpec) (Job, error) {
  result=0,error='',failures=0,created_at=excluded.created_at,updated_at=excluded.updated_at
  WHERE jobs.workspace_id=excluded.workspace_id AND (
  (jobs.state IN ('failed','done') AND ?) OR
+ (jobs.state='done' AND jobs.kind='mstream' AND json_extract(excluded.spec_json,'$.low')=1 AND json_extract(jobs.spec_json,'$.low') IS NULL) OR
  coalesce(json_extract(excluded.spec_json,'$.rev'),0)>coalesce(json_extract(jobs.spec_json,'$.rev'),0))`,
 		spec.Workspace, nullable(spec.Recording), nullable(spec.Media), spec.Kind, spec.Chapter, string(b), now, now, spec.Input.By != 0)
 	if err != nil {

@@ -359,6 +359,7 @@ func (s *server) mediaFiles(w http.ResponseWriter, r *http.Request) {
 	add("display", mDisplay(it.ID), it.Display)
 	add("thumb", mThumb(it.ID), it.Thumb)
 	add("poster", mPoster(it.ID), it.Poster)
+	add("low", mLow(it.ID), it.LowCopy)
 	if it.Kind == "video" && (it.Stream == "copy" || busy) {
 		row := fileRow{Kind: "stream", Bytes: s.media.Size(mStream(it.ID)), Where: "server", Busy: busy}
 		if s.mediaFF() && it.Warn == "" {
@@ -504,18 +505,18 @@ func (s *server) derivedTotals(ctx context.Context) ([]derivedBand, error) {
 		}
 	}
 	if s.media != nil {
-		rows, err := s.st.DB.QueryContext(ctx, `SELECT id,coalesce(workspace_id,0),thumb,display,poster,stream='copy' FROM media`)
+		rows, err := s.st.DB.QueryContext(ctx, `SELECT id,coalesce(workspace_id,0),thumb,display,poster,stream='copy',low_copy FROM media`)
 		if err != nil {
 			return nil, err
 		}
 		type item struct {
-			id, ws                         int64
-			thumb, display, poster, stream bool
+			id, ws                              int64
+			thumb, display, poster, stream, low bool
 		}
 		var items []item
 		for rows.Next() {
 			var it item
-			if err := rows.Scan(&it.id, &it.ws, &it.thumb, &it.display, &it.poster, &it.stream); err != nil {
+			if err := rows.Scan(&it.id, &it.ws, &it.thumb, &it.display, &it.poster, &it.stream, &it.low); err != nil {
 				rows.Close()
 				return nil, err
 			}
@@ -535,6 +536,9 @@ func (s *server) derivedTotals(ctx context.Context) ([]derivedBand, error) {
 			}
 			if it.poster {
 				b.Images += s.media.Size(mPoster(it.id))
+			}
+			if it.low {
+				b.Video += s.media.Size(mLow(it.id))
 			}
 			if it.stream {
 				b.Video += s.media.Size(mStream(it.id))

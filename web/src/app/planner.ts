@@ -44,14 +44,15 @@ import { offerTrial } from './trialinvite.ts';
 import { editLineup, lineupPlayers } from './lineupedit.ts';
 
 type EvState = 'voorstel' | 'optie' | 'bevestigd' | 'geschrapt';
-interface Ev { id: number; day: string; part: Part; kind: 'repetitie' | 'optreden' | 'studio'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; state_by?: string; details?: Details; mediated?: number; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
+interface Ev { weekly_series?: number; id: number; day: string; part: Part; kind: 'repetitie' | 'optreden' | 'studio'; start: string; place: string; note: string; setlist?: number; setlist_name?: string; created_by: string; creator?: number; rev: number; state: EvState; state_by?: string; details?: Details; mediated?: number; lineup?: Slot[]; lineup_own?: boolean; subs?: string[]; asked?: number[] }
 /** Another band of the member's that has them booked (only band and state cross). */
 // No band and no name: only "bezet" (the musician did not let this band see where, store withAuto).
 interface Busy { band?: number; name?: string; state: 'optie' | 'bevestigd'; badges?: Badge[] }
-interface Avail { member: number; day: string; part: Part; answer: Answer; updated_at: number; confirmed_at: number; auto?: boolean; override?: boolean; hand?: Answer; busy?: Busy[] }
+interface Avail { exception?: boolean; weekly?: boolean; member: number; day: string; part: Part; answer: Answer; updated_at: number; confirmed_at: number; auto?: boolean; override?: boolean; hand?: Answer; busy?: Busy[] }
 interface Change { member: number; name: string; day: string; part: Part; what: string; event_kind?: Ev['kind']; at: number }
 type PMember = QMember & { avatar?: number; all_roles?: string[]; tier?: string };
 interface Plan {
+  weekly?: { weekday: number; part: Part; answer: Answer }[];
   members: PMember[]; required: string[]; events: Ev[]; feed: boolean;
   /** The band's standing line-up (lineuppure.ts); lineup_set: saved, else every lid on their usual role. */
   lineup: Slot[]; lineup_set: boolean;
@@ -146,6 +147,13 @@ const fmtDay = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'long', da
 // Quiet cells, my answer's word, the folded changes line, role slots, the
 // non-responders' faces and the event card's Meer (after app.html's planner rules).
 const CSS = `
+.plweekly summary,.plform label.plrepeat{min-height:44px;cursor:pointer;line-height:1.55;padding-block:10px}
+.plweekly .seg button{min-height:44px;min-width:0;white-space:normal;padding-inline:6px}
+.plform label.plrepeat{display:flex;gap:8px;align-items:center;padding:0}
+.plform label.plrepeat input{width:20px;min-height:20px;flex-shrink:0}
+.plpreview{max-height:12rem;overflow:auto;overscroll-behavior:contain}
+.plpreview div{display:flex;justify-content:space-between;gap:8px;padding:4px 0}
+.plpreview div+div{border-top:1px solid var(--line)}
 /* Quiet until someone answered; my own answer as icon and word. */
 .pp.quiet .pn{opacity:.6}.pp .me:empty{display:none}
 .pp.quiet:not(.has-ev,.new,.chg,.stale,[data-mine=kan],[data-mine=misschien],[data-mine=niet]){border-color:transparent;background:color-mix(in srgb,var(--line) 32%,transparent)}
@@ -486,7 +494,8 @@ function autoNote(id: number, day: string, part: Part) {
 function names(ms: QMember[], day: string, part: Part) {
   // The name on one line; a note (Bezet bij <band> (optie), not confirmed) on one line under it (U59).
   return ms.length ? ms.map(m => {
-    const sub = staleNote(m.id, day, part) + autoNote(m.id, day, part);
+    const exception = plan.availability.some(a => a.member === m.id && a.day === day && a.part === part && a.exception);
+    const sub = staleNote(m.id, day, part) + autoNote(m.id, day, part) + (exception ? ' Uitzondering' : '');
     return `<span class="pname${autos.get(key(m.id, day, part))?.auto ? ' isauto' : ''}${sub ? ' hassub' : ''}">${avatar(m, 20)}<span class="pnm">${esc(m.name)}${m.id === me() ? ' (jij)' : ''}${m.roles.length ? ` <span class="small">${esc(m.roles.join(', '))}</span>` : ''}</span>${sub ? `<span class="plsub" title="${sub.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()}">${sub.trim()}</span>` : ''}</span>`;
   }).join('') : '<span class="small">niemand</span>';
 }
@@ -565,6 +574,27 @@ function whoHtml(day: string, part: Part) {
   const c = cov(day, part);
   return `<dl class="plwho">${(['kan', 'misschien', 'niet', 'geen'] as const).filter(a => c.by[a].length).map(a => `<dt class="a-${a}">${icon(ANSWER_IC[a])} ${a === 'geen' ? 'Nog geen antwoord' : ANSWER_NL[a]}</dt><dd>${a === 'geen' ? `<span class="plfaces">${c.by.geen.map(m => `<span class="pname" data-tip="${esc(m.name)}">${avatar(m, 26)}<span class="plfn">${esc(m.name)}${m.id === me() ? ' (jij)' : ''}</span></span>`).join('')}</span>` : names(c.by[a], day, part)}</dd>`).join('')}</dl>`;
 }
+function weeklyHtml(day: string, part: Part) {
+  if (day < today() || editing) return '';
+  const weekday = new Date(day + 'T12:00').getDay();
+  const rule = plan.weekly?.find(w => w.weekday === weekday && w.part === part);
+  const own = plan.availability.find(a => a.member === me() && a.day === day && a.part === part);
+  const label = `Elke ${fmtDay(day, {weekday:'long'})}${part}`;
+  return `<details class="plweekly"><summary class="small">${label} · ${rule ? ANSWER_NL[rule.answer] : 'Vast antwoord instellen'}${own?.exception ? ' · <b>Uitzondering op deze datum</b>' : ''}</summary>
+    <p class="small">Geldt voor alle komende repetities op dit dagdeel bij deze band. Je antwoorden per datum blijven staan.</p>
+    <div class="seg" role="group" aria-label="${label}">${(['kan','misschien','niet'] as Answer[]).map(a => `<button type="button" class="${rule?.answer === a ? 'on' : ''}" data-weekly="${a}" aria-pressed="${rule?.answer === a}">${ANSWER_NL[a]}</button>`).join('')}${rule ? `<button type="button" data-weekly="" aria-label="Vast antwoord wissen">${icon('x')}</button>` : ''}</div>
+    ${rule && own && !own.weekly && !own.auto && eventsOf(day,part).some(e=>e.kind==='repetitie' && e.state!=='geschrapt') ? '<button type="button" class="sm" data-restore-weekly>Vast antwoord gebruiken op deze datum</button>' : ''}
+  </details>`;
+}
+
+async function setWeekly(day: string, part: Part, answer: string) {
+  const r = await api('PUT', '/api/planner/availability', { day, part, weekly:true, answer:answer || null });
+  if (!r.ok) { toast('Vast antwoord opslaan lukte niet.', 5000, 'shake'); return }
+  await load(); refreshBadge();
+  if (!editing) drawAll();
+  toast(answer ? 'Vast antwoord opgeslagen voor repetities.' : 'Vast antwoord gewist. Je losse antwoorden blijven staan.');
+}
+
 function partHtml(day: string, part: Part) {
   // A lid manages every event; an invaller only one they planned (edit,
   // state moves, delete: store.MayManageEvent). Zichtbaarheid and Invaller
@@ -604,6 +634,7 @@ function partHtml(day: string, part: Part) {
     <div class="seg plmine" role="group" aria-label="Jouw antwoord voor de ${part}">${(['kan', 'misschien', 'niet'] as Answer[]).map(a => `<button class="${mine === a ? 'on' : ''}${mine === a && autos.get(key(me(), day, part))?.auto ? ' auto' : ''}" data-ans="${a}" aria-pressed="${mine === a}">${icon(ANSWER_IC[a])} ${ANSWER_NL[a]}</button>`).join('')}<button data-ans="" aria-label="Antwoord wissen" class="${mine ? '' : 'on'}" aria-pressed="${!mine}" data-tip="Nog geen antwoord (anders dan 'kan niet')">${icon('open')}</button></div>
     ${mine && stale(me(), day, part) ? `<p class="plold">${icon('warn')} Jouw antwoord is al ${esc(ageLabel(nowMs() / 1000 - confirmedAt(me(), day, part)!))} niet bevestigd${mine === 'kan' ? ' en telt nu als misschien' : ''}. <button class="sm" data-ans="${mine}">Klopt nog</button></p>` : ''}
     ${myAutoHtml(day, part)}
+    ${weeklyHtml(day, part)}
     ${status}
     ${changesOf(day, part).length ? `<p class="small plrec">${changesOf(day, part).slice(0, 4).map(x => `<span class="${x.at > lastSeen ? 'isnew' : ''}">${esc(x.name)}: ${esc(changeText(x))}, ${esc(ago(nowMs() - x.at))}</span>`).join('')}</p>` : ''}
     <h4 class="plwhoh">Wie kan er?</h4>
@@ -639,6 +670,38 @@ function myAutoHtml(day: string, part: Part) {
     ? `<p class="plautome">${icon('auto')} <span>Automatisch ingevuld: ${busyHtml(a.busy)}. Deze band ziet alleen dat je bezet bent${a.busy.some(b => b.state === 'optie') ? ' en dat het een optie is' : ''}, niet waar, tenzij je de bandnaam laat zien (<a href="/ik/privacy#pvBusy">Ik → Instellingen → Privacy</a>). Kies hierboven zelf een antwoord om het te overschrijven.</span></p>`
     : `<p class="plautome ov">${icon('pencil')} <span>Je hebt het automatische antwoord overschreven (${busyHtml(a.busy).replace('Bezet', 'bezet')}). <button class="sm" data-ans="" data-tip="Je eigen antwoord wissen; dan geldt weer wat uit je andere band komt">Automatisch terugzetten</button></span></p>`;
 }
+function repeatHtml(day: string) {
+  const plus = (n: number) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0,10);
+  return `<div id="plRepeat">
+    <label class="plrepeat"><input type="checkbox" name="repeat">Elke week op ${fmtDay(day,{weekday:'long'})}</label>
+    <div hidden><label class="small">Tot en met<input type="date" name="repeat_until" min="${plus(7)}" max="${plus(364)}" value="${plus(21)}" required disabled></label>
+      <p class="small">Elke repetitie krijgt een eigen afspraak. Je kunt de datums apart aanpassen.</p>
+      <div class="plpreview small" role="status"></div>
+    </div>
+  </div>`;
+}
+
+async function previewWeekly(f: HTMLFormElement) {
+  const wrap = f.querySelector<HTMLElement>('#plRepeat');
+  if (!wrap || !editing || !openDay) return;
+  wrap.hidden = editing.ev.kind !== 'repetitie';
+  const until = wrap.querySelector<HTMLInputElement>('[name=repeat_until]')!;
+  const preview = wrap.querySelector<HTMLElement>('.plpreview')!;
+  const enabled = !wrap.hidden && wrap.querySelector<HTMLInputElement>('[name=repeat]')!.checked;
+  until.disabled = wrap.querySelector<HTMLElement>('div')!.hidden = !enabled;
+  preview.dataset.url = '';
+  preview.textContent = '';
+  if (!enabled || !until.validity.valid) return;
+  const part = f.querySelector<HTMLSelectElement>('[name=part]')!.value;
+  const url = `/api/planner?from=${openDay}&to=${until.value}&preview=${part}`;
+  preview.dataset.url = url;
+  preview.textContent = 'Antwoorden ophalen…';
+  const r = await api<{day:string; can:number; total:number}[]>('GET', url);
+  if (!preview.isConnected || preview.dataset.url !== url) return;
+  if (!r.ok) { preview.textContent = 'Antwoorden ophalen lukte niet.'; return }
+  preview.innerHTML = `<b>${r.j.length} repetities</b>` + r.j.map(x => `<div><time datetime="${x.day}">${fmtDay(x.day,{weekday:'short',day:'numeric',month:'short'})}</time><span>${x.can} van ${x.total} kunnen</span></div>`).join('');
+}
+
 function formHtml() {
   const e = editing!.ev;
   const previous = e.id && plan.events.find(x=>x.id===e.id);
@@ -648,6 +711,7 @@ function formHtml() {
     ${e.id ? '' : `<div class="seg plstate" role="group" aria-label="Status">${(['voorstel', 'optie', 'bevestigd'] as const).map(k => `<button type="button" data-state="${k}" class="${(e.state ?? 'bevestigd') === k ? 'on' : ''}" data-tip="${esc(STATE_TIP[k])}">${icon(STATE_IC[k])} ${STATE_NL[k]}</button>`).join('')}</div>`}
     <div class="field-pair"><label class="small">Dagdeel <select name="part">${PARTS.map(p => `<option value="${p}"${e.part === p ? ' selected' : ''}>${PART_NL[p]}</option>`).join('')}</select></label>
       <label class="small">Begint <input type="time" name="start" value="${esc(e.start ?? '')}" data-tip="Optioneel. Zonder tijd staat het als hele dag in je agenda."></label></div>
+    ${!e.id ? repeatHtml(openDay!) : e.weekly_series ? '<p class="small">Je wijzigt alleen deze repetitie.</p>' : ''}
     <label class="small">Plaats of zaal<input name="place" maxlength="120" value="${esc(e.place ?? '')}" aria-label="Plaats"></label>
     <label class="small">Setlijst<select name="setlist" aria-label="Setlijst"><option value="0">Geen setlijst</option>${setlists.map(s => `<option value="${s.id}"${e.setlist === s.id ? ' selected' : ''}>${esc(s.name || 'Naamloos')}${s.date ? ' · ' + esc(s.date) : ''}</option>`).join('')}</select></label>
     <label class="small">Notitie<textarea name="note" maxlength="1000" rows="2" placeholder="Notitie, bv. soundcheck 19:00" aria-label="Notitie">${esc(e.note ?? '')}</textarea></label>
@@ -780,7 +844,11 @@ function drawDay() {
   void fillNeedsChips(b);
   if (editing) {
     // Don't open the phone keyboard over the form before a field is selected.
-    const form = b.querySelector<HTMLElement>('#plForm');
+    const form = b.querySelector<HTMLFormElement>('#plForm');
+    if (form) {
+      form.onchange = event => { if ((event.target as Element).matches('[name=repeat],[name=repeat_until],[name=part]')) void previewWeekly(form) };
+      void previewWeekly(form);
+    }
     if (matchMedia('(pointer:coarse)').matches) form?.scrollIntoView({ block: 'nearest' });
     else form?.querySelector<HTMLElement>('[name=place]')?.focus();
   }
@@ -832,9 +900,21 @@ async function loadLearn() {
 
 async function saveEvent(f: HTMLFormElement) {
   const e = editing!.ev, fd = new FormData(f);
-  const body = { day: openDay, part: fd.get('part'), kind: e.kind, start: fd.get('start') || '', place: fd.get('place'), note: fd.get('note'), setlist: +(fd.get('setlist') || 0), rev: e.rev, state: e.id ? undefined : e.state ?? 'bevestigd',
+  const repeat = !e.id && e.kind === 'repetitie' && fd.has('repeat');
+  const body = { day: openDay, repeat_until: repeat ? fd.get('repeat_until') : undefined, part: fd.get('part'), kind: e.kind, start: fd.get('start') || '', place: fd.get('place'), note: fd.get('note'), setlist: +(fd.get('setlist') || 0), rev: e.rev, state: e.id ? undefined : e.state ?? 'bevestigd',
     details: e.kind === 'optreden' ? detailsOf(fd) : e.details ?? {} };
+  const submit = f.querySelector<HTMLButtonElement>('[type=submit]')!;
+  if (submit.disabled) return;
+  submit.disabled = true;
   const r = await api<any>(e.id ? 'PUT' : 'POST', e.id ? `/api/planner/events/${e.id}` : '/api/planner/events', body);
+  submit.disabled = false;
+  if (r.ok && repeat) {
+    if (editing?.ev === e) editing = null;
+    await load(); refreshBadge();
+    if (!editing) drawAll();
+    toast(`${r.j.count} repetities ${r.j.state === 'voorstel' ? 'voorgesteld' : r.j.state === 'optie' ? 'als optie gepland' : 'gepland'}.`, 4000, 'nod');
+    return;
+  }
   if (r.status === 409) {
     const i = plan.events.findIndex(x => x.id === e.id);
     if (i >= 0) plan.events[i] = r.j.current;
@@ -843,7 +923,9 @@ async function saveEvent(f: HTMLFormElement) {
     return;
   }
   if (!r.ok) { toast('Opslaan lukte niet.', 5000, 'shake'); return }
+  const refresh = e.kind === 'repetitie' || plan.events.some(x=>x.id===e.id && x.kind==='repetitie');
   plan.events = plan.events.filter(x => x.id !== r.j.id).concat(r.j).sort((a, b) => a.day.localeCompare(b.day) || +(a.part === 'avond') - +(b.part === 'avond') || a.start.localeCompare(b.start));
+  if (refresh) await load();
   editing = null; drawGrid(); drawDay();
   toast(`${KIND_NL[r.j.kind as Ev['kind']]} ${r.j.state === 'voorstel' ? 'voorgesteld' : r.j.state === 'optie' ? 'als optie gepland' : 'gepland'}.`, 4000, 'nod');
 }
@@ -860,6 +942,7 @@ async function moveEvent(ev: Ev, to: EvState) {
   if (!r.ok) { toast('Lukte niet.', 5000, 'shake'); return }
   const i = plan.events.findIndex(x => x.id === ev.id);
   if (i >= 0) plan.events[i] = r.j;
+  if (ev.kind === 'repetitie') await load();
   drawGrid(); drawDay();
   toast({ voorstel: ev.state === 'optie' ? 'Optie vrijgegeven.' : 'Weer een voorstel.', optie: 'Optie genomen.', bevestigd: 'Bevestigd.', geschrapt: 'Geschrapt.' }[to], 4000, 'nod');
 }
@@ -1035,6 +1118,13 @@ function dayClick(e: MouseEvent) {
     void sendReminder(reminder, { event: id, day: d, part });
     return;
   }
+  const weekly = t.closest<HTMLElement>('[data-weekly],[data-restore-weekly]');
+  if (weekly) {
+    const part = weekly.closest<HTMLElement>('[data-part]')!.dataset.part as Part;
+    if (weekly.dataset.weekly === undefined) void setAnswer(d, part, undefined);
+    else void setWeekly(d, part, weekly.dataset.weekly);
+    return;
+  }
   const all = t.closest<HTMLElement>('[data-all]');
   if (all) { for (const p of PARTS) setAnswer(d, p, (all.dataset.all || undefined) as Answer | undefined); return }
   const kom = t.closest<HTMLElement>('.plkom [data-ans]');
@@ -1042,7 +1132,7 @@ function dayClick(e: MouseEvent) {
   const ans = t.closest<HTMLElement>('[data-ans]');
   if (ans) { setAnswer(d, ans.closest<HTMLElement>('[data-part]')!.dataset.part as Part, (ans.dataset.ans || undefined) as Answer | undefined); return }
   const kind = t.closest<HTMLElement>('[data-kind]');
-  if (kind && editing) { editing.ev.kind = kind.dataset.kind as Ev['kind']; kind.parentElement!.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === kind)); const db = document.querySelector<HTMLElement>('#plForm .pldb'); if (db) db.hidden = editing.ev.kind !== 'optreden'; return }
+  if (kind && editing) { editing.ev.kind = kind.dataset.kind as Ev['kind']; kind.parentElement!.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === kind)); const db = document.querySelector<HTMLElement>('#plForm .pldb'); if (db) db.hidden = editing.ev.kind !== 'optreden'; void previewWeekly(kind.closest('form')!); return }
   const st = t.closest<HTMLElement>('[data-state]');
   if (st && editing) { editing.ev.state = st.dataset.state as EvState; st.parentElement!.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === st)); return }
   const b = t.closest<HTMLElement>('[data-a]');
@@ -1087,6 +1177,7 @@ function startDelete(ev: Ev) {
     const r = await api('DELETE', `/api/planner/events/${ev.id}?rev=${ev.rev}`);
     if (r.ok || r.status === 404) {
       plan.events = plan.events.filter(x => x.id !== ev.id);
+      if (ev.kind === 'repetitie') await load();
       toast('Verwijderd uit de agenda van de band.');
     } else {
       toast(r.status === 409 ? 'De afspraak is intussen gewijzigd en blijft staan.' : 'Verwijderen lukte niet.');

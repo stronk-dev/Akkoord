@@ -58,6 +58,7 @@ try {
   check(await S.ev(`return document.querySelector('#scSamen').textContent.includes('Alleen jij ziet je vinkjes')`), 'card: says ticks are private');
   check(await S.ev(`return /Aanvinken kan tot en met/.test(document.querySelector('#scSamen .smfoot')?.textContent||'')`), 'card: says until when');
   check(await S.ev(`return document.querySelector('#scSamen').compareDocumentPosition(document.getElementById('scWho'))===Node.DOCUMENT_POSITION_FOLLOWING`), 'card: above Wie komt er');
+  check(await S.ev(`return document.querySelectorAll('#scSamen [data-coffee]').length===2 && !!document.querySelector('#scLineup [data-coffee]') && !document.querySelector('#scLineup [data-coffee][data-with="Sanne"]')`), 'coffee: next to the named co-players on the card and in the jam line-up');
   await S.click('#noticeBtn');
   check(await S.until(`return [...document.querySelectorAll('#inspB .ntl li')].filter(l=>l.textContent.includes('Nog eens samen spelen?')).length===1`), 'bell: one prompt');
   check(await S.ev(`return [...document.querySelectorAll('#inspB .ntl li')].find(l=>l.textContent.includes('Nog eens samen spelen?')).textContent.includes('2 muzikanten')`), 'bell: how many people, no names');
