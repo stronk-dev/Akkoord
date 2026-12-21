@@ -5,6 +5,10 @@ export const BROADCAST_CSS=`
 .bc button,.bc-stage button,.bc-event button{min-height:44px;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
 .bc-layout,.bc-stage{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start;min-width:0;min-height:0;padding:20px;overflow:auto;overscroll-behavior:contain}
 .bc-layout{flex:1}
+.bc .bc-target{padding:10px 20px 0;flex:none}
+.bc-link{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;min-height:44px}
+.bc-link b{overflow-wrap:anywhere;min-width:0}
+.bc-link span{white-space:nowrap}
 .bc-fields,.bc-preview section,.bc fieldset,.bc label,.bc-footer,.bc-main,.bc-stage [data-controls]{display:grid;gap:12px;min-width:0;align-content:start;margin:0}
 .bc .bc-fields,.bc-preview{padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
 .bc .bc-fields{overflow:auto}

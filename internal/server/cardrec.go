@@ -121,13 +121,19 @@ func (s *server) listCardRecs(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) createCardRec(w http.ResponseWriter, r *http.Request) {
 	var q struct {
-		Name string `json:"name"`
-		Size int64  `json:"size"`
+		Name            string `json:"name"`
+		Size            int64  `json:"size"`
+		ExpectedAccount *int64 `json:"expected_account"`
 	}
 	if !readJSON(w, r, &q) {
 		return
 	}
 	ctx, m := r.Context(), member(r)
+	// A device recording may outlive the account session it began in.
+	if q.ExpectedAccount != nil && *q.ExpectedAccount != m.Account {
+		writeErr(w, http.StatusConflict, "account changed")
+		return
+	}
 	if q.Size <= 0 || s.recMax > 0 && q.Size > s.recMax {
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "file too large", "max": s.recMax})
 		return

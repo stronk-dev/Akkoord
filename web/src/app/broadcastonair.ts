@@ -1,13 +1,12 @@
 import {api,owner,toast} from './core.ts';
 import {icon} from './icons.ts';
-import type {recordBroadcast} from './recrecord.ts';
 import {mountBroadcastChat} from './broadcastchat.ts';
 import {txt,path,sheet,mark,clip,hold,type Status} from './broadcastcontrols.ts';
 import {clock,retryDelay} from './broadcastpure.ts';
 import {connectPeer,health} from './broadcastrtc.ts';
 
 export interface Publisher {event?:number;id:number;key:string;record:boolean;trial:boolean;chat:boolean;signal?:boolean}
-type Recorder=Awaited<ReturnType<typeof recordBroadcast>>;
+type Recorder={active:()=>boolean;stop:()=>void;mark?:(btn:HTMLElement)=>void}|undefined;
 
 export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder,refresh:()=>void,reconnect:boolean){
   const who=owner(),url=path(pub.id);
@@ -53,7 +52,7 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
     get('[data-count]').textContent=active&&status?.viewers!==undefined?txt('live.count',{n:status.viewers}):'';
     get('[data-local]').textContent=device?txt(device.active()?'live.localOn':'live.localOff'):'';
     btn('clip').hidden=!pub.record;btn('clip').disabled=!status?.moments;
-    btn('mark').hidden=!pub.record&&!device;btn('mark').disabled=pub.record?!status?.moments:!device?.active();
+    btn('mark').hidden=!pub.record&&!device?.mark;btn('mark').disabled=pub.record?!status?.moments:!device?.active();
     if(battery)get('[data-battery]').textContent=battery.level<.2&&!battery.charging?txt('live.battery',{n:Math.round(battery.level*100)}):'';
     const b=status?.budget;
     if(b?.hours)get('[data-budget]').textContent=b.hours*3600-b.seconds<=600?txt('live.remaining',{n:Math.max(0,Math.ceil((b.hours*3600-b.seconds)/60))}):'';
@@ -80,7 +79,7 @@ export function onAir(pub:Publisher,source:MediaStream|undefined,device:Recorder
   draw();
   hold(btn('stop'),()=>void finish());
   btn('mark').onclick=()=>{
-    if(status?.moments)void mark(status,now(),btn('mark'));else device?.mark(btn('mark'));
+    if(status?.moments)void mark(status,now(),btn('mark'));else device?.mark?.(btn('mark'));
   };
   btn('clip').onclick=()=>{if(status?.moments)clip(status,now())};
   btn('audio').onclick=async()=>{

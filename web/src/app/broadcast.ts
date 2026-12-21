@@ -1,14 +1,18 @@
-import {api,esc,nav,owner,toast} from './core.ts';
+import {api,app,band,esc,nav,owner,toast} from './core.ts';
 import {eventName} from './firstday.ts';
 import type {Appointment} from './sessionpage.ts';
 import {meterHtml,watchMeter} from './miccheck.ts';
 import {recordBroadcast} from './recrecord.ts';
 import {icon} from './icons.ts';
 import {txt,base,path,sheet,audience,type Status} from './broadcastcontrols.ts';
-import {encoderFields} from './broadcastpure.ts';
+import {personalAudio} from './broadcastpersonal.ts';
+import {encoderFields,liveScope,liveBand} from './broadcastpure.ts';
 import {onAir,type Publisher} from './broadcastonair.ts';
 
+type Target={id:number;kind:string;day:string;part:string;place:string;band?:string;slug?:string;setlist?:number};
+type Destination={events:Target[];choose:(id:number)=>void};
 type Options={
+  bands?:number[];events?:Target[];
   settings:{enabled:boolean;audience:string;rev:number;record:boolean;session:boolean;chat:boolean;replay:string};
   budget:{live:boolean;video:boolean;hours:number;seconds:number};
   audiences:Record<string,string>; probation_until?:number; window:boolean;
@@ -17,7 +21,7 @@ type Options={
 const tick=(key:string,checked=false)=>`<label class="bc-tick"><input type="checkbox" name="${key}"${checked?' checked':''}>${txt(key)}</label>`;
 const option=(key:string)=>`<option value="${key}">${txt(key)}</option>`;
 const stopTracks=(s?:MediaStream)=>s?.getTracks().forEach(t=>t.stop());
-const recPath=(e:Appointment)=>'/opnames?dag='+e.day+'&event='+e.id+'&microfoon=1';
+const recPath=(e:Target)=>'/opnames?dag='+e.day+'&event='+e.id+'&microfoon=1';
 
 export async function mountLive(el:HTMLElement,e:Appointment){
   if(e.state!=='bevestigd')return;
@@ -39,16 +43,20 @@ export async function mountLive(el:HTMLElement,e:Appointment){
   if(open)open.onclick=()=>setup(e,o,false,()=>void mountLive(el,e));
 }
 
-function setup(e:Appointment,o:Options,edit:boolean,refresh:()=>void){
+function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destination){
+  const {home,bandEvent,local:localBand,audiences:order}=liveScope(e.id,o.audiences,band(),dest?e.slug||'':undefined);
+  const bands=(app.me?.bands||[]).filter(b=>o.bands?.includes(b.id));
   const who=owner(),s=o.settings,limit=o.budget.hours>0&&o.budget.seconds>=o.budget.hours*3600;
   let busy=false,stream:MediaStream|undefined,meter:(()=>void)|undefined,generation=0,encoder=false,front=false,audioOnly=false,prepared:Publisher|undefined;
-  const order=['band','aanhang','hub','public'];
-  const choices=order.filter(v=>v in o.audiences).map(v=>{
-    const reason=o.audiences[v]||(!edit&&order.indexOf(v)>order.indexOf(s.audience)?txt('live.narrow'):'');
+  const choices=order.map(v=>{
+    const reason=o.audiences[v]||(!home&&!edit&&order.indexOf(v)>order.indexOf(s.audience)?txt('live.narrow'):'');
     return `<option value="${v}"${reason?' disabled':''}${v===s.audience&&!reason?' selected':''}>${audience(v)}${reason?' · '+esc(reason):''}</option>`;
   }).join('');
-  const title=(edit?txt('live.settings'):txt('live.go'))+' · '+(e.place||eventName(e.kind))+' · '+e.day;
-  const d=sheet(title,'page',`<div class="bc-layout">
+  const title=(edit?txt('live.settings'):txt('live.go'))+' · '+(home?txt('live.myCard'):(e.place||eventName(e.kind))+' · '+e.day);
+  const d=sheet(title,'page',`${dest?`<label class="bc-target">${txt('live.belongs')}<select name="target">
+    <option value="0">${txt('live.myCard')}</option>
+    ${dest.events.map(v=>`<option value="${v.id}"${v.id===e.id?' selected':''}>${esc([v.band,eventName(v.kind),v.place,v.part].filter(Boolean).join(' · '))}</option>`).join('')}
+  </select></label>`:''}<div class="bc-layout">
     <div class="bc-preview" ${edit?'hidden':''}>
       <section data-camera>
         <video playsinline muted autoplay></video>
@@ -57,21 +65,23 @@ function setup(e:Appointment,o:Options,edit:boolean,refresh:()=>void){
         ${meterHtml()}
         <label>${txt('live.camera')}<select name="camera"></select></label>
         <label>${txt('live.mic')}<select name="mic"></select></label>
-        ${tick('device',true)}<p class="small">${txt('live.deviceNote')}</p>
+        ${tick('device',true)}<p class="small">${txt(localBand?'live.deviceNote':'live.personalAudio')}</p>
       </section>
       <section data-encoder hidden>
         <label>${txt('live.protocol')}<select name="protocol"><option>RTMP</option><option>SRT</option></select></label>
-        <p>${txt('live.encoderNote')}</p><div data-secret></div><p data-signal></p>
+        <p>${txt(home?'live.homeEncoder':'live.encoderNote')}</p><div data-secret></div><p data-signal></p>
       </section>
     </div>
     <div class="bc-fields">
       ${edit?tick('enabled',s.enabled):''}
       <fieldset>
         <label>${txt('live.who')}<select name="audience">${choices}</select></label>
+        ${home?`<label hidden>${txt('live.whichBand')}<select name="band"><option value="">${txt('live.pickBand')}</option>
+          ${bands.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></label>`:''}
         ${o.probation_until?`<small>${txt('live.probation',{date:new Date(o.probation_until*1000).toLocaleDateString()})}</small>`:''}
-        ${tick('rights')}${tick('record',s.record&&o.budget.video)}<p class="small">${txt('live.recordNote')}</p>
+        ${tick('rights')}${tick('record',s.record&&o.budget.video)}<p class="small">${txt(home?'live.homeRecord':'live.recordNote')}</p>
         <p data-off class="small">${txt('live.off')}</p>
-        ${tick('session',s.session)}
+        ${bandEvent?tick('session',s.session):''}
         <label>${txt('live.replay')}<select name="replay">${option('none')}${o.dvr_days===0||o.dvr_days>=30?option('30d'):''}${o.always?option('always'):''}</select></label>
         ${tick('chat',s.chat)}<p class="small">${txt('live.chatNote')}</p>
         ${!edit&&o.notice_required?tick('notice'):''}
@@ -90,7 +100,7 @@ function setup(e:Appointment,o:Options,edit:boolean,refresh:()=>void){
   const el=<T extends HTMLElement=HTMLElement>(sel:string)=>d.querySelector<T>(sel)!;
   const field=(k:string)=>el<HTMLInputElement>('[name='+k+']');
   const start=el<HTMLButtonElement>('[data-start]'),trial=el<HTMLButtonElement>('[data-trial]');
-  const msg=(v:string,local=false)=>{el('[role=status]').textContent=v;if(!edit)el('[data-rec]').hidden=!local};
+  const msg=(v:string,local=false)=>{el('[role=status]').textContent=v;if(!edit)el('[data-rec]').hidden=!local||!localBand};
   const release=()=>{generation++;meter?.();meter=undefined;stopTracks(stream);stream=undefined;el<HTMLVideoElement>('video').srcObject=null};
   let polling=0;
   const cancel=()=>{
@@ -99,24 +109,28 @@ function setup(e:Appointment,o:Options,edit:boolean,refresh:()=>void){
     prepared=undefined;release();
   };
   const session=new AbortController();
-  d.addEventListener('close',()=>{session.abort();cancel();refresh()},{once:true});
+  let next:number|undefined,onStage=false;
+  d.addEventListener('close',()=>{session.abort();cancel();if(dest&&next!==undefined)dest.choose(next);else if(!onStage)refresh()},{once:true});
   field('replay').value=s.replay;
   field('record').disabled=!o.budget.video;
   const update=()=>{
     const rec=field('record').checked,pub=field('audience').value==='public';
     el('[data-camera]').inert=busy;
     el<HTMLFieldSetElement>('fieldset').disabled=busy||!!prepared||edit&&!field('enabled').checked;
-    field('session').parentElement!.hidden=!rec;
+    const specific=home&&field('audience').value==='band';
+    if(dest)field('target').disabled=busy||!!prepared;
+    if(home)field('band').parentElement!.hidden=!specific;
+    if(bandEvent)field('session').parentElement!.hidden=!rec;
     field('rights').parentElement!.hidden=!pub||edit;
     field('replay').parentElement!.hidden=!rec||!pub;
     el('[data-off]').hidden=rec;
-    el('[data-summary]').textContent=[field('audience').selectedOptions[0]?.textContent,txt(rec?'live.recording':'live.offShort'),txt(field('chat').checked?'live.chatOn':'live.chatOff')].join(' · ');
+    el('[data-summary]').textContent=[el<HTMLSelectElement>(specific?'[name=band]':'[name=audience]').selectedOptions[0]?.textContent,txt(rec?'live.recording':'live.offShort'),txt(field('chat').checked?'live.chatOn':'live.chatOff')].join(' · ');
     start.textContent=txt(edit?'live.save':encoder&&!prepared?'live.prepare':'live.start');
     if(edit){start.disabled=busy;return}
     const noMedia=!encoder&&!stream;
     if(limit)msg(txt('live.limit'),true);
     if(!navigator.onLine)msg(txt('live.offline'),true);
-    start.disabled=busy||limit||noMedia||!navigator.onLine||(pub&&!field('rights').checked)||(o.notice_required&&!field('notice').checked)||!!prepared&&!prepared.signal;
+    start.disabled=busy||limit||noMedia||!field('audience').value||specific&&!liveBand(o.bands||[],field('band').value)||!navigator.onLine||(pub&&!field('rights').checked)||(o.notice_required&&!field('notice').checked)||!!prepared&&!prepared.signal;
     trial.hidden=encoder;trial.disabled=busy||limit||noMedia||(o.notice_required&&!field('notice').checked);
     el<HTMLButtonElement>('[data-mode]').disabled=!!prepared||busy;
     field('protocol').disabled=!!prepared||busy;
@@ -145,7 +159,8 @@ function setup(e:Appointment,o:Options,edit:boolean,refresh:()=>void){
   window.addEventListener('online',()=>{msg('');update()},{signal:session.signal});
   d.onchange=ev=>{
     const key=(ev.target as HTMLInputElement).name;
-    if(key==='record')field('session').checked=field('record').checked&&e.kind==='repetitie';
+    if(key==='target'&&dest&&!busy&&!prepared){next=Number(field('target').value);d.close();return}
+    if(key==='record'&&bandEvent)field('session').checked=field('record').checked&&e.kind==='repetitie';
     if(key==='mic'||key==='camera')void camera();
     update();
   };
@@ -205,19 +220,20 @@ function setup(e:Appointment,o:Options,edit:boolean,refresh:()=>void){
   async function send(trialRun:boolean){
     if(busy||owner()!==who)return;
     const record=field('record').checked&&!trialRun,aud=field('audience').value;
-    const settings={enabled:edit?field('enabled').checked:true,rev:s.rev,audience:aud,record,chat:field('chat').checked,session:record&&field('session').checked,replay:record&&aud==='public'?field('replay').value:'none'};
+    const settings={enabled:edit?field('enabled').checked:true,rev:s.rev,audience:aud,record,chat:field('chat').checked,session:bandEvent&&record&&field('session').checked,replay:record&&aud==='public'?field('replay').value:'none'};
     busy=true;update();
     try{
       if(edit){
         const res=await api('PUT','/api/live/events/'+e.id,settings,true);
-        if(res.ok)d.close();else msg(txt(res.status===409?'live.changed':'live.down'));
+        if(res.ok){if(dest&&settings.enabled)next=e.id;d.close()}else msg(txt(res.status===409?'live.changed':'live.down'));
         return;
       }
       const old=prepared;
       const {rev,enabled,...values}=settings;
       const res=old?await api('POST',path(old.id)+'/start',undefined,true):await api<Publisher>('POST',base,{
-        ...values,event:e.id,trial:trialRun,encoder,device:!!stream&&field('device').checked,preview:encoder,rights:field('rights').checked,notice:!!field('notice')?.checked,
-        ...(trialRun?{audience:'band'}:{})},true);
+        ...values,event:e.id,band:home&&aud==='band'&&!trialRun?liveBand(o.bands||[],field('band').value):0,
+        trial:trialRun,encoder,device:localBand&&!!stream&&field('device').checked,preview:encoder,rights:field('rights').checked,notice:!!field('notice')?.checked,
+        ...(trialRun?{audience:bandEvent?'band':'hub'}:{})},true);
       if(!res.ok){msg(txt(res.status===409?'live.busy':res.status===507?'live.space':res.status===403?'live.restricted':'live.down'),true);return}
       const pub:Publisher=old||res.j;
       if(!d.open||owner()!==who){void api('POST',path(pub.id)+'/stop',undefined,true);return}
@@ -225,14 +241,105 @@ function setup(e:Appointment,o:Options,edit:boolean,refresh:()=>void){
       prepared=undefined;
       const own=stream;
       stream=undefined;meter?.();meter=undefined;
-      const device=own&&field('device').checked&&!trialRun?await recordBroadcast({name:title,broadcast:record?pub.id:undefined,day:e.day,part:e.part,event:e.id,setlist:e.setlist||0},own):undefined;
-      if(own&&field('device').checked&&!trialRun&&!device){
+      const capture=own&&field('device').checked&&!trialRun;
+      const device=!capture?undefined:localBand
+        ?await recordBroadcast({name:title,broadcast:record?pub.id:undefined,day:e.day,part:e.part,event:e.id,setlist:e.setlist||0},own)
+        :await personalAudio(own,title);
+      if(capture&&!device){
         await api('POST',path(pub.id)+'/stop',undefined,true);
         stopTracks(own);void camera();msg(txt('live.deviceFailed'));return;
       }
-      d.close();
+      onStage=true;d.close();
       pub.event=e.id;
       onAir(pub,own,device,refresh,!!res.j.reconnect);
     }finally{busy=false;if(d.open)update()}
   }
+}
+
+// The same start sheet serves a musician and today's events. Reload the
+// event limits on every switch, including immediately after enabling one.
+function chooseTarget(o:Options,refresh:()=>void){
+  const who=owner();
+  const events=o.events||[];
+  const dest:Destination={events,choose:async id=>{
+    if(owner()!==who)return;
+    if(!id){
+      setup({id:0,day:'',kind:'',place:'',part:''},o,false,refresh,dest);
+      return;
+    }
+    const e=events.find(v=>v.id===id);
+    if(!e)return;
+    const r=await api<Options>('GET','/api/live/options?event='+id,undefined,true);
+    if(owner()!==who)return;
+    if(!r.ok||!r.j.window||!r.j.budget.live){toast(txt('live.restricted'));refresh();return}
+    setup(e,r.j,!r.j.settings.enabled,refresh,dest);
+  }};
+  dest.choose(0);
+}
+
+// Card and Scene entries are projections of the same access-checked list.
+// Never guess visibility from membership, a follow switch or cached notices.
+const mounts=new WeakMap<HTMLElement,object>();
+function watchLive(slot:HTMLElement,render:(streams:Status[])=>void){
+  const token={},who=owner(),account=app.me?.account;
+  mounts.set(slot,token);
+  const current=()=>mounts.get(slot)===token&&slot.isConnected&&owner()===who&&account===app.me?.account;
+  const poll=async(first=false)=>{
+    if(!current())return;
+    if(first||!document.hidden&&slot.closest('.view')?.classList.contains('active')){
+      const res=await api<Status[]>('GET',base,undefined,true);
+      if(!current())return;
+      render(res.ok?res.j.filter(s=>s.card&&!s.event&&s.state==='live'):[]);
+      if(res.status===404)return;
+    }
+    window.setTimeout(()=>void poll(),30000);
+  };
+  void poll(true);
+}
+export function mountCardLive(slot:HTMLElement,mine:boolean,card?:number,visible=true){
+  mounts.delete(slot);
+  slot.hidden=true;slot.replaceChildren();
+  if(!visible)return;
+  const refresh=()=>{if(slot.isConnected&&mounts.get(slot)===token)mountCardLive(slot,mine,card)};
+  let button:HTMLButtonElement|undefined,current=0;
+  if(mine){
+    button=document.createElement('button');
+    button.type='button';button.className='pri';button.dataset.bc='open';
+    button.innerHTML=icon('video')+' '+txt('live.go');
+    button.disabled=true;
+    const open=button;
+    void api<Options>('GET','/api/live/options',undefined,true).then(r=>{
+      if(!r.ok||!r.j.budget.live||!slot.isConnected)return;
+      open.disabled=false;
+      open.onclick=()=>chooseTarget(r.j,refresh);
+      if(!current&&slot.contains(open))slot.hidden=false;
+    });
+  }
+  watchLive(slot,streams=>{
+    const live=streams.find(s=>mine?s.owner:s.card===card);
+    if(live){
+      if(current===live.id)return;
+      current=live.id;
+      slot.innerHTML=`<a class="btn pri" href="/live/${live.id}">${icon('play')} ${txt('live.watch')} · ${txt('live.look')}</a>`;
+      slot.hidden=false;
+    }else{
+      current=0;
+      if(button){if(!slot.contains(button))slot.replaceChildren(button);slot.hidden=button.disabled}
+      else{slot.replaceChildren();slot.hidden=true}
+    }
+  });
+  const token=mounts.get(slot);
+}
+
+export function mountSceneLive(slot:HTMLElement,shared?:HTMLElement){
+  let previous='';
+  watchLive(slot,streams=>{
+    const markup=streams.map(s=>`<a class="bc-link" href="/live/${s.id}"><b>${esc(s.title)}</b><span>${txt('live.look')} ›</span></a>`).join('');
+    if(previous!==markup){
+      slot.innerHTML=markup&&!shared?`<h2>${txt('live.watch')}</h2>`+markup:markup;
+      previous=markup;
+    }
+    slot.hidden=!markup;
+    if(shared)shared.hidden=!markup&&!shared.querySelector('.lsbody li');
+  });
 }

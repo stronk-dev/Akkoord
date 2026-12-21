@@ -1,3 +1,4 @@
+import {mountCardLive} from './broadcast.ts';
 import { invalReason } from './invalreason.ts';
 import { t as tx, locale } from './i18n.ts';
 import { coffeeButton } from './coffee.ts';
@@ -168,6 +169,9 @@ export async function showMusician(main: HTMLElement, id: number) {
     if (!r.ok) { main.insertAdjacentHTML('beforeend', `<p>${tx('firstcard.noMusic')}</p>`); return }
     css();
     main.insertAdjacentHTML('beforeend', followButton('card', id, r.j.followed, r.j.name) + cardMusic({ ...r.j, channel_posts: r.j.posts }));
+    const slot=document.createElement('span');
+    main.querySelector('header')!.append(slot);
+    mountCardLive(slot,false,id);
     bindChannel(main, r.j.releases, r.j.followed);
     return;
   }
@@ -186,7 +190,7 @@ export async function showMusician(main: HTMLElement, id: number) {
   main.innerHTML = `<header>${back}${icon('user')}<h2 id="mpTitle">${esc(c.name)}</h2></header>
     <div class="mppage" id="mpPage" data-card="${c.id}">
       <div class="mplayout"><div><section class="mphero">${musicianCard(c, false, true)}
-        <div class="mpacts">${c.mine ? `<a class="btn sm" href="/ik/muzikantkaart">${icon('pencil')} ${tx('firstcard.mine')}</a>` : `
+        <div class="mpacts"><span id="mpLive" hidden></span>${c.mine ? `<a class="btn sm" href="/ik/muzikantkaart">${icon('pencil')} ${tx('firstcard.mine')}</a>` : `
           ${p.inval ? `<button class="pri" id="mpInval">${icon('users')} ${tx('firstcard.ask')}</button>` : ''}
           ${coffeeButton(c.name, { card: c.id })}
           ${p.contact ? `<button id="mpContact">${icon('chat')} ${tx('firstcard.contactButton')}</button>` : ''}
@@ -203,6 +207,7 @@ export async function showMusician(main: HTMLElement, id: number) {
       <p class="mpfine">${c.mine ? tx('firstcard.control') : tx('firstcard.shares', { name: esc(c.name) })} ${tx('firstcard.visibility')}</p>
       </div>${cardMusic(p)}</div>
     </div>`;
+  mountCardLive($('mpLive'),!!c.mine,c.id);
   if (p.videos?.length) mountShown($('mpVideos'), p.videos);
   bindChannel(main, p.releases, c.followed);
   if (p.inval) $('mpInval').onclick = () => askInval(c.id, c.name, p);
@@ -322,7 +327,7 @@ export async function showCardEditor() {
   const own = r.j.own;
   const levels: Record<string, Level> = { ...(c.levels ?? {}) };
   el.innerHTML = `<h2>${tx('ik.tabCard')}</h2>
-    <p class="small">${tx('firstcard.intro')}</p>
+    <span id="mkLive" hidden></span><p class="small">${tx('firstcard.intro')}</p>
     <div class="mplayout"><div>${!c.on && location.hash.startsWith('#mkChannel') ? `<p id="mkPublishHint">${tx('firstcard.publishFirst')}</p>` : ''}<div class="mkpreview" id="mkPreview" aria-live="polite"></div>
     <form id="mkForm" class="form">
       <label class="check"><input type="checkbox" name="on" id="mkOn"${c.on ? ' checked' : ''}><span>${tx('firstcard.show')}<span class="small">${tx('firstcard.hidden')}</span></span></label>
@@ -355,6 +360,7 @@ export async function showCardEditor() {
     <section id="rpOwnBox" hidden></section>
     <section id="mkPrikbord" class="mkprik" hidden></section>`;
   void publishPanel($('mkChannel'), c.on, own?.recordings ?? []);
+  mountCardLive($('mkLive'),true,undefined,c.on);
   mountVideos($('mkVideos'), 'card');
   const f0 = $<HTMLFormElement>('mkForm');
   const v = (n: string) => (f0.elements.namedItem(n) as HTMLInputElement).value;
@@ -475,7 +481,7 @@ export async function showCardEditor() {
     const s = await api('PUT', '/api/me/muzikantkaart', body);
     toast(s.ok ? (body.on ? tx('firstcard.on') : tx('firstcard.off')) : tx('firstsub.saveFailed'), 3500, s.ok ? 'nod' : 'shake');
     if (s.ok) void refreshMusician(); // the card on makes a musician: the Scene's Pleinen (sceneview.ts)
-    if (s.ok) { mountVideos($('mkVideos'), 'card'); if (body.on) document.getElementById('mkPublishHint')?.remove(); void publishPanel($('mkChannel'), body.on, own?.recordings ?? []); cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]) }
+    if (s.ok) { mountCardLive($('mkLive'),true,undefined,body.on); mountVideos($('mkVideos'), 'card'); if (body.on) document.getElementById('mkPublishHint')?.remove(); void publishPanel($('mkChannel'), body.on, own?.recordings ?? []); cardPrikbord($('mkPrikbord')); showOptIn($('ivOptIn'), [...body.instruments, ...suggestions]) }
   };
 }
 

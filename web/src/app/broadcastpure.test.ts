@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {clock,retryDelay,clipDefaults,partAt,mediaPositionURL,encoderFields,networkHealth} from './broadcastpure.ts';
+import {liveBand,liveScope,clock,retryDelay,clipDefaults,partAt,mediaPositionURL,encoderFields,networkHealth} from './broadcastpure.ts';
 
 test('marks are wall times, clips never select future marks or another clip',()=>{
   assert.equal(clock(7201),'2:00:01');
@@ -28,4 +28,16 @@ test('backoff caps at fifteen seconds and the audio-only sender has no bitrate f
   assert.equal(networkHealth(99,1,1200,false),true);
   assert.equal(networkHealth(94,6,1800,false),true);
   assert.equal(networkHealth(99,1,128,true),false);
+});
+
+test('personal live has an independent audience and never takes a band recorder',()=>{
+  const choices={band:'',hub:'',followers:'',public:'probation'};
+  assert.deepEqual(liveScope(0,choices,'club'),{home:true,bandEvent:false,local:false,audiences:['hub','followers','band','public']});
+  assert.equal(liveBand([2,4],'5'),0);
+  assert.equal(liveBand([2,4],'4'),4);
+  assert.equal(liveBand([2,4],''),0);
+  assert.equal(liveScope(1,{hub:'',public:''},'club').bandEvent,false);
+  assert.equal(liveScope(1,choices,'club','other').local,false);
+  assert.equal(liveScope(1,choices,'club','').local,false);
+  assert.equal(liveScope(1,choices,'club','club').local,true);
 });

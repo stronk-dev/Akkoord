@@ -52,6 +52,11 @@ func cardRecReady(t *testing.T, c *client, id int64) cardRecView {
 	return cardRecView{}
 }
 
+func TestCardRecordingSessionSwitch(t *testing.T) {
+	f := newReleaseFixture(t)
+	want(t, f.a.do("POST", "/api/me/opnames", map[string]any{"size": 1024, "expected_account": -1}, nil), 409)
+}
+
 func TestCardRecordingVisibility(t *testing.T) {
 	f := newReleaseFixture(t)
 	rec := cardUpload(t, f.a, "Oefenen thuis", fakeMP3(1000))
