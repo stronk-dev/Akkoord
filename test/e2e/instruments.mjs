@@ -54,6 +54,15 @@ try {
   // The song page follows the same rule; Grepen keeps my band's instrument.
   await B.go('/liedjes/' + s2);
   check(await B.until(`return sRoles.textContent.includes('Jij: Zang')&&!document.querySelector('#pages .ak-grips svg')`, 8000), 'song page: Nachtbus, "Jij: Zang", no grips');
+  check(await B.until(`return !!document.querySelector('#pages .ak-ly')&&!document.querySelector('#pages .ak-c')`),
+    'the singer starts with lyrics only on the song page too');
+  await B.go('/ik/instellingen');
+  const chords = '[data-set=sheetReading][data-v=chords]';
+  await B.until(`return !!document.querySelector('${chords}')`);
+  await B.click(chords);
+  check(await B.until(`return (await (await fetch('/api/me/settings')).json()).settings.sheetReading==='chords'`), 'a singer can opt into chord symbols');
+  await B.go('/liedjes/' + s2);
+  await B.until(`return !!document.querySelector('#pages .ak-c[data-c="C"]')`);
   await B.click('#pages .ak-c[data-c="C"]');
   check(await B.until(`return chordLook.querySelector('strong').textContent==='C'&&chordLook.textContent.includes('C · E · G')&&
     !chordLook.querySelector('svg,button')`),'the singer sees the notes of the chord without a guitar picker');

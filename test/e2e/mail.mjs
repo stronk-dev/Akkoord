@@ -64,8 +64,8 @@ try {
 
   // ---------- Beheer → Server → E-mail ----------
   await A.go('/beheer?tab=server&focus=admMailBox');
-  check(await A.until(`return !!document.getElementById('admMailRelay')`), 'Beheer → Server: the E-mail box with the mail server form');
-  check(await A.ev(`return document.querySelector('[data-jump=admMailBox]')?.textContent==='E-mail'`), 'a shortcut E-mail on the Server tab');
+  check(await A.until(`return !!document.getElementById('admMailRelay')`), 'the former Server link opens the E-mail setup form');
+  check(await A.ev(`return document.querySelector('.admsubs [data-view=email][aria-current=page]')?.textContent.trim()==='E-mail'`), 'E-mail is the selected part of Inrichten');
   check(await A.until(`return document.querySelector('#admMailUse fieldset')?.disabled`), 'the uses wait for a test mail');
   await A.ev(`const f=document.getElementById('admMailRelay'),set=(n,v)=>{f.elements[n].value=v};
     set('host','smtp.voorbeeld.nl');set('user','akkoord');set('password','geheim-e2e-wachtwoord');set('from','akkoord@voorbeeld.nl');set('from_name','Akkoord Wolven');

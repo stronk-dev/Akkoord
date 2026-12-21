@@ -179,7 +179,7 @@ main{grid-row:2;min-height:0;overflow:hidden;position:relative}
 details{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
 summary{cursor:pointer;font-family:Archivo,sans-serif;font-weight:700;font-size:14px;padding:4px 0}
 .ornl{display:grid;gap:4px;margin-top:6px}
-.ornwrap{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:flex-start}.ornbig{flex:0 1 230px;margin:0 auto}.ornwrap>.orn{flex:1 1 300px;min-width:0}.ornwrap>.orn h3{margin:4px 0}
+.ornwrap{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:flex-start}.ornbig{flex:1 1 164px;max-width:230px;margin:0 auto}.ornwrap>.orn{flex:2 1 270px;min-width:0}.ornwrap>.orn h3{margin:4px 0}
 .oi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;background:var(--card);border-radius:10px;padding:4px 4px 4px 10px;border:2px solid transparent;cursor:pointer}
 .oi.pin{border-color:var(--sup)}.oi .small{display:block;line-height:1.3}
 .big{width:min(240px,100%);margin:6px auto;touch-action:none;user-select:none}.big svg{display:block;width:100%;height:auto}
@@ -2015,15 +2015,17 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
   #vSongs #songTitleRow :is(#sBack,.strow,#sSub,#sState,#sInfo,.sp),#songButtons :is(#sTalk,#sPrint){display:none}
   #vSongs:not([data-edit="1"]) #songTitleRow:not(:has(.warn)){display:none}
   #vSongs .sbar{flex:none;padding:4px 6px;gap:4px}
-  #vSongs #songButtons{display:grid;grid-template-columns:1.04fr 1.1fr 1.15fr 1fr;width:100%}
+  #vSongs #songButtons{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1.1fr) minmax(0,1.15fr) minmax(0,1fr);width:100%}
   #vSongs #songButtons button,#vSongs #sFacts button{min-height:44px;padding-inline:3px;min-width:0}
   #vSongs #songButtons button{width:100%;font-size:clamp(12px,3.55vw,15px)}
   #vSongs #sFacts{flex:1 1 100%;justify-content:space-between}
   #vSongs #sFacts .score-key{height:24px}
-  #vSongs #sFacts #sTranspose button{min-width:44px}
+  #vSongs #sFacts :is(#sTranspose,#scoreTime) button{min-width:44px}
+  #vSongs #sFacts #scoreTime{flex:none}
+  #vSongs #sFacts #sRoles{min-width:44px}
   #vSongs .objrow .objchip{min-height:44px;border-radius:22px}
   #vSongs .objrow .objchip::before{inset:0}
-  #vSongs #sFacts #sRoles{flex:1;min-width:0}
+  #vSongs #sFacts #sRoles{flex:1}
   #vSongs #sFacts #sTranspose{flex:none}
   #vSongs #sFacts [data-fact=duur]{border:none;background:none;padding:0}
   #vSongs #sFacts .bpm-on{display:none}

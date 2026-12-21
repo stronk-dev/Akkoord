@@ -45,7 +45,8 @@ try{
       'my part has a visible action in the song facts at '+w);
     check(await a.ev(`const b=sRoles.getBoundingClientRect();
       return b.left>=0 && b.right<=innerWidth && b.width>0 && sRoles.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)) &&
-        [sFacts,songButtons].every(el=>el.scrollWidth<=el.clientWidth+1)`),'role button can be tapped without scrolling sideways at '+w);
+        [sFacts,songButtons].every(el=>el.scrollWidth<=el.clientWidth+1)`),'role button can be tapped without scrolling sideways at '+w, await a.ev(`return [sFacts,sRoles,songButtons].map(e=>{
+        const r=e.getBoundingClientRect();return [e.id,e.clientWidth,e.scrollWidth,r.left,r.right,document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,80)]})`));
     check(await a.ev(`return pEdit.offsetWidth>0 && pEdit.innerText.includes('Bewerken')`),'editor toggle has a visible label at '+w);
     if(process.env.E2E_SHOTS)await a.shot(process.env.E2E_SHOTS+'/song-tools-'+w+'.png');
   }

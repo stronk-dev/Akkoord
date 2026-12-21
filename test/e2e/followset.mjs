@@ -450,7 +450,7 @@ try {
   await b.type('#imRaw',extra);await b.click('#imShow');
   await b.click('#imSave');
   check(await b.until("return !!document.querySelector('dialog.dlg[open] [value=ok]')"),'a matching title and artist offer the saved chart');
-  await b.click('dialog.dlg[open] button[type=button]');
+  await b.click('dialog.dlg[open]:has([value=ok]) .dlga button[value=""]');
   check(await b.until("return !imSave.disabled&&imBody.value.includes('Los zand')"),'declining the existing sheet preserves the preview');
   await b.type('#imBody',extra.replace('Los zand','In de wacht'));
   await b.ev(`const old=window.fetch;window.fetch=async (u,o)=>{
