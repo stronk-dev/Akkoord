@@ -124,35 +124,43 @@ func (s *Store) CreateChannelPost(ctx context.Context, m Member, p ChannelPostIn
 	if !ValidReplies(p.Replies) {
 		return 0, ErrBadChoice
 	}
-	var conv int64
+	var result int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		if p.Release != 0 {
-			var ok bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM releases WHERE id = ? AND workspace_id = ? AND state = 'live')`, p.Release, m.Workspace.ID).Scan(&ok); err != nil {
-				return err
-			}
-			if !ok {
-				return ErrNotFound
-			}
-		}
-		at := nowMS()
-		res, err := tx.ExecContext(ctx, `INSERT INTO conversations(scope, workspace_id, kind, title, created_by, created_at, last_at, post_audience, replies, release_id)
-			VALUES ('kanaal', ?, 'post', 'Kanaal', ?, ?, ?, ?, ?, ?)`, m.Workspace.ID, m.ID, at, at, p.Audience, p.Replies, nullable(p.Release))
-		if err != nil {
-			return err
-		}
-		conv, _ = res.LastInsertId()
-		// The post keeps its band context; the author's name is kept for
-		// when the member row is gone (route C, messages.author_label).
-		if _, err := tx.ExecContext(ctx, `INSERT INTO messages(conversation_id, workspace_id, author_id, author_label, body, created_at, updated_at, as_band)
-			VALUES (?,?,?,?,?,?,?,?)`, conv, m.Workspace.ID, m.ID, m.DisplayName, p.Body, at, at, p.AsBand); err != nil {
-			return err
-		}
-		if p.Release != 0 {
-			_, err = tx.ExecContext(ctx, `UPDATE releases SET post_id = ? WHERE id = ? AND post_id IS NULL`, conv, p.Release)
-		}
+		var err error
+		result, err = writeCreateChannelPost(ctx, tx, m, p)
 		return err
 	})
+	return result, err
+}
+
+func writeCreateChannelPost(ctx context.Context, tx *sql.Tx, m Member, p ChannelPostIn) (int64, error) {
+	var conv int64
+
+	if p.Release != 0 {
+		var ok bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM releases WHERE id = ? AND workspace_id = ? AND state = 'live' AND release_at IS NULL)`, p.Release, m.Workspace.ID).Scan(&ok); err != nil {
+			return conv, err
+		}
+		if !ok {
+			return conv, ErrNotFound
+		}
+	}
+	at := nowMS()
+	res, err := tx.ExecContext(ctx, `INSERT INTO conversations(scope, workspace_id, kind, title, created_by, created_at, last_at, post_audience, replies, release_id)
+			VALUES ('kanaal', ?, 'post', 'Kanaal', ?, ?, ?, ?, ?, ?)`, m.Workspace.ID, m.ID, at, at, p.Audience, p.Replies, nullable(p.Release))
+	if err != nil {
+		return conv, err
+	}
+	conv, _ = res.LastInsertId()
+	// The post keeps its band context; the author's name is kept for
+	// when the member row is gone (route C, messages.author_label).
+	if _, err := tx.ExecContext(ctx, `INSERT INTO messages(conversation_id, workspace_id, author_id, author_label, body, created_at, updated_at, as_band)
+			VALUES (?,?,?,?,?,?,?,?)`, conv, m.Workspace.ID, m.ID, m.DisplayName, p.Body, at, at, p.AsBand); err != nil {
+		return conv, err
+	}
+	if p.Release != 0 {
+		_, err = tx.ExecContext(ctx, `UPDATE releases SET post_id = ? WHERE id = ? AND post_id IS NULL`, conv, p.Release)
+	}
 	return conv, err
 }
 

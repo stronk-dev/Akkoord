@@ -1008,6 +1008,18 @@ withdrawn, hidden and refused items all give the same 404.
   about the reader is stored beyond the limiter's counters. The page shows *Volgen in je
   podcast-app of RSS-lezer* next to the existing *In je agenda (.ics)*.
 
+#### Scheduled releases
+
+The date printed on the release and the optional publication time are independent.
+A future `release_at` (UTC milliseconds) reserves the take. Until publication only
+the musician or band lids may open the release in the app. A preview invitation
+is a separate permission. The editor can reschedule or withdraw a pending release.
+On startup and once a minute, the server checks the current take and audience.
+One transaction clears the reservation, sets the feed timestamp and writes any
+requested announcement and credit requests. Only the winning sweep tells followers.
+A withdrawn release never goes live. Previously published work cannot be scheduled
+again in place.
+
 #### The owner's own numbers
 
 `GET /api/band/numbers` (lids) and `GET /api/me/numbers` (the musician): the follower total and,

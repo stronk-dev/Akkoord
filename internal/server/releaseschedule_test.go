@@ -1,0 +1,60 @@
+package server
+
+import (
+	"context"
+	"testing"
+	"time"
+)
+
+func TestReleaseSchedule(t *testing.T) {
+	f := newReleaseFixture(t)
+	ctx := context.Background()
+	want(t, f.fan.do("PUT", "/api/scene/follow/"+itoa(f.ws), map[string]any{"on": true}, nil), 200)
+	when := time.Now().Add(24 * time.Hour).UnixMilli()
+	bad, _ := f.release(map[string]any{"recording": f.take, "release_at": when - 48*3600000})
+	want(t, bad, 400)
+	code, r := f.release(map[string]any{"recording": f.take, "title": "De eerste trein", "release_at": when, "audience": "public", "own_work": true, "rights": true, "post": "Nu uit"})
+	want(t, code, 201)
+	if r["release_at"] != float64(when) || r["post"] != nil || r["public_url"] != nil {
+		t.Fatalf("scheduled: %v", r)
+	}
+	id := relID(r)
+	page := "/api/releases/" + id
+	want(t, f.b.do("GET", page, nil, nil), 200)
+	s := &server{st: f.st, hub: newHub()}
+	s.publishScheduled(ctx)
+	for _, who := range []*client{f.fan, f.other} {
+		for _, suffix := range []string{"", "/audio", "/cover", "/download"} {
+			code, _, _ := who.raw("GET", page+suffix, nil, nil)
+			want(t, code, 404)
+		}
+	}
+	if _, ok := s.publicRelease(ctx, f.ws, int64(r["id"].(float64))); ok {
+		t.Fatal("public before launch")
+	}
+	checkPosts := func(wantCount int) {
+		var n int
+		if err := f.st.DB.QueryRow(`SELECT count(*) FROM conversations WHERE scope='kanaal' AND release_id=?`, id).Scan(&n); err != nil || n != wantCount {
+			t.Fatalf("channel posts %v %d", err, n)
+		}
+	}
+	checkPosts(0)
+	if len(followNotices(t, f.fan)) != 0 {
+		t.Fatal("notice before launch")
+	}
+	want(t, f.a.do("PUT", "/api/band/releases/"+id, map[string]any{"release_at": when + 60000}, nil), 200)
+	if _, err := f.st.DB.Exec("UPDATE releases SET release_at=1 WHERE id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	s.publishScheduled(ctx)
+	s.publishScheduled(ctx)
+	checkPosts(1)
+	if notices := followNotices(t, f.fan); len(notices) != 1 || notices[0].Count != 1 {
+		t.Fatalf("expected one launch notice: %+v", notices)
+	}
+	want(t, f.fan.do("GET", page, nil, nil), 200)
+	if _, ok := s.publicRelease(ctx, f.ws, int64(r["id"].(float64))); !ok {
+		t.Fatal("not public after launch")
+	}
+	want(t, f.a.do("PUT", "/api/band/releases/"+id, map[string]any{"release_at": when}, nil), 400)
+}

@@ -52,7 +52,7 @@ func (s *Store) Recommend(ctx context.Context, acct, release int64, o RecOwner, 
 	// successful submission never changes its note or sends another alert.
 	result, err := s.DB.ExecContext(ctx, `INSERT INTO release_recs(release_id,workspace_id,account_id,actor_account,note,created_at)
  SELECT x.id,nullif(?2,0),CASE WHEN ?3!=0 THEN ?4 END,?4,?5,?6 FROM releases x
- WHERE x.id=?1 AND x.state='live' AND x.mod_hidden=0 AND x.account_id IS NOT ?4
+ WHERE x.id=?1 AND x.release_at IS NULL AND x.state='live' AND x.mod_hidden=0 AND x.account_id IS NOT ?4
  AND EXISTS(SELECT 1 FROM accounts WHERE id=?4 AND (admin_at IS NOT NULL OR probation_off IS NOT NULL OR created_at<=?7)
  AND coalesce(frozen_until,0)<=?8)
  AND NOT EXISTS(SELECT 1 FROM members WHERE workspace_id=x.workspace_id AND account_id=?4 AND tier='lid' AND removed_at IS NULL)

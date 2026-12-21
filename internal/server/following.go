@@ -69,7 +69,7 @@ func (s *server) releaseAudience(ctx context.Context, x store.Release) map[int64
 // tellFollowers: release x is new to its band's followers who may hear it,
 // except those in told (who could already hear it before an edit).
 func (s *server) tellFollowers(ctx context.Context, x store.Release, told map[int64]bool) {
-	if x.State != "live" {
+	if x.State != "live" || x.ReleaseAt != 0 {
 		return
 	}
 	b, err := s.st.Band(ctx, x.Band)
