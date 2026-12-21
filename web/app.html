@@ -498,8 +498,6 @@ ak-preview[data-current] button[data-listen]{color:var(--acc);border-color:curre
 .listen-via a{margin-left:auto;color:var(--accent-text)}
 #sTranspose{display:flex;gap:3px;position:relative}
 #sTranspose button{min-width:36px;min-height:36px}
-#sTranspose.selection button{background:var(--ink);color:var(--bg);padding-bottom:10px}
-#sTranspose.selection::after{content:"selectie";position:absolute;inset:auto 8px 0;text-align:center;background:var(--ink);color:var(--bg);pointer-events:none;font-size:11px;line-height:14px;font-weight:600}
 .facts:empty{display:none}
 .fchip{display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-size:13px;font-weight:500;white-space:nowrap}
 .fchip .ic{width:15px;height:15px;color:var(--mut)}
@@ -644,7 +642,7 @@ textarea#src.tooling{cursor:crosshair;caret-color:transparent}
 .fillpane .fnav{display:flex;align-items:center;gap:4px;flex-wrap:wrap}.fillpane .fstep{min-width:34px;justify-content:center;padding:0 6px}.fillpane .fchips{display:inline-flex;gap:4px;flex-wrap:wrap}.fillpane .fchips .on{background:var(--ink);color:var(--bg)}
 .fillpane .fdoc{padding:8px 12px 14px;display:flex;flex-direction:column}
 .fillpane pre{margin:0;font:13px/1.5 var(--mono,ui-monospace,Menlo,monospace);white-space:pre-wrap;overflow-wrap:anywhere}
-.fillpane .fctx{color:var(--mut)}.fillpane .fhdr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}.fillpane .fhdr .fctx{color:var(--ink);font-weight:700}
+.fillpane .fctx{color:var(--mut)}.fillpane .fhdr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}.fillpane .fhdr .fctx{color:var(--ink);font:700 13px/1.5 var(--mono,ui-monospace,Menlo,monospace);white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;text-align:left}
 .fillpane .fgap{align-self:flex-start;border:0;background:none;color:var(--mut);font-size:12px;min-height:26px;padding:0 4px;display:inline-flex;gap:4px;align-items:center}
 .fillpane .fch{margin:6px 0;border:1px solid color-mix(in srgb,#d9a400 55%,transparent);border-left-width:4px;border-radius:8px;padding:6px 8px;background:color-mix(in srgb,#d9a400 7%,var(--bg))}
 .fillpane .fch.lv-Nakijken{border-style:dashed;border-left-style:solid}
@@ -728,6 +726,10 @@ dialog.dlg::backdrop{background:var(--ov-shade)}
 .dlg form{display:grid;gap:12px;padding:18px}
 .dlg h2{margin:0;font-size:18px;line-height:1.25;display:flex;gap:10px;align-items:center}.dlg h2 .ic{width:20px;height:20px;flex:none;color:var(--accent-text)}
 .dlg p{margin:0}
+#recDlg :is(button,input,select){min-height:44px}
+#recDlg button{white-space:normal}
+#recDlg :is(h2,p){overflow-wrap:anywhere}
+[data-recommendation]{grid-column:1/-1;overflow-wrap:anywhere}
 .dlgf{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--mut)}.dlgf input{width:100%;font-size:16px;font-weight:400;color:var(--ink)}
 .dlga{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:2px}
 @media(max-width:700px){dialog.dlg{inset:auto 0 var(--safe-end) var(--safe-l);margin:0;width:var(--safe-w);max-height:calc(var(--safe-h) - 40px);border-radius:16px 16px 0 0;border-bottom:0;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
@@ -2258,7 +2260,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           <button id="sBack" aria-label="Terug naar de lijst" data-i18n-label="songs.back"><span data-ic="back"></span></button>
           <div class="stitle"><span class="strow"><span id="sTitle"></span><button id="sVer" class="verchip" hidden aria-haspopup="dialog"></button></span><span class="ssub"><span id="sSub"></span> <span id="sStatus" role="status"></span></span></div>
           <button id="sState" class="stat" aria-haspopup="menu" data-tip="Status: hoe ver is de band met dit liedje? Suggestie (idee), dan Uitzoeken (vorm en rollen), Oefenen (vorm staat) en Klaar. Iedereen ziet het in de lijst." data-i18n-tip="songs.stateTip"></button>
-          <button id="sInfo" data-i18n-label="songs.actionsTip" data-i18n-tip="songs.actionsTip" aria-label="Liedacties" aria-haspopup="menu" data-tip="Liedacties"><span data-ic="dots"></span></button>
+          <button id="sInfo" data-i18n-label="context.more" data-i18n-tip="context.more" aria-label="Meer opties" aria-haspopup="menu" data-tip="Meer opties"><span data-ic="dots"></span></button>
         </div>
         <div class="song-tools">
           <div class="facts" id="sFacts" role="group" aria-label="Feiten">

@@ -87,6 +87,9 @@ func (s *Store) Followers(ctx context.Context, o FollowOwner) []int64 {
 // (ReleaseVisible) with the take still a published take of the band and
 // its eigen werk tick read again.
 func (s *Store) ReleaseShownTo(ctx context.Context, acct int64, tier string, x Release) bool {
+	if x.ReleaseAt != 0 && !(x.Account != 0 && x.Account == acct || x.Band != 0 && tier == TierLid) {
+		return false
+	}
 	if x.Account != 0 {
 		r, err := s.CardRecording(ctx, x.CardRecording)
 		return err == nil && r.Account == x.Account && r.Shareable() && x.State == "live" && !x.ModHidden &&
@@ -166,7 +169,7 @@ func (s *Store) followedSince(ctx context.Context, acct int64, since int64) ([]F
     LEFT JOIN workspaces w ON w.id=x.workspace_id LEFT JOIN musician_cards c ON c.account_id=x.account_id
     WHERE (x.workspace_id IN (SELECT workspace_id FROM band_follows WHERE account_id=?) OR
     x.account_id IN (SELECT card_account_id FROM card_follows WHERE account_id=?))
-    AND x.state = 'live' AND x.created_at > ? ORDER BY x.created_at DESC, x.id DESC LIMIT 200`, acct, acct, since)
+    AND x.release_at IS NULL AND x.state = 'live' AND x.created_at > ? ORDER BY x.created_at DESC, x.id DESC LIMIT 200`, acct, acct, since)
 	if err != nil {
 		return nil, 0
 	}
@@ -211,7 +214,7 @@ func (s *Store) followedSince(ctx context.Context, acct int64, since int64) ([]F
 // one's id and title.
 func (s *Store) liveReleases(ctx context.Context, detail string) (n int, latest int64, title string) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT x.id, x.title FROM json_each(?) j JOIN releases x ON x.id = j.value
-		WHERE x.state = 'live' AND x.mod_hidden = 0 AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id)
+		WHERE x.release_at IS NULL AND x.state = 'live' AND x.mod_hidden = 0 AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id)
 		ORDER BY j.key DESC`, detail)
 	if err != nil {
 		return 0, 0, ""

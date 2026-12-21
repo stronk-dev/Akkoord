@@ -167,7 +167,7 @@ try {
     await A.click('#pLay');
     await A.until(`return document.getElementById('pLay').getAttribute('aria-expanded')!=='true'`);
     const sh = await sheet(A, ['Bronnen', 'Op setlijst', 'Afdrukken', 'Versies en geschiedenis', 'Tekst importeren']);
-    check(sh && !sh.labels.some(l => /^(Bewerken|Opmaak|Podium|Luisteren|Meespelen|Alle liedacties)/.test(l)), `${w}: song: ⋯ opens the grouped song actions as a bottom sheet, without a duplicate action, with Geschiedenis and Tekst importeren`, sh);
+    check(sh && !sh.labels.some(l => /^(Bewerken|Opmaak|Podium|Luisteren|Meespelen|Alle liedacties|Aanvullen|Kanttekening)/.test(l)), `${w}: song: ⋯ opens the grouped song actions as a bottom sheet, without a duplicate action, with Geschiedenis and Tekst importeren`, sh);
     // Collapse on scroll, back at the top the meta line returns.
     // The sheet scrolls inside the page (#pages): the header follows it.
     check(await A.ev(`const p=document.getElementById('pages');return p.scrollHeight>p.clientHeight+40`), `${w}: song: the sheet is longer than the screen`);

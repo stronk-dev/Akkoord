@@ -1,9 +1,10 @@
 // Authenticated Scene music at both shell widths. Use a private band release,
 // an audience-wide release, and a real personal upload from the no-band start.
+import { execFileSync } from 'node:child_process';
 import { page, check, finish, sleep } from './cdp.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
 
-const [BASE, INV_A, INV_F, INV_J, INV_X] = process.argv.slice(2);
+const [BASE, INV_A, INV_F, INV_J, INV_X, BIN, DB] = process.argv.slice(2);
 const DAY = '2026-12-05';
 const H = `{'Content-Type':'application/json','X-Akkoord':'1'}`;
 const req = (method, path, body) => `const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:${H}${body === undefined ? '' : `,body:JSON.stringify(${JSON.stringify(body)})`}});let j=null;try{j=await r.json()}catch{};return {status:r.status,j}`;
@@ -105,5 +106,34 @@ try {
   await A.go('/scene/luisteren');
   check(await find(A,`[data-listen=eigen] [data-release="${hidden.id}"]`),'band owner manages their releases');
   await target(A,'#scListenOwn [data-demo]','owner');
+  // A new band cannot recommend a release yet, even without a link.
+  const owner=(await X.ev(req('GET','/api/me'))).j;
+  const path=`/api/releases/${open.id}/recommend`;
+  check((await X.ev(req('PUT',path,{band:owner.workspace.id}))).status===403,'no recommendation in probation');
+  execFileSync(BIN,['admin','trust','-account',String(owner.account),'-lift-probation','-data',DB]);
+  check((await F.ev(req('PUT',`/api/scene/follow/${owner.workspace.id}`,{on:true}))).status===200,'listener follows the recommending band');
+  await X.go('/scene/luisteren');
+  check(await find(X,row+' [data-recommend]'),'established band can recommend someone else');
+  await X.click(row+' [data-ls-options]');
+  await X.click(row+' [data-recommend]');
+  check(await find(X,'#recDlg[open]')&&await X.ev(`return document.querySelector('#recDlg [data-rec-reach]').textContent.includes('Anders')`),'the band signs by name before it shares anything');
+  await target(X,'#recDlg button[type=submit]','recommend');
+  await X.ev(`document.querySelector('#recDlg input').value='Let op de pauze voor het refrein.'`);
+  await X.click('#recDlg button[type=submit]');
+  check(await X.until(`return !document.querySelector('#recDlg')&&document.querySelector('${row} [data-recommend]').textContent.includes('Aangeraden')`),'confirmed as the band');
+  await F.go('/scene/luisteren');
+  const recommended=`[data-listen=volg] [data-release="${open.id}"]`;
+  check(await find(F,recommended+' [data-recommendation]') && await F.ev(`const note=document.querySelector('${recommended} [data-recommendation]').textContent;
+    return document.querySelectorAll('${recommended}').length===1&&note.includes('Anders')&&note.includes('Let op de pauze')`),'the follower hears it once, with the name and note');
+  await A.go(open.page);
+  check(await find(A,'#relPage [data-recommendation] [data-report=rec]'),'artist sees who recommended the release and can report the tip');
+  await X.go(open.page);
+  check(await find(X,'#relPage [data-recommend]'),'the recommender can manage the tip from the release');
+  await X.click('#relPage [data-recommend]');
+  check(await X.until(`return document.querySelector('#recDlg button[type=submit]')?.textContent.includes('intrekken')`),'the original sender can withdraw');
+  await X.click('#recDlg button[type=submit]');
+  check(await X.until(`return !!document.querySelector('#relPage [data-recommend]')&&!document.querySelector('[data-recommendation]')`),'withdrawal removes the recommendation');
+  await F.go('/scene/luisteren');
+  check(await find(F,recommended)&&await F.ev(`return !document.querySelector('${recommended} [data-recommendation]')`),'the directly followed release remains available on its own');
   finish();
 } catch (e) { finish(e) }

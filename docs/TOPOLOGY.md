@@ -54,6 +54,31 @@ Job kinds: `probe`, `peaks`, `proxy`, renders (`short`, `chapter`, `publish`), v
 (`mprep`, `mstream`), Partijen (`parts`) and alignment. Video and Partijen are the reasons for
 remote runners; audio proxies can stay local.
 
+### 4.1 Video on a processing machine
+
+Grant the machine `job:mstream` under Beheer → Machines. `mclean` and `probe` always stay on
+the app. `-devices cpu` forces software processing. The default `auto` checks selected NVIDIA
+cards when `nvidia-smi` is available. `-devices cuda` or a comma-separated index list selects
+the GPUs shared with Partijen. Video can still use a checked, idle CPU. `-slots video=1`
+is the default, with at most one Akkoord encode on each GPU and one on the CPU. Set it
+to zero to disable playback copies on this worker.
+
+At startup the machine runs a short encode, decode and resize on each available encoder.
+An occupied or untestable GPU stays out until the machine restarts. The worker samples load
+before claiming, after downloading and between copies. Both video engines must be below
+60%, with at least 512 MiB of free GPU memory. `-nvenc-sessions` (1–64, default 1) caps
+the reported session count including other programs. Missing GPU readings rule out that
+device. Software encoding on Linux requires CPU use below 50% and 1 GiB available memory.
+A failed GPU attempt blocks the device for a minute and gives the worker's CPU one chance
+to make that copy. If neither is free the worker declines or yields. The app can take over
+after the configured `auto` delay. With `worker` placement the job waits for a machine.
+
+Before increasing the session budget, check the installed driver and card on an isolated
+worker. Confirm the session counter tracks another encoder, then saturate the budget and
+verify software fallback or yielding. Compare the two sizes on SDR and HDR clips including
+portrait footage, watching for colour shifts, motion artefacts and audio sync. Beheer →
+Machines → Details reports which startup checks passed.
+
 ### 4.2 Step 1: a persisted job table with a Runner interface (no network)
 
 Built: `internal/store/jobs.go` (migration 0060) and `internal/server/jobrunner.go`. The local
