@@ -73,9 +73,12 @@ export function readGrid(lines: string[], chordLine: string | null, slots: numbe
   // Measure edges: bars every string shares, plus the body's start and end.
   const head = st.head;
   const opened = rows.every(r => r.marks.some(m => m.k === 'bar' && m.col === r.start));
-  const startCol = opened ? Math.max(...rows.map(r => { const b = r.marks.find(m => m.k === 'bar' && m.col === r.start)!; return b.k === 'bar' ? b.col + b.len : r.start })) : head;
+  const firstBeat = opened ? Math.max(...rows.map(r => { const b = r.marks.find(m => m.k === 'bar' && m.col === r.start)!; return b.k === 'bar' ? b.col + b.len : r.start })) : head;
   const ends = rows.map(r => { const b = r.marks.find(m => m.k === 'bar' && m.col + m.len === r.end); return b ? b.col : r.end });
-  const endCol = Math.max(...ends);
+  // Repeat dots belong to the outer bars. Counting them as rests moves
+  // a note on the first beat when a short measure is opened and saved.
+  const startCol = firstBeat + (opened && strings.every(l => l[firstBeat] === ':') ? 1 : 0);
+  const endCol = Math.max(...ends) - (strings.every((l,i) => l[ends[i]-1] === ':') ? 1 : 0);
   const edges = [startCol - 1, ...st.cuts.filter(c => c >= startCol && c < endCol), endCol];
   const names = st.rows.map(r => r.name);
   const bare = names.every(n => !n);

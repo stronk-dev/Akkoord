@@ -8,8 +8,8 @@
 // shifted an octave, with a warning. Columns are re-padded on every string
 // together, so vertical stacks stay aligned when "9" becomes "10".
 
-import { drumRow } from './lanes.ts';
-import { tabPrefix, tabRows } from './parse.ts';
+import { drumRow, laneRanges, laneStrings, type LaneRange } from './lanes.ts';
+import { tabPrefix, tabRows, isHeaderLine } from './parse.ts';
 import { splitSystems, staffNames } from './staff.ts';
 import type { Tuning } from '../music/tuning.ts';
 
@@ -18,6 +18,7 @@ export interface TabOptions {
   tuning?: Tuning | null;
   /** Highest usable fret, default 22. */
   maxFret?: number;
+  lane?: Pick<LaneRange,'part'|'spec'>;
 }
 export interface TabResult { lines: string[]; warnings: string[] }
 
@@ -102,7 +103,10 @@ function transposeSystem(lines: string[], semis: number, opts: TabOptions, warni
   const maxFret = opts.maxFret ?? 22;
   const L = lines.length;
   const pre = lines.map(l => tabPrefix(l).body + (/^[|:]/.test(l.slice(tabPrefix(l).body)) ? 1 : 0));
-  const open = stringPitches(staffNames(lines), opts.tuning);
+  const lane=opts.lane;
+  const open = lane
+    ? stringPitches(laneStrings(lane.part,lane.spec,lines,opts.tuning))
+    : stringPitches(staffNames(lines), opts.tuning);
   const lo = Math.min(...open), hi = Math.max(...open) + maxFret;
   const toks = lines.flatMap((l, i) => tokens(l, i, pre[i]));
   if (!toks.length || !semis) return lines;
@@ -306,11 +310,15 @@ export function transposeTab(lines: string[], semis: number, opts: TabOptions = 
 export function transposeTabLines(lines: string[], semis: number, opts: TabOptions = {}): TabResult {
   const out = lines.slice(), warnings: string[] = [];
   const kinds = tabRows(out);
+  const ranges = laneRanges(out,kinds,isHeaderLine);
+  let index=0;
   for (let i = 0; i < out.length;) {
     if (kinds[i] !== 1) { i++; continue }
     let j = i;
     while (j < out.length && kinds[j] === 1) j++;
-    const r = transposeTab(out.slice(i, j), semis, opts);
+    while(index<ranges.length && ranges[index].end<=i)index++;
+    const lane=ranges[index];
+    const r = transposeTab(out.slice(i, j), semis, lane&&lane.row<i?{...opts,lane}:opts);
     out.splice(i, j - i, ...r.lines);
     for (const w of r.warnings) if (!warnings.includes(w)) warnings.push(w);
     i = j;

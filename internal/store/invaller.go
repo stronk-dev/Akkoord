@@ -197,6 +197,7 @@ func (s localCells) freeOn(ctx context.Context, acct int64, day, part string) bo
 	var other bool
 	s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM members m JOIN availability v ON v.member_id = m.id
 			WHERE m.account_id = ?1 AND m.removed_at IS NULL AND v.day = ?2 AND v.part = ?3 AND v.answer = 'niet')
+		OR EXISTS(SELECT 1 FROM events e WHERE e.owner_account=?1 AND e.day=?2 AND e.part=?3 AND e.state='bevestigd')
 		OR EXISTS(SELECT 1 FROM invaller_asks k JOIN invaller_requests q ON q.id = k.request_id
 			WHERE k.account_id = ?1 AND k.picked = 1 AND q.kind = 'invaller' AND q.day = ?2 AND q.part = ?3)`, acct, day, part).Scan(&other)
 	return !other
@@ -237,8 +238,8 @@ func (s *Store) invalTargets(ctx context.Context, ws int64, insts []string, regi
 		if skip[a] || s.memberOf(ctx, a, ws) || s.InMemoriam(ctx, a) || s.FrozenUntil(ctx, a) != 0 {
 			continue
 		}
-		if hat, ok := s.invalHat(ctx, a, 0); !ok || jam && !Full(hat.Tier) {
-			continue // a jam's meespelen is for lid and invaller profiles (CheckCategory)
+		if hat, ok := s.invalHat(ctx, a, 0); !ok || jam && !Full(hat.Tier) && !s.Musician(ctx, a) {
+			continue // a jam requires a musician, including an independent card holder
 		}
 		blocked := s.bandBlockedAny(ctx, a, ws)
 		for _, b := range band {
@@ -611,23 +612,23 @@ type InvalQuestion struct {
 func (s *Store) InvalQuestions(ctx context.Context, acct int64) ([]InvalQuestion, error) {
 	s.sweepInval(ctx)
 	out := []InvalQuestion{}
-	rows, err := s.DB.QueryContext(ctx, `SELECT q.id, q.kind, w.name, q.instrument, coalesce(e.day,q.day), coalesce(e.part,q.part), coalesce(e.state,''),coalesce(e.start, ''), coalesce(e.kind, ''), coalesce(e.place, ''),
-		q.region, coalesce(q.event_id, 0), coalesce(se.rules, ''), q.note, q.last_minute, k.answer, k.picked, coalesce(k.conv_id, 0), q.workspace_id
-		FROM invaller_asks k JOIN invaller_requests q ON q.id = k.request_id JOIN workspaces w ON w.id = q.workspace_id
+	rows, err := s.DB.QueryContext(ctx, `SELECT q.id, q.kind, coalesce(w.name,e.host_name,''), q.instrument, coalesce(e.day,q.day), coalesce(e.part,q.part), coalesce(e.state,''),coalesce(e.start, ''), coalesce(e.kind, ''), coalesce(e.place, ''),
+		q.region, coalesce(q.event_id, 0), coalesce(se.rules, ''), q.note, q.last_minute, k.answer, k.picked, coalesce(k.conv_id, 0), coalesce(q.workspace_id,0),coalesce(q.owner_account,0)
+		FROM invaller_asks k JOIN invaller_requests q ON q.id = k.request_id LEFT JOIN workspaces w ON w.id = q.workspace_id
 		LEFT JOIN events e ON e.id = q.event_id LEFT JOIN social_events se ON se.event_id = q.event_id
 		WHERE k.account_id = ? AND (q.state = 'open' OR k.picked = 1) ORDER BY q.day, q.part = 'avond', q.id`, acct)
 	if err != nil {
 		return nil, err
 	}
 	type row struct {
-		q  InvalQuestion
-		ws int64
+		q         InvalQuestion
+		ws, owner int64
 	}
 	var all []row
 	for rows.Next() {
 		var x row
 		if err := rows.Scan(&x.q.ID, &x.q.Kind, &x.q.Band, &x.q.Instrument, &x.q.Day, &x.q.Part, &x.q.EventState, &x.q.Start, &x.q.EventKind, &x.q.Place, &x.q.Region, &x.q.Event,
-			&x.q.Rules, &x.q.Note, &x.q.LastMinute, &x.q.Answer, &x.q.Picked, &x.q.Conv, &x.ws); err != nil {
+			&x.q.Rules, &x.q.Note, &x.q.LastMinute, &x.q.Answer, &x.q.Picked, &x.q.Conv, &x.ws, &x.owner); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -643,7 +644,7 @@ func (s *Store) InvalQuestions(ctx context.Context, acct int64) ([]InvalQuestion
 		if q.Kind != "jam" {
 			q.Event, q.Rules = 0, ""
 		}
-		if s.bandBlockedAny(ctx, acct, x.ws) {
+		if x.owner != 0 && s.blockedEither(ctx, acct, x.owner) || s.bandBlockedAny(ctx, acct, x.ws) {
 			continue
 		}
 		q.As = PairLabel(hat)
@@ -680,9 +681,15 @@ func (s *Store) AnswerInval(ctx context.Context, acct, id int64, answer string) 
 		if err != nil {
 			return "", nil, ErrNotFound
 		}
+		if e.Band == 0 && s.blockedEither(ctx, acct, e.HostAccount) {
+			return "", nil, ErrNotFound
+		}
 		hat, ok := s.invalHat(ctx, acct, s.optinMember(ctx, acct))
 		if !ok {
 			return "", nil, ErrNotFound
+		}
+		if !Full(hat.Tier) {
+			hat = s.PersonOf(ctx, acct)
 		}
 		switch {
 		case answer == "kan":
@@ -735,6 +742,14 @@ func (s *Store) JamCalls(ctx context.Context, ev int64) []JamCall {
 	return out
 }
 
+const PersonCallsMax = 3
+
+func (s *Store) PersonCalls(ctx context.Context, acct int64) int {
+	var n int
+	s.DB.QueryRowContext(ctx, `SELECT count(*) FROM invaller_requests WHERE owner_account=? AND created_at>?`, acct, s.nowTime().Add(-7*24*time.Hour).UnixMilli()).Scan(&n)
+	return n
+}
+
 // CallJam: m (acting for the host band) calls for inst on open jam e: the
 // list's people for that instrument in the jam's region, free that night,
 // who have no answer on the jam yet. One call per instrument per jam
@@ -742,6 +757,13 @@ func (s *Store) JamCalls(ctx context.Context, ev int64) []JamCall {
 func (s *Store) CallJam(ctx context.Context, m Member, e SceneEvent, inst, region string) error {
 	s.sweepInval(ctx)
 	now := s.nowTime()
+	personal := e.Band == 0
+	if personal {
+		if m.Account == 0 || e.HostAccount != m.Account {
+			return ErrForbidden
+		}
+		m.Workspace = Workspace{Name: e.BandName}
+	}
 	if e.Band != m.Workspace.ID || e.Kind != "jam" || e.Effective != VisHub || e.State != "bevestigd" || e.Day < now.Format(time.DateOnly) || region == "" {
 		return ErrInvalEvent
 	}
@@ -754,14 +776,27 @@ func (s *Store) CallJam(ctx context.Context, m Member, e SceneEvent, inst, regio
 	if done {
 		return ErrInvalOpen
 	}
-	if err := s.InvalLimitsOf(ctx, m.Workspace.ID).checkDate(e.Day); err != nil {
-		return err
+	var id int64
+	var err error
+	if personal {
+		// Check the rolling limit in the insert so concurrent tabs cannot overshoot it.
+		err = s.DB.QueryRowContext(ctx, `INSERT INTO invaller_requests(owner_account,event_id,kind,instrument,region,day,part,created_at)
+			SELECT ?1,?2,'jam',?3,?4,?5,?6,?7 WHERE (SELECT count(*) FROM invaller_requests WHERE owner_account=?1 AND created_at>?8)<?9
+			AND NOT EXISTS(SELECT 1 FROM invaller_requests WHERE event_id=?2 AND kind='jam' AND instrument=?3)
+			RETURNING id`, m.Account, e.ID, inst, region, e.Day, e.Part, now.UnixMilli(), now.Add(-7*24*time.Hour).UnixMilli(), PersonCallsMax).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrInvalDates
+		}
+	} else {
+		if err := s.InvalLimitsOf(ctx, m.Workspace.ID).checkDate(e.Day); err != nil {
+			return err
+		}
+		id, err = s.newRequest(ctx, m, e.ID, "jam", inst, region, e.Day, e.Part, false, "")
 	}
-	id, err := s.newRequest(ctx, m, e.ID, "jam", inst, region, e.Day, e.Part, false, "")
 	if err != nil {
 		return err
 	}
-	skip := map[int64]bool{}
+	skip := map[int64]bool{m.Account: true}
 	for _, a := range s.RSVPAccounts(ctx, e.ID) {
 		skip[a] = true
 	}
@@ -771,6 +806,9 @@ func (s *Store) CallJam(ctx context.Context, m Member, e SceneEvent, inst, regio
 		}
 	}
 	for _, a := range s.invalTargets(ctx, m.Workspace.ID, match, region, e.Day, e.Part, false, true, skip, 0) {
+		if personal && s.blockedEither(ctx, m.Account, a) {
+			continue
+		}
 		if _, err := s.DB.ExecContext(ctx, `INSERT INTO invaller_asks(request_id, account_id) VALUES (?, ?)`, id, a); err == nil {
 			s.invalNotice(ctx, a, id, e.ID, "jam:"+inst, m.Workspace.Name, e.Day)
 		}

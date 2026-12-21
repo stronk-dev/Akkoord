@@ -398,3 +398,84 @@ func TestDeleteAccountUnsharedFiles(t *testing.T) {
 	want(t, bas.do("GET", "/api/recordings/"+itoa(shared)+"/audio", nil, nil), 200)
 	want(t, bas.do("GET", "/api/media/"+itoa(photo.ID)+"/file?v=o", nil, nil), 200)
 }
+
+func TestPersonalLibrary(t *testing.T) {
+	ts, st, _ := setupMedia(t, 1<<22, 1<<30)
+	ws, _ := st.CreateWorkspace(t.Context(), "De Vinken")
+	a := joined(t, ts, st, ws, "Anna")
+	b := joined(t, ts, st, ws, "Bas")
+	solo := cardUpload(t, a, "Solo", fakeMP3(1500))
+	round := uploadRec(t, a, "Eigen ronde", false)
+	if round != solo.ID {
+		t.Fatal("fixture needs overlapping recording IDs")
+	}
+	card := map[string]any{"on": true, "name": "Anna", "sample_own": round}
+	// The same account owns it, but a band still holds it.
+	want(t, a.do("PUT", "/api/me/muzikantkaart", card, nil), 400)
+	if _, err := st.DB.Exec("UPDATE recordings SET workspace_id=NULL WHERE id=?", round); err != nil {
+		t.Fatal(err)
+	}
+	want(t, b.do("PUT", "/api/me/muzikantkaart", card, nil), 400)
+	card["sample_rec"] = solo.ID
+	want(t, a.do("PUT", "/api/me/muzikantkaart", card, nil), 400)
+	delete(card, "sample_rec")
+	want(t, a.do("PUT", "/api/me/muzikantkaart", card, nil), 200)
+	path := "/api/muzikanten/" + itoa(cardID(t, a)) + "/opname"
+	var list struct {
+		Recordings []ownRecView
+		Used       int64
+	}
+	want(t, a.do("GET", "/api/me/recordings?library=1", nil, &list), 200)
+	if len(list.Recordings) != 2 || list.Used != 1500 {
+		t.Fatalf("library = %+v", list)
+	}
+	for _, x := range list.Recordings {
+		if !x.Shareable || x.Selected == x.Upload || x.Shown != x.Selected {
+			t.Fatalf("unexpected selection %+v", x)
+		}
+		want(t, b.do("GET", x.Audio, nil, nil), 404)
+	}
+	// Both ids are 1. Old tabs address all rows by id alone.
+	var legacy ownList
+	want(t, a.do("GET", "/api/me/recordings", nil, &legacy), 200)
+	if len(legacy.Recordings) != 1 || legacy.Recordings[0].Name != "Eigen ronde" || legacy.Card != 1 {
+		t.Fatalf("legacy list %+v", legacy)
+	}
+	var picker struct{ Own ownList }
+	want(t, a.do("GET", "/api/me/muzikantkaart", nil, &picker), 200)
+	if len(picker.Own.Recordings) != 1 || picker.Own.Recordings[0].Name != "Solo" {
+		t.Fatalf("legacy card %+v", picker)
+	}
+	want(t, a.do("GET", "/api/me/muzikantkaart?library=1", nil, &picker), 200)
+	if len(picker.Own.Recordings) != 2 {
+		t.Fatalf("library card %+v", picker)
+	}
+	var ov struct {
+		Own     store.OwnSummary
+		Storage struct{ Bytes, Private int64 }
+	}
+	want(t, a.do("GET", "/api/me/overzicht", nil, &ov), 200)
+	if ov.Own.Recordings != 2 || ov.Own.Bytes != 21500 || ov.Storage.Bytes != 21500 || ov.Storage.Private != 1500 {
+		t.Fatalf("storage %+v", ov)
+	}
+	code, body, _ := b.raw("GET", path+"?dl=1", nil, nil)
+	if code != 200 || !bytes.Equal(body, fakeMP3(20000)[10:]) {
+		t.Fatalf("sample %d, %d bytes", code, len(body))
+	}
+	want(t, a.do("DELETE", "/api/me/muzikantkaart", nil, nil), 204)
+	want(t, b.do("GET", path, nil, nil), 404)
+	want(t, a.do("GET", "/api/me/recordings?library=1", nil, &list), 200)
+	if len(list.Recordings) != 2 || list.Recordings[0].Selected || list.Recordings[1].Selected {
+		t.Fatalf("after deleting card %+v", list)
+	}
+	want(t, a.do("PUT", "/api/me/muzikantkaart", card, nil), 200)
+	path = "/api/muzikanten/" + itoa(cardID(t, a)) + "/opname"
+	want(t, a.do("DELETE", "/api/me/recordings/"+itoa(round), nil, nil), 204)
+	want(t, b.do("GET", path, nil, nil), 404)
+	want(t, a.do("GET", solo.Audio, nil, nil), 200)
+	var mine struct{ Card store.MusicianCard }
+	want(t, a.do("GET", "/api/me/muzikantkaart", nil, &mine), 200)
+	if mine.Card.SampleOwn != 0 {
+		t.Fatal("deleted sample still selected")
+	}
+}

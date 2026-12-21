@@ -27,7 +27,6 @@ const CSS = `
 .bkreq .state{font-weight:600;color:var(--accent-text)}
 .bkkinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:2px 10px}
 .bkkinds label{display:flex;gap:6px;align-items:center;min-height:34px}
-.bklist{display:grid;gap:10px}
 ${CARD_CSS}`;
 let styled = false;
 function style() { if (styled) return; styled = true; const s = document.createElement('style'); s.textContent = CSS; document.head.append(s) }
@@ -57,11 +56,10 @@ export function askHtml(a: BandAsk, may: boolean): string {
       <div class="row"><button class="pri" data-answer="interesse">${icon('check')} Interesse</button><button data-answer="nietnu">Niet nu</button></div>
       <span class="small">Niet antwoorden = niet gevraagd. Interesse zet de datum als voorstel in de agenda: wie kan?</span>`
       : ask ? '<span class="small">Een lid van de band antwoordt.</span>' : ''}
-    ${a.card ? `<div class="row"><button data-card="${a.request}">${icon('list')} Afspraken van de avond</button></div><div data-cardbox="${a.request}"></div>` : ''}
   </article>`;
 }
 
-/** Bind the answer and card buttons of askHtml cards inside box. */
+/** Bind the answer buttons of askHtml cards inside box. */
 export function bindAsks(box: HTMLElement, after: () => void) {
   style();
   box.querySelectorAll<HTMLButtonElement>('[data-answer]').forEach(b => b.onclick = async () => {
@@ -74,28 +72,27 @@ export function bindAsks(box: HTMLElement, after: () => void) {
     toast(b.dataset.answer === 'interesse' ? 'Interesse gegeven. De datum staat als voorstel in de agenda.' : 'Genoteerd: niet nu.');
     after();
   });
-  box.querySelectorAll<HTMLButtonElement>('[data-card]').forEach(b => b.onclick = () => {
-    const slot = box.querySelector<HTMLElement>(`[data-cardbox="${b.dataset.card}"]`)!;
-    if (slot.innerHTML) { slot.innerHTML = ''; return }
-    void bandCard(slot, +b.dataset.card!);
-  });
 }
 
 /** The agreement card as a band sees it: all lines, its own to confirm. */
-export async function bandCard(slot: HTMLElement, id: number) {
+export async function bandCard(slot: HTMLElement, id: number, after: () => void) {
   style();
   const r = await api<{ card: EveningCard; may: boolean; band: number }>('GET', `/api/band/bemiddeling/${id}/card`, undefined, true);
+  if (!slot.isConnected) return;
   if (!r.ok) { slot.innerHTML = '<p class="small">De afspraken zijn niet (meer) te openen.</p>'; return }
   const { card: c, may, band } = r.j;
+  if (Number(slot.querySelector<HTMLElement>('.afcard')?.dataset.rev ?? 0) > c.rev) return;
   const mine = (l: { party: string; band?: number }) => l.party === 'band' && l.band === band;
-  slot.innerHTML = cardHtml(c, { mine, canConfirm: l => may && mine(l), cancellable: l => may && mine(l) && !c.cancelled_at, links: true });
+  slot.innerHTML = cardHtml(c, { mine, canConfirm: l => may && mine(l) && !c.cancelled_at, cancellable: l => may && mine(l) && !c.cancelled_at, links: true });
   const post = async (path: string, body: object) => {
     const x = await api('POST', `/api/band/bemiddeling/${id}/${path}`, body, true);
     if (!x.ok) toast(x.status === 409 ? 'De afspraken zijn intussen gewijzigd. Bekijk ze opnieuw.' : 'Dat lukte niet.', 6000, 'shake');
     else mascot('nod');
-    await bandCard(slot, id);
+    if (!slot.isConnected) return;
+    if (!x.ok) void bandCard(slot, id, after);
+    after();
   };
-  slot.querySelectorAll<HTMLButtonElement>('[data-confirm]').forEach(b => b.onclick = () => post('confirm', { line: +b.dataset.confirm!, rev: c.rev }));
+  slot.querySelectorAll<HTMLButtonElement>('[data-confirm]').forEach(b => b.onclick = () => { b.disabled = true; void post('confirm', { line: +b.dataset.confirm!, rev: c.rev }) });
   slot.querySelectorAll<HTMLButtonElement>('[data-cancel]').forEach(b => b.onclick = () => {
     if (b.dataset.armed !== '1') {
       b.dataset.armed = '1'; b.textContent = 'Zeker afzeggen?';
@@ -106,7 +103,7 @@ export async function bandCard(slot: HTMLElement, id: number) {
   });
 }
 
-/** Bandinstellingen → Boekbaar, with the band's mediated evenings below. */
+/** Boekbaar is a setting. Requests appear on Vandaag, agreements on their gig. */
 export async function boekbaarSettings(el: HTMLElement) {
   style();
   const [r] = await Promise.all([api<{ boekbaar: Setting; kinds: [string, string][]; contacts: { id: number; name: string }[]; may: boolean }>('GET', '/api/band/boekbaar', undefined, true), loadRegions()]);
@@ -128,8 +125,7 @@ export async function boekbaarSettings(el: HTMLElement) {
       <div class="field-pair"><label class="field"><span>Contactpersoon voor bemiddeling</span><select name="contact"${dis}><option value="0">Kies…</option>${contacts.map(c => `<option value="${c.id}"${c.id === b.contact ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
         <label class="field"><span>Telefoon van de contactpersoon (mag leeg)</span><input name="contact_phone" type="tel" maxlength="30" value="${esc(b.contact_phone)}"${dis}></label></div>
       ${may ? '<div class="actions"><button class="pri">Bewaren</button></div>' : '<p class="small">Een lid van de band past dit aan.</p>'}
-    </form>
-    <h3>${icon('list')} Bemiddelingen</h3><div class="bklist" id="bkAsks"><p class="small">Laden…</p></div>`;
+    </form>`;
   const f = el.querySelector<HTMLFormElement>('#bkForm')!;
   f.onsubmit = async e => {
     e.preventDefault();
@@ -142,13 +138,4 @@ export async function boekbaarSettings(el: HTMLElement) {
     mascot('nod');
     toast(body.on ? 'Jullie zijn boekbaar via bemiddeling.' : 'Bewaard. Boekbaar staat uit.');
   };
-  await bandAsks(el.querySelector<HTMLElement>('#bkAsks')!);
 }
-
-async function bandAsks(box: HTMLElement) {
-  const r = await api<{ asks: BandAsk[]; may: boolean }>('GET', '/api/band/bemiddeling', undefined, true);
-  if (!r.ok) { box.innerHTML = '<p class="small">Niet bereikbaar.</p>'; return }
-  box.innerHTML = r.j.asks.map(a => askHtml(a, r.j.may)).join('') || '<p class="small">Nog geen vragen van een bemiddelaar.</p>';
-  bindAsks(box, () => void bandAsks(box));
-}
-

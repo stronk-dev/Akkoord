@@ -842,6 +842,52 @@ func askMember(ctx context.Context, q queryer, id, ws int64) Member {
 	return m
 }
 
+// applyGigLine mirrors only the band's slot and venue, in the same
+// transaction as its card. A manually edited start, venue, or set cue stays
+// independent. The set end itself is read from the line (planner.go).
+func applyGigLine(ctx context.Context, tx *sql.Tx, id, ws int64, prior, next string, first bool) (Event, error) {
+	var e Event
+	var place, town, start, cue string
+	err := tx.QueryRowContext(ctx, `SELECT e.id,e.kind,e.state,e.day,e.part,coalesce(e.start,''),e.place,coalesce(json_extract(e.details,'$.set_start'),''),
+ r.start,r.place,r.town FROM evening_asks a JOIN evening_requests r ON r.id=a.request_id
+ JOIN events e ON e.id=a.event_id AND e.workspace_id=a.workspace_id
+ WHERE a.request_id=? AND a.workspace_id=? AND a.role='gekozen' AND e.kind='optreden' AND e.day=r.day AND e.state!='geschrapt' AND r.deleted_at IS NULL`, id, ws).
+		Scan(&e.ID, &e.Kind, &e.State, &e.Day, &e.Part, &e.Start, &e.Place, &cue, &start, &place, &town)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Event{}, nil
+	}
+	if err != nil {
+		return Event{}, err
+	}
+	if prior == "" {
+		prior = start
+	}
+	if next == "" {
+		next = start
+	}
+	start = e.Start
+	if start == prior {
+		start = next
+	}
+	if !first || place == "" || e.Place != town {
+		place = e.Place
+	}
+	if cue != "" && cue != prior {
+		next = cue
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE events SET start=?,place=?,details=json_set(details,'$.set_start',?),rev=rev+1,updated_at=? WHERE id=? AND workspace_id=?`, nullable(start), place, next, now(), e.ID, ws)
+	if err != nil {
+		return Event{}, err
+	}
+	if !first {
+		m := askMember(ctx, tx, id, ws)
+		if m.ID != 0 {
+			err = logChange(ctx, tx, m, e.Day, e.Part, "gewijzigd", e.Kind)
+		}
+	}
+	return e, err
+}
+
 // ---------- the proposal ----------
 
 // ProposalBand is a picked band with its line.
@@ -885,13 +931,13 @@ func (s *Store) SendProposal(ctx context.Context, a Actor, id int64, p Proposal)
 		if err != nil {
 			return err
 		}
-		picked := map[int64]bool{}
+		picked := map[int64]ProposalBand{}
 		for _, b := range p.Bands {
 			ok := slices.ContainsFunc(asks, func(x Ask) bool { return x.Band == b.Band && x.Answer == "interesse" })
-			if !ok || picked[b.Band] {
+			if _, exists := picked[b.Band]; !ok || exists {
 				return ErrNotCandidate
 			}
-			picked[b.Band] = true
+			picked[b.Band] = b
 		}
 		pos := 0
 		line := func(party string, ws int64, label, start, end string, fee int64, note, included string, confirmed bool) error {
@@ -935,12 +981,16 @@ func (s *Store) SendProposal(ctx context.Context, a Actor, id int64, p Proposal)
 		}
 		for _, x := range asks {
 			m := askMember(ctx, tx, id, x.Band)
+			b, chosen := picked[x.Band]
 			switch {
-			case picked[x.Band]:
+			case chosen:
 				if _, err := tx.ExecContext(ctx, `UPDATE evening_asks SET role = 'gekozen' WHERE request_id = ? AND workspace_id = ?`, id, x.Band); err != nil {
 					return err
 				}
 				if err := moveEvent(ctx, tx, m, x.Event, "optie"); err != nil {
+					return err
+				}
+				if _, err := applyGigLine(ctx, tx, id, x.Band, "", b.SetStart, true); err != nil {
 					return err
 				}
 			case x.Answer == "interesse":
@@ -994,6 +1044,8 @@ type CardLine struct {
 
 // EveningCard is the agreement card of an evening.
 type EveningCard struct {
+	wishes      string     // ForBand exposes the request only to an active line
+	Wishes      string     `json:"wishes,omitempty"`
 	Request     int64      `json:"request"`
 	Kind        string     `json:"kind"`
 	Day         string     `json:"day"`
@@ -1034,7 +1086,7 @@ func (s *Store) eveningCard(ctx context.Context, q queryer, id int64) (EveningCa
 	if r.ProposalAt == 0 {
 		return EveningCard{}, ErrNotFound
 	}
-	c := EveningCard{Request: id, Kind: r.Kind, Day: r.Day, Start: r.Start, End: r.End, Town: r.Town, Place: r.Place, State: r.State, Rev: r.CardRev, Answer: r.Answer,
+	c := EveningCard{Request: id, Kind: r.Kind, wishes: r.Wishes, Day: r.Day, Start: r.Start, End: r.End, Town: r.Town, Place: r.Place, State: r.State, Rev: r.CardRev, Answer: r.Answer,
 		Buma: r.Buma, CancelTerms: r.CancelTerms, Mediator: r.Mediator, Rond: r.Rond, Cancelled: r.Cancelled, Replace: r.Replace, Lines: []CardLine{}}
 	q.QueryRowContext(ctx, `SELECT card_changed_at FROM evening_requests WHERE id = ?`, id).Scan(&c.Changed)
 	rows, err := q.QueryContext(ctx, `SELECT l.id, l.party, coalesce(l.workspace_id, 0), l.label, l.set_start, l.set_end, l.fee, l.fee_note, l.vat, l.included, l.fee_form, l.pay_status,
@@ -1101,6 +1153,7 @@ var moneyDiff = []string{"Gage ", "Gage-afspraak ", "Btw ", "Gageverklaring "}
 // The organiser and the mediator get the whole card.
 func (c EveningCard) ForBand(ws int64) EveningCard {
 	out := c
+	out.Wishes = ""
 	out.Lines = make([]CardLine, 0, len(c.Lines))
 	out.Total, out.CancelCost, out.OwnOnly = 0, nil, true
 	for _, l := range c.Lines {
@@ -1108,6 +1161,7 @@ func (c EveningCard) ForBand(ws int64) EveningCard {
 		if l.Party == "band" && l.Band == ws {
 			if l.Cancelled == 0 {
 				out.Total += l.Fee
+				out.Wishes = c.wishes
 			}
 			if l.Due != "" {
 				out.CancelCost = append(out.CancelCost, l.Due)
@@ -1154,8 +1208,10 @@ type LineEdit struct {
 // (ErrStale with the current card otherwise). Any change but the payment
 // status clears that line's confirmation and records old → new; the other
 // lines stay confirmed. A rond card goes back to afspraken.
-func (s *Store) UpdateLine(ctx context.Context, id, lineID, baseRev int64, e LineEdit) (EveningCard, error) {
+func (s *Store) UpdateLine(ctx context.Context, id, lineID, baseRev int64, e LineEdit) (EveningCard, []int64, error) {
 	var stale bool
+	var gig Event
+	var ws int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		c, err := s.eveningCard(ctx, tx, id)
 		if err != nil {
@@ -1229,13 +1285,26 @@ func (s *Store) UpdateLine(ctx context.Context, id, lineID, baseRev int64, e Lin
 			confirmedAt, confirmedBy, changed, lineID); err != nil {
 			return err
 		}
+		if reset && old.Party == "band" && old.Cancelled == 0 {
+			ws = old.Band
+			gig, err = applyGigLine(ctx, tx, id, ws, old.SetStart, nw.SetStart, false)
+			if err != nil {
+				return err
+			}
+		}
 		return s.afterCardChange(ctx, tx, id)
 	})
 	c, _ := s.EveningCard(ctx, id)
 	if stale {
-		return c, ErrStale
+		return c, nil, ErrStale
 	}
-	return c, err
+	var notified []int64
+	if err == nil && gig.ID != 0 {
+		// The mediator is outside the band. Tell everyone without
+		// attributing the change to whoever answered the original ask.
+		notified = s.NotifyEventChange(ctx, Member{Workspace: Workspace{ID: ws}}, gig, "changed")
+	}
+	return c, notified, err
 }
 
 func orDash(s string) string {
@@ -1615,6 +1684,9 @@ func (s *Store) AddBandLine(ctx context.Context, id int64, b ProposalBand) (Even
 			return err
 		}
 		if err := moveEvent(ctx, tx, askMember(ctx, tx, id, b.Band), event, "optie"); err != nil {
+			return err
+		}
+		if _, err := applyGigLine(ctx, tx, id, b.Band, "", b.SetStart, true); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE evening_requests SET replace_needed = 0 WHERE id = ?`, id); err != nil {

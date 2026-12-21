@@ -147,6 +147,11 @@ try {
   check(await p.until(`const r=document.querySelector('${rec(zid)}');return !!r&&!r.querySelector('input')&&r.textContent.includes('kelder bewaart de opnames al')&&!!r.querySelector('a[data-goto="${kid}"]')`, 10000),
     'one machine per data class: zolder says kelder has it, with a link, and no control');
   check(JSON.parse(cli('list', '-json')).find(m => m.name === 'kelder').duties.join() === 'class:recordings', 'admin machine list shows the duty');
+  check(await p.until(`return !!document.querySelector('${rec(kid)} [data-move-steps]')?.textContent.trim()`), 'storage steps are on the holder’s checklist');
+  await p.click(`${box(kid)} [data-machine-retire]`);
+  check(await p.until(`const d=document.querySelector('#admMachinePlan[open]');return !!d?.querySelector('[value="class:recordings"]')&&!d.querySelector('[value="approve"]')`),'the retirement plan links to the required return and cannot detach a holder');
+  await p.click('#admMachinePlan [value="class:recordings"]');
+  check(await p.until(`return !document.querySelector('#admMachinePlan') && !!document.querySelector('${rec(kid)}.flash')`),'reviewing a blocked step returns to its recording row');
   await fits(p, 'with duties');
   if (process.env.E2E_SHOTS) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await p.ev(`document.querySelector('${linked}').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(200); await p.shot(`${process.env.E2E_SHOTS}/machinelink-duties-${w}.png`) }
   await p.size(1440, 900);
@@ -285,7 +290,7 @@ try {
 
   // ---- Uitfaseren: zolder has nothing on it, so it goes cleanly ----
   await p.click(`${box(zid)} [data-machine-retire]`);
-  check(await p.until(`return document.querySelector('.dlg[open]')?.textContent.includes('Er staat niets meer op')`), 'retiring zolder checks first and asks');
+  check(await p.until(`return document.querySelector('#admMachinePlan[open]')?.textContent.includes('Er staat niets meer op')&&document.querySelector('#admMachinePlan .pri').textContent==='Loskoppelen'`), 'retiring zolder checks first and asks');
   await p.click('.dlg[open] .pri');
   check(await p.until(`return document.querySelector('#admMachineGone [data-machine="${zid}"]')?.dataset.status==='revoked'`, 10000), 'zolder is retired');
   check(await (async () => { for (let i = 0; i < 40; i++) { if (zolder.log.includes('access refused')) return true; await sleep(250) } return false })(), 'zolder is disconnected', zolder.log);

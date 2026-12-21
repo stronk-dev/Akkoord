@@ -227,13 +227,13 @@ try {
     await A.go('/setlijsten/' + set.id);
     await A.until(`return !!document.querySelector('#lMain [data-a=listen]')`);
     await A.click('#lMain [data-a=listen]');
-    await A.until('return !recMini.hidden && !recAudio.paused');
+    await A.until('return !recMini.hidden && !plAudio.paused');
     await A.click('#recMini [data-m=expand]'); await button('full');
     check(await A.until(`return ${ratingKey}==='${first}' && document.querySelectorAll('#pfPanel [data-item]').length===2
-      && pfPanel.textContent.includes('${note}') && pfPanel.textContent.includes('Referentie-take van de band') && recAudio.src.includes('/recordings/${rated.recording}/')`),
+      && pfPanel.textContent.includes('${note}') && pfPanel.textContent.includes('Referentie-take van de band') && plAudio.src.includes('/recordings/${rated.recording}/')`),
       'setlist Luisteren opens the exact rated reference and its queue');
     await A.click('#pfPanel [data-item="1"]');
-    check(await A.until(`return ${ratingKey}==='${other.key}' && !pfPanel.textContent.includes('${note}') && recAudio.src.includes('/recordings/${other.recording}/')`), 'setlist selection changes audio and ballot together');
+    check(await A.until(`return ${ratingKey}==='${other.key}' && !pfPanel.textContent.includes('${note}') && plAudio.paused && plAudio.src.includes('/recordings/${other.recording}/')`), 'setlist selection changes audio and ballot together');
   }
   // A full session has both real chapters and time between them. The
   // recording is deliberately shared only after checking source privacy.

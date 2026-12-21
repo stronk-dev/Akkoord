@@ -90,6 +90,15 @@ export const landing = () => !app.me && here() === '/' && !shareHash();
 export const gated = () => !app.me && here() !== '/' && !OPEN.test(here()) && !shareHash();
 /** The landing page's "Ik heb een uitnodiging" (or Ik → Inloggen) asked for the dialog. */
 let asked = false;
+const onInvitation = () => /^\/i\//.test(here()) && !!document.getElementById('inbLogin');
+let restoreInvite = '';
+/** The twelve-word recovery form lives in Ik. Keep the unfinished invitation
+ *  in memory for this tab only, never on a recovery URL or in browser storage. */
+export function returnToInvite() {
+  if (!restoreInvite) return false;
+  location.replace(restoreInvite);
+  return true;
+}
 
 const BEHIND = ['header.top', 'nav.rail', 'main', '#insp'];
 function inertBehind(on: boolean) { for (const s of BEHIND) { const e = document.querySelector<HTMLElement>(s); if (e) e.inert = on } }
@@ -98,8 +107,11 @@ function inertBehind(on: boolean) { for (const s of BEHIND) { const e = document
 export function drawLogin() {
   style();
   let el = document.getElementById('loginCard') as HTMLDialogElement | null;
-  if (!landing()) asked = false;
-  const show = (gated() || asked) && $('inbox').hidden;
+  if (restoreInvite && here() === restoreInvite && !app.me) $('inbox').hidden = false;
+  if (here() !== '/ik/account') restoreInvite = '';
+  const invitation = !app.me && onInvitation();
+  if (!landing() && !invitation) asked = false;
+  const show = (gated() || asked) && ($('inbox').hidden || invitation);
   if (!show) {
     if (el) { el.hidden = true; if (el.open) el.close() }
     inertBehind(false); stopAutofill(); if (!app.me && pairing) stopPairing(); return;
@@ -113,7 +125,10 @@ export function drawLogin() {
       const a = (e.target as HTMLElement).closest<HTMLElement>('[data-l]')?.dataset.l;
       if (a === 'pair') startPairing();
       if (a === 'unpair') { stopPairing(); drawForm() }
-      if (a === 'restore') { history.pushState(null, '', '/ik/account'); dispatchEvent(new PopStateEvent('popstate')) }
+      if (a === 'restore') {
+        if (onInvitation()) { restoreInvite = location.pathname; $('inbox').hidden = true }
+        history.pushState(null, '', '/ik/account'); dispatchEvent(new PopStateEvent('popstate'));
+      }
       if (a === 'passkey') passkeyLogin();
       if (a === 'form') { showForm = true; drawForm() }
       if (a === 'forget') { forgetReclaim(); drawForm() }
@@ -149,7 +164,7 @@ function back() {
 }
 let showForm = false;
 /** Show the dialog again (from the Ik menu when signed out). */
-export function openLogin() { asked = true; drawLogin(); $<HTMLInputElement>('loginCode')?.focus() }
+export function openLogin() { asked = true; drawLogin(); if (!onInvitation()) $<HTMLInputElement>('loginCode')?.focus() }
 
 /** Signed out on an event page (from the public agenda /uitagenda): say why to sign in. */
 const sceneEvent = () => /^\/(?:overleg\/)?scene\/\d+\/?$/.test(here());
@@ -162,7 +177,7 @@ function drawForm() {
     <div class="loginHead"><h2 id="loginH"><akkoord-mascot data-react aria-hidden="true"></akkoord-mascot> ${t(ev ? 'login.titleEvent' : 'login.title')}</h2>${gated() ? '' : `<button type="button" data-l="close" id="loginClose">${t('login.back')}</button>`}</div>
     ${ev ? `<div id="loginScene">${icon('calendar')}<p>${t('login.eventNote')}</p></div>` : ''}
     ${crewInvite()?`<div id="loginScene">${icon('people')}<p>${t('login.crewNote')}</p></div>`:''}
-    <p class="small">${crewInvite()?'':t('login.codeHint') + ' '}${t('login.otherDevice')}</p>
+    <p class="small">${onInvitation() ? t('invite.return') + ' ' : crewInvite() ? '' : t('login.codeHint') + ' '}${t('login.otherDevice')}</p>
     <form id="loginForm"><input id="loginCode" aria-label="${t('login.code')}" placeholder="${t('login.code')}" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autocorrect="off" maxlength="300" required>
       <button class="pri">${t('login.submit')}</button></form>
     <div id="loginMsg" role="alert"></div>
@@ -332,7 +347,7 @@ function signedIn(me: Me) {
   if (!me?.workspace) { location.reload(); return }
   sessionStorage.setItem('akkoord.hello', t('login.hello', { name: me.name }));
   // Assigning the same fragment may only scroll the document, skipping startup.
-  if (crewInvite()) { location.reload(); return }
+  if (crewInvite() || onInvitation()) { location.reload(); return }
   const mine = (me.bands ?? [me.workspace]).some(b => b.slug === band());
   const deep = here() !== '/' && !OPEN.test(here());
   if (deep && (!band() || mine)) { location.assign(location.pathname + location.search + location.hash); return }
