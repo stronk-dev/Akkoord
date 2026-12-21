@@ -15,6 +15,10 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'release', what:'aanhang', page:'/scene/bands/2/r/9'}), '/scene/bands/2/r/9');
   assert.equal(noticePath({kind:'release', what:'aanhang'}), '/band/bandpagina#uitgaven');
   assert.equal(noticePath({kind:'scene-credit', page:'/scene/bands/4/r/5'}), '/scene/bands/4/r/5');
+  assert.equal(noticePath({kind:'scene-live', page:'/live/72'}), '/live/72');
+  for (const page of ['/live/0', '/live/6?key=abc', '//live/1', '/live/1/../2']) {
+    assert.equal(noticePath({kind:'scene-live', page}), '/scene/muzikanten');
+  }
   assert.equal(noticePath({kind:'scene-live', page:'/scene/bands/5/r/11'}), '/scene/bands/5/r/11');
   assert.equal(noticePath({kind:'scene-live', page:'/scene/muzikanten/3/r/8'}), '/scene/muzikanten/3/r/8');
   assert.equal(noticePath({kind:'scene-release', page:'/scene/muzikanten/3/r/8'}), '/scene/muzikanten/3/r/8');

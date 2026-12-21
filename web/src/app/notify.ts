@@ -26,7 +26,7 @@ export const NOTIFY_KINDS: [string, string, string][] = [
   ['events', 'Optreden of repetitie verplaatst of afgelast', ''],
   ['reminders', 'Herinneringen van je band', 'Als je nog niet hebt gestemd of je beschikbaarheid nog niet hebt ingevuld.'],
   ['wbw', 'Wie betaalde wat', 'Een uitgave met jou erin, een Betaling om te bevestigen.'],
-  ['volgen', 'Nieuw van wie je volgt', 'Een band of muzikant die je volgt brengt iets uit. Niet tussen 23:00 en 9:00.'],
+  ['volgen', 'Nieuw van wie je volgt', 'Een band of muzikant die je volgt brengt iets uit of gaat live. Niet tussen 23:00 en 9:00.'],
   // The server calls its admins (server/opsnotices.go): only admins see the row or get any.
   ['beheer', 'Serverpunten (beheer)', 'Een bandaanvraag of melding wacht, er is geen of een te oude back-up, een schijf raakt vol of een machine is offline.'],
 ];

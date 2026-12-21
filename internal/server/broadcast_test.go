@@ -325,6 +325,11 @@ func TestBroadcastEvening(t *testing.T) {
 	data := map[string]any{"visibility": "hub", "day": time.Now().Format(time.DateOnly), "part": "avond", "start": "20:00", "region": "utrecht", "venue": "Het Podium", "city": "Zeist", "kind": "open"}
 	var ev store.SceneEvent
 	want(t, f.host.do("POST", "/api/scene/avonden", data, &ev), 201)
+	var options broadcastOptions
+	want(t, f.host.do("GET", "/api/live/options", nil, &options), 200)
+	if len(options.Events) != 1 || options.Events[0].ID != ev.ID || options.Events[0].Place != "Het Podium" || options.Events[0].Slug != "" {
+		t.Fatalf("organizer choices %+v", options.Events)
+	}
 	settings := "/api/live/events/" + itoa(ev.ID)
 	want(t, f.member.do("PUT", settings, map[string]bool{"enabled": true}, nil), 404)
 	want(t, f.host.do("PUT", settings, map[string]bool{"enabled": true}, nil), 200)

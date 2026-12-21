@@ -306,6 +306,8 @@ func alertOf(n store.BandNotice) *Alert {
 		// fixed line, never the title, the note or a post's text.
 		a.Kind, a.Title = "volgen", clip(n.Band, 60)
 		switch {
+		case n.Kind == "scene-live" && n.What == "broadcast":
+			a.Body = a.Title + " is nu live"
 		case n.Kind == "scene-live":
 			a.Body = n.Band + " houdt nu een première"
 		case n.Kind == "scene-rec":

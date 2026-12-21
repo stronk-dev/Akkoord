@@ -180,6 +180,8 @@ func (s *Store) TransitionBroadcast(ctx context.Context, b LiveStream, to string
 	if to == "starting" && b.Started == 0 {
 		b.Started = now
 	}
+	firstSignal := to == "live" && b.Seen == 0 && b.Event == 0 && !b.Trial
+	lastSignal := (to == "stopping" || to == "ended") && b.State != "stopping" && b.Seen != 0 && b.Event == 0 && !b.Trial
 	if to == "live" {
 		b.Seen = now
 	}
@@ -191,7 +193,8 @@ func (s *Store) TransitionBroadcast(ctx context.Context, b LiveStream, to string
 			b.ReplayUntil = b.Stopped + 30*86400
 		}
 	}
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	var recipients []int64
+	err := s.tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE live_streams SET state=?,started_at=?,seen_at=?,stopped_at=?,replay_until=?,due=? WHERE id=? AND state=?`, to, b.Started, b.Seen, b.Stopped, b.ReplayUntil, now+10, b.ID, b.State)
 		if err != nil {
 			return err
@@ -211,8 +214,22 @@ func (s *Store) TransitionBroadcast(ctx context.Context, b LiveStream, to string
 			seconds = max(0, min(now, coalesceEnd(b.Stopped, now))-b.Started)
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE fw_objects SET state=?,seconds=?,remote_name=?,due=0 WHERE id=? AND state='ready'`, state, seconds, b.Object.Name, b.Object.ID)
+		if err == nil && (firstSignal || lastSignal) {
+			recipients, err = changeLiveNotices(ctx, tx, b.ID, firstSignal)
+		}
 		return err
 	})
+	if err == nil {
+		for _, acct := range recipients {
+			if firstSignal {
+				s.noticed(acct, 0, 0)
+			}
+			if s.BroadcastChanged != nil {
+				s.BroadcastChanged(acct)
+			}
+		}
+	}
+	return err
 }
 func coalesceEnd(stop, now int64) int64 {
 	if stop > 0 {
