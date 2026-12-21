@@ -2571,7 +2571,7 @@ export function positionSheet(p:{page:number;section:number;scroll?:number}){
 // fixed for the song once the leader has turned; the next song is cut again.
 interface ChunkSet { song: string; chunks: ChunkRange[]; code: string; binding: string; sizes: string; turned: boolean }
 let chunkSet: ChunkSet | null = null, chunkCur = 0, chunkScr: ChunkRange[] = [[0, 1]];
-let localTurn: { song: string; code: string; leader: number; at: number } | undefined;
+let localTurn: { song: string; leader: number; row: number } | undefined;
 const OVERLAP = 'akkoord.samen.overlap';
 const chunkSong = () => `${qi}|${songKey()}`;
 export const overlapOn = () => load<boolean>(OVERLAP, false);
@@ -2660,10 +2660,10 @@ function chunkStage(v: View): number {
   const scroll = settings.stageLayout === 'scroll', nt = viewNotation(v);
   // Scrolling reads top to bottom, one chunk after another; pages group as many chunks as fit.
   const scr = scroll ? cs.map((_, i): ChunkRange => [i, i + 1]) : chunkScreens(env, me, cs);
-  // Keep the locally chosen chunk through a reflow or a repeated cue.
-  // A change of song, breaks or leader position ends that local turn.
+  // Joining screens can change the breaks before the first leader turn.
+  // Remember rows in the song so those layout updates keep our place.
   const reading = !scroll && chunkMode() === 'follow' && localTurn?.song === chunkSet!.song &&
-    localTurn.code === chunkSet!.code && localTurn.leader === chunkCur ? localTurn.at : undefined;
+    localTurn.leader === cs[chunkCur]?.[0] ? screenAt(cs, localTurn.row) : undefined;
   if (reading === undefined) localTurn = undefined;
   chunkScr = scr;
   // One text size for every screen of the song: the largest each of them allows, as the solo Podium does.
@@ -2761,7 +2761,7 @@ function chunkGo(d: number): boolean {
   const to = stagePage + d;
   if (to >= 0 && to < stagePages) {
     localTurn = to === screenAt(chunkScr, chunkCur) ? undefined :
-      { song: chunkSet.song, code: chunkSet.code, leader: chunkCur, at: chunkScr[to][0] };
+      { song: chunkSet.song, leader: chunkSet.chunks[chunkCur][0], row: chunkSet.chunks[chunkScr[to][0]][0] };
     turnTo(to);
   }
   return true;
@@ -2780,7 +2780,7 @@ function chunkCue(p: { chunk?: number; chunks?: string }): boolean {
   const id = chunkSong(), changed = chunkSet?.song !== id || chunkSet.code !== p.chunks;
   chunkSet = { song: id, chunks: cs, code: p.chunks!, binding: '', sizes: '', turned: false };
   chunkCur = Math.max(0, Math.min(cs.length - 1, p.chunk ?? 0));
-  if (changed) { localTurn = undefined; stageRender() }
+  if (changed) stageRender()
   else if (previous !== chunkCur) chunkShow();
   return true;
 }
