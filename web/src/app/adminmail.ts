@@ -107,6 +107,10 @@ export async function drawMailAdmin(box: HTMLElement, adm: Fetch, saved: (r: Api
     wire();
   };
   const put = async (body: Record<string, unknown>, ok: string) => {
+    // Every use shares this revision. The optimistic checkmark is visible
+    // before the response brings back the next revision. Only draw() with
+    // the saved state (or the previous state on failure) unlocks the form.
+    box.querySelector<HTMLFieldSetElement>('#admMailUse fieldset')!.disabled = true;
     const res = await adm<MailStatus>('PUT', '/api/admin/mail', { rev: s.rev, ...body });
     if (res.status === 409 && (res.j as any)?.test) { draw(icon('warn') + ` ${uiText('uiBeheer.stuurEerstEenTestmailDie')}`); return }
     if (res.status === 400 && (res.j as any)?.local) { draw(icon('warn') + ` ${uiText('uiBeheer.zonderVersleutelingKanAlleenNaar')}`); return }

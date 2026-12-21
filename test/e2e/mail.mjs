@@ -101,8 +101,14 @@ try {
   check(await A.until(`return document.querySelector('#admMailDomainOut [data-check=dkim]')?.dataset.state==='missing'`, 8000), 'an unknown selector: DKIM Ontbreekt');
   check(await A.until(`const f=document.querySelector('#admMailUse fieldset');return f&&!f.disabled`), 'after the test, the uses can be switched on');
   for (const name of ['notices', 'digest', 'recovery', 'organisers']) { // a live admin event may redraw the tab in between: wait for the box
-    await A.until(`const c=document.querySelector('#admMailUse [name=${name}]');if(!c||c.closest('fieldset').disabled)return false;if(!c.checked){c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))}return true`);
-    check(await A.until(`return document.querySelector('#admMailUse [name=${name}]')?.checked&&(await (await fetch('/api/admin/mail')).json()).${name}`), 'switched on: ' + name);
+    const change = await A.until(`const c=document.querySelector('#admMailUse [name=${name}]');
+      if(!c||c.matches(':disabled'))return false;
+      if(c.checked)return {already:true};
+      c.click();
+      return {locked:c.matches(':disabled')}`);
+    check(change?.already || change?.locked, 'another use waits for the saved revision: ' + name, change);
+    check(await A.until(`const c=document.querySelector('#admMailUse [name=${name}]');
+      return c?.checked&&c.defaultChecked&&!c.matches(':disabled')&&(await (await fetch('/api/admin/mail')).json()).${name}`), 'switched on: ' + name);
   }
   check(await A.until(`return document.querySelector('#admMail')?.dataset.state==='Aan'`), 'the box reads Aan');
   if (SHOTS) { await A.ev(`document.getElementById('admMailBox')?.scrollIntoView()`); await A.shot(join(SHOTS, 'mail-admin-1440.png')) }
