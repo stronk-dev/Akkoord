@@ -200,9 +200,9 @@ try {
     check(await A.until(`return document.getElementById('src').value.split('\\n')[${r10}]==='Am       F'`), 'editor menu on a bar: remove it', await ln(r10));
     const hr = (await val()).split('\n').indexOf('[Refrein]');
     await right(at(hr, 3));
-    it = await ctxItems();
+    it = await A.until(`return document.querySelector('#secBar:not([hidden])')&&[...document.querySelectorAll('#secBar button')].map(b=>b.textContent)`);
     check(['Sectie een regel eerder laten beginnen', 'Sectie een regel later laten beginnen'].every(x => it?.some(i => i.startsWith(x))), 'editor menu on a header: start a line earlier / later', it);
-    await pick('Sectie een regel later');
+    await A.ev(`[...document.querySelectorAll('#secBar button')].find(b=>b.textContent.startsWith('Sectie een regel later')).click()`);
     check(await A.until(`return document.getElementById('src').value===${JSON.stringify(SEC_UP)}`), 'editor menu: the section starts a line later', await val());
     await right(at(9, 11));
     it = await ctxItems();
@@ -492,6 +492,13 @@ try {
     check(await A.until(`return document.getElementById('src').value.split('\\n')[6]==='| Em |  C   | D |'`), 'bar drag on a chord-only line: one column left, C and D keep their columns', await row(6));
 
     // Section boundary: drag the [Refrein] header up one line; "| G | C |" joins Refrein.
+    if (await A.ev("return document.getElementById('vSongs').dataset.edit!=='1'")) {
+      const readHead=await el('#pages .ak-sh[data-hr="9"]');
+      await mouse('mouseMoved',readHead,0);
+      check(await A.ev(`const h=document.querySelector('#pages .ak-sh[data-hr="9"]');return getComputedStyle(h).cursor!=='ns-resize'`),'reading has no section drag handle');
+      await A.click('#pEdit');
+      await A.until("return document.getElementById('vSongs').dataset.edit==='1'");
+    }
     let hd = await el('#pages .ak-sh[data-hr="9"]');
     check(await A.until(`const h=document.querySelector('#pages .ak-sh[data-hr="9"]');return !!h && getComputedStyle(h).userSelect==='none'`), 'section header: not text-selectable (a drag handle)');
     await mouse('mouseMoved', hd, 0); await sleep(150);
@@ -526,14 +533,14 @@ try {
     check(await A.until(`return document.getElementById('src').value.split('\\n')[10]==='Am       F'`), 'menu on a bar: remove it', await row(10));
     hd = await el('#pages .ak-sh[data-hr="8"]');
     await mouse('mousePressed', hd, 2, 'right'); await mouse('mouseReleased', hd, 0, 'right');
-    const hItems = await A.until(`return document.querySelector('.ctx') && [...document.querySelectorAll('.ctx button')].map(b=>b.textContent)`);
+    const hItems = await A.until(`return document.querySelector('#secBar:not([hidden])') && [...document.querySelectorAll('#secBar button')].map(b=>b.textContent)`);
     check(['Sectie een regel eerder laten beginnen', 'Sectie een regel later laten beginnen'].every(x => hItems?.some(i => i.startsWith(x))), 'menu on a section header: start a line earlier / later', hItems);
-    await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Sectie een regel later')).click()`);
+    await A.ev(`[...document.querySelectorAll('#secBar button')].find(b=>b.textContent.startsWith('Sectie een regel later')).click()`);
     check(await A.until(`return document.getElementById('src').value.split('\\n')[9]==='[Refrein]'`), 'menu: the section starts a line later', await src());
     check(await saved2(), 'menu edits: saved');
 
-    // Touch (iPad): a long press picks the header up, then it drags; and a bar.
-    await A.size(1024, 1366);
+    // Landscape tablet with both the editor and sheet visible. A held header or bar can be dragged.
+    await A.size(1366, 1024);
     await A.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await sleep(400);
     hd = await el('#pages .ak-sh[data-hr="9"]');

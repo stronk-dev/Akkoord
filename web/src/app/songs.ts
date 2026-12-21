@@ -3537,7 +3537,6 @@ function bind() {
       return r.grip ? { svg: dia({ ...r.grip, n: showChord(sym, notation()) }, { ...look(), ghost: orn }), label: (r.source === 'section' ? `gekozen voor ${sec}` : SRC_LABEL[r.source]) + simpleTip(r.grip) + (orn.length ? ` · blauw = versiering (h hammer-on, p pull-off)` : '') } : null;
     },
     pick: (sym, sec, force) => chordPanel(sym, sec, force),
-    sectionGrips(sec) { view.focus = sec; setMode('grips') },
     chords: () => song.chords,
     warnings: () => song.warnings,
     chordMenu: (row, tok, x, y, extra) => ctxMenu(x, y, [{ label: tokenize(src().value.split('\n')[row])[tok]?.text ?? '' }, ...chordItems(edHost, row, tok), ...(extra.length ? ['-' as const, ...extra] : [])]),
@@ -3548,10 +3547,9 @@ function bind() {
       if (!name || kant.open) return false;
       if (secBarJustClosed(`ed|${row}`)) return true; // the second click closes it
       const find = () => document.querySelector<HTMLElement>(`#pages .ak-sh[data-hr="${row}"]`)?.closest<HTMLElement>('[data-sec]') ?? null;
-      openSecBar(sectionModel(row, name, dividerItems(() => src().value, { kind: 'head', row }, next => sheetEdit(next))), find, `ed|${row}`, rect);
+      openSecBar(editingSections() ? editModel(row, name, dividerItems(() => src().value, { kind: 'head', row }, next => sheetEdit(next))) : readModel(row,name), find, `ed|${row}`, rect);
       return true;
     },
-    fillIn: row => { const s = parseSong(src().value), i = s.sections.findIndex(x => headRow.get(x) === row); void fillStart(i >= 0 ? { sections: [i] } : {}) },
     toolTap: (row, end) => { tools?.tap(row, end) },
   });
   // Uitlijnen from the editor toolbar: the line under the caret (or its section's first line).
@@ -3673,52 +3671,53 @@ function bind() {
       { label: 'Kanttekening weghalen', icon: 'x', danger: true, run: () => sheetEdit(removeKant(src().value, has.row)) }];
     return [{ label: 'Kanttekening', icon: 'pencil', hint: head ? 'Een notitie in de kantlijn naast deze sectie: fuzz aan, rustig opbouwen' : 'Een notitie in de kantlijn naast deze regel; tik daarna op een andere regel voor meer', run: () => kant.start(row) }];
   };
-  /**
-   * The section's tools (UX §4ai): Kanttekening first, then this section's own steps, its
-   * grips (folded without a chord instrument), and moving it. One model for both the panel
-   * a header tap opens (secbar.ts, P53: the four common ones as tiles) and the full menu of
-   * a long press or right click (P50's grouped menu). Every item says in a few words what it does.
-   */
-  const sectionModel = (head: HTMLElement | number | null, s: string, extra: CtxItem[], kt?: CtxItem[]): SecModel => {
-    const ed = edHost.editable();
-    const si = song.sections.findIndex(x => x.name === s);
-    const sh = typeof head === 'number' ? document.querySelector<HTMLElement>(`#pages .ak-sh[data-hr="${head}"]`) : head;
-    const ln = (sh?.closest<HTMLElement>('[data-sec]') ?? document.querySelector<HTMLElement>(`#pages [data-sec="${CSS.escape(s)}"]`))?.querySelector<HTMLElement>('.ak-cl[data-ln]')?.dataset.ln;
-    const hr = typeof head === 'number' ? head : sh ? +sh.dataset.hr! : undefined;
-    const kant0 = [...(kt ?? (hr !== undefined ? kantItems(hr, true) : []))] as SecItem[];
-    if (kant0[0] && kt === undefined) kant0[0] = { ...kant0[0], top: 'Kanttekening' };
+  const titleAt = (name:string, row:number) => ({
+    name, remark: song.sections.find(x => headRow.get(x) === row)?.remark,
+  });
+  const readModel = (hr:number, s:string): SecModel => {
     const [work, drill] = practiceCtx(s) as SecItem[];
+    const [note] = kantItems(hr,true) as SecItem[];
+    return { ...titleAt(s,hr), note:kant.ofHead(hr)?.text, groups:[{label:'',items:[
+      ...(drill ? [{...drill, top:'Oefenen'}] : []),
+      ...(work ? [{...work, top:'Werklijst', ...practiceTile(s,openParts ?? [])}] : []),
+      ...(note ? [{...note, top:'Kanttekening'}] : []),
+    ]}] };
+  };
+  const editModel = (hr:number, s:string, extra:CtxItem[]): SecModel => {
     const own: SecItem[] = [
-      ...(work ? [{ ...work, top: 'Werklijst', ...practiceTile(s, openParts ?? []) }] : []),
-      ...(drill ? [{ ...drill, top: 'Oefenen' }] : []),
-      ...(hr !== undefined && ed ? [
         { label: 'Herhalen', icon: 'repeat', hint: 'Direct erna nog een keer spelen, zonder de regels opnieuw te schrijven', run: () => { const n = repeatSection(src().value, hr); if (n) sheetEdit(n); else toast('Deze sectie kan hier niet herhaald worden.', 4000) } },
         { label: 'Dupliceren', icon: 'copy', hint: 'Een kopie eronder om aan te passen, zoals een tweede couplet', run: () => { const n = duplicateSection(src().value, hr); if (n) sheetEdit(n) } },
-      ] : []),
-      ...(si >= 0 && ed ? [{ label: `Aanvullen in ${s}…`, icon: 'fill', hint: 'Ontbrekende akkoorden of tekst voor alleen deze sectie laten voorstellen', run: () => void fillStart({ sections: [si] }) }] : []),
-      ...(ln !== undefined && ed ? [{ label: 'Uitlijnen…', icon: 'align', hint: 'Akkoorden van deze sectie op de juiste lettergreep zetten', run: () => openAlign(edHost, +ln) }] : []),
     ];
+    const move = (dir: -1 | 1): SecItem[] => moveSection(src().value, hr, dir) !== null
+      ? [{ label: dir < 0 ? 'Sectie omhoog' : 'Sectie omlaag', icon: dir < 0 ? 'up' : 'down', hint: dir < 0 ? 'Deze sectie voor de vorige zetten' : 'Deze sectie na de volgende zetten', run: () => { const n = moveSection(src().value, hr, dir); if (n) sheetEdit(n) } }] : [];
+    return {
+      ...titleAt(s,hr),
+      groups:[{label:'',items:own},{label:'Verplaatsen',items:[...move(-1),...move(1),...extra.filter((x):x is SecItem=>x!=='-'&&!!x.run)]}],
+      rename:(name,remark)=>{const n=renameSection(src().value,hr,name,remark);if(n)sheetEdit(n)},
+    };
+  };
+  const editingSections = () => view.edit && !followedPane && edHost.editable();
+  const headerPanel = (sh:HTMLElement, at:{x:number;y:number;keyboard?:boolean}, toggle=false) => {
+    const box=sh.closest<HTMLElement>('[data-sec]'), s=box?.dataset.sec, hr=sh.dataset.hr!;
+    if(!box || !s || document.body.classList.contains('tooling')) return null;
+    const key=`${hr}|${box.dataset.o??''}`;
+    if(toggle && secBarJustClosed(key)) return null;
+    const model = editingSections() ? editModel(+hr,s,sheetItems(sh,at)) : readModel(+hr,s);
+    if(at.keyboard) return secMenu(model);
+    const find = () => [...document.querySelectorAll<HTMLElement>('#pages [data-sec]')].find(x => x.dataset.sec === s && x.dataset.o === box.dataset.o && x.querySelector(`.ak-sh[data-hr="${hr}"]`)) ?? null;
+    openSecBar(model,find,key);
+    return true as const;
+  };
+  // A line keeps its own menu, including the collection action for its section.
+  const lineMenu = (s:string, extra:CtxItem[], kt:CtxItem[]):CtxItem[] => {
     const grips: SecItem[] = [
       { label: 'Grepen in de tabel', icon: 'layout', hint: 'Per akkoord een andere greep kiezen voor deze sectie', run: () => { view.focus = s; saveView(); setPanes({ edit: true, tab: 'grips' }); drawMatrix() } },
       { label: 'Grepen uit collectie…', icon: 'layers', hint: 'Grepen uit een eigen collectie die bij deze akkoorden past', run: () => sectionPanel({ title: song.title, song, section: s, write: openSheetWrite() }) },
     ];
     const fold = folded({ needs: 'chords' }, myPlays());
-    if (!fold) grips[0] = { ...grips[0], top: 'Grepen' };
-    const move = (dir: -1 | 1): SecItem[] => hr !== undefined && ed && moveSection(src().value, hr, dir) !== null
-      ? [{ label: dir < 0 ? 'Sectie omhoog' : 'Sectie omlaag', icon: dir < 0 ? 'up' : 'down', hint: dir < 0 ? 'Deze sectie voor de vorige zetten' : 'Deze sectie na de volgende zetten', run: () => { const n = moveSection(src().value, hr, dir); if (n) sheetEdit(n) } }] : [];
-    const sec = song.sections.find(x => headRow.get(x) === hr) ?? song.sections[si];
-    return {
-      name: s, remark: sec?.remark, note: hr !== undefined ? kant.ofHead(hr)?.text : undefined,
-      groups: [
-        { label: '', items: kant0 },
-        { label: 'Deze sectie', items: own },
-        { label: 'Grepen', items: fold ? [{ label: 'Meer', icon: 'dots', hint: 'Grepen kiezen (voor gitaar)', sub: grips }] : grips },
-        { label: 'Verplaatsen', items: [...move(-1), ...move(1), ...extra] },
-      ],
-      rename: hr !== undefined && ed ? (name, remark) => { const n = renameSection(src().value, hr, name, remark); if (n) sheetEdit(n) } : undefined,
-    };
+    return [{label:s},...kt,...practiceCtx(s),'-',{label:'Grepen'},
+      ...(fold ? [{label:'Meer',icon:'dots',hint:'Grepen kiezen (voor gitaar)',sub:grips}] : grips),...extra];
   };
-  const sectionCtx = (sh: HTMLElement | null, s: string, extra: CtxItem[], kt?: CtxItem[]): CtxItem[] => secMenu(sectionModel(sh, s, extra, kt));
   // Verbeteren from the sheet (P58 B12): a long press (pen or finger) on a chord or a line, one
   // tap on Akkoord/Regel aanpassen, and the editor is open with the caret on that line, the
   // chord's own column for a chord. The text stays the source of truth; Scribble writes there.
@@ -3733,13 +3732,14 @@ function bind() {
     const ln = el.classList.contains('ak-ly') ? (el.previousElementSibling as HTMLElement | null)?.dataset.ln : undefined;
     return ln !== undefined ? { row: +ln + 1, col: 0 } : null; // the lyric under it
   };
-  const pagesCtx = (t: HTMLElement, at: { x: number; y: number }): CtxItem[] | null => {
+  const pagesCtx = (t: HTMLElement, at: { x: number; y: number; keyboard?:boolean }): CtxItem[] | true | null => {
     if (document.body.classList.contains('inking') || kant.open) return null; // drawing, or picking lines
+    const sh = t.closest<HTMLElement>('.ak-sh[data-hr]');
+    if (sh) return headerPanel(sh, at);
     const extra = sheetItems(t, at);
     if (extra[0] && !('run' in extra[0])) return extra; // a bar: its own menu
-    const row = kantRow(t), sh = t.closest<HTMLElement>('.ak-sh[data-hr]');
+    const row = kantRow(t);
     const s = t.closest<HTMLElement>('[data-sec]')?.dataset.sec;
-    if (sh && s) return sectionCtx(sh, s, extra);
     const kt: CtxItem[] = row !== undefined ? kantItems(row, false) : [];
     const ed = edHost.editable(), fl = ed ? fixLine(t) : null;
     const c = chordOf(t); if (c && !$('vSongs').classList.contains('transformed')) {
@@ -3753,10 +3753,7 @@ function bind() {
     }
     if (fl) kt.unshift({ label: 'Regel aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor op deze regel', run: () => fixAt(fl.row, fl.col) });
     if (!s) return null;
-    // A long press in a section's body (a lyric line or between lines): the section's own
-    // menu, with the line's Kanttekening in place of the header's.
-    const head = t.closest<HTMLElement>('[data-sec]')?.querySelector<HTMLElement>('.ak-sh[data-hr]') ?? null;
-    return sectionCtx(head, s, extra, row !== undefined ? kt : undefined);
+    return lineMenu(s, extra, kt);
   };
   onCtx($('pages'), pagesCtx, 'Blad', { sheet: true });
   onCtx($('gm'), matrixCtx);
@@ -3812,23 +3809,19 @@ function bind() {
     const sh = t.closest<HTMLElement>('#pages .ak-sh[data-hr]');
     // An editing tool (body.tooling) takes a header tap as its target: no panel then.
     if (!sh || kant.open || e.defaultPrevented || document.body.classList.contains('inking') || document.body.classList.contains('tooling')) return;
-    const box = sh.closest<HTMLElement>('[data-sec]'), s = box?.dataset.sec, hr = sh.dataset.hr!, key = `${hr}|${box?.dataset.o ?? ''}`;
-    if (!box || !s || secBarJustClosed(key)) return;
-    // A tap on a header opens its panel (secbar.ts); a second tap closes it.
-    const extra = sheetItems(sh, { x: e.clientX, y: e.clientY }).filter(x => x !== '-' && 'run' in x);
-    const find = () => [...document.querySelectorAll<HTMLElement>('#pages [data-sec]')].find(x => x.dataset.sec === s && x.dataset.o === box.dataset.o && x.querySelector(`.ak-sh[data-hr="${hr}"]`)) ?? null;
-    openSecBar(sectionModel(sh, s, extra), find, key);
+    headerPanel(sh,{x:e.clientX,y:e.clientY},true);
   });
   on('route', closeSecBar);
   on('me', closeSecBar);
   const text0 = () => text();
   const drag = bindSheetDrag($('pages'), {
     can: () => edHost.editable(),
+    canHeader: editingSections,
     move: (row, tok, to) => { moveChordAt(row, tok, to) },
     text: () => src().value,
     // A kanttekening (and its undo) also lands while the editor is paused for my own key view.
     apply: next => (!kantLock() && onlyKantChanged(src().value, next) ? applyNotes : applySource)(next),
-    menu: (t, x, y) => { const items = pagesCtx(t, { x, y }); if (items) ctxMenu(x, y, items, 'Blad', { sheet: true }) },
+    menu: (t, x, y) => { const items = pagesCtx(t, { x, y }); if (Array.isArray(items)) ctxMenu(x, y, items, 'Blad', { sheet: true }) },
     // One undo history with the editor when it is shown: Ctrl+Z on the sheet or in the text undoes either.
     native: editorNative,
     history: editorHistory,

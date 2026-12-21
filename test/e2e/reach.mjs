@@ -178,6 +178,12 @@ async function act(p, spec, how, value) {
     if(!e)throw Error('target disappeared after scrolling');
     ${how === 'type' || how === 'enter' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));${how === 'enter' ? `await new Promise(r=>setTimeout(r,120));e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));` : ''}`
     : how === 'ctx' ? `const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));`
+    : spec.sectionHead ? `const lines=e.value.split('\\n'),row=lines.findIndex(l=>l.startsWith('['+${JSON.stringify(spec.sectionHead)}+']'));
+      if(row<0)throw Error('section missing');
+      const cs=getComputedStyle(e),lh=parseFloat(cs.lineHeight),r=e.getBoundingClientRect();
+      if(row*lh<e.scrollTop||(row+1)*lh>e.scrollTop+e.clientHeight){e.scrollTop=Math.max(0,row*lh-40);scrolled=true}
+      e.focus();const at=lines.slice(0,row).join('\\n').length+4;e.setSelectionRange(at,at);
+      e.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+parseFloat(cs.paddingLeft)+32,clientY:r.top+parseFloat(cs.paddingTop)+(row+.5)*lh-e.scrollTop}));`
     : `e.click();`}
     return {scrolled}`);
 }

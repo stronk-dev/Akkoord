@@ -6181,45 +6181,21 @@ beside the first two lines of the verse.
 - *Somewhere else.* Liedacties → Voorbereiden → *Kanttekening…* asks for the
   section, then opens the bar on it.
 
-**The section header's menu** follows U77's grouped model (§4ah): a heading
-with the section's name, *Kanttekening* first (or *bewerken* and *weghalen*
-when it has one), then *Deze sectie* (Aanvullen in …, Uitlijnen…, Op mijn
-werklijst, Oefen de reeks), *Grepen* (Grepen in de tabel, Grepen uit
-collectie…; folded under *Meer* without a chord instrument) and *Verplaatsen*
-(the section boundary a line earlier or later). Every item has a plain hint.
-A compact menu at 1440, a bottom sheet with headings on a phone.
+### The section panel
 
-Before (editable band text): Refrein · Kanttekening… · Sectie een regel
-eerder/later laten beginnen · Aanvullen in Refrein… (editor only) · Toon in
-de grepen-tabel · Grepen uit collectie… · Uitlijnen… · Op mijn werklijst ·
-Oefen de reeks van deze sectie, mostly without hints. In a transposed view a
-tap did nothing, and a long press showed only the grip and practice items.
+A musician on the bus opens the chorus to practise it later. Tapping the
+header, holding it with a finger or pen and right-clicking all show the
+same reading panel. The title and comment identify the section. **Oefenen**
+starts the chord exercise, **Werklijst** opens a personal item and
+**Kanttekening** opens the band's margin note. Reading has no arrangement
+commands or drag handle.
 
-**A comment after the header** (`[Refrein] fuzz aan`) is a separate, smaller
-thing: a word or two after the name in quieter type, typed in the text.
+At rehearsal, an arranger opens **Bewerken** to change the section. On a
+phone the editor replaces the sheet, so the arranger taps the header line
+in the text. On desktop either header works. The panel now contains the
+name and comment, repeat, duplicate, order and boundary commands. Grips
+stay with the chord tools. Aanvullen and Uitlijnen stay in the editor.
 
-### The section panel: what a tap on a header does (P53, 19 Dec 2026)
-
-**Trigger.** P50 regrouped the header's items, but a tap still opened the
-generic right-click menu under the header: a small list at 1440 that looked
-like nothing, and on a phone a sheet that covered the very section it was
-about. In Bewerken a click on a header line in the text opened yet another
-popover (a bold `[Refrein]` and a row of plain text buttons). A context menu
-was doing the job of a visible element's main action.
-
-**Journey.** A guitarist is going through the band's sheet, in the normal view
-or in Bewerken, and the chorus needs work: a better name, a note, played
-twice, earlier in the song, other grips, and practice at home.
-- *Tap the header* (on the sheet, or the header line in Bewerken's text). The
-  section panel opens and the section is lit. Title: the section's name, its
-  comment in quiet type, its kanttekening under it with the pencil. Four
-  tiles with line icons for what a player does most: **Kanttekening**,
-  **Werklijst** (Op mijn werklijst), **Oefenen** (the section's chord
-  changes) and **Grepen** (the grip table for this section; folded under
-  *Grepen → Meer* without a chord instrument). Below, small labelled groups:
-  *Deze sectie* (Herhalen, Dupliceren, Aanvullen in …, Uitlijnen…),
-  *Verplaatsen* (Sectie omhoog, Sectie omlaag, the boundary a line earlier
-  or later). Every item has a hint.
 - *Recall a private note.* Werklijst shows my note for this section when
   the exercise is open. The tile opens the same exercise for editing. A
   specific part in the link wins, then my single assigned part, a general
@@ -6234,9 +6210,10 @@ twice, earlier in the song, other grips, and practice at home.
   copy to change, such as a second verse.
 - *Move.* *Sectie omhoog/omlaag* swaps it with its neighbour, notes included.
 - Each is one sheet edit: *Ongedaan maken* undoes it.
-- *Taps.* From the open song: rename 3 (header, pencil, the typed name),
-  repeat or move 2, a kanttekening 3, on the werklijst 2-3, practice 2. The
-  same at 390 and at 1440.
+- *Taps.* From a song in reading mode, open a section and choose practice
+  or the work list in two taps. To repeat or move it, first open Bewerken,
+  then tap the header and the action. Inline rename takes a tap on the
+  title and typing with Enter after the panel opens.
 
 **Where it stands.** It never covers its section. At 1440 it stands beside
 the page when there is room, else above or below the section (in Bewerken,
@@ -6246,20 +6223,10 @@ up above it; when the section cannot move it opens from the top. It closes
 with ×, Esc, a second tap on the header, a tap elsewhere, or by running an
 item.
 
-**A reader without edit rights** (or a transposed, capo or old view) gets the
-same panel without the editing items: Werklijst, Oefenen and Grepen work,
-Kanttekening is greyed with the reason in plain Dutch, there is no pencil and
-no *Verplaatsen* group.
-
-**The full menu stays.** A right click, a long press on the header or a long
-press in the section's body opens the grouped menu of P50, built from the
-same items (`secMenu` in `secbar.ts`); in the body, the line's Kanttekening
-takes the header's place. While an editing tool of Bewerken is on, a header
-tap belongs to that tool and opens no panel.
-
-Before: a header tap showed the generic context menu under the header (a
-bottom sheet over the section on a phone); in the text editor a separate
-popover with Grepen van deze sectie, Dupliceren, Aanvullen and two arrows.
+**Locked views** keep the reading panel and explain when a note cannot
+be changed. The keyboard context menu uses the active mode's commands.
+Holding a lyric line still offers that line's actions. While an editing
+tool is active, a tap on a header belongs to the tool.
 
 ## 4aj. Object pages on a phone (U90, built 19 Dec 2026)
 

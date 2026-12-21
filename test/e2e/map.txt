@@ -275,7 +275,7 @@ internal/server/samples.go      samples
 internal/store/samples.go       samples
 web/src/app/sheetdrag.ts        songs align anchor kant pen
 web/src/app/kantbar.ts          kant songs editview
-web/src/app/secbar.ts           kant songs editview aanvullen practice reeks
+web/src/app/secbar.ts           kant songs editview aanvullen aanvullentools practice reeks align pen reach
 web/src/app/uitlijnen.ts        align songs import
 web/src/app/chordpro.ts         songs import
 web/src/app/import.ts           import align gig sources
