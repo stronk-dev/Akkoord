@@ -1041,6 +1041,7 @@ textarea#src:focus-visible{outline:none}
 /* Band and Ik: one readable column of cards, tabs on top (also on a phone) */
 .pagewrap{padding:18px;display:grid;gap:14px;max-width:880px;width:100%;align-content:start;align-self:flex-start;margin:0 auto}
 .pagewrap>section{background:var(--card);border-radius:16px;padding:18px;display:grid;gap:8px;align-content:start}
+#vIk .pagewrap:has(> :is(#ikOverview,#ikSettings):not([hidden])){max-width:1200px;grid-template-columns:minmax(0,1fr)}
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
 .tabs a{flex:none;display:inline-flex;align-items:center;gap:6px;padding:9px 12px;color:var(--mut);text-decoration:none;font-weight:600;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px}
 .tabs a:hover{color:var(--ink)}.tabs a.on{color:var(--accent-text);border-bottom-color:var(--accent-text)}

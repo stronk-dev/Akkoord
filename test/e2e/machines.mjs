@@ -72,6 +72,21 @@ try {
   if (shots) for (const [w, h] of [[1440, 900], [390, 844]]) { await p.size(w, h); await p.ev(`document.getElementById('admMachines').scrollIntoView({block:'start',behavior:'instant'})`); await sleep(200); await p.shot(`${shots}/machines-only-app-${w}.png`) }
   await p.size(1440, 900);
 
+  // Measure the checklists themselves. A full-width header can mask an unused card track.
+  for (const [w,h] of [[1366,768],[1440,900],[1536,864],[1920,1080],[390,844],[320,640]]) {
+    await p.size(w,h);
+    const layout = await p.ev(`const grid=document.getElementById('admMachineCards');
+      const host=grid.querySelector('[data-builtin]'), rect=host.getBoundingClientRect();
+      const [a,b]=[...host.querySelectorAll('[data-duties] fieldset')].map(e=>e.getBoundingClientRect());
+      return {gap:Math.round(grid.clientWidth-rect.width),
+        beside:b.left>=a.right && Math.abs(a.top-b.top)<2,
+        stacked:b.top>=a.bottom && Math.abs(a.left-b.left)<2,
+        fit:host.scrollWidth<=host.clientWidth+1 && rect.right<=innerWidth+1}`);
+    check(layout && Math.abs(layout.gap)<=1 && layout.fit && (w>=1366 ? layout.beside : layout.stacked),
+      `${w}: the sole server uses the card area and its checklists fit`,layout);
+  }
+  await p.size(1440,900);
+
   // ---- J2: a linked machine with the same card ----
   machine = fakeMachine(bin, db, 'kelder', ['parts', 'peaks', 'proxy', 'mstream']);
   await machine.ready();
@@ -79,6 +94,9 @@ try {
   await p.go('/beheer?tab=machines');
   check(await p.until(`return !!document.querySelector('${card(kid)}')&&document.querySelectorAll('#admMachineCards [data-machine]')[0].dataset.machine==='app'`, 10000),
     'kelder gets a card, after Deze server');
+  check(await p.ev(`const [a,b]=[...document.querySelectorAll('#admMachineCards [data-machine]')].map(e=>e.getBoundingClientRect());
+    return b.left>=a.right && Math.abs(a.top-b.top)<2 && b.right<=innerWidth+1`),
+    'with two machines the two cards can be compared side by side');
   check(await p.ev(`const c=document.querySelector('${card(kid)}');return c.querySelector('[data-idle]')?.textContent.includes('Doet nog niets')&&
     [...c.querySelectorAll('[data-duty]')].every(i=>!i.checked)&&!!c.querySelector('[data-duty="job:peaks"]')&&!!c.querySelector('[data-duty="job:mstream"]')&&
     !c.querySelector('[data-row="job:mclean"],[data-row="job:probe"]')&&

@@ -127,7 +127,15 @@ export function tilesOf(o: Overzicht): Tile[] {
 }
 
 const CSS = `
-#ikOverview{display:grid;gap:18px;max-width:1080px}
+#ikOverview{display:grid;gap:18px;grid-template-columns:minmax(0,1fr);container:overview / inline-size}
+/* Two to six tiles depending on memberships, storage and account access.
+   Keep the reading order and let a short last row share the available space. */
+@container overview (min-width:720px){
+  #ikOverview .tgrid{display:flex;flex-wrap:wrap}
+  #ikOverview .tile{flex:1 1 232px}
+  #ikOverview .tile.wide{flex:1.35 1 282px}
+  #ikOverview .tgrid:has(>:nth-child(5))>.tile{flex-basis:max(232px,30%)}
+}
 #ikOverview .ovpic{display:block;border-radius:50%}
 #ikOverview .ovband{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)}
 #ikOverview .ovband:first-of-type{border-top:0}
