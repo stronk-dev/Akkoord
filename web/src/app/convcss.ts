@@ -173,6 +173,18 @@ button.cvctitle{color:inherit;font-size:15px}
 #talkIndex>.jcard{grid-template-columns:minmax(0,1fr)}
 .tkpanel h3{margin:10px 0 0;display:flex;gap:8px;align-items:center}
 .tkcards{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#inboxChords{container-type:inline-size;min-width:0;background:var(--card);border-radius:14px;padding:8px 10px 12px}
+.chord-head{display:flex;align-items:center;gap:12px;font-size:13px;margin-bottom:4px}
+.chord-head button.sm{min-height:44px;font-weight:700}
+.chord-slim{display:none}
+.chord-line{display:flex;align-items:stretch;background:repeating-linear-gradient(to bottom,var(--st-line) 0 1px,transparent 1px 8px) left 16px / 100% 33px no-repeat}
+.chord-line a{display:flex;flex-direction:column;align-items:center;min-width:0;flex:1;padding:2px;color:var(--ink);border-radius:8px;text-align:center;font-size:13px;text-decoration:none}
+.chord-line a:not([data-state=open]):first-child,.chord-line a[data-state=open]+a:not([data-state=open]){border-left:4px double var(--mut);border-radius:0 8px 8px 0}
+.chord-line a:is(:hover,:focus-visible){background:var(--bg);outline:2px solid var(--sup);outline-offset:-2px}
+.chord-line b{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.chord-line small{font-size:12px;line-height:1.35;color:var(--mut);overflow-wrap:anywhere}
+.chord-line a[data-waiting] small{color:var(--accent-text);font-weight:650}
+@container (max-width:660px){.chord-line .chord-extra,.chord-wide{display:none}.chord-slim{display:inline}}
 .jdrow.tkix{display:grid;grid-template-columns:36px minmax(0,1fr);justify-content:stretch;align-items:start;gap:10px;padding:10px 0}
 .tkix>.av,.tkixic{width:36px;height:36px}.tkixic{display:grid;place-items:center;border-radius:50%;background:var(--line);color:var(--mut)}
 .tkixm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;min-width:0}

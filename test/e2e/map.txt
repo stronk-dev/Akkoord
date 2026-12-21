@@ -448,6 +448,7 @@ web/src/app/recordings.ts       recordings recedit recformats recordingdates rec
 web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen judge walkthrough procview
 web/src/app/tracks.ts           tracks recordings songrecs nightpage versions partijen
 web/src/app/growth.ts           recordings judge nightpage reach
+web/src/app/takenrol.ts         recordings songrecs recfind nightpage reach
 web/src/app/recsongs.ts         recordings judge nightpage reach
 web/src/app/knip.ts             recordings
 internal/server/recut.go        recordings
@@ -585,6 +586,7 @@ internal/store/prikbord.go      prikbord repertoire
 test/e2e/prikbord.mjs           SELF
 
 # ---- pleinen ------------------------------------------------------------------
+web/src/app/scenemaat.ts        thuis jam prikbord moments reach
 web/src/app/scenevoorjou.ts     prikbord moments jam invaller vandaag thuis profile pleinen
 internal/server/scenevoorjou.go prikbord moments jam invaller vandaag thuis profile pleinen
 web/src/app/gigannounce.ts      gig agenda afspraak pleinen jam prikbord
@@ -613,6 +615,7 @@ internal/db/migrations/0152_weekly_rehearsals.sql availability agenda overleg ti
 internal/store/readiness.go     afspraak tiers
 web/src/app/tiers.ts            afspraak band player
 web/src/app/overleg.ts          overleg social review tiers nightpage versions gesprek widescreen
+web/src/app/akkoorden.ts        overleg gesprek tiers reach
 web/src/app/threads.ts          overleg social
 web/src/app/talkview.ts         social review bands admin tiers trust profile jam pleinen wbw notify samenspelen prikbord gesprek invaller widescreen judge
 web/src/app/talkcss.ts          overleg social
@@ -705,6 +708,7 @@ internal/store/rooms.go         pot tiers needs gear afspraak
 web/src/app/pot.ts              pot wbw
 web/src/app/potrooms.ts         pot tiers needs gear afspraak journeys availability
 web/src/app/potmoney.ts         pot wbw
+web/src/app/costnotice.ts       pot wbw sessionpage
 
 # ---- Wie betaalde wat (DESIGN §10.7) -------------------------------------------
 internal/pot/wbw*.go            wbw
@@ -871,7 +875,14 @@ internal/server/tracks.go                partijen tracksplay
 internal/server/moments.go               catchup moments
 internal/server/catchup_test.go          catchup moments
 internal/store/moments.go                catchup moments
-internal/store/catchup.go                catchup moments
+internal/store/catchup.go                catchup moments vandaag recordings nightpage reach
+internal/store/conversations.go          catchup
+internal/store/notices.go                catchup
+internal/store/accounts.go               catchup
+internal/server/start.go                 catchup
+internal/server/startwidgets.go          catchup
+internal/server/takes.go                 catchup
+internal/server/sessions.go              catchup
 internal/store/prep.go                   catchup moments
 web/src/app/moments.ts                   catchup moments
 web/src/app/today.ts                     catchup moments
@@ -1036,7 +1047,11 @@ internal/server/live.go         needs
 test/e2e/needs.mjs              SELF
 
 # ---- the mediated evening: /avond, Bemiddeling, Boekbaar, the agreement card --
-web/src/app/avond.ts            bemiddeling
+web/src/app/avond.ts            bemiddeling agenda mail reach
+web/src/app/avondplan.ts        bemiddeling agenda
+internal/server/organiser.go    bemiddeling mail reach
+internal/store/organiser.go     bemiddeling mail reach
+internal/db/migrations/0169_organiser.sql bemiddeling mail reach
 web/src/app/bemiddeling.ts      bemiddeling
 web/src/app/boekbaar.ts         bemiddeling
 web/src/app/afspraak.ts         bemiddeling
@@ -1186,6 +1201,11 @@ internal/server/spaces.go        volgen
 test/e2e/volgen.mjs              SELF
 # ---- public release, feed, embed and Melden without an account (§7.0.5, P4) ----
 internal/server/publicrelease.go      publicrelease
+internal/server/publicsecret.go       publicrelease release reach
+internal/server/publicsecret_test.go  NONE
+internal/store/releasesecret.go       publicrelease release reach
+internal/db/migrations/0174_release_links_secret.sql publicrelease release reach trust
+web/src/app/releasesecret.ts          publicrelease release reach
 internal/server/publicnotice.go       publicrelease lesbrief
 internal/server/publicrelease_test.go NONE
 internal/store/publicnotices.go       publicrelease trust
@@ -1200,6 +1220,8 @@ internal/server/policy.go             publicrelease
 internal/server/trust.go              publicrelease
 internal/store/trust.go               publicrelease
 internal/server/invallerend.go        publicrelease
+internal/server/publicdiscover.go     publicrelease luisteren admin
+internal/store/publicdiscover.go      publicrelease luisteren admin
 test/e2e/publicrelease.mjs            SELF
 # ---- Band opheffen (U16) ----
 internal/store/bandclose.go     bandclose lineup
@@ -1672,3 +1694,10 @@ web/src/app/muzikant.ts             release publicrelease muzikantpagina luister
 web/src/app/luisteren.ts            release publicrelease muzikantpagina luisteren
 web/src/app/talkview.ts             release publicrelease muzikantpagina luisteren
 internal/db/migrations/0167_release_info.sql release publicrelease muzikantpagina luisteren
+internal/db/migrations/0171_release_recs.sql luisteren volgen trust reach
+internal/store/recs.go             luisteren volgen trust reach
+web/src/app/recommend.ts           luisteren volgen trust reach
+internal/db/migrations/0172_release_comments.sql release kanaal trust reach
+internal/store/releasecomments.go   release kanaal trust reach
+internal/server/releasecomments.go  release kanaal trust reach
+web/src/app/releasecomments.ts      release kanaal trust reach

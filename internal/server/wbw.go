@@ -131,6 +131,14 @@ func (s *server) wbwEvent(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"event": e.ID, "label": store.WbwEventLabel(e), "me": by.ID, "candidates": cands, "expenses": xs}
 	if e.Band != 0 && tierMay(m.Tier, ruleBeheer) {
 		out["pot_band"] = m.Workspace.Name // "naar de pot": this band's, for its own members as payer
+		costs, err := s.st.EventPotCosts(ctx, m, e)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		if len(costs) > 0 {
+			out["pot_costs"] = costs
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

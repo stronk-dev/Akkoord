@@ -23,7 +23,7 @@ import { drawLifecycle, lifecycleCards, lifecycleCSS, type Shutdown } from './ad
 import { drawBackup } from './adminbackup.ts';
 
 interface Pause { on: boolean; message: string }
-interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean; release_covers: boolean; default_plan: string; plan_grace_days: number; inactive_months: number }
+interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; bands_per_week: number; pow_bits: number; push: boolean; public_agenda: boolean; public_discover: boolean; secret_caps: {days:number;plays:number}; release_covers: boolean; default_plan: string; plan_grace_days: number; inactive_months: number }
 type Parts = 'auto'|'request'|'off';
 interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
 interface Ceilings extends Omit<Features,'parts'> { parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
@@ -72,7 +72,7 @@ const PAUSES: [string, string, string][] = [
   ['requests', 'Band aanvragen', 'Het openbare formulier zegt “Aanmelden is even gesloten”.'],
 ];
 const ACTION: Record<string, string> = {
-  band_capabilities:'uitzonderingen van band', public_agenda:'openbare agenda', release_covers:'covers uitbrengen', push:'webpush',
+  band_capabilities:'uitzonderingen van band', public_agenda:'openbare agenda', public_discover:'openbare luisterpagina', release_covers:'covers uitbrengen', release_secret_caps:'geheime luisterlinks', push:'webpush',
   storage_revoke: 'toegang van opslagmachine ingetrokken', storage: 'opslagkeuze gewijzigd',
   job_retry: 'verwerking opnieuw gestart', parts_policy: 'automatische verwerking van partijen gewijzigd',
   pause: 'pauze aan', unpause: 'pauze uit', access: 'toegang', set: 'instelling', plan: 'plan', plan_delete: 'plan verwijderd',
@@ -128,6 +128,7 @@ ${lifecycleCSS}
 .admwrap :is(input:not([type=checkbox],[type=radio]),select,textarea){min-width:0;max-width:100%;width:100%;text-overflow:ellipsis}
 .admwrap .field{margin:0}
 .admswitch{display:flex;gap:8px;align-items:center;min-height:32px;font-weight:600;cursor:pointer;min-width:0}
+#admDiscover .admswitch{min-height:44px}
 .admswitch input{width:20px;height:20px;flex:none;margin:0}
 .admswitch>.ic{flex:none;width:17px;height:17px}
 .admswitch .small{font-weight:400}
@@ -318,7 +319,7 @@ ${lifecycleCSS}
 .admwrap [id]{scroll-margin-top:16px}
 .admwrap [hidden]{display:none!important}
 .admwrap .admpanel section:not(.admcard){display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-.admwrap :is(#admPushBox,#admAgendaBox,#admCoversBox,#admAccess)>section{height:100%;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.admwrap :is(#admPushBox,#admAgendaBox,#admDiscoverBox,#admCoversBox,#admAccess)>section{height:100%;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
 #bandPausedBar{grid-column:1/-1;grid-row:2;display:flex;gap:10px;align-items:center;justify-content:center;padding:8px 12px;background:var(--acc);color:#fff;font-weight:600}
 #bandPausedBar[hidden]{display:none}
 body:has(#bandPausedBar:not([hidden])){grid-template-rows:auto auto minmax(0,1fr)}
@@ -454,6 +455,7 @@ async function drawTab() {
     case 'moderatie': await (view==='pleinen'?drawPleinen:view==='geschiedenis'?drawHistory:drawReports)(panel);break;
     case 'publiek':
       if(view==='agenda'){panel.innerHTML='<div id="admAgendaBox"></div>';drawPublicAgenda($('admAgendaBox'))}
+      else if(view==='luisteren'){panel.innerHTML='<div id="admDiscoverBox"></div>';drawPublicDiscover($('admDiscoverBox'))}
       else if(view==='covers'){panel.innerHTML='<div id="admCoversBox"></div>';drawReleaseCovers($('admCoversBox'))}
       else if(view==='beleid') await drawPolicies(panel);
       else await drawServerTab(panel,adm,saved);
@@ -1259,7 +1261,7 @@ async function drawReports(body: HTMLElement) {
   const rows=ui.local(r.j,x=>({at:x.at,category:x.state,terms:[x.id,x.target_label,x.target_band,x.reporter,x.category,CAT[x.category],x.note]}));
   const card = (x: Report) => `<div class="admcard${x.state === 'open' ? ' on' : ''}" data-report-card="${x.id}"><h3>${esc(x.target_label || x.kind)} <span class="admpill">${esc(CAT[x.category] ?? x.category)}</span>
       ${x.probation ? '<span class="admpill">nieuw account</span>' : ''}${x.hidden ? '<span class="admpill">verborgen</span>' : ''}${x.frozen_until ? '<span class="admpill">bevroren</span>' : ''}${x.state !== 'open' ? ` <span class="admpill">${x.state === 'dismissed' ? 'afgewezen' : 'afgehandeld'}</span>` : ''}</h3>
-    <p class="small">Gemeld door ${esc(x.reporter)} · ${day(x.at)} · ${esc(({ message: 'bericht', member: 'persoon', band: 'band', release: 'uitgave' } as Record<string, string>)[x.kind] ?? x.kind)}${x.target_band ? ' · band ' + esc(x.target_band) : ''}</p>
+    <p class="small">Gemeld door ${esc(x.reporter)} · ${day(x.at)} · ${esc(({ message: 'bericht', member: 'persoon', band: 'band', release: 'uitgave', secret_link:'geheime luisterlink', rec: 'aanbeveling', release_comment: 'reactie op een uitgave' } as Record<string, string>)[x.kind] ?? x.kind)}${x.target_band ? ' · band ' + esc(x.target_band) : ''}</p>
     ${x.note ? `<p>“${esc(x.note)}”</p>` : ''}
     ${x.notice ? `<p class="small" data-notice="${esc(x.notice.code)}">Melding zonder account, kenmerk <b>${esc(x.notice.code)}</b>${x.notice.role ? ` · ${x.notice.role === 'rechthebbende' ? 'de rechthebbende' : 'namens de rechthebbende'}` : ''}${x.notice.name || x.notice.contact ? ` · ${esc(x.notice.name ?? '')} (${esc(x.notice.contact ?? '')})` : ' · contact verlopen'}. Je toelichting en de beslissing staan op /melden/${esc(x.notice.code)}${x.notice.contact?.includes('@') ? ' en gaan per mail als mail aanstaat' : ''}.</p>` : ''}
     <ol class="admsnap">${x.snapshot.map(s => `<li${s.reported ? ' class="rep"' : ''}><b>${esc(s.who ?? '')}</b> ${esc(s.text)}</li>`).join('')}</ol>
@@ -1702,12 +1704,54 @@ function drawPublicAgenda(box: HTMLElement) {
   };
 }
 
+function drawPublicDiscover(box: HTMLElement) {
+  const c = ov!.config;
+  box.innerHTML = `<section><h3>Openbare luisterpagina</h3>
+    <form class="admcard form" id="admDiscover">
+      <label class="admswitch"><input type="checkbox" name="discover"${c.public_discover ? ' checked' : ''}> Luisterpagina en RSS-feed aan</label>
+      <p class="small">Iedereen kan zonder account het nieuwste eigen werk van bands en muzikanten beluisteren. Alleen uitgaven die al op hun openbare pagina staan komen in dit overzicht.</p>
+      <p class="small">Als je dit uitzet, blijven de eigen pagina’s van bands en muzikanten bereikbaar.</p>
+      <div class="admrow"${c.public_discover ? '' : ' hidden'}><a class="btn" href="/luisteren" target="_blank" rel="noopener">Luisterpagina openen</a>
+        <a class="btn" href="/luisteren/feed.rss" target="_blank" rel="noopener">RSS-feed openen</a></div>
+    </form></section>`;
+  const t = box.querySelector<HTMLInputElement>('[name=discover]')!;
+  t.onchange = async () => {
+    t.disabled = true;
+    try {
+      if (saved(await adm('PUT', '/api/admin/public-discover', { on: t.checked }), t.checked ? 'De openbare luisterpagina staat aan.' : 'De openbare luisterpagina staat uit.')) {
+        c.public_discover = t.checked;
+        box.querySelector<HTMLElement>('.admrow')!.hidden = !t.checked;
+      } else t.checked = c.public_discover;
+    } finally { t.disabled = false }
+  };
+}
+
 // ---------- covers in releases (releases.go) ----------
 function drawReleaseCovers(box: HTMLElement) {
   const c = ov!.config;
   box.innerHTML = `<section><h3>${icon('send')} Covers uitbrengen</h3>
     <form class="admcard form${c.release_covers ? '' : ' on'}" id="admCovers"><label class="admswitch"><input type="checkbox" name="covers"${c.release_covers ? ' checked' : ''}> Covers uitbrengen binnen de server</label>
-    <p class="small">Aan: een band kan een cover (een take zonder het vinkje <i>Eigen werk</i>) uitbrengen voor iedereen die op deze server is ingelogd. Uit: een cover bereikt hooguit de eigen aanhang van de band, en uitgaven die verder gingen gaan terug naar de aanhang. Openbaar en downloaden kan alleen met eigen werk, wat je hier ook kiest. Ook met <code>akkoord admin set release_covers off</code>.</p></form></section>`;
+    <p class="small">Aan: een band kan een cover (een take zonder het vinkje <i>Eigen werk</i>) uitbrengen voor iedereen die op deze server is ingelogd. Uit: een cover bereikt hooguit de eigen aanhang van de band, en uitgaven die verder gingen gaan terug naar de aanhang. Openbaar en downloaden kan alleen met eigen werk, wat je hier ook kiest. Ook met <code>akkoord admin set release_covers off</code>.</p></form>
+    <form class="admcard form" id="admSecretCaps"><h3>Geheime luisterlinks</h3>
+    <p class="small">Voor één uitgave, ook een cover. Wie de link heeft, kan zonder account luisteren. Standaard geldt de link 14 dagen en 20 luisterbeurten, of minder als je hier een lager maximum kiest.</p>
+    <div class="admrow">
+      <label class="field"><span>Maximaal aantal dagen</span><input required name="days" type="number" min="1" max="90" value="${c.secret_caps.days}"></label>
+      <label class="field"><span>Maximaal aantal luisterbeurten</span><input required name="plays" type="number" min="1" max="500" value="${c.secret_caps.plays}"></label>
+    </div>
+    <p class="small">Lagere limieten gelden meteen voor bestaande links. Verhogen verlengt alleen nieuwe links.</p>
+    <button class="sm" type="submit">Limieten opslaan</button><span class="small" role="status"></span></form></section>`;
+  const caps = box.querySelector<HTMLFormElement>('#admSecretCaps')!;
+  caps.onsubmit=async e=>{
+    e.preventDefault();
+    const button=caps.querySelector('button')!;
+    const next={days:caps.querySelector<HTMLInputElement>('[name=days]')!.valueAsNumber, plays:caps.querySelector<HTMLInputElement>('[name=plays]')!.valueAsNumber};
+    button.disabled=true;
+    try {
+      const result=await adm('PUT','/api/admin/secret-links',{...next,base:c.secret_caps});
+      if(result.ok)c.secret_caps=next;
+      caps.querySelector('[role=status]')!.textContent=result.ok?'Limieten opgeslagen.':result.status===409?'De limieten zijn gewijzigd. Open deze pagina opnieuw.':'Opslaan is niet gelukt.';
+    } finally {button.disabled=false}
+  };
   const t = box.querySelector<HTMLInputElement>('[name=covers]')!;
   t.onchange = async () => {
     t.disabled = true;

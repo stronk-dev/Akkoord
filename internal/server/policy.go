@@ -62,9 +62,9 @@ Akkoord is vrije software (publiek domein). Deze server is van de beheerder, nie
 {{device}}
 {{email}}
 - **IP-adressen**: alleen in het geheugen, tegen misbruik (te veel pogingen). Bij een openbare *Band aanvragen* bewaren we een grof deel (de eerste drie getallen) 30 dagen.
-- **Meldingen zonder account** (/melden, over een openbare pagina): wat je invult, met je naam en contactgegevens om je over de beslissing te laten weten. Alleen de beheerder ziet naam en contact, de band nooit. Naam en contact gaan 6 maanden na de beslissing weg; de melding zelf en de beslissing blijven.
+- **Meldingen zonder account** (/melden, over een openbare pagina of geheime luisterlink): wat je invult, met je naam en contactgegevens om je over de beslissing te laten weten. Alleen de beheerder ziet naam en contact, de band nooit. Naam en contact gaan 6 maanden na de beslissing weg; de melding zelf en de beslissing blijven.
 - **Vragen aan een band via de openbare bandpagina** (*Vraag het de band*): je naam, hoe de band je bereikt (telefoon of e-mail), wanneer en je vraag. Alleen de leden en invallers van die band zien het, in hun eigen kanaal; het staat nooit op de pagina. Weg na 90 dagen, of eerder als de band het weghaalt. We bewaren er geen IP-adres of apparaat bij.
-- **Een avond aanvragen zonder account** (/avond): je naam, organisatie en telefoonnummer, je wensen, de naam van de plek, hoe je van ons hoorde en een grof deel van je IP-adres, zodat de bemiddelaar je kan bellen. Alleen de bemiddelaar ziet naam en telefoon, de bands nooit. Weg {{avonddagen}} dagen na de avond (zonder datum: na het verlopen of de laatste activiteit), of meteen met *Aanvraag verwijderen*. De datum, het soort avond en de plaats blijven, zodat bands hun optreden en gage houden.
+- **Een avond aanvragen zonder account** (/avond): je naam, organisatie en telefoonnummer, je wensen, de naam van de plek, hoe je van ons hoorde en een grof deel van je IP-adres, zodat de bemiddelaar je kan bellen. Alleen de bemiddelaar ziet naam en telefoon, de bands nooit. Kies je voor nieuws per e-mail, dan ziet de bemiddelaar ook je bevestigde adres. We wissen je adres na 24 uur zonder bevestiging, anders bij afmelden, overdracht, afwijzing of afzegging en uiterlijk 30 dagen na de avond. Bij overdracht krijgt je opvolger je aanvragen, zonder je contactgegevens. Je oude code en maillinks vervallen dan. Voor de overige gegevens geldt de normale termijn. Weg {{avonddagen}} dagen na de avond (zonder datum na het verlopen of de laatste activiteit), of meteen met *Aanvraag verwijderen*. De datum, het soort avond en de plaats blijven, zodat bands hun optreden en gage houden.
 - **Probleemmeldingen**: wat je zelf invult, de pagina (zonder band of nummers), de versie en het soort browser. Alleen de beheerder ziet ze.
 
 ## Wat we niet verzamelen
@@ -104,8 +104,9 @@ const huisregelsTemplate = `## Afspraken op deze server
 3. De band is zelf verantwoordelijk voor wat hij uploadt. Een lid beheert de band: wie erin mag, en als wat.
 4. Het beheer kan een band op alleen-lezen zetten, bijvoorbeeld bij misbruik. Er wordt dan niets verwijderd en je kunt alles blijven downloaden.
 5. Meldingen over inhoud (bijvoorbeeld auteursrecht) gaan naar de beheerder: [[hoe je het beheer bereikt]]. We reageren binnen [[termijn]].
-6. Een band brengt alleen eigen werk openbaar uit of om te downloaden. Een cover blijft bij wie is ingelogd, of bij de eigen aanhang als het beheer dat kiest.
-7. Openbare pagina's hebben een *Melden*-link naar /melden: daar meldt iedereen iets, ook zonder account, bijvoorbeeld over auteursrecht. Je krijgt een kenmerk om de beslissing te volgen. De beheerder is een hostingdienst: we beslissen over elke melding, geven de band de reden en hoe die bezwaar maakt, en noemen nooit wie meldde.
+6. Een band brengt alleen eigen werk openbaar uit of om te downloaden. Een cover bereikt binnen Akkoord alleen ingelogde luisteraars, of alleen de eigen aanhang als het beheer dat kiest.
+7. Een geheime luisterlink is alleen voor de ontvanger, ook bij een cover. Deel hem niet verder. Hij verloopt vanzelf en de afzender kan hem intrekken.
+8. Openbare pagina’s en geheime luisterlinks hebben een *Melden*-link naar /melden. Daar meldt iedereen iets, ook zonder account, bijvoorbeeld over auteursrecht. Je krijgt een kenmerk om de beslissing te volgen. De beheerder is een hostingdienst: we beslissen over elke melding, geven de band de reden en hoe die bezwaar maakt, en noemen nooit wie meldde.
 
 ## Wat we beloven
 - Geen advertenties, geen tracking, geen verkoop van gegevens.

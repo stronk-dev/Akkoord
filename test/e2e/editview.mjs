@@ -39,7 +39,13 @@ try {
 
   // ---- Bekijken: −½ twice ----
   const n0 = (await revs(A, id)).length;
-  await A.click('#sDn'); await A.click('#sDn');
+  check(await A.ev(`const t=document.querySelector('#src'), start=t.value.indexOf('E        A');
+    t.focus(); t.setSelectionRange(start,start+10); return t.selectionEnd>t.selectionStart && !t.readOnly`),
+    'select a few chords in the open editor');
+  await A.click('#sDn');
+  check(await A.ev(`const t=document.querySelector('#src');return t.readOnly && t.value===${JSON.stringify(SONG)}
+    && document.querySelector('#sMineT').textContent.startsWith('−½')`), 'even with a selection, −½ only changes my view');
+  await A.click('#sDn');
   check(await A.until(`return !document.getElementById('sMine').hidden && document.getElementById('sMineT').textContent==='−1 · alleen voor jou'`), 'chip: "−1 · alleen voor jou"', await A.text('#sMine'));
   check(await A.until(`return [...new Set([...document.querySelectorAll('#pages .ak-c')].map(c=>c.textContent))].join(' ')==='D G A'`), 'sheet shows the chords two semitones down', await sheetChords(A));
   check(await A.ev(`return [...document.querySelectorAll('#strip .sc')].map(b=>b.dataset.sym).join(' ')`) === 'D G A', 'chord strip follows the view');

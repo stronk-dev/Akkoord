@@ -49,7 +49,7 @@ func (s *server) getBatch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, b)
 }
 
-// seenBatch: opening a sessie marks its takes and its notice read.
+// seenBatch: opening a sessie marks its takes heard. Gemist is independent.
 func (s *server) seenBatch(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -60,8 +60,6 @@ func (s *server) seenBatch(w http.ResponseWriter, r *http.Request) {
 		storeErr(w, err)
 		return
 	}
-	s.st.SeenBatchNotices(r.Context(), m, id)
-	s.hub.publishMembers([]int64{m.ID}, liveEvent{Type: "changed", Topic: "notices", Client: clientID(r)})
 	w.WriteHeader(http.StatusNoContent)
 }
 
