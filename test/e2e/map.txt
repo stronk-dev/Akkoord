@@ -332,6 +332,7 @@ web/src/app/batch.ts            reeks practice social review gig
 web/src/app/search.ts           search
 web/src/app/played.ts           played songs versions
 web/src/app/playlog.ts          played songs
+web/src/app/songscore.ts        played songs objectpage songroles setphone tempo
 web/src/app/stats.ts            played songs
 internal/server/songs.go        songs align anchor chords import play embed practice reeks offline search tiers bands history editview samples sources
 internal/store/songs.go         songs align anchor chords import play embed practice reeks offline search tiers bands history editview samples versions

@@ -648,6 +648,13 @@ export const JOURNEYS = c => {
       // Also from Liedjes: the row's ⋯ (the same grouped song actions) has Op setlijst under Spelen.
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sInfo', { vp: 1440 }), objMore], alts: [[...songs, tap(`#sList [data-song-menu="${c.ids.zomerregen}"]`, { opener: true })]], goal: { t: '^Op setlijst', sel: '#inspB [data-a=setlist],.pop [role=menuitem]' },
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#sInfo', { vp: 1440 }), objMore] } }),
+    J('lid-song-rhythm', 'lid', 'weekly', 'phone', 'See which songs the band played recently while preparing a set', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'Liedjes → played rhythm on each row',
+      steps: [...songs], goal: '#sList [data-k] .sl-rhythm', trigger: { kind: 'song list', path: '/liedjes', steps: [] } }),
+    J('lid-song-click', 'lid', 'weekly', 'phone', 'Start the chart tempo while picking up an instrument', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 1, home: 'Song → tempo beside the key signature', act: true,
+      steps: [...songs,T('Zomerregen', {sel:'[data-k]'})], goal: '#sFacts [data-fact=bpm],.view.active .objscore [data-fact=bpm]',
+      trigger: { kind: 'the open song', path: `/liedjes/${c.ids.zomerregen}`, steps: [] } }),
     J('lid-song-facts', 'lid', 'daily', 'phone', "A song's key, tempo, how often we played it and my part", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Song → the facts row under the header (on a phone the header\'s second line)',
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sFacts .fchip,.view.active .objhead .objsub' }),
     J('lid-source-pick', 'lid', 'weekly', 'desk', 'Which take do we learn from?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Song → Bronnen (the reference on top, each take a mini waveform with its rating)',
