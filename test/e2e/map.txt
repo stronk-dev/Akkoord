@@ -448,6 +448,7 @@ web/src/app/recordings.ts       recordings recedit recformats recordingdates rec
 web/src/app/reclib.ts           recordings recedit recformats recordingdates recnoff photos played songrecs nightpage tracks samples widescreen judge walkthrough procview
 web/src/app/tracks.ts           tracks recordings songrecs nightpage versions partijen
 web/src/app/growth.ts           recordings judge nightpage reach
+web/src/app/takenrol.ts         recordings songrecs recfind nightpage reach
 web/src/app/recsongs.ts         recordings judge nightpage reach
 web/src/app/knip.ts             recordings
 internal/server/recut.go        recordings
