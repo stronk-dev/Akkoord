@@ -78,6 +78,7 @@ try{
     check(await visible(b,'.bc-event a'),w+' viewer finds the broadcast on the appointment');
     await b.click('.bc-event a');
     check(await b.until(`return location.pathname.endsWith('/live/${id}')&&window.edges.some(e=>e.host==='playback.test'&&e.safe&&e.token)&&!document.querySelector('#vLive [data-count]')`,9000),w+' WHEP with short grant, no count');
+    check(await b.until(`const v=document.querySelector('#vLive video');return v&&!v.canPlayType('application/vnd.apple.mpegurl')&&v.srcObject?.active&&!v.paused&&v.currentTime>0`),w+' live video plays without native HLS');
     check(await fit(b,'#vLive .bc-stage'),w+' viewer fits');
     await shot(b,'watch',w);
     if(w===1440){

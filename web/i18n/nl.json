@@ -194,6 +194,7 @@
   "live.edge": "Naar live",
   "live.play": "Afspelen",
   "live.pause": "Pauzeren",
+  "live.unsupported": "Open deze uitzending in Safari of Chrome om live mee te kijken.",
   "live.hidden": "Beeld verborgen",
   "live.return": "Terug naar beeld",
   "live.behind": "{time} achter",

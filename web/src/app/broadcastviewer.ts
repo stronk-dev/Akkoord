@@ -118,7 +118,11 @@ function viewer(id:number){
     const piece=forcePart===undefined?partAt(grant?.parts||[],when,edge()):forcePart;
     const selectedAudio=(audio||hidden)&&!hideOnly;
     const protocol=useHLS?'HLS':'WHEP';
-    stopMedia();current=new AbortController();const signal=current.signal;
+    stopMedia();
+    if(!useHLS&&typeof RTCPeerConnection==='undefined'){
+      retryAt=Infinity;message('live.unsupported');return;
+    }
+    current=new AbortController();const signal=current.signal;
     connecting=true;message('live.connecting');
     deadline=window.setTimeout(failed,25000);
     const r=await api<Grant>('POST',url+'/play?protocol='+protocol+(piece?'&part='+piece.id:''),undefined,true);
