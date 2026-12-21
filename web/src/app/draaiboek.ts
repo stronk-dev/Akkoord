@@ -15,7 +15,7 @@ import { plan as mkPlan, dayLines, clockAt, overCurfew, mins, type PlanIn } from
 import { playSet, type SetEntry } from './songs.ts';
 import { briefSection } from './brief.ts';
 
-export interface Details { load_in?: string; soundcheck?: string; doors?: string; set_start?: string; curfew?: string; contact?: string; phone?: string;
+export interface Details { load_in?: string; soundcheck?: string; doors?: string; set_start?: string; set_end?: string; curfew?: string; contact?: string; phone?: string;
   address?: string; parking?: string; catering?: string; notes?: string }
 interface Ev { id: number; day: string; part: string; kind: string; state?: string; start: string; place: string; note: string; setlist?: number; setlist_name?: string; details?: Details }
 

@@ -104,7 +104,9 @@ type Event struct {
 	// Details: the draaiboek of a gig (gig.go); nil when nothing is filled in.
 	Details *GigDetails `json:"details,omitempty"`
 	// Mediated: the mediated evening (mediation.go) this gig came from.
-	Mediated int64 `json:"mediated,omitempty"`
+	Mediated     int64  `json:"mediated,omitempty"`
+	Agreement    string `json:"agreement,omitempty"` // only a chosen band gets the card
+	AgreementRev int64  `json:"agreement_rev,omitempty"`
 	// Lineup: who plays this date (eventlineup.go); LineupOwn: the date
 	// has its own copy instead of following the standing line-up.
 	Lineup    []LineupSlot `json:"lineup,omitempty"`
@@ -600,10 +602,19 @@ func (s *Store) SetRequiredRoles(ctx context.Context, ws int64, roles []string) 
 func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, e.note,
 		coalesce(e.setlist_id, 0), coalesce(l.name, ''), coalesce(c.display_name, ''), coalesce(e.created_by, 0), e.rev, e.updated_at, e.state, e.state_at, e.details,
-		coalesce((SELECT a.request_id FROM evening_asks a WHERE a.event_id = e.id LIMIT 1), 0), coalesce(sb.display_name, ''),coalesce((SELECT hub_kind FROM social_events WHERE event_id=e.id),''),
+		coalesce(a.request_id,0),
+        CASE WHEN r.purged_at IS NOT NULL THEN 'verlopen' WHEN r.deleted_at IS NOT NULL THEN 'verwijderd'
+             WHEN a.role='gekozen' AND r.proposal_at IS NOT NULL THEN 'kaart'
+             WHEN a.role='reserve' THEN 'reserve' WHEN a.answer='interesse' AND r.cancelled_at IS NULL THEN 'wacht' ELSE '' END,
+        CASE WHEN a.role='gekozen' THEN r.card_rev ELSE 0 END,
+        coalesce((SELECT l.set_end FROM evening_lines l WHERE a.role='gekozen' AND l.request_id=a.request_id
+          AND l.workspace_id=e.workspace_id AND l.party='band' AND l.cancelled_at IS NULL LIMIT 1),''),
+         coalesce(sb.display_name, ''),coalesce((SELECT hub_kind FROM social_events WHERE event_id=e.id),''),
         coalesce((SELECT s.id FROM event_series s WHERE s.id=e.series_id AND s.cadence='weekly' AND s.workspace_id=e.workspace_id),0)
         FROM events e LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
-		LEFT JOIN members c ON c.id = e.created_by LEFT JOIN members sb ON sb.id = e.state_by
+		LEFT JOIN evening_asks a ON a.event_id=e.id AND a.workspace_id=e.workspace_id
+        LEFT JOIN evening_requests r ON r.id=a.request_id
+        LEFT JOIN members c ON c.id = e.created_by LEFT JOIN members sb ON sb.id = e.state_by
 		WHERE `+where+` ORDER BY e.day, e.part = 'avond', coalesce(e.start, ''), e.id`, args...)
 	if err != nil {
 		return nil, err
@@ -612,11 +623,17 @@ func (s *Store) events(ctx context.Context, where string, args ...any) ([]Event,
 	out := []Event{}
 	for rows.Next() {
 		var e Event
-		var details string
-		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Creator, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt, &details, &e.Mediated, &e.StateBy, &e.SceneKind, &e.WeeklySeries); err != nil {
+		var details, setEnd string
+		if err := rows.Scan(&e.ID, &e.Day, &e.Part, &e.Kind, &e.Start, &e.Place, &e.Note, &e.Setlist, &e.SetlistName, &e.CreatedBy, &e.Creator, &e.Rev, &e.UpdatedAt, &e.State, &e.StateAt, &details, &e.Mediated, &e.Agreement, &e.AgreementRev, &setEnd, &e.StateBy, &e.SceneKind, &e.WeeklySeries); err != nil {
 			return nil, err
 		}
 		e.Details = parseDetails(details)
+		if setEnd != "" {
+			if e.Details == nil {
+				e.Details = &GigDetails{}
+			}
+			e.Details.SetEnd = setEnd
+		}
 		out = append(out, e)
 	}
 	return out, rows.Err()

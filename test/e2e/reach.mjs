@@ -527,6 +527,21 @@ async function fixture() {
     await S.click('#lbPanel [data-b=make]');
     lesbrief = new URL(await S.until(`return document.getElementById('lbUrl')?.value`, 8000)).pathname;
   } catch (e) { console.log('note: no Lesbrief link', e.message) }
+  // Separate, already composed evenings, outside the regular rehearsal
+  // window. The mediator's fresh request below stays untouched.
+  const booking = expired => {
+    const date = expired ? day(-350) : day(95);
+    const event = +sql(`INSERT INTO events(workspace_id,day,part,kind,start,place,state,details)
+      VALUES(${ws},'${date}','avond','optreden','22:15','${expired ? 'Bunnik' : 'Zaal De Ster'}','optie','{"set_start":"22:15"}') RETURNING id`);
+    const request = +sql(`INSERT INTO evening_requests(status_hash,state,kind,day,start,end_time,place,town,name,phone,created_at,expires_at,proposal_at,card_rev,deleted_at,purged_at)
+      VALUES(randomblob(32),'voorstel','feest','${date}','20:00','23:59','${expired ? '' : 'Zaal De Ster'}','Bunnik','','',1,2,1,1,${expired ? '3,3' : 'NULL,NULL'}) RETURNING id`);
+    sql(`INSERT INTO evening_asks(request_id,workspace_id,asked_at,deadline,answer,role,event_id)
+       VALUES(${request},${ws},1,2,'interesse','gekozen',${event});
+      INSERT INTO evening_lines(request_id,workspace_id,party,label,set_start,set_end,fee)
+       SELECT ${request},id,'band',name,'22:15','23:15',40000 FROM workspaces WHERE id=${ws}`);
+    return event;
+  };
+  const mediatedGig = booking(false), expiredGig = booking(true);
   // An organiser's request through /avond, with its private code.
   await park('Marit');
   console.log(`${shard}: lesson link ready`);
@@ -632,7 +647,7 @@ async function fixture() {
   // Straks leads Vandaag. The journeys marked gigDay run on that day, after all others.
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
-  return { demo, slug, supportCall:supportCall.id, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh };
+  return { demo, slug, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh };
 }
 
 // ---------------------------------------------------------------------------

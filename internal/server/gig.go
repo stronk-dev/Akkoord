@@ -69,7 +69,7 @@ func cutRunes(s string, max int) string {
 // detailsText: the draaiboek as lines for a calendar description.
 func detailsText(d store.GigDetails) string {
 	var l []string
-	for _, x := range [][2]string{{"Laden", d.LoadIn}, {"Soundcheck", d.Soundcheck}, {"Deuren", d.Doors}, {"Aanvang set", d.SetStart}, {"Einde (uiterlijk)", d.Curfew}} {
+	for _, x := range [][2]string{{"Laden", d.LoadIn}, {"Soundcheck", d.Soundcheck}, {"Deuren", d.Doors}, {"Aanvang set", d.SetStart}, {"Einde afgesproken set", d.SetEnd}, {"Einde (uiterlijk)", d.Curfew}} {
 		if x[1] != "" {
 			l = append(l, x[0]+" "+x[1])
 		}

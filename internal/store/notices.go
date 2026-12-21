@@ -512,7 +512,7 @@ func (s *Store) SeenBatchNotices(ctx context.Context, m Member, batch int64) {
 
 // NotifyEventChange tells the band's lids and invallers (not m) that a
 // planned gig or rehearsal moved (what "moved") or was cancelled
-// ("cancelled"). Only for an optie or bevestigd event from today on: a
+// ("cancelled"), or its agreement changed ("changed"). Only for an optie or bevestigd event from today on: a
 // voorstel is not a plan yet. Returns who got one (for live pings).
 func (s *Store) NotifyEventChange(ctx context.Context, m Member, before Event, what string) []int64 {
 	if before.State != "optie" && before.State != "bevestigd" || before.Day < time.Now().Format(time.DateOnly) {
@@ -532,7 +532,7 @@ func (s *Store) NotifyEventChange(ctx context.Context, m Member, before Event, w
 	var out []int64
 	for _, id := range ids {
 		if _, err := s.DB.ExecContext(ctx, `INSERT INTO notices(member_id, kind, by_member, event_id, day, what, created_at) VALUES (?, 'event', ?, ?, ?, ?, ?)`,
-			id, m.ID, nullable(before.ID), before.Day, what+":"+before.Kind, nowMS()); err == nil {
+			id, nullable(m.ID), nullable(before.ID), before.Day, what+":"+before.Kind, nowMS()); err == nil {
 			s.noticed(0, id, 0)
 			out = append(out, id)
 		}

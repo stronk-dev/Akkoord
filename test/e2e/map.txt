@@ -974,6 +974,12 @@ test/e2e/needs.mjs              SELF
 web/src/app/avond.ts            bemiddeling
 web/src/app/bemiddeling.ts      bemiddeling
 web/src/app/boekbaar.ts         bemiddeling
+web/src/app/afspraak.ts         bemiddeling
+web/src/app/draaiboek.ts        bemiddeling
+web/src/app/settimes.ts         bemiddeling
+internal/server/planner.go      bemiddeling
+internal/store/gig.go           bemiddeling
+internal/db/migrations/0157_mediated_gigs.sql bemiddeling afspraak gig wbw agenda reach
 web/src/app/afspraken.ts        bemiddeling
 internal/server/mediation*.go   bemiddeling
 internal/store/mediation*.go    bemiddeling

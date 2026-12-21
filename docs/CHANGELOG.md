@@ -18,6 +18,10 @@ What bands see in the app is not listed here.
 
 - Band invitation confirmations can supply `expected_account`. A stale session returns 409 and the invitation remains valid.
 - The section panel reads the viewer’s work-list note and opens the corresponding part for editing, including queued offline edits.
+- Migration `0157_mediated_gigs` copies agreed slots and venues into existing
+  mediated gigs, preserving manual edits. Bookings with crew assignments
+  keep their existing times and places. Check those against the agreement
+  on the gig before changing them, as a move invalidates crew assignments.
 - Migration 0153 tracks a 480p playback copy in `media.low_copy`. Local and linked `mstream` workers can produce it, served at `v=z` with the same visibility and range support as the regular video.
 - Machines previews the space, copies, exceptions and rollback for a recording storage change. Keeping originals only on a linked machine requires a fresh preview and explicit backup confirmation.
 - Departure and band closure retain never-shared rounds and tray items in the owner's personal library. Account deletion removes these files. Closure now cleans up media files after the transaction commits.
