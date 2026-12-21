@@ -8,7 +8,7 @@
 // only, a short-lived access token it keeps in memory.
 
 import { t } from './i18n.ts';
-import { api, app, esc, toast, uid, modal, settings, setSetting, type ApiRes } from './core.ts';
+import { api, app, esc, nav, owner, toast, uid, modal, settings, setSetting, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { row, reveal } from './settingsui.ts';
@@ -18,6 +18,7 @@ interface Status {
   enabled: boolean; ready?: boolean; state?: 'none' | 'linked' | 'expired';
   linked_at?: number; expires_at?: number; ended_at?: number; features?: string[];
   seats?: { used: number; total: number };
+  slot?: number;
 }
 
 const day = (t?: number) => t ? new Date(t * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -41,14 +42,12 @@ export async function startSpotifyLink(feature?: 'play', back?: string): Promise
   let r = await api<{ url: string; seats_full?: boolean; unavailable?: boolean }>('POST', '/api/spotify/link', body);
   if (r.status === 403 && (r.j as any)?.reauth) { if (!await reauth()) return; r = await api('POST', '/api/spotify/link', body) }
   if (r.ok && r.j.url) { location.assign(r.j.url); return }
-  toast(r.j?.seats_full ? 'Alle plekken voor Spotify op deze server zijn bezet. Vraag de beheerder.'
-    : r.j?.unavailable ? 'Spotify is op deze server nu niet beschikbaar.' : 'Koppelen lukt nu niet. Probeer het later opnieuw.', 7000);
+  if (r.j?.seats_full) { nav('/ik/instellingen#diensten'); toast(t('slot.full'), 7000); return }
+  toast(r.j?.unavailable ? 'Spotify is op deze server nu niet beschikbaar.' : 'Koppelen lukt nu niet. Probeer het later opnieuw.', 7000);
 }
 
 const RESULT: Record<string, [string, 'sing' | undefined]> = {
   gekoppeld: ['Spotify gekoppeld.', 'sing'],
-  plek: ['Je Spotify-account moet eerst worden toegevoegd door de beheerder. Spotify laat deze server maar een paar accounts koppelen. Vraag de beheerder om je toe te voegen.', undefined],
-  vol: ['Alle plekken voor Spotify op deze server zijn bezet. Vraag de beheerder.', undefined],
   geweigerd: ['Koppelen geannuleerd. Er is niets bewaard.', undefined],
   fout: ['Koppelen met Spotify lukte niet. Probeer het later opnieuw.', undefined],
   spelen: ['Hele nummers via je Spotify staan aan. Druk op afspelen.', 'sing'],
@@ -86,6 +85,11 @@ export function spotifyReturn() {
   if (!v) return;
   q.delete('spotify');
   history.replaceState(history.state, '', location.pathname + (q.size ? '?' + q : '') + location.hash);
+  if (v === 'plek' || v === 'vol') {
+    if (location.hash !== '#diensten') nav('/ik/instellingen#diensten');
+    toast(t(v === 'vol' ? 'slot.full' : 'slot.hint'), 7000);
+    return;
+  }
   const [text, mood] = RESULT[v] ?? RESULT.fout;
   toast(text, 9000, mood);
 }
@@ -115,7 +119,11 @@ export function spotifyHtml(): string {
         : '<p data-sp-state="none"><b>Niet gekoppeld</b></p>'}
       <p class="small">Koppel je eigen Spotify om setlijsten en je werklijst als afspeellijst in je Spotify op te slaan, niet op je profiel. Akkoord krijgt alleen toegang tot wat je hier gebruikt. Ontkoppelen kan altijd.</p>
       ${share}
-      <div class="row"><button class="pri" data-sp="link"${full || !s.ready ? ' disabled' : ''}>${s.state === 'expired' ? 'Opnieuw koppelen' : 'Spotify koppelen'}</button><span class="small">${!s.ready ? 'Spotify is op deze server nu niet beschikbaar.' : full ? 'Alle plekken zijn bezet. Vraag de beheerder.' : 'Plekken: ' + seats}</span></div>`;
+      <div class="row"><button class="pri" data-sp="link"${full || !s.ready ? ' disabled' : ''}>${s.state === 'expired' ? 'Opnieuw koppelen' : 'Spotify koppelen'}</button><span class="small">${!s.ready ? 'Spotify is op deze server nu niet beschikbaar.' : full ? '' : 'Plekken: ' + seats}</span></div>
+      ${s.slot ? `<div class="row"><span role="status" data-sp-pending>${esc(t('slot.sent'))}</span>
+          <button class="sm" data-sp="withdraw" data-slot="${s.slot}">${esc(t('slot.withdraw'))}</button></div>`
+        : s.ready ? `<div class="row"><span class="small">${esc(t(full ? 'slot.full' : 'slot.hint'))}</span>
+          <button data-sp="ask">${esc(t('slot.ask'))}</button></div>` : ''}`;
   }
   const value = s.state === 'linked' ? 'Gekoppeld' : s.state === 'expired' ? 'Verlopen' : 'Niet gekoppeld';
   return row({ id: 'spotify', label: 'Spotify', labelId: 'diensten', value, cls: 'spcard', attrs: 'data-field="spotify"', words: 'spotify afspeellijst playlist koppelen diensten',
@@ -135,6 +143,21 @@ export function wireSpotify(root: HTMLElement, redraw: () => void) {
   root.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-sp]');
     if (!b) return;
+    if (b.dataset.sp === 'ask' || b.dataset.sp === 'withdraw') {
+      const account = owner(), request = b.dataset.sp === 'ask';
+      const email = request ? await modal({ title:t('slot.title'), field:{ label:t('slot.email'), type:'email' },
+        note:esc(t('slot.consent')), ok:t('slot.ask') }) : null;
+      if (account !== owner() || !b.isConnected || (request && typeof email !== 'string')) return;
+      b.disabled = true;
+      const r = request ? await api('POST', '/api/spotify/slot', {email})
+        : await api('DELETE', '/api/spotify/slot/' + b.dataset.slot);
+      if (account !== owner()) return;
+      b.disabled = false;
+      toast(t(r.ok ? request ? 'slot.sent' : 'slot.cancelled' : r.status === 400 ? 'slot.invalid' : 'slot.failed'));
+      await loadSpotify(redraw);
+      if (r.ok) root.querySelector<HTMLButtonElement>(request ? '[data-sp=withdraw]' : '[data-sp=ask]')?.focus();
+      return;
+    }
     if (b.dataset.sp === 'link') { b.disabled = true; await startSpotifyLink(); b.disabled = false; return }
     if (b.dataset.sp === 'play') { await askWholeSongs(); return }
     if (b.dataset.sp === 'unlink') {
