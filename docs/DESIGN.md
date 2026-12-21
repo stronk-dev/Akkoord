@@ -971,11 +971,12 @@ Replies are posted through `POST /api/convs/{id}/messages` with `parent`, gated 
 everywhere, `mayReach(…, "link")`). App routes: `/scene/bands/{id}` gains *Berichten van de band*,
 `/scene/bands/{id}/r/{rid}` (release) and `/scene/bands/{id}/bericht/{pid}` (post);
 `/scene/muzikanten/{id}` with `/r/{rid}` and `/bericht/{pid}`; Band → Bandpagina (`/band/bandpagina`) gains *Releases*
-and *Berichten*. Ik → Muzikantkaart owns the public profile and posts. Ik → Mijn opnames
-(`/ik/opnames#releases`) owns personal release management. Owner links use `#release-{id}`
+and *Berichten*. Ik → Muzikantkaart (`/ik/muzikantkaart`) owns the public profile and posts.
+Ik → Mijn opnames (`/ik/opnames`) manages personal releases under `#releases`. Owner links use `#release-{id}`
 in the corresponding workspace. The id belongs to the release. A personal upload uses `#upload-{id}`.
 
-Scene → Luisteren → Van jou and Band → Bandpagina → Releases share a searchable picker of
+The *Van jou* section of Scene → Luisteren (`/scene/luisteren`) and
+Band → Bandpagina → Releases (`/band/bandpagina#uitgaven`) share a searchable picker of
 the band's published takes. Choosing an existing or scheduled release opens its management
 row. Choosing another take opens `/opnames/{id}?uitbrengen=1`. Opnames consumes the hint once
 and checks the loaded take and current membership before opening the release form.

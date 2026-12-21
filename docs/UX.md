@@ -258,7 +258,7 @@ visitor and audience (2.18).
 
 - **4.1 Laten zien** · `leider-bandpage`, `leider-bandphoto`, `muzikant-waar-spelen`, `vis-post`,
   `vis-gig`
-- **4.2 Uitbrengen** · `leider-audience`, `leider-release`, `leider-release-plan`, `lid-premiere`,
+- **4.2 Uitbrengen** · `leider-audience`, `leider-release-choose`, `leider-release`, `leider-release-plan`, `lid-premiere`,
   `lid-premiere-video`, `leider-geheime-link`, `vis-geheime-link`, `lid-tijdreactie`, `leider-releases`,
   `lid-cijfers`, `lid-delen-insta`, `leider-post`
 - **4.3 Aanhang** · `aan-next`, `aan-listen`, `aan-luisteren-bus`, `aan-onderweg`, `aan-event-nonames`,
