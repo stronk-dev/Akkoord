@@ -113,6 +113,9 @@ function measure(o) {
     dockPanel:Math.round(area(clip(player,panel))),dockRail:Math.round(area(clip(player,rail))),
     dockVisible:player?!![...q(full?'#recNow':'#recMini').querySelectorAll('button')].some(hit):null,
     closePanel:panel?hit(q('#inspX')):null,
+    dockActions:full?[...q('#recNow').querySelectorAll('.np-wave,.np-ctl button,.np-h button')].filter(e=>box(e)).every(hit):null,
+    dockOverflow:full?q('#recNow').scrollWidth-q('#recNow').clientWidth:null,
+    notePairs:[...body.querySelectorAll('.jlinks+.rnote')].filter(e=>Math.abs(box(e)?.y-box(e.previousElementSibling)?.y)<4).length,
     left:rows.length?Math.round(start-surface.x):null,right:rows.length?Math.round(surface.right-end):null,
     below:rows.length?Math.max(0,Math.round(surface.bottom-bottom)):null,
     first:xy(rows[0]),last:xy(rows.at(-1)),count:rows.length,visible:rows.filter(complete).length,actions:controls.length,usable:use.length,
@@ -145,6 +148,15 @@ async function frames(p,scenario,key,dock,panel) {
     output.frames.push(frame);
     const visible=dock==='none'?!data.mini&&!data.expanded:dock==='mini'?!!data.mini&&!data.expanded:!!data.expanded;
     check(!!data.count&&!!data.inspector===panel&&visible,label+' has the intended content and tools',frame);
+    check(data.overflow<=1&&data.closePanel!==false&&data.dockVisible!==false,label+' fits and preserves player and inspector controls');
+    if(width>=1366&&dock==='expanded'){
+      check(data.dockActions&&data.dockOverflow<=1&&data.dockRail===0&&data.dockPanel===0&&data.expanded[3]<height*.4,
+        label+' transport and timeline stay reachable beside the panel, leaving most of the detail in view',data);
+    }
+    if(width===1440&&!panel&&scenario.density==='typical'&&dock==='none'){
+      if(key==='event')check(data.notePairs>=2,'practice actions and notes share a line on wide programmes',data);
+      if(key==='set')check(data.visible>=7,'a wide set shows at least seven ordered entries with artist and key',data);
+    }
     if(dir&&((width===1440||width===390)&&scenario.density==='typical'||panel&&dock==='expanded'&&scenario.density==='busy'&&[1366,1920,320].includes(width))) {
       frame.shot='wideobject-'+label+'.png';
       await p.shot(dir+'/'+frame.shot);
@@ -193,6 +205,7 @@ async function backToRow(p,key,from,selector,width) {
   const r={key,width,from,detail,before,after};
   output.returns.push(r);
   check(before.count===after?.count&&detail!==from,width+' '+key+' returns to the original list',r);
+  check(after?.hit&&Math.abs(after.y-before.y)<=1&&after.index===before.index,width+' '+key+' returns to the selected row at the original position',r);
   save();
 }
 
