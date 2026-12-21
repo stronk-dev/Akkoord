@@ -118,6 +118,12 @@ async function route(following?:()=>boolean) {
   else if ((m = /^\/(over|afspraken|nieuw)\/?$/.exec(p))) { v = 'over'; sub = m[1] }
   else if (p !== '/' && !PUBLIC.test(p)) v = 'gone'; // an address Akkoord has no page for: say so, never a silent Liedjes (UX §4an)
   if (/^\/songs/.test(p)) history.replaceState(null, '', p.replace(/^\/songs/, '/liedjes'));
+  // The old room task went through the session page, which rewrites its
+  // address before the appointment can read the equipment anchor.
+  if (night && !edit && location.hash === '#needs' && new URLSearchParams(location.search).get('deel') === 'plan') {
+    const event = Number(night.split('_').at(-1));
+    if (event) { v = 'afspraak'; id = event; history.replaceState(history.state, '', afspraakPath(event) + '#needs') }
+  }
   // Aanhang reads a rehearsal or gig in the band's Agenda (the afspraak page is a member's).
   if (v === 'afspraak' && app.me && tier() === 'aanhang') { history.replaceState(null, '', '/agenda?event=' + id); v = 'agenda'; id = null }
   // Tiers: aanhang has only Overleg, Agenda, Opnames and Ik; someone waiting only Ik.
