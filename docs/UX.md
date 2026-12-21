@@ -85,7 +85,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `leider-tabs-opruimen`, `lid-ongedaan-na-inklappen`,
 `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`, `lid-uitlijnen`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
-`lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`, `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`. Oefenen: `lid-practise`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`,
+`lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`, `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`. Oefenen: `lid-practise`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`,
 `lid-drill`, `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`, `lid-song-work`.
@@ -6363,6 +6363,13 @@ same reading panel. The title and comment identify the section. **Oefenen**
 starts the chord exercise, **Werklijst** opens a personal item and
 **Kanttekening** opens the band's margin note. Reading has no arrangement
 commands or drag handle.
+
+On phones up to 700 px wide, **Bewerken → Tekst** uses the full screen.
+The source wraps visually. The same textarea retains the exact line breaks,
+selection and undo stack. As in a conversation, the editor follows the
+visible viewport when the keyboard opens. Keep at least four lines visible
+with the tabs, save status and exit still reachable. **Blad** shows how
+the chord and lyric rows will read together.
 
 At rehearsal, an arranger opens **Bewerken** to change the section. On a
 phone the editor replaces the sheet, so the arranger taps the header line
