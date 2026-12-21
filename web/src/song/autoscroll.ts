@@ -207,12 +207,26 @@ export function correct(plan: Plan, c: Clock, now: number, to: number): Clock {
   return { at: target.start, origin: now, rate };
 }
 
-/** What the plan is based on, in Dutch, for the stage's label. */
-export function basisText(plan: Plan): string {
-  if (plan.basis === 'guess') return 'geschat: zet Duur, Tempo of sectietijden in het liedje';
+interface BasisLabels {
+  estimate: string;
+  sections: string;
+  bars: (bpm:number) => string;
+  length: string;
+  follow: (parts:string[]) => string;
+}
+const defaultLabels: BasisLabels = {
+  estimate: 'geschat: zet Duur, Tempo of sectietijden in het liedje',
+  sections: 'de sectietijden', length: 'de duur van het liedje',
+  bars: bpm => `maten × tempo (${bpm} bpm)`,
+  follow: parts => 'volgt ' + parts.join(' en '),
+};
+
+/** What the plan is based on. The stage supplies its own display language. */
+export function basisText(plan: Plan, labels: BasisLabels = defaultLabels): string {
+  if (plan.basis === 'guess') return labels.estimate;
   const parts: string[] = [];
-  if (plan.cues.some(c => c.stamped)) parts.push('de sectietijden');
-  if (plan.cues.some(c => c.basis === 'bars')) parts.push(`maten × tempo (${Math.round(plan.bpm ?? 0)} bpm)`);
-  if (plan.cues.some(c => c.basis === 'length')) parts.push('de duur van het liedje');
-  return 'volgt ' + (parts.join(' en ') || 'de duur van het liedje');
+  if (plan.cues.some(c => c.stamped)) parts.push(labels.sections);
+  if (plan.cues.some(c => c.basis === 'bars')) parts.push(labels.bars(Math.round(plan.bpm ?? 0)));
+  if (plan.cues.some(c => c.basis === 'length')) parts.push(labels.length);
+  return labels.follow(parts.length ? parts : [labels.length]);
 }

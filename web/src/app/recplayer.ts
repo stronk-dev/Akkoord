@@ -32,6 +32,7 @@
 // mini player's bar and the lock screen work on: a chapter's line is only that
 // chapter, a session's line has its skips taken out.
 
+import { lowAudio, travelSource } from './travel.ts';
 import { $, esc, toast, load, store, bp, owner, full } from './core.ts';
 import { PARTS, singleFile, type PartPreset, type PartFile } from '../music/parts.ts';
 import { stemsSource, type Source as StemSource } from './player.ts';
@@ -278,7 +279,7 @@ function sourceOf(r: PRec | null): Source {
   if (r.short && !edit && !all) return 'short';
   return r.proxy && (edit || norm) && recNormOn(r) ? 'proxy' : 'orig';
 }
-function urlOf(r: PRec, k: Source) { return singleFile(preset) ? partUrl(r.id, preset) : srcOverride || (k === 'short' ? audioUrl(r.short!.id) : k === 'proxy' ? audioUrl(r.id) + '?v=proxy' : audioUrl(r.id)) }
+function urlOf(r: PRec, k: Source) { return singleFile(preset) ? partUrl(r.id, preset) : srcOverride || (k === 'short' ? audioUrl(r.short!.id) : k === 'proxy' ? audioUrl(r.id) + (lowAudio() ? '?v=rlow' : '?v=proxy') : audioUrl(r.id)) }
 const wantSrc = (r: PRec) => !follow && !mixing && urlOf(r, sourceOf(r)) !== au.dataset.src;
 
 function setSrc(t: number) {
@@ -366,12 +367,13 @@ export function playQueue(items: QItem[], start = 0) {
   queue = items; qi = -1;
   queueTo(Math.max(0, Math.min(start, items.length - 1)));
 }
+addEventListener('akkoord-travel-removed', e=>{ if (srcOverride === (e as CustomEvent).detail) closePlayer() });
 export const queueItems = (): readonly QItem[] => queue;
 export function queueTo(i: number, start = false) {
   const r = queue[i];
   if (!r) return;
   if (follow && runEntry) { qi = i; runEntry(i, start); return }
-  qi = -1; speedScope = ''; loadRec(r, r.release?.url); qi = i;
+  qi = -1; speedScope = ''; loadRec(r, r.release ? travelSource(-r.id) || r.release.url + (lowAudio() ? '?v=rlow' : '') : undefined); qi = i;
   seek(r.qs ?? 0); bound = r.qe != null ? { start: r.qs ?? 0, end: r.qe } : null; play(); emit('state'); drawMini();
 }
 /** Next (1) or previous (-1) in the queue; false when there is none. */

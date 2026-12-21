@@ -92,6 +92,12 @@ export function stepOrder(status = ''): GroupId[] {
 /** What the member plays, from their roles in Ik → Profiel. known is false
  *  when there are no roles or one we cannot place (then nothing is folded). */
 export interface Plays { known: boolean; chords: boolean; tuning: boolean }
+/** An explicit part on this song overrides the profile. A drummer can
+ * start a practice click even on a chart with no tempo marking. */
+export function sheetTempo(bpm: number | undefined, parts: readonly string[], profile: readonly string[]): number {
+  return bpm || ((parts.length ? parts : profile).some(role => roleKind(role) === 'drums') ? 100 : 0);
+}
+
 export function playsFrom(roles: readonly string[] = []): Plays {
   const kinds = roles.map(r => roleKind(r));
   const known = kinds.length > 0 && !kinds.includes('overig');

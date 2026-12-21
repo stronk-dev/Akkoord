@@ -59,7 +59,7 @@ func (s *Store) PlacementReport(ctx context.Context, target string) (PlacementRe
 	report := PlacementReport{Bands: []PlacementBand{}, S3: target != ""}
 	err := s.DB.QueryRowContext(ctx, `SELECT coalesce((SELECT value FROM server_settings WHERE key=?),'local'),
  (SELECT count(*) FROM recording_copies WHERE recording_id IS NULL) + (SELECT count(*) FROM media_copies WHERE media_id IS NULL) + (SELECT count(*) FROM part_retirements WHERE sweep_at<=unixepoch()) + (SELECT count(*) FROM take_file_cleanup WHERE due<=unixepoch()),
- (SELECT count(*) FROM recording_copies WHERE target!=?2) + (SELECT count(*) FROM media_copies WHERE target!=?2) + (SELECT count(*) FROM recording_parts WHERE target!='' AND target!=?2) + (SELECT count(*) FROM part_retirements WHERE target!='' AND target!=?2)`, storageSetting, target).Scan(&report.Default, &report.PendingDelete, &report.Foreign)
+ (SELECT count(*) FROM recording_copies WHERE target!=?2) + (SELECT count(*) FROM media_copies WHERE target!='frameworks' AND target!=?2) + (SELECT count(*) FROM recording_parts WHERE target!='' AND target!=?2) + (SELECT count(*) FROM part_retirements WHERE target!='' AND target!=?2)`, storageSetting, target).Scan(&report.Default, &report.PendingDelete, &report.Foreign)
 	if err != nil {
 		return report, err
 	}

@@ -373,7 +373,7 @@ web/src/app/lineup.ts           lineup
 internal/server/scat.go         songs review versions
 internal/scat/**                songs review lesbrief kant
 internal/server/setlists.go     songs practice review played recordings tiers songrecs editview
-internal/store/setlists.go      songs practice review played recordings tiers songrecs
+internal/store/setlists.go      setphone reach songs practice review played recordings tiers songrecs
 internal/server/practice.go     practice reeks tiers
 internal/store/practice.go      practice reeks tiers
 internal/server/played.go       played songs
@@ -506,6 +506,11 @@ internal/server/standalone.go   videostandalone photos profile
 internal/store/standalone.go    videostandalone photos profile videoplacement
 web/src/app/videos.ts           videostandalone photos profile songrecs
 test/e2e/video-placement.mjs    videoplacement
+internal/db/migrations/0177_video_frameworks.sql videoplacement frameworksadmin videostandalone
+internal/server/fwvideo.go      videoplacement frameworksadmin
+internal/store/fwvideo.go       videoplacement frameworksadmin
+internal/frameworks/vod.go      videoplacement
+internal/frameworks/fwfake/vod.go videoplacement
 internal/db/migrations/0161_video_placement.sql videoplacement machines machinelink photos videozuinig
 internal/store/videoplacement.go videoplacement machines machinelink photos
 internal/store/videocache.go    videoplacement videozuinig photos workerjobs
@@ -612,6 +617,10 @@ web/src/app/demaat.ts           agenda availability afspraak sessies widescreen 
 web/src/app/repetitie.ts        overleg availability walkthrough
 web/src/app/quorum.ts           overleg availability played social compleet
 web/src/app/upcoming.ts         afspraak availability tiers phonebar reach
+internal/store/weeklyoverview.go notify mail ik pleinen
+internal/server/weekly.go       notify mail ik pleinen
+web/src/app/weekly.ts           notify mail ik pleinen reach
+internal/db/migrations/0175_weekly.sql notify mail ik pleinen
 internal/store/weekly.go        availability agenda overleg tiers wbw compleet reach
 internal/db/migrations/0152_weekly_rehearsals.sql availability agenda overleg tiers wbw compleet reach
 internal/store/readiness.go     afspraak tiers
@@ -815,7 +824,7 @@ web/src/app/setlists.ts         followset
 web/src/app/draaiboek.ts        followset
 
 web/src/app/preview.ts           jam profile import lineup
-test/e2e/listenshots.mjs         jam profile import lineup photos recedit reach
+test/e2e/listenshots.mjs         luisterenoffline jam profile import lineup photos recedit reach
 web/src/app/playback.ts          player playerfull tracksplay practice photos
 web/src/app/trialinvite.ts       prikbord invaller tiers
 test/e2e/overlay.mjs              SELF
@@ -973,9 +982,9 @@ web/src/song/rhythm.ts             tempo songs layout gig play kant review reach
 testdata/rhythm.json               NONE
 web/src/app/sethints.ts           tempo
 web/src/app/setlists.ts           tempo
-internal/server/setlists.go       tempo
+internal/server/setlists.go       tempo setphone reach
 web/src/app/draaiboek.ts          tempo
-web/src/app/songs.ts              tempo layout
+web/src/app/songs.ts              tempo layout band reach
 web/src/app/follow.ts             tempo tracksplay gig play followset player setphone reach judge recordings playerfull pitch pitchnofx
 web/src/app/audioClick.ts         tracksplay player
 web/src/music/clickgrid.ts        tracksplay player
@@ -1076,12 +1085,24 @@ internal/store/admin_pages.go   bemiddeling
 
 # ---- interface languages (I04/I06) ----
 web/src/app/i18n.ts             ALL
+web/src/app/practicecopy.ts     practice leren i18n
+web/src/app/practice.ts         i18n
+web/src/app/oefenmaten.ts       i18n
+web/src/app/setlists.ts         i18n
+web/src/app/setcurve.ts         i18n
+web/src/app/stagepack.ts        i18n
 web/src/app/language.ts         i18n signedout band
 web/src/app/recoverywords.ts    i18n signin bands
 web/i18n/nl.json                ALL
 web/i18n/*.json                 i18n signedout
 web/i18n/glossary/*.json        NONE
 test/e2e/i18n.mjs               SELF
+web/src/app/firstday.ts          i18n vandaag availability search
+web/src/app/firstday.test.ts     NONE
+web/src/app/afspraak.ts          i18n
+web/src/app/planner.ts           i18n
+web/src/app/today.ts             i18n
+web/src/app/search.ts            i18n
 # the shell in the interface language (I07): rail, Ik tabs, Instellingen, songs, agenda, Overleg, search
 web/src/app/places.ts           search i18n
 web/src/app/songs.ts            i18n
@@ -1523,7 +1544,12 @@ web/src/app/planner.ts                   invaldatum
 internal/store/asked.go                  compleet availability
 internal/store/readiness.go              compleet
 internal/store/reminders.go              compleet availability
-web/src/app/wrapup.ts                    sessies sessionpage
+web/src/app/wrapup.ts                    sessies sessionpage vandaag afspraak wbw reach
+web/src/app/pot.ts                       sessionpage
+web/src/app/media.ts                     sessionpage
+web/src/app/wbw.ts                       sessionpage
+web/src/app/afspraak.ts                  wbw sessionpage
+internal/store/nightindex.go             wbw afspraak vandaag
 web/src/app/band.ts                      compleet
 web/src/app/planner.ts                   compleet
 internal/store/planner.go                compleet
@@ -1703,3 +1729,22 @@ internal/db/migrations/0172_release_comments.sql release kanaal trust reach
 internal/store/releasecomments.go   release kanaal trust reach
 internal/server/releasecomments.go  release kanaal trust reach
 web/src/app/releasecomments.ts      release kanaal trust reach
+
+# Explicit offline listening and low-data audio copies.
+internal/server/listening_offline.go    luisterenoffline
+internal/server/luisteren.go            luisterenoffline
+internal/store/luisteren.go             luisterenoffline
+internal/server/tiers.go                luisterenoffline
+internal/server/numbers.go              luisterenoffline
+internal/server/recjobs.go              luisterenoffline
+internal/server/cardrec.go              luisterenoffline
+internal/db/migrations/0178_rlow.sql    luisterenoffline workerjobs machines
+internal/mediaproc/mediaproc.go         luisterenoffline workerjobs
+web/src/app/luisteren.ts                luisterenoffline
+web/src/app/travel.ts                   luisterenoffline
+web/src/app/travelpure.ts               luisterenoffline
+web/src/app/recplayer.ts                luisterenoffline
+web/src/app/releases.ts                 luisterenoffline
+web/src/app/offline.ts                  luisterenoffline
+web/sw.js                               luisterenoffline
+test/e2e/luisteren-offline.mjs          luisterenoffline

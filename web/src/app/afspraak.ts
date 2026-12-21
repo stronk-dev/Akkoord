@@ -1,3 +1,5 @@
+import { eventName, eventState } from './firstday.ts';
+import { t as tr, locale, tn } from './i18n.ts';
 import { announceButton, gigSheet } from './gigannounce.ts';
 // The afspraak page (K47 step 1, UX §4ar): one page per rehearsal or gig,
 // `/afspraak/{id}` (under its band, /b/<slug>/afspraak/{id}), in three
@@ -25,15 +27,13 @@ import { nightKey } from './mediapure.ts';
 import { eventPath } from './destinations.ts';
 import { objectHead, dropObjectHead } from './objectpage.ts';
 import { onLive } from './live.ts';
-import { fmtDay, bandSongs } from './played.ts';
+import { bandSongs } from './played.ts';
 import { isoLocal } from './quorum.ts';
 import { dayLines } from './settimes.ts';
 import { head as note, stem, finalBar, lines, multiRest, playhead, rehearsalMark, caesura, staffSvg, statusColour, installStaffCss, INK, MUT } from './staff.ts';
-import { cueLayout, PHASES, PHASE_NL, phaseOf, blocksFor, agendaTitle, type Phase, type Block } from './afspraakpure.ts';
+import { cueLayout, PHASES, phaseOf, blocksFor, type Phase, type Block } from './afspraakpure.ts';
 
 type Ev = Appointment & { mediated?: number; agreement?: string; agreement_rev?: number; note?: string; details?: Details; setlist_name?: string };
-const KIND: Record<string, string> = { repetitie: 'Repetitie', optreden: 'Optreden', studio: 'Studiodag' };
-const STATE: Record<string, string> = { voorstel: 'Voorstel', optie: 'Optie', bevestigd: 'Bevestigd', geschrapt: 'Gaat niet door' };
 const today = () => isoLocal(new Date());
 
 let ev: Ev | null = null, phase: Phase = 'voor', seq = 0;
@@ -61,19 +61,20 @@ export function initAfspraak() {
   addEventListener('visibilitychange', () => { if (!document.hidden && active() && ev) void reload() });
 }
 
-const label = (e: Ev) => `${KIND[e.kind] ?? e.kind} · ${fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short' })}`;
+const fmtDay = (day:string, options:Intl.DateTimeFormatOptions) => new Date(day + 'T12:00').toLocaleDateString(locale(), options);
+const label = (e: Ev) => `${eventName(e.kind) ?? e.kind} · ${fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short' })}`;
 
 /** Open the page of appointment id (main.ts route). */
 export async function showAfspraak(id: number, following?: () => boolean) {
   const v = root(), my = ++seq, who = owner();
-  if (!app.me || !full()) { dropObjectHead(v); v.innerHTML = '<div class="afwrap"><p class="small">Log in bij je band om deze afspraak te zien.</p></div>'; return }
-  if (ev?.id !== id) { ev = null; v.innerHTML = '<div class="afwrap"><p class="small">Laden…</p></div>' }
+  if (!app.me || !full()) { dropObjectHead(v); v.innerHTML = `<div class="afwrap"><p class="small">${tr('firstday.login')}</p></div>`; return }
+  if (ev?.id !== id) { ev = null; v.innerHTML = `<div class="afwrap"><p class="small">${tr('common.loading')}</p></div>` }
   const got = await appointment(id) as Ev | undefined;
   if (my !== seq || owner() !== who || (following && !following())) return;
   if (!got) {
     ev = null; dropObjectHead(v);
-    v.innerHTML = `<div class="afwrap"><p>Deze afspraak bestaat niet (meer), of je hebt er geen toegang toe.</p><a class="btn" href="/planner">${icon('calendar')} Naar de planner</a></div>`;
-    document.title = 'Afspraak · Akkoord';
+    v.innerHTML = `<div class="afwrap"><p>${tr('firstday.gone')}</p><a class="btn" href="/planner">${icon('calendar')} ${tr('firstday.toPlanner')}</a></div>`;
+    document.title = tr('firstday.event') + ' · Akkoord';
     return;
   }
   ev = got;
@@ -97,14 +98,14 @@ async function reload() {
 }
 
 function agreement(e: Ev) {
-  if (e.agreement === 'verlopen') return '<p class="small" data-purged>Verlopen; gegevens gewist</p>';
-  if (e.agreement === 'verwijderd') return '<p class="small" data-deleted>Verwijderd door de organisator.</p>';
-  if (e.agreement === 'reserve') return '<p class="small">Jullie staan op de reservelijst.</p>';
-  if (e.agreement === 'wacht') return '<p class="small">Interesse doorgegeven. De bemiddelaar stelt de avond samen.</p>';
+  if (e.agreement === 'verlopen') return `<p class="small" data-purged>${tr('firstday.expired')}</p>`;
+  if (e.agreement === 'verwijderd') return `<p class="small" data-deleted>${tr('firstday.removedBy')}</p>`;
+  if (e.agreement === 'reserve') return `<p class="small">${tr('firstday.reserveList')}</p>`;
+  if (e.agreement === 'wacht') return `<p class="small">${tr('firstday.register')}</p>`;
   if (e.agreement !== 'kaart') return '';
   const open = root().querySelector('#afAgreement[open]') || new URLSearchParams(location.search).has('afspraken');
-  return `<details id="afAgreement"${open ? ' open' : ''}><summary>Afspraken van de avond</summary>
-    <div data-cardbox="${e.mediated}"><p class="small">Laden…</p></div></details>`;
+  return `<details id="afAgreement"${open ? ' open' : ''}><summary>${tr('firstday.agreements')}</summary>
+    <div data-cardbox="${e.mediated}"><p class="small">${tr('common.loading')}</p></div></details>`;
 }
 
 function loadAgreement() {
@@ -115,21 +116,21 @@ function loadAgreement() {
 function head() {
   const v = root(), e = ev!;
   const time = [e.start, e.details?.set_end].filter(Boolean).join('–');
-  const when = [fmtDay(e.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), time || (e.part === 'middag' ? 'middag' : 'avond'), e.place].filter(Boolean).join(' · ');
-  const state = e.state && e.state !== 'bevestigd' ? STATE[e.state] ?? e.state : '';
+  const when = [fmtDay(e.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), time || (e.part === 'middag' ? tr('agenda.afternoon') : tr('agenda.evening')), e.place].filter(Boolean).join(' · ');
+  const state = e.state && e.state !== 'bevestigd' ? e.state === 'geschrapt' ? tr('firstday.cancel') : eventState(e.state) : '';
   const h = v.querySelector<HTMLElement>('.afhead');
   const announce = announceButton(e);
-  if (h) h.innerHTML = `<div class="afkind small">${icon('calendar')} ${esc(KIND[e.kind] ?? e.kind)}${state ? ` · <span class="afst st-${esc(e.state)}">${esc(state)}</span>` : ''}</div>
-    <h2>${esc(e.place || KIND[e.kind] || 'Afspraak')}</h2><p class="small">${esc(when)}</p>
-    <div class="row afacts">${announce}<a class="btn sm" href="${eventPath(e.day, e.id)}" data-tip="Status, herinneren, invaller zoeken, bewerken">${icon('calendar')} In de Planner</a></div>`;
+  if (h) h.innerHTML = `<div class="afkind small">${icon('calendar')} ${esc(eventName(e.kind) ?? e.kind)}${state ? ` · <span class="afst st-${esc(e.state)}">${esc(state)}</span>` : ''}</div>
+    <h2>${esc(e.place || eventName(e.kind) || tr('firstday.event'))}</h2><p class="small">${esc(when)}</p>
+    <div class="row afacts">${announce}<a class="btn sm" href="${eventPath(e.day, e.id)}" data-tip="${esc(tr('firstday.manageEvent'))}">${icon('calendar')} ${tr('firstday.inPlanner')}</a></div>`;
   h?.querySelector('[data-a=announce]')?.addEventListener('click', () => gigSheet(e.id));
   const wrap = v.querySelector<HTMLElement>('.afwrap');
   if (wrap) objectHead(wrap, {
-    back: eventPath(e.day, e.id), backLabel: 'Planner', title: label(e),
+    back: eventPath(e.day, e.id), backLabel: tr('firstday.planner'), title: label(e),
     sub: [time, e.place, state].filter(Boolean).join(' · '),
-    tool: announce ? { icon: e.day < today() ? 'users' : 'megaphone', label: e.day < today() ? 'Hoe ging het' : 'Laten weten',
+    tool: announce ? { icon: e.day < today() ? 'users' : 'megaphone', label: e.day < today() ? tr('firstday.went') : tr('firstday.notify'),
       run: () => void gigSheet(e.id) } : undefined,
-    more: () => moreItems(), moreLabel: 'Meer voor deze afspraak',
+    more: () => moreItems(), moreLabel: tr('firstday.moreEvent'),
   });
   document.title = `${label(e)} · Akkoord`;
 }
@@ -137,8 +138,8 @@ function head() {
 function moreItems(): CtxItem[] {
   const e = ev!;
   return [
-    { label: 'In de Planner', hint: 'Status, herinneren, invaller zoeken, bewerken', icon: 'calendar', run: () => nav(eventPath(e.day, e.id)) },
-    { label: 'Overleg', icon: 'chat', run: () => root().querySelector('[data-b=overleg]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) },
+    { label: tr('firstday.inPlanner'), hint: tr('firstday.manageEvent'), icon: 'calendar', run: () => nav(eventPath(e.day, e.id)) },
+    { label: tr('rail.overleg'), icon: 'chat', run: () => root().querySelector('[data-b=overleg]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) },
   ];
 }
 
@@ -155,20 +156,21 @@ async function setBeats(id: number) {
 function draw() {
   const v = root(), e = ev!;
   const blocks = blocksFor(e.kind, phase, e.state);
-  const side: Block[] = ['kom', 'set', 'needs', 'opnemen', 'afronden', 'overleg'];
+  const side: Block[] = ['kom', 'set', 'needs', 'opnemen', 'overleg'];
   // The avondstrook spans the page, above both columns (K27 step 2).
-  const order = (b: Block) => ` style="order:${blocks.indexOf(b)}"`;
+  const order = (b: Block) => ` style="${b==='afronden'?'--wrap-order':'order'}:${blocks.indexOf(b)}"`;
   const sec = (b: Block, inner = '') => `<section class="afb ${side.includes(b) ? 'af-side' : 'af-main'}" data-b="${b}"${order(b)}>${inner}</section>`;
-  const main = blocks.filter(b => !side.includes(b) && b !== 'strook'), aside = blocks.filter(b => side.includes(b));
+  const main = blocks.filter(b => !side.includes(b) && b !== 'strook' && b !== 'afronden'), aside = blocks.filter(b => side.includes(b));
   // A phase with nothing for the main column reads as one column.
   v.innerHTML = `<div class="afwrap${main.length ? '' : ' one'}">
     <header class="afhead"></header>
     ${agreement(e)}
-    ${e.state === 'geschrapt' ? `<p class="afgone">${icon('x')} Deze ${esc((KIND[e.kind] ?? 'afspraak').toLowerCase())} gaat niet door.</p>` : ''}
-    <div class="afphase" role="tablist" aria-label="Fase">${PHASES.map(p => `<button type="button" role="tab" id="afT-${p}" data-fase="${p}" aria-selected="${p === phase}" aria-controls="afPanel"${p === phase ? '' : ' tabindex="-1"'}>${PHASE_NL[p]}</button>`).join('')}</div>
-    ${e.kind === 'optreden' && e.state !== 'geschrapt' ? '<div class="afcues" hidden></div>' : ''}
-    ${blocks.includes('strook') ? '<section class="afb af-strook" data-b="strook" hidden></section>' : ''}
+    ${e.state === 'geschrapt' ? `<p class="afgone">${icon('x')} ${esc(tr('firstday.cancelEvent', { kind:eventName(e.kind).toLowerCase() }))}</p>` : ''}
+    <div class="afphase" role="tablist" aria-label="${esc(tr('firstday.phase'))}">${PHASES.map(p => `<button type="button" role="tab" id="afT-${p}" data-fase="${p}" aria-selected="${p === phase}" aria-controls="afPanel"${p === phase ? '' : ' tabindex="-1"'}>${tr(p === 'voor' ? 'firstday.before' : p === 'dag' ? 'firstday.day' : 'firstday.after')}</button>`).join('')}</div>
+    ${e.kind === 'optreden' && e.state !== 'geschrapt' ? `<div class="afcues" hidden></div>` : ''}
+    ${blocks.includes('strook') ? `<section class="afb af-strook" data-b="strook" hidden></section>` : ''}
     <div class="afcols" id="afPanel" role="tabpanel" aria-labelledby="afT-${phase}">
+      ${blocks.includes('afronden')?sec('afronden'):''}
       <div class="afmain">${main.map(b => sec(b)).join('')}</div>
       <div class="afside">${aside.map(b => sec(b)).join('')}</div>
     </div></div>`;
@@ -185,7 +187,7 @@ function draw() {
     if (b === 'draaiboek') sheet = mountDraaiboek(el, { ...e, start: e.start ?? '', place: e.place ?? '', note: e.note ?? '' });
     if (b === 'set') void drawSet(el, e);
     if (b === 'agenda') {
-      el.innerHTML = `<h3>${icon('list')} ${agendaTitle(phase)}</h3>`;
+      el.innerHTML = `<h3>${icon('list')} ${tr(phase === 'voor' ? 'firstday.programme' : phase === 'dag' ? 'firstday.inProgress' : 'firstday.review')}</h3>`;
       const panel = rehearsalPanel();
       el.append(panel); panel.classList.add('active');
       beforeNeeds.push(showRehearsal(e.id).then(() => {
@@ -206,15 +208,15 @@ function draw() {
         if (active() && needs.isConnected && location.hash === '#needs') needs.scrollIntoView({ block: 'start' });
       });
     }
-    if (b === 'opnemen') el.innerHTML = `<h3>${icon('mic')} Opnemen</h3><p class="small">Neem de avond op of maak een foto; ze komen vanzelf bij deze afspraak.</p>
-      <div class="row"><a class="btn sm pri" href="/opnames?dag=${e.day}&amp;event=${e.id}&amp;microfoon=1">${icon('mic')} Opnemen</a>${shotButton(key, true)}<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="Een bestand toevoegen in Opnames, bij deze avond">${icon('upload')} Toevoegen</a></div>`;
+    if (b === 'opnemen') el.innerHTML = `<h3>${icon('mic')} ${tr('firstday.record')}</h3><p class="small">${tr('firstday.recordTip')}</p>
+      <div class="row"><a class="btn sm pri" href="/opnames?dag=${e.day}&amp;event=${e.id}&amp;microfoon=1">${icon('mic')} ${tr('firstday.record')}</a>${shotButton(key, true)}<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="${esc(tr('firstday.upload'))}">${icon('upload')} ${tr('firstday.add')}</a></div>`;
     if (b === 'strook') { el.hidden = true; void eveningStrook(el, key, +(new URLSearchParams(location.search).get('take') ?? 0)) }
     if (b === 'studio') void studioCard(el, e.day, e.id);
     if (b === 'takes') takes = drawTakes(el, e, key);
     if (b === 'afronden') {
-      // K27 step 2: the one Afronden: the checklist, then Gespeeld and the costs right here.
       el.id = 'afronden';
-      mountChecklist(el, key);
+      el.innerHTML=`<div class="afreview"><div class="afcontext">${esc([label(e),e.place].filter(Boolean).join(' · '))}</div><div class="afcheck"></div></div>`;
+      mountChecklist(el.querySelector<HTMLElement>('.afcheck')!, key);
       mountWrapUp(el, e);
       if (location.hash === '#afronden') requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
     }
@@ -227,7 +229,7 @@ function draw() {
 
 function mountCues(strip: HTMLElement, e: Ev, sheet?: ReturnType<typeof mountDraaiboek>, takes?: ReturnType<typeof drawTakes>) {
   const cues = dayLines({ ...e.details, set_start: e.details?.set_start || e.start }, null)
-    .flatMap(row => row.cue ? [{ ...row, cue: row.cue, what: row.cue === 'D' ? 'Aanvang set' : row.what }] : []);
+    .flatMap(row => row.cue ? [{ ...row, cue: row.cue, what: row.cue === 'D' ? tr('firstday.setStart') : row.what }] : []);
   if (!cues.length) return;
   const set = !!e.setlist && cues.some(c => c.cue === 'D');
   let beats: SetBeat[] = [], recorded = new Set<number>(), colours = new Map<number,string>();
@@ -242,11 +244,11 @@ function mountCues(strip: HTMLElement, e: Ev, sheet?: ReturnType<typeof mountDra
     const col = after ? MUT : INK, words = marks.map(c => `${c.cue} ${c.what} ${c.at}`);
     let svg = lines(3,w-3,40,4,5,col,.28) + finalBar(w-3,40,56,col);
     if (before) {
-      words.unshift(`Nog ${days} ${days===1?'dag':'dagen'}`);
-      svg += multiRest(6,38,48,days,'var(--sup)',12) + `<text x="22" y="72" font-size="11" fill="${MUT}" text-anchor="middle">${days===1?'dag':'dagen'}</text>`;
+      words.unshift(tr('firstday.until', { n:days, unit:days===1?tr('firstday.dayWord'):tr('firstday.dayWords') }));
+      svg += multiRest(6,38,48,days,'var(--sup)',12) + `<text x="22" y="72" font-size="11" fill="${MUT}" text-anchor="middle">${days===1?tr('firstday.dayWord'):tr('firstday.dayWords')}</text>`;
     }
     const wide = w >= 760;
-    const brief = { A:'Laden', B:'Check', C:'Deuren', D:'Set', E:'Klaar' };
+    const brief = { A:tr('firstday.arrive'), B:'Check', C:tr('firstday.doors'), D:'Set', E:tr('firstday.end') };
     const buttons = marks.map((c,i) => {
       const current = live && next === i;
       svg += rehearsalMark(c.x,15,c.cue,current?'var(--accent-text)':col,current);
@@ -259,7 +261,7 @@ function mountCues(strip: HTMLElement, e: Ev, sheet?: ReturnType<typeof mountDra
     if (set) {
       const count = beats.filter(b => b.song).length;
       const taken = beats.filter(b => b.song && recorded.has(b.song)).length;
-      words.push(`Setlijst ${e.setlist_name || ''}${count ? `, ${count} ${count===1?'liedje':'liedjes'}` : ''}${after ? `, ${taken} met een take` : ''}`);
+      words.push(`${tr('agenda.setlist')} ${e.setlist_name || ''}${count ? `, ${tn('firstday.song', count)}` : ''}${after ? `, ${tr('firstday.moreTakes',{n:taken})}` : ''}`);
       const total = beats.reduce((n,b) => n+b.seconds,0) || 1;
       const size = Math.min(4, Math.max(1.3, (to-from)/(beats.length*3+1)));
       let at = 0;
@@ -271,12 +273,12 @@ function mountCues(strip: HTMLElement, e: Ev, sheet?: ReturnType<typeof mountDra
         svg += note(x,50,{ rx:size, ry:size*.8, fill, w:1 }) + stem(x+size,49,12,fill);
         if (after && recorded.has(b.song)) svg += `<path d="M${x-4} 31q2 -6 4 0t4 0" stroke="var(--st-take)" stroke-width="2" fill="none"/>`;
       }
-      svg += `<text x="${(from+to)/2}" y="73" fill="${after?MUT:'var(--accent-text)'}" text-anchor="middle" font-size="12" font-weight="700">Setlijst</text>`;
-      link = `<a class="afmark" style="left:${100*from/w}%;width:${100*(to-from)/w}%" href="/setlijsten/${e.setlist}?event=${e.id}" aria-label="Setlijst openen"></a>`;
+      svg += `<text x="${(from+to)/2}" y="73" fill="${after?MUT:'var(--accent-text)'}" text-anchor="middle" font-size="12" font-weight="700">${tr('agenda.setlist')}</text>`;
+      link = `<a class="afmark" style="left:${100*from/w}%;width:${100*(to-from)/w}%" href="/setlijsten/${e.setlist}?event=${e.id}" aria-label="${esc(tr('firstday.openSet'))}"></a>`;
     }
     if (live && cursor !== null) {
       svg += playhead(cursor,37,59);
-      words.push(`Nu ${now.toLocaleTimeString('nl-NL',{ hour:'2-digit', minute:'2-digit' })}${next>=0?`, hierna ${marks[next].what}`:''}`);
+      words.push(`${tr('firstday.now')} ${now.toLocaleTimeString(locale(),{ hour:'2-digit', minute:'2-digit' })}${next>=0?`, ${tr('firstday.later').toLowerCase()} ${marks[next].what}`:''}`);
     }
     const active = [...strip.querySelectorAll('.afmark')].indexOf(document.activeElement!);
     strip.innerHTML = staffSvg(w,96,words.join('. '),svg) + buttons + link;
@@ -312,18 +314,18 @@ function mountCues(strip: HTMLElement, e: Ev, sheet?: ReturnType<typeof mountDra
 async function drawSet(el: HTMLElement, e: Ev) {
   const lid = may('beheer');
   if (!e.setlist) {
-    el.innerHTML = `<h3>${icon('list')} Setlijst</h3><p class="small">Nog geen setlijst gekoppeld.${lid ? ` Koppel er een via <a href="${eventPath(e.day, e.id)}">In de Planner</a> → Bewerken.` : ''}</p>`;
+    el.innerHTML = `<h3>${icon('list')} ${tr('agenda.setlist')}</h3><p class="small">${tr('firstday.noSet')}${lid ? ` ${tr('firstday.setVia')} <a href="${eventPath(e.day, e.id)}">${tr('firstday.inPlanner')}</a> → ${tr('firstday.edit')}.` : ''}</p>`;
     return;
   }
   const who = owner();
-  el.innerHTML = `<h3>${icon('list')} ${esc(e.setlist_name || 'Setlijst')}</h3><p class="small">Laden…</p>`;
+  el.innerHTML = `<h3>${icon('list')} ${esc(e.setlist_name || tr('agenda.setlist'))}</h3><p class="small">${tr('common.loading')}</p>`;
   const [r, songs] = await Promise.all([api<{ items: { song?: number; break?: boolean }[] }>('GET', `/api/setlists/${e.setlist}`, undefined, true), bandSongs()]);
   if (!el.isConnected || owner() !== who) return;
   const titles = new Map(songs.map(s => [s.id, s.title]));
   const items = r.ok ? r.j.items.filter(i => i.song) : [];
-  el.innerHTML = `<h3>${icon('list')} ${esc(e.setlist_name || 'Setlijst')} <span class="small">${items.length} ${items.length === 1 ? 'liedje' : 'liedjes'}</span></h3>
-    ${items.length ? `<ol class="afset">${items.slice(0, 30).map(i => `<li><a href="/liedjes/${i.song}">${esc(titles.get(i.song!) || 'Liedje')}</a></li>`).join('')}</ol>` : r.ok ? '<p class="small">Nog leeg.</p>' : '<p class="small">Laden lukte niet.</p>'}
-    <div class="row"><a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${icon('list')} Setlijst openen</a><a class="btn sm" href="/oefenen?bron=setlist:${e.setlist}">${icon('flag')} Oefenen</a></div>
+  el.innerHTML = `<h3>${icon('list')} ${esc(e.setlist_name || tr('agenda.setlist'))} <span class="small">${tn('firstday.song', items.length)}</span></h3>
+    ${items.length ? `<ol class="afset">${items.slice(0, 30).map(i => `<li><a href="/liedjes/${i.song}">${esc(titles.get(i.song!) || tr('firstday.song'))}</a></li>`).join('')}</ol>` : r.ok ? `<p class="small">${tr('firstday.emptySet')}</p>` : `<p class="small">${tr('firstday.load')}</p>`}
+    <div class="row"><a class="btn sm" href="/setlijsten/${e.setlist}?event=${e.id}">${icon('list')} ${tr('firstday.openSet')}</a><a class="btn sm" href="/oefenen?bron=setlist:${e.setlist}">${icon('flag')} ${tr('rail.oefenen')}</a></div>
     ${e.kind === 'optreden' ? '<div class="afroles"></div>' : ''}`;
   const roles = el.querySelector<HTMLElement>('.afroles');
   if (roles) roleSummary(roles, e.setlist, e.id);
@@ -337,9 +339,9 @@ async function drawTakes(el: HTMLElement, e: Ev, key: string) {
   if (!el.isConnected) return;
   if (box.hidden) {
     box.hidden = false;
-    box.innerHTML = `<h3>${icon('wave')} Opnames</h3><p class="small">${e.day > today() ? 'Na de avond staan hier de takes.' : 'Nog geen opnames van deze avond.'}</p>`;
+    box.innerHTML = `<h3>${icon('wave')} ${tr('rail.opnames')}</h3><p class="small">${e.day > today() ? tr('firstday.takesLater') : tr('firstday.noTakes')}</p>`;
   }
-  el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(key, 'opnames')}">${icon('wave')} Alle opnames van de avond</a>${e.day <= today() && phase === 'erna' ? `<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="Een bestand toevoegen in Opnames, bij deze avond">${icon('upload')} Toevoegen</a>` : ''}</div>`);
+  el.insertAdjacentHTML('beforeend', `<div class="row"><a class="btn sm" href="${sessionHref(key, 'opnames')}">${icon('wave')} ${tr('firstday.allEvening')}</a>${e.day <= today() && phase === 'erna' ? `<a class="btn sm" href="/opnames?dag=${e.day}&amp;event=${e.id}" data-tip="${esc(tr('firstday.upload'))}">${icon('upload')} ${tr('firstday.add')}</a>` : ''}</div>`);
   return ids;
 }
 
@@ -353,8 +355,6 @@ function onClick(ev0: MouseEvent) {
     root().querySelector<HTMLElement>(`[data-fase="${phase}"]`)?.focus();
     return;
   }
-  // Afronden's Toevoegen (photos): the album lives with the evening's recordings.
-  if (t.closest('[data-check-media]') && ev) { ev0.stopPropagation(); nav(sessionHref(nightKey(ev.day, ev.part, ev.id), 'opnames')) }
 }
 // Arrow keys move between the phase tabs (the tablist pattern).
 addEventListener('keydown', e => {
@@ -394,6 +394,30 @@ const CSS = `
 #vAfspraak .afwrap.one .afcols{grid-template-columns:minmax(0,1fr);max-width:720px}
 #vAfspraak .afmain,#vAfspraak .afside{display:grid;gap:14px;align-content:start;min-width:0}
 #vAfspraak .afwrap.one .afmain{display:none}
+/* On wide screens the review stays beside the receipt through a long split.
+   Keep the two columns independent of the programme and its thread below. */
+#vAfspraak #afronden{grid-column:1/-1;order:-1;grid-template-columns:minmax(0,1fr);align-items:start;gap:16px;scroll-margin-top:12px}
+#afronden .afreview{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;overflow-wrap:anywhere}
+#afronden .afcontext{font-size:14px;font-weight:650}
+#afronden .rnLog{min-width:0}
+#afronden #rnPlayed ol{margin:4px 0;padding-inline-start:22px;max-height:30vh;overflow:auto}
+#afronden #rnPlayed li{padding-block:3px}
+#afronden .rnCheck li{min-height:48px}
+#afronden .rnCheck li :is(button,a),#afronden .rnLog button,#afronden .wbwcosts :is(button,select,input:not([type=checkbox],[type=radio])){min-height:44px}
+#afronden .wbwcosts,#afronden .wbwform{min-width:0}
+#afronden .wbwlist{max-height:32vh;overflow:auto;padding-right:3px}
+@media(min-width:901px){
+  #vAfspraak #afronden:has([data-wbw]:not([hidden])){grid-template-columns:minmax(310px,1fr) minmax(0,1.42fr);gap:24px;padding:20px}
+  #afronden .afreview{position:sticky;top:14px;max-height:calc(100dvh - 100px);overflow:auto;padding:3px}
+  #afronden .wbwcosts{padding-inline-start:20px;border-left:1px solid var(--line)}
+}
+@media(max-width:900px){
+  #vAfspraak .afcols #afronden{order:var(--wrap-order)}
+}
+@media(max-width:1100px){
+  #afronden .rnCheck li[data-wrap=werklijst]{display:grid;grid-template-columns:16px minmax(0,1fr);padding-block:6px}
+  #afronden .rnCheck li[data-wrap=werklijst] .row{grid-column:2}
+}
 #vAfspraak .afb{min-width:0;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--bg);display:grid;gap:8px;align-content:start}
 #vAfspraak .afb:empty{display:none}
 #vAfspraak .afb[hidden]{display:none}
@@ -436,7 +460,7 @@ const CSS = `
 #vAfspraak .plkc{margin:0;overflow-wrap:anywhere}
 #vAfspraak .plkconf{min-height:44px;width:100%;justify-content:center}
 #vAfspraak .plkans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-#vAfspraak .plkans button{min-height:44px;padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vAfspraak .plkans button{min-height:44px;padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:normal;overflow-wrap:anywhere;line-height:1.2;min-width:0}
 #vAfspraak .plkans button.on[data-ans=kan]{background:#2f9e44;border-color:#2f9e44;color:#fff}
 #vAfspraak .plkans button.on[data-ans=misschien]{background:#d9a400;border-color:#d9a400;color:#1d1600}
 #vAfspraak .plkans button.on[data-ans=niet]{background:var(--accent-text);border-color:var(--accent-text);color:#fff}

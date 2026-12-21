@@ -25,7 +25,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/version"
 )
 
-// Derivation jobs (peaks, proxy, short, chapter, publish, the alignment
+// Derivation jobs (peaks, proxy, rlow, short, chapter, publish, the alignment
 // envelope, and a clean photo or video's preparation and playback copy)
 // next to Partijen. The operator lists the
 // kinds with -kinds; a kind is advertised only after the ffmpeg self-check
@@ -33,7 +33,7 @@ import (
 // recipes are internal/mediaproc, the same package the app runs locally.
 
 // audioKinds are the derivation kinds this worker can run.
-var audioKinds = []string{"peaks", "proxy", "short", "chapter", "publish", "align", "align-vocal", "mprep", "mstream"}
+var audioKinds = []string{"peaks", "proxy", "rlow", "short", "chapter", "publish", "align", "align-vocal", "mprep", "mstream"}
 
 // maxEnvelope caps the decoded seconds of an alignment source, as the app does.
 const maxEnvelope = 12 * 3600
@@ -302,12 +302,12 @@ func (r *runner) deriveIn(ctx context.Context, j claim, dir string, progress fun
 			out[name] = filepath.Join(dir, name)
 		}
 		meta["samples"] = n
-	case "proxy":
-		path := filepath.Join(dir, "proxy.webm")
-		if err := r.jobs.tools.Proxy(ctx, input, path, j.Recipe.Channels, func(sec float64) { progress(sec / max(j.Duration, 1)) }); err != nil {
+	case "proxy", "rlow":
+		path := filepath.Join(dir, j.Kind+".webm")
+		if err := r.jobs.tools.ListeningCopy(ctx, input, path, j.Recipe.Channels, j.Kind == "rlow", func(sec float64) { progress(sec / max(j.Duration, 1)) }); err != nil {
 			return err
 		}
-		out["proxy.webm"] = path
+		out[j.Kind+".webm"] = path
 		if r.jobs.tools.FFprobe != "" {
 			if d, _, err := r.jobs.tools.Probe(ctx, path, 1e9); err == nil {
 				meta["duration"] = d
