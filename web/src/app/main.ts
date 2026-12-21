@@ -457,7 +457,7 @@ addEventListener('popstate', drawLogin);
 on('profile', drawWho);
 // Your picture in the header opens the Ik menu (click, right click or long press).
 $('who').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) menu(b, whoItems(), t('rail.ik'), 'end') });
-onCtx($('who'), target => target.closest('#whoBtn') ? whoItems() : null, t('rail.ik'));
+onCtx($('who'), target => target.closest('#whoBtn') ? whoItems() : null, () => t('rail.ik'));
 document.addEventListener('click', e => {
   // Rail links and in-app links (/liedjes/3 from a setlist) stay in the app.
   // (Links may already carry this tab's band, see fixHref; another band's is a real navigation.)

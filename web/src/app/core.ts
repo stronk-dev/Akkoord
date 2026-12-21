@@ -904,14 +904,15 @@ const presses = new WeakSet<PointerEvent>();
 type ContextOptions = MenuOpts & { pressWhen?: (t: HTMLElement) => boolean };
 /** True means the row opened a panel. Null delegates to the parent or browser. Shift+F10 and
  *  Context Menu work on the focused row. Touch and pen use a stationary press. */
-export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number; y: number; keyboard?: boolean }) => CtxItem[] | true | null, label?: string, opts?: ContextOptions) {
+export function onCtx(root: HTMLElement, build: (t: HTMLElement, e: { x: number; y: number; keyboard?: boolean }) => CtxItem[] | true | null, label?: string | (() => string), opts?: ContextOptions) {
   let lp = 0, sx = 0, sy = 0, fired: HTMLElement | null = null, firedAt = 0;
   const show = (t: HTMLElement, x: number, y: number, press = false, keyboard = false) => {
     if (nativeContext(t)) return false;
     const items = build(t, { x, y, keyboard });
     if (items !== true && !items?.length) return false;
     if (press) { fired = t; firedAt = Date.now(); tipHide(); navigator.vibrate?.(10) }
-    if (items !== true) ctxMenu(x, y, items, label, { ...opts, dialog: t.closest<HTMLDialogElement>('dialog[open]') ?? undefined });
+    // The shell binds these handlers before the language catalogue loads.
+    if (items !== true) ctxMenu(x, y, items, typeof label === 'function' ? label() : label, { ...opts, dialog: t.closest<HTMLDialogElement>('dialog[open]') ?? undefined });
     return true;
   };
   root.addEventListener('keydown', e => {
