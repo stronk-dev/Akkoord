@@ -75,10 +75,57 @@ func (s *Store) BandPageOf(ctx context.Context, ws int64) (BandPage, error) {
 // SaveBandPage stores the page (validated by the caller). Switching the
 // public page on for the first time fixes its slug from the band's.
 func (s *Store) SaveBandPage(ctx context.Context, m Member, p BandPage) (BandPage, error) {
+	return s.EditBandPage(ctx, m, p, PageEdit{})
+}
+
+// PageEdit is private to the editor. City is for the guide only, never /p/.
+type PageEdit struct {
+	Rev  *int64  `json:"profile_rev"`
+	City *string `json:"city"`
+	Bio  *string `json:"bio"`
+}
+
+func (s *Store) ProfileRevision(ctx context.Context, ws int64) (int64, error) {
+	var rev int64
+	err := s.DB.QueryRowContext(ctx, `SELECT profile_rev FROM workspaces WHERE id=?`, ws).Scan(&rev)
+	return rev, err
+}
+
+// EditBandPage commits the page, the band's bio and guide-only town together.
+func (s *Store) EditBandPage(ctx context.Context, m Member, p BandPage, edit PageEdit) (BandPage, error) {
 	ws := m.Workspace.ID
 	genres, _ := json.Marshal(p.Genres)
 	links, _ := json.Marshal(p.Links)
 	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if edit.Rev != nil {
+			var rev int64
+			if err := tx.QueryRowContext(ctx, `SELECT profile_rev FROM workspaces WHERE id=?`, ws).Scan(&rev); err != nil {
+				return err
+			}
+			if rev != *edit.Rev {
+				return ErrStale
+			}
+		}
+		if p.Region == "" {
+			var needed bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM boekbaar WHERE workspace_id=? AND active AND use_profile)`, ws).Scan(&needed); err != nil {
+				return err
+			}
+			if needed {
+				return ErrBadChoice
+			}
+		}
+		if edit.Bio != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET bio=? WHERE id=?`, *edit.Bio, ws); err != nil {
+				return err
+			}
+		}
+		if edit.City != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO band_profiles(workspace_id,city,use_profile,updated_at) VALUES(?,?,1,?)
+               ON CONFLICT(workspace_id) DO UPDATE SET city=excluded.city,updated_at=excluded.updated_at`, ws, *edit.City, nowMS()); err != nil {
+				return err
+			}
+		}
 		var was bool
 		var slug sql.NullString
 		tx.QueryRowContext(ctx, `SELECT public_on, public_slug FROM band_pages WHERE workspace_id = ?`, ws).Scan(&was, &slug)
@@ -134,13 +181,14 @@ func (s *Store) PublicBand(ctx context.Context, slug string) (int64, error) {
 
 // PageGig is a confirmed gig on the band page.
 type PageGig struct {
-	Event  int64  `json:"event"`
-	Day    string `json:"day"`
-	Part   string `json:"part"`
-	Start  string `json:"start,omitempty"`
-	Place  string `json:"place,omitempty"`
-	Shared bool   `json:"shared"`
-	Public bool   `json:"public"`
+	Audience string `json:"audience,omitempty"`
+	Event    int64  `json:"event"`
+	Day      string `json:"day"`
+	Part     string `json:"part"`
+	Start    string `json:"start,omitempty"`
+	Place    string `json:"place,omitempty"`
+	Shared   bool   `json:"shared"`
+	Public   bool   `json:"public"`
 }
 
 // PageGigs lists the band's upcoming confirmed gigs (today on), with what was
@@ -164,26 +212,30 @@ func (s *Store) PageGigs(ctx context.Context, ws int64, onlyShared, onlyPublic b
 	}
 	rows.Close()
 	// Announcements join an enabled band page without publishing the private planner place.
-	announced := map[int64]bool{}
-	if onlyShared && !s.PublicAgendaOff(ctx) && s.MayPublic(ctx, ws) {
-		rows, err := s.DB.QueryContext(ctx, `SELECT e.id FROM events e JOIN social_events se ON se.event_id=e.id
-        WHERE e.workspace_id=? AND se.public=1 AND se.visibility='hub' AND se.hub_kind='gig'
-        AND json_extract(e.details,'$.announcement.public')=1`, ws)
-		if err != nil {
+	type audience struct {
+		level  string
+		public bool
+	}
+	announced := map[int64]audience{}
+	publicOK := !s.PublicAgendaOff(ctx) && s.MayPublic(ctx, ws)
+	rows, err = s.DB.QueryContext(ctx, `SELECT e.id,se.visibility,se.public AND coalesce(json_extract(e.details,'$.announcement.public'),0)
+          FROM events e JOIN social_events se ON se.event_id=e.id
+          WHERE e.workspace_id=? AND se.hub_kind='gig' AND e.day>=? AND json_type(e.details,'$.announcement')='object'`, ws, today)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id int64
+		var a audience
+		if err := rows.Scan(&id, &a.level, &a.public); err != nil {
+			rows.Close()
 			return nil, err
 		}
-		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			announced[id] = true
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
+		announced[id] = a
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	out := []PageGig{}
 	for _, e := range evs {
@@ -191,14 +243,20 @@ func (s *Store) PageGigs(ctx context.Context, ws int64, onlyShared, onlyPublic b
 			continue // a voorstel or optie never leaves the band (BANDS §13)
 		}
 		pub, shared := marks[e.ID]
-		if announced[e.ID] {
-			pub, shared = true, true
-			e.Place = ""
+		level := ""
+		if a, ok := announced[e.ID]; ok {
+			shared = a.level == VisHub
+			pub = shared && a.public && publicOK
+			if onlyShared || onlyPublic {
+				e.Place = ""
+			} else {
+				level = a.level
+			}
 		}
 		if (onlyShared && !shared) || (onlyPublic && !pub) {
 			continue
 		}
-		out = append(out, PageGig{Event: e.ID, Day: e.Day, Part: e.Part, Start: e.Start, Place: e.Place, Shared: shared, Public: shared && pub})
+		out = append(out, PageGig{Audience: level, Event: e.ID, Day: e.Day, Part: e.Part, Start: e.Start, Place: e.Place, Shared: shared, Public: shared && pub})
 	}
 	return out, nil
 }
@@ -218,8 +276,14 @@ func (s *Store) MarkGig(ctx context.Context, m Member, event int64, shared, publ
 	if e.Kind != "optreden" || e.State != "bevestigd" {
 		return ErrConflict
 	}
-	_, err = s.DB.ExecContext(ctx, `INSERT INTO band_page_gigs(event_id, workspace_id, public, marked_by, marked_at) VALUES (?,?,?,?,?)
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO band_page_gigs(event_id, workspace_id, public, marked_by, marked_at)
+        SELECT ?1,?2,?3,?4,?5 WHERE EXISTS(SELECT 1 FROM events WHERE id=?1 AND workspace_id=?2 AND json_type(details,'$.announcement') IS NULL)
 		ON CONFLICT(event_id) DO UPDATE SET public = excluded.public, marked_by = excluded.marked_by, marked_at = excluded.marked_at`, event, ws, public, m.ID, nowMS())
+	if err == nil {
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrConflict
+		}
+	}
 	return err
 }
 

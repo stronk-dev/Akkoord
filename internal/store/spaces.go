@@ -456,12 +456,13 @@ func (s *Store) RemoveSpaceItem(ctx context.Context, m Member, space, id int64) 
 
 // Profile is a band's directory entry.
 type Profile struct {
-	Band   int64  `json:"band"`
-	Name   string `json:"name"`
-	Listed bool   `json:"listed"`
-	City   string `json:"city"`
-	Style  string `json:"style"`
-	About  string `json:"about"`
+	UseProfile bool   `json:"use_profile,omitempty"`
+	Band       int64  `json:"band"`
+	Name       string `json:"name"`
+	Listed     bool   `json:"listed"`
+	City       string `json:"city"`
+	Style      string `json:"style"`
+	About      string `json:"about"`
 	// For the viewer: none | sent | received | connected.
 	State string `json:"state,omitempty"`
 	Conn  int64  `json:"connection,omitempty"`
@@ -557,7 +558,7 @@ func (s *Store) BandCard(ctx context.Context, m Member, other int64) (Profile, e
 func (s *Store) BandProfile(ctx context.Context, ws int64) (Profile, error) {
 	p := Profile{Band: ws}
 	s.DB.QueryRowContext(ctx, `SELECT name FROM workspaces WHERE id = ?`, ws).Scan(&p.Name)
-	err := s.DB.QueryRowContext(ctx, `SELECT listed, city, style, about FROM band_profiles WHERE workspace_id = ?`, ws).Scan(&p.Listed, &p.City, &p.Style, &p.About)
+	err := s.DB.QueryRowContext(ctx, `SELECT listed, city, style, about, use_profile FROM band_guide WHERE workspace_id = ?`, ws).Scan(&p.Listed, &p.City, &p.Style, &p.About, &p.UseProfile)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
@@ -566,9 +567,11 @@ func (s *Store) BandProfile(ctx context.Context, ws int64) (Profile, error) {
 
 // SaveBandProfile stores m's band's entry.
 func (s *Store) SaveBandProfile(ctx context.Context, ws int64, p Profile) (Profile, error) {
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO band_profiles(workspace_id, listed, city, style, about, updated_at) VALUES (?,?,?,?,?,?)
-		ON CONFLICT(workspace_id) DO UPDATE SET listed = excluded.listed, city = excluded.city, style = excluded.style, about = excluded.about, updated_at = excluded.updated_at`,
-		ws, p.Listed, p.City, p.Style, p.About, nowMS())
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO band_profiles(workspace_id, listed, city, style, about, updated_at, use_profile) VALUES (?,?,?,?,?,?,?)
+		ON CONFLICT(workspace_id) DO UPDATE SET listed = excluded.listed,
+		    city = CASE WHEN excluded.use_profile THEN band_profiles.city ELSE excluded.city END,
+		    style = excluded.style, about = excluded.about, updated_at = excluded.updated_at, use_profile=excluded.use_profile`,
+		ws, p.Listed, p.City, p.Style, p.About, nowMS(), p.UseProfile)
 	if err != nil {
 		return p, err
 	}
@@ -592,7 +595,7 @@ func (s localCells) directory(ctx context.Context, m Member) ([]Profile, error) 
 	// Listed bands, and the server's own band (badge beheer) as "Contact met
 	// beheer" even when it did not list itself (then name only).
 	rows, err := s.DB.QueryContext(ctx, `SELECT w.id, w.name, coalesce(p.listed, 0), CASE WHEN p.listed THEN p.city ELSE '' END, CASE WHEN p.listed THEN p.style ELSE '' END, CASE WHEN p.listed THEN p.about ELSE '' END
-		FROM workspaces w LEFT JOIN band_profiles p ON p.workspace_id = w.id
+		FROM workspaces w LEFT JOIN band_guide p ON p.workspace_id = w.id
 		WHERE (p.listed = 1 OR EXISTS (SELECT 1 FROM band_badges g WHERE g.workspace_id = w.id AND g.key = 'beheer')) AND w.id != ?1
 			AND NOT EXISTS (SELECT 1 FROM band_blocks b WHERE (b.workspace_id = ?1 AND b.blocked_ws = w.id) OR (b.workspace_id = w.id AND b.blocked_ws = ?1))
 			AND NOT EXISTS (SELECT 1 FROM band_rest r WHERE r.workspace_id = w.id AND r.hidden = 1) -- a resting band (lineup.go) unless it chose otherwise

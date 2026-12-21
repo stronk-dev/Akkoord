@@ -8,14 +8,13 @@ import (
 )
 
 // GigAnnouncement lives alongside the gig's private details. Only the server
-// writes it. The last choice across the band seeds the next sheet, never a save.
+// writes it. Earlier choices are history, never permission to publish another gig.
 type GigAnnouncement struct {
 	Support         int64   `json:"support,omitempty"`
 	SupportDay      string  `json:"support_day,omitempty"`
 	NewSupport      *PostIn `json:"-"`
 	WithdrawSupport bool    `json:"-"`
 	Scene           bool    `json:"scene"`
-	ClearPage       bool    `json:"-"`
 	Public          bool    `json:"public"`
 	Followers       bool    `json:"followers"`
 	Plein           int64   `json:"plein"`
@@ -78,10 +77,10 @@ func (s *Store) AnnounceGig(ctx context.Context, m Member, e SceneEvent, in Scen
 		if _, err = tx.ExecContext(ctx, `UPDATE events SET details=json_set(details,'$.announcement',json(?)) WHERE workspace_id=? AND id=?`, string(b), e.Band, e.ID); err != nil {
 			return err
 		}
-		if !choice.Public && choice.ClearPage {
-			if _, err = tx.ExecContext(ctx, `DELETE FROM band_page_gigs WHERE event_id=? AND workspace_id=? AND public=1`, e.ID, e.Band); err != nil {
-				return err
-			}
+		// Retire even a dormant legacy mark, so switching the page back
+		// on cannot undo a narrower audience or expose the planner place.
+		if _, err = tx.ExecContext(ctx, `DELETE FROM band_page_gigs WHERE event_id=? AND workspace_id=?`, e.ID, e.Band); err != nil {
+			return err
 		}
 		for _, acct := range followers {
 			if _, err = tx.ExecContext(ctx, `INSERT INTO scene_notices(account_id,kind,event_id,band_name,day,what,created_at)

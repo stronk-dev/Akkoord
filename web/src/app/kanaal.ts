@@ -78,22 +78,24 @@ const clip = (s: string, n: number) => [...s].length > n ? [...s].slice(0, n).jo
 /** Kanaal on a band's page: the composer for a lid of this band, the posts
  *  the viewer may see. The releases lead the page. Resolves the band's name, or null
  *  when nothing of the band is visible. */
-export async function bandChannel(el: HTMLElement, band: number): Promise<{ name: string; followed?: boolean; own?: boolean } | null> {
+export async function bandChannel(el: HTMLElement, band: number, workspace = false): Promise<{ name: string; followed?: boolean; own?: boolean } | null> {
   css();
   const r = await api<{ name: string; posts: Post[]; may_post: boolean; followed?: boolean; own?: boolean; public_page?: string }>('GET', `/api/directory/${band}/channel`, undefined, true);
-  if (!r.ok) { el.innerHTML = ''; return null }
+  if (!r.ok) { el.textContent = workspace ? 'Berichten laden lukte niet.' : ''; return null }
   const { posts, may_post } = r.j, pubPage = r.j.public_page ?? '';
   const rel = document.createElement('div');
-  await bandReleases(rel, band);
+  if (!workspace) await bandReleases(rel, band);
   const who = { name: r.j.name, followed: r.j.followed, own: r.j.own };
-  if (!posts.length && !may_post && !rel.innerHTML) { el.innerHTML = ''; return who }
-  el.innerHTML = `<section id="knChannel" aria-labelledby="knH"><h3 id="knH">${icon('chat')} Kanaal</h3>
-    ${may_post ? composerHtml(pubPage) : ''}
-    ${posts.length ? `<ul class="knlist" id="knPosts">${posts.map(postItem).join('')}</ul>` : `<p class="small" id="knNone">${may_post ? 'Nog geen berichten. Wat jullie hier schrijven zien jullie volgers en wie jullie bandpagina opent.' : 'Nog geen berichten.'}</p>`}
-    ${may_post ? '<details class="knlog" id="knLog"><summary class="small">Logboek van het kanaal</summary><div class="small">Laden…</div></details>' : ''}
+  if (!workspace && !posts.length && !may_post && !rel.innerHTML) { el.innerHTML = ''; return who }
+  const prefix = workspace ? 'bk' : 'kn';
+  el.innerHTML = `<section id="${prefix}Channel" aria-labelledby="${workspace ? 'kanaalH' : 'knH'}">${workspace ? '' : `<h3 id="knH">${icon('chat')} Kanaal</h3>`}
+    ${may_post ? workspace ? composerHtml(pubPage) : '<a class="btn sm" href="/band/bandpagina#knCompose">Bericht plaatsen op de bandpagina</a>' : ''}
+    ${posts.length ? `<ul class="knlist" id="${prefix}Posts" tabindex="-1">${posts.map(postItem).join('')}</ul>` : `<p class="small" id="${prefix}None" tabindex="-1">${may_post ? 'Nog geen berichten. Kies voor elk bericht wie het mag lezen.' : 'Nog geen berichten.'}</p>`}
+    ${may_post ? `<details class="knlog" id="${prefix}Log"><summary class="small">Logboek van het kanaal</summary><div class="small">Laden…</div></details>` : ''}
     </section>`;
   el.prepend(...rel.childNodes);
-  if (may_post) wireComposer(el, band);
+  if (may_post && workspace) wireComposer(el, band);
+  else if (may_post) channelLog(el, '/api/band/posts/log');
   // From Band → Bandpagina: Bericht plaatsen lands on the composer, Kanaal bekijken on the posts.
   const at = location.hash === '#knCompose' && may_post ? el.querySelector<HTMLElement>('#knCompose') : location.hash === '#knChannel' ? el.querySelector<HTMLElement>('#knChannel') : null;
   if (at) requestAnimationFrame(() => { at.scrollIntoView({ block: 'start' }); at.querySelector<HTMLElement>('textarea')?.focus({ preventScroll: true }) });
@@ -105,7 +107,7 @@ function composerHtml(pubPage: string) {
     <label class="dlgf"><span>Nieuw bericht van de band</span><textarea name="body" maxlength="2000" rows="3" placeholder="Een optreden, een vraag, nieuws uit de oefenruimte…" required></textarea>
       <span class="small">Geen songtekst. Iedereen die het mag zien kan reageren, tenzij je dat hieronder uitzet.</span></label>
     <div class="row">
-      <label class="small">Voor <select name="audience" id="knAudience"><option value="scene">${AUD.scene}</option><option value="aanhang">${AUD.aanhang}</option><option value="public">${AUD.public}</option></select></label>
+      <label class="small">Voor <select name="audience" id="knAudience"><option value="aanhang">${AUD.aanhang}</option><option value="scene">${AUD.scene}</option><option value="public">${AUD.public}</option></select></label>
       <label class="small">Reacties <select name="replies">${REPLIES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
       <label class="check small"><input type="checkbox" name="as_band" checked> Als de band (zonder je naam)</label>
       <button class="pri sm" id="knSend">${icon('send')} Plaatsen</button>
@@ -140,7 +142,7 @@ function wireComposer(el: HTMLElement, band: number) {
       return;
     }
     toast(r.j.public ? 'Geplaatst, ook op jullie openbare bandpagina.' : 'Geplaatst.', 3000, 'nod');
-    bandChannel(el, band);
+    bandChannel(el, band, true);
   };
   channelLog(el, '/api/band/posts/log');
 }

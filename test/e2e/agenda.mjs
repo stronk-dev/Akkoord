@@ -143,11 +143,11 @@ try {
   };
   await open(next);
   check(await L.until(`return !!document.querySelector('#gigAnnounce [name=followers]')`),'planner: Laten weten');
-  await L.ev(`const f=document.querySelector('#gigAnnounce');f.elements.followers.click();f.elements.public.click();f.elements.region.value='utrecht';f.requestSubmit()`);
+  await L.ev(`const f=document.querySelector('#gigAnnounce');f.querySelector('[name=audience][value=public]').click();f.elements.followers.click();f.elements.region.value='utrecht';f.requestSubmit()`);
   check(await L.until(`return !document.querySelector('#gigAnnounce')`),'planner: announcement saved');
   const later = await planGig(20);
   await open(later);
-  check(await L.until(`const f=document.querySelector('#gigAnnounce');return f&&['followers','scene','public'].every(k=>f.elements[k].checked)&&!f.elements.promo.checked`), 'planner: previous band choices remembered');
+  check(await L.until(`const f=document.querySelector('#gigAnnounce');return f&&f.elements.audience.value==='band'&&!f.elements.followers.checked&&!f.elements.promo.checked&&f.elements.promo.disabled&&f.elements.followers.disabled`), 'planner: a new gig starts inside the band even after a public announcement');
   const laterScene = await call(L, 'GET', `/api/scene/events/${later.id}`);
   check(!laterScene.j.event.public,'planner: suggested choices have not published anything');
   check((await call(S,'PUT',`/api/scene/events/${next.id}/rsvp`,{category:'publiek',show_name:false})).status===200,'guest signs up without showing their name');

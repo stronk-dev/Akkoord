@@ -14,10 +14,11 @@
 // something; it lands in the channel Algemeen (publicquestion.go).
 //
 // Journey (a lid, monthly): Band → Bandpagina (2 taps from anywhere) shows
-// the page; "Logo, foto en stukje" (3) opens the hero's fields in place,
-// Bewaren (4). "3 optredens niet openbaar · Alle bevestigde tonen" is one tap.
+// the page. Bandprofiel (3) opens the fields in place, Bewaren (4) saves them.
+// Laten weten opens the same audience choice as the planner.
 
 import { api, copy, owner, esc, toast, app, emit, clientId, bp, may } from './core.ts';
+import { gigSheet } from './gigannounce.ts';
 import { icon } from './icons.ts';
 import { regionOptions, regionName, loadRegions } from './regions.ts';
 import { avatarColor, initials } from './avatar.ts';
@@ -27,10 +28,11 @@ import { takePhoto, captureInput, takeButton } from './camera.ts';
 interface Links { spotify?: string; bandcamp?: string; youtube?: string; instagram?: string; website?: string }
 interface PublicPage { on: boolean; slug?: string; bio: boolean; links: boolean; logo: boolean; gigs: boolean; takes: boolean; indexable: boolean; ask: boolean }
 interface Page { region: string; genres: string[]; links: Links; public: PublicPage }
-interface Gig { event: number; day: string; part: string; start?: string; place?: string; shared: boolean; public: boolean }
+interface Gig { audience?: string; event: number; day: string; part: string; start?: string; place?: string; shared: boolean; public: boolean }
 interface Take { id: number; name: string; subtitle?: string; day: string; pinned: boolean; public: boolean; own_work: boolean }
 interface Name { member: number; name: string; roles?: string[]; photo?: number }
 interface Doc {
+  profile_rev: number; city: string;
   page: Page; gigs: Gig[]; takes: Take[]; names: Name[]; unshown: string[]; my_name: boolean; my_photo: boolean; has_avatar: boolean;
   band: { name: string; bio: string; logo?: number; photo?: number }; public_allowed: boolean; public_refused: string; public_url?: string;
 }
@@ -179,6 +181,28 @@ export async function showBandPage(el: HTMLElement) {
   if (location.hash === '#bpGigsBlk') el.querySelector('#bpGigsBlk')?.scrollIntoView({ block: 'start' });
 }
 
+/** Settings are independent forms. Refresh just the profile facts, never
+ * the booking contact or any unsaved choice when a hero edit lands. */
+export function refreshProfileLinks() {
+  const page = document.getElementById('bpEditor');
+  const current = page?.dataset.owner === owner() ? doc : null;
+  for (const form of document.querySelectorAll<HTMLFormElement>('#tProfile,#bkForm')) {
+    const guide = form.id === 'tProfile', field = form.querySelector<HTMLElement>('[data-profile-facts]');
+    if (!field) continue;
+    const dest = page?.querySelector<HTMLButtonElement>(`[data-profile-jump="${form.id}"]`);
+    if (dest) {
+      dest.hidden = false;
+      dest.textContent = (guide ? 'Bandgids' : 'Boekbaar') + (form.dataset.on === 'true' ? ' · aan' : ' · uit');
+    }
+    const region = current?.page.region ?? '';
+    field.textContent = !current ? 'Bandprofiel laden…' : guide
+      ? [current.city, regionName(region), current.page.genres.join(', '), current.band.bio].filter(Boolean).join(' · ') || 'Nog geen profielgegevens.'
+      : regionName(region) || 'Kies eerst een regio in het bandprofiel.';
+    form.dataset.region = region;
+    for (const button of form.querySelectorAll<HTMLButtonElement>('button.pri,[data-edit-profile]')) button.disabled = !current;
+  }
+}
+
 /** The line at the top of Band → Bandpagina: public at its address, or only for signed-in bands. */
 export function fillState() {
   const slot = document.getElementById('bpState');
@@ -233,7 +257,7 @@ const photoImg = (b: Doc['band'], cls = 'bpphoto') => b.photo ? `<img class="${c
 function heroBlock(d: Doc) {
   const p = d.page, b = d.band, off = view === 'public' && !p.public.logo;
   const chips = [regionName(p.region), ...p.genres].filter(Boolean);
-  const form = editing === 'hero' && lid() ? `<form id="bEdit" data-owner="${owner()}" class="form">
+  const form = editing === 'hero' && lid() ? `<form id="bEdit" data-rev="${d.profile_rev}" data-owner="${owner()}" class="form">
       <div class="bppicrow">${bandLogoImg(b, 64)}<button type="button" class="sm" data-bp="logo">${icon('upload')} ${b.logo ? 'Ander logo' : 'Logo kiezen'}</button>
         ${takeButton('data-bp="takelogo" data-tip="Met de camera van dit apparaat"')}
         ${b.logo ? '<button type="button" class="sm" data-bp="rmlogo">Weghalen</button>' : ''}<input type="file" id="bLogoFile" accept="${TYPES.join(',')}" hidden>${captureInput('bLogoCam', 'environment')}</div>
@@ -242,15 +266,17 @@ function heroBlock(d: Doc) {
         ${takeButton('data-bp="takephoto" data-tip="Een groepsfoto met de camera van dit apparaat"')}
         ${b.photo ? '<button type="button" class="sm" data-bp="rmphoto">Weghalen</button>' : ''}<input type="file" id="bPhotoFile" accept="${TYPES.join(',')}" hidden>${captureInput('bPhotoCam', 'environment')}</div>
       <p class="small">Een groepsfoto naast het logo, met hetzelfde schuifje. Plaats en apparaat halen we eruit voordat hij wordt bewaard.</p>
+      <p class="small">De gids gebruikt dit profiel zodra je dat bij Gevonden worden kiest. Boekbaar gebruikt alleen de regio. Op de openbare pagina staan regio en genres. Met het schuifje Stukje bepaal je of de tekst erbij staat.</p>
       <label class="field"><span>Over de band</span><textarea id="bBio" name="bio" maxlength="600" rows="4" placeholder="Wie zijn jullie, wat spelen jullie, waar?">${esc(b.bio)}</textarea></label>
       <div class="field-pair">
         <label class="field"><span>Regio</span><select name="region">${regionOptions(p.region)}</select></label>
         <label class="field"><span>Genres</span><input name="genres" maxlength="200" value="${esc(p.genres.join(', '))}" placeholder="bv. folk, americana"></label>
       </div>
+      <label class="field"><span>Plaats · alleen in de bandgids</span><input name="city" maxlength="60" autocomplete="address-level2" value="${esc(d.city)}"></label>
       <div class="actions"><button class="pri">${icon('check')} Bewaren</button><button type="button" data-bp="noedit">Annuleren</button></div>
     </form>` : '';
   return `<section class="bpblk bphero2${off ? ' bpoff' : ''}" id="overdeband" aria-label="De kop van de pagina">
-    <div class="bpbh"><h4>Logo, foto en stukje</h4>${vis('logo', 'Logo en foto')}${vis('bio', 'Stukje')}${editing === 'hero' ? '' : pencil('hero', 'Logo, foto en stukje')}</div>
+    <div class="bpbh"><h4>Bandprofiel</h4>${vis('logo', 'Logo en foto')}${vis('bio', 'Stukje')}${editing === 'hero' ? '' : pencil('hero', 'Bandprofiel')}</div>
     <div class="bpart">${bandLogoImg(b, 88)}${photoImg(b)}</div>
     <div class="bphtext"><h2>${esc(b.name)}</h2>${factChips(chips, 'bpChips')}
       ${b.bio ? `<p class="bbio${view === 'public' && !p.public.bio ? ' bpitemoff' : ''}" id="bpBio">${esc(b.bio)}</p>` : `<p class="small">Nog geen stukje over de band.${lid() ? ' Tik op het potlood.' : ''}</p>`}</div>
@@ -268,17 +294,15 @@ function takesBlock(d: Doc) {
     <div class="bpbh"><h4 id="bpTakesH">Luisteren</h4>${vis('takes')}${lid() ? `<button type="button" class="bpedit" data-bp="tpick">${icon('plus')} Takes kiezen</button>` : ''}</div>${items}</section>`;
 }
 
-const gigState = (g: Gig) => g.public ? 'public' : g.shared ? 'bands' : 'off';
-
 function gigsBlock(d: Doc) {
   const pubOn = d.public_allowed && d.page.public.on;
   const hidden = d.gigs.filter(g => !g.public).length;
   const items = d.gigs.length ? `<ul id="bpGigs">${d.gigs.map(g => {
-    const s = gigState(g);
+    const level = g.public ? 'Iedereen' : g.audience==='aanhang' ? 'Band en aanhang' : g.audience==='hub' ? 'Scene' : g.shared ? 'Gedeeld met bands' : 'Alleen de band';
     return `<li class="bpgig${g.public ? '' : ' bpitemoff'}" data-gig="${g.event}">${dateTile(g.day)}<span class="grow"><b>${esc(g.place || 'Optreden')}</b><br><span class="small">${esc(day(g.day))} · ${esc(g.start || g.part)}</span></span>
-      <span class="seg bpseg" role="group" aria-label="Wie ziet dit optreden">${([['off', 'Niet erop', 'Niet op de bandpagina'], ['bands', 'Alleen bands', 'Voor andere bands op deze server (ingelogd)'], ['public', 'Openbaar', 'Iedereen ziet het, ook zonder account: op de openbare bandpagina en op de uitagenda van deze server (die noemt alleen de regio, niet de plaats)']] as const)
-        .map(([v, l, tip]) => `<button type="button" data-bp="gstate" data-v="${v}" class="${s === v ? 'on' : ''}" aria-pressed="${s === v}"${lid() ? '' : ' disabled'} data-tip="${esc(tip)}">${v === 'public' ? icon('globe') + ' ' : ''}${l}</button>`).join('')}</span></li>`;
-  }).join('')}</ul>${pubOn && hidden && lid() ? `<p class="bphidden" id="bpGigsHidden"><span>${hidden} ${hidden === 1 ? 'optreden' : 'optredens'} niet openbaar</span><button type="button" class="sm" data-bp="gall">${icon('globe')} Alle bevestigde tonen</button></p>` : ''}`
+      <span class="small" data-audience>${level}</span>
+      ${lid() ? `<button type="button" class="sm" data-bp="audience" aria-label="Laten weten · ${esc(day(g.day))}">${icon('megaphone')} Laten weten</button>` : ''}</li>`;
+  }).join('')}</ul>${pubOn && hidden && lid() ? `<p class="bphidden" id="bpGigsHidden">${hidden} ${hidden === 1 ? 'optreden' : 'optredens'} niet openbaar</p>` : ''}`
     : '<p class="bpnote">Geen bevestigde optredens in de agenda.</p>';
   return `<section class="bpblk${offFor('gigs') ? ' bpoff' : ''}" id="bpGigsBlk" aria-labelledby="bpGigsH">
     <div class="bpbh"><h4 id="bpGigsH">Optredens</h4>${vis('gigs')}${lid() ? `<a class="bpedit" href="/planner">${icon('calendar')} Agenda</a>` : ''}</div>${items}
@@ -301,7 +325,7 @@ const listNames = (n: string[]) => n.length <= 1 ? n.join('') : n.length > 4 ? `
 
 function linksBlock(d: Doc) {
   const p = d.page;
-  const form = editing === 'links' && lid() ? `<form id="bpLinks" data-owner="${owner()}" class="form">
+  const form = editing === 'links' && lid() ? `<form id="bpLinks" data-rev="${d.profile_rev}" data-owner="${owner()}" class="form">
       ${LINKS.map(([k, label, ph]) => `<label class="field"><span>${label}</span><input name="${k}" type="url" maxlength="500" value="${esc(p.links[k] ?? '')}" placeholder="${esc(ph)}"></label>`).join('')}
       <p class="small">Gewone links: Akkoord haalt er niets op en sluit niets in.</p>
       <div class="actions"><button class="pri">${icon('check')} Bewaren</button><button type="button" data-bp="noedit">Annuleren</button></div></form>` : '';
@@ -333,22 +357,27 @@ function draw(el: HTMLElement) {
   const d = doc!, pubOn = d.public_allowed && d.page.public.on;
   if (!pubOn) view = 'bands';
   else if (!view) view = 'public';
-  el.innerHTML = `<div class="bped" id="bpEditor">
+  el.innerHTML = `<div class="bped" id="bpEditor" data-owner="${owner()}">
     <header class="bpbar"><h3 id="opdebandpagina">${icon('globe')} Bandpagina bewerken</h3>
       <span class="seg" role="group" aria-label="Bekijken als">
         <button type="button" data-bp="view" data-v="bands" class="${view === 'bands' ? 'on' : ''}" aria-pressed="${view === 'bands'}" data-tip="Wat andere bands op deze server zien (ingelogd)">Ingelogde bands</button>
         <button type="button" data-bp="view" data-v="public" class="${view === 'public' ? 'on' : ''}" aria-pressed="${view === 'public'}"${pubOn ? '' : ' disabled data-tip="Eerst de openbare bandpagina aanzetten"'}>${icon('globe')} Openbaar</button></span>
       ${pubOn && d.public_url ? `<a href="${esc(d.public_url)}" target="_blank" rel="noopener" data-band-link>${icon('eye')} Bekijken als bezoeker</a>` : ''}</header>
     ${lid() ? '' : '<p class="small">Alleen leden passen de pagina aan; je eigen naam en foto zet je hieronder zelf aan of uit.</p>'}
+    ${lid() ? `<nav class="row" aria-label="Waar gebruiken jullie het bandprofiel?">
+      <button type="button" class="sm" data-profile-jump="tProfile" hidden>Bandgids</button>
+      <button type="button" class="sm" data-profile-jump="bkForm" hidden>Boekbaar</button>
+    </nav>` : ''}
     ${publicPane(d)}
     <article class="bpview" data-view="${view}">${heroBlock(d)}${takesBlock(d)}${gigsBlock(d)}${whoBlock(d)}${linksBlock(d)}${askBlock(d)}</article></div>`;
+  refreshProfileLinks();
 }
 
-async function savePage(patch: Partial<Page> & { public?: PublicPage }) {
-  const p = { ...doc!.page, ...patch };
+async function savePage(patch: Partial<Page> & { bio?: string; city?: string }, rev = doc!.profile_rev) {
+  const p = { ...doc!.page, ...patch, profile_rev: rev };
   const r = await api('PUT', '/api/band/page', p);
   if (!r.ok) {
-    toast(r.j?.link ? `Die ${r.j.link}-link klopt niet.` : r.status === 403 ? 'Openbare pagina’s mogen hier niet.' : 'Bewaren lukte niet.', 5000, 'shake');
+    toast(r.j?.link ? `Die ${r.j.link}-link klopt niet.` : r.status === 403 ? 'Openbare pagina’s mogen hier niet.' : r.j?.error || 'Bewaren lukte niet.', 5000, 'shake');
     return false;
   }
   return true;
@@ -407,7 +436,11 @@ export function initBandPage(el: HTMLElement) {
     const form = el.querySelector<HTMLFormElement>('#bEdit'), keep = form ? new FormData(form) : null;
     draw(el);
     const again = el.querySelector<HTMLFormElement>('#bEdit');
-    if (again && keep) { (again.elements.namedItem('bio') as HTMLTextAreaElement).value = String(keep.get('bio') ?? ''); (again.elements.namedItem('region') as HTMLSelectElement).value = String(keep.get('region') ?? ''); (again.elements.namedItem('genres') as HTMLInputElement).value = String(keep.get('genres') ?? ''); if (form?.dataset.dirty) again.dataset.dirty = form.dataset.dirty }
+    if (again && keep && form) {
+      again.dataset.rev = form.dataset.rev;
+      for (const name of ['city','bio','region','genres']) (again.elements.namedItem(name) as HTMLInputElement).value = String(keep.get(name) ?? '');
+      if (form.dataset.dirty) again.dataset.dirty = form.dataset.dirty;
+    }
     emit('band');
     toast(msg, 3000, 'nod');
   };
@@ -427,12 +460,11 @@ export function initBandPage(el: HTMLElement) {
     if (f.id === 'bpLinks') {
       const links: Links = {};
       for (const [k] of LINKS) links[k] = v(k);
-      ok = await savePage({ links });
+      ok = await savePage({ links }, Number(f.dataset.rev));
     } else {
-      const b = await api('PATCH', '/api/band', { bio: (f.elements.namedItem('bio') as HTMLTextAreaElement).value });
-      if (!b.ok) toast('Opslaan lukte niet. Ben je online?', 5000, 'shake');
-      ok = b.ok && await savePage({ region: v('region'), genres: v('genres').split(',').map(x => x.trim()).filter(Boolean) });
-      if (b.ok) emit('band');
+      ok = await savePage({ bio: v('bio'), city: v('city'), region: v('region'),
+        genres: v('genres').split(',').map(x => x.trim()).filter(Boolean) }, Number(f.dataset.rev));
+      if (ok) emit('band');
     }
     if (!ok) return;
     if (f.dataset.dirty === stamp) delete f.dataset.dirty;
@@ -462,6 +494,10 @@ export function initBandPage(el: HTMLElement) {
       const pub = { ...d.page.public };
       if (t.id === 'bpOn') pub.on = t.checked; else (pub as any)[t.dataset.show!] = t.checked;
       if (await savePage({ public: pub })) {
+        // This switch advanced the page revision by one. Keep a draft
+        // based on that same version usable, never rebase a stale draft.
+        const draft = el.querySelector<HTMLFormElement>('#bEdit,#bpLinks');
+        if (draft && Number(draft.dataset.rev) === d.profile_rev) draft.dataset.rev = String(d.profile_rev+1);
         if (t.id === 'bpOn') { view = ''; toast(t.checked ? 'De openbare bandpagina staat aan.' : 'De openbare bandpagina staat uit.', 4000, 'nod') }
         await reload();
       } else { t.checked = !t.checked; switches.forEach(input => input.disabled = false) }
@@ -470,6 +506,13 @@ export function initBandPage(el: HTMLElement) {
   });
   el.addEventListener('click', async e => {
     const target = e.target as HTMLElement;
+    const jump = target.closest<HTMLElement>('[data-profile-jump]');
+    if (jump) {
+      const field = document.getElementById(jump.dataset.profileJump!)?.querySelector<HTMLInputElement>('input[type=checkbox]');
+      field?.scrollIntoView({block:'center'});
+      field?.focus({preventScroll:true});
+      return;
+    }
     if (target.closest('[data-bp=copy]') && doc?.public_url) { await copyLink(el); return }
     const b = target.closest<HTMLButtonElement>('[data-bp]');
     if (!b || !doc || b.disabled || b.dataset.bp === 'copy') return;
@@ -493,20 +536,9 @@ export function initBandPage(el: HTMLElement) {
       await picChanged(logo ? { logo: 0 } : { photo: 0 }, logo ? 'Logo weggehaald.' : 'Bandfoto weggehaald.');
       return;
     }
-    if (act === 'gstate') {
-      const gig = b.closest<HTMLElement>('[data-gig]')!, v = b.dataset.v;
-      const r = await api('PUT', `/api/band/page/gigs/${gig.dataset.gig}`, { shared: v !== 'off', public: v === 'public' });
-      if (!r.ok) toast('Lukte niet.', 4000, 'shake');
-      reload();
-      return;
-    }
-    if (act === 'gall') {
-      b.disabled = true;
-      const todo = doc.gigs.filter(g => !g.public);
-      const rs = await Promise.all(todo.map(g => api('PUT', `/api/band/page/gigs/${g.event}`, { shared: true, public: true })));
-      const bad = rs.filter(r => !r.ok).length;
-      toast(bad ? 'Niet alles lukte. Probeer het nog eens.' : `${todo.length} ${todo.length === 1 ? 'optreden staat' : 'optredens staan'} nu op de openbare pagina.`, 4000, bad ? 'shake' : 'nod');
-      reload();
+    if (act === 'audience') {
+      const gig = b.closest<HTMLElement>('[data-gig]')!;
+      await gigSheet(+gig.dataset.gig!, reload);
       return;
     }
     if (act === 'tpick') { e.preventDefault(); if (await pickTake(doc.takes.map(t => t.id))) reload(); return }

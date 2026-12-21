@@ -114,7 +114,7 @@ func (s *server) announceGig(w http.ResponseWriter, r *http.Request) {
 		vis = store.VisBand
 	}
 	in := store.SceneSettings{Kind: e.Kind, Visibility: vis, Region: region, Blurb: blurb, Address: e.Address, Approval: e.Approval, GuestCap: e.GuestCap, PlayCap: e.PlayCap, Rules: e.Rules, ShareLyrics: e.ShareLyrics, VotesLocked: e.VotesLocked, Public: &req.Public}
-	choice := store.GigAnnouncement{ClearPage: req.PageGig, Scene: req.Scene, Public: req.Public, Followers: req.Followers || current.Followers, Plein: req.Plein}
+	choice := store.GigAnnouncement{Scene: req.Scene, Public: req.Public, Followers: req.Followers || current.Followers, Plein: req.Plein}
 	choice.Support, choice.SupportDay = current.Support, current.SupportDay
 	if req.Support != nil {
 		choice.WithdrawSupport = !*req.Support && current.Support != 0

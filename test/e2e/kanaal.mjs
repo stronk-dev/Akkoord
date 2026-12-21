@@ -63,14 +63,18 @@ try {
   // ----- Anna writes a post as the band under Kanaal -----
   await A.send('Page.bringToFront');
   await A.go('/scene/bands/1');
+  check(await A.until(`return !!document.querySelector('#knChannel [href$="#knCompose"]')&&!document.querySelector('#knCompose')`), 'the Scene card links back to the band composer');
+  await A.click('#knChannel [href$="#knCompose"]');
   check(await A.until(`return document.querySelector('#knCompose textarea')`, 8000), 'a lid sees the composer under Kanaal');
+  check(await A.ev(`return document.getElementById('knAudience').value==='aanhang'`),'a new message starts at the narrowest available audience');
+  await A.type('#knAudience','scene');
   await A.type('#knCompose textarea', 'Wie komt er zaterdag naar de open repetitie?');
   check(await A.ev(`return document.querySelector('#knCompose [name=as_band]').checked`), 'as the band by default');
   await A.click('#knSend');
-  check(await A.until(`return document.querySelector('#knPosts li')?.textContent.includes('open repetitie')`, 8000), 'the post is on the channel');
-  check(await A.ev(`return document.querySelector('#knPosts li .knmeta b').textContent`) === 'Kanaalband', 'it reads as the band, no member name');
+  check(await A.until(`return document.querySelector('#bkPosts li')?.textContent.includes('open repetitie')`, 8000), 'the post is on the channel');
+  check(await A.ev(`return document.querySelector('#bkPosts li .knmeta b').textContent`) === 'Kanaalband', 'it reads as the band, no member name');
   await shot(A, 'channel');
-  const post = await A.ev(`return +document.querySelector('#knPosts li').dataset.post`);
+  const post = await A.ev(`return +document.querySelector('#bkPosts li').dataset.post`);
   check(post > 0, 'post id', post);
 
   // ----- Olga (another band, a new account) replies at once -----
@@ -139,15 +143,15 @@ try {
   check(await A.until(`return /verborg een reactie/.test(document.getElementById('knLog').textContent)&&/reacties uit/.test(document.getElementById('knLog').textContent)`, 6000), 'the channel log lists the hide and the switch');
 
   // ----- a post for everyone, also without an account (U47) -----
-  await A.go('/scene/bands/1');
+  await A.go('/band/bandpagina#knCompose');
   await A.until(`return document.querySelector('#knCompose textarea')`, 8000);
   await A.ev(`const s=document.querySelector('#knCompose [name=audience]');s.value='public';s.dispatchEvent(new Event('change'))`);
   check(await A.ev(`const n=document.getElementById('knPublicNote');return !n.hidden&&/staat uit/.test(n.textContent)`), 'with the public page off, the composer says only signed-in people see it');
   await A.type('#knCompose textarea', 'Nieuwe datum: 9 januari in de Kade.');
   await A.click('#knSend');
-  check(await A.until(`return document.querySelector('#knPosts li')?.textContent.includes('9 januari')`, 8000), 'the public post is on the channel');
-  const pub = await A.ev(`return +document.querySelector('#knPosts li').dataset.post`);
-  check(!(await A.ev(`return !!document.querySelector('#knPosts li .knpublic')`)), 'no public link while the page is off');
+  check(await A.until(`return document.querySelector('#bkPosts li')?.textContent.includes('9 januari')`, 8000), 'the public post is on the channel');
+  const pub = await A.ev(`return +document.querySelector('#bkPosts li').dataset.post`);
+  check(!(await A.ev(`return !!document.querySelector('#bkPosts li .knpublic')`)), 'no public link while the page is off');
   const on = await A.ev(req('PUT', '/api/band/page', { public: { on: true } }));
   check(on.status === 200 && on.j?.public?.slug, 'the band switches its public page on', on);
   await A.go('/scene/bands/1');

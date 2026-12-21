@@ -48,29 +48,28 @@ export async function gigSheet(id: number, done?: () => void) {
   const [pl] = await Promise.all([api<{pleinen: {id:number; title:string; state:string}[]}>('GET','/api/pleinen'), loadRegions()]);
   if (!anchor.isConnected) return;
   const open = pl.ok ? pl.j.pleinen.filter(x => x.state === 'open') : [];
-  const first = !p.announcement.at && e.visibility !== 'hub' && !p.page_gig;
-  const last = first ? p.last_announcement : undefined;
-  const pub = !!p.public_agenda && !!(e.public || p.page_gig || last?.public);
-  const scene = pub || e.visibility === 'hub' || last?.scene;
-  const chosen = open.find(x => x.id === last?.plein);
+  // The previous gig never grants this one a wider audience.
+  const audience = p.public_agenda && (e.public || p.page_gig) ? 'public' : e.visibility === 'hub' ? 'scene' : e.visibility === 'aanhang' ? 'aanhang' : 'band';
+  const levels = [['band','Alleen de band'],['aanhang','Band en aanhang'],['scene','Scene · iedereen op Akkoord'],
+    ['public', p.public_agenda ? 'Iedereen · ook zonder account' : 'Iedereen · hier niet beschikbaar']];
   const tick = (name: string, label: string, on = false, off = false) => `<label class="check"><input type="checkbox" name="${name}"${on ? ' checked' : ''}${off ? ' disabled' : ''}> <span>${label}</span></label>`;
   body.innerHTML = `<form id="gigAnnounce" class="form"><h3>Laten weten</h3><p>${when}</p>
-    ${last?.at ? '<p class="small">De vorige keuze van de band staat klaar. Controleer wie dit mag zien.</p>' : ''}
+    <fieldset class="field"><legend>Wie mag dit zien?</legend>
+      ${levels.map(([v,label])=>`<label class="check"><input type="radio" name="audience" value="${v}"${v===audience?' checked':''}${v==='public'&&!p.public_agenda?' disabled':''}><span>${label}</span></label>`).join('')}
+      <p class="small" data-reach aria-live="polite"></p>
+    </fieldset>
     <div class="field">
-    ${tick('followers', `Volgers van ${esc(e.band_name)} · ${p.announcement.followers ? 'al gemeld' : 'een melding in de bel'}`, p.announcement.followers || last?.followers, p.announcement.followers)}
-    ${tick('scene', 'De agenda van de Scene · iedereen op Akkoord', scene)}
-    ${tick('public', p.public_agenda ? 'Openbaar · iedereen via de uitagenda, de openbare bandpagina en iCal' : 'Openbaar is hier niet beschikbaar', pub, !p.public_agenda)}
+    ${tick('followers', `Volgers van ${esc(e.band_name)} · ${p.announcement.followers ? 'al gemeld' : 'een melding in de bel'}`, p.announcement.followers, p.announcement.followers)}
     ${tick('support', 'Support gezocht · oproep in Spelen', !!p.announcement.support)}
     <div data-support>
       ${p.announcement.support ? `<p class="small"><a href="/scene/spelen/bericht/${p.announcement.support}">Bekijk of bewerk de oproep</a>. Vink uit om de oproep te sluiten.</p>`
         : `<label class="field"><span>Wat voor band zoeken jullie? (niet verplicht)</span><textarea rows="2" name="support_text" maxlength="600" placeholder="Bijvoorbeeld een folkband voor een set van 30 minuten"></textarea></label>
           <p class="small">Muzikanten zien jullie bandnaam, datum, regio, gedeelde genres en deze oproep. Het optreden zelf blijft afgeschermd als je de Scene-agenda uit laat.</p>`}
     </div>
-    ${tick('promo', 'Een bericht in een plein · muzikanten op Akkoord', !!chosen && pub, !p.public_agenda || !open.length)}
-    <label class="field" data-choose><span>Plein · één promo per band per week</span><select name="plein"><option value="">Kies een plein</option>${open.map(x => `<option value="${x.id}"${x === chosen ? ' selected' : ''}>${esc(x.title)}</option>`).join('')}</select></label>
+    ${tick('promo', 'Een bericht in een plein · muzikanten op Akkoord', false, !p.public_agenda || !open.length)}
+    <label class="field" data-choose><span>Plein · één promo per band per week</span><select name="plein"><option value="">Kies een plein</option>${open.map(x => `<option value="${x.id}">${esc(x.title)}</option>`).join('')}</select></label>
     ${!open.length ? '<p class="small">Geen open plein beschikbaar.</p>' : ''}
-    <p class="small">Volgers en Openbaar hebben de Scene-agenda nodig. In een plein kun je alleen een openbaar optreden delen.</p></div>
-    <label class="field" data-band><span>Wie ziet dit zonder de Scene-agenda?</span><select name="private"><option value="band">Alleen de band</option><option value="aanhang"${e.visibility === 'aanhang' ? ' selected' : ''}>Band en aanhang</option></select></label>
+    <p class="small">Volgers kun je vanaf Scene een melding sturen. In een plein kun je alleen een openbaar optreden delen.</p></div>
     <label class="field"><span>Regio</span><select name="region">${regionOptions(e.region)}</select></label>
     <label class="field"><span>Tekst bij het optreden en in het pleinbericht</span><textarea rows="3" maxlength="1000" name="blurb">${esc(e.blurb)}</textarea></label>
     <p class="small">Zet geen adres in de tekst. Het adres uit Organiseren is alleen voor aangemelde bezoekers.</p>
@@ -78,29 +77,32 @@ export async function gigSheet(id: number, done?: () => void) {
     <p role="alert"></p><div class="actions"><button class="pri">Opslaan en bekendmaken</button></div></form>`;
   const f = body.querySelector('form')!;
   const input = (n: string) => f.elements.namedItem(n) as HTMLInputElement;
-  const followers = input('followers'), agenda = input('scene'), broad = input('public'), promo = input('promo');
+  const followers = input('followers'), promo = input('promo');
+  const selected = () => (f.elements.namedItem('audience') as RadioNodeList).value;
   const update = () => {
+    const v = selected(), broad = v==='public', scene = broad || v==='scene';
+    followers.disabled = !scene || !!p.announcement?.followers;
+    if (!scene && !p.announcement?.followers) followers.checked = false;
+    promo.disabled = !broad || !open.length;
+    if (promo.disabled) promo.checked = false;
+    f.querySelector('[data-reach]')!.textContent = broad
+      ? 'Ook op de uitagenda, in iCal en op jullie openbare bandpagina als die optredens toont. De locatie uit de planner blijft privé.'
+      : scene ? 'Op de agenda van de Scene en op jullie kaart voor ingelogde bands.'
+      : v==='aanhang' ? 'Alleen de band en jullie aanhang zien dit optreden.' : 'Dit optreden blijft binnen de band.';
     f.querySelector<HTMLElement>('[data-choose]')!.hidden = !promo.checked;
     f.querySelector<HTMLElement>('[data-support]')!.hidden = !input('support').checked;
     input('plein').required = promo.checked;
-    f.querySelector<HTMLElement>('[data-band]')!.hidden = agenda.checked;
   };
-  f.onchange = ev => {
-    const t = ev.target;
-    if (t === promo && promo.checked) broad.checked = true;
-    if ((t === followers && followers.checked) || broad.checked && t !== agenda) agenda.checked = true;
-    if (!agenda.checked) { broad.checked = false; if (!followers.disabled) followers.checked = false }
-    if (!broad.checked) promo.checked = false;
-    update();
-  };
+  f.onchange = update;
   update();
   f.onsubmit = async ev => {
     ev.preventDefault();
     const save = f.querySelector('button')!;
     if (save.disabled) return;
     save.disabled = true;
-    const res = await api('PUT', path + '/announce', { rev: e.rev, scene_rev: e.scene_rev, scene: agenda.checked, aanhang: input('private').value === 'aanhang',
-      followers: !followers.disabled && followers.checked, public: broad.checked, page_gig: !!p.page_gig,
+    const audience = selected();
+    const res = await api('PUT', path + '/announce', { rev: e.rev, scene_rev: e.scene_rev, scene: audience === 'scene' || audience === 'public', aanhang: audience === 'aanhang',
+      followers: !followers.disabled && followers.checked, public: audience === 'public', page_gig: !!p.page_gig,
       support: input('support').checked, support_text: input('support_text')?.value ?? '',
       plein: promo.checked ? +input('plein').value : 0, region: input('region').value, blurb: input('blurb').value });
     if (!f.isConnected) return;
