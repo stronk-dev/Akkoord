@@ -146,7 +146,7 @@ test/e2e/menus.mjs              bands walkthrough
 test/e2e/mobile-overlays.mjs    review
 
 # ---- sign-in, accounts, bands, members ----------------------------------------
-web/src/app/login.ts            band bands signin admin signedout about datarights agenda
+web/src/app/login.ts            band bands reach signin admin signedout about datarights agenda
 web/src/app/skeleton.ts         signedout about
 web/src/app/landing.ts          signedout about i18n landing reach
 web/src/app/passkey.ts          signin

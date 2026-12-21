@@ -203,6 +203,7 @@ try {
   sql(`INSERT INTO mail_addresses(account_id, address, lookup, verified_at, added_at) VALUES (${cAcct}, 'carla@example.org', randomblob(16), 1, 1)`);
   await C.go('/ik/account');
   await C.until(`return !!document.querySelector('[data-b=linkMake]')`);
+  check(await C.ev(`return !!document.querySelector('[data-b=linkUse]') && !document.getElementById('bMerge')`), 'link: one account repair path');
   await C.click('[data-b=linkMake]');
   const lcode = await C.until(`return document.querySelector('#linkMsg code')?.textContent`);
   await D.go('/ik/account');
@@ -230,11 +231,30 @@ try {
   const code = await A.until(`return document.getElementById('devCode')?.textContent`);
   check(/^[2-9A-HJKMNP-TW-Z]{4}-[2-9A-HJKMNP-TW-Z]{4}$/.test(code), 'device code: short, grouped, unambiguous', code);
   const E = await page();
-  await E.go('/liedjes');
-  check(await E.until(`return !document.getElementById('loginCard')?.hidden&&!!document.getElementById('loginCode')`), 'signed out: the Inloggen card is there');
+  // A second band's link on another device. Neither opening the dialog nor
+  // signing in should submit a membership request or consume the invitation.
+  const second = (await call(B, 'POST', '/api/invites')).j;
+  await E.size(390, 844);
+  await E.go(second.path);
+  check(await E.until(`const b=document.getElementById('inbLogin'),n=document.getElementById('inbName');return !!b&&!!(b.compareDocumentPosition(n)&Node.DOCUMENT_POSITION_FOLLOWING)&&b.getBoundingClientRect().bottom<=innerHeight&&document.activeElement!==n`), 'invite: sign in before entering a new name');
+  await E.click('#inbLogin');
+  check(await E.until(`return !!document.querySelector('#loginCard[open] #loginCode')`), 'invite: sign in without losing the invitation');
+  await E.click('#loginClose');
+  check(await E.until(`return !document.querySelector('#loginCard[open]')&&!document.getElementById('inbox').hidden`), 'invite: cancelling returns to the choice');
+  await E.size(1440, 900);
+  await E.click('#inbLogin');
   await E.type('#loginCode', code.toLowerCase().replace('-', ' '));
   await E.ev(`document.getElementById('loginForm').requestSubmit()`);
-  check(await E.until(`return location.pathname.startsWith('/b/')&&document.body.dataset.ready==='1'&&(await (await fetch('/api/me')).json()).name==='Anna'`, 10000), 'code login: typed lower case with a space, signed in as Anna', await path(E));
+  check(await E.until(`return document.getElementById('inbT')?.textContent.includes('Meedoen als')&&document.getElementById('inbName')?.value==='Anna'`, 10000), 'code login: lower case with a space, confirm as Anna', await path(E));
+  const resumed = (await call(E, 'GET', '/api/me')).j;
+  check((await path(E)) === second.path && resumed.account === me1.account && resumed.bands.length === 1, 'invite: back on the same link with the existing account');
+  await E.click('#inbA .pri');
+  const pending = await B.until(`return (await (await fetch('/api/requests')).json()).find(x=>x.name==='Anna')`);
+  check(!!pending, 'invite: only confirmation submits the request');
+  await call(B, 'POST', `/api/requests/${pending.id}`, { approve: true });
+  check(await E.until(`return location.pathname.startsWith('/b/koperkapel/')&&document.body.dataset.ready==='1'`, 12000), 'invite: admitted into the second band');
+  const joined = (await call(E, 'GET', '/api/me')).j;
+  check(joined.account === me1.account && joined.bands.length === 2, 'invite: still the same account in both bands');
   // Used once.
   const F = await page();
   await F.go('/liedjes');
