@@ -113,9 +113,15 @@ func TestCrewSeatThreeBands(t *testing.T) {
 		input["day"], input["part"] = dayAhead(i+6), "avond"
 		want(t, host.do("POST", "/api/planner/events", input, nil), 201)
 	}
+	var player store.Member
+	want(t, host.do("GET", "/api/me", nil, &player), 200)
+	if err := st.SetBandLineup(ctx, player.Workspace.ID, []store.LineupSlot{{Member: player.ID, Role: "zang"}, {Member: player.ID, Role: "bas"}}); err != nil {
+		t.Fatal(err)
+	}
 	want(t, host.do("PUT", "/api/stageplot", map[string]any{"body": plotBody{
-		Items:  []plotItem{{K: "zang", L: "Lead", X: 50, Y: 40}},
-		Inputs: []plotInput{{Ch: 1, Src: "Kick", Mic: "Beta 52"}},
+		Auto: true, Note: "privateCrewField stage",
+		Items:  []plotItem{{K: "zang", L: "privateCrewField label", X: 50, Y: 40}, {K: "persoon", M: player.ID, Anchor: player.ID, X: 34, Y: 56, Monitor: "privateCrewField monitor"}},
+		Inputs: []plotInput{{Ch: 1, Src: "Kick", Mic: "Beta 52", Who: "privateCrewField name", Note: "privateCrewField note"}, {Ch: 2, Src: "privateCrewField source", Mic: "privateCrewField mic", Stand: "privateCrewField stand"}},
 	}}, nil), 200)
 	var seats []crewSeat
 	for _, h := range hosts {
@@ -167,6 +173,9 @@ func TestCrewSeatThreeBands(t *testing.T) {
 	if code != 200 || !strings.Contains(string(data), "Beta 52") || strings.Contains(string(data), "private phone") || strings.Contains(string(data), "Harbour") || !strings.Contains(headers.Get("Cache-Control"), "no-store") {
 		t.Fatalf("plot %d: %s", code, data)
 	}
+	if strings.Contains(string(data), "Planner") || strings.Contains(string(data), "privateCrewField") || !strings.Contains(string(data), "Positie 1") || !strings.Contains(string(data), "left:34.00%") || !strings.Contains(string(data), "SM58") {
+		t.Fatalf("seat-only technical projection: %s", data)
+	}
 	want(t, stranger.do("GET", plot, nil, nil), 404)
 	want(t, helper.do("GET", mySeats+"/seats/"+itoa(seats[1].ID)+"/events/"+itoa(ev.ID)+"/plot", nil, nil), 404)
 	want(t, newClient(t, ts.URL).do("GET", plot, nil, nil), 401)
@@ -211,7 +220,10 @@ func TestCrewSeatThreeBands(t *testing.T) {
 	if job.Mine != "confirmed" || strings.Join(job.Titles, ",") != "Harbour" || job.Contact != "Eva" || job.Times == nil || job.Times.Doors != "19:30" || !job.Plot || len(job.Media) != 1 || strings.Contains(string(doc), "private") {
 		t.Fatalf("confirmed: %s", doc)
 	}
-	want(t, helper.do("GET", assignment, nil, nil), 200)
+	code, data, _ = helper.raw("GET", assignment, nil, nil)
+	if code != 200 || !strings.Contains(string(data), "Planner") || !strings.Contains(string(data), "privateCrewField monitor") || !strings.Contains(string(data), "privateCrewField stage") {
+		t.Fatal("confirmed task lost its annotated technical plan")
+	}
 	want(t, stranger.do("GET", assignment, nil, nil), 404)
 	rng := map[string]string{"Range": "bytes=4-7"}
 	code, data, headers = helper.raw("GET", clip, nil, rng)
