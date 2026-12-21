@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0193 adds standing crew access. Each gig requires an explicit grant for the stage plan and aggregate equipment counts. Confirmed tasks still govern contacts and selected media.
+
 - Lesson links preserve recording positions after removal and recheck the recording origin and lesson consent at playback.
 - Member notices, push and account mail follow the recipient’s explicit language setting. Automatic, unknown and unset preferences fall back to Dutch for delivery. The band chronicle now includes display arguments alongside its original fallback text.
 
