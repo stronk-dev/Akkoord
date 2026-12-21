@@ -47,7 +47,7 @@ const failure = (status: number) => new Error(
   status === 401 || status === 403 ? LOGIN :
   status === 404 ? uiText('uiOpnames.dezeOpnameIsNietBereikbaar') :
   status === 415 ? uiText('uiOpnames.deServerNeemtDitFormaat') :
-  status === 507 ? 'Er is te weinig ruimte op de server.' :
+  status === 507 ? uiText('musicMsg.serverSpace') :
   status === 413 ? uiText('uiOpnames.deOpnameIsTeGroot') :
   status === 409 || status === 422 ? uiText('uiOpnames.deServerkopieWijktAfControleer') :
   status ? uiText('uiOpnames.uploadenMisluktProbeerHetLater') : NETWORK);
@@ -457,7 +457,7 @@ function meterLoop() {
 }
 function progress(l: Live) {
   const { p } = l;
-  const info=l.bytes ? `${amount(l.bytes)} opgenomen · ${amount(p.d.saved)} lokaal · ${amount(p.sent)} op de server` :
+  const info=l.bytes ? uiText('musicMsg.uploaded',{total:amount(l.bytes),local:amount(p.d.saved),sent:amount(p.sent)}) :
     uiText('uiOpnames.eersteAudiostukWordtOpgenomen');
   const warning=p.error===NETWORK?uiText('uiOpnames.offlineDeUploadGaatVanzelf'):p.error;
   return warning ? info+' — '+warning : info;
@@ -536,7 +536,7 @@ async function rescue(p: Pending, b: HTMLElement) {
     const off = group[0].off, blob = prefix(group, off);
     const complete = !off && ready(d, blob.size) && ranges.length === 1;
     const link = document.createElement('a');
-    link.textContent = complete ? 'Download kopie' : `Download vanaf byte ${off} (onvolledig)`;
+    link.textContent = complete ? uiText('musicMsg.copy') : uiText('musicMsg.incomplete',{off});
     link.download = `opname-${d.id}${complete ? '' : '-onvolledig-' + off}.${off ? 'bin' : ext}`;
     link.href = '#';
     const download = () => {

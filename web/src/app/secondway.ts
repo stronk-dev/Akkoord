@@ -184,7 +184,7 @@ export async function openReturn() {
         case 'code': {
           const r = await api<{ ticket: string; recovery?: Recovery }>('POST', '/api/reclaim/redeem', { code: $<HTMLInputElement>('rtCode').value });
           if (!r.ok || !r.j.recovery) { msg(r.status === 429 ? uiText('uiShell.teVeelPogingenWachtEven') : r.status === 409 ? uiText('uiShell.metDieCodeKanDit') : uiText('device.bad')); return }
-          msg(`Code gebruikt. ${r.j.recovery.due ? 'Op ' + when(r.j.recovery.due) : 'Na 72 uur'} ${uiText('uiShell.wordtDitAccountSamengevoegdMet')}`);
+          msg(uiText('adminMsg.used', {when:r.j.recovery.due ? uiText('copy.onDate',{date:when(r.j.recovery.due)}) : uiText('uiIk.na72Uur')}));
           return;
         }
       }

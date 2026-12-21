@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // Statistiek (/band/statistiek): what the band played, the year in short with
 // the mascot, gigs per month, repertoire keys and chords, and the played log
 // itself (edit / delete). Everything is derived from band data in the browser.
@@ -61,8 +61,8 @@ function page(log: Played[], songs: BandSong[]) {
     <button class="pri" data-st="mark" data-tip="${uiAttribute('uiBand.eenRepetitieOfOptredenVastleggen')}">${icon('plus')} ${uiText('uiBand.gespeeldMarkeren')}</button></div>
   <section class="stcard styear">
     <akkoord-mascot follow></akkoord-mascot>
-    <div><h3>Akkoord-jaar ${year}</h3>
-    ${y.gigs || y.rehearsals ? `<p>${y.gigs} optreden${y.gigs === 1 ? '' : 's'} ${uiText('uiBand.en')} ${y.rehearsals} repetitie${y.rehearsals === 1 ? '' : 's'} vastgelegd. ${y.songs} ${uiText('uiBand.verschillendeLiedjesSamen')} ${y.plays} keer gespeeld${y.places ? `, op ${y.places} plek${y.places === 1 ? '' : 'ken'}` : ''}.${y.top ? ` ${uiText('uiBand.meestGespeeld')} <b>${esc(y.top.title)}</b> (${y.top.n}×).` : ''}${y.firstGig ? ` ${uiText('uiBand.eersteOptredenVanHetJaar')} ${esc(fmtDay(y.firstGig, { day: 'numeric', month: 'long' }))}.` : ''}</p>`
+    <div><h3>${uiText('musicMsg.year',{year})}</h3>
+    ${y.gigs || y.rehearsals ? `<p>${uiText('musicMsg.yearStats', { gigs:tn('uiReview.gigs',y.gigs), rehearsals:tn('uiReview.sessions',y.rehearsals), songs:y.songs, plays:y.plays })}${y.places ? uiText(y.places === 1 ? 'musicMsg.place' : 'musicMsg.places', { n:y.places }) : ''}.${y.top ? ` ${uiText('uiBand.meestGespeeld')} <b>${esc(y.top.title)}</b> (${y.top.n}×).` : ''}${y.firstGig ? ` ${uiText('uiBand.eersteOptredenVanHetJaar')} ${esc(fmtDay(y.firstGig, { day: 'numeric', month: 'long' }))}.` : ''}</p>`
       : `<p>${uiText('uiBand.nogNietsVastgelegdDitJaar')} <b>${uiText('uiBand.gespeeldMarkeren')}</b> ${uiText('uiBand.inDeSetlijstOfDe')}</p>`}
     <ul class="stach">${ach.map(a => `<li class="${a.done ? 'done' : ''}">${icon(a.done ? 'check' : 'open')} ${esc(a.label)}${a.done && a.day ? ` <span class="small">${esc(fmtDay(a.day, { day: 'numeric', month: 'short', year: 'numeric' }))}</span>` : ''}</li>`).join('')}</ul></div>
   </section>

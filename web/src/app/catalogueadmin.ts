@@ -1,6 +1,6 @@
 import { t as uiText } from './i18n.ts';
 import {esc,toast, type ApiRes} from './core.ts';
-import { bytes, freeOnDisk, leftInBudget } from './units.ts';
+import { bytes } from './units.ts';
 import {spotifyHint} from './serversetup.ts';
 import {line, moveWait, type DatasetStatus} from './catstatus.ts';
 import {icon} from './icons.ts';
@@ -65,12 +65,12 @@ function dsStatus(d:Dataset,now=Date.now()/1000){
 }
 // Where the index lives, once, at the top of the card.
 function whereLine(l:Location,ds:Dataset[],c:Config){
-  const machine=l.machine?`machine ${esc(l.machine)}`:'de opslagmachine';
+  const machine=l.machine?`machine ${esc(l.machine)}`:uiText('adminMsg.storage');
   if(l.pending==='worker'){
     const wait=moveWait(ds,id=>!!c[id as keyof typeof names],Date.now()/1000);
-    return `Staat ${l.where==='off'?uiText('uiBeheer.nogNergens'):uiText('uiLiedjes.opDezeServer')}${uiText('uiBeheer.verhuistNaar')} ${machine}. ${wait?`${uiText('uiBeheer.verhuizingWachtTotDeCatalogus')} ${machine} ${uiText('uiBeheer.klaarIs')}${esc(wait)}).`:uiText('uiBeheer.verhuizingWachtOpDeControlevragen')}`;
+    return `${uiText('adminMsg.from', {location:l.where==='off'?uiText('uiBeheer.nogNergens'):uiText('uiLiedjes.opDezeServer'),move:uiText('uiBeheer.verhuistNaar'),machine})} ${wait?`${uiText('uiBeheer.verhuizingWachtTotDeCatalogus')} ${machine} ${uiText('uiBeheer.klaarIs')}${esc(wait)}).`:uiText('uiBeheer.verhuizingWachtOpDeControlevragen')}`;
   }
-  if(l.pending==='local')return `Staat op ${machine}${uiText('uiBeheer.wordtWeerOpDezeServer')}`;
+  if(l.pending==='local')return `${uiText('uiBeheer.staatOp')} ${machine}${uiText('uiBeheer.wordtWeerOpDezeServer')}`;
   return l.where==='worker'?`${uiText('uiBeheer.staatOp')} ${machine}.`:l.where==='off'?uiText('uiBeheer.staatNergensKiesEenPlek'):uiText('uiBeheer.staatOpDezeServer');
 }
 
@@ -116,8 +116,8 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
         ${Object.entries(names).map(([id,name])=>{
           const d=datasets?.find(d=>d.id===id);
           return `<div><label><input type="checkbox" name="${id}"${checked(c[id as keyof typeof names])}> ${name}</label>
-            <p class="small">${d?`Download ca. ${bytes(d.download)} · index ${bytes(d.disk)}
-              ${d.need?`<br><span data-disk="${id}">${uiText('uiBeheer.vraagt')} ${bytes(d.need)} vrij · ${free==null?'vrije ruimte onbekend':freeOnDisk(free)+(free<d.need?' · te weinig ruimte':'')}</span>`:''}`:uiText('uiBeheer.geenMetingBeschikbaar')}</p></div>`;
+            <p class="small">${d?`${uiText('adminMsg.download', {download:bytes(d.download),disk:bytes(d.disk)})}
+              ${d.need?`<br><span data-disk="${id}">${uiText('adminMsg.need', {size:bytes(d.need)})} · ${free==null?uiText('adminMsg.free'):uiText('adminMsg.diskFree',{size:bytes(free)})+(free<d.need?' · '+uiText('adminMsg.low'):'')}</span>`:''}`:uiText('uiBeheer.geenMetingBeschikbaar')}</p></div>`;
         }).join('')}
         <label class="catField">${uiText('uiBeheer.musicbrainz')}<select name="scope"><option value="links">${uiText('uiBeheer.alleenOpnamesMetISRCOf')}</option><option value="all" ${c.scope==='all'?'selected':''}>${uiText('firstday.allTakes')}</option></select></label>
         <label class="catField">${uiText('uiLiedjes.bijwerken')}<select name="cadence"><option value="monthly">${uiText('uiBeheer.maandelijks')}</option><option value="weekly" ${c.cadence==='weekly'?'selected':''}>${uiText('uiBeheer.wekelijks')}</option></select></label>
@@ -232,7 +232,7 @@ export async function catalogueAdmin(root:HTMLElement,adm:Admin,saved:(r:ApiRes,
       else if(val('youtube_key')?.value)body.youtube_key=val('youtube_key').value;
       if(val('dropS')?.checked)body.spotify_id=body.spotify_secret='';
       else if(val('spotify_id')?.value||val('spotify_secret')?.value){
-        if(!val('spotify_id').value||!val('spotify_secret').value){toast('Vul beide Spotify-velden in.');return false}
+        if(!val('spotify_id').value||!val('spotify_secret').value){toast(uiText('adminMsg.both'));return false}
         body.spotify_id=val('spotify_id').value;body.spotify_secret=val('spotify_secret').value;
       }
       return saved(await adm('PUT',providers,body));
@@ -271,14 +271,14 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
   const enabled=c.musicbrainz||c.choco||c.chordonomicon;
   const sum=(ds:Dataset[]|undefined,f:(d:Dataset)=>number)=>(ds||[]).filter(d=>c[d.id as keyof typeof names]).reduce((n,d)=>n+f(d),0);
   const w=l.worker;
-  const machine=l.machine?`machine ${l.machine}`:'de opslagmachine';
+  const machine=l.machine?`machine ${l.machine}`:uiText('adminMsg.storage');
   const wait=l.pending==='worker'&&w?moveWait(w.datasets,id=>!!c[id as keyof typeof names],Date.now()/1000):'';
   const state=l.pending==='worker'?`${uiText('uiBeheer.wordtGebouwdOp')} `+machine:l.pending==='local'?uiText('uiBeheer.wordtWeerLokaalGebouwd'):
-    l.where==='worker'?uiText('uiBeheer.opDeOpslagmachine'):l.where==='off'?uiText('uiBeheer.uitKiesWaarDeCatalogus'):'Lokaal';
+    l.where==='worker'?uiText('uiBeheer.opDeOpslagmachine'):l.where==='off'?uiText('uiBeheer.uitKiesWaarDeCatalogus'):uiText('adminMsg.local');
   const facts:string[]=[];
-  if(l.where==='local'||l.pending==='local')facts.push('lokale index '+bytes(l.local_bytes));
-  if(w&&(l.where==='worker'||l.pending))facts.push('index op de opslagmachine '+bytes(sum(w.datasets,d=>d.disk)));
-  if(l.where==='worker'&&l.p50_ms)facts.push(`zoeken ${l.p50_ms} ms (p95 ${l.p95_ms} ms)`);
+  if(l.where==='local'||l.pending==='local')facts.push(uiText('adminMsg.idx', {size:bytes(l.local_bytes)}));
+  if(w&&(l.where==='worker'||l.pending))facts.push(uiText('adminMsg.idxMachine', {size:bytes(sum(w.datasets,d=>d.disk))}));
+  if(l.where==='worker'&&l.p50_ms)facts.push(uiText('adminMsg.search', {median:l.p50_ms,high:l.p95_ms??'–'}));
   const running=w?.datasets?.some(d=>d.running);
   // A build on the storage machine reports its step and share like a local one.
   const progress=(w&&(l.where==='worker'||l.pending==='worker')?w.datasets:[]).filter(d=>d.running&&c[d.id as keyof typeof names]).map(d=>{
@@ -319,11 +319,11 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
     const preview=$('[data-where-preview]')!;
     const download=sum(st.datasets,d=>d.download);
     preview.hidden=false;
-    preview.innerHTML=`<p class="small">De opslagmachine downloadt ca. ${bytes(download)} ${uiText('uiBeheer.zelfVanDeVasteBronnen')}
-      ${w?`Catalogusbudget op de opslagmachine: ${leftInBudget(w.free)} ${uiText('uiBeheer.van')} ${bytes(w.budget)}.`:''}
+    preview.innerHTML=`<p class="small">${uiText('adminMsg.workerDownload', {size:bytes(download)})}
+      ${w?uiText('adminMsg.budget', {free:bytes(w.free),total:bytes(w.budget)}):''}
       ${l.where==='off'?uiText('uiBeheer.zoekenGebruiktDeOnlineDiensten'):uiText('uiBeheer.zoekenGebruiktDeLokaleIndex2')}</p>
       <div class="admrow"><button class="pri" data-where-confirm>${uiText('uiBeheer.verhuizenNaarDeOpslagmachine')}</button><button class="sm" data-where-nope>${uiText('firstsub.cancel')}</button></div>`;
-    preview.querySelector<HTMLButtonElement>('[data-where-confirm]')!.onclick=()=>move('worker','Verhuizing gestart.');
+    preview.querySelector<HTMLButtonElement>('[data-where-confirm]')!.onclick=()=>move('worker',uiText('adminMsg.started'));
     preview.querySelector<HTMLButtonElement>('[data-where-nope]')!.onclick=()=>{preview.hidden=true;preview.replaceChildren()};
   };
   for(const b of box.querySelectorAll<HTMLButtonElement>('[data-where-retry]'))b.onclick=async()=>{
@@ -332,18 +332,18 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
     else b.hidden=false;
   };
   const cancel=$('[data-where-cancel]');
-  if(cancel)cancel.onclick=()=>move(l.pending==='worker'?'local':'worker','Verhuizing gestopt.');
+  if(cancel)cancel.onclick=()=>move(l.pending==='worker'?'local':'worker',uiText('adminMsg.stopped'));
   const local=$('[data-where-local]');
   if(local)local.onclick=()=>move('local',uiText('uiBeheer.deCatalogusWordtLokaalGebouwd'));
   const back=$('[data-where-back]');
   if(back)back.onclick=()=>move('local',uiText('uiBeheer.deCatalogusWordtWeerLokaal'));
   const check=$('[data-where-check]');
   if(check)check.onclick=async()=>{
-    result.textContent='Controleren…';
+    result.textContent=uiText('adminMsg.check');
     const r=await adm<{hits:number;total:number;ms:number;reachable:boolean}>('POST',index+'/check',{});
     if(!box.isConnected)return;
     result.textContent=!r.ok?uiText('uiBeheer.controlerenLukteNiet'):!r.j.reachable?uiText('uiBeheer.catalogusIsNuNietBereikbaar'):
-      !r.j.total?uiText('uiBeheer.nogGeenControlevragenErIs'):`Controle: ${r.j.hits} ${uiText('uiBeheer.van')} ${r.j.total} gevonden · ${r.j.ms} ms per vraag`;
+      !r.j.total?uiText('uiBeheer.nogGeenControlevragenErIs'):uiText('adminMsg.hits', {hits:r.j.hits,total:r.j.total,ms:r.j.ms});
   };
   const remove=$('[data-where-remove]') as HTMLButtonElement|null;
   if(remove){
@@ -351,13 +351,13 @@ function drawWhere(box:HTMLElement,st:Status,adm:Admin,saved:(r:ApiRes,ok?:strin
     remove.onclick=async()=>{
       if(!armed){
         armed=true;
-        remove.textContent=`Zeker weten? Verwijder ${bytes(l.local_bytes)} lokale index`;
+        remove.textContent=uiText('adminMsg.remove', {size:bytes(l.local_bytes)});
         remove.classList.add('pri');
         result.textContent=uiText('uiBeheer.opnieuwBouwenKostUrenZoeken');
         return;
       }
       remove.hidden=true;
-      if(saved(await adm('POST',index+'/remove-local',{confirm:true}),'Lokale index verwijderd.'))await reload();
+      if(saved(await adm('POST',index+'/remove-local',{confirm:true}),uiText('adminMsg.removed')))await reload();
       else remove.hidden=false;
     };
   }

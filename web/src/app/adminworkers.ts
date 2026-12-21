@@ -54,11 +54,11 @@ export function partsState(h:ServerInfo|null|undefined, placement?:PlacementRepo
   if(!s)return [uiText('uiBeheer.geenContact'),`${uiText('uiBeheer.controleerOf')} <code>akkoord-machine</code> draait.`,true];
   if(s.model==='checking'||s.model==='pending'&&s.device)return ['Opstarten',uiText('uiBeheer.deModelcontroleMoetNogSlagen')];
   if(s.scratch_blocked)return ['Werkruimte',uiText('uiBeheer.controleerVrijeRuimteEnToegang'),true];
-  if(placement?.space.paused)return ['Schijf vol','Maak ruimte vrij op de server. De wachtrij blijft bewaard.',true];
-  if(s.active)return [uiText('uiBeheer.bezig2'),`${deviceName(s.device)} · ${Math.round(s.progress*100)}% verwerkt.`];
+  if(placement?.space.paused)return [uiText('copy.fullDisk'),uiText('copy.freeSpace'),true];
+  if(s.active)return [uiText('uiBeheer.bezig2'),`${deviceName(s.device)} · ${uiText('copy.processed', {progress: Math.round(s.progress*100)})}`];
   if(q?.failed)return [uiText('uiLiedjes.mislukt'),uiText('uiBeheer.controleerDeOorzaakProbeerActuele'),true];
   if(!s.device)return [uiText('uiBeheer.wachtOpCapaciteit'),uiText('uiBeheer.bekijkDeBelastingPerApparaat')];
-  if(!q?.queued&&!q?.running)return ['In rust',''];
+  if(!q?.queued&&!q?.running)return [uiText('copy.idle'),''];
   return [s.short?uiText('uiOpnames.alleenKorteTaken'):uiText('uiBeheer.klaar'),s.short?uiText('uiBeheer.nuAlleenOpnamesTot10'):''];
 }
 

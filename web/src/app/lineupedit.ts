@@ -101,7 +101,7 @@ export function editLineup(o: LineupEdit): Promise<{ lineup: Slot[]; own?: boole
       const replace = away ? slots.filter(s=>s.role).map(takeover).join('') : '';
       const advice = slots.filter(s=>(proposed.get(s)??0)>0 && replacements.get(s)!==proposed.get(s));
       return `<li data-person="${id}"><div class="luhead">
-        ${date?`<label class="lucheck"><input type="checkbox" class="luedm" data-play="${id}" aria-label="${esc(label(id))} speelt mee" ${away?'':'checked'}><b>${esc(label(id))}</b></label>`:`<b>${esc(label(id))}</b>`}
+        ${date?`<label class="lucheck"><input type="checkbox" class="luedm" data-play="${id}" aria-label="${esc(uiText('copy.inLineup', {name: label(id)}))}" ${away?'':'checked'}><b>${esc(label(id))}</b></label>`:`<b>${esc(label(id))}</b>`}
         ${away?'':`${controls}<button type="button" class="sm luedr" data-add="${id}" aria-label="${uiAttribute('uiAgenda.rolToevoegenVoor')} ${esc(label(id))}">+ rol</button>`}</div>
         ${!away && selected?.member===id ? `<div class="row"><button type="button" class="sm" data-main>${uiText('uiAgenda.hoofdrolMaken')}</button><button type="button" class="sm" data-drop>${esc(slotLabel(selected))} weghalen</button></div>`:''}
         ${replace}${away && advice.length?`<button type="button" class="sm" data-propose="${id}">${uiText('uiAgenda.voorstelOvernemen')} ${advice.map(s=>esc(label(proposed.get(s)!))+' op '+esc(s.role)).join(', ')}</button>`:''}

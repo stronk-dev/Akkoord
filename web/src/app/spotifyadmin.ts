@@ -37,7 +37,7 @@ export async function spotifyAdmin(box:HTMLElement,adm:Admin,saved:(r:ApiRes,ok?
   seats.onchange=async()=>{
     const n=Math.round(+seats.value);
     if(!(n>=1&&n<=100)){toast(uiText('uiBeheer.kies1Tot100Plekken'));return}
-    if(saved(await adm('PUT','/api/admin/spotify',{rev:c.rev,seats:n}),'Plekken bewaard.'))await draw();
+    if(saved(await adm('PUT','/api/admin/spotify',{rev:c.rev,seats:n}),uiText('copy.seatsSaved')))await draw();
   };
   $('[data-spa-copy]')!.onclick=async()=>toast(await copy(c.redirect)?uiText('uiBeheer.redirectURIGekopieerd'):uiText('uiBeheer.kopierenLukteNiet'),3000);
   const all=$('[data-spa-all]');

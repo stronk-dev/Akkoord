@@ -1,4 +1,4 @@
-import { locale } from './i18n.ts';
+import { locale, tn } from './i18n.ts';
 import { localizeLabel, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { filesHtml, bindFilesPanels } from './filespanel.ts';
 import { showGone, goneLine, isGone } from './gone.ts';
@@ -555,7 +555,7 @@ async function publishSelection(c: Rec, review = true, pick?: string[]) {
       if (version !== replaced || !ok || c.chapters.some((ch, i) => !!ch.omit !== sel.omit[i])) { toast(uiText('uiOpnames.selectieNietOpgeslagenKijkDe'), 6000); redraw(); return }
       lastDoc = docOf(c); drawMain();
     }
-    if (!sel.publish) { toast('Selectie bewaard.', 3000, 'nod'); return }
+    if (!sel.publish) { toast(uiText('copy.selectionSaved'), 3000, 'nod'); return }
     if (sel.text !== undefined) note = { text: sel.text, post: !!sel.post };
   }
   const res = await api<PubRes>('POST', `/api/recordings/${c.id}/publish`, { rev: c.rev, ...note });
@@ -566,7 +566,7 @@ async function publishSelection(c: Rec, review = true, pick?: string[]) {
   const r = res.j;
   if (r.state === 'queued') {
     publishing.add(c.id); drawMain(); studioChanged();
-    toast(`De server maakt ${r.render!.length === 1 ? 'de take' : `${r.render!.length} takes`}${uiText('uiOpnames.jeKuntVerderDeBand')}`, 6000, 'nod');
+    toast(tn('copy.renderTakes', r.render!.length), 6000, 'nod');
     return;
   }
   if (r.state === 'browser') { await publishInBrowser(c, r.render!); return }
@@ -822,10 +822,10 @@ function anProgress(id: number) {
   const a = analyses.get(id), el = document.getElementById('rAnTxt'), bar = document.getElementById('rAnBar');
   if (a && cur?.id === id && a.state === 'run') studioHint(anText(id));
   if (!a || !el || cur?.id !== id) return;
-  el.textContent = a.state === 'run' ? `Analyseren: ${Math.floor(a.frac * 100)}%` : a.state === 'done' ? uiText('uiOpnames.analyseKlaar') : a.msg;
+  el.textContent = a.state === 'run' ? uiText('copy.analysing', {progress: Math.floor(a.frac * 100)}) : a.state === 'done' ? uiText('uiOpnames.analyseKlaar') : a.msg;
   if (bar) bar.style.width = Math.floor((a.state === 'run' ? a.frac : 1) * 100) + '%';
 }
-function anText(id: number): string { const a = analyses.get(id); return a?.state === 'run' ? `Analyseren: ${Math.floor(a.frac * 100)}%` : '' }
+function anText(id: number): string { const a = analyses.get(id); return a?.state === 'run' ? uiText('copy.analysing', {progress: Math.floor(a.frac * 100)}) : '' }
 /** Put the analysis into the recording, once both it and the upload are done. */
 async function applyAnalysis(id: number, capture?: Rec) {
   const a = analyses.get(id);
@@ -891,7 +891,7 @@ function repropose() {
     const p0 = proposal(lastAn.a, lastAn.real || c.duration), p = onDuration(p0, p0.duration, c.duration);
     regionsOf.set(c.id, p.regions);
     proposals.set(c.id, { chapters: p.chapters, skips: p.skips });
-    toast(`Voorstel: ${p.chapters.length} ${p.chapters.length === 1 ? 'nummer' : 'nummers'}.`, 3000, 'nod');
+    toast(tn('copy.proposedSongs', p.chapters.length), 3000, 'nod');
     studioChanged();
     return;
   }
@@ -1213,7 +1213,7 @@ function playerHtml(r: Rec) {
   const setLabel = r.setlist ? `<a href="/setlijsten/${r.setlist}">${esc(r.setlist_name || 'setlijst')}</a>` : '';
   const meta = [fmtDay(r.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), PARTS[r.part]?.toLowerCase(),
     r.event_kind ? `<a href="${full()&&r.event?afspraakPath(r.event,'erna'):eventPath(r.day,r.event)}">${esc(KIND[r.event_kind] ?? r.event_kind)}</a>` : '', setLabel,
-    r.duration ? clock(r.duration) : '', r.uploaded_by ? `door ${esc(r.uploaded_by)}` : ''].filter(Boolean);
+    r.duration ? clock(r.duration) : '', r.uploaded_by ? esc(uiText('copy.uploadedBy', {name: r.uploaded_by})) : ''].filter(Boolean);
   const playingHere = mine() && P.isPlaying(), loop = mine() ? P.currentLoop() : null;
   const sh = shortOf(r), prop = proposals.get(r.id);
   const loose = isLoose(r), src = isSource(r) && !loose, song = r.take || r.kind === 'home' ? takeSong(r) : 0, ch0 = r.chapters[0];
@@ -2395,7 +2395,7 @@ async function assignSetlist() {
   if (!c.chapters.length) { toast(uiText('uiOpnames.nogGeenLiedjesOmAan')); return }
   c.chapters = assignSetlist0(c.chapters, r.j.items, songTitle);
   const n = r.j.items.filter(it => it.song).length;
-  if (n !== c.chapters.length) toast(`Let op: ${c.chapters.length} ${uiText('uiOpnames.liedjesInDeOpname')} ${n} ${uiText('uiOpnames.opDeSetlijstKijkDe')}`, 7000);
+  if (n !== c.chapters.length) toast(uiText('copy.countMismatch', {recorded: c.chapters.length, listed: n}), 7000);
   queueSave(); redraw();
 }
 /** J/K/L: back and slower, stop, forward and faster. */
@@ -2848,7 +2848,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     const rated = hits.some(h => judged(h.recording, h.chapter)?.votes.some(v => v.rating));
     const nh = hits.some(isReference) ? undefined : newest();
     const takes = hits.filter(h => h.r.take).length;
-    const head = `<p class="srh small"><span class="srh-n">${hits.length} ${hits.length === 1 ? 'uitvoering in beeld' : 'uitvoeringen in beeld'}</span>${takes && takes < hits.length ? `<span>waarvan ${takes} ${takes === 1 ? 'gepubliceerde take' : 'gepubliceerde takes'}</span>` : ''}</p>${!nh ? '' : `<p class="rrefh small">${icon('flag')} <span>${uiText('uiOpnames.nogGeenReferentieGekozenMeespelen')} <a href="/opnames/${nh.r.id}">${dayShort(nh)}</a>.</span></p>`}`;
+    const head = `<p class="srh small"><span class="srh-n">${tn('copy.performances', hits.length)}</span>${takes && takes < hits.length ? `<span>${tn('copy.published', takes)}</span>` : ''}</p>${!nh ? '' : `<p class="rrefh small">${icon('flag')} <span>${uiText('uiOpnames.nogGeenReferentieGekozenMeespelen')} <a href="/opnames/${nh.r.id}">${dayShort(nh)}</a>.</span></p>`}`;
     const abBar = ab.length === 2 ? `<div class="row rab"><b class="small">A/B</b><span class="small">A: ${dayShort(hits[at(ab[0])])} · B: ${dayShort(hits[at(ab[1])])}</span><button class="sm pri" data-abx data-tip="${uiAttribute('uiOpnames.wisselTussenAEnB')}">${icon('repeat')} ${uiText('learn.change')}</button><button class="sm" data-abc>${uiText('learn.stop')}</button></div>`
       : ab.length === 1 ? `<p class="small rab">${uiText('uiOpnames.kiesNogEenVersieOm')}</p>` : '';
     const group = (h: Hit) => isReference(h) ? 'ref' : rated ? 'ranked' : (by.get(takeKey(h))?.length ?? 0) ? 'fav' : 'rest';
@@ -3084,7 +3084,7 @@ async function trackDialog(r: Rec) {
     if (cur?.id === r.id) { cur = { ...res.j, peaks: cur.peaks }; resetHistory() }
     const l = list.findIndex(x => x.id === r.id); if (l >= 0) list[l] = { ...res.j, peaks: list[l].peaks };
     libChanged(); listAt = 0;
-    toast(`Bewaard: ${KIND_NL[kind]}${q.song ? ` ${uiText('uiLiedjes.bij')} ${songTitle(q.song)}` : ''}.`, 3500, 'nod');
+    toast(q.song ? uiText('copy.savedForSong', {kind: KIND_NL[kind], title: songTitle(q.song)}) : uiText('copy.savedKind', {kind: KIND_NL[kind]}), 3500, 'nod');
     if (cur) { P.sync(toP(cur)); pageTitle() }
     drawList(); drawMain();
   };

@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // Gespeeld: mark a setlist (or a planner event) as played, a small history
 // block per song, the "lang niet gespeeld" list filter, and setlist fill
 // suggestions. The log itself is a list of frozen snapshots (server side);
@@ -437,7 +437,7 @@ async function save() {
   const r = await api<Played>('POST', '/api/played', body(d));
   if (!r.ok) { toast(uiText('uiAgenda.vastleggenLukteNiet'), 5000, 'shake'); return }
   log = null; closeInspector(); changed();
-  toast(`${KIND_NL[d.kind]} vastgelegd: ${d.rows.length} liedje${d.rows.length === 1 ? '' : 's'} gespeeld.`, 5000, 'nod');
+  toast(uiText('musicMsg.played',{kind:KIND_NL[d.kind],songs:tn('firstday.song',d.rows.length)}), 5000, 'nod');
 }
 
 /** Gespeeld zoals de setlijst (K27, journey C): an appointment without a recording logs its set as played in
@@ -452,7 +452,7 @@ export async function playedAsSet(event: EventLike): Promise<boolean> {
   const r = await api<Played>('POST', '/api/played', { day: event.day, kind: event.kind, place: event.place ?? '', note: '', setlist: event.setlist, event: event.id, reviewed_performance: true, items });
   if (!r.ok) { toast(uiText('uiAgenda.vastleggenLukteNiet'), 5000, 'shake'); return false }
   log = null; changed();
-  toast(`Gespeeld: ${items.length} liedje${items.length === 1 ? '' : 's'} ${uiText('uiAgenda.zoalsDeSetlijstHaalWeg')}`, 6000, 'nod');
+  toast(`${uiText('musicMsg.playedCount',{songs:tn('firstday.song',items.length)})} ${uiText('uiAgenda.zoalsDeSetlijstHaalWeg')}`, 6000, 'nod');
   return true;
 }
 

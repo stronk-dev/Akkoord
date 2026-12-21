@@ -19,11 +19,13 @@ export function areaOf(file) {
   return Object.keys(areas).find(key => areas[key].test(name)) ?? 'Shell';
 }
 
-const dutch = /\b(?:aan|alle|alleen|alles|als|al|ander[es]?|anders|andere|ben|bezig|bij|binnen|buiten|deze|dit|doen|door|een|eerste|geen|gebruiken|geef|geweest|heb|hebben|heeft|het|hoe|hier|iedereen|iets|ik|is er|je|jij|jouw|kan|kies|klaar|klopt|kom|komt|krijg|kun|later|laatste|leden|liever|maar|mijn|misschien|moet|naar|niet|niets|nog|nu|of je|om te|onze|ook|opnieuw|over|per liedje|persoon|stap|terug|toe|uit|uitnodigen|van|verder|voor|waar|waarom|wanneer|wat|wel|wij|wil|wordt|zien|zijn|zo|zonder|zou|afspraak|afspraken|afspelen|akkoorden|annuleren|antwoord|bandlid|bandleden|bedrag|beheer|bevestigen|bewerken|bijwerken|delen|dempen|gesprek|gewijzigd|greep|grepen|instellingen|koppelen|laden|leeg|liedjes?|luisteren|maand|maken|meer|melding|mislukt|naam|nieuw|nieuwe|oefenen|omlaag|omhoog|opname[ns]?|opslaan|optreden|opnieuw|overleg|plaatsen|privé|repetitie|sessie|setlijst|sluiten|speel|spelen|spreken|stemmen|toevoegen|verwijderen|volgen|volgende|voorbeeld|vorige|wijzigen|wacht|wachtwoord|zang|zoeken)\b/iu;
+const dutch = /\b(?:speelt|opent|maakt|analyseren|bewaard|uitvoeringen?|gepubliceerde|(?<!-)voorstel|verstuurd|aan|alle|alleen|alles|als|al|ander[es]?|anders|andere|ben|bezig|bij|binnen|buiten|deze|dit|doen|door|een|eerste|geen|gebruiken|geef|geweest|heb|hebben|heeft|het|hoe|hier|iedereen|iets|ik|is er|je|jij|jouw|kan|kies|klaar|klopt|kom|komt|krijg|kun|later|laatste|leden|liever|maar|mijn|misschien|moet|naar|niet|niets|nog|nu|of je|om te|onze|ook|opnieuw|over|per liedje|persoon|stap|terug|toe|uit|uitnodigen|van|verder|voor|waar|waarom|wanneer|wat|wel|wij|wil|wordt|zien|zijn|zo|zonder|zou|afspraak|afspraken|afspelen|akkoorden|annuleren|antwoord|bandlid|bandleden|bedrag|beheer|bevestigen|bewerken|bijwerken|delen|dempen|gesprek|gewijzigd|greep|grepen|instellingen|koppelen|laden|leeg|liedjes?|luisteren|maand|maken|meer|melding|mislukt|naam|nieuw|nieuwe|oefenen|omlaag|omhoog|opname[ns]?|opslaan|optreden|opnieuw|overleg|plaatsen|privé|repetitie|sessie|setlijst|sluiten|speel|spelen|spreken|stemmen|toevoegen|verwijderen|volgen|volgende|voorbeeld|vorige|wijzigen|wacht|wachtwoord|zang|zoeken)\b/iu;
 
 export function scan(source, shell = false) {
   const found = [];
   const patterns = {
+    // A translated suffix can otherwise mask a Dutch prefix before a dynamic value.
+    template: /(?:`|>)([\p{L}][\p{L} ,:!?-]{1,70})\$\{/gu,
     attribute: /(?:aria-label|placeholder|data-tip|title|alt)="([^"<>]{2,350})"/g,
     markup: />([^<>\n]{2,350})</g,
     literal: /(?<![\w-])['"]([^'"\n<>]{3,260})['"]/g,
@@ -37,6 +39,7 @@ export function scan(source, shell = false) {
         const text = raw.replace(/\$\{[^{}]*\}/g, '…').trim().replace(/\s+/g, ' ');
         if (!dutch.test(text) || seen.has(text) || /[{};]|^[./#]|\w\.\w|=>|\b(?:const|return|data-|if\s*\()/.test(text)) continue;
         if (kind === 'literal' && !text.includes(' ')) continue;
+        if (kind === 'template' && text.endsWith('-') && /\.download\s*=/.test(line)) continue; // filename prefix
         seen.add(text);
         found.push({ line: i + 1, kind, text });
       }

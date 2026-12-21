@@ -1,5 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 import { mountAgendaLive, mountEventLive } from './scenelive.ts';
 import { mountLive } from './broadcast.ts';
 import { t as liveText } from './i18n.ts';
@@ -64,7 +64,7 @@ interface Page extends LiveNotice {
 export const KIND_NL: Record<string, string> = uiTable(() => ({ gig: uiText('firstsub.gig'), jam: uiText('firstsub.open'), open: uiText('firstday.openRehearsal') }));
 const VIS_NL: Record<string, string> = uiTable(() => ({ band: uiText('live.band'), aanhang: uiText('talk.audAanhang'), hub: uiText('uiScene.sceneIedereenDieIsIngelogd') }));
 const STATUS_NL: Record<string, string> = uiTable(() => ({ going: uiText('uiScene.jeBentAangemeld'), waitlist: uiText('uiScene.jeStaatOpDeWachtlijst'), pending: uiText('uiScene.wachtOpDeHost'), removed: uiText('uiScene.deHostHeeftJeAfgemeld') }));
-const PART_NL: Record<string, string> = { middag: 'middag', avond: 'avond' };
+const PART_NL: Record<string, string> = uiTable(() => ({ middag: uiText('agenda.afternoon'), avond: uiText('agenda.evening') }));
 
 const CSS = `
 .scfind{display:flex;flex-wrap:wrap;gap:6px}
@@ -175,10 +175,10 @@ function css() {
 }
 
 const dayOf = (d: string) => new Date(d + 'T12:00');
-const longDay = (d: string) => dayOf(d).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+const longDay = (d: string) => dayOf(d).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
 const when = (e: Ev) => `${longDay(e.day)}, ${PART_NL[e.part] ?? e.part}${e.start ? ` ${e.start}` : ''}`;
 const monthlyLabel = ({ordinal, weekday}: NonNullable<Ev['series']>) =>
-  `Elke ${ordinal}e ${['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'][weekday]} ${uiText('uiScene.vanDeMaand')}`;
+  uiText('socialMsg.monthly', {n: ordinal, day: new Date(2023, 0, 1 + weekday).toLocaleDateString(locale(), {weekday:'long'})});
 
 // Preview the same ordinal weekday as monthlyWeekdays, in calendar days.
 // Work at noon so crossing a daylight-saving boundary keeps the date.
@@ -200,7 +200,7 @@ function previewSeries(f: HTMLFormElement) {
     }
     const m = next.getMonth();
     next.setDate(1 + (day.getDay() - next.getDay() + 7) % 7 + 7 * Math.floor((day.getDate() - 1) / 7));
-    if (m === next.getMonth()) dates.push(next.toLocaleDateString('nl-NL', {day:'numeric', month:'short', year:'numeric'}));
+    if (m === next.getMonth()) dates.push(next.toLocaleDateString(locale(), {day:'numeric', month:'short', year:'numeric'}));
   }
   out.textContent = `${monthlyLabel({ordinal: Math.ceil(day.getDate() / 7), weekday: day.getDay()})}. ${dates.join(' · ')}${uiText('uiScene.deZichtbaarheidHuisregelsEnPlaatsen')}`;
 }
@@ -297,7 +297,7 @@ async function showAgenda(main: HTMLElement) {
     return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
   });
   const tile = (i: Item) => `<li data-item="${i.id}"><a href="/scene/${i.id}" data-ev="${i.id}">
-    <span class="scdate"><span class="wd">${esc(dayOf(i.day).toLocaleDateString('nl-NL', { weekday: 'short' }))}</span><b>${dayOf(i.day).getDate()}</b><span>${esc(dayOf(i.day).toLocaleDateString('nl-NL', { month: 'short' }))}</span></span>
+    <span class="scdate"><span class="wd">${esc(dayOf(i.day).toLocaleDateString(locale(), { weekday: 'short' }))}</span><b>${dayOf(i.day).getDate()}</b><span>${esc(dayOf(i.day).toLocaleDateString(locale(), { month: 'short' }))}</span></span>
     <span class="scbody"><b>${esc(KIND_NL[i.kind] ?? i.kind)} · ${i.band ? '' : 'met '}${esc(i.band_name)}</b>
       <span class="small">${esc([(PART_NL[i.part] ?? i.part) + (i.start ? ' ' + i.start : ''), i.venue, i.city, i.region_name || i.region, i.kind !== 'gig' && levels[i.level], i.series && monthlyLabel(i.series), i.followed && uiText('uiScene.jeVolgtDezeBand')].filter(Boolean).join(' · '))}${i.blurb ? ` · ${esc(i.blurb.slice(0, 90))}` : ''}</span>
       ${liveNotice(i)}${i.match ? `<span class="scgap">${uiText('uiScene.plekVoor')} ${esc(i.match)}</span>` : ''}${facesHtml(i)}</span></a>
@@ -321,7 +321,7 @@ async function showAgenda(main: HTMLElement) {
       }
       const strip = wrap.querySelector<HTMLElement>('#scDays')!;
       strip.hidden = period !== 'week';
-      strip.innerHTML = days.map(day => `<button type="button" class="sm" data-day="${day}" aria-label="${esc(longDay(day))}"${byDay.has(day) ? '' : ' disabled'}>${esc(dayOf(day).toLocaleDateString('nl-NL',{weekday:'short',day:'numeric'}))}</button>`).join('');
+      strip.innerHTML = days.map(day => `<button type="button" class="sm" data-day="${day}" aria-label="${esc(longDay(day))}"${byDay.has(day) ? '' : ' disabled'}>${esc(dayOf(day).toLocaleDateString(locale(),{weekday:'short',day:'numeric'}))}</button>`).join('');
       const groups = [...byDay.keys()].sort().map(day => {
         const events = byDay.get(day)!;
         const tonight = day === today && events.every(x => x.part === 'avond');

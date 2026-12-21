@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Cards in a conversation: a live reference to a song, setlist, planner event
 // or recording, drawn as a rich embed (type, title, key facts, an action),
 // the way chat apps unfurl a link. What a card holds is resolved per viewer
@@ -31,8 +31,8 @@ export const EVENT_KIND: Record<string, string> = uiTable(() => ({ repetitie: ui
 const STATUS: Record<string, string> = uiTable(() => ({ suggestie: uiText('songs.stSuggestie'), uitzoeken: uiText('songs.stUitzoeken'), oefenen: uiText('songs.stOefenen'), klaar: uiText('uiOverleg.klaar'), nietmeer: uiText('songs.stNietmeer') }));
 const ANSWERS: [string, string][] = uiTable(() => ([['kan', uiText('firstsub.can')], ['misschien', uiText('agenda.maybe')], ['niet', uiText('firstsub.cant')]]));
 
-export const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
-export const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
+export const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
+export const shortDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
 
 /** A small waveform drawn from the card's 48 bars (0..100). */
 function waveSvg(w: number[]): string {
@@ -46,10 +46,10 @@ function waveSvg(w: number[]): string {
 /** The facts line of a card, as plain strings (also used by the share picker). */
 export function cardFacts(c: Card): string[] {
   switch (c.kind) {
-    case 'song': return [c.artist, c.key ? `${uiText('chart.key')} ${c.key}` : '', c.capo ? `Capo ${c.capo}` : '', c.tempo ? `${c.tempo} bpm` : '', c.status ? STATUS[c.status] ?? c.status : ''].filter(Boolean) as string[];
+    case 'song': return [c.artist, c.key ? `${uiText('chart.key')} ${c.key}` : '', c.capo ? uiText('socialMsg.capo', {n:c.capo}) : '', c.tempo ? `${c.tempo} bpm` : '', c.status ? STATUS[c.status] ?? c.status : ''].filter(Boolean) as string[];
     case 'setlist': return [`${c.songs ?? 0} ${c.songs === 1 ? 'liedje' : 'liedjes'}`];
     case 'event': return [c.day ? longDay(c.day) : '', c.start || c.part || '', c.place ?? '', c.region ?? ''].filter(Boolean);
-    case 'sessie': return [c.day ? shortDay(c.day) : '', `${c.takes?.length ?? 0} ${c.takes?.length === 1 ? 'take' : 'takes'}`, c.by ? `door ${c.by}` : ''].filter(Boolean);
+    case 'sessie': return [c.day ? shortDay(c.day) : '', `${c.takes?.length ?? 0} ${c.takes?.length === 1 ? 'take' : 'takes'}`, c.by ? `${uiText('firstday.by')} ${c.by}` : ''].filter(Boolean);
     case 'vraag': return [c.period ? `${uiText('uiOverleg.wanneer')} ${c.period}` : '', c.at ? `${uiText('uiOverleg.binnenOp')} ${shortDay(new Date(c.at).toISOString().slice(0, 10))}` : ''].filter(Boolean);
     case 'recording': return [c.take ? 'take' : '', c.day ? shortDay(c.day) : '', c.chapter ? `${clock(c.chapter.start)}–${clock(c.chapter.end)}` : c.duration ? clock(c.duration) : '', songFacts(c.song_meta)].filter(Boolean);
   }
@@ -76,7 +76,7 @@ export function cardHtml(c: Card, conv: { scope: string }): string {
     case 'event':
       if (c.day) {
         const d = new Date(c.day + 'T12:00');
-        side = `<span class="cvdate" aria-hidden="true"><small>${d.toLocaleDateString('nl-NL', { month: 'short' }).replace('.', '')}</small><b>${d.getDate()}</b></span>`;
+        side = `<span class="cvdate" aria-hidden="true"><small>${d.toLocaleDateString(locale(), { month: 'short' }).replace('.', '')}</small><b>${d.getDate()}</b></span>`;
       }
       if (c.rsvp) more = `<div class="row cvrsvp" role="group" aria-label="${esc(tr('agenda.answerLink'))}">${ANSWERS.map(([k, l]) => `<button type="button" class="sm${c.answer === k ? ' on' : ''}" data-rsvp="${k}" aria-pressed="${c.answer === k}">${l}${c.answers?.[k] ? ` <span class="cnt">${c.answers[k]}</span>` : ''}</button>`).join('')}</div>`;
       break;

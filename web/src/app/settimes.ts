@@ -86,7 +86,7 @@ export function dayLines(d: { load_in?: string; soundcheck?: string; doors?: str
   const start = d.set_start;
   if (start && p && p.sets.length) {
     for (const s of p.sets) {
-      out.push({ at: clockAt(start, s.at), cue: s.n === 1 ? 'D' : undefined, what: p.sets.length > 1 ? `Set ${s.n}` : 'Set', sub: `${mins(s.dur)}, ${tn('setlist.songs', s.songs)}${s.guessed ? ` (${msg('chart.estimated', {n:s.guessed})})` : ''}` });
+      out.push({ at: clockAt(start, s.at), cue: s.n === 1 ? 'D' : undefined, what: p.sets.length > 1 ? `${msg('uiAgenda.set')} ${s.n}` : msg('uiAgenda.set'), sub: `${mins(s.dur)}, ${tn('setlist.songs', s.songs)}${s.guessed ? ` (${msg('chart.estimated', {n:s.guessed})})` : ''}` });
       const b = p.breaks.find(x => x.at === s.at + s.dur);
       if (b && s.n < p.sets.length) out.push({ at: clockAt(start, b.at), what: msg('context.pause'), sub: mins(b.dur) });
     }

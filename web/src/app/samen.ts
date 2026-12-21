@@ -120,7 +120,7 @@ export async function samenClick(t: HTMLElement, ev: number, s: Samen | undefine
     }
     case 'contact': {
       if (p.space || p.conv) { await contact(ev, p, '', 'pair'); return true }
-      const box = inspector(`Contact met ${p.name}`);
+      const box = inspector(uiText('socialMsg.contact', {name:p.name}));
       box.innerHTML = `<form class="form" id="smContact">
         <p class="small">${uiText('uiShell.jullieVinktenElkaarAllebeiAan2')}</p>
         ${pairFields({ other: `${p.name} · ${p.band}`, mine: p.my_band || uiText('request.yourBand'), theirs: p.band })}

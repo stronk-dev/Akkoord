@@ -200,7 +200,7 @@ async function send(root: HTMLElement, code:string, retry = true) {
       wishes: v('wishes'), name: v('name'), org: v('org'), phone: v('phone'), adult: true,
     };
     const r = await api<{ code:string; pending?:boolean }>('POST', '/api/avond', body, true);
-    if (r.ok) { history.replaceState(null,'','/avond'); keep(r.j.code); drawSent(root, r.j.code, r.j.pending, code ? 'Aanvraag toegevoegd' : 'Aanvraag verstuurd'); mascot('nod'); return }
+    if (r.ok) { history.replaceState(null,'','/avond'); keep(r.j.code); drawSent(root, r.j.code, r.j.pending, uiText(code ? 'copy.requestAdded' : 'copy.requestSent')); mascot('nod'); return }
     if (r.j?.pow && retry) {
       const g = await api<Form>('GET', '/api/avond/form', undefined, true);
       if (g.ok) { form = g.j; fetched = Date.now(); work = solve(form.challenge, form.bits); await send(root, code, false); return }
@@ -298,7 +298,7 @@ async function drawStatus(root: HTMLElement, code: string, again?: Status, reque
       <button data-q="other">${tr('firstday.code')}</button>
       <button data-q="forget">${uiText('uiAgenda.codeVergetenOpDitApparaat')}</button><button data-q="delete">${icon('x')} ${uiText('uiAgenda.aanvraagVerwijderen')}</button></div>
       <details id="avOffer"><summary>${uiText('uiAgenda.aanvragenOverdragen')}</summary>
-        <p>${uiText('uiAgenda.jeDraagt')} ${multiple?`alle ${list.length} aanvragen`:uiText('uiAgenda.dezeAanvraag')} ${uiText('uiAgenda.overDeelDeOverdrachtscodeAlleen')}</p>
+        <p>${uiText(multiple ? 'copy.passRequests' : 'copy.passRequest', {n: list.length})} ${uiText('uiAgenda.overDeelDeOverdrachtscodeAlleen')}</p>
         <button data-q="offer">${uiText('uiAgenda.overdrachtscodeMaken')}</button><div class="avcode" id="avOffered" role="status"></div>
         <p class="small">${uiText('uiAgenda.dezeCodeWerktEenKeer')}</p>
         <button data-q="revoke">${uiText('uiAgenda.overdrachtscodeIntrekken')}</button>

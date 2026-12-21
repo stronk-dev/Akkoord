@@ -12,7 +12,7 @@ let list: Reclaim[] = [];
 
 const STATE: Record<string, string> = uiTable(() => ({
   approving: uiText('uiIk.wachtOpEenTweedeLid'), code: uiText('uiIk.codeKlaarNogNietGebruikt'), waiting: uiText('uiIk.codeGebruikt72UurWachten'),
-  done: 'Overgezet', cancelled: 'Gestopt', expired: 'Verlopen',
+  done: uiText('adminMsg.moved'), cancelled: uiText('adminMsg.stop'), expired: uiText('adminMsg.expired'),
 }));
 const HOW: Record<string, string> = uiTable(() => ({ old_account: uiText('uiIk.doorHetOudeAccount'), other_band: uiText('uiIk.doorEenLidVanEen'), band_lid: '', expired: '', moved: '' }));
 
@@ -22,10 +22,10 @@ function row(r: Reclaim) {
   const code = codes.get(r.id);
   return `<div class="grant reclaim" data-reclaim="${r.id}" data-state="${r.state}"><div>
       <b>${esc(r.member_name)} · ${STATE[r.state] ?? r.state}</b>
-      <span class="small">${r.asked ? `${uiText('uiShell.gevraagdDoor')} ${esc(r.member_name)} ${uiText('uiIk.zelfVanafHetAccountWaar')}` : `${uiText('uiOverleg.gestartDoor')} ${esc(r.started_by ?? '?')}`} op ${esc(when(r.created))}. Akkoord: ${oks || uiText('uiAgenda.nogNiemand')}${r.need ? ` (${(r.approvals ?? []).length} ${uiText('uiBeheer.van')} ${r.need})` : ''}.${r.asked && r.state === 'approving' ? ` ${uiText('uiIk.naJullieAkkoordWachtHet')}` : ''}</span>
-      ${r.state === 'code' && r.code_until ? `<span class="small">De code werkt tot ${esc(when(r.code_until))}.</span>` : ''}
-      ${r.redeemed ? `<span class="small">${uiText('uiIk.codeGebruiktOp')} ${esc(when(r.redeemed))}${r.state === 'waiting' && r.due ? `; overzetten op ${esc(when(r.due))}` : ''}.</span>` : ''}
-      ${r.ended ? `<span class="small">${r.state === 'done' ? 'Overgezet' : r.state === 'expired' ? 'Verlopen' : 'Gestopt'} op ${esc(when(r.ended))}${r.state === 'cancelled' && r.ended_by ? ' door ' + esc(r.ended_by) : ''}${HOW[r.ended_how ?? ''] && r.state === 'cancelled' && !r.ended_by ? ' ' + HOW[r.ended_how!] : ''}.</span>` : ''}
+      <span class="small">${r.asked ? `${uiText('uiShell.gevraagdDoor')} ${esc(r.member_name)} ${uiText('uiIk.zelfVanafHetAccountWaar')}` : `${uiText('uiOverleg.gestartDoor')} ${esc(r.started_by ?? '?')}`} ${uiText('adminMsg.approvalAt', {time:esc(when(r.created))})} ${oks || uiText('uiAgenda.nogNiemand')}${r.need ? ` (${(r.approvals ?? []).length} ${uiText('uiBeheer.van')} ${r.need})` : ''}.${r.asked && r.state === 'approving' ? ` ${uiText('uiIk.naJullieAkkoordWachtHet')}` : ''}</span>
+      ${r.state === 'code' && r.code_until ? `<span class="small">${uiText('adminMsg.valid', {until:esc(when(r.code_until))})}</span>` : ''}
+      ${r.redeemed ? `<span class="small">${uiText('uiIk.codeGebruiktOp')} ${esc(when(r.redeemed))}${r.state === 'waiting' && r.due ? uiText('adminMsg.transferAt', {date:esc(when(r.due))}) : ''}.</span>` : ''}
+      ${r.ended ? `<span class="small">${r.state === 'done' ? uiText('adminMsg.moved') : r.state === 'expired' ? uiText('adminMsg.expired') : uiText('adminMsg.stop')} ${uiText('adminMsg.when', {time:esc(when(r.ended))})}${r.state === 'cancelled' && r.ended_by ? ' ' + uiText('adminMsg.by', {name:esc(r.ended_by)}) : ''}${HOW[r.ended_how ?? ''] && r.state === 'cancelled' && !r.ended_by ? ' ' + HOW[r.ended_how!] : ''}.</span>` : ''}
       ${code && r.state === 'code' ? `<div class="rcode"><span class="small">${uiText('uiIk.geefDezeCodePersoonlijkAan')} ${esc(r.member_name)} ${uiText('uiIk.nietViaEenKanaalWaar')}</span>
         <strong class="plate" data-code>${esc(code)}</strong></div>` : ''}
     </div>
@@ -61,9 +61,9 @@ function draw(box: HTMLElement) {
 /** The member menu: "Lid terugkoppelen…". */
 export async function startReclaim(m: { id: number; name: string }) {
   const band = esc(app.me?.workspace.name ?? uiText('firstday.theBand'));
-  const ok = await modal({ title: `${m.name} terugkoppelen?`, icon: 'users', ok: uiText('copy.start'),
-    note: `${uiText('uiIk.alleenDoenAls')} <b>${esc(m.name)}</b> echt alle manieren om in te loggen kwijt is (apparaten, passkey, wachtwoord en herstelcode) en het je zelf heeft gevraagd.
-      <br><br>${uiText('uiIk.eenTweedeLidMoetAkkoord')} ${esc(m.name)} een code. Na het gebruik van de code wacht het 72 uur; het oude account krijgt een melding en kan het stoppen.
+  const ok = await modal({ title: uiText('adminMsg.restore', {name:m.name}), icon: 'users', ok: uiText('copy.start'),
+    note: `${uiText('adminMsg.lost', {name:`<b>${esc(m.name)}</b>`})}
+      <br><br>${uiText('adminMsg.approval', {name:esc(m.name)})}
       <br><br>${uiText('uiIk.erGaatAlleenDePlek')} <b>${band}</b> ${uiText('uiIk.overNaamRollenGeschiedenisOpnames')}` });
   if (ok !== true) return;
   const r = await api<Reclaim>('POST', `/api/members/${m.id}/reclaim`);
@@ -78,7 +78,7 @@ export async function startReclaim(m: { id: number; name: string }) {
 
 interface OtherSeat { band: number; name: string; member: string; reclaim?: Reclaim }
 let seats: OtherSeat[] = [];
-const SEAT_STATE: Record<string, string> = uiTable(() => ({ approving: uiText('uiIk.gevraagdWachtOpDeLeden'), waiting: uiText('uiIk.goedgekeurdNa72UurIs'), done: uiText('venue.back'), cancelled: 'Gestopt', expired: 'Verlopen' }));
+const SEAT_STATE: Record<string, string> = uiTable(() => ({ approving: uiText('uiIk.gevraagdWachtOpDeLeden'), waiting: uiText('uiIk.goedgekeurdNa72UurIs'), done: uiText('venue.back'), cancelled: uiText('adminMsg.stop'), expired: uiText('adminMsg.expired') }));
 
 function seatsHtml() {
   if (!seats.length) return '';
@@ -114,13 +114,13 @@ export function initReclaims() {
     if (!b) return;
     const s = seats.find(x => x.band === +b.dataset.askseat!);
     if (!s) return;
-    const ok = await modal({ title: `${uiText('uiIk.jePlekIn')} ${s.name} terugvragen?`, icon: 'users', ok: uiText('firstsub.ask'),
+    const ok = await modal({ title: uiText('adminMsg.request', {name:s.name}), icon: 'users', ok: uiText('firstsub.ask'),
       note: `${uiText('uiIk.deLedenVan')} <b>${esc(s.name)}</b> ${uiText('uiIk.krijgenJeVraagKeurenZe')} <b>${esc(s.member)}</b> in ${esc(s.name)} ${uiText('uiIk.weerVanJouJeOude')}` });
     if (ok !== true) return;
     b.disabled = true;
     const r = await api<Reclaim>('POST', `/api/reclaim/others/${s.band}/ask`);
     b.disabled = false;
-    if (!r.ok) { toast(r.status === 409 ? (r.j?.no_lids ? `In ${s.name} ${uiText('uiIk.isNiemandDieHetKan')}` : uiText('uiIk.datLooptAl')) : r.status === 429 ? uiText('uiIk.dieBandHeeftDezeWeek') : uiText('firstsub.askFailed'), 6000, 'shake'); return }
+    if (!r.ok) { toast(r.status === 409 ? (r.j?.no_lids ? uiText('adminMsg.nobody', {name:s.name}) : uiText('uiIk.datLooptAl')) : r.status === 429 ? uiText('uiIk.dieBandHeeftDezeWeek') : uiText('firstsub.askFailed'), 6000, 'shake'); return }
     toast(`${uiText('uiIk.gevraagdDeLedenVan')} ${s.name} ${uiText('uiIk.krijgenEenMelding')}`, 6000, 'nod');
     refreshOtherSeats();
   });
@@ -130,11 +130,11 @@ export function initReclaims() {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('#reclaims button');
     if (!b) return;
     const box = document.getElementById('reclaims')!;
-    if (b.dataset.rccopy) { toast(await copy(codes.get(+b.dataset.rccopy) ?? '') ? 'Code gekopieerd.' : uiText('uiBeheer.kopierenLukteNiet')); return }
+    if (b.dataset.rccopy) { toast(await copy(codes.get(+b.dataset.rccopy) ?? '') ? uiText('adminMsg.copied') : uiText('uiBeheer.kopierenLukteNiet')); return }
     const id = +(b.dataset.rcok ?? b.dataset.rccode ?? b.dataset.rcstop ?? 0);
     if (!id) return;
     if (b.dataset.rcstop && !b.dataset.armed) {
-      b.dataset.armed = '1'; b.textContent = 'Echt stoppen?';
+      b.dataset.armed = '1'; b.textContent = uiText('adminMsg.stopSure');
       setTimeout(() => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = uiText('learn.stop') } }, 4000);
       return;
     }
@@ -145,7 +145,7 @@ export function initReclaims() {
     if (!r.ok) { toast(r.status === 409 ? uiText('uiIk.datIsAlGebeurd') : uiText('firstsub.failed'), 5000, 'shake'); refreshReclaims(); return }
     if (r.j?.code) codes.set(id, r.j.code);
     if (path === 'cancel') codes.delete(id);
-    toast(path === 'cancel' ? 'Gestopt.' : r.j?.code ? uiText('uiIk.codeKlaar') : r.j?.state === 'waiting' ? uiText('uiIk.goedgekeurdOver72UurGaat') : uiText('uiIk.goedgekeurdWachtOpHetVolgende'), 4000, 'nod');
+    toast(path === 'cancel' ? uiText('adminMsg.stopDone') : r.j?.code ? uiText('uiIk.codeKlaar') : r.j?.state === 'waiting' ? uiText('uiIk.goedgekeurdOver72UurGaat') : uiText('uiIk.goedgekeurdWachtOpHetVolgende'), 4000, 'nod');
     delete box.dataset.html;
     refreshReclaims();
   });

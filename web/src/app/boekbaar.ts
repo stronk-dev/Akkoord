@@ -38,7 +38,7 @@ const short = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric
 
 /** The calm request as a card (Vandaag → Te doen, and Boekbaar). */
 export function askHtml(a: BandAsk, may: boolean): string {
-  const fee = a.for_fun ? uiText('uiAgenda.voorDeLolEtenEn') : `Gage: ${euro(a.fee_low)}–${euro(a.fee_high)} per muzikant`;
+  const fee = a.for_fun ? uiText('uiAgenda.voorDeLolEtenEn') : uiText('socialMsg.fee', {low: euro(a.fee_low), high: euro(a.fee_high)});
   const pa = a.present.includes('pa') ? uiText('uiScene.geluidIsEr') : uiText('uiScene.geluidNogNietGeregeld');
   const state = a.state === 'wacht' ? `<span class="state">${uiText('uiScene.interesseGegevenDeBemiddelaarStelt')}</span>`
     : a.state === 'gekozen' ? `<span class="state">${uiText('uiScene.gekozenDeDatumStaatAls')}</span>`

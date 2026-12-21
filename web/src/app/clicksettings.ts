@@ -26,7 +26,7 @@ export function choosePattern(name:string, time?:string, tempo?:string):Promise<
     signature.setCustomValidity(m ? '' : uiText('uiLiedjes.kiesEenMaatMet1'));
     groups.placeholder=m ? accentGroups(m).join('+') : '';
     const pattern=m && parseGroups(groups.value,m.beats);
-    groups.setCustomValidity(m && groups.value.trim() && !pattern ? `De groepen moeten samen ${m.beats} ${uiText('uiLiedjes.tellenZijn')}` : '');
+    groups.setCustomValidity(m && groups.value.trim() && !pattern ? uiText('musicMsg.beats',{n:m.beats}) : '');
     if (m && pattern) m.groups=pattern;
     if (m && (div.value==='2' || div.value==='3')) m.subdivision=div.value==='2' ? 2 : 3;
     return m;

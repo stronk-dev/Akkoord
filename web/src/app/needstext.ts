@@ -20,7 +20,7 @@ const PARTS: Record<string, string> = { bekkens: 'bekkens', snare: 'snare', peda
 
 /** "bekkens", "bekkens en snare", "bekkens, snare en voetpedaal". */
 export function andList(xs: string[]) {
-  return xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' en ' + xs[xs.length - 1];
+  return xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' ' + uiText('ov.and') + ' ' + xs[xs.length - 1];
 }
 export const noun = (l: Pick<NeedLine, 'one' | 'many'>, n: number) => n === 1 ? l.one : l.many;
 export const parts = (l: NeedLine) => (l.without ?? []).map(p => PARTS[p] ?? p);
@@ -29,15 +29,15 @@ export const parts = (l: NeedLine) => (l.without ?? []).map(p => PARTS[p] ?? p);
 export function amount(l: NeedLine, n: number) {
   if (l.k === 'overig') return n === 1 ? l.one : `${n}× ${l.one}`;
   const base = l.k === 'drumstel' && n === 1 ? l.one : `${n} ${noun(l, n)}`;
-  return l.without?.length ? `${base} zonder ${andList(parts(l))}` : base;
+  return l.without?.length ? uiText('socialMsg.without', {item:base, parts:andList(parts(l))}) : base;
 }
 
 /** What still needs arranging on a line, in the band's own words. */
 export function status(l: NeedLine) {
-  if (l.ask === 0) return l.brought.length ? andList(l.brought.map(w => w.name)) + ' neemt mee' : uiText('uiAgenda.nietsNodig2');
+  if (l.ask === 0) return l.brought.length ? uiText('socialMsg.brings', {name:andList(l.brought.map(w => w.name))}) : uiText('uiAgenda.nietsNodig2');
   switch (l.room) {
     case 'heeft': return uiText('uiAgenda.ruimteHeeft');
-    case 'deels': return `${uiText('uiAgenda.ruimteHeeft')} ${l.room_has}${uiText('uiAgenda.nog')} ${l.open} regelen`;
+    case 'deels': return uiText('socialMsg.missing', {have:l.room_has ?? '', open:l.open});
     case 'navragen': return uiText('venue.ask');
   }
   return uiText('uiAgenda.nogRegelen');
@@ -46,14 +46,14 @@ export function status(l: NeedLine) {
 /** The plain text to send the room. when: "do 14 jan"; part: middag | avond. */
 export function roomText(lines: NeedLine[], when: string, start: string, part: string, people: number, maybe: number) {
   const time = start || (part === 'middag' ? uiText('landing.partMiddag') : uiText('landing.partAvond'));
-  const out = [`${uiText('uiOpnames.repetitie')} ${when}, ${time}, ${!people ? 'aantal personen volgt' : people === 1 ? uiText('uiAgenda.n1Persoon') : people + ' personen'}.`];
+  const out = [`${uiText('uiOpnames.repetitie')} ${when}, ${time}, ${!people ? uiText('socialMsg.peoplePending') : people === 1 ? uiText('uiAgenda.n1Persoon') : uiText('socialMsg.people', {count:people})}.`];
   const ask = lines.filter(l => l.ask > 0).map(l => amount(l, l.ask));
-  if (ask.length) out.push(`Graag aanwezig: ${ask.join(', ')}.`);
+  if (ask.length) out.push(uiText('socialMsg.please', {items:ask.join(', ')}));
   const own = lines.flatMap(l => [
     ...(l.brought_n > 0 ? [l.k === 'overig' ? amount(l, l.brought_n) : l.brought_n === 1 ? l.one : `${l.brought_n} ${l.many}`] : []),
     ...parts(l),
   ]);
-  if (own.length) out.push(`Nemen we zelf mee: ${[...new Set(own)].join(', ')}.`);
+  if (own.length) out.push(uiText('socialMsg.bring', {items:[...new Set(own)].join(', ')}));
   const more = lines.filter(l => (l.maybe ?? 0) > 0).map(l => amount({ ...l, without: [] }, l.maybe!));
   if (maybe && more.length) out.push(`${uiText('agenda.maybe')} ${maybe === 1 ? uiText('uiAgenda.komtEr1Persoon') : 'komen er ' + maybe + ' personen'} ${uiText('uiAgenda.bijDanOok')} ${andList(more)}.`);
   if (maybe && !more.length) out.push(`${uiText('agenda.maybe')} ${maybe === 1 ? uiText('uiAgenda.komtEr1Persoon') : 'komen er ' + maybe + ' personen'} bij.`);

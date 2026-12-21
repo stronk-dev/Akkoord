@@ -139,7 +139,7 @@ export function fullscreen(panel: HTMLElement, bubble: HTMLElement, leave: () =>
       // Meespelen: a section's block repeats it (a second tap plays on). A recording's chapters are songs: a tap goes there.
       if (along) {
         const c = r.chapters[m.ch], loop = P.currentLoop(), on = !!loop && Math.abs(loop.start - c.start) < 0.05 && Math.abs(loop.end - Math.min(c.end, P.duration() || Infinity)) < 0.05;
-        return `<button data-rep="${m.ch}" aria-pressed="${on}" style="left:${pct(m.v)}%;width:${w}%" title="${on ? `${name} ${uiText('uiOpnames.herhaaltTikOmDoorTe')}` : `Herhaal ${name}`}">${on ? icon('repeat') : ''}${name}</button>`;
+        return `<button data-rep="${m.ch}" aria-pressed="${on}" style="left:${pct(m.v)}%;width:${w}%" title="${on ? `${name} ${uiText('uiOpnames.herhaaltTikOmDoorTe')}` : uiText('musicMsg.repeat',{name})}">${on ? icon('repeat') : ''}${name}</button>`;
       }
       return `<button data-seek="${m.v}" style="left:${pct(m.v)}%;width:${w}%" title="${name}">${name}</button>`;
     }).join('')}</div>` : '');

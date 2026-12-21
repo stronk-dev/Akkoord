@@ -853,7 +853,7 @@ export function initBand() {
       { label: uiText('uiBand.naamKopieren'), icon: 'copy', run: async () => toast(await copy(m.name) ? uiText('uiBand.naamGekopieerd') : uiText('uiBand.kopierenLukteNiet')) },
       '-',
       ...memberActions(m),
-      ...(!me && may('beheer') && !m.memoriam && m.tier !== 'wacht' && m.tier !== 'oud-lid' ? (['lid', 'invaller', 'aanhang'] as Tier[]).filter(t => t !== (m.tier ?? 'lid')).map(t => ({ label: `Maak ${TIER_NAME[t].toLowerCase()}`, icon: 'users', hint: TIER_HINT[t], run: () => setTier(m.id, t) })) : []),
+      ...(!me && may('beheer') && !m.memoriam && m.tier !== 'wacht' && m.tier !== 'oud-lid' ? (['lid', 'invaller', 'aanhang'] as Tier[]).filter(t => t !== (m.tier ?? 'lid')).map(t => ({ label: uiText('socialMsg.assign', {role:TIER_NAME[t].toLowerCase()}), icon: 'users', hint: TIER_HINT[t], run: () => setTier(m.id, t) })) : []),
       ...(canRemove(m) ? [{ label: uiText('uiBand.uitDeBandHalen2'), icon: 'x', danger: true, hint: uiText('uiBand.daarnaBevestigenInDeKaart'), run: () => {
         memberPanel(m);
         const rm = document.querySelector<HTMLElement>(`#inspB [data-rm="${m.id}"]`);

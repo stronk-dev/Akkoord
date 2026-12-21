@@ -924,7 +924,7 @@ function drawHead() {
   const chip = (l: string) => esc(linkName(l) + (song.linkLabels?.[l] ? ' · ' + song.linkLabels[l] : ''));
   $('sLinks').innerHTML = playButton();
   $('sourceLinks').innerHTML = links.map(l => mediaOf(l)
-    ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${emb ? `Speelt ${esc(linkName(l))} ${uiText('uiLiedjes.hierInMeespelenHetBlad')}` : `Opent ${esc(linkName(l))} ${uiText('uiLiedjes.apartStartDeKlokOp')}`} ${uiAttribute('uiLiedjes.rechtsklikInNieuwTabbladKopieren')}">${icon('listen')} ${chip(l)}${emb ? ' ▸' : ' ↗'}</a>`
+    ? `<a href="${esc(l)}" class="srcchip" data-link="${esc(l)}" data-inapp data-tip="${esc(uiText(emb ? 'copy.sourcePlay' : 'copy.sourceOpen', {name: linkName(l)}))} ${uiAttribute('uiLiedjes.rechtsklikInNieuwTabbladKopieren')}">${icon('listen')} ${chip(l)}${emb ? ' ▸' : ' ↗'}</a>`
     : `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-link="${esc(l)}" data-tip="${uiAttribute('uiLiedjes.opent')} ${esc(linkName(l))} ${uiText('uiLiedjes.inEenNieuwTabblad2')} ${verb('context')}${uiAttribute('uiLiedjes.meer')}">${icon('listen')} ${chip(l)} ↗</a>`).join(' ') +
     (coverURL(song.meta.cover||'')?`<a href="${esc(song.meta.cover)}" target="_blank" rel="noopener noreferrer">${uiText('uiLiedjes.hoes')}</a>`:'');
   // A band song keeps Bronnen while an older version is shown (Luisteren; Koppelen says why it is read-only).
@@ -1168,7 +1168,7 @@ async function tryApply() {
   const t = trying, c = cur;
   if (!t || !c) return;
   if (t.fill) return fillApply();
-  const label = `Getransponeerd ${fmtSemis(t.semis)}`, beforeChords = sheet.chords;
+  const label = uiText('copy.transposedBy', {amount: fmtSemis(t.semis)}), beforeChords = sheet.chords;
   trying = null; setDiff(null);
   if (t.panes) setPanes(t.panes);
   src().value = t.after; dirty = true;
@@ -1190,7 +1190,7 @@ async function tryApply() {
   undoToast(`${label} ${uiText('uiOpnames.voorDeBand')}`, async () => {
     if (cur !== c || dirty || src().value !== t.after) { toast(uiText('uiLiedjes.kanNietMeerHetLiedje2'), 6000, 'shake'); return }
     src().value = t.before;
-    const u = await commitBand({ body: t.before, chords: beforeChords, kind: 'transpose', label: `Ongedaan: ${label}` });
+    const u = await commitBand({ body: t.before, chords: beforeChords, kind: 'transpose', label: uiText('copy.undone', {label}) });
     if (!u.ok) { src().value = t.after; if (u.status === 409 && u.current) showConflict(u.current); else toast(uiText('firstday.undoFail'), 5000, 'shake'); return }
     if (cur !== c) return;
     setMine({ semis: t.semis, capo: keep });
@@ -1295,7 +1295,7 @@ async function fillApply() {
   undoToast(`${label}.`, async () => {
     if (cur !== c || dirty || src().value !== after) { toast(uiText('uiLiedjes.kanNietMeerHetLiedje2'), 6000, 'shake'); return }
     src().value = t.before;
-    const u = await commitBand({ body: t.before, kind: 'text', label: `Ongedaan: ${label}` });
+    const u = await commitBand({ body: t.before, kind: 'text', label: uiText('copy.undone', {label}) });
     if (!u.ok) { src().value = after; if (u.status === 409 && u.current) showConflict(u.current); else toast(uiText('firstday.undoFail'), 5000, 'shake'); return }
     toast(uiText('uiLiedjes.ongedaanGemaaktAlsNieuweVersie'), 4000);
   });
@@ -2592,7 +2592,7 @@ function pageActions(): CtxItem[] {
 // ---------- history: labelled revisions, compare, restore (docs/UX.md §4b3 (edit model), decision 3) ----------
 type RevInfo = { id: number; author: string; created_at: number; kind: string; label: string; grips: boolean };
 type RevDoc = { body: string; chords: Grip[] | null };
-const KIND_NL: Record<string, string> = uiTable(() => ({ text: uiText('songs.textTab'), transpose: 'Getransponeerd', grips: uiText('rail.grepen'), status: uiText('firstday.status'), restore: 'Teruggezet', import: 'Import', fork: uiText('uiLiedjes.nieuweVersie'), version: uiText('firstday.version'), merge: 'Samengevoegd' }));
+const KIND_NL: Record<string, string> = uiTable(() => ({ text: uiText('songs.textTab'), transpose: uiText('copy.transposed'), grips: uiText('rail.grepen'), status: uiText('firstday.status'), restore: uiText('copy.restored'), import: 'Import', fork: uiText('uiLiedjes.nieuweVersie'), version: uiText('firstday.version'), merge: uiText('copy.merged') }));
 const revWhen = (t: number) => new Date(t * 1000).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' });
 const revWhat = (v: RevInfo) => v.label || KIND_NL[v.kind] || uiText('songs.textTab');
 
@@ -2621,11 +2621,11 @@ async function historyPanel() {
   if (cur !== c) return;
   const b = inspector('Versies en geschiedenis', () => { if (!viewing?.trying) leaveViewing() });
   const merges = (versionList()?.merges ?? []).filter(m => m.undoable);
-  const opt = (v: RevInfo, i: number) => `<option value="${v.id}">${esc(tr('music.revision',{date:revWhen(v.created_at)}))}${i === 0 ? ' (huidig)' : ''} · ${esc(revWhat(v))}</option>`;
+  const opt = (v: RevInfo, i: number) => `<option value="${v.id}">${esc(tr('music.revision',{date:revWhen(v.created_at)}))}${i === 0 ? ' (' + uiText('copy.currentRev') + ')' : ''} · ${esc(revWhat(v))}</option>`;
   b.innerHTML = (sv ? `<p class="small">${uiText('uiLiedjes.deGeschiedenisVanDeVersie')} ${esc(sv.name)}${sv.band ? ' (de bandversie)' : ''}${uiText('uiLiedjes.elkeVersieHeeftZijnEigen')}</p>` : '') +
     (merges.length ? `<ul class="verlist">${merges.map(m => `<li><span class="vn">${icon('merge')}<span>${esc(m.name)} samengevoegd</span></span><span class="small">${esc(m.by || '?')} · ${esc(revWhen(m.at))}</span><span class="vm"><button class="sm" data-unmerge="${m.id}">${icon('undo')} ${uiText('uiLiedjes.weerApartZetten')}</button></span></li>`).join('')}</ul>` : '') +
     `<ul class="hist">${revs.map((v, i) => `<li><button data-r="${v.id}" data-l="${esc(revWhen(v.created_at) + ' · ' + (v.author || '?'))}" data-kind="${esc(v.kind)}">` +
-    `<span>${esc(tr('music.revision',{date:revWhen(v.created_at)}))}${i === 0 ? ' (huidig)' : ''}</span><span class="small">${esc(v.author || '?')} · <span class="hk k-${esc(v.kind)}">${esc(revWhat(v))}</span></span></button></li>`).join('')}</ul>
+    `<span>${esc(tr('music.revision',{date:revWhen(v.created_at)}))}${i === 0 ? ' (' + uiText('copy.currentRev') + ')' : ''}</span><span class="small">${esc(v.author || '?')} · <span class="hk k-${esc(v.kind)}">${esc(revWhat(v))}</span></span></button></li>`).join('')}</ul>
     <div id="histCmp" hidden><h3>${uiText('uiLiedjes.vergelijken')}</h3>
       <div class="row small"><span id="histFrom"></span> <label>met <select id="histTo">${revs.map(opt).join('')}</select></label></div>
       <div id="histDiff"></div><div id="histGrips"></div></div>`;
@@ -4627,7 +4627,7 @@ async function flushDrafts() {
       if (prefix !== LS_DRAFT()) return;
       if (load<Draft | null>(k, null)?.t === d.t) { removeStored(k); i-- }
       const j = band.findIndex(s => s.id === id); if (j >= 0) band[j] = r.j;
-      toast(`Offline wijziging verstuurd: ${r.j.title || 'liedje'}.`);
+      toast(uiText('copy.offlineSent', {title: r.j.title || uiText('setlist.song')}));
     } else if (r.status === 409) toast(uiText('uiLiedjes.eenOfflineWijzigingBotstMet'), 7000, 'shake');
   }
   drawList();

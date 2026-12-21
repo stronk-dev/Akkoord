@@ -1,4 +1,4 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
+import { locale, t as uiText, uiAttribute } from './i18n.ts';
 // Moment cards (DESIGN §10.13, UX §4z, docs/SOCIAL.md §8.5): one
 // calm card at the top of the Liedjes list that suggests the right
 // discovery tool a day after a moment called for it. In-app only: never
@@ -75,7 +75,7 @@ function css() {
   document.head.append(Object.assign(document.createElement('style'), { id: 'mcCss', textContent: CSS }));
 }
 
-const day = (d: string, long = false) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' });
+const day = (d: string, long = false) => new Date(d + 'T12:00').toLocaleDateString(locale(), long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' });
 const list = (xs: string[]) => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${uiText('uiOpnames.en')} ${xs[xs.length - 1]}`;
 const evWord = (c: MomentCard) => c.event_kind === 'repetitie' ? uiText('uiOpnames.deRepetitie') : uiText('uiAgenda.hetOptreden');
 const plannerTo = (c: MomentCard) => `/planner/${(c.day ?? '').slice(0, 7)}?dag=${c.day}&inval=${c.event}${c.instruments?.length ? `&inst=${encodeURIComponent(c.instruments.join(','))}` : ''}`;
@@ -91,14 +91,14 @@ export function momentWords(c: MomentCard): Words {
         icon,kicker:`${c.event_kind==='optreden'?uiText('firstsub.gig'):c.event_kind==='studio'?uiText('agenda.studio'):uiText('uiOpnames.repetitie')} · ${day(c.day!)}`,title,why,actions:[{label,to,pri:true,icon}]
       });
       switch(c.check){
-        case 'open': return tip(`${c.name} · ${c.label}`,`${uiText('uiOpnames.wieSpeeltDezePartijOp')} ${when}? Er is nog niemand ingedeeld.`,'Partij bekijken',event,'users');
-        case 'absent': return tip(`${uiText('uiOpnames.vervangingVoor')} ${c.label} op ${c.name}`,`${uiText('uiOpnames.geenVanDeSpelersVoor')} ${when}.`,'Bezetting bekijken',event,'users');
+        case 'open': return tip(`${c.name} · ${c.label}`,`${uiText('uiOpnames.wieSpeeltDezePartijOp')} ${when}? ${uiText('socialMsg.unassigned')}`,uiText('socialMsg.part'),event,'users');
+        case 'absent': return tip(uiText('socialMsg.replacement', {part: c.label ?? '', song: c.name ?? ''}),`${uiText('uiOpnames.geenVanDeSpelersVoor')} ${when}.`,uiText('socialMsg.lineup'),event,'users');
         case 'song': return tip(`${c.name} ${uiText('uiOpnames.nogUitzoeken')}`,`${uiText('uiOpnames.ditLiedjeStaatOpDe')} ${when} ${uiText('uiOpnames.enHeeftNogDeStatus')}`,uiText('context.song'),'/liedjes/'+c.target!.song,'note');
-        case 'date': return tip(`Gaat ${when} ${uiText('uiOpnames.door')}`,`${uiText('uiOpnames.dezeDatumIsNogEen')}`,'Voorstel bekijken');
+        case 'date': return tip(uiText('socialMsg.confirm', {when}),`${uiText('uiOpnames.dezeDatumIsNogEen')}`,uiText('uiLiedjes.voorstelBekijken'));
         case 'book': return tip(uiText('uiOpnames.isErEenRuimteGeregeld'),`${uiText('copy.for')} ${when} ${uiText('uiOpnames.isGeenLocatieIngevuldEn')}`,uiText('uiOpnames.ruimteBoeken'),room);
-        case 'clash': return tip('Dubbele boeking',`${uiText('uiOpnames.deBoekingVoor')} ${when} ${uiText('uiOpnames.overlaptMetEenAndereReservering')}`,'Boekingen bekijken',room);
+        case 'clash': return tip(uiText('socialMsg.double'),`${uiText('uiOpnames.deBoekingVoor')} ${when} ${uiText('uiOpnames.overlaptMetEenAndereReservering')}`,uiText('socialMsg.bookings'),room);
         case 'place': return tip(uiText('uiOpnames.waarRepeterenJullie'),`${uiText('uiOpnames.bijDeRepetitieVan')} ${when} ${uiText('uiOpnames.staatNogGeenLocatie')}`,uiText('uiOpnames.locatieInvullen'));
-        case 'next': return tip(uiText('uiOpnames.volgendeRepetitiePlannen'),`Na ${when} ${uiText('uiOpnames.staatErNogGeenRepetitie')}`,uiText('uiOpnames.datumPrikken'),'/planner');
+        case 'next': return tip(uiText('uiOpnames.volgendeRepetitiePlannen'),uiText('socialMsg.after', {when}),uiText('uiOpnames.datumPrikken'),'/planner');
       }
       throw new Error('unknown band check');
     }

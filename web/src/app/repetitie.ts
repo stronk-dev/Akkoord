@@ -253,7 +253,7 @@ function nowHtml() {
   if (!it) return `<div class="rnowbar idle"><span class="small">${msg('daypanel.start')}</span></div>`;
   const left = timeLeft(a, Date.now());
   return `<div class="rnowbar"><span>${icon('play')} <b>${uiText('uiAgenda.nuBezig2')}</b> ${esc(title(it))}${it.section ? ` · ${esc(it.section)}` : ''}</span>
-    <span id="rLeft" class="rleft${left !== null && left < 0 ? ' over' : ''}">${left === null ? '' : left < 0 ? `${clock(-left)} ${uiText('uiAgenda.overTijd')}` : `nog ${clock(left)}`}</span>
+    <span id="rLeft" class="rleft${left !== null && left < 0 ? ' over' : ''}">${left === null ? '' : left < 0 ? `${clock(-left)} ${uiText('uiAgenda.overTijd')}` : uiText('copy.timeLeft', {time: clock(left)})}</span>
     <span class="sp"></span><button class="sm pri" data-a="next" data-id="${esc(it.id)}">${icon('check')} ${msg('runband.planNext')}</button><button class="sm" data-a="stop">${uiText('uiOpnames.stop')}</button></div>`;
 }
 
@@ -487,7 +487,7 @@ export function initRehearsal() {
     const el = document.getElementById('rLeft');
     if (!el || !ag || document.hidden) return;
     const left = timeLeft(ag, Date.now());
-    el.textContent = left === null ? '' : left < 0 ? `${clock(-left)} ${uiText('uiAgenda.overTijd')}` : `nog ${clock(left)}`;
+    el.textContent = left === null ? '' : left < 0 ? `${clock(-left)} ${uiText('uiAgenda.overTijd')}` : uiText('copy.timeLeft', {time: clock(left)});
     el.classList.toggle('over', left !== null && left < 0);
   }, 1000);
   onLive(e => {

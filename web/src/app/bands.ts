@@ -97,7 +97,7 @@ export function drawChip() {
   const cur = { ...(bands().find(b => b.slug === band()) ?? { id: me.workspace.id, slug: band(), member: me.id, unread: 0 }), name: me.workspace.name };
   const elsewhere = otherBands().reduce((n, b) => n + b.unread, 0);
   el.innerHTML = `${mark(cur)}<span class="bn">${esc(cur.name)}</span>${elsewhere ? `<span class="bdot" aria-label="${elsewhere} ${uiAttribute('uiBand.ongelezenInJeAndereBands')}">${elsewhere}</span>` : ''}${icon('down')}`;
-  el.setAttribute('aria-label', `Band: ${cur.name}${bands().length > 1 ? ` ${uiText('uiBand.eenVanJe')} ${bands().length} bands)` : ''}. Menu`);
+  el.setAttribute('aria-label', bands().length > 1 ? uiText('socialMsg.bandMenuMany', {name: cur.name, count: bands().length}) : uiText('socialMsg.bandMenu', {name: cur.name}));
   el.dataset.tip = bands().length > 1 ? uiText('uiBand.wisselVanBandAlt1') : uiText('uiBand.jeBandHierBeginJe');
 }
 
@@ -142,7 +142,7 @@ export async function newBand() {
   if (!name) return;
   const r = await api<{ slug: string }>('POST', '/api/bands', { name });
   if (!r.ok) { toast(refusedText(r.j) ?? uiText('uiBand.bandBeginnenLukteNiet'), 8000, 'shake'); return }
-  sessionStorage.setItem('akkoord.hello', `Welkom in ${name}${uiText('uiBand.nodigJeBandledenUitOnder')}`);
+  sessionStorage.setItem('akkoord.hello', uiText('socialMsg.welcome', {band: name}));
   sessionStorage.setItem('akkoord.joined', '1');
   switchTo(r.j.slug, '/band/leden');
 }
@@ -379,6 +379,6 @@ async function copySong(id: number, to: MyBand) {
 /** "Gekopieerd uit X, 3 dec 2026" (at: unix seconds; display only, never a link to the original). */
 export function originLine(origin?: string, at?: number) {
   if (!origin) return '';
-  const d = at ? ', ' + new Date(at * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const d = at ? ', ' + new Date(at * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   return `<div class="origin">${icon('copy')} ${uiText('uiBand.gekopieerdUit')} ${esc(origin)}${d}</div>`;
 }

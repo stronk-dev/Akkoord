@@ -27,6 +27,11 @@ test('one file cannot hide an increase elsewhere, including in a new file', () =
   ]);
 });
 
+test('a dynamic label still exposes its Dutch prefix before a name or count', () => {
+  const hints = scan('`Speelt ${name} ${t("song.hint")}`\n`De server maakt ${n} takes`');
+  assert.deepEqual(hints.filter(hit => hit.kind === 'template').map(hit => hit.text), ['Speelt', 'De server maakt']);
+});
+
 test('measure distinct untranslated labels, respecting legitimate shared spellings and translated sentences', () => {
   assert.deepEqual(remainder(['  Opslaan ', 'Opslaan', 'Je ne sais pas', 'Band', 'Tijdstip', 'Opname toevoegen'],
     { when: 'Tijdstip', group: 'Band' }, { what: 'Je ne sais pas', group: 'Band', when: 'Heure' }),

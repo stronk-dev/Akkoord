@@ -80,7 +80,7 @@ export async function reviewRehearsal(event: EventLike) {
     }
     save.disabled = n === 0 || total + n > 200;
     save.textContent = n ? `${n}${uiText('uiAgenda.toevoegen2')}` : uiText('firstbook.add');
-    status.textContent = total + n > 200 ? 'Maximaal 200 uitvoeringen per avond.' : n ? `${uiText('uiAgenda.nieuwTotaalVoorDezeAvond')} ${total+n}× gespeeld.` : '';
+    status.textContent = total + n > 200 ? uiText('copy.performanceLimit') : n ? uiText('uiAgenda.nieuwTotaalVoorDezeAvond', {n: total+n}) : '';
   };
   save.onclick = async () => {
     if (!current() || save.disabled) return;

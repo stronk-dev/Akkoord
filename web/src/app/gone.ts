@@ -7,6 +7,7 @@
 // says which (GET /api/bands/resolve answers only for what you may see), and
 // the page offers to open it there.
 
+import { t as uiText } from './i18n.ts';
 import { $, esc, api, app, band, here, mascot } from './core.ts';
 import { icon } from './icons.ts';
 import { goneCopy, bareObject, type GoneKind } from './goneinfo.ts';
@@ -25,7 +26,7 @@ export function showGone(kind: GoneKind) {
   const c = goneCopy(kind);
   $('goneBox').innerHTML = `<h2 id="goneH">${icon('search')} ${esc(c.title)}</h2>
     <p id="goneWhy">${esc(c.line)}</p>
-    <p class="small">Gevraagd: <code id="goneAsked">${esc(here() + location.search)}</code></p>
+    <p class="small">${uiText('adminMsg.asked')} <code id="goneAsked">${esc(here() + location.search)}</code></p>
     <div class="row" id="goneWays"><a class="btn pri" id="goneBack" href="${esc(c.back)}">${icon('back')} ${esc(c.backLabel)}</a></div>`;
   document.title = c.title + ' · Akkoord';
   mascot('shake');
@@ -43,9 +44,9 @@ async function elsewhere(seq: number, asked: string) {
   const a = document.createElement('a');
   a.className = 'btn pri'; a.id = 'goneOther'; a.setAttribute('data-band-link', '');
   a.href = '/b/' + other.slug + here() + location.search + location.hash;
-  a.innerHTML = `${icon('users')} Openen in ${esc(other.name)}`;
+  a.innerHTML = `${icon('users')} ${uiText('adminMsg.openIn', {name:esc(other.name)})}`;
   const back = $('goneBack');
   back.classList.remove('pri');
   back.before(a);
-  $('goneWhy').textContent = `Dit hoort bij ${other.name}, een andere band van je.`;
+  $('goneWhy').textContent = uiText('adminMsg.other', {name:other.name});
 }
