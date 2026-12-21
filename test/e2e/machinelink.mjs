@@ -160,11 +160,13 @@ try {
     const machineFetch=window.fetch.bind(window);
     window.fetch=async(...args)=>{
       const res=await machineFetch(...args);
-      if(!res.ok || !res.url || !new URL(res.url).pathname.endsWith('/api/admin/machines/overview'))return res;
+      if(!res.ok || !res.url || !new URL(res.url).pathname.endsWith('/admin/machines/overview'))return res;
       const data=await res.clone().json();
+      window.sawMachineSnapshot = true;
       return Response.json({...data,storage_encrypted:false});
     }`});
   await p.go('/beheer?tab=machines');
+  check(await p.until('return window.sawMachineSnapshot'), 'the active band received the simulated storage policy');
   check(await p.until(`const n=document.querySelector('${rec(kid)} [data-storage-warning]');return !!n && ['privéopnames','foto’s','video’s','verbinding blijft beveiligd'].every(w=>n.textContent.includes(w))`,15000),'warning before sending any originals, including private audio, photos and video');
   await p.click(`${rec(kid)} input[value=only]`);
   check(await p.until(`return document.querySelector('#admStoragePlan [role=alert]')?.textContent.includes('Kopie hier')&&!document.querySelector('#admStoragePlan .pri')`), 'no machine-only switch before the first inventory');
