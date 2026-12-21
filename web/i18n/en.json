@@ -3977,7 +3977,7 @@
   "publish.premiere": "Followers get a premiere notification. Anyone with access to the release can sign in to listen and chat while the song plays.",
   "publish.newCard": "You’re creating a musician card named {name}. People with an account can see your card and this release.",
   "publish.limit": "You can show up to {n} releases at once. Withdraw one first.",
-  "publish.conflict": "This take is already out. Edit the release under Band → Band page.",
+  "publish.conflict": "This take has already been released.",
   "publish.saved": "Release saved.",
   "publish.gone": "This release was removed or you don’t have access.",
   "publish.start": "Choose a take already shared with the band. To release a video, go to Videos.",

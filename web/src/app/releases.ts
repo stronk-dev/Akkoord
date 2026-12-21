@@ -93,7 +93,10 @@ const CSS = `
 #relShare svg[role=img]{display:block;margin:auto;max-width:100%}
 #relRights[hidden]{display:none}
 #relPage section h3{margin:8px 0}
-#relSoon [data-countdown]{font-variant-numeric:tabular-nums;font-weight:700}
+#relSoon{grid-template-columns:minmax(0,200px) minmax(0,1fr)}
+#relSoon .relmeta>a{color:inherit;overflow-wrap:anywhere}
+#relSoon [data-countdown]{font:700 20px/1.3 Archivo,Inter,sans-serif;font-variant-numeric:tabular-nums}
+@media(max-width:700px){#relSoon{grid-template-columns:minmax(0,120px) minmax(0,1fr)}#relSoon .relmeta{display:contents}#relSoon .relcov{grid-row:1/3}#relSoon h2{align-self:end}#relSoon :is(strong,[data-countdown],.relmeta>div,p){grid-column:1/-1;text-align:center;overflow-wrap:anywhere}}
 [data-upcoming] [data-remind],#relSoon [data-remind]{min-height:44px;white-space:normal;max-width:100%}
 [data-upcoming] [aria-pressed=true],#relSoon [aria-pressed=true]{color:var(--accent-text)}
 #lsUpcoming h2{margin-bottom:10px}
@@ -101,14 +104,14 @@ const CSS = `
 [data-release-status]{display:block;overflow-wrap:anywhere}
 #relDone{width:min(560px,calc(100vw - 24px));overflow-wrap:anywhere}
 #relDone :is(.doneArt,.doneActions){display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-#relDone .doneArt{gap:14px;margin:10px 0 16px}
+#relDone .doneArt{gap:14px;margin:0 0 10px}
 #relDone .doneSeal{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:color-mix(in srgb,#33945f 16%,var(--card));color:color-mix(in srgb,#33945f 62%,var(--ink))}
-#relDone .doneSeal.planned{background:var(--accent-soft);color:var(--accent-text)}
+#relDone .doneSeal.planned{background:var(--card);color:var(--accent-text)}
 #relDone .doneSeal svg{width:28px;height:28px}
-#relDone h3{font:700 clamp(23px,5vw,30px)/1.12 var(--display);margin:0 0 8px;letter-spacing:-.02em}
+#relDone h3{font:800 22px/1.15 Archivo,Inter,sans-serif;margin:0 0 8px;letter-spacing:-.02em}
 #relDone p{margin:8px 0;line-height:1.55}
 #relDone :is(button,.btn){min-height:44px;white-space:normal}
-#relDone .doneActions{margin:16px 0 10px}
+#relDone .doneActions{margin:16px 0 0}
 #relDone .doneActions button{flex:1 0 auto;max-width:100%}
 #relPage .relwave{color:var(--accent-text);display:block}
 .relTimeline{display:grid;gap:6px;--pos:0%}
@@ -165,6 +168,8 @@ ak-premiere[data-live]+ak-preview:not([data-current]){display:none}
 @media (max-width:700px){.relpage{grid-template-columns:1fr}.relpage .relcov{max-width:260px}.rellist li{flex-wrap:wrap}}
 .relcov.relart{font:700 clamp(9px,calc(var(--s)*.15),22px)/1.07 var(--display);display:flex;flex-direction:column;justify-content:flex-end;align-items:start;color:white;letter-spacing:-.02em;text-shadow:0 1px 3px #0007;overflow-wrap:anywhere;background:radial-gradient(circle at 72% 21%,hsl(var(--hue) 88% 77% / .78) 0 15%,transparent 16%),linear-gradient(148deg,hsl(var(--hue) 66% 56%),hsl(calc(var(--hue) + 52) 65% 18%) 83%)}
 .relcov.relart{padding:calc(var(--s)*.08)}.relart b,.relart small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.relart small{font:500 12px/1.2 var(--body,system-ui);margin-top:5px;-webkit-line-clamp:1}
+.relcov.relart b{font:inherit;max-width:100%}
+.relcov.relart[data-mini] b{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #relPage{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(16px,3vw,42px)}
 .relheading{display:grid;grid-template-columns:min(38%,180px) minmax(0,1fr);gap:14px;align-items:center;margin-bottom:8px}
 .relheading p{margin:5px 0}.relheading .relcov{max-width:none;width:100%;height:auto;aspect-ratio:1}
@@ -196,7 +201,7 @@ export function coverHtml(r: Pick<Release, 'cover_url'|'band_name'> & { title?: 
   let hue=0;
   for(const char of title)hue=(hue*31+char.charCodeAt(0))%360;
   return r.cover_url ? `<img class="relcov" src="${esc(bp(r.cover_url))}" alt="" width="${size}" height="${size}" style="--s:${size}px" decoding="async">`
-    : `<span class="relcov relart" style="--s:${size}px;--hue:${hue}" aria-hidden="true"><b>${esc(title.slice(0,32))}</b>${size>=100?`<small>${esc(artist)}</small>`:''}</span>`;
+    : `<span class="relcov relart" style="--s:${size}px;--hue:${hue}" aria-hidden="true"${size<=64?' data-mini':''}><b>${esc(title.slice(0,32))}</b>${size>=100?`<small>${esc(artist)}</small>`:''}</span>`;
 }
 
 // Both libraries open the same editor. Existing releases of this video
@@ -210,11 +215,10 @@ export async function releaseVideo(it: MItem) {
   if (owner() !== who) return;
   if (!page.ok || card && !card.ok) { toast(t('firstmovie.load')); return }
   const profile = card?.j.card;
-  if (profile?.id && !profile.on) { toast(t('relfilm.card')); return }
   const rel = page.j.releases?.find(x => x.media_id === it.id && x.state === 'live');
   const ref: TakeRef = { video: true, preview: it.src?.v || it.src?.o, duration: it.duration, id: it.id, day: it.night?.day || localDateTime(Date.now()).slice(0, 10),
     name: it.name.replace(/\.[a-z0-9]{2,5}$/i, '') || uiText('uiLiedjes.video'), kind: it.source_stream || it.night?.event ? 'live' : 'demo',
-    newCard: profile && !profile.on ? profile.name : undefined };
+    newCard: profile && !profile.on && !profile.id ? profile.name : undefined };
   await releaseDialog(ref, rel, person ? page.j.covers_on : page.j.covers, person ? page.j.public_url : page.j.public_page, person);
 }
 

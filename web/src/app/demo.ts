@@ -20,10 +20,11 @@ export async function cardLine():Promise<string> {
   const [r]=await Promise.all([profile(),loadRegions()]);
   if(!r.ok)return '';
   const c=r.j.card;
-  if(c.instruments.length&&c.region)return '';
-  return `<fieldset class="rsCard"><legend>${t('firstday.musician')}</legend>
+  const consent=c.id&&!c.on?`<label class="check"><input type="checkbox" name="showCard" value="${c.id}" data-name="${esc(c.name)}" autocomplete="off">${t('firstcard.show')} · ${esc(c.name)}</label>`:'';
+  if(c.instruments?.length&&c.region)return consent;
+  return `<fieldset class="rsCard"><legend>${t('firstday.musician')}</legend>${consent}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">
-    ${!c.instruments.length?`<label class="small">${t('firstcard.instruments')}<input style="width:100%" name="cardInstrument" maxlength="30"></label>`:''}
+    ${!c.instruments?.length?`<label class="small">${t('firstcard.instruments')}<input style="width:100%" name="cardInstrument" maxlength="30"></label>`:''}
     ${!c.region?`<label class="small">${t('firstsub.region')}<select style="width:100%" name="cardRegion">${regionOptions('')}</select></label>`:''}
     </div></fieldset>`;
 }
@@ -33,15 +34,15 @@ export async function saveCardLine(form:HTMLFormElement):Promise<boolean> {
   const r=await profile();
   if(!r.ok||!account||account!==app.me?.account||!form.isConnected)return false;
   const c=r.j.card;
-  if(c.id&&!c.on)return false;
+  const consent=form.querySelector<HTMLInputElement>('[name=showCard]');
+  if(c.id&&!c.on&&(!consent?.checked||consent.value!==String(c.id)||consent.dataset.name!==c.name))return false;
+  if(consent&&!c.id)return false;
   const values=new FormData(form);
   const instrument=String(values.get('cardInstrument')??'').trim();
   const region=String(values.get('cardRegion')??'');
-  // Never overwrite a simultaneous profile edit or reactivate a card
-  // someone deliberately turned off. Creating a first card is explicit
-  // in the release button and the notice above it.
-  if(c.on&&(!instrument||c.instruments.length)&&(!region||c.region))return true;
-  if(!c.instruments.length&&instrument)c.instruments=[instrument];
+  // Re-read before filling gaps, keeping any new details from another tab.
+  if(c.on&&(!instrument||c.instruments?.length)&&(!region||c.region))return true;
+  if(!c.instruments?.length&&instrument)c.instruments=[instrument];
   if(!c.region)c.region=region;
   const saved=await api('PUT','/api/me/muzikantkaart',{...c,on:true});
   return saved.ok&&account===app.me?.account;

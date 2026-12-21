@@ -71,7 +71,8 @@ try {
   await J.click('#relSave');
   check(await find(J,'#relDone[open] [data-done-page]'), 'the signed-in link is ready');
   await J.click('#relDone [data-done-page]');
-  check(await find(J, '#relPage svg.relwave path[d]'), 'confirmed personal release opens after upload');
+  check(await find(J, '#relPage #relTitle')&&await J.text('#relTitle')==='Maanlicht', 'confirmed personal release opens after upload');
+  check(await find(J, '#relPage svg.relwave path[d]'), 'personal upload has its own waveform when processing finishes');
   const card = (await J.ev(req('GET','/api/me/muzikantkaart'))).j.card;
   check(card.on && card.id, 'the artist agreed to appear on a card');
   await A.go('/opnames');

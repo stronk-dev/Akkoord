@@ -53,13 +53,13 @@ export function releaseDone(x: Release): void {
   const share = `<button type="button" class="${previewFirst ? '' : 'pri'}" data-done-share>${icon('share')} ${t('setlist.share')}</button>`;
   const secret = canPreview ? `<button type="button" class="${previewFirst ? 'pri' : ''}" data-done-secret aria-expanded="false">${icon('key')} ${t('released.secret')}</button>` : '';
   d.innerHTML = `<h2>${t('publish.action')}</h2>
-    <div class="doneArt"><span class="doneSeal${x.release_at ? ' planned' : ''}">${icon(x.release_at ? 'calendar' : 'check')}</span>${coverHtml(x,64)}</div>
+    <div class="ovBody"><div class="doneArt"><span class="doneSeal${x.release_at ? ' planned' : ''}">${icon(x.release_at ? 'calendar' : 'check')}</span>${coverHtml(x,64)}</div>
     ${confirmation(x)}
     <div class="doneActions">${previewFirst ? secret + share : share + secret}
       <button type="button" data-done-page>${x.premiere ? t('released.open') : t('firstcard.goRelease')} ${icon('right')}</button>
     </div>
     ${previewFirst ? `<p class="small">${t('released.tip')}</p>` : ''}
-    <section hidden></section>`;
+    <section hidden></section></div>`;
   d.querySelector<HTMLButtonElement>('[data-done-share]')!.onclick = () => { d.close(); shareRelease(x) };
   d.querySelector<HTMLButtonElement>('[data-done-page]')!.onclick = () => { d.close(); nav(x.page) };
   const button = d.querySelector<HTMLButtonElement>('[data-done-secret]');

@@ -111,10 +111,13 @@ try {
   check(await A.until(`const d=document.querySelector('#relSecret');return d?.querySelector('[name=days]')?.value==='14'&&d.querySelector('[name=plays]')?.value==='20'`),
     'a private preview starts with fourteen days and twenty plays');
   check(await A.ev(`const d=document.querySelector('#relShare');return d.querySelector('[data-share-card]')?.innerText.includes('Lantaarn')&&
-    d.querySelectorAll('[data-copy]:not(details *)').length===1&&!d.querySelector('input[readonly]')&&
-    !d.querySelector('#relQR').open&&!d.querySelector('#relEmbed').open&&!d.querySelector('#relSecret [name=plays]').offsetWidth`),'one link beneath the preview with advanced choices folded');
+    d.querySelectorAll('[data-copy]:not(details *)').length===1&&!d.querySelector('input[readonly]')`),'one link beneath the preview');
+  check(await A.ev(`const d=document.querySelector('#relShare');return !d.querySelector('#relQR').open&&!d.querySelector('#relEmbed').open&&
+    !d.querySelector('#relSecret details').open&&!d.querySelector('#relSecret [name=plays]').checkVisibility()`),'advanced choices start folded');
   await shot(A, 'delen');
-  await A.ev(`document.querySelector('#relSecret [name=plays]').value='3'`);
+  await A.click('#relSecret summary');
+  check(await A.ev(`const n=document.querySelector('#relSecret [name=plays]');n.value='3';n.dispatchEvent(new Event('input'));
+    return n.checkVisibility()&&document.querySelector('#relSecret [data-secret-create]').innerText.includes('3 keer')`),'opening the limits lets the publisher change the play count');
   await A.click('#relSecret [data-secret-create]');
   const privateURL=await A.until(`return document.querySelector('#relSecret [data-issued] input')?.value`);
   check(privateURL?.startsWith(BASE+'/geheim/'),'the owner gets a private link');

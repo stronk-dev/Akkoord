@@ -4027,7 +4027,7 @@
   "publish.premiere": "Tes abonnés seront avertis de la première. Les personnes autorisées à écouter la sortie peuvent se connecter pour écouter ensemble et discuter pendant la lecture.",
   "publish.newCard": "Tu crées une carte de musicien au nom de {name}. Les personnes ayant un compte peuvent voir ta fiche et cette sortie.",
   "publish.limit": "Tu peux afficher jusqu’à {n} sorties à la fois. Retire d’abord une sortie.",
-  "publish.conflict": "Cette prise est déjà publiée. Modifie la sortie dans Groupe → Page du groupe.",
+  "publish.conflict": "Cette prise est déjà sortie.",
   "publish.saved": "Sortie enregistrée.",
   "publish.gone": "Cette sortie a été retirée ou tu n’y as pas accès.",
   "publish.start": "Choisis une prise déjà partagée avec le groupe. Pour publier une vidéo, ouvre Vidéos.",

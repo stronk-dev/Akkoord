@@ -172,13 +172,17 @@ try {
     await a.size(w,w===390?844:900);
     await a.go('/scene/luisteren');
     check(await find(a,scene+' [data-manage-release]'),w+' personal release is manageable from Scene');
-    if (w===390) await a.click(scene+' [data-manage-release]');
-    else {
+    if (w===1440) {
       await a.click(scene+' a.lslink');
-      const fromDetail='#relPage a[href$="/ik/opnames#release-'+rid+'"]';
-      check(await find(a,fromDetail),'release detail points to this personal release');
-      await a.click(fromDetail);
+      check(await find(a,'#relPage [data-edit-release]'),'the owner can edit this personal release in place');
+      await a.click('#relPage [data-edit-release]');
+      check(await a.until(`return document.querySelector('#relDlg[open] [name=title]')?.value==='Golfslag'`),'the release page opens the correct recording');
+      await a.click('#relSave');
+      check(await a.until(`return !document.querySelector('#relDlg[open]')&&document.querySelector('#relTitle')?.textContent==='Golfslag'`),'saving keeps the personal release open');
+      await a.go('/scene/luisteren');
+      await find(a,scene+' [data-manage-release]');
     }
+    await a.click(scene+' [data-manage-release]');
     check(await focused(),w+' exact release is focused in Mijn opnames');
     if (shots) await a.shot(`${shots}/muzikantpagina-manager-${w}.png`);
     check(await a.ev(`const r=document.querySelector('${row}'),p=document.getElementById('vIk'),b=r.getBoundingClientRect();

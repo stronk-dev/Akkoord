@@ -2228,6 +2228,7 @@ dialog#relDlg.dlg[data-overlay][open]{--ov-width:440px}
 #relDlg .rsTop select:disabled{opacity:1;appearance:none}
 #rsArt{width:88px;height:88px;position:relative;display:grid;align-content:center;overflow:hidden;white-space:normal;overflow-wrap:anywhere;gap:3px;background:linear-gradient(145deg,var(--card),color-mix(in srgb,var(--acc) 25%,var(--card)));border-radius:10px;text-align:left;padding:7px;line-height:1.15;font-size:13px}
 #rsArt img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#rsArt b{max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 #rsArt small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:72px}
 #relDlg .rsPreview{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px 8px;grid-template-columns:auto minmax(0,1fr) auto auto;gap:7px;font-size:13px}
 .rsPreview button{min-width:44px}
@@ -2316,7 +2317,7 @@ dialog[data-overlay=page][open]{--ov-width:1080px;height:calc(var(--safe-h) - 24
 /* These panels have their own split or scrolling body. */
 dialog.dlg[data-overlay][open]:is(.bulk,.pdfsplit,.gigsheet,#bulkSources,#tussendoor,.knip,.ndSheet,#parts,#crewDialog,#audioClick){overflow:auto;--ov-width:760px;padding:0 12px 12px}
 dialog.dlg[data-overlay][open].pdfsplit{--ov-width:96vw}
-dialog.dlg[data-overlay][open]:is(#relDlg,#rTrack,#rReview,.rec-decision,.plrange){--ov-width:680px}
+dialog.dlg[data-overlay][open]:is(#rTrack,#rReview,.rec-decision,.plrange){--ov-width:680px}
 dialog[data-overlay]>.ovBody,dialog[data-overlay]>form{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:16px;scroll-padding-bottom:72px}
 dialog[data-overlay]>form{grid-template-columns:minmax(0,1fr);padding-bottom:0}
 dialog[data-overlay]>.ovBody{flex:1}

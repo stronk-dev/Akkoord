@@ -59,10 +59,13 @@ export async function uploadDemo(file:File,status:(text:string)=>void,account:nu
     const r=await api<Own>('GET','/api/me/opnames',undefined,true);
     if(!r.ok||account!==app.me?.account||signal.aborted)return false;
     const rec=r.j.recordings.find(x=>x.id===id);
-    if(rec?.shareable)return id;
+    // WAV and MP3 can already be shared while the server is measuring
+    // them. Give short demos a chance to include their waveform on the
+    // first visit without holding up a large file or a busy server.
+    if(rec?.shareable&&(!rec.working||i>=4))return id;
     if(!rec?.working)return false;
     status(t('uiLanding.luisterversieMaken'));
-    await new Promise(resolve=>setTimeout(resolve,2000));
+    await new Promise(resolve=>setTimeout(resolve,rec.shareable?500:2000));
   }
   return false;
 }
@@ -183,28 +186,31 @@ const channel = () => Promise.all([
   api<MyChannel>('GET', '/api/me/releases', undefined, true),
 ]);
 
-// An upload can start a first card only through the explicit consent in the
-// release dialog. A musician who turned off an existing card must opt back in.
-export async function publishPersonal(take: TakeRef, active: () => boolean, disabled: () => void) {
+// The release sheet asks separately before reactivating a hidden card.
+export async function publishPersonal(take: TakeRef, active: () => boolean) {
   const [profile, page] = await channel();
   if (!active()) return null;
   if (!profile.ok || !page.ok) { toast(t('firstchannel.load')); return null }
   const card = profile.j.card;
-  if (!card.on && card.id) { disabled(); return null }
   const existing = page.j.releases.find(x => x.mine && x.card === card.id && !x.media_id && x.recording === take.id);
   if (existing) { nav('/ik/opnames#release-' + existing.id); return null }
-  return releaseDialog({ ...take, newCard: card.on ? undefined : card.name }, undefined, page.j.covers_on, page.j.public_url, true);
+  return releaseDialog({ ...take, newCard: card.on || card.id ? undefined : card.name }, undefined, page.j.covers_on, page.j.public_url, true);
 }
 
 function focusOwn(el: HTMLElement, active: () => boolean) {
   const focus = () => {
     if (!active() || !el.isConnected) return;
+    // The confirmation may itself open the share sheet. Defer focus
+    // until the row is no longer inert behind either modal.
+    const modal = document.querySelector('#relDone[open], #relShare[open]');
+    if (modal) {
+      modal.addEventListener('close', focus, { once: true });
+      return;
+    }
     el.focus({ preventScroll: true });
     el.scrollIntoView({ block: 'center' });
   };
-  const sharing = document.querySelector('#relShare[open]');
-  if (sharing) sharing.addEventListener('close', focus, { once: true });
-  else focus();
+  focus();
 }
 
 // The owner list includes scheduled and hidden releases. It cannot be
@@ -400,7 +406,7 @@ function bindRows(root: HTMLElement, recordings: OwnRec[], items: OwnItem[], act
       publish.disabled = true;
       const current = () => active() && row.isConnected;
       try {
-        const saved = await publishPersonal({id:x.id, name:x.name, day:x.day}, current, () => nav('/ik/muzikantkaart#mkPublish-'+x.id));
+        const saved = await publishPersonal({id:x.id, name:x.name, day:x.day}, current);
         if (saved && current()) nav('/ik/opnames#release-'+saved.id);
       } finally { publish.disabled = false }
     };
