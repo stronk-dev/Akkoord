@@ -209,6 +209,9 @@ try {
     await N.type('#loginCode', code.toLowerCase());
     await N.ev(`document.getElementById('loginForm').requestSubmit()`);
     check(await N.until(`return document.getElementById('reclaimWait')?.textContent.includes('72 uur')`), 'new device: the code starts the 72-hour wait');
+    check(await N.until(`const d=document.querySelector('#reclaimDue');return d?.querySelectorAll('svg.waitBars rect').length===3 &&
+      d.querySelector('.st-now') && d.querySelector('time')?.textContent.includes(':') && d.textContent.includes('Nog 3 dagen') &&
+      d.scrollWidth<=d.clientWidth+1`), 'return code: three days, a playhead and the exact local due time fit the dialog');
     check(await N.ev(`const t=document.getElementById('reclaimWait').textContent;return t.includes('alleen je lidmaatschap van')&&t.includes('Niet:')&&t.includes('passkeys en wachtwoord')`), 'new device: the scope is shown plainly');
   };
 

@@ -12,6 +12,8 @@ import { $, esc, api, app, toast, mascot, here, band, type Me } from './core.ts'
 import { icon } from './icons.ts';
 import { crewInvite } from './crew.ts';
 import { codePath } from './links.ts';
+import { countdown, waitBars } from './aftellen.ts';
+import { installStaffCss, motion } from './staff.ts';
 import { qrSvg } from './qr.ts';
 import { askDialog } from './bands.ts';
 import { getAssertion, autofillHere } from './passkey.ts';
@@ -67,7 +69,13 @@ const CSS = `
 #loginPwForm{display:grid!important;grid-template-columns:minmax(0,1fr);gap:6px;margin-top:6px}
 #loginPwForm input{min-height:44px;font-size:16px}
 #loginPwForm .pri{justify-self:start;min-height:44px!important}
-#reclaimWait .due{font-size:18px;font-weight:700}
+#reclaimWait .due{font-size:18px;font-weight:700;margin:14px 0}
+#reclaimDue svg{display:block;width:100%;height:auto;margin:6px 0}
+#reclaimDue time{display:block;text-align:right;font-size:14px}
+@media (prefers-reduced-motion:no-preference){
+  #reclaimDue [data-motion=on] .st-now{animation:waitMinute 60s linear forwards}
+}
+@keyframes waitMinute{to{transform:translateX(var(--minute))}}
 .pairCode{font:700 40px/1.1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.1em;text-align:center;margin:4px 0;user-select:all}
 .pairQr{display:flex;justify-content:center}.pairQr svg{border-radius:8px;max-width:60vw;height:auto}
 @media(max-width:700px){#loginCard{inset:auto 0 var(--safe-end) var(--safe-l);margin:0;width:var(--safe-w);max-height:calc(var(--safe-h) - 40px);border-radius:18px 18px 0 0;border-bottom:0;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
@@ -263,6 +271,21 @@ async function redeem(code: string) {
   drawWait(w);
 }
 
+function waitDisplay(due?: number) {
+  if (!due || !Number.isFinite(due)) return t('login.waitIn72');
+  installStaffCss();
+  const c = countdown(due, Date.now() / 1000);
+  const days = tn('login.days', c.days), hours = tn('login.hours', c.hours);
+  const label = !c.minutes ? t('login.checking')
+    : c.days && c.hours ? t('login.remainingBoth', { days, hours })
+    : t('login.remaining', { time: c.days ? days : c.minutes < 60 ? tn('login.minutes', c.minutes) : hours });
+  const ends = when(due);
+  const bars = waitBars(c, label + ' · ' + ends, [1, 2, 3].map(n => t('login.waitDay', { n })));
+  // Advance by at most one poll interval, stopping at the final barline.
+  const advance = 300 * Math.min(1 / (72 * 60), 1 - c.elapsed);
+  return `<span>${esc(label)}</span><div data-motion="${motion()}" style="--minute:${advance}px">${bars}</div><time>${esc(ends)}</time>`;
+}
+
 let waitTimer = 0;
 function drawWait(w = waiting()) {
   if (!w) { drawForm(); return }
@@ -271,7 +294,7 @@ function drawWait(w = waiting()) {
     $('loginCard').innerHTML = `<div class="lc" id="reclaimWait" data-kind="account">
     <h2 id="loginH">${icon('key')} Je account komt terug</h2>
     <p>Met de terugzetcode van de beheerder komt je account${w.name ? ' (' + esc(w.name) + ')' : ''} naar dit apparaat, met al je bands, je Muzikantkaart en je opnames. Om misbruik te voorkomen wacht dat 72 uur:</p>
-    <p class="due" id="reclaimDue">${w.due ? esc(when(w.due)) : t('login.waitIn72')}</p>
+    <div class="due" id="reclaimDue">${waitDisplay(w.due)}</div>
     <p class="small">In die tijd krijgen al je oude apparaten en je bevestigde e-mailadres een melding. Alleen iemand met je passkey, wachtwoord of herstelcode kan het stoppen.</p>
     <p class="small">Daarna zijn je oude apparaten uitgelogd en werken je oude passkeys, wachtwoord en herstelcode niet meer. Maak dan meteen een nieuwe.</p>
     <p class="small">${t('login.waitLeave')}</p>
@@ -285,7 +308,7 @@ function drawWait(w = waiting()) {
   $('loginCard').innerHTML = `<div class="lc" id="reclaimWait">
     <h2 id="loginH">${icon('users')} ${t('login.waitTitle', { band })}</h2>
     <p>${who ? t('login.waitBodyAs', { band, name: who }) : t('login.waitBody', { band })}</p>
-    <p class="due" id="reclaimDue">${w.due ? esc(when(w.due)) : t('login.waitIn72')}</p>
+    <div class="due" id="reclaimDue">${waitDisplay(w.due)}</div>
     <p class="small">${t('login.waitNotice')}</p>
     <p class="small">${t('login.waitWhat', { band })}</p>
     <p class="small">${t('login.waitLeave')}</p>
@@ -312,7 +335,8 @@ async function pollWait() {
     say(w.kind === 'account' ? 'Het terugzetten is gestopt. Je hebt geen toegang gekregen.' : r.j.ended_by ? t('login.reclaimStoppedBy', { name: r.j.ended_by }) : t('login.reclaimStopped'));
     return;
   }
-  if (r.ok && r.j.due) { const d = document.getElementById('reclaimDue'); if (d) d.textContent = when(r.j.due) }
+  const d = document.getElementById('reclaimDue');
+  if (d) d.innerHTML = waitDisplay((r.ok && r.j.due) || w.due);
   waitTimer = window.setTimeout(pollWait, 60000);
 }
 document.addEventListener('visibilitychange', () => { if (document.getElementById('reclaimWait')) pollWait() });

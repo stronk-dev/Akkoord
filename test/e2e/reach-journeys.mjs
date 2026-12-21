@@ -1420,6 +1420,9 @@ export const JOURNEYS = c => {
       start: `/p/${c.slug}`, steps: [], goal: '#fanJoin' }),
     J('vis-uitagenda', 'bezoeker', 'rare', 'desk', "What's on at this server's bands?", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: '/uitagenda',
       start: `/p/${c.slug}`, steps: [T('Uitagenda', { sel: 'a' })], goal: 'article.ev' }),
+    J('kwijt-hoelang', 'bezoeker', 'rare', 'phone', 'I used a return code on this phone. How long do I still have to wait?', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: '/ → Inloggen → remaining time',
+      prep: c.waitingPhone, steps: [tap('#lndInvite')], goal: '#reclaimDue .waitBars' }),
     J('vis-login', 'bezoeker', 'weekly', 'phone', 'Sign in with a code', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: '/ → Inloggen', act: true,
       steps: [tap('#lndInvite')], goal: 'dialog[open] input' }),
     // The landing (J63): a visitor finds how to get in with one tap on "Hoe kom ik erbij?" in the hero.
