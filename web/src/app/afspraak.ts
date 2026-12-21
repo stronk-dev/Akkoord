@@ -460,7 +460,7 @@ const CSS = `
 #vAfspraak .plkc{margin:0;overflow-wrap:anywhere}
 #vAfspraak .plkconf{min-height:44px;width:100%;justify-content:center}
 #vAfspraak .plkans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-#vAfspraak .plkans button{min-height:44px;padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vAfspraak .plkans button{min-height:44px;padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:normal;overflow-wrap:anywhere;line-height:1.2;min-width:0}
 #vAfspraak .plkans button.on[data-ans=kan]{background:#2f9e44;border-color:#2f9e44;color:#fff}
 #vAfspraak .plkans button.on[data-ans=misschien]{background:#d9a400;border-color:#d9a400;color:#1d1600}
 #vAfspraak .plkans button.on[data-ans=niet]{background:var(--accent-text);border-color:var(--accent-text);color:#fff}

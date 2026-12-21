@@ -14,7 +14,7 @@ const panel = (id:string, end:string) => shell.slice(shell.indexOf(`id="${id}"`)
 const shared = existsSync(new URL('firstday.ts',import.meta.url)) ? ['firstday'] : [];
 const areas: Record<string,string[]> = {
   today: ['today','tiles',...shared],
-  day: ['afspraak','settimes',...shared],
+  day: ['afspraak','settimes','repetitie','needs','moments','potrooms',...shared],
   planner: ['planner',...shared],
   search: ['search','destinations',...shared],
   core: ['core'],
