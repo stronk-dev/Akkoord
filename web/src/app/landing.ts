@@ -505,6 +505,7 @@ function sides() {
         ${li('repeat', t('landing.bs3H'), t('landing.bs3P'))}
         ${li('wave', t('landing.bs4H'), t('landing.bs4P'))}
         ${li('chat', t('landing.bs5H'), t('landing.bs5P'))}
+        ${li('users', t('landing.bs7H'), t('landing.bs7P'))}
         ${li('coin', t('landing.bs6H'), t('landing.bs6P'))}
       </ul>
       <p class="foot">${t('landing.bandSideFoot')}</p>
@@ -517,6 +518,7 @@ function sides() {
         ${li('board', t('landing.ss2H'), t('landing.ss2P'))}
         ${li('user', t('landing.ss3H'), t('landing.ss3P'))}
         ${li('plaza', t('landing.ss4H'), t('landing.ss4P'))}
+        ${li('megaphone', t('landing.ss5H'), t('landing.ss5P'))}
       </ul>
       <p class="foot">${t('landing.sceneSideFoot')}</p>
     </div>
