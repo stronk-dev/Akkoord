@@ -22,6 +22,7 @@ test('lanes require notation, keep the shared riff and the chord above a label u
   assert.equal(parseSong('[Intro]\nC\n'+drum).sections[0].lines[0].kind,'chords');
   assert.equal(parseSong(bass).sections[0].lanes?.[0].part,'Bas');
   assert.equal(parseSong('[Intro]\nDuet:\nG|---|',['Duet']).sections[0].lanes?.[0].part,'Duet');
+  assert.deepEqual(parseSong(src,['bas','drums']).sections[0].lanes?.map(l=>l.part),['Bas','Drums','Blazers']);
   assert.equal(visibleParts(s,[]),s);
   assert.equal(sectionBars(s),sectionBars(parseSong(shared).sections[0]));
   assert.deepEqual(namesForPart('5-snarige bas',[]),['G','D','A','E','B']);

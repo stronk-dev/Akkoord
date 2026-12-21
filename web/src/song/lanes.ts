@@ -52,7 +52,9 @@ export function laneStrings(part:string,spec:string|undefined,lines:string[],tun
 export function lanePart(raw: string, parts: readonly string[] = []): string {
   const name = (laneSpec(raw)?.name??raw).trim().replace(/^bass? riff$/i, 'Bas').replace(/^horns$/i,'Blazers');
   const custom = parts.find(p => normWord(p) === normWord(name));
-  if (custom) return custom;
+  // The reader's preferred instrument may be a lowercase key. Keep the
+  // written label on the sheet when it matches that key.
+  if (custom) return name;
   if (/^zang \d+$/i.test(name)) return capital(name.toLowerCase());
   return known(name) ? capital(partWord(name)) : '';
 }

@@ -187,7 +187,7 @@ try {
     await A.send('Page.bringToFront');
     await A.go(`/b/${slug1}/band/leden`);
     await A.until(`return !!document.querySelector('#bLeden [data-mid="${tId}"]')`);
-    await A.ev(`const e=document.querySelector('#bLeden li[data-mid="${tId}"]');const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.left+20,clientY:r.top+10}))`);
+    await A.ev(`const e=document.querySelector('#bLeden li[data-mid="${tId}"]');const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+10}))`);
     const item = await A.until(`return [...document.querySelectorAll('.ctx button')].find(b=>b.textContent.includes('Lid terugkoppelen'))?.textContent`);
     check(!!item, 'Leden: the member menu has "Lid terugkoppelen"', item);
     await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.includes('Lid terugkoppelen')).click()`);
