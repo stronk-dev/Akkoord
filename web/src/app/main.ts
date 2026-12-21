@@ -79,6 +79,10 @@ async function route(following?:()=>boolean) {
   // A scoped preview belongs to the originating page, even if a cached
   // view stays mounted while another band or section becomes active.
   closePreview();
+  // Old notices opened the request list in Privacy. Replace that history entry.
+  if (app.me && /^\/ik(?:\/(?:privacy|instellingen))?\/?$/.test(here()) && /^#pv(In|Requests|Out)$/.test(location.hash)) {
+    history.replaceState(history.state, '', '/overleg/inbox' + (location.hash === '#pvOut' ? '#pvOut' : '#pvIn'));
+  }
   // The scene left Overleg (16 Dec 2026): its old paths open their new place.
   const moved = scenePath(here());
   if (moved) history.replaceState(null, '', moved + location.search + location.hash);

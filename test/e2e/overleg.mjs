@@ -265,7 +265,7 @@ try {
   await A.go('/overleg/inbox');
   const ix = await A.until(`const r=document.querySelector('#talkIndex .jdrow.tkix');return r&&r.textContent.includes('Algemeen')&&{face:!!r.querySelector('.av'),n:r.querySelector('.tkixn')?.textContent,line:r.querySelector('.tkixl')?.textContent,time:r.querySelector('time')?.textContent,unread:r.classList.contains('unread')}`);
   check(ix && ix.face && ix.n === '1' && ix.line === 'Bas: zonder vermelding' && ix.time && ix.unread, 'inbox: face, unread count, first line and time on the newest row', ix);
-  // U93: on a phone the inbox's Contactverzoeken and Nieuwe ruimte sit under + in its header.
+  // U93: on a phone the inbox's + starts a conversation or a space.
   // Overleg always lands on the Inbox (U99c), at every width, unread conversations on top.
   for (const w of [1280, 390]) {
     await A.size(w, w === 390 ? 844 : 900);
@@ -276,9 +276,9 @@ try {
   await A.size(390, 844);
   await A.go('/overleg/inbox');
   await A.until(`return !!document.querySelector('#talkIndex .jdrow.tkix')`);
-  check(await A.ev(`return !document.querySelector('#talkIndex .tkinlinks').checkVisibility()&&document.getElementById('tkInboxAdd').checkVisibility()&&document.getElementById('tkInboxAdd').getBoundingClientRect().height>=44`), '390: inbox: Contactverzoeken and Nieuwe ruimte sit under +');
+  check(await A.ev(`return !document.querySelector('#talkIndex .tkinlinks').checkVisibility()&&document.getElementById('tkInboxAdd').checkVisibility()&&document.getElementById('tkInboxAdd').getBoundingClientRect().height>=44`), '390: inbox: the plus button has a full touch target');
   await A.click('#tkInboxAdd');
-  check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&/Contactverzoeken/.test(m.textContent)&&/Nieuwe ruimte/.test(m.textContent)`), '390: inbox: + opens a sheet with Contactverzoeken and Nieuwe ruimte');
+  check(await A.until(`const m=document.querySelector('.pop.sheet[role=menu]');return !!m&&!/Contactverzoeken/.test(m.textContent)&&/Nieuwe ruimte/.test(m.textContent)`), '390: inbox: + offers a new space, requests now appear in the inbox itself');
   await A.ev(`document.querySelector('.pop.sheet [role=menuitem]')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   await A.go('/overleg/inbox');
   await A.until(`return !!document.querySelector('#talkIndex .jdrow.tkix')`);

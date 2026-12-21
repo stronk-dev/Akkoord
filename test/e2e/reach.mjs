@@ -419,6 +419,8 @@ async function fixture() {
   let fq = null; // her page may still be reloading after the departure
   for (let i = 0; i < 10 && !fq; i++) { try { fq = await call(people.Femke, 'GET', '/api/invaller/vragen') } catch { await sleep(500) } }
   check(kask?.status === 201 && (fq.j ?? []).length > 0, 'fixture: Bemiddelband asks Femke (no band) to stand in', { ev: kev.status, ask: kask?.status, askj: kask?.j, vragen: fq?.status, n: fq?.j?.length });
+  const card = (await must(people.Femke, 'GET', '/api/me/muzikantkaart')).card;
+  await must(M, 'POST', '/api/contact', { card: card.id, text: 'Heb je zin om gitaar te spelen?' });
   await park('Femke');
   console.log(`${shard}: stand-in ready`);
   // Last rehearsal's agenda: a note under Zomerregen · Refrein, carried to the next rehearsal with "Naar volgende repetitie" (U97b).

@@ -1707,7 +1707,8 @@ already on the server keep a home that depends on the account, not on the
 open band's tier: the Muzikantkaart (read and edit), the Muzikanten list,
 the Prikbord as the person (reading, own posts, reactions, saved searches,
 answering interest), the invallerlijst opt-in and asks, *Nummers die ik ken*,
-contact requests to the person, Gesprekken (direct pairs only) with reactions, and the
+contact requests to the person, the contact switch and block list, Gesprekken
+(direct pairs only) with reactions, and the
 pleinen once the Muzikantkaart is on (`store.PleinReader`). `homeRoutes` in
 `internal/server/tiers.go` lists them; `auth` lets such a route through for
 a member whose tier refuses it, and for an account in no band at all, when
@@ -1926,17 +1927,21 @@ Migration 0032.
 
 - **Contact requests.** A stranger (no shared band, no shared space) sends
   one message of at most 500 characters (`contact_requests`; 5 a day; one
-  open request per pair). It is offered only for people who chose to be
-  findable (Ik → Privacy, off by default) on a band that is listed in the
-  directory, and only to leden/invallers. The recipient gets a notice
-  (`account_alerts` kind `contact_request`) and decides in Ik → Privacy:
-  *Accepteren* asks how to go on (§10.10): *Alleen wij tweeën* (the default)
+  open request per pair). Players can reach someone who chose to be
+  findable on a listed band’s page (Ik → Privacy, off by default), or
+  the holder of a visible musician card. The recipient gets a notice
+  (`account_alerts` kind `contact_request`) and decides at the top of
+  *Alle gesprekken* (`GET /api/contact`). The account’s home in no band
+  allows an answer, withdrawal of one’s own requests, and managing the
+  contact switch and blocks. Its `/api/me/privacy` response omits messages
+  and busy names. Sending an ordinary request still requires a player.
+  In no band *Accepteren* opens the personal conversation directly.
+  Players choose how to go on (§10.10). *Alleen wij tweeën* (the default)
   opens a 1-on-1 Gesprek, *Met onze bands* opens (or reuses) a space between
   the two bands; either way the request is the first message. The sender
   sees which (`conv` on an accepted request = the Gesprek, else `space`);
-  *Negeren* closes it
-  silently; *Blokkeren* blocks the person. The sender sees "verstuurd"
-  in all three cases. A request to someone who blocked the sender is
+  *Negeren* closes it silently. *Blokkeren* blocks the person.
+  In both cases the sender still sees "verstuurd". A request to someone who blocked the sender is
   stored as `dropped` and answered 201 like any other. Closed
   contact (the switch) is said honestly (403 `closed`).
 - **Koffie?** Migration 0151 adds a personal purpose, a display name and

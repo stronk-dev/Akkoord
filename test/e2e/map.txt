@@ -600,7 +600,7 @@ internal/store/notices.go       social bands recordings songrecs jam pleinen not
 internal/server/trust.go        trust social samenspelen prikbord gesprek
 internal/store/trust.go         trust social samenspelen prikbord gesprek
 web/src/app/report.ts           trust social
-web/src/app/privacy.ts          trust songs notify gesprek
+web/src/app/privacy.ts          trust songs notify gesprek thuis overleg reach
 test/e2e/trust.mjs              SELF
 
 # ---- the band page, the public band page, the Muzikantkaart (DESIGN §6.6) -----
