@@ -90,7 +90,9 @@ try {
   await V.join(DW1, 'Vera');
   await J.join(DW2, 'Joris');
   await K.go('/vandaag');
-  check(await K.until(`return document.querySelector('#tStraks a[href$="/planner"]')?.textContent.includes('Planner')`), 'when no appointment exists Straks offers the planner');
+  check(await K.until(`return document.querySelector('#tStraks a[href$="/planner"]')?.textContent.includes('Agenda')`), 'when no appointment exists Straks offers Agenda');
+  await K.click('#tStraks a[href$="/planner"]');
+  check(await K.until(`return location.pathname.endsWith('/planner')&&!!document.querySelector('#vPlan.active #plGrid .pday')`),'the empty agenda action opens the planning month');
   // Bram also plays in Koperkapel.
   await B.go(DK1.replace(BASE, ''));
   await B.until(`return document.getElementById('inbT')?.textContent.includes('Meedoen als')`);
