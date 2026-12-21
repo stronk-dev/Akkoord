@@ -633,7 +633,7 @@ async function fixture() {
   // One real, playable release outside the listener's band. Set follows
   // before each trip so following from the player remains repeatable.
   let listeningCard = 0, listeningRelease = 0;
-  if (!ONLY.length || ONLY.some(id => ['lid-premiere', 'lid-luisteren', 'lid-tijdreactie', 'lid-aanraden', 'aan-luisteren-bus', 'aan-onderweg', 'nieuw-ontdekken'].includes(id))) {
+  if (!ONLY.length || ONLY.some(id => ['lid-nu-live', 'lid-premiere', 'lid-luisteren', 'lid-tijdreactie', 'lid-aanraden', 'aan-luisteren-bus', 'aan-onderweg', 'nieuw-ontdekken'].includes(id))) {
     listeningCard = (await must(M, 'GET', '/api/me/muzikantkaart')).card.id;
     const upload = await M.ev(`${MAKE_WAV}
       const headers={'X-Akkoord':'1','Content-Type':'application/json'};
@@ -830,7 +830,7 @@ try {
   // Each persona walks its own journeys in its own browser; personas run side by side.
   const report = { base: 'master', when: new Date().toISOString(), viewports: VPS, journeys: [] };
   const nones = [];
-  const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay), j => j.persona);
+  const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay && !j.liveNow), j => j.persona);
   const lanes = [...byPersona.entries()];
   const stalled = setTimeout(() => {
     console.error(shard, 'no journey completed in 100 seconds');
@@ -892,6 +892,27 @@ try {
   if (onGig.length) {
     await fx.onDay();
     try { for (const lane of onGig) await work(lane) } finally { await fx.offDay() }
+  }
+  // Only connect the synthetic service after the disconnected admin
+  // journey and the other personas are finished. A real broadcast gates
+  // the link. The final tap is measured without starting a media client.
+  const liveNow = journeys.filter(j => j.liveNow);
+  if (liveNow.length) {
+    await resume('Noor');
+    await must(people.Noor, 'POST', '/api/admin/frameworks', { action:'connect', endpoint:'https://frameworks.test/graphql', token:'fake', rev:0, confirm:true });
+    await park('Noor');
+    sql("UPDATE plans SET live=1,video=1 WHERE key='basis'");
+    await resume('Marit');
+    const host=people.Marit;
+    const {id}=await must(host,'POST','/api/live/streams',{audience:'followers'});
+    try {
+      if(!await host.until(`return (await (await fetch('/api/live/streams/${id}')).json()).state==='live'`,23000))throw Error('Live fixture did not receive a signal');
+      const current=JOURNEYS({...ctx,liveId:id}).filter(j=>liveNow.some(x=>x.id===j.id));
+      for(const lane of Map.groupBy(current,j=>j.persona))await work(lane);
+    } finally {
+      await must(host,'POST',`/api/live/streams/${id}/stop`,{});
+      await park('Marit');
+    }
   }
   report.journeys.sort((a, b) => journeys.findIndex(j => j.id === a.id) - journeys.findIndex(j => j.id === b.id));
   clearTimeout(stalled);
