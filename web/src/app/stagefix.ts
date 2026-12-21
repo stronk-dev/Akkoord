@@ -4,7 +4,7 @@
 // Podium redraws with the fix. The text is the source of truth (AGENTS rule 3); Scribble writes
 // into the field.
 
-import { esc } from './core.ts';
+import { overlay, esc } from './core.ts';
 import { icon } from './icons.ts';
 
 export interface StageFix {
@@ -13,14 +13,14 @@ export interface StageFix {
   /** save the new text: '' when it worked, else the reason (the dialog stays open) */ save: (next: string) => Promise<string>;
 }
 
-const CSS = `#stageFix{max-width:min(96vw,760px);width:min(96vw,760px)}
-#stageFix textarea{display:block;width:100%;box-sizing:border-box;height:min(56vh,480px);font:14px/1.45 ui-monospace,Menlo,Consolas,"Courier New",monospace;white-space:pre;overflow:auto;tab-size:4;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);resize:vertical}
+const CSS = `#stageFix{--ov-width:760px}
+#stageFix textarea{display:block;width:100%;box-sizing:border-box;height:min(calc(var(--safe-h) * .48),480px);font:14px/1.45 ui-monospace,Menlo,Consolas,"Courier New",monospace;white-space:pre;overflow:auto;tab-size:4;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);resize:vertical}
 #stageFix .sfmsg{color:var(--danger,#c0392b)}`;
 
 /** Open the dialog; resolves true when saved, false when closed without saving. */
 export function stageFix(o: StageFix): Promise<boolean> {
   if (!document.getElementById('stageFixCss')) { const s = document.createElement('style'); s.id = 'stageFixCss'; s.textContent = CSS; document.head.append(s) }
-  document.getElementById('stageFix')?.remove();
+  if (document.getElementById('stageFix')) return Promise.resolve(false);
   const d = document.createElement('dialog');
   d.id = 'stageFix'; d.className = 'dlg'; d.setAttribute('aria-labelledby', 'sfT');
   d.innerHTML = `<form method="dialog"><h2 id="sfT">${icon('pencil')}<span>${esc(o.title)}</span></h2>
@@ -34,8 +34,7 @@ export function stageFix(o: StageFix): Promise<boolean> {
   return new Promise(resolve => {
     let done = false;
     const end = (ok: boolean) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); resolve(ok) };
-    d.addEventListener('cancel', e => { e.preventDefault(); end(false) });
-    d.querySelector<HTMLElement>('[data-a=cancel]')!.onclick = () => end(false);
+    d.addEventListener('close', () => end(false));
     const save = d.querySelector<HTMLButtonElement>('[data-a=save]')!;
     save.onclick = async () => {
       if (ta.value === o.text) { end(false); return }
@@ -45,7 +44,8 @@ export function stageFix(o: StageFix): Promise<boolean> {
       if (why) { msg.textContent = why; msg.hidden = false; return }
       end(true);
     };
-    d.showModal();
+    const surface = overlay({ kind: 'ask', root: d, onDismiss: () => end(false), busy: () => save.disabled });
+    d.querySelector<HTMLElement>('[data-a=cancel]')!.onclick = () => { void surface.dismiss() };
     // The caret on the line, the line a third from the top (the field does not wrap).
     const lines = o.text.split('\n'), row = Math.max(0, Math.min(o.row, lines.length - 1));
     const pos = lines.slice(0, row).reduce((a, l) => a + l.length + 1, 0) + Math.max(0, Math.min(o.col, lines[row].length));

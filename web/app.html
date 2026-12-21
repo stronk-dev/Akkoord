@@ -762,11 +762,11 @@ body>.pop:is(.wide,.cvpop,.smenu,.linkpop,.ctx){max-width:min(var(--pop-max,100v
 .sa-list button.danger{display:block;color:light-dark(#a11e18,#ff9789)}
 .sa-more>summary{cursor:pointer;padding:6px 8px;border-radius:8px;min-height:36px;display:flex;gap:8px;align-items:baseline;font-weight:500}
 /* A grouped menu (song actions, songactions.ts) as a bottom sheet on a phone, with its section headings. */
-@media(max-width:700px){body>.pop.ctx.sheet{left:var(--safe-l);right:var(--safe-r);top:auto;bottom:var(--safe-end);width:auto;max-width:none;max-height:calc(var(--safe-h) - 48px);border-radius:16px 16px 0 0;border-bottom:0;padding:6px 8px 10px;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
+@media(max-width:700px){body>.pop.ctx.sheet{left:var(--safe-l);right:var(--safe-r);top:auto;bottom:var(--safe-end);width:auto;max-width:none;max-height:calc(var(--safe-h) * .7);border-radius:16px 16px 0 0;border-bottom:0;padding:6px 8px 10px;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
   .ctx.sheet button{min-height:44px;font-size:14px}.ctx.sheet .ctxh{font-size:12.5px;padding:10px 8px 3px;color:var(--ink);font-weight:650}.ctx.sheet hr{display:none}}
 /* One small modal (core.ts modal): a bottom sheet on a phone. */
 dialog.dlg{position:fixed;inset:0;margin:auto;width:min(440px,calc(var(--safe-w) - 24px));max-width:none;max-height:calc(var(--safe-h) - 24px);overflow:auto;overscroll-behavior:contain;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0006}
-dialog.dlg::backdrop{background:#15100c88}
+dialog.dlg::backdrop{background:var(--ov-shade)}
 .dlg form{display:grid;gap:12px;padding:18px}
 .dlg h2{margin:0;font-size:18px;line-height:1.25;display:flex;gap:10px;align-items:center}.dlg h2 .ic{width:20px;height:20px;flex:none;color:var(--accent-text)}
 .dlg p{margin:0}
@@ -774,10 +774,6 @@ dialog.dlg::backdrop{background:#15100c88}
 .dlga{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:2px}
 @media(max-width:700px){dialog.dlg{inset:auto 0 var(--safe-end) var(--safe-l);margin:0;width:var(--safe-w);max-height:calc(var(--safe-h) - 40px);border-radius:16px 16px 0 0;border-bottom:0;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
   .dlg form{padding:18px 16px calc(16px + var(--safe-b))}.dlga button{flex:1}}
-.smenu{width:300px}.smenu button:focus-visible{outline:2px solid var(--acc)}.smenu button[data-status]{flex:none;display:grid;align-items:center;grid-template-columns:auto 1fr;gap:1px 8px;text-align:left;white-space:normal;padding:6px 9px;width:100%}
-.smenu button[data-status] .ic{grid-row:span 2;color:var(--sti);width:20px;height:20px;align-self:center}
-.smenu button.on{background:color-mix(in srgb,var(--acc) 14%,var(--card));border-color:var(--acc);color:var(--ink)}
-.smenu .small{font-size:11.5px}
 .pop .popDismiss{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-8px;margin:-8px -8px 0;padding:4px 8px;z-index:2;background:var(--card);border-bottom:1px solid var(--line)}
 .pop .popDismiss button{display:inline-flex;align-items:center;justify-content:center;min-height:36px;min-width:36px}
 .pop .popDismiss button .ic{width:18px;height:18px;color:inherit}
@@ -1412,10 +1408,10 @@ body[data-stagelight=red] :is(#stagePulse,#stageClock,#stageNext,#stageLock butt
   #stageClock,#stageNext{max-width:100%;padding:3px 8px;font-size:13px}
 }
 #stageNext .sn-k{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#6b645c}#stageNext .sn-key{font-weight:700;color:#c33620}#stageNext span{margin-left:4px}
-dialog:is(.pedal,.tuner,.bulk,.pdfsplit,.gigsheet){color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:14px 16px;box-shadow:0 12px 60px #0004;max-height:calc(var(--safe-h) - 24px);overflow:auto}
-dialog:is(.pedal,.tuner,.bulk,.pdfsplit,.gigsheet)::backdrop{background:#15100c88}
-dialog.pedal{width:min(520px,95vw)}dialog.tuner{width:min(420px,95vw)}dialog.bulk{width:min(760px,96vw)}dialog.gigsheet{width:min(720px,96vw)}
-dialog:is(.pedal,.tuner,.bulk,.pdfsplit,.gigsheet) h2{margin:0;font-size:18px;display:flex;gap:6px;align-items:center}
+dialog:is(.bulk,.pdfsplit,.gigsheet){color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:14px 16px;box-shadow:0 12px 60px #0004;max-height:calc(var(--safe-h) - 24px);overflow:auto}
+dialog:is(.bulk,.pdfsplit,.gigsheet)::backdrop{background:#15100c88}
+dialog.bulk{width:min(760px,96vw)}dialog.gigsheet{width:min(720px,96vw)}
+dialog:is(.bulk,.pdfsplit,.gigsheet) h2{margin:0;font-size:18px;display:flex;gap:6px;align-items:center}
 .pd-test{border:2px dashed var(--line);border-radius:12px;padding:16px;text-align:center;margin:8px 0;font-size:16px}
 .pd-map{width:100%;border-collapse:collapse}.pd-map th{text-align:left;font-weight:500}.pd-map td,.pd-map th{padding:5px 4px;border-bottom:1px solid var(--line)}
 .pd-key{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:8px;padding:1px 2px 1px 8px;font-weight:600}.pd-key button{border:0;padding:2px;min-width:0}
@@ -1423,7 +1419,7 @@ dialog:is(.pedal,.tuner,.bulk,.pdfsplit,.gigsheet) h2{margin:0;font-size:18px;di
 .tu-ask{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
 .tu-dial{display:block;width:min(280px,80%);margin:6px auto 0;color:var(--ink)}#tuNeedle{transition:transform .08s linear}
 .tu-read{text-align:center;font:800 34px Archivo,Inter,system-ui,sans-serif}#tuHz{text-align:center}
-dialog.tuner[data-state=ok] .tu-read{color:#2e9d57}
+#tunerDlg[data-state=ok] .tu-read{color:#2e9d57}
 .bi-drop{display:grid;gap:8px;border:2px dashed var(--line);border-radius:14px;padding:22px;text-align:center;margin:10px 0;font-weight:600}.bi-drop.over{border-color:var(--acc);background:#e2462c0d}.bi-drop .row{justify-content:center}
 .bi-list{list-style:none;margin:8px 0;padding:0;max-height:min(52vh,560px);overflow:auto;border:1px solid var(--line);border-radius:12px}
 .bi-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px 10px;border-bottom:1px solid var(--line)}.bi-row:last-child{border-bottom:0}
@@ -1481,8 +1477,10 @@ dialog.pdfsplit:not([open]){display:none}
   #print .ak-page{break-after:page;page-break-after:always}#print .ak-page:last-child{break-after:auto;page-break-after:auto}}
 
 /* ---- narrow: bottom tabs, sheet inspector, one pane at a time ---- */
-@media (max-width:1100px){body.insp-open{grid-template-columns:88px minmax(0,1fr)}
+@media (max-width:1279px){body.insp-open{grid-template-columns:88px minmax(0,1fr)}
   #insp{position:fixed;right:var(--safe-r);top:calc(var(--safe-y) + 50px);bottom:var(--safe-end);width:min(400px,var(--safe-w));z-index:40;box-shadow:-8px 0 30px rgba(0,0,0,.2)}
+}
+@media (max-width:1100px){
   #vSongs[data-edit="1"][data-prev="1"] .sbody{grid-template-columns:minmax(0,1fr)}
   #vSongs[data-edit="1"] .prev,#vSongs[data-edit="1"] .split{display:none}
   #pList{display:none}}
@@ -1494,7 +1492,7 @@ dialog.pdfsplit:not([open]){display:none}
   nav.rail a{flex:1;padding:6px 2px}
   body:has(:is(#inbox,#bandPausedBar):not([hidden])){grid-template-rows:auto auto minmax(0,1fr) auto}
   body:has(:is(#inbox,#bandPausedBar):not([hidden])) nav.rail{grid-row:4}
-  #insp{top:auto;left:var(--safe-l);width:var(--safe-w);height:min(88dvh,calc(var(--safe-h) - 6px));border-radius:16px 16px 0 0;border-left:0;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
+  #insp{top:auto;left:var(--safe-l);width:var(--safe-w);height:calc(var(--safe-h) * .88);border-radius:16px 16px 0 0;border-left:0;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
   #sPrint{grid-column:5/8;grid-row:4;align-self:center}
   }
 /* Each collapsed column must relinquish its pointer target too. */
@@ -1607,7 +1605,7 @@ dialog.pdfsplit:not([open]){display:none}
   #gColl select,#gFind,#gLib,#gColl{min-width:0;max-width:100%}
   #gQ{flex:1;min-width:0}
   #gFind{flex:1 1 235px}
-  #inspB .detail .bigdia svg{max-width:clamp(136px,26dvh,210px)}
+  #inspB .detail .bigdia svg{max-width:clamp(136px,calc(var(--safe-h) * .26),210px)}
   #inspB .seg:has([data-scope]){flex-wrap:wrap;max-width:100%}
   #inspB [data-scope]{overflow-wrap:anywhere;white-space:normal}
   #inspB select[data-to]{max-width:100%}
@@ -1661,7 +1659,7 @@ dialog.pdfsplit:not([open]){display:none}
   .edtools{padding:3px}
 }
 @media(max-width:900px){#vSongs .vgrip.at-lw{display:none}}
-@media(max-width:1100px){#insp>.vgrip{display:none}}
+@media(max-width:1279px){#insp>.vgrip{display:none}}
 .vgrip:focus-visible::after{background:var(--sup);width:3px}
 #railMore{display:none}
 #pOptions{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
@@ -2047,8 +2045,50 @@ body[data-tier=wacht] nav.rail [data-nav=vandaag],body:not([data-tier]) nav.rail
 .jhead :is(h2,h3){margin:0;min-width:0;overflow-wrap:anywhere}
 .jlinks{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .jlinks a,.jlinks button{min-height:38px;display:inline-flex;align-items:center;gap:5px}
-dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;width:min(440px,calc(100vw - 24px));max-height:calc(var(--safe-h) - 48px)}
-.choose input{width:100%}.choose .choices{overflow:auto;overscroll-behavior:contain}
+/* Shared overlay chrome. The heading and completion controls stay in view;
+   only the task body (or the list of menu items) scrolls. */
+:root{--ov-shade:#15100c88}
+#inspShade,body:has(>.ctx.sheet)::before{position:fixed;inset:0;background:var(--ov-shade);z-index:39}
+body.insp-dock #inspShade{display:none}
+.ovHead,#insp>.ovHead,.pop>.ovHead{position:relative;display:flex;align-items:center;gap:10px;justify-content:space-between;flex:none;margin:0;padding:6px 12px 6px 16px;min-width:0;background:var(--bg);border-bottom:1px solid var(--line)}
+.ovHead>:is(h2,b,div){min-width:0;overflow-wrap:anywhere}
+.ovHead>.ovClose,.pop .ovHead>.ovClose,#inspX.ovClose{display:inline-flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;min-width:40px;padding:0}
+.ovGrab{display:none}
+.pop.ctx>.ovHead{position:sticky;z-index:2;top:-5px;padding:0 2px 3px 8px;background:var(--card)}
+.pop.ctx .ovClose:focus-visible{outline:2px solid var(--acc)}
+.smenu .mi-i .ic{color:var(--sti)}
+dialog.dlg[data-overlay][open]{display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;padding:0;overflow-wrap:anywhere;inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);width:min(var(--ov-width,440px),calc(var(--safe-w) - 24px))}
+dialog[data-overlay=panel][open]{--ov-width:500px;margin:12px 0 12px auto;height:calc(var(--safe-h) - 24px);border-radius:16px 0 0 16px}
+dialog[data-overlay=page][open]{--ov-width:1080px;height:calc(var(--safe-h) - 24px)}
+dialog[data-overlay]>.ovBody,dialog[data-overlay]>form{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:16px;scroll-padding-bottom:72px}
+dialog[data-overlay]>form{grid-template-columns:minmax(0,1fr);padding-bottom:0}
+dialog[data-overlay]>.ovBody{flex:1}
+dialog[data-overlay] .ovFoot,dialog[data-overlay] .dlga{flex:none;padding:10px 0;background:var(--bg);border-top:1px solid var(--line)}
+dialog[data-overlay] .ovFoot{padding-inline:14px}
+dialog[data-overlay] .dlga{position:sticky;bottom:0;z-index:2}
+dialog[data-overlay]>input[type=search]{margin:12px 16px 0;width:auto}
+dialog[data-overlay]>[data-new]{margin:10px 16px}
+dialog[data-overlay] .pd-map{overflow-wrap:anywhere}
+dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
+@media(max-width:700px){
+  body:has(>.ctx.sheet)::before{content:"";z-index:69}
+  .ovHead,#insp>.ovHead,.pop.ctx.sheet>.ovHead{padding-top:18px}
+  .ovHead>.ovClose,.pop .ovHead>.ovClose,#inspX.ovClose{min-height:44px;min-width:44px}
+  body>#insp.ovContext,dialog.dlg[data-overlay=panel][open].ovContext{max-height:min(calc(var(--safe-h) * .88),max(210px,calc(var(--safe-h) + var(--safe-y) - var(--ov-context))))}
+  .ovGrab{position:absolute;display:grid;place-items:center;inset:0 0 auto;margin:auto;width:min(144px,55%);height:22px;touch-action:none;cursor:grab}
+  .ovGrab:before{content:"";width:40px;height:4px;border-radius:4px;background:var(--mut);opacity:.65}
+  .pop.ctx.sheet>.ovHead{top:-6px}
+  .pop.ctx:not(.sheet) .ovGrab{display:none}
+  dialog.dlg[data-overlay][open]{inset:auto var(--safe-r) var(--safe-end) var(--safe-l);width:var(--safe-w);margin:0;max-height:calc(var(--safe-h) * .88);border-radius:16px 16px 0 0}
+  dialog.dlg[data-overlay=page][open]{height:var(--safe-h);max-height:var(--safe-h);border-radius:0}
+  dialog[data-overlay] :is(button,input:not([type=checkbox],[type=radio]),select){min-height:44px}
+  dialog[data-overlay] :is(input,textarea,select){font-size:16px}
+  dialog[data-overlay] .pd-map{font-size:13px}
+  dialog[data-overlay] .pd-map th{width:36%}
+  dialog[data-overlay] .pd-map button{padding-inline:6px;max-width:126px}
+  dialog[data-overlay] .ovFoot{flex-wrap:wrap}
+  #inspB .dlga{position:sticky;bottom:0;background:var(--bg);padding-block:8px;z-index:2}
+}
 .choices button{display:flex;align-items:center;gap:12px;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;justify-content:space-between;white-space:normal;min-height:46px}
 .choices button span{min-width:0;overflow-wrap:anywhere}.choices small{display:block;color:var(--mut)}
 #sList li:has(.songMenu){display:grid;grid-template-columns:minmax(0,1fr) 40px;align-items:center}
@@ -2340,6 +2380,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   </div></div>
 </main>
 
+<div id="inspShade" hidden aria-hidden="true"></div>
 <aside id="insp" hidden aria-label="Details"><header><h2 id="inspT"></h2><button id="inspX" aria-label="Sluiten"><span data-ic="x"></span></button></header><div id="inspB"></div></aside>
 
 <div id="toast" role="status" hidden></div>

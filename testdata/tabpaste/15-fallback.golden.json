@@ -1,0 +1,13 @@
+{
+  "kind": "plain",
+  "text": "    *?*\ngeen tab\t— ook zo laten\n  |>@@@|\n",
+  "parts": [],
+  "shared": [
+    "    *?*",
+    "geen tab\t— ook zo laten",
+    "  |>@@@|"
+  ],
+  "warnings": [
+    "Geen tab herkend. De tekst blijft staan."
+  ]
+}

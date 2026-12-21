@@ -1,7 +1,7 @@
 import { roleIcon } from './roleicon.ts';
 // Bezetting. One editor for a song, its arrangements, a set and one night.
 // An edit always addresses the scope that was on screen when it started.
-import { api, app, esc, full, load, nav, on, owner, removeStored, store, toast, may } from './core.ts';
+import { overlay, api, app, esc, full, load, nav, on, owner, removeStored, store, toast, may } from './core.ts';
 import { avatar, avatarStack } from './avatar.ts';
 import { icon } from './icons.ts';
 import { t as tr } from './i18n.ts';
@@ -59,7 +59,7 @@ function partPortrait(r:SongRoles,p:SongPart){
   return `<span class="srFace" aria-hidden="true">${people.length===1?avatar(people[0],42):avatarStack(people,33,2)}<i>${mark}</i></span>`;
 }
 const styles = `
-dialog.dlg.songRoles{width:min(580px,var(--safe-w));padding:0;overflow-wrap:anywhere}
+dialog.dlg.songRoles{--ov-width:580px;overflow-wrap:anywhere}
 .songRoles .srHead,.srSummary summary,.srSong{display:flex;align-items:center;gap:12px;justify-content:space-between}
 .srHead{position:sticky;top:0;z-index:1;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 18px}
 .srHead h2{margin-bottom:4px}
@@ -284,9 +284,8 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
   dialog=d;activeOwner=identity;
   document.body.append(d);
   d.onclose=()=>{d.remove();if(dialog===d)dialog=undefined};
-  d.innerHTML=`<div class="srHead"><div><h2 id="srTitle">${icon('users')} Bezetting</h2><div class="small">${esc(r.title||'Naamloos')} · ${label[r.scope]}</div></div><button aria-label="Sluiten" data-close>${icon('x')}</button></div><div class="srBody"></div>`;
+  d.innerHTML=`<div class="srHead"><div><h2 id="srTitle">${icon('users')} Bezetting</h2><div class="small">${esc(r.title||'Naamloos')} · ${label[r.scope]}</div></div><button aria-label="Sluiten" data-close>${icon('x')}</button></div><div class="srBody ovBody"></div>`;
   const body=d.querySelector<HTMLElement>('.srBody')!;
-  d.querySelector<HTMLButtonElement>('[data-close]')!.onclick=()=>d.close();
   d.addEventListener('click',e=>{if((e.target as Element).closest('.srIntro a'))d.close()});
   let pending=load<Edit|null>(draft,null);
   let busy=false;
@@ -331,7 +330,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       ${canEdit?`<button data-role="add">${icon('plus')} Partij toevoegen</button>`:''}
       ${recent?`<details><summary>Geschiedenis</summary>${recent}</details>`:''}`;
     if(pending)body.querySelectorAll<HTMLButtonElement>('section button,[data-role=add]').forEach(b=>b.disabled=true);
-    if(message)d.scrollTop=0;
+    if(message)body.scrollTop=0;
   }
   async function save(q:Edit){
     if(!active()||busy)return;
@@ -359,7 +358,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       if(res.j?.current)r=res.j.current;
       if(active())draw(res.status===409?'Iemand heeft de bezetting aangepast. Vergelijk je keuze.':kept?'Geen verbinding. Je keuze staat op dit apparaat. Probeer opnieuw zodra je online bent.':'Bewaren mislukt. Houd deze pagina open.');
     }else if(active()){
-      const error=document.createElement('p');error.role='alert';error.textContent='Controleer de partij en de gekozen spelers.';body.prepend(error);d.scrollTop=0;
+      const error=document.createElement('p');error.role='alert';error.textContent='Controleer de partij en de gekozen spelers.';body.prepend(error);body.scrollTop=0;
     }
   }
   function edit(initial?:SongPart,key=initial?.key??''){
@@ -417,7 +416,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       if(t.matches('select[name=instrument]')&&!lab.value.trim()&&(t as HTMLSelectElement).value&&(t as HTMLSelectElement).value!==OTHER)lab.value=showInst((t as HTMLSelectElement).value);
       sync();
     };
-    wireInst(form);sync();
+    wireInst(form);sync(); surface.clean();
     form.onsubmit=async e=>{
       e.preventDefault();
       const f=new FormData(form), selected=players();
@@ -439,7 +438,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
     };
     const remove=form.querySelector<HTMLButtonElement>('[data-role=reset]');
     if(remove)remove.onclick=()=>void save({key,base:r.base,part:null});
-    d.scrollTop=0;
+    body.scrollTop=0;
     form.querySelector('input')!.focus({preventScroll:true});
   }
   function collapse(){
@@ -450,10 +449,6 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
     }
     return open;
   }
-  d.oncancel=e=>{
-    const open=collapse();
-    if(open){e.preventDefault();open.focus()}
-  };
   body.onclick=e=>{
     const button=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-role]');
     if(!button||busy||!active())return;
@@ -462,7 +457,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
     if(action==='song')return void songRoles({song:r.song});
     if(action==='set')return void songRoles({song:r.song,version:r.version,set:r.set});
     if(action==='add')return edit();
-    if(action==='cancel')return draw();
+    if(action==='cancel')return void surface.dismiss(() => { draw(); d.querySelector<HTMLElement>('#srTitle')?.focus() });
     if(action==='discard'){pending=null;removeStored(draft);return draw()}
     if(action==='retry'&&pending){
       if(pending.base===r.base)return void save(pending);
@@ -490,7 +485,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
     }
   };
   draw();
-  d.showModal();
+  const surface = overlay({ kind: 'panel', root: d, head: d.querySelector<HTMLElement>('.srHead')!, busy: () => busy });
   if(revisit&&canEdit&&!pending){
     if(!result.ok)return draw('Maak verbinding om de huidige bezetting te controleren.');
     if(r.parts.some(part=>part.label.toLowerCase()===revisit.label.toLowerCase()))

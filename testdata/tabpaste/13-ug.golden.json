@@ -1,0 +1,17 @@
+{
+  "kind": "ug",
+  "text": "[Verse]\nAm\nDaar gaan de bruggen\nBas:\nG|-----|\nD|-----|\nA|-3---|\nE|---3-|\n",
+  "parts": [
+    [
+      "Bas",
+      "G D A E",
+      1
+    ]
+  ],
+  "shared": [
+    "[Verse]",
+    "Am",
+    "Daar gaan de bruggen"
+  ],
+  "warnings": []
+}

@@ -11,10 +11,11 @@
 // is just lines (`staffLines`), and `insertFragment` puts any lines after a
 // row with the blank-line rules of the editor.
 
-import { lineKinds, tabRows } from './parse.ts';
+import { lineKinds } from './parse.ts';
+import { normalizeTab, type PastedSystem } from './tabpaste.ts';
 import { pairRows } from './edit.ts';
 import { bareToken, tokenize } from './chord.ts';
-import { newGrid, readGrid, slotsFor, writeGrid, type Grid } from './tabgrid.ts';
+import { newGrid, slotsFor, writeGrid, type Grid } from './tabgrid.ts';
 
 export type TabStart = 'empty' | 'grips' | 'paste';
 
@@ -78,28 +79,11 @@ export function staffGrid(spec: StaffSpec, res: 8 | 16 | 3 = 8): Grid {
 /** The fragment's lines: the chord line (when there are chords) and the strings. */
 export const staffLines = (spec: StaffSpec, res: 8 | 16 | 3 = 8): string[] => writeGrid(staffGrid(spec, res));
 
-/**
- * A pasted staff, read as written: its lines (strings and palm-mute lines),
- * their kinds (1 a string, 2 an annotation) and a chord line directly above,
- * or null when no staff is in the text.
- */
-export function readPasted(text: string): { lines: string[]; kinds: number[]; chord: string | null } | null {
-  const rows = text.replace(/\r/g, '').split('\n');
-  while (rows.length && !rows[0].trim()) rows.shift();
-  while (rows.length && !rows[rows.length - 1].trim()) rows.pop();
-  if (!rows.length) return null;
-  const ks = tabRows(rows);
-  const first = ks.findIndex(k => k === 1), last = ks.lastIndexOf(1);
-  if (first < 0) return null;
-  let from = first;
-  while (from > 0 && ks[from - 1] === 2) from--;
-  let to = last + 1;
-  while (to < rows.length && ks[to] === 2) to++;
-  const lines = rows.slice(from, to), kinds = ks.slice(from, to).map(k => k || 1);
-  const above = from > 0 ? rows[from - 1] : null;
-  const chord = above && tokenize(above).some(t => t.chord) && tokenize(above).every(t => t.chord || /^[|:%.]+$/.test(t.text)) ? above : null;
-  if (!readGrid(lines, chord, 8, kinds)) return null;
-  return { lines, kinds, chord };
+/** The single-staff editor cannot safely insert a partial paste. */
+export function readPasted(text: string): PastedSystem | null {
+  const {parts, shared, warnings} = normalizeTab(text);
+  if (warnings.length || shared.length || parts.length !== 1 || parts[0].systems.length !== 1) return null;
+  return parts[0].systems[0];
 }
 
 /** Where a staff for the spot at `row` goes, and the chord row it is made for. */

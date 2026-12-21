@@ -1,0 +1,19 @@
+{
+  "kind": "chordpro",
+  "text": "[Couplet]\nC\nDe brug is dicht\nBas:\nG|-----|\nD|-----|\nA|-3---|\nE|---3-|\nAm\nIk wacht hier wel\n",
+  "parts": [
+    [
+      "Bas",
+      "G D A E",
+      1
+    ]
+  ],
+  "shared": [
+    "[Couplet]",
+    "C",
+    "De brug is dicht",
+    "Am",
+    "Ik wacht hier wel"
+  ],
+  "warnings": []
+}

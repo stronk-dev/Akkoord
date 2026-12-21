@@ -3,7 +3,7 @@
 // strings of the song's tuning as targets, and a needle. A string chip plays
 // its note as a reference tone.
 
-import { esc, load, store, toast } from './core.ts';
+import { overlay, esc, load, store, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { detectPitch, noteOf, nearestString, noteName, hzOf } from '../music/pitch.ts';
 import { parseTuning } from '../music/tuning.ts';
@@ -12,13 +12,13 @@ const LS_A4 = 'akkoord.a4';
 
 /** Open the tuner; tuning is a song's Tuning: field (empty: standard). */
 export function openTuner(tuning = '', song = '') {
-  document.getElementById('tunerDlg')?.remove();
+  if (document.getElementById('tunerDlg')) return;
   const t = parseTuning(tuning), strings = t.midi;
   let a4 = Math.max(415, Math.min(466, +load<number>(LS_A4, 440) || 440));
   const d = document.createElement('dialog');
-  d.id = 'tunerDlg'; d.className = 'tuner';
+  d.id = 'tunerDlg';
   d.setAttribute('aria-labelledby', 'tuT');
-  d.innerHTML = `<div class="row"><h2 id="tuT">${icon('note')} Stemmen</h2><span class="sp"></span><button data-t="x" aria-label="Sluiten">${icon('x')}</button></div>
+  d.innerHTML = `<h2 id="tuT">${icon('note')} Stemmen</h2><div class="ovBody">
     <p class="small">Doel: <b>${esc(t.id === 'std' ? 'standaard' : t.name)}</b>${song ? ` (uit ${esc(song)})` : ''}. Tik op een snaar voor de toon.</p>
     <div class="tu-strings" role="group" aria-label="Snaren">${strings.map((m, i) => `<button class="sm" data-s="${i}">${esc(noteName(m))}</button>`).join('')}</div>
     <div id="tuAsk" class="tu-ask">
@@ -36,7 +36,7 @@ export function openTuner(tuning = '', song = '') {
       <div class="small" id="tuHz" aria-live="polite">Speel een snaar…</div>
     </div>
     <div id="tuErr" role="alert" class="small"></div>
-    <div class="row"><label class="small">Stemtoon A4 <input type="number" id="tuA4" min="415" max="466" step="1" value="${a4}" style="width:70px"> Hz</label><span class="sp"></span><button data-t="x">Klaar</button></div>`;
+    </div><div class="ovFoot row"><label class="small">Stemtoon A4 <input type="number" id="tuA4" min="415" max="466" step="1" value="${a4}" style="width:70px"> Hz</label><span class="sp"></span><button class="pri" data-t="x">Klaar</button></div>`;
   document.body.append(d);
   const q = <T extends HTMLElement = HTMLElement>(s: string) => d.querySelector<T>(s)!;
   let ctx: AudioContext | null = null, stream: MediaStream | null = null, timer = 0, smooth = 0, heard = 0;
@@ -103,5 +103,5 @@ export function openTuner(tuning = '', song = '') {
     if (b?.dataset.s) tone(strings[+b.dataset.s]);
   });
   d.addEventListener('close', () => { stop(); d.remove() });
-  d.showModal();
+  overlay({ kind: 'panel', root: d, focusHeading: true });
 }
