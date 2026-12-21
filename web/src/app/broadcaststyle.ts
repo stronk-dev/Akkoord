@@ -53,7 +53,7 @@ dialog.bc-air[open]{--ov-width:1440px}
   .bc-air .bc-main{flex:2;min-height:175px}
   .bc-air .bc-chat{min-height:0}
   .bc-stage .bc-keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:none}
-  .bc-stage .bc-keys button:last-child:nth-child(odd){grid-column:1/-1}
+  .bc-stage .bc-keys button:last-child:nth-child(odd of button:not([hidden])){grid-column:1/-1}
   .bc .ovHead h2{font-size:16px}
   .bc-footer{padding:10px 12px}
   .bc [data-turn]{display:block}
