@@ -18,7 +18,9 @@ const shot=async(p,name,w)=>{
 };
 const fits=p=>p.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('video,button:not([hidden])')].filter(el=>el.offsetWidth).every(el=>{const r=el.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.height>=44})`);
 const movie='a[href^="/kijken/"]';
-const noPrivate=p=>p.ev(`return !document.body.textContent.match(/Kelderzaal|Besloten notitie|Testpersoon/) && !document.querySelector('.liveChat,#vLive,script[src*="/app."]')`);
+// Explicitly listed band gigs include the venue on the poster. Neither
+// the regional agenda nor the viewing page receives that location.
+const noPrivate=(p,poster=false)=>p.ev(`return document.body.textContent.includes('Kelderzaal')===${poster} && !document.body.textContent.match(/Besloten notitie|Testpersoon/) && !document.querySelector('.liveChat,#vLive,script[src*="/app."]')`);
 const play=async(p,w)=>{
   check(await p.ev(`return !!document.querySelector('#watch')?.offsetWidth&&!window.edges.length&&!document.querySelector('video').dataset.source`),w+' explicit play before granting access');
   check(await fits(p)&&await noPrivate(p),w+' visitor player fits and omits chat, host and venue details');
@@ -55,7 +57,7 @@ try{
     await visitor.size(w,h);
     await go(visitor,from);
     const link=await visitor.ev(`const a=document.querySelector('${movie}');return a&&{path:a.pathname,label:a.textContent}`);
-    check(link?.label.includes('Nu live')&&(!path||path===link.path)&&await noPrivate(visitor),w+' concert is findable from '+from,link);
+    check(link?.label.includes('Nu live')&&(!path||path===link.path)&&await noPrivate(visitor,from===band),w+' concert is findable from '+from,link);
     if(!link)throw Error('missing public entry');
     path=link.path;
     await shot(visitor,'entry',w);
@@ -70,6 +72,7 @@ try{
   check(grantPage.ok&&csp.includes("connect-src 'self' https://playback.test; media-src https://playback.test")&&!csp.includes('*')&&grantPage.headers.get('referrer-policy')==='no-referrer'&&grantPage.headers.get('cache-control').includes('no-store'),'one edge allowed only for a deliberate play',grantPage.status);
   check((await call(owner,'POST','/api/live/streams/'+stream.id+'/stop',{})).status===200,'host stops live playback');
   check(await visitor.until(`return !document.querySelector('video').srcObject&&document.querySelector('.tag').textContent==='Afgelopen'`,16000),'viewer stops on end');
+  check(await owner.until(`const r=await fetch('/api${path}');return r.ok&&(await r.json()).replay`,20000),'replay available after recording is finalized');
   await go(visitor,band);
   check(await visitor.ev(`return document.querySelector('${movie}')?.textContent.includes('Terugkijken')`),'public replay on the band page');
   await visitor.click(movie);
