@@ -338,6 +338,12 @@ async function arrive(p, j, vp, from, tag, all) {
   try {
     await p.size(vp[0], vp[1]);
     if (j.darkTheme) await p.send('Emulation.setEmulatedMedia', { features:[{name:'prefers-color-scheme', value:'dark'}] });
+    // Independent start and trigger paths reuse one browser. A tab picked
+    // by the previous task must not change this task's starting position.
+    // sectiontabs.mjs exercises leaving and returning with that state intact.
+    await p.ev(`if (location.origin === ${JSON.stringify(BASE)}) {
+      for (const key of Object.keys(localStorage)) if (key.startsWith('akkoord.tabs.')) localStorage.removeItem(key);
+    }`);
     if (j.prep) await j.prep(p);
     await open(p, from);
     if(j.afterOpen)await j.afterOpen(p);

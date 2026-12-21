@@ -309,6 +309,8 @@ function setTab(t: Tab) {
 export async function showPractice() {
   document.title = msg('rail.oefenen')+' · Akkoord';
   const q = new URLSearchParams(location.search);
+  // A direct list link wins over a prior exercise on this tab.
+  tab = q.get('tab') === 'wissels' ? 'wissels' : 'lijst';
   // ?bron=song:N|setlist:N|gig|lijst|coll:<id> [&sectie=…] [&oefening=wissels|reeks|mix]; old ?wissel=N|lijst still works.
   if (q.has('wissel')) { const w = q.get('wissel')!; bronSel = w === 'lijst' || w === 'rij' ? 'lijst' : 'song:' + w; bronSec = undefined; tab = 'wissels' }
   if (q.has('lijst')) tab = 'lijst';

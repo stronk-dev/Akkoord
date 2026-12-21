@@ -1,3 +1,4 @@
+import { rememberTab, sectionHome } from './sectionlinks.ts';
 import { pairPath } from './settingsui.ts';
 import { t, has, locale, fmtTime, localize } from './i18n.ts';
 import { startLanguage } from './language.ts';
@@ -480,6 +481,7 @@ addEventListener('popstate', drawLogin);
 on('profile', drawWho);
 // Your picture in the header opens the Ik menu (click, right click or long press).
 $('who').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('#whoBtn'); if (b) menu(b, whoItems(), t('rail.ik'), 'end') });
+document.addEventListener('click', rememberTab, true);
 onCtx($('who'), target => target.closest('#whoBtn') ? whoItems() : null, () => t('rail.ik'));
 document.addEventListener('click', e => {
   // Rail links and in-app links (/liedjes/3 from a setlist) stay in the app.
@@ -491,6 +493,7 @@ document.addEventListener('click', e => {
   if (band() && (h === mine || h.startsWith(mine + '/'))) h = h.slice(mine.length) || '/liedjes';
   if (!a.hasAttribute('data-nav') && !/^\/(live|vandaag|liedjes|setlijsten|grepen|oefenen|opnames|planner|repetitie|afspraak|overleg|scene|band|ik|agenda|beheer|bemiddeling|aanvragen|avond|over|afspraken|nieuw)(\/|$|\?|#)/.test(h)) return;
   e.preventDefault();
+  if (a.matches('nav.rail a[data-nav]')) h = sectionHome(h);
   if (here() + location.search + location.hash !== h) history.pushState(null, '', h);
   route();
 });

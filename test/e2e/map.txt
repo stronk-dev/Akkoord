@@ -52,6 +52,15 @@ web/src/app/prefsync.ts         ALL
 test/e2e/cdp.mjs                ALL
 test/dutchleft.mjs              i18n
 test/dutchleft.json             NONE
+test/e2e/sectiontabs.mjs        SELF
+web/src/app/sectiontabs.ts      sectiontabs phonebar recfind
+web/src/app/sectionlinks.ts     sectiontabs phonebar recfind
+web/src/app/ik.ts               sectiontabs
+web/src/app/beheer.ts           sectiontabs
+web/src/app/practice.ts         sectiontabs
+web/src/app/tiers.ts            sectiontabs
+web/src/app/sceneview.ts        sectiontabs
+web/src/app/band.ts             sectiontabs
 test/e2e/browser-owner.mjs      ALL
 test/e2e/browser-clean.mjs      ALL
 test/e2e/browser.test.mjs       NONE
@@ -1540,7 +1549,7 @@ test/e2e/leren.mjs               SELF
 
 # ---- the phone bar per tier and the chat landing (U50) ----
 test/e2e/phonebar.mjs            SELF
-web/src/app/talkview.ts          phonebar
+web/src/app/talkview.ts          phonebar sectiontabs
 web/src/app/tiers.ts             phonebar
 web/src/app/main.ts              phonebar
 # ---- Band tabs (U66): Spullen checklist, Leden first row, Kroniek timeline, Podiumplan from the line-up, Pot per month ----
