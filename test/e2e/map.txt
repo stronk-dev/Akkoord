@@ -50,6 +50,8 @@ web/src/app/presencepure.ts     ALL
 web/src/app/avatar.ts           ALL walkthrough
 web/src/app/prefsync.ts         ALL
 test/e2e/cdp.mjs                ALL
+test/dutchleft.mjs              i18n
+test/dutchleft.json             NONE
 test/e2e/browser-owner.mjs      ALL
 test/e2e/browser-clean.mjs      ALL
 test/e2e/browser.test.mjs       NONE
@@ -152,7 +154,7 @@ test/e2e/reach-moment.test.mjs  NONE
 test/e2e/reach-plan.mjs         reach
 test/e2e/reach-plan.test.mjs    NONE
 test/e2e/*.mjs                  SELF
-test/e2e/song-actions.mjs       bands embed followset gig import journeys judge kant nightpage overleg pen played player practice recordings review samples signedout songrecs sources spotify tracks tracksplay
+test/e2e/song-actions.mjs       bands embed i18n followset gig import journeys judge kant nightpage overleg pen played player practice recordings review samples signedout songrecs sources spotify tracks tracksplay
 test/e2e/menus.mjs              bands walkthrough
 test/e2e/scene-check.mjs        moments prikbord jam pleinen
 test/e2e/mobile-overlays.mjs    review
