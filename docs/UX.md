@@ -347,7 +347,7 @@ page, retires the offer on this device for that band member and keeps
 
 **Measured by.** `new-first`, `new-tour`, `new-roles`, `new-recovery`, `new-next`,
 `new-install`, `new-start`, `new-invite-landing`, `new-invite-planner`, `new-planner-first`,
-`new-invite-learn`, `new-invite-set`, `vis-login`, `vis-lost-phone`, `vis-getin`, `lid-me`, `lid-account-veilig`, `lid-bar-swap`, `lid-recovery`,
+`new-invite-learn`, `new-invite-set`, `vis-login`, `vis-lost-phone`, `kwijt-hoelang`, `vis-getin`, `lid-me`, `lid-account-veilig`, `lid-bar-swap`, `lid-recovery`,
 `lid-passkey`, `lid-second-way`, `new-had-account`, `lid-link-accounts`, `lid-otherdevice`, `lid-photo`, `lid-theme`, `lid-pen`, `lid-offline`,
 `lid-video-zuinig`, `lid-embed`, `lid-spotify`, `lid-spotify-whole`, `lid-spotify-playlist`, `lid-notify`, `lid-push`,
 `lid-mail`, `lid-export`, `lid-delete`, `lid-news`, `lid-report` (step 6).
@@ -923,9 +923,11 @@ and also browsable on its own.
   gebruikersnaam en wachtwoord* form that says plainly a forgotten password
   cannot be reset (DESIGN §6.3), *Koppel dit apparaat* (shows a code and QR to
   approve on a signed-in device), *Herstelcode gebruiken* and the *Band
-  aanvragen* link. A terugkoppelcode turns the dialog into the 72-hour wait
-  (what comes back, what does not, the time), which signs the device in by
-  itself when the wait ends. It **cannot be dismissed**: Esc only closes a
+  aanvragen* link. A band reclaim or an administrator's return code starts
+  a 72-hour wait. The dialog shows what comes back, the remaining time and
+  the local due date. A playhead crosses three bars, one per day. Each
+  completed rest fades. The server signs the device in when the wait ends.
+  Email recovery skips the wait. The dialog **cannot be dismissed**: Esc only closes a
   sub-step (pairing, the password form, the form opened from the wait). After
   signing in, the requested route loads again with the band's data (a deep
   link such as `/opnames/sessie/…` keeps its path; a bare one opens in the
