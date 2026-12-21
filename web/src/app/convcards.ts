@@ -1,5 +1,4 @@
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
-import { t as musicText } from './i18n.ts';
 // Cards in a conversation: a live reference to a song, setlist, planner event
 // or recording, drawn as a rich embed (type, title, key facts, an action),
 // the way chat apps unfurl a link. What a card holds is resolved per viewer
@@ -29,7 +28,7 @@ export interface Card {
 export const KIND_ICON: Record<Card['kind'], string> = { song: 'note', setlist: 'list', event: 'calendar', recording: 'listen', sessie: 'wave', vraag: 'chat' };
 export const KIND_LABEL: Record<Card['kind'], string> = uiTable(() => ({ song: uiText('uiOverleg.liedje'), setlist: uiText('agenda.setlist'), event: uiText('firstday.event'), recording: uiText('firstcard.recording'), sessie: uiText('uiOpnames.sessie2'), vraag: 'Vraag via de bandpagina' }));
 export const EVENT_KIND: Record<string, string> = uiTable(() => ({ repetitie: uiText('uiBand.repetitie'), optreden: uiText('firstsub.gig'), anders: uiText('firstday.event') }));
-const STATUS: Record<string, string> = uiTable(() => ({ suggestie: uiText('songs.stSuggestie'), uitzoeken: uiText('songs.stUitzoeken'), get oefenen(){return musicText('songs.stOefenen')}, klaar: uiText('uiOverleg.klaar'), nietmeer: uiText('songs.stNietmeer') }));
+const STATUS: Record<string, string> = uiTable(() => ({ suggestie: uiText('songs.stSuggestie'), uitzoeken: uiText('songs.stUitzoeken'), oefenen: uiText('songs.stOefenen'), klaar: uiText('uiOverleg.klaar'), nietmeer: uiText('songs.stNietmeer') }));
 const ANSWERS: [string, string][] = uiTable(() => ([['kan', uiText('firstsub.can')], ['misschien', uiText('agenda.maybe')], ['niet', uiText('firstsub.cant')]]));
 
 export const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });

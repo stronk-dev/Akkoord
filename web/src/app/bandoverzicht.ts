@@ -1,4 +1,4 @@
-import { t as uiText, uiTable } from './i18n.ts';
+import { t as uiText, uiTable, locale } from './i18n.ts';
 import { t as pubText, tn } from './i18n.ts';
 // Band → Overzicht (/band, UX §4ad): the band as a whole in tiles. *Klaar
 // voor {dag}?* (readiness's one home, U99b: the next gig's readiness from the set's song statuses, the
@@ -32,20 +32,20 @@ export interface BandOverzicht {
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const CREW: Record<string, string> = { welcome: 'ontvangst', door: 'deur', merch: 'merch', photo: 'fotografie', sound: 'geluid', house: 'huisband', close: 'afbouw' };
 const KIND: Record<string, string> = uiTable(() => ({ optreden: uiText('firstsub.gig'), repetitie: uiText('uiBand.repetitie') }));
-const short = new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' });
-const long = new Intl.DateTimeFormat('nl-NL', { weekday: 'long' });
+const short = () => new Intl.DateTimeFormat(locale(), { weekday: 'short', day: 'numeric', month: 'short' });
+const long = () => new Intl.DateTimeFormat(locale(), { weekday: 'long' });
 const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const daysTo = (day: string, now: Date) => Math.round((+new Date(day + 'T12:00') - +new Date(localDay(now) + 'T12:00')) / 864e5);
 
 /** "vandaag", "morgen" or "vr 20 dec" (the tile's question). */
 export function readyDay(day: string, now = new Date()): string {
   const n = daysTo(day, now);
-  return n === 0 ? 'vandaag' : n === 1 ? 'morgen' : short.format(new Date(day + 'T12:00')).replace(/\./g, '');
+  return n === 0 ? uiText('firstday.today') : n === 1 ? uiText('firstbook.tomorrow') : short().format(new Date(day + 'T12:00')).replace(/\./g, '');
 }
 /** In a sentence: "vandaag", "morgen", "vrijdag" within the week, else "vr 20 dec". */
 function sayDay(day: string, now: Date): string {
   const n = daysTo(day, now);
-  return n >= 2 && n <= 6 ? long.format(new Date(day + 'T12:00')) : readyDay(day, now);
+  return n >= 2 && n <= 6 ? long().format(new Date(day + 'T12:00')) : readyDay(day, now);
 }
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const answers = (a: Readiness['avail']) => [a.kan ? `${a.kan} ${a.kan === 1 ? 'kan' : 'kunnen'}` : '', a.misschien ? `${a.misschien} misschien` : '',
@@ -55,7 +55,7 @@ const answers = (a: Readiness['avail']) => [a.kan ? `${a.kan} ${a.kan === 1 ? 'k
 export function lineupWords(r: Readiness): string {
   const l = r.lineup;
   if (!l?.parts) return '';
-  return l.complete ? 'bezetting compleet' : `mist ${l.missing.join(', ')}`;
+  return l.complete ? uiText('uiReview.lineup') : uiText('uiReview.missing', {parts:l.missing.join(', ')});
 }
 
 /** Straks's pointer to the tile (U99b): "Klaar voor vrijdag? 12 van 14", only for a gig with songs in its set. */
@@ -99,11 +99,11 @@ export function readyTile(r: Readiness | undefined, now = new Date()): Tile {
 
 /** *Leden*: faces with presence (the gallery, drawn by band.ts), the count per tier, and for lids what waits. */
 export function ledenTile(o: { gallery: string; lid: number; invaller: number; aanhang: number; online: number; waiting?: number }): Tile {
-  const tiers = [plural(o.lid, 'lid', 'leden'), o.invaller ? plural(o.invaller, 'invaller', 'invallers') : '', o.aanhang ? `${o.aanhang} aanhang` : ''].filter(Boolean).join(' · ');
+  const tiers = ledenSum({...o, waiting:0});
   return {
     id: 'bLedenTile', title: uiText('bandtab.leden'), wide: true, href: '/band/leden',
     value: tiers,
-    lines: [o.online ? `${o.online} online` : '', o.waiting ? `${o.waiting} ${o.waiting === 1 ? 'wacht' : 'wachten'} op jullie` : ''].filter(Boolean),
+    lines: [o.online ? uiText('uiReview.online', {n:o.online}) : '', o.waiting ? tn('uiReview.pending', o.waiting) : ''].filter(Boolean),
     extra: `<ul class="gallery bfaces" id="bGallery">${o.gallery}</ul>`,
     more: o.waiting ? { href: '/band/leden#wacht', label: uiText('firstday.decide') } : undefined,
   };
@@ -114,10 +114,10 @@ export function yearTile(y: BandOverzicht['year']): Tile {
   const nothing = !y.gigs && !y.sessions && !y.songs;
   return {
     id: 'bYear', title: `${uiText('uiBand.ditJaar')}${y.year})`, href: '/band/statistiek',
-    value: nothing ? uiText('uiBand.nogNietsGespeeld') : plural(y.gigs, 'optreden', 'optredens'),
+    value: nothing ? uiText('uiBand.nogNietsGespeeld') : tn('uiReview.gigs',y.gigs),
     lines: nothing ? [uiText('uiBand.watJullieSpelenKomtHier')] : [
-      [y.sessions ? plural(y.sessions, 'repetitie', 'repetities') : '', y.songs ? plural(y.songs, 'liedje', 'liedjes') + ' gespeeld' : ''].filter(Boolean).join(' · '),
-      y.top && (y.top_n ?? 0) > 1 ? `meest: ${y.top}` : '',
+      [y.sessions ? tn('uiReview.sessions',y.sessions) : '', y.songs ? tn('uiReview.songs',y.songs) : ''].filter(Boolean).join(' · '),
+      y.top && (y.top_n ?? 0) > 1 ? uiText('uiReview.favourite',{song:y.top}) : '',
     ].filter(Boolean),
   };
 }
@@ -134,9 +134,9 @@ export function releasesTile(x: NonNullable<BandOverzicht['releases']>): Tile {
 /** *Plan en opslag* (lid). It opens Instellingen → Plan en gebruik. */
 export function planTile(p: NonNullable<BandOverzicht['plan']>): Tile {
   return {
-    id: 'bPlanTile', title: 'Plan en opslag', href: '/band/instellingen#plan',
+    id: 'bPlanTile', title: uiText('uiReview.plan'), href: '/band/instellingen#plan',
     value: p.label,
-    lines: [`${bytes(p.storage)}${p.storage_max ? ' van ' + bytes(p.storage_max) : ''}`, p.max_members ? `${p.members} ${uiText('uiBand.van')} ${p.max_members} leden` : ''].filter(Boolean),
+    lines: [`${bytes(p.storage)}${p.storage_max ? ' ' + uiText('uiBand.van') + ' ' + bytes(p.storage_max) : ''}`, p.max_members ? uiText('uiReview.limit',{n:p.members,m:p.max_members}) : ''].filter(Boolean),
   };
 }
 
@@ -157,13 +157,13 @@ export function overviewTiles(o: BandOverzicht | null, leden: Parameters<typeof 
 
 /** Leden: "5 leden · 2 invallers · 1 wacht" (wacht only for whoever sees what waits). */
 export function ledenSum(o: { lid: number; invaller: number; aanhang: number; waiting?: number }): string {
-  return [plural(o.lid, 'lid', 'leden'), o.invaller ? plural(o.invaller, 'invaller', 'invallers') : '', o.aanhang ? `${o.aanhang} aanhang` : '',
-    o.waiting ? `${o.waiting} ${o.waiting === 1 ? 'wacht' : 'wachten'}` : ''].filter(Boolean).join(' · ');
+  return [tn('uiReview.members',o.lid), o.invaller ? tn('uiReview.guests',o.invaller) : '', o.aanhang ? uiText('uiReview.fans',{n:o.aanhang}) : '',
+    o.waiting ? tn('uiReview.waiting', o.waiting) : ''].filter(Boolean).join(' · ');
 }
 
 /** Pot: the band's cash for whoever sees the whole ledger, else the viewer's own balance. */
 export function potSum(p: { kas: number; limited?: boolean; balances: { member: number; balance: number }[] }, me: number): string {
-  if (!p.limited) return `In kas ${euro(p.kas)}`;
+  if (!p.limited) return uiText('uiReview.cash', {total:euro(p.kas)});
   const b = p.balances.find(x => x.member === me)?.balance ?? 0;
   return b === 0 ? uiText('uiBand.jijStaatQuitte') : `${uiText('uiBand.jij')} ${balanceText(b)}`;
 }
@@ -180,18 +180,18 @@ export function gearSum(items: { retired: boolean; loans: { state: string }[] | 
   const live = items.filter(i => !i.retired);
   if (!live.length) return uiText('uiBand.nogNietsZetGearIn');
   const out = live.filter(i => (i.loans ?? []).some(l => l.state === 'out')).length;
-  return [plural(live.length, 'ding', 'dingen'), out ? `${out} uitgeleend` : ''].filter(Boolean).join(' · ');
+  return [tn('uiReview.items',live.length), out ? uiText('uiReview.lent',{n:out}) : ''].filter(Boolean).join(' · ');
 }
 
 /** Bandpagina: what others see, from the releases the lid's Overzicht counts. */
 export function paginaSum(r: BandOverzicht['releases'] | undefined): string {
   if (!r?.live) return uiText('uiBand.watAnderenVanDeBand');
   // The Releases tile steps aside on a phone, so this line carries the activity indicator (U29).
-  return [tn('publish.total', r.live), r.public ? `${r.public} openbaar` : uiText('uiBand.nietsOpenbaar'), weekTileLine(r.week_plays)].filter(Boolean).join(' · ');
+  return [tn('publish.total', r.live), r.public ? uiText('uiReview.public',{n:r.public}) : uiText('uiBand.nietsOpenbaar'), weekTileLine(r.week_plays)].filter(Boolean).join(' · ');
 }
 
 /** Bandinstellingen: the plan and storage for a lid, else what the tab holds. */
 export function instSum(p: BandOverzicht['plan'] | undefined): string {
   if (!p) return uiText('uiBand.naamToegangEnJeGegevens');
-  return `${p.label} · ${bytes(p.storage)}${p.storage_max ? ' van ' + bytes(p.storage_max) : ''}`;
+  return `${p.label} · ${bytes(p.storage)}${p.storage_max ? ' ' + uiText('uiBand.van') + ' ' + bytes(p.storage_max) : ''}`;
 }

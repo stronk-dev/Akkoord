@@ -1,5 +1,4 @@
 import { t as uiText, uiAttribute, uiTable } from './i18n.ts';
-import { t as musicText } from './i18n.ts';
 // Statistiek (/band/statistiek): what the band played, the year in short with
 // the mascot, gigs per month, repertoire keys and chords, and the played log
 // itself (edit / delete). Everything is derived from band data in the browser.
@@ -13,7 +12,7 @@ import { playedLog, bandSongs, songBodies, markPlayed, onPlayed, refreshPlayed, 
 
 let host: HTMLElement | null = null;
 let seq = 0;
-const STATUS: Record<string, string> = uiTable(() => ({ suggestie: uiText('songs.stSuggestie'), uitzoeken: uiText('songs.stUitzoeken'), get oefenen(){return musicText('songs.stOefenen')}, klaar: uiText('uiOverleg.klaar'), nietmeer: uiText('songs.stNietmeer') }));
+const STATUS: Record<string, string> = uiTable(() => ({ suggestie: uiText('songs.stSuggestie'), uitzoeken: uiText('songs.stUitzoeken'), oefenen: uiText('songs.stOefenen'), klaar: uiText('uiOverleg.klaar'), nietmeer: uiText('songs.stNietmeer') }));
 const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 
 /** Show the stats page inside `el` (the Band view); hides the view's other content. */
