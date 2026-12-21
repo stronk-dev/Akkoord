@@ -1542,7 +1542,7 @@ test/e2e/leren.mjs               SELF
 
 # ---- the phone bar per tier and the chat landing (U50) ----
 test/e2e/phonebar.mjs            SELF
-web/src/app/talkview.ts          phonebar
+web/src/app/talkview.ts          phonebar sectiontabs
 web/src/app/tiers.ts             phonebar
 web/src/app/main.ts              phonebar
 # ---- Band tabs (U66): Spullen checklist, Leden first row, Kroniek timeline, Podiumplan from the line-up, Pot per month ----
