@@ -3314,8 +3314,13 @@ UX in docs/UX.md §4k.
   song, must start with `%PDF-`), served inline with `frame-ancestors
   'self'`. Band-only (not in the aanhang allowlist). Not counted in the
   storage plan yet; Litestream backs them up with the database.
-- `stage_plots`: one per band, a JSON body (items with kind/label/x/y in
-  percent, inputs, note) with a revision number; a save on a stale rev gets
+- `stage_plots` (migration 0159): one per band plus edited gig copies.
+  `GET /api/stageplot?event=ID` inherits the band plan with the date's
+  players. The first edit checks `band_rev`. Further edits check the copy's
+  `rev`. A reset on the current revision removes only the gig copy.
+  Person spots follow the main role and keep monitor and input edits by
+  place, role and channel index. The JSON body (items with kind/label/x/y in
+  percent, inputs, note) has a revision number. A save on a stale rev gets
   409 with the current plot. `stage_plot_links`: hashed tokens with a
   public ref, revocable. `/podiumplan/{token}` is server-rendered HTML with
   `default-src 'none'`, no script, no-store, noindex; it shows nothing but
@@ -3329,7 +3334,7 @@ UX in docs/UX.md §4k.
   public draaiboek part (times, address, parking) and the place; the contact
   and phone, the catering, the stage plot and the setlist's song titles only
   when ticked (each off by default). Never song text, the event note,
-  draaiboek notes or member names. It answers 404 once revoked, when the gig is no longer confirmed or
+  draaiboek notes or member lists. Shared stage plots include first-name labels and roles. It answers 404 once revoked, when the gig is no longer confirmed or
   deleted, and after the day following the gig (server time).
 - `lesson_brief_links`, `lesson_brief_takes` (migration 0117): the
   *Lesbrief*, one setlist shared with the pupils and parents of a teacher's

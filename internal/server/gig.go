@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -187,33 +188,48 @@ func (s *server) deleteSongFile(w http.ResponseWriter, r *http.Request) {
 
 // Kinds of positions on the plot, with their Dutch names (the public page).
 var plotKinds = map[string]string{
-	"zang": "Zang", "gitaar": "Gitaar", "bas": "Bas", "drums": "Drums", "toetsen": "Toetsen", "blazers": "Blazers",
+	"persoon": "Muzikant",
+	"zang":    "Zang", "gitaar": "Gitaar", "bas": "Bas", "drums": "Drums", "toetsen": "Toetsen", "blazers": "Blazers",
 	"mic": "Microfoon", "monitor": "Monitor", "di": "DI", "stroom": "Stroom", "versterker": "Versterker", "overig": "Overig",
 }
 
 type plotItem struct {
-	K string  `json:"k"`
-	L string  `json:"l,omitempty"`
-	X float64 `json:"x"` // 0..100, % of the width
-	Y float64 `json:"y"` // 0..100, % of the depth (0 = back of the stage)
+	M       int64    `json:"m,omitempty"`
+	Anchor  int64    `json:"anchor,omitempty"`
+	Roles   []string `json:"roles,omitempty"`
+	Omitted []string `json:"omitted,omitempty"`
+	For     string   `json:"for,omitempty"`
+	Out     bool     `json:"out,omitempty"`
+	Monitor string   `json:"monitor,omitempty"`
+	K       string   `json:"k"`
+	L       string   `json:"l,omitempty"`
+	X       float64  `json:"x"` // 0..100, % of the width
+	Y       float64  `json:"y"` // 0..100, % of the depth (0 = back of the stage)
 }
 
 type plotInput struct {
-	Ch    int    `json:"ch"`
-	Src   string `json:"src,omitempty"`
-	Mic   string `json:"mic,omitempty"`
-	Stand string `json:"stand,omitempty"`
-	Note  string `json:"note,omitempty"`
+	Who    string     `json:"who,omitempty"`
+	Edited bool       `json:"edited,omitempty"`
+	Ref    *sourceRef `json:"src_ref,omitempty"`
+	Out    bool       `json:"out,omitempty"`
+	Ch     int        `json:"ch"`
+	Src    string     `json:"src,omitempty"`
+	Mic    string     `json:"mic,omitempty"`
+	Stand  string     `json:"stand,omitempty"`
+	Note   string     `json:"note,omitempty"`
 }
 
 type plotBody struct {
-	Items  []plotItem  `json:"items"`
-	Inputs []plotInput `json:"inputs"`
-	Note   string      `json:"note,omitempty"`
+	Auto    bool        `json:"auto,omitempty"`
+	Removed []sourceRef `json:"removed,omitempty"`
+	House   bool        `json:"house,omitempty"`
+	Items   []plotItem  `json:"items"`
+	Inputs  []plotInput `json:"inputs"`
+	Note    string      `json:"note,omitempty"`
 }
 
 func (b *plotBody) clean() string {
-	if len(b.Items) > 120 || len(b.Inputs) > 96 {
+	if len(b.Items) > 120 || len(b.Inputs) > 128 || len(b.Removed) > 128 {
 		return "too many positions or inputs"
 	}
 	if b.Items == nil {
@@ -231,9 +247,24 @@ func (b *plotBody) clean() string {
 			return "position out of range"
 		}
 		it.L = cleanName(it.L, 40)
+		it.Monitor = cleanName(it.Monitor, 100)
+		if it.K == "persoon" {
+			if !b.Auto || len(it.Roles) > store.LineupMax || len(it.Omitted) > store.LineupMax {
+				return "invalid person"
+			}
+			if it.Anchor == 0 {
+				it.Anchor = it.M
+			}
+		}
+
 	}
 	for i := range b.Inputs {
 		in := &b.Inputs[i]
+		in.Who = cleanName(in.Who, 40)
+		if in.Ref != nil {
+			in.Ref.Role = cleanName(in.Ref.Role, 40)
+		}
+
 		if in.Ch < 0 || in.Ch > 256 {
 			return "bad channel"
 		}
@@ -248,42 +279,81 @@ func (b *plotBody) clean() string {
 	return ""
 }
 
-func (s *server) plotOut(r *http.Request, p store.StagePlot) map[string]any {
-	links, _ := s.st.PlotLinks(r.Context(), member(r).Workspace.ID)
-	return map[string]any{"body": p.Body, "rev": p.Rev, "by": p.By, "updated_at": p.UpdatedAt, "links": links}
-}
-
-func (s *server) getStagePlot(w http.ResponseWriter, r *http.Request) {
-	p, err := s.st.StagePlot(r.Context(), member(r).Workspace.ID)
+func (s *server) plotReply(w http.ResponseWriter, r *http.Request, event int64, p store.StagePlot, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	stale := errors.Is(err, store.ErrStale)
+	if err != nil && !stale {
+		serverErr(w, err)
+		return
+	}
+	ws := member(r).Workspace.ID
+	body, fill, err := s.stageBody(r.Context(), ws, event, p)
 	if err != nil {
 		serverErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.plotOut(r, p))
+	out := map[string]any{"body": body, "fill": fill, "rev": p.Rev, "band_rev": p.BandRev, "own": p.Own, "day": p.Day, "by": p.By, "updated_at": p.UpdatedAt}
+	if event == 0 {
+		links, err := s.st.PlotLinks(r.Context(), ws)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		out["links"] = links
+	}
+	if stale {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": out})
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func plotEvent(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	q := r.URL.Query()
+	if !q.Has("event") {
+		return 0, true
+	}
+	id, err := strconv.ParseInt(q.Get("event"), 10, 64)
+	if err != nil || id <= 0 {
+		writeErr(w, 400, "bad event")
+		return 0, false
+	}
+	return id, true
+}
+
+func (s *server) getStagePlot(w http.ResponseWriter, r *http.Request) {
+	event, ok := plotEvent(w, r)
+	if !ok {
+		return
+	}
+	p, err := s.st.GigPlot(r.Context(), member(r).Workspace.ID, event)
+	s.plotReply(w, r, event, p, err)
 }
 
 func (s *server) putStagePlot(w http.ResponseWriter, r *http.Request) {
+	event, ok := plotEvent(w, r)
+	if !ok {
+		return
+	}
 	var req struct {
-		Body plotBody `json:"body"`
-		Rev  int64    `json:"rev"`
+		Body    plotBody `json:"body"`
+		Rev     int64    `json:"rev"`
+		BandRev int64    `json:"band_rev"`
+		Reset   bool     `json:"reset"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if msg := req.Body.clean(); msg != "" || req.Rev < 0 {
+	if msg := req.Body.clean(); msg != "" || req.Rev < 0 || (req.Reset && event == 0) {
 		writeErr(w, http.StatusBadRequest, msg+" (or bad rev)")
 		return
 	}
 	body, _ := json.Marshal(req.Body)
-	p, err := s.st.SaveStagePlot(r.Context(), member(r), req.Rev, body)
-	switch {
-	case errors.Is(err, store.ErrStale):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "stale", "current": s.plotOut(r, p)})
-	case err != nil:
-		serverErr(w, err)
-	default:
-		writeJSON(w, http.StatusOK, s.plotOut(r, p))
-	}
+	p, err := s.st.SaveGigPlot(r.Context(), member(r), event, req.Rev, req.BandRev, body, req.Reset)
+	s.plotReply(w, r, event, p, err)
 }
 
 func (s *server) createPlotLink(w http.ResponseWriter, r *http.Request) {
@@ -332,8 +402,11 @@ func (s *server) publicPlot(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, err)
 		return
 	}
-	var b plotBody
-	json.Unmarshal(p.Body, &b)
+	b, _, err := s.stageBody(r.Context(), ws.ID, 0, p)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	io.WriteString(w, plotPage(ws.Name, b, p.UpdatedAt))
 }
@@ -347,6 +420,17 @@ h1{font:800 24px Archivo,Inter,system-ui,sans-serif;margin:0 0 4px}.sub{color:#6
 .it b{display:block;font-size:10px;text-transform:uppercase;color:#6b645c;letter-spacing:.05em}
 table{border-collapse:collapse;width:100%;margin-top:6px}th,td{border:1px solid #d8d2ca;padding:4px 8px;text-align:left}th{background:#f6f3ef}
 .note{white-space:pre-wrap;border-left:3px solid #e2462c;padding-left:10px}.foot{color:#6b645c;font-size:12px;margin-top:18px}
+.it.k-persoon{min-height:44px;display:grid;align-content:center;max-width:28%;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box;line-height:1.15}
+.it.k-persoon b{font-size:13px;color:inherit;text-transform:none}.out,del{color:#70685e;text-decoration:line-through}
+.plotPeople{list-style:none;padding:0}.plotPeople li{padding:.35rem 0;border-bottom:1px solid #ddd}
+@media screen and (max-width:680px){
+.stage{aspect-ratio:4/3}.it.k-persoon{font-size:10px;padding:2px;max-height:22%;overflow:hidden}
+.it.k-persoon b{font-size:12px}.it.k-persoon .parts{display:none}
+.channels,.channels tbody{display:block}.channels thead{position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}
+.channels tr{display:grid;grid-template-columns:2.2em minmax(0,1.3fr) minmax(0,1fr);margin:8px 0;border:1px solid #bdb8b1;border-radius:8px;padding:6px;break-inside:avoid}
+.channels td{border:0;overflow-wrap:anywhere;padding:2px}.channels td:first-child{grid-row:span 3;font-weight:bold;font-size:18px}
+.channels td:nth-child(2),.channels td:nth-child(3){font-weight:bold}.channels td:last-child{grid-column:2/-1}
+}
 @media print{body{padding:0}.foot{display:none}}
 `
 
@@ -370,27 +454,69 @@ func plotPage(band string, b plotBody, updated int64) string {
 func plotSection(b plotBody) string {
 	e := html.EscapeString
 	var sb strings.Builder
-	sb.WriteString(`<div class="stage" role="img" aria-label="Podium, publiek onderaan">`)
+	var stage, people strings.Builder
+	stage.WriteString(`<div class="stage" role="img" aria-label="Podium, publiek onderaan">`)
 	for _, it := range b.Items {
 		name := plotKinds[it.K]
 		if name == "" {
 			continue
 		}
 		label := e(name)
-		if it.L != "" {
+		class := "it k-" + e(it.K)
+		if it.K == "persoon" {
+			var channels []string
+			for _, in := range b.Inputs {
+				if !in.Out && in.Ch > 0 && in.Ref != nil && in.Ref.M == it.Anchor && slices.Contains(it.Roles, in.Ref.Role) {
+					channels = append(channels, strconv.Itoa(in.Ch))
+				}
+			}
+			label = `<b>` + e(it.L) + `</b> <span class="parts">` + e(strings.Join(it.Roles, " · ")) + `</span>`
+			if len(channels) > 0 {
+				label += ` <span>` + strings.Join(channels, ", ") + `</span>`
+			}
+			if it.Out {
+				class += " out"
+			}
+			people.WriteString(`<li>`)
+			if it.Out {
+				people.WriteString(`<del>` + label + `</del> · niet deze avond`)
+			} else {
+				people.WriteString(label)
+			}
+			if it.For != "" {
+				people.WriteString(" · voor " + e(it.For))
+			}
+			if len(it.Omitted) > 0 {
+				people.WriteString(` · <del>` + e(strings.Join(it.Omitted, " · ")) + `</del> niet deze avond`)
+			}
+			if it.Monitor != "" {
+				people.WriteString(" · Monitor " + e(it.Monitor))
+			}
+			people.WriteString(`</li>`)
+		} else if it.L != "" {
 			label = `<b>` + e(name) + `</b>` + e(it.L)
 		}
-		sb.WriteString(fmt.Sprintf(`<div class="it k-%s" style="left:%.2f%%;top:%.2f%%">%s</div>`, e(it.K), it.X, it.Y, label))
+		stage.WriteString(fmt.Sprintf(`<div class="%s" style="left:%.2f%%;top:%.2f%%">%s</div>`, class, it.X, it.Y, label))
 	}
-	sb.WriteString(`</div><div class="front">PUBLIEK</div>`)
+	stage.WriteString(`</div><div class="front">PUBLIEK</div>`)
+	if people.Len() > 0 {
+		sb.WriteString(`<h2>Per persoon</h2><ul class="plotPeople">` + people.String() + `</ul>`)
+	}
+	sb.WriteString(stage.String())
+	if b.House {
+		sb.WriteString(`<p>De zaal verzorgt de drummicrofoons.</p>`)
+	}
 	if len(b.Inputs) > 0 {
-		sb.WriteString(`<h2>Inputlijst</h2><table><thead><tr><th>Kanaal</th><th>Bron</th><th>Mic / DI</th><th>Statief</th><th>Opmerking</th></tr></thead><tbody>`)
+		sb.WriteString(`<h2>Inputlijst</h2><table class="channels"><thead><tr><th>Kanaal</th><th>Bron</th><th>Wie</th><th>Mic / DI</th><th>Statief</th><th>Opmerking</th></tr></thead><tbody>`)
 		for _, in := range b.Inputs {
-			ch := ""
+			class, ch := "", ""
 			if in.Ch > 0 {
 				ch = strconv.Itoa(in.Ch)
 			}
-			sb.WriteString(`<tr><td>` + ch + `</td><td>` + e(in.Src) + `</td><td>` + e(in.Mic) + `</td><td>` + e(in.Stand) + `</td><td>` + e(in.Note) + `</td></tr>`)
+			if in.Out {
+				class = "out"
+			}
+			sb.WriteString(`<tr class="` + class + `"><td>` + ch + `</td><td>` + e(in.Src) + `</td><td>` + e(in.Who) + `</td><td>` + e(in.Mic) + `</td><td>` + e(in.Stand) + `</td><td>` + e(in.Note) + `</td></tr>`)
 		}
 		sb.WriteString(`</tbody></table>`)
 	}

@@ -23,6 +23,7 @@ What bands see in the app is not listed here.
   keep their existing times and places. Check those against the agreement
   on the gig before changing them, as a move invalidates crew assignments.
 - Migration `0158_person_roles` adds the main role and voice requirement to standing and date parts. Profile and band edits share usual roles. The planner accepts base slots to detect conflicting edits and records a notice and audit entry for changes to another member.
+- Migration 0159 allows an edited stage plan per gig. The plot, printout and optional briefing section follow the line-up and retain channel edits.
 
 - Migration 0153 tracks a 480p playback copy in `media.low_copy`. Local and linked `mstream` workers can produce it, served at `v=z` with the same visibility and range support as the regular video.
 - Machines previews the space, copies, exceptions and rollback for a recording storage change. Keeping originals only on a linked machine requires a fresh preview and explicit backup confirmation.
