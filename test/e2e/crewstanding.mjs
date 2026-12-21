@@ -36,6 +36,7 @@ export async function regularCrew({base,h,g,day,wait,press,capture}) {
   check(await h.until("return !document.querySelector('[data-seat-action=accept]')&&!!document.querySelector('[data-seat-action=remove]')"),'host approves seat');
   const own=await read(g);
   check(own.seats.length===1 && own.gigs.some(e=>e.event===gig.id&&!e.shared&&!e.plot)&&!own.jobs?.length,'seat gives dates without automatic assignment or plot',own);
+  await request(h,'PUT','/api/planner/events/'+gig.id+'/needs',{rev:0,op:{op:'extra',item:{k:'monitor',n:3}}});
   await enter();
   await press(h,'create');
   await h.type('#crewRole','sound');
@@ -52,6 +53,8 @@ export async function regularCrew({base,h,g,day,wait,press,capture}) {
   await wait(g,plan);
   const url=await g.ev(`return document.querySelector('${plan}').getAttribute('href')`);
   check(await g.ev(`return (await fetch('${url}')).ok&&!crewBody.innerText.includes('Linde')`),'only the selected gig’s technical plan is accessible');
+  await g.click('[data-tech-gear] summary');
+  check(await g.until("return document.querySelector('[data-tech-gear]')?.innerText.includes('3 × monitors') && crewBody.innerText.includes('tekort 3')"),'technical release shows the gig’s missing equipment');
   await capture(g,'regular');
   await h.send('Page.bringToFront');
   await press(h,'ask');

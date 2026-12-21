@@ -1461,6 +1461,7 @@
   "crewSeat.unshare": "Freigabe beenden",
   "crewSeat.scope": "{name} sieht Bühnenplan und Ausstattung für diesen Auftritt. Das bestätigt keine Aufgabe.",
   "crewSeat.shared": "Technik freigegeben",
+  "crewSeat.counts": "Vor Ort {room} · fehlen {open}",
   "crewSeat.noGear": "Noch keine Ausrüstung geteilt",
   "crewSeat.overlap": "Zeitgleich mit einem anderen Auftritt",
   "myCrew.title": "Meine Aufgaben",

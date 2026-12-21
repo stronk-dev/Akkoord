@@ -52,6 +52,18 @@ export function crewInbox() {
 export function myCrew() { openBoard() }
 export function openCrew(e:Gig, job:number) { openBoard({id:e.id,rev:e.rev,caption:when(e)},job) }
 
+interface GearLine {label:string;n:number;room:number;open:number}
+function equipment(seat:number,event:number) {
+  return `<details data-tech-gear="/api/me/crew/seats/${seat}/events/${event}/gear"><summary>${t('daypanel.gear')}</summary><div role="status"></div></details>`;
+}
+async function loadEquipment(box:HTMLDetailsElement) {
+  const who=owner();
+  const result=await api<GearLine[]>('GET',box.dataset.techGear!,undefined,true);
+  if (!box.open||!box.isConnected||owner()!==who) return;
+  box.querySelector('div')!.innerHTML=!result.ok?t('uiBand.takenLadenLuktNuNiet'):
+    result.j.length?result.j.map(l=>`<p><b>${l.n} × ${esc(l.label)}</b> · ${t('crewSeat.counts',{room:l.room,open:l.open})}</p>`).join(''):t('crewSeat.noGear');
+}
+
 function details(j:Job) {
   const rows = Object.entries(times).filter(([k])=>j.times?.[k]);
   const path = j.seat?'/api/me/crew/'+j.id:bp('/api/crew/'+j.id);
@@ -59,6 +71,7 @@ function details(j:Job) {
     ${j.contact ? `<p><b>${uiText('firstcard.contactButton')}</b> · ${esc(j.contact)}</p>` : ''}
     ${rows.length ? `<dl>${rows.map(([k,label])=>`<div><dt>${label}</dt><dd>${esc(j.times![k])}</dd></div>`).join('')}</dl>` : ''}
     ${j.titles?.length ? `<details><summary>${uiText('uiBand.setlijst')} ${j.titles.length}</summary><ol>${j.titles.map(t=>`<li>${esc(t)}</li>`).join('')}</ol></details>` : ''}
+    ${j.seat&&j.event&&j.role==='sound'?equipment(j.seat,j.event):''}
     ${j.plot ? `<a target="_blank" rel="noopener noreferrer" href="${path}/plot">${icon('layout')} ${uiText('uiBand.podiumplanEnPriklijst')}</a>` : ''}
     ${(j.media??[]).map(a=>`<a target="_blank" rel="noopener noreferrer" href="${path}/media/${a.id}">${icon(a.video?'video':'image')} ${esc(a.name)}</a>`).join('')}`;
 }
@@ -191,11 +204,11 @@ function openBoard(event?:EventRef, target=0, token='', standing=false) {
     const list=board.jobs.filter(j=>!filter||j.seat===filter).map(j=>({day:j.day+j.start,card:(overlap(j)?`<strong>${t('crewSeat.overlap')}</strong>`:'')+jobCard(j,false,true)}));
     for (const g of gigs) {
       const job=board.jobs.find(j=>j.seat===g.seat&&j.event===g.event);
-      if (job&&!g.shared) continue;
+      if (job&&(!g.shared||job.mine==='confirmed')) continue;
       const link='/api/me/crew/seats/'+g.seat+'/events/'+g.event+'/plot';
       list.push({day:g.day+g.start,card:`<article><b>${esc(g.band)}</b>${esc(when(g))}${!job&&overlap(g)?`<strong>${t('crewSeat.overlap')}</strong>`:''}
         ${g.shared?`<span>${t('crewSeat.shared')}</span>${g.plot?`<a href="${link}" target="_blank" rel="noopener noreferrer">${t('uiBand.podiumplanEnPriklijst')}</a>`:''}
-        <small>${t('crewSeat.noGear')}</small>`:`<small>${t('crewSeat.notAsked')}</small>`}</article>`});
+        ${equipment(g.seat,g.event)}`:`<small>${t('crewSeat.notAsked')}</small>`}</article>`});
     }
     const picker=seats.length?`<select id="crewBandFilter" aria-label="${t('crewSeat.all')}"><option value="0">${t('crewSeat.all')}</option>
       ${seats.map(s=>`<option value="${s.id}" ${filter===s.id?'selected':''}>${esc(s.band)}</option>`).join('')}</select>`:'';
@@ -274,6 +287,9 @@ function openBoard(event?:EventRef, target=0, token='', standing=false) {
     body.innerHTML = `${intro}${tech}<div class="crewActions"><p class="small">${explanation}</p>${host?button('create',icon('plus')+` ${uiText('uiBand.taakPlaatsen')}`,true):''}</div>
       ${!event&&!token?schedule(view):jobs.length ? jobs.map(j=>jobCard(j,host,!event,seats)).join('') :
       `<p>${event?uiText('uiBand.voorDitOptredenZijnNog'):t('myCrew.empty')}</p>`}`;
+    for (const box of body.querySelectorAll<HTMLDetailsElement>('[data-tech-gear]')) {
+      box.ontoggle=()=>{if(box.open)void loadEquipment(box);else box.querySelector('div')!.replaceChildren()};
+    }
     const picker=body.querySelector<HTMLSelectElement>('#crewBandFilter');
     if (picker) picker.onchange=()=>{filter=Number(picker.value);draw();$('crewBandFilter')?.focus()};
     const card = (id:number)=>body.querySelector<HTMLElement>(`[data-crew-job="${id}"]`);
@@ -330,7 +346,10 @@ function openBoard(event?:EventRef, target=0, token='', standing=false) {
     if (end<=Date.now()) { unavailable(uiText('uiBand.dezeTaakIsVerlopen'),true); return }
     if (end-Date.now()<2147483647) expiry = window.setTimeout(()=>{hide(); draft=link=undefined; void refresh()},end-Date.now()+1);
     // Keep an active editor and keyboard focus intact on routine rechecks.
-    if (!note && JSON.stringify(view)===JSON.stringify(b)) return;
+    if (!note && JSON.stringify(view)===JSON.stringify(b)) {
+      for (const box of body.querySelectorAll<HTMLDetailsElement>('[data-tech-gear][open]')) void loadEquipment(box);
+      return;
+    }
     view = b;
     draw(note);
   }
