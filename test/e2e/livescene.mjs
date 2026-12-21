@@ -193,7 +193,7 @@ try{
     await call(listener,'PUT','/api/me/settings',{...prefs,settings:{...prefs.settings,lang}});
     await listener.go('/live/'+show);
     check(await listener.until(`const view=document.querySelector('#vLive');return document.documentElement.lang==='${lang}'&&view?.innerText.includes('${ending}')&&
-      /[0-2][0-9]:[0-5][0-9]/.test(view.innerText)&&!/[0-9]{4}-[0-9]{2}-[0-9]{2}|AM|PM|[0-9]+:[0-9]+:[0-9]+/.test(view.innerText)`,3000),lang+' signed-in viewer uses a short local time');
+      /[0-2][0-9]:[0-5][0-9]/.test(view.innerText)&&!/[0-9]{4}-[0-9]{2}-[0-9]{2}|AM|PM|[0-9]+:[0-9]+:[0-9]+/.test(view.innerText)`,3000),lang+' signed-in viewer uses a short local time',await listener.ev(`return [document.documentElement.lang,document.querySelector('#vLive')?.innerText]`));
     await listener.send('Page.navigate',{url:base+replay});
     check(await listener.until(`return location.pathname==='${replay}'&&document.documentElement.lang==='${lang}'&&document.querySelector('#watch')?.textContent==='${play}'&&
       document.querySelector('#details')?.innerText.includes('${ending}')&&!/[0-9]{4}-[0-9]{2}-[0-9]{2}|AM|PM|[0-9]+:[0-9]+:[0-9]+/.test(document.body.innerText)`,3000),lang+' replay keeps the account language and short time');
