@@ -61,7 +61,7 @@ if (process.env.AKKOORD_E2E_RUNNER && process.env.AUDIT_SELECTED !== '1') {
   close();
   await new Promise(() => {});
 }
-const DEFAULTS = { rows: 'rotate', actions: 3, discover: 2, conc: 3, deadline: 20, limit: 60, shots: 1, destructive: 0 };
+const DEFAULTS = { rows: 'rotate', actions: 6, discover: 25, conc: 3, deadline: 72, limit: 0, shots: 1, destructive: 0 };
 const env = (k, d) => process.env[k] ?? d;
 const OPT = {
   rows: env('AUDIT_ROWS', DEFAULTS.rows),
@@ -344,12 +344,14 @@ function judge(ctx, probe, events) {
   const out = [];
   const add = (type, detail, extra = {}) => out.push({ ...base, type, detail, ...extra });
   const offline = config.net === 'offline';
-  for (const e of events) {
+  const once = new Map();
+  for (const e of events) { const k = e.kind + '|' + (e.text || e.url || '') + '|' + (e.status || ''); if (once.has(k)) once.get(k).n++; else once.set(k, { ...e, n: 1 }) }
+  for (const e of once.values()) {
     if (e.kind === 'failing-injected') continue;
     if (offline && (e.kind === 'request-failed' || e.kind === 'console-error')) continue;
     if (config.prof === 'failing' && e.url && INTEGRATION.test(new URL(e.url, BASE).pathname)) continue;
     if (e.kind === 'console-error' && /Failed to load resource/.test(e.text)) continue; // the network event has it
-    add(e.kind, e.text || `${e.method || ''} ${e.url ? new URL(e.url, BASE).pathname : ''} ${e.status || e.err || ''}`.trim());
+    add(e.kind, e.text || `${e.method || ''} ${e.url ? new URL(e.url, BASE).pathname : ''} ${e.status || e.err || ''}`.trim(), e.n > 1 ? { count: e.n } : {});
   }
   if (!probe) { add('render-blank', 'no probe result (navigation or evaluation failed)'); return out }
   if (probe.view === 'vGone' && surface.id !== 'gone') add('dead-link', `${path} opens the page-not-found view`, { from: ctx.from });
@@ -473,23 +475,24 @@ async function activate(p, role, surface, path, config) {
 async function keyboard(p, role, surface, path, config, focusable) {
   if (!focusable) return;
   await p.ev(`document.activeElement?.blur();window.scrollTo(0,0)`).catch(() => {});
-  const seen = new Set(); let ring = 0, inView = 0;
+  const seen = new Set(); let ring = 0, inView = 0, repeat = '';
   const max = Math.min(60, focusable + 10);
   for (let i = 0; i < max; i++) {
     await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
     await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
     const f = await p.ev(`const e=document.activeElement;if(!e||e===document.body)return null;if(!e.dataset.auditKey)e.dataset.auditKey=String(Math.random()).slice(2,9);
       const s=getComputedStyle(e);const v=document.querySelector('.view.active');
-      return {k:e.dataset.auditKey,inView:!v||v.contains(e),ring:(s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>0)||s.boxShadow!=='none'}`).catch(() => null);
+      const t=(e.getAttribute('aria-label')||e.innerText||e.id||e.tagName).replace(/\s+/g,' ').trim().slice(0,40);
+      return {k:e.dataset.auditKey,t:e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+' "'+t+'"',inView:!v||v.contains(e),ring:(s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>0)||s.boxShadow!=='none'}`).catch(() => null);
     if (!f) continue;
-    if (seen.has(f.k)) break;
+    if (seen.has(f.k)) { repeat = f.t; break }
     seen.add(f.k); if (f.inView) { inView++; if (f.ring) ring++ }
   }
   const base = { role, surface: surface.id, path, config };
   if (inView && ring === 0) report({ ...base, type: 'no-focus-ring', detail: `none of ${inView} focused elements in the view shows a focus ring` });
   if (seen.size >= max - 1) return; // focus kept moving: more stops than the sample
   const missed = focusable - inView;
-  if (missed > 2 && missed / focusable > 0.25) report({ ...base, type: 'keyboard-unreached', detail: `Tab reached ${inView} of ${focusable} focusable elements in the view before cycling` });
+  if (missed > 2 && missed / focusable > 0.25) report({ ...base, type: 'keyboard-unreached', detail: `Tab reached ${inView} of ${focusable} focusable elements in the view (${seen.size} stops in all) before focus came back to ${repeat || 'the start'}` });
 }
 
 // ---------------------------------------------------------------------------
@@ -514,6 +517,8 @@ function configsFor(pairIndex, surface) {
 }
 
 let pairIndex = 0;
+// A surface the role does not reach (redirected or refused at the wide base) gets no further configurations.
+const unreached = new Map(); // role -> Set(surface id)
 async function crawlRole(role, who, ids) {
   const name = who[role];
   if (name === undefined && !['signedout', 'public'].includes(role)) return;
@@ -538,6 +543,9 @@ async function runUnits(role, name, emptyName, units, phase) {
     for (let u of units) {
       if (stop) break;
       if (u.c.prof !== phase) continue;
+      const gone = unreached.get(role) ?? unreached.set(role, new Set()).get(role);
+      if (gone.has(u.s.id)) { score(u.s.id).notReached = (score(u.s.id).notReached || 0) + 1; continue }
+      if (phase === 'on' && Date.now() > OPT.deadline - 10 * 60000) break; // leave time for the other profiles
       let page = p;
       // Empty data: the leider and lid of a new band with nothing in it (not for band A's ids);
       // for other roles the data factor does not apply.
@@ -547,6 +555,7 @@ async function runUnits(role, name, emptyName, units, phase) {
       }
       const r = await visit(page, role, u.s, u.path, u.c).catch(e => { check(false, `crawler ${role} ${u.s.id}: ${e.message.slice(0, 200)}`); log('visit error', role, u.s.id, e.stack); return null });
       if (!r?.probe) continue;
+      if (u.c.base && u.c.w === 1440 && u.s.view && !new RegExp(`^(${u.s.view})$`).test(r.probe.view)) gone.add(u.s.id);
       if (u.c.base && page === p) {
         if (u.c.w === 1440) {
           for (const l of r.probe.links) {
@@ -611,8 +620,8 @@ async function destructivePass(ids) {
 function writeScorecard() {
   const types = [...new Set([...card.values()].flatMap(r => Object.keys(r.types)))].sort();
   const sevs = ['blocker', 'high', 'medium', 'low', 'polish', 'info'];
-  const lines = [['surface', 'roles_visited', 'roles_reached', 'states', 'states_green', 'actions_found', 'actions_activated', 'skipped_no_fixture', ...sevs, ...types].join('\t')];
-  for (const [id, r] of [...card.entries()].sort()) lines.push([id, [...r.roles].join(','), [...r.reached].join(','), r.states, r.green, r.actionsFound, r.actionsDone, r.skipped || 0,
+  const lines = [['surface', 'roles_visited', 'roles_reached', 'states', 'states_green', 'actions_found', 'actions_activated', 'skipped_no_fixture', 'skipped_not_reached', ...sevs, ...types].join('\t')];
+  for (const [id, r] of [...card.entries()].sort()) lines.push([id, [...r.roles].join(','), [...r.reached].join(','), r.states, r.green, r.actionsFound, r.actionsDone, r.skipped || 0, r.notReached || 0,
     ...sevs.map(s => r.sev[s] || 0), ...types.map(t => r.types[t] || 0)].join('\t'));
   writeFileSync(OUT + '/scorecard.tsv', lines.join('\n') + '\n');
   writeFileSync(OUT + '/summary.json', JSON.stringify({ ...counts, seconds: Math.round((Date.now() - started) / 1000), stoppedEarly: stop, options: { ...OPT, surfaces: String(OPT.surfaces), deadline: undefined }, rows: ROWS, missingPairs: missingPairs(ROWS) }, null, 1));

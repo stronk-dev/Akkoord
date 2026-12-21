@@ -57,17 +57,19 @@ export function catalogues(root = '.') {
   const nl = read('nl'), other = { en: read('en'), de: read('de'), fr: read('fr') };
   const plain = s => typeof s === 'string' && !/[{}<]/.test(s) && s.trim().split(/\s+/).length >= 2 && s.trim().length >= 10;
   const keys = new Set(Object.keys(nl));
+  // Sample content (the landing page's demo song, example names) can equal a band's own titles: not interface text.
+  const sample = k => /sheetTitle|demo|sample|example|voorbeeld|placeholder/i.test(k);
   // Dutch text that should have been translated: the nl value, where lang's value differs or is missing.
   const dutchIn = {};
   for (const l of ['en', 'de', 'fr']) {
     const set = new Map();
-    for (const [k, v] of Object.entries(nl)) if (plain(v) && other[l][k] !== v) set.set(v.trim(), k);
+    for (const [k, v] of Object.entries(nl)) if (plain(v) && !sample(k) && other[l][k] !== v) set.set(v.trim(), k);
     dutchIn[l] = set;
   }
   // English in the Dutch interface: en values that differ from the Dutch one.
   const englishInNl = new Map();
   const nlValues = new Set(Object.values(nl).map(v => String(v).trim()));
-  for (const [k, v] of Object.entries(other.en)) if (plain(v) && nl[k] !== v && !nlValues.has(v.trim())) englishInNl.set(v.trim(), k);
+  for (const [k, v] of Object.entries(other.en)) if (plain(v) && !sample(k) && nl[k] !== v && !nlValues.has(v.trim())) englishInNl.set(v.trim(), k);
   return { keys, dutchIn, englishInNl };
 }
 
