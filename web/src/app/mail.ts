@@ -35,7 +35,7 @@ export function mailColumn(): { verified: boolean; kinds: string[]; address: str
 /** Save the kinds that go by mail (the Weekoverzicht stays as it is). */
 export async function saveMailKinds(kinds: string[]): Promise<boolean> {
   if (!info) return false;
-  const r = await api<MailInfo>('PUT', '/api/mail/prefs', { kinds, digest: !!info.digest_on });
+  const r = await api<MailInfo>('PUT', '/api/mail/prefs', { kinds });
   if (r.ok) info = r.j;
   for (const f of listeners) f();
   return r.ok;
@@ -168,9 +168,8 @@ function settingsHtml(i: MailInfo): string {
   if (!i.verified) return head + `<p class="small">Nog geen bevestigd e-mailadres. <a href="/ik/account#aMail">E-mailadres toevoegen</a></p>`;
   // Which kinds go by mail is chosen in the grid above (Wat komt waar).
   const kinds = i.notices ? `<p class="small">Welke soorten per mail komen, kies je hierboven bij <b>Wat komt waar</b>.</p>` : '';
-  const digest = i.digest ? `<label class="ntsw"><input type="checkbox" id="mailDigest"${i.digest_on ? ' checked' : ''}> <span>Weekoverzicht<br><span class="small">Maandagochtend: je week per band en wat op je wacht. Alleen als er iets in staat.</span></span></label>` : '';
-  return head + `<p class="small" id="mailSetNote">Naar <b>${esc(i.address ?? '')}</b> (<a href="/ik/account#aMail">wijzigen</a>). ${i.notices ? `Per account, niet per apparaat. Alleen als je het na 15 minuten nog niet in Akkoord zag; nooit tussen 23 en 8 uur. <span class="small" data-tip="Een open tabblad en meldingen op je apparaat komen eerst. Wat je binnen een kwartier leest, komt niet meer per mail. Meerdere meldingen gaan samen in één mail.">${icon('info')}</span>` : ''}</p>
-    ${kinds}${digest}<p class="small">Nooit songteksten of de tekst van berichten. Beveiligingsmeldingen sturen we altijd.</p>`;
+  return head + `<p class="small" id="mailSetNote">Naar <b>${esc(i.address ?? '')}</b> (<a href="/ik/account#aMail">wijzigen</a>). ${i.notices ? `Per account, niet per apparaat. Alleen als je het na 15 minuten nog niet in Akkoord zag, buiten je rusturen. <span class="small" data-tip="Een open tabblad en meldingen op je apparaat komen eerst. Wat je binnen een kwartier leest, komt niet meer per mail. Meerdere meldingen gaan samen in één mail.">${icon('info')}</span>` : ''}</p>
+    ${kinds}<p class="small">Nooit songteksten of de tekst van berichten. Beveiligingsmeldingen sturen we altijd.</p>`;
 }
 
 /** ik.ts calls this after drawing Instellingen. */
@@ -187,18 +186,8 @@ function settingsRow(i: MailInfo): string {
   const body = settingsHtml(i);
   if (!body) return '';
   const n = i.notices ? i.kinds.length : 0;
-  const value = !i.verified ? 'Geen bevestigd adres' : [n ? `${n} soort${n === 1 ? '' : 'en'}` : '', i.digest_on ? 'weekoverzicht' : ''].filter(Boolean).join(' · ') || t('common.off');
-  return row({ id: 'mail', label: t('set.mailRow'), labelId: 'mailSetH', value, words: 'mail email e-mail weekoverzicht afmelden uitschrijven', editor: `<div id="ikMail">${body}</div>` });
-}
-
-async function savePrefs() {
-  if (!info) return;
-  const kinds = info.kinds ?? [];
-  const digest = (document.getElementById('mailDigest') as HTMLInputElement | null)?.checked ?? !!info.digest_on;
-  const r = await api<MailInfo>('PUT', '/api/mail/prefs', { kinds, digest });
-  if (r.ok) { info = r.j; toast('Opgeslagen.', 2000, 'nod') } else toast('Opslaan lukte niet.', 4000, 'shake');
-  for (const f of listeners) f();
-  drawMailSettings();
+  const value = !i.verified ? 'Geen bevestigd adres' : [n ? `${n} soort${n === 1 ? '' : 'en'}` : ''].filter(Boolean).join(' · ') || t('common.off');
+  return row({ id: 'mail', label: t('set.mailRow'), labelId: 'mailSetH', value, words: 'mail email e-mail afmelden uitschrijven', editor: `<div id="ikMail">${body}</div>` });
 }
 
 // ---------- signed out: Account herstellen → Via e-mail ----------
@@ -244,10 +233,6 @@ export function initMail() {
   document.addEventListener('click', e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('#aMail button[data-mail]');
     if (b) click(b);
-  });
-  document.addEventListener('change', e => {
-    const t = e.target as HTMLInputElement;
-    if (t.closest('#ikMail') && t.id === 'mailDigest') savePrefs();
   });
   // Confirmed on another device, a setting changed elsewhere, the admin's switch.
   onLive(async ev => {

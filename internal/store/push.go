@@ -35,6 +35,7 @@ type PushSub struct {
 	Auth     []byte   `json:"-"`
 	Session  []byte   `json:"-"` // the session's token hash
 	Account  int64    `json:"-"`
+	Resume   bool     `json:"-"` // the person explicitly switched notifications on
 }
 
 // PushService names a push endpoint's service for people ("Google").
@@ -122,6 +123,19 @@ func (s *Store) savePushSub(ctx context.Context, acct int64, session []byte, dev
 		return 0, err
 	}
 	defer tx.Rollback()
+	if p.Resume {
+		if _, err := tx.ExecContext(ctx, `UPDATE sessions SET push_paused=0 WHERE token_hash=? AND account_id=?`, session, acct); err != nil {
+			return 0, err
+		}
+	} else {
+		var paused bool
+		if err := tx.QueryRowContext(ctx, `SELECT push_paused FROM sessions WHERE token_hash=? AND account_id=?`, session, acct).Scan(&paused); err != nil {
+			return 0, err
+		}
+		if paused {
+			return 0, ErrConflict
+		}
+	}
 	var had bool
 	tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM push_subscriptions WHERE account_id = ?)`, acct).Scan(&had)
 	// An endpoint belongs to one browser profile: whoever signs in there now owns it.
@@ -148,11 +162,23 @@ func (s *Store) savePushSub(ctx context.Context, acct int64, session []byte, dev
 	return id, tx.Commit()
 }
 
+// PushPaused distinguishes a remote stop from an expired subscription.
+func (s *Store) PushPaused(ctx context.Context, acct int64, token string) bool {
+	var paused bool
+	s.DB.QueryRowContext(ctx, `SELECT push_paused FROM sessions WHERE account_id=? AND token_hash=?`, acct, HashToken(token)).Scan(&paused)
+	return paused
+}
+
 // DeletePushSub removes one of acct's subscriptions: by id, or (id 0) the
 // one of the device with session token.
 func (s *Store) DeletePushSub(ctx context.Context, acct, id int64, token string) error {
 	if id != 0 {
-		return affected(s.DB.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE account_id = ? AND id = ?`, acct, id))
+		return s.tx(ctx, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, `UPDATE sessions SET push_paused=1 WHERE account_id=? AND token_hash=(SELECT session_hash FROM push_subscriptions WHERE account_id=? AND id=?)`, acct, acct, id); err != nil {
+				return err
+			}
+			return affected(tx.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE account_id = ? AND id = ?`, acct, id))
+		})
 	}
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE account_id = ? AND session_hash = ?`, acct, HashToken(token))
 	return err

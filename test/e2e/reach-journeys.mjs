@@ -550,17 +550,19 @@ export const JOURNEYS = c => {
     J('lid-account-veilig', 'lid', 'monthly', 'desk', 'See what is missing from my account and open its setting', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Ik → Overzicht → Je account', act: true,
       steps: [...ik], goal: '#ovAccount .tuneString[data-tuned=false]' }),
     J('lid-recovery', 'lid', 'rare', 'desk', 'Save my recovery code', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Account', act: true,
-      steps: [...who, menu('Account'), tap('[data-unfold="phrase"]')], goal: '#generate' }),
+      steps: inst('account', 'phrase'), goal: '#generate' }),
     J('lid-passkey', 'lid', 'rare', 'desk', 'Sign in without this device (passkey or password)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Account',
-      steps: [...who, menu('Account'), tap('[data-unfold="signin"]')], goal: '#aSignin' }),
+      steps: inst('account', 'signin'), goal: '#aSignin' }),
     // J39: a second account (a new invite after a lost phone) folds into this one with everything of both.
     J('lid-link-accounts', 'lid', 'rare', 'phone', 'Join my second account to this one (lost phone, came back with a new invite)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Account → Accounts koppelen', act: true,
-      steps: [...who, menu('Account'), tap('[data-unfold="link"]')], goal: '[data-b=linkUse]' }),
+      steps: inst('account', 'link'), goal: '[data-b=linkUse]' }),
     // K54: a second way in. Akkoord asks right after joining and the evening before the first gig
     // (push and notice to /ik/account?tweede=1); the sheet's first way is the synced passkey.
     J('lid-second-way', 'lid', 'rare', 'phone', 'My first gig is tomorrow: can I still get in if my phone is lost?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'The sheet "Kom je er ook in als je telefoon kwijt is?" (after joining, the evening before the first gig, Vandaag → Inloggen zonder dit apparaat)', act: true,
-      steps: [...who, menu('Account'), tap('[data-unfold="signin"]')], goal: '#aSignin, #secondWay .swway.first',
+      steps: inst('account', 'signin'), goal: '#aSignin, #secondWay .swway.first',
       trigger: { kind: 'push (the evening before the first gig)', path: '/ik/account?tweede=1', steps: [] } }),
+    J('lid-weekly', 'lid', 'rare', 'phone', 'Choose what goes into my weekly overview', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Meldingen', act: true,
+      steps: inst('meldingen', 'pleinrust'), goal: '#plPrefs [name=band]' }),
     J('lid-otherdevice', 'lid', 'rare', 'phone', 'Sign in on another device', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Apparaten', act: true,
       steps: inst('apparaten'), goal: '[data-b=dev]' }),
     J('lid-export', 'lid', 'rare', 'desk', 'Download my data', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Je gegevens', act: true,
@@ -1210,12 +1212,12 @@ export const JOURNEYS = c => {
     // A member recovering an account on a borrowed device needs a
     // deliberate choice of recovery method. Keep that last action counted.
     J('new-had-account', 'nieuw', 'once', 'phone', 'I already had an account (phone stolen, joined again with a new invite)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Ik → Instellingen → Account → Ik had al een account (also in the sheet right after joining)', act: true,
-      steps: [...who, menu('Account'), tap('[data-row=return] [data-b=return]')], goal: '#returnDlg [data-rt=phrase]',
+      steps: [...inst('account'), tap('[data-row=return] [data-b=return]')], goal: '#returnDlg [data-rt=phrase]',
       trigger: { kind: 'reviewing the new account', path: '/ik/account', steps: [tap('[data-row=return] [data-b=return]')] } }),
     J('new-roles', 'nieuw', 'once', 'phone', 'Choose my roles', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier → Kies je rollen', act: true,
       steps: [tap('#jdBegin a[data-kind=roles]')], alts: [[...ik, tap('.ovpic')]], goal: '[data-prole]' }),
     J('new-recovery', 'nieuw', 'once', 'phone', 'Save my recovery code', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier → Account', act: true,
-      steps: [tap('#jdBegin a[data-kind=recovery]')], alts: [[...who, menu('Account'), tap('[data-unfold="phrase"]')]], goal: '#generate' }),
+      steps: [tap('#jdBegin a[data-kind=recovery]')], alts: [inst('account', 'phrase')], goal: '#generate' }),
     J('new-loop', 'nieuw', 'once', 'phone', 'How does this band work, and how far is it? (U96)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Muziek maken (each step in one line, the band in numbers)',
       steps: [nav('vandaag')], goal: '#wLoop[data-mode=explain] .lpcall' }),
     // The ribbon owns the coming days (UX §4ag); Straks the next event with its actions, under what waits for a newcomer (J44).
@@ -1444,7 +1446,7 @@ export const JOURNEYS = c => {
         tap('#vAfspraak.active .objtool[aria-label="Laten weten"]', { vp: 390 }),
         tap(`#vAfspraak.active [data-a=announce][data-id="${c.announcedGig}"]`, { vp: 1440 }), ...chooseAudience(field)],
       goal: field==='public' ? '#gigAnnounce [name=audience][value=public]' : `#gigAnnounce [name=${field}]` })),
-    J('mod-rust', 'moderator', 'rare', 'desk', 'Quiet hours for the pleinen', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Meldingen',
+    J('mod-rust', 'moderator', 'rare', 'desk', 'Quiet hours for all notifications', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Meldingen',
       steps: inst('meldingen', 'pleinrust'), goal: '#plPrefs' }),
     J('mod-slow', 'moderator', 'rare', 'desk', 'Slow mode or the plein log', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'the plein → its menu', act: true,
       steps: [...pleinen, utrechtPlein], goal: { sel: 'select', t: '30 seconden' } }),

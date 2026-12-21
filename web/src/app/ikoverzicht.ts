@@ -15,11 +15,13 @@ import { bytes } from './units.ts';
 import { notifySummary } from './notify.ts';
 import { switchTo, joinWithCode } from './bands.ts';
 import { crewInbox } from './crew.ts';
+import { showWeek } from './weekly.ts';
 import { kop, tiles, style, bindList, type Tile, type Kind } from './tiles.ts';
 
 export interface OvBand { slug: string; name: string; tier: string; logo?: number; roles: string[]; unread: number; until?: string; after?: string }
 export interface Overzicht {
   bands: OvBand[];
+  farewells?: OvBand[];
   money?: { total: number; owed_by: string[]; owe_to: string[]; check: number };
   storage?: { bytes: number; private: number };
   own?: { recordings: number; media: number; bytes: number };
@@ -69,7 +71,7 @@ function bandsTile(o: Overzicht): Tile {
   }).join('');
   return {
     id: 'ovBands', title: t('ov.bands'), wide: true, accent: true,
-    extra: `${rows}<button type="button" class="tsub ovjoin" data-code>${icon('plus')} ${t('ov.join')}</button>`,
+    extra: `${rows}${(o.farewells ?? []).map(b => `<a class="tsub" data-farewell href="/b/${esc(b.slug)}/afscheid" data-band-link data-switch="${esc(b.slug)}" data-path="/afscheid"><b>Afscheidsmap</b> <small>${esc(b.name)}</small></a>`).join('')}<button type="button" class="tsub ovjoin" data-code>${icon('plus')} ${t('ov.join')}</button>`,
   };
 }
 
@@ -161,7 +163,11 @@ export async function showOverview(root: HTMLElement, list: (o?: Overzicht) => s
   if (!r.ok) { root.innerHTML = kop({ pic, title: me.name, summary: t('ov.unavailable') }) + list(); return }
   const o = r.j, sum = summaryOf(o);
   const wait = `<p class="ovwait" id="ovWait"><a href="/vandaag">${o.todo_count ? tn('ov.waits', o.todo_count) : t('ov.waitsNone')} · ${t('ov.toToday')} ›</a></p>`;
-  root.innerHTML = kop({ pic, title: me.name, context: contextLine(o.bands), summary: sum.text, kind: sum.kind }) + list(o) + tiles(tilesOf(o)) + wait;
+  root.innerHTML = kop({ pic, title: me.name, context: contextLine(o.bands), summary: sum.text, kind: sum.kind }) + list(o) + tiles(tilesOf(o)) + wait
+    + '<details id="ovWeek" class="tkpanel"><summary>Mijn weekoverzicht</summary><div id="ovWeekBody"></div></details>';
+  const week = root.querySelector<HTMLDetailsElement>('#ovWeek')!;
+  week.ontoggle = () => { if (week.open) void showWeek(week.querySelector('#ovWeekBody')!) };
+  if (location.hash === '#week') { week.open = true; week.scrollIntoView({ block: 'start' }) }
   bindList(root);
   root.querySelector<HTMLButtonElement>('[data-code]')?.addEventListener('click', () => void joinWithCode());
   root.querySelectorAll<HTMLAnchorElement>('a[data-switch]').forEach(a => a.onclick = e => {
