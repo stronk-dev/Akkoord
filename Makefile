@@ -123,6 +123,13 @@ e2e-clean:
 release:
 	deploy/release.sh
 
+.PHONY: release-prepare release-reviewed
+release-prepare:
+	deploy/release.sh --prepare
+
+release-reviewed:
+	deploy/release.sh --reviewed
+
 screenshots:
 	test/e2e/run-screenshots.sh
 

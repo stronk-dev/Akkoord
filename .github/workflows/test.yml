@@ -1,6 +1,6 @@
 # Optional CI: the unit tests only (make test = Go + Node's built-in TS
 # runner). Needs no secrets and no network beyond Go module download. The
-# browser tests (make e2e) are run locally before landing; see CONTRIBUTING.md.
+# integration owner verifies the browser suite before landing.
 name: test
 on:
   push:
@@ -20,13 +20,15 @@ jobs:
         run: |
           git init -q --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          git config http.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
-          git fetch -q --depth=1 origin "$GITHUB_REF"
-          git checkout -q FETCH_HEAD
-      - uses: actions/setup-go@v5
+          export AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git --config-env=http.extraheader=AUTH fetch -q --depth=1 origin "$GITHUB_REF"
+          unset AUTH TOKEN
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout -q --detach "$GITHUB_SHA"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
-      - run: make test
+      - run: make vet test

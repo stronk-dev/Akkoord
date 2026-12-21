@@ -3,7 +3,7 @@
 // last commit that touched docs/img, and never with RELEASE_SHOTS=0.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -70,4 +70,67 @@ test('release refreshes README images only when their inputs changed', t => {
     assert.equal(git('status','--porcelain'),'');
     assert.equal(git('tag','--list'),'');
   }
+});
+
+// Only local filesystem remotes. Each maintainer has their own identity
+// and clone. The remote ref update serializes publication, even after a retry.
+test('reviewed release keeps one immutable tag when two maintainers race', async t => {
+  const root=mkdtempSync(join(tmpdir(),'release-race-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const env={...process.env,GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1',GIT_ALLOW_PROTOCOL:'file',
+    SKIP_SHOTS:'1',RELEASE_E2E:'',GIT_DEFAULT_HASH:'sha256'};
+  const git=(cwd,...args)=>execFileSync('git',args,{cwd,env,encoding:'utf8'}).trim();
+  const remote=join(root,'upstream.git');
+  git(root,'init','--bare','-q','-b','master',remote);
+  const clone=name=>{
+    const dir=join(root,name);
+    git(root,'clone','-q',remote,dir);
+    git(dir,'config','user.name',name);
+    git(dir,'config','user.email',name+'@example.invalid');
+    return dir;
+  };
+  const a=clone('Robin');
+  mkdirSync(join(a,'docs'));mkdirSync(join(a,'deploy'));
+  copyFileSync(script,join(a,'deploy/release.sh'));
+  writeFileSync(join(a,'Makefile'),'.PHONY: test\ntest:\n\t@test "$$BROKEN" != 1\n');
+  writeFileSync(join(a,'docs/CHANGELOG.md'),'## Onuitgebracht\n\n- A rehearsal view\n');
+  git(a,'add','Makefile','deploy/release.sh','docs/CHANGELOG.md');
+  git(a,'commit','-qsm','A rehearsal view');
+  git(a,'push','-q','origin','master');
+  const start=git(a,'rev-parse','HEAD');
+  const run=(cwd,mode,extra={})=>spawnSync('sh',['deploy/release.sh',mode],{cwd,encoding:'utf8',env:{...env,...extra}});
+  git(a,'switch','-qc','review');
+  const staged=run(a,'--prepare');
+  assert.equal(staged.status,0,staged.stderr);
+  assert.equal(git(a,'tag','--list'),'');
+  assert.equal(git(a,'rev-parse','HEAD'),start);
+  git(a,'commit','-qsm','Review the release notes');
+  git(a,'switch','-q','master');
+  git(a,'merge','-q','--ff-only','review');
+  git(a,'push','-q','origin','master');
+  const b=clone('Lou');
+  const sha=git(a,'rev-parse','HEAD');
+  const review=(cwd,extra)=>run(cwd,'--reviewed',{REVIEWED_SHA:sha,...extra});
+  assert.notEqual(review(a,{REVIEWED_SHA:start}).status,0);
+  assert.notEqual(review(a,{BROKEN:'1'}).status,0);
+  assert.equal(git(a,'tag','--list'),'');
+  for(const dir of [a,b]){
+    const result=review(dir);
+    assert.equal(result.status,0,result.stderr);
+  }
+  const tag=git(a,'tag','--list');
+  assert.match(tag,/^v\d{4}\.\d\d\.\d\d$/);
+  assert.equal(git(b,'tag','--list'),tag);
+  const push=cwd=>new Promise(resolve=>execFile('git',['push','origin','refs/tags/'+tag],{cwd,env},err=>resolve(!err)));
+  const results=await Promise.all([push(a),push(b)]);
+  assert.equal(results.filter(Boolean).length,1);
+  assert.equal(git(remote,'tag','--list'),tag);
+  assert.equal(git(remote,'rev-parse',tag+'^{}'),sha);
+  const published=git(remote,'rev-parse',tag);
+  for(const dir of [a,b]){
+    const retry=review(dir);
+    assert.equal(retry.status,0,retry.stderr);
+    assert.match(retry.stdout,/already has/);
+  }
+  assert.equal(git(remote,'rev-parse',tag),published);
 });
