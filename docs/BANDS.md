@@ -987,12 +987,22 @@ design, rules and threat table are in DESIGN §6.3. What it means across bands:
   `TestFakeAlgorithms`, `TestRefusals`, `TestCBORLimits`; Node
   `passkey.test.ts`; e2e `signin.mjs`.
 
-## 19. Starting a band, Band aanvragen, server admin (built Dec 2026)
+## 19. Starting a band, requests, server admin (built Dec 2026)
 
 There is no generic sign-up: everyone joins by invitation to an existing band.
 That leaves bootstrapping open, so someone who wants to start a band without a
 contact can fill in the basics and wait for an admin's approval. Rules and
-threats are in DESIGN §6.4. Across bands:
+threats are in DESIGN §6.4. The single entry is **Nieuwe band beginnen**.
+`GET /api/me` reports `band_start` for the account. An approved membership
+means `direct`, no membership means `request`, and a person with only pending
+memberships sees no start action (`waiting`). Submission still checks all
+operator restrictions. Existing status codes continue to work on `/aanvragen`.
+
+The band menu and Alt+number keep the current list or usable tab in the new
+band, including the Planner month and selected date. An object such as a
+particular song, appointment or conversation belongs to its original context.
+Switching from one, or from an unavailable page, opens Vandaag instead.
+Links with an explicit destination still go there. Across bands:
 
 - **Nieuwe band beginnen** (band menu) is open to every approved member of
   any band, at any tier, three times a week per account (the admin can change

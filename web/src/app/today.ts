@@ -290,9 +290,9 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
       const h = d as { prikbord?: boolean };
       return T({
         id: 'tErbij', title: tr('firstday.join'),
-        extra: `<div class="row"><button class="pri" data-code>${icon('link')} ${tr('firstday.code')}</button><a class="btn" href="/aanvragen">${icon('plus')} ${tr('firstday.request')}</a></div>` +
+        extra: `<div class="row"><button class="pri" data-code>${icon('link')} ${tr('firstday.code')}</button>${app.me?.band_start === 'request' ? `<a class="btn" href="/aanvragen">${icon('plus')} ${tr('bandStart.title')}</a>` : ''}</div>` +
           (h.prikbord ? `<a class="tsub" href="/scene">${tr('firstday.scene')}</a>` : ''),
-        lines: [tr('firstday.joinTip')],
+        lines: [app.me?.band_start === 'direct' ? tr('bandStart.menuTip') : tr('firstday.joinTip')],
       });
     }
     case 'demo': return T({ id: 'tDemo', title: tr('firstday.music'), extra: demoButton(tr('firstday.demo')) });
