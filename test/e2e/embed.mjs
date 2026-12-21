@@ -378,6 +378,8 @@ try {
   await A.click('[data-a=listenlink][data-link-index="0"]');
   check(await A.until("return !!document.querySelector('#dkMedia iframe.pl-yt')"),'pinned link is playing again');
   await A.click('#lItems a.t');
+  check(await A.until(`return vSongs.classList.contains('active') && new URLSearchParams(location.search).get('versie')==='${pinned.id}' && !!document.querySelector('#verNote [data-vn=back]') && !!document.querySelector('#dkMedia iframe.pl-yt')`),'the set title opens the same pinned chart without detaching its video');
+  await A.click('#verNote [data-vn=back]');
   check(await A.until("return vSongs.classList.contains('active') && !document.querySelector('#dkMedia iframe') && dkNote.textContent.includes('niet meer op het blad')"),'changing version cannot bind the old video to a different clock');
   await A.click('#recNow.np-along [data-a=close]');
 
