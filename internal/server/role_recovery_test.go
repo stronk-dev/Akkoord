@@ -143,12 +143,23 @@ func TestThreeRoleRecovery(t *testing.T) {
 	worker := fakeWorker{t, r, cpu.id, cpu.assignment}
 	ready := func() {
 		t.Helper()
-		r.until("same machines and inventory", func() bool {
-			v := r.link.s.vaultReport()
-			return v != nil && v.Connected && v.Healthy && v.Ready && v.Machine == disk.id &&
-				r.link.connected()[cpu.id] && cpu.assignment().Has(cpu.duty) && disk.assignment().Has(disk.duty)
+		r.until("same duty holders", func() bool {
+			return r.link.connected()[cpu.id] && cpu.assignment().Has(cpu.duty) && disk.assignment().Has(disk.duty)
 		})
+		// A poll from the previous boot can receive and decline the first
+		// inventory request. Reconcile retries after ten seconds on a 5s tick.
+		start := time.Now()
 		v := r.link.s.vaultReport()
+		for v != nil && !v.Ready && time.Since(start) < 35*time.Second {
+			time.Sleep(100 * time.Millisecond)
+			v = r.link.s.vaultReport()
+		}
+		if v == nil {
+			t.Fatal("missing vault report")
+		}
+		if !v.Connected || !v.Healthy || !v.Ready || v.Machine != disk.id {
+			t.Fatalf("inventory connected=%t healthy=%t ready=%t same disk=%t missing=%d unknown=%d", v.Connected, v.Healthy, v.Ready, v.Machine == disk.id, v.Missing, v.Unknown)
+		}
 		if v.Missing != 0 || v.Unknown != 0 || v.RemoteOnly || !v.Encrypted {
 			t.Fatal("unexpected inventory or protection")
 		}
@@ -230,10 +241,18 @@ func TestThreeRoleRecovery(t *testing.T) {
 	t.Log("separate roles, wrong certificate for duty rejected, private input and validated output")
 
 	disk.stop()
-	lastSeen := r.link.s.vaultReport().Seen
+	// Exercise the real unavailable state. A stopped service still has a
+	// valid heartbeat for 16s. Check both sides of that deadline.
+	checkAudio(url, first)
+	deadline := time.Now().Add(20 * time.Second)
+	for r.link.s.vaultReport().Connected && time.Now().Before(deadline) {
+		time.Sleep(100 * time.Millisecond)
+	}
+	if v := r.link.s.vaultReport(); v.Connected || v.Ready || v.Healthy {
+		t.Fatal("stale disk still available")
+	}
 	checkAudio(url, first)
 	disk.start(r, "Disk")
-	r.until("new disk heartbeat", func() bool { return r.link.s.vaultReport().Seen > lastSeen })
 	ready()
 	checkCopy(url, id, first, remotePair)
 	t.Log("disk alone interrupted, original available locally, uncached disk copy matches")
