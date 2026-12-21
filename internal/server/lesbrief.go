@@ -53,6 +53,7 @@ type lessonReq struct {
 
 // lessonTakeOut: a recording the teacher may put on a Lesbrief (own, complete).
 type lessonTakeOut struct {
+	Lesson   bool    `json:"lesson,omitempty"`
 	ID       int64   `json:"id"`
 	Name     string  `json:"name"`
 	Day      string  `json:"day"`
@@ -83,7 +84,7 @@ func (s *server) lessonBriefs(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, x := range recs {
 			if x.Uploader == m.ID && x.State != "uploading" {
-				takes = append(takes, lessonTakeOut{x.ID, x.Name, x.Day, x.Duration})
+				takes = append(takes, lessonTakeOut{ID: x.ID, Name: x.Name, Day: x.Day, Duration: x.Duration, Lesson: x.Origin == store.OriginLes})
 			}
 		}
 	}
@@ -239,12 +240,12 @@ func (s *server) publicLesson(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Songs = append(v.Songs, s.lessonSong(d, it, b))
 	}
-	for i, t := range b.Takes {
+	for _, t := range b.Takes {
 		rec, err := s.st.Recording(ctx, ws.ID, t.Recording)
-		if err != nil || rec.State == "uploading" || s.recDir == "" {
+		if err != nil || !lessonPlayable(b, t, rec) || s.recDir == "" {
 			continue
 		}
-		v.Takes = append(v.Takes, lessonTakeView{N: i + 1, Kind: t.Kind, Day: nlDate(rec.Day), Duration: rec.Duration})
+		v.Takes = append(v.Takes, lessonTakeView{N: t.Position + 1, Kind: t.Kind, Day: nlDate(rec.Day), Duration: rec.Duration})
 	}
 	if s.reportForm && !s.publicOff { // /melden answers 404 while public pages are off
 		v.Report = "/melden?lesbrief=" + b.ReportID
@@ -408,7 +409,19 @@ func fretText(f []int) string {
 	return strings.Join(parts, "")
 }
 
-// publicLessonTake plays the n-th recording of a Lesbrief.
+// Recheck on each page and audio request, including links created before
+// the uploader corrected the origin of a recording.
+func lessonPlayable(b store.LessonBrief, t store.LessonTake, rec store.Recording) bool {
+	if rec.State == "uploading" {
+		return false
+	}
+	if t.Kind == "les" {
+		return b.ConsentAt != 0
+	}
+	return t.Kind == "docent" && rec.Origin != store.OriginLes
+}
+
+// A removed recording leaves a gap in the original slot numbers.
 func (s *server) publicLessonTake(w http.ResponseWriter, r *http.Request) {
 	lessonHeaders(w)
 	ws, b, _, ok := s.lessonByToken(w, r)
@@ -416,16 +429,20 @@ func (s *server) publicLessonTake(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n, err := strconv.Atoi(r.PathValue("n"))
-	if err != nil || n < 1 || n > len(b.Takes) || s.recDir == "" {
-		lessonGonePage(w)
-		return
+	if err == nil && n > 0 && s.recDir != "" {
+		for _, t := range b.Takes {
+			if t.Position+1 != n {
+				continue
+			}
+			rec, err := s.st.Recording(r.Context(), ws.ID, t.Recording)
+			if err == nil && lessonPlayable(b, t, rec) {
+				s.serveTakeFile(w, r, rec)
+				return
+			}
+			break
+		}
 	}
-	rec, err := s.st.Recording(r.Context(), ws.ID, b.Takes[n-1].Recording)
-	if err != nil || rec.State == "uploading" {
-		lessonGonePage(w)
-		return
-	}
-	s.serveTakeFile(w, r, rec)
+	lessonGonePage(w)
 }
 
 // lessonView is everything the page may show: the allowlist.

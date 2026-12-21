@@ -19,6 +19,7 @@ import (
 // practice take; "les": a recording of the lesson, with pupils, which needs
 // the teacher's confirmation that the parents gave consent.
 type LessonTake struct {
+	Position  int    `json:"-"` // original zero-based slot, including any gaps after deletion
 	Recording int64  `json:"recording"`
 	Kind      string `json:"kind"`
 }
@@ -57,12 +58,24 @@ func (s *Store) NewLessonBrief(ctx context.Context, m Member, b LessonBrief, con
 	if _, err := s.Setlist(ctx, ws, b.Setlist); err != nil {
 		return "", "", err
 	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", "", err
+	}
+	defer tx.Rollback()
 	les := false
 	seen := map[int64]bool{}
 	for _, t := range b.Takes {
-		r, err := s.Recording(ctx, ws, t.Recording)
-		if err != nil || r.Uploader != m.ID || r.State == "uploading" || seen[t.Recording] || t.Kind != "docent" && t.Kind != "les" {
+		var origin string
+		err := tx.QueryRowContext(ctx, `SELECT origin FROM recordings WHERE workspace_id=? AND id=? AND uploaded_by=? AND state <> 'uploading'`, ws, t.Recording, m.ID).Scan(&origin)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return "", "", err
+		}
+		if err != nil || seen[t.Recording] || t.Kind != "docent" && t.Kind != "les" {
 			return "", "", ErrNotOwnTake
+		}
+		if origin == OriginLes && t.Kind != "les" {
+			return "", "", ErrNoConsent
 		}
 		seen[t.Recording] = true
 		les = les || t.Kind == "les"
@@ -82,11 +95,6 @@ func (s *Store) NewLessonBrief(ctx context.Context, m Member, b LessonBrief, con
 	if les {
 		cBy, cAt = m.ID, time.Now().Unix()
 	}
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return "", "", err
-	}
-	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO lesson_brief_links(token_hash, ref, workspace_id, setlist_id, times, place, scat, grips_json, report_id, expires_at, consent_by, consent_at, created_by)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, h, ref, ws, b.Setlist, b.Times, b.Place, b.Scat, grips, report, b.Expires, cBy, cAt, m.ID); err != nil {
 		return "", "", err
@@ -126,7 +134,7 @@ func (s *Store) SetLessonGrips(ctx context.Context, ws, setlist int64, ref strin
 }
 
 func (s *Store) lessonTakes(ctx context.Context, ref string) ([]LessonTake, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT recording_id, kind FROM lesson_brief_takes WHERE link_ref = ? ORDER BY pos`, ref)
+	rows, err := s.DB.QueryContext(ctx, `SELECT recording_id, kind, pos FROM lesson_brief_takes WHERE link_ref = ? ORDER BY pos`, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +142,7 @@ func (s *Store) lessonTakes(ctx context.Context, ref string) ([]LessonTake, erro
 	out := []LessonTake{}
 	for rows.Next() {
 		var t LessonTake
-		if err := rows.Scan(&t.Recording, &t.Kind); err != nil {
+		if err := rows.Scan(&t.Recording, &t.Kind, &t.Position); err != nil {
 			return nil, err
 		}
 		out = append(out, t)

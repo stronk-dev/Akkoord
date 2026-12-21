@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Lesson links preserve recording positions after removal and recheck the recording origin and lesson consent at playback.
 - Member notices, push and account mail follow the recipient’s explicit language setting. Automatic, unknown and unset preferences fall back to Dutch for delivery. The band chronicle now includes display arguments alongside its original fallback text.
 
 - Migration 0190 adds revocable organiser agreements on direct bookings. Only signed-in band members can prepare the title and composer list.

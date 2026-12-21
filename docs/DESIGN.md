@@ -3761,7 +3761,10 @@ UX in docs/UX.md §4k.
   the maker's own complete uploads, each marked *docent* (their practice
   take) or *les* (a recording of the lesson); a *les* recording needs the
   maker's confirmation that the parents consented, stored as `consent_by`
-  and `consent_at`. The page labels them by kind and day only;
+  and `consent_at`. A lesson-origin upload can only be offered as a lesson.
+  Each audio request checks the current origin and consent. The slot number
+  is stable after deletion or withdrawal of another take on the same link.
+  The page labels them by kind and day only;
   `/lesbrief/{token}/opname/{n}` streams the original. Never lyrics, member
   or pupil names, the setlist's name or item notes, event notes, recording
   names or photos. No column holds pupil data. 404 once revoked or expired.

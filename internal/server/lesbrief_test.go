@@ -325,3 +325,56 @@ func TestLessonChartBars(t *testing.T) {
 		t.Fatalf("grip: %s", svg)
 	}
 }
+
+// Removing a recording leaves its original link empty. Correcting a recording's
+// origin to a lesson must also take it off any link made for teacher practice.
+func TestLessonBriefStableAudio(t *testing.T) {
+	ts, st, _ := setupRec(t, 1<<20)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "Ritmeles")
+	a := joined(t, ts, st, ws, "Lesgever")
+	song := newSong(t, a, "Title: Nachtveer\n\n[Intro]\nC F\n")
+	var sl struct{ ID int64 }
+	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Oefenen", "items": []any{map[string]any{"song": song}}}, &sl), 201)
+	base := "/api/setlists/" + itoa(sl.ID) + "/lesbrief"
+	first := uploadRec(t, a, "Eerste", false)
+	second := upTrack(t, a, map[string]any{"name": "Tweede", "kind": "home", "origin": "thuis", "song": song}).ID
+	takes := []store.LessonTake{{Recording: first, Kind: "docent"}, {Recording: second, Kind: "docent"}}
+	var link struct{ Path string }
+	want(t, a.do("POST", base, map[string]any{"takes": takes}, &link), 201)
+	get := func(path string, status int) string {
+		t.Helper()
+		res, err := http.Get(ts.URL + link.Path + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, err := io.ReadAll(res.Body)
+		if err != nil || res.StatusCode != status {
+			t.Errorf("%s: got %d (%v), want %d", path, res.StatusCode, err, status)
+		}
+		return string(body)
+	}
+	original := get("/opname/2", 200)
+	if _, err := st.DeleteRecording(ctx, ws, first); err != nil {
+		t.Fatal(err)
+	}
+	get("/opname/1", 404)
+	if got := get("/opname/2", 200); got != original || len(got) == 0 {
+		t.Error("surviving take changed")
+	}
+	if html := get("", 200); strings.Contains(html, "/opname/1") || !strings.Contains(html, "/opname/2") {
+		t.Error("page renumbered the surviving take")
+	}
+	if err := st.SetOrigin(ctx, ws, second, store.OriginLes); err != nil {
+		t.Fatal(err)
+	}
+	get("/opname/2", 404)
+	if strings.Contains(get("", 200), "/opname/2") {
+		t.Error("unconfirmed lesson still listed")
+	}
+	want(t, a.do("POST", base, map[string]any{"takes": takes[1:]}, nil), 409)
+	takes[1].Kind = "les"
+	want(t, a.do("POST", base, map[string]any{"takes": takes[1:], "consent": true}, &link), 201)
+	get("/opname/1", 200)
+}
