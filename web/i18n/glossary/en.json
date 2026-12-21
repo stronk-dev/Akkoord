@@ -35,5 +35,14 @@
   "Drums": "Drums",
   "Toetsen": "Keys",
   "Bemiddeling": "Booking",
-  "Agenda": "Calendar"
+  "Agenda": "Calendar",
+  "Werklijst": "Practice list",
+  "Setlijst": "Setlist",
+  "Optreden": "Gig",
+  "Toonsoort": "Key",
+  "Opname": "Recording",
+  "Draaiboek": "Run sheet",
+  "Soundcheck": "Soundcheck",
+  "Bronnen": "Sources",
+  "Grepenbalk": "Chord shapes"
 }
