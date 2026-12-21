@@ -913,7 +913,7 @@ function factClick(e: MouseEvent) {
   if (c.dataset.fact === 'key') {
     const info = inspector('Toonsoort');
     info.innerHTML = `<p>${cur.kind === 'band' ? 'Band' : 'Liedje'}: <b>${esc(song.meta.key || '')}</b></p>
-      <p>Jij: <b>${esc(c.textContent || '')}</b></p>
+      <p>Jij: <b>${esc(c.querySelector('b')?.textContent || '')}</b></p>
       <p class="small">Met −½ en +½ op het blad verander je alleen jouw toonsoort.</p>
       ${$('sApply').hidden ? '' : `<button data-apply>${esc($('sApply').textContent!)}</button>`}
       ${$('sMine').hidden ? '' : '<button data-reset>Terug naar de oorspronkelijke toonsoort</button>'}`;
@@ -2659,6 +2659,12 @@ function chunkStage(v: View): number {
   const scroll = settings.stageLayout === 'scroll', nt = viewNotation(v);
   // Scrolling reads top to bottom, one chunk after another; pages group as many chunks as fit.
   const scr = scroll ? cs.map((_, i): ChunkRange => [i, i + 1]) : chunkScreens(env, me, cs);
+  // A phone can be reading ahead. Relaying the same cue or resizing the
+  // controls must not take it back to the leader until the next turn.
+  const reading = chunkMode() === 'follow' && !scroll && !roleRender &&
+    $('stage').dataset.chunkSong === String(chunkSet!.song) &&
+    $('stage').dataset.chunks === chunkSet!.code && $('stage').dataset.cur === String(chunkCur)
+    ? chunkScr[stagePage]?.[0] : undefined;
   chunkScr = scr;
   // One text size for every screen of the song: the largest each of them allows, as the solo Podium does.
   let font = Infinity;
@@ -2696,12 +2702,13 @@ function chunkStage(v: View): number {
   st.classList.toggle('scroll', scrolling);
   stopGlide(); off = 0; st.classList.remove('moving');
   st.innerHTML = html;
+  st.dataset.chunkSong = String(chunkSet!.song);
   st.dataset.chunks = chunkSet!.code; st.dataset.cur = String(chunkCur); // the shared breaks and position, for tests and tools
   chunkCuts(env);
   const e = curEntry();
   inkAttach(st, e ? e.id ?? null : cur?.kind === 'band' ? cur.id : null); // ink on the chunks, anchored to the whole song's lines
   stagePages = pages;
-  stagePage = Math.max(0, Math.min(pages - 1, screenAt(scr, chunkCur)));
+  stagePage = Math.max(0, Math.min(pages - 1, screenAt(scr, reading ?? chunkCur)));
   if (!scrolling) showStagePage(); else { chunkScroll(); showLabel() }
   return pages;
 }
@@ -2767,7 +2774,8 @@ function chunkCue(p: { chunk?: number; chunks?: string }): boolean {
   const id = chunkSong(), changed = chunkSet?.song !== id || chunkSet.code !== p.chunks;
   chunkSet = { song: id, chunks: cs, code: p.chunks!, binding: '', sizes: '', turned: false };
   chunkCur = Math.max(0, Math.min(cs.length - 1, p.chunk ?? 0));
-  if (changed) stageRender(); else chunkShow();
+  if (changed) stageRender();
+  else if ($('stage').dataset.cur !== String(chunkCur)) chunkShow();
   return true;
 }
 function stagePosition() {
@@ -3663,13 +3671,11 @@ function bind() {
     if (t.dataset.v === 'maxPages') setSetting('maxPages', +value);
     else if (t.dataset.v === 'columns') setSetting('columns', value as typeof settings.columns);
   };
-  const toolbars = [$('pLay')];
-  for (const button of toolbars) button.onclick = () => {
-    const expand = button.getAttribute('aria-expanded') !== 'true';
-    for (const b of toolbars) b.setAttribute('aria-expanded', String(expand && b === button));
-    if (button.id === 'pLay' && expand && $('vSongs').dataset.prev !== '1') setPanes({ prev: true });
-    if (button.id === 'pLay' && expand) setLayTab('screen');
-    else rerender();
+  $('pLay').onclick = () => {
+    const expand = $('pLay').getAttribute('aria-expanded') !== 'true';
+    $('pLay').setAttribute('aria-expanded', String(expand));
+    if (expand && $('vSongs').dataset.prev !== '1') setPanes({ prev: true, ...(narrow() ? { edit: false } : {}) });
+    setLayTab('screen');
   };
   $('sState').onclick = () => statusMenu();
   setStatus = async (value: string, undoable = true) => {

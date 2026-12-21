@@ -20,7 +20,9 @@ try {
   const paperPreview = async () => {
     if (await A.ev(`return document.getElementById('pLay').getAttribute('aria-expanded')!=='true'`)) await A.click('#pLay');
     await A.click('#pTabPaper');
-    check(await A.until(`return !!document.querySelector('#pages:not(.screen) .ak-page') && document.getElementById('pLpPaper').checkVisibility()`), 'Opmaak → Papier opens the page preview', await A.ev(`return { expanded:pLay.ariaExpanded,tab:pLayBar.dataset.tab,panes:{...vSongs.dataset},sheet:pages.className,path:location.pathname }`));
+    const visible = await A.until(`return document.querySelector('#pages:not(.screen) .pw:not([hidden]) .ak-page')?.checkVisibility() &&
+      document.getElementById('pLpPaper').checkVisibility() && pTabPaper.ariaSelected==='true'`);
+    check(visible, 'Opmaak → Papier opens the page preview', await A.ev(`return { expanded:pLay.ariaExpanded,tab:pLayBar.dataset.tab,panes:{...vSongs.dataset},sheet:pages.className,visible:[pages,pLpPaper,pFit,pTabPaper].map(b=>[b.id,b.hidden,b.offsetWidth,getComputedStyle(b).display]),page:pages.querySelector('.ak-page')?.className,tabState:pTabPaper.ariaSelected,width:innerWidth }`));
   };
 
   await A.go('/liedjes');
