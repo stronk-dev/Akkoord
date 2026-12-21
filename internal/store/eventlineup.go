@@ -541,6 +541,18 @@ func joinDate(ctx context.Context, tx queryer, ws, member, by int64, tier string
 			return err
 		}
 	}
+	// A privately shared link may reach someone else. Only the player
+	// actually picked for this date and part inherits the offered fee.
+	if _, err := tx.ExecContext(ctx, `INSERT INTO event_invaller_fees(event_id,member_id,fee)
+        SELECT e.id, m.id, q.fee FROM invaller_requests q
+        JOIN invaller_asks k ON k.request_id=q.id AND k.picked=1
+        JOIN members m ON m.account_id=k.account_id AND m.workspace_id=q.workspace_id
+        JOIN events e ON e.id=q.event_id AND e.workspace_id=q.workspace_id
+        WHERE m.id=? AND e.id=? AND e.workspace_id=? AND e.kind='optreden' AND e.day=q.day AND e.part=q.part
+          AND q.kind='invaller' AND q.instrument=? AND q.state='found' AND q.fee>0
+        ORDER BY q.id DESC LIMIT 1`, member, d.event, ws, d.role); err != nil {
+		return err
+	}
 	var songs []int64
 	if set != 0 {
 		var body string

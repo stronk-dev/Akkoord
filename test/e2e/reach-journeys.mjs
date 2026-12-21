@@ -1447,7 +1447,7 @@ export const JOURNEYS = c => {
       steps: [tap('#vToday a[data-kind=contact]')], goal: '#talkIndex #pvIn [data-pv=accept]',
       trigger: { kind: 'the contact request on Vandaag', path: '/', steps: [tap('#vToday a[data-kind=contact]')] } }),
     J('nob-asked', 'zonderband', 'weekly', 'phone', 'A band asks me to stand in: can I? (U35)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Te doen → the question with Kan', act: true,
-      steps: [tap('#vToday a[data-kind=invaller]')], goal: '[data-iv=kan]',
+      steps: [tap('#vToday a[data-kind=invaller]')], goal: '#ivQs .ivq:has([data-iv-offer]):has([data-iv=niet]) [data-iv=kan]',
       trigger: { kind: 'the Te doen row on Vandaag', path: '/', steps: [tap('#vToday a[data-kind=invaller]')] } }),
     J('nob-replies', 'zonderband', 'weekly', 'phone', 'Did anyone answer my card or post?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Te doen', now: 'Overleg → Inbox',
       steps: [nav('overleg')], alts: [[nav('overleg'), tap('a[href="/overleg/inbox"]')]], goal: '#talkIndex .jcard' }),

@@ -731,7 +731,7 @@ test/e2e/samenspelen.mjs        SELF
 # ---- invaller zoeken, the invallerlijst, the jam-oproep ------------------------
 web/src/app/invaller.ts         invaller repertoire
 internal/server/invaller.go     invaller
-internal/store/invaller.go      invaller repertoire
+internal/store/invaller.go      invaller repertoire prikbord
 test/e2e/invaller.mjs           SELF
 web/src/app/scene.ts            jam wbw agenda invaller thuis
 internal/db/migrations/0154_scene_level.sql jam agenda reach
@@ -760,7 +760,7 @@ internal/server/pot.go          pot
 internal/store/pot.go           pot
 internal/store/sharedcost.go    pot
 internal/store/rooms.go         pot tiers needs gear afspraak
-web/src/app/pot.ts              pot wbw
+web/src/app/pot.ts              pot wbw invaller
 web/src/app/potrooms.ts         pot tiers needs gear afspraak journeys availability
 web/src/app/potmoney.ts         pot wbw
 web/src/app/costnotice.ts       pot wbw sessionpage

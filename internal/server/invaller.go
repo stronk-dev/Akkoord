@@ -40,6 +40,7 @@ func (s *server) invallerRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/planner/events/{id}/invaller", s.auth(s.invalRequests))
 	mux.Handle("POST /api/planner/events/{id}/invaller", s.auth(s.invalAsk))
 	mux.Handle("POST /api/invaller/verzoeken/{id}/pick", s.auth(s.invalPick))
+	mux.Handle("POST /api/invaller/verzoeken/{id}/prikbord", s.auth(s.invalPost))
 	mux.Handle("POST /api/invaller/verzoeken/{id}/close", s.auth(s.invalClose))
 	mux.Handle("POST /api/scene/events/{id}/oproep", s.auth(s.jamCall))
 }
@@ -241,7 +242,7 @@ func (s *server) invalRequests(w http.ResponseWriter, r *http.Request) {
 	if region == "" {
 		region = s.st.InvalOptInOf(ctx, m.Account).Region
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"requests": rs, "limits": s.st.InvalLimitsOf(ctx, m.Workspace.ID), "can": s.invalMay(ctx, m, "ask"),
+	writeJSON(w, http.StatusOK, map[string]any{"event_kind": ev.Kind, "requests": rs, "limits": s.st.InvalLimitsOf(ctx, m.Workspace.ID), "can": s.invalMay(ctx, m, "ask"),
 		"last_minute": store.LastMinute(ev.Day, ev.Part, ev.Start, s.now()), "instruments": store.PrikInstruments, "regions": regionList(), "region": region,
 		"ask_max": store.InvalAskMax, "lid": tierMay(m.Tier, ruleBeheer)})
 }
@@ -255,6 +256,7 @@ func (s *server) invalAsk(w http.ResponseWriter, r *http.Request) {
 		Instruments []string `json:"instruments"`
 		Region      string   `json:"region"`
 		Note        string   `json:"note"`
+		Fee         int64    `json:"fee"`
 		Card        int64    `json:"card"` // Vragen om in te vallen from a Muzikantkaart: ask that person first
 	}
 	if !readJSON(w, r, &req) {
@@ -267,6 +269,10 @@ func (s *server) invalAsk(w http.ResponseWriter, r *http.Request) {
 	}
 	if regionName(req.Region) == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "region required", "code": "region", "message": "Kies een regio."})
+		return
+	}
+	if req.Fee < 0 || req.Fee > maxCents {
+		writeErr(w, http.StatusBadRequest, "fee out of range")
 		return
 	}
 	insts := []string{}
@@ -292,7 +298,7 @@ func (s *server) invalAsk(w http.ResponseWriter, r *http.Request) {
 	if req.Card > 0 {
 		first, _ = s.st.CardAccount(ctx, req.Card) // off or gone: asked like any request
 	}
-	rs, err := s.st.AskInvallers(ctx, m, id, store.InvalAsk{Instruments: insts, Region: req.Region, Note: note, First: first})
+	rs, err := s.st.AskInvallers(ctx, m, id, store.InvalAsk{Fee: req.Fee, Instruments: insts, Region: req.Region, Note: note, First: first})
 	if err != nil {
 		invalErr(w, err)
 		return
@@ -365,6 +371,35 @@ func (s *server) invalPick(w http.ResponseWriter, r *http.Request) {
 	s.pingPair(ctx, p)
 	s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "invaller", Client: clientID(r)})
 	writeJSON(w, http.StatusOK, pairAnswer(p))
+}
+
+func (s *server) invalPost(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	ctx, m := r.Context(), member(r)
+	if c := s.invalMay(ctx, m, "ask"); !c.OK {
+		prikRefused(w, c)
+		return
+	}
+	if c := s.prikMay(ctx, m, "gezocht"); !c.OK {
+		prikRefused(w, c)
+		return
+	}
+	post, err := s.st.PostInval(ctx, m, id)
+	switch {
+	case errors.Is(err, store.ErrPostLimit):
+		writeJSON(w, http.StatusConflict, map[string]any{"limit": true})
+	case errors.Is(err, store.ErrRate):
+		w.Header().Set("Retry-After", "3600")
+		writeErr(w, http.StatusTooManyRequests, "too many posts today")
+	case err != nil:
+		invalErr(w, err)
+	default:
+		s.hub.publish(m.Workspace.ID, liveEvent{Type: "changed", Topic: "invaller", Client: clientID(r)})
+		writeJSON(w, http.StatusCreated, map[string]any{"id": post})
+	}
 }
 
 func (s *server) invalClose(w http.ResponseWriter, r *http.Request) {

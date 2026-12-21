@@ -28,7 +28,7 @@ import { bindChannel } from './releaseinfo.ts';
 import { cardMusic, publishPanel, type CardChannel } from './cardpublish.ts';
 import { playedHint } from './samen.ts';
 import { cardPrikbord, postItems, type Post } from './prikbord.ts';
-import { showOptIn, listOf } from './invaller.ts';
+import { askFee, feeField, showOptIn, listOf } from './invaller.ts';
 import { tunebook } from './repertoire.ts';
 import { eventPath } from './destinations.ts';
 
@@ -279,6 +279,7 @@ async function askInval(id: number, name: string, page?: Page) {
         <select data-more aria-label="${esc(tx('firstsub.other'))}"><option value="">${tx('firstsub.otherOption')}</option>${instOptions(iv.instruments.filter(x => !chips.includes(x)))}</select></div></fieldset>
       <label>${tx('firstsub.region')}<select name="region">${iv.regions.map(x => `<option value="${esc(x.id)}"${x.id === iv.region ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
       <label>${tx('firstsub.extra')} <span class="small">${tx('firstsub.optional')}</span><textarea name="note" rows="2" maxlength="200" placeholder="${esc(tx('firstsub.note'))}"></textarea></label>
+      ${feeField()}
       <p class="small">${tx('firstcard.who', { name: esc(name), max: iv.ask_max })}</p></div>`;
   d.innerHTML = `<form method="dialog" id="mpInvalForm"><h2 id="${hid}">${icon('users')}<span>${tx('firstcard.request', { name: esc(name) })}</span></h2>
     ${body}
@@ -294,8 +295,14 @@ async function askInval(id: number, name: string, page?: Page) {
     if (picked.has(x)) picked.delete(x); else picked.add(x);
     b.setAttribute('aria-pressed', String(picked.has(x)));
   };
+  const feeVisible = () => {
+    const field = f.querySelector<HTMLElement>('[data-iv-fee]');
+    if (field) field.hidden = evs.find(e=>e.id===+f.querySelector<HTMLSelectElement>('[name=event]')!.value)?.kind!=='optreden';
+  };
+  feeVisible();
   f.onchange = e => {
     const t = e.target as HTMLSelectElement;
+    if (t.name==='event') feeVisible();
     if (!t.matches('[data-more]') || !t.value) return;
     picked.add(t.value);
     t.insertAdjacentHTML('beforebegin', `<button type="button" class="ivchip" data-chip="${esc(t.value)}" aria-pressed="true">${esc(t.value)}</button>`);
@@ -304,10 +311,12 @@ async function askInval(id: number, name: string, page?: Page) {
   f.onsubmit = async e => {
     e.preventDefault();
     if (!picked.size) { toast(tx('firstsub.select'), 3500, 'shake'); return }
+    const fee=askFee(f);
+    if (fee===null) return;
     const sel = f.elements.namedItem('event') as HTMLSelectElement, ev = +sel.value, day = sel.selectedOptions[0]?.dataset.day;
     const btn = f.querySelector<HTMLButtonElement>('.pri')!;
     btn.disabled = true;
-    const r = await api('POST', `/api/planner/events/${ev}/invaller`, { instruments: [...picked], region: (f.elements.namedItem('region') as HTMLSelectElement).value,
+    const r = await api('POST', `/api/planner/events/${ev}/invaller`, { instruments: [...picked], fee, region: (f.elements.namedItem('region') as HTMLSelectElement).value,
       note: (f.elements.namedItem('note') as HTMLTextAreaElement).value, card: id });
     btn.disabled = false;
     if (!r.ok) { toast(invalReason(r.j, tx('firstsub.askFailed')), 6000, 'shake'); return }
