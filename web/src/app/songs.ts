@@ -610,13 +610,15 @@ function renderScreen(v: View) {
   }));
   if (!scroll && n > 1) box.append(pageNav(n));
   box.scrollTop = top;
-  if(previewCaret?.jump&&box.clientHeight){
+  // A second fit can follow as the editor tab and grip row settle.
+  // Align again only if the reader has not scrolled away.
+  if(previewCaret && box.clientHeight && (previewCaret.anchor===undefined || Math.abs(previewCaret.anchor-top)<2)){
     // Full expanded source rows are stable across line wrapping and folds.
     // The lyric below a chord line has the following source row.
     const row=previewCaret.row;
     const target=box.querySelector<HTMLElement>(`[data-r="${row}"],[data-hr="${row}"],[data-ln="${row}"],[data-ln="${row-1}"]+.ak-ly`);
     box.scrollTop=target?box.scrollTop+target.getBoundingClientRect().top-box.getBoundingClientRect().top-6:0;
-    previewCaret.jump=false;
+    previewCaret.anchor=box.scrollTop;
   }
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
   layShown = { pages: layShown.pages, columns: f.columns, font: f.font, paper: false };
@@ -1877,12 +1879,12 @@ export function followPanes(pane?:typeof followedPane){
 }
 // Peeking at the sheet is temporary. Keep the saved pane arrangement for the
 // next song and for a desktop resize. Use source offsets, never screen rows.
-let previewCaret: {key:string; row:number; from:number; to:number; direction:HTMLTextAreaElement['selectionDirection']; top:number; left:number; jump:boolean}|null=null;
+let previewCaret: {key:string; row:number; from:number; to:number; direction:HTMLTextAreaElement['selectionDirection']; top:number; left:number; anchor?:number}|null=null;
 function choosePane(tab:string,focusText:boolean) {
   const t=src(), back=previewCaret;
   if(tab==='blad'&&narrow()){
     if(!previewCaret)previewCaret={key:docKey(),row:t.value.slice(0,t.selectionStart).split('\n').length-1,
-      from:t.selectionStart,to:t.selectionEnd,direction:t.selectionDirection,top:t.scrollTop,left:t.scrollLeft,jump:true};
+      from:t.selectionStart,to:t.selectionEnd,direction:t.selectionDirection,top:t.scrollTop,left:t.scrollLeft};
     $('pLay').setAttribute('aria-expanded','false');
     closeEditorPop();drawPanes();rerender();
     return;
@@ -3958,7 +3960,7 @@ function bind() {
   // transposed, capo or notation view: a note never touches chords or lyrics.
   const canFix=()=>!kantLock()&&!followedPane&&!conflict&&edHost.editable()&&!document.body.matches('.inking,.tooling');
   const kant = bindKant({ text: () => src().value, edit: next => sheetEdit(next), lock: kantLock, box: $('pages'),
-    canFix, fix:t=>{
+    canFix, documentKey:docKey, fix:t=>{
       const line=fixLine(t);
       if(!line||!canFix())return;
       const original=src().value,target=cur;

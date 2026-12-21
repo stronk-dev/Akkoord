@@ -17,7 +17,8 @@ async function target(p, selector, name, fold = false) {
     check(await p.ev(`const e=document.querySelector(${JSON.stringify(selector)});if(!e)return false;
       const r=e.getBoundingClientRect();
       return document.documentElement.scrollWidth<=innerWidth+1&&r.width>=44&&r.height>=44&&r.left>=0&&r.right<=innerWidth+1&&
-        e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`), `${name} fits and receives taps at ${w}`);
+        e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`), `${name} fits and receives taps at ${w}`,
+      await p.ev(`const e=document.querySelector(${JSON.stringify(selector)}),r=e?.getBoundingClientRect();return [r,document.documentElement.scrollWidth,r&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.className]`));
     const dir = process.env.E2E_SHOTS || process.env.SHOTS;
     if (dir) await p.shot(`${dir}/luisteren-${name}-${w}.png`);
   }

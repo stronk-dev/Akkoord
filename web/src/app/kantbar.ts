@@ -32,6 +32,7 @@ export interface KantHost {
   /** Quick corrections use the same source, but are unavailable on a
    * transposed or otherwise locked sheet. Notes remain independent. */
   canFix(): boolean;
+  documentKey(): string;
   fix(line:HTMLElement): void;
   /** The rendered sheet. */
   box: HTMLElement;
@@ -214,10 +215,12 @@ export function bindKant(h: KantHost) {
       const x=Math.max(left,right-w-6-fix.offsetWidth);
       plus.style.left=`${x}px`;fix.style.left=`${x+w+6}px`;
       plus.style.top=fix.style.top=`${Math.max(4,Math.min(innerHeight-hgt-4,y))}px`;
-      const before=h.text();
+      // Reflow can replace a line element before the second tap. Its
+      // source location is still valid for the same unmodified song.
+      const before=h.text(), key=h.documentKey();
       fix.onclick=()=>{
         hidePlus();
-        if(before===h.text()&&h.canFix()&&box.contains(el))h.fix(el);
+        if(key===h.documentKey()&&before===h.text()&&h.canFix())h.fix(el);
       };
       clearTimeout(hideT);
       return;
@@ -257,7 +260,9 @@ export function bindKant(h: KantHost) {
     const el = t.closest<HTMLElement>('.ak-b > div'), r = lineRow(el);
     if (el && r !== undefined) { place(el,r,true); later(8000) }
   });
-  addEventListener('scroll', () => { if (!pressed) hidePlus() }, true);
+  addEventListener('scroll', e => {
+    if (!pressed && (e.target===box || e.target===document || fix.hidden)) hidePlus();
+  }, true);
   // Press: a note on that line (a header: its section); drag down to take more lines.
   let pressed: { row: number; moved: boolean; y: number } | null = null;
   plus.addEventListener('pointerdown', e => {
