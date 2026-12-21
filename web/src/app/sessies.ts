@@ -157,7 +157,7 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
   const ro=app.me?.band_status?.state==='readonly';
   box.innerHTML=`${tabs}<div id="gw" class="jdwrap">
     <div class="jhead"><h2 id="agTitle">Geweest</h2>
-      ${ro?'':`<button class="sm lidonly" id="snNew" data-tip="Een avond vastleggen die niet in de planner stond, zoals een jam">${icon('plus')} Avond vastleggen</button>`}</div>
+      ${ro?'':`<button class="sm lidonly" id="snNew" data-tip="Een avond vastleggen die niet in de agenda stond, zoals een jam">${icon('plus')} Avond vastleggen</button>`}</div>
     <div id="snRhythm" hidden></div>
     <form role="search" id="snForm" autocomplete="off">
       <div class="snSearch">

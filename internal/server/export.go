@@ -301,7 +301,7 @@ Alles van de band dat de hele band kan zien, om te bewaren of mee te
 verhuizen naar een andere server.
 
   index.json           alles op een rij: de band, de leden (namen, soort,
-                       rollen), liedjes, versies, setlijsten, de planner
+                       rollen), liedjes, versies, setlijsten, de agenda
                        (events), wat er gespeeld is (played), opnames,
                        beoordelingen per take en foto's/video's, met de
                        bijbehorende bestanden. Ook de spullen van de band
