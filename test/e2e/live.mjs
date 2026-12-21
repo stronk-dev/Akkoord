@@ -52,9 +52,20 @@ try{
     await a.ev(`document.documentElement.dataset.theme='${theme}'`);
     await a.click('.bc [name=record]');
     check(await a.ev(`return document.querySelector('.bc [name=session]').checked`),w+' rehearsal selected for session recording');
-    await a.click('.bc [data-start]');
-    check(await visible(a,'.bc-air [data-stop]'),w+' broadcasting');
+    await a.click('.bc [data-trial]');
+    check(await a.until(`const v=document.querySelector('.bc-air video');if(!v?.srcObject||!window.edges.some(e=>e.host==='ingest.test'&&e.safe))return false;
+      window.soundcheck=v.srcObject;return !document.querySelector('.bc-air .liveChat form')`,19000),w+' private soundcheck with camera, no chat');
+    const trial=Number(sql("SELECT max(id) FROM live_streams WHERE trial=1 AND state!='ended'"));
+    check(trial>0&&(await post(b,'/api/live/streams/'+trial+'/play',{})).status===404&&
+      !Number(sql('SELECT count(*) FROM live_recordings WHERE stream_id='+trial)),w+' no trial audience or saved pre-roll');
+    const open=await a.until(`const b=document.querySelector('.bc-air [data-promote]:enabled');return b?.offsetHeight>=56&&b.textContent.includes('Nu live gaan')`,19000);
+    check(open,w+' go live in one tap from the private soundcheck');
+    if(!open)throw Error('No promotion from the running trial');
+    await shot(a,'trial',w);
+    await a.click('.bc-air [data-promote]');
     check(await a.until(`return window.edges.some(e=>e.host==='ingest.test'&&e.safe)&&document.querySelector('.bc-air [data-count]')?.textContent.includes('4')`,19000),w+' WHIP and private viewer count');
+    check(await a.ev(`return document.querySelector('.bc-air video').srcObject===window.soundcheck&&window.edges.filter(e=>e.host==='ingest.test').length===1`)&&
+      sql('SELECT trial||record||session||chat FROM live_streams WHERE id='+trial)==='0111',w+' same ingest and camera, original recording and chat choices');
     const stopBox=await a.ev(`const el=document.querySelector('.bc-air [data-stop]'),b=el.getBoundingClientRect();
       return {height:b.height,bottom:b.bottom,viewport:innerHeight,hit:el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))}`);
     check(await fit(a,'.bc-air .bc-stage')&&stopBox.height>=56&&stopBox.bottom<=stopBox.viewport+1&&stopBox.hit,w+' stop is large and visible',stopBox);

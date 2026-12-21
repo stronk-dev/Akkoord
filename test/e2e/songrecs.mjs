@@ -297,5 +297,17 @@ try {
   check(await A.ev(`return document.querySelector('#timingEditor [data-start]').value==='2' &&
     document.querySelector('#timingEditor [data-te=save]').textContent==='Voor mij opslaan'`),
     'Begin vanaf loads the shared cues into a private draft');
+  if(ff){
+    await B.send('Page.bringToFront');
+    await B.go('/ik/instellingen');
+    await B.until(`return !!document.querySelector('[data-lang="en"]')`);
+    await B.click('[data-lang="en"]');
+    await B.until(`return document.documentElement.lang==='en'`);
+    await open(B);
+    const copy=await B.ev(`const r=document.querySelector('#sRecs .gl-wrap');
+      return [r?.innerText,r?.querySelector('[data-latest]')?.getAttribute('aria-label')].join(' ')`);
+    check(/reference/i.test(copy)&&/latest/i.test(copy)&&!/(nieuw|favoriet|referentie|beoordeeld|\\d{4}-\\d{2}-\\d{2})/i.test(copy),'the take history, comparison and accessible labels use the selected language',copy);
+    await shot(B,'takes-en');
+  }
   finish();
 } catch (e) { finish(e) }

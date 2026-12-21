@@ -255,6 +255,9 @@ func (s *server) renderPublicPage(w http.ResponseWriter, r *http.Request, ws int
 			v.Streams = append(v.Streams, row)
 		}
 	}
+	if p.Public.Gigs {
+		v.Streams = append(v.Streams, s.watchPlans(ctx, store.SceneLiveScope{Band: ws}, 0)...)
+	}
 	if p.Public.Bio {
 		v.Bio = b.Bio
 	}

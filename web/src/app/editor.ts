@@ -9,7 +9,8 @@ import { splitSystems } from '../song/staff.ts';
 import { namesFor } from '../song/tabgrid.ts';
 import { parseTuning } from '../music/tuning.ts';
 import { labelStaves, unlabelledStaves } from '../song/partedit.ts';
-import { capital } from '../song/lanes.ts';
+import { capital, LEGACY_SHARED_PART } from '../song/lanes.ts';
+import { storedInstrument } from './instpick.ts';
 import { meets } from '../music/instruments.ts';
 import { changeFret, placeTab, tabTargets, usesNotes } from '../song/tabcard.ts';
 import { hookKeyboard } from './keyboard.ts';
@@ -346,7 +347,7 @@ export function editTabAt(row: number, column?: number): boolean {
     parts, part:lane?.part??'', time, names:lane?.strings ?? names,
     lines:lines.slice(st.from, st.to), kinds:st.kinds, chord:st.chord !== null ? lines[st.chord] : null,
     fret:column !== undefined && value ? {
-      value, name:tabPrefix(line).name || lane?.strings?.[row-st.from] || 'Snaar',
+      value, name:tabPrefix(line).name || lane?.strings?.[row-st.from] || uiText('tabsheet.string'),
       measure:line.slice(0,column).match(/\|+/g)?.length || 1,
     } : undefined,
     done: (out,part) => {
@@ -827,19 +828,22 @@ function labelParts() {
   if (ta.readOnly) { toast(uiText('uiLiedjes.deTekstStaatNuOp')); return }
   const base=ta.value, {names}=hooks.parts(), proposals=unlabelledStaves(base,names);
   if (!proposals.length) {toast(uiText('uiLiedjes.erZijnGeenTabsZonder'));return}
-  const choices=[...new Set([uiText('landing.whoBas'),uiText('instrument.guitar'),uiText('instrument.drums'),...names.map(capital),uiText('landing.whoIedereen')])];
+  const choices=[...new Set(['Bas','Gitaar','Drums',...names.map(capital)])].filter(c=>c!==LEGACY_SHARED_PART);
+  // A blank, trimmed by labelStaves, is the explicit shared choice. The
+  // empty value is reserved for a player who has yet to decide.
+  const shared=' ';
   const d=document.createElement('dialog');
   d.id='edLabels'; d.className='dlg';
   d.innerHTML=`<h2>${uiText('uiLiedjes.tabsZonderPartijLabelen')}</h2><div class="ovBody">
-    ${proposals.map(p=>`<label>${esc(p.section||uiText('uiLiedjes.liedje'))} · regel ${p.row+1}
-      <select required><option value="">${uiText('uiLiedjes.kiesEenPartij')}</option>${choices.map(c=>`<option${c===p.suggested?' selected':''}>${esc(c)}</option>`).join('')}</select>
+    ${proposals.map(p=>`<label>${esc(p.section||uiText('uiLiedjes.liedje'))} · ${esc(uiText('tabsheet.line',{n:p.row+1}))}
+      <select required><option value="">${uiText('uiLiedjes.kiesEenPartij')}</option>${choices.map(c=>`<option value="${esc(c)}"${c===p.suggested?' selected':''}>${esc(names.includes(c)?c:storedInstrument(c))}</option>`).join('')}<option value="${shared}">${uiText('tabsheet.everyone')}</option></select>
     </label><pre>${esc(p.preview)}</pre>`).join('')}</div>
     <div class="ovFoot"><button class="pri" disabled>${uiText('songKey.use')}</button></div>`;
   const apply=d.querySelector<HTMLButtonElement>('.pri')!;
   const selections=()=>[...d.querySelectorAll('select')].map(e=>e.value);
   const review=()=>{
     const choices=selections();
-    apply.disabled=choices.includes('') || choices.every(c=>c==='Iedereen');
+    apply.disabled=choices.includes('') || choices.every(c=>c===shared);
   };
   d.addEventListener('change',review);review();
   apply.onclick=()=>{

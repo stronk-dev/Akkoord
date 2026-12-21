@@ -83,9 +83,16 @@ try{
   await host.click('.bc [name=enabled]');await host.click('.bc [data-start]');
   await visible(host,'[data-bc=open]');await host.click('[data-bc=open]');
   await host.until(`return !document.querySelector('.bc [data-start]')?.disabled&&window.constraints?.video`);
-  await host.click('.bc [data-start]');
+  await host.click('.bc [data-trial]');
+  const promote=await host.until(`return !!document.querySelector('.bc-air [data-promote]:enabled')?.offsetWidth`,19000);
+  check(promote,'go live from the private rehearsal');
+  if(!promote)throw Error('No promotion from the running trial');
+  const trial=Number(sql("SELECT max(id) FROM live_streams WHERE trial AND state='live'"));
+  check(trial>0&&await viewer.ev(`return (await fetch('/api/live/streams/${trial}/chat')).status===404`),'trial has no readable chat');
+  await host.click('.bc-air [data-promote]');
   check(await host.until(`return !!document.querySelector('.bc-air .liveChat form input')?.offsetWidth`,26000),'host chat appears with the real live signal');
   const id=Number(sql("SELECT max(id) FROM live_streams WHERE state='live'"));
+  check(id===trial&&await host.ev(`return window.edges.filter(e=>e.host==='ingest.test').length===1`),'chat opens on the same connection');
   const path=`/api/live/streams/${id}/chat`;
   check(await guest.ev(`return (await fetch('${path}')).status===401`),'a signed-out viewer cannot read a band rehearsal chat');
   for(const p of [mod,viewer]){await p.go('/live/'+id);check(await visible(p,'.liveChat form input'),'viewer opens the signed-in chat')}

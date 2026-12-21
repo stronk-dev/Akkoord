@@ -1690,6 +1690,13 @@ function stageAudio(show: boolean) {
   if (!box || box.hidden === !show) return;
   const rate = $('dkRate'), home = $('dkAB');
   if (!rate || !home) return;
+  // Match the other percentages in the compact row. The option's full
+  // text is still there when the select returns to the player.
+  const normal = rate.querySelector<HTMLOptionElement>('option[value="1"]');
+  if (normal) {
+    if (show) normal.label = '100%';
+    else normal.removeAttribute('label');
+  }
   if (show) {
     const pitch = $('dkPrac').querySelector<HTMLElement>('[data-pitch]')!;
     const pulse = $('dkPrac').querySelector<HTMLElement>('[data-audio-click]')!;

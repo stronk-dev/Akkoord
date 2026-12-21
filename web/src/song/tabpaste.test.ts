@@ -37,7 +37,9 @@ test('a bare staff uses the chosen tuning and an explicitly shared staff stays u
   const source = normalizeTab(bare, {part: 'Slaggitaar', strings});
   assert.equal(source.text, 'Slaggitaar:\n' + named);
   assert.deepEqual(normalizeTab(source.text, {part: 'Slaggitaar', strings}), source);
+  assert.equal(normalizeTab(bare, {part: '', strings}).text, named);
   assert.equal(normalizeTab(bare, {part: 'Iedereen', strings}).text, named);
+  assert.equal(normalizeTab('Iedereen:\n'+named).text,named);
   assert.equal(normalizeTab('Gitaar (drop D):\n' + bare).text, 'Gitaar:\n' + named);
 });
 
@@ -89,4 +91,5 @@ test('one part can have two systems without repeating a label, and named strings
   assert.equal(two.parts[0].systems.length, 2);
   const drums = read('16-drums.txt');
   assert.equal(normalizeTab(drums, {part: 'Iedereen'}).text, drums);
+  assert.equal(normalizeTab(drums, {part: ''}).text, drums);
 });

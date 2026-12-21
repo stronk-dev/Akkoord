@@ -20,16 +20,21 @@ type fakeChapter struct {
 	done bool
 }
 
+func (f *Fake) startDVR(id string, b *fakeBroadcast) string {
+	hash, start := fw.RandomID(), time.Now().UTC()
+	f.chapters[hash] = &fakeChapter{id: fw.RandomID(), from: start.UnixMilli()}
+	size := int64(len(f.ChapterBytes))
+	if size == 0 {
+		size = 1200
+	} // estimate while the source is live
+	b.recordings = append(b.recordings, m{"kind": "DVR", "deleteId": hash, "playbackId": fw.RandomID(), "sizeBytes": size, "createdAt": start})
+	f.Objects[hash] = fw.Object{Kind: "dvr", ID: hash, Name: f.Objects[id].Name, Bytes: size}
+	return hash
+}
+
 func (f *Fake) signal(id string, b *fakeBroadcast, live bool, viewers int) {
 	if b.record && live && !b.live {
-		hash, start := fw.RandomID(), time.Now().UTC()
-		f.chapters[hash] = &fakeChapter{id: fw.RandomID(), from: start.UnixMilli()}
-		size := int64(len(f.ChapterBytes))
-		if size == 0 {
-			size = 1200
-		} // estimate while the source is live
-		b.recordings = append(b.recordings, m{"kind": "DVR", "deleteId": hash, "playbackId": fw.RandomID(), "sizeBytes": size, "createdAt": start})
-		f.Objects[hash] = fw.Object{Kind: "dvr", ID: hash, Name: f.Objects[id].Name, Bytes: size}
+		f.startDVR(id, b)
 	}
 	if !live && b.live && len(b.recordings) > 0 {
 		hash, _ := b.recordings[len(b.recordings)-1]["deleteId"].(string)

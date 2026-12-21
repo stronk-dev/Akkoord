@@ -588,6 +588,10 @@ func (s *server) startBroadcast(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	b, err := s.st.LiveStream(ctx, id)
+	if err == nil && b.Streamer == member(r).Account && b.Trial && !b.Encoder && b.State == "live" {
+		s.promoteBroadcast(w, r, c, b)
+		return
+	}
 	if err != nil || b.Streamer != member(r).Account || b.State != "preview" || s.recheckBroadcast(ctx, c, b) != nil {
 		writeErr(w, 404, "not found")
 		return
@@ -613,6 +617,80 @@ func (s *server) startBroadcast(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"id": id, "state": "starting", "reconnect": b.Record})
+}
+
+// The browser already has a secured ingest. Only the publisher can
+// choose the actual audience and opt into recording at this boundary.
+func (s *server) promoteBroadcast(w http.ResponseWriter, r *http.Request, c store.FWConfig, trial store.LiveStream) {
+	var in broadcastRequest
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.Event != trial.Event || in.Trial || in.Encoder || in.Preview || in.Record == nil || in.Chat == nil || in.Session == nil {
+		writeErr(w, 400, "live settings")
+		return
+	}
+	ctx := r.Context()
+	b := trial
+	b.Trial, b.Band, b.Rights, b.Notice = false, in.Band, in.Rights, in.Notice
+	b.LiveSettings = store.LiveSettings{Audience: in.Audience, Record: *in.Record, Chat: *in.Chat, Session: *in.Session, Replay: in.Replay}
+	b.ExpectDevice = in.Device && b.Workspace != 0 && b.Record
+	if s.recheckBroadcast(ctx, c, b) != nil {
+		writeErr(w, 403, "audience, event or plan")
+		return
+	}
+	api, _, err := s.broadcastClient(ctx, c)
+	var signal bool
+	if err == nil {
+		signal, err = api.BroadcastState(ctx, b.Object.Remote)
+	}
+	if err != nil {
+		s.fwProblem(ctx, c, err)
+		writeErr(w, 503, "Live lukt nu niet.")
+		return
+	}
+	if !signal {
+		writeErr(w, 409, "no signal")
+		return
+	}
+	b.Started = time.Now().Unix()
+	b.Seen = b.Started
+	if b.Record {
+		// Start this chapter now. Apply the same choice to future
+		// reconnects without touching the key or the current peer.
+		if err = api.StartDVR(ctx, b.Object.Remote); err == nil {
+			var playback string
+			playback, err = api.ConfigureBroadcast(ctx, b.Object.Remote, true)
+			if err == nil && playback != trial.Playback {
+				err = fw.Invalid
+			}
+		}
+	}
+	if err == nil {
+		err = s.recheckBroadcast(ctx, c, b)
+		if err == nil {
+			err = s.st.PromoteBroadcast(ctx, b)
+		}
+	} else {
+		s.fwProblem(ctx, c, err)
+	}
+	if err != nil {
+		// Once recording may have started, never resume a private check
+		// on that signal. A durable stop also covers a cancelled POST.
+		if b.Record {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Second)
+			defer cancel()
+			if s.st.TransitionBroadcast(cleanup, trial, "stopping") == nil {
+				trial.State = "stopping"
+				s.pollBroadcast(cleanup, c, trial)
+			}
+		}
+		writeErr(w, 409, "changed")
+		return
+	}
+	v := broadcastView(b)
+	v["trial"], v["audience"], v["now"] = false, b.Audience, time.Now().UnixMilli()
+	writeJSON(w, 200, v)
 }
 
 func (s *server) stopBroadcast(w http.ResponseWriter, r *http.Request) {
@@ -706,6 +784,7 @@ func (s *server) getBroadcast(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := broadcastView(b)
+	s.viewerStatus(ctx, b, acct, v)
 	v["now"] = time.Now().UnixMilli()
 	v["event"], v["audience"] = b.Event, b.Audience
 	if b.Event > 0 {

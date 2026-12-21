@@ -51,7 +51,7 @@ import { parseTempo, parseMeter } from '../music/beat.ts';
 import { run as runClick } from './metronome.ts';
 import { parseLayout, gripScale, GRIPS_OFF, pickLayout, withLayout, setLayoutLine, fmtLayout, stepLayout, isAuto, sameLayout, type SheetLayout } from '../song/sheetlayout.ts';
 import { showGone, isGone } from './gone.ts';
-import { overlay, modal, nav, pagePath, actToast, $, esc, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may } from './core.ts';
+import { overlay, modal, nav, pagePath, actToast, $, esc, api, app, owner, device, setDeviceOnly, clientId, removeStored, load, store, uid, settings, setSetting, look, notation, toast, stageToast, undoToast, on, inspector, inspTitle, closeInspector, inspectorOpen, arm, mascot, onCtx, ctxMenu, menu, band as bandSlug, full, type CtxItem, byPress, may } from './core.ts';
 import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, inkTook, refitAfterInk } from './ink.ts';
 import { stageFix } from './stagefix.ts';
@@ -201,12 +201,12 @@ function paintQuickSave() {
   },6000);
 }
 function editTime(seconds:number) {
-  return new Date(seconds*1000).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
+  return new Date(seconds*1000).toLocaleTimeString(locale(),{hour:'2-digit',minute:'2-digit'});
 }
 function savedChip() {
   const b=$<HTMLButtonElement>('edSaved');
-  const label=conflict?'Conflict':dirty&&saveFailed?(cur?.kind==='local'?uiText('uiLiedjes.nietBewaard'):uiText('uiLiedjes.nietBewaardOffline')):dirty?'Bewaren…':
-    cur?.kind==='local'?uiText('songs.onDevice'):cur?'Bewaard'+(savedAt?' '+editTime(savedAt):''):uiText('uiLiedjes.nieuw2');
+  const label=conflict?tr('sheetUI.conflict'):dirty&&saveFailed?(cur?.kind==='local'?uiText('uiLiedjes.nietBewaard'):uiText('uiLiedjes.nietBewaardOffline')):dirty?tr('songs.savingEdit'):
+    cur?.kind==='local'?uiText('songs.onDevice'):cur?tr('sheetUI.saved')+(savedAt?' '+editTime(savedAt):''):uiText('uiLiedjes.nieuw2');
   if(b.textContent!==label)b.textContent=label;
   b.classList.toggle('warn',!!conflict||dirty&&saveFailed);
   b.disabled=cur?.kind!=='band';
@@ -398,7 +398,14 @@ function shownSections(v: View, source = arranged(v.song)) {
   const secs = source.map(s=>{
     if (v.paper ? settings.printAllParts : v.preview ? settings.otherParts === 'show' : stageAllParts()) return s;
     const shown=visibleParts(s,v.mine??[],v.preview && revealedParts.has(headRow.get(s)??-1));
-    if(!v.preview && shown.hiddenParts)delete shown.hiddenParts;
+    if (!v.preview && shown.hiddenParts) {
+      // Keep the section in the running order, even during another part's solo.
+      if (!v.paper && !shown.lines.length) {
+        const hidden = tr('chart.partsHidden', { parts: shown.hiddenParts.join(', ') });
+        shown.remark = [shown.remark, hidden].filter(Boolean).join(' · ');
+      }
+      delete shown.hiddenParts;
+    }
     return shown;
   });
   if (!settings.hideTabs) return expandParts(settings.hideSolos ? secs.map(withoutSolo) : secs, v.song.sections);
@@ -2265,10 +2272,10 @@ function showConflict(current: Doc, lanes:LaneMerge|null=null) {
   laneConflict=lanes;
   conflict=current;
   const d=$<HTMLDialogElement>('conflict'), mine=lanes?.mine??src().value, theirs=lanes?.theirs??current.body;
-  $('conflictT').textContent=`${current.updated_by||uiText('uiLiedjes.eenBandlid')} bewaarde om ${editTime(current.updated_at)} ${uiText('uiLiedjes.terwijlJijTypte')}`+
-    (lanes?` ${uiText('uiLiedjes.ook')} ${lanes.conflicts.join(', ')} ${uiText('uiLiedjes.isAangepastDeAndereWijzigingen')}`:'');
+  $('conflictT').textContent=tr('songs.concurrentSave',{name:current.updated_by||uiText('uiLiedjes.eenBandlid'),time:editTime(current.updated_at)})+
+    (lanes?' '+tr('songs.concurrentParts',{parts:lanes.conflicts.join(', ')}):'');
   $('cMine').textContent=lanes?uiText('uiLiedjes.mijnPartij'):tr('songs.conflictMine');
-  $('cTheirs').textContent=lanes?'Hun partij':tr('songs.conflictTheirs');
+  $('cTheirs').textContent=lanes?tr('songs.theirPart'):tr('songs.conflictTheirs');
   $('confDiff').innerHTML=diffHtml(diffSong(mine,theirs));
   const lines=$('confLines'), toggle=$('cMerge');
   lines.hidden=true;
@@ -2948,7 +2955,7 @@ export function toggleOverlap() {
   store(OVERLAP, !overlapOn());
   if (chunkMode() !== 'lead') return;
   leadChunks(curView(), true); stageRender(); stageMoved(false);
-  toast(overlapOn() ? tr('chart.overlap') : tr('chart.noOverlap'), 3500);
+  stageToast(overlapOn() ? tr('chart.overlap') : tr('chart.noOverlap'), 3500);
 }
 /** Leader: a joined screen the current breaks do not fit (it scrolls inside a chunk until the next song). */
 export function chunkMisfit(): string | undefined {
@@ -3139,7 +3146,7 @@ function resetSetOffer() {
 async function offerStageSet() {
   const who = owner(), session = stageSession;
   const current = () => session === stageSession && owner() === who && !queue && !$('stage').hidden && !stageLocked() && samenRole() === 'watch';
-  if (!who || !full() || !current()) { toast(tr('chart.noSet'), 3000); return }
+  if (!who || !full() || !current()) { stageToast(tr('chart.noSet'), 3000); return }
   if (pendingSet === session) return;
   pendingSet = session;
   const day = today();
@@ -3153,7 +3160,7 @@ async function offerStageSet() {
   }
   if (pendingSet === session) pendingSet = 0;
   if (!current()) return;
-  if (!set) { toast(tr('chart.noSet'), 3000); return }
+  if (!set) { stageToast(tr('chart.noSet'), 3000); return }
   const { id, rev, date } = set;
   const weekday = new Date(date + 'T12:00').toLocaleDateString(locale(), { weekday: 'short' });
   actToast(tr('chart.noSet'), [{ label: tr('chart.playSetDay', { day: weekday }), icon: 'play', cls: 'stage-offer', run: async () => {
@@ -3163,9 +3170,9 @@ async function offerStageSet() {
     const entries = current() && await liveEntries(id, rev, current);
     if (pendingSet === session) pendingSet = 0;
     if (!current()) return;
-    if (!entries || !entries.length) { toast(tr('chart.setUnavailable'), 5000); return }
+    if (!entries || !entries.length) { stageToast(tr('chart.setUnavailable'), 5000); return }
     playSet(entries, 0, undefined, { id, rev });
-  } }], 10000);
+  } }], 10000, undefined, true);
 }
 
 /** Next or previous song of the set (a pedal or the card), from any page. */
@@ -3667,7 +3674,7 @@ function autoStart(wait = false) {
   const now = nowS();
   autoClock = startClock(now, wait ? 0 : autoFrom(plan), speed());
   autoWait = wait ? now + BETWEEN : 0;
-  if (wait) toast(tr('chart.nextDelay',{n:BETWEEN}), BETWEEN * 1000);
+  if (wait) stageToast(tr('chart.nextDelay',{n:BETWEEN}), BETWEEN * 1000);
   autoLast = now; auto = window.setInterval(autoTick, scrolling ? 50 : 200);
   $('stagePlay').dataset.tip = tr('chart.autoHint',{basis:stageBasis(plan)});
   autoTick();
@@ -3677,7 +3684,7 @@ function autoStop() { clearInterval(auto); auto = 0; autoPlan = null; autoClock 
 function autoToggle() {
   if (auto || autoSet) { autoSet = false; autoStop(); store(AUTO_KEY, false); return }
   autoSet = true; autoStart(); store(AUTO_KEY, true);
-  if (autoPlan) toast(tr('chart.autoOn',{basis:stageBasis(autoPlan)}), 3500);
+  if (autoPlan) stageToast(tr('chart.autoOn',{basis:stageBasis(autoPlan)}), 3500);
 }
 /** A new song of the set started: Bladeren carries on when chosen (not while following, the leader turns). */
 function autoResume() { if (autoSet && samenRole() !== 'follow' && !auto && queue?.[qi]?.kind !== 'break') autoStart(autoLeadIn) }
@@ -4452,7 +4459,7 @@ function bind() {
   $('stageLay').onclick = () => {
     layPref('stageLayout', stageMode() === 'scroll' ? 'pages' : 'scroll');
     const was = !!auto; autoStop(); stagePage = 0; autoP = 0; $('stage').scrollTop = 0; stageRender(); reportScreen(); if (was) autoStart();
-    toast({ auto: tr('chart.autoPages'), pages: tr('chart.pagesHint'), scroll: tr('chart.scrollHint') }[settings.stageLayout], 3500);
+    stageToast({ auto: tr('chart.autoPages'), pages: tr('chart.pagesHint'), scroll: tr('chart.scrollHint') }[settings.stageLayout], 3500);
   };
   $('stagePlay').onclick = autoToggle;
   initSongFiles({ body: () => src().value, set: (b: string) => { if (viewing || cur?.kind !== 'band') return false; src().value = b; src().dispatchEvent(new Event('input')); return true }, title: () => song.title });

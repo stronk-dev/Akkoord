@@ -14,6 +14,11 @@ const drum = 'Drums:\nHH|x-x-x-x-|\nSD|--o---o-|\nBD|o---o---| x4';
 const horns = 'Blazers:\n| F#  A B . | G . . . |';
 const shared = '[Intro]\nC\nKom erbij\nE|--4--|';
 const src = [shared,bass,drum,horns].join('\n');
+test('the legacy shared label stays visible to any musician',()=>{
+  const section=parseSong('[Intro]\nIedereen:\nG|-----|\nD|-----|\nA|-3---|\nE|---3-|').sections[0];
+  assert.equal(section.lanes?.[0]?.part,'Iedereen');
+  assert.equal(visibleParts(section,['Drums']),section);
+});
 test('lanes require notation, keep the shared riff and the chord above a label unpaired',()=>{
   const s=parseSong(src).sections[0];
   assert.deepEqual(s.lanes?.map(l=>[l.part,l.row,l.end]),[['Bas',4,9],['Drums',9,13],['Blazers',13,15]]);

@@ -15,6 +15,10 @@ import { meets as instMeets, partWord, familyOf } from '../music/instruments.ts'
 
 export interface Slot { role: string; member?: number; lead?: boolean; own_part?: boolean }
 export const vocal = (role: string) => familyOf(role) === 'vocals';
+export function voiceKind(own?: boolean) {
+  const choice=(value:string,label:string,checked:boolean) => `<label class="row"><input type="radio" name="voiceKind" value="${value}"${checked?' checked':''} required> ${label}</label>`;
+  return `<div class="row" role="group" aria-label="${uiText('family.vocals')}">${choice('own',uiText('uiAgenda.zangEigenPartij'),own===true)}${choice('backing',uiText('uiAgenda.backingZingtMee'),own===false)}</div>`;
+}
 export const optionalVoice = (s:Slot) => vocal(s.role) && s.own_part === false;
 export const slotLabel = (s:Slot) => optionalVoice(s) ? 'backing' : s.role || uiText('copy.plays');
 

@@ -6,8 +6,11 @@ the other docs ([README](README.md)) are the detail behind it.
 
 **Live event.** At a confirmed rehearsal or gig, *Live instellen* sets the
 audience and recording defaults. During the event an eligible band member
-can use *Live gaan* with a phone or encoder. Viewers open *Nu live* on
-the same appointment. A recorded stream offers *Vanaf het begin*, a
+can use *Live gaan* with a phone or encoder. Before a public broadcast,
+the poster offers *Volgen* and *Herinner me*. Viewers open *Nu live* on
+the same appointment. *Kwaliteit* switches between automatic video and
+audio alone. When a public replay is available, the viewer shows a link
+and how long it remains available. A recorded stream offers *Vanaf het begin*, a
 timeline, and a return to the live edge. Signed-in viewers chat next to
 the video on a desktop or beneath it on a phone. On a monitor the video
 uses the space above the controls. Seek across the player width and keep
@@ -966,16 +969,17 @@ and also browsable on its own.
   one long page in the interface language, with self-hosted fonts, no rail,
   no app header and no band data. A sticky bar carries the logo, nine section
   chips (a scrolling row on a phone; the chip of the section in view is lit)
-  and *Inloggen*, always in view. Sections, in order: the hero ("Akkoord: waar
-  muziek samenkomt", the band's tool and the Scene around it, *Inloggen
-  of code invullen*, *Hoe kom ik erbij?* and the line "tik op je link"); *Een
-  week bij De Wolven* (a fictional band from choosing a song to playing
-  it live, with links that reveal the corresponding examples); *Wat Akkoord
-  voor je doet* (follow the leader, find a take, practise with it at home).
-  Six more examples open on demand. A native button describes the next view
-  for Samen, Partijen, grip and tab. A tap, click, Enter or Space changes
-  it. Pointing alone leaves it in place. All illustrations are silent.
-  *Twee kanten, één plek* (the private band workspace and the Scene);
+  and *Inloggen*, always in view. The hero introduces the band's tool and
+  the Scene around it with *Inloggen of code invullen*, *Hoe kom ik erbij?*
+  and the line "tik op je link". *Twee kanten, één plek* shows the private
+  band workspace and the Scene. *Een week bij De Wolven* follows a fictional
+  band from choosing a song to playing it live, with links to examples.
+  *Wat Akkoord voor je doet* shows all ten examples on wide screens. On a
+  phone it opens with three examples. A native button describes the next view
+  for Samen, Partijen, grip, tab and scat. The last switches between grey
+  placeholders and a fictional rhythm rendered as scat on the server
+  (`/api/about`). A tap, click, Enter or Space changes the view. Pointing alone
+  leaves it in place. All illustrations are silent. The remaining sections are
   *Wie ben jij?* (in the band,
   per instrument, around the band without an account, each pointing at its
   door); *De Scene* (Agenda, Prikbord, invallers, Pleinen, *Nog eens samen?*,
@@ -1733,6 +1737,12 @@ keeps the author in the conversation when someone answers.
   14 days of probation. Their inviter hears about the first one. If the
   musician's first topic still has no answer after one day, the moderators
   of that forum can open the question directly from their bell.
+- **De maat van de scene.** On *Voor jou*, two measures run from Monday
+  through Sunday, this week and next. A note opens that evening. A gig
+  has an accent and an open stage a hollow note. Your own band's shared
+  events appear in ink, without an invitation ring. Only upcoming events
+  can offer a place for your instrument. The region filter applies to
+  both weeks.
 - **Spelen.** *Vanavond* shows this evening, *Deze week* starts with the next seven days
   (a day strip on desktop) and keeps later dates under *Later*. *Niveau* remembers whether the player wants
   events explicitly marked *Beginners welkom*, *Gevorderd* or *Alle niveaus*. Tap a selected level

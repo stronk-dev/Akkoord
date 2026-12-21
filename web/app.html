@@ -1413,9 +1413,13 @@ body:has(#stage:not([hidden])) #recMini{display:none}
  #stageTools #stageLight{display:none}
  #stageTools #stageLights .grp{display:flex}
  #stageTools #stageLights button{flex:1;padding-inline:3px;font-size:13px}
- #stageNav #stageTransport{flex-wrap:wrap;gap:1px}
- #stageNav #stageTransport #stageSrc{max-width:100%}
- #stageNav #stageAudio{max-width:100%}
+ #stageNav #stageTransport{gap:3px}
+ #stageNav #stageTransport #stageSrc{min-width:0;max-width:100%}
+ #stageNav #stageAudio{flex:none;max-width:62%}
+ #stageNav #stageAudio .np-speed{max-width:80px;min-height:44px;font:inherit;padding-inline:3px}
+ #stageNav #stageAudio button{min-width:44px;padding-inline:4px;overflow:hidden;text-overflow:ellipsis}
+ #stageNav #stageSrc .ss-name{flex-direction:column;gap:1px}
+ #stageNav #stageSrc .ss-name b{max-width:100%}
 }
 @media(max-width:520px){
  #stageNav #stageNextTitle{display:block;font:500 10px/1.1 Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis}
@@ -1504,6 +1508,7 @@ body[data-stagelight=red] :is(#stagePulse,#stageClock,#stageNext,#stageLock butt
 #stageNav #stageTransport #stageAudio>*{flex-shrink:1}
 
 #stageStatus{position:fixed;left:calc(var(--safe-l) + 8px);right:calc(var(--safe-r) + 8px);top:calc(var(--safe-y) + 6px);z-index:51;display:flex;align-items:center;flex-wrap:wrap;gap:4px;pointer-events:none}
+#stageStatus #toast{position:static;transform:none;max-width:100%;margin-inline:auto}
 #stageStatus #stageClock{flex:0 1 auto}
 #stageStatus #stageNext{margin-left:auto;max-width:100%}
 #stageStatus #stagePulse{max-width:100%;overflow:hidden}
@@ -1554,6 +1559,7 @@ dialog.pdfsplit:not([open]){display:none}
 .gs-grid{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:6px 0}.gs-grid dt{color:var(--mut)}.gs-grid dd{margin:0;white-space:pre-wrap}
 #print .gsprint{font:12pt/1.4 Inter,system-ui,sans-serif;color:#141210;padding:16mm}#print .gsprint h1{font:800 20pt Archivo,Inter,sans-serif;margin:0}
 #print .gsprint .gs-songs{columns:2}#print .ppprint{font:11pt/1.4 Inter,system-ui,sans-serif;color:#141210;padding:14mm}
+.ppfield{display:none}
 .ppwrap{padding:12px 0;display:grid;gap:12px;grid-template-columns:minmax(0,1fr);container-type:inline-size}
 .ppwrap>*{min-width:0}.pppeople>div{padding:6px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .ppwrap .ppgrid{width:100%;max-height:70vh}.ppout,.ppout input{color:var(--mut);text-decoration:line-through}
@@ -1562,9 +1568,10 @@ dialog.pdfsplit:not([open]){display:none}
 @container (max-width:680px){
   .ppwrap .ppgrid{aspect-ratio:4/3}.ppit.k-persoon{font-size:10px;padding:2px;max-height:22%;overflow:hidden}
   .ppit.k-persoon b{font-size:12px}.ppit.k-persoon .pproles{display:none}
+  .ppwrap .ppfield{display:block;color:var(--mut);font-size:12px;line-height:1.3;font-weight:600;margin-bottom:3px;overflow-wrap:anywhere}
   .ppwrap .pptab,.ppwrap .pptab tbody{display:block}.ppwrap .pptab thead{position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}
   .ppwrap .pptab tr{display:grid;grid-template-columns:52px minmax(0,1.3fr) minmax(0,1fr) 44px;gap:4px;align-items:center;margin:8px 0;border:1px solid var(--line);border-radius:8px;padding:6px}
-  .ppwrap .pptab td{border:0;min-width:0;padding:0}.ppwrap .pptab td.ch{grid-row:span 2;font-size:18px;font-weight:bold}
+  .ppwrap .pptab td{border:0;min-width:0;padding:0}.ppwrap .pptab td.ch{align-self:start;grid-row:span 2;font-size:18px;font-weight:bold}
   .ppwrap .pptab td.mic{grid-column:2}.ppwrap .pptab td.note{grid-column:2/-1}
   .ppwrap #ppIn td:last-child{grid-row:1/3;grid-column:4}.ppwrap #ppIn button{min-height:44px;width:44px}
   .ppwrap #ppIn input{min-width:0;min-height:44px;width:100%;padding:4px}
@@ -1620,6 +1627,8 @@ dialog.pdfsplit:not([open]){display:none}
   .ptabs [role=tablist]{gap:0;flex-wrap:nowrap}
   .edPartActions{top:8px;font-size:16px}
   textarea#src,#srcHl{font-size:16px;padding:8px}
+  /* The plain-text caret and its coloured copy must use the same columns. */
+  .edwrap:has(.h-t) :is(textarea#src,#srcHl){white-space:pre;overflow-wrap:normal}
   .gm{padding:6px}
   .gmHelp{display:inline-block;vertical-align:middle;margin:0 6px 6px 0}
   .gmHelp summary{display:list-item;padding:6px 3px;font-size:13px}

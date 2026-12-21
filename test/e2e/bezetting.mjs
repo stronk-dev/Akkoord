@@ -1,7 +1,8 @@
 // Four players, multiple parts and one stand-in. The same people should
 // appear in Band and on the date, without duplicate rows or searches.
 import { page, check, finish } from './cdp.mjs';
-const [base, one, two, three, four, five] = process.argv.slice(2);
+import { migratedVoices } from './voice-fixture.mjs';
+const [base, one, two, three, four, five, db] = process.argv.slice(2);
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const day = n => iso(new Date(Date.now() + n * 86400000));
 const api = (p, method, path, body) => p.ev(`const r=await fetch(${JSON.stringify(path)},{method:'${method}',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
@@ -37,8 +38,10 @@ try {
   await N.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.trim()==='Rollen').click()`);
   check(await N.until(`return document.querySelector('${bramRow} [data-add]')?.checkVisibility()`),'Rollen opens the real lineup editor');
   await N.click(bramRow+' [data-add]');
-  check(await N.ev(`const picks=[...document.querySelectorAll('.lupick [data-pick]')];return picks[0]&&picks.filter(x=>/eigen partij|zingt mee/.test(x.textContent)&&x.getAttribute('aria-pressed')==='false').length===2`),'both vocal choices explicit, neither selected for a bass player');
+  check(await N.ev(`const picks=[...document.querySelectorAll('.lupick [data-pick]')];return picks[0]&&picks.filter(x=>['zang','tweede stem'].includes(x.dataset.pick)&&x.getAttribute('aria-pressed')==='false').length===2`),'both voice names available, neither selected for a bass player');
   await N.click('.lupick [data-pick="tweede stem"]');
+  check(await N.ev(`return document.querySelectorAll('.lupick [name=voiceKind]').length===2&&!document.querySelector('.lupick [name=voiceKind]:checked')`),'voice kind is independent of the selected word, with no default');
+  if(await N.ev(`return !!document.querySelector('.lupick [name=voiceKind]')`))await N.click('.lupick [name=voiceKind][value=backing]');
   await N.click('.lupick [data-close]');
   await N.click('dialog.lued [data-save]');
   check(await N.until(`return !document.querySelector('dialog.lued')&&document.querySelector('${bandRow}')?.textContent.includes('backing')`),'a member adds a backing voice for another member');
@@ -77,6 +80,14 @@ try {
   }
   await N.click('dialog.lued [data-save]');
   check(await N.until(`return !document.querySelector('dialog.lued')&&document.querySelector('#vAfspraak .plown')&&document.querySelector('#vAfspraak .plslot[data-role=bas]')?.textContent.includes('Vera')`),'the replacement applies only to this date');
+  for(const w of [390,1440]){
+    await N.size(w,w===390?844:900);
+    check(await N.until(`return document.querySelector('${dateRow}')?.textContent.includes('kan niet')`,1500),'after substitution the absent member stays visible at '+w);
+    await N.go('/band/leden#bezetting');
+    check(await N.until(`return document.querySelector('#bLineup .lnbar')?.innerText.includes('Bram kan niet')`,2000),'the date tile explains the changed line-up at '+w);
+    await shot(N,`reason-${w}`);
+    await N.go(`/afspraak/${gig.id}`);
+  }
   await answer(V,'kan');
   check(await N.until(`return document.querySelector('#vAfspraak .plkom .plkc')?.textContent.includes('elke partij gespeeld')`,8000),'the date is complete after Vera answers');
   await N.go('/band/leden#bezetting');
@@ -95,5 +106,9 @@ try {
   await api(B,'PUT','/api/planner/roles',{roles:['bas','trompet'],usual:['bas','trompet']});
   const after=await plan(N);
   check(after.lineup.some(s=>s.member===bram&&s.role==='trompet')&&!after.lineup.some(s=>s.member===bram&&s.role==='tweede stem'),'profile edits continue to update the standing plan');
+  migratedVoices(db,bram);
+  check((await plan(N)).lineup.filter(s=>s.member===bram&&s.own_part===false).length===2,'legacy backing voices migrate as optional');
+  await N.go('/agenda');
+  check(await N.until(`const r=document.querySelector('#agList [data-gig="${gig.id}"] .agline');return r?.querySelector('.agmark')&&!r.innerText.includes('Mist:')`),'an absent backing singer leaves no gap');
 } catch (e) { console.error(e); check(false, 'threw: ' + e.message) }
 finish();

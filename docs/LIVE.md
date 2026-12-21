@@ -116,6 +116,14 @@ show a video on the musician card.
 
 ## Start and watch
 
+- From a connected browser trial, **Nu live gaan** sends the selected
+  audience, chat, recording, session and replay choices to
+  `POST /streams/{id}/start`. The server verifies the host, rights,
+  signal and budget again. It opens the audience and sends notices on
+  that same stream. The camera, microphone, ingest key and peer stay
+  connected. Device recording and the first DVR chapter start only at
+  this transition. The playback clock starts here while live hours
+  include the private trial.
 - Set `preview: true` to prepare an encoder without recording or admitting
   viewers. `GET /streams/{id}` reports signal to the publisher. In preview,
   `POST /streams/{id}/key` replaces a lost encoder key, ending the previous
@@ -348,13 +356,26 @@ synthetic media boundary in `live-rtc.mjs` with the playback journey.
 
 ## Watching without signing in
 
+When a public event has a confirmed public broadcast, the band's page and
+the agenda offer a poster at `/kijken/agenda/{event}`. It counts down to the
+announced start if a time is known. Guests can sign in to follow the band.
+*Herinner me* uses the same follow action as the Scene. The poster checks
+the current audience and opens the player at the first public signal.
+This step grants no playback and does not start the video.
+
 The public band page and agenda link to `/kijken/{key}` for an eligible
 performance. Both pages remain script-free. Opening a link checks current
 access without contacting the media service. Only the play button posts
 the chosen protocol and part to the same page. Its response is never
 cached and allows only the single resolved HTTPS media origin alongside
 same-origin requests. Public chat loads separately from Akkoord. The player
-receives no private venue, attendee list or account details.
+receives no private venue, attendee list or account details. It uses the
+signed-in viewer’s language preference when set, then the browser language.
+
+*Kwaliteit* shows the automatic picture resolution when available. Choose
+*Alleen geluid* to request audio alone. When the concert ends, both players
+can link to the public replay and display its remaining term. The server
+checks publication and access again before opening that link.
 
 Live playback uses native HLS where available and WHEP elsewhere. Without
 WHEP, or for replays without native HLS, the self-hosted player uses Media

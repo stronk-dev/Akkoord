@@ -111,7 +111,7 @@ const CSS = `
      above the bottom bar. Longer translations may still wrap as needed. */
   #scTabs>a{font-size:12px;letter-spacing:-.2px;padding-inline:1px;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center}
 }
-#scForYou{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+#scForYou{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:18px}
 #scForYou:has(>div[hidden]){display:block}
 #scForum .fyaction{max-width:38%;overflow-wrap:anywhere}
 #scForYou section[hidden],#scForYou section:has(>#scTip:empty){display:none}
@@ -135,6 +135,7 @@ const CSS = `
 .scene-measure>b{font-size:13px}
 .scene-measure>div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;align-items:start;background:repeating-linear-gradient(to bottom,var(--st-line) 0 1px,transparent 1px 5px) left 32px/100% 21px no-repeat}
 .scene-measure time{display:block;color:var(--mut);font-size:11px;line-height:20px;white-space:nowrap}
+.scene-measure time[aria-current]{color:var(--accent-text);font-weight:750}
 .scene-measure a{display:flex;align-items:center;justify-content:center;flex-direction:column;min-height:44px;border-radius:8px;color:var(--sup)}
 .scene-measure a:is(:hover,:focus-visible){outline:2px solid currentColor;outline-offset:-2px;background:var(--bg)}
 .scene-measure small{display:none;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10px;color:var(--ink)}
@@ -142,7 +143,12 @@ const CSS = `
 @container (min-width:482px){.scene-measure small{display:block;height:16px}.scene-measure>div{background-position:left 48px}.scene-measure>div>div>svg{margin-top:16px}}
 
 #scForYou .fyaction{color:var(--accent-text);font-weight:600;font-size:13px}
-@media (max-width:760px){#scForYou{display:block}}
+@media (max-width:760px){
+  #scForYou{display:flex;flex-direction:column;gap:0}
+  #scForYou>div:not([hidden]){display:contents}
+  #scLive{order:-2}
+  #scWeek{order:-1}
+}
 #scTabs[hidden]{display:none}
 #scTabs [data-tab=pleinen]{position:relative}
 #scTabs .udot{display:inline-block;position:absolute;right:2px;top:3px;width:8px;height:8px;margin:0;border-radius:50%;background:var(--acc);flex:none}

@@ -251,6 +251,14 @@ try {
   const bass=filled?.items?.find(i=>i.m===bram);
   check(filled?.items?.length===4 && filled.inputs.length===12 && bass?.roles.length===2 && filled.items.some(i=>i.m===jules && i.y<25) && !filled.items.some(i=>i.m===vera),'four players, twelve channels and the singing drummer stays at the back',filled);
   check(filled?.inputs?.some(i=>i.who==='Bram' && i.mic==='DI') && filled.inputs.some(i=>i.who==='Bram' && i.mic==='SM58'),'both the bass and vocal microphone have an owner');
+  for(const w of [390,1440]){
+    await A.size(w,w===390?844:900);
+    check(await A.until(`const people=[...document.querySelectorAll('#ppGrid .k-persoon')];
+      const inputs=[...document.querySelectorAll('#ppIn tbody td:not(:last-child)')];
+      return !document.querySelector('.pppal [data-add=bas]')&&people.length===4&&people.every(p=>/kana(?:al|len) [0-9]/i.test(p.innerText))&&inputs.length===72&&
+      (innerWidth>600||inputs.every(td=>td.querySelector('.ppfield')?.offsetWidth))`,2000),'people have named channels and every phone field has a visible label at '+w);
+    if(process.env.E2E_SHOTS){await A.ev(`document.querySelector('#ppIn').scrollIntoView()`);await A.shot(`${process.env.E2E_SHOTS}/plot-inputs-${w}.png`)}
+  }
   const availability=async(tab,answer)=>check((await tab.ev(req('PUT','/api/planner/availability',{day:DAY,part:'avond',answer}))).status<300,'answer '+answer);
   await availability(players.Bram,'niet');
   await availability(players.Jules,'misschien');
@@ -291,10 +299,10 @@ try {
   check((await A.ev(req('PUT', '/api/stageplot', { body: { items: [], inputs: [] }, rev: cur.rev }))).status === 200, 'plot emptied again');
   if (rolesBefore) await A.ev(req('PUT', '/api/planner/roles', rolesBefore));
   await A.go("/band/podium");
-  check(await A.until(`return document.getElementById('bPlot')&&!document.getElementById('bPlot').hidden&&document.querySelector('[data-add=zang]')`), 'the Podium tab: stage plot and input list');
-  await A.click('[data-add=zang]'); await sleep(100);
+  check(await A.until(`return document.getElementById('bPlot')&&!document.getElementById('bPlot').hidden&&document.querySelector('[data-add=mic]')`), 'the Podium tab: stage plot and input list');
+  await A.click('[data-add=mic]'); await sleep(100);
   await A.ev(`const i=document.getElementById('ppLabel');i.value='Anna';i.dispatchEvent(new Event('input',{bubbles:true}))`);
-  await A.click('[data-add=drums]'); await sleep(100);
+  await A.click('[data-add=monitor]'); await sleep(100);
   const g = await A.ev(`const g=document.getElementById('ppGrid').getBoundingClientRect(),d=document.querySelector('[data-it="1"]').getBoundingClientRect();return {gx:g.x,gy:g.y,gw:g.width,gh:g.height,x:d.x+d.width/2,y:d.y+d.height/2}`);
   await mouse('mousePressed', g.x, g.y);
   for (let i = 1; i <= 5; i++) await mouse('mouseMoved', g.x + (g.gx + g.gw * 0.5 - g.x) * i / 5, g.y + (g.gy + g.gh * 0.2 - g.y) * i / 5);
@@ -311,7 +319,7 @@ try {
   const O = await newPage(BASE); // a fresh browser context: signed out
   await O.send('Page.navigate', { url }); await sleep(800);
   const view = await O.ev(`return document.body.innerText`);
-  check(/Podiumplan · Gigband/.test(view) && /Anna/.test(view) && /Drums/.test(view) && /Beta 52/.test(view), 'signed out: the plot and the input list', view);
+  check(/Podiumplan · Gigband/.test(view) && /Anna/.test(view) && /Monitor/.test(view) && /Beta 52/.test(view), 'signed out: the plot and the input list', view);
   check(!/Wij lopen|al jaren hier|la la|06-12345678|Joost/.test(view) && !(await O.ev(`return !!document.querySelector('script')`)), 'no lyrics, no contacts, no script');
   await A.ev(`document.querySelector('[data-p=revoke]').click()`); await sleep(100);
   await A.ev(`document.querySelector('[data-p=revoke]').click()`);

@@ -57,7 +57,7 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
   const title=(edit?txt('live.settings'):txt('live.go'))+' · '+destination;
   const d=sheet(title,'page',`${dest?`<label class="bc-target">${txt('live.belongs')}<select name="target">
     <option value="0">${txt('live.myCard')}</option>
-    ${dest.events.map(v=>`<option value="${v.id}"${v.id===e.id?' selected':''}>${esc([v.band,eventName(v.kind),v.place,v.part].filter(Boolean).join(' · '))}</option>`).join('')}
+    ${dest.events.map(v=>`<option value="${v.id}"${v.id===e.id?' selected':''}>${esc([v.band,eventName(v.kind),v.place,txt(v.part==='middag'?'agenda.afternoon':'agenda.evening')].filter(Boolean).join(' · '))}</option>`).join('')}
   </select></label>`:''}<div class="bc-layout">
     <div class="bc-preview" ${edit?'hidden':''}>
       <section data-camera>
@@ -133,7 +133,7 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
     if(limit)msg(txt('live.limit'),true);
     if(!navigator.onLine)msg(txt('live.offline'),true);
     start.disabled=busy||limit||noMedia||!field('audience').value||specific&&!liveBand(o.bands||[],field('band').value)||!navigator.onLine||(pub&&!field('rights').checked)||(o.notice_required&&!field('notice').checked)||!!prepared&&!prepared.signal;
-    trial.hidden=encoder;trial.disabled=busy||limit||noMedia||(o.notice_required&&!field('notice').checked);
+    trial.hidden=encoder;trial.disabled=busy||limit||noMedia||!field('audience').value||specific&&!liveBand(o.bands||[],field('band').value)||(o.notice_required&&!field('notice').checked);
     el<HTMLButtonElement>('[data-mode]').disabled=!!prepared||busy;
     field('protocol').disabled=!!prepared||busy;
   };
@@ -221,7 +221,7 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
   }
   async function send(trialRun:boolean){
     if(busy||owner()!==who)return;
-    const record=field('record').checked&&!trialRun,aud=field('audience').value;
+    const record=field('record').checked,aud=field('audience').value;
     const settings={enabled:edit?field('enabled').checked:true,rev:s.rev,audience:aud,record,chat:field('chat').checked,session:bandEvent&&record&&field('session').checked,replay:record&&aud==='public'?field('replay').value:'none'};
     busy=true;update();
     try{
@@ -232,10 +232,10 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
       }
       const old=prepared;
       const {rev,enabled,...values}=settings;
-      const res=old?await api('POST',path(old.id)+'/start',undefined,true):await api<Publisher>('POST',base,{
-        ...values,event:e.id,band:home&&aud==='band'&&!trialRun?liveBand(o.bands||[],field('band').value):0,
-        trial:trialRun,encoder,device:localBand&&!!stream&&field('device').checked,preview:encoder,rights:field('rights').checked,notice:!!field('notice')?.checked,
-        ...(trialRun?{audience:bandEvent?'band':'hub'}:{})},true);
+      const request={...values,event:e.id,band:home&&aud==='band'?liveBand(o.bands||[],field('band').value):0,
+        encoder,device:localBand&&!!stream&&field('device').checked,preview:encoder,rights:field('rights').checked,notice:!!field('notice')?.checked};
+      const res=old?await api('POST',path(old.id)+'/start',undefined,true):await api<Publisher>('POST',base,trialRun?
+        {trial:true,event:e.id,audience:bandEvent?'band':'hub',notice:request.notice}:request,true);
       if(!res.ok){msg(txt(res.status===409?'live.busy':res.status===507?'live.space':res.status===403?'live.restricted':'live.down'),true);return}
       const pub:Publisher=old||res.j;
       if(!d.open||owner()!==who){void api('POST',path(pub.id)+'/stop',undefined,true);return}
@@ -243,11 +243,11 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
       prepared=undefined;
       const own=stream;
       stream=undefined;meter?.();meter=undefined;
-      const capture=own&&field('device').checked&&!trialRun;
-      const device=!capture?undefined:localBand
-        ?await recordBroadcast({name:title,broadcast:record?pub.id:undefined,day:e.day,part:e.part,event:e.id,setlist:e.setlist||0},own)
-        :await personalAudio(own,title);
-      if(capture&&!device){
+      const capture=own&&field('device').checked?()=>localBand
+        ?recordBroadcast({name:title,broadcast:record?pub.id:undefined,day:e.day,part:e.part,event:e.id,setlist:e.setlist||0},own)
+        :personalAudio(own,title):undefined;
+      const device=trialRun?undefined:await capture?.();
+      if(!trialRun&&capture&&!device){
         await api('POST',path(pub.id)+'/stop',undefined,true);
         stopTracks(own);void camera();msg(txt('live.deviceFailed'));return;
       }
@@ -255,7 +255,7 @@ function setup(e:Target,o:Options,edit:boolean,refresh:()=>void,dest?:Destinatio
       pub.event=e.id;
       onAir(pub,own,device,refresh,!!res.j.reconnect,{
         title:destination,night:bandEvent?nightKey(e.day,e.part,e.id):'',slug:bandEvent&&!localBand?e.slug:'',session:settings.session,replay:settings.replay
-      });
+      },trialRun?{request,capture,summary:el('[data-summary]').textContent||''}:undefined);
     }finally{busy=false;if(d.open)update()}
   }
 }

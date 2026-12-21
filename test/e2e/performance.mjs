@@ -227,5 +227,32 @@ try {
   check((await call(A,'POST',other+'/share',{band:false})).status===200,'uploader withdraws the second recording');
   check(await B.until(`return !document.querySelector('#dkReview .tr-line')&&!document.querySelector('#pages .ak-singing')`),'withdrawal clears the live cue and controls');
   check(!(await call(B,'GET',timing)).j.items.some(a=>a.source===source),'withdrawn timing no longer reaches another account');
+
+  // The status save finishes after the musician has already taken the stage.
+  await A.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({edit:false,prev:true}))");
+  const member=(await call(A,'GET','/api/me')).j;
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await A.size(w,h);
+    const chart=(await call(A,'POST','/api/songs',{body:'Title: Avondbrug\n\n[Intro]\nBas:\nG|-----|\nD|-----|\nA|-3---|\nE|-----|\n\n[Vers]\nC      G\nDe brug gaat open\n'})).j;
+    const roles='/api/songroles/'+chart.id,lineup=(await call(A,'GET',roles)).j;
+    await call(A,'PUT',roles,{key:'',base:lineup.base,part:{label:'Gitaar',instrument:'gitaar',cue:'',players:[{id:member.id}],state:'assigned'}});
+    await A.go('/liedjes/'+chart.id);
+    check(await A.until("return document.querySelector('#pages [data-showparts]')?.textContent.includes('Bas')"),'the guitarist hides the bass-only intro at '+w);
+    await A.ev(`const submit=window.fetch;window.fetch=async (u,o)=>{
+      if(o?.method==='PATCH'&&String(u).endsWith('/api/songs/${chart.id}'))await new Promise(r=>window.finishStatus=r);
+      return submit(u,o)}`);
+    await A.click(w===390?'#vSongs .objhead [data-objchip]':'#sState');
+    await A.click('.smenu [data-status=klaar]');
+    await A.click('#sStage');
+    check(await A.until("return !stage.hidden && stage.innerText.includes('De brug') && !!window.finishStatus"),'the next verse is on stage before the save finishes at '+w);
+    await A.ev('finishStatus()');
+    check(await A.until("return sState.dataset.v==='klaar'"),'the save finishes on stage at '+w);
+    await shot('stage-hidden-'+w);
+    check(await A.ev(`return [...stage.querySelectorAll('[data-sec="Intro"]')].every(e=>!e.offsetWidth||e.innerText.includes('Bas verborgen'))`),
+      'no bare heading remains for the hidden part at '+w);
+    check(await A.ev("return !document.getElementById('toast').offsetWidth"),'the status notice stays off the stage at '+w);
+    await A.click('#stageX');
+    check(await A.until("return !!document.querySelector('#toast .undo')?.offsetWidth"),'the held undo action is available on returning to the sheet at '+w);
+  }
 } catch(e){finish(e)}
 finish();
