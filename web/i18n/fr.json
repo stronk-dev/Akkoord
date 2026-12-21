@@ -1669,7 +1669,7 @@
   "songs.learnTodo": "à apprendre",
   "songs.learnDone": "appris",
   "songs.nothingFound": "Rien trouvé.",
-  "songs.emptyFirst": "Pas encore de morceaux. Ajoute ton premier morceau : cherche-le avec + Morceau, ou importe un texte ou un fichier.",
+  "songs.emptyFirst": "Pas encore de morceaux. Cherche ton premier morceau avec + Morceau, colle du texte ou choisis un fichier.",
   "songs.samplesAdd": "Ajouter des morceaux d’exemple",
   "songs.samplesAddTip": "Quelques morceaux du domaine public, avec accords, un accompagnement généré pour jouer et chanter avec, et une session d’exemple dans Enregistrements. Retirés d’un seul clic.",
   "songs.samplesNote": "Morceaux d’exemple du domaine public.",

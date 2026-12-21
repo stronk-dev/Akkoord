@@ -47,14 +47,14 @@ test('the same order at a constant shift fits after transposing, and names the t
   assert.match(placeProgression('Title: X\n\n[Couplet]\nla\n', moved).body, /Chord source: Chordonomicon · c1 · CC BY-NC 4\.0 · omgezet −5/);
 });
 
-test('a capo chart: the band sounds higher than the shapes', () => {
+test('a chart that sounds higher than the shapes suggests tuning before capo', () => {
   const shapes = [['G', 'D', 'Em', 'C'], ['C', 'D', 'G'], ['G', 'D', 'Em', 'C'], ['C', 'D', 'G']];
   const up = (c: string) => ({ G: 'Bb', D: 'F', Em: 'Gm', C: 'Eb' } as Record<string, string>)[c];
   const p = plausibility(chart(shapes), sheet('', shapes.map(s => s.map(up))));
   assert.equal(p.verdict, 'getransponeerd');
   assert.equal(p.shift, 3);
-  assert.equal(p.cause, 'capo 3, of 9 halve tonen lager gestemd (G-standaard of Drop F)');
-  assert.match(p.text, /Waarschijnlijk geschreven met capo 3, of 9 halve tonen lager gestemd \(G-standaard of Drop F\); omgezet met \+3 halve tonen naar Bb\./);
+  assert.equal(p.cause, 'een lagere stemming (G-standaard of Drop F, 9 halve tonen lager) of een capo op fret 3');
+  assert.match(p.text, /Waarschijnlijk geschreven met een lagere stemming \(G-standaard of Drop F, 9 halve tonen lager\) of een capo op fret 3; omgezet met \+3 halve tonen naar Bb\./);
 });
 
 test('as written: past, and a power chord counts as its triad', () => {
@@ -97,10 +97,10 @@ test('no key and no chords: niet te controleren; chords from this very chart are
   assert.equal(plausibility(g, placed).verdict, 'niet te controleren');
 });
 
-test('the shift names: tunings down, capo up', () => {
+test('the shift names list tuning first for small and large shifts', () => {
   assert.deepEqual([-1, -2, -3, -4, -5, 1, 2, 4, 5, 6].map(shiftCause),
-    ['Eb-standaard (een halve toon lager)', 'D-standaard of Drop C', 'C#-standaard of Drop B', 'C-standaard of Drop Bb', 'B-standaard of Drop A', 'capo 1', 'capo 2',
-      'capo 4, of 8 halve tonen lager gestemd (Ab-standaard of Drop Gb)', 'capo 5, of 7 halve tonen lager gestemd (A-standaard of Drop G)', 'capo 6, of 6 halve tonen lager gestemd (Bb-standaard of Drop Ab)']);
+    ['Eb-standaard (een halve toon lager)', 'D-standaard of Drop C', 'C#-standaard of Drop B', 'C-standaard of Drop Bb', 'B-standaard of Drop A', 'een andere stemming of een capo op fret 1', 'een andere stemming of een capo op fret 2',
+      'een lagere stemming (Ab-standaard of Drop Gb, 8 halve tonen lager) of een capo op fret 4', 'een lagere stemming (A-standaard of Drop G, 7 halve tonen lager) of een capo op fret 5', 'een lagere stemming (Bb-standaard of Drop Ab, 6 halve tonen lager) of een capo op fret 6']);
   assert.deepEqual([0, 1, 6, 7, 11, -1].map(signedShift), [0, 1, 6, -5, -1, -1]);
 });
 
@@ -138,7 +138,7 @@ test('the production shape with tabs: the D/E/B chart moves up 4 to Abm', () => 
   const p = plausibility(DEB_CHART, TAB_SHEET);
   assert.ok(p.verdict === 'getransponeerd' || (p.verdict === 'twijfelachtig' && p.lean), p.verdict + ' ' + p.score);
   assert.equal(p.shift, 4);
-  assert.match(p.cause, /^capo 4, of 8 halve tonen lager gestemd/);
+  assert.match(p.cause, /^een lagere stemming .* of een capo op fret 4$/);
   const moved = transposeChart(DEB_CHART, p.shift, songFlats(TAB_SHEET));
   assert.deepEqual(moved.parts![0].chords, ['Gb', 'Abm', 'Gb', 'Ab']);
 });
@@ -149,7 +149,7 @@ test('a doubtful but clear best shift says it is likely, and why it doubts', () 
   assert.equal(p.verdict, 'twijfelachtig');
   assert.ok(p.lean);
   assert.equal(p.shift, 4);
-  assert.match(p.text, /^Waarschijnlijk omgezet met \+4 \(twijfel: weinig akkoorden om mee te vergelijken\)\. Waarschijnlijk geschreven met capo 4, of 8 halve tonen lager gestemd \(Ab-standaard of Drop Gb\); omgezet met \+4 halve tonen naar Ab\.$/);
+  assert.match(p.text, /^Waarschijnlijk omgezet met \+4 \(twijfel: weinig akkoorden om mee te vergelijken\)\. Waarschijnlijk geschreven met een lagere stemming \(Ab-standaard of Drop Gb, 8 halve tonen lager\) of een capo op fret 4; omgezet met \+4 halve tonen naar Ab\.$/);
 });
 
 // Pinned: every verdict on the fixtures, so a change to the weights shows here.
