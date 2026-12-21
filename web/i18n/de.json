@@ -1,4 +1,11 @@
 {
+  "plans.rank": "Reihenfolge",
+  "plans.order": "Nach der Schonfrist wechselt die Band zum nächstniedrigeren Tarif. Der Basistarif ist der niedrigste. Bei gleichem Rang zählt der Tarifcode.",
+  "plans.back": "Ab {date} wechselt die Band zurück zu {plan}, sofern die Verwaltung den Tarif nicht verlängert.",
+  "plans.ends": "Dieser Tarif läuft bis einschließlich {date}.",
+  "plans.expired": "Der Tarif endete am {date}. Alles funktioniert noch.",
+  "plans.stays": "Ihr könnt weiterhin alles abspielen und herunterladen, was ihr schon habt.",
+  "plans.grace": "Der Tarif ist abgelaufen. Nach der Schonfrist wechselt die Band zurück zu {plan}. Siehe Band → Einstellungen → Tarif und Nutzung.",
   "livefeed.until": "bis {date}",
   "livefeed.followed": "Gefolgte",
   "livefeed.followedLive": "Jetzt live bei deinen Abos",

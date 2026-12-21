@@ -2,6 +2,7 @@
 // custom ones), and the words for what the server's rules refuse (pauses,
 // the allowlist, plans, a paused band). DESIGN §6.4.
 import { esc, tier } from './core.ts';
+import { t as planText } from './i18n.ts';
 import { icon } from './icons.ts';
 
 export interface Badge { key: string; label: string; icon: string }
@@ -39,14 +40,14 @@ const PAUSE: Record<string, string> = {
 };
 
 /** A band's state (grace or read-only) and why, in words. */
-export function bandStateText(s: { state: string; reason?: string; closes?: number }): string {
+export function bandStateText(s: { state: string; reason?: string; closes?: number; fallback?: string }): string {
   if (s.reason === 'opheffen') {
     const when = s.closes ? `op ${new Date(s.closes).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })}` : 'over 30 dagen';
     const t = tier();
     if (t === 'aanhang') return `Deze band wordt ${when} opgeheven. Tot dan kun je alles nog lezen en beluisteren; daarna verdwijnt de band, ook uit je lijst met bands.`;
     return `Deze band wordt ${when} opgeheven: alles is alleen-lezen. Daarna wordt alles van de band gewist: liedjes, opnames, foto's en video's, en alle kanalen. Bewaar wat je wilt houden: je eigen gegevens onder Ik → Instellingen → Je gegevens en hulp${t === 'lid' ? ', alles van de band met Exporteren' : ''}. ${t === 'lid' ? 'Terugdraaien kan tot die dag onder Band → Instellingen.' : 'Een lid kan het tot die dag terugdraaien.'}`;
   }
-  if (s.state === 'grace') return 'Het plan van deze band is afgelopen. Alles werkt nog; na de respijttijd gaat de band terug naar Basis. Er gaat niets verloren. Zie Band → Instellingen → Plan en gebruik.';
+  if (s.state === 'grace') return planText('plans.grace',{plan:s.fallback??'Basis'});
   if (s.reason === 'rustend') return 'Deze band rust: alles is alleen-lezen. Lezen, afspelen, de Bandkroniek en alles downloaden werkt; twee leden van toen (of het enige lid) kunnen de band wekken onder Band → Instellingen → Ingrijpend.';
   if (s.reason === 'shutdown') return 'Deze server stopt: alle bands zijn alleen-lezen. Lezen, afspelen en downloaden werkt nog tot en met de laatste dag.';
   if (s.reason === 'plan') return 'Het plan van deze band is verlopen: de band is alleen-lezen. Lezen, afspelen en downloaden werkt nog, er gaat niets verloren; wijzigen, uploaden en uitnodigen kan pas weer als de beheerder de band weer aanzet.';

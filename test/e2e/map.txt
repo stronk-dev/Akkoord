@@ -1145,6 +1145,7 @@ web/src/app/today.ts            gear
 web/src/app/bandplan.ts         plans
 internal/server/plans.go        plans admin
 internal/store/plans.go         plans admin partijen jobs
+internal/db/migrations/0187_plan_order.sql plans admin
 test/e2e/plans.mjs              SELF
 # plan notices (bell and push): the decision and the end-date reminder
 internal/store/notices.go       plans notify

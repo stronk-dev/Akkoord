@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0187 preserves the plan list order. After the grace period, a band moves to the preceding plan. Review the order under Beheer → Plannen before the next expiration.
+
 - `/licenties` credits Natural Earth (public domain) for the region map. Rule 5 no longer lists OpenEWLD, which the catalogue already excludes (CC BY-NC metadata).
 ## v2026.12.21 (2026-12-21)
 
