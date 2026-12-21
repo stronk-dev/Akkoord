@@ -396,3 +396,25 @@ test('static choice lists and attribute labels follow the account on every switc
   } finally { useLanguage('nl', null) }
   assert.equal(items[0][1], dutch);
 });
+
+test('translated fragments keep punctuation around inserted names, dates and counts', () => {
+  for (const language of shipped) {
+    const catalogue = cat(language);
+    for (const [key, source] of Object.entries(nl)) {
+      if (!key.startsWith('ui')) continue;
+      const translated = catalogue[key].trim();
+      const label = language + ' ' + key;
+      if (/^[,.:;)”’]/u.test(source)) assert.match(translated, /^[,.:;)”’!?]/u, label);
+      if (/[“‘(]$/u.test(source)) assert.ok(translated.endsWith(source.slice(-1)), label);
+      assert.doesNotMatch(translated, /#{5,}|(?:\.\s+){4,}/u, label);
+    }
+  }
+});
+
+test('recording merge previews keep each title and time span, even with braces in a title', () => {
+  const values = { name: 'Intro {next}', next: 'Bridge', keep: 'Overture', span: '0:20–3:01' };
+  for (const language of LANGS) {
+    const preview = format(cat(language)['copy.joinSong'], values);
+    for (const value of Object.values(values)) assert.equal(preview.split(value).length, 2, language + ' ' + value);
+  }
+});

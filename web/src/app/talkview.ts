@@ -954,7 +954,7 @@ NOTICE_TEXT['scene-digest'] = n => `<b>${uiText('uiOverleg.jeWeekInAkkoord')}</b
   // Nieuw van wie je volgt (store/following.go): up to five lines, owner and title, no numbers.
   + (n.lines?.length ? `<span class="ntlines" data-digest-follow><span class="small">${uiText('uiScene.nieuwVanWieJeVolgt')}</span>${n.lines.map(l => `<span>${esc(l.owner)}: ${esc(l.title)}</span>`).join('')}</span>` : '');
 // A band or musician you follow. Each broadcast or première has its own notice.
-NOTICE_TEXT['scene-credit'] = n => `<b>${esc(n.band)}</b> ${uiText('uiOverleg.wilJeBij')}${esc(n.subject)}’ vermelden${n.what ? ' · ' + esc(n.what) : ''}${uiText('uiOverleg.laatJeNaamZienAan')}`;
+NOTICE_TEXT['scene-credit'] = n => `<b>${esc(n.band)}</b> ${uiText('uiOverleg.wilJeBij', {title: esc(n.subject)})}${n.what ? ' · ' + esc(n.what) : ''}${uiText('uiOverleg.laatJeNaamZienAan')}`;
 NOTICE_TEXT['scene-live'] = n => n.what === 'broadcast' ? `<b>${esc(n.band)}</b> ${uiText('uiOverleg.isNuLiveKijken')}` : `${uiText('uiOverleg.premiereBij')} <b>${esc(n.band)}</b> ${uiText('uiOverleg.meeluisteren')}`;
 NOTICE_TEXT['scene-release'] = n => (n.count ?? 1) > 1
   ? `<b>${esc(n.band)}</b> bracht ${n.count} ${uiText('uiOverleg.nieuweOpnamesUitAlsLaatste')} <b>${esc(n.what)}</b>`
@@ -1117,7 +1117,7 @@ export async function spaceInvite(token: string, banner: (html: string, buttons:
   const choices: [string, () => void][] = mine.length > 1
     ? mine.slice(0, 4).map(b => [`Namens ${b.name}`, () => accept(b.slug, b.name)] as [string, () => void])
     : [[uiText('request.accept'), () => mine[0] ? accept(mine[0].slug, mine[0].name) : accept(band() || app.me!.workspace.slug || '', app.me!.workspace.name)]];
-  banner(`<b>${esc(r.j.by)}</b> (${esc(r.j.bands.join(', '))}) nodigt ${mine.length > 1 ? uiText('uiOverleg.eenVanJeBands') : `<b>${esc(mine[0]?.name ?? app.me.workspace.name)}</b>`} ${uiText('uiOverleg.uitVoorDeRuimte')}${esc(r.j.name)}${uiText('uiOverleg.jeAccepteertNamensJeBand')}`, [
+  banner(`<b>${esc(r.j.by)}</b> (${esc(r.j.bands.join(', '))}) ${uiText('copy.inviteVerb')} ${mine.length > 1 ? uiText('uiOverleg.eenVanJeBands') : `<b>${esc(mine[0]?.name ?? app.me.workspace.name)}</b>`} ${uiText('uiOverleg.uitVoorDeRuimte')}${esc(r.j.name)}${uiText('uiOverleg.jeAccepteertNamensJeBand')}`, [
     ...choices,
     [uiText('common.notNow'), leave]]);
 }

@@ -380,8 +380,8 @@ function finished() {
   if(done)dispatchEvent(new CustomEvent('nightuploads',{detail:keys}));
   const quick = ups.filter(u => u.quick && u.state === 'done');
   if (quick.length) {
-    const k = quick[quick.length - 1].key, one = quick.length === 1, what = one ? (quick[0].file.type.startsWith('video/') ? uiText('uiLiedjes.video') : uiText('set.photo')) : `${quick.length} foto's/video's`;
-    actToast(`${what} ${uiText('uiOpnames.inJeUploadsVan')} ${isTonight(k, new Date()) ? 'vanavond' : nightLabel(k)}${uiText('uiOpnames.alleenJijZiet')} ${one ? 'hem' : 'ze'} ${uiText('uiOpnames.totJeDeelt')}`, [
+    const k = quick[quick.length - 1].key, one = quick.length === 1, what = one ? (quick[0].file.type.startsWith('video/') ? uiText('uiLiedjes.video') : uiText('set.photo')) : uiText('copy.mediaCount', {n: quick.length});
+    actToast(uiText('copy.mediaPrivate', { what, when: isTonight(k, new Date()) ? uiText('copy.tonight') : nightLabel(k), object: uiText(one ? 'copy.it' : 'copy.them') }), [
       { label: uiText('copy.album'), icon: 'image', run: () => nav(`/opnames/album/${k}`) },
       { label: uiText('uiOpnames.nogEen'), icon: 'camera', run: () => quickShot(k), cls: 'mshot-again' },
     ], 12000, 'nod');

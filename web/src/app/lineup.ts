@@ -385,7 +385,7 @@ export async function rustPane(box: HTMLElement) {
   const r = await api<RestState>('GET', '/api/rust', undefined, true);
   if (!r.ok) { box.innerHTML = ''; return }
   const s = r.j, lid = may('beheer');
-  const votes = s.votes.length ? `${s.votes.map(esc).join(', ')} (${s.votes.length} ${uiText('uiAgenda.van')} ${s.need} nodig)` : `${uiText('uiAgenda.nogNiemand2')}${s.need} nodig)`;
+  const votes = s.votes.length ? `${s.votes.map(esc).join(', ')} (${s.votes.length} ${uiText('uiAgenda.van')} ${s.need} ${uiText('copy.required')})` : `${uiText('uiAgenda.nogNiemand2')}${s.need} ${uiText('copy.required')})`;
   // Alles downloaden is Exporteren, just above (band.ts; one band export, lid only).
   box.innerHTML = `<h3>${s.resting ? 'De band rust' : uiText('bandset.rest')}</h3>
     ${s.resting ? `<p id="rustState">${uiText('uiAgenda.sinds')} ${s.since ? msDay(s.since) : 'kort'} ${uiText('uiAgenda.rustDeBandAllesIs')} <a href="/band#kroniek">${uiText('uiAgenda.bandkroniek')}</a> ${uiText('uiAgenda.enExporterenLedenWerkt')}</p>
@@ -446,7 +446,7 @@ export async function showAfscheid() {
       ${f.media.length ? `<ul class="lnlist">${f.media.map(m => `<li><a href="${bp(`/api/media/${m.id}/file?v=o&dl=1`)}" download>${icon(m.kind === 'video' ? 'video' : 'image')} ${esc(m.name || uiText('set.photo'))}</a> <span class="small">${esc(longDay(m.day))}</span></li>`).join('')}</ul>` : ''}</section>`
       : `<p class="small">${uiText('uiAgenda.deBandHeeftGeenAfscheidsmap')}</p>`}
     ${agreed ? `<details class="lnagree"><summary>${t('runband.version',{n:agreed.version})}</summary><pre class="lnbody">${esc(agreed.body)}</pre></details>` : ''}
-    ${rest?.resting ? `<section class="lnbye" id="byeRest"><h3>${uiText('copy.resting')}</h3><p class="small">${uiText('uiAgenda.wekken')} ${rest.votes.length ? rest.votes.map(esc).join(', ') + ` (${rest.votes.length} ${uiText('uiAgenda.van')} ${rest.need})` : `${uiText('uiAgenda.nogNiemand2')}${rest.need} nodig)`}.</p>
+    ${rest?.resting ? `<section class="lnbye" id="byeRest"><h3>${uiText('copy.resting')}</h3><p class="small">${uiText('uiAgenda.wekken')} ${rest.votes.length ? rest.votes.map(esc).join(', ') + ` (${rest.votes.length} ${uiText('uiAgenda.van')} ${rest.need})` : `${uiText('uiAgenda.nogNiemand2')}${rest.need} ${uiText('copy.required')})`}.</p>
       ${rest.can_vote ? `<div class="row"><button class="pri" id="byeWake"${rest.mine ? ' disabled' : ''}>${icon('play')} ${rest.mine ? uiText('uiAgenda.jeWiltWekken') : uiText('uiAgenda.bandWekkenVoorEenReunie')}</button></div>` : ''}
       <div id="byeKroniek"></div></section>` : ''}
     <section class="lnbye" id="byeHome"><h3>${uiText('uiAgenda.jeThuisOpDezeServer')}</h3>

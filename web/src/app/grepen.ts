@@ -125,7 +125,7 @@ async function gripPanel(g: Grip, from: { lib?: number; coll?: number }) {
       const id = b.querySelector<HTMLSelectElement>('[data-to="coll"]')!.value, s = st.sets.find(x => x.id === id);
       if (!s) return;
       snap(); s.chords.push(cpGrip(sel)); persist(); drawColl();
-      toast(`${uiText('uiLiedjes.toegevoegdAan')}${s.name || uiText('firstday.untitled')}${uiText('uiLiedjes.nu3')} ${s.chords.length} akkoorden.`, 5000, 'nod');
+      toast(`${uiText('uiLiedjes.toegevoegdAan')}${s.name || uiText('firstday.untitled')}${uiText('uiLiedjes.nu3')} ${uiText('copy.chordCount', {n: s.chords.length})}`, 5000, 'nod');
     }
     if (a === 'addsong') {
       const id = +b.querySelector<HTMLSelectElement>('[data-to="song"]')!.value, s = songs.find(x => x.id === id);
@@ -272,7 +272,7 @@ function sharePanel() {
         if (!r.ok || r.j.kind !== 'voicing_sheet') { msg(r.status === 429 ? uiText('uiLiedjes.wachtEenMinuutEnProbeer') : uiText('uiLiedjes.deDeellinkIsOngeldigOf')); return }
         addCollection(clean(r.j.sheet)); msg('Collectie toegevoegd.'); return;
       }
-      try { const x = await dec2(value); addCollection(x); msg(`“${cur().name}” toegevoegd (${cur().chords.length} ${uiText('uiLiedjes.akkoorden')}`) }
+      try { const x = await dec2(value); addCollection(x); msg(uiText('copy.addedCount', {name: cur().name, n: cur().chords.length})) }
       catch { msg(uiText('uiLiedjes.datLijktGeenGeldigeDeellink')) }
     }
   };
