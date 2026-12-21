@@ -1,0 +1,13 @@
+{
+  "kind": "tab",
+  "text": "Drums:\nHH|x-x-x-x-|\nSD|--o---o-|\nBD|o---o---| x4\n",
+  "parts": [
+    [
+      "Drums",
+      "HH SD BD",
+      1
+    ]
+  ],
+  "shared": [],
+  "warnings": []
+}
