@@ -780,7 +780,7 @@ function ensurePal(): HTMLElement {
   palEl.id = 'penPal'; palEl.hidden = true;
   palEl.setAttribute('role', 'toolbar'); palEl.setAttribute('aria-label', 'Pen');
   document.body.append(palEl);
-  bottomTool(palEl);
+  bottomTool(palEl, 'floating');
   palEl.addEventListener('click', e => { barClick(e); palAlive() });
   palEl.addEventListener('change', e => { barChange(e, palEl!); palAlive() });
   return palEl;
