@@ -4,17 +4,22 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"time"
 )
 
 // GigAnnouncement lives alongside the gig's private details. Only the server
 // writes it. The last choice across the band seeds the next sheet, never a save.
 type GigAnnouncement struct {
-	Scene     bool  `json:"scene"`
-	ClearPage bool  `json:"-"`
-	Public    bool  `json:"public"`
-	Followers bool  `json:"followers"`
-	Plein     int64 `json:"plein"`
-	At        int64 `json:"at"`
+	Support         int64   `json:"support,omitempty"`
+	SupportDay      string  `json:"support_day,omitempty"`
+	NewSupport      *PostIn `json:"-"`
+	WithdrawSupport bool    `json:"-"`
+	Scene           bool    `json:"scene"`
+	ClearPage       bool    `json:"-"`
+	Public          bool    `json:"public"`
+	Followers       bool    `json:"followers"`
+	Plein           int64   `json:"plein"`
+	At              int64   `json:"at"`
 }
 
 func (s *Store) GigAnnouncements(ctx context.Context, e SceneEvent) (current, last GigAnnouncement, err error) {
@@ -27,6 +32,12 @@ func (s *Store) GigAnnouncements(ctx context.Context, e SceneEvent) (current, la
 	}
 	if err == nil {
 		err = json.Unmarshal([]byte(prev), &last)
+		if current.Support != 0 {
+			post, perr := s.postByID(ctx, current.Support)
+			if perr != nil || post.Band != e.Band || post.Kind != "support" || !post.Live(s.clock()) {
+				current.Support = 0
+			}
+		}
 	}
 	return
 }
@@ -42,6 +53,24 @@ func (s *Store) AnnounceGig(ctx context.Context, m Member, e SceneEvent, in Scen
 	}
 	after, err := s.saveScene(ctx, m, e, in, e.Day, e.Part, e.Start, func(tx *sql.Tx, at int64) error {
 		choice.At = at
+		if choice.WithdrawSupport {
+			if err := closeSupport(ctx, tx, e.Band, choice.Support, at/1000); err != nil {
+				return err
+			}
+			choice.Support = 0
+		}
+		if choice.NewSupport != nil {
+			day, err := time.ParseInLocation(time.DateOnly, e.Day, time.Local)
+			if err != nil {
+				return err
+			}
+			expiry := min(at/1000+PostDays*86400, day.AddDate(0, 0, 1).Unix())
+			id, err := insertPost(ctx, tx, m, *choice.NewSupport, at/1000, expiry)
+			if err != nil {
+				return err
+			}
+			choice.Support, choice.SupportDay = id, e.Day
+		}
 		b, err := json.Marshal(choice)
 		if err != nil {
 			return err
@@ -86,6 +115,11 @@ func (s *Store) AnnounceGig(ctx context.Context, m Member, e SceneEvent, in Scen
 		return err
 	})
 	if err == nil {
+		if choice.NewSupport != nil {
+			if p, err := s.postByID(ctx, choice.Support); err == nil {
+				s.matchSearches(ctx, p)
+			}
+		}
 		for _, acct := range followers {
 			s.noticed(acct, 0, 0)
 		}
@@ -94,4 +128,20 @@ func (s *Store) AnnounceGig(ctx context.Context, m Member, e SceneEvent, in Scen
 		}
 	}
 	return after, err
+}
+
+func closeSupport(ctx context.Context, db queryer, band, id, now int64) error {
+	if id == 0 {
+		return nil
+	}
+	_, err := db.ExecContext(ctx, `UPDATE prikbord_posts SET closed_at=?,outcome='niet-nodig' WHERE workspace_id=? AND kind='support' AND id=? AND closed_at IS NULL`, now, band, id)
+	return err
+}
+
+// A date change withdraws the request. A new date must be shared explicitly.
+func checkGigSupport(ctx context.Context, db queryer, band, event, now int64) error {
+	_, err := db.ExecContext(ctx, `UPDATE prikbord_posts SET closed_at=?,outcome='niet-nodig' WHERE kind='support' AND closed_at IS NULL AND workspace_id=? AND id=(
+        SELECT json_extract(e.details,'$.announcement.support') FROM events e LEFT JOIN social_events se ON se.event_id=e.id
+        WHERE e.workspace_id=?2 AND e.id=? AND (e.day!=json_extract(e.details,'$.announcement.support_day') OR e.kind!='optreden' OR e.state!='bevestigd' OR se.hub_kind!='gig'))`, now, band, event)
+	return err
 }

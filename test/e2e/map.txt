@@ -323,7 +323,8 @@ web/src/music/stems.ts          tracksplay play embed
 web/src/music/volume.ts         tracksplay player recordings embed
 web/src/app/listen.ts           tracksplay player recordings embed play jam songrecs played partijen
 web/src/app/player.ts           play embed tracksplay partijen
-web/src/app/metronome.ts        play practice
+web/src/app/metronome.ts        play practice tempo tracksplay
+web/src/app/clicksettings.ts     tempo
 web/src/app/setlists.ts         spotify songs practice review played recordings songrecs editview versions widescreen offlinenext judge bulksources
 web/src/app/sethints.ts         songs played gig
 web/src/app/practice.ts         spotify practice reeks widescreen walkthrough
@@ -332,6 +333,7 @@ web/src/app/batch.ts            reeks practice social review gig
 web/src/app/search.ts           search
 web/src/app/played.ts           played songs versions
 web/src/app/playlog.ts          played songs
+web/src/app/songscore.ts        played songs objectpage songroles setphone tempo
 web/src/app/stats.ts            played songs
 internal/server/songs.go        songs align anchor chords import play embed practice reeks offline search tiers bands history editview samples sources
 internal/store/songs.go         songs align anchor chords import play embed practice reeks offline search tiers bands history editview samples versions
@@ -357,7 +359,7 @@ internal/store/played.go        played songs
 internal/store/playednight.go   played tracks sessies sessionpage
 internal/server/search.go       search tiers
 internal/store/search.go        search tiers
-web/src/music/beat.ts           play practice embed
+web/src/music/beat.ts           play practice embed tempo tracksplay
 web/src/music/pulse.ts          import
 web/src/music/estimate.ts       import
 web/src/music/progressions.ts   import
@@ -393,7 +395,7 @@ internal/store/lesbrief.go      lesbrief publicrelease
 internal/scat/chart.go          lesbrief
 internal/scat/chart_test.go     NONE
 web/src/app/settimes.ts         gig afspraak
-web/src/app/stagepack.ts        gig songs play
+web/src/app/stagepack.ts        gig songs play tempo
 web/src/app/tuner.ts            gig
 web/src/app/plot.ts             gig band
 web/src/music/pitch.ts          gig
@@ -472,7 +474,14 @@ web/src/app/edition.ts          recordings recedit songrecs nightpage partijen r
 web/src/app/reccomments.ts      recordings songrecs nightpage
 web/src/app/takepills.ts        recordings recedit search social songrecs nightpage
 web/src/app/media.ts            photos recordings songrecs nightpage procview
-web/src/app/mediapure.ts        photos nightpage
+web/src/app/mediapure.ts        photos nightpage videozuinig
+test/e2e/video-zuinig.mjs       videozuinig
+web/src/app/media.ts            videozuinig
+web/src/app/ik.ts               videozuinig
+internal/mediaproc/video.go     videozuinig
+internal/server/media*.go       videozuinig
+internal/store/media.go         videozuinig
+internal/db/migrations/0153_video_low.sql photos videozuinig
 web/src/music/recedit.ts        recedit recordings songrecs nightpage
 web/src/music/recmarks.ts       recordings recedit photos songrecs player nightpage judge
 web/src/music/segment.ts        recordings recedit recformats recnoff import songrecs player nightpage
@@ -500,6 +509,8 @@ internal/vaultlink/*.go         jobs recordings partijen catworker backups
 internal/vaultdisk/*.go         jobs recordings partijen backups
 internal/vaultcodec/*.go        jobs recordings partijen
 internal/store/placement.go     jobs recordings datarights partijen
+internal/store/placement_plan.go machines machinelink jobs bestanden backups
+internal/server/machinestore.go machines machinelink jobs bestanden backups
 internal/server/mediaplace.go   machinelink photos datarights
 internal/store/mediacopies.go   machinelink photos datarights
 internal/server/jobrunner.go    jobs workerjobs recordings recnoff recedit recformats photos partijen procview
@@ -538,9 +549,9 @@ test/e2e/prikbord.mjs           SELF
 # ---- pleinen ------------------------------------------------------------------
 web/src/app/scenevoorjou.ts     prikbord moments jam invaller vandaag thuis profile pleinen
 internal/server/scenevoorjou.go prikbord moments jam invaller vandaag thuis profile pleinen
-web/src/app/gigannounce.ts      gig agenda afspraak pleinen jam
-internal/server/gigannounce.go  gig agenda afspraak pleinen jam
-internal/store/gigannounce.go   gig agenda afspraak pleinen jam
+web/src/app/gigannounce.ts      gig agenda afspraak pleinen jam prikbord
+internal/server/gigannounce.go  gig agenda afspraak pleinen jam prikbord
+internal/store/gigannounce.go   gig agenda afspraak pleinen jam prikbord
 web/src/app/pleinen.ts          pleinen tiers thuis social overleg gesprek
 web/src/app/pleinregions.ts     pleinen
 internal/server/pleinen.go      pleinen social overleg gesprek
@@ -557,6 +568,8 @@ web/src/app/demaat.ts           agenda availability afspraak sessies widescreen 
 web/src/app/repetitie.ts        overleg availability walkthrough
 web/src/app/quorum.ts           overleg availability played social compleet
 web/src/app/upcoming.ts         afspraak availability tiers phonebar reach
+internal/store/weekly.go        availability agenda overleg tiers wbw compleet reach
+internal/db/migrations/0152_weekly_rehearsals.sql availability agenda overleg tiers wbw compleet reach
 internal/store/readiness.go     afspraak tiers
 web/src/app/tiers.ts            afspraak band player
 web/src/app/overleg.ts          overleg social review tiers nightpage versions gesprek widescreen
@@ -565,7 +578,7 @@ web/src/app/talkview.ts         social review bands admin tiers trust profile ja
 web/src/app/talkcss.ts          overleg social
 web/src/app/conv.ts             social review overleg recordings songrecs trust pleinen gesprek walkthrough
 web/src/app/convcards.ts        social review recordings songrecs player pleinen
-web/src/app/convcss.ts          social review pleinen
+web/src/app/convcss.ts          social review pleinen overleg gesprek widescreen
 web/src/app/convpop.ts          social review pleinen
 web/src/app/convtext.ts         social review recordings songrecs pleinen
 web/src/app/emoji.ts            social review
@@ -744,7 +757,7 @@ web/src/app/setlists.ts         followset
 web/src/app/draaiboek.ts        followset
 
 web/src/app/preview.ts           jam profile import lineup
-test/e2e/listenshots.mjs         jam profile import lineup photos recedit
+test/e2e/listenshots.mjs         jam profile import lineup photos recedit reach
 web/src/app/playback.ts          player playerfull tracksplay practice photos
 web/src/app/trialinvite.ts       prikbord invaller tiers
 test/e2e/songroles.mjs            SELF
@@ -788,6 +801,8 @@ internal/store/rehearsallog.go           played
 internal/server/rehearsallog_test.go     played
 web/src/app/rehearsallog.ts              played
 web/src/music/practicetake*.ts           partijen tracksplay
+web/src/music/practicemix*.ts            partijen tracksplay play practice embed
+web/src/app/playstate.ts                 partijen practice embed
 internal/store/practicetakes.go          partijen tracksplay
 internal/server/practicetakes_test.go    partijen tracksplay
 internal/server/tracks.go                partijen tracksplay
@@ -1331,8 +1346,8 @@ internal/server/planner.go       phonebar
 internal/store/planner.go        phonebar
 # ---- recordings and media without a band (ownership step 5, U36) ----
 internal/db/migrations/0127_bandless_recordings.sql ownrec recordings photos datarights
-internal/store/ownrec.go         ownrec
-internal/server/ownrec.go        ownrec
+internal/store/ownrec.go         ownrec lineup bandclose datarights
+internal/server/ownrec.go        ownrec bandclose datarights
 internal/server/ownrec_test.go   NONE
 web/src/app/ikopnames.ts         ownrec
 test/e2e/ownrec.mjs              SELF
@@ -1498,6 +1513,11 @@ web/src/app/pitch.ts            pitch pitchnofx tracksplay
 internal/db/migrations/0147_event_series.sql jam wbw samenspelen agenda reach
 internal/store/eventseries.go   jam wbw samenspelen agenda reach notify
 internal/db/migrations/0150_series_follows.sql jam wbw notify reach
+internal/db/migrations/0151_coffee.sql trust profile social samenspelen prikbord reach
+internal/server/coffee.go        trust profile social samenspelen prikbord reach
+internal/server/coffee_test.go   NONE
+internal/store/coffee.go         trust profile social samenspelen prikbord reach
+web/src/app/coffee.ts            trust profile social samenspelen prikbord reach
 
 # ONLY=reach:changed uses these additional rules. Left: script names from
 # the map above. Right: a regexp over ID, home, actual steps and trigger.

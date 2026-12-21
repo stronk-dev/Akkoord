@@ -1,3 +1,4 @@
+import { coffeeButton } from './coffee.ts';
 import { guide, subLabel } from './guide.ts';
 // The Muzikantkaart (DESIGN §6.6): one per account, off
 // by default, edited in Ik → Muzikantkaart (/ik/muzikantkaart). Others who
@@ -118,7 +119,7 @@ export function musicianCard(c: PublicCard, preview = false, page = false) {
     ${levels.length ? `<ul class="mklevels" aria-label="Niveau per instrument">${levels.map(x => `<li><span>${esc(x)}</span>${dots(lv[x].step)}<span class="small">${esc(stepWord(lv[x].step))}${lv[x].line ? ` · ${esc(lv[x].line)}` : ''}</span></li>`).join('')}</ul>` : ''}
     ${c.genres.length ? `<span class="small mkline">${esc(c.genres.join(', '))}</span>` : ''}
     ${c.availability ? `<span class="small mkline">${icon('calendar')} ${esc(c.availability)}</span>` : ''}${c.about ? `<span class="small mkline">${esc(c.about)}</span>` : ''}
-    ${c.bands.length ? `<span class="small mkline">Speelt in ${c.bands.map(b => `<a href="/scene/bands/${b.id}">${esc(b.name)}</a>`).join(', ')}</span>` : ''}</span>${c.mine || preview || page ? '' : `<span class="acts">${ask}${followButton('card', c.id, !!c.followed, c.name)}${reportButton('card', c.id).replace('class="ctxi"', 'class="sm"')}</span>`}</div>`;
+    ${c.bands.length ? `<span class="small mkline">Speelt in ${c.bands.map(b => `<a href="/scene/bands/${b.id}">${esc(b.name)}</a>`).join(', ')}</span>` : ''}</span>${c.mine || preview || page ? '' : `<span class="acts">${ask}${coffeeButton(c.name, { card: c.id })}${followButton('card', c.id, !!c.followed, c.name)}${reportButton('card', c.id).replace('class="ctxi"', 'class="sm"')}</span>`}</div>`;
 }
 
 /** The list for a social place: every card that is on. */
@@ -163,6 +164,7 @@ export async function showMusician(main: HTMLElement, id: number) {
       <section class="mphero">${musicianCard(c, false, true)}
         <div class="mpacts">${c.mine ? `<a class="btn sm" href="/ik/muzikantkaart">${icon('pencil')} Mijn Muzikantkaart</a>` : `
           ${p.inval ? `<button class="pri" id="mpInval">${icon('users')} Vragen om in te vallen</button>` : ''}
+          ${coffeeButton(c.name, { card: c.id })}
           ${p.contact ? `<button id="mpContact">${icon('chat')} Contact</button>` : ''}
           ${followButton('card', c.id, !!c.followed, c.name, '')}<span class="sp"></span>${reportButton('card', c.id).replace('class="ctxi"', 'class="sm"')}`}</div>
       </section>

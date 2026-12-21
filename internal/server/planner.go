@@ -81,6 +81,24 @@ func (s *server) getPlanner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.plannerFor(r, member(r).Tier, &p) // tiers.go
+	if part := r.URL.Query().Get("preview"); part != "" {
+		if !store.Full(member(r).Tier) {
+			writeErr(w, 403, "forbidden")
+			return
+		}
+		days := store.WeeklyDays(from, to)
+		if !validPart(part) || len(days) == 0 {
+			writeErr(w, 400, "bad weekly rehearsal")
+			return
+		}
+		counts, err := s.st.WeeklyPreview(r.Context(), member(r), p, days, part)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, counts)
+		return
+	}
 	if r.URL.Query().Get("maat") == "1" {
 		if err := s.st.MarkRecorded(r.Context(), member(r), from, to, p.Events); err != nil {
 			serverErr(w, err)
@@ -107,6 +125,7 @@ func (s *server) putAvailability(w http.ResponseWriter, r *http.Request) {
 		Day    string  `json:"day"`
 		Part   string  `json:"part"`
 		Answer *string `json:"answer"`
+		Weekly bool    `json:"weekly"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -119,7 +138,14 @@ func (s *server) putAvailability(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad day, part or answer")
 		return
 	}
-	if err := s.st.SetAvailability(r.Context(), member(r), req.Day, req.Part, ans); err != nil {
+	var err error
+	if req.Weekly {
+		day, _ := time.Parse(time.DateOnly, req.Day)
+		err = s.st.SetWeeklyAnswer(r.Context(), member(r), store.WeeklyAnswer{Weekday: int(day.Weekday()), Part: req.Part, Answer: ans})
+	} else {
+		err = s.st.SetAvailability(r.Context(), member(r), req.Day, req.Part, ans)
+	}
+	if err != nil {
 		serverErr(w, err)
 		return
 	}
@@ -274,15 +300,16 @@ func (s *server) confirmAvailability(w http.ResponseWriter, r *http.Request) {
 // ---------- events ----------
 
 type eventReq struct {
-	Day     string `json:"day"`
-	Part    string `json:"part"`
-	Kind    string `json:"kind"`
-	Start   string `json:"start"`
-	Place   string `json:"place"`
-	Note    string `json:"note"`
-	Setlist int64  `json:"setlist"`
-	Rev     int64  `json:"rev"`
-	State   string `json:"state"` // on create: voorstel | optie | bevestigd (default)
+	RepeatUntil string `json:"repeat_until"`
+	Day         string `json:"day"`
+	Part        string `json:"part"`
+	Kind        string `json:"kind"`
+	Start       string `json:"start"`
+	Place       string `json:"place"`
+	Note        string `json:"note"`
+	Setlist     int64  `json:"setlist"`
+	Rev         int64  `json:"rev"`
+	State       string `json:"state"` // on create: voorstel | optie | bevestigd (default)
 	// Details: the draaiboek (gig.go); absent keeps what is stored.
 	Details *store.GigDetails `json:"details"`
 }
@@ -356,6 +383,24 @@ func (s *server) createEvent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
+	if req.RepeatUntil != "" {
+		days := store.WeeklyDays(e.Day, req.RepeatUntil)
+		if e.Kind != "repetitie" || !validDay(req.RepeatUntil) || len(days) == 0 {
+			writeErr(w, 400, "bad weekly rehearsal")
+			return
+		}
+		first, err := s.st.CreateWeekly(r.Context(), member(r), e, days)
+		if err != nil {
+			eventErr(w, err)
+			return
+		}
+		s.pingLinkedBands(r)
+		writeJSON(w, http.StatusCreated, struct {
+			store.Event
+			Count int `json:"count"`
+		}{first, len(days)})
+		return
+	}
 	e, err := s.st.CreateEvent(r.Context(), member(r), e)
 	if err != nil {
 		eventErr(w, err)
@@ -373,6 +418,10 @@ func (s *server) putEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	var req eventReq
 	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.RepeatUntil != "" {
+		writeErr(w, 400, "edit an individual date")
 		return
 	}
 	if req.Rev <= 0 {

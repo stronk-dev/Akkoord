@@ -74,3 +74,10 @@ test('cut ends the pulse. Retap at 90 bpm after an eight-bar solo and a delibera
   const next = { ...pulse, bpm, anchor: taps.at(-1)!, offsetMs: 0 };
   compare(run(next, resume, resume + 2, 1).map(b => b.at), [0, 2/3, 4/3]);
 });
+
+test('a slowed triplet loop keeps the downbeat phase and group accents across repeats', () => {
+  const notes=run({ ...pulse, accent:true, anchor:0, offsetMs:0, meter:{beats:6,unit:8,subdivision:3} },0,3,0.75,2);
+  compare(notes.map(b=>b.at),Array.from({length:36},(_,i)=>i/6/0.75));
+  assert.deepEqual(notes.filter(b=>b.accent).map(b=>b.beat),[0,3,0,3]);
+  assert.equal(notes.filter(b=>b.sub).length,24);
+});

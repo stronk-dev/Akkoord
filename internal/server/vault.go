@@ -29,6 +29,8 @@ import (
 )
 
 type vaultService struct {
+	planMu   sync.Mutex
+	previews map[int64]recordingApproval // one short-lived preview per admin
 	dir      string
 	mu       sync.Mutex // guards cfg after start (adminRemoteOnly)
 	cfg      vaultlink.Config

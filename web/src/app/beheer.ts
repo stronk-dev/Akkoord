@@ -1446,6 +1446,7 @@ async function drawStorage(box:HTMLElement, band=0, fixed=false, report?:(p:Plac
   box.innerHTML=`<div class="admrow"><h3 class="grow">${icon('wave')} Opslag van opnames</h3>${fixed?'':`<span class="admpill${stWarn?' warn':''}" data-storage-state>${esc(worker?.name&&worker.machine?worker.name+' · ':'')}${esc(stLabel)}</span>`}<button class="sm" data-refresh>Vernieuwen</button></div>
     ${!fixed&&stHint?`<p class="small admworkerhint${stWarn?' warn':''}" data-storage-hint>${stHint}</p>`:''}
     ${!fixed&&worker?.machine?`<p class="small" data-protection>${storageProtection(worker)}</p>`:''}
+    ${!fixed?`<p class="small" data-durable><b>${esc(labels[data.default]||'Op deze server')}</b> · ${storageSize(totals('LocalBytes'))} aan opnames en ${storageSize(totals('LocalPartBytes'))} aan Partijen lokaal. ${worker?.machine?`Afspeelcache ${storageSize(worker.cache)} van maximaal ${storageSize(worker.limit)}.`:''}</p>`:''}
     <p class="small" data-space>${space.known?size(space.free)+' vrij':'Vrije ruimte onbekend'} · ${size(space.reserve)} reserve · ${size(space.pending)} voor lopende uploads</p>
     ${space.paused?'<p role="alert">Weinig schijfruimte. Verwerking wacht tot er weer ruimte is. Maak ruimte vrij voor nieuwe uploads.</p>':''}
     ${(worker||data.s3)&&totals('Total','Media')?`<h4>${worker?'Op '+(worker.name||'de opslagmachine'):'In S3'} · ${fixed?'deze band':'alle bands'}</h4>

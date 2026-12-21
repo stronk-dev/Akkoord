@@ -41,7 +41,7 @@ import { showGeweest } from './sessies.ts';
 import { deMaat, maatRange, positionMaat } from './demaat.ts';
 export { may, type TierRule } from './core.ts';
 import { icon } from './icons.ts';
-import { periodFor, upcomingCoverage, type UpcomingPlan, type UpcomingDate } from './upcoming.ts';
+import { rehearsalRuns, periodFor, upcomingCoverage, type UpcomingPlan, type UpcomingDate } from './upcoming.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { roleIcon } from './roleicon.ts';
 import { PLAYED, partName } from './lineuppure.ts';
@@ -147,11 +147,13 @@ async function showBandAgenda(tick?: Set<string>) {
   const days = open.filter((a, i) => !i || a.day !== open[i-1].day);
   const line = askLine(days.map(a => ({ day: a.day, what: open.filter(x => x.day === a.day).map(askWhat).join('; '), href: answerPath(a.day, a.event) })), { head: t('agenda.asksHead'), more: n => t('agenda.asksMore', { n }), locale: locale() });
   const forDate = upcomingCoverage(r.j, today, me);
+  const exceptions = new Set<number>();
   const primary: Gig[] = [], others: Gig[] = [];
   const coverage = new Map<number, ReturnType<typeof forDate>['coverage']>();
   for (const e of evs) {
     const status = forDate(e);
     coverage.set(e.id, status.coverage);
+    if (status.exception) exceptions.add(e.id);
     const invited = status.expected || r.j.gigs?.[e.id]?.to_learn !== undefined;
     (tier() === 'invaller' && !invited ? others : primary).push(e);
   }
@@ -198,19 +200,30 @@ async function showBandAgenda(tick?: Set<string>) {
       <a class="agwhen" href="${afspraakPath(e.id)}">
         <time datetime="${e.day}" aria-label="${esc(longDay(e.day))}">${esc(weekday.format(date))}<b>${date.getDate()}</b>${esc(shortMonth.format(date))}</time>
         <div class="aginfo"><h4>${esc(kind)}${e.place ? ' · ' + esc(e.place) : ''}</h4>
-          <span class="small">${esc(time)}</span>${load ? `<span class="small agload">${esc(load)}</span>` : ''}</div>
+          <span class="small">${esc(time)}</span>${e.kind === 'repetitie' && exceptions.has(e.id) ? `<strong class="small">${esc(t('agenda.exception'))}</strong>` : ''}${load ? `<span class="small agload">${esc(load)}</span>` : ''}</div>
         ${lineup(e)}
       </a>${set || learn ? `<div class="agpack">${set}${learn}</div>` : ''}
       <div class="agacts">${you}${answer}${still}${conf2}</div></li>`;
   };
   const month = new Intl.DateTimeFormat(locale(), {month:'long',year:'numeric'});
   let current = '';
-  const rows = primary.map(e => {
+  const groups = rehearsalRuns(primary, e => {
+    const c = coverage.get(e.id)!;
+    return c.green && c.total === c.can && !exceptions.has(e.id) && !asking.has(e.day + ' ' + e.part);
+  });
+  const rows = groups.map(group => {
+    const e = group[0];
+    const short = (x:Gig) => new Date(x.day+'T12:00').toLocaleDateString(locale(), { weekday:'short', day:'numeric', month:'short' });
+    const dates = group.length <= 3 ? group.map(short).join(' · ') : `${short(e)} – ${short(group[group.length-1])}`;
+    const content = group.length === 1 ? row(e) : `<li class="agseries"><details>
+      <summary>${esc(dates)} · ${esc(t('agenda.rehearsal'))} ${esc(e.start || t(e.part === 'middag' ? 'agenda.afternoon' : 'agenda.evening'))}${e.place ? ' · ' + esc(e.place) : ''}
+        <strong>${esc(t('agenda.completeSeries',{ n:group.length }))}</strong></summary>
+      <ul class="gigs">${group.map(x=>row(x)).join('')}</ul></details></li>`;
     const period = periodFor(e.day,today);
-    if (period === current) return row(e);
+    if (period === current) return content;
     current = period;
     const title = period === 'this' ? t('agenda.thisWeek') : period === 'next' ? t('agenda.nextWeek') : month.format(new Date(e.day+'T12:00'));
-    return `<li class="agperiod" role="presentation"><h3>${esc(title)}</h3></li>` + row(e);
+    return `<li class="agperiod" role="presentation"><h3>${esc(title)}</h3></li>` + content;
   });
   if (others.length) rows.push(`<li class="agperiod" role="presentation"><h3>${esc(t('agenda.alsoBand'))}</h3></li>`,...others.map(e => row(e,true)));
   const oldN = own.filter(a => isOld(a.day + ' ' + a.part)).length;
@@ -254,7 +267,11 @@ async function showBandAgenda(tick?: Set<string>) {
   }));
   if (target > 0) {
     const selected = box.querySelector<HTMLElement>(`[data-gig="${target}"]`);
-    if (selected) { selected.tabIndex = -1; selected.focus({ preventScroll: true }); selected.scrollIntoView({ block: 'center' }) }
+    if (selected) {
+      const group = selected.closest('details');
+      if (group) group.open = true;
+      selected.tabIndex = -1; selected.focus({ preventScroll: true }); selected.scrollIntoView({ block: 'center' });
+    }
   }
 }
 

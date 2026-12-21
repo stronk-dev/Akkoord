@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  monthsBetween, durationOf, songHistory, lastPlayed, staleSongs, playSummary, longAgo, mostPlayed, leastPlayed, neverLive,
+  rhythm, rhythms, monthsBetween, durationOf, songHistory, lastPlayed, staleSongs, playSummary, longAgo, mostPlayed, leastPlayed, neverLive,
   performanceText, changedTransitions, unplayed, gigsPerMonth, averageSet, repertoire, yearSummary, achievements, type Played,
 } from './playlog.ts';
 import { facts, transitions, fillTo, type SongFacts } from './sethints.ts';
@@ -147,4 +147,21 @@ test('fill to N minutes favours songs not played for a while', () => {
   assert.deepEqual(fillTo(c, new Set([6]), 600).map(x => x.id), [2, 3, 1]);
   assert.deepEqual(fillTo(c, new Set(), 300).map(x => x.id), [2]);
   assert.deepEqual(fillTo(c, new Set(), 30), []);
+});
+
+test('play rhythm reads the last eight evenings in order, counting repeats and same-day entries once', () => {
+  const evenings = Array.from({length: 9}, (_,i) => ({
+    ...log[1], id: i+1, day: '2026-03-0'+(i+1), items: [it([0,2,5,6].includes(i) ? 1 : 2)],
+  }));
+  const gig = {...log[0], day: evenings[5].day, items:[it(1),it(1)]};
+  const source = [...evenings,gig].reverse();
+  assert.deepEqual(rhythm(source, 1), [
+    {kind:'rest',count:1}, {kind:'note'}, {kind:'rest',count:1}, {kind:'rest',count:1},
+    {kind:'gig'}, {kind:'note'}, {kind:'rest',count:1}, {kind:'rest',count:1},
+  ]);
+  assert.equal(rhythms(source).get(2)?.some(b=>b.kind==='gig'), false);
+  assert.deepEqual(rhythm(log,4), [{kind:'gig'}, {kind:'rest',count:3}]);
+  assert.deepEqual(rhythm(source,77), [{kind:'rest',count:8}]);
+  assert.deepEqual(rhythm(source,1,1), [{kind:'rest',count:1}]);
+  assert.deepEqual(rhythm([],1), []);
 });

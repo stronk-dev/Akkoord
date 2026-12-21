@@ -1,3 +1,4 @@
+import { coffeeButton } from './coffee.ts';
 import { gigSheet, audienceLine } from './gigannounce.ts';
 import { previewHtml } from './preview.ts';
 import { knowsText } from './reppure.ts';
@@ -11,7 +12,7 @@ import { eventPath } from './destinations.ts';
 // (internal/server/social.go); this file only draws and sends.
 // DESIGN §7.0.2, UX §4n.
 
-import { $, esc, api, toast, inspector, tier, menu, settings, setSetting, type CtxItem, may } from './core.ts';
+import { $, esc, api, toast, inspector, tier, menu, settings, setSetting, type CtxItem, may, musician } from './core.ts';
 import { hostNight } from './hostnight.ts';
 import { loadRegions, regionOptions, type Region } from './regions.ts';
 import { icon } from './icons.ts';
@@ -34,7 +35,7 @@ interface Ev {
 }
 interface Item extends Ev { match?: string; genres?: string[]; followed: boolean; mine?: string; others?: boolean; host?: boolean; faces?: { name: string }[] }
 interface RSVP { id: number; member: number; name: string; band: string; aanhang?: boolean; category: string; instrument?: string; status: string; show_name: boolean; note?: string; played_with?: boolean }
-interface Person { name: string; band: string; category: string; instrument?: string; aanhang?: boolean; played_with?: boolean }
+interface Person { coffee?: number; name: string; band: string; category: string; instrument?: string; aanhang?: boolean; played_with?: boolean }
 interface Inst { instrument: string; cap: number; full: boolean }
 interface Pool { id: number; title: string; key?: string; band?: string; from_host: boolean; has_song: boolean; added: boolean; original: boolean; suggested_by?: string; votes: number; mine: boolean }
 interface Slot { instrument: string; player: number; name: string }
@@ -57,6 +58,8 @@ const STATUS_NL: Record<string, string> = { going: 'Je bent aangemeld', waitlist
 const PART_NL: Record<string, string> = { middag: 'middag', avond: 'avond' };
 
 const CSS = `
+.scfind{display:flex;flex-wrap:wrap;gap:6px}
+.scfind a{display:inline-flex;align-items:center;min-height:44px;gap:6px}
 #scNight{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 12px}
 #scNight summary{cursor:pointer;min-height:52px;padding:14px 0;font-size:17px;font-weight:700}
 .nightpair,.nightsteps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;overflow-wrap:anywhere}
@@ -294,10 +297,11 @@ async function showAgenda(main: HTMLElement) {
   main.innerHTML = `<header>${icon('calendar')}<h2>Spelen</h2><span class="sp"></span><button type="button" class="sm scph" id="scFilt" aria-haspopup="menu" aria-label="Filter: weergave en regio" data-tip="Filter: lijst of kaart, en regio">${icon('sliders')}</button><button type="button" class="sm scph" id="scInfoBtn" aria-expanded="false" aria-controls="scIntro" aria-label="Hoe werkt Spelen?" data-tip="Hoe werkt Spelen?">${icon('info')}</button><button type="button" class="sm scph" id="scMore" aria-haspopup="menu" aria-label="Meer: Mijn agenda, Openbare uitagenda">${icon('dots')}</button></header>
     <div class="tkpanel scwrap" id="scAgenda">
       <p class="small" id="scIntro">Ontdek optredens, open jams en open repetities. Per dag staan de bands die je volgt vooraan. Met ‘Ik kom’ op een rij meld je je zonder naam aan als publiek.</p>
-      <nav class="jlinks" id="scLinks"><a href="/ik/agenda">Mijn agenda</a><a href="/uitagenda" target="_blank" rel="noopener">Openbare uitagenda ↗</a></nav>
+      <nav class="jlinks" id="scLinks"><a href="/ik/agenda">Mijn agenda</a>${musician() ? '<a href="/scene/spelen/wil-spelen/nieuw">Wil spelen plaatsen</a>' : ''}<a href="/uitagenda" target="_blank" rel="noopener">Openbare uitagenda ↗</a></nav>
       <div id="scPeriods" role="group" aria-label="Wanneer">
         <button data-period="tonight">Vanavond</button><button data-period="week">Deze week</button><button data-period="series">Vaste avonden</button>
       </div>
+      ${musician() ? `<nav class="scfind" aria-label="Oproepen"><a class="btn sm" href="/scene/spelen/support">${icon('users')} Gezocht voor een avond</a><a class="btn sm" href="/scene/spelen/wil-spelen">${icon('note')} Wil spelen</a></nav>` : ''}
       <div class="scfilter" role="group" aria-label="Filters">
         <button class="sm" id="scResetRegion" type="button" hidden></button>
         ${matches.length ? `<button type="button" class="sm" data-gap>Plek voor ${matches.length === 1 ? esc(matches[0]) : 'mijn instrument'}</button>` : ''}
@@ -416,7 +420,7 @@ async function showEvent(main: HTMLElement, id: number) {
         ${e.blurb ? `<p id="scBlurb">${esc(e.blurb)}</p>` : ''}
         ${p.announcement && e.state === 'bevestigd' ? audienceLine(p) : `<div class="small">${icon('eye')} ${esc(VIS_NL[e.effective] ?? e.effective)}${e.effective !== e.visibility ? ' (Scene zodra het bevestigd is)' : ''}${p.acting && may('beheer') ? ' · <button class="sm" data-to-host>Zichtbaarheid wijzigen</button>' : ''}${p.page_gig ? ' · openbaar via de bandpagina' : ''}${e.public && e.effective === 'hub' && (!p.acting || p.public_agenda) ? ' · <span id="scIsPublic">ook openbaar, op de <a href="/uitagenda" target="_blank" rel="noopener">uitagenda</a></span>' : ''}</div>`}
       </div>
-      ${samenHtml(p.samen, e.band_name)}
+      ${samenHtml(p.samen, e.band_name, e.id)}
       ${whoHtml(p)}
       ${rsvpHtml(p)}
       ${jam && insider ? poolHtml(p) + lineupHtml(p) : ''}
@@ -545,7 +549,7 @@ function lineupHtml(p: Page) {
   if (!rows.length) return '';
   return `<section class="scsec" id="scLineup"><h3>${icon('users')} Voorgestelde bezetting</h3>
     <p class="small">Op stemmen; iedereen speelt eerst één keer voor iemand twee keer speelt. De host past hem op de avond aan.</p>
-    <table class="sclineup"><tbody>${rows.map(r => `<tr><th>${esc(r.title)} <span class="small">${r.votes}</span></th><td>${r.slots.map(s => `${esc(s.instrument)}: ${esc(s.name)}`).join('<br>') || '<span class="small">nog niemand</span>'}</td></tr>`).join('')}</tbody></table></section>`;
+    <table class="sclineup"><tbody>${rows.map(r => `<tr><th>${esc(r.title)} <span class="small">${r.votes}</span></th><td>${r.slots.map(s => `${esc(s.instrument)}: ${esc(s.name)} ${p.people.some(x => x.coffee === s.player) ? coffeeButton(s.name, { jam: p.event.id, player: s.player }) : ''}`).join('<br>') || '<span class="small">nog niemand</span>'}</td></tr>`).join('')}</tbody></table></section>`;
 }
 
 function takesHtml(p: Page) {
