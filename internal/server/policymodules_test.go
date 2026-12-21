@@ -22,6 +22,15 @@ func TestPrivacySettings(t *testing.T) {
 		}
 		t.FailNow()
 	}
+	if strings.Contains(initial, "Openbaar luisteren") || !strings.Contains(initial, "Geheime luisterlinks") {
+		t.Fatal("the public directory starts off, private preview links remain available")
+	}
+	if err := st.SetPublicDiscover(ctx, store.CLI, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetSecretCaps(ctx, store.CLI, st.SecretCaps(ctx), store.SecretCaps{Days: 7, Plays: 24}); err != nil {
+		t.Fatal(err)
+	}
 	if err := st.SetPush(ctx, store.CLI, false); err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +51,7 @@ func TestPrivacySettings(t *testing.T) {
 			t.Errorf("unexpected %q", missing)
 		}
 	}
-	for _, want := range []string{"Spotify koppelt", "YouTube Data API", "mailserver van de beheerder", "weekoverzicht"} {
+	for _, want := range []string{"Openbaar luisteren", "7 dagen en 24 luisterbeurten", "Spotify koppelt", "YouTube Data API", "mailserver van de beheerder", "weekoverzicht"} {
 		if !strings.Contains(changed, want) {
 			t.Errorf("missing %q", want)
 		}
