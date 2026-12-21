@@ -28,6 +28,7 @@ What bands see in the app is not listed here.
 - Migration 0171 adds named band and musician recommendations to the signed-in listening feed. PUT and DELETE under `/api/releases/{id}/recommend` check the signing identity. Recommendations use the existing `volgen` notification preference and the `rec` moderation kind. No recommendations during probation.
 - The Overleg inbox derives a proposal summary from visible threads. Suspended chords flag pending votes and recent outcomes remain accessible for fourteen days.
 - The shared song recordings panel derives its performance timeline from the visible list and reuses cached chapter peaks. No extra recording requests or new rating scale.
+- Scene recommendations include a second week of evenings under the same visibility, follow and region rules. The two-week view uses the server date and existing instrument matches.
 
 - Samen on Podium reports visible line numbers per follower tab for the current cue. Only the leader's tab receives them, in memory for the session lease.
 - `GET /api/me/agenda?open=YYYY-MM-DD` lists the account's unanswered day parts across bands. The band planner and its availability writes remain band-scoped.
