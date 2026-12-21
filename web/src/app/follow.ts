@@ -624,14 +624,16 @@ function drawTempo() {
   const target=shownSource();
   const inherited=slotBpm ?? parseTempo(song.meta.tempo);
   $('dkTempoFrom').textContent = !tempoScope ? 'Pauze' : bpmSet ? 'Tijdelijk' : slotBpm ? 'Settempo' : inherited ? 'Liedtempo' : 'Startwaarde';
-  const reset=dock.querySelector<HTMLButtonElement>('[data-a=tempo-reset]')!;
+  // Full screen moves the song tools from the dock to its side panel.
+  const actions=$('dkTempoActions');
+  const reset=actions.querySelector<HTMLButtonElement>('[data-a=tempo-reset]')!;
   reset.hidden=!bpmSet;
   reset.textContent='Herstel '+(inherited??100);
-  const save=dock.querySelector<HTMLButtonElement>('[data-a=tempo-save]')!;
+  const save=actions.querySelector<HTMLButtonElement>('[data-a=tempo-save]')!;
   const editable=target?.editable && target.song && full() && app.me?.band_status?.state!=='readonly';
-  dock.querySelector<HTMLButtonElement>('[data-a=pattern]')!.hidden=!editable;
+  actions.querySelector<HTMLButtonElement>('[data-a=pattern]')!.hidden=!editable;
   save.hidden=!(editable && (bpmSet || pendingTempo));
-  dock.querySelector<HTMLButtonElement>('[data-a=tempo-forget]')!.hidden=save.hidden || !pendingTempo;
+  actions.querySelector<HTMLButtonElement>('[data-a=tempo-forget]')!.hidden=save.hidden || !pendingTempo;
   save.textContent=!bpmSet && pendingTempo ? `Controleer ${pendingTempo} bpm…` : 'Als liedtempo bewaren…';
   $('dkMeter').textContent = `${meter.beats}/${meter.unit}`;
   const groups = accentGroups(meter);
