@@ -255,6 +255,7 @@ type recReq struct {
 	// ("2006-01-02T15:04"); without an event it joins tonight's (startedNight).
 	Started string `json:"started"`
 
+	Broadcast            int64  `json:"broadcast"`
 	ClientID             string `json:"client_id"`
 	ContinuationClientID string `json:"continuation_client_id"`
 	ContinuationOf       int64  `json:"continuation_of"`
