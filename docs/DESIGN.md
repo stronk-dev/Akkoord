@@ -1116,6 +1116,14 @@ private detour. The lease and follower heartbeats expire after one minute.
 The former `/api/live/set/{id}` and `/api/live/sets` endpoints are isolated
 compatibility paths for older tabs. Reload all devices to use Samen.
 
+On Podium a follow heartbeat includes the screen dimensions. For a shared
+chunk cue it also carries its sequence and half-open ranges of fully visible
+line numbers. The client never sends line keys, words or rendered pixels.
+The server bounds the ranges by the current cue, discards them on a new cue
+and keeps one report per following tab in the same lease. A changed report
+wakes the leader with the existing empty `session` notice. Only the leading
+tab receives reports when it reads the session.
+
 The server accepts a closed vocabulary of read destinations. A song can
 carry a saved version, `podium`, page and musical section. Page and
 section are zero-based. Each reader resolves the section against its

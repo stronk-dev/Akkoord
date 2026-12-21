@@ -240,10 +240,12 @@ func (s *server) shareable(ctx context.Context, m store.Member, d destination) b
 }
 
 type sessionView struct {
-	Session   int64   `json:"session"`
-	Seq       int64   `json:"seq"`
-	Leader    int64   `json:"leader"`
-	Followers []int64 `json:"followers,omitempty"`
+	// Internal wake-up only: a screen changed within the same membership.
+	screenChanged bool
+	Session       int64   `json:"session"`
+	Seq           int64   `json:"seq"`
+	Leader        int64   `json:"leader"`
+	Followers     []int64 `json:"followers,omitempty"`
 	// Screens of the following devices, for the leader's chunk breaks only.
 	Screens []sessionScreen `json:"screens,omitempty"`
 	Target  *destination    `json:"target,omitempty"`
@@ -265,6 +267,36 @@ type sessionScreen struct {
 	M      int     `json:"m"`
 	CW     float64 `json:"cw"`
 	D      float64 `json:"d"`
+	// Complete lines in the current cue, as ordered half-open ranges.
+	// An empty range with Seq set means there is no complete line in view.
+	Seq     int64  `json:"seq,omitempty"`
+	Visible string `json:"visible,omitempty"`
+}
+
+// Reject stale positions and anything except bounded numeric offsets.
+// A follower may retain its own page between two turns of the leader.
+func (s sessionScreen) current(p *presentation) bool {
+	if p.Target == nil || p.Target.Chunks == "" || s.Seq != p.Seq || len(s.Visible) > 2000 {
+		return false
+	}
+	if s.Visible == "" {
+		return true
+	}
+	limit, _ := strconv.Atoi(p.Target.Chunks[strings.LastIndexByte(p.Target.Chunks, '-')+1:])
+	prev := -1
+	for _, span := range strings.Split(s.Visible, ",") {
+		a, b, ok := strings.Cut(span, "-")
+		if !ok || len(a) > 4 || len(b) > 4 || strings.ContainsAny(span, "+ ") {
+			return false
+		}
+		x, ex := strconv.Atoi(a)
+		y, ey := strconv.Atoi(b)
+		if ex != nil || ey != nil || x < 0 || x <= prev || y <= x || y > limit {
+			return false
+		}
+		prev = y
+	}
+	return true
 }
 
 func (s *sessionScreen) valid() bool {
@@ -304,7 +336,7 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 	if l.active == nil {
 		l.active = map[int64]*presentation{}
 	}
-	changed := false
+	changed, screenChanged := false, false
 	for id, p := range l.active {
 		if !now.Before(p.until) {
 			delete(l.active, id)
@@ -382,11 +414,16 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 			if a.Screen != nil && a.Screen.valid() {
 				c := *a.Screen
 				c.Member = who
+				if !c.current(p) {
+					c.Seq, c.Visible = 0, ""
+				}
 				screen = &c
 			}
 			p.watching[key] = watcher{until: until, screen: screen}
-			// A new or changed screen tells the leader to fit it in.
-			changed = !exists || (screen == nil) != (old.screen == nil) || (screen != nil && *screen != *old.screen)
+			// An existing follower's page turn or scroll concerns only the
+			// leader. It must not wake the entire band on every new row.
+			changed = !exists
+			screenChanged = exists && ((screen == nil) != (old.screen == nil) || (screen != nil && *screen != *old.screen))
 		}
 	default:
 		return nil, false, false
@@ -397,6 +434,7 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 			continue
 		}
 		item := v.sessionView
+		item.screenChanged = v == p && screenChanged
 		if v != p || v.Leader != who || v.client != client {
 			item.Return = nil
 		}
@@ -406,7 +444,11 @@ func (l *bandSessions) update(now time.Time, ws, who int64, client string, a ses
 		for k, w := range v.watching {
 			item.Followers = append(item.Followers, k.member)
 			if v == p && v.Leader == who && v.client == client && w.screen != nil {
-				item.Screens = append(item.Screens, *w.screen)
+				screen := *w.screen
+				if screen.Seq != v.Seq {
+					screen.Seq, screen.Visible = 0, ""
+				}
+				item.Screens = append(item.Screens, screen)
 			}
 		}
 		slices.SortFunc(item.Screens, func(a, b sessionScreen) int { return int(a.Member - b.Member) })
@@ -455,6 +497,12 @@ func (s *server) bandSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if changed {
 		s.hub.publish(m.Workspace.ID, liveEvent{Type: "session"})
+	} else {
+		for _, v := range list {
+			if v.screenChanged {
+				s.hub.publishTo(m.Workspace.ID, liveEvent{Type: "session"}, func(id int64) bool { return id == v.Leader })
+			}
+		}
 	}
 	// Resolve again for every observer, including reconnects. No target at
 	// all on denial, even when the recipient knows the session identifier.
@@ -488,6 +536,7 @@ func (s *server) bandSession(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if v.Target != nil && !s.shareable(ctx, m, *v.Target) {
+			v.Screens = nil
 			v.Target = nil
 		}
 	}

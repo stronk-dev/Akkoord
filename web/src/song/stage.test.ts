@@ -51,6 +51,10 @@ test('phone wraps between words, preserving anchors, source offsets and token in
   assert.match(html, /data-offset="\d+" data-ln="1"/);
   assert.match(html, /data-t="1">Fmaj7</);
   assert.equal(html.match(/ data-k=/g)?.length, 1);
+  assert.doesNotMatch(html, /data-unit=/);
+  const units = new Map([[0, new Map([[lineKeys([line])[0], 123]])]]);
+  const shared = renderPages(song, f, { ...phone, height: f.height }, scroll, 'px', { flow: f.flow, units });
+  assert.equal(shared.match(/ data-unit="123"/g)?.length, shared.match(/class="ak-(ly|cl)"/g)?.length);
 });
 
 test('a tall repeated section keeps ink keys and times across balanced continuations', () => {

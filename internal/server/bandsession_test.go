@@ -243,6 +243,48 @@ func TestBandSessionChunks(t *testing.T) {
 	if len(list[0].Screens) != 1 || list[0].Screens[0].W != 390 || list[0].Screens[0].Member != memberID(t, v) {
 		t.Fatalf("leader screens: %+v", list[0].Screens)
 	}
+	// Same member, two devices: both ranges matter, including a device
+	// reading ahead locally. Only the leading tab sees either range.
+	follow.Screen.Seq, follow.Screen.Visible = s.Seq, "0-9"
+	want(t, v.do("POST", path, follow, nil), 200)
+	follow.Screen.Visible = "8-10,12-17"
+	want(t, v.do("POST", "/api/live/sessions?client=other", follow, nil), 200)
+	list = nil
+	want(t, a.do("GET", read, nil, &list), 200)
+	if len(list[0].Screens) != 2 || len(list[0].Followers) != 1 || list[0].Screens[0].Visible == list[0].Screens[1].Visible || list[0].Seq != s.Seq {
+		t.Fatalf("both devices, no cue change: %+v", list[0])
+	}
+	for _, tab := range []*client{a, v} {
+		list = nil
+		want(t, tab.do("GET", "/api/live/sessions?client=other&session="+itoa(s.Session), nil, &list), 200)
+		if len(list[0].Screens) != 0 {
+			t.Fatal("another tab sees the ranges")
+		}
+	}
+	want(t, v.do("POST", "/api/live/sessions?client=other", sessionCommand{Action: "leave", Session: s.Session}, nil), 200)
+	for _, bad := range []string{"-1-2", "0-31", "2-2", "0-4,2-6", "3-6,1-2", "a-9", "0-5,+7-9"} {
+		follow.Screen.Visible = bad
+		want(t, v.do("POST", path, follow, nil), 200)
+		list = nil
+		want(t, a.do("GET", read, nil, &list), 200)
+		if got := list[0].Screens; len(got) != 1 || got[0].Seq != 0 || got[0].Visible != "" {
+			t.Fatalf("invalid range %q: %+v", bad, got)
+		}
+	}
+	follow.Screen.Visible = "0-9"
+	want(t, v.do("POST", path, follow, nil), 200)
+	cue.Chunk = 2
+	list = nil
+	want(t, a.do("POST", path, sessionCommand{Action: "beat", Session: s.Session, Base: s.Seq, Target: &cue}, &list), 200)
+	if list[0].Screens[0].Visible != "" {
+		t.Fatal("old frame survived a turn")
+	}
+	want(t, v.do("POST", path, follow, nil), 200)
+	list = nil
+	want(t, a.do("GET", read, nil, &list), 200)
+	if list[0].Screens[0].Seq != 0 {
+		t.Fatal("late old frame restored")
+	}
 	// A nonsense screen is dropped, the follower stays.
 	follow.Screen = &sessionScreen{W: 5, H: 99999, K: 9, CW: 3, D: 0}
 	want(t, v.do("POST", path, follow, nil), 200)

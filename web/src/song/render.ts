@@ -86,7 +86,7 @@ const PENCIL = `<svg viewBox="0 0 24 24" style="width:.95em;height:.95em;vertica
 /** The margin for kanttekeningen: its width in characters (Frame.kant), the char advance in em, whether this block starts its section. */
 interface KantView { ch: number; cw: number; first: boolean }
 
-function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (text: string) => number, strip?: { html: string; height: number }, at?: number, keys: string[] = [], flow?:Flow, k = 1, cw = 0.6, kv?: KantView, first = true): string {
+function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (text: string) => number, strip?: { html: string; height: number }, at?: number, keys: string[] = [], flow?:Flow, k = 1, cw = 0.6, kv?: KantView, first = true, units?: Map<string, number>): string {
   const r = (x: number) => `${(x * row).toFixed(2)}${unit}`;
   // A start time ("[Refrein @1:02]") shows as a small badge on screen, never in print.
   const badge = at !== undefined ? ` <span class="ak-at">${fmtClock(at)}</span>` : '';
@@ -107,7 +107,11 @@ function sectionHtml(s: Section, row: number, unit: string, n: Notation, wrap: (
   const groups = new Map<number, StaffGroup>();
   for (const g of staffGroups(s.lines)) if (g.staff) groups.set(g.from, g);
   const one = (l: Section['lines'][number], i: number, slice: Slice | undefined, g?: StaffGroup) => {
-      const key = keys[i] && !slice?.start ? ` data-k="${esc(keys[i])}"` : '';
+      // All wrapped pieces and both rows of a chord/lyric pair must
+      // fit for the follower to report the line as visible.
+      const unitIndex = units?.get(keys[i]);
+      const anchor = unitIndex === undefined ? '' : ` data-unit="${unitIndex}"`;
+      const key = anchor + (keys[i] && !slice?.start ? ` data-k="${esc(keys[i])}"` : '');
       // A shrunk staff keeps the stroke weight of the page's text (--ak-sw), so its strings and bars never thin out to nothing.
       const shrunk = slice && slice.scale < 1;
       const scale = (shrunk ? 'font-size:' + (slice.scale * 100).toFixed(3) + '%;' : '') + (shrunk && g?.staff && l.kind === 'tab' ? `--ak-sw:${(1 / slice.scale).toFixed(3)};` : '');
@@ -220,6 +224,7 @@ export interface RenderOpts {
   strip?: string; // grip strip HTML under the title (frame.headExtra high)
   notation?: Notation;
   sectionStrip?: (b: Block, colW: number) => { html: string; height: number };
+  units?: Map<number, Map<string, number>>; // Podium only: occurrence and line key to virtual page unit
   seqBase?: number; // added to a block's seq for data-seq (e.g. -1 when a notes block leads)
   /** Paper footer in the outer corner: the page number, and the title from page 2 on; false: none.
    *  Unset: the screen's plain "1/2" in the right corner. */
@@ -255,7 +260,7 @@ export function renderPages(song: Song, f: Fit, frame: StageFrame, o: FitOptions
     const seq = b.seq !== undefined ? ` data-seq="${b.seq + (ro.seqBase ?? 0)}"` : '';
     const kch = frame.kant ?? 0, kv = kch ? { ch: kch, cw: o.charWidth, first: !b.part } : undefined;
     const tcol = colW - kch * o.charWidth * f.font, pad = kch ? `;padding-right:${(kch * o.charWidth).toFixed(3)}em` : '';
-    pages[p.page] += `<section class="ak-b${kv ? ' ak-km' : ''}" data-sec="${esc(b.section.name)}"${seq} data-s="${esc(b.name ?? b.section.name)}" data-o="${b.part ? b.inkOcc ?? 0 : b.occ}" style="left:${u(left)};top:${u(top)};width:${u(colW)}${pad}">${sectionHtml(b.section, row, unit, n, text => ro.flow ? stageNoteRows(text, f.font, tcol, o.charWidth) : noteRows(text.length, f.font, tcol, o.charWidth), ro.sectionStrip?.(b, colW), b.at, b.keys, ro.flow, ck, o.charWidth, kv, !b.part)}</section>`;
+    pages[p.page] += `<section class="ak-b${kv ? ' ak-km' : ''}" data-sec="${esc(b.section.name)}"${seq} data-s="${esc(b.name ?? b.section.name)}" data-o="${b.part ? b.inkOcc ?? 0 : b.occ}" style="left:${u(left)};top:${u(top)};width:${u(colW)}${pad}">${sectionHtml(b.section, row, unit, n, text => ro.flow ? stageNoteRows(text, f.font, tcol, o.charWidth) : noteRows(text.length, f.font, tcol, o.charWidth), ro.sectionStrip?.(b, colW), b.at, b.keys, ro.flow, ck, o.charWidth, kv, !b.part, ro.units?.get((b.seq ?? 0) + (ro.seqBase ?? 0)))}</section>`;
   }
   return pages.map((h, i) =>
     `<div class="ak-page${ck === 1 ? '' : ' ak-ck'}" data-page="${i + 1}" style="width:${u(frame.width)};height:${u(frame.height)};font-size:${u(f.font)}${cw}">${h}` +
