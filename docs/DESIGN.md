@@ -2400,7 +2400,7 @@ can attach one advance or one pot entry in the ledger write transaction.
 Releasing a room preserves expenses and any newer manual location.
 
 
-For rehearsals only. The list for an evening is derived on every read by
+For rehearsals and gigs the list is derived on every read by
 `store.DeriveNeeds` (`internal/store/needs.go`, pure, table-tested) and never
 stored. Three sources feed it, each kept in one place:
 
@@ -2431,12 +2431,19 @@ marked `unused` ("Niemand meer die dit gebruikt") so a member removes it.
 `extras`, `who`, `room`, `attend`) and its own rev. Each change is one op
 (`PUT /api/planner/events/{id}/needs {rev, op}`); a stale rev returns 409
 with the current list, and the client re-applies the op unless the same line
-changed. Without its own row, an evening starts from the latest earlier
+changed. Without its own row, a rehearsal starts from the latest earlier
 rehearsal that has one: extras, removed lines and counts carry over; room
 answers, who-brings and attendance overrides do not. `asked_json` keeps the
 copied text and a snapshot of the asked counts; the response lists
 *changed_since_asked* in Dutch without names. Nothing of this is in
 `events.details`, `place` or `note`.
+
+Gigs start without rehearsal changes or a linked rehearsal room. A gig-only
+`split` operation saves the total, venue quantity, band quantity and one
+carrier per line in a single revision. The remainder stays open. A carrier
+who leaves the band no longer counts. The released sound crew view is
+scoped to the seat and gig and shows totals by fixed kind only, with all
+custom items combined under *overig*.
 
 Shared rooms (§10.6) gain `rooms.gear_json` with `gear_rev`: what stands in
 the room, one list for every band in it, edited by any lid of those bands
