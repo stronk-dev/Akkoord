@@ -843,7 +843,7 @@ and also browsable on its own.
   no app header and no band data. A sticky bar carries the logo, nine section
   chips (a scrolling row on a phone; the chip of the section in view is lit)
   and *Inloggen*, always in view. Sections, in order: the hero ("Akkoord: waar
-  je band het eens wordt", the band's tool and the Scene around it, *Inloggen
+  muziek samenkomt", the band's tool and the Scene around it, *Inloggen
   of code invullen*, *Hoe kom ik erbij?* and the line "tik op je link"); *Een
   week bij De Wolven* (a fictional band from choosing a song to playing
   it live, with links that reveal the corresponding examples); *Wat Akkoord
@@ -5735,7 +5735,7 @@ Inloggen card steps aside, as on /aanvragen), from the footer of the Ik page
 (Wat is nieuw also from the avatar menu), the signed-out avatar menu and from the
 landing page:
 
-- **Over Akkoord** (`/over`): logo, *Waar je band het eens wordt.*, what the
+- **Over Akkoord** (`/over`): logo, *Waar muziek samenkomt.*, what the
   name means (notes that sound together, and agreeing), the version. *Wie deze
   server draait* (only when the admin filled it in: name, contact; questions go
   to the admin, not the makers). *Vrij van rechten*: the Unlicense, *Broncode
