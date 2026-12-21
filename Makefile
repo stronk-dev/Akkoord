@@ -30,8 +30,11 @@ notices:
 
 test: test-go test-web
 
+# The server suite includes migrations and real media processing. Its
+# per-package runtime can exceed Go's default ten minutes.
+GO_TEST_TIMEOUT ?= 20m
 test-go:
-	CGO_ENABLED=0 go test ./...
+	CGO_ENABLED=0 go test -timeout=$(GO_TEST_TIMEOUT) ./...
 
 # Pure TS modules, run by Node's built-in type stripping + test runner (no npm deps).
 test-web:
