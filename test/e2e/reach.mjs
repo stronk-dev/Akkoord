@@ -16,7 +16,7 @@
 // needs a single tap or key press in that moment is a FAIL, whatever its tap
 // budget. Steps marked pre: true happen before the moment (opening Podium
 // before the first song) and do not count for it. A journey without a path
-// today (none) is listed as NONE with its reason, so the gap stays visible.
+// today is listed as noPath with its reason, so the gap stays visible.
 // Tap budgets live in the catalogue and in the report (notes, private).
 // A journey may carry prep (run before each measurement, e.g. new chat) and
 // start (a path other than `/`, e.g. /uitagenda for a visitor). A journey with gigDay: true is
@@ -516,6 +516,23 @@ async function fixture() {
   const veraDay = day(7);
   await resume('Vera');
   const veraEv = await must(people.Vera, 'POST', '/api/planner/events', { day: veraDay, part: 'avond', kind: 'repetitie', state: 'voorstel', start: '20:00', place: 'Oefenhok' });
+  // The visiting band sends a room code and shares a separate discussion
+  // space. Keep the fixture names distinct from our own Algemeen channel.
+  const selected = (...ids) => !ONLY.length || ids.some(id=>ONLY.includes(id));
+  let roomCode, spaceChat, sharedPost;
+  if (selected('ruimte-first')) {
+    const room = await must(M, 'POST', '/api/rooms', { name:'De Studio', rent:32000 });
+    roomCode = (await must(M, 'POST', `/api/rooms/${room.id}/code`)).code;
+    if (!roomCode) throw Error('missing room code');
+  }
+  if (selected('buur-often','lid-space','lid-report-message')) {
+    const space = await must(S, 'POST', '/api/spaces', {name:'Samen repeteren'});
+    const link = await must(S, 'POST', `/api/spaces/${space.id}/invites`);
+    await must(M, 'POST', `/api/space-invites/${link.token}`);
+    spaceChat = (await must(M, 'GET', `/api/convs?space=${space.id}`))[0].id;
+    await must(S, 'PUT', `/api/convs/${spaceChat}`, {title:'Gezamenlijke repetitie'});
+    sharedPost = (await must(M, 'POST', `/api/convs/${spaceChat}/messages`, {text:'Kunnen jullie de mengtafel meenemen?'})).id;
+  }
   // The band shares a rehearsal room (K17: an invaller books a slot in it).
   await must(S, 'POST', '/api/rooms', { name: 'De Kelder', rent: 25000 });
   // Unread chat for the start page's Te doen row: Sanne writes in Algemeen (again before each measurement, as reading clears it).
@@ -526,6 +543,15 @@ async function fixture() {
     const sender = await restore('Sanne');
     try { await must(sender, 'POST', `/api/convs/${alg}/messages`, { text: `Wie neemt de versterker mee? (${++said})` }) }
     finally { await browserSend('Target.disposeBrowserContext', { browserContextId: sender.ctx }) }
+  };
+  // Repeat the incoming message for each width so opening a previous
+  // notice never stands in for receiving a new one.
+  const dmNotice = async () => {
+    const sender = await restore('Sanne');
+    try {
+      const {conv} = await must(sender, 'POST', `/api/members/${id('Vera')}/gesprek`);
+      await must(sender, 'POST', `/api/convs/${conv}/messages`, {text:'Kun je zaterdag meespelen?'});
+    } finally { await browserSend('Target.disposeBrowserContext', { browserContextId: sender.ctx }) }
   };
   // Nothing heard yet of what the band shared (again before each measurement, as opening a recording marks it heard).
   const jules = acct('Jules');
@@ -731,8 +757,8 @@ async function fixture() {
   // Bo asked to join as lid through Jules's invite (persona 2.5). A band invite needs approval: the join
   // gives Bo a check number and no session (store.Join) until a lid lets him in; until then his request
   // waits under Band → Leden → Wacht op jullie (leider-requests), and reopening Akkoord shows it (J36).
-  let bo = false, bandInvite = '';
-  try {
+  let bandInvite = '';
+  {
     const inv = await must(people.Jules, 'POST', '/api/invites', { tier: 'lid' });
     const B = await person('Bo');
     bandInvite = inv.path;
@@ -742,11 +768,11 @@ async function fixture() {
     await B.age16();
     await B.ev(`document.querySelector('#inbA .pri').click()`);
     const req = await people.Jules.until(`const r=await (await fetch('/api/requests')).json();return r.find(x=>x.name==='Bo')`, 15000);
-    bo = !!req && !!await B.until(`return !!localStorage.getItem('akkoord.pending')`, 8000);
+    const bo = !!req && !!await B.until(`return !!localStorage.getItem('akkoord.pending')`, 8000);
     // A request lives at most 15 minutes; the run is longer, so the fixture keeps it open (server and browser alike).
     if (bo) { sql(`UPDATE join_requests SET expires_at = unixepoch() + 7200`); await B.ev(`const p=JSON.parse(localStorage.getItem('akkoord.pending'));p.expires=Math.floor(Date.now()/1000)+7200;localStorage.setItem('akkoord.pending',JSON.stringify(p))`) }
     check(bo, 'fixture: Bo asked to join and waits', { req: !!req, path: await B.ev('return location.pathname') });
-  } catch (e) { console.log('note: no waiting member', e.message) }
+  }
   await park('Bo');
   people.Bezoeker = await person('Bezoeker');
   // A musician invite from Jules (Ik → Uitnodigen, SC08): the signed-out newcomer's link.
@@ -830,7 +856,7 @@ async function fixture() {
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
   const songTopic = await must(S, 'POST', `/api/b/${slug}/convs`, {kind:'topic', song:demo.ids.zomerregen, title:'Na de brug', text:'Wie geeft het teken voor het slot?'});
-  return { ownerStatus, demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh, waitingPhone };
+  return { ownerStatus, dmNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh, waitingPhone };
 }
 
 // ---------------------------------------------------------------------------
@@ -877,7 +903,7 @@ try {
 
   // Each persona walks its own journeys in its own browser; personas run side by side.
   const report = { base: 'master', when: new Date().toISOString(), viewports: VPS, journeys: [] };
-  const nones = [];
+  const exclusions = [];
   const byPersona = Map.groupBy(journeys.filter(j => !j.gigDay && !j.liveNow), j => j.persona);
   const lanes = [...byPersona.entries()];
   const stalled = setTimeout(() => {
@@ -890,21 +916,21 @@ try {
     for (const j of list) {
       // One fresh context per persona. Reuse its tab with a full navigation
       // between journeys so closed renderers cannot accumulate.
-      if (!j.none && !last) {
+      if (!j.noPath && !last) {
         last = await restore(n);
         await visible(last);
       }
-      const p = j.none ? null : last;
+      const p = j.noPath ? null : last;
       if (p) {
         people[n] = p;
         if (j.prep === fx.sheetShown || j.prep === fx.stageFresh || j.prep === fx.waitingPhone) await open(p, '/healthz');
       }
-      const row = { id: j.id, persona: who, who: j.who, title: j.title, freq: j.freq, device: j.device, moment: j.moment, hands: j.hands, eyes: j.eyes, noise: j.noise, momentBudget: j.momentBudget, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', triggerNone: j.trigger?.none, now: j.now, none: j.none, results: {} };
+      const row = { id: j.id, persona: who, who: j.who, title: j.title, freq: j.freq, device: j.device, moment: j.moment, hands: j.hands, eyes: j.eyes, noise: j.noise, momentBudget: j.momentBudget, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', now: j.now, noPath: j.noPath, none: j.noPath, results: {} };
       for (let attempt = 0; attempt < 2; attempt++) {
         const suffix = attempt ? '-retry' : '';
         for (const vp of VPS) {
-          if (!j.none) row.results['start-' + vp[0]] = await best(p, j, vp, j.start || '/', 'start' + suffix);
-          if (j.trigger?.path && !j.trigger.none) row.results['trigger-' + vp[0]] = await best(p, j, vp, j.trigger.path, 'trigger' + suffix);
+          if (!j.noPath) row.results['start-' + vp[0]] = await best(p, j, vp, j.start || '/', 'start' + suffix);
+          if (j.trigger?.path) row.results['trigger-' + vp[0]] = await best(p, j, vp, j.trigger.path, 'trigger' + suffix);
         }
         const broken = Object.values(row.results).some(v => !v.ok);
         if (!broken || attempt) {
@@ -928,7 +954,7 @@ try {
       if (busy.length) row.handsFree = busy.map(([k, v]) => `${k}: ${v.momentTaps}`).join(', ');
       const why = [...brk.map(([k, v]) => k + ': ' + v.error + (v.seen ? ' | seen: ' + v.seen.slice(0, 25).join(' · ') : '')),
         ...busy.map(([k, v]) => `${k}: hands-free moment needs ${v.momentTaps} tap(s): ${v.steps.filter(s => !s.pre && s.taps).map(s => s.target).concat(j.act ? ['the act'] : []).join(' → ')}`)].join(' || ');
-      if (j.none) { nones.push(j); console.log(`NONE ${j.id} (${who}${j.who ? ' ' + j.who : ''}, ${j.moment}): ${j.none}`) }
+      if (j.noPath) { exclusions.push(j); console.log(`noPath ${j.id} (${who}${j.who ? ' ' + j.who : ''}, ${j.moment}): ${j.noPath}`) }
       else (LENIENT ? (ok, m, x) => console.log(`${ok ? 'ok  ' : 'BRK '} ${m}${ok ? '' : ' :: ' + x}`) : check)(!brk.length && !busy.length, `${j.id} (${who}, ${j.moment}): ${['start-390', 'start-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/')} taps${r['trigger-390'] ? ', from ' + j.trigger.kind + ' ' + ['trigger-390', 'trigger-1440'].map(k => r[k]?.ok ? r[k].taps : 'x').join('/') : ''}`, why);
     }
     if (last) {
@@ -974,8 +1000,8 @@ try {
   report.pageErrors = errors.splice(0);
   writeFileSync(`${OUT}/${shard}.json`, JSON.stringify(report, null, 1));
   // The gaps: personas, workflow-map steps and moments with no path today (K22).
-  const by = Object.groupBy(nones, j => j.moment);
-  console.log(`reach: ${nones.length} journeys without a path (none): ${Object.entries(by).map(([m, l]) => `${m} ${l.length}`).join(', ')}`);
+  const by = Object.groupBy(exclusions, j => j.moment);
+  console.log(`reach: ${exclusions.length} runtime exclusions (noPath): ${Object.entries(by).map(([m, l]) => `${m} ${l.length}`).join(', ')}`);
   console.log(`reach: ${report.journeys.length} journeys, report in ${OUT}/${shard}.json`);
 } catch (e) {
   console.log(shard, e.stack, e.stderr?.toString().slice(-300));
