@@ -46,7 +46,7 @@ function rig(t){
       if(op==='confirm'){
         assert.equal(body.reservation,'ticket');
         confirmed=!flags.late;
-        return {ready:confirmed,reason:'session'};
+        return {ready:confirmed,reason:'session',switch_by:Math.floor(Date.now()/1000)+(flags.expired?0:20)};
       }
       if(op==='finish'){
         const {target,state}=body.results[0];
@@ -61,8 +61,8 @@ function rig(t){
       verifyCandidate(ref){assert.equal(ref.pin,pin);return manifest},
       async installTarget(ref,target,{apply,beforeSwitch}){
         const id=target.kind==='app'?'web':'audio';
-        if(!apply)return {state:'planned',digest};
         if(live.has(id))return {state:'current',digest};
+        if(!apply)return {state:'planned',digest};
         if(flags.race)await flags.race();
         if(!await beforeSwitch())throw Error('held');
         switched.push(id);
@@ -117,7 +117,7 @@ test('a failed app stops dependent work and a partial machine failure retries on
 });
 test('changed configuration, release or readiness needs another preflight',async t=>{
   const r=rig(t);await r.run('offer');
-  for(const override of [{schema:2},{protocols:{}},{tag:'v2026.02.01'},{space:false},{recoverable:false}]){
+  for(const override of [{schema:2},{protocols:{}},{tag:'v2026.02.01'},{space:false},{recoverable:false},{healthy:false},{inventory:false},{tag,digest:'wrong'}]){
     r.flags.override=override;await assert.rejects(r.run('run'));
   }
   r.flags.override={};
@@ -128,4 +128,24 @@ test('changed configuration, release or readiness needs another preflight',async
   r.local('installation.json',r.config);
   await assert.rejects(r.run('run'),/changed/);
   assert.deepEqual(r.switched,[]);
+});
+
+test('an expired confirmation cannot switch even when ready is true',async t=>{
+  const r=rig(t);await r.run('offer');r.flags.expired=true;
+  assert.equal((await r.run('run')).state,'failed');
+  assert.deepEqual(r.switched,[]);
+});
+
+test('renew just an expired partial release with a fresh manual decision',async t=>{
+  const r=rig(t);await r.run('offer');r.flags.fail='audio';
+  assert.equal((await r.run('run')).state,'failed');
+  await assert.rejects(r.run('offer'),/expired partial/);
+  const old=await r.run('local');
+  r.local('journal.json',{...old,expires:Math.floor(Date.now()/1000)-1});
+  r.local('desired.json',{...r.desired,expires:r.desired.expires+100});
+  assert.equal((await r.run('plan')).newer,false);
+  await r.run('offer');r.flags.fail='';
+  assert.equal((await r.run('run')).state,'complete');
+  assert.deepEqual(r.switched,['web','audio','audio']);
+  await assert.rejects(r.run('offer'),/expired partial/);
 });

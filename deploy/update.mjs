@@ -68,13 +68,15 @@ function identity(m,target) {
   need(/^sha256:[0-9a-f]{64}$/.test(digest),'missing artifact for enabled role');
   return digest;
 }
-function compatible(x,m) {
+function compatible(x,m,digest) {
   need(x&&x.enabled===true&&x.reachable===true,'unavailable role');
   need(Number.isSafeInteger(x.schema)&&x.schema>=m.schemaBefore&&x.schema<=m.schemaAfter,'incompatible schema');
   need(isDeepStrictEqual(x.protocols,m.protocols),'incompatible protocol');
   need(Array.isArray(x.models)&&m.models.every(k=>x.models.includes(k)),'missing models');
   need(x.space===true&&x.recoverable===true,'check space and independent recovery first');
-  if(x.tag!==m.tag) need(aliasPlan(m,{published:true,ref:'refs/tags/'+m.tag,current:x.tag})&&x.tag,'downgrade refused');
+  need(x.healthy===true&&x.inventory===true,'unhealthy role or stale inventory');
+  if(x.tag===m.tag) need(x.digest===digest,'release identity mismatch');
+  else need(aliasPlan(m,{published:true,ref:'refs/tags/'+m.tag,current:x.tag})&&x.tag,'downgrade refused');
 }
 function current(x,m,digest) {
   return x.tag===m.tag&&x.digest===digest&&x.healthy===true&&x.inventory===true&&x.schema===m.schemaAfter;
@@ -84,7 +86,15 @@ export async function update(root,action,args=[],io={}) {
   return locked(root,async()=>{
     if(action==='local') return read(root,'journal.json');
     const config=configuration(root);
-    const bridge=io.bridge??((op,body)=>adapter(config.bridge,op,body));
+    const bridge=io.bridge??((op,body)=>{
+      if(typeof config.bridge==='string')return adapter(config.bridge,op,body);
+      const {binary,data}=config.bridge;
+      need(isAbsolute(binary)&&isAbsolute(data),'specify the installed app and its database');
+      try{
+        const out=execFileSync(binary,['admin','update',op,'-data',data],{input:JSON.stringify(body),timeout:30000,maxBuffer:65536,stdio:['pipe','pipe','pipe']});
+        return JSON.parse(out.toString());
+      }catch{throw new Stop('installed admin command unavailable or decision refused')}
+    });
     const probe=io.probe??((target,phase)=>adapter(config.probe,phase,{target}));
     if (action==='status') return bridge('status',{});
     if (action==='designate') {
@@ -112,18 +122,25 @@ export async function update(root,action,args=[],io={}) {
     const ids=enabled.map(x=>x.id);
     const artifact=hash(JSON.stringify([config,enabled.map(t=>identity(m,t))]));
     const installed=await probe(ids[0],'before');
-    compatible(installed,m);
+    compatible(installed,m,identity(m,enabled[0]));
     if(action==='plan'||action==='offer') {
-      need(installed.tag!==tag,'already at this release, resume a partial plan instead');
+      const renewal=installed.tag===tag;
+      if(renewal){
+        const previous=read(root,'journal.json');
+        need(previous.tag===tag&&previous.commit===commit&&previous.pin===pin&&previous.artifact===artifact&&
+          previous.expires<=Date.now()/1000&&previous.targets.some(x=>x.state!=='done'&&x.state!=='disabled')&&
+          current(installed,m,identity(m,enabled[0])),'only an expired partial installation may be renewed');
+      }
       for(const {id,service} of enabled){
         const info=id===ids[0]?installed:await probe(id,'before');
-        compatible(info,m);
+        compatible(info,m,identity(m,{service}));
         const snapshot=await installTarget(ref,service,{apply:false});
+        if(info.tag===tag)need(snapshot.state==='current','installed release does not match');
         need(snapshot.digest===identity(m,{service}),'target identity mismatch');
       }
       const notes=readFileSync(join(ref.dir,'developers.md'));
       need(hash(notes)===m.files['developers.md'],'release notes changed');
-      const offer={tag,commit,manifest:pin,installation:config.installation,artifact,expires,newer:true,targets:ids,notes:notes.toString('utf8').slice(0,1400)};
+      const offer={tag,commit,manifest:pin,installation:config.installation,artifact,expires,newer:!renewal,targets:ids,notes:notes.toString('utf8').slice(0,1400)};
       if(action==='plan')return offer;
       const result=await bridge('publish',offer);
       need(hex.test(result.plan),'candidate was not accepted');
@@ -158,15 +175,17 @@ export async function update(root,action,args=[],io={}) {
         const x=await probe(target,'before');
         need(x.reachable===true,'offline');
         state='failed';
-        compatible(x,m);
+        compatible(x,m,digest);
         if(t!==enabled[0])need(current(await probe(ids[0],'after'),m,identity(m,enabled[0])),'application is not ready');
         const beforeSwitch=async()=>{
           need(isDeepStrictEqual(config,configuration(root))&&isDeepStrictEqual({tag,commit,pin,expires},read(root,'desired.json')),'local approval inputs changed');
-          compatible(await probe(target,'before'),m);
+          compatible(await probe(target,'before'),m,digest);
           entry.state='switching';save(root,journal);
           const gate=await bridge('confirm',ticket);
           deferred=gate.ready!==true;
-          return !deferred;
+          if(deferred)return false;
+          need(Number.isSafeInteger(gate.switch_by)&&Date.now()<gate.switch_by*1000&&gate.switch_by<=expires,'invalid switch deadline');
+          return {switch_by:gate.switch_by};
         };
         const result=await installTarget(ref,t.service,{apply:true,beforeSwitch});
         if(result.state==='current')need(await beforeSwitch(),'pending confirmation');
