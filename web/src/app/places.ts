@@ -65,7 +65,7 @@ function base(): Place[] {
     { title: t('talk.contactRequests'), where: P(t('rail.overleg'), t('talk.inbox')), href: '/overleg/inbox#pvIn', words: 'contactverzoeken verzoeken beantwoorden accepteren negeren koffie' },
     { title: t('ik.tabPrivacy'), where: set, href: '/ik/privacy', words: 'privacy blokkeren geblokkeerd vindbaar' },
     { title: t('menu.account'), where: set, href: '/ik/account', words: 'account inloggen wachtwoord passkey sleutel' },
-    { title: t('account.hadBefore'), where: acc, href: '/ik/account', at: '[data-row=return]', words: 'oud account terug telefoon gestolen opnieuw binnengekomen samenvoegen' },
+    { title: t('account.hadBefore'), where: acc, href: '/ik/account', at: '[data-row=return]', words: t('account.hadBeforeSearch') },
     { title: t('account.phraseH'), where: acc, href: '/ik/account', words: 'herstelcode herstel recovery code kwijt' },
     { title: t('account.devicesH'), where: P(set, t('set.gApparaten')), href: '/ik/instellingen#apparaten', at: '#myDevices', words: 'mijn apparaten devices sessies afmelden' },
     { title: t('account.signOut'), where: P(set, t('set.gApparaten')), href: '/ik/instellingen#apparaten', at: '[data-row=out]', words: 'uitloggen afmelden logout' },
