@@ -711,6 +711,10 @@ func (s *server) deriveCard(ctx context.Context, id int64) {
 			out := s.cardPath(c.ID, "proxy.webm")
 			if err := s.ff.proxy(tctx, file, out, 0, func(float64) {}); err == nil {
 				proxy = "webm"
+				// Card processing runs locally, just like its normal listening copy.
+				if s.roomFor(int64(max(c.Duration, dur, 60)*12000)) == nil {
+					_ = s.ff.mp().ListeningCopy(tctx, file, s.cardPath(c.ID, "rlow.webm"), 0, true, func(float64) {})
+				}
 			} else if ctx.Err() == nil {
 				slog.Warn("card recording: no listening copy", "id", c.ID)
 			}

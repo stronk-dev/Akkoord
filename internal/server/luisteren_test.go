@@ -129,10 +129,98 @@ func TestListeningCursorAndCard(t *testing.T) {
 	if len(overview.Music) != 3 {
 		t.Fatal("preview block", overview)
 	}
+	// The manifest goes beyond the first batch and checks each card take.
+	if _, err := f.st.DB.Exec(`INSERT INTO release_saves(account_id,release_id,saved_at,offline) SELECT ?,id,123,1 FROM releases WHERE account_id=?`, account(f.other), acct); err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct{ Items []offlineEntry }
+	want(t, f.other.do("GET", "/api/scene/luisteren/offline", nil, &manifest), 200)
+	if len(manifest.Items) != len(seen) {
+		t.Fatalf("manifest lost a page: %d", len(manifest.Items))
+	}
+	audio := "/api/releases/" + itoa(first.ID) + "/offline"
+	if code, body, h := f.other.raw("GET", audio, nil, nil); code != 200 || len(body) == 0 || h.Get("Content-Disposition") != "inline" {
+		t.Fatalf("card listening copy %d (%d bytes)", code, len(body))
+	}
 	want(t, f.a.do("PUT", "/api/me/muzikantkaart", obj{"on": false}, nil), 200)
+	want(t, f.other.do("GET", audio, nil, nil), 404)
+	want(t, f.other.do("GET", "/api/scene/luisteren/offline", nil, &manifest), 200)
+	if len(manifest.Items) != 0 {
+		t.Fatal("disabled card still in manifest")
+	}
 	var off listenPage
 	want(t, f.other.do("GET", path+"volg", nil, &off), 200)
 	if len(off.Items) != 0 {
 		t.Fatal("card is off")
 	}
+}
+
+func TestListeningOfflineAuthority(t *testing.T) {
+	f := newReleaseFixture(t)
+	type obj = map[string]any
+	code, rel := f.release(obj{"recording": f.take, "title": "Bocht", "audience": "scene", "own_work": true})
+	want(t, code, 201)
+	id := relID(rel)
+	base := "/api/releases/" + id
+	const manifest = "/api/scene/luisteren/offline"
+	list := func(c *client) []offlineEntry {
+		t.Helper()
+		var got struct {
+			Account int64
+			Items   []offlineEntry
+		}
+		want(t, c.do("GET", manifest, nil, &got), 200)
+		if got.Account != account(c) {
+			t.Fatal("wrong account")
+		}
+		return got.Items
+	}
+	on := obj{"on": true}
+	want(t, f.other.do("PUT", base+"/offline", on, nil), 404)
+	want(t, f.other.do("PUT", base+"/save", on, nil), 200)
+	want(t, f.other.do("GET", base+"/offline", nil, nil), 404)
+	var stamp offlineEntry
+	want(t, f.other.do("PUT", base+"/offline", on, &stamp), 200)
+	if rows := list(f.other); len(rows) != 1 || rows[0] != stamp || stamp.Version == "" || len(list(f.fan)) != 0 {
+		t.Fatal("offline saves crossed accounts")
+	}
+	want(t, f.fan.do("GET", base+"/offline", nil, nil), 404)
+	want(t, f.out.do("GET", base+"/offline", nil, nil), 401)
+	for _, suffix := range []string{"", "?v=rlow"} {
+		code, body, h := f.other.raw("GET", base+"/offline"+suffix, nil, nil)
+		if code != 200 || string(body) != "fake opus in webm" || h.Get("Content-Disposition") != "inline" || h.Get("X-Akkoord-Version") != stamp.Version || h.Get("X-Akkoord-Account") != itoa(account(f.other)) {
+			t.Fatalf("offline copy %d %+v %q", code, h, body)
+		}
+	}
+	var plays int
+	if err := f.st.DB.QueryRow(`SELECT count(*) FROM release_plays WHERE release_id=?`, id).Scan(&plays); err != nil || plays != 0 {
+		t.Fatal("copy counted as a play", plays, err)
+	}
+	want(t, f.other.do("PUT", base+"/offline", obj{"on": false}, nil), 204)
+	if len(list(f.other)) != 0 {
+		t.Fatal("removed copy retained")
+	}
+	want(t, f.other.do("PUT", base+"/offline", on, nil), 200)
+	if _, err := f.st.DB.Exec("UPDATE releases SET mod_hidden=1 WHERE id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	if len(list(f.other)) != 0 {
+		t.Fatal("moderated copy retained")
+	}
+	want(t, f.other.do("GET", base+"/offline", nil, nil), 404)
+	if _, err := f.st.DB.Exec("UPDATE releases SET mod_hidden=0 WHERE id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	want(t, f.a.do("PUT", "/api/band/releases/"+id, obj{"audience": "aanhang"}, nil), 200)
+	if len(list(f.other)) != 0 {
+		t.Fatal("audience change ignored")
+	}
+	want(t, f.other.do("GET", base+"/offline", nil, nil), 404)
+	want(t, f.fan.do("PUT", base+"/save", on, nil), 200)
+	want(t, f.fan.do("PUT", base+"/offline", on, nil), 200)
+	want(t, f.a.do("PUT", "/api/band/releases/"+id, obj{"state": "withdrawn"}, nil), 200)
+	if len(list(f.fan)) != 0 {
+		t.Fatal("withdrawn copy retained")
+	}
+	want(t, f.fan.do("GET", base+"/offline", nil, nil), 404)
 }

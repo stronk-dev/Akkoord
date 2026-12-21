@@ -1016,6 +1016,29 @@ withdrawn, hidden and refused items all give the same 404.
   about the reader is stored beyond the limiter's counters. The page shows *Volgen in je
   podcast-app of RSS-lezer* next to the existing *In je agenda (.ics)*.
 
+#### Listening on the go
+
+*Bewaren voor onderweg* in Scene → Luisteren is explicit per item or for
+the whole saved list. `release_saves.offline` records that choice, without
+a device identifier or listening history. The signed-in copy route checks
+the current release, audience and save on every request. It serves only
+inline listening audio (or a tag-stripped MP3/WAV stream without an encoder).
+It counts no play. The ordinary download and own-work rules stay in force.
+
+The browser keeps only this audio and the minimum player metadata in a
+separate account cache. Synthetic cache keys have no HTTP handler. The app
+uses short-lived blob URLs for native playback and seeking. It checks a
+manifest of ids and revision stamps at online start and reconnection, drops
+inaccessible or changed items and expires each entry 30 days after its
+original save on the device. Logging out clears the cache. Music saves
+never opt anyone into offline band material. If the identity request is unreachable, a listener on the last verified account and workspace can reopen a player-only view with no signed-in privileges. Connecting again reloads the session and its permissions.
+
+*Zuinig afspelen* or a slow connection requests `v=rlow`, a normalised
+Opus/WebM copy at 48 kbit/s. The ordinary listening copy remains the
+fallback. Recording job `rlow` has its own machine duty and server reserve,
+following `proxy`. A missing encoder never blocks normal playback. Personal
+card uploads follow their existing local listening-copy pipeline.
+
 #### Scheduled releases
 
 The date printed on the release and the optional publication time are independent.
@@ -1518,7 +1541,7 @@ Built in Dec 2026 and removed the same day by the band leader's decision (the ba
 
 ## 9d. Offline text library (16 Dec 2026)
 
-A lid or invaller can rehearse without making a setlist first. Each browser keeps text for every full membership by default. Ik → Instellingen → Dit apparaat → *Wat er komt offline* controls the device. The legacy per-band all-songs flag is ignored. The service worker stays on the same origin. It never keeps audio, photos, chat or attachments.
+A lid or invaller can rehearse without making a setlist first. Each browser keeps text for every full membership by default. Ik → Instellingen → Dit apparaat → *Wat er komt offline* controls the device. The legacy per-band all-songs flag is ignored. The service worker stays on the same origin. The text library never keeps audio, photos, chat or attachments. Explicit offline listening uses a separate account cache (`7.0.5).
 
 - **Refresh.** On app open, after writes, on live changes, reconnection or *Nu bijwerken*, the client rechecks membership. It processes the visible band first, then the remaining eligible bands one at a time with their own slug and member id. Each worker fetch has an owner header. Lists, setlists, month grids and rehearsal agendas are refreshed directly. The lightweight authenticated `GET /api/offline?from=YYYY-MM-DD` index returns song and version ids, revision ids, ink revision stamps and upcoming event references. It carries no lyrics. A song's content downloads only if missing or changed. Ink and personal transpose/capo updates can refresh independently. Old arrangements stay only when pinned.
 - **Selection.** `offlineplan.ts` selects all songs, including archived ones, all setlists, sheets, members, personal views, ink and version lists. Planner grids cover last month through two months ahead plus the months of later upcoming events, so each event's draaiboek remains available. Upcoming rehearsals also keep their agenda. The worker removes discussion notes before storing it.
