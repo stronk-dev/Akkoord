@@ -696,6 +696,7 @@ internal/store/rooms.go         pot tiers needs gear afspraak
 web/src/app/pot.ts              pot wbw
 web/src/app/potrooms.ts         pot tiers needs gear afspraak journeys availability
 web/src/app/potmoney.ts         pot wbw
+web/src/app/costnotice.ts       pot wbw sessionpage
 
 # ---- Wie betaalde wat (DESIGN §10.7) -------------------------------------------
 internal/pot/wbw*.go            wbw

@@ -2256,7 +2256,12 @@ it in (the candidates list leaves them out quietly; a save with one is 403).
 - **Naar de pot:** a lid may book an expense to their band's pot instead
   (a band cost): it becomes a pot *kosten* line paid by the payer (a member
   of that band) and borne by the pot, so the pot owes it back (§10.6). Then
-  nothing is split here.
+  nothing is split here. The evening shows a reference to each current
+  cost in its own band's ledger, only to a lid of that band. No reference
+  crosses a band boundary. The single form offers an advance or a band
+  cost, keeping payer, description and amount while switching. Selecting
+  the event in Pot shows its costs and the member's visible advances.
+  Repeating a description and amount needs explicit confirmation.
 
 **Visibility.** An expense only to its payer and participants (by account:
 any hat of theirs). Not to someone the payer or its creator blocked (they
