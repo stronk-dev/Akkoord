@@ -660,7 +660,7 @@ export const JOURNEYS = c => {
         await p.ev(`const m=await (await fetch('/api/me')).json();
           localStorage.removeItem('akkoord.songs.draft.'+m.workspace.slug+'.'+m.workspace.id+'.'+m.id+'.${c.ids.waterpoort}')`);
       },goal:'#conflict[open] #confDiff .hdiff .dl:not(.d-gap)'}),
-    J('lid-editsong', 'lid', 'monthly', 'desk', 'Edit the chords of a song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken', act: true,
+    J('lid-editsong', 'lid', 'monthly', 'desk', 'Edit the chords of a song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken', prep: c.sheetShown, act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#pEdit' }),
     // Rare (UX §4ae, U70): a tab staff is written once per riff, while arranging a song.
     J('lid-tab-new', 'lid', 'rare', 'desk', 'Write a new tab staff in a grid (P32)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Song → Bewerken → Tab', act: true,

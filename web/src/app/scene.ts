@@ -79,7 +79,7 @@ const CSS = `
 .scwrap{display:grid;gap:10px;align-content:start;max-width:820px;width:100%}
 #scAgenda{min-width:0;grid-template-columns:minmax(0,1fr)}
 #scPeriods,#scDays{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
-#scPeriods button,#scDays button,.scfilter button,.scfilter select,#scAgenda .sctacts>*:is(a,button){min-height:44px}
+#scPeriods button,#scDays button,.scfilter button,.scfilter select,#scAgenda .sctacts :is(a.btn,button){min-height:44px}
 #scPeriods button{padding:0 3px;font-size:14px;white-space:normal}
 #scPeriods button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #scDays{grid-template-columns:repeat(7,minmax(0,1fr))}

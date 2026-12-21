@@ -102,11 +102,13 @@ export async function standalone() {
     check(await b.ev(`return (await fetch('${visible}')).status===404`),w+' no video by default even on a visible card');
     const published=await releaseClip(a,`#mkVideos [data-video-id="${own}"]`,own,true);
     await b.go(published.page);
-    check(await b.until(`const v=document.querySelector('#relPage video');
-      if(!v?.offsetWidth||v.getBoundingClientRect().right>innerWidth+1)return false;
+    const player=await b.until(`return !!document.querySelector('#relPage [data-release-video] video[controls]')?.offsetWidth`);
+    const media=await b.ev(`const v=document.querySelector('#relPage [data-release-video] video');
       const slug=location.pathname.match(/^[/]b[/]([a-z0-9-]+)[/]/)?.[1];
-      const expected='${published.video}'.replace('/api/',slug?'/api/b/'+slug+'/':'/api/');
-      return v.getAttribute('src')===expected`),w+' release uses the scoped video player');
+      const expected=${JSON.stringify([published.video,published.low_video].filter(Boolean))}.map(path=>path.replace('/api/',slug?'/api/b/'+slug+'/':'/api/'));
+      return {page:location.pathname,src:v?.getAttribute('src'),expected,right:v?.getBoundingClientRect().right,width:innerWidth}`);
+    check(player&&media.right<=media.width+1&&media.expected.includes(media.src),w+' release uses the scoped video player',media);
+    if(process.env.E2E_SHOTS)await b.shot(`${process.env.E2E_SHOTS}/card-release-video-${w}.png`);
     check(await b.ev(`return (await fetch('${visible}')).status===404 && (await fetch('${published.video}',{headers:{Range:'bytes=0-7'}})).status===206`),w+' publishing a release does not share the card original');
     await click(a,show);
     await click(a,'dialog.dlg[open] [value=ok]');
