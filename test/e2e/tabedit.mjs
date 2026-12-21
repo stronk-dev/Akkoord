@@ -160,5 +160,23 @@ try {
     'the same part edited twice asks which bass line to keep');
   await p.click('#cMine');
   check(await saved(rival.replace('A|-9','A|-7')),'choosing my bass line also preserves their other changes');
+
+  // A part lane ends at its last notation line: a chord line and lyric
+  // written right after it, without a blank line, stay sung lines for
+  // everyone, also for a player of another part (DESIGN §4).
+  const riverText = ['Title: Rivierlied','','[Couplet 1]','C            G','Ik loop langs de rivier','Bas:','G|-----|-----|','D|-----|-----|','A|-3---|-----|','E|-----|-3---|','D            G','En tel de bruggen een voor een'].join('\n');
+  const riverId = (await request('POST','/api/songs',{body:riverText})).id, riverRoles = '/api/songroles/'+riverId;
+  const riverLineup = await request('GET',riverRoles);
+  await request('PUT',riverRoles,{key:'',base:riverLineup.base,part:{label:'Gitaar',instrument:'gitaar',cue:'',players:[{id:me.id}],state:'assigned'}});
+  await p.go('/liedjes/'+riverId);
+  await p.until(`return document.getElementById('src')?.value.includes('Rivierlied')`);
+  await p.ev(`document.getElementById('vSongs').dataset.edit==='1' || document.getElementById('pEdit').click()`);
+  check(await p.until(`const ly=[...document.querySelectorAll('#pages .ak-ly')].map(e=>e.textContent);
+    return ly.some(t=>t.includes('En tel de bruggen'))&&ly.some(t=>t.includes('Ik loop langs'))&&
+      ![...document.querySelectorAll('#pages .ak-nt')].some(e=>e.textContent.includes('bruggen'))&&
+      document.querySelector('#pages [data-showparts]')?.textContent.includes('Bas')`,5000),
+    'a lyric right after a hidden part stays a sung line on the sheet', await p.ev(`return document.getElementById('pages').innerText.slice(0,400)`));
+  check(await p.until(`const hl=document.getElementById('srcHl').textContent;return hl.includes('▸ Bas')&&hl.includes('En tel de bruggen een voor een')&&hl.includes('D            G')`,5000)&&await src()===riverText,
+    'the editor folds only the staff, never the chord line and lyric after it');
   finish();
 } catch (e) { finish(e) }

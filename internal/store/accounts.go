@@ -219,10 +219,10 @@ func (s *Store) MyAgenda(ctx context.Context, acct int64, from, to string) ([]My
 	}
 	// Only the account's own accepted RSVPs. Never join through to a host's
 	// private planner fields. A band member's own event wins over its RSVP.
-	guests, err := s.DB.QueryContext(ctx, `SELECT e.id,e.day,e.part,se.hub_kind,coalesce(e.start,''),w.name,e.state
- FROM event_rsvps r JOIN events e ON e.id=r.event_id JOIN workspaces w ON w.id=e.workspace_id
+	guests, err := s.DB.QueryContext(ctx, `SELECT e.id,e.day,e.part,se.hub_kind,coalesce(e.start,''),coalesce(w.name,e.host_name),e.state
+ FROM events e LEFT JOIN workspaces w ON w.id=e.workspace_id
  JOIN social_events se ON se.event_id=e.id
- WHERE r.account_id=? AND r.status='going' AND e.day BETWEEN ? AND ?`, acct, from, to)
+ WHERE (e.owner_account=?1 OR e.id IN (SELECT event_id FROM event_rsvps WHERE account_id=?1 AND status='going')) AND e.day BETWEEN ?2 AND ?3`, acct, from, to)
 	if err != nil {
 		return nil, err
 	}

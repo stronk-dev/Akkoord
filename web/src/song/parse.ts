@@ -1,7 +1,8 @@
 // Song source (chords-over-lyrics with [Section] headers) -> structure.
 // The text is the source of truth; this output is derived and disposable.
 
-import { drumRow, laneRanges, lanePart, type Lane } from './lanes.ts';
+import { parseTuning } from '../music/tuning.ts';
+import { drumRow, timingLine, laneSpec, laneRanges, lanePart, type Lane, type LaneWarning } from './lanes.ts';
 import { bareToken, isChordLine, parseChord, tokenize } from './chord.ts';
 
 export type Line =
@@ -68,6 +69,7 @@ export const headRow = new WeakMap<Section, number>();
 export function sameHead<T extends Section>(from: Section, to: T): T { const r = headRow.get(from); if (r !== undefined) headRow.set(to, r); return to }
 
 export interface Song {
+  laneWarnings?: LaneWarning[];
   title: string;
   artist: string;
   meta: Record<string, string>; // lower-cased keys: key, capo, tempo, tuning, order, ...
@@ -214,11 +216,13 @@ export function tabRows(lines: string[]): number[] {
     if (!TAB.test(lines[i]) && !loose(lines[i])) { i++; continue }
     let j = i;
     while (j < lines.length && (TAB.test(lines[j]) || loose(lines[j]))) j++;
-    if (j - i >= 4) for (let k = i; k < j; k++) out[k] = 1;
+    const prev=lines[i-1]?.split(':')[0];
+    const short=prev && lines[i-1].includes(':') && lanePart(prev) && laneSpec(prev)?.count===j-i;
+    if (j - i >= 4 || short) for (let k = i; k < j; k++) out[k] = 1;
     i = j;
   }
   for (let i = 0; i < lines.length; i++)
-    if (!out[i] && TAB_ANNOT.test(lines[i]) && lines[i].trim() && (out[i - 1] === 1 || out[i + 1] === 1)) out[i] = 2;
+    if (!out[i] && (TAB_ANNOT.test(lines[i]) || timingLine(lines[i])) && lines[i].trim() && (out[i - 1] === 1 || out[i + 1] === 1)) out[i] = 2;
   return out;
 }
 /** Leading string name of a staff line and where its body starts ("e |--" -> e, 2). */
@@ -323,7 +327,9 @@ export function parseSong(src: string, parts: readonly string[]=[]): Song {
   let cur: Section | null = null;
   const open: Kant[] = []; // runs of kanttekeningen still open ("{" without its "}")
   const body = lines.slice(first), tabs = tabRows(body);
-  const ranges = laneRanges(body,tabs,l=>!!isHeader(l),parts);
+  const warnings:LaneWarning[]=[];
+  const ranges = laneRanges(body,tabs,l=>!!isHeader(l),parts,warnings,song.meta.tuning?parseTuning(song.meta.tuning):null);
+  if(warnings.length)song.laneWarnings=warnings.map(w=>({...w,row:w.row+first}));
   const labels = new Map(ranges.map(l=>[l.row,l]));
   let lane: Lane | undefined;
   for (let i = 0; i < body.length; i++) {
@@ -340,7 +346,10 @@ export function parseSong(src: string, parts: readonly string[]=[]): Song {
       song.sections.push(cur); continue;
     }
     if (!cur) { cur = { name: '', lines: [] }; song.sections.push(cur) }
-    if (!l.trim()) { cur.lines.push({ kind: 'blank' }); continue }
+    if (!l.trim()) {
+      const blank:Line={kind:'blank'};
+      cur.lines.push(blank);lane?.lines.push(blank);continue;
+    }
     const kt = KANT.exec(l);
     if (kt) {
       const text = (kt[1] ?? kt[2] ?? '').trim();
@@ -372,7 +381,12 @@ export function parseSong(src: string, parts: readonly string[]=[]): Song {
     const at = (ln: Line) => { rowOf.set(ln, first + i); cover(ln); cur!.lines.push(ln); lane?.lines.push(ln) };
     const label = labels.get(i);
     if (label) {
+      const previous=cur.lines.at(-1), stacked=cur.lanes?.at(-1);
+      const anchor=stacked?.end===first+i ? stacked.anchor :
+        previous&&(previous.kind==='chords'||previous.kind==='pair') ? rowOf.get(previous) : undefined;
       lane = {...label,row:first+i,end:first+label.end,lines:[]};
+      if(anchor!==undefined)lane.anchor=anchor;
+      if(label.definitionRow!==undefined)lane.definitionRow=first+label.definitionRow;
       (cur.lanes ??= []).push(lane);
       at({kind:'label',text:l.trim()}); continue;
     }

@@ -1,0 +1,22 @@
+{
+  "sections": [
+    {
+      "title": "Intro",
+      "lanes": [
+        {
+          "part": "Drums",
+          "row": 1,
+          "end": 5,
+          "n": 0,
+          "strings": [
+            "HH",
+            "SD",
+            "BD"
+          ]
+        }
+      ],
+      "shared": []
+    }
+  ],
+  "warnings": []
+}
