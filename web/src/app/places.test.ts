@@ -71,3 +71,11 @@ test('band searches keep both the translated setting path and the original Dutch
     }
   } finally { useLanguage('nl', null) }
 });
+
+test('Enter at rehearsal recognises a chart among its takes but does not choose between bands', () => {
+  const song = {title:'Zomerregen', kind:'song', band:'Een'};
+  const take = {...song, kind:'recording'};
+  assert.equal(preferredHit('zomerregen', [take, song]), song);
+  assert.equal(preferredHit('zomerregen', [take, song, {...song, band:'Twee'}]), undefined);
+  assert.equal(preferredHit('zomerregen', [take, {...take}]), undefined);
+});
