@@ -2637,7 +2637,11 @@ export function podiumScreen(): ChunkScreen {
   const z = stageSize(), st = $('stage');
   // Before Podium opens, a set's head bar is not there yet: count it in.
   const h = !st.hidden && st.clientHeight ? st.clientHeight : z.height - 64;
-  return screenOfSize(z.width, h, settings.stageScale, SCREEN_MARGIN[settings.screenMargin] ?? 18, CW, settings.diaSize);
+  // On a following phone, keep the same allowance for the status row
+  // as when joining. Reporting an extra line while that row mounts
+  // can leave the next shared page taller than the actual viewport.
+  const available = z.width < 600 && samenRole() === 'follow' ? Math.min(h, z.height - 64) : h;
+  return screenOfSize(z.width, available, settings.stageScale, SCREEN_MARGIN[settings.screenMargin] ?? 18, CW, settings.diaSize);
 }
 function chunkEnv(v: View): ChunkEnv & { strips?: (b: Block, colW: number) => { html: string; height: number } } {
   // The song's notes lead, as on the sheet (data-seq -1); grips go over the chunk, or by the sections

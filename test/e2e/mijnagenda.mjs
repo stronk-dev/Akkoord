@@ -106,7 +106,8 @@ try {
   check(await arrived(first), 'phone: the exact event opens at Kom je?');
   await A.click(`${bar(first)} [data-ans=kan]`);
   const next = `${bar(first)} .plknext[data-band-link]`;
-  check(await A.until(`const a=document.querySelector('${next}');if(!a)return false;const r=a.getBoundingClientRect();return a.textContent.includes('Volgende') && a.textContent.includes('${second.band}') && r.height>=44 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth`), 'Volgende names the other band after saving');
+  check(await A.until(`const a=document.querySelector('${next}');if(!a)return false;const r=a.getBoundingClientRect();return a.textContent.includes('Volgende') && a.textContent.includes('${second.band}') && r.height>=44 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth`), 'Volgende names the other band after saving',
+    await A.ev(`const a=document.querySelector('${next}');return [a?.textContent,a?.getBoundingClientRect()]`));
   const remaining = await questions();
   check(remaining.length===1 && remaining[0].id===second.id, 'the first answer has been saved only in its own band');
   await A.size(1440, 900);

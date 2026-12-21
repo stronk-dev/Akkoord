@@ -664,7 +664,8 @@ try {
   await A.go('/beheer?tab=logboek&category=cli');
   check(await A.until(`return document.getElementById('admLog')?.textContent.includes('CLI')`),'CLI category in audit log');
   await A.size(1440,900);
-  const adminWidth=await A.ev('return document.getElementById("admWrap").offsetWidth');
+  const adminWidth=await A.until(`const w=admWrap.offsetWidth;
+    return innerWidth===1440 && w>=Math.min(vAdmin.clientWidth,1376)-1 && w`);
   // Simulate infrastructure outages without creating disk pressure or failing a real backup.
   const {identifier}=await A.send('Page.addScriptToEvaluateOnNewDocument',{source:`
     const original=window.fetch;
@@ -691,7 +692,8 @@ try {
   check(await A.until(`const on=(j,label)=>document.querySelector('#admSetup [data-journey='+j+'] [data-item="'+label+'"]')?.dataset.on==='true';
     return on('opnames','Back-up') && on('publiek','Naam en contact') && document.querySelector('#admSetup [data-journey=publiek]').dataset.state==='aan'`),'healthy backup and contact read on in their journeys');
   check(await A.ev(`return !!document.getElementById('admSetup') && !!document.querySelector('.admattention a')`),'setup journeys and warnings show together');
-  check(await A.ev(`return document.getElementById('admWrap').offsetWidth===${adminWidth} && ${adminWidth}>=Math.min(vAdmin.clientWidth,1376)-1`),'dashboard and log share the desktop width');
+  check(!!adminWidth && await A.until(`return admWrap.offsetWidth===${adminWidth} && ${adminWidth}>=Math.min(vAdmin.clientWidth,1376)-1`),
+    'dashboard and log share the desktop width', [adminWidth,await A.ev('return [admWrap.offsetWidth,vAdmin.clientWidth,innerWidth]')]);
   // Mislukte taken opens Bewaken → Taken on Mislukt.
   await A.click('.admattention [href*="jobs=failed"]');
   check(await A.until(`const l=document.getElementById('admJobs');return location.search.includes('tab=bewaken')&&document.activeElement?.id==='admRuns'&&l?.dataset.view==='failed'&&l.querySelector('[data-view=failed]')?.getAttribute('aria-pressed')==='true'`, 10000),

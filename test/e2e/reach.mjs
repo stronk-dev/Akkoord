@@ -556,11 +556,11 @@ async function fixture() {
   demo.ids.heenenterug=revise.id;
   // The same member switches instruments between songs. Keep these out
   // of the demo set and away from the hidden-part reading fixture.
-  for (const [title,label,instrument] of [['Bastonen','Bas','bas'],['Blazerstraat','Altsax','altsax']]) {
+  for (const [title,label,instrument] of [['Bastonen','Bas','bas'],['Blazerstraat','Altsax','altsax'],['Zes snaren','Gitaar','gitaar']]) {
     const score=await must(S,'POST','/api/songs',{body:[
       'Title: '+title,'','[Vers]','G','Aan het water','D','In de avond','Am','Langs de kade','',
       '[Riff]','Bas:','G|-3-----|','D|-------|','A|-------|','E|-------|'].join('\n')});
-    demo.ids[title.toLowerCase()]=score.id;
+    demo.ids[title.toLowerCase().replaceAll(' ','')]=score.id;
     const path='/api/songroles/'+score.id, lineup=await must(S,'GET',path);
     await must(S,'PUT',path,{key:'',base:lineup.base,part:{label,instrument,cue:'',players:[{id:+id('Jules')}],state:'assigned'}});
   }

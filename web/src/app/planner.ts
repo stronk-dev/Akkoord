@@ -219,7 +219,7 @@ const CSS = `
 .plkh .plkt>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plkh .plkmore{flex:none;min-width:44px;min-height:44px;padding:0;display:inline-grid;place-items:center}
 .plkc{margin:0;overflow-wrap:anywhere}
-.plkconf,.plknext{min-height:44px;width:100%;justify-content:center}
+.plkconf,.plkom .plknext{min-height:44px;width:100%;justify-content:center}
 .plknext[data-band-link]{white-space:normal;overflow-wrap:anywhere;min-width:0;text-align:center}
 .plkans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .plkans button{min-height:44px;padding:4px 6px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

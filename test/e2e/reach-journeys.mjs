@@ -723,8 +723,8 @@ export const JOURNEYS = c => {
     J('lid-chord-look', 'lid', 'weekly', 'phone', 'Look up the grip in this section with the guitar in hand', {
       moment:'one-hand', hands:'one', eyes:'chart', noise:'rehearsal', momentBudget:1,
       home:'Liedje → tap the chord on the sheet', prep:c.sheetShown,
-      steps:[...songs,T('Waterpoort',{sel:'[data-k]'})].map(step=>({...step,pre:true})).concat(tap('#pages:has([data-showparts]) .ak-c[data-c="D"]')),
-      trigger:{kind:'the open song',path:`/liedjes/${c.ids.waterpoort}`, steps:[tap('#pages:has([data-showparts]) .ak-c[data-c="D"]')]},
+      steps:[...songs,T('Zes snaren',{sel:'[data-k]'})].map(step=>({...step,pre:true})).concat(tap('#pages:has([data-showparts]) .ak-c[data-c="D"]')),
+      trigger:{kind:'the open song',path:`/liedjes/${c.ids.zessnaren}`, steps:[tap('#pages:has([data-showparts]) .ak-c[data-c="D"]')]},
       goal:'#inspB #chordLook svg' }),
     // During rehearsal the next grip should take one query. Keep the extra
     // Meer navigation visible when the musician starts at home on a phone.
