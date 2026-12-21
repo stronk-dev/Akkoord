@@ -53,10 +53,7 @@ let learnOwners: Record<string, string[]> = {};
 let roster = new Map<string, AvMember>();
 async function loadLearnOwners() {
   if (!may('beheer')) { learnOwners = {}; return }
-  const [r, ms] = await Promise.all([
-    api<Record<string, string[]>>('GET', '/api/leerlijsten/liedjes', undefined, true),
-    api<AvMember[]>('GET', '/api/members', undefined, true),
-  ]);
+  const [r, ms] = await Promise.all([api<Record<string, string[]>>('GET', '/api/leerlijsten/liedjes', undefined, true), api<AvMember[]>('GET', '/api/members', undefined, true)]);
   learnOwners = r.ok ? r.j : {};
   if (ms.ok) roster = new Map(ms.j.map(m => [m.name, m]));
 }
@@ -125,7 +122,7 @@ function listenLine(it: Item) {
     ${it.transpose ? `<span>${msg('setlist.transposeNote',{steps:fmtSteps(it.transpose)})}</span>` : ''}
     ${buttons || `<a href="${path}">${msg('songs.sources')}</a>`}</div>`;
 }
-let fillMin = 45, fillSugg: Candidate[] | null = null; // target duration
+let fillMin = 45, fillSugg: Candidate[] | null = null; // "vul aan tot N minuten"
 const hintHtml = (hs: string[]) => hs.length ? `<li class="lhint">${hs.map(h => `<span>${icon('warn')} ${esc(h)}</span>`).join('')}</li>` : '';
 
 let songIndex = new Map<number, SongInfo>();

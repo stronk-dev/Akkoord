@@ -1,4 +1,3 @@
-import { t as uiText, uiTable } from './i18n.ts';
 // Read a copy of the recording, never reroute its speakers. A media element
 // source cannot be undone, even with disconnect(). Without captureStream we
 // keep Nu speelt's own seekable waveform and moving head instead.
@@ -6,7 +5,7 @@ import { load, store } from './core.ts';
 
 const modes = ['bars', 'scope', 'ring', 'echo', 'meter', 'off'] as const;
 type Mode = typeof modes[number];
-const labels = uiTable(() => ({ bars: 'Spectrum', scope: 'Oscilloscoop', ring: 'Cirkel', echo: 'Nabeeld', off: uiText('firstday.off'), meter: 'Niveaumeter' }));
+const labels = { bars: 'Spectrum', scope: 'Oscilloscoop', ring: 'Cirkel', echo: 'Nabeeld', off: 'Uit', meter: 'Niveaumeter' };
 const key = 'akkoord.rec.visual';
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -37,8 +36,8 @@ export function visualizer(audio: HTMLAudioElement, root: HTMLElement, mix: Audi
     canvas.dataset.mode = 'wave';
     root.classList.add('pf-static');
     const mode = current();
-    button.textContent = mode === 'off' ? uiText('uiOpnames.beeldUit') : 'Golfvorm';
-    button.title = mode === 'off' ? uiText('uiOpnames.beeldAanV') : uiText('uiOpnames.geenLivebeeldInDezeBrowser');
+    button.textContent = mode === 'off' ? 'Beeld uit' : 'Golfvorm';
+    button.title = mode === 'off' ? 'Beeld aan (V)' : 'Geen livebeeld in deze browser. Je ziet de golfvorm.';
     button.disabled = mode !== 'off';
   }
   function update() {
@@ -52,7 +51,7 @@ export function visualizer(audio: HTMLAudioElement, root: HTMLElement, mix: Audi
     button.disabled = false;
     button.textContent = labels[kind];
     button.title = !choice && motion.matches
-      ? uiText('uiOpnames.jeApparaatVraagtOmMinder')
+      ? 'Je apparaat vraagt om minder beweging. Druk op V om een ander beeld te kiezen.'
       : 'Wissel beeld (V)';
     // When jumping to another take, loadedmetadata can still precede the
     // new audio track. Capture only once this source has decoded samples.

@@ -1,4 +1,3 @@
-import { t as uiText } from './i18n.ts';
 // Measure after the page turn has landed. A late phone may scroll within
 // its chunk and a large tablet may show several chunks at once.
 import { ranges, together, outline } from '../song/sight.ts';
@@ -52,7 +51,7 @@ export function showSight(stage: HTMLElement, views: string[] | null | undefined
   layer.dataset.common = common ? ranges(common) : '';
   layer.dataset.state = !views ? 'waiting' : path ? 'shared' : 'apart';
   layer.dataset.outside = ranges(outside.map(r=>r.unit));
-  const label = !views ? uiText('uiLiedjes.wachtOpVolgscherm') : path ? uiText('uiLiedjes.samenInBeeld') : uiText('uiLiedjes.geenOverlap');
+  const label = !views ? 'Wacht op volgscherm' : path ? 'Samen in beeld' : 'Geen overlap';
   const area = stage.getBoundingClientRect();
   const margin = Math.min(...visible.map(r=>r.rect.left-area.left));
   layer.setAttribute('aria-label', label);

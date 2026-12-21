@@ -1,4 +1,3 @@
-import { t as uiText } from './i18n.ts';
 import { esc } from './core.ts';
 import { arranged, fmtClock, headerLine, headerName, parseSong } from '../song/parse.ts';
 import { vocalNames, planImport, type Imported, type MergeOptions } from '../song/import.ts';
@@ -27,8 +26,8 @@ export function arrange(root:HTMLElement, original:string, data:Imported, output
   const originalText=document.createElement('pre');
   notice.className='small';
   list.className='imParts';
-  config.innerHTML=`<summary>${uiText('uiLiedjes.zangsectiesKiezen')}</summary><div class="imChoices"></div>`;
-  compare.innerHTML=`<summary>${uiText('uiLiedjes.oorspronkelijkBladBekijken')}</summary>`;
+  config.innerHTML='<summary>Zangsecties kiezen</summary><div class="imChoices"></div>';
+  compare.innerHTML='<summary>Oorspronkelijk blad bekijken</summary>';
   originalText.textContent=original;
   compare.append(originalText);
   details.append(summary,notice,config,list,compare);
@@ -37,7 +36,7 @@ export function arrange(root:HTMLElement, original:string, data:Imported, output
   toggle.type='checkbox'; toggle.checked=!!opts.useTimes;
   if (timed && savedTimes) {
     const label=document.createElement('label');
-    label.append(toggle,` ${uiText('uiLiedjes.bestaandeStarttijdenVolgen')}`);
+    label.append(toggle,' Bestaande starttijden volgen');
     config.append(label);
   }
   for (const name of names) {
@@ -50,7 +49,7 @@ export function arrange(root:HTMLElement, original:string, data:Imported, output
   }
   function draw() {
     list.replaceChildren();
-    summary.textContent=plan ? `${uiText('uiLiedjes.indelingAanpassen')} `+plan.mapping.length+' zangsecties' : uiText('uiLiedjes.kiesDeZangsecties');
+    summary.textContent=plan ? 'Indeling aanpassen · '+plan.mapping.length+' zangsecties' : 'Kies de zangsecties';
     if (!plan) { details.open=config.open=true; return }
     for (const [i,part] of plan.mapping.entries()) {
       const row=document.createElement('div'), cue=data.cues[part.start];
@@ -84,7 +83,7 @@ export function arrange(root:HTMLElement, original:string, data:Imported, output
   }
   function canReflow() {
     if (!plan || output.value===plan.body) return true;
-    notice.textContent=uiText('uiLiedjes.jeHebtHetVoorbeeldAangepast');
+    notice.textContent='Je hebt het voorbeeld aangepast. Behoud je wijzigingen of herstel eerst de automatische indeling.';
     const reset=document.createElement('button');
     reset.className='sm'; reset.textContent='Handmatige wijzigingen wissen';
     reset.onclick=()=>{ changed(plan!.body); notice.replaceChildren() };
@@ -94,15 +93,15 @@ export function arrange(root:HTMLElement, original:string, data:Imported, output
   function update() {
     try {
       plan=planImport(original,data,opts);
-      notice.textContent=local && !timed ? uiText('uiLiedjes.geenRegeltijdenBewaardControleerDe') :
-        `${uiText('uiLiedjes.verplaatsDeEersteRegelMet')} ${verb('click')} ${uiText('uiLiedjes.opEenSectieOmErheen')}`;
+      notice.textContent=local && !timed ? 'Geen regeltijden bewaard. Controleer de indeling en markeer de juiste tijden bij het afspelen.' :
+        `Verplaats de eerste regel met −1 of +1. ${verb('click')} op een sectie om erheen te gaan.`;
       const long=plan.mapping.find(part=>part.end-part.start>=10 && plan!.mapping.some(other=>
         other.name.replace(/ \d+$/,'')===part.name.replace(/ \d+$/,'') && part.end-part.start>2*(other.end-other.start)));
       if (long) {
         const after=plan.order[plan.order.indexOf(long.name)+1];
         notice.textContent+=' Controleer '+long.name+' ('+(long.end-long.start)+' regels).';
         if (after && names.includes(after) && !opts.voices?.includes(after)) {
-          notice.textContent+=` ${uiText('uiLiedjes.kiesOok')} `+after+` ${uiText('uiLiedjes.alsDaarGezongenWordt')}`;
+          notice.textContent+=' Kies ook '+after+' als daar gezongen wordt.';
           const include=document.createElement('button');
           include.className='sm'; include.textContent='+ '+after;
           include.onclick=()=>Array.from(config.querySelectorAll<HTMLInputElement>('.imChoices input')).find(b=>b.value===after)?.click();

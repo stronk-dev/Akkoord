@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { negotiate, format, pseudo, lookup, pluralKey, useLanguage, t, tn, uiAttribute, uiTable, loadLanguage, LANGS, MACHINE, type Dict, type Lang } from './i18n.ts';
+import { negotiate, format, pseudo, lookup, pluralKey, useLanguage, t, tn, loadLanguage, LANGS, MACHINE, type Dict, type Lang } from './i18n.ts';
 
 const root = new URL('../../i18n/', import.meta.url);
 const cat = (l: string): Dict => JSON.parse(readFileSync(new URL(l + '.json', root), 'utf8'));
@@ -39,23 +39,6 @@ test('the shell markup is the Dutch source: data-i18n keys say what app.html say
   }
   assert.ok(n > 60, `the rail, Ik tabs and song bar are marked (${n})`);
   for (const nav of ['vandaag', 'liedjes', 'setlijsten', 'planner', 'overleg', 'agenda', 'band', 'ik']) assert.match(shell, new RegExp(`data-nav="${nav}"[^>]*data-i18n="rail\\.${nav}"`), nav);
-});
-
-// Several controls share a markup line. Each label needs a key even when
-// the button beside it, or another attribute on the same button, has one.
-test('each static shell control translates its own text, tooltip and accessible label', () => {
-  const body = shell.split('<body>')[1].split('<script')[0].replace(/<!--[\s\S]*?-->/g, '');
-  const suffix = { 'data-tip': 'tip', 'aria-label': 'label', placeholder: 'ph', title: 'title' };
-  for (const m of body.matchAll(/<([a-z][\w-]*)\b[^>]*>/gi)) {
-    const tag = m[0];
-    for (const [attr, key] of Object.entries(suffix)) {
-      const value = new RegExp(`\\s${attr}="([^"]+)"`).exec(tag)?.[1];
-      if (value && value !== 'Akkoord!') assert.ok(tag.includes(`data-i18n-${key}="`), value);
-    }
-    if (/^(input|img|br|hr|svg|path|circle|rect|line)$/.test(m[1]) || tag.endsWith('/>')) continue;
-    const label = ownText(body, m.index!);
-    if (/\p{L}/u.test(label) && label !== 'Akkoord') assert.ok(tag.includes('data-i18n="'), label);
-  }
 });
 
 test('no message in a flat catalogue shadows another key', () => {
@@ -130,12 +113,6 @@ test('product names follow the glossary of each language; Akkoord and chord name
       const re = new RegExp('(?<![\\p{L}])' + term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}])', cased ? 'u' : 'iu');
       for (const [k, v] of Object.entries(nl)) {
         if (!re.test(strip(v)) || !(k in c)) continue;
-        // Akkoord also means a chord on the music sheet. Check that
-        // these specific actions use the musical term in every language.
-        if (term === 'Akkoord' && (k === 'uiLiedjes.akkoord' || /^ui(?:Liedjes|Opnames)\.akkoord(?:NaarRechts|NaarLinks|Aanpassen|Wijzigen|Verwijderen|VerwijderenDelete)$/.test(k))) {
-          assert.match(c[k], l==='en'?/chord/i:l==='de'?/Akkord/:/accord/i);
-          continue;
-        }
         // German distinguishes the whole instrument family from the keyboard part.
         if (l === 'de' && k === 'family.keys' && term === 'Toetsen') {
           assert.equal(c[k], 'Tasteninstrumente');
@@ -376,23 +353,4 @@ test('musical roles, rehearsal status, recordings and releases keep distinct nam
       assert.ok(glossary[term], language + ' ' + term);
     }
   }
-});
-
-test('static choice lists and attribute labels follow the account on every switch', () => {
-  const build = () => [[1, t('rail.oefenen')]];
-  useLanguage('nl', null);
-  const items = uiTable(build);
-  const choice = uiTable(() => ({ get name() { return t('rail.oefenen') } }));
-  useLanguage('en', { 'rail.oefenen': 'Practice' });
-  assert.equal(choice.name, 'Practice');
-  assert.equal(typeof Object.getOwnPropertyDescriptor(choice, 'name')?.get, 'function');
-  useLanguage('nl', null);
-  assert.equal(choice.name, nl['rail.oefenen']);
-  const dutch = items[0][1];
-  try {
-    useLanguage('en', { 'rail.oefenen': 'Play "A&B" <again>' });
-    assert.equal(items[0][1], 'Play "A&B" <again>');
-    assert.equal(uiAttribute('rail.oefenen'), 'Play &quot;A&amp;B&quot; &lt;again&gt;');
-  } finally { useLanguage('nl', null) }
-  assert.equal(items[0][1], dutch);
 });

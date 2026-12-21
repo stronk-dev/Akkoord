@@ -1,4 +1,3 @@
-import { t as uiText, uiAttribute } from './i18n.ts';
 // Global search (docs/UX.md §4g): Ctrl/⌘ K, or the magnifier in the top bar,
 // opens a dialog over the app. One server query (GET /api/search) over songs,
 // setlists, events, recordings, conversations, collections, chords and members. The server
@@ -179,8 +178,8 @@ function move(d: number) {
 export function initSearch() {
   document.head.append(Object.assign(document.createElement('style'), { id: 'searchCss', textContent: CSS }));
   const btn = Object.assign(document.createElement('button'), { id: 'srchBtn', hidden: true, type: 'button' });
-  btn.setAttribute('aria-label', uiText('search.label'));
-  btn.dataset.tip = uiText('search.tip');
+  btn.setAttribute('aria-label', 'Zoeken');
+  btn.dataset.tip = 'Zoeken (Ctrl/⌘ K)';
   btn.dataset.i18nLabel = 'search.label'; btn.dataset.i18nTip = 'search.tip'; // localize() after the catalogue loads
   btn.innerHTML = icon('search');
   $('noticeBtn').before(btn);
@@ -194,10 +193,10 @@ export function initSearch() {
   });
 
   el = Object.assign(document.createElement('div'), { id: 'srch', hidden: true });
-  el.innerHTML = `<div class="srbox" role="dialog" aria-modal="true" aria-label="${uiAttribute('search.label')}" data-i18n-label="search.label">
-    <div class="srin">${icon('search')}<input type="search" placeholder="${esc(tr('search.ph'))}" aria-label="${uiAttribute('search.label')}" data-i18n-ph="search.ph" data-i18n-label="search.label" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="srList"><kbd>${uiText('uiShell.esc')}</kbd>
+  el.innerHTML = `<div class="srbox" role="dialog" aria-modal="true" aria-label="Zoeken" data-i18n-label="search.label">
+    <div class="srin">${icon('search')}<input type="search" placeholder="${esc(tr('search.ph'))}" aria-label="Zoeken" data-i18n-ph="search.ph" data-i18n-label="search.label" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="srList"><kbd>Esc</kbd>
       <button class="srclose" type="button" aria-label="${esc(tr('common.close'))}" data-i18n-label="common.close">${icon('x')}</button></div>
-    <div class="srlist" id="srList" role="listbox" aria-label="${uiAttribute('search.results')}" data-i18n-label="search.results"></div></div>`;
+    <div class="srlist" id="srList" role="listbox" aria-label="Resultaten" data-i18n-label="search.results"></div></div>`;
   document.body.append(el);
   inp = el.querySelector('input')!; list = el.querySelector('.srlist')!;
   el.querySelector<HTMLButtonElement>('.srclose')!.onclick = closeSearch;

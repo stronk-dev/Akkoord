@@ -122,35 +122,36 @@ func (s *server) watchOps() {
 	}
 }
 
+var opsDisk = map[string]string{"db": "de database", "recordings": "de opnames", "media": "de foto's en video's"}
+
 // opsAlert words an operator notice (the bell, push and e-mail say the
 // same) and gives the place in Beheer that answers it.
-func (l noticeLanguage) opsAlert(what, label string, n int) (body, path string) {
+func opsAlert(what, label string, n int) (body, path string) {
 	switch what {
 	case "spotify":
-		return l.line("spotify"), "/beheer?tab=inrichten&view=spotify&focus=admSpotify"
-	case "musicians", "requests":
-		return l.pending(what, n), "/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs"
+		return "Er is een plek voor Spotify aangevraagd", "/beheer?tab=inrichten&view=spotify&focus=admSpotify"
+	case "musicians":
+		return plural(max(n, 1), "aanvraag van een muzikant wacht", "aanvragen van muzikanten wachten") + " op je besluit", "/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs"
+	case "requests":
+		return plural(max(n, 1), "bandaanvraag wacht", "bandaanvragen wachten") + " op je besluit", "/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs"
 	case "reports":
-		return l.pending(what, n), "/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports"
+		return plural(max(n, 1), "melding wacht", "meldingen wachten") + " op beoordeling", "/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports"
 	case "backup_none":
-		return l.line("backup_none"), "/beheer?tab=bewaken&focus=admBackup"
+		return "Er is geen back-up ingesteld", "/beheer?tab=bewaken&focus=admBackup"
 	case "backup_stale":
-		return l.line("backup_stale"), "/beheer?tab=bewaken&focus=admBackup"
+		return "De back-up is te oud: kijk of hij nog draait", "/beheer?tab=bewaken&focus=admBackup"
 	case "disk":
-		d := l.line("storage")
-		switch label {
-		case "db", "media":
-			d = l.line(label)
-		case "recordings":
-			d = l.line("diskRecs")
+		d := opsDisk[label]
+		if d == "" {
+			d = "een opslag"
 		}
-		return l.line("disk", d), "/beheer?tab=bewaken&focus=admDisk-" + label
+		return "De schijf van " + d + " is bijna vol", "/beheer?tab=bewaken&focus=admDisk-" + label
 	case "machine":
 		name := label
 		if name == "" {
-			name = l.line("machine")
+			name = "Een machine"
 		}
-		return l.line("offline", clip(name, 40)), "/beheer?tab=machines&focus=admMachSummary"
+		return clip(name, 40) + " is offline", "/beheer?tab=machines&focus=admMachSummary"
 	}
 	return "", ""
 }

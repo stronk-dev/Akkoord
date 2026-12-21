@@ -1432,9 +1432,7 @@ type ChronEntry struct {
 	Day  string `json:"day"` // YYYY-MM-DD
 	Kind string `json:"kind"`
 	Text string `json:"text"`
-	// Keep the Dutch text for older clients and supply the original values for local display.
-	Args []string `json:"args,omitempty"`
-	at   int64    // unix ms, for ordering within a day
+	at   int64  // unix ms, for ordering within a day
 }
 
 // Kroniek builds the band's timeline from what exists: the start, the first
@@ -1446,8 +1444,8 @@ func (s *Store) Kroniek(ctx context.Context, ws int64) ([]ChronEntry, error) {
 	var out []ChronEntry
 	gigs := 0
 	day := func(ms int64) string { return time.UnixMilli(ms).Format("2006-01-02") }
-	add := func(ms int64, kind, text string, args ...string) {
-		out = append(out, ChronEntry{Day: day(ms), Kind: kind, Text: text, Args: args, at: ms})
+	add := func(ms int64, kind, text string) {
+		out = append(out, ChronEntry{Day: day(ms), Kind: kind, Text: text, at: ms})
 	}
 	type row struct {
 		ms   int64
@@ -1472,14 +1470,14 @@ func (s *Store) Kroniek(ctx context.Context, ws int64) ([]ChronEntry, error) {
 		q string
 		f func(row)
 	}{
-		{`SELECT created_at * 1000, name, '' FROM workspaces WHERE id = ?1`, func(r row) { add(r.ms, "start", r.a+" begint in Akkoord", r.a) }},
-		{`SELECT created_at * 1000, title, '' FROM songs WHERE workspace_id = ?1 AND deleted_at IS NULL ORDER BY created_at, id LIMIT 1`, func(r row) { add(r.ms, "song", "Eerste liedje: "+r.a, r.a) }},
+		{`SELECT created_at * 1000, name, '' FROM workspaces WHERE id = ?1`, func(r row) { add(r.ms, "start", r.a+" begint in Akkoord") }},
+		{`SELECT created_at * 1000, title, '' FROM songs WHERE workspace_id = ?1 AND deleted_at IS NULL ORDER BY created_at, id LIMIT 1`, func(r row) { add(r.ms, "song", "Eerste liedje: "+r.a) }},
 		{`SELECT m.created_at * 1000, m.display_name, coalesce(d.prev_tier, m.tier) FROM members m LEFT JOIN departures d ON d.member_id = m.id AND d.done_at IS NOT NULL
 			WHERE m.workspace_id = ?1 AND (m.removed_at IS NULL AND m.tier IN ('lid', 'invaller') OR d.id IS NOT NULL)`, func(r row) {
 			if r.b == TierInvaller {
-				add(r.ms, "join", r.a+" valt in", r.a, "sub")
+				add(r.ms, "join", r.a+" valt in")
 			} else {
-				add(r.ms, "join", r.a+" komt erbij", r.a)
+				add(r.ms, "join", r.a+" komt erbij")
 			}
 		}},
 		{`SELECT d.done_at, m.display_name, d.part FROM departures d JOIN members m ON m.id = d.member_id WHERE d.workspace_id = ?1 AND d.done_at IS NOT NULL`, func(r row) {
@@ -1487,7 +1485,7 @@ func (s *Store) Kroniek(ctx context.Context, ws int64) ([]ChronEntry, error) {
 			if r.b != "" {
 				t += " (" + r.b + ")"
 			}
-			add(r.ms, "leave", t, r.a, r.b)
+			add(r.ms, "leave", t)
 		}},
 		{`SELECT ms, 'Eerste repetitie', '' FROM (SELECT CAST(strftime('%s', day || ' 12:00') AS INTEGER) * 1000 AS ms FROM events
 			WHERE workspace_id = ?1 AND kind = 'repetitie' AND state = 'bevestigd' AND day <= date('now', 'localtime')
@@ -1505,23 +1503,23 @@ func (s *Store) Kroniek(ctx context.Context, ws int64) ([]ChronEntry, error) {
 			if r.b != "" {
 				t += " (setlijst " + r.b + ")"
 			}
-			add(r.ms, "gig", t, r.a, r.b, fmt.Sprint(gigs))
+			add(r.ms, "gig", t)
 			if slices.Contains([]int{10, 25, 50, 100, 150, 200, 250, 300, 400, 500}, gigs) {
-				add(r.ms+1, "jubilee", fmt.Sprintf("%de optreden", gigs), "gig", fmt.Sprint(gigs))
+				add(r.ms+1, "jubilee", fmt.Sprintf("%de optreden", gigs))
 			}
 		}},
 		{`SELECT CAST(strftime('%s', day || ' 12:00') AS INTEGER) * 1000, title, '' FROM releases WHERE workspace_id = ?1 AND state = 'live' AND mod_hidden = 0`, func(r row) {
-			add(r.ms, "release", "Uitgebracht: "+r.a, r.a)
+			add(r.ms, "release", "Uitgebracht: "+r.a)
 		}},
 		{`SELECT CAST(strftime('%s', day || ' 12:00') AS INTEGER) * 1000, CAST(count(*) AS TEXT), '' FROM recordings
 			WHERE workspace_id = ?1 AND parent_id IS NULL AND visibility = 'band' AND state != 'uploading' AND source_rev = 0 GROUP BY day`, func(r row) {
 			if r.a == "1" {
-				add(r.ms, "session", "Sessie opgenomen (1 opname)", r.a)
+				add(r.ms, "session", "Sessie opgenomen (1 opname)")
 			} else {
-				add(r.ms, "session", "Sessie opgenomen ("+r.a+" opnames)", r.a)
+				add(r.ms, "session", "Sessie opgenomen ("+r.a+" opnames)")
 			}
 		}},
-		{`SELECT accepted_at, CAST(version AS TEXT), '' FROM band_agreements WHERE workspace_id = ?1 AND accepted_at IS NOT NULL`, func(r row) { add(r.ms, "afspraken", "Bandregels versie "+r.a+" aangenomen", r.a) }},
+		{`SELECT accepted_at, CAST(version AS TEXT), '' FROM band_agreements WHERE workspace_id = ?1 AND accepted_at IS NOT NULL`, func(r row) { add(r.ms, "afspraken", "Bandregels versie "+r.a+" aangenomen") }},
 		{`SELECT at, kind, names FROM rest_log WHERE workspace_id = ?1`, func(r row) {
 			if r.a == "rest" {
 				add(r.ms, "rest", "De band gaat rusten")
@@ -1530,7 +1528,7 @@ func (s *Store) Kroniek(ctx context.Context, ws int64) ([]ChronEntry, error) {
 				if r.b != "" {
 					t += " door " + r.b
 				}
-				add(r.ms, "wake", t, r.b)
+				add(r.ms, "wake", t)
 			}
 		}},
 	}
@@ -1552,7 +1550,7 @@ func (s *Store) Kroniek(ctx context.Context, ws int64) ([]ChronEntry, error) {
 			if n > 1 {
 				t = fmt.Sprintf("%d jaar samen in Akkoord", n)
 			}
-			add(at.UnixMilli(), "jubilee", t, "year", fmt.Sprint(n))
+			add(at.UnixMilli(), "jubilee", t)
 		}
 	}
 	slices.SortStableFunc(out, func(a, b ChronEntry) int {

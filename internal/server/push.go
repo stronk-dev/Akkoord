@@ -58,7 +58,6 @@ type Alert struct {
 	Kind  string `json:"kind"`  // the device setting it falls under: talk | mededeling | requests | events | wbw | reminders | volgen | beheer
 	Title string `json:"title"` // the band, or Akkoord
 	Body  string `json:"body"`
-	Lang  string `json:"lang"` // language of the alert for screen readers
 	Path  string `json:"path"` // in-app path, with /b/{band} for a band notice
 	Tag   string `json:"tag"`  // one notification per notice (a tab and a push replace each other)
 }
@@ -69,7 +68,13 @@ type alertNotice struct {
 	QuietMS int64  `json:"quiet_ms,omitempty"`
 }
 
-func nlDay(d string) string { return noticeNL.day(d) }
+func nlDay(d string) string {
+	t, err := time.Parse(time.DateOnly, d)
+	if err != nil {
+		return d
+	}
+	return strconv.Itoa(t.Day()) + " " + nlMonths[t.Month()-1]
+}
 
 func clip(s string, n int) string {
 	if r := []rune(s); len(r) > n {
@@ -80,16 +85,14 @@ func clip(s string, n int) string {
 
 // alertOf: the notification for a notice, or nil when its kind is never
 // notified (shares, takes, the weekly digest, anything like a moment card).
-func alertOf(n store.BandNotice) *Alert { return noticeNL.alertOf(n) }
-
-func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
-	a := &Alert{Title: "Akkoord", Lang: noticeCodes[l]}
+func alertOf(n store.BandNotice) *Alert {
+	a := &Alert{Title: "Akkoord"}
 	if n.Home != "" {
 		a.Title = n.Home
 	}
 	in := func() string {
 		if n.ConvTitle != "" {
-			return l.line("in", clip(n.ConvTitle, 60))
+			return " in " + clip(n.ConvTitle, 60)
 		}
 		return ""
 	}
@@ -109,7 +112,7 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 	scene := func() (string, string) {
 		label := n.Band
 		if n.Day != "" {
-			label += ", " + l.day(n.Day)
+			label += ", " + nlDay(n.Day)
 		}
 		if n.Event != 0 {
 			return label, "/scene/" + strconv.FormatInt(n.Event, 10)
@@ -120,30 +123,30 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 	case "reminder":
 		a.Kind = "reminders"
 		if n.Conv > 0 {
-			a.Body = l.line("vote")
+			a.Body = "Wil je nog stemmen op het voorstel?"
 			a.Path = "/overleg/onderwerpen?onderwerp=" + strconv.FormatInt(n.Conv, 10)
 		} else {
-			a.Body = l.line("available", l.day(n.Day), l.part(n.What))
+			a.Body = "Wil je je beschikbaarheid voor " + nlDay(n.Day) + " (" + n.What + ") invullen?"
 			a.Path = "/planner/" + n.Day[:min(7, len(n.Day))] + "?event=" + strconv.FormatInt(n.Event, 10) + "&antwoord=" + n.What
 		}
 	case "mention":
-		a.Kind, a.Body, a.Path = "talk", l.line("mention", n.By, in()), conv
+		a.Kind, a.Body, a.Path = "talk", n.By+" noemde je"+in(), conv
 	case "reply":
-		a.Kind, a.Body, a.Path = "talk", l.line("reply", n.By, in()), conv
+		a.Kind, a.Body, a.Path = "talk", n.By+" antwoordde je"+in(), conv
 		switch n.What {
 		case "first-post":
-			a.Body = l.line("first", n.By, n.PleinTitle)
+			a.Body = n.By + " plaatste een eerste bericht in " + n.PleinTitle + "."
 		case "unanswered":
-			a.Body = l.line("unanswered", n.By)
+			a.Body = "Het eerste onderwerp van " + n.By + " heeft nog geen antwoord."
 		}
 	case "mededeling":
 		// A Mededeling for the band (announce.go): who and where, never the
 		// text; it comes through muted channels, so it has its own kind.
 		who := n.By
 		if who == "" {
-			who = l.line("someone")
+			who = "Iemand"
 		}
-		a.Kind, a.Body, a.Path = "mededeling", l.line("announcement", who, in()), conv
+		a.Kind, a.Body, a.Path = "mededeling", "Mededeling van "+who+in(), conv
 	case "dm":
 		// A Gesprek (band leader, 20 Dec 2026: always told): who and from
 		// which band, how many, the path; never the text.
@@ -152,61 +155,55 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 			who = n.By
 		}
 		if who == "" {
-			who = l.line("someone")
+			who = "Iemand"
 		}
 		if band != "" {
 			a.Title = clip(band, 60)
 		}
-		a.Kind, a.Path = "talk", conv
+		what := "een bericht"
 		if n.Count > 1 {
-			a.Body = l.line("dms", who, n.Count)
-		} else {
-			a.Body = l.line("dm", who)
+			what = strconv.Itoa(n.Count) + " berichten"
 		}
+		a.Kind, a.Body, a.Path = "talk", who+" stuurde je "+what, conv
 	case "approval":
-		tier := l.line("member")
-		if n.Tier == store.TierInvaller {
-			tier = l.line("sub")
-		}
+		tier := map[bool]string{true: "invaller", false: "lid"}[n.Tier == store.TierInvaller]
 		if n.OneLid {
-			a.Body = l.line("oneApproval", n.Subject)
+			a.Body = n.Subject + " wil dat één lid weer genoeg is voor nieuwe leden en invallers: keur je het goed?"
 			a.Kind, a.Path = "requests", "/band/instellingen#toegang"
 			break
 		}
 		if n.Joining && n.Tier == store.TierAanhang { // asked on the public band page (fanrequests.go)
-			a.Body = l.line("joinFans", n.Subject)
+			a.Body = n.Subject + " wil aanhang worden: keur je het goed?"
 		} else if n.Joining {
-			a.Body = l.line("join", n.Subject, tier)
+			a.Body = n.Subject + " wil erbij als " + tier + ": keur je het goed?"
 		} else {
-			a.Body = l.line("tier", n.Subject, tier)
+			a.Body = n.Subject + " wordt " + tier + ": keur je het goed?"
 		}
 		a.Kind, a.Path = "requests", "/band/leden"
 	case "aanvraag":
 		// A join request that waited a day (store/invites.go): who, since when.
-		a.Body = l.line("waits", n.Subject)
+		a.Body = n.Subject + " vroeg om erbij te komen en wacht nog op een antwoord"
 		if n.Day != "" {
-			a.Body = l.line("since", n.Subject, l.day(n.Day))
+			a.Body = n.Subject + " wacht sinds " + nlDay(n.Day) + " op een antwoord om erbij te komen"
 		}
 		a.Kind, a.Path = "requests", "/band/leden"
 	case "scene-request":
 		label, p := scene()
-		a.Kind, a.Body, a.Path = "requests", l.line("request", label), p
+		a.Kind, a.Body, a.Path = "requests", "Iemand wil mee naar "+label+": keur je het goed?", p
 	case "scene-event":
 		if n.What == "series" {
 			return nil
 		} // Weekly prompts, like the scene digest, stay in the app.
 		label, p := scene()
 		a.Kind, a.Path = "events", p
-		switch n.What {
-		case "announced", "cancelled":
-			a.Body = l.line(n.What, label)
-		default:
-			a.Body = l.line("moved", label)
+		a.Body = label + map[bool]string{true: " is afgelast", false: " is verplaatst"}[n.What == "cancelled"]
+		if n.What == "announced" {
+			a.Body = "Nieuw optreden van " + label
 		}
 	case "event":
-		key := map[string]string{"optreden": "gig", "repetitie": "rehearsal", "studio": "session"}[n.EventKind]
-		if key == "" {
-			key = "event"
+		what := map[string]string{"optreden": "Het optreden", "repetitie": "De repetitie", "studio": "De studiodag"}[n.EventKind]
+		if what == "" {
+			what = "De afspraak"
 		}
 		// The day itself (UX §4ad): ?event= below opens the event's day
 		// sheet; a deleted event (no id left) opens the day it was on.
@@ -214,95 +211,80 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		if n.Event == 0 && n.Day != "" {
 			a.Path += "?dag=" + n.Day
 		}
-		a.Body = l.line(key, l.day(n.Day))
-		switch n.What {
-		case "cancelled", "moved":
-			a.Body = l.line(n.What, a.Body)
-		case "changed":
-			a.Body = l.line("change", a.Body)
-		}
+		a.Body = what + " van " + nlDay(n.Day) + map[string]string{"cancelled": " is afgelast", "changed": " is gewijzigd", "moved": " is verplaatst"}[n.What]
 		if n.By != "" {
-			a.Body += l.line("who", n.By)
+			a.Body += " (door " + n.By + ")"
 		}
 	case "plan":
 		// Plan en gebruik (bandplan.ts): never the plan's text or the
 		// operator's note, only what happened.
 		switch n.What {
 		case "approved":
-			a.Body = l.line("approved")
+			a.Body = "De beheerder keurde jullie aanvraag voor een ander plan goed"
 		case "rejected":
-			a.Body = l.line("rejected")
+			a.Body = "De beheerder wees jullie aanvraag voor een ander plan af"
 		case "ending":
-			a.Body = l.line("ending", l.day(n.Day))
+			a.Body = "Jullie plan loopt nog tot en met " + nlDay(n.Day)
 		default:
 			return nil
 		}
 		a.Kind, a.Path = "requests", "/band/instellingen#plan"
 	case "release":
 		// The operator's covers switch made a cover release aanhang-only (releases.go).
-		a.Body = l.line("release", n.Subject)
+		a.Body = "Release ‘" + n.Subject + "’ is nu alleen voor jullie aanhang: op deze server blijven covers bij de eigen aanhang van een band"
 		a.Kind, a.Path = "requests", n.Page
 	case "invaller":
 		// An invaller's end date (invallerend.go): never a note, only the date.
-		next := l.line("entourage")
-		if n.Tier == store.TierOudLid {
-			next = l.line("former")
-		}
+		next := map[bool]string{true: "oud-lid", false: "aanhang"}[n.Tier == store.TierOudLid]
 		if n.What == "ended" {
-			a.Body = l.line("ended", n.Subject, next)
+			a.Body = n.Subject + " is nu " + next
 		} else if n.What == "self" {
-			a.Body = l.line("self", l.day(n.Day), next)
+			a.Body = "Je speelt mee als invaller tot en met " + nlDay(n.Day) + "; daarna ben je " + next
 		} else {
-			a.Body = l.line("until", n.Subject, l.day(n.Day), next)
+			a.Body = n.Subject + " is invaller tot en met " + nlDay(n.Day) + "; daarna " + next + ". Verlengen kan onder Leden"
 		}
 		a.Kind, a.Path = "requests", "/band/leden"
 	case "leerlijst":
 		// Songs on your Leerlijst (store/transitions.go): who, how many and
 		// the gig's day; never a title or anything of a song's text.
-		switch {
-		case n.By != "" && n.Count == 1:
-			a.Body = l.line("addedOne", n.By)
-		case n.By != "":
-			a.Body = l.line("added", n.By, n.Count)
-		case n.Count == 1:
-			a.Body = l.line("listOne")
-		default:
-			a.Body = l.line("list", n.Count)
+		a.Body = n.By + " zette " + map[bool]string{true: "1 liedje", false: strconv.Itoa(n.Count) + " liedjes"}[n.Count == 1] + " op je leerlijst"
+		if n.By == "" {
+			a.Body = "Er " + map[bool]string{true: "staat 1 liedje", false: "staan " + strconv.Itoa(n.Count) + " liedjes"}[n.Count == 1] + " op je leerlijst"
 		}
 		if n.Day != "" {
-			a.Body += l.line("forGig", l.day(n.Day))
+			a.Body += " voor het optreden van " + nlDay(n.Day)
 		}
 		a.Kind, a.Path = "requests", "/oefenen"
 	case "vraag":
 		// A visitor's question from the public band page (bandquestions.go):
 		// only that one came in, never the visitor's name or text.
-		a.Kind, a.Body, a.Path = "requests", l.line("question"), conv
+		a.Kind, a.Body, a.Path = "requests", "Een vraag via jullie bandpagina", conv
 	case "opheffen":
 		// Band opheffen (bandclose.go): only that it was proposed; the title
 		// is the band. Gone once this lid answered or the proposal ended.
-		a.Kind, a.Body, a.Path = "requests", l.line("dissolve"), "/band/instellingen#opheffen"
+		a.Kind, a.Body, a.Path = "requests", "Opheffen van de band is voorgesteld: ga je akkoord?", "/band/instellingen#opheffen"
 	case "plein":
 		// A plein without a moderator, or offered to you (store/pleinhandover.go):
 		// only a name, the plein's name and the path. "assigned" stays in the bell.
 		title, plein := clip(n.PleinTitle, 60), store.PleinPage(n.Plein)
 		switch n.What {
 		case "orphan":
-			a.Body, a.Path = l.line("orphan", title), plein
+			a.Body, a.Path = title+" heeft geen moderator: kies er een of draag het plein over", plein
 		case "admin":
-			a.Body, a.Path = l.line("assign", title), "/beheer?tab=moderatie&view=pleinen"
+			a.Body, a.Path = title+" heeft geen moderator: wijs iemand aan of sluit het", "/beheer?tab=moderatie&view=pleinen"
 		case "offer":
-			a.Body, a.Path = l.line("offer", clip(n.Subject, 60), title), plein
+			a.Body, a.Path = clip(n.Subject, 60)+" wil "+title+" aan je overdragen: neem je het aan?", plein
 		default:
 			return nil
 		}
 		a.Kind = "requests"
 	case "scene-wbw":
-		what := l.line("wbw")
-		switch n.What {
-		case "expense", "payment", "klopt", "klopt_niet":
-			what = l.line(n.What)
+		what := map[string]string{"expense": "zette een uitgave met jou erin", "payment": "noteerde een Betaling met jou: klopt die?",
+			"klopt": "zegt dat je Betaling klopt", "klopt_niet": "zegt dat je Betaling niet klopt"}[n.What]
+		if what == "" {
+			what = "Wie betaalde wat"
 		}
-		a.Kind, a.Title, a.Path = "wbw", l.line("wbw"), "/ik/wiebetaaldwat"
+		a.Kind, a.Title, a.Path = "wbw", "Wie betaalde wat", "/ik/wiebetaaldwat"
 		if n.Expense > 0 {
 			a.Path += "?uitgave=" + strconv.FormatInt(n.Expense, 10)
 		}
@@ -313,29 +295,29 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		// Saved-search matches are quiet: a bell notice, never a push
 		// (SOCIAL §8, Decision 4). The rest falls under "requests". Never the
 		// text of a post or a reaction; the title comes from typed fields.
-		switch n.What {
-		case "reaction", "interest", "mutual", "accepted":
-			a.Kind, a.Title, a.Body, a.Path = "requests", l.line("board"), l.line(n.What)+" ("+n.Day+")", "/scene/prikbord/"+strconv.FormatInt(n.Post, 10)
-		default:
+		body := map[string]string{"reaction": "Nieuwe reactie op jullie bericht", "interest": "Een band heeft interesse in je bericht",
+			"mutual": "Jullie hebben allebei interesse", "accepted": "Een band wil kennismaken na je reactie"}[n.What]
+		if body == "" {
 			return nil
 		}
+		a.Kind, a.Title, a.Body, a.Path = "requests", "Prikbord", body+" ("+n.Day+")", "/scene/prikbord/"+strconv.FormatInt(n.Post, 10)
 	case "scene-live", "scene-release", "scene-post", "scene-rec":
 		// Nieuw van wie je volgt (following.go): the band or musician and a
 		// fixed line, never the title, the note or a post's text.
 		a.Kind, a.Title = "volgen", clip(n.Band, 60)
 		switch {
 		case n.Kind == "scene-live" && n.What == "broadcast":
-			a.Body = l.line("broadcast", a.Title)
+			a.Body = a.Title + " is nu live"
 		case n.Kind == "scene-live":
-			a.Body = l.line("premiere", n.Band)
+			a.Body = n.Band + " houdt nu een première"
 		case n.Kind == "scene-rec":
-			a.Body = l.line("rec", n.Band)
+			a.Body = n.Band + " raadt een release aan"
 		case n.Kind == "scene-post":
-			a.Body = l.line("post", n.Band)
+			a.Body = n.Band + " schreef een bericht"
 		case n.Count > 1:
-			a.Body = l.line("recordings", n.Band, n.Count)
+			a.Body = n.Band + " bracht " + strconv.Itoa(n.Count) + " nieuwe opnames uit"
 		default:
-			a.Body = l.line("new", n.Band)
+			a.Body = n.Band + " bracht iets nieuws uit"
 		}
 		switch {
 		case n.Page != "":
@@ -349,30 +331,30 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		// The operator's notices (opsnotices.go): a fixed line and the place
 		// in Beheer where it is answered. Never an address or a secret; the
 		// label is a disk ("db") or a machine's name.
-		a.Kind, a.Title = "beheer", l.line("admin")
-		a.Body, a.Path = l.opsAlert(n.What, n.Band, n.Count)
+		a.Kind, a.Title = "beheer", "Beheer"
+		a.Body, a.Path = opsAlert(n.What, n.Band, n.Count)
 		if a.Body == "" {
 			return nil
 		}
 	case "scene-inval":
 		// Invaller zoeken (invaller.go): the questions and a pick fall under
 		// "requests"; found and closed are quiet (bell only). Never the note.
-		day := l.day(n.Day)
+		day := nlDay(n.Day)
 		switch n.What {
 		case "ask":
-			a.Body = l.line("ask", n.Band, n.Instrument, day)
+			a.Body = n.Band + " zoekt een invaller (" + n.Instrument + ") op " + day + ": kan jij?"
 		case "lastminute":
-			a.Body = l.line("lastminute", n.Band, n.Instrument, day)
+			a.Body = "Invallerlijn: " + n.Band + " zoekt nog iemand (" + n.Instrument + ") voor " + day + ": kan jij?"
 		case "jam":
-			a.Body = l.line("jamAsk", n.Band, n.Instrument, day)
+			a.Body = n.Band + " zoekt " + n.Instrument + " voor de jam van " + day + ": speel je mee?"
 		case "picked":
-			a.Body = l.line("picked", n.Band, day)
+			a.Body = n.Band + " koos jou als invaller op " + day
 		case "kan":
-			a.Body = l.line("can", n.Band, n.Instrument, day)
+			a.Body = n.Band + " (" + n.Instrument + ") kan invallen op " + day
 		default:
 			return nil
 		}
-		a.Kind, a.Title, a.Path = "requests", l.line("subs"), "/scene"
+		a.Kind, a.Title, a.Path = "requests", "Invallen", "/scene"
 		if n.What == "kan" {
 			a.Title, a.Path = "Akkoord", "/planner/"+n.Day[:min(7, len(n.Day))]
 			if n.Home != "" {
@@ -409,10 +391,10 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 }
 
 // withAlerts adds each notice's notification (the bell list, notify.ts).
-func (l noticeLanguage) withAlerts(ns []store.BandNotice) []alertNotice {
+func withAlerts(ns []store.BandNotice) []alertNotice {
 	out := make([]alertNotice, len(ns))
 	for i, n := range ns {
-		out[i] = alertNotice{BandNotice: n, Alert: l.alertOf(n)}
+		out[i] = alertNotice{BandNotice: n, Alert: alertOf(n)}
 	}
 	return out
 }
@@ -569,7 +551,6 @@ func (p *pusher) deliver(ctx context.Context, acct int64) {
 	}
 	nb, nsc := bandMark, sceneMark
 	var alerts []*Alert
-	l := p.s.noticeLanguage(ctx, acct)
 	fresh := time.Now().Add(-pushFresh).UnixMilli()
 	for _, n := range ns {
 		isNew := n.ID > 0 && n.ID > bandMark || n.ID < 0 && -n.ID > sceneMark
@@ -582,7 +563,7 @@ func (p *pusher) deliver(ctx context.Context, acct int64) {
 		if !isNew || n.Read || n.At < fresh {
 			continue
 		}
-		if a := l.alertOf(n); a != nil {
+		if a := alertOf(n); a != nil {
 			alerts = append(alerts, a)
 		}
 	}
@@ -643,9 +624,8 @@ func (p *pusher) releaseHeld() {
 			continue
 		}
 		var send []*Alert
-		l := p.s.noticeLanguage(ctx, acct)
 		for _, n := range ns {
-			if a := l.alertOf(n); a != nil && !n.Read && held[a.Tag] {
+			if a := alertOf(n); a != nil && !n.Read && held[a.Tag] {
 				send = append(send, a)
 				delete(held, a.Tag)
 			}
@@ -659,7 +639,7 @@ func (p *pusher) releaseHeld() {
 // broadcast pushes one server-wide message (the server stops, shutdown.go)
 // to every device of accts with push on, whatever kinds it chose. A device
 // with Akkoord open sees it in the app instead.
-func (p *pusher) broadcast(ctx context.Context, accts []int64, makeAlert func(noticeLanguage) *Alert) {
+func (p *pusher) broadcast(ctx context.Context, accts []int64, a *Alert) {
 	if p == nil || p.key == nil || p.s.st.PushOff(ctx) {
 		return
 	}
@@ -668,9 +648,6 @@ func (p *pusher) broadcast(ctx context.Context, accts []int64, makeAlert func(no
 		if err != nil {
 			continue
 		}
-		l := p.s.noticeLanguage(ctx, acct)
-		a := makeAlert(l)
-		a.Lang = noticeCodes[l]
 		for _, sub := range subs {
 			if p.s.streams.sessionOpen(string(sub.Session)) {
 				continue
@@ -711,9 +688,8 @@ func (p *pusher) reminderCurrent(sub store.PushSub, a *Alert) bool {
 		if err != nil {
 			return false
 		}
-		l := p.s.noticeLanguage(ctx, sub.Account)
 		for _, n := range ns {
-			if n.Kind == "reminder" && !n.Read && *l.alertOf(n) == *a {
+			if n.Kind == "reminder" && !n.Read && *alertOf(n) == *a {
 				return true
 			}
 		}

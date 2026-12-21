@@ -1,4 +1,3 @@
-import nl from '../../i18n/nl.json' with { type: 'json' };
 // The framework-free fingering calculator also serves the Dutch standalone
 // sheet. Keep its stable level names for CSS and translate the hints here.
 import type { Level } from '../music/changes.ts';
@@ -14,10 +13,10 @@ const fingers: Record<string,string> = {
 };
 
 const hints: Record<string,string> = {
-  [nl['learn.unknown']]:'learn.unknown',
-  [nl['learn.barOn']]:'learn.barOn', [nl['learn.barOff']]:'learn.barOff',
-  [nl['learn.barShift']]:'learn.barShift', [nl['learn.stretch']]:'learn.stretch',
-  [nl['learn.bass']]:'learn.bass',
+  'greep onbekend: telt als gemiddeld':'learn.unknown',
+  'barré erbij':'learn.barOn', 'barré los':'learn.barOff',
+  'barré verschuift':'learn.barShift', 'wijde greep':'learn.stretch',
+  'andere bassnaar':'learn.bass',
 };
 
 export function changeHint(s:string):string {

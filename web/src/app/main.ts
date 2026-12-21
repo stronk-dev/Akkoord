@@ -1,4 +1,3 @@
-import { t as uiText } from './i18n.ts';
 import { rememberTab, sectionHome } from './sectionlinks.ts';
 import { pairPath } from './settingsui.ts';
 import { t, has, locale, fmtTime, localize } from './i18n.ts';
@@ -412,7 +411,7 @@ async function links(): Promise<boolean> {
     const r = await api('GET', '/api/s/' + m[1]);
     if (r.ok && r.j.kind === 'voicing_sheet') offer(clean(r.j.sheet));
     else if (r.ok && r.j.kind === 'scat') showScat(r.j, leave);
-    else banner(problem(r.status), [[uiText('firstcard.close'), leave]]);
+    else banner(problem(r.status), [['Sluiten', leave]]);
     return true;
   }
   const h = decodeURIComponent(location.hash.slice(1));
@@ -422,9 +421,9 @@ async function links(): Promise<boolean> {
   return false;
 }
 function offer(s: any) {
-  banner(`${uiText('uiShell.erIsEenCollectieMet')}${esc(s.name)}” (${s.chords.length} ${uiText('uiShell.akkoorden')}`, [
-    [uiText('songs.import'), () => { addCollection(s); closeBanner(); history.replaceState(null, '', '/grepen'); route(); mascot('nod') }],
-    [uiText('request.ignore'), leave]]);
+  banner(`Er is een collectie met je gedeeld: “${esc(s.name)}” (${s.chords.length} akkoorden).`, [
+    ['Importeren', () => { addCollection(s); closeBanner(); history.replaceState(null, '', '/grepen'); route(); mascot('nod') }],
+    ['Negeren', leave]]);
 }
 
 // ---------- start ----------
@@ -437,8 +436,8 @@ initOffline();
 initTravel();
 initLive();
 initInk();
-for (const l of document.querySelectorAll<HTMLElement>('.slist')) dragWidth(l, '--lw', 270, 180, 520, 'right', uiText('copy.resizeList'), l.parentElement!);
-dragWidth($('insp'), '--iw', 400, 300, 760, 'left', uiText('copy.resizePane'));
+for (const l of document.querySelectorAll<HTMLElement>('.slist')) dragWidth(l, '--lw', 270, 180, 520, 'right', 'Sleep om de lijst breder of smaller te maken', l.parentElement!);
+dragWidth($('insp'), '--iw', 400, 300, 760, 'left', 'Sleep om het paneel breder of smaller te maken');
 fillIcons();
 initSongs();
 initSets();

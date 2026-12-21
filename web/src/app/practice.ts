@@ -1,4 +1,3 @@
-import { saveProblem } from './serverproblem.ts';
 import { t as msg, tn, locale } from './i18n.ts';
 // Oefenen: the member's one list (Werklijst: the band's Leerlijst as a
 // group, then the member's own items; one tick each, UX §4ap) and the trainer (Wissel-
@@ -77,7 +76,7 @@ async function sendDrill(body: Drill): Promise<boolean> {
   if (!who || owner() !== who) return false;
   if (r.ok) { data.drills.push(body); return true }
   if (r.status === 0) { pending.push({ path: '/api/practice/drills', body }); if (!store(pendingKey(), pending)) { toast(msg('learn.full'), 5000, 'shake'); return false } toast(msg('learn.offline')); return true }
-  toast(r.status === 400 ? msg('learn.fail', {error:msg('uiError.practice')}) : saveProblem(r.status), 5000, 'shake');
+  toast(msg('learn.fail', {error:r.j?.error ?? r.status}), 5000, 'shake');
   return false;
 }
 let flushing = false;

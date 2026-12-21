@@ -1,4 +1,3 @@
-import { t as uiText } from './i18n.ts';
 // Source identifiers are shared by Bronnen, Meespelen, stage and the
 // performance clock. A mix is a different sound on the same timeline.
 import { mediaOf } from '../song/media.ts';
@@ -24,14 +23,14 @@ export function songSources(tracks: Track[], takes: PracticeTake[], value = '') 
 }
 
 export function timingLabel(m?: Alignment, inherited = false) {
-  if (m?.stale) return uiText('uiLiedjes.gewijzigdNalopen');
-  if (m?.blocks?.length) return m.author ? `${uiText('uiLiedjes.uitgelijndDoor')} ` + m.author : 'Uitgelijnd';
-  return inherited ? uiText('uiLiedjes.overgenomenUitDeTekstNalopen') : m?.proposal?.blocks.length ? uiText('uiLiedjes.sectiesGeschatVoorstelNalopen') : uiText('uiLiedjes.sectiesGeschat');
+  if (m?.stale) return 'Gewijzigd · nalopen';
+  if (m?.blocks?.length) return m.author ? 'Uitgelijnd door ' + m.author : 'Uitgelijnd';
+  return inherited ? 'Overgenomen uit de tekst · nalopen' : m?.proposal?.blocks.length ? 'Secties geschat · voorstel nalopen' : 'Secties geschat';
 }
 
 export function capabilities(kind: string, embed: boolean) {
   if (kind === 'youtube' || kind === 'spotify') {
-    if (!embed) return uiText('uiLiedjes.handmatigeKlokAudioVolgtHet');
+    if (!embed) return 'Handmatige klok · audio volgt het blad niet';
     return (kind === 'youtube' ? 'Snelheid indien beschikbaar · ' : '') + 'herhalen · vaste toonhoogte';
   }
   return 'Snelheid · herhalen · toonhoogte';

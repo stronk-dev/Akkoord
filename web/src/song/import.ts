@@ -11,8 +11,6 @@ import { restoreWords, wordField } from './wordtimes.ts';
 import { enrichTiming } from './lyricsfile.ts';
 import { respace } from './respace.ts';
 import { english } from './syllable.ts';
-// Sentinel for a pasted sheet with no title or filename, independent of the UI language.
-export const UNTITLED_IMPORT = 'Nieuw liedje';
 export interface Imported { metadataOnly?: boolean; title: string; artist: string; duration: string; cues: Cue[]; body: string; format: string }
 const tag = /\[(\d{1,4}:[0-5]?\d(?:\.\d+)?)\]/g;
 const single = (s: unknown) => typeof s === 'string' ? s.replace(/\s+/g,' ').trim() : '';
@@ -71,7 +69,7 @@ export function readImport(source: string, file = ''): Imported {
   if (format === 'Tekst' && !/\.lrc$/i.test(file)) src = partLines(src);
   let cues: Cue[] = [];
   let cueBytes = 0;
-  const fallback = single(file.replace(/\.[^.]+$/, '')) || UNTITLED_IMPORT;
+  const fallback = single(file.replace(/\.[^.]+$/, '')) || 'Nieuw liedje';
   if (/^\s*\[\d{1,4}:[0-5]?\d(?:\.\d+)?\]/m.test(src)) {
     const meta = (key: string) => single(src.match(new RegExp('^\\s*\\[' + key + ':([^\\]\\n]+)\\]', 'im'))?.[1]);
     title ||= meta('ti'); artist ||= meta('ar');
