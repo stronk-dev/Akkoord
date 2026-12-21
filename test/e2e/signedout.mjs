@@ -4,6 +4,7 @@
 // code keeps the route (also a deep link), the bottom sheet on a phone, and
 // the pages that stay full pages (/aanvragen, share links).
 // usage: node test/e2e/signedout.mjs <baseURL> <invite>   (see runner.mjs)
+import { songAction } from './song-actions.mjs';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2);
 const page = opts => newPage(BASE, opts);
@@ -127,7 +128,7 @@ try {
   const song = (await A.ev(`return (await fetch('/api/songs')).json()`)).find(s => s.title === 'Maanlied');
   await A.go(`/liedjes/${song.id}`);
   await A.until(`return document.getElementById('sTitle')?.textContent.includes('Maanlied')`);
-  await A.click('#sInfo'); await A.until(`return !!document.querySelector('#inspB [data-a=scat]')`); await A.click('#inspB [data-a=scat]');
+  await songAction(A,'scat'); await A.until(`return !!document.querySelector('#inspB [data-a=scat]')`); await A.click('#inspB [data-a=scat]');
   const scat = await A.until(`return document.getElementById('scatLink')?.getAttribute('href')`);
   await S.go(scat);
   check(await S.until(`return !!document.querySelector('#scatView .ak-page')`) && await S.ev(`const d=document.getElementById('loginCard');return !d||!d.open`), 'share link: the scat sheet, no dialog over it', scat);

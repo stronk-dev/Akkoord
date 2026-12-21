@@ -8,6 +8,7 @@
 // verwijderen clears all of it. SHOTS=<dir>: screenshots of the empty state
 // and Meezingen.
 // usage: node test/e2e/samples.mjs <baseURL> <invite>
+import { sources } from './song-actions.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2);
 const SHOTS = process.env.SHOTS;
@@ -40,7 +41,7 @@ try {
   await A.until(`return document.getElementById('sTitle').textContent.includes('Kortjakje')`);
   const want = 'https://www.youtube.com/results?search_query=Altijd+is+Kortjakje+ziek+Traditioneel+karaoke';
   // Bronnen (header) → YouTube: the karaoke search sits next to the YouTube search.
-  await tap('#sRecBtn');
+  await sources(A);
   await A.until(`return !!document.querySelector('#inspB .bron[data-slot=youtube] [data-act=search]')`);
   await tap('#inspB .bron[data-slot=youtube] [data-act=search]');
   const kar = await A.until(`const a=document.querySelector('#inspB [data-sheet=youtube] a[data-karaoke]');return a&&{href:a.href,target:a.target,rel:a.rel,text:a.textContent}`);

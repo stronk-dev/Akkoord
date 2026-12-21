@@ -9,6 +9,7 @@
 // - log in by typing a code (both directions), a wrong code, an expired code,
 //   and the rate limit (last: it blocks this IP for the rest of the minute).
 // usage: node test/e2e/bands.mjs <baseURL> <inviteBand1> <inviteBand2> <directBand2> <inviteBand1b> <db>   (see run.sh)
+import { songAction, sources } from './song-actions.mjs';
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 import { WIDTHS, THEMES, key, theme, menuState, checkMenu, checkKeys, checkDismiss, checkModal } from './menus.mjs';
@@ -43,17 +44,21 @@ try {
   // ---------- song copy between my bands ----------
   const s1 = (await call(A, 'POST', '/api/b/wolven/songs', { body: 'Title: Huilen naar de maan\nKey: Am\n\n[Couplet]\nAm      F\nhet bos is stil vannacht\n' })).j;
   await A.go(`/b/wolven/liedjes/${s1.id}`);
-  await A.click('#sInfo');
-  check(await A.until(`return !!document.querySelector('#inspB [data-a=copyto][data-to=koperkapel]')`), 'song: "Kopie naar Koperkapel" offered');
-  await A.click('#inspB [data-a=copyto][data-to=koperkapel]');
+  const copyToBand = async () => {
+    await songAction(A,'copyto');
+    const to = `[...document.querySelectorAll('.pop [role=menuitem]')].find(b=>b.textContent.includes('Kopie naar Koperkapel'))`;
+    check(await A.until(`return !!${to}?.offsetWidth`), 'song: copy to Koperkapel offered');
+    await A.ev(`${to}.click()`);
+  };
+  await copyToBand();
   check(await A.until(`return document.querySelector('dialog.dlg')?.textContent.includes('zelf verantwoordelijk voor de rechten')`), 'song copy: rights notice');
   await A.ev(`document.querySelector('dialog.dlg form').requestSubmit()`);
   const copied = await A.until(`const l=await (await fetch('/api/b/koperkapel/songs')).json();return l.find(s=>s.title==='Huilen naar de maan')`);
   check(copied && copied.origin === 'Wolven' && copied.id !== s1.id, 'song copy: in the other band, origin kept', copied);
-  await A.click('#inspB [data-a=copyto][data-to=koperkapel]');
+  await copyToBand();
   check(await A.until(`const l=await (await fetch('/api/b/koperkapel/songs')).json();return l.filter(s=>s.title==='Huilen naar de maan').length===2`) && !(await A.ev(`return !!document.querySelector('dialog.dlg')`)), 'song copy: the notice shows once');
   await A.go(`/b/koperkapel/liedjes/${copied.id}`);
-  await A.click('#sInfo');
+  await sources(A);
   check(await A.until(`return document.querySelector('#inspB .origin')?.textContent.includes('Gekopieerd uit Wolven')`), 'song copy: origin shown (no link)');
 
   // ---------- the menus and modals: one primitive, anchored, themed, keyboard ----------

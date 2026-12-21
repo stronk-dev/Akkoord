@@ -1,3 +1,4 @@
+import { songAction } from './song-actions.mjs';
 // Browser test of Overleg with two members: a rehearsal agenda that follows
 // live (now playing, checks, notes), a note promoted into the song text as a
 // new revision, carrying open items to the next rehearsal, song threads with an
@@ -146,7 +147,8 @@ try {
   check(t1?.id && t1.section === 'Couplet', 'thread: B starts one on a section', t1);
   check(await A.until(`return !!document.querySelector('#sList [data-k="b${song.id}"] .udot')`), 'thread: unread dot in the songs list');
   check(await A.until(`return !document.getElementById('sTalk').hidden&&document.getElementById('sTalk').classList.contains('unread')`), 'thread: Overleg button marked');
-  await A.click('#sTalk');
+  if (await A.ev('return !!sTalk.offsetWidth')) await A.click('#sTalk');
+      else await songAction(A,'talk');
   check(await A.until(`const r=[...document.querySelectorAll('#inspB .tkrow')].map(b=>b.textContent);return r.length===2&&r.some(t=>t.includes('Couplet tempo'))&&r.some(t=>t.includes('Repetitienotities'))`), 'thread: the song lists its threads, the rehearsal notes too');
   await A.click(`#inspB [data-open="${t1.id}"]`);
   check(await A.until(`return document.querySelector('#inspB .cvl')?.textContent.includes('Couplet iets langzamer?')&&document.querySelector('#inspB .tkh')?.textContent.includes('Couplet tempo')`), 'thread: opens with its title and message');
@@ -236,7 +238,8 @@ try {
   await A.until(`return !!document.querySelector('.smenu [data-status=nietmeer]')`);
   await A.click('.smenu [data-status=nietmeer]');
   check(await A.until(`return !(await (await fetch('/api/songs')).json()).some(s=>s.id===${song.id})`), 'Niet meer: the song left the pickers');
-  await A.click('#sTalk');
+  if (await A.ev('return !!sTalk.offsetWidth')) await A.click('#sTalk');
+      else await songAction(A,'talk');
   check(await A.until(`return !document.querySelector('#inspB [data-new=drop]')&&!!document.querySelector('#inspB .tkarchnote [data-restore]')`), 'Niet meer: no drop vote; the song\'s Overleg offers Terughalen');
   await B.go('/overleg/onderwerpen');
   check(await B.until(`const a=document.querySelector('#bTalk .tkretired a');return !!a&&/Niet meer \\(1\\)/.test(a.textContent)&&!document.querySelector('#bTalk .tkarch')`), 'Niet meer: Overleg points to Liedjes, no archive of its own');

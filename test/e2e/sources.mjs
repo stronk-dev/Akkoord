@@ -9,6 +9,7 @@
 // no notice. New song: one recording search (MusicBrainz + LRCLIB), then the
 // same slots in the preview; only zeker suggestions are ticked.
 // usage: node test/e2e/sources.mjs <baseURL> <invite1> <invite2> [screenshot dir]
+import { songMenu, sources } from './song-actions.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2, SHOTS_ARG] = process.argv.slice(2);
 const SHOTS = SHOTS_ARG || process.env.E2E_SHOTS || '';
@@ -50,10 +51,10 @@ try {
   await A.go('/liedjes/' + id);
   await A.until(`return document.querySelector('#src')?.value.includes('Fietspad')`);
   await A.ev(STUB);
-  // Bronnen has one owner on the song page: its button in the song bar (U77; Liedacties no longer repeats it).
-  await A.click('#sInfo');
-  check(await A.until(`return !!document.querySelector('#inspB [data-a=lyrics]') && !document.querySelector('#inspB [data-a=sources]')`), 'Liedacties: Tekst importeren, no second Bronnen');
-  await A.click('#sRecBtn');
+  await songMenu(A);
+  check(await A.ev(`return !!document.querySelector('.pop [data-a=lyrics]') && document.querySelectorAll('.pop [data-a=sources]').length===1`),
+    'one Bronnen action alongside Tekst importeren');
+  await A.click('.pop [data-a=sources]');
   check(await A.until(`return document.getElementById('inspT').textContent==='Bronnen van Fietspad' && document.querySelectorAll('#inspB .bron').length===6`), 'the card has one slot per source: YouTube, Spotify, Deezer, MusicBrainz, Hoes, Akkoorden',
     await A.ev(`return [...document.querySelectorAll('#inspB .bron')].map(s=>s.dataset.slot).join()`));
   // One panel, two parts: Luisteren first, Koppelen below.
@@ -128,10 +129,11 @@ try {
   await A.go('/liedjes/' + id);
   await A.until(`return document.querySelector('#src')?.value.includes('Tempo: 99')`);
   await A.ev(STUB);
-  check(await A.ev(`return !document.getElementById('sAddLink') && [...document.querySelectorAll('.sbar button')].filter(b=>b.offsetWidth&&b.textContent.includes('Bronnen')).length===1 && sRecBtn.textContent.includes('Bronnen')`), 'the song header has one Bronnen button');
-  await A.click('#sRecBtn');
-  check(await A.until(`return document.getElementById('inspT').textContent==='Bronnen van Fietspad' && !!document.querySelector('#inspB [data-act=own-on]') && local.length>0`), 'the header button opens the same panel, Koppelen included');
-  check(await A.ev(`return document.getElementById('inspB').scrollTop===0 && document.getElementById('bronPL').getBoundingClientRect().top<document.getElementById('bronPK').getBoundingClientRect().top`), 'the header button opens at Luisteren');
+  check(await A.ev(`return !document.getElementById('sAddLink') && !sRecBtn.offsetWidth`),
+    'no duplicate Bronnen shortcut in the header');
+  await sources(A);
+  check(await A.until(`return document.getElementById('inspT').textContent==='Bronnen van Fietspad' && !!document.querySelector('#inspB [data-act=own-on]') && local.length>0`), 'the menu opens the same panel, Koppelen included');
+  check(await A.ev(`return document.getElementById('inspB').scrollTop===0 && document.getElementById('bronPL').getBoundingClientRect().top<document.getElementById('bronPK').getBoundingClientRect().top`), 'the menu opens at Luisteren');
   await A.click('#inspB .bron-parts [data-part=koppelen]');
   check(await A.until(`const h=document.getElementById('bronPK').getBoundingClientRect(),b=document.getElementById('inspB').getBoundingClientRect();return h.top<b.top+120`), 'Koppelen at the top of the panel jumps there');
   await sleep(300);
@@ -163,7 +165,7 @@ try {
   await B.go('/liedjes/' + id);
   await B.until(`return document.querySelector('#src')?.value.includes('Fietspad')`);
   await B.ev(STUB);
-  await B.click('#sRecBtn');
+  await sources(B);
   check(await B.until(`return document.querySelector('#inspB .bron[data-slot=youtube]')?.dataset.state==='linked' && document.querySelector('#inspB .bron[data-slot=musicbrainz]')?.textContent.includes('Door Anna')`), 'a bandmate sees the same slots and who linked them');
   check(!JSON.stringify(await B.ev(`return (await fetch('/api/notices')).json()`)).includes('Bronnen'), 'no notice for source changes');
   // New song (S8): one recording search, then the same slots in the preview.
@@ -209,7 +211,7 @@ try {
     await P.go('/liedjes/' + cid);
     await P.until(`return document.querySelector('#src')?.value.includes('Dijkweg')`);
     await P.ev(CHORDSTUB);
-    await P.click('#sRecBtn'); // the one Bronnen panel: Luisteren, then Koppelen
+    await sources(P); // the one Bronnen panel: Luisteren, then Koppelen
     await P.until(`return document.getElementById('inspT').textContent.startsWith('Bronnen') && !!document.querySelector('#inspB .bron[data-slot=chords]')`);
   };
   const openChordSearch = async (name, P = A) => {
@@ -344,7 +346,7 @@ try {
     await A.go('/liedjes/' + fid);
     await A.until(`return document.querySelector('#src')?.value.includes('Kademuur')`);
     await A.ev(FITSTUB);
-    await A.click('#sRecBtn');
+    await sources(A);
     await A.until(`return document.getElementById('inspT').textContent.startsWith('Bronnen') && !!document.querySelector('#inspB .bron[data-slot=chords]')`);
   };
   await openFit();

@@ -6,6 +6,7 @@
 // the panel; the header has the title, a count and close; Esc closes it; the
 // width is draggable and remembered; on a phone it is a bottom sheet.
 // usage: node test/e2e/songrecs.mjs <baseURL> <invite1> <invite2> [screenshot dir] [screenshot prefix]
+import { songMenu, sources } from './song-actions.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2, SHOTS = process.env.E2E_SHOTS, PREFIX = 'songrecs'] = process.argv.slice(2);
 const strip = `location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
@@ -78,7 +79,7 @@ try {
   const open = async (P) => {
     await P.go(`/liedjes/${song}`);
     await P.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden&&/\\d/.test(b.textContent)`, 8000);
-    await P.click('#sRecBtn');
+    await sources(P);
     return P.until(`return document.querySelectorAll('#sRecs .rtl > li [data-rp]').length>=${P === A ? 4 : ff ? 3 : 1}`, 8000);
   };
   const shot = async (P, name) => { if (SHOTS) { await sleep(400); await P.shot(`${SHOTS}/${PREFIX}-${name}.png`) } };
@@ -166,7 +167,11 @@ try {
   check(await A.until(`return document.getElementById('insp').hidden`), 'Esc closes the panel');
   check(await A.ev(`return ${strip}==='/liedjes/${song}'`), 'and the song stays open');
 
-  check(await A.ev(`const n=document.querySelector('#sRecBtn .tkn');return n.offsetHeight<24&&n.getBoundingClientRect().right<=innerWidth`),'recording count stays on one line');
+  await songMenu(A);
+  check(await A.ev(`const n=document.querySelector('.pop [data-a=sources] .mi-b');
+    return n?.offsetWidth>0 && /[0-9]/.test(n.textContent) && n.getBoundingClientRect().right<=innerWidth`),'recording count fits in the song menu');
+  await A.send('Input.dispatchKeyEvent', {type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
+  await A.send('Input.dispatchKeyEvent', {type:'keyUp', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
   await shot(A, 'header-1440');
   await A.size(1024, 800);
   await open(A);
@@ -207,7 +212,7 @@ try {
   await shot(B, 'header-390');
   check(await B.until(`const b=[...document.querySelectorAll('.pop.sheet [role=menuitem]')].find(b=>/^Bronnen/.test(b.textContent.trim()));return !!b&&!!b.querySelector('.mi-b')&&/opname/.test(b.textContent)`),'phone shows what the recording count means');
   await B.ev(`document.querySelector('.pop.sheet [role=menuitem]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-  check(await B.ev(`const bar=document.querySelector('.sbar');return bar.scrollWidth<=bar.clientWidth+1`),'phone song row fits');
+  check(await B.ev(`const bar=document.querySelector('#songButtons');return bar.scrollWidth<=bar.clientWidth+1`),'phone song row fits');
   // The other theme: the panel uses the theme's colours.
   await A.size(1440, 900);
   await A.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
