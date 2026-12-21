@@ -209,6 +209,7 @@ try {
   await chooseTake(firstKey);
   check(await A.until(`return !plAudio.seeking&&plAudio.paused&&Math.abs(plAudio.currentTime-66)<.1`),'return resolves the first take again');
   await at(68);
+  check(await A.until(`return !plAudio.seeking && ${cue}?.includes('laatste halte') && !!document.querySelector('#dkReview [data-trial=edit]:enabled')`),'the returned chorus is ready to edit after the seek settles');
   await action('edit');await action('later');
   const concurrent=await install(B,shared,shared.blocks);
   check(concurrent.status===200,'another member saves before the local edit');
