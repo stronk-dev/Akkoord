@@ -256,14 +256,14 @@ room staff (2.14), bands sharing a rehearsal room (2.15).
 | Step | What happens | Where |
 |---|---|---|
 | 1. Aanvragen | An organiser asks for an evening, without account, with a private code. | `/avond` (linked from `/uitagenda` and band pages) |
-| 2. Bemiddelen | The mediator calls, asks bands that are Boekbaar and free, composes one proposal. | Bemiddeling (`/bemiddeling`); the band's side: Band → Bandpagina → *Boekbaar* |
-| 3. Afspreken | Each side confirms its line on the agreement card; the date enters the band's Agenda. | `/avond` status page; the band's Agenda |
+| 2. Bemiddelen | The mediator calls, asks bands that are Boekbaar and free, composes one proposal. | Bemiddeling (`/bemiddeling`); the band sets *Boekbaar* on Bandpagina and answers requests on Vandaag |
+| 3. Afspreken | Each side confirms its line. The selected band's gig shows its slot, venue and Draaiboek. | `/avond` status page and the gig under Agenda → *Afspraken van de avond* (`/afspraak/{id}`) |
 | 4. Een ruimte delen | A room joined by code: slots, rent split, *Wat staat er*. | Band → Pot (shared room) |
 | 5. De ruimte vragen | The copyable list of what the band needs, counts only. | The rehearsal → *Wat we nodig hebben* → *Lijst voor de ruimte kopiëren* |
 
 **Measured by.** `org-request`, `org-status`, `org-delete`, `med-queue`,
 `med-request`, `med-needs`, `leider-boekbaar`, `leider-avond-verlopen`, `leider-card-ownfee`,
-`adm-mediator`. Without a path yet (`none`): `leider-avond-confirm` (step 3),
+`adm-mediator`, `lid-mediated-gig`, `leider-avond-confirm`. Without a path yet (`none`):
 `ruimte-first`, `ruimte-often` (2.15; step 4), `zaal-first` (2.14; step 5).
 
 **Flows.** *Organiser*, *Mediator*, *Venue staff*, *Shared-room bands*.

@@ -2851,6 +2851,19 @@ composes it from bands that opted in. Migration 0092, `store/mediation.go`,
   per request, 3 requests per band per 7 days. The proposal picks Interesse
   bands (their gig becomes an *optie*); the others stay on the
   *reservelijst* (their voorstel is struck).
+- **The band's gig** is the same event throughout. When chosen, the band
+  gets its own set start, end and venue on the gig and its Draaiboek.
+  The event start, venue and `details.set_start` follow the card while
+  they still match the old defaults. A band's own edits survive. The end
+  (`details.set_end`) comes directly from its active line, separate from
+  curfew. The calendar uses this end, including sets crossing midnight.
+  Migration `0157_mediated_gigs` corrects placeholders in existing options
+  and confirmed bookings, skipping events with crew assignments to avoid
+  invalidating those assignments. Deletion or expiry clears the copied
+  venue with the request. A subsequent change requiring the band's new
+  confirmation revises the gig and notifies members through the existing
+  event bell for upcoming options and confirmed gigs. No fee or note is
+  included in the notification.
 - **Agreement card** (*Afspraken van de avond*): a line per band, production
   line, the organiser and the mediation (shown at €0 while nothing is
   charged). **Who sees which amount** (band leader's decision, 20 Dec
@@ -2879,8 +2892,8 @@ composes it from bands that opted in. Migration 0092, `store/mediation.go`,
   the card shows what the cancellation terms say as text; no pot changes.
 
 Not in this slice: organiser passkeys and organisation accounts, organiser
-e-mail (`notifyOrganiser` is the hook), rooms and gear columns, the run
-sheet, the request list, the Buma setlist export, bell notices.
+e-mail (`notifyOrganiser` is the hook), rooms and gear columns, the request
+list and the Buma setlist export.
 
 Tests: Go `TestMediatedEvening` (with `ownFeeOnly`), `TestEveningCardForBand`, `TestMediationLimits`; e2e `bemiddeling.mjs`.
 
