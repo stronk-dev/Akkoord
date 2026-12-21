@@ -249,7 +249,7 @@ const bandKind = () => cur?.kind === 'band' && !!app.me;
 // ---------- measuring + pages ----------
 const MONO = 'ui-monospace,Menlo,Consolas,"Courier New",monospace';
 let CW = 0.6;
-import { initSongRoles, songRoles, showMyParts, onSongParts, type SongPart } from './songroles.ts';
+import { initSongRoles, songRoles, showMyParts, onSongParts, songPartsReady, type SongPart } from './songroles.ts';
 import { setSongParts, playing, sheetGrips, laneChoices } from './core.ts';
 /** The open song's Bezetting parts, and on stage each set song's (J57): the sheet plays my part. */
 let openParts: readonly SongPart[] | null = null;
@@ -3968,6 +3968,10 @@ function bind() {
   initEditor({
     metadata: editData,
     parts: () => laneChoices(openParts),
+    partsReady: async () => {
+      const song = cur;
+      return await songPartsReady() && song === cur && $('vSongs').matches('.active.has-song');
+    },
     tabEdit: next => sheetEdit(next),
     tabGrip: (sym,sec) => resolve(sym,sec||null,sheet.chords,song).grip?.f ?? null,
     grip(sym, sec) {

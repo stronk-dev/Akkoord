@@ -151,6 +151,18 @@ let activeOwner='';
 let refreshSummary:(()=>void)|undefined;
 let activeSong='', songSeq=0;
 let refreshSong:(()=>void)|undefined;
+let partsLoad:Promise<void>|undefined;
+/** Inserting a tab snapshots the instrument. Wait for the open song's
+ * assignment, including any refresh that superseded the first request. */
+export async function songPartsReady() {
+  const song = activeSong;
+  while (activeSong === song) {
+    const current = partsLoad;
+    await current;
+    if (current === partsLoad) return activeSong === song;
+  }
+  return false;
+}
 /** The song bar's Bezetting as a fact chip (U56): "Jij: Bas", else "Bezetting"; the same button at both widths. */
 function rolesChip(parts:string[],open:number){
   const b=document.getElementById('sRoles'), box=document.getElementById('sMineParts');
@@ -172,8 +184,9 @@ export function showMyParts(target?:Target) {
   rolesChip([],0);
   partsHook(null);
   refreshSong=undefined;
+  partsLoad=undefined;
   if(!id||!target)return;
-  refreshSong=async()=>{
+  const loadParts=async()=>{
     const seq=++songSeq;
     const r=await api<SongRoles>('GET',songRolesPath(target),undefined,true);
     if(seq!==songSeq||id!==activeSong||!full()||id!==owner()+'/'+songRolesPath(target))return;
@@ -188,6 +201,7 @@ export function showMyParts(target?:Target) {
     box.hidden=!box.textContent;
     rolesChip(parts,open);
   };
+  refreshSong=()=>{ partsLoad=loadParts() };
   refreshSong();
 }
 export function initSongRoles(){

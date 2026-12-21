@@ -311,17 +311,23 @@ async function showBoard(main: HTMLElement) {
   main.innerHTML = `<header>${area ? back(full() ? '/scene/spelen' : '/scene/prikbord', 'Terug') : icon('flag')}<h2>${label}</h2><span class="sp"></span>
       <span class="tkacts"><button class="sm pri" id="pkPlace" aria-haspopup="menu">${icon('plus')}<span> Plaatsen</span></button></span></header>
     <div class="pkwrap" id="pkBoard"><p class="small">Laden…</p></div>`;
-  const [r] = await Promise.all([api<Board>('GET', '/api/prikbord' + query()), loadRegions()]);
-  const wrap = $('pkBoard');
-  if (!wrap?.isConnected || area !== section()) return;
-  if (!r.ok) { wrap.innerHTML = `<p>${r.status === 403 ? 'Het prikbord is er voor leden en invallers.' : 'Laden lukte niet.'}</p>`; return }
-  const b = lastBoard = r.j;
-  const place = $('pkPlace');
+  // Spelen has one destination. Its first tap must already work while
+  // the list is loading. Only the general menu needs the board's choices.
+  lastBoard = null;
+  const wrap = $('pkBoard'), place = $('pkPlace');
   if (area) {
     place.removeAttribute('aria-haspopup');
     if (support && !may('beheer')) place.hidden = true;
     place.onclick = () => go(`/scene/spelen/${area}/nieuw`);
-  } else place.onclick = e => menu(e.currentTarget as HTMLElement, placeMenu(b), 'Plaatsen', 'end');
+  } else place.hidden = true;
+  const [r] = await Promise.all([api<Board>('GET', '/api/prikbord' + query()), loadRegions()]);
+  if (!wrap.isConnected || area !== section()) return;
+  if (!r.ok) { wrap.innerHTML = `<p>${r.status === 403 ? 'Het prikbord is er voor leden en invallers.' : 'Laden lukte niet.'}</p>`; return }
+  const b = lastBoard = r.j;
+  if (!area) {
+    place.onclick = e => menu(e.currentTarget as HTMLElement, placeMenu(b), 'Plaatsen', 'end');
+    place.hidden = false;
+  }
   const chip = (group: string, v: string, label: string) => `<button type="button" data-f="${group}" data-v="${v}" aria-pressed="${(filter as Record<string, string>)[group] === v}">${esc(label)}</button>`;
   const showCommit = !filter.kind || filter.kind === 'gezocht' || filter.kind === 'beschikbaar';
   const anyFilter = Object.entries(filter).some(([k,v]) => v && !(support && k === 'kind'));
