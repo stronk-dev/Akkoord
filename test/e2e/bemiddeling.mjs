@@ -55,10 +55,15 @@ try {
 
   // ---------- Kees: Boekbaar in Bandinstellingen ----------
   await K.go('/band/bandpagina#boekbaar');
-  check(await K.until(`return !!document.querySelector('#bkForm')`, 8000), 'Bandpagina → Gevonden worden: the Boekbaar section');
+  check(await K.until(`return !!document.querySelector('#bkForm [data-edit-profile]:enabled')`, 8000), 'Bandpagina → Gevonden worden: the Boekbaar section');
   check(await K.ev(`return !document.querySelector('#bkForm [name=on]').checked&&document.querySelector('[data-slot=boekbaar-settings]').textContent.includes('Standaard staat dit uit')`), 'Boekbaar: off by default, says so');
+  await K.click('#bkForm [data-edit-profile]');
+  check(await K.until(`return document.activeElement===document.querySelector('#bEdit [name=region]')&&!document.querySelector('#bkForm [name=region]')`), 'the region is edited once in the profile');
+  await K.type('#bEdit [name=region]','utrecht');
+  await K.click('#bEdit .pri');
+  check(await K.until(`return document.querySelector('#bkForm')?.dataset.region==='utrecht'`),'the booking preview follows the profile');
   await K.ev(`const f=document.getElementById('bkForm');f.elements.on.checked=true;for(const k of ['feest','cafe'])f.querySelector('[name=kinds][value='+k+']').checked=true;
-    f.elements.region.value='utrecht';f.elements.min_fee.value='80';f.elements.own_pa.value='150';f.elements.set_length.value='2×45';f.elements.contact.selectedIndex=1;f.requestSubmit()`);
+    f.elements.min_fee.value='80';f.elements.own_pa.value='150';f.elements.set_length.value='2×45';f.elements.contact.selectedIndex=1;f.requestSubmit()`);
   check(await toast(K, /boekbaar via bemiddeling/), 'save: "Jullie zijn boekbaar via bemiddeling"');
   const kb = (await call(K, 'GET', '/api/band/boekbaar')).j.boekbaar;
   check(kb.on && kb.region === 'utrecht' && kb.min_fee === 8000 && kb.kinds.slice().sort().join() === 'cafe,feest', 'saved: feest and café, Utrecht, €80 per musician', kb);
@@ -145,6 +150,8 @@ try {
   // ---------- Olga: the proposal, Zo is het goed, her line ----------
   await O.ev(`document.querySelector('[data-q=again]').click()`);
   check(await O.until(`return document.getElementById('avState')?.dataset.state==='voorstel'&&!!document.querySelector('.afcard a[href^="/p/"]')===false&&document.querySelector('.afcard').textContent.includes('De Kraaien')`), 'Olga: the proposal with De Kraaien');
+  check(await O.ev(`return document.querySelector('#avSchedule')?.innerText.includes('De Kraaien')&&!document.querySelector('#avSchedule')?.innerText.includes('Bluesbus')`), 'organiser schedule includes only the selected band');
+  await both(O,'schedule','#avSchedule','Run sheet');
   const orgText = await O.ev(`return document.body.textContent`);
   check(!/Kees|Bluesbus|Graag|Gesproken/.test(orgText), 'Olga: no member names, other asked bands, notes', orgText.match(/Kees|Bluesbus|Graag|Gesproken/)?.[0]);
   await O.ev(`document.querySelector('[data-a=goed]').click()`);
@@ -224,7 +231,7 @@ try {
   check(await O.until(`return document.getElementById('avState')?.dataset.state==='rond'&&!!document.querySelector('[data-q=delete]')`, 8000), 'the status page offers Aanvraag verwijderen');
   await O.click('[data-q=delete]');
   const ask = await O.until(`const d=document.getElementById('avDelete');return !d.hidden&&d.textContent`);
-  check(/naam, organisatie en telefoonnummer/.test(ask) && /wensen/.test(ask) && /code/.test(ask) && /gaat dan niet door/.test(ask) && /Verwijderd door de organisator/.test(ask), 'it asks first and says what goes, and what bands see', ask);
+  check(/naam, organisatie, telefoonnummer en e-mailadres/.test(ask) && /wensen/.test(ask) && /code/.test(ask) && /gaat dan niet door/.test(ask) && /Verwijderd door de organisator/.test(ask), 'it asks first and says what goes, and what bands see', ask);
   await both(O, 'delete', '#avDelete', 'Aanvraag verwijderen');
   await O.click('[data-q=delno]');
   check(await O.ev(`return document.getElementById('avDelete').hidden`) && sql(`SELECT name FROM evening_requests`) === 'Olga', 'Laten staan: nothing happens');
@@ -245,5 +252,35 @@ try {
   await both(K, 'purged', '#vAfspraak [data-purged]', 'Expired agreement');
   await M.go('/bemiddeling');
   check(await M.until(`return /Verlopen; gegevens gewist/.test(document.querySelector('.medq')?.textContent||'')`, 8000), 'Bemiddeling: the request reads Verlopen; gegevens gewist');
+  // A new committee inherits two active requests. No access to the
+  // deleted request or combining by phone number, IP or organisation.
+  await O.go('/avond');
+  for(const town of ['Amersfoort','Zeist']){
+    check(await O.until(`return !!document.querySelector('#avForm')`,8000),'form for '+town);
+    await O.ev(`const f=document.querySelector('#avForm');f.elements.day.value=${JSON.stringify(DAY)};f.elements.town.value=${JSON.stringify(town)};f.elements.region.value='utrecht';f.elements.name.value='Olga';f.elements.phone.value='06 1234 5678';f.elements.adult.checked=true;f.requestSubmit()`);
+    check(await O.until(`return !!document.querySelector('#avCode')`,15000),'sent request for '+town);
+    await O.click('[data-q=status]');
+    check(await O.until(`return !!document.querySelector('#avState')`),'open status for '+town);
+    if(town==='Amersfoort') await O.click('[data-q=new]');
+  }
+  check(await O.ev(`return document.querySelector('#avRequests')?.options.length===2`),'both requests under one code');
+  const old=await O.ev(`return localStorage.getItem('akkoord.avond')`);
+  await O.ev(`const s=document.querySelector('#avRequests');s.selectedIndex=1;s.dispatchEvent(new Event('change'))`);
+  check(await O.until(`return document.querySelector('#avH')?.closest('section')?.querySelector('p')?.textContent.includes('Amersfoort')`),'return to the first request');
+  await O.click('#avOffer summary');
+  await O.click('[data-q=offer]');
+  const claim=await O.until(`return document.querySelector('#avOffered')?.textContent`);
+  check(!!claim&&claim!==old,'fresh handover code');
+  await both(O,'handover','#avOffer','Handover');
+  const N=await newPage(BASE);
+  await N.go('/avond');
+  check(await N.until(`return !!document.querySelector('[data-q=claim]')`,8000),'new contact can claim on a fresh device');
+  await N.click('[data-q=claim]');
+  await both(N,'claim','#avClaim','Take over requests');
+  await N.ev(`const f=document.querySelector('#avClaim');f.elements.claim.value=${JSON.stringify(claim)};f.elements.name.value='Noor';f.elements.phone.value='06 5555 1111';f.querySelector('[type=checkbox]').checked=true;f.requestSubmit()`);
+  check(await N.until(`return !!document.querySelector('#avCode')`,8000),'the successor gets a private code');
+  await N.click('[data-q=status]');
+  check(await N.until(`return document.querySelector('#avRequests')?.options.length===2&&!document.querySelector('#avWrap').innerText.includes('Olga')`),'two requests without the prior contact');
+  check((await call(O,'POST','/api/avond/status',{code:old})).status===404,'the original device loses access');
   finish();
 } catch (e) { finish(e) }

@@ -201,6 +201,15 @@ try {
   check(await B.until(`const w=document.querySelector('#sKiezen .tkbarw')?.textContent.replace(/\\s+/g,' ');return /Ja 1/.test(w)&&!document.querySelector('#sKiezen [data-kz=apply]')`), 'add: 1 of 2, nothing to apply yet');
   await A.send('Page.bringToFront');
   check(await A.until(`return [...document.querySelectorAll('#bTalk .tkrow')].some(r=>r.textContent.includes('Vlinder'))`), 'live: the proposal is listed for A');
+  await A.go('/overleg/inbox');
+  const waiting = '#inboxChords [data-waiting]';
+  check(await A.until(`return document.querySelector('${waiting}')?.textContent.includes('Vlinder')`), 'a missing vote opens the proposal summary');
+  await A.click('#inboxChords [data-show-votes]');
+  check(await A.until(`return document.querySelector('#talkIndex [data-group=Stemmen][aria-pressed=true]') &&
+    document.querySelector('#inboxChords').hidden && document.querySelector('#talkIndex .tkix')?.textContent.includes('Vlinder')`), 'the heading filters the inbox to open votes');
+  await A.click('#talkIndex [data-group=Alles]');
+  await A.click(waiting);
+  check(await A.until(`return document.querySelector('#inspB [data-vote=ja]')`), 'a suspended chord opens the voting thread');
   // In the list (U56 #12): a tally bar with words and counts, the faces of who
   // has not voted yet, Luisteren first and the vote buttons on the row itself.
   const vl = `[...document.querySelectorAll('#bTalk li.tkpl')].find(l=>l.textContent.includes('Vlinder'))`;
@@ -228,6 +237,9 @@ try {
   check((await call(A, 'GET', '/api/songs')).j.length === before, 'add: no second song made');
   await B.send('Page.bringToFront');
   check(await B.until(`return document.getElementById('sKiezen').hidden`), 'live: B sees the decision (the Kiezen card goes with Suggestie)');
+
+  await A.go('/overleg/inbox');
+  check(await A.until(`return [...document.querySelectorAll('#inboxChords [data-state=yes]:not([data-waiting])')].some(a=>a.textContent.includes('Vlinder'))`), 'the applied proposal moves to the recent decisions without a vote ring');
 
   // Niet meer (K38): a status from the song's chip, no vote; Overleg points to
   // Liedjes, where it is a filter; Terughalen brings it back.

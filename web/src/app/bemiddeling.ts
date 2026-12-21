@@ -13,13 +13,13 @@ import { cardHtml, CARD_CSS, KIND, PRESENT, euro, eveningDay, cardState, type Ev
 
 interface Req {
   id: number; state: string; kind: string; day: string; start: string; end: string; recurring: boolean; has_place: boolean; place: string; town: string; region: string;
-  indoor: boolean; guests: number; present: string[]; style: string; bands: number; budget: number; for_fun: boolean; wishes: string; name: string; org: string; phone: string;
+  indoor: boolean; guests: number; present: string[]; style: string; bands: number; budget: number; for_fun: boolean; wishes: string; name: string; org: string; phone: string; email?: string;
   via: string; created: number; called?: number; call_note?: string; mediator?: string; answer?: string; answer_note?: string; missing: string[]; asked: number; interest: number;
   same_client: number; confirmed: number; lines: number; replace_needed?: boolean; cancelled_at?: number; deleted_at?: number; purged_at?: number;
 }
 interface Cand { band: number; name: string; region: string; kinds: string[]; for_fun: boolean; min_fee: number; own_pa: number; set_length: string; musicians: number; fee_low: number; fee_high: number; wider?: boolean }
 interface Ask { band: number; name: string; public_slug?: string; asked_at: number; deadline: number; answer: string; note?: string; role?: string; fee_low: number; fee_high: number; again?: boolean }
-interface View { request: Req; candidates: Cand[]; asks: Ask[]; card?: EveningCard; ask_max: number }
+interface View { request: Req; call_organiser?: boolean; candidates: Cand[]; asks: Ask[]; card?: EveningCard; ask_max: number }
 
 const CSS = `
 #vMed{overflow:auto;width:100%}
@@ -52,7 +52,7 @@ const CSS = `
 .medslotl{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
 .medslotopen{color:var(--mut);font-weight:600}
 .medfacts{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:14px}
-.medfacts dt{color:var(--mut)}.medfacts dd{margin:0}
+.medfacts dt{color:var(--mut)}.medfacts dd{margin:0;min-width:0;overflow-wrap:anywhere}
 @media(max-width:900px){.medwrap{grid-template-columns:1fr;padding:8px}.medcols{grid-template-columns:1fr}}
 ${CARD_CSS}`;
 let styled = false;
@@ -182,8 +182,11 @@ async function detail() {
     ['Avond', `${KIND[q.kind] ?? q.kind}${q.style ? ' · ' + q.style : ''} · ${q.bands} band${q.bands > 1 ? 's' : ''}`],
     ['Budget', q.for_fun ? 'Voor de lol: eten en drinken' : euro(q.budget) + ' voor alle muziek'],
     ['Wensen', q.wishes ? q.wishes.split('\n').join(' · ') : '–'],
-    ['Organisator', q.purged_at ? 'Verlopen: naam, telefoon en wensen zijn gewist.' : q.deleted_at ? 'Verwijderd door de organisator: naam, telefoon en wensen zijn weg.' : `${q.name}${q.org ? ' (' + q.org + ')' : ''} · ${q.phone}${q.via ? ' · via ' + q.via : ''}${q.same_client > 1 ? ` · ${q.same_client} aanvragen van dit netwerk in 30 dagen` : ''}`],
+    ['Organisator', q.purged_at ? 'Verlopen: naam, telefoon en wensen zijn gewist.' : q.deleted_at ? 'Verwijderd door de organisator: naam, telefoon en wensen zijn weg.' : `${q.name}${q.org ? ' (' + q.org + ')' : ''} · ${q.phone}${q.email ? ` · ${q.email}` : ''}${q.via ? ' · via ' + q.via : ''}${q.same_client > 1 ? ` · ${q.same_client} aanvragen van dit netwerk in 30 dagen` : ''}`],
   ];
+  if (!q.deleted_at && v.call_organiser && ['voorstel','afspraken','rond','afgewezen'].includes(q.state)) {
+    facts.push(['Nieuws doorgeven', 'Bel de organisator om het nieuws door te geven.']);
+  }
   const asks = v.asks, interest = asks.filter(a => a.answer === 'interesse');
   const askedLeft = v.ask_max - q.asked;
   const cands = closed ? '' : v.candidates.map(x => `<div class="medband"><label><input type="checkbox" data-pick="${x.band}"${sel.has(x.band) ? ' checked' : ''}${q.state === 'nieuw' ? ' disabled' : ''}> ${esc(x.name)}</label>

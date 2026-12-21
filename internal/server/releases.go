@@ -36,6 +36,10 @@ import (
 // refused when it quotes a line of the take's song (lyricsGuard).
 
 func (s *server) releaseRoutes(mux *http.ServeMux) {
+	mux.Handle("GET /api/releases/{id}/comments", s.auth(s.releaseComments))
+	mux.Handle("POST /api/releases/{id}/comments", s.auth(s.releaseComments))
+	mux.Handle("PUT /api/releases/{id}/comments/{msg}", s.auth(s.releaseComments))
+	mux.Handle("DELETE /api/releases/{id}/comments/{msg}", s.auth(s.releaseComments))
 	mux.Handle("GET /api/band/releases/prefill/{id}", s.auth(s.releaseSuggestions))
 	mux.Handle("GET /api/me/releases/prefill", s.auth(s.releaseSuggestions))
 	mux.Handle("PUT /api/releases/{id}/credit", s.auth(s.answerCredit))
@@ -64,6 +68,13 @@ const (
 // releaseView is a release as a viewer sees it. The lid fields are only
 // filled for the band's own lids.
 type releaseView struct {
+	CommentMode string `json:"comment_mode,omitempty"`
+
+	ReleaseAt     int64            `json:"release_at,omitempty"`
+	Recs          []store.Rec      `json:"recs,omitempty"`
+	Recommendable bool             `json:"recommendable,omitempty"`
+	RecOwners     []store.RecOwner `json:"rec_owners,omitempty"`
+
 	CoverOnly bool                  `json:"cover_only,omitempty"`
 	Wave      string                `json:"wave,omitempty"`
 	Credits   []store.ReleaseCredit `json:"credits,omitempty"`
@@ -121,7 +132,7 @@ type releaseCtx struct {
 func (c releaseCtx) live() bool { return c.x.State == "live" && !c.x.ModHidden && c.recOK }
 
 func (c releaseCtx) visible() bool {
-	return c.live() && store.ReleaseVisible(c.tier, c.blocked, c.aud)
+	return c.live() && (c.x.ReleaseAt == 0 || c.tier == store.TierLid) && store.ReleaseVisible(c.tier, c.blocked, c.aud)
 }
 
 // loadRelease reads release id for the request's account. A release whose
@@ -200,6 +211,7 @@ func (s *server) releaseOut(ctx context.Context, c releaseCtx, bandName string) 
 		}
 	}
 	if tierMay(c.tier, ruleBeheer) {
+		v.ReleaseAt = x.ReleaseAt
 		v.Mine, v.Recording, v.Chosen, v.OwnWork, v.AllowDown, v.Replies, v.State, v.Hidden, v.Gone =
 			true, x.Recording, x.Audience, c.own, x.Download, x.Replies, x.State, x.ModHidden, !c.recOK
 		if c.recOK {
@@ -213,12 +225,12 @@ func (s *server) releaseOut(ctx context.Context, c releaseCtx, bandName string) 
 		if v.Mine {
 			v.Recording, v.TakeName = x.CardRecording, c.take.Name
 		}
-		if c.live() && c.own && c.aud == store.AudPublic {
+		if x.ReleaseAt == 0 && c.live() && c.own && c.aud == store.AudPublic {
 			if path := s.cardPublicPath(ctx, x.Account); path != "" {
 				v.Public = path + "/r/" + id
 			}
 		}
-	} else if c.live() && c.own && c.aud == store.AudPublic {
+	} else if x.ReleaseAt == 0 && c.live() && c.own && c.aud == store.AudPublic {
 		if slug := s.publicSlug(ctx, x.Band); slug != "" {
 			v.Public = "/p/" + slug + "/r/" + id
 		}
@@ -243,6 +255,7 @@ func (s *server) publicSlug(ctx context.Context, ws int64) string {
 // releaseReq is the form; a field left out keeps its value (on a new
 // release: its default).
 type releaseReq struct {
+	ReleaseAt *int64                `json:"release_at"`
 	Rights    bool                  `json:"rights"`
 	Credits   []store.ReleaseCredit `json:"credits"`
 	Links     []string              `json:"links"`
@@ -278,6 +291,12 @@ func refuseRelease(w http.ResponseWriter, why string) {
 // applyRelease merges req into x for take rec and checks the rules. It
 // returns the reason a save is refused ("" when it may be saved).
 func (s *server) applyRelease(ctx context.Context, m store.Member, x *store.Release, rec store.Recording, req releaseReq) (string, error) {
+	if req.ReleaseAt != nil && *req.ReleaseAt != x.ReleaseAt {
+		if x.ID != 0 && x.ReleaseAt == 0 || *req.ReleaseAt <= s.now().UnixMilli() || *req.ReleaseAt > 253402300799999 {
+			return "", errBadAudience
+		}
+		x.ReleaseAt = *req.ReleaseAt
+	}
 	if rec.OtherArtists() {
 		return "other", nil
 	}
@@ -448,10 +467,18 @@ func (s *server) postRelease(w http.ResponseWriter, r *http.Request) {
 		}
 		postBody = body
 	}
+	if x.ReleaseAt != 0 && postBody != "" {
+		if !bandPostLimit.allow(m.Workspace.ID, postsPerDay, 24*time.Hour) {
+			channelTooMany(w)
+			return
+		}
+		x.ScheduledPost = postBody
+		postBody = ""
+	}
 	x, err = s.st.CreateRelease(ctx, m, x)
 	switch {
 	case errors.Is(err, store.ErrConflict):
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "this take already has a release", "release": s.st.LiveRelease(ctx, rec.ID)})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "this take already has a release", "release": s.st.LiveRelease(ctx, rec.ID, true)})
 		return
 	case err != nil:
 		serverErr(w, err)
@@ -680,9 +707,16 @@ func (s *server) getRelease(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	v.Wave = releaseWave(c)
+	if yes, _ := s.st.CanDiscuss(r.Context(), member(r).Account, c.x); yes {
+		v.CommentMode = c.x.Replies
+	}
 	v.Credits = s.st.Credits(r.Context(), c.x.ID, member(r).Account, false)
 	v.Links = s.st.ReleaseLinks(r.Context(), c.x.ID)
 	v.Saved = s.st.ReleaseSaved(r.Context(), member(r).Account, c.x.ID)
+	v.Recs = s.st.Recs(r.Context(), member(r).Account, c.x.ID, v.Mine, false)
+	if !v.Mine {
+		v.RecOwners = s.st.RecOwners(r.Context(), member(r).Account)
+	}
 	if c.x.Account != 0 && !v.Mine {
 		follows, _ := s.st.CardFollows(r.Context(), member(r).Account)
 		f := follows[c.x.Account]

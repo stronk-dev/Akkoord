@@ -310,7 +310,7 @@ async function best(p, j, vp, from, tag) {
 }
 
 async function arrive(p, j, vp, from, tag, all) {
-  const out = { from, steps: [], taps: 0, momentTaps: 0, ok: false };
+  const out = { from:from.startsWith('/geheim/')?'/geheim/…':from, steps: [], taps: 0, momentTaps: 0, ok: false };
   try {
     await p.size(vp[0], vp[1]);
     if (j.darkTheme) await p.send('Emulation.setEmulatedMedia', { features:[{name:'prefers-color-scheme', value:'dark'}] });
@@ -335,7 +335,7 @@ async function arrive(p, j, vp, from, tag, all) {
         out.momentTaps += (j.act ? 1 : 0);
       }
     }
-    out.url = await p.ev('return location.pathname+location.search');
+    out.url = from.startsWith('/geheim/') ? '/geheim/…' : await p.ev('return location.pathname+location.search');
     const pres = await inPage(p, `return {h:hscroll(),text:sample(),title:document.title,h1:(document.querySelector('.view.active h1,.view.active h2,main h1,h1')?.textContent||'').trim().slice(0,80),inViewTaps:[...document.querySelectorAll(CLICKABLE)].filter(e=>shown(e)&&inView(e)).length}`).catch(() => ({}));
     out.hscroll = pres.h; out.title = pres.title; out.heading = pres.h1; out.onScreen = pres.text; out.words = (pres.text || '').split(/\s+/).filter(Boolean).length; out.tappable = pres.inViewTaps;
     out.hidden = out.steps.some(s => ['menu', 'details', 'select'].includes(s.where) && s.taps);
@@ -492,7 +492,12 @@ async function fixture() {
   };
   // Nothing heard yet of what the band shared (again before each measurement, as opening a recording marks it heard).
   const jules = acct('Jules');
-  const unheard = async () => { sql(`DELETE FROM recording_seen WHERE member_id IN (SELECT id FROM members WHERE account_id=${jules})`) };
+  // These players joined after the demo's first rehearsal. Share fresh audio
+  // with them now, using the same clock as an actual publication.
+  const sharedNow = id => sql(`DELETE FROM recording_seen WHERE member_id IN (SELECT id FROM members WHERE account_id=${jules});
+    UPDATE recordings SET shared_at=max(unixepoch(),coalesce(shared_at,0)+1) WHERE id=${id} AND workspace_id=${ws} AND visibility='band'`);
+  const unheard = async () => { sharedNow(demo.recording) };
+  const newTake = async () => { sharedNow(take) };
   // Noor runs the server; a regional plein owned by the band, Finn moderates it.
   admin('grant', '-account', acct('Noor'));
   // Olaf runs the server too but plays in no band on it (J61): he stops following the demo band, then the CLI makes him admin.
@@ -541,6 +546,8 @@ async function fixture() {
   await must(S, 'PUT', '/api/needs/profile', { suggested: true, rev: needs?.rev ?? 0 });
   await must(S, 'POST', '/api/pot/entries', { kind: 'inkomst', day: day(-9), description: 'Gage De Binnentuin', holder: +id('Sanne'), event: 0, category: 'gage', amount: 40000, split: 'equal',
     shares: ['Sanne', 'Jules', 'Noor', 'Finn', 'Vera'].map(n => ({ member: +id(n) })) });
+  const costYear=day(-9).slice(0,4);
+  await must(S,'POST',`/api/wbw/events/${demo.live}/expenses`,{description:'Huur microfoon',payer:+id('Sanne'),amount:2800,pot:true});
   // The link sits on Lantaarn: Zomerregen keeps its reference take as Meespelen's source (K77, lid-repeat-section).
   // The drummer needs the line after another player's staff without
   // expanding that part. Keep this song separate from the demo takes.
@@ -576,7 +583,7 @@ async function fixture() {
   await call(M, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'Folk', about: '' });
   const supportCall = await must(M, 'POST', '/api/prikbord', { kind:'support', as:'band', region:'utrecht', title:'Een avond delen', text:'Wie opent met een korte set?' });
   // Another band's recurring jam. Keep the demo band's own jam single so its host can still set up a series.
-  const regularJam = await must(M, 'POST', '/api/planner/events', { day: day(15), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:00' });
+  const regularJam = await must(M, 'POST', '/api/planner/events', { day: day(11), part: 'avond', kind: 'optreden', state: 'bevestigd', start: '20:00' });
   await must(M, 'PUT', `/api/scene/events/${regularJam.id}`, { level: 'beginners', visibility: 'hub', kind: 'jam', region: 'utrecht', instruments: {gitaar: 3, bas: 2, drums: 2, zang: 3}, rev: regularJam.rev, scene_rev: 0, monthly_count: 2 });
   // Same jam, different visibility for the host and a fan.
   await must(M, 'PUT', `/api/scene/events/${demo.jam}/rsvp`, { category: 'meespelen', instrument: 'gitaar', show_name: true, rules: true });
@@ -625,7 +632,7 @@ async function fixture() {
   // One real, playable release outside the listener's band. Set follows
   // before each trip so following from the player remains repeatable.
   let listeningCard = 0, listeningRelease = 0;
-  if (!ONLY.length || ONLY.some(id => ['lid-luisteren', 'aan-luisteren-bus', 'nieuw-ontdekken'].includes(id))) {
+  if (!ONLY.length || ONLY.some(id => ['lid-luisteren', 'lid-tijdreactie', 'lid-aanraden', 'aan-luisteren-bus', 'nieuw-ontdekken'].includes(id))) {
     listeningCard = (await must(M, 'GET', '/api/me/muzikantkaart')).card.id;
     const upload = await M.ev(`${MAKE_WAV}
       const headers={'X-Akkoord':'1','Content-Type':'application/json'};
@@ -633,7 +640,7 @@ async function fixture() {
       await fetch('/api/me/opnames/'+x.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
       return x.id`);
     await must(M, 'POST', '/api/me/opnames/'+upload+'/complete', { duration:12 });
-    listeningRelease = (await must(M, 'POST', '/api/me/releases', { recording:upload, title:'De heuvel', own_work:true, audience:'scene' })).id;
+    listeningRelease = (await must(M, 'POST', '/api/me/releases', { recording:upload, title:'De heuvel', own_work:true, audience:'scene', replies:'on' })).id;
   }
   const listenFollow = on => p => must(p, 'PUT', '/api/muzikanten/'+listeningCard+'/follow', { on });
   await park('Marit');
@@ -707,9 +714,12 @@ async function fixture() {
   // A published take of Zomerregen (the take page's own journeys, U90).
   const takeRec = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen);
   const take = takeRec?.id ?? 0;
-  if (!ONLY.length || ONLY.includes('lid-delen-insta')) {
+  let secretPath='', secretID=0;
+  if (!ONLY.length || ['lid-delen-insta','leider-geheime-link','vis-geheime-link'].some(id=>ONLY.includes(id))) {
     const second = (await must(S, 'GET', '/api/recordings')).find(r => r.take && r.song === demo.ids.lantaarn);
-    await must(S, 'POST', '/api/band/releases', { recording: second.id, audience: 'public', own_work: true, rights: true, title: 'Lantaarn' });
+    const own=await must(S, 'POST', '/api/band/releases', { recording: second.id, audience: 'public', own_work: true, rights: true, title: 'Lantaarn' });
+    secretID=own.id;
+    if (!ONLY.length || ONLY.includes('vis-geheime-link')) secretPath=(await must(S,'POST','/api/band/releases/secret-links/'+secretID,{})).path;
   }
   // K27: "that take from October": the month of the fixture's take, as a member would type it.
   const takeMonth = takeRec?.day ? ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'][+takeRec.day.slice(5, 7) - 1] : '';
@@ -763,7 +773,8 @@ async function fixture() {
   // Straks leads Vandaag. The journeys marked gigDay run on that day, after all others.
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
-  return { demo, slug, listeningRelease, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh, waitingPhone };
+  const songTopic = await must(S, 'POST', `/api/b/${slug}/convs`, {kind:'topic', song:demo.ids.zomerregen, title:'Na de brug', text:'Wie geeft het teken voor het slot?'});
+  return { demo, slug, secretID, secretPath, costYear, songTopic:songTopic.id, newTake, listeningRelease, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh, waitingPhone };
 }
 
 // ---------------------------------------------------------------------------

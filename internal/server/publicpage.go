@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -55,8 +56,9 @@ func (s *server) publicRoutes(mux *http.ServeMux, proxy netip.Addr) {
 	mux.HandleFunc("POST /p/{slug}/vraag", lim.wrap(s.postQuestion)) // Vraag het de band (publicquestion.go)
 	mux.HandleFunc("GET /p/{slug}/take/{id}", lim.wrap(s.publicTake))
 	mux.HandleFunc("GET /p/{slug}/member/{id}/photo", lim.wrap(s.publicMemberPhoto))
-	s.publicAgendaRoutes(mux, lim)  // the public agenda (publicagenda.go)
-	s.fanRoutes(mux, lim)           // Aanhang worden (fanrequests.go)
+	s.publicAgendaRoutes(mux, lim) // the public agenda (publicagenda.go)
+	s.fanRoutes(mux, lim)          // Aanhang worden (fanrequests.go)
+	s.secretRoutes(mux, lim)
 	s.publicReleaseRoutes(mux, lim) // public releases, the feed and Melden (publicrelease.go)
 }
 
@@ -95,19 +97,23 @@ func (l *rateLimit) wrap(next http.HandlerFunc) http.HandlerFunc {
 
 // publicBand: the band behind slug when its public page may be shown.
 func (s *server) publicBand(w http.ResponseWriter, r *http.Request) (int64, store.BandPage, bool) {
-	slug := r.PathValue("slug")
+	ws, p, ok := s.visiblePublicBand(r.Context(), r.PathValue("slug"))
+	if !ok {
+		notFoundPage(w)
+	}
+	return ws, p, ok
+}
+
+func (s *server) visiblePublicBand(ctx context.Context, slug string) (int64, store.BandPage, bool) {
 	if s.publicOff || !validSlug(slug) {
-		notFoundPage(w)
 		return 0, store.BandPage{}, false
 	}
-	ws, err := s.st.PublicBand(r.Context(), slug)
-	if err != nil || !s.st.MayPublic(r.Context(), ws) {
-		notFoundPage(w)
+	ws, err := s.st.PublicBand(ctx, slug)
+	if err != nil || !s.st.MayPublic(ctx, ws) {
 		return 0, store.BandPage{}, false
 	}
-	p, err := s.st.BandPageOf(r.Context(), ws)
-	if err != nil || !p.Public.On || s.st.ModHidden(r.Context(), "band", ws) { // beheer hid the band after a report: its public pages go too
-		notFoundPage(w)
+	p, err := s.st.BandPageOf(ctx, ws)
+	if err != nil || !p.Public.On || s.st.ModHidden(ctx, "band", ws) { // beheer hid the band after a report: its public pages go too
 		return 0, store.BandPage{}, false
 	}
 	return ws, p, true
@@ -382,8 +388,10 @@ func (s *server) publicICS(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				continue
 			}
-			e.Note, e.SetlistName, e.Setlist, e.CreatedBy, e.Creator = "", "", 0, "", 0 // never notes, setlists or who planned it
-			evs = append(evs, e)
+			// Project the same approved fields as the public page. Fetching
+			// the sequence must never bring back an unshared planner place.
+			evs = append(evs, store.Event{ID: g.Event, Day: g.Day, Part: g.Part, Start: g.Start, Place: g.Place,
+				State: "bevestigd", Kind: "optreden", Rev: e.Rev, UpdatedAt: e.UpdatedAt})
 		}
 	}
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")

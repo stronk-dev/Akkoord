@@ -171,5 +171,51 @@ try {
   await L.click('#vAfspraak [data-fase=erna]');
   // K27 step 2: the costs are part of the one Afronden on the evening's page.
   check(await L.until(`return document.querySelector('#vAfspraak [data-b=afronden] [data-wbw="${ev.id}"] .wbwx')?.textContent.includes('Pizza na de jam')`, 10000), 'planner: the event shows its Kosten');
+  // One receipt, one ledger. The public jam's guests do not see its host's ledger.
+  const costs=`#vAfspraak [data-b=afronden] [data-wbw="${ev.id}"] `;
+  await L.click(costs+'[data-w=new]');
+  await L.type(costs+'[name=description]','Huur mengpaneel');
+  await L.type(costs+'[name=amount]','39,50');
+  for(const [w,h] of [[1440,900],[390,844]]){
+    await L.size(w,h);
+    await L.click(costs+'[name=pot][value="1"]');
+    check(await L.until(`const f=document.querySelector('${costs}.wbwform');
+      return f && f.scrollWidth<=f.clientWidth+1 && f.querySelectorAll('.wbwroute input').length===2 &&
+        f.querySelector('[data-privacy]').textContent.includes('Bandleden')&&!f.querySelector('.wbwsplit').offsetWidth`),
+      'a band cost has one destination and no personal split at '+w);
+    if(SHOTS){await L.ev(`document.querySelector('${costs}.wbwform').scrollIntoView({block:'center'})`); await L.shot(SHOTS+'/gig-cost-'+w+'.png')}
+    await L.click(costs+'[name=pot][value="0"]');
+    check(await L.ev(`const f=document.querySelector('${costs}.wbwform');return f.elements.amount.value==='39,50'&&
+      f.elements.description.value==='Huur mengpaneel'&&!!f.querySelector('.wbwsplit').offsetWidth`),'switching back retains the exact receipt at '+w);
+  }
+  await L.click(costs+'[name=pot][value="1"]');
+  await L.click(costs+'.wbwform button.pri');
+  const present=`const row=document.querySelector('${costs}[data-booked]');return row?.textContent.includes('in de pot')&&row.textContent.includes('Huur mengpaneel')&&row.textContent.includes('39,50')`;
+  check(await L.until(present),'the gig keeps its in de pot line');
+  await L.go(`/b/${W}/afspraak/${ev.id}?fase=erna#afronden`);
+  check(await L.until(present),'the ledger line survives reloading the evening');
+  const at=`/api/wbw/events/${ev.id}`;
+  const posted=(await call(L,'GET',at)).j;
+  check(posted.pot_costs?.length===1&&!posted.expenses.some(x=>x.description==='Huur mengpaneel'),'only one cost, outside the private advances');
+  check(!(await call(S,'GET',at)).j.pot_costs,'attending musicians in another band cannot see the host ledger');
+  await L.go(`/b/${W}/band/pot`);
+  await L.until(`return !!document.querySelector('[data-p=new][data-kind=kosten]')`);
+  await L.click('[data-p=new][data-kind=kosten]');
+  await L.type('#potForm [name=event]',String(ev.id));
+  check(await L.until(`const n=potForm.querySelector('[data-cost-note]');return !n.hidden&&
+    n.textContent.includes('Huur mengpaneel')&&n.textContent.includes('Pizza na de jam')`),'Pot shows this member’s existing gig costs and visible advances');
+  await L.type('#potForm [name=description]','huur mengpaneel');
+  await L.type('#potForm [name=amount]','39.50');
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await L.size(w,h);
+    check(await L.ev(`const n=potForm.querySelector('[data-cost-note]');
+      return n.innerText.includes('Staat dit er al?') && n.scrollWidth<=n.clientWidth+1 && !potForm.checkValidity()`),
+      'a matching cost needs explicit confirmation at '+w);
+  }
+  await L.click('#potForm [data-cost-confirm]');
+  check(await L.ev(`return potForm.querySelector('[data-cost-confirm]').checked`),'a separate equal receipt is still possible');
+  await L.type('#potForm [name=event]','0');
+  check(await L.ev(`return potForm.querySelector('[data-cost-note]').hidden && !potForm.querySelector('[data-cost-confirm]').required`),
+    'no warning follows the cost to an unrelated evening');
   finish();
 } catch (e) { finish(e) }
