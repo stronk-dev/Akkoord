@@ -308,10 +308,12 @@ func TestAdminCancelLocalJob(t *testing.T) {
 	chunk(a, rec.ID, 0, data)
 	a.do("POST", "/api/recordings/"+itoa(rec.ID)+"/complete", nil, &rec)
 	var id int64
-	waitFor(t, "a running job", func() bool {
+	// Only the fake ffmpeg honours slow. The preceding ffprobe can finish
+	// between observing its ID and sending the cancel request.
+	waitFor(t, "the running waveform job", func() bool {
 		jobs.mu.Lock()
 		defer jobs.mu.Unlock()
-		if jobs.cur != nil {
+		if jobs.cur != nil && jobs.cur.Recording == rec.ID && jobs.cur.Kind == "peaks" {
 			id = jobs.cur.ID
 		}
 		return id != 0
