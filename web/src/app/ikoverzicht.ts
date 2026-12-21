@@ -157,7 +157,17 @@ const CSS = `
   #ikOverview .ovband{display:grid;grid-template-columns:fit-content(45%) minmax(0,1fr);overflow-wrap:anywhere}
 }
 #ikOverview .ovwait{margin:0;font-size:16px}
-#ikOverview .ovwait a{font-weight:600}
+#ikOverview .ovwait a{display:flex;align-items:center;min-height:48px;line-height:1.35;color:var(--ink);font-weight:600;text-decoration:none}
+#ikOverview .ovwait a:hover{text-decoration:underline}
+#ikOverview .ovActions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
+#ikOverview #ovWeek{max-width:none;min-width:0;margin:0}
+#ikOverview #ovWeek>summary{cursor:pointer;line-height:48px}
+@container overview (min-width:880px){
+  #ikOverview .ovActions{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  #ikOverview .ovActions:has(#ikCrew){grid-template-columns:repeat(3,minmax(0,1fr))}
+  #ikOverview .ovActions:has(#ovWeek[open]){grid-template-columns:repeat(2,minmax(0,1fr))}
+  #ikOverview #ovWeek[open],#ikOverview .ovActions:not(:has(#ikCrew)):has(#ovWeek[open]) .ovwait{grid-column:1/-1}
+}
 `;
 let styled = false;
 let render = 0;
@@ -186,8 +196,8 @@ export async function showOverview(root: HTMLElement, list: (o?: Overzicht) => s
     <p class="small">${esc(tn('ov.assigned',m.duties))} · ${esc(t('ov.busy',{n:m.running}))} · ${esc(m.free==null?t('ov.noFree'):t('ov.free',{size:bytes(m.free)}))}</p>
     ${m.can_stop?'':'<p class="small">'+esc(t('ov.transfer'))+'</p>'}
   </section>`).join('');
-  root.innerHTML = kop({ pic, title: me.name, context: contextLine(o.bands), summary: sum.text, kind: sum.kind }) + machines + list(o) + crew + tiles(tilesOf(o)) + wait
-    + '<details id="ovWeek" class="tkpanel"><summary>Mijn weekoverzicht</summary><div id="ovWeekBody"></div></details>';
+  root.innerHTML = kop({ pic, title: me.name, context: contextLine(o.bands), summary: sum.text, kind: sum.kind }) + machines + list(o) + tiles(tilesOf(o)) + '<div class="ovActions">' + crew + wait
+    + '<details id="ovWeek" class="tkpanel"><summary>Mijn weekoverzicht</summary><div id="ovWeekBody"></div></details></div>';
   root.querySelector('#ikCrew')?.addEventListener('click', myCrew);
   if(o.card?.on){
     const live=document.createElement('span');

@@ -200,6 +200,19 @@ export function settingsCss() {
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .ikset .snone{padding:10px 0}
 .ikset.filtering .ikjump{visibility:hidden}
+/* Changes to the action label must not move the value column between
+   neighbouring account or preference rows. Both sign-in options remain
+   in reading order when there is room to compare them side by side. */
+#ikGroups{container:settings-groups / inline-size}
+@container settings-groups (min-width:820px){
+  #ikGroups .srhead{grid-template-columns:minmax(0,42%) minmax(0,1fr) fit-content(40%)}
+  #ikGroups .srow.local .srhead{grid-template-columns:minmax(0,calc(42% - 7px)) minmax(0,1fr) fit-content(40%)}
+  #ikGroups #aSignin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px}
+  #ikGroups #aSignin>.accountBox{align-content:start;margin:0}
+  #ikGroups #aSignin>:is(#accountRecoveryGuide,#secList){grid-column:1/-1}
+  #ikGroups #pwForm .field-pair{align-items:end}
+  #ikGroups #pwForm input:not([type=checkbox]){min-height:44px}
+}
 @media (max-width:720px){
   .iksetbody{grid-template-columns:minmax(0,1fr)}
   .ikjump{position:static;gap:0}
