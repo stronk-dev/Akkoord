@@ -40,7 +40,16 @@ const fake=()=>{
   window.edges=[];
   window.fetch=(input,init)=>{
     const u=new URL(input.url||input,location.href);
-    if(u.origin===location.origin)return fetchSameOrigin(input,init);
+    if(u.origin===location.origin){
+      // Simulate transient responses only on the viewer's status read.
+      // Grants, mutations, event settings and permissions remain real.
+      const state=sessionStorage.getItem('fixtureSignal');
+      if(state&&/\/live\/streams\/\d+$/.test(u.pathname)){
+        if(state==='down')return Promise.resolve(new Response('{}',{status:503}));
+        return fetchSameOrigin(input,init).then(async r=>r.ok?Response.json({...await r.json(),state}):r);
+      }
+      return fetchSameOrigin(input,init);
+    }
     if(!['ingest.test','playback.test'].includes(u.hostname))throw Error('unexpected external request');
     if(init.method==='POST')window.edges.push({host:u.hostname,token:u.searchParams.has('fwjwt'),offset:u.searchParams.get('startunix'),sound:u.searchParams.has('video'),safe:init.credentials==='omit'&&init.referrerPolicy==='no-referrer'&&init.headers['Content-Type']==='application/sdp'});
     return Promise.resolve(new Response('v=0',{status:201,headers:{Location:'/session'}}));
@@ -86,6 +95,10 @@ try{
     check(await a.until(`return !document.querySelector('.bc [data-start]')?.disabled&&window.constraints?.video?.height?.max===720`),w+' single 720p source');
     check(await a.ev(`return !document.querySelector('.bc [name=record]').checked&&document.querySelector('.bc [name=chat]').checked&&document.querySelector('.bc [name=device]').checked&&document.querySelector('.bc [name=audience]').value==='band'`),w+' audience, chat and recording defaults');
     await shot(a,'before',w);
+    check(await fit(a,'.bc .bc-layout'),w+' live preparation fits');
+    await a.ev(`document.documentElement.dataset.theme='${theme==='dark'?'light':'dark'}'`);
+    check(await fit(a,'.bc .bc-layout'),w+' alternate theme fits');
+    await a.ev(`document.documentElement.dataset.theme='${theme}'`);
     await a.click('.bc [name=record]');
     check(await a.ev(`return document.querySelector('.bc [name=session]').checked`),w+' rehearsal selected for session recording');
     await a.click('.bc [data-start]');
@@ -94,7 +107,7 @@ try{
     check(await fit(a,'.bc-air .bc-stage')&&await a.ev(`const b=document.querySelector('.bc-air [data-stop]').getBoundingClientRect();return b.height>=56&&b.bottom<=innerHeight+1`),w+' stop is large and visible');
     await shot(a,'broadcast',w);
     await hold(a,false);
-    check(await visible(a,'.bc-air [data-stop]'),w+' short press never stops the broadcast');
+    check(await visible(a,'.bc-air [data-stop]')&&(await a.text('.bc-air [data-info]')).includes('Houd vast'),w+' short press explains hold to stop');
     await a.click('.bc-air [data-audio]');
     check(await a.until(`return document.querySelector('.bc-air video').srcObject.getVideoTracks().length===0&&document.querySelector('.bc-air video').srcObject.getAudioTracks()[0].readyState==='live'`),w+' audio survives camera stop');
     await a.click('.bc-air [data-mark]');
@@ -121,6 +134,16 @@ try{
     check(await visible(b,'.bc [data-range=from]'),w+' private clip selection');
     await b.click('.bc [data-save]');
     check(await b.until(`return (await (await fetch('/api/live/streams/${id}')).json()).moments.some(m=>m.from<m.to)`),w+' selection saved separately from the owner’s mark');
+    if(w===390){
+      for(const [state,line] of [['starting','Binnenkort live'],['interrupted','even weg'],['down','elke minuut']]){
+        await b.ev(`sessionStorage.setItem('fixtureSignal','${state}')`);
+        await b.go('/live/'+id);
+        check(await b.until(`return document.querySelector('#vLive [data-cover]')?.textContent.includes('${line}')&&!window.edges.length`),w+' honest viewer state for '+state);
+      }
+      await b.ev(`sessionStorage.removeItem('fixtureSignal')`);
+      await b.go('/live/'+id);
+      check(await visible(b,'#vLive [data-unmute]'),'viewer recovers');
+    }
     await hold(a,true);
     check(await a.until(`return !document.querySelector('.bc-air[open]')`,10000),w+' deliberate hold ends the show');
     check(await b.until(`return document.querySelector('#vLive [data-controls]')?.hidden&&document.querySelector('#vLive [data-cover]')?.textContent.includes('Afgelopen')`,11000),w+' viewer sees end, not a stale picture');

@@ -30,7 +30,7 @@ export const base='/api/live/streams';
 export const path=(id:number)=>base+'/'+id;
 export type Status={
   id:number; state:string; record:boolean; chat:boolean; started:number; event:number;
-  title:string; now:number; audience:string; trial?:boolean; viewers?:number;
+  title:string; owner?:boolean; now:number; audience:string; trial?:boolean; viewers?:number;
   moments?:Moment[]; signal?:boolean; budget?:{hours:number;seconds:number};
 };
 export function sheet(title:string,kind:'page'|'panel',markup:string,busy=()=>false){
@@ -51,7 +51,9 @@ export function hold(b:HTMLButtonElement,stop:()=>void){
   const cancel=()=>{
     if(!timer)return;
     clearTimeout(timer);timer=0;b.classList.remove('holding');
-    toast(txt('live.hold'));
+    const line=b.closest('.bc-stage')?.querySelector('[data-info]');
+    if(line)line.textContent=txt('live.hold');
+    else toast(txt('live.hold'));
   };
   b.onpointerdown=e=>{
     if(!e.isPrimary||e.button!==0)return;
@@ -72,7 +74,10 @@ export async function mark(status:Status,at:number,b:HTMLButtonElement){
   const res=await api('POST',path(status.id)+'/moments',m,true);
   b.disabled=false;
   if(res.ok)status.moments.push(m);
-  toast(res.ok?txt('live.marked'):txt('live.notSaved'));
+  const message=txt(res.ok?'live.marked':'live.notSaved');
+  const line=b.closest('.bc-stage')?.querySelector('[data-info]');
+  if(line)line.textContent=message;
+  else toast(message);
 }
 export function clip(s:Status,at:number){
   if(!s.moments)return;
