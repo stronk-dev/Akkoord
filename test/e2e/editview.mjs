@@ -261,7 +261,10 @@ try {
   const beforeKey=await revs(A,sample.id);
   await A.click(hint);
   check(await A.until(`return (await (await fetch('/api/songs/${sample.id}')).json()).body===${JSON.stringify('Key: Am\n'+keyless)}`,8000),'accepting saves only the chosen key');
-  check((await revs(A,sample.id)).length===beforeKey.length+1,'the accepted key has a revision');
+  const afterKey=await revs(A,sample.id);
+  check(afterKey.length===beforeKey.length+1 && afterKey[0].label==='Toonsoort Am' &&
+    afterKey[0].id!==beforeKey[0].id && afterKey[1].id===beforeKey[0].id,
+    'accepting the key adds a labelled revision and preserves the keyless edit', afterKey.slice(0,2));
   await A.go(`/setlijsten/${list.id}`);
   check(await A.until(`return document.querySelector('#lItems .slotKey')?.textContent.trim()==='Am'`),'the set now displays the chosen key');
   finish();
