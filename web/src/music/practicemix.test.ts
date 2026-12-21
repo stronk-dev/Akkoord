@@ -87,3 +87,15 @@ test('levels follow generated instruments and uploaded track identities without 
   assert.equal(next.preset(),'mix');
   assert.ok(!JSON.stringify([...db.values.values()]).includes('private'));
 });
+
+test('first worklist visit starts at 80% without overwriting an explicit speed or changing ordinary listening',()=>{
+  const db=device();
+  const p=practiceMix(db,'1.2',3,45);
+  assert.equal(p.rate('song',speeds,.8),.8);
+  assert.equal(p.rate('song',speeds),1);
+  assert.equal(db.values.size,0);
+  p.rememberRate('song',1);
+  assert.equal(p.rate('song',speeds,.8),1);
+  p.rememberRate('song',.75);
+  assert.equal(p.rate('song',speeds,.8),.75);
+});

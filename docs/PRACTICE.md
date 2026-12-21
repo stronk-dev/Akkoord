@@ -359,6 +359,25 @@ The member decides what to practise. A band assignment lives on Leerlijst. A son
 - The identity of an open item includes its source, section, optional part key and optional change. Repeated adds return the open item. Existing notes and unscoped items survive. A private part label and instrument snapshot still explains the original goal after reassignment. Finished items retain their order and date in history.
 - A session walks the visible open list first, then the next gig in set order with its capo and transposition. It keeps intentional repeats within a set. You can choose just one source. Use the existing trainer and its drill logging. Skip and pause leave every checkbox alone. A tab-local cursor stores only identifiers scoped to this membership. Resuming resolves the current material again. A missing source can be skipped.
 
+### Practising a part at home
+
+A song title on the worklist, including **Leren voor …**, opens Meespelen
+ready to play. The player fetches the authorised reference and the current
+timing again. It loops the named section, or the first performed section
+for a whole song. A missing section needs a new choice. Without a reference,
+the player offers its source picker, including the metronome. Opening the
+worklist never starts a provider or a private recording automatically.
+
+The work item's instrument takes priority over current assignments and
+profile settings. Where stems exist, the matching part is muted. Guitars,
+keyboards and other remaining instruments share a single stem. A message
+explains when the listener gets that combined mute or the whole take.
+The click follows the set tempo and the playback clock. Playback starts
+at 80% unless the member has already chosen a speed. The worklist never
+overwrites the normal mix or speed. Singers with lyrics get Meezingen in
+their personal key. The set's transpose and capo belong to performance.
+The separate change trainer stays available for chord drills.
+
 ### Reconnecting after practice
 
 Migration 0069 preserves existing task IDs, notes and completion times. The offline library includes the signed-in member's last practice snapshot under the same access checks as the song library. Worklist actions are stored in a queue per band and member. The client posts each intent to `/api/practice/work/sync` in order. The server verifies the owner header and current permissions. A successful write and its per-member receipt commit together. Retrying after a lost response returns the current item. Later actions against temporary local IDs are remapped after the add succeeds.

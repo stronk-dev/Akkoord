@@ -53,8 +53,8 @@ export function practiceMix(db:Storage, member:string, song=0, recording=0) {
     choose(preset:PartPreset) {
       if (enabled && valid(preset)) db.store(key,{...read(),preset});
     },
-    rate(context:PlayContext, rates:number[]) {
-      const value=enabled ? db.load<number>(speed,1) : 1;
+    rate(context:PlayContext, rates:number[], initial=1) {
+      const value=enabled ? db.load<number>(speed,initial) : initial;
       return resolvePlay({context,source:'audio',rates,member:{speed:Number.isFinite(value) ? value : 1}}).speed ?? 1;
     },
     rememberRate(context:PlayContext, value:number) {

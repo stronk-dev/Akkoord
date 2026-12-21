@@ -100,7 +100,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
   `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`, `leider-song-part`
 - **1.3 Oefenen** · `lid-practise`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`, `lid-drill`,
   `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`,
-  `inv-learn`, `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`, `inv-reference`,
+  `inv-learn`, `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`, `inv-practice-part`, `inv-reference`,
   `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note`, `lid-song-work`,
   `inv-loop-next`
 - **1.4 Klaar** · `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`,
