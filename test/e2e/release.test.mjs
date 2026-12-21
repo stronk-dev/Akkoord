@@ -43,10 +43,21 @@ test('release refreshes README images only when their inputs changed', t => {
   commit('testdata/songs/zomerregen.txt', 'Title: Zomerregen');
   assert.match(plan(), /^refresh: 1 /);
 
+  // Go reports failed assertions on stdout. Preserve them even when the
+  // nested make writes its own generic error to stderr.
+  commit('docs/CHANGELOG.md', '## Onuitgebracht\n\n- Test change\n');
+  commit('Makefile', '.PHONY: test\ntest:\n\t@echo "--- FAIL: TestReleaseExample"\n\t@exit 1\n');
+  const before = git('rev-parse', 'HEAD');
+  const failed = spawnSync('sh', ['deploy/release.sh'], { cwd: root, encoding: 'utf8' });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout + failed.stderr, /--- FAIL: TestReleaseExample/);
+  assert.equal(git('rev-parse', 'HEAD'), before);
+  assert.equal(git('status', '--porcelain'), '');
+  assert.equal(git('tag', '--list'), '');
+
   // The runner stub fails before any image is installed. Exercise the
   // actual release command with a no-op test target in this private fixture.
   commit('Makefile', '.PHONY: test\ntest:\n\t@true\n');
-  commit('docs/CHANGELOG.md', '## Onuitgebracht\n\n- Test change\n');
   commit('test/e2e/remote.sh', 'test "$1" = gallery || exit 12\nif [ "$FAILURE" = 75 ]; then exit 75; fi\necho "FAIL scene-phone-dark.png: missing event" >&2\nexit 1\n');
   const head = git('rev-parse', 'HEAD');
   for (const status of [75,1]) {

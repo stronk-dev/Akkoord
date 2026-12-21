@@ -37,7 +37,7 @@ body=$(awk '/^## Onuitgebracht/{on=1;next} on&&/^## /{exit} on' "$cl" | sed '/^[
 day=$(date +%Y.%m.%d); tag="v$day"; n=2
 while git rev-parse -q --verify "refs/tags/$tag" >/dev/null; do tag="v$day.$n"; n=$((n+1)); done
 echo "release: testing before $tag"
-make test >/dev/null || { echo "release: make test failed" >&2; exit 1; }
+make test || { echo "release: make test failed" >&2; exit 1; }
 if [ "${RELEASE_E2E:-}" = 1 ]; then make e2e || { echo "release: make e2e failed" >&2; exit 1; }; fi
 plan=$(shots_plan)
 echo "release: README images: $plan"
