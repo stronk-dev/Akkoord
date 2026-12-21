@@ -1562,7 +1562,7 @@ ${n.join(`
 #alignDlg .grp button{min-width:44px;min-height:44px;justify-content:center}
 #alignDlg .grp input{min-height:44px}
 #alignDlg .grp b{overflow-wrap:anywhere;white-space:normal}
-#alignDlg .alLines{min-height:0;max-height:36dvh;display:grid;align-content:start;grid-template-columns:minmax(0,1fr);gap:4px;flex:1 0 8em;overflow:auto;scrollbar-gutter:stable}
+#alignDlg .alLines{min-height:0;grid-auto-rows:max-content;max-height:36dvh;display:grid;align-content:start;grid-template-columns:minmax(0,1fr);gap:4px;flex:1 0 8em;overflow:auto;scrollbar-gutter:stable}
 .alLines button{display:grid;gap:6px;grid-template-columns:minmax(0,1fr);text-align:left;font:clamp(14px,1.2vw,18px)/1.35 ${oR};white-space:pre;min-height:44px;padding:8px;background:transparent;border-color:transparent}
 .alLines .alPreview{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 .alPreview b,.alPreview span{display:block}
@@ -11664,7 +11664,7 @@ dialog.bc-edit[open]{--ov-width:580px}
 .bc-stat span:empty{display:none}
 .bc-stage [data-seek] input{width:100%;min-height:38px}
 .bc-stage .bc-keys{display:flex;gap:8px}
-.bc-stage .bc-keys button{min-height:58px;min-width:0;flex:1;padding:8px;font-size:16px}
+dialog.bc-air .bc-stage .bc-keys button{min-height:58px;min-width:0;flex:1;padding:8px;font-size:16px}
 .bc-stage [data-stop]{background:#9e2039;color:white;touch-action:none;user-select:none;-webkit-user-select:none}
 .bc-stage [data-stop].holding{background:linear-gradient(#761428,#761428) no-repeat #9e2039;animation:bcStop 1s linear forwards}
 @keyframes bcStop{from{background-size:0 100%}to{background-size:100% 100%}}
@@ -11692,7 +11692,7 @@ dialog.bc-air[open]{--ov-width:1440px}
   .bc-air .bc-stage .bc-main{flex:2;min-height:0}
   .bc-air .bc-chat{flex:1}
   .bc-air .bc-keys{display:flex;flex-direction:column;width:130px}
-  .bc-air .bc-keys button{min-height:52px;font-size:14px}
+  dialog.bc-air .bc-stage .bc-keys button{min-height:52px;font-size:14px}
   .bc-stat{font-size:14px;gap:6px}
 }
 `;var Jm;function jIe(){x("vAfspraak").after(Object.assign(document.createElement("div"),{id:"vLive",className:"view"})),document.head.append(Object.assign(document.createElement("style"),{textContent:$Ie})),Me("me",()=>{Jm?.who!==Y()&&Jm?.destroy()})}function SIe(e){if(Jm&&(Jm.who!==Y()||e&&e!==Jm.id||!I.me)&&Jm.destroy(),!e||!I.me){Jm?.dock(!0);return}document.title=Oe("live.watch")+" · Akkoord",Jm||(Jm=Ypt(e)),Jm.dock(!1)}function Ypt(e){let t=x("vLive"),n=Hd(e),a=Y();t.innerHTML=`<div class="bc-stage">
