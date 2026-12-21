@@ -438,6 +438,12 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
 
   // ---------- the changes ----------
 
+  // A new divider is the only difference on these rows. Keep the words
+  // directly under the chords so the player can check the anchor by eye.
+  function compactPair(c: Change) {
+    return c.paired && editing !== c.id && !edited.has(c.id);
+  }
+
   function block(c: Change): string {
     const on = taken(c, chosen), decided = chosen.has(c.id), own = edited.get(c.id);
     const old = c.before.map(l => `<del>${esc(l.replace(/\r$/, ''))}</del>`).join('\n');
@@ -445,6 +451,16 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const gone = !lines.length;
     const neu = own ? lines.map(l => `<ins>${esc(l.replace(/\r$/, ''))}</ins>`).join('\n') : lines.map((l, i) => `<ins>${lines === c.after ? newLine(c, i, l.replace(/\r$/, '')) : esc(l.replace(/\r$/, ''))}</ins>`).join('\n');
     const what = WHAT[c.kind] + (c.section < 0 && c.kind === 'lyrics' ? ` ${uiText('uiLiedjes.nieuw')}` : '');
+    if (compactPair(c)) {
+      const cls = `fch fpair ${on ? 'on' : 'off'}${decided ? ' decided' : ''}${matches(c) ? '' : ' dim'}${c.tool ? ' ftool' : ''} lv-Nakijken k-bars`;
+      const label = `${what} · ${c.where} · ${uiText('align.line')} ${c.from+1}`;
+      return `<div class="${cls}" data-id="${esc(c.id)}" data-row="${c.from}">
+        <button type="button" class="fpick" role="checkbox" aria-checked="${on}" ${on ? 'data-leave' : 'data-take'}>
+          <span class="fbox" aria-hidden="true">${on ? icon('check') : ''}</span>
+          <span class="fpairlines"><span class="fnew">${newLine(c, 0, lines[0].replace(/\r$/, ''))}</span>${esc(rows[c.to].replace(/\r$/, ''))}</span>
+        </button>
+        <button type="button" class="sm" data-adjust aria-label="${uiAttribute('setlist.edit')} · ${esc(label)}">${icon('pencil')}</button></div>`;
+    }
     const from = c.source ? ` ${uiText('uiLiedjes.uit2')} ${esc(c.source)}` : '';
     const edit = editing === c.id
       ? `<textarea class="fedit" rows="${Math.min(12, lines.length + 1)}" aria-label="${esc(what)} aanpassen" spellcheck="false">${esc(lines.map(l => l.replace(/\r$/, '')).join('\n'))}</textarea><div class="fopt"><button type="button" class="sm pri" data-edit-done>${labelText('runband.finish')}</button><button type="button" class="sm" data-edit-cancel>${uiText('firstsub.cancel')}</button>${own ? `<button type="button" class="sm" data-edit-reset>${uiText('uiLiedjes.voorstelTerug')}</button>` : ''}</div>`
@@ -484,7 +500,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
       const here = (at.get(i) ?? []).sort((a, b) => (a.from === a.to ? 0 : 1) - (b.from === b.to ? 0 : 1));
       for (const c of here) { flush(); h += block(c) }
       const repl = here.find(c => c.to > c.from);
-      if (repl) { i = repl.to - 1; continue }
+      if (repl) { i = compactPair(repl) ? repl.to : repl.to - 1; continue }
       if (i === rows.length) break;
       const sec = secAt.get(i);
       if (sec !== undefined) {
@@ -517,7 +533,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
       `<label class="fscope"><span class="small">${uiText('uiLiedjes.deel')}</span><select id="fScope" aria-label="${uiAttribute('uiLiedjes.alleenEenDeel')}">${scopeOptions()}</select></label></div>`) +
       (staleNote ? `<div class="banner fstale" role="alert">${icon('warn')} ${uiText('uiLiedjes.iemandAndersHeeftDitLiedje')} <button class="sm pri" data-retry>${uiText('uiLiedjes.opnieuwOpDeNieuwsteVersie')}</button></div>` : '') +
       `<p class="small fplan">${plan()}</p>` +
-      (n.all && !toolOnly ? `<div class="fnav"><span class="fchips" role="group" aria-label="${uiAttribute('uiLiedjes.soortWijziging')}">${chip('all', uiText('talk.all'), n.all)}${chip('bars', 'Maatstrepen', n.bars)}${chip('chords', uiText('cover.chords'), n.chords)}${chip('lyrics', uiText('songs.textTab'), n.lyrics)}${chip('field', 'Velden', n.field)}${chip('check', 'Nakijken', n.check)}</span><span class="sp"></span>` +
+      (n.all && !toolOnly && !p.changes.every(c => c.paired) ? `<div class="fnav"><span class="fchips" role="group" aria-label="${uiAttribute('uiLiedjes.soortWijziging')}">${chip('all', uiText('talk.all'), n.all)}${chip('bars', 'Maatstrepen', n.bars)}${chip('chords', uiText('cover.chords'), n.chords)}${chip('lyrics', uiText('songs.textTab'), n.lyrics)}${chip('field', 'Velden', n.field)}${chip('check', 'Nakijken', n.check)}</span><span class="sp"></span>` +
         `<button class="sm fstep" data-nav="-1" aria-label="${uiAttribute('uiLiedjes.vorigeWijziging')}" data-tip="${uiAttribute('uiLiedjes.vorigeWijzigingK')}">${icon('up')}</button><button class="sm fstep" data-nav="1" aria-label="${uiAttribute('uiLiedjes.volgendeWijziging')}" data-tip="${uiAttribute('uiLiedjes.volgendeWijzigingEerstWatJe')}">${icon('down')}</button></div>` : '') +
       `</div>${cardsHtml()}<div class="fdoc">${doc()}</div>${keptList()}`;
   }
@@ -538,9 +554,9 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const c = seq[cursor];
     const el = root.querySelector<HTMLElement>(`[data-id="${CSS.escape(c.id)}"]`);
     el?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-    el?.querySelector<HTMLElement>(taken(c, chosen) ? '[data-take]' : '[data-leave]')?.focus({ preventScroll: true });
+    el?.querySelector<HTMLElement>(compactPair(c) ? '.fpick' : taken(c, chosen) ? '[data-take]' : '[data-leave]')?.focus({ preventScroll: true });
   }
-  const focusIn = (id: string, sel: string) => root.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"] ${sel}`)?.focus({ preventScroll: true });
+  const focusIn = (id: string, sel: string) => root.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"] :is(${sel},.fpick)`)?.focus({ preventScroll: true });
   /** After a source came in: the first change of it, else its card. */
   function landOn(kind: Card) {
     const first = p.changes.find(c => c.kind === kind);
@@ -710,6 +726,13 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const rowEl = o.rowTap && !t.closest('button,select,input,textarea,a,label,summary') ? t.closest<HTMLElement>('[data-row]') : null;
     if (rowEl && o.rowTap!(+rowEl.dataset.row!)) return;
     const ch = t.closest<HTMLElement>('[data-id]');
+    const pick = t.closest<HTMLButtonElement>('.fpick');
+    if (pick && ch) {
+      if (!toolOnly && o.rowTap?.(+ch.dataset.row!)) return;
+      decide([ch.dataset.id!], pick.dataset.take !== undefined);
+      focusIn(ch.dataset.id!, '.fpick');
+      return;
+    }
     if (t.closest('[data-take]') && ch) { decide([ch.dataset.id!], true); focusIn(ch.dataset.id!, '[data-take]'); return }
     if (t.closest('[data-leave]') && ch) { decide([ch.dataset.id!], false); focusIn(ch.dataset.id!, '[data-leave]'); return }
     if (t.closest('[data-adjust]') && ch) { editing = ch.dataset.id!; draw(); root.querySelector<HTMLTextAreaElement>('.fedit')?.focus(); return }

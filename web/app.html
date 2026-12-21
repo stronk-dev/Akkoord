@@ -685,6 +685,16 @@ textarea#src.tooling{cursor:crosshair;caret-color:transparent}
 .fillpane .fch.off del{text-decoration:none;color:var(--ink)}.fillpane .fch.off ins{color:var(--mut);font-weight:400;text-decoration:line-through dashed}
 .fillpane .fold+.fnew{margin-top:2px}
 .fillpane .fqb{outline:1.5px dashed #a67d00;outline-offset:-1px;border-radius:2px}
+.fillpane .fch.fpair{display:flex;align-items:center;gap:4px;padding:2px 4px;margin:3px 0;border:1px solid var(--line);background:var(--bg)}
+.fillpane .fpair.on{border-color:var(--sup);background:color-mix(in srgb,var(--sup) 6%,var(--bg))}
+.fillpane .fpick{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:6px;border:0;background:transparent;text-align:left;color:var(--ink)}
+.fillpane .fbox{flex:none;display:grid;place-items:center;width:20px;height:20px;border:1px solid var(--mut);border-radius:5px}
+.fillpane .on .fbox{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.fillpane .fpairlines{min-width:0;overflow:auto;white-space:pre;font:14px/1.5 var(--mono,ui-monospace,Menlo,monospace)}
+.fillpane .fpair .fnew{display:block;color:var(--acc);font-weight:700}
+.fillpane .fpair [data-adjust]{padding:4px;min-width:40px;min-height:44px;background:transparent;border:0}
+#vSongs.trying #edSaved{display:none}
+@media(max-width:600px){#tryBar{gap:6px;padding:6px}#tryBar #tryT{font-size:12px;line-height:1.25}#tryBar button{padding-inline:8px;min-height:44px}}
 .fillpane .fnone{display:flex;gap:6px;align-items:center;color:var(--mut)}
 .fillpane .fkept{padding:0 12px 12px;color:var(--mut)}.fillpane .fkept ul{margin:4px 0;padding-left:18px}
 .fillpane .fstale{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
