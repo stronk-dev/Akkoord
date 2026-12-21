@@ -1,4 +1,4 @@
-import { api, app, esc, toast } from './core.ts';
+import { formDialog, api, app, esc, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { reportButton } from './report.ts';
 import type { Release } from './releases.ts';
@@ -34,7 +34,7 @@ export async function recommend(x: Release, done: (sent: boolean) => void) {
   const active = owners.findIndex(o => o.band && o.band === app.me?.workspace.id);
   if (active > 0) owners.unshift(...owners.splice(active, 1));
   if (!owners.length) return toast('Je kunt deze uitgave nu niet aanraden.');
-  const d = document.createElement('dialog');
+  const { dialog: d, show: showForm } = formDialog('ask');
   d.className = 'dlg'; d.id = 'recDlg'; d.setAttribute('aria-labelledby', 'recDlgTitle');
   const label = (o: RecOwner) => (o.card ? 'Muzikant · ' : 'Band · ') + esc(o.name);
   d.innerHTML = `<form id="recForm"><h2 id="recDlgTitle">${esc(fresh.j.title)} aanraden</h2>
@@ -77,5 +77,5 @@ export async function recommend(x: Release, done: (sent: boolean) => void) {
     toast(sent ? 'Aanbeveling ingetrokken.' : 'Aangeraden door ' + o.name + '.');
   };
   d.onclose = () => d.remove();
-  paint(); d.showModal();
+  paint(); showForm();
 }

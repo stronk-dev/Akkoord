@@ -8,7 +8,7 @@
 // only, a short-lived access token it keeps in memory.
 
 import { t } from './i18n.ts';
-import { api, app, esc, nav, owner, toast, uid, modal, settings, setSetting, type ApiRes } from './core.ts';
+import { api, app, esc, nav, owner, toast, uid, modal, settings, setSetting, type ApiRes, formDialog } from './core.ts';
 import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { row, reveal } from './settingsui.ts';
@@ -205,7 +205,7 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
   const p = r.j, plan = playlistPlan(p.songs), made = p.playlist;
   const linked = p.state === 'linked';
   const back = document.activeElement as HTMLElement | null;
-  const d = document.createElement('dialog'), hid = 'dlg' + uid();
+  const { dialog: d, show: showForm } = formDialog('ask'), hid = 'dlg' + uid();
   d.className = 'dlg spdlg'; d.setAttribute('aria-labelledby', hid);
   const change = made ? diffText(playlistDiff(made.tracks, plan.tracks)) : '';
   d.innerHTML = `<form method="dialog"><h2 id="${hid}">${icon('listen')}<span>${made ? 'Bijwerken in Spotify' : 'Naar Spotify'}</span></h2>
@@ -262,7 +262,7 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
     out.textContent = j?.quota ? MSG.quota : j?.plek ? MSG.plek : j?.empty ? MSG.empty : res.status === 0 ? 'Geen verbinding.' : 'Geen verbinding met Spotify. Probeer het later.';
   };
   d.querySelector('form')!.onsubmit = e => { e.preventDefault(); if (d.querySelector('[data-sp-save]')) void save() };
-  d.showModal();
+  showForm();
   (d.querySelector<HTMLElement>('input[name=name]') ?? d.querySelector<HTMLElement>('.dlga .pri') ?? d.querySelector<HTMLElement>('[data-sp-close]'))?.focus();
 }
 

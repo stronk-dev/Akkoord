@@ -342,6 +342,14 @@ try {
   await B.click('#rMain [data-step=hub]');
   check(await B.until(`const r=await (await fetch('/api/recordings/${take.id}')).json();return r.aanhang&&r.hub&&document.querySelector('#rMain .lad-step.here')?.dataset.step==='hub'&&document.querySelector('#rMain .lad-step[data-step=aanhang]').classList.contains('on')`),
     'Hub chosen directly: the aanhang hears it too');
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await B.send('Page.bringToFront');
+    await B.size(w,h);
+    await B.ev(`const trigger=document.querySelector('#rMain [data-step=bandpagina]');trigger.focus();trigger.click()`);
+    check(await B.until(`const d=document.querySelector('#ladAsk[open][data-overlay=ask]');return !!d?.querySelector('.ovClose')?.offsetWidth&&d.contains(document.activeElement)`),w+' band page sharing question takes focus');
+    for(const type of ['keyDown','keyUp'])await B.send('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    check(await B.until(`return !document.querySelector('#ladAsk[open]')&&document.activeElement.matches('#rMain [data-step=bandpagina]')`),w+' Escape returns to the sharing step');
+  }
   await B.click('#rMain [data-step=bandpagina]');
   check(await B.until(`return document.getElementById('ladAsk')?.open&&/ingelogde bands/.test(ladAsk.textContent)`), 'Bandpagina asks first');
   await B.click('#ladAsk [data-lad=no]');

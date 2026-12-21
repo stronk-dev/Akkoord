@@ -35,7 +35,7 @@ import { eventPath } from './destinations.ts';
 // the edit document and the analysis. With ffmpeg on the server it also
 // renders, measures and makes a listening proxy.
 
-import { $, esc, api, app, owner, emit, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, full, dragWidth, nav, may, tier } from './core.ts';
+import { formDialog, $, esc, api, app, owner, emit, toast, actToast, undoToast, arm, clientId, load, store, on, inspector, inspectorOpen, bp, full, dragWidth, nav, may, tier } from './core.ts';
 import { versionList } from './versions.ts';
 import { icon } from './icons.ts';
 import { objectHead, proxyItem, type ObjectHead } from './objectpage.ts';
@@ -411,7 +411,7 @@ function bodyOf(r: Rec, withPeaks: boolean) {
 }
 // No stale base is retried implicitly. Escape always cancels.
 function reviewSource(c: Rec, other?: Rec): Promise<string> {
-  const d = document.createElement('dialog');
+  const { dialog: d, show: showForm } = formDialog('ask');
   d.className = 'rec-decision'; d.setAttribute('aria-labelledby', 'recDecision');
   const differences = (left: Rec, right: Rec) => {
     const names = new Set<string>();
@@ -429,8 +429,7 @@ function reviewSource(c: Rec, other?: Rec): Promise<string> {
   };
   const summary = (r: Rec) => `${esc(recTitle(r))} · ${esc(r.day)} · ${clock(r.duration)} · ${r.chapters.length} hoofdstukken`;
   d.innerHTML = `<form method="dialog">
-    <header><h2 id="recDecision">${other ? 'Twee versies van de opname' : 'Hele bron delen?'}</h2>
-    <button autofocus value="cancel" aria-label="Annuleren">${icon('x')}</button></header>
+    <h2 id="recDecision">${other ? 'Twee versies van de opname' : 'Hele bron delen?'}</h2>
     <p>${other ? 'Jouw bewerking · ' : ''}${summary(c)}</p>
     ${other ? `<p>Nieuwste versie · ${summary(other)}</p>${differences(c, other)}
       <p>Opnieuw opslaan vervangt de andere bewerkingen. Je kunt eerst je eigen wijzigingen als bestand bewaren.</p>
@@ -450,7 +449,7 @@ function reviewSource(c: Rec, other?: Rec): Promise<string> {
   document.body.append(d);
   return new Promise(resolve => {
     d.onclose = () => { d.remove(); resolve(d.returnValue) };
-    d.showModal();
+    showForm();
   });
 }
 let unresolved: Rec | null = null, replaced = 0;
@@ -1394,7 +1393,7 @@ function askLadder(r: Rec, i: number): Promise<boolean> {
   const back = document.activeElement as HTMLElement | null, s = STEPS[i];
   const who = hearers(k => STEPS.findIndex(x => x.k === k) <= i, r.band_page === 'public' && i >= 3);
   return new Promise(resolve => {
-    const d = document.createElement('dialog');
+    const { dialog: d, show: showForm } = formDialog('ask');
     d.className = 'dlg'; d.id = 'ladAsk'; d.setAttribute('aria-labelledby', 'ladAskT');
     d.innerHTML = `<form method="dialog"><h2 id="ladAskT">${icon(s.icon)}<span>${s.k === 'release' ? 'Uitbrengen' : 'Op de bandpagina zetten'}</span></h2>
       <p>Daarna kunnen <b>${esc(who)}</b> ${esc(takeLine(nameOf(r)))} horen. Gezongen woorden zijn te horen.</p>
@@ -1406,7 +1405,7 @@ function askLadder(r: Rec, i: number): Promise<boolean> {
     d.querySelector<HTMLButtonElement>('[data-lad=no]')!.onclick = () => end(false);
     d.querySelector('form')!.onsubmit = e => { e.preventDefault(); end(true) };
     d.onclose = () => end(false);
-    d.showModal();
+    showForm();
     d.querySelector<HTMLButtonElement>('[data-lad=ok]')!.focus();
   });
 }
@@ -3041,10 +3040,10 @@ function openSongRecs(song: number | null, compare: number) {
 /** "Soort en liedje…": rename a loose recording, link it to another song, change its kind, part or eigen-werk tick. */
 async function trackDialog(r: Rec) {
   if (!await flushRecording() || cur !== r) return;
-  const d = document.createElement('dialog');
+  const { dialog: d, show: showForm } = formDialog('ask');
   d.id = 'rTrack';
   let kind: Kind = r.kind ?? 'home';
-  const body = () => `<form method="dialog" class="rReviewBody"><h2>${icon('sliders')} Wat is deze opname?</h2>
+  const body = () => `<form method="dialog" class="rReviewBody">
     <label class="small">Naam <input name="name" maxlength="120" value="${esc(r.name)}"></label>
     ${kindPicker(kind, LOOSE_KINDS)}
     <label class="small">Liedje <select name="song"><option value="0">Geen liedje</option>${songs.map(x => `<option value="${x.id}"${(r.song ?? 0) === x.id ? ' selected' : ''}>${esc(x.title || 'Naamloos')}</option>`).join('')}</select></label>
@@ -3052,14 +3051,14 @@ async function trackDialog(r: Rec) {
     ${ownWorkKind(kind) ? `<label class="chk small" data-tip="${esc(OWN_TIP)}"><input type="checkbox" name="own"${r.own_work ? ' checked' : ''}> Eigen werk: de band maakte dit zelf</label>` : ''}
     ${otherArtists(kind) ? `<p class="small rnote rights">${icon('lock')} ${esc(RIGHTS_NOTE)}</p>` : ''}
     <div class="row"><button class="pri" value="ok">${icon('check')} Bewaren</button><button value="">Annuleren</button></div></form>`;
-  d.innerHTML = body();
+  d.innerHTML = `<h2>${icon('sliders')} Wat is deze opname?</h2>` + body();
   d.addEventListener('click', e => {
     const k = (e.target as HTMLElement).closest<HTMLElement>('[data-kind]');
     if (!k) return;
     e.preventDefault();
     const f = d.querySelector('form')!, v = (n: string) => f.elements.namedItem(n) as HTMLInputElement | null;
     r = { ...r, name: v('name')?.value ?? r.name, song: +(v('song')?.value ?? 0) || undefined, own_work: v('own')?.checked ?? r.own_work, stem_label: v('label')?.value ?? r.stem_label };
-    kind = k.dataset.kind as Kind; d.innerHTML = body(); d.querySelector<HTMLElement>(`[data-kind="${kind}"]`)?.focus();
+    kind = k.dataset.kind as Kind; f.outerHTML = body(); d.querySelector<HTMLElement>(`[data-kind="${kind}"]`)?.focus();
   });
   document.body.append(d);
   d.onclose = async () => {
@@ -3076,7 +3075,7 @@ async function trackDialog(r: Rec) {
     if (cur) { P.sync(toP(cur)); pageTitle() }
     drawList(); drawMain();
   };
-  d.showModal();
+  showForm();
   d.querySelector<HTMLInputElement>('[name=name]')?.focus();
 }
 

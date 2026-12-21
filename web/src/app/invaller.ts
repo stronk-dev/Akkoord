@@ -1,7 +1,7 @@
 import { invalReason } from './invalreason.ts';
 import { t as tx, locale } from './i18n.ts';
 import { offerTrial } from './trialinvite.ts';
-import { revealRequest, may } from './core.ts';
+import { formDialog, revealRequest, may } from './core.ts';
 // Invaller zoeken, the invallerlijst and the jam-oproep (DESIGN §10.11,
 // UX §4x, docs/SOCIAL.md §8.3 and §8.7). Four places, one module:
 //
@@ -432,7 +432,7 @@ async function slotSubmit(e: SubmitEvent, el: HTMLElement, id: number) {
 /** Pick someone who can: the chooser (a 1-on-1 by default) and a first message. */
 function pick(el: HTMLElement, id: number, req: number, ask: number, name: string) {
   const q = state.get(id)?.res?.requests.find(x => x.id === req);
-  const d = document.createElement('dialog');
+  const { dialog: d, show: showForm } = formDialog('ask');
   const hid = 'ivd' + uid();
   d.className = 'dlg pairdlg'; d.setAttribute('aria-labelledby', hid);
   d.innerHTML = `<form method="dialog" id="ivPick"><h2 id="${hid}">${icon('check')}<span>${tx('firstsub.chooseName',{name: esc(name)})}</span></h2>
@@ -458,7 +458,7 @@ function pick(el: HTMLElement, id: number, req: number, ask: number, name: strin
     toast(r.j.mode === 'pair' ? tx('firstsub.pair', { name }) : tx('firstsub.room', { name }), 6000, 'nod');
     nav(pairPath(r.j));
   };
-  d.showModal();
+  showForm();
   f.querySelector<HTMLInputElement>('.pairpick input:checked')?.focus();
 }
 

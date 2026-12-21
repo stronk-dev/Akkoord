@@ -1,4 +1,4 @@
-import { api, app, esc, owner, may } from './core.ts';
+import { formDialog, api, app, esc, owner, may } from './core.ts';
 import { avatar } from './avatar.ts';
 import { roleIcon } from './roleicon.ts';
 import { icon } from './icons.ts';
@@ -96,7 +96,7 @@ export function showArrangement(root:HTMLElement,t:Thread){
 
 export function confirmResolution(t:Thread,apply:boolean){
   const d=t.decision!,no=byChoice(t.votes).nee;
-  const dialog=document.createElement('dialog');
+  const { dialog, show: showForm } = formDialog('ask');
   dialog.className='dlg tkConfirm';
   dialog.setAttribute('aria-labelledby','tkConfirmTitle');
   dialog.innerHTML=`<form method="dialog"><h2 id="tkConfirmTitle">${apply?'Nu toepassen?':'Voorstel afwijzen?'}</h2>
@@ -107,6 +107,6 @@ export function confirmResolution(t:Thread,apply:boolean){
   document.body.append(dialog);
   return new Promise<boolean>(resolve=>{
     dialog.onclose=()=>{dialog.remove();resolve(dialog.returnValue==='confirm')};
-    dialog.showModal();
+    showForm();
   });
 }
