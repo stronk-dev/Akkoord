@@ -575,6 +575,16 @@ export const JOURNEYS = c => {
       steps:[...songs,T('Blazerstraat',{sel:'[data-k]'}),...horns],
       trigger:{kind:'the open song',path:`/liedjes/${c.ids.blazerstraat}`,steps:horns},
       goal:'#tabEdit:has(.tgx.on span):not(:has(#tgStrings)) [data-a=ok]:enabled'}),
+    J('lid-podium-eigen-partij', 'lid', 'weekly', 'phone', 'Read only the assigned drums on stage while playing', {
+      moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0, home:'Liedjes → Waterpoort → Podium',
+      steps:[...songs,T('Waterpoort',{sel:'[data-k]'}),tap('#sStage')].map(step=>({...step,pre:true})),
+      trigger:{kind:'on stage',path:`/liedjes/${c.ids.waterpoort}`,steps:[tap('#sStage',{pre:true})]},
+      goal:see('Drums',{sel:'#stage:not(:has(.ak-part ~ .ak-part, .ak-showparts)):has(.ak-st) .ak-part'}) }),
+    J('invaller-ziet-baslijn', 'invaller', 'weekly', 'phone', 'Play the bass part as a stand-in without a song assignment', {
+      moment:'hands-free', hands:'none', eyes:'chart', noise:'rehearsal', momentBudget:0, home:'Liedjes → Waterpoort',
+      steps:[...songs,T('Waterpoort',{sel:'[data-k]'})].map(step=>({...step,pre:true})),
+      trigger:{kind:'the open song',path:`/liedjes/${c.ids.waterpoort}`,steps:[]},
+      goal:see('Bas',{sel:'#pages:has([data-showparts][aria-label*="Drums"]):has(.ak-st) .ak-part'}) }),
     J('lid-zangregel-na-partij', 'lid', 'weekly', 'phone', 'Read the next sung line with the bass part collapsed', {
       moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0, home:'Liedjes → Waterpoort',
       prep:c.sheetShown, steps:[...songs,T('Waterpoort',{sel:'[data-k]'})].map(step=>({...step,pre:true})),
