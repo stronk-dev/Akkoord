@@ -331,12 +331,14 @@ export const JOURNEYS = c => {
       home: 'Song → Meespelen playing → the section name on the sheet (or the pedal, R)', prep: c.sheetShown,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sLinks [data-play]'), tap('#pages [data-seq] .ak-sh')], goal: '#pages .ak-b.ak-rep',
       trigger: { kind: 'the song page (Meespelen, then the name)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#sLinks [data-play]'), tap('#pages [data-seq] .ak-sh')] } }),
+    // After selecting the song, the player explicitly opens the dock and starts sound. Never autoplay on opening a chart.
     J('lid-return-mix', 'lid', 'weekly', 'phone', 'Resume a song with the same backing mix and practice speed', {
       moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:2,
       home:'Song → Meespelen → Afspelen', prep:c.sheetShown, act:true,
       steps:[...songs,T('Zomerregen',{sel:'[data-k]'}),tap('#sLinks [data-play]')],
       trigger:{kind:'open song',path:`/liedjes/${c.ids.zomerregen}`,steps:[tap('#sLinks [data-play]')]},
       goal:'#dkPlay' }),
+    // The singer adjusts pitch against the sounding reference. The three taps on the open chart include starting that take.
     J('lid-toonmix', 'lid', 'weekly', 'phone', 'Adjust the key while practising with a reference take', {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 3,
       home: 'Song → Meespelen → Afspelen → Toon en mix', prep: c.sheetShown,
@@ -345,10 +347,12 @@ export const JOURNEYS = c => {
       goal:'#pitchDialog [data-key-step="-1"]' }),
     J('lid-transpose', 'lid', 'weekly', 'phone', 'See a song half a tone lower', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song → −½', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' })], goal: '#sDn' }),
+    // The reader chooses the song first. Opmaak opens on the device controls, then one tap enlarges the sheet.
     J('lid-opmaak-letters', 'lid', 'weekly', 'phone', 'Enlarge the chart on this device', {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 2, home: 'Song → Opmaak → Letters +', act: true,
       steps: [...songs, T('Zomerregen', {sel:'[data-k]'}), ...opmaak], goal: '#pLpScreen [data-pstep=stageScale][data-d="1"]',
       trigger: {kind: 'open song', path: `/liedjes/${c.ids.zomerregen}`, steps: [...opmaak]} }),
+    // The arranger must choose the song tab to change shared diagrams. Device scale remains the safe reading default.
     J('lid-chordsize', 'lid', 'monthly', 'desk', 'Make a song\'s grip diagrams smaller so it fits on fewer pages', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Opmaak → Voor de band → Diagrammen', act: true,
       // The act is the − of Diagrammen itself (counted once, as act: J40; it was tapped and then counted again).
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...opmaak, tap('#pTabSong')], goal: '#pLayBar [data-lg=chords] [data-ly=chords][data-d="-1"]',
@@ -633,21 +637,24 @@ export const JOURNEYS = c => {
     // (header, Kanttekening, type: 3). Count a separate Bewaren on both.
     // The target stays one hand action at rehearsal. Typing still interrupts
     // playing, as does choosing and adding a section to the werklijst below.
+    // A rehearsal cue is written to the band chart. Count the text and explicit save as well as locating the section, even from the open sheet.
     J('lid-kant', 'lid', 'weekly', 'phone', 'Put a kanttekening ("fuzz aan") beside the chorus on the sheet (P50)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song → the sheet: "+ Kanttekening" in the margin, or the section header', act: true, budget: 2,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), hover({ t: '^Refrein', sel: '#pages .ak-sh' }, { vp: 1440 }), tap('#kantPlus', { vp: 1440 }), T('^Refrein', { sel: '#pages .ak-sh', vp: 390 }), tap({ t: '^Kanttekening', in: '#secBar', sel: 'button' }, { vp: 390 }), type('#kantBar input', 'fuzz aan')], goal: '#kantBar button[type=submit]',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [hover({ t: '^Refrein', sel: '#pages .ak-sh' }, { vp: 1440 }), tap('#kantPlus', { vp: 1440 }), T('^Refrein', { sel: '#pages .ak-sh', vp: 390 }), tap({ t: '^Kanttekening', in: '#secBar', sel: 'button' }, { vp: 390 }), type('#kantBar input', 'fuzz aan')] } }),
     // A header edits the arrangement only in Bewerken. On a phone the
     // text replaces the sheet, so tap the header row in the text itself.
+    // After song selection the arranger deliberately enters edit mode. A single tap during reading must never rename a section.
     J('lid-section', 'lid', 'monthly', 'desk', 'Rename, repeat or move a section of a song from its header (P53)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, prep: c.sheetShown, home: 'Song → Bewerken: tap the section header', act: true,
       // J40: the panel's title is the name, edited in place (tap, type, Enter): the act. Herhalen and the moves are one tap in the same panel.
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit'), T('^Refrein', { sel: '#pages .ak-sh', vp:1440 }), tap({sel:'#src',sectionHead:'Refrein'},{vp:390})], goal: '#secBar .sb-nm[contenteditable]',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit'), T('^Refrein', { sel: '#pages .ak-sh', vp:1440 }), tap({sel:'#src',sectionHead:'Refrein'},{vp:390})] } }),
-    // U88: the empty werklijst says how to put a section on it, in the words of the pointer
-    // ("tik op een sectiekop" on a phone; it said "rechtsklik" before). The header's panel has
-    // the Werklijst tile: the goal, and tapping it is the act (counted, not performed).
-    J('lid-section-work', 'lid', 'weekly', 'phone', 'Put one section of a song on my werklijst (U88)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Song → the sheet: tap the section header → Werklijst', act: true,
-      prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), T('^Refrein', { sel: '#pages .ak-sh' })], goal: { t: '^Werklijst', in: '#secBar', sel: 'button' },
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [T('^Refrein', { sel: '#pages .ak-sh' })] } }),
+    // From home select Liedjes and the chart, then from the chart choose a section,
+    // review the private part and confirm. The chorus already has a note, so use a new verse.
+    J('lid-section-work', 'lid', 'weekly', 'phone', 'Put one section of a song on my werklijst (U88)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Song → the sheet: tap the section header → Werklijst → Op werklijst', act: true,
+      prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), T('^Couplet 1', { sel: '#pages .ak-sh' }), T('^Werklijst', { in: '#secBar', sel: 'button' })],
+      goal: { t: '^Op werklijst', sel: '#prBar:not([hidden]):has(#prBarSec option[selected]:checked) #prBarAdd:enabled' },
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [T('^Couplet 1', { sel: '#pages .ak-sh' }), T('^Werklijst', { in: '#secBar', sel: 'button' })] } }),
+    // From the chart the learner names the section and chooses the private note. The adjacent band annotation has a different audience.
     J('lid-section-note', 'lid', 'weekly', 'phone', 'Find my own reminder and edit it while practising the chorus', {
       moment: 'glance', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Song → section → Werklijst → my note',
       prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), T('^Refrein', { sel: '#pages .ak-sh' }), tap('#secBar .sb-tile:has(.sb-private)')],
@@ -843,17 +850,18 @@ export const JOURNEYS = c => {
       steps:[...songs,T('Zes snaren',{sel:'[data-k]'})].map(step=>({...step,pre:true})).concat(tap(`#vSongs[data-sheet-key="b${c.ids.zessnaren}:0"] #pages .ak-c[data-c="D"]`,{releaseResponse:true})),
       trigger:{kind:'the open song',path:`/liedjes/${c.ids.zessnaren}`, steps:[tap('#pages:has([data-showparts]) .ak-c[data-c="D"]')]},
       goal:'body:has(#pages [data-showparts]) #inspB #chordLook svg' }),
+    // After finding the song, preview the chord, choose section scope, then choose a different shape. Reading alone cannot replace a band grip.
     J('lid-grip-section', 'lid', 'monthly', 'phone', 'Choose a grip for just the section being played, directly from the sheet', {
       moment:'one-hand', hands:'one', eyes:'chart', noise:'rehearsal', momentBudget:2,
       home:'Liedje → akkoord → Alleen in deze sectie', prep:c.sheetShown, act:true,
       steps:[...songs,T('Zes snaren',{sel:'[data-k]'})].map(step=>({...step,pre:true})).concat(tap('#pages:has([data-showparts]) .ak-c[data-c="D"]'),tap('#chordLook [data-section-grip]')),
       trigger:{kind:'the open song',path:`/liedjes/${c.ids.zessnaren}`, steps:[tap('#pages:has([data-showparts]) .ak-c[data-c="D"]'),tap('#chordLook [data-section-grip]')]},
-      goal:'#inspB [data-scope="1"].on' }),
-    // During rehearsal the next grip should take one query. Keep the extra
-    // Meer navigation visible when the musician starts at home on a phone.
+      goal:'#inspB:has([data-scope="1"].on) .vgrid button.gb[data-i]:not(.cur)' }),
+    // During rehearsal a chord symbol is a searchable object. Verify the root,
+    // quality and diagram, since the library also opens on a populated grid.
     J('lid-grip', 'lid', 'weekly', 'phone', 'Look up how to play a chord', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Grepen',
-      steps: [...grepen, type('#gQ', 'F#m7', { enter: true })], goal: '#gGrid > *',
-      alts: [[tap('#srchBtn'), type('#srch input', 'Grepen', { enter: true }), type('#gQ', 'F#m7', { enter: true })]],
+      steps: [...grepen, type('#gQ', 'F#m7', { enter: true })], goal: '#gLib:has(#gChooser [data-r="6"].on):has(#gChooser [data-q="m7"].on) #gGrid button.gb:has(svg)',
+      alts: [[tap('#srchBtn'), type('#srch input', 'F#m7', { enter: true })], [tap('#srchBtn'), type('#srch input', 'Grepen', { enter: true }), type('#gQ', 'F#m7', { enter: true })]],
       trigger: { kind: 'using the chord finder during rehearsal', path: '/grepen', steps: [type('#gQ', 'F#m7', { enter: true })] } }),
     // Monthly (UX §4ae, U70): the weekly drill is of the songs someone is learning (inv-drill, one tap from Vandaag).
     // Sanne plays guitar: Grepen oefenen is in the row menu's Oefenen group (U77). For Jules (bass) it folds under Meer.
@@ -979,6 +987,7 @@ export const JOURNEYS = c => {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Song → Jij → Bezetting',
       steps: [...songs, T('Waterpoort', {sel:'[data-k]'}), T('Jij: Drums', {sel:'#sRoles'})], goal: '.songRoles .srLine [data-role=more]',
       trigger: { kind: 'the open song', path: `/liedjes/${c.ids.waterpoort}`, steps: [T('Jij: Drums', {sel:'#sRoles'})] } }),
+    // After finding the song, the member opens Meespelen and chooses the external source. Opening a chart cannot consent to playback.
     J('lid-luister-youtube-telefoon', 'lid', 'weekly', 'phone', 'Choose the YouTube source from the open song', {
       moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 2, home: 'Song → Luisteren → YouTube', act: true,
       steps: [...songs, T('Lantaarn', {sel:'[data-k]'}), tap('#sLinks [data-play]')], goal: {t:'YouTube', sel:'#dkSrc [data-src]'},
@@ -1004,6 +1013,7 @@ export const JOURNEYS = c => {
     // tap the chord on the sheet, open Versieringen, tick one. It is saved with the song text.
     // A guitarist at home, working out the song with the instrument in hand: tap the chord on
     // the sheet, its versieringen are listed beside the diagram; the tick is the act (UX §4am).
+    // The arranger opens the grip editor after preview. A reader tapping a chord must not change its shared ornament.
     J('lid-versiering', 'lid', 'monthly', 'desk', 'Mark one or two versieringen (hammer-on/pull-off notes) on a chord in the song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → tap the chord → Andere greep kiezen → tick a versiering', act: true,
       prep: c.sheetShown, steps: [...songs, T('Zes snaren', { sel: '[data-k]' }), tap('#pages:has([data-showparts]) .ak-c[data-c="D"]'), tap('#chordLook button')], goal: '#inspB .orn [data-o]',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zessnaren}`, steps: [tap('#pages:has([data-showparts]) .ak-c[data-c="D"]'), tap('#chordLook button')] } }),

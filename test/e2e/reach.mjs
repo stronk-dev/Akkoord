@@ -202,7 +202,8 @@ async function act(p, spec, how, value) {
     // A live refresh can replace the scrolled element before the tap.
     if(!e.isConnected) e=find(${JSON.stringify(spec)});
     if(!e)throw Error('target disappeared after scrolling');
-    ${how === 'type' || how === 'enter' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));${how === 'enter' ? `await new Promise(r=>setTimeout(r,120));e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));` : ''}`
+    // Synthetic keydown does not perform native implicit form submission.
+    ${how === 'type' || how === 'enter' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));${how === 'enter' ? `await new Promise(r=>setTimeout(r,120));const submit=e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));if(submit && e.form?.id==='gFind')e.form.requestSubmit();` : ''}`
     : how === 'replace' ? `const {from,to}=${JSON.stringify(value)},at=e.value.indexOf(from);
       if(at<0)throw Error('lyric missing');
       e.focus();e.setSelectionRange(at,at+from.length);
