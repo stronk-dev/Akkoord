@@ -107,6 +107,16 @@ func TestReleasePageMusician(t *testing.T) {
 	if off.Reason != "profile" {
 		t.Fatal("hidden card must remain hidden", off)
 	}
+	var candidate struct{ URL, Reason string }
+	want(t, f.a.do("GET", page+"?with_card=1", nil, &candidate), 200)
+	if candidate.URL != created.URL || candidate.Reason != "" {
+		t.Fatal("previewing card reactivation must not expose it", candidate)
+	}
+	var hidden struct{ Card struct{ On bool } }
+	want(t, f.a.do("GET", "/api/me/muzikantkaart", nil, &hidden), 200)
+	if hidden.Card.On {
+		t.Fatal("reactivation preview enabled hidden card")
+	}
 	rec := cardUpload(t, f.a, "Private file name", fakeMP3(1000))
 	cardRecReady(t, f.a, rec.ID)
 	want(t, f.a.do("PUT", "/api/me/muzikantkaart", obj{"on": true, "name": "Avondlicht", "instruments": []string{"zang"}, "bands": []int64{}}, nil), 200)

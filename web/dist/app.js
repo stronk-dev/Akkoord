@@ -2618,7 +2618,7 @@ dialog.dlg.tg{width:min(980px,calc(var(--safe-w) - 24px))}
 #relShare form,#relPeople .row,#relCredit{display:grid;gap:10px;min-width:0}
 #relPeople .row{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));align-items:center;margin-bottom:8px}
 #relPeople .row>*{min-width:0}
-#relShare [data-share-card]{display:flex;align-items:center;gap:14px;padding:14px;background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow-wrap:anywhere}
+#relShare [data-share-card]{display:flex;align-items:center;gap:14px;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow-wrap:anywhere}
 #relShare [data-share-card] strong{font-size:1.15rem}
 #relShare .shareActions{display:flex;flex-wrap:wrap;gap:8px}
 #relShare .shareActions button{flex:auto}
@@ -2702,7 +2702,7 @@ ak-premiere[data-live]+ak-preview:not([data-current]){display:none}
 #relDlg form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}#relDlg fieldset,#relDlg label{min-width:0}#relDlg h2{overflow-wrap:anywhere}#relDlg textarea{width:100%;font:inherit;min-height:88px}
 #relDlg fieldset{border:0;padding:0;margin:0;display:grid;gap:4px}#relDlg legend{font-size:13px;font-weight:600;color:var(--mut);margin-bottom:4px}
 @media (max-width:700px){.relpage{grid-template-columns:1fr}.relpage .relcov{max-width:260px}.rellist li{flex-wrap:wrap}}
-.relcov.relart{font:700 clamp(9px,calc(var(--s)*.15),22px)/1.07 var(--display);display:flex;flex-direction:column;justify-content:flex-end;align-items:start;color:white;letter-spacing:-.02em;text-shadow:0 1px 3px #0007;overflow-wrap:anywhere;background:radial-gradient(circle at 72% 21%,hsl(var(--hue) 88% 77% / .78) 0 15%,transparent 16%),linear-gradient(148deg,hsl(var(--hue) 66% 56%),hsl(calc(var(--hue) + 52) 65% 18%) 83%)}
+.relcov.relart{font:700 clamp(9px,calc(var(--s)*.15),22px)/1.07 Archivo,Inter,sans-serif;display:flex;flex-direction:column;justify-content:flex-end;align-items:start;color:white;letter-spacing:-.02em;text-shadow:0 1px 3px #0007;overflow-wrap:anywhere;background:radial-gradient(circle at 72% 21%,hsl(var(--hue) 88% 77% / .78) 0 15%,transparent 16%),linear-gradient(148deg,hsl(var(--hue) 66% 56%),hsl(calc(var(--hue) + 52) 65% 18%) 83%)}
 .relcov.relart{padding:calc(var(--s)*.08)}.relart b,.relart small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.relart small{font:500 12px/1.2 var(--body,system-ui);margin-top:5px;-webkit-line-clamp:1}
 .relcov.relart b{font:inherit;max-width:100%}
 .relcov.relart[data-mini] b{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
