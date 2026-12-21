@@ -508,6 +508,9 @@ try {
         e.value=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);e.dispatchEvent(new Event('input',{bubbles:true}))`);
     }
     await A.until(`return !!document.querySelector('#relSave:enabled')`,10000);
+    check(await A.until(`const c=document.querySelector('#relDlg [data-source-preview] canvas');
+      return c?.offsetWidth&&c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((n,i)=>i%4===3&&n>0)`,10000),
+      'the measured master has a real waveform before play');
     if(SHOTS)await A.shot(SHOTS+'/release-master-'+(later?'1440':'390')+'.png');
     await A.click('#relSave');
     check(await A.until(`return document.querySelector('#relDone[open]')?.innerText.includes('Lichtjaar')`,12000),'the confirmation names the released master');
