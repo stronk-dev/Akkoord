@@ -106,9 +106,6 @@ try {
   // Sign out, sign in with the passkey: the same account, all bands.
   await signOut(A);
   check(await A.until(`return !document.getElementById('loginPasskey')?.hidden`), 'login card: "Inloggen met passkey"');
-  await A.click('#loginHelp summary');
-  check(await A.ev(`return loginHelp.open&&loginForgot.offsetHeight>0&&/12 herstelwoorden/.test(loginForgot.textContent)&&/72 uur/.test(loginForgot.textContent)&&/alleen je plek/.test(loginForgot.textContent)&&!loginPw.open`), 'help is available without opening the password form and distinguishes a band seat');
-  await A.click('#loginHelp summary');
   // The virtual authenticator may already answer the username field's
   // autofill (conditional mediation); otherwise the button signs in.
   await A.ev(`document.getElementById('loginPasskey')?.click()`);
@@ -478,6 +475,10 @@ try {
   await M.go('/liedjes');
   await M.until(`return !document.getElementById('loginPasskey')?.hidden`);
   check(await inView(M, '#loginPasskey') && await inView(M, '#loginCode'), 'phone: code field and passkey button on screen');
+  // A fresh device has no passkey to answer conditional sign-in before help opens.
+  await M.click('#loginHelp summary');
+  check(await M.ev(`return loginHelp.open&&loginForgot.offsetHeight>0&&/12 herstelwoorden/.test(loginForgot.textContent)&&/72 uur/.test(loginForgot.textContent)&&/alleen je plek/.test(loginForgot.textContent)&&!loginPw.open`), 'help is available without opening the password form and distinguishes a band seat');
+  await M.click('#loginHelp summary');
   await M.ev(`document.getElementById('loginPw').open=true`);
   check(await M.ev(`return document.documentElement.scrollWidth<=innerWidth+1&&document.getElementById('loginUser').getBoundingClientRect().right<=innerWidth`), 'phone: the password form fits');
   await T.size(390, 844);
