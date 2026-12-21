@@ -1,12 +1,15 @@
 import { t as uiText, uiAttribute } from './i18n.ts';
 // Mijn opnames is the single management page for account uploads and
 // recordings retained on departure. The card only selects a sample.
-import { api, app, clientId, esc, modal, on, toast } from './core.ts';
+import { api, app, arm, clientId, esc, here, modal, nav, on, toast } from './core.ts';
 import { recoverAudio } from './broadcastpersonal.ts';
 import { icon } from './icons.ts';
 import { mountVideos } from './videos.ts';
 import { bytes } from './units.ts';
 import { t } from './i18n.ts';
+import { coverHtml, planned, releaseDialog, type Release, type TakeRef } from './releases.ts';
+import { playsLine, type BandNumbers } from './cijfers.ts';
+import type { MyChannel } from './cardpublish.ts';
 import { day, libraryPage, type Place } from './ownlibrary.ts';
 
 interface OwnRec { release?: number; ext: string; id: number; name: string; day: string; size: number; duration: number; audio: string; upload: boolean; state: string; working?: boolean; selected: boolean; shown: boolean; shareable: boolean }
@@ -82,6 +85,17 @@ const CSS = `
 #ikOpnames #ownFind{max-width:100%;width:26rem}
 #ikOpnames #ownResults{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 #ikOpnames #ownClear{justify-self:start}
+#ikOpnames #releases{border-block:1px solid var(--line);padding-block:14px;display:grid;gap:12px}
+#ikOpnames #releases :is(h3,ul){margin:0;padding:0}
+#ikOpnames #releases li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;overflow-wrap:anywhere;scroll-margin-block:50px}
+#ikOpnames #releases li+li{border-top:1px solid var(--line)}
+#ikOpnames #releases li:is(:focus,:target),#ikOpnames .orec:target{outline:2px solid var(--acc);outline-offset:2px}
+#ikOpnames #releases small{display:block;color:var(--mut)}
+#ikOpnames #releases .oacts,#ikOpnames .otop .oacts{align-items:center}
+@container (max-width:530px){
+  #ikOpnames #releases li{grid-template-columns:44px minmax(0,1fr)}
+  #ikOpnames #releases .oacts{grid-column:1/-1}
+}
 @container (min-width:880px){
   #ikOpnames .orec{grid-template-columns:minmax(0,1fr) minmax(230px,1.25fr) auto;gap:18px;align-items:center}
   #ikOpnames .orec header{display:grid;gap:3px}
@@ -112,13 +126,14 @@ const download = (x: OwnRec) => endpoint(x) + '/audio?dl=1';
 function recordingRow(x: OwnRec) {
   const ready = x.state === 'ready';
   const status = !ready ? uiText('uiIk.uploadOnderbroken') : x.release ? uiText('uiIk.uitgebrachtViaJeMuzikantkaart') : x.shown ? uiText('uiIk.opJeMuzikantkaart') : x.selected ? uiText('uiIk.kaartStaatUit') : uiText('talk.directs');
-  const hint = x.working ? uiText('uiIk.wordtKlaargemaakt') : ready && !x.shareable ? uiText('uiIk.geenLuisterversieVoorDeKaart') : '';
-  return `<li class="orec" data-rec="${x.id}" data-upload="${x.upload}">
+  const hint = x.working ? x.upload && !x.shareable ? t('firstchannel.wait') : uiText('uiIk.wordtKlaargemaakt') : ready && !x.shareable ? uiText('uiIk.geenLuisterversieVoorDeKaart') : '';
+  return `<li class="orec"${x.upload ? ` id="upload-${x.id}" tabindex="-1"` : ''} data-rec="${x.id}" data-upload="${x.upload}">
       <header><b>${esc(x.name || uiText('firstcard.recording'))}</b><small>${esc([day(x.day), clock(x.duration), bytes(x.size)].filter(Boolean).join(' · '))}</small>
         <small>${[status, hint].filter(Boolean).join(' · ')}</small></header>
       ${ready ? `<audio controls preload="none" aria-label="${esc(x.name || uiText('firstcard.recording'))}" src="${esc(x.audio)}"></audio>` : ''}
       <div class="oacts">
-        ${x.upload && x.shareable ? `<a class="btn sm" href="/ik/muzikantkaart#mkChannel-${x.id}">${icon('send')} ${x.release ? t('publish.manage') : uiText('uiIk.uitbrengen')}</a>` : ''}
+        ${x.upload && x.release ? `<a class="btn sm" href="/ik/opnames#release-${x.release}">${icon('send')} ${t('publish.manage')}</a>`
+          : x.upload && ready && x.shareable ? `<button class="sm" type="button" data-publish="${x.id}">${icon('send')} ${t('uiIk.uitbrengen')}</button>` : ''}
         ${ready ? `<button type="button" class="sm" data-rename="${x.id}">${icon('pencil')} ${uiText('set.name')}</button>
         <a class="btn sm" href="${esc(download(x))}" download="${esc(x.name + '.' + x.ext)}">${icon('download')} ${uiText('account.download')}</a>` : ''}
         <button type="button" class="sm" data-drop-rec="${x.id}">${icon('x')} ${uiText('firstday.delete')}</button>
@@ -144,6 +159,104 @@ function pager(page: number, pages: number) {
   </div>`;
 }
 
+type Profile = { card: { on: boolean; id?: number; name: string } };
+const channel = () => Promise.all([
+  api<Profile>('GET', '/api/me/muzikantkaart', undefined, true),
+  api<MyChannel>('GET', '/api/me/releases', undefined, true),
+]);
+
+// An upload can start a first card only through the explicit consent in the
+// release dialog. A musician who turned off an existing card must opt back in.
+export async function publishPersonal(take: TakeRef, active: () => boolean, disabled: () => void) {
+  const [profile, page] = await channel();
+  if (!active()) return null;
+  if (!profile.ok || !page.ok) { toast(t('firstchannel.load')); return null }
+  const card = profile.j.card;
+  if (!card.on && card.id) { disabled(); return null }
+  const existing = page.j.releases.find(x => x.mine && x.card === card.id && !x.media_id && x.recording === take.id);
+  if (existing) { nav('/ik/opnames#release-' + existing.id); return null }
+  return releaseDialog({ ...take, newCard: card.on ? undefined : card.name }, undefined, page.j.covers_on, page.j.public_url, true);
+}
+
+function focusOwn(el: HTMLElement, active: () => boolean) {
+  const focus = () => {
+    if (!active() || !el.isConnected) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: 'center' });
+  };
+  const sharing = document.querySelector('#relShare[open]');
+  if (sharing) sharing.addEventListener('close', focus, { once: true });
+  else focus();
+}
+
+// The owner list includes scheduled and hidden releases. It cannot be
+// reconstructed from the signed-in feed or from the current page of uploads.
+async function manageOwn(el: HTMLElement, target: string, active: () => boolean, refresh: () => void) {
+  const [[profile, page], nr] = await Promise.all([channel(), api<BandNumbers>('GET', '/api/me/numbers', undefined, true)]);
+  const current = () => el.isConnected && active();
+  if (!current()) return;
+  const heading = el.querySelector<HTMLElement>('h3')!;
+  const body = el.querySelector<HTMLElement>('[data-owner-list]')!;
+  const message = (text: string) => {
+    body.innerHTML = `<p class="onote" role="status">${text}</p>`;
+    focusOwn(heading, current);
+  };
+  if (!profile.ok || !page.ok) { message(t('firstchannel.load')); return }
+  const c = page.j, card = profile.j.card;
+  if (!card.on && card.id) {
+    message(`<a class="btn sm" href="/ik/muzikantkaart#mkPublish${target ? '-release-' + target : ''}">${t('personalMusic.resume')}</a>`);
+    return;
+  }
+  const list = c.releases.filter(x => x.mine && !x.band && x.card === card.id);
+  const index = list.findIndex(x => String(x.id) === target);
+  if (target && index < 0) { message(t('publish.gone')); return }
+  if (!list.length) { message(t('firstchannel.pick')); return }
+  const size = 12;
+  const row = (x: Release) => {
+    const status = x.hidden ? t('firstchannel.hidden') : planned(x) || t(!x.audio ? 'firstchannel.hidden' : x.public_url ? 'firstchannel.everyone' : 'firstchannel.signed');
+    const plays = nr.ok ? playsLine(nr.j.releases.find(r => r.id === x.id), nr.j.week) : '';
+    return `<li id="release-${x.id}" data-release="${x.id}" tabindex="-1">${coverHtml(x,44)}
+      <div><b>${x.hidden || !x.audio ? esc(x.title) : `<a href="${esc(x.page)}">${esc(x.title)}</a>`}</b>
+      <small>${esc([status, x.media_id ? t('uiLiedjes.video') : t('firstchannel.own'), plays].filter(Boolean).join(' · '))}</small></div>
+      <div class="oacts"><button type="button" class="sm" data-edit="${x.id}">${t('firstchannel.edit')}</button>
+      <button type="button" class="sm" data-withdraw="${x.id}">${t('firstchannel.withdraw')}</button></div></li>`;
+  };
+  const render = (n: number) => {
+    const rows = list.slice((n-1)*size,n*size);
+    body.innerHTML = `<ul>${rows.map(row).join('')}</ul>${pager(n,Math.ceil(list.length/size))}`;
+    const move = (p: number) => {
+      const first = list[(p-1)*size];
+      if (first) nav('/ik/opnames#release-' + first.id);
+    };
+    body.querySelectorAll<HTMLButtonElement>('[data-step]').forEach(b => b.onclick = () => move(n+Number(b.dataset.step)));
+    body.querySelector('select')?.addEventListener('change', e => move(Number((e.target as HTMLSelectElement).value)));
+    for (const x of rows) {
+      const edit = body.querySelector<HTMLButtonElement>(`[data-edit="${x.id}"]`)!;
+      const withdraw = body.querySelector<HTMLButtonElement>(`[data-withdraw="${x.id}"]`)!;
+      const id = x.media_id ?? x.recording;
+      edit.disabled = !id;
+      edit.onclick = async () => {
+        if (!id || !current()) return;
+        const saved = await releaseDialog({ id, name:x.title, day:x.day }, x, c.covers_on, c.public_url, true);
+        if (!saved || !current()) return;
+        history.replaceState(history.state,'','#release-'+x.id);
+        refresh();
+      };
+      withdraw.onclick = () => arm(withdraw,t('firstchannel.really'),async () => {
+        if (!current()) return;
+        const r = await api('PUT', '/api/me/releases/'+x.id, { state:'withdrawn' });
+        if (!current()) return;
+        if (!r.ok) { toast(t('firstchannel.failed'),4000,'shake'); return }
+        toast(t('firstchannel.withdrawn'),4000,'nod');
+        history.replaceState(history.state,'',x.recording && !x.media_id ? '#upload-'+x.recording : '#releases');
+        refresh();
+      });
+    }
+  };
+  render(index < 0 ? 1 : Math.floor(index/size)+1);
+  focusOwn(body.querySelector<HTMLElement>(`#release-${target}`) ?? heading, current);
+}
+
 export async function showOwnRecordings(root: HTMLElement) {
   checkOwner();
   const pane = document.getElementById('vIk')!;
@@ -163,11 +276,34 @@ export async function showOwnRecordings(root: HTMLElement) {
   if (!r.ok) { root.innerHTML = title + `<p class="onote">${uiText('uiIk.ditLuktNuNietProbeer')}</p>`; return }
   const o = r.j;
   const picker = !!o.quota;
+  const active = () => mine === turn && account === owner() && !root.hidden && /^\/ik\/opnames\/?$/.test(here());
+  // Old publishing bookmarks identify an account upload, even if a retained
+  // band recording or a video happens to have the very same numeric id.
+  const source = /^#upload-(\d+)$/.exec(location.hash)?.[1];
+  const index = source ? o.recordings.findIndex(x => x.upload && String(x.id) === source) : -1;
+  const upload = o.recordings[index];
+  if (upload?.release) history.replaceState(history.state,'','#release-'+upload.release);
+  else if (upload && !libraryPage(o,place).recordings.includes(upload)) {
+    resetPlace();
+    place.page = 1 + Math.floor(index / libraryPage(o,place).recordings.length);
+  }
+  const exact = /^#release-(\d+)$/.exec(location.hash)?.[1] ?? '';
+  const managing = !!exact || location.hash === '#releases';
+  const unavailable = source && !upload;
+  const jump = picker || o.recordings.some(x => x.release);
+
   root.innerHTML = `<div class="otop"><div>${title}
       <p class="onote">${uiText('copy.keepAudio')}
         ${picker ? `${uiText('uiIk.opJe')} <a href="/ik/muzikantkaart">${uiText('firstday.musician')}</a> ${uiText('uiIk.kunJeEenVoorbeeldKiezen')}` : ''}</p></div>
+      <div class="oacts">${jump && !managing ? `<a class="btn sm" href="/ik/opnames#releases">${t('publish.myReleases')}</a>` : ''}
       ${o.quota ? `<div><label class="btn sm pri" id="ownAdd">${icon('upload')} ${uiText('uiIk.opnameToevoegen')}<input type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" id="ownFile" aria-label="${uiAttribute('uiIk.opnameToevoegen')}"></label>
-      <small id="ownUse" role="status">${uiText('uiIk.uploads')} ${bytes(o.used ?? 0)} ${uiText('uiBeheer.van')} ${bytes(o.quota)}</small></div>` : ''}</div>
+      <small id="ownUse" role="status">${uiText('uiIk.uploads')} ${bytes(o.used ?? 0)} ${uiText('uiBeheer.van')} ${bytes(o.quota)}</small></div>` : ''}</div></div>
+    ${managing ? `<section id="releases" aria-labelledby="ownReleaseHeading">
+      <div class="otop"><h3 id="ownReleaseHeading" tabindex="-1">${t('personalMusic.title')}</h3>
+      <div class="oacts"><a class="btn sm" href="/ik/muzikantkaart#mkPosts">${t('firstday.musician')}</a>
+      <a class="btn sm" href="/ik/opnames">${t('firstchannel.go')}</a></div></div>
+      <div data-owner-list><p role="status">${uiText('firstguide.loading')}</p></div></section>` : ''}
+    ${unavailable ? `<p class="onote" tabindex="-1" role="status" id="ownUnavailable">${t('personalMusic.missing')}</p>` : ''}
     ${o.recordings.length + o.media.length > 8 || place.query ? `<input type="search" id="ownFind" value="${esc(place.query)}" aria-label="${uiAttribute('uiIk.opnamesZoeken')}" placeholder="${uiAttribute('uiIk.zoekOpNaamOfDatum')}">` : ''}
     <div id="ownAudioRecovery"></div><div id="ownResults"></div><section id="ownVideos"></section>`;
   void recoverAudio(root.querySelector<HTMLElement>('#ownAudioRecovery')!,()=>{if(mine===turn&&account===owner())void showOwnRecordings(root)});
@@ -207,30 +343,47 @@ export async function showOwnRecordings(root: HTMLElement) {
     results.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach(b => b.onclick = () => move(1, b.dataset.kind === 'media'));
     results.querySelectorAll<HTMLButtonElement>('[data-step]').forEach(b => b.onclick = () => move(page + Number(b.dataset.step)));
     results.querySelectorAll<HTMLSelectElement>('select').forEach(s => s.onchange = () => move(Number(s.value)));
-    bindRows(root, recordings, items);
+    bindRows(root, recordings, items, active);
   }
   draw();
   if (pane.classList.contains('active')) pane.scrollTop = scroll;
+  if (managing) {
+    void manageOwn(root.querySelector<HTMLElement>('#releases')!, exact, active, () => void showOwnRecordings(root));
+  } else if (source) {
+    const target = root.querySelector<HTMLElement>(unavailable ? '#ownUnavailable' : '#upload-' + source);
+    if (target) focusOwn(target,active);
+  }
   const file = root.querySelector<HTMLInputElement>('#ownFile');
   if (file) file.onchange = async () => {
     const f = file.files?.[0];
     if (!f) return;
     file.disabled = true;
     const status = root.querySelector('#ownUse');
-    const ok = await uploadOwn(f, t => { if (status) status.textContent = t });
-    if (mine !== turn) return;
-    if (ok) { resetPlace(); toast(uiText('uiIk.toegevoegdAlleenJijHoortHem'), 4000, 'nod') }
+    const ok = await uploadOwn(f, t => { if (status) status.textContent = t }, app.me?.account);
+    if (!active()) return;
+    if (ok) { history.replaceState(history.state,'','#upload-'+ok); resetPlace(); toast(uiText('uiIk.toegevoegdAlleenJijHoortHem'), 4000, 'nod') }
     void showOwnRecordings(root);
   };
   if (o.recordings.some(x => x.working)) setTimeout(() => {
-    if (mine === turn && !root.hidden && !file?.disabled && !find?.value && !root.matches(':focus-within') &&
+    if (active() && !document.querySelector('dialog[open]') && !file?.disabled && !find?.value &&
+        (!root.matches(':focus-within') || !!root.querySelector('li.orec:focus')) &&
         Array.from(root.querySelectorAll('audio')).every(a => a.paused)) void showOwnRecordings(root);
   }, 2500);
 }
 
-function bindRows(root: HTMLElement, recordings: OwnRec[], items: OwnItem[]) {
+function bindRows(root: HTMLElement, recordings: OwnRec[], items: OwnItem[], active: () => boolean) {
   root.querySelectorAll<HTMLElement>('#ownRecs .orec').forEach((row, i) => {
     const x = recordings[i];
+    const publish = row.querySelector<HTMLButtonElement>('[data-publish]');
+    if (publish) publish.onclick = async () => {
+      if (!active() || !x.upload || !x.shareable || x.release) return;
+      publish.disabled = true;
+      const current = () => active() && row.isConnected;
+      try {
+        const saved = await publishPersonal({id:x.id, name:x.name, day:x.day}, current, () => nav('/ik/muzikantkaart#mkPublish-'+x.id));
+        if (saved && current()) nav('/ik/opnames#release-'+saved.id);
+      } finally { publish.disabled = false }
+    };
     const rename = row.querySelector<HTMLButtonElement>('[data-rename]');
     if (rename) rename.onclick = async () => {
       const v = await modal({ title: uiText('uiOpnames.naamVanDeOpname'), icon: 'pencil', ok: uiText('firstcard.save'), field: { label: uiText('uiOverleg.nieuweNaam'), value: x.name } });

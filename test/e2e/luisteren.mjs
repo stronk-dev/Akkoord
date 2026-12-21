@@ -20,6 +20,12 @@ async function target(p, selector, name, fold = false) {
       return document.documentElement.scrollWidth<=innerWidth+1&&r.width>=44&&r.height>=44&&r.left>=0&&r.right<=innerWidth+1&&
         e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`), `${name} fits and receives taps at ${w}`,
       await p.ev(`const e=document.querySelector(${JSON.stringify(selector)}),r=e?.getBoundingClientRect();return [r,document.documentElement.scrollWidth,r&&document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.className]`));
+    if (name === 'owner') check(await p.ev(`const actions=[...document.querySelectorAll('#scListenOwn :is(a,button)')];
+      return actions.length===4 && actions.every(el=>{
+        const r=el.getBoundingClientRect();
+        return r.height>=44 && r.width>=44 && r.left>=0 && r.right<=innerWidth+1 &&
+          el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      }) && !document.querySelector('[data-listen=nieuw] .lsmanage')`), 'all four owner actions fit and respond, while discovery stays compact at '+w);
     const dir = process.env.E2E_SHOTS || process.env.SHOTS;
     if (dir) await p.shot(`${dir}/luisteren-${name}-${w}.png`);
   }
@@ -106,6 +112,9 @@ try {
   await A.go('/scene/luisteren');
   check(await find(A,`[data-listen=eigen] [data-release="${hidden.id}"]`),'band owner manages their releases');
   await target(A,'#scListenOwn [data-demo]','owner');
+  check(await find(A, '#scListenOwn a[href$="/ik/opnames#releases"]'), 'my releases opens personal recordings');
+  await A.click(`[data-listen=eigen] [data-release="${hidden.id}"] [data-manage-release]`);
+  check(await A.until(`return location.hash==='#release-${hidden.id}' && document.activeElement?.id==='bRelease-${hidden.id}'`), 'Van jou goes directly to management of the chosen band release');
   // A new band cannot recommend a release yet, even without a link.
   const owner=(await X.ev(req('GET','/api/me'))).j;
   const path=`/api/releases/${open.id}/recommend`;

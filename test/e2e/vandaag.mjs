@@ -311,6 +311,11 @@ try {
       const s=document.querySelector('#tStraks [data-setlist]').getBoundingClientRect();return {first:ts[0]?.dataset.w,set:Math.round(s.bottom),fold:innerHeight-(innerWidth<701?70:0)}`);
     check(g.first === 'straks' && g.set < g.fold, `gig day: at ${w} Straks leads and its Setlijst is in view`, g);
   }
+  await B.click('#tStraks [data-setlist]');
+  check(await B.until(`const chart=document.querySelector('#lItems a.t');
+    return location.pathname.endsWith('/setlijsten/${set}') && new URLSearchParams(location.search).get('event')==='${gig.id}' &&
+      chart && new URL(chart.href).searchParams.get('event')==='${gig.id}' && new URL(chart.href).searchParams.get('set')==='${set}'`),
+    'Straks carries the appointment into the set and its chart');
   await B.size(1280, 900);
   sql(`UPDATE events SET day='${DAY(2)}', start='21:30' WHERE id=${gig.id}`);
 

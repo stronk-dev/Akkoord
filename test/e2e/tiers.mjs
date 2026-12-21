@@ -212,6 +212,20 @@ try {
   check((await call(A, 'POST', '/api/leerlijsten', { member: veraId, song: song.id })).status === 204, 'gig sheet: the lid puts the set\'s song on Vera\'s leerlijst');
   await V.go('/agenda');
   check(await V.until(`const r=document.querySelector('#agList [data-gig="${gig.id}"]');return r&&!r.classList.contains('agother')&&r.querySelector('.aglearn')?.textContent.includes('1 te gaan')&&document.querySelector('#agList .agother')?.textContent.includes('Oefenhok')`), 'upcoming: the stand-in’s set comes before the other band dates, with her own learning progress');
+  await V.click(`#agList [data-gig="${gig.id}"] .agset`);
+  check(await V.until(`const chart=document.querySelector('#lItems a.t');
+    return location.pathname.endsWith('/setlijsten/${sl.id}') && new URLSearchParams(location.search).get('event')==='${gig.id}' &&
+      chart && new URL(chart.href).searchParams.get('event')==='${gig.id}' && new URL(chart.href).searchParams.get('set')==='${sl.id}'`),
+    'upcoming: the set keeps the selected gig on the chart link');
+  // Put the target beyond the three readiness rings. Each earlier gig
+  // includes the same song, but its set must not become the trainer source.
+  const earlier = (await call(A, 'POST', '/api/setlists', { name:'Voorprogramma', items:[{song:song.id,bpm:89}] })).j;
+  for (const n of [2,3,4]) {
+    const made = await call(A,'POST','/api/planner/events',{day:day(n),part:'avond',kind:'optreden',setlist:earlier.id});
+    check(made.status===201, 'earlier gig '+n);
+  }
+  const rings = (await call(V,'GET','/api/practice?today='+day(0))).j.gigs;
+  check(rings.length===3&&rings.every(r=>r.setlist===earlier.id),'the requested set is outside the readiness rings');
   const gigUrl = `/planner/${gig.day.slice(0, 7)}?event=${gig.id}`;
   const sheet = `const c=document.querySelector('.plev[data-ev="${gig.id}"]');if(!c||!c.querySelector('.pltimes'))return false;
     const at=s=>{const e=c.querySelector(s);return e?[...c.querySelectorAll('*')].indexOf(e):-1};const t=c.textContent;
@@ -223,11 +237,14 @@ try {
     await V.go(gigUrl);
     const v = await V.until(sheet, 15000);
     check(v && !v.moves && !v.edit && !v.del && !v.inval && !v.vis && v.session, `gig sheet ${w}: on the band's gig an invaller sees no Schrappen, Terug naar optie, Bewerken, Verwijderen, Zichtbaarheid or Invaller zoeken`, v);
-    check(v && v.learn.includes('Leren voor dit optreden · 1 te gaan') && v.href === `/oefenen?voor=setlist:${sl.id}`, `gig sheet ${w}: Leren voor dit optreden · 1 te gaan, to Mijn leerlijst`, v);
+    check(v && v.learn.includes('Leren voor dit optreden · 1 te gaan') && v.href === `/oefenen?voor=setlist:${sl.id}#prLearnG`, `gig sheet ${w}: Leren voor dit optreden · 1 te gaan, to Mijn leerlijst`, v);
     check(v && v.first && v.soundcheck, `gig sheet ${w}: times, address, setlist and leerlijst before the actions`, v);
   }
   await V.click(`.plev[data-ev="${gig.id}"] a.pllearn`);
   check(await V.until(`${path}==='/oefenen'&&document.getElementById('prLearnLeft')?.textContent==='0 van 1 afgevinkt'&&!!document.querySelector('#prLearnG li[data-learn]')`, 10000), 'gig sheet: the link opens the band\'s songs in her one list on Oefenen');
+  check(await V.until(`return !!document.querySelector('#prLearnG.fresh [data-train-set="${sl.id}"]') &&
+    !!document.querySelector('#prLearnG [data-lesson]:not([href*="settempo=89"])') && document.querySelector('#prWissel').hidden`),
+    'the fourth gig opens the assigned list and keeps its own set for practice');
   check((await call(V, 'PUT', `/api/planner/events/${gig.id}/state`, { state: 'geschrapt', rev: gig.rev })).status === 403, 'gig sheet: the server refuses Schrappen to an invaller');
   check((await call(V, 'DELETE', `/api/planner/events/${gig.id}`)).status === 403, 'gig sheet: the server refuses Verwijderen to an invaller');
   check((await call(V, 'PUT', `/api/scene/events/${gig.id}`, { visibility: 'aanhang', rev: gig.rev })).status === 403, 'gig sheet: the server refuses Zichtbaarheid to an invaller');

@@ -5,7 +5,7 @@ import { t as uiText, uiAttribute } from './i18n.ts';
 // decides what this member may see. Keyboard first: type, ↓/↑ through the
 // results, Enter opens one in the app, Esc closes.
 
-import { $, esc, api, app, on, may, owner } from './core.ts';
+import { $, esc, api, app, on, may, owner, musician, homeOnly } from './core.ts';
 import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
 import { takePills, type TakeCtx } from './takepills.ts';
@@ -120,7 +120,11 @@ function go(path: string, place?: Place) {
 
 async function run() {
   const q = inp.value.trim(), me = seq;
-  const places = placeHits(q).filter(p => p.href !== '/band/spullen' || (app.me && may('beheer'))).map(p => ({ kind: 'place', id: 0, title: p.title, sub: p.where, href: p.href, place: p }) as Hit);
+  const places = placeHits(q).filter(p => {
+    if (p.href === '/band/spullen' || p.href === '/band/bandpagina#uitgaven') return app.me && may('beheer');
+    if (p.href === '/ik/opnames#releases') return app.me && (musician() || homeOnly());
+    return true;
+  }).map(p => ({ kind: 'place', id: 0, title: p.title, sub: p.where, href: p.href, place: p }) as Hit);
   const local = gripGroups(q);
   if (places.length) local.push({ kind: 'place', hits: places });
   if (local.length) draw({ q, groups: local }); // at once, before the server answers

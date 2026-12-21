@@ -150,9 +150,14 @@ func (s *Store) BandReleases(ctx context.Context, ws int64, live bool) ([]Releas
 
 // LiveRelease: the live release of a take (0: none).
 func (s *Store) LiveRelease(ctx context.Context, rec int64, includePending bool) int64 {
-	var id int64
-	s.DB.QueryRowContext(ctx, `SELECT id FROM releases WHERE recording_id = ? AND state = 'live' AND (release_at IS NULL OR ?)`, rec, includePending).Scan(&id)
+	id, _ := s.TakeRelease(ctx, rec, includePending)
 	return id
+}
+
+// TakeRelease returns the id and, for members managing the release, its scheduled time.
+func (s *Store) TakeRelease(ctx context.Context, rec int64, includePending bool) (id, at int64) {
+	s.DB.QueryRowContext(ctx, `SELECT id, coalesce(release_at, 0) FROM releases WHERE recording_id = ? AND state = 'live' AND (release_at IS NULL OR ?)`, rec, includePending).Scan(&id, &at)
+	return id, at
 }
 
 // CreateRelease stores a new live release of a band's take. ErrConflict:

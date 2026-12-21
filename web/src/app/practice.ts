@@ -190,7 +190,8 @@ function songHref(id: number, section: string, w?: WorkItem, gig?: Gig) {
     practicePart(...current.mine);
   const event = gig ?? (w?.learn ? learnGig() : undefined) ??
     data.gigs?.find(g => g.songs.includes(id)) ?? data.gig;
-  const item = setlists.find(s => s.id === event?.setlist)?.items.find(i => i.song === id);
+  const set = w?.learn && learnSet ? learnSet : event?.setlist;
+  const item = setlists.find(s => s.id === set)?.items.find(i => i.song === id);
   return lessonHref(id, section, target, item);
 }
 const openItem = (song: number, section: string) => data.work.find(w => !w.done && !w.change && !w.shapes && !w.sheet && w.song === song && w.section === section && (w.part||'')===$<HTMLSelectElement>('prBarPart').value);
@@ -420,6 +421,7 @@ export async function showPractice() {
   const selection=await loadDate(q);
   if (ticket!==practiceSeq || who !== owner() || !$('vPrac').classList.contains('active')) return;
   dated=selection;
+  learnSet=undefined;
   if(dated)tab='lijst';
   session=readSession();inSession=false;gigItem=undefined;focusWork=undefined;docs.clear();
   if(q.has('item')) {
@@ -452,10 +454,12 @@ function learnHtml(open: WorkItem[]): string {
   const done = all.filter(w => w.done).length, day = l.event_day && l.event_day >= dayKey(now()) ? gigDay(l.event_day) : '';
   const title = [day ? msg('learn.forDay', {day}) : msg('learn.band'), l.made_by ? msg('learn.by', {name:l.made_by}) : ''].filter(Boolean).join(' · ');
   return `<section class="prGroup" id="prLearnG" aria-labelledby="prLearnH">
-    <div class="jhead"><h3 id="prLearnH">${icon('flag')} ${esc(title)}</h3>${dated?'':trainSet(learnGig()?.setlist)}<span class="small" id="prLearnLeft">${done < all.length ? msg('learn.checked', {done, total:all.length}) : msg('learn.allChecked')}</span></div>
+    <div class="jhead"><h3 id="prLearnH">${icon('flag')} ${esc(title)}</h3>${dated?'':trainSet(learnSet ?? learnGig()?.setlist)}<span class="small" id="prLearnLeft">${done < all.length ? msg('learn.checked', {done, total:all.length}) : msg('learn.allChecked')}</span></div>
     ${open.length ? `<ol class="prq" id="prLearnL">${open.map((w, i) => itemHtml(w, i, open.length)).join('')}</ol>` : `<p class="small">${done < all.length ? msg('learn.noPart') : msg('learn.doneBand')}</p>`}
     <label class="chk small"><input type="checkbox" id="prLearnShare"${l.share ? ' checked' : ''}> ${msg('learn.share')} <span class="small">${msg('learn.shareHint',{count:msg('learn.checked',{done, total:all.length})})}</span></label></section>`;
 }
+// An explicit Leerlijst link can point beyond the three readiness rings.
+let learnSet: number | undefined;
 /** The upcoming gig the Leerlijst was made for (its day), else the first
  *  upcoming gig whose set holds one of its songs. */
 const learnGig = () => {
@@ -471,6 +475,12 @@ const trainSet = (setlist?: number) => setlist ? `<button class="sm" data-train-
  *  upcoming gig has no group: the trainer opens on it, as before. */
 function openFor(voor: string): boolean {
   const sid = +(/^setlist:(\d+)$/.exec(voor)?.[1] ?? 0);
+  if (location.hash === '#prLearnG' && data.work.some(w => w.learn)) {
+    learnSet = setlists.find(s => s.id === sid)?.id;
+    tab = 'lijst';
+    focusTarget = '#prLearnG';
+    return true;
+  }
   const gig = (data.gigs ?? []).find(g => g.setlist === sid && daysBetween(dayKey(now()), g.day) >= 0);
   if (!gig) { if (sid) { bronSel = 'setlist:' + sid; bronSec = undefined; tab = 'wissels' } return false }
   tab = 'lijst';
@@ -778,13 +788,13 @@ type SourceRef = { song: number; sheet: number; snap?: { kind: string; id: numbe
 let bronRef:SourceRef = { song: 0, sheet: 0 };
 let setlists:SetSource[]=[];
 
-const docs = new Map<number, { song: Song; sheet: Grip[]; body: string }>();
+const docs = new Map<number, { song: Song; sheet: Grip[]; body: string; versionOf?: number; versionName?: string }>();
 async function songDoc(id: number) {
   const who=owner();
   if (docs.has(id)) return docs.get(id)!;
   const r = await api<any>('GET', `/api/songs/${id}`);
   if (!r.ok || who!==owner()) return null;
-  const d = { song: parseSong(r.j.body), sheet: (r.j.sheet?.chords ?? []) as Grip[], body: r.j.body as string };
+  const d = { song: parseSong(r.j.body), sheet: (r.j.sheet?.chords ?? []) as Grip[], body: r.j.body as string, versionOf: r.j.version_of, versionName: r.j.version_name };
   docs.set(id, d);
   return d;
 }
@@ -793,11 +803,17 @@ function resolver(song: Song, sheet: Grip[]) {
   useTuning(parseTuning(song.meta.tuning));
   return (sym: string, sec: string) => resolve(sym, sec || null, sheet, song).grip;
 }
-async function songPart(id: number, section?: string, transpose = 0, capo: number | null = null): Promise<Bron<Grip> | null> {
-  const d = await songDoc(id);
-  if (!d) return null;
+async function songPart(id: number, section?: string, item?: SetItem): Promise<Bron<Grip> | null> {
+  // Read the pinned chart while keeping the parent song as the source.
+  const version = item?.version;
+  const d = await songDoc(version || id);
+  if (!d || version && d.versionOf !== id) return null;
+  const transpose = item?.transpose ?? 0, capo = item?.capo ?? null;
   const g = transpose || capo !== null ? gigSong(d.body, d.sheet, transpose, capo) : { song: d.song, sheet: d.sheet };
-  return songBron(g.song, resolver(g.song, g.sheet), { id, title: songTitle(id) }, section);
+  const title = version && d.versionName ? songTitle(id) + ' · ' + d.versionName : songTitle(id);
+  // mergeBronnen keys a series by chart and section name. Two versions
+  // of the same verse can have different changes and different tempos.
+  return songBron(g.song, resolver(g.song, g.sheet), { id: version || id, title }, section);
 }
 
 /** Old drill rows (no shapes yet) get their shapes from the song as it is now. */
@@ -846,7 +862,7 @@ async function loadBron() {
   let bronRef:SourceRef = { song: 0, sheet: 0 };
   let note = '';
   if (kind === 'song') {
-    bron = await songPart(id, bronSec,gigItem?.transpose??0,gigItem?.capo??null);
+    bron = await songPart(id, bronSec, gigItem);
     if(gigItem?.transpose||gigItem?.capo!=null) note=msg('learn.gigKey');
     bronRef = { song: id, sheet: 0, snap: { kind: 'song', id } };
   } else if (kind === 'setlist' || kind === 'gig') {
@@ -857,7 +873,7 @@ async function loadBron() {
     for (const it of sl?.items ?? []) {
       if (!it.song) continue;
       if (it.transpose || it.capo != null) moved++;
-      const b = await songPart(it.song, undefined, it.transpose ?? 0, it.capo ?? null);
+      const b = await songPart(it.song, undefined, it);
       if (b) parts.push(b);
     }
     bron = sl ? mergeBronnen(kind === 'gig' ? `${msg('learn.show')}: ${sl.name}` : sl.name, parts) : null;
@@ -896,8 +912,9 @@ async function drawWissel() {
     bronSel = q.length ? 'lijst' : songs[0] ? 'song:' + songs[0].id : '';
   }
   const origin = /^(song|setlist):(\d+)$/.exec(bronSel);
+  const event = dated && !('error' in dated) && dated.set === Number(origin?.[2]) ? dated.event : undefined;
   const back = origin?.[1] === 'song' ? `<a class="btn sm" href="/liedjes/${origin[2]}${bronSec ? '?sectie='+encodeURIComponent(bronSec) : ''}">${msg('learn.sheet')}</a>`
-    : origin ? `<a class="btn sm" href="/setlijsten/${origin[2]}">${msg('agenda.setlist')}</a>` : '';
+    : origin ? `<a class="btn sm" href="/setlijsten/${origin[2]}${event ? '?event=' + event : ''}">${msg('agenda.setlist')}</a>` : '';
   el.innerHTML = `${progressHtml()}<div class="row prbron"><label for="prBron">${msg('learn.source')}</label><select id="prBron" ${inSession?'disabled':''}>${bronOptions()}</select>${back}
     ${bronSec !== undefined ? `<span class="prsec">${esc(bronSec || msg('learn.unnamed'))}</span><button class="sm" data-a="whole" data-tip="${esc(msg('learn.wholeSong'))}">${icon('x')}</button>` : ''}
     <span class="sp"></span><button class="sm" id="prAddColl" hidden>${icon('list')} ${msg('learn.add')}</button><button class="sm" id="prFind" hidden data-tip="${esc(msg('learn.whereHint'))}">${msg('learn.where')}</button><button class="sm" id="prSnap" hidden data-tip="${esc(msg('learn.saveHint'))}">${icon('plus')} ${msg('learn.save')}</button></div>
@@ -968,12 +985,16 @@ const mixShapes = (b: Bron<Grip>) => b.grips.every(g => g.key) ? b.grips.map(g =
 // ---------- drill ----------
 // One engine for all three: a sequence of steps on the click, `beats` beats
 // per chord, the current grip big and the next one beside it.
-interface DrillSpec { kind: 'drill' | 'reeks' | 'mix'; label: string; shapes: string; steps: () => Step<Grip>[]; song: number; section: string }
+interface DrillSpec { kind: 'drill' | 'reeks' | 'mix'; label: string; shapes: string; steps: () => Step<Grip>[]; song: number; chart?: number; section: string }
+// Read the tempo and meter from the chart. The practice log and work list
+// still refer to the parent song, even for a pinned arrangement.
+const drillSource = (chart: number) => ({ chart, song: docs.get(chart)?.versionOf || chart });
+const drillDoc = (spec: DrillSpec) => docs.get(spec.chart || spec.song);
 let drill: { spec: DrillSpec; seq: Step<Grip>[]; start: number; secs: number; timer: number; click: Run | null; running: boolean; bpm: number; shown: number } | null = null;
 
 function defaultBpm(spec: DrillSpec): number {
   const remembered = tempoOf(spec.shapes, spec.label);
-  const d = spec.song ? docs.get(spec.song) : null;
+  const d = drillDoc(spec);
   const tempo = d ? parseTempo(d.song.meta.tempo) : null;
   return clampBpm(remembered || tempo || pref.bpm || 60);
 }
@@ -1025,7 +1046,7 @@ function showStep(i: number) {
 let releaseClick:(()=>void)|undefined;
 function startDrill() {
   if (!drill) return;
-  const d = drill, meta = d.spec.song ? docs.get(d.spec.song)?.song.meta : undefined;
+  const d = drill, meta = drillDoc(d.spec)?.song.meta;
   const m = parseMeter(meta?.time, meta?.tempo);
   const lead = pref.click ? barLen(d.bpm, m) : 0; // one bar to count in
   if (d.spec.kind === 'mix') d.seq = d.spec.steps(); // a fresh walk every time
@@ -1092,10 +1113,10 @@ async function addChange(spec: DrillSpec, btn: HTMLButtonElement) {
 
 function wisselSpec(w: Wissel<Grip>): DrillSpec {
   const src = w.where.find(x => x.song) ?? w.where[0];
-  return { kind: 'drill', label: `${w.a.sym}>${w.b.sym}`, shapes: shapesOf([w.a, w.b], false), steps: () => [w.a, w.b], song: src?.song ?? bronRef.song, section: w.where.length === 1 || bronSec !== undefined ? src?.section ?? '' : '' };
+  return { kind: 'drill', label: `${w.a.sym}>${w.b.sym}`, shapes: shapesOf([w.a, w.b], false), steps: () => [w.a, w.b], ...drillSource(src?.song ?? bronRef.song), section: w.where.length === 1 || bronSec !== undefined ? src?.section ?? '' : '' };
 }
 function reeksSpec(r: Reeks<Grip>): DrillSpec {
-  return { kind: 'reeks', label: r.steps.map(s => s.sym).join(' '), shapes: shapesOf(r.steps, true), steps: () => r.steps, song: r.song ?? 0, section: r.section ?? '' };
+  return { kind: 'reeks', label: r.steps.map(s => s.sym).join(' '), shapes: shapesOf(r.steps, true), steps: () => r.steps, ...drillSource(r.song ?? 0), section: r.section ?? '' };
 }
 function mixSpec(b: Bron<Grip>): DrillSpec {
   return { kind: 'mix', label: 'mix:' + b.title, shapes: mixShapes(b), steps: () => mixWalk(b.wissels, 400), song: bronRef.song, section: bronSec ?? '' };

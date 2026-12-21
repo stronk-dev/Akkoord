@@ -52,6 +52,10 @@ try {
   await a.click('#relSave');
   const plan=await a.until(`return (await (await fetch('/api/band/releases')).json()).releases?.find(x=>x.premiere&&x.release_at>Date.now())`);
   check(plan && !plan.public_url,'the owner schedules a première');
+  check(await a.until(`const r=await (await fetch('/api/recordings/${take}')).json();
+    return r.release_at===${plan.release_at} && !r.aanhang && !r.hub && !r.band_page &&
+      document.querySelector('#rReleased')?.textContent.includes('Ingepland') &&
+      document.querySelector('#rMain .lad-step.here')?.dataset.step==='band'`), 'scheduling preserves the existing take audience and shows the reservation');
   const url='/api/releases/'+plan.id;
   check(await b.ev(`return (await fetch('${url}')).status===404&&(await fetch('${url}/chat')).status===404`),'no early access to release or chat');
   sql(`UPDATE releases SET release_at=(unixepoch()+5)*1000 WHERE id=${Number(plan.id)}`);

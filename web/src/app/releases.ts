@@ -2,7 +2,7 @@ import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // Releases (DESIGN §7.0.5): a lid turns a published take into a release
 // with its own page: a title, a cover, a note, a day and who hears it.
 //
-//   releaseDialog(take, rel?)   Uitbrengen… from a take's menu in Opnames, and Bewerken in Band → Profiel
+//   releaseDialog(take, rel?)   Uitbrengen… from a recording, and Bewerken in Mijn opnames or Bandpagina
 //   showRelease(main, band, id) the release page /scene/bands/{band}/r/{id}
 //   bandReleases(el, band)      Releases on a band's page (what the viewer may see)
 //   showOwnReleases(el)         Band → Bandpagina → Releases: the band's own list (lids),
@@ -14,7 +14,7 @@ import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 // for the band's lids only, never who (numbers.go).
 
 import { releaseURL, forgetTravel } from './travel.ts';
-import { formDialog, $, api, esc, toast, arm, bp, may, owner } from './core.ts';
+import { formDialog, $, api, esc, toast, arm, bp, may, owner, app, nav } from './core.ts';
 import { answerCredit, bindChannel, readDetails, releaseInfo, shareRelease, suggestions, type Credit, type ExternalLink } from './releaseinfo.ts';
 import { icon } from './icons.ts';
 import { releaseWave, bindDiscussion, discussionHtml } from './releasecomments.ts';
@@ -24,7 +24,7 @@ import { recommend, recButton, recLines, type RecOwner, type Recommendation } fr
 import { reportButton } from './report.ts';
 import { uploadPicture } from './profile.ts';
 import { followButton } from './volgen.ts';
-import { publicPageOn } from './bandpage.ts';
+import { publicPageOn, chooseReleaseTake } from './bandpage.ts';
 import { lastWeeks, playsLine, summary, type BandNumbers } from './cijfers.ts';
 
 import { t } from './i18n.ts';
@@ -138,7 +138,7 @@ function css() {
   document.head.append(Object.assign(document.createElement('style'), { id: 'releaseCss', textContent: CSS }));
 }
 
-const planned = (x: Release) => x.release_at ? (x.premiere ? `${uiText('uiOpnames.premiereOp')} ` : `${uiText('uiOpnames.ingeplandVoor')} `) + new Date(x.release_at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : '';
+export const planned = (x: Release) => x.release_at ? (x.premiere ? `${uiText('uiOpnames.premiereOp')} ` : `${uiText('uiOpnames.ingeplandVoor')} `) + new Date(x.release_at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : '';
 const localDateTime = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 const longDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map(w => [...w][0]).join('').toUpperCase() || '♪';
@@ -184,7 +184,7 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
     const { dialog: d, show: showForm } = formDialog('ask');
     d.className = 'dlg'; d.id = 'relDlg'; d.setAttribute('aria-labelledby', 'relDlgT');
     const aud = rel?.chosen ?? (person ? 'scene' : 'aanhang'), cover = rel?.cover ?? 'none';
-    d.innerHTML = `<form method="dialog" novalidate><h2 id="relDlgT">${icon('send')}<span>${rel ? t('publish.edit') : `${esc(take.name)} uitbrengen`}</span></h2>
+    d.innerHTML = `<form method="dialog" novalidate><h2 id="relDlgT">${icon('send')}<span>${rel ? t('publish.edit') : esc(t('publish.newTitle', { name: take.name }))}</span></h2>
       ${video ? `<p class="small">${esc(t('relfilm.info'))}</p>` : ''}
       <p class="small">${t('publish.about')}</p>
       <label class="dlgf"><span>${uiText('firstbook.title')}</span><input name="title" maxlength="80" value="${esc(rel?.title ?? take.name)}" required></label>
@@ -220,18 +220,19 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
       <label class="check"><input type="checkbox" name="own"${own ? ' checked' : ''}> <span>${person ? uiText('uiOpnames.ikHebDeMuziekEn') : uiText('uiOpnames.eigenWerkDeBandMaakte')}<span class="small" id="relCoverNote"></span></span></label>
       <label class="check"><input type="checkbox" name="down"${rel?.allow_download ? ' checked' : ''}> <span>${video ? esc(t('relfilm.download')) : uiText('uiOpnames.downloadenToestaan')}<span class="small">${uiText('uiOpnames.alleenVoorEigenWerkStandaard')}</span></span></label>
       <label class="dlgf"><span>${uiText('uiOpnames.reactiesOpDeOpname')}</span>
-        <select name="replies">${[['on','Ingelogde luisteraars'], ...(person ? [] : [['aanhang',uiText('talk.audAanhang')]]), ['off',uiText('firstday.off')]].map(([value,label]) => `<option value="${value}"${(rel?.replies ?? (person ? 'off' : 'on')) === value ? ' selected' : ''}>${label}</option>`).join('')}</select>
+        <select name="replies">${[['on',t('publish.listeners')], ...(person ? [] : [['aanhang',uiText('talk.audAanhang')]]), ['off',uiText('firstday.off')]].map(([value,label]) => `<option value="${value}"${(rel?.replies ?? (person ? 'off' : 'on')) === value ? ' selected' : ''}>${label}</option>`).join('')}</select>
         <span class="small">${t('publish.comments')}</span></label>
       ${rel ? '' : `<label class="check"><input type="checkbox" name="announce" checked> <span>${t('publish.announce')}<span class="small">${person ? uiText('uiOpnames.jeVolgersKrijgenEenMelding') : t('publish.announceBand')}</span></span></label>`}
       ${take.newCard ? `<p>${t('publish.newCard', { name: '<b>'+esc(take.newCard)+'</b>' })}</p>` : ''}
-      <div class="dlga"><button type="button" data-rel="no">${uiText('firstsub.cancel')}</button><button class="pri" id="relSave">${take.newCard ? uiText('uiOpnames.kaartAanzettenEnUitbrengen') : rel ? uiText('firstcard.save') : 'Uitbrengen'}</button></div></form>`;
+      ${!person && !video && !rel ? `<p class="small">${t('publish.also')}</p>` : ''}
+      <div class="dlga"><button type="button" data-rel="no">${uiText('firstsub.cancel')}</button><button class="pri" id="relSave">${take.newCard ? uiText('uiOpnames.kaartAanzettenEnUitbrengen') : rel ? uiText('firstcard.save') : t('publish.action')}</button></div></form>`;
     document.body.append(d);
     const f = d.querySelector('form')!;
     const el = <T extends Element = HTMLInputElement>(n: string) => f.elements.namedItem(n) as unknown as T;
     if (!rel) el('schedule').onchange = () => {
       const later = el('schedule').checked;
       $('relPlan').hidden = !later;
-      $('relSave').textContent = later ? (take.newCard ? 'Kaart aanzetten en inplannen' : 'Inplannen') : (take.newCard ? 'Kaart aanzetten en uitbrengen' : 'Uitbrengen');
+      $('relSave').textContent = later ? t(take.newCard ? 'publish.scheduleCard' : 'uiBand.inplannen') : t(take.newCard ? 'uiOpnames.kaartAanzettenEnUitbrengen' : 'publish.action');
       if (later) el('release_at').focus();
     };
     const sync = () => {
@@ -313,7 +314,7 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
           return;
         }
         take.newCard = undefined;
-        save.textContent = 'Uitbrengen';
+        save.textContent = t(body.release_at ? 'uiBand.inplannen' : 'publish.action');
         toast(uiText('firstcard.on'));
       }
       const r = await api<Release & { video_audio?: boolean; no_duration?: boolean; lyrics?: boolean; covers?: boolean; own_work?: boolean; release?: number; max?: number }>(rel ? 'PUT' : 'POST', rel ? `${endpoint}/${rel.id}` : endpoint, body);
@@ -375,7 +376,7 @@ export async function showRelease(main: HTMLElement, band: number, id: number, c
           ${x.audio ? saveButton(x) + recButton(x) : ''}
           <button class="sm" data-rel-share>${icon('link')} ${uiText('setlist.share')}</button>
           ${x.followed !== undefined ? followButton(card ? 'card' : 'band', card || x.band, x.followed, x.band_name) : ''}
-          ${x.mine ? `<a class="btn sm" href="${card ? '/ik/muzikantkaart#mkChannel' : '/band/bandpagina#uitgaven'}">${icon('pencil')} ${uiText('uiOpnames.bewerkenOfIntrekken')}</a>` : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</p>
+          ${x.mine ? `<a class="btn sm" href="${esc(manageReleasePath(x))}">${icon('pencil')} ${uiText('uiOpnames.bewerkenOfIntrekken')}</a>` : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</p>
         ${recLines(x, true)}
         ${x.post ? `<a class="btn" href="${esc(x.post)}">${icon('chat')} ${uiText('uiOpnames.berichtEnReacties')}</a>` : ''}
         ${discussionHtml(x)}
@@ -419,6 +420,33 @@ export async function bandReleases(el: HTMLElement, band: number): Promise<{ nam
 let ownList: Release[] = [];
 let ownCovers = true, ownPublicPage = '';
 
+/** A listener can represent several bands. Keep management in the release's workspace. */
+export function manageReleasePath(x: Release) {
+  if (x.card) return `/ik/opnames#release-${x.id}`;
+  const slug = app.me?.bands?.find(b => b.id === x.band)?.slug;
+  const prefix = slug && app.me?.workspace.id !== x.band ? '/b/' + slug : '';
+  return `${prefix}/band/bandpagina#release-${x.id}`;
+}
+
+export async function startBandRelease(button: HTMLButtonElement) {
+  if (!may('beheer') || button.disabled) return;
+  const who = owner(), url = location.href;
+  const current = () => who === owner() && location.href === url && button.isConnected;
+  button.disabled = true;
+  const r = await api<{ releases: Release[] }>('GET', '/api/band/releases');
+  button.disabled = false;
+  if (!current() || !r.ok) return;
+  const existing = new Map<number, Release>();
+  for (const x of r.j.releases) {
+    if (x.recording && x.state !== 'withdrawn' && !x.media_id && !x.video_locked) existing.set(x.recording, x);
+  }
+  button.focus({ preventScroll: true });
+  const take = await chooseReleaseTake(new Set(existing.keys()));
+  if (!take || !current()) return;
+  const release = existing.get(take.id);
+  nav(release ? manageReleasePath(release) : `/opnames/${take.id}?uitbrengen=1`);
+}
+
 /** The band's own releases (lids): edit, cover and withdraw. */
 export async function showOwnReleases(el: HTMLElement) {
   css();
@@ -439,13 +467,14 @@ export async function showOwnReleases(el: HTMLElement) {
   ownList = r.j.releases; ownCovers = r.j.covers; ownPublicPage = r.j.public_page ?? '';
   const row = (x: Release) => {
     const gone = x.state === 'withdrawn';
-    const why = x.hidden ? uiText('uiOpnames.verborgenDoorBeheer') : gone ? (x.take_gone ? uiText('uiOpnames.ingetrokkenDeTakeIsNiet') : 'Ingetrokken') : AUD[x.audience] + (x.chosen && x.chosen !== x.audience ? ` ${uiText('uiOpnames.eenCoverBlijftOpDeze2')}` : '');
-    return `<li data-release="${x.id}" class="${gone ? 'gone' : ''}">${coverHtml(x, 48)}<span class="grow">${gone ? `<b>${esc(x.title)}</b>` : `<a class="relt" href="${esc(x.page)}">${esc(x.title)}</a>`}
-      <br><span class="small">${esc(planned(x) || longDay(x.day))} · ${esc(why)}${x.own_work ? ' · Eigen werk' : ' · Cover'}${x.updated && !gone ? ' · Bijgewerkt' : ''}${x.public_url && !gone ? ` · <a href="${esc(x.public_url)}" target="_blank" rel="noopener">${uiText('firstchannel.public')}</a>` : ''}</span>${plays(x)}</span>
+    const why = x.hidden ? uiText('uiOpnames.verborgenDoorBeheer') : gone ? (x.take_gone ? uiText('uiOpnames.ingetrokkenDeTakeIsNiet') : t('publish.withdrawn')) : AUD[x.audience] + (x.chosen && x.chosen !== x.audience ? ` ${uiText('uiOpnames.eenCoverBlijftOpDeze2')}` : '');
+    return `<li data-release="${x.id}" id="bRelease-${x.id}" tabindex="-1" class="${gone ? 'gone' : ''}">${coverHtml(x, 48)}<span class="grow">${gone ? `<b>${esc(x.title)}</b>` : `<a class="relt" href="${esc(x.page)}">${esc(x.title)}</a>`}
+      <br><span class="small">${esc(planned(x) || longDay(x.day))} · ${esc(why)} · ${t(x.own_work ? 'uiOpnames.eigenWerk' : 'publish.coverSong')}${x.updated && !gone ? ' · ' + t('uiOpnames.bijgewerkt') : ''}${x.public_url && !gone ? ` · <a href="${esc(x.public_url)}" target="_blank" rel="noopener">${uiText('firstchannel.public')}</a>` : ''}</span>${plays(x)}</span>
       ${gone ? '' : `<span class="acts">${x.video_locked ? '' : `<button type="button" class="sm" data-rel="edit">${icon('pencil')} ${uiText('firstchannel.edit')}</button>`}<button type="button" class="sm" data-rel="withdraw">${icon('x')} ${uiText('firstchannel.withdraw')}</button></span>`}</li>`;
   };
   const sum = nums && summary(nums);
   el.innerHTML = `<h3 id="uitgavenH">${icon('send')} ${t('firstchannel.releases')}</h3>
+    <button type="button" data-band-release>${icon('send')} ${t('uiScene.eenTakeVanDeBand')}</button>
     <p class="small">${t('publish.start')}</p>
     ${sum ? `<div id="relNums" role="group" aria-label="${esc(t('plays.title'))}"><span id="relFollowers">${icon('users')} <b>${esc(sum.followers)}</b></span><span id="relWeek">${icon('play')} <b>${esc(sum.week)}</b></span></div>
     <p class="small" id="relNumsWhy">${esc(t('plays.why'))}</p>` : ''}
@@ -454,8 +483,9 @@ export async function showOwnReleases(el: HTMLElement) {
 
 export function initOwnReleases(el: HTMLElement) {
   el.addEventListener('click', async e => {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-rel]');
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-rel], [data-band-release]');
     if (!b) return;
+    if (b.hasAttribute('data-band-release')) return startBandRelease(b);
     const id = +b.closest<HTMLElement>('[data-release]')!.dataset.release!, x = ownList.find(r => r.id === id);
     if (!x) return;
     if (b.dataset.rel === 'edit') {
