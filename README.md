@@ -4,7 +4,7 @@
 
 Akkoord is a private workspace for a band. Write songs as chords over lyrics, agree on how each chord is played, build setlists, play from a stage view, plan rehearsals and gigs, and keep the recordings of every session. *Akkoord* means both "chord" and "agreed" in Dutch: where music comes together, in the band and in the scene around it.
 
-It runs as a single Go binary with SQLite, and needs no external services. The interface is in Dutch.
+It runs as a single Go binary with SQLite, and needs no external services. To grow, an operator can add machines of their own, any S3-compatible store and FrameWorks for video and live, each self-hosted or used as a service. The interface is in Dutch.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/song-desktop-dark.png">
@@ -197,7 +197,7 @@ Follow four musicians in *De Demoband* as they prepare a show, listen back to a 
 ## What we promise
 
 - **Lyrics are never public.** Song text stays inside the band. Anything shown without signing in gets a scat version generated on the server, and the scat can't be turned back into the words.
-- **Your band's data stays on your server.** No ads, no tracking, no analytics, no update checks, no AI training on your songs. The app works without external services; the few optional ones are listed in [AGENTS.md](AGENTS.md) (rule 5) and only load for signed-in members.
+- **Your band's data stays on your server.** No ads, no tracking, no analytics, no update checks, no AI training on your songs. The app works without external services. Rule 5 in [AGENTS.md](AGENTS.md) separates the few optional services of others, which only load for signed-in members who use them, from infrastructure the operator chooses to scale with (machines, S3, FrameWorks).
 - **Recordings are private to whoever uploaded them** until they share them, enforced by the server.
 - **No open sign-up.** Every account comes from an invite or an admin-approved band request.
 - **Public domain.** The code is free for anyone to use, change and run, forever (see the licence below).

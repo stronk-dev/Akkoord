@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Landing page and README: *Geen diensten van buiten nodig* says the app works on one server, and *Groeit mee als je wilt* names the scaling path (own machines, any S3 store, FrameWorks for video and live, each self-hosted or as a service). Rule 5 separates services of others from infrastructure the operator chooses.
 - `/licenties` credits Natural Earth (public domain) for the region map. Rule 5 no longer lists OpenEWLD, which the catalogue already excludes (CC BY-NC metadata).
 ## v2026.12.21 (2026-12-21)
 
