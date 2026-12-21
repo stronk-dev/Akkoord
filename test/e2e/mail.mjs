@@ -4,7 +4,7 @@
 // server in Beheer → Server → E-mail (the password is write-only), sends a
 // test mail, checks the domain (SPF, DMARC, DKIM) and switches the uses on: the journey reads "Aan". Lars adds his
 // address under Ik → Account, opens the link from the mail (a button, then
-// confirmed) and his open tab shows "Bevestigd" live. He chooses Gesprekken
+// confirmed) and his open tab shows "Bevestigd" live. He chooses Overleg
 // under Ik → Instellingen → Meldingen per e-mail; Joris mentions him and the
 // mail comes (the notice line, never the message text, with RFC 8058
 // headers); the link in its footer switches that kind off. Every mail is
@@ -175,7 +175,7 @@ try {
   check(await L.ev(`const c=k=>document.querySelector('#ntGrid [data-mailkind='+k+']').checked;return c('events')&&c('requests')&&!c('talk')`), 'events and requests on, conversations off by default');
   check(await L.ev(`return /Nooit songteksten/.test(document.getElementById('ikMail').textContent)`), 'it says mails never hold lyrics or message text');
   await L.ev(`const c=document.querySelector('#ntGrid [data-mailkind=talk]');c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))`);
-  check(await L.until(`return (await (await fetch('/api/mail')).json()).kinds.includes('talk')`), 'Gesprekken switched on');
+  check(await L.until(`return (await (await fetch('/api/mail')).json()).kinds.includes('talk')`), 'Overleg switched on');
   check(await L.until(`return !!document.querySelector('#ntGrid [data-ntstd=mail]')&&/e-mail 3/.test(document.querySelector('[data-row=soorten] .srv').textContent)`), 'not the default any more: Herstel for e-mail, the row says e-mail 3');
   if (SHOTS) { await L.ev(`document.getElementById('ntGrid').scrollIntoView()`); await L.shot(join(SHOTS, 'mail-settings-1440.png')) }
   await L.size(390, 844); await sleep(300);
@@ -210,10 +210,10 @@ try {
   }
   await V.closeTab();
   const ulink = (notice?.text.match(/https?:\/\/\S*\/m\/u\/\S*soort=talk/) || [])[0];
-  check(await open(T, ulink) === 'ask', 'the footer link for Gesprekken asks first');
+  check(await open(T, ulink) === 'ask', 'the footer link for Overleg asks first');
   await T.ev(`document.querySelector('#mailPage button[value=talk]').click()`);
   check(await T.until(`return document.getElementById('mailPage')?.dataset.state==='off'`, 8000), 'one tap switches it off');
   const after = (await call(L, 'GET', '/api/mail')).j;
-  check(!after.kinds.includes('talk') && after.kinds.includes('events'), 'only Gesprekken is off', after.kinds);
+  check(!after.kinds.includes('talk') && after.kinds.includes('events'), 'only Overleg is off', after.kinds);
   finish();
 } catch (e) { finish(e) }

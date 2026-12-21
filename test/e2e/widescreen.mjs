@@ -37,7 +37,7 @@ async function checkInbox(page, width) {
   check(box && box.pane > 0 && box.fit && box.beside &&
     [...box.search, ...box.results].every(g => Math.abs(g) <= 2) &&
     box.row.every(g => g >= -1 && g <= 32),
-    `Alle gesprekken at ${width}: search and conversation rows use the space after channels`, box);
+    `Inbox at ${width}: search and conversation rows use the space after channels`, box);
   const dir = process.env.E2E_SHOTS || process.env.SHOT_DIR;
   if (dir) await page.shot(`${dir}/wide-inbox-${width}.png`);
 }

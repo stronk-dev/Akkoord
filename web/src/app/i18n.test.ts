@@ -195,14 +195,18 @@ test('band navigation and conversation links use their glossary names in context
   const names: Record<string, string[]> = {
     'Pot': ['bandtab.pot', 'landing.bs6H', 'landing.gCap'],
     'Gids': ['firstguide.browse'],
-    'Alle gesprekken': ['talk.inbox', 'firstday.talk'],
+    'Inbox': ['talk.inbox', 'firstday.talk'],
     'Contactverzoeken': ['talk.contactRequests'],
     'Ruimtes': ['talk.spaces'],
     'Spullen': ['bandtab.spullen'],
     'Podiumplan': ['bandtab.podium'],
     'Bandpagina': ['bandtab.bandpagina'],
     'Uitgaven': ['firstchannel.releases'],
-    'Gesprekken': ['talk.directs'],
+    'Privé': ['talk.directs', 'talk.audPrivate'],
+    'Meldingen instellen': ['set.gMeldingen'],
+    'Wie schreef me': ['firstday.whoWrote'],
+    'Kanalen': ['talk.channels'],
+    'Nog eens spelen?': ['chatlabels.play'],
   };
   for (const l of shipped) {
     const glossary: Dict = JSON.parse(readFileSync(new URL('glossary/' + l + '.json', root), 'utf8'));
@@ -213,7 +217,7 @@ test('band navigation and conversation links use their glossary names in context
         assert.equal(c[key], glossary[term], l + ' ' + key);
       }
     }
-    for (const key of ['firstsub.pair','firstcard.contactSent','coffee.sent']) {
+    for (const key of ['firstsub.pair','firstcard.contactSent','coffee.sent','chatlabels.pair','chatlabels.react','chatlabels.interest']) {
       assert.ok(c[key].includes(c['rail.overleg'] + ' → ' + c['talk.directs']), l + ' ' + key);
     }
   }

@@ -152,7 +152,7 @@ bandexport). Privé-opnames van anderen zitten er nooit in.
   eigen-opnames.json   je eigen opnames op je Muzikantkaart: naam, datum,
                        duur en welke "Zo klinkt het" is, met de originelen
                        onder eigen-opnames/.
-  samen-spelen.json    "Nog eens samen spelen" na een jam: wie jij
+  samen-spelen.json    "Nog eens spelen" na een jam: wie jij
                        aanvinkte, en met wie het van beide kanten kwam.
                        Nooit wie jou aanvinkte als jij dat niet deed.
   invallen.json        de invallerlijst: voor welke instrumenten je aanstaat

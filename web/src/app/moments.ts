@@ -125,7 +125,7 @@ export function momentWords(c: MomentCard): Words {
     case 'after_jam':
       return {
         icon: 'note', kicker: `Jam · ${c.band ?? ''}`,
-        title: 'Nog eens samen spelen?',
+        title: t('chatlabels.play'),
         why: `Je speelde ${c.day ? `${day(c.day, true)} ` : ''}mee bij ${c.band}. Vink aan met wie je nog eens wilt spelen. Alleen als het van twee kanten komt, horen jullie het.`,
         actions: [{ label: 'Naar de jam', icon: 'note', pri: true, to: `/scene/${c.event}` }],
       };
