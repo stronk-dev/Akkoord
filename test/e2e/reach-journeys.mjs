@@ -524,7 +524,7 @@ export const JOURNEYS = c => {
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#edTab')] } }),
     J('lid-zangregel-na-partij', 'lid', 'weekly', 'phone', 'Read the next sung line with the bass part collapsed', {
       moment:'hands-free', hands:'none', eyes:'chart', noise:'stage', momentBudget:0, home:'Liedjes → Waterpoort',
-      steps:[...songs,T('Waterpoort',{sel:'[data-k]'})],
+      steps:[...songs,T('Waterpoort',{sel:'[data-k]'})].map(step=>({...step,pre:true})),
       trigger:{kind:'the open song',path:`/liedjes/${c.ids.waterpoort}`,steps:[]},
       goal:see('De boot vaart uit',{sel:'#pages:has([data-showparts]) .ak-ly'}) }),
     J('lid-tab-read', 'lid', 'weekly', 'phone', 'Read a typed tab staff with clear strings on the sheet, the stage and the paper preview (P48)', { moment: 'hands-free', hands: 'none', eyes: 'chart', noise: 'stage', momentBudget: 0, home: 'Song (the sheet), Song → Podium',
@@ -610,6 +610,11 @@ export const JOURNEYS = c => {
       steps: [...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`)], goal: { t: 'Grepen oefenen', in: '.pop', sel: '[role=menuitem]' } }),
     J('lid-print', 'lid', 'monthly', 'desk', 'Print a song for the music stand, columns evened out (P36)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Liedjes → song → ⋯ → Afdrukken', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#sInfo', { vp: 1440 }), objMore], goal: { t: '^Afdrukken', sel: '#sPrint,#inspB [data-a=print],.pop [role=menuitem]' } }),
+    J('lid-dialoog-sluiten', 'lid', 'weekly', 'phone', 'Close the tuner and return to practice without using the microphone', {
+      moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Oefenen → Stemmen → Sluiten',
+      steps: [nav('oefenen'), tap('#prTune')].map(step=>({...step,pre:true})),
+      trigger: {kind: 'the tuner in practice', path: '/oefenen', steps: [tap('#prTune', {pre: true})]},
+      goal: '#tunerDlg[open] .ovClose[aria-label="Sluiten"]', act: true }),
     J('lid-tuner', 'lid', 'weekly', 'phone', 'Tune my instrument', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Oefenen → Stemmen (U52)', act: true,
       steps: [nav('oefenen')], goal: '#prTune' }),
     J('lid-members', 'lid', 'monthly', 'desk', 'Who is in the band and who plays what?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Leden',

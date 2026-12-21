@@ -77,6 +77,7 @@ const JOBS = {
   gear:           { est: 12, setup: c => [c.newBand('De Maten'), c.direct(1)] },
   needs:          { est: 45, setup: c => [c.newBand('De Kade'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.newBand('Buren'), c.bin, c.db] },
   consent:        { est: 22, setup: c => [c.newBand('De Maten'), c.direct(1)] },
+  overlay:        { est: 6,   setup: c => [c.newBand('Kwartet')] },
   songroles:      { est: 10,  setup: c => [c.newBand('Trio'), c.direct(1)] },
   // J57: a bassist who sings one song, a sax player and the leader in one band.
   instruments:    { est: 25, setup: c => [c.newBand('Havenband'), c.direct(1), c.direct(1)] },

@@ -66,7 +66,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
-`lid-drill`, `lid-grip`, `lid-tuner`, `lid-ready`, `inv-learn`,
+`lid-drill`, `lid-grip`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`.
 Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
@@ -856,7 +856,7 @@ and also browsable on its own.
   no app header and no band data. A sticky bar carries the logo, nine section
   chips (a scrolling row on a phone; the chip of the section in view is lit)
   and *Inloggen*, always in view. Sections, in order: the hero ("Akkoord: waar
-  je band het eens wordt", the band's tool and the Scene around it, *Inloggen
+  muziek samenkomt", the band's tool and the Scene around it, *Inloggen
   of code invullen*, *Hoe kom ik erbij?* and the line "tik op je link"); *Een
   week bij De Wolven* (a fictional band from choosing a song to playing
   it live, with links that reveal the corresponding examples); *Wat Akkoord
@@ -5764,7 +5764,7 @@ Inloggen card steps aside, as on /aanvragen), from the footer of the Ik page
 (Wat is nieuw also from the avatar menu), the signed-out avatar menu and from the
 landing page:
 
-- **Over Akkoord** (`/over`): logo, *Waar je band het eens wordt.*, what the
+- **Over Akkoord** (`/over`): logo, *Waar muziek samenkomt.*, what the
   name means (notes that sound together, and agreeing), the version. *Wie deze
   server draait* (only when the admin filled it in: name, contact; questions go
   to the admin, not the makers). *Vrij van rechten*: the Unlicense, *Broncode
