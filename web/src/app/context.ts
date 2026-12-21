@@ -25,15 +25,18 @@ export function contextActions(row: ParentNode, commands: Action[]): CtxItem[] {
 
 /** Only dedicated in-app row links use this. Ordinary links retain the
  *  browser menu, including downloads, external addresses and invites. */
-export function contextLink(a: HTMLAnchorElement, label: string, icon = 'right'): CtxItem[] {
+export function contextLink(a: HTMLAnchorElement, label: string, icon = 'right', replay = false): CtxItem[] {
   if (a.hasAttribute('data-switch') || a.origin !== location.origin || a.pathname.startsWith('//') || a.hasAttribute('download') || !available(a)) return [];
-  const path = pagePath(a.pathname + a.search + a.hash);
+  // A replay opens the public player outside the workspace. Its revocable
+  // key is never offered as a reusable internal link.
+  const path = replay ? a.pathname : pagePath(a.pathname + a.search + a.hash);
   const url = new URL(path, location.origin).href;
-  return [
+  const items: CtxItem[] = [
     { label, icon, run: () => { if (available(a)) a.click(); else toast(tr('context.changed')) } },
     { label: tr('context.newTab'), icon: 'newtab', run: () => { window.open(url, '_blank', 'noopener') } },
-    { label: tr('context.copyLink'), icon: 'copy', run: async () => toast(await copy(url) ? tr('context.copied') : tr('context.copyFailed')) },
   ];
+  if (!replay) items.push({ label: tr('context.copyLink'), icon: 'copy', run: async () => toast(await copy(url) ? tr('context.copied') : tr('context.copyFailed')) });
+  return items;
 }
 
 const rows: [selector: string, actions: Action[]][] = [
@@ -67,11 +70,27 @@ const rows: [selector: string, actions: Action[]][] = [
   ['.tkl li', [['.tkrow[data-open]', 'context.topic', 'chat']]],
 ];
 const rowLinks = 'nav.rail [data-nav], .snLine, #vToday .tnrow, .snTasks .jdrow';
-const pressTargets = rows.map(([selector]) => selector).join(',') + ',' + rowLinks;
+const discoveryRows = 'a.bc-link, a[data-live-chip], .bc-next, .bc-event a[href], #ovLive a, #mkLive a, #mpHost a, #tCardReleases [data-release], #mpChannel .mptrack[data-release]';
+const pressTargets = rows.map(([selector]) => selector).join(',') + ',' + rowLinks + ',' + discoveryRows;
+
+/** Only the dedicated row's own destination. Do not copy a player grant,
+ *  a query string, or another link embedded in a release card. */
+function discoveryActions(row: Element, link?: HTMLAnchorElement | null) {
+  const a = row.matches('a') ? row as HTMLAnchorElement : row.querySelector<HTMLAnchorElement>('.grow > a[href], :scope > span > a[href]');
+  if (!a || (link && link !== a)) return null;
+  const href = a.getAttribute('href') || '';
+  if (/^\/live\/[1-9]\d*$/.test(href)) return contextLink(a, tr('live.look'), 'play');
+  if (row.matches('.bc-next') && /^\/scene\/[1-9]\d*$/.test(href)) return contextLink(a, tr('context.event'), 'calendar');
+  if (/^\/scene\/(bands|muzikanten)\/[1-9]\d*\/r\/[1-9]\d*$/.test(href)) return contextLink(a, tr('set.open'));
+  if (a.matches('[data-live-chip],[data-replay]') && /^\/kijken\/[0-9a-f]{32}$/.test(href)) return contextLink(a, tr('livefeed.replay'), 'play', true);
+  return null;
+}
 
 function shellItems(t: HTMLElement): CtxItem[] | null {
   if (!app.me || t.closest('.ctx,[inert],[hidden],#print,#vAvond,#vAanvraag,#vFan')) return null;
   const a = t.closest<HTMLAnchorElement>('a[href]');
+  const discovery = t.closest(discoveryRows);
+  if (discovery && !t.closest('button')) return discoveryActions(discovery, a);
   if (a?.matches(rowLinks)) {
     const items = contextLink(a, tr('set.open'));
     const loose = a.closest('.snLoose');

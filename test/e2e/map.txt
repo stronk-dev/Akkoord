@@ -764,6 +764,7 @@ web/src/app/archiveclip.ts livehome
 web/src/app/media.ts livehome
 web/src/app/scene.ts livehome
 test/e2e/livescene.mjs SELF
+web/src/app/context.ts livescene muzikantpagina
 internal/server/scenelive.go livescene
 internal/server/broadcast.go livescene
 internal/server/social.go livescene

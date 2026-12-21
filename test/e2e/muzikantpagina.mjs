@@ -78,7 +78,12 @@ try {
   check(await find(b, '#recNow:not([hidden]) .np-links a[href*="/r/"]'), 'the card queues its own releases');
   await b.click('#recNow [data-n=close]');
   await placement(b, '#mpChannel [data-release] a', 'listener');
-  await b.click('#mpChannel [data-release] a');
+  check(await b.ev(`const native=document.querySelector('#mpChannel [data-release] audio');
+    return native.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2}))&&!document.querySelector('.pop.ctx')`),'the audio keeps its native controls');
+  await b.ev(`const link=document.querySelector('#mpChannel [data-release] a');link.focus();
+    link.dispatchEvent(new KeyboardEvent('keydown',{key:'ContextMenu',bubbles:true,cancelable:true}))`);
+  check(await b.until(`const m=document.querySelector('.pop.ctx');return !!m?.querySelector('[data-ci="0"]:focus')&&m.textContent.includes('Link kopiëren')`),'the musician’s release has a keyboard destination menu');
+  await b.click('.pop.ctx [data-ci="0"]');
   check(await find(b, '#relPage [data-volg=card][aria-pressed=true]') && await b.text('#relTitle') === 'Golfslag', 'follow state on the release');
   const release = await b.ev(`return document.querySelector('#relPublic a').getAttribute('href')`);
   await b.go(channel);
