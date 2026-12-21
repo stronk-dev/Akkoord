@@ -60,7 +60,7 @@ function update(slot:HTMLElement,html:string){
   slot.hidden=!html;
 }
 export function mountSceneLive(slot:HTMLElement,shared?:HTMLElement){
-  watch(slot,'',feed=>{
+  watch(slot,'?now=1',feed=>{
     const {followed,others}=performances(feed,now());
     const heading=shared?`<h3>${esc(t('livefeed.followed'))}</h3>`:`<h2>${esc(t('livefeed.followedLive'))}</h2>`;
     const first=followed.length?heading+followed.map(p=>row(p)).join(''):'';
