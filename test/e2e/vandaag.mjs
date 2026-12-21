@@ -364,5 +364,26 @@ try {
   await ready(B);
   check(await B.ev(`return !document.querySelector('.troles')`), 'lid: no role lines');
   await both(V, 'roles', '.troles');
+  // A musician with no band can release a demo straight from Vandaag.
+  sql("UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Bram')");
+  const solo=await newPage(BASE);
+  const invite=(await call(B,'POST','/api/me/uitnodigingen',{note:'voor Mila'})).j;
+  await solo.send('Page.navigate',{url:BASE+'/healthz'});
+  if(!invite?.token||!await solo.until(`return location.pathname==='/healthz'`))throw Error('missing musician invite');
+  const joined=await call(solo,'POST','/api/join',{token:invite.token,name:'Mila',age16:true});
+  if(joined.status>=300)throw Error('musician invite failed '+joined.status);
+  for(const w of [390,1440]){
+    await solo.size(w,w===390?844:900);
+    await solo.go('/');
+    check(await ready(solo)&&await solo.until(`const first=document.querySelector('#jdTiles [data-w]'),b=first?.querySelector('[data-demo]');
+      if(!b)return false;const r=b.getBoundingClientRect();return first.id==='tDemo'&&b.textContent.includes('Iets uitbrengen')
+        &&r.top>=0&&r.bottom<=innerHeight&&r.height>=44&&b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
+        &&!document.querySelector('#bandBtn .bmark')`),'first visible tile releases a demo without a band at '+w);
+    if(SHOTS)await solo.shot(SHOTS+'/vandaag-demo-'+w+'.png');
+    await solo.click('#tDemo [data-demo]');
+    check(await solo.until(`return document.querySelectorAll('#releaseStart [data-source]').length===3`),'file, own recording and video at '+w);
+    await solo.go('/ik/opnames');
+    check(await solo.until(`return !!document.querySelector('#ikOpnames [data-release-start]')`),'same entry from Mijn opnames');
+  }
   finish();
 } catch (e) { finish(e) }

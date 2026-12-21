@@ -9,6 +9,7 @@
 // Screenshots at 1440 and 390.
 // usage: node test/e2e/kanaal.mjs <baseURL> <invite (new band)> <invite2 (same band, direct)> <invite3 (another band)>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
+import { MAKE_WAV } from './listenshots.mjs';
 const [BASE, INV1, INV2, INV3] = process.argv.slice(2);
 const SHOTS = process.env.E2E_SHOTS || process.env.SHOTS;
 const H = `{'Content-Type':'application/json','X-Akkoord':'1'}`;
@@ -167,5 +168,26 @@ try {
   check(await V.ev(`return (await fetch('/api/me')).status===401&&/9 januari/.test(document.getElementById('body').textContent)&&!document.querySelector('script,form')`), 'signed out, the post opens as a server page without script or reply form');
   const feed = await V.ev(`return await (await fetch('/p/${on.j.public.slug}/feed.rss')).text()`);
   check(feed.includes(`/bericht/${pub}</link>`) && !feed.includes('open repetitie'), 'the feed has the public post, not the post for signed-in people', feed.slice(0, 500));
+  // An existing channel discussion joins the release in chronological order.
+  const source=await A.ev(`${MAKE_WAV}
+    let r=await (await fetch('/api/recordings',{method:'POST',headers:${H},body:JSON.stringify({name:'Overdag',day:'2026-03-26',part:'avond',size:b.length,type:'audio/wav'})})).json();
+    await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+    return await (await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}})).json()`);
+  const ready=await A.until(`const r=await (await fetch('/api/recordings/${source.id}')).json();return r.duration>11&&!(r.jobs||[]).some(j=>j.state==='queued'||j.state==='running')&&r`,30000);
+  const draft=await A.ev(req('PUT','/api/recordings/'+source.id,{name:'Overdag',day:'2026-03-26',part:'avond',state:'draft',duration:ready.duration,rev:ready.rev,chapters:[{start:1,end:10,title:'Buiten'}],skips:[]}));
+  check((await A.ev(req('POST','/api/recordings/'+source.id+'/publish',{rev:draft.j.rev}))).status===200,'a published chapter for the channel');
+  const take=await A.until(`return (await (await fetch('/api/recordings')).json()).find(r=>r.take&&r.state!=='uploading')`,30000);
+  const release=(await A.ev(req('POST','/api/band/releases',{recording:take.id,title:'Buiten',audience:'scene',post:'Hier is de nieuwe mix.'}))).j;
+  await O.go(release.post);
+  await O.until(`return !!document.querySelector('#knReplyForm textarea')`);
+  await O.type('#knReplyForm textarea','De blazers klinken helder.');
+  await O.click('#knReplySend');
+  check(await O.until(replyLi('blazers')),'the channel accepts a reply');
+  await F.go(release.page);
+  check(await F.until(`const list=document.querySelector('#releaseComments [data-comments]');return list?.innerText.includes('nieuwe mix')&&list.innerText.includes('blazers')&&!list.querySelector('[data-jump]')`,3000),'a release includes the post and the same ordinary reply without time pins');
+  await F.type('#releaseComments textarea','Zaterdag weer?');
+  await F.click('#releaseComments [type=submit]');
+  check(await F.until(`const list=document.querySelector('#releaseComments [data-comments]');return list?.innerText.includes('Zaterdag weer')&&!list.querySelector('[data-jump]')&&!document.querySelector('.relPins button')`,3000),'an ordinary response adds no pin at zero');
+  await shot(F,'discussion');
   finish();
 } catch (e) { finish(e) }

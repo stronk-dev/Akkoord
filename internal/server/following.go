@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -11,7 +12,7 @@ import (
 
 // Following tells you (DESIGN §7.0.5, "Following and telling"). Volgen is
 // one tap on a band's card, a release page or a Muzikantkaart; it is
-// private: nobody sees who follows, and no response carries a count.
+// private: an editor sees counts only, never who follows.
 //
 //	PUT /api/scene/follow/{band}      {on}  a band (social.go)
 //	PUT /api/muzikanten/{id}/follow   {on}  a Muzikantkaart (by its id)
@@ -52,15 +53,15 @@ func (s *server) cardFollow(w http.ResponseWriter, r *http.Request) {
 // releaseAudience: the followers of x's band who may hear it now. The
 // band's own lids and invallers are left out: a release of their own band
 // is not news to them.
-func (s *server) releaseAudience(ctx context.Context, x store.Release) map[int64]bool {
-	out := map[int64]bool{}
-	for _, a := range s.st.Followers(ctx, store.FollowOwner{Band: x.Band}) {
+func (s *server) releaseAudience(ctx context.Context, x store.Release) map[int64]string {
+	out := map[int64]string{}
+	for _, a := range s.st.ReleaseRecipients(ctx,x) {
 		tiers, err := s.st.AccountTiers(ctx, a)
 		if err != nil || store.Full(tiers[x.Band]) {
 			continue
 		}
 		if s.st.ReleaseShownTo(ctx, a, tiers[x.Band], x) {
-			out[a] = true
+			out[a] = tiers[x.Band]
 		}
 	}
 	return out
@@ -68,21 +69,45 @@ func (s *server) releaseAudience(ctx context.Context, x store.Release) map[int64
 
 // tellFollowers: release x is new to its band's followers who may hear it,
 // except those in told (who could already hear it before an edit).
-func (s *server) tellFollowers(ctx context.Context, x store.Release, told map[int64]bool) {
-	if x.State != "live" || x.ReleaseAt != 0 {
-		return
+func (s *server) tellFollowers(ctx context.Context, x *store.Release, told map[int64]string) *releaseCounts {
+	if x.State != "live" {
+		return nil
+	}
+	if x.ReleaseAt != 0 {
+		if told != nil {
+			return nil
+		}
+		counts := s.previewCounts(ctx, *x)
+		return &counts
 	}
 	b, err := s.st.Band(ctx, x.Band)
 	if err != nil {
-		return
+		return nil
 	}
-	now := time.Now()
-	for a := range s.releaseAudience(ctx, x) {
-		if told[a] {
+	owner := store.FollowOwner{Band: x.Band, Name: b.Name}
+	now := s.now()
+	var counts releaseCounts
+	for a, tier := range s.releaseAudience(ctx, *x) {
+		if _, ok := told[a]; ok {
 			continue
 		}
-		s.st.TellFollower(ctx, a, store.FollowOwner{Band: x.Band, Name: b.Name}, x.NoticeKind(now.UnixMilli()), x.ID, x.Title, now)
+		if !s.st.TellFollower(ctx, a, owner, x.NoticeKind(now.UnixMilli()), x.ID, x.Title, now) {
+			continue
+		}
+		if tier == store.TierAanhang {
+			counts.Aanhang++
+		} else {
+			counts.Followers++
+		}
 		s.hub.publishAccount(a, liveEvent{Type: "changed", Topic: "notices"})
+	}
+	s.recordNotices(ctx, x, counts, told == nil)
+	return &counts
+}
+
+func (s *server) recordNotices(ctx context.Context, x *store.Release, counts releaseCounts, initial bool) {
+	if err := s.st.RecordReleaseNotices(ctx, x, counts.Aanhang+counts.Followers, s.now().UnixMilli(), initial); err != nil {
+		slog.Error("count release notices", "release", x.ID, "err", err)
 	}
 }
 

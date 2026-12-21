@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/stronk-dev/akkoord/internal/wordfold"
 )
 
 // Repertoire answers (DESIGN §10.12, UX §4y, docs/SOCIAL.md §8.4,
@@ -51,19 +53,6 @@ const (
 
 // ---------- normalisation ----------
 
-var fold = map[rune]string{
-	'à': "a", 'á': "a", 'â': "a", 'ã': "a", 'ä': "a", 'å': "a", 'ā': "a", 'ă': "a", 'ą': "a",
-	'ç': "c", 'ć': "c", 'č': "c", 'ď': "d", 'đ': "d",
-	'è': "e", 'é': "e", 'ê': "e", 'ë': "e", 'ē': "e", 'ė': "e", 'ę': "e", 'ě': "e",
-	'ì': "i", 'í': "i", 'î': "i", 'ï': "i", 'ī': "i", 'į': "i", 'ı': "i",
-	'ñ': "n", 'ń': "n", 'ň': "n", 'ł': "l", 'ľ': "l",
-	'ò': "o", 'ó': "o", 'ô': "o", 'õ': "o", 'ö': "o", 'ø': "o", 'ō': "o", 'ő': "o",
-	'ŕ': "r", 'ř': "r", 'ś': "s", 'š': "s", 'ş': "s", 'ß': "ss", 'ť': "t", 'ţ': "t",
-	'ù': "u", 'ú': "u", 'û': "u", 'ü': "u", 'ū': "u", 'ů': "u", 'ű': "u", 'ų': "u",
-	'ý': "y", 'ÿ': "y", 'ź': "z", 'ż': "z", 'ž': "z",
-	'æ': "ae", 'œ': "oe", 'þ': "th", 'ð': "d", 'ĳ': "ij",
-}
-
 // normPart normalises a title or an artist for matching.
 func normPart(s string, artist bool) string {
 	s = strings.ToLower(s)
@@ -89,8 +78,8 @@ func normPart(s string, artist bool) string {
 			// "Don't" = "Dont", "R.E.M." = "REM"
 		case r == '&' || r == '+':
 			b.WriteString(" and ")
-		case fold[r] != "":
-			b.WriteString(fold[r])
+		case wordfold.Replacement(r) != "":
+			b.WriteString(wordfold.Replacement(r))
 		case unicode.IsLetter(r) || unicode.IsDigit(r):
 			b.WriteRune(r)
 		default:

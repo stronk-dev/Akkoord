@@ -78,7 +78,7 @@ import { songSources } from './sources.ts';
 import { sourcePanel, type SourceContext, type SourceTiming } from './sourcepanel.ts';
 import { flatten } from './trackplay.ts';
 import type { PracticeTake } from '../music/practicetake.ts';
-import { KIND_NL, kindChip, kindPicker, isLoose, otherArtists, ownWorkKind, mayLeave, newStemGroup, sporenHtml, RIGHTS_NOTE, OWN_TIP, TRACKS_CSS, LOOSE_KINDS, type Kind, type Tracks } from './tracks.ts';
+import { KIND_NL, kindChip, recordingKind, kindPicker, isLoose, otherArtists, ownWorkKind, mayLeave, newStemGroup, sporenHtml, RIGHTS_NOTE, OWN_TIP, TRACKS_CSS, LOOSE_KINDS, type Kind, type Tracks } from './tracks.ts';
 import * as V from '../music/viewport.ts';
 import { markTake } from './bandpage.ts';
 import { releaseDialog, releaseOptions } from './releases.ts';
@@ -715,7 +715,7 @@ async function pump(u: Up) {
       const loose = isLoose(r.j);
       if (cur?.id === u.id && active() && !loose) enterEditor(); // after an upload: straight into the editor (a session)
       else if (cur?.id === u.id) drawMain();
-      toast(loose ? `${KIND_NL[r.j.kind!]} ${uiText('uiOpnames.geuploadAlleenJijHoortHem')}` : uiText('uiOpnames.opnameGeuploadAlleenJijZiet'), 6000, 'nod');
+      toast(loose ? `${recordingKind(r.j)} ${uiText('uiOpnames.geuploadAlleenJijHoortHem')}` : uiText('uiOpnames.opnameGeuploadAlleenJijZiet'), 6000, 'nod');
       return;
     }
     if (r.status === 404 || r.status === 403) { fail(u, uiText('uiOpnames.dezeUploadBestaatNietMeer'), true); return }
@@ -1381,8 +1381,8 @@ function ladderHtml(r: Rec) {
     return `<button type="button" class="sm ${cls}" data-a="ladder" data-step="${s.k}"${here ? ' aria-current="step"' : ''}${!here && plan.why ? ' disabled' : ''} data-tip="${esc(tip)}">${icon(on ? 'check' : s.icon)} ${label}</button>`;
   }).join('<span class="lad-sep" aria-hidden="true"></span>');
   const release = !may('beheer') ? '' : r.release
-    ? `<a class="btn sm" id="rReleased" href="/band/bandpagina#release-${r.release}" data-tip="${uiAttribute('uiOpnames.bewerkenOfIntrekken')}">${icon('send')} ${r.release_at ? translate('publish.scheduled') : uiText('copy.released')}</a>`
-    : `<button type="button" class="sm" data-a="release" data-step="release">${icon('send')} ${uiText('uiIk.uitbrengen')}</button>`;
+    ? `<a class="btn sm" id="rReleased" href="/scene/bands/${app.me?.workspace.id}/r/${r.release}" data-tip="${uiAttribute('firstcard.goRelease')}">${icon('send')} ${r.release_at ? translate('publish.scheduled') : uiText('copy.released')}</a>`
+    : `<button type="button" class="sm" data-a="release" data-release-take>${icon('send')} ${uiText('uiIk.uitbrengen')}</button>`;
   return `<div class="rladder" role="group" aria-labelledby="rLadH">
     <div class="lad-h"><b id="rLadH">${uiText('uiOpnames.wieHoortDit')}</b> <span class="small" id="rLadNow">${uiText('uiLiedjes.nu')} ${esc(hearers(k => stepOn(r, k), pub))}.</span></div>
     <div class="lad-steps">${steps}</div>${release}
@@ -1435,7 +1435,7 @@ async function releaseTake(c: Rec) {
   if (!may('beheer') || c.release || !c.take || c.visibility !== 'band') return false;
   const who = owner(), opts = await releaseOptions();
   if (owner() !== who || !active() || cur?.id !== c.id || cur.release) return false;
-  const rel = await releaseDialog({ id: c.id, name: takeLine(nameOf(c)), day: c.day, kind: c.event ? 'live' : 'demo', own_work: !!c.own_work || c.band_page === 'public' }, undefined, opts.covers, opts.publicPage);
+  const rel = await releaseDialog({ id: c.id, name: takeLine(nameOf(c)), song:c.song, day: c.day, kind: c.event_kind === 'gig' ? 'live' : 'demo', own_work: !!c.own_work || c.band_page === 'public' }, undefined, opts.covers, opts.publicPage);
   if (!rel || who !== owner()) return false;
   const saved = { release: rel.id, release_at: rel.release_at };
   Object.assign(c, saved);
@@ -1793,7 +1793,7 @@ function drawNightParts() {
 /** The recording's line: on a phone the collapsed recording (play, what, length, chapters); the night's recordings to pick. */
 function recBarHtml(r: Rec, n: Night | null) {
   const whole = n ? n.rows.filter(x => !x.take) : [];
-  const what = isLoose(r) ? KIND_NL[r.kind!] : r.take ? uiText('context.take') : isSource(r) ? uiText('uiLiedjes.bron') : uiText('uiOpnames.heleOpname');
+  const what = isLoose(r) ? recordingKind(r) : r.take ? uiText('context.take') : isSource(r) ? uiText('uiLiedjes.bron') : uiText('uiOpnames.heleOpname');
   const chs = !r.take && !isLoose(r) && r.chapters.length ? `${r.chapters.length} ${r.chapters.length === 1 ? 'hoofdstuk' : 'hoofdstukken'}` : '';
   const facts = [what, r.duration ? clock(r.duration) : '', chs, r.channels ? (r.channels===1?'1 ingangskanaal':r.channels+' ingangskanalen') : ''].filter(Boolean).join(' · ');
   const pick = whole.length > 1 || (r.take && whole.length) ? `<span class="rn-pick" role="group" aria-label="${uiAttribute('uiOpnames.deOpnamesVanDezeAvond')}">${whole.map(x => `<button class="sm" data-a="npick" data-id="${x.id}" aria-pressed="${x.id === r.id}" data-tip="${esc(x.name || uiText('firstcard.recording'))}">${icon(isSource(x) ? 'wave' : 'listen')} ${isSource(x) ? uiText('uiLiedjes.bron') : uiText('uiOpnames.heleOpname')}${whole.length > 1 ? `: ${esc(x.name || uiText('firstcard.recording'))}` : ''}</button>`).join('')}</span>` : '';
@@ -3199,7 +3199,7 @@ export async function showRecordings(id: number | null, edit = false, batch = 0,
       toast(translate('publish.unavailable'));
       return;
     }
-    const step = document.querySelector<HTMLElement>('#rMain [data-step=release], #rReleased');
+    const step = document.querySelector<HTMLElement>('#rMain [data-release-take], #rReleased');
     step?.scrollIntoView({ block: 'center' });
     step?.focus({ preventScroll: true });
     if (!cur.release) void releaseTake(cur).then(saved => { if (saved && active() && cur?.id === id && owner() === who) drawMain() });
@@ -3380,7 +3380,7 @@ const RECORDINGS_CSS = `${CHANGES_CSS}${EDITION_CSS}${TRACKS_CSS}${KNIP_CSS}
 .rsum{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}.rsum .ic{vertical-align:-3px}.rsum-h{color:var(--mut)}
 /* Wie hoort dit?: one ladder, the current step in ink, the steps below it ticked; calm, no colour fields. */
 .rladder{container-type:inline-size;display:grid;gap:6px;border-top:1px solid var(--line);margin-top:8px;padding-top:8px;max-width:820px}
-.rladder> :is(#rReleased,[data-step=release]){min-height:44px;justify-self:start}
+.rladder> :is(#rReleased,[data-release-take]){min-height:44px;justify-self:start}
 .lad-h{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}.lad-h .small{color:var(--mut)}
 .lad-steps{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0}
 .rladder .lad-step{display:inline-flex;align-items:center;gap:5px;min-height:38px;justify-content:center;background:var(--bg);color:var(--mut)}

@@ -356,6 +356,13 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_aanhang_follow.sql") {
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"scene_notices", `'spotify', 'crew')`, `'spotify', 'crew', 'aanhang')`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_crew_seats.sql") {
 		// Crew helpers gain a second, mutually exclusive owner. Existing
 		// rows and the helper id sequence stay intact.
@@ -478,6 +485,9 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 	}
 	if _, err = tx.ExecContext(ctx, string(body)); err != nil {
 		return err
+	}
+	if strings.HasSuffix(name, "_song_work.sql") {
+		return backfillSongArtists(ctx, tx)
 	}
 	if strings.HasSuffix(name, "_accounts.sql") {
 		return backfillSlugs(ctx, tx)

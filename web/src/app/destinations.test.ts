@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { agendaAnswerPath, nextAgendaAsk, commitmentPath, noticePath } from './destinations.ts';
 
 test('pick the exact destination before switching bands', () => {
+  assert.equal(noticePath({kind:'scene-aanhang',follow_band:5}), '/scene/luisteren');
   assert.equal(noticePath({kind:'scene-digest'}), '/ik#week');
   assert.equal(noticePath({kind:'scene-event',what:'series',event:4}), '/scene/4#meespelen');
   assert.equal(noticePath({kind:'scene-event',what:'moved',event:4}), '/scene/4');

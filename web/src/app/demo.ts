@@ -1,49 +1,48 @@
-import { t as uiText } from './i18n.ts';
-// A personal upload stays private until the musician confirms the audience.
-import { api, app, esc, nav, toast } from './core.ts';
+import { t } from './i18n.ts';
+import { api, app, esc } from './core.ts';
 import { icon } from './icons.ts';
-import { publishPersonal, uploadOwn } from './ikopnames.ts';
-import type { TakeRef } from './releases.ts';
+import { startRelease } from './releases.ts';
+import { loadRegions, regionOptions } from './regions.ts';
 
-export const demoButton = (label: string) => `<div class="row"><button type="button" class="pri" data-demo>${icon('upload')} ${esc(label)}</button>
-  <input data-demo-file type="file" accept="audio/*" hidden><span class="small" role="status" data-demo-status></span></div>`;
+export const demoButton = (label:string) => `<div class="row"><button type="button" class="pri" data-demo>${icon('send')} ${esc(label)}</button></div>`;
 
-interface Candidate extends TakeRef { working?: boolean; shareable: boolean }
-async function ready(id: number, status: HTMLElement) {
-  for (let i = 0; i < 30 && status.isConnected; i++) {
-    const own = await api<{ recordings: Candidate[] }>('GET', '/api/me/opnames', undefined, true);
-    const x = own.ok && own.j.recordings.find(r => r.id === id);
-    if (!x || !x.working || x.shareable) return x;
-    status.textContent = uiText('uiLanding.luisterversieMaken');
-    await new Promise(resolve => setTimeout(resolve, 2000));
-  }
+export function bindDemo(root:HTMLElement) {
+  const button=root.querySelector<HTMLButtonElement>('[data-demo]');
+  if(button)button.onclick=()=>void startRelease(button,true);
 }
 
-export function bindDemo(root: HTMLElement) {
-  const button = root.querySelector<HTMLButtonElement>('[data-demo]');
-  if (!button) return;
-  const input = root.querySelector<HTMLInputElement>('[data-demo-file]')!;
-  const status = root.querySelector<HTMLElement>('[data-demo-status]')!;
-  button.onclick = () => input.click();
-  input.onchange = async () => {
-    const file = input.files?.[0];
-    if (!file) return;
-    input.value = '';
-    button.disabled = true;
-    try {
-      const account = app.me?.account;
-      const active = () => status.isConnected && account === app.me?.account;
-      const id = await uploadOwn(file, t => { if (active()) status.textContent = t }, account);
-      if (account !== app.me?.account) return;
-      if (!id) { status.textContent = uiText('uiLanding.uploadNietVoltooid'); return }
-      const x = await ready(id, status);
-      if (!active()) { if (account === app.me?.account) toast(uiText('uiLanding.jeOpnameStaatInIk')); return }
-      status.innerHTML = `${uiText('uiLanding.jeOpnameIsPriveBewaard')} <a href="/ik/opnames#upload-${id}">${uiText('firstchannel.go')}</a>`;
-      if (!x || !x.shareable) return;
-      const saved = await publishPersonal(x, active, () => {
-        status.innerHTML = `${uiText('uiLanding.jeOpnameIsPriveBewaard')} <a href="/ik/muzikantkaart#mkPublish-${id}">${uiText('uiLanding.zetJeMuzikantkaartWeerAan')}</a>`;
-      });
-      if (saved && active()) nav(saved.page);
-    } finally { button.disabled = false }
-  };
+interface Card { id?:number; on:boolean; name:string; instruments:string[]; region:string }
+const profile=()=>api<{card:Card}>('GET','/api/me/muzikantkaart',undefined,true);
+
+// Offer the missing fields in place. The normal card editor retains its
+// bands, levels, picture, sample and longer introduction.
+export async function cardLine():Promise<string> {
+  const [r]=await Promise.all([profile(),loadRegions()]);
+  if(!r.ok)return '';
+  const c=r.j.card;
+  if(c.instruments.length&&c.region)return '';
+  return `<fieldset class="rsCard"><legend>${t('firstday.musician')}</legend>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">
+    ${!c.instruments.length?`<label class="small">${t('firstcard.instruments')}<input style="width:100%" name="cardInstrument" maxlength="30"></label>`:''}
+    ${!c.region?`<label class="small">${t('firstsub.region')}<select style="width:100%" name="cardRegion">${regionOptions('')}</select></label>`:''}
+    </div></fieldset>`;
+}
+
+export async function saveCardLine(form:HTMLFormElement):Promise<boolean> {
+  const account=app.me?.account;
+  const r=await profile();
+  if(!r.ok||!account||account!==app.me?.account||!form.isConnected)return false;
+  const c=r.j.card;
+  if(c.id&&!c.on)return false;
+  const values=new FormData(form);
+  const instrument=String(values.get('cardInstrument')??'').trim();
+  const region=String(values.get('cardRegion')??'');
+  // Never overwrite a simultaneous profile edit or reactivate a card
+  // someone deliberately turned off. Creating a first card is explicit
+  // in the release button and the notice above it.
+  if(c.on&&(!instrument||c.instruments.length)&&(!region||c.region))return true;
+  if(!c.instruments.length&&instrument)c.instruments=[instrument];
+  if(!c.region)c.region=region;
+  const saved=await api('PUT','/api/me/muzikantkaart',{...c,on:true});
+  return saved.ok&&account===app.me?.account;
 }

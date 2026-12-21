@@ -115,6 +115,10 @@ try {
   await G.click('nav.rail a[data-nav=scene]');
   const scTabs = `return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`;
   check(await G.until(`return document.getElementById('vScene').classList.contains('active')&&!!document.getElementById('scListening')`) && (await G.ev(path)) === '/scene' && (await G.ev(scTabs)) === 'luisteren,agenda', 'aanhang: Scene opens on Luisteren with Spelen next to it', [await G.ev(path), await G.ev(scTabs)]);
+  const fanBand=(await call(G,'GET','/api/me')).j.workspace.id;
+  check(await G.until(`const el=document.querySelector('#scListening [data-stop-auto]');return !!el?.offsetWidth&&el.textContent.includes('Niet meer volgen')&&document.querySelector('[data-listen=volg]').innerText.includes('iets uitbrengen')`,2200),'joining creates one reminder and a band-specific empty queue');
+  await G.go('/scene/bands/'+fanBand);
+  check(await G.until(`return document.querySelector('#tCardFollow')?.innerText.includes('Je volgt')&&document.querySelector('#tCardFollow button')?.textContent.includes('Niet meer volgen')`,2500),'the band page offers an explicit opt-out');
   for (const to of ['/scene/prikbord', '/scene/muzikanten', '/scene/pleinen', '/overleg/pleinen', '/scene/bands', '/overleg/banden']) {
     await G.go(to);
     check(await G.until(`${path}==='/scene'&&!!document.getElementById('scListening')`), `aanhang: ${to} lands on Luisteren`, await G.ev(path));
@@ -140,6 +144,16 @@ try {
   check(await G.until(`return document.getElementById('vIk').classList.contains('active')&&document.getElementById('prName')?.offsetWidth>0&&!document.querySelector('#ikProfile [data-row=jij-roles],#prRoles')`), 'aanhang: Jij in {band} without roles');
   await G.go('/ik');
   check(await G.until(`const b=[...document.querySelectorAll('#ovBands .ovband')];return b.length===1&&/aanhang/.test(b[0].textContent)&&/Aanhang van/.test(document.querySelector('#ikOverview .tkctx').textContent)`), 'aanhang: Ik → Overzicht names the band as aanhang');
+  check(await G.until(`return document.querySelector('#ovBands [data-aanhang-follow]')?.textContent.includes('Niet meer volgen')`,2500),'Ik separates unfollowing from leaving the band');
+  await G.click('#noticeBtn');
+  const auto='.ntl [data-auto-stop]';
+  check(await G.until(`return document.querySelectorAll('${auto}').length===1&&document.querySelector('${auto}').closest('li').textContent.includes('Je volgt')`,2500),'one bell notice with a private opt-out');
+  if(await G.ev(`return !!document.querySelector('${auto}')`)){
+    await G.click(auto);
+    check(await G.until(`return !document.querySelector('${auto}')`)&&await tierOf(G)==='aanhang','unfollowing leaves the tier unchanged');
+    await G.go('/scene');
+    check(await G.ev(`return !document.querySelector('#scListening [data-stop-auto]')`),'no second reminder after opting out');
+  }
   // Search (⌘K) by a lyric word finds nothing of the songs.
   check((await forbidden(G)).length === 0, 'aanhang: the app asks for nothing it may not have', await forbidden(G));
   const sr = await call(G, 'GET', '/api/search?q=vlinder');

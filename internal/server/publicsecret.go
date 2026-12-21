@@ -77,7 +77,7 @@ func (s *server) previewSource(ctx context.Context, x store.Release, creator int
 		return c, "", false
 	}
 	rec, err := s.st.Recording(ctx, x.Band, x.Recording)
-	if err != nil || !rec.Published() || rec.OtherArtists() || s.quotesAnySong(ctx, x.Band, x.Title) {
+	if err != nil || !rec.ReleaseSource() || rec.OtherArtists() || s.quotesAnySong(ctx, x.Band, x.Title) {
 		return c, "", false
 	}
 	c.rec = rec

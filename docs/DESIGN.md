@@ -815,21 +815,34 @@ total in Band → Bandpagina → Releases (`/band/bandpagina#uitgaven`) and a li
 [PERSONAS.md](PERSONAS.md) §4, *Publishing and following*.
 
 **Words.** The *owner* of a channel is a band (its lids act for it) or one account with a
-Muzikantkaart. A *release* is one published take plus a title, a cover, a note and a date. A
+Muzikantkaart. A *release* is one recording or video plus a title, a cover, a note and a date. A
 *post* is a short text by the owner, optionally pointing at a release. A *reply* is a signed-in
-person's answer under a post. A *follower* is an account that ticked *Volgen*.
+person's answer under a post. A *follower* follows explicitly or through a current entourage membership (0196).
 
 #### Data model
 
 - **`releases`**: `id`, exactly one of `workspace_id` (band) or `account_id` (musician);
-  exactly one of `recording_id` (a band's published take) or `card_recording_id` (a
-  musician's own recording, below); `title` (≤ 80, defaults to the song's title), `note`
+  one of `recording_id` (a band take or master), `media_id` (a video)
+  or `card_recording_id` (a musician's recording). `title` (≤ 80, defaults to the song's title), `note`
   (≤ 1000, plain text), `day` (YYYY-MM-DD, defaults to the take's day), `cover`
   (`none | logo | image`), `audience` (`aanhang | scene | public`; `aanhang` only for a band),
-  `download` (0/1), `own_work` (0/1, copied from the take's *eigen werk* tick at release time and
-  re-read on every request), `state` (`live | withdrawn`), `mod_hidden`, `post_id` (the
+  `download` (0/1), `own_work` (0/1, checked against the song when linked), `state` (`live | withdrawn`), `mod_hidden`, `post_id` (the
   announcing post), `created_by` (member or account), `created_at`, `updated_at`,
   `withdrawn_at`. A take has at most one live release (unique index on the live row).
+- **Drafts** (0197). `/api/band/releases/drafts` is shared by the band's lids.
+  `/api/me/releases/drafts` is private to the musician. They store a source
+  reference and checked form values. An upload stays with its uploader.
+  Each edit, deletion and publication must match the last `updated_at`
+  revision. Publishing consumes the draft in the same transaction. The
+  minute sweep removes drafts after 30 days. Rights checks and permission
+  to activate a public page always need a fresh decision.
+- **Wie werkte mee** (0199). A release credit identifies a musician card,
+  a band member or one free name and role. A person approves their role in
+  the bell and separately chooses public visibility. While pending, only
+  that person and the band's lids can see the request. Changing the role
+  creates a new request. An account taking over a membership cannot inherit
+  a credit. Up to 20 guest names and roles appear as unlinked release text
+  wherever the release is available. The same song text guard applies.
 - **`release_covers`**: one image per release (JPEG, PNG or WebP, sniffed from the bytes, at most
   2 MB, re-encoded to a 1200 px square JPEG without metadata by the image path the band logo
   uses; `none` shows initials, `logo` the band's approved logo).
@@ -889,7 +902,7 @@ The rule lives in one place, `ReleaseVisible(viewer, release)` / `PostVisible`, 
 |---|---|---|---|---|
 | lid or invaller of the owning band | yes | yes | yes | read and write; lids hide |
 | aanhang of the owning band | yes | yes | yes | read and write (also when `replies = aanhang`) |
-| anyone else signed in (any band, any tier but wacht; a home without a band counts, §10.2) | no | yes | yes | read and write while `replies = on` |
+| anyone else signed in (any band, any tier but wacht; a home without a band counts, §10.2) | only followers for a release with `include_followers` | yes | yes | read and write while `replies = on` |
 | the musician who owns the channel | — | yes | yes | read and hide |
 | someone the owner blocked (person block) or whose band the owning band blocked | no | no | as signed out | no |
 | signed out | no | no | on `/p/` or `/muzikant/` while the page is on | never shown |
@@ -913,19 +926,27 @@ The rule lives in one place, `ReleaseVisible(viewer, release)` / `PostVisible`, 
 
 #### Covers, eigen werk and the operator switch
 
-- *eigen werk* is the take's existing `own_work` tick (migration 0040). `original`, `backing`
-  and `karaoke` recordings are never released, whatever the tick.
-- **Public and download need eigen werk.** The form offers *Iedereen* and *Downloaden
-  toestaan* only when the take is ticked; the server checks it again on every save and every
-  public request (unticking later turns a public release into a scene release and a download
-  off, with a notice to the lids).
-- **Public needs the public band page.** Choosing *Iedereen, ook zonder account* while the
-  band's public page is off shows a warning in the form: until it is on, only signed-in people
-  see the release. For a lid the warning carries a button that switches the public page on in
-  place, with the same `PUT /api/band/page` as Band → Bandpagina (`/band/bandpagina`) (band leader's decision, 18 Dec
-  2026).
-- **A cover** (not ticked) may be released to `aanhang` or `scene`, never `public`, never as a
-  download. The form says why in one sentence and links to the huisregels.
+- Migration 0195 associates a release with its song. `songs.work` can be unknown,
+  original or cover. The writers and declaration live on the song and edits use
+  its revision. An unknown declaration never proves ownership. A personal release,
+  video or unlinked jam can carry a separate declaration. A correction to cover
+  removes public playback and downloads. Reference tracks, backing tracks and
+  karaoke recordings cannot be released.
+- A file upload starts as a restricted recording. A completed band master stays
+  available to full band members under Opnames. Publication has its own audience.
+  It grants no access to the underlying session, stems or master. Changing a
+  schedule, withdrawing a release or opting out of follows leaves previous
+  recording shares intact.
+- **Public and download need eigen werk.** The server checks the current
+  declaration at save and playback.
+- **Openbaar needs the public band or musician page.** The publisher sees the address and
+  what will become public before agreeing. An established account can opt in with the rights
+  tick. Only a successful release save can activate the page. A changed address invalidates
+  the choice. A new band page starts with its bio, links, photos, gigs, takes and search
+  indexing off. Existing pages retain their settings. A musician must have a visible card.
+  Turning the page off hides public releases from visitors again (decision, 21 Dec 2026).
+- **A cover** may be released to `aanhang` or `scene`, never `public`, never as a
+  download. The form explains the restriction beside the audience.
 - **The operator switch** *Covers uitbrengen binnen de server* (`akkoord admin set
   release_covers off|on`, Beheer → Publiek → Covers uitbrengen (`/beheer?tab=publiek&view=covers`); audit `release_covers`). Off: a cover
   reaches at most the band's own aanhang (`aanhang`), and a live `scene` cover release turns
@@ -940,6 +961,7 @@ Signed in (`auth`; tiers in `tiers.go`: the band writes are `lidOnly`, the music
 `homeRoutes`, the reads in `aanhangRoutes` and `homeRoutes`):
 
 ```
+GET    /api/{band|me}/releases/public-page     proposed address, page state and any reason public is unavailable
 GET    /api/band/releases                       the band's releases, with plays per week (lids)
 POST   /api/band/releases                       {recording, title, note, day, audience, download, replies, post?}
 PUT    /api/band/releases/{id}                  the same fields; {state: withdrawn} = Intrekken
@@ -1013,13 +1035,31 @@ withdrawn, hidden and refused items all give the same 404.
 
 #### Following and telling
 
+- **Aanhang** automatically follow their band on joining. Existing supporters
+  without a subscription receive the same one-time notice in Luisteren and
+  the bell. *Niet meer volgen* there, in Ik or on the band page stops news
+  without changing which releases they can hear. `band_follow_off` keeps
+  that choice across invitations until *Volgen* clears it. Leaving the tier
+  removes only `band_follows.via='aanhang'`. Personal follows survive.
+
 - **Volgen** is one tap on a band's or musician's card, on a release and on a post
   (`band_follows`, `card_follows`). Private: the owner sees only the total (below), never who;
   nobody else sees either. *Niet meer volgen* is one tap on the card and in every notice.
+- The editor's preview counts each eligible following account once.
+  A supporter who follows the band counts in the aanhang. Other followers
+  count separately. The band's own players, blocked accounts and people
+  who stopped following receive no automatic announcement. An explicit
+  `include_followers` extends the aanhang audience of a new release to
+  current followers subject to the server's cover policy. Older releases
+  retain their previous audience.
+- Publication records `releases.told_count` and the first `told_at` (0198).
+  A wider audience adds the new recipients. The band sees a total and
+  weekly plays on the release, in *Van jou* and in Band → Releases.
+  *Net uit* offers *Delen* in Luisteren for seven days.
 - **Bell.** A new release or post an account may see, from an owner it follows: one
   `scene-release` or `scene-post` notice per owner per day ("De Wolven bracht *Nachtbus* uit",
   "Femke schreef een bericht"). A release with its announcing post is one notice. Edits,
-  re-cuts and replies notify nobody but the post's owner (a reply notifies the owner's lids or
+  re-cuts and replies otherwise notify nobody but the post's owner (a reply notifies the owner's lids or
   the musician as kind `talk`, at most once per post per hour).
 - **Push** (§10.8): a new device kind *volgen* (*Nieuw van wie je volgt*), off by default even
   when push is on; payload the notice's band or person and its fixed line, never the post text or
@@ -1068,6 +1108,17 @@ A future `release_at` (UTC milliseconds) reserves the take. Scheduling preserves
 existing shares and grants no additional access to the source recording. Until publication only
 the musician or band lids may open the release in the app. A preview invitation
 is a separate permission. The editor can reschedule or withdraw a pending release.
+New schedules announce by default (0200). Existing schedules and *Geheim
+houden tot het moment* stay private. *Binnenkort* in Luisteren and on the
+band page checks the future audience before returning the title, publisher,
+cover and time. A public band page may announce public originals. The
+release link shows a countdown via a separate `/upcoming` projection.
+Audio, video, downloads and discussion keep their own release-time checks.
+*Herinner me* records one request per release and account. At publication
+the server combines requests with current followers, checks access again,
+sends at most one notice per account and removes the requests. Making
+a schedule secret or withdrawing it cancels reminders.
+
 On startup and once a minute, the server checks the current take and audience.
 One transaction clears the reservation, sets the feed timestamp and writes any
 requested announcement and credit requests. Only the winning sweep tells followers.
@@ -1203,7 +1254,7 @@ at once.
 - No sales, tips, subscriptions or paid supporter spaces; a link to the band's own shop is
   enough.
 - No releases of several takes yet (an EP or a live night comes later), no playlists, no timed
-  comments on public pages, no livestreams, no video releases.
+  comments on public pages.
 - No lyrics anywhere on a release, a post or a feed.
 
 ### 7.1 Personal settings follow the account

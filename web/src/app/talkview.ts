@@ -27,7 +27,7 @@ import { icon } from './icons.ts';
 import { volHtml } from './listen.ts';
 import { refreshProfileLinks, linkPills, factChips, gigTimeline, faceList } from './bandpage.ts';
 import { avatarColor, initials } from './avatar.ts';
-import { followButton, setFollow } from './volgen.ts';
+import { followButton, setFollow, supporterFollow } from './volgen.ts';
 import { bandChannel } from './kanaal.ts';
 import { onLive } from './live.ts';
 import { ago } from './quorum.ts';
@@ -601,18 +601,20 @@ async function showBands(main: HTMLElement) {
 /** Another band's page: reached from "Bezet bij …" in the planner (a person
  *  plays in both bands) or the directory. One click asks for a channel. */
 async function showBandCard(main: HTMLElement, id: number) {
-  const r = await api<Profile>('GET', `/api/directory/${id}`, undefined, !full());
+  const r = full() ? await api<Profile>('GET', `/api/directory/${id}`) : null;
   if (!main.isConnected || main !== host) return;
-  if (!r.ok) {
+  if (!r?.ok) {
     // Aanhang and a former member have no band directory, but may see a
     // band's channel (kanaal.ts): its name, posts and releases only.
     const box = document.createElement('div');
     const ch = await bandChannel(box, id);
     if (!main.isConnected || main !== host) return;
-    if (ch && box.innerHTML) {
+    const supporter=tier()==='aanhang'&&app.me?.workspace.id===id;
+    if (ch && (box.innerHTML||supporter)) {
       document.title = `${ch.name} · Akkoord`;
       main.innerHTML = `<header>${full() ? `<a class="sm btn tkback" href="/scene/bands" aria-label="${uiAttribute('uiOverleg.terugNaarDeBands')}">${icon('back')}</a>` : ''}${icon('people')}<h2 id="tCardName">${esc(ch.name)}</h2></header><div class="tkpanel tkcard" id="tCardReleasesBox"></div>`;
-      if (!ch.own) $('tCardReleasesBox').insertAdjacentHTML('beforebegin', `<p class="tkpanel" id="tCardFollow">${followButton('band', id, !!ch.followed, ch.name)} <span class="small">${tr('follow.choice')} ${esc(tr('follow.private', {band:ch.name}))}</span></p>`);
+      if (supporter) $('tCardReleasesBox').insertAdjacentHTML('beforebegin', `<p class="tkpanel" id="tCardFollow">${supporterFollow({band:id,name:ch.name,following:!!ch.followed},true)}</p>`);
+      else if (!ch.own) $('tCardReleasesBox').insertAdjacentHTML('beforebegin', `<p class="tkpanel" id="tCardFollow">${followButton('band', id, !!ch.followed, ch.name)} <span class="small">${tr('follow.choice')} ${esc(tr('follow.private', {band:ch.name}))}</span></p>`);
       $('tCardReleasesBox').insertAdjacentHTML('beforebegin','<section id="tCardLive" hidden></section>');
       mountChannelLive($('tCardLive'),{kind:'band',id});
       $('tCardReleasesBox').append(...box.childNodes);
@@ -956,6 +958,7 @@ NOTICE_TEXT['scene-digest'] = n => `<b>${uiText('uiOverleg.jeWeekInAkkoord')}</b
   + (n.lines?.length ? `<span class="ntlines" data-digest-follow><span class="small">${uiText('uiScene.nieuwVanWieJeVolgt')}</span>${n.lines.map(l => `<span>${esc(l.owner)}: ${esc(l.title)}</span>`).join('')}</span>` : '');
 // A band or musician you follow. Each broadcast or première has its own notice.
 NOTICE_TEXT['scene-credit'] = n => `<b>${esc(n.band)}</b> ${uiText('uiOverleg.wilJeBij', {title: esc(n.subject)})}${n.what ? ' · ' + esc(n.what) : ''}${uiText('uiOverleg.laatJeNaamZienAan')}`;
+NOTICE_TEXT['scene-aanhang'] = n => `<b>${esc(tr('follow.now',{band:n.band||''}))}</b> ${tr('follow.hear')}`;
 NOTICE_TEXT['scene-live'] = n => n.what === 'broadcast' ? `<b>${esc(n.band)}</b> ${uiText('uiOverleg.isNuLiveKijken')}` : `${uiText('uiOverleg.premiereBij')} <b>${esc(n.band)}</b> ${uiText('uiOverleg.meeluisteren')}`;
 NOTICE_TEXT['scene-release'] = n => (n.count ?? 1) > 1
   ? `<b>${esc(n.band)}</b> ${uiText('socialMsg.releases', {n:n.count ?? 0})} <b>${esc(n.what)}</b>`
@@ -1012,8 +1015,8 @@ function drawBell() {
 
 /** Niet meer volgen under a notice of a band or musician you follow. */
 const creditAnswer = (n: Notice) => n.kind === 'scene-credit' && n.credit ? `<span class="ntfollow"><button class="sm" data-nt-credit="${n.id}" data-reply="yes">${uiText('uiOverleg.naamTonen')}</button> <button class="sm" data-nt-credit="${n.id}" data-reply="no">${uiText('uiOpnames.nietVermelden')}</button></span>` : '';
-const unfollowHtml = (n: Notice) => (n.kind === 'scene-live' || n.kind === 'scene-release' || n.kind === 'scene-post' || n.kind === 'scene-rec') && n.following && (n.follow_band || n.follow_card)
-  ? `<span class="ntfollow"><button type="button" class="sm" data-unfollow="${n.id}">${tr('publish.stop')}</button></span>` : '';
+const unfollowHtml = (n: Notice) => (n.kind === 'scene-aanhang' || n.kind === 'scene-live' || n.kind === 'scene-release' || n.kind === 'scene-post' || n.kind === 'scene-rec') && n.following && (n.follow_band || n.follow_card)
+  ? `<span class="ntfollow"><button type="button" class="sm" data-unfollow="${n.id}"${n.kind==='scene-aanhang'?' data-auto-stop':''}>${tr('publish.stop')}</button></span>` : '';
 export const noticeHtml = (n: Notice) => (NOTICE_TEXT[n.kind] ?? (() => uiText('uiOverleg.melding')))(n);
 export async function visitNotice(n: Notice) {
   await api('POST', '/api/notices/seen', { ids: [n.id] }, true);
@@ -1048,7 +1051,7 @@ async function openNotices() {
     const un = t.closest<HTMLElement>('[data-unfollow]');
     if (un) {
       const n = notices.find(x => x.id === +un.dataset.unfollow!);
-      if (n && await setFollow(n.follow_band ? 'band' : 'card', n.follow_band || n.follow_card || 0, false, n.band ?? '')) openNotices();
+      if (n && await setFollow(n.follow_band ? 'band' : 'card', n.follow_band || n.follow_card || 0, false, n.band ?? '')) { refreshTalk(); void openNotices() }
       return;
     }
     const nb = t.closest<HTMLElement>('[data-n]'), n = nb && notices.find(x => x.id === +nb.dataset.n!);

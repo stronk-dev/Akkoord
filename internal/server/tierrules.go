@@ -89,7 +89,9 @@ var tierRules = []tierRule{
 			// The group photo next to the logo, and a visitor's question from the public page (Weghalen).
 			"PUT /api/band/photo", "DELETE /api/band/photo", "DELETE /api/band/vragen/{id}",
 			// Releases (releases.go): only lids release, edit and withdraw for the band.
-			"GET /api/band/releases/prefill/{id}", "GET /api/band/releases", "POST /api/band/releases", "PUT /api/band/releases/{id}", "PUT /api/band/releases/{id}/cover",
+			"GET /api/band/releases/audience", "GET /api/band/releases/drafts", "POST /api/band/releases/drafts",
+			"PUT /api/band/releases/drafts/{id}/edit", "DELETE /api/band/releases/drafts/{id}",
+			"GET /api/band/releases/public-page", "GET /api/band/releases/prefill/{id}", "GET /api/band/releases", "POST /api/band/releases", "PUT /api/band/releases/{id}", "PUT /api/band/releases/{id}/cover",
 			"GET /api/band/releases/secret-links/{id}", "POST /api/band/releases/secret-links/{id}", "DELETE /api/band/releases/secret-links/{id}/{ref}",
 			"GET /api/band/numbers", // plays per week and the follower total, never who (numbers.go)
 			// The band's channel (posts.go): only lids post, edit, switch replies and hide.

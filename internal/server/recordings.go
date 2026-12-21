@@ -223,26 +223,27 @@ type recSpan struct {
 }
 
 type recReq struct {
-	Name     string       `json:"name"`
-	Day      string       `json:"day"`
-	Part     string       `json:"part"`
-	Event    int64        `json:"event"`
-	Setlist  int64        `json:"setlist"`
-	Size     int64        `json:"size"`
-	Type     string       `json:"type"`
-	Rev      int64        `json:"rev"`
-	State    string       `json:"state"`
-	Duration float64      `json:"duration"`
-	Chapters []recChapter `json:"chapters"`
-	Skips    []recSpan    `json:"skips"`
-	Peaks    *[]int       `json:"peaks"`
-	Gain     *float64     `json:"gain"`     // whole-recording volume, dB; nil keeps it
-	Norm     *bool        `json:"norm"`     // normalised; nil keeps it
-	PeakRef  *float64     `json:"peak_ref"` // dBFS of 127 in the peaks; nil keeps it
-	Parent   int64        `json:"parent"`   // create: a condensed version of this recording
-	Cuts     []recSpan    `json:"cuts"`     // create with parent: what was cut out
-	TakeOf   int64        `json:"take_of"`  // create: a take of this recording's chapter at rev, rendered in the browser
-	Chapter  string       `json:"chapter"`  // create with take_of
+	ReleaseMaster bool         `json:"release_master"`
+	Name          string       `json:"name"`
+	Day           string       `json:"day"`
+	Part          string       `json:"part"`
+	Event         int64        `json:"event"`
+	Setlist       int64        `json:"setlist"`
+	Size          int64        `json:"size"`
+	Type          string       `json:"type"`
+	Rev           int64        `json:"rev"`
+	State         string       `json:"state"`
+	Duration      float64      `json:"duration"`
+	Chapters      []recChapter `json:"chapters"`
+	Skips         []recSpan    `json:"skips"`
+	Peaks         *[]int       `json:"peaks"`
+	Gain          *float64     `json:"gain"`     // whole-recording volume, dB; nil keeps it
+	Norm          *bool        `json:"norm"`     // normalised; nil keeps it
+	PeakRef       *float64     `json:"peak_ref"` // dBFS of 127 in the peaks; nil keeps it
+	Parent        int64        `json:"parent"`   // create: a condensed version of this recording
+	Cuts          []recSpan    `json:"cuts"`     // create with parent: what was cut out
+	TakeOf        int64        `json:"take_of"`  // create: a take of this recording's chapter at rev, rendered in the browser
+	Chapter       string       `json:"chapter"`  // create with take_of
 	// create: what it is (migration 0040, tracks.go); absent: a session.
 	Kind      string `json:"kind"`
 	Song      int64  `json:"song"`
@@ -741,6 +742,13 @@ func (s *server) createRecording(w http.ResponseWriter, r *http.Request) {
 	if err := os.MkdirAll(s.recDir, 0o700); err != nil {
 		serverErr(w, err)
 		return
+	}
+	if q.ReleaseMaster {
+		if m.Tier != store.TierLid || rec.Parent != 0 || rec.SourceRev != 0 || rec.Origin != store.OriginStudio || rec.Kind != store.KindHome {
+			writeErr(w, 400, "invalid studio master")
+			return
+		}
+		rec.ReleaseMaster = true
 	}
 	rec.Size = q.Size
 	rec.InputChannels, rec.ContinuationOf = q.Channels, q.ContinuationOf

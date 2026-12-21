@@ -193,7 +193,7 @@ func (s *Store) MyData(ctx context.Context, acct int64) (MyExport, error) {
 		WHERE r.owner_account = ? AND r.state != 'uploading' AND r.parent_id IS NULL ORDER BY r.id`, acct)
 	// Own recordings on the Muzikantkaart (cardrec.go): never a band's;
 	// zo_klinkt_het marks the one the card plays. created_at is unix ms.
-	q("release_credits", `SELECT r.release_id,r.role,r.consent_at,r.public_at,r.declined_at FROM release_credits r JOIN musician_cards c ON c.id=r.card_id WHERE c.account_id=?`, acct)
+	q("release_credits", `SELECT r.release_id,r.role,r.consent_at,r.public_at,r.declined_at FROM release_credits r LEFT JOIN musician_cards c ON c.id=r.card_id LEFT JOIN members m ON m.id=r.member_id WHERE coalesce(c.account_id,m.account_id)=?`, acct)
 	q("release_saves", `SELECT release_id,saved_at,offline FROM release_saves WHERE account_id=? ORDER BY saved_at DESC`, acct)
 	q("card_follows", `SELECT c.name,f.created_at FROM card_follows f JOIN musician_cards c ON c.account_id=f.card_account_id AND c.shown WHERE f.account_id=?`, acct)
 	q("musician_page", `SELECT public_on, public_slug, public_photo, indexable FROM musician_cards WHERE account_id=?`, acct)

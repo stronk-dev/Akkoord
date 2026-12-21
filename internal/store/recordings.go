@@ -99,8 +99,9 @@ type Recording struct {
 	Sample bool `json:"sample,omitempty"`
 	// Where it comes from (migration 0131, Origins) and whether the band
 	// chose it as the master for a release.
-	Origin string `json:"origin"`
-	Master bool   `json:"master,omitempty"`
+	Origin        string `json:"origin"`
+	Master        bool   `json:"master,omitempty"`
+	ReleaseMaster bool   `json:"release_master,omitempty"` // a release upload, restricted to lids independently of the master label
 }
 
 // The kinds of recording (migration 0040). session: a night's recording or a
@@ -220,6 +221,11 @@ func (r Recording) OtherArtists() bool {
 	return r.Kind == KindOriginal || r.Kind == KindBacking || r.Kind == KindKaraoke
 }
 
+// ReleaseSource is independent of every take and band-page sharing flag.
+func (r Recording) ReleaseSource() bool {
+	return r.Visibility == "band" && r.Parent == 0 && r.State != "uploading" && !r.OtherArtists()
+}
+
 // VisibleTo reports whether member m may see this recording, ignoring its
 // parent (a condensed version follows its parent: see Store.CanSee).
 func (r Recording) VisibleTo(m int64) bool {
@@ -238,7 +244,8 @@ func (r Recording) VisibleTo(m int64) bool {
 // published takes the band marked for aanhang.
 func visibleSQL(v string) string {
 	return `((r.visibility = 'band' OR r.uploaded_by = ` + v + ` OR EXISTS (SELECT 1 FROM recording_helpers h WHERE h.recording_id = r.id AND h.member_id = ` + v + `))
-	AND (EXISTS (SELECT 1 FROM members tv WHERE tv.id = ` + v + ` AND tv.tier IN ('lid', 'invaller'))
+	AND (r.release_master=0 OR EXISTS (SELECT 1 FROM members tv WHERE tv.id = ` + v + ` AND tv.tier='lid'))
+ AND (EXISTS (SELECT 1 FROM members tv WHERE tv.id = ` + v + ` AND tv.tier IN ('lid', 'invaller'))
 		OR (EXISTS (SELECT 1 FROM members tv WHERE tv.id = ` + v + ` AND tv.tier = 'aanhang') AND ` + aanhangSQL + `)))`
 }
 
@@ -256,7 +263,11 @@ func (s *Store) CanSee(ctx context.Context, ws int64, rec Recording, m int64) (b
 	if rec.State == "uploading" && rec.Uploader != m {
 		return false, nil
 	}
-	if tier, err := s.TierOf(ctx, m); err != nil || !Full(tier) {
+	tier, err := s.TierOf(ctx, m)
+	if rec.ReleaseMaster && tier != TierLid {
+		return false, err
+	}
+	if err != nil || !Full(tier) {
 		if tier == TierOudLid { // the afscheidsmap: their own recordings, while the band leaves it open (lineup.go)
 			return err == nil && rec.Uploader == m && rec.Parent == 0 && s.AfscheidOpen(ctx, m), err
 		}
@@ -272,7 +283,7 @@ func (s *Store) CanSee(ctx context.Context, ws int64, rec Recording, m int64) (b
 		}
 		rec = p
 	}
-	return rec.VisibleTo(m), nil
+	return (!rec.ReleaseMaster || tier == TierLid) && rec.VisibleTo(m), nil
 }
 
 const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id, 0), coalesce(e.kind, ''),
@@ -290,7 +301,7 @@ const recCols = `r.id, r.name, r.day, coalesce(r.part, ''), coalesce(r.event_id,
 		WHERE prior.id=r.continuation_of AND prior.workspace_id=r.workspace_id AND prior.uploaded_by=r.uploaded_by)
 		THEN r.continuation_of ELSE 0 END,
 	r.sample IS NOT NULL, coalesce(r.version_id, 0), coalesce((SELECT v.version_name FROM songs v WHERE v.id = r.version_id AND v.deleted_at IS NULL), ''),
-	r.origin, r.master`
+	r.origin, r.master,r.release_master`
 
 const recFrom = ` FROM recordings r
 	LEFT JOIN events e ON e.id = r.event_id AND e.workspace_id = r.workspace_id
@@ -306,7 +317,7 @@ func scanRecording(row interface{ Scan(...any) error }, extra ...any) (Recording
 		&r.Duration, &ch, &sk, &r.Rev, &r.Parent, &cuts, &r.CreatedAt, &r.UpdatedAt,
 		&r.Visibility, &r.SharedAt, &helpers, &r.Probed, &meta, &r.Proxy, &r.RLow, &r.PeakRate, &r.Gain, &r.Norm, &peakRef, &r.Source, &r.SourceChapter, &r.LocalToken, &r.SourceRev, &r.SourceSpec, &r.Kept,
 		&r.Batch, &r.Faved, &r.Reference, &r.SongTitle, &r.ForAanhang,
-		&r.Kind, &r.SongID, &r.StemGroup, &r.StemLabel, &r.OwnWork, &looseTitle, &r.InputChannels, &r.ContinuationOf, &r.Sample, &r.Version, &r.VersionName, &r.Origin, &r.Master}, extra...)...)
+		&r.Kind, &r.SongID, &r.StemGroup, &r.StemLabel, &r.OwnWork, &looseTitle, &r.InputChannels, &r.ContinuationOf, &r.Sample, &r.Version, &r.VersionName, &r.Origin, &r.Master, &r.ReleaseMaster}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -603,11 +614,11 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording, requ
 		return Recording{}, err
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO recordings(id,workspace_id, name, day, part, event_id, setlist_id, uploaded_by, size, parent_id, cuts_json, duration, visibility,
-		chapters_json, peaks_json, source_id, source_chapter, source_rev, source_spec, gain, norm, kind, song_id, stem_group, stem_label, own_work, created_at, updated_at, version_id, input_channels, continuation_of, origin)
-		VALUES ((SELECT last_id+1 FROM recording_id_clock),?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
+		chapters_json, peaks_json, source_id, source_chapter, source_rev, source_spec, gain, norm, kind, song_id, stem_group, stem_label, own_work, created_at, updated_at, version_id, input_channels, continuation_of, origin,release_master)
+		VALUES ((SELECT last_id+1 FROM recording_id_clock),?,?,?,?,?,?,?,?,?,?,?,'private',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, m.Workspace.ID, r.Name, r.Day, nullable(r.Part), nullable(r.Event), nullable(r.OwnSetlist), m.ID, r.Size,
 		nullable(r.Parent), cuts, r.Duration, chapters, peaks, nullable(r.Source), r.SourceChapter, r.SourceRev, r.SourceSpec,
 		r.Gain, r.Norm || r.SourceRev == 0, // uploads start normalised; a take has its source's levels
-		r.Kind, nullable(r.SongID), nullable(r.StemGroup), r.StemLabel, r.OwnWork, now(), now(), nullable(r.Version), r.InputChannels, nullable(r.ContinuationOf), r.Origin)
+		r.Kind, nullable(r.SongID), nullable(r.StemGroup), r.StemLabel, r.OwnWork, now(), now(), nullable(r.Version), r.InputChannels, nullable(r.ContinuationOf), r.Origin, r.ReleaseMaster)
 	if err != nil {
 		return Recording{}, err
 	}

@@ -58,7 +58,7 @@ func chapterOf(rec store.Recording, id string) (recChapter, bool) {
 // a space (only a whole published take), else into a band conversation (what
 // the band already sees: not a private round, no chapter of a take).
 func shareableRec(rec store.Recording, chapter string, space bool) bool {
-	if rec.Visibility != "band" || rec.State == "uploading" || rec.Parent != 0 {
+	if rec.ReleaseMaster || rec.Visibility != "band" || rec.State == "uploading" || rec.Parent != 0 {
 		return false
 	}
 	if space {

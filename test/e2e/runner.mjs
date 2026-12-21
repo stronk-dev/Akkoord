@@ -114,9 +114,9 @@ const JOBS = {
   crew:           { est: 12, setup: c => [c.newBand('De Wolven'), c.newBand('Koperkapel')] },
   tiers:          { est: 37, setup: c => [c.newBand('Tierband')] },
   profile:        { est: 40, setup: c => [c.newBand('Profielband'), c.direct(1), c.newBand('Andereband')] },
-  premiere:       { est: 65, server: ['-fake-frameworks'], setup: c => [c.newBand('Windlicht'), c.newBand('Zuid'), c.newBand('West'), c.db, c.bin, c.direct(1)] },
+  premiere:       { est: 65, server: ['-fake-frameworks'], setup: c => [c.newBand('Windlicht'), c.newBand('Zuid'), c.newBand('West'), c.db, c.bin, c.direct(1), c.newBand('Noord')] },
   // A band release (releases.go): band 1 releases, band 2 looks on, band 3 is blocked.
-  release:        { est: 35, setup: c => [c.newBand('Uitgaveband'), c.direct(1), c.newBand('Buurband'), c.newBand('Blokband')] },
+  release:        { est: 35, setup: c => [c.newBand('Uitgaveband'), c.direct(1), c.newBand('Buurband'), c.newBand('Blokband'), c.db, c.direct(2), c.direct(2)] },
   // The band's own numbers (numbers.go): band 1 releases, band 2 listens and follows; an invaller and aanhang see nothing.
   cijfers:        { est: 40, setup: c => [c.newBand('Cijferband'), c.newBand('Buurband')] },
   // Following tells you (following.go): band 1 releases, band 2 follows; mail as .eml files.
@@ -126,7 +126,7 @@ const JOBS = {
   // A public release, its feed and embed, and Melden without an account (Anna becomes admin by the CLI).
   luisterenoffline: { est: 27, setup: c => [c.newBand('Nachtbus'), c.direct(1)] },
   luisteren:      { est: 44, setup: c => [c.newBand('Nachtegaal'), c.direct(1), c.direct(1), c.newBand('Anders'), c.bin, c.db] },
-  muzikantpagina: { est: 28, setup: c => [c.newBand('Lucht'), c.newBand('Polder')] },
+  muzikantpagina: { est: 28, setup: c => [c.newBand('Lucht'), c.newBand('Polder'), c.db] },
   publicrelease:  { est: 45, setup: c => [c.newBand('Openband'), c.bin, c.db] },
   // The gone page and old links without a band (UX §4an): Anna in both bands, Xander only in Wolven.
   gone:           { est: 20, setup: c => { const w = c.newBand('Wolven'), k = c.newBand('Koperkapel'); return [w, k, c.direct(1)] } },

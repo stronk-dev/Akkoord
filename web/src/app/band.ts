@@ -48,7 +48,7 @@ import { avatar, avatarColor, initials, rememberAvatars } from './avatar.ts';
 import { onLive, onPresence, presence } from './live.ts';
 import { bandChannel } from './kanaal.ts';
 import { showBandPage, initBandPage, fillFacts, fillState } from './bandpage.ts';
-import { showOwnReleases, initOwnReleases } from './releases.ts';
+import { startRelease, showOwnReleases, initOwnReleases } from './releases.ts';
 import { showPot } from './pot.ts';
 import { boekbaarSettings } from './boekbaar.ts';
 import { ledenPrikbord } from './prikbord.ts';
@@ -439,7 +439,7 @@ async function openChannel(write: boolean) {
 function overviewPane(me: NonNullable<typeof app.me>) {
   tileStyle();
   const on = online(), n = (t: Tier) => members.filter(m => (m.tier ?? 'lid') === t && !m.memoriam).length;
-  return `<div id="otherSeats" aria-live="polite" hidden></div>` + tiles(overviewTiles(full() ? ov : null, {
+  return `${may('beheer')?`<button type="button" class="sm" data-release-start>${icon('send')} ${uiText('rs.start')}</button>`:''}<div id="otherSeats" aria-live="polite" hidden></div>` + tiles(overviewTiles(full() ? ov : null, {
     gallery: gallery(me.id), lid: n('lid'), invaller: n('invaller'), aanhang: n('aanhang'), online: members.filter(m => on.has(m.id)).length,
   }));
 }
@@ -596,6 +596,8 @@ function draw() {
   fillFacts();
   fillState();
   put($('bProf'), overviewPane(me));
+  const launch=$('bProf').querySelector<HTMLButtonElement>('[data-release-start]');
+  if(launch)launch.onclick=()=>void startRelease(launch);
   put($('kanaal'), kanaalPane(me));
   put($('bLeden'), ledenPane(me));
   redrawCard();

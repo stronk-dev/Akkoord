@@ -74,7 +74,13 @@ func ExtractMeta(body string) SongMeta {
 	return m
 }
 
+type SongWork struct {
+	Work   string `json:"work"`
+	Makers string `json:"makers"`
+}
+
 type SongInfo struct {
+	SongWork
 	ID         int64  `json:"id"`
 	Title      string `json:"title"`
 	Artist     string `json:"artist"`
@@ -117,7 +123,7 @@ var Statuses = []string{"suggestie", "uitzoeken", "oefenen", "klaar", StatusNiet
 // StatusNietMeer: the band no longer plays the song (UI "Niet meer").
 const StatusNietMeer = "nietmeer"
 
-const songCols = `s.id, s.title, s.artist, s.key, s.capo, s.head_revision_id, s.updated_at,
+const songCols = `s.id, s.title, s.artist, s.work, s.makers, s.key, s.capo, s.head_revision_id, s.updated_at,
 	COALESCE((SELECT m.display_name FROM revisions r JOIN members m ON m.id = r.author_id WHERE r.id = s.head_revision_id), ''),
 	s.voicing_sheet_id, s.status, coalesce(s.archived_at, 0), s.origin_band, coalesce(s.origin_at, 0), s.sample IS NOT NULL,
 	CASE WHEN s.band_row IS NULL THEN 0 ELSE (SELECT count(*) FROM songs v WHERE v.version_of = s.id AND v.deleted_at IS NULL AND v.version_old IS NULL) END,
@@ -125,7 +131,7 @@ const songCols = `s.id, s.title, s.artist, s.key, s.capo, s.head_revision_id, s.
 
 func scanSong(sc interface{ Scan(...any) error }, extra ...any) (SongInfo, error) {
 	var s SongInfo
-	err := sc.Scan(append([]any{&s.ID, &s.Title, &s.Artist, &s.Key, &s.Capo, &s.Rev, &s.UpdatedAt, &s.UpdatedBy, &s.VoicingRef, &s.Status, &s.Archived, &s.Origin, &s.OriginAt, &s.Sample,
+	err := sc.Scan(append([]any{&s.ID, &s.Title, &s.Artist, &s.Work, &s.Makers, &s.Key, &s.Capo, &s.Rev, &s.UpdatedAt, &s.UpdatedBy, &s.VoicingRef, &s.Status, &s.Archived, &s.Origin, &s.OriginAt, &s.Sample,
 		&s.Versions, &s.BandVersion, &s.VersionOf, &s.VersionName, &s.VersionOld}, extra...)...)
 	return s, err
 }
@@ -349,11 +355,13 @@ var VersionKinds = []string{"fork", "version", "merge"}
 // Edit is one band change to a song: its text and, optionally, its grips,
 // saved as one revision.
 type Edit struct {
-	Body       string
-	Checkpoint bool   // never merge into the head (imports, restores)
-	Kind       string // one of RevisionKinds; "" derives it (import, text or grips)
-	Label      string // optional summary shown in the history
-	Sheet      *Sheet // the grips: ID 0 creates the song's sheet; Rev is the base it was edited on
+	Attribution  *SongWork
+	MetadataOnly bool
+	Body         string
+	Checkpoint   bool   // never merge into the head (imports, restores)
+	Kind         string // one of RevisionKinds; "" derives it (import, text or grips)
+	Label        string // optional summary shown in the history
+	Sheet        *Sheet // the grips: ID 0 creates the song's sheet; Rev is the base it was edited on
 }
 
 // SaveSong stores body as a new head revision if base is still the head.
@@ -506,7 +514,26 @@ func (s *Store) SaveSongEdit(ctx context.Context, workspaceID, id, base, authorI
 		}
 		return cur, ErrStale
 	}
-	if e.Body != h.body || gripsChanged {
+	if e.MetadataOnly {
+		e.Body = h.body
+	}
+	workChanged := false
+	if a := e.Attribution; a != nil {
+		// Attribution belongs to the song. Its band version holds the revision.
+		res, err := tx.ExecContext(ctx, `UPDATE songs SET work=?,makers=? WHERE workspace_id=? AND id=? AND version_of IS NULL AND (work<>? OR makers<>?)`, a.Work, a.Makers, workspaceID, song, a.Work, a.Makers)
+		if err != nil {
+			return SongDoc{}, err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return SongDoc{}, err
+		}
+		workChanged = n > 0
+		if workChanged {
+			e.Kind, e.Checkpoint, e.Label = "text", true, "Gegevens"
+		}
+	}
+	if e.Body != h.body || gripsChanged || workChanged {
 		kind := e.Kind
 		switch {
 		case kind != "":
@@ -708,4 +735,42 @@ func (s *Store) RevisionAt(ctx context.Context, workspaceID, songID, revID int64
 		d.Sheet = json.RawMessage(sheet.String)
 	}
 	return d, err
+}
+
+// legacySongWork converts an older take or release checkbox into a normal
+// song revision. Unticked means unanswered. A declared cover cannot be
+// reclassified by a checkbox on a different screen.
+func legacySongWork(ctx context.Context, tx *sql.Tx, ws, song, base, author int64, own bool) error {
+	row, err := contentRow(ctx, tx, ws, song)
+	if err != nil {
+		return err
+	}
+	h, err := readHead(ctx, tx, ws, row)
+	if err != nil {
+		return err
+	}
+	if base != 0 && h.id != base {
+		return ErrConflict
+	}
+	var work string
+	if err := tx.QueryRowContext(ctx, "SELECT work FROM songs WHERE id=? AND workspace_id=?", song, ws).Scan(&work); err != nil {
+		return err
+	}
+	if own == (work == "own") {
+		return nil
+	}
+	if work == "cover" {
+		return ErrConflict
+	}
+	work = ""
+	if own {
+		work = "own"
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE songs SET work=?,makers='' WHERE id=?", work, song); err != nil {
+		return err
+	}
+	if err := commitRevision(ctx, tx, row, h, author, h.body, "text", "Gegevens", true); err != nil {
+		return err
+	}
+	return syncBand(ctx, tx, row)
 }

@@ -351,7 +351,7 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		mine(add("join", uSoon, 99, map[string]any{"prikbord": h.Prikbord}))
 		if h.Card != nil {
 			add("card", uCalm, 99, h.Card)
-			add("demo", uCalm, 99, h.Card)
+			mine(add("demo", uCalm, 99, h.Card))
 		}
 		if h.Afscheid != nil {
 			u := uCalm
@@ -441,6 +441,8 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 // that explains the band); then what is yours; then the rest (UX §4af).
 func rank(w startWidget) int {
 	switch {
+	case w.ID == "demo": // first action for a musician without a band
+		return 0
 	case w.appt:
 		return 0
 	case w.U == uNu:

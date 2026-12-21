@@ -165,7 +165,7 @@ async function shareOptions(space: boolean): Promise<Opt[]> {
   for (const x of (p.ok ? p.j.events ?? [] : []).sort((a: any, b: any) => a.day.localeCompare(b.day)))
     add({ kind: 'event', id: x.id }, { kind: 'event', event_kind: x.kind, day: x.day, start: x.start, part: x.part, place: x.place });
   for (const x of rc.ok ? rc.j : []) {
-    if (x.state === 'uploading' || x.visibility !== 'band' || (space && !x.take)) continue;
+    if (x.release_master || x.state === 'uploading' || x.visibility !== 'band' || (space && !x.take)) continue;
     // A take by its song (live) and subtitle, with its context pills (takename.ts, takepills.ts).
     const n = x.take && x.chapters?.[0] ? takeName(x.chapters[0], id => songTitle(id) || (id === x.song ? x.song_title : ''), x.name || uiText('firstcard.recording')) : { title: x.name || uiText('firstcard.recording'), subtitle: '' };
     add({ kind: 'recording', id: x.id }, { kind: 'recording', title: takeLine(n), day: x.day, duration: x.duration, take: !!x.take }, takePills({ ...x, song: x.take ? x.chapters?.[0]?.song : undefined, song_title: x.take ? n.title : undefined }, ['uploader']));

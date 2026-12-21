@@ -157,6 +157,9 @@ audio{display:block;width:100%;min-width:0;height:44px}
 {{if .Links}}<nav class="links" aria-label="Links">{{range .Links}}<a href="{{.Href}}" rel="noopener noreferrer nofollow" target="_blank" data-kind="{{.Kind}}">{{template "linkicon" .Kind}}<span>{{.Label}}</span></a>{{end}}</nav>{{end}}
 {{if .Replays}}<section class="program-full" style="margin-top:clamp(28px,4vw,48px)"><h2>Eerder live</h2>
 <div class="actions">{{range .Replays}}<a class="btn" href="/kijken/{{.Key}}">Terugkijken{{if .Date}} · {{.Date}}{{else if .Title}} · {{.Title}}{{end}}</a>{{end}}</div></section>{{end}}
+{{if .Upcoming}}<section id="binnenkort" class="releases program-full" style="margin-top:clamp(28px,4vw,48px)"><h2 style="margin-bottom:16px">Binnenkort</h2><ul class="rels">{{range .Upcoming}}<li class="rel">
+{{if .Cover}}<img src="{{.Cover}}" alt="" width="64" height="64">{{else}}<span class="ini" aria-hidden="true">{{$.Initials}}</span>{{end}}
+<div><strong>{{.Title}}</strong><span>{{.Date}}</span><a href="{{.Href}}">Herinner me in Akkoord</a></div></li>{{end}}</ul></section>{{end}}
 {{if .Releases}}<section id="uitgaven" class="releases program-full" style="margin-top:clamp(28px,4vw,48px)"><h2 style="margin-bottom:16px">Releases</h2><ul class="rels">{{range .Releases}}<li class="rel">
 {{if .Cover}}<img src="{{.Cover}}" alt="" width="64" height="64">{{else}}<span class="ini" aria-hidden="true">{{$.Initials}}</span>{{end}}
 <div><a href="{{.Href}}">{{.Title}}</a><span>{{.Date}}</span></div></li>{{end}}</ul>

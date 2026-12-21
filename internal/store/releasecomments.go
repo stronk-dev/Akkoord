@@ -28,6 +28,7 @@ func (s *Store) CanDiscuss(ctx context.Context, acct int64, x Release) (allowed,
 // At is an integer number of milliseconds on the released audio.
 type ReleaseComment struct {
 	RecComment
+	Plain  bool `json:"plain,omitempty"`
 	Mine   bool `json:"mine,omitempty"`
 	Hidden bool `json:"hidden,omitempty"`
 }
@@ -55,16 +56,16 @@ func (s *Store) ReleaseComments(ctx context.Context, m Member, x Release) ([]Rel
 	}
 	out := []ReleaseComment{}
 	for _, msg := range items {
-		if msg.At == nil || msg.Moderated || msg.Deleted {
+		if msg.Moderated || msg.Deleted {
 			continue
 		}
-		out = append(out, ReleaseComment{RecComment: recComment(msg), Mine: msg.Mine, Hidden: msg.Hidden})
+		out = append(out, ReleaseComment{RecComment: recComment(msg), Plain: msg.At == nil, Mine: msg.Mine, Hidden: msg.Hidden})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At < out[j].At })
 	return out, nil
 }
 
-func (s *Store) AddReleaseComment(ctx context.Context, m Member, x Release, body string, at, parent int64) (id int64, err error) {
+func (s *Store) AddReleaseComment(ctx context.Context, m Member, x Release, body string, at *int64, parent int64) (id int64, err error) {
 	if yes, _ := s.CanDiscuss(ctx, m.Account, x); !yes {
 		return 0, ErrNotFound
 	}
@@ -84,7 +85,7 @@ func (s *Store) AddReleaseComment(ctx context.Context, m Member, x Release, body
 			return e
 		}
 		if parent != 0 {
-			// One level. A reply is always at its parent's time.
+			// Inherit the parent's time, including NULL on a plain comment.
 			e = tx.QueryRowContext(ctx, `SELECT CAST(m.at AS INTEGER) FROM messages m WHERE m.id=?2 AND m.conversation_id=?3
      AND m.parent_id IS NULL AND m.hidden_at IS NULL AND `+releaseMessageVisible, m.Account, parent, conv).Scan(&at)
 			if e != nil {

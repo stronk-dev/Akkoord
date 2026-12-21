@@ -1,10 +1,11 @@
 // A personal upload can become a release independently of the card sample
 // and of any band. A follower reads and replies. A guest sees only opt-ins.
+import {execFileSync} from 'node:child_process';
 import { page, check, finish, sleep, browserSend } from './cdp.mjs';
 import { key } from './menus.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
 
-const [BASE, INV_A, INV_B] = process.argv.slice(2);
+const [BASE, INV_A, INV_B, DB] = process.argv.slice(2);
 const shots = process.env.E2E_SHOTS || process.env.SHOTS;
 const find = (p, selector) => p.until(`return !!document.querySelector(${JSON.stringify(selector)})`, 10000);
 
@@ -108,8 +109,12 @@ try {
   check(await find(a, publisher), 'ready uploads offer a direct release action');
   const upload = await a.ev(`return Number(document.querySelector('${publisher}').dataset.publish)`);
   await placement(a, publisher, 'publisher');
+  const limits=await a.ev(`return (await fetch('/api/me/releases/public-page')).json()`).catch(()=>null);
+  check(limits?.reason==='probation'&&limits.days>0,'the account knows how many days remain before going public');
   await a.click(publisher);
   check(await find(a,'#relDlg[open] [value=scene]:checked'), 'the selected personal file opens the audience dialog directly');
+  check(await a.ev(`return document.querySelector('#relDlg [value=public]').disabled&&document.querySelector('#relDlg').innerText.includes('proeftijd')`),'the sheet explains the disabled public choice');
+  execFileSync('sqlite3',['-cmd','.timeout 5000',DB,"UPDATE accounts SET probation_off=unixepoch() WHERE id IN (SELECT account_id FROM members WHERE display_name='Fenne')"]);
   await a.click('#relDlg [data-rel=no]');
   check(await a.until(`return !document.querySelector('#relDlg[open]') && location.pathname.endsWith('/ik/opnames')`), 'cancel leaves the private file in the library');
   await a.click('#ikOpnames .otop a[href*="/ik/muzikantkaart"]');
@@ -136,18 +141,26 @@ try {
   const saved='/b/voorbeeld'+url;
   const recovered=await fetch(BASE+saved);
   check(recovered.ok&&recovered.url===BASE+url,'a saved band-prefixed profile link reaches the public page');
+  check(await a.ev(`return (await fetch('/api/me/muzikantkaart/public',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:'{"on":false}'})).ok`),'hide the page before releasing');
   await a.go('/ik/muzikantkaart#mkChannel-'+upload);
   check(await a.until(`return location.pathname.endsWith('/ik/opnames') && location.hash==='#upload-${upload}' &&
     document.activeElement?.id==='upload-${upload}' && !!document.querySelector('#upload-${upload} [data-publish]')`), 'a legacy card bookmark selects the account upload without releasing it');
   await a.click('#upload-'+upload+' [data-publish]');
-  check(await find(a, '#relDlg[open] [value=scene]:checked') && await find(a, '#relDlg [value=public]:disabled'), 'signed-in by default and covers cannot be public');
+  check(await find(a, '#relDlg[open] [value=scene]:checked') && await find(a, '#relDlg [value=public]:enabled'), 'signed-in by default and an established musician can choose public');
   await a.type('#relDlg [name=title]', 'Golfslag');
-  await a.click('#relDlg [name=own]');
+  await a.click('#relDlg [name=own][value=cover]');
+  check(await find(a, '#relDlg [value=public]:disabled'), 'a cover cannot be public');
+  await a.click('#relDlg [name=own][value=own]');
   await a.click('#relDlg [value=public]');
+  check(await a.until(`return document.querySelector('#relPublicWarn')?.innerText.includes('${url}')&&document.querySelector('#relSave').disabled`)&&(await fetch(BASE+url)).status===404,'the musician sees the retained address before agreeing to publish');
+  await a.ev(`document.querySelector('#relMore').open=document.querySelector('#relPeople').open=true`);
+  await a.click('#relPeople [data-add-name]');
+  await a.type('#relPeople [data-credit-name]','Joris de Vries');
+  await a.type('#relPeople [data-credit-role]','mix');
   await a.click('#relDlg [name=rights]');
   await a.click('#relSave');
-  check(await find(a, '#relShare[open] #relQR svg'), 'a personal release opens Delen');
-  await a.click('#relShare .dlga button');
+  check(await find(a,'#relDone [data-done-close]')&&(await fetch(BASE+url)).ok,'the confirmation card and public musician page appear together');
+  await a.click('#relDone [data-done-close]');
   check(await find(a, '#releases [data-release]'), 'release manager opens after sharing');
   const rid = await a.ev(`return Number(document.querySelector('#releases [data-release]').dataset.release)`);
   const row = '#releases [data-release="'+rid+'"]';
@@ -174,6 +187,7 @@ try {
   }
   await a.click(row+' [data-edit]');
   check(await a.until(`return document.querySelector('#relDlg[open] [name=title]')?.value==='Golfslag'`),'edit reopens the selected personal release');
+  await a.click('#relMore:not([open]) summary');
   await a.type('#relDlg [name=note]','Eerste uitvoering');
   await a.click('#relSave');
   check(await focused() && await a.until(`return (await (await fetch('/api/me/releases')).json()).releases.find(x=>x.id===${rid})?.note==='Eerste uitvoering'`),'edit persists and returns to the same release');
@@ -205,6 +219,7 @@ try {
   check(await b.until(`const m=document.querySelector('.pop.ctx');return !!m?.querySelector('[data-ci="0"]:focus')&&m.textContent.includes('Link kopiëren')`),'the musician’s release has a keyboard destination menu');
   await b.click('.pop.ctx [data-ci="0"]');
   check(await find(b, '#relPage [data-volg=card][aria-pressed=true]') && await b.text('#relTitle') === 'Golfslag', 'follow state on the release');
+  check(await b.ev(`const l=document.querySelector('#relPeopleList');return l?.innerText.includes('Joris de Vries · mix')&&!l.querySelector('a')`),'a musician can credit a guest by name');
   const release = await b.ev(`return document.querySelector('#relPublic a').getAttribute('href')`);
   await b.go(channel);
   check(await find(b, '#mpChannel .knopen'), 'read posts');
@@ -218,6 +233,7 @@ try {
   const guest = path => fetch(BASE + path);
   for (const path of [url, url + '/feed.rss', release]) {
     const response = await guest(path), body = await response.text();
+    if(path===release)check(body.includes('Wie werkte mee')&&body.includes('Joris de Vries · mix'),'a public guest credit has no account requirement');
     check(response.ok && body.includes('Golfslag') && !/woensdag|Privébestand|Wie komt er oefenen|Ik kom ook|volgers?|beluisterd|<script/i.test(body), 'guest only sees public material on ' + path);
   }
   await forms(a);
@@ -253,5 +269,45 @@ try {
   await guestCard.go('/ik/muzikantkaart');
   check(await find(guestCard,'#mkForm') && await guestCard.ev(`return !document.querySelector('#mkPhotoSet') &&
     !!document.querySelector('#mkReleases') && (await (await fetch('/api/me')).json()).tier==='geen'`),'without a band the card offers personal releases but no unavailable profile link');
+  // Her first demo has a bare card and no followers. A release must
+  // never turn the original into a public sample on her card.
+  const account=Number((await api(guestCard,'/api/me')).account);
+  if(!Number.isSafeInteger(account)||account<1)throw Error('missing musician account');
+  execFileSync('sqlite3',['-cmd','.timeout 5000',DB,'UPDATE accounts SET probation_off=unixepoch() WHERE id='+account]);
+  for(const w of [390,1440]){
+    const pub=w===1440;
+    await guestCard.size(w,w===390?844:900);
+    await guestCard.go('/');
+    check(await find(guestCard,'#tDemo [data-demo]'),'no band needed to release at '+w);
+    await guestCard.click('#tDemo [data-demo]');
+    if(!await find(guestCard,'#releaseStart [data-source=file]')){check(false,'Bestand at '+w);break}
+    await guestCard.click('#releaseStart [data-source=file]');
+    await guestCard.ev(`${MAKE_WAV}
+      const i=document.querySelector('#releaseStart input[type=file]'),dt=new DataTransfer();
+      dt.items.add(new File([b],'zondagmiddag_demo_v3_FINAL.wav',{type:'audio/wav'}));
+      i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
+    check(await guestCard.until(`const d=document.querySelector('#relDlg[open]');return d?.querySelector('[name=title]')?.value==='Zondagmiddag'
+      &&d.querySelector('[name=aud]:checked')?.value==='scene'&&d.querySelector('[name=own]:checked')
+      &&!document.querySelector('#bandBtn .bmark')&&d.scrollWidth<=d.clientWidth+1`),'the clean title and audience are ready at '+w);
+    if(!pub){
+      check(await find(guestCard,'#relDlg [name=cardRegion]')&&await find(guestCard,'#relDlg [name=cardInstrument]'),'a bare card offers instrument and region');
+      await guestCard.type('#relDlg [name=cardInstrument]','gitaar');
+      await guestCard.ev(`const r=document.querySelector('#relDlg [name=cardRegion]');r.value='utrecht';r.dispatchEvent(new Event('change',{bubbles:true}))`);
+    }else{
+      await guestCard.click('#relDlg [name=aud][value=public]');
+      await guestCard.click('#relDlg [name=rights]');
+    }
+    check(await guestCard.until(`return !!document.querySelector('#relSave:enabled')`,15000),'ready to publish');
+    if(shots)await guestCard.shot(shots+'/muzikantpagina-demo-'+w+'.png');
+    await guestCard.click('#relSave');
+    check(await guestCard.until(`return document.querySelector('#relDone')?.innerText.includes('Nog niemand volgt je')`,10000),'a first release explains how listeners can find it');
+    const card=(await api(guestCard,'/api/me/muzikantkaart')).card;
+    const rel=(await api(guestCard,'/api/me/releases')).releases.find(x=>x.title==='Zondagmiddag'&&x.audience===(pub?'public':'scene'));
+    check(card.on&&card.instruments.includes('gitaar')&&card.region==='utrecht'&&!card.sample_rec,'the card shows only the chosen details');
+    check(rel?.kind==='demo'&&rel.own_work&&rel.replies==='on'&&!!rel.public_url===pub,'the demo keeps its intended audience and replies',rel);
+    if(!rel)break;
+    check(await b.ev(`return !(await fetch('/api/me/opnames/${rel.recording}/audio')).ok&&(await fetch('/api/releases/${rel.id}/audio')).ok`),'the listener hears only the release');
+    if(pub)check((await fetch(new URL(rel.public_url,BASE))).ok,'inline agreement also enables her musician page');
+  }
   finish();
 } catch (e) { finish(e) }

@@ -130,21 +130,9 @@ func (s *Store) EditBandPage(ctx context.Context, m Member, p BandPage, edit Pag
 		var slug sql.NullString
 		tx.QueryRowContext(ctx, `SELECT public_on, public_slug FROM band_pages WHERE workspace_id = ?`, ws).Scan(&was, &slug)
 		if p.Public.On && !slug.Valid {
-			base := m.Workspace.Slug
-			if base == "" {
-				tx.QueryRowContext(ctx, `SELECT coalesce(slug, '') FROM workspaces WHERE id = ?`, ws).Scan(&base)
-			}
-			if base == "" {
-				base = "band"
-			}
-			v := base
-			for i := 2; ; i++ {
-				var n int
-				tx.QueryRowContext(ctx, `SELECT count(*) FROM band_pages WHERE public_slug = ?`, v).Scan(&n)
-				if n == 0 {
-					break
-				}
-				v = base + "-" + strconv.Itoa(i)
+			v, err := proposedBandSlug(ctx, tx, ws)
+			if err != nil {
+				return err
 			}
 			slug = sql.NullString{String: v, Valid: true}
 		}
@@ -291,6 +279,10 @@ func (s *Store) MarkGig(ctx context.Context, m Member, event int64, shared, publ
 
 // PageTake is a published take on the band page.
 type PageTake struct {
+	Studio   bool    `json:"studio,omitempty"`
+	Master   bool    `json:"master,omitempty"`
+	Song     int64   `json:"song,omitempty"`
+	Live     bool    `json:"live,omitempty"`
 	ID       int64   `json:"id"`
 	Name     string  `json:"name"`
 	Day      string  `json:"day"`
@@ -310,6 +302,11 @@ func (r Recording) Published() bool {
 	return r.Visibility == "band" && r.SourceRev > 0 && r.Parent == 0 && r.State != "uploading"
 }
 
+// takeWorkSQL uses a linked song even when there is no band-page mark.
+const takeWorkSQL = `coalesce((SELECT s.work='own' FROM songs s
+ WHERE s.workspace_id=r.workspace_id AND s.id=coalesce(r.song_id,
+ CASE WHEN r.source_rev>0 AND json_valid(r.chapters_json) THEN json_extract(r.chapters_json,'$[0].song') END)),t.own_work,0)`
+
 // PageTakes lists the band's published takes with their marks. all: every
 // published take; else only pinned or public ones (the editor, the pages).
 func (s *Store) PageTakes(ctx context.Context, ws int64, all bool) ([]PageTake, error) {
@@ -317,7 +314,7 @@ func (s *Store) PageTakes(ctx context.Context, ws int64, all bool) ([]PageTake, 
 	if !all {
 		cond = ` AND (t.pinned = 1 OR t.public = 1)`
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, coalesce(t.pinned, 0), coalesce(t.public, 0), coalesce(t.own_work, 0) FROM recordings r
+	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, coalesce(t.pinned, 0), coalesce(t.public, 0), `+takeWorkSQL+` FROM recordings r
 		LEFT JOIN band_page_takes t ON t.recording_id = r.id
 		WHERE r.workspace_id = ? AND `+publishedSQL+cond+` ORDER BY coalesce(t.public, 0) DESC, coalesce(t.pinned, 0) DESC, r.day DESC, r.id DESC LIMIT 200`, ws)
 	if err != nil {
@@ -345,15 +342,17 @@ func (s *Store) PageTakes(ctx context.Context, ws int64, all bool) ([]PageTake, 
 	return out, nil
 }
 
-// SearchPageTakes: the band page editor's take picker. The band's published
-// takes whose name, subtitle or day (also as "5 december 2026") holds every
-// word of q, newest first, at most limit, with their marks. Never another
-// band's takes, never an unpublished recording.
-func (s *Store) SearchPageTakes(ctx context.Context, ws int64, q string, limit int) ([]PageTake, error) {
+// SearchPageTakes searches published takes for band-page placement.
+// A release may also use a band recording that was never put on the page.
+func (s *Store) SearchPageTakes(ctx context.Context, ws int64, q string, limit int, song int64, release bool) ([]PageTake, error) {
+	eligible := publishedSQL
+	if release {
+		eligible = `r.visibility='band' AND r.parent_id IS NULL AND r.state!='uploading' AND r.kind NOT IN ('original','backing','karaoke')`
+	}
 	words := strings.Fields(strings.ToLower(q))
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+`, coalesce(t.pinned, 0), coalesce(t.public, 0), coalesce(t.own_work, 0)`+recFrom+`
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+recCols+`, coalesce(t.pinned, 0), coalesce(t.public, 0), `+takeWorkSQL+recFrom+`
 		LEFT JOIN band_page_takes t ON t.recording_id = r.id AND t.workspace_id = r.workspace_id
-		WHERE r.workspace_id = ? AND `+publishedSQL+` ORDER BY r.day DESC, r.id DESC LIMIT 2000`, ws)
+		WHERE r.workspace_id = ? AND `+eligible+` ORDER BY CASE WHEN ? > 0 AND coalesce(r.song_id,CASE WHEN r.source_rev>0 THEN json_extract(r.chapters_json, '$[0].song') END) = ? THEN 0 ELSE 1 END, r.day DESC, r.id DESC LIMIT 2000`, ws, song, song)
 	if err != nil {
 		return nil, err
 	}
@@ -365,10 +364,10 @@ func (s *Store) SearchPageTakes(ctx context.Context, ws int64, q string, limit i
 		if err != nil {
 			return nil, err
 		}
-		if !r.Published() {
+		if release && !r.ReleaseSource() || !release && !r.Published() {
 			continue
 		}
-		hay := strings.ToLower(r.Name + " " + r.Subtitle + " " + r.Day + " " + dayWords(r.Day))
+		hay := strings.ToLower(r.Name + " " + r.SongTitle + " " + r.Subtitle + " " + r.Day + " " + dayWords(r.Day))
 		ok := true
 		for _, w := range words {
 			if !strings.Contains(hay, w) {
@@ -377,7 +376,7 @@ func (s *Store) SearchPageTakes(ctx context.Context, ws int64, q string, limit i
 			}
 		}
 		if ok {
-			out = append(out, PageTake{ID: r.ID, Name: r.Name, Subtitle: r.Subtitle, Day: r.Day, Duration: r.Duration, Mime: r.Mime, Pinned: pinned, Public: public && owned, OwnWork: owned})
+			out = append(out, PageTake{ID: r.ID, Name: r.Name, Subtitle: r.Subtitle, Day: r.Day, Duration: r.Duration, Mime: r.Mime, Song: r.Song, Live: r.EventKind == "optreden" || r.Origin == OriginOptreden, Studio: r.Origin == OriginStudio, Master: r.Master, Pinned: pinned, Public: public && owned, OwnWork: owned})
 		}
 	}
 	return out, rows.Err()
@@ -397,7 +396,7 @@ func dayWords(day string) string {
 // PageTake returns one marked take of the band, if it is still published.
 func (s *Store) PageTake(ctx context.Context, ws, id int64) (PageTake, Recording, error) {
 	var t PageTake
-	err := s.DB.QueryRowContext(ctx, `SELECT pinned, public, own_work FROM band_page_takes WHERE recording_id = ? AND workspace_id = ?`, id, ws).Scan(&t.Pinned, &t.Public, &t.OwnWork)
+	err := s.DB.QueryRowContext(ctx, `SELECT t.pinned,t.public,`+takeWorkSQL+` FROM band_page_takes t JOIN recordings r ON r.id=t.recording_id WHERE r.id=? AND r.workspace_id=?`, id, ws).Scan(&t.Pinned, &t.Public, &t.OwnWork)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, Recording{}, ErrNotFound
 	}
@@ -415,7 +414,7 @@ func (s *Store) PageTake(ctx context.Context, ws, id int64) (PageTake, Recording
 
 // TakeMarks: the take's current marks (all false when none).
 func (s *Store) TakeMarks(ctx context.Context, ws, id int64) (pinned, public, ownWork bool) {
-	s.DB.QueryRowContext(ctx, `SELECT pinned, public, own_work FROM band_page_takes WHERE recording_id = ? AND workspace_id = ?`, id, ws).Scan(&pinned, &public, &ownWork)
+	s.DB.QueryRowContext(ctx, `SELECT coalesce(t.pinned,0),coalesce(t.public,0),`+takeWorkSQL+` FROM recordings r LEFT JOIN band_page_takes t ON t.recording_id=r.id WHERE r.id=? AND r.workspace_id=?`, id, ws).Scan(&pinned, &public, &ownWork)
 	return
 }
 
@@ -431,14 +430,21 @@ func (s *Store) MarkTake(ctx context.Context, m Member, id int64, pinned, public
 	if public && !ownWork {
 		return ErrConflict
 	}
-	if !pinned && !public && !ownWork {
-		_, err := s.DB.ExecContext(ctx, `DELETE FROM band_page_takes WHERE recording_id = ? AND workspace_id = ?`, id, ws)
-		return err
-	}
-	_, err = s.DB.ExecContext(ctx, `INSERT INTO band_page_takes(recording_id, workspace_id, pinned, public, own_work, marked_by, marked_at) VALUES (?,?,?,?,?,?,?)
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if r.Song != 0 {
+			if err := legacySongWork(ctx, tx, ws, r.Song, 0, m.ID, ownWork); err != nil {
+				return err
+			}
+		}
+		if !pinned && !public && !ownWork {
+			_, err := tx.ExecContext(ctx, `DELETE FROM band_page_takes WHERE recording_id = ? AND workspace_id = ?`, id, ws)
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO band_page_takes(recording_id, workspace_id, pinned, public, own_work, marked_by, marked_at) VALUES (?,?,?,?,?,?,?)
 		ON CONFLICT(recording_id) DO UPDATE SET pinned = excluded.pinned, public = excluded.public, own_work = excluded.own_work, marked_by = excluded.marked_by, marked_at = excluded.marked_at`,
-		id, ws, pinned, public, ownWork, m.ID, nowMS())
-	return err
+			id, ws, pinned, public, ownWork, m.ID, nowMS())
+		return err
+	})
 }
 
 // ---------- names on the public page (each member's own opt-in) ----------

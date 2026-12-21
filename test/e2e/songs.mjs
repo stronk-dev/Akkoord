@@ -902,6 +902,31 @@ try {
   await A.go(`/liedjes/${id}`);
   await A.click('#sInfo'); await A.click('.pop [data-a=del]'); await A.click('#inspB [data-a=del]');
   check(await A.until(`return (await (await fetch('/api/songs')).json()).length===0`), 'delete removes it from the band list', await A.ev(`return [location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),''), !!document.querySelector('#inspB [data-a=del]'), document.getElementById('inspT').textContent, (await (await fetch('/api/songs')).json()).length]`));
+  // A missing declaration is a question, never a guess about a cover.
+  await A.ev("localStorage.setItem('akkoord.songs.view',JSON.stringify({edit:false,prev:true}))");
+  const ua=await A.ev('return navigator.userAgent');
+  for(const lang of ['nl','en','de','fr']){
+    await A.send('Emulation.setUserAgentOverride',{userAgent:ua,acceptLanguage:lang});
+    const chart=await A.ev(`return (await fetch('/api/songs',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:'Title: Nachtvlinder ${lang}\\n\\n[Intro]\\nC G\\n'})})).json()`);
+    for(const [w,h] of [[390,844],[1440,900]]){
+      await A.size(w,h);
+      await A.go('/liedjes/'+chart.id);
+      await A.click('#sFacts [data-fact=gegevens]');
+      const initial=await A.ev(`const work=edData.querySelector('[name=work]'), makers=edData.querySelector('[name=makers]');
+        return {lang:document.documentElement.lang,work:work?.value,makers:makers?.value,fit:edData.scrollWidth<=edData.clientWidth+1}`);
+      check(initial.lang===lang&&initial.fit&&initial.work===(w===390?'':'own')&&initial.makers===(w===390?'':'De Bogen'),
+        lang+' '+w+': song details ask once, then remember the writers',initial);
+      if(initial.work===undefined){await A.click('#edData [data-cancel]');continue}
+      const kind=w===390?'own':'cover', names=w===390?'De Bogen':'Ochtendzon';
+      await A.ev(`const work=edData.querySelector('[name=work]');work.value='${kind}';work.dispatchEvent(new Event('change',{bubbles:true}))`);
+      await A.type('#edData [name=makers]',names);
+      if(process.env.E2E_SHOTS)await A.shot(process.env.E2E_SHOTS+'/songs-work-'+lang+'-'+w+'.png');
+      await A.click('#edData .pri');
+      check(await A.until(`const d=await(await fetch('/api/songs/${chart.id}')).json();
+        return d.work==='${kind}'&&d.makers==='${names}'&&d.rev!==${chart.rev}&&d.body===${JSON.stringify(chart.body)}`),
+        lang+' '+w+': the new revision changes authorship without rewriting lyrics');
+    }
+  }
   finish();
 } catch (e) {
   finish(e);

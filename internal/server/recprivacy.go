@@ -42,6 +42,16 @@ func (s *server) audienceOf(ctx context.Context, ws int64, rec store.Recording) 
 		up := rec.Uploader
 		return func(id int64) bool { return id == up }
 	}
+	if root.ReleaseMaster {
+		members, _ := s.st.Members(ctx, ws)
+		allowed := map[int64]bool{}
+		for _, m := range members {
+			if m.Tier == store.TierLid && root.VisibleTo(m.ID) {
+				allowed[m.ID] = true
+			}
+		}
+		return func(id int64) bool { return allowed[id] }
+	}
 	if root.Visibility != "private" {
 		return nil
 	}
@@ -102,7 +112,8 @@ func (s *server) shareRecording(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if *q.Band {
-		liveAudience(w, nil) // the band hears about it: the unread marker and a notice
+		rec.Visibility = "band"
+		s.recAudience(w, r, rec) // release masters stay with the lids
 	} else {
 		liveAudience(w, before) // those who could see it drop it
 	}
@@ -127,6 +138,10 @@ func (s *server) setHelpers(w http.ResponseWriter, r *http.Request) {
 	}
 	if rec.Uploader != m.ID {
 		writeErr(w, http.StatusForbidden, "only the uploader invites helpers")
+		return
+	}
+	if rec.ReleaseMaster {
+		writeErr(w, http.StatusBadRequest, "release master has no helpers")
 		return
 	}
 	if len(q.Members) > 100 {

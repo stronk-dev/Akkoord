@@ -47,6 +47,9 @@ const (
 // Original, Instrumentaal and Karaoke are other artists' work: never out of
 // the band. A home take and a stem only with the eigen-werk tick.
 func mayShareTrack(rec store.Recording, target shareTarget) bool {
+	if rec.ReleaseMaster {
+		return false
+	}
 	if target == shareBand || !rec.Loose() {
 		return true
 	}
