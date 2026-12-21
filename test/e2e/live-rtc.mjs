@@ -30,9 +30,11 @@ export const fake=()=>{
   };
   const fetchSameOrigin=window.fetch.bind(window);
   window.edges=[];
+  let requestedPart=null;
   window.fetch=(input,init)=>{
     const u=new URL(input.url||input,location.href);
     if(u.origin===location.origin){
+      if(/\/live\/streams\/\d+\/play$/.test(u.pathname))requestedPart=u.searchParams.get('part');
       // Simulate transient responses only on the viewer's status read.
       // Grants, mutations, event settings and permissions remain real.
       const state=sessionStorage.getItem('fixtureSignal');
@@ -43,7 +45,7 @@ export const fake=()=>{
       return fetchSameOrigin(input,init);
     }
     if(!['ingest.test','playback.test'].includes(u.hostname))throw Error('unexpected external request');
-    if(init.method==='POST')window.edges.push({host:u.hostname,token:u.searchParams.has('fwjwt'),offset:u.searchParams.get('startunix'),sound:u.searchParams.has('video'),safe:init.credentials==='omit'&&init.referrerPolicy==='no-referrer'&&init.headers['Content-Type']==='application/sdp'});
+    if(init.method==='POST')window.edges.push({host:u.hostname,token:u.searchParams.has('fwjwt'),part:requestedPart,start:u.searchParams.get('start'),offset:u.searchParams.get('startunix'),sound:u.searchParams.has('video'),safe:init.credentials==='omit'&&init.referrerPolicy==='no-referrer'&&init.headers['Content-Type']==='application/sdp'});
     return Promise.resolve(new Response('v=0',{status:201,headers:{Location:'/session'}}));
   };
   const native=HTMLMediaElement.prototype.canPlayType;

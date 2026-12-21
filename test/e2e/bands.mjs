@@ -90,6 +90,9 @@ try {
   await A.go('/b/wolven/liedjes');
   for (const [W, H, w] of WIDTHS) for (const t of THEMES) {
     await A.size(W, H); await theme(A, t); await sleep(150);
+    const bar = await A.ev(`return {path: location.pathname, preview: !!document.querySelector('#vSongs.active.has-song'),
+      visible: ['bandBtn','whoBtn'].every(id=>document.getElementById(id)?.offsetWidth>0)}`);
+    check(bar.visible && (W > 900 || !bar.preview), `library keeps both menu triggers visible (${w}, ${t})`, bar);
     const s = await checkMenu(A, 'band menu', '#bandBtn', () => A.click('#bandBtn'), { w, t });
     if (s) {
       const rows = await A.ev(`return [...document.querySelectorAll('.pop.ctx [role=menuitem]')].slice(0,2).map(b=>({mark:!!b.querySelector('.mi-i .bmark'),kbd:b.querySelector('kbd')?.textContent,on:b.classList.contains('on'),check:!!b.querySelector('.mi-r .ic')}))`);

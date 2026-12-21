@@ -4069,6 +4069,13 @@ function bind() {
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && trying && $('stage').hidden && !document.querySelector('dialog[open],.ctx')) { e.preventDefault(); tryEnd() } });
   $('sInfo').onclick = () => menu($('sInfo'), pageActions(), tr('songs.actionsTip'), 'end');
+  // A desktop preview beside the library is not a request to open the
+  // song on a phone. Keep deliberate navigation and ongoing work intact.
+  matchMedia('(max-width:900px)').addEventListener('change', e => {
+    if (!$('vSongs').classList.contains('active') || !/\/liedjes\/?$/.test(location.pathname)) return;
+    if (cur?.kind !== 'band' || dirty || trying || followedPane || view.edit || !$('stage').hidden || $('pLay').getAttribute('aria-expanded') === 'true') return;
+    showSong(!e.matches);
+  });
   matchMedia('(max-width:700px)').addEventListener('change', songHead);
   $('sFacts').onclick = factClick;
   $('sMineParts').addEventListener('chip', drawFacts);

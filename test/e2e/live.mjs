@@ -66,7 +66,13 @@ try{
     await a.click('.bc-air [data-mark]');
     check(await a.until(`return (await (await fetch('/api/live/streams/'+(await (await fetch('/api/live/streams')).json())[0].id)).json()).moments.length===1`),w+' host mark saved');
     const id=Number(sql("SELECT max(id) FROM live_streams WHERE state='live'"));
-    sql(`UPDATE live_streams SET started_at=started_at-180 WHERE id=${id}`);
+    // Advance the clock for both the stream and its growing recording.
+    const firstPart=()=>Number(sql(`SELECT object_id FROM live_recordings WHERE stream_id=${id} ORDER BY recorded_at,object_id LIMIT 1`));
+    for(let i=0;i<80&&!firstPart();i++)await sleep(100);
+    const part=firstPart();
+    check(part>0,w+' recording available for rewind');
+    sql(`BEGIN; UPDATE live_streams SET started_at=started_at-180 WHERE id=${id};
+      UPDATE live_recordings SET recorded_at=(SELECT started_at FROM live_streams WHERE id=${id}) WHERE object_id=${part}; COMMIT;`);
     await b.go(day);
     await b.ev(`document.documentElement.dataset.theme='${theme}'`);
     check(await visible(b,'.bc-event a'),w+' viewer finds the broadcast on the appointment');
@@ -93,12 +99,16 @@ try{
       }
     }
     await b.click('#vLive [data-unmute]');
-    await b.click('#vLive [data-first]');
-    check(await b.until(`return Number(window.edges.at(-1)?.offset)<=-175`),w+' start from the beginning');
-    await b.click('#vLive [data-edge]');
-    check(await b.until(`return !window.edges.at(-1).offset`),w+' back to live');
-    await b.click('#vLive [data-back]');
-    check(await b.until(`return Number(window.edges.at(-1).offset)<=-29`),w+' rewind thirty seconds');
+    const seek=async(button,condition,label)=>{
+      const before=await b.ev('return window.edges.length');
+      await b.click(`#vLive [data-${button}]`);
+      const ok=await b.until(`const e=window.edges.at(-1), max=Number(document.querySelector('#vLive [data-seek] input').max);
+        return window.edges.length>${before}&&e.safe&&e.token&&e.offset===null&&(${condition})`);
+      check(ok,w+' '+label,ok?undefined:await b.ev('return window.edges.at(-1)'));
+    };
+    await seek('first',`Number(e.part)===${part}&&e.start===null`,'start at the beginning of the recording');
+    await seek('edge','e.part===null&&e.start===null','back to live');
+    await seek('back',`Number(e.part)===${part}&&e.start!==null&&Math.abs(max-Number(e.start)-30)<=3`,'rewind thirty seconds');
     await b.click('#vLive [data-audio]');
     check(await b.until(`return window.edges.at(-1).sound`),w+' viewer requests audio only');
     await b.click('#vLive [data-clip]');
