@@ -307,6 +307,34 @@ func TestMachineRecordingsChoice(t *testing.T) {
 	}
 }
 
+func TestStoragePreviewBeforeFirstUpload(t *testing.T) {
+	parent := t.TempDir()
+	s := &server{recDir: filepath.Join(parent, "recordings"), recFree: func(path string) (uint64, bool) {
+		return maxChunk + 1024, path == parent
+	}}
+	p := recordingEstimate{Space: recordingSpace{Reserve: 128, Pending: 256}, MediaFree: diskReserve + 256}
+	p.MediaPeak = 256
+	s.previewRecordingSpace(&p.Space)
+	if !p.Space.Known || p.Space.Paused || p.capacityBlock(true) != "" {
+		t.Fatalf("available volume blocked the first photo return: %+v", p.Space)
+	}
+	if _, err := os.Lstat(s.recDir); !os.IsNotExist(err) {
+		t.Fatal("preview created the directory")
+	}
+	p.Space.Pending += 512
+	if p.capacityBlock(true) != "local_space" {
+		t.Fatal("pending uploads not reserved")
+	}
+	if err := os.Mkdir(s.recDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	p.Space = recordingSpace{}
+	s.previewRecordingSpace(&p.Space)
+	if p.Space.Known || p.capacityBlock(true) != "local_space" {
+		t.Fatal("substituted the parent for a volume of unknown capacity")
+	}
+}
+
 func TestStorageEstimateCapacity(t *testing.T) {
 	p := recordingEstimate{Space: recordingSpace{Known: true, Reserve: 100, Pending: 10, Free: maxChunk + 150}, RemoteFree: 12, MediaFree: diskReserve + 10}
 	p.LocalPeak, p.MediaPeak, p.RemotePeak = 30, 10, 12

@@ -25,6 +25,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -109,6 +111,7 @@ func (s *server) recordingEstimate(ctx context.Context, m store.Machine, holder 
 	if out.MediaPeak > 0 && s.media != nil {
 		out.MediaFree, mediaOK = s.media.Free()
 	}
+	s.previewRecordingSpace(&out.Space)
 	status := s.machineStatus(m, false)
 	switch {
 	case holder != "" && holder != m.ID:
@@ -131,6 +134,22 @@ func (s *server) recordingEstimate(ctx context.Context, m store.Machine, holder 
 		out.Blocked = out.capacityBlock(mediaOK)
 	}
 	return
+}
+
+// The first upload creates the recordings directory. A photo can come back
+// before that happens. Check the volume where the directory would be created
+// without writing anything during preview. Never substitute a different disk
+// for an existing path, a broken symlink or an inaccessible directory.
+func (s *server) previewRecordingSpace(space *recordingSpace) {
+	if space.Known || s.recDir == "" {
+		return
+	}
+	dir := filepath.Clean(s.recDir)
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		return
+	}
+	space.Free, space.Known = s.recFree(filepath.Dir(dir))
+	space.Paused = !space.canDerive(0)
 }
 
 // Allow for both folders sharing a volume. Staging consumes the incoming
