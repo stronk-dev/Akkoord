@@ -10199,6 +10199,13 @@ Repeteren
 #ikOverview .ovjoin svg{width:16px;height:16px}
 #ikCrew{display:flex;align-items:center;gap:10px;min-height:48px;white-space:normal;text-align:left;padding-block:6px}
 #ikCrew .ic{flex:none}#ikCrew span{margin-left:auto;text-align:right}
+@media(max-width:700px){
+  /* Make room for a second band and the gig tasks row on a phone. Keep
+     two lines per section and let the membership text wrap in its column. */
+  #ikOverview{gap:8px}
+  #ikOverview .secrow{min-height:48px;line-height:1.25;padding:4px 12px}
+  #ikOverview .ovband{display:grid;grid-template-columns:fit-content(45%) minmax(0,1fr);overflow-wrap:anywhere}
+}
 #ikOverview .ovwait{margin:0;font-size:16px}
 #ikOverview .ovwait a{font-weight:600}
 `,uGe=!1,mGe=0;async function bGe(e,t=()=>""){if(kS(),!uGe){uGe=!0;let m=document.createElement("style");m.textContent=vht,document.head.append(m)}let n=I.me;if(!n)return;sbe();let a=++mGe,i=`<a class="ovpic" href="/ik/profiel" aria-label="${u(g("ov.editProfile"))}" data-tip="${u(g("ov.editProfile"))}">${dn(n,64)}</a>`;e.querySelector(".tkop")||(e.innerHTML=vS({pic:i,title:n.name,context:"",summary:g("common.loading")})+t());let r=await E("GET","/api/me/overzicht",void 0,!0);if(a!==mGe||n.id!==I.me?.id||e.hidden)return;if(!r.ok){e.innerHTML=vS({pic:i,title:n.name,summary:g("ov.unavailable")})+t();return}let s=r.j,o=uht(s),l=`<p class="ovwait" id="ovWait"><a href="/vandaag">${s.todo_count?lt("ov.waits",s.todo_count):g("ov.waitsNone")} · ${g("ov.toToday")} ›</a></p>`,d=["lid","invaller","aanhang"].includes(n.tier??"lid")?`<button type="button" id="ikCrew" aria-haspopup="dialog">
