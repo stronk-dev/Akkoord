@@ -7097,20 +7097,18 @@ them read.
   answer; on other dates it does not. Her "kan" on the page makes the part
   played.
 
-**The standing score.** Band → Leden shows the standing parts as rows,
-the next four non-cancelled dates in the coming 60 days as measures. A
-substitute, pending answer, open part and omitted part are distinct. A lid
-sees a warning only when a part is open on at least two dates. A part opens
-the member card or the editor for an empty role. A measure opens the date
-(`leider-score`). Answers stay on the appointment.
+**Who plays what.** At the top of Band → Leden, each person has one row.
+The next four dates each show a short verdict. *Wacht op 2* counts people
+who have yet to confirm. A known gap says *Mist bas*. The date opens the
+appointment (`leider-score`). A person's name opens their member card.
 
 **The rule.**
-- The band has a **standing line-up**: per part (zang, bas, …) who normally
-  plays it, or nobody yet. Until a lid saves one it is automatic: every lid on
-  each of their usual roles (the profile's *Vaste rollen*; a singer who plays
-  guitar is on both parts). The former *Vereist*
-  roles became the standing line-up (migration `0136_event_lineup`: one part
-  per required role, played by the lid whose usual role it is).
+- The standing line-up and each person's usual profile roles stay in sync.
+  The first role is the main one unless somebody chooses another. A lid may
+  change another player's usual parts. The affected player gets a notice.
+  *Kan ook* skills stay available without creating required parts.
+- A player chooses *Zang (eigen partij)* or *Backing (zingt mee)* explicitly.
+  Only the former needs cover. The song's own Bezetting still takes precedence.
 - Every rehearsal and gig **follows it**, until someone who may manage the
   event gives that date **its own copy** (*Bezetting aanpassen* on the role
   slots, on the day sheet and on the afspraak page): a part left out, another
@@ -7131,9 +7129,9 @@ the member card or the editor for an empty role. A measure opens the date
 | Screen | What reads the line-up |
 |---|---|
 | Planner grid | the green cell (Compleet) |
-| Day sheet, afspraak page | the role slots (one per part: face, word, *Invaller zoeken* on an open part), *Kom je?*'s line "elke partij gespeeld" / "mist: …", *Bezetting aanpassen* |
-| Planner → Rollen en rooster | *Vaste bezetting* in one line, *Aanpassen* (lid) |
-| Band → Leden → Vaste bezetting | the parts and who plays them, *Bezetting aanpassen* (lid) |
+| Day sheet, afspraak page | the role slots (one per person with their roles and *Invaller zoeken* when needed), *Kom je?*'s line "elke partij gespeeld" / "mist: …", *Bezetting aanpassen* |
+| Planner → Rollen en rooster | personal roles and a link to Band → Leden |
+| Band → Leden → Vaste bezetting | the players and their parts, *Bezetting aanpassen* (lid) |
 | Band → Overzicht, Vandaag | *Klaar voor*'s *Bezetting* line |
 
 **Journeys (taps from the natural start).**
@@ -7141,7 +7139,7 @@ the member card or the editor for an empty role. A measure opens the date
 | Journey | Before | Now, 390 | Now, 1440 |
 |---|---|---|---|
 | Who plays on the next date (`lid-wie-speelt`) | Planner → day → role slots, only with Vereist set: 2 | Straks → page: 1 | 1 |
-| One date without drums (`leider-date-lineup`) | not possible | Straks → page → Bezetting aanpassen: 2, then the part's × and Opslaan | same |
+| One date without drums (`leider-date-lineup`) | not possible | Straks → page → Bezetting aanpassen: 2, then switch a player off, choose omission and save | same |
 | Vera on bass for one date | not possible (only a song-by-song Bezetting) | page → Bezetting aanpassen → bas: Vera → Opslaan: 4 | same |
 | The band's usual line-up | Planner → Rollen en rooster → Vereist chips, plus each member's profile | Band → Leden → Bezetting aanpassen: 2 | same |
 
@@ -7168,27 +7166,17 @@ Words are normalised (lower case, synonyms: *Zanger* → zang, *Bassist* and
 *basgitaar* → bas, *Drummer* → drums); the same list runs in
 `lineuppure.ts`.
 
-*The dialog.* Each part's role is a list grouped as above (just the word, so a
-closed list reads whole on a phone); *Andere rol…* opens a field (the platform's instruments offered while
-typing) that adds the normalised role to the list for every part. Who plays a
-part lists first the people who play that role (Vast before Soms), each with
-their other roles ("Noor · ook zang"), then the other leden and invallers with
-their roles. A member on two parts gets one line: "Noor speelt hier ook zang";
-on a role that is not theirs: "Bram heeft trompet niet als rol". A role saved
-before the vocabulary is matched to it (case, synonym, `RoleMeets`); one that
-matches nothing shows under *Zoals eerder getypt* and is kept. The profile's own *Andere rol…* (Ik →
-Instellingen → Rollen) saves through the same matching: *Drummer* is the band's
-drums. A song's Bezetting decision made on an old part name (*Bas*) stays on the
-part once the line-up says *bas*.
+*The dialog.* In Band → Leden choose *Bezetting aanpassen*, then *+ rol*
+on a person's row. The band's vocabulary comes first, with the instrument
+picker and a custom entry below it. A chip opens *Hoofdrol maken* and removal.
+On the phone, a lid can switch off a musician for one evening and review
+cover per role. One *Voorstel overnemen* applies the suggestions. *Opslaan*
+stays in reach. An absent person with several outstanding parts has one
+*Invaller zoeken* action with those parts selected. An instrumentalist may
+take over a voice while keeping the instrument.
 
-| Journey | Before | Now, 390 | Now, 1440 |
-|---|---|---|---|
-| Set the band's usual line-up (`leider-band-lineup`) | Band → Leden → Bezetting aanpassen: 3, then type each role | same 3 taps to the dialog; per part pick a role and a player (2 picks), no typing | same |
-| A new role (*slide gitaar*) | type it, unnoticed typos made a second role | the part's list → Andere rol… → type → Toevoegen: 3 | same |
-| Who plays bass on Saturday (`lid-wie-speelt`) | Straks → page: 1 | 1 | 1 |
-
-Measured by `test/e2e/bezetting.mjs` §7 (both widths) and the reach journey
-`leider-band-lineup`.
+The checks in `test/e2e/bezetting.mjs` use four people with two roles each
+at 390 and 1440 (`leider-band-lineup`, `leider-date-lineup` and `lid-wie-speelt`).
 
 **Step 3: an invaller for one date (built 20 Dec 2026).** The invaller
 belongs to one date's line-up, not to the band.
