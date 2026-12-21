@@ -616,7 +616,7 @@ async function showBandCard(main: HTMLElement, id: number) {
   const p = r.j;
   document.title = `${p.name} · Akkoord`;
   const own = p.state === 'own';
-  const act = own ? `<p class="small" id="tCardOwn">${icon('eye')} Dit is jullie eigen band: zo zien andere bands jullie kaart${p.listed ? '' : ' (nu niet, want jullie staan niet in de bandgids)'}. <a href="/band">Aanpassen onder Band → Profiel</a>.</p>`
+  const act = own ? `<p class="small" id="tCardOwn">${icon('eye')} Dit is jullie eigen band: zo zien andere bands jullie kaart${p.listed ? '' : ' (nu niet, want jullie staan niet in de bandgids)'}.${tier() === 'lid' ? ' <a href="/band/bandpagina#overdeband">Bandpagina aanpassen</a>.' : ''}</p>`
     : p.state === 'connected' ? `<p>${icon('check')} Jullie zijn verbonden.${p.space ? ` <a class="btn sm" href="/overleg/ruimte/${p.space}">${icon('space')} Naar de gedeelde ruimte</a>` : ''}</p>`
     : p.state === 'sent' ? `<p class="small">${icon('send')} Kanaal aangevraagd. ${esc(p.name)} beslist.</p>`
     : p.state === 'received' ? `<p><b>${esc(p.name)}</b> wil contact. <button class="sm pri" data-a="decide" data-id="${p.connection}" data-accept="1">Accepteren</button> <button class="sm" data-a="decide" data-id="${p.connection}" data-accept="0">Afwijzen</button></p>`

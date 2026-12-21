@@ -105,6 +105,19 @@ func timingFromChart(body string) (out setTiming) {
 }
 
 func (s *server) listSetlists(w http.ResponseWriter, r *http.Request) {
+	if day := r.URL.Query().Get("upcoming"); day != "" {
+		if !validDay(day) {
+			writeErr(w, http.StatusBadRequest, "bad day")
+			return
+		}
+		next, err := s.st.NextPlayableSet(r.Context(), member(r).Workspace.ID, day)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, next)
+		return
+	}
 	ls, err := s.st.Setlists(r.Context(), member(r).Workspace.ID)
 	if err != nil {
 		serverErr(w, err)

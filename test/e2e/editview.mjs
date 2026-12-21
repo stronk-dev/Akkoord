@@ -162,7 +162,7 @@ try {
   check(await C.until(`return document.getElementById('sMineT').textContent.startsWith('+½') && document.getElementById('src').value.includes('\\nC\\n')`), 'device song: ± is a view too');
   // ---- Read the line just edited on a compact screen, not the top of
   // the song. Keep both selection ends and edit scroll through a resize.
-  const source='Title: Paadje langs het water\nKey: C\n\n'+Array.from({length:14},(_,i)=>
+  const source='Title: Paadje langs het water\nKey: C\n\n[Start]\nC    F\nLangs een sloot en langs het riet tot aan de houten brug\nG   C\nDe bakker zwaait\n\n'+Array.from({length:14},(_,i)=>
     '[Pad '+(i+1)+']\nC    F\nDe boten wachten hier '+(i+1)+'\nG   C\nDe wind steekt op\n').join('\n');
   const chart=(await call(A,'POST','/api/songs',{body:source})).j;
   const lyric='De boten wachten hier 11', row=source.split('\n').indexOf(lyric);
@@ -191,6 +191,32 @@ try {
   };
   await compact(1024);
   await compact(390);
+  // Model a keyboard covering the layout viewport, without shrinking the
+  // document. The same textarea must keep the original logical lines.
+  await A.ev(`const t=document.getElementById('src');t.setSelectionRange(0,0);t.scrollTop=0;
+    Object.defineProperty(visualViewport,'height',{configurable:true,value:306});
+    visualViewport.dispatchEvent(new Event('resize'))`);
+  check(await A.until(`const t=document.getElementById('src'),box=t.getBoundingClientRect();
+    const lines=(t.clientHeight-16)/parseFloat(getComputedStyle(t).lineHeight);
+    return document.body.classList.contains('kb') && box.bottom<=307 && lines>=4 &&
+      !document.querySelector('nav.rail').offsetHeight && !document.querySelector('.song .sbar').offsetHeight &&
+      pEditX.offsetWidth>=44 && edSaved.offsetHeight>=44 && document.activeElement===t &&
+      t.value===${JSON.stringify(source)} && t.scrollWidth<=t.clientWidth+1 &&
+      srcHl.children[5].getClientRects().length>=2 && srcHl.scrollTop===0`),
+    'keyboard leaves four or more lines, exit and save status, with visual wrapping only',
+    await A.ev('const t=document.getElementById("src");return [t.offsetHeight,t.getBoundingClientRect().bottom,t.scrollWidth,t.clientWidth,srcHl.children[5]?.getClientRects().length]'));
+  await A.ev(`const t=document.getElementById('src');t.scrollTop=95`);
+  await A.until('return srcHl.scrollTop===95');
+  const chordBox=await A.ev(`const b=srcHl.children[6].querySelector('.h-c').getBoundingClientRect();
+    return {x:b.left+b.width/2,y:b.top+b.height/2}`);
+  await A.send('Input.dispatchMouseEvent',{type:'mouseMoved',...chordBox});
+  check(await A.until('return document.getElementById("src").classList.contains("on-chord")'),
+    'the chord after a wrapped line keeps its pointer target',chordBox);
+  if(process.env.E2E_SHOTS)await A.shot(process.env.E2E_SHOTS+'/song-keyboard-390.png');
+  await A.ev(`delete visualViewport.height;visualViewport.dispatchEvent(new Event('resize'));
+    const t=document.getElementById('src');const start=t.value.indexOf('${lyric}')+3;t.setSelectionRange(start,start+5,'forward')`);
+  check(await A.until('return !document.body.classList.contains("kb") && document.getElementById("src").clientHeight>400'),
+    'dismissing the keyboard restores the full editor');
   await A.click('#bladTab');
   await A.until(`return !!document.querySelector('${words}')?.offsetWidth`);
   await A.click(words);

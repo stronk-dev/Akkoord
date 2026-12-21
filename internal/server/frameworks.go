@@ -439,6 +439,7 @@ func (s *server) fwDisconnect(ctx context.Context, c store.FWConfig, a store.Act
 // It performs at most one poll or deletion per second, including retries.
 func (s *server) startFrameworks() {
 	s.startBroadcasts()
+	s.startArchives()
 	s.jobs.wg.Add(1)
 	go func() {
 		defer s.jobs.wg.Done()

@@ -11,7 +11,7 @@ import { $, api, app, esc, toast, mascot, copy, type Me } from './core.ts';
 import { icon } from './icons.ts';
 import { solve } from './pow.ts';
 import { refusedText } from './badges.ts';
-import { askDialog } from './bands.ts';
+import { askDialog, newBand } from './bands.ts';
 
 import { instSelect, instStyle, instValue, wireInst } from './instpick.ts';
 import { loadRegions, regionOptions } from './regions.ts';
@@ -20,7 +20,7 @@ let musician = false;
 let welcome: (me: Me) => void;
 const key = () => musician ? 'akkoord.aanvraag.muzikant' : 'akkoord.aanvraag';
 const requestPath = '/aanvragen?muzikant=1';
-const title = () => musician ? 'Erbij vragen' : 'Band aanvragen';
+const title = () => musician ? 'Erbij vragen' : t('bandStart.title');
 
 interface Form { open: boolean; message: string; bits: number; challenge: string; min_seconds: number }
 interface Status { region?: string; instruments?: string[]; state: 'open' | 'approved' | 'rejected' | 'used' | 'expired'; name: string; band: string; note?: string; start?: string; expires: number; created: number; slug?: string; age16?: boolean }
@@ -96,13 +96,24 @@ export async function showAanvraag(onWelcome: (me: Me) => void) {
 }
 
 async function drawForm(root: HTMLElement) {
+  // An old link still accepts an existing status code. Without a code,
+  // use the same direct form as the chip when the server selects it.
+  const route = app.me?.band_start;
+  if (!musician && (route === 'direct' || route === 'waiting')) {
+    root.innerHTML = `<section><h2 id="aqH">${icon('users')} ${title()}</h2>
+      ${route === 'direct' ? `<p>${t('bandStart.direct')}</p><button class="pri" data-q="direct">${title()}</button>` : `<p>${t('bandStart.waiting')}</p>`}
+      <p class="small">Heb je al een code? <button type="button" class="sm" data-q="other">Code invullen</button></p></section>`;
+    root.querySelector('[data-q=direct]')?.addEventListener('click', newBand);
+    root.querySelector('[data-q=other]')!.addEventListener('click', () => otherCode(root));
+    return;
+  }
   root.innerHTML = '<section><p class="small">Laden…</p></section>';
   const r = await api<Form>('GET', '/api/band-requests/form');
   if (!r.ok) { root.innerHTML = '<section><p>Geen verbinding. Probeer het zo opnieuw.</p></section>'; return }
   form = r.j; fetched = Date.now();
   const intro = musician ? `<h2 id="aqH">${icon('user')} Erbij vragen</h2>
-    <p>Wil je meedoen zonder band? De beheerder leest je aanvraag en beslist of je erbij kunt.</p>` : `<h2 id="aqH">${icon('users')} Band aanvragen</h2>
-    <p>Op Akkoord kom je binnen met een uitnodiging van een band. Ken je hier nog niemand en wil je zelf een band beginnen? Vraag het de beheerder van deze server.</p>`;
+    <p>Wil je meedoen zonder band? De beheerder leest je aanvraag en beslist of je erbij kunt.</p>` : `<h2 id="aqH">${icon('users')} ${title()}</h2>
+    <p>${t('bandStart.review')}</p>`;
   if (!form.open) {
     root.innerHTML = `<section>${intro}<p class="aqstate" id="aqClosed">${icon('lock')} Aanmelden is even gesloten.</p>${form.message ? `<p>${esc(form.message)}</p>` : ''}
       <p class="small">Heb je al een aanvraag gedaan? <button type="button" class="sm" data-q="other">Code invullen</button></p></section>`;
@@ -259,4 +270,4 @@ async function otherCode(root: HTMLElement) {
 }
 
 /** For the Inloggen card: a link to the request page (signed out). */
-export const requestLink = () => app.me ? '' : `<p class="small">${t('login.requestQ')} <a href="/aanvragen" id="loginAanvraag">${t('login.request')}</a> · <a href="${requestPath}" id="loginMusician">${t('login.musicianRequest')}</a></p>`;
+export const requestLink = () => app.me ? '' : `<p class="small">${t('login.requestQ')} <a href="/aanvragen" id="loginAanvraag">${t('bandStart.title')}</a> · <a href="${requestPath}" id="loginMusician">${t('login.musicianRequest')}</a></p>`;

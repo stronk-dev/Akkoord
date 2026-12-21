@@ -8,6 +8,7 @@
 // The dialog cannot be dismissed: Esc only closes a sub-step. Pages that work
 // signed out (OPEN) stay full pages without it.
 
+import { pairPath } from './settingsui.ts';
 import { $, esc, api, app, toast, mascot, here, band, type Me } from './core.ts';
 import { icon } from './icons.ts';
 import { crewInvite } from './crew.ts';
@@ -185,7 +186,7 @@ function drawForm() {
     <div class="loginHead"><h2 id="loginH"><akkoord-mascot data-react aria-hidden="true"></akkoord-mascot> ${t(ev ? 'login.titleEvent' : 'login.title')}</h2>${gated() ? '' : `<button type="button" data-l="close" id="loginClose">${t('login.back')}</button>`}</div>
     ${ev ? `<div id="loginScene">${icon('calendar')}<p>${t('login.eventNote')}</p></div>` : ''}
     ${crewInvite()?`<div id="loginScene">${icon('people')}<p>${t('login.crewNote')}</p></div>`:''}
-    <p class="small">${onInvitation() ? t('invite.return') + ' ' : crewInvite() ? '' : t('login.codeHint') + ' '}${t('login.otherDevice')}</p>
+    <p class="small">${onInvitation() ? t('invite.return') + ' ' : crewInvite() ? '' : t('login.codeHint') + ' '}${t('login.otherDevice', { path: esc(pairPath('dev')) })}</p>
     <form id="loginForm"><input id="loginCode" aria-label="${t('login.code')}" placeholder="${t('login.code')}" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autocorrect="off" maxlength="300" required>
       <button class="pri">${t('login.submit')}</button></form>
     <div id="loginMsg" role="alert"></div>
@@ -387,7 +388,7 @@ async function startPairing() {
   const until = fmtTime(r.j.expires);
   $('loginCard').innerHTML = `<div class="lc">
     <h2 id="loginH">${icon('device')} ${t('login.pair')}</h2>
-    <p class="small">${t('login.pairHint')}</p>
+    <p class="small">${t('login.pairHint', { path: esc(pairPath('approve')) })}</p>
     <div class="pairCode" id="pairCode" aria-label="${t('login.pairCodeLabel', { code: esc([...r.j.code].join(' ')) })}">${esc(r.j.code)}</div>
     <div class="pairQr">${qrSvg(url, 200)}</div>
     <p class="small">${t('login.pairUntil', { time: esc(until) })}</p>
@@ -426,7 +427,7 @@ export function koppelLink(code: string, banner: (html: string, buttons: [string
   const c = pairCode(code);
   if (!c) { banner(t('device.linkBad'), [[t('common.close'), leave]]); return }
   if (!app.me) {
-    banner(t('device.linkSignedOut', { code: esc(grouped(c)) }), [[t('common.close'), leave]]);
+    banner(t('device.linkSignedOut', { path: esc(pairPath('approve')), code: esc(grouped(c)) }), [[t('common.close'), leave]]);
     return;
   }
   banner(t('device.linkAsk', { code: esc(grouped(c)), name: esc(app.me.name) }), [

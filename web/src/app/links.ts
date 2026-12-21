@@ -1,4 +1,6 @@
-import { revealRequest, may } from './core.ts';
+import { pairRow } from './settingsui.ts';
+import { t } from './i18n.ts';
+import { revealRequest, may, actToast, nav } from './core.ts';
 // Band access, pairing and revocable collection links.
 // Band → Leden shows people asking to join and makes invites; Band →
 // Band → Leden lists the active links; Ik → Instellingen → Apparaten pairs your own devices.
@@ -69,8 +71,12 @@ export async function refreshAccess() {
   badge.textContent = String(r.j.length + decide);
   const ids = r.j.map(v => v.id).join(',');
   const dev = r.j.filter(q => q.device), join = r.j.filter(q => !q.device);
-  if (ids && ids !== last && !(dev.length ? mine() : open()))
-    toast(dev.length && !join.length ? 'Iemand wil een apparaat aan jouw account koppelen. Open Account (je foto rechtsboven) om het nummer te controleren.' : 'Nieuwe aanvraag. Open Band → Leden om de code te controleren.', 6500, 'nod');
+  if (ids && ids !== last) {
+    if (dev.length && !join.length) {
+      if (!document.getElementById('devRequests')?.offsetWidth)
+        actToast(t('device.pending'), [{ label: pairRow.label(), run: () => nav('/ik/instellingen#' + pairRow.id) }], 6500, 'nod');
+    } else if (!open()) toast('Nieuwe aanvraag. Open Band → Leden om de code te controleren.', 6500, 'nod');
+  }
   last = ids;
   const render = (box: HTMLElement | null, qs: Request[], title: string) => {
     if (!box) return;

@@ -123,6 +123,7 @@ var homeRoutes = []string{
 	"GET /api/live/options", "PUT /api/live/events/{id}", "POST /api/live/streams",
 	"GET /api/live/streams", "GET /api/live/streams/{id}", "POST /api/live/streams/{id}/start",
 	"POST /api/live/streams/{id}/ingest", "POST /api/live/streams/{id}/moments", "POST /api/live/streams/{id}/key", "POST /api/live/streams/{id}/stop", "POST /api/live/streams/{id}/play",
+	"GET /api/me/videos/{id}/clips", "POST /api/me/videos/{id}/clips",
 	"GET /api/me/videos", "GET /api/me/videos/{id}/play", "POST /api/me/videos", "PUT /api/me/videos/{id}/chunk", "POST /api/me/videos/{id}/complete",
 	"PUT /api/me/videos/{id}/poster", "PUT /api/me/videos/{id}/show",
 	"GET /api/me/agenda", "GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",

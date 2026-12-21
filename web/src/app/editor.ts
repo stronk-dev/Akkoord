@@ -11,6 +11,7 @@ import { labelStaves, unlabelledStaves } from '../song/partedit.ts';
 import { capital } from '../song/lanes.ts';
 import { meets } from '../music/instruments.ts';
 import { changeFret, placeTab, tabTargets, usesNotes } from '../song/tabcard.ts';
+import { hookKeyboard } from './keyboard.ts';
 import { folding } from './lanefold.ts';
 import { openTabEditor } from './tabedit.ts';
 import { tokenize, isBarMark } from '../song/chord.ts';
@@ -98,8 +99,9 @@ export function highlight() {
     if(folded!==null&&folded!==undefined)return folded||null;
     const h = pairs.has(i - 1) ? lyricHtml(l, lines[i - 1]) : lineHtml(l, kinds[i] ?? { kind: 'text' }, i);
     return changed(l, i) ? `<span class="h-dif">${h}</span>` : h;
-  }).filter(l=>l!==null).join('\n') + '\n ';
+  }).filter(l=>l!==null).map(l=>`<span class="h-line">${l || '&#8203;'}</span>`).join('\n') + '\n ';
   hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft;
+  alignFoldButtons();
   const w = hooks.warnings();
   $('edWarn').hidden = !w.length;
   $('edWarn').innerHTML = w.map(x => `${icon('warn')} ${esc(x)}`).join('<br>') + (w.some(x => /Onbekend veld/.test(x)) ? ` <button data-a="fields">Welke velden?</button>` : '');
@@ -159,12 +161,64 @@ function measure() {
   const s = document.createElement('span'); s.textContent = 'M'.repeat(100); s.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:' + cs.font;
   document.body.append(s); cw = s.getBoundingClientRect().width / 100 || 8; s.remove();
 }
+// The phone source wraps visually. Read the corresponding painted line so
+// soft breaks never become song offsets, including after a folded part.
+const wraps = () => matchMedia('(max-width:700px)').matches;
+function glyph(line: Element, col: number) {
+  const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const n = node.textContent!.length;
+    if (col < n) {
+      range.setStart(node, Math.max(0, col));
+      range.setEnd(node, Math.max(0, col) + 1);
+      return range.getBoundingClientRect();
+    }
+    col -= n;
+  }
+  return null;
+}
+function alignFoldButtons() {
+  if (!ta || !hl) return;
+  const buttons = ta.parentElement!.querySelectorAll<HTMLElement>('[data-staff]');
+  if (!buttons.length) return;
+  const top = hl.getBoundingClientRect().top + padT - hl.scrollTop;
+  for (const b of buttons) {
+    const at = folds.screenRow(Number(b.dataset.staff)), line = hl.children[at];
+    b.style.top = (wraps() && line ? line.getBoundingClientRect().top - top : at * lh) + 'px';
+  }
+}
 function cellAt(x: number, y: number) {
+  if (wraps() && hl.children.length) {
+    const lines = hl.children;
+    let lo = 0, hi = lines.length - 1;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (lines[m].getBoundingClientRect().bottom < y) lo = m + 1;
+      else hi = m;
+    }
+    const row = folds.sourceRow(lo), line = lines[lo];
+    lo = 0; hi = line.textContent!.length;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1, box = glyph(line, m);
+      if (box && (box.bottom < y || (box.top <= y && box.right <= x))) lo = m + 1;
+      else hi = m;
+    }
+    return { row, col: lo };
+  }
   const r = ta.getBoundingClientRect();
   return { row: folds.sourceRow(Math.floor((y - r.top - padT + ta.scrollTop) / lh)), col: Math.floor((x - r.left - padL + ta.scrollLeft) / cw) };
 }
 function pointOf(row: number, col: number) {
   const r = ta.getBoundingClientRect();
+  if (wraps()) {
+    const line = hl.children[folds.screenRow(row)];
+    if (!line) return { x:r.left+padL, y:(hl.lastElementChild?.getBoundingClientRect().bottom ?? r.top) };
+    const box = glyph(line,col);
+    if (box) return { x:box.left, y:box.top };
+    const last = glyph(line,line.textContent!.length-1) ?? line.getBoundingClientRect();
+    return { x:last.right, y:last.top };
+  }
   return { x: r.left + padL + col * cw - ta.scrollLeft, y: r.top + padT + folds.screenRow(row) * lh - ta.scrollTop };
 }
 function rowColOf(pos: number) {
@@ -236,15 +290,15 @@ function staffAt(row: number): { from: number; to: number; chord: number | null;
 }
 const offsetOf = (row: number) => ta.value.split('\n').slice(0, row).join('\n').length + (row ? 1 : 0);
 /** Put the caret at (row, col) of the text and bring that line into view, a third from the top
- *  (the editor does not wrap lines). From the sheet: Akkoord/Regel aanpassen (P58 B12). */
+ *  when coming from Akkoord/Regel aanpassen on the sheet. */
 export function caretAt(row: number, col = 0) {
   const lines = ta.value.split('\n');
   row = Math.max(0, Math.min(row, lines.length - 1));
   const pos = offsetOf(row) + Math.max(0, Math.min(col, lines[row].length));
   ta.focus({ preventScroll: true });
   ta.setSelectionRange(pos, pos);
-  const cs = getComputedStyle(ta), lh = parseFloat(cs.lineHeight) || 20, pad = parseFloat(cs.paddingTop) || 0;
-  ta.scrollTop = Math.max(0, pad + folds.screenRow(row) * lh - ta.clientHeight / 3);
+  hl.scrollTop = ta.scrollTop;
+  ta.scrollTop = Math.max(0, ta.scrollTop + pointOf(row,col).y - ta.getBoundingClientRect().top - ta.clientHeight / 3);
   ta.scrollLeft = 0;
 }
 function tabContext() {
@@ -794,7 +848,9 @@ function partItems():CtxItem[] {
 export function initEditor(h: EditorHooks) {
   hooks = h; ta = $('src') as HTMLTextAreaElement; hl = $('srcHl');
   dividerCss();
+  hookKeyboard();
   measure(); document.fonts?.ready.then(measure);
+  new ResizeObserver(() => { if (ta.clientWidth) { measure(); alignFoldButtons() } }).observe(ta);
   $('edTools').innerHTML =
     `<button id="edAdd" aria-label="Toevoegen" aria-haspopup="menu">${icon('plus')} ▾</button>` +
     `<select id="edSec" data-tip="Nieuwe sectie op de regel van de cursor" aria-label="Sectie invoegen"><option value="">+ Sectie</option>${SECTIONS.map(s => `<option>${s}</option>`).join('')}${h.fromCollectie ? '<option value="@coll">Uit collectie…</option>' : ''}</select>` +

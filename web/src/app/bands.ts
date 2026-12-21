@@ -4,8 +4,9 @@ import { agendaAnswerPath, type AgendaAsk, commitmentLabel, commitmentPath, type
 // joining another one with a code, the personal agenda over all bands,
 // linking two accounts, and copying a song to another band of yours.
 
+import { switchPath } from './bandswitch.ts';
 import { afterJoin } from './secondway.ts';
-import { $, esc, api, app, band, menu, modal, toast, mascot, account, setSetting, tier, TIER_NAME, arm, copy, type CtxItem, type MyBand } from './core.ts';
+import { $, esc, api, app, band, here, musician, menu, modal, toast, mascot, account, setSetting, tier, TIER_NAME, arm, copy, type CtxItem, type MyBand } from './core.ts';
 import { t, tn, locale } from './i18n.ts';
 import { icon } from './icons.ts';
 import { codePath } from './links.ts';
@@ -74,7 +75,11 @@ const mark = (b: MyBand, s = 22) => b.logo
   : `<span class="bmark" style="--s:${s}px" aria-hidden="true">${esc((b.name.trim()[0] ?? '?').toLocaleUpperCase('nl'))}</span>`;
 
 /** Go to another band of mine: a fresh page, so nothing of this band stays in memory. */
-export function switchTo(slug: string, path = '/liedjes') { location.assign('/b/' + slug + path) }
+export function switchTo(slug: string, path?: string) {
+  const target = bands().find(b => b.slug === slug);
+  const next = path ?? (target ? switchPath(here(), location.search, target.tier, musician()) : '/vandaag');
+  location.assign('/b/' + slug + next);
+}
 
 // ---------- the chip ----------
 export function drawChip() {
@@ -106,8 +111,8 @@ export function bandMenu(anchor: HTMLElement) {
   }));
   items.push('-',
     { label: 'Agenda van al je bands', icon: 'calendar', run: () => { history.pushState(null, '', '/ik/agenda'); dispatchEvent(new PopStateEvent('popstate')) } },
-    { label: 'Bij een andere band aansluiten', icon: 'link', hint: 'Met een uitnodigingscode', run: joinWithCode },
-    { label: 'Nieuwe band beginnen', icon: 'plus', run: newBand });
+    { label: 'Bij een andere band aansluiten', icon: 'link', hint: 'Met een uitnodigingscode', run: joinWithCode });
+  if (app.me?.band_start === 'direct') items.push({ label: t('bandStart.title'), icon: 'plus', hint: t('bandStart.direct'), run: newBand });
   // Aanhang stop following; someone waiting withdraws (lid and invaller leave through Overdracht).
   if (tier() === 'aanhang') items.push('-', { label: `${app.me?.workspace.name ?? 'Deze band'} niet meer volgen…`, icon: 'leave', danger: true, run: leaveCurrent });
   if (tier() === 'wacht') items.push('-', { label: t('wait.withdraw') + '…', icon: 'x', danger: true, run: leaveCurrent });
@@ -130,9 +135,9 @@ export async function joinWithCode() {
   location.assign(p);
 }
 
-async function newBand() {
-  const name = await askDialog('Nieuwe band beginnen', 'Naam van de band', { ic: 'plus', ok: 'Beginnen',
-    note: `Je wordt het eerste lid, als ${esc(app.me?.name ?? '')}. Je andere bands blijven zoals ze zijn; daarna nodig je de rest uit.` });
+export async function newBand() {
+  const name = await askDialog(t('bandStart.title'), t('bandStart.name'), { ic: 'plus', ok: t('bandStart.create'),
+    note: t('bandStart.note', { name: esc(app.me?.name ?? '') }) });
   if (!name) return;
   const r = await api<{ slug: string }>('POST', '/api/bands', { name });
   if (!r.ok) { toast(refusedText(r.j) ?? 'Band beginnen lukte niet.', 8000, 'shake'); return }

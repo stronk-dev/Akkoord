@@ -41,8 +41,29 @@ try {
   await A.ev(`dispatchEvent(new KeyboardEvent('keydown',{code:'Digit1',key:'1',altKey:true,bubbles:true}))`);
   check(await A.until(`return location.pathname.startsWith('/b/wolven/')&&document.body.dataset.ready==='1'`, 8000), 'Alt+1: switches to the first band');
 
+  const altFirst = () => A.ev(`dispatchEvent(new KeyboardEvent('keydown',{code:'Digit1',key:'1',altKey:true,bubbles:true}))`);
+  const inMonth = (slug, name) => A.until(`return document.body.dataset.ready==='1'&&location.pathname==='/b/${slug}/planner/2028-02'&&document.querySelector('#bandBtn .bn')?.textContent==='${name}'&&!!document.querySelector('#vPlan.active #plGrid .pday[data-day="2028-02-15"]')?.offsetWidth`, 10000);
+  for (const w of [390, 1440]) {
+    await A.size(w, w === 390 ? 844 : 920);
+    await A.go('/b/wolven/planner/2028-02');
+    check(await inMonth('wolven', 'Wolven'), `${w}: start in February in the first band`);
+    await A.click('#bandBtn');
+    await A.until(`return !!document.querySelector('.pop.ctx')`);
+    await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes('Koperkapel')).click()`);
+    check(await inMonth('koperkapel', 'Koperkapel'), `${w}: band menu opens the second band's actual February calendar`, await path(A));
+    await altFirst();
+    check(await inMonth('wolven', 'Wolven'), `${w}: keyboard switch keeps the same month too`, await path(A));
+  }
+  await A.size(1280, 900);
+
   // ---------- song copy between my bands ----------
   const s1 = (await call(A, 'POST', '/api/b/wolven/songs', { body: 'Title: Huilen naar de maan\nKey: Am\n\n[Couplet]\nAm      F\nhet bos is stil vannacht\n' })).j;
+  await A.go(`/b/wolven/liedjes/${s1.id}`);
+  await A.until(`return !!document.querySelector('#vSongs.active.has-song')`);
+  await A.click('#bandBtn');
+  await A.until(`return !!document.querySelector('.pop.ctx')`);
+  await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes('Koperkapel')).click()`);
+  check(await A.until(`return location.pathname==='/b/koperkapel/vandaag'&&!!document.querySelector('#vToday.active')?.offsetWidth&&document.querySelector('#bandBtn .bn')?.textContent==='Koperkapel'`, 10000), 'a song belongs to the old band: switching shows Vandaag for the new band', await path(A));
   await A.go(`/b/wolven/liedjes/${s1.id}`);
   const copyToBand = async () => {
     await songAction(A,'copyto');
@@ -231,8 +252,8 @@ try {
   await C.ev(`document.querySelector('#secAlerts [data-seen]')?.click()`);
 
   // ---------- log in on another device by typing a code ----------
-  await A.go('/ik/account');
-  await A.until(`return !!document.querySelector('[data-b=dev]')`);
+  await A.go('/ik/instellingen#pair');
+  check(await A.until(`return document.querySelector('[data-group=apparaten] [data-row=pair] [data-b=dev]')?.checkVisibility()`), 'a login code is made in the linked Devices row');
   await A.click('[data-b=dev]');
   const code = await A.until(`return document.getElementById('devCode')?.textContent`);
   check(/^[2-9A-HJKMNP-TW-Z]{4}-[2-9A-HJKMNP-TW-Z]{4}$/.test(code), 'device code: short, grouped, unambiguous', code);
@@ -280,8 +301,10 @@ try {
   await G.ev(`document.querySelector('#loginCard [data-l=pair]').click()`);
   const shown = await G.until(`return document.getElementById('pairCode')?.textContent`);
   check(/^[2-9A-Z]{4}-[2-9A-Z]{4}$/.test(shown) && await G.ev(`return !!document.querySelector('.pairQr svg path')`), 'pairing: code and QR shown', shown);
-  await A.go('/ik/account');
-  await A.until(`return !!document.querySelector('[data-b=approve]')`);
+  check(await G.ev(`return document.querySelector('#loginCard').textContent.includes('Ik → Instellingen → Apparaten → Apparaat koppelen')`), 'the new device names the actual approval button');
+  await A.size(390, 844);
+  await A.go('/ik/instellingen#pair');
+  check(await A.until(`return document.querySelector('[data-group=apparaten] [data-row=pair] [data-b=approve]')?.checkVisibility()`), 'the pair anchor opens the right group on a phone');
   await A.click('[data-b=approve]');
   await A.until(`return !!document.querySelector('dialog.dlg input')`);
   await A.type('dialog.dlg input', shown.toLowerCase());
@@ -300,11 +323,14 @@ try {
 
   // ---------- start a band from the menu ----------
   await A.send('Page.bringToFront');
+  await A.go('/aanvragen');
+  check(await A.until(`return !!document.querySelector('#vAanvraag.active [data-q=direct]')?.offsetWidth&&!document.querySelector('#aqForm')&&!!document.querySelector('#aqWrap [data-q=other]')`), 'a saved request link still accepts a status code and points an approved member to direct creation');
   await A.go('/liedjes');
   await A.click('#bandBtn');
   await A.until(`return !!document.querySelector('.pop.ctx')`);
   await A.ev(`[...document.querySelectorAll('.pop.ctx [role=menuitem]')].find(b=>b.textContent.includes('Nieuwe band beginnen')).click()`);
   await A.until(`return !!document.querySelector('dialog.dlg input')`);
+  check(me2.band_start === 'direct' && await A.ev(`return document.querySelectorAll('dialog.dlg[open] input').length===1&&!document.querySelector('#aqForm')&&document.querySelector('dialog.dlg').textContent.includes('Je begint direct')`), 'an approved member gets the direct form only');
   await A.type('dialog.dlg input', 'Derde Band');
   await A.ev(`document.querySelector('dialog.dlg form').requestSubmit()`);
   check(await A.until(`return location.pathname==='/b/derde-band/band/leden'&&document.body.dataset.ready==='1'&&document.querySelector('#bandBtn .bn')?.textContent==='Derde Band'`, 10000), 'new band: started from the menu, you are in it', await path(A));

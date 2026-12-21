@@ -228,7 +228,7 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     case 'learn': return T(learnTile(d as Learn));
     case 'straks': {
       const next = (d.next ?? []) as Commitment[];
-      if (!next.length) return T({ id: 'tStraks', title: tr('firstday.next'), value: tr('firstday.empty'), lines: [], more: { href: '/planner', label: tr('firstday.availability') } });
+      if (!next.length) return T({ id: 'tStraks', title: tr('firstday.next'), value: tr('firstday.empty'), lines: [], more: { href: '/planner', label: tr('firstday.planner') } });
       const rib = !!s.ribbon, t = straks(next, rib), second = next[1], ready = d.ready as Readiness | undefined;
       // The band's readiness for this gig: one line that points to its home, the tile on Band → Overzicht (U99b).
       const rl = readyLink(ready);
@@ -290,9 +290,9 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
       const h = d as { prikbord?: boolean };
       return T({
         id: 'tErbij', title: tr('firstday.join'),
-        extra: `<div class="row"><button class="pri" data-code>${icon('link')} ${tr('firstday.code')}</button><a class="btn" href="/aanvragen">${icon('plus')} ${tr('firstday.request')}</a></div>` +
+        extra: `<div class="row"><button class="pri" data-code>${icon('link')} ${tr('firstday.code')}</button>${app.me?.band_start === 'request' ? `<a class="btn" href="/aanvragen">${icon('plus')} ${tr('bandStart.title')}</a>` : ''}</div>` +
           (h.prikbord ? `<a class="tsub" href="/scene">${tr('firstday.scene')}</a>` : ''),
-        lines: [tr('firstday.joinTip')],
+        lines: [app.me?.band_start === 'direct' ? tr('bandStart.menuTip') : tr('firstday.joinTip')],
       });
     }
     case 'demo': return T({ id: 'tDemo', title: tr('firstday.music'), extra: demoButton(tr('firstday.demo')) });

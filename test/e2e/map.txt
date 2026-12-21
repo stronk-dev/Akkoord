@@ -129,6 +129,7 @@ web/src/app/sessies.ts          screenshots
 web/src/app/sessionpage.ts      screenshots
 web/src/app/recplayer.ts        screenshots
 web/src/app/talkview.ts         screenshots
+web/src/app/keyboard.ts         gesprek editview phonebar
 web/src/app/conv.ts             screenshots
 web/src/app/scene.ts            screenshots
 web/src/app/sceneview.ts        screenshots
@@ -170,7 +171,8 @@ web/src/app/account.ts          bands signin admin band signedout datarights not
 web/src/app/reclaim.ts          signin band
 web/src/app/secondway.ts        signin admin bands
 web/src/app/links.ts            band bands signin trust tiers prikbord
-web/src/app/bands.ts            bands band signin availability admin widescreen
+web/src/app/bands.ts            bands band signin availability admin widescreen reach
+web/src/app/bandswitch.ts       bands reach
 web/src/app/badges.ts           bands admin social signin tiers lineup plans
 web/src/app/band.ts             band bands tiers social played admin signin trust profile pot lineup datarights gig prikbord repertoire widescreen plans release bemiddeling songs pleinen
 web/src/app/ik.ts               spotify i18n band bands offline embed signin admin signedout about trust profile datarights gig wbw notify widescreen offlinenext
@@ -375,8 +377,8 @@ internal/store/lineup.go        lineup tiers
 web/src/app/lineup.ts           lineup
 internal/server/scat.go         songs review versions
 internal/scat/**                songs review lesbrief kant
-internal/server/setlists.go     songs practice review played recordings tiers songrecs editview
-internal/store/setlists.go      setphone reach songs practice review played recordings tiers songrecs
+internal/server/setlists.go     gig songs practice review played recordings tiers songrecs editview
+internal/store/setlists.go      gig setphone reach songs practice review played recordings tiers songrecs
 internal/server/practice.go     practice reeks tiers
 internal/store/practice.go      practice reeks tiers
 internal/server/played.go       played songs

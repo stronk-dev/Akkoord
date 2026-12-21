@@ -208,6 +208,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     lyrics: { open: !sources.text, tab: 'find', artist: song.artist, title: song.title, paste: '', msg: '', busy: false },
   });
   const cs = card();
+  let chartMiss = false;
   let chartHits: { chart: Progression; pl: Plausibility }[] = [];
   let recHits: LrcRecord[] = [];
   let lrc: AbortController | null = null;
@@ -358,12 +359,17 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     const full = !repair && forced(kind) && !none && !used ? `<p class="small" data-full>${kind === 'chords' ? 'Overal staan al akkoorden.' : 'Overal staat al tekst.'} Een bron vult alleen aan wat ontbreekt; je ziet eerst het voorstel.</p>` : '';
     const more = !repair && kind === 'lyrics' && o.importer && forced(kind) ? `<div class="fopt"><button type="button" class="sm" data-importer data-tip="De importer: een bestand, audio naar akkoorden of de hele tekst opnieuw indelen. Ook daar zie je eerst een voorbeeld.">${icon('upload')} Bestand, audio of hele tekst…</button></div>` : '';
     const note = kind === 'chords' ? `${c.note}${spotify ? ' en de Spotify-code van het liedje' : ''}. Er gaat geen tekst mee.` : c.note;
+    const retry = kind === 'chords' && chartMiss && st.tab === 'find' && !st.busy
+      ? `<div class="fopt" data-no-chart>
+          <button type="button" class="sm pri" data-card-tab="paste">Zelf typen of plakken</button>
+          <button type="button" class="sm" data-retry-chart>Andere versie zoeken</button>
+        </div>` : '';
     const body = !st.open && !repair ? '' :
       `<div class="seg ftabs" role="group" aria-label="Bron"><button type="button" class="sm" data-card-tab="find" aria-pressed="${st.tab === 'find'}">${c.find}</button><button type="button" class="sm" data-card-tab="paste" aria-pressed="${st.tab === 'paste'}">Plakken</button></div>` +
       (st.tab === 'find'
         ? `<form class="fsrcf" data-find="${kind}"><input name="artist" placeholder="Artiest" aria-label="Artiest" value="${esc(st.artist)}" maxlength="200"><input name="title" placeholder="Titel" aria-label="Titel" value="${esc(st.title)}" maxlength="200"><button class="sm pri"${st.busy ? ' disabled' : ''}>${icon('search')} Zoeken</button></form><p class="small fnote">${esc(note)}</p>`
         : `<textarea class="fpaste" data-paste="${kind}" rows="6" aria-label="${esc(c.paste)}" placeholder="${esc(c.paste)}">${esc(st.paste)}</textarea><div class="fopt"><button type="button" class="sm pri" data-use-paste="${kind}">Voorbeeld</button><span class="small">Blijft in deze browser tot je overneemt.</span></div>`) +
-      `<p class="small fmsg" role="status">${esc(st.msg)}</p>` + (st.tab === 'find' ? hitsHtml(kind) : '');
+      `<p class="small fmsg" role="status">${esc(st.msg)}</p>` + retry + (st.tab === 'find' ? hitsHtml(kind) : '');
     return `<section class="fsrc" data-card="${kind}" aria-label="${title}"><div class="fsrch">${icon(c.ic)}<b>${title}</b><span class="small">${esc(none)}</span><span class="sp"></span>` +
       (repair ? toolOnly ? '' : '<button type="button" class="sm" data-cancel-repair>Annuleren</button>' : used ? `<button type="button" class="sm" data-card-toggle aria-expanded="${st.open}">${st.open ? 'Dicht' : 'Andere bron'}</button>` : '') + `</div>${full}${repair ? '' : inUse(kind)}${body}${more}</section>`;
   }
@@ -521,16 +527,29 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
 
   async function findChords(artist: string, title: string) {
     const st = cs.chords;
+    chartMiss = false;
     st.busy = true; st.msg = 'Zoeken in de akkoordencatalogus…'; chartHits = []; draw();
-    const r = await discover({ artist, title, ...(spotify ? { spotify } : {}), wide: true }, true) as Awaited<ReturnType<typeof discover>> & { chart_note?: string };
+    const r = await discover({ artist, title, ...(spotify ? { spotify } : {}), wide: true }, true);
     if (open !== ctl) return;
+    st.busy = false;
+    if (st.tab !== 'find') return;
+    if (artist !== st.artist.trim() || title !== st.title.trim()) {
+      // Preserve focus and the new query while discarding a stale answer.
+      st.msg = '';
+      const card = root.querySelector('[data-card=chords]');
+      card?.querySelector('form button')?.removeAttribute('disabled');
+      const status = card?.querySelector('.fmsg');
+      if (status) status.textContent = '';
+      return;
+    }
     // Ranked as in Bronnen: what fits first, then by how well it fits the song.
     chartHits = (r.charts || []).filter(c => progressionBody(c)).map(c => ({ chart: c, pl: plausibility(c, base) }))
       .sort((a, b) => VERDICT_RANK[a.pl.verdict] - VERDICT_RANK[b.pl.verdict] || b.pl.score - a.pl.score);
-    st.busy = false;
-    st.msg = chartHits.length ? 'Kies een schema. Je ziet eerst het voorstel.' : [r.chart_note, ...(r.warnings || [])].filter(Boolean).join(' ') || 'Niets gevonden in de akkoordencatalogus. Probeer een kortere titel, of plak een schema.';
+    chartMiss = !chartHits.length;
+    st.msg = chartMiss ? (r.chart_note || r.warnings?.join(' ') || 'Geen akkoordschema gevonden voor deze versie.')
+      : 'Kies een schema. Je ziet eerst het voorstel.';
     draw();
-    root.querySelector<HTMLElement>('[data-card=chords] [data-use-hit]')?.focus();
+    root.querySelector<HTMLElement>('[data-card=chords] :is([data-use-hit],[data-no-chart] button)')?.focus();
   }
 
   async function findText(artist: string, title: string) {
@@ -630,6 +649,7 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     if (st.busy) return;
     st.artist = f.querySelector<HTMLInputElement>('[name=artist]')!.value.trim();
     st.title = f.querySelector<HTMLInputElement>('[name=title]')!.value.trim();
+    if (kind === 'chords') chartMiss = false;
     if (!st.title) { st.msg = 'Vul een titel in.'; draw(); return }
     void (kind === 'chords' ? findChords(st.artist, st.title) : findText(st.artist, st.title));
   });
@@ -693,6 +713,12 @@ export function openFill(pane: HTMLElement, base: string, o: FillOptions): FillC
     }
     const cardEl = t.closest<HTMLElement>('[data-card]'), kind = cardEl?.dataset.card as Card | undefined;
     if (kind && t.closest('[data-card-toggle]')) { cs[kind].open = !cs[kind].open; draw(); root.querySelector<HTMLElement>(`[data-card="${kind}"] [data-card-toggle]`)?.focus(); return }
+    if (kind === 'chords' && t.closest('[data-retry-chart]')) {
+      const field = cardEl!.querySelector<HTMLInputElement>('[name=title]')!;
+      cardEl!.querySelector('.fmsg')!.textContent = 'Probeer de titel zonder Live of Remastered, of vul de oorspronkelijke artiest in.';
+      field.focus(); field.select();
+      return;
+    }
     const tab = t.closest<HTMLElement>('[data-card-tab]');
     if (kind && tab) { cs[kind].tab = tab.dataset.cardTab as 'find' | 'paste'; cs[kind].msg = ''; draw(); root.querySelector<HTMLElement>(`[data-card="${kind}"] ${cs[kind].tab === 'paste' ? 'textarea' : 'input[name=title]'}`)?.focus(); return }
     const hit = t.closest<HTMLElement>('[data-use-hit]');

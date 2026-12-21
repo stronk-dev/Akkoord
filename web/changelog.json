@@ -1,11 +1,21 @@
 [
   {
+    "id": "2026-12-21-premiere",
+    "date": "2026-12-21",
+    "title": "Samen luisteren bij de première van een opname",
+    "items": [
+      "Kies bij het inplannen van een opname voor Als première. Volgers kunnen bij de start meeluisteren en meepraten.",
+      "Kom je later binnen? Luister mee met de anderen of speel de opname vanaf het begin."
+    ]
+  },
+  {
     "id": "2026-12-21-live-avond",
     "date": "2026-12-21",
     "title": "Laat anderen meekijken bij een repetitie of optreden",
     "items": [
       "Bij een bevestigde afspraak kies je via Live instellen wie mag meekijken. Probeer je camera eerst uit en start de uitzending wanneer je klaar bent.",
-      "Kijkers kunnen ook alleen naar het geluid luisteren. Als je de uitzending opneemt, kunnen ze terugspoelen."
+      "Kijkers kunnen ook alleen naar het geluid luisteren. Als je de uitzending opneemt, kunnen ze terugspoelen.",
+      "Zet de chat aan om ingelogde kijkers te laten meepraten. Je kunt ook iemand vragen om de chat te modereren."
     ]
   },
   {

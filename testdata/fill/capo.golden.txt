@@ -1,5 +1,5 @@
 source Chordonomicon · 9002 · CC BY-NC 4.0
-check getransponeerd · shift 2 · capo 2
+check getransponeerd · shift 2 · een andere stemming of een capo op fret 2
 --- text (taken)
 Title: Fietsenrek
 Key: A
