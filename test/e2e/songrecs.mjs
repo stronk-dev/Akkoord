@@ -232,8 +232,11 @@ try {
     await open(B);
     await B.click('#sRecs [data-latest]');
     check(await B.until(`return document.querySelector('#sRecs [data-latest][aria-pressed=true]') &&
-      document.querySelector('#sRecs .gl-tip [data-gmee]') && document.querySelector('#recNow:not([hidden])')`),
-      'one tap starts the newest visible performance and keeps the follow-up actions available');
+      document.querySelector('#sRecs .gl-tip [data-gmee]') &&
+      document.querySelector('#recMini:not([hidden]) a.rmt[href="/opnames/${whole[0]}"]') &&
+      !recAudio.paused && recAudio.currentTime > 1`),
+      'one tap starts the newest visible performance and keeps the follow-up actions available',
+      await B.ev(`return [recAudio.paused,recAudio.currentTime,document.querySelector('#recMini a.rmt')?.pathname,document.querySelector('#sRecs [data-latest]')?.getAttribute('aria-pressed')]`));
     await B.click('#sRecs [data-latest]');
   }
   // The other theme: the panel uses the theme's colours.
