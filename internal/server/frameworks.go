@@ -29,7 +29,12 @@ func WithFrameworks(endpoint, file string, fake bool) (Option, error) {
 		if file != "" || endpoint != "" {
 			return nil, fw.Invalid
 		}
-		return func(s *server) { s.fw.transport = fwfake.New(); s.fw.endpoint = fwfake.Endpoint }, nil
+		return func(s *server) {
+			f := fwfake.New()
+			f.AutoSignal = true
+			s.fw.transport = f
+			s.fw.endpoint = fwfake.Endpoint
+		}, nil
 	}
 	if file != "" && endpoint == "" {
 		return nil, fw.Invalid
