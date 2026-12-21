@@ -61,6 +61,7 @@ try {
   check(strip.join(' ') === 'Am7:text Dmaj7:text E7sus4:text C:library G/B:library F:library E:library', 'strip: chords with grip sources', strip);
   check(await A.ev(`return document.querySelectorAll('#pages .ak-grips svg').length`) === 7, 'sheet: grip diagrams printed under the title');
 
+  if(await A.ev("return vSongs.dataset.edit!=='1'"))await A.click('#pEdit');
   // Pick a grip for C (whole song) from the strip.
   await A.click('#strip [data-sym="C"]');
   check(await A.until(`return document.getElementById('inspT').textContent==='C'`), 'tapping a chord opens its library');
