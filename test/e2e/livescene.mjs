@@ -189,8 +189,13 @@ try{
   // The account overrides this browser's Dutch preference on both sides
   // of the link from the signed-in viewer to the isolated replay page.
   for(const [lang,ending,play] of [['en','Ended at','Play recording'],['de','Beendet um','Aufnahme abspielen'],['fr','Terminé à','Lire l’enregistrement']]){
-    const prefs=await call(listener,'GET','/api/me/settings');
-    await call(listener,'PUT','/api/me/settings',{...prefs,settings:{...prefs.settings,lang}});
+    // Use the member's language picker. The isolated replay page has no
+    // app settings sync, while the app paints from its local cache first.
+    await listener.go('/ik/instellingen#weergave');
+    await listener.until(`return !!document.querySelector('[data-lang="${lang}"]')`);
+    await listener.click(`[data-lang="${lang}"]`);
+    check(await listener.until(`return document.documentElement.lang==='${lang}'&&document.querySelector('[data-lang="${lang}"].on')&&
+      (await (await fetch('/api/me/settings')).json()).settings?.lang==='${lang}'`,12000),lang+' viewer preference is saved and active');
     await listener.go('/live/'+show);
     check(await listener.until(`const view=document.querySelector('#vLive');return document.documentElement.lang==='${lang}'&&view?.innerText.includes('${ending}')&&
       /[0-2][0-9]:[0-5][0-9]/.test(view.innerText)&&!/[0-9]{4}-[0-9]{2}-[0-9]{2}|AM|PM|[0-9]+:[0-9]+:[0-9]+/.test(view.innerText)`,3000),lang+' signed-in viewer uses a short local time',await listener.ev(`return [document.documentElement.lang,document.querySelector('#vLive')?.innerText]`));
