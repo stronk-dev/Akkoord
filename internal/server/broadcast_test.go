@@ -24,11 +24,11 @@ type broadcastFixture struct {
 	host, member, visitor, guest *client
 }
 
-func broadcastSetup(t *testing.T) *broadcastFixture {
+func broadcastSetup(t *testing.T, opts ...Option) *broadcastFixture {
 	t.Helper()
 	ctx := t.Context()
 	f := &broadcastFixture{t: t, fake: fwfake.New()}
-	ts, st := setupWith(t, func(s *server) { s.fw.transport = f.fake; f.s = s })
+	ts, st := setupWith(t, append(opts, func(s *server) { s.fw.transport = f.fake; f.s = s })...)
 	f.ts = ts
 	f.st = st
 	f.ws, _ = st.CreateWorkspace(ctx, "De Poolster")
