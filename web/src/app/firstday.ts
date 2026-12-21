@@ -61,6 +61,7 @@ export function todoText(row: Todo): { title:string; hint?:string } {
   const d = row.details, day = d?.day ? dayText(d.day) : '';
   switch (row.kind) {
     case 'begin_invite': return { title:t('firstday.inviteTitle'), hint:t('firstday.inviteHint') };
+    case 'departure': return { title:row.title, hint:t('terms.departure') };
     case 'begin_songs': return { title:t('firstday.songsTitle'), hint:t('firstday.songsHint') };
     case 'begin_plan': return { title:t('firstday.planTitle'), hint:t('firstday.planHint') };
     case 'roles': return { title:t('firstday.roles', { name:row.band ?? '' }), hint:t('firstday.rolesHint') };

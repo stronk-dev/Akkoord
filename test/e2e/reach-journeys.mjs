@@ -221,7 +221,7 @@ export const JOURNEYS = c => {
     J('lid-answer', 'lid', 'weekly', 'phone', 'Answer availability for a proposed rehearsal (U99a)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'the day sheet → Kom je?; Komend, Straks and the badge only point there', act: true,
       steps: askLine, goal: answerGoal,
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
-    // U87: on a phone the day sheet opens on Kom je? with how the answers stand; the names follow under Wie kan er?.
+    // U87: on a phone the day sheet opens on Kom je? with how the answers stand; the names follow under Wie komt er?.
     J('lid-day-who', 'lid', 'weekly', 'phone', 'Look at a day and see who comes (U87)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 3, home: 'Agenda → the answer button → the day sheet (Kom je? on top)',
       steps: daySheet(prop, c.prop), goal: '#inspB .plwho dd',
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
@@ -630,7 +630,7 @@ export const JOURNEYS = c => {
       steps: inst('gegevens'), goal: '#aExport' }),
     J('lid-delete', 'lid', 'rare', 'desk', 'Delete my account', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Ingrijpend', act: true,
       steps: inst('ingrijpend'), goal: '#aDelete' }),
-    J('lid-leave', 'lid', 'rare', 'desk', 'Leave the band (Overdracht)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Ingrijpend (also my row in Leden)', act: true,
+    J('lid-leave', 'lid', 'rare', 'desk', 'Leave the band (Vertrek)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Ingrijpend (also my row in Leden)', act: true,
       steps: inst('ingrijpend'), goal: '[data-leave]' }),
     // J57: a sax player sets the instrument once, from the one list grouped by family (per band; a new band starts from it).
     J('lid-instrument', 'lid', 'rare', 'phone', 'Set my instrument once: altsaxofoon, from every family (J57)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Weergave → Instrument', act: true,
@@ -839,13 +839,13 @@ export const JOURNEYS = c => {
     // Sheet actions begin with the sheet open, independently of the
     // preceding editor journey and which shard measured it.
     // The editor chooses paste explicitly. Verify the input for that source, keeping external lookups opt-in.
-    J('lid-aanvullen-import', 'lid', 'monthly', 'desk', 'Bring in the words of a song from Liedacties → Tekst importeren, reviewed per section in the editor (P42)', { prep: c.sheetShown, moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Liedacties → Tekst importeren (opens Bewerken → Aanvullen with Tekst erbij)',
+    J('lid-aanvullen-import', 'lid', 'monthly', 'desk', 'Bring in the words of a song from Meer → Liedacties → Tekst importeren, reviewed per section in the editor (P42)', { prep: c.sheetShown, moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Liedacties → Tekst importeren (opens Bewerken → Aanvullen with Tekst erbij)',
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...importLyrics], goal: '#fillPane [data-card=lyrics] textarea[data-paste=lyrics]',
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [...importLyrics] } }),
     J('lid-aanvullen-bron', 'lid', 'monthly', 'desk', 'Add the missing chords (catalogue or paste) or words (LRCLIB or paste) through Aanvullen (P47)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken → Aanvullen → Akkoorden erbij / Tekst erbij',
       noPath: 'needs a song without chords or without words; covered by aanvullen.mjs: from the song 5 taps at 1440 and 390 (Bewerken, Aanvullen, Zoeken, Gebruiken, Alles overnemen)' }),
     // During editing the saved indicator already leads to history. Check the revision list via both the editor and song actions.
-    J('lid-history', 'lid', 'monthly', 'desk', "See a song's earlier versions", { prep: c.sheetShown, moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken → Bewaard, or Liedacties → Versies en geschiedenis → Geschiedenis',
+    J('lid-history', 'lid', 'monthly', 'desk', "See a song's earlier versions", { prep: c.sheetShown, moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken → Bewaard, or Meer → Liedacties → Versies en geschiedenis → Geschiedenis',
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...songMore, tap('.pop [data-a=versions]'), tap('#inspB [data-va=history]')],
       alts: [[...songs, T('Zomerregen', {sel:'[data-k]'}), editText(), tap('#edSaved:enabled')]],
       trigger: {kind:'reviewing the open chart',path:`/liedjes/${c.ids.zomerregen}`, steps:[editText(),tap('#edSaved:enabled')]},
@@ -1418,8 +1418,8 @@ export const JOURNEYS = c => {
       trigger: { kind: 'a link shared in WhatsApp', path: c.musician || '/', steps: [] } }),
 
     // ---------------- a musician without a band (Femke, oud-lid only) ----------------
-    J('nob-join', 'zonderband', 'weekly', 'phone', 'How do I get into a band? (a code)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag (no-band start page) → Erbij komen', now: 'band chip → Bij een andere band aansluiten', act: true,
-      steps: [tap('#bandBtn')], goal: { t: 'aansluiten', in: '.pop', sel: '[role=menuitem],button' } }),
+    J('nob-join', 'zonderband', 'weekly', 'phone', 'How do I get into a band? (a code)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag (no-band start page) → Bij een band komen', now: 'band chip → Bij een band komen', act: true,
+      steps: [tap('#bandBtn')], goal: { t: 'Bij een band komen', in: '.pop', sel: '[role=menuitem],button' } }),
     J('nob-koffie', 'zonderband', 'monthly', 'phone', 'Invite another musician to meet for coffee (J56d)', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Gids → Koffie? → Versturen', act: true,
       steps: [nav('scene'), tap('#scTabs [data-tab=gids]'), tap('#mkList [data-coffee][data-with="Marit"]')], goal: '#coffeeDlg[open] [type=submit]' }),
@@ -1778,7 +1778,7 @@ export const JOURNEYS = c => {
       noPath: 'A signed-out visitor cannot report an identified member. trust.mjs exercises the age report through a signed-in account.' }),
 
     // ---------------- lifecycle and shared spaces (K22) ----------------
-    J('leider-handover', 'leider', 'rare', 'desk', 'Hand the band over to another lid before I step back (2.9 Overdracht)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Leden → my card; Ik → Instellingen → Ingrijpend',
+    J('leider-handover', 'leider', 'rare', 'desk', 'Hand the band over to another lid before I step back (2.9 Vertrek)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Leden → my card; Ik → Instellingen → Ingrijpend',
       steps:[nav('band'),T('^Leden',{sel:'[data-tab=leden]'}),ctx(`#bLeden li[data-mid="${c.sanneID}"]`)],
       goal:see('Ik vertrek',{in:'.pop',sel:'[role=menuitem]'}),act:true }),
     J('leider-end', 'leider', 'rare', 'desk', 'End the band for good: everyone downloads, then it closes (2.9)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Instellingen → Ingrijpend',
@@ -1796,7 +1796,7 @@ export const JOURNEYS = c => {
       start: `/afspraak/${c.mediatedGig}`, steps: [tap('#afAgreement summary')], goal: '#afAgreement .afline.mine [data-confirm]' }),
     J('adm-setup', 'admin', 'once', 'desk', 'Install the server and become its admin (7.1 Opzetten)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'the setup link; akkoord admin claim',
       noPath: 'Initial server setup is complete before the first browser session. The runner claims the administrator through the CLI.' }),
-    J('adm-stop', 'admin', 'once', 'desk', 'Stop the server per the terms: bands go read-only and download (7.6 Stoppen)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Beheer → Inrichten → Overdragen of stoppen',
+    J('adm-stop', 'admin', 'once', 'desk', 'Stop the server per the terms: bands go read-only and download (7.6 Stoppen)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Beheer → Inrichten → Server overdragen of stoppen',
       steps:[tap('#admBtn'),...admTab('inrichten'),tap('.admsubs [data-view=overdragen]')],
       goal:'#admShutdownForm:has(#admShutdownRo):has(#admShutdownFinal) #admShutdownMsg' }),
 

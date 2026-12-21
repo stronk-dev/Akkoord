@@ -58,7 +58,7 @@ export function dataRightsClick(el: HTMLElement): boolean {
 // ---------- Account verwijderen ----------
 interface LastLid { id: number; name: string; slug: string; others: number }
 type InkChoice = 'keep' | 'give' | 'take';
-/** One band's farewell (DESIGN §10.2b): the name in its history, and per song with ink the Overdracht's choice. */
+/** One band's farewell (DESIGN §10.2b): the name in its history, and per song with ink the Vertrek's choice. */
 interface FarewellBand { id: number; name: string; slug: string; tier: string; as: string; items: { song: number; title: string; strokes: number }[] }
 const INK: [InkChoice, string, string][] = [
   ['keep', 'Bewaren', 'Blijft als je partij in de band (alleen lezen).'],

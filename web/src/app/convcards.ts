@@ -4,6 +4,7 @@ import { t as musicText } from './i18n.ts';
 // the way chat apps unfurl a link. What a card holds is resolved per viewer
 // on the server (cards.go): never lyrics, nothing the viewer may not see.
 
+import { t as tr } from './i18n.ts';
 import { esc, api, toast, bp } from './core.ts';
 import { icon } from './icons.ts';
 import { clock } from './convtext.ts';
@@ -77,7 +78,7 @@ export function cardHtml(c: Card, conv: { scope: string }): string {
         const d = new Date(c.day + 'T12:00');
         side = `<span class="cvdate" aria-hidden="true"><small>${d.toLocaleDateString('nl-NL', { month: 'short' }).replace('.', '')}</small><b>${d.getDate()}</b></span>`;
       }
-      if (c.rsvp) more = `<div class="row cvrsvp" role="group" aria-label="Kun je?">${ANSWERS.map(([k, l]) => `<button type="button" class="sm${c.answer === k ? ' on' : ''}" data-rsvp="${k}" aria-pressed="${c.answer === k}">${l}${c.answers?.[k] ? ` <span class="cnt">${c.answers[k]}</span>` : ''}</button>`).join('')}</div>`;
+      if (c.rsvp) more = `<div class="row cvrsvp" role="group" aria-label="${esc(tr('agenda.answerLink'))}">${ANSWERS.map(([k, l]) => `<button type="button" class="sm${c.answer === k ? ' on' : ''}" data-rsvp="${k}" aria-pressed="${c.answer === k}">${l}${c.answers?.[k] ? ` <span class="cnt">${c.answers[k]}</span>` : ''}</button>`).join('')}</div>`;
       break;
     case 'recording':
       side = `<button type="button" class="cvplay" data-a="cardplay" aria-label="${esc(`${c.title || 'Opname'} afspelen`)}" data-tip="Afspelen">${icon('play')}</button>`;

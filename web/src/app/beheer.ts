@@ -426,7 +426,7 @@ async function drawTab() {
   const {view,params} = route();
   const sub = views[tab];
   const counts:Record<string,number> = {taken:ov.attention?.failed_jobs||0,meldingen:tab==='moderatie'?ov.open_reports:0,problemen:ov.open_problems};
-  if (sub) body.innerHTML=`<nav class="admsubs" aria-label="Onderdeel">${sub.map(([k,label])=>`<a data-view="${k}" href="${esc(path(tab,{view:k}))}"${k===view?' aria-current="page"':''}>${label}${counts[k]?' ('+counts[k]+')':''}</a>`).join('')}</nav>`;
+  if (sub) body.innerHTML=`<nav class="admsubs" aria-label="Onderdeel">${sub.map(([k,label])=>`<a data-view="${k}" href="${esc(path(tab,{view:k}))}"${k===view?' aria-current="page"':''}>${esc(k==='overdragen'?planText('terms.lifecycle'):label)}${counts[k]?' ('+counts[k]+')':''}</a>`).join('')}</nav>`;
   const panel=document.createElement('div');
   panel.className='admpanel';
   body.append(panel);
@@ -1839,7 +1839,7 @@ async function drawPleinen(body: HTMLElement) {
       ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Eerste moderator: ${esc(mods(p))}</p>
       <div class="admrow"><button class="pri sm" data-papprove="${p.id}">${icon('check')} Goedkeuren</button><button class="sm" data-preject="${p.id}">Afwijzen…</button></div></div>`).join('') || '<p class="small">Geen open voorstellen.</p>'}</div></section>
     <section${live.length?'':' hidden'}><h3>Pleinen (${live.length})</h3><div class="admgrid" id="admPList">${live.map(p => p.kind==='cafe' ? '<div class="admcard"><h3>Café</h3><p>Iedere muzikant doet mee en kan het Café dempen.</p></div>' : p.kind==='regio' ? `<div class="admcard"><h3>${esc(p.title)}</h3><button data-archive-plein="${p.id}">Archiveren in Café</button></div>` : `<div class="admcard${p.state === 'gesloten' ? '' : ' on'}" data-plein="${p.id}"><h3>${esc(p.title)} <span class="admpill">${esc(p.kind)}</span>${p.state === 'gesloten' ? ' <span class="admpill warn">gesloten</span>' : ''}${p.orphan ? ' <span class="admpill warn">geen moderator</span>' : ''}</h3>
-      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Moderatie: ${esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}${p.offer_to ? ` · overdracht aangeboden aan ${esc(p.offer_to)}` : ''}</p>
+      ${p.about ? `<p>${esc(p.about)}</p>` : ''}<p class="small">Moderatie: ${esc(mods(p))}${p.slow ? ` · langzaam (${p.slow} s)` : ''}${p.offer_to ? ` · ${esc(planText('terms.pleinOffer', {name:p.offer_to}))}` : ''}</p>
       ${p.state === 'open' && owners.length ? `<form class="admrow" data-passign><label class="field"><span>${p.orphan ? 'Moderator kiezen' : 'Moderatoren vervangen door'}</span><select name="moderator" required><option value="">Kies een muzikant</option>${options()}</select></label>
         <button class="sm${p.orphan ? ' pri' : ''}">Toewijzen</button></form>` : ''}
       <form class="admpedit" data-pedit hidden><label>Naam <input name="title" maxlength="60" required value="${esc(p.title)}"></label>

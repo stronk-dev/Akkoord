@@ -7,6 +7,7 @@ import { t as musicText } from './i18n.ts';
 // the same order. Pure: songs.ts gives each item its action, the tests in
 // songactions.test.ts pin the groups, the order and the role rule.
 
+import { t } from './i18n.ts';
 import { roleKind } from './stagefill.ts';
 
 export type GroupId = 'status' | 'prepare' | 'practise' | 'play' | 'together' | 'versions' | 'share' | 'manage';
@@ -67,7 +68,7 @@ export const SONG_GROUPS: SongGroup[] = [
     { id: 'versions', label: 'Versies en geschiedenis…', icon: 'layers', where: ['page'] },
   ] },
   { id: 'share', label: 'Delen', acts: [
-    { id: 'link', label: 'Link kopiëren', icon: 'link', where: ['row', 'page'] },
+    { id: 'link', get label() { return t('terms.song') }, icon: 'link', where: ['row', 'page'] },
     { id: 'copyto', label: 'Kopie naar…', icon: 'copy', where: ['page'] },
     { id: 'scat', label: 'Delen zonder tekst…', icon: 'link', where: ['page'] },
     { id: 'space', label: 'Bandversie met andere band delen…', icon: 'space', where: ['page'] },

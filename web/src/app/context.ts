@@ -35,7 +35,9 @@ export function contextLink(a: HTMLAnchorElement, label: string, icon = 'right',
     { label, icon, run: () => { if (available(a)) a.click(); else toast(tr('context.changed')) } },
     { label: tr('context.newTab'), icon: 'newtab', run: () => { window.open(url, '_blank', 'noopener') } },
   ];
-  if (!replay) items.push({ label: tr('context.copyLink'), icon: 'copy', run: async () => toast(await copy(url) ? tr('context.copied') : tr('context.copyFailed')) });
+  const copyLabel = /\/liedjes\/\d+\/?$/.test(a.pathname) ? tr('terms.song')
+    : /\/opnames\/\d+\/?$/.test(a.pathname) ? tr('terms.recording') : tr('context.copyLink');
+  if (!replay) items.push({ label: copyLabel, icon: 'copy', run: async () => toast(await copy(url) ? tr('context.copied') : tr('context.copyFailed')) });
   return items;
 }
 
