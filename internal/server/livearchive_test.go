@@ -1,8 +1,10 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -125,7 +127,7 @@ func TestArchivePersonalStaysHidden(t *testing.T) {
 		t.Fatalf("missing private home %+v", library)
 	}
 	item := library.Items[0]
-	if item.Src["o"] == "" || item.Src["s"] != "" {
+	if !item.SourceEncoder || item.Src["o"] == "" || item.Src["s"] != "" {
 		t.Fatal("chapter should only be downloadable")
 	}
 	want(t, f.visitor.do("GET", item.Src["o"], nil, nil), 404)
@@ -197,5 +199,73 @@ func TestArchiveChapterOffsets(t *testing.T) {
 	}
 	if err := archiveCopy(t.TempDir()+"/part", strings.NewReader("extra"), 4); err == nil {
 		t.Fatal("oversized chapter accepted")
+	}
+}
+
+type failArchiveStorage struct {
+	mediaStorage
+	calls int
+}
+
+func (f *failArchiveStorage) Commit(name string) error {
+	f.calls++
+	if f.calls == 2 {
+		return errors.New("disk full")
+	}
+	return f.mediaStorage.Commit(name)
+}
+
+func TestArchiveRollbackAndWorkerDeadline(t *testing.T) {
+	f, a := archiveFixture(t, false)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	f.s.archiveFailure(ctx, a, context.DeadlineExceeded)
+	if _, err := f.st.NextArchive(t.Context()); err == nil {
+		t.Fatal("expired worker hot-looped")
+	}
+	ctx = t.Context()
+	root := f.s.media.Path("")
+	bad := &failArchiveStorage{mediaStorage: f.s.media}
+	f.s.media = bad
+	dir, err := os.MkdirTemp(root, ".akkoord-fwfetch-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := f.st.SceneEvent(ctx, f.event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var items []store.Media
+	var paths []string
+	for _, i := range []int64{1, 2} {
+		path := filepath.Join(dir, itoa(i)+".mkv")
+		if err = os.WriteFile(path, []byte("file "+itoa(i)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
+		items = append(items, store.Media{Workspace: f.ws, Uploader: meID(f.host), Night: store.Night{Day: e.Day, Part: e.Part, Event: f.event}, State: "ready", SourcePart: int(i), Ext: "mkv", Warn: "meta"})
+	}
+	if err = f.s.installArchive(ctx, a, paths, items); err == nil || bad.calls != 2 {
+		t.Fatalf("expected second install failure: %v", err)
+	}
+	if got, _ := f.st.ArchivedMedia(ctx, a.Stream); len(got) != 0 {
+		t.Fatal("partial archive committed")
+	}
+	replaced := f.s.media.Path(mOrig(items[1].ID, "mkv"))
+	if err = os.Remove(replaced); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(replaced, []byte("new owner"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.s.recoverArchives(ctx)
+	if _, err = os.Stat(f.s.media.Path(mOrig(items[0].ID, "mkv"))); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("first link survived rollback")
+	}
+	if data, err := os.ReadFile(replaced); err != nil || string(data) != "new owner" {
+		t.Fatal("cleaned unrelated file")
+	}
+	if _, err = os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("left staging files")
 	}
 }
