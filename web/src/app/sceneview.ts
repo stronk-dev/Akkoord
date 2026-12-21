@@ -173,6 +173,31 @@ const CSS = `
   .scpage{padding:8px 10px 32px;gap:8px}
   #vScene .tkmain>header{padding-bottom:6px}
   #vScene .tkmain>header>.ic{display:none}
+  /* Gids already names the active musician list in the second tab row. */
+  #scGuide+#scMain:has(#tMuz)>header{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0}
+  #vScene #mkList .mkcard .acts{padding-inline-start:0;margin-inline-start:0}
+  #mkViews .guidefilters{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:2px 6px}
+  #mkViews .guidefilters select{padding-inline:6px}
+  #tDir .tknsb{display:block;max-width:100%;overflow-wrap:anywhere}
+  #plAll .plcard .grow{flex-basis:144px}
+  #plAll h3,#plAll .plkind{margin-block:4px}
+  #vScene #scAgenda,#vScene #pkBoard{row-gap:6px}
+  #pkViews .rmtools,#mkViews .rmtools{margin-block:4px}
+  #scMain:has(#pkBoard,#scAgenda,#plAll){gap:8px}
+  #scAgenda .sctacts:not(:has(>:not([hidden]))){display:none}
+}
+@media (max-width:360px) {
+  #vScene #scMain:has(#pkBoard) .pkintro{gap:4px}
+  #vScene #pkBoard #pkSum{row-gap:4px}
+  #vScene #pkBoard #pkViews .rmtools{margin-block:0}
+  #mkList .mkcard{gap:6px}
+  #mkList .mkcard .acts button{padding-inline:6px}
+  #mkViews .guidefilters,#tMuz .rmtools{margin-block:4px}
+  #vScene .tkmain:has(#tMuz) .tkpanel{gap:4px}
+  #scAgenda #scList h3{margin-block:6px 4px}
+  #plAll .plcard{padding-block:6px}
+  #plAll .plcard .grow>a{display:block}
+  #plAll.tkpanel{gap:6px}
 }
 `;
 function css() {

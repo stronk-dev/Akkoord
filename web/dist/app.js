@@ -12174,6 +12174,31 @@ dialog.bc-air[open]{--ov-width:1440px}
   .scpage{padding:8px 10px 32px;gap:8px}
   #vScene .tkmain>header{padding-bottom:6px}
   #vScene .tkmain>header>.ic{display:none}
+  /* Gids already names the active musician list in the second tab row. */
+  #scGuide+#scMain:has(#tMuz)>header{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0}
+  #vScene #mkList .mkcard .acts{padding-inline-start:0;margin-inline-start:0}
+  #mkViews .guidefilters{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:2px 6px}
+  #mkViews .guidefilters select{padding-inline:6px}
+  #tDir .tknsb{display:block;max-width:100%;overflow-wrap:anywhere}
+  #plAll .plcard .grow{flex-basis:144px}
+  #plAll h3,#plAll .plkind{margin-block:4px}
+  #vScene #scAgenda,#vScene #pkBoard{row-gap:6px}
+  #pkViews .rmtools,#mkViews .rmtools{margin-block:4px}
+  #scMain:has(#pkBoard,#scAgenda,#plAll){gap:8px}
+  #scAgenda .sctacts:not(:has(>:not([hidden]))){display:none}
+}
+@media (max-width:360px) {
+  #vScene #scMain:has(#pkBoard) .pkintro{gap:4px}
+  #vScene #pkBoard #pkSum{row-gap:4px}
+  #vScene #pkBoard #pkViews .rmtools{margin-block:0}
+  #mkList .mkcard{gap:6px}
+  #mkList .mkcard .acts button{padding-inline:6px}
+  #mkViews .guidefilters,#tMuz .rmtools{margin-block:4px}
+  #vScene .tkmain:has(#tMuz) .tkpanel{gap:4px}
+  #scAgenda #scList h3{margin-block:6px 4px}
+  #plAll .plcard{padding-block:6px}
+  #plAll .plcard .grow>a{display:block}
+  #plAll.tkpanel{gap:6px}
 }
 `;function ewt(){document.getElementById("sceneViewCss")||document.head.append(Object.assign(document.createElement("style"),{id:"sceneViewCss",textContent:Qkt}))}var twt=e=>{history.replaceState(null,"",e),dispatchEvent(new PopStateEvent("popstate"))};function QH(e){if(de())return!0;let t=Ub();return e==="pleinen"||e==="plein"||e==="topic"?Jo():e==="voorjou"||e==="prikbord"||e==="prikPost"||e==="muzikanten"?t||Jo():e==="muzikant"||e==="band"||e==="release"||e==="post"||e==="luisteren"||e==="scene"||e==="sceneEvent"}async function b9e(){a0(),ewt();let e=$("vScene");if(document.title="Scene · Akkoord",!I.me){e.innerHTML='<div class="scpage"><p>Log in om de Scene te bekijken.</p></div>';return}e.querySelector("#scMain")||(e.innerHTML=`<div class="scpage"><nav class="tabs" id="scTabs" aria-label="Scene">${Ykt.map(([o,l,d,c])=>`<a href="${l}" data-tab="${o}">${k(d)} ${u(g(c))}</a>`).join("")}</nav><section class="tkmain" id="scMain"></section></div>`);let t=Xkt(st());if(!QH(t.kind)){twt(Ub()?"/scene/prikbord":"/scene");return}let n=st().startsWith("/scene/spelen/")&&QH("scene")?"agenda":!QH("muzikanten")&&g9e(t)==="gids"?"luisteren":g9e(t),a=$("scTabs"),i={voorjou:"voorjou",luisteren:"luisteren",agenda:"scene",pleinen:"pleinen",prikbord:"prikbord",gids:"muzikanten"};for(let o of a.querySelectorAll("a"))o.hidden=!QH(i[o.dataset.tab]);a.hidden=[...a.querySelectorAll("a")].filter(o=>!o.hidden).length<2;for(let o of a.querySelectorAll("a")){let l=o.dataset.tab===n;o.classList.toggle("on",l),l?o.setAttribute("aria-current","page"):o.removeAttribute("aria-current")}if(GS(a),e.querySelector("#scGuide")?.remove(),n==="gids"&&QH("bands")){let o=t.kind!=="muzikanten"&&t.kind!=="muzikant"&&!("card"in t&&t.card);a.insertAdjacentHTML("afterend",`<nav class="tabs" aria-label="${u(g("firstguide.browse"))}" id="scGuide"><a class="${o?"":"on"}" ${o?"":'aria-current="page"'} data-tab="muzikanten" href="/scene/muzikanten">${g("firstcard.people")}</a><a class="${o?"on":""}" ${o?'aria-current="page"':""} data-tab="bands" href="/scene/bands">${g("firstguide.bands")}</a></nav>`)}let r=$("scMain"),s=r.cloneNode(!1);if(r.replaceWith(s),e.scrollTop=0,await Wy(),!!s.isConnected)switch(Jo()&&t.kind!=="pleinen"&&t.kind!=="plein"&&Pb().then(Ab),t.kind){case"luisteren":return o_e(s);case"voorjou":return L6(s);case"scene":case"sceneEvent":return Q_e(s,t);case"pleinen":return await CD(s,Ab),Ab();case"topic":return await nce(s,t.id,Ab),Ab();case"plein":return await DD(s,t.id,Ab),Ab();case"prikbord":case"prikPost":return b8e(s,t);case"muzikanten":return nwt(s);case"muzikant":return pFe(s,t.id);case"bands":case"band":return dce(s,t);case"release":return WL(s,t.band,t.id,t.card);case"post":return Fde(s,t.band,t.id,t.card)}}async function nwt(e){document.title=g("firstguide.title"),e.innerHTML=`<header>${k("user")}<h2>${g("firstcard.people")}</h2></header>
     <div class="tkpanel">

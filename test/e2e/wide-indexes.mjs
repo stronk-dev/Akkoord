@@ -8,7 +8,7 @@ const pages = [
   ['voorjou', '/scene', '#scForYou .fyrow', '#scWeek', '.fyrow', '#scWeek button'],
   ['luisteren', '/scene/luisteren', '#scListening .lsrows li', '#scListenFilters', '[data-play-release]', '#scListenFilters :is(select,input)'],
   ['gids', '/scene/muzikanten', '#mkList .mkcard', 'p#mkList', 'a.mkname', '#mkViews select'],
-  ['bands', '/scene/bands', '#tDir [data-band]', '#tDirProfile', 'a.tknsb', '#dirViews select'],
+  ['bands', '/scene/bands', '#tDir>li[data-band]', '#tDirProfile', 'a.tknsb', '#dirViews select'],
   ['prikbord', '/scene/prikbord', '#pkList .pkcard', '#pkEmpty', 'a.pkcard', '#pkSum button, #pkFilters select'],
   ['pleinen', '/scene/pleinen', '#plAll [data-plein]', '#plAll', '.grow a', '#plNew'],
   ['agenda', '/scene/spelen', '#scList [data-item]', '#scList>p', 'a[data-ev]', '#scAgenda select, #scPeriods button'],
@@ -194,7 +194,7 @@ export async function indexes(p, db, desktops) {
             const pane=document.querySelector('#inspB');
             return {grid:rect(document.querySelector('#plGrid')), inspector:rect(inspector), event:rect(event),
               selected:rect(document.querySelector('#plGrid .today.sel')), overflow:pane.scrollWidth-pane.clientWidth}`);
-          check(detail, label+' opens the matching date and concert in the inspector', detail);
+          check(detail && detail.overflow<=1, label+' opens the matching date and concert in the inspector', detail);
           data.detail = detail;
           if (dir && [1440,390].includes(width)) await p.shot(`${dir}/wide-date-${density}-${width}.png`);
           await p.click('#inspX');
@@ -206,6 +206,10 @@ export async function indexes(p, db, desktops) {
           if (width===1440 || width===390 || (density==='busy' && [320,1920].includes(width))) {
             await p.shot(`${dir}/wide-${name}-${density}-${width}.png`);
           }
+        }
+        check(final.overflow<=1 && (!expectRows || final.usable>0), label+' fits this pane and exposes the first action',data);
+        if (width<=390 && expectRows && (name==='gids'||name==='prikbord')) {
+          check(final.visible>0,label+' shows the first complete result above the phone bar',data);
         }
         if (final.score && width<=390) check(final.score.cursor && (final.score.min==null || final.score.min>=44)
           && (count || (final.score.labels>=3 && !final.score.clipped)), label+' keeps today and complete quiet week labels in sight', final.score);
