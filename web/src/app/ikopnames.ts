@@ -48,7 +48,6 @@ export async function uploadOwn(file: File, status: (t: string) => void, expecte
 const clock = (s: number) => s > 0 ? `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}` : '';
 
 const CSS = `
-#vIk .pagewrap:has(> #ikOpnames:not([hidden])){max-width:none;grid-template-columns:minmax(0,1fr)}
 #ikOpnames{display:grid;gap:18px;grid-template-columns:minmax(0,1fr);container-type:inline-size}
 #ikOpnames h2{margin:0;font-size:22px}
 #ikOpnames .onote{margin:0;color:var(--mut);font-size:15px;max-width:60ch}
