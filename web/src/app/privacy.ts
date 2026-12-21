@@ -20,7 +20,7 @@ function contactBody(c: Contact) {
 
 /** One band you play in: may your other bands see its name when a date is taken there? (store.BusyName) */
 interface BusyName { member: number; band: string; on: boolean }
-interface Data { privacy: Privacy; blocks: Block[]; busy_names?: BusyName[] }
+interface Data { privacy: Privacy; blocks: Block[]; live_blocks?: {id:number;name:string}[]; busy_names?: BusyName[] }
 interface Requests { incoming: Contact[]; outgoing: Contact[] }
 
 const day = (t: number) => new Date(t * 1000).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -34,7 +34,7 @@ export async function showPrivacy(el: HTMLElement) {
   const r = await api<Data>('GET', '/api/me/privacy');
   if (!el.isConnected || app.me !== who) return;
   if (!r.ok) { el.innerHTML = `<p class="small">${r.status === 401 ? 'Meld je eerst aan.' : 'Laden lukte niet.'}</p>`; return }
-  const { privacy: p, blocks } = r.j, busy = r.j.busy_names ?? [];
+  const { privacy: p, blocks, live_blocks: liveBlocks=[] } = r.j, busy = r.j.busy_names ?? [];
   const notes = [
     p.probation_until ? `<p class="pvnote" id="pvProbation">${icon('lock')} Je account is nieuw. Tot ${day(p.probation_until)} kun je in gedeelde plekken nog geen links plaatsen, geen contactverzoeken sturen, geen kanalen beginnen en je alleen met goedkeuring voor een jam aanmelden. Dat gaat vanzelf over; een beheerder kan het eerder opheffen.</p>` : '',
     p.frozen_until ? `<p class="pvnote warn" id="pvFrozen">${icon('warn')} Beheer heeft je berichten in gedeelde plekken bevroren${p.frozen_until < 253402300000 ? ' tot ' + day(p.frozen_until) : ''}. Waarom staat bij je meldingen onder Ik → Instellingen → Account.</p>` : '',
@@ -48,6 +48,8 @@ export async function showPrivacy(el: HTMLElement) {
     ${band && busy.length > 1 ? row({ id: 'pvBusy', label: 'Bezet bij je andere bands', labelId: 'pvBusyH', value: busy.filter(b => b.on).map(b => esc(b.band)).join(', ') || 'Alleen “bezet”', words: 'bezet bandnaam andere band agenda beschikbaarheid automatisch concurrent',
       editor: `<p class="small">Staat er iets bij de ene band, dan zien je andere bands op die dag alleen <i>bezet</i>, niet waar. Per band kun je ze ook de bandnaam laten zien, met een link naar de bandpagina. Nooit wat, waar of hoe laat.</p>
       <div id="pvBusy">${busy.map(b => `<label class="check"><input type="checkbox" data-busy-member="${b.member}"${b.on ? ' checked' : ''}> Laat zien dat het bij <b>${esc(b.band)}</b> is</label>`).join('')}</div>` }) : ''}
+    ${liveBlocks.length?row({ id:'pvLiveBlocks',label:t('livechat.blockList'),value:count(liveBlocks.length),more:'Bekijken',words:'livechat blokkade deblokkeren',
+      editor:`<ul class="tkcards">${liveBlocks.map(b=>`<li><span class="grow">${esc(b.name)}</span><button class="sm" data-pv="live-unblock" data-id="${b.id}">${t('livechat.unblock')}</button></li>`).join('')}</ul>`}):''}
     ${row({ id: 'pvBlocks', label: 'Geblokkeerd', value: count(blocks.length), more: 'Bekijken', words: 'blokkeren deblokkeren geblokkeerd',
       editor: `<ul class="tkcards" id="pvBlocks">${blocks.map(b => `<li data-member="${b.member}"><span class="grow">${esc(b.name)} <span class="small">sinds ${day(b.at)}</span></span><span class="acts"><button class="sm" data-pv="unblock" data-id="${b.member}" data-blok="${b.id}">Deblokkeren</button></span></li>`).join('') || '<li class="small">Niemand.</li>'}</ul>` })}`;
   if (location.hash === '#pvBusy' && document.getElementById('pvBusy')) { reveal(document.getElementById('pvBusy')); document.getElementById('pvBusyH')?.scrollIntoView({ block: 'start' }) }
@@ -77,10 +79,10 @@ export function initPrivacy(visible: () => boolean) {
   });
   el.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-pv]');
-    if (b?.dataset.pv !== 'unblock') return;
+    if (!b || b.dataset.pv !== 'unblock' && b.dataset.pv !== 'live-unblock') return;
     // A card holder or someone whose band was wiped may have no member id.
     const id = +b.dataset.id!;
-    const r = await api('DELETE', id ? `/api/person-blocks/${id}` : `/api/person-blocks/0?blok=${b.dataset.blok}`);
+    const r = await api('DELETE', b.dataset.pv==='live-unblock'?`/api/me/live-blocks/${id}`:id ? `/api/person-blocks/${id}` : `/api/person-blocks/0?blok=${b.dataset.blok}`);
     toast(r.ok ? 'Gedeblokkeerd.' : 'Lukte niet.', 3000);
     if (root?.isConnected) void showPrivacy(root);
   });
