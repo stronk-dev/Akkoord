@@ -1,15 +1,18 @@
-// The section panel stays clear of the section it describes. Reading shows
-// personal practice and annotation tiles. Editing exposes the title,
-// comment and arrangement actions in the same position.
+// The section panel (UX §4ai, P53): what a tap on a section header opens.
+// One panel for one section: its name (and comment) as the title, the four
+// things a player does with a section as tiles (Kanttekening, Werklijst,
+// Oefenen, Grepen), then the rest in small labelled groups. It never covers the
+// section it is about: at 1440 it stands beside the page or above or below the
+// section; on a phone it is a bottom sheet, the section scrolled up above it
+// (or a top sheet when the section cannot move). The section is lit while it
+// is open. A long press or right click still gives the full menu, built from
+// the same groups (secMenu).
+
 import { esc, menu, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 
 /** A menu item that may also be a tile in the panel (`top`: its short tile label). */
-export type SecItem = Exclude<CtxItem, '-'> & {
-  top?: string;
-  /** A personal hint loaded only for a visible tile, never for the shared sheet. */
-  privateHint?: () => Promise<string | undefined>;
-};
+export type SecItem = Exclude<CtxItem, '-'> & { top?: string };
 export interface SecModel {
   /** The section's name, and the comment after its header. */
   name: string;
@@ -49,8 +52,6 @@ const CSS = `
 #secBar .sb-h>button{flex:none}
 #secBar .sb-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:6px}
 #secBar .sb-tile{display:grid;justify-items:center;align-content:center;gap:5px;min-height:64px;padding:8px 4px;border-radius:11px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 12px/1.15 Inter,system-ui,sans-serif;text-align:center;cursor:pointer;overflow-wrap:anywhere}
-#secBar .sb-tile:has(.sb-private){grid-template-columns:minmax(0,1fr)}
-#secBar .sb-private{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:400 12px/1.2 Inter,system-ui,sans-serif;color:var(--mut);overflow-wrap:anywhere;max-width:100%}
 #secBar .sb-tile svg{width:20px;height:20px;color:var(--accent-text)}
 #secBar .sb-tile:hover:not([disabled]),#secBar .sb-tile:focus-visible{border-color:var(--acc)}
 #secBar .sb-tile[disabled]{opacity:.5;cursor:default}
@@ -129,24 +130,6 @@ export function openSecBar(m: SecModel, find: () => HTMLElement | null, key: str
         const rest = g.items.filter(i => !i.top);
         return rest.length ? `<div class="sb-g">${g.label ? `<div class="sb-gh">${esc(g.label)}</div>` : ''}<div class="sb-chips">${rest.map(i => btn(i, 'sb-chip', i.label)).join('')}</div></div>` : '';
       }).join('');
-    for (const tile of b.querySelectorAll<HTMLButtonElement>('.sb-tile[data-si]')) {
-      const lookup = items[+tile.dataset.si!].privateHint;
-      if (!lookup) continue;
-      tile.setAttribute('aria-busy', 'true');
-      void lookup().then(note => {
-        tile.removeAttribute('aria-busy');
-        // A later tap may have replaced this panel while the request ran.
-        if (!tile.isConnected || b.hidden || !note) return;
-        tile.dataset.tip = note;
-        tile.setAttribute('aria-description', note);
-        const hint = document.createElement('small');
-        hint.className = 'sb-private';
-        hint.setAttribute('aria-hidden', 'true');
-        hint.textContent = note;
-        tile.append(hint);
-        place();
-      });
-    }
     const nm = b.querySelector<HTMLElement>('.sb-nm');
     if (nm) {
       let done = false;

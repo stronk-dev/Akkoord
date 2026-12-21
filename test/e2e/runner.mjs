@@ -68,7 +68,7 @@ const JOBS = {
   recfind:         { est: 12,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   // The afspraak page (K47): two members of one band.
   afspraak:        { est: 20, setup: c => [c.newBand('Afspraakband'), c.direct(1)] },
-  bezetting:       { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1)] },
+  bezetting:       { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1)] },
   invaldatum:      { est: 30, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1)] },
   compleet:       { est: 10,  setup: c => [c.newBand('Kwartet'), c.direct(1), c.direct(1), c.direct(1), c.db] },
   objectpage:     { est: 30, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },
@@ -77,7 +77,6 @@ const JOBS = {
   gear:           { est: 12, setup: c => [c.newBand('De Maten'), c.direct(1)] },
   needs:          { est: 45, setup: c => [c.newBand('De Kade'), c.direct(1), c.direct(1), c.direct(1), c.direct(1), c.newBand('Buren'), c.bin, c.db] },
   consent:        { est: 22, setup: c => [c.newBand('De Maten'), c.direct(1)] },
-  overlay:        { est: 6,   setup: c => [c.newBand('Kwartet')] },
   songroles:      { est: 10,  setup: c => [c.newBand('Trio'), c.direct(1)] },
   // J57: a bassist who sings one song, a sax player and the leader in one band.
   instruments:    { est: 25, setup: c => [c.newBand('Havenband'), c.direct(1), c.direct(1)] },
@@ -183,7 +182,7 @@ const JOBS = {
   performance:    { est: 21,  setup: c => [c.newBand('Timingband'), c.direct(1)] },
   tracksplay:     { est: 45,  setup: c => [c.newBand('Sporenband')] },
   samples:        { est: 35,  setup: c => [c.newBand('Voorbeeldband')] },
-  gig:            { est: 50,  setup: c => [c.newBand('Gigband'), c.direct(1), c.direct(1), c.direct(1), c.direct(1)] },
+  gig:            { est: 45,  setup: c => [c.newBand('Gigband')] },
   brief:          { est: 20,  setup: c => [c.newBand('Gigband')] },
   lesbrief:       { est: 20,  setup: c => [c.newBand('Bandklas')] },
   // Passkeys need a domain: localhost and -public-url.

@@ -225,7 +225,7 @@ func dashy(l string) bool {
 	return d >= 3 && float64(d) >= float64(n)*0.4
 }
 
-// tabRows says which lines are tablature: 1 a staff line, 2 an annotation
+// tabRows says which lines are tablature: 1 a staff line, 2 a palm-mute line
 // beside a staff, 0 anything else. Lines are expanded and right-trimmed.
 // Mirrors web/src/song/parse.ts tabRows.
 func tabRows(lines []string) []int {
@@ -245,12 +245,7 @@ func tabRows(lines []string) []int {
 		for j < len(lines) && (reTab.MatchString(lines[j]) || loose(lines[j])) {
 			j++
 		}
-		short := false
-		if i > 0 && j-i < 4 {
-			name, spec, _ := laneLabel(lines[i-1])
-			short = name != "" && spec.count == j-i
-		}
-		if j-i >= 4 || short {
+		if j-i >= 4 {
 			for k := i; k < j; k++ {
 				out[k] = 1
 			}
@@ -258,7 +253,7 @@ func tabRows(lines []string) []int {
 		i = j
 	}
 	for i, l := range lines {
-		if out[i] == 0 && strings.TrimSpace(l) != "" && (reTabAnnot.MatchString(l) || timingLine(l)) && ((i > 0 && out[i-1] == 1) || (i+1 < len(lines) && out[i+1] == 1)) {
+		if out[i] == 0 && strings.TrimSpace(l) != "" && reTabAnnot.MatchString(l) && ((i > 0 && out[i-1] == 1) || (i+1 < len(lines) && out[i+1] == 1)) {
 			out[i] = 2
 		}
 	}

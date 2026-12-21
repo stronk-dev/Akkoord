@@ -35,7 +35,7 @@ import (
 //	GET  /api/recordings/{id}/audio?v=proxy          the listening proxy
 
 const (
-	jobKeep        = 10 * time.Minute // display window for transient steps
+	jobKeep        = 10 * time.Minute // finished jobs stay visible this long
 	chapterKeep    = 24 * time.Hour   // rendered chapter files are removed after this
 	maxPeakRequest = 1 << 16          // pairs per peaks request
 	jobBaseTimeout = 10 * time.Minute // plus twice the recording's duration
@@ -154,12 +154,11 @@ func (s *server) publishJob(q *job, force bool) {
 	if err != nil {
 		return
 	}
-	path := "/api/recordings/" + strconv.FormatInt(q.Recording, 10)
 	if v.Kind == "align" || v.Kind == "align-vocal" {
-		v.Chapter, v.Error, v.Result = "", "", 0
-		path += "/timing"
+		v.Chapter = ""
 	}
 	data, _ := json.Marshal(v)
+	path := "/api/recordings/" + strconv.FormatInt(q.Recording, 10)
 	audience := s.audienceOf(context.Background(), q.ws, rec)
 	if q.Kind == "parts" {
 		path += "/parts"

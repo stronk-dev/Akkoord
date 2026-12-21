@@ -1,8 +1,0 @@
-[Couplet]
-Bas:
-G|-----|
-D|-----|
-A|-3---|
-E|---3-|
-C          G
-De stoep is net geveegd
