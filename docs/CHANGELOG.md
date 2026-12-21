@@ -6,6 +6,12 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migrations 0185 and 0186 add video to releases and scheduled premières.
+  Publishing requires a usable audio track and local ffmpeg and ffprobe.
+  See `docs/LIVE.md` for playback, delivery and withdrawal.
+- `GET /api/scene/live` returns performances the viewer may watch, with
+  channel and event filters for the Scene and calendar.
+
 - Migrations 0183 and 0184 add follower notices for musician streams and
   revocable public live and replay links. Public pages use a separate
   player at `/kijken/{key}`. See `docs/LIVE.md` for browser support.

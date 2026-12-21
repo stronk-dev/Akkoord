@@ -369,8 +369,7 @@ copy contains just the audio track. Creating one requires a usable audio
 stream and local ffmpeg and ffprobe. The video stays private if conversion
 fails. The download setting applies only to the audio.
 
-Signed-in release playback checks the audience rather than opening a tray
-URL. It uses the normal and low data video paths and the operator’s delivery
+Signed-in release playback checks the audience on the release itself. It uses the normal and low data video paths and the operator’s delivery
 choice. Public pages offer audio and link to the public viewer only while
 a Frameworks copy is playable. The viewing key belongs to this release
 alone. Opening the page does not request an edge. Playback and renewal
@@ -379,8 +378,7 @@ recheck the publisher page, permissions, rights and delivery object.
 ## Video premières
 
 Schedule a video release and select *Als première*. Akkoord prepares the
-same protected on-demand video as for an ordinary release. This is not a
-second broadcast. No new live stream, rendition, name, setlist or chat is
+same protected on-demand video as for an ordinary release. No new live stream, rendition, name, setlist or chat is
 sent to Frameworks. Preparation does not open access to listeners.
 
 The release clock and notifications match an audio première. *Meekijken*
