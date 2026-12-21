@@ -63,8 +63,8 @@ holding an instrument), *glance* (on stage or on the bus) or *desk* (at home
 with both hands). A hands-free journey that needs a single tap or key press
 in that moment fails, whatever its tap budget, so "one press per section"
 is a failure while the leader plays. A persona of [PERSONAS.md](PERSONAS.md)
-§2 or a step below with no path on master has a journey marked `none` with
-its reason; reach lists it as NONE on every run, so a gap stays visible
+§2 or a step below with no path on master has a journey marked `noPath` with
+a one-line reason. Reach prints each exclusion and its reason on every run, so a gap stays visible
 until a feature turns it into a measured journey. One §4 flow
 has no domain: the *Outside contributor* works in the repository
 (CONTRIBUTING.md), not in the app.
