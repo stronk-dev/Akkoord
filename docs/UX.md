@@ -311,7 +311,7 @@ plein moderator for escalation (2.17), providers (2.22).
 | 6. Stoppen | Shutdown per the terms; bands go read-only and download. | Over Akkoord; Beheer |
 
 **Measured by.** `adm-attention`, `adm-admission`, `adm-frameworks`, `adm-spotify`, `adm-agenda`, `adm-no-band`, `adm-requests`, `adm-request`, `adm-recover`, `adm-chain`, `adm-plan`, `adm-health`,
-`adm-backup`, `adm-policy-hosts`, `adm-machines`, `adm-machine-folders`, `adm-video-placement`, `adm-move-review`, `adm-storage`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
+`adm-backup`, `adm-policy-hosts`, `adm-machines`, `adm-machine-folders`, `adm-video-placement`, `adm-video-delivery`, `adm-move-review`, `adm-storage`, `adm-failed-jobs`, `adm-reports`, `adm-broadcast`, `adm-plein`,
 `adm-mediator`, `lid-report`; the operator's moments (K06): `adm-call-request`, `adm-call-report`,
 `adm-call-backup`, `adm-call-disk`, `adm-call-machine`. A linked owner checks Ik → Mijn machine (`machine-first`). Without a path yet (`none`): `adm-setup` (step 1), `adm-stop`
 (step 6), `nabestaand-often` (2.25), `minder-report`
