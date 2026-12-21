@@ -1078,10 +1078,12 @@ per release, plays per ISO week (the last 12 weeks shown, 53 kept). Nothing else
 place, device, referrer, follower name or comparison with other owners. Invallers and aanhang do
 not get the numbers. Numbers never appear on any page someone else can see, in a feed or in an
 export of another account. Built for bands (U29): the endpoint refuses everyone but a lid (403);
-Band → Bandpagina → Uitgaven (`/band/bandpagina#uitgaven`) shows the follower total, the plays this week, and per release the
-total, this week's plays and a strip of the last 12 weeks; Band's *Uitgaven* tile adds
-`week_plays` (`GET /api/band/overzicht`, lids) as "n keer beluisterd deze week" in a week with
-plays. No notice, push or digest line when a count moves.
+Band → Bandpagina → Uitgaven (`/band/bandpagina#uitgaven`) shows the follower total,
+this week's plays or downloads and per release the total, this week and a strip of the last
+12 weeks. A file start may be an automatic podcast download. Neither the chart nor its label
+claims that someone listened. Band's *Uitgaven* tile and the phone's Bandpagina row use
+`week_plays` (`GET /api/band/overzicht`, lids) only to show "nieuw" in a week with activity.
+No notice, push or digest line when a count moves.
 
 #### The public musician page
 
