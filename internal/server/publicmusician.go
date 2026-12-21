@@ -14,6 +14,16 @@ import (
 )
 
 func (s *server) publicCardRoutes(mux *http.ServeMux, lim *rateLimit) {
+	// Older app links could acquire the current band's prefix on focus.
+	// Send saved links back through the ordinary public visibility check.
+	mux.HandleFunc("GET /b/{band}/muzikant/{slug}", func(w http.ResponseWriter, r *http.Request) {
+		slug := r.PathValue("slug")
+		if !validSlug(slug) {
+			notFoundPage(w)
+			return
+		}
+		http.Redirect(w, r, "/muzikant/"+slug, http.StatusFound)
+	})
 	for _, suffix := range []string{"", "/photo", "/feed.rss", "/bericht/{pid}", "/r/{rid}", "/r/{rid}/audio", "/r/{rid}/download", "/r/{rid}/cover", "/r/{rid}/embed"} {
 		mux.HandleFunc("GET /muzikant/{slug}"+suffix, lim.wrap(s.pubMusician))
 	}
