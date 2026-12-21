@@ -4,7 +4,7 @@
 // menu. A small in-memory ring keeps the page's last errors, which a report
 // may include when the person ticks it; the server redacts again.
 import { t } from './i18n.ts';
-import { $, api, app, esc, toast, mascot } from './core.ts';
+import { $, api, app, formDialog, esc, toast, mascot } from './core.ts';
 import { icon } from './icons.ts';
 import { reauth } from './security.ts';
 import { clearOffline } from './offline.ts';
@@ -96,7 +96,7 @@ async function deleteAccount() {
   const r = await api<{ last_lid: LastLid[]; bands?: FarewellBand[] }>('GET', '/api/account/delete');
   if (!r.ok) { toast('Dat lukte niet. Controleer je verbinding.', 5000, 'shake'); return }
   const last = r.j.last_lid, bands = r.j.bands ?? [];
-  const d = document.createElement('dialog');
+  const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg'; d.id = 'delDlg'; d.setAttribute('aria-labelledby', 'delH');
   const lastHtml = last.length ? `<div class="msgbox" id="delLast" role="alert"><p>${icon('warn')} Je bent het laatste <b>lid</b> van ${last.map(b => `<b>${esc(b.name)}</b>`).join(', ')}.</p>
       <p class="small">Een band heeft een lid nodig om te beheren. Maak eerst iemand anders lid onder Band → Leden${last.some(b => b.others) ? '' : ' (je bent er nu alleen)'}. Of laat de band alleen-lezen worden: wat er staat blijft leesbaar en te downloaden, maar niemand kan nog iets veranderen of uitnodigen tot het beheer hem weer openzet.</p>
@@ -125,7 +125,7 @@ async function deleteAccount() {
     for (const x of c.parentElement!.querySelectorAll<HTMLButtonElement>('[data-ink]')) { x.classList.toggle('on', x === c); x.setAttribute('aria-checked', String(x === c)) }
   });
   const end = () => { if (d.open) d.close(); d.remove() };
-  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { void surface.dismiss() };
   d.onclose = () => d.remove();
   f.onsubmit = async e => {
     e.preventDefault();
@@ -146,7 +146,7 @@ async function deleteAccount() {
     sessionStorage.setItem('akkoord.hello', 'Je account is verwijderd. Bedankt voor het samen spelen.');
     location.assign('/liedjes');
   };
-  d.showModal();
+  const surface = show();
   word.focus();
 }
 
@@ -154,7 +154,7 @@ async function deleteAccount() {
 export async function reportProblem() {
   if (!app.me) { toast('Log eerst in om een probleem te melden.'); return }
   const errs = lastErrors().map(redactedError), route = redactedRoute(), size = screenSize();
-  const d = document.createElement('dialog');
+  const { dialog: d, show } = formDialog('ask');
   d.className = 'dlg'; d.id = 'probDlg'; d.setAttribute('aria-labelledby', 'probH');
   d.innerHTML = `<form method="dialog"><h2 id="probH">${icon('flag')}<span>Probleem melden</span></h2>
     <p class="small">Je melding gaat naar de beheerder van deze server. Schrijf geen songteksten of berichten van anderen over.</p>
@@ -167,7 +167,7 @@ export async function reportProblem() {
   document.body.append(d);
   const f = d.querySelector('form')!;
   const end = () => { if (d.open) d.close(); d.remove() };
-  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { void surface.dismiss() };
   d.onclose = () => d.remove();
   f.onsubmit = async e => {
     e.preventDefault();
@@ -179,6 +179,6 @@ export async function reportProblem() {
     end();
     toast('Verstuurd naar de beheerder. Dank je!', 5000, 'nod');
   };
-  d.showModal();
+  const surface = show();
   $('probNote').focus();
 }
