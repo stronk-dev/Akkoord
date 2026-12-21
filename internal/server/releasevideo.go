@@ -143,6 +143,14 @@ func (s *server) publicReleaseVideo(r *http.Request, c releaseCtx, page *pubRele
 		return
 	}
 	page.IsVideo = true
+	if now := s.now().UnixMilli(); c.x.PremiereLive(now) {
+		page.Premiere = true
+		// The public page has no script. A media fragment also lets audio-only
+		// visitors join from the current position when they open this page.
+		if page.Audio != "" {
+			page.Audio += fmt.Sprintf("#t=%.3f", float64(now-c.x.CreatedAt)/1000)
+		}
+	}
 	key := s.st.ReleaseVideoKey(r.Context(), c.x.ID)
 	if key != "" {
 		if _, ok := s.publicLiveFor(r, key); ok {
@@ -181,5 +189,5 @@ func (s *server) releasedVideo(ctx context.Context, key string, acct int64) (sto
 	if err != nil {
 		return zero, false
 	}
-	return store.PublicLive{Key: key, Title: x.Title, Date: x.Day, Replay: true, Parts: 1, Workspace: x.Band, Owner: x.Account, Media: x.MediaID, VideoAudience: v.Audience()}, true
+	return store.PublicLive{Key: key, Title: x.Title, Date: x.Day, Replay: true, Parts: 1, Workspace: x.Band, Owner: x.Account, Media: x.MediaID, VideoAudience: v.Audience(), PremiereStart: x.CreatedAt, PremiereUntil: x.PremiereUntil}, true
 }

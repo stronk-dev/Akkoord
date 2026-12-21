@@ -11,11 +11,11 @@ async function click(p,selector) {
   if (!await present(p,selector)) throw Error('Not visible '+selector+' at '+await p.ev('return location.pathname'));
   await p.click(selector);
 }
-export async function clip(p,scope,label,color) {
+export async function clip(p,scope,label,color,duration=1) {
   const selector=scope+' input[type=file]';
   if (!await present(p,selector)) throw Error('No video picker at '+scope);
-  const data = execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=c='+color+':size=320x180:rate=15:duration=1',
-    '-f','lavfi','-i','sine=frequency=315:duration=1','-c:a','aac','-c:v','libx264','-pix_fmt','yuv420p','-movflags','frag_keyframe+empty_moov','-f','mp4','-']).toString('base64');
+  const data = execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=c='+color+':size=320x180:rate=15:duration='+duration,
+    '-f','lavfi','-i','sine=frequency=315:duration='+duration,'-c:a','aac','-c:v','libx264','-pix_fmt','yuv420p','-movflags','frag_keyframe+empty_moov','-f','mp4','-']).toString('base64');
   await p.ev(`const i=document.querySelector('${selector}'),d=new DataTransfer();
     d.items.add(new File([Uint8Array.from(atob('${data}'),c=>c.charCodeAt(0))],'${label}.mp4',{type:'video/mp4'}));
     i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}))`);
@@ -29,7 +29,7 @@ export async function releaseClip(p,row,id,person=false,outside=false) {
   const selector=row+' [data-archive-action=release]';
   await click(p,selector);
   if (!await present(p,'#relDlg[open] [name=title]')) throw Error('Video editor missing');
-  check(await p.ev(`const d=document.querySelector('#relDlg');return !d.querySelector('[name=premiere]')&&
+  check(await p.ev(`const d=document.querySelector('#relDlg');return !!d.querySelector('[name=premiere]')&&!d.querySelector('[name=premiere]').checked&&
     d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().right<=innerWidth+1&&
     !d.querySelector('[name=own]').checked&&d.querySelector('[name=aud][value=public]').disabled`),'release editor fits and keeps covers signed in');
   if (outside) {

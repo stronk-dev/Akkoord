@@ -113,7 +113,7 @@ const JOBS = {
   crew:           { est: 12, setup: c => [c.newBand('De Wolven'), c.newBand('Koperkapel')] },
   tiers:          { est: 37, setup: c => [c.newBand('Tierband')] },
   profile:        { est: 40, setup: c => [c.newBand('Profielband'), c.direct(1), c.newBand('Andereband')] },
-  premiere:       { est: 35, setup: c => [c.newBand('Windlicht'), c.newBand('Zuid'), c.newBand('West'), c.db] },
+  premiere:       { est: 65, server: ['-fake-frameworks'], setup: c => [c.newBand('Windlicht'), c.newBand('Zuid'), c.newBand('West'), c.db, c.bin] },
   // A band release (releases.go): band 1 releases, band 2 looks on, band 3 is blocked.
   release:        { est: 35, setup: c => [c.newBand('Uitgaveband'), c.direct(1), c.newBand('Buurband'), c.newBand('Blokband')] },
   // The band's own numbers (numbers.go): band 1 releases, band 2 listens and follows; an invaller and aanhang see nothing.
