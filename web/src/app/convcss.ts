@@ -164,17 +164,28 @@ button.cvctitle{color:inherit;font-size:15px}
 .tkmain>header .tkback{display:none}
 .tkmain>header .tkadd{display:none}
 .tkpanel{max-width:820px;width:100%;display:grid;gap:10px;align-content:start}
-#tConv.tkpanel{max-width:none}
+#tConv.tkpanel,#talkIndex.tkpanel{max-width:none}
+#talkIndex{container:inbox / inline-size;grid-template-columns:minmax(0,1fr)}
+#talkIndex>.jcard{grid-template-columns:minmax(0,1fr)}
 .tkpanel h3{margin:10px 0 0;display:flex;gap:8px;align-items:center}
 .tkcards{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .jdrow.tkix{display:grid;grid-template-columns:36px minmax(0,1fr);justify-content:stretch;align-items:start;gap:10px;padding:10px 0}
 .tkix>.av,.tkixic{width:36px;height:36px}.tkixic{display:grid;place-items:center;border-radius:50%;background:var(--line);color:var(--mut)}
-.tkixm{display:grid;gap:2px;min-width:0}.tkixt{display:flex;align-items:baseline;gap:8px;min-width:0}
+.tkixm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;min-width:0}
+.tkixl,.tkixm>small{grid-column:1/-1}
+.tkixt{display:flex;align-items:baseline;gap:8px;min-width:0}
 .tkixt>b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tkix.unread .tkixt>b{font-weight:800}
-.tkixt time{margin-left:auto;flex:none;font-variant-numeric:tabular-nums}.tkix.unread .tkixt time{color:var(--accent-text);font-weight:700}
+.tkixm time{font-variant-numeric:tabular-nums}.tkix.unread time{color:var(--accent-text);font-weight:700}
 .tkixn{flex:none;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--action);color:#fff;font-size:12px;line-height:20px;text-align:center;font-variant-numeric:tabular-nums}
 .tkixl{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tkix:not(.unread) .tkixl{color:var(--mut)}
 .jdrow.tkix small{margin-top:0}
+@container inbox (min-width:820px){
+  .tkixm{grid-template-columns:minmax(0,34%) minmax(0,1fr) auto;column-gap:20px;align-items:center}
+  .tkixm>small{grid-column:1;grid-row:2}
+  .tkixl{grid-column:2;grid-row:1/3}
+  .tkixm time{grid-column:3;grid-row:1/3}
+  .tkixm:not(:has(.tkixl)) .tkixt,.tkixm:not(:has(.tkixl))>small{grid-column:1/3}
+}
 .plcard .plact{display:inline-flex;gap:4px;align-items:center}.plcard.unread .plact{color:var(--accent-text);font-weight:700}
 .plcard .tklast{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .plcard p{margin:2px 0}.plcard .grow>a,#plRustLink a{color:var(--accent-text);text-underline-offset:3px}
