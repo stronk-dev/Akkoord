@@ -828,8 +828,8 @@ web/src/app/editor.ts            conflict
 web/src/app/songs.ts             conflict
 test/e2e/songroles.mjs            SELF
 internal/server/songroles.go      songroles practice
-internal/store/songroles.go       songroles practice
-web/src/app/songroles.ts          songroles practice
+internal/store/songroles.go       songroles practice datarights
+web/src/app/songroles.ts          songroles practice datarights
 web/src/app/roleicon.ts           songroles practice band availability bezetting
 internal/store/planner.go         songroles
 internal/store/versions.go        songroles
