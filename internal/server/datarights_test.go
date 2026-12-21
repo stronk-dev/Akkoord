@@ -367,7 +367,13 @@ func TestBandExport(t *testing.T) {
 	var v2 store.SongDoc
 	want(t, b.do("PUT", "/api/songs/"+itoa(song.ID), map[string]any{"body": "Title: Het lied\n\n[Couplet]\nG\ntweede versie\n", "base": song.Rev}, &v2), 200)
 	a.do("POST", "/api/setlists", map[string]any{"name": "Kerstset", "items": []any{}}, nil)
-	a.do("POST", "/api/planner/events", map[string]any{"day": "2027-01-10", "part": "avond", "kind": "optreden", "place": "De Kroeg"}, nil)
+	var event store.Event
+	want(t, a.do("POST", "/api/planner/events", map[string]any{"day": "2027-01-10", "part": "avond", "kind": "repetitie", "place": "De Kroeg"}, &event), 201)
+	want(t, a.do("PUT", "/api/planner/roles", map[string]any{"roles": []string{"zang"}}, nil), 200)
+	want(t, a.do("PUT", "/api/needs/profile", map[string]any{"rev": 0, "role": "zang", "items": store.SuggestNeeds("zang")}, nil), 200)
+	want(t, a.do("PUT", "/api/planner/events/"+itoa(event.ID)+"/needs", map[string]any{"rev": 0, "op": map[string]any{
+		"op": "extra", "item": map[string]any{"k": "overig", "l": "Congas"}, "member": meID(a),
+	}}, nil), 200)
 	shared := recordWith(t, a, "Gedeeld", mp3('s', 2000), true)
 	recordWith(t, b, "Privé van Bas", mp3('p', 2000), false)
 	ph := upload(t, a, "n2026-12-12__0", "foto1", photoJPEG(t, 40, 30, 1), nil)
@@ -386,6 +392,8 @@ func TestBandExport(t *testing.T) {
 		Revisions  []map[string]any
 		Setlists   []map[string]any
 		Events     []map[string]any
+		Profiles   []struct{ Profile string }            `json:"room_needs_profile"`
+		Needs      []struct{ Day, Part, Changes string } `json:"room_needs"`
 		Recordings []map[string]any
 		Media      []map[string]any
 	}
@@ -394,6 +402,15 @@ func TestBandExport(t *testing.T) {
 	}
 	if idx.Band["name"] != "Wolven" || len(idx.Members) != 4 || len(idx.Songs) != 1 || len(idx.Revisions) != 2 || len(idx.Setlists) != 1 || len(idx.Events) != 1 {
 		t.Fatalf("index: %+v", idx)
+	}
+	if len(idx.Profiles) != 1 || !strings.Contains(idx.Profiles[0].Profile, "zang") || len(idx.Needs) != 1 ||
+		idx.Needs[0].Day != "2027-01-10" || idx.Needs[0].Part != "avond" || !strings.Contains(idx.Needs[0].Changes, "Congas") {
+		t.Fatalf("room needs: %+v %+v", idx.Profiles, idx.Needs)
+	}
+	for _, key := range []string{"room_needs_profile", "room_needs"} {
+		if !strings.Contains(string(files["README.txt"]), "("+key+")") {
+			t.Errorf("missing %s in export guide", key)
+		}
 	}
 	head := files[idx.Songs[0]["file"].(string)]
 	if !strings.Contains(string(head), "tweede versie") {
