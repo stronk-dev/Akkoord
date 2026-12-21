@@ -119,7 +119,7 @@ try {
   await A.click('[data-a=playall]');
   check(await A.until("return stage.textContent.includes('107 bpm')"), 'offline Podium uses the packaged set tempo');
   check(await A.until(`return !document.getElementById('stage').hidden&&document.getElementById('stage').textContent.includes('lente')`, 8000), 'offline: Podium plays the first song');
-  check(await A.until(`return document.getElementById('stageQ').textContent.includes('volgende: Tweede ronde')`), 'offline: Podium knows the next song', await A.ev(`return document.getElementById('stageQ').textContent`));
+  check(await A.until(`return document.getElementById('stageSkip').getAttribute('aria-label').includes('Volgende: Tweede ronde')`), 'offline: Podium knows the next song', await A.ev(`return document.getElementById('stageQ').textContent`));
   await A.click('#stageX');
   await A.click('#lItems [data-i="2"] [data-a=play]');
   check(await A.until(`return !document.getElementById('stage').hidden&&document.getElementById('stage').textContent.includes('zomer')`, 8000), 'offline: Podium opens the second song');

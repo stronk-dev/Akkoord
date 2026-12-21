@@ -1,5 +1,14 @@
 [
   {
+    "id": "2026-12-21-beschikbaarheid",
+    "date": "2026-12-21",
+    "title": "Zes weken beschikbaarheid in één keer invullen",
+    "items": [
+      "Kies in Agenda bij Maand voor Meerdere dagen. Vul bijvoorbeeld alle dinsdagavonden in of sleep over je vakantiedagen.",
+      "Bekijk eerst wat er verandert. Na het opslaan kun je alles in één keer terugdraaien."
+    ]
+  },
+  {
     "id": "2026-12-21-podiumplan",
     "date": "2026-12-21",
     "title": "Van bezetting naar podiumplan",
@@ -60,7 +69,8 @@
     "title": "Een eigen partij op hetzelfde liedblad",
     "items": [
       "Kies bij Tab invoegen voor wie je de partij schrijft. Zo kun je een baslijn en een drumpartij onder hetzelfde refrein zetten.",
-      "Heb je een partij in dit liedje? Dan zie je je eigen partij meteen. De andere kun je erbij halen. Zonder toegewezen partij zie je alles."
+      "Op het blad en op Podium zie je je eigen partij. Is er nog niets aan je toegewezen? Dan volgt het blad je instrument. Je kunt de andere partijen er altijd bij halen.",
+      "Zet | HIT . . STOP | op de akkoordregel. Dan ziet iedereen dat je samen op tel één inzet en op tel vier stopt. Op Podium telt de klik door."
     ]
   },
   {

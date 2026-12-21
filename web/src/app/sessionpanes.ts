@@ -6,7 +6,6 @@ import type { Destination } from './sessionroute.ts';
 
 function songPanel():Destination['panel'] {
   if(!inspectorOpen())return;
-  if($('inspB').querySelector(':scope > [data-song-actions]'))return 'actions';
   if($('inspB').querySelector('#sRecs'))return 'sources';
 }
 function areas(d:Destination){
@@ -60,8 +59,8 @@ export function followLayout(d:Destination){
 }
 export function followPositions(d:Destination){
   // The song has mounted and its sources are bound to this version.
-  if(d.view==='song' && d.panel && d.panel!==songPanel() && !inspectorOpen()){
-    const button=$(d.panel==='actions'?'sInfo':'sRecBtn');
+  if(d.view==='song' && d.panel==='sources' && d.panel!==songPanel() && !inspectorOpen()){
+    const button=$('sRecBtn');
     if(!button.hidden){button.click();sharedPanel=songPanel()}
   }
   const align=()=>{

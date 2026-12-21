@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { instrumentFor, profileInstruments, type PartLite } from './instrumentfor.ts';
+import { instrumentFor, sheetParts, profileInstruments, type PartLite } from './instrumentfor.ts';
 
 const part = (label: string, instrument: string, ids: number[], offer = false): PartLite =>
   ({ label, instrument, state: ids.length ? 'assigned' : 'open', players: ids.map(id => ({ id, offer })) });
@@ -41,4 +41,15 @@ test('card and stand-in suggestions keep the fixed roles and never assume guitar
   assert.deepEqual(profileInstruments({ usual: ['bas', 'basgitaar', 'zang'], account: 'guitar' }), ['bas', 'zang']);
   assert.deepEqual(profileInstruments({ band: 'bass', usual: ['drums'], account: 'guitar' }), ['bas', 'drums']);
   assert.deepEqual(profileInstruments({ account: 'bass' }), ['bas']);
+});
+
+test('a stand-in sees their own instrument even if only drums have an assignment', () => {
+  const lineup = [part('Slagwerk', 'drums', [8])];
+  assert.deepEqual(sheetParts(BRAM, lineup, {band: 'bass'}, 'gitaar').mine, ['bas']);
+  assert.deepEqual(sheetParts(BRAM, lineup, {account: 'bass'}).mine, ['bas']);
+  assert.deepEqual(sheetParts(8, lineup, {band: 'bass'}).mine, ['Slagwerk','drums']);
+  assert.deepEqual(sheetParts(BRAM, lineup, {usual:['zang']}).mine, ['zang']);
+  assert.deepEqual(sheetParts(BRAM, lineup, {}, 'toetsen').mine, ['toetsen']);
+  assert.deepEqual(sheetParts(BRAM, lineup, {}, 'all').mine, []);
+  assert.equal(sheetParts(BRAM, lineup, {}).fallback, true);
 });

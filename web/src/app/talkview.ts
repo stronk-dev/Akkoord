@@ -13,7 +13,8 @@ import { batch } from './batch.ts';
 // (sceneview.ts calls showDirectory).
 // Every conversation renders with conv.ts; the server decides who sees what.
 
-import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, menu, modal, settings, setSetting, nav, type CtxItem } from './core.ts';
+import { $, esc, api, app, toast, arm, copy, inspector, closeInspector, on, here, band, full, bp, tier, menu, modal, settings, setSetting, nav, onCtx, type CtxItem } from './core.ts';
+import { contextLink } from './context.ts';
 import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
@@ -286,7 +287,7 @@ async function showInbox(main: HTMLElement) {
       const face = r.who && r.by ? avatar({ id: r.who, name: r.by.split(' · ')[0] }, 36) : `<span class="tkixic" aria-hidden="true">${icon(r.icon)}</span>`;
       const count = r.unread ? (r.dot ? `<b class="tkixn dot" aria-label="${tr('talk.new')}">${tr('talk.new')}</b>` : `<b class="tkixn" aria-label="${tr('talk.newCount', { n: r.unread })}">${r.unread > 99 ? '99+' : r.unread}</b>`) : '';
       const line = r.body ? `${r.by ? `${esc(r.by.split(' · ')[0])}: ` : ''}${esc(r.body.split('\n')[0])}` : r.by ? `${esc(r.by.split(' · ')[0])}` : '';
-      return `<a class="jdrow tkix${r.unread ? ' unread' : ''}" href="${esc(r.path)}">${face}<span class="tkixm"><span class="tkixt"><b>${esc(r.title)}</b>${count}</span><time class="small">${esc(shortWhen(r.at, now))}</time>
+      return `<a class="jdrow tkix${r.unread ? ' unread' : ''}" aria-keyshortcuts="Shift+F10" href="${esc(r.path)}">${face}<span class="tkixm"><span class="tkixt"><b>${esc(r.title)}</b>${count}</span><time class="small">${esc(shortWhen(r.at, now))}</time>
         ${line ? `<span class="small tkixl">${line}</span>` : ''}<small>${esc(r.audience)}</small></span></a>`;
     }).join('') || `<p class="small">${tr('talk.noneSelected')}</p>`;
     if (threads && !threads.ok) results.insertAdjacentHTML('beforeend',`<p class="small">${tr('talk.topicsFailed')}</p>`);
@@ -355,16 +356,34 @@ async function showConv(main: HTMLElement, id: number) {
  *  no Vandaag row, but an @mention or reply to you and a Mededeling still
  *  come through, as in a chat app); or Ook vermeldingen stil (only a
  *  Mededeling). The button says the current choice and opens the three. */
-const MUTE_LEVELS: [level: string, label: string, hint: string][] = [
-  ['', 'Meldingen', 'Zoals altijd: als iemand je noemt of je antwoordt'],
-  ['stil', 'Stil', 'Geen stip en geen rij op Vandaag; @vermeldingen en mededelingen komen wel door'],
-  ['quiet', 'Ook vermeldingen stil', 'Alleen een mededeling voor de band komt nog door'],
+const muteLevels = (): [level: string, label: string, hint: string][] => [
+  ['', tr('shell.noticesLabel'), tr('context.mentions')],
+  ['stil', tr('context.silent'), tr('context.silentHint')],
+  ['quiet', tr('context.quiet'), tr('context.quietHint')],
 ];
 const muteLevel = (c: { muted?: boolean; quiet?: boolean }) => c.quiet ? 'quiet' : c.muted ? 'stil' : '';
+const byChannel = (id: number) => [...chans, ...Object.values(spaceChans).flat()].find(x => x.id === id);
+function muteItems(id: number, now: string): CtxItem[] {
+  const c = byChannel(id);
+  const set = async (lv: string) => {
+    if (lv === now) return;
+    const muted = lv !== '', quiet = lv === 'quiet';
+    const r = await api('PUT', `/api/convs/${id}/muted`, { muted, quiet });
+    if (!r.ok) { toast(tr('context.failed')); return }
+    if (c) { c.muted = muted; c.quiet = quiet }
+    document.querySelector(`#tMute[data-id="${id}"]`)?.replaceWith(Object.assign(document.createElement('template'), { innerHTML: muteButton(c ?? { id, muted, quiet } as Chan) }).content);
+    refreshTalk(); drawSide();
+    const name = c?.title ?? tr('context.thisChannel');
+    toast(tr(quiet ? 'context.quieted' : muted ? 'context.silenced' : 'context.resumed', { name }), 4000, 'nod');
+  };
+
+  return muteLevels().map(([lv, label, hint]) => ({ label, hint, icon: lv ? 'belloff' : 'bell', on: lv === now, run: () => { void set(lv) } }));
+}
+
 function muteButton(c: Chan) {
-  const lv = muteLevel(c), [, label, hint] = MUTE_LEVELS.find(x => x[0] === lv)!;
-  const tip = `Meldingen van dit kanaal: ${label}. ${hint}.`;
-  return `<button class="sm" data-a="chmute" data-id="${c.id}" id="tMute" data-level="${lv}" aria-haspopup="menu" aria-pressed="${!!c.muted}" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${icon(c.muted ? 'belloff' : 'bell')}<span class="lbl"> ${lv === 'quiet' ? 'Helemaal stil' : label}</span></button>`;
+  const lv = muteLevel(c), [, label, hint] = muteLevels().find(x => x[0] === lv)!;
+  const tip = tr('context.channelTip', { label, hint });
+  return `<button class="sm" data-a="chmute" data-id="${c.id}" id="tMute" data-level="${lv}" aria-haspopup="menu" aria-pressed="${!!c.muted}" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${icon(c.muted ? 'belloff' : 'bell')}<span class="lbl"> ${esc(lv === 'quiet' ? tr('context.quietShort') : label)}</span></button>`;
 }
 
 // ---------- a 1-on-1 (Gesprekken) ----------
@@ -669,22 +688,9 @@ async function click(e: MouseEvent) {
       if (!r.ok) toast('Lukte niet.'); else showTalk();
     }); return;
     // The channel's ⋯: Hernoemen and Archiveren (or Terughalen), out of the way of reading and writing.
-    case 'chmute': {
-      const c = [...chans, ...Object.values(spaceChans).flat()].find(x => x.id === id), now = b.dataset.level ?? '';
-      const set = async (lv: string) => {
-        if (lv === now) return;
-        const muted = lv !== '', quiet = lv === 'quiet';
-        const r = await api('PUT', `/api/convs/${id}/muted`, { muted, quiet });
-        if (!r.ok) { toast('Lukte niet. Probeer het zo opnieuw.'); return }
-        if (c) { c.muted = muted; c.quiet = quiet }
-        document.getElementById('tMute')?.replaceWith(Object.assign(document.createElement('template'), { innerHTML: muteButton(c ?? { id, muted, quiet } as Chan) }).content);
-        refreshTalk(); drawSide();
-        const name = c?.title ?? 'dit kanaal';
-        toast(quiet ? `${name} staat helemaal stil: alleen mededelingen komen nog door.` : muted ? `${name} staat stil: @vermeldingen en mededelingen komen nog door.` : `Je krijgt weer meldingen van ${name}.`, 4000, 'nod');
-      };
-      menu(b, MUTE_LEVELS.map(([lv, label, hint]) => ({ label, hint, icon: lv ? 'belloff' : 'bell', on: lv === now, run: () => { void set(lv) } })), 'Meldingen van dit kanaal', 'end');
+    case 'chmute':
+      menu(b, muteItems(id, b.dataset.level ?? ''), tr('context.channel'), 'end');
       return;
-    }
     case 'chmore': {
       const on = b.dataset.on === '1', c = [...chans, ...Object.values(spaceChans).flat()].find(x => x.id === id);
       menu(b, [
@@ -983,6 +989,18 @@ async function openNotices() {
 
 export function initTalk() {
   convCss();
+  // The index combines private messages, channels, threads, recordings and
+  // public topics. Only an actual channel offers its notification controls.
+  const link = '#talkIndex a.tkix, .tkside a.tch[data-conv]';
+  onCtx($('vTalk'), t => {
+    const row = t.closest<HTMLAnchorElement>(link);
+    if (!row) return null;
+    const items = contextLink(row, tr('context.openChat'), 'chat');
+    const id = /\/overleg\/(\d+)$/.exec(row.pathname)?.[1];
+    const channel = id && byChannel(+id);
+    if (channel && !channel.archived_at) items.push('-', { label: tr('context.channel'), icon: 'bell', sub: muteItems(channel.id, muteLevel(channel)) });
+    return items;
+  }, () => tr('context.chat'), { sheet: true, pressWhen: t => !!t.closest(link) });
   onCounts(c => {
     counts = c; drawBell();
     if (!$('vTalk').classList.contains('active')) return;

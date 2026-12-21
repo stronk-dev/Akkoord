@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSong, type Section } from './parse.ts';
+import { parseSong, kantsOn, type Section } from './parse.ts';
 import { stageFit, stageHeader, paperFit } from './stage.ts';
 import { pairHtml, renderPages } from './render.ts';
 import { lineKeys, a4, fit, PRINT } from './layout.ts';
@@ -125,6 +125,27 @@ test('Scherm shares the opening column with two of four cycles even when the ver
   const changed = structuredClone(song.sections);
   changed[1].lines[6] = {kind: 'pair', chords: 'G7 C', lyric: 'De trein gaat naar huis'};
   assert.equal(stageFit(changed, wide, opts, false).blocks.filter(b => b.seq === 1).length, 1);
+});
+
+test('a verse shares a column at a complete cycle, with its annotation and source keys', () => {
+  const verse = 'C    G\nKijk over de brug\nF    C\nHet water zakt\n';
+  const frame = {width:1440, height:720, margin:18, gutter:32, headRows:3.2};
+  const fixed = {...opts, minFont:30, readable:35, maxFont:30, columns:[2,3]};
+  for (const [cycles, intro, expected] of [[3,1,[2,4]], [4,5,[2,6]], [5,3,[4,6]]] as const) {
+    const song = parseSong('[Intro]\n'+'F G C\n'.repeat(intro)+'[Couplet @0:12]\n'+
+      verse.repeat(cycles)+'>> zacht eindigen\n[Refrein]\n'+'Am   F\nBlijf even hier\n'.repeat(3)+'[Solo]\n'+'F G C\n'.repeat(5));
+    const fit = stageFit(song.sections, frame, fixed, false);
+    const parts = fit.blocks.filter(b=>b.seq===1);
+    assert.deepEqual([fit.pages, fit.columns, fit.font], [1,3,30]);
+    assert.deepEqual(parts.map(b=>b.section.lines.length), expected);
+    assert.deepEqual(parts.map(b=>b.section.name), ['Couplet','Couplet (vervolg)']);
+    assert.deepEqual(parts.map(b=>b.at), [12,undefined]);
+    assert.deepEqual(parts.flatMap(b=>b.keys!), lineKeys(song.sections[1].lines));
+    assert.equal(kantsOn.get(parts[1].section.lines.at(-1)!)?.[0].text, 'zacht eindigen');
+    const html = renderPages(song,fit,frame,fixed,'px',{flow:fit.flow});
+    assert.equal((html.match(/data-seq="1"/g) ?? []).length, 2);
+    assert.match(html,/Couplet \(vervolg\)/);
+  }
 });
 
 test('print continues an oversized unbroken verse without blank or clipped pages', () => {

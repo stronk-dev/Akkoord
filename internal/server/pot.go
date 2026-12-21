@@ -446,7 +446,7 @@ func (s *server) deleteSharedCost(w http.ResponseWriter, r *http.Request) {
 
 // ---------- shared rehearsal rooms ----------
 //
-//	GET    /api/rooms                         lid, invaller: the band's rooms
+//	GET    /api/rooms?day=                    lid, invaller: rooms, with slots if a day is given
 //	POST   /api/rooms                         lid: {name, rent (cents a month), note}
 //	POST   /api/rooms/join                    lid: {code} (from a lid of a member band)
 //	GET    /api/rooms/{id}?from=&to=          lid, invaller: bands, shares, bookings with conflicts
@@ -486,7 +486,12 @@ func (q *roomReq) clean() string {
 }
 
 func (s *server) listRooms(w http.ResponseWriter, r *http.Request) {
-	rs, err := s.st.Rooms(r.Context(), member(r))
+	day := r.URL.Query().Get("day")
+	if day != "" && !validDay(day) {
+		writeErr(w, http.StatusBadRequest, "day must be YYYY-MM-DD")
+		return
+	}
+	rs, err := s.st.RoomsOn(r.Context(), member(r), day)
 	if err != nil {
 		serverErr(w, err)
 		return

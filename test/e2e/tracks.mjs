@@ -4,6 +4,7 @@
 // Origineel can never be shared into a space with another band (the server refuses; the app offers no
 // button).
 // usage: node test/e2e/tracks.mjs <baseURL> <invite (band A)> <invite (band B)>
+import { sources } from './song-actions.mjs';
 import { page as newPage, check, finish } from './cdp.mjs';
 const [BASE, INV1, INV2] = process.argv.slice(2);
 const path = `location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
@@ -28,7 +29,7 @@ try {
   const openPanel = async () => {
     await A.go(`/liedjes/${song}`);
     await A.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden`, 8000);
-    await A.click('#sRecBtn');
+    await sources(A);
     return A.until(`return document.querySelector('#sRecs .sporen')`, 8000);
   };
   check(await openPanel(), 'the song\'s Opnames panel has a Sporen section');

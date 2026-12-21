@@ -43,6 +43,7 @@ web/brand/**                    ALL
 web/fonts/**                    ALL
 web/src/app/core.ts             ALL
 web/src/app/main.ts             ALL
+web/src/app/context.ts          walkthrough bands gesprek agenda practice recordings songrecs availability band pen pleinen sessies
 web/src/app/icons.ts            ALL
 web/src/app/live.ts             ALL
 web/src/app/presencepure.ts     ALL
@@ -92,6 +93,9 @@ internal/dbbackup/**            backups
 web/src/app/adminbackup.ts      backups
 test/e2e/fakemachine.mjs        jobs machines
 internal/server/machines.go     machinelink machines backups
+internal/server/machinefolders.go machinelink machines catworker backups
+internal/store/machinefolders.go machinelink machines catworker backups
+internal/db/migrations/0160_machine_folders.sql machinelink machines catworker backups
 internal/store/machines.go      machinelink machines catworker
 web/src/app/adminmachines.ts    machinelink machines catworker jobs workerjobs bestanden admin backups
 internal/server/machinesview.go machines machinelink workerjobs admin backups
@@ -142,7 +146,9 @@ test/e2e/reach-moment.test.mjs  NONE
 test/e2e/reach-plan.mjs         reach
 test/e2e/reach-plan.test.mjs    NONE
 test/e2e/*.mjs                  SELF
+test/e2e/song-actions.mjs       bands embed followset gig import journeys judge kant nightpage overleg pen played player practice recordings review samples signedout songrecs sources spotify tracks tracksplay
 test/e2e/menus.mjs              bands walkthrough
+test/e2e/scene-check.mjs        moments prikbord jam pleinen
 test/e2e/mobile-overlays.mjs    review
 
 # ---- sign-in, accounts, bands, members ----------------------------------------
@@ -266,8 +272,20 @@ web/src/app/songs.ts            aanvullentab sources import
 web/src/app/aanvullen.ts        sources import
 web/src/app/bronnen.ts          sources
 test/e2e/aanvullentab.mjs       SELF
+test/e2e/tabsheet.mjs           SELF
+web/src/song/tabcard.ts         tabsheet tabedit aanvullentab
+web/src/app/editor.ts           tabsheet
+web/src/app/songs.ts            tabsheet
+web/src/app/chordpro.ts         tabsheet
+web/src/app/tabedit.ts          tabsheet
+web/src/song/tabpaste.ts        tabsheet
+web/src/song/render.ts          tabsheet
+web/src/song/staff.ts           tabsheet
 web/src/app/tabedit.ts          tabedit
-web/src/app/lanefold.ts         tabedit songs editview align anchor
+web/src/song/partview.ts        tabedit songs layout gig kant widescreen
+web/src/app/lanefold.ts         tabedit songs editview align anchor tabsheet
+web/src/song/partedit.ts        tabedit tabsheet anchor align editview
+test/e2e/editor-ui.mjs          tabedit tabsheet align review aanvullentools aanvullentab
 web/src/song/lanes.ts           tabedit instruments layout gig songs kant lesbrief review
 web/src/song/laneops.ts         tabedit songs history
 internal/samples/**             samples
@@ -275,7 +293,7 @@ internal/server/samples.go      samples
 internal/store/samples.go       samples
 web/src/app/sheetdrag.ts        songs align anchor kant pen
 web/src/app/kantbar.ts          kant songs editview
-web/src/app/secbar.ts           kant songs editview aanvullen practice reeks
+web/src/app/secbar.ts           kant songs editview aanvullen aanvullentools practice reeks align pen reach
 web/src/app/uitlijnen.ts        align songs import
 web/src/app/chordpro.ts         songs import
 web/src/app/import.ts           import align gig sources
@@ -445,7 +463,7 @@ internal/server/parts.go        partijen
 internal/server/partstorage.go  partijen jobs
 internal/server/fakeparts.go    partijen
 internal/store/parts.go         partijen jobs
-web/src/app/recparts.ts         partijen jobs plans
+web/src/app/recparts.ts         partijen jobs plans procview
 web/src/app/partpolicy.ts       jobs
 internal/server/parts_policy.go jobs partijen
 internal/store/parts_policy.go  jobs partijen
@@ -476,7 +494,17 @@ web/src/app/reccomments.ts      recordings songrecs nightpage
 web/src/app/takepills.ts        recordings recedit search social songrecs nightpage
 web/src/app/media.ts            photos recordings songrecs nightpage procview
 web/src/app/mediapure.ts        photos nightpage videozuinig
-test/e2e/video-zuinig.mjs       videozuinig
+test/e2e/video-zuinig.mjs       videozuinig videoplacement
+test/e2e/video-placement.mjs    videoplacement
+internal/db/migrations/0161_video_placement.sql videoplacement machines machinelink photos videozuinig
+internal/store/videoplacement.go videoplacement machines machinelink photos
+internal/store/videocache.go    videoplacement videozuinig photos workerjobs
+internal/server/videoplacement.go videoplacement machines machinelink
+web/src/app/adminvideo.ts       videoplacement machines
+web/src/app/adminmachines.ts    videoplacement
+internal/server/media.go        videoplacement
+internal/store/mediacopies.go   videoplacement
+internal/server/mediaplace.go   videoplacement
 web/src/app/media.ts            videozuinig
 web/src/app/ik.ts               videozuinig
 internal/mediaproc/video.go     videozuinig
@@ -533,7 +561,7 @@ internal/server/workjobs.go     workerjobs jobs recordings recnoff
 internal/server/workjobs_test.go NONE
 internal/server/procview.go     procview recordings photos bestanden
 internal/server/procview_test.go NONE
-web/src/app/work.ts             procview recordings photos
+web/src/app/work.ts             procview recordings photos partijen
 web/src/app/work.test.ts        NONE
 internal/store/jobplacement.go  workerjobs jobs machines bestanden machinelink procview backups
 internal/store/jobplacement_test.go NONE
@@ -565,6 +593,8 @@ test/e2e/pleinen.mjs            SELF
 # ---- planner, availability, overleg, talk ------------------------------------
 web/src/app/planner.ts          availability overleg played band tiers social practice recordings songrecs nightpage jam gig editview wbw invaller widescreen offlinenext walkthrough
 web/src/app/agenda.ts           overleg availability tiers
+web/src/app/availability*.ts    availability agenda tiers reach
+internal/store/availabilityrange.go availability agenda tiers reach
 web/src/app/demaat.ts           agenda availability afspraak sessies widescreen reach
 web/src/app/repetitie.ts        overleg availability walkthrough
 web/src/app/quorum.ts           overleg availability played social compleet
@@ -662,9 +692,9 @@ internal/pot/**                 pot
 internal/server/pot.go          pot
 internal/store/pot.go           pot
 internal/store/sharedcost.go    pot
-internal/store/rooms.go         pot
+internal/store/rooms.go         pot tiers needs gear afspraak
 web/src/app/pot.ts              pot wbw
-web/src/app/potrooms.ts         pot
+web/src/app/potrooms.ts         pot tiers needs gear afspraak journeys availability
 web/src/app/potmoney.ts         pot wbw
 
 # ---- Wie betaalde wat (DESIGN §10.7) -------------------------------------------
@@ -901,6 +931,8 @@ web/src/app/reminders.ts         notify
 
 # Occurrence tempo, synchronised click and sheet geometry
 web/src/song/tempo.ts              tempo
+web/src/song/rhythm.ts             tempo songs layout gig play kant review reach
+testdata/rhythm.json               NONE
 web/src/app/sethints.ts           tempo
 web/src/app/setlists.ts           tempo
 internal/server/setlists.go       tempo
@@ -1369,6 +1401,8 @@ internal/store/ownrec.go         ownrec lineup bandclose datarights
 internal/server/ownrec.go        ownrec bandclose datarights
 internal/server/ownrec_test.go   NONE
 web/src/app/ikopnames.ts         ownrec profile reach
+web/src/app/ownlibrary.ts        ownrec profile reach
+web/src/app/ownlibrary.test.ts   NONE
 test/e2e/ownrec.mjs              SELF
 web/src/app/ik.ts                ownrec
 web/src/app/ikoverzicht.ts       ownrec
