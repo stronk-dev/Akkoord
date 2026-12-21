@@ -68,6 +68,9 @@ test('a consent proposal is not a majority vote and remains in the proposal filt
   assert.equal(decisionLabel(done,101),'Gestopt na bezwaar');
   assert.equal(decisionLabel({...done,decision:{...done.decision!,method:'reject'}},101),'Afgewezen');
   assert.deepEqual(filterThreads([done,th({}),t],'voorstellen'),[t,done]);
+  const changed=th({...done,decision:{...done.decision!,state:'applied',change:{kind:'key',before:'C',after:'Bb'}}});
+  assert.equal(decisionLabel(changed),'Voorstel toegepast');
+  assert.equal(decisionLabel({...done,decision:{...done.decision!,state:'applied'}}),'Bezetting bijgewerkt');
 });
 
 test('tally: words and counts per choice, plus who has not voted on an open proposal', () => {

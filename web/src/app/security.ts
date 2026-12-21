@@ -12,7 +12,7 @@ import { createPasskey, getAssertion, passkeysHere, deviceName } from './passkey
 import { openSecondWay } from './secondway.ts';
 
 export interface Passkey { id: number; name: string; synced: boolean; created: number; last_used?: number }
-export interface Acc { recovery: boolean; username?: string; password?: number; passkeys: Passkey[]; fresh?: number; first?: boolean; second_way?: SecondWay; recovering?: boolean }
+export interface Acc { recovery: boolean; devices?: unknown[]; username?: string; password?: number; passkeys: Passkey[]; fresh?: number; first?: boolean; second_way?: SecondWay; recovering?: boolean }
 export interface Reclaim {
   id: number; state: string; side: 'lid' | 'old' | 'new' | 'peer'; band?: string; band_slug?: string; member?: number; member_name: string;
   started_by?: string; approvals?: { name: string; at: number }[]; need?: number; created: number; code_until?: number; redeemed?: number; due?: number;
@@ -104,10 +104,16 @@ export const recoveryGuide = (setup = false) => [
   t('login.recoverLast'),
 ].filter(Boolean).join(' ');
 
+// The account indicator follows sign-in changes without another fetch.
+type SigninState = { recovery: boolean; second_way: boolean; devices: number };
+let updateSignin: ((state: SigninState) => void) | undefined;
+export function onSigninState(update: (state: SigninState) => void) { updateSignin = update }
+
 /** account.ts calls this with /api/account. */
 export async function drawSignin(a: Acc) {
   acc = a;
   if (!document.getElementById('aSignin')) return;
+  if (a.devices && a.second_way) updateSignin?.({ recovery: a.recovery, second_way: a.second_way.ok, devices: a.devices.length });
   const pk = await serverPasskeys();
   const box = document.getElementById('aSignin'); // after the await: the page may have been redrawn
   if (!box) return;
@@ -258,7 +264,7 @@ function alertText(a: Alert): string {
     case 'admin_granted': return `Je account is nu <b>beheerder van deze server</b> (door ${esc(a.detail)}). Was jij dit niet? Vraag een andere beheerder het in te trekken en log onbekende apparaten uit.`;
     case 'admin_revoked': return `Je account is geen beheerder van deze server meer (door ${esc(a.detail)}).`;
     case 'admin_changed': return `Beheer van deze server: ${esc(a.detail)}.`;
-    case 'contact_request': return `Nieuw contactverzoek van <b>${esc(a.detail)}</b>. Accepteren, negeren of blokkeren doe je onder Ik → Instellingen → Privacy.`;
+    case 'contact_request': return `Nieuw contactverzoek van <b>${esc(a.detail)}</b>. Bekijk het bericht in Alle gesprekken.`;
     case 'mod_action': return esc(a.detail);
     case 'server_shutdown': return esc(a.detail); // the server stops: the reminders to download (shutdown.go)
     case 'mail_added': return `Er is een e-mailadres bevestigd voor je account (${esc(a.detail)}).`;
@@ -334,7 +340,7 @@ function drawBanner() {
     ${a.kind === 'recover_admin' ? `<button data-go="/beheer?tab=mensen" data-seen="${mine}">Naar Beheer</button>` : ''}
     ${a.kind === 'reclaim_done' && a.reclaim?.side === 'new' ? `<button data-go="${a.reclaim.band_slug ? '/b/' + esc(a.reclaim.band_slug) : ''}/band" data-seen="${mine}">Naar Band</button>` : ''}
     ${a.kind === 'reclaim_ask' ? `<button data-go="${a.reclaim?.band_slug ? '/b/' + esc(a.reclaim.band_slug) : ''}/band/leden" data-seen="${mine}">Naar Leden</button>` : ''}
-    ${a.kind === 'contact_request' ? `<button class="pri" data-go="/ik/privacy" data-seen="${mine}">Bekijken</button>` : ''}
+    ${a.kind === 'contact_request' ? `<button class="pri" data-go="/overleg/inbox#pvIn" data-seen="${mine}">Bekijken</button>` : ''}
     ${a.kind === 'mail_recovered' ? `<button class="pri" data-go="/ik/account" data-seen="${mine}">Mijn apparaten</button>` : ''}
     ${rest.length ? `<button data-seen="${[a.id, ...rest.map(x => x.id)].join(',')}" data-all>Alles gezien (${rest.length + 1})</button>` : ''}
     <button data-seen="${mine}">${stop ? 'Later' : 'Gezien'}</button></div></div>`;

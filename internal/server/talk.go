@@ -890,7 +890,7 @@ func (s *server) vote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if t.Decision != nil && t.Decision.State == "applied" {
-		s.hub.publish(member(r).Workspace.ID, liveEvent{Type: "changed", Topic: "songroles", Path: "/api/songroles"})
+		s.decisionChanged(member(r).Workspace.ID, t.Decision)
 	}
 	s.pingConv(r, t)
 	writeJSON(w, http.StatusOK, t)

@@ -16,6 +16,8 @@ import (
 // Decision is the public part of an internal proposal. The inverse operation
 // and revision guards never come from the client.
 type Decision struct {
+	Change     *ChangeSummary `json:"change,omitempty"`
+	pick       decisionTake
 	Review     int64            `json:"review"`
 	Volunteers []int64          `json:"volunteers,omitempty"`
 	Method     string           `json:"method,omitempty"`
@@ -30,7 +32,8 @@ type Decision struct {
 	Muted      bool             `json:"muted"`
 }
 type decisionRecord struct {
-	Revision             int64 // Increment for every response, even within the same millisecond.
+	Change               *changeRecord `json:",omitempty"`
+	Revision             int64         // Increment for every response, even within the same millisecond.
 	Volunteers           []int64
 	Method               string // deadline, unanimous, apply or reject
 	DecidedBy, DecidedAt int64
@@ -134,7 +137,7 @@ func (s *Store) ProposePart(ctx context.Context, m Member, q PartProposal) (Conv
 		}
 		// The editor links one pending discussion per scope, even after a direct edit.
 		var duplicate bool
-		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM conversations WHERE workspace_id=? AND song_id=? AND version_id IS nullif(?,0) AND setlist_id IS nullif(?,0) AND event_id IS nullif(?,0) AND decision_state='pending')`, m.Workspace.ID, t.Song, t.Version, t.Set, t.Event).Scan(&duplicate); err != nil {
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM conversations WHERE workspace_id=? AND song_id=? AND version_id IS nullif(?,0) AND setlist_id IS nullif(?,0) AND event_id IS nullif(?,0) AND decision_kind IS NULL AND decision_state='pending')`, m.Workspace.ID, t.Song, t.Version, t.Set, t.Event).Scan(&duplicate); err != nil {
 			return err
 		}
 		if duplicate {
@@ -296,12 +299,18 @@ func (s *Store) DecisionAction(ctx context.Context, m Member, id int64, action s
 			if err = json.Unmarshal([]byte(raw), &d); err != nil {
 				return err
 			}
-			p, err := decisionPlan(ctx, tx, m, d.Target)
-			if err != nil {
-				return err
-			}
-			if err = p.change(ctx, tx, m, p.resolve(d.Target), d.Undo); err != nil {
-				return err
+			if d.Change != nil {
+				if err = d.Change.apply(ctx, tx, m, d.Target, true); err != nil {
+					return err
+				}
+			} else {
+				p, err := decisionPlan(ctx, tx, m, d.Target)
+				if err != nil {
+					return err
+				}
+				if err = p.change(ctx, tx, m, p.resolve(d.Target), d.Undo); err != nil {
+					return err
+				}
 			}
 			_, err = tx.ExecContext(ctx, `UPDATE conversations SET last_at=?1,decision_at=?1,closed_at=?1,closed_by=?2,outcome='closed',decision_state='undone' WHERE id=?3`, at, m.ID, id)
 			return err
@@ -318,6 +327,8 @@ func (s *Store) DecisionAction(ctx context.Context, m Member, id int64, action s
 type DecisionUpdate struct {
 	ID, Workspace int64
 	Applied       bool
+	Kind          string
+	Target        SongRoleTarget
 }
 
 // ResolveDecisions is safe to repeat across restarts and concurrent workers.
@@ -411,8 +422,13 @@ func resolveDecision(ctx context.Context, tx *sql.Tx, id, at int64, method strin
 	}
 	state, outcome := "blocked", "closed"
 	if method != "reject" && (!objection || method == "apply") {
-		p, err := decisionPlan(ctx, tx, author, d.Target)
-		if err == nil {
+		var p rolePlan
+		if d.Change != nil {
+			err = activeLid(ctx, tx, author)
+			if err == nil {
+				err = d.Change.apply(ctx, tx, writer, d.Target, false)
+			}
+		} else if p, err = decisionPlan(ctx, tx, author, d.Target); err == nil {
 			r := p.resolve(d.Target)
 			base := d.Base
 			if base != r.Base && d.PartBase != "" && d.PartBase == p.decisionBase(r, d) {
@@ -428,6 +444,10 @@ func resolveDecision(ctx context.Context, tx *sql.Tx, id, at int64, method strin
 		case err != nil:
 			return u, err
 		default:
+			if d.Change != nil {
+				state, outcome = "applied", "applied"
+				break
+			}
 			var next rolePlan
 			if err = next.load(ctx, tx, writer, d.Target); err != nil {
 				return u, err
@@ -438,10 +458,18 @@ func resolveDecision(ctx context.Context, tx *sql.Tx, id, at int64, method strin
 			state, outcome = "applied", "applied"
 		}
 	}
+	if x := d.Change; x != nil {
+		u.Kind = x.Summary.Kind
+		x.Lines, x.Insert, x.NextSet = nil, "", nil
+		if state != "applied" {
+			x.PriorSet, x.Grip, x.OldGrip = nil, nil, nil
+		}
+	}
 	b, err := json.Marshal(d)
 	if err != nil {
 		return u, err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE conversations SET last_at=?1,decision_at=?1,closed_at=?1,decision_state=?2,outcome=?3,decision_json=?4,closed_by=nullif(?5,0) WHERE id=?6`, at, state, outcome, string(b), d.DecidedBy, id)
-	return DecisionUpdate{id, author.Workspace.ID, state == "applied"}, err
+	u.ID, u.Workspace, u.Applied, u.Target = id, author.Workspace.ID, state == "applied", d.Target
+	return u, err
 }

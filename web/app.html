@@ -179,7 +179,7 @@ main{grid-row:2;min-height:0;overflow:hidden;position:relative}
 details{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
 summary{cursor:pointer;font-family:Archivo,sans-serif;font-weight:700;font-size:14px;padding:4px 0}
 .ornl{display:grid;gap:4px;margin-top:6px}
-.ornwrap{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:flex-start}.ornbig{flex:0 1 230px;margin:0 auto}.ornwrap>.orn{flex:1 1 300px;min-width:0}.ornwrap>.orn h3{margin:4px 0}
+.ornwrap{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:flex-start}.ornbig{flex:1 1 164px;max-width:230px;margin:0 auto}.ornwrap>.orn{flex:2 1 270px;min-width:0}.ornwrap>.orn h3{margin:4px 0}
 .oi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;background:var(--card);border-radius:10px;padding:4px 4px 4px 10px;border:2px solid transparent;cursor:pointer}
 .oi.pin{border-color:var(--sup)}.oi .small{display:block;line-height:1.3}
 .big{width:min(240px,100%);margin:6px auto;touch-action:none;user-select:none}.big svg{display:block;width:100%;height:auto}
@@ -349,11 +349,28 @@ dialog:is(#songImport,#alignDlg,#rReview,.rec-decision){
   max-width:calc(var(--safe-w) - 12px);max-height:calc(var(--safe-h) - 12px);margin:auto;
   overscroll-behavior:contain;overflow:auto;scroll-padding-top:64px;
 }
-#songImport{color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:18px;width:min(640px,95vw);padding:0;box-shadow:0 12px 60px #0004}
+#songImport.dlg[open]{background:var(--bg);padding:0;overflow:hidden;width:min(1160px,calc(var(--safe-w) - 24px))}
+#songImport:has(#imReview:not([hidden])) .ovBack{display:none}
+#songImport .imWrap{padding:clamp(12px,2vw,24px)}
+#imStart{width:min(760px,100%);margin-inline:auto}
+#imReview>div.imOptions,#imReview>div.imTextReview{display:grid;align-content:start;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+#imReview .imTextReview{grid-row:2}
+#imReview summary{cursor:pointer;padding:9px 0}
+#imReview #imSave{justify-self:end;position:sticky;bottom:0;z-index:1}
+#songImport #imReview:has(#imBody[hidden][readonly]):has(#imTimes[hidden]){grid-template-columns:minmax(0,1fr)}
+#imReview:has(#imBody[hidden][readonly]):has(#imTimes[hidden]) .imTextReview{display:none}
+#imReview:has(#imBody[hidden][readonly]):has(#imTimes[hidden]) :is(.imOptions,#imStats,#imSave){grid-column:1}
+#imReview :is(fieldset,select,input){min-width:0;max-width:100%}
+@media(min-width:900px){
+ #songImport #imReview{grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px 22px}
+ #imReview #imStats{grid-column:span 2}
+ #imReview .imOptions{grid-column:2;grid-row:2}
+ #imReview #imSave{grid-column:2}
+ #imReview #imBody{height:48dvh}
+}
+@media(max-width:700px){#songImport.dlg[open]{width:var(--safe-w);max-width:var(--safe-w)}}
 #songImport::backdrop{background:#15100c88}
 .imWrap,#imReview,#imStart{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-.imWrap{--pad:clamp(12px,3vw,24px);padding:0 var(--pad) var(--pad)}
-.imWrap>.row:first-child{position:sticky;top:0;z-index:5;flex-wrap:nowrap;background:var(--bg);padding:10px var(--pad);margin-inline:calc(-1 * var(--pad));border-bottom:1px solid var(--line)}
 #imClose,#inspX{flex:none;min-width:40px;min-height:40px}
 @media(max-width:420px){
   #songImport .imWrap button{white-space:normal;overflow-wrap:break-word}
@@ -532,6 +549,10 @@ button.fchip[aria-pressed=true]{background:var(--ink);color:var(--bg)}button.fch
 #sStatus{font-style:italic}:where(#sSub:not(:empty))+#sStatus:not(:empty)::before{content:"· "}
 #sourceLinks a{color:var(--acc);text-decoration:none;font-weight:600;margin-right:6px}
 #strip{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);flex:none;scrollbar-width:thin}
+#chordLook{display:grid;justify-items:center;text-align:center;gap:12px;padding:12px}
+#chordLook svg{display:block;width:min(180px,100%);height:auto}
+#chordLook strong{font:800 30px Archivo,Inter,system-ui,sans-serif}
+#chordLook button{min-height:44px}
 #strip .sc{flex:0 0 auto;width:var(--dia-w,86px);height:auto;padding:3px 3px 5px;display:grid;gap:1px;background:var(--card);border:2px solid transparent}
 #strip .sc:hover{border-color:var(--line)}
 #strip .sc svg{display:block;width:100%;height:auto}
@@ -1007,7 +1028,7 @@ textarea#src:focus-visible{outline:none}
   .secback h2{margin:0;font-size:18px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #bBand .bhead.bsub,#bConf .iksethead h2{display:none}
   #vBand:has(#bConf:not([hidden]) .ikset:not(.filtering):not([data-at=""])) #bBack,#vIk:has(#ikSettings:not([hidden]) .ikset:not(.filtering):not([data-at=""])) #ikBack{display:none}
-  #bProf #bRelTile,#bProf #bPlanTile,#ikOverview #ovMoney,#ikOverview #ovCard,#ikOverview #ovOwn,#ikOverview #ovAccount{display:none}
+  #bProf #bRelTile,#bProf #bPlanTile,#ikOverview #ovMoney,#ikOverview #ovCard,#ikOverview #ovOwn{display:none}
 }
 /* Band: sections that were tabs once (Kroniek on Profiel, Afspraken and Leerlijst on Leden) */
 .bsec{border-top:1px solid var(--line);padding-top:10px;margin-top:6px;scroll-margin-top:12px}
@@ -1164,6 +1185,10 @@ textarea{border:1px solid var(--line);border-radius:9px;background:var(--bg);pad
 
 /* ---- stage + print ---- */
 #stage{position:fixed;inset:var(--safe-y) var(--safe-r) calc(var(--safe-end) + 56px) var(--safe-l);background:#fff;box-shadow:0 0 0 100vmax #fff;z-index:50;display:grid;place-items:center;overflow:hidden;cursor:grab;touch-action:pan-y}#stage:not(.scroll)>*{grid-area:1/1}#stage:not(.scroll)>.ak-page[hidden]{display:block!important;visibility:hidden}#stage.moving>*{will-change:translate;box-shadow:0 0 0 1px #0000000d,0 0 28px #0000001f}#stage.grabbing{cursor:grabbing;user-select:none}#stage.scroll{touch-action:auto}
+#stageSight{position:fixed;inset:0;pointer-events:none;z-index:50}
+#stageSight span{position:absolute;writing-mode:vertical-rl;transform:rotate(180deg);font:600 11px/1 Inter,system-ui,sans-serif;color:#895310}
+#stageSight[data-state=shared] span{color:#087666}
+#stage[hidden]+#stageSight,#stage.moving+#stageSight{display:none}
 #stage .ak-screen{display:grid;grid-template-rows:100%;align-items:stretch}#stage .ak-chunk{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}#stage .ak-cut{position:relative}#stage .ak-cut::before{content:"";position:absolute;left:0;right:0;top:0;border-top:1px dashed #b9b2a8;pointer-events:none}#stage .ak-cut.now::before{border-top:2px solid var(--acc)}#stage .ak-cut.now::after{content:"nu";position:absolute;right:0;top:1px;font:600 11px/1 Inter,system-ui,sans-serif;color:var(--acc);pointer-events:none}#stage .ak-chead{flex:none;display:flex;flex-direction:column;gap:2px;overflow:hidden;font-family:Archivo,Inter,system-ui,sans-serif;color:#141210}#stage .ak-chead.inline{flex-direction:row;align-items:flex-start;gap:12px}#stage .ak-ct{flex:1;min-width:0;overflow:hidden}#stage .ak-cb{flex:1;min-height:0}#stage .ak-chunk.over .ak-cb{overflow-y:auto}#stage .ak-cp{background:transparent}#stage.scroll .ak-screen{display:grid;margin:0 auto}#stageNow{font-weight:600;color:#fff;background:var(--action);border-color:var(--action)}
 #stage.scroll{display:block;overflow-y:auto;cursor:auto}#stage.scroll .ak-page{position:relative;margin:0 auto}#pages .pw{overflow:clip}
 #stageDots{position:relative;display:flex;align-items:center;border-radius:20px;background:#f6f3efd9;max-width:min(25vw,260px);overflow-x:auto;scrollbar-width:none}
@@ -1636,7 +1661,33 @@ dialog.pdfsplit:not([open]){display:none}
   #edTools{font-size:11.5px;gap:2px;padding:2px}
   #edTools :is(#edAdd,#edMore,#toolPal,#edFill){min-width:30px;padding-inline:2px}
 }
-#edFork{display:inline-flex;align-items:center;gap:4px}#edFork[hidden]{display:none}@media (max-width:700px){#edFork .efl{display:none}}
+#vSongs .prev:has(#fixSaved:not([hidden])){position:relative}
+#fixSaved{position:absolute;z-index:4;right:10px;top:10px;min-height:40px;background:var(--card);border-radius:22px;box-shadow:0 2px 8px #0002}
+#fixSaved.warn{border-color:var(--acc)}
+#vSongs[data-blad] .sbody{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+#vSongs[data-blad] .left{display:contents}
+#vSongs[data-blad] .left .edpane,#vSongs[data-blad] .left .gm,#vSongs[data-blad] .sbody .split{display:none}
+#vSongs[data-blad] .sbody .prev{display:flex;min-width:0}
+#tDemo button[data-demo]{min-width:44px;min-height:44px}
+#vSongs[data-blad] #pages.screen.scroll{overflow-anchor:none}
+#vSongs[data-blad] #pages.screen.scroll::after{content:"";flex:none;height:calc(100% - 40px)}
+@media(max-width:440px){
+  .ptabs button[role=tab]{padding:4px 6px;font-size:13px;min-height:40px}
+  .ptabs #edSaved{font-size:11.5px;min-width:0;padding:4px;overflow-wrap:normal}
+}
+#edSaved{align-self:center;white-space:normal;line-height:1.15;min-height:32px;font-size:12px;padding:3px 7px;font-variant-numeric:tabular-nums}
+#edSaved.warn,#resolveSong{color:var(--ink);border-color:var(--acc)}
+#edData .metaFields,#edData .metaLinks>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#edData .metaLinks>div{grid-template-columns:minmax(0,3fr) minmax(0,2fr) auto;align-items:end;margin-bottom:8px}
+#edData label{display:grid;gap:4px;min-width:0}
+#edData input{min-width:0;width:100%}
+#edGuide h3{margin:18px 0 4px}#edGuide p{margin:6px 0;line-height:1.5}
+#confLines fieldset{margin:12px 0;min-width:0;padding:6px;border:1px solid var(--line);border-radius:8px}
+#confLines label{display:grid;grid-template-columns:auto 28px minmax(0,1fr);align-items:center;gap:6px;min-height:42px}
+#confLines code{white-space:pre-wrap;overflow-wrap:anywhere}
+#confLines input{width:auto}#confLines label:has(:checked){background:var(--bg)}
+#confDiff .hdiff{max-height:34dvh;overflow:auto}
+@media(max-width:440px){#edData .metaFields label:nth-child(-n+2){grid-column:span 2}}
 @media(max-width:370px){
   #bTabs a,#ikTabs a{font-size:13px;padding-inline:3px}
   #bTabs .tabn{min-width:16px;line-height:16px}
@@ -1948,6 +1999,7 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 #sTranspose{align-items:center;gap:0;border:1px solid var(--line);background:var(--card)}
 #sFacts #sTranspose button{border:0;background:transparent;padding-inline:4px;border-radius:999px}
 #sFacts #sTranspose button:hover{background:var(--bg)}
+#sFacts [data-fact=gegevens] [data-fact=duur]{background:none;border:none;padding:0;min-height:0}
 #sFacts #sRoles{overflow:hidden;text-overflow:ellipsis;max-width:20ch;font-size:13px}
 #pLpScreen .panes{flex-wrap:wrap}
 #pLpScreen .panes button{min-height:36px}
@@ -1963,15 +2015,17 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
   #vSongs #songTitleRow :is(#sBack,.strow,#sSub,#sState,#sInfo,.sp),#songButtons :is(#sTalk,#sPrint){display:none}
   #vSongs:not([data-edit="1"]) #songTitleRow:not(:has(.warn)){display:none}
   #vSongs .sbar{flex:none;padding:4px 6px;gap:4px}
-  #vSongs #songButtons{display:grid;grid-template-columns:1.04fr 1.1fr 1.15fr 1fr;width:100%}
+  #vSongs #songButtons{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1.1fr) minmax(0,1.15fr) minmax(0,1fr);width:100%}
   #vSongs #songButtons button,#vSongs #sFacts button{min-height:44px;padding-inline:3px;min-width:0}
   #vSongs #songButtons button{width:100%;font-size:clamp(12px,3.55vw,15px)}
   #vSongs #sFacts{flex:1 1 100%;justify-content:space-between}
   #vSongs #sFacts .score-key{height:24px}
-  #vSongs #sFacts #sTranspose button{min-width:44px}
+  #vSongs #sFacts :is(#sTranspose,#scoreTime) button{min-width:44px}
+  #vSongs #sFacts #scoreTime{flex:none}
+  #vSongs #sFacts #sRoles{min-width:44px}
   #vSongs .objrow .objchip{min-height:44px;border-radius:22px}
   #vSongs .objrow .objchip::before{inset:0}
-  #vSongs #sFacts #sRoles{flex:1;min-width:0}
+  #vSongs #sFacts #sRoles{flex:1}
   #vSongs #sFacts #sTranspose{flex:none}
   #vSongs #sFacts [data-fact=duur]{border:none;background:none;padding:0}
   #vSongs #sFacts .bpm-on{display:none}
@@ -2224,7 +2278,17 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           <button id="pInk" hidden data-ic="pencil" aria-label="Tekenen" data-tip="Tekenen op het blad: pen, markeerstift, aanwijzen (stylus of muis). Blijft bij de juiste regel, in elke indeling."></button>
         </div>
       </div>
-      <div class="banner" id="conflict" hidden><span id="conflictT"></span><span class="row"><button id="cMine" data-i18n="songs.conflictMine">Mijn versie erover</button><button id="cTheirs" data-i18n="songs.conflictTheirs">Hun versie laden</button></span></div>
+      <dialog id="conflict" hidden>
+        <div class="confHead"><h2>Conflict</h2></div>
+        <div class="ovBody"><p id="conflictT"></p>
+        <p class="small">− Mijn tekst · + Hun tekst</p>
+        <div id="confDiff"></div>
+        <p class="small">Kies je hun tekst, dan blijft jouw tekst als kopie onder Op dit apparaat staan.</p>
+        <div class="row"><button id="cMine" data-i18n="songs.conflictMine">Mijn versie bewaren</button><button id="cTheirs" data-i18n="songs.conflictTheirs">Hun versie nemen</button>
+          <button id="cMerge" aria-expanded="false" aria-controls="confLines">Samenvoegen per regel</button>
+        </div><div id="confLines" hidden></div></div>
+      </dialog>
+      <button id="resolveSong" hidden>Conflict oplossen</button>
       <div class="note" id="histNote" hidden></div>
       <div class="note vernote" id="verNote" role="status" hidden></div>
       <div class="trybar" id="tryBar" role="region" aria-label="Proberen" hidden><button id="tryBack" data-i18n="login.back"><span data-ic="back"></span> Terug</button><span id="tryT"></span><button id="tryApply" class="pri" data-i18n="songs.tryApplyBand">Toepassen voor de band</button></div>
@@ -2237,10 +2301,11 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
           <div class="ptabs">
             <div class="row" role="tablist" aria-label="Bewerken">
             <button role="tab" id="textTab" aria-controls="textPane" data-tab="text" data-tip="De tekst met akkoorden: de bron van alles" data-i18n="songs.textTab" data-i18n-tip="songs.textTabTip">Tekst</button>
+            <button role="tab" id="bladTab" aria-controls="pages" data-tab="blad" hidden data-tip="Bekijk deze regel op het blad">Blad</button>
             <button role="tab" id="gripTab" aria-controls="gm" data-tab="grips" data-tip="Welke greep je speelt, voor het hele liedje en per sectie" data-i18n="rail.grepen">Grepen</button>
             </div>
             <span class="sp"></span>
-            <button id="edFork" class="sm" hidden aria-label="Nieuwe versie" data-tip="Een nieuwe versie van dit liedje om mee te spelen: een kopie van deze tekst en grepen. De bandversie blijft zoals hij is."><span data-ic="branch"></span><span class="efl"> Nieuwe versie</span></button>
+            <button id="edSaved" class="sm" aria-live="polite" aria-haspopup="dialog" data-tip="Geschiedenis bekijken">Bewaard</button>
             <button id="edHelp" aria-label="Hoe schrijf je een liedje?" data-tip="Hoe schrijf je een liedje?" data-i18n-label="songs.help">?</button>
             <button class="close" id="pEditX" aria-label="Bewerken sluiten" data-tip="Bewerken sluiten" data-i18n-label="songs.editClose"><span data-ic="x"></span></button>
           </div>
@@ -2253,6 +2318,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
         </div>
         <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Breedte van de panelen" tabindex="0" data-tip="Sleep om de breedte te verdelen (dubbelklik: gelijk)"></div>
         <div class="prev"><div class="pinfo"><span id="pPart" hidden role="group" aria-labelledby="pPartTitle"><b id="pPartTitle">Welke partij speel jij?</b><span id="pPartChoices"></span></span></div>
+        <button id="fixSaved" class="sm" hidden aria-live="polite" aria-haspopup="dialog" data-tip="Geschiedenis bekijken"></button>
         <div id="pages"></div>
         <div class="laybar" id="pLayBar" role="group" aria-labelledby="pLayT">
           <div class="lhead"><b id="pLayT">Opmaak</b><button class="sm lx" data-ly="close" aria-label="Opmaak sluiten"><span data-ic="x"></span></button></div>

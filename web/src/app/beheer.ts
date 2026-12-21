@@ -83,7 +83,8 @@ ${partPolicyCSS}
 ${lifecycleCSS}
 #vAdmin{overflow:auto;width:100%;container:admin / inline-size}
 #vAdmin.active{display:block}
-.admwrap{width:100%;max-width:1024px;margin:0 auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start;overflow-wrap:anywhere}
+@media(min-width:901px){#vAdmin{scrollbar-gutter:stable}}
+.admwrap{width:100%;max-width:1376px;margin:0 auto;padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start;overflow-wrap:anywhere}
 .admwrap h2,.admwrap h3{margin:0;display:flex;align-items:center;gap:8px;line-height:1.3}
 .admwrap h2{font-size:22px}
 .admwrap h3{font-size:17px;flex-wrap:wrap}
@@ -94,7 +95,7 @@ ${lifecycleCSS}
 .admwrap button{white-space:normal;min-width:0;max-width:100%;padding-block:6px;line-height:1.25}
 .admwrap button.sm{min-height:38px;padding-inline:12px}
 .admSelect{display:none}
-.admtabs{display:grid;grid-auto-rows:1fr;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px}
+.admtabs{display:grid;grid-auto-rows:1fr;grid-template-columns:repeat(11,minmax(0,1fr));gap:5px}
 .admtabs button{font-size:14px;padding-inline:4px;min-height:40px}
 .admtabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .admpanel,#admBody,.admabout,.admtable{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start}
@@ -155,6 +156,7 @@ ${lifecycleCSS}
 #admChain button{min-height:44px}
 #admPauses,.admchoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 #admPauses p{flex:1}
+.admsettings>div,#admAccess>section{display:grid;align-content:start;gap:12px;min-width:0}
 #admPauses .admswitch{line-height:1.3}
 #admPauses .admswitch:has(:checked){color:var(--accent-text)}
 .admwrap .admchoices .check{padding:12px;border:1px solid var(--line);border-radius:10px}
@@ -249,14 +251,19 @@ ${lifecycleCSS}
 .admlog li:has(>span){border-bottom:1px solid var(--line)}
 .admsnap{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px}
 .admsnap li{overflow-wrap:anywhere}.admsnap li.rep{font-weight:600}
-@container admin (max-width:940px){
-  .admtabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+.admsettings,.admallow{display:grid;gap:18px}
+.admallow{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+.admallow .admrow{border-bottom:1px solid var(--line);padding-bottom:8px}
+@container admin (min-width:1080px){
+  .admsettings,.admabout{grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:start}
+  #admNotice .field-pair{grid-template-columns:minmax(0,1fr)}
+  .admsettings .admchoices,.admsettings #admNums,#admPauses .admmessage{grid-template-columns:minmax(0,1fr)}
+}
+@container admin (max-width:1079px){
+  .admtabs{grid-template-columns:repeat(6,minmax(0,1fr))}
 }
 @container admin (max-width:790px){
   .admwrap{padding:14px}
-
-
-
   #admPauses .admmessage{grid-template-columns:minmax(0,1fr)}
   #admPauses .admmessage button{justify-self:start}
 }
@@ -332,7 +339,7 @@ function updateNavigation() {
   const paused = PAUSES.filter(([k])=>ov!.config.pauses[k]?.on);
   const warning = root.querySelector<HTMLElement>('#admIncident')!;
   warning.hidden = !paused.length;
-  warning.innerHTML = paused.length ? `${icon('warn')}<b>Gepauzeerd · ${paused.map(([,label])=>label).join(' · ')}</b> ${link('Pauzes beheren','overzicht',{focus:'admPauses'})}` : '';
+  warning.innerHTML = paused.length ? `${icon('warn')}<b>Gepauzeerd · ${paused.map(([,label])=>label).join(' · ')}</b> ${link('Pauzes beheren','toelaten',{focus:'admPauses'})}` : '';
   for (const [k,label] of tabs) {
     const n=count(ov,k);
     root.querySelector('#admTab-'+k)!.innerHTML=label+(n?` <span class="admpill warn">${n}</span>`:'');
@@ -400,7 +407,7 @@ async function drawTab() {
   body.setAttribute('aria-labelledby','admTab-'+tab);
   const {view,params} = route();
   const sub = views[tab];
-  const counts:Record<string,number> = {aanvragen:ov.open_requests,uitnodigingen:ov.held_invites,meldingen:ov.open_reports,problemen:ov.open_problems};
+  const counts:Record<string,number> = {taken:ov.attention?.failed_jobs||0,meldingen:tab==='moderatie'?ov.open_reports:0,problemen:ov.open_problems};
   if (sub) body.innerHTML=`<nav class="admsubs" aria-label="Onderdeel">${sub.map(([k,label])=>`<a data-view="${k}" href="${esc(path(tab,{view:k}))}"${k===view?' aria-current="page"':''}>${label}${counts[k]?' ('+counts[k]+')':''}</a>`).join('')}</nav>`;
   const panel=document.createElement('div');
   panel.className='admpanel';
@@ -409,55 +416,84 @@ async function drawTab() {
   const band=positive(params.get('band'));
   switch(tab) {
     case 'overzicht': {
-      panel.innerHTML='<div id="admDashboard"></div><div class="admpanel" id="admEmergency"></div><div id="admBroadcast"></div>';
+      panel.innerHTML='<div id="admDashboard"></div>';
       const task=dashboard($('admDashboard'),ov,adm,ago,lifecycleCards(ov.admins,ov.shutdown));
-      drawPauses($('admEmergency'));
       panel.querySelector<HTMLButtonElement>('[data-refresh]')!.onclick=()=>void reload();
-      await Promise.all([task,drawServerTab($('admBroadcast'),adm,saved,true)]);
+      await task;
+      break;
+    }
+    case 'toelaten': {
+      const links=[['admAccess','Toegang en limieten'],['admPauses','Pauzes'],['admAdmissions','Aanvragen ('+ov.open_requests+')'],
+        ['admChecks','Uitnodigingen ('+ov.held_invites+')'],['admAllowed','Toegangslijst']];
+      panel.innerHTML=`<div class="admrow">${links.map(([id,label])=>`<button class="sm" data-jump="${id}">${label}</button>`).join('')}</div>
+        <div class="admsettings"><div id="admAccess"></div><div id="admEmergency"></div></div>
+        <section id="admAdmissions"></section><section id="admChecks"></section><section id="admAllowed"></section>`;
+      panel.querySelectorAll<HTMLButtonElement>('[data-jump]').forEach(b=>b.onclick=()=>jump(panel,b.dataset.jump!));
+      drawAccess($('admAccess'));
+      drawPauses($('admEmergency'));
+      await Promise.all([drawRequests($('admAdmissions')),drawHeld($('admChecks')),drawBands($('admAllowed'),true)]);
       break;
     }
     case 'bands': await (band?drawBand(panel,band):drawBands(panel));break;
     case 'plannen': drawPlans(panel);break;
-    case 'mensen': await (view==='keten'?drawChain:view==='aanvragen'?drawRequests:view==='uitnodigingen'?drawHeld:drawAdmins)(panel);break;
-    case 'moderatie': await (view==='problemen'?drawProblems:view==='pleinen'?drawPleinen:view==='geschiedenis'?drawHistory:drawReports)(panel);break;
-    case 'publiek': await (view==='beleid'?drawPolicies(panel):drawServerTab(panel,adm,saved));break;
+    case 'mensen': await (view==='keten'?drawChain:drawAdmins)(panel);break;
+    case 'moderatie': await (view==='pleinen'?drawPleinen:view==='geschiedenis'?drawHistory:drawReports)(panel);break;
+    case 'publiek':
+      if(view==='agenda'){panel.innerHTML='<div id="admAgendaBox"></div>';drawPublicAgenda($('admAgendaBox'))}
+      else if(view==='covers'){panel.innerHTML='<div id="admCoversBox"></div>';drawReleaseCovers($('admCoversBox'))}
+      else if(view==='beleid') await drawPolicies(panel);
+      else await drawServerTab(panel,adm,saved);
+      break;
     case 'logboek': await drawLog(panel);break;
     case 'machines': await drawMachines(panel);break;
-    case 'server': {
+    case 'bewaken': {
+      if(view==='problemen'){await drawProblems(panel);break}
+      if(view==='status'){await drawHealth(panel);break}
+      panel.innerHTML='<div id="admRuns"><section class="admcard" id="admJobs"></section></div>';
+      const jobs=$('admJobs');
+      const queue=params.get('jobs');
+      if(queue&&['running','queued','failed','today'].includes(queue))jobs.dataset.view=queue;
+      jobs.dataset.machine=params.get('machine')||'';
+      await withQueue(panel,drawRuns(jobs,{adm,ago,title:'Taken',after:updateQueue},params.get('kind')||''));
+      break;
+    }
+    case 'inrichten': {
       if(view==='overdragen'){await drawLifecycle(panel,adm,saved,()=>void reload());break}
-      const shortcuts=[['admHealth','Status'],['admPartPolicy','Partijen'],['admJobs','Verwerking'],['admCatalogue','Liedjes'],['admAccess','Toegang'],['admPushBox','Meldingen'],['admMailBox','E-mail'],['admAgendaBox','Agenda']];
-      panel.innerHTML=`<div class="admrow">${shortcuts.map(([id,label])=>`<button class="sm" data-jump="${id}">${label}</button>`).join('')}${link('Machines','machines',{},'admjump')}</div>
-        <div id="admHealthBox"></div><section class="admcard" id="admPartPolicy"></section>
-        <section class="admcard" id="admJobs"></section><div id="admCatalogue"></div><div id="admAccess"></div><div class="admgrid"><div id="admPushBox"></div><div id="admAgendaBox"></div><div id="admCoversBox"></div></div><div id="admMailBox"></div>`;
-      panel.addEventListener('click',e=>{
-        const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-jump]');
-        if(button?.dataset.jump)jump(panel,button.dataset.jump);
-      });
-      const catalogue=catalogueAdmin($('admCatalogue'),adm,saved);
-      drawAccess($('admAccess'));
-      drawPush($('admPushBox'));
-      drawPublicAgenda($('admAgendaBox'));
-      drawReleaseCovers($('admCoversBox'));
-      void drawMailAdmin($('admMailBox'),adm,saved);
-      panel.addEventListener('click',async e=>{
-        if (!(e.target as HTMLElement).closest('#admPartPolicy [data-refresh],#admJobs [data-refresh]')) return;
-        const latest=await adm<Overview>('GET','/api/admin');
-        if (latest.ok && panel.isConnected && ov) {
-          ov.ceilings=latest.j.ceilings;
-          updateQueue(panel);
-        }
-      });
-      await Promise.all([catalogue,drawHealth($('admHealthBox')), drawJobs($('admJobs'),params.get('kind')||''),
-        drawPartPolicy($('admPartPolicy'),adm,size,()=>{
-          if (panel.isConnected) void drawJobs($('admJobs'));
-        },band)]);
-      if (panel.isConnected) updateQueue(panel);
+      if(view==='partijen'){
+        panel.innerHTML=`<section class="admcard" id="admPartPolicy"></section><div>${link('Taken bekijken','bewaken',{view:'taken'})}</div>`;
+        await withQueue(panel,drawPartPolicy($('admPartPolicy'),adm,size,()=>updateQueue(panel),band));
+      }else if(view==='meldingen'){
+        panel.innerHTML='<div id="admPushBox"></div>';drawPush($('admPushBox'));
+      }else if(view==='email'){
+        panel.innerHTML='<div id="admMailBox"></div>';await drawMailAdmin($('admMailBox'),adm,saved);
+      }else{
+        panel.innerHTML='<div id="admCatalogue"></div>';
+        await catalogueAdmin($('admCatalogue'),adm,saved,view==='spotify');
+      }
       break;
     }
   }
-  const id=params.get('focus');
+  const sections:Record<string,string>={aanvragen:'admAdmissions',uitnodigingen:'admChecks',toegangslijst:'admAllowed'};
+  const id=params.get('focus')||sections[view];
   if(id && panel.isConnected) jump(panel,id);
 }
+
+async function withQueue(panel:HTMLElement,task:Promise<void>){
+  async function refresh(){
+    const latest=await adm<Health>('GET','/api/admin/health');
+    if(latest.ok && panel.isConnected && ov){
+      healthSeen.set(panel,latest.j);
+      if(latest.j.stems_queue)ov.ceilings.parts_online=!!latest.j.stems;
+      updateQueue(panel);
+    }
+  }
+  panel.addEventListener('click',e=>{
+    if((e.target as HTMLElement).closest('[data-refresh]'))void refresh();
+  });
+  await Promise.all([task,refresh()]);
+  if(panel.isConnected) updateQueue(panel);
+}
+
 function jump(panel:HTMLElement,id:string) {
   const target=document.getElementById(id);
   if (!target || !panel.contains(target))return;
@@ -519,7 +555,7 @@ function drawAccess(body:HTMLElement) {
         <label class="check"><input type="radio" name="access" value="open"${c.access === 'open' ? ' checked' : ''}><span><b>Open</b>
           <span class="small">Elke band mag uitnodigen. Elk goedgekeurd lid mag een band beginnen.</span></span></label>
         <label class="check"><input type="radio" name="access" value="allowlist"${c.access === 'allowlist' ? ' checked' : ''}><span><b>Alleen toegestane bands</b>
-          <span class="small">Alleen de bands die je onder Bands toestaat mogen mensen uitnodigen en nieuwe bands beginnen. De andere werken gewoon door.</span></span></label>
+          <span class="small">Alleen de bands die je op de toegangslijst zet mogen mensen uitnodigen en nieuwe bands beginnen. De andere werken gewoon door.</span></span></label>
       </div>
       <form id="admNums"><label class="field"><span>Nieuwe bands per persoon per week</span><input type="number" name="bands_per_week" min="0" max="100" required value="${c.bands_per_week}"></label>
         <label class="field"><span>Rekenwerk tegen bots (bits)</span><input type="number" name="pow_bits" min="8" max="28" required value="${c.pow_bits}"></label><button class="sm">Opslaan</button></form>
@@ -547,7 +583,7 @@ function drawPlans(body:HTMLElement) {
       <form class="admrow" id="admPlanDefaults"><label class="field"><span>Nieuwe bands krijgen</span><select name="default_plan">${ov!.plans.map(p=>`<option value="${esc(p.key)}"${p.key===c.default_plan?' selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
         <label class="field"><span>Respijt na einddatum (dagen)</span><input type="number" name="grace_days" min="0" max="365" required value="${c.plan_grace_days}"></label>
         <button class="sm">Opslaan</button></form>
-      <p class="small">Opslag is het totaal van opnames, partijen en media. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische partijen volgen de selectie onder Server.
+      <p class="small">Opslag is het totaal van opnames, partijen en media. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische partijen volgen de selectie onder Inrichten → Partijen.
         Bands zien hun plan, de beschrijving en hun gebruik onder Band → Instellingen → Plan en gebruik. Akkoord toont geen prijzen: zet eventuele voorwaarden zelf in de beschrijving.
         Loopt de einddatum van een band af, dan werkt alles nog tijdens het respijt. Daarna gaat de band terug naar Basis. Er wordt niets verwijderd of op slot gezet.</p>
       ${ov!.ceilings.live?'':'<p class="small" data-live-later>Live uitzenden komt later. Bands zien het pas als het op deze server werkt.</p>'}
@@ -681,11 +717,26 @@ function planRow(p:Plan) {
 }
 
 // ---------- the request queue ----------
+// A decision must not discard an unsaved pause message on the same page.
+async function admissionDecision(owner:HTMLElement,draw:(section:HTMLElement)=>Promise<void>){
+  if(!owner.isConnected)return;
+  const panel=owner.closest<HTMLElement>('#admBody')!;
+  if(!editingPanel(panel)){await reload();return}
+  const latest=await adm<Overview>('GET','/api/admin');
+  if(!owner.isConnected)return;
+  if(latest.ok){
+    ov=latest.j;
+    updateNavigation();
+    panel.querySelector('[data-jump=admAdmissions]')!.textContent=`Aanvragen (${ov.open_requests})`;
+    panel.querySelector('[data-jump=admChecks]')!.textContent=`Uitnodigingen (${ov.held_invites})`;
+  }
+  await draw(owner);
+}
 async function drawRequests(body: HTMLElement) {
   const r = await adm<Req[]>('GET', '/api/admin/requests');
   if (!body.isConnected) return;
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
-  const ui=list({title:'Aanvragen van bands en muzikanten',placeholder:'Band, muzikant, instrument of regio',category:'open',categories:{open:'Open',done:'Eerder',all:'Alle'}});
+  const ui=list({scope:'aanvragen',title:'Aanvragen van bands en muzikanten',placeholder:'Band, muzikant, instrument of regio',category:'open',categories:{open:'Open',done:'Eerder',all:'Alle'}});
   const rows=ui.local(r.j,x=>({at:x.created,category:x.state==='open'?'open':'done',terms:[x.name,x.band,x.note,x.contact,x.region,x.instruments?.join(' ')]}));
   const card = (x: Req) => `<div class="admcard" data-req="${x.id}"><h3>${x.region ? `Muzikant · ${esc(x.name)}` : `${esc(x.band)} <span class="small">van ${esc(x.name)}</span>`}${x.state !== 'open' ? ` <span class="admpill">${esc(x.state)}</span>` : ''}</h3>
     ${x.region ? `<p>${esc(x.instruments?.join(', ') || '')} · ${esc(x.region)}</p>${x.known ? `<p class="small">Kent hier al iemand · ${esc(x.known)}</p>` : ''}` : ''}
@@ -702,13 +753,13 @@ async function drawRequests(body: HTMLElement) {
     if (t.hasAttribute('data-musician')) {
       const note = await modal({ title: 'Muzikant toelaten', icon: 'check', ok: 'Toelaten', field: { label: 'Bericht voor de aanvrager (optioneel)', optional: true }, note: 'De aanvrager leest je bericht via de privélink.' });
       if (note === null) return;
-      if (saved(await adm('POST', `/api/admin/requests/${t.dataset.approve}`, { approve: true, note: note === true ? '' : note }), 'Toegelaten.')) reload();
+      if (saved(await adm('POST', `/api/admin/requests/${t.dataset.approve}`, { approve: true, note: note === true ? '' : note }), 'Toegelaten.')) await admissionDecision(body,drawRequests);
       return;
     }
-    if (t.dataset.approve) { if (saved(await adm('POST', `/api/admin/requests/${t.dataset.approve}`, { approve: true }), 'Goedgekeurd.')) reload(); return }
+    if (t.dataset.approve) { if (saved(await adm('POST', `/api/admin/requests/${t.dataset.approve}`, { approve: true }), 'Goedgekeurd.')) await admissionDecision(body,drawRequests); return }
     const note = await modal({ title: 'Aanvraag afwijzen', icon: 'x', ok: 'Afwijzen', field: { label: 'Bericht voor de aanvrager (optioneel)', optional: true }, note: 'Dit bericht ziet alleen de aanvrager, op zijn eigen pagina.' });
     if (note === null) return;
-    if (saved(await adm('POST', `/api/admin/requests/${t.dataset.reject}`, { approve: false, note: note === '-' || note === true ? '' : note }), 'Afgewezen.')) reload();
+    if (saved(await adm('POST', `/api/admin/requests/${t.dataset.reject}`, { approve: false, note: note === '-' || note === true ? '' : note }), 'Afgewezen.')) await admissionDecision(body,drawRequests);
   };
 }
 
@@ -727,13 +778,31 @@ function usage(b: ABand) {
 }
 const bandHeading=(b:ABand)=>`${badgePills(b.badges)}${stateLabel(b.status)?`<span class="admpill warn" data-state="${b.status.state}">${stateLabel(b.status)}</span>`:''}`;
 
-async function drawBands(body:HTMLElement) {
-  const ui=list({title:'Bands',placeholder:'Naam of code',plans:ov!.plans,
+async function drawBands(body:HTMLElement,access=false) {
+  const ui=list(access?{scope:'toegangslijst',form:'admAllowedFind',title:'Toegangslijst per band',placeholder:'Naam of code',
+    categories:{'':'Alle',allowed:'Toegestaan',blocked:'Niet op lijst'},sorts:{name:'Naam',newest:'Nieuwste eerst'}}:{title:'Bands',placeholder:'Naam of code',plans:ov!.plans,
     categories:{'':'Alle',active:'Actief',grace:'Plan loopt af',readonly:'Alleen-lezen',allowed:'Toegestaan',blocked:'Niet op lijst',usage:'Vanaf 80%',parts:'Partijen',video:'Video'},
     sorts:{name:'Naam',activity:'Laatst actief',size:'Meeste opslag',newest:'Nieuwste eerst'}});
   const r=await adm<Page<ABand>>('GET','/api/admin/bands?'+ui.query);
   if (!body.isConnected)return;
   if (!r.ok){body.textContent='Bands laden lukte niet.';return}
+  if(access){
+    body.innerHTML=`${ui.controls(r.j)}
+      <p class="small">Deze lijst geldt alleen als je bij Toegang kiest voor ‘Alleen toegestane bands’.</p>
+      <div class="admallow">${r.j.items.map(b=>`<div class="admrow"><label class="admswitch grow">
+        <input type="checkbox" data-allow-band="${b.id}"${b.allowed?' checked':''}> ${esc(b.name)}</label>
+        ${link('Band bekijken','bands',{band:b.id})}</div>`).join('')}</div>${ui.paging(r.j)}`;
+    ui.bind(body);
+    body.querySelectorAll<HTMLInputElement>('[data-allow-band]').forEach(box=>box.onchange=async()=>{
+      const b=r.j.items.find(b=>b.id===Number(box.dataset.allowBand))!;
+      box.disabled=true;
+      const res=await adm('PUT','/api/admin/bands/'+b.id,{allowed:box.checked,rev:b.rev});
+      if(saved(res,'Toegangslijst bijgewerkt.')){
+        if(body.isConnected)await drawBands(body,true);
+      }else{box.checked=b.allowed;box.disabled=false}
+    });
+    return;
+  }
   body.innerHTML=`${ui.controls(r.j)}
     <div id="admBands">${r.j.items.map(b=>`<a class="admbandrow" data-band="${b.id}" href="${esc(path('bands',{...ui.fields,band:b.id}))}">
       <div><h3>${esc(b.name)} ${bandHeading(b)}</h3>
@@ -743,8 +812,18 @@ async function drawBands(body:HTMLElement) {
   ui.bind(body);
 }
 interface BandDetail {
+  parts_policy:'takes'|'all'; parts_processors:{id:string;name:string}[];
   band:ABand; members:{id:number;account:number;name:string;tier:string}[];
   max_recording_mb:number; max_media_mb:number; media_quota_mb:number;
+}
+function bandParts({band,parts_policy,parts_processors}:BandDetail){
+  const mode=band.effective.parts;
+  const source=band.overrides?.parts ? 'banduitzondering' : link('plan','plannen');
+  const rule=parts_policy==='takes'?'takes en liedtracks':'alle opnames';
+  const by=parts_processors.map(m=>link(m.id==='app'?'deze server':m.name||m.id,'machines',{card:m.id})).join(', ');
+  const reason=!ov!.ceilings.parts?'uit op de server':mode==='off'?'uit':
+    `${partsText[mode]}${mode==='auto'?' · '+rule:''} · ${by?'via '+by:link('wacht op een machine','machines')}`;
+  return `Partijen · ${reason} (${source}) · ${link('Selectie wijzigen','inrichten',{view:'partijen',focus:'admPartPolicy',band:band.id})}`;
 }
 async function drawBand(body:HTMLElement,id:number) {
   const params=route().params;
@@ -776,8 +855,8 @@ async function drawBand(body:HTMLElement,id:number) {
         <button class="sm" type="submit">Einddatum opslaan</button>${b.plan_until?'<button class="sm" type="button" data-until-clear>Geen einddatum</button>':''}</form>
       <p class="small">${b.plan_until?`Na ${lastDay(b.plan_until)} werkt alles nog ${ov!.config.plan_grace_days} dagen; daarna gaat de band terug naar Basis. Er wordt niets verwijderd.`:'Geen einddatum: het plan loopt door tot je het wijzigt.'}</p>
       <p class="small">${ov!.config.access==='allowlist'?'Alleen bands op de lijst mogen groeien.':'De server staat open. De toegangslijst geldt pas als je die inschakelt.'}
-        ${link('Toegang wijzigen','server',{focus:'admAccess'})}</p>
-      ${b.invite_review?`<p class="small" data-review>Nieuwe uitnodigingen van deze band wachten op goedkeuring. ${link('Bekijken','mensen',{view:'uitnodigingen'})} <button class="sm" data-unreview>Weer vrijgeven</button></p>`:''}
+        ${link('Toegang wijzigen','toelaten',{focus:'admAccess'})}</p>
+      ${b.invite_review?`<p class="small" data-review>Nieuwe uitnodigingen van deze band wachten op goedkeuring. ${link('Bekijken','toelaten',{view:'uitnodigingen'})} <button class="sm" data-unreview>Weer vrijgeven</button></p>`:''}
       <div class="admusage">${usage(b)}</div>
       <p class="small">Opnames ${size(b.recordings)} · Partijen ${size(b.parts_bytes || 0)} · media ${size(b.media)}</p>
       <p class="small">Per opname ${numeric(smaller(max_recording_mb,plan.max_file_mb))} · per mediabestand ${numeric(smaller(max_media_mb,plan.max_file_mb))}</p>
@@ -785,7 +864,7 @@ async function drawBand(body:HTMLElement,id:number) {
     <form class="admcard" id="admExceptions"><h3>Rechten en uitzonderingen</h3>
       <p class="small">${esc(plan.label)} · uitnodigen ${capText(plan.may_invite)} · openbare bandpagina ${capText(plan.may_public!==false)}. De server bepaalt wat beschikbaar is.</p>
       <div class="admfeature">${keys.map(k=>k!=='live'||ov!.ceilings.live?select(k):`<select name="live" hidden><option value=""${b.overrides?.live==null?' selected':''}></option><option value="on"${b.overrides?.live===true?' selected':''}></option><option value="off"${b.overrides?.live===false?' selected':''}></option></select>`).join('')}</div>
-      <p class="small">${link('Partijen op Server','server',{focus:'admPartPolicy',band:id})} · Kies welke opnames van deze band automatisch worden verwerkt.</p>
+      <p class="small" id="admBandParts">${bandParts(r.j)}</p>
       <div class="admrow"><button class="sm pri" disabled>Uitzonderingen opslaan</button>
         <button type="button" class="sm" data-inherit>Alles volgens plan</button></div>
       <p role="status" class="small"></p>
@@ -1203,7 +1282,7 @@ async function drawHeld(body:HTMLElement) {
   const h=await adm<Held[]>('GET','/api/admin/invites');
   if(!body.isConnected)return;
   if(!h.ok){body.textContent='Uitnodigingen laden lukte niet.';return}
-  const ui=list({title:'Uitnodigingen ter controle',placeholder:'Band of maker',categories:{'':'Alle',lid:'Leden',invaller:'Invallers',aanhang:'Aanhang'}});
+  const ui=list({scope:'uitnodigingen',form:'admCheckFind',title:'Uitnodigingen ter controle',placeholder:'Band of maker',categories:{'':'Alle',lid:'Leden',invaller:'Invallers',aanhang:'Aanhang'}});
   const rows=ui.local(h.j,x=>({at:x.created,category:x.tier,terms:[x.band,x.by,x.tier]}));
   body.innerHTML=`${ui.controls(rows)}
     <section id="admHeld">
@@ -1216,7 +1295,7 @@ async function drawHeld(body:HTMLElement) {
     const hb = t.closest<HTMLElement>('[data-held-ok],[data-held-no]');
     if (hb) {
       const ok = !!hb.dataset.heldOk;
-      if (saved(await adm('POST', `/api/admin/invites/${encodeURIComponent(hb.dataset.heldOk ?? hb.dataset.heldNo!)}`, { approve: ok }), ok ? 'Uitnodiging werkt nu.' : 'Uitnodiging verwijderd.')) reload();
+      if (saved(await adm('POST', `/api/admin/invites/${encodeURIComponent(hb.dataset.heldOk ?? hb.dataset.heldNo!)}`, { approve: ok }), ok ? 'Uitnodiging werkt nu.' : 'Uitnodiging verwijderd.')) await admissionDecision(body,drawHeld);
       return;
     }
   };
@@ -1351,26 +1430,15 @@ async function drawMachines(panel:HTMLElement) {
     changed:()=>{ void drawStorage($('admStorage'),0,false,p=>{placement=p;paintMove(root,p)}) },
     catalogue:(box:HTMLElement)=>{ void catalogueWhere(box,adm,saved,()=>{}) },
   };
-  // Taken: ?jobs= opens a view, ?machine= a machine (links from Overzicht);
-  // Taken on a card filters the list to that machine.
-  const jobsBox=$('admRunList'), params=route().params;
-  const pick=params.get('jobs'), only=params.get('machine');
-  if(pick)jobsBox.dataset.view=pick;
-  if(only)jobsBox.dataset.machine=only;
+  const params=route().params;
   root.addEventListener('click',e=>{
     const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-machine-jobs]');
-    if(!b)return;
-    jobsBox.dataset.machine=b.dataset.machineJobs;
-    delete jobsBox.dataset.view;
-    void drawRuns(jobsBox,{...runs(),title:'Taken'}).then(()=>{
-      const box=$('admRuns'); box.tabIndex=-1; box.focus({preventScroll:true}); box.scrollIntoView({block:'start'});
-    });
+    if(b)nav(path('bewaken',{view:'taken',focus:'admRuns',machine:b.dataset.machineJobs}));
   });
   await readHealth();
   const first=await drawMachineCards(root,adm,hooks);
   current=first;
-  await Promise.all([drawStorage($('admStorage'),0,false,p=>{ placement=p; paintMove(root,p); if(current){ root.querySelectorAll('[data-parts-state],[data-parts-hint]').forEach(e=>e.remove()); paintParts(current) } }),
-    drawRuns(jobsBox,{...runs(),title:'Taken'})]);
+  await drawStorage($('admStorage'),0,false,p=>{ placement=p; paintMove(root,p); if(current){ root.querySelectorAll('[data-parts-state],[data-parts-hint]').forEach(e=>e.remove()); paintParts(current) } });
   // A link from elsewhere (?card=&row=) opens the row that owns a setting.
   const goCard=params.get('card');
   if(goCard)showCard(root,goCard,params.get('row')||undefined);
@@ -1545,13 +1613,8 @@ function updateQueue(panel: HTMLElement) {
   }
 }
 
-const runs=()=>({adm, ago, title:'Verwerking', after:updateQueue});
-function drawJobs(body:HTMLElement, kind?:string) { return drawRuns(body, runs(), kind) }
-
 async function drawHealth(body: HTMLElement) {
   const r = await adm<Health>('GET', '/api/admin/health');
-  const owner=body.closest<HTMLElement>('.admpanel');
-  if(r.ok&&owner)healthSeen.set(owner,r.j);
   if (!r.ok) { body.textContent = 'Laden lukte niet.'; return }
   const h = r.j, b = h.backup;
   // Disk use as labelled meters: this store, the rest of that disk, what is free.
@@ -1587,13 +1650,6 @@ async function drawHealth(body: HTMLElement) {
     <div id="admUsage" class="admrow"><span class="small grow">Verbruik van opnames en media per band, met de limieten van het plan.</span>${link('Bekijk per band','bands',{sort:'size'},'admjump')}</div>`;
   const mb = body.querySelector<HTMLElement>('[data-machine-backup]');
   if (mb) void drawBackup(mb, adm, { size, day, ago });
-  function syncWorker(status: Health) {
-    if (ov && body.isConnected && status.stems_queue) {
-      ov.ceilings.parts_online=!!status.stems;
-      updateQueue(body.parentElement!);
-    }
-  }
-  syncWorker(h);
 }
 
 // ---------- browser notifications (push.go) ----------

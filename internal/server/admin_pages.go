@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
 
 	"github.com/stronk-dev/akkoord/internal/store"
@@ -65,7 +66,34 @@ func (s *server) adminBandDetail(w http.ResponseWriter, r *http.Request) {
 		adminErr(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"band": b, "members": members, "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20})
+	policy, err := s.st.BandPartsPolicy(r.Context(), id)
+	if err != nil {
+		adminErr(w, err)
+		return
+	}
+	// Partijen jobs can land on any available machine with the duty.
+	workers := []string{}
+	if s.parts != nil {
+		if s.fakeParts || s.stems == nil {
+			workers = append(workers, "app")
+		} else {
+			duties := s.duties()
+			s.stems.mu.Lock()
+			for id, worker := range s.stems.workers {
+				if slices.Contains(duties[id], "job:parts") && worker.available() != nil {
+					workers = append(workers, id)
+				}
+			}
+			s.stems.mu.Unlock()
+			slices.Sort(workers)
+		}
+	}
+	names := s.machineNames(r.Context())
+	processors := make([]map[string]string, 0, len(workers))
+	for _, id := range workers {
+		processors = append(processors, map[string]string{"id": id, "name": names[id]})
+	}
+	writeJSON(w, 200, map[string]any{"band": b, "members": members, "parts_policy": policy, "parts_processors": processors, "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20})
 }
 
 // attention is Overzicht's "Vraagt de server iets van mij?" beyond the

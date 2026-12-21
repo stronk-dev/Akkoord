@@ -12,6 +12,7 @@ import { renameSection, repeatSection, moveSection, duplicateSection } from '../
 import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
 import { headRows, lineKeys, PRINT, pageLeft, contentWidth, hasKant, KANT_SIDE, kantMargin, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { lyricsOnly, sheetReading, type Reading } from '../song/reading.ts';
+import { chordTones } from '../song/chordlook.ts';
 import { showChord } from '../song/display.ts';
 import { instOf, partWord } from '../music/instruments.ts';
 import { expandParts } from '../song/partview.ts';
@@ -69,7 +70,8 @@ import { shareCard } from './spaceshare.ts';
 import { listenInto, recSong, songTakeCounts } from './recordings.ts';
 import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord, fmtSteps } from '../song/chord.ts';
-import { stageView, stopStageSession, stageMoved, stageReflow, sheetRendered, samenRole, sessionScreens, screenOwner, reportScreen } from './bandsession.ts';
+import { clearSight, readSight, showSight } from './stagesight.ts';
+import { stageView, stopStageSession, stageMoved, stageReflow, sheetRendered, samenRole, sharedViews, sessionScreens, screenOwner, reportScreen } from './bandsession.ts';
 import { units as chunkUnits, cut as chunkCut, chordsIn, breaks as chunkBreaks, screens as chunkScreens, screenAt, fitScreen, head as chunkHead, encode as chunkEncode, decode as chunkDecode, screenOfSize, stageOpts, floorOf, READABLE, type Env as ChunkEnv, type Range as ChunkRange, type Screen as ChunkScreen, type Head as ChunkHeadT } from '../song/chunks.ts';
 import { stageParts, stageAllParts, initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, lockHint, showStageBar, toggleStageBar, openPedal, nextCard, clockStart, clockEnter, clockStop } from './stagepack.ts';
 import { openTuner } from './tuner.ts';
@@ -81,7 +83,9 @@ import { sectionPanel, insertPanel, type SheetWrite } from './reeks.ts';
 import { talkSong, talkDots, syncStatusLine } from './overleg.ts';
 import { drawKiezen, proposeSong, fromShare, initKiezen } from './kiezen.ts';
 import { diffSong, diffGrips } from '../song/diff.ts';
+import { metadataPanel, chooseLines } from './songpanels.ts';
 import { diffHtml, gripsHtml } from './histdiff.ts';
+import { mountVideos } from './videos.ts';
 import { initVersions, loadVersions, clearVersions, drawVersions, shownVersion, versionList, versionTabs, versionsPanel, pickMerge, undoMerge, dupeHint, dupeClick } from './versions.ts';
 
 interface Info { id: number; title: string; artist: string; key: string; capo: number; rev: number; updated_at: number; updated_by: string; status: string; voicing_sheet_id: number | null; origin?: string; origin_at?: number; sample?: boolean;
@@ -208,7 +212,36 @@ function kantPickSection() {
   if (items.length === 1) { toast('Dit liedje heeft nog geen secties. Zet eerst een kop zoals [Refrein] in de tekst.', 6000); return }
   ctxMenu(innerWidth / 2 - 140, 120, items, 'Kanttekening', { sheet: true });
 }
-function status(t: string, warn = false) { const s = $('sStatus'); s.textContent = t; s.classList.toggle('warn', warn) }
+let savedAt=0, saveFailed=false, fixStatusTimer=0, fixedKey='';
+function paintQuickSave() {
+  const b=$<HTMLButtonElement>('fixSaved'), source=$<HTMLButtonElement>('edSaved');
+  b.hidden=!fixedKey||fixedKey!==docKey()||$('vSongs').dataset.edit==='1'||!!conflict;
+  if(b.hidden)return;
+  b.textContent=source.textContent;
+  b.disabled=source.disabled;
+  b.classList.toggle('warn',source.classList.contains('warn'));
+  if(!dirty&&!fixStatusTimer)fixStatusTimer=window.setTimeout(()=>{
+    b.hidden=true;fixedKey='';fixStatusTimer=0;
+  },6000);
+}
+function editTime(seconds:number) {
+  return new Date(seconds*1000).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
+}
+function savedChip() {
+  const b=$<HTMLButtonElement>('edSaved');
+  const label=conflict?'Conflict':dirty&&saveFailed?(cur?.kind==='local'?'Niet bewaard':'Niet bewaard (offline)'):dirty?'Bewaren…':
+    cur?.kind==='local'?'Op dit apparaat':cur?'Bewaard'+(savedAt?' '+editTime(savedAt):''):'Nieuw';
+  if(b.textContent!==label)b.textContent=label;
+  b.classList.toggle('warn',!!conflict||dirty&&saveFailed);
+  b.disabled=cur?.kind!=='band';
+  b.dataset.tip=conflict?'Conflict oplossen':b.disabled?'Alleen op dit apparaat':'Geschiedenis bekijken';
+  paintQuickSave();
+}
+function status(t: string, warn = false) {
+  const s = $('sStatus'); s.textContent = t; s.classList.toggle('warn', warn);
+  if(!dirty)saveFailed=false;
+  savedChip();
+}
 const text = () => (viewing ? viewing.body : src().value);
 
 // ---------- Bekijken and Proberen (docs/UX.md §4b3 (edit model)) ----------
@@ -427,6 +460,18 @@ function sectionStrips(v: View, w: number, unit: 'pt' | 'px') {
   };
 }
 /** Pages for a frame, with grips on top / per section / not at all. */
+function sightUnits(secs: ChunkEnv['secs'], offset: number) {
+  // Ink and the session use the same whole-song anchors, including on
+  // a continuation, a repeated section and a lyrics-only projection.
+  const units = new Map<number, Map<string, number>>();
+  let index = 0;
+  secs.forEach((s, seq) => {
+    const keys = new Map<string, number>();
+    lineKeys(s.lines).forEach((key, li) => { if (s.lines[li].kind !== 'blank') keys.set(key, index++) });
+    units.set(seq + offset, keys);
+  });
+  return units;
+}
 function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: number, scroll = false, paperOpts: Pick<RenderOpts, 'foot' | 'holes'> = {}) {
   // The song's Akkoorden (Opmaak) sizes the grip diagrams, or leaves them off;
   // the strip's real height counts in the fit, so smaller diagrams free room for text.
@@ -460,7 +505,9 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
   const head = headInfo(v.song);
   if (v.note) head.sub = [head.sub, v.note].filter(Boolean).join(' · ');
   if (v.part && unit === 'px' && !$('stage').hidden) head.sub = [head.sub, v.part].filter(Boolean).join(' · ');
-  return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { flow: f.flow, head, strip: topHtml, notation: n, sectionStrip: secStrip, seqBase: nsec ? -1 : 0, ...paperOpts }) };
+  // A follower can leave Podium and keep reading on the song sheet.
+  const units = samenRole() === 'follow' ? sightUnits(nsec ? [nsec, ...body] : body, nsec ? -1 : 0) : undefined;
+  return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { flow: f.flow, units, head, strip: topHtml, notation: n, sectionStrip: secStrip, seqBase: nsec ? -1 : 0, ...paperOpts }) };
 }
 
 let last: { f: Fit; frame: Frame; o: FitOptions } | null = null;
@@ -535,7 +582,7 @@ function renderScreen(v: View) {
   const tall = box.clientHeight > box.clientWidth * 1.1 && box.clientWidth > 0;
   // A phone-sized layout panel must not scale a landscape page to the remaining height.
   const reading = phoneWidth() && $('pLay').getAttribute('aria-expanded') === 'true';
-  const continuous = reading || stageMode() === 'scroll' || (settings.stageLayout === 'auto' && tall);
+  const continuous = !!previewCaret || reading || stageMode() === 'scroll' || (settings.stageLayout === 'auto' && tall);
   const size = stageSize();
   const width = continuous ? Math.max(180, box.clientWidth - 8) : size.width;
   const { f, html, frame } = stageLayout(v, continuous, width, size.height);
@@ -563,6 +610,16 @@ function renderScreen(v: View) {
   }));
   if (!scroll && n > 1) box.append(pageNav(n));
   box.scrollTop = top;
+  // A second fit can follow as the editor tab and grip row settle.
+  // Align again only if the reader has not scrolled away.
+  if(previewCaret && box.clientHeight && (previewCaret.anchor===undefined || Math.abs(previewCaret.anchor-top)<2)){
+    // Full expanded source rows are stable across line wrapping and folds.
+    // The lyric below a chord line has the following source row.
+    const row=previewCaret.row;
+    const target=box.querySelector<HTMLElement>(`[data-r="${row}"],[data-hr="${row}"],[data-ln="${row}"],[data-ln="${row-1}"]+.ak-ly`);
+    box.scrollTop=target?box.scrollTop+target.getBoundingClientRect().top-box.getBoundingClientRect().top-6:0;
+    previewCaret.anchor=box.scrollTop;
+  }
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
   layShown = { pages: layShown.pages, columns: f.columns, font: f.font, paper: false };
   const info = [`Scherm · ${scroll ? 'scrollen' : `${f.pages} scherm${f.pages > 1 ? 'en' : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''}`}`];
@@ -907,8 +964,20 @@ function stopMetro() {
   metro?.stop(); metro = null; metroBpm = 0;
   reflectMetro();
 }
+function canEditData(){ return edHost.editable()&&!conflict&&!trying&&!sheetGig() }
+function editData() {
+  if(!canEditData()){toast('De tekst staat nu op slot.');return}
+  const original=src().value,target=cur;
+  metadataPanel(original,laneChoices(openParts).names,next=>{
+    if(target!==cur||original!==src().value||!canEditData())return false;
+    // The modal releases keyboard focus before the native undoable edit.
+    queueMicrotask(()=>applySource(next));
+    return true;
+  });
+}
 function factClick(e: MouseEvent) {
   const c = (e.target as Element).closest<HTMLElement>('[data-fact]');
+  if((e.target===$('sFacts')||e.target===$('scoreTime')||c?.dataset.fact==='duur'||c?.dataset.fact==='gegevens')&&canEditData()){editData();return}
   if (!c || !cur) return;
   if (c.dataset.fact === 'key') {
     const info = inspector('Toonsoort');
@@ -937,13 +1006,14 @@ function drawFacts() {
   const gig = sheetGig(), key = song.meta.key || '';
   const shown = key ? transposeKey(key, trying ? 0 : (gig?.transpose ?? mine.semis)) : '';
   const signature = signatureSvg(shown);
-  $('sKeyT').innerHTML = shown ? `<button class="fchip" data-fact="key" aria-haspopup="dialog" aria-label="Toonsoort ${esc(shown)}" data-tip="Toonsoort">${signature || ''}<b>${esc(shown)}</b></button>` : '';
+  $('sKeyT').innerHTML = shown ? `<button class="fchip" data-fact="key" aria-haspopup="dialog" aria-label="Toonsoort ${esc(shown)}" data-tip="Vergelijk jouw toonsoort met die van de band">${signature || ''}<b>${esc(shown)}</b></button>` : '';
   const bpm = gig?.bpm || parseTempo(song.meta.tempo) || 0;
   if (metro && bpm !== metroBpm) stopMetro();
   const secs = Math.round(parseClock(song.meta.duration || '') ?? 0);
+  const duration=secs?`<span class="fchip" data-fact="duur" aria-label="Duur ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>`:'';
   const html = [
     bpm ? `<button class="fchip" data-fact="bpm" data-bpm="${bpm}" data-motion="${motion()}" style="--beat:${60/bpm}s" aria-pressed="${!!metro}" aria-label="Metronoom, ${bpm} bpm" data-tip="Tik om de klik op ${bpm} bpm te starten of te stoppen">${signature ? beatNote : icon('metro', '')} ${bpm}<span class="bpm-unit">bpm</span><span class="bpm-on">klik aan</span></button>` : '',
-    secs ? `<span class="fchip" data-fact="duur" aria-label="Duur ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</span>` : '',
+    canEditData() ? `<button type="button" class="fchip" data-fact="gegevens" aria-label="Gegevens" aria-haspopup="dialog" data-tip="Gegevens bewerken">${duration||icon('pencil','')}</button>` : duration,
   ].join('');
   if (box.innerHTML !== html) box.innerHTML = html;
   songHead();
@@ -1021,12 +1091,12 @@ function drawMine() {
     $('tryApply').textContent = tr(cur?.kind === 'band' ? 'songs.tryApplyBand' : 'songs.tryApplySong');
   }
   // The editor is paused while I look at another key: typing there would edit the band's key.
-  drawFacts();
   const paused = (on || !!gig) && !viewing;
   $('mineNote').hidden = !paused;
   if (gig) $('mineNote').innerHTML = `${icon('lock')} Je leest dit liedje in de set. <button class="sm" data-m="band">Bandblad bewerken</button>`;
   else if (paused) $('mineNote').innerHTML = `${icon('lock')} De tekst staat in de toonsoort van de band en is op slot zolang je ${esc(fmtSemis(mine.semis))} bekijkt. <button class="sm" data-m="reset">Terug naar de band</button>${mine.semis ? ` <button class="sm" data-m="apply">Toepassen voor de band…</button>` : ''}`;
   src().readOnly = !!viewing || !!trying || paused;
+  drawFacts();
 }
 
 /** −½/+½ in the song head: my view only. Remembered in the account for a band song. */
@@ -1223,8 +1293,8 @@ function fillRetry(current: Doc) {
   if (!t?.fill || cur?.kind !== 'band') return;
   const scope = t.fill.scope(), sources = t.fill.sources(), panes = t.panes;
   sheet = current.sheet ?? { id: null, rev: 0, chords: [] };
-  cur.rev = current.rev;
-  setText(current.body);
+  cur.rev = current.rev; savedAt=current.updated_at;
+  setText(current.body); savedChip();
   if (panes) setPanes(panes);
   void fillStart(scope, sources);
 }
@@ -1392,8 +1462,8 @@ export async function openBand(id: number, push = true, v?: number, following?:(
   mine = my; clearTimeout(mineT);
   sheet = r.j.sheet ? { id: r.j.sheet.id, rev: r.j.sheet.rev, chords: r.j.sheet.chords } : { id: null, rev: 0, chords: [] };
   if (!v) { const i = band.findIndex(b => b.id === id); if (i >= 0) band[i] = r.j; else band.push(r.j) }
-  conflict = null; $('conflict').hidden = true;
-  setText(r.j.body);
+  conflict = null; closeConflict();
+  savedAt=r.j.updated_at; setText(r.j.body);
   caretHome();
   const url = `/liedjes/${id}${v ? `?versie=${v}` : ''}`;
   if (push) history.pushState(null, '', url);
@@ -1424,7 +1494,7 @@ function openLocal(lid: string) {
   cur = { kind: 'local', lid };
   mine = { semis: 0, capo: null }; clearTimeout(mineT);
   sheet = { id: null, rev: 0, chords: s.grips ?? [] };
-  conflict = null; $('conflict').hidden = true;
+  conflict = null; closeConflict();
   setText(s.body);
   caretHome();
   history.pushState(null, '', '/liedjes');
@@ -1458,14 +1528,14 @@ async function save(opts: { rebased?: boolean; label?: string; sheet?: { id: num
   const body = src().value;
   if (cur.kind === 'local') {
     const s = local.find(x => x.lid === (cur as any).lid);
-    if (s) { s.body = body; s.t = Date.now(); s.grips = sheet.chords = renamedPicks(parseSong(saved), parseSong(body), sheet.chords); rerender(); if (!saveLocal()) { status('Lokale opslag vol. Kopieer je tekst.', true); return } }
+    if (s) { s.body = body; s.t = Date.now(); s.grips = sheet.chords = renamedPicks(parseSong(saved), parseSong(body), sheet.chords); rerender(); if (!saveLocal()) { saveFailed=true; status('Lokale opslag vol. Kopieer je tekst.', true); return } }
     saved = body; dirty = false; status('Alleen op dit apparaat.'); drawList(); return;
   }
   const c = cur;
   if (!app.me) return;
   const stored = checkpoint(), key = LS_DRAFT() + docId(c);
   const before = load<Draft | null>(key, null);
-  status('Opslaan…');
+  saveFailed=false; status('Opslaan…');
   const updatedSheet = opts.sheet ?? sheetForEdit(saved, body);
   const baseText=saved, roleNames=laneChoices(openParts).names;
   const label=opts.label || (body.includes(':') && mergeLanes(saved,body,saved,roleNames)?.labels.join(', ')) || '';
@@ -1476,7 +1546,7 @@ async function save(opts: { rebased?: boolean; label?: string; sheet?: { id: num
   if (cur !== c) return;
   if (r.ok) {
     if (updatedSheet && r.j.sheet && sheet.rev === updatedSheet.rev) { sheet = r.j.sheet; rerender() }
-    c.rev = r.j.rev; saved = body; dirty = src().value !== body;
+    c.rev = r.j.rev; savedAt=r.j.updated_at; saved = body; dirty = src().value !== body;
     if (dirty) queueSave();
     else if (load<Draft | null>(key, null)?.t === before?.t) removeStored(key);
     const i = c.v ? -1 : band.findIndex(s => s.id === c.id); if (i >= 0) band[i] = r.j;
@@ -1496,17 +1566,17 @@ async function save(opts: { rebased?: boolean; label?: string; sheet?: { id: num
     await applyLaneMerge(current,merge.mine,true);
     if(cur===c&&!dirty&&!conflict)toast(`Samengevoegd met de wijziging van ${current.updated_by||'een bandlid'}.`);
   }
-  else if (r.status === 401) status('Niet meer aangemeld; je tekst staat veilig op dit apparaat.', true);
-  else { status(stored ? 'Offline? Je tekst staat veilig op dit apparaat; ik probeer het zo opnieuw.' : 'Opslaan mislukt, houd deze pagina open.', true); mascot('shake'); saveT = window.setTimeout(() => { if (cur === c) void save() }, 5000) }
+  else if (r.status === 401) {saveFailed=true; status('Niet meer aangemeld; je tekst staat veilig op dit apparaat.', true)}
+  else { saveFailed=true; status(stored ? 'Offline? Je tekst staat veilig op dit apparaat; ik probeer het zo opnieuw.' : 'Opslaan mislukt, houd deze pagina open.', true); mascot('shake'); saveT = window.setTimeout(() => { if (cur === c) void save() }, 5000) }
 }
 
 let creating = false;
 async function createFromTyping() {
-  creating = true;
+  creating = true; dirty=true; savedChip();
   const body = src().value;
   if (app.me) {
     const r = await api<Doc>('POST', '/api/songs', { body });
-    if (r.ok) { band.push(r.j); cur = { kind: 'band', id: r.j.id, rev: r.j.rev }; saved = body; history.replaceState(null, '', `/liedjes/${r.j.id}`) }
+    if (r.ok) { savedAt=r.j.updated_at; band.push(r.j); cur = { kind: 'band', id: r.j.id, rev: r.j.rev }; saved = body; history.replaceState(null, '', `/liedjes/${r.j.id}`) }
   }
   if (!cur) { const s = { lid: uid(), body, t: Date.now() }; local.unshift(s); saveLocal(); cur = { kind: 'local', lid: s.lid }; saved = body }
   creating = false;
@@ -1580,7 +1650,7 @@ export async function commitBand(o: { body: string; chords?: Grip[]; kind: 'text
   if (cur === c) {
     c.rev = r.j.rev;
     if (r.j.sheet) sheet = { id: r.j.sheet.id, rev: r.j.sheet.rev, chords: r.j.sheet.chords };
-    saved = r.j.body; dirty = src().value !== saved;
+    savedAt=r.j.updated_at; saved = r.j.body; dirty = src().value !== saved; savedChip();
     if (dirty) queueSave(); else if (!viewing) removeStored(LS_DRAFT() + docId(c));
     rerender(); chordRedraw?.();
   }
@@ -1590,7 +1660,9 @@ export async function commitBand(o: { body: string; chords?: Grip[]; kind: 'text
 }
 /** A song's grepenset saved through the sheet API made a "grips" revision: the open song moves along. */
 function followSongRev(id: number, j: { song_base?: number; song_rev?: number } | null) {
-  if (cur?.kind === 'band' && cur.id === id && j?.song_rev && cur.rev === j.song_base) cur.rev = j.song_rev;
+  if (cur?.kind === 'band' && cur.id === id && j?.song_rev && cur.rev === j.song_base) {
+    cur.rev=j.song_rev; savedAt=Date.now()/1000; savedChip();
+  }
 }
 
 // ---------- grips matrix: chords x (whole song, each section) ----------
@@ -1805,33 +1877,67 @@ export function followPanes(pane?:typeof followedPane){
   drawPanes();
   if ($('vSongs').classList.contains('active') && $('stage').hidden) rerender();
 }
+// Peeking at the sheet is temporary. Keep the saved pane arrangement for the
+// next song and for a desktop resize. Use source offsets, never screen rows.
+let previewCaret: {key:string; row:number; from:number; to:number; direction:HTMLTextAreaElement['selectionDirection']; top:number; left:number; anchor?:number}|null=null;
+function choosePane(tab:string,focusText:boolean) {
+  const t=src(), back=previewCaret;
+  if(tab==='blad'&&narrow()){
+    if(!previewCaret)previewCaret={key:docKey(),row:t.value.slice(0,t.selectionStart).split('\n').length-1,
+      from:t.selectionStart,to:t.selectionEnd,direction:t.selectionDirection,top:t.scrollTop,left:t.scrollLeft};
+    $('pLay').setAttribute('aria-expanded','false');
+    closeEditorPop();drawPanes();rerender();
+    return;
+  }
+  setPanes({tab:tab==='grips'?'grips':'text'});
+  if(view.tab!=='text')return;
+  if(focusText)t.focus({preventScroll:true});
+  if(back&&back.key===docKey()){
+    t.setSelectionRange(back.from,back.to,back.direction);
+    t.scrollTop=back.top;t.scrollLeft=back.left;
+  }
+}
 function drawPanes() {
   const v = $('vSongs');
   // Narrow screens show one of editor and sheet at a time: only for display, so a
   // window that is narrow for a moment (or the stage resizing it) keeps your panes.
   if (!view.edit && !view.prev) view.prev = true;
   const showEdit = view.edit && !followedPane;
-  const showPrev = !!followedPane || (view.prev && !(narrow() && showEdit));
+  if (!showEdit) $('pages').classList.remove('ak-movable');
+  $('resolveSong').hidden=!conflict||showEdit||$<HTMLDialogElement>('conflict').open;
+  if(!narrow()||!showEdit||previewCaret?.key!==docKey())previewCaret=null;
+  const tab=previewCaret?'blad':view.tab;
+  $('bladTab').hidden=!narrow();
+  v.toggleAttribute('data-blad',!!previewCaret);
+  if(previewCaret){
+    $('pages').setAttribute('role','tabpanel');
+    $('pages').setAttribute('aria-labelledby','bladTab');
+  }else{
+    $('pages').removeAttribute('role');$('pages').removeAttribute('aria-labelledby');
+  }
+  const showPrev = !!previewCaret || !!followedPane || (view.prev && !(narrow() && showEdit));
   const showList = innerWidth<=900 || (followedPane && followedPane!=='auto' ? followedPane!=='closed' : view.list);
   v.toggleAttribute('data-library-only',followedPane==='only');
   if (!showPrev) $('pLay').setAttribute('aria-expanded', 'false');
   view.sheet = layTab === 'paper' && $('pLay').getAttribute('aria-expanded') === 'true' ? 'paper' : 'screen';
   v.dataset.strip = view.strip ? '1' : '0'; v.dataset.list = showList ? '1' : '0'; v.dataset.edit = showEdit ? '1' : '0'; v.dataset.prev = showPrev ? '1' : '0'; v.dataset.tab = view.tab; v.dataset.sheet = view.sheet;
+  paintQuickSave();
   v.style.setProperty('--sl', view.split + 'fr'); v.style.setProperty('--sr', (1 - view.split) + 'fr');
   for (const [id, on] of [['pStrip', view.strip], ['pList', showList], ['pEdit', showEdit], ['pPrev', showPrev]] as const) $(id).setAttribute('aria-pressed', String(on));
-  for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === view.tab));
+  for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   for (const b of $('pFit').querySelectorAll<HTMLElement>('[data-pf]')) {
     const on = b.dataset.pf === view.fit;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
   }
-  for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.tabIndex = b.dataset.tab === view.tab ? 0 : -1;
+  for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.tabIndex = b.dataset.tab === tab ? 0 : -1;
   // A tool works in the text editor: leaving it puts the tool away.
-  if (!showEdit || view.tab !== 'text') tools?.off();
+  if (!showEdit || tab !== 'text') tools?.off();
   transposeScope();
   $('split').setAttribute('aria-valuenow', String(Math.round(view.split * 100)));
 }
 function setPanes(p: Partial<Pick<typeof view, 'strip' | 'list' | 'edit' | 'prev' | 'tab'>>) {
+  if(p.tab||p.edit!==undefined||p.prev!==undefined)previewCaret=null;
   Object.assign(view, p);
   if (narrow() && p.prev) view.edit = false;
   saveView(); closeEditorPop(); drawPanes(); rerender();
@@ -1859,13 +1965,15 @@ function bindPanes() {
   $('pPrev').onclick = () => setPanes({ prev: !view.prev, ...(view.prev ? { edit: true } : {}) });
   $('pEditX').onclick = () => setPanes({ edit: false, prev: true });
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]'))
-    b.onclick = () => { setPanes({ tab: b.dataset.tab as any }); if (view.tab === 'text') src().focus() };
+    b.onclick = () => choosePane(b.dataset.tab!,true);
   document.querySelector('.ptabs')!.addEventListener('keydown', (event) => {
     const e = event as KeyboardEvent;
     if (!(e.target as HTMLElement).matches('[role=tab]') || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
     e.preventDefault();
-    const tab = e.key === 'Home' ? 'text' : e.key === 'End' ? 'grips' : view.tab === 'text' ? 'grips' : 'text';
-    setPanes({ tab }); $(tab === 'text' ? 'textTab' : 'gripTab').focus();
+    const tabs=[...document.querySelectorAll<HTMLElement>('.ptabs [data-tab]:not([hidden])')];
+    const i=tabs.indexOf(e.target as HTMLElement);
+    const target=tabs[e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+tabs.length+(e.key==='ArrowRight'?1:-1))%tabs.length];
+    choosePane(target.dataset.tab!,false);target.focus();
   });
   const sp = $('split'), body = sp.parentElement!;
   const setSplit = (f: number) => { view.split = Math.max(0.2, Math.min(0.8, f)); drawPanes() };
@@ -1881,6 +1989,46 @@ function bindPanes() {
 }
 
 // ---------- chord inspector ----------
+// The same symbol can mean different grips in different sections. Read
+// the displayed key and the instrument for this particular song, even if
+// the member normally plays something else. Looking never creates a pick.
+function chordLook(sym: string, section: string | null, strip: boolean) {
+  const body = inspector(showChord(sym, notation()), () => { chordRedraw = null });
+  const draw = () => {
+    const player = playing();
+    const grips = sheetGrips(player) && (player.source === 'account'
+      ? !folded({needs:'chords'}, myPlays()) : player.inst?.chordal);
+    const personal = mineOn() || !!sheetGig();
+    const transformed = $('vSongs').classList.contains('transformed');
+    const chart = makeView();
+    const nt = strip ? notation() : viewNotation(chart);
+    const name = showChord(sym, nt);
+    inspTitle(name);
+    const tones = grips ? [] : chordTones(sym, nt);
+    const current = strip && !personal ? {song, chords:sheet.chords} : chart;
+    const r = grips ? resolve(sym, section, current.chords, current.song) : null;
+    const marks = r?.grip ? songOrn(current.song, sym, r.grip).fit : [];
+    const source = r && {
+      section: 'Gekozen voor ' + section, song:'Gekozen voor dit liedje', text:'Uit de greeptabel in de tekst',
+      library:'Voorstel uit de bibliotheek', none:'Geen greep gevonden'
+    }[r.source];
+    const canPick = grips && !personal && !transformed && !trying && !viewing && !followedPane && edHost.editable();
+    body.innerHTML = `<div id="chordLook">
+      ${r?.grip ? dia({ ...r.grip, n:name }, { ...look(), ghost:marks }) : `<strong>${esc(name)}</strong>`}
+      ${tones.length ? `<span>${esc(tones.join(' · '))}</span>` : ''}
+      ${source && r ? `<span class="small">${esc(source + simpleTip(r.grip))}</span>` : ''}
+      ${marks.length ? `<span class="small">${marks.map(o => esc(ornTitle(o))).join(' · ')}</span>` : ''}
+      ${canPick ? `<button type="button">${r?.grip ? 'Andere greep kiezen…' : 'Zelf een greep maken…'}</button>` : ''}
+    </div>`;
+    const pick = body.querySelector('button');
+    if (pick) pick.onclick = () => {
+      if (edHost.editable() && !mineOn() && !sheetGig() && !trying && !followedPane) chordPanel(sym, section);
+      else draw();
+    };
+  };
+  chordRedraw = draw;
+  draw();
+}
 function chordPanel(sym: string, section: string | null, force = false, targets?: (string | null)[]) {
   const multi = targets && targets.length > 1 ? targets : null;
   let scope: string | null = section && (force || sheet.chords.some(g => g.n === sym && g.s === section)) ? section : null;
@@ -1983,23 +2131,52 @@ on('settings', () => { rerender(); if (inspectorOpen() && chordRedraw) chordRedr
 async function applyLaneMerge(current:Doc, body:string, rebased=false) {
   if(cur?.kind!=='band')return;
   sheet=current.sheet??{id:null,rev:0,chords:[]};
-  cur.rev=current.rev; saved=current.body;
-  conflict=null; laneConflict=null; $('conflict').hidden=true;
+  cur.rev=current.rev; savedAt=current.updated_at; saved=current.body;
+  conflict=null; laneConflict=null; closeConflict();
   const pos=src().selectionStart;
   src().value=body; src().setSelectionRange(pos,pos); dirty=body!==saved;
   rerender(); highlight();
   if(dirty)await save({rebased});
   else {removeStored(LS_DRAFT()+docId(cur));status('Bandversie geladen.')}
 }
+function closeConflict() {
+  const d=$<HTMLDialogElement>('conflict');
+  if(d.open)d.close();
+  d.hidden=true;
+  $('confDiff').replaceChildren(); $('confLines').replaceChildren();
+  $('resolveSong').hidden=true;
+  laneConflict=null;
+}
 function showConflict(current: Doc, lanes:LaneMerge|null=null) {
   laneConflict=lanes;
-  conflict = current;
-  $('conflictT').textContent = `${current.updated_by || 'Iemand anders'} heeft dit liedje intussen aangepast. Wat wil je doen?`;
-  const mine=$('cMine'), theirs=$('cTheirs');
-  mine.textContent=lanes?'Mijn partij':'Mijn versie erover';
-  theirs.textContent=lanes?'Hun partij':'Hun versie laden';
-  if(lanes)$('conflictT').textContent=`${current.updated_by || 'Een bandlid'} wijzigde ook ${lanes.conflicts.join(', ')}. Welke partij wil je bewaren? De andere wijzigingen blijven staan.`;
-  $('conflict').hidden = false;
+  conflict=current;
+  const d=$<HTMLDialogElement>('conflict'), mine=lanes?.mine??src().value, theirs=lanes?.theirs??current.body;
+  $('conflictT').textContent=`${current.updated_by||'Een bandlid'} bewaarde om ${editTime(current.updated_at)} terwijl jij typte.`+
+    (lanes?` Ook ${lanes.conflicts.join(', ')} is aangepast. De andere wijzigingen blijven staan.`:'');
+  $('cMine').textContent=lanes?'Mijn partij':tr('songs.conflictMine');
+  $('cTheirs').textContent=lanes?'Hun partij':tr('songs.conflictTheirs');
+  $('confDiff').innerHTML=diffHtml(diffSong(mine,theirs));
+  const lines=$('confLines'), toggle=$('cMerge');
+  lines.hidden=true;
+  toggle.hidden=mine===theirs;
+  toggle.setAttribute('aria-expanded','false');
+  toggle.onclick=()=>{
+    lines.hidden=!lines.hidden;
+    toggle.setAttribute('aria-expanded',String(!lines.hidden));
+    if(!lines.hidden)chooseLines(lines,mine,theirs,body=>{
+      if(conflict===current)void applyLaneMerge(current,body,true);
+    });
+  };
+  $('resolveSong').hidden=true;
+  d.hidden=false;
+  if(!d.open){
+    overlay({kind:'panel',root:d,head:d.querySelector<HTMLElement>('.confHead')!,focusHeading:true});
+    d.onclose=()=>{
+      if(d.open)return;
+      d.hidden=true;
+      $('resolveSong').hidden=!conflict||view.edit;
+    };
+  }
   status('Niet opgeslagen: conflict.', true);
   mascot('shake');
 }
@@ -2016,7 +2193,7 @@ export async function poll() {
   if (sh && (sh.id !== sheet.id || sh.rev !== sheet.rev)) { sheet = { id: sh.id, rev: sh.rev, chords: sh.chords }; rerender(); chordRedraw?.() }
   if (r.j.rev === c.rev && r.j.body === saved) return;
   const sel = [src().selectionStart, src().selectionEnd];
-  c.rev = r.j.rev; setText(r.j.body);
+  c.rev = r.j.rev; savedAt=r.j.updated_at; setText(r.j.body);
   if (!caretBack()) src().setSelectionRange(sel[0], sel[1]);
   status(`Bijgewerkt door ${r.j.updated_by || 'iemand anders'}.`);
   mascot('nod');
@@ -2116,7 +2293,7 @@ export function bronnenPanel(part: BronPart = 'luisteren', back?: () => void) {
   }
   const b = inspector(`Bronnen van ${song.title || 'dit liedje'}`, () => $('sPrepare').append(chips));
   b.innerHTML = `<nav class="bron-parts row" aria-label="Delen van Bronnen">${back ? `<button class="sm" data-back-fill data-tip="Terug naar het voorstel in de editor">‹ Aanvullen</button>` : ''}<button class="sm" data-part="luisteren">${icon('wave')} Luisteren</button><button class="sm" data-part="koppelen">${icon('link')} Koppelen</button></nav>
-    <section class="bron-part" data-part="luisteren" aria-labelledby="bronPL"><h3 id="bronPL">Luisteren</h3><div id="sRecs" class="sRecs"></div></section>
+    <section class="bron-part" data-part="luisteren" aria-labelledby="bronPL"><h3 id="bronPL">Luisteren</h3><div id="sRecs" class="sRecs"></div><div id="songVideos"></div></section>
     <section class="bron-part" data-part="koppelen" aria-labelledby="bronPK"><h3 id="bronPK">Koppelen</h3><div class="bron-card"></div></section>`;
   let destination: BronPart | undefined;
   const go = (p: BronPart) => {
@@ -2136,6 +2313,7 @@ export function bronnenPanel(part: BronPart = 'luisteren', back?: () => void) {
   const info = band.find(x => x.id === c.id);
   card.insertAdjacentHTML('beforebegin', originLine(info?.origin, info?.origin_at));
   b.querySelector('#bronPL')!.after(chips);
+  mountVideos(b.querySelector<HTMLElement>('#songVideos')!, c.id);
   const listening = listenInto(b.querySelector<HTMLElement>('#sRecs')!);
   sourcesCard(card);
   if (part === 'koppelen') go(part);
@@ -2439,7 +2617,7 @@ async function applyRestore() {
   $('histNote').classList.remove('trybar');
   c.rev = r.j.rev;
   sheet = r.j.sheet ? { id: r.j.sheet.id, rev: r.j.sheet.rev, chords: r.j.sheet.chords } : { id: null, rev: 0, chords: [] };
-  setText(r.j.body);
+  savedAt=r.j.updated_at; setText(r.j.body);
   const i = c.v ? -1 : band.findIndex(x => x.id === c.id); if (i >= 0) band[i] = r.j;
   drawList(); drawHead();
   const restored = r.j.rev;
@@ -2580,7 +2758,11 @@ export function podiumScreen(): ChunkScreen {
   const z = stageSize(), st = $('stage');
   // Before Podium opens, a set's head bar is not there yet: count it in.
   const h = !st.hidden && st.clientHeight ? st.clientHeight : z.height - 64;
-  return screenOfSize(z.width, h, settings.stageScale, SCREEN_MARGIN[settings.screenMargin] ?? 18, CW, settings.diaSize);
+  // On a following phone, keep the same allowance for the status row
+  // as when joining. Reporting an extra line while that row mounts
+  // can leave the next shared page taller than the actual viewport.
+  const available = z.width < 600 && samenRole() === 'follow' ? Math.min(h, z.height - 64) : h;
+  return screenOfSize(z.width, available, settings.stageScale, SCREEN_MARGIN[settings.screenMargin] ?? 18, CW, settings.diaSize);
 }
 function chunkEnv(v: View): ChunkEnv & { strips?: (b: Block, colW: number) => { html: string; height: number } } {
   // The song's notes lead, as on the sheet (data-seq -1); grips go over the chunk, or by the sections
@@ -2649,6 +2831,7 @@ export function regroupChunks() { if (chunkMode() !== 'lead') return; leadChunks
 /** Samen role changed (started, took over, followed, stopped): Podium switches between chunks and its own pages. */
 export function stageRoleChanged() { if ($('stage').hidden) return; roleRender = true; try { stageRender() } finally { roleRender = false } }
 export function screensChanged() {
+  if (chunkMode() === 'lead') updateSight();
   if (chunkMode() !== 'lead' || !chunkSet || chunkSet.turned) return;
   const sizes = leaderScreens().map(sizeKey).sort().join('|');
   if (sizes !== chunkSet.sizes) { stageRender(); stageMoved(false) }
@@ -2681,6 +2864,7 @@ function chunkStage(v: View): number {
     const title = h.title ? `<div class="ak-ct"><div class="ak-t" style="font-size:${(row * 1.7 / 1.2).toFixed(1)}px;line-height:${(row * 1.7).toFixed(1)}px">${esc(hi.title || 'Naamloos')}</div><div class="ak-s" style="font-size:${(row / 1.2).toFixed(1)}px;line-height:${row.toFixed(1)}px">${esc(hi.sub)}</div></div>` : '';
     return `<div class="ak-chead${h.plan.inline ? ' inline' : ''}" style="height:${h.height.toFixed(1)}px;padding:${(me.m / 2).toFixed(1)}px ${me.m}px 0">${title}${st ? `<div class="ak-cs"${h.plan.inline ? ` style="width:${h.plan.width}px"` : ''}>${st.html}</div>` : ''}</div>`;
   };
+  const units = sightUnits(env.secs, env.seqOff ?? 0);
   const screenHtml = (j: number) => {
     const [x, y] = scr[j], rs = cs.slice(x, y), c = chunkCut(env.secs, env.us, rs[0]?.[0] ?? 0, rs[rs.length - 1]?.[1] ?? 0), h = chunkHead(env, me, width, rs, x === 0);
     if (env.project) c.sections = env.project(c.sections);
@@ -2690,7 +2874,7 @@ function chunkStage(v: View): number {
     // A screen smaller than the breaks were cut for: the smallest text first, then it scrolls inside this page.
     if (f.over || f.pages > 1) f = stageFit(c.sections, frame, { ...o, maxFont: floorOf(me.k) }, false, env.extra, nt);
     const over = f.over || f.pages > 1;
-    const page = renderPages(v.song, f, { ...frame, height: over ? Math.max(frame.height, f.height) : frame.height }, o, 'px', { flow: f.flow, notation: nt, seqBase: c.seqBase + (env.seqOff ?? 0), foot: false, sectionStrip: env.strips })
+    const page = renderPages(v.song, f, { ...frame, height: over ? Math.max(frame.height, f.height) : frame.height }, o, 'px', { flow: f.flow, notation: nt, seqBase: c.seqBase + (env.seqOff ?? 0), units, foot: false, sectionStrip: env.strips })
       .replace(/class="ak-page/g, 'class="ak-cp ak-page').replace(/ data-page="\d+"/g, '');
     const cur = chunkCur >= x && chunkCur < y;
     return `<div class="ak-chunk${cur ? ' cur' : ''}${over ? ' over' : ''}" data-chunk="${x}" data-last="${y - 1}">${headHtml(h, rs)}<div class="ak-cb">${page}</div></div>`;
@@ -2879,6 +3063,7 @@ export async function printSet(name: string, sub: string, entries: SetEntry[], s
 }
 
 function stageRender() {
+  clearSight();
   const e = curEntry();
   // Reserve the same space across page turns. The clock and next-song
   // cue must never obscure a chord even when the last page is full.
@@ -2991,10 +3176,32 @@ function showStagePage() {
   placePages();
   showLabel();
 }
+// Do not measure the sliding strip. Its two transient pages are not a
+// follower's reading position. A late small screen can scroll inside a page.
+let sightTimer = 0;
+function updateSight() {
+  const st = $('stage');
+  if (chunkMode() === 'follow') { reportScreen(); return }
+  if (chunkMode() !== 'lead' || sightTimer) return;
+  sightTimer = window.setTimeout(() => {
+    sightTimer = 0;
+    if (chunkMode() !== 'lead') return;
+    if (st.classList.contains('moving')) { clearSight(); updateSight(); return }
+    showSight(st, sharedViews());
+  }, 50);
+}
+export function visibleUnits() {
+  const st = $('stage');
+  if (st.hidden) return readSight($('pages'));
+  if (chunkMode() !== 'follow') return;
+  if (st.classList.contains('moving')) { reportScreen(); return }
+  return readSight(st);
+}
 function showLabel() {
   const cm = chunkMode();
+  if (cm) updateSight();
   $('stageP').textContent = cm ? chunkText() : `${stagePage + 1}/${stagePages}`;
-  $('stageP').title = cm === 'lead' && chunkSet ? 'Alles boven de volgende grens ziet iedereen. De maat komt van ' + chunkSet.binding : '';
+  $('stageP').title = cm === 'lead' && chunkSet ? 'Binnen het kader ziet iedereen dezelfde regels. De maat komt van ' + chunkSet.binding : '';
   const away = cm === 'follow' && !!chunkSet && !scrolling && stagePage !== screenAt(chunkScr, chunkCur);
   $('stageNow').hidden = !away;
   $('stagePlay').hidden = away;
@@ -3355,6 +3562,7 @@ function requestStageClose() {
   overlay({kind:'ask', root:d, focusHeading:true});
 }
 function stageClose() {
+  clearSight();
   localTurn = undefined;
   (document.getElementById('stageLeave') as HTMLDialogElement | null)?.close();
   leaveStageRun();
@@ -3613,6 +3821,7 @@ function bind() {
   bindMatrix();
   initFollow({ shown: shownSong, playerKey, saveTempo, stageFollow, addLink: linkPop });
   initEditor({
+    metadata: editData,
     parts: () => laneChoices(openParts),
     tabEdit: next => sheetEdit(next),
     tabGrip: (sym,sec) => resolve(sym,sec||null,sheet.chords,song).grip?.f ?? null,
@@ -3733,7 +3942,14 @@ function bind() {
   $('sStage').onclick = openStage;
   $('sPrint').onclick = doPrint;
   const mineHint = () => toast(sheetGig()?'Je leest dit liedje in de set. Kies Bandblad bewerken om grepen te wijzigen.':trying ? 'Je probeert een andere toonsoort. Kies grepen na Toepassen of Terug.' : `Je bekijkt je eigen weergave (${fmtSemis(mine.semis)}), alleen voor jou. Grepen kies je voor de band in de bandtoonsoort: tik × bij je weergave.`, 6000);
-  $('strip').addEventListener('click', e => { const c = chordFromEvent(e); if (!c) return; if (mineOn() || trying || sheetGig()) { mineHint(); return } chordPanel(c.sym, c.sec) });
+  const chordTap = (e: Event) => {
+    const c = chordFromEvent(e); if (!c) return;
+    if (!view.edit || followedPane || viewing) { chordLook(c.sym, c.sec, e.currentTarget === $('strip')); return }
+    if (mineOn() || trying || sheetGig()) { mineHint(); return }
+    if ($('vSongs').classList.contains('transformed')) { toast('Je leest je eigen weergave. Kies Akkoorden bij Blad lezen om de grepen te bewerken.'); return }
+    chordPanel(c.sym, c.sec);
+  };
+  $('strip').addEventListener('click', chordTap);
   const chordOf = (t: HTMLElement) => chordFromEvent({ target: t } as any);
   onCtx($('strip'), t => { const c = chordOf(t); return c ? chordCtx(c.sym, c.sec) : null });
   // Bars and section boundaries (sheetdrag.ts) add their own items; a long press on them opens the same menu.
@@ -3742,7 +3958,23 @@ function bind() {
   // Kanttekeningen (kantbar.ts): "+ Kanttekening" in the margin, the section menu, a line's
   // menu, Liedacties → Voorbereiden, or a tap on one. They write the band's text even in a
   // transposed, capo or notation view: a note never touches chords or lyrics.
-  const kant = bindKant({ text: () => src().value, edit: next => sheetEdit(next), lock: kantLock, box: $('pages') });
+  const canFix=()=>!kantLock()&&!followedPane&&!conflict&&edHost.editable()&&!document.body.matches('.inking,.tooling');
+  const kant = bindKant({ text: () => src().value, edit: next => sheetEdit(next), lock: kantLock, box: $('pages'),
+    canFix, documentKey:docKey, fix:t=>{
+      const line=fixLine(t);
+      if(!line||!canFix())return;
+      const original=src().value,target=cur;
+      void stageFix({title:song.title||'Liedje',text:original,...line,save:async next=>{
+        if(target!==cur||!canFix()||src().value!==original)
+          return 'Het liedje is intussen veranderd. Kopieer je wijziging en open de regel opnieuw.';
+        clearTimeout(fixStatusTimer);fixStatusTimer=0;fixedKey=docKey();
+        applySource(next);
+        if(src().value!==next)return 'Aanpassen lukte niet. Kopieer eerst je wijziging.';
+        void save();
+        return '';
+      }});
+    },
+  });
   kantStart = row => { if (row === undefined) kantPickSection(); else kant.start(row) };
   const kantRow = (t: HTMLElement): number | undefined => {
     const el = t.closest<HTMLElement>('.ak-b > div');
@@ -3843,7 +4075,7 @@ function bind() {
       const col = el && crow !== undefined ? tokenize(src().value.split('\n')[crow] ?? '')[+el.dataset.t!]?.col ?? 0 : 0;
       const fix: CtxItem[] = ed && crow !== undefined ? [{ label: 'Akkoord aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor bij dit akkoord', run: () => fixAt(crow, col) }] : [];
       const [head, ...rest] = chordCtx(c.sym, c.sec);
-      return [head, ...fix, ...rest, ...(el && ln?.dataset.ln !== undefined && ed ? ['-' as const, ...chordItems(edHost, +ln.dataset.ln, +el.dataset.t!)] : []), ...(extra.length ? ['-' as const, ...extra] : []), '-', ...kt];
+      return [head, ...fix, ...rest, ...(el && ln?.dataset.ln !== undefined && ed && view.edit && !followedPane ? ['-' as const, ...chordItems(edHost, +ln.dataset.ln, +el.dataset.t!)] : []), ...(extra.length ? ['-' as const, ...extra] : []), '-', ...kt];
     }
     if (fl) kt.unshift({ label: 'Regel aanpassen', icon: 'pencil', hint: 'Opent de tekst met de cursor op deze regel', run: () => fixAt(fl.row, fl.col) });
     if (!s) return null;
@@ -3875,12 +4107,7 @@ function bind() {
     return items;
   });
   onCtx($('sList'), (t, at) => { const k = t.closest<HTMLElement>('[data-k]')?.dataset.k; return k && k[0] === 'b' ? songCtx(+k.slice(1), at) : null }, tr('songs.actionsTip'), { sheet: true });
-  $('pages').addEventListener('click', e => {
-    const c = chordFromEvent(e); if (!c) return;
-    if (mineOn() || trying || sheetGig()) { mineHint(); return }
-    if ($('vSongs').classList.contains('transformed')) { toast('Je leest je eigen weergave. Kies Akkoorden bij Blad lezen om de grepen te bewerken.'); return }
-    chordPanel(c.sym, c.sec);
-  });
+  $('pages').addEventListener('click', chordTap);
   bindImport(startImport);
   // Meetikken (follow.ts) hands its taps to Aanvullen: an open proposal takes them
   // as its bar-line source, else the proposal opens with them.
@@ -3919,7 +4146,7 @@ function bind() {
   on('me', closeSecBar);
   const text0 = () => text();
   const drag = bindSheetDrag($('pages'), {
-    can: () => edHost.editable(),
+    can: () => view.edit && !followedPane && edHost.editable(),
     canHeader: editingSections,
     move: (row, tok, to) => { moveChordAt(row, tok, to) },
     text: () => src().value,
@@ -3934,7 +4161,7 @@ function bind() {
   bindChordProPaste(src());
   onPresence(drawCoEdit);
   src().addEventListener('input', () => {
-    if (conflict && laneConflict) showConflict(conflict,mergeLanes(saved,src().value,conflict.body,laneChoices(openParts).names));
+    if (conflict && laneConflict) laneConflict=mergeLanes(saved,src().value,conflict.body,laneChoices(openParts).names)??null;
     if (viewing || trying) return;
     if (!cur) { if (!creating) createFromTyping(); rerender(); return }
     if (cur.kind === 'band') typing();
@@ -3942,12 +4169,13 @@ function bind() {
     status(dirty ? 'Niet opgeslagen…' : 'Opgeslagen.');
     rerender(); queueSave();
   });
+  $('fixSaved').onclick=$('edSaved').onclick=$('resolveSong').onclick=()=>conflict?showConflict(conflict,laneConflict):void historyPanel();
   $('cMine').onclick = async () => {
     if (!conflict || cur?.kind !== 'band') return;
     if(laneConflict)return applyLaneMerge(conflict,laneConflict.mine);
     sheet = conflict.sheet ?? { id: null, rev: 0, chords: [] };
     saved = conflict.body;
-    cur.rev = conflict.rev; conflict = null; $('conflict').hidden = true;
+    cur.rev = conflict.rev; conflict = null; closeConflict();
     dirty = true; await save();
   };
   $('cTheirs').onclick = () => {
@@ -3956,9 +4184,9 @@ function bind() {
     if (!saveLocal()) { local.shift(); toast('Lokale opslag vol. Kopieer eerst je tekst.', 6000, 'shake'); return }
     if(laneConflict){void applyLaneMerge(conflict,laneConflict.theirs);return}
     removeStored(LS_DRAFT() + docId(cur));
-    const theirs = conflict; conflict = null; $('conflict').hidden = true;
+    const theirs = conflict; conflict = null; closeConflict();
     sheet = theirs.sheet ?? { id: null, rev: 0, chords: [] };
-    cur.rev = theirs.rev; setText(theirs.body);
+    cur.rev = theirs.rev; savedAt=theirs.updated_at; setText(theirs.body);
     status('Hun versie geladen. Jouw versie staat onder “Op dit apparaat”.'); drawList();
   };
   $('histNote').addEventListener('click', async e => {
@@ -3989,6 +4217,7 @@ function bind() {
   initSongFiles({ body: () => src().value, set: (b: string) => { if (viewing || cur?.kind !== 'band') return false; src().value = b; src().dispatchEvent(new Event('input')); return true }, title: () => song.title });
   addEventListener('akkoord:songs', () => { void refreshList() });
   $('stage').addEventListener('scroll', () => stageMoved(false), {passive:true});
+  $('stage').addEventListener('scroll', updateSight, { passive:true, capture:true });
   for (const event of ['wheel','touchmove']) $('stage').addEventListener(event, () => { if (scrolling && chunkMode() !== 'follow') stageMoved() }, {passive:true});
   $('stageNow').onclick = () => { remoteTurn = true; try { chunkShow() } finally { remoteTurn = false } };
   initStagePack({ page: stageGo, section: sectionStep, song: stageSong, auto: autoToggle, open: () => !$('stage').hidden });
@@ -4148,7 +4377,7 @@ function bind() {
   for(const event of ['touchmove','wheel'])$('pages').addEventListener(event,()=>{
     if($('stage').hidden && !$('pages').querySelector('.pnav'))stageMoved();
   },{passive:true});
-  $('pages').addEventListener('scroll',()=>{if($('stage').hidden)stageMoved(false)},{passive:true});
+  $('pages').addEventListener('scroll',()=>{if($('stage').hidden){ stageMoved(false); reportScreen() }},{passive:true});
   // Wheel / swipe over the preview flips screens too.
   let wheelT = 0;
   $('pages').addEventListener('wheel', e => {
@@ -4175,7 +4404,10 @@ function bind() {
   on('me', () => {
     if (identity && identity !== owner() && cur?.kind === 'band') {
       ++opening; clearTimeout(saveT); conflict = null; cur = null; sheet = { id: null, rev: 0, chords: [] };
-      $('conflict').hidden = true; setText(''); showSong(false); if (!$('stage').hidden) stageClose();
+      document.querySelector<HTMLDialogElement>('#edData')?.close();
+      document.querySelector<HTMLDialogElement>('#stageFix')?.close();
+      fixedKey=''; previewCaret=null;
+      closeConflict(); setText(''); showSong(false); if (!$('stage').hidden) stageClose();
     }
     identity = owner(); refreshList(); adoptOldDrafts();
   });

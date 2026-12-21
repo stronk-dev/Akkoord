@@ -36,6 +36,7 @@ import (
 // Unknown, off, withdrawn, hidden, cover and not-public all give the same 404.
 
 func (s *server) publicReleaseRoutes(mux *http.ServeMux, lim *rateLimit) {
+	s.publicCardRoutes(mux, lim)
 	mux.HandleFunc("GET /p/{slug}/r/{rid}", lim.wrap(s.pubReleasePage))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/audio", lim.wrap(s.pubReleaseAudio))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/download", lim.wrap(s.pubReleaseDownload))
@@ -125,7 +126,11 @@ func (s *server) relURL(slug string, ws, id int64, what string) string {
 	if what == "d" {
 		route = "download"
 	}
-	return fmt.Sprintf("/p/%s/r/%d/%s?e=%d&k=%s&t=%s", slug, id, route, exp, what, s.relToken(ws, id, exp, what))
+	root := "/p/"
+	if ws < 0 {
+		root = "/muzikant/"
+	}
+	return fmt.Sprintf(root+"%s/r/%d/%s?e=%d&k=%s&t=%s", slug, id, route, exp, what, s.relToken(ws, id, exp, what))
 }
 
 // signedRel: is the request's e/k/t a valid, unexpired signature for route
@@ -212,8 +217,11 @@ func (s *server) pubReleaseCover(w http.ResponseWriter, r *http.Request) {
 
 // pubReleaseView is everything the release templates get.
 type pubReleaseView struct {
-	Band, Slug, Title, Date, Note, Initials, Audio, Download, Cover, URL, Image, Desc, Embed, Feed, Melden string
-	Updated, Indexable                                                                                     bool
+	Wave                                                                                                             string
+	Links                                                                                                            []store.ReleaseLink
+	Credits                                                                                                          []store.ReleaseCredit
+	Band, Slug, OwnerURL, Title, Date, Note, Initials, Audio, Download, Cover, URL, Image, Desc, Embed, Feed, Melden string
+	Updated, Indexable                                                                                               bool
 }
 
 func (s *server) pubReleaseOut(r *http.Request, p store.BandPage, c releaseCtx) (pubReleaseView, error) {
@@ -222,17 +230,25 @@ func (s *server) pubReleaseOut(r *http.Request, p store.BandPage, c releaseCtx) 
 	if err != nil {
 		return pubReleaseView{}, err
 	}
-	slug := p.Public.Slug
+	return s.releasePublicView(r, c, b.Name, p.Public.Slug, p.Public.Indexable), nil
+}
+
+func (s *server) releasePublicView(r *http.Request, c releaseCtx, name, slug string, indexable bool) pubReleaseView {
+	ctx := r.Context()
+	owner, pathBase := c.x.Band, "/p/"+slug
+	if c.x.Account != 0 {
+		owner, pathBase = -c.card.ID, "/muzikant/"+slug
+	}
 	id := strconv.FormatInt(c.x.ID, 10)
-	path := "/p/" + slug + "/r/" + id
+	path := pathBase + "/r/" + id
 	base := s.baseURL(r)
-	v := pubReleaseView{Band: b.Name, Slug: slug, Title: c.x.Title, Date: nlDate(c.x.Day), Note: c.x.Note, Initials: bandInitials(b.Name),
-		URL: base + path, Indexable: p.Public.Indexable, Feed: "/p/" + slug + "/feed.rss", Melden: "/melden?u=" + path,
+	v := pubReleaseView{Wave: releaseWave(c), Links: s.st.ReleaseLinks(ctx, c.x.ID), Credits: s.st.Credits(ctx, c.x.ID, 0, false), OwnerURL: pathBase, Band: name, Slug: slug, Title: c.x.Title, Date: nlDate(c.x.Day), Note: c.x.Note, Initials: bandInitials(name),
+		URL: base + path, Indexable: indexable, Feed: pathBase + "/feed.rss", Melden: "/melden?u=" + path,
 		Updated: c.x.TakeRev > 0 && c.rec.SourceRev > c.x.TakeRev}
 	if s.recDir != "" {
-		v.Audio = s.relURL(slug, c.x.Band, c.x.ID, "a")
+		v.Audio = s.relURL(slug, owner, c.x.ID, "a")
 		if c.x.Download {
-			v.Download = s.relURL(slug, c.x.Band, c.x.ID, "d")
+			v.Download = s.relURL(slug, owner, c.x.ID, "d")
 		}
 	}
 	switch c.x.Cover {
@@ -249,16 +265,16 @@ func (s *server) pubReleaseOut(r *http.Request, p store.BandPage, c releaseCtx) 
 	if v.Cover != "" {
 		v.Image = base + v.Cover
 	}
-	v.Desc = b.Name + " · " + v.Date
+	v.Desc = name + " · " + v.Date
 	if c.x.Note != "" {
 		v.Desc = strings.Join(strings.Fields(c.x.Note), " ")
 		if rs := []rune(v.Desc); len(rs) > 200 {
 			v.Desc = string(rs[:199]) + "…"
 		}
 	}
-	v.Embed = `<iframe src="` + base + path + `/embed" title="` + template.HTMLEscapeString(c.x.Title+" · "+b.Name) +
+	v.Embed = `<iframe src="` + base + path + `/embed" title="` + template.HTMLEscapeString(c.x.Title+" · "+name) +
 		`" width="100%" height="152" style="border:0;border-radius:12px;max-width:560px" loading="lazy"></iframe>`
-	return v, nil
+	return v
 }
 
 // publicCSP: the public pages' policy (§6.6), with frame-ancestors chosen
@@ -483,16 +499,19 @@ h1{font-size:clamp(32px,5vw,56px);font-weight:900;line-height:1.05;letter-spacin
 <article class="rel" id="release">
 {{if .Cover}}<img class="cov" src="{{.Cover}}" alt="Hoes van {{.Title}}" width="300" height="300">{{else}}<div class="cov" aria-hidden="true"><span>{{.Initials}}</span></div>{{end}}
 <div class="meta">
-<p class="kicker"><a href="/p/{{.Slug}}">{{.Band}}</a> · {{.Date}}{{if .Updated}}<span class="badge" id="updated">Bijgewerkt</span>{{end}}</p>
+<p class="kicker"><a href="{{.OwnerURL}}">{{.Band}}</a> · {{.Date}}{{if .Updated}}<span class="badge" id="updated">Bijgewerkt</span>{{end}}</p>
 <h1 id="title">{{.Title}}</h1>
 {{if .Audio}}<audio id="player" controls preload="none" aria-label="Luister naar {{.Title}}" src="{{.Audio}}"></audio>{{end}}
+{{if .Wave}}<svg viewBox="0 0 480 60" width="100%" aria-hidden="true"><path stroke="currentColor" d="{{.Wave}}"/></svg>{{end}}
+{{if .Credits}}<h2>Wie speelt</h2>{{range .Credits}}<p>{{.Name}}{{if .Role}} · {{.Role}}{{end}}</p>{{end}}{{end}}
+{{if .Links}}<h2>Ook op</h2><p class="acts">{{range .Links}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Kind}}</a>{{end}}</p>{{end}}
 {{if .Note}}<p class="note" id="note">{{.Note}}</p>{{end}}
 <p class="acts">{{if .Download}}<a class="btn pri" id="download" href="{{.Download}}" download>Downloaden</a>{{end}}<a class="btn" id="feed" href="{{.Feed}}">Volgen in je podcast-app of RSS-lezer</a></p>
 </div></article>
 <section class="share" aria-labelledby="shareH"><h2 id="shareH">Delen</h2>
 <label>Link naar deze pagina<input id="shareLink" readonly value="{{.URL}}"></label>
 <label>Insluiten op een andere site<textarea id="embedCode" readonly rows="3">{{.Embed}}</textarea></label></section>
-<footer class="foot"><a href="/p/{{.Slug}}">Meer van {{.Band}}</a><a href="{{.Melden}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
+<footer class="foot"><a href="{{.OwnerURL}}">Meer van {{.Band}}</a><a href="{{.Melden}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
 </main></body></html>
 `))
 

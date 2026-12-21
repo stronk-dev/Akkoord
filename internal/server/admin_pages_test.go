@@ -102,11 +102,23 @@ func TestAdminPages(t *testing.T) {
 	want(t, a.do("GET", "/api/admin/log?page=1&sort=unknown", nil, nil), 400)
 	want(t, a.do("GET", "/api/admin/accounts?page=1&category=unknown", nil, nil), 400)
 	var detail struct {
-		Band    store.AdminBand
-		Members []store.AdminMember
+		Band        store.AdminBand
+		Members     []store.AdminMember
+		PartsPolicy string              `json:"parts_policy"`
+		Processors  []map[string]string `json:"parts_processors"`
 	}
 	path := "/api/admin/bands/" + itoa(ws)
 	want(t, a.do("GET", path, nil, &detail), 200)
+	if detail.PartsPolicy == "" || detail.Processors == nil {
+		t.Fatal(detail)
+	}
+	if err := st.SetPartsPolicy(t.Context(), store.CLI, ws, "takes", 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	want(t, a.do("GET", path, nil, &detail), 200)
+	if detail.PartsPolicy != "takes" {
+		t.Fatal(detail)
+	}
 	if detail.Band.Recordings != 500 || detail.Band.Storage != 500 || len(detail.Members) != 2 || detail.Members[0].Account != admin {
 		t.Fatal(detail)
 	}

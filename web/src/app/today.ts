@@ -4,6 +4,7 @@
 // (GET /api/me/start, start.go, startwidgets.go); this page draws each by id
 // on weighted tiles (tiling.ts) under a day ribbon. Below them stay Afronden
 // and Wat heb ik gemist?. Opening the page marks nothing read.
+import { bindDemo, demoButton } from './demo.ts';
 import { $, api, app, esc, full, toast, band, mascot, load, store } from './core.ts';
 import { tourOffer } from './tour.ts';
 import { t as translate } from './i18n.ts';
@@ -293,6 +294,7 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
         lines: ['Met een code kom je erbij, of vraag een band aan.'],
       });
     }
+    case 'demo': return T({ id: 'tDemo', title: 'Muziek delen', extra: demoButton('Iets laten horen') });
     case 'card': return T({ id: 'tKaart', title: 'Muzikantkaart', value: d.visible ? 'Zichtbaar' : 'Uit', lines: d.lines ?? [], href: '/ik/muzikantkaart' });
     case 'afscheid': return T({ id: 'tAfscheid', title: 'Afscheid', value: d.band, lines: ['sinds ' + date.format(new Date(d.since + 'T12:00')), 'Je afscheidsmap'], href: '/afscheid' });
     case 'quick': {
@@ -356,6 +358,7 @@ function draw(root: HTMLElement, s: Start) {
     <section id="jdCatchup" aria-live="polite"></section>` : ''}
   </div>`;
   root.querySelector('.tkop')?.classList.toggle('long', k.text.length > 60);
+  bindDemo(root);
   fitRibbon(root);
   quickTrim(root);
   root.querySelectorAll<HTMLElement>('.tlist .tgroup').forEach(h => h.classList.toggle('decide', h.closest('#jdDecide') !== null));
@@ -595,7 +598,7 @@ async function catchup(box: HTMLElement, active: () => boolean, state?: Start['b
 let liveT = 0, liveAt = 0;
 onLive(e => {
   if (e.type !== 'changed' || !$('vToday').classList.contains('active')) return;
-  if (!['notices', 'band', 'members', 'planner', 'setlists', 'played', 'bands', 'threads', 'talk', 'recordings', 'gear', 'crew', 'wbw'].includes(e.topic ?? '')) return;
+  if (!['notices', 'privacy', 'band', 'members', 'planner', 'setlists', 'played', 'bands', 'threads', 'talk', 'recordings', 'gear', 'crew', 'wbw'].includes(e.topic ?? '')) return;
   clearTimeout(liveT);
   liveT = window.setTimeout(() => {
     if (document.activeElement?.closest('#vToday input,#vToday textarea')) return;

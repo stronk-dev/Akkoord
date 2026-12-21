@@ -26,6 +26,7 @@
 // a pill on every member, a lid changes it in the member's card from Leden (a raise waits for a
 // second lid, links.ts shows the approvals), invites pick a tier.
 
+import { mountVideos } from './videos.ts';
 import { showGear, initGear } from './gear.ts';
 import { showNeedsProfile } from './needs.ts';
 import { refreshReclaims, redrawReclaims, startReclaim, refreshOtherSeats, redrawOtherSeats } from './reclaim.ts';
@@ -58,8 +59,8 @@ export interface Member { id: number; name: string; avatar?: number; roles?: str
 /** The quiet mark by the name of someone in memoriam (DESIGN §10.2d). */
 const memoriamMark = '<span class="small mmem" data-memoriam data-tip="Twee leden zetten deze naam op In memoriam. Naam, opnames en partijen blijven.">in memoriam</span>';
 interface Band { id: number; name: string; bio: string; logo?: number; second_lid?: boolean }
-export type BandTab = 'overzicht' | 'leden' | 'bandpagina' | 'instellingen' | 'pot' | 'podium' | 'spullen';
-const TAB_TITLE: Record<BandTab, string> = { overzicht: 'Band', leden: 'Leden', bandpagina: 'Bandpagina', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podiumplan', spullen: 'Spullen' };
+export type BandTab = 'overzicht' | 'leden' | 'bandpagina' | 'instellingen' | 'pot' | 'podium' | 'spullen' | 'videos';
+const TAB_TITLE: Record<BandTab, string> = { overzicht: 'Band', videos: "Video's", leden: 'Leden', bandpagina: 'Bandpagina', instellingen: 'Bandinstellingen', pot: 'Pot', podium: 'Podiumplan', spullen: 'Spullen' };
 /** Instellingen: the groups, and the anchors that open one (with the row to unfold). */
 type SetGroup = 'band' | 'toegang' | 'plan' | 'gegevens' | 'ingrijpend';
 const SET_AT: Record<string, [SetGroup, string?]> = {
@@ -109,6 +110,7 @@ export async function showBand(t: BandTab | 'profiel' | 'statistiek' | 'podiumpl
   tab = tt;
   document.title = TAB_TITLE[tt] + ' · Akkoord';
   draw();
+  if (tt === 'videos' && full()) mountVideos($('bVideos'), 'band');
   if (tt === 'spullen' && document.getElementById('bGear')) { void showNeedsProfile($('bNeeds')); showGear($('bGear')) }
   if (tt !== 'podium' && pod) hidePlot(pod);
   if (tt === 'pot' && document.getElementById('bPot')?.dataset.bound) showPot($('bPot')); // a fresh pane is started by draw()
@@ -309,6 +311,7 @@ async function setTier(id: number, t: Tier) {
 function bandRows(): SecRow[] {
   const rows: SecRow[] = [{ tab: 'leden', href: '/band/leden', icon: 'people', name: 'Leden', sum: ledenLine() }];
   if (full()) rows.push({ tab: 'bandpagina', href: '/band/bandpagina', icon: 'globe', name: 'Bandpagina', sum: paginaSum(ov?.releases) },
+    { tab: 'videos', href: '/band/videos', icon: 'video', name: "Video's", sum: "Uitleg, covers en demo's" },
     { tab: 'pot', href: '/band/pot', icon: 'card', name: 'Pot', sum: sums.pot ?? 'Gages, kosten en wie wat krijgt' },
     { tab: 'podium', href: '/band/podium', icon: 'layout', name: 'Podiumplan', sum: sums.podium ?? 'Opstelling en inputlijst voor de techniek' });
   if (may('beheer')) rows.push({ tab: 'spullen', href: '/band/spullen', icon: 'equipment', name: 'Spullen', sum: sums.spullen ?? 'Gear en wie wat leent' });
@@ -364,6 +367,7 @@ function header(me: NonNullable<typeof app.me>) {
       <a href="/band" data-tab="overzicht">${icon('mic')} Overzicht</a>
       <a href="/band/leden" data-tab="leden" data-tip="Wie er in de band zit, wie er wacht, uitnodigen, de bandafspraken en leerlijsten">${icon('people')} Leden<span class="tabn" id="bReqN" hidden></span></a>
       ${full() ? `<a href="/band/bandpagina" data-tab="bandpagina" data-tip="Alles wat anderen van de band zien">${icon('globe')} Bandpagina</a>
+      <a href="/band/videos" data-tab="videos">${icon('video')} Video's</a>
       <a href="/band/pot" data-tab="pot" data-tip="Gages, kosten en wie wat krijgt (geen betalingen)">${icon('card')} Pot</a>
       <a href="/band/podium" data-tab="podium" data-tip="Podiumplan en inputlijst voor de techniek">${icon('layout')} Podiumplan</a>` : ''}
       ${may('beheer') ? `<a href="/band/spullen" data-tab="spullen">${icon('equipment')} Spullen</a>` : ''}
@@ -535,7 +539,7 @@ function draw() {
       <div id="bLeden" class="bpane"></div>
       <section id="afspraken" class="bpane bsec" aria-labelledby="afsprakenH"><h3 id="afsprakenH">${icon('check')} Bandafspraken</h3><div id="bAgree" class="bpane"></div></section>
       <section id="leerlijst" class="bpane bsec" aria-labelledby="leerlijstH" data-empty><h3 id="leerlijstH">${icon('list')} Leerlijst</h3><div id="bLearn" class="bpane"></div></section>
-      <div id="bConf" class="bpane">${confPane()}</div><div id="bPot" class="bpane"></div><div id="bNeeds" class="bpane"></div><div id="bGear" class="bpane"></div><div id="bPodium" class="bpane"></div>`;
+      <div id="bConf" class="bpane">${confPane()}</div><div id="bVideos" class="bpane"></div><div id="bPot" class="bpane"></div><div id="bNeeds" class="bpane"></div><div id="bGear" class="bpane"></div><div id="bPodium" class="bpane"></div>`;
     initBandPage($('bPageBox'));
     initOwnReleases($('uitgaven'));
   }
@@ -550,7 +554,7 @@ function draw() {
   redrawOtherSeats();
   if (!document.activeElement?.matches('#bNameIn')) put(document.getElementById('bgBand'), nameRow());
   put(document.getElementById('bgToegang'), may('beheer') ? secondLidRow() : '');
-  for (const [k, id] of [['overzicht', 'bProf'], ['overzicht', 'kroniek'], ['bandpagina', 'bPageTop'], ['bandpagina', 'bPageBox'], ['bandpagina', 'gevonden'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['pot', 'bPot'], ['spullen', 'bNeeds'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
+  for (const [k, id] of [['overzicht', 'bProf'], ['overzicht', 'kroniek'], ['bandpagina', 'bPageTop'], ['bandpagina', 'bPageBox'], ['bandpagina', 'gevonden'], ['leden', 'bLeden'], ['leden', 'afspraken'], ['leden', 'leerlijst'], ['instellingen', 'bConf'], ['videos', 'bVideos'], ['pot', 'bPot'], ['spullen', 'bNeeds'], ['spullen', 'bGear'], ['podium', 'bPodium']]) $(id).hidden = k !== tab;
   $('uitgaven').hidden = tab !== 'bandpagina' || !may('beheer'); // the band's releases (releases.ts)
   if (tab === 'pot' && !$('bPot').dataset.bound) showPot($('bPot'));
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#bTabs a')) { const on = a.dataset.tab === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') }

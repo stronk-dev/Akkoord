@@ -117,6 +117,8 @@ var personalRoutes = []string{
 // Each handler acts for the person: nothing of the open band is reachable
 // through them for TierHome (no band posts, no Interesse, no spaces).
 var homeRoutes = []string{
+	"GET /api/me/videos", "POST /api/me/videos", "PUT /api/me/videos/{id}/chunk", "POST /api/me/videos/{id}/complete",
+	"PUT /api/me/videos/{id}/poster", "PUT /api/me/videos/{id}/show",
 	"GET /api/me/agenda", "GET /api/me/agenda/feed", "POST /api/me/agenda/feed", "DELETE /api/me/agenda/feed",
 	// An evening can be hosted without a band. The organizer acts only as the account.
 	"GET /api/scene/agenda", "GET /api/scene/events/{id}", "PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
@@ -125,6 +127,18 @@ var homeRoutes = []string{
 	"GET /api/wbw/events/{id}", "POST /api/wbw/events/{id}/expenses", "GET /api/wbw",
 	"PUT /api/wbw/expenses/{id}", "DELETE /api/wbw/expenses/{id}", "POST /api/wbw/payments", "POST /api/wbw/payments/{id}", "DELETE /api/wbw/payments/{id}",
 	"GET /api/scene/voorjou",
+	// Personal publishing always uses the account, even with an active band.
+	"GET /api/muzikanten/{id}/channel", "GET /api/me/posts/log", "GET /api/me/releases/prefill", "GET /api/me/releases",
+	"GET /api/me/posts",
+	"GET /api/me/numbers",
+	"PUT /api/me/muzikantkaart/public",
+	"POST /api/me/releases",
+	"PUT /api/me/releases/{id}",
+	"PUT /api/me/releases/{id}/cover",
+	"POST /api/me/posts",
+	"PUT /api/me/posts/{id}",
+	"DELETE /api/me/posts/{id}",
+	"POST /api/me/posts/{id}/replies/{msg}/hide",
 	// The Muzikantkaart (bandpage.go).
 	"GET /api/me/muzikantkaart", "PUT /api/me/muzikantkaart", "GET /api/muzikanten", "GET /api/muzikanten/{id}/photo",
 	// Nummers die ik ken under the card (per account; its overlap rides on the
@@ -134,7 +148,7 @@ var homeRoutes = []string{
 	// Own recordings on the card (cardrec.go, U71): the person's own, and Zo klinkt het by the card's rule.
 	"GET /api/me/opnames", "POST /api/me/opnames", "PUT /api/me/opnames/{id}", "DELETE /api/me/opnames/{id}",
 	"PUT /api/me/opnames/{id}/chunk", "POST /api/me/opnames/{id}/complete", "GET /api/me/opnames/{id}/audio",
-	"DELETE /api/me/muzikantkaart", "GET /api/muzikanten/{id}/opname",
+	"DELETE /api/me/muzikantkaart", "GET /api/muzikanten/{id}/opname", "GET /api/muzikanten/{id}/videos/{video}",
 	// Volgen (following.go): a musician or a band, as the person; private.
 	"PUT /api/muzikanten/{id}/follow", "PUT /api/scene/follow/{id}",
 	// The Prikbord (prikbord.go): the person's side (prikMay refuses band actions).
@@ -152,14 +166,17 @@ var homeRoutes = []string{
 	// Releases (releases.go): a band's releases and a release page, as the
 	// person (store.ReleaseVisible decides per account: aanhang of the band
 	// see its aanhang releases, everyone else signed in its scene releases).
+	"GET /api/scene/luisteren", "PUT /api/releases/{id}/credit", "PUT /api/releases/{id}/save",
 	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/cover",
 	"GET /api/releases/{id}/download",
 	// A band's channel (posts.go): reading a post as the person. Replying
 	// goes through POST /api/convs/{id}/messages from a band the person is in.
 	"GET /api/posts/{id}",
-	// Contact requests to the person (trust.go): the list and the answer
-	// (a request from a musician's page reaches a card holder in no band).
-	"GET /api/contact", "POST /api/contact/{id}", "POST /api/contact/koffie",
+	// Only the account's own requests and privacy controls. A card holder
+	// can answer or withdraw a request in no band, but sending a regular
+	// contact request still needs a player (trust.go).
+	"GET /api/contact", "POST /api/contact/{id}", "DELETE /api/contact/{id}", "POST /api/contact/koffie",
+	"GET /api/me/privacy", "PUT /api/me/privacy", "DELETE /api/person-blocks/{member}",
 	// Pleinen (pleinen.go): those open to everyone, as the person (store.pleinVisible
 	// and TierSees treat thuis as aanhang); reading and writing go through the
 	// conversation routes above. The handlers check the musician and moderator roles.
@@ -196,14 +213,15 @@ var aanhangRoutes = []string{
 	"GET /api/media", "GET /api/media/nights", "GET /api/media/marks", "GET /api/media/{id}", "GET /api/media/{id}/file",
 	// Melden (trust.go): what aanhang can read, they can report.
 	"POST /api/reports",
-	// Releases and a band's channel (releases.go, posts.go): what the
+	// Releases and publisher channels: what the
 	// release rule admits; a reply goes through POST /api/convs/{id}/messages.
+	"GET /api/scene/luisteren", "PUT /api/releases/{id}/credit", "PUT /api/releases/{id}/save",
 	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/cover",
 	"GET /api/releases/{id}/download", "GET /api/posts/{id}",
 	// The scene (social.go): the hub agenda, Volgen, an event page trimmed to
 	// the viewer and an RSVP as publiek (store.CheckCategory refuses meespelen
 	// for an aanhang profile). No pool, songs or takes: those are for players.
-	"GET /api/scene/agenda", "PUT /api/scene/follow/{id}", "GET /api/scene/events/{id}",
+	"GET /api/muzikanten/{id}/channel", "GET /api/scene/agenda", "PUT /api/scene/follow/{id}", "PUT /api/muzikanten/{id}/follow", "GET /api/scene/events/{id}",
 	"PUT /api/scene/events/{id}/series-follow", "PUT /api/scene/events/{id}/rsvp", "DELETE /api/scene/events/{id}/rsvp",
 	// Pleinen (pleinen.go): only those open to aanhang (store.Pleinen and
 	// CanSeeConversation); no proposing, moderating or cards.
@@ -247,7 +265,7 @@ var restGate = gateMux([]string{"POST /api/rust/wake", "PUT /api/rust/directory"
 // can put their card on.
 var musicianRoutes = []string{
 	"GET /api/scene/voorjou",
-	"GET /api/muzikanten", "GET /api/muzikanten/{id}", "GET /api/muzikanten/{id}/photo", "GET /api/muzikanten/{id}/opname", "PUT /api/muzikanten/{id}/follow",
+	"GET /api/muzikanten", "GET /api/muzikanten/{id}", "GET /api/muzikanten/{id}/videos/{video}", "GET /api/muzikanten/{id}/photo", "GET /api/muzikanten/{id}/opname",
 	"GET /api/prikbord", "GET /api/prikbord/mine", "GET /api/prikbord/{id}", "POST /api/prikbord", "PUT /api/prikbord/{id}",
 	"POST /api/prikbord/{id}/renew", "POST /api/prikbord/{id}/close", "POST /api/prikbord/{id}/react", "DELETE /api/prikbord/{id}/react",
 	"POST /api/prikbord/{id}/interest/{iid}",
@@ -299,6 +317,9 @@ func (s *server) ownGesprek(r *http.Request, pat string, acct int64) bool {
 // the handlers check the plein's audience for tier thuis).
 func (s *server) homeTalk(r *http.Request, pat string, acct int64) bool {
 	conv, ok := patConv(r, pat, s)
+	if ok && conv > 0 && (pat == "POST /api/convs/{id}/messages" || pat == "DELETE /api/messages/{id}" || pat == "PUT /api/messages/{id}") && s.st.CardPostOwner(r.Context(), conv) != 0 {
+		return s.st.PostShownTo(r.Context(), acct, conv)
+	}
 	return !ok || conv > 0 && (s.st.IsDirectOf(r.Context(), conv, acct) || s.st.PleinOfConv(r.Context(), conv) != 0)
 }
 

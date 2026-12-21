@@ -1,11 +1,58 @@
 [
   {
+    "id": "2026-12-21-luisteren",
+    "date": "2026-12-21",
+    "title": "Nieuwe muziek horen en zelf iets uitbrengen",
+    "items": [
+      "In Scene → Luisteren vind je nieuwe muziek van bands en muzikanten die je volgt. Speel alles achter elkaar af of bewaar een uitgave voor later.",
+      "Breng een eigen opname uit via Mijn kanaal op je Muzikantkaart. Bij Wie speelt kiest iedere muzikant zelf of de naam en partij erbij mogen staan, en of dat ook openbaar mag.",
+      "Via Delen krijg je een link en een QR-code. Bij een openbare uitgave kun je ook de speler op je eigen website zetten."
+    ]
+  },
+  {
+    "id": "2026-12-21-liedjes-samenvoegen",
+    "date": "2026-12-21",
+    "title": "Samen een liedje bewerken",
+    "items": [
+      "Heeft iemand intussen een andere versie bewaard? Vergelijk de tekst en kies per regel wat je wilt houden.",
+      "Via Gegevens pas je de titel, toonsoort, het tempo en de links aan. Je kunt alles in één keer ongedaan maken."
+    ]
+  },
+  {
+    "id": "2026-12-21-videos",
+    "date": "2026-12-21",
+    "title": "Een video bij je band, liedje of Muzikantkaart",
+    "items": [
+      "Zet een demo bij Band → Video’s of voeg bij een liedje onder Bronnen een uitleg toe. Alleen jij ziet de video tot je hem deelt.",
+      "Bij Eigen opnames op je Muzikantkaart kies je zelf welke video’s andere muzikanten mogen bekijken. Haal je een video van je kaart, dan blijft hij in Mijn opnames."
+    ]
+  },
+  {
+    "id": "2026-12-21-sessie-verwerken",
+    "date": "2026-12-21",
+    "title": "Ruimte vrijmaken na de repetitie",
+    "items": [
+      "Heb je de takes voor de band gepubliceerd? Open de hele opname en kies Meer → Sessie verwerken. Je ziet welke takes blijven en wat je kwijtraakt.",
+      "Alleen de uploader kan de bron definitief wissen. De losse takes houden hun reacties, favorieten en referenties. Opnieuw knippen uit de bron kan daarna niet meer."
+    ]
+  },
+  {
+    "id": "2026-12-21-voorstel",
+    "date": "2026-12-21",
+    "title": "Samen een knoop doorhakken",
+    "items": [
+      "Kies Voorstel met deadline bij een liedje, een setlijst of in Overleg. Stel bijvoorbeeld een lagere toonsoort voor of kies welke take je wilt gebruiken om te oefenen.",
+      "Is iedereen akkoord, dan gaat de wijziging meteen in. Anders gaat ze op de gekozen tijd in, tenzij iemand bezwaar maakt."
+    ]
+  },
+  {
     "id": "2026-12-21-beschikbaarheid",
     "date": "2026-12-21",
-    "title": "Zes weken beschikbaarheid in één keer invullen",
+    "title": "Je beschikbaarheid voor meerdere dagen en bands",
     "items": [
-      "Kies in Agenda bij Maand voor Meerdere dagen. Vul bijvoorbeeld alle dinsdagavonden in of sleep over je vakantiedagen.",
-      "Bekijk eerst wat er verandert. Na het opslaan kun je alles in één keer terugdraaien."
+      "Kies in Agenda bij Maand voor Meerdere dagen. Vul alle dinsdagavonden in of sleep over je vakantiedagen.",
+      "Bekijk vooraf wat er verandert. Je kunt de hele reeks in één keer terugdraaien.",
+      "Bij Ik → Agenda zie je welke afspraken nog op je antwoord wachten. Geef aan of je kunt en ga met Volgende meteen door naar de volgende afspraak, ook als die bij een andere band hoort."
     ]
   },
   {

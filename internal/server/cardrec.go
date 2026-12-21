@@ -89,7 +89,7 @@ func (s *server) cardRecOut(c store.CardRecording) cardRecView {
 // cardShareable: c may be played to others: ready, and either a listening
 // copy exists or the original's tags can be cut out here.
 func cardShareable(c store.CardRecording) bool {
-	return c.State == "ready" && (c.Proxy != "" || c.Ext == "mp3" || c.Ext == "wav")
+	return c.Shareable()
 }
 
 // ownCardRec loads one of the requester's own recordings (404 otherwise).
@@ -146,7 +146,7 @@ func (s *server) createCardRec(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := s.st.CreateCardRecording(ctx, m.Account, name, q.Size, s.st.CardQuota(ctx))
 	if errors.Is(err, store.ErrCardQuota) {
-		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "quota", "quota": s.st.CardQuota(ctx), "used": s.st.CardRecordingsUsed(ctx, m.Account)})
+		writeJSON(w, http.StatusInsufficientStorage, map[string]any{"error": "quota", "quota": s.st.CardQuota(ctx), "used": s.st.CardRecordingsUsed(ctx, m.Account)})
 		return
 	}
 	if err != nil {

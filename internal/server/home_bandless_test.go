@@ -287,14 +287,100 @@ func TestHomeInNoBand(t *testing.T) {
 
 	// Ik keeps working; the start page shows her card.
 	var start struct {
-		Shape string
-		Home  *struct {
+		Widgets []startWidget
+		Shape   string
+		Home    *struct {
 			Card *struct{ Visible bool }
 		}
 	}
 	want(t, v.do("GET", "/api/me/start", nil, &start), 200)
 	if start.Shape != "home" || start.Home == nil || start.Home.Card == nil || !start.Home.Card.Visible {
 		t.Fatalf("start = %+v", start)
+	}
+	for _, widget := range start.Widgets {
+		if widget.ID == "demo" {
+			return
+		}
+	}
+	t.Fatal("no way to share a personal demo from the home page")
+}
+
+// A card holder can answer requests after leaving their last band. Only
+// the inbox receives the note, and the sender cannot detect a refusal.
+func TestContactInboxWithoutBand(t *testing.T) {
+	ts, st := setup(t)
+	ctx := context.Background()
+	ws, _ := st.CreateWorkspace(ctx, "De Bogen")
+	sender := joined(t, ts, st, ws, "Pim")
+	peer := joined(t, ts, st, ws, "Nora")
+	holder := joined(t, ts, st, ws, "Lien")
+	trusted(t, st, sender, peer, holder)
+	cardOn(t, holder, "Lien")
+	cardOn(t, peer, "Nora")
+	setTierDB(t, st, holder, store.TierAanhang)
+	want(t, holder.do("POST", "/api/band/leave", nil, nil), 200)
+
+	req := map[string]any{"card": cardID(t, holder), "text": "Wil je onze set meespelen?"}
+	want(t, holder.do("PUT", "/api/me/privacy", map[string]bool{"contact_open": false}, nil), 200)
+	want(t, sender.do("POST", "/api/contact", req, nil), 403)
+	want(t, holder.do("PUT", "/api/me/privacy", map[string]bool{"findable": true}, nil), 403)
+	want(t, holder.do("PUT", "/api/me/privacy", map[string]bool{"contact_open": true}, nil), 200)
+	want(t, holder.do("POST", "/api/contact", req, nil), 403)
+	var sent store.Contact
+	want(t, sender.do("POST", "/api/contact", req, &sent), 201)
+	path := "/api/contact/" + itoa(sent.ID)
+	inbox := func(c *client) privacyRes {
+		t.Helper()
+		var result privacyRes
+		want(t, c.do("GET", "/api/contact", nil, &result), 200)
+		return result
+	}
+	if in := inbox(holder).Incoming; len(in) != 1 || in[0].Text != req["text"] {
+		t.Fatalf("card holder inbox = %+v", in)
+	}
+	if p := privacyOf(t, holder); !p.Privacy.ContactOpen || len(p.Incoming) != 0 {
+		t.Fatalf("privacy settings = %+v", p)
+	}
+	if p := inbox(peer); len(p.Incoming)+len(p.Outgoing) != 0 {
+		t.Fatalf("bandmate saw the request: %+v", p)
+	}
+	want(t, peer.do("POST", path, map[string]string{"action": "accept"}, nil), 404)
+	want(t, holder.do("DELETE", path, nil, nil), 404)
+
+	const link = "/overleg/inbox#pvIn"
+	var start startOut
+	want(t, holder.do("GET", "/api/me/start", nil, &start), 200)
+	found := false
+	for _, row := range start.Todo {
+		if row.Kind == "contact" {
+			found = row.Href == link && row.Hint == "Beantwoorden in Alle gesprekken"
+		}
+	}
+	if !found {
+		t.Fatalf("missing inbox destination in %+v", start.Todo)
+	}
+	var scene struct{ Waiting []sceneStep }
+	want(t, holder.do("GET", "/api/scene/voorjou", nil, &scene), 200)
+	if len(scene.Waiting) != 1 || scene.Waiting[0].Path != link {
+		t.Fatalf("scene waiting = %+v", scene.Waiting)
+	}
+
+	want(t, holder.do("POST", path, map[string]string{"action": "block"}, nil), 200)
+	if o := inbox(sender).Outgoing; len(o) != 1 || o[0].State != "pending" || o[0].To != "Lien" {
+		t.Fatalf("sender saw the block or another identity: %+v", o)
+	}
+	if len(inbox(holder).Incoming) != 0 || len(privacyOf(t, holder).Blocks) != 1 {
+		t.Fatal("blocked request still present or block missing")
+	}
+	want(t, holder.do("DELETE", "/api/person-blocks/"+itoa(memberID(t, sender)), nil, nil), 204)
+	if len(privacyOf(t, holder).Blocks) != 0 {
+		t.Fatal("failed to lift own block")
+	}
+	var coffee store.Contact
+	want(t, holder.do("POST", "/api/contact/koffie", map[string]any{"card": cardID(t, peer), "text": "Koffie?"}, &coffee), 201)
+	want(t, holder.do("DELETE", "/api/contact/"+itoa(coffee.ID), nil, nil), 204)
+	if len(inbox(peer).Incoming) != 0 || len(inbox(holder).Outgoing) != 0 {
+		t.Fatal("withdrawn coffee invitation still visible")
 	}
 }
 
@@ -317,7 +403,7 @@ func TestNoHomeWhenNeverLetIn(t *testing.T) {
 	if me.Tier != store.TierNone || me.Home {
 		t.Fatalf("never let in = %+v", me)
 	}
-	for _, p := range []string{"/api/me/muzikantkaart", "/api/muzikanten", "/api/prikbord", "/api/me/invaller", "/api/invaller/vragen", "/api/pleinen", "/api/contact", "/api/me/opnames"} {
+	for _, p := range []string{"/api/me/muzikantkaart", "/api/muzikanten", "/api/prikbord", "/api/me/invaller", "/api/invaller/vragen", "/api/pleinen", "/api/contact", "/api/me/privacy", "/api/me/opnames"} {
 		want(t, l.do("GET", p, nil, nil), 403)
 	}
 	for _, p := range []string{"/api/account", "/api/me/start", "/api/gesprekken", "/api/notices", "/api/me/recordings"} {

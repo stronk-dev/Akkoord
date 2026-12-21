@@ -47,7 +47,10 @@ try {
   const field=dialog+' input[name=v]';
   for (const [w,h] of [[1440,900],[390,844]]) {
     await p.size(w,h);
-    await p.ev(`document.getElementById('edFork').click()`);
+    await p.click(w===390?'.view.active .objhead .objmore':'#sInfo');
+    await p.click('.pop [data-a=versions]');
+    await p.until(`return !!document.querySelector('#inspB [data-va=fork]')?.offsetWidth`);
+    await p.click('#inspB [data-va=fork]');
     check(await p.until(`return document.activeElement.matches('${field}')`),'new version focuses its field at '+w);
     await p.type(field,'Tussenversie');
     for (const action of ['escape','close','outside',...(w<700?['swipe']:[])]) {
@@ -63,6 +66,7 @@ try {
         `return !document.querySelector('${confirm}') && document.querySelector('${field}')?.value==='Tussenversie'`),
         action+' at '+w+(discard?' discards only after confirmation':' can return to the exact draft'));
     }
+    if(await p.ev('return !insp.hidden')) await esc();
   }
   await p.go('/oefenen');
   await open('#prTune');

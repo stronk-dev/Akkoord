@@ -152,7 +152,16 @@ try {
   await A.go('/opnames/' + id);
   check(await A.until(`return document.querySelector('#rMain .reds')?.textContent.includes('1 nummer gepubliceerd')`, 20000), 'the source\'s summary: what was published');
   await A.click('#rMain [data-a=more]');
-  check(await A.until(`return document.querySelector('#rMain .rmore [data-a=srcdel]')`), 'Meer offers to free the source\'s space (Bron verwijderen)');
+  check(await A.until(`return document.querySelector('#rMain .rmore [data-a=srcdel]')`), 'Meer offers to free the source\'s space (Sessie verwerken)');
+  check(await A.until(`const r=await fetch('/api/recordings/${id}/process');return r.ok&&(await r.json()).token`, 15000),
+    'the preview is ready after the source work finishes');
+  await A.click('#rMain .rmore [data-a=srcdel]');
+  check(await A.until(`const d=document.querySelector('dialog.dlg[open]');return d?.textContent.includes('Sessie verwerken?') &&
+    d.textContent.includes('Tweede nummer') && d.textContent.includes('favorieten en referenties') && d.textContent.includes('ongepubliceerde stukken')`),
+    'the uploader sees the named take and the cost of removing the whole recording');
+  await A.click('dialog.dlg[open] button[value=""]');
+  check(await A.until(`return !document.querySelector('dialog.dlg[open]') && (await fetch('/api/recordings/${id}/audio',{headers:{Range:'bytes=0-4'}})).ok`),
+    'cancelling leaves the original playable');
   // The editor links source and take, for the uploader; the band never learns the source.
   await A.go('/opnames/' + id + '/bewerken');
   check(await A.until(`return document.querySelector('#reSrc .re-eds a[href="/opnames/${take.id}"]')`), 'the editor of the source: "Gepubliceerd als" links to the take');
@@ -435,6 +444,9 @@ try {
   await B.go('/opnames/' + id);
   check(await B.until(`return document.getElementById('rMain').textContent.includes('jij kijkt mee')&&!document.querySelector('[data-a=share]')`), 'the helper: a note on whose round it is, no share button');
   check(await B.until(`return document.getElementById('recBadge').hidden`), 'opening it clears the badge');
+
+  check(await B.ev(`return !document.querySelector('#rMain [data-a=srcdel]') && (await fetch('/api/recordings/${id}/process')).status===403`),
+    'a helper cannot preview or confirm removal of the source');
 
   // ----- "Delen met band": everyone sees it, with a notice -----
   if (await A.ev(`return document.querySelector('#rMain [data-a=more]').getAttribute('aria-expanded')!=='true'`)) await A.click('#rMain [data-a=more]');

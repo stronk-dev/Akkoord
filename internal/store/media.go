@@ -47,6 +47,9 @@ func ParseNight(key string) (Night, bool) {
 type Media struct {
 	ID         int64   `json:"id"`
 	Workspace  int64   `json:"-"`
+	Song       int64   `json:"song,omitempty"`
+	CardVideo  bool    `json:"card_video,omitempty"`
+	Shown      bool    `json:"shown,omitempty"`
 	Night      Night   `json:"night"`
 	Uploader   int64   `json:"uploader"`
 	UploadedBy string  `json:"uploaded_by"`
@@ -78,14 +81,15 @@ type Media struct {
 
 const mediaCols = `m.id, coalesce(m.workspace_id, 0), m.day, m.part, m.event_id, coalesce(m.uploader_id, 0), coalesce(u.display_name, ''),
 	m.kind, m.state, coalesce(m.shared_at, 0), m.name, m.ext, m.mime, m.size, m.received, m.sha256, m.client_key,
-	m.taken_at, m.taken_src, m.width, m.height, m.duration, m.thumb, m.display, m.poster, m.stream, m.low_copy, m.bytes, m.warn, m.error, m.created_at
+	m.taken_at, m.taken_src, m.width, m.height, m.duration, m.thumb, m.display, m.poster, m.stream, m.low_copy, m.bytes, m.warn, m.error, m.created_at,
+ coalesce(m.song_id,0),m.card_video,CASE WHEN m.card_video THEN EXISTS(SELECT 1 FROM card_recordings c WHERE c.media_id=m.id AND shown_on IS NOT NULL) ELSE 0 END
 	FROM media m LEFT JOIN members u ON u.id = m.uploader_id`
 
 func scanMedia(sc interface{ Scan(...any) error }) (Media, error) {
 	var m Media
 	err := sc.Scan(&m.ID, &m.Workspace, &m.Night.Day, &m.Night.Part, &m.Night.Event, &m.Uploader, &m.UploadedBy,
 		&m.Kind, &m.State, &m.SharedAt, &m.Name, &m.Ext, &m.Mime, &m.Size, &m.Received, &m.SHA, &m.ClientKey,
-		&m.TakenAt, &m.TakenSrc, &m.Width, &m.Height, &m.Duration, &m.Thumb, &m.Display, &m.Poster, &m.Stream, &m.LowCopy, &m.Bytes, &m.Warn, &m.Error, &m.CreatedAt)
+		&m.TakenAt, &m.TakenSrc, &m.Width, &m.Height, &m.Duration, &m.Thumb, &m.Display, &m.Poster, &m.Stream, &m.LowCopy, &m.Bytes, &m.Warn, &m.Error, &m.CreatedAt, &m.Song, &m.CardVideo, &m.Shown)
 	return m, err
 }
 
@@ -120,9 +124,9 @@ func (s *Store) ValidEvent(ctx context.Context, ws, event int64) bool {
 func (s *Store) CreateMedia(ctx context.Context, m Media) (Media, error) {
 	at := nowMS()
 	err := s.DB.QueryRowContext(ctx, `INSERT INTO media(workspace_id, day, part, event_id, uploader_id, kind, name, ext, mime, size,
-		sha256, client_key, taken_at, taken_src, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+		sha256, client_key, taken_at, taken_src, created_at, updated_at,song_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
 		m.Workspace, m.Night.Day, m.Night.Part, m.Night.Event, m.Uploader, m.Kind, m.Name, m.Ext, m.Mime, m.Size,
-		m.SHA, m.ClientKey, m.TakenAt, m.TakenSrc, at, at).Scan(&m.ID)
+		m.SHA, m.ClientKey, m.TakenAt, m.TakenSrc, at, at, nullable(m.Song)).Scan(&m.ID)
 	if err != nil {
 		return m, err
 	}
@@ -170,12 +174,12 @@ func (s *Store) NightMedia(ctx context.Context, ws int64, n Night) ([]Media, err
 
 // BandMedia lists every complete row of the band (the nights overview).
 func (s *Store) BandMedia(ctx context.Context, ws int64) ([]Media, error) {
-	return s.mediaWhere(ctx, `m.workspace_id = ? AND m.state != 'uploading' ORDER BY m.day DESC, m.taken_at, m.id`, ws)
+	return s.mediaWhere(ctx, `m.workspace_id = ? AND m.day!='' AND m.state != 'uploading' ORDER BY m.day DESC, m.taken_at, m.id`, ws)
 }
 
 // MediaTakenBetween lists the band's rows captured in [from, to] (unix ms).
 func (s *Store) MediaTakenBetween(ctx context.Context, ws, from, to int64) ([]Media, error) {
-	return s.mediaWhere(ctx, `m.workspace_id = ? AND m.taken_at BETWEEN ? AND ? AND m.state != 'uploading' ORDER BY m.taken_at, m.id`, ws, from, to)
+	return s.mediaWhere(ctx, `m.workspace_id = ? AND m.day!='' AND m.taken_at BETWEEN ? AND ? AND m.state != 'uploading' ORDER BY m.taken_at, m.id`, ws, from, to)
 }
 
 // MediaIDs lists rows of band ws by id.
@@ -277,7 +281,7 @@ func (s *Store) AbandonedMedia(ctx context.Context, before int64) ([]Media, erro
 // MediaToDerive lists videos that still miss work a server with ffmpeg does
 // (processing, a poster, a playback copy), and photos without a thumb.
 func (s *Store) MediaToDerive(ctx context.Context) ([]Media, error) {
-	return s.mediaWhere(ctx, `m.workspace_id IS NOT NULL AND ((m.state = 'processing') OR (m.state = 'ready' AND m.kind = 'video' AND `+videoCache+` AND (m.stream = '' OR m.poster = 0 OR (m.low_copy=0 AND `+videoSmall+`)) AND m.error = ''))`)
+	return s.mediaWhere(ctx, `(m.workspace_id IS NOT NULL OR m.card_video) AND ((m.state = 'processing') OR (m.state = 'ready' AND m.kind = 'video' AND `+videoCache+` AND (m.stream = '' OR m.poster = 0 OR (m.low_copy=0 AND `+videoSmall+`)) AND m.error = ''))`)
 }
 
 // NightInfo is a night's settings.

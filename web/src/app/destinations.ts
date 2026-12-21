@@ -15,6 +15,17 @@ export interface Commitment {
   /** A voorstel or optie whose day part you have not answered yet. */
   waits?: boolean;
 }
+export type AgendaAsk = Pick<Commitment, 'id' | 'day' | 'part' | 'kind' | 'start' | 'band' | 'slug'>;
+export function agendaAnswerPath(e: AgendaAsk) {
+  return '/b/' + e.slug + eventPath(e.day, e.id) + '&antwoord=' + e.part + '&van=mijnagenda';
+}
+/** A personal round may start anywhere. Keep going that day, even in
+ *  another band, then wrap to any earlier questions still unanswered. */
+export function nextAgendaAsk(asks: AgendaAsk[], current: Pick<AgendaAsk, 'day' | 'part' | 'slug' | 'start'>) {
+  const others = asks.filter(e => e.day !== current.day || e.part !== current.part || e.slug !== current.slug);
+  return others.find(e => e.day > current.day || (e.day === current.day && (e.part === current.part
+    ? (e.start ?? '') >= (current.start ?? '') : current.part === 'middag'))) ?? others[0];
+}
 export function commitmentPath(e: Commitment) {
   if (e.source === 'scene') return '/scene/' + e.id;
   if (e.source === 'invaller') return '/scene?vraag=' + e.request;
@@ -32,10 +43,10 @@ interface Destination {
 /** An operator notice (server/opsnotices.go, opsAlert): the place in Beheer that answers it. */
 export function opsPath(what?: string, label?: string): string {
   switch (what) {
-    case 'requests': return '/beheer?tab=mensen&view=aanvragen&category=open&focus=admReqs';
+    case 'requests': return '/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs';
     case 'reports': return '/beheer?tab=moderatie&view=meldingen&category=open&focus=admReports';
-    case 'backup_none': case 'backup_stale': return '/beheer?tab=server&focus=admBackup';
-    case 'disk': return '/beheer?tab=server&focus=admDisk-' + (label && /^[a-z]+$/.test(label) ? label : 'db');
+    case 'backup_none': case 'backup_stale': return '/beheer?tab=bewaken&focus=admBackup';
+    case 'disk': return '/beheer?tab=bewaken&focus=admDisk-' + (label && /^[a-z]+$/.test(label) ? label : 'db');
     case 'machine': return '/beheer?tab=machines&focus=admMachSummary';
   }
   return '/beheer';
@@ -55,7 +66,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'scene-inval') return n.what === 'kan' ? eventPath(n.day, n.event, n.request) : '/scene' + request;
   if (n.kind === 'scene-wbw') return '/ik/wiebetaaldwat' + (n.expense ? '?uitgave=' + n.expense : '');
   if (n.kind === 'scene-prikbord') return n.post ? '/scene/prikbord/' + n.post : '/scene/prikbord';
-  if (n.kind === 'scene-release' || n.kind === 'scene-post') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : n.follow_band ? '/scene/bands/' + n.follow_band : '/scene/muzikanten';
+  if (n.kind === 'scene-credit' || n.kind === 'scene-release' || n.kind === 'scene-post') return n.page && /^\/scene\/(?:bands\/\d+\/r\/\d+|muzikanten\/\d+(?:\/r\/\d+)?)$/.test(n.page) ? n.page : n.follow_band ? '/scene/bands/' + n.follow_band : '/scene/muzikanten';
   if (n.kind === 'scene-server') return opsPath(n.what, n.band);
   if (n.kind.startsWith('scene-')) return n.event ? '/scene/' + n.event : '/scene';
   // Moved or cancelled: the day itself; a deleted event (no id) opens the day it was on.
@@ -64,7 +75,7 @@ export function noticePath(n: Destination): string {
   if (n.kind === 'roles') return '/band/leden#bezetting';
   if (n.kind === 'invaller') return '/band/leden';
   if (n.kind === 'aanvraag') return '/band/leden';
-  if ((n.kind === 'reply' || n.kind === 'mention') && n.page && /^\/scene\/bands\/\d+\/bericht\/\d+$/.test(n.page)) return n.page;
+  if ((n.kind === 'reply' || n.kind === 'mention') && n.page && /^\/scene\/(?:bands|muzikanten)\/\d+\/bericht\/\d+$/.test(n.page)) return n.page;
   // A plein lives in the Scene (Pleinen tab): a mention or reply there opens it at the message.
   if (n.page && /^\/scene\/(?:plein|onderwerp)\/\d+$/.test(n.page)) return n.page + (n.message ? '#m' + n.message : '');
   if (n.kind === 'release') return n.page && /^\/scene\/bands\/\d+\/r\/\d+$/.test(n.page) ? n.page : '/band/bandpagina#uitgaven';

@@ -193,6 +193,9 @@ func (s *Store) SetBandFeatures(ctx context.Context, a Actor, ws int64, plan *st
 // selection policy can still leave an auto job deferred between attempts.
 func jobPermitted(alias string) string {
 	return fmt.Sprintf(`(CASE
+ WHEN %[1]s.workspace_id IS NULL THEN %[1]s.kind IN ('mclean','mprep','mstream','storage') AND EXISTS(
+ SELECT 1 FROM media md JOIN card_recordings c ON c.media_id=md.id AND c.account_id=md.owner_account
+ WHERE md.id=%[1]s.media_id AND md.workspace_id IS NULL AND md.card_video AND c.kind='video')
  WHEN %[1]s.kind='parts' THEN EXISTS (SELECT 1 FROM part_sources src WHERE src.id=%[1]s.recording_id AND src.workspace_id=%[1]s.workspace_id AND src.eligible)
  WHEN %[1]s.kind IN ('align','align-vocal') THEN EXISTS(SELECT 1 FROM band_features cap WHERE cap.workspace_id=%[1]s.workspace_id AND cap.alignment)
  WHEN %[1]s.kind IN ('mclean','mprep','mstream') THEN EXISTS(SELECT 1 FROM media md JOIN band_features cap ON cap.workspace_id=md.workspace_id

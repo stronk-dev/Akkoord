@@ -1,5 +1,6 @@
 // Personal overview of the Scene. Keep editing and decisions with the
 // existing post, event or planner. An invitation to play can be answered here.
+import { recentMusic, type ListenItem } from './luisteren.ts';
 import { icon } from './icons.ts';
 import { api, esc, settings, setSetting, homeOnly, owner } from './core.ts';
 import { forumNews } from './pleinen.ts';
@@ -9,7 +10,7 @@ import { type MomentCard, mountMoment } from './moments.ts';
 
 interface Step { title: string; path: string; hint: string; action: string }
 interface Welcome { name: string; via: string; until: string; card: boolean; available: boolean; list: boolean; intro: number; hello: boolean }
-interface Overview { welcome?: Welcome; waiting: Step[]; calls: Step[]; questions?: Question[]; week: Step[]; region: string; tip?: MomentCard }
+interface Overview { music?: ListenItem[]; welcome?: Welcome; waiting: Step[]; calls: Step[]; questions?: Question[]; week: Step[]; region: string; tip?: MomentCard }
 const rows = (items: Step[]) => items.map(x => `<a class="fyrow" href="${esc(x.path)}"><span><b>${esc(x.title)}</b>
   ${x.hint ? `<span class="small">${esc(x.hint)}</span>` : ''}</span><span class="fyaction">${esc(x.action)} ›</span></a>`).join('');
 
@@ -50,6 +51,7 @@ export async function showForYou(main: HTMLElement) {
   main.innerHTML = `<div id="scForYou">
     <div>${intro}
       ${waiting ? `<section id="scWait"><h2>Wacht op jou</h2><div id="ivQuestions" hidden></div>${rows(d.waiting)}</section>` : ''}
+      ${d.music?.length ? '<section id="scMusic"></section>' : ''}
       <section id="scForum" hidden></section>
       ${d.calls.length ? `<section id="scCalls"><h2>Jouw oproepen</h2>${rows(d.calls)}</section>` : ''}
       ${d.tip ? '<section><h2>Tips</h2><div id="scTip"></div></section>' : ''}
@@ -67,6 +69,7 @@ export async function showForYou(main: HTMLElement) {
       </div>
     </section>
   </div>`;
+  if (d.music?.length) recentMusic(main.querySelector<HTMLElement>('#scMusic')!, d.music);
   const forum = main.querySelector<HTMLElement>('#scForum')!;
   const drawNews = () => {
     const news = forumNews();
@@ -75,7 +78,7 @@ export async function showForYou(main: HTMLElement) {
       title: n.title, path: n.path, hint: [n.audience,n.by].filter(Boolean).join(' · '), action: t('set.open'),
     })))}
       ${news.length > 3 ? `<a class="btn" href="/overleg/inbox?groep=Pleinen">${t('talk.allForumNews')}</a>` : ''}` : '';
-    forum.parentElement!.hidden = !intro && !waiting && !d.calls.length && !d.tip && !news.length;
+    forum.parentElement!.hidden = !intro && !waiting && !d.calls.length && !d.tip && !d.music?.length && !news.length;
   };
   forum.addEventListener('refresh', drawNews);
   drawNews();

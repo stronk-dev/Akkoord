@@ -41,8 +41,11 @@ try {
   check(await A.ev(`return !!document.querySelector('#jdOffline a[href="/liedjes"]')`), 'offline: Je liedjes staan klaar links to the songs');
   await A.go(`/liedjes/${id}`);
   await A.until(`return document.getElementById('src').value.includes('Offline proef')`);
+  await A.ev(`if(!document.getElementById('src').offsetWidth)pEdit.click()`);
   await A.ev(`const t=document.getElementById('src');t.value+='la la laatste\\n';t.dispatchEvent(new Event('input'))`);
   check(await A.until(`return document.getElementById('sStatus').textContent.includes('veilig')`, 5000), 'offline: edit kept on the device');
+
+  check(await A.until(`return edSaved.offsetWidth>0 && edSaved.textContent==='Niet bewaard (offline)'`),'offline: visible save chip distinguishes the draft from a completed revision');
 
   // A setting changed offline waits on the device and goes to the account later.
   await A.go('/ik/instellingen');

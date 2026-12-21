@@ -80,6 +80,8 @@ try {
   // The same Ik as anyone's (UX §4ad): Overzicht, without a band; the ways back in stay on the start page.
   check(await J.until(`return location.pathname==='/ik'&&document.querySelector('#ikTabs a.on')?.dataset.tab==='overzicht'&&/geen band/.test(document.querySelector('#ikOverview .tkctx')?.textContent||'')&&!!document.getElementById('ovAccount')`), 'no band: Ik opens on Overzicht, who you are and your account', await J.ev(`return location.pathname`));
   check(await J.ev(`return [...document.querySelectorAll('#ikTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab).join(',')`) === 'overzicht,agenda,wiebetaaldwat,muzikantkaart,uitnodigen,instellingen', 'no band: Ik includes the personal agenda and shared expenses');
+  check(await J.ev(`return document.querySelector('#ovAccount [data-string=recovery][data-tuned=false]')?.offsetWidth>0 &&
+    !!document.querySelector('#ovAccount [data-string=device]')`), 'no band: the account tuner is personal');
   // The home in no band (U35): the card editor, and Scene → Prikbord as themselves.
   await refused();
   await J.click('#ikTabs a[data-tab=muzikantkaart]');
@@ -90,7 +92,7 @@ try {
   await both(J, 'geenband-kaart', '#mkForm');
   await J.click('nav.rail a[data-nav=scene]');
   check(await J.until(`return location.pathname.endsWith('/scene')&&!!document.getElementById('scWeek')`), 'no band: Scene opens on Voor jou', await J.ev(path));
-  check(await J.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'voorjou,pleinen,prikbord,agenda,gids', 'no band: with the card on, Scene shows Pleinen, Prikbord, Spelen and Muzikanten');
+  check(await J.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'voorjou,luisteren,pleinen,prikbord,agenda,gids', 'no band: with the card on, Scene shows Pleinen, Prikbord, Spelen and Muzikanten');
   await J.click('#scTabs a[data-tab=agenda]');
   check(await J.until(`return !!document.querySelector('#scOrganize')`), 'a musician without a band can find the organizer form');
   await J.click('#scOrganize');
@@ -104,16 +106,23 @@ try {
   await J.until(`return location.pathname==='/ik'`);
   await J.click('#ikTabs a[data-tab=instellingen]');
   check(await J.until(`return location.pathname==='/ik/instellingen'&&!!document.querySelector('#ikAccount #personal')`), 'no band: Instellingen, with Account');
-  check(await J.ev(`const g=[...document.querySelectorAll('#ikGroups .sgroup')].map(g=>g.dataset.group);return !g.includes('jij')&&!g.includes('privacy')&&g.includes('account')&&g.includes('ingrijpend')`), 'no band: Instellingen without Jij in de band or Privacy');
+  check(await J.ev(`const g=[...document.querySelectorAll('#ikGroups .sgroup')].map(g=>g.dataset.group);return !g.includes('jij')&&g.includes('privacy')&&g.includes('account')&&g.includes('ingrijpend')`), 'no band: Instellingen includes Privacy without Jij in de band');
+  check(await J.until(`return !!document.querySelector('#ikPrivacy #pvOpen') && !!document.querySelector('#pvBlocks') && !document.querySelector('#pvFind, #pvWhere, #pvBusy')`), 'no band: manage requests and blocks without band-specific settings');
   await both(J, 'geenband-ik');
   // Herstelcode maken works on the account alone.
   await refused();
   await J.go('/ik/account');
   check(await J.until(`return !!document.getElementById('generate')`), 'no band: Account offers Herstelcode maken');
+  await J.until(`return !!document.querySelector('#accountTuner [data-string=recovery]')`);
+  await J.click('#accountTuner [data-string=recovery]');
+  check(await J.until(`return document.getElementById('generate')?.offsetWidth>0`), 'no band: the recovery string opens the editor');
   await J.click('#generate');
   check(await J.until(`return !!document.getElementById('activate')&&document.querySelectorAll('#draft .words span').length===12`), 'no band: the twelve words show');
   await J.click('#activate');
   check(await J.until(`return (await (await fetch('/api/account')).json()).recovery===true`), 'no band: the recovery code is saved', await J.ev(`return document.querySelector('#draft [role=alert]')?.textContent`));
+  check(await J.until(`return !!document.querySelector('#accountTuner [data-string=recovery][data-tuned=true]') &&
+    document.querySelector('#accountTuner .tuneGauge')?.getAttribute('href').endsWith('/ik/account?tweede=1')`),
+    'no band: recovery is now in tune, the needle now opens the second way in');
   await J.go('/ik/instellingen');
   await J.until(`return !document.getElementById('ikSettings').hidden&&!!document.querySelector('#ikSettings select, #ikSettings input')`);
   await sleep(800);
@@ -139,7 +148,7 @@ try {
   await both(S, 'muzikantkaart', '#mkForm');
   await S.go('/scene/prikbord');
   check(await S.until(`return !!document.getElementById('pkMine')&&location.pathname.endsWith('/scene/prikbord')`), 'oud-lid: the Prikbord opens', await S.ev(path));
-  check(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'voorjou,pleinen,prikbord,agenda,gids', 'oud-lid: with the card on, Scene shows Pleinen, Prikbord, Spelen and Muzikanten');
+  check(await S.ev(`return [...document.querySelectorAll('#scTabs a')].filter(a=>!a.hidden).map(a=>a.dataset.tab||'').join(',')`) === 'voorjou,luisteren,pleinen,prikbord,agenda,gids', 'oud-lid: with the card on, Scene shows Pleinen, Prikbord, Spelen and Muzikanten');
   await both(S, 'prikbord', '#pkBoard');
   await S.go('/overleg/inbox');
   check(await S.until(`return !!document.querySelector('#vTalk .tkside')&&(!!document.getElementById('tNoDirects')||!!document.querySelector('#vTalk [data-direct]'))`), 'oud-lid: Overleg opens with her Gesprekken');

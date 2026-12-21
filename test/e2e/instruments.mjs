@@ -54,6 +54,19 @@ try {
   // The song page follows the same rule; Grepen keeps my band's instrument.
   await B.go('/liedjes/' + s2);
   check(await B.until(`return sRoles.textContent.includes('Jij: Zang')&&!document.querySelector('#pages .ak-grips svg')`, 8000), 'song page: Nachtbus, "Jij: Zang", no grips');
+  check(await B.until(`return !!document.querySelector('#pages .ak-ly')&&!document.querySelector('#pages .ak-c')`),
+    'the singer starts with lyrics only on the song page too');
+  await B.go('/ik/instellingen');
+  const chords = '[data-set=sheetReading][data-v=chords]';
+  await B.until(`return !!document.querySelector('${chords}')`);
+  await B.click(chords);
+  check(await B.until(`return (await (await fetch('/api/me/settings')).json()).settings.sheetReading==='chords'`), 'a singer can opt into chord symbols');
+  await B.go('/liedjes/' + s2);
+  await B.until(`return !!document.querySelector('#pages .ak-c[data-c="C"]')`);
+  await B.click('#pages .ak-c[data-c="C"]');
+  check(await B.until(`return chordLook.querySelector('strong').textContent==='C'&&chordLook.textContent.includes('C · E · G')&&
+    !chordLook.querySelector('svg,button')`),'the singer sees the notes of the chord without a guitar picker');
+  await B.click('#inspX');
   await B.go('/liedjes/' + s1);
   check(await B.until(`return sRoles.textContent.includes('Jij: Bas')&&!!document.querySelector('#pages .ak-grips svg')`, 8000), 'song page: Havenlicht, "Jij: Bas", grips');
 
@@ -95,16 +108,17 @@ try {
   await A.ev(`sRoles.click()`);
   await A.until(`return !!document.querySelector('.songRoles[open] [data-role=add]')`);
   await A.ev(`document.querySelector('.songRoles[open] [data-role=add]').click()`);
+  await A.click('.songRoles[open] .srExtra summary');
   check(await A.until(`const s=document.querySelector('.songRoles[open] select[name=instrument]');return s&&[...s.querySelectorAll('optgroup')].map(g=>g.label).join('|').includes('Blazers')&&!!s.querySelector('option[value=" andere"]')`), 'Bezetting: the instrument is chosen from the list, grouped, with Andere…');
-  await A.ev(`const f=document.querySelector('.songRoles[open] form');const s=f.querySelector('select[name=instrument]');s.value='tweede stem';s.dispatchEvent(new Event('change',{bubbles:true}));
-    f.querySelector('[data-member="${bram}"][value=yes]').click()`);
+  await A.type('.songRoles[open] select[name=instrument]','tweede stem');
+  await A.type(`.songRoles[open] select[data-member="${bram}"]`,'yes');
   check(await A.ev(`return document.querySelector('.songRoles[open] [name=label]').value==='Tweede stem'`), 'Bezetting: picking the instrument names the part');
   if (shotDir) await A.shot(`${shotDir}/instruments-bezetting-1440.png`);
   await A.ev(`document.querySelector('.songRoles[open] [type=submit]').click()`);
   check(await A.until(`const r=await (await fetch('/api/songroles/${s1}')).json();return r.parts.some(p=>p.instrument==='tweede stem'&&p.players.some(x=>x.id===${bram}))`), 'Bezetting: saved as tweede stem, Bram on it');
   await A.until(`return !!document.querySelector('.songRoles[open] [data-role=add]')`);
   await A.ev(`document.querySelector('.songRoles[open] [data-role=add]').click()`);
-  await A.until(`return !!document.querySelector('.songRoles[open] select[name=instrument]')`);
+  await A.click('.songRoles[open] .srExtra summary');
   await A.ev(`const f=document.querySelector('.songRoles[open] form');f.querySelector('[name=label]').value='Steeldrum';const s=f.querySelector('select[name=instrument]');s.value=' andere';s.dispatchEvent(new Event('change',{bubbles:true}))`);
   check(await A.ev(`const i=document.querySelector('.songRoles[open] .instother');return !!i&&!i.hidden`), 'Andere…: a box to type the instrument');
   await A.ev(`const i=document.querySelector('.songRoles[open] .instother');i.value='Steel  Drum';document.querySelector('.songRoles[open] [type=submit]').click()`);

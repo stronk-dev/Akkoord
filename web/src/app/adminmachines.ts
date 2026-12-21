@@ -160,7 +160,7 @@ export function machinesLayout() {
     <section id="admMove" aria-labelledby="admMoveH"><div><h3 id="admMoveH">${icon('archive')} Verplaatsen</h3>
       <p class="small">Hoe ver het kopiëren en terughalen is. Waar iets staat, kies je op de kaart van de machine.</p></div>
       <section class="admcard" id="admStorage"></section></section>
-    <section class="admcard" id="admRuns"><section id="admRunList"></section></section>`;
+    <div><a id="admAllJobs" href="/beheer?tab=bewaken&amp;view=taken">Alle taken bekijken</a></div>`;
 }
 
 // ---------- the overview ----------

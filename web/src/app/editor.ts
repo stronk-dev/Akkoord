@@ -2,6 +2,7 @@
 // truth), with a highlighted copy behind it, chord/section popovers on hover
 // and click, chord autocomplete, and a small toolbar of helpers.
 
+import { songHelp } from './songpanels.ts';
 import { lineKinds, sectionAt, FIELDS, linkParts, parseSong, tabPrefix, tabRows, type LineKind } from '../song/parse.ts';
 import { splitSystems } from '../song/staff.ts';
 import { namesFor } from '../song/tabgrid.ts';
@@ -42,6 +43,7 @@ export interface EditorHooks {
   /** A tool of the Gereedschap is active and a row (or the rows [row, end)) was tapped. */
   toolTap?(row: number, end?: number): void;
   /** A click on a section header: open the section panel (UX §4ai) clear of `rect`, the section's rows on screen. Returns whether the gesture was handled. */
+  metadata(): void;
   sectionMenu(row: number, rect: () => DOMRect | null): boolean;
 }
 
@@ -195,7 +197,7 @@ function chordPop(sym: string, row: number, col: number, kind: 'hover' | 'click'
   const p = pointOf(row + 1, col);
   active = sym; highlight();
   openPop(`<b>${esc(sym)}${sec ? ` <span class="small">· ${esc(sec)}</span>` : ''}</b>` + (g ? g.svg + `<span class="small">${esc(g.label)}</span>` : '<span class="small">Geen greep gevonden</span>') +
-    (g ? `<span class="small">${verb('click')} om de greep te kiezen</span>` : `<span class="small">${verb('click')} om zelf een greep te maken</span>`),
+    `<button data-a="pick" data-sym="${esc(sym)}" data-sec="${esc(sec)}">${g?'Greep kiezen':'Greep maken'}</button>`,
     p.x, p.y + 4, kind);
 }
 function onPopClick(e: MouseEvent) {
@@ -203,7 +205,7 @@ function onPopClick(e: MouseEvent) {
   if (!b) return;
   if (b.dataset.ac !== undefined) { acceptAc(+b.dataset.ac); return }
   const a = b.dataset.a;
-  if (a === 'pick') { closePop(); hooks.pick(b.dataset.sym!, null, false) }
+  if (a === 'pick') { closePop(); hooks.pick(b.dataset.sym!, b.dataset.sec||null, false) }
   if (a === 'pickSec') { closePop(); hooks.pick(b.dataset.sym!, b.dataset.sec!, true) }
   if (a === 'field') { insertField(b.dataset.k!); closePop() }
 }
@@ -669,10 +671,12 @@ function menuAt(x: number, y: number): boolean {
   if (ta.readOnly) return false;
   const { row, col } = cellAt(x, y), line = lineAt(row);
   const text = () => ta.value, edit = (next: string, at?: DivAt) => applyAt(next, at);
+  if (kinds[row]?.kind==='kv'||kinds[row]?.kind==='link') { fieldsHelp(x,y); return true }
   if (kinds[row]?.kind === 'chord') {
     const ch = chordTokAt(row, col);
     if (ch >= 0) {
       const extra = dividerItems(text, { kind: 'chord', row, tok: ch }, edit);
+      extra.unshift({label:'Greep bekijken',run:()=>chordPop(tokenize(line)[ch].text,row,col,'click')});
       if (pairs.has(row) && hooks.chordMenu) hooks.chordMenu(row, ch, x, y, extra);
       else ctxMenu(x, y, [{ label: tokenize(line)[ch].text }, ...extra]);
       return true;
@@ -807,7 +811,7 @@ export function initEditor(h: EditorHooks) {
     `<select id="edSec" data-tip="Nieuwe sectie op de regel van de cursor" aria-label="Sectie invoegen"><option value="">+ Sectie</option>${SECTIONS.map(s => `<option>${s}</option>`).join('')}${h.fromCollectie ? '<option value="@coll">Uit collectie…</option>' : ''}</select>` +
     `<button id="edTab" data-tip="Tab onder de regel invoegen (B)">+ Tab</button>` +
     `<button id="edNote" data-tip="Een notitie voor de band op de regel van de cursor">+ Notitie</button>` +
-    `<button id="edField" data-tip="Titel, toonsoort, stemming, notities, link… bovenaan het liedje">Veld ▾</button>` +
+    `<button id="edField" data-tip="Titel, toonsoort, stemming, notities, link… bovenaan het liedje">Gegevens</button>` +
     `<button id="edFold" aria-haspopup="menu">Partijen ▾</button>` +
     `<button id="edFollow" aria-pressed="${follow}" data-tip="Akkoorden volgen de tekst en blijven bij hun lettergreep.">Volgen</button>` +
     `<button id="edMore" aria-label="Meer tekstgereedschap" aria-haspopup="menu">${icon('dots')}</button>`;
@@ -817,7 +821,7 @@ export function initEditor(h: EditorHooks) {
       ...(h.fromCollectie?[{label:'Uit collectie…',run:()=>hooks.fromCollectie?.()}]:[])]},
     {label:'Tab',icon:'plus',run:()=>insertTab()},
     {label:'Notitie',icon:'pencil',run:insertNote},
-    {label:'Veld',icon:'list',sub:FIELDS.map(f=>({label:f.label,hint:f.hint,run:()=>insertField(f.key)}))},
+    {label:'Gegevens',icon:'list',run:hooks.metadata},
   ],'Toevoegen');
   $('edMore').onclick=()=>menu($('edMore'),[
     {label:'Volgen',icon:'link',on:follow,run:()=>$('edFollow').click()},
@@ -844,11 +848,20 @@ export function initEditor(h: EditorHooks) {
         (e.target as Element).matches('input,textarea,select,[contenteditable=true]')) return;
     e.preventDefault(); insertTab();
   });
-  $('edField').onclick = e => { const r = (e.target as HTMLElement).getBoundingClientRect(); fieldsHelp(r.left, r.bottom + 4) };
-  $('edHelp').onclick = e => {
-    const r = ($('edHelp').offsetWidth ? $('edHelp') : $('edMore')).getBoundingClientRect();
-    openPop(`<b>Zo schrijf je een liedje</b><span class="small">Bovenaan velden (<code>Titel: …</code>). Dan secties tussen haken: <code>[Refrein]</code>. Akkoorden op een eigen regel, precies boven de lettergreep. Greep vastleggen in de tekst: <code>F  133211</code> bovenaan. Tabregels (<code>e|--3--</code>) mogen ook. Zet <code>Bas:</code> of <code>Drums:</code> op een eigen regel boven een partij. Sluit af met een lege regel. Notities voor de band: een regel met <code>&gt; allemaal stil</code>. Een kanttekening in de kantlijn: <code>&gt;&gt; fuzz aan</code> direct onder een [sectie] of een regel (of tik op het blad op een sectiekop).</span><span class="small">${verb('click')} op een akkoord voor zijn greep, op een [sectie] voor dupliceren en verplaatsen. Typ een akkoord en kies met Tab.</span><span class="small">Een streepje in de tekst wijst de lettergreep van elk akkoord aan. Akkoord verschuiven: slepen (ook op het blad), of Alt+pijltje. Met Volgen aan schuiven akkoorden mee als je de tekst eronder aanpast.</span><span class="small"><b>Ritme</b> · <code>| HIT . . STOP |</code> betekent samen aanslaan op tel één en stoppen op tel vier. PUSH valt net vóór de tel. N.C. betekent geen akkoord, TACET is stil en FERMATE is aanhouden. Zet deze tekens tussen maatstrepen.</span><span class="small">Maatstrepen (<code>|</code>, <code>||</code>, <code>|:</code>, <code>:|</code>) en [secties] verplaats je ook zo: sleep een maatstreep opzij of een sectiekop omhoog of omlaag (Esc breekt af; op een tablet eerst even vasthouden). Toetsen, met de cursor erop: Alt+←/→ zet een maatstreep een plek verder (Alt+Shift: een letter), de akkoorden blijven staan; Alt+↑/↓ op een sectiekop laat de sectie een regel eerder of later beginnen. ${verb('context')}: maatstreep invoegen of weghalen. Ctrl+Z maakt het ongedaan, net als typen.</span>`, r.left - 180, r.bottom + 4, 'click');
-  };
+  $('edField').onclick = hooks.metadata;
+  $('edHelp').onclick = () => { closePop(); songHelp() };
+  document.addEventListener('keydown', e => {
+    if(!pop||popKind==='ac'||e.defaultPrevented)return;
+    if(e.key==='Escape'){
+      e.preventDefault(); e.stopPropagation();
+      const back=pop.contains(document.activeElement);
+      closePop();
+      if(back)ta.focus({preventScroll:true});
+    }
+  },true);
+  document.addEventListener('focusin', e => {
+    if(pop&&e.target!==ta&&!pop.contains(e.target as Node))closePop();
+  });
   $('edWarn').addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-a=fields]')) { const r = $('edWarn').getBoundingClientRect(); fieldsHelp(r.left + 10, r.top - 8) } });
 
   ta.addEventListener('scroll', () => { hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; if (popKind === 'hover') closePop() });
@@ -865,6 +878,26 @@ export function initEditor(h: EditorHooks) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); ac.i = (ac.i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; ac.moved = true; pop.querySelectorAll('.acl button').forEach((b, i) => b.classList.toggle('on', i === ac!.i)); return }
       if (e.key === 'Tab' || (e.key === 'Enter' && ac.moved)) { e.preventDefault(); acceptAc(ac.i); return }
       if (e.key === 'Escape') { e.preventDefault(); closeAc(); return }
+    }
+    if (!ta.readOnly && ((e.key==='Tab'&&!e.shiftKey&&!e.ctrlKey&&!e.altKey&&!e.metaKey)||(e.key==='F10'&&e.shiftKey))) {
+      const spot=caretRowCol();
+      if(spot){
+        const {row,col}=spot, kind=kinds[row]?.kind, chord=chordAt(row,col);
+        clearTimeout(hoverT);
+        if(chord) chordPop(chord.sym,row,chord.col,'click');
+        else if(kind==='header'){
+          if(hooks.sectionMenu(row,()=>sectionRect(row))){
+            e.preventDefault();
+            document.querySelector<HTMLElement>('#secBar:not([hidden]) button:not(:disabled)')?.focus({preventScroll:true});
+          }
+          return;
+        }else if(kind==='kv'||kind==='link'){
+          const p=pointOf(row+1,col); fieldsHelp(p.x,p.y+4);
+        }else return;
+        e.preventDefault();
+        pop?.querySelector('button')?.focus({preventScroll:true});
+        return;
+      }
     }
     if (e.key === 'Escape' && pop) { e.preventDefault(); closePop() }
     // Alt+arrow on a chord (or the lyric character it belongs to): one character left or right.
@@ -948,7 +981,7 @@ export function initEditor(h: EditorHooks) {
     closePop();
     if (menuAt(e.clientX, e.clientY)) e.preventDefault();
   });
-  ta.addEventListener('blur', () => setTimeout(() => { if (popKind === 'ac' || popKind === 'hover') closePop() }, 150));
+  ta.addEventListener('blur', () => setTimeout(() => { if (!pop?.contains(document.activeElement) && (popKind === 'ac' || popKind === 'hover')) closePop() }, 150));
   document.addEventListener('mousedown', e => { if (pop && !pop.contains(e.target as Node) && e.target !== ta) closePop() });
   addEventListener('resize', measure);
 }

@@ -81,11 +81,11 @@ try {
     pl.names?.[mid] === 'verwerker' && pl.worker.join() === 'peaks,proxy,short,chapter,publish', 'placement: a duty makes the kind automatic on that machine, else here', pl);
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await A.size(w, h);
-    await A.go('/beheer?tab=server');
+    await A.go('/beheer?tab=bewaken&view=taken');
     await A.ev(`document.getElementById('admJobs')?.scrollIntoView({block:'start',behavior:'instant'})`);
     await A.until(`return !!document.querySelector('#admJobs [data-view=today]')`, 10000);
     await A.click('#admJobs [data-view=today]');
-    check(await A.until(`const j=document.getElementById('admJobs');return j&&j.dataset.view==='today'&&[...j.querySelectorAll('.admjob [data-runner]')].some(e=>e.textContent==='verwerker')`, 10000), 'Beheer → Verwerking names the machine at ' + w);
+    check(await A.until(`const j=document.getElementById('admJobs');return j&&j.dataset.view==='today'&&[...j.querySelectorAll('.admjob [data-runner]')].some(e=>e.textContent==='verwerker')`, 10000), 'Beheer → Bewaken → Taken names the machine at ' + w);
     check(await A.ev(`return [...document.querySelectorAll('#admJobs .admjob b')].every(b=>b.title.length>10)`), 'job rows carry an explanation as tooltip at ' + w);
     if (process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS + '/workerjobs-jobs-' + w + '.png');
     await A.go('/beheer?tab=machines');
@@ -96,7 +96,7 @@ try {
     check(await A.ev(`return [...document.querySelectorAll('#admMachineCards select,#admMachineCards [data-duty]')].every(e=>{const r=e.getBoundingClientRect();return !r.width||r.right<=innerWidth+1&&r.left>=0})`), 'the checklists fit at ' + w);
     check(await A.ev(`return document.querySelector('${app} [data-row="job:probe"] [data-why]')?.textContent.includes('altijd eerst hier binnenkomt')&&!document.querySelector('${app} [data-row="job:probe"] input')&&
       !document.querySelector('${vcard} [data-row="job:probe"]')`), 'a kind that stays on Deze server says why, and is not offered on the machine, at ' + w);
-    check(await A.ev(`return [...document.querySelectorAll('#admJobs .admjob b')].every(b=>b.title.length>10)`), 'job rows carry an explanation as tooltip at ' + w);
+    check(await A.ev(`return !!document.querySelector('#admAllJobs')&&!document.querySelector('#admJobs')`),'Machines points to the one job list at '+w);
     if (process.env.E2E_SHOTS) await A.shot(process.env.E2E_SHOTS + '/workerjobs-beheer-' + w + '.png');
   }
   // Renders on the worker: Anna cuts her private round into two chapters with

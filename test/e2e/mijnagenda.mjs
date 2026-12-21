@@ -47,6 +47,8 @@ try {
   // In the app too, aanhang see only Koperkapel's confirmed gig.
   check(await A.until(`const t=document.querySelector('.agList')?.textContent||'';return t.includes('Paradiso Zaal')&&t.includes('Wolvenoptie')`), 'Ik → Agenda lists both bands');
   check(await A.ev(`const t=document.querySelector('.agList').textContent;return !t.includes('Koperoptie')&&!t.includes('Koperhok')`), 'Ik → Agenda: no optie or rehearsal of the aanhang band');
+  check(await A.until(`return document.querySelectorAll('#agOpen a').length===1 && !!document.querySelector('#agOpen a[href^="/b/de-wolven/planner/"]')`),
+    'one answer covers three bookings in De Wolven, aanhang never gets asked');
   await A.click('#agFeedB [data-af=new]');
   const url = await A.until(`return document.getElementById('agFeedUrl')?.value`);
   check(/^https?:\/\/[^/]+\/cal\/[\w-]+\.ics$/.test(url || ''), 'the link is shown once', url);
@@ -82,5 +84,39 @@ try {
   check(await A.until(`return document.getElementById('agFeedB').textContent.includes('Er is nog geen agenda-link')`), 'Intrekken: no link');
   check((await fetchText(path2)).status === 404, 'a revoked link gives 404');
   check((await call(A, 'GET', '/api/me/agenda/feed')).j?.on === false, 'state: off');
+  // One trip through two bands. Both play on the same evening, so automatic
+  // busy hints must not swallow a hand answer, including the same answer.
+  sql(`UPDATE members SET tier = 'invaller' WHERE display_name = 'Anna' AND workspace_id = (SELECT id FROM workspaces WHERE slug = 'koperkapel')`);
+  await A.go('/b/de-wolven/ik/agenda');
+  check(await A.until(`return document.querySelectorAll('#agOpen a').length===2`), 'an invaller can answer too');
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await A.size(w, h);
+    check(await A.until(`const rows=[...document.querySelectorAll('#agOpen a')];return rows.length===2 && rows.every(a => {
+      const r=a.getBoundingClientRect();return r.height>=44 && r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth && a.scrollWidth<=a.clientWidth+1;
+    })`), `${w}: both personal questions are in view and tappable`);
+    if (SHOTS) await A.shot(`${SHOTS}/mijnagenda-open-${w}.png`);
+  }
+  const questions = async () => (await call(A, 'GET', '/api/me/agenda?open='+DAY)).j;
+  const [first, second] = await questions();
+  const bar = e => `#inspB .plkom[data-ev="${e.id}"][data-part="avond"]`;
+  const arrived = e => A.until(`const k=document.querySelector('${bar(e)}');return location.pathname.startsWith('/b/${e.slug}/planner/') && !!k && !k.querySelector('[aria-pressed=true],[data-band-link]') && [...k.querySelectorAll('[data-ans]')].filter(a=>{
+    const r=a.getBoundingClientRect();return r.height>=44 && r.bottom<=innerHeight && r.top>=0 && r.left>=0 && r.right<=innerWidth;
+  }).length===3`);
+  await A.click(`#agOpen a[href^="/b/${first.slug}/planner/"]`);
+  check(await arrived(first), 'phone: the exact event opens at Kom je?');
+  await A.click(`${bar(first)} [data-ans=kan]`);
+  const next = `${bar(first)} .plknext[data-band-link]`;
+  check(await A.until(`const a=document.querySelector('${next}');if(!a)return false;const r=a.getBoundingClientRect();return a.textContent.includes('Volgende') && a.textContent.includes('${second.band}') && r.height>=44 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth`), 'Volgende names the other band after saving',
+    await A.ev(`const a=document.querySelector('${next}');return [a?.textContent,a?.getBoundingClientRect()]`));
+  const remaining = await questions();
+  check(remaining.length===1 && remaining[0].id===second.id, 'the first answer has been saved only in its own band');
+  await A.size(1440, 900);
+  await A.click(next);
+  check(await arrived(second), 'desktop: Volgende changes band on the same evening, straight to Kom je?');
+  await A.click(`${bar(second)} [data-ans=niet]`);
+  const back = `${bar(second)} .plknext[href$="/ik/agenda"]`;
+  check(await A.until(`return !!document.querySelector('${back}')`) && (await questions()).length===0, 'last hand answer clears the personal list');
+  await A.click(back);
+  check(await A.until(`return !!document.querySelector('#agWeeks .agWeek') && !document.querySelector('#agOpen a')`), 'the week is still there after both answers');
   finish();
 } catch (e) { finish(e) }

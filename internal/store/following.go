@@ -87,6 +87,11 @@ func (s *Store) Followers(ctx context.Context, o FollowOwner) []int64 {
 // (ReleaseVisible) with the take still a published take of the band and
 // its eigen werk tick read again.
 func (s *Store) ReleaseShownTo(ctx context.Context, acct int64, tier string, x Release) bool {
+	if x.Account != 0 {
+		r, err := s.CardRecording(ctx, x.CardRecording)
+		return err == nil && r.Account == x.Account && r.Shareable() && x.State == "live" && !x.ModHidden &&
+			(x.OwnWork || x.Audience == AudScene && s.ReleaseCoversOn(ctx)) && s.CardChannelVisible(ctx, acct, x.Account)
+	}
 	if x.State != "live" || x.ModHidden || x.Recording == 0 {
 		return false
 	}
@@ -153,30 +158,28 @@ const digestMax = 5
 // `since` (unix ms) that acct may see, newest first: at most digestMax
 // lines and the total.
 func (s *Store) followedSince(ctx context.Context, acct int64, since int64) ([]FollowLine, int) {
-	follows, err := s.Follows(ctx, acct)
-	if err != nil || len(follows) == 0 {
-		return nil, 0
-	}
 	tiers, err := s.AccountTiers(ctx, acct)
 	if err != nil {
 		return nil, 0
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+releaseCols+`, w.name FROM releases x JOIN band_follows f ON f.workspace_id = x.workspace_id AND f.account_id = ?
-		JOIN workspaces w ON w.id = x.workspace_id
-		WHERE x.state = 'live' AND x.created_at > ? ORDER BY x.created_at DESC, x.id DESC LIMIT 200`, acct, since)
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+releaseCols+`, coalesce(w.name,c.name),coalesce(c.id,0) FROM releases x
+    LEFT JOIN workspaces w ON w.id=x.workspace_id LEFT JOIN musician_cards c ON c.account_id=x.account_id
+    WHERE (x.workspace_id IN (SELECT workspace_id FROM band_follows WHERE account_id=?) OR
+    x.account_id IN (SELECT card_account_id FROM card_follows WHERE account_id=?))
+    AND x.state = 'live' AND x.created_at > ? ORDER BY x.created_at DESC, x.id DESC LIMIT 200`, acct, acct, since)
 	if err != nil {
 		return nil, 0
 	}
 	type item struct {
 		x    Release
 		name string
+		card int64
 	}
 	var items []item
 	for rows.Next() {
 		var it item
-		var x Release
-		if err := rows.Scan(&x.ID, &x.Band, &x.Recording, &x.Title, &x.Note, &x.Day, &x.Cover, &x.Audience, &x.Download, &x.OwnWork, &x.Replies,
-			&x.TakeRev, &x.State, &x.ModHidden, &x.CreatedBy, &x.CreatedAt, &x.UpdatedAt, &x.WithdrawnAt, &x.CoverV, &it.name); err != nil {
+		x, err := scanRelease(rows, &it.name, &it.card)
+		if err != nil {
 			break
 		}
 		it.x = x
@@ -192,8 +195,12 @@ func (s *Store) followedSince(ctx context.Context, acct int64, since int64) ([]F
 		}
 		n++
 		if len(out) < digestMax {
+			page := "/scene/bands/" + strconv.FormatInt(it.x.Band, 10)
+			if it.card != 0 {
+				page = "/scene/muzikanten/" + strconv.FormatInt(it.card, 10)
+			}
 			out = append(out, FollowLine{Owner: it.name, Title: it.x.Title,
-				Page: "/scene/bands/" + strconv.FormatInt(it.x.Band, 10) + "/r/" + strconv.FormatInt(it.x.ID, 10)})
+				Page: page + "/r/" + strconv.FormatInt(it.x.ID, 10)})
 		}
 	}
 	return out, n

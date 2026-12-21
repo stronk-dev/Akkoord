@@ -1,5 +1,5 @@
 // A section URL is a read destination. It never submits an edit or starts media.
-import { $, api, app, esc, full, owner, tier } from './core.ts';
+import { $, api, app, esc, full, modal, owner, tier, toast } from './core.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { nightKey, parseNight } from './mediapure.ts';
 import { icon } from './icons.ts';
@@ -212,4 +212,48 @@ export function mountWrapUp(host:HTMLElement,ev:Appointment){
   host.insertAdjacentHTML('beforeend',played+(ev.state==='geschrapt'?'':costsSlot(ev.id,'h3')));
   host.querySelector('[data-a=played]')!.addEventListener('click',()=>void markPlayed({event:ev}));
   fillCosts(host);void playedSummary();
+}
+
+interface ProcessPlan {
+  source: number; name: string; rev: number; batch: number; bytes: number;
+  comments: number; chapters: number; unpublished: number; shorts: number; shared: boolean;
+  takes: { id: number; name: string; private: boolean; faved: boolean; reference: boolean }[];
+  blocked?: string; token?: string;
+}
+
+/** One source at a time, never an evening's other recordings or albums. */
+export async function processSource(id: number, current: () => boolean, bytes: (n: number) => string) {
+  const url = `/api/recordings/${id}/process`;
+  const r = await api<ProcessPlan>('GET', url, undefined, true);
+  if (!current()) return;
+  if (!r.ok) { toast('De bron kon niet worden gecontroleerd. Open de opname opnieuw.', 6000, 'shake'); return }
+  const p = r.j;
+  const unavailable: Record<string, string> = {
+    unpublished: 'Publiceer eerst een of meer takes voor de band.',
+    busy: 'Er wordt nog aan deze opname gewerkt. Probeer het opnieuw als alle taken klaar zijn.',
+    in_use: 'Deze bron is nog in gebruik. Controleer of ze is gemarkeerd als bewaard, favoriet, referentie of master, of ergens anders aan gekoppeld.',
+    incomplete: 'Niet alle takes hebben een eigen bestand. De bron blijft bewaard.',
+  };
+  if (!p.token || p.blocked) { toast(unavailable[p.blocked ?? ''] || unavailable.incomplete, 9000, 'shake'); return }
+  const kept = p.takes.map(t => [esc(t.name || 'Naamloos'), t.faved && 'favoriet', t.reference && 'referentie', t.private && 'eigen ronde'].filter(Boolean).join(' · '));
+  const loss = [p.shorts && 'de ingekorte versie', p.comments && (p.comments === 1 ? '1 reactie' : `${p.comments} reacties`), 'de bewerkingen en alle ongepubliceerde stukken'].filter(Boolean).join(', ');
+  const missing = p.unpublished === 1 ? ' Eén hoofdstuk heeft geen take voor de band.'
+    : p.unpublished ? ` ${p.unpublished} van de ${p.chapters} hoofdstukken hebben geen take voor de band.` : '';
+  const accepted = await modal({
+    title: 'Sessie verwerken?', icon: 'warn', ok: 'Bron definitief wissen', cancel: 'Annuleren',
+    note: `<b>${esc(p.name || 'Hele opname')}</b> · ${bytes(p.bytes)}${p.shared ? ' · gedeeld met de band' : ' · eigen ronde'}<br><br>
+      <b>Blijft bewaard</b><br>${kept.join('<br>')}<br>
+      De losse takes houden hun eigen audio, reacties, favorieten en referenties.<br><br>
+      <b>Gaat definitief weg</b><br>De hele bronopname, ${loss}.${missing} Ook luisterkopieën en partijen van de bron verdwijnen.<br><br>
+      Je kunt daarna geen knip meer aanpassen of opnieuw publiceren uit deze bron.`,
+  });
+  if (!accepted || !current()) return;
+  const result = await api('POST', url, { token: p.token, confirm: true }, true);
+  if (!result.ok) {
+    toast(result.j?.error === 'take unavailable' ? 'Een take is niet leesbaar. De bron blijft bewaard.'
+      : result.status === 409 ? 'De sessie is veranderd. Controleer de opnames opnieuw.'
+      : 'Verwerken kon niet worden bevestigd. Open de sessie opnieuw.', 7000, 'shake');
+    return;
+  }
+  return p.takes.find(t => !t.private)?.id;
 }

@@ -61,6 +61,7 @@ try {
   check(strip.join(' ') === 'Am7:text Dmaj7:text E7sus4:text C:library G/B:library F:library E:library', 'strip: chords with grip sources', strip);
   check(await A.ev(`return document.querySelectorAll('#pages .ak-grips svg').length`) === 7, 'sheet: grip diagrams printed under the title');
 
+  if(await A.ev("return vSongs.dataset.edit!=='1'"))await A.click('#pEdit');
   // Pick a grip for C (whole song) from the strip.
   await A.click('#strip [data-sym="C"]');
   check(await A.until(`return document.getElementById('inspT').textContent==='C'`), 'tapping a chord opens its library');
@@ -78,6 +79,8 @@ try {
   check(d && d.sheet.chords.some(g => g.n === 'F' && g.s === 'Refrein'), 'section pick: F only for Refrein', d && d.sheet.chords);
   check(await A.until(`return !!document.querySelector('#strip [data-sym="F"][data-sec="Refrein"]')`), 'section pick: extra strip entry for the section');
 
+  // The reader and the editor have different sheet widths.
+  await A.click('#pEditX');
   // Bas sees the grips.
   await B.go(`/liedjes/${id}`);
   await B.ev(`document.getElementById('vSongs').dataset.strip==='1' || document.getElementById('pStrip').click()`);

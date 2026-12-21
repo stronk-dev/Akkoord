@@ -52,6 +52,7 @@ import (
 
 func (s *server) mediaRoutes(mux *http.ServeMux) {
 	h := func(f http.HandlerFunc) http.Handler { return s.auth(s.mediaOn(f)) }
+	s.standaloneRoutes(mux)
 	mux.Handle("GET /api/media", h(s.listMedia))
 	mux.Handle("GET /api/media/nights", h(s.listNights))
 	mux.Handle("POST /api/media", h(s.createMedia))
@@ -121,13 +122,17 @@ func mayDeleteMedia(viewer int64, tier string, it store.Media) bool {
 
 // viewer is who asks, resolved once per request.
 type viewer struct {
-	id, ws int64
-	tier   string
-	nights map[string]store.NightInfo // lazily: the band's night settings
+	id, ws    int64
+	cardOwner int64
+	tier      string
+	nights    map[string]store.NightInfo // lazily: the band's night settings
 }
 
 func (s *server) viewerOf(r *http.Request) *viewer {
 	m := member(r)
+	if r.Context().Value(cardUploadScope{}) == true {
+		return &viewer{cardOwner: m.Account}
+	}
 	tier, _ := s.st.MemberTier(r.Context(), m)
 	return &viewer{id: m.ID, ws: m.Workspace.ID, tier: tier}
 }
@@ -174,6 +179,9 @@ func (s *server) announce(r *http.Request, items ...store.Media) {
 		return
 	}
 	ws := items[0].Workspace
+	if ws == 0 {
+		return
+	}
 	allow := s.mediaAudience(context.Background(), ws, items...)
 	keys := map[string]bool{}
 	for _, it := range items {
@@ -437,9 +445,18 @@ func (s *server) item(w http.ResponseWriter, r *http.Request) (store.Media, *vie
 		return store.Media{}, nil, false
 	}
 	v := s.viewerOf(r)
-	it, err := s.st.MediaByID(r.Context(), v.ws, id)
-	if err == nil && !s.sees(r.Context(), v, it) {
-		err = store.ErrNotFound
+	var it store.Media
+	var err error
+	if v.cardOwner != 0 {
+		it, err = s.st.OwnMediaOf(r.Context(), v.cardOwner, id)
+		if err == nil && !it.CardVideo {
+			err = store.ErrNotFound
+		}
+	} else {
+		it, err = s.st.MediaByID(r.Context(), v.ws, id)
+		if err == nil && !s.sees(r.Context(), v, it) {
+			err = store.ErrNotFound
+		}
 	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "not found")
@@ -575,14 +592,16 @@ func pathExt(n string) string {
 // ---------- upload ----------
 
 type mediaReq struct {
-	Night     string `json:"night"`
-	Name      string `json:"name"`
-	Size      int64  `json:"size"`
-	Type      string `json:"type"`
-	TakenAt   int64  `json:"taken_at"`
-	TakenSrc  string `json:"taken_src"`
-	ClientKey string `json:"client_key"`
-	SHA       string `json:"sha256"`
+	Standalone bool   `json:"standalone"`
+	Song       int64  `json:"song"`
+	Night      string `json:"night"`
+	Name       string `json:"name"`
+	Size       int64  `json:"size"`
+	Type       string `json:"type"`
+	TakenAt    int64  `json:"taken_at"`
+	TakenSrc   string `json:"taken_src"`
+	ClientKey  string `json:"client_key"`
+	SHA        string `json:"sha256"`
 }
 
 func validKey(k string) bool {
@@ -608,7 +627,20 @@ func (s *server) createMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, m, v := r.Context(), member(r), s.viewerOf(r)
 	n, ok := store.ParseNight(q.Night)
-	if !ok || !validDay(n.Day) {
+	if v.cardOwner != 0 {
+		s.createPersonalVideo(w, r, q, v)
+		return
+	}
+	if q.Standalone && q.Night == "" {
+		n = store.Night{}
+		if !s.videoAllowed(w, r) {
+			return
+		}
+		if q.Song != 0 && !s.st.VideoSong(ctx, v.ws, q.Song) {
+			writeErr(w, 404, "song not found")
+			return
+		}
+	} else if !ok || !validDay(n.Day) || q.Song != 0 || q.Standalone {
 		writeErr(w, http.StatusBadRequest, "night must be YYYY-MM-DD[_middag|_avond][_eID]")
 		return
 	}
@@ -653,10 +685,14 @@ func (s *server) createMedia(w http.ResponseWriter, r *http.Request) {
 	if !plausibleTime(q.TakenAt) || (src != "exif" && src != "meta" && src != "file") {
 		q.TakenAt, src = time.Now().UnixMilli(), "upload"
 	}
+	kind := ""
+	if q.Standalone {
+		kind = "video"
+	}
 	var it store.Media
 	err := s.reserveUpload(w, r, q.Size, true, func() error {
 		var err error
-		it, err = s.st.CreateMedia(ctx, store.Media{Workspace: v.ws, Night: n, Uploader: m.ID, Name: cleanName(q.Name, 200), Size: q.Size,
+		it, err = s.st.CreateMedia(ctx, store.Media{Workspace: v.ws, Night: n, Uploader: m.ID, Song: q.Song, Kind: kind, Name: cleanName(q.Name, 200), Size: q.Size,
 			ClientKey: q.ClientKey, TakenAt: q.TakenAt, TakenSrc: src})
 		return err
 	})
@@ -672,6 +708,9 @@ func (s *server) createMedia(w http.ResponseWriter, r *http.Request) {
 
 // duplicate finds an item with these bytes the viewer may see (not except).
 func (s *server) duplicate(ctx context.Context, v *viewer, sha string, except int64) (store.Media, bool) {
+	if v.cardOwner != 0 {
+		return s.st.CardVideoDuplicate(ctx, v.cardOwner, "", sha, except)
+	}
 	same, err := s.st.MediaBySHA(ctx, v.ws, sha)
 	if err != nil {
 		return store.Media{}, false
@@ -704,7 +743,13 @@ func (s *server) dropMedia(ctx context.Context, it store.Media) {
 
 // dropLocked is dropMedia for a caller that holds the item's lock.
 func (s *server) dropLocked(ctx context.Context, it store.Media) {
-	if err := s.st.DeleteMedia(ctx, it.Workspace, it.ID); err != nil {
+	var err error
+	if it.CardVideo {
+		err = s.st.DropPersonalUpload(ctx, it.ID)
+	} else {
+		err = s.st.DeleteMedia(ctx, it.Workspace, it.ID)
+	}
+	if err != nil {
 		return // It may already have moved to the owner's personal library.
 	}
 	s.jobs.forgetMedia(it.ID)
@@ -742,7 +787,7 @@ func (s *server) mediaChunk(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "gap", "received": it.Received})
 		return
 	}
-	if !s.fileAllowed(w, r, it.Size, s.mediaMax) || it.Kind == "video" && !s.videoAllowed(w, r) {
+	if !it.CardVideo && (!s.fileAllowed(w, r, it.Size, s.mediaMax) || it.Kind == "video" && !s.videoAllowed(w, r)) {
 		return
 	}
 	limit := min(int64(maxChunk), it.Size-off)
@@ -783,13 +828,13 @@ func (s *server) mediaChunk(w http.ResponseWriter, r *http.Request) {
 		n, _ := io.ReadFull(body, head)
 		head = head[:n]
 		kind, ext, mime := sniffMedia(head)
-		if kind == "video" && !s.videoAllowed(w, r) {
+		if !it.CardVideo && kind == "video" && !s.videoAllowed(w, r) {
 			s.dropLocked(r.Context(), it)
 			return
 		}
 		code := ""
 		switch {
-		case kind == "":
+		case kind == "" || it.Night.Day == "" && kind != "video":
 			code = "type"
 		case ext == "heic" && !s.derives("mprep"):
 			code = "heic"
@@ -874,7 +919,7 @@ func (s *server) completeMedia(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "only the uploader can upload")
 		return
 	}
-	if !s.fileAllowed(w, r, it.Size, s.mediaMax) || it.Kind == "video" && !s.videoAllowed(w, r) {
+	if !it.CardVideo && (!s.fileAllowed(w, r, it.Size, s.mediaMax) || it.Kind == "video" && !s.videoAllowed(w, r)) {
 		unlock()
 		return
 	}
@@ -1417,7 +1462,7 @@ func (s *server) streamTargets(ctx context.Context, it store.Media, by int64) (m
 // playback copy. mprep and mstream may also run on a machine (workmedia.go)
 // once the item is clean.
 func (s *server) runMediaJob(ctx context.Context, q *job) error {
-	it, err := s.st.MediaByID(ctx, q.ws, q.media)
+	it, err := s.st.MediaForJob(ctx, q.ws, q.media)
 	if errors.Is(err, store.ErrNotFound) || err == nil && it.State == "uploading" {
 		return errGone
 	}
@@ -1633,7 +1678,7 @@ func (s *server) runMediaJob(ctx context.Context, q *job) error {
 
 // mediaJobDone tells those who may see the item that it changed.
 func (s *server) mediaJobDone(q *job, err error) {
-	it, gerr := s.st.MediaByID(context.Background(), q.ws, q.media)
+	it, gerr := s.st.MediaForJob(context.Background(), q.ws, q.media)
 	if gerr != nil {
 		return
 	}

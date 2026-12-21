@@ -57,10 +57,10 @@ try {
     !/Wat draait waar|Gekoppelde machines|Wat staat waar|Bewerkingen op machines|Opslag op een machine|terugval|Bewerkingsmachine|werker|Wacht op capaciteit|Eerste meting loopt/i.test(document.getElementById('admMachines').textContent)`),
     'the old role cards, Wat draait waar and Gekoppelde machines are gone');
   check(await p.until(`const b=document.querySelector('#admMove #admStorage');return b?.querySelector('[data-durable]')?.textContent.includes('Partijen')&&b.querySelector('[data-space]')?.textContent.includes('reserve')`), 'permanent bytes and remaining reserve before a machine is linked');
-  check(await p.ev(`return !!document.querySelector('#admMove #admStorage')&&!document.querySelector('#admMove [name=policy],#admMove #admCatWhere')&&!!document.querySelector('#admRuns #admRunList')`),
-    'Verplaatsen shows progress only, no choices; the job list stays');
-  check(await p.until(`return [...document.querySelectorAll('#admRunList [data-view]')].map(b=>b.dataset.view).join()==='running,queued,failed,today'&&!!document.querySelector('${card('app')} [data-machine-jobs=app]')`),
-    'Taken: four views, and Taken on Deze server\'s card');
+  check(await p.ev(`return !!document.querySelector('#admMove #admStorage')&&!document.querySelector('#admMove [name=policy],#admMove #admCatWhere')&&!!document.querySelector('#admAllJobs')&&!document.querySelector('#admJobs')`),
+    'Verplaatsen shows progress only, no choices; links to the one job list');
+  check(await p.until(`return !!document.querySelector('${card('app')} [data-machine-jobs=app]')`),
+    'Taken on Deze server\'s card');
   // The last holder of a kind cannot be unticked.
   check(await p.ev(`return (await (await fetch('/api/admin/machines/app/duties',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({subject:'job:peaks',on:false})})).json()).reason==='last'`),
     'the API refuses to take the last holder away');
@@ -202,11 +202,16 @@ try {
   await p.click(`${card(kid)} [data-machine-pause]`);
   check(await p.until(`return (${summary.replace('return ', '')}).startsWith('Alles in orde.')`, 10000), 'Hervatten: all fine again');
 
-  // ---- the Server tab keeps its own things ----
-  await p.until(`const b=document.querySelector('#admWrap [data-tab=server]');b?.click();return !!b`, 10000);
-  check(await p.until(`return !!document.querySelector('#admJobs [data-refresh]')&&!!document.querySelector('#admIndex')`, 10000), 'Server tab loaded');
+  // ---- The machine card leads to the filtered queue ----
+  await p.click(`${card('app')} [data-machine-jobs=app]`);
+  check(await p.until(`return location.search.includes('tab=bewaken')&&document.querySelector('#admJobs [data-filter=machine]')?.value==='app'&&
+    [...document.querySelectorAll('#admJobs [data-view]')].map(b=>b.dataset.view).join()==='running,queued,failed,today'`,10000),'all four job views with the machine selected');
+  await p.click('.admsubs [data-view=status]');
+  check(await p.until(`return !!document.querySelector('#admHealth')`),'Bewaken status loaded');
   check(await p.ev(`return !document.querySelector('#admMachineCards,#admCatWhere,#admStorage,#admPlacement')&&!/werker/i.test(document.getElementById('admWrap').textContent)`),
-    'no machine cards or placement on the Server tab');
+    'no machine cards or placement on the status page');
   check(await p.ev(`return !/[KMGT]iB/.test(document.getElementById('admWrap').textContent)`), 'Server status in decimal units too');
+  await p.ev(`document.querySelector('#admWrap [data-tab=inrichten]').click()`);
+  check(await p.until(`return !!document.querySelector('#admIndex')&&!document.querySelector('#admJobs,#admStorage')`),'Inrichten opens the catalogue without a duplicate queue');
   finish();
 } catch (e) { finish(e) } finally { machine?.stop() }

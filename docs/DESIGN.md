@@ -179,7 +179,7 @@ A new band's empty Liedjes list offers *Voorbeeldliedjes toevoegen* (lid only). 
 - **Song editor** — text left, live preview right. Tap a chord in preview → grip from the song's voicing sheet (+ embellishments). Transpose and capo that keep each chord on its syllable (anchors; a grown name widens the lyric instead of pushing the next chord off). Chords can be moved by dragging (editor and sheet) or Alt+arrow, with a tick on each chord's character; with *Volgen* on, editing a lyric moves the chords above it along. Chord diagram strip of all chords used.
 - **Stage / print** — A4 or Letter print uses one or two columns, balanced per page (the columns end at about the same height; P36). Keep sections together, split at stanza blanks only as a last resort and aim for ≥10pt within the chosen page limit. Stage uses one to three balanced columns at a target of 20px, with continuations for sections taller than the available screen, or a continuous scrolling column. Both can wrap long lines between words while preserving chord anchors and can size a wide tab staff independently. All layout changes are derived at display time.
 - **Setlists** — ordered songs, swipe through on stage, one share link for the whole set.
-- **Revisions** — every save stores a full snapshot; history view; restore. Stale-base save → let user choose (keep mine on top / load theirs, mine kept as a device copy). Autosaves by the same member within 10 minutes coalesce into one revision (never the first), so history stays readable (and only while the kind stays the same and neither has a label).
+- **Revisions** — every save stores a full snapshot; history view; restore. A stale save opens a line comparison. Keep mine, take theirs with a device copy of mine, or choose each changed line. A new save still uses the displayed server revision as its base. Independent part edits retain their automatic merge. Autosaves by the same member within 10 minutes coalesce into one revision (never the first), so history stays readable (and only while the kind stays the same and neither has a label).
   - **Grips in revisions** (docs/UX.md §4b3 (edit model), decision 3, migration 0046). A revision snapshots the song's grepenset (`revisions.sheet_json`, `{"chords":[…]}`) with the text, in one transaction. `PUT /api/songs/{id}` takes `{body, base, sheet?: {id, rev, chords}, kind?, label?}`: the text and the grips are saved together (sheet id 0 creates the song's grepenset); a stale base **or** a stale sheet rev answers 409 and writes nothing. A grips-only change (same text) is a revision too. The old `PUT /api/sheets/{id}` and `POST /api/songs/{id}/sheet` stay, but on a song's grepenset they also write a `grips` revision in the same transaction and answer `song_base`/`song_rev`, so no grip change escapes history. Revisions from before 0046 have `sheet_json` NULL: "unknown".
   - **Kinds and labels.** `revisions.kind` is one of `text`, `transpose`, `grips`, `status`, `restore`, `import`, and the server-only `fork`, `version`, `merge` of song versions (§4b) (derived when the client sends none: `import` for a checkpoint, `grips` for the same text, else `text`); `label` is an optional summary ("Getransponeerd −2", "Teruggezet naar …"). The 10-minute merge stops when the kind changes or either side has a label.
   - **Restore.** `POST /api/songs/{id}/revisions/{rid}/restore {base, label}` saves the old text **and its grips** as a new `restore` revision (409 on a stale base). For a revision with unknown grips the current grips stay and the answer says `grips_known: false`. `GET /api/songs/{id}/revisions` lists `kind`, `label` and `grips` (known); `GET …/revisions/{rid}` returns `body`, `chords` (null: unknown), `kind`, `label`. Undo of a restore is a new revision with the state from before, on the restored one (never a delete of history).
@@ -424,7 +424,7 @@ Band leader's decision, 16 Dec 2026: Akkoord stays a walled garden for signed-in
 - Unknown, off and refused pages give the same 404. Threats: §6.3's table (scraping, hot-linking, enumeration).
 - Gigs marked *Openbaar* here are also on the server's public agenda `/uitagenda` (§7.0.3), with the band page's region instead of the place.
 
-**The Muzikantkaart.** One per account (`musician_cards`), off by default, edited in Ik → Muzikantkaart (`/ik/muzikantkaart`, `web/src/app/muzikant.ts`): a name, instruments, region (the same list), genres, availability *typed by the person* (nothing from the planner), a short text, and the bands to show (default none; a band the account left disappears). Others see it only signed in, as lid or invaller (`GET /api/muzikanten`), in Bands zoeken → *Muzikanten* and anywhere that calls `musicianCard()`: initials on a colour, and never a band that was not ticked. Ik → Muzikantkaart previews the card as others see it while it is edited (U57). *Foto tonen* (`show_photo`, migration 0036, off by default) shows the member avatar of the first band shown on the card instead, through `GET /api/muzikanten/{id}/photo` (lid/invaller, not to someone who blocked the person, `private, max-age=300`); never an account-level picture. Designed 18 Dec 2026 (own recordings built as Zo klinkt het, below; the rest not built yet): a card can also hold the person's own recordings, releases and posts, be followed, and have an opt-in public page `/muzikant/{slug}` (§7.0.5); the person alone sees the follower total, nobody sees who.
+**The Muzikantkaart.** One per account (`musician_cards`), off by default, edited in Ik → Muzikantkaart (`/ik/muzikantkaart`, `web/src/app/muzikant.ts`): a name, instruments, region (the same list), genres, availability *typed by the person* (nothing from the planner), a short text, and the bands to show (default none; a band the account left disappears). Others see it only signed in, as lid or invaller (`GET /api/muzikanten`), in Bands zoeken → *Muzikanten* and anywhere that calls `musicianCard()`: initials on a colour, and never a band that was not ticked. Ik → Muzikantkaart previews the card as others see it while it is edited (U57). *Foto tonen* (`show_photo`, migration 0036, off by default) shows the member avatar of the first band shown on the card instead, through `GET /api/muzikanten/{id}/photo` (lid/invaller, not to someone who blocked the person, `private, max-age=300`); never an account-level picture. A card can also hold the person's own recordings, releases and posts, be followed, and have an opt-in public page `/muzikant/{slug}` (§7.0.5); the person alone sees the follower total, nobody sees who.
 
 **Scene → Gids.** Muzikanten and Bands have independent list, board and map preferences per account. Both can filter by region. Musicians can be filtered by instrument and by an explicit `#invaller` in the availability text that the musician can add or remove in the card preview. The directory uses only visible card data. Neither the opt-in list nor a person's schedule is consulted (`10.11).
 
@@ -433,7 +433,7 @@ The card editor offers instruments from the band profile (the selected instrumen
 **The page per musician** (U65, band leader's decisions 19 Dec 2026; migration `0121_musician_page`). `/scene/muzikanten/{id}` in Scene, for whoever may see the cards, never public: the card (from `GET /api/muzikanten/{id}`, the same card and the same rules as the list: on, not in memoriam, only ticked bands, the picture not to someone who blocked the holder), the bands on it, the open prikbord posts of those bands that the viewer may see (a person's own *Beschikbaar* stays anonymous, §10.9, so it never shows here), *Volgen*, *Melden*, and:
 - **Niveau per instrument** (`levels_json`, optional, empty by default): per instrument on the card one of four steps in words, *Aan het leren*, *Speelt mee*, *Speelt op podia*, *Ervaren* (stored as `leert|speelt|podium|ervaren`, never a number), and a line of its own (≤ 60, "tweede stem"). The list shows the step as dots beside the instrument, the page the words.
 - **Zo klinkt het** (`sample_release`): one live release of a band on the card (lid or invaller there) whose audience, as the release rule reads it now, is scene or public. Played through `/api/releases/{id}/audio`, so the release rule (§7.0.5) decides per viewer; it disappears when the release is withdrawn or hidden, its audience narrows, or the band leaves the card. Alternatively, select a direct upload (`sample_recording`) or a private recording retained after departure (`sample_own`, migration 0156). A card selects at most one sample. Selection and playback both verify that the recording still belongs to this account and has no band. The two stores have independent ids. A foreign key with `ON DELETE SET NULL` clears a deleted selection.
-- **Mijn opnames** (U71, band leader's decision 19 Dec 2026; migration `0125_card_recordings`, `internal/server/cardrec.go`): a solo or practice recording that belongs to the card's account, never to a band. Uploaded in Ik → Mijn opnames (*Opname toevoegen*) with the recordings' chunked upload and sniffing; with ffmpeg the server measures it, draws an overview waveform and makes a listening copy with the metadata stripped (`-map_metadata -1`, as every listening copy now); without ffmpeg an mp3 or wav plays to others with its ID3/APE tags or extra RIFF chunks cut out on the fly, and other containers cannot be chosen until a listening copy exists. The original is placed under the recordings data class (§9: the server's recording policy, the S3 bucket or the machine holding `class:recordings`); the listening copy stays local. Private to the account until chosen as Zo klinkt het; then `GET /api/muzikanten/{id}/opname` plays it to whoever may see the card (signed in with a home, the card on, not in memoriam, no person block either way), never cached. A quota per account (`card_quota_mb`, default 200, `akkoord admin set -card-quota-mb`). Deleting one recording, account deletion and an abandoned upload (a week) delete the rows and files and retire a remote copy through a `recording_copies` tombstone. *Kaart verwijderen* (`DELETE /api/me/muzikantkaart`, K14) deletes only the card: the recordings are the account's, so they stay under Ik → *Mijn opnames*, private again (Zo klinkt het went with the card), and a new card may choose one again. Every delete here asks in the app's own dialog (`modal`), which names what goes; *Uitzetten* is offered there as the way to be invisible without losing anything. Not yet: releases of own recordings, and the public `/muzikant/` page.
+- **Mijn opnames** (U71, band leader's decision 19 Dec 2026; migration `0125_card_recordings`, `internal/server/cardrec.go`): a solo or practice recording that belongs to the card's account, never to a band. Uploaded in Ik → Mijn opnames (*Opname toevoegen*) with the recordings' chunked upload and sniffing; with ffmpeg the server measures it, draws an overview waveform and makes a listening copy with the metadata stripped (`-map_metadata -1`, as every listening copy now); without ffmpeg an mp3 or wav plays to others with its ID3/APE tags or extra RIFF chunks cut out on the fly, and other containers cannot be chosen until a listening copy exists. The original is placed under the recordings data class (§9: the server's recording policy, the S3 bucket or the machine holding `class:recordings`); the listening copy stays local. Private to the account until chosen as Zo klinkt het; then `GET /api/muzikanten/{id}/opname` plays it to whoever may see the card (signed in with a home, the card on, not in memoriam, no person block either way), never cached. A quota per account (`card_quota_mb`, default 200, `akkoord admin set -card-quota-mb`). Deleting one recording, account deletion and an abandoned upload (a week) delete the rows and files and retire a remote copy through a `recording_copies` tombstone. *Kaart verwijderen* (`DELETE /api/me/muzikantkaart`, K14) deletes only the card: the recordings are the account's, so they stay under Ik → *Mijn opnames*, private again (Zo klinkt het went with the card), and a new card may choose one again. Every delete here asks in the app's own dialog (`modal`), which names what goes; *Uitzetten* is offered there as the way to be invisible without losing anything. A personal upload can also be released on the musician’s channel (`7.0.5).
 - **Contact** (lid and invaller: `POST /api/contact` is a player's route): `{card, text}` goes to the holder's invallerlijst profile (else their first lid or invaller profile, else their home) with every rule of a contact request (closed, blocks dropped silently, rate, already in touch). The sender sees the card's name (`contact_requests.to_label`), never the band behind that profile.
 - **Vragen om in te vallen** (a lid of the viewer's band, §10.11) on the page and on every card in the list.
 ### 6.7 Data rights and operator pages (Dec 2026)
@@ -568,6 +568,14 @@ optional `state`. The rules (docs/BANDS.md §13):
 - **Band page.** `GET /api/directory/{id}` serves another band's card to a band that shares a
   person with it, a space, or (listed and not blocked) the directory; `POST /api/connections`
   also accepts a band that shares a person.
+- **Personal availability.** `GET /api/me/agenda?open=YYYY-MM-DD` uses the
+  signed-in account and the device's date. It lists one answer per band, day
+  and day part in the Planner's 30-day window, using the same membership
+  checks and `askOpen` as the personal calendar. Only active lid and invaller
+  memberships count. A calendar RSVP or guest job never grants planner access.
+  The list carries the destination and label only. Each answer goes through
+  the target band's regular availability check. `/api/planner/open` stays
+  band-specific.
 - **Personal feed** (U18, migration `0106_account_feeds`, `server/agendafeed.go`,
   `store/agendafeed.go`). Ik → Agenda → *Abonneren*: one secret `.ics` link per account
   (`account_feeds`, only the token hash; `POST /api/me/agenda/feed` replaces it, `DELETE`
@@ -788,8 +796,7 @@ cards, releases and Muzikantkaarten, the bell, push and e-mail kind *volgen* and
 `post`, migration 0122; a public post, and one for everyone signed in, may hold no line of any of the band's songs; a band that
 beheer hid after a report loses its public pages); and the band's own numbers (U29, migration
 `0128_release_plays`, `internal/server/numbers.go`): plays per release per week and the follower
-total in Band → Bandpagina → *Uitgaven* and a line on Band's *Uitgaven* tile, for lids only. The
-musician's own releases, posts and numbers are not built yet. It extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
+total in Band → Bandpagina → *Uitgaven* and a line on Band's *Uitgaven* tile, for lids only. A musician’s own channel (migration `0165_musician_pages`, `internal/server/cardpublish.go`) uses the same release and post tables. A card post belongs to its owner account and has no workspace. Its replies default to off. Hiding the card disables its public page, deleting the card removes its channel, and deleting the account also deletes the uploads. This extends §6.6 (band page, public band page, Muzikantkaart), §7.0.2 (following),
 §10.4–10.5 (moderation, trust, *Melden*), §10.8 (push) and §10.15 (e-mail). The journeys are in
 [PERSONAS.md](PERSONAS.md) §4, *Publishing and following*.
 
@@ -847,8 +854,7 @@ person's answer under a post. A *follower* is an account that ticked *Volgen*.
 - **`card_follows`**: `(account_id, card_account_id, created_at)`, the musician's twin of
   `band_follows` (§7.0.2), which is reused as is.
 - **`musician_cards`** gains `public_on`, `public_slug` (fixed the first time it goes on, from
-  the same slug rules as `/p/`), `public_photo` (off), `indexable` (off) and `replies_default`
-  (`off`).
+  the same slug rules as `/p/`), `public_photo` (off) and `indexable` (off). Each personal post starts with replies off.
 - **`public_notices`**: signed-out notices (below): `id`, `code` (the reference), `target_kind`
   (`release | post | page | musician | lesbrief`; a Lesbrief by its setlist), `target_id`, `category`, `explanation`, `work` (for
   *auteursrecht*: which work, and whether the notifier is the rights holder or acts for one),
@@ -932,11 +938,11 @@ PUT    /api/me/opnames/{id}/chunk?offset=, POST /api/me/opnames/{id}/complete, P
 GET    /api/muzikanten/{id}/opname              Zo klinkt het from the card's own recordings (built, U71)
 DELETE /api/me/muzikantkaart                    the card; the own recordings stay (built, U71, K14)
 GET    /api/me/releases, POST, PUT /{id}, PUT /{id}/cover     as for a band
-POST   /api/me/posts, PUT /api/me/posts/{id}
+GET|POST /api/me/posts, PUT|DELETE /api/me/posts/{id}, GET /api/me/posts/log
 GET    /api/me/numbers                          the musician's own totals
 PUT    /api/me/muzikantkaart/public             {on, indexable, photo}; 403 {refused: server} when off
 GET    /api/directory/{id}/channel?before=      a band's releases and posts the viewer may see, newest first
-GET    /api/muzikanten/{id}/channel?before=     the same for a musician
+GET    /api/muzikanten/{id}/channel             the same for a musician
 GET    /api/releases/{id}                       one release page
 GET    /api/releases/{id}/audio                 the listening copy, Range; counts a play
 GET    /api/releases/{id}/download              the original as a file, only while download and own_work
@@ -1130,6 +1136,14 @@ private detour. The lease and follower heartbeats expire after one minute.
 The former `/api/live/set/{id}` and `/api/live/sets` endpoints are isolated
 compatibility paths for older tabs. Reload all devices to use Samen.
 
+On Podium a follow heartbeat includes the screen dimensions. For a shared
+chunk cue it also carries its sequence and half-open ranges of fully visible
+line numbers. The client never sends line keys, words or rendered pixels.
+The server bounds the ranges by the current cue, discards them on a new cue
+and keeps one report per following tab in the same lease. A changed report
+wakes the leader with the existing empty `session` notice. Only the leading
+tab receives reports when it reads the session.
+
 The server accepts a closed vocabulary of read destinations. A song can
 carry a saved version, `podium`, page and musical section. Page and
 section are zero-based. Each reader resolves the section against its
@@ -1259,7 +1273,8 @@ The live notification announces only a planner change.
   - **Audio.** With ffmpeg: one job (kind `publish`, on the source, so only the source's audience sees its progress; `result` counts the takes made) renders the chapters in turn with the levels the uploader set: ffmpeg decodes the stored file (loudness-normalised when the recording's `norm` is on, as the other server renders), the server keeps exactly that chapter's samples with 20 ms fades, the recording's gain and the chapter's gain (baked in; the take then carries no gain, a limiter when something is boosted), and a second ffmpeg encodes them at 160 kb/s Opus, without the source's metadata (`-map_metadata -1`). The job checks the source's rev again. Without ffmpeg (`state: browser`): the browser decodes the same spans (`web/src/app/edition.ts`, `music/edition.ts`) to a 44.1 kHz WAV per chapter without levels (the take then carries the recording's gain and normalising and the chapter's gain) and uploads it with `POST /api/recordings {take_of, chapter, rev, size, type, peaks}`: the server checks rights and rev, plans the take itself (the client sends no timeline; 409 `{take}` when that chapter's audio is unchanged) and on `complete` publishes it, or moves it into the chapter's existing take. Either way the row is inserted or replaced in the same transaction that moves its file into place.
   - **Republish in place.** New audio for a published chapter keeps the take: same id, new file, rev + 1, the server derivations (probe, waveform, proxy, condensed version) made again. Its conversation, favourites (its chapter id is kept), unread markers and *Bewaard* stay. Timed comments move by the change in the chapter's start; those that then fall outside the take lose their time and stay in the general discussion.
   - **Independent.** A take is an ordinary recording row: its own file, waveform, conversation, timed comments, favourites and unread marker. It is created **shared with the band** (`visibility = 'band'`, published) and from then on follows the one visibility rule like any recording (`store.CanSee`, `RecordingVisible`, the live audience). The band hears of it by a live event naming only the take. Nothing of the source reaches it: no id, chapter id, audio, peaks, skips, other chapters, comments or favourites. *Uit de band halen* (the uploader; `share {band:false}`) makes it invisible to the band but keeps it, so publishing the chapter again brings it back with its history; deleting it is separate.
-  - **Source.** `GET /api/recordings/{id}` gives, for whoever sees the source, `published: [{chapter, state: published|changed|withdrawn, take}]` (no entry: not published; `changed` when the chapter's plan differs from the take's `source_spec`; `take` and `name` only when the viewer may see it), `editions` (those takes, for the editor's *Gepubliceerd als*) and `disk`: what deleting it frees (its audio, derived files and condensed version). Nothing is deleted automatically; once songs were published the app suggests *Bron verwijderen*. Deleting the source leaves every take playable (separate files; the link becomes NULL).
+  - **Source.** `GET /api/recordings/{id}` gives, for whoever sees the source, `published: [{chapter, state: published|changed|withdrawn, take}]` (no entry: not published; `changed` when the chapter's plan differs from the take's `source_spec`; `take` and `name` only when the viewer may see it), `editions` (those takes, for the editor's *Gepubliceerd als*) and `disk`: what deleting it frees (its audio, derived files and condensed version). Archiving never deletes a file.
+  - **Processed session (0163).** Only the uploader can inspect `GET /api/recordings/{id}/process` and confirm with `POST`, `{token,confirm:true}`. The token binds the source revision, published and withdrawn take generations, and the consequences of deletion. At least one band take is required. An ordinary `DELETE` cannot remove such a source. Active jobs, uploads, direct favourites or references, kept audio and dependent publications or alignments block processing. An unclaimed automatic parts job can be cancelled with its source. Before removal the app checks each retained file through its playback store. A writer transaction validates the preview again, records the chapter order and marks the publication batch processed, then removes only the source and its condensed derivatives. The same durable cleanup receipts and remote retirement rules as for other deletions apply. The takes keep their ids, audio, audience, references, favourites and discussions. Their source links become NULL. Only the uploader sees the processed marker. Another publish finds no source and recutting returns 410.
   - **Editor.** The editor's *Selectie publiceren* dispatches the cancelable window event `akkoord:edition` `{recording, chapters}`; `edition.ts` (`onEditionRequest`) takes it and opens the same dialog with those songs ticked. A take's `GET` carries `source: {id, name}` (*Editie van …*) only for its uploader while the source exists; the band never gets it.
   - Whole recordings can still be shared as they are (*Hele bron delen*, above). The parallel model's demotion of shared recordings to drafts, its trigger against sharing them, its one-edition-per-source index and its separate in-process encoder queue were dropped (the ffmpeg job queue does it; each take has its own file and visibility, so no gating of exports or the player was needed).
 - **Sessies, references, rights** (TAKES.md, migration 0023).
@@ -1437,7 +1452,9 @@ owner's alone.
 
 ## 9b. Session photos and videos (built Dec 2026; docs/SESSION_PHOTOS.md)
 
-- **Unit: the night.** An item belongs to `(day, part, event)` (`store.Night`; its key is the Opnames library's session key `store.NightKey`, e.g. `n2026-12-12_avond_5`, so a session and its album are one thing). A night may have photos and no recording. Per-night settings (`media_nights`): the aanhang switch and a picked cover (default: the first landscape photo). Deleting an event moves its items to the plain `(day, part)` night (trigger `media_event_gone`).
+- **Standalone video** (migration 0164). A video with an empty `day` belongs to no night and never appears in date groups or recording clock marks. `GET /api/videos` lists the band's loose videos and the caller's tray. With `?song=` it lists attachments across nights. `POST /api/media` with `standalone: true` uses the album ingest path, including sniffing, chunk resume, location removal and `class:video` placement. `PUT /api/media/{id}/song` binds a visible video to a live song of the same band. Only its uploader can change the link, move it (`/move`), or send a never-shared upload to their own library. The move keeps the verified original, rechecks quotas, fences storage transfers, clears the previous audience and never exposes a personal video to a band on arrival.
+- **Account videos** (`/api/me/videos`). A video entry in `card_recordings` points to one bandless `media` original. Audio selection and processing use only audio rows. The account quota counts both kinds. `PUT /api/me/videos/{id}/show` explicitly selects the card, whose deletion removes the selection only. Signed-in playback at `/api/muzikanten/{id}/videos/{video}` rechecks audience, blocks in either direction and display on each read. No public playback or original URL is exposed by the card. Only the four processing and placement jobs for a linked account video may have a null workspace. They follow the server's video rule. Media retained after leaving a band stays outside this queue.
+- **Unit: the night.** An album item belongs to `(day, part, event)` (`store.Night`; its key is the Opnames library's session key `store.NightKey`, e.g. `n2026-12-12_avond_5`, so a session and its album are one thing). A night may have photos and no recording. Per-night settings (`media_nights`): the aanhang switch and a picked cover (default: the first landscape photo). Deleting an event moves its items to the plain `(day, part)` night (trigger `media_event_gone`).
 - **Visibility: one function.** `server.mayViewMedia(viewer, tier, item, aanhangNight)` decides every read: the uploader always (their tray, items still processing); nobody else before it is shared (`shared_at`), `ready` and without a warning; lids and invallers every shared item of their band; aanhang only items of nights a lid marked *Ook voor aanhang*; anything else (wacht, gone) nothing. Every endpoint, list, card thumbnail, waveform mark and live event goes through it (live: `mediaAudience`, default deny; the night switch tells the audience before and after). Not visible = 404. Never in share links, scat, `.ics` or spaces. Deleting: the uploader their own, any lid anything shared (`mayDeleteMedia`). Aanhang's routes are the read-only ones in `tiers.go` (`aanhangRoutes`); uploading, sharing, deleting and night settings are 403 for them.
 - **API.** `GET /api/media?night=` (`{night, items, tray, can_manage, caps, quota (lids)}`), `GET /api/media/nights`, `POST /api/media {night, name, size, type, taken_at, taken_src, client_key, sha256?}` (resume by `client_key`; duplicate by hash → `{dup, item}`; 413 over `-media-max-file`; 507 `{error: quota|disk}`), `PUT /api/media/{id}/chunk?offset=` (the recordings protocol; the first chunk is sniffed: 415 `{code: type|heic|webm|photo_size}`), `POST /api/media/{id}/complete` (a duplicate found now drops the new row), `PUT /api/media/{id}/poster` (browser poster when the server has no ffmpeg), `POST /api/media/share {ids}` (the caller's own ready tray items), `PUT /api/media/night?night= {aanhang, cover}` (lids), `GET /api/media/{id}`, `DELETE /api/media/{id}`, `GET /api/media/{id}/file?v=t|d|p|s|z|o[&dl=1]` (Range, `private, no-store`, CSP sandbox), `GET /api/media/marks?recording=`, `PUT /api/media/clock?recording= {start, src} | {offset}`.
 - **Location removed, pixels kept.** JPEG: a streaming segment rewrite drops every APPn and COM but ICC and Adobe, and anything after EOI (motion-photo trailers); the orientation comes back as a minimal Exif with only that tag. The entropy-coded data is byte for byte the original. PNG/WebP: metadata chunks dropped. MP4/MOV: pure Go first (`blankMovMeta`: `udta`, `meta`, `uuid`, XMP, `loci`, `©xyz` renamed to `free` and zeroed, same size), then with ffmpeg a stream-copy remux with `-map_metadata -1`. A container that cannot be parsed gets `warn = meta`: tray only, never shareable. The capture time is read in the browser before upload (EXIF `DateTimeOriginal` + offset, MP4 `mvhd`), else the file time.
@@ -1475,6 +1492,26 @@ The shared conversation provides discussion, read state and votes. An explicit `
 Every active full member can explicitly apply or reject a pending part before the deadline, including over an objection. The confirmation shows the member and current objections. The server requires the reviewed response version and retains the votes, resolution method, actor and timestamp in the decision record. A concurrent response invalidates that confirmation. Early application uses the same base and access checks as scheduled application. An override cannot replace newer edits. On an open part, a volunteer can offer or retract interest independently of voting. Interest does not change the proposal. Once applied, assigning players is a separate revision of the actual part. The server refuses late responses even between timer ticks. Mute is per reader, suppresses unread indicators and future conversation notices and leaves votes intact.
 
 The app checks due decisions in batches at startup and every five seconds. After taking the write lock it rechecks the deadline, objections, author, access, scope and role base. It commits one role revision and the applied state together. Objections close the decision as blocked, a conflicting change or vanished target as stale. A stale addition can be reviewed as a fresh draft after checking the current lineup. The earlier votes stay on the original thread. A failure rolls back the transaction for retry. An applied decision can be undone by a full member against its exact resulting base. Undo is another revision, including when removing the override restores inheritance. The proposal and its discussion remain accessible. Existing add and drop proposals keep their majority rule.
+
+### Song and setlist proposals
+
+Migration 0162 distinguishes key, tempo, ending, reference, setlist and retirement
+decisions from part assignments. `POST /api/threads/change` opens an internal
+topic with its own immutable target and deadline. It shares the part decision
+worker, voter eligibility, explicit override confirmation, withdrawal, muting
+and discussion. Each question can be pending once per target. The member
+reminder route rechecks the deadline, eligibility, missing votes, blocks and
+mute settings under the existing daily limit.
+
+The transaction checks the original song head and Bandversie. Key changes
+use the editor's chord, tab and grip transposition. An ending is a Notes
+entry. These edits and undo each make a checkpoint revision. A setlist move,
+addition or removal keeps the other rows and checks the set revision.
+Retiring a song follows its regular status path. A reference requires the
+exact shared recording revision and chapter of that song. Recording details
+are resolved again before display. Status and reference changes each advance
+a guard even when the value is later restored. Only the server keeps the
+inverse and applies it against the resulting version.
 
 ### Conversation model
 One model for every discussion: band channels, subject threads and repertoire
@@ -1723,7 +1760,8 @@ already on the server keep a home that depends on the account, not on the
 open band's tier: the Muzikantkaart (read and edit), the Muzikanten list,
 the Prikbord as the person (reading, own posts, reactions, saved searches,
 answering interest), the invallerlijst opt-in and asks, *Nummers die ik ken*,
-contact requests to the person, Gesprekken (direct pairs only) with reactions, and the
+contact requests to the person, the contact switch and block list, Gesprekken
+(direct pairs only) with reactions, and the
 pleinen once the Muzikantkaart is on (`store.PleinReader`). `homeRoutes` in
 `internal/server/tiers.go` lists them; `auth` lets such a route through for
 a member whose tier refuses it, and for an account in no band at all, when
@@ -1942,17 +1980,21 @@ Migration 0032.
 
 - **Contact requests.** A stranger (no shared band, no shared space) sends
   one message of at most 500 characters (`contact_requests`; 5 a day; one
-  open request per pair). It is offered only for people who chose to be
-  findable (Ik → Privacy, off by default) on a band that is listed in the
-  directory, and only to leden/invallers. The recipient gets a notice
-  (`account_alerts` kind `contact_request`) and decides in Ik → Privacy:
-  *Accepteren* asks how to go on (§10.10): *Alleen wij tweeën* (the default)
+  open request per pair). Players can reach someone who chose to be
+  findable on a listed band’s page (Ik → Privacy, off by default), or
+  the holder of a visible musician card. The recipient gets a notice
+  (`account_alerts` kind `contact_request`) and decides at the top of
+  *Alle gesprekken* (`GET /api/contact`). The account’s home in no band
+  allows an answer, withdrawal of one’s own requests, and managing the
+  contact switch and blocks. Its `/api/me/privacy` response omits messages
+  and busy names. Sending an ordinary request still requires a player.
+  In no band *Accepteren* opens the personal conversation directly.
+  Players choose how to go on (§10.10). *Alleen wij tweeën* (the default)
   opens a 1-on-1 Gesprek, *Met onze bands* opens (or reuses) a space between
   the two bands; either way the request is the first message. The sender
   sees which (`conv` on an accepted request = the Gesprek, else `space`);
-  *Negeren* closes it
-  silently; *Blokkeren* blocks the person. The sender sees "verstuurd"
-  in all three cases. A request to someone who blocked the sender is
+  *Negeren* closes it silently. *Blokkeren* blocks the person.
+  In both cases the sender still sees "verstuurd". A request to someone who blocked the sender is
   stored as `dropped` and answered 201 like any other. Closed
   contact (the switch) is said honestly (403 `closed`).
 - **Koffie?** Migration 0151 adds a personal purpose, a display name and

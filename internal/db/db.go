@@ -291,6 +291,16 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_musician_pages.sql") {
+		// A musician owns a channel post without needing a band or a space.
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"public_notices", `'lesbrief', 'post')`, `'lesbrief', 'post', 'musician')`},
+			{"channel_log", `workspace_id    INTEGER NOT NULL REFERENCES workspaces(id)`, `workspace_id    INTEGER REFERENCES workspaces(id)`},
+			{"conversations", `(scope = 'space') = (workspace_id IS NULL)`, `(scope = 'space' OR (scope='kanaal' AND kind='post' AND owner_account IS NOT NULL AND workspace_id IS NULL)) = (workspace_id IS NULL)`},
+		}); err != nil {
+			return err
+		}
+	}
 	if strings.HasSuffix(name, "_person_messages.sql") {
 		// Messages without a band (route C, step 3): dropping a NOT NULL is
 		// the same kind of in-place edit as widening a CHECK.
@@ -405,6 +415,15 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			{"social_events", "workspace_id INTEGER NOT NULL REFERENCES workspaces(id)", "workspace_id INTEGER REFERENCES workspaces(id)"},
 			{"invaller_requests", "workspace_id INTEGER NOT NULL REFERENCES workspaces(id)", "workspace_id INTEGER REFERENCES workspaces(id)"},
 			{"event_rsvps", "member_id  INTEGER NOT NULL REFERENCES members(id)", "member_id  INTEGER REFERENCES members(id)"},
+		}); err != nil {
+			return err
+		}
+	}
+	if strings.HasSuffix(name, "_standalone_videos.sql") {
+		// A personal video uses the same durable processing and placement
+		// queue. The migration limits NULL to that subject and its job kinds.
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"jobs", "workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE", "workspace_id INTEGER REFERENCES workspaces(id) ON DELETE CASCADE"},
 		}); err != nil {
 			return err
 		}

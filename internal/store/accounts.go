@@ -186,15 +186,15 @@ type MyEvent struct {
 	Waits bool `json:"waits,omitempty"`
 }
 
-func (s localCells) bandAgenda(ctx context.Context, acct int64, from, to string) ([]MyEvent, error) {
-	askFrom, askTo, _ := AskWindow(time.Now().Format("2006-01-02"))
+func (s localCells) bandAgenda(ctx context.Context, acct int64, from, to, today string) ([]MyEvent, error) {
+	askFrom, askTo, _ := AskWindow(today)
 	rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.day, e.part, e.kind, coalesce(e.start, ''), e.place, w.name, coalesce(w.slug, ''), e.state,m.tier,
 		CASE WHEN m.tier IN ('lid', 'invaller') THEN coalesce(l.id, 0) ELSE 0 END, CASE WHEN m.tier IN ('lid', 'invaller') THEN coalesce(l.name, '') ELSE '' END,
 		m.tier IN ('lid', 'invaller') AND `+strings.Replace(askOpen, "a.member_id = ?", "a.member_id = m.id", 1)+`
 		FROM events e JOIN workspaces w ON w.id = e.workspace_id
 		JOIN members m ON m.workspace_id = e.workspace_id AND m.account_id = ? AND m.removed_at IS NULL
 		LEFT JOIN setlists l ON l.id = e.setlist_id AND l.workspace_id = e.workspace_id
-		WHERE e.day BETWEEN ? AND ? AND (m.tier IN ('lid', 'invaller') OR m.tier = 'aanhang' AND e.kind = 'optreden' AND e.state = 'bevestigd') ORDER BY e.day, e.part = 'avond', e.start, w.name`, askFrom, askTo, acct, from, to)
+		WHERE e.day BETWEEN ? AND ? AND (m.tier IN ('lid', 'invaller') OR m.tier = 'aanhang' AND e.kind = 'optreden' AND e.state = 'bevestigd') ORDER BY e.day, e.part = 'avond', e.start, w.name, w.slug, e.id`, askFrom, askTo, acct, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -210,10 +210,47 @@ func (s localCells) bandAgenda(ctx context.Context, acct int64, from, to string)
 	return out, rows.Err()
 }
 
+// AgendaAsk is the link to one answer on the account's own agenda.
+// No location, setlist, member identifier or planner details are needed.
+type AgendaAsk struct {
+	ID    int64  `json:"id"`
+	Day   string `json:"day"`
+	Part  string `json:"part"`
+	Kind  string `json:"kind"`
+	Start string `json:"start,omitempty"`
+	Slug  string `json:"slug"`
+	Band  string `json:"band"`
+}
+
+// MyOpenAgenda follows the same membership, audience and askOpen predicate
+// as MyAgenda. Only a band appointment can ask, never a Scene RSVP or a
+// guest job. One answer covers all events in a day part in that band.
+func (s *Store) MyOpenAgenda(ctx context.Context, acct int64, today string) ([]AgendaAsk, error) {
+	from, to, err := AskWindow(today)
+	if err != nil {
+		return nil, err
+	}
+	events, err := s.cells().bandAgenda(ctx, acct, from, to, today)
+	if err != nil {
+		return nil, err
+	}
+	type slot struct{ slug, day, part string }
+	seen := map[slot]bool{}
+	out := []AgendaAsk{}
+	for _, e := range events {
+		key := slot{e.Slug, e.Day, e.Part}
+		if e.Waits && e.Slug != "" && !seen[key] {
+			seen[key] = true
+			out = append(out, AgendaAsk{ID: e.ID, Day: e.Day, Part: e.Part, Kind: e.Kind, Start: e.Start, Slug: e.Slug, Band: e.Band})
+		}
+	}
+	return out, nil
+}
+
 // MyAgenda lists the events of all the account's bands between from and to
 // (YYYY-MM-DD, inclusive), by day.
 func (s *Store) MyAgenda(ctx context.Context, acct int64, from, to string) ([]MyEvent, error) {
-	out, err := s.cells().bandAgenda(ctx, acct, from, to)
+	out, err := s.cells().bandAgenda(ctx, acct, from, to, time.Now().Format("2006-01-02"))
 	if err != nil {
 		return nil, err
 	}

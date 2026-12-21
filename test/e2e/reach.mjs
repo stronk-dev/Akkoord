@@ -44,7 +44,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { browserSend, page as newPage, check, finish, sleep, errors } from './cdp.mjs';
-import { uploadRound } from './listenshots.mjs';
+import { MAKE_WAV, uploadRound } from './listenshots.mjs';
 import { seedDemo } from './demo-band.mjs';
 import { JOURNEYS, countStep, overMoment, EXPLORE_PATHS } from './reach-journeys.mjs';
 
@@ -352,6 +352,7 @@ async function arrive(p, j, vp, from, tag, all) {
     out.shot = `${j.id}-${tag}-${vp[0]}-error.png`;
     await p.shot(`${OUT}/${out.shot}`).catch(() => { delete out.shot });
   } finally {
+    if (j.cleanup) await j.cleanup(p);
     if (j.darkTheme) await p.send('Emulation.setEmulatedMedia', { features:[] });
   }
   return out;
@@ -460,6 +461,8 @@ async function fixture() {
   let fq = null; // her page may still be reloading after the departure
   for (let i = 0; i < 10 && !fq; i++) { try { fq = await call(people.Femke, 'GET', '/api/invaller/vragen') } catch { await sleep(500) } }
   check(kask?.status === 201 && (fq.j ?? []).length > 0, 'fixture: Bemiddelband asks Femke (no band) to stand in', { ev: kev.status, ask: kask?.status, askj: kask?.j, vragen: fq?.status, n: fq?.j?.length });
+  const card = (await must(people.Femke, 'GET', '/api/me/muzikantkaart')).card;
+  await must(M, 'POST', '/api/contact', { card: card.id, text: 'Heb je zin om gitaar te spelen?' });
   await park('Femke');
   console.log(`${shard}: stand-in ready`);
   // Last rehearsal's agenda: a note under Zomerregen · Refrein, carried to the next rehearsal with "Naar volgende repetitie" (U97b).
@@ -559,11 +562,11 @@ async function fixture() {
   demo.ids.heenenterug=revise.id;
   // The same member switches instruments between songs. Keep these out
   // of the demo set and away from the hidden-part reading fixture.
-  for (const [title,label,instrument] of [['Bastonen','Bas','bas'],['Blazerstraat','Altsax','altsax']]) {
+  for (const [title,label,instrument] of [['Bastonen','Bas','bas'],['Blazerstraat','Altsax','altsax'],['Zes snaren','Gitaar','gitaar']]) {
     const score=await must(S,'POST','/api/songs',{body:[
       'Title: '+title,'','[Vers]','G','Aan het water','D','In de avond','Am','Langs de kade','',
       '[Riff]','Bas:','G|-3-----|','D|-------|','A|-------|','E|-------|'].join('\n')});
-    demo.ids[title.toLowerCase()]=score.id;
+    demo.ids[title.toLowerCase().replaceAll(' ','')]=score.id;
     const path='/api/songroles/'+score.id, lineup=await must(S,'GET',path);
     await must(S,'PUT',path,{key:'',base:lineup.base,part:{label,instrument,cue:'',players:[{id:+id('Jules')}],state:'assigned'}});
   }
@@ -624,6 +627,20 @@ async function fixture() {
   };
   const mediatedGig = booking(false), expiredGig = booking(true);
   // An organiser's request through /avond, with its private code.
+  // One real, playable release outside the listener's band. Set follows
+  // before each trip so following from the player remains repeatable.
+  let listeningCard = 0, listeningRelease = 0;
+  if (!ONLY.length || ONLY.some(id => ['lid-luisteren', 'aan-luisteren-bus', 'nieuw-ontdekken'].includes(id))) {
+    listeningCard = (await must(M, 'GET', '/api/me/muzikantkaart')).card.id;
+    const upload = await M.ev(`${MAKE_WAV}
+      const headers={'X-Akkoord':'1','Content-Type':'application/json'};
+      const x=await (await fetch('/api/me/opnames',{method:'POST',headers,body:JSON.stringify({name:'De heuvel',size:b.length})})).json();
+      await fetch('/api/me/opnames/'+x.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
+      return x.id`);
+    await must(M, 'POST', '/api/me/opnames/'+upload+'/complete', { duration:12 });
+    listeningRelease = (await must(M, 'POST', '/api/me/releases', { recording:upload, title:'De heuvel', own_work:true, audience:'scene' })).id;
+  }
+  const listenFollow = on => p => must(p, 'PUT', '/api/muzikanten/'+listeningCard+'/follow', { on });
   await park('Marit');
   console.log(`${shard}: lesson link ready`);
   const O = await newPage(BASE); await visible(O); await O.size(1440, 900);
@@ -695,6 +712,10 @@ async function fixture() {
   // A published take of Zomerregen (the take page's own journeys, U90).
   const takeRec = ((await call(S, 'GET', '/api/recordings')).j ?? []).find(r => r.take && r.song === demo.ids.zomerregen);
   const take = takeRec?.id ?? 0;
+  if (!ONLY.length || ONLY.includes('lid-delen-insta')) {
+    const second = (await must(S, 'GET', '/api/recordings')).find(r => r.take && r.song === demo.ids.lantaarn);
+    await must(S, 'POST', '/api/band/releases', { recording: second.id, audience: 'public', own_work: true, rights: true, title: 'Lantaarn' });
+  }
   // K27: "that take from October": the month of the fixture's take, as a member would type it.
   const takeMonth = takeRec?.day ? ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'][+takeRec.day.slice(5, 7) - 1] : '';
   // K27: an idea without a song, Jules's own (a phone memo), for Jams en losse stukken.
@@ -712,6 +733,9 @@ async function fixture() {
   const wholeOld = whole('Repetitie oktober', `'${day(-62)}', 'avond'`, 0, 'published', '[{"id":"a","title":"","song":' + demo.ids.zomerregen + ',"start":60,"end":300},{"id":"b","title":"Jam in E","start":400,"end":700}]');
   const jam = +sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, part, size, received, state, visibility, ext, mime, kind, duration, chapters_json, source_id, source_chapter, source_rev)
     VALUES (${ws}, ${id('Jules')}, 'Jam in E', '${day(-62)}', 'avond', 1000, 1000, 'published', 'band', 'mp3', 'audio/mpeg', 'session', 300, '[{"id":"b","title":"Jam in E","start":0,"end":300}]', ${wholeOld}, 'b', 1) RETURNING id`) || 0;
+  sql(`INSERT INTO publish_batches(workspace_id,source_id,uploader_id,created_at,updated_at)
+    VALUES(${ws},${wholeOld},${id('Jules')},unixepoch()*1000,unixepoch()*1000)`);
+  sql(`UPDATE recordings SET batch_id=(SELECT id FROM publish_batches WHERE source_id=${wholeOld}) WHERE id=${jam}`);
   const oldMonth = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'][+day(-62).slice(5, 7) - 1];
   // K27: a studio day is an appointment (20 Dec): last week's, with a mix and a stem of Zomerregen shared with the band.
   const studio = await must(S, 'POST', '/api/planner/events', { day: day(-12), part: 'middag', kind: 'studio', state: 'bevestigd', place: 'Studio Noord' });
@@ -726,13 +750,26 @@ async function fixture() {
   // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
   const sheetShown = async p => { await p.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
   // Podium remembers Bladeren per device (J40a): a journey that chooses it starts from off.
+  // Restore a waiting device only for the signed-out countdown journey.
+  // Leave the normal visitor's storage and the other fixtures alone.
+  let wait;
+  const waitingPhone = async () => {
+    const p = people.Bezoeker;
+    if (!wait) {
+      const out = admin('recover', '-account', acct('Finn'), '-note', 'Telefonisch gecontroleerd');
+      const code = out.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)?.[0];
+      const r = await must(p, 'POST', '/api/reclaim/redeem', { code });
+      wait = { kind: 'account', ticket: r.ticket, due: r.recovery.due };
+    }
+    await p.ev(`localStorage.setItem('akkoord.reclaim',${JSON.stringify(JSON.stringify(wait))})`);
+  };
   const stageFresh = async () => { await people.Jules.ev(`localStorage.removeItem('akkoord.stage.auto')`) };
   // The day of a gig (UX §4af): the jam at De Muziekkamer, with the set, starts within the hour, so
   // Straks leads Vandaag. The journeys marked gigDay run on that day, after all others.
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
   const songTopic = await must(S, 'POST', `/api/b/${slug}/convs`, {kind:'topic', song:demo.ids.zomerregen, title:'Na de brug', text:'Wie geeft het teken voor het slot?'});
-  return { demo, slug, songTopic:songTopic.id, newTake, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh };
+  return { demo, slug, songTopic:songTopic.id, newTake, listeningRelease, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bo, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh, waitingPhone };
 }
 
 // ---------------------------------------------------------------------------
@@ -799,7 +836,7 @@ try {
       const p = j.none ? null : last;
       if (p) {
         people[n] = p;
-        if (j.prep === fx.sheetShown || j.prep === fx.stageFresh) await open(p, '/healthz');
+        if (j.prep === fx.sheetShown || j.prep === fx.stageFresh || j.prep === fx.waitingPhone) await open(p, '/healthz');
       }
       const row = { id: j.id, persona: who, who: j.who, title: j.title, freq: j.freq, device: j.device, moment: j.moment, hands: j.hands, eyes: j.eyes, noise: j.noise, momentBudget: j.momentBudget, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', triggerNone: j.trigger?.none, now: j.now, none: j.none, results: {} };
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -819,6 +856,7 @@ try {
         row.firstAttempt = row.results;
         row.results = {};
       }
+      if (j.prep === fx.waitingPhone) await p.ev(`localStorage.removeItem('akkoord.reclaim')`);
       stalled.refresh();
       report.journeys.push(row);
       if (report.journeys.length % 40 === 0) console.log(`${shard}: ${report.journeys.length}/${journeys.length}, peak ${peakMiB} MiB`);

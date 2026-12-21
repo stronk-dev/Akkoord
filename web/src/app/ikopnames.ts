@@ -2,19 +2,20 @@
 // recordings retained on departure. The card only selects a sample.
 import { api, app, clientId, esc, modal, on, toast } from './core.ts';
 import { icon } from './icons.ts';
+import { mountVideos } from './videos.ts';
 import { bytes } from './units.ts';
 import { t } from './i18n.ts';
 import { day, libraryPage, type Place } from './ownlibrary.ts';
 
-interface OwnRec { ext: string; id: number; name: string; day: string; size: number; duration: number; audio: string; upload: boolean; state: string; working?: boolean; selected: boolean; shown: boolean; shareable: boolean }
+interface OwnRec { release?: number; ext: string; id: number; name: string; day: string; size: number; duration: number; audio: string; upload: boolean; state: string; working?: boolean; selected: boolean; shown: boolean; shareable: boolean }
 interface OwnItem { id: number; kind: string; name: string; day: string; thumb?: string; display?: string; poster?: string; file: string; play?: string }
 interface Own { recordings: OwnRec[]; media: OwnItem[]; used?: number; quota?: number }
 
 /** Upload one of the person's own recordings in chunks, like a band recording. */
-async function uploadOwn(file: File, status: (t: string) => void): Promise<boolean> {
+export async function uploadOwn(file: File, status: (t: string) => void): Promise<number | false> {
   const c = await api<{ id: number }>('POST', '/api/me/opnames', { name: file.name.replace(/\.[^.]+$/, '').slice(0, 80), size: file.size });
   if (!c.ok) {
-    toast(c.status === 413 ? (c.j?.error === 'quota' ? 'Je ruimte voor eigen opnames is vol. Verwijder eerst een opname.' : 'Dit bestand is te groot voor deze server.')
+    toast(c.j?.error === 'quota' ? 'Je ruimte voor eigen opnames is vol. Verwijder eerst een opname.' : c.status === 413 ? 'Dit bestand is te groot voor deze server.'
       : c.status === 507 ? 'De server heeft nu geen ruimte.' : 'Uploaden lukte niet.', 5000, 'shake');
     return false;
   }
@@ -40,7 +41,7 @@ async function uploadOwn(file: File, status: (t: string) => void): Promise<boole
     a.src = url;
   });
   const fin = await api('POST', `/api/me/opnames/${id}/complete`, { duration: Math.round(duration * 1000) / 1000 });
-  return fin.ok;
+  return fin.ok ? id : false;
 }
 
 const clock = (s: number) => s > 0 ? `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}` : '';
@@ -109,13 +110,14 @@ const download = (x: OwnRec) => endpoint(x) + '/audio?dl=1';
 
 function recordingRow(x: OwnRec) {
   const ready = x.state === 'ready';
-  const status = !ready ? 'Upload onderbroken' : x.shown ? 'Op je Muzikantkaart' : x.selected ? 'Kaart staat uit' : 'Privé';
+  const status = !ready ? 'Upload onderbroken' : x.release ? 'Uitgebracht via je Muzikantkaart' : x.shown ? 'Op je Muzikantkaart' : x.selected ? 'Kaart staat uit' : 'Privé';
   const hint = x.working ? 'Wordt klaargemaakt…' : ready && !x.shareable ? 'Geen luisterversie voor de kaart' : '';
   return `<li class="orec" data-rec="${x.id}" data-upload="${x.upload}">
       <header><b>${esc(x.name || 'Opname')}</b><small>${esc([day(x.day), clock(x.duration), bytes(x.size)].filter(Boolean).join(' · '))}</small>
         <small>${[status, hint].filter(Boolean).join(' · ')}</small></header>
       ${ready ? `<audio controls preload="none" aria-label="${esc(x.name || 'Opname')}" src="${esc(x.audio)}"></audio>` : ''}
       <div class="oacts">
+        ${x.upload && x.shareable ? `<a class="btn sm" href="/ik/muzikantkaart#mkChannel-${x.id}">${icon('send')} ${x.release ? 'Uitgave beheren' : 'Uitbrengen…'}</a>` : ''}
         ${ready ? `<button type="button" class="sm" data-rename="${x.id}">${icon('pencil')} Naam</button>
         <a class="btn sm" href="${esc(download(x))}" download="${esc(x.name + '.' + x.ext)}">${icon('download')} Downloaden</a>` : ''}
         <button type="button" class="sm" data-drop-rec="${x.id}">${icon('x')} Verwijderen</button>
@@ -162,11 +164,12 @@ export async function showOwnRecordings(root: HTMLElement) {
   const picker = !!o.quota;
   root.innerHTML = `<div class="otop"><div>${title}
       <p class="onote">Je eigen opnames blijven hier als je een band verlaat of je kaart verwijdert.
-        ${picker ? `Alleen de opname die je kiest bij <a href="/ik/muzikantkaart">Muzikantkaart → Zo klinkt het</a> is te horen op je kaart.` : ''}</p></div>
+        ${picker ? `Op je <a href="/ik/muzikantkaart">Muzikantkaart</a> kun je een voorbeeld kiezen en eigen uploads uitbrengen.` : ''}</p></div>
       ${o.quota ? `<div><label class="btn sm pri" id="ownAdd">${icon('upload')} Opname toevoegen<input type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" id="ownFile" aria-label="Opname toevoegen"></label>
       <small id="ownUse" role="status">Uploads · ${bytes(o.used ?? 0)} van ${bytes(o.quota)}</small></div>` : ''}</div>
     ${o.recordings.length + o.media.length > 8 || place.query ? `<input type="search" id="ownFind" value="${esc(place.query)}" aria-label="Opnames zoeken" placeholder="Zoek op naam of datum">` : ''}
-    <div id="ownResults"></div>`;
+    <div id="ownResults"></div><section id="ownVideos"></section>`;
+  if (picker) mountVideos(root.querySelector<HTMLElement>('#ownVideos')!, 'card');
   const results = root.querySelector<HTMLElement>('#ownResults')!;
   const find = root.querySelector<HTMLInputElement>('#ownFind');
   const search = () => {
@@ -184,7 +187,7 @@ export async function showOwnRecordings(root: HTMLElement) {
     </div>` : `<span class="onote">${media ? 'Foto’s en video’s' : 'Opnames'} (${total})</span>`;
     if (!total) {
       results.innerHTML = place.query.trim() ? `<p class="onote" role="status">Geen resultaten voor ‘${esc(place.query)}’.</p><button id="ownClear" class="sm">Zoekopdracht wissen</button>`
-        : `<p class="onote" id="ownNone">Nog geen opnames.</p>`;
+        : `<p class="onote" id="ownNone">Nog geen geluidsopnames.</p>`;
       const clear = results.querySelector<HTMLButtonElement>('#ownClear');
       if (clear && find) clear.onclick = () => { find.value = ''; search(); find.focus() };
       return;
@@ -239,7 +242,7 @@ function bindRows(root: HTMLElement, recordings: OwnRec[], items: OwnItem[]) {
     row.querySelector<HTMLButtonElement>('[data-drop-rec]')!.onclick = async () => {
       const what = [day(x.day), clock(x.duration)].filter(Boolean).join(', ');
       if (!await modal({ title: `${x.name || 'Opname'} verwijderen?`, icon: 'warn', ok: 'Opname verwijderen',
-        note: `De opname${what ? ` (${esc(what)})` : ''} gaat voorgoed weg${x.selected ? ', ook van je Muzikantkaart' : ''}. Dit kan niet ongedaan.${x.state === 'ready' ? ` <a href="${esc(download(x))}" download>Eerst downloaden</a>` : ''}` })) return;
+        note: `De opname${what ? ` (${esc(what)})` : ''} gaat voorgoed weg${x.selected ? ', ook van je Muzikantkaart' : ''}. ${x.release ? 'Ook je uitgave en de aankondiging verdwijnen. ' : ''}Dit kan niet ongedaan.${x.state === 'ready' ? ` <a href="${esc(download(x))}" download>Eerst downloaden</a>` : ''}` })) return;
       const d = await api('DELETE', endpoint(x));
       toast(d.ok ? 'Opname verwijderd.' : 'Verwijderen lukte niet.', 3000, d.ok ? 'nod' : 'shake');
       if (d.ok) void showOwnRecordings(root);

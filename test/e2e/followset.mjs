@@ -450,7 +450,7 @@ try {
   await b.type('#imRaw',extra);await b.click('#imShow');
   await b.click('#imSave');
   check(await b.until("return !!document.querySelector('dialog.dlg[open] [value=ok]')"),'a matching title and artist offer the saved chart');
-  await b.click('dialog.dlg[open] button[type=button]');
+  await b.click('dialog.dlg[open]:has([value=ok]) .dlga button[value=""]');
   check(await b.until("return !imSave.disabled&&imBody.value.includes('Los zand')"),'declining the existing sheet preserves the preview');
   await b.type('#imBody',extra.replace('Los zand','In de wacht'));
   await b.ev(`const old=window.fetch;window.fetch=async (u,o)=>{
@@ -573,6 +573,40 @@ try {
       [...turns,await ahead()]);
     await b.click('#stageNow');
     check(await b.until("return stageNow.hidden&&stageP.textContent.startsWith('1/')"),'Naar nu returns to the leader\'s place');
+    // The two phones share a member, not a viewport. Compare the actual
+    // rendered lines against the one contour on the leader's tablet.
+    await a.size(1180,820);await t.size(390,844);
+    const units = p=>p.ev(`return [...new Set([...stage.querySelectorAll('.ak-screen:not([hidden]) [data-unit]')].map(e=>+e.dataset.unit))].sort((a,b)=>a-b)`);
+    const frame = async(label)=>{
+      const [tablet,one,two] = await Promise.all([a,b,t].map(units));
+      const common = tablet.filter(i=>one.includes(i)&&two.includes(i)), outside=tablet.filter(i=>!common.includes(i));
+      const ok = await a.until(`const s=document.querySelector('#stageSight');
+        if(!s||s.dataset.state==='waiting')return false;
+        const expand=v=>v?v.split(',').flatMap(p=>{const [a,b]=p.split('-').map(Number);return Array.from({length:b-a},(_,i)=>a+i)}):[];
+        const path=s.querySelector('.ak-shared'), r=path?.getBoundingClientRect();
+        return document.querySelectorAll('#stageSight .ak-shared').length===${common.length?1:0} &&
+          (!path||(r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&getComputedStyle(path).pointerEvents==='none')) &&
+          String(expand(s.dataset.common))==='${common}' && String(expand(s.dataset.outside))==='${outside}' &&
+          !!s.querySelector('.ak-outside')===${!!outside.length}`,10000);
+      check(ok && tablet.length>0 && one.length>0 && two.length>0,label,{tablet,one,two,sight:await a.ev('return document.querySelector("#stageSight")?.dataset')});
+      return common;
+    };
+    check(await a.until(`return innerWidth===1180&&+stage.querySelector('.ak-screen:not([hidden]) .ak-chunk').dataset.last>=1`) &&
+      await t.until(`return innerWidth===390 && stage.querySelectorAll('.ak-screen').length>=2 && stageNow.hidden`), 'a tablet leads two portrait phones');
+    for (const [p] of devices) await settled(p);
+    const initial=await frame('the one frame contains only lines both phones can see, with marks beside the others');
+    check(initial.length>0 && initial.length<(await units(a)).length,'the leader can read ahead of the common frame');
+    for (const p of [b,t])check(await p.ev('return !document.querySelector("#stageSight")'),'a follower receives no frame');
+    if(shots)await a.shot(`${shots}/shared-tablet-phones.png`);
+    await key(t,'ArrowRight');
+    check(await t.until('return !stageNow.hidden') && await settled(t),'one phone reads ahead while still following');
+    const moved=await frame('the frame responds to a single phone moving, even with identical device sizes');
+    check(moved.length<initial.length,'the leader sees the lost overlap without a tap');
+    await t.click('#stageNow');
+    check(await t.until('return stageNow.hidden') && await settled(t),'the phone returns with Naar nu');
+    check(String(await frame('the tablet frame returns automatically'))===String(initial),'the initial intersection is restored');
+    await a.size(1440,900);await t.size(1180,820);
+    check(await t.until(`return stage.querySelector('.ak-screen:not([hidden]) .ak-chunk')?.dataset.last>0`),'the second phone rotates back to the wider tablet layout');
     // The phone leads (Overnemen, one menu tap): each turn moves one phone screen, the laptop and tablet mark the chunk it is on.
     await action(b,'Overnemen');
     check(await status(a,'Pien leidt'),'the phone takes over');

@@ -46,6 +46,17 @@ func (s *Store) postVisible(ctx context.Context, c *Conv, m Member) bool {
 	if acct == 0 {
 		return false
 	}
+	if c.ws == 0 {
+		owner := s.CardPostOwner(ctx, c.ID)
+		if !s.CardChannelVisible(ctx, acct, owner) {
+			return false
+		}
+		if c.Release == 0 {
+			return true
+		}
+		x, err := s.ReleaseByID(ctx, c.Release)
+		return err == nil && x.Account == owner && s.ReleaseShownTo(ctx, acct, "", x)
+	}
 	tiers, err := s.AccountTiers(ctx, acct)
 	if err != nil {
 		return false
@@ -75,16 +86,19 @@ func (s *Store) PostShownTo(ctx context.Context, acct, conv int64) bool {
 	var aud string
 	var rel int64
 	if err := s.DB.QueryRowContext(ctx, `SELECT coalesce(workspace_id, 0), coalesce(post_audience, ''), coalesce(release_id, 0) FROM conversations WHERE id = ? AND scope = 'kanaal'`,
-		conv).Scan(&c.ws, &aud, &rel); err != nil || c.ws == 0 {
+		conv).Scan(&c.ws, &aud, &rel); err != nil {
 		return false
 	}
-	c.PostAudience, c.Release = aud, rel
+	c.ID, c.PostAudience, c.Release = conv, aud, rel
 	return s.postVisible(ctx, &c, Member{Account: acct})
 }
 
 // MayReply: may m's account answer post c (which m can read)? The band's
 // players always; otherwise the post's replies mode.
 func (s *Store) MayReply(ctx context.Context, c Conv, acct int64) bool {
+	if c.ws == 0 {
+		return acct != 0 && (c.Replies == RepliesOn || acct == s.CardPostOwner(ctx, c.ID))
+	}
 	tiers, err := s.AccountTiers(ctx, acct)
 	if err != nil {
 		return false
@@ -287,14 +301,22 @@ type ChannelLogEntry struct {
 
 func (s *Store) logChannel(ctx context.Context, q queryer, ws int64, a Actor, action string, conv, msg int64, reason, snap string) error {
 	_, err := q.ExecContext(ctx, `INSERT INTO channel_log(workspace_id, at, actor_account, actor_name, action, conversation_id, message_id, reason, snapshot)
-		VALUES (?,?,?,?,?,?,?,?,?)`, ws, nowMS(), nullable(a.Account), a.Name, action, nullable(conv), nullable(msg), reason, snap)
+		VALUES (?,?,?,?,?,?,?,?,?)`, nullable(ws), nowMS(), nullable(a.Account), a.Name, action, nullable(conv), nullable(msg), reason, snap)
 	return err
 }
 
 // ChannelLog: the newest 100 lines of band ws's channel log (its lids').
 func (s *Store) ChannelLog(ctx context.Context, ws int64) ([]ChannelLogEntry, error) {
+	return s.channelLogs(ctx, ws, 0)
+}
+
+func (s *Store) CardChannelLog(ctx context.Context, acct int64) ([]ChannelLogEntry, error) {
+	return s.channelLogs(ctx, 0, acct)
+}
+
+func (s *Store) channelLogs(ctx context.Context, ws, acct int64) ([]ChannelLogEntry, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, at, actor_name, action, coalesce(conversation_id, 0), coalesce(message_id, 0), reason, snapshot
-		FROM channel_log WHERE workspace_id = ? ORDER BY id DESC LIMIT 100`, ws)
+		FROM channel_log WHERE workspace_id = ? OR (workspace_id IS NULL AND actor_account=?) ORDER BY id DESC LIMIT 100`, ws, acct)
 	if err != nil {
 		return nil, err
 	}
