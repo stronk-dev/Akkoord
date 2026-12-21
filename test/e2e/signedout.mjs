@@ -141,7 +141,7 @@ try {
   // From there, Inloggen in the Ik menu brings the dialog back.
   await S.click('#whoBtn');
   await S.until(`return [...document.querySelectorAll('.ctx button')].some(b=>b.textContent.startsWith('Inloggen'))`);
-  const so = await S.ev(`return [...document.querySelectorAll('.ctx button')].map(b=>b.querySelector('.mi-l').firstChild.textContent.trim())`);
+  const so = await S.ev(`return [...document.querySelectorAll('.ctx [role=menuitem]')].map(b=>b.querySelector('.mi-l').firstChild.textContent.trim())`);
   check(JSON.stringify(so) === JSON.stringify(['Inloggen', 'Instellingen', 'Herstelcode gebruiken', 'Over Akkoord', 'Privacy en huisregels']), 'signed out: the Ik menu is short', so);
   await S.ev(`[...document.querySelectorAll('.ctx button')].find(b=>b.textContent.startsWith('Inloggen')).click()`);
   check(await S.until(`return ${bare}==='/liedjes'&&document.getElementById('loginCard')?.open`), 'Ik menu → Inloggen: back to the dialog over the songs skeleton');

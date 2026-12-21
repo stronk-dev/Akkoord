@@ -832,21 +832,27 @@ and also browsable on its own.
   item and sits at the top.
 - **Top bar per view:** title, the view's mode switch, its actions. Band name and
   offline/sync state live in the rail, always visible.
-- **One overlay pattern: the inspector.** A right-side panel (bottom sheet on
-  phones) for anything contextual: chord picker, song info, history, share,
-  "add to…". No other popups. Confirmations are inline (two-click), status is a
-  toast. Stage is the only full-screen mode.
-- **Menus and small modals** (Dec 2026). One menu primitive (`core.ts`
-  `openMenu`, with `menu()` for buttons and `ctxMenu()` for right click and long
-  press). Rows have an icon or band mark, then a label with an optional hint line,
-  then a right-aligned badge, key hint or chevron. A button's menu is anchored
-  below its trigger and flips above near the bottom. A submenu opens beside its
-  row, or below it when there is no room. All menus are clamped to the viewport.
-  Keys: arrows, Home/End, type-ahead, →/← for submenus, and Esc, which returns
-  focus to the trigger. A click outside closes the menu, and so does a second
-  click on the trigger. Questions with one field or one confirmation use `modal()`
-  (`dialog.dlg`): centred, a bottom sheet on a phone. Both use only the theme
-  tokens.
+- **Four overlay kinds** share `overlay()` in `core.ts`. An overlay has a
+  labelled close button, Escape, backdrop dismissal when covering the work
+  and a downward swipe on the phone handle. Closing or cancelling an edited
+  form asks *Weggooien?* first. The first field or heading takes focus.
+  Modal surfaces keep keyboard focus inside and return it to the opener.
+  Height follows the usable viewport (`--safe-h`), including the keyboard.
+  - **Menu** for one action. On a phone (up to 700 px), a bottom sheet with
+    a title and 44 px rows scrolls within 70% of the usable height. On a
+    larger screen, `menu()` attaches to the trigger and `ctxMenu()` opens at
+    the pointer. `openMenu()` supports groups, hints, badges, keyboard
+    shortcuts, arrows, type-ahead, Home/End and submenus.
+  - **Question** for one field or confirmation. `modal()` is centred on a
+    larger screen and opens at the bottom on a phone.
+  - **Panel** for a contextual task such as Bezetting, history, tuning or
+    choosing an item. On a phone it occupies up to 88% of the usable height.
+    The title and close button stay visible while the content scrolls.
+    On a larger screen a panel opens at the right. The inspector shares the
+    width of the sheet only from 1280 px up, otherwise it overlays it.
+  - **Page** for multi-step or full-screen tasks. Back is at the top left
+    and the main action is at the bottom. A phone uses the entire usable
+    screen and a desktop can use a wide window.
 - **Right click in the signed-in workspace.** A row offers its own actions
   before the surrounding page does. This also works with Shift+F10 or
   the Context Menu key on the focused row, and with a stationary long press
