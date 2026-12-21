@@ -11,6 +11,7 @@
 // for a new post only; Melden on a post. SHOT_DIR=dir saves screenshots at
 // 1440 and 390 wide.
 // usage: node test/e2e/prikbord.mjs <baseURL> <Wolven invite> <Vlaam invite> <akkoord binary> <db>
+import { sceneAction, sceneResult } from './scene-check.mjs';
 import { execFileSync } from 'node:child_process';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, INV_W, INV_V, BIN, DB] = process.argv.slice(2);
@@ -97,11 +98,14 @@ try {
   await A.size(390, 844); await sleep(300);
   check(JSON.stringify(await A.ev(segGrid)) === '{"n":6,"rows":2,"cols":3,"even":true,"inside":true}', 'form (phone): the kinds are a clean 3×2 grid', await A.ev(segGrid));
   await A.size(1440, 900); await sleep(200);
+  check(await A.ev(`const f=document.querySelector('#pkForm');return f.offsetWidth>=f.parentElement.clientWidth-2`),
+    'the instrument grid uses the available board width on desktop');
   await shots(A, 'form');
-  await A.ev(`document.getElementById('pkForm').requestSubmit()`);
+  await sceneAction(A, 'recruit', '#pkSubmit');
   const gid = await A.until(`return /^\\/scene\\/prikbord\\/(\\d+)$/.exec(location.pathname.replace(/^\\/b\\/[^/]+/,''))?.[1]`);
   check(!!gid, 'Gezocht placed: lands on the post', await path(A));
   check(await A.until(`return document.querySelector('#pkPost .pkexp')?.textContent.includes('donderdagavond')&&document.getElementById('pkReactions')?.textContent.includes('0 van 8')`), 'post: the expectations, and "Reacties 0 van 8 open" for the band');
+  await sceneResult(A, 'recruit', '#pkPost .pkexp', 'donderdagavond');
 
   // ---- Kees: the Muzikantkaart first, then a nameless Beschikbaar ----
   await K.go('/ik/muzikantkaart');
@@ -146,8 +150,9 @@ try {
   await K.until(`return !!document.getElementById('pkReactForm')`);
   await shots(K, 'gezocht-viewer');
   await K.type('#pkReactForm textarea', 'Hoi! Ik speel twintig jaar bas, ook contrabas. Donderdag kan ik.');
-  await K.ev(`document.getElementById('pkReactForm').requestSubmit()`);
+  await sceneAction(K, 'reply', '#pkReactForm button.pri');
   check(await K.until(`return document.getElementById('pkReact')?.textContent.includes('Verstuurd')`), 'react: Kees sees "verstuurd"');
+  await sceneResult(K, 'reply', '#pkReact', 'Verstuurd');
 
   // ---- the board: Kees's post names nobody for Anna ----
   await A.go('/scene/prikbord');

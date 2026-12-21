@@ -3,42 +3,68 @@
 import { fromChordPro, toChordPro, looksLikeChordPro } from '../song/chordpro.ts';
 import { parseSong } from '../song/parse.ts';
 import { NEW_SONG } from '../song/edit.ts';
-import { $, toast, laneChoices } from './core.ts';
+import { $, toast, laneChoices, esc, on } from './core.ts';
+import { classifyPaste, normalizeTab } from '../song/tabpaste.ts';
+import { placeTab, tabTargets } from '../song/tabcard.ts';
+import { applySource, insertTab, refreshFolds } from './editor.ts';
 import { icon } from './icons.ts';
 
 const EXT = /\.(?:cho|chopro|chordpro|crd|pro)$/i;
 
-/** Pasting ChordPro into an empty editor (or over the template / everything) shows a banner that converts it. */
+/** Hold the clipboard text outside the editor (and its autosave) until
+ * the author chooses. Ordinary lyrics and chords still paste natively. */
 export function bindChordProPaste(ta: HTMLTextAreaElement) {
-  let bar: HTMLElement | null = null, pasted = '';
-  const hide = () => { if (bar) bar.hidden = true; pasted = '' };
+  const bar = document.createElement('div');
+  bar.className = 'banner'; bar.id = 'cpOffer'; bar.hidden = true;
+  $('conflict').after(bar);
+  const hide = () => { bar.hidden = true; bar.replaceChildren(); bar.onclick = null };
+  on('route',hide);
+  ta.addEventListener('input',hide);
   ta.addEventListener('paste', e => {
+    hide();
+    if (ta.readOnly) return;
     const text = (e.clipboardData?.getData('text/plain') ?? '').replace(/\r\n?/g, '\n');
-    const before = ta.value.trim();
-    const fresh = !before || before === NEW_SONG.trim() || (ta.selectionStart === 0 && ta.selectionEnd === ta.value.length);
-    if (!fresh || !looksLikeChordPro(text)) return;
-    pasted = text;
-    if (!bar) {
-      bar = document.createElement('div');
-      bar.className = 'banner'; bar.id = 'cpOffer';
-      bar.innerHTML = `<span>Dit lijkt ChordPro. Omzetten?</span><span class="row"><button data-cp="yes">${icon('repeat')} Omzetten</button><button data-cp="no">Laten</button></span>`;
-      $('conflict').after(bar);
-      bar.onclick = ev => {
-        const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-cp]');
-        if (!b) return;
-        if (b.dataset.cp === 'yes' && pasted && ta.value.includes(pasted.trim())) {
-          ta.value = fromChordPro(pasted,laneChoices().names);
-          ta.dispatchEvent(new Event('input'));
-          toast('Omgezet naar Akkoord-tekst.', 4000, 'nod');
-        }
-        hide();
-      };
-    }
-    // Replace the template instead of pasting into it.
-    if (before === NEW_SONG.trim()) { ta.select() }
+    const kind = classifyPaste(text);
+    if (kind === 'plain' || kind === 'chords-lyrics') return;
+    e.preventDefault();
+    const base = ta.value, start = ta.selectionStart, end = ta.selectionEnd;
+    const fresh = !base.trim() || base.trim() === NEW_SONG.trim() || start === 0 && end === base.length;
+    const offer = normalizeTab(text);
+    const row = base.slice(0,start).split('\n').length-1;
+    const {targets,selected} = tabTargets(base,row,laneChoices().names);
+    const at = targets[selected], part = offer.parts[0];
+    const tab = kind === 'tab' && part;
+    const measures = offer.parts.flatMap(p=>p.systems).reduce((n,s) => {
+      const row = s.lines[s.kinds.indexOf(1)];
+      return n + Math.max(1,(row.match(/\|+/g)?.length ?? 0)-1);
+    },0);
+    const title = kind === 'chordpro' ? 'Dit is ChordPro.' : kind === 'ug' ? 'Tabsite herkend.' : tab ?
+      `${part.part === 'Bas' ? 'Bastab' : 'Tab'} herkend · ${part.strings.length} snaren · ${measures} ${measures===1?'maat':'maten'}` +
+      (offer.shared.length ? ` · ${offer.shared.length} ${offer.shared.length===1?'regel':'regels'} tekst ertussen` : '') +
+      (fresh ? '' : ' · '+at.label) : 'Deze regels lezen niet als tab.';
+    const add = kind === 'chordpro' ? 'Omzetten' : kind === 'ug' ? 'Opschonen' :
+      offer.parts.length===1 ? 'Toevoegen voor '+part.part : 'Partijen toevoegen';
+    bar.innerHTML = `<div style="min-width:0;max-width:100%"><strong>${esc(title)}</strong>
+      ${offer.warnings.map(w=>`<div>${esc(w)}</div>`).join('')}
+      <pre style="overflow:auto;max-height:7em;white-space:pre;margin:.4em 0">${esc(offer.text)}</pre>
+      <span class="row">${kind==='tab'&&!tab?'':`<button class="pri" data-cp="yes">${icon('plus')} ${esc(add)}</button>`}
+      ${tab ? '<button data-cp="all">Voor iedereen</button>' : ''}
+      ${tab && !fresh && start===end ? '<button data-cp="edit">Tab bewerken</button>' : ''}
+      <button data-cp="no">Als tekst laten</button><button data-cp="cancel">Annuleren</button></span></div>`;
     bar.hidden = false;
+    bar.onclick = ev => {
+      const choice = (ev.target as HTMLElement).closest<HTMLElement>('[data-cp]')?.dataset.cp;
+      if (!choice) return;
+      hide();
+      if (choice==='cancel' || ta.value !== base || ta.readOnly) return;
+      if (choice==='edit') { insertTab(row,text); return }
+      const next = choice==='no' ? text : choice==='all' ? normalizeTab(text,{part:'Iedereen'}).text : offer.text;
+      applySource(fresh ? next : tab && choice!=='no' && start===end
+        ? placeTab(base,at,next.replace(/\n$/,'').split('\n'))
+        : base.slice(0,start)+next+base.slice(end));
+      refreshFolds();
+    };
   });
-  ta.addEventListener('input', () => { if (pasted && !ta.value.includes(pasted.trim())) hide() });
 }
 
 /** Inspector buttons ("Meer" panel); clicks go to chordProAction. */

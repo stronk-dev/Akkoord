@@ -11,6 +11,7 @@
 // speelt (Player volume, 16 Dec): its control, ↑/↓ with the focus in
 // the panel (on the scrubber they still seek), the phone's pop-out button.
 // usage: node test/e2e/player.mjs <baseURL> <invite> [screenshot dir]
+import { sources } from './song-actions.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV, SHOTS = process.env.E2E_SHOTS] = process.argv.slice(2);
 const strip = `location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')`;
@@ -99,7 +100,7 @@ try {
   // ----- one chapter, from the song's Opnames panel -----
   await A.go(`/liedjes/${s2}`);
   await A.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden`, 8000);
-  await A.click('#sRecBtn');
+  await sources(A);
   await A.until(`return document.querySelector('#sRecs [data-rp]')`, 8000);
   await A.click('#sRecs [data-rp]');
   check(await A.until(`return !${au}.paused&&${au}.currentTime>=21.9&&!document.getElementById('recMini').hidden`, 8000), 'the chapter plays in the mini player', await A.ev(`return [${au}.currentTime,${au}.paused]`));
@@ -111,7 +112,7 @@ try {
   await A.click('#dkPlay');
   check(await A.until(`return dkPlay.dataset.on==='true'&&(!navigator.mediaSession||navigator.mediaSession.metadata?.title==='Tweede lied')`),'the chosen song owns media controls during count-in');
   await A.click('#dkMin');
-  await A.click('#sRecBtn');
+  await sources(A);
   await A.until(`return document.querySelector('#sRecs [data-rp]')`);
   await A.click('#sRecs [data-rp]');
   check(await A.until(`return !recAudio.paused&&!document.querySelector('#recNow.np-along')&&!recMini.hidden&&!document.querySelector('.ak-now')`),'playing a recording closes Meespelen, the click and its sheet highlight');
@@ -268,8 +269,8 @@ try {
     await nav(`/liedjes/${s2}`);
     // The persistent song toolbar can still belong to the previous route.
     check(await A.until(`return ${strip}==='/liedjes/${s2}' && document.getElementById('sTitle').textContent==='Tweede lied'
-      && document.getElementById('sRecBtn').offsetWidth>0`, 8000), 'the second song and its recording button are visible');
-    await A.click('#sRecBtn');
+      && (!!document.querySelector('#sInfo')?.offsetWidth || !!document.querySelector('#vSongs .objmore')?.offsetWidth)`, 8000), 'the second song and its actions are visible');
+    await sources(A);
     check(await A.until(`return document.querySelector('#insp #sRecs [data-rp]')?.offsetWidth>0`, 8000), 'the song inspector is open with a playable take');
     for (const [w, h] of [[1440, 900], [1366, 768], [1024, 768]]) {
       await A.size(w, h); await sleep(250);
@@ -411,7 +412,7 @@ try {
   await B.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await B.go(`/liedjes/${s2}`);
   await B.until(`const b=document.getElementById('sRecBtn');return b&&!b.hidden`, 8000);
-  await B.click('#sRecBtn');
+  await sources(B);
   await B.until(`return document.querySelector('#sRecs [data-rp]')`, 8000);
   await B.click('#sRecs [data-rp]');
   await B.until(`return !${au}.paused`, 8000);

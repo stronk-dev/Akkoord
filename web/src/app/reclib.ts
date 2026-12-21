@@ -30,6 +30,8 @@
 // PgUp/PgDn, / searches.
 
 import { esc, api, load, store, app, toast, onCtx, full, nav } from './core.ts';
+import { t as tr } from './i18n.ts';
+import { contextActions, contextLink } from './context.ts';
 import { judged, ratingLine, revealButton } from './judge.ts';
 import { rankTakes } from '../music/recmarks.ts';
 import { icon } from './icons.ts';
@@ -855,16 +857,47 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
   // Session controls can wrap below a long title. Offer the very same actions
   // from its tree item, including in the keyboard-only roving focus model.
   onCtx(el, t => {
-    if (t.closest('button,a')) return null;
+    const link = t.closest<HTMLAnchorElement>('a[href]');
+    if (link && !link.matches('.rs-ln,.rs-srow')) return null;
+    if (link?.matches('.rs-srow')) return contextLink(link, tr('context.recording'), 'wave');
+    const song = t.closest<HTMLElement>('.rs-row');
+    if (song) {
+      const dot = t.closest<SVGElement>('[data-dot]')?.dataset.dot;
+      return [
+        { label: dot ? tr('context.viewTake') : tr('context.viewTakes'), icon: 'listen', run: () => openSongRow(song, dot) },
+        { label: tr('context.song'), icon: 'note', run: () => nav('/liedjes/' + song.dataset.song) },
+      ];
+    }
+    const whole = t.closest('.rs-lrow');
+    if (whole) {
+      const items = contextActions(whole, [
+        ['.rs-ln', 'context.recording', 'wave'], ['[data-lplay]', 'context.play', 'play'],
+        ['[data-session]', 'context.session', 'calendar'], ['[data-wedit].pri', 'context.split', 'scissors'],
+        ['[data-wedit]:not(.pri)', 'songs.editLabel', 'pencil'], ['[data-lrename]', 'context.rename', 'pencil'],
+        ['[data-lsong]', 'context.linkSong', 'link'], ['[data-lprop]', 'search.proposeHead', 'bulb'],
+      ]);
+      if (link) items.push(...contextLink(link, tr('context.recording'), 'wave').slice(1));
+      return items;
+    }
+    const take = t.closest<HTMLElement>('.rl-t,.rl-item');
+    if (take) return [
+      { label: tr('context.recording'), icon: 'wave', run: () => { if (take.isConnected) take.click() } },
+      { label: tr('context.play'), icon: 'play', run: () => host.play([+take.dataset.id!], 0) },
+      ...contextActions(take, [['[data-sa=edit]', 'songs.editLabel', 'pencil']]),
+    ];
     const row = t.closest('.rl-sh,.rl-card');
     if (!row) return null;
     const usable = (b: HTMLButtonElement) => b.isConnected && !b.disabled && !!b.getClientRects().length && !b.closest('[inert]');
     const buttons = [...row.querySelectorAll<HTMLButtonElement>('[data-sa][aria-label]')].filter(usable);
+    const actionKeys: Record<string, string> = {
+      all: 'context.playAll', work: 'context.myList', view: 'context.view', edit: 'songs.editLabel',
+      arch: 'context.archive', unarch: 'context.restore',
+    };
     return buttons.length ? buttons.map(b => ({
-      label: b.getAttribute('aria-label')!,
+      label: actionKeys[b.dataset.sa!] ? tr(actionKeys[b.dataset.sa!]) : b.getAttribute('aria-label')!,
       run: () => { if (usable(b)) b.click() },
     })) : null;
-  });
+  }, () => tr('rail.opnames'), { sheet: true });
   el.addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if (o.mode === 'liedjes') {

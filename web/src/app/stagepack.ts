@@ -50,6 +50,8 @@ export function initStagePack(h: Hooks) {
   pulse.id = 'stagePulse'; pulse.hidden = true; pulse.setAttribute('aria-hidden','true');
   onBeat(note => {
     pulse.hidden = !note || !h.open();
+    if (note?.mark && !pulse.hidden) pulse.dataset.rhythm = note.mark;
+    else delete pulse.dataset.rhythm;
     if (!note || pulse.hidden) return;
     pulse.dataset.beat = String(note.beat + 1);
     pulse.dataset.accent = String(note.accent);
@@ -60,15 +62,24 @@ export function initStagePack(h: Hooks) {
   });
   status.append(clk, pulse, next);
   document.body.append(status);
+  initStageMenu();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyLight);
   // While locked every tap is swallowed; only holding the lock unlocks.
   let hold = 0, hinted = 0;
   const cancel = () => { clearTimeout(hold); hold = 0; $('stageUnlock').classList.remove('holding') };
+  const start = () => {
+    if (hold || !locked) return;
+    $('stageUnlock').classList.add('holding');
+    hold = window.setTimeout(() => { cancel(); setLock(false); toast('Ontgrendeld.', 2000) }, 1500);
+  };
+  $('stageUnlock').addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start() }
+  });
+  for (const t of ['keyup','blur','pointerleave'] as const) $('stageUnlock').addEventListener(t, cancel);
   lock.addEventListener('pointerdown', e => {
     e.preventDefault(); e.stopPropagation();
-    if ((e.target as HTMLElement).closest('#stageUnlock')) {
-      $('stageUnlock').classList.add('holding');
-      hold = window.setTimeout(() => { cancel(); setLock(false); toast('Ontgrendeld.', 2000) }, 1500);
-    } else if (Date.now() - hinted > 3000) { hinted = Date.now(); toast('Vergrendeld: houd het slot onderaan 1,5 seconde vast.', 2500) }
+    if ((e.target as HTMLElement).closest('#stageUnlock')) start();
+    else if (Date.now() - hinted > 3000) { hinted = Date.now(); toast('Vergrendeld: houd het slot onderaan 1,5 seconde vast.', 2500) }
   });
   for (const t of ['pointerup', 'pointercancel', 'pointerleave'] as const) lock.addEventListener(t, cancel);
   for (const t of ['click', 'dblclick', 'contextmenu', 'wheel', 'touchstart'] as const) lock.addEventListener(t, e => { e.preventDefault(); e.stopPropagation() }, { passive: false });
@@ -79,10 +90,11 @@ export function initStagePack(h: Hooks) {
 
 /** The stage's keydown, before its own keys: the pedal's mapping and the lock. True when handled. */
 export function stageKey(e: KeyboardEvent): boolean {
-  if (locked && e.key === 'Escape') { e.preventDefault(); toast('Vergrendeld: houd het slot onderaan vast om te ontgrendelen.', 2500); return true }
+  if (locked && e.key === 'Escape') { e.preventDefault(); lockHint(); return true }
   const a = pedal[keyName(e)];
   if (!a || !hooks || PRACTICE[a]) return false;
   e.preventDefault();
+  showStageBar(true);
   if (a === 'page+') hooks.page(1); else if (a === 'page-') hooks.page(-1);
   else if (a === 'section+') hooks.section(1); else if (a === 'section-') hooks.section(-1);
   else if (a === 'song+') hooks.song(1); else if (a === 'song-') hooks.song(-1);
@@ -92,10 +104,15 @@ export function stageKey(e: KeyboardEvent): boolean {
 
 // ---------- lock ----------
 
+export const lockHint = () => toast('Op slot: houd het slot vast om te ontgrendelen.', 2500);
 export const stageLocked = () => locked;
 export function setLock(on: boolean) {
   locked = on;
+  closeStageMenu();
+  for (const id of ['stageNav', 'stageStatus', 'stage']) $(id).inert = on;
   $('stageLock').hidden = !on;
+  if (on) $('stageUnlock').focus({preventScroll:true});
+  else { showStageBar(); $('stage').focus({preventScroll:true}) }
   document.body.classList.toggle('stage-locked', on);
   const b = document.getElementById('stageLockBtn');
   if (b) b.setAttribute('aria-pressed', String(on));
@@ -104,24 +121,95 @@ export function setLock(on: boolean) {
 
 // ---------- Podiumlicht ----------
 
+const lights = ['normal', 'amber', 'red', 'dark'] as const;
+function lightMode() {
+  const dark = settings.theme === 'dark' || settings.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches;
+  return settings.stageLight === 'auto' ? dark ? 'dark' : 'normal' : settings.stageLight;
+}
 export function applyLight() {
-  const l = settings.stageLight ?? 'normal';
+  const l = lightMode();
   $('stage').dataset.light = l;
   $('stageNav').dataset.light = l;
   document.body.dataset.stagelight = $('stage').hidden ? '' : l;
-  const b = document.getElementById('stageLight');
-  if (b) b.innerHTML = `${icon('bulb')} ${({ normal: 'Licht', amber: 'Amber', red: 'Rood' } as Record<string, string>)[l]}`;
+  const name = { normal: 'Normaal', dark: 'Donker', amber: 'Amber', red: 'Rood' }[l];
+  const b = $('stageLight');
+  b.innerHTML = icon('bulb') + name;
+  b.setAttribute('aria-label', 'Podiumlicht · ' + name);
+  for (const choice of $('stageLights').querySelectorAll<HTMLButtonElement>('[data-light]')) {
+    choice.setAttribute('aria-pressed', String(choice.dataset.light === l));
+  }
 }
-export function cycleLight() {
-  const order = ['normal', 'amber', 'red'] as const;
-  setSetting('stageLight', order[(order.indexOf(settings.stageLight ?? 'normal') + 1) % 3]);
-  toast({ normal: 'Podiumlicht uit: zwart op wit.', amber: 'Podiumlicht amber: oranje op zwart.', red: 'Podiumlicht rood: rood op zwart, het donkerst.' }[settings.stageLight], 2500);
+
+// On a narrow stage these exact controls live in a bottom menu. A popover
+// keeps its own focus and dismissal without moving the live player nodes.
+let dimTimer = 0;
+export function showStageBar(pedal = false) {
+  clearTimeout(dimTimer);
+  const nav = $('stageNav');
+  nav.classList.remove('dimmed');
+  if (pedal || $('stagePlay').getAttribute('aria-pressed') === 'true') {
+    dimTimer = window.setTimeout(() => {
+      if (!nav.hidden && !$('stageTools').matches(':popover-open')) nav.classList.add('dimmed');
+    }, 4000);
+  }
+}
+export function toggleStageBar() {
+  if ($('stageNav').classList.contains('dimmed')) showStageBar();
+  else $('stageNav').classList.add('dimmed');
+  $('stage').focus({preventScroll:true});
+}
+function closeStageMenu() {
+  const tools = $('stageTools');
+  if (tools.matches(':popover-open')) tools.hidePopover();
+}
+function initStageMenu() {
+  const narrow = matchMedia('(max-width:1220px)');
+  const tools = $('stageTools'), more = $('stageMore') as HTMLButtonElement;
+  overlay({kind:'menu', root:tools, head:$('stageToolsHead'), opener:more, onDismiss:closeStageMenu});
+  const sync = () => {
+    closeStageMenu();
+    tools.popover = narrow.matches ? 'auto' : null;
+    more.popoverTargetElement = narrow.matches ? tools : null;
+  };
+  sync(); narrow.addEventListener('change', sync);
+  tools.addEventListener('beforetoggle', e => {
+    const open = (e as ToggleEvent).newState === 'open';
+    more.setAttribute('aria-expanded', String(open));
+    showStageBar();
+    if (open) tools.scrollTop = 0;
+  });
+  tools.addEventListener('click', e => {
+    if ((e.target as Element).closest('#stageExtras button,#stageParts,#stageLockBtn')) closeStageMenu();
+  }, true);
+  $('stageLight').onclick = () => setSetting('stageLight', lights[(lights.indexOf(lightMode()) + 1) % lights.length]);
+  for (const l of lights) {
+    $('stageLights').querySelector<HTMLButtonElement>(`[data-light="${l}"]`)!.onclick = () => setSetting('stageLight', l);
+  }
+  $('stageNav').addEventListener('pointerdown', () => showStageBar());
+  $('stageNav').addEventListener('keydown', () => showStageBar());
 }
 
 // ---------- open / close ----------
 
-export function stagePackOpen() { applyLight() }
+export function stagePackOpen() { applyLight(); showStageBar() }
+// A temporary view for this performance. Never write it into paper or sheet preferences.
+let allParts: boolean | undefined;
+export const stageAllParts = () => allParts ?? settings.otherParts === 'show';
+export function stageParts(available: boolean, redraw: () => void) {
+  const button = $('stageParts');
+  button.hidden = !available;
+  button.textContent = stageAllParts() ? 'Andere partijen verbergen' : 'Andere partijen tonen';
+  button.setAttribute('aria-pressed', String(stageAllParts()));
+  button.onclick = () => {
+    if (locked) return;
+    allParts = !stageAllParts();
+    redraw();
+  };
+}
 export function stagePackClose() {
+  closeStageMenu();
+  clearTimeout(dimTimer);
+  allParts = undefined;
   if (locked) setLock(false);
   clockStop(); nextCard(null);
   document.body.dataset.stagelight = '';
