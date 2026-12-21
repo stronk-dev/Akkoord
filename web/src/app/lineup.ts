@@ -424,7 +424,7 @@ export async function showAfscheid() {
       <div id="byeKroniek"></div></section>` : ''}
     <section class="lnbye" id="byeHome"><h3>Je thuis op deze server</h3>
       <p class="small">Ook zonder band blijven je Muzikantkaart, de invallerlijst, het Prikbord en je gesprekken van jou. Zo vind je een nieuwe band of val je ergens in.</p>
-      <div class="row"><a class="btn pri" href="/ik/muzikantkaart" id="byeCard">${icon('user')} Mijn Muzikantkaart</a><a class="btn" href="/scene/prikbord">${icon('flag')} Prikbord</a><a class="btn" href="/scene/muzikanten">${icon('users')} Muzikanten</a><a class="btn" href="/overleg/inbox">${icon('chat')} Gesprekken</a></div></section>
+      <div class="row"><a class="btn pri" href="/ik/muzikantkaart" id="byeCard">${icon('user')} Mijn Muzikantkaart</a><a class="btn" href="/scene/prikbord">${icon('flag')} Prikbord</a><a class="btn" href="/scene/muzikanten">${icon('users')} Muzikanten</a><a class="btn" href="/overleg/inbox">${icon('chat')} ${t('talk.inbox')}</a></div></section>
     <p class="small">Je eigen instellingen en andere bands vind je onder <a href="/ik">Ik</a>.</p>`;
   if (rest?.resting) kroniekPane($('byeKroniek'));
   box.onclick = e => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>('#byeWake'); if (b) wake(b, showAfscheid) };

@@ -624,7 +624,7 @@ func TestMailNoticeKinds(t *testing.T) {
 	u, _ := url.Parse(ms[len(ms)-1].msg.Unsubscribe)
 	talk := u.Path + "?soort=talk"
 	anon := newClient(t, e.ts.URL)
-	if code, body := anon.page(talk); code != 200 || !strings.Contains(body, "Gesprekken") {
+	if code, body := anon.page(talk); code != 200 || !strings.Contains(body, "Overleg") {
 		t.Fatalf("GET = %d", code)
 	}
 	var me mailOut

@@ -10,7 +10,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// "Nog eens samen spelen?" (samen.go, store/samen.go): the round opens the
+// "Nog eens spelen?" (samen.go, store/samen.go): the round opens the
 // day after a jam, a one-sided tick is invisible through every endpoint,
 // mutual ticks reveal to both, the 14-day window, blocks, under-16, the
 // "Speelde al met je" hint, export and deletion.

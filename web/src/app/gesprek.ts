@@ -1,6 +1,6 @@
 import { t as tx } from './i18n.ts';
 // "Alleen wij tweeën" or "Met onze bands" (DESIGN §10.10, docs/UX.md
-// "Gesprekken"): when two people of different bands get in touch after a
+// "Privé"): when two people of different bands get in touch after a
 // mutual match or an accepted contact request, the one who takes the step
 // picks. One chooser for the three places it happens: Ik → Privacy (a
 // contact request), the prikbord (Kennismaken, Ook interesse) and samen
@@ -76,7 +76,7 @@ export const pairPath = (r: PairRes) => r.mode === 'pair' && r.conv ? `/overleg/
 
 /** Go there, with the toast that says what opened. */
 export function goPair(r: PairRes, toast: (t: string, ms?: number, mood?: 'nod') => void) {
-  toast(r.mode === 'pair' ? 'Jullie gesprek staat onder Overleg → Gesprekken.' : 'Er is een gedeelde ruimte tussen jullie bands.', 5000, 'nod');
+  toast(r.mode === 'pair' ? tx('chatlabels.pair') : 'Er is een gedeelde ruimte tussen jullie bands.', 5000, 'nod');
   nav(pairPath(r));
 }
 

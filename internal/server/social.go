@@ -58,7 +58,7 @@ func (s *server) sceneRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/scene/events/{id}/votes", s.auth(s.jamVote))
 	mux.Handle("PUT /api/scene/events/{id}/takes", s.auth(s.putEventTake))
 	mux.Handle("GET /api/scene/events/{id}/takes/{rid}/audio", s.auth(s.eventTakeAudio))
-	s.samenRoutes(mux) // "Nog eens samen spelen?" (samen.go)
+	s.samenRoutes(mux) // "Nog eens spelen?" (samen.go)
 }
 
 // sceneView: an event as one viewer sees it.
@@ -1197,5 +1197,5 @@ func (s *server) sceneDigest(r *http.Request) {
 	now := s.now()
 	s.st.MaybeDigest(r.Context(), member(r).Account, now.In(s.st.PleinPrefsOf(r.Context(), member(r).Account).Location()))
 	s.st.MaybeSeries(r.Context(), member(r).Account, now)
-	s.pushNotices(s.st.MaybeSamen(r.Context(), member(r).Account)) // "Nog eens samen spelen?" (samen.go)
+	s.pushNotices(s.st.MaybeSamen(r.Context(), member(r).Account)) // "Nog eens spelen?" (samen.go)
 }

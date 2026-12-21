@@ -10,7 +10,7 @@
 //     line once joined), joining (explicit, per person), the weekly digest "Uit je pleinen" (optional), and a musician's
 //     proposal for a new plein behind *Plein voorstellen* (an admin approves
 //     it in /beheer); quiet hours and the digest switch live in Ik →
-//     Instellingen → Meldingen (weekly.ts);
+//     Instellingen → Meldingen instellen (weekly.ts);
 //   - a plein: who it is for, its moderators, the hat you post
 //     as ("Naam · Band", or the band itself: lids only), with the band-member
 //     picture of that hat (the band logo als band), else initials;
@@ -247,7 +247,7 @@ export async function showPleinen(main: HTMLElement, onSide: () => void) {
       ${rest.length ? `<section id="plOthers">${joined.length ? '<h3>Alle pleinen</h3>' : ''}${byKind(rest).map(([g, ps]) => `<h4 class="plkind">${esc(g)}</h4><ul class="tkcards">${order(ps).map(card).join('')}</ul>`).join('')}</section>` : ''}
       ${d.pleinen.length ? '' : '<p>Nog geen pleinen. De beheerder zet de eerste klaar.</p>'}
       ${proposeHtml(d)}
-      <p class="small" id="plRustLink">${icon('bell')} Rust en weekoverzicht: <a href="/ik/instellingen#plRustH">Ik → Instellingen → Meldingen</a>.</p>
+      <p class="small" id="plRustLink">${icon('bell')} Rust en weekoverzicht: <a href="/ik/instellingen#plRustH">${t('rail.ik')} → ${t('menu.settings')} → ${t('set.gMeldingen')}</a>.</p>
     </div>`;
   main.querySelector('#plNew')?.addEventListener('click', () => newTopic(d));
   const root = $('plAll');

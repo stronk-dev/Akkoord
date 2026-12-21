@@ -1,5 +1,5 @@
 import { t as tx } from './i18n.ts';
-// "Nog eens samen spelen?" (DESIGN §7.0.3, UX §4n): the quiet card on a
+// "Nog eens spelen?" (DESIGN §7.0.3, UX §4n): the quiet card on a
 // jam's page the day after, for the people who played, and the "Speelde al
 // met je" hint wherever people are listed. Ticks are private: the server
 // answers the same about someone else whether or not they ticked, until both
@@ -66,7 +66,7 @@ function row(p: SamenPerson, open: boolean, jam: number) {
       <button class="sm${p.space || p.conv ? '' : ' pri'}" data-sm="contact" data-m="${p.member}">${icon(p.space && !p.conv ? 'space' : 'chat')} ${p.conv ? 'Naar het gesprek' : p.space ? 'Naar de ruimte' : 'Contact opnemen'}</button>
       <button class="smlink" data-sm="hide" data-m="${p.member}" data-on="${p.hidden ? 0 : 1}" title="${p.hidden ? 'Toon' : 'Verberg'} &quot;Speelde al met je&quot; bij ${esc(p.name)}, alleen voor jou">${p.hidden ? 'Hint tonen' : 'Hint verbergen'}</button>`;
   } else {
-    acts = `<button class="sm smtick" data-sm="tick" data-m="${p.member}" aria-pressed="${p.ticked}"${open ? '' : ' disabled'}><span class="box">${icon('check')}</span>Nog eens samen spelen</button>`;
+    acts = `<button class="sm smtick" data-sm="tick" data-m="${p.member}" aria-pressed="${p.ticked}"${open ? '' : ' disabled'}><span class="box">${icon('check')}</span>${tx('chatlabels.tick')}</button>`;
   }
   return `<li class="smrow" data-member="${p.member}">${av}${who}<span class="smacts">${coffeeButton(p.name, { jam, together: p.member })}${acts}</span></li>`;
 }
@@ -75,7 +75,7 @@ function row(p: SamenPerson, open: boolean, jam: number) {
 export function samenHtml(s: Samen | undefined, host: string, jam: number) {
   if (!s?.people.length) return '';
   samenCss();
-  const title = s.open ? 'Nog eens samen spelen?' : 'Jullie willen allebei nog eens samen spelen';
+  const title = s.open ? tx('chatlabels.play') : tx('chatlabels.mutual');
   const lead = s.open
     ? `Met deze mensen stond je op het podium bij ${esc(host)}. Vink aan met wie je nog eens wilt spelen. Alleen jij ziet je vinkjes. Vinken jullie elkaar allebei aan, dan horen jullie het allebei; anders hoort niemand iets.`
     : 'Jullie vinkten elkaar allebei aan. Neem contact op wanneer je wilt; er is geen verzoek nodig.';
@@ -105,7 +105,7 @@ export async function samenClick(t: HTMLElement, ev: number, s: Samen | undefine
         toast(r.j?.closed ? 'Aanvinken kan niet meer: de twee weken zijn voorbij.' : 'Dat lukte niet.', 4000, 'shake');
         return true;
       }
-      if (r.j.mutual) { toast(`Jullie willen allebei nog eens samen spelen: jij en ${p.name}.`, 5000, 'sing'); redraw() }
+      if (r.j.mutual) { toast(tx('chatlabels.mutualWith', {name:p.name}), 5000, 'sing'); redraw() }
       else Object.assign(p, r.j);
       return true;
     }

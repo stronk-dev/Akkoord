@@ -10,6 +10,7 @@
 import { $, esc, api, app, owner, toast, arm, inspector, closeInspector, on, nav, may } from './core.ts';
 import { proposeChange, canPropose } from './changeproposal.ts';
 import { reminderButton, sendReminder } from './reminders.ts';
+import { t as tr } from './i18n.ts';
 import { icon } from './icons.ts';
 import { shownVersion, versionList } from './versions.ts';
 import { decisionHtml, showArrangement, confirmResolution } from './partdecision.ts';
@@ -63,7 +64,7 @@ const statusLabel = (s: string) => STATUSES.find(x => x[0] === s)?.[1] ?? s;
 
 // ---------- counts: dots in the songs list and on Band, the "Overleg (n)" button ----------
 async function refreshCounts() {
-  if (!app.me) { counts = {}; unreadAll = 0; drawBadges(); return } // geen (in no band): the counts of their Gesprekken and the bell
+  if (!app.me) { counts = {}; unreadAll = 0; drawBadges(); return } // geen (in no band): the counts of their direct messages and the bell
   const r = await api<Counts>('GET', '/api/convs/counts', undefined, true);
   if (!r.ok) return;
   all = r.j;
@@ -329,7 +330,7 @@ export async function discuss(kind: 'event' | 'setlist', id: number, label: stri
   const box = openInspector(), loading = box.firstElementChild!;
   const result = await api<Thread[]>('GET', `/api/convs?kind=topic&${kind}=${id}`);
   if (!loading.isConnected) return;
-  if (!result.ok) { box.textContent = 'Gesprekken laden lukte niet.'; return }
+  if (!result.ok) { box.textContent = tr('talk.topicsFailed'); return }
   box.innerHTML = `<section class="tk"><h3>${esc(label)}</h3>
     <p class="small">Overleg met de band</p>
     <ul class="tkl">${result.j.map(t => rowHtml(t, false)).join('')}</ul>
@@ -350,7 +351,7 @@ export async function eventTopics(el: HTMLElement, id: number, label: string) {
   const r = await api<Thread[]>('GET', `/api/convs?kind=topic&event=${id}`, undefined, true);
   if (!el.isConnected) return;
   el.innerHTML = `<h3>${icon('chat')} Overleg</h3>
-    ${!r.ok ? '<p class="small">Gesprekken laden lukte niet.</p>' : r.j.length ? `<ul class="tkl">${r.j.map(t => rowHtml(t, false)).join('')}</ul>` : '<p class="small">Nog niets besproken over deze afspraak.</p>'}
+    ${!r.ok ? `<p class="small">${tr('talk.topicsFailed')}</p>` : r.j.length ? `<ul class="tkl">${r.j.map(t => rowHtml(t, false)).join('')}</ul>` : '<p class="small">Nog niets besproken over deze afspraak.</p>'}
     <button class="sm" data-topic>${icon('plus')} Nieuw onderwerp</button>`;
   el.onclick = e => {
     const b = (e.target as Element).closest<HTMLElement>('button');

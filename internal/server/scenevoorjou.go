@@ -180,7 +180,7 @@ func (s *server) sceneForYou(w http.ResponseWriter, r *http.Request) {
 			if e.Day < now.Format(time.DateOnly) {
 				if full && e.Mine == "going" && e.Kind == "jam" && store.SamenOpen(e.Day, now) {
 					if people, err := s.st.SamenPeople(ctx, e.SceneEvent, m.Account); err == nil && len(people) > 0 {
-						waiting = append(waiting, sceneStep{"Nog eens samen spelen?", e.BandName, link, "Kiezen", 0})
+						waiting = append(waiting, sceneStep{"Nog eens spelen?", e.BandName, link, "Kiezen", 0})
 					}
 				}
 				continue

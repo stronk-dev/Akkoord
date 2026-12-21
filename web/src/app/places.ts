@@ -24,7 +24,7 @@ function base(): Place[] {
     { title: t('rail.planner'), where: page, href: '/planner', words: 'planner agenda rooster beschikbaarheid kalender repetitie optreden kan' },
     { title: t('rail.oefenen'), where: page, href: '/oefenen', words: 'oefenen werklijst trainer wisseltrainer practice' },
     { title: t('rail.opnames'), where: page, href: '/opnames', words: 'opnames recordings sessies takes audio' },
-    { title: t('rail.overleg'), where: page, href: '/overleg', words: 'overleg chat kanalen berichten onderwerpen gesprekken ruimtes' },
+    { title: t('rail.overleg'), where: page, href: '/overleg', words: 'overleg chat kanalen berichten onderwerpen alle gesprekken inbox privé ruimtes' },
     { title: t('rail.scene'), where: page, href: '/scene', words: 'scene agenda jams uitgaan optredens' },
     { title: 'Pleinen', where: t('rail.scene'), href: '/scene/pleinen', words: 'pleinen forum plein café regio genre instrument onderwerp muzikanten' },
     { title: 'Prikbord', where: t('rail.scene'), href: '/scene/prikbord', words: 'bandlid zoeken gezocht invaller project jammen oproep' },

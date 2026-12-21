@@ -648,7 +648,7 @@ func (s *server) startAccount(r *http.Request, acct string, bands, waiting []sto
 		Incoming []json.RawMessage `json:"incoming"`
 	}
 	if s.sub(r, acct, "/api/contact", &contacts) == http.StatusOK && len(contacts.Incoming) > 0 {
-		todo(startTodo{Kind: "contact", Icon: "user", Title: plural(len(contacts.Incoming), "contactverzoek", "contactverzoeken"), Hint: "Beantwoorden in Alle gesprekken", Href: "/overleg/inbox#pvIn"})
+		todo(startTodo{Kind: "contact", Icon: "user", Title: plural(len(contacts.Incoming), "contactverzoek", "contactverzoeken"), Hint: "Beantwoorden in de Inbox", Href: "/overleg/inbox#pvIn"})
 	}
 	var asks []struct {
 		ID         int64  `json:"id"`

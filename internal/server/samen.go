@@ -8,7 +8,7 @@ import (
 	"github.com/stronk-dev/akkoord/internal/store"
 )
 
-// "Nog eens samen spelen?" (store/samen.go, DESIGN §7.0.3). Everything acts
+// "Nog eens spelen?" (store/samen.go, DESIGN §7.0.3). Everything acts
 // for the signed-in person (the account), whichever band is in the URL.
 //
 //	PUT  /api/scene/events/{id}/samen/{member}          {tick?, hidden?}  my private tick; my own hint

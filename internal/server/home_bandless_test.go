@@ -353,7 +353,7 @@ func TestContactInboxWithoutBand(t *testing.T) {
 	found := false
 	for _, row := range start.Todo {
 		if row.Kind == "contact" {
-			found = row.Href == link && row.Hint == "Beantwoorden in Alle gesprekken"
+			found = row.Href == link && row.Hint == "Beantwoorden in de Inbox"
 		}
 	}
 	if !found {

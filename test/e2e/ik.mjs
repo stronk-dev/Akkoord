@@ -38,7 +38,7 @@ try {
     return row && row.left>=nav.right && row.width>=800 && row.right<=innerWidth+1`),
     'settings leave room for both the jump list and the active label, value and edit action');
   const groups = await A.ev(`return [...document.querySelectorAll('#ikJump a')].map(a=>a.querySelector('.jt').textContent).join(' | ')`);
-  check(groups === 'Jij in De Wolven | Weergave en muziek | Luisteren en diensten | Meldingen | Privacy | Account | Apparaten | Dit apparaat | Je gegevens en hulp | Ingrijpend', 'the groups in the designed order', groups);
+  check(groups === 'Jij in De Wolven | Weergave en muziek | Luisteren en diensten | Meldingen instellen | Privacy | Account | Apparaten | Dit apparaat | Je gegevens en hulp | Ingrijpend', 'the groups in the designed order', groups);
   check(await A.ev(`const r=document.querySelector('[data-row="f-theme"]');return r.querySelector('.srlab').textContent==='Thema'&&r.querySelector('.srv').textContent.length>0&&r.querySelector('[data-unfold]').textContent==='Wijzigen'&&r.querySelector('.sred').hidden`), 'a row: label, value in words, Wijzigen; the editor folded');
   await A.click('[data-unfold="f-theme"]');
   check(await A.until(`return !document.querySelector('[data-row="f-theme"] .sred').hidden&&!!document.querySelector('[data-set=theme][data-v=dark]').offsetWidth`), 'Wijzigen unfolds the control under the row');
@@ -88,7 +88,7 @@ try {
   // ---------- the bell: Meldingen instellen ----------
   await A.go('/b/de-wolven/liedjes');
   await A.click('#noticeBtn');
-  check(await A.until(`return document.getElementById('ntSettings')?.getAttribute('href')==='/ik/instellingen#meldingen'`), 'bell: Meldingen instellen at its foot');
+  check(await A.until(`const settings=document.getElementById('ntSettings');return settings?.textContent.trim()==='Meldingen instellen' && settings.getAttribute('href')==='/ik/instellingen#meldingen'`), 'bell: Meldingen instellen at its foot');
   await A.click('#ntSettings');
   check(await A.until(`return location.pathname.endsWith('/ik/instellingen')&&location.hash==='#meldingen'&&!document.getElementById('ikSettings').hidden&&document.getElementById('insp').hidden`), 'bell → Ik → Instellingen → Meldingen');
 

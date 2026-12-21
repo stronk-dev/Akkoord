@@ -28,7 +28,7 @@ function what(c: Closure): string {
       <li><b>Leden en invallers</b>: de band verdwijnt uit hun lijst. ${esc(t('own.closed'))}</li>
       <li><b>Aanhang</b> volgt de band niet meer. Ze lezen het in het aanhangkanaal zodra alle leden akkoord zijn.</li>
       ${spaces}
-      <li><b>Gesprekken</b> (1-op-1) en eigen berichten op een plein zijn van de persoon: iedereen houdt ze, ook wie in geen andere band speelt.</li>
+      <li><b>${t('talk.directs')}</b> (1-op-1) en eigen berichten op een plein zijn van de persoon: iedereen houdt ze, ook wie in geen andere band speelt.</li>
     </ul></details>`;
 }
 

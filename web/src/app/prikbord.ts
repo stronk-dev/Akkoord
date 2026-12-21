@@ -571,7 +571,7 @@ async function click(e: MouseEvent, main: HTMLElement) {
     }
     const r = await api<PairRes>('POST', `/api/prikbord/${p.id}/reactions/${(acc ?? ign)!.dataset.accept ?? ign!.dataset.ignore}`, acc ? { action: 'accept', mode } : { action: 'ignore' });
     if (!r.ok) { toast(r.j?.band_blocked ? 'Jullie bands hebben elkaar geblokkeerd.' : errMsg(r, 'Dat lukte niet.'), 5000, 'shake'); return }
-    if (acc) { toast(r.j.mode === 'pair' ? 'Jullie gesprek staat onder Overleg → Gesprekken, met de reactie als eerste bericht.' : 'Er is een ruimte geopend met de reactie als eerste bericht.', 5000, 'nod'); go(pairPath(r.j)); return }
+    if (acc) { toast(r.j.mode === 'pair' ? tx('chatlabels.react') : 'Er is een ruimte geopend met de reactie als eerste bericht.', 5000, 'nod'); go(pairPath(r.j)); return }
     toast('Laten liggen. Er is weer een plek vrij.', 3500);
     return reload();
   }
@@ -582,7 +582,7 @@ async function click(e: MouseEvent, main: HTMLElement) {
     if (!mode) return;
     const r = await api<PairRes>('POST', `/api/prikbord/${p.id}/interest/${ans.dataset.answer}`, { member: hat, mode });
     if (!r.ok) { toast(r.j?.band_blocked ? 'Jullie bands hebben elkaar geblokkeerd.' : errMsg(r, 'Dat lukte niet.'), 5000, 'shake'); return }
-    toast(r.j.mode === 'pair' ? 'Jullie hebben allebei interesse. Jullie gesprek staat onder Overleg → Gesprekken.' : 'Jullie hebben allebei interesse. Er is een ruimte geopend.', 5000, 'nod');
+    toast(r.j.mode === 'pair' ? tx('chatlabels.interest') : 'Jullie hebben allebei interesse. Er is een ruimte geopend.', 5000, 'nod');
     return reload();
   }
   if (more) {
