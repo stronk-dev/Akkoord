@@ -3,7 +3,7 @@
 import { fromChordPro, toChordPro, looksLikeChordPro } from '../song/chordpro.ts';
 import { parseSong } from '../song/parse.ts';
 import { NEW_SONG } from '../song/edit.ts';
-import { $, toast } from './core.ts';
+import { $, toast, laneChoices } from './core.ts';
 import { icon } from './icons.ts';
 
 const EXT = /\.(?:cho|chopro|chordpro|crd|pro)$/i;
@@ -27,7 +27,7 @@ export function bindChordProPaste(ta: HTMLTextAreaElement) {
         const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-cp]');
         if (!b) return;
         if (b.dataset.cp === 'yes' && pasted && ta.value.includes(pasted.trim())) {
-          ta.value = fromChordPro(pasted);
+          ta.value = fromChordPro(pasted,laneChoices().names);
           ta.dispatchEvent(new Event('input'));
           toast('Omgezet naar Akkoord-tekst.', 4000, 'nod');
         }
@@ -52,7 +52,7 @@ export function chordProButtons(): string {
 export function chordProAction(a: string | undefined, text: string, create: (body: string) => unknown): boolean {
   if (a === 'cpOut') {
     const name = (parseSong(text).title || 'liedje').replace(/[\\/:*?"<>|]+/g, '').trim() || 'liedje';
-    const url = URL.createObjectURL(new Blob([toChordPro(text)], { type: 'text/plain;charset=utf-8' }));
+    const url = URL.createObjectURL(new Blob([toChordPro(text,laneChoices().names)], { type: 'text/plain;charset=utf-8' }));
     const link = Object.assign(document.createElement('a'), { href: url, download: `${name}.cho` });
     document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
@@ -65,7 +65,7 @@ export function chordProAction(a: string | undefined, text: string, create: (bod
       if (!f) return;
       const body = await f.text();
       const cp = EXT.test(f.name) || looksLikeChordPro(body);
-      await create(cp ? fromChordPro(body) : body);
+      await create(cp ? fromChordPro(body,laneChoices().names) : body);
       toast(cp ? `${f.name} omgezet uit ChordPro.` : `${f.name} geopend.`, 4000, 'nod');
     };
     inp.click();

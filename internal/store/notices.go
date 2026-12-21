@@ -90,6 +90,9 @@ func (s *Store) addNotice(ctx context.Context, member int64, kind string, by int
 // same in every band, and also without one. kind: mention | reply | dm.
 // Nothing when acct muted the conversation.
 func (s *Store) addAccountNotice(ctx context.Context, acct int64, kind string, conv, msg int64) bool {
+	if kind == "first-post" || kind == "unanswered" {
+		return s.addForumPrompt(ctx, acct, kind, conv, msg)
+	}
 	if acct == 0 {
 		return false
 	}

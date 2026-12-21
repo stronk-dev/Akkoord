@@ -39,7 +39,7 @@ const sheetItem = (t, o = {}) => tap({ t, in: '.pop', sel: '[role=menuitem]' }, 
 const opmaak = [tap('#pLay', { vp: 1440 }), tap('.view.active .objhead .objtool', { vp: 390 })];
 const admTab = (k, label) => [tap(`#admTab-${k}`, { vp: 1440 }), pick('select[aria-label=Beheeronderdeel]', k, { vp: 390 })];
 // Past evenings live in Agenda → Geweest (K27, band leader's decision of 20 Dec 2026), next to Komend and
-// Maand: Agenda on a phone, the Planner (Maand) on the desk rail, then the Geweest tab. Each row opens its Erna.
+// Maand: Agenda on a phone, Agenda on the desk rail, then the Geweest tab. Each row opens its Erna.
 const sessions = [nav('agenda', { vp: 390 }), nav('planner', { vp: 1440 }), tap('.view.active [data-agseg=geweest]')];
 const lastEvening = tap('#gw .snPast a.snLine[href*="/afspraak/"]');
 // A song's takes panel in Opnames (K27): Liedjes → the song's row; its take opens from its name.
@@ -60,7 +60,8 @@ const grepen = [nav('oefenen'), tap('#prGrips')];
 // next, its set, and the line "Nog jouw antwoord" that points to each day sheet: Kom je? is
 // answered there only, U99a); Maand and Setlijsten are one tap away.
 const agenda = nav('agenda', { vp: 390 });
-const month = [nav('planner', { vp: 1440 }), agenda, tap('#vAgenda [data-agseg=maand]', { vp: 390 })];
+const upcoming = [agenda, nav('planner', { vp: 1440 })];
+const month = [...upcoming, tap('#vAgenda [data-agseg=maand]')];
 // The next gig's set: Setlijsten → the set at 1440; the first event's set in Komend on a phone.
 // In the page: the presence list in the top bar also names the set when a bandmate has it open.
 const nextSet = [nav('setlijsten', { vp: 1440 }), tap({ t: 'Live aan de kade', in: '.view.active', sel: '[data-id],button' }, { vp: 1440 }), agenda, tap('#agList .agset', { vp: 390 })];
@@ -142,12 +143,10 @@ export const JOURNEYS = c => {
     return { id, persona, freq, device, title, budget: BUDGET[freq], fold: ['daily', 'weekly', 'once'].includes(freq), ...o };
   };
   const day = d => `.pday[data-day="${d}"]`;
-  // An event's day sheet: the Planner's day at 1440, the event's row in Agenda → Komend on a phone.
-  const daySheet = (d, ev) => [nav('planner', { vp: 1440 }), tap(`${day(d)} [data-a=day]`, { vp: 1440 }), agenda, tap(`#agList [data-gig="${ev}"] .agwhen`, { vp: 390 })];
-  // Kom je? is answered on the day sheet only (U99a): its bar at every width, or the
-  // Planner grid's own quick cycle at 1440 (the same place). Komend only points there.
-  const answerGoal = `#inspB .plkom [data-ans=kan], ${day(prop)} [data-part=avond]`;
-  const askLine = [nav('planner', { vp: 1440 }), agenda, tap(`#agAsks [data-askday="${prop}"]`, { vp: 390 })];
+  // The date opens the appointment, the separate answer button opens the day sheet.
+  const daySheet = (_d, ev) => [...upcoming, tap(`#agList [data-gig="${ev}"] .aganswer`)];
+  const answerGoal = '#inspB .plkom [data-ans=kan]';
+  const askLine = [...upcoming, tap(`#agAsks [data-askday="${prop}"]`)];
   // The day sheet on a phone (U87): management sits behind ⋯ in Kom je? on top, one grouped sheet.
   const manage = tap('#inspB .plkom [data-a=manage]', { vp: 390, opener: true });
   return [
@@ -163,12 +162,12 @@ export const JOURNEYS = c => {
     J('lid-waits', 'lid', 'daily', 'phone', 'A glance between other things: what waits for me, without scrolling (J44)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Vandaag → the first tiles: Nu, then what is yours',
       steps: [nav('vandaag')], goal: '#jdTiles>[data-mine]' }),
     J('lid-which', 'lid', 'weekly', 'phone', 'Which days still need my answer? (U74, U99a)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Agenda → Nog jouw antwoord (one line on top); Agenda → Komend shows the same line',
-      steps: [nav('planner', { vp: 1440 }), agenda], goal: '#plAsk [data-askday], #agAsks [data-askday]' }),
+      steps: upcoming, goal: '#agAsks [data-askday]' }),
     J('lid-answer', 'lid', 'weekly', 'phone', 'Answer availability for a proposed rehearsal (U99a)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'the day sheet → Kom je?; Komend, Straks and the badge only point there', act: true,
       steps: askLine, goal: answerGoal,
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
     // U87: on a phone the day sheet opens on Kom je? with how the answers stand; the names follow under Wie kan er?.
-    J('lid-day-who', 'lid', 'weekly', 'phone', 'Look at a day and see who comes (U87)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 3, home: 'Agenda → the row → the day sheet (Kom je? on top)',
+    J('lid-day-who', 'lid', 'weekly', 'phone', 'Look at a day and see who comes (U87)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'rehearsal', momentBudget: 3, home: 'Agenda → the answer button → the day sheet (Kom je? on top)',
       steps: daySheet(prop, c.prop), goal: '#inspB .plwho dd',
       trigger: { kind: 'push', path: `/planner/${m}?event=${c.prop}` } }),
     // K47: the date is the page. Vandaag's next appointment (or its notice) opens /afspraak/{id}:
@@ -207,8 +206,11 @@ export const JOURNEYS = c => {
     J('lid-agenda-next', 'lid', 'weekly', 'phone', "What's next, and what's its set? (U85)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Agenda → Komend (phone); Vandaag → Straks',
       steps: [agenda, nav('vandaag', { vp: 1440 })], goal: '#agList .agrow .agset, #tStraks [data-setlist]' }),
     // J68: Komend scrolls inside its view down to the last date (the view is the one scroll owner under the header).
+    J('lid-agenda-date', 'lid', 'weekly', 'phone', 'Open an appointment from the upcoming dates', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Agenda → Komend → appointment',
+      steps: [...upcoming, tap(`#agList [data-gig="${c.prop}"] .agwhen`)], goal: '#vAfspraak.active .afphase' }),
     J('lid-agenda-last', 'lid', 'monthly', 'phone', 'How far ahead is the band booked: the last date in Komend (J68)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Agenda → Komend',
-      steps: [agenda, nav('planner', { vp: 1440 }), tap('.view.active [data-agseg=komend]', { vp: 1440 })], goal: '#agList > li:last-child .agwhen' }),
+      steps: upcoming, goal: '#agList > li:last-child .agwhen' }),
     J('lid-stage', 'lid', 'weekly', 'phone', 'Play the set on stage (Podium)', { gigDay: true, moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 1, home: 'Setlijst → Podium', act: true,
       steps: [...nextSet], alts: [[straksSet]], goal: '[data-a=playall]' }),
     // J57: on stage every song shows my part from its Bezetting ("Jij: Bas") and the grips for it; nothing to switch between songs.
@@ -306,9 +308,9 @@ export const JOURNEYS = c => {
       steps: [...sessions, lastEvening], alts: [[tap('#jdWrapUp [data-task=takes]')]], goal: '#vAfspraak [data-b=afronden] #rnCheck li a, .view.active [data-judge-night], .view.active [data-judge-key]' }),
     // K19: after the rehearsal its open agenda points move to the next confirmed rehearsal (never a proposal);
     // the session page's Samenvatting is open for a past rehearsal.
-    J('lid-carry', 'lid', 'weekly', 'phone', "Move last rehearsal's open agenda points to the next one (K19)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Agenda → Geweest → the rehearsal (its Erna) → Samenvatting → Naar volgende repetitie (K27)', act: true,
+    J('lid-carry', 'lid', 'weekly', 'phone', "Move last rehearsal's open agenda points to the next one (K19)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Agenda → Geweest → the rehearsal (its Erna) → Afronden → Naar volgende repetitie', act: true,
       // J40: Vandaag's Afronden row leads there too; the Afronden list may carry the open points itself.
-      steps: [...sessions, lastEvening], alts: [[tap('#jdWrapUp [data-task=notities]')]], goal: '#rnCheck [data-check-carry], #rSum [data-a=carry]',
+      steps: [...sessions, lastEvening], alts: [[tap('#jdWrapUp [data-task=notities]')]], goal: '#vAfspraak.active #rnCheck [data-check-carry]',
       trigger: { kind: 'the session page (already open)', path: `/repetitie/${c.demo.last}`, steps: [] } }),
     J('lid-wrapup-check', 'lid', 'weekly', 'phone', 'What is left to do for this session?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Nieuw: de avond van … (or Afronden) → the one Afronden list on Erna (U56 #15, K27 step 2)',
       prep: c.unheard, steps: [tap('#tTakes .tmain')], alts: [[tap('#jdWrapUp .snLatest')], [...sessions, lastEvening]], goal: '#vAfspraak [data-b=afronden] #rnCheck:not([hidden]) li' }),
@@ -481,6 +483,9 @@ export const JOURNEYS = c => {
     // Rare (UX §4ae, U70): a tab staff is written once per riff, while arranging a song.
     J('lid-tab-new', 'lid', 'rare', 'desk', 'Write a new tab staff in a grid (P32)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Song → Bewerken → Tab', act: true,
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#edTab')], goal: { t: 'Tab invoegen', in: 'dialog', sel: 'h2' } }),
+    J('lid-part-lane', 'lid', 'rare', 'desk', 'Choose who plays a new staff without splitting the song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken → Tab → Voor', act: true,
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pEdit', { opt: true }), tap('#edTab')], goal: '#tabEdit #tgPart',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pEdit', { opt: true }), tap('#edTab')] } }),
     J('lid-tab-read', 'lid', 'weekly', 'phone', 'Read a typed tab staff with clear strings on the sheet, the stage and the paper preview (P48)', { moment: 'hands-free', hands: 'none', eyes: 'chart', noise: 'stage', momentBudget: 0, home: 'Song (the sheet), Song → Podium',
       none: 'needs a song with a staff that has bars only at its ends; covered by layout.mjs: 0 taps from the song at 390 and 1440 (the sheet), 1 tap for the stage' }),
     J('lid-screen-flow', 'lid', 'weekly', 'desk', 'Read a short chart with a drawn staff and big grip diagrams on one screen, without blank bands (P51)', { moment: 'hands-free', hands: 'none', eyes: 'chart', noise: 'stage', momentBudget: 0, home: 'Song (the sheet in Scherm), Song → Podium',
@@ -579,6 +584,9 @@ export const JOURNEYS = c => {
     J('nob-cafe', 'zonderband', 'weekly', 'phone', 'Find the introduction topic as a new musician without a band', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 4, home: 'Scene → Pleinen → Café → Stel je voor',
       steps: [...pleinen, tap('#plJoined [data-kind=cafe] .grow>a'), T('Stel je voor', { in:'#plTopics', sel:'a' })], goal: '#tConv' }),
+    J('nob-firstpost', 'zonderband', 'rare', 'phone', 'Write an introduction in the Café without a band', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, home: 'Scene → Pleinen → Café → Stel je voor → Schrijven',
+      steps: [...pleinen, tap('#plJoined [data-kind=cafe] .grow>a'), T('Stel je voor', { in:'#plTopics', sel:'a' })], goal: '#tConv .cvf textarea[placeholder^="Ik ben"]' }),
     J('nob-plein-propose', 'zonderband', 'rare', 'phone', 'Propose a new forum as an independent musician', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, home: 'Scene → Pleinen → Plein voorstellen',
       steps: [...pleinen, tap('#plProposeBox summary')], goal: '#plPropose input[name=title]' }),
@@ -602,11 +610,15 @@ export const JOURNEYS = c => {
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap('#scPeriods [data-period=week]')], goal: `#scAgenda:has([data-period=week][aria-pressed=true]):has(#scDays [data-day="${gigDay}"]:enabled) #scList [data-ev="${c.demo.jam}"]` }),
     J('lid-spelen-vanavond', 'lid', 'weekly', 'phone', 'Find a jam tonight', { gigDay: true, moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Vanavond',
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap('#scPeriods [data-period=tonight]')], goal: `#scList [data-ev="${c.demo.jam}"]` }),
+    J('lid-vaste-avond', 'lid', 'monthly', 'phone', 'Follow a recurring jam without signing up for a date', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Vaste avonden → Volgen', act: true,
+      steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap('#scPeriods [data-period=series]')], goal: `#scList [data-series="${c.regularJam}"]` }),
     // SC16: the phone bar's third slot is the Scene for a lid (Oefenen for an invaller), so the daily look is one tap.
     J('lid-scene-open', 'lid', 'daily', 'phone', "What's new in the scene, on the sofa with my phone (SC16)", { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene in the bar (third slot) → Voor jou',
       steps: [nav('scene')], goal: '#scWeek a' }),
     J('lid-cafe-read', 'lid', 'daily', 'phone', 'Read what is new in the café and my pleinen', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene → Voor jou → Uit je pleinen → the topic (2)',
-      none: 'the café and topics come with SC02/SC03; the Scene itself is one tap from the bar (lid-scene-open)' }),
+      prep: c.cafeUnread, steps: [nav('scene'), tap(`#scForum a[href$="/scene/onderwerp/${c.cafePost}"]`)],
+      alts: [[nav('overleg'), tap(`#talkIndex a.unread[href$="/scene/onderwerp/${c.cafePost}"]`)]],
+      goal: { in: '#vScene', sel: '#tConv .cvm', t: 'Wie gaat er mee deze week' } }),
     J('lid-bar-swap', 'lid', 'rare', 'phone', 'Put Oefenen in the bar instead of the Scene (SC16)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Meer → Oefenen in de balk zetten (phone), or Ik → Instellingen → Weergave → In de balk op je telefoon', act: true,
       steps: inst('weergave', 'f-bar3'), goal: '[data-set=bar3][data-v=oefenen]' }), // Meer's one tap is checked in phonebar.mjs
     J('lid-prikbord', 'lid', 'monthly', 'desk', 'Post on the Prikbord', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Prikbord → Plaatsen', act: true,
@@ -676,11 +688,11 @@ export const JOURNEYS = c => {
     // and from Maand's "Nog te bevestigen" line on the desk, never behind ⋯.
     J('leider-confirm-date', 'leider', 'weekly', 'phone', 'Confirm a proposed date in one tap', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, budget: 2, act: true,
       home: 'Agenda → Komend: the row\'s Bevestigen; Maand: Nog te bevestigen',
-      steps: [agenda, nav('planner', { vp: 1440 })], goal: `#agList [data-confirm="${c.prop}"], #plConfirm [data-confirm-ev="${c.prop}"]` }),
+      steps: upcoming, goal: `#agList [data-confirm="${c.prop}"], #plConfirm [data-confirm-ev="${c.prop}"]` }),
     // Klopt nog (band leader, 20 Dec 2026): re-confirm your own answers before they go stale, always in sight on Komend.
     J('lid-still-right', 'lid', 'weekly', 'phone', 'My old answers: do they still hold?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, act: true,
       home: 'Agenda → Komend: Alles klopt nog on top, Klopt nog per row',
-      steps: [agenda, nav('planner', { vp: 1440 }), tap('#vPlan [data-agseg=komend]', { vp: 1440 })], goal: '#agStill [data-still-all]' }),
+      steps: upcoming, goal: '#agStill [data-still-all]' }),
     J('leider-confirm', 'leider', 'weekly', 'desk', 'Confirm a proposed rehearsal (U51: the decision tops the day sheet)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Agenda → the day → Bevestigen', act: true,
       // On a phone Bevestigen of a voorstel stays in Kom je? on top (band leader's decision, 19 Dec 2026).
       steps: daySheet(prop, c.prop), goal: { t: 'Bevestig', in: '#insp .pldecide,#inspB .plkom', sel: 'button' } }),
@@ -702,6 +714,12 @@ export const JOURNEYS = c => {
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), tap('#bLineup [data-lineup-band]')], goal: 'dialog.lued .luedl .luedr' }),
     J('leider-requests', 'leider', 'monthly', 'phone', 'Let in someone who asked to join', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Band → Leden → Wacht op jullie; Vandaag → Te doen (Beslissen)', act: true,
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], goal: '#wacht [data-allow], #approvals [data-approval]' }),
+    J('host-jam-night', 'leider', 'monthly', 'phone', 'In a loud room, see who plays now and next on each instrument', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 4,
+      home: 'Scene → Spelen → Open jam → Avondlijst',
+      steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap(`#scList [data-ev="${c.demo.jam}"]`), tap('#scNight summary')],
+      trigger: {kind: 'the jam already open', path: `/scene/${c.demo.jam}`, steps: [tap('#scNight summary')]},
+      goal: '#scNight[open] .nightrows' }),
     J('host-jam-repeat', 'leider', 'rare', 'desk', 'Plan a regular jam at home and check the dates before saving', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6,
       home: 'Scene → Agenda → Open jam → Organiseren → Herhalen',
@@ -719,7 +737,7 @@ export const JOURNEYS = c => {
     J('leider-ready-day', 'leider', 'weekly', 'phone', 'From "Klaar voor" to the gig\'s day: who still answers (U45)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Band → Overzicht → Klaar voor (above the fold at 390) → the Agenda day', act: true,
       steps: [nav('band')], goal: '#bReady a.tmain' }),
     // K24: Compleet waits for every lid, and for an invaller only on a date the band asked them for.
-    J('leider-complete', 'leider', 'weekly', 'phone', 'Is the gig at the end of the week complete? (K24)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Agenda → the row → the day sheet: Compleet, or who is not settled',
+    J('leider-complete', 'leider', 'weekly', 'phone', 'Is the gig at the end of the week complete? (K24)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Agenda → the answer button → the day sheet: Compleet, or who is not settled',
       steps: daySheet(gigDay, c.demo.jam), goal: '#inspB .plpart :is(.plok,.plwho)',
       trigger: { kind: 'push', path: gig } }),
     J('leider-links', 'leider', 'rare', 'desk', 'Revoke an invite link', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Leden → Links en zoeken', act: true,
@@ -828,7 +846,7 @@ export const JOURNEYS = c => {
     J('inv-until', 'invaller', 'rare', 'desk', 'Until when am I in this band?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Band → Leden (my row); Ik Mijn bands tile',
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' })], alts: [[...ik], [nav('vandaag')]], goal: see('t/m', { in: '.view.active' }) }),
     J('inv-which', 'invaller', 'weekly', 'desk', 'Where do I still need to fill in? (U74, U99a)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Agenda → Nog jouw antwoord → the day sheet → Kom je?', act: true,
-      steps: [nav('planner', { vp: 1440 }), tap('#plAsk [data-askday]', { vp: 1440 }), agenda, tap('#agAsks [data-askday]', { vp: 390 })], goal: '#inspB .plkom [data-ans=kan]' }),
+      steps: [...upcoming, tap('#agAsks [data-askday]')], goal: '#inspB .plkom [data-ans=kan]' }),
     J('inv-answer', 'invaller', 'weekly', 'phone', 'Answer availability (U99a)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'the day sheet → Kom je?', act: true,
       steps: askLine, goal: answerGoal }),
     // U99a: a newcomer's Begin hier row only points; the day sheet shows what is asked and who comes.
@@ -860,6 +878,9 @@ export const JOURNEYS = c => {
       steps: [tap('#bandBtn')], goal: { t: 'niet meer volgen', in: '.pop', sel: '[role=menuitem],button' } }),
 
     // ---------------- a new member (Kees, just joined as lid) ----------------
+    J('new-tour', 'nieuw', 'once', 'phone', 'Find the optional tour of the band workspace', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 1, home: 'Vandaag → Begin hier → Rondleiding',
+      steps: [tap('#jdBegin [data-tour-start]')], goal: '#appTour[data-step=songs] [data-next]' }),
     J('new-first', 'nieuw', 'once', 'phone', 'First visit: what do I do first?', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Begin hier (first week and recovery), Voor jou (inloggen zonder dit apparaat)',
       steps: [], goal: '#jdBegin .trow' }),
     // K54: stolen phone, back in tonight with a new invite: the earlier account comes back with
@@ -1034,6 +1055,11 @@ export const JOURNEYS = c => {
     J('lid-plein', 'lid', 'daily', 'phone', 'Read what is said in a plein', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Scene → Pleinen → the plein',
       steps: [...pleinen, utrechtPlein], goal: see('PA te leen', { in: '#tConv', sel: 'p,div,span' }) }),
     // SC01: the pleinen are the Scene's forum (a tab), no longer in Overleg's side list.
+    J('mod-topic', 'moderator', 'monthly', 'phone', 'Explain why I am closing an answered question', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3,
+      home: 'Scene → Pleinen → the topic → Op slot', goal: '#plModerate input[name=reason]',
+      steps: [...pleinen, utrechtPlein, tap('#plTopics a'), tap('#plTopicMenu'), T('^Op slot', { in: '.ctx', sel: 'button' })],
+      trigger: { kind: 'the open topic', path: `/scene/onderwerp/${c.topic}`, steps: [tap('#plTopicMenu'), T('^Op slot', { in: '.ctx', sel: 'button' })] } }),
     J('mod-plein', 'moderator', 'weekly', 'desk', 'Open the plein I moderate', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Scene → Pleinen',
       steps: [...pleinen], goal: see('Utrecht', { in: '.view.active' }) }),
     // U56 #20: the pleinen's quiet hours and weekly overview moved from the pleinen list to Instellingen.
@@ -1044,8 +1070,10 @@ export const JOURNEYS = c => {
     ].map(([id,title,field]) => J(id, 'leider', 'monthly', 'desk', title, {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4,
       home: 'Agenda → Komend → confirmed gig → Laten weten', trigger: promoTrigger,
-      steps: [agenda, nav('planner', { vp: 1440 }), tap('#vPlan [data-agseg=komend]', { vp: 1440 }),
-        tap(`#agList [data-gig="${c.announcedGig}"] .agwhen`), promoSheet],
+      steps: [...upcoming,
+        tap(`#agList [data-gig="${c.announcedGig}"] .agwhen`),
+        tap('#vAfspraak.active .objtool[aria-label="Laten weten"]', { vp: 390 }),
+        tap(`#vAfspraak.active [data-a=announce][data-id="${c.announcedGig}"]`, { vp: 1440 })],
       goal: `#gigAnnounce [name=${field}]` })),
     J('mod-rust', 'moderator', 'rare', 'desk', 'Quiet hours for the pleinen', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Ik → Instellingen → Meldingen',
       steps: inst('meldingen', 'pleinrust'), goal: '#plPrefs' }),

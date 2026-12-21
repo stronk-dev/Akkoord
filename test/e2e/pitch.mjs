@@ -181,6 +181,8 @@ try {
   await A.click('#pitchDialog [data-key-step="1"]');
   await A.click('#pitchDialog [data-close-pitch]');
   await A.size(1440,900);
+  check(await A.until(`return document.querySelector('#pages .ak-c')?.textContent==='B'`),
+    'closing the key editor restores the chosen practice key before entering a set');
   const stageSet=(await request(A,'POST','/api/setlists',{name:'Op de repetitie',items:[{song:song.id,transpose:0}]})).json;
   await A.go('/setlijsten/'+stageSet.id);
   await A.until("return !!document.querySelector('#lMain [data-a=playall]')");
@@ -194,7 +196,8 @@ try {
   await A.click('#pitchDialog [data-close-pitch]');
   check(await A.until("return /^(Bb|A#)$/.test(stage.querySelector('.ak-c')?.textContent)"),'temporary stage shift changes the chart');
   await tone(A,130,'stage shift moves the speaker by the same semitone');
-  check((await get(A,'/api/songs/'+song.id+'/myview')).json.semis===2,'stage shift leaves practice key intact');
+  const practiceView = (await get(A,'/api/songs/'+song.id+'/myview')).json;
+  check(practiceView.semis===2,'stage shift leaves practice key intact', practiceView);
   const linked=(await request(A,'POST','/api/songs',{body:'Title: Luisterbron\nLink: https://www.youtube.com/watch?v=Example_123\n\n[Intro]\nG D\n'})).json;
   const set=(await request(A,'POST','/api/setlists',{name:'Op het podium',items:[{song:song.id,transpose:-2,capo:1},{song:linked.id}]})).json;
   await A.go('/setlijsten/'+set.id);
