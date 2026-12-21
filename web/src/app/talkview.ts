@@ -852,7 +852,6 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   connect: n => `<b>${esc(n.band)}</b> ${n.state === 'accepted' ? 'is nu met jullie verbonden' : n.state === 'declined' ? 'wil (nu) geen contact' : 'wil contact met jullie band'}`,
   space: n => `<b>${esc(n.band)}</b> doet mee in ${esc(n.space_name || 'een ruimte')}`,
   judge: n => `Takes beoordelen (${n.count ?? 0}) · ${esc(n.day ?? '')}`,
-  takes: n => `<b>${esc(n.by)}</b> publiceerde ${n.count ?? 0} ${n.count === 1 ? 'take' : 'takes'}${n.rec_name ? ` van ${esc(n.rec_name)}` : n.day ? ` van ${esc(n.day)}` : ''}`,
   comment: n => `<b>${esc(n.by)}</b> reageerde op ${esc(n.rec_name || 'een take')} die je volgt`,
   plan: n => n.what === 'ending'
     ? `<b>Jullie plan loopt nog tot en met ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) : '')}</b>. Daarna werkt alles nog even; verlengen kan de beheerder.`
@@ -943,7 +942,7 @@ NOTICE_TEXT['scene-server'] = n => {
   }
   return '<b>Beheer</b>: de server vraagt iets van je';
 };
-const NOTICE_ICON: Record<string, string> = { 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list' };
+const NOTICE_ICON: Record<string, string> = { 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');
@@ -975,7 +974,7 @@ async function openNotices() {
   notices = r.j;
   b.innerHTML = `<div class="row"><span class="sp"></span>${notices.some(n => !n.read) ? '<button class="sm" data-a="allread">Alles gelezen</button>' : ''}</div>
     <ul class="ntl">${notices.map(n => `<li><button class="${n.read ? '' : 'unread'}" data-n="${n.id}">${icon(NOTICE_ICON[n.kind] ?? 'bell')}<span>${(NOTICE_TEXT[n.kind] ?? (() => 'Melding'))(n)}</span>
-      <span class="small">${n.home_slug && n.home_slug !== band() ? `<span class="ntband">${esc(n.home)}</span> · ` : ''}${n.excerpt ? `“${esc(n.excerpt)}” · ` : ''}${esc(ago(Date.now() - n.at))}</span></button>${creditAnswer(n)}${unfollowHtml(n)}</li>`).join('') || '<li class="small">Geen meldingen. Hier komt het als iemand je noemt, je antwoordt, je een bericht stuurt, iets deelt, een optreden verzet, takes publiceert, op een take reageert die je volgt of contact vraagt.</li>'}</ul>
+      <span class="small">${n.home_slug && n.home_slug !== band() ? `<span class="ntband">${esc(n.home)}</span> · ` : ''}${n.excerpt ? `“${esc(n.excerpt)}” · ` : ''}${esc(ago(Date.now() - n.at))}</span></button>${creditAnswer(n)}${unfollowHtml(n)}</li>`).join('') || '<li class="small">Geen meldingen. Hier komt het als iemand je noemt, je antwoordt, je een bericht stuurt, iets deelt, een optreden verzet, op een take reageert die je volgt of contact vraagt.</li>'}</ul>
     <p class="ntfoot"><a href="/ik/instellingen#meldingen" id="ntSettings">${icon('sliders')} Meldingen instellen</a></p>`;
   b.onclick = async e => {
     const t = e.target as HTMLElement;

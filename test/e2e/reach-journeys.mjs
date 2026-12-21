@@ -86,11 +86,11 @@ const bassQuestion = [tap('#srchBtn'), type('#srch input', 'Snaren voor de bas',
 const inst = (group, row) => [...who, menu('Instellingen'), tap(`[data-jump="${group}"]`), ...(row ? [tap(`[data-unfold="${row}"]`)] : [])];
 const who = [tap('#whoBtn')];
 const bell = { kind: 'bell', path: '/liedjes', steps: [tap('#noticeBtn')] };
-// From the start page (U70): Straks links to the next event's setlist; Nieuw om te horen opens the newest recording.
+// From the start page (U70): Straks links to the next event's setlist; Gemist opens a new recording on the evening strip.
 const straksSet = tap('#tStraks [data-setlist]');
 // A page-turn pedal on Podium (PageDown), pressed until the page shows what `until` checks.
 const pedalTo = (until, max = 12) => ({ op: 'press', key: 'PageDown', input: 'pedal', until, max });
-const newRec = tap('#tTakes .tmain');
+const newRec = tap('#jdCatchup [data-news=recording][href^="/afspraak/"]');
 // A Liedjes row's takes ("2 takes"): a tap opens the song with its takes in Bronnen (J40).
 const rowTakes = id => `#sList [data-k="b${id}"] [data-takes]`;
 // Leading on Podium: the band's chunk moved on (or the next song came).
@@ -373,6 +373,14 @@ export const JOURNEYS = c => {
       steps: [nav('overleg'), T('^Algemeen$', { in: '#talkIndex', sel: 'b' }), tap('#tMute')], goal: { t: '^Stil', in: '.pop', sel: '[role=menuitem]' } }),
     J('lid-missed', 'lid', 'weekly', 'phone', 'What changed since I was last here?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Wat heb ik gemist?',
       steps: [nav('vandaag')], goal: '#jdCatchup .jdrow, #jdCatchup p' }),
+    J('lid-missed-topic', 'lid', 'weekly', 'phone', 'Find the new discussion of a song I play without a mention', {
+      moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:2, home:'Vandaag → Wat heb ik gemist? → onderwerp',
+      steps:[tap(`#jdCatchup [data-news=topic][href="/overleg/${c.songTopic}"]`)],
+      goal:{ in:'#tConv', sel:'.cvm', t:'Wie geeft het teken voor het slot' } }),
+    J('lid-missed-take', 'lid', 'weekly', 'phone', 'Open the new take at the exact place in its evening', {
+      moment:'one-hand', hands:'one', eyes:'screen', noise:'rehearsal', momentBudget:1, home:'Vandaag → Wat heb ik gemist? → nieuwe take',
+      prep:c.newTake, steps:[tap(`#jdCatchup [data-news=recording][href$="take=${c.take}"]`)],
+      goal:`#vAfspraak .af-strook .sk-b.sk-on[data-strook-play="take:${c.take}"]` }),
     J('lid-wrapup', 'lid', 'weekly', 'desk', 'Wrap up the rehearsal: rate the takes', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Vandaag → Afronden; the session page\'s Afronden checklist (U56 #15)', act: true,
       // J40: Vandaag's Afronden box (its home) leads to the takes, without Meer on a phone.
       steps: [...sessions, lastEvening], alts: [[tap('#jdWrapUp [data-task=takes]')]], goal: '#vAfspraak [data-b=afronden] #rnCheck li a, .view.active [data-judge-night], .view.active [data-judge-key]' }),
@@ -382,8 +390,8 @@ export const JOURNEYS = c => {
       // J40: Vandaag's Afronden row leads there too; the Afronden list may carry the open points itself.
       steps: [...sessions, lastEvening], alts: [[tap('#jdWrapUp [data-task=notities]')]], goal: '#vAfspraak.active #rnCheck [data-check-carry]',
       trigger: { kind: 'the session page (already open)', path: `/repetitie/${c.demo.last}`, steps: [] } }),
-    J('lid-wrapup-check', 'lid', 'weekly', 'phone', 'What is left to do for this session?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Nieuw: de avond van … (or Afronden) → the one Afronden list on Erna (U56 #15, K27 step 2)',
-      prep: c.unheard, steps: [tap('#tTakes .tmain')], alts: [[tap('#jdWrapUp .snLatest')], [...sessions, lastEvening]], goal: '#vAfspraak [data-b=afronden] #rnCheck:not([hidden]) li' }),
+    J('lid-wrapup-check', 'lid', 'weekly', 'phone', 'What is left to do for this session?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Vandaag → Wat heb ik gemist? → opname (or Afronden) → the one Afronden list on Erna (U56 #15, K27 step 2)',
+      prep: c.unheard, steps: [newRec], alts: [[tap('#jdWrapUp .snLatest')], [...sessions, lastEvening]], goal: '#vAfspraak [data-b=afronden] #rnCheck:not([hidden]) li' }),
     J('lid-lately', 'lid', 'weekly', 'phone', 'What did we do lately?', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Agenda → Geweest: every evening newest first by month, with what was captured (K27, 20 Dec)',
       steps: sessions, goal: '#gw .snPast .snLine' }),
     // K27 journey F: a band that never records finds its past in 2 taps at 390: every evening is a normal row.
@@ -411,11 +419,11 @@ export const JOURNEYS = c => {
       home: 'Agenda → Geweest → the studio day → Erna: the studio card (K27, 20 Dec)',
       steps: [...sessions, tap(`#gw .snPast a.snLine[href*="/afspraak/${c.studio}"]`)], goal: '#vAfspraak [data-b=studio] [data-studio-play]' }),
     // K27 moment 1 and 5: "how did the bridge sound on Thursday": the evening as a strip, a tap on the block plays it.
-    J('lid-evening-strip', 'lid', 'weekly', 'phone', 'Hear one song of last rehearsal from its evening strip (K27)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Vandaag → Nieuw: de avond van … → the song\'s block in the avondstrook (one tap plays it)', act: true,
-      prep: c.unheard, steps: [tap('#tTakes .tmain')], alts: [[...sessions, lastEvening]], goal: '#vAfspraak .af-strook .sk-b[data-strook-play]' }),
+    J('lid-evening-strip', 'lid', 'weekly', 'phone', 'Hear one song of last rehearsal from its evening strip (K27)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, home: 'Vandaag → Wat heb ik gemist? → opname → the song\'s block in the avondstrook (one tap plays it)', act: true,
+      prep: c.unheard, steps: [newRec], alts: [[...sessions, lastEvening]], goal: '#vAfspraak .af-strook .sk-b[data-strook-play]' }),
     J('lid-new-take', 'lid', 'weekly', 'phone', 'What is new to hear, and play it in place', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Opnames → Liedjes: the song with a new dot → its takes with waveform and rating (U56 #13, K27)',
       prep: c.unheard, steps: songTakes(), alts: [[newRec]],
-      // In place: a take line's play, or the newest recording's own player on its night page (Nieuw om te horen).
+      // In place: a take line's play, or the newest recording's own player on its night page (Gemist).
       goal: '.sRecs .sr-t .rl-play,.view.active #rPlay,.view.active [data-a=cplay],#vAfspraak .af-strook .sk-b.sk-on' }),
     // K27, moment 3 (desk): "that good take from October": one search with the month lands on the song's growth line, the take of that month chosen.
     J('lid-take-october', 'lid', 'weekly', 'desk', 'Find that good take from October (K27)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Opnames → search "zomerregen okt" → the growth line, the dot of that month chosen', act: true,

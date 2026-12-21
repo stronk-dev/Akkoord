@@ -11,7 +11,6 @@ type noticeDoc struct {
 	Kind      string
 	Read      bool
 	By        string
-	Batch     int64
 	Count     int
 	Recording int64
 	RecName   string `json:"rec_name"`
@@ -32,9 +31,8 @@ func notices(t *testing.T, c *client, kind string) []noticeDoc {
 	return out
 }
 
-// TAKES Q1/Q2: publishing makes one sessie (batch) per source: one notice
-// for the band, one digest card in Algemeen, unread counted per batch, and
-// nothing in any of it about the source.
+// One sessie per source, one optional digest in Algemeen and one row
+// per shared take in Gemist. None of these may identify the source.
 func TestTakeSessions(t *testing.T) {
 	f := newTakeFixture(t)
 	a, b, c := f.a, f.b, f.c
@@ -74,8 +72,35 @@ func TestTakeSessions(t *testing.T) {
 		}
 	}
 
-	// One notice per batch, for everyone but the uploader.
-	if ns := notices(t, b, "takes"); len(ns) != 1 || ns[0].Count != 2 || ns[0].Batch != batch || ns[0].By != "Anna" || ns[0].Recording != t1 {
+	shared := func(wantIDs ...int64) {
+		t.Helper()
+		var out struct {
+			Items []struct {
+				Recording int64
+				Take      bool
+			}
+		}
+		want(t, b.do("GET", "/api/catchup", nil, &out), 200)
+		counts := map[int64]int{}
+		for _, it := range out.Items {
+			if it.Recording != 0 {
+				if !it.Take {
+					t.Fatalf("expected a take: %+v", it)
+				}
+				counts[it.Recording]++
+			}
+		}
+		if len(counts) != len(wantIDs) {
+			t.Fatalf("unexpected listening rows: %v", counts)
+		}
+		for _, id := range wantIDs {
+			if counts[id] != 1 {
+				t.Fatalf("take %d in %v", id, counts)
+			}
+		}
+	}
+	shared(t1, t2)
+	if ns := notices(t, b, "takes"); len(ns) != 0 {
 		t.Fatalf("Bas's notices %+v", ns)
 	}
 	if ns := notices(t, a, "takes"); len(ns) != 0 {
@@ -122,7 +147,9 @@ func TestTakeSessions(t *testing.T) {
 	f.chapter(1)["omit"] = false
 	f.save(t)
 	f.publish(t)
-	if ns := notices(t, b, "takes"); len(ns) != 1 || ns[0].Count != 3 {
+	t3 := f.takes(t)[f.src.Chapters[1].ID].Take
+	shared(t1, t2, t3)
+	if ns := notices(t, b, "takes"); len(ns) != 0 {
 		t.Fatalf("after adding a song %+v", ns)
 	}
 	if cards := digest(); len(cards) != 1 || len(cards[0]["takes"].([]any)) != 3 {
@@ -139,9 +166,11 @@ func TestTakeSessions(t *testing.T) {
 	if b.do("GET", "/api/recordings/unread", nil, &un); un.Count != 0 {
 		t.Fatalf("unread = %d after opening the sessie", un.Count)
 	}
-	if ns := notices(t, b, "takes"); len(ns) != 1 || !ns[0].Read {
+	if ns := notices(t, b, "takes"); len(ns) != 0 {
 		t.Fatalf("notice after opening %+v", ns)
 	}
+
+	shared(t1, t2, t3) // listening does not acknowledge the independent catch-up receipt
 
 	// The source itself (Anna's private round) is no sessie and no card for anyone.
 	var sb struct{ Night string }
@@ -157,7 +186,7 @@ func TestTakeSessions(t *testing.T) {
 	}
 }
 
-// Without "post" (or with post false) the sessie stays out of Algemeen; the notice still goes.
+// Without a post, only Gemist carries the news.
 func TestTakeSessionNoDigest(t *testing.T) {
 	f := newTakeFixture(t)
 	if code := f.a.do("POST", f.path+"/publish", map[string]any{"rev": f.src.Rev, "post": false}, nil); code != 200 {
@@ -174,7 +203,7 @@ func TestTakeSessionNoDigest(t *testing.T) {
 			t.Fatalf("a digest without asking: %+v", m)
 		}
 	}
-	if ns := notices(t, f.b, "takes"); len(ns) != 1 {
+	if ns := notices(t, f.b, "takes"); len(ns) != 0 {
 		t.Fatalf("notices %+v", ns)
 	}
 }
