@@ -87,7 +87,8 @@ import { parseSong, arranged } from '../song/parse.ts';
 import { originOf, ORIGIN_NL, originPicker, kindOfOrigin, ORIGIN_KINDS, type Origin } from './tracks.ts';
 import { openKnip, KNIP_CSS } from './knip.ts';
 import { openSource } from './follow.ts';
-import { closeInspector, menu, modal } from './core.ts';
+import { contextActions } from './context.ts';
+import { closeInspector, menu, modal, onCtx } from './core.ts';
 import type { Overview, OverviewRequest, OvTake, OvLoose, OvWhole } from './recsongs.ts';
 import { choose } from './choose.ts';
 import { openThread } from './overleg.ts';
@@ -2698,14 +2699,27 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     toast(h.r.master ? 'Gekozen als master.' : 'Geen master meer.', 3000, h.r.master ? 'nod' : undefined);
     draw();
   };
-  const moreMenu = (h: Hit, anchor: HTMLElement) => {
+  const takeItems = (h: Hit) => {
     const items: CtxItem[] = [];
     if (h.r.take) items.push({ label: 'Knip aanpassen', icon: 'scissors', hint: 'Begin of eind van deze take verschuiven', run: () => { void openKnip({ id: h.r.id, name: chName(h.c).title || songTitle(songId), day: h.r.day }, { browser: renderTakeInBrowser, done: () => { libChanged(); listAt = 0; draw() } }) } });
     items.push({ label: 'Meespelen', icon: 'metro', run: () => along(h) });
     items.push({ label: 'Naar de herkomst', icon: 'calendar', run: () => nav(herkomst(h)) });
     if (canMaster(h)) items.push({ label: h.r.master ? 'Geen master meer' : 'Als master', icon: 'flag', run: () => { void setMaster(h) } });
-    menu(anchor, items, 'Meer bij deze take', 'end');
+    return items;
   };
+  onCtx(box, t => {
+    if (t.closest('a')) return null;
+    const row = t.closest<HTMLElement>('.sr-t[data-k]');
+    const h = row && hits.find(x => key(x) === row.dataset.k);
+    if (!row || !h) return null;
+    return [
+      ...contextActions(row, [
+        ['[data-rp]', on(h) ? 'Pauze' : 'Afspelen', on(h) ? 'pause' : 'play'],
+        ['.sr-o', 'Opname openen', 'open'],
+      ]),
+      ...takeItems(h),
+    ];
+  }, 'Take', { sheet: true });
   const at = (k: string) => hits.findIndex(h => key(h) === k);
   // The night (sessie) a version comes from: the same key as the library's (store.NightKey).
   const on = (h: Hit) => { const p = P.playing(); return p?.id === h.r.id && P.isPlaying() && P.pos() >= h.c.start - 0.5 && P.pos() <= h.c.end };
@@ -2839,7 +2853,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     if (g) {
       const h = g.dataset.rm ? hits[+g.dataset.rm] : all.find(x => key(x) === (g.dataset.gplay ?? g.dataset.gmee ?? g.dataset.gab));
       if (!h) return;
-      if (g.dataset.rm) { moreMenu(h, g); return }
+      if (g.dataset.rm) { menu(g, takeItems(h), 'Meer bij deze take', 'end'); return }
       if (g.dataset.gmee) { along(h); return }
       if (g.dataset.gab) { const k = key(h); ab = ab.includes(k) ? ab.filter(x => x !== k) : [...ab, k].slice(-2); draw(); return }
       if (on(h)) { P.pause(); return }

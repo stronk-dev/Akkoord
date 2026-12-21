@@ -891,6 +891,7 @@ export function initEditor(h: EditorHooks) {
   // Right click on a chord over a lyric: move, rename, remove, Uitlijnen (songs.ts builds the menu), insert a bar.
   // On a bar: move or remove it; on a header: start a line earlier or later; on an empty spot of a chord line: a bar there.
   ta.addEventListener('contextmenu', e => {
+    if (ta.selectionStart !== ta.selectionEnd) return; // the native menu owns a selection
     // A finger held on a chord, bar or header picks it up; its release opens the menu (sheetdrag.ts does the same).
     if (Date.now() < touchMenuUntil && drag?.touch) { e.preventDefault(); return }
     closePop();
