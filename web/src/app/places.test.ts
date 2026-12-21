@@ -1,4 +1,6 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { useLanguage } from './i18n.ts';
 import assert from 'node:assert/strict';
 import { placeHits, preferredHit, registerPlaces } from './places.ts';
 
@@ -44,4 +46,28 @@ test('returning members can find the account recovery row by its name', () => {
   const [hit] = placeHits('Ik had al een account');
   assert.equal(hit?.href, '/ik/account');
   assert.equal(hit?.at, '[data-row=return]');
+});
+
+test('band searches keep both the translated setting path and the original Dutch keyword', () => {
+  try {
+    for (const lang of ['en', 'de', 'fr'] as const) {
+      const c = JSON.parse(readFileSync(new URL('../../i18n/' + lang + '.json', import.meta.url), 'utf8'));
+      useLanguage(lang, c);
+      const settings = c['rail.band'] + ' → ' + c['menu.settings'];
+      for (const [label, dutch, path, where] of [
+        ['bandtab.pot', 'Pot', '/band/pot', c['rail.band']],
+        ['bandset.plan', 'Plan en gebruik', '/band/instellingen#plan', settings],
+        ['bandset.name', 'Bandnaam', '/band/instellingen#bandnaam', settings],
+        ['bandset.admit', 'Wie laat iemand toe', '/band/instellingen#nieuweLeden', settings + ' → ' + c['bandset.access']],
+        ['bandset.close', 'Band opheffen', '/band/instellingen#opheffen', settings + ' → ' + c['set.gIngrijpend']],
+      ]) {
+        for (const query of [c[label], dutch]) {
+          const hit = placeHits(query).find(h => h.href === path);
+          assert.equal(hit?.title, c[label], lang + ' ' + query);
+          assert.equal(hit?.where, where);
+        }
+      }
+      assert.ok(c['plans.grace'].includes(settings + ' → ' + c['bandset.plan']));
+    }
+  } finally { useLanguage('nl', null) }
 });
