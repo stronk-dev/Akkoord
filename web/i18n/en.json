@@ -2454,6 +2454,8 @@
   "agenda.elsewhere": "elsewhere: {fx}",
   "agenda.thisWeek": "This week",
   "agenda.nextWeek": "Next week",
+  "agenda.weeksBack": "Earlier weeks",
+  "agenda.weeksNext": "Later weeks",
   "agenda.rhythm": "Band rhythm · one week per bar",
   "agenda.rest": "Rest",
   "agenda.planRest": "Plan a rehearsal on {day}",

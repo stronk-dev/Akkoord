@@ -80,7 +80,11 @@ export function deMaat(plan: UpcomingPlan & { events?: DateNote[] }, o: Options)
       ${now ? `<span class="dmCursor" style="--beat:${beat(o.today) / 6}">${staffSvg(12, 50, t('agenda.today'), playhead(6,7,48))}</span>` : ''}
       ${events.length ? events.map((e, n) => note(e, widths[n] ? (beats[n] - edges[n]) / widths[n] : .5)).join('') : rest(monday, gig)}</li>`;
   });
-  return `<ol class="deMaat" role="list" data-motion="${motion()}" aria-label="${esc(t('agenda.rhythm'))}">${weeks.join('')}</ol>`;
+  return `<div class="dmRow">
+    <button class="dmBack" hidden type="button" ${label(t('agenda.weeksBack'))}>‹</button>
+    <ol class="deMaat" role="list" data-motion="${motion()}" aria-label="${esc(t('agenda.rhythm'))}">${weeks.join('')}</ol>
+    <button class="dmNext" hidden type="button" ${label(t('agenda.weeksNext'))}>›</button>
+  </div>`;
 }
 
 // Centre the present in the swipeable window. Do not scroll the page.
@@ -98,22 +102,52 @@ export function positionMaat(box: HTMLElement, offset?: number) {
     }
     return now.offsetLeft - (strip.clientWidth - now.offsetWidth) / 2;
   };
-  strip.scrollLeft = offset ?? centre();
-  // A saved pixel offset still works after a live update. Changing between
-  // eight and sixteen weeks moves today to a different position in the strip.
-  let width = strip.clientWidth;
+  const row = strip.parentElement!;
+  const back = row.querySelector<HTMLButtonElement>('.dmBack')!;
+  const next = row.querySelector<HTMLButtonElement>('.dmNext')!;
+  const edges = () => {
+    back.disabled = strip.scrollLeft <= 0;
+    next.disabled = strip.scrollWidth - strip.clientWidth - strip.scrollLeft <= 1;
+  };
+  const page = (direction: number) => {
+    // One target of overlap lets a clipped edge note come fully into view.
+    strip.scrollLeft += direction * Math.max(44, strip.clientWidth - 44);
+    edges();
+  };
+  back.onclick = () => page(-1);
+  next.onclick = () => page(1);
+  strip.onscroll = edges;
+  strip.onkeydown = e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    page(e.key === 'ArrowLeft' ? -1 : 1);
+  };
+  let width = row.clientWidth;
+  const arrange = (saved?: number) => {
+    // Measure the full row first, before reserving room for both buttons.
+    back.hidden = next.hidden = true;
+    const fits = strip.scrollWidth <= strip.clientWidth;
+    back.hidden = next.hidden = fits;
+    strip.tabIndex = fits ? -1 : 0;
+    strip.scrollLeft = saved ?? centre();
+    edges();
+  };
+  arrange(offset);
   const sizing = new ResizeObserver(() => {
     if (!strip.isConnected) { sizing.disconnect(); return }
-    if (strip.clientWidth && strip.clientWidth !== width) {
-      width = strip.clientWidth;
-      strip.scrollLeft = centre();
+    if (row.clientWidth && row.clientWidth !== width) {
+      width = row.clientWidth;
+      arrange();
     }
   });
-  sizing.observe(strip);
+  sizing.observe(row);
 }
 
 const css = `
-.deMaat{position:relative;display:flex;list-style:none;padding:0;margin:0 0 8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;max-width:100%;font-size:11px;text-align:center;font-variant-numeric:tabular-nums}
+.dmRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;margin-bottom:8px;min-width:0}
+.dmRow>button{width:44px;height:44px;font-size:24px;padding:0;justify-content:center;border:none;background:none}
+.dmRow>.dmNext{grid-column:3}
+.deMaat{grid-column:2;position:relative;display:flex;list-style:none;padding:0;margin:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;max-width:100%;font-size:11px;text-align:center;font-variant-numeric:tabular-nums}
 .dmWeek{position:relative;display:grid;min-width:0;grid-template-rows:18px 78px;flex:1 0 max(60px,44px * var(--slots));background:linear-gradient(to bottom,transparent 47px,var(--st-line) 47px 49px,transparent 49px)}
 .dmWeek:before{content:'';position:absolute;top:38px;left:0;height:20px;border-left:1px solid var(--st-mut)}
 .dmWeek time{grid-column:1/-1;color:var(--st-mut);white-space:nowrap;line-height:18px}

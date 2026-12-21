@@ -2497,6 +2497,8 @@
   "agenda.elsewhere": "ailleurs : {fx}",
   "agenda.thisWeek": "Cette semaine",
   "agenda.nextWeek": "La semaine prochaine",
+  "agenda.weeksBack": "Semaines précédentes",
+  "agenda.weeksNext": "Semaines suivantes",
   "agenda.rhythm": "Rythme du groupe · une semaine par mesure",
   "agenda.rest": "Silence",
   "agenda.planRest": "Planifier une répétition le {day}",

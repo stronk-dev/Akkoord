@@ -165,6 +165,8 @@ test/e2e/reach-plan.test.mjs    NONE
 test/e2e/*.mjs                  SELF
 test/e2e/song-actions.mjs        bands embed followset gig i18n import journeys judge kant nightpage overleg pen played player practice recordings review samples signedout songrecs sources spotify tracks tracksplay
 test/e2e/wide-scrollbars.mjs    widescreen
+web/src/app/recstudio.ts        widescreen
+web/src/app/stats.ts            widescreen
 test/e2e/demo-band.mjs          widescreen
 test/e2e/wide-indexes.mjs       widescreen
 test/e2e/wideobjects.mjs        SELF

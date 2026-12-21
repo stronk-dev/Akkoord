@@ -447,7 +447,7 @@ const styles=`
 @container sessies (max-width:680px){
   /* The rhythm strip already reserves room for labels and a scrollbar.
      Keep the search, filters and first evenings together on a phone. */
-  #snRhythm .deMaat{margin-bottom:0}
+  #snRhythm .dmRow{margin-bottom:0}
   .snSearch{row-gap:2px}
   #gw :is(button,input:not([type=checkbox])){min-height:42px;font-size:14px}
   #gw input:not([type=checkbox]){font-size:16px}

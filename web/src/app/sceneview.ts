@@ -96,8 +96,16 @@ const CSS = `
 .scpage{padding:14px 18px 40px;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:12px;max-width:1380px;min-width:0;width:100%;margin:0 auto;align-content:start}
 #scMain{width:100%;min-width:0;grid-template-columns:minmax(0,1fr)}
 #scMain:not(:has(#scForYou,#scListening,#plAll,#pkBoard,#scAgenda,#tMuz,#tDir)){max-width:864px;justify-self:center}
-@media(min-width:701px){#vScene{scrollbar-gutter:stable}}
-#scTabs{display:flex;flex-wrap:nowrap;overflow-x:auto}#scTabs>a{flex:none}
+#vScene{scrollbar-gutter:stable}
+#scTabs{display:flex;flex-wrap:wrap;overflow:visible;mask-image:none}
+#scTabs>a{flex:none}
+@media(max-width:700px){
+  #scTabs>a{flex:1 0 auto;padding-inline:3px;font-size:13px;min-height:44px}
+}
+@media(max-width:370px){
+  #scTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #scTabs>a{white-space:normal;overflow-wrap:anywhere;text-align:center}
+}
 #scForYou{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 #scForYou:has(>div[hidden]){display:block}
 #scForum .fyaction{max-width:38%;overflow-wrap:anywhere}

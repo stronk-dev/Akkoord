@@ -2490,6 +2490,8 @@
   "agenda.elsewhere": "anderswo: {fx}",
   "agenda.thisWeek": "Diese Woche",
   "agenda.nextWeek": "Nächste Woche",
+  "agenda.weeksBack": "Frühere Wochen",
+  "agenda.weeksNext": "Spätere Wochen",
   "agenda.rhythm": "Bandrhythmus · eine Woche pro Takt",
   "agenda.rest": "Pause",
   "agenda.planRest": "Probe am {day} planen",
