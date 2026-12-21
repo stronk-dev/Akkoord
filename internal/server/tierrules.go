@@ -89,6 +89,7 @@ var tierRules = []tierRule{
 			"PUT /api/band/photo", "DELETE /api/band/photo", "DELETE /api/band/vragen/{id}",
 			// Releases (releases.go): only lids release, edit and withdraw for the band.
 			"GET /api/band/releases/prefill/{id}", "GET /api/band/releases", "POST /api/band/releases", "PUT /api/band/releases/{id}", "PUT /api/band/releases/{id}/cover",
+			"GET /api/band/releases/secret-links/{id}", "POST /api/band/releases/secret-links/{id}", "DELETE /api/band/releases/secret-links/{id}/{ref}",
 			"GET /api/band/numbers", // plays per week and the follower total, never who (numbers.go)
 			// The band's channel (posts.go): only lids post, edit, switch replies and hide.
 			"POST /api/band/posts", "PUT /api/band/posts/{id}", "DELETE /api/band/posts/{id}", "GET /api/band/posts/log",

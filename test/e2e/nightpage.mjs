@@ -175,14 +175,13 @@ try {
   await B.go(`/opnames/sessie/${NIGHT}?deel=opnames`);
   check(await B.until(`return !!document.querySelector('#rnSession a[href$="/afspraak/${ev.id}?fase=erna"]')&&!document.querySelector('#rnSession a[href*="deel=gespeeld"]')&&!document.querySelector('#rnSession #rnCheck')`), 'the night page links De avond and has no Afronden of its own');
 
-  // ----- an Overleg notice of Anna's takes (Bas has not opened anything yet) -----
-  await B.go('/opnames');
-  await B.click('#noticeBtn');
-  await B.until(`return [...document.querySelectorAll('#inspB .ntl [data-n]')].some(b=>/publiceerde/.test(b.textContent))`);
-  await B.ev(`[...document.querySelectorAll('#inspB .ntl [data-n]')].find(b=>/publiceerde/.test(b.textContent)).click()`);
-  // K27 step 2: a takes notice opens the evening's page on Erna, the strip with a take of that batch marked (one tap plays it).
+  // A new take in Gemist links directly to the exact block on the evening strip.
+  await B.go('/vandaag');
+  const missed = `#jdCatchup a[data-news=recording][href$="take=${a.takes[0].id}"]`;
+  check(await B.until(`return !!document.querySelector('${missed}')`), 'a published take is in Gemist');
+  await B.click(missed);
   const onDate = (P, takes) => P.until(`const q=new URLSearchParams(location.search);return ${path}==='/afspraak/${ev.id}'&&q.get('fase')==='erna'&&${JSON.stringify(takes.map(t => String(t.id)))}.includes(q.get('take'))&&document.querySelector('#vAfspraak .af-strook .sk-b.sk-on[data-strook-play="take:'+q.get('take')+'"]')`, 12000);
-  check(await onDate(B, a.takes), 'an Overleg takes notice lands on the evening\'s page, the strip with Anna\'s take marked', await why(B));
+  check(await onDate(B, [a.takes[0]]), 'a take in Gemist lands on the evening\'s page, the strip with Anna\'s take marked', await why(B));
   await B.go(`/opnames/sessie/${NIGHT}?groep=${a.batch}`);
   check(await onNight(B, a.batch), 'the night page still shows Anna\'s group highlighted', await why(B));
   check(await B.ev(`return document.querySelectorAll('#rnTakes .rl-bg').length===2&&/Gepubliceerd door Anna/.test(document.querySelector('#rnTakes .rl-bg[data-batch="${a.batch}"] .rl-bl').textContent)&&/Bas zijn opname/.test(document.querySelector('#rnTakes .rl-bg[data-batch="${b.batch}"] .rl-bl').textContent)`), 'the takes grouped by who published them, with their line');

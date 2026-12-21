@@ -26,7 +26,7 @@ type PublicNotice struct {
 	ID          int64  `json:"-"`
 	Code        string `json:"code"`
 	Report      int64  `json:"-"`
-	TargetKind  string `json:"target_kind"` // release | page | lesbrief
+	TargetKind  string `json:"target_kind"` // release | page | lesbrief | post | secret_link
 	TargetID    int64  `json:"-"`
 	Category    string `json:"category"`
 	Explanation string `json:"-"`

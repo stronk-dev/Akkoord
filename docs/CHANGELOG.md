@@ -7,6 +7,29 @@ What bands see in the app is not listed here.
 ## Onuitgebracht
 
 - Migration 0175 stores weekly overview topics and a persistent per-session push pause. The signed-in endpoints `/api/me/notifications` and `/api/me/week` share one account schedule and topic selection. Existing mail subscriptions keep their scope until the person changes the weekly selection.
+- Samen reports visible line numbers per follower tab for the current cue on Podium and on the song sheet. Only the leader's tab receives them, in memory for the session lease. The live relay validates drawing cues against that tab, lease and cue sequence. Stroke previews use the existing band relay without writes to storage.
+- `GET /api/catchup` includes one listening destination per shared recording and song topics for assigned players. Batch publication notices no longer occupy bell slots or band badges. Existing catch-up receipts and explicit acknowledgements remain per membership.
+- Migration `0168_band_identity` links guide and booking settings independently to the band profile. The public calendar uses the approved gig projection.
+- Migration `0169_organiser` groups evening requests by owner code and adds
+  expiring handover invitations and per-request e-mail consent. In Beheer →
+  Server → E-mail, *Organisatoren* is off by default. Existing codes keep
+  working. The `/api/avond` routes add `offer`, `accept`, `mail` and read-only
+  `news`. Multi-request writes must specify `request` alongside `code`.
+- Processing machines check H.264 encoders and can make video playback copies with NVIDIA GPUs. `-devices` also selects video hardware. `-slots video=1` and `-nvenc-sessions 1` bound concurrent work.
+- Migration `0170_frameworks` adds the optional video connector and its durable
+  lifecycle queue. Beheer → Inrichten → Video en live and
+  `GET/POST /api/admin/frameworks` manage the connection. Defaults to off.
+  `akkoord admin set frameworks off` pauses it without deleting stored objects.
+  Operators can bind `-frameworks-token-file` to `-frameworks-api`.
+- Migration 0172 adds a release conversation with millisecond offsets. The signed-in `/api/releases/{id}/comments` routes intersect the release audience and reply mode. Private recording and channel conversations remain separate. The bell groups responses per release over a rolling hour.
+- Scheduled band and musician releases stay private until the startup or minute sweep publishes them, including the optional announcement and follower notices (0173).
+- Beheer → Publiek → Luisteren and `akkoord admin set public_discover on|off` enable `/luisteren` and `/luisteren/feed.rss`. Both start off and list only public original releases.
+- Migration 0174 adds expiring private previews of a release. Operators can limit their lifetime and play count under Publiek and revoke a reported link in Moderatie.
+
+- Migration 0171 adds named band and musician recommendations to the signed-in listening feed. PUT and DELETE under `/api/releases/{id}/recommend` check the signing identity. Recommendations use the existing `volgen` notification preference and the `rec` moderation kind. No recommendations during probation.
+- The Overleg inbox derives a proposal summary from visible threads. Suspended chords flag pending votes and recent outcomes remain accessible for fourteen days.
+- The shared song recordings panel derives its performance timeline from the visible list and reuses cached chapter peaks. No extra recording requests or new rating scale.
+- Scene recommendations include a second week of evenings under the same visibility, follow and region rules. The two-week view uses the server date and existing instrument matches.
 
 - Samen on Podium reports visible line numbers per follower tab for the current cue. Only the leader's tab receives them, in memory for the session lease.
 - `GET /api/me/agenda?open=YYYY-MM-DD` lists the account's unanswered day parts across bands. The band planner and its availability writes remain band-scoped.

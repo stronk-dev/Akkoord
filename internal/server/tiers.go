@@ -135,6 +135,7 @@ var homeRoutes = []string{
 	"POST /api/me/releases",
 	"PUT /api/me/releases/{id}",
 	"PUT /api/me/releases/{id}/cover",
+	"GET /api/me/releases/secret-links/{id}", "POST /api/me/releases/secret-links/{id}", "DELETE /api/me/releases/secret-links/{id}/{ref}",
 	"POST /api/me/posts",
 	"PUT /api/me/posts/{id}",
 	"DELETE /api/me/posts/{id}",
@@ -166,7 +167,8 @@ var homeRoutes = []string{
 	// Releases (releases.go): a band's releases and a release page, as the
 	// person (store.ReleaseVisible decides per account: aanhang of the band
 	// see its aanhang releases, everyone else signed in its scene releases).
-	"GET /api/scene/luisteren", "PUT /api/releases/{id}/credit", "PUT /api/releases/{id}/save",
+	"GET /api/scene/luisteren", "PUT /api/releases/{id}/credit", "PUT /api/releases/{id}/save", "PUT /api/releases/{id}/recommend", "DELETE /api/releases/{id}/recommend/{rec}",
+	"GET /api/releases/{id}/comments", "POST /api/releases/{id}/comments", "PUT /api/releases/{id}/comments/{msg}", "DELETE /api/releases/{id}/comments/{msg}",
 	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/cover",
 	"GET /api/releases/{id}/download",
 	// A band's channel (posts.go): reading a post as the person. Replying
@@ -215,7 +217,8 @@ var aanhangRoutes = []string{
 	"POST /api/reports",
 	// Releases and publisher channels: what the
 	// release rule admits; a reply goes through POST /api/convs/{id}/messages.
-	"GET /api/scene/luisteren", "PUT /api/releases/{id}/credit", "PUT /api/releases/{id}/save",
+	"GET /api/scene/luisteren", "PUT /api/releases/{id}/credit", "PUT /api/releases/{id}/save", "PUT /api/releases/{id}/recommend", "DELETE /api/releases/{id}/recommend/{rec}",
+	"GET /api/releases/{id}/comments", "POST /api/releases/{id}/comments", "PUT /api/releases/{id}/comments/{msg}", "DELETE /api/releases/{id}/comments/{msg}",
 	"GET /api/directory/{id}/channel", "GET /api/releases/{id}", "GET /api/releases/{id}/audio", "GET /api/releases/{id}/cover",
 	"GET /api/releases/{id}/download", "GET /api/posts/{id}",
 	// The scene (social.go): the hub agenda, Volgen, an event page trimmed to

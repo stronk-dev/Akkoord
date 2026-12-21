@@ -23,7 +23,7 @@ All commands in the last column follow `akkoord admin`. Run `akkoord admin help`
 | Check health | [Bewaken](/beheer?tab=bewaken) shows version, uptime, FFmpeg, disks and backup health. [Taken](/beheer?tab=bewaken&view=taken) lists running and completed work, waits and retries. | `status` |
 | Assign duties | [Machines](/beheer?tab=machines) shows duties, placement, transfer health, pause, retirement and revocation. Each machine links to its filtered task list in Bewaken. | `machine` |
 | Configure modules | [Inrichten](/beheer?tab=inrichten) groups Liedjes, [Spotify](/beheer?tab=inrichten&view=spotify) keys and member links, Partijen, push, e-mail and handover or shutdown. | `set push` |
-| Publish server information | [Publiek](/beheer?tab=publiek) holds the shared notice, operator name and contact, support links and shutdown promise. Agenda and Covers uitbrengen control access to events and releases. [Beleid](/beheer?tab=publiek&view=beleid) edits or resets privacy, house rules and cookies. | `notice`, `set public_agenda` |
+| Publish server information | [Publiek](/beheer?tab=publiek) holds the shared notice, operator name and contact, support links and shutdown promise. Agenda and Covers uitbrengen control access to events and releases. [Luisteren](/beheer?tab=publiek&view=luisteren) enables a public directory and RSS feed of original releases from public pages. It starts off. [Beleid](/beheer?tab=publiek&view=beleid) edits or resets privacy, house rules and cookies. | `notice`, `set public_agenda`, `set public_discover` |
 | Trace a change | [Logboek](/beheer?tab=logboek) includes access, bands, plans, moderation, server settings and the CLI. Click through from a band or account for its history. | `log` |
 
 ### First installation

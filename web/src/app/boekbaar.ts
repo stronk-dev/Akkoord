@@ -9,7 +9,8 @@
 // can still cancel late (Afzeggen).
 import { api, esc, toast, mascot } from './core.ts';
 import { icon } from './icons.ts';
-import { loadRegions, regionOptions } from './regions.ts';
+import { loadRegions, regionName } from './regions.ts';
+import { refreshProfileLinks } from './bandpage.ts';
 import { cardHtml, CARD_CSS, KIND, PRESENT, euro, eveningDay, type EveningCard } from './afspraken.ts';
 
 export interface BandAsk {
@@ -17,7 +18,7 @@ export interface BandAsk {
   for_fun: boolean; fee_low: number; fee_high: number; deadline: number; answer: string; note?: string; role?: string; again?: boolean; event?: number;
   state: 'open' | 'wacht' | 'gekozen' | 'reserve' | 'gesloten' | 'verwijderd' | 'verlopen'; card: boolean; wishes?: string[]; fee_state?: string;
 }
-interface Setting { on: boolean; kinds: string[]; region: string; wider: boolean; for_fun: boolean; min_fee: number; own_pa: number; set_length: string; contact: number; contact_phone: string }
+interface Setting { use_profile?: boolean; on: boolean; kinds: string[]; region: string; wider: boolean; for_fun: boolean; min_fee: number; own_pa: number; set_length: string; contact: number; contact_phone: string }
 
 const CSS = `
 .bkreq{border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:6px;background:var(--card)}
@@ -113,10 +114,12 @@ export async function boekbaarSettings(el: HTMLElement) {
   const dis = !may ? ' disabled' : '';
   el.innerHTML = `<h3 id="boekbaar">${icon('calendar')} Boekbaar</h3>
     <p class="small">Een bemiddelaar kan jullie vragen voor een avond als jullie vrij zijn. Je ziet altijd eerst wat, waar en de gage. Standaard staat dit uit.</p>
-    <form class="form" id="bkForm">
+    <form class="form" id="bkForm" data-on="${b.on}">
       <label class="check"><input type="checkbox" name="on"${b.on ? ' checked' : ''}${dis}><span>Boekbaar via bemiddeling</span></label>
       <fieldset style="border:0;padding:0;margin:0"><legend class="small">Soorten avonden</legend><div class="bkkinds">${kinds.map(([k, l]) => `<label><input type="checkbox" name="kinds" value="${esc(k)}"${b.kinds.includes(k) ? ' checked' : ''}${dis}> ${esc(l)}</label>`).join('')}</div></fieldset>
-      <div class="field-pair"><label class="field"><span>Regio</span><select name="region"${dis}>${regionOptions(b.region, 'Kies een regio')}</select></label>
+      <div class="field-pair"><div><b>Regio uit het bandprofiel</b><p data-profile-facts></p>
+        ${b.on && !b.use_profile ? `<p class="small" data-old-region>Nu nog ${esc(regionName(b.region))}. Na bewaren volgt Boekbaar de profielregio.</p>` : ''}
+        ${may ? '<button type="button" class="sm" data-edit-profile>Bandprofiel bewerken</button>' : ''}</div>
         <label class="check"><input type="checkbox" name="wider"${b.wider ? ' checked' : ''}${dis}><span>Ook buiten de regio</span></label></div>
       <div class="field-pair"><label class="field"><span>Minimale gage per muzikant (€, leeg = bespreekbaar)</span><input name="min_fee" type="number" min="0" step="5" inputmode="numeric" value="${b.min_fee ? b.min_fee / 100 : ''}"${dis}></label>
         <label class="check"><input type="checkbox" name="for_fun"${b.for_fun ? ' checked' : ''}${dis}><span>Ook voor de lol (eten en drinken)</span></label></div>
@@ -127,15 +130,24 @@ export async function boekbaarSettings(el: HTMLElement) {
       ${may ? '<div class="actions"><button class="pri">Bewaren</button></div>' : '<p class="small">Een lid van de band past dit aan.</p>'}
     </form>`;
   const f = el.querySelector<HTMLFormElement>('#bkForm')!;
+  refreshProfileLinks();
   f.onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(f);
-    const body = { on: !!fd.get('on'), kinds: fd.getAll('kinds').map(String), region: String(fd.get('region') ?? ''), wider: !!fd.get('wider'), for_fun: !!fd.get('for_fun'),
+    if (fd.get('on') && !f.dataset.region) {
+      f.querySelector<HTMLButtonElement>('[data-edit-profile]')?.click();
+      toast('Kies eerst de regio in jullie bandprofiel.');
+      return;
+    }
+    const body = { on: !!fd.get('on'), kinds: fd.getAll('kinds').map(String), region: f.dataset.region || '', use_profile: true, wider: !!fd.get('wider'), for_fun: !!fd.get('for_fun'),
       min_fee: Math.round((+String(fd.get('min_fee') ?? '') || 0) * 100), own_pa: +String(fd.get('own_pa') ?? '') || 0, set_length: String(fd.get('set_length') ?? ''),
       contact: +String(fd.get('contact') ?? 0), contact_phone: String(fd.get('contact_phone') ?? '') };
     const x = await api('PUT', '/api/band/boekbaar', body, true);
     if (!x.ok) { toast(x.j?.message ?? 'Bewaren lukte niet.', 6000, 'shake'); return }
     mascot('nod');
+    f.querySelector('[data-old-region]')?.remove();
+    f.dataset.on = String(body.on);
+    refreshProfileLinks();
     toast(body.on ? 'Jullie zijn boekbaar via bemiddeling.' : 'Bewaard. Boekbaar staat uit.');
   };
 }

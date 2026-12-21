@@ -405,11 +405,13 @@ Anubis's difficulty counts leading zeros (default 4, about 16 bits), the same or
 
 Band leader's decision, 16 Dec 2026: Akkoord stays a walled garden for signed-in people, with a few opt-in public features such as a band's public profile with chosen recordings and streaming links (docs/SOCIAL.md §6). Agent P of the social build, docs/SOCIAL.md §9. Migration `0033_band_page.sql`.
 
-**The band page (signed in).** Band → Profiel, under the members (`web/src/app/bandpage.ts`). Next to the bio (`workspaces.bio`) and the directory entry (`band_profiles`): a **region** from the one fixed list of 37 Dutch city regions (`internal/server/regions.go`, served at `GET /api/regions` and read by `web/src/app/regions.ts`, which keeps no copy; the same list for band pages, the Muzikantkaart, pleinen and scene events; `TestOneRegionList`), up to 6 **genres**, and **links** (Spotify, Bandcamp, YouTube, Instagram, website): http(s) only, a named service only on its own host, never fetched, embedded or previewed. A lid picks **confirmed** gigs (*Op de bandpagina*, optionally *Openbaar*; a voorstel or optie never leaves the band) and published takes (on the page for signed-in bands, optionally *Openbaar*): the editor lists only the takes on the page; *Take kiezen…* searches the rest (`GET /api/band/page/takes?q=&limit=`, lid only, the band's published takes only), and a take's own menu in Opnames puts it on or off (`band_page` on the recording). Other bands see it on `/scene/bands/{id}` (Scene → Bands) when the band is listed in the directory or shares a space with them (not when blocked): bio, region, genres, links, shared gigs, pinned takes (played through `GET /api/directory/{id}/takes/{take}/audio`, which re-checks the card, the pin and that the take is still published) and the admin badges, and *Wie spelen er*: the members who show their name (below). Lid-only: `PUT /api/band/page`, `/gigs/{id}`, `/takes/{id}`, `GET /api/band/page/takes`; every member decides on their own name and picture (`PUT /api/band/page/name`).
+**The shared profile.** Band → Bandpagina saves the town, region, genres and bio together. The editor sends `profile_rev` and a stale save returns 409. Migration `0168_band_identity` keeps existing guide text and booking regions independent until the band explicitly adopts the shared fields in each setting. The guide reads the bio and genres through `band_guide`. The town stays in the guide. Boekbaar reads only the region from the profile and retains its own kinds, contact and fee settings. Clearing the region while a linked booking offer is active is rejected. Listing, booking and public page switches are independent. None is enabled by editing the profile.
+
+**The band page (signed in).** Band → Bandpagina (`web/src/app/bandpage.ts`). Next to the bio (`workspaces.bio`) and the directory entry (`band_profiles`): a **region** from the one fixed list of 37 Dutch city regions (`internal/server/regions.go`, served at `GET /api/regions` and read by `web/src/app/regions.ts`, which keeps no copy; the same list for band pages, the Muzikantkaart, pleinen and scene events; `TestOneRegionList`), up to 6 **genres**, and **links** (Spotify, Bandcamp, YouTube, Instagram, website): http(s) only, a named service only on its own host, never fetched, embedded or previewed. A lid chooses an audience for **confirmed** gigs (*Laten weten*, below) and published takes (on the page for signed-in bands, optionally *Openbaar*): the editor lists only the takes on the page; *Take kiezen…* searches the rest (`GET /api/band/page/takes?q=&limit=`, lid only, the band's published takes only), and a take's own menu in Opnames puts it on or off (`band_page` on the recording). Other bands see it on `/scene/bands/{id}` (Scene → Bands) when the band is listed in the directory or shares a space with them (not when blocked): bio, region, genres, links, shared gigs, pinned takes (played through `GET /api/directory/{id}/takes/{take}/audio`, which re-checks the card, the pin and that the take is still published) and the admin badges, and *Wie spelen er*: the members who show their name (below). Lid-only: `PUT /api/band/page`, `/gigs/{id}`, `/takes/{id}`, `GET /api/band/page/takes`; every member decides on their own name and picture (`PUT /api/band/page/name`).
 
 **Wie spelen er** (U57, 19 Dec 2026; migration `0119_band_page_photo`). Under Band → Bandpagina each lid or invaller ticks, for themselves only, *Mijn naam op de bandpagina* (with their roles) and then *Mijn foto erbij* (`band_page_names.photo`, off by default, only with the name; unticking the name clears both). The picture is their band-member avatar of this band, never an account-level one; without one the page shows initials on the member's avatar colour. Both show on the signed-in band page (`GET /api/directory/{id}` `names`, picture at `/api/directory/{id}/members/{member}/photo`) and on the public page when it is on (`/p/{slug}/member/{id}/photo`). Each picture route re-checks both ticks and the member's tier and answers `private, max-age=300`, so unticking takes effect within minutes. The signed-in page shows the same list because whoever agreed to an anonymous audience agreed to signed-in bands too.
 
-**Edited in place** (U63, 19 Dec 2026, band leader's decisions; migration `0120_band_questions`). Band → Bandpagina shows the page as visitors (or, with *Bekijken als*, signed-in bands) see it, with a pencil per block (the hero: logo, group photo, bio, region, genres; takes; gigs; Wie spelen er; links; Vraag het de band) and the visibility switches on the blocks and items themselves; what a visitor would not see is dimmed. Gigs stay opt-in per gig (*Niet erop / Alleen bands / Openbaar*); the editor says *N optredens niet openbaar* with one button *Alle bevestigde tonen*. A **group photo** (`workspace_photos`, lid only, `PUT /api/band/photo`; location and other metadata stripped like session photos) sits next to the logo in the hero, behind the logo's switch.
+**Edited in place** (U63, 19 Dec 2026, band leader's decisions; migration `0120_band_questions`). Band → Bandpagina shows the page as visitors (or, with *Bekijken als*, signed-in bands) see it, with a pencil per block (the hero: logo, group photo, bio, region, genres; takes; gigs; Wie spelen er; links; Vraag het de band) and the visibility switches on the blocks and items themselves; what a visitor would not see is dimmed. On each confirmed gig, *Laten weten* asks *Wie mag dit zien?* once. Saving retires any old page mark under the same lock as the event and Scene revisions. A Scene announcement reaches the signed-in band card. A public announcement also reaches the enabled public page and calendar. Both use the same projection, excluding the private planner place, notes and set details. A **group photo** (`workspace_photos`, lid only, `PUT /api/band/photo`; location and other metadata stripped like session photos) sits next to the logo in the hero, behind the logo's switch.
 
 **Vraag het de band.** A form on the public page (`POST /p/{slug}/vraag`, `internal/server/publicquestion.go`; on by default with the page, switched with `show_ask`) takes a name, a way to reach the person (an e-mail address or a phone number), a date or period and a question. No e-mail address of the band is on the page. Guards: a signed form token at least 4 s and at most 2 h old, a honeypot field, 3 a day per client (in memory, IP never stored), 10 a day per band and 200 a day per server, and the public rate limiter; no captcha, no external service. The question is kept in `band_questions` for 90 days or until a lid removes it; Algemeen (the band's own channel, lids and invallers) gets a card `{kind: vraag}` from *Bandpagina* that resolves to the details only in a band-scope channel, and lids and invallers a `vraag` notice that carries no visitor text.
 
@@ -862,7 +864,7 @@ person's answer under a post. A *follower* is an account that ticked *Volgen*.
 - **Notices**: `scene_notices` kinds `scene-release` and `scene-post`, one row per follower per
   owner per day (a second item that day updates the row and its line, it does not add one).
   `reports` gains the category `auteursrecht` and the kinds `release` and `post`.
-- **Server settings**: `release_covers` (on), `musician_pages` (on), `card_quota_mb` (200),
+- **Server settings**: `release_covers` (on), `musician_pages` (on), `public_discover` (off), `card_quota_mb` (200),
   `release_max` (100 live releases per owner). Plans keep `may_public` for bands.
 
 #### Who sees what
@@ -962,6 +964,8 @@ pagina*. A take's menu in Opnames gains *Uitbrengen…* next to *Op de bandpagin
 Public (the public pages' rate limiter, `html/template`, no script, CSP as §6.6):
 
 ```
+GET  /luisteren                       public own-work releases, newest first, with region, genre and kind filters
+GET  /luisteren/feed.rss              latest 48 public own-work releases and signed enclosures
 GET  /p/{slug}/r/{rid}                 a public release: cover, title, band, date, note, <audio>, share link, embed code
 GET  /p/{slug}/r/{rid}/audio?e=&t=     signed like /take (HMAC, about 6 h), Range, no-store; counts a play
 GET  /p/{slug}/r/{rid}/download?e=&t=  only while download and own_work
@@ -975,7 +979,14 @@ GET  /melden?lesbrief=<report_id>      the same form for a Lesbrief (§13a)
 GET  /melden/{code}                    the notice's state by its reference
 ```
 
-`/muzikant/` is a server route: the service worker leaves it alone, as `/p/`. Unknown, off,
+Beheer → Publiek → Luisteren (`PUT /api/admin/public-discover {on}` or `akkoord admin set
+public_discover on|off`) controls both discovery routes. Both return 404 by default and whenever
+public pages are disabled. They recheck the owner’s public page and the current original-work
+and audience rules of each release. The page shows 20 visible releases at a time, ordered by
+publication time and id. No posts, reactions or counts. Disabling the directory leaves each
+owner’s public page and feed available.
+
+The service worker bypasses `/luisteren`, `/muzikant/` and `/p/`. Unknown, off,
 withdrawn, hidden and refused items all give the same 404.
 
 #### Following and telling
@@ -1004,6 +1015,18 @@ withdrawn, hidden and refused items all give the same 404.
   drops out. `Cache-Control: public, max-age=300, no-transform`; `X-Robots-Tag: noindex`. Nothing
   about the reader is stored beyond the limiter's counters. The page shows *Volgen in je
   podcast-app of RSS-lezer* next to the existing *In je agenda (.ics)*.
+
+#### Scheduled releases
+
+The date printed on the release and the optional publication time are independent.
+A future `release_at` (UTC milliseconds) reserves the take. Until publication only
+the musician or band lids may open the release in the app. A preview invitation
+is a separate permission. The editor can reschedule or withdraw a pending release.
+On startup and once a minute, the server checks the current take and audience.
+One transaction clears the reservation, sets the feed timestamp and writes any
+requested announcement and credit requests. Only the winning sweep tells followers.
+A withdrawn release never goes live. Previously published work cannot be scheduled
+again in place.
 
 #### The owner's own numbers
 
@@ -1044,6 +1067,27 @@ at once.
   door beheer na een melding*), *Bevriezen*, *Band alleen-lezen*, *Afwijzen*; every action sends
   the statement of reasons with how to object, and goes to `mod_log`. For a release the admin
   may play its audio while the report is open (the snapshot alone cannot carry a sound).
+- **Private release previews** (migration `0174_release_links_secret.sql`). In *Delen*, a
+  band lid or the publishing musician can issue a private streaming link for one release.
+  This includes covers and releases before their scheduled time. It does not publish the
+  release or change its audience. `GET/POST /api/band/releases/secret-links/{id}` and
+  `/api/me/releases/secret-links/{id}` list or create previews. Only creation returns the
+  bearer URL. `DELETE` at the same path plus `/{ref}` revokes a link. A frozen account or an
+  account on probation cannot issue one. Beheer → Publiek → Covers uitbrengen sets the
+  ceilings with `PUT /api/admin/secret-links` (defaults 30 days and 100 plays). Individual
+  links default to 14 days and 20 plays, clamped to those ceilings. Lower ceilings shorten
+  existing grants and account for plays already used. Higher ceilings leave existing grants alone.
+  - `/geheim/{token}` is a server page with a native audio player and no scripts, downloads,
+    embeds, previews in feeds, service worker cache or indexing. Only a token digest is stored.
+    Page visits and HEAD requests are free. The first audio request spends a play atomically.
+    A short-lived ticket lets the player seek during that play even after the last start.
+    The limit counts streams served, including a new request from byte zero. A browser can
+    replay data it already buffered. Playback checks the release, original owner, source take,
+    link expiry, issuer privileges and moderation state on each request. It does not enter
+    the public listening statistics. Hiding or withdrawing the release revokes its links.
+  - *Melden* passes a separate random report reference to `/melden`. The signed-out report
+    kind `secret_link` names the preview and issuer for moderation without storing the URL.
+    *Verbergen* revokes only the reported link.
 - **Signed out: the notice form** (DSA Art. 16). Every public release, post and page carries a
   *Melden* link to `/melden?u=<path>`. The form: the item (prefilled from the path, checked to be
   public now), a category (*auteursrecht*, *onwettig*, *intimidatie*, *oplichting*, *spam*,
@@ -1277,7 +1321,7 @@ The live notification announces only a planner change.
   - **Editor.** The editor's *Selectie publiceren* dispatches the cancelable window event `akkoord:edition` `{recording, chapters}`; `edition.ts` (`onEditionRequest`) takes it and opens the same dialog with those songs ticked. A take's `GET` carries `source: {id, name}` (*Editie van …*) only for its uploader while the source exists; the band never gets it.
   - Whole recordings can still be shared as they are (*Hele bron delen*, above). The parallel model's demotion of shared recordings to drafts, its trigger against sharing them, its one-edition-per-source index and its separate in-process encoder queue were dropped (the ffmpeg job queue does it; each take has its own file and visibility, so no gating of exports or the player was needed).
 - **Sessies, references, rights** (TAKES.md, migration 0023).
-  - **Sessie.** A publish batch: one `publish_batches` row per source (`source_id` unique, `ON DELETE SET NULL`), set on each take as `recordings.batch_id`; republishing more songs joins it. It stores the uploader, an optional line (`text`) and whether to post a digest (`post`). `GET /api/sessies[/{id}]` lists batches with the takes the viewer sees (none: 404) and the batch's `night` (NightKey of its takes: the app has one session page per night, and `/opnames/sessie/{batch}` redirects there with `?groep={batch}`; the `sessie` card's `href` is that URL); a batch never names or links its source. The first shared take of a batch announces it once (`announced_at`): a notice of kind `takes` for every other member and, with `post`, a message by the uploader in Algemeen carrying a card of kind `sessie` (its visible takes, live; gone when none is left). `POST /api/sessies/{id}/seen` reads its takes and notice. The rail's unread count counts a batch once.
+  - **Sessie.** A publish batch: one `publish_batches` row per source (`source_id` unique, `ON DELETE SET NULL`), set on each take as `recordings.batch_id`; republishing more songs joins it. It stores the uploader, an optional line (`text`) and whether to post a digest (`post`). `GET /api/sessies[/{id}]` lists batches with the takes the viewer sees (none: 404) and the batch's `night` (NightKey of its takes: the app has one session page per night, and `/opnames/sessie/{batch}` redirects there with `?groep={batch}`; the `sessie` card's `href` is that URL); a batch never names or links its source. The first shared take of a batch records `announced_at`. With `post`, one message by the uploader in Algemeen carries a `sessie` card of the visible takes. `POST /api/sessies/{id}/seen` reads its takes. The rail counts a batch once. Publication itself belongs in Gemist. The bell excludes retired batch notices before pagination, as does each band's unread badge. Personal mentions, comments on followed takes and outstanding rating requests keep their own rules.
   - **Performance review** (migration 0065). `GET /api/recordings/judge` returns linked band performances, their current ballots and the requesting member's position per night. Both lid and invaller can judge. A private round contributes nothing, even for its owner. Each source and its published excerpts share a random origin. A hash of that origin and the source chapter identifies one performance through publication and original deletion. The API prefers the published audio and includes alternative chapter IDs only where the whole recording is also band-visible.
   - `PUT /api/recordings/judge` accepts `key, rev, rating, note, propose`. It rechecks visibility and appends a full snapshot against the supplied revision (409 on conflict). Zero clears the rating. Notes have a 280-character limit. Only current, eligible members count. `PUT /api/recordings/judge/progress` takes `night, key` and marks the invitation read. A qualifying share or edit creates one invitation per member per night. The bell rechecks counts and visibility on read. Existing nights are available without sending historical notices.
   - **Reference take.** `song_refs(workspace, song)`: one per song, any lid sets or clears it (`PUT /api/recordings/refs {song, recording, chapter}`, `DELETE ?song=`), with who and when. Only a recording the whole band sees with a chapter of that song (never a private round, not even its uploader's); a take withdrawn from the band stops being anyone's reference (filtered on read). The app falls back to the newest take, labelled as such. Meespelen and setlist *Luisteren* play it.
@@ -1378,7 +1422,8 @@ The client previews the next gig and the current member's open work in *Voorstel
   - `store.Runner` exposes Claim, Heartbeat, Complete and Fail. `LocalRunner` takes the SQLite writer lock, recovers expired leases, then chooses the least recently served band and prefers audio before video within that band. One local encoder runs at a time. It claims only operations supported on this server. Startup scans reconcile missing requests and leave existing live leases alone. Browser decoding and export remain available without ffmpeg.
   - Every claim increases the attempt. Leases last 60 seconds with a heartbeat every 15 seconds. The owner, attempt and expiry guard progress through the queue and final writes. Outputs stage under attempt-specific names. The installation transaction checks ownership and, for selection-dependent operations, the source revision. Each published take commits independently so a retry can skip completed work. Derived files can be regenerated. A crash between file installation and queuing the next step can cause a repeat pass at startup.
   - Retryable failures and expired leases wait one second, then two, up to three attempts. Timeouts, stale selections and missing inputs fail immediately. Repeated scans do not reset exhausted jobs. An explicit retry resets the failure budget and preserves the attempt counter. Finished jobs remain visible to the recording's audience for ten minutes. The admin view exposes only operational metadata via `GET /api/admin/jobs` and logs `POST /api/admin/jobs/{id}/retry`. Both require a fresh admin session. Rows carry `runner`, `ran_ms` and a fixed failure `reason` (`decode`, `encode`, `input`, `gpu`, `disk`, `timeout`, `cancelled`, `other`), never ffmpeg's text. No outbound request.
-  - **Processing on a machine** (migration `0090_job_placement.sql`; since M08 a linked machine, *Machines* above, replaces the separate `akkoord-stems` worker). A machine with processing duties may make the waveform, the listening copy, the condensed version, a chapter's download and the published takes over the jobs lane of the machine link, as it does Partijen. It offers a kind only when the operator lists it (`akkoord machine -kinds peaks,proxy,short,chapter,publish`, default `parts`) and its ffmpeg passes a self-check (libopus, a one-second encode), and it reports `caps {jobs: "akkoord-jobs-v1", kinds, slots}` in `/status`. The app offers derivations only to a worker on the same `version.JobsProtocol`; a worker without caps gets Partijen only. Both sides link `internal/mediaproc`, so outputs are identical. `job_placement(kind, mode, fallback_s, rev)` decides per kind: `app` (this server), `auto` (the worker when a fresh one offers the kind, this server once the job waited `fallback_s`, or at once when no worker offers it) and `worker` (only the worker). Defaults: peaks and proxy `auto` 60 s, short, chapter and publish `auto` 120 s, the rest `app`. A media item whose location could not be removed is never offered to the worker (claim SQL). Location removal is the app-only step `mclean`; `mprep`, `mstream`, `align` and `align-vocal` are offered to machines too (*One machines page*, M16). Beheer → Verwerking edits placement (`GET /api/admin/job-placement`, `PUT /api/admin/job-placement/{kind} {mode, fallback_s, rev, confirm}`, audit `job_placement`; `worker` for a kind no worker offers needs `confirm`). Protocol, all additive: `/ready` reports `jobs` and `ranges`; `POST /claim {kinds}` with `X-Jobs` returns `{lease, kind, size, duration, recipe, deadline_s}` (numbers only, never names, titles, bands or visibility): `recipe.channels` for peaks and proxy, `recipe.render` for a short or a chapter and `recipe.takes: [{chapter, render}]` for publish, where `render` is `mediaproc.RenderRecipe {keeps, gains, duration, rec_gain, norm, limiter, bitrate}` (spans as times, gains in dB, planned by the same `renderPlan`/`takesPlan` the local lane runs; chapter ids are opaque timeline ids); several leases at once, bounded by the advertised `audio` slots; `GET /source` honours `Range: bytes=N-` and the worker resumes a broken download with it; `PUT /output/{name}` takes only the kind's allowlisted names (`peaks.256|1024|4096`, `proxy.webm`, `render.webm`, `take-<chapter>.webm` for a chapter of the claimed recipe) into attempt-scoped temp names, size-capped and refused with 507 on a full disk; `POST /complete {outputs: [{name, size, sha256}], meta: {samples | duration}}` is checked (SHA-256, WebM magic, peaks sizes against `samples`, proxy duration within 0.5 s of a measured one) and installed through the same store functions and lease fencing as the local lane (a short through `CompleteShort` replacing older shorts, a chapter renamed to its revision's download under `CommitJobOutput`); a publish job installs each take with `POST /complete?part=<chapter>` as it is made (the job's `result` counts them, a retry's recipe lists only the takes still missing) and ends with `POST /complete` without outputs, refused while a planned take is missing; renders must be WebM and, when this server has ffprobe, as long as their recipe; `POST /fail {reason}`. A deleted or replaced subject answers 410 and its staged files are removed at once. Private rounds are processed on the worker as Partijen are; the worker never sees names or visibility and the app keeps deciding who sees progress. The app derives when its own ffmpeg or a fresh worker can; `caps.ffmpeg` stays true only when every audio kind (peaks, proxy, short, chapter, publish) can run somewhere. Runs record `started_at`, `ran_ms`, `units` and `reason` for later estimates.
+  - **Processing on a machine** (migration `0090_job_placement.sql`; since M08 a linked machine, *Machines* above, replaces the separate `akkoord-stems` worker). A machine with processing duties may make the waveform, the listening copy, the condensed version, a chapter's download and the published takes over the jobs lane of the machine link, as it does Partijen. It offers a kind when the machine allows it (`akkoord machine -kinds` can restrict the default list) and its tools pass a self-check (a one-second libopus encode for audio), and it reports `caps {jobs: "akkoord-jobs-v1", kinds, slots}` in `/status`. The app offers derivations only to a worker on the same `version.JobsProtocol`; a worker without caps gets Partijen only. Both sides link `internal/mediaproc` for the same output formats. `job_placement(kind, mode, fallback_s, rev)` decides per kind: `app` (this server), `auto` (the worker when a fresh one offers the kind, this server once the job waited `fallback_s`, or at once when no worker offers it) and `worker` (only the worker). Defaults: peaks and proxy `auto` 60 s, short, chapter and publish `auto` 120 s, the rest `app`. A media item whose location could not be removed is never offered to the worker (claim SQL). Location removal is the app-only step `mclean`; `mprep`, `mstream`, `align` and `align-vocal` are offered to machines too (*One machines page*, M16). Beheer → Verwerking edits placement (`GET /api/admin/job-placement`, `PUT /api/admin/job-placement/{kind} {mode, fallback_s, rev, confirm}`, audit `job_placement`; `worker` for a kind no worker offers needs `confirm`). Protocol, all additive: `/ready` reports `jobs` and `ranges`; `POST /claim {kinds}` with `X-Jobs` returns `{lease, kind, size, duration, recipe, deadline_s}` (numbers only, never names, titles, bands or visibility): `recipe.channels` for peaks and proxy, `recipe.render` for a short or a chapter and `recipe.takes: [{chapter, render}]` for publish, where `render` is `mediaproc.RenderRecipe {keeps, gains, duration, rec_gain, norm, limiter, bitrate}` (spans as times, gains in dB, planned by the same `renderPlan`/`takesPlan` the local lane runs; chapter ids are opaque timeline ids); several leases at once, bounded by the advertised `audio` slots; `GET /source` honours `Range: bytes=N-` and the worker resumes a broken download with it; `PUT /output/{name}` takes only the kind's allowlisted names (`peaks.256|1024|4096`, `proxy.webm`, `render.webm`, `take-<chapter>.webm` for a chapter of the claimed recipe) into attempt-scoped temp names, size-capped and refused with 507 on a full disk; `POST /complete {outputs: [{name, size, sha256}], meta: {samples | duration}}` is checked (SHA-256, WebM magic, peaks sizes against `samples`, proxy duration within 0.5 s of a measured one) and installed through the same store functions and lease fencing as the local lane (a short through `CompleteShort` replacing older shorts, a chapter renamed to its revision's download under `CommitJobOutput`); a publish job installs each take with `POST /complete?part=<chapter>` as it is made (the job's `result` counts them, a retry's recipe lists only the takes still missing) and ends with `POST /complete` without outputs, refused while a planned take is missing; renders must be WebM and, when this server has ffprobe, as long as their recipe; `POST /fail {reason}`. A deleted or replaced subject answers 410 and its staged files are removed at once. Private rounds are processed on the worker as Partijen are; the worker never sees names or visibility and the app keeps deciding who sees progress. The app derives when its own ffmpeg or a fresh worker can; `caps.ffmpeg` stays true only when every audio kind (peaks, proxy, short, chapter, publish) can run somewhere. Runs record `started_at`, `ran_ms`, `units` and `reason` for later estimates.
+  - **Video on a machine.** `mstream` has its own video slot. Older workers still share one lease limit across audio and video. Only the app strips location data, decides which copies to keep and verifies the returned files. A worker tests each encoder on a synthetic H.264/AAC clip and checks the scaled result with ffprobe. It reports the working encoders under Beheer → Machines → Details. Device identifiers stay on the worker. On a suitable NVIDIA GPU the worker decodes with CUDA, scales with `scale_cuda` and encodes with `h264_nvenc` (P5, VBR, CQ 21 or 26 for the smaller copy). PQ and HLG go through the same Hable conversion to SDR on the CPU after 10-bit scaling. Both outputs use the existing short-edge limits, audio rates, metadata removal and progressive MP4 layout. The app still uses libx264. TOPOLOGY `4 describes load checks and fallback.
   - **Verwerking for members** (`internal/server/procview.go`). The recording page lists each automatic step (Gegevens lezen, Golfvorm, Luisterkopie, Timingvoorstel, Timingvoorstel met zang, Partijen, Ingekorte versie, Takes maken) with its state. The waveform and listening copy remain visible after the ten-minute window for transient jobs. Timing steps are restored only on an authorised recording detail for a lid or invaller, without chapter keys, job inputs or diagnostics. They group matching results across chapters. Partijen uses its own status, audience and retry route, including when other processing is unavailable. Timing retries remain administrative. For other media, photos and videos show theirs in the tray and lightbox. A failure shows a fixed reason in plain Dutch, never ffmpeg's text. Members never see where a step runs, how many jobs wait or whose they are. An estimate (`eta_s`) is the sum of measured durations ahead in the shared lane (80th percentile per kind over the last 50 runs, per second of media), rounded up to a bucket, and only when every job ahead has at least five measured runs; otherwise no number. A step placed only on the worker while none offers it reads "Wacht tot de verwerking weer beschikbaar is". The uploader and helpers may retry a failed step of the current revision once per ten minutes (media: the uploader); live `job` events follow the recording's audience, and a media failure reaches only its uploader.
   - **Bestanden** (`internal/server/recfiles.go`, `web/src/app/filespanel.ts`). Per recording (uploader and helpers) and per photo or video (uploader) a disclosure lists what exists, not what ran: the original, listening copy, waveform levels, condensed version, chapter downloads, Partijen and published takes (media: original, display copy, thumbnail, poster, video copy), each with its size from disk and its place in plain words, "deze server" or "de opslag" (a verified storage copy says so); never a machine name. *Opnieuw maken* re-queues the waveform, listening copy, condensed version or video copy with `by` set and deletes nothing first: the old file is served until the job installs the new one (once per kind per ten minutes). *Nu opruimen* removes chapter downloads, which the daily sweep would remove anyway. No route deletes or rewrites an original; deleting a source stays *Bron verwijderen*. The admin sees only totals per band and kind (Machines → Opslag van opnames, `GET /api/admin/storage/derived`) and can queue what existing recordings and media miss.
   - **Operator view** (Beheer → Machines → *Wat draait waar*, `web/src/app/adminruns.ts`; M10 replaces it with the overview and the per-machine checklists, UX §4ac). Per kind: placement, counts, the median run (per hour of media when runs measured one) and the machine running it now; below it the job list (also under Server → Verwerking; M13: views *Bezig*, *Wachtend*, *Mislukt*, *Klaar vandaag* with counts, filters by machine and kind), *Opnieuw* and *Annuleren*. Cancel (`POST /api/admin/jobs/{id}/cancel`, audit `job_cancel`) fails a waiting or running job with reason `cancelled`, stops a local attempt at once and answers 410 to the worker's next request for that lease; storage transfers are not cancelled here. Machine names come from one lookup (`machineName(runner)`), so a machine registry replaces the table, not the views.
@@ -1479,6 +1524,53 @@ A lid or invaller can rehearse without making a setlist first. Each browser keep
 - **Selection.** `offlineplan.ts` selects all songs, including archived ones, all setlists, sheets, members, personal views, ink and version lists. Planner grids cover last month through two months ahead plus the months of later upcoming events, so each event's draaiboek remains available. Upcoming rehearsals also keep their agenda. The worker removes discussion notes before storing it.
 - **Pruning and privacy.** The worker only serves its allowlist and matches the member to the band's cached identity. A fresh identity clears memberships no longer eligible, including other bands. Sign-out, a 401 or switching off clears all band caches. Leaving one band removes that band's cache. Deleted songs and sets, superseded versions, old agendas and old months leave after a refresh. Per-owner browser bookkeeping stores ids, revision stamps, view offsets and dates without titles or lyrics. The device requests persistent storage and displays the browser's estimate of total Akkoord usage, including the shell.
 - **Readiness.** The setlist and event badges check actual stored keys, including pinned versions, views, ink and rehearsal agendas. Browser eviction and incomplete downloads show a partial result. Song and setlist drafts still carry their base revision and go through the normal conflict path when back online.
+
+## 9e. FrameWorks video connector
+
+The server owns one optional tenant connection, initially off. The
+operator uses Beheer → Inrichten → Video en live. A fresh admin session is
+required for changes. `internal/frameworks` is the only client. It posts
+typed operations to one HTTPS GraphQL endpoint with a bearer token, refuses
+redirects and discards provider error bodies. Neither credentials nor
+provider IDs appear in admin responses, logs, status reports or exports.
+The server stores the token, tenant ID and signing material sealed under
+`provider.key` and bound to the endpoint and installation prefix. A token
+file is bound to the operator's pinned endpoint instead.
+
+The connection checks tenant verification, tier, retention and active keys.
+An unverified tenant cannot issue playback grants. Initial setup chooses
+the longest allowed VOD and recording retention for this dedicated tenant.
+FrameWorks creates the ES256 key and returns its private half once. Only
+the public identifier is used in policies. Rotation adds the new key to the
+object policies before saving it locally and revoking the old key. Every
+audience check remains Akkoord's responsibility. A signed playback grant
+has one opaque audience, a random subject and a five-minute expiry.
+
+Object names use `ak-{random server}-{kind}-{random id}`. Never include a
+member or band identifier, song, note, chat message, photo, audio track or
+location metadata. A future video or live job must register the source and
+apply the JWT policy before handing out a playback or ingest address.
+Connecting does not itself change placement or expose any audience route.
+The default privacy template expands `{{frameworks}}` to one removable
+line while enabled. A custom policy can place that marker where needed.
+
+`fw_objects` is a durable server-only work queue. A poll or deletion is
+eligible by state and due time, one per second. It survives restarts and
+source deletion, unlike jobs owned by a media file. Removing the media,
+event, band or personal account detaches the row and schedules deletion.
+The account's personal media and the band's shared media have separate
+export projections, with only local IDs, state, usage and dates. A missing
+remote object counts as deleted. Tombstones expire after 30 days.
+Three consecutive failures pause work until the next one-minute probe.
+There is no background tenant inventory and no inbound webhook.
+
+Pausing stops remote work without removing content. Manual *Controleren*
+compares the inventory with the local registry. Confirmed disconnect first
+refuses any sole copy, then includes orphaned objects bearing the exact
+installation prefix. The connector retains the sealed credentials until a
+fresh inventory is empty and its keys are revoked. Restoring a sole original
+belongs to the placement workflow. The in-memory `-fake-frameworks`
+transport supports lifecycle and admin tests without a live provider.
 
 ## 10. Conversations, spaces and notices
 
@@ -2297,7 +2389,12 @@ it in (the candidates list leaves them out quietly; a save with one is 403).
 - **Naar de pot:** a lid may book an expense to their band's pot instead
   (a band cost): it becomes a pot *kosten* line paid by the payer (a member
   of that band) and borne by the pot, so the pot owes it back (§10.6). Then
-  nothing is split here.
+  nothing is split here. The evening shows a reference to each current
+  cost in its own band's ledger, only to a lid of that band. No reference
+  crosses a band boundary. The single form offers an advance or a band
+  cost, keeping payer, description and amount while switching. Selecting
+  the event in Pot shows its costs and the member's visible advances.
+  Repeating a description and amount needs explicit confirmation.
 
 **Visibility.** An expense only to its payer and participants (by account:
 any hat of theirs). Not to someone the payer or its creator blocked (they
@@ -2899,7 +2996,7 @@ Tests: Go `TestSongKeyNormalisation`, `TestRepertoireOptInAndNoTitles`,
 
 Migration 0070 adds preparation checks to the existing moment switch, dismissal and mute controls. A rehearsal can show its checks inline without consuming the weekly suggestion. Planner proposals within seven days supply date warnings. Room checks use the booking and location available in the planner. Other checks cover missing parts, songs still in *Uitzoeken* and the absence of a next rehearsal. These are links back to the underlying records.
 
-Vandaag uses a separate per-membership receipt. The baseline is the migration or membership start. Restoring membership resets the baseline. The server projects applied decisions, role changes and shared audio for assigned songs. No private recordings or private practice activity enter that list. A visit never advances it. The member expands any remaining rows and acknowledges the visible set. Concurrent changes invalidate the receipt and force a refresh. This is independent of notification and conversation read state.
+Vandaag uses a separate per-membership receipt. The baseline is the migration or membership start. Restoring membership resets the baseline. The server projects applied decisions, role changes, newly shared band recordings and new song topics for assigned players. Creating a band or members-only topic advances the existing clock inside the creation transaction. Replies and edits leave it alone. The read checks the live song, version, audience, mute settings and effective lineup, including fixed instruments and exceptions. It returns the topic title and song context without message bodies. Each newly shared recording has one listening row even if it has several chapters or the viewer has multiple parts. New references for assigned songs take precedence and retain their distinct start times in a whole session. A published take can stand alone without a song. No private rounds, helper-only material or personal practice activity enter that list. A visit never advances it. The member expands any remaining rows and acknowledges the visible set. Concurrent changes invalidate the receipt and force a refresh. This is independent of notification and conversation read state.
 
 ### 10.13 Moment cards (built Dec 2026; SOCIAL §8.5, Decision 4)
 
@@ -2957,10 +3054,10 @@ separate from admin)
 composes it from bands that opted in. Migration 0092, `store/mediation.go`,
 `server/mediation.go`.
 
-- **Organiser** (no account, no e-mail): the public form `/avond` (proof of
+- **Organiser** (no account required): the public form `/avond` (proof of
   work, honeypot, limits as *Band aanvragen*) asks when, where, what is
   already there, the kind of evening and a budget or *voor de lol*. A private
-  request code, shown once, opens the status page: *Ontvangen*, *In
+  request code opens the status page: *Ontvangen*, *In
   behandeling* (the mediator's name once called), the proposal and the
   agreement card. Answers: *Zo is het goed*, *Ik wil iets anders* (a note),
   *Toch niet* (cancels). The organiser sees the proposed bands' names and
@@ -2985,7 +3082,7 @@ composes it from bands that opted in. Migration 0092, `store/mediation.go`,
   answered see *Verlopen; gegevens gewist* (and can still open the card);
   the mediator sees the same state. The privacy template states the term
   (`{{avonddagen}}`, filled from the constant).
-- **Band**: *Boekbaar* in Bandinstellingen (lid, off by default; kinds,
+- **Band**: *Boekbaar* in Band → Bandpagina (lid, off by default; kinds,
   region, for fun, minimum fee per musician, own sound, set length, contact
   person). The calm request shows in Vandaag → *Te
   beantwoorden* with the town, the band's own fee range and why it was
@@ -3042,11 +3139,34 @@ composes it from bands that opted in. Migration 0092, `store/mediation.go`,
   that are still free. When the organiser cancels, every gig is struck and
   the card shows what the cancellation terms say as text; no pot changes.
 
-Not in this slice: organiser passkeys and organisation accounts, organiser
-e-mail (`notifyOrganiser` is the hook), rooms and gear columns, the request
-list and the Buma setlist export.
+**Organiser access and contact** (migration 0169). From a bookable band's
+public page the band is an editable wish. The mediator checks availability.
+A second application can use the current code or a separate one. Existing
+codes become single-request groups. Each request expires independently
+30 days after its date. Writes require both the code and a request in that
+group (the id remains optional for a single request). The organiser's
+Draaiboek is derived only from active agreement lines in overnight order.
 
-Tests: Go `TestMediatedEvening` (with `ownFeeOnly`), `TestEveningCardForBand`, `TestMediationLimits`; e2e `bemiddeling.mjs`.
+An outgoing committee can offer all live requests under one code. The
+recipient enters a separate, single-use 24-hour transfer code, name and
+phone and accepts responsibility. One transaction replaces the contact,
+rotates the owner code and removes old mail consent and links. Reissuing,
+withdrawing, adding or deleting a request invalidates an outstanding offer.
+No grouping by name, address or telephone. Only hashes of codes are stored.
+
+The relay has a separate *Organisatoren* switch, off by default. Per
+request the organiser can opt in and confirm their address with a POST
+within 24 hours. Only the mediator sees the confirmed address. Otherwise
+the mediator calls. Status mail contains fixed text and the date, never
+the code, notes, wishes or contact details. Its link grants read-only access
+to just that request. A fragment supplies the token once, then the app drops
+it from the address. Acceptance, deletion and transfer require the owner
+code. Unsubscribe (including RFC 8058), handover, rejection, cancellation,
+deletion and expiry remove the address and invalidate previous links. The
+rejection mail directs the owner to their code. The retention sweep removes
+expired and unconfirmed addresses even when mail is disabled.
+
+Tests: Go `TestMediatedEvening` (with `ownFeeOnly`), `TestEveningCardForBand`, `TestMediationLimits`, `TestOrganiserHandover`, `TestOrganiserMessages`, `TestOrganiserContactTerm`. Browser journeys in `bemiddeling.mjs`, `agenda.mjs` and `mail.mjs`.
 
 ### 10.15 E-mail (built Dec 2026)
 

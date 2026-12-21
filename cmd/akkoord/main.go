@@ -82,6 +82,9 @@ func main() {
 		smtpURL := flag.String("smtp", os.Getenv("AKKOORD_SMTP"), "optional e-mail relay set on the server instead of in Beheer: smtps://user@host:465 or smtp+starttls://user@host:587 (TLS required) or smtp://localhost:25 (a relay on this machine), with ?from=address&name=Akkoord")
 		smtpPassword := flag.String("smtp-password-file", os.Getenv("AKKOORD_SMTP_PASSWORD_FILE"), "file with the relay password (kept out of the database and its backups)")
 		smtpCA := flag.String("smtp-ca", os.Getenv("AKKOORD_SMTP_CA"), "optional PEM file with the CA of a private relay")
+		fwEndpoint := flag.String("frameworks-api", "", "pinned HTTPS GraphQL endpoint for the video connector")
+		fwToken := flag.String("frameworks-token-file", "", "read the API token from this file, bound to -frameworks-api")
+		fakeFW := flag.Bool("fake-frameworks", false, "TEST INSTANCES ONLY: emulate the video connector in memory")
 		fakeSMTP := flag.String("fake-smtp-dir", "", "TEST INSTANCES ONLY: write every mail as an .eml file in DIR instead of sending it; notice mails wait seconds, not minutes, and quiet hours are off")
 		liveMax := flag.Int("live-max", server.DefaultLiveMax, "most live streams open at once, about one per device with Akkoord open (-1: no limit)")
 		publicPages := flag.Bool("public-pages", true, "allow bands to switch on a public band page at /p/{slug} (false: every such page answers 404)")
@@ -164,6 +167,11 @@ func main() {
 				// gone: both workers are machines now (deploy/machine/README.md).
 				slog.Warn("the Partijen and storage worker listeners are retired; adopt the workers as machines with make machine HOST=… ADOPT=storage|stems (deploy/machine/README.md) and set AKKOORD_MACHINES_LISTEN")
 			}
+			fwOpt, e := server.WithFrameworks(*fwEndpoint, *fwToken, *fakeFW)
+			if e != nil {
+				slog.Error("invalid video connector settings: use -frameworks-api with -frameworks-token-file")
+				os.Exit(1)
+			}
 			storage := server.Option(nil)
 			if dir := os.Getenv("AKKOORD_STORAGE_DIR"); dir != "" {
 				storage = server.WithStorageWorker(dir)
@@ -174,7 +182,7 @@ func main() {
 			}
 			err = serve(*addr, *dataPath, server.WithFakeParts(*fakeParts), server.WithS3(remote), server.WithRecordings(*recDir, *recMax<<20),
 				server.WithRecordingReserve(reserve), server.WithFFmpeg(ff, fp), server.WithPublicURL(*publicURL),
-				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), server.WithLiveMax(*liveMax), catalogueStandIn, server.WithMachines(machineAddrs), storage, mailOpt, spotifyStandIn)
+				server.WithMedia(*mediaDir, *mediaMax<<20, *mediaQuota<<30, *mediaURL), server.WithPublicPages(*publicPages), server.WithBackupStamp(*backupStamp), server.WithPresence(*presenceGrace, *presenceAway), server.WithLiveMax(*liveMax), catalogueStandIn, server.WithMachines(machineAddrs), storage, mailOpt, fwOpt, spotifyStandIn)
 		}
 	}
 	if err != nil {

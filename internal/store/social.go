@@ -1120,8 +1120,14 @@ const sceneNoticeShown = `(n.kind!='reply' OR n.what NOT IN ('first-post','unans
     WHERE e.id=n.event_id AND e.state='bevestigd' AND se.visibility='hub'))
     AND (n.kind <> 'event' OR n.what <> 'series' OR EXISTS (
         SELECT 1` + seriesCandidate + ` AND f.account_id=n.account_id AND e.id=n.event_id AND e.day=n.day AND e.day>=?))
+    AND (n.kind <> 'release_comment' OR EXISTS (SELECT 1 FROM releases x
+     WHERE x.id=n.release_id AND x.state='live' AND x.mod_hidden=0 AND x.replies!='off' AND
+     (x.account_id=n.account_id OR EXISTS(SELECT 1 FROM members a WHERE a.workspace_id=x.workspace_id AND a.account_id=n.account_id AND a.tier='lid' AND a.removed_at IS NULL))))
+    AND (n.kind <> 'rec' OR EXISTS (SELECT 1 FROM json_each(CASE WHEN n.kind='rec' THEN n.detail ELSE '[]' END) j JOIN release_recs r ON r.id=j.value
+     WHERE EXISTS(SELECT 1 FROM band_follows f WHERE f.account_id=n.account_id AND f.workspace_id=r.workspace_id)
+        OR EXISTS(SELECT 1 FROM card_follows f WHERE f.account_id=n.account_id AND f.card_account_id=r.account_id)))
     AND (n.kind <> 'release' OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(n.detail) THEN n.detail ELSE '[]' END) j
-	JOIN releases x ON x.id = j.value WHERE x.state = 'live' AND x.mod_hidden = 0
+	JOIN releases x ON x.id = j.value WHERE x.release_at IS NULL AND x.state = 'live' AND x.mod_hidden = 0
 	AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id)))
 	AND (n.kind <> 'plein' OR EXISTS (
       SELECT 1 FROM pleinen p WHERE p.id=CAST(n.detail AS INTEGER) AND p.state='open' AND (
@@ -1181,7 +1187,7 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 			own = true
 			out = append(out, BandNotice{Notice: n})
 			continue
-		case "release", "post": // a band or musician you follow (following.go): the release's page, and Niet meer volgen
+		case "release", "post", "rec", "release_comment": // a band or musician you follow (following.go): the release's page, and Niet meer volgen
 			n.Following, n.Release, n.detail = following, release, detail
 		case "digest":
 			if detail != "" {
@@ -1210,6 +1216,18 @@ func (s *Store) sceneNotices(ctx context.Context, acct int64) ([]BandNotice, err
 	visible := out[:0]
 	for i := range out {
 		n := &out[i].Notice
+		if n.Kind == "scene-release_comment" {
+			if s.releaseCommentNotice(ctx, acct, n) {
+				visible = append(visible, out[i])
+			}
+			continue
+		}
+		if n.Kind == "scene-rec" {
+			if s.recNotice(ctx, acct, n) {
+				visible = append(visible, out[i])
+			}
+			continue
+		}
 		if n.Kind == "scene-release" && n.What == "credit" && n.FollowCard == 0 && n.FollowBand == 0 {
 			if s.creditNotice(ctx, acct, n) {
 				visible = append(visible, out[i])

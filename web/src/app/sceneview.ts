@@ -109,6 +109,19 @@ const CSS = `
 #scWelcome h2{overflow-wrap:anywhere;min-width:0;margin:0}
 #scWelcome .row{margin-bottom:8px}
 #scWeek .row{margin-top:14px}
+#scWeek{min-width:0;container-type:inline-size}
+#scWeek h2 a{display:flex;align-items:center;min-height:44px;color:inherit}
+.scene-score{margin:12px 0;overflow-x:auto}
+.scene-score>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(308px,1fr));gap:12px}
+.scene-measure>b{font-size:13px}
+.scene-measure>div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;align-items:start;background:repeating-linear-gradient(to bottom,var(--st-line) 0 1px,transparent 1px 5px) left 32px/100% 21px no-repeat}
+.scene-measure time{display:block;color:var(--mut);font-size:11px;line-height:20px;white-space:nowrap}
+.scene-measure a{display:flex;align-items:center;justify-content:center;flex-direction:column;min-height:44px;border-radius:8px;color:var(--sup)}
+.scene-measure a:is(:hover,:focus-visible){outline:2px solid currentColor;outline-offset:-2px;background:var(--bg)}
+.scene-measure small{display:none;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10px;color:var(--ink)}
+.scene-score .spot{color:var(--ok)}.scene-score .going{color:var(--accent-text)}
+@container (min-width:482px){.scene-measure small{display:block;height:16px}.scene-measure>div{background-position:left 48px}.scene-measure>div>div>svg{margin-top:16px}}
+
 #scForYou .fyaction{color:var(--accent-text);font-weight:600;font-size:13px}
 @media (max-width:760px){#scForYou{display:block}}
 #scTabs[hidden]{display:none}

@@ -21,7 +21,7 @@ import { badgePills, type Badge } from './badges.ts';
 import { switchTo, rightsOnce } from './bands.ts';
 import { icon } from './icons.ts';
 import { volHtml } from './listen.ts';
-import { linkPills, factChips, gigTimeline, faceList } from './bandpage.ts';
+import { refreshProfileLinks, linkPills, factChips, gigTimeline, faceList } from './bandpage.ts';
 import { avatarColor, initials } from './avatar.ts';
 import { followButton, setFollow } from './volgen.ts';
 import { bandChannel } from './kanaal.ts';
@@ -32,6 +32,8 @@ import { convCss } from './convcss.ts';
 import { reportButton, blockPerson } from './report.ts';
 import { bandTalk, onCounts, openThread, refreshTalk, type Counts } from './overleg.ts';
 import { sceneLive } from './scene.ts';
+import { chordSign, openChords, type Chord } from './akkoorden.ts';
+import { installStaffCss } from './staff.ts';
 import { state as proposalState, decisionLabel, shortWhen, type Thread } from './threads.ts';
 import { avatar } from './avatar.ts';
 import { messageBandmate } from './gesprek.ts';
@@ -41,7 +43,7 @@ interface Chan extends ConvInfo { unread: number; last_at: number; people?: numb
 interface SpaceBand { id: number; name: string; accepted_by: string; joined_at: number; mine?: boolean; badges?: Badge[] }
 interface Space { id: number; name: string; created_at: number; bands: SpaceBand[] }
 interface SpaceItem extends Card { shared_by: string; created_at: number; copyable?: boolean }
-interface Profile { band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number; shared?: boolean; space?: number; badges?: Badge[]; contact?: boolean; followed?: boolean;
+interface Profile { use_profile?: boolean; band: number; name: string; listed: boolean; city: string; style: string; about: string; state?: string; connection?: number; shared?: boolean; space?: number; badges?: Badge[]; contact?: boolean; followed?: boolean;
   // The band page (bandpage.ts), when the band lets us see it.
   bio?: string; logo?: number; region?: string; region_name?: string; genres?: string[]; links?: Record<string, string>;
   gigs?: { event: number; day: string; part: string; start?: string; place?: string }[]; takes?: { id: number; name: string; day: string; audio: string; duration: number }[];
@@ -219,6 +221,29 @@ export async function showTalk() {
 
 // The index links into the original audience and composer of each conversation.
 let inboxTerm = '';
+const threadPath = (t: Thread) => t.recording ? '/opnames/' + t.recording : '/overleg/' + t.id;
+
+function proposalStrip(open: Chord[], recent: Chord[], now: number) {
+  if (!open.length && !recent.length) return '';
+  installStaffCss();
+  const link = (c: Chord, i: number) => {
+    const t = c.thread, title = t.title || t.song_title || t.setlist_name || tr('talk.proposals');
+    const min = Math.ceil((c.deadline - now) / 60000);
+    const time = !c.deadline ? '' : min <= 0 ? tr('talk.awaitResult') : min < 60 ? tr('talk.timeMinutes', { n: min }) : tr('talk.timeHours', { n: Math.ceil(min / 60) });
+    const label = c.status === 'yes' ? tr('talk.isYes') : c.status === 'no' ? tr('talk.isClosed') :
+      [c.waiting && tr('talk.yourVote'), time].filter(Boolean).join(' · ') || tr('talk.openVotes');
+    return `<a href="${threadPath(t)}" data-chord="${t.id}" data-state="${c.status}"${c.waiting ? ' data-waiting' : ''}${i >= (c.status === 'open' ? 3 : 1) ? ' class="chord-extra"' : ''}>
+      <svg viewBox="0 0 48 52" width="48" height="52" aria-hidden="true">${chordSign(c)}</svg>
+      <b>${esc(title)}</b><small>${esc(label)}</small></a>`;
+  };
+  const total = open.length + recent.length;
+  const more = (n: number) => n > 0 ? esc(tr('talk.moreVotes', { n })) : '';
+  return `<div class="chord-head">${open.length ? `<button type="button" class="sm" data-show-votes>${tr('talk.openVotes')} (${open.length})</button>` : `<b>${tr('talk.recentVotes')}</b>`}
+    <span class="chord-wide">${more(total-Math.min(open.length,4)-Math.min(recent.length,3))}</span>
+    <span class="chord-slim">${more(total-Math.min(open.length,3)-Math.min(recent.length,1))}</span></div>
+    <div class="chord-line">${open.slice(0,4).map(link).join('')}${recent.slice(0,3).map(link).join('')}</div>`;
+}
+
 async function showInbox(main: HTMLElement) {
   document.title = tr('talk.inbox') + ' · Akkoord';
   // On a phone Nieuwe ruimte sits under + in the header (U93), so the list starts higher.
@@ -228,6 +253,7 @@ async function showInbox(main: HTMLElement) {
       ${full() ? `<div class="jlinks tkinlinks"><a href="/band/leden" data-dmpick aria-haspopup="menu">${tr('talk.messageMember')}</a><a href="/overleg/ruimte/nieuw">${tr('talk.newSpace')}</a></div>` : ''}
       <input type="search" aria-label="${tr('talk.searchLabel')}" placeholder="${tr('talk.searchPh')}">
       <div class="jlinks" role="group" aria-label="${tr('talk.filterLabel')}"></div>
+      <section id="inboxChords" hidden></section>
       <div class="jcard" aria-live="polite">${tr('common.loading')}</div>
     </div>`;
   const add = main.querySelector<HTMLElement>('#tkInboxAdd');
@@ -250,11 +276,12 @@ async function showInbox(main: HTMLElement) {
   void showRequests(box.querySelector<HTMLElement>('#inboxRequests')!);
   const threads = full() ? await api<Thread[]>('GET','/api/threads',undefined,true) : null;
   if (!box.isConnected) return;
-  const input = box.querySelector('input')!;
+  const strip = box.querySelector<HTMLElement>('#inboxChords')!;
+  const input = box.querySelector<HTMLInputElement>('input[type=search]')!;
   input.value = inboxTerm;
   input.addEventListener('input', () => { inboxTerm = input.value });
-  const filters = box.querySelector<HTMLElement>('[role=group]')!;
-  const results = box.querySelector<HTMLElement>('.jcard')!;
+  const filters = box.querySelector<HTMLElement>(':scope > [role=group]')!;
+  const results = box.querySelector<HTMLElement>(':scope > .jcard')!;
   const query = new URLSearchParams(location.search);
   let group = query.get('groep') || 'Alles';
   // One row per conversation (U56 #3): the face of who wrote last, the title
@@ -263,6 +290,9 @@ async function showInbox(main: HTMLElement) {
   // lists): a plein gives a dot, never a number, and its preview only once joined.
   type Row = { group: string; title: string; audience: string; path: string; unread: number; dot?: boolean; at: number; by?: string; who?: number; body?: string; icon: string };
   const draw = () => {
+    const now = Date.now();
+    const {open, recent} = openChords(threads?.ok ? threads.j : [], app.me?.id ?? 0, now);
+    const voting = new Set(open.map(c => threadPath(c.thread)));
     const news = forumNews();
     const latest = new Map(news.map(n => [n.plein, n.at] as const).reverse());
     const rows: Row[] = [
@@ -278,16 +308,17 @@ async function showInbox(main: HTMLElement) {
       ...(threads?.ok ? threads.j : []).filter(t=>!t.closed_at || (t.decision && t.unread)).map(t=>({
         group:t.decision?(t.decision.muted?'Onderwerpen':'Voorstellen'):proposalState(t)==='open' && !t.votes?.some(v=>v.member===app.me?.id)?'Stemmen':'Onderwerpen',title:t.title || t.song_title || t.recording_name || 'Onderwerp',
         audience:[t.decision?decisionLabel(t):'Band',t.song_title || t.setlist_name || t.event_day || t.recording_name].filter(Boolean).join(' · '),
-        path:t.recording ? '/opnames/'+t.recording : '/overleg/'+t.id,unread:t.unread,at:t.last_at||0,
+        path:threadPath(t),unread:t.unread,at:t.last_at||0,
         by:t.last_by, who:t.last_member, body:t.last_body, icon:t.decision ? 'users' : t.kind === 'topic' ? 'chat' : 'flag',
       }))
     ].sort((a,b)=>(b.unread?1:0)-(a.unread?1:0) || b.at-a.at);
-    const groups = ['Alles','Ongelezen',...new Set(rows.map(r=>r.group))];
+    const groups = ['Alles','Ongelezen',...new Set([...rows.map(r=>r.group), ...(open.length ? ['Stemmen'] : [])])];
     if (!groups.includes(group)) group='Alles';
     filters.innerHTML = groups.map(g=>`<button class="sm" data-group="${g}" aria-pressed="${g===group}">${groupName(g)}</button>`).join('');
     const term = input.value.toLocaleLowerCase().trim();
-    const matches = rows.filter(r=>(group==='Alles' || (group==='Ongelezen'?r.unread:r.group===group)) && [r.title,r.audience,r.by,r.body].join(' ').toLocaleLowerCase().includes(term));
-    const now = Date.now();
+    strip.innerHTML = group === 'Alles' && !term ? proposalStrip(open, recent, now) : '';
+    strip.hidden = !strip.innerHTML;
+    const matches = rows.filter(r=>(group==='Alles' || (group==='Stemmen' ? voting.has(r.path) : group==='Ongelezen'?r.unread:r.group===group)) && [r.title,r.audience,r.by,r.body].join(' ').toLocaleLowerCase().includes(term));
     results.innerHTML = matches.map(r=>{
       const face = r.who && r.by ? avatar({ id: r.who, name: r.by.split(' · ')[0] }, 36) : `<span class="tkixic" aria-hidden="true">${icon(r.icon)}</span>`;
       const count = r.unread ? (r.dot ? `<b class="tkixn dot" aria-label="${tr('talk.new')}">${tr('talk.new')}</b>` : `<b class="tkixn" aria-label="${tr('talk.newCount', { n: r.unread })}">${r.unread > 99 ? '99+' : r.unread}</b>`) : '';
@@ -296,6 +327,9 @@ async function showInbox(main: HTMLElement) {
         ${line ? `<span class="small tkixl">${line}</span>` : ''}<small>${esc(r.audience)}</small></span></a>`;
     }).join('') || `<p class="small">${tr('talk.noneSelected')}</p>`;
     if (threads && !threads.ok) results.insertAdjacentHTML('beforeend',`<p class="small">${tr('talk.topicsFailed')}</p>`);
+  };
+  strip.onclick = e => {
+    if ((e.target as Element).closest('[data-show-votes]')) filters.querySelector<HTMLButtonElement>('[data-group=Stemmen]')?.click();
   };
   filters.onclick = e => {
     const b = (e.target as Element).closest<HTMLElement>('[data-group]');
@@ -461,22 +495,29 @@ async function showSpace(main: HTMLElement, id: number) {
 /** The band's directory listing (opt-in), for band settings: renders into el. */
 export async function directorySettings(el: HTMLElement) {
   const r = await api<Profile>('GET', '/api/directory/profile', undefined, true);
-  const p = r.ok ? r.j : { listed: false, city: '', style: '', about: '' } as Profile;
-  el.innerHTML = `<form class="form" id="tProfile">
-    <label class="check"><input type="checkbox" name="listed"${p.listed ? ' checked' : ''}><span>Vermeld onze band in de bandgids van deze server<span class="small">Andere bands zien dan de naam, plaats, stijl en het korte stukje hieronder, en kunnen contact vragen. Verder niets. Standaard staat dit uit.</span></span></label>
-    <div class="field-pair">
-      <label class="field"><span>Plaats</span><input name="city" maxlength="60" value="${esc(p.city)}" autocomplete="address-level2"></label>
-      <label class="field"><span>Stijl</span><input name="style" maxlength="60" value="${esc(p.style)}" placeholder="bv. funk, americana, covers"></label>
-    </div>
-    <label class="field"><span>Over ons</span><textarea name="about" maxlength="400" rows="3">${esc(p.about)}</textarea></label>
-    <div class="actions"><button class="pri">Bewaren</button></div></form>`;
+  if (!r.ok) { el.textContent = 'De vermelding in de bandgids kon niet worden geladen.'; return }
+  const p = r.j;
+  if (tier() !== 'lid') { el.textContent = p.listed ? 'Jullie staan in de bandgids.' : 'Jullie staan niet in de bandgids.'; return }
+  const legacy = !p.use_profile && [p.style,p.about].filter(Boolean).join(' · ');
+  el.innerHTML = `<form class="form" id="tProfile" data-on="${p.listed}">
+    <label class="check"><input type="checkbox" name="listed"${p.listed ? ' checked' : ''}><span>Vermeld onze band in de bandgids van deze server</span></label>
+    <p class="small">Andere bands zien jullie naam en bandprofiel. De openbare pagina en Boekbaar blijven zoals ze zijn.</p>
+    <p data-profile-facts style="overflow-wrap:anywhere"></p>
+    ${legacy ? `<p class="small" data-old-guide>Oude gidstekst · ${esc(legacy)}<br>Bij het bewaren vervangt het bandprofiel deze tekst.</p>` : ''}
+    <div class="actions"><button type="button" data-edit-profile>Bandprofiel bewerken</button><button class="pri" disabled>Bewaren</button></div></form>`;
+  refreshProfileLinks();
 }
 
-/** Save the band's listing in the bandgids (Band → Bandpagina → Gevonden worden). */
+/** The guide only decides whether to list the band. */
 export async function saveDirectory(f: HTMLFormElement) {
-  const val = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
-  const r = await api('PUT', '/api/directory/profile', { listed: (f.elements.namedItem('listed') as HTMLInputElement).checked, city: val('city'), style: val('style'), about: val('about') });
-  toast(r.ok ? 'Bewaard.' : 'Bewaren lukte niet.', 3000, r.ok ? 'nod' : 'shake');
+  const listed = (f.elements.namedItem('listed') as HTMLInputElement).checked;
+  const r = await api('PUT', '/api/directory/profile', { listed, use_profile: true });
+  if (r.ok) {
+    f.querySelector('[data-old-guide]')?.remove();
+    f.dataset.on = String(listed);
+    refreshProfileLinks();
+  }
+  toast(r.ok ? (listed ? 'Jullie staan in de bandgids.' : 'Jullie staan niet in de bandgids.') : 'Bewaren lukte niet.', 3000, r.ok ? 'nod' : 'shake');
 }
 
 // Scene → Bands: Officieel eerst and the badge, the account's last choice (J42).
@@ -587,7 +628,7 @@ async function showBandCard(main: HTMLElement, id: number) {
   const sameArea = key(p.region_name).replace(/ e\.o\.$/, '') === key(p.city);
   const place = [sameArea ? '' : p.city, p.region_name].filter(Boolean).join(' · ');
   const genres = [...(p.genres ?? [])];
-  if (p.style && !genres.some(g => key(g) === key(p.style))) genres.unshift(p.style);
+  if (p.style && key(p.style) !== key(genres.join(', ')) && !genres.some(g => key(g) === key(p.style))) genres.unshift(p.style);
   const chips = [place, ...genres].filter(Boolean);
   main.innerHTML = `<header><a class="sm btn tkback" href="/scene/bands" aria-label="Terug naar de bands">${icon('back')}</a>${icon('people')}<h2 id="tCardName">${esc(p.name)}</h2></header>
     <div class="tkpanel tkcard">
@@ -597,7 +638,7 @@ async function showBandCard(main: HTMLElement, id: number) {
         <div>${factChips(chips, 'tCardFacts')}${p.names?.length ? `<a class="avs" href="#tCardNames" aria-label="Wie spelen er">${p.names.slice(0, 6).map(n => n.photo ? `<img class="av" src="${esc(bp(n.photo))}" alt="" width="28" height="28" style="--s:28px">` : `<span class="av" style="--s:28px;--av:${avatarColor(n.member)}">${esc(initials(n.name))}</span>`).join('')}</a>` : ''}</div></div>
       <div id="tCardReleasesBox"></div>
       ${p.bio ? `<p class="bbio" id="tCardBio">${esc(p.bio)}</p>` : ''}
-      ${p.about ? `<p>${esc(p.about)}</p>` : ''}
+      ${p.about && p.about !== p.bio ? `<p>${esc(p.about)}</p>` : ''}
       ${linkPills(p.links, 'tCardLinks')}
       ${p.takes?.length ? `<div class="vcrow" data-lv-scope><h3>Opnames</h3>${volHtml()}</div><ul class="bplist" id="tCardTakes">${p.takes.map(t => `<li><span class="grow"><b>${esc(t.name)}</b> <span class="small">${esc(t.day)}</span></span>${previewHtml(bp(t.audio), t.name, p.name, t.duration)}</li>`).join('')}</ul>` : ''}
       ${p.gigs?.length ? `<h3>Optredens</h3>${gigTimeline(p.gigs, 'tCardGigs')}` : ''}
@@ -852,7 +893,6 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
   connect: n => `<b>${esc(n.band)}</b> ${n.state === 'accepted' ? 'is nu met jullie verbonden' : n.state === 'declined' ? 'wil (nu) geen contact' : 'wil contact met jullie band'}`,
   space: n => `<b>${esc(n.band)}</b> doet mee in ${esc(n.space_name || 'een ruimte')}`,
   judge: n => `Takes beoordelen (${n.count ?? 0}) · ${esc(n.day ?? '')}`,
-  takes: n => `<b>${esc(n.by)}</b> publiceerde ${n.count ?? 0} ${n.count === 1 ? 'take' : 'takes'}${n.rec_name ? ` van ${esc(n.rec_name)}` : n.day ? ` van ${esc(n.day)}` : ''}`,
   comment: n => `<b>${esc(n.by)}</b> reageerde op ${esc(n.rec_name || 'een take')} die je volgt`,
   plan: n => n.what === 'ending'
     ? `<b>Jullie plan loopt nog tot en met ${esc(n.day ? new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) : '')}</b>. Daarna werkt alles nog even; verlengen kan de beheerder.`
@@ -908,6 +948,8 @@ NOTICE_TEXT['scene-credit'] = n => `<b>${esc(n.band)}</b> wil je bij ‘${esc(n.
 NOTICE_TEXT['scene-release'] = n => (n.count ?? 1) > 1
   ? `<b>${esc(n.band)}</b> bracht ${n.count} nieuwe opnames uit, als laatste <b>${esc(n.what)}</b>`
   : `<b>${esc(n.band)}</b> bracht <b>${esc(n.what)}</b> uit`;
+NOTICE_TEXT['scene-release_comment'] = n => `Nieuwe reactie op <b>${esc(n.what ?? 'je uitgave')}</b>`;
+NOTICE_TEXT['scene-rec'] = n => `<b>${esc(n.band)}</b> raadt ${esc(n.what ?? 'een uitgave')} aan`;
 NOTICE_TEXT['scene-post'] = n => `<b>${esc(n.band)}</b> schreef een bericht`;
 // The prikbord (prikbord.ts): n.day is the post's title, n.band who (empty when it must stay anonymous).
 NOTICE_TEXT['scene-prikbord'] = n => ({
@@ -943,7 +985,7 @@ NOTICE_TEXT['scene-server'] = n => {
   }
   return '<b>Beheer</b>: de server vraagt iets van je';
 };
-const NOTICE_ICON: Record<string, string> = { 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list' };
+const NOTICE_ICON: Record<string, string> = { 'scene-release_comment': 'chat', 'scene-rec': 'star', 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');
@@ -956,7 +998,7 @@ function drawBell() {
 
 /** Niet meer volgen under a notice of a band or musician you follow. */
 const creditAnswer = (n: Notice) => n.kind === 'scene-credit' && n.credit ? `<span class="ntfollow"><button class="sm" data-nt-credit="${n.id}" data-reply="yes">Naam tonen</button> <button class="sm" data-nt-credit="${n.id}" data-reply="no">Niet vermelden</button></span>` : '';
-const unfollowHtml = (n: Notice) => (n.kind === 'scene-release' || n.kind === 'scene-post') && n.following && (n.follow_band || n.follow_card)
+const unfollowHtml = (n: Notice) => (n.kind === 'scene-release' || n.kind === 'scene-post' || n.kind === 'scene-rec') && n.following && (n.follow_band || n.follow_card)
   ? `<span class="ntfollow"><button type="button" class="sm" data-unfollow="${n.id}">Niet meer volgen</button></span>` : '';
 export const noticeHtml = (n: Notice) => (NOTICE_TEXT[n.kind] ?? (() => 'Melding'))(n);
 export async function visitNotice(n: Notice) {
@@ -975,7 +1017,7 @@ async function openNotices() {
   notices = r.j;
   b.innerHTML = `<div class="row"><span class="sp"></span>${notices.some(n => !n.read) ? '<button class="sm" data-a="allread">Alles gelezen</button>' : ''}</div>
     <ul class="ntl">${notices.map(n => `<li><button class="${n.read ? '' : 'unread'}" data-n="${n.id}">${icon(NOTICE_ICON[n.kind] ?? 'bell')}<span>${(NOTICE_TEXT[n.kind] ?? (() => 'Melding'))(n)}</span>
-      <span class="small">${n.home_slug && n.home_slug !== band() ? `<span class="ntband">${esc(n.home)}</span> · ` : ''}${n.excerpt ? `“${esc(n.excerpt)}” · ` : ''}${esc(ago(Date.now() - n.at))}</span></button>${creditAnswer(n)}${unfollowHtml(n)}</li>`).join('') || '<li class="small">Geen meldingen. Hier komt het als iemand je noemt, je antwoordt, je een bericht stuurt, iets deelt, een optreden verzet, takes publiceert, op een take reageert die je volgt of contact vraagt.</li>'}</ul>
+      <span class="small">${n.home_slug && n.home_slug !== band() ? `<span class="ntband">${esc(n.home)}</span> · ` : ''}${n.excerpt ? `“${esc(n.excerpt)}” · ` : ''}${esc(ago(Date.now() - n.at))}</span></button>${creditAnswer(n)}${unfollowHtml(n)}</li>`).join('') || '<li class="small">Geen meldingen. Hier komt het als iemand je noemt, je antwoordt, je een bericht stuurt, iets deelt, een optreden verzet, op een take reageert die je volgt of contact vraagt.</li>'}</ul>
     <p class="ntfoot"><a href="/ik/instellingen#meldingen" id="ntSettings">${icon('sliders')} Meldingen instellen</a></p>`;
   b.onclick = async e => {
     const t = e.target as HTMLElement;

@@ -26,6 +26,8 @@ const (
 
 // Release is one release as stored.
 type Release struct {
+	ReleaseAt     int64           `json:"release_at,omitempty"`
+	ScheduledPost string          `json:"-"`
 	Credits       []ReleaseCredit `json:"-"`
 	Links         []ReleaseLink   `json:"-"`
 	Kind          string          `json:"kind"`
@@ -101,12 +103,12 @@ func ReleaseVisible(tier string, blocked bool, aud string) bool {
 
 const releaseCols = `x.id, coalesce(x.workspace_id, 0), coalesce(x.recording_id, 0), x.title, x.note, x.day, x.cover, x.audience,
 	x.download, x.own_work, x.replies, x.take_rev, x.state, x.mod_hidden OR EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id),
-	coalesce(x.created_by, 0), x.created_at, x.updated_at, coalesce(x.withdrawn_at, 0), coalesce((SELECT c.updated_at FROM release_covers c WHERE c.release_id = x.id), 0), coalesce(x.account_id,0), coalesce(x.card_recording_id,0),x.kind`
+	coalesce(x.created_by, 0), x.created_at, x.updated_at, coalesce(x.withdrawn_at, 0), coalesce((SELECT c.updated_at FROM release_covers c WHERE c.release_id = x.id), 0), coalesce(x.account_id,0), coalesce(x.card_recording_id,0),x.kind,coalesce(x.release_at,0),x.scheduled_post`
 
 func scanRelease(row interface{ Scan(...any) error }, extra ...any) (Release, error) {
 	var x Release
 	dest := []any{&x.ID, &x.Band, &x.Recording, &x.Title, &x.Note, &x.Day, &x.Cover, &x.Audience, &x.Download, &x.OwnWork, &x.Replies,
-		&x.TakeRev, &x.State, &x.ModHidden, &x.CreatedBy, &x.CreatedAt, &x.UpdatedAt, &x.WithdrawnAt, &x.CoverV, &x.Account, &x.CardRecording, &x.Kind}
+		&x.TakeRev, &x.State, &x.ModHidden, &x.CreatedBy, &x.CreatedAt, &x.UpdatedAt, &x.WithdrawnAt, &x.CoverV, &x.Account, &x.CardRecording, &x.Kind, &x.ReleaseAt, &x.ScheduledPost}
 	err := row.Scan(append(dest, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return x, ErrNotFound
@@ -124,7 +126,7 @@ func (s *Store) ReleaseByID(ctx context.Context, id int64) (Release, error) {
 func (s *Store) BandReleases(ctx context.Context, ws int64, live bool) ([]Release, error) {
 	cond := ``
 	if live {
-		cond = ` AND x.state = 'live' AND x.mod_hidden = 0 AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id)`
+		cond = ` AND x.release_at IS NULL AND x.state = 'live' AND x.mod_hidden = 0 AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind = 'release' AND h.target_id = x.id)`
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+releaseCols+` FROM releases x WHERE x.workspace_id = ?`+cond+` ORDER BY x.day DESC, x.id DESC LIMIT 500`, ws)
 	if err != nil {
@@ -143,9 +145,9 @@ func (s *Store) BandReleases(ctx context.Context, ws int64, live bool) ([]Releas
 }
 
 // LiveRelease: the live release of a take (0: none).
-func (s *Store) LiveRelease(ctx context.Context, rec int64) int64 {
+func (s *Store) LiveRelease(ctx context.Context, rec int64, includePending bool) int64 {
 	var id int64
-	s.DB.QueryRowContext(ctx, `SELECT id FROM releases WHERE recording_id = ? AND state = 'live'`, rec).Scan(&id)
+	s.DB.QueryRowContext(ctx, `SELECT id FROM releases WHERE recording_id = ? AND state = 'live' AND (release_at IS NULL OR ?)`, rec, includePending).Scan(&id)
 	return id
 }
 
@@ -162,9 +164,9 @@ func (s *Store) CreateRelease(ctx context.Context, m Member, x Release) (Release
 			return ErrConflict
 		}
 		now := nowMS()
-		if err := tx.QueryRowContext(ctx, `INSERT INTO releases(workspace_id, recording_id, title, note, day, cover, audience, download, own_work, replies, take_rev, created_by, created_at, updated_at,kind)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
-			m.Workspace.ID, x.Recording, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.TakeRev, m.ID, now, now, x.Kind).Scan(&id); err != nil {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO releases(workspace_id, recording_id, title, note, day, cover, audience, download, own_work, replies, take_rev, created_by, created_at, updated_at,kind,release_at,scheduled_post)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+			m.Workspace.ID, x.Recording, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.TakeRev, m.ID, now, now, x.Kind, nullable(x.ReleaseAt), x.ScheduledPost).Scan(&id); err != nil {
 			return err
 		}
 		return writeReleaseInfo(ctx, tx, id, x, &notify)
@@ -182,8 +184,8 @@ func (s *Store) CreateRelease(ctx context.Context, m Member, x Release) (Release
 func (s *Store) UpdateRelease(ctx context.Context, x Release) error {
 	var notify []int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE releases SET title = ?, note = ?, day = ?, cover = ?, audience = ?, download = ?, own_work = ?, replies = ?, kind=?, updated_at = ?
-		WHERE id = ? AND state = 'live'`, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.Kind, nowMS(), x.ID)
+		res, err := tx.ExecContext(ctx, `UPDATE releases SET title = ?, note = ?, day = ?, cover = ?, audience = ?, download = ?, own_work = ?, replies = ?, kind=?, updated_at = ?, release_at=?
+		WHERE id = ? AND state = 'live' AND (release_at IS NULL) = (? IS NULL)`, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.Kind, nowMS(), nullable(x.ReleaseAt), x.ID, nullable(x.ReleaseAt))
 		if err != nil {
 			return err
 		}
@@ -204,7 +206,7 @@ func (s *Store) UpdateRelease(ctx context.Context, x Release) error {
 // the band's list and export.
 func (s *Store) WithdrawRelease(ctx context.Context, id int64) error {
 	now := nowMS()
-	_, err := s.DB.ExecContext(ctx, `UPDATE releases SET state = 'withdrawn', withdrawn_at = ?, updated_at = ?, download = 0 WHERE id = ? AND state = 'live'`, now, now, id)
+	_, err := s.DB.ExecContext(ctx, `UPDATE releases SET state = 'withdrawn', release_at=NULL,scheduled_post='',withdrawn_at = ?, updated_at = ?, download = 0 WHERE id = ? AND state = 'live'`, now, now, id)
 	return err
 }
 
