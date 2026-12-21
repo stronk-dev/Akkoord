@@ -56,6 +56,8 @@ A GitOps change can stage a reviewed identity and run `plan` in a protected job,
 
 ## Interruption and recovery
 
+Use **Beheer → Bewaken → Status en back-ups** to check the latest independent copy. The update card points back to that check if no current backup is known to the app. Approval still requires the operator’s live checks before switching. If Beheer is unreachable, stop the operator timer first. Inspect the installation directory and use `local` when the lock is free. Check the actual running image or service process, database compatibility and mounts before restarting. The CLI cannot recover a missing database.
+
 A reservation lasts 90 seconds. New activity can cancel it. A final confirmation allows at most 20 seconds to start a switch. Check the active process, release, migration status, backup freshness and inventory again after switching. The app goes first. A failed or offline role stops the sequence.
 
 - If `update.lock` exists, verify the recorded PID and check for in-flight processes and remote switches. Only after ruling out an active owner, preserve a copy of the state and move the stale lock aside. Compare `local` and `status`. The local reporting state means the acknowledgement is uncertain. Allow the 15-minute receipt period to expire if a confirmed command was interrupted.

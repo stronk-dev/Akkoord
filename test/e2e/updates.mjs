@@ -62,6 +62,8 @@ try {
     if(process.env.E2E_SHOTS)await p.shot(`${process.env.E2E_SHOTS}/updates-${w}.png`);
   }
   await p.size(390,844);
+  await p.click('#admUpdates [data-backup-status]');
+  check(await p.until(`const b=document.activeElement;return b?.id==='admBackup'&&b.dataset.configured==='false'&&b.getBoundingClientRect().top<innerHeight`),'an unconfigured backup leads back to the existing backup status');
   await ask('approve',first.tag);
   await p.click(dialog+' [value=""]');
   check(!(await api()).approved,'cancelling leaves the decision untouched');
