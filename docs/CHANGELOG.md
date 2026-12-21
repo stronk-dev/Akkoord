@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- A player without a song assignment sees their own instrument on the sheet, in Podium and on paper. Shared measures wrap with the visible parts. Riff references show the original notation and repeat count.
+
 - Section headers now use one panel per mode for taps, holds and secondary clicks. Arrangement edits and header dragging require Bewerken.
 
 - `PUT /api/planner/availability` accepts a batch of day parts with preview values. A stale save or undo returns 409 and changes nothing. Undo for the last batch per member lives in memory for 15 minutes.

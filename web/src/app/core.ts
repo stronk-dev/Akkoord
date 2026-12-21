@@ -2,7 +2,7 @@
 
 import { useInstrument } from '../music/instrument.ts';
 import { byId, gripId } from '../music/instruments.ts';
-import { instrumentFor, profileInstruments, type PartLite, type Playing } from './instrumentfor.ts';
+import { instrumentFor, sheetParts, profileInstruments, type PartLite, type Playing } from './instrumentfor.ts';
 import { icon } from './icons.ts';
 import { effective, type Doc } from './prefsync.ts';
 
@@ -158,6 +158,7 @@ export interface Settings {
   hideTabs: boolean;
   otherParts: 'hide' | 'show';
   printAllParts: boolean;
+  sheetPart: string; // last resort for a player without an assignment or instrument
   hideSolos: boolean; // solo notes only: tab in a [Solo] section or under a Solo label (song/solo.ts)
   maxPages: number;
   columns: 'auto' | '1' | '2';
@@ -204,7 +205,7 @@ export interface ViewMemo { mode?: string; gebied?: string }
 // the settings that depend on the screen ("alleen op dit apparaat").
 const LS_SET = 'akkoord.settings'; // the account's document (before Dec 2026: this device's settings)
 const LS_DEV = 'akkoord.settings.device'; // device-only overrides, key -> value
-export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, hideSolos: false, otherParts: 'hide', printAllParts: false, maxPages: 2, columns: 'auto',
+export const DEFAULTS: Readonly<Settings> = { instrument: 'guitar', lefty: false, lab: 'g', diaSize: 1, grips: 'top', textSize: 'normal', hideTabs: false, hideSolos: false, otherParts: 'hide', sheetPart: '', printAllParts: false, maxPages: 2, columns: 'auto',
   paper: 'a4', margin: 'normal', punch: 'none', duplex: false, printFoot: true, setIndex: true, screenMargin: 'normal', accidentals: 'auto', sheetReading: 'auto', capoView: 'shapes', hNotation: false, chordColor: 'red', chordBold: true, theme: 'auto', stageScale: 1, stageLayout: 'auto', stageLight: 'normal', lowVideo: false, embeds: true, ytHost: 'nocookie', spPlay: true, spDevice: 'auto', penDraw: true, penTaps: true, lang: '',
   prikView: {}, prikFilter: {}, agendaView: {}, agendaFilter: {}, topicMine: false, sceneEverywhere: false, sceneWelcome: '', musiciansView: {}, musiciansFilter: {}, bandsView: {}, bandsFilter: {}, bar3: '' };
 /** Settings that may differ per device (they depend on the screen, or on what this browser is signed in to). */
@@ -243,18 +244,9 @@ export function playing(parts: readonly PartLite[] | null = songParts): Playing 
   const profile = instrumentProfile();
   return instrumentFor(app.me?.id ?? 0, parts, { ...profile, account: profile.account ?? DEFAULTS.instrument });
 }
-/** Exact assignment labels come first. The factory default for diagrams
- * isn't an assignment: with no part or profile instrument show every lane. */
 export function laneChoices(parts: readonly PartLite[] | null = songParts) {
-  const assigned=(parts??[]).filter(p=>p.state==='assigned' && p.players.some(a=>a.id===app.me?.id && !a.offer));
-  const names=(parts??[]).flatMap(p=>[p.label,p.instrument]).filter(Boolean);
-  const own=assigned.flatMap(p=>[p.label,p.instrument]).filter(Boolean);
-  const declared=bandOver.instrument ?? device.instrument ?? account.instrument;
-  if (!own.length && full() && !parts?.length) {
-    if (app.me?.usual?.length) own.push(...app.me.usual);
-    else if(declared) own.push(playing(parts).inst?.part ?? playing(parts).inst?.word ?? '');
-  }
-  return {mine:[...new Set(own.filter(Boolean))],names:[...new Set([...names,...own].filter(Boolean))]};
+  return app.me && full() ? sheetParts(app.me.id, parts, instrumentProfile(), settings.sheetPart)
+    : { mine: [], names: [], fallback: false };
 }
 /** Grips go with the instrument: one without (zang, sax, drums) shows none on the sheet. */
 export const sheetGrips = (p: Playing = playing()) => !p.inst || !!p.inst.grip;

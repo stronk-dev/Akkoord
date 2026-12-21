@@ -3,7 +3,7 @@
 // strip and the sheet; tapping any chord opens the library for it in the inspector.
 
 import { t as tr, tn, locale } from './i18n.ts';
-import { parseSong, parseClock, arranged, sameHead, headRow, headerName, type Song } from '../song/parse.ts';
+import { parseSong, parseClock, arranged, sameHead, headRow, headerName, type Section, type Song } from '../song/parse.ts';
 import { sectionPlan, placeAt, cueAt, startClock, songTime, withRate, correct, basisText, BETWEEN, type Plan, type Clock } from '../song/autoscroll.ts';
 import { kantByRow, removeKant, onlyKantChanged } from '../song/kant.ts';
 import { bindKant } from './kantbar.ts';
@@ -13,6 +13,8 @@ import { stageFit, paperFit, type StageFrame } from '../song/stage.ts';
 import { headRows, lineKeys, PRINT, pageLeft, contentWidth, hasKant, KANT_SIDE, kantMargin, type FitOptions, type Frame, type Fit, type Block } from '../song/layout.ts';
 import { lyricsOnly, sheetReading, type Reading } from '../song/reading.ts';
 import { showChord } from '../song/display.ts';
+import { instOf, partWord } from '../music/instruments.ts';
+import { expandParts } from '../song/partview.ts';
 import { visibleParts } from '../song/lanes.ts';
 import { mergeLanes, type LaneMerge } from '../song/laneops.ts';
 import { withoutSolo } from '../song/solo.ts';
@@ -70,7 +72,7 @@ import { icon } from './icons.ts';
 import { tokenize, transposeKey, transposeChord, fmtSteps } from '../song/chord.ts';
 import { stageView, stageMoved, stageReflow, sheetRendered, samenRole, sessionScreens, screenOwner, reportScreen } from './bandsession.ts';
 import { units as chunkUnits, cut as chunkCut, chordsIn, breaks as chunkBreaks, screens as chunkScreens, screenAt, fitScreen, head as chunkHead, encode as chunkEncode, decode as chunkDecode, screenOfSize, stageOpts, floorOf, READABLE, type Env as ChunkEnv, type Range as ChunkRange, type Screen as ChunkScreen, type Head as ChunkHeadT } from '../song/chunks.ts';
-import { initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, cycleLight, openPedal, nextCard, clockStart, clockEnter, clockStop } from './stagepack.ts';
+import { stageParts, stageAllParts, initStagePack, stageKey, stagePackOpen, stagePackClose, setLock, stageLocked, cycleLight, openPedal, nextCard, clockStart, clockEnter, clockStop } from './stagepack.ts';
 import { openTuner } from './tuner.ts';
 import { facts } from './sethints.ts';
 import { initSongFiles, showSongFiles } from './bulkimport.ts';
@@ -380,14 +382,14 @@ function makeView(extra = 0): View {
 }
 
 /** Sections to show, with tab staves (all, or only a solo's) dropped when asked. */
-function shownSections(v: View) {
-  const secs = arranged(v.song).map(s=>{
-    if (settings.otherParts==='show'||v.paper&&settings.printAllParts) return s;
+function shownSections(v: View, source = arranged(v.song)) {
+  const secs = source.map(s=>{
+    if (v.paper ? settings.printAllParts : v.preview ? settings.otherParts === 'show' : stageAllParts()) return s;
     const shown=visibleParts(s,v.mine??[],v.preview && revealedParts.has(headRow.get(s)??-1));
     if(!v.preview && shown.hiddenParts)delete shown.hiddenParts;
     return shown;
   });
-  if (!settings.hideTabs) return settings.hideSolos ? secs.map(withoutSolo) : secs;
+  if (!settings.hideTabs) return expandParts(settings.hideSolos ? secs.map(withoutSolo) : secs, v.song.sections);
   return secs.map(s => {
     const lines = s.lines.filter(l => l.kind !== 'tab')
       .filter((l, i, a) => !(l.kind === 'blank' && (i === 0 || a[i - 1].kind === 'blank')));
@@ -493,6 +495,40 @@ function pageNav(n: number) {
   return nav;
 }
 /** Preview stage pages at screen aspect ratio, or flow down a narrow editor pane. */
+/** Ask on the reader, without blocking editing, a performance or printing.
+ * Save only an instrument word. A custom role from a band stays in that band. */
+function partChoice(v: View) {
+  const lanes = v.song.sections.flatMap(s => s.lanes ?? []);
+  const available = !!lanes.length && laneChoices().fallback && cur?.kind === 'band';
+  const ask = $('pPart');
+  ask.hidden = !available || !!settings.sheetPart || settings.otherParts === 'show' || settings.hideTabs;
+  $('pPartPref').hidden = !available;
+  if (!available) return;
+  const words = new Set(['bas', 'gitaar', 'toetsen', 'drums', 'zang']);
+  for (const lane of lanes) {
+    const inst = instOf(lane.part);
+    if (inst) words.add(partWord(inst.word));
+  }
+  if (settings.sheetPart) words.add(settings.sheetPart);
+  words.add('all');
+  const label = (w: string) => esc(w === 'all' ? 'Alles' : w.charAt(0).toUpperCase()+w.slice(1));
+  const select = $<HTMLSelectElement>('pPartSelect');
+  select.innerHTML = '<option value="">Nog geen keuze</option>' + [...words].map(w => `<option value="${esc(w)}">${label(w)}</option>`).join('');
+  select.value = settings.sheetPart;
+  const choose = (word: string) => {
+    revealedParts.clear();
+    setSetting('sheetPart', word);
+    render();
+  };
+  select.onchange = () => choose(select.value);
+  if (!ask.hidden) {
+    $('pPartChoices').innerHTML = [...words].map(w => `<button type="button" value="${esc(w)}">${label(w)}</button>`).join('');
+    ask.onclick = e => {
+      const button = (e.target as HTMLElement).closest('button');
+      if (button) choose(button.value);
+    };
+  }
+}
 function renderScreen(v: View) {
   const box = $('pages');
   $<HTMLSelectElement>('pLayout').value = settings.stageLayout;
@@ -547,6 +583,7 @@ function render() {
   drawStrip(v);
   $('vSongs').classList.toggle('transformed', v.semis !== 0 || !!v.reading);
   drawMine();
+  partChoice(v);
   v.preview=view.sheet==='screen';
   v.paper=!v.preview;
   if (view.sheet === 'screen') return renderScreen(v);
@@ -2567,10 +2604,18 @@ export function podiumScreen(): ChunkScreen {
 function chunkEnv(v: View): ChunkEnv & { strips?: (b: Block, colW: number) => { html: string; height: number } } {
   // The song's notes lead, as on the sheet (data-seq -1); grips go over the chunk, or by the sections
   // (one diagram size on every screen, so the same breaks fit everywhere).
-  const nsec = notesSection(v.song), secs = nsec ? [nsec, ...shownSections(v)] : shownSections(v), us = chunkUnits(secs), gk = gripScale(layOf(v));
+  // Use the same row numbers on every device. Different visible parts
+  // must not move a follower's cue to another line or cut through a staff.
+  const nsec = notesSection(v.song), body = arranged(v.song), lanes = body.some(s => s.lanes?.length);
+  const rows = lanes ? body : shownSections(v);
+  const secs = nsec ? [nsec, ...rows] : rows, us = chunkUnits(secs), gk = gripScale(layOf(v));
+  const project = (sections: Section[]) => {
+    const visible = lanes ? shownSections(v, sections) : sections;
+    return v.reading?.lyrics ? lyricsOnly(visible) : visible;
+  };
   const items = gk && v.grips === 'top' ? chordStrip(v.song, v.chords).filter(i => i.section === null) : [];
   const ss = gk && v.grips === 'sections' ? sectionStrips(v, 36 * settings.diaSize * gk, 'px') : undefined;
-  return { secs, us, notation: viewNotation(v), project: v.reading?.lyrics ? lyricsOnly : undefined, titleRows: headRows(v.song), gk: gk || 1, opts: o => withLayout(o, layOf(v), false), seqOff: nsec ? -1 : 0,
+  return { secs, us, notation: viewNotation(v), project: lanes || v.reading?.lyrics ? project : undefined, titleRows: headRows(v.song), gk: gk || 1, opts: o => withLayout(o, layOf(v), false), seqOff: nsec ? -1 : 0,
     extra: ss && ((b, colW) => ss(b, colW).height), strips: ss,
     diagrams: r => { const c = chordsIn(secs, us, r); return items.filter(i => c.includes(i.sym)).length } };
 }
@@ -2841,6 +2886,7 @@ function stageRender() {
   $('stage').classList.toggle('in-set', !!queue);
   $('stage').classList.toggle('has-next', !!queue?.slice(qi + 1).some(x => x.kind === 'song'));
   if (e?.kind === 'break') {
+    stageParts(false, stageRender);
     scrolling = false; stagePage = 0;
     const st = $('stage'); st.classList.remove('scroll');
     stopGlide(); off = 0; st.classList.remove('moving');
@@ -2849,6 +2895,7 @@ function stageRender() {
     $('stageP').textContent = ''; stagePages = 1; drawDots(); stageQueueInfo(); stageSource(); return 1;
   }
   const v = e ? entryView(e, viewSemis) : makeView(viewSemis);
+  stageParts(!!v.mine?.length && !settings.hideTabs && v.song.sections.some(s => visibleParts(s, v.mine!).hiddenParts?.length), stageRender);
   if (samenRole() === 'lead') leadChunks(v);
   if (chunkMode()) {
     $('stageT').textContent = fmtSemis((e ? entrySteps(e) : trying ? 0 : sheetGig()?.transpose ?? mine.semis) + viewSemis);

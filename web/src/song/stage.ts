@@ -4,10 +4,14 @@ import { blocks, fit, pack, roomy, ROWS, textWidth, kantOver, contentWidth, type
 import { spread, retext, type Spread } from './anchor.ts';
 import { showChord, PLAIN, type Notation } from './display.ts';
 import { tokenize, bareToken } from './chord.ts';
-import { sameHead, type Line, type Section } from './parse.ts';
+import { partStacks, type Aligned, type Stack } from './partview.ts';
+import { rowOf, kantsOn, sameHead, type Line, type Section } from './parse.ts';
 import { staffGroups, staffSlices } from './staff.ts';
 
-export interface Slice {
+export interface Slice extends Aligned {
+  /** Repeated string names on a wrapped measure and the end of its words. */
+  lead?: number;
+  wordsEnd?: number;
   start: number;
   end: number;
   scale: number;
@@ -280,6 +284,37 @@ function staffStarts(lines: Line[]) {
   return starts;
 }
 
+// Expand a wrapped stack into consecutive visual systems, one copy of
+// the anchor, part label and every string per piece. The page fitter then
+// has real break points between systems, never between their rows.
+function stackRows(block: Block, stacks: Map<number, Stack>, cap: number, flow: Flow) {
+  const lines: Line[] = [], keys: string[] = [], keep = new Set<number>();
+  const source = block.section.lines;
+  for (let i = 0; i < source.length; i++) {
+    const stack = stacks.get(i);
+    if (!stack) { lines.push(source[i]); keys.push(block.keys?.[i] ?? ''); continue }
+    for (const {start, end, width} of staffSlices(stack, cap)) {
+      for (let j = i; j < stack.to; j++) {
+        const original = source[j], l = start ? {...original} : original;
+        if (start) {
+          const row = rowOf.get(original);
+          if (row !== undefined) rowOf.set(l, row);
+          const notes = kantsOn.get(original);
+          if (notes) kantsOn.set(l, notes);
+        }
+        if (j + 1 < stack.to) keep.add(lines.length);
+        lines.push(l);
+        keys.push(start ? '' : block.keys?.[j] ?? '');
+        const used = l.kind === 'label' ? l.text.length + 3 : width;
+        flow.set(l, [{start, end, chordRow: l.kind === 'pair', scale: Math.min(1, cap / used),
+          lead: start ? stack.head : 0, wordsEnd: end < stack.width ? end - 1 : end, ...stack.rows.get(original)}]);
+      }
+    }
+    i = stack.to - 1;
+  }
+  return { lines, keys, keep };
+}
+
 export function stageFit(
   sections: Section[],
   frame: StageFrame,
@@ -302,8 +337,9 @@ function splitFit(
     shapes = shapesOf(sections, n, k);
   const width = contentWidth(frame);
   const floor = print ? o.minFont : Math.ceil(o.readable * 0.85);
+  const stacks = source.map(b => partStacks(b.section, n, k));
   const staves = source.map(b => staffStarts(b.section.lines));
-  const midpoints = source.map(b => scroll ? 0 : repeatBreak(b.section.lines));
+  const midpoints = source.map((b,i) => scroll || stacks[i].size ? 0 : repeatBreak(b.section.lines));
   const breaks = new Map<Block, Break>();
   // fill: a section that does not fit what is left of a column may split there
   // (at a blank line, between pairs, never inside a staff) so the column is used
@@ -329,7 +365,9 @@ function splitFit(
       smallest = font,
       count = 0;
     for (const [index, b] of source.entries()) {
-      const lines = b.section.lines;
+      const expanded = stacks[index].size ? stackRows(b, stacks[index], cap, flow) : undefined;
+      const lines = expanded?.lines ?? b.section.lines;
+      const systems = expanded ? staffStarts(lines) : staves[index];
       const sizes = lines.map((l) => {
         if (l.kind === 'blank') return ROWS.blank;
         if (l.kind === 'note') return stageNoteRows(l.text, font, tcol, o.charWidth);
@@ -342,7 +380,7 @@ function splitFit(
         compressed += parts.reduce((sum, p) => sum + 1 - p.scale, 0);
         return parts.reduce((sum, p) => sum + (p.chordRow ? 1 + k : l.kind === 'chords' ? k : 1), 0);
       });
-      const heading = b.section.name ? ROWS.header : 0;
+      const heading = b.section.name || b.section.hiddenParts?.length ? ROWS.header : 0;
       // Kanttekeningen that stack below the section's own text lengthen it.
       const over = kantOver({ kants: b.kants, rows: heading + sizes.reduce((a, h) => a + h, 0) }, frame.kant ?? 0);
       if (over && sizes.length) sizes[sizes.length - 1] += over;
@@ -358,7 +396,9 @@ function splitFit(
           filled = false;
         const first = firstAt(column);
         // Where a section may break: never inside a staff or between a chord line and its staff.
-        const breakable = (i: number) => !(lines[i].kind === 'tab' && lines[i + 1]?.kind === 'tab' && !staves[index].has(i + 1)) &&
+        const breakable = (i: number) => !expanded?.keep.has(i) &&
+          !(lines[i].kind === 'label' && lines[i + 1]?.kind === 'tab') &&
+          !(lines[i].kind === 'tab' && lines[i + 1]?.kind === 'tab' && !systems.has(i + 1)) &&
           !(lines[i].kind === 'chords' && lines[i + 1]?.kind === 'tab');
         // Split sections too tall for the screen under the header. Balance the
         // pieces, keeping chord/lyric pairs and tab staves together.
@@ -416,7 +456,7 @@ function splitFit(
           name: part && b.name ? b.name + ' (vervolg)' : b.section.name,
         }, section = part ? cut : sameHead(b.section, cut);
         placed.push({ block: bs.length, page, col: column, y });
-        bs.push({ ...b, section, rows: h, keys: b.keys?.slice(from, to), part, inkOcc: b.occ, at: part ? undefined : b.at });
+        bs.push({ ...b, section, rows: h, keys: (expanded?.keys ?? b.keys)?.slice(from, to), part, inkOcc: b.occ, at: part ? undefined : b.at });
         if (gluedNext) glued.add(bs[bs.length - 1]);
         gluedNext = filled;
         const mid = midpoints[index];
@@ -504,6 +544,11 @@ export function paperFit(
   extra?: Extra,
   n: Notation = PLAIN,
 ): Fit & { flow?: Flow } {
+  // Anchored parts need the common measure ruler even on a single page.
+  if (sections.some(s => s.lanes?.some(l => l.anchor !== undefined && s.lines.includes(l.lines[0])))) {
+    const joined = splitFit(sections, frame, o, false, extra, n, true);
+    if (joined) return joined;
+  }
   const normal = fit(sections, frame, o, extra);
   if (!normal.over && normal.pages <= 1 && normal.font >= o.readable) return normal;
   const k = o.chordScale ?? 1,

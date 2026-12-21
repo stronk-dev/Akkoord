@@ -121,7 +121,22 @@ export function cycleLight() {
 // ---------- open / close ----------
 
 export function stagePackOpen() { applyLight() }
+// A temporary view for this performance. Never write it into paper or sheet preferences.
+let allParts: boolean | undefined;
+export const stageAllParts = () => allParts ?? settings.otherParts === 'show';
+export function stageParts(available: boolean, redraw: () => void) {
+  const button = $('stageParts');
+  button.hidden = !available;
+  button.textContent = stageAllParts() ? 'Andere partijen verbergen' : 'Andere partijen tonen';
+  button.setAttribute('aria-pressed', String(stageAllParts()));
+  button.onclick = () => {
+    if (locked) return;
+    allParts = !stageAllParts();
+    redraw();
+  };
+}
 export function stagePackClose() {
+  allParts = undefined;
   if (locked) setLock(false);
   clockStop(); nextCard(null);
   document.body.dataset.stagelight = '';
