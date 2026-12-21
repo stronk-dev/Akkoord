@@ -1,6 +1,6 @@
 // A personal upload can become a release independently of the card sample
 // and of any band. A follower reads and replies. A guest sees only opt-ins.
-import { page, check, finish, sleep } from './cdp.mjs';
+import { page, check, finish, sleep, browserSend } from './cdp.mjs';
 import { MAKE_WAV } from './listenshots.mjs';
 
 const [BASE, INV_A, INV_B] = process.argv.slice(2);
@@ -55,6 +55,22 @@ try {
   await a.click('#mkPublic button');
   check(await find(a, '#mkChannel a[href^="/muzikant/"]'), 'musician page is public');
   const url = await a.ev(`return document.querySelector('#mkChannel a[href^="/muzikant/"]').getAttribute('href')`);
+  // A raw GET misses the band's link rewriting on pointerdown and focus.
+  const point=await a.ev(`const link=document.querySelector('#mkChannel a[href^="/muzikant/"]');
+    link.scrollIntoView({block:'center',behavior:'instant'});link.focus({preventScroll:true});
+    const r=link.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}`);
+  for(const type of ['mousePressed','mouseReleased'])await a.send('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1});
+  let opened;
+  for(let i=0;i<35&&!opened;i++){
+    await sleep(100);
+    opened=(await browserSend('Target.getTargets')).targetInfos.find(t=>t.browserContextId===a.ctx&&t.url===BASE+url);
+  }
+  check(!!opened,'opening the public page from the editor keeps the unscoped musician address');
+  if(opened)await browserSend('Target.closeTarget',{targetId:opened.targetId});
+  await a.send('Page.bringToFront');
+  const saved='/b/voorbeeld'+url;
+  const recovered=await fetch(BASE+saved);
+  check(recovered.ok&&recovered.url===BASE+url,'a saved band-prefixed profile link reaches the public page');
   await a.click('#mkPublish button');
   check(await find(a, '#relDlg[open] [value=scene]:checked') && await find(a, '#relDlg [value=public]:disabled'), 'signed-in by default and covers cannot be public');
   await a.type('#relDlg [name=title]', 'Golfslag');
@@ -106,7 +122,7 @@ try {
   await a.click('#mkPublic [name=on]');
   await a.click('#mkPublic button');
   check(await a.until(`return !document.querySelector('#mkChannel a[href^="/muzikant/"]')&&!!document.querySelector('#mkChannel [data-withdraw]')`), 'turning off the page keeps the signed-in release');
-  for (const path of [url, url + '/feed.rss', release]) check((await guest(path)).status === 404, 'public off revokes ' + path);
+  for (const path of [url, saved, url + '/feed.rss', release]) check((await guest(path)).status === 404, 'public off revokes ' + path);
   await a.click('#mkChannel [data-withdraw]');
   await a.click('#mkChannel [data-withdraw]');
   check(await find(a, '#mkPublish button'), 'withdrawing keeps the recording');
