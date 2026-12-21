@@ -55,6 +55,14 @@ func TestCrewSeatMigration(t *testing.T) {
 			t.Fatalf("invalid assignment allowed: %s", q)
 		}
 	}
+	// A single cancelled job notifies both audiences through their own
+	// identity. Neither notice should be copied to the other channel.
+	exec("SAVEPOINT cancellation")
+	exec("DELETE FROM crew_jobs WHERE id=8")
+	check(`SELECT count(*)=1 AND max(member_id)=2 FROM notices WHERE kind='crew' AND what='ended'`)
+	check(`SELECT count(*)=1 AND max(account_id)=20 AND max(crew_seat)=91 FROM scene_notices WHERE kind='crew' AND what='ended'`)
+	exec("ROLLBACK TO cancellation")
+	exec("RELEASE cancellation")
 	exec("UPDATE accounts SET deleted_at=unixepoch() WHERE id=20")
 	check("SELECT count(*)=1 AND max(id)=40 FROM crew_active")
 	check("SELECT NOT EXISTS(SELECT 1 FROM crew_seats) AND NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check)")

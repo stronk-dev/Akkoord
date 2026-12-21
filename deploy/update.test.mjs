@@ -181,3 +181,16 @@ test('direct administration is confined to the installed native database',async 
   r.config.targets[0].service.kind='compose';
   await assert.rejects(status(),/native service database/);
 });
+
+test('use the full Git object ID for both supported repository formats',async t=>{
+  const r=rig(t);
+  for(const size of [40,64]){
+    const commit='a'.repeat(size);
+    r.local('desired.json',{...r.desired,commit});
+    assert.equal((await r.run('plan')).commit,commit);
+  }
+  for(const size of [39,41,63,65]){
+    r.local('desired.json',{...r.desired,commit:'a'.repeat(size)});
+    await assert.rejects(r.run('plan'),/release identity/);
+  }
+});
