@@ -98,11 +98,15 @@ try {
   }
   await A.size(1280,800);
 
-  // Section context menu: the Couplet.
-  await A.ev(`const s=document.querySelector('#pages [data-sec="Couplet"]');const r=s.getBoundingClientRect();s.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.x+5,clientY:r.y+5}))`);
-  const item = await A.until(`return [...document.querySelectorAll('.ctx button')].find(b=>/Op mijn werklijst/.test(b.textContent))?.textContent`);
-  check(item, 'section context menu: Op mijn werklijst');
-  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>/Op mijn werklijst/.test(b.textContent)).click()`);
+  // The keyboard, pointer and touch routes use the same section panel.
+  async function sectionAction(name, action) {
+    await A.ev(`const s=document.querySelector('#pages [data-sec="${name}"] .ak-sh');
+      const r=s.getBoundingClientRect();s.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:r.x+5,clientY:r.y+5}))`);
+    const target=`[...document.querySelectorAll('#secBar:not([hidden]) .sb-tile')].find(b=>b.textContent.trim().startsWith('${action}'))`;
+    check(await A.until(`return !!(${target})?.offsetWidth`), `section menu: ${action}`);
+    await A.ev(`(${target}).click()`);
+  }
+  await sectionAction('Couplet','Werklijst');
   check(await A.until(`return document.getElementById('prBarSec').value==='Couplet' && !document.getElementById('prBar').hidden && !document.getElementById('prBarAdd').disabled`), 'bar opens on the section');
   await A.click('#prBarAdd');
   await A.until(`return /Op je werklijst/.test(document.getElementById('prBarMsg').textContent)`);
@@ -238,9 +242,7 @@ try {
 
   // A section from the song's context menu: its reeks.
   await A.go(`/liedjes/${song.id}`);
-  await A.ev(`const s=document.querySelector('#pages [data-sec="Refrein"]');const r=s.getBoundingClientRect();s.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.x+5,clientY:r.y+5}))`);
-  await A.until(`return [...document.querySelectorAll('.ctx button')].some(b=>/Oefen de reeks/.test(b.textContent))`);
-  await A.ev(`[...document.querySelectorAll('.ctx button')].find(b=>/Oefen de reeks/.test(b.textContent)).click()`);
+  await sectionAction('Refrein','Oefenen');
   check(await A.until(`return document.querySelectorAll('#prReeksen li').length===1 && document.querySelector('#prReeksen li .small').textContent==='C G D G Bm C' && 1`), 'section menu → its reeks in play order',
     await A.ev(`return [location.search, document.getElementById('prList')?.textContent.slice(0,200)]`));
 
