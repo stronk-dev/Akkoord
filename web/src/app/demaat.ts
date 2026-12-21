@@ -88,7 +88,20 @@ export function positionMaat(box: HTMLElement, offset?: number) {
   installStaffCss();
   if (!document.getElementById('deMaatCss')) document.head.append(Object.assign(document.createElement('style'), {id:'deMaatCss',textContent:css}));
   const strip = box.querySelector<HTMLElement>('.deMaat'), now = strip?.querySelector<HTMLElement>('.dmNow');
-  if (strip && now) strip.scrollLeft = offset ?? now.offsetLeft - (strip.clientWidth - now.offsetWidth) / 2;
+  if (!strip || !now) return;
+  const centre = () => now.offsetLeft - (strip.clientWidth - now.offsetWidth) / 2;
+  strip.scrollLeft = offset ?? centre();
+  // A saved pixel offset still works after a live update. Changing between
+  // eight and sixteen weeks moves today to a different position in the strip.
+  let width = strip.clientWidth;
+  const sizing = new ResizeObserver(() => {
+    if (!strip.isConnected) { sizing.disconnect(); return }
+    if (strip.clientWidth && strip.clientWidth !== width) {
+      width = strip.clientWidth;
+      strip.scrollLeft = centre();
+    }
+  });
+  sizing.observe(strip);
 }
 
 const css = `

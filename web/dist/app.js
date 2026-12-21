@@ -4093,7 +4093,7 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
       ${ul(24,50,M,S)}<span>${pl(kU(c.day,{weekday:"short",day:"numeric"}))}${T?" ?":$?" !":""}</span>${w?`<b>${pl(w)}</b>`:""}</a>`}function l(c,p){let m=c<t.today?t.today:c,g=t.canPlan&&zS(c,6)>=t.today,f=[x("agenda.weekOf",{day:bU(c)}),x(p?"agenda.restBeforeGig":"agenda.rest"),g&&x("agenda.planRest",{day:bU(m)})].filter(Boolean).join(" · "),b=ul(24,50,f,jge(12,30,p?$xe:Si));return g?`<a class="dmRest" href="/planner/${m.slice(0,7)}?dag=${m}&amp;plannen=avond" ${xxe(f)}>${b}</a>`:`<span class="dmRest">${b}</span>`}let d=Array.from({length:16},(c,p)=>{let m=zS(a,7*p),g=zS(m,7),f=s.filter(M=>M.day>=m&&M.day<g),b=f.map(M=>hU(M.day)),k=[0,...b.slice(1).map((M,y)=>(M+b[y])/2),6],v=b.map((M,y)=>k[y+1]-k[y]),w=v.map(M=>`minmax(44px,${M}fr)`).join(" ")||"1fr",$=p===n,E=p>=n-(t.past?6:2)&&p<n+(t.past?2:6),T=s.some(M=>M.kind==="optreden"&&M.day>=g&&M.day<zS(g,7));return`<li class="dmWeek${E?"":" dmWide"}${$?" dmNow":""}" data-week="${m}" style="--slots:${Math.max(f.length,1)};grid-template-columns:${w}">
       <time datetime="${m}">${pl(kU(m,{day:"numeric",month:"short"}))}</time>
       ${$?`<span class="dmCursor" style="--beat:${hU(t.today)/6}">${ul(12,50,x("agenda.today"),yB(6,7,48))}</span>`:""}
-      ${f.length?f.map((M,y)=>o(M,v[y]?(b[y]-k[y])/v[y]:.5)).join(""):l(m,T)}</li>`});return`<ol class="deMaat" role="list" data-motion="${hk()}" aria-label="${pl(x("agenda.rhythm"))}">${d.join("")}</ol>`}function hR(e,t){km(),document.getElementById("deMaatCss")||document.head.append(Object.assign(document.createElement("style"),{id:"deMaatCss",textContent:oFe}));let n=e.querySelector(".deMaat"),a=n?.querySelector(".dmNow");n&&a&&(n.scrollLeft=t??a.offsetLeft-(n.clientWidth-a.offsetWidth)/2)}var oFe=`
+      ${f.length?f.map((M,y)=>o(M,v[y]?(b[y]-k[y])/v[y]:.5)).join(""):l(m,T)}</li>`});return`<ol class="deMaat" role="list" data-motion="${hk()}" aria-label="${pl(x("agenda.rhythm"))}">${d.join("")}</ol>`}function hR(e,t){km(),document.getElementById("deMaatCss")||document.head.append(Object.assign(document.createElement("style"),{id:"deMaatCss",textContent:oFe}));let n=e.querySelector(".deMaat"),a=n?.querySelector(".dmNow");if(!n||!a)return;let i=()=>a.offsetLeft-(n.clientWidth-a.offsetWidth)/2;n.scrollLeft=t??i();let r=n.clientWidth,s=new ResizeObserver(()=>{if(!n.isConnected){s.disconnect();return}n.clientWidth&&n.clientWidth!==r&&(r=n.clientWidth,n.scrollLeft=i())});s.observe(n)}var oFe=`
 .deMaat{position:relative;display:flex;list-style:none;padding:0;margin:0 0 8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;max-width:100%;font-size:11px;text-align:center;font-variant-numeric:tabular-nums}
 .dmWeek{position:relative;display:grid;min-width:0;grid-template-rows:18px 78px;flex:1 0 max(60px,44px * var(--slots));background:linear-gradient(to bottom,transparent 47px,var(--st-line) 47px 49px,transparent 49px)}
 .dmWeek:before{content:'';position:absolute;top:38px;left:0;height:20px;border-left:1px solid var(--st-mut)}
@@ -4165,6 +4165,7 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .snLoose{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--line)}.snLoose .snLine{border-bottom:0;min-width:0}.snLoose>[data-link-night]{justify-self:start;margin:-6px 0 12px 6px;min-height:40px}
 /* Inside the Agenda's column (app.html, J68): its padding and width are the column's, not a second frame. */
 #gw.jdwrap{grid-template-columns:minmax(0,1fr);padding:0;max-width:none}
+@media(max-width:700px){#gw.jdwrap{gap:6px}}
 #gw h3{margin:0;font-size:17px}
 #gw button,#sessionForm button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 #snForm{display:grid;gap:12px}
@@ -4213,6 +4214,10 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 #sessionForm :is(input,select){width:100%;font-size:16px;font-weight:400;color:var(--ink)}
 #sessionForm .dlga button{white-space:normal;min-height:42px}
 @container sessies (max-width:680px){
+  /* The rhythm strip already reserves room for labels and a scrollbar.
+     Keep the search, filters and first evenings together on a phone. */
+  #snRhythm .deMaat{margin-bottom:0}
+  .snSearch{row-gap:2px}
   #gw :is(button,input:not([type=checkbox])){min-height:42px;font-size:14px}
   #gw input:not([type=checkbox]){font-size:16px}
   .snNext,#snFilters{grid-template-columns:1fr}
