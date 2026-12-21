@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Both players share the device’s song-specific mix and practice speed. Existing personal presets migrate on use. Setlist and stage runs start at normal speed.
 - Song metadata accepts a subdivision in `Tempo` and a grouping in `Maat`. The metronome and count-in schedule the same pattern on the audio clock.
 - Song rows derive the last eight evenings from a shared played-log
   snapshot. Both song headers use the displayed key and the existing

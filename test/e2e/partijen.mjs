@@ -229,6 +229,7 @@ try {
   check(await B.ev(`return document.querySelector('#sLinks [data-play]')?.offsetWidth>0`),'Meespelen is on the song row');
   await click(B,'#sLinks [data-play]');
   check(await B.until(`return decodeURIComponent(plAudio.src).includes('part:no-bass')&&plAudio.currentTime===2&&dkTakePart.value==='no-bass'`),'the saved reference and part reopen at the chapter start');
+  check(await B.until(`return dkRate.value==='0.75'&&plAudio.playbackRate===0.75`),'the song reopens at this member’s practice speed');
   await click(B,'#dkMore');
   await select(B,'dkTakePart','mix');
   check(await B.until(`const a=[...document.querySelectorAll('#followTracks audio')];return a.length===4&&a.every(el=>el.readyState>0&&el.currentTime===2)`),'the take mixer seeks every part to the chapter');
@@ -266,5 +267,33 @@ try {
   await click(A,'#dkSources');
   await click(A,source(''));
   check(await A.until(`return !document.querySelector('#dkMix .dk-stem') && !decodeURIComponent(document.querySelector('#plAudio').src).includes('part:')`),'return to the ordinary track clears the mixer');
+  // The same song from a different surface, including a real four-stem
+  // mix. Starting a performance must not overwrite the slower practice rate.
+  check(await A.ev('return !dkPartLabel.hidden'),'a whole track also has the preset picker');
+  await click(A,'#dkPrac [data-pitch]');
+  await click(A,'#pitchDialog [data-tm-rate="0.8"]');
+  await click(A,'#pitchDialog [data-tm-part="no-drums"]');
+  check(await A.until(`return dkTakePart.value==='no-drums'&&decodeURIComponent(plAudio.src).includes('part:no-drums')&&plAudio.playbackRate===.8`),'track and mix sheet agree on the part and practice speed');
+  await click(A,'#pitchDialog [data-close-pitch]');
+  await A.go('/opnames/'+id);
+  await click(A,'#rPlay');
+  check(await A.until(`return decodeURIComponent(recAudio.src).includes('part:no-drums')&&recAudio.playbackRate===.8`),'the recording opens with this song’s preset and practice rate');
+  await click(A,'[data-pitch="'+id+'"]');
+  await click(A,'#pitchDialog [data-tm-part="mix"]');
+  await click(A,'#pitchDialog [data-mute="0"]');
+  await A.type('#pitchDialog [data-gain="2"]','0.55');
+  await click(A,'#pitchDialog [data-close-pitch]');
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await A.size(w,h);
+    await A.go('/liedjes/'+song.id);
+    await click(A,'#sLinks [data-play]');
+    check(await A.until(`return dkTakePart.value==='mix'&&dkRate.value==='0.8'&&document.querySelectorAll('#dkMix .dk-stem').length===4`),'one song mix and speed on return at '+w);
+    await click(A,'#dkPrac [data-pitch]');
+    check(await A.until(`return pitchDialog.querySelector('[data-mute="0"]')?.getAttribute('aria-pressed')==='true'&&pitchDialog.querySelector('[data-gain="2"]')?.value==='0.55'`),'stem mute and gain return in Toon en mix at '+w);
+    await shot(A,'practice-mix-'+w);
+    await click(A,'#pitchDialog [data-close-pitch]');
+    await click(A,'#sStage');
+    check(await A.until(`return !stage.hidden&&dkRate.value==='1'&&[...document.querySelectorAll('#followTracks audio')].every(a=>a.playbackRate===1)&&dkTakePart.value==='mix'`),'a stage run starts at 100% with the chosen mix at '+w);
+  }
   finish();
 } catch (e) { finish(e) }
