@@ -2432,8 +2432,11 @@ one dot per other member online, ringed when on the same page.
 Presence detail (built 16 Dec 2026). Each page sends its app path (`where`,
 must start with `/`, at most 120 bytes) and an optional activity (`doing`:
 `edit` while the song editor has typing from the last half minute or unsaved
-changes, `play` while Meespelen plays, `record` while recording, `listen`
-while the recording player plays). The server checks both and relays them
+changes, `play` while Meespelen plays, `sing` during playback in Meezingen,
+`practice` during a timed drill, `record` while recording, `listen` while the
+recording player plays). Closing Meezingen while playback continues returns
+to `play`. Browsing the practice list or pausing a song sends no activity of
+its own. The server checks both and relays them
 only within the band and only to lid and invaller; aanhang get who is there,
 nothing more. It never sends titles: each viewer names the path from what
 they may open themselves (`GET /api/songs/{id}`, `/api/setlists/{id}`,

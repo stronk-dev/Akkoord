@@ -24,6 +24,7 @@ import { findPanel } from './reeks.ts';
 import { parseMeter, parseTempo, clampBpm, barLen } from '../music/beat.ts';
 import { run, type Run } from './metronome.ts';
 import { changeWork, overlay, syncWork, workState } from './workqueue.ts';
+import { setDoing } from './live.ts';
 import { claimPlayback } from './playback.ts';
 import { filterHtml, practiceParts, partSelect } from './workparts.ts';
 import { snapshot as partSnapshot, sectionWork, type PracticePart, plan, partOf, matches, resolveEntry, visibleWork, reorderWork, type Session, type PracticeParts, type SetItem, type SetSource } from '../music/workplan.ts';
@@ -923,6 +924,7 @@ function startDrill() {
   const m = parseMeter(meta?.time, meta?.tempo);
   const lead = pref.click ? barLen(d.bpm, m) : 0; // one bar to count in
   if (d.spec.kind === 'mix') d.seq = d.spec.steps(); // a fresh walk every time
+  setDoing('practice', true);
   d.running = true; d.secs = pref.seconds; d.start = performance.now() + lead * 1000;
   if(pref.click)releaseClick=claimPlayback('click',()=>void stopDrill(false));
   try { d.click = pref.click ? run(0, d.bpm, m, { countIn: true, clicks: true }) : null } catch { d.click = null }
@@ -950,6 +952,7 @@ async function stopDrill(keep: boolean) {
   if (!drill || !drill.running) return;
   const d = drill;
   releaseClick?.();releaseClick=undefined;
+  setDoing('practice', false);
   d.running = false; clearTimeout(d.timer); d.click?.stop(); d.click = null;
   const secs = Math.min(d.secs, Math.round((performance.now() - d.start) / 1000));
   if (!$('prDrill')) return;

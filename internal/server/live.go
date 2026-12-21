@@ -73,13 +73,13 @@ type livePresence struct {
 	Member int64  `json:"member"`
 	Name   string `json:"name"`
 	Where  string `json:"where,omitempty"` // the page's app path, e.g. "/liedjes/12"; the viewer's client names it
-	Doing  string `json:"doing,omitempty"` // edit | play | record | listen (liveDoing)
+	Doing  string `json:"doing,omitempty"` // one of liveDoing
 	State  string `json:"state,omitempty"` // "": a visible page; away: hidden but connected; left: just dropped
 }
 
 // liveDoing: the activities a page may announce beside where it is. The
 // client words them ("bewerkt", "speelt mee", "neemt op", "luistert").
-var liveDoing = map[string]bool{"edit": true, "play": true, "record": true, "listen": true}
+var liveDoing = map[string]bool{"edit": true, "play": true, "sing": true, "practice": true, "record": true, "listen": true}
 
 // cleanWhere keeps an app path ("/…", at most 120 bytes) and drops anything
 // else. Only the path travels: titles are resolved by each viewer from what

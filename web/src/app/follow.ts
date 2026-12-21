@@ -516,6 +516,9 @@ function tick() {
   }
   drawStage();
   if (!dock) return;
+  const active = playing();
+  setDoing('play', active);
+  setDoing('sing', active && singOpen());
   const shown = shownSource();
   const independent=detached();
   if (!independent && shown && (shown.semis !== pitchKey?.semis || shown.stage !== pitchKey?.stage ||
@@ -541,7 +544,6 @@ function tick() {
   secLabel(sp ? sp.name + (sp.occ ? ` (${sp.occ + 1}e keer)` : '') + (sp.timed ? '' : ' ~') : '');
   $('dkSec').title = sp && !sp.timed ? 'Geschat uit de akkoorden en het tempo.' : '';
   const p = playingOrPending();
-  setDoing('play', playing()); // presence: "Anna speelt mee"
   const pb = $('dkPlay');
   if (lastDuration !== (d || 0) || lastActive !== p || shownKey !== timelineKey) updateTransport();
   P.tickFollow();
@@ -1376,7 +1378,8 @@ function unmount() {
   tempoScope='';bpmSet=false;taps=[];pendingTempo=undefined;
   stageAudio(false);
   rack.remove();
-  stopAll(); clearInterval(timer); watch.disconnect(); if (singOpen()) closeSing(); setDoing('play', false);
+  stopAll(); clearInterval(timer); watch.disconnect(); if (singOpen()) closeSing();
+  setDoing('sing', false); setDoing('play', false);
   mappingEpoch++;mappings=[];activeMap=undefined;mappingPath='';mapChange++;
   unmountAlong(); dock = null; cur = -1; wantPlay = false; wantRepeat = null; paint(); drawStage();
 }

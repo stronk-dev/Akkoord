@@ -81,12 +81,25 @@ func (b *momentBand) leave() {
 	}
 }
 
-// Not a departure: a removed profile with the name of someone still in the
-// band (the leader's own second profile), or a membership under a day.
+func TestMomentMemberLeftNamesake(t *testing.T) {
+	b := newMomentBand(t)
+	b.leave()
+	if _, err := b.st.DB.Exec(`UPDATE members SET display_name = 'Lars' WHERE id = ?`, b.ids["Jeroen"]); err != nil {
+		t.Fatal(err)
+	}
+	b.later(25 * time.Hour)
+	c := b.card(b.lars)
+	if c == nil || c.Kind != "member_left" || c.Subject != "m"+itoa(b.ids["Jeroen"]) || c.Name != "Lars" || strings.Join(c.Instruments, ",") != "basgitaar" {
+		t.Fatalf("the departing bassist shares the viewer's name: %+v", c)
+	}
+}
+
 func TestMomentMemberLeftNotForDuplicatesOrDeclinedJoins(t *testing.T) {
 	b := newMomentBand(t)
-	b.st.DB.Exec(`UPDATE members SET display_name = ' lars ' WHERE id = ?`, b.ids["Jeroen"])
 	b.leave()
+	if _, err := b.st.DB.Exec(`UPDATE members SET account_id = (SELECT account_id FROM members WHERE id = ?) WHERE id = ?`, b.ids["Lars"], b.ids["Jeroen"]); err != nil {
+		t.Fatal(err)
+	}
 	b.later(25 * time.Hour)
 	if c := b.card(b.lars); c != nil && c.Kind == "member_left" {
 		t.Fatalf("a card for a second profile of someone still in the band: %+v", c)
