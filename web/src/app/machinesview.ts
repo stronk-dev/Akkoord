@@ -8,7 +8,7 @@ export interface OvRow { subject:string; group:'keep'|'make'; held:boolean; can:
   status?:string; mode?:'none'|'copy'|'only'|'returning'; bands?:number; left?:number; cleanup?:number; running?:number; counts?:{queued:number;leased:number;failed:number}; p50_ms?:number; p50_hour_ms?:number }
 export interface OvFolder { class:string; disk_free:number; total?:number; ok:boolean; reason?:string }
 export interface OvConsequence { subject:string; code:'app_takes_over'|'other_machine'|'waits'|'copies_wait'|'online'|'backups_wait'; delay_s?:number; waiting?:number }
-export interface OvMachine { id:string; name:string; builtin:boolean; state:'active'|'revoked'; status:'connected'|'unreachable'|'expiring'|'expired'|'revoked';
+export interface OvMachine { status_account?:number; id:string; name:string; builtin:boolean; state:'active'|'revoked'; status:'connected'|'unreachable'|'expiring'|'expired'|'revoked';
   connected:boolean; version:string; seen:number; created:number; created_by:string; cert_not_after:number; allow_from:string; rev:number; revoked?:number; paused?:number;
   duties:string[]; folders?:{class:string;space:string;state:string;empty:boolean;budget_mib:number;rev:number}[]; offers:any; health:{folders:OvFolder[]; cpus?:number; ffmpeg:boolean}; rows:OvRow[]; consequences?:OvConsequence[] }
 export interface OvCell { mark:'does'|'reserve'|'can'|'fixed'|'off'|'no'; delay_s?:number; running?:number; why?:string }

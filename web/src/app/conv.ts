@@ -1,3 +1,4 @@
+import { hookKeyboard } from './keyboard.ts';
 // The conversation component: one implementation for every discussion (a band
 // channel, a subject thread, a proposal's discussion, a space channel, a
 // shared item's discussion), built on the conventions people know from Slack,
@@ -750,27 +751,6 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
     if (o === 'auto' || o === 'scroll') return p;
   }
   return document.scrollingElement as HTMLElement | null;
-}
-
-// The on-screen keyboard: keep the composer above it. The layout viewport does
-// not shrink on every phone, so the app's height follows the visual viewport
-// while a text field in a conversation has focus.
-let kbHooked = false;
-function hookKeyboard() {
-  if (kbHooked || !window.visualViewport) return;
-  kbHooked = true;
-  const vv = window.visualViewport;
-  const fit = () => {
-    const f = document.activeElement as HTMLElement | null;
-    const typing = !!f?.closest('.cv') && f.matches('textarea,input');
-    const kb = innerHeight - vv.height > 120 && typing;
-    document.documentElement.style.setProperty('--app-h', kb ? `${vv.height}px` : '');
-    document.body.classList.toggle('kb', kb);
-    if (kb) { scrollTo(0, 0); f?.scrollIntoView({ block: 'nearest' }) }
-  };
-  vv.addEventListener('resize', fit);
-  document.addEventListener('focusin', fit);
-  document.addEventListener('focusout', () => setTimeout(fit, 50));
 }
 
 /** Render conversation id into el, live. */

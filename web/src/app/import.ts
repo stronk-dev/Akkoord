@@ -1,3 +1,4 @@
+import {t} from './i18n.ts';
 import { localPreview, previewFrom, stopPreview } from './preview.ts';
 import { $, esc, app, on, overlay } from './core.ts';
 import { openBulkImport } from './bulkimport.ts';
@@ -8,6 +9,7 @@ import { renamedPicks, sectionChords, resolve, type Grip } from '../song/resolve
 import {linkFields,progressionBody} from './songfind.ts';
 import {keyCheck,matchText,partLabel,placeProgression} from '../song/progression.ts';
 import {plausibility,songFlats,transposeChart} from '../song/plausible.ts';
+import {silentCover} from '../song/cover.ts';
 import {type Selection} from '../song/discovery.ts';
 import {draftSources} from './bronnen.ts';
 import {applySource,type Change} from '../song/slots.ts';
@@ -18,7 +20,7 @@ import { SR } from '../music/segment.ts';
 import { chartDraft, closestChart, loopDraft, type Chart } from '../song/schemes.ts';
 import { recordingDraft } from '../song/recording.ts';
 import { editDraft } from '../song/draft.ts';
-import { reviewAudio, reviewPlacements } from './importreview.ts';
+import { coverSummary, reviewAudio, reviewPlacements } from './importreview.ts';
 import { arrange } from './arrange.ts';
 import { checkSize, readImport, savedVocals, timingDraft, vocalNames } from '../song/import.ts';
 import { arranged, fmtClock, parseClock, parseSong } from '../song/parse.ts';
@@ -39,8 +41,10 @@ interface Options {
   karaoke?:string;
   current?: Target;
   search?: boolean;
+  // A complete artist and title from the list's explicit search action.
+  cover?: {artist:string;title:string};
   destination: string;
-  apply: (body: string, merge: boolean) => Promise<void>;
+  apply: (body: string, merge: boolean, cover:boolean) => Promise<void>;
 }
 
 // Keep the entire preview outside the autosaving editor until confirmed.
@@ -65,13 +69,13 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       <section id="imFindView" hidden>
       <form id="imLookup"><fieldset>
         <div class="row">
-          <label>Artiest<input name="artist" value="${esc(current?.meta.artist)}" maxlength="160" autocomplete="off"></label>
-          <label>Titel<input name="title" value="${esc(current?.meta.title??opts.title)}" required maxlength="160" autocomplete="off"></label>
+          <label>Artiest<input name="artist" value="${esc(current?.meta.artist??opts.cover?.artist)}" maxlength="160" autocomplete="off"></label>
+          <label>Titel<input name="title" value="${esc(current?.meta.title??opts.cover?.title??opts.title)}" required maxlength="160" autocomplete="off"></label>
         </div>
-        <div class="imActions"><button class="pri" id="imFind">${opts.linksOnly?'Links zoeken':'Opnames zoeken'}</button>
+        <div class="imActions"><button class="pri" id="imFind">${opts.linksOnly?'Links zoeken':current?'Opnames zoeken':t('cover.search')}</button>
           <button type="button" id="imChordFind" data-tip="Zoek zonder externe diensten">Alleen lokaal</button></div>
         <span class="small">${navigator.onLine?
-          (opts.linksOnly?'':'LRCLIB zoekt tekst. ')+'De server zoekt de opname in MusicBrainz (eerst op deze server) met artiest en titel. Andere diensten daarna per bron. Alleen lokaal deelt niets.':
+          (opts.linksOnly?'MusicBrainz zoekt op artiest en titel.':t('cover.notice'))+' '+t('cover.local'):
           'Offline · plak tekst of kies een eigen bestand.'}</span>
         <div id="imNotice" class="small"></div>
         <span role="status" class="small"></span>
@@ -100,11 +104,15 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     <div id="imReview" hidden>
       <b id="imStats"></b>
       <div class="imOptions">
-      <section id="imChoices" hidden></section>
-      <label for="imMode">Wat wil je overnemen?</label>
+      <div id="imParts" hidden>
+        <label id="imVocals"><input type="checkbox" id="imWords" checked> <span id="imLyricSource"></span></label>
+        <span id="imMissing" class="small"></span>
+      </div>
+      <label id="imModeLabel" for="imMode">Wat wil je overnemen?</label>
       <select id="imMode">${current ? `<option value="merge">Toevoegen aan ${esc(current.title)}</option>` : ''}
         <option value="new">Nieuw liedje</option></select>
       <span class="small" id="imHint"></span>
+      <section id="imChoices" hidden></section>
       <details id="imChanges" style="overflow-wrap:anywhere"><summary></summary><div class="small" style="white-space:pre-line"></div></details>
       <div id="imLayout" hidden></div>
       <div id="imScheme" hidden>
@@ -188,6 +196,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
     const lines = next.sections.flatMap(s => s.lines);
     const timed = next.sections.filter(s => s.at !== undefined).length;
     const vocals = lines.filter(l => l.kind==='pair' || l.kind==='lyric').length;
+    if(cover)el('Stats').textContent=coverSummary(next.title,next.artist,vocals,next.chords.length,extras());
     const notes = [
       'Volgorde · ' + (order.join(' → ') || 'Geen secties'),
       [timed+(timed===1?' sectie':' secties')+' met tijd', next.meta['line times'] && 'regeltijden', next.meta['word times'] && 'woordtijden'].filter(Boolean).join(' · ')
@@ -262,6 +271,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const lookup = el<HTMLFormElement>('Lookup');
   const stop = who||ctx.attach ? bindLookup(lookup,who,(source,charts,chosen,selection)=>preview(source,'',false,false,charts,chosen,selection),current?.meta.duration,ctx) : undefined;
   let extras=():Change[]=>[];
+  let cover=false;
   const updates=()=>['merge','timing','duration','supplement','extend'].includes(mode.value);
   const savedParts=current?vocalNames(current):[];
   if (current && arranged(current).some(s=>savedParts.includes(s.name) && s.lines.some(l=>l.kind==='pair'||l.kind==='lyric'))) {
@@ -316,6 +326,15 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       stop?.();
       extras=draftSources(el('Choices'),{current,hit:selection?.hit,found:selection?.found,artist:selection?.hit.artist||'',title:selection?.hit.title||''});
       const data = local ? savedVocals(opts.current!.body) : readImport(source,name);
+      cover=!!selection&&!opts.current;
+      el('Review').classList.toggle('imCover',cover);
+      el('Parts').hidden=!cover;
+      const words=el<HTMLInputElement>('Words');
+      words.checked=true;
+      el('Vocals').hidden=!data.cues.length;
+      el('LyricSource').textContent=t(data.cues.some(c=>c.at!==undefined)?'cover.timed':'cover.lyrics');
+      el('ModeLabel').textContent=cover?t('cover.chords'):'Wat wil je overnemen?';
+      mode.querySelector('option[value=new]')!.textContent=cover?t('cover.silent'):'Nieuw liedje';
       if (audio) data.format='Audio';
       guessed=data.format==='Akkoord' ? respace(source).doubt : [];
       untimedMerge=!data.cues.some(c=>(c.words?.length??0)>1);
@@ -429,10 +448,15 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         for (const [key,p] of proposals) if (p.chart===best && !p.mismatch) mode.value=key;
       }
       if(supplement&&mode.value==='new')mode.value=timing&&!current?.meta['line times']?'timing':'supplement';
-      if(drafts.catalogue&&!opts.current&&mode.value==='new')mode.value='catalogue';
+      if(drafts.catalogue&&!opts.current&&mode.value==='new'&&!misfit&&fit?.match!=='twijfel')mode.value='catalogue';
       // A chart picked for the open song goes into its own sections by default.
       if(drafts.extend&&data.metadataOnly&&mode.value==='new'&&!misfit)mode.value='extend';
-      let previous = mode.value as keyof typeof drafts;
+      const hasChords=proposals.size||drafts.catalogue;
+      el('Missing').textContent=data.cues.length?(hasChords?'':t('cover.missingChords')):t(hasChords?'cover.missingText':'cover.missingBoth');
+      // A wordless chart is a separate draft, including its manual edits.
+      // Switching the lyric choice must never alter another draft.
+      const sheetKey=()=>!words.checked&&cover?'silent-'+mode.value:mode.value;
+      let previous=sheetKey();
       const paint = () => {
         clearUndo();
         const merge = mode.value === 'merge';
@@ -441,7 +465,13 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         const timingOnly=mode.value==='timing';
         const durationOnly=mode.value==='duration';
         const destination = updates() ? opts.current!.destination : opts.destination;
-        output.value = drafts[mode.value as keyof typeof drafts];
+        const key=sheetKey();
+        if(!(key in drafts))drafts[key]=silentCover(data,proposals.get(mode.value)?.chart,mode.value==='catalogue'?progression:undefined);
+        output.value = drafts[key];
+        words.disabled=['audio','loop'].includes(mode.value);
+        if(cover){
+          el('ModeLabel').hidden=mode.hidden=mode.options.length===1;
+        }else el('ModeLabel').hidden=mode.hidden=false;
         el('Stats').textContent = [data.format, data.title, data.artist, data.cues.length ? data.cues.length+' regels' : '',data.cues.some(c=>c.words?.length)?'Woordtijden':''].filter(Boolean).join(' · ');
         el('Hint').textContent = merge ? (planner?.existing?'De gekozen zangregels worden vervangen. De vorige versie blijft in de bandgeschiedenis. ':'')+'Controleer de geschatte indeling en akkoordposities.' : why;
         if (timingOnly) el('Hint').textContent='Alle '+data.cues.length+' zangregels komen overeen. Alleen de tijden bij de tekst veranderen. De indeling, sectietijden en akkoorden blijven staan.';
@@ -452,11 +482,11 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         output.hidden=el('BodyLabel').hidden=timingOnly || mode.value==='supplement';
         output.readOnly=timingOnly || durationOnly;
         el('Tools').hidden=timingOnly || durationOnly;
-        if (data.metadataOnly) el('Hint').textContent=durationOnly
+        if (data.metadataOnly&&!cover) el('Hint').textContent=durationOnly
           ? 'Je bestaande blad blijft staan. Alleen de duur wordt toegevoegd.'
           : 'Geen zangtekst. Vul zelf het schema in of laat akkoorden, tempo en toonsoort schatten uit een opname.';
         const p=proposals.get(mode.value);
-        el('Scheme').hidden=audio || local || !((data.cues.length || data.metadataOnly) &&
+        el('Scheme').hidden=!words.checked || audio || local || !((data.cues.length || data.metadataOnly) &&
           (mode.value==='new' || mode.value==='loop' || p));
         el('Source').hidden=!p;
         if (p) {
@@ -469,7 +499,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
             (p.timed?'Akkoorden bij de zang geplaatst. Controleer vooral het begin en de solo’s.':
               data.cues.length?'Geen tijdcodes. De wissels zijn over de regels verdeeld.':'Controleer de geschatte akkoorden en herhalingen.');
         } else if (mode.value==='loop') el('Hint').textContent='Eigen schema · controleer de wissels en pas het blad hieronder aan.';
-        else if (mode.value==='new' && proposals.size) el('Hint').textContent+=' Kies bij Opslaan als een voorstel met akkoorden.';
+        else if(!cover && mode.value==='new' && proposals.size) el('Hint').textContent+=' Kies een voorstel met akkoorden.';
         if(mode.value==='supplement'){
           el('Stats').textContent='Links voor '+current!.title;
           el('Hint').textContent='Kies hierboven de links die je wilt bewaren. Je blad blijft verder gelijk.';
@@ -478,11 +508,14 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         }
         if(['catalogue','extend'].includes(mode.value))
           el('Hint').textContent='Schema zonder tijdcodes · '+progression!.source+' · '+progression!.license+'. '+placement+' De akkoorden staan aan het begin van de woorden: controleer ze en schuif ze op hun plek.';
+        if(cover&&!words.checked){
+          el('Hint').textContent=t('cover.noWords');
+        }
         const estimated = audio || mode.value==='audio';
         el('Listen').hidden=!estimated || !audioURL;
         if (!estimated) stopPreview(player);
         if (estimated) el('Hint').textContent='Akkoorden, toonsoort en tempo zijn schattingen. Zet de cursor in een sectie en luister mee.';
-        el('Extra').hidden=mode.value==='supplement' || merge || timingOnly || durationOnly || estimated || !!drafts.audio ||
+        el('Extra').hidden=!words.checked||mode.value==='supplement' || merge || timingOnly || durationOnly || estimated || !!drafts.audio ||
           (!data.metadataOnly && !data.cues.length) || data.cues.some(c=>c.at===undefined);
         el('Where').textContent = 'Bestemming · '+destination+'. Gebruik alleen tekst die je hiervoor mag gebruiken.';
         save.textContent = mode.value==='supplement' ? 'Gekozen links bewaren' : updates() ? 'Nieuwe versie bewaren' : opts.saveLabel??'Nieuw liedje bewaren';
@@ -490,12 +523,20 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
         refreshReview();
       };
       el('Choices').onchange=()=>{
+        if(cover)refreshReview();
         if(mode.value==='supplement')save.disabled=!el('Choices').querySelector(':checked');
       };
-      mode.onchange = () => {
-        drafts[previous] = output.value;
-        previous = mode.value as keyof typeof drafts;
-        paint();
+      words.onchange = mode.onchange = () => {
+        drafts[previous]=output.value;
+        if(['audio','loop'].includes(mode.value))words.checked=true;
+        const prior=previous;
+        previous=sheetKey();
+        try { paint() } catch(e) {
+          previous=prior;
+          words.checked=!prior.startsWith('silent-');
+          mode.value=prior.replace(/^silent-/,'');
+          paint(); message(e);
+        }
       };
       const replaceProposal=(body:string,restore?:()=>void)=>{
         history.push({body:output.value,caret:output.selectionStart,restore});
@@ -537,7 +578,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       });
       el('Back').hidden=false; el('Title').textContent='Controleren';
       el('Start').hidden = true; el('Review').hidden = false; dialog.querySelector('.imWrap')!.scrollTop=0; paint();
-      mode.focus({preventScroll:true});
+      (mode.hidden?save:mode).focus({preventScroll:true});
       dialog.querySelector('.imWrap')!.scrollTop=0;
     } catch (e) { message(e) }
   }
@@ -584,7 +625,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
       // Only the ticked sources, each as one source line (song/slots.ts).
       const body=extras().reduce(applySource,output.value);
       checkSize(body);
-      await opts.apply(body,updates());
+      await opts.apply(body,updates(),cover);
       dialog.close();
     } catch (e) { message(e) }
     finally { save.disabled = false; mode.disabled = false; el<HTMLButtonElement>('Back').disabled = false }
@@ -610,6 +651,7 @@ export function importDialog(opts: Options, dropped?: File, pasted = '') {
   const page=overlay({root:dialog,kind:'page',head:dialog.querySelector<HTMLElement>('.imHead')!,
     busy:()=>mode.disabled,dirty:()=>!el('Review').hidden&&(previewEdited||history.length>0)});
   tab(opts.linksOnly||opts.search && who ? 'Lookup' : 'Text');
+  if(opts.cover && who)lookup.requestSubmit();
   if (dropped) choose(dropped);
   if (pasted) { input.value = pasted; preview(pasted) }
 }

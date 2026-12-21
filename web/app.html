@@ -409,6 +409,24 @@ dialog:is(#songImport,#alignDlg,#rReview,.rec-decision){
 #imNotice:empty,#imLinks [role=status]:empty,#imChordHits:empty{display:none}
 #imHits .imTags{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
 #imHits .imTags span{padding:3px 8px;border-radius:20px;background:var(--bg);font-size:12px}
+#imVocals{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+#imVocals input{width:20px;height:20px}
+#imMissing:empty{display:none}
+#imReview.imCover :is(#imMode,.bron-c label){min-height:44px}
+#imReview.imCover #imModeLabel{font-weight:600}
+#imReview.imCover .imOptions{gap:8px}
+#imReview.imCover #imMode{width:100%}
+.coverFind{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px;overflow-wrap:anywhere}
+.coverFind button{white-space:normal;min-height:44px}
+#coverNext{flex:1 0 100%;min-width:0;gap:6px;flex-wrap:wrap;font-size:14px}
+#coverNext button{min-width:44px;min-height:44px}
+@media(max-width:899px){
+ #imReview.imCover .imTextReview{display:contents}
+ #imReview.imCover #imSheet{grid-row:2;max-height:25dvh}
+ #imReview.imCover .imOptions{grid-row:3}
+ #imReview.imCover #imBody{height:25dvh}
+ #coverNext>span{display:none}
+}
 #imChoices{padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card);overflow-wrap:anywhere}
 .imRelease{display:flex;align-items:center;gap:12px}
 .imRelease img{border-radius:8px;object-fit:cover}
@@ -1681,6 +1699,20 @@ dialog.pdfsplit:not([open]){display:none}
   .ptabs #edSaved{font-size:11.5px;min-width:0;padding:4px;overflow-wrap:normal}
 }
 #edSaved{align-self:center;white-space:normal;line-height:1.15;min-height:32px;font-size:12px;padding:3px 7px;font-variant-numeric:tabular-nums}
+body.kb nav.rail{display:none}
+@media(max-width:700px){
+  body.kb{grid-template-rows:auto minmax(0,1fr)}
+  /* Keep the save state, exit, tools and revision warnings with the source. */
+  body:has(#vSongs.active.has-song[data-edit="1"][data-tab=text]:not([data-blad],[data-library-only]))>nav.rail,
+  #vSongs.has-song[data-edit="1"][data-tab=text]:not([data-blad]) .song>:is(.sbar,.objhead,#strip){display:none}
+  #vSongs[data-edit="1"] .ptabs :is(button[role=tab],#pEditX,#edSaved){min-height:44px}
+  #vSongs[data-edit="1"] .ptabs #pEditX{min-width:44px}
+  #vSongs.has-song[data-edit="1"][data-tab=text]:not([data-blad]) .song{padding-block:var(--safe-t) var(--safe-b)}
+  #vSongs .edwrap :is(textarea#src,#srcHl){white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-gutter:stable}
+  #srcHl .h-summary{white-space:nowrap;vertical-align:top}
+  #srcHl .h-boundary{max-width:3ch}
+  #edWarn{max-height:4.5em;overflow:auto}
+}
 #edSaved.warn,#resolveSong{color:var(--ink);border-color:var(--acc)}
 #edData .metaFields,#edData .metaLinks>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #edData .metaLinks>div{grid-template-columns:minmax(0,3fr) minmax(0,2fr) auto;align-items:end;margin-bottom:8px}

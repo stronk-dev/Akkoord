@@ -2,7 +2,7 @@
  "production shape: Abm power chords vs D/E chart": {
   "verdict": "twijfelachtig",
   "shift": 4,
-  "cause": "capo 4, of 8 halve tonen lager gestemd (Ab-standaard of Drop Gb)",
+  "cause": "een lagere stemming (Ab-standaard of Drop Gb, 8 halve tonen lager) of een capo op fret 4",
   "score": 0.567,
   "lean": false,
   "match": "zeker",
@@ -13,35 +13,35 @@
  "production shape, key only": {
   "verdict": "getransponeerd",
   "shift": 6,
-  "cause": "capo 6, of 6 halve tonen lager gestemd (Bb-standaard of Drop Ab)",
+  "cause": "een lagere stemming (Bb-standaard of Drop Ab, 6 halve tonen lager) of een capo op fret 6",
   "score": 1,
   "lean": false,
   "match": "waarschijnlijk",
   "own": "Abm",
   "chartKey": "D",
-  "text": "Past na transponeren met +6 halve tonen (andere stemming?) (op basis van alleen de toonsoort). Waarschijnlijk geschreven met capo 6, of 6 halve tonen lager gestemd (Bb-standaard of Drop Ab); omgezet met +6 halve tonen naar Abm."
+  "text": "Past na transponeren met +6 halve tonen (andere stemming?) (op basis van alleen de toonsoort). Waarschijnlijk geschreven met een lagere stemming (Bb-standaard of Drop Ab, 6 halve tonen lager) of een capo op fret 6; omgezet met +6 halve tonen naar Abm."
  },
  "production shape with tabs: Abm chord line and power-chord staff vs D/E/B chart": {
   "verdict": "getransponeerd",
   "shift": 4,
-  "cause": "capo 4, of 8 halve tonen lager gestemd (Ab-standaard of Drop Gb)",
+  "cause": "een lagere stemming (Ab-standaard of Drop Gb, 8 halve tonen lager) of een capo op fret 4",
   "score": 0.766,
   "lean": true,
   "match": "zeker",
   "own": "Abm",
   "chartKey": "D",
-  "text": "Past na transponeren met +4 halve tonen (andere stemming?). Waarschijnlijk geschreven met capo 4, of 8 halve tonen lager gestemd (Ab-standaard of Drop Gb); omgezet met +4 halve tonen naar Abm."
+  "text": "Past na transponeren met +4 halve tonen (andere stemming?). Waarschijnlijk geschreven met een lagere stemming (Ab-standaard of Drop Gb, 8 halve tonen lager) of een capo op fret 4; omgezet met +4 halve tonen naar Abm."
  },
  "few chords, clear best shift": {
   "verdict": "twijfelachtig",
   "shift": 4,
-  "cause": "capo 4, of 8 halve tonen lager gestemd (Ab-standaard of Drop Gb)",
+  "cause": "een lagere stemming (Ab-standaard of Drop Gb, 8 halve tonen lager) of een capo op fret 4",
   "score": 0.663,
   "lean": true,
   "match": "zeker",
   "own": "Ab",
   "chartKey": "D",
-  "text": "Waarschijnlijk omgezet met +4 (twijfel: weinig akkoorden om mee te vergelijken). Waarschijnlijk geschreven met capo 4, of 8 halve tonen lager gestemd (Ab-standaard of Drop Gb); omgezet met +4 halve tonen naar Ab."
+  "text": "Waarschijnlijk omgezet met +4 (twijfel: weinig akkoorden om mee te vergelijken). Waarschijnlijk geschreven met een lagere stemming (Ab-standaard of Drop Gb, 8 halve tonen lager) of een capo op fret 4; omgezet met +4 halve tonen naar Ab."
  },
  "same order, shift -5": {
   "verdict": "getransponeerd",
@@ -112,67 +112,67 @@
  "same order, shift 1": {
   "verdict": "getransponeerd",
   "shift": 1,
-  "cause": "capo 1",
+  "cause": "een andere stemming of een capo op fret 1",
   "score": 1,
   "lean": true,
   "match": "zeker",
   "own": "Db",
   "chartKey": "C",
-  "text": "Past na transponeren met +1 halve tonen (andere stemming?). Waarschijnlijk geschreven met capo 1 of voor een andere stemming; omgezet met +1 halve tonen naar Db."
+  "text": "Past na transponeren met +1 halve tonen (andere stemming?). Waarschijnlijk geschreven met een andere stemming of een capo op fret 1; omgezet met +1 halve tonen naar Db."
  },
  "same order, shift 2": {
   "verdict": "getransponeerd",
   "shift": 2,
-  "cause": "capo 2",
+  "cause": "een andere stemming of een capo op fret 2",
   "score": 1,
   "lean": true,
   "match": "zeker",
   "own": "D",
   "chartKey": "C",
-  "text": "Past na transponeren met +2 halve tonen (andere stemming?). Waarschijnlijk geschreven met capo 2 of voor een andere stemming; omgezet met +2 halve tonen naar D."
+  "text": "Past na transponeren met +2 halve tonen (andere stemming?). Waarschijnlijk geschreven met een andere stemming of een capo op fret 2; omgezet met +2 halve tonen naar D."
  },
  "same order, shift 3": {
   "verdict": "getransponeerd",
   "shift": 3,
-  "cause": "capo 3, of 9 halve tonen lager gestemd (G-standaard of Drop F)",
+  "cause": "een lagere stemming (G-standaard of Drop F, 9 halve tonen lager) of een capo op fret 3",
   "score": 1,
   "lean": true,
   "match": "zeker",
   "own": "Eb",
   "chartKey": "C",
-  "text": "Past na transponeren met +3 halve tonen (andere stemming?). Waarschijnlijk geschreven met capo 3, of 9 halve tonen lager gestemd (G-standaard of Drop F); omgezet met +3 halve tonen naar Eb."
+  "text": "Past na transponeren met +3 halve tonen (andere stemming?). Waarschijnlijk geschreven met een lagere stemming (G-standaard of Drop F, 9 halve tonen lager) of een capo op fret 3; omgezet met +3 halve tonen naar Eb."
  },
  "same order, shift 4": {
   "verdict": "getransponeerd",
   "shift": 4,
-  "cause": "capo 4, of 8 halve tonen lager gestemd (Ab-standaard of Drop Gb)",
+  "cause": "een lagere stemming (Ab-standaard of Drop Gb, 8 halve tonen lager) of een capo op fret 4",
   "score": 1,
   "lean": true,
   "match": "zeker",
   "own": "E",
   "chartKey": "C",
-  "text": "Past na transponeren met +4 halve tonen (andere stemming?). Waarschijnlijk geschreven met capo 4, of 8 halve tonen lager gestemd (Ab-standaard of Drop Gb); omgezet met +4 halve tonen naar E."
+  "text": "Past na transponeren met +4 halve tonen (andere stemming?). Waarschijnlijk geschreven met een lagere stemming (Ab-standaard of Drop Gb, 8 halve tonen lager) of een capo op fret 4; omgezet met +4 halve tonen naar E."
  },
  "same order, shift 5": {
   "verdict": "getransponeerd",
   "shift": 5,
-  "cause": "capo 5, of 7 halve tonen lager gestemd (A-standaard of Drop G)",
+  "cause": "een lagere stemming (A-standaard of Drop G, 7 halve tonen lager) of een capo op fret 5",
   "score": 1,
   "lean": true,
   "match": "zeker",
   "own": "F",
   "chartKey": "C",
-  "text": "Past na transponeren met +5 halve tonen (andere stemming?). Waarschijnlijk geschreven met capo 5, of 7 halve tonen lager gestemd (A-standaard of Drop G); omgezet met +5 halve tonen naar F."
+  "text": "Past na transponeren met +5 halve tonen (andere stemming?). Waarschijnlijk geschreven met een lagere stemming (A-standaard of Drop G, 7 halve tonen lager) of een capo op fret 5; omgezet met +5 halve tonen naar F."
  },
  "same order, shift 6": {
   "verdict": "getransponeerd",
   "shift": 6,
-  "cause": "capo 6, of 6 halve tonen lager gestemd (Bb-standaard of Drop Ab)",
+  "cause": "een lagere stemming (Bb-standaard of Drop Ab, 6 halve tonen lager) of een capo op fret 6",
   "score": 1,
   "lean": true,
   "match": "zeker",
   "own": "F#",
   "chartKey": "C",
-  "text": "Past na transponeren met +6 halve tonen (andere stemming?). Waarschijnlijk geschreven met capo 6, of 6 halve tonen lager gestemd (Bb-standaard of Drop Ab); omgezet met +6 halve tonen naar F#."
+  "text": "Past na transponeren met +6 halve tonen (andere stemming?). Waarschijnlijk geschreven met een lagere stemming (Bb-standaard of Drop Ab, 6 halve tonen lager) of een capo op fret 6; omgezet met +6 halve tonen naar F#."
  }
 }

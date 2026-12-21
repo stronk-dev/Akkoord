@@ -10,7 +10,7 @@ export interface FindContext {
   attach?:(url:string)=>void;
   karaoke?:string;
 }
-export interface ResponseList {results:Hit[];warnings?:string[];charts?:Progression[]}
+export interface ResponseList {chart_note?:string;results:Hit[];warnings?:string[];charts?:Progression[]}
 export async function discover(data:object,local=false):Promise<ResponseList>{
   const r=await api<ResponseList>('POST',local?'/api/catalogue/search':'/api/song-lookup',data,true);
   return r.ok && r.j ? {...r.j,results:r.j.results||[]} : {results:[],warnings:[local?

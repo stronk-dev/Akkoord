@@ -113,6 +113,7 @@ const JOBS = {
   crew:           { est: 12, setup: c => [c.newBand('De Wolven'), c.newBand('Koperkapel')] },
   tiers:          { est: 37, setup: c => [c.newBand('Tierband')] },
   profile:        { est: 40, setup: c => [c.newBand('Profielband'), c.direct(1), c.newBand('Andereband')] },
+  premiere:       { est: 35, setup: c => [c.newBand('Windlicht'), c.newBand('Zuid'), c.newBand('West'), c.db] },
   // A band release (releases.go): band 1 releases, band 2 looks on, band 3 is blocked.
   release:        { est: 35, setup: c => [c.newBand('Uitgaveband'), c.direct(1), c.newBand('Buurband'), c.newBand('Blokband')] },
   // The band's own numbers (numbers.go): band 1 releases, band 2 listens and follows; an invaller and aanhang see nothing.
@@ -135,6 +136,7 @@ const JOBS = {
   // the script) and a separate media host (-media-url: localhost, the app 127.0.0.1).
   photos:         { est: 11,  server: c => ['-media-max-file', '8', '-media-url', c.base.replace('127.0.0.1', 'localhost')], setup: c => [c.newBand('Fotoband'), c.direct(1), c.bin, c.db] },
   videostandalone: { est: 13, setup: c => [c.newBand('Beeldband'),c.direct(1)] },
+  frameworksvideo: { est: 18, server: ['-fake-frameworks'], setup: c => [c.newBand('Beeldband'),c.bin,c.db] },
   videoplacement: { est: 30, server: ['-fake-frameworks'], setup: c => [c.newBand('Beeldband'),c.bin,c.db] },
   videozuinig:    { est: 6, setup: c => [c.newBand('Beeldband')] },
   songrecs:       { est: 40,  setup: c => [c.newBand('Liedopnameband'), c.direct(1)] },
@@ -202,6 +204,8 @@ const JOBS = {
   // A real `akkoord machine -store` holds database backups (M04).
   backups:        { est: 25, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Back-upband'), c.bin, c.db] },
   // A member's own Spotify against the in-process stand-in (Spotify's consent page, token endpoint, Web API).
+  livechat: { est: 65, server: ['-fake-frameworks'], setup: c => [c.newBand('Chatband'), c.direct(1), c.direct(1), c.bin, c.db] },
+  live: { est: 39, server: ['-fake-frameworks'], setup: c => [c.newBand('Avondband'),c.direct(1),c.bin,c.db] },
   frameworksadmin: { est: 18, server: ['-fake-frameworks'], setup: c => [c.newBand('De Poolster'), c.bin, c.db] },
   spotify:        { est: 25, server: ['-fake-spotify'], setup: c => [c.newBand('Spotifyband'), c.bin, c.db] },
   // A stand-in storage worker that offers the catalogue, synthetic downloads.

@@ -100,6 +100,7 @@ type ovConsequence struct {
 }
 
 type ovMachine struct {
+	StatusAccount int64 `json:"status_account,omitempty"`
 	machineView
 	Builtin bool `json:"builtin"`
 	Health  struct {
@@ -274,6 +275,7 @@ func (s *server) machinesOverview(ctx context.Context) (map[string]any, error) {
 			revoked = append(revoked, v)
 			continue
 		}
+		v.StatusAccount = s.st.MachineReader(ctx, m.ID)
 		v.Folders, err = s.st.MachineFolders(ctx, m.ID)
 		if err != nil {
 			return nil, err
@@ -649,4 +651,24 @@ func consequences(id string, ds []string, place map[string]store.JobPlacement, d
 // machine holding recordings ("Alleen op <machine>" in Opslag van opnames).
 func (s *server) originalsOnMachine(ctx context.Context) bool {
 	return s.vault != nil && s.vault.storage != nil && !s.st.MirrorOnly() && s.classHolder("recordings") != "" && s.st.ServerPolicy(ctx) == "s3"
+}
+
+func (s *server) adminMachineReader(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Rev     int64  `json:"rev"`
+		Account *int64 `json:"account"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.Account == nil || *in.Account < 0 {
+		writeErr(w, 400, "account required")
+		return
+	}
+	if err := s.st.SetMachineReader(r.Context(), s.actor(r), r.PathValue("id"), in.Rev, *in.Account); err != nil {
+		adminErr(w, err)
+		return
+	}
+	s.adminViewChanged()
+	w.WriteHeader(http.StatusNoContent)
 }

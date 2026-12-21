@@ -219,6 +219,61 @@ func (r *machineRig) machine(id string) machineView {
 // A fake machine enrolls over real mutual TLS with a Beheer code, reports
 // its offers and stays connected; the code works once; nothing secret is
 // logged or listed.
+func TestPersonalMachineStatus(t *testing.T) {
+	r := machineSetup(t)
+	ws, _ := r.st.CreateWorkspace(t.Context(), "Trio")
+	who := joined(t, r.ts, r.st, ws, "Anna")
+	var me struct{ Account int64 }
+	want(t, who.do("GET", "/api/me", nil, &me), 200)
+	if me.Account == 0 {
+		t.Fatal(me)
+	}
+	_, enrolled := r.start(r.code("Kelder"), t.TempDir())
+	var id string
+	select {
+	case id = <-enrolled:
+	case <-time.After(10 * time.Second):
+		t.Fatal("not enrolled")
+	}
+	r.until("online", func() bool { return r.machine(id).Connected })
+	path := "/api/admin/machines/" + id + "/status-account"
+	read := func(c *client) []map[string]any {
+		var out struct{ Machines []map[string]any }
+		want(t, c.do("GET", "/api/me/overzicht", nil, &out), 200)
+		return out.Machines
+	}
+	if len(read(who)) != 0 {
+		t.Fatal("display name matched issuer")
+	}
+	payload := map[string]any{"account": me.Account, "rev": r.machine(id).Rev}
+	want(t, who.do("PUT", path, payload, nil), 404)
+	want(t, r.ad.do("PUT", path, payload, nil), 204)
+	want(t, r.ad.do("PUT", path, payload, nil), 409)
+	got := read(who)
+	if len(got) != 1 || got[0]["name"] != "Kelder" || got[0]["can_stop"] != true || len(read(r.ad)) != 0 {
+		t.Fatal(got)
+	}
+	for k := range got[0] {
+		switch k {
+		case "name", "duties", "running", "free", "can_stop":
+		default:
+			t.Fatalf("unexpected owner field %s", k)
+		}
+	}
+	if _, err := r.st.DB.Exec("INSERT INTO placement_machines(subject,machine_id,created_at) VALUES ('job:peaks',?,0)", id); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(who); len(got) != 1 || got[0]["can_stop"] != false || got[0]["duties"] != float64(1) {
+		t.Fatal(got)
+	}
+	payload["account"] = 0
+	payload["rev"] = r.machine(id).Rev
+	want(t, r.ad.do("PUT", path, payload, nil), 204)
+	if len(read(who)) != 0 {
+		t.Fatal("still visible after unlink")
+	}
+}
+
 func TestMachineEnroll(t *testing.T) {
 	r := machineSetup(t)
 	l := r.list()
