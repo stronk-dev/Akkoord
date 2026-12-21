@@ -2546,25 +2546,19 @@ export async function listenSongs(songIds: number[], transpositions: number[] = 
   listAt = 0;
   const records = await listCached();
   const found = songIds.map(id => resolveReference(id, records, refs.find(r => r.song === id)));
-  const loaded = new Map<number, Rec>();
+  // The shared play-along session revalidates one chapter at a time.
+  // Never fetch every full recording just to show a queue.
   const items: P.QItem[] = [];
   for (const [i, f] of found.entries()) {
     if (!f) continue;
-    if (!current()) return;
-    if (!loaded.has(f.rec.id)) {
-      const g = await api<Rec>('GET', `/api/recordings/${f.rec.id}`, undefined, true);
-      if (g.ok) loaded.set(f.rec.id, g.j);
-    }
-    const r = loaded.get(f.rec.id);
-    if (!r) { found[i] = null; continue }
+    const r = f.rec;
     const gig = transpositions[i] ?? 0;
     const via = (f.reference ? 'Referentie-take van de band' : 'Nieuwste take van de band') +
       (gig ? ` · Optreden ${fmtSteps(gig)}` : '');
-    const item = { ...toP(r), via, gig, occurrence: String(i) };
+    const item = { ...toP(r), via, gig, chapter:f.chapter.id, occurrence: String(i) };
     items.push(r.take ? item : { ...item, qs: f.chapter.start, qe: f.chapter.end });
   }
   if (!current()) return;
-  if (items.length) P.playQueue(items);
   return { items, via: found.map(f => !f ? '' : f.reference ? 'Referentie' : 'Nieuwste take'), n: items.length, missing: found.filter(f => !f).length, fallback: found.filter(f => f && !f.reference).length };
 }
 

@@ -27,7 +27,7 @@ import { audioSource, urlSource, chapterSource, manualClock, youtubeSource, spot
 import { plan, next, fallbackNote, previewOffer, type Way, type Reason } from './spotifyplay.ts';
 import { spotifyStatus, playGranted, askWholeSongs, startSpotifyLink } from './spotify.ts';
 import { previewNote, cookieHint, thisBrowser } from './embedhint.ts';
-import { aliases, practiceKey, specific, takeLine, isTakePick, takeFor, sameTake, type PracticeTake } from '../music/practicetake.ts';
+import { aliases, runTake, practiceKey, specific, takeLine, isTakePick, takeFor, sameTake, type PracticeTake } from '../music/practicetake.ts';
 import { songTracks, type TrackSource } from './trackplay.ts';
 import { loopJump, type Loop } from '../music/stems.ts';
 import { openSing, closeSing, singOpen, sungLines } from './sing.ts';
@@ -59,6 +59,8 @@ export interface FollowHooks {
 
 let hooks: FollowHooks;
 let setSource: Shown | null = null;
+let stageOccurrence = '', stagePreloaded = false;
+let runSlot: P.QItem | undefined;
 const shownSource = () => setSource ?? hooks.shown();
 let dock: HTMLElement | null = null;
 // Keep the audio rack outside of the panel. Moving an HTMLMediaElement
@@ -298,7 +300,7 @@ export function openSource(source: string, align = false) {
 let trackRequest = 0, sourcesLoaded = false;
 function unavailable(message = 'Deze opname is niet meer beschikbaar. Kies een andere geluidsbron.') {
   wantPlay = false;
-  stopAll(); closeSing(); remember('');
+  stopAll(); closeSing(); if (!runSlot) remember('');
   if (!dock) return;
   note(icon('warn') + esc(message));
   draw();
@@ -503,7 +505,10 @@ export function localSources(){
   $('dkSources').focus({preventScroll:true});
 }
 function tick() {
-  if (setSource && (stageOpen() || $('vSongs').matches('.active.has-song'))) setSource = null;
+  if (setSource && (stageOpen() || $('vSongs').matches('.active.has-song'))) {
+    setSource = null;
+    if (runSlot) { runSlot = undefined; P.followQueue([]) }
+  }
   drawStage();
   if (!dock) return;
   const shown = shownSource();
@@ -516,7 +521,7 @@ function tick() {
   // The loop: back to its start at its end (the media's own seek: no tick from inside a tick).
   if (loop && media && mode === 'media' && media.playing()) { const j = loopJump(loop, t); if (j !== null) media.seek(j) }
   const seq=passes[cur]?.seq??cur;
-  if (!independent && sessionRole!=='follow' && stageOpen() && seq >= 0 && staged !== cur) { staged = cur; hooks.stageFollow(seq) }
+  if (!independent && sessionRole!=='follow' && stageOpen() && (!stageOccurrence || playing() || t > 0) && seq >= 0 && staged !== cur) { staged = cur; hooks.stageFollow(seq) }
   if (!stageOpen()) staged = -1;
   const d = mode === 'media' ? media?.duration() : null;
   $('dkTime').textContent = `${fmtClock(Math.max(0, t))}${d ? ' / ' + fmtClock(d) : ''}`;
@@ -851,16 +856,20 @@ function useTake(id: string, t: PracticeTake, part: PartPreset) {
   activeTake = t; mediaId = id; mode = 'media'; loop = previousLoop;
   const base = bp(`/api/recordings/${t.recording}/audio`), label = takeLabel(id, t);
   takePart = t.parts_ready ? part : 'all';
+  const session = gen;
   const raw = takePart === 'mix'
     ? stemsSource(Object.entries(PARTS).map(([k, label]) => ({ url: base + '?v=part:' + k, label })), label, rack)
     : urlSource(base + (takePart === 'all' ? '' : '?v=part:' + takePart), label, rack);
   const clock = $<HTMLAudioElement>('plAudio');
-  media = chapterSource(raw, clock, t, () => loop);
+  media = chapterSource(raw, clock, t, () => loop, () => {
+    // At a natural end Luisteren continues. An explicit next/previous
+    // step always prepares a paused source, just like a stage turn.
+    if (runSlot && gen === session && !t.private) P.queueStep(1, true);
+  });
   if (media.mix) prefs(t.recording).bind(media.mix,Object.keys(PARTS));
   waveforms = [{ id: t.recording, duration: 0, line: takeLine(t) }];
   media.setRate?.(rate);
   clock.addEventListener('seeked', tick);
-  const session = gen;
   for (const el of rack.querySelectorAll('audio')) el.addEventListener('error', () => {
     if (gen !== session) return;
     if (takePart !== 'all') {
@@ -1116,10 +1125,14 @@ function drawRepeat(live: boolean) {
 }
 
 /** Open the dock; it starts this device's pick for the song (or its first link, embedded). min: folded away (stage). */
-export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; source?: string; align?: boolean } = {}) {
+export function openDock(o: { prepared?:boolean; pickOnly?:boolean; min?: boolean; play?: boolean; source?: string; align?: boolean } = {}) {
   if(detached())closeDock();
   if (dock) { if (!o.min) { expand(); draw() } dock.querySelector<HTMLElement>('#dkPlay')?.focus({ preventScroll: true }); return }
   P.beginFollow({
+    bandSlot() {
+      return runSlot && activeTake && !activeTake.private && runSlot.id === activeTake.recording &&
+        runSlot.chapter === activeTake.chapter ? runSlot : undefined;
+    },
     clickContext() {
       const audio = rack?.querySelector<HTMLAudioElement>('#plAudio');
       if (mode !== 'media' || media?.kind !== 'audio' || !audio) return null;
@@ -1143,7 +1156,7 @@ export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; 
       if (r && (now() < r.start || now() >= r.end)) seek(r.start);
       draw();
     },
-    source: () => mode === 'none' ? 'Meespelen' : sourceName(),
+    source() { return mode === 'none' ? 'Meespelen' : this.bandSlot()?.via || sourceName() },
     volume: () => mode === 'metro' ? '' : volFor(volKind(), undefined, 'pop'),
     destroy: unmount,
   });
@@ -1225,7 +1238,8 @@ export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; 
   watch.observe($('pages'), { childList: true }); watch.observe($('stage'), { childList: true, subtree: true });
   const requested=o.source;
   manualSelection=!!requested;
-  key = ''; body = ''; sync(); draw();
+  if (!o.prepared) { key = ''; body = '' }
+  sync(); draw();
   timer = window.setInterval(tick, 100);
   wantPlay = !!o.play;
   if(o.pickOnly){showSources(true);return}
@@ -1270,7 +1284,58 @@ export function openDock(o: { pickOnly?:boolean; min?: boolean; play?: boolean; 
   // external player for a saved take awaiting fresh permissions.
   if (!requested && !isTakePick(selected) && mediaLinks().length) setTimeout(start, 1500);
 }
-/** Plays one of the song's links in the dock right away (opens the dock if needed). */
+// A run is keyed by set occurrence, not by song. Repeated songs need
+// a fresh clock, count-in and mix even if the body and recording match.
+function prepareEntry(s: Shown, slot?: P.QItem, start = false, first = false) {
+  stopAll();
+  wantPlay = start; wantRepeat = null; manualSelection = false; awaitLink = -1;
+  runSlot = slot;
+  if (!first) {
+    key = ''; tempoScope = ''; staged = cur = -1;
+    sync(s);
+  }
+  // sync requested a fresh, permission-checked list. stopAll clears this
+  // one-shot callback on a skip, manual choice or another playback owner.
+  pendingStart = () => {
+    pendingStart = undefined;
+    if (s.occurrence !== shownSource()?.occurrence) return;
+    if (!slot && (!stageOpen() || sessionRole !== 'watch')) return;
+    const take = runTake(takes, slot);
+    const chosen = picked(key);
+    const source = slot ? take && specific(take)
+      : chosen ? pickId() : take ? specific(take) : pickId();
+    if (!source || source.startsWith('m')) {
+      if (slot) unavailable('Deze take is niet meer beschikbaar. Kies een andere bron of ga naar het volgende liedje.');
+      else drawStage(); // No automatic contact with a provider.
+      return;
+    }
+    if (!dock) {
+      if (P.loaded()) return; // a different player now owns this device
+      stagePreloaded = true;
+      openDock({ min:true, pickOnly:true, prepared:true });
+    }
+    showSources(false);
+    void choose(source);
+  };
+  if (dock) draw();
+}
+
+/** One Meespelen clock and one set cursor for Luisteren. The mini player,
+ * lock screen and Samen see the same queue as the full player. */
+export function listenSet(entries: Shown[], items: P.QItem[]) {
+  if (!entries.length || entries.length !== items.length) return;
+  closeDock();
+  setSource = entries[0];
+  openDock({ min:true, pickOnly:true });
+  let first = true;
+  P.followQueue(items, (index, start) => {
+    setSource = entries[index];
+    prepareEntry(setSource, items[index], start, first);
+    first = false;
+  });
+}
+
+
 // Explicit row activation only. Scope the clock to the selected set
 // version, without changing the remembered choice on the song sheet.
 export function playSetLink(entry: Shown, index: number) {
@@ -1300,7 +1365,7 @@ export async function playLink(url: string) {
 export function closeDock() { if (dock) P.closePlayer() }
 function unmount() {
   if (!dock) return;
-  setSource = null;
+  setSource = null; runSlot = undefined; stagePreloaded = false;
   tempoScope='';bpmSet=false;taps=[];pendingTempo=undefined;
   stageAudio(false);
   rack.remove();
@@ -1377,7 +1442,12 @@ export function initFollow(h: FollowHooks) {
   const sb = document.createElement('button');
   sb.id = 'stagePlayAlong'; sb.innerHTML = icon('metro'); sb.setAttribute('aria-label', 'Meespelen');
   sb.dataset.tip = 'Meespelen: opname of metronoom, het blad volgt';
-  sb.onclick = e => { e.stopPropagation(); dock ? closeDock() : openDock() };
+  sb.onclick = e => {
+    e.stopPropagation();
+    if (dock?.classList.contains('np-folded')) expand();
+    else if (dock) closeDock();
+    else openDock();
+  };
   $('stageTools').prepend(sb);
   $('stageMore').onclick = e => {
     e.stopPropagation();
@@ -1441,7 +1511,7 @@ function drawStage() {
   stageAudio(stageOpen() && !!dock?.classList.contains('np-folded') && mode === 'media' && !!media?.synced && !detached());
   const chip = ss.querySelector<HTMLButtonElement>('[data-pitch]')!;
   chip.hidden = !stageOpen() || !dock || !media || detached();
-  if (!stageOpen() || (!dock && !sync())) { ss.hidden = true; return }
+  if (!stageOpen() || !hooks.shown() || (!dock && !sync())) { ss.hidden = true; return }
   const name = mode==='metro' ? `Metronoom · ${bpm} bpm` : sourceName();
   ss.hidden = !name;
   if (!name) return;
@@ -1456,6 +1526,35 @@ function drawStage() {
 }
 /** Called when the stage draws (another song, opened): refresh the source control. */
 export const stageSource = () => {
-  if (dock && (!detached() || mode==='metro' || !hooks.shown())) sync(hooks.shown());
+  const s = hooks.shown();
+  // Samen may move a screen independently of its musician's local audio.
+  // Never claim playback or load a source in response to a remote turn.
+  if (sessionRole === 'watch' && stageOpen() && full()) {
+    if (s?.occurrence && s.stage != null && stageOccurrence !== s.occurrence) {
+      stageOccurrence = s.occurrence;
+      setSource = null;
+      if (runSlot) P.followQueue([]);
+      prepareEntry(s);
+    } else if (!s && stageOccurrence) {
+      stageOccurrence = '';
+      wantPlay = false; wantRepeat = null;
+      stopAll(); sync(null);
+      if (dock) draw();
+    }
+  }
+  if (dock && (!detached() || mode==='metro' || !s)) sync(s);
   drawStage();
 };
+
+/** Release a paused preload when leaving Podium. An explicitly started
+ * player may continue on the setlist, without the temporary stage shift. */
+export function leaveStageRun() {
+  const entry = stageOccurrence && hooks.shown();
+  stageOccurrence = '';
+  if (sessionRole !== 'watch') return;
+  if (stagePreloaded && !playing()) closeDock();
+  else if (entry && dock && !$('vSongs').matches('.active.has-song')) {
+    setSource = { ...entry, stage:undefined };
+  }
+  stagePreloaded = false;
+}

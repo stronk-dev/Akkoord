@@ -61,7 +61,7 @@ import { mediaOf } from '../song/media.ts';
 import { bindSheetDrag, dividerItems } from './sheetdrag.ts';
 import { leaveSheet, restoreSheet } from './nowplaying.ts';
 import { objectHead, dropObjectHead, proxyItem, phoneWidth } from './objectpage.ts';
-import { initFollow, alignTake, openSource, playButton, playLink, embedsAllowed, stageSource, karaokeLink, onMeetikken } from './follow.ts';
+import { initFollow, alignTake, openSource, playButton, playLink, embedsAllowed, stageSource, leaveStageRun, karaokeLink, onMeetikken } from './follow.ts';
 import { openSources } from './bronnen.ts';
 import { openBulkSources, bareChip, bareList, bareBar, bareLoading, BARE_FILTER } from './bulkbronnen.ts';
 import { shareCard } from './spaceshare.ts';
@@ -3286,6 +3286,7 @@ async function stageOpen(source?:{id:number;rev:number}, remote=false) {
   await keepAwake();
 }
 function stageClose() {
+  leaveStageRun();
   stageView();
   stagePackClose();
   autoSet = false; autoStop(); viewSemis = 0; queue = null; soloEntry=null; inkStop(); render();

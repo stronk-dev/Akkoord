@@ -23,6 +23,15 @@ export function takeFor(takes: PracticeTake[], pick: string) {
     return pick === specific(t);
   });
 }
+/** Both kinds of set run start from the band's reference or newest
+ * published take. A private or uncut round is never a fallback. A queue
+ * rechecks its exact chapter on arrival, including withdrawals mid-set. */
+export function runTake(takes: PracticeTake[], slot?: { id: number; chapter?: string }) {
+  const available = takes.filter(t => !t.private);
+  if (slot) return available.find(t => t.recording === slot.id && (!slot.chapter || t.chapter === slot.chapter));
+  return takeFor(available, 'ref') ?? available.find(t => t.kind === 'take');
+}
+
 export function sameTake(a: PracticeTake, b?: PracticeTake) {
   return !!b && specific(a) === specific(b) && a.audio_rev === b.audio_rev && a.start === b.start &&
     a.end === b.end && a.skips.length === b.skips.length && a.skips.every((s, i) => s.start === b.skips[i].start && s.end === b.skips[i].end);

@@ -90,9 +90,10 @@ async function close(p) {
 async function listen(p, set, id, start = 0) {
   await p.go('/setlijsten/' + set);
   await waitButton(p, '#lMain [data-a=listen]');
-  check(await p.until(`const a=${audio};return ${playing(id)} && a.currentTime>=${start}-0.1 && a.currentTime<${start + 3}`, 8000),
-    `Luisteren plays recording ${id} from ${start}s`, await p.ev(`return [${audio}.src,${audio}.currentTime]`));
-  await p.ev(`${audio}.pause()`);
+  const player = `document.getElementById('plAudio')`;
+  check(await p.until(`const a=${player};return a && ${playing(id)} && a.currentTime>=${start}-0.1 && a.currentTime<${start + 3}`, 8000),
+    `Luisteren plays recording ${id} from ${start}s`, await p.ev(`return [${player}?.src,${player}?.currentTime]`));
+  await p.ev(`${player}?.pause()`);
 }
 async function panel(p, song) {
   await p.go('/liedjes/' + song);

@@ -70,7 +70,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`.
 Spelen: `lid-agenda-next`, `lid-agenda-date`, `lid-agenda-rhythm`, `leider-agenda-rest`, `leider-rehearsal-repeat`, `lid-weekly-answer`, `lid-agenda-last`, `lid-chart`, `lid-chart-search`, `lid-tab-read`, `lid-setlist`, `lid-stage-mypart`,
-`lid-stage-key`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
+`lid-stage-key`, `lid-stage-run`, `lid-listen-run`, `lid-toonmix`, `lid-return-mix`, `lid-setkey`, `lid-setgigkey`, `lid-tosetlist`, `lid-song-setlist`, `lid-stage`, `lid-set-podium`, `lid-screen-flow`, `drummer-play`,
 `lid-print`, `leider-setbinder`, `leider-set-flow`, `inv-chart`, `leider-lesbrief`, `laag-often` (2.23, `none`), `les-songs`, `les-chords`,
 `les-when` (the pupil practises from the Lesbrief). While playing (hands-free): `drummer-click`, `lid-stage-turn`, `lid-stage-sections`,
 `leider-lead-section` (`none`), `leider-point` (`none`), `leider-chunk-turn`, `lid-chunk-follow`, `lid-chunk-take`,
@@ -6553,10 +6553,15 @@ the chart until the source closes.
 *Moment:* rehearsal room, everyone holding an instrument, one tablet on the
 keyboard running the set. Song 3 is a semitone down for this gig; the take
 of song 5 is 30 cents flat.
-- *Now:* Luisteren plays the takes in the gig key but the sheet does not
-  follow; Podium follows the sheet but stops the audio at every song, and
-  its stage bar shows the pitch chip only when the dock is folded.
-- *With the rule (U98c, U98f):* Setlijst → set (1) → Podium (2) → play (3);
+- *Podium:* a set entry prepares its permitted source paused. A tap starts
+  it with the chosen count-in. A turn resets the clock and temporary shift,
+  even for a repeated song. A break stops the old source. A remote turn
+  in Samen leaves local playback alone.
+- *Luisteren:* without opening the stage, the same player starts the first
+  available band take. At the end it advances automatically. Next and
+  previous prepare a paused take. Full screen keeps the queue, the ballot
+  and notes of the selected performance. Linked videos require a separate tap.
+- *Set run:* Setlijst → set (1) → Podium (2) → play (3);
   each song comes with its own result, e.g. **Eb (−½ optreden) · +30 ct ·
   Zonder drums**; the next song is one swipe and one play. 1440: the same
   taps, the chip opens a popover.
