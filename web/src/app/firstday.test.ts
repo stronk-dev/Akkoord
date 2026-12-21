@@ -20,6 +20,9 @@ test('a stand-in sees the same rehearsal in the selected language across Today, 
     assert.ok(task.hint?.startsWith(cat['agenda.answerLink']));
     assert.ok(task.hint?.includes('21:30'));
     assert.equal(dayText(today), cat['firstday.today']);
+    const crew = todoText({ ...row, kind:'crew', details:{kind:'sound',day:today} });
+    assert.equal(crew.title, cat['myCrew.sound'] + ' · ' + cat['firstday.today']);
+    assert.equal(crew.hint,cat['myCrew.path']);
     assert.equal(eventName('repetitie'), cat['agenda.rehearsal']);
     assert.equal(eventState('voorstel'), cat['firstday.proposal']);
     assert.equal(partName('avond'), cat['agenda.evening']);

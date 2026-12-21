@@ -1,0 +1,140 @@
+// Real pointer paths back to the chosen section. The tab strip, mobile
+// section list, avatar and folded rail go through the production handlers.
+import { execFileSync } from 'node:child_process';
+import { page, check, finish, sleep } from './cdp.mjs';
+const [base, invite, second, bin, db] = process.argv.slice(2);
+const p = await page(base);
+const q = JSON.stringify;
+let width;
+const rail = name => `nav.rail a[data-nav=${name}]`;
+async function click(selector, label = '') {
+  const pos = await p.until(`const el=[...document.querySelectorAll(${q(selector)})].find(e=>e.offsetWidth && e.textContent.trim().startsWith(${q(label)}));
+    if(!el)return;
+    el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+    const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+    return el.contains(document.elementFromPoint(x,y)) && {x,y}`);
+  if (!pos) throw Error(`${width}: cannot reach ${selector} ${label} on ${await p.ev('return location.pathname')}`);
+  for (const type of ['mousePressed','mouseReleased']) await p.send('Input.dispatchMouseEvent',{ type, ...pos, button:'left',clickCount:1 });
+}
+async function at(path, selector) {
+  const ok = await p.until(`return location.pathname.endsWith(${q(path)}) && document.querySelector(${q(selector)})?.offsetWidth>0`);
+  const state = await p.ev('return location.pathname+location.search');
+  check(ok, `${width}: ${path} renders ${selector}`, state);
+  if (!ok) throw Error(`Expected ${path}, got ${state}`);
+}
+async function leave() {
+  await click(rail('liedjes'));
+  await at('/liedjes','#vSongs.active');
+}
+async function open(name) {
+  if (name==='agenda') return click(rail(width<=700?'agenda':'planner'));
+  if (width>700 || name==='scene') return click(rail(name));
+  await click(name==='ik'?'#whoBtn':'#railMore');
+  await sleep(220);
+  await click('[role=menu] [role=menuitem]', {ik:'Mira',band:'Band',oefenen:'Oefenen'}[name]);
+}
+try {
+  await p.join(invite, 'Mira');
+  const account = await p.ev("return (await (await fetch('/api/me')).json()).account");
+  for (width of [390,1440]) {
+    const phone = width===390;
+    await p.size(width, phone ? 844 : 900);
+    await p.go('/b/wolven/agenda');
+    await at('/agenda','#vAgenda.active [data-agseg=komend][aria-selected=true]');
+    await click('#vAgenda [data-agseg=maand]');
+    await at('/planner','#vPlan.active #plGrid .pday');
+    await leave();
+    await open('agenda');
+    await at('/planner','#vPlan.active [data-agseg=maand][aria-selected=true]');
+    await click('#plHead [data-agseg=geweest]');
+    await at('/agenda/geweest','#vAgenda.active #gw');
+    await leave();
+    await open('agenda');
+    await at('/agenda/geweest','#vAgenda.active #gw');
+    await p.ev('history.back()');
+    await at('/liedjes','#vSongs.active');
+    await p.ev('history.forward()');
+    await at('/agenda/geweest','#vAgenda.active #gw');
+    if (phone) {
+      await click('#vAgenda [data-agseg=sets]');
+      await at('/setlijsten','#vSets.active .agseg [data-agseg=sets][aria-selected=true]');
+      await leave();
+      await open('agenda');
+      await at('/setlijsten','#vSets.active .agseg [data-agseg=sets][aria-selected=true]');
+    }
+    await click('.view.active [data-agseg=komend]');
+    await leave();
+    await open('agenda');
+    await at('/agenda','#vAgenda.active [data-agseg=komend][aria-selected=true]');
+
+    await open('band');
+    await click(phone?'#bSecs [data-tab=leden]':'#bTabs [data-tab=leden]');
+    await at('/band/leden','#vBand.active #bBand');
+    await leave();
+    await open('band');
+    await at('/band/leden','#vBand.active #bBand');
+    await click(phone?'#bBack a':'#bTabs [data-tab=overzicht]');
+    await at('/band','#vBand.active #bBand');
+
+    await open('ik');
+    await click(phone?'#ikSecs [data-tab=agenda]':'#ikTabs [data-tab=agenda]');
+    await at('/ik/agenda','#vIk.active #ikAgenda h2');
+    await leave();
+    await open('ik');
+    await at('/ik/agenda','#vIk.active #ikAgenda h2');
+    await click(phone?'#ikBack a':'#ikTabs [data-tab=overzicht]');
+    await at('/ik','#vIk.active #ikOverview');
+
+    await open('scene');
+    await click('#scTabs [data-tab=gids]');
+    await click('#scGuide [data-tab=bands]');
+    await at('/scene/bands','#vScene.active #scGuide .on[data-tab=bands]');
+    await leave();
+    await open('scene');
+    await at('/scene/bands','#vScene.active #scGuide .on[data-tab=bands]');
+    await click('#scTabs [data-tab=voorjou]');
+    await at('/scene','#vScene.active #scTabs .on[data-tab=voorjou]');
+
+    await open('oefenen');
+    await click('#vPrac [data-tab=wissels]');
+    await at('/oefenen','#vPrac.active #prWissel');
+    await leave();
+    await open('oefenen');
+    await at('/oefenen','#vPrac.active #prWissel');
+    await p.go('/b/wolven/oefenen?lijst=1');
+    await at('/oefenen','#vPrac.active #prLijst');
+    await click('#vPrac [data-tab=lijst]');
+  }
+
+  // A new document must retain the choice. A direct link still opens what
+  // it names, and a second workspace starts with its own defaults.
+  await open('agenda');
+  await click('#vAgenda [data-agseg=maand]');
+  await at('/planner','#vPlan.active #plGrid .pday');
+  await p.go('/b/wolven/agenda');
+  await at('/agenda','#vAgenda.active [data-agseg=komend][aria-selected=true]');
+  await leave();
+  await open('agenda');
+  await at('/planner','#vPlan.active #plGrid .pday');
+  await p.go(second.replace(base,''));
+  await p.until("return document.getElementById('inbT').textContent.includes('Meedoen als')");
+  await p.age16();
+  await p.click('#inbA .pri');
+  check(await p.until("return location.pathname.startsWith('/b/koperkapel/') && document.querySelector('#bandBtn .bn')?.textContent==='Koperkapel'"), 'same account joins another band');
+  await open('agenda');
+  await at('/koperkapel/agenda','#vAgenda.active [data-agseg=komend][aria-selected=true]');
+  await p.go('/b/wolven/liedjes');
+  await open('agenda');
+  await at('/wolven/planner','#vPlan.active #plGrid .pday');
+
+  execFileSync(bin,['admin','grant','-account',String(account),'-data',db]);
+  await p.go('/b/wolven/liedjes');
+  await click('#admBtn');
+  await click('#admTab-inrichten');
+  await click('.admsubs [data-view=email]');
+  await at('/beheer','#vAdmin.active .admsubs [data-view=email][aria-current=page]');
+  await leave();
+  await click('#admBtn');
+  await at('/beheer','#vAdmin.active .admsubs [data-view=email][aria-current=page]');
+  finish();
+} catch (error) { finish(error) }

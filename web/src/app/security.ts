@@ -5,7 +5,7 @@
 //   - security notices on every device of the person ("Er is een passkey
 //     toegevoegd…", a band that wants to move your member: "Dit ben ik niet, stoppen").
 import { locale, t } from './i18n.ts';
-import { $, api, app, esc, on, toast, nav, uid, type ApiRes } from './core.ts';
+import { formDialog, $, api, app, esc, on, toast, nav, uid, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
 import { createPasskey, getAssertion, passkeysHere, deviceName } from './passkey.ts';
@@ -48,7 +48,7 @@ export async function reauth(acc?: Acc, why = 'Inloggegevens wijzigen mag alleen
   const pk = acc.passkeys.length > 0 && await serverPasskeys();
   const back = document.activeElement as HTMLElement | null;
   return new Promise(resolve => {
-    const d = document.createElement('dialog'), id = 'dlg' + uid();
+    const { dialog: d, show: showForm } = formDialog('ask'), id = 'dlg' + uid();
     d.className = 'dlg'; d.id = 'reauthDlg'; d.setAttribute('aria-labelledby', id);
     d.innerHTML = `<form method="dialog"><h2 id="${id}">${icon('lock')}<span>Bevestig dat jij het bent</span></h2>
       <p class="small">${esc(why)} Bevestig met ${[pk && 'een passkey', acc!.password && 'je wachtwoord', 'je herstelcode'].filter(Boolean).join(' of ')}.</p>
@@ -79,7 +79,7 @@ export async function reauth(acc?: Acc, why = 'Inloggegevens wijzigen mag alleen
       answer(await api('POST', '/api/account/reauth', pw ? { password: pw } : { phrase: ph }));
     };
     d.onclose = () => end(false);
-    d.showModal();
+    showForm();
     (d.querySelector<HTMLElement>('[data-r=pk]') ?? d.querySelector<HTMLInputElement>('input'))?.focus();
   });
 }

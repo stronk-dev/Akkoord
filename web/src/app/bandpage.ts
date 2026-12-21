@@ -18,7 +18,7 @@ import {mountChannelLive} from './scenelive.ts';
 // the page. Bandprofiel (3) opens the fields in place, Bewaren (4) saves them.
 // Laten weten opens the same audience choice as the planner.
 
-import { api, copy, owner, esc, toast, app, emit, clientId, bp, may } from './core.ts';
+import { formDialog, api, copy, owner, esc, toast, app, emit, clientId, bp, may } from './core.ts';
 import { gigSheet } from './gigannounce.ts';
 import { icon } from './icons.ts';
 import { regionOptions, regionName, loadRegions } from './regions.ts';
@@ -259,6 +259,7 @@ function heroBlock(d: Doc) {
   const p = d.page, b = d.band, off = view === 'public' && !p.public.logo;
   const chips = [regionName(p.region), ...p.genres].filter(Boolean);
   const form = editing === 'hero' && lid() ? `<form id="bEdit" data-rev="${d.profile_rev}" data-owner="${owner()}" class="form">
+      <div class="bpfields">
       <div class="bppicrow">${bandLogoImg(b, 64)}<button type="button" class="sm" data-bp="logo">${icon('upload')} ${b.logo ? 'Ander logo' : 'Logo kiezen'}</button>
         ${takeButton('data-bp="takelogo" data-tip="Met de camera van dit apparaat"')}
         ${b.logo ? '<button type="button" class="sm" data-bp="rmlogo">Weghalen</button>' : ''}<input type="file" id="bLogoFile" accept="${TYPES.join(',')}" hidden>${captureInput('bLogoCam', 'environment')}</div>
@@ -268,12 +269,15 @@ function heroBlock(d: Doc) {
         ${b.photo ? '<button type="button" class="sm" data-bp="rmphoto">Weghalen</button>' : ''}<input type="file" id="bPhotoFile" accept="${TYPES.join(',')}" hidden>${captureInput('bPhotoCam', 'environment')}</div>
       <p class="small">Een groepsfoto naast het logo, met hetzelfde schuifje. Plaats en apparaat halen we eruit voordat hij wordt bewaard.</p>
       <p class="small">De gids gebruikt dit profiel zodra je dat bij Gevonden worden kiest. Boekbaar gebruikt alleen de regio. Op de openbare pagina staan regio en genres. Met het schuifje Stukje bepaal je of de tekst erbij staat.</p>
+      </div>
+      <div class="bpfields">
       <label class="field"><span>Over de band</span><textarea id="bBio" name="bio" maxlength="600" rows="4" placeholder="Wie zijn jullie, wat spelen jullie, waar?">${esc(b.bio)}</textarea></label>
       <div class="field-pair">
         <label class="field"><span>Regio</span><select name="region">${regionOptions(p.region)}</select></label>
         <label class="field"><span>Genres</span><input name="genres" maxlength="200" value="${esc(p.genres.join(', '))}" placeholder="bv. folk, americana"></label>
       </div>
       <label class="field"><span>Plaats · alleen in de bandgids</span><input name="city" maxlength="60" autocomplete="address-level2" value="${esc(d.city)}"></label>
+      </div>
       <div class="actions"><button class="pri">${icon('check')} Bewaren</button><button type="button" data-bp="noedit">Annuleren</button></div>
     </form>` : '';
   return `<section class="bpblk bphero2${off ? ' bpoff' : ''}" id="overdeband" aria-label="De kop van de pagina">
@@ -577,7 +581,7 @@ export async function markTake(id: number, to: PageMark, name = ''): Promise<boo
 export function askPublic(name = ''): Promise<boolean> {
   const back = document.activeElement as HTMLElement | null;
   return new Promise(resolve => {
-    const d = document.createElement('dialog');
+    const { dialog: d, show: showForm } = formDialog('ask');
     d.className = 'dlg'; d.id = 'bpAsk'; d.setAttribute('aria-labelledby', 'bpAskT');
     d.innerHTML = `<form method="dialog"><h2 id="bpAskT">${icon('globe')}<span>${name ? `${esc(name)} openbaar maken` : 'Openbaar maken'}</span></h2>
       <p>${icon('warn')} <b>Openbaar</b> betekent: iedereen met de link kan deze take afspelen, ook zonder account. Gezongen woorden zijn te horen. Je kunt het altijd weer uitzetten.</p>
@@ -593,7 +597,7 @@ export function askPublic(name = ''): Promise<boolean> {
       end(true);
     };
     d.onclose = () => end(false);
-    d.showModal();
+    showForm();
     d.querySelector<HTMLInputElement>('#bpOwn')!.focus();
   });
 }
@@ -602,7 +606,7 @@ export function askPublic(name = ''): Promise<boolean> {
 export function pickTake(on: number[]): Promise<boolean> {
   const back = document.activeElement as HTMLElement | null;
   return new Promise(resolve => {
-    const d = document.createElement('dialog');
+    const { dialog: d, show: showForm } = formDialog('ask');
     d.className = 'dlg bppick'; d.id = 'bpPick'; d.setAttribute('aria-labelledby', 'bpPickT');
     d.innerHTML = `<form method="dialog"><h2 id="bpPickT">${icon('plus')}<span>Take kiezen</span></h2>
       <label class="dlgf"><span>Zoeken op naam, liedje of datum</span><input id="bpPickQ" type="search" maxlength="200" autocomplete="off" placeholder="bv. Lantaarn of december"></label>
@@ -634,7 +638,7 @@ export function pickTake(on: number[]): Promise<boolean> {
     d.querySelector('form')!.onsubmit = e => e.preventDefault();
     d.onclose = () => end(false);
     d.addEventListener('pointerdown', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) end(false) } });
-    d.showModal();
+    showForm();
     q.focus();
     void search();
   });

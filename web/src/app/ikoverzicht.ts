@@ -15,7 +15,7 @@ import { euro } from './potmoney.ts';
 import { bytes } from './units.ts';
 import { notifySummary } from './notify.ts';
 import { switchTo, joinWithCode } from './bands.ts';
-import { crewInbox } from './crew.ts';
+import { crewInbox, myCrew } from './crew.ts';
 import { showWeek } from './weekly.ts';
 import { kop, tiles, style, bindList, type Tile, type Kind } from './tiles.ts';
 
@@ -30,6 +30,7 @@ export interface Overzicht {
   card?: { on: boolean; instruments: string[]; region?: string; invallerlijst?: boolean };
   account: AccountState & { password: boolean; passkeys: number; missing: number };
   todo_count: number;
+  crew_count: number;
 }
 
 const short = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short' });
@@ -146,6 +147,8 @@ const CSS = `
 #ikOverview .ovband b{font-weight:700}
 #ikOverview .ovjoin{background:none;border:0;padding:6px 0;color:var(--accent-text);font:inherit;font-size:14px;font-weight:600;cursor:pointer;justify-self:start;display:inline-flex;gap:6px;align-items:center;min-height:40px}
 #ikOverview .ovjoin svg{width:16px;height:16px}
+#ikCrew{display:flex;align-items:center;gap:10px;min-height:48px;white-space:normal;text-align:left;padding-block:6px}
+#ikCrew .ic{flex:none}#ikCrew span{margin-left:auto;text-align:right}
 #ikOverview .ovwait{margin:0;font-size:16px}
 #ikOverview .ovwait a{font-weight:600}
 `;
@@ -167,14 +170,18 @@ export async function showOverview(root: HTMLElement, list: (o?: Overzicht) => s
   if (!r.ok) { root.innerHTML = kop({ pic, title: me.name, summary: t('ov.unavailable') }) + list(); return }
   const o = r.j, sum = summaryOf(o);
   const wait = `<p class="ovwait" id="ovWait"><a href="/vandaag">${o.todo_count ? tn('ov.waits', o.todo_count) : t('ov.waitsNone')} · ${t('ov.toToday')} ›</a></p>`;
+  const crew = ['lid','invaller','aanhang'].includes(me.tier ?? 'lid') ? `<button type="button" id="ikCrew" aria-haspopup="dialog">
+    ${icon('flag')}<b>${esc(t('myCrew.title'))}</b>
+    <span class="small">${esc(o.crew_count ? t('myCrew.count', { n: o.crew_count }) : t('myCrew.gigs'))}</span>${icon('right')}</button>` : '';
   const machines=(o.machines??[]).map(m=>`<section class="ovmachine" data-my-machine>
     <h3>${esc(t('ov.machine'))} · ${esc(m.name)}</h3>
     <strong>${esc(m.can_stop?t('ov.stopOK'):t('ov.stopWait'))}</strong>
     <p class="small">${esc(tn('ov.assigned',m.duties))} · ${esc(t('ov.busy',{n:m.running}))} · ${esc(m.free==null?t('ov.noFree'):t('ov.free',{size:bytes(m.free)}))}</p>
     ${m.can_stop?'':'<p class="small">'+esc(t('ov.transfer'))+'</p>'}
   </section>`).join('');
-  root.innerHTML = kop({ pic, title: me.name, context: contextLine(o.bands), summary: sum.text, kind: sum.kind }) + machines + list(o) + tiles(tilesOf(o)) + wait
+  root.innerHTML = kop({ pic, title: me.name, context: contextLine(o.bands), summary: sum.text, kind: sum.kind }) + machines + list(o) + crew + tiles(tilesOf(o)) + wait
     + '<details id="ovWeek" class="tkpanel"><summary>Mijn weekoverzicht</summary><div id="ovWeekBody"></div></details>';
+  root.querySelector('#ikCrew')?.addEventListener('click', myCrew);
   if(o.card?.on){
     const live=document.createElement('span');
     live.id='ovLive';root.querySelector('.tkoptext')!.append(live);

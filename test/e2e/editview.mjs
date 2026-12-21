@@ -247,6 +247,23 @@ try {
   await A.size(1440,900);
   await A.click('#pEdit');
   check(await A.until('return !bladTab.offsetWidth && document.getElementById("src").offsetWidth>0 && pages.offsetWidth>0'),'wide editors keep their split view');
+  // The key hint belongs to this saved text only. It never silently applies
+  // an estimate, and accepting creates a normal revision visible on the set.
+  const keyless='Title: Het pad\n\n[Intro]\nAm Dm E7 Am\n';
+  const sample=(await call(A,'POST','/api/songs',{body:'Title: Het pad\n'})).j;
+  const list=(await call(A,'POST','/api/setlists',{name:'Middag',items:[{song:sample.id}]})).j;
+  await A.go(`/liedjes/${sample.id}`);
+  await A.until('return document.getElementById("src")?.offsetWidth>0');
+  await A.type('#src',keyless);
+  const hint='#toast:not([hidden]) button.use-song-key';
+  check(await A.until(`return document.querySelector('${hint}')&&document.getElementById('toast').textContent.includes('Toonsoort lijkt Am')`,8000),'saving a keyless chart suggests Am');
+  check(await body(A,sample.id)===keyless,'the suggestion did not change the saved chart');
+  const beforeKey=await revs(A,sample.id);
+  await A.click(hint);
+  check(await A.until(`return (await (await fetch('/api/songs/${sample.id}')).json()).body===${JSON.stringify('Key: Am\n'+keyless)}`,8000),'accepting saves only the chosen key');
+  check((await revs(A,sample.id)).length===beforeKey.length+1,'the accepted key has a revision');
+  await A.go(`/setlijsten/${list.id}`);
+  check(await A.until(`return document.querySelector('#lItems .slotKey')?.textContent.trim()==='Am'`),'the set now displays the chosen key');
   finish();
 } catch (e) {
   finish(e);

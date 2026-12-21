@@ -14,7 +14,7 @@ import { guide, subLabel } from './guide.ts';
 // picture of the first band on the card (served by a card-scoped route,
 // never an account-level picture); other bands only when ticked.
 
-import { $, api, app, bp, esc, modal, toast, nav, uid, may, homeOnly, musician, suggestedInstruments } from './core.ts';
+import { formDialog, $, api, app, bp, esc, modal, toast, nav, uid, may, homeOnly, musician, suggestedInstruments } from './core.ts';
 import { icon } from './icons.ts';
 import { storedInstrument, instSelect, instValue, instStyle, wireInst, instOptions, OTHER } from './instpick.ts';
 import { partWord } from '../music/instruments.ts';
@@ -76,7 +76,17 @@ const MK_CSS = `
 .mppage:has(.mpchannel),#ikCard{container-type:inline-size}
 .mplayout{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
 .mplayout>*{min-width:0;display:grid;gap:12px}
-#vIk .pagewrap:has(#ikCard:not([hidden])){max-width:1180px;grid-template-columns:minmax(0,1fr)}
+#ikCard .mkresult{align-content:start;min-width:0}
+#ikCard .mplayout>div{grid-template-columns:minmax(0,1fr)}
+@container(max-width:819px){
+  #ikCard .mkresult{display:contents}
+  #mkPreview{order:-1;margin:0}
+}
+@container(min-width:820px){
+  #ikCard .mplayout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
+  #ikCard .mkresult{padding-left:24px;border-left:1px solid var(--line)}
+  #ikCard .mkresult .mpchannel{padding:0;border:0}
+}
 @container(min-width:820px){
   .mplayout:has(.mpchannel:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
   .mplayout .mpchannel{border-left:1px solid var(--line);padding-left:24px}
@@ -220,7 +230,7 @@ export async function showMusician(main: HTMLElement, id: number) {
 
 /** Contact from a musician's page: one message; the other accepts, ignores or blocks. */
 function contact(c: PublicCard) {
-  const d = document.createElement('dialog'), hid = 'mpc' + uid();
+  const { dialog: d, show: showForm } = formDialog('ask'), hid = 'mpc' + uid();
   d.className = 'dlg'; d.setAttribute('aria-labelledby', hid);
   d.innerHTML = `<form method="dialog" id="mpContactForm"><h2 id="${hid}">${icon('chat')}<span>${tx('firstcard.contact', { name: esc(c.name) })}</span></h2>
     <p class="small">${tx('firstcard.consent', { name: esc(c.name) })}</p>
@@ -228,7 +238,7 @@ function contact(c: PublicCard) {
     <div class="dlga"><button type="button" value="">${tx('firstsub.cancel')}</button><button class="pri" value="ok">${icon('send')} ${tx('firstcard.send')}</button></div></form>`;
   document.body.append(d);
   const f = d.querySelector('form')!, end = () => { if (d.open) d.close(); d.remove() };
-  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { void surface.dismiss() };
   d.onclose = () => d.remove();
   f.onsubmit = async e => {
     e.preventDefault();
@@ -240,7 +250,7 @@ function contact(c: PublicCard) {
       : r.j?.reach ? invalReason(r.j, tx('firstcard.sendFail')) : r.j?.closed ? tx('firstcard.noContact', { name: c.name }) : r.j?.already ? tx('firstcard.already')
       : r.j?.sent ? tx('firstcard.repeat') : r.status === 429 ? tx('firstcard.max') : tx('firstcard.sendFail'), 6000, r.ok ? 'nod' : 'shake');
   };
-  d.showModal();
+  const surface = showForm();
   f.querySelector('textarea')!.focus();
 }
 
@@ -258,7 +268,7 @@ async function askInval(id: number, name: string, page?: Page) {
   for (const x of c.instruments) for (const y of listOf(x, iv.instruments).slice(0, 1)) picked.add(y);
   if (picked.size > 1) { const first = [...picked][0]; picked.clear(); picked.add(first) }
   const chips = [...new Set([...c.instruments.flatMap(x => listOf(x, iv.instruments))])];
-  const d = document.createElement('dialog'), hid = 'mpi' + uid();
+  const { dialog: d, show: showForm } = formDialog('ask'), hid = 'mpi' + uid();
   d.className = 'dlg'; d.setAttribute('aria-labelledby', hid);
   const evs = iv.events;
   const body = !iv.can.ok ? `<p class="small" id="mpInvalWhy">${esc(invalReason(iv.can, tx('firstcard.notNow')))}</p>`
@@ -275,7 +285,7 @@ async function askInval(id: number, name: string, page?: Page) {
     <div class="dlga"><button type="button" value="">${iv.can.ok && evs.length ? tx('firstsub.cancel') : tx('firstcard.close')}</button>${iv.can.ok && evs.length ? `<button class="pri" value="ok">${icon('send')} ${tx('firstsub.ask')}</button>` : !evs.length && iv.can.ok ? `<a class="btn pri" href="/planner">${icon('calendar')} ${tx('firstcard.planner')}</a>` : ''}</div></form>`;
   document.body.append(d);
   const f = d.querySelector('form')!, end = () => { if (d.open) d.close(); d.remove() };
-  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
+  f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { void surface.dismiss() };
   d.onclose = () => d.remove();
   f.onclick = e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-chip]');
@@ -305,7 +315,7 @@ async function askInval(id: number, name: string, page?: Page) {
     toast(tx('firstcard.asked'), 6000, 'nod');
     nav(eventPath(day, ev));
   };
-  d.showModal();
+  const surface = showForm();
 }
 
 // ---------- Ik → Muzikantkaart ----------
@@ -332,14 +342,15 @@ export async function showCardEditor() {
   const levels: Record<string, Level> = { ...(c.levels ?? {}) };
   el.innerHTML = `<h2>${tx('ik.tabCard')}</h2>
     <span id="mkLive" hidden></span><p class="small">${tx('firstcard.intro')}</p>
-    <div class="mplayout"><div>${!c.on && location.hash.startsWith('#mkChannel') ? `<p id="mkPublishHint">${tx('firstcard.publishFirst')}</p>` : ''}<div class="mkpreview" id="mkPreview" aria-live="polite"></div>
+    <div class="mplayout"><div>${!c.on && location.hash.startsWith('#mkChannel') ? `<p id="mkPublishHint">${tx('firstcard.publishFirst')}</p>` : ''}
     <form id="mkForm" class="form">
       <label class="check"><input type="checkbox" name="on" id="mkOn"${c.on ? ' checked' : ''}><span>${tx('firstcard.show')}<span class="small">${tx('firstcard.hidden')}</span></span></label>
       <div class="field-pair">
         <label class="field"><span>${tx('firstcard.name')}</span><input name="name" maxlength="40" value="${esc(c.name)}"></label>
-        <div class="field"><span id="mkInstL">${tx('firstcard.instruments')}</span><div class="mkinsts" id="mkInsts" role="list" aria-labelledby="mkInstL"></div>
-          <div class="row" id="mkSuggest" hidden></div>
+        <div class="field"><span id="mkInstL">${tx('firstcard.instruments')}</span>
           ${instSelect({ name: 'addinst', as: 'part', empty: tx('firstcard.add'), label: tx('firstsub.add') })}
+          <div class="mkinsts" id="mkInsts" role="list" aria-labelledby="mkInstL"></div>
+          <div class="row" id="mkSuggest" hidden></div>
           <input type="hidden" name="instruments" value="${esc(c.instruments.join(', '))}"></div>
       </div>
       <fieldset class="mklvedit" id="mkLevels"></fieldset>
@@ -358,7 +369,10 @@ export async function showCardEditor() {
       <div class="actions"><button class="pri">${icon('check')} ${tx('firstcard.save')}</button></div>
     </form>
     ${c.id ? `<p class="small mkdelp"><button type="button" class="sm" id="mkDelete">${icon('x')} ${tx('firstcard.removeCard')}</button> ${tx('firstcard.keep')}</p>` : ''}
-    </div><section id="mkChannel" class="mpchannel" aria-label="${esc(tx('firstcard.channel'))}" hidden></section></div>
+    </div><div class="mkresult">
+      <div class="mkpreview" id="mkPreview" aria-live="polite"></div>
+      <section id="mkChannel" class="mpchannel" aria-label="${esc(tx('firstcard.channel'))}" hidden></section>
+    </div></div>
     <section id="mkVideos"></section>
     <section id="ivOptIn" class="mkinval" hidden></section>
     <section id="rpOwnBox" hidden></section>

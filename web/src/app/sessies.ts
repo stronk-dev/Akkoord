@@ -5,7 +5,7 @@
 // without a recording; a recording without an appointment is a "Losse opname"
 // row with Afspraak van maken. A row opens the evening's page on Erna. Search
 // text stays in this member's tab, outside the route and shared navigation.
-import { $, api, app, esc, full, here, may, nav, on, owner, settings, setSetting, undoToast } from './core.ts';
+import { formDialog, $, api, app, esc, full, here, may, nav, on, owner, settings, setSetting, undoToast } from './core.ts';
 import { positionMaat } from './demaat.ts';
 import { icon } from './icons.ts';
 import { onLive } from './live.ts';
@@ -157,7 +157,7 @@ export async function showGeweest(box:HTMLElement, tabs:string, rhythm:()=>Promi
   const ro=app.me?.band_status?.state==='readonly';
   box.innerHTML=`${tabs}<div id="gw" class="jdwrap">
     <div class="jhead"><h2 id="agTitle">Geweest</h2>
-      ${ro?'':`<button class="sm lidonly" id="snNew" data-tip="Een avond vastleggen die niet in de planner stond, zoals een jam">${icon('plus')} Avond vastleggen</button>`}</div>
+      ${ro?'':`<button class="sm lidonly" id="snNew" data-tip="Een avond vastleggen die niet in de agenda stond, zoals een jam">${icon('plus')} Avond vastleggen</button>`}</div>
     <div id="snRhythm" hidden></div>
     <form role="search" id="snForm" autocomplete="off">
       <div class="snSearch">
@@ -314,7 +314,7 @@ export function makeAppointment(key='') {
   const now=new Date(),day=fixed?.day||sessionDay(now);
   const part=fixed?.part||(now.getHours()>=4&&now.getHours()<18?'middag':'avond');
   const label=key?'Afspraak van maken':'Avond vastleggen';
-  const d=document.createElement('dialog');
+  const { dialog: d, show: showForm } = formDialog('ask');
   dialog=d;
   d.className='dlg';
   d.setAttribute('aria-labelledby','sessionTitle');
@@ -339,7 +339,7 @@ export function makeAppointment(key='') {
   const form=d.querySelector('form')!;
   const alert=form.querySelector<HTMLElement>('[role=alert]')!;
   d.onclose=()=>{d.remove();if(dialog===d)dialog=undefined};
-  form.querySelector<HTMLButtonElement>('[type=button]')!.onclick=()=>d.close();
+  form.querySelector<HTMLButtonElement>('[type=button]')!.onclick=()=>{void surface.dismiss()};
   form.onsubmit=async e=>{
     e.preventDefault();
     if(who!==owner()||!full()||form.hasAttribute('aria-busy'))return;
@@ -377,7 +377,7 @@ export function makeAppointment(key='') {
     if(key)dispatchEvent(new Event('akkoord-library-changed'));
     nav(page0(target));
   };
-  d.showModal();
+  const surface = showForm({busy:()=>form.hasAttribute('aria-busy')});
 }
 
 const styles=`
@@ -387,6 +387,13 @@ const styles=`
 /* Inside the Agenda's column (app.html, J68): its padding and width are the column's, not a second frame. */
 #gw.jdwrap{grid-template-columns:minmax(0,1fr);padding:0;max-width:none}
 @media(max-width:700px){#gw.jdwrap{gap:6px}}
+@media(min-width:1100px){
+  #gw.jdwrap{grid-template-columns:auto minmax(0,1fr);column-gap:28px;row-gap:12px}
+  #gw .jhead{grid-area:1/1;align-self:start;gap:16px}
+  #snForm{grid-area:1/2}
+  #snRhythm,#snStatus,#snResults{grid-column:1/-1;min-width:0}
+  #snFilters label,#snFilters input{min-width:0;max-width:100%}
+}
 #gw h3{margin:0;font-size:17px}
 #gw button,#sessionForm button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 #snForm{display:grid;gap:12px}

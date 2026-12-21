@@ -20,9 +20,27 @@ async function capture(p,name) {
     if (shots) await p.shot(shots+'/crew-'+name+'-'+w+'.png');
   }
 }
+async function overview(p, state) {
+  await p.go('/ik');
+  await wait(p,'#ikCrew');
+  for(const [w,h] of [[1440,900],[390,844]]){
+    await p.size(w,h);
+    const fit=await p.ev(`const b=document.querySelector('#ikCrew');b.scrollIntoView({block:'center'});
+      const r=b.getBoundingClientRect();return b.offsetWidth&&b.innerText.includes('Mijn taken')&&
+        b.innerText.includes('${state==='empty'?'Bij optredens':'Bevestigd · 1'}')&&
+        b.scrollWidth<=b.clientWidth+1&&r.height>=44&&r.right<=innerWidth&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))`);
+    check(fit, `${w}: Mijn taken is a reachable row (${state})`);
+    if(shots)await p.shot(`${shots}/crew-row-${state}-${w}.png`);
+    await p.click('#ikCrew');
+    check(await p.until(`return document.querySelector('#crewBody')?.innerText.includes('${state==='empty'?'Je hebt op dit moment geen taken.':'Daan bij de bar'}')`),w+': personal task board '+state);
+    await press(p,'close');
+    check(await p.until(`return document.activeElement?.id==='ikCrew'`),w+': focus back on Mijn taken');
+  }
+}
 try {
   const h=await page(base), g=await page(base);
   await g.join(guestInvite,'Noor');
+  await overview(g,'empty');
   await h.join(hostInvite,'Jules');
   await h.size(1440,900);
   const day = new Date(Date.now()+4*864e5).toISOString().slice(0,10);
@@ -59,7 +77,11 @@ try {
   await capture(h,'host');
   await press(h,'accept');
   await wait(h,action('remove'));
-  await g.go('/ik?crew='+id);
+  await overview(g,'confirmed');
+  await g.go('/vandaag');
+  check(await g.until(`const a=document.querySelector('#vToday.active a[data-kind=crew]');return !!a?.offsetWidth&&a.innerText.includes('Geluid')&&a.href.endsWith('/ik?crew=${id}')`),'Vandaag names the confirmed role and points to its task');
+  await g.click('#vToday.active a[data-kind=crew]');
+  check(await g.until(`return location.pathname.endsWith('/ik')&&document.querySelector('#ikCrew')&&document.activeElement?.dataset.crewJob==='${id}'`),'Te doen focuses the selected assignment in Mijn taken');
   await wait(g,'.crewBrief');
   const handover=await g.text('#crewDialog');
   check(handover.includes('Daan bij de bar') && handover.includes('17:45') && !handover.includes('Andere persoon') && !handover.includes('05990000'),'confirmed helper sees selected contact and times only',handover);
@@ -70,6 +92,17 @@ try {
   await g.go('/ik?crew='+id);
   await wait(g,'.crewBrief');
   await h.send('Page.bringToFront');
+  check(await h.ev(`const r=await fetch('/api/planner/events/${event.id}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},
+    body:JSON.stringify({rev:${event.rev},day:'${day}',part:'avond',kind:'optreden',place:'De Kelder',start:'21:15'})});return r.ok`),'move the gig after confirmation');
+  await g.go('/ik');
+  await g.click('#noticeBtn');
+  const moved=`[...document.querySelectorAll('.ntl [data-n]')].find(b=>b.textContent.includes('21:15'))`;
+  check(await g.until(`return !!${moved}`), 'the outside helper receives the new time in the bell');
+  await g.ev(`${moved}.click()`);
+  await wait(g,'.crewBrief');
+  check((await g.text('#crewDialog')).includes('Daan bij de bar')&&(await g.text('#crewDialog')).includes('21:15'),'the move keeps the helper and reopens the updated assignment');
+  await h.send('Page.bringToFront');
+  await h.go(planner+'&crew='+id);
   await wait(h,action('remove'));
   // Removing a helper asks in the app's own dialog (K14), never the browser's confirm.
   await h.ev("window.confirm=()=>{throw new Error('native confirm')}");

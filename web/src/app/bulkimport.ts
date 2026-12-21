@@ -6,7 +6,7 @@
 // an "overtypen" view: the PDF beside a text box, written back into the song.
 // Everything is parsed on this device; only the chosen songs go to the band.
 
-import { $, esc, api, app, bp, clientId, owner, toast, full, mascot } from './core.ts';
+import { formDialog, $, esc, api, app, bp, clientId, owner, toast, full, mascot } from './core.ts';
 import { icon } from './icons.ts';
 import { readTable, textSet, readSets, referenceResolver, type Ref, type List } from '../song/library.ts';
 import { unzip } from './zip.ts';
@@ -100,12 +100,14 @@ function resetReview() {
   draw();
 }
 let busy = false;
+let move: ReturnType<typeof formDialog> | undefined;
 
 export function openBulkImport(drop?: DataTransfer | FileList) {
   if (!app.me || !full()) { toast('Verhuizen naar Akkoord is voor bandleden: meld je eerst aan.'); return }
   let d = document.getElementById('bulkImport') as HTMLDialogElement | null;
   if (!d) {
-    d = document.createElement('dialog');
+    move = formDialog('panel');
+    d = move.dialog;
     d.id = 'bulkImport'; d.className = 'bulk';
     d.setAttribute('aria-labelledby', 'biTitle');
     d.innerHTML = `<div class="row"><h2 id="biTitle">${icon('upload')} Verhuizen naar Akkoord</h2><span class="sp"></span><button data-b="x" aria-label="Sluiten">${icon('x')}</button></div>
@@ -133,7 +135,7 @@ export function openBulkImport(drop?: DataTransfer | FileList) {
   }
   if (busy) return;
   resetReview();
-  if (!d.open) d.showModal();
+  if (!d.open) move!.show({head:d.querySelector<HTMLElement>('.row')!,busy:()=>busy});
   if (drop) void take(drop);
 }
 
@@ -142,7 +144,7 @@ function bind(d: HTMLDialogElement) {
   d.addEventListener('click', e => {
     const t = e.target as HTMLElement, b = t.closest<HTMLElement>('[data-b]');
     if (busy) return;
-    if (b?.dataset.b === 'x') { if (!busy) d.close(); return }
+    if (b?.dataset.b === 'x') return;
     if (b?.dataset.b === 'files') { e.preventDefault(); q<HTMLInputElement>('#biFiles').click() }
     if (b?.dataset.b === 'dir') { e.preventDefault(); q<HTMLInputElement>('#biDir').click() }
     if (b?.dataset.b === 'again') { resetReview() }
@@ -394,7 +396,7 @@ export async function showSongFiles(id: number | null) {
 export function openOvertypen(song: number, f: FileInfo) {
   if (!host) return;
   document.getElementById('pdfSplit')?.remove();
-  const d = document.createElement('dialog');
+  const { dialog: d, show: showForm } = formDialog('panel');
   d.id = 'pdfSplit'; d.className = 'pdfsplit';
   d.setAttribute('aria-label', 'Overtypen naast de PDF');
   d.innerHTML = `<div class="row"><h2>${icon('file')} Overtypen: ${esc(host.title() || f.name)}</h2><span class="sp"></span>
@@ -419,7 +421,7 @@ export function openOvertypen(song: number, f: FileInfo) {
   d.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-o]');
     if (b?.dataset.o === 'save') { if (save()) toast('Bewaard als nieuwe versie.', 2500, 'nod') }
-    if (b?.dataset.o === 'x') { save(); d.close() }
+    if (b?.dataset.o === 'x') return;
     if (b?.dataset.o === 'del') {
       if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Echt verwijderen?'; return }
       const r = await api('DELETE', `/api/songs/${song}/files/${f.id}`);
@@ -427,6 +429,6 @@ export function openOvertypen(song: number, f: FileInfo) {
     }
   });
   d.addEventListener('close', () => d.remove());
-  d.showModal();
+  showForm({head:d.querySelector<HTMLElement>('.row')!,onDismiss:()=>{save();d.close()}});
   ta.focus();
 }

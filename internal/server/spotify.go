@@ -227,6 +227,10 @@ func (s *server) spotifyState(ctx context.Context, acct int64) string {
 }
 
 func (s *server) spotifyRoutes(mux *http.ServeMux) {
+	mux.Handle("POST /api/spotify/slot", s.auth(s.requestSpotifySlot))
+	mux.Handle("DELETE /api/spotify/slot/{id}", s.auth(s.withdrawSpotifySlot))
+	mux.Handle("GET /api/admin/spotify/slots", s.adminOnly(s.adminSpotifySlots))
+	mux.Handle("POST /api/admin/spotify/slots/{id}/ready", s.adminOnly(s.adminSpotifySlotReady))
 	mux.Handle("GET /api/spotify", s.auth(s.spotifyStatus))
 	mux.Handle("POST /api/spotify/link", s.auth(s.spotifyStart))
 	mux.Handle("DELETE /api/spotify/link", s.auth(s.spotifyUnlink))
@@ -255,6 +259,9 @@ func (s *server) spotifyStatus(w http.ResponseWriter, r *http.Request) {
 	row := s.spotifyRow(ctx, member(r).Account)
 	out := map[string]any{"enabled": true, "ready": ready, "state": "none",
 		"seats": map[string]int{"used": s.spotifySeatsUsed(ctx), "total": c.Seats}}
+	if slot := s.st.SpotifySlotID(ctx, member(r).Account); slot != 0 {
+		out["slot"] = slot
+	}
 	if row.exists {
 		out["state"] = "expired"
 		out["linked_at"] = row.linkedAt

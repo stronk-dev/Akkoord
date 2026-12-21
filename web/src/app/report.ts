@@ -7,7 +7,7 @@
 // messages just before it to send along (the reporter picks; at most 10).
 // Beheer sees only that snapshot, and the other person never learns who
 // reported. A block is invisible to the blocked person.
-import { api, esc, toast, modal, uid, type CtxItem } from './core.ts';
+import { formDialog, api, esc, toast, modal, uid, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 
 /** What the reporter can send along with a message: earlier messages. */
@@ -55,7 +55,7 @@ export async function blockPerson(member: number, name: string): Promise<boolean
 /** The report dialog. */
 export function openReport(kind: string, id: number, o: ReportOpts = {}): Promise<boolean> {
   return new Promise(resolve => {
-    const d = document.createElement('dialog');
+    const { dialog: d, show: showForm } = formDialog('ask');
     const h = 'rp' + uid();
     d.className = 'dlg'; d.id = 'reportDlg'; d.setAttribute('aria-labelledby', h);
     const earlier = (o.earlier ?? []).slice(-10);
@@ -84,7 +84,7 @@ export function openReport(kind: string, id: number, o: ReportOpts = {}): Promis
       toast('Gemeld. Beheer kijkt ernaar; je hoort niets terug tenzij het nodig is.', 6000, 'nod');
       end(true);
     };
-    d.showModal();
+    showForm();
   });
 }
 

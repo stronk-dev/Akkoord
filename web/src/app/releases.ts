@@ -13,7 +13,7 @@
 // for the band's lids only, never who (numbers.go).
 
 import { releaseURL, forgetTravel } from './travel.ts';
-import { $, api, esc, toast, arm, bp, may, owner } from './core.ts';
+import { formDialog, $, api, esc, toast, arm, bp, may, owner } from './core.ts';
 import { answerCredit, bindChannel, readDetails, releaseInfo, shareRelease, suggestions, type Credit, type ExternalLink } from './releaseinfo.ts';
 import { icon } from './icons.ts';
 import { releaseWave, bindDiscussion, discussionHtml } from './releasecomments.ts';
@@ -115,8 +115,9 @@ const CSS = `
 .rellist .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .rellist li.gone{opacity:.65}
 #relNums{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline;margin:4px 0 10px}
+#relNums>span{min-width:0;overflow-wrap:anywhere}
 #relNums b{font:700 20px/1.1 var(--display,inherit)}
-.relplays{display:flex;gap:8px;align-items:flex-end;margin-top:2px}
+.relplays{display:flex;flex-wrap:wrap;gap:4px 8px;overflow-wrap:anywhere;align-items:flex-end;margin-top:2px}
 .relbars{display:inline-flex;gap:2px;align-items:flex-end;height:16px;flex:none}
 .relbars i{display:block;width:5px;min-height:2px;border-radius:2px;background:color-mix(in srgb,var(--ink) 22%,transparent)}
 .relbars i.on{background:var(--accent,#ff744e)}
@@ -179,7 +180,7 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
   if (who !== owner()) return null;
   const own = rel ? !!rel.own_work : !!take.own_work;
   return new Promise(resolve => {
-    const d = document.createElement('dialog');
+    const { dialog: d, show: showForm } = formDialog('ask');
     d.className = 'dlg'; d.id = 'relDlg'; d.setAttribute('aria-labelledby', 'relDlgT');
     const aud = rel?.chosen ?? (person ? 'scene' : 'aanhang'), cover = rel?.cover ?? 'none';
     d.innerHTML = `<form method="dialog" novalidate><h2 id="relDlgT">${icon('send')}<span>${rel ? 'Uitgave bewerken' : `${esc(take.name)} uitbrengen`}</span></h2>
@@ -338,7 +339,7 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
       end(saved);
       if (!rel) shareRelease(saved);
     };
-    d.showModal();
+    showForm();
     el('title').focus();
   });
 }
@@ -431,7 +432,7 @@ export async function showOwnReleases(el: HTMLElement) {
     const n = nums.releases.find(p => p.id === x.id);
     if (!n && x.state === 'withdrawn') return '';
     const weeks = lastWeeks(n?.weeks ?? [], now), top = Math.max(1, ...weeks.map(w => w.plays));
-    const label = `Beluisterd per week, de laatste 12 weken: ${weeks.map(w => w.plays).join(', ')}`;
+    const label = t('plays.chart', { counts: weeks.map(w => w.plays).join(', ') });
     return `<span class="relplays small" data-plays="${n?.total ?? 0}"><span class="relbars" role="img" aria-label="${esc(label)}">${weeks.map(w => `<i class="${w.plays ? 'on' : ''}" style="height:${Math.round(100 * w.plays / top)}%"></i>`).join('')}</span><span>${esc(playsLine(n, nums.week))}</span></span>`;
   };
   ownList = r.j.releases; ownCovers = r.j.covers; ownPublicPage = r.j.public_page ?? '';
@@ -445,8 +446,8 @@ export async function showOwnReleases(el: HTMLElement) {
   const sum = nums && summary(nums);
   el.innerHTML = `<h3 id="uitgavenH">${icon('send')} Uitgaven</h3>
     <p class="small">Kies Uitbrengen bij een video of een gepubliceerde take in Opnames. Elke uitgave krijgt een eigen pagina.</p>
-    ${sum ? `<div id="relNums" role="group" aria-label="Jullie cijfers"><span id="relFollowers">${icon('users')} <b>${esc(sum.followers)}</b></span><span id="relWeek">${icon('play')} <b>${esc(sum.week)}</b></span></div>
-    <p class="small" id="relNumsWhy">Alleen leden zien deze cijfers. Akkoord telt per week hoe vaak een uitgave werd gestart, zonder te bewaren wie; jullie eigen luisteren telt niet mee. Wie jullie volgt, zie je nooit.</p>` : ''}
+    ${sum ? `<div id="relNums" role="group" aria-label="${esc(t('plays.title'))}"><span id="relFollowers">${icon('users')} <b>${esc(sum.followers)}</b></span><span id="relWeek">${icon('play')} <b>${esc(sum.week)}</b></span></div>
+    <p class="small" id="relNumsWhy">${esc(t('plays.why'))}</p>` : ''}
     ${ownList.length ? `<ul class="rellist" id="bRelList">${ownList.map(row).join('')}</ul>` : '<p class="small" id="bRelNone">Nog niets uitgebracht.</p>'}`;
 }
 

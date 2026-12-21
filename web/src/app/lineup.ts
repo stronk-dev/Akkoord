@@ -19,7 +19,7 @@ import { previewHtml } from './preview.ts';
 //     other lid); the person's own devices can undo it for 30 days.
 //   - The oud-lid's page (/afscheid): the afscheidsmap, the afspraken and, of
 //     a resting band, the Kroniek and Wekken.
-import { $, esc, api, app, toast, arm, inspector, closeInspector, nav, bp, emit, may } from './core.ts';
+import { formDialog, $, esc, api, app, toast, arm, inspector, closeInspector, nav, bp, emit, may } from './core.ts';
 import { icon } from './icons.ts';
 import { instSelect, instValue, instStyle, wireInst, OTHER } from './instpick.ts';
 import { sparkBars, monthName } from './minibars.ts';
@@ -178,13 +178,13 @@ async function askMemoriam(member: number, name: string) {
 
 /** The dialog before asking: what In memoriam does, and the way back. */
 export function memoriamDialog(m: { id: number; name: string }) {
-  const d = document.createElement('dialog');
+  const { dialog: d, show: showForm } = formDialog('ask');
   d.className = 'dlg'; d.id = 'memDlg'; d.setAttribute('aria-labelledby', 'memH');
   d.innerHTML = `<form method="dialog"><h2 id="memH">${icon('heart')}<span>${esc(m.name)} in memoriam</span></h2>
     <p>Voor als ${esc(m.name)} is overleden.</p>
     <ul class="small" style="margin:0;padding-left:18px">
       <li>De naam, opnames, liedjes, berichten en partijen blijven, met een stil teken bij de naam.</li>
-      <li>De band vraagt ${esc(m.name)} niets meer: geen planner, herinneringen of meldingen. ${esc(m.name)} wordt oud-lid.</li>
+      <li>De band vraagt ${esc(m.name)} niets meer: geen vragen uit de agenda, herinneringen of meldingen. ${esc(m.name)} wordt oud-lid.</li>
       <li>Een tweede lid bevestigt het (in een band met één lid is dat niet nodig).</li>
       <li>Was het een vergissing? Op de eigen apparaten van ${esc(m.name)} verschijnt een melding, en daar kan het 30 dagen lang worden teruggedraaid.</li>
     </ul>
@@ -196,7 +196,7 @@ export function memoriamDialog(m: { id: number; name: string }) {
   f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
   d.onclose = () => d.remove();
   f.onsubmit = e => { e.preventDefault(); end(); askMemoriam(m.id, m.name) };
-  d.showModal();
+  showForm();
 }
 
 // ---------- Leerlijst ----------
