@@ -1134,7 +1134,7 @@ export const JOURNEYS = c => {
     J('adm-machines', 'admin', 'rare', 'desk', 'Link a machine', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, home: 'Beheer → Machines',
       steps: [tap('#admBtn'), ...admTab('machines')], goal: '[data-machine-add]' }),
     J('adm-machine-folders', 'admin', 'once', 'desk', 'Find the disk grant before installing a machine', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Machine toevoegen',
-      steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-machine-add]')], goal:'#admMachineDlg[open] [data-grant-intro]' }),
+      steps:[tap('#admBtn'), ...admTab('machines'), tap('[data-machine-add]')], goal:'dialog[open] [data-grant-intro]' }),
     J('adm-move-review', 'admin', 'rare', 'desk', 'Find the catalogue location and the machine responsible before moving it', { moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, home:'Beheer → Machines → Catalogus',
       steps:[tap('#admBtn'), ...admTab('machines')], goal:'#admMachineCards [data-row="class:catalogue"] #admCatWhere' }),
     J('adm-storage', 'admin', 'once', 'desk', 'Check permanent audio and the playback cache before changing storage', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 3, home: 'Beheer → Machines → Verplaatsen',

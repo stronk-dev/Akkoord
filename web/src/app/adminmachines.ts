@@ -202,6 +202,7 @@ function folderReason(m:OvMachine,r:OvRow,why:string) {
   return m.offers?.spaces?.length?`Nog geen map. <button class="sm" type="button" data-folder="${esc(kind)}" aria-label="Map kiezen voor ${esc(folderLabel[kind])}">Map kiezen</button>`:'Nog geen map voor deze taak.';
 }
 
+const grantIntro='Wil je straks hier zelf mappen kiezen? Geef bij de installatie een schijf vrij met <code>SPACES=/srv</code>.';
 function grantHelp(m:OvMachine,o:Offers){
   if(m.builtin||o.spaces?.length||Object.keys(folderLabel).every(k=>o.pools?.some(p=>p.classes.includes(k))))return '';
   const host=/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(m.name)?m.name:'machine';
@@ -588,7 +589,7 @@ function bind(root:HTMLElement, adm:Admin, o:Overview, hooks:PageHooks) {
   const add=root.querySelector<HTMLButtonElement>('[data-machine-add]')!;
   add.onclick=()=>{
     if(o.listener!=='on'){
-      void modal({title:'Koppelen staat uit',note:'Zet <code>AKKOORD_MACHINES_LISTEN</code> in de deploy-instellingen (een privé adres, bijvoorbeeld <code>127.0.0.1:42090</code>) en deploy opnieuw. Daarna kun je hier een machine toevoegen.',ok:'Begrepen'});
+      void modal({title:'Koppelen staat uit',note:'Zet <code>AKKOORD_MACHINES_LISTEN</code> in de deploy-instellingen (een privé adres, bijvoorbeeld <code>127.0.0.1:42090</code>) en deploy opnieuw. Daarna kun je hier een machine toevoegen. <span data-grant-intro>'+grantIntro+'</span>',ok:'Begrepen'});
       return;
     }
     void addMachine(adm,async id=>{await redraw(); if(id)showCard(root,id)});
@@ -771,7 +772,7 @@ async function addMachine(adm:Admin, done:(id?:string)=>void) {
   d.innerHTML=`<form><h2 id="admMachineDlgH">${icon('device')}<span>Machine toevoegen</span></h2>
     <label class="dlgf"><span>Naam</span><input name="name" required maxlength="40" autocomplete="off" spellcheck="false" placeholder="bijvoorbeeld kelder"></label>
     <p class="small">Letters, cijfers, spaties, punten en streepjes. De koppelcode werkt 30 minuten en één keer.</p>
-    <p class="small" data-grant-intro>Wil je straks hier zelf mappen kiezen? Geef bij de installatie een schijf vrij met <code>SPACES=/srv</code>.</p>
+    <p class="small" data-grant-intro>${grantIntro}</p>
     <p class="small" role="alert" data-error hidden></p>
     <div class="dlga"><button type="button" data-close>Annuleren</button><button class="pri" data-make>Code maken</button></div></form>`;
   document.body.append(d);
