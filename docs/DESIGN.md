@@ -1068,6 +1068,27 @@ at once.
   door beheer na een melding*), *Bevriezen*, *Band alleen-lezen*, *Afwijzen*; every action sends
   the statement of reasons with how to object, and goes to `mod_log`. For a release the admin
   may play its audio while the report is open (the snapshot alone cannot carry a sound).
+- **Private release previews** (migration `0174_release_links_secret.sql`). In *Delen*, a
+  band lid or the publishing musician can issue a private streaming link for one release.
+  This includes covers and releases before their scheduled time. It does not publish the
+  release or change its audience. `GET/POST /api/band/releases/secret-links/{id}` and
+  `/api/me/releases/secret-links/{id}` list or create previews. Only creation returns the
+  bearer URL. `DELETE` at the same path plus `/{ref}` revokes a link. A frozen account or an
+  account on probation cannot issue one. Beheer → Publiek → Covers uitbrengen sets the
+  ceilings with `PUT /api/admin/secret-links` (defaults 30 days and 100 plays). Individual
+  links default to 14 days and 20 plays, clamped to those ceilings. Lower ceilings shorten
+  existing grants and account for plays already used. Higher ceilings leave existing grants alone.
+  - `/geheim/{token}` is a server page with a native audio player and no scripts, downloads,
+    embeds, previews in feeds, service worker cache or indexing. Only a token digest is stored.
+    Page visits and HEAD requests are free. The first audio request spends a play atomically.
+    A short-lived ticket lets the player seek during that play even after the last start.
+    The limit counts streams served, including a new request from byte zero. A browser can
+    replay data it already buffered. Playback checks the release, original owner, source take,
+    link expiry, issuer privileges and moderation state on each request. It does not enter
+    the public listening statistics. Hiding or withdrawing the release revokes its links.
+  - *Melden* passes a separate random report reference to `/melden`. The signed-out report
+    kind `secret_link` names the preview and issuer for moderation without storing the URL.
+    *Verbergen* revokes only the reported link.
 - **Signed out: the notice form** (DSA Art. 16). Every public release, post and page carries a
   *Melden* link to `/melden?u=<path>`. The form: the item (prefilled from the path, checked to be
   public now), a category (*auteursrecht*, *onwettig*, *intimidatie*, *oplichting*, *spam*,

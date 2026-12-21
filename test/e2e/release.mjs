@@ -106,7 +106,7 @@ try {
   check(rel?.title === 'Lantaarn (live)' && rel.cover === 'image' && rel.audience === 'aanhang', 'stored: title, image cover, aanhang', rel);
   const page = `/scene/bands/1/r/${rel?.id}`;
 
-  check(await A.until(`return document.querySelector('#relShare[open]')?.textContent.includes('cover')&&!document.querySelector('#relEmbed')`),'cover explains why only a signed-in link is offered');
+  check(await A.until(`return document.querySelector('#relShare[open]')?.textContent.includes('cover')&&!document.querySelector('#relEmbed')&&!!document.querySelector('#relSecret')`),'a cover can have a private preview but no public embed');
   await A.click('#relShare .dlga button');
   // ----- a bandmate: the band page and the release page -----
   await B.go('/scene/bands/1');

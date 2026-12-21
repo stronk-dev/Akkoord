@@ -56,8 +56,9 @@ func (s *server) publicRoutes(mux *http.ServeMux, proxy netip.Addr) {
 	mux.HandleFunc("POST /p/{slug}/vraag", lim.wrap(s.postQuestion)) // Vraag het de band (publicquestion.go)
 	mux.HandleFunc("GET /p/{slug}/take/{id}", lim.wrap(s.publicTake))
 	mux.HandleFunc("GET /p/{slug}/member/{id}/photo", lim.wrap(s.publicMemberPhoto))
-	s.publicAgendaRoutes(mux, lim)  // the public agenda (publicagenda.go)
-	s.fanRoutes(mux, lim)           // Aanhang worden (fanrequests.go)
+	s.publicAgendaRoutes(mux, lim) // the public agenda (publicagenda.go)
+	s.fanRoutes(mux, lim)          // Aanhang worden (fanrequests.go)
+	s.secretRoutes(mux, lim)
 	s.publicReleaseRoutes(mux, lim) // public releases, the feed and Melden (publicrelease.go)
 }
 
