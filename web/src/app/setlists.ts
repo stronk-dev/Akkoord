@@ -116,7 +116,7 @@ function listenLine(it: Item) {
   const path = '/liedjes/' + it.song + '?bronnen=' + (via ? '1' : 'koppelen') + (it.version ? '&amp;versie=' + it.version : '');
   const buttons = links.map((l,i) => `<button type="button" class="sm" data-a="listenlink" data-link-index="${i}">${icon('listen')} ${l.label}${links.length>1?' '+(i+1):''} afspelen</button>`).join('');
   return `<div class="listen-via small"><strong>${via ? 'In de rij · ' + via : links.length ? 'Los afspelen · geen bandtake' : 'Geen opname of afspeellink'}</strong>
-    ${it.transpose ? `<span>Setlijst ${fmtSteps(it.transpose)} · ${via ? 'bandopnames volgen de setlijst' : 'YouTube en Spotify blijven in de oorspronkelijke toonsoort'}</span>` : ''}
+    ${it.transpose ? `<span>Setlijst ${fmtSteps(it.transpose)} · Opnames van de band volgen de setlijst. YouTube en Spotify blijven in de oorspronkelijke toonsoort.</span>` : ''}
     ${buttons || `<a href="${path}">Bronnen</a>`}</div>`;
 }
 let fillMin = 45, fillSugg: Candidate[] | null = null; // "vul aan tot N minuten"
@@ -730,7 +730,7 @@ function bind() {
       }
       case 'lesbrief': void openLesbrief(c); break;
       case 'spotify': if (c.id) void openSpotifyPlaylist('setlist', c.id); break;
-      case 'print': printSet(c.name, [fmtDate(c.date), c.place].filter(Boolean).join(' · '), await entries()); break;
+      case 'print': printSet(c.name, [fmtDate(c.date), c.place].filter(Boolean).join(' · '), await entries(), c.id ?? undefined); break;
       case 'del': arm(b, 'Echt verwijderen?', () => void removeSet(c)); break;
       case 'arrangedone': setArrange(false); break;
       case 'theirs': if (conflict) { removeStored(draftKey(c.id)); Object.assign(c, conflict); conflict = null; dirty = false; drawMain(); drawList() } break;

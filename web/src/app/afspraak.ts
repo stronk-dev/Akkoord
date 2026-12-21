@@ -91,14 +91,17 @@ function head() {
   const when = [fmtDay(e.day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), e.start || (e.part === 'middag' ? 'middag' : 'avond'), e.place].filter(Boolean).join(' · ');
   const state = e.state && e.state !== 'bevestigd' ? STATE[e.state] ?? e.state : '';
   const h = v.querySelector<HTMLElement>('.afhead');
+  const announce = announceButton(e);
   if (h) h.innerHTML = `<div class="afkind small">${icon('calendar')} ${esc(KIND[e.kind] ?? e.kind)}${state ? ` · <span class="afst st-${esc(e.state)}">${esc(state)}</span>` : ''}</div>
     <h2>${esc(e.place || KIND[e.kind] || 'Afspraak')}</h2><p class="small">${esc(when)}</p>
-    <div class="row afacts">${announceButton(e)}<a class="btn sm" href="${eventPath(e.day, e.id)}" data-tip="Status, herinneren, invaller zoeken, bewerken">${icon('calendar')} In de Planner</a></div>`;
+    <div class="row afacts">${announce}<a class="btn sm" href="${eventPath(e.day, e.id)}" data-tip="Status, herinneren, invaller zoeken, bewerken">${icon('calendar')} In de Planner</a></div>`;
   h?.querySelector('[data-a=announce]')?.addEventListener('click', () => gigSheet(e.id));
   const wrap = v.querySelector<HTMLElement>('.afwrap');
   if (wrap) objectHead(wrap, {
     back: eventPath(e.day, e.id), backLabel: 'Planner', title: label(e),
     sub: [e.start, e.place, state].filter(Boolean).join(' · '),
+    tool: announce ? { icon: e.day < today() ? 'users' : 'megaphone', label: e.day < today() ? 'Hoe ging het' : 'Laten weten',
+      run: () => void gigSheet(e.id) } : undefined,
     more: () => moreItems(), moreLabel: 'Meer voor deze afspraak',
   });
   document.title = `${label(e)} · Akkoord`;
@@ -107,7 +110,6 @@ function head() {
 function moreItems(): CtxItem[] {
   const e = ev!;
   return [
-    ...(announceButton(e) ? [{ label: e.day < today() ? 'Hoe ging het' : 'Laten weten', icon: 'megaphone', run: () => void gigSheet(e.id) } as CtxItem] : []),
     { label: 'In de Planner', hint: 'Status, herinneren, invaller zoeken, bewerken', icon: 'calendar', run: () => nav(eventPath(e.day, e.id)) },
     { label: 'Overleg', icon: 'chat', run: () => root().querySelector('[data-b=overleg]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) },
   ];
@@ -358,6 +360,10 @@ const CSS = `
 #vAfspraak .afb[data-b=needs]{padding:0;border:0}
 #vAfspraak .afb[data-b=needs] .ndBox{margin:0}
 #vAfspraak .afb[data-b=agenda] #vReh .rAgendaHead h3{display:none}
+@media (max-width:640px){
+  #vAfspraak .rnCheck li[data-wrap=notities]{display:grid;grid-template-columns:15px minmax(0,1fr);padding-block:8px}
+  #vAfspraak .rnCheck li[data-wrap=notities] :is(button,a){grid-column:2;justify-self:start;min-height:44px;white-space:normal}
+}
 #vAfspraak .afset{margin:0;padding-inline-start:22px;columns:2 180px;column-gap:18px;font-size:14px}
 #vAfspraak .afset a{color:var(--ink)}
 #vAfspraak .afstudio{list-style:none;margin:0;padding:0;display:grid;gap:4px}
