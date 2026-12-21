@@ -27,6 +27,17 @@ mode=follow
 if [[ ${1:-} == --plan ]]; then mode=preview; shift; fi
 source deploy/env.sh
 
+# A managed installation uses the same approval, target list and lock for a
+# manual deployment. Do not silently drop a requested host or role override.
+if [[ -n ${AKKOORD_UPDATE_HOME:-} ]]; then
+  if [[ $# != 0 || $roles != app,machines ]]; then
+    echo "Managed installation. Use the private target list and retry only unfinished targets." >&2
+    exit 2
+  fi
+  if [[ $mode == preview ]]; then exec node deploy/update.mjs "$AKKOORD_UPDATE_HOME" plan; fi
+  exec node deploy/update.mjs "$AKKOORD_UPDATE_HOME" run
+fi
+
 DEPLOY_HOST="${1:-${DEPLOY_HOST:-}}"
 DEPLOY_DIR="${2:-$DEPLOY_DIR}"
 GOARCH="${GOARCH:-amd64}"

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # App step, invoked by deploy.sh with validated arguments.
 set -euo pipefail
+if [[ ${1:-} == --verified ]]; then exec bash deploy/verified-role.sh app "${@:2}"; fi
 mode="${1:?missing deployment mode}"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
