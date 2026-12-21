@@ -24,13 +24,13 @@ export function contextActions(row: ParentNode, commands: Action[]): CtxItem[] {
 
 /** Only dedicated in-app row links use this. Ordinary links retain the
  *  browser menu, including downloads, external addresses and invites. */
-export function contextLink(a: HTMLAnchorElement, label: string): CtxItem[] {
+export function contextLink(a: HTMLAnchorElement, label: string, icon = 'right'): CtxItem[] {
   if (a.hasAttribute('data-switch') || a.origin !== location.origin || a.pathname.startsWith('//') || a.hasAttribute('download') || !available(a)) return [];
   const path = pagePath(a.pathname + a.search + a.hash);
   const url = new URL(path, location.origin).href;
   return [
-    { label, icon: 'open', run: () => { if (available(a)) a.click(); else toast('De lijst is veranderd. Kies de regel opnieuw.') } },
-    { label: 'Openen in nieuw tabblad', icon: 'open', run: () => { window.open(url, '_blank', 'noopener') } },
+    { label, icon, run: () => { if (available(a)) a.click(); else toast('De lijst is veranderd. Kies de regel opnieuw.') } },
+    { label: 'Openen in nieuw tabblad', icon: 'newtab', run: () => { window.open(url, '_blank', 'noopener') } },
     { label: 'Link kopiëren', icon: 'copy', run: async () => toast(await copy(url) ? 'Link gekopieerd.' : 'Kopiëren lukte niet.') },
   ];
 }
@@ -42,7 +42,7 @@ const rows: [selector: string, actions: Action[]][] = [
     ['.agstill', 'Mijn antwoord klopt nog', 'check'],
   ]],
   ['#prWork li[data-id]', [
-    ['.prq-a[href]', 'Openen', 'open'], ['[data-wissel]', 'Wissels oefenen', 'repeat'],
+    ['.prq-a[href]', 'Openen', 'note'], ['[data-wissel]', 'Wissels oefenen', 'repeat'],
     ['[data-note]', 'Notitie bewerken', 'pencil'], ['.prbtns a', 'Referentie beluisteren', 'listen'],
     ['[data-done]', 'Afvinken', 'check'],
   ]],
@@ -84,7 +84,7 @@ function shellItems(t: HTMLElement): CtxItem[] | null {
     const row = t.closest(selector);
     if (!row) continue;
     const items = contextActions(row, commands);
-    if (row.matches('.rl-t')) items.unshift({ label: 'Opname openen', icon: 'open', run: () => { if (row.isConnected) (row as HTMLElement).click() } });
+    if (row.matches('.rl-t')) items.unshift({ label: 'Opname openen', icon: 'wave', run: () => { if (row.isConnected) (row as HTMLElement).click() } });
     if (a) items.push(...contextLink(a, 'Openen').slice(1));
     if (items.length) return items;
   }

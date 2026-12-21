@@ -995,7 +995,7 @@ export function initTalk() {
   onCtx($('vTalk'), t => {
     const row = t.closest<HTMLAnchorElement>(link);
     if (!row) return null;
-    const items = contextLink(row, 'Gesprek openen');
+    const items = contextLink(row, 'Gesprek openen', 'chat');
     const id = /\/overleg\/(\d+)$/.exec(row.pathname)?.[1];
     const channel = id && byChannel(+id);
     if (channel && !channel.archived_at) items.push('-', { label: 'Meldingen van dit kanaal', icon: 'bell', sub: muteItems(channel.id, muteLevel(channel)) });
