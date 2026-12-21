@@ -3,7 +3,7 @@
 // section), kept in the song text (">> text" under a header or line, ">> text {"
 // … ">> }" around a run). Added from the sheet: "+ Kanttekening" in the margin
 // (mouse over a header or line), the section panel a header tap opens (P53:
-// the full grouped menu on a right click or long press). Works in a
+// the same reading actions on a right click or long press). Works in a
 // transposed view. Shown in the margin at 1440 (and on stage and paper), with
 // the brace and a marker at 390. A comment after a header ("[Couplet 1] rustig")
 // shows quietly after the name. The scat drops all of it (Go: internal/scat).
@@ -125,7 +125,9 @@ try {
   await p.ev(`const l=${lyric('Laat maar komen')},r=l.getBoundingClientRect();l.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+5,clientY:r.top+5}))`);
   const bm = await p.until(`const c=document.querySelector('.ctx'); if(!c) return; return [...c.querySelectorAll('button .mi-l')].map(b=>b.firstChild.textContent)`, 3000);
   check(['Kanttekening', 'Op mijn werklijst', 'Oefen de reeks van deze sectie', 'Grepen in de tabel'].every(x => bm?.includes(x)), 'a long press in a section body keeps the section menu with Werklijst, Oefen de reeks and grips', bm);
-  await p.ev("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))"); await sleep(200);
+  // Escape belongs to the focused menu item. Dispatching on document skips it.
+  for (const type of ['rawKeyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  check(await p.until("return !document.querySelector('.ctx')"), 'Escape dismisses the section menu before editing');
 
   // Editing: tap the note, change it in the bar; the undo bar comes along.
   await p.ev(`document.querySelector('#pages .ak-kt.ak-ks').click()`);
