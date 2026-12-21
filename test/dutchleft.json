@@ -208,7 +208,7 @@
     "web/src/app/wavegesture.ts": 1
   },
   "Band": {
-    "web/src/app/band.ts": 107,
+    "web/src/app/band.ts": 83,
     "web/src/app/bandclose.ts": 27,
     "web/src/app/bandoverzicht.ts": 24,
     "web/src/app/bandpage.ts": 89,

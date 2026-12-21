@@ -500,6 +500,19 @@ async function localizedSections(p,lang,section) {
     check(await p.until(`const page=document.querySelector('${view}.active'), pane=page?.querySelector('${band?'#bSet':'#ikSet'}');
       return pane?.offsetWidth>0 && page.scrollWidth<=page.clientWidth+1 && pane.scrollWidth<=pane.clientWidth+1`),
       `${lang} ${w}: last ${section} tab opens its settings without clipping`);
+    // On the phone a missing recovery method can lead straight into
+    // account settings. Also check the full list reached via Settings.
+    if(phone && !band) await p.go('/ik/instellingen');
+    const expected=band ? ['rail.band','bandset.access','bandset.plan','bandset.data','set.gIngrijpend'] :
+      ['set.gWeergave','set.gLuisteren','set.gMeldingen','ik.tabPrivacy','menu.account','set.gApparaten','set.device','set.gGegevens','set.gIngrijpend'];
+    const titles='#'+root+(phone?'Jump a .jt':'Groups .sgroup>.sgh>span');
+    check(await p.until(`const labels=[...document.querySelectorAll('${titles}')].filter(a=>a.offsetWidth);
+      const names=labels.map(a=>a.textContent), expected=${JSON.stringify(expected.map(k=>c[k]))};
+      return names.at(-1)===expected.at(-1) && expected.every(label=>names.includes(label)) &&
+        labels.every(a=>{const r=a.getBoundingClientRect(), b=a.parentElement.getBoundingClientRect();
+          return r.left>=Math.max(0,b.left)-1 && r.right<=Math.min(b.right,innerWidth)+1 &&
+            r.bottom<=b.bottom+1 && a.scrollWidth<=a.clientWidth+1;
+        })`), `${lang} ${w}: ${section} settings headings fit through the final group`);
     await shot(p,`${lang}-${section}-settings-${w}`);
   }
 }

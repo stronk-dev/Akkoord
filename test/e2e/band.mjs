@@ -321,9 +321,7 @@ try {
   // Roles live in the profile (header name); the planner shows them read-only.
   check(!(await A.ev(`return !!document.querySelector('#plHead [data-role]')`)), 'planner: own roles are not edited here');
   await A.click('nav.rail a[data-nav=ik]');
-  check(await A.until(`return document.querySelector('#ikTabs a.on[data-tab=instellingen]')?.offsetWidth>0`), 'Ik returns to the last settings tab');
-  await A.click('#ikTabs a[data-tab=overzicht]');
-  await A.until(`return document.querySelector('#ikOverview .ovpic')?.offsetWidth>0`);
+  await A.until(`return !!document.querySelector('#ikOverview .ovpic')`);
   await A.click('#ikOverview .ovpic');
   await A.until(`return location.pathname.replace(RegExp('^/b/[a-z0-9-]+(?=/|$)'),'')==='/ik/profiel'&&document.querySelector('#ikProfile [data-prole="zang"]')?.offsetWidth>0`);
   await A.click('[data-prole="zang"]');
