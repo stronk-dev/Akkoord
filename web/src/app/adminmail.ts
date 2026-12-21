@@ -22,7 +22,7 @@ export const MAIL_CLASS: Record<string, string> = {
 const MODES: [string, string, number][] = [['starttls', 'STARTTLS (verplicht)', 587], ['tls', 'TLS', 465], ['local', 'Geen: alleen een mailserver op deze machine', 25]];
 
 const mailStyle = `
-#admMail{display:grid;gap:10px}
+#admMail{display:grid;gap:10px;container:mail-setup / inline-size}
 #admMail h3{margin:0;display:flex;gap:8px;align-items:center}
 #admMail form{display:grid;gap:8px}
 #admMail .mailgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}
@@ -34,6 +34,17 @@ const mailStyle = `
 #admMail .limits input{width:80px}
 #admMail fieldset{border:0;padding:0;margin:0;display:grid;gap:6px}
 #admMail fieldset[disabled]{opacity:.55}
+/* Keep host, mode and port together, with credentials and sender below.
+   Wide panels can show both pairs of notification options in one glance. */
+@container mail-setup (min-width:940px){
+  #admMail .mailgrid{grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;align-items:end}
+  #admMail .mailgrid label{grid-column:span 3;min-width:0}
+  #admMail .mailgrid label:has([name=host],[name=mode]){grid-column:span 5}
+  #admMail .mailgrid label:has([name=port]){grid-column:span 2}
+  #admMail .mailgrid :is(input,select){height:44px}
+  #admMailUse fieldset{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 24px}
+  #admMailUse fieldset>:not(.admswitch),#admMailUse .admswitch:has([name=on]){grid-column:1/-1}
+}
 #admMail .maildomain{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 #admMail .maildomain code{overflow-wrap:anywhere}
 #admMail details summary{cursor:pointer;min-height:32px;display:flex;align-items:center;gap:6px}
