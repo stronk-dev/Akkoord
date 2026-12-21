@@ -221,22 +221,21 @@ func prikOf(words ...string) []string {
 }
 
 // momentLeft: a lid left v's band between MomentLeftDays and one day ago.
-// Only for lids who were there before it happened. Not a departure: a row
-// that shares its name with someone still in the band (a second profile or
-// account of the same person, tidied up), or a membership that lasted under
-// a day (a declined join, an invite used by mistake).
+// Only for lids who were there before it happened. Match the departing
+// member by id. Skip short-lived joins and accounts still in the band under
+// another membership. Two members can share a display name.
 func (s *Store) momentLeft(ctx context.Context, v Member, may MomentMay, now time.Time) []MomentCard {
 	if v.Tier != TierLid || !s.bandActive(ctx, v.Workspace.ID) {
 		return nil
 	}
 	nowS := now.Unix()
 	rows, err := s.DB.QueryContext(ctx, `SELECT m.id, m.display_name, m.instrument FROM members m
-		WHERE m.workspace_id = ?1 AND m.tier = 'lid' AND m.removed_at BETWEEN ?2 AND ?3 AND coalesce(m.account_id, 0) != ?4
-		AND m.removed_at > (SELECT created_at FROM members WHERE id = ?5)
+		WHERE m.workspace_id = ?1 AND m.tier = 'lid' AND m.removed_at BETWEEN ?2 AND ?3 AND m.id != ?4
+		AND m.removed_at > (SELECT created_at FROM members WHERE id = ?4)
 		AND NOT EXISTS(SELECT 1 FROM members o WHERE o.workspace_id = m.workspace_id AND o.removed_at IS NULL
-			AND (o.account_id = m.account_id OR lower(trim(o.display_name)) = lower(trim(m.display_name))))
+			AND o.account_id = m.account_id)
 		AND m.removed_at - m.created_at >= 86400
-		ORDER BY m.removed_at DESC`, v.Workspace.ID, nowS-MomentLeftDays*86400, nowS-int64(MomentDelay.Seconds()), v.Account, v.ID)
+		ORDER BY m.removed_at DESC`, v.Workspace.ID, nowS-MomentLeftDays*86400, nowS-int64(MomentDelay.Seconds()), v.ID)
 	if err != nil {
 		return nil
 	}

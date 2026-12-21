@@ -39,6 +39,38 @@ try {
   await A.send('Page.addScriptToEvaluateOnNewDocument', { source: INIT });
   await A.join(INV1, 'Anna'); await B.join(INV2, 'Bas');
 
+  // One song, three activities. Check the observer's actual line, including
+  // pause and close, so a stale activity cannot hide behind an enum test.
+  await A.size(1440, 900); await B.size(1440, 900);
+  await A.go('/liedjes'); await B.go('/planner');
+  await A.until(`return !!document.querySelector('#sList [data-smp=add]')`);
+  await A.click('#sList [data-smp=add]');
+  const key = await A.until(`return [...document.querySelectorAll('#sList li button[data-k]')].find(b=>b.textContent.includes('Kortjakje'))?.dataset.k`, 15000);
+  check(/^b\d+$/.test(key), 'presence fixture has a sample song with a backing track');
+  await A.click(`#sList li button[data-k="${key}"]`);
+  await A.until(`return document.getElementById('sTitle').textContent.includes('Kortjakje') && !!document.querySelector('#sLinks [data-play]')`);
+  const tap = sel => A.send('Runtime.evaluate', {expression: `document.querySelector(${JSON.stringify(sel)}).click()`, userGesture: true});
+  await tap('#sLinks [data-play]');
+  await A.until(`return !document.getElementById('dkSing').hidden && !!document.querySelector('#recNow.np-along [data-a=sing]')`);
+  await tap('#recNow.np-along [data-a=sing]');
+  await A.until(`return document.getElementById('plAudio').duration>40 && !!document.querySelector('#sing [data-sg=play]')`, 10000);
+  await tap('#sing [data-sg=play]');
+  check(await waitAnna(B, a => a?.tip.startsWith('Anna zingt mee met Altijd is Kortjakje')), 'Bas sees Meezingen during playback', await anna(B));
+  await tap('#sing [data-sg=play]');
+  check(await waitAnna(B, a => a?.tip.startsWith('Anna · Liedjes: Altijd is Kortjakje')), 'pausing the backing track clears singing', await anna(B));
+  await tap('#sing [data-sg=play]');
+  check(await waitAnna(B, a => a?.tip.startsWith('Anna zingt mee met Altijd is Kortjakje')), 'resuming restores singing', await anna(B));
+  await tap('#sing [data-sg=close]');
+  check(await waitAnna(B, a => a?.tip.startsWith('Anna speelt mee met Altijd is Kortjakje')), 'closing Meezingen lets Meespelen continue', await anna(B));
+  await A.go(`/oefenen?bron=song:${key.slice(1)}`);
+  await A.until(`return !!document.querySelector('#prChanges [data-drill]')`);
+  await A.click('#prChanges [data-drill]');
+  check(await waitAnna(B, a => a?.tip === 'Anna · Oefenen'), 'opening the trainer is not active practice', await anna(B));
+  await A.click('#prGo');
+  check(await waitAnna(B, a => a?.tip === 'Anna oefent'), 'Bas sees a running drill', await anna(B));
+  await A.click('#prStop');
+  check(await waitAnna(B, a => a?.tip === 'Anna · Oefenen'), 'stopping a drill clears the activity', await anna(B));
+
   for (const w of [1440, 390]) {
     const at = ` (${w})`;
     await B.size(w, w < 700 ? 844 : 900); await A.size(w, 900);

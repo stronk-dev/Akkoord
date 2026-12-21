@@ -18,6 +18,15 @@ test('presence: paths name their area and item', () => {
   assert.equal(spotOf(undefined), null);
 });
 
+test('presence: singing, playing along and timed drills name only a visible song', () => {
+  assert.equal(presenceLine('Anna', '/liedjes/12', 'play', 'Zomer'), 'Anna speelt mee met Zomer');
+  assert.equal(presenceLine('Anna', '/liedjes/12', 'sing', 'Zomer'), 'Anna zingt mee met Zomer');
+  assert.equal(presenceLine('Anna', '/liedjes/12', 'sing', null), 'Anna zingt mee · Liedjes');
+  assert.equal(presenceLine('Anna', '/oefenen', 'practice'), 'Anna oefent');
+  assert.equal(presenceLine('Anna', '/ik/account', 'sing', 'Zomer'), 'Anna · eigen instellingen');
+  assert.equal(presenceLine('Anna', '/liedjes/12', 'constructor', null), 'Anna · Liedjes');
+});
+
 test('presence: the line in the top bar', () => {
   assert.equal(presenceLine('Anna', '/liedjes/12', '', 'Maybe in Time'), 'Anna · Liedjes: Maybe in Time');
   assert.equal(presenceLine('Anna', '/liedjes/12', 'edit', 'Maybe in Time'), 'Anna bewerkt Maybe in Time');

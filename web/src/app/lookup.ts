@@ -334,7 +334,7 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
         if(r.hit)badge.textContent=r.hit.source;
         const tags=document.createElement('span');
         tags.className='imTags';
-        for(const text of [r.id<0||r.instrumental?'':r.hasSyncedLyrics?'Tekst met tijdcodes':r.hasPlainLyrics?'Tekst zonder tijdcodes':'Geen tekst',r.hit?.isrc?'ISRC':'',r.hit?.spotify?'Spotify':'',r.hit?.youtube?'YouTube':'']){
+        for(const text of [r.id<0||r.instrumental?'':r.hasSyncedLyrics?'Tekst met tijdcodes':r.hasPlainLyrics?'Tekst zonder tijdcodes':'Geen tekst',r.hit?.spotify?'Spotify':'',r.hit?.youtube?'YouTube':'']){
           if(!text)continue;
           const tag=document.createElement('span');tag.textContent=text;tags.append(tag);
         }

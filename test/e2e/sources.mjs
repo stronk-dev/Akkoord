@@ -90,6 +90,7 @@ try {
   check(revs[0]?.label === 'Bronnen: Deezer gekoppeld · via Spotify-link' && revs[0]?.kind === 'text', 'one source-only revision, labelled with how', revs[0]);
   check(await A.until(`return ${slot('deezer')}==='linked' && ${slot('deezer', 'text')}.includes('Door Anna')`), 'the slot shows Gekoppeld and who linked it');
   check(await A.until(`return calls.length===2 && calls[1].ids && calls[1].ids.isrc==='${ISRC}' && !('title' in calls[1])`), 'a confirmed link looks up the others again by id', await A.ev('return calls'));
+  check(await A.ev(`return !/ISRC|${ISRC}/i.test(${slot('musicbrainz', 'text')})`), 'a suggested recording hides its matching code');
   await A.click('#inspB .bron[data-slot=musicbrainz] [data-act=take]');
   check(await A.until(`return (await (await fetch('/api/songs/${id}')).json()).body.includes('MusicBrainz: ${MBID}')`), 'Overnemen MusicBrainz writes the recording id');
   // Niet deze: hidden on this device only, nothing saved.
@@ -177,6 +178,7 @@ try {
   await A.ev(`calls.length=0`);
   await A.click('#imFind');
   check(await A.until(`return !!document.querySelector('#imHits button')`), 'one list of recordings');
+  check(await A.ev(`return !/ISRC|${ISRC}/i.test(document.querySelector('#imHits').innerText)`), 'recording search results show music details without the matching code');
   check(await A.ev(`return calls.length===1 && calls[0].service==='musicbrainz' && calls[0].title==='Zeewind'`), 'the recording search asks MusicBrainz only, never a mixed fan-out', await A.ev('return calls'));
   await A.ev(`window.fetch=((f)=>async (url,opt)=>{if(url==='/api/song-lookup'&&opt?.method==='POST'&&JSON.parse(opt.body).ids){calls.push(JSON.parse(opt.body));return Response.json({results:[
     {title:'Zeewind',artist:'Voorbeeld',source:'Deezer',deezer:3135556,isrc:'${ISRC}',via:'isrc',match:'zeker'},
@@ -184,6 +186,7 @@ try {
   await A.click('#imHits button');
   check(await A.until(`return document.querySelectorAll('#imChoices .bron').length===3 && !!document.querySelector('#imChoices [data-find=youtube]')`), 'the preview shows the found sources, and a search per missing service',
     await A.ev(`return document.getElementById('imChoices').innerText`));
+  check(await A.ev(`return !/ISRC|${ISRC}/i.test(document.querySelector('#imChoices').innerText)`), 'the preview explains the source match without an ISRC');
   const ticks = await A.ev(`return Object.fromEntries([...document.querySelectorAll('#imChoices input[data-slot]')].map(i=>[i.dataset.slot,i.checked]))`);
   check(ticks.musicbrainz === true && ticks.deezer === true && ticks.spotify === false, 'zeker is ticked, waarschijnlijk is not', ticks);
   check(await A.ev(`const i=calls.find(c=>c.ids);return !!i && JSON.stringify(i.ids)==='{"mbid":"${MBID}"}'`), 'the pick is followed by an id lookup only', await A.ev('return calls'));

@@ -9,7 +9,7 @@
 // and relayed ephemeral events (the ink pointer). Polling stays as the fallback.
 //
 // Presence detail: each page tells the band its path and what it is doing
-// (setDoing: editing, playing along, recording, listening), unless the person
+// (setDoing: editing, playing along, singing, practising, recording, listening), unless the person
 // switched that off under Ik → Privacy. The server relays only the path; this
 // side names it from what the viewer may open (titleFor), so a private
 // recording shows as "Opnames" and nothing else.
@@ -27,7 +27,7 @@
 import { $, app, esc, on, api, clientId, here as path, bp, menu, nav, type CtxItem } from './core.ts';
 import { avatar, rememberAvatars } from './avatar.ts';
 import { t } from './i18n.ts';
-import { spotOf, presenceLine, stateLine, goTarget, DOING_ORDER, deviceView, streamMode, retryDelay, type Spot, type TabState } from './presencepure.ts';
+import { spotOf, presenceLine, stateLine, goTarget, DOING_ORDER, deviceView, streamMode, retryDelay, type Activity, type Spot, type TabState } from './presencepure.ts';
 
 export interface LiveEvent {
   type: 'changed' | 'presence' | 'relay' | 'job' | 'stage' | 'session' | 'away';
@@ -85,7 +85,7 @@ const setRole = (r: Role) => { role = r; document.documentElement.dataset.live =
 function myState(): TabState {
   if (document.hidden && !hiddenSince) hiddenSince = Date.now(); // opened in a background tab
   const quiet = !app.me || app.me.hide_where || withheld || app.me.tier === 'geen'; // in no band: nobody sees this page
-  return { id: clientId, vis: !document.hidden, since: document.hidden ? hiddenSince : 0, bg: wantBackground(), where: quiet ? '' : path(), doing: withheld ? '' : doingNow(), seen: seenAt, at: Date.now() };
+  return { id: clientId, vis: !document.hidden, since: document.hidden ? hiddenSince : 0, bg: wantBackground(), where: quiet ? '' : path(), doing: quiet ? '' : doingNow(), seen: seenAt, at: Date.now() };
 }
 const device = () => deviceView([myState(), ...tabs.values()], Date.now());
 const post = (m: unknown) => { try { chan?.postMessage(m) } catch { /* closed */ } };
@@ -198,8 +198,8 @@ export function relay(data: unknown) {
 // ---------- what this page is doing ----------
 const doing = new Set<string>();
 const doingNow = () => DOING_ORDER.find(k => doing.has(k)) ?? '';
-/** This page starts or stops an activity the band may see (edit, play, record, listen). */
-export function setDoing(kind: 'edit' | 'play' | 'record' | 'listen', on: boolean) {
+/** This page starts or stops an activity the band may see. */
+export function setDoing(kind: Activity, on: boolean) {
   if (doing.has(kind) === on) return;
   const before = doingNow();
   if (on) doing.add(kind); else doing.delete(kind);
@@ -265,7 +265,7 @@ interface Other { id: number; name: string; where?: string; doing?: string; stat
  *  hidden one, the busiest, else the one on this page), the visible ones first. */
 export function others(): Other[] {
   const out = new Map<number, Other>();
-  const rank = (o: Other) => (o.state ? 0 : 100) + (o.state === 'left' ? 0 : 50) + (o.doing ? 4 - DOING_ORDER.indexOf(o.doing) + 10 : 0) + (o.same ? 2 : 0) + (o.where ? 1 : 0);
+  const rank = (o: Other) => (o.state ? 0 : 100) + (o.state === 'left' ? 0 : 50) + (o.doing ? DOING_ORDER.length - DOING_ORDER.indexOf(o.doing) + 10 : 0) + (o.same ? 2 : 0) + (o.where ? 1 : 0);
   for (const h of here) {
     if (h.client === clientId || h.member === app.me?.id) continue; // yourself on another tab/device is not company
     const o: Other = { id: h.member, name: h.name, where: h.where, doing: h.doing, state: h.state, same: !h.state && !!h.where && h.where === path() };

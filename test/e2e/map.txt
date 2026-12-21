@@ -760,6 +760,9 @@ internal/server/credentials.go  mailrecover
 test/e2e/notify.mjs             SELF
 # ---- presence states (tab switch, net nog hier) ----
 test/e2e/presence.mjs           presence
+web/src/app/follow.ts           presence
+web/src/app/sing.ts             presence
+web/src/app/practice.ts         presence
 
 # Cross-feature handoffs
 test/e2e/tour.mjs SELF

@@ -24,7 +24,8 @@ try {
   await A.go('/liedjes');
   check(await A.until(`return !!document.querySelector('#sList .emptyl [data-smp=add]')?.offsetWidth`), 'an empty band sees Voorbeeldliedjes toevoegen');
   // The empty state names the first step, without a search field or status chips over nothing (U83).
-  check(await A.ev(`return !!document.querySelector('#sList .emptyl [data-empty=import]')?.offsetWidth&&!document.getElementById('sFind').getClientRects().length&&!document.getElementById('sFilter').getClientRects().length&&!!document.getElementById('sAdd').offsetWidth`), 'an empty band: + Liedje, Importeren and the samples; no search or filters');
+  check(await A.ev(`return !!document.querySelector('#sList .emptyl [data-empty=import]')?.offsetWidth&&!document.getElementById('sFind').getClientRects().length&&!document.getElementById('sFilter').getClientRects().length&&!!document.getElementById('sAdd').offsetWidth`), 'an empty band: + Liedje, Plakken of bestand and the samples; no search or filters');
+  check(await A.ev(`const empty=document.querySelector('#sList .emptyl');return empty.querySelector('[data-empty=import]').innerText.trim()==='Plakken of bestand'&&!/importeer|importeren/i.test(empty.innerText)`), 'the empty list uses the same paste or file action as the + Liedje menu');
   if (SHOTS) await A.shot(`${SHOTS}/samples-empty.png`);
   check(!(await A.ev(`return !!document.querySelector('#sLinks a[data-karaoke]')`)), 'no karaoke search for the unsaved placeholder song');
   await tap('#sList [data-smp=add]');

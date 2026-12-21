@@ -205,7 +205,7 @@ export function searchSheet(el: HTMLElement, o: SheetOptions) {
         const text = h.chart ? `${esc(h.chart.source)} · ${esc(h.chart.artist)} · ${esc(h.chart.title)}` : esc(h.hit!.title);
         const fit = h.chart && pl ? `<div class="small" data-fit>${verdictHtml(pl)}${pl.structure ? ' ' + esc(pl.structure) : ''}</div>` : '';
         const sub = h.chart ? `${gone ? '<b>Eerder afgewezen voor dit liedje</b> · ' : ''}${esc(matchLabel(h.chart, pl))} · ${esc(m!.how)} · ${chartParts(h.chart).map(p => esc(partLabel(p))).join(', ')}${key ? ' · in ' + esc(key) + ' (geschat)' : ''} · ${esc(madeBy(h.chart))} · ${esc(h.chart.license)}` :
-          esc([h.hit!.artist, h.hit!.album, h.hit!.year, h.hit!.duration ? fmtClock(h.hit!.duration) : '', o.slot === 'musicbrainz' && h.hit!.isrc ? 'ISRC ' + h.hit!.isrc : ''].filter(Boolean).join(' · '));
+          esc([h.hit!.artist, h.hit!.album, h.hit!.year, h.hit!.duration ? fmtClock(h.hit!.duration) : ''].filter(Boolean).join(' · '));
         const view = viewURL({ slot: o.slot, value: h.value });
         return `<li${pl ? ` data-verdict="${esc(pl.verdict)}"` : ''}><div><strong>${text}</strong><div class="small">${sub}</div>${fit}</div>
           <button type="button" class="sm pri" data-pick="${i}">${o.slot === 'chords' ? 'Voorbeeld bekijken' : 'Koppelen'}</button>
@@ -258,7 +258,7 @@ const stateText = (v: SlotView) => v.state === 'linked' ? 'Gekoppeld' : v.state 
   ['Voorstel', v.suggestion!.match, viaText(v.suggestion!.via)].filter(Boolean).join(' · ');
 function suggestionText(s: Suggestion) {
   if (s.chart) return `${esc(s.chart.source)} · ${esc(matchText(s.chart).how)} · ${s.chart.chords.slice(0, 8).map(esc).join(' ')}${s.chart.chords.length > 8 ? ' …' : ''} · ${esc(madeBy(s.chart))} · ${esc(s.chart.license)}`;
-  if (s.slot === 'musicbrainz') return esc([hitText(s.hit), s.isrc ? 'ISRC ' + s.isrc : ''].filter(Boolean).join(' · '));
+  if (s.slot === 'musicbrainz') return esc(hitText(s.hit));
   if (s.slot === 'cover') return esc(['Hoes', s.hit?.album].filter(Boolean).join(' · '));
   return esc(hitText(s.hit) || linkText(s.value));
 }
@@ -319,7 +319,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
           return `<div class="bron-l"><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(linkText(url))}${label ? ' · ' + esc(label) : ''} ↗</a>
             <button class="sm" data-act="unlink" data-slot="${v.id}" data-url="${esc(url)}"${dis}>Ontkoppelen</button></div>`;
         }).join('') + `<div class="row"><button class="sm" data-act="change" data-slot="${v.id}"${dis}>Wijzigen</button></div>`;
-        else if (v.id === 'musicbrainz') body = `<div class="bron-l"><a href="${esc(mbLink(v.value))}" target="_blank" rel="noopener noreferrer">Opname ${esc(v.value.slice(0, 8))}… ↗</a>${v.isrc ? `<span class="small">ISRC ${esc(v.isrc)}</span>` : ''}</div>
+        else if (v.id === 'musicbrainz') body = `<div class="bron-l"><a href="${esc(mbLink(v.value))}" target="_blank" rel="noopener noreferrer">Opname ${esc(v.value.slice(0, 8))}… ↗</a></div>
           <div class="row"><button class="sm" data-act="change" data-slot="musicbrainz"${dis}>Wijzigen</button><button class="sm" data-act="unlink" data-slot="musicbrainz"${dis}>Ontkoppelen</button></div>`;
         else if (v.id === 'cover') body = `<div class="bron-l"><a href="${esc(v.value)}" target="_blank" rel="noopener noreferrer">Hoes ↗</a><button class="sm" data-act="unlink" data-slot="cover"${dis}>Ontkoppelen</button></div>`;
         else body = `<div class="small">${esc(v.value)} · pas de akkoorden aan in de tekst.</div>
@@ -343,8 +343,7 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
           ${v.id !== 'cover' ? `<button class="sm" data-act="search" data-slot="${v.id}"${dis}>Zelf zoeken</button>` : ''}</div>`;
       } else {
         const can = !off || v.id !== 'chords';
-        body = v.id === 'musicbrainz' && v.isrc ? `<div class="small">ISRC ${esc(v.isrc)}</div>` : '';
-        body += can ? `<div class="row"><button class="sm" data-act="search" data-slot="${v.id}"${dis}>${off || v.id === 'cover' ? 'Link plakken' : 'Zoeken'}</button></div>` : '';
+        body = can ? `<div class="row"><button class="sm" data-act="search" data-slot="${v.id}"${dis}>${off || v.id === 'cover' ? 'Link plakken' : 'Zoeken'}</button></div>` : '';
       }
       const st = fit?.verdict === 'past niet' ? 'Past niet' : fit ? stateText({ ...v, suggestion: { ...v.suggestion!, match: (fit.match || v.suggestion!.match) as Suggestion['match'] } }) : stateText(v);
       return `<section class="bron" data-slot="${v.id}" data-state="${v.state}"${fit ? ` data-verdict="${esc(fit.verdict)}"` : ''}><div class="bron-h"><b>${esc(v.name)}</b><span class="bron-st">${esc(st)}</span></div>${body}</section>`;
@@ -357,8 +356,8 @@ export function openSources(host: SourcesHost, into?: HTMLElement) {
       ${slots.map(slotHtml).join('')}
       ${sure.length > 1 && !ro ? `<button class="pri" data-act="take-all"${dis}>Alle ${sure.length} zekere voorstellen overnemen</button>` : ''}
       <p class="small" role="status" data-msg>${esc([note, ...warnings].filter(Boolean).join(' '))}</p>
-      ${!off && ids ? `<button class="sm" data-act="ids"${working ? ' disabled' : ''} data-tip="Vraagt MusicBrainz, Deezer en Spotify naar deze opname, alleen met de codes (ISRC, Spotify, MusicBrainz), nooit met de titel.">Andere diensten zoeken op code</button>` : ''}
-      ${off ? '' : `<p class="small">Bij openen kijkt Akkoord alleen in de eigen catalogus van deze server. Voorstellen komen via codes (ISRC, Spotify, MusicBrainz), nooit via de titel. Zoeken doet elke dienst apart, alleen als je erop tikt.${esc(budget)}</p>
+      ${!off && ids ? `<button class="sm" data-act="ids"${working ? ' disabled' : ''} data-tip="Vraagt MusicBrainz, Deezer en Spotify naar deze opname, alleen met de opnamecodes, nooit met de titel.">Andere diensten zoeken op code</button>` : ''}
+      ${off ? '' : `<p class="small">Bij openen kijkt Akkoord alleen in de eigen catalogus van deze server. Voorstellen komen via opnamecodes, nooit via de titel. Zoeken doet elke dienst apart, alleen als je erop tikt.${esc(budget)}</p>
       <div class="row"><button class="sm" data-act="own-on"${dis}>Eigen nummer, niet opzoeken</button></div>`}
       <div class="row"><button class="sm" data-act="text"${ro ? ' disabled' : ''}>Tekst of akkoorden zoeken…</button></div>
       <p class="small">Tekst en akkoorden haal je met het importvenster; je ziet eerst een voorbeeld.</p>`;
