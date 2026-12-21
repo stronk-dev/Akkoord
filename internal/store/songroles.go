@@ -25,8 +25,9 @@ type SongRoleTarget struct {
 	Event   int64 `json:"event,omitempty"`
 }
 type SongPlayer struct {
-	ID    int64 `json:"id"`
-	Offer bool  `json:"offer,omitempty"`
+	FormerName string `json:"former_name,omitempty"` // read-only, on historical snapshots only
+	ID         int64  `json:"id"`
+	Offer      bool   `json:"offer,omitempty"`
 }
 type SongPart struct {
 	Key        string       `json:"key"`
@@ -46,11 +47,12 @@ type RoleMember struct {
 	Answer string   `json:"answer,omitempty"`
 }
 type RoleChange struct {
-	Author int64     `json:"author"`
-	At     int64     `json:"at"`
-	Key    string    `json:"key"`
-	Before *SongPart `json:"before,omitempty"`
-	After  *SongPart `json:"after,omitempty"`
+	AuthorName string    `json:"author_name,omitempty"`
+	Author     int64     `json:"author"`
+	At         int64     `json:"at"`
+	Key        string    `json:"key"`
+	Before     *SongPart `json:"before,omitempty"`
+	After      *SongPart `json:"after,omitempty"`
 }
 type SongRoles struct {
 	DecisionID int64 `json:"decision_id,omitempty"`
@@ -341,7 +343,7 @@ func (p *rolePlan) resolve(t SongRoleTarget) SongRoles {
 	return r
 }
 
-func (p *rolePlan) history(ctx context.Context, tx *sql.Tx, r *SongRoles) error {
+func (p *rolePlan) history(ctx context.Context, tx *sql.Tx, ws int64, r *SongRoles) error {
 	rows, err := tx.QueryContext(ctx, `SELECT part_key,coalesce(author_id,0),created_at,body FROM song_role_revisions WHERE retired=0 AND song_id=?1 AND version_id IS nullif(?2,0) AND setlist_id IS nullif(?3,0) AND event_id IS nullif(?4,0) ORDER BY id DESC LIMIT 21`, r.Song, r.Version, r.Set, r.Event)
 	if err != nil {
 		return err
@@ -362,9 +364,42 @@ func (p *rolePlan) history(ctx context.Context, tx *sql.Tx, r *SongRoles) error 
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	// History uses the farewell choice, including the anonymous label.
+	// Keep former members out of the roster and never expose their IDs.
+	if len(snaps) == 0 {
+		return nil
+	}
+	former, err := tx.QueryContext(ctx, `SELECT id,display_name FROM members WHERE workspace_id=? AND tier='oud-lid'`, ws)
+	if err != nil {
+		return err
+	}
+	defer former.Close()
+	labels := map[int64]string{}
+	for former.Next() {
+		var id int64
+		var name string
+		if err := former.Scan(&id, &name); err != nil {
+			return err
+		}
+		labels[id] = name
+	}
+	if err := former.Err(); err != nil {
+		return err
+	}
 	at := func(s roleSnapshot, key string) *SongPart {
 		if i := indexPart(s.parts, key); i >= 0 {
-			v := p.current(s.parts[i])
+			v := s.parts[i]
+			v.Players = make([]SongPlayer, 0, len(s.parts[i].Players))
+			for _, a := range s.parts[i].Players {
+				if p.tier[a.ID] != "" {
+					v.Players = append(v.Players, a)
+				} else if name := labels[a.ID]; name != "" {
+					v.Players = append(v.Players, SongPlayer{Offer: a.Offer, FormerName: name})
+				}
+			}
+			if v.State == "assigned" && len(v.Players) == 0 {
+				v.State = "open"
+			}
 			return &v
 		}
 		return nil
@@ -373,6 +408,8 @@ func (p *rolePlan) history(ctx context.Context, tx *sql.Tx, r *SongRoles) error 
 		c := RoleChange{Key: s.key, At: s.at, After: at(s, s.key)}
 		if p.tier[s.author] != "" {
 			c.Author = s.author
+		} else {
+			c.AuthorName = labels[s.author]
 		}
 		if i+1 < len(snaps) {
 			c.Before = at(snaps[i+1], s.key)
@@ -430,7 +467,7 @@ func (p *rolePlan) prepare(m Member, r SongRoles, edit RoleEdit, dst *roleSnapsh
 		}
 		seen := map[int64]bool{}
 		for _, a := range v.Players {
-			if seen[a.ID] || p.tier[a.ID] == "" {
+			if a.FormerName != "" || seen[a.ID] || p.tier[a.ID] == "" {
 				return ErrBadChoice
 			}
 			seen[a.ID] = true
@@ -514,7 +551,7 @@ func (s *Store) editRoles(ctx context.Context, m Member, t SongRoleTarget, q *Ro
 				return err
 			}
 		}
-		return p.history(ctx, tx, &r)
+		return p.history(ctx, tx, m.Workspace.ID, &r)
 	})
 	if err == nil || errors.Is(err, ErrStale) {
 		if e := s.roleAnswers(ctx, m, &p); e != nil {

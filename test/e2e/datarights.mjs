@@ -7,6 +7,7 @@
 // melden from the Ik menu reaches /beheer → Meldingen, redacted. The Server
 // panel warns about a stale backup stamp.
 // usage: node test/e2e/datarights.mjs <baseURL> <setup invite> <direct invite> <backup stamp> <akkoord binary> <db>   (see run.sh)
+import { uploadRound } from './listenshots.mjs';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, utimesSync } from 'node:fs';
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
@@ -62,6 +63,16 @@ try {
   const mk = await call(A, 'PUT', '/api/me/muzikantkaart', { on: true, name: 'Anna', instruments: ['zang'], bands: [], sample_rec: rec?.id });
   check(mk.status === 200, 'Anna: her Muzikantkaart, with the recording as Zo klinkt het', mk);
 
+  // The band's work is distinct from a private recording on a musician card.
+  const anna = (await call(A, 'GET', '/api/me')).j.id;
+  const topic = (await call(A, 'POST', '/api/convs', {kind:'topic', title:'Intro', song:song.j.id})).j;
+  const message = (await call(A, 'POST', `/api/convs/${topic.id}/messages`, {text:'Eerst vier tellen rust'})).j;
+  const round = await uploadRound(A, 'Repetitie van woensdag');
+  check((await call(A, 'POST', `/api/recordings/${round.id}/share`, {band:true})).status < 300, 'Anna shares a band recording');
+  const roles = `/api/songroles/${song.j.id}`;
+  const base = (await call(A, 'GET', roles)).j.base;
+  check((await call(A, 'PUT', roles, {base, key:'', part:{label:'Tweede stem', instrument:'zang', players:[{id:anna}], state:'assigned'}})).status === 200, 'Anna takes the second voice');
+
   // ---- Mijn gegevens downloaden ----
   await A.go('/ik/account');
   check(await A.until(`return !!document.getElementById('aExport')&&!!document.getElementById('aDelete')`), 'Ik → Account: Je gegevens (download and delete)');
@@ -102,6 +113,17 @@ try {
   check(revs.j?.[0]?.author === 'Anna', 'Bas: the revision still says Anna', revs.j);
   const members = await call(B, 'GET', '/api/members');
   check(members.j?.length === 1 && members.j[0].name === 'Bas', 'Bas: Anna is no longer a member', members.j);
+
+  const reply = (await call(B, 'GET', `/api/messages/${message.id}`)).j;
+  check(reply?.author_name === 'Anna' && reply.body === 'Eerst vier tellen rust', 'Bas can read the original message with its author');
+  const kept = (await call(B, 'GET', `/api/recordings/${round.id}`)).j;
+  check(kept?.uploaded_by === 'Anna' && kept.name === 'Repetitie van woensdag', 'Bas keeps the shared recording and its credit');
+  const current = (await call(B, 'GET', roles)).j.parts.find(p => p.label === 'Tweede stem');
+  check(current?.state === 'open' && current.review && !current.players.length, 'the second voice needs another player');
+  await B.go('/liedjes/'+song.j.id);
+  await B.until(`return !!document.querySelector('#sFacts #sRoles')?.offsetWidth`);
+  await B.click('#sRoles');
+  check(await B.until(`return [...document.querySelectorAll('.songRoles details')].some(d=>d.querySelector('summary')?.textContent==='Geschiedenis' && d.querySelector('strong')?.textContent==='Anna' && d.textContent.includes('Tweede stem · Anna'))`), 'Bezetting keeps the author and player in history');
 
   // ---- Band → Exporteren ----
   await B.go('/band/instellingen#gegevens');
