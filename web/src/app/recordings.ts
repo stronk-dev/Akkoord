@@ -42,9 +42,9 @@ import { objectHead, proxyItem, type ObjectHead } from './objectpage.ts';
 import type { CtxItem } from './core.ts';
 import { transport } from './playercontrols.ts';
 import { speedPicker } from './speed.ts';
-import { initParts, partsSlot, partsNote } from './recparts.ts';
+import { initParts, partsSlot, partsNote, partsProgress } from './recparts.ts';
 import { onLive } from './live.ts';
-import { stepOf, stateNL, summaryNL, RETRY_KINDS, type Work } from './work.ts';
+import { processingRows, stepOf, stateNL, summaryNL, RETRY_KINDS, type Work } from './work.ts';
 import { avatarStack } from './avatar.ts';
 import {
   classify, propose, peaks as toPeaks, regions as toRegions, rescale, chapterAt,
@@ -102,7 +102,7 @@ function verTag(song: number | undefined, v: number | undefined): string {
   return n ? ` <span class="vertag" title="Hoort bij de versie ${esc(n)}">${icon('branch')}${esc(n)}</span>` : '';
 }
 interface Short { id: number; duration: number; cuts?: Span[]; type: string; size: number; uploaded_by: string; created_at: number; state: State; probed?: boolean }
-interface Job extends Work { recording: number; kind: 'probe' | 'peaks' | 'proxy' | 'short' | 'chapter' | 'publish' | 'parts'; error?: string }
+interface Job extends Work { recording: number; kind: 'probe' | 'peaks' | 'proxy' | 'short' | 'chapter' | 'publish' | 'parts' | 'align' | 'align-vocal'; error?: string }
 export interface Rec {
   channels?:number; continuation_of?:number;
   id: number; name: string; day: string; part: string; event?: number; event_kind?: string; setlist?: number; own_setlist?: number; setlist_name?: string;
@@ -1558,16 +1558,22 @@ function helpersHtml(r: Rec) {
 }
 /** May this member start a failed step again (the server checks too)? */
 const mayRetry = (r: Rec) => isMine(r) || r.helpers.includes(app.me?.id ?? -1);
-let workOpen: boolean | null = null; // the member's choice; closed unless something failed
+let workOpen: boolean | null = null;
+let workId = 0;
 /** Verwerking: what the server does for this recording, step by step. Never where it runs. */
 function jobsHtml(r: Rec) {
-  const js = (jobsOf.get(r.id) ?? r.jobs ?? []).filter(j => j.kind !== 'parts');
+  if (r.id !== workId) { workId = r.id; workOpen = null }
+  // The generic job stream never decides whether a parts failure is visible.
+  const js: Work[] = (jobsOf.get(r.id) ?? r.jobs ?? []).filter(j => j.kind !== 'parts' && (full() || !j.kind.startsWith('align')));
+  const parts = partsProgress(r.id);
+  if (parts) js.push(parts);
   if (!js.length) return '';
   const bad = js.some(j => j.state === 'failed'), busy = js.some(j => j.state === 'queued' || j.state === 'running');
-  const rows = js.map(j => {
+  const rows = processingRows(js).map(({ step: j, count }) => {
     const st = stepOf(j.kind), retry = j.state === 'failed' && RETRY_KINDS.includes(j.kind);
-    const name = j.kind === 'publish' && j.result ? `${st.name} (${j.result} klaar)` : st.name;
+    const name = j.kind === 'publish' && j.result ? `${st.name} (${j.result} klaar)` : count > 1 ? `${st.name} (${count} hoofdstukken)` : st.name;
     return `<li data-kind="${esc(j.kind)}" data-state="${j.state}"><span class="rwk-n" data-tip="${esc(st.tip)}">${icon(j.state === 'failed' ? 'warn' : j.state === 'done' ? 'check' : 'auto')} ${esc(name)}</span><span class="rwk-s">${esc(stateNL(j))}</span>
+      ${j.kind === 'parts' && parts?.retry ? `<button type="button" class="sm" data-parts-for="${r.id}" data-parts-retry>Opnieuw proberen</button>` : ''}
       ${retry ? (mayRetry(r) ? `<button class="sm" data-a="jobretry" data-kind="${esc(j.kind)}">Opnieuw proberen</button>` : `<span class="small rwk-h">${esc(r.uploaded_by || 'De uploader')} kan het opnieuw proberen.</span>`) : ''}</li>`;
   }).join('');
   return `<details class="rwork"${workOpen ?? bad ? ' open' : ''}><summary>${icon(bad ? 'warn' : 'auto')} Verwerking · ${esc(summaryNL(js))}</summary>
@@ -3345,10 +3351,10 @@ h2 .rbadge{font-size:12px}
 .rbadge.new{background:color-mix(in srgb,var(--acc) 20%,var(--card));color:var(--accent-text)}.rbadge.sel{background:color-mix(in srgb,#2f9e44 22%,var(--card))}.rbadge.keep{background:none;padding:0 2px;color:light-dark(#b0215a,#f783ac);line-height:0}.rbadge.keep .ic{width:13px;height:13px}.rbadge.own{background:color-mix(in srgb,#7a3fd0 22%,var(--card))}
 .rhelp{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;max-width:820px}.rhelp .row{flex-basis:100%}
 #rJobs:empty,#rMeta:empty{display:none}#rJobs .ic{vertical-align:-3px}
-.rwork{margin:6px 0;border:1px solid var(--line);border-radius:8px;padding:4px 10px;max-width:560px}.rwork summary{cursor:pointer;font-weight:600;padding:2px 0}
+.rwork{margin:6px 0;border:1px solid var(--line);border-radius:8px;padding:4px 10px}.rwork summary{cursor:pointer;font-weight:600;padding:9px 0}
 .rwork ul{list-style:none;margin:4px 0;padding:0}.rwork li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:4px 0;border-top:1px solid var(--line)}
 .rwork .rwk-n{flex:1 1 150px}.rwork .rwk-s{color:var(--sub)}.rwork li[data-state=failed] .rwk-s{color:var(--warn,#c92a2a)}.rwork .rwk-h{flex-basis:100%}
-.rwork li button{margin-left:auto}.rbadge.warn{background:color-mix(in srgb,#e03131 25%,var(--card))}
+.rwork li button{margin-left:auto;min-height:40px}.rbadge.warn{background:color-mix(in srgb,#e03131 25%,var(--card))}
 .rgain{display:inline-flex;align-items:center;gap:3px;color:var(--mut)}.rgain input{width:4.2em;min-height:30px}
 .rday.new{box-shadow:inset 3px 0 0 var(--acc)}
 .pday:has(> .prec){position:relative}.prec{position:absolute;right:4px;top:4px;color:var(--mut);line-height:0}.prec .ic{width:14px;height:14px}.prec.new{color:var(--acc)}
@@ -3431,7 +3437,7 @@ const studioHost = {
 };
 
 export function initRecordings() {
-  initParts(id => cur?.id === id && ensure());
+  initParts(id => cur?.id === id && ensure(), id => { if (cur?.id === id && active()) drawJobs() });
   bindFilesPanels();
   const v = $('vRec');
   v.innerHTML = `<section class="rlib" id="rLib" aria-label="Bibliotheek van opnames"></section>
@@ -3642,7 +3648,9 @@ export function initRecordings() {
   onLive(async e => {
     if (e.type === 'job' && e.topic === 'recordings' && e.data) {
       // ffmpeg progress on the server, for a recording this member may see
-      const j = e.data as Job, js = (jobsOf.get(j.recording) ?? (cur?.id === j.recording ? cur.jobs ?? [] : [])).filter(x => x.id !== j.id);
+      const j = e.data as Job;
+      if (j.kind === 'parts') return; // recparts refreshes the authorised status
+      const js = (jobsOf.get(j.recording) ?? (cur?.id === j.recording ? cur.jobs ?? [] : [])).filter(x => x.id !== j.id);
       jobsOf.set(j.recording, [...js, j].sort((a, b) => a.id - b.id));
       if (cur?.id === j.recording && active()) drawJobs();
       if (j.kind === 'peaks' && j.state === 'done') {
