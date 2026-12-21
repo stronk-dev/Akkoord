@@ -11,6 +11,7 @@ import (
 type LiveChatRoom struct {
 	Kind                              string
 	ID, Host, Until, Organiser        int64
+	ReleaseUpdatedAt                  int64 // audience snapshot for release writes, milliseconds
 	Manager, Closed, Public, Disabled bool
 }
 
@@ -158,6 +159,21 @@ func (s *Store) ChangeLiveChat(ctx context.Context, r LiveChatRoom, viewer int64
 		}
 		if r.Closed && a.Action != "remove" {
 			return ErrForbidden
+		}
+		if r.Kind == "release" {
+			// The release may have changed audience, been withdrawn or
+			// reached the end while a post was in flight.
+			var ok bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM releases x WHERE x.id=?
+                AND x.premiere=1 AND x.release_at IS NULL AND x.updated_at=? AND x.state='live'
+                AND x.mod_hidden=0 AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind='release' AND h.target_id=x.id)
+                AND coalesce(x.premiere_host,x.account_id)=? AND (x.premiere_until>? OR ?))`,
+				r.ID, r.ReleaseUpdatedAt, r.Host, nowMS(), a.Action == "remove").Scan(&ok); err != nil {
+				return err
+			}
+			if !ok {
+				return ErrNotFound
+			}
 		}
 		if r.Kind == "stream" && !r.Closed {
 			var ok bool

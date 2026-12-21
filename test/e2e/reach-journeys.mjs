@@ -876,6 +876,10 @@ export const JOURNEYS = c => {
       home: 'Scene → Voor jou', steps: [nav('scene')], goal: '#scCalls .fyrow, #scWeek a' }),
     J('lid-luisteren', 'lid', 'daily', 'phone', 'Hear the latest music from people I follow', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:2, home:'Scene → Voor jou → Nieuw van wie je volgt',
       prep:c.listenFollow?.(true), steps:[nav('scene'),tap('#scMusic [data-play-release]')], goal:'#recNow .np-links a[href*="/r/"]' }),
+    J('lid-premiere', 'lid', 'monthly', 'phone', 'Join a musician’s audio première from the notification', {
+      moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:1, act:true,
+      home:'Première notification → Meeluisteren', prep:c.premiere,
+      start:`/scene/muzikanten/${c.listeningCard}/r/${c.listeningRelease}`, steps:[], goal:'ak-premiere [data-join]' }),
     J('lid-tijdreactie', 'lid', 'monthly', 'phone', 'Pick a moment on a followed musician’s waveform and comment under my name', {
       moment:'desk', hands:'both', eyes:'screen', noise:'quiet', momentBudget:4, act:true, home:'Scene → Voor jou → recent release → choose a moment on the waveform → comment',
       prep:c.listenFollow?.(true), steps:[nav('scene'),tap(`#scMusic [data-release="${c.listeningRelease}"] a.lslink`),tap('.relScrub input')], goal:'#releaseComments form:not([hidden]) textarea' }),

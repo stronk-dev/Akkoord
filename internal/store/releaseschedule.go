@@ -5,6 +5,17 @@ import (
 	"database/sql"
 )
 
+func (x Release) PremiereLive(at int64) bool {
+	return x.Premiere && x.ReleaseAt == 0 && x.CreatedAt <= at && at < x.PremiereUntil
+}
+
+func (x Release) NoticeKind(at int64) string {
+	if x.PremiereLive(at) {
+		return "live"
+	}
+	return "release"
+}
+
 func (s *Store) DueReleases(ctx context.Context, at int64) ([]Release, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+releaseCols+` FROM releases x WHERE release_at<=? AND state='live' AND x.mod_hidden=0 AND NOT EXISTS (SELECT 1 FROM mod_hidden h WHERE h.kind='release' AND h.target_id=x.id) ORDER BY release_at,id LIMIT 200`, at)
 	if err != nil {
@@ -22,16 +33,26 @@ func (s *Store) DueReleases(ctx context.Context, at int64) ([]Release, error) {
 	return out, rows.Err()
 }
 
+// PremiereDue is an indexed probe. Ordinary releases keep the minute sweep.
+func (s *Store) PremiereDue(ctx context.Context, at int64) bool {
+	var due bool
+	return s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM releases WHERE premiere=1 AND release_at<=? AND state='live' AND mod_hidden=0)`, at).Scan(&due) == nil && due
+}
+
 // PublishDue moves the release to the top of the feed and creates its
 // announcement and credit requests together. A concurrent edit or withdrawal
 // loses nothing, and a second tick cannot announce the same release twice.
 func (s *Store) PublishDue(ctx context.Context, x Release, m Member, aud string, at int64) (bool, error) {
 	var notify []int64
 	var published bool
+	start := at
+	if x.Premiere {
+		start = x.ReleaseAt
+	}
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE releases SET created_at=?,updated_at=?,release_at=NULL,scheduled_post=''
+		res, err := tx.ExecContext(ctx, `UPDATE releases SET created_at=?,updated_at=?,release_at=NULL,scheduled_post='',premiere_until=?
  WHERE id=? AND release_at=? AND release_at<=? AND updated_at=? AND state='live' AND mod_hidden=0
- AND NOT EXISTS(SELECT 1 FROM mod_hidden WHERE kind='release' AND target_id=releases.id)`, at, at, x.ID, x.ReleaseAt, at, x.UpdatedAt)
+ AND NOT EXISTS(SELECT 1 FROM mod_hidden WHERE kind='release' AND target_id=releases.id)`, start, at, x.PremiereUntil, x.ID, x.ReleaseAt, at, x.UpdatedAt)
 		if err != nil {
 			return err
 		}

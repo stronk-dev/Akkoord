@@ -35,6 +35,14 @@ func (s *server) publishScheduled(ctx context.Context) {
 		if err != nil || !c.live() {
 			continue
 		}
+		if x.Premiere {
+			duration := c.rec.Duration
+			if x.Account != 0 {
+				duration = c.take.Duration
+			}
+			x.CreatedAt = x.ReleaseAt
+			x.PremiereUntil = x.ReleaseAt + int64(duration*1000)
+		}
 		ok, err := s.st.PublishDue(ctx, x, m, c.aud, at)
 		if err != nil {
 			slog.Error("publish release", "id", x.ID, "err", err)

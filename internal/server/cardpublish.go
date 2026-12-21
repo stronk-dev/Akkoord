@@ -220,7 +220,7 @@ func (s *server) saveCardRelease(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "not found")
 		return
 	}
-	why, err := s.applyRelease(ctx, m, &x, store.Recording{Name: rec.Name, Day: time.Now().Format(time.DateOnly)}, req)
+	why, err := s.applyRelease(ctx, m, &x, store.Recording{Name: rec.Name, Duration: rec.Duration, Day: time.Now().Format(time.DateOnly)}, req)
 	if err != nil || x.Audience == store.AudAanhang || x.Replies == store.RepliesAanhang || x.Cover == "logo" {
 		writeErr(w, 400, "invalid release")
 		return
@@ -299,7 +299,7 @@ func (s *server) tellCardFollowers(ctx context.Context, acct int64, x store.Rele
 		return
 	}
 	o := store.FollowOwner{Card: acct, Name: c.Name}
-	kind := "release"
+	kind := x.NoticeKind(time.Now().UnixMilli())
 	if post != 0 {
 		kind = "post"
 	}
