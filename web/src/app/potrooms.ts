@@ -160,9 +160,9 @@ export async function rehearsalRooms(el:HTMLElement,e:Rehearsal) {
     ${where && e.place && !r.j.some(x=>x.name===e.place)?`<p class="small">Plaats in de agenda · ${esc(e.place)}</p>`:''}
     ${!r.ok?'<p role="status">Boekingen laden lukte niet.</p>':r.j.length?`<ul class="potrooms">${r.j.map(x=>dayRoom(x,e)).join('')}</ul>`:''}
     <a class="small" href="/scene/prikbord?soort=ruimte&weergave=kaart">Oefenruimte zoeken op de kaart</a>`;
-  void fillRoomGear(el);
+  const gear = fillRoomGear(el);
   if (location.hash==='#oefenruimte' && !el.dataset.opened) {el.dataset.opened='1';el.scrollIntoView({block:'start'})}
-  if (el.dataset.bound) return;
+  if (el.dataset.bound) return gear;
   el.dataset.bound='1';
   const refresh=()=>{
     void rehearsalRooms(el,e);
@@ -193,4 +193,5 @@ export async function rehearsalRooms(el:HTMLElement,e:Rehearsal) {
     const result=await api('DELETE',`/api/rooms/${room}/bookings/${id}`);
     if (result.ok) refresh(); else toast('Weghalen lukte niet.');
   });
+  return gear;
 }

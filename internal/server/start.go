@@ -1000,7 +1000,7 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 	if s.sub(r, b.Slug, "/api/needs/tasks", &needs) == http.StatusOK {
 		for _, n := range needs {
 			add(startTodo{Kind: "needs", Icon: "equipment", Title: "Spullen regelen · " + dayNL(n.Day, now), Hint: fmt.Sprintf("%d nog te regelen voor de repetitie", n.Open),
-				Href: fmt.Sprintf("/opnames/sessie/n%s_%s_%d?deel=plan#needs", n.Day, n.Part, n.Event)})
+				Href: fmt.Sprintf("/afspraak/%d#needs", n.Event)})
 		}
 	}
 	var gear store.GearBoard

@@ -405,7 +405,7 @@ try {
   };
   await A.size(1280, 900); // room for the grid next to the inspector
   await right(A, `.pday[data-day="${day}"] .dn`);
-  check(await A.until(`return document.getElementById('insp').hidden&&!document.querySelector('.pday.sel')`), 'planner: right-click deselects the day');
+  check(await A.until(`return document.getElementById('insp').hidden&&!document.querySelector('.pday.sel,.pop.ctx')`), 'planner: right-click deselects the day without leaving a menu over the grid');
   const cell2 = `.pday[data-day="${day}"] .pp[data-part=middag]`;
   await right(A, cell2);
   check(await A.until(`const p=await (await fetch('/api/planner?from=${day}&to=${day}')).json();return p.availability.some(a=>a.part==='middag'&&a.answer==='niet')`), 'planner: right-click on a day part = previous answer');
