@@ -727,7 +727,7 @@ func (s *server) startCrew(r *http.Request, slug string, slugOf map[string]strin
 	if s.sub(r, slug, "/api/crew", &crew) == http.StatusOK {
 		for _, j := range crew.Jobs {
 			if j.Mine == "confirmed" && j.Day >= today {
-				out.Todo = append(out.Todo, startTodo{Kind: "crew", Group: slugOf[j.Band], Band: j.Band, Icon: "flag", Title: "Taak bij het optreden: " + j.Role + " · " + dayNL(j.Day, now), Hint: "Ik → Taken", Href: fmt.Sprintf("/ik?crew=%d", j.ID)})
+				out.Todo = append(out.Todo, startTodo{Kind: "crew", Group: slugOf[j.Band], Band: j.Band, Icon: "flag", Details: &startDetails{Kind: j.Role, Day: j.Day}, Title: "Taak bij het optreden · " + dayNL(j.Day, now), Hint: "Ik → Mijn taken", Href: fmt.Sprintf("/ik?crew=%d", j.ID)})
 			}
 		}
 	}

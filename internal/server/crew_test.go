@@ -87,7 +87,28 @@ func TestCrewJourney(t *testing.T) {
 	}
 	outside, reserve := job.People[0].ID, job.People[1].ID
 	req(sub, "accept", outside, 404)
+	checkOverview := func(confirmed bool) {
+		t.Helper()
+		var start startOut
+		want(t, guest.do("GET", "/api/me/start", nil, &start), 200)
+		count := 0
+		for _, x := range start.Todo {
+			if x.Kind == "crew" {
+				count++
+				if x.Href != "/ik?crew="+itoa(job.ID) || x.Details == nil || x.Details.Kind != "sound" || x.Details.Day != ev.Day {
+					t.Fatalf("crew destination %+v", x)
+				}
+			}
+		}
+		var ov ovOut
+		want(t, guest.do("GET", "/api/me/overzicht", nil, &ov), 200)
+		if (count == 1) != confirmed || count > 1 || ov.CrewCount != count {
+			t.Fatalf("confirmed %v, tasks %d, overview %d", confirmed, count, ov.CrewCount)
+		}
+	}
+	checkOverview(false)
 	req(host, "accept", outside, 200)
+	checkOverview(true)
 	req(host, "accept", reserve, 409)
 	job = read(guest, path)
 	data, _ := json.Marshal(job)
@@ -101,6 +122,7 @@ func TestCrewJourney(t *testing.T) {
 		t.Fatal(j)
 	}
 	req(host, "accept", reserve, 200)
+	checkOverview(false)
 	var empty crewBoard
 	want(t, guest.do("GET", path, nil, &empty), 200)
 	if len(empty.Jobs) != 0 || len(notices(t, guest, "crew")) != 1 {

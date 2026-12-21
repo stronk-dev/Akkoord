@@ -7,7 +7,7 @@
 // there first) and Account verwijderen last. On a phone each group is a page
 // of its own. Ik → Overzicht (U40c, /ik) is Bram as a person: his bands
 // with his roles and an invaller's end date, the account state and one line
-// to Vandaag, no task list; Jij in {band} (/ik/profiel) holds the profile.
+// to Vandaag, a row for gig tasks; Jij in {band} (/ik/profiel) holds the profile.
 // usage: node test/e2e/ik.mjs <baseURL> <newWolven> <newKoperkapel> <directKoperkapel> <db>   (see runner.mjs)
 import { page as newPage, check, finish, sleep } from './cdp.mjs';
 const [BASE, NEW_W, NEW_K, DIRECT_K] = process.argv.slice(2);
@@ -173,7 +173,9 @@ try {
   check(await A.ev(`const a=document.getElementById('ovAccount');return a.querySelector('.tv').textContent==='Nog 3 dingen'&&a.querySelector('a.tmain').getAttribute('href').endsWith('/ik/instellingen#personal')&&/Herstelcode/.test(a.textContent)`), 'Je account: three strings missing; it opens the first one');
   check(await A.ev(`return document.querySelector('#ikOverview .tksum').textContent.startsWith('Nog 3 dingen te regelen voor je account.')`), 'the summary is about you: the account first');
   check(await A.ev(`const a=document.querySelector('#ovWait a');return /^(\\d+ dingen wachten op je|1 ding wacht op je|Niets dat op je wacht) · Vandaag ›$/.test(a.textContent.trim())&&a.getAttribute('href').endsWith('/vandaag')`), 'one line to Vandaag with its count', await A.ev(`return document.querySelector('#ovWait')?.textContent`));
-  check(await A.ev(`return !document.querySelector('#ikOverview .tlist,#ikOverview .trow,#ikOverview #ikCrew')&&!document.getElementById('ikCrew')`), 'no task list on Ik, and no Mijn taken button');
+  check(await A.ev(`return !document.querySelector('#ikOverview .tlist,#ikOverview .trow') &&
+    document.querySelectorAll('#ikOverview #ikCrew[aria-haspopup=dialog]').length===1 &&
+    document.querySelector('#ikCrew b')?.textContent==='Mijn taken'`), 'one row opens gig tasks without copying the Vandaag task list');
   check(await A.ev(`return document.getElementById('ovBands').getBoundingClientRect().bottom<=innerHeight&&document.getElementById('ovAccount').getBoundingClientRect().bottom<=innerHeight`), '1440: the bands and the account above the fold');
   check(await fits(A), '1440: Overzicht fits');
   await shot(A, 'overzicht-1440');

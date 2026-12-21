@@ -42,7 +42,7 @@ import { spotifyReturn } from './spotify.ts';
 import { initPrefs } from './prefs.ts';
 import { avatar, rememberAvatars, setAvatarBase } from './avatar.ts';
 
-import { showToday } from './today.ts';
+import { showToday, markBandWelcome } from './today.ts';
 import { showGone } from './gone.ts';
 import { bareObject, type GoneKind } from './goneinfo.ts';
 type View = 'live' | 'vandaag' | 'liedjes' | 'setlijsten' | 'planner' | 'oefenen' | 'opnames' | 'repetitie' | 'afspraak' | 'grepen' | 'band' | 'overleg' | 'scene' | 'ik' | 'agenda' | 'wacht' | 'afscheid' | 'beheer' | 'aanvragen' | 'aanhang' | 'over' | 'avond' | 'bemiddeling' | 'gone';
@@ -184,6 +184,7 @@ async function route(following?:()=>boolean) {
   if (skel) { skeleton(v); return }
   $('vSkel').classList.remove('active'); $('vSkel').replaceChildren(); drawLogin();
   if (v === 'vandaag') await showToday();
+  else document.getElementById('jdAgreement')?.remove();
   if (v === 'liedjes') { await showSongs(id, following); fillMoment() }
   if (v === 'setlijsten') await showSets(id, following);
   if (v === 'planner') await showPlanner(month, following);
@@ -267,9 +268,10 @@ function leave() {
   history.replaceState(null, '', '/liedjes'); route();
 }
 
-interface Pending { ticket: string; check: string; expires: number; device: boolean; band?: string; asked?: number }
+interface Pending { joining?: boolean; ticket: string; check: string; expires: number; device: boolean; band?: string; asked?: number }
 const waitingKey = 'akkoord.pending';
-function welcome(me: Me) {
+function welcome(me: Me, joining: boolean) {
+  if (joining) markBandWelcome(me);
   // A fresh page in the band just joined (also when signed in to other bands),
   // on Vandaag: for every tier the start page names the first things to do
   // (a newcomer's Begin hier, aanhang's gigs), UX §4ad.
@@ -320,7 +322,7 @@ function waitForApproval(p: Pending, stay = false) {
       return;
     }
     clear();
-    if (r.ok) welcome(r.j);
+    if (r.ok) welcome(r.j, !!p.joining);
     else banner(t('invite.denied'), [[t('common.close'), stay ? closeBanner : leave]]);
   }
   poll();
@@ -366,8 +368,9 @@ async function links(): Promise<boolean> {
         return;
       }
       if (!j.ok) { banner(refusedText(j.j) ?? problem(j.status), [close]); return }
-      if (j.status === 202) waitForApproval({ ...j.j, device: !!r.j.device, band: r.j.workspace?.name });
-      else welcome(j.j);
+      const joining = !r.j.device && !r.j.member;
+      if (j.status === 202) waitForApproval({ ...j.j, device: !!r.j.device, band: r.j.workspace?.name, joining });
+      else welcome(j.j, joining);
     };
     if (!r.ok) banner(problem(r.status), [close]);
     else if (r.j.device && !r.j.approval) { // a pairing code: this device signs in as its owner (all bands)

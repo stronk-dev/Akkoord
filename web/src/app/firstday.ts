@@ -39,9 +39,17 @@ export const dayText = (day: string) => {
   return n === 0 ? t('firstday.today') : n === 1 ? t('firstday.tomorrow') : shortDate().format(d);
 };
 
+const crewKeys: Record<string,string> = {
+  welcome:'myCrew.welcome', door:'myCrew.door', merch:'myCrew.merch', photo:'myCrew.photo',
+  sound:'myCrew.sound', house:'myCrew.house', close:'myCrew.close',
+};
+export function crewRole(role: string) { return t(crewKeys[role] ?? 'myCrew.task') }
+
 // The response keeps its original Dutch fallback for cached clients. Use
 // structured facts only, never pattern-match a name, title or message.
 export function todoText(row: Todo): { title:string; hint?:string } {
+  if (row.kind === 'crew' && row.details?.kind && row.details.day)
+    return { title: crewRole(row.details.kind) + ' · ' + dayText(row.details.day), hint: t('myCrew.path') };
   if (lang() === 'nl') return row;
   const d = row.details, day = d?.day ? dayText(d.day) : '';
   switch (row.kind) {
