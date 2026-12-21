@@ -79,6 +79,23 @@ la la la la la
 - Arrangement: an `Order:` metadata line (`Order: Intro, V1, C, V2, C, Bridge, C, C`) or UI drag-and-drop that writes it back.
 - **LRCLIB timings (karaoke, 16 Dec 2026).** The per-line cue times of a timed lyric import (LRCLIB `syncedLyrics`, an LRC file) are stored in the text itself as the `Line times:` metadata field (one time per sung line of the vocal sections, in play order; `Word times:` for word marks). This is the cleanest option consistent with rule 3: the text stays the one source of truth, every save of it is a revision, nothing needs a schema or a side field, and the field is a derived cache that the parser drops (`lineTimes`) as soon as the sung lines no longer match its count, instead of shifting every later line. It is band-only like the lyrics and never reaches scat. For saved sources these imported cues belong to the Origineel or first link. [Performance timing](TRACKS.md#timing-a-performance) supplies a separate revision history per version and recording, chapter or link. Reading legacy stamps does not edit the text.
 
+### Named parts within one song
+
+A part belongs to a section. A recognised instrument or Bezetting label
+followed by a colon and then a staff or note grid introduces its lines.
+For example, `Drums:` above `HH|x-x-x-x-|`, `SD|--o---o-|` and `BD|o---o---|`.
+The block ends at a blank, another label or a section boundary. Ordinary
+lyrics with a colon stay lyrics. A part is a derived range of source rows.
+Folding only changes the text editor's display. Clipboard, transforms,
+exports, drafts and revisions use the expanded source. ChordPro uses
+labelled tab environments under the same section.
+
+On a stale save the editor compares base, draft and current snapshot by
+section name, occurrence and part. It retries independent changes once
+against the current revision. A competing edit to the same part keeps
+unrelated edits on both sides of the choice. Ambiguous changes go through
+the ordinary song conflict dialog. No partial source is saved.
+
 ### 4b. Song versions: Bandversie, Nieuwe versie, Samenvoegen als versies (built 16 Dec 2026)
 One song can have several named versions (an acoustic and an electric arrangement, the band's old and new take on it). Each version has its own text, grips and revision history. Title, artist and status belong to the song. Exactly one version is the **Bandversie**: the default for setlists, Podium, Meespelen/Meezingen, share links and scat. Migration `0049_song_versions.sql`.
 - **Model.** A version is a `songs` row with `version_of` set to the song (the *root*). The root stays the song's identity: every link (recordings, chapters and takes, favourites, the reference take, Gespeeld, Sporen, Overleg threads, setlist items, share links) points at the root, so readers that take a song id need no change. The first time a song gets a second version, its own revisions and grip sheet move into a new row named "Origineel" (`ensureVersions`). `songs.band_row` points at the Bandversie; the root mirrors that row's head revision, grip sheet, title, artist, key, capo and `updated_at` (`syncBand`, inside the same transaction as every save, restore and grip change). `GET /api/songs/{id}` and `PUT /api/songs/{id}` on the root read and save the Bandversie (rule 4 holds per version: stale base → 409); a version is read and saved by its own id. The Liedjes list, search, Overleg pickers and exports show roots only; a version's own URL redirects to `/liedjes/{song}?versie={id}`.
@@ -108,6 +125,11 @@ A new band's empty Liedjes list offers *Voorbeeldliedjes toevoegen* (lid only). 
   - **Restore.** `POST /api/songs/{id}/revisions/{rid}/restore {base, label}` saves the old text **and its grips** as a new `restore` revision (409 on a stale base). For a revision with unknown grips the current grips stay and the answer says `grips_known: false`. `GET /api/songs/{id}/revisions` lists `kind`, `label` and `grips` (known); `GET …/revisions/{rid}` returns `body`, `chords` (null: unknown), `kind`, `label`. Undo of a restore is a new revision with the state from before, on the restored one (never a delete of history).
 
 ## 6. Privacy and scat view
+
+A part name can pass only as a canonical instrument vocabulary entry or a
+numbered voice above notation. Free-form Bezetting labels, remarks after
+the colon and prose inside the block are never copied. Staff rows and
+chord grids still pass the server's notation classifiers.
 - Everything is private to the workspace by default. Members join via invite link → long-lived session cookie. Once signed in, a person may add passkeys and a username with a password to sign in elsewhere (§6.3).
 - Share links are unguessable tokens with rights `view`, `edit` or `public-scat`.
 - **Scat view** (for anything leaving the band): each lyric syllable is replaced by a scat syllable (da, ba, doo, dap, bee, la…) chosen by a per-link random seed. `internal/scat`, rules:
@@ -547,7 +569,10 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   and it is the jam window (the day until 06:00 next morning, `JamWindow`). Covers and other
   bands' songs never. `SuggestLineup` orders by votes and, per instrument, gives each song to the
   player with the fewest slots so far (voters first among equals), so nobody plays twice before
-  everyone on that instrument played once. The host attaches published takes of the night
+  everyone on that instrument played once. On a confirmed jam the acting host can open
+  *Avondlijst* on the event page to see the current and next players per instrument. With
+  no songs it rotates confirmed players in sign-up order. Advancing stores only the pool
+  id or round number in this tab, never names, and changes no sign-ups or votes. The host attaches published takes of the night
   (`event_takes`); insiders stream them through `…/takes/{rid}/audio` while attached and still a
   published take.
 - **Following** (`band_follows`) is private: the band never sees who. Its lids see the total (§7.0.5, *The owner's own numbers*, built U29), nobody else any count.
@@ -563,7 +588,11 @@ and queries), `store/lineup.go` (pure), `server/social.go` (routes, listed at it
   someone else (waitlist → going, approved, removed); an event I answered moved (day, part,
   time) or was cancelled or deleted (band name and day are kept on the notice); a pending signup
   for the host band. Weekly: *Deze week in de scene*, made on the first notice count after Monday
-  00:00 with the new aanhang/hub events of followed bands. The app has no quiet-hours setting;
+  00:00 with the new aanhang/hub events of followed bands. Following a recurring jam is
+  independent of following the band. It replaces that series in the band digest with one
+  in-app question per person and series in weeks with a visible, confirmed, unanswered jam.
+  The first count that week picks the earliest remaining date. Both the bell and its count
+  recheck visibility, blocks, attendance and the follow. The app has no quiet-hours setting;
   the digest is in-app and made while the person has the app open (never a browser
   notification, §10.8; a moved or cancelled event and a pending signup can be).
 - **Tiers.** Aanhang may call the agenda, Volgen, the event page and their own RSVP
@@ -1682,6 +1711,27 @@ words, and fails if any response contains one.
 **Café.** Every musician automatically belongs to one national forum. The account can mute its unread dot, digest and notifications without leaving. Migration 0148 pins the read-only rules and the introduction topic. Regions belong on topics. An admin can transfer an existing regional conversation to a locked topic in the Café, keeping message and conversation ids.
 
 
+**A newcomer's first post.** A personal message in a forum conversation
+during probation carries only a `new_here` flag. The first such message
+can notify the account's inviter. The first topic schedules a single
+`plein_held` check in the same transaction. After 24 hours the forum sweep
+checks for a visible reply by another person and resolves the current
+moderators of that forum (including administrators for the Café).
+Prompts use account reply notices, marked `first-post` or `unanswered`.
+They respect quiet hours, blocks, mutes and the current conversation
+audience. The bell, push and mail carry no excerpt or topic title.
+Removing the post, losing access or answering a pending question also
+retires the corresponding prompt.
+
+**Forum news.** The signed-in pleinen response also returns a personal list of unread topics.
+It contains title, author label, time and routing IDs, never a post body or follower list.
+Only a musician who can read that plein receives an item. Following a topic works
+independently of joining its plein. A reply is new after the account's read mark.
+A Café opening post is new even without a follow, unless the reader opted out
+or muted the Café. A later reply by itself does not surface that post again.
+The Inbox and Voor jou use these same items. Opening the conversation in
+the Scene updates the existing account read mark.
+
 Pleinen are the scene's channels, for signed-in people only (SOCIAL.md §6). A plein is a `pleinen` row (migration 0035) with its
 own `spaces` row (no `space_bands`) and one channel conversation in it; the
 store reads that conversation as scope `plein` (`ScopePlein`, `Conv.Plein`),
@@ -1751,12 +1801,23 @@ live sync, cards) is Overleg's, with the rules below on top.
   `@everyone`, `@here` are refused (400 `everyone`). Slow mode: 0, 30 s,
   2 min, 10 min or 1 h between two posts of one account, moderators exempt
   (429 `slow`, `wait`).
-- **Moderation:** moderators hide a message with a reason (`POST
-  …/messages/{msg}/hide`); its author still sees the text and "Verborgen door
-  een moderator: reden", everyone else only that line; replies quote nothing.
-  Hide, show again, slow mode, moderators, creation and decisions go to
-  `plein_log` (with a snapshot of a hidden message), shown to moderators
-  (*Logboek*) and in /beheer. *Melden* sits in the message menu
+- **Topic moderation.** `PUT /api/topics/{id}/moderation` accepts one action
+  and a reason. The server checks the displayed title, plein, pin and lock
+  against the current row. A move requires moderation of both open pleinen.
+  Both log the move. The conversation keeps its ID, replies, followers, lock
+  and read marks and drops its pin. Up to three topics can stay pinned,
+  including the two protected Café guides. A lock with a matching log entry
+  can be lifted. Imported archives remain read-only.
+- **Moderation.** Moderators hide a message with a reason (`POST
+  …/messages/{msg}/hide`). Its author sees the text, moderator and reason
+  and can send an appeal through *Bezwaar maken*. Only the reference and the
+  author's explanation go to the admin problem inbox. Others see an anonymous
+  stub. Replies quote nothing. *Logboek* (`GET /api/pleinen/{id}/moderation`)
+  shows readers the moderator, time, action and disclosed reason. Reasons
+  entered before the disclosure stay private. The reader projection excludes
+  reporters, rejected posts and snapshots. Only moderators (*Beheerlogboek*)
+  and /beheer get the original `plein_log` with snapshots.
+  *Melden* sits in the topic and message menus
   (report.ts, as in every conversation; also for a post made as the band).
   A plein moderator's hide (`hidden_at`) differs from beheer's after a
   report (`mod_hidden`, §10.5: nobody sees the text, JSON `moderated`).

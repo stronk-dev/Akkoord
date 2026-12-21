@@ -113,7 +113,10 @@ try {
   await key('v');
   await reduce(true);
   await art('bars');
-  await A.ev("npRate.value='0.75';npRate.dispatchEvent(new Event('change',{bubbles:true}))");
+  await A.click('#playerFull [data-pitch]');
+  await A.click('#pitchDialog [data-tm-rate="0.75"]');
+  await A.click('#pitchDialog [data-close-pitch]');
+  check(await A.until(`return playerFull.open && npRate.value==='0.75'`), 'the sheet adjusts the full-screen transport in place');
   await A.type('#npVol .vc-r', '65');
   await A.click('#npVol .vc-b');
   const B = await A.newTab();

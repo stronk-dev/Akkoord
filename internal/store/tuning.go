@@ -9,10 +9,12 @@ import (
 // Tuning is the correction that applies to all variants of this audio.
 // A personal semitone offset is a device preference and never sent here.
 type Tuning struct {
-	AudioRev int64 `json:"audio_rev"`
-	Rev      int64 `json:"rev"`
-	Cents    int   `json:"cents"`
-	Writable bool  `json:"writable"`
+	AudioRev int64  `json:"audio_rev"`
+	Rev      int64  `json:"rev"`
+	Cents    int    `json:"cents"`
+	Writable bool   `json:"writable"`
+	Author   string `json:"author,omitempty"`
+	Updated  int64  `json:"updated,omitempty"`
 }
 
 const tuneEditor = `(r.uploaded_by=?2 OR EXISTS (
@@ -24,10 +26,11 @@ const tuneVisible = `r.workspace_id=?1 AND r.id=?3 AND r.parent_id IS NULL AND r
 
 func (s *Store) RecordingTuning(ctx context.Context, m Member, id int64) (Tuning, error) {
 	var t Tuning
-	err := s.DB.QueryRowContext(ctx, `SELECT r.audio_rev,coalesce(t.rev,0),coalesce(t.cents,0),`+tuneEditor+`
+	err := s.DB.QueryRowContext(ctx, `SELECT r.audio_rev,coalesce(t.rev,0),coalesce(t.cents,0),`+tuneEditor+`,coalesce(u.display_name,''),coalesce(t.created_at,0)
 		FROM recordings r LEFT JOIN recording_tuning t ON t.recording_id=r.id AND t.audio_rev=r.audio_rev
+		LEFT JOIN members u ON u.id=t.author_id AND u.workspace_id=r.workspace_id
 		WHERE `+tuneVisible+` ORDER BY t.rev DESC LIMIT 1`, m.Workspace.ID, m.ID, id).
-		Scan(&t.AudioRev, &t.Rev, &t.Cents, &t.Writable)
+		Scan(&t.AudioRev, &t.Rev, &t.Cents, &t.Writable, &t.Author, &t.Updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Tuning{}, ErrNotFound
 	}
