@@ -430,8 +430,20 @@ func (s *server) getCard(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out := map[string]any{"card": c, "bands": bands, "samples": s.sampleOptions(r.Context(), m.Account), "steps": store.LevelSteps}
-	if s.recDir != "" { // own recordings (cardrec.go, U71)
+	if s.recDir != "" && r.URL.Query().Get("library") != "1" {
+		// Old cards assume every id in the picker belongs to /me/opnames.
 		out["own"] = s.cardRecsOut(r.Context(), m.Account)
+	} else if s.recDir != "" {
+		recs, err := s.personalRecordings(r.Context(), m.Account, c)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		choices := make([]map[string]any, 0, len(recs))
+		for _, x := range recs {
+			choices = append(choices, map[string]any{"id": x.ID, "name": x.Name, "upload": x.Upload, "shareable": x.Shareable, "day": x.Day, "audio": x.Audio})
+		}
+		out["own"] = map[string]any{"recordings": choices}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -524,6 +536,13 @@ func (s *server) putCard(w http.ResponseWriter, r *http.Request) {
 		}
 		if !ok {
 			writeErr(w, http.StatusBadRequest, "not a release of a band on the card")
+			return
+		}
+	}
+	if req.SampleOwn != 0 {
+		rec, err := s.st.OwnRecordingOf(r.Context(), m.Account, req.SampleOwn)
+		if req.Sample != 0 || req.SampleRec != 0 || err != nil || !cardShareable(detachedSample(rec, m.Account)) {
+			writeErr(w, http.StatusBadRequest, "not a shareable personal recording")
 			return
 		}
 	}

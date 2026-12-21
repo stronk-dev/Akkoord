@@ -151,8 +151,8 @@ func (s *server) overzicht(w http.ResponseWriter, r *http.Request) {
 	if n, p, err := s.st.AccountStorage(ctx, me.Account); err == nil && n > 0 {
 		out.Storage = &ovStorage{n, p}
 	}
-	// Without a band you play in, the place is always there (empty too): yours, and where to add one.
-	if o, err := s.st.OwnTotals(ctx, me.Account); err == nil && (o.Recordings+o.Media > 0 || len(full) == 0) {
+	// Every account needs an entry point for its first upload.
+	if o, err := s.st.OwnTotals(ctx, me.Account); err == nil && (o.Recordings+o.Media > 0 || len(full) == 0 || s.recDir != "") {
 		out.Own = &o
 	}
 

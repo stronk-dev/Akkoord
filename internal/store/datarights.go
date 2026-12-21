@@ -267,6 +267,10 @@ func (s *Store) myCard(ctx context.Context, acct int64) (map[string]any, error) 
 		if s.DB.QueryRowContext(ctx, `SELECT r.title, coalesce(w.name, '') FROM releases r LEFT JOIN workspaces w ON w.id = r.workspace_id WHERE r.id = ?`, c.Sample).Scan(&title, &band) == nil {
 			sample = map[string]any{"kind": "release", "id": c.Sample, "title": title, "band": band}
 		}
+	} else if c.SampleOwn != 0 {
+		if rec, err := s.OwnRecordingOf(ctx, acct, c.SampleOwn); err == nil {
+			sample = map[string]any{"kind": "opname_zonder_band", "id": rec.ID, "name": rec.Name}
+		}
 	} else if c.SampleRec != 0 {
 		var name string
 		if s.DB.QueryRowContext(ctx, `SELECT name FROM card_recordings WHERE id = ? AND account_id = ?`, c.SampleRec, acct).Scan(&name) == nil {
