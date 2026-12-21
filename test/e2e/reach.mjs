@@ -309,7 +309,30 @@ async function best(p, j, vp, from, tag) {
   return win;
 }
 
+// Reproduce a fast first tap while secondary data is still on its way.
+// The home path holds the real response until the marked step. Direct
+// entries exercise the normal request order at the same two widths.
+async function holdResponse(p, path) {
+  await p.ev(`const original=window.fetch;
+    let resume, matched=0;
+    const gate=new Promise(resolve=>{resume=resolve});
+    window.fetch=async (input,init)=>{
+      const hold=new URL(input.url||input,location.href).pathname===${JSON.stringify(path)}&&(init?.method||'GET')==='GET';
+      if(hold)matched++;
+      const response=await original(input,init);
+      if(hold)await gate;
+      return response;
+    };
+    window.releaseReachResponse=()=>{
+      window.fetch=original;
+      delete window.releaseReachResponse;
+      resume();
+      return matched;
+    }`);
+}
+
 async function arrive(p, j, vp, from, tag, all) {
+  let pending = tag.startsWith('start') && j.holdResponse;
   const out = { from:from.startsWith('/geheim/')?'/geheim/…':from, steps: [], taps: 0, momentTaps: 0, ok: false };
   try {
     await p.size(vp[0], vp[1]);
@@ -317,13 +340,19 @@ async function arrive(p, j, vp, from, tag, all) {
     if (j.prep) await j.prep(p);
     await open(p, from);
     if(j.afterOpen)await j.afterOpen(p);
+    if(pending) await holdResponse(p, pending);
     const steps = all.filter(s => !s.vp || s.vp === vp[0]);
     for (const s of steps) {
       const r = await runStep(p, s, vp);
       out.steps.push(r);
       if (!r.ok) { out.error = `step ${out.steps.length}: ${r.error}`; if (r.seen) out.seen = r.seen; break }
       countStep(out, s, r);
+      if (pending && s.releaseResponse) {
+        if (!await p.ev('return window.releaseReachResponse()')) throw Error('missing delayed request: '+pending);
+        pending = null;
+      }
     }
+    if (!out.error && pending) throw Error('missing release step for '+pending);
     if (!out.error) {
       const g = await locate(p, j.goal, 6000);
       if (!g) {
@@ -353,6 +382,7 @@ async function arrive(p, j, vp, from, tag, all) {
     out.shot = `${j.id}-${tag}-${vp[0]}-error.png`;
     await p.shot(`${OUT}/${out.shot}`).catch(() => { delete out.shot });
   } finally {
+    if (pending) await p.ev(`window.releaseReachResponse?.()`).catch(()=>{});
     if (j.cleanup) await j.cleanup(p);
     if (j.darkTheme) await p.send('Emulation.setEmulatedMedia', { features:[] });
   }

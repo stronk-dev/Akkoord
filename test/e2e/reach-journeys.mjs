@@ -150,7 +150,7 @@ export const JOURNEYS = c => {
   const bassLine = [ctx({t:'In de avond',sel:'#pages .ak-ly'}),menu('Tab hieronder'),tap('#tabEdit .tgpad [data-k="3"]')];
   const fixFret = [tap('#pages .ak-sf[data-fret-row="12"][data-col="3"]'),tap('#tabEdit.tgfix [data-k="5"]')];
   const addTab=[tap('#edTab',{vp:1440}),tap('#edAdd',{vp:390}),sheetItem('^Tab$',{vp:390})];
-  const horns = [ctx({t:'In de avond',sel:'#pages .ak-ly'}),menu('Tab hieronder'),tap('#tabEdit .tgpad [data-k="F#"]')];
+  const horns = [ctx({t:'In de avond',sel:`#vSongs[data-sheet-key="b${c.ids.blazerstraat}:0"] #pages .ak-ly`}),{...menu('Tab hieronder'),releaseResponse:true},tap('#tabEdit .tgpad [data-k="F#"]')];
   const partsMenu=[tap('#edFold',{vp:1440}),tap('#edMore',{vp:390}),sheetItem('^Partijen$',{vp:390})];
   const labelParts=[...partsMenu,menu('Tabs zonder partij labelen')];
   const undoFold=[{op:'replace',spec:'#src',text:{from:'De boot vaart uit',to:'De vloot vaart uit'}},...partsMenu,menu('Alles open'),{op:'undo',spec:'#src'}];
@@ -685,6 +685,7 @@ export const JOURNEYS = c => {
       goal:'#tabEdit.tgfix [data-a=ok]:enabled'}),
     J('lid-blazers-raster','lid','rare','desk','Write an alto sax note directly in the bar grid',{
       moment:'desk',hands:'both',eyes:'screen',noise:'quiet',momentBudget:4,home:'Song → line menu → Tab hieronder → note → Klaar',prep:c.sheetShown,act:true,
+      holdResponse:`/api/songroles/${c.ids.blazerstraat}`,
       steps:[...songs,T('Blazerstraat',{sel:'[data-k]'}),...horns],
       trigger:{kind:'the open song',path:`/liedjes/${c.ids.blazerstraat}`,steps:horns},
       goal:'#tabEdit:has(.tgx.on span):not(:has(#tgStrings)) [data-a=ok]:enabled'}),
@@ -822,9 +823,10 @@ export const JOURNEYS = c => {
     J('lid-chord-look', 'lid', 'weekly', 'phone', 'Look up the grip in this section with the guitar in hand', {
       moment:'one-hand', hands:'one', eyes:'chart', noise:'rehearsal', momentBudget:1,
       home:'Liedje → tap the chord on the sheet', prep:c.sheetShown,
-      steps:[...songs,T('Zes snaren',{sel:'[data-k]'})].map(step=>({...step,pre:true})).concat(tap('#pages:has([data-showparts]) .ak-c[data-c="D"]')),
+      holdResponse:`/api/songroles/${c.ids.zessnaren}`,
+      steps:[...songs,T('Zes snaren',{sel:'[data-k]'})].map(step=>({...step,pre:true})).concat(tap(`#vSongs[data-sheet-key="b${c.ids.zessnaren}:0"] #pages .ak-c[data-c="D"]`,{releaseResponse:true})),
       trigger:{kind:'the open song',path:`/liedjes/${c.ids.zessnaren}`, steps:[tap('#pages:has([data-showparts]) .ak-c[data-c="D"]')]},
-      goal:'#inspB #chordLook svg' }),
+      goal:'body:has(#pages [data-showparts]) #inspB #chordLook svg' }),
     J('lid-grip-section', 'lid', 'monthly', 'phone', 'Choose a grip for just the section being played, directly from the sheet', {
       moment:'one-hand', hands:'one', eyes:'chart', noise:'rehearsal', momentBudget:2,
       home:'Liedje → akkoord → Alleen in deze sectie', prep:c.sheetShown, act:true,
@@ -913,7 +915,8 @@ export const JOURNEYS = c => {
       steps:[nav('scene'),tap('#scTabs [data-tab=agenda]'),tap('#scAgenda [href="/scene/spelen/support"]'),tap(`#pkList [data-post="${c.supportCall}"]`)],
       trigger:{kind:'the call in a saved search notice',path:`/scene/prikbord/${c.supportCall}`,steps:[]},goal:'#pkReactForm textarea' }),
     J('inv-wilspelen', 'invaller', 'once', 'phone', 'Offer to play a session without publishing my name', { moment:'glance', hands:'one', eyes:'glance', noise:'ambient', momentBudget:4, home:'Scene → Spelen → Wil spelen → Plaatsen',
-      steps:[nav('scene'),tap('#scTabs [data-tab=agenda]'),tap('#scAgenda [href="/scene/spelen/wil-spelen"]'),tap('#pkPlace')],
+      holdResponse:'/api/prikbord',
+      steps:[nav('scene'),tap('#scTabs [data-tab=agenda]'),tap('#scAgenda [href="/scene/spelen/wil-spelen"]'),tap('#pkPlace',{releaseResponse:true})],
       trigger:{kind:'Wil spelen in Spelen',path:'/scene/spelen/wil-spelen',steps:[tap('#pkPlace')]},goal:'#pkForm:has(#pkSubmit:enabled) input[name=commit][value=sessie]' }),
     J('lid-event-names', 'lid', 'monthly', 'phone', 'See who is playing at the jam', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Scene → Spelen → Wie komt er',
       steps: [nav('scene'), tap('#scTabs [data-tab=agenda]'), tap(`#scList [data-ev="${c.demo.jam}"]`)], goal: '#scPeople .scpill' }),
