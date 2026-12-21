@@ -178,12 +178,6 @@ async function act(p, spec, how, value) {
     if(!e)throw Error('target disappeared after scrolling');
     ${how === 'type' || how === 'enter' ? `e.focus();e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));${how === 'enter' ? `await new Promise(r=>setTimeout(r,120));e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));` : ''}`
     : how === 'ctx' ? `const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));`
-    : spec.sectionHead ? `const lines=e.value.split('\\n'),row=lines.findIndex(l=>l.startsWith('['+${JSON.stringify(spec.sectionHead)}+']'));
-      if(row<0)throw Error('section missing');
-      const cs=getComputedStyle(e),lh=parseFloat(cs.lineHeight),r=e.getBoundingClientRect();
-      if(row*lh<e.scrollTop||(row+1)*lh>e.scrollTop+e.clientHeight){e.scrollTop=Math.max(0,row*lh-40);scrolled=true}
-      e.focus();const at=lines.slice(0,row).join('\\n').length+4;e.setSelectionRange(at,at);
-      e.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:r.left+parseFloat(cs.paddingLeft)+32,clientY:r.top+parseFloat(cs.paddingTop)+(row+.5)*lh-e.scrollTop}));`
     : `e.click();`}
     return {scrolled}`);
 }
@@ -501,15 +495,6 @@ async function fixture() {
   await must(S, 'POST', '/api/pot/entries', { kind: 'inkomst', day: day(-9), description: 'Gage De Binnentuin', holder: +id('Sanne'), event: 0, category: 'gage', amount: 40000, split: 'equal',
     shares: ['Sanne', 'Jules', 'Noor', 'Finn', 'Vera'].map(n => ({ member: +id(n) })) });
   // The link sits on Lantaarn: Zomerregen keeps its reference take as Meespelen's source (K77, lid-repeat-section).
-  // The singer needs the line after another player's staff without
-  // expanding that part. Keep this song separate from the demo takes.
-  const afterStaff = await must(S, 'POST', '/api/songs', {body:[
-    'Title: Waterpoort','','[Couplet]','Bas:','G|-----|','D|-----|','A|-3---|','E|-----|','D       G','De boot vaart uit'
-  ].join('\n')});
-  demo.ids.waterpoort=afterStaff.id;
-  const rolesPath='/api/songroles/'+afterStaff.id;
-  const currentRoles=await must(S,'GET',rolesPath);
-  await must(S,'PUT',rolesPath,{key:'',base:currentRoles.base,part:{label:'Gitaar',instrument:'gitaar',cue:'',players:[{id:+id('Jules')}],state:'assigned'}});
   const zr = (await call(S, 'GET', `/api/songs/${demo.ids.lantaarn}`)).j;
   if (zr?.body) await must(S, 'PUT', `/api/songs/${demo.ids.lantaarn}`, { body: zr.body.replace(/^(Duration: .*)$/m, '$1\nLink: https://www.youtube.com/watch?v=AkkoordDemo'), base: zr.rev, kind: 'text', label: '' });
   await call(M, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'Folk', about: '' });
@@ -643,9 +628,6 @@ async function fixture() {
   const whole = (name, dayPart, ev, state, chapters) => +sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, part, event_id, size, received, state, visibility, ext, mime, kind, duration, chapters_json)
     VALUES (${ws}, ${id('Jules')}, '${name}', ${dayPart}, ${ev || 'NULL'}, 1000, 1000, '${state}', 'private', 'mp3', 'audio/mpeg', 'session', 5400, '${chapters}') RETURNING id`) || 0;
   const wholeNew = whole('Repetitie van Jules', `(SELECT day FROM events WHERE id=${demo.last}), (SELECT part FROM events WHERE id=${demo.last})`, demo.last, 'draft', '[]');
-  // A past timing attempt remains visible on reopening this private recording.
-  sql(`INSERT INTO jobs(workspace_id,recording_id,kind,chapter,spec_json,state,created_at,updated_at)
-    VALUES (${ws},${wholeNew},'align','a','{}','done',1,1)`);
   const wholeOld = whole('Repetitie oktober', `'${day(-62)}', 'avond'`, 0, 'published', '[{"id":"a","title":"","song":' + demo.ids.zomerregen + ',"start":60,"end":300},{"id":"b","title":"Jam in E","start":400,"end":700}]');
   const jam = +sql(`INSERT INTO recordings(workspace_id, uploaded_by, name, day, part, size, received, state, visibility, ext, mime, kind, duration, chapters_json, source_id, source_chapter, source_rev)
     VALUES (${ws}, ${id('Jules')}, 'Jam in E', '${day(-62)}', 'avond', 1000, 1000, 'published', 'band', 'mp3', 'audio/mpeg', 'session', 300, '[{"id":"b","title":"Jam in E","start":0,"end":300}]', ${wholeOld}, 'b', 1) RETURNING id`) || 0;

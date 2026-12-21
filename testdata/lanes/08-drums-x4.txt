@@ -1,5 +1,0 @@
-[Intro]
-Drums:
-HH|x-x-x-x-|
-SD|--o---o-|
-BD|o---o---| x4

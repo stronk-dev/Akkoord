@@ -2,7 +2,6 @@
 // controls share one status and one dialog. Nothing is shown without a worker
 // (previously completed parts still play).
 import { api, app, bp, esc, full, modal, on, owner, settings, toast } from './core.ts';
-import { partsStep } from './work.ts';
 import { icon } from './icons.ts';
 import { onLive, onLiveOpen } from './live.ts';
 import * as P from './recplayer.ts';
@@ -13,8 +12,6 @@ interface Status {
   reason?: 'plan'|'server'|'quota'; progress: number; available: boolean; retry: boolean; request?: boolean; model?: string; bytes?: number; gen?: number;
 }
 const states = new Map<number, Status>();
-let progressChanged: (id: number) => void = () => {};
-export const partsProgress = (id: number) => allowed() ? partsStep(states.get(id)) : undefined;
 const pending = new Map<number, symbol>();
 const path = (id: number) => `/api/recordings/${id}/parts`;
 const allowed = () => !!app.me && full();
@@ -83,7 +80,6 @@ async function refresh(id: number) {
     if (known || P.partPreset() !== 'all') reset(id, true);
   }
   update();
-  progressChanged(id);
 }
 function reset(id: number, revoked = false) {
   if (P.playing()?.id !== id) return;
@@ -191,14 +187,13 @@ function draw(box: HTMLDialogElement) {
   }
 }
 
-export function initParts(ensure: (id: number) => boolean, changed: (id: number) => void) {
-  progressChanged = changed;
+export function initParts(ensure: (id: number) => boolean) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
   document.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-parts-open],[data-parts-retry],[data-parts-request]');
-    const slot = b?.closest<HTMLElement>('[data-parts-id],[data-parts-for]');
+    const slot = b?.closest<HTMLElement>('[data-parts-id]');
     if (!allowed() || !slot || !b) return;
-    const id = Number(slot.dataset.partsId ?? slot.dataset.partsFor);
+    const id = Number(slot.dataset.partsId);
     const request = b.hasAttribute('data-parts-request');
     if (request || b.hasAttribute('data-parts-retry')) {
       const who = owner();
@@ -245,7 +240,7 @@ export function initParts(ensure: (id: number) => boolean, changed: (id: number)
         // A replacement may be processed while the previous set is still usable.
         if (states.get(id)?.state === 'ready') return;
         states.set(id, { available: true, retry: false, state, progress });
-        update(); progressChanged(id);
+        update();
       } else void refresh(id);
     }
     if (e.type === 'changed') {
