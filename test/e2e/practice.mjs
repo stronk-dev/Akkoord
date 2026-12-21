@@ -121,7 +121,7 @@ try {
     'without a reference, a visible metronome choice and no automatic recording');
   await A.click('#recNow.np-along [data-a=close]');
   await A.go('/oefenen');
-  // Klaar voor: a ring per upcoming gig, only my own ticks; the first beside Oefenronde.
+  // Afgevinkt voor: a ring per upcoming gig, only my own ticks; the first beside Oefenronde.
   check(await A.until(`const g=[...document.querySelectorAll('#prReady .prGig')];return g.length===2&&/^Jij: 0 van 1 afgevinkt voor /.test(g[0].querySelector('.prGigT b').textContent)&&/setlijst Kerst/.test(g[0].textContent)&&!!g[0].querySelector('#prStart')&&/^Jij: 0 van 1 afgevinkt voor /.test(g[1].querySelector('.prGigT b').textContent)&&!g[1].querySelector('#prStart')`), 'two gigs, two rings: Jij: 0 van 1 afgevinkt, Oefenronde beside the first',
     await A.ev(`return document.getElementById('prReady')?.innerText`));
   // Use the physical centres of the marks. A programmatic click would miss
@@ -143,10 +143,10 @@ try {
   check(await A.until(`const li=document.querySelector('#prReady .prGig.first .prReadyL:not([hidden]) li');return li&&li.dataset.state==='werk'&&/op je werklijst/.test(li.textContent)&&!li.querySelector('[data-tickready]')`), 'the ring opens its songs: Wissel is on my werklijst');
   await A.click('#prReady .prGig:not(.first) [data-ring]');
   await A.click(`#prReady [data-tickready="${derde.id}"]`);
-  check(await A.until(`const g=document.querySelectorAll('#prReady .prGig')[1];return g&&/^Jij: 1 van 1 afgevinkt voor /.test(g.querySelector('.prGigT b').textContent)&&g.querySelector('li[data-state=klaar]')`), 'Afvinken on a song: Jij: 1 van 1 afgevinkt, and it is under Klaar on the werklijst',
+  check(await A.until(`const g=document.querySelectorAll('#prReady .prGig')[1];return g&&/^Jij: 1 van 1 afgevinkt voor /.test(g.querySelector('.prGigT b').textContent)&&g.querySelector('li[data-state=klaar]')`), 'Afvinken on a song: Jij: 1 van 1 afgevinkt, and it is under Afgevinkt on the werklijst',
     await A.ev(`return document.getElementById('prReady')?.innerText`));
   check(await A.ev(`return /Derde/.test(document.querySelector('#prDone')?.textContent)`), 'the tick is a done item of my own');
-  check(await A.until(`return /Derde afgevinkt\\. Het staat onder Klaar in je lijst/.test(document.getElementById('toast')?.textContent||'')`), 'the ring says where the tick went, not silently',
+  check(await A.until(`return /Derde afgevinkt\\. Je vindt het onder Afgevinkt in je lijst/.test(document.getElementById('toast')?.textContent||'')`), 'the ring says where the tick went, not silently',
     await A.ev(`return document.getElementById('toast')?.textContent`));
   check(await A.ev(`return document.querySelectorAll('#prMaten [aria-current=date] svg ellipse').length===1 &&
     document.querySelector('#prMaten svg[role=img]').getAttribute('aria-label').includes('1 dag geoefend, 1 keer afgevinkt')`),
@@ -178,9 +178,9 @@ try {
   check(await A.until(`const d=document.querySelector('#prDone[open]');
     return d && d.querySelector('summary')===document.activeElement && !d.querySelector('[data-om-log]').hidden &&
     d.querySelector('li:not([hidden])').dataset.day===document.querySelector('#prMaten [data-om-log]').dataset.omLog`),
-    'the note opens Klaar at the selected date and moves focus there');
+    'the note opens Afgevinkt at the selected date and moves focus there');
   await A.click('#prDone [data-om-log]');
-  check(await A.text('#prDone summary')==='Klaar (1)', 'Alle dagen clears the day filter');
+  check(await A.text('#prDone summary')==='Afgevinkt (1)', 'Alle dagen clears the day filter');
   // While the tick is still present, the other member has only rests.
   const B = await newPage(BASE);
   await B.join(INV2, 'Bas');
@@ -189,10 +189,10 @@ try {
     !document.querySelector('#prMaten [data-om-log],#prDone')`), 'a second member sees no trace of the tick');
   await A.send('Page.bringToFront');
   await A.size(1280, 800);
-  // Delete that tick again where it lives (under Klaar: two clicks), so the rest starts as before.
+  // Delete that tick again where it lives (under Afgevinkt: two clicks), so the rest starts as before.
   const derdeDone = `#prDone li:has(a[href^="/liedjes/${derde.id}?"]) [data-del]`;
   await A.click(derdeDone); await A.click(derdeDone);
-  check(await A.until(`return !document.querySelector('#prDone')&&document.querySelectorAll('#prWork li').length===2`), 'the tick deleted under Klaar',
+  check(await A.until(`return !document.querySelector('#prDone')&&document.querySelectorAll('#prWork li').length===2`), 'the tick deleted under Afgevinkt',
     JSON.stringify([await A.ev(`return [document.querySelector('#prDone')?.innerHTML.slice(0,400), document.getElementById('toast')?.textContent, localStorage.length && Object.keys(localStorage).filter(k=>/work|practi/i.test(k)).map(k=>k+'='+localStorage[k].slice(0,200))]`), (await import('./cdp.mjs')).errors]).replace(/\n/g, ' '));
 
   // Move the Couplet up; the order is kept.
@@ -218,10 +218,10 @@ try {
   await A.size(1280, 800);
   if (process.env.SHOT_DIR) for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) { await A.size(w, h); await sleep(300); await A.shot(`${process.env.SHOT_DIR}/oefenen-${w}.png`) } if (process.env.SHOT_DIR) await A.size(1280, 800);
 
-  // Tick off the Couplet: it moves to Klaar with a date; reopen brings it back at the end.
+  // Tick off the Couplet: it moves to Afgevinkt with a date; reopen brings it back at the end.
   await A.click('#prWork li:nth-child(1) [data-done]');
-  check(await A.until(`return document.querySelectorAll('#prWork li').length===2 && /Klaar \\(1\\)/.test(document.querySelector('#prDone summary')?.textContent)`), 'ticked: in Klaar');
-  check(await A.ev(`return /Couplet/.test(document.querySelector('#prDone li').textContent) && document.querySelector('#prDone li .small').textContent.length>3`), 'Klaar shows the item and its date');
+  check(await A.until(`return document.querySelectorAll('#prWork li').length===2 && /Afgevinkt \\(1\\)/.test(document.querySelector('#prDone summary')?.textContent)`), 'ticked: in Afgevinkt');
+  check(await A.ev(`return /Couplet/.test(document.querySelector('#prDone li').textContent) && document.querySelector('#prDone li .small').textContent.length>3`), 'Afgevinkt shows the item and its date');
   await A.click('#prDone [data-reopen]');
   l = await A.until(`return document.querySelectorAll('#prWork li').length===3 && !document.getElementById('prDone') && 1`) && await list();
   check(l && l[2].startsWith('Wissel|Couplet'), 'reopened: back at the end', l);

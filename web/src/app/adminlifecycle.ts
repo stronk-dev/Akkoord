@@ -3,6 +3,7 @@
 // giving the server to someone else, and stopping it properly. Every step
 // has a CLI twin (akkoord admin handover-check, export-settings, handover,
 // shutdown).
+import { t as labelText } from './i18n.ts';
 import { esc, arm, toast, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { link } from './adminlists.ts';
@@ -120,7 +121,7 @@ export async function drawLifecycle(body: HTMLElement, adm: Adm, saved: Saved, d
     const fin = val('final'), ro = val('readonly'), w = $in(body, '#admShutdownWarn');
     const days = fin ? Math.round((Date.parse(fin) - Date.parse(today)) / 86_400_000) : Infinity;
     w.textContent = ro && fin && fin < ro ? 'De laatste dag moet op of na de eerste dag van alleen-lezen liggen.'
-      : days < promise ? `Dat is minder dan ${Math.round(promise / 30)} maanden. In Onze afspraken staat standaard dat bands het minstens 3 maanden van tevoren horen; pas die tekst aan als je iets anders afsprak.` : '';
+      : days < promise ? labelText('runband.notice',{n:Math.round(promise / 30)}) : '';
     w.hidden = !w.textContent;
   };
   f.oninput = warn;

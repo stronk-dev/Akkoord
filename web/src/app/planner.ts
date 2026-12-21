@@ -162,7 +162,7 @@ const CSS = `
 .pp.ok[data-mine] .pn{color:#fff}.pp[data-mine=""] .pn{font-weight:400;color:var(--mut)}
 .pp:not(.ok):hover{border-color:color-mix(in srgb,var(--sup) 45%,var(--line))}
 .pp:focus-visible{outline:2px solid var(--sup);outline-offset:1px;z-index:1}
-/* Rollen en rooster: one folded line at every width (U80). */
+/* Rollen en beschikbaarheid: one folded line at every width (U80). */
 .plrolesd>summary{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:36px;cursor:pointer;list-style:none;margin:2px 0}.plrolesd>summary::-webkit-details-marker{display:none}
 .plrolesd>summary::before{content:"";width:7px;height:7px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none}.plrolesd[open]>summary::before{transform:rotate(45deg)}
 .plrolesd>summary .ic{width:16px;height:16px;color:var(--mut)}
@@ -315,7 +315,7 @@ function drawHead() {
   $('plHead').innerHTML = `${agendaTabs('maand')}
     <div class="row plnav">
       <h2 id="plTitle">${esc(title)}</h2>
-      <div class="plconf"><button class="sm" data-a="range">${tr('firstday.range')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
+      <div class="plconf"><button class="sm" data-a="range">${tr('firstday.range')}</button><button class="sm${plan.my_stale ? ' pri' : ''}" data-a="confirmAll" data-tip="${esc(tr('firstday.myAvail'))} · ${esc(tr('agenda.stillAllTip'))}">${icon('check')} ${esc(tr('agenda.stillAll'))}</button>
         <span class="small" id="plConfAt">${plan.my_confirmed ? esc(tr('agenda.stillFresh', { when:ago(nowMs() - plan.my_confirmed * 1000) })) : tr('firstday.never')}</span></div>
       <span class="sp"></span>
       <button data-a="prev" aria-label="${esc(tr('firstday.prev'))}" data-tip="${esc(tr('firstday.prev'))}">${icon('left')}</button>
@@ -396,7 +396,7 @@ function notesHtml() {
     ${rest ? `<p class="small">${tr('firstday.otherChanges', { changes:tn('firstday.changed', rest) })}</p>` : ''}</details>` : '';
   const n = plan.my_stale;
   const st = n ? `<div class="plstale"><span>${icon('warn')} ${tn('firstday.stale', n, { weeks:Math.round(plan.stale_days / 7) })}</span>
-      <span class="row"><button class="pri" data-a="confirm" data-tip="${esc(tr('firstday.myAvailTip'))}">${tr('firstday.myAvail')}</button><button data-a="confirmMonth" data-tip="${esc(tr('firstday.monthTip'))}">${tr('firstday.monthOnly')}</button></span></div>` : '';
+      <span class="row"><button data-a="confirmMonth" data-tip="${esc(tr('firstday.monthTip'))}">${tr('firstday.monthOnly')}</button></span></div>` : '';
   return changes + st;
 }
 
@@ -1126,7 +1126,7 @@ export function initPlanner() {
     if (a === 'next') go(addMonths(month, 1));
     if (a === 'today') go(isoLocal(new Date()).slice(0, 7));
     if (a === 'seen') { e.preventDefault(); unseen = []; lastSeen = nowMs(); api('POST', '/api/planner/seen', undefined, true); drawAll() }
-    if (a === 'confirm' || a === 'confirmAll' || a === 'confirmMonth') confirmMine(a === 'confirmMonth');
+    if (a === 'confirmAll' || a === 'confirmMonth') confirmMine(a === 'confirmMonth');
     if (a === 'range') openAvailabilityRange(month === today().slice(0, 7) ? today() : month + '-01', me(), async () => {
       await load(); drawAll(); void askBadge(); void refreshTalk();
     });

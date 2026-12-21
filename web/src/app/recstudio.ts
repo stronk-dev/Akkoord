@@ -16,6 +16,7 @@
 // editor plays everything, skips included, unless "Speel zoals de band hoort"
 // is on. Saving, undo and the analysis stay with recordings.ts (the host).
 
+import { t as labelText } from './i18n.ts';
 import type { VerList } from './versions.ts';
 import { api, esc, owner, toast, load, store, onCtx, ctxMenu, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
@@ -268,7 +269,7 @@ function shell(): string {
       <span class="small re-state" id="reState"></span>
       <span class="sp"></span>
       <button class="sm" data-e="help" aria-label="Sneltoetsen" data-tip="Alle sneltoetsen (?)">?</button>
-      <button class="pri" data-e="done" data-tip="Klaar met bewerken: terug naar luisteren">${icon('check')} Klaar</button>
+      <button class="pri" data-e="done" data-tip="${labelText('runband.finishEdit')}">${icon('check')} ${labelText('runband.finish')}</button>
     </header>
     <div class="re-trans" role="toolbar" aria-label="Afspelen">
       <div class="rc-badge"></div>

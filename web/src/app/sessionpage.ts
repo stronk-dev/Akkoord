@@ -1,4 +1,5 @@
 // A section URL is a read destination. It never submits an edit or starts media.
+import { t as labelText } from './i18n.ts';
 import { $, api, app, esc, full, modal, on, owner, setSetting, tier, toast } from './core.ts';
 import { afspraakPath } from './afspraakpure.ts';
 import { nightKey, parseNight } from './mediapure.ts';
@@ -47,7 +48,7 @@ export function sessionHref(key:string,section:string) {
   if(ev&&(section==='afronden'||section==='gespeeld'||section==='kosten'))return afspraakPath(ev,'erna')+'#afronden';
   if(ev&&(section==='notities'||section==='agenda'))return afspraakPath(ev,'erna');
   if(ev&&section==='plan')return afspraakPath(ev);
-  return '/opnames/sessie/'+key+'?deel='+section;
+  return '/opnames/sessie/'+key+'?deel='+(section==='gespeeld'?'afronden':section);
 }
 export interface SessionGroups { key:string; plan?:string; groups?:string[] }
 // Plan tabs use the appointment. Album, recording edits, archive and review
@@ -118,7 +119,7 @@ async function fillChecklist(el:HTMLElement,key:string,night:string){
   if(!el.isConnected||owner()!==who||seq!==checkSeq)return;
   if(!found || (found.upcoming && found.row.day>isoLocal(new Date()))) {
     el.hidden=false;
-    el.innerHTML=`<div class="rnCheckH"><h3 id="rnCheckH">Afronden</h3></div><p class="small">${found?'De checklist verschijnt op de dag van de afspraak.':'De checklist kon niet worden geladen.'}</p>`;
+    el.innerHTML=`<div class="rnCheckH"><h3 id="rnCheckH">${labelText('runband.wrap')}</h3></div><p class="small">${found?'De checklist verschijnt op de dag van de afspraak.':'De checklist kon niet worden geladen.'}</p>`;
     checklistRows.delete(el);
     return;
   }
@@ -142,7 +143,7 @@ function drawChecklist(el: HTMLElement, key: string, night: string, r: SessionRo
     takes:`<button class="sm" data-judge-night="${esc(night)}">Beoordelen</button>`,
     gespeeld:'<button class="sm" data-check-play>Invullen</button>',
     opnames:`<a class="btn sm" href="${sessionHref(key,'opnames')}">Openen</a>`,
-    werklijst:`<div class="row"><a class="btn sm" href="/oefenen?lijst=1">Bekijken</a><button class="sm" data-reviewed aria-pressed="${!!review}">${review?'Heropenen':'Klaar'}</button></div>`,
+    werklijst:`<div class="row"><a class="btn sm" href="/oefenen?lijst=1">Bekijken</a><button class="sm" data-reviewed aria-pressed="${!!review}">${review?'Heropenen':labelText('context.done')}</button></div>`,
     notities:action||'<button class="sm" data-check-agenda>Bekijken</button>',
     kosten:`<button class="sm" data-check-cost>${r.costs||r.pot_costs?'Bekijken':'Toevoegen'}</button>`,
     gage:`<a class="btn sm" href="/band/pot?gage=${r.event}&amp;jaar=${r.day.slice(0,4)}">${r.fee?'Bekijken':'Invoeren'}</a>`,
@@ -150,7 +151,7 @@ function drawChecklist(el: HTMLElement, key: string, night: string, r: SessionRo
   };
   const items=eveningTasks({...r,open:[...open],agenda_open:agenda?.count??r.agenda_open});
   const total=items.filter(i=>!i.optional).length, left=items.filter(pending).length;
-  el.innerHTML=`<div class="rnCheckH"><h3 id="rnCheckH">Afronden</h3><span class="small">${left?`${total-left} van ${total} klaar`:'Alles klaar'}</span></div>
+  el.innerHTML=`<div class="rnCheckH"><h3 id="rnCheckH">${labelText('runband.wrap')}</h3><span class="small">${left?labelText('firstday.done',{done:total-left,total}):labelText('runband.all')}</span></div>
     <ul>${items.map(i=>`<li data-wrap="${i.task}" class="${i.optional?'opt':i.done?'done':'open'}">
       ${icon(i.done?'check':i.task==='media'?'camera':i.task==='gage'?'euro':'right')}<span>${esc(i.text)}</span>${i.done && (i.task==='takes'||i.task==='gespeeld')?'':act[i.task]??''}
     </li>`).join('')}</ul>`;

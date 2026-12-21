@@ -51,7 +51,7 @@ test('a cancelled appointment asks nothing', () => {
 });
 
 test('the agenda heading follows the phase', () => {
-  assert.equal(agendaTitle('voor'), 'Programma');
+  assert.equal(agendaTitle('voor'), 'Repetitieplan');
   assert.match(agendaTitle('dag'), /nu bezig/);
 });
 

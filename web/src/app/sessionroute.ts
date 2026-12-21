@@ -1,14 +1,17 @@
+import { t as labelText } from './i18n.ts';
+
 // Only reconstruct read routes from these fields. Never forward a URL,
 // a fragment, a free-text filter or a query that performs an action.
 const pages: Record<string,string> = {
   sessies:'Geweest', vandaag:'Vandaag', liedjes:'Liedjes', setlijsten:'Setlijsten', oefenen:'Oefenen', opnames:'Opnames',
-  band:'Band', 'band/statistiek':'Statistiek', 'band/podium':'Podium', 'band/podiumplan':'Podiumplan',
-  'band/leden':'Leden', 'band/bandpagina':'Bandpagina', 'band/leerlijst':'Leerlijst', 'band/afspraken':'Bandafspraken',
+  band:'Band', 'band/statistiek':'Statistiek', get 'band/podium'(){return labelText('bandtab.podium')}, get 'band/podiumplan'(){return labelText('bandtab.podium')},
+  'band/leden':'Leden', 'band/bandpagina':'Bandpagina', 'band/leerlijst':'Leerlijst', get 'band/afspraken'(){return labelText('bandset.rules')},
   'band/kroniek':'Kroniek', 'band/pot':'Bandpot',
   scene:'Scene', 'scene/prikbord':'Prikbord', 'scene/muzikanten':'Muzikanten', 'scene/bands':'Bands',
-  over:'Over Akkoord', afspraken:'Afspraken', nieuw:'Wat is er nieuw?',
+  over:'Over Akkoord', get afspraken(){return labelText('invite.age16Terms')}, nieuw:'Wat is er nieuw?',
 };
-const sessionPart = (s?:string|null) => s && ['agenda','plan','notities','kosten','gespeeld','opnames'].includes(s) ? s : undefined;
+// Keep the historical cue on the wire so an older screen can follow.
+const sessionPart = (s?:string|null) => s==='afronden' ? 'gespeeld' : s && ['agenda','plan','notities','kosten','gespeeld','opnames'].includes(s) ? s : undefined;
 const details:Record<string,string> = { planner:'Agenda', repetitie:'Repetitie', song:'Liedje',
   set:'Setlijst', slot:'Setlijst', grepen:'Grepen', recording:'Opname', night:'Sessie',
   album:'Album', post:'Prikbord', card:'Band', gig:'Scene' };
@@ -62,12 +65,14 @@ function recording(id:number,q:URLSearchParams):Destination{
 export function readPath(d:Destination): string|undefined {
   const {view,id,month,day,version,night,offset}=d;
   if (view==='sessies') return '/agenda/geweest';
+  if (view==='band/podium') return '/band/podiumplan';
   if (Object.hasOwn(pages,view)) return '/'+view;
-  const section=sessionPart(d.part)?'?deel='+d.part:'';
+  const part=sessionPart(d.part);
+  const section=part?'?deel='+(part==='gespeeld'?'afronden':part):'';
   switch(view){
     case 'planner':return '/planner'+(month?'/'+month:'')+(id?'?event='+id:day?'?dag='+day:'');
     // An evening opens its date page (K27): its plan by the date, the parts after it on Erna.
-    case 'repetitie':return '/afspraak/'+id+(sessionPart(d.part)&&d.part!=='plan'?'?fase=erna':'');
+    case 'repetitie':return '/afspraak/'+id+(part==='gespeeld'?'?fase=erna#afronden':part&&part!=='plan'?'?fase=erna':'');
     case 'grepen':return '/grepen'+(id?'?collectie='+id:'');
     case 'set':return '/setlijsten/'+id;
     case 'song':return '/liedjes/'+id+(version?'?versie='+version:'');

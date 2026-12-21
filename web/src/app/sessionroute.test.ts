@@ -18,6 +18,11 @@ test('band destinations round-trip through a closed read vocabulary',()=>{
   assert.equal(readPath(destination('/repetitie/9','?deel=secret')!),'/afspraak/9');
   assert.equal(readPath(destination('/repetitie/9','?deel=kosten')!),'/afspraak/9?fase=erna');
   assert.equal(readPath(destination('/liedjes/1','?invite=secret&sectie=Secret')!),'/liedjes/1');
+  assert.equal(readPath(destination('/band/podium','')!),'/band/podiumplan');
+  for(const key of ['afronden','gespeeld']){
+    assert.equal(readPath(destination('/opnames/sessie/n2026-12-17_avond_9','?deel='+key)!),'/afspraak/9?fase=erna#afronden');
+    assert.equal(readPath(destination('/opnames/sessie/n2026-12-17_avond_0','?deel='+key)!),'/opnames/sessie/n2026-12-17_avond_0?deel=afronden');
+  }
   // The old Sessies page and Opnames' Momenten tab are Agenda → Geweest: an old leader's cue lands there too.
   assert.equal(readPath(destination('/sessies','')!),'/agenda/geweest');
   assert.equal(readPath(destination('/opnames','?tab=momenten')!),'/agenda/geweest');

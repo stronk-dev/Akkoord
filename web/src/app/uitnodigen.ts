@@ -14,6 +14,7 @@
 // K54's joining sheet (secondway.ts openSecondWay('join')) asks for a second
 // way in: a synced passkey, the e-mail address, the 12 words.
 
+import { t as labelText } from './i18n.ts';
 import { $, api, app, esc, toast, copy, arm, mascot } from './core.ts';
 import { icon } from './icons.ts';
 import { loadRegions, regionOptions } from './regions.ts';
@@ -154,7 +155,7 @@ export async function musicianJoin(tok: string, info: Info, banner: Banner, leav
   async function go() {
     const name = $<HTMLInputElement>('mjName').value.trim();
     if (!name) { $('mjName').focus(); return }
-    if (!$<HTMLInputElement>('inbAgeBox').checked) { $('inbAgeBox').focus(); toast('Vink aan dat je 16 jaar of ouder bent (zie Onze afspraken).', 6000, 'shake'); return }
+    if (!$<HTMLInputElement>('inbAgeBox').checked) { $('inbAgeBox').focus(); toast(labelText('invite.age16Need'), 6000, 'shake'); return }
     if (sending) return;
     sending = true;
     const inst = $<HTMLSelectElement>('mjInst').value, region = $<HTMLSelectElement>('mjRegion').value;

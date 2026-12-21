@@ -1,10 +1,11 @@
-// Over Akkoord (/over), Onze afspraken (/afspraken) and Wat is nieuw (/nieuw):
+// Over Akkoord (/over), Huisregels van de server (/afspraken) and Wat is nieuw (/nieuw):
 // one page with tabs, readable signed out (docs/UX.md §4k). Also the bars that
 // /api/status drives: the server-wide message from /beheer (or deploy.sh), and
 // "Nieuwe versie beschikbaar" when the server serves another bundle than this
 // page loaded. And "Nieuw in Akkoord" once after an update with new entries in
 // web/changelog.json. Nothing here is fetched from anywhere but this server;
 // the Steun links are plain links.
+import { t as labelText } from './i18n.ts';
 import { $, api, app, esc, on, nav, type ApiRes } from './core.ts';
 import { icon } from './icons.ts';
 import { onLive, onLiveOpen } from './live.ts';
@@ -20,7 +21,7 @@ interface Status { version: string; build: string; news: string; notice?: Broadc
 const SEEN = 'akkoord.nieuw';             // the newest Wat is nieuw entry this device has seen
 const CLOSED = 'akkoord.notice.closed';    // the message (and end) the person closed
 const SD_CLOSED = 'akkoord.shutdown.closed'; // the shutdown bar the person closed (per phase and dates)
-const TITLES: Record<OverTab, string> = { over: 'Over Akkoord', afspraken: 'Onze afspraken', nieuw: 'Wat is nieuw' };
+const TITLES: Record<OverTab, string> = { over: 'Over Akkoord', get afspraken() { return labelText('invite.age16Terms') }, nieuw: 'Wat is nieuw' };
 
 const CSS = `
 .ovbody{display:grid;gap:14px}
@@ -113,7 +114,7 @@ function drawOver(body: HTMLElement, a: About) {
       <p class="small">Vragen over deze server, je account of je band stel je aan de beheerder, niet aan de makers van Akkoord.</p></section>` : ''}
     <section><h2>${icon('globe')} Vrij van rechten</h2>
       <p>Akkoord is vrijgegeven in het publieke domein (Unlicense). Iedereen mag het gebruiken, veranderen, verspreiden en zelf draaien.</p>
-      <div class="ovlinks">${outLink(a.source, 'Broncode op GitHub', 'open')}${outLink('/licenties', 'Licenties van gebruikte software', 'file')}<a href="/afspraken">${icon('check')} Onze afspraken</a></div>
+      <div class="ovlinks">${outLink(a.source, 'Broncode op GitHub', 'open')}${outLink('/licenties', 'Licenties van gebruikte software', 'file')}<a href="/afspraken">${icon('check')} ${labelText('invite.age16Terms')}</a></div>
     </section>
     ${a.support.length ? `<section id="ovSupport"><h2>${icon('heart')} Steun Akkoord</h2>
       <p>${a.support_custom ? 'De beheerder van deze server wijst je hierheen als je wilt bijdragen.' : 'Akkoord is gratis en van iedereen. Wil je bijdragen aan de ontwikkeling? Dat kan hier. Het gaat naar de makers van de software, niet naar deze server.'}</p>
@@ -134,7 +135,7 @@ function drawOver(body: HTMLElement, a: About) {
 
 function drawAfspraken(body: HTMLElement, a: About) {
   const promise = (title: string, text: string) => `<li>${icon('check')}<div><b>${title}</b> ${text}</div></li>`;
-  body.innerHTML = `<section id="ovPromises"><h2>${icon('check')} Onze afspraken</h2>
+  body.innerHTML = `<section id="ovPromises"><h2>${icon('check')} ${labelText('invite.age16Terms')}</h2>
       <ul class="ovpromises">
         ${promise('Geen advertenties.', 'Nu niet en later niet.')}
         ${promise('Geen tracking.', 'We volgen niet wat je doet en houden geen statistieken over je bij. Het enige cookie houdt je ingelogd.')}
@@ -302,7 +303,7 @@ export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiR
         <span class="small" role="status">${notice ? 'Nu zichtbaar.' : 'Er staat nu niets.'}</span></div>
     </form>
     <form class="admcard form" id="admAbout"><h3>${icon('info')} Over deze server</h3>
-      <p class="small">Staat op Over Akkoord en Onze afspraken. Leeg: dat stuk wordt niet getoond.</p>
+      <p class="small">${labelText('runband.about')}</p>
       <div class="field-pair">
         <div class="field"><label class="small" for="admOpName">Wie draait deze server (naam of bijnaam)</label><input id="admOpName" name="operator_name" maxlength="80" value="${esc(a.operator_name)}"></div>
         <div class="field"><label class="small" for="admOpContact">Hoe bereik je de beheerder</label><input id="admOpContact" name="operator_contact" maxlength="200" value="${esc(a.operator_contact)}" placeholder="Bijvoorbeeld: via Overleg in De Wolven, of een webadres"></div>

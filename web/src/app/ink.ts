@@ -9,6 +9,7 @@
 // own layer or the band layer. The pointer tool is never saved: it is relayed
 // over the live channel and fades out.
 
+import { t as labelText } from './i18n.ts';
 import { bottomTool } from './bottom.ts';
 import { $, api, app, esc, toast, actToast, on, settings } from './core.ts';
 import { avatar } from './avatar.ts';
@@ -925,7 +926,7 @@ function drawBar() {
   bar.hidden = !on_;
   drawPal();
   if (!on_) return;
-  bar.innerHTML = toolsHtml() + undoHtml() + layersHtml() + `<button data-a="close" data-tip="Klaar met tekenen">Klaar</button>`;
+  bar.innerHTML = toolsHtml() + undoHtml() + layersHtml() + `<button data-a="close" data-tip="${labelText('runband.finishInk')}">${labelText('runband.finish')}</button>`;
 }
 function drawPal() {
   if (!palEl || palEl.hidden) return;

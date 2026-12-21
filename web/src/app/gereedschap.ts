@@ -94,7 +94,7 @@ export function initTools(host: ToolHost): ToolsCtl {
           : '';
     opt.innerHTML = `<span class="toh">${icon(ICON[tool])}<b>${TOOL_NAME[tool]}</b></span>${extra}<span class="small tohint">${HINT[tool]}</span>` +
       (sel && tool !== 'align' ? `<button type="button" class="sm" data-on-sel>Op de selectie (regel${sel[1] - sel[0] > 1 ? `s ${sel[0] + 1}–${sel[1]}` : ` ${sel[0] + 1}`})</button>` : '') +
-      `<span class="sp"></span><button type="button" class="sm" data-tool-off data-tip="Klaar met dit gereedschap (Esc)">${icon('x')}<span class="tpl"> Klaar</span></button>` +
+      `<span class="sp"></span><button type="button" class="sm" data-tool-off data-tip="${tr('runband.finishTool')}">${icon('x')}<span class="tpl"> ${tr('runband.finish')}</span></button>` +
       `<p class="small tomsg" role="status" id="toolMsg">${esc(msg)}</p>`;
   }
 
