@@ -1,3 +1,4 @@
+import {mountCardLive} from './broadcast.ts';
 // Ik → Overzicht (/ik, UX §4ad): you as a person. Your bands and roles, your
 // own figures (Wie betaalde wat, storage, the Muzikantkaart), the state of
 // your account and one line to Vandaag with its count. No task list: what
@@ -174,6 +175,11 @@ export async function showOverview(root: HTMLElement, list: (o?: Overzicht) => s
   </section>`).join('');
   root.innerHTML = kop({ pic, title: me.name, context: contextLine(o.bands), summary: sum.text, kind: sum.kind }) + machines + list(o) + tiles(tilesOf(o)) + wait
     + '<details id="ovWeek" class="tkpanel"><summary>Mijn weekoverzicht</summary><div id="ovWeekBody"></div></details>';
+  if(o.card?.on){
+    const live=document.createElement('span');
+    live.id='ovLive';root.querySelector('.tkoptext')!.append(live);
+    mountCardLive(live,true);
+  }
   const week = root.querySelector<HTMLDetailsElement>('#ovWeek')!;
   week.ontoggle = () => { if (week.open) void showWeek(week.querySelector('#ovWeekBody')!) };
   if (location.hash === '#week') { week.open = true; week.scrollIntoView({ block: 'start' }) }

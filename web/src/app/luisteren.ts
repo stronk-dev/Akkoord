@@ -1,3 +1,4 @@
+import {mountSceneLive} from './broadcast.ts';
 // Authenticated Scene music. The release page, queue and save endpoint all
 // check the audience again. A release id is never a recording id.
 import { keepTravel, travelReady, travelList, travelSource } from './travel.ts';
@@ -228,8 +229,9 @@ export function showListening(main: HTMLElement) {
       <select name="kind" aria-label="Soort"><option value="">Alle soorten</option>${Object.entries(releaseKinds).map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select></div>` : ''}
     ${part === 'eigen' ? `<div id="scListenOwn">${demoButton('Iets uitbrengen')}<a href="/ik/muzikantkaart#mkChannel">Mijn uitgaven beheren</a>
       ${may('beheer') ? '<a href="/opnames">Een take van de band uitbrengen</a><a href="/band/bandpagina#uitgaven">Uitgaven en cijfers van de band</a>' : ''}</div>` : ''}
-    <div class="lsbody" aria-live="polite"></div></section>`;
+    ${part==='live'?'<div id="lsLive" hidden></div>':''}<div class="lsbody" aria-live="polite"></div></section>`;
   main.innerHTML = `<div id="scListening"><div>${section('live')}${section('volg')}${section('nieuw')}</div><div>${section('lijst')}${owner ? section('eigen') : ''}</div></div>`;
+  mountSceneLive(main.querySelector<HTMLElement>('#lsLive')!,main.querySelector<HTMLElement>('[data-listen=live]')!);
   bindDemo(main);
   const field = (name: string) => main.querySelector<HTMLInputElement | HTMLSelectElement>(`#scListenFilters [name="${name}"]`)!;
   const remembered = settings.listeningFilter ?? {};
@@ -278,7 +280,7 @@ export function showListening(main: HTMLElement) {
     const page: Page = offline ? {items:travelList(),offline:true} : res.j;
     if (prev) page.items = prev.items.concat(page.items);
     pages.set(part, page);
-    if (part === 'live') root.hidden = !page.items.length;
+    if (part === 'live') root.hidden = !page.items.length && root.querySelector<HTMLElement>('#lsLive')!.hidden;
     if (part === 'volg') root.querySelector<HTMLElement>('[data-play-all]')!.hidden = !page.items.length;
     if (part === 'nieuw') {
       root.querySelector<HTMLAnchorElement>('[data-discover]')!.hidden = !page.public_discover;
@@ -291,7 +293,7 @@ export function showListening(main: HTMLElement) {
       ${offline ? '' : '<button data-travel-all>Bewaren voor onderweg</button>'}
       <button data-travel-play hidden></button>
       <small class="small" role="status" data-travel-status>${offline ? 'Je bent offline. Hier staan de nummers op dit apparaat.' : 'Bewaar je hele lijst tot 30 dagen op dit apparaat. Eén nummer kan ook via het menu ernaast.'}</small></div>` : '';
-    body.innerHTML = travel + (page.items.length ? `<ul class="lsrows">${page.items.map(x=>row(x,part==='lijst',offline)).join('')}</ul>${page.before ? '<button data-listen-more>Meer</button>' : ''}` : `<p class="small">${offline ? 'Nog geen muziek voor onderweg op dit apparaat.' : sections[part][1]}</p>`);
+    body.innerHTML = travel + (page.items.length ? `<ul class="lsrows">${page.items.map(x=>row(x,part==='lijst',offline)).join('')}</ul>${page.before ? '<button data-listen-more>Meer</button>' : ''}` : part==='live' ? '' : `<p class="small">${offline ? 'Nog geen muziek voor onderweg op dit apparaat.' : sections[part][1]}</p>`);
     if (travel) updateTravel(root,page);
     const next = body.querySelector<HTMLButtonElement>('[data-listen-more]');
     if (next) next.onclick = () => { next.disabled = true; void load(part, true) };
