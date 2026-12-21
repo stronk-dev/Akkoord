@@ -234,3 +234,45 @@ func TestSuggestNeeds(t *testing.T) {
 		t.Error("percussie guessed")
 	}
 }
+
+func TestDeriveNeedsGigSupply(t *testing.T) {
+	in := needsBand()
+	in.Gig = true
+	member := func(id int64) bool { return id == 2 }
+	three := 3
+	for _, op := range []NeedsOp{
+		{Op: "split", Key: "mic:zang", N: &three, RoomN: -1},
+		{Op: "split", Key: "mic:zang", N: &three, RoomN: 2, BroughtN: 2, Member: 2},
+		{Op: "split", Key: "mic:zang", N: &three, RoomN: 1, BroughtN: 1},
+		{Op: "split", Key: "mic:zang", N: &three, Member: 2},
+		{Op: "split", Key: "x:gone", N: &three},
+		{Op: "split", Key: "unknown", N: &three},
+	} {
+		if err := in.Changes.apply(op, member, nil); err != ErrBadChoice {
+			t.Fatal("bad split", op, err)
+		}
+	}
+	save := func(op NeedsOp) NeedLine {
+		t.Helper()
+		if err := in.Changes.apply(op, member, nil); err != nil {
+			t.Fatal(err)
+		}
+		return lineOf(t, DeriveNeeds(in), "mic:zang")
+	}
+	save(NeedsOp{Op: "who", Key: "mic:zang", Member: 2})
+	l := save(NeedsOp{Op: "split", Key: "mic:zang", N: &three, RoomN: 1, BroughtN: 1, Member: 2})
+	if l.N != 3 || l.BrN != 1 || l.RoomHas != 1 || l.Open != 1 || l.Who != 0 || len(in.Changes.carried().Split) != 0 {
+		t.Fatalf("partial supply %+v", l)
+	}
+	in.People = slices.DeleteFunc(in.People, func(p NeedPerson) bool { return p.ID == 2 })
+	if l := lineOf(t, DeriveNeeds(in), "mic:zang"); l.Open != 2 || l.BrN != 0 || l.RoomHas != 1 {
+		t.Fatalf("departed carrier %+v", l)
+	}
+	if l := save(NeedsOp{Op: "room", Key: "mic:zang", State: "heeft"}); l.Open != 0 || len(in.Changes.Split) != 0 {
+		t.Fatalf("replace with full venue %+v", l)
+	}
+	save(NeedsOp{Op: "split", Key: "mic:zang", N: &three, RoomN: 2})
+	if l := save(NeedsOp{Op: "count", Key: "mic:zang"}); l.N != 2 || l.Open != 2 || len(in.Changes.Split) != 0 {
+		t.Fatalf("back to automatic %+v", l)
+	}
+}
