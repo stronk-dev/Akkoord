@@ -74,7 +74,21 @@ export function returning() {
     if (!view || entry !== id || !old || location.hash) return;
     scrollAreas.forEach((sel,i) => {
       const area = i ? view.querySelector<HTMLElement>(sel) : view;
-      if (area) area.scrollTop = old[i];
+      if (!area) return;
+      area.scrollTop = old[i];
+      // The session album loads below its takes on narrow screens. A
+      // return near the end can be clamped until its controls have rendered.
+      const content = area.classList.contains('recm') && area.querySelector('#rMain');
+      if (!content || area.scrollTop >= old[i] - 1) return;
+      let at = area.scrollTop;
+      const resize = new ResizeObserver(() => {
+        if (entry !== id || !area.isConnected || Math.abs(area.scrollTop-at) > 1) return resize.disconnect();
+        area.scrollTop = old[i];
+        at = area.scrollTop;
+        if (at >= old[i] - 1) resize.disconnect();
+      });
+      resize.observe(content);
+      setTimeout(() => resize.disconnect(), 1500);
     });
   };
 }

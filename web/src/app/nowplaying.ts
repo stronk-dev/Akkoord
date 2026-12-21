@@ -922,6 +922,26 @@ body>#recNow .np-ctl,.rtrans .np-ctl{container-type:inline-size;container-name:t
     right:calc(var(--safe-r) + var(--panel-side) + 12px);
     width:min(580px,calc(var(--safe-w) - var(--panel-side) - 112px))
   }
+  /* Keep the timeline and transport side by side when an object and its
+     inspector share the desktop. The resizable inspector can still squeeze
+     the player back to one column. No change to play-along or fullscreen. */
+  body:has(:is(#vSongs.has-song,#vRec.has-rec,#vSets.has-set,#vAfspraak).active)>#recNow:not(.np-along):not(.np-folded){
+    container:object-player / inline-size;
+    width:min(820px,calc(var(--safe-w) - var(--panel-side,0px) - 112px));
+    grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px
+  }
+  :where(body:has(:is(#vSongs.has-song,#vRec.has-rec,#vSets.has-set,#vAfspraak).active))>#recNow:where(:not(.np-along):not(.np-folded))>*{grid-column:1/-1}
+  @container object-player (min-width:756px){
+    #recNow>.np-h{grid-area:1/1}
+    #recNow>.np-ov{grid-area:2/1}
+    #recNow>.np-wave{grid-area:3/1}
+    #recNow>.np-time{grid-area:4/1}
+    #recNow>.np-ctl{grid-area:1/2;gap:4px}
+    #recNow>.np-opts{grid-area:2/2/4/3;align-content:center;gap:6px;min-width:0}
+    #recNow>.np-links{grid-area:4/2}
+    #recNow .np-h [data-n=full] .ic{display:block}
+    #recNow .np-h [data-n=full] span{display:none}
+  }
   body>#recNow:not(.np-folded){
     translate:clamp(min(0px,calc(100% + 112px + var(--panel-side,0px) - var(--safe-w))),var(--move-x,0px),0px)
               clamp(min(0px,calc(100% + 8px + var(--below,8px) - var(--safe-h))),var(--move-y,0px),0px)

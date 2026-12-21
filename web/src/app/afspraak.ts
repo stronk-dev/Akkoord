@@ -397,6 +397,15 @@ const CSS = `
 #vAfspraak .afwrap.one .afcols{grid-template-columns:minmax(0,1fr);max-width:720px}
 #vAfspraak .afmain,#vAfspraak .afside{display:grid;gap:14px;align-content:start;min-width:0}
 #vAfspraak .afwrap.one .afmain{display:none}
+/* In a populated rehearsal the note and practice actions can share one
+   line. Longer translations and narrower inspector layouts wrap naturally. */
+@media(min-width:901px){
+  #vAfspraak .afwrap:has(.ritem){max-width:1450px}
+  #vAfspraak .ritem>.rmain:has(>.jlinks+.rnote){display:flex;flex-wrap:wrap}
+  #vAfspraak .ritem>.rmain>:is(.ritemHead,.rctl){flex-basis:100%}
+  #vAfspraak .ritem>.rmain>.jlinks+.rnote{flex:1 1 248px;min-width:0}
+  #vAfspraak .ritem>.rmain>.jlinks+.rnote input{min-width:0}
+}
 /* On wide screens the review stays beside the receipt through a long split.
    Keep the two columns independent of the programme and its thread below. */
 #vAfspraak #afronden{grid-column:1/-1;order:-1;grid-template-columns:minmax(0,1fr);align-items:start;gap:16px;scroll-margin-top:12px}
