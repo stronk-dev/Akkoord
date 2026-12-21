@@ -13,7 +13,7 @@ import type { Grip } from '../song/resolve.ts';
 
 interface Take { recording: number; kind: 'docent' | 'les' }
 interface Link { ref: string; times: string; place: string; scat: boolean; expires: number; takes: Take[]; consent_by?: string; consent_at?: number; by: string; created_at: number }
-interface Own { id: number; name: string; day: string; duration: number }
+interface Own { lesson?: boolean; id: number; name: string; day: string; duration: number }
 
 const day = (unix: number) => new Date(unix * 1000).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 const DAYS = uiTable(() => ([[7, '1 week'], [30, uiText('uiLiedjes.n1Maand')], [90, '3 maanden'], [180, 'half jaar'], [366, '1 jaar']] as const));
@@ -69,7 +69,7 @@ export async function openLesbrief(set: { id: number; date?: string; place?: str
       <label class="field">${uiText('uiLiedjes.werkt')} <select name="days">${DAYS.map(([d, t]) => `<option value="${d}"${d === 90 ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <fieldset class="lbtakes"><legend class="small">${uiText('uiLiedjes.opnamesAlleenJeEigenUploads')}</legend>
         ${own.length ? own.map(t => `<div class="row lbtake" data-id="${t.id}"><span>${icon('listen')} ${esc(t.name || uiText('firstcard.recording'))} <span class="small">${esc(t.day)}</span></span>
-          <select name="take-${t.id}" aria-label="${uiAttribute('uiLiedjes.opDeLesbrief')} ${esc(t.name || uiText('firstcard.recording'))}"><option value="">${uiText('uiLiedjes.nietOpDeLink')}</option><option value="docent">${uiText('uiLiedjes.mijnOefenopname')}</option><option value="les">${uiText('uiLiedjes.opnameVanDeLesMet')}</option></select></div>`).join('')
+          <select name="take-${t.id}" aria-label="${uiAttribute('uiLiedjes.opDeLesbrief')} ${esc(t.name || uiText('firstcard.recording'))}"><option value="">${uiText('uiLiedjes.nietOpDeLink')}</option>${t.lesson ? '' : `<option value="docent">${uiText('uiLiedjes.mijnOefenopname')}</option>`}<option value="les">${uiText('uiLiedjes.opnameVanDeLesMet')}</option></select></div>`).join('')
           : `<p class="small">${uiText('uiLiedjes.nogGeenEigenOpnamesNeem')}</p>`}
       </fieldset>
       <div id="lbConsent" hidden><label><input type="checkbox" name="consent"> ${uiText('uiLiedjes.deOudersVanAlleLeerlingen')}</label>

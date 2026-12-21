@@ -14,12 +14,12 @@
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2), SHOTS = process.argv[4] || process.env.E2E_SHOTS;
 const req = (method, path, body) => `return await (async()=>{const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:{'Content-Type':'application/json','X-Akkoord':'1'},body:${body === undefined ? 'undefined' : `JSON.stringify(${JSON.stringify(body)})`}});const t=await r.text();let j=null;try{j=JSON.parse(t)}catch{};return {status:r.status,j,t}})()`;
-const wav = name => `const rate=8000,n=rate*3,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+const wav = (name,meta={}) => `const rate=8000,n=rate*3,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),tag=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
   tag(0,'RIFF');v.setUint32(4,36+n*2,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
   v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,n*2,true);
   for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.round(6000*Math.sin(2*Math.PI*220*i/rate)),true);
   const H={'Content-Type':'application/json','X-Akkoord':'1'};
-  let r=await (await fetch('/api/recordings',{method:'POST',headers:H,body:JSON.stringify({name:${JSON.stringify(name)},day:'2026-11-03',part:'middag',size:b.length,type:'audio/wav'})})).json();
+  let r=await (await fetch('/api/recordings',{method:'POST',headers:H,body:JSON.stringify({...${JSON.stringify(meta)},name:${JSON.stringify(name)},day:'2026-11-03',part:'middag',size:b.length,type:'audio/wav'})})).json();
   await fetch('/api/recordings/'+r.id+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:b});
   await fetch('/api/recordings/'+r.id+'/complete',{method:'POST',headers:{'X-Akkoord':'1'}});
   return r.id`;
@@ -37,7 +37,7 @@ try {
   const day = n => { const d = new Date(Date.now() + n * 864e5); return d.toISOString().slice(0, 10) };
   for (const [n, kind, start] of [[3, 'repetitie', '15:00'], [9, 'optreden', '20:30']])
     await A.ev(req('POST', '/api/planner/events', { day: day(n), part: 'avond', kind, start, place: 'Lokaal 3', setlist: set.id }));
-  const own = await A.ev(wav('Oefentake Kadelicht')), lesson = await A.ev(wav('Les met Mila en Daan'));
+  const own = await A.ev(wav('Oefentake Kadelicht')), lesson = await A.ev(wav('Les met Mila en Daan',{kind:'home',origin:'les',song}));
   check(set?.id && own > 0 && lesson > 0, 'a song with grips, a setlist and two own recordings', [set, own, lesson]);
 
   // ---------- the teacher makes the link from the setlist ----------
@@ -50,6 +50,8 @@ try {
   const intro = await A.text('#lbPanel');
   check(/Nooit songteksten, namen of foto/.test(intro) && /zonder account/.test(intro), 'it says what never goes along', intro);
   check(await A.ev(`return document.querySelector('#lbPanel input[name=place]').value==='Lokaal 3'`), 'Waar is prefilled from the setlist');
+  check(await A.ev(`return !document.querySelector('#lbPanel select[name="take-${lesson}"] option[value="docent"]') &&
+    !!document.querySelector('#lbPanel select[name="take-${lesson}"] option[value="les"]')`), 'a lesson recording can only be offered with consent');
   check(await A.ev(`return document.getElementById('lbConsent').hidden`), 'no consent tick until a lesson recording is picked');
   await A.ev(`const t=document.querySelector('#lbPanel input[name=times]');t.value='Dinsdag 15:00-16:00';
     const pick=(id,v)=>{const s=document.querySelector('#lbPanel select[name="take-'+id+'"]');s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}))};
