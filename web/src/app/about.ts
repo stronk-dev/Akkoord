@@ -103,7 +103,7 @@ function drawOver(body: HTMLElement, a: About) {
   const op = a.operator;
   body.innerHTML = `<section id="ovAbout">
       <div class="ovhead"><img src="/brand/akkoord-logo.svg" alt="">
-        <div><h2>Akkoord</h2><p class="ovlead">Waar je band het eens wordt.</p></div></div>
+        <div><h2>Akkoord</h2><p class="ovlead">Waar muziek samenkomt.</p></div></div>
       <p>Een akkoord is twee dingen: noten die samen klinken, en het samen eens worden. Akkoord helpt met allebei: grepen, liedjes en setlijsten, en de planning, opnames en het overleg van je band.</p>
       <p class="small">Versie <b class="ovver" id="ovVersion">${esc(a.version)}</b></p>
     </section>
