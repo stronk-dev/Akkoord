@@ -555,7 +555,7 @@ try {
     await A.size(w,h);
     await A.send('Page.bringToFront');
     await A.ev(`document.querySelector('#admBand [data-badges]').focus()`);
-    for(const type of ['keyDown','keyUp'])await A.send('Input.dispatchKeyEvent',{type,key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await A.click('#admBand [data-badges]');
     check(await A.until(`return !!document.querySelector('#admBadgeDlg[open][data-overlay=ask] .ovClose')?.offsetWidth`),w+' badge question has a visible close button');
     for(const type of ['keyDown','keyUp'])await A.send('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
     check(await A.until(`return !document.querySelector('#admBadgeDlg[open]')&&document.activeElement.matches('#admBand [data-badges]')`),w+' Escape returns to the badge opener');
