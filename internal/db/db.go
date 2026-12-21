@@ -384,6 +384,14 @@ func applyMigration(ctx context.Context, tx *sql.Conn, m migration) error {
 			return err
 		}
 	}
+	if strings.HasSuffix(name, "_weekly_rehearsals.sql") {
+		if err := widenChecks(ctx, tx, [][3]string{
+			{"event_series", `'monthly_weekday')`, `'monthly_weekday', 'weekly')`},
+			{"event_series", `occurrences BETWEEN 2 AND 12`, `occurrences BETWEEN 2 AND CASE WHEN cadence='weekly' THEN 53 ELSE 12 END`},
+		}); err != nil {
+			return err
+		}
+	}
 	body, err := migrationFS.ReadFile(path.Join("migrations", name))
 	if err != nil {
 		return err

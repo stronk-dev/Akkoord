@@ -6,6 +6,7 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Migration 0152 extends event series to weekly rehearsals. Planner creation accepts `repeat_until`, availability accepts `weekly`, and `preview=middag|avond` returns counts for the selected date range.
 - Migration 0151 adds coffee invitations to the contact inbox. The server checks the personal introduction, probation, silent refusal, expiry and rate limits. Acceptance opens a one-on-one conversation.
 - Find support bands and anonymous jam or session availability in Spelen. Request an opening band when announcing a gig.
 

@@ -1065,6 +1065,8 @@
   "agenda.learnGig": "Leren voor dit optreden",
   "agenda.toLearn": "{n} te gaan",
   "agenda.learned": "Alles geleerd",
+  "agenda.exception": "Uitzondering",
+  "agenda.completeSeries": "Alle {n} compleet",
   "agenda.complete": "Compleet",
   "agenda.missing": "Mist: {parts}",
   "agenda.noParts": "Nog geen bezetting",

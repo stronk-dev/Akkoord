@@ -315,6 +315,14 @@ export const JOURNEYS = c => {
       home: 'Agenda → Geweest: the evening row with Gespeeld and costs, also without a recording (K27, 20 Dec)',
       steps: sessions, goal: '#gw .snPast .snLine:not(.has-wave)' }),
     // K27: a studio day is an appointment: planned like a rehearsal, afterwards its Erna shows the mixes and stems.
+    J('leider-rehearsal-repeat', 'leider', 'rare', 'desk', 'Plan a month of weekly rehearsals', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, act: true,
+      home: 'Agenda → Maand → the day → Plannen → Elke week',
+      steps: [...month, tap('.plgrid .pday:not(.past):not(.out) .dn'), T('Plannen', { in: '#inspB', sel: 'button' }), tap('#plForm [name=repeat]')], goal: '#plForm .plpreview time' }),
+    J('lid-weekly-answer', 'lid', 'rare', 'phone', 'Set my usual rehearsal availability for this weekday', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 5, act: true,
+      home: 'Agenda → Maand → the day → Vast antwoord',
+      steps: [...month, tap('.plgrid .pday:not(.past):not(.out) .dn'), tap('#inspB .plpart[data-part=avond] .plweekly summary')], goal: '#inspB .plweekly [data-weekly=kan]' }),
     J('lid-studio-plan', 'lid', 'rare', 'desk', 'Plan a studio day (who comes, costs, invaller)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 6, act: true,
       home: 'Agenda → Maand → the day → Plannen → Studiodag (K27, 20 Dec)',
       steps: [...month, tap('.plgrid .pday:not(.past):not(.out) .dn'), T('Plannen', { in: '#inspB', sel: 'button' })], goal: '#plForm [data-kind=studio]' }),
