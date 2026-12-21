@@ -45,39 +45,43 @@ func ParseNight(key string) (Night, bool) {
 
 // Media is one photo or video.
 type Media struct {
-	ID         int64   `json:"id"`
-	Workspace  int64   `json:"-"`
-	Song       int64   `json:"song,omitempty"`
-	CardVideo  bool    `json:"card_video,omitempty"`
-	FWExpiry   int64   `json:"-"`
-	Shown      bool    `json:"shown,omitempty"`
-	Night      Night   `json:"night"`
-	Uploader   int64   `json:"uploader"`
-	UploadedBy string  `json:"uploaded_by"`
-	Kind       string  `json:"kind"`  // photo | video ('' until the first chunk named it)
-	State      string  `json:"state"` // uploading | processing | ready | failed
-	SharedAt   int64   `json:"shared_at,omitempty"`
-	Name       string  `json:"name"`
-	Ext        string  `json:"ext"`
-	Mime       string  `json:"type"`
-	Size       int64   `json:"size"`
-	Received   int64   `json:"received"`
-	SHA        string  `json:"-"`
-	ClientKey  string  `json:"-"`
-	TakenAt    int64   `json:"taken_at"`
-	TakenSrc   string  `json:"taken_src"`
-	Width      int     `json:"width,omitempty"`
-	Height     int     `json:"height,omitempty"`
-	Duration   float64 `json:"duration,omitempty"`
-	Thumb      bool    `json:"thumb,omitempty"`
-	Display    bool    `json:"display,omitempty"`
-	Poster     bool    `json:"poster,omitempty"`
-	Stream     string  `json:"stream,omitempty"`
-	LowCopy    bool    `json:"low_copy,omitempty"`
-	Bytes      int64   `json:"-"`
-	Warn       string  `json:"warn,omitempty"`
-	Error      string  `json:"error,omitempty"`
-	CreatedAt  int64   `json:"created_at"`
+	SourceStream     int64   `json:"-"`
+	SourceMoment     int64   `json:"-"`
+	SourcePart       int     `json:"-"`
+	SessionRecording int64   `json:"-"`
+	ID               int64   `json:"id"`
+	Workspace        int64   `json:"-"`
+	Song             int64   `json:"song,omitempty"`
+	CardVideo        bool    `json:"card_video,omitempty"`
+	FWExpiry         int64   `json:"-"`
+	Shown            bool    `json:"shown,omitempty"`
+	Night            Night   `json:"night"`
+	Uploader         int64   `json:"uploader"`
+	UploadedBy       string  `json:"uploaded_by"`
+	Kind             string  `json:"kind"`  // photo | video ('' until the first chunk named it)
+	State            string  `json:"state"` // uploading | processing | ready | failed
+	SharedAt         int64   `json:"shared_at,omitempty"`
+	Name             string  `json:"name"`
+	Ext              string  `json:"ext"`
+	Mime             string  `json:"type"`
+	Size             int64   `json:"size"`
+	Received         int64   `json:"received"`
+	SHA              string  `json:"-"`
+	ClientKey        string  `json:"-"`
+	TakenAt          int64   `json:"taken_at"`
+	TakenSrc         string  `json:"taken_src"`
+	Width            int     `json:"width,omitempty"`
+	Height           int     `json:"height,omitempty"`
+	Duration         float64 `json:"duration,omitempty"`
+	Thumb            bool    `json:"thumb,omitempty"`
+	Display          bool    `json:"display,omitempty"`
+	Poster           bool    `json:"poster,omitempty"`
+	Stream           string  `json:"stream,omitempty"`
+	LowCopy          bool    `json:"low_copy,omitempty"`
+	Bytes            int64   `json:"-"`
+	Warn             string  `json:"warn,omitempty"`
+	Error            string  `json:"error,omitempty"`
+	CreatedAt        int64   `json:"created_at"`
 }
 
 const mediaCols = `m.id, coalesce(m.workspace_id, 0), m.day, m.part, m.event_id, coalesce(m.uploader_id, 0), coalesce(u.display_name, ''),
@@ -85,13 +89,14 @@ const mediaCols = `m.id, coalesce(m.workspace_id, 0), m.day, m.part, m.event_id,
 	m.taken_at, m.taken_src, m.width, m.height, m.duration, m.thumb, m.display, m.poster, m.stream, m.low_copy, m.bytes, m.warn, m.error, m.created_at,
  coalesce(m.song_id,0),m.card_video,CASE WHEN m.card_video THEN EXISTS(SELECT 1 FROM card_recordings c WHERE c.media_id=m.id AND shown_on IS NOT NULL) ELSE 0 END
 	,coalesce((SELECT f.expires_at FROM fw_objects f WHERE f.media_id=m.id AND f.only_copy AND f.video_role='original' AND f.state='ready'),0)
+ ,coalesce(m.source_stream,0),coalesce(m.source_moment,0),m.source_part,coalesce(m.session_recording,0)
  FROM media m LEFT JOIN members u ON u.id = m.uploader_id`
 
 func scanMedia(sc interface{ Scan(...any) error }) (Media, error) {
 	var m Media
 	err := sc.Scan(&m.ID, &m.Workspace, &m.Night.Day, &m.Night.Part, &m.Night.Event, &m.Uploader, &m.UploadedBy,
 		&m.Kind, &m.State, &m.SharedAt, &m.Name, &m.Ext, &m.Mime, &m.Size, &m.Received, &m.SHA, &m.ClientKey,
-		&m.TakenAt, &m.TakenSrc, &m.Width, &m.Height, &m.Duration, &m.Thumb, &m.Display, &m.Poster, &m.Stream, &m.LowCopy, &m.Bytes, &m.Warn, &m.Error, &m.CreatedAt, &m.Song, &m.CardVideo, &m.Shown, &m.FWExpiry)
+		&m.TakenAt, &m.TakenSrc, &m.Width, &m.Height, &m.Duration, &m.Thumb, &m.Display, &m.Poster, &m.Stream, &m.LowCopy, &m.Bytes, &m.Warn, &m.Error, &m.CreatedAt, &m.Song, &m.CardVideo, &m.Shown, &m.FWExpiry, &m.SourceStream, &m.SourceMoment, &m.SourcePart, &m.SessionRecording)
 	return m, err
 }
 
