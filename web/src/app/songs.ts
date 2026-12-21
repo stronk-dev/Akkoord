@@ -281,7 +281,10 @@ export function initSongs() {
     openParts=parts;
     if (setSongParts(parts) || changed) {
       if (!dirty && text().includes(':') && parseSong(text(),laneChoices(parts).names).sections.some(s=>s.lanes?.length)) refreshFolds();
-      rerender(); if (!$('stage').hidden && !queue) stageRender();
+      rerender();
+      // A quick tap can open the chord before the song's player assignments arrive.
+      if (inspectorOpen() && document.querySelector('#inspB #chordLook')) chordRedraw?.();
+      if (!$('stage').hidden && !queue) stageRender();
     }
   });
   // Away from the songs (Grepen, Oefenen): grips for my band's or account's instrument again.
