@@ -8,6 +8,7 @@
 // section picks, one revision), and a section inserted in the editor through
 // the text buffer (autosave; a stale text base shows the conflict).
 // usage: node test/e2e/reeks.mjs <baseURL> <invite>
+import { chooseEditorItem } from './editor-ui.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2);
 
@@ -161,7 +162,8 @@ try {
   const r0 = await revs();
   // Caret on the Couplet lyric: the new section goes after the Couplet, so no line changes section.
   await A.ev(`const t=document.getElementById('src');t.focus();const i=t.value.indexOf('zon en zee');t.setSelectionRange(i,i)`);
-  await A.ev(`const s=document.getElementById('edSec');s.value='@coll';s.dispatchEvent(new Event('change'))`);
+  await A.click('#edAdd');
+  await chooseEditorItem(A,'Uit collectie…');
   check(await A.until(`return document.getElementById('rkSec')?.value==='Couplet 2'`), 'insert: panel with a free section name');
   await A.ev(`const s=document.getElementById('rkColl');s.value=[...s.options].find(o=>o.textContent==='Vier').value;s.dispatchEvent(new Event('input',{bubbles:true}))`);
   check(await A.until(`return document.getElementById('rkPre').textContent==='[Couplet 2]\\n| G . . . | D . . . | Em . . . | C . . . |'`), 'insert: preview of the section');
@@ -175,7 +177,8 @@ try {
   // Stale text base: someone saved meanwhile; the insert goes to the conflict, not over their text.
   await A.ev(`const d=await (await fetch('/api/songs/${song.id}')).json();await fetch('/api/songs/${song.id}',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({body:d.body+'\\n[Slot]\\nG\\nklaar\\n',base:d.rev})});
     const t=document.getElementById('src');t.focus();t.setSelectionRange(t.value.length,t.value.length);
-    const s=document.getElementById('edSec');s.value='@coll';s.dispatchEvent(new Event('change'));
+    document.getElementById('edAdd').click();
+    [...document.querySelectorAll('.ctx [role=menuitem]')].find(b=>b.offsetWidth&&b.querySelector('.mi-l')?.firstChild.textContent==='Uit collectie…').click();
     const c=document.getElementById('rkColl');c.value=[...c.options].find(o=>o.textContent==='Vier').value;
     document.getElementById('rkIns').click()`);
   check(await A.until(`return !document.getElementById('conflict').hidden`, 10000), 'insert on a stale text base: conflict shown');

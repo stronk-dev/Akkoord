@@ -180,9 +180,9 @@ export const JOURNEYS = c => {
     pedalTo("return document.getElementById('stageQ').textContent.startsWith('2/')")];
   const bassLine = [ctx({t:'In de avond',sel:'#pages .ak-ly'}),menu('Tab hieronder'),tap('#tabEdit .tgpad [data-k="3"]')];
   const fixFret = [tap('#pages .ak-sf[data-fret-row="12"][data-col="3"]'),tap('#tabEdit.tgfix [data-k="5"]')];
-  const addTab=[tap('#edTab',{vp:1440}),tap('#edAdd',{vp:390}),sheetItem('^Tab$',{vp:390})];
+  const addTab=[tap('#edAdd'),sheetItem('^Tab')];
   const horns = [ctx({t:'In de avond',sel:`#vSongs[data-sheet-key="b${c.ids.blazerstraat}:0"] #pages .ak-ly`}),{...menu('Tab hieronder'),releaseResponse:true},tap('#tabEdit .tgpad [data-k="F#"]')];
-  const partsMenu=[tap('#edFold',{vp:1440}),tap('#edMore',{vp:390})];
+  const partsMenu=[tap('#edMore')];
   const labelParts=[...partsMenu,menu('Tabs zonder partij labelen')];
   const undoFold=[{op:'replace',spec:'#textPane:has(#srcHl .h-summary) #src',text:{from:'De boot vaart uit',to:'De vloot vaart uit'}},...partsMenu,menu('Alles open'),{op:'undo',spec:'#src'}];
   // The phone editor fills the screen. Once it is open the selected
@@ -847,8 +847,8 @@ export const JOURNEYS = c => {
       noPath: 'needs a session led by someone else; covered by followset.mjs: 2 taps (Samen, Overnemen), then the phone leads the laptop' }),
     // At the desk, select the song before entering the editor. Applying the full proposal remains deliberate.
     J('lid-aanvullen', 'lid', 'monthly', 'desk', 'Fill in missing bar lines and take the proposal (Aanvullen J3, P38)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken → Aanvullen (editor toolbar)', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), editText(), tap('#edFill')], goal: { t: 'Alles overnemen', sel: '#tryApply:enabled' },
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [editText(), tap('#edFill')] } }),
+      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), editText(), tap('#edFill'), tap('#fillPane .k-bars [data-take]')], goal: { t: 'Selectie opslaan', sel: '#tryApply:enabled' },
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [editText(), tap('#edFill'), tap('#fillPane .k-bars [data-take]')] } }),
     // An editor chooses the tool after opening the chart. The erase mode explains what it preserves before a spot can be touched.
     J('lid-aanvullen-tool', 'lid', 'monthly', 'desk', 'Fix one spot with a tool: wipe, bar lines, transpose or align a line or section (Gereedschap, P39)', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bewerken (beside Podium on a phone, U93) → Gereedschap → Wissen',
       steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), editText(), tap('#toolPal'), T('^Wissen', {sel:'.ctx [role=menuitem]'})], goal: see('De tekst blijft staan', {sel:'#textPane:has(#toolPal[data-tool=erase]) #toolOpt'}),

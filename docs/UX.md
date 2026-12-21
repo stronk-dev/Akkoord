@@ -1213,7 +1213,11 @@ and also browsable on its own.
 - **Editor tabs — Tekst | Grepen.** *Tekst*: the plain-text editor, highlighted
   (chords, sections, fields, notes) with a hover diagram for every chord, a click
   popover (other grip, this section only), a section popover (grips of this section,
-  duplicate, move), chord autocomplete (Tab), + Sectie / + Veld / Notitie.
+  duplicate, move) and chord autocomplete (Tab). *Invoegen* adds a section,
+  a tab, a band note or material from the collection. *Gereedschap* targets
+  a spot and *Aanvullen* reviews the song. *Meer* offers chord following
+  while typing, song data and parts. The header also opens song data.
+  Help shows a worked example with the chords above the words.
   When assembling a set, a member can scan the last eight evenings in
   Liedjes. A note marks a play, an accent a gig and a rest a missed
   evening. Three or more consecutive misses share one numbered rest.
@@ -1225,7 +1229,9 @@ and also browsable on its own.
   is reduced. Without a key the ordinary tempo and duration chips remain.
   The header's half-step buttons always change the personal view, even
   with text selected. For selected lines use *Gereedschap → Transponeren
-  hier → Op de selectie*, check the preview and choose *Overnemen*.
+  hier → Op de selectie*, check the preview and choose *Selectie opslaan*.
+  The count on this button follows the chosen edits. Bar suggestions above
+  lyrics start unchecked and preserve both the words and the chord positions.
   In *Aanvullen*, tapping a section heading in the review or on the sheet
   narrows *Deel* to that section. An active tool takes the tap first.
   Bar lines and section headers drag and nudge as above.

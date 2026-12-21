@@ -608,11 +608,9 @@ button.fchip[aria-pressed=true]{background:var(--ink);color:var(--bg)}button.fch
 .edpane{flex:1;min-height:0;display:flex;flex-direction:column}
 #textPane{container:editor / inline-size}
 .edtools{display:flex;gap:4px;align-items:center;padding:6px;border-bottom:1px solid var(--line);font-size:13px}
-#edTools :is(button,select){padding:3px 6px;font-size:inherit;min-height:34px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;justify-content:center}
-#edTools :is(#edAdd,#edMore){display:none}
-#edTools #edSec{width:7.7em}
-#edTools #edFold{flex:1;min-width:5.7em;max-width:16em;display:block;overflow:hidden;text-overflow:ellipsis}
-#edTools #edFill,#edTools #edFold{margin-left:4px}
+#edTools button{padding:3px 8px;font-size:inherit;min-height:38px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;justify-content:center}
+#edTools :is(#edMore,#edHelp){min-width:38px}
+#edTools #edMore{margin-inline-start:auto}
 #edTools :is(button[aria-expanded=true],#toolPal[data-tool]){background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .edwrap{position:relative;flex:1;min-height:0;overflow:hidden}
 #srcHl .h-summary{display:inline-block;white-space:nowrap;max-width:calc(100% - 96px);vertical-align:top;overflow:hidden;text-overflow:ellipsis}
@@ -621,7 +619,7 @@ button.fchip[aria-pressed=true]{background:var(--ink);color:var(--bg)}button.fch
 #src[readonly]~.edPartActions,#src.tooling~.edPartActions{display:none}
 #edLabels label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-weight:600}
 #edLabels select{min-height:44px;max-width:100%}
-#edLabels pre{overflow:auto;font:14px/1.35 ui-monospace,Menlo,monospace;background:var(--card);padding:10px;border-radius:8px;margin:6px 0 18px}
+#edLabels pre,#edGuide pre{overflow:auto;font:14px/1.35 ui-monospace,Menlo,monospace;background:var(--card);padding:10px;border-radius:8px;margin:6px 0 18px}
 #edLabels .ovFoot{display:flex;justify-content:flex-end}
 textarea#src,#srcHl{position:absolute;inset:0;margin:0;width:100%;height:100%;border:0;padding:12px 14px;font:13.5px/1.45 ui-monospace,Menlo,Consolas,"Courier New",monospace;tab-size:4;white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-gutter:stable;overflow:auto;letter-spacing:0}
 textarea#src{resize:none;background:transparent;color:transparent;caret-color:var(--ink);z-index:1}textarea#src.on-chord{cursor:pointer}textarea#src.on-bar{cursor:ew-resize}textarea#src.on-head{cursor:ns-resize}
@@ -648,7 +646,6 @@ textarea#src[readonly]{caret-color:transparent}
 #vSongs.trying #pages{outline:3px solid color-mix(in srgb,#d9a400 55%,transparent);outline-offset:-3px}
 #srcHl .h-on{background:color-mix(in srgb,var(--acc) 22%,transparent);border-radius:3px}
 #srcHl .h-a{background:linear-gradient(var(--editor-chord,var(--accent-text)),var(--editor-chord,var(--accent-text))) 0 0/1.5px 40% no-repeat}#srcHl .h-a.h-on{background-size:100% 100%,1.5px 40%;background-image:linear-gradient(color-mix(in srgb,var(--acc) 22%,transparent),color-mix(in srgb,var(--acc) 22%,transparent)),linear-gradient(var(--editor-chord,var(--accent-text)),var(--editor-chord,var(--accent-text)))}
-.edtools #edFollow[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .edtools #edFill[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #edFill .fbadge{min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#d9a400;color:#1a1300;font-size:11px;font-weight:700;line-height:17px;text-align:center}#edFill .fbadge[hidden]{display:none}
 #textPane.filling .edwrap,#textPane.filling #edWarn,#textPane.filling #edTools>:not(#edFill,#toolPal){display:none}
@@ -1578,7 +1575,6 @@ dialog.pdfsplit:not([open]){display:none}
   #insp{top:auto;left:var(--safe-l);width:var(--safe-w);height:calc(var(--safe-h) * .88);border-radius:16px 16px 0 0;border-left:0;box-shadow:0 -8px 30px rgba(0,0,0,.25)}
   }
 /* Each collapsed column must relinquish its pointer target too. */
-#edMore{display:none}
 .gmHelp{margin:0;padding:0;border:0}
 .gmHelp summary{font-size:13px}
 /* Keep the document itself usable at 320px, including when a tool is open. */
@@ -1685,34 +1681,26 @@ dialog.pdfsplit:not([open]){display:none}
 #pInfo{flex:1;min-width:0}
 #edHelp{background:none;border:0;color:var(--mut);display:inline-flex;justify-content:center;align-items:center;min-height:32px;min-width:32px;padding:0}
 #vSongs[data-tab=grips] #edHelp{display:none}
-@container editor (max-width:680px){
-  #edTools{font-size:12px;gap:3px;padding:4px}
-  #edTools :is(button,select){padding:3px 4px;min-width:0}
-  #edTools #edFill .ic{display:none}
-  #edTools #edHelp{min-width:22px}
-}
 @container editor (max-width:568px){
-  #edTools{gap:2px;font-size:11.5px;padding-inline:3px}
-  #edTools :is(button,select){padding-inline:3px}
-  #edTools #edFill,#edTools #edFold{margin:0}
-  #edTools #edSec{width:6.7em}
-  #edTools #edFold{min-width:5.3em}
+  #edTools{gap:4px;padding:4px}
+  #edTools button{padding-inline:5px}
+  #edTools #edFill .ic{display:none}
   #edTools #edFill{position:relative}
-  #edTools #edFill .fbadge{position:absolute;top:-5px;right:-4px;line-height:14px;height:14px;min-width:14px;padding-inline:3px;font-size:10px}
+  #edTools #edFill .fbadge{position:absolute;top:-5px;right:0;line-height:14px;height:14px;min-width:14px;padding-inline:3px;font-size:10px}
 }
 @media(max-width:700px){#textPane{--editor-phone:1}}
 @container editor (max-width:494px) or style(--editor-phone:1){
-  #edTools{gap:4px;padding:4px;font-size:13px}
-  #edTools :is(#edSec,#edTab,#edNote,#edField,#edHelp,#edFollow,#edFold){display:none}
-  #edTools :is(#edAdd,#edMore,#toolPal,#edFill){display:inline-flex;min-height:42px;min-width:38px;padding-inline:5px}
-  #edTools #edFill,#edTools #toolPal{flex:1;margin:0}
-  #edTools #toolPal{order:-1}
-  #edTools #edAdd{order:-2}
-  #edTools #edMore{order:2}
+  #edTools #edHelp{display:none}
+  #edTools button{min-height:44px;min-width:44px}
+  #edTools #edMore{min-width:44px}
+  #edTools :is(#edFill,#toolPal){flex:1 1 auto}
+}
+@container editor (max-width:365px){
+  #edTools #edAdd span{display:none}
 }
 @container editor (max-width:300px){
-  #edTools{font-size:11.5px;gap:2px;padding:2px}
-  #edTools :is(#edAdd,#edMore,#toolPal,#edFill){min-width:30px;padding-inline:2px}
+  #edTools{font-size:12px;gap:2px;padding:2px}
+  #edTools button{min-width:38px;padding-inline:2px}
 }
 #vSongs .prev:has(#fixSaved:not([hidden])){position:relative}
 #fixSaved{position:absolute;z-index:4;right:10px;top:10px;min-height:40px;background:var(--card);border-radius:22px;box-shadow:0 2px 8px #0002}
@@ -2396,7 +2384,7 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
       <button id="resolveSong" hidden data-i18n="sheetUI.resolve">Conflict oplossen</button>
       <div class="note" id="histNote" hidden></div>
       <div class="note vernote" id="verNote" role="status" hidden></div>
-      <div class="trybar" id="tryBar" role="region" aria-label="Proberen" hidden data-i18n-label="sheetUI.try"><button id="tryBack" data-i18n="login.back"><span data-ic="back"></span> Terug</button><span id="tryT"></span><button id="tryApply" class="pri" data-i18n="songs.tryApplyBand">Toepassen voor de band</button></div>
+      <div class="trybar" id="tryBar" role="region" aria-label="Proberen" hidden data-i18n-label="sheetUI.try"><button id="tryBack" data-i18n="login.back"><span data-ic="back"></span> Terug</button><span id="tryT" role="status"></span><button id="tryApply" class="pri" data-i18n="songs.tryApplyBand">Toepassen voor de band</button></div>
       <div class="note" id="mineNote" hidden></div>
       <div class="note coedit" id="coEdit" role="status" hidden></div>
       <div class="kzbox" id="sKiezen" hidden></div>

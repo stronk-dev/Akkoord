@@ -864,33 +864,26 @@ export function initEditor(h: EditorHooks) {
   measure(); document.fonts?.ready.then(measure);
   new ResizeObserver(() => { if (ta.clientWidth) { measure(); alignFoldButtons() } }).observe(ta);
   $('edTools').innerHTML =
-    `<button id="edAdd" aria-label="${uiAttribute('firstbook.add')}" aria-haspopup="menu">${icon('plus')} ▾</button>` +
-    `<select id="edSec" data-tip="${uiAttribute('uiLiedjes.nieuweSectieOpDeRegel')}" aria-label="${uiAttribute('uiLiedjes.sectieInvoegen')}"><option value="">${uiText('uiLiedjes.sectie')}</option>${SECTIONS.map(s => `<option>${s}</option>`).join('')}${h.fromCollectie ? `<option value="@coll">${uiText('uiLiedjes.uitCollectie')}</option>` : ''}</select>` +
-    `<button id="edTab" data-tip="${uiAttribute('uiLiedjes.tabOnderDeRegelInvoegen')}">${uiText('uiLiedjes.tab')}</button>` +
-    `<button id="edNote" data-tip="${uiAttribute('uiLiedjes.eenNotitieVoorDeBand')}">${uiText('uiLiedjes.notitie')}</button>` +
-    `<button id="edField" data-tip="${uiAttribute('uiLiedjes.titelToonsoortStemmingNotitiesLink')}">${uiText('uiLiedjes.gegevens')}</button>` +
-    `<button id="edFold" aria-haspopup="menu">${uiText('uiLiedjes.partijen')}</button>` +
-    `<button id="edFollow" aria-pressed="${follow}" data-tip="${uiAttribute('uiLiedjes.akkoordenVolgenDeTekstEn')}">${uiText('uiLiedjes.volgen')}</button>` +
-    `<button id="edMore" aria-label="${uiAttribute('uiLiedjes.meerTekstgereedschap')}" aria-haspopup="menu">${icon('dots')}</button>`;
+    `<button type="button" id="edAdd" aria-label="${uiAttribute('uiAgenda.invoegen')}" aria-haspopup="menu">${icon('plus')}<span>${uiText('uiAgenda.invoegen')}</span></button>` +
+    `<button type="button" id="edMore" aria-label="${uiAttribute('uiLiedjes.meerTekstgereedschap')}" aria-haspopup="menu">${icon('dots')}</button>`;
   $('edTools').append($('edHelp'));
   $('edAdd').onclick=()=>menu($('edAdd'),[
-    {label:uiText('align.section'),icon:'plus',sub:[...SECTIONS.map(s=>({label:s,run:()=>insertSection(s)})),
-      ...(h.fromCollectie?[{label:uiText('uiLiedjes.uitCollectie'),run:()=>hooks.fromCollectie?.()}]:[])]},
-    {label:'Tab',icon:'plus',run:()=>insertTab()},
-    {label:uiText('firstday.note'),icon:'pencil',run:insertNote},
-    {label: uiText('uiLiedjes.gegevens'),icon:'list',run:hooks.metadata},
-  ],uiText('firstbook.add'));
+    {label:uiText('uiLiedjes.sectie'),icon:'plus',hint:uiText('uiLiedjes.nieuweSectieOpDeRegel'),sub:SECTIONS.map(s=>({label:s,run:()=>insertSection(s)}))},
+    {label:uiText('uiLiedjes.tab'),icon:'plus',hint:uiText('uiLiedjes.tabOnderDeRegelInvoegen'),kbd:'B',run:()=>insertTab()},
+    {label:uiText('uiLiedjes.notitie'),icon:'pencil',hint:uiText('uiLiedjes.eenNotitieVoorDeBand'),run:insertNote},
+    ...(h.fromCollectie?[{label:uiText('uiLiedjes.uitCollectie'),icon:'list',run:h.fromCollectie}]:[]),
+  ],uiText('uiAgenda.invoegen'));
   $('edMore').onclick=()=>menu($('edMore'),[
-    {label:uiText('uiLiedjes.volgen'),icon:'link',on:follow,run:()=>$('edFollow').click()},
-    {label: uiText('copy.help'),icon:'info',run:()=>$('edHelp').click()},
-    '-', {label: uiText('uiLiedjes.partijen2')}, ...partItems(),
-  ],uiText('uiLiedjes.meerTekstgereedschap'));
-  $('edFold').onclick=()=>menu($('edFold'),partItems(),'Partijen');
-  $('edSec').onchange = e => { const s = e.target as HTMLSelectElement; if (s.value === '@coll') hooks.fromCollectie?.(); else if (s.value) insertSection(s.value); s.value = '' };
-  $('edFollow').onmousedown = e => e.preventDefault();
-  $('edFollow').onclick = () => { follow = !follow; localStorage.setItem(LS_FOLLOW, follow ? '1' : '0'); $('edFollow').setAttribute('aria-pressed', String(follow)) };
-  $('edNote').onmousedown = e => e.preventDefault();
-  $('edNote').onclick = () => insertNote();
+    {label:uiText('uiLiedjes.volgen'),icon:'link',on:follow,badge:uiText(follow?'editorBar.on':'editorBar.off'),
+      hint:uiText('uiLiedjes.akkoordenVolgenDeTekstEn'),run:()=>{
+        follow=!follow;
+        localStorage.setItem(LS_FOLLOW,follow?'1':'0');
+        toast(uiText(follow?'editorBar.move':'editorBar.stay'),3000);
+      }},
+    {label:uiText('uiLiedjes.gegevens'),icon:'list',hint:uiText('uiLiedjes.titelToonsoortStemmingNotitiesLink'),run:hooks.metadata},
+    ...(!$('edHelp').offsetWidth?[{label:uiText('copy.help'),icon:'info',run:()=>$('edHelp').click()}]:[]),
+    '-', {label:folds.heading()}, ...partItems(),
+  ],uiText('uiLiedjes.meerTekstgereedschap'),'end');
   folds=folding(ta,()=>hooks.parts(),highlight,row=>{
     const lane=parseSong(ta.value,hooks.parts().names).sections.flatMap(s=>s.lanes??[]).find(l=>l.row===row);
     if (!lane) return;
@@ -898,14 +891,12 @@ export function initEditor(h: EditorHooks) {
     for(let i=lane.row+1;i<lane.end;i++) if (kinds[i]?.kind==='chord' && editTabAt(i)) return;
     folds.toggle(row);caretAt(row);
   });
-  $('edTab').onclick = () => insertTab();
   document.addEventListener('keydown', e => {
     if (e.key.toLowerCase() !== 'b' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented ||
         !ta.offsetWidth || ta.closest('[inert]') || !$('stage').hidden || document.querySelector('dialog[open]') ||
         (e.target as Element).matches('input,textarea,select,[contenteditable=true]')) return;
     e.preventDefault(); insertTab();
   });
-  $('edField').onclick = hooks.metadata;
   $('edHelp').onclick = () => { closePop(); songHelp() };
   document.addEventListener('keydown', e => {
     if(!pop||popKind==='ac'||e.defaultPrevented)return;

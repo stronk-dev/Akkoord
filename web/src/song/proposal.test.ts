@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyProposal, buildProposal, counts, dropping, editedRows, proposalLabel, reviewOrder, taken, unsure, type Sources } from './proposal.ts';
+import { applyProposal, buildProposal, counts, dropping, editedRows, proposalLabel, reviewOrder, taken, toolProposal, unsure, type Sources } from './proposal.ts';
 import { chartFromPaste, chartFromProgression } from './fill.ts';
 import type { Progression } from './discovery.ts';
 import { parseSong } from './parse.ts';
+import { sourceHere, spotAt } from './tools.ts';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '../../../testdata/bars');
 const song = (name: string) => readFileSync(join(dir, name + '.txt'), 'utf8');
@@ -153,7 +154,7 @@ test('a doubtful chart makes every change Nakijken: nothing is taken', () => {
   }
 });
 
-test('words under a chord grid: bar marks go as their own group, bar lines are not proposed there', () => {
+test('words under a chord grid keep written bar marks unless explicitly removed', () => {
   const src = fillSong('lrclib');
   const before = buildProposal(src);
   assert.ok(before.changes.some(c => c.id === 'bars:9'));
@@ -162,15 +163,45 @@ test('words under a chord grid: bar marks go as their own group, bar lines are n
   assert.ok(!p.changes.some(c => c.kind === 'bars' || c.id === 'field:time'), 'no bar lines where words go');
   const drops = p.changes.filter(c => c.dropsBars);
   assert.deepEqual(drops.map(c => c.id), ['lyrics:5', 'lyrics:6', 'lyrics:13', 'lyrics:14']);
-  assert.ok(drops.every(c => dropping(c, new Map())));
+  assert.ok(drops.every(c => !dropping(c, new Map())));
   const out = applyProposal(p).split('\n');
-  assert.ok(!out[5].includes('|'));
-  // Keeping the bars of one change: its version with bar marks.
-  const keep = new Map([['drop:lyrics:5', false]]);
-  assert.ok(!dropping(drops[0], keep));
-  const kept = applyProposal(p, keep).split('\n');
-  assert.ok(kept[5].includes('|') && !kept[7].includes('|'));
+  const grids = (lines: string[]) => lines.filter(l => l.includes('|')).map(l => l.replace(/\s+/g, ' '));
+  assert.deepEqual(grids(out), grids(src.split('\n')));
+  assert.equal(out[5].indexOf('Am'), out[6].indexOf('stoep'));
+  const one = new Map([['drop:lyrics:5', true]]);
+  assert.ok(dropping(drops[0], one));
+  const removed = applyProposal(p, one).split('\n');
+  assert.ok(!removed[5].includes('|') && removed[7].includes('|'));
+  assert.equal(removed[5].indexOf('Am'), removed[6].indexOf('stoep'));
+  const all = new Map(drops.map(c => ['drop:' + c.id, true] as const));
+  assert.ok(!applyProposal(p, all).includes('|'));
+  const keep = new Map(drops.map(c => ['drop:' + c.id, false] as const));
+  assert.equal(applyProposal(p, keep), applyProposal(p));
   assert.equal(proposalLabel(p), 'Aangevuld: tekst · Couplet 1, Refrein, Couplet 2 · uit LRCLIB');
+});
+
+test('adding words preserves beat dots, holds, pickups and written repeats, including uneven sections', () => {
+  const lyrics = 'De eerste keer op reis naar huis';
+  for (const grid of ['| C . . D | % | x2', '|: C | D :|', 'G | C | D |', '| C | D |\n| E | F |']) {
+    const src = `Title: Samen\n\n[Couplet]\n${grid}\n`;
+    const p = buildProposal(src, {}, { text: { list: [{ id: 'a', label: 'Geplakt', lyrics }], pick: 'a' } });
+    const row = p.changes.find(c => c.kind === 'lyrics');
+    assert.ok(row?.dropsBars, grid);
+    const out = applyProposal(p, new Map([[row.id, true]]));
+    assert.deepEqual(out.split('\n').filter(l => l.includes('|')).map(l => l.replace(/\s+/g, ' ')), grid.split('\n'));
+    assert.ok(out.replace(/\s+/g, ' ').includes(lyrics));
+  }
+});
+
+test('Tekst hier ophalen keeps the selected grid and its line endings until removal is chosen', () => {
+  const src = ['Title: Voorbeeld', '', '[Couplet]', '| C . . D | % | x2', 'Hier danst de maan', ''].join('\r\n');
+  const lyrics = 'Een nieuwe dag, de maan verdwijnt';
+  const { changes } = sourceHere(src, spotAt(src, 3)!, { id: 'paste', label: 'Geplakt', lyrics });
+  const p = toolProposal(src, changes);
+  const out = applyProposal(p).split('\r\n');
+  assert.equal(out[3].replace(/\s+/g, ' '), '| C . . D | % | x2');
+  assert.equal(out[4].trim(), lyrics);
+  assert.ok(!applyProposal(p, new Map([['drop:' + changes[0].id, true]])).includes('|'));
 });
 
 test('Bron per section: one section from another source, the rest from the group\'s', () => {

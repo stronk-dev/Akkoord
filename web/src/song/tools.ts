@@ -96,13 +96,12 @@ const tag = (tool: string, id: ToolId) => (c: Change): Change => ({ ...c, id: `t
 
 /** Maatstrepen hier: bar lines on the chord rows and tab staves of the spot (and Time: when it is missing). */
 export function barsHere(src: string, spot: Spot): ToolResult {
-  if (spot.kind === 'sung') return { changes: [], note: 'Zang krijgt geen maatstrepen.' };
-  const p = buildProposal(src, spot.scope);
+  const p = buildProposal(src, spot.scope, { includePaired: true });
   const bars = p.changes.filter(c => c.kind === 'bars');
   if (!bars.length) {
     const kept = p.kept.find(k => k.row >= spot.rows[0] && k.row < spot.rows[1]);
     if (spot.kind === 'tab' && kept && /tab-editor/.test(kept.why)) return { changes: [], note: 'Deze tab deelt niet gelijk op in maten. Deel hem in de tab-editor in.', tabEditor: spot.rows[0] };
-    return { changes: [], note: kept ? `Laten staan: ${kept.why}.` : 'Hier staat geen akkoordregel zonder zang.' };
+    return { changes: [], note: kept ? `Laten staan: ${kept.why}.` : p.pairedSkipped ? 'Geen ruimte voor maatstrepen zonder akkoorden te verschuiven.' : 'Hier zijn geen maatstrepen toe te voegen.' };
   }
   const field = p.changes.filter(c => c.kind === 'field' && c.id === 'field:time');
   return { changes: [...field, ...bars].map(tag('Maatstrepen hier', 'bars')) };

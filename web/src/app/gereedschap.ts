@@ -26,7 +26,7 @@ export interface ToolsCtl {
   active(): ToolId | null;
   /** Run the active tool on a row (a tap outside the editor's text: the sheet, the review). False when no tool is active. */
   tap(row: number, end?: number): boolean;
-  /** A short line under the palette ("Zang krijgt geen maatstrepen."). */
+  /** A short line under the palette. */
   say(msg: string): void;
   off(): void;
 }
@@ -56,7 +56,7 @@ export function initTools(host: ToolHost): ToolsCtl {
   let tool: ToolId | null = null, erase: EraseWhat = 'chords', semis = 1, msg = '';
   const pal = document.createElement('button');
   pal.id='toolPal'; pal.type='button';
-  pal.textContent='Gereedschap ▾';
+  pal.textContent=uiText('chart.tools')+' ▾';
   pal.setAttribute('aria-haspopup','menu');
   pal.dataset.tip=uiText('uiLiedjes.gereedschapEenPlekOpHet');
   pal.onclick=()=>menu(pal,ORDER.map(t=>({
@@ -73,7 +73,7 @@ export function initTools(host: ToolHost): ToolsCtl {
   const dock=document.createElement('div');
   dock.id='toolDock';dock.className='tooldock';dock.hidden=true;
   const bar=document.getElementById('edTools')!, pane=document.getElementById('textPane')!;
-  document.getElementById('edFill')!.after(pal);
+  document.getElementById('edFill')!.before(pal);
   const phone=matchMedia(PHONE);
   function place() {
     if (phone.matches) {pane.append(dock);dock.append(opt)}

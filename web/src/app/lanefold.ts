@@ -24,7 +24,6 @@ export function folding(ta: HTMLTextAreaElement, parts:()=>{mine:string[];names:
   let mode = stored==='show'||stored==='hide' ? stored : 'mine';
   const display = new Map<number,{at:number; fold:Fold}>();
   const hidden = new Set<number>();
-  const button = document.getElementById('edFold')!;
   const actions=document.createElement('div');
   actions.className='edPartActions';
   ta.after(actions);
@@ -34,10 +33,9 @@ export function folding(ta: HTMLTextAreaElement, parts:()=>{mine:string[];names:
     const b=(e.target as Element).closest<HTMLElement>('[data-staff]');
     if (b && !ta.readOnly) edit(+b.dataset.staff!);
   });
-  function state() {
+  function heading() {
     const mine=parts().mine[0];
-    button.textContent='Partijen'+(mode==='mine' && mine ? ' · '+mine : '')+' ▾';
-    button.title=button.textContent;
+    return uiText('uiLiedjes.partijen2')+(mode==='mine' && mine ? ' · '+mine : '');
   }
   function paintActions() {
     actions.innerHTML=[...display.entries()].map(([row,info])=>
@@ -95,7 +93,6 @@ export function folding(ta: HTMLTextAreaElement, parts:()=>{mine:string[];names:
       const rows=s.lines.filter(l=>!inLane.has(l)&&['chords','pair','lyric'].includes(l.kind));
       return (s.lanes??[]).map(l=>({l,section:s.name,anchor:rows.findIndex(line=>rowOf.get(line)===l.anchor)+1}));
     });
-    state();
     const mine=parts().mine;
     for(const {l,section,anchor} of every.reverse()){
       const own=mine.some(m=>m.toLowerCase()===l.part.toLowerCase()||meets(m,l.part));
@@ -217,7 +214,6 @@ export function folding(ta: HTMLTextAreaElement, parts:()=>{mine:string[];names:
     } else history.record(snapshot(),program?'':type,Date.now());
     paintActions();
   },true);
-  state();
   function menuItems():CtxItem[] {
     return [['mine',uiText('uiLiedjes.mijnPartijOpenRestIngeklapt')],['show',uiText('uiLiedjes.allesOpen')],['hide',uiText('uiLiedjes.allesIngeklapt')]].map(([value,label])=>({
       label,on:mode===value,run:()=>{
@@ -226,7 +222,7 @@ export function folding(ta: HTMLTextAreaElement, parts:()=>{mine:string[];names:
       },
     }));
   }
-  return {toggle,revealRange,screenRow,sourceRow,redraw,menuItems,move,
+  return {heading,toggle,revealRange,screenRow,sourceRow,redraw,menuItems,move,
     beginEdit(){history.before(selection());history.breakGroup();program=true},
     endEdit(){program=false},
     paint(row:number){

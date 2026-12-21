@@ -230,8 +230,8 @@ interface MyView { semis: number; capo: number | null }
 let mine: MyView = { semis: 0, capo: null };
 const mineOn = () => !!mine.semis || mine.capo !== null;
 /** Proberen: a band transpose being tried. The editor shows `after` (read-only) until Terug or Toepassen. */
-// fill: the trial is an Aanvullen proposal (aanvullen.ts), saved with Alles overnemen.
-let trying: { semis: number; before: string; after: string; chords: Grip[]; panes?: { edit: boolean; prev: boolean; tab: typeof view.tab }; fill?: FillCtl } | null = null;
+// fill: the trial is an Aanvullen proposal (aanvullen.ts), saved with Selectie opslaan.
+let trying: { semis: number; before: string; after: string; chords: Grip[]; panes?: { edit: boolean; prev: boolean; tab: typeof view.tab }; fill?: FillCtl; selection?: { n: number; editing: boolean; blocked: boolean }; saving?: boolean } | null = null;
 const fmtSemis = (n: number) => fmtSteps(n) || '±0';
 const bandKind = () => cur?.kind === 'band' && !!app.me;
 
@@ -1086,6 +1086,17 @@ function drawStrip(v?: View) {
 }
 
 /** The "−2 · alleen voor jou ×" chip, Toepassen voor de band, the Proberen bar and the paused editor. */
+function drawSelection() {
+  const state = trying?.selection;
+  if (!state) return;
+  const btn = $<HTMLButtonElement>('tryApply');
+  btn.textContent = uiText('musicMsg.saveSelection', { n:state.n });
+  btn.disabled = state.blocked || state.editing || !!trying?.saving;
+  $('tryT').textContent = state.editing ? uiText('musicMsg.finishEdit')
+    : !state.n ? uiText('musicMsg.previewNone')
+    : uiText(cur?.kind === 'band' ? 'musicMsg.previewBand' : 'musicMsg.previewLocal');
+}
+
 function drawMine() {
   const gig = sheetGig();
   const semis = gig ? 0 : mine.semis;
@@ -1098,13 +1109,9 @@ function drawMine() {
   $('sApply').textContent = tr(cur?.kind === 'band' ? 'songs.applyBand' : 'songs.applySong');
   $('tryBar').hidden = !trying;
   $('vSongs').classList.toggle('trying', !!trying);
-  if (trying?.fill?.isTool()) {
-    $('tryT').textContent = uiText('uiLiedjes.gereedschapNogNietsBewaard');
-    $('tryApply').textContent = uiText('songKey.use');
-  } else if (trying?.fill) {
-    $('tryT').textContent = uiText('uiLiedjes.voorstelNogNietsBewaard');
-    $('tryApply').textContent = uiText('uiOpnames.allesOvernemen');
-  } else if (trying) {
+  if (trying?.selection) drawSelection();
+  else if (trying) {
+    $<HTMLButtonElement>('tryApply').disabled = false;
     $('tryT').textContent = `${uiText('uiLiedjes.jeProbeert')} ${fmtSemis(trying.semis)}${key ? ` (${transposeKey(key, -trying.semis)} → ${key})` : ''}${uiText('uiLiedjes.grepenSchuivenMeeNogNiets')}`;
     $('tryApply').textContent = tr(cur?.kind === 'band' ? 'songs.tryApplyBand' : 'songs.tryApplySong');
   }
@@ -1167,7 +1174,7 @@ async function tryStart() {
   $('tryApply').focus({ preventScroll: true });
 }
 function tryEnd() {
-  if (!trying) return;
+  if (!trying || trying.saving) return;
   trying.fill?.close();
   const panes = trying.panes;
   src().value = trying.before; trying = null;
@@ -1213,7 +1220,7 @@ async function tryApply() {
 /**
  * Open the proposal for the whole song, or the part in `scope`: the editor
  * shows the review (aanvullen.ts), the sheet the song as it would be saved.
- * Nothing is saved until Alles overnemen (the Proberen bar); Terug or Esc
+ * Nothing is saved until Selectie opslaan (the Proberen bar); Terug or Esc
  * leaves it. A selection of lines in the editor is offered as a part.
  */
 async function fillStart(scope: FillScope = {}, sources?: FillSources, tool?: ToolRun, focus?: FillCard | 'both') {
@@ -1234,6 +1241,7 @@ async function fillStart(scope: FillScope = {}, sources?: FillSources, tool?: To
     // The whole importer stays one tap away from the words' card (a file, audio, the full text).
     importer: () => { const t = trying; if (t?.fill) tryEnd(); if (!trying) startImport(true) },
     toSources: () => { const t = trying; if (t?.fill) tryEnd(); if (!trying) bronnenPanel('luisteren', () => void fillStart()) },
+    selectionState: (n, editing, blocked) => { if (trying !== trial) return; trial.selection = { n, editing, blocked }; drawSelection() },
     show: next => { if (trying !== trial) return; trial.after = next; src().value = next; rerender() },
   });
   rerender(); drawMine();
@@ -1277,10 +1285,10 @@ function toolApply(tool: ToolId, row: number, end: number | undefined, o: ToolOp
   const run: ToolRun = { title: `${TOOL_NAME[tool]} · ${spotName(spot)}`, changes: r.changes };
   if (trying?.fill) trying.fill.tool(run); else void fillStart({}, undefined, run);
 }
-/** Alles overnemen: the taken changes as one labelled revision, with one undo. A stale base keeps the proposal. */
+/** Selectie opslaan: the taken changes as one labelled revision, with one undo. A stale base keeps the proposal. */
 async function fillApply() {
   const t = trying, c = cur;
-  if (!t?.fill || !c) return;
+  if (!t?.fill || !c || t.saving || t.selection?.blocked || t.selection?.editing) return;
   const label = t.fill.label(), after = t.fill.text();
   if (after === t.before) { toast(uiText('uiLiedjes.nietsOvergenomenTikOvernemenBij'), 5000); return }
   const done = () => { t.fill?.close(); if (trying === t) trying = null; if (t.panes) setPanes(t.panes); rerender(); drawMine() };
@@ -1289,10 +1297,15 @@ async function fillApply() {
     undoToast(`${label} ${uiText('uiLiedjes.opDitApparaat')}`, () => { if (cur !== c || src().value !== after) { toast(uiText('uiLiedjes.kanNietMeerHetLiedje')); return } src().value = t.before; dirty = true; void save(); rerender() });
     return;
   }
-  const btn = $<HTMLButtonElement>('tryApply');
-  btn.disabled = true;
-  const r = await commitBand({ body: after, kind: 'text', label });
-  btn.disabled = false;
+  t.saving = true;
+  drawSelection();
+  const pane = $('fillPane');
+  pane.inert = true;
+  const r = await commitBand({ body: after, kind: 'text', label }).finally(() => {
+    t.saving = false;
+    pane.inert = false;
+    if (trying === t) drawSelection();
+  });
   if (trying !== t) return;
   if (!r.ok) {
     if (r.status === 409 && r.current) { const current = r.current; t.fill.stale(() => fillRetry(current)) }
@@ -4065,7 +4078,7 @@ function bind() {
   const fillBtn = fillButton();
   fillBtn.onmousedown = e => e.preventDefault();
   fillBtn.onclick = () => { if (trying?.fill) tryEnd(); else void fillStart() };
-  $('edField').after(fillBtn);
+  $('edAdd').after(fillBtn);
   // Gereedschap (AANVULLEN.md §5.3): the palette next to the Aanvullen icon; a tool, then a tap on a line or header.
   tools = initTools({
     align: () => { const t=src(); openAlign(edHost,t.value.slice(0,t.selectionStart).split('\n').length-1) },

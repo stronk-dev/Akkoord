@@ -2,13 +2,13 @@
 // (docs/AANVULLEN.md §2 and §7 A1). Pure, no DOM; reads only the text.
 //
 // Pieces per section: lyrics, chords, chord positions (chords on syllables),
-// bar lines (only on chord-only rows and tab staves: sung lines never get
-// them), line and word times, tab. Pieces of the song: sections and order,
+// beat-grid bars (independent rows and staves, with optional bar marks
+// above lyrics handled separately by pairedBars.ts), line and word times, tab. Pieces of the song: sections and order,
 // key, tempo and meter, line and word times. Each piece is
 //   have     present
 //   partial  present in part (the rows that lack it are listed)
 //   missing  absent where it belongs
-//   none     does not apply here (no bars on a sung line, no words in an intro)
+//   none     does not apply here (for example, no words in an intro)
 // The proposal (A2) turns missing and partial pieces into groups.
 
 import { sung } from './alignment.ts';

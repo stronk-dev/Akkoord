@@ -3,6 +3,7 @@
 // rendered sheet (mouse and touch), drift protection while typing lyrics, and
 // a transposed stage view that spreads the lyric instead of overlapping.
 // usage: node test/e2e/anchor.mjs <baseURL> <invite>
+import { toggleChordMove } from './editor-ui.mjs';
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
 const [BASE, INV] = process.argv.slice(2);
 
@@ -81,7 +82,7 @@ try {
   await A.ev(`document.getElementById('inspX').click()`); await sleep(150);
 
   // Drift protection: typing "big " before "world" keeps G on "world".
-  check(await A.ev(`return document.getElementById('edFollow').getAttribute('aria-pressed')`) === 'true', 'Volgen is on by default');
+  check(await A.ev(`return localStorage.getItem('akkoord.ed.follow')===null`), 'first edit uses the default chord movement preference');
   await caret(await posOf(LY, 6));
   await A.send('Input.insertText', { text: 'big ' });
   await sleep(100);
@@ -91,12 +92,12 @@ try {
   await sleep(80);
   check(await row(LY) === 'Hello bigworld' && await row(CH) === '  C      G', 'backspace pulls it back', [await row(CH), await row(LY)]);
   // Off: the chord line is left alone.
-  await A.click('#edFollow');
+  check(await toggleChordMove(A,true),'moving chords is on by default and can be turned off from More');
   await caret(await posOf(LY, 0));
   await A.send('Input.insertText', { text: 'O ' });
   await sleep(80);
   check(await row(CH) === '  C      G' && await row(LY) === 'O Hello bigworld', 'Volgen off: chords stay put', [await row(CH), await row(LY)]);
-  await A.click('#edFollow');
+  check(await toggleChordMove(A,false),'re-enabling chord movement gives feedback and restores focus');
   check(await A.ev(`return localStorage.getItem('akkoord.ed.follow')`) === '1', 'Volgen setting kept on the device');
   await A.ev(`const t=document.getElementById('src');t.value=${JSON.stringify(SONG)};t.dispatchEvent(new Event('input'))`);
   await A.until(`return document.querySelectorAll('#pages .ak-c').length===4 && !document.querySelector('#pages .ak-c.ak-drag')`);

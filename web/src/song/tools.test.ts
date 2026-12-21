@@ -35,14 +35,16 @@ test('a tap names a spot: header → section, chord line or its lyric → the su
   assert.equal(spotAt(SONG, INTRO - 1), null, 'nor a blank row');
 });
 
-test('Maatstrepen hier: bars on the chord row only, refused on a sung line', () => {
+test('Maatstrepen hier: bars on both standalone and paired chord rows', () => {
   const r = barsHere(SONG, spotAt(SONG, INTRO + 1)!);
   assert.deepEqual(r.changes.map(c => c.id), ['tool:bars:3+', `tool:bars:${INTRO + 1}`]);
   assert.equal(r.changes[1].after[0], '| Am7 | Dmaj7 | Am7 | E7sus4 |');
   assert.ok(r.changes.every(c => c.tool === 'Maatstrepen hier'));
   const sung = barsHere(SONG, spotAt(SONG, COUPLET + 2)!);
-  assert.equal(sung.changes.length, 0);
-  assert.equal(sung.note, 'Zang krijgt geen maatstrepen.');
+  assert.equal(sung.changes.length, 1);
+  assert.equal(sung.changes[0].take, false);
+  assert.deepEqual(sung.changes[0].after, ['Am7             | Dmaj7']);
+  assert.equal(sung.changes[0].to, COUPLET + 2);
   // Already barred: nothing to do, and the card says why.
   const barred = SONG.replace('Am7 Dmaj7 Am7 E7sus4\n\n[Couplet', '| Am7 | Dmaj7 | Am7 | E7sus4 |\n\n[Couplet');
   const again = barsHere(barred, spotAt(barred, INTRO + 1)!);
