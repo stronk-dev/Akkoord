@@ -387,10 +387,23 @@ try {
   check(await B.until(`return (await (await fetch('/api/sheets')).json()).some(s=>s.name==='Grepen uit Hoog'&&!s.personal)`), 'shared with the band: B sees it');
   check(await A.until(`const l=await (await fetch('/api/sheets')).json();return l.some(s=>s.name==='Grepen uit Hoog'&&s.personal)&&l.some(s=>s.name==='Grepen uit Hoog'&&!s.personal)`), 'shared with the band: a copy, my own stays personal');
 
-  // Collectie → songs: coverage of the band's songs.
-  await A.click('#gSongs');
-  check(await A.until(`return /Speelbaar \\(\\d+\\)/.test(document.getElementById('inspB').textContent) && /Bijna/.test(document.getElementById('inspB').textContent) && 1`), 'coverage panel: Speelbaar and Bijna',
-    await A.ev(`return document.getElementById('inspB').textContent.slice(0,300)`));
+  // The collection is the ordered grip sheet. Sequence search remains a
+  // separate, explicit action. No song rankings or button to fetch them.
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    await A.size(width, height);
+    check(await A.until(`const c=document.querySelector('#gColl');
+      const grips=[...c.querySelectorAll('#gCards .cdb')];
+      return c.offsetWidth>0 && grips.length===5 && grips.every(g=>g.offsetWidth>0)
+        && grips.map(g=>g.getAttribute('aria-label')).join('|')==='Open A|Open E|Open F#m|Open D|Open C#m'`),
+      `${width}: the collection shows all five grips in order`);
+    check(await A.ev(`const c=document.querySelector('#gColl');
+      return !document.querySelector('#gSongs,.prcov') && !/Speelbaar|Bijna|Deels/.test(c.textContent)
+        && [...c.querySelectorAll('.gacts button')].map(b=>b.id).join(',')==='gTrain,gFindSequence,gSeed'
+        && !c.querySelector('a[href*="/liedjes/"]')`),
+      `${width}: no song lists, practice and sequence actions remain`);
+  }
+  await A.size(1280, 900);
+
   // Distinct goals on one passage. Practice does not alter a band's assignments.
   await A.ev(`await fetch('/api/planner/roles',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({roles:['bas','zang']})})`);
   await A.ev(`await fetch('/api/leerlijsten',{method:'POST',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({member:(await(await fetch('/api/me')).json()).id,song:${song.id}})})`);
