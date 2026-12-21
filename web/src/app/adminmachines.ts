@@ -199,7 +199,8 @@ function folderReason(m:OvMachine,r:OvRow,why:string) {
   const kind=r.subject.slice(6),f=m.folders?.find(f=>f.class===kind);
   if(f)return esc(folderState[f.state]||'De machine controleert de map.');
   if(m.offers?.pools?.some((p:Pool)=>p.classes.includes(kind)))return 'De ingestelde map is niet bruikbaar. Controleer de rechten op de machine.';
-  return m.offers?.spaces?.length?`Nog geen map. <button class="sm" type="button" data-folder="${esc(kind)}" aria-label="Map kiezen voor ${esc(folderLabel[kind])}">Map kiezen</button>`:'Nog geen map voor deze taak.';
+  const reason=kind==='catalogue'?'Nog geen catalogusmap.':'Nog geen opslagmap.';
+  return m.offers?.spaces?.length?`${reason} <button class="sm" type="button" data-folder="${esc(kind)}" aria-label="Map kiezen voor ${esc(folderLabel[kind])}">Map kiezen</button>`:reason;
 }
 
 const grantIntro='Wil je straks hier zelf mappen kiezen? Geef bij de installatie een schijf vrij met <code>SPACES=/srv</code>.';
