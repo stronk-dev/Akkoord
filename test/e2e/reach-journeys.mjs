@@ -209,6 +209,12 @@ export const JOURNEYS = c => {
     J('lid-agenda-date', 'lid', 'weekly', 'phone', 'Open an appointment from the upcoming dates', {
       moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, home: 'Agenda → Komend → appointment',
       steps: [...upcoming, tap(`#agList [data-gig="${c.prop}"] .agwhen`)], goal: '#vAfspraak.active .afphase' }),
+    J('lid-agenda-rhythm', 'lid', 'weekly', 'phone', 'Open the proposed rehearsal from its note in the week', {
+      moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, home: 'Agenda → Komend → De maat',
+      steps: [...upcoming, tap(`.deMaat [data-note="${c.prop}"]`)], goal: '#vAfspraak.active .afphase' }),
+    J('leider-agenda-rest', 'leider', 'monthly', 'desk', 'Plan a rehearsal in a free week', {
+      moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Agenda → Komend → a rest opens Plannen',
+      steps: [...upcoming, tap('.deMaat a.dmRest')], goal: '#plForm [data-kind=repetitie]' }),
     J('lid-agenda-last', 'lid', 'monthly', 'phone', 'How far ahead is the band booked: the last date in Komend (J68)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 4, home: 'Agenda → Komend',
       steps: upcoming, goal: '#agList > li:last-child .agwhen' }),
     J('lid-stage', 'lid', 'weekly', 'phone', 'Play the set on stage (Podium)', { gigDay: true, moment: 'one-hand', hands: 'one', eyes: 'glance', noise: 'stage', momentBudget: 1, home: 'Setlijst → Podium', act: true,

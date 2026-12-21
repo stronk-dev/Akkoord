@@ -10,6 +10,7 @@ What bands see in the app is not listed here.
   `POST /api/scene/avonden` creates an evening. Changes, cancellation and calls use
   the organizer account. Existing event URLs, RSVPs and reports carry over.
 
+- Agenda links appointments and empty weeks from a rhythm strip. The optional `maat=1` planner query marks dates with a recording visible to the requesting member.
 - Migration 0153 tracks a 480p playback copy in `media.low_copy`. Local and linked `mstream` workers can produce it, served at `v=z` with the same visibility and range support as the regular video.
 - Machines previews the space, copies, exceptions and rollback for a recording storage change. Keeping originals only on a linked machine requires a fresh preview and explicit backup confirmation.
 - Departure and band closure retain never-shared rounds and tray items in the owner's personal library. Account deletion removes these files. Closure now cleans up media files after the transaction commits.
