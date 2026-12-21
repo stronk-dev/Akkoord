@@ -167,9 +167,30 @@ try {
   if (SHOTS) await A.shot(`${SHOTS}/sources-own-1440.png`);
   await A.click('#inspB [data-act=own-off]');
   check(await A.until(`return !(await (await fetch('/api/songs/${id}')).json()).body.includes('Bronnen: geen') && !document.querySelector('#inspB [data-own]')`), 'Toch opzoeken undoes it');
-  // A link to the song can open Bronnen at Koppelen.
+  // Deliver the real video response only after the takes have rendered.
+  // Both lists grow above the heading selected by the deep link.
+  const gate = await A.send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{
+    const original=window.fetch.bind(window);
+    let held=false;
+    window.fetch=async (input,init)=>{
+      const response=await original(input,init), url=new URL(input.url||input,location.href);
+      if(!held&&url.pathname.endsWith('/videos')&&url.searchParams.get('song')==='${id}'){
+        held=true;
+        await new Promise(resolve=>window.releaseSongVideos=resolve);
+      }
+      return response;
+    };
+  })()` });
   await A.go('/liedjes/' + id + '?bronnen=koppelen');
-  check(await A.until(`const h=document.getElementById('bronPK')?.getBoundingClientRect(),b=document.getElementById('inspB').getBoundingClientRect();return !!h&&document.getElementById('inspB').scrollTop>0&&h.top<b.top+120&&!location.search.includes('bronnen')`), '?bronnen=koppelen opens the panel at Koppelen');
+  await A.send('Page.removeScriptToEvaluateOnNewDocument', gate);
+  const atLinks = `const h=document.getElementById('bronPK')?.getBoundingClientRect(),b=document.getElementById('inspB');
+    return !!h&&b.scrollTop>0&&h.top>=b.getBoundingClientRect().top&&h.top<b.getBoundingClientRect().top+120&&!location.search.includes('bronnen')`;
+  const position = () => A.ev(`const b=document.getElementById('inspB');return {scroll:b.scrollTop, offset:document.getElementById('bronPK')?.getBoundingClientRect().top-b.getBoundingClientRect().top, takes:!!b.querySelector('#sRecs .sp-box'), videos:!!b.querySelector('#songVideos .vbar')}`);
+  check(await A.until(`if(!window.releaseSongVideos||!document.querySelector('#sRecs .sp-box'))return false;${atLinks}`),
+    '?bronnen=koppelen opens the panel at Koppelen', await position());
+  await A.ev(`window.releaseSongVideos?.();delete window.releaseSongVideos`);
+  check(await A.until(`if(!document.querySelector('#songVideos .vbar'))return false;${atLinks}`),
+    'Koppelen stays in view after the video list arrives', await position());
   // Playing happens under Luisteren only: Koppelen links, changes and unlinks.
   check(await A.until(`return document.querySelector('#inspB .bron[data-slot=spotify]')?.dataset.state==='linked'`) && await A.ev(`return !document.querySelector('#inspB .bron-card [data-act=play]') && !/Meespelen/.test(document.querySelector('#inspB .bron-card').textContent) && !!document.querySelector('#inspB .bron[data-slot=spotify] [data-act=unlink]')`), 'Koppelen has no Meespelen, only link, change and unlink');
   // A setlist row with nothing to play: its Bronnen link lands on Koppelen.
