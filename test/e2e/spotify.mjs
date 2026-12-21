@@ -118,6 +118,11 @@ try {
   // The slot request is local, before consent. Only the operator's fresh
   // administration page can fetch the address. Both bell links are real.
   const B = await page(BASE);
+  const reachable = action => B.until(`const b=document.querySelector('#sre-spotify [data-sp="${action}"]');
+    if(!b?.offsetWidth || b.disabled || document.querySelector('[data-unfold=spotify]')?.getAttribute('aria-expanded')!=='true') return false;
+    b.scrollIntoView({block:'center',behavior:'instant'});
+    const r=b.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
+    return b.contains(document.elementFromPoint(x,y)) && {x,y}`);
   await B.join(INV2, 'Bert');
   const bell = async (p, words) => {
     await p.click('#noticeBtn');
@@ -129,14 +134,19 @@ try {
     await B.send('Page.bringToFront');
     await B.size(w,h);
     await B.go('/ik/instellingen#diensten');
-    check(await B.until("return document.querySelector('[data-sp=ask]')?.offsetWidth>0"), `${w}: member can request a Spotify spot`);
-    await B.click('[data-sp=ask]');
+    const point = await reachable('ask');
+    check(!!point, `${w}: member can request a Spotify spot`);
+    if (!point) continue;
+    if (shots) await B.shot(`${shots}/spotify-request-${w}.png`);
+    for (const type of ['mousePressed','mouseReleased']) {
+      await B.send('Input.dispatchMouseEvent',{ type, ...point, button:'left', clickCount:1 });
+    }
     const dialog = 'dialog.dlg[open]';
     check(await B.until(`return document.querySelector('${dialog} input[type=email]')?.value==='' && document.querySelector('${dialog}').textContent.includes('wist het')`), 'a blank address field explains deletion');
     const address = `spot-${w}@example.test`;
     await B.type(dialog+' input[type=email]',address);
     await B.click(dialog+' button[value=ok]');
-    check(await B.until("return document.querySelector('[data-sp-pending]')?.offsetWidth>0 && !document.querySelector('[data-sp=ask]')"), 'the request is pending, no duplicate action');
+    check(await B.until("return document.querySelector('[data-sp-pending]')?.offsetWidth>0 && !document.querySelector('[data-sp=ask]')") && !!await reachable('withdraw'), 'the request is pending, no duplicate action');
     check((await call(B,'GET','/api/admin/spotify/slots')).status===404 && !JSON.stringify((await call(B,'GET','/api/spotify')).j).includes(address), 'the requester cannot retrieve the address');
     await B.go('/liedjes');
     await A.send('Page.bringToFront');
@@ -152,8 +162,9 @@ try {
     check((await call(A,'GET','/api/admin/spotify/slots')).j?.length===0,'the pending address is gone on the server');
     await B.send('Page.bringToFront');
     await bell(B,'Je kunt je Spotify-account nu koppelen');
-    check(await B.until("return location.hash==='#diensten'&&document.querySelector('[data-sp=link]')?.offsetWidth>0&&!document.querySelector('[data-sp=link]').disabled&&!document.querySelector('[data-sp-pending]')"),
+    check(!!await reachable('link') && await B.until("return location.hash==='#diensten'&&!document.querySelector('[data-sp-pending]')"),
       `${w}: the requester arrives at the link control`);
+    if (shots) await B.shot(`${shots}/spotify-ready-${w}.png`);
   }
   await A.send('Page.bringToFront');
   for (const [w, h] of [[1440, 900], [390, 844]]) {
