@@ -1,4 +1,5 @@
-// Sizes on the admin pages: one helper, decimal units with a Dutch comma,
+import { locale } from './i18n.ts';
+// Sizes on the admin pages: one helper, localized decimal units,
 // the way disks are sold (412 GB, 4,9 TB). Free space is either what the
 // disk has left ("vrij op schijf") or what Akkoord may still use within a
 // budget ("nog binnen budget"); the label always says which.
@@ -9,7 +10,7 @@ export function bytes(n:number) {
   if(!Number.isFinite(n)||n<=0)return '0 B';
   for(const [k,unit] of steps)if(n>=k){
     const v=n/k;
-    return v.toLocaleString('nl-NL',{maximumFractionDigits:v<10?1:0})+' '+unit;
+    return v.toLocaleString(locale(),{maximumFractionDigits:v<10?1:0})+' '+unit;
   }
   return Math.round(n)+' B';
 }

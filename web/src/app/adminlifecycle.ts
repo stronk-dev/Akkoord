@@ -42,7 +42,7 @@ export function lifecycleCards(admins: number, sd: Shutdown | null | undefined) 
   let out = '';
   if (admins < 2) out += `<section class="admcard" id="admNudge"><h3>${icon('users')} ${uiText('uiBeheer.jeBentDeEnigeBeheerder')}</h3>
     <p>${uiText('uiBeheer.benJijErEvenNiet')}</p>
-    <div class="admrow">${link('Tweede beheerder kiezen', 'mensen', { view: 'accounts' }, 'admjump')}</div></section>`;
+    <div class="admrow">${link(uiText('uiBeheer.tweedeBeheerderKiezen'), 'mensen', { view: 'accounts' }, 'admjump')}</div></section>`;
   if (sd) out += `<section class="admcard on" id="admShutdownNote"><h3>${icon('archive')} De server stopt</h3><p>${esc(shutdownState(sd))}</p>
     <div class="admrow">${link('Bekijken of afblazen', 'inrichten', { view: 'overdragen' }, 'admjump')}</div></section>`;
   return out;
