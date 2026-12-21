@@ -77,6 +77,7 @@ type Change struct {
 }
 
 type Event struct {
+	Recorded    bool   `json:"recorded,omitempty"` // viewer can see a recording (Agenda only)
 	ID          int64  `json:"id"`
 	Day         string `json:"day"`
 	Part        string `json:"part"`

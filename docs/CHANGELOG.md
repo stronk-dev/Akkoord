@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Agenda links appointments and empty weeks from a rhythm strip. The optional `maat=1` planner query marks dates with a recording visible to the requesting member.
+
 - Plein moderators can lock, move, pin and rename topics. Readers get a separate moderation log. Authors may appeal a hidden message to administrators.
 - Forum first-post and unanswered-topic prompts use the account bell and
   the existing delayed-delivery queue. No schema change.
