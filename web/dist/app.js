@@ -12313,8 +12313,10 @@ ${ox}
   #scTabs>a{flex:1 0 auto;padding-inline:3px;font-size:13px;min-height:44px}
 }
 @media(max-width:370px){
-  #scTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-  #scTabs>a{white-space:normal;overflow-wrap:anywhere;text-align:center}
+  /* Six compact targets in the first row. Keep the first complete result
+     above the bottom bar. Longer translations may still wrap as needed. */
+  #scTabs{margin-inline:-6px;gap:0}
+  #scTabs>a{font-size:12px;letter-spacing:-.2px;padding-inline:1px;min-width:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center}
 }
 #scForYou{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 #scForYou:has(>div[hidden]){display:block}
