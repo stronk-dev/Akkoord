@@ -1764,6 +1764,12 @@ export const JOURNEYS = c => {
       noPath: 'Requires a newly signed-out reader, a printed invitation and the matching first set. The fixture member already belongs to the band.' }),
     J('laag-often', 'lid', 'weekly', 'desk', 'Bring the set on paper, and read it offline at the gig', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 1, who: '2.23', home: 'Setlijst → Afdrukken; Ik → Instellingen → Dit apparaat (offline)',
       noPath: 'Taking a paper set to an offline venue spans two sessions. lid-print and lid-offline measure the separate actions.' }),
+    J('taal-en-recordings', 'lid', 'weekly', 'phone', 'Find the control for adding a recording in English', {
+      language: 'en-US,en', moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'rehearsal', momentBudget: 2, who: '2.24',
+      home: 'Recordings → Add recording', steps: [nav('opnames')], goal: 'html[lang=en] #vRec.active #rNew[aria-label="Add recording"]' }),
+    J('taal-de-unread', 'lid', 'weekly', 'phone', 'Find unread messages in a German inbox', {
+      language: 'de-DE,de', moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 2, who: '2.24',
+      home: 'Austausch → Inbox', steps: [nav('overleg')], goal: { t: '^Ungelesen', sel: 'html[lang=de] #talkIndex button[data-group=Ongelezen]' } }),
     J('taal-first', 'invaller', 'once', 'phone', 'A French-speaking invaller\'s first week: Vandaag, the planner answer, the set, the leerlijst in French', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, who: '2.24',
       noPath: 'The French welcome, first rehearsal answer and set require a new French-speaking stand-in. i18n.mjs exercises that account separately.' }),
     J('taal-often', 'invaller', 'weekly', 'phone', 'A non-Dutch speaker answers Kom je? and opens the set', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'ambient', momentBudget: 3, who: '2.24',

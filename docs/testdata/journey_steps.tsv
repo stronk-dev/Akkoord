@@ -45,7 +45,7 @@
 7.6	Stoppen	adm-stop
 8.1	Eerste keer	new-first new-tour new-roles new-recovery new-next new-install new-start new-invite-landing new-invite-planner new-planner-first new-invite-learn new-invite-set laag-first taal-first
 8.2	Binnenkomen	vis-login vis-lost-phone kwijt-hoelang vis-getin lid-me lid-account-veilig lid-recovery lid-passkey lid-second-way new-had-account lid-link-accounts lid-otherdevice lid-approve-device
-8.3	Instellen	lid-instrument lid-bar-swap lid-photo lid-theme lid-pen lid-offline lid-video-zuinig lid-embed lid-spotify lid-spotify-whole lid-spotify-playlist taal-often
+8.3	Instellen	lid-instrument lid-bar-swap lid-photo lid-theme lid-pen lid-offline lid-video-zuinig lid-embed lid-spotify lid-spotify-whole lid-spotify-playlist taal-often taal-en-recordings taal-de-unread
 8.4	Wat bereikt me	lid-weekly lid-notify lid-push lid-mail
 8.5	Mijn gegevens	lid-export lid-delete
 8.6	Hulp	lid-news lid-report

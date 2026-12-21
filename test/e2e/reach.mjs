@@ -937,6 +937,11 @@ try {
         people[n] = p;
         if (j.prep === fx.sheetShown || j.prep === fx.foldedStaff || j.prep === fx.stageFresh || j.prep === fx.waitingPhone) await open(p, '/healthz');
       }
+      // Isolate the language of a signed-in member using the automatic
+      // preference. Never change the account shared by the other journeys.
+      if (j.language) await p.send('Emulation.setUserAgentOverride', {
+        userAgent: await p.ev('return navigator.userAgent'), acceptLanguage: j.language,
+      });
       const row = { id: j.id, persona: who, who: j.who, title: j.title, freq: j.freq, device: j.device, moment: j.moment, hands: j.hands, eyes: j.eyes, noise: j.noise, momentBudget: j.momentBudget, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', now: j.now, noPath: j.noPath, none: j.noPath, results: {} };
       for (let attempt = 0; attempt < 2; attempt++) {
         const suffix = attempt ? '-retry' : '';
@@ -955,6 +960,7 @@ try {
         row.firstAttempt = row.results;
         row.results = {};
       }
+      if (j.language) await p.send('Emulation.setUserAgentOverride', { userAgent: '' });
       if (j.prep === fx.foldedStaff) await p.ev(`localStorage.removeItem('akkoord.ed.lanes')`);
       if (j.prep === fx.waitingPhone) await p.ev(`localStorage.removeItem('akkoord.reclaim')`);
       stalled.refresh();
