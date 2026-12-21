@@ -1127,9 +1127,11 @@ and also browsable on its own.
   half steps, or tap the tempo once to start or stop the click. Only a
   running click moves the note, with a text indicator even when motion
   is reduced. Without a key the ordinary tempo and duration chips remain.
-  The song header owns the half-step buttons. In *Tekst*, a partial selection
-  switches them to *selectie* and transposes the selected lines. With a caret
-  or the full text selected, they transpose the song including key and grips.
+  The header's half-step buttons always change the personal view, even
+  with text selected. For selected lines use *Gereedschap → Transponeren
+  hier → Op de selectie*, check the preview and choose *Overnemen*.
+  In *Aanvullen*, tapping a section heading in the review or on the sheet
+  narrows *Deel* to that section. An active tool takes the tap first.
   Bar lines and section headers drag and nudge as above.
   *Grepen* shows a matrix of chords × (whole song, each
   section); `=` means "as the whole song", a section cell with a red border is an
@@ -1154,8 +1156,9 @@ and also browsable on its own.
   the sheet; nothing is saved until the right button. That saves one revision
   labelled *Teruggezet naar ‹datum · wie›* (text and grips together) and shows an
   undo toast: *Ongedaan maken* saves the state from before as a new revision,
-  or says *Kan niet meer* when someone changed the song meanwhile. Song-head
-  ±½ saves the text and grips as one revision labelled *Getransponeerd +½*; a
+  or says *Kan niet meer* when someone changed the song meanwhile. After a
+  half-step change, *Toepassen voor de band* opens a preview. Confirming
+  saves text and grips as one revision labelled *Getransponeerd +½*. A
   grip pick is a *Grepen* revision; the status chip that rewrites a `Status:`
   line is a *Status* revision.
 - **Stage / Print** from the top bar; stage has local-only ±transpose, auto page-turn
@@ -6234,7 +6237,7 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
 |---|---|---|
 | Status | Suggestie, Uitzoeken, Oefenen, Klaar (one tap, current ticked) | – (the status chip owns it) |
 | Spelen (step 5) | Op het podium, Op setlijst…, Afdrukken | Op setlijst…, Afdrukken (phone), Gespeeld with its count |
-| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Bronnen, Aanvullen, Tekenen, Kanttekening… (asks for the section, §4ai), Tekst importeren (opens Bewerken with the words' card, §4al) |
+| Voorbereiden (step 2) | Bewerken, Bronnen, Aanvullen, Bezetting | Bronnen, Tekenen, Tekst importeren (opens Bewerken with the words' card, §4al) |
 | Oefenen (step 3) | Meespelen, Op mijn werklijst, Op leerlijst van… (lid), Grepen oefenen, Stemmen | Op mijn werklijst, Op leerlijst van…, Grepen oefenen, Stemmen |
 | Delen | Link kopiëren, Kopie naar ▸ | Link kopiëren, Naar de band, Kopie naar, other band, ChordPro, Delen zonder tekst |
 | Samen | – | Overleg (phone), Samenvoegen met… |
@@ -6295,7 +6298,7 @@ beside the first two lines of the verse.
   lines: press *+ Kanttekening* beside the first and drag down, or tap the
   last line while the bar is open (3).
 - *390.* A tap on the header opens its section panel (below) as a bottom
-  sheet with *Kanttekening* as the first tile; tap it, type, Enter (3). A tap on a lyric line shows
+  sheet. Choose *Kanttekening*, type and press Enter (3). A tap on a lyric line shows
   *+ Kanttekening* beside it for a few seconds (3). The brace stays in the
   narrow margin; a tinted pencil marker (a chip on the header for a section
   note) opens the note.
@@ -6305,8 +6308,8 @@ beside the first two lines of the verse.
 - *Locked.* An old version, the set's gig sheet or a key try-out are
   read-only: the menu item is greyed with the reason in plain Dutch, and a
   tap on a note shows its text with that reason.
-- *Somewhere else.* Liedacties → Voorbereiden → *Kanttekening…* asks for the
-  section, then opens the bar on it.
+- *Whole section.* While reading, tap its heading and choose *Kanttekening*
+  to open the bar on that section.
 
 ### The section panel
 
