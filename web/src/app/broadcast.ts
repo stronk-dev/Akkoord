@@ -329,16 +329,3 @@ export function mountCardLive(slot:HTMLElement,mine:boolean,card?:number,visible
   });
   const token=mounts.get(slot);
 }
-
-export function mountSceneLive(slot:HTMLElement,shared?:HTMLElement){
-  let previous='';
-  watchLive(slot,streams=>{
-    const markup=streams.map(s=>`<a class="bc-link" href="/live/${s.id}"><span class="bc-play">${icon('play')}</span><b>${esc(s.title)}</b><span>${txt('live.look')} ›</span></a>`).join('');
-    if(previous!==markup){
-      slot.innerHTML=markup&&!shared?`<h2>${txt('live.watch')}</h2>`+markup:markup;
-      previous=markup;
-    }
-    slot.hidden=!markup;
-    if(shared)shared.hidden=!markup&&!shared.querySelector('.lsbody li');
-  });
-}

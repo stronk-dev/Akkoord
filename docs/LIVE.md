@@ -81,6 +81,23 @@ The optional `volgen` device and email settings govern delivery, including
 quiet hours. The alert contains only the card name, a fixed line and
 `/live/{id}`. This link opens the ordinary player, which checks access again.
 
+### Finding a performance in Scene
+
+The signed-in live feed filters every item for the current listener.
+Voor jou shows only performers the listener follows. Luisteren puts
+those performances first, then lists other accessible streams alongside
+the existing premiere section. Spelen matches the same entries to their
+event IDs, so filtering the agenda never moves a live chip onto a
+different event.
+
+A band or musician page offers the next eligible stream when there is
+no current performance. The reminder explains that it follows that
+performer and uses the existing follow action. It changes no device
+notification preferences. Earlier broadcasts link to the current
+authorized replay. If an audio-only release is available instead, the
+release page handles playback and checks access again. No browser
+derives a public link from a private recording or stream ID.
+
 ### Signed-in controls
 
 The Scene agenda and the RSVP form display the organiser's live and

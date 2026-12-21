@@ -763,6 +763,26 @@ web/src/app/archivepublic.ts livehome livearchive
 web/src/app/archiveclip.ts livehome
 web/src/app/media.ts livehome
 web/src/app/scene.ts livehome
+test/e2e/livescene.mjs SELF
+internal/server/scenelive.go livescene
+internal/server/broadcast.go livescene
+internal/server/social.go livescene
+internal/server/tiers.go livescene
+internal/store/scenelive.go livescene
+internal/store/broadcast.go livescene
+internal/store/social.go livescene
+internal/store/livefollowers.go livescene
+test/e2e/live-rtc.mjs livescene
+web/src/app/scenelive.ts livescene livehome
+web/src/app/scenelivepure.ts livescene livehome
+web/src/app/broadcaststyle.ts livescene
+web/src/app/luisteren.ts livescene
+web/src/app/scenevoorjou.ts livescene
+web/src/app/talkview.ts livescene
+web/src/app/scene.ts livescene
+web/src/app/bandpage.ts livescene
+web/src/app/muzikant.ts livescene
+web/src/app/volgen.ts livescene
 test/e2e/livehome.mjs SELF
 test/e2e/live-rtc.mjs livehome
 internal/db/migrations/0183_live_followers.sql livehome
