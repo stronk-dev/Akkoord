@@ -173,7 +173,7 @@ waiting member (2.5), ex-member and the resting band (2.8), crew helper
   `inv-plan`, `inv-own-edit`, `leider-who-open`, `leider-complete`, `lid-date-page`, `leider-date-prep`,
   `lid-wie-speelt`, `leider-date-lineup`, `leider-score`, `leider-invite-date`, `leider-remind`,
   `leider-confirm`, `leider-confirm-date`, `lid-still-right`, `lid-plan`, `lid-gear`, `lid-bring`,
-  `inv-room`, `leider-room`
+  `inv-room`, `leider-room`, `leider-venue`
 - **2.5 Optreden regelen** · `lid-gigpack`, `inv-gig`, `leider-ready-day`, `leider-crew`, `aan-crew`,
   `lid-crewtasks`, `leider-findsub`, `engineer-inputs`, `leider-plot-gig`, `leider-podiumplan`,
   `inv-podiumplan`, `leider-podiumfill`, `leider-ready`, `geluid-first`, `geluid-often`, `inv-one-gig`,
