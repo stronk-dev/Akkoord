@@ -103,6 +103,18 @@ func (s *Store) SetVideoSong(ctx context.Context, m Member, id, song, previous i
 // between an account and a band never publishes and cannot take a shared
 // video away from a band. A queued transfer is reconciled at its new home.
 func (s *Store) MoveVideo(ctx context.Context, m Member, it Media, n Night, toCard, allowGuests bool) error {
+	return s.moveVideo(ctx, m, it, n, toCard, allowGuests, false)
+}
+
+// AssignArchive uses the same quota and move restrictions as an ordinary
+// transfer. Moving the video and requesting private audio are one change.
+func (s *Store) AssignArchive(ctx context.Context, m Member, it Media, n Night, allowGuests bool) error {
+	if it.SourceStream == 0 || n.Day == "" {
+		return ErrBadChoice
+	}
+	return s.moveVideo(ctx, m, it, n, false, allowGuests, true)
+}
+func (s *Store) moveVideo(ctx context.Context, m Member, it Media, n Night, toCard, allowGuests, session bool) error {
 	quota := s.CardQuota(ctx)
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var same bool
@@ -124,6 +136,15 @@ func (s *Store) MoveVideo(ctx context.Context, m Member, it Media, n Night, toCa
 			if !ok {
 				return ErrConflict
 			}
+		}
+		if session && it.Night == n && !it.CardVideo {
+			if it.SessionRecording != 0 {
+				return nil
+			}
+			return queueSessionAudio(ctx, tx, it)
+		}
+		if session && it.SessionRecording != 0 {
+			return ErrConflict
 		}
 		if it.SharedAt != 0 && n.Day != "" && !allowGuests {
 			var guests bool
@@ -165,6 +186,9 @@ func (s *Store) MoveVideo(ctx context.Context, m Member, it Media, n Night, toCa
 		}
 		if toCard {
 			return linkCardVideo(ctx, tx, m.Account, it.ID, quota)
+		}
+		if session {
+			return queueSessionAudio(ctx, tx, it)
 		}
 		return nil
 	})

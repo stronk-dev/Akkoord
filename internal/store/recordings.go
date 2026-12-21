@@ -616,6 +616,11 @@ func (s *Store) CreateRecording(ctx context.Context, m Member, r Recording, requ
 		return Recording{}, err
 	}
 	if request != nil {
+		if request.Broadcast != 0 {
+			if err = bindStreamCapture(ctx, tx, m, r, id, request.Broadcast); err != nil {
+				return Recording{}, err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO capture_requests(member_id,token_hash,request_hash,recording_id) VALUES(?,?,?,?)`, m.ID, request.Token[:], request.Fingerprint[:], id); err != nil {
 			return Recording{}, err
 		}

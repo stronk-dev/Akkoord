@@ -11,6 +11,7 @@ import (
 // appointment (which can change while a device is offline).
 type CaptureRequest struct {
 	Token, Fingerprint [32]byte
+	Broadcast          int64
 	Prior              *[32]byte
 }
 
