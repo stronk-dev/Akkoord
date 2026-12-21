@@ -22,6 +22,7 @@ import { aroundHead, movableHeads, freeCol, moveBarAt, moveBoundary, snapBar, st
 import { $, esc, placePopup, ctxMenu, toast, playing, menu, overlay, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
 import { dividerItems, dividerCss, headName, type DivAt } from './sheetdrag.ts';
+import { t } from './i18n.ts';
 import { verb } from './touch.ts';
 
 export interface EditorHooks {
@@ -315,7 +316,7 @@ function tabContext() {
   const names = namesFor(inst?.strings && inst.id !== 'guitar' ? inst.strings :
     tuning ? parseTuning(tuning).midi : [40,45,50,55,59,64]);
   const apply = (next: string) => {
-    if (ta.value !== base) { toast('De tekst is intussen veranderd. Open de tab opnieuw.'); return }
+    if (ta.value !== base) { toast(t('tabsheet.textChanged')); return }
     hooks.tabEdit(next);
     folds.redraw();
   };

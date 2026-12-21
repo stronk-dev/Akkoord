@@ -279,6 +279,7 @@
   "setpreview.open": "Open setlist",
   "setpreview.go": "Go to this spot in the setlist",
   "setpreview.change": "After {song}, the tempo changes from {from} to {to} bpm.",
+  "tabsheet.textChanged": "The text changed. Open the tablature again.",
   "tabsheet.for": "For",
   "tabsheet.where": "Where",
   "tabsheet.strings": "Strings",
