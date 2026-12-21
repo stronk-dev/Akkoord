@@ -75,7 +75,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
 `leider-tabs-opruimen`, `lid-ongedaan-na-inklappen`,
 `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
-`lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
+`lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`, `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
 `lid-drill`, `lid-grip`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`, `inv-learn`,
 `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`,
 `inv-reference`, `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note` (hands-free, `none`). Klaar: `lid-songstatus`, `lid-songstatus-row`, `lid-song-facts`, `lid-song-rhythm`, `lid-song-click`.
@@ -2268,6 +2268,14 @@ Decided in the dialog:
    source. Help groups examples by notation. Import uses two pages: choose
    a source, then review the editable draft beside the options (above them
    on phones). Closing an edited draft requires confirmation.
+
+   On a phone or tablet, *Blad* temporarily shows a continuous sheet at
+   the source row being edited. *Tekst* restores the selection and scroll.
+   This does not change the desktop pane arrangement. Tap a lyric or the
+   space beside a chord to choose *Aanpassen* or *Kanttekening*. The first
+   opens the same text dialog as Podium at that line. A successful edit
+   uses the editor's undo and revision path, with the save time visible on
+   the sheet. Tapping the chord symbol itself still opens its grip.
 
 4. **Versions (fork).** *Nieuwe versie* copies the text and grips on screen
    into a new named version of the same song (DESIGN §4b). Its first revision

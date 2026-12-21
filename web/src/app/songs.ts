@@ -209,7 +209,18 @@ function kantPickSection() {
   if (items.length === 1) { toast('Dit liedje heeft nog geen secties. Zet eerst een kop zoals [Refrein] in de tekst.', 6000); return }
   ctxMenu(innerWidth / 2 - 140, 120, items, 'Kanttekening', { sheet: true });
 }
-let savedAt=0, saveFailed=false;
+let savedAt=0, saveFailed=false, fixStatusTimer=0, fixedKey='';
+function paintQuickSave() {
+  const b=$<HTMLButtonElement>('fixSaved'), source=$<HTMLButtonElement>('edSaved');
+  b.hidden=!fixedKey||fixedKey!==docKey()||$('vSongs').dataset.edit==='1'||!!conflict;
+  if(b.hidden)return;
+  b.textContent=source.textContent;
+  b.disabled=source.disabled;
+  b.classList.toggle('warn',source.classList.contains('warn'));
+  if(!dirty&&!fixStatusTimer)fixStatusTimer=window.setTimeout(()=>{
+    b.hidden=true;fixedKey='';fixStatusTimer=0;
+  },6000);
+}
 function editTime(seconds:number) {
   return new Date(seconds*1000).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
 }
@@ -221,6 +232,7 @@ function savedChip() {
   b.classList.toggle('warn',!!conflict||dirty&&saveFailed);
   b.disabled=cur?.kind!=='band';
   b.dataset.tip=conflict?'Conflict oplossen':b.disabled?'Alleen op dit apparaat':'Geschiedenis bekijken';
+  paintQuickSave();
 }
 function status(t: string, warn = false) {
   const s = $('sStatus'); s.textContent = t; s.classList.toggle('warn', warn);
@@ -553,7 +565,7 @@ function renderScreen(v: View) {
   const tall = box.clientHeight > box.clientWidth * 1.1 && box.clientWidth > 0;
   // A phone-sized layout panel must not scale a landscape page to the remaining height.
   const reading = phoneWidth() && $('pLay').getAttribute('aria-expanded') === 'true';
-  const continuous = reading || stageMode() === 'scroll' || (settings.stageLayout === 'auto' && tall);
+  const continuous = !!previewCaret || reading || stageMode() === 'scroll' || (settings.stageLayout === 'auto' && tall);
   const size = stageSize();
   const width = continuous ? Math.max(180, box.clientWidth - 8) : size.width;
   const { f, html, frame } = stageLayout(v, continuous, width, size.height);
@@ -581,6 +593,14 @@ function renderScreen(v: View) {
   }));
   if (!scroll && n > 1) box.append(pageNav(n));
   box.scrollTop = top;
+  if(previewCaret?.jump&&box.clientHeight){
+    // Full expanded source rows are stable across line wrapping and folds.
+    // The lyric below a chord line has the following source row.
+    const row=previewCaret.row;
+    const target=box.querySelector<HTMLElement>(`[data-r="${row}"],[data-hr="${row}"],[data-ln="${row}"],[data-ln="${row-1}"]+.ak-ly`);
+    box.scrollTop=target?box.scrollTop+target.getBoundingClientRect().top-box.getBoundingClientRect().top-6:0;
+    previewCaret.jump=false;
+  }
   inkAttach(box, cur?.kind === 'band' ? cur.id : null);
   layShown = { pages: layShown.pages, columns: f.columns, font: f.font, paper: false };
   const info = [`Scherm · ${scroll ? 'scrollen' : `${f.pages} scherm${f.pages > 1 ? 'en' : ''} · ${f.columns} kolom${f.columns > 1 ? 'men' : ''}`}`];
@@ -1838,6 +1858,26 @@ export function followPanes(pane?:typeof followedPane){
   drawPanes();
   if ($('vSongs').classList.contains('active') && $('stage').hidden) rerender();
 }
+// Peeking at the sheet is temporary. Keep the saved pane arrangement for the
+// next song and for a desktop resize. Use source offsets, never screen rows.
+let previewCaret: {key:string; row:number; from:number; to:number; direction:HTMLTextAreaElement['selectionDirection']; top:number; left:number; jump:boolean}|null=null;
+function choosePane(tab:string,focusText:boolean) {
+  const t=src(), back=previewCaret;
+  if(tab==='blad'&&narrow()){
+    if(!previewCaret)previewCaret={key:docKey(),row:t.value.slice(0,t.selectionStart).split('\n').length-1,
+      from:t.selectionStart,to:t.selectionEnd,direction:t.selectionDirection,top:t.scrollTop,left:t.scrollLeft,jump:true};
+    $('pLay').setAttribute('aria-expanded','false');
+    closeEditorPop();drawPanes();rerender();
+    return;
+  }
+  setPanes({tab:tab==='grips'?'grips':'text'});
+  if(view.tab!=='text')return;
+  if(focusText)t.focus({preventScroll:true});
+  if(back&&back.key===docKey()){
+    t.setSelectionRange(back.from,back.to,back.direction);
+    t.scrollTop=back.top;t.scrollLeft=back.left;
+  }
+}
 function drawPanes() {
   const v = $('vSongs');
   // Narrow screens show one of editor and sheet at a time: only for display, so a
@@ -1845,27 +1885,39 @@ function drawPanes() {
   if (!view.edit && !view.prev) view.prev = true;
   const showEdit = view.edit && !followedPane;
   $('resolveSong').hidden=!conflict||showEdit||$<HTMLDialogElement>('conflict').open;
-  const showPrev = !!followedPane || (view.prev && !(narrow() && showEdit));
+  if(!narrow()||!showEdit||previewCaret?.key!==docKey())previewCaret=null;
+  const tab=previewCaret?'blad':view.tab;
+  $('bladTab').hidden=!narrow();
+  v.toggleAttribute('data-blad',!!previewCaret);
+  if(previewCaret){
+    $('pages').setAttribute('role','tabpanel');
+    $('pages').setAttribute('aria-labelledby','bladTab');
+  }else{
+    $('pages').removeAttribute('role');$('pages').removeAttribute('aria-labelledby');
+  }
+  const showPrev = !!previewCaret || !!followedPane || (view.prev && !(narrow() && showEdit));
   const showList = innerWidth<=900 || (followedPane && followedPane!=='auto' ? followedPane!=='closed' : view.list);
   v.toggleAttribute('data-library-only',followedPane==='only');
   if (!showPrev) $('pLay').setAttribute('aria-expanded', 'false');
   view.sheet = layTab === 'paper' && $('pLay').getAttribute('aria-expanded') === 'true' ? 'paper' : 'screen';
   v.dataset.strip = view.strip ? '1' : '0'; v.dataset.list = showList ? '1' : '0'; v.dataset.edit = showEdit ? '1' : '0'; v.dataset.prev = showPrev ? '1' : '0'; v.dataset.tab = view.tab; v.dataset.sheet = view.sheet;
+  paintQuickSave();
   v.style.setProperty('--sl', view.split + 'fr'); v.style.setProperty('--sr', (1 - view.split) + 'fr');
   for (const [id, on] of [['pStrip', view.strip], ['pList', showList], ['pEdit', showEdit], ['pPrev', showPrev]] as const) $(id).setAttribute('aria-pressed', String(on));
-  for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === view.tab));
+  for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   for (const b of $('pFit').querySelectorAll<HTMLElement>('[data-pf]')) {
     const on = b.dataset.pf === view.fit;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
   }
-  for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.tabIndex = b.dataset.tab === view.tab ? 0 : -1;
+  for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.tabIndex = b.dataset.tab === tab ? 0 : -1;
   // A tool works in the text editor: leaving it puts the tool away.
-  if (!showEdit || view.tab !== 'text') tools?.off();
+  if (!showEdit || tab !== 'text') tools?.off();
   transposeScope();
   $('split').setAttribute('aria-valuenow', String(Math.round(view.split * 100)));
 }
 function setPanes(p: Partial<Pick<typeof view, 'strip' | 'list' | 'edit' | 'prev' | 'tab'>>) {
+  if(p.tab||p.edit!==undefined||p.prev!==undefined)previewCaret=null;
   Object.assign(view, p);
   if (narrow() && p.prev) view.edit = false;
   saveView(); closeEditorPop(); drawPanes(); rerender();
@@ -1893,13 +1945,15 @@ function bindPanes() {
   $('pPrev').onclick = () => setPanes({ prev: !view.prev, ...(view.prev ? { edit: true } : {}) });
   $('pEditX').onclick = () => setPanes({ edit: false, prev: true });
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]'))
-    b.onclick = () => { setPanes({ tab: b.dataset.tab as any }); if (view.tab === 'text') src().focus() };
+    b.onclick = () => choosePane(b.dataset.tab!,true);
   document.querySelector('.ptabs')!.addEventListener('keydown', (event) => {
     const e = event as KeyboardEvent;
     if (!(e.target as HTMLElement).matches('[role=tab]') || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
     e.preventDefault();
-    const tab = e.key === 'Home' ? 'text' : e.key === 'End' ? 'grips' : view.tab === 'text' ? 'grips' : 'text';
-    setPanes({ tab }); $(tab === 'text' ? 'textTab' : 'gripTab').focus();
+    const tabs=[...document.querySelectorAll<HTMLElement>('.ptabs [data-tab]:not([hidden])')];
+    const i=tabs.indexOf(e.target as HTMLElement);
+    const target=tabs[e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+tabs.length+(e.key==='ArrowRight'?1:-1))%tabs.length];
+    choosePane(target.dataset.tab!,false);target.focus();
   });
   const sp = $('split'), body = sp.parentElement!;
   const setSplit = (f: number) => { view.split = Math.max(0.2, Math.min(0.8, f)); drawPanes() };
@@ -3806,7 +3860,23 @@ function bind() {
   // Kanttekeningen (kantbar.ts): "+ Kanttekening" in the margin, the section menu, a line's
   // menu, Liedacties → Voorbereiden, or a tap on one. They write the band's text even in a
   // transposed, capo or notation view: a note never touches chords or lyrics.
-  const kant = bindKant({ text: () => src().value, edit: next => sheetEdit(next), lock: kantLock, box: $('pages') });
+  const canFix=()=>!kantLock()&&!followedPane&&!conflict&&edHost.editable()&&!document.body.matches('.inking,.tooling');
+  const kant = bindKant({ text: () => src().value, edit: next => sheetEdit(next), lock: kantLock, box: $('pages'),
+    canFix, fix:t=>{
+      const line=fixLine(t);
+      if(!line||!canFix())return;
+      const original=src().value,target=cur;
+      void stageFix({title:song.title||'Liedje',text:original,...line,save:async next=>{
+        if(target!==cur||!canFix()||src().value!==original)
+          return 'Het liedje is intussen veranderd. Kopieer je wijziging en open de regel opnieuw.';
+        clearTimeout(fixStatusTimer);fixStatusTimer=0;fixedKey=docKey();
+        applySource(next);
+        if(src().value!==next)return 'Aanpassen lukte niet. Kopieer eerst je wijziging.';
+        void save();
+        return '';
+      }});
+    },
+  });
   kantStart = row => { if (row === undefined) kantPickSection(); else kant.start(row) };
   const kantRow = (t: HTMLElement): number | undefined => {
     const el = t.closest<HTMLElement>('.ak-b > div');
@@ -4006,7 +4076,7 @@ function bind() {
     status(dirty ? 'Niet opgeslagen…' : 'Opgeslagen.');
     rerender(); queueSave();
   });
-  $('edSaved').onclick=$('resolveSong').onclick=()=>conflict?showConflict(conflict,laneConflict):void historyPanel();
+  $('fixSaved').onclick=$('edSaved').onclick=$('resolveSong').onclick=()=>conflict?showConflict(conflict,laneConflict):void historyPanel();
   $('cMine').onclick = async () => {
     if (!conflict || cur?.kind !== 'band') return;
     if(laneConflict)return applyLaneMerge(conflict,laneConflict.mine);
@@ -4241,6 +4311,8 @@ function bind() {
     if (identity && identity !== owner() && cur?.kind === 'band') {
       ++opening; clearTimeout(saveT); conflict = null; cur = null; sheet = { id: null, rev: 0, chords: [] };
       document.querySelector<HTMLDialogElement>('#edData')?.close();
+      document.querySelector<HTMLDialogElement>('#stageFix')?.close();
+      fixedKey=''; previewCaret=null;
       closeConflict(); setText(''); showSong(false); if (!$('stage').hidden) stageClose();
     }
     identity = owner(); refreshList(); adoptOldDrafts();
