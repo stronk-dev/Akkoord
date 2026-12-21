@@ -16,6 +16,7 @@ What bands see in the app is not listed here.
 - Migration 0156 adds `musician_cards.sample_own` for a retained private recording. `GET /api/me/recordings?library=1` combines account uploads and retained rounds, identified by `upload` and `id`. No files change location.
 - Machines previews a catalogue assignment and starts its move in one transaction. Recording transfers show progress on the holder. Retirement checks outstanding returns again before disconnecting.
 
+- Band invitation confirmations can supply `expected_account`. A stale session returns 409 and the invitation remains valid.
 - Migration 0153 tracks a 480p playback copy in `media.low_copy`. Local and linked `mstream` workers can produce it, served at `v=z` with the same visibility and range support as the regular video.
 - Machines previews the space, copies, exceptions and rollback for a recording storage change. Keeping originals only on a linked machine requires a fresh preview and explicit backup confirmation.
 - Departure and band closure retain never-shared rounds and tray items in the owner's personal library. Account deletion removes these files. Closure now cleans up media files after the transaction commits.
