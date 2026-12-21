@@ -90,8 +90,13 @@ function parse(p: string): Route {
 const tabOf = (r: Route): Tab => r.kind === 'luisteren' ? 'luisteren' : r.kind === 'voorjou' ? 'voorjou' : r.kind === 'pleinen' || r.kind === 'plein' || r.kind === 'topic' ? 'pleinen' : r.kind === 'prikbord' || r.kind === 'prikPost' ? 'prikbord' : r.kind === 'muzikanten' || r.kind === 'muzikant' ? 'gids' : r.kind === 'bands' || r.kind === 'band' || r.kind === 'release' || r.kind === 'post' ? 'gids' : 'agenda';
 
 const CSS = `
-#vScene{overflow:auto;width:100%}
-.scpage{padding:14px 18px 40px;display:grid;gap:12px;max-width:900px;width:100%;margin:0 auto;align-content:start}
+/* Content decides the shell's height. Stretching a grid inside the flex
+   view used to shrink its scrollable tab tracks to their 1px borders. */
+#vScene{overflow:auto;width:100%;align-items:flex-start}
+.scpage{padding:14px 18px 40px;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:12px;max-width:1380px;min-width:0;width:100%;margin:0 auto;align-content:start}
+#scMain{width:100%;min-width:0;grid-template-columns:minmax(0,1fr)}
+#scMain:not(:has(#scForYou,#scListening,#plAll,#pkBoard,#scAgenda,#tMuz,#tDir)){max-width:864px;justify-self:center}
+@media(min-width:701px){#vScene{scrollbar-gutter:stable}}
 #scTabs{display:flex;flex-wrap:nowrap;overflow-x:auto}#scTabs>a{flex:none}
 #scForYou{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 #scForYou:has(>div[hidden]){display:block}
@@ -126,7 +131,8 @@ const CSS = `
 #scForYou .fyaction{color:var(--accent-text);font-weight:600;font-size:13px}
 @media (max-width:760px){#scForYou{display:block}}
 #scTabs[hidden]{display:none}
-#scTabs .udot{display:inline-block;position:static;width:8px;height:8px;margin:0 0 0 2px;border-radius:50%;background:var(--acc);flex:none}
+#scTabs [data-tab=pleinen]{position:relative}
+#scTabs .udot{display:inline-block;position:absolute;right:2px;top:3px;width:8px;height:8px;margin:0;border-radius:50%;background:var(--acc);flex:none}
 #vScene .tkmain{overflow:visible;padding:0;gap:12px}
 #vScene .tkmain>header{position:static;margin:0;padding:2px 0 8px}
 #vScene .tkmain>header .tkback{display:inline-flex;justify-content:center;min-height:34px;min-width:34px}
@@ -140,6 +146,27 @@ const CSS = `
 .guideboard.tkcards{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
 .guideboard.tkcards>li{align-items:flex-start;padding:14px;border-top:3px solid var(--acc)}
 .guideboard .mkcard{flex-wrap:wrap}
+@media(min-width:1100px){
+  /* Compare the instrument, region and availability at the same positions
+     down a list. The board and the musician's full page keep their cards. */
+  #mkList:not(.guideboard) .mkcard{align-items:center}
+  #mkList:not(.guideboard) .mkcard>.grow{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-auto-flow:row dense;column-gap:16px;align-items:center}
+  #mkList:not(.guideboard) .mkcard>.grow>*{grid-column:1}
+  #mkList:not(.guideboard) .mkcard>.grow>.mkline{grid-column:2}
+  #mkList:not(.guideboard) .mkcard>.acts{flex:0 0 33%;min-width:0}
+  #mkList:not(.guideboard) .mkcard>.acts button{max-width:100%;white-space:normal}
+  #plAll .tkcards:has(>li:nth-child(2)){grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:10px}
+  #plAll:has(#plJoined+#plOthers){grid-template-columns:minmax(0,1fr) minmax(0,2fr);column-gap:18px}
+  #plAll>*{grid-column:1/-1}
+  #plAll:has(#plJoined+#plOthers) #plJoined{grid-column:1}
+  #plAll:has(#plJoined+#plOthers) #plOthers{grid-column:2}
+  #plAll #plJoined .tkcards{grid-template-columns:minmax(0,1fr)}
+  #plAll :is(.plkind,h3){margin:0 0 8px}
+  #plAll .tkcards+.plkind{margin-top:16px}
+  #plAll .plcard p{margin:4px 0}
+  #plAll .plcard .acts{margin-inline-start:auto}
+  #plAll .plcard .grow>a{display:inline-flex;min-height:32px;align-items:center}
+}
 .guideboard.tkcards>li .acts{flex-basis:100%;align-self:end;justify-content:flex-start}
 .guideboard.tkcards>li .grow{flex-basis:145px}
 @media (max-width:700px){

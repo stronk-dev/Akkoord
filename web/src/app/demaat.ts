@@ -89,7 +89,15 @@ export function positionMaat(box: HTMLElement, offset?: number) {
   if (!document.getElementById('deMaatCss')) document.head.append(Object.assign(document.createElement('style'), {id:'deMaatCss',textContent:css}));
   const strip = box.querySelector<HTMLElement>('.deMaat'), now = strip?.querySelector<HTMLElement>('.dmNow');
   if (!strip || !now) return;
-  const centre = () => now.offsetLeft - (strip.clientWidth - now.offsetWidth) / 2;
+  const centre = () => {
+    // When the current week alone fills the phone, keep today's beat
+    // visible even on Monday or Sunday. Scrolling still reaches every note.
+    const cursor = now.querySelector<HTMLElement>('.dmCursor');
+    if (cursor && now.offsetWidth >= strip.clientWidth) {
+      return now.offsetLeft + Math.min(now.offsetWidth - strip.clientWidth, Math.max(0, cursor.offsetLeft - strip.clientWidth / 2));
+    }
+    return now.offsetLeft - (strip.clientWidth - now.offsetWidth) / 2;
+  };
   strip.scrollLeft = offset ?? centre();
   // A saved pixel offset still works after a live update. Changing between
   // eight and sixteen weeks moves today to a different position in the strip.
@@ -116,6 +124,10 @@ const css = `
 .dmWeek :is(b,a span){display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .dmCursor{top:18px;opacity:.65}
 @media(max-width:1099px){.deMaat .dmWide{display:none}.dmWeek{flex-basis:max(86px,52px * var(--slots))}}
+/* An odd number of full weeks keeps the edge dates readable when the
+   current week is centred. Crowded weeks retain a full target per note. */
+@media(max-width:700px){.dmWeek{flex-basis:max(20%,44px * var(--slots))}}
+@media(max-width:349px){.dmWeek{flex-basis:max(calc(100% / 3),44px * var(--slots))}}
 @media(prefers-reduced-motion:no-preference){
  .deMaat[data-motion=on] .dmCursor svg{animation:dmBar .45s ease-out}
  .deMaat[data-motion=on] .dmWait ellipse,.deMaat[data-motion=on] .dmTick ellipse{animation:dmBeat 2.4s ease-in-out infinite}

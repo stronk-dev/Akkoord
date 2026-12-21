@@ -25,7 +25,6 @@ const sections = {
 } as const;
 
 const CSS = `
-.scpage:has(#scListening){max-width:1380px;grid-template-columns:minmax(0,1fr)}
 #scListening{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;align-items:start}
 #scListening>div{display:grid;gap:22px;min-width:0}
 #scListening section{min-width:0}
