@@ -11903,5 +11903,6 @@
   "journeyToday.suggest": "Elk liedje begint bij Kiezen: stel er een voor in {talk}.",
   "journeyToday.progress": "{ready} van {total} klaar",
   "journeyToday.yes": "{n} ja",
-  "journeyToday.pending": "{n} open"
+  "journeyToday.pending": "{n} open",
+  "copy.availability": "{part} · Jouw antwoord: {answer}"
 }

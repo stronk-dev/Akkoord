@@ -11903,5 +11903,6 @@
   "journeyToday.suggest": "Every song starts with Choose. Suggest one in {talk}.",
   "journeyToday.progress": "{ready} of {total} ready",
   "journeyToday.yes": "{n} yes",
-  "journeyToday.pending": "{n} pending"
+  "journeyToday.pending": "{n} pending",
+  "copy.availability": "{part} · Your reply: {answer}"
 }

@@ -11960,5 +11960,6 @@
   "journeyToday.proposals_many": "{n} propositions",
   "journeyToday.progress": "{ready} prêts sur {total}",
   "journeyToday.yes": "{n} oui",
-  "journeyToday.pending": "{n} en attente"
+  "journeyToday.pending": "{n} en attente",
+  "copy.availability": "{part} · Ta réponse : {answer}"
 }
