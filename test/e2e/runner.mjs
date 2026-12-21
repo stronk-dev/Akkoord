@@ -135,6 +135,7 @@ const JOBS = {
   // the script) and a separate media host (-media-url: localhost, the app 127.0.0.1).
   photos:         { est: 11,  server: c => ['-media-max-file', '8', '-media-url', c.base.replace('127.0.0.1', 'localhost')], setup: c => [c.newBand('Fotoband'), c.direct(1), c.bin, c.db] },
   videostandalone: { est: 13, setup: c => [c.newBand('Beeldband'),c.direct(1)] },
+  frameworksvideo: { est: 18, script: 'frameworks-video', server: ['-fake-frameworks'], setup: c => [c.newBand('Beeldband'),c.bin,c.db] },
   videoplacement: { est: 30, server: ['-fake-frameworks'], setup: c => [c.newBand('Beeldband'),c.bin,c.db] },
   videozuinig:    { est: 6, setup: c => [c.newBand('Beeldband')] },
   songrecs:       { est: 40,  setup: c => [c.newBand('Liedopnameband'), c.direct(1)] },

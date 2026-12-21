@@ -32,6 +32,19 @@ func scanFWVideo(row *sql.Row) (v FWVideo, want string, err error) {
 	return
 }
 
+// FWPlayable uses the same policy projection as upload and cleanup. An
+// original at the provider does not imply consent to use it for playback.
+// No private trays, expired copies or retiring objects issue viewer grants.
+func (s *Store) FWPlayable(ctx context.Context, id int64) (FWVideo, bool) {
+	v, _, err := scanFWVideo(s.DB.QueryRowContext(ctx, videoWanted+` WHERE v.id=? AND v.shared AND v.delivery
+ AND f.video_role=v.role AND f.state='ready' AND (f.expires_at=0 OR f.expires_at>?)`, id, s.clock()))
+	if err != nil || v.Remote == "" || v.Name == "" {
+		return FWVideo{}, false
+	}
+	b, err := s.LiveBudget(ctx, v.Workspace, v.Account)
+	return v, err == nil && b.Video
+}
+
 // Returns one bounded unit of work. Expiration never causes an automatic
 // rescue of a sole copy, and a delivery copy is never made from the original.
 func (s *Store) NextFWVideo(ctx context.Context) (v FWVideo, action string, err error) {

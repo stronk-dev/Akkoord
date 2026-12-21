@@ -170,6 +170,9 @@ func TestFWVideoRetentionAndDelivery(t *testing.T) {
 	if len(f.Uploads) != 1 {
 		t.Fatal("missing delivery", f.Calls)
 	}
+	if v, ok := s.st.FWPlayable(ctx, id); !ok || v.Role != "delivery" {
+		t.Fatal("delivery copy not playable")
+	}
 	for _, u := range f.Uploads {
 		if u.Keep || string(u.Data) != "1080p" {
 			t.Fatal("delivery contained original")

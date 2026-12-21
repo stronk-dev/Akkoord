@@ -86,6 +86,15 @@ func (f *Fake) answer(token, op, name, id string, in m) (m, int) {
 			}
 		}
 		return nil, 400
+	case "VideoPlayback":
+		if _, ok := f.Objects[id]; !ok {
+			return m{"vodAsset": nil}, 200
+		}
+		status := f.Status[id]
+		if status == "" {
+			status = "READY"
+		}
+		return m{"vodAsset": m{"status": status, "playbackId": "opaque-video"}}, 200
 	case "Viewer":
 		protocol, _ := in["protocol"].(string)
 		path := map[string]string{"HLS": "/hls/index.m3u8", "WHEP": "/whep/stream"}[protocol]
