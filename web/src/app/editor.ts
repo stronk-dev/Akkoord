@@ -26,6 +26,7 @@ import { verb } from './touch.ts';
 
 export interface EditorHooks {
   parts(): {mine:string[];names:string[]};
+  partsReady(): Promise<boolean>;
   tabEdit(next:string): void;
   tabGrip(sym:string, section:string): (number | null)[] | null;
   /** Diagram SVG and a short label for a chord as resolved in a section. */
@@ -358,7 +359,11 @@ export function editTabAt(row: number, column?: number): boolean {
 }
 
 /** All insertion points resolve to a row of the same original source. */
-export function insertTab(row = rowColOf(ta.selectionStart).row, paste?:string) {
+let tabRequest = 0;
+export async function insertTab(row = rowColOf(ta.selectionStart).row, paste?:string) {
+  const request = ++tabRequest, source = ta.value;
+  if (!await hooks.partsReady() || request !== tabRequest) return;
+  if (source !== ta.value) { toast('De tekst is intussen veranderd. Open de tab opnieuw.'); return }
   if (ta.readOnly) { toast('De tekst staat nu op slot.'); return }
   closePop();
   const {base,parts,time,names,apply} = tabContext();
