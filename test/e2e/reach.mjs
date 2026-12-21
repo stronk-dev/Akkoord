@@ -495,6 +495,15 @@ async function fixture() {
   await must(S, 'POST', '/api/pot/entries', { kind: 'inkomst', day: day(-9), description: 'Gage De Binnentuin', holder: +id('Sanne'), event: 0, category: 'gage', amount: 40000, split: 'equal',
     shares: ['Sanne', 'Jules', 'Noor', 'Finn', 'Vera'].map(n => ({ member: +id(n) })) });
   // The link sits on Lantaarn: Zomerregen keeps its reference take as Meespelen's source (K77, lid-repeat-section).
+  // The singer needs the line after another player's staff without
+  // expanding that part. Keep this song separate from the demo takes.
+  const afterStaff = await must(S, 'POST', '/api/songs', {body:[
+    'Title: Waterpoort','','[Couplet]','Bas:','G|-----|','D|-----|','A|-3---|','E|-----|','D       G','De boot vaart uit'
+  ].join('\n')});
+  demo.ids.waterpoort=afterStaff.id;
+  const rolesPath='/api/songroles/'+afterStaff.id;
+  const currentRoles=await must(S,'GET',rolesPath);
+  await must(S,'PUT',rolesPath,{key:'',base:currentRoles.base,part:{label:'Gitaar',instrument:'gitaar',cue:'',players:[{id:+id('Jules')}],state:'assigned'}});
   const zr = (await call(S, 'GET', `/api/songs/${demo.ids.lantaarn}`)).j;
   if (zr?.body) await must(S, 'PUT', `/api/songs/${demo.ids.lantaarn}`, { body: zr.body.replace(/^(Duration: .*)$/m, '$1\nLink: https://www.youtube.com/watch?v=AkkoordDemo'), base: zr.rev, kind: 'text', label: '' });
   await call(M, 'PUT', '/api/directory/profile', { listed: true, city: 'Utrecht', style: 'Folk', about: '' });
