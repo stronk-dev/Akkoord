@@ -1121,13 +1121,15 @@ export const JOURNEYS = c => {
     // J49: setting the band up once at the desk: per part who normally plays it, each part's role
     // chosen from what the members play (no free text), the people who play it offered first.
     // J57: the leader gives a song's part its instrument from the one list (Bezetting: Partij toevoegen → Instrument).
+    // Arrange from the chart, independent of the previous task's saved
+    // editor mode. On phones the full-screen editor hides the chart header.
     // The leader is arranging at a desk. Count choosing the instrument
     // separately from the decision to add another part to this song.
     // Instrument and cue are optional under Meer. Count that disclosure and both taps of the instrument picker. A singer must really be selected.
     J('leider-song-part', 'leider', 'monthly', 'desk', "Give a song's part its instrument at the desk: who plays the tweede stem, on what (J57)", { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → Bezetting → Partij toevoegen → Meer → Instrument',
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...addPart], goal: '.songRoles .srExtra[open] select[name=instrument]:has(option[value=zang]:checked)',
+      prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), ...addPart], goal: '.songRoles .srExtra[open] select[name=instrument]:has(option[value=zang]:checked)',
       alts: [[...songs, tap(`[data-song-menu="${c.ids.zomerregen}"]`), menu('^Bezetting'), ...chooseInstrument]],
-      trigger: { kind: 'arranging the open song', path: `/liedjes/${c.ids.zomerregen}`, steps: addPart } }),
+      trigger: { kind: 'arranging from the open chart', path: `/liedjes/${c.ids.zomerregen}`, steps: addPart } }),
     J('leider-score', 'leider', 'monthly', 'desk', 'See who is missing across the next dates and open the next line-up', {
       moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Band → Leden → Vaste bezetting → a date',
       steps: [nav('band'), T('^Leden', { sel: '[data-tab=leden]' }), tap('#bLineup a.lnbar')], goal: '#vAfspraak [data-b=kom] .plslots' }),
