@@ -1,4 +1,5 @@
 import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { assignedTo } from '../music/workplan.ts';
 import { roleIcon } from './roleicon.ts';
 // Bezetting. One editor for a song, its arrangements, a set and one night.
 // An edit always addresses the scope that was on screen when it started.
@@ -20,7 +21,7 @@ export interface SongPart {
 export interface Target { song:number; version?:number; set?:number; event?:number }
 interface Change { author:number; author_name?:string; at:number; key:string; before?:SongPart; after?:SongPart }
 export interface SongRoles extends Target {
-  title:string; base:string; decision_id?:number; scope:Source; parts:SongPart[]; members:Person[]; history?:Change[];
+  title:string; version_name?:string; base:string; decision_id?:number; scope:Source; parts:SongPart[]; members:Person[]; history?:Change[];
 }
 interface Edit { key:string; base:string; part:SongPart|null }
 const label:Record<Source,string> = uiTable(() => ({lineup:uiText('uiLiedjes.volgensBezetting'),song:uiText('uiLiedjes.voorDitLiedje'),version:uiText('uiLiedjes.alleenDezeVersie'),set:uiText('uiLiedjes.alleenDezeSet'),event:uiText('uiLiedjes.alleenDezeAvond')}));
@@ -33,21 +34,21 @@ export const songRolesPath = (t:Target) => {
 };
 const who = (r:SongRoles,id:number) => r.members.find(m=>m.id===id);
 const name = (r:SongRoles,id:number) => (who(r,id)?.name || 'Oud-lid') + (id===app.me?.id?` ${uiText('firstcard.me')}`:'');
-const myParts = (r:SongRoles) => r.parts.filter(p=>p.state==='assigned' && p.players.some(a=>a.id===app.me?.id&&!a.offer)).map(p=>pretty(p.label));
-const why = (r:SongRoles,p:SongPart) => p.players.filter(a=>answer(r,a)!=='niet').map(a=>name(r,a.id)+(answer(r,a)==='misschien'?' twijfelt':` ${uiText('firstday.noReply')}`)).join(', ');
+const myParts = (r:SongRoles) => r.parts.filter(p=>assignedTo(p,app.me?.id??0)).map(p=>pretty(p.label));
 const answer = (r:SongRoles,p:Player) => who(r,p.id)?.answer;
 const problem = (r:SongRoles,p:SongPart) => {
   if (p.state==='skip') return '';
-  if (p.state==='open') return p.review?uiText('uiLiedjes.opnieuwKiezen'):uiText('firstday.open');
-  if (!r.event) return p.review?uiText('uiLiedjes.opnieuwKiezen'):'';
-  if (p.players.every(a=>answer(r,a)==='niet')) return 'Vervanging nodig';
-  if (!p.players.some(a=>answer(r,a)==='kan')) return 'Onzeker';
+  const playing=p.players.filter(a=>!a.offer);
+  if (!playing.length) return p.review?uiText('uiLiedjes.opnieuwKiezen'):uiText('firstday.open');
+  if (r.event && playing.every(a=>answer(r,a)==='niet')) return tr('practiceDate.replace');
+  if (r.event && !playing.some(a=>answer(r,a)==='kan')) return tr('practiceDate.uncertain');
   return p.review?uiText('uiLiedjes.opnieuwKiezen'):'';
 };
+const roleTitle=(r:SongRoles)=>[r.title||tr('firstday.untitled'),r.version_name].filter(Boolean).join(' · ');
 const pretty=(s:string)=>s.slice(0,1).toLocaleUpperCase('nl')+s.slice(1);
 const roster = (r:SongRoles,p:SongPart) => p.state==='skip'?uiText('uiLiedjes.nietNodig'):p.state==='open'?uiText('firstday.open'):
-  p.players.map(a=>[a.former_name||name(r,a.id),a.offer?'aangeboden':p.source==='lineup'?'':'afgesproken',
-    r.event&&!a.former_name?({niet:uiText('agenda.fxNo'),kan:'kan',misschien:'misschien'}[answer(r,a)??'']??uiText('uiLiedjes.geenAntwoord')):''
+  p.players.map(a=>[a.former_name||name(r,a.id),a.offer?tr('practiceDate.offer'):tr('practiceDate.confirmed'),
+    r.event&&!a.former_name?({niet:uiText('agenda.fxNo'),kan:tr('practiceDate.yes'),misschien:tr('agenda.fxMaybe')}[answer(r,a)??'']??uiText('uiLiedjes.geenAntwoord')):''
   ].filter(Boolean).join(' · ')).join(', ');
 const describe = (r:SongRoles,p?:SongPart|null) => p?[p.label,roster(r,p),p.cue].filter(Boolean).join(' · '):uiText('uiLiedjes.geenEigenAfspraak');
 
@@ -194,11 +195,11 @@ export function showMyParts(target?:Target) {
     const parts=r.ok?myParts(r.j):[];
     if(r.ok)partsHook(r.j.parts);
     const active=r.ok?r.j.parts.filter(p=>p.state!=='skip'):[];
-    const open=active.filter(p=>p.state==='open').length;
+    const open=active.filter(p=>!p.players.some(a=>!a.offer)).length;
     const offers=active.filter(p=>p.players.some(a=>a.offer)).length;
     const review=active.filter(p=>p.review).length;
     box.textContent=[parts.length?`${uiText('uiAgenda.jijSpeelt')} `+parts.join(', '):'',open&&open+' open',
-      offers&&offers+' aangeboden',review&&review+` ${uiText('uiLiedjes.opnieuwKiezen2')}`].filter(Boolean).join(' · ');
+      offers&&offers+' '+tr('practiceDate.offer'),review&&review+` ${uiText('uiLiedjes.opnieuwKiezen2')}`].filter(Boolean).join(' · ');
     box.hidden=!box.textContent;
     rolesChip(parts,open);
   };
@@ -220,11 +221,12 @@ export function roleSummary(box:HTMLElement,set:number,event?:number){
   let latest=0;
   async function refresh(){
     if(!box.isConnected||!app.me||!full()) return;
-    const seq=++latest;
+    const seq=++latest, identity=owner();
     const result=await api<SongRoles[]>('GET','/api/songroles?'+key);
-    if(seq!==latest||!box.isConnected) return;
+    if(seq!==latest||identity!==owner()||!full()||!box.isConnected) return;
     if(!result.ok) {
-      box.innerHTML=result.status===0?`<p class="small">${uiText('uiLiedjes.bezettingNietBeschikbaarZonderVerbinding')}</p>`:'';
+      box.innerHTML=`<p class="small" role="status">${result.status===0?tr('uiLiedjes.bezettingNietBeschikbaarZonderVerbinding'):tr('uiLiedjes.dezeBezettingIsNietMeer')} <button class="sm">${tr('learn.retry')}</button></p>`;
+      box.querySelector('button')!.onclick=()=>void refresh();
       return;
     }
     const rows=result.j.filter(r=>!set||r.set===set);
@@ -233,22 +235,33 @@ export function roleSummary(box:HTMLElement,set:number,event?:number){
     const gaps=new Map<string,number>();
     const absentMembers=new Set<number>();
     const content=rows.map((r,i)=>{
-      const alerts:string[]=[];
-      for(const p of r.parts){
-        if(p.state==='skip')continue;
-        const issue=problem(r,p);
-        for(const a of p.players)if(answer(r,a)==='niet')absentMembers.add(a.id);
-        const absent=p.players.filter(a=>answer(r,a)==='niet').map(a=>name(r,a.id));
-        if(issue) gaps.set(issue,(gaps.get(issue)??0)+1);
-        if(issue||absent.length) alerts.push([pretty(p.label),issue,issue==='Onzeker'?why(r,p):'',absent.length?absent.join(', ')+(absent.length>1?` ${uiText('uiLiedjes.kunnenNiet')}`:` ${uiText('agenda.fxNo')}`):''].filter(Boolean).join(' · '));
-      }
       const parts=r.parts.filter(p=>p.state!=='skip');
+      let alert=false;
+      const lines=parts.map(p=>{
+        const issue=problem(r,p);
+        if(issue) gaps.set(issue,(gaps.get(issue)??0)+1);
+        const playing=p.players.filter(a=>!a.offer), offers=p.players.filter(a=>a.offer);
+        const absent=playing.filter(a=>answer(r,a)==='niet');
+        for(const a of absent)absentMembers.add(a.id);
+        if(issue||absent.length)alert=true;
+        const names=(people:Player[])=>people.map(a=>name(r,a.id)).join(', ');
+        // Attendance never changes the assignment. A volunteer who can
+        // come does not fill the seat of a player who cannot.
+        const responses=r.event?playing.flatMap(a=>{
+          const reply=answer(r,a);
+          if(reply==='kan')return [];
+          const what=reply==='niet'?tr('agenda.fxNo'):reply==='misschien'?tr('agenda.fxMaybe'):tr('firstday.noReply');
+          return [name(r,a.id)+' '+what];
+        }):[];
+        return [pretty(p.label),playing.length?names(playing)+' · '+tr('practiceDate.confirmed'):'',
+          issue,...responses,offers.length?names(offers)+' · '+tr('practiceDate.offer'):''].filter(Boolean).join(' · ');
+      });
       const mine=myParts(r);
-      const detail=alerts.length?alerts.map(esc).join('<br>'):esc(parts.map(p=>pretty(p.label)+' · '+p.players.map(a=>name(r,a.id)).join(', ')).join(' / ')||(r.parts.length?uiText('uiLiedjes.geenPartijenNodig'):uiText('uiLiedjes.nogGeenPartijen')));
-      return `<button class="srSong" data-role-index="${i}"><span>${esc(r.title||uiText('firstday.untitled'))}${r.version?' · vaste versie':''}<small>${mine.length?`${uiText('uiAgenda.jijSpeelt')} `+esc(mine.join(', '))+'<br>':''}${detail}</small></span>${icon(alerts.length?'warn':'right')}</button>`;
+      const detail=lines.length?lines.map(esc).join('<br>'):esc(r.parts.length?tr('uiLiedjes.geenPartijenNodig'):tr('uiLiedjes.nogGeenPartijen'));
+      return `<button class="srSong" data-role-index="${i}"><span>${esc(roleTitle(r))}<small>${mine.length?uiText('uiAgenda.jijSpeelt')+' '+esc(mine.join(', '))+'<br>':''}${detail}</small></span>${icon(alert?'warn':'right')}</button>`;
     }).join('');
-    if(absentMembers.size)gaps.set('Afwezig',absentMembers.size);
-    const count=[...gaps].map(([k,n])=>k==='Vervanging nodig'?`${uiText('uiLiedjes.vervangingNodigVoor')} `+n+(n===1?' partij':' partijen'):n+' '+k.toLocaleLowerCase('nl')).join(' · ');
+    if(absentMembers.size)gaps.set(tr('practiceDate.absent'),absentMembers.size);
+    const count=[...gaps].map(([k,n])=>n+' '+k.toLocaleLowerCase(locale())).join(' · ');
     box.innerHTML=`<details class="srSummary" ${open?'open':''}><summary><b>${icon('users')} ${uiText('firstday.standing')}</b><span class="small ${count?'srWarn':''}">${esc(count||uiText('uiLiedjes.wieSpeeltWat'))}</span>${icon('down')}</summary>${content}</details>`;
     box.onclick=e=>{
       const i=(e.target as HTMLElement).closest<HTMLElement>('[data-role-index]')?.dataset.roleIndex;
@@ -292,7 +305,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
   dialog=d;activeOwner=identity;
   document.body.append(d);
   d.onclose=()=>{d.remove();if(dialog===d)dialog=undefined};
-  d.innerHTML=`<div class="srHead"><div><h2 id="srTitle">${icon('users')} ${uiText('firstday.standing')}</h2><div class="small">${esc(r.title||uiText('firstday.untitled'))} · ${label[r.scope]}</div></div><button aria-label="${uiAttribute('firstcard.close')}" data-close>${icon('x')}</button></div><div class="srBody ovBody"></div>`;
+  d.innerHTML=`<div class="srHead"><div><h2 id="srTitle">${icon('users')} ${uiText('firstday.standing')}</h2><div class="small">${esc(roleTitle(r))} · ${label[r.scope]}</div></div><button aria-label="${uiAttribute('firstcard.close')}" data-close>${icon('x')}</button></div><div class="srBody ovBody"></div>`;
   const body=d.querySelector<HTMLElement>('.srBody')!;
   d.addEventListener('click',e=>{if((e.target as Element).closest('.srIntro a'))d.close()});
   let pending=load<Edit|null>(draft,null);
@@ -384,7 +397,7 @@ export async function songRoles(target:Target, fallback?:SongRoles, proposing=fa
       <div class="srPeople">${r.members.map(m=>{
         const player=p.players.find(a=>a.id===m.id);
         const selected=player?player.offer?'offer':'yes':'';
-        const options=[['',uiText('uiLiedjes.speeltNiet')],['yes','Afgesproken'],['offer','Aangeboden']];
+        const options=[['',uiText('uiLiedjes.speeltNiet')],['yes',pretty(tr('practiceDate.confirmed'))],['offer',pretty(tr('practiceDate.offer'))]];
         return `<div class="srChoice">
           <span>${avatar(m,34)}<span id="srPerson${m.id}">${esc(name(r,m.id))}${assign?.key===key&&assign.volunteers.includes(m.id)?`<small>${uiText('uiLiedjes.wilDitSpelen')}</small>`:''}<small>${esc((m.roles??[]).join(' · '))}</small></span></span>
           <select name="player-${m.id}" data-member="${m.id}" aria-labelledby="srPerson${m.id}">

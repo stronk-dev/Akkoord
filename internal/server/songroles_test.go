@@ -79,6 +79,12 @@ func TestSongRoles(t *testing.T) {
 	}
 	var rows []store.SongRoles
 	want(t, b.do("GET", "/api/songroles?event="+itoa(ev1.ID), nil, &rows), 200)
+	if len(rows) != 1 || rows[0].SetRev != sl.Rev || sl.Rev == 0 {
+		t.Fatal(rows)
+	}
+	scoped := "/api/songroles?event=" + itoa(ev1.ID) + "&set="
+	want(t, x.do("GET", scoped+itoa(sl.ID), nil, nil), 404)
+	want(t, b.do("GET", scoped+itoa(sl.ID+1), nil, nil), 404)
 	if len(rows) != 1 || rows[0].Members[0].Answer != "misschien" || rows[0].Members[1].Answer != "niet" || rows[0].Members[2].Answer != "" {
 		t.Fatal(rows)
 	}
@@ -95,6 +101,16 @@ func TestSongRoles(t *testing.T) {
 	if len(get(night).Parts[0].Players) != 2 || len(get(setPath + "&event=" + itoa(ev2.ID)).Parts[0].Players) != 1 {
 		t.Fatal("substitute outside the chosen night")
 	}
+	// A second player volunteers. Only the prior player is confirmed,
+	// and neither volunteer displaces them without another edit.
+	q.Base = get(night).Base
+	bass.Players = append(bass.Players, store.SongPlayer{ID: anna, Offer: true})
+	want(t, a.do("PUT", night, q, nil), 200)
+	want(t, a.do("GET", scoped+itoa(sl.ID), nil, &rows), 200)
+	if len(rows) != 1 || len(rows[0].Parts[0].Players) != 3 || !rows[0].Parts[0].Players[1].Offer || !rows[0].Parts[0].Players[2].Offer || rows[0].Parts[0].Players[0].Offer {
+		t.Fatal(rows)
+	}
+	bass.Players = bass.Players[:2]
 	q.Base = get(setPath).Base
 	want(t, a.do("PUT", setPath, q, nil), 200)
 	set["items"] = []SetItem{}
@@ -187,6 +203,13 @@ func TestSongRolesArrangements(t *testing.T) {
 	want(t, a.do("POST", songPath+"/versions", map[string]any{"base": getVerSong(t, a, v.ID).Rev, "from": v.ID, "name": "Trio"}, &fork), 201)
 	if get(fromPath + "?version=" + itoa(fork.ID)).Parts[0].Label != "Fluit" || get(fromPath).Parts[0].Label != "Trompet" {
 		t.Fatal("fork lost arrangement or rewrote song")
+	}
+	var practiceSet store.Setlist
+	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Repeated", "items": []SetItem{{Song: from}, {Song: from, Version: v.ID}, {Song: from, Version: v.ID}}}, &practiceSet), 201)
+	var rows []store.SongRoles
+	want(t, a.do("GET", "/api/songroles?set="+itoa(practiceSet.ID), nil, &rows), 200)
+	if len(rows) != 2 || rows[1].VersionName != "Klein" || rows[1].VersionMissing || rows[1].Parts[0].Label != "Fluit" || rows[0].Version != 0 {
+		t.Fatal(rows)
 	}
 }
 

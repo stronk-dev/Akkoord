@@ -128,10 +128,29 @@ try{
   await b.click(path+'[data-part="0"] [data-role=more]');
   await b.click(path+'[data-part="0"] [data-role=offer]');
   check(await text(b,path+'[data-part="0"]','aangeboden'),'offer to fill a gap on one evening');
+  check(await b.until(`return [...document.querySelectorAll('.srSong')].some(s=>s.textContent.includes('Anna kan niet')&&s.textContent.includes('Pim')&&s.textContent.includes('aangeboden')&&s.textContent.includes('Vervanging nodig'))`),'available volunteer is separate from the confirmed absent player');
   const night=async id=>(await call(b,'GET',roles+'?set='+set+'&event='+id)).j;
   check((await night(first)).parts[0].players.length===2&&(await night(second)).parts[0].players.length===1,'same set on another night is untouched');
   check((await call(a,'GET',roles)).j.parts[1].players.length===1,'song lineup unaffected by the set exception');
   await b.click(path+'[data-close]');
+  // Commit one volunteer via Bezetting, not a private practice task.
+  await a.go('/repetitie/'+first);
+  await seen(a,'.srSummary summary');
+  await a.click('.srSummary summary');
+  await a.click('.srSong');
+  const bassLine=path+'[data-part="0"] ';
+  await seen(a,bassLine+'[data-role=more]');
+  await a.click(bassLine+'[data-role=more]');
+  await a.click(bassLine+'[data-role=edit]');
+  const anna=(await call(a,'GET','/api/me')).j.id, pim=(await call(b,'GET','/api/me')).j.id;
+  check(await a.ev(`return document.querySelector('.songRoles select[data-member="${pim}"]').value==='offer'`),'volunteer starts unconfirmed in the editor');
+  await a.type(path+'select[data-member="'+anna+'"]','');
+  await a.type(path+'select[data-member="'+pim+'"]','yes');
+  await a.click(path+'[type=submit]');
+  check(await text(a,bassLine+'.srNames','Pim')&&await a.ev(`return !document.querySelector('${bassLine}.srNames').textContent.includes('aangeboden')`),'assignment changed on this evening');
+  await a.click(path+'[data-close]');
+  const picked=(await night(first)).parts[0].players;
+  check(picked.length===1&&picked[0].id===pim&&!picked[0].offer&&(await night(second)).parts[0].players[0].id===anna,'confirmed player on this evening only');
   await a.go('/liedjes/'+song);
   await seen(a,'#sFacts #sRoles:not([hidden])');
   await a.click('#sRoles');
@@ -164,7 +183,7 @@ try{
   }
   const now=(await call(a,'GET',roles)).j;
   check(!now.parts.some(p=>['bas','drums'].includes(p.label)&&p.source==='lineup')&&now.parts.some(p=>p.label==='solo')&&now.parts.some(p=>p.label==='zang'),'only usual parts filled automatically');
-  check((await night(first)).parts.some(p=>p.label==='bas'&&p.players.length===2),'changing profile preserves explicit evening choices');
+  check((await night(first)).parts.some(p=>p.label==='bas'&&p.players.length===1&&p.players[0].id===pim),'changing profile preserves explicit evening choices');
   await a.go('/planner/2030-07');
   check(await a.until(`return !!document.querySelector('.plmyroles')?.textContent.includes('solo')&&!document.querySelector('.plmyroles')?.textContent.includes('drums')`),'planner counts only usual roles');
 }catch(e){finish(e)}

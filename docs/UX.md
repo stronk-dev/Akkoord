@@ -98,7 +98,7 @@ musician (2.7); low-tech members (2.23) through print and offline.
   `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`, `lid-history`,
   `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`,
   `lid-fix-akkoord-telefoon`, `lid-voorbeeld-telefoon`, `lid-brontekst-telefoon`, `leider-song-part`
-- **1.3 Oefenen** · `lid-practise`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`, `lid-drill`,
+- **1.3 Oefenen** · `lid-practise`, `lid-date-practice`, `lid-oefenmaten`, `lid-playalong`, `lid-vorige-keer`, `lid-drill`,
   `lid-grip`, `lid-grip-section`, `lid-chord-look`, `lid-tuner`, `lid-dialoog-sluiten`, `lid-ready`,
   `inv-learn`, `inv-learn-push`, `inv-learn-vandaag`, `inv-learn-gigpack`, `inv-drill`, `inv-practice-part`, `inv-reference`,
   `inv-tick`, `inv-one-list`, `inv-set-practise`, `inv-take-flat`, `lid-live-note`, `lid-song-work`,
@@ -7112,7 +7112,17 @@ groep*):
   gig sheet keeps "Leren voor dit optreden · n te gaan"; the Oefenen tab's
   badge counts the open songs for anyone with a Leerlijst, not only an
   invaller.
-- **One place to practise a gig.** Every "oefen het optreden" entry
+- **From a specific rehearsal or gig.** *Oefenen* on the date and its linked
+  set opens `/oefenen?voor=setlist:N&event=M`. The top of Werklijst shows
+  that date's set in order. Each appearance keeps its number, tempo and
+  arrangement. My parts include confirmed assignments, including usual
+  parts. Offers and availability are separate. Filtering by instrument
+  or part selects the corresponding practice mix. *Hele set* includes
+  unassigned songs. Back returns to the same date, filter and row when
+  the set revision still matches. No task, tick or reminder is created.
+  Private and assigned practice remain below. *Grepen oefenen* opens the
+  trainer. An inaccessible or changed set never selects another date.
+- **Without an explicit date.** A link to a set for practice
   leads to that gig's part of Oefenen (`/oefenen?voor=setlist:N`): the
   setlist's *Oefenen*, the session page's *Setlijst oefenen*, the gig
   sheet's *Leren voor dit optreden* and Vandaag's tile. When the member's
