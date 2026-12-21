@@ -78,6 +78,17 @@ const CSS = `
 .nightsteps button{min-height:52px;font-size:17px}
 .scwrap{display:grid;gap:10px;align-content:start;max-width:820px;width:100%}
 #scAgenda{min-width:0;grid-template-columns:minmax(0,1fr)}
+#scAgenda>.scOptions,#scAgenda>.scResults{display:contents}
+@media(min-width:1100px){
+  #scAgenda{grid-template-columns:minmax(320px, .85fr) minmax(0,1.6fr);gap:24px}
+  #scAgenda>.scOptions,#scAgenda>.scResults{display:grid;align-content:start;grid-template-columns:minmax(0,1fr);min-width:0;gap:12px}
+  #scAgenda .scOptions>p{margin:0;line-height:1.55}
+  #scAgenda .scOptions .scfilter{align-items:center;gap:8px}
+  #scAgenda .scOptions label{flex:1 1 11rem;min-width:0}
+  #scAgenda .scOptions select{flex:1;min-width:0;max-width:100%}
+  #scAgenda .scOptions #scPeriods button{overflow-wrap:anywhere}
+  #scAgenda .scResults .rmtools{margin-top:0}
+}
 #scPeriods,#scDays{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 #scPeriods button,#scDays button,.scfilter button,.scfilter select,#scAgenda .sctacts :is(a.btn,button){min-height:44px}
 #scPeriods button{padding:0 3px;font-size:14px;white-space:normal}
@@ -327,7 +338,7 @@ async function showAgenda(main: HTMLElement) {
   };
   main.innerHTML = `<header>${icon('calendar')}<h2>Spelen</h2><span class="sp"></span><button type="button" class="sm scph" id="scFilt" aria-haspopup="menu" aria-label="Filter: weergave en regio" data-tip="Filter: lijst of kaart, en regio">${icon('sliders')}</button><button type="button" class="sm scph" id="scInfoBtn" aria-expanded="false" aria-controls="scIntro" aria-label="Hoe werkt Spelen?" data-tip="Hoe werkt Spelen?">${icon('info')}</button><button type="button" class="sm scph" id="scMore" aria-haspopup="menu" aria-label="Meer: Mijn agenda, Openbare uitagenda">${icon('dots')}</button></header>
     <div class="tkpanel scwrap" id="scAgenda">
-      <p class="small" id="scIntro">Ontdek optredens, open jams en open repetities. Per dag staan de bands die je volgt vooraan. Met ‘Ik kom’ op een rij meld je je zonder naam aan als publiek.</p>
+      <div class="scOptions"><p class="small" id="scIntro">Ontdek optredens, open jams en open repetities. Per dag staan de bands die je volgt vooraan. Met ‘Ik kom’ op een rij meld je je zonder naam aan als publiek.</p>
       <nav class="jlinks" id="scLinks"><a href="/ik/agenda">Mijn agenda</a>${musician() ? '<a href="/scene/spelen/wil-spelen/nieuw">Wil spelen plaatsen</a>' : ''}<a href="/uitagenda" target="_blank" rel="noopener">Openbare uitagenda ↗</a></nav>
       <div id="scPeriods" role="group" aria-label="Wanneer">
         <button data-period="tonight">Vanavond</button><button data-period="week">Deze week</button><button data-period="series">Vaste avonden</button>
@@ -343,7 +354,7 @@ async function showAgenda(main: HTMLElement) {
       <div class="scfilter" id="scLevel" role="group" aria-label="Niveau">
         <span class="small">Niveau</span>${Object.entries(levels).map(([id,label]) => `<button type="button" class="sm" data-level="${id}" aria-pressed="false">${label}</button>`).join('')}
       </div>
-      <div id="scViews"></div><div id="scDays" role="group" aria-label="Spring naar een dag"></div><div id="scList"></div>
+      </div><div class="scResults"><div id="scViews"></div><div id="scDays" role="group" aria-label="Spring naar een dag"></div><div id="scList"></div></div>
     </div>`;
   const wrap = main.querySelector<HTMLElement>('#scAgenda')!;
   const drawLive=mountAgendaLive(wrap);

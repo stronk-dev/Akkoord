@@ -2,9 +2,10 @@
 // main page uses its space: the content is centred or fills the area, never a
 // narrow column hugging the left with the right side empty. Screenshots with
 // SHOT_DIR.
-// usage: node test/e2e/widescreen.mjs <baseURL> <invite>
+// usage: node test/e2e/widescreen.mjs <baseURL> <invite> <database>
 import { page as newPage, sleep, check, finish } from './cdp.mjs';
-const [BASE, INV] = process.argv.slice(2);
+import { indexes } from './wide-indexes.mjs';
+const [BASE, INV, DB] = process.argv.slice(2);
 
 const SIZES = [[1366, 768], [1440, 900], [1536, 864], [1920, 1080]];
 const PAGES = ['/liedjes', '/setlijsten', '/planner', '/oefenen', '/opnames', '/overleg', '/scene', '/scene/prikbord', '/scene/muzikanten', '/scene/bands', '/grepen', '/band', '/band/leden', '/band/bandpagina', '/band/instellingen', '/ik', '/ik/instellingen'];
@@ -83,5 +84,6 @@ try {
     check(await A.until(`const li=document.querySelector('#lItems [data-i="1"]'),p=li.querySelector('.led');return !p.hidden&&p.getBoundingClientRect().right<=li.getBoundingClientRect().right+1&&document.documentElement.scrollWidth<=innerWidth+1`), `setlist at ${w}: an opened row keeps its controls inside the row`);
     if (process.env.E2E_SHOTS || process.env.SHOT_DIR) await A.shot(`${process.env.E2E_SHOTS || process.env.SHOT_DIR}/wide-set-${w}.png`);
   }
+  await indexes(A, DB, SIZES);
 } catch (e) { finish(e) }
 finish();
