@@ -801,12 +801,12 @@ export function openMenu(items: CtxItem[], at: MenuAt, label = uiText('context.a
   };
   const onBlur = () => close();
   const sheet = !opts.dialog && matchMedia('(max-width:700px)').matches;
-  const openedAt = sheet ? anchor?.getBoundingClientRect() : undefined;
+  const openedAt = anchor?.getBoundingClientRect();
   const onScroll = (e: Event) => {
     const target = e.target;
     if (target instanceof Node && stack.some(s => s.m.contains(target))) return;
-    // A list may deliver its last scroll after a tap already opened a sheet.
-    // Dismiss when the trigger moves, not on a queued event at the same spot.
+    // A late scroll can arrive after a tap, or scroll messages under a sticky
+    // header. Keep the menu while the trigger stays at the same spot.
     if (openedAt && anchor?.isConnected && target instanceof Node && target.contains(anchor)) {
       const now = anchor.getBoundingClientRect();
       if (now.top === openedAt.top && now.left === openedAt.left) return;

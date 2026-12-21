@@ -156,6 +156,7 @@ button.cvctitle{color:inherit;font-size:15px}
 .tkside details summary{padding:6px 8px;cursor:pointer}
 .tkmain{overflow:auto;padding:12px 18px 0;display:grid;align-content:start;gap:12px;min-width:0}
 .tkmain:has(#tConv){display:flex;flex-direction:column;gap:10px}
+@media(min-width:701px){.tkmain:has(#tConv){scrollbar-gutter:stable}.tkmain:has(#tConv)>header{top:0}}
 #tConv{flex:1 0 auto;display:flex;flex-direction:column}#tConv>.cv{flex:1}
 .tkmain>header{display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;top:-12px;z-index:4;background:var(--bg);padding:12px 0 8px;margin-top:-12px;border-bottom:1px solid var(--line)}
 .tkmain>header h2{margin:0;font-size:20px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

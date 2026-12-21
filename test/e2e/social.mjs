@@ -279,6 +279,35 @@ try {
   await B.send('Emulation.setTouchEmulationEnabled', { enabled: false });
   await B.size(1280, 860);
 
+  // Open the channel menu before its history arrives. Loading the real long
+  // conversation scrolls the pane, but its sticky header stays put.
+  await B.send('Page.bringToFront');
+  await B.size(1440, 620);
+  await B.go('/overleg');
+  await B.until(`return !!document.querySelector('#talkIndex') && !!document.querySelector('.tkside a.tch[href="/overleg/${alg}"]')`);
+  await B.ev(`const orig=window.fetch;
+    window.fetch=async (url, opts)=>{
+      if(opts?.method!=='GET'||!String(url).endsWith('/convs/${alg}'))return orig(url,opts);
+      window.fetch=orig;
+      const response=orig(url,opts);
+      await new Promise(resolve=>{window.releaseHistory=resolve});
+      return response;
+    };
+    document.querySelector('.tkside a.tch[href="/overleg/${alg}"]').click()`);
+  check(await B.until(`return !!window.releaseHistory && !!document.querySelector('#vTalk [data-a=chmore]')`), 'channel: header available before history');
+  await B.click('#vTalk [data-a=chmore]');
+  const rename = `[...document.querySelectorAll('.pop [role=menuitem]')].find(b=>b.textContent.includes('Hernoemen'))`;
+  check(await B.ev(`return !!${rename}`), 'channel: rename action available while loading');
+  await B.ev(`await new Promise(r=>setTimeout(r,0));
+    document.querySelector('#vTalk .tkmain').addEventListener('scroll',()=>{window.historyScrolled=true},{once:true});
+    window.releaseHistory(); delete window.releaseHistory`);
+  check(await B.until(`return window.historyScrolled && document.querySelector('#vTalk .tkmain').scrollTop>0 && !!document.querySelector('#tConv .cvf textarea')`), 'channel: history arrives and scrolls under the menu');
+  check(await B.ev(`const item=${rename};if(!item)return false;
+    item.click();const input=document.querySelector('#vTalk .tkask input');
+    return input?.value==='Algemeen' && document.activeElement===input`), 'channel: rename still opens the focused form after the history scroll');
+  await B.ev(`document.querySelector('#vTalk .tkask [type=button]')?.click()`);
+  await B.size(1280, 860);
+
   // A new channel, only for full members.
   await A.go('/overleg/nieuw');
   await A.until(`return !!document.querySelector('#tNew [name=title]')`);
