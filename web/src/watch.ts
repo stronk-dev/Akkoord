@@ -155,6 +155,9 @@ function ended(data?:Replay){
   if(parts)parts.closest('label')!.hidden=true;
   tag.textContent=replay?labels.unavailable:labels.ended;
   form.hidden=true;
+  // An empty media element can show native loading controls indefinitely.
+  video.hidden=true;
+  video.parentElement!.append(message);
   window.clearTimeout(timer);
   document.querySelector('[data-talk]')?.remove();
   message.textContent=replay?labels.withdrawn:data?.replay?labels.over:labels.none;
