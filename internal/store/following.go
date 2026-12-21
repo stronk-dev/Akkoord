@@ -178,9 +178,8 @@ func (s *Store) followedSince(ctx context.Context, acct int64, since int64) ([]F
 	var items []item
 	for rows.Next() {
 		var it item
-		var x Release
-		if err := rows.Scan(&x.ID, &x.Band, &x.Recording, &x.Title, &x.Note, &x.Day, &x.Cover, &x.Audience, &x.Download, &x.OwnWork, &x.Replies,
-			&x.TakeRev, &x.State, &x.ModHidden, &x.CreatedBy, &x.CreatedAt, &x.UpdatedAt, &x.WithdrawnAt, &x.CoverV, &x.Account, &x.CardRecording, &it.name, &it.card); err != nil {
+		x, err := scanRelease(rows, &it.name, &it.card)
+		if err != nil {
 			break
 		}
 		it.x = x
