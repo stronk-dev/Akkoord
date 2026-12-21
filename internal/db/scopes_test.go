@@ -14,10 +14,12 @@ import (
 // carry a workspace_id. E.g. messages.workspace_id is the sender's band,
 // which need not own the conversation. video_policies holds the server
 // default (workspace_id 0) alongside overrides for individual bands.
+// Channel logs include personal posts with no band. Release saves are
+// private to an account even when the saved recording belongs to a band.
 const globalTables = `
 recording_id_clock account_alerts account_invites account_recoveries account_reads account_feeds account_settings accounts admin_claims admin_log band_badges
 band_blocks band_cells band_connections band_follows band_profiles band_requests cafe cafe_archives cafe_mutes card_follows card_recordings
-capability_revisions cells contact_requests conversation_members conversation_reads conversation_votes
+capability_revisions cells channel_log contact_requests conversation_members conversation_reads conversation_votes
 conversations db_backup_requests db_backups direct_pairs evening_asks evening_lines evening_requests event_series_follows event_rsvps event_takes fed_keys invaller_asks
 machine_ca machine_codes machine_folders machines mail_addresses mail_marks mail_sent mail_tokens placement placement_machines video_policies
 invaller_instruments invaller_optin invaller_requests jam_comparisons
@@ -25,7 +27,7 @@ jam_instruments jam_pool jam_votes message_reactions messages mod_hidden mod_log
 moment_cards moment_mutes moment_off musician_cards pairings part_policy_revisions passkeys person_blocks
 plan_requests plans plein_held plein_joins plein_log forum_moderators plein_prefs pleinen
 prikbord_interest prikbord_posts prikbord_reactions prikbord_searches provider_links provider_playlists
-problem_reports public_notices push_marks push_subscriptions reclaim_approvals reclaims release_covers release_plays releases reports
+problem_reports public_notices push_marks push_subscriptions reclaim_approvals reclaims release_covers release_plays release_saves releases reports
 room_bands room_bookings room_codes rooms samen_matches samen_pairs samen_rounds
 samen_ticks scene_digests scene_notices server_settings sessions shared_cost_bands
 topic_follows shared_costs scene_people social_events space_bands space_invites space_items spaces tunebook
@@ -36,7 +38,7 @@ webauthn_challenges
 // Each row lives in the cell that owns its workspace_id.
 const bandTables = `
 agendas archived_nights availability weekly_answers band_lineup chart_rejections band_closure_votes band_closures band_exports band_needs band_agreements boekbaar band_page_gigs band_page_names
-band_page_takes band_pages band_parts band_rest calendar_feeds channel_log crew_jobs departures event_needs event_series
+band_page_takes band_pages band_parts band_rest calendar_feeds crew_jobs departures event_needs event_series
 event_lineup gear_items hub_takes invites learn_lists media_nights members memoriam night_links part_policies planner_changes played
 pot_entries practice_log publish_batches recording_parts recording_policies recording_takes
 reminder_days repertoire_band repertoire_lists required_roles rest_log rest_members

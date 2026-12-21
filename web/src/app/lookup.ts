@@ -248,6 +248,9 @@ export function bindLookup(form: HTMLFormElement, who: Me|null, preview: (source
   manual.onclick = () => {
     if (!title.value.trim()) { status.textContent='Vul een titel in.'; title.focus(); return }
     withoutText({trackName:title.value.trim(),artistName:artist.value.trim(),instrumental:true},true);
+    // This action explicitly asks to enter chords. Other previews start folded.
+    const loop = document.querySelector<HTMLDetailsElement>('#imLoop');
+    if (loop) loop.open = true;
   };
   async function run(path: string, done: (value: any)=>void) {
     if (active||!who) return;
