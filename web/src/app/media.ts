@@ -421,7 +421,12 @@ export function openLightbox(items: MItem[], at: number, key = '') {
     lb = Object.assign(document.createElement('dialog'), { className: 'mlb' });
     lb.setAttribute('aria-label', "Foto's en video's");
     document.body.append(lb);
-    lb.addEventListener('close', () => { stopVideo(); lb!.innerHTML = '' });
+    // A queued close can arrive after another tile has already reopened the viewer.
+    lb.addEventListener('close', () => {
+      if (!lb || lb.open) return;
+      stopVideo();
+      lb.innerHTML = '';
+    });
     lb.addEventListener('keydown', e => {
       if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1) }
       else if (e.key === 'ArrowRight') { e.preventDefault(); step(1) }

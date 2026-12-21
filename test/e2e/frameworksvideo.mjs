@@ -56,7 +56,9 @@ try {
     const video = 'dialog.mlb video';
     for (const adaptive of [false,true]) {
       await p.ev(`window.adaptive=${adaptive}`);
-      await p.click(tile);
+      // Reopen before the previous dialog's queued close event runs.
+      if (adaptive) await p.ev(`document.querySelector('dialog.mlb [data-m=lbclose]').click();document.querySelector('${tile}').click()`);
+      else await p.click(tile);
       check(await p.until(`const v=document.querySelector('${video}');return v?.readyState>=1 && v.getBoundingClientRect().right<=innerWidth+1`),w+' local metadata fits the lightbox');
       check(await p.ev(`return window.requests===0`),w+' opening the video alone asks for no edge');
       await p.ev(`const v=document.querySelector('${video}');v.muted=true;v.playbackRate=.5;v.currentTime=.35;void v.play().catch(()=>{})`);
@@ -68,7 +70,10 @@ try {
         check(await p.until(`const v=document.querySelector('${video}');return window.requests===0&&!v.dataset.adaptive&&!v.paused&&v.currentTime>.4`),w+' unsupported native HLS stays progressive');
       }
       check(await p.ev(`return new URL(document.querySelector('dialog.mlb [download]').href).searchParams.get('v')==='o'`),w+' downloads still request the original');
-      await p.click('dialog.mlb [data-m=lbclose]');
+      if (adaptive) {
+        await p.click('dialog.mlb [data-m=lbclose]');
+        check(await p.until(`return !document.querySelector('dialog.mlb video')`),w+' closing the final player releases it');
+      }
     }
   }
   finish();
