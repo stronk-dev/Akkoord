@@ -11734,5 +11734,21 @@
   "copy.movement": "{month} entrées {in}, sorties {out}",
   "copy.noCash": "rien pour le moment",
   "copy.monthly": "Par mois : {words}",
-  "uiLiedjes.tuning": "Accordage"
+  "uiLiedjes.tuning": "Accordage",
+  "copy.noDiff": "Le texte est inchangé.",
+  "copy.feed": "Ouvrir le flux RSS",
+  "copy.sameQueue": "La file d’attente reste inchangée.",
+  "copy.toText": "Insérer dans le texte",
+  "copy.sceneLogin": "Connectez-vous pour voir la Scène.",
+  "copy.resting": "Le groupe fait une pause",
+  "copy.pool": "Ajouter au groupe de candidats",
+  "copy.separatePDF": "Ouvrir le PDF séparément",
+  "copy.overlap": "Morceaux en commun",
+  "copy.audience": "PUBLIC",
+  "copy.drumMics": "La salle fournit les micros de batterie",
+  "copy.inApp": "Dans l’application",
+  "copy.pasteText": "Ou collez le texte",
+  "copy.for": "Pour",
+  "copy.before": "Avant",
+  "copy.after": "Après"
 }

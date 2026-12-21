@@ -67,7 +67,7 @@ export async function startReclaim(m: { id: number; name: string }) {
       <br><br>${uiText('uiIk.erGaatAlleenDePlek')} <b>${band}</b> ${uiText('uiIk.overNaamRollenGeschiedenisOpnames')}` });
   if (ok !== true) return;
   const r = await api<Reclaim>('POST', `/api/members/${m.id}/reclaim`);
-  if (!r.ok) { toast(r.status === 409 ? `${uiText('firstchannel.for')} ${m.name} ${uiText('uiIk.looptAlEenTerugkoppeling')}` : r.status === 429 ? uiText('uiIk.dezeWeekZijnErAl') : uiText('uiAgenda.startenLukteNiet'), 6000, 'shake'); return }
+  if (!r.ok) { toast(r.status === 409 ? `${uiText('copy.for')} ${m.name} ${uiText('uiIk.looptAlEenTerugkoppeling')}` : r.status === 429 ? uiText('uiIk.dezeWeekZijnErAl') : uiText('uiAgenda.startenLukteNiet'), 6000, 'shake'); return }
   if (r.j.code) codes.set(r.j.id, r.j.code);
   toast(r.j.code ? `${uiText('uiIk.codeKlaarVoor')} ${m.name}.` : uiText('uiIk.gestartEenTweedeLidMoet'), 6000, 'nod');
   await refreshReclaims();

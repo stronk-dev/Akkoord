@@ -130,7 +130,7 @@ function openChanges(r:Rec,rev:number,host:Host,history:Snapshot[],items:Review[
   }
   function controls(){
     for(const [i,k] of ['before','after'].entries()){
-      $(k).innerHTML=icon(active===i?'pause':'play')+(i?' Na':` ${uiText('firstchannel.for')}`)+` <kbd>${i?'N':'V'}</kbd>`;
+      $(k).innerHTML=icon(active===i?'pause':'play')+(i?` ${uiText('copy.after')}`:` ${uiText('copy.before')}`)+` <kbd>${i?'N':'V'}</kbd>`;
       $(k).setAttribute('aria-pressed',String(active===i));
     }
   }
@@ -165,7 +165,7 @@ function openChanges(r:Rec,rev:number,host:Host,history:Snapshot[],items:Review[
     const c=change(), s=span();
     const title=names[c.kind]+(c.delta!=null?` (${c.delta>0?'+':''}${num(c.delta)} s)`:'');
     d.querySelector('article')!.innerHTML=`<div class="rc-meta"><b>${idx+1} ${uiText('uiAgenda.van')} ${items.length}</b><span>${esc(author(c))} · ${ago(Date.now()-c.by.at*1000)}</span></div>
-      <h2>${title}</h2><div class="rc-diff"><span><small>${uiText('firstchannel.for')}</small>${esc(fmt(c,c.from,host))}</span><span><small>Na</small>${esc(fmt(c,c.to,host))}</span></div>`;
+      <h2>${title}</h2><div class="rc-diff"><span><small>${uiText('copy.before')}</small>${esc(fmt(c,c.from,host))}</span><span><small>${uiText('copy.after')}</small>${esc(fmt(c,c.to,host))}</span></div>`;
     status.textContent=`${clockT(s.start)} – ${clockT(s.end)} ${uiText('uiOpnames.bovenOudOnderNieuw')}`;
     $('prev').disabled=idx===0;
     $('next').innerHTML=idx===items.length-1?labelText('runband.finish')+' '+icon('check'):`${uiText('firstmovie.next')} `+icon('right');

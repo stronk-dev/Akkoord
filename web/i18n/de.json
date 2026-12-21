@@ -11678,5 +11678,21 @@
   "copy.movement": "{month} Einnahmen {in}, Ausgaben {out}",
   "copy.noCash": "noch nichts",
   "copy.monthly": "Pro Monat: {words}",
-  "uiLiedjes.tuning": "Stimmung"
+  "uiLiedjes.tuning": "Stimmung",
+  "copy.noDiff": "Der Text ist unverändert.",
+  "copy.feed": "RSS-Feed öffnen",
+  "copy.sameQueue": "Die Warteschlange bleibt unverändert.",
+  "copy.toText": "In den Text einfügen",
+  "copy.sceneLogin": "Melde dich an, um die Szene zu sehen.",
+  "copy.resting": "Die Band macht eine Pause",
+  "copy.pool": "Zum Pool hinzufügen",
+  "copy.separatePDF": "PDF separat öffnen",
+  "copy.overlap": "Gemeinsame Lieder",
+  "copy.audience": "PUBLIKUM",
+  "copy.drumMics": "Der Veranstalter stellt die Schlagzeugmikrofone",
+  "copy.inApp": "In der App",
+  "copy.pasteText": "Oder füge den Text ein",
+  "copy.for": "Für",
+  "copy.before": "Vorher",
+  "copy.after": "Nachher"
 }

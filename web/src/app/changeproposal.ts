@@ -142,7 +142,7 @@ export async function proposeChange(target:{song?:number;setlist?:number}={}){
           const sh=doc.sheet;
           const sheet=sh?{id:sh.id,rev:sh.rev,chords:transposeSheet(sh.chords,parsed.chords,parseSong(body).chords,steps)}:undefined;
           const lost=(sh?.chords.length??0)-(sheet?.chords.length??0);
-          fields.querySelector('p')!.textContent=uiText('uiLiedjes.deAkkoordenTabsEnGrepen')+(warnings.length?` ${uiText('uiLiedjes.eenDeelVanDeTab')}`:'')+(lost?` ${uiText('firstchannel.for')} `+lost+` ${uiText('uiLiedjes.grepenIsEenNieuweKeuze')}`:'');
+          fields.querySelector('p')!.textContent=uiText('uiLiedjes.deAkkoordenTabsEnGrepen')+(warnings.length?` ${uiText('uiLiedjes.eenDeelVanDeTab')}`:'')+(lost?` ${uiText('copy.for')} `+lost+` ${uiText('uiLiedjes.grepenIsEenNieuweKeuze')}`:'');
           request=()=>({...base,steps,body,sheet});
         };
         break;

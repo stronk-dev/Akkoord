@@ -244,7 +244,7 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
   box.closest('section')?.toggleAttribute('data-empty', !mine && !lists.length && !may('beheer'));
   // My own list is ticked off in one place, Oefenen (UX §4ap): here only its count and the way there.
   box.innerHTML = (mine ? `<h4>${uiText('firstday.learn')}</h4>
-      <p class="small">${mine.event_day ? `${uiText('firstchannel.for')} ${esc(mine.event_place || uiText('uiAgenda.hetOptreden'))} ${uiText('uiLiedjes.op')} ${esc(longDay(mine.event_day))}` : uiText('uiAgenda.voorDeSetlijst')}${mine.made_by ? `${uiText('uiAgenda.gemaaktDoor')} ` + esc(mine.made_by) : ''}.</p>
+      <p class="small">${mine.event_day ? `${uiText('copy.for')} ${esc(mine.event_place || uiText('uiAgenda.hetOptreden'))} ${uiText('uiLiedjes.op')} ${esc(longDay(mine.event_day))}` : uiText('uiAgenda.voorDeSetlijst')}${mine.made_by ? `${uiText('uiAgenda.gemaaktDoor')} ` + esc(mine.made_by) : ''}.</p>
       <p id="learnCount"><b>${done} ${uiText('uiAgenda.van')} ${mine.total} afgevinkt.</b> <span class="small">${uiText('uiAgenda.deLiedjesStaanBovenaanJe')}</span></p>
       <div class="row"><a class="btn sm pri" href="/oefenen?lijst=1#prLearnG" id="learnGo">${icon('list')} ${uiText('uiAgenda.naarMijnWerklijst')}</a></div>` : '')
     + `<h4>${uiText('uiAgenda.leerlijstenInDeBand')}</h4>${lists.length ? `<ul class="lnlist" id="learnOverview">${lists.map(l => `<li><span><b>${esc(l.name)}</b>
@@ -252,7 +252,7 @@ export async function leerlijstPane(box: HTMLElement, members: { id: number; nam
       <button class="sm lidonly" data-learn-rm="${l.member}" aria-label="${uiAttribute('uiAgenda.leerlijstVan')} ${esc(l.name)} weghalen">×</button></li>`).join('')}</ul>` : `<p class="small">${uiText('uiAgenda.nogGeenLeerlijsten')}</p>`}
     <form class="lidonly accountBox" id="learnMake"><b>${uiText('uiAgenda.leerlijstMaken')}</b>
       <p class="small">${uiText('uiAgenda.voorEenNieuwLidOf')}</p>
-      <label class="small" for="learnWho">${uiText('firstchannel.for')}</label><select id="learnWho">${players.filter(m => m.id !== app.me?.id || players.length === 1).map(m => `<option value="${m.id}"${m.id === pick ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+      <label class="small" for="learnWho">${uiText('copy.for')}</label><select id="learnWho">${players.filter(m => m.id !== app.me?.id || players.length === 1).map(m => `<option value="${m.id}"${m.id === pick ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
       <label class="small" for="learnPred">${uiText('uiAgenda.partijenVan')}</label><select id="learnPred"><option value="0">${uiText('uiAgenda.wieErHetLaatstEen')}</option>${formers.map(m => `<option value="${m.id}">${esc(m.name)} (oud-lid)</option>`).join('')}</select>
       <div class="row"><button class="pri">${uiText('uiAgenda.leerlijstMaken')}</button></div></form>`;
   box.onsubmit = async e => {
@@ -446,7 +446,7 @@ export async function showAfscheid() {
       ${f.media.length ? `<ul class="lnlist">${f.media.map(m => `<li><a href="${bp(`/api/media/${m.id}/file?v=o&dl=1`)}" download>${icon(m.kind === 'video' ? 'video' : 'image')} ${esc(m.name || uiText('set.photo'))}</a> <span class="small">${esc(longDay(m.day))}</span></li>`).join('')}</ul>` : ''}</section>`
       : `<p class="small">${uiText('uiAgenda.deBandHeeftGeenAfscheidsmap')}</p>`}
     ${agreed ? `<details class="lnagree"><summary>${t('runband.version',{n:agreed.version})}</summary><pre class="lnbody">${esc(agreed.body)}</pre></details>` : ''}
-    ${rest?.resting ? `<section class="lnbye" id="byeRest"><h3>De band rust</h3><p class="small">${uiText('uiAgenda.wekken')} ${rest.votes.length ? rest.votes.map(esc).join(', ') + ` (${rest.votes.length} ${uiText('uiAgenda.van')} ${rest.need})` : `${uiText('uiAgenda.nogNiemand2')}${rest.need} nodig)`}.</p>
+    ${rest?.resting ? `<section class="lnbye" id="byeRest"><h3>${uiText('copy.resting')}</h3><p class="small">${uiText('uiAgenda.wekken')} ${rest.votes.length ? rest.votes.map(esc).join(', ') + ` (${rest.votes.length} ${uiText('uiAgenda.van')} ${rest.need})` : `${uiText('uiAgenda.nogNiemand2')}${rest.need} nodig)`}.</p>
       ${rest.can_vote ? `<div class="row"><button class="pri" id="byeWake"${rest.mine ? ' disabled' : ''}>${icon('play')} ${rest.mine ? uiText('uiAgenda.jeWiltWekken') : uiText('uiAgenda.bandWekkenVoorEenReunie')}</button></div>` : ''}
       <div id="byeKroniek"></div></section>` : ''}
     <section class="lnbye" id="byeHome"><h3>${uiText('uiAgenda.jeThuisOpDezeServer')}</h3>

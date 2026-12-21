@@ -38,7 +38,7 @@ function form(p: Prefs): string {
       ${tick('digest', uiText('uiAgenda.pleinenNieuwsUitJePleinen'), p.digest)}
       <label class="field"><span>${uiText('chart.received')}</span><select name="channel">
         ${p.legacy ? `<option value="legacy" selected>${uiText('uiAgenda.bandPerEMailOverige')}</option>` : ''}
-        <option value="app"${!p.email ? ' selected' : ''}>In de app</option>
+        <option value="app"${!p.email ? ' selected' : ''}>${uiText('copy.inApp')}</option>
         <option value="mail"${p.email && !p.legacy ? ' selected' : ''}${!p.available || !p.verified ? ' disabled' : ''}>${uiText('set.mailRow')}</option>
       </select></label>
       <p class="small">${uiText('uiAgenda.vinkAllesUitOmTe')}</p>

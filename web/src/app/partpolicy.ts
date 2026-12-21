@@ -123,7 +123,7 @@ export async function drawPartPolicy(box: HTMLElement,
     status.innerHTML = `<div data-impact>
       ${p.defer ? impact(p.defer, p.defer_bytes, uiText('uiLiedjes.uitDeWachtrij'), 'minder') : ''}
       ${p.resume ? impact(p.resume, p.resume_bytes, 'extra in de wachtrij', 'meer') : ''}
-      ${!p.defer && !p.resume ? '<p>De wachtrij blijft gelijk.</p>' : ''}
+      ${!p.defer && !p.resume ? `<p>${uiText('copy.sameQueue')}</p>` : ''}
       ${p.unknown ? `<p class="small">${uiText('uiLiedjes.duurOnbekendVoor')} ${recordings(p.unknown)}${uiText('uiLiedjes.dieTellenNietMeeIn')}</p>` : ''}
       <p class="small">${uiText('uiLiedjes.bestaandeSporenBlijvenBewaardDeze')}</p>
       <div class="admrow"><button type="button" class="sm">${uiText('firstsub.cancel')}</button><button type="submit" class="sm pri">${uiText('setlist.apply')}</button></div>

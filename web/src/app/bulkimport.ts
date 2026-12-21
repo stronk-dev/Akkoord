@@ -401,7 +401,7 @@ export function openOvertypen(song: number, f: FileInfo) {
   d.id = 'pdfSplit'; d.className = 'pdfsplit';
   d.setAttribute('aria-label', 'Overtypen naast de PDF');
   d.innerHTML = `<div class="row"><h2>${icon('file')} Overtypen: ${esc(host.title() || f.name)}</h2><span class="sp"></span>
-      <a class="btn sm" href="${esc(bp(`/api/songs/${song}/files/${f.id}`))}" target="_blank" rel="noopener">PDF apart openen</a>
+      <a class="btn sm" href="${esc(bp(`/api/songs/${song}/files/${f.id}`))}" target="_blank" rel="noopener">${uiText('copy.separatePDF')}</a>
       <button data-o="del" class="sm">${uiText('uiLiedjes.bijlageVerwijderen')}</button><button data-o="x" aria-label="${uiAttribute('firstcard.close')}">${icon('x')}</button></div>
     <div class="ps-panes">
       <iframe id="psPdf" title="${esc(f.name)}" src="${esc(bp(`/api/songs/${song}/files/${f.id}`))}"></iframe>

@@ -94,7 +94,7 @@ export async function bandRepertoire(el: HTMLElement) {
   el.hidden = false;
   const { info: i, lid } = r.j;
   el.innerHTML = `<section class="rpsec flat" id="rpBand" aria-labelledby="rpBandH">
-    <h3 id="rpBandH">Repertoire-overlap</h3>
+    <h3 id="rpBandH">${uiText('copy.overlap')}</h3>
     <p class="rplead">${uiText('uiLiedjes.zoekenJullieEenInvallerOf')} <i>${uiText('uiLiedjes.kent9VanDe14')}</i>${uiText('uiLiedjes.alleenHetGetalNooitWelke')}</p>
     <label class="rpsw${lid ? '' : ' dim'}"><span><b>${uiText('uiLiedjes.overlapTonenBijInvallersPrikbord')}</b><span class="small">${lid ? uiText('uiLiedjes.geldtVoorDeHeleBand') : uiText('uiLiedjes.eenLidZetDitAan')}</span></span>
       <input type="checkbox" class="rptg" role="switch" id="rpOn"${i.on ? ' checked' : ''}${lid ? '' : ' disabled'} aria-label="${uiAttribute('uiLiedjes.overlapTonenBijInvallersPrikbord')}"></label>

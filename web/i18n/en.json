@@ -11678,5 +11678,21 @@
   "copy.movement": "{month} in {in}, out {out}",
   "copy.noCash": "nothing yet",
   "copy.monthly": "By month: {words}",
-  "uiLiedjes.tuning": "Tuning"
+  "uiLiedjes.tuning": "Tuning",
+  "copy.noDiff": "The text is unchanged.",
+  "copy.feed": "Open RSS feed",
+  "copy.sameQueue": "The queue stays the same.",
+  "copy.toText": "Insert into the text",
+  "copy.sceneLogin": "Sign in to see the Scene.",
+  "copy.resting": "The band is taking a break",
+  "copy.pool": "Add to the pool",
+  "copy.separatePDF": "Open PDF separately",
+  "copy.overlap": "Songs in common",
+  "copy.audience": "AUDIENCE",
+  "copy.drumMics": "The venue provides the drum microphones",
+  "copy.inApp": "In the app",
+  "copy.pasteText": "Or paste the text",
+  "copy.for": "For",
+  "copy.before": "Before",
+  "copy.after": "After"
 }

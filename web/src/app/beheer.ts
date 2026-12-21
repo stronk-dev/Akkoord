@@ -1725,7 +1725,7 @@ function drawPublicDiscover(box: HTMLElement) {
       <p class="small">${planText('publish.discover')}</p>
       <p class="small">${uiText('uiBeheer.alsJeDitUitzetBlijven')}</p>
       <div class="admrow"${c.public_discover ? '' : ' hidden'}><a class="btn" href="/luisteren" target="_blank" rel="noopener">${uiText('uiBeheer.luisterpaginaOpenen')}</a>
-        <a class="btn" href="/luisteren/feed.rss" target="_blank" rel="noopener">RSS-feed openen</a></div>
+        <a class="btn" href="/luisteren/feed.rss" target="_blank" rel="noopener">${uiText('copy.feed')}</a></div>
     </form></section>`;
   const t = box.querySelector<HTMLInputElement>('[name=discover]')!;
   t.onchange = async () => {
