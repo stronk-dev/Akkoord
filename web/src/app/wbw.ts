@@ -303,7 +303,7 @@ function bindSlot(el: HTMLElement, id: number) {
       case 'log': if (x) { s.open = s.open === x.id ? undefined : x.id; drawSlot(el, id) } break;
       case 'del': if (x) arm(b, 'Echt weghalen?', async () => {
         const r = await api('DELETE', `/api/wbw/expenses/${x.id}`);
-        if (r.ok) { toast('Weggehaald: het telt niet meer mee.', 3000); await loadSlot(el, id) } else toast('Weghalen lukte niet.', 4000, 'shake');
+        if (r.ok) { toast('Weggehaald: het telt niet meer mee.', 3000); await loadSlot(el, id); el.dispatchEvent(new Event('expensechange',{bubbles:true})) } else toast('Weghalen lukte niet.', 4000, 'shake');
       }); break;
     }
   });
@@ -335,6 +335,7 @@ async function save(el: HTMLElement, id: number, p: EventPage, f: FormState) {
   toast(f.pot ? `In de pot van ${p.pot_band} gezet.` : f.id ? 'Opgeslagen.' : 'Toegevoegd. Wie meedeelt krijgt een melding.', 4000, 'nod');
   if (!id) { slots.get(id)!.ev = 0; if (ikEl) await showWbw(ikEl); return } // Ik: the balances and the list change
   await loadSlot(el, id);
+  el.dispatchEvent(new Event('expensechange',{bubbles:true}));
 }
 
 // ======================================================================

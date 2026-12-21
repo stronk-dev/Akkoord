@@ -155,11 +155,11 @@ async function setBeats(id: number) {
 function draw() {
   const v = root(), e = ev!;
   const blocks = blocksFor(e.kind, phase, e.state);
-  const side: Block[] = ['kom', 'set', 'needs', 'opnemen', 'afronden', 'overleg'];
+  const side: Block[] = ['kom', 'set', 'needs', 'opnemen', 'overleg'];
   // The avondstrook spans the page, above both columns (K27 step 2).
-  const order = (b: Block) => ` style="order:${blocks.indexOf(b)}"`;
+  const order = (b: Block) => ` style="${b==='afronden'?'--wrap-order':'order'}:${blocks.indexOf(b)}"`;
   const sec = (b: Block, inner = '') => `<section class="afb ${side.includes(b) ? 'af-side' : 'af-main'}" data-b="${b}"${order(b)}>${inner}</section>`;
-  const main = blocks.filter(b => !side.includes(b) && b !== 'strook'), aside = blocks.filter(b => side.includes(b));
+  const main = blocks.filter(b => !side.includes(b) && b !== 'strook' && b !== 'afronden'), aside = blocks.filter(b => side.includes(b));
   // A phase with nothing for the main column reads as one column.
   v.innerHTML = `<div class="afwrap${main.length ? '' : ' one'}">
     <header class="afhead"></header>
@@ -169,6 +169,7 @@ function draw() {
     ${e.kind === 'optreden' && e.state !== 'geschrapt' ? '<div class="afcues" hidden></div>' : ''}
     ${blocks.includes('strook') ? '<section class="afb af-strook" data-b="strook" hidden></section>' : ''}
     <div class="afcols" id="afPanel" role="tabpanel" aria-labelledby="afT-${phase}">
+      ${blocks.includes('afronden')?sec('afronden'):''}
       <div class="afmain">${main.map(b => sec(b)).join('')}</div>
       <div class="afside">${aside.map(b => sec(b)).join('')}</div>
     </div></div>`;
@@ -212,9 +213,9 @@ function draw() {
     if (b === 'studio') void studioCard(el, e.day, e.id);
     if (b === 'takes') takes = drawTakes(el, e, key);
     if (b === 'afronden') {
-      // K27 step 2: the one Afronden: the checklist, then Gespeeld and the costs right here.
       el.id = 'afronden';
-      mountChecklist(el, key);
+      el.innerHTML=`<div class="afreview"><div class="afcontext">${esc([label(e),e.place].filter(Boolean).join(' · '))}</div><div class="afcheck"></div></div>`;
+      mountChecklist(el.querySelector<HTMLElement>('.afcheck')!, key);
       mountWrapUp(el, e);
       if (location.hash === '#afronden') requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
     }
@@ -353,8 +354,6 @@ function onClick(ev0: MouseEvent) {
     root().querySelector<HTMLElement>(`[data-fase="${phase}"]`)?.focus();
     return;
   }
-  // Afronden's Toevoegen (photos): the album lives with the evening's recordings.
-  if (t.closest('[data-check-media]') && ev) { ev0.stopPropagation(); nav(sessionHref(nightKey(ev.day, ev.part, ev.id), 'opnames')) }
 }
 // Arrow keys move between the phase tabs (the tablist pattern).
 addEventListener('keydown', e => {
@@ -394,6 +393,30 @@ const CSS = `
 #vAfspraak .afwrap.one .afcols{grid-template-columns:minmax(0,1fr);max-width:720px}
 #vAfspraak .afmain,#vAfspraak .afside{display:grid;gap:14px;align-content:start;min-width:0}
 #vAfspraak .afwrap.one .afmain{display:none}
+/* On wide screens the review stays beside the receipt through a long split.
+   Keep the two columns independent of the programme and its thread below. */
+#vAfspraak #afronden{grid-column:1/-1;order:-1;grid-template-columns:minmax(0,1fr);align-items:start;gap:16px;scroll-margin-top:12px}
+#afronden .afreview{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;overflow-wrap:anywhere}
+#afronden .afcontext{font-size:14px;font-weight:650}
+#afronden .rnLog{min-width:0}
+#afronden #rnPlayed ol{margin:4px 0;padding-inline-start:22px;max-height:30vh;overflow:auto}
+#afronden #rnPlayed li{padding-block:3px}
+#afronden .rnCheck li{min-height:48px}
+#afronden .rnCheck li :is(button,a),#afronden .rnLog button,#afronden .wbwcosts :is(button,select,input:not([type=checkbox],[type=radio])){min-height:44px}
+#afronden .wbwcosts,#afronden .wbwform{min-width:0}
+#afronden .wbwlist{max-height:32vh;overflow:auto;padding-right:3px}
+@media(min-width:901px){
+  #vAfspraak #afronden:has([data-wbw]:not([hidden])){grid-template-columns:minmax(310px,1fr) minmax(0,1.42fr);gap:24px;padding:20px}
+  #afronden .afreview{position:sticky;top:14px;max-height:calc(100dvh - 100px);overflow:auto;padding:3px}
+  #afronden .wbwcosts{padding-inline-start:20px;border-left:1px solid var(--line)}
+}
+@media(max-width:900px){
+  #vAfspraak .afcols #afronden{order:var(--wrap-order)}
+}
+@media(max-width:1100px){
+  #afronden .rnCheck li[data-wrap=werklijst]{display:grid;grid-template-columns:16px minmax(0,1fr);padding-block:6px}
+  #afronden .rnCheck li[data-wrap=werklijst] .row{grid-column:2}
+}
 #vAfspraak .afb{min-width:0;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--bg);display:grid;gap:8px;align-content:start}
 #vAfspraak .afb:empty{display:none}
 #vAfspraak .afb[hidden]{display:none}

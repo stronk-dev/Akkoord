@@ -183,7 +183,14 @@ try {
       return f && f.scrollWidth<=f.clientWidth+1 && f.querySelectorAll('.wbwroute input').length===2 &&
         f.querySelector('[data-privacy]').textContent.includes('Bandleden')&&!f.querySelector('.wbwsplit').offsetWidth`),
       'a band cost has one destination and no personal split at '+w);
-    if(SHOTS){await L.ev(`document.querySelector('${costs}.wbwform').scrollIntoView({block:'center'})`); await L.shot(SHOTS+'/gig-cost-'+w+'.png')}
+    await L.ev(`document.querySelector('${costs}.wbwform').scrollIntoView({block:'center',behavior:'instant'})`);
+    const placement=await L.ev(`const f=document.querySelector('${costs}.wbwform').getBoundingClientRect(),
+      c=document.querySelector('#afronden .afcontext').getBoundingClientRect(),
+      l=document.querySelector('#afronden #rnCheck').getBoundingClientRect(),v=document.querySelector('#vAfspraak').getBoundingClientRect();
+      return {width:f.width,inside:f.left>=v.left&&f.right<=v.right+1,side:c.right<=f.left&&c.top>=v.top-1&&l.bottom>f.top,below:c.bottom<=f.top}`);
+    check(placement.inside && (w===1440 ? placement.width>=540 && placement.side : placement.width>=280 && placement.below),
+      'the receipt uses the page with date and checklist beside it on desktop, stacked on a phone at '+w,placement);
+    if(SHOTS)await L.shot(SHOTS+'/gig-cost-'+w+'.png');
     await L.click(costs+'[name=pot][value="0"]');
     check(await L.ev(`const f=document.querySelector('${costs}.wbwform');return f.elements.amount.value==='39,50'&&
       f.elements.description.value==='Huur mengpaneel'&&!!f.querySelector('.wbwsplit').offsetWidth`),'switching back retains the exact receipt at '+w);

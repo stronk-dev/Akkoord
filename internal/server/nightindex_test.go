@@ -70,7 +70,7 @@ func TestNightIndex(t *testing.T) {
 	}
 	exec("INSERT INTO availability(workspace_id,member_id,day,part,answer) VALUES(?,?,'2026-12-17','middag','kan')", ws, B)
 	exec(`INSERT INTO agendas(event_id,workspace_id,body_json) VALUES(?,?,'{"items":[{"id":"a","topic":"Eindig samen"}]}')`, ev.ID, ws)
-	if p := list(b, "&place=pak&who=bas&open=1"); len(p.Past) != 1 || !eq(p.Past[0].Open, "gespeeld", "notities") {
+	if p := list(b, "&place=pak&who=bas&open=1"); len(p.Past) != 1 || p.Past[0].AgendaOpen != 1 || !eq(p.Past[0].Open, "gespeeld", "notities") {
 		t.Fatalf("filter: %+v", p)
 	}
 	// Count automatic plays before the first log visit. Neither a published
@@ -101,6 +101,17 @@ func TestNightIndex(t *testing.T) {
 	want(t, b.do("POST", "/api/wbw/payments", map[string]any{"other": A, "i_pay": true, "amount": 400}, nil), 201)
 	if p := list(b, ""); p.Past[0].Costs != 1 || p.Past[0].CostsOpen {
 		t.Fatal("payment ignored")
+	}
+	// A ledger badge on the date page must not reveal a band's finances to a substitute.
+	gig := list(a, "").Next[0].Event
+	exec(`INSERT INTO pot_entries(workspace_id,kind,category,day,event_id,amount,created_at,updated_at)
+	VALUES(?1,'inkomst','gage','2026-12-17',?2,10000,1,1),(?1,'kosten','gear','2026-12-17',?2,3000,1,1)`, ws, gig)
+	exec("UPDATE members SET tier='invaller' WHERE id=?", C)
+	if p := list(a, ""); p.Next[0].PotCosts != 1 || !p.Next[0].Fee || p.Past[0].PotCosts != 0 {
+		t.Fatal("ledger status on wrong night")
+	}
+	if p := list(c, ""); p.Next[0].PotCosts != 0 || p.Next[0].Fee {
+		t.Fatal("ledger status visible to a substitute")
 	}
 	exec("UPDATE members SET tier='aanhang' WHERE id=?", C)
 	want(t, c.do("GET", route, nil, nil), 403)
