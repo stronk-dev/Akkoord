@@ -6195,7 +6195,7 @@ menu (⋯, right click, long press) and Liedacties (⋯ on the song page):
   Op het podium, the statuses). Line icons.
 - **Sizes.** At 1440 a compact menu with group headings. On a phone (≤700 px)
   the row menu is a bottom sheet with section headings and 44 px rows; a
-  submenu (Kopie naar) opens above its row. Keyboard: arrows, Home/End,
+  submenu (Kopie naar) replaces the sheet and offers Back. Keyboard: arrows, Home/End,
   type-ahead, Esc; Shift+F10 or the Context Menu key on a row. The sheet is
   the menu primitive's `sheet` option (`core.ts` `openMenu`), so the phone
   song page's ⋯ (U86) can open the same grouped sheet.

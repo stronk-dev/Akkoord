@@ -608,6 +608,7 @@
   "shell.whoMenuNews": "Me: {name}, something new (menu)",
   "shell.whoMenuSignedOut": "Not signed in (menu)",
   "shell.whoMenuSignedOutNews": "Not signed in, something new (menu)",
+  "context.back": "Back",
   "context.changed": "The list changed. Select the item again.",
   "context.newTab": "Open in new tab",
   "context.copyLink": "Copy link",
