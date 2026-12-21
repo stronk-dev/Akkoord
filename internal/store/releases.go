@@ -26,28 +26,30 @@ const (
 
 // Release is one release as stored.
 type Release struct {
-	Kind          string `json:"kind"`
-	Account       int64  `json:"-"`
-	CardRecording int64  `json:"-"`
-	ID            int64  `json:"id"`
-	Band          int64  `json:"band"`
-	Recording     int64  `json:"recording"`
-	Title         string `json:"title"`
-	Note          string `json:"note"`
-	Day           string `json:"day"`
-	Cover         string `json:"cover"`
-	Audience      string `json:"audience"`
-	Download      bool   `json:"download"`
-	OwnWork       bool   `json:"own_work"`
-	Replies       string `json:"replies"`
-	TakeRev       int64  `json:"-"`
-	State         string `json:"state"`
-	ModHidden     bool   `json:"-"`
-	CreatedBy     int64  `json:"-"`
-	CreatedAt     int64  `json:"created_at"`
-	UpdatedAt     int64  `json:"updated_at"`
-	WithdrawnAt   int64  `json:"withdrawn_at,omitempty"`
-	CoverV        int64  `json:"-"` // the cover image's version (0: none)
+	Credits       []ReleaseCredit `json:"-"`
+	Links         []ReleaseLink   `json:"-"`
+	Kind          string          `json:"kind"`
+	Account       int64           `json:"-"`
+	CardRecording int64           `json:"-"`
+	ID            int64           `json:"id"`
+	Band          int64           `json:"band"`
+	Recording     int64           `json:"recording"`
+	Title         string          `json:"title"`
+	Note          string          `json:"note"`
+	Day           string          `json:"day"`
+	Cover         string          `json:"cover"`
+	Audience      string          `json:"audience"`
+	Download      bool            `json:"download"`
+	OwnWork       bool            `json:"own_work"`
+	Replies       string          `json:"replies"`
+	TakeRev       int64           `json:"-"`
+	State         string          `json:"state"`
+	ModHidden     bool            `json:"-"`
+	CreatedBy     int64           `json:"-"`
+	CreatedAt     int64           `json:"created_at"`
+	UpdatedAt     int64           `json:"updated_at"`
+	WithdrawnAt   int64           `json:"withdrawn_at,omitempty"`
+	CoverV        int64           `json:"-"` // the cover image's version (0: none)
 }
 
 // ValidAudience: the audiences a band release may have.
@@ -151,6 +153,7 @@ func (s *Store) LiveRelease(ctx context.Context, rec int64) int64 {
 // the take already has a live release. There is no maximum: the plan's
 // storage limit bounds what a band can release.
 func (s *Store) CreateRelease(ctx context.Context, m Member, x Release) (Release, error) {
+	var notify []int64
 	var id int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var exists bool
@@ -159,27 +162,42 @@ func (s *Store) CreateRelease(ctx context.Context, m Member, x Release) (Release
 			return ErrConflict
 		}
 		now := nowMS()
-		return tx.QueryRowContext(ctx, `INSERT INTO releases(workspace_id, recording_id, title, note, day, cover, audience, download, own_work, replies, take_rev, created_by, created_at, updated_at,kind)
+		if err := tx.QueryRowContext(ctx, `INSERT INTO releases(workspace_id, recording_id, title, note, day, cover, audience, download, own_work, replies, take_rev, created_by, created_at, updated_at,kind)
 			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
-			m.Workspace.ID, x.Recording, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.TakeRev, m.ID, now, now, x.Kind).Scan(&id)
+			m.Workspace.ID, x.Recording, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.TakeRev, m.ID, now, now, x.Kind).Scan(&id); err != nil {
+			return err
+		}
+		return writeReleaseInfo(ctx, tx, id, x, &notify)
 	})
 	if err != nil {
 		return Release{}, err
+	}
+	for _, acct := range notify {
+		s.noticed(acct, 0, 0)
 	}
 	return s.ReleaseByID(ctx, id)
 }
 
 // UpdateRelease saves the editable fields of a live release.
 func (s *Store) UpdateRelease(ctx context.Context, x Release) error {
-	res, err := s.DB.ExecContext(ctx, `UPDATE releases SET title = ?, note = ?, day = ?, cover = ?, audience = ?, download = ?, own_work = ?, replies = ?, kind=?, updated_at = ?
+	var notify []int64
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE releases SET title = ?, note = ?, day = ?, cover = ?, audience = ?, download = ?, own_work = ?, replies = ?, kind=?, updated_at = ?
 		WHERE id = ? AND state = 'live'`, x.Title, x.Note, x.Day, x.Cover, x.Audience, x.Download, x.OwnWork, x.Replies, x.Kind, nowMS(), x.ID)
-	if err != nil {
-		return err
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrConflict
+		}
+		return writeReleaseInfo(ctx, tx, x.ID, x, &notify)
+	})
+	if err == nil {
+		for _, acct := range notify {
+			s.noticed(acct, 0, 0)
+		}
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrConflict
-	}
-	return nil
+	return err
 }
 
 // WithdrawRelease: Intrekken. The page is gone at once; the row stays for

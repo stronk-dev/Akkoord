@@ -28,6 +28,8 @@ import { filterHtml, practiceParts, partSelect } from './workparts.ts';
 import { snapshot as partSnapshot, sectionWork, type PracticePart, plan, partOf, matches, resolveEntry, visibleWork, reorderWork, type Session, type PracticeParts, type SetItem, type SetSource } from '../music/workplan.ts';
 import { gigLabel, gigCue, daysBetween, dayKey, splitWork, readiness, type WorkItem, type Drill, type PGig, type Ready } from '../music/practice.ts';
 import { verb } from './touch.ts';
+import { installStaffCss } from './staff.ts';
+import { METER_CSS, practiceStaff } from './oefenmaten.ts';
 
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -208,7 +210,9 @@ let tab: Tab = 'lijst';
 
 export function initPractice() {
   const st = document.createElement('style');
-  st.textContent = CSS;
+  installStaffCss();
+  st.textContent = CSS + METER_CSS;
+  meterSize.addEventListener('change', drawMeter);
   document.head.append(st);
   const v = $('vPrac');
   v.innerHTML = `<div class="prwrap"><div class="prhead"><h2>Oefenen</h2><div class="seg" role="tablist" aria-label="Oefenen">
@@ -221,6 +225,10 @@ export function initPractice() {
     const t = e.target as HTMLElement;
     if(t.closest('#prRetry,#prDiscard')){void syncWork(!!t.closest('#prDiscard')).then(()=>showPractice());return}
     if(t.closest('#prTune')){openTuner();return}
+    if(t.closest('[data-om-start]')) { document.querySelector<HTMLElement>('#prStart,#prResume')?.click(); return }
+    const log=t.closest<HTMLElement>('[data-om-log]');
+    if(log) { openLog(log.dataset.omLog!); return }
+    if(t.closest('[data-om-gig]')) { openNextGig(); return }
     if(sessionClick(t))return;
     if(t.closest('[data-spotify-werk]')){void openSpotifyPlaylist('werklijst');return}
     const rg=t.closest<HTMLElement>('#prReady button[data-ring]');
@@ -390,8 +398,9 @@ function ring(done: number, total: number, size: number) {
   const r = size / 2 - 4, c = 2 * Math.PI * r, f = total ? done / total : 0;
   return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="rt"/>${f ? `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="rf" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>` : ''}</svg>`;
 }
+const upcomingGigs = () => (data.gigs?.length ? data.gigs : data.gig ? [data.gig] : []).filter(g => daysBetween(dayKey(now()), g.day) >= 0);
 function readyHtml(open: WorkItem[]): string {
-  const gigs = (data.gigs?.length ? data.gigs : data.gig ? [data.gig] : []).filter(g => daysBetween(dayKey(now()), g.day) >= 0);
+  const gigs = upcomingGigs();
   if (!gigs.length) return sessionHtml(open);
   return `<section id="prReady" class="prReady" aria-label="Jouw voorbereiding">${gigs.map((g, n) => {
     const { forDay, rows } = gigReady(g), done = rows.filter(r => r.state === 'klaar').length, key = g.day + ':' + g.setlist;
@@ -451,6 +460,34 @@ function itemHtml(w: WorkItem, i: number, n: number): string {
     <div class="prExtra" id="prExtra${w.id}" hidden>
       ${extra}</div></li>`;
 }
+const meterSize = matchMedia('(min-width:1100px)');
+function drawMeter() {
+  const el = document.getElementById('prMaten');
+  if (!el || !app.me) return;
+  const start = document.getElementById('prStart') ? 'Start sessie' : document.getElementById('prResume') ? 'Verder met je sessie' : '';
+  el.innerHTML = practiceStaff(data.work.filter(visible), dayKey(now()), upcomingGigs()[0]?.day, meterSize.matches ? 5 : 3, start);
+}
+function openNextGig() {
+  const ring = document.querySelector<HTMLElement>('#prReady .prGig.first');
+  if (!ring) return;
+  const b = ring.querySelector<HTMLButtonElement>('[data-ring]');
+  if (b?.getAttribute('aria-expanded') === 'false') b.click();
+  const dest = b ?? ring.querySelector<HTMLElement>('a[href="#prLearnG"]') ?? ring;
+  if (dest === ring) dest.tabIndex = -1;
+  dest.focus({preventScroll:true});
+  ring.scrollIntoView({block:'start'});
+}
+function openLog(day: string) {
+  const log = $<HTMLDetailsElement>('prDone'), heading = log.querySelector('summary')!;
+  const items = [...log.querySelectorAll<HTMLElement>('.prlog li')];
+  for (const item of items) item.hidden = !!day && item.dataset.day !== day;
+  const count = items.filter(item => !item.hidden).length;
+  heading.textContent = `Klaar (${count})${day ? ' · ' + gigDay(day) : ''}`;
+  log.querySelector<HTMLElement>('[data-om-log]')!.hidden = !day;
+  log.open = true;
+  heading.focus({preventScroll:true});
+  log.scrollIntoView({block:'start'});
+}
 function drawList() {
   if (!app.me) return;
   const available=[...parts.values()].flat().concat(data.work.flatMap(partOf));
@@ -466,6 +503,7 @@ function drawList() {
     <span>Je werklijst is veranderd of de bron ontbreekt. ${sync.draft?'Je notitie · '+esc(sync.draft):''}</span>
     <button class="sm" id="prDiscard">Lokale wijziging laten vallen</button>`:`<span>Nog te versturen · ${sync.count}</span>`}
     <button class="sm" id="prRetry">Opnieuw proberen</button></div>`:''}${readyHtml(open)}
+    <section id="prMaten" aria-label="Oefenmaten"></section>
     ${group}${group ? `<h3 class="prGroupH">${icon('list')} Mijn werklijst</h3>` : ''}
     <form id="prAdd" class="pradd${addPick ? ' picked' : ''}" role="search"><div class="prAddQ">${icon('search')}<input id="prAddQ" autocomplete="off" placeholder="Iets op je werklijst zetten: liedje of collectie" aria-label="Liedje of collectie zoeken" aria-controls="prAddRes" value="${esc(addPick ? pickTitle(addPick) : '')}"${songs.length||sheets.length ? '' : ' disabled'}>
       ${addPick ? `<button type="button" class="sm" id="prAddX" aria-label="Andere kiezen">${icon('x')}</button>` : ''}</div>
@@ -477,10 +515,11 @@ function drawList() {
     ${options||spot?`<div class="jhead"><span class="small">${own.length} te oefenen</span>${options}${spot}</div>`:''}
     ${own.length ? `<ol class="prq" id="prWork">${own.map((w, i) => itemHtml(w, i, own.length)).join('')}</ol>`
     : filter?`<p class="small">Geen open oefeningen met deze partij.</p>`: group ? `<p class="small">Nog niets van jezelf. Zet hierboven een liedje of een stuk op.</p>` : `<div class="empty"><akkoord-mascot></akkoord-mascot><p>Je werklijst is leeg.</p><p class="small">Zet hier een liedje of een stuk op. In een liedje kan het ook: met ${icon('list')} in de balk, of ${verb('clickLow')} op een sectiekop. En vanuit de Wisseltrainer.</p></div>`}
-    ${done.length ? `<details id="prDone"><summary>Klaar (${done.length})</summary><ul class="prlog">${done.map(w => `<li data-id="${w.id}"><span class="small">${esc(day(w.done!))}</span>
+    ${done.length ? `<details id="prDone"><summary>Klaar (${done.length})</summary><button class="sm" data-om-log="" hidden>Alle dagen</button><ul class="prlog">${done.map(w => `<li data-id="${w.id}" data-day="${dayKey(w.done!)}"><span class="small">${esc(day(w.done!))}</span>
       <a ${linked(w)?`href="${workHref(w)}"`:""}>${esc(workTitle(w))}</a>${targetText(w)?` <span class="prsec">${esc(targetText(w))}</span>`:""}${w.section ? ` <span class="prsec">${esc(w.section)}</span>` : ''}${w.note ? ` <span class="small">${esc(w.note)}</span>` : ''}
       ${w.learn ? ' <span class="small">van de band</span>' : ''}<span class="sp"></span><button class="sm" data-reopen="${w.id}">${icon('undo')} Heropenen</button>${w.learn ? '' : `<button class="sm" data-del="${w.id}" aria-label="Verwijderen">${icon('x')}</button>`}</li>`).join('')}</ul></details>` : ''}
     <p class="small">${group ? 'Alleen jij ziet je lijst. Van de liedjes van de band ziet de band alleen het aantal, en alleen als je dat deelt.' : 'Alleen jij ziet je werklijst.'}</p>`;
+  drawMeter();
   if (addPick) fillTarget();
   // The tab's badge (tiers.ts) counts the band's songs still open: keep it current while ticking.
   const badge = document.getElementById('learnBadge'), left = data.work.filter(w => w.learn && !w.done).length;
