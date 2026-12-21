@@ -20,6 +20,7 @@ What bands see in the app is not listed here.
   `GET/POST /api/admin/frameworks` manage the connection. Defaults to off.
   `akkoord admin set frameworks off` pauses it without deleting stored objects.
   Operators can bind `-frameworks-token-file` to `-frameworks-api`.
+- Migration 0171 adds named band and musician recommendations to the signed-in listening feed. PUT and DELETE under `/api/releases/{id}/recommend` check the signing identity. Recommendations use the existing `volgen` notification preference and the `rec` moderation kind. No recommendations during probation.
 
 - Samen on Podium reports visible line numbers per follower tab for the current cue. Only the leader's tab receives them, in memory for the session lease.
 - `GET /api/me/agenda?open=YYYY-MM-DD` lists the account's unanswered day parts across bands. The band planner and its availability writes remain band-scoped.

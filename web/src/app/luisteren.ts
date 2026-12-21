@@ -3,6 +3,7 @@
 import { api, esc, homeOnly, may, musician, onCtx, settings, setSetting } from './core.ts';
 import { icon } from './icons.ts';
 import { bindDemo, demoButton } from './demo.ts';
+import { recommend, recButton, recLines } from './recommend.ts';
 import { coverHtml, releaseKinds, saveButton, saveRelease, type Release } from './releases.ts';
 import { reportButton } from './report.ts';
 import { shareRelease, queueItem } from './releaseinfo.ts';
@@ -56,8 +57,9 @@ function row(x: ListenItem) {
       <span><b>${esc(x.title)}</b><small class="small">${esc(sub)}</small></span></a>
     <button data-play-release="${x.id}" aria-label="${esc(x.title)} afspelen">${icon('play')}</button>
     <button data-ls-options aria-expanded="false" aria-label="Meer voor ${esc(x.title)}">⋯</button>
+    ${recLines(x)}
     ${x.mine ? '<button class="sm" style="grid-column:1/-1" data-ls-share>Delen</button>' : ''}
-    <div class="lsoptions" hidden>${saveButton(x)}${x.mine ? '' : `<button class="sm" data-ls-share>${icon('link')} Delen</button>`}
+    <div class="lsoptions" hidden>${saveButton(x)}${recButton(x)}${x.mine ? '' : `<button class="sm" data-ls-share>${icon('link')} Delen</button>`}
       ${x.mine ? '' : reportButton('release', x.id).replace('class="ctxi"', 'class="sm"')}</div></li>`;
 }
 
@@ -89,6 +91,7 @@ function bindList(root: HTMLElement, page: Page, query: string, onSave?: (x: Lis
       { label: 'Afspelen', icon: 'play', run: run('[data-play-release]') },
       { label: 'Uitgave openen', run: run('.lslink') },
       { label: saved ? 'Uit Jouw lijst halen' : 'Bewaren', run: run('[data-save-release]') },
+      ...(li.querySelector('[data-recommend]') ? [{ label: 'Aanraden', run: run('[data-recommend]') }] : []),
       { label: 'Delen', icon: 'link', run: run('[data-ls-share]') },
     ];
   }, 'Uitgave');
@@ -105,6 +108,9 @@ function bindList(root: HTMLElement, page: Page, query: string, onSave?: (x: Lis
       const options = li.querySelector<HTMLElement>('.lsoptions')!;
       options.hidden = !options.hidden;
       b.setAttribute('aria-expanded', String(!options.hidden));
+    }
+    if (b.hasAttribute('data-recommend')) {
+      return recommend(x, sent => { b.textContent = sent ? 'Aangeraden' : 'Aanraden' });
     }
     if (b.hasAttribute('data-ls-share')) {
       shareRelease(x);
