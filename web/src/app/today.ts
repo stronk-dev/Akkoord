@@ -5,6 +5,8 @@
 // on weighted tiles (tiling.ts) under a day ribbon. Below them stay Afronden
 // and Wat heb ik gemist?. Opening the page marks nothing read.
 import { $, api, app, esc, full, toast, band, mascot, load, store } from './core.ts';
+import { tourOffer } from './tour.ts';
+import { t as translate } from './i18n.ts';
 import { wrapUp } from './sessies.ts';
 import { songRoles } from './songroles.ts';
 import { icon } from './icons.ts';
@@ -245,7 +247,7 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
       });
     }
     // Begin hier (startbegin.go): a newcomer's first jobs as steps of the loop, or a new band's set-up.
-    case 'begin': return list('jdBegin', 'Begin hier', [{ rows: (d.rows as Todo[]).map(todoRow) }], 6, attrs, d.kind === 'newcomer' ? 'tile firstweek' : 'tile');
+    case 'begin': return list('jdBegin', translate('tour.begin'), [{ rows: (d.rows as Todo[]).map(todoRow) }], 6, attrs, d.kind === 'newcomer' ? 'tile firstweek' : 'tile', tourOffer());
     case 'decide': return L('jdDecide', 'Beslissen', bandGroups(d.rows as Todo[]));
     case 'todo': return L('jdTodo', 'Te doen', todoGroups(d.rows as Todo[], band()));
     case 'account': return L('jdAccount', 'Voor jou', [{ rows: d.rows as Todo[] }]);

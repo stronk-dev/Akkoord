@@ -928,7 +928,10 @@ textarea#src:focus-visible{outline:none}
 .pp .avs{justify-self:end;overflow:hidden;max-width:100%}
 .pp .avs .av{box-shadow:0 0 0 1.5px var(--bg)}.pp.ok .avs .av{box-shadow:0 0 0 1.5px #2f9e44}
 .plchip{display:inline-flex;align-items:center;min-height:26px;padding:0 9px;border-radius:9px;background:var(--bg);border:1px solid var(--line);font-size:13px}
-.plconf #plConfAt{white-space:nowrap}
+.plnav .plconf{display:flex;align-items:center;gap:8px;min-width:0}
+.plnav .plconf button{min-height:44px;flex:none}
+@media(max-width:980px){.plnav #plConfAt{display:none}}
+@media(max-width:700px){#plHead .plnav{flex-wrap:wrap}#plHead .plnav .plconf{order:1;flex-basis:100%}#plHead .plnav #plConfAt{display:inline;white-space:normal}}
 .plnow{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;background:var(--card);border-left:4px solid var(--sup);border-radius:8px;padding:8px 10px;margin:0 0 10px}.plnow.ev-optreden{border-left-color:var(--acc)}.plnow .grow{flex:1 1 160px;min-width:0}
 .plev{background:var(--card);border-left:4px solid var(--sup);border-radius:8px;padding:8px 10px;display:grid;gap:4px}
 .plev.ev-optreden{border-left-color:var(--acc)}.plev a{color:var(--sup)}
@@ -948,6 +951,8 @@ textarea#src:focus-visible{outline:none}
   .plnav{flex-wrap:nowrap;gap:4px}.plnav h2{font-size:18px;white-space:nowrap}.plnav button{padding:0 9px}.plroles .chips button{min-height:28px;padding:0 7px;font-size:13px}#plRoleAdd input{width:110px}}
 
 @media (max-width:700px){
+  #vPlan .plhead{gap:4px;margin-bottom:4px}
+  #vPlan>.plwrap{padding-top:6px}
   .plpart,.plform,.plev{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
   .plpart .plmine,.plday>.row .plmine{display:grid;grid-template-columns:1fr 1.5fr 1.25fr 36px;min-width:0;gap:2px}
   .plday>.row .plmine{flex:1 1 270px}
@@ -1126,6 +1131,20 @@ a.btn.sm{min-height:32px;padding:0 9px;font-size:13px}a.btn:hover{border-color:v
 a.btn.pri{background:var(--action);border-color:var(--action);color:#fff}
 #vGone{overflow:auto}#goneBox h2{display:flex;gap:8px;align-items:center;margin:0}#goneBox code{overflow-wrap:anywhere}
 .ikpane h2{margin-bottom:2px}
+#jdBegin [data-tour-start]{min-height:44px;margin-block:-5px;color:var(--accent-text)}
+#ikTour{min-height:44px}
+#ikFoot:has(#ikTour:not([hidden])){align-items:center}
+#appTour{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden;padding:0;border:0;margin:0;background:transparent;box-shadow:none}
+#appTour::backdrop{background:transparent}
+#appTour .tourTarget{position:absolute;border:2px solid #fff;outline:3px solid var(--acc);border-radius:11px;box-shadow:0 0 0 200vmax rgb(0 0 0 / .55)}
+#appTour:has(.tourTarget[hidden]){background:rgb(0 0 0 / .55)}
+#appTour section{position:absolute;top:12px;left:12px;box-sizing:border-box;width:min(364px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:12px 16px 16px;box-shadow:0 10px 38px #0004}
+#appTour h2{margin:6px 0 4px;font-size:21px}
+#appTour p{margin:0 0 16px;line-height:1.45}
+#appTour .tourRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#appTour button{min-height:44px}
+#appTour #tourCount{color:var(--accent-text);font-size:14px}
+#appTour [data-skip]{border:0;background:transparent;text-decoration:underline}
 .ikfoot{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;padding:6px 0 4px}
 .ikfoot a{color:var(--mut);text-decoration:none}.ikfoot a:hover{color:var(--ink);text-decoration:underline}
 .ikSync{display:flex;gap:6px;align-items:center}.ikSync .ic{width:16px;height:16px;flex:none}
@@ -1265,6 +1284,12 @@ body:has(#stage:not([hidden])) #recMini{display:none}
 #stageSrc{max-width:min(46vw,260px)}#stageSrc .ss-name{display:inline-flex;gap:5px;align-items:center;min-width:0;overflow:hidden}
 #stageSrc .ss-name b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:13px}#stageSrc .ss-t{font-variant-numeric:tabular-nums;font-size:12px;color:#6b645c}#stageSrc .ss-t:empty{display:none}
 #stageSrc[hidden],#stageAudio[hidden],#stageAudio:not(:has(>:not([hidden]))){display:none!important}
+#stageSrc [data-pitch],#stageAudio [data-pitch]{max-width:124px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:44px;min-width:44px}
+#stageSrc:has(+ #stageAudio:not([hidden])) [data-pitch]{display:none}
+@media(max-width:1220px){
+  #stageNav:has(#stageMore[aria-expanded=false]) #stageSrc [data-pitch]:not([hidden]){display:block;max-width:94px}
+  #stageSrc:has([data-pitch]:not([hidden])) .ss-t{display:none}
+}
 #stageAudio .np-speed{width:auto;min-height:38px;max-width:145px;color:#141210;background:#fff}
 #stageNav #stagePlay[aria-pressed=true]{color:white;background:#141210}
 #stageNav #stageT{white-space:nowrap}
@@ -1555,9 +1580,9 @@ dialog.pdfsplit:not([open]){display:none}
   #vSongs .song:has(>.objhead) .sbar #sTranspose{display:flex;order:1;flex:none;gap:4px;min-width:0}
   #vSongs .song:has(>.objhead) .sbar #sTranspose button{width:44px;min-height:44px;flex:none}
   #vSongs .song:has(>.objhead) .sbar #sStage{order:2;flex:1 1 72px;min-width:0;min-height:44px;font-size:16px;font-weight:700}
-  #vSongs .song:has(>.objhead) .sbar:has(#sRecBtn[data-audio=true]) #sLinks{display:flex;order:3;flex:1 1 72px;min-width:0;margin:0}
+  /* The metronome works even before anyone adds a recording. */
+  #vSongs .song:has(>.objhead) .sbar #sLinks{display:flex;order:3;flex:none;min-width:0;margin:0}
   #vSongs .song:has(>.objhead) .sbar #sLinks>:not([data-play]){display:none}
-  #vSongs .song:has(>.objhead) .sbar:has(#sRecBtn[data-audio=true]) #sLinks{flex:none}
   #vSongs .song:has(>.objhead) .sbar #sLinks [data-play]{min-height:44px;min-width:44px;margin:0;justify-content:center;white-space:nowrap;border:1px solid var(--line);background:var(--card)}
   #vSongs .song:has(>.objhead) .sbar #sTalk:not([hidden]){order:4;min-width:44px;min-height:44px}
   #vSongs .song:has(>.objhead) .sbar #pEdit{display:inline-flex;align-items:center;justify-content:center;order:5;flex:none;width:44px;min-height:44px;padding:0}
@@ -1572,6 +1597,8 @@ dialog.pdfsplit:not([open]){display:none}
   .objchip.stat .ic:first-child{color:var(--sti)}
 }
 @media(max-width:360px){
+  #vSongs .song:has(>.objhead) .sbar{gap:2px;padding-inline:4px}
+  #vSongs .song:has(>.objhead) .sbar #sStage{flex-basis:60px;padding-inline:2px;font-size:15px}
   #sState .k,#edFollow .ic,#edAlign .ic{display:none}
   .edtools button{padding-inline:7px}
 }
@@ -1714,8 +1741,51 @@ body:is([data-tier=lid],[data-tier=invaller]) :is(#vAgenda,#vPlan) .agseg{displa
 @media(min-width:701px){.agseg [data-agseg=sets]{display:none}.agseg{max-width:420px}}
 @media(max-width:700px){body:is([data-tier=lid],[data-tier=invaller]) .agseg{display:flex}#vSets .slist .agseg{margin:0}}
 #vAgenda h2{margin:4px 0 6px}
-/* Komend on a wide screen: the dates as cards side by side, in date order per row, instead of one narrow column. */
-#agList{grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
+/* Komend groups dates in calendar order. Each date links to the appointment,
+   with its set and day-sheet actions available independently. */
+#agList{grid-template-columns:minmax(0,1fr)}
+.agperiod{grid-column:1/-1}
+.agperiod h3{margin:8px 0 0;font-size:17px}
+.agperiod h3:first-letter{text-transform:uppercase}
+#agList .agrow{position:relative;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr;min-width:0;align-items:start;overflow-wrap:anywhere}
+#agList .agother{background:var(--bg);border-style:dashed}
+#agList .agother h4{color:var(--mut)}
+#agList .agwhen{grid-template-columns:48px minmax(0,1fr);gap:6px 12px;align-items:start}
+#agList .agrow.aggig{border-inline-start:4px solid var(--acc)}
+#agList .agwhen time{display:grid;justify-items:center;gap:1px;grid-row:span 2;font-size:12px;color:var(--mut);text-transform:uppercase;line-height:1.15}
+#agList .agwhen time b{font-size:23px;color:var(--ink);font-variant-numeric:tabular-nums}
+#agList .aggig time b{color:var(--accent-text)}
+#agList .aginfo{display:grid;gap:3px}
+#agList .agpack{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-width:0}
+#agList .agmine{flex-basis:100%}
+@media(min-width:1050px){
+  #agList .agrow{grid-template-columns:minmax(0,1fr) minmax(218px,25%);grid-template-rows:auto auto;align-content:center;column-gap:18px}
+  #agList .agwhen{grid-template-columns:54px minmax(0,1.3fr) minmax(0,1fr);align-items:center}
+  #agList .agwhen time{grid-row:auto}
+  #agList .agacts{grid-column:2;grid-row:1/3;align-self:center;justify-content:flex-end;text-align:end}
+  #agList .agpack{grid-column:1;padding-inline-start:66px}
+}
+#agList .agwhen h4{font-size:16px;margin:0}
+#agList .agwhen::after{content:"";position:absolute;inset:0;border-radius:12px}
+#agList .agwhen:focus-visible::after{outline:2px solid var(--acc)}
+#agList .agwhen:hover h4{text-decoration:underline;text-underline-offset:3px}
+#agList :is(.agset,.aglearn,.agacts>*,.agmark){position:relative}
+#agList .agset{box-sizing:border-box;padding-block:6px;min-width:0}
+#agList .agset span{white-space:normal}
+#agList .aganswer,#agList .aglearn{display:inline-flex;align-items:center;gap:4px;min-height:44px;max-width:100%;white-space:normal;box-sizing:border-box}
+#agList .aglearn{justify-self:start;text-underline-offset:3px}
+.agline,.agmarks{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.agline{gap:5px;font-weight:600}
+.agline .agmark{display:inline-flex;align-items:center;gap:3px;max-width:100%;font-size:12px;color:var(--mut);border-bottom:2px dashed currentColor}
+.agmark .ic{flex:none}
+.agline>.agmarks:empty{display:none}
+.agline .agmark.yes,.agline.ready{color:light-dark(#186833,#8ddba8)}
+.agline .agmark.yes{border-bottom-style:solid}
+.agline .agmark.maybe,.agline.missing{color:light-dark(#95500a,#ffc57b)}
+.agline .agmark.maybe{border-bottom-style:dotted}
+.agline .ic{width:17px;height:17px}
+#agList .agacts .agconf{min-width:0}
+@media(max-width:390px){#agList .agacts{gap:4px}#agList .agacts .sm{padding-inline:7px}}
 #agAsks{display:flex;align-items:center;gap:6px;margin:0 0 10px}
 .agrow{display:grid;gap:8px;align-content:start}
 .agrow .agacts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
@@ -2001,7 +2071,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
   <a href="/liedjes" data-nav="liedjes" data-i18n="rail.liedjes"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Liedjes</a>
   <a href="/setlijsten" data-nav="setlijsten" data-i18n="rail.setlijsten"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>Setlijsten</a>
   <a href="/oefenen" data-nav="oefenen" data-i18n="rail.oefenen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>Oefenen<span id="learnBadge" hidden></span></a>
-  <a href="/planner" data-nav="planner" data-i18n="rail.planner"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>Agenda<span id="planBadge" hidden></span></a>
+  <a href="/agenda" data-nav="planner" data-i18n="rail.planner"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>Agenda<span id="planBadge" hidden></span></a>
   <a href="/opnames" data-nav="opnames" data-i18n="rail.opnames"><svg viewBox="0 0 24 24"><path d="M3 12h1M6.5 8v8M10 4v16M13.5 7v10M17 10v4M20.5 11.5v1"/></svg>Opnames<span id="recBadge" hidden></span></a>
   <a href="/overleg" data-nav="overleg" data-i18n="rail.overleg"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v10H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>Overleg</a>
   <a href="/scene" data-nav="scene" data-tip="Scene: agenda, prikbord, muzikanten en bands op deze server" data-i18n="rail.scene" data-i18n-tip="rail.sceneTip"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/></svg>Scene</a>
@@ -2022,7 +2092,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
         <button id="sInstallHide" aria-label="Installatietip verbergen" data-i18n-label="songs.installHide"><span data-ic="x"></span></button>
       </div>
       <div class="song-create">
-      <button class="pri" id="sAdd" aria-haspopup="menu" aria-expanded="false" aria-label="Liedje toevoegen" data-tip="Opzoeken, leeg liedblad, plakken of bestand, of een hele map" data-i18n="songs.add" data-i18n-tip="songs.addTip" data-i18n-label="songs.addLabel"><span data-ic="plus"></span> Liedje</button>
+      <button class="pri" id="sAdd" data-tour="add" aria-haspopup="menu" aria-expanded="false" aria-label="Liedje toevoegen" data-tip="Opzoeken, leeg liedblad, plakken of bestand, of een hele map" data-i18n="songs.add" data-i18n-tip="songs.addTip" data-i18n-label="songs.addLabel"><span data-ic="plus"></span> Liedje</button>
       <!-- The four ways in, picked from the + Liedje menu (songs.ts). Kept as buttons: their hidden state says what is available, and drops and tests use them. -->
       <span hidden>
       <button class="pri" id="sLookup" hidden data-tip="Begin met artiest en titel. Bekijk het voorbeeld voordat je iets bewaart." data-i18n="songs.lookup" data-i18n-tip="songs.lookupTip"><span data-ic="search"></span> Liedje zoeken</button>
@@ -2031,7 +2101,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
       <button id="sBulk" hidden data-tip="Een map of zip met ChordPro, OnSong, tekst en PDF’s in één keer naar de band" data-i18n="songs.bulk" data-i18n-tip="songs.bulkTip"><span data-ic="upload"></span> Verhuizen naar Akkoord</button>
       </span>
       </div>
-      <input id="sFind" placeholder="Zoek in je lijst…" aria-label="Zoek liedje" autocomplete="off" data-i18n-label="songs.find" data-i18n-ph="songs.findPh">
+      <input id="sFind" data-tour="songs" placeholder="Zoek in je lijst…" aria-label="Zoek liedje" autocomplete="off" data-i18n-label="songs.find" data-i18n-ph="songs.findPh">
       <div class="row" id="sFilter"></div>
       <div id="sList"></div>
       <p class="small" id="sAnon" hidden data-i18n="songs.anon">Je bent niet aangemeld bij een band. Liedjes blijven op dit apparaat.</p>
@@ -2119,6 +2189,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
           <div class="lg"><span class="ll" id="pLlRand">Rand<small>ruimte rond het blad</small></span><span class="seg" role="group" aria-labelledby="pLlRand"><button data-ps="screenMargin" data-v="narrow">Smal</button><button data-ps="screenMargin" data-v="normal">Normaal</button><button data-ps="screenMargin" data-v="wide">Ruim</button></span></div>
           <div class="lg"><span class="ll" id="pLlGrips">Grepen<small>waar de diagrammen staan, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlGrips"><button data-ps="grips" data-v="top">Boven</button><button data-ps="grips" data-v="sections">Per sectie</button><button data-ps="grips" data-v="off">Geen</button></span></div>
           <div class="lg"><span class="ll" id="pLlTabs">Tabs<small>notenbalken met fretnummers, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlTabs"><button data-ps="hideTabs" data-v="false">Tonen</button><button data-ps="hideTabs" data-v="true">Verbergen</button></span></div>
+          <div class="lg"><span class="ll" id="pLlLanes">Andere partijen<small>Toon ook de partijen van je bandleden</small></span><span class="seg" role="group" aria-labelledby="pLlLanes"><button data-ps="otherParts" data-v="hide">Verbergen</button><button data-ps="otherParts" data-v="show">Tonen</button></span></div>
           <div class="lg" data-lg="solos"><span class="ll" id="pLlSolos">Solonoten<small>tab onder [Solo] of Solo:; riffs en akkoorden blijven, ook op papier</small></span><span class="seg" role="group" aria-labelledby="pLlSolos"><button data-ps="hideSolos" data-v="false">Tonen</button><button data-ps="hideSolos" data-v="true">Verbergen</button></span></div>
           </div>
           <div class="lpane" id="pLpPaper" role="tabpanel" data-lpane="paper">
@@ -2133,7 +2204,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
 
   <div class="view" id="vSets">
     <aside class="slist" aria-label="Setlijsten">
-      <button class="pri" id="lNew">Nieuwe setlijst</button>
+      <button class="pri" id="lNew" data-tour="sets" data-i18n="tour.newSet">Nieuwe setlijst</button>
       <div id="lList"></div>
     </aside>
     <section class="setl" aria-label="Setlijst"><button id="lBack" class="sm" aria-label="Terug naar de lijst"><span data-ic="back"></span></button><div id="lMain"></div><p id="lLive" class="vh" aria-live="polite"></p></section>
@@ -2202,7 +2273,7 @@ dialog.choose[open]{padding:16px;display:flex;flex-direction:column;gap:12px;wid
     <section id="ikAgenda" class="ikpane" hidden></section>
     <section id="ikCard" class="ikpane" hidden></section>
     <section id="ikWbw" class="ikpane" hidden></section>
-    <footer class="ikfoot small" id="ikFoot"><a href="/over">Over Akkoord</a><a href="/afspraken">Onze afspraken</a><a href="/nieuw">Wat is nieuw</a></footer>
+    <footer class="ikfoot small" id="ikFoot"><button type="button" class="sm" data-tour-start id="ikTour" data-i18n="tour.replay" hidden>Rondleiding starten</button><a href="/over">Over Akkoord</a><a href="/afspraken">Onze afspraken</a><a href="/nieuw">Wat is nieuw</a></footer>
   </div></div>
 </main>
 

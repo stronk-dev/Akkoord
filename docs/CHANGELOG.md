@@ -6,6 +6,24 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Plein moderators can lock, move, pin and rename topics. Readers get a separate moderation log. Authors may appeal a hidden message to administrators.
+- Forum first-post and unanswered-topic prompts use the account bell and
+  the existing delayed-delivery queue. No schema change.
+- Overleg and the Scene overview now link directly to unread Café topics and replies in followed topics. Both use the same account-wide read marks.
+
+- Migration 0150 stores recurring jam follows. The weekly in-app reminder opens the next sign-up.
+- Jam hosts can follow the current and next players per instrument on the event page. Each tab keeps its own position.
+- Both Agenda links open upcoming appointments. Player requests to `GET /api/planner` can include `upcoming=1` for batch gig readiness and the viewer’s own leerlijst progress.
+
+- Song source accepts named parts above staves and note grids. ChordPro
+  exports labelled tab and grid environments. On HTTP 409 the editor can
+  reapply independent part edits to the current revision. No schema change.
+
+- Toon en mix brings key, tuning, available parts, tempo and click together on the players and stage. Recording tuning responses include the author and timestamp of the active revision.
+- The rehearsal checklist counts open agenda items and carries them to the next confirmed rehearsal through the existing agenda action.
+- Begin hier offers new members and founders an opt-in tour in all four languages. Ik can start it again. The tour points at live controls and skips playback when a band has no songs.
+
+- A newcomer's recovery task is part of Begin hier. The planner shows who can attend before the line-up, including on an event link.
 - Opnames pages recording groups on the server, preserves search and page on return and draws growth lines as they enter view.
 
 - Unlinked takes can be renamed from Opnames. Whole recordings show sample and processing badges, and take waveforms show playback position.
@@ -26,8 +44,6 @@ What bands see in the app is not listed here.
 
 - README gallery: the Scene shot opens the hub agenda (`/scene/agenda`), since `/scene` opens on *Voor jou*; Scene README images refreshed.
 ## v2026.12.20.3 (2026-12-20)
-- A newcomer's recovery task is part of Begin hier. The planner shows who can attend before the line-up, including on an event link.
-
 - The signed-out page leads with a rehearsal workflow. Its optional examples open from the band week and compare states using native buttons in all four languages.
 - One pitch owner for both players. Set entries override the personal key for chart and audio, stage changes apply to both, and individual songs use the saved song view. Old device-local per-recording key offsets are ignored.
 - Recurring jams (migration `0147_event_series`). The Scene host form creates separate planner events and signups on a monthly ordinal weekday in a single save.

@@ -41,6 +41,18 @@ test('the shell markup is the Dutch source: data-i18n keys say what app.html say
   for (const nav of ['vandaag', 'liedjes', 'setlijsten', 'planner', 'overleg', 'agenda', 'band', 'ik']) assert.match(shell, new RegExp(`data-nav="${nav}"[^>]*data-i18n="rail\\.${nav}"`), nav);
 });
 
+test('no message in a flat catalogue shadows another key', () => {
+  for (const l of LANGS) {
+    const raw = readFileSync(new URL(l + '.json', root), 'utf8');
+    const seen = new Set<string>();
+    for (const [, key] of raw.matchAll(/^\s*"([^"]+)"\s*:/gm)) {
+      assert.ok(!seen.has(key), `${l}: duplicate message ${key}`);
+      seen.add(key);
+    }
+    assert.equal(seen.size, Object.keys(cat(l)).length);
+  }
+});
+
 test('every shipped catalogue has exactly the Dutch keys, plural forms per CLDR, no empty strings', () => {
   const bases = new Set(Object.keys(nl).filter(k => PLURAL.test(k)).map(k => k.replace(PLURAL, '')));
   for (const l of shipped) {

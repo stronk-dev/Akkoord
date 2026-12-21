@@ -138,6 +138,7 @@ try {
   // Kom je? is answered on the day sheet only (U99a): Komend's row says so and the line on top points there.
   const row = await B.until(`const r=document.querySelector('#agList [data-gig="${ev?.id}"]');if(!r)return false;const l=document.querySelector('#agAsks [data-askday="${askDay}"]');return l&&{text:r.textContent,buttons:r.querySelectorAll('[data-ans]').length,inView:l.getBoundingClientRect().bottom<=document.querySelector('nav.rail').getBoundingClientRect().top}`);
   check(row && row.text.includes('Repetitie') && row.text.includes('Oefenhok') && row.text.includes('Nog jouw antwoord') && row.buttons === 0 && row.inView, 'lid 390: Komend lists the rehearsal as "Nog jouw antwoord" without answer buttons; the line on top points to its day', row);
+  check(await B.ev(`const r=document.querySelector('#agList [data-gig="${ev.id}"]');return r.querySelector('.agwhen').pathname.endsWith('/afspraak/${ev.id}')&&r.querySelector('.aganswer').search.includes('event=${ev.id}')`), 'Komend: separate links to the appointment and to its answer');
   await B.click(`#agAsks [data-askday="${askDay}"]`);
   check(await B.until(`const k=document.querySelector('#inspB .plkom[data-ev="${ev?.id}"]');return !!k&&k.textContent.includes('Kom je?')&&location.search.includes('event=${ev?.id}')`), 'lid 390: the line opens the day sheet on Kom je?');
   await B.click('#inspB .plkom [data-ans=kan]');

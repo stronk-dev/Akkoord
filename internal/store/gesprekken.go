@@ -156,7 +156,13 @@ func (s *Store) personTier(ctx context.Context, acct int64) string {
 
 // personViewer: the person (no band) as a viewer of their own conversations.
 func (s *Store) personViewer(ctx context.Context, acct int64) Member {
-	return Member{Account: acct, Tier: s.personTier(ctx, acct)}
+	tier := s.personTier(ctx, acct)
+	// An invited musician can read a forum with their card on even
+	// before joining a band. CanSeeConversation still checks the card.
+	if tier == "" && s.HasHome(ctx, acct) {
+		tier = TierHome
+	}
+	return Member{Account: acct, Tier: tier}
 }
 
 // MessageConv is the conversation of message id (0 when there is none).

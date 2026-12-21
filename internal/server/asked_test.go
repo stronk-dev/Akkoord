@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,4 +82,25 @@ func TestPlannerAsksAndReadiness(t *testing.T) {
 	if n := open(); n != 3 {
 		t.Fatalf("Klaar voor waits for %d people, want the lid and both asked invallers", n)
 	}
+
+	var set struct{ ID int64 }
+	want(t, a.do("POST", "/api/setlists", map[string]any{"name": "Avond", "items": []map[string]int64{{"song": song}, {"song": song}}}, &set), 201)
+	if _, err := st.DB.Exec("UPDATE events SET setlist_id=? WHERE id=?", set.ID, ev.ID); err != nil {
+		t.Fatal(err)
+	}
+	want(t, a.do("POST", "/api/leerlijsten", map[string]any{"member": vid, "song": song}, nil), 204)
+	link := "/api/planner?from=" + day + "&to=" + day + "&upcoming=1"
+	for _, who := range []*client{a, v, w} {
+		var got struct{ Gigs map[int64]store.GigProgress }
+		want(t, who.do("GET", link, nil, &got), 200)
+		g := got.Gigs[ev.ID]
+		if g.Total != 1 || (who == v) != (g.ToLearn != nil) || (who == v && *g.ToLearn != 1) {
+			t.Fatalf("set totals or private learning progress: %+v", g)
+		}
+	}
+	setTierDB(t, st, w, store.TierAanhang)
+	if _, body := raw(t, w, link); strings.Contains(body, `"gigs"`) {
+		t.Fatal("fan received player readiness")
+	}
+
 }

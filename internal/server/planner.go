@@ -81,6 +81,18 @@ func (s *server) getPlanner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.plannerFor(r, member(r).Tier, &p) // tiers.go
+	if m := member(r); store.Full(m.Tier) && r.URL.Query().Get("upcoming") == "1" {
+		gigs, err := s.st.UpcomingProgress(r.Context(), m, p.Events)
+		if err != nil {
+			serverErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, struct {
+			store.Planner
+			Gigs map[int64]store.GigProgress `json:"gigs"`
+		}{p, gigs})
+		return
+	}
 	writeJSON(w, http.StatusOK, p)
 }
 
