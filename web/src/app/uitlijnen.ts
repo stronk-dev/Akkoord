@@ -88,7 +88,7 @@ const CSS = `
 .alLines .alPreview{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 .alPreview b,.alPreview span{display:block}
 #alignDlg .alFoot{position:sticky;bottom:0;background:var(--bg);padding-block:6px;z-index:2}
-#alignDlg .alFoot button{min-height:44px}
+#alignDlg .alFoot button{min-height:44px;min-width:44px}
 .alLines button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,transparent);color:inherit}
 .alLines button b{color:var(--acc)}
 .alLines button.doubt{box-shadow:inset 3px 0 0 #f5b400}
