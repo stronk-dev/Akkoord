@@ -2715,7 +2715,7 @@ export async function songRecordings(el: HTMLElement, songId: number, compare = 
     return [
       ...contextActions(row, [
         ['[data-rp]', on(h) ? 'Pauze' : 'Afspelen', on(h) ? 'pause' : 'play'],
-        ['.sr-o', 'Opname openen', 'open'],
+        ['.sr-o', 'Opname openen', 'wave'],
       ]),
       ...takeItems(h),
     ];

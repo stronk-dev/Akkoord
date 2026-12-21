@@ -54,7 +54,8 @@ async function run() {
     const actions = await p.ev(`const menu=document.querySelector('.pop.ctx'),r=menu.getBoundingClientRect();
       return r.left>=0 && r.right<=innerWidth+1 && r.top>=0 && r.bottom<=innerHeight+1 && [...menu.querySelectorAll('button')].map(b=>b.textContent.trim())`);
     check(actions && actions.includes(action),`menu fits and offers ${action}`, actions);
-    await shot(mobile?'touch':'keyboard');
+    const mode=mobile?'touch':'keyboard';
+    await shot(mode+'-'+action.toLowerCase().replace(/[^a-z]+/g,'-'));
     await key(p,'Escape');
     check(await p.ev(`return !document.querySelector('.pop.ctx') && document.activeElement===${q(sel)}`),'Escape restores row focus');
   }
@@ -97,6 +98,10 @@ async function run() {
       return m.includes('Link kopiëren') && m.includes('nieuw tabblad') && m.includes('Meldingen van dit kanaal') && (!line || !m.includes(line))`),'channel menu preserves link actions without message text');
     await p.click('.pop.ctx [aria-haspopup=menu]');
     await visible('.pop.ctx [aria-current=true]');
+    check(await p.ev(`const m=document.querySelector('.pop.ctx [aria-current=true]'),r=m.getBoundingClientRect();
+      return r.left>=0 && r.right<=innerWidth+1 && r.top>=0 && r.bottom<=innerHeight+1 && m.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`),
+      'the current notification option is visible and receives pointer events at '+width);
+    await shot('inbox-alerts-'+width);
     await key(p,'Escape');
     check(await p.ev(`return document.activeElement.matches('.pop.ctx [aria-haspopup=menu]')`),'Escape from notification levels restores its trigger');
     await key(p,'Home');

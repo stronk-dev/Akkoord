@@ -858,7 +858,7 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
   onCtx(el, t => {
     const link = t.closest<HTMLAnchorElement>('a[href]');
     if (link && !link.matches('.rs-ln,.rs-srow')) return null;
-    if (link?.matches('.rs-srow')) return contextLink(link, 'Opname openen');
+    if (link?.matches('.rs-srow')) return contextLink(link, 'Opname openen', 'wave');
     const song = t.closest<HTMLElement>('.rs-row');
     if (song) {
       const dot = t.closest<SVGElement>('[data-dot]')?.dataset.dot;
@@ -870,17 +870,17 @@ export function initLibrary(el: HTMLElement, h: LibHost) {
     const whole = t.closest('.rs-lrow');
     if (whole) {
       const items = contextActions(whole, [
-        ['.rs-ln', 'Opname openen', 'open'], ['[data-lplay]', 'Afspelen', 'play'],
+        ['.rs-ln', 'Opname openen', 'wave'], ['[data-lplay]', 'Afspelen', 'play'],
         ['[data-session]', 'Sessie bekijken', 'calendar'], ['[data-wedit].pri', 'Opdelen', 'scissors'],
         ['[data-wedit]:not(.pri)', 'Bewerken', 'pencil'], ['[data-lrename]', 'Naam wijzigen', 'pencil'],
         ['[data-lsong]', 'Bij een liedje', 'link'], ['[data-lprop]', 'Voorstellen', 'bulb'],
       ]);
-      if (link) items.push(...contextLink(link, 'Opname openen').slice(1));
+      if (link) items.push(...contextLink(link, 'Opname openen', 'wave').slice(1));
       return items;
     }
     const take = t.closest<HTMLElement>('.rl-t,.rl-item');
     if (take) return [
-      { label: 'Opname openen', icon: 'open', run: () => { if (take.isConnected) take.click() } },
+      { label: 'Opname openen', icon: 'wave', run: () => { if (take.isConnected) take.click() } },
       { label: 'Afspelen', icon: 'play', run: () => host.play([+take.dataset.id!], 0) },
       ...contextActions(take, [['[data-sa=edit]', 'Bewerken', 'pencil']]),
     ];
