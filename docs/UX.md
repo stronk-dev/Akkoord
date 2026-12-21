@@ -3565,7 +3565,7 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   with nobody leading, the button reads *Samen leiden* and its first tap
   starts the session (J40). Even
   without songs, a set or a second member online, *Jij leidt* identifies
-  the shared view. One-time *Ga erheen* stays distinct from *Volgen*.
+  the shared view. One-time *Ga erheen* stays distinct from *Stil volgen*.
   Members can choose a leader, follow the next shared page, see who is
   following and explicitly take over. *Privé kijken* holds the current
   destination until *Verder leiden*. Ordinary personal pages are temporary
@@ -3587,6 +3587,16 @@ For bands that play out. The set, clock and page controls work locally. Live fol
   on the other screens. The local queue skips missing takes and breaks.
   Two performances of the same recording still mark different rows.
   *Stoppen* ends the session. A takeover needs fresh opt-in.
+- **One player in the room.** *Stil volgen* follows the sheet. A listener
+  already playing audio must agree before the device pauses it. Cancelling
+  keeps the current player and page. Check any external speaker yourself.
+  *Meespelen hier* remains a deliberate local choice. The leader uses their
+  own player and account. A missing speaker or unavailable full track while
+  leading calls for a new choice. Spotify playback never drives a shared
+  page turn. The session carries no provider commands, track positions,
+  credentials or device names. *Overnemen* confirms the current view and
+  reminds the next leader to check the previous speaker. Rejoin explicitly
+  after takeover. Following stays paused across disconnection.
 - **An unexpected request.** Choose *Samen → Tussendoor* during a set
   or from another shared view. Search by title or artist. *Zet klaar*
   keeps one choice in this tab. *Nu spelen* shows it to the band. If

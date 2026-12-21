@@ -967,7 +967,10 @@ internal/server/stagelead.go    followset
 internal/server/live.go         followset
 internal/server/tiers.go        followset
 web/src/app/live.ts             followset
-web/src/app/bandsession.ts      followset
+web/src/app/bandsession.ts      followset spotify
+web/src/app/player.ts           spotify followset
+web/src/app/follow.ts           spotify
+web/src/app/playback.ts         followset
 web/src/app/stagesight.ts       followset gig
 web/src/song/sight.ts           followset gig
 web/src/app/tussendoor.ts       followset

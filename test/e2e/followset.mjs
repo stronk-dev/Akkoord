@@ -8,7 +8,7 @@ const shots=process.env.E2E_SHOTS||process.env.SHOTS;
 const nav=(p,path)=>p.ev(`history.pushState(null,'',${JSON.stringify(path)});dispatchEvent(new PopStateEvent('popstate'))`);
 const at=(p,path)=>p.until(`return location.pathname.endsWith(${JSON.stringify(path)})`);
 const status=(p,txt)=>p.until(`return samenGroup.textContent.includes(${JSON.stringify(txt)}) && !samen.hidden && (samen.textContent.includes(${JSON.stringify(txt)})||(!samenResume.hidden&&samenResume.textContent.includes(${JSON.stringify(txt)})))`);
-async function action(p,name){
+async function action(p,name,confirm=true){
   if(name==='Weer volgen'){await p.click('#samenResume');return}
   if(!await p.until("return !samen.hidden && samen.textContent!=='Offline' && samen.textContent!=='Verbinden…'"))throw Error('control unavailable '+await p.text('#samen'));
   if(await p.ev("return !stage.hidden&&stageMore.offsetWidth&&!samen.offsetWidth&&stageTools.contains(samen)"))await p.click('#stageMore');
@@ -18,6 +18,11 @@ async function action(p,name){
     await p.click('#samen');return}
   await p.click('#samen');
   const ok=await p.ev(`const b=[...document.querySelectorAll('.ctx button')].find(x=>x.querySelector('.mi-l')?.firstChild?.textContent===${JSON.stringify(name)});b?.click();return !!b`);
+  if(name==='Overnemen'&&ok){
+    check(await p.until("const d=document.querySelector('dialog.dlg[open]');return !!d&&d.textContent.includes('vorige speaker')&&d.scrollWidth<=d.clientWidth+1"),'takeover checks the old speaker before changing leadership');
+    await p.click(confirm?'dialog.dlg[open] .pri':'dialog.dlg[open] [value=""]');
+    await p.until("return !document.querySelector('dialog.dlg[open]')");
+  }
   if(name==='Stoppen'&&ok)check(await p.until("return samen.dataset.mode!=='lead'"),'the local leader has stopped before leaving');
   if(!ok)throw Error(name+' unavailable: '+await p.ev("return document.querySelector('.ctx')?.innerText+' '+samen.textContent"));
 }
@@ -85,10 +90,10 @@ try {
   check(await status(b,'Lars leidt')&&await at(b,'/liedjes'),'invitation leaves phone alone');
   const initial=await b.ev("return history.length");
   await b.ev(`window.visits=[];const old=window.fetch;window.fetch=(u,o)=>{if(String(u).includes('seen=1'))window.visits.push(u);return old(u,o)}`);
-  await action(b,'Volgen');
+  await action(b,'Stil volgen');
   check(await at(b,'/planner')&&await status(b,'Volgt Lars'),'follows before a set or song exists');
   check(await at(c,'/setlijsten'),'another device is not enrolled');
-  await action(c,'Volgen');
+  await action(c,'Stil volgen');
   check(await at(c,'/planner'),'second device opts in');
   if(shots){await a.shot(shots+'/samen-1440.png');await b.shot(shots+'/samen-390.png')}
   const event=await add(a,'/api/planner/events',{day:'2026-12-17',part:'avond',kind:'repetitie',start:'20:00',place:'Haven'});
@@ -259,7 +264,7 @@ try {
   await a.until(`return !!document.querySelector('#lMain [data-a=playall]')`);
   await action(a,'Sessie starten');
   check(await b.until(`return document.getElementById('samen').textContent.includes('Lars leidt')`),'the other player sees Lars');
-  await action(b,'Volgen');
+  await action(b,'Stil volgen');
   check(await at(b,'/setlijsten/'+set.id),'follows saved set while still reading');
   await a.click('#lMain [data-a=playall]');
   check(await b.until("return !stage.hidden&&stageQ.textContent.startsWith('1/2')"),'only leader presses Spelen');
@@ -277,9 +282,11 @@ try {
   check(await b.until('return stageNow.hidden')&&await status(b,'Volgt Lars'),'Naar nu returns to the current chunk');
   const section=await a.ev(`return document.querySelector('#stage .ak-page:not([hidden]) .ak-chunk.cur [data-seq]').dataset.seq`);
   await shot(b,1440,900,section); await shot(b,1024,1366,section); await shot(b,390,844,section);
+  await action(b,'Overnemen',false);
+  check(await status(a,'Jij leidt')&&await status(b,'Volgt Lars'),'cancelling handover preserves both roles and the current sheet');
   await action(b,'Overnemen');
   check(await status(a,'Pien leidt'),'explicit takeover requires fresh opt-in');
-  await action(a,'Volgen');
+  await action(a,'Stil volgen');
   check(await status(a,'Volgt Pien'),'former leader joins');
   await b.click('#stageX');
   await b.click('#stageLeave [data-action=sheet]');
@@ -329,7 +336,7 @@ try {
   await b.click('#recMini [data-m=x]');
   await b.size(1440,900);
   await key(a,'ArrowRight');
-  await action(b,'Volgen');
+  await action(b,'Stil volgen');
   check(await b.until("return !stage.hidden && stageQ.textContent.startsWith('2/2')"),'late join already at slot two');
   await b.click('#stageX');
   check(await at(b,'/liedjes/'+song.id)&&await status(b,'Volgt Lars')&&await b.ev('return stage.hidden'),'set slot follows on the ordinary sheet');
@@ -386,7 +393,7 @@ try {
   await a.ev("document.querySelectorAll('#lMain [data-a=play]')[1].click()");
   await action(a,'Sessie starten');
   check(await status(b,'Lars leidt'),'a fresh set can be followed');
-  await action(b,'Volgen');
+  await action(b,'Stil volgen');
   check(await b.until("return !stage.hidden&&stageQ.textContent.startsWith('2/4')"),'start from the second occurrence');
   for(const p of [a,b]) check(await p.until("return stage.textContent.includes('118 bpm')"),'both readers get the saved tempo of the second occurrence');
   const pick=async(p,title)=>{
@@ -443,10 +450,29 @@ try {
   check(await plays()===originalPlays,'a detour and its return write no false plays');
   await a.ev(`const r=await fetch('/api/recordings/refs',{method:'PUT',headers:{'X-Akkoord':'1','Content-Type':'application/json'},body:JSON.stringify({song:${first.id},recording:${rec}})});if(!r.ok)throw Error('reference '+r.status)`);
   const listen=await add(a,'/api/setlists',{name:'Luisterlijst',items:[{song:song.id},{song:first.id},{break:true},{song:first.id}]});
+  // Start with a real independent local queue. A follow invitation can
+  // never pause this source until the person with the phone agrees.
+  await b.go('/setlijsten/'+listen.id);
+  await b.click('#lMain [data-a=listen]');
+  check(await b.until("return document.querySelector('#plAudio')?.paused===false"),'independent phone playback before joining');
+  await a.go('/planner');
+  await action(a,'Sessie starten');
+  check(await status(b,'Lars leidt'),'a leader is available during local playback');
+  await action(b,'Stil volgen');
+  check(await b.until("return document.querySelector('dialog.dlg[open]')?.textContent.includes('Pauzeren en volgen')&&!plAudio.paused"),'silencing local sound requires explicit consent');
+  await b.click('dialog.dlg[open] [value=""]');
+  check(await b.until("return !document.querySelector('dialog[open]')&&!plAudio.paused&&samen.dataset.mode==='invite'"),'cancellation leaves the player and route alone');
+  await action(b,'Stil volgen');
+  await b.click('dialog.dlg[open] .pri');
+  check(await at(b,'/planner') && await status(b,'Volgt Lars') &&
+    await b.ev("return ![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'explicit pause then silent join');
+  await action(a,'Stoppen');
+  check(await status(b,'Samen'),'ending a session does not resume a player');
+  await b.go('/planner');
   await a.go('/setlijsten/'+listen.id);
   await action(a,'Sessie starten');
   check(await status(b,'Lars leidt'),'listening session available');
-  await action(b,'Volgen');
+  await action(b,'Stil volgen');
   check(await at(b,'/setlijsten/'+listen.id),'same listening list');
   await a.click('#lMain [data-a=listen]');
   const row=i=>`return document.querySelector('#lItems [aria-current=step]')?.dataset.i==='${i}' && stage.hidden`;
@@ -527,7 +553,7 @@ try {
     check(await a.until("return samen.textContent==='Samen leiden'&&samen.dataset.mode==='start'"),'on Podium with nobody leading, Samen offers to lead in one tap',await a.ev("return samen.textContent"));
     await action(a,'Sessie starten');
     check(await status(a,'Jij leidt'),'the laptop leads the chunk session',await a.ev("return [samen.textContent,location.pathname]"));
-    for(const p of [b,t]){check(await status(p,'Lars leidt'),'invited to the chunk session',[await p.ev("return [samen.textContent,location.pathname,await (await fetch('/api/live/sessions')).text()]"),await a.ev("return [location.pathname,await (await fetch('/api/live/sessions')).text()]")]);await action(p,'Volgen')}
+    for(const p of [b,t]){check(await status(p,'Lars leidt'),'invited to the chunk session',[await p.ev("return [samen.textContent,location.pathname,await (await fetch('/api/live/sessions')).text()]"),await a.ev("return [location.pathname,await (await fetch('/api/live/sessions')).text()]")]);await action(p,'Stil volgen')}
     for(const [p,n] of devices)check(await p.until("return !stage.hidden&&!!stage.querySelector('.ak-chunk')&&!!stage.dataset.chunks&&stage.dataset.cur==='0'"),'Podium shows chunks on the '+n);
     // Before the first turn the breaks follow the screens that joined; then they are the same everywhere.
     let same=false;
@@ -668,10 +694,10 @@ try {
     }
     await a.size(1440,900);await t.size(1180,820);
     check(await t.until(`return stage.querySelector('.ak-screen:not([hidden]) .ak-chunk')?.dataset.last>0`),'the second phone rotates back to the wider tablet layout');
-    // The phone leads (Overnemen, one menu tap): each turn moves one phone screen, the laptop and tablet mark the chunk it is on.
+    // The phone leads after confirming Overnemen: each turn moves one phone screen, the laptop and tablet mark the chunk it is on.
     await action(b,'Overnemen');
     check(await status(a,'Pien leidt'),'the phone takes over');
-    for(const p of [a,t])await action(p,'Volgen');
+    for(const p of [a,t])await action(p,'Stil volgen');
     check(await status(a,'Volgt Pien')&&await status(t,'Volgt Pien'),'laptop and tablet follow the phone');
     same=false;
     for(let i=0;i<40&&!same;i++){const x=await a.ev('return '+PLAN),y=await b.ev('return '+PLAN),z=await t.ev('return '+PLAN);same=x===y&&y===z&&!!x;if(!same)await sleep(250)}
@@ -724,7 +750,7 @@ try {
       await late.send('Page.addScriptToEvaluateOnNewDocument',{source:"Object.defineProperty(Document.prototype,'hidden',{get:()=>false});HTMLElement.prototype.requestFullscreen=async()=>{}"});
       await late.size(360,560);await late.go('/liedjes');
       check(await status(late,'Pien leidt'),'the late screen sees the session',await late.ev("return [samen.textContent,navigator.onLine,document.hidden,location.pathname,await (await fetch('/api/live/sessions')).text(),JSON.stringify(sessionStorage)]"));
-      await action(late,'Volgen');
+      await action(late,'Stil volgen');
       check(await late.until(`return !stage.hidden&&stage.dataset.cur==='${now}'&&!!stage.querySelector('.ak-screen:not([hidden]) .ak-chunk.cur')`),'the late screen joins at the current chunk');
       await sleep(1500);
       const kept=await b.ev('return '+PLAN);

@@ -318,6 +318,52 @@ try {
   for (let i = 0; i < 20 && (fp = await fake(A)).playing; i++) await sleep(150);
   check(!fp.playing && fp.position_ms > 0, 'Connect: pause on the phone', fp);
 
+  // One person controls their own output. A second member opts into
+  // a chart only, with no route to Spotify or to the speaker controls.
+  const together=async(p,label)=>{
+    await p.send('Page.bringToFront');
+    await p.click('#samen');
+    const chosen=await p.ev(`const b=[...document.querySelectorAll('.ctx button')].find(x=>x.querySelector('.mi-l')?.firstChild?.textContent===${JSON.stringify(label)});b?.click();return !!b`);
+    if(!chosen)throw Error('Samen action missing: '+label+' '+await p.ev("return document.querySelector('.ctx')?.innerText"));
+  };
+  await B.size(390,844);
+  await B.go('/liedjes');
+  await B.ev(`window.playbackRequests=[];const previous=window.fetch;window.fetch=(url,options)=>{
+    if(String(url).includes('/api/spotify/play'))playbackRequests.push(String(url));
+    return previous(url,options)
+  }`);
+  await together(A,'Sessie starten');
+  check(await A.until("return samen.dataset.mode==='lead'"),'desktop leads this sheet');
+  await B.send('Page.bringToFront');
+  check(await B.until("return samen.dataset.mode==='invite'"),'phone can follow without linking Spotify');
+  await together(B,'Stil volgen');
+  check(await B.until(`return location.pathname.endsWith('/liedjes/${zon}')&&samen.dataset.mode==='follow'`),'silent follower reaches the same song');
+  await A.send('Page.bringToFront');
+  await A.click('#dkPlay');
+  check(await A.until("return (await (await fetch('/fake-spotify/player')).json()).playing"),'one local Connect output while leading');
+  const wire=await call(A,'GET','/api/live/sessions');
+  check(wire.status===200&&!/Testtelefoon|1111111111AAAAAAAAAAAA|position_ms|access_token|spotify/i.test(JSON.stringify(wire.j)),'no device, playback position, track or account escapes via Samen');
+  check(await B.ev("return !playbackRequests.length&&!document.querySelector('#dkMedia iframe,#plAudio')&&![...document.querySelectorAll('audio,video')].some(x=>!x.paused)"),'follower has neither a player nor a control request');
+  await fake(A,'?cmd=reset');
+  check(await A.until("return !dkNote.hidden&&dkNote.textContent.includes('Afspelen onzeker')&&!dkMedia.querySelector('iframe')&&!dkSrc.hidden"),'lost speaker asks the leader to check the output without starting a fragment');
+  await fake(A,'?wake=Testtelefoon');
+  await fake(A,'?cmd=premium&on=0');
+  await A.click('#dkSrc [data-src=m0]');
+  await A.until("return !!document.querySelector('#dkMedia [data-sp-via=connect]')");
+  await A.click('#dkPlay');
+  check(await A.until("return !dkNote.hidden&&dkNote.textContent.includes('Het hele nummer')&&!dkMedia.querySelector('iframe')"),'unavailable Premium while leading keeps both devices quiet');
+  check(await B.ev("return !playbackRequests.length&&samen.dataset.mode==='follow'"),'server-side playback errors do not touch the follower');
+  await together(A,'Stoppen');
+  check(await A.until("return samen.dataset.mode!=='lead'"),'leave the rehearsal before retesting personal playback');
+  await fake(A,'?cmd=reset');
+  await fake(A,'?wake=Testtelefoon');
+  await A.go('/liedjes/'+zon);
+  await sources(A);
+  await A.until("return !!document.querySelector('#sourceLinks a.srcchip')");
+  await A.click('#sourceLinks a.srcchip');
+  await A.until("return !!document.querySelector('#dkMedia [data-sp-via=connect]')");
+  await A.ev(`const b=document.getElementById('dkCount');if(b?.getAttribute('aria-pressed')==='true')b.click()`);
+
   // No Premium: the embed takes over, with one line why.
   await fake(A, '?cmd=premium&on=0');
   await A.click('#dkPlay');

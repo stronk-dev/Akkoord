@@ -15,6 +15,7 @@ import { dateFormatter, t as uiText, uiAttribute, uiTable } from './i18n.ts';
 
 import { $, app, on, owner, esc, api, load, settings, store, removeStored, toast, bp, full, modal } from './core.ts';
 import * as P from './recplayer.ts';
+import { capturePlayback } from './playback.ts';
 import { mountAlong, unmountAlong, listenAlong, expand, collapse, alongRepeat } from './nowplaying.ts';
 import { icon } from './icons.ts';
 import { practiceClick } from './audioClick.ts';
@@ -391,9 +392,9 @@ export function openSource(source: string, align = false) {
 // ---------- the song ----------
 let trackRequest = 0, sourcesLoaded = false;
 let timingReady = Promise.resolve();
-function unavailable(message = uiText('uiShell.dezeOpnameIsNietMeer')) {
+function unavailable(message = uiText('uiShell.dezeOpnameIsNietMeer'), forget=true) {
   wantPlay = false;
-  stopAll(); closeSing(); if (!runSlot) remember('');
+  stopAll(); closeSing(); if (forget && !runSlot) remember('');
   if (!dock) return;
   note(icon('warn') + esc(message));
   draw();
@@ -587,6 +588,27 @@ const watch = new MutationObserver(() => { if (dock) paint() });
 // local musician. The remote sheet cannot start, seek or replace a source.
 let sessionRole='watch';
 export function sessionPlayback(role:string){sessionRole=role}
+
+// Joining never sends a remote player command. Only the local listener
+// can confirm a pause, and only for the source offered in the dialog.
+export function soundToPause(){
+  const lease=capturePlayback(), source=gen, item=P.playing();
+  if(!lease)return;
+  const auxiliary=lease.owner==='click'||lease.owner==='video';
+  if(!auxiliary&&!P.isPlaying())return;
+  return async()=>{
+    if(!lease.current()||source!==gen||item!==P.playing())return false;
+    if(auxiliary){if(lease.owner==='click')return false;lease.stop();return true}
+    if(!P.isPlaying())return true;
+    if(lease.owner==='follow'&&mode==='media'&&media?.playing()&&media.pauseForJoin){
+      cancelCount();wantPlay=false;wantRepeat=null;
+      if(!await media.pauseForJoin())return false;
+    }else P.pause();
+    // An iframe acknowledges pause on its next playback event.
+    for(let i=0;i<10&&P.isPlaying();i++)await new Promise(r=>setTimeout(r,100));
+    return source===gen&&item===P.playing()&&!P.isPlaying();
+  };
+}
 function detached(){
   return sessionRole!=='watch' && !!dock && (mode!=='none'||!!pendingStart) && refFor!==shownSource()?.song;
 }
@@ -620,7 +642,7 @@ function tick() {
   // The loop: back to its start at its end (the media's own seek: no tick from inside a tick).
   if (loop && media && mode === 'media' && media.playing()) { const j = loopJump(loop, t); if (j !== null) media.seek(j) }
   const seq=passes[cur]?.seq??cur;
-  if (!independent && sessionRole!=='follow' && stageOpen() && (!stageOccurrence || playing() || t > 0) && seq >= 0 && staged !== cur) { staged = cur; hooks.stageFollow(seq) }
+  if (!independent && sessionRole!=='follow' && !(sessionRole==='lead' && media?.kind==='spotify') && stageOpen() && (!stageOccurrence || playing() || t > 0) && seq >= 0 && staged !== cur) { staged = cur; hooks.stageFollow(seq) }
   if (!stageOpen()) staged = -1;
   const d = mode === 'media' ? media?.duration() : null;
   $('dkTime').textContent = `${fmtClock(Math.max(0, t))}${d ? ' / ' + fmtClock(d) : ''}`;
@@ -1091,6 +1113,7 @@ async function choose(id: string, pick = false, part?: PartPreset) {
     if (g !== gen || !dock) { src.destroy(); return }
     if (media) { src.destroy(); return } // a fatal problem arrived while loading: the fallback stands
     media = src; mode = 'media';
+    if(sessionRole==='lead' && src.kind==='spotify')note(esc(uiText('roomPlay.output')));
     src.videoRates?.listen(() => {
       if (!dock || media!==src) return;
       // A video can refuse a rate request. Persist only its confirmation.
@@ -1108,6 +1131,9 @@ async function choose(id: string, pick = false, part?: PartPreset) {
     draw(); startWanted();
   } catch {
     if (g !== gen || !dock || media) return;
+    if(l.m.kind==='spotify' && sessionRole==='lead'){
+      unavailable(uiText('roomPlay.whole'),false);return;
+    }
     external(l, `${l.label} ${uiText('uiShell.laadtNietGeenVerbindingOf')}`, false); draw();
   }
 }
@@ -1132,6 +1158,10 @@ async function spotifyAlong(l: { m: Media; label: string }, box: HTMLElement, pr
     // the next way takes over on the same spot.
     const stop = (r: Reason) => {
       if (g !== gen || !dock) return;
+      if(sessionRole==='lead'){
+        unavailable(uiText(r==='premium'||r==='consent'||r==='plek'||r==='relink' ? 'roomPlay.whole' : 'roomPlay.lost'),false);
+        return;
+      }
       if (r === 'premium' || r === 'consent' || r === 'relink' || r === 'plek') spotifyOff = r;
       spotifyLeft.set(m.url, { ways: next(ways, way, r), why: r });
       const at = now(), was = playing();
@@ -1139,14 +1169,16 @@ async function spotifyAlong(l: { m: Media; label: string }, box: HTMLElement, pr
       void choose(id).then(() => { if (at && media) media.seek(at) });
     };
     if (way === 'embed') {
+      if(sessionRole==='lead')throw new Error('whole track unavailable');
       const src = await spotifySource(m, l.label, box, problem);
       if (why && g === gen) queueMicrotask(() => spotifyNote(esc(fallbackNote(why!))));
       return src;
     }
     try {
-      return way === 'sdk' ? await spotifySdkSource(m.id, l.label, box, problem, stop) : spotifyConnectSource(m.id, l.label, box, problem, stop);
+      return way === 'sdk' ? await spotifySdkSource(m.id, l.label, box, problem, stop) : spotifyConnectSource(m.id, l.label, box, problem, stop,()=>sessionRole==='lead');
     } catch (e) {
       why = typeof e === 'string' ? e as Reason : 'sdk';
+      if(sessionRole==='lead')throw e;
       if (why === 'premium' || why === 'consent' || why === 'relink' || why === 'plek') spotifyOff = why;
       ways = next(ways, way, why);
     }
