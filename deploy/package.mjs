@@ -84,22 +84,39 @@ function buildLinux(file,arch,tag) {
     {env:{...process.env,CGO_ENABLED:'0',GOOS:'linux',GOARCH:arch},stdio:'inherit'});
 }
 
-export function verify(dir, tag, commit, pin) {
-  source(tag,commit);
+// An operator can verify an independently pinned bundle on a different
+// checkout. Pin and parse the very same bytes. Source provenance checks stay
+// mandatory in verify(), used by the publisher before distributing a bundle.
+export function verifyBundle(dir, tag, commit, pin) {
+  version(tag);
+  assert.match(commit,/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
   const path=join(dir,'manifest.json');
-  assert.equal(digest(path),pin,'manifest differs from the independently approved digest');
-  const m=JSON.parse(read(path));
+  assert(lstatSync(path).isFile(), 'expected a regular manifest file');
+  const bytes=readFileSync(path);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),pin,'manifest differs from the independently approved digest');
+  const m=JSON.parse(bytes.toString('utf8'));
   assert.equal(m.format,1);
   assert.equal(m.tag,tag);
   assert.equal(m.commit,commit);
   assert.deepEqual(m.architectures,architectures);
   assert.deepEqual(m.roles,roles);
   compatibility(m);
-  assert.equal(m.goSum,digest('go.sum'));
+  assert.match(m.goSum,/^[a-f0-9]{64}$/);
+  assert.deepEqual(m.restart,['akkoord','akkoord-machine']);
+  assert.deepEqual(Object.keys(m.protocols).sort(),['ComputeProtocol','JobsProtocol','LinkProtocol','StorageProtocol']);
+  for (const [name,value] of Object.entries(m.protocols))
+    assert(name==='LinkProtocol' ? Number.isSafeInteger(value)&&value>0 : typeof value==='string'&&value.length>0);
   assert.deepEqual(readdirSync(dir).sort(),[...assets,'manifest.json','SHA256SUMS'].sort());
   assert.deepEqual(Object.keys(m.files).sort(),assets);
   for (const name of assets) assert.equal(digest(join(dir,name)),m.files[name],name);
   assert.equal(digest(join(dir,'SHA256SUMS')),createHash('sha256').update(checksum(m.files)).digest('hex'));
+  return m;
+}
+
+export function verify(dir, tag, commit, pin) {
+  source(tag,commit);
+  const m=verifyBundle(dir,tag,commit,pin);
+  assert.equal(m.goSum,digest('go.sum'));
   return m;
 }
 
