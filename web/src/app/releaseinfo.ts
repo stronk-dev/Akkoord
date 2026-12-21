@@ -3,6 +3,7 @@
 import { expand } from './nowplaying.ts';
 import { playQueue, type QItem } from './recplayer.ts';
 import { api, bp, copy, esc, toast } from './core.ts';
+import { previewLinks } from './releasesecret.ts';
 import { qrSvg } from './qr.ts';
 import { icon } from './icons.ts';
 import type { Release } from './releases.ts';
@@ -52,8 +53,7 @@ export function readDetails(f: HTMLFormElement) {
 
 export function releaseInfo(x: Release) {
   const people = (x.credits ?? []).filter(c => !c.request || c.consent), me = x.credits?.find(c => c.request);
-  return `${x.wave ? `<svg class="relwave" viewBox="0 0 480 60" width="100%" aria-hidden="true"><path stroke="currentColor" d="${esc(x.wave)}"/></svg>` : ''}
-    ${people.length ? `<section><h3>Wie speelt</h3>${people.map(c => `<p><a href="/scene/muzikanten/${c.card}">${esc(c.name)}</a>${c.role ? ' · ' + esc(c.role) : ''}</p>`).join('')}</section>` : ''}
+  return `${people.length ? `<section><h3>Wie speelt</h3>${people.map(c => `<p><a href="/scene/muzikanten/${c.card}">${esc(c.name)}</a>${c.role ? ' · ' + esc(c.role) : ''}</p>`).join('')}</section>` : ''}
     ${me ? `<fieldset id="relCredit"><legend>Jouw vermelding</legend>
       <p>${esc(me.name)}${me.role ? ' · ' + esc(me.role) : ''}</p>
       <label class="check"><input type="checkbox" name="creditPublic"${me.public ? ' checked' : ''}> Ook mijn naam en partij op de openbare uitgave tonen</label>
@@ -87,13 +87,16 @@ export function shareRelease(x: Release) {
     <button type="button" data-copy="${esc(url)}">${icon('link')} Link kopiëren</button>`;
   d.innerHTML = `<form method="dialog"><h2 id="relShareTitle">${esc(x.title)} delen</h2>
     ${navigator.share ? '<button type="button" class="pri" data-share-native>Delen…</button>' : ''}
-    ${outside ? link(outside,'Openbare link') : `<p class="small">${x.cover_only ? 'Dit is een cover. De uitgave blijft binnen Akkoord en heeft geen openbare link.' : 'Deze uitgave is alleen te horen binnen Akkoord.'}</p>`}
+    ${outside ? link(outside,'Openbare link') : `<p class="small">${x.cover_only ? 'Dit is een cover. Er is geen openbare link of insluitcode.' : 'Deze uitgave heeft geen openbare link.'}</p>`}
     ${link(inside, 'Link voor ingelogde luisteraars met toegang')}
     ${outside ? `<details id="relEmbed"><summary>Speler insluiten</summary><textarea readonly rows="4" aria-label="Insluitcode">${esc(embedCode(x))}</textarea>
       <button type="button" data-copy="${esc(embedCode(x))}">Code kopiëren</button></details>` : ''}
     ${qr ? `<details id="relQR"><summary>QR-code${outside ? '' : ' voor ingelogde luisteraars'}</summary>${qr}</details>` : ''}
-    <div class="dlga"><button>Sluiten</button></div></form>`;
+    ${x.mine && x.state!=='withdrawn' && !x.hidden && !x.take_gone ? '<section id="relSecret" style="min-width:0">Geheime links laden…</section>' : ''}
+    <div class="dlga"><button formnovalidate>Sluiten</button></div></form>`;
   document.body.append(d);
+  const preview=d.querySelector<HTMLElement>('#relSecret');
+  if (preview) void previewLinks(preview,x);
   d.onclick = async e => {
     const b = (e.target as Element).closest<HTMLElement>('button');
     if (!b) return;

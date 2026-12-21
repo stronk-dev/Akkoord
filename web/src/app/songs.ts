@@ -51,7 +51,7 @@ import { onLive, onPresence, setDoing, editingHere } from './live.ts';
 import { inkAttach, inkPrint, inkStop, inkTook, refitAfterInk } from './ink.ts';
 import { stageFix } from './stagefix.ts';
 import { library, gridHtml, Detail, FretEditor, cpGrip, lookControls, bindLook } from './picker.ts';
-import { initEditor, refreshFolds, transposeSelection, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
+import { initEditor, refreshFolds, highlight, setDiff, closeEditorPop, addMeta, removeMetaValue, moveChordAt, applySource, applyNotes, insertBlock, editorHistory, editorNative, setToolMode, selectedRows, editTabAt, insertTab, caretAt } from './editor.ts';
 import { openAlign, chordItems, type AlignHost } from './uitlijnen.ts';
 import { openFill, closeFill, fillButton, fillBadge, tapSource, type FillCtl, type ToolRun } from './aanvullen.ts';
 import { initTools, type ToolOptions, type ToolsCtl } from './gereedschap.ts';
@@ -195,22 +195,6 @@ function kantLock(): string {
   if (sheetGig()) return 'Je leest het blad uit de set van het optreden, dat staat vast. Open het liedje zelf om een kanttekening te zetten.';
   if (trying) return 'Je probeert een andere toonsoort. Kies eerst Terug of Toepassen.';
   return '';
-}
-/** Start a kanttekening (kantbar.ts, bound with the sheet): on a header or line row, or ask for the section first. */
-let kantStart: (row?: number) => void = () => {};
-/** Liedacties → Voorbereiden → Kanttekening…: which section, then the bar on it. */
-function kantPickSection() {
-  const why = kantLock();
-  if (why) { toast(why, 6000); return }
-  const seen = new Set<string>(), items: CtxItem[] = [{ label: 'Kanttekening bij welke sectie?' }];
-  for (const s of song.sections) {
-    const hr = headRow.get(s);
-    if (!s.name || hr === undefined || seen.has(s.name.toLowerCase())) continue;
-    seen.add(s.name.toLowerCase());
-    items.push({ label: s.name, icon: 'pencil', hint: s.kant ? 'Nu: ' + s.kant : '', run: () => { closeInspector(); kantStart(hr) } });
-  }
-  if (items.length === 1) { toast('Dit liedje heeft nog geen secties. Zet eerst een kop zoals [Refrein] in de tekst.', 6000); return }
-  ctxMenu(innerWidth / 2 - 140, 120, items, 'Kanttekening', { sheet: true });
 }
 let savedAt=0, saveFailed=false, fixStatusTimer=0, fixedKey='';
 function paintQuickSave() {
@@ -505,8 +489,8 @@ function layout(v: View, frame: Frame, o: FitOptions, unit: 'pt' | 'px', diaW: n
   const head = headInfo(v.song);
   if (v.note) head.sub = [head.sub, v.note].filter(Boolean).join(' · ');
   if (v.part && unit === 'px' && !$('stage').hidden) head.sub = [head.sub, v.part].filter(Boolean).join(' · ');
-  // A follower can leave Podium and keep reading on the song sheet.
-  const units = samenRole() === 'follow' ? sightUnits(nsec ? [nsec, ...body] : body, nsec ? -1 : 0) : undefined;
+  // The leader may start Samen on an already mounted sheet.
+  const units = cur?.kind === 'band' || samenRole() === 'follow' ? sightUnits(nsec ? [nsec, ...body] : body, nsec ? -1 : 0) : undefined;
   return { f, frame: fr, html: renderPages(v.song, f, fr, o, unit, { flow: f.flow, units, head, strip: topHtml, notation: n, sectionStrip: secStrip, seqBase: nsec ? -1 : 0, ...paperOpts }) };
 }
 
@@ -936,6 +920,7 @@ function drawHead() {
   st.hidden = !info;
   if (info && st.dataset.v !== info.status) {
     st.dataset.v = info.status;
+    st.setAttribute('aria-label', tr('songs.statusBand', { status: statusName(info.status) }));
     st.innerHTML = `<span class="k">${tr('songs.status')}</span>${icon(STATUS_IC[info.status], '')}<span>${statusName(info.status)}</span>${icon('down')}`;
     st.querySelector('.ic')!.classList.add('st');
   }
@@ -1210,8 +1195,7 @@ async function fillStart(scope: FillScope = {}, sources?: FillSources, tool?: To
   if (!await flush() || dirty || conflict) return;
   if (trying || !cur) return;
   const t = src(), before = t.value;
-  const a = before.slice(0, t.selectionStart).split('\n').length - 1, b = before.slice(0, t.selectionEnd).split('\n').length;
-  const selection: [number, number] | null = t.selectionEnd > t.selectionStart ? [a, b] : null;
+  const selection = selectedRows();
   const trial: NonNullable<typeof trying> = { semis: 0, before, after: before, chords: sheet.chords };
   trying = trial;
   if (!view.edit || view.tab !== 'text') { trial.panes = { edit: view.edit, prev: view.prev, tab: view.tab }; setPanes({ edit: true, tab: 'text' }) }
@@ -1939,7 +1923,6 @@ function drawPanes() {
   for (const b of document.querySelectorAll<HTMLElement>('.ptabs [data-tab]')) b.tabIndex = b.dataset.tab === tab ? 0 : -1;
   // A tool works in the text editor: leaving it puts the tool away.
   if (!showEdit || tab !== 'text') tools?.off();
-  transposeScope();
   $('split').setAttribute('aria-valuenow', String(Math.round(view.split * 100)));
 }
 function setPanes(p: Partial<Pick<typeof view, 'strip' | 'list' | 'edit' | 'prev' | 'tab'>>) {
@@ -2205,27 +2188,6 @@ export async function poll() {
   mascot('nod');
 }
 
-// ---------- transpose ----------
-// One control, with its scope shown before the user commits a change.
-// Selecting the entire document must also move the key and chosen grips.
-function hasSelectedLines() {
-  const t = src();
-  return view.edit && view.tab === 'text' && t.selectionStart !== t.selectionEnd &&
-    (t.selectionStart > 0 || t.selectionEnd < t.value.length);
-}
-function transposeScope() {
-  const selection = hasSelectedLines();
-  if ($('sTranspose').classList.contains('selection') === selection) return;
-  $('sTranspose').classList.toggle('selection', selection);
-  for (const [id, dir] of [['sDn', 'omlaag'], ['sUp', 'omhoog']]) {
-    const b = $(id);
-    const word = dir === 'omlaag' ? 'lager' : 'hoger';
-    b.dataset.tip = selection ? `Transponeer alleen de geselecteerde regels een halve toon ${dir}. Dit wijzigt de tekst.`
-      : `Bekijk het liedje een halve toon ${word}, alleen voor jou. Het liedje van de band verandert niet.`;
-    b.setAttribute('aria-label', selection ? `Selectie een halve toon ${dir}` : `Halve toon ${dir} bekijken (alleen voor jou)`);
-  }
-}
-
 // ---------- info + history (inspector) ----------
 function startImport(existing: boolean, file?: File, pasted?: string, search = false, linksOnly=false) {
   const target = cur, original = src().value, who = app.me;
@@ -2432,7 +2394,6 @@ function pageActions(): CtxItem[] {
       case 'talk': return phone && offered('sTalk');
       case 'sources': return offered('sRecBtn');
       case 'ink': return offered('pInk');
-      case 'fill': return !!id && !viewing && full();
       case 'played': return !!id && full();
       case 'practice': return false;
       case 'train': return false;
@@ -2449,7 +2410,7 @@ function pageActions(): CtxItem[] {
       b.innerHTML = '<div data-played></div>';
       void playedInto(b.firstElementChild as HTMLElement, id);
     },
-    sources: () => bronnenPanel(), fill: () => fillStart(), lyrics: importLyrics, kant: kantPickSection,
+    sources: () => bronnenPanel(), lyrics: importLyrics,
     ink: () => $('pInk').click(), practice: () => $('sPractice').click(), train: () => $('sTrain').click(),
     learn: () => assignHere(id), tune: () => openTuner(song.meta.tuning || '', song.title),
     talk: () => $('sTalk').click(), merge: () => pickMerge(id), versions: versionsPanel,
@@ -2835,8 +2796,9 @@ export function chunkMisfit(): string | undefined {
 export function regroupChunks() { if (chunkMode() !== 'lead') return; leadChunks(curView(), true); stageRender(); stageMoved(false) }
 /** Leader: the session's screens changed; before the first turn of a song the breaks follow them. */
 /** Samen role changed (started, took over, followed, stopped): Podium switches between chunks and its own pages. */
-export function stageRoleChanged() { if ($('stage').hidden) return; roleRender = true; try { stageRender() } finally { roleRender = false } }
+export function stageRoleChanged() { if ($('stage').hidden) { clearSight(); updateSight(); return } roleRender = true; try { stageRender() } finally { roleRender = false } }
 export function screensChanged() {
+  if ($('stage').hidden) { updateSight(); return }
   if (chunkMode() === 'lead') updateSight();
   if (chunkMode() !== 'lead' || !chunkSet || chunkSet.turned) return;
   const sizes = leaderScreens().map(sizeKey).sort().join('|');
@@ -3187,14 +3149,60 @@ function showStagePage() {
 let sightTimer = 0;
 function updateSight() {
   const st = $('stage');
-  if (chunkMode() === 'follow') { reportScreen(); return }
-  if (chunkMode() !== 'lead' || sightTimer) return;
+  const role = st.hidden ? samenRole() : chunkMode();
+  if (role === 'follow') { reportScreen(); return }
+  if (role !== 'lead' || sightTimer) return;
   sightTimer = window.setTimeout(() => {
     sightTimer = 0;
+    if (st.hidden) {
+      showSight($('pages'), samenRole() === 'lead' && $('vSongs').classList.contains('active') ? sharedViews() : undefined);
+      return;
+    }
     if (chunkMode() !== 'lead') return;
     if (st.classList.contains('moving')) { clearSight(); updateSight(); return }
     showSight(st, sharedViews());
   }, 50);
+}
+// A drawing cue points to a line, never a pixel or a leader's page
+// number. Keep the follower's own columns, zoom and reading mode.
+export function lookAtInk(unit: number) {
+  if (!Number.isInteger(unit) || unit < 0 || unit > 9999 || samenRole() !== 'follow') return;
+  const st = $('stage'), root = st.hidden ? $('pages') : st;
+  const find = () => {
+    const rows = [...root.querySelectorAll<HTMLElement>(`[data-unit="${unit}"]`)];
+    return rows.find(r => !r.closest('[hidden]')) ?? rows[0];
+  };
+  let row = find();
+  if (!row) return;
+  if (st.hidden && root.querySelector('.pnav')) {
+    const page = [...root.children].indexOf(row.closest('.pw')!);
+    if (page >= 0 && prevPage !== page) {
+      prevPage = page; render();
+      row = find();
+      if (!row) return;
+    }
+  } else if (!st.hidden && !scrolling) {
+    const to = Number(row.closest<HTMLElement>('.ak-page[data-page]')?.dataset.page) - 1;
+    if (to >= 0 && to < stagePages && to !== stagePage) {
+      if (chunkMode() === 'follow' && chunkSet) {
+        localTurn = to === screenAt(chunkScr, chunkCur) ? undefined :
+          { song: chunkSet.song, leader: chunkSet.chunks[chunkCur][0], row: unit };
+      }
+      remoteTurn = true;
+      try { turnTo(to) } finally { remoteTurn = false }
+    }
+  }
+  for (const box of [row.closest<HTMLElement>('.ak-cb'), root]) {
+    if (!box) continue;
+    const r = row.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if (box.scrollHeight > box.clientHeight) box.scrollTop += r.top + r.height / 2 - b.top - b.height / 2;
+    if (st.hidden && (r.left < b.left || r.right > b.right)) box.scrollLeft += r.left - b.left - 12;
+  }
+  const mark = row;
+  mark.dataset.inkLook = '1';
+  const flash = mark.animate([{backgroundColor:'#f5c40088'}, {backgroundColor:'transparent'}], 4200);
+  flash.onfinish = () => { delete mark.dataset.inkLook };
+  reportScreen();
 }
 export function visibleUnits() {
   const st = $('stage');
@@ -3924,12 +3932,10 @@ function bind() {
     }
     else toast('Status opslaan lukte niet.', 5000, 'shake');
   };
-  src().addEventListener('selectionchange', transposeScope);
-  document.addEventListener('selectionchange', transposeScope);
   $('sDn').onmousedown = $('sUp').onmousedown = e => e.preventDefault();
-  // A selection in the editor transposes those lines (the text changes); otherwise ± is my own view (Bekijken).
-  $('sDn').onclick = () => hasSelectedLines() ? transposeSelection(-1) : viewStep(-1);
-  $('sUp').onclick = () => hasSelectedLines() ? transposeSelection(1) : viewStep(1);
+  // The header always changes my view. Selected rows use Transponeren hier and its preview.
+  $('sDn').onclick = () => viewStep(-1);
+  $('sUp').onclick = () => viewStep(1);
   $('sMineX').onclick = () => setMine({ semis: 0, capo: null });
   $('sApply').onclick = () => void tryStart();
   $('tryBack').onclick = tryEnd;
@@ -3962,7 +3968,7 @@ function bind() {
   let sheetItems: (t: HTMLElement, at: { x: number; y: number }) => CtxItem[] = () => [];
   let sheetEdit: (next: string) => void = next => applySource(next);
   // Kanttekeningen (kantbar.ts): "+ Kanttekening" in the margin, the section menu, a line's
-  // menu, Liedacties → Voorbereiden, or a tap on one. They write the band's text even in a
+  // menu or a tap on one. They write the band's text even in a
   // transposed, capo or notation view: a note never touches chords or lyrics.
   const canFix=()=>!kantLock()&&!followedPane&&!conflict&&edHost.editable()&&!document.body.matches('.inking,.tooling');
   const kant = bindKant({ text: () => src().value, edit: next => sheetEdit(next), lock: kantLock, box: $('pages'),
@@ -3981,7 +3987,6 @@ function bind() {
       }});
     },
   });
-  kantStart = row => { if (row === undefined) kantPickSection(); else kant.start(row) };
   const kantRow = (t: HTMLElement): number | undefined => {
     const el = t.closest<HTMLElement>('.ak-b > div');
     if (!el) return undefined;
@@ -4146,6 +4151,10 @@ function bind() {
     const sh = t.closest<HTMLElement>('#pages .ak-sh[data-hr]');
     // An editing tool (body.tooling) takes a header tap as its target: no panel then.
     if (!sh || kant.open || e.defaultPrevented || document.body.classList.contains('inking') || document.body.classList.contains('tooling')) return;
+    if (trying?.fill && !trying.fill.isTool()) {
+      trying.fill.sectionAt(+sh.dataset.hr!);
+      return;
+    }
     headerPanel(sh,{x:e.clientX,y:e.clientY},true);
   });
   on('route', closeSecBar);
@@ -4383,7 +4392,7 @@ function bind() {
   for(const event of ['touchmove','wheel'])$('pages').addEventListener(event,()=>{
     if($('stage').hidden && !$('pages').querySelector('.pnav'))stageMoved();
   },{passive:true});
-  $('pages').addEventListener('scroll',()=>{if($('stage').hidden){ stageMoved(false); reportScreen() }},{passive:true});
+  $('pages').addEventListener('scroll',()=>{if($('stage').hidden){ stageMoved(false); updateSight() }},{passive:true});
   // Wheel / swipe over the preview flips screens too.
   let wheelT = 0;
   $('pages').addEventListener('wheel', e => {

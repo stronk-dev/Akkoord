@@ -37,6 +37,8 @@ import (
 
 func (s *server) publicReleaseRoutes(mux *http.ServeMux, lim *rateLimit) {
 	s.publicCardRoutes(mux, lim)
+	mux.HandleFunc("GET /luisteren", lim.wrap(s.pubDiscover))
+	mux.HandleFunc("GET /luisteren/feed.rss", lim.wrap(s.pubDiscover))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}", lim.wrap(s.pubReleasePage))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/audio", lim.wrap(s.pubReleaseAudio))
 	mux.HandleFunc("GET /p/{slug}/r/{rid}/download", lim.wrap(s.pubReleaseDownload))
@@ -52,7 +54,7 @@ const feedURLLife = 7 * 24 * time.Hour
 // publicRelease: release id of band ws when it is public now.
 func (s *server) publicRelease(ctx context.Context, ws, id int64) (releaseCtx, bool) {
 	x, err := s.st.ReleaseByID(ctx, id)
-	if err != nil || x.Band != ws {
+	if err != nil || x.Band != ws || x.ReleaseAt != 0 {
 		return releaseCtx{}, false
 	}
 	c := releaseCtx{x: x}
@@ -251,16 +253,7 @@ func (s *server) releasePublicView(r *http.Request, c releaseCtx, name, slug str
 			v.Download = s.relURL(slug, owner, c.x.ID, "d")
 		}
 	}
-	switch c.x.Cover {
-	case "image":
-		if c.x.CoverV > 0 {
-			v.Cover = path + "/cover?v=" + strconv.FormatInt(c.x.CoverV, 10)
-		}
-	case "logo":
-		if _, _, lv, err := s.st.BandLogo(ctx, c.x.Band); err == nil {
-			v.Cover = path + "/cover?v=" + strconv.FormatInt(lv, 10)
-		}
-	}
+	v.Cover = s.publicReleaseCoverPath(ctx, c, path)
 	v.Image = base + "/brand/icon-512.png"
 	if v.Cover != "" {
 		v.Image = base + v.Cover
@@ -277,8 +270,22 @@ func (s *server) releasePublicView(r *http.Request, c releaseCtx, name, slug str
 	return v
 }
 
+func (s *server) publicReleaseCoverPath(ctx context.Context, c releaseCtx, path string) string {
+	switch c.x.Cover {
+	case "image":
+		if c.x.CoverV > 0 {
+			return path + "/cover?v=" + strconv.FormatInt(c.x.CoverV, 10)
+		}
+	case "logo":
+		if _, _, lv, err := s.st.BandLogo(ctx, c.x.Band); err == nil {
+			return path + "/cover?v=" + strconv.FormatInt(lv, 10)
+		}
+	}
+	return ""
+}
+
 // publicCSP: the public pages' policy (§6.6), with frame-ancestors chosen
-// per page. Only the notice form posts (to itself).
+// per page. The notice form posts to itself and discovery filters use GET.
 func publicCSP(ancestors string) string {
 	return "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors " + ancestors
 }

@@ -51,7 +51,7 @@ test('Liedacties leaves out what the song page shows elsewhere; lid-only items f
   const g = songGroups('page', { lid: false, plays: playsFrom([]), status: 'klaar', has: id => id !== 'train' });
   assert.deepEqual(ids(g), [
     'play: setlist print played',
-    'prepare: sources fill kant ink lyrics',
+    'prepare: sources ink lyrics',
     'practise: practice tune',
     'together: talk merge',
     'versions: versions',
@@ -73,7 +73,7 @@ test('visible toolbar actions stay out of the song menu', () => {
     const groups = songGroups('page', { lid: true, plays: playsFrom(['zang']), has: id => !['print','train','practice'].includes(id) && (phone || id!=='talk') });
     const all = groups.flatMap(g => [...g.acts, ...g.more].map(a => a.id));
     assert.equal(all.length, new Set(all).size);
-    for (const id of ['edit','along','stage','roles']) assert.equal(all.includes(id), false);
+    for (const id of ['edit','along','stage','roles','fill','kant']) assert.equal(all.includes(id), false);
     assert.equal(all.includes('talk'), phone);
     for (const id of ['print','train','practice']) assert.ok(!all.includes(id));
     assert.equal(all.at(-1), 'del');

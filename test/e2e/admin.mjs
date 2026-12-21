@@ -78,7 +78,7 @@ try {
   const journey = (id) => `const j=document.querySelector('#admSetup [data-journey=${id}]');return j&&{state:j.dataset.state,text:j.textContent,action:j.querySelector('[data-setup-action]')?.getAttribute('href'),label:j.querySelector('[data-setup-action]')?.textContent.trim()}`;
   // "Vraagt de server iets van mij?" comes first; the one-off setup checklist below it.
   check(await A.until(`const s=document.getElementById('admSetup'),first=document.querySelector('#admDashboard>*');
-    return s&&first?.id==='admAttention'&&(first.compareDocumentPosition(s)&Node.DOCUMENT_POSITION_FOLLOWING)&&[...s.querySelectorAll('[data-journey]')].map(j=>j.dataset.journey).join()==='liedjes,akkoorden,meldingen,email,opnames,publiek,partijen'&&s.querySelector('details').open`),'Beheer opens with the attention list, then Server inrichten: seven journeys, open while something is missing');
+    return s&&first?.id==='admAttention'&&(first.compareDocumentPosition(s)&Node.DOCUMENT_POSITION_FOLLOWING)&&[...s.querySelectorAll('[data-journey]')].map(j=>j.dataset.journey).join()==='liedjes,akkoorden,meldingen,email,video,opnames,publiek,partijen'&&s.querySelector('details').open`),'Beheer opens with the attention list, then Server inrichten: eight journeys, open while something is missing');
   // No backup set up is an action, never "Alles in orde" (C2).
   check(await A.until(`const a=document.querySelector('#admAttention');return a&&a.querySelector('[data-attn=backup_none]')?.textContent.includes('Geen back-up ingesteld')&&a.querySelector('h3').textContent.includes('Vraagt aandacht')`),
     'fresh server: Geen back-up ingesteld is in the attention list', await A.ev(`return document.querySelector('#admAttention')?.textContent.replace(/\\s+/g,' ')`));
@@ -730,7 +730,7 @@ try {
       ['geschiedenis','moderatie&view=geschiedenis','#admModLog'],['machines','machines','#admMachineCards [data-machine=app]'],['bewaken','bewaken','#admHealth'],['taken','bewaken&view=taken','#admJobs [data-refresh]'],
       ['liedjes','inrichten','#admDiscovery form'],['spotify','inrichten&view=spotify','#admSpotify [data-spa-toggle]'],
       ['partijen','inrichten&view=partijen','#admPartPolicy form'],['meldingen','inrichten&view=meldingen','#admPushBox'],
-      ['mail','inrichten&view=email','#admMailBox form'],['agenda','publiek&view=agenda','#admAgendaBox'],['covers','publiek&view=covers','#admCoversBox'],
+      ['mail','inrichten&view=email','#admMailBox form'],['agenda','publiek&view=agenda','#admAgendaBox'],['luisteren','publiek&view=luisteren','#admDiscoverBox'],['covers','publiek&view=covers','#admCoversBox'],
       ['publiek','publiek','#admAbout'],['beleid','publiek&view=beleid','[data-policy=privacy]'],
       ['logboek','logboek','#admLog']]) {
       await A.go('/beheer?tab='+query);

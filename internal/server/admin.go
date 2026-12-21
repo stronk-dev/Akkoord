@@ -55,6 +55,7 @@ import (
 //	POST   /api/account/admin-offer  {accept}  the first lid of a fresh server, once
 
 var adminRoutes = []string{
+	"PUT /api/admin/secret-links",
 	"GET /api/admin/catalogue", "PUT /api/admin/catalogue", "POST /api/admin/catalogue/refresh",
 	"POST /api/admin/catalogue/location", "POST /api/admin/catalogue/check", "POST /api/admin/catalogue/remove-local", "POST /api/admin/catalogue/retry", // cataloguework.go
 	"GET /api/admin/song-lookup", "PUT /api/admin/song-lookup", "POST /api/admin/network-check", // netcheck.go
@@ -77,8 +78,9 @@ var adminRoutes = []string{
 	"PUT /api/admin/accounts/{id}/mediator", // mediation.go
 	"POST /api/admin/accounts/{id}/delete",  // next of kin (memoriam.go)
 	"POST /api/admin/accounts/{id}/delete-inactive",
-	"PUT /api/admin/push",          // push.go
-	"PUT /api/admin/public-agenda", // publicagenda.go
+	"PUT /api/admin/push",            // push.go
+	"PUT /api/admin/public-discover", // publicdiscover.go
+	"PUT /api/admin/public-agenda",   // publicagenda.go
 	// shutdown.go
 	"GET /api/admin/lifecycle", "PUT /api/admin/shutdown", "DELETE /api/admin/shutdown", "GET /api/admin/settings-export", "POST /api/admin/handover",
 	// machines.go
@@ -87,6 +89,7 @@ var adminRoutes = []string{
 	// backup.go
 	"GET /api/admin/backups", "POST /api/admin/backups/run", "POST /api/admin/backups/drill", "PUT /api/admin/backups/policy",
 
+	"GET /api/admin/frameworks", "POST /api/admin/frameworks",
 	// mail.go
 	"GET /api/admin/mail", "PUT /api/admin/mail", "POST /api/admin/mail/test",
 	"POST /api/admin/mail/domain", // mail_domain.go
@@ -125,9 +128,11 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 		// Data rights and operator pages (datarights.go).
 		"GET /api/admin/problems": s.adminProblems, "PUT /api/admin/problems/{id}": s.adminProblem,
 		"GET /api/admin/policies": s.adminPolicies, "PUT /api/admin/policies/{key}": s.adminPolicy, "GET /api/admin/health": s.adminHealth,
-		"PUT /api/admin/push":           s.adminPush,          // browser notifications (push.go)
-		"PUT /api/admin/public-agenda":  s.adminPublicAgenda,  // the public agenda (publicagenda.go)
-		"PUT /api/admin/release-covers": s.adminReleaseCovers, // Covers uitbrengen binnen de server (releases.go)
+		"PUT /api/admin/push":            s.adminPush, // browser notifications (push.go)
+		"PUT /api/admin/public-discover": s.adminPublicDiscover,
+		"PUT /api/admin/public-agenda":   s.adminPublicAgenda,  // the public agenda (publicagenda.go)
+		"PUT /api/admin/release-covers":  s.adminReleaseCovers, // Covers uitbrengen binnen de server (releases.go)
+		"PUT /api/admin/secret-links":    s.adminSecretCaps,
 		// Enrolled machines (machines.go).
 		"GET /api/admin/machines": s.adminMachines, "GET /api/admin/machines/overview": s.adminMachinesOverview, "POST /api/admin/machines/codes": s.adminMachineCode, "POST /api/admin/machines/{id}/revoke": s.adminRevokeMachine,
 		"GET /api/admin/video-placement": s.adminVideoPlacement, "PUT /api/admin/video-placement": s.adminVideoPlacement,
@@ -136,6 +141,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	// Database backups on a machine (backup.go).
 	h["GET /api/admin/backups"], h["POST /api/admin/backups/run"] = s.adminBackups, s.adminBackupRun
 	h["POST /api/admin/backups/drill"], h["PUT /api/admin/backups/policy"] = s.adminBackupDrill, s.adminBackupPolicy
+	h["GET /api/admin/frameworks"], h["POST /api/admin/frameworks"] = s.adminFrameworks, s.adminFrameworks
 	// E-mail: the relay and its uses (mail.go).
 	h["GET /api/admin/mail"], h["PUT /api/admin/mail"], h["POST /api/admin/mail/test"] = s.adminMail, s.adminMail, s.adminMailTest
 	h["POST /api/admin/mail/domain"], h["GET /api/admin/mail/preview"] = s.adminMailDomain, s.adminMailPreview
@@ -211,10 +217,16 @@ func (s *server) actor(r *http.Request) store.Actor {
 
 // adminChanged: the other admins' open /beheer pages refresh.
 func (s *server) adminChanged() {
+	s.adminViewChanged()
+	s.opsKick() // a request or a report came in, or one was handled
+}
+
+// A connector change only refreshes the admin views. It has no effect on
+// the request/report notices and should not start a whole operator sweep.
+func (s *server) adminViewChanged() {
 	for _, id := range s.st.Admins(contextBG()) {
 		s.hub.publishAccount(id, liveEvent{Type: "changed", Topic: "admin"})
 	}
-	s.opsKick() // a request or a report came in, or one was handled: the notices follow
 }
 
 func adminErr(w http.ResponseWriter, err error) {

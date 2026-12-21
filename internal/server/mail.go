@@ -51,22 +51,23 @@ const (
 
 // mailSettings: the relay and the uses (server_settings "mail_relay").
 type mailSettings struct {
-	Rev       int64  `json:"rev"`
-	Host      string `json:"host"`
-	Port      int    `json:"port"`
-	Mode      string `json:"mode"`
-	User      string `json:"user"`
-	Password  string `json:"password"`
-	From      string `json:"from"`
-	FromName  string `json:"from_name"`
-	Notices   bool   `json:"notices"`
-	Digest    bool   `json:"digest"`
-	Recovery  bool   `json:"recovery"`
-	Hourly    int    `json:"hourly"`
-	Daily     int    `json:"daily"`
-	TestAt    int64  `json:"test_at"`
-	TestOK    bool   `json:"test_ok"`
-	TestClass string `json:"test_class"`
+	Rev        int64  `json:"rev"`
+	Host       string `json:"host"`
+	Port       int    `json:"port"`
+	Mode       string `json:"mode"`
+	User       string `json:"user"`
+	Password   string `json:"password"`
+	From       string `json:"from"`
+	FromName   string `json:"from_name"`
+	Notices    bool   `json:"notices"`
+	Organisers bool   `json:"organisers"`
+	Digest     bool   `json:"digest"`
+	Recovery   bool   `json:"recovery"`
+	Hourly     int    `json:"hourly"`
+	Daily      int    `json:"daily"`
+	TestAt     int64  `json:"test_at"`
+	TestOK     bool   `json:"test_ok"`
+	TestClass  string `json:"test_class"`
 	// The address people use, remembered from the admin's page when the
 	// server has no -public-url: links in mail need it.
 	Origin string `json:"origin"`
@@ -236,7 +237,7 @@ func (m *mailer) ready(ctx context.Context) (mailSettings, bool) {
 // use: is this use (notices, digest, recovery) on?
 func (m *mailer) use(ctx context.Context, which string) bool {
 	st, ok := m.ready(ctx)
-	return ok && map[string]bool{"notices": st.Notices, "digest": st.Digest, "recovery": st.Recovery}[which]
+	return ok && map[string]bool{"notices": st.Notices, "organisers": st.Organisers, "digest": st.Digest, "recovery": st.Recovery}[which]
 }
 
 // origin: the address in links.

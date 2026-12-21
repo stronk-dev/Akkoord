@@ -122,7 +122,7 @@ const JOBS = {
   // A band's channel (posts.go): band 1 posts and moderates, band 2 replies.
   kanaal:         { est: 25, setup: c => [c.newBand('Kanaalband'), c.direct(1), c.newBand('Buurband')] },
   // A public release, its feed and embed, and Melden without an account (Anna becomes admin by the CLI).
-  luisteren:      { est: 44, setup: c => [c.newBand('Nachtegaal'), c.direct(1), c.direct(1), c.newBand('Anders')] },
+  luisteren:      { est: 44, setup: c => [c.newBand('Nachtegaal'), c.direct(1), c.direct(1), c.newBand('Anders'), c.bin, c.db] },
   muzikantpagina: { est: 28, setup: c => [c.newBand('Lucht'), c.newBand('Polder')] },
   publicrelease:  { est: 45, setup: c => [c.newBand('Openband'), c.bin, c.db] },
   // The gone page and old links without a band (UX §4an): Anna in both bands, Xander only in Wolven.
@@ -201,6 +201,7 @@ const JOBS = {
   // A real `akkoord machine -store` holds database backups (M04).
   backups:        { est: 25, server: c => ['-machines-listen', '127.0.0.1:' + (+new URL(c.base).port + 3)], setup: c => [c.newBand('Back-upband'), c.bin, c.db] },
   // A member's own Spotify against the in-process stand-in (Spotify's consent page, token endpoint, Web API).
+  frameworksadmin: { est: 18, server: ['-fake-frameworks'], setup: c => [c.newBand('De Poolster'), c.bin, c.db] },
   spotify:        { est: 25, server: ['-fake-spotify'], setup: c => [c.newBand('Spotifyband'), c.bin, c.db] },
   // A stand-in storage worker that offers the catalogue, synthetic downloads.
   catworker:      { est: 30, server: ['-fake-catalogue-worker'], setup: c => [c.newBand('Zoekband'), c.bin, c.db] },
