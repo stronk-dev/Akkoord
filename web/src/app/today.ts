@@ -254,14 +254,17 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     case 'todo': return L('jdTodo', tr('firstday.todo'), todoGroups(d.rows as Todo[], band()));
     case 'account': return L('jdAccount', tr('firstday.forYou'), [{ rows: d.rows as Todo[] }]);
     case 'chat': {
-      const rows = (d.rows ?? []) as Todo[], ch = d.channel as Start['channel'], [p, p2] = (d.previews ?? []) as Chat[];
-      const n = rows.reduce((k, r) => k + (+(/^\d+/.exec(r.title)?.[0] ?? 0)), 0) + (ch?.count ?? 0);
-      const channel = ch?.count ? row({ icon: 'chat', title: tr('firstday.fans') + ' · ' + tn('firstday.news', ch.count), hint: s.bands.length > 1 ? ch.band : '', href: ch.href, data: { channel: ch.slug } }) : '';
+      const rows = (d.rows ?? []) as Todo[], [p,p2] = (d.previews ?? []) as Chat[];
+      const sender = (x: Chat) => [x.by, x.title, s.bands.length > 1 && x.band].filter(Boolean).join(' · ');
+      const fans = (d.fans ?? []) as Chat[];
+      const links = [...rows.map(todoRow), ...fans.map(ch => row({ icon:'chat', title:tr('firstday.fans') + ' · ' + tn('firstday.news', ch.unread),
+        hint:s.bands.length>1 ? ch.band : '', href:ch.href, data:{channel:ch.slug} }))];
+      const extra = links.length > 4 ? `<details><summary>${tr('firstday.showAll')} · ${links.length}</summary>${links.slice(3).join('')}</details>` : '';
       return T({
-        id: 'jdChat', title: p ? `${p.title}${s.bands.length > 1 ? ' · ' + p.band : ''}` : tr('firstday.channel'), value: p?.by || (n ? tn('firstday.news', n) : tr('firstday.channel')),
-        extra: (p?.line ? `<p class="tquote">“${esc(p.line)}”</p>` : '') + `<div class="trows">${rows.map(todoRow).join('')}${channel}</div>`,
-        back: p2?.line ? { q: `${p2.title}${p2.by ? ' · ' + p2.by : ''}`, v: '“' + p2.line + '”' } : undefined,
-        // Who wrote to me: the tile shows what is new, the inbox (its home, UX §4ad) everything.
+        id: 'jdChat', title: tr('firstday.whoWrote'), value: tn('firstday.news', d.count),
+        extra: (p ? `<p class="tquote"><b>${esc(sender(p))}</b>${p.line ? ' · “' + esc(p.line) + '”' : ''}</p>` : '') +
+          `<div class="trows">${links.slice(0,extra ? 3 : links.length).join('')}${extra}</div>`,
+        back: p2?.line ? { q: sender(p2), v: '“' + p2.line + '”' } : undefined,
         more: { href: '/overleg/inbox', label: tr('firstday.talk') },
       });
     }

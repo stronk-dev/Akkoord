@@ -78,7 +78,7 @@ try {
     await B.go('/');
     check(await ready(B), `lid ${w}: / opens Vandaag`);
     const row = await B.until(`const r=[...document.querySelectorAll('#jdChat .trow[data-kind=chat]')][0];if(!r)return false;const b=r.getBoundingClientRect();return {text:r.textContent,href:r.getAttribute('href'),fits:b.width>0&&b.right<=innerWidth+1}`);
-    check(row && row.text.includes('3 nieuwe berichten in Algemeen') && row.href.endsWith(`/overleg/${alg}`) && row.fits, `lid ${w}: Te doen has “3 nieuwe berichten in Algemeen”`, row);
+    check(row && row.text.includes('3 nieuwe berichten in Algemeen') && row.href.endsWith(`/overleg/${alg}`) && row.fits, `lid ${w}: Wie schreef me has “3 nieuwe berichten in Algemeen”`, row);
     await shot(B, `vandaag-chat-${w}`);
   }
   // 390: one tap from the start page.

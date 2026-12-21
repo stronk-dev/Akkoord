@@ -33,7 +33,7 @@ type startView struct {
 			Done  bool
 		}
 	}
-	Gigs     []struct {
+	Gigs []struct {
 		Slug, Band, Day, Place string
 		ID                     int64
 		Songs                  int
@@ -366,6 +366,29 @@ func TestStartMediatorLine(t *testing.T) {
 	}
 }
 
+type startMessages struct {
+	Count    int
+	Rows     []startTodo
+	Previews []startChat
+}
+
+func (v startView) messages(t *testing.T) (m startMessages) {
+	t.Helper()
+	for _, row := range v.Todo {
+		if row.Kind == "chat" || row.Kind == "gesprek" {
+			t.Fatalf("message inflates the task count: %+v", row)
+		}
+	}
+	for _, w := range v.Widgets {
+		if w.ID == "chat" {
+			if err := json.Unmarshal(w.Data, &m); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return m
+}
+
 // Unread chat on the start page (U50): one row per channel with something
 // new, naming the count and the channel, opening that channel.
 func TestStartChatRow(t *testing.T) {
@@ -390,31 +413,17 @@ func TestStartChatRow(t *testing.T) {
 	if algemeen == 0 {
 		t.Fatalf("no Algemeen in %+v", chans)
 	}
-	if v, raw := startOf(t, anna, slug); strings.Contains(strings.Join(v.kinds(slug), ","), "chat") {
+	if v, raw := startOf(t, anna, slug); v.messages(t).Count != 0 {
 		t.Fatalf("chat row before any message: %s", raw)
 	}
 	for _, text := range []string{"Zaterdag om acht?", "Ik neem de kabels mee", "Wie heeft de setlijst?"} {
 		want(t, bram.do("POST", "/api/convs/"+itoa(algemeen)+"/messages", map[string]any{"text": text}, nil), 201)
 	}
 	v, raw := startOf(t, anna, slug)
-	var row *struct{ Title, Href string }
-	for _, r := range v.Todo {
-		if r.Kind == "chat" && r.Group == slug {
-			row = &struct{ Title, Href string }{r.Title, r.Href}
-		}
-	}
-	if row == nil || row.Title != "3 nieuwe berichten in Algemeen" || row.Href != "/overleg/"+itoa(algemeen) {
-		t.Fatalf("chat row = %+v in %s", row, raw)
-	}
-	// Kanaal (UX §4af): the sender and the first line of the latest unread
-	// message, signed in and behind the channel's own gate; nothing older.
-	var chat struct {
-		Previews []struct{ By, Line, Title string }
-	}
-	for _, w := range v.Widgets {
-		if w.ID == "chat" {
-			json.Unmarshal(w.Data, &chat)
-		}
+	chat := v.messages(t)
+	if len(chat.Rows) != 1 || chat.Count != 3 || chat.Rows[0].Group != slug ||
+		chat.Rows[0].Title != "3 nieuwe berichten in Algemeen" || chat.Rows[0].Href != "/overleg/"+itoa(algemeen) {
+		t.Fatalf("chat row = %+v in %s", chat, raw)
 	}
 	if len(chat.Previews) != 1 {
 		t.Fatalf("chat previews = %s", raw)
@@ -423,30 +432,30 @@ func TestStartChatRow(t *testing.T) {
 		t.Fatalf("chat preview = %+v in %s", p, raw)
 	}
 	// The writer has nothing unread; reading clears the row.
-	if b, raw := startOf(t, bram, slug); strings.Contains(strings.Join(b.kinds(slug), ","), "chat") {
+	if b, raw := startOf(t, bram, slug); b.messages(t).Count != 0 {
 		t.Fatalf("writer got a chat row: %s", raw)
 	}
 	want(t, anna.do("POST", "/api/convs/"+itoa(algemeen)+"/seen", nil, nil), 204)
-	if v, raw := startOf(t, anna, slug); strings.Contains(strings.Join(v.kinds(slug), ","), "chat") {
+	if v, raw := startOf(t, anna, slug); v.messages(t).Count != 0 {
 		t.Fatalf("chat row after reading: %s", raw)
 	}
 }
 
-func TestChatTodos(t *testing.T) {
+func TestChatRows(t *testing.T) {
 	cs := []startChan{
 		{ID: 1, Kind: "channel", Title: "Algemeen", Unread: 1, LastAt: 10},
 		{ID: 2, Kind: "channel", Title: "Kroeg", Unread: 4, LastAt: 30},
 		{ID: 3, Kind: "channel", Title: "Oud", Unread: 2, Archived: 5, LastAt: 40},
 		{ID: 4, Kind: "topic", Title: "Intro", Unread: 2, LastAt: 50},
 	}
-	got := chatTodos(cs)
+	got := chatRows(cs)
 	if len(got) != 2 || got[0].Title != "4 nieuwe berichten in Kroeg" || got[1].Title != "1 nieuw bericht in Algemeen" || got[1].Href != "/overleg/1" {
 		t.Fatalf("rows = %+v", got)
 	}
 	for i := int64(5); i < 9; i++ {
 		cs = append(cs, startChan{ID: i, Kind: "channel", Title: "K", Unread: 1, LastAt: i})
 	}
-	got = chatTodos(cs)
+	got = chatRows(cs)
 	if len(got) != 3 || got[2].Title != "4 andere kanalen met nieuwe berichten" || got[2].Href != "/overleg/inbox?groep=Ongelezen" {
 		t.Fatalf("folded rows = %+v", got)
 	}
