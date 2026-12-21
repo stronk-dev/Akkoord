@@ -1,7 +1,7 @@
 import { t as tx, locale } from './i18n.ts';
 // Both sides of the Gids work on the same visible results as their map.
 // Only an explicit label on a musician's card counts, never private matching.
-import { showInst } from './instpick.ts';
+import { storedInstrument } from './instpick.ts';
 import { esc, settings, setSetting } from './core.ts';
 import { viewSwitch, type Located } from './regionmap.ts';
 
@@ -13,7 +13,7 @@ export function guide<T extends Entry>(box: HTMLElement, list: HTMLElement, entr
   const regions = new Map<string, string>(), instruments = new Map<string, string>();
   for (const e of entries) {
     if (e.region) regions.set(e.region, e.region_name || e.region);
-    for (const i of e.instruments ?? []) instruments.set(i.toLowerCase(), showInst(i));
+    for (const i of e.instruments ?? []) instruments.set(i.toLowerCase(), storedInstrument(i));
   }
   const options = (values: Map<string, string>) => [...values].sort((a,b) => a[1].localeCompare(b[1], locale()))
     .map(([key, name]) => `<option value="${esc(key)}">${esc(name)}</option>`).join('');
