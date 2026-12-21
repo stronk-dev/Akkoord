@@ -153,6 +153,7 @@ export async function stagePassage({a,b,add,key,action,status,settled,shots}) {
       await network(false);
       required(await status(b,'Offline'),'offline follower');
       const paused = await at(b);
+      if(!equal(after,paused))trial.jumps.push({from:loc(after),to:loc(paused),reason:'offline pause reflow'});
       await control(a,'Tussendoor');
       required(await a.until("return !!document.querySelector('#tussendoor [data-id]')"),'library');
       await a.type('#tussendoor input','Steigerproef');
@@ -165,6 +166,14 @@ export async function stagePassage({a,b,add,key,action,status,settled,shots}) {
       await control(b,'Weer volgen');
       required(await b.until("return !stageQ.textContent&&stage.textContent.includes('Steigerproef')&&stage.dataset.cur==='0'"),'explicit rejoin outside set');
       start('point during discussion',width);
+      // A song called while the phone was away keeps the leader's breaks.
+      // Count the actual intervention needed to fit that late screen.
+      required(await a.until("return !!document.querySelector('#stageSight')",10000),'late reader registered');
+      if(await b.ev("return !!stage.querySelector('.ak-chunk.over')")) {
+        const old = await b.ev('return stage.dataset.chunks');
+        await control(a,'Stukken opnieuw indelen');
+        required(await b.until(`return stage.dataset.chunks!==${JSON.stringify(old)}&&!stage.querySelector('.ak-chunk.over')`),'regroup for the late phone');
+      }
       const target = await reach(a,47);
       required(await b.until('return stage.dataset.cur==='+JSON.stringify(target.cur)) && await settled(b),'settled before discussion');
       const away = await reach(b,(await at(b)).order[0].includes(47)?94:1);
