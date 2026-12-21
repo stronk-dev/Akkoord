@@ -164,7 +164,7 @@ export async function showOwnRecordings(root: HTMLElement) {
   const o = r.j;
   const picker = !!o.quota;
   root.innerHTML = `<div class="otop"><div>${title}
-      <p class="onote">Je eigen opnames blijven hier als je een band verlaat of je kaart verwijdert.
+      <p class="onote">${uiText('copy.keepAudio')}
         ${picker ? `${uiText('uiIk.opJe')} <a href="/ik/muzikantkaart">${uiText('firstday.musician')}</a> ${uiText('uiIk.kunJeEenVoorbeeldKiezen')}` : ''}</p></div>
       ${o.quota ? `<div><label class="btn sm pri" id="ownAdd">${icon('upload')} ${uiText('uiIk.opnameToevoegen')}<input type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" id="ownFile" aria-label="${uiAttribute('uiIk.opnameToevoegen')}"></label>
       <small id="ownUse" role="status">${uiText('uiIk.uploads')} ${bytes(o.used ?? 0)} ${uiText('uiBeheer.van')} ${bytes(o.quota)}</small></div>` : ''}</div>

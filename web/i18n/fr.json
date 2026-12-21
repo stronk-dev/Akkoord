@@ -5973,7 +5973,7 @@
   "uiOpnames.setlijstVanDeAfspraak": "Setlist de l’événement",
   "uiOpnames.bibliotheekUitklappen": "Élargir la bibliothèque",
   "uiOpnames.bibliotheekTonen": "Afficher la bibliothèque",
-  "uiOpnames.bibliotheekVanOpnames": "Bibliothèque d ' enregistrement",
+  "uiOpnames.bibliotheekVanOpnames": "Bibliothèque des enregistrements",
   "uiOpnames.sluitenEscTerugNaarAlle": "Fermer (Esc): Retour à tous les enregistrements",
   "uiOpnames.terugNaarAlleOpnamesEsc": "Retour à tous les enregistrements (Esc)",
   "uiOpnames.terugNaarDeBibliotheek": "Retour à la bibliothèque",
@@ -10957,7 +10957,7 @@
   "uiIk.geenLuisterversieVoorDeKaart": "Aucune copie d’écoute pour la carte",
   "uiIk.uitbrengen": "Publier…",
   "uiIk.ditLuktNuNietProbeer": "Je ne peux pas faire ça maintenant.",
-  "uiIk.kunJeEenVoorbeeldKiezen": "vous pouvez choisir un exemple et publier vos propres téléchargements.",
+  "uiIk.kunJeEenVoorbeeldKiezen": "tu peux choisir un extrait et publier tes enregistrements.",
   "uiIk.opJe": "Sur ta",
   "uiIk.uploads": "Envois ·",
   "uiIk.opnameToevoegen": "Ajouter un enregistrement",
@@ -11893,5 +11893,7 @@
   "copy.blocked": "Bloqué ?",
   "copy.http": "Erreur HTTP",
   "copy.redirect": "Redirection",
-  "copy.error": "Erreur"
+  "copy.error": "Erreur",
+  "copy.brand": "Akkoord",
+  "copy.keepAudio": "Tes enregistrements restent ici si tu quittes un groupe ou supprimes ta carte."
 }

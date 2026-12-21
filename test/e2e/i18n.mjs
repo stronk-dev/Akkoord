@@ -332,7 +332,8 @@ try {
         // A translated filter must still round-trip the original group
         // parameter. A rendered but empty list would otherwise pass.
         const first = await P.until(`return document.querySelector('#talkIndex a.tkix')?.getAttribute('href')`);
-        check(!!first, `${lang}: the default Inbox includes the band channels at 390`);
+        check(!!first && await P.ev(`return [...document.querySelectorAll('#talkIndex .tkixt > b')].some(b=>b.textContent.trim()==='Algemeen')`),
+          `${lang}: the default Inbox keeps the band's original channel name at 390`);
         for (const [group, key] of [['Ongelezen','talk.unread'], ['Alles','talk.all']]) {
           const button = `#talkIndex button[data-group="${group}"]`;
           const ready = await P.ev(`const b=document.querySelector('${button}'); return b?.offsetWidth>0 && b.textContent===${JSON.stringify(c[key])}`);
@@ -527,7 +528,7 @@ async function measure(page, lang, name, selector) {
       // Band-authored sheet headings and the actual channel names stay
       // identical in every locale. Match only these exact fixture fields.
       const content = el.matches('.ak-sh') && el.textContent.trim()==='Couplet' ||
-        el.matches('#talkIndex .tkixt > b') && el.textContent.trim()==='Aanhang';
+        el.matches('#talkIndex .tkixt > b') && ['Aanhang', 'Algemeen'].includes(el.textContent.trim());
       const add=(kind,s)=>{
         const value=s?.trim().replace(/\\s+/g,' ');
         if(value && /\\p{L}/u.test(value)) fields.push({control:el.id||el.localName,kind,value,fixture:content && kind==='text' || undefined});

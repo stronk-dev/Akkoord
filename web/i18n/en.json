@@ -5925,7 +5925,7 @@
   "uiOpnames.setlijstVanDeAfspraak": "Event setlist",
   "uiOpnames.bibliotheekUitklappen": "Expand Library",
   "uiOpnames.bibliotheekTonen": "Show Library",
-  "uiOpnames.bibliotheekVanOpnames": "Recording Library",
+  "uiOpnames.bibliotheekVanOpnames": "Recording library",
   "uiOpnames.sluitenEscTerugNaarAlle": "Close (Esc): Back to all recordings",
   "uiOpnames.terugNaarAlleOpnamesEsc": "Back to all recordings (Esc)",
   "uiOpnames.terugNaarDeBibliotheek": "Back to the library",
@@ -10901,7 +10901,7 @@
   "uiIk.geenLuisterversieVoorDeKaart": "No listening copy for the card",
   "uiIk.uitbrengen": "Release…",
   "uiIk.ditLuktNuNietProbeer": "I can't do this right now.",
-  "uiIk.kunJeEenVoorbeeldKiezen": "you can choose an example and release your own uploads.",
+  "uiIk.kunJeEenVoorbeeldKiezen": "you can select a sample and publish your own uploads.",
   "uiIk.opJe": "On your",
   "uiIk.uploads": "Uploads ·",
   "uiIk.opnameToevoegen": "Add recording",
@@ -11837,5 +11837,7 @@
   "copy.blocked": "Blocked?",
   "copy.http": "HTTP error",
   "copy.redirect": "Redirect",
-  "copy.error": "Error"
+  "copy.error": "Error",
+  "copy.brand": "Akkoord",
+  "copy.keepAudio": "Your recordings stay here if you leave a band or delete your musician card."
 }
