@@ -6,6 +6,8 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- Song display follows each player’s part, including written wind keys, lyrics only and scale degrees.
+
 - Migrations 0154 and 0155 add Scene event levels and account-owned evenings.
   `POST /api/scene/avonden` creates an evening. Changes, cancellation and calls use
   the organizer account. Existing event URLs, RSVPs and reports carry over.
