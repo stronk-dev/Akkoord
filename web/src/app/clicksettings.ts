@@ -1,10 +1,10 @@
 // Song-wide pattern, stored as ordinary text in the current revision.
-import { esc } from './core.ts';
+import { formDialog, esc } from './core.ts';
 import { accentGroups, parseGroups, parseMeter, readMeter, type Meter } from '../music/beat.ts';
 
 export function choosePattern(name:string, time?:string, tempo?:string):Promise<Meter | null> {
   const meter=parseMeter(time,tempo);
-  const box=document.createElement('dialog');
+  const { dialog: box, show: showForm } = formDialog('ask');
   box.className='dlg'; box.id='clickSettings'; box.setAttribute('aria-labelledby','clickTitle');
   box.innerHTML=`<form method="dialog">
     <h2 id="clickTitle">Klik instellen</h2>
@@ -37,6 +37,6 @@ export function choosePattern(name:string, time?:string, tempo?:string):Promise<
     box.querySelector('button')!.onclick=()=>box.close();
     box.querySelector('form')!.onsubmit=()=>{ result=validate() };
     box.onclose=()=>{ box.remove(); resolve(result) };
-    box.showModal();
+    showForm();
   });
 }

@@ -4,6 +4,7 @@ import { sectionHome } from './sectionlinks.ts';
 import { tabs, views, route, path, link, positive, list, listStyle, type Tab, type Page } from './adminlists.ts';
 import { dashboard, dashboardStyle, count, attentionCount, type Attention } from './admindashboard.ts';
 import { $, api, app, formDialog, esc, on, toast, mascot, arm, modal, nav, copy, type ApiRes } from './core.ts';
+import { t as planText } from './i18n.ts';
 import { icon } from './icons.ts';
 import { row } from './settingsui.ts';
 import { reauth } from './security.ts';
@@ -28,7 +29,7 @@ interface Config { pauses: Record<string, Pause>; access: 'open' | 'allowlist'; 
 type Parts = 'auto'|'request'|'off';
 interface Features { parts: Parts; video:boolean; alignment:boolean; live:boolean }
 interface Ceilings extends Omit<Features,'parts'> { parts:boolean; parts_online:boolean; media:boolean; max_recording_mb:number; max_media_mb:number; media_quota_mb:number }
-interface Plan extends Features { max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number; description?: string; offered?: boolean }
+interface Plan extends Features { rank?: number; max_file_mb:number; rev:number; key: string; label: string; max_members: number; storage_mb: number; media_mb: number; may_invite: boolean; may_public?: boolean; bands: number; description?: string; offered?: boolean }
 interface Overview extends Attention { ceilings: Ceilings; config: Config; plans: Plan[]; open_requests: number; open_problems: number; open_reports: number; held_invites: number; badges: Badge[]; badge_icons: string[]; me: number; admins: number; shutdown?: Shutdown | null }
 interface Snap { id?: number; who?: string; text: string; at?: number; reported?: boolean }
 interface Report { id: number; kind: string; target: number; target_label: string; target_band?: string; reporter: string; category: string; note?: string; snapshot: Snap[]; state: 'open' | 'actioned' | 'dismissed'; decided_by?: string; decided_at?: number; at: number; probation?: boolean; hidden?: boolean; frozen_until?: number; band_state?: string;
@@ -604,7 +605,7 @@ function drawPlans(body:HTMLElement) {
         <button class="sm">Opslaan</button></form>
       <p class="small">Opslag is het totaal van opnames, partijen en media. Nul betekent geen extra limiet van het plan. Limieten en uitgeschakelde functies van de server blijven gelden. Automatische partijen volgen de selectie onder Inrichten → Partijen.
         Bands zien hun plan, de beschrijving en hun gebruik onder Band → Instellingen → Plan en gebruik. Akkoord toont geen prijzen: zet eventuele voorwaarden zelf in de beschrijving.
-        Loopt de einddatum van een band af, dan werkt alles nog tijdens het respijt. Daarna gaat de band terug naar Basis. Er wordt niets verwijderd of op slot gezet.</p>
+        ${esc(planText('plans.order'))}</p>
       ${ov!.ceilings.live?'':'<p class="small" data-live-later>Live via FrameWorks staat uit. Lokale video blijft beschikbaar. Kijk bij <a href="/beheer?tab=inrichten&amp;view=video">Video en live</a> voor de verbinding.</p>'}
       <div class="admtable">${ov!.plans.map(p => planRow(p)).join('')}${planRow({ key: '', label: '', max_members: 0, storage_mb: 0, media_mb: 0, may_invite: true, may_public: true, bands: 0, rev:0, parts:'off', max_file_mb:0, video:false, alignment:false, live:false, description:'', offered:true })}</div></section>`;
   drawPlanRequests(body.querySelector<HTMLElement>('#admPlanReqs')!);
@@ -623,11 +624,19 @@ function drawPlans(body:HTMLElement) {
     ov.plans = r.j.plans;
     if (!body.isConnected) return;
     const add = plans.querySelector<HTMLFormElement>('form[data-plan=""]')!;
+    const sorted = () => {
+      const rows = new Map([...plans.querySelectorAll<HTMLFormElement>('form[data-plan]')].map(row => [row.dataset.plan,row]));
+      for (const p of ov!.plans) {
+        const row = rows.get(p.key);
+        if (row) add.before(row);
+      }
+    };
     const plan = ov.plans.find(p => p.key === f.dataset.plan);
     if (plan) {
       f.insertAdjacentHTML('afterend', planRow(plan));
       bindPlan(f.nextElementSibling as HTMLFormElement);
       f.remove();
+      sorted();
       return;
     }
     if (f === add) add.reset();
@@ -638,6 +647,7 @@ function drawPlans(body:HTMLElement) {
       add.insertAdjacentHTML('beforebegin', planRow(p));
       bindPlan(add.previousElementSibling as HTMLFormElement);
     }
+    sorted();
   }
   function bindPlan(f: HTMLFormElement) {
     const val = (k: string) => (f.elements.namedItem(k) as HTMLInputElement);
@@ -650,7 +660,7 @@ function drawPlans(body:HTMLElement) {
         val('key').focus(); return;
       }
       const r = await adm('PUT', '/api/admin/plans/' + encodeURIComponent(key), {
-        rev: Number(f.dataset.rev), parts:val('parts').value, video:val('video').checked,
+        rev: Number(f.dataset.rev), rank: +val('rank').value, parts:val('parts').value, video:val('video').checked,
         alignment:val('alignment').checked, live:val('live').checked, max_file_mb:+val('max_file_mb').value,
         description:(f.elements.namedItem('description') as HTMLTextAreaElement).value, offered:val('offered').checked,
         label: val('label').value, max_members: +val('max_members').value, storage_mb: +val('storage_mb').value, media_mb: +val('media_mb').value, may_invite: val('may_invite').checked, may_public: val('may_public').checked });
@@ -719,6 +729,7 @@ function planRow(p:Plan) {
       ${p.key?link(p.bands+' band'+(p.bands===1?'':'s'),'bands',{plan:p.key}):''}</div>
     <div class="admplanname">${p.key?'':'<label class="field"><span>Plancode</span><input name="key" maxlength="24" placeholder="bijv. plus" required></label>'}
       <label class="field"><span>Naam</span><input name="label" maxlength="40" value="${esc(p.label)}"></label>
+      <label class="field"><span>${esc(planText('plans.rank'))}</span><input name="rank" type="number" step="1" min="${p.key==='basis'?0:1}" max="1000000000" value="${p.rank??''}" ${p.key==='basis'?'disabled':p.key?'required':''}></label>
       <label class="field"><span>Partijen ${ceiling('parts')?'· '+ceiling('parts'):''}</span><select name="parts">${partsOptions(p.parts)}</select></label></div>
     <div class="admplanfields">
       ${num('max_members','Leden',p.max_members)}${num('storage_mb','Opslag (MB)',p.storage_mb)}
@@ -872,7 +883,7 @@ async function drawBand(body:HTMLElement,id:number) {
         <label class="admswitch"><input type="checkbox" data-allow${b.allowed?' checked':''}> Op toegangslijst</label></div>
       <form class="admrow" id="admUntil"><label class="field"><span>Plan loopt tot en met</span><input type="date" name="until" value="${untilValue(b.plan_until)}"></label>
         <button class="sm" type="submit">Einddatum opslaan</button>${b.plan_until?'<button class="sm" type="button" data-until-clear>Geen einddatum</button>':''}</form>
-      <p class="small">${b.plan_until?`Na ${lastDay(b.plan_until)} werkt alles nog ${ov!.config.plan_grace_days} dagen; daarna gaat de band terug naar Basis. Er wordt niets verwijderd.`:'Geen einddatum: het plan loopt door tot je het wijzigt.'}</p>
+      <p class="small" data-plan-next>${b.plan_until?esc(b.plan==='basis'?planText('plans.ends',{date:lastDay(b.plan_until)}):planText('plans.back',{date:lastDay(b.plan_until+ov!.config.plan_grace_days*86400+1),plan:ov!.plans[Math.max(0,ov!.plans.findIndex(p=>p.key===b.plan)-1)]?.label??''})):'Geen einddatum: het plan loopt door tot je het wijzigt.'}</p>
       <p class="small">${ov!.config.access==='allowlist'?'Alleen bands op de lijst mogen groeien.':'De server staat open. De toegangslijst geldt pas als je die inschakelt.'}
         ${link('Toegang wijzigen','toelaten',{focus:'admAccess'})}</p>
       ${b.invite_review?`<p class="small" data-review>Nieuwe uitnodigingen van deze band wachten op goedkeuring. ${link('Bekijken','toelaten',{view:'uitnodigingen'})} <button class="sm" data-unreview>Weer vrijgeven</button></p>`:''}
@@ -1951,7 +1962,7 @@ function drawPausedBar() {
   if (!el) { el = document.createElement('div'); el.id = 'bandPausedBar'; el.setAttribute('role', 'status'); $('inbox').after(el) }
   el.hidden = false;
   el.dataset.state = p.state;
-  el.innerHTML = `${icon(p.state === 'grace' ? 'warn' : 'lock')}<span>${bandStateText(p)}${p.note && p.reason !== 'shutdown' ? ` Bericht van de beheerder: “${esc(p.note)}”` : ''}</span>`; // shutdown: its notice is in the bar on top (about.ts)
+  el.innerHTML = `${icon(p.state === 'grace' ? 'warn' : 'lock')}<span>${esc(bandStateText(p))}${p.note && p.reason !== 'shutdown' ? ` Bericht van de beheerder: “${esc(p.note)}”` : ''}</span>`; // shutdown: its notice is in the bar on top (about.ts)
 }
 
 // The header button for admins (16 Dec): a lock icon

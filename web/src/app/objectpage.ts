@@ -15,13 +15,36 @@
 // back: the parent page, used when this page was opened from outside the app
 // (a link, a notification, a reload); otherwise back returns where you came from.
 // more: builds the sheet's items when ⋯ is tapped (core.ts CtxItem, with headings
-// for groups); without it there is no ⋯. chip: a small button beside the title
+// for groups). The band search also lives here. chip: a small button beside the title
 // on the same row (a song's status: the loop position, tap to change it).
 // tool: one icon button beside ⋯ for the page's own panel that a person opens
 // on this page itself (a song's Opmaak), so it is not a sheet away.
 // scroll: an inner scroller below the header (a song's sheet) that collapses it too.
 import { esc, menu, nav, type CtxItem } from './core.ts';
 import { icon } from './icons.ts';
+import { t as tr } from './i18n.ts';
+
+// One session across all mounted objects. The session owns behaviour and
+// permissions. On a phone its control needs a visible anchor inside the object.
+type Session = { label: string; resume: boolean; run: (anchor: HTMLElement) => void };
+let session: Session | undefined;
+export function objectSession(next?: Session) {
+  if (next?.label === session?.label && next?.resume === session?.resume) return;
+  session = next;
+  document.querySelectorAll<HTMLButtonElement>('.objhead .objsamen').forEach(paintSession);
+}
+function paintSession(b: HTMLButtonElement) {
+  b.hidden = !session;
+  if (!session) return;
+  b.classList.toggle('resume', session.resume);
+  const title = tr('object.together') + ' · ';
+  b.setAttribute('aria-label', title + session.label);
+  if (!session.resume) b.setAttribute('aria-haspopup', 'menu');
+  else b.removeAttribute('aria-haspopup');
+  b.innerHTML = `<span>${esc(title)}</span>${esc(session.label)}`;
+}
+
+const search = () => document.querySelector<HTMLButtonElement>('#srchBtn:not([hidden])');
 
 export interface ObjectHead {
   back: string; backLabel: string; title: string; sub?: string;
@@ -54,8 +77,11 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
   if (!h) {
     h = document.createElement('header');
     h.className = 'objhead';
-    h.innerHTML = `<a class="objback btn" href=""></a><div class="objt"><div class="objrow"><h2 class="objtitle"></h2><button type="button" class="objchip" data-objchip aria-haspopup="menu" hidden></button></div><p class="objsub small"></p></div><button type="button" class="objtool" hidden></button><button type="button" class="objmore" aria-haspopup="menu" aria-expanded="false">${icon('dots')}</button>`;
+    h.innerHTML = `<a class="objback btn" href=""></a><div class="objt"><div class="objrow"><div class="objidentity"><h2 class="objtitle"></h2><span class="objoffline" role="status" data-i18n="shell.offline">${esc(tr('shell.offline'))}</span><button type="button" class="objsamen" hidden></button></div><button type="button" class="objchip" data-objchip aria-haspopup="menu" hidden></button></div><p class="objsub small"></p></div><button type="button" class="objtool" hidden></button><button type="button" class="objmore" aria-haspopup="menu" aria-expanded="false">${icon('dots')}</button>`;
     host.prepend(h);
+    const together = h.querySelector<HTMLButtonElement>('.objsamen')!;
+    together.onclick = () => session?.run(together);
+    paintSession(together);
     const back = h.querySelector<HTMLAnchorElement>('.objback')!;
     back.addEventListener('click', e => {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
@@ -69,7 +95,12 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
     const more = h.querySelector<HTMLButtonElement>('.objmore')!;
     more.addEventListener('click', () => {
       const s = specs.get(h!);
-      const items = s?.more?.() ?? [];
+      const items: CtxItem[] = [...(s?.more?.() ?? [])];
+      const btn = search();
+      if (btn) {
+        if (items.length) items.push('-');
+        items.push({ ...proxyItem(btn, tr('search.label')), action: 'objectSearch' });
+      }
       if (items.length) menu(more, items, s?.moreLabel ?? 'Meer', 'end', { sheet: true });
     });
   }
@@ -102,7 +133,7 @@ export function objectHead(host: HTMLElement, o: ObjectHead): HTMLElement {
   }
   if (o.scroll) follows.set(o.scroll, h);
   const more = h.querySelector<HTMLButtonElement>('.objmore')!;
-  more.hidden = !o.more;
+  more.hidden = !o.more && !search();
   more.setAttribute('aria-label', o.moreLabel ?? 'Meer');
   if (!listening) {
     listening = true;
@@ -149,7 +180,20 @@ const CSS = `
   .objhead .objmore[hidden]{display:none}
   .objt{min-width:0}
   .objrow{display:flex;align-items:center;gap:6px;min-width:0}
-  .objtitle{flex:0 1 auto;min-width:0;font-size:17px;line-height:22px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .objidentity{flex:0 1 auto;min-width:0;position:relative}
+  .objoffline,.objsamen[hidden],body.offline .objsamen{display:none}
+  body.offline .objoffline,.objsamen{display:block;color:var(--ink);font-size:12px;font-weight:600;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .objhead .objsamen{width:100%;border:0;background:none;color:var(--link,var(--ink));min-height:0;padding:0;text-align:left;text-decoration:underline;text-underline-offset:2px}
+  .objsamen::before{content:"";position:absolute;inset:calc(50% - 22px) 0}
+  body.offline .objoffline,.objhead .objsamen.resume{background:#ffe5ad;color:#563610;border-radius:4px;padding-inline:4px}
+  :is(body.offline .objhead,.objhead:has(.objsamen:not([hidden]))) .objsub{display:none}
+  :is(body.offline .objhead,.objhead:has(.objsamen:not([hidden]))) .objidentity{flex:1;container-type:inline-size}
+  @container(max-width:135px){.objsamen span{display:none}}
+  @media(max-width:420px){
+    #vSongs :is(body.offline .objhead,.objhead:has(.objsamen:not([hidden]))) .objchip.stat span{display:none}
+    #vSongs :is(body.offline .objhead,.objhead:has(.objsamen:not([hidden]))) .objchip.stat{min-width:44px;padding-inline:5px}
+  }
+  .objtitle{min-width:0;font-size:17px;line-height:22px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .objchip{flex:none;display:inline-flex;align-items:center;gap:3px;min-height:28px;max-width:52%;padding:0 6px 0 7px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:12.5px;font-weight:600;position:relative}
   .objchip[hidden]{display:none}
   .objchip::before{content:"";position:absolute;inset:-8px -4px}

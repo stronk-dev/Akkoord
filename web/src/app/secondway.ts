@@ -14,7 +14,7 @@
 // password, e-mail link or 12 words, and this account folds into it (both
 // keep everything; the two seats in one band become one). An admin's return
 // code goes here too when signed in.
-import { $, api, app, esc, nav, toast, uid, type Me } from './core.ts';
+import { formDialog, $, api, app, esc, nav, toast, uid, type Me } from './core.ts';
 import { icon } from './icons.ts';
 import { makePasskey, serverPasskeys, when, type Acc, type Recovery } from './security.ts';
 import { getAssertion } from './passkey.ts';
@@ -45,12 +45,12 @@ function style() { if (styled) return; styled = true; const s = document.createE
 function dialog(id: string, title: string, ic: string, body: string): HTMLDialogElement {
   style();
   document.getElementById(id)?.remove();
-  const d = document.createElement('dialog'), h = 'dlg' + uid();
+  const { dialog: d, show: showForm } = formDialog('ask'), h = 'dlg' + uid();
   d.className = 'dlg swdlg'; d.id = id; d.setAttribute('aria-labelledby', h);
   d.innerHTML = `<form method="dialog"><h2 id="${h}">${icon(ic)}<span>${esc(title)}</span></h2>${body}</form>`;
   document.body.append(d);
   d.onclose = () => d.remove();
-  d.showModal();
+  showForm();
   return d;
 }
 

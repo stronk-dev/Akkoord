@@ -10,7 +10,7 @@
 // same spans of one chapter (music/edition.ts) to WAV and uploads that. Either
 // way a take holds only its chapter's audio: no skipped parts, nothing else.
 
-import { esc, api, clientId, owner } from './core.ts';
+import { formDialog, esc, api, clientId, owner } from './core.ts';
 import { icon } from './icons.ts';
 import { pcm, fileBytes, urlBytes } from './recdecode.ts';
 import { Condenser, toPCM16, wavHeader } from '../music/export.ts';
@@ -28,12 +28,12 @@ export function reviewEdition(r: EdRec, pubs: ChapterPub[], clock: (t: number) =
   name: (c: EdRec['chapters'][number]) => { title: string; subtitle: string } = c => ({ title: c.title || 'Naamloos', subtitle: '' })): Promise<Selection | null> {
   const pubOf = (id?: string) => pubs.find(p => p.chapter === id)?.state ?? 'none';
   const lengths = chapterLengths(r.chapters, r.skips, r.duration);
-  const dialog = document.createElement('dialog');
+  const { dialog, show: showForm } = formDialog('ask');
   dialog.id = 'rReview';
   dialog.setAttribute('aria-labelledby', 'rReviewTitle');
-  dialog.innerHTML = `<div class="rReviewBody">
-    <header><h2 id="rReviewTitle">${icon('share')} Selectie publiceren</h2>
-      <button autofocus data-pick="cancel" aria-label="Annuleren">${icon('x')}</button></header>
+  dialog.innerHTML = `<header><h2 id="rReviewTitle">${icon('share')} Selectie publiceren</h2>
+      <button class="ovClose" data-pick="cancel" aria-label="Sluiten">${icon('x')}</button></header>
+    <div class="rReviewBody ovBody">
     <p class="small">Elk aangevinkt hoofdstuk wordt een eigen opname voor de band: een take van dat nummer, zonder wat je overslaat. ${r.visibility === 'private' ? 'Dit origineel blijft in je eigen ronde.' : 'Dit origineel blijft zoals het is.'} Al gepubliceerd en daarna gewijzigd? Dan krijgt die take het nieuwe geluid; gesprek en favorieten blijven. Ongewijzigde takes blijven zoals ze zijn.</p>
     <div class="row"><button class="sm" data-pick="all">Alles kiezen</button><button class="sm" data-pick="none">Niets kiezen</button></div>
     <div class="rReviewList">${r.chapters.map((c, i) => `<label>
@@ -74,7 +74,7 @@ export function reviewEdition(r: EdRec, pubs: ChapterPub[], clock: (t: number) =
     };
     dialog.onclose = () => { dialog.remove(); resolve(choice) };
     update();
-    dialog.showModal();
+    showForm({head:dialog.querySelector('header')!});
   });
 }
 

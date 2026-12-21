@@ -89,9 +89,10 @@ func (s *Store) SavePlanAt(ctx context.Context, a Actor, p Plan, base *int64) er
 			return err
 		}
 		var prev int64
+		var rank int
 		old := Capabilities{Parts: "auto", Video: true, Alignment: true}
 		var maxFile, liveHours, gb int64
-		err := tx.QueryRowContext(ctx, "SELECT rev,max_file_mb,parts,video,alignment,live,live_hours,frameworks_gb FROM plans WHERE key=?", p.Key).Scan(&prev, &maxFile, &old.Parts, &old.Video, &old.Alignment, &old.Live, &liveHours, &gb)
+		err := tx.QueryRowContext(ctx, "SELECT rev,plan_rank,max_file_mb,parts,video,alignment,live,live_hours,frameworks_gb FROM plans WHERE key=?", p.Key).Scan(&prev, &rank, &maxFile, &old.Parts, &old.Video, &old.Alignment, &old.Live, &liveHours, &gb)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
@@ -105,18 +106,34 @@ func (s *Store) SavePlanAt(ctx context.Context, a Actor, p Plan, base *int64) er
 		if !validMode(p.Parts) {
 			return ErrPlan
 		}
+		if p.Rank < 0 || p.Rank > 1000000000 {
+			return ErrPlan
+		}
+		if p.Key == BasePlan {
+			p.Rank = 0
+		} else if p.Rank == 0 {
+			p.Rank = rank
+			if rank == 0 {
+				if err := tx.QueryRowContext(ctx, "SELECT coalesce(max(plan_rank),0)+10 FROM plans").Scan(&p.Rank); err != nil {
+					return err
+				}
+				if p.Rank > 1000000000 {
+					p.Rank = 1000000000
+				}
+			}
+		}
 		p.Rev, p.Bands = 0, 0
 		next, err := capabilityRevision(ctx, tx, p.Key, 0, prev, p)
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO plans(key,label,max_members,storage_mb,media_mb,may_invite,may_public,max_file_mb,parts,video,alignment,live,live_hours,frameworks_gb,rev,description,offered)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET
+		_, err = tx.ExecContext(ctx, `INSERT INTO plans(key,label,max_members,storage_mb,media_mb,may_invite,may_public,max_file_mb,parts,video,alignment,live,live_hours,frameworks_gb,rev,description,offered,plan_rank)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET
  label=excluded.label,max_members=excluded.max_members,storage_mb=excluded.storage_mb,media_mb=excluded.media_mb,
  may_invite=excluded.may_invite,may_public=excluded.may_public,max_file_mb=excluded.max_file_mb,parts=excluded.parts,
  video=excluded.video,alignment=excluded.alignment,live=excluded.live,live_hours=excluded.live_hours,frameworks_gb=excluded.frameworks_gb,rev=excluded.rev,
- description=excluded.description,offered=excluded.offered`,
-			p.Key, p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite, p.MayPublic, p.MaxFileMB, p.Parts, p.Video, p.Alignment, p.Live, p.LiveHours, p.FrameworksGB, next, p.Description, p.Offered)
+ description=excluded.description,offered=excluded.offered,plan_rank=excluded.plan_rank`,
+			p.Key, p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MayInvite, p.MayPublic, p.MaxFileMB, p.Parts, p.Video, p.Alignment, p.Live, p.LiveHours, p.FrameworksGB, next, p.Description, p.Offered, p.Rank)
 		if err != nil {
 			return err
 		}
@@ -125,69 +142,71 @@ func (s *Store) SavePlanAt(ctx context.Context, a Actor, p Plan, base *int64) er
 				return err
 			}
 		}
-		return s.logTx(ctx, tx, a, "plan", p.Key, fmt.Sprintf("%s: leden %d, opslag %d MB, media %d MB, bestand %d MB, uitnodigen %v, openbare pagina %v, partijen %s, video %v, uitlijnen %v, live %v", p.Label, p.MaxMembers, p.StorageMB, p.MediaMB, p.MaxFileMB, p.MayInvite, p.MayPublic, p.Parts, p.Video, p.Alignment, p.Live))
+		return s.logTx(ctx, tx, a, "plan", p.Key, fmt.Sprintf("%s: volgorde %d, leden %d, opslag %d MB, media %d MB, bestand %d MB, uitnodigen %v, openbare pagina %v, partijen %s, video %v, uitlijnen %v, live %v", p.Label, p.Rank, p.MaxMembers, p.StorageMB, p.MediaMB, p.MaxFileMB, p.MayInvite, p.MayPublic, p.Parts, p.Video, p.Alignment, p.Live))
 	})
 }
 
 // Assignment and overrides share one base. A stale band form cannot turn
 // permissions back on after a second operator selected a different plan.
 func (s *Store) SetBandFeatures(ctx context.Context, a Actor, ws int64, plan *string, overrides *Overrides, base *int64) error {
-	return s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "UPDATE workspaces SET cap_rev=cap_rev WHERE 0"); err != nil {
+	return s.tx(ctx, func(tx *sql.Tx) error { return s.setBandFeaturesTx(ctx, tx, a, ws, plan, overrides, base) })
+}
+
+func (s *Store) setBandFeaturesTx(ctx context.Context, tx *sql.Tx, a Actor, ws int64, plan *string, overrides *Overrides, base *int64) error {
+	if _, err := tx.ExecContext(ctx, "UPDATE workspaces SET cap_rev=cap_rev WHERE 0"); err != nil {
+		return err
+	}
+	name, err := s.bandName(ctx, tx, ws)
+	if err != nil {
+		return err
+	}
+	var key, raw string
+	var prev int64
+	if err := tx.QueryRowContext(ctx, "SELECT plan,cap_overrides,cap_rev FROM workspaces WHERE id=?", ws).Scan(&key, &raw, &prev); err != nil {
+		return err
+	}
+	if base != nil && *base != prev {
+		return ErrStale
+	}
+	if plan != nil {
+		var ok bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM plans WHERE key=?)", *plan).Scan(&ok); err != nil {
 			return err
 		}
-		name, err := s.bandName(ctx, tx, ws)
+		if !ok {
+			return ErrPlan
+		}
+		key = *plan
+	}
+	if overrides != nil {
+		if overrides.Parts != nil && !validMode(*overrides.Parts) {
+			return ErrPlan
+		}
+		b, err := json.Marshal(overrides)
 		if err != nil {
 			return err
 		}
-		var key, raw string
-		var prev int64
-		if err := tx.QueryRowContext(ctx, "SELECT plan,cap_overrides,cap_rev FROM workspaces WHERE id=?", ws).Scan(&key, &raw, &prev); err != nil {
+		raw = string(b)
+	}
+	next, err := capabilityRevision(ctx, tx, key, ws, prev, json.RawMessage(raw))
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE workspaces SET plan=?,cap_overrides=?,cap_rev=? WHERE id=?", key, raw, next, ws); err != nil {
+		return err
+	}
+	if err = s.featuresChanged(ctx, tx, key, ws, next); err != nil {
+		return err
+	}
+	if plan != nil {
+		if err = s.logTx(ctx, tx, a, "band_plan", name, key); err != nil {
 			return err
 		}
-		if base != nil && *base != prev {
-			return ErrStale
-		}
-		if plan != nil {
-			var ok bool
-			if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM plans WHERE key=?)", *plan).Scan(&ok); err != nil {
-				return err
-			}
-			if !ok {
-				return ErrPlan
-			}
-			key = *plan
-		}
-		if overrides != nil {
-			if overrides.Parts != nil && !validMode(*overrides.Parts) {
-				return ErrPlan
-			}
-			b, err := json.Marshal(overrides)
-			if err != nil {
-				return err
-			}
-			raw = string(b)
-		}
-		next, err := capabilityRevision(ctx, tx, key, ws, prev, json.RawMessage(raw))
-		if err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, "UPDATE workspaces SET plan=?,cap_overrides=?,cap_rev=? WHERE id=?", key, raw, next, ws); err != nil {
-			return err
-		}
-		if err = s.featuresChanged(ctx, tx, key, ws, next); err != nil {
-			return err
-		}
-		if plan != nil {
-			if err = s.logTx(ctx, tx, a, "band_plan", name, key); err != nil {
-				return err
-			}
-		}
-		if overrides != nil {
-			return s.logTx(ctx, tx, a, "band_capabilities", name, raw)
-		}
-		return nil
-	})
+	}
+	if overrides != nil {
+		return s.logTx(ctx, tx, a, "band_capabilities", name, raw)
+	}
+	return nil
 }
 
 // The same test applies to claims, retries and installation. The existing

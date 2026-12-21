@@ -5,7 +5,7 @@
 // minutes) and prints. "Op het podium" plays the set with the set clock
 // anchored to the planned set start when the gig is today.
 
-import { esc, api, app, owner, toast } from './core.ts';
+import { formDialog, esc, api, app, owner, toast } from './core.ts';
 import { icon } from './icons.ts';
 import { batch } from './batch.ts';
 import { fmtDay } from './played.ts';
@@ -136,7 +136,7 @@ export async function mountDraaiboek(host: HTMLElement, ev: Ev) {
 export async function openDaySheet(ev: Ev) {
   document.getElementById('gigSheet')?.remove();
   const { body, set, start, band } = await sheetBody(ev);
-  const dlg = document.createElement('dialog');
+  const { dialog: dlg, show: showForm } = formDialog('panel');
   dlg.id = 'gigSheet'; dlg.className = 'gigsheet';
   dlg.setAttribute('aria-labelledby', 'gsT');
   dlg.innerHTML = `<div class="row"><h2 id="gsT">${icon('list')} Draaiboek · ${esc(ev.place || 'Optreden')}</h2><span class="sp"></span><button data-g="x" aria-label="Sluiten">${icon('x')}</button></div>
@@ -151,7 +151,7 @@ export async function openDaySheet(ev: Ev) {
     if (a === 'stage' && set) { dlg.close(); stageSet(ev, set, start) }
   });
   dlg.addEventListener('close', () => dlg.remove());
-  dlg.showModal();
+  showForm({head:dlg.querySelector<HTMLElement>('.row')!});
   void briefSection(dlg.querySelector<HTMLElement>('#gsBrief')!, ev);
   if (!set && ev.setlist) toast('De setlijst kon niet geladen worden.', 3000);
 }

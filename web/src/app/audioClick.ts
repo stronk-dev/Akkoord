@@ -1,6 +1,6 @@
 // A pulse follows the currently authorised player. It reads the same
 // playable seconds as the waveform and never moves or resamples the music.
-import { on, owner } from './core.ts';
+import { formDialog, on, owner } from './core.ts';
 import { cueMeter, markedClick, type CueAt } from '../song/rhythm.ts';
 import { audio, click, visualTrack, getVolume, setVolume } from './metronome.ts';
 import { clampBpm, tapTempo, type Meter } from '../music/beat.ts';
@@ -156,9 +156,10 @@ function closeDialog() {
   box?.close(); box?.remove();
 }
 function openDialog(s: Session) {
-  const box = dialog = document.createElement('dialog');
+  const { dialog: box, show: showPanel } = formDialog('panel');
+  dialog = box;
   box.id = 'audioClick'; box.className = 'dlg'; box.setAttribute('aria-labelledby','acTitle');
-  box.innerHTML = `<header><h2 id="acTitle">Klik bij de opname</h2><button class="sm" id="acClose">Sluiten</button></header>
+  box.innerHTML = `<header><h2 id="acTitle">Klik bij de opname</h2><button class="sm" id="acClose" aria-label="Sluiten">Sluiten</button></header>
    <div class="acBody">
     <p class="small">Alleen voor jou. Tik minstens drie tellen mee voor het tempo of kies het zelf. Tik opnieuw bij een tempowissel.</p>
     <div class="acRow"><button id="acPlay"></button><button class="pri" id="acTap">Tik mee</button><button id="acStop">Klik uit</button></div>
@@ -218,8 +219,7 @@ function openDialog(s: Session) {
     input.value = String(s.pulse.bpm);
     s.tapped = []; stop(); start(); paint();
   };
-  box.oncancel = e => { e.preventDefault(); closeDialog() };
-  paint(); box.showModal();
+  paint(); showPanel({head:box.querySelector('header')!,onDismiss:closeDialog});
 }
 
 export function initAudioClick() {

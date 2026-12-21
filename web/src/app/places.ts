@@ -65,6 +65,7 @@ function base(): Place[] {
     { title: t('talk.contactRequests'), where: P(t('rail.overleg'), t('talk.inbox')), href: '/overleg/inbox#pvIn', words: 'contactverzoeken verzoeken beantwoorden accepteren negeren koffie' },
     { title: t('ik.tabPrivacy'), where: set, href: '/ik/privacy', words: 'privacy blokkeren geblokkeerd vindbaar' },
     { title: t('menu.account'), where: set, href: '/ik/account', words: 'account inloggen wachtwoord passkey sleutel' },
+    { title: t('account.hadBefore'), where: acc, href: '/ik/account', at: '[data-row=return]', words: 'oud account terug telefoon gestolen opnieuw binnengekomen samenvoegen' },
     { title: t('account.phraseH'), where: acc, href: '/ik/account', words: 'herstelcode herstel recovery code kwijt' },
     { title: t('account.devicesH'), where: P(set, t('set.gApparaten')), href: '/ik/instellingen#apparaten', at: '#myDevices', words: 'mijn apparaten devices sessies afmelden' },
     { title: t('account.signOut'), where: P(set, t('set.gApparaten')), href: '/ik/instellingen#apparaten', at: '[data-row=out]', words: 'uitloggen afmelden logout' },
@@ -101,6 +102,16 @@ export function placeHits(q: string, list: Place[] = [...base(), ...extra()], ma
     scored.push([s, p]);
   }
   return scored.sort((a, b) => a[0] - b[0] || a[1].title.length - b[1].title.length).slice(0, max).map(x => x[1]);
+}
+
+// The dialog also receives band results. A setting matching on keywords
+// must not win over the exact title a musician just typed. On a tie
+// keep all choices visible and wait for an explicit selection.
+export function preferredHit<T extends { title: string }>(q: string, matches: T[]): T | undefined {
+  if (matches.length <= 1) return matches[0];
+  const title = q.trim().toLowerCase();
+  const exact = matches.filter(h => h.title.trim().toLowerCase() === title);
+  return exact.length === 1 ? exact[0] : undefined;
 }
 
 /** After going to a place: scroll to its spot and highlight it for a moment.

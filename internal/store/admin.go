@@ -532,6 +532,7 @@ func (s *Store) TakeAdminOffer(ctx context.Context, acct int64, name string, acc
 
 // Plan is a set of limits (0: none). No payments.
 type Plan struct {
+	Rank         int    `json:"rank"`
 	LiveHours    int64  `json:"live_hours"`
 	FrameworksGB int64  `json:"frameworks_gb"`
 	Rev          int64  `json:"rev"`
@@ -555,8 +556,8 @@ type Plan struct {
 }
 
 func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT p.key, p.label, p.max_members, p.storage_mb, p.media_mb, p.may_invite, p.may_public,p.max_file_mb,p.parts,p.video,p.alignment,p.live,p.live_hours,p.frameworks_gb,p.rev,p.description,p.offered, (SELECT count(*) FROM workspaces w WHERE w.plan = p.key)
-		FROM plans p ORDER BY p.key = 'basis' DESC, p.key`)
+	rows, err := s.DB.QueryContext(ctx, `SELECT p.key,p.plan_rank, p.label, p.max_members, p.storage_mb, p.media_mb, p.may_invite, p.may_public,p.max_file_mb,p.parts,p.video,p.alignment,p.live,p.live_hours,p.frameworks_gb,p.rev,p.description,p.offered, (SELECT count(*) FROM workspaces w WHERE w.plan = p.key)
+		FROM plans p ORDER BY p.key = 'basis' DESC,p.plan_rank,p.key`)
 	if err != nil {
 		return nil, err
 	}
@@ -564,7 +565,7 @@ func (s *Store) Plans(ctx context.Context) ([]Plan, error) {
 	out := []Plan{}
 	for rows.Next() {
 		var p Plan
-		if err := rows.Scan(&p.Key, &p.Label, &p.MaxMembers, &p.StorageMB, &p.MediaMB, &p.MayInvite, &p.MayPublic, &p.MaxFileMB, &p.Parts, &p.Video, &p.Alignment, &p.Live, &p.LiveHours, &p.FrameworksGB, &p.Rev, &p.Description, &p.Offered, &p.Bands); err != nil {
+		if err := rows.Scan(&p.Key, &p.Rank, &p.Label, &p.MaxMembers, &p.StorageMB, &p.MediaMB, &p.MayInvite, &p.MayPublic, &p.MaxFileMB, &p.Parts, &p.Video, &p.Alignment, &p.Live, &p.LiveHours, &p.FrameworksGB, &p.Rev, &p.Description, &p.Offered, &p.Bands); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -767,11 +768,12 @@ var ErrBandStatus = errors.New("unknown band status")
 
 // BandStatus is a band's state, why, and the note it sees.
 type BandStatus struct {
-	State  string `json:"state"`
-	Reason string `json:"reason,omitempty"`
-	Note   string `json:"note,omitempty"`
-	Since  int64  `json:"since,omitempty"`
-	Closes int64  `json:"closes,omitempty"` // unix ms: the band is being closed and is deleted then (bandclose.go)
+	Fallback string `json:"fallback,omitempty"`
+	State    string `json:"state"`
+	Reason   string `json:"reason,omitempty"`
+	Note     string `json:"note,omitempty"`
+	Since    int64  `json:"since,omitempty"`
+	Closes   int64  `json:"closes,omitempty"` // unix ms: the band is being closed and is deleted then (bandclose.go)
 }
 
 // SetBandStatus sets a band's state. Active clears the reason and note;
@@ -836,6 +838,12 @@ func (s *Store) BandStatusOf(ctx context.Context, ws int64) BandStatus {
 	st.Since = since.Int64
 	if closes.Valid {
 		st.Closes = closes.Int64 * 1000
+	}
+	if st.State == BandGrace && st.Reason == ReasonPlan {
+		var key string
+		if s.DB.QueryRowContext(ctx, "SELECT plan FROM workspaces WHERE id=?", ws).Scan(&key) == nil {
+			_, st.Fallback, _ = planBelow(ctx, s.DB, key)
+		}
 	}
 	s.shutdownOverlay(ctx, &st) // the server stops: every band read-only (shutdown.go)
 	return st

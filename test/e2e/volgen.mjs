@@ -91,6 +91,7 @@ try {
   await X.click(`#tDir li[data-band="${wolven}"] a[href="/scene/bands/${wolven}"]`);
   check(await X.until(`return location.pathname.endsWith('/scene/bands/${wolven}')&&!!document.querySelector('#tCardFollow [data-volg=band]')`, 8000), 'bandgids: the name opens the band page');
   check(await X.until(`const b=document.querySelector('#tCardFollow [data-volg=band]');return b&&b.getAttribute('aria-pressed')==='false'&&/Volgen/.test(b.textContent)`, 8000), 'the band card offers Volgen');
+  check(await X.ev(`return document.getElementById('tCardFollow').textContent.includes('Volgen: je hoort nieuws. Aanhang: je zit erbij.')`), 'the band card explains following and joining');
   check(await X.ev(`return /niet wie volgt/.test(document.getElementById('tCardFollow').textContent)`), 'it says following is private');
   await X.click('#tCardFollow [data-volg=band]');
   check(await X.until(`return document.querySelector('#tCardFollow [data-volg=band]')?.getAttribute('aria-pressed')==='true'&&/Je volgt De Wolven/.test(${toast.slice(7)})`), 'Volgend, with a toast');

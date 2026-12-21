@@ -458,6 +458,8 @@ async function fixture() {
     await park(n);
   }
   const A = await person('Anna', NEW_KOPER); // founder lid of Koperkapel (2)
+  // The personal agenda must open a specific rehearsal across the band boundary.
+  const koperAsk = await must(A, 'POST', '/api/planner/events', { day:day(1), part:'avond', kind:'repetitie', state:'voorstel', start:'19:30', place:'Koperzaal' });
   await joinFixture(A, direct(ws), 'Anna');           // and joins the demo band
   await park('Anna');
   const M = await person('Marit', NEW_MED);   // Bemiddelband (3)
@@ -839,6 +841,8 @@ async function fixture() {
   check(!!take && joris.includes(take), 'fixture: a take of Zomerregen is shared with the aanhang', { take, joris });
   // The song page with the sheet shown (an earlier journey may have left a phone on the editor).
   const sheetShown = async p => { await p.ev(`const v=JSON.parse(localStorage.getItem('akkoord.songs.view')||'{}');v.edit=false;v.prev=true;localStorage.setItem('akkoord.songs.view',JSON.stringify(v))`) };
+  // Undo must start with an actual fold, even after the previous run opened all parts.
+  const foldedStaff = async p => { await p.ev("localStorage.setItem('akkoord.ed.lanes','hide')") };
   // Podium remembers Bladeren per device (J40a): a journey that chooses it starts from off.
   // Restore a waiting device only for the signed-out countdown journey.
   // Leave the normal visitor's storage and the other fixtures alone.
@@ -863,7 +867,7 @@ async function fixture() {
   const onDay = async () => { sql(`UPDATE events SET day=date('now','localtime'), start=CASE WHEN time('now','localtime') >= '22:59' THEN '23:59' ELSE strftime('%H:%M','now','localtime','+1 hour') END WHERE id=${demo.jam}`) };
   const offDay = async () => { sql(`UPDATE events SET day='${day(6)}', start='20:30' WHERE id=${demo.jam}`) };
   const songTopic = await must(S, 'POST', `/api/b/${slug}/convs`, {kind:'topic', song:demo.ids.zomerregen, title:'Na de brug', text:'Wie geeft het teken voor het slot?'});
-  return { ownerStatus, dmNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, stageFresh, waitingPhone };
+  return { koperAsk:koperAsk.id, ownerStatus, dmNotice, roomCode, spaceChat, sharedPost, julesID:id('Jules'), sanneID:id('Sanne'), demo, slug, secretID, secretPath, costYear, listeningCard, premiere, premiereVideo, premiereFilm, premiereVideoCard:card.id, songTopic:songTopic.id, newTake, listeningRelease, listeningSave, listenFollow, engineerBrief, supportCall:supportCall.id, mediatedGig, expiredGig, regularJam: regularJam.id, announcedGig: announcedGig.id, cafePost: cafePost.id, cafeUnread, topic: topic.id, plein: pl.id, lesbrief, code, ws, bandInvite, musician, onDay, offDay, prop: prop.id, vlinder: vlinder.song, veraDay, veraEv: veraEv.id, unread, unheard, unseen, take, takeMonth, idea, wholeNew, wholeOld, jam, oldMonth, studio: studio.id, sheetShown, foldedStaff, stageFresh, waitingPhone };
 }
 
 // ---------------------------------------------------------------------------
@@ -930,7 +934,7 @@ try {
       const p = j.noPath ? null : last;
       if (p) {
         people[n] = p;
-        if (j.prep === fx.sheetShown || j.prep === fx.stageFresh || j.prep === fx.waitingPhone) await open(p, '/healthz');
+        if (j.prep === fx.sheetShown || j.prep === fx.foldedStaff || j.prep === fx.stageFresh || j.prep === fx.waitingPhone) await open(p, '/healthz');
       }
       const row = { id: j.id, persona: who, who: j.who, title: j.title, freq: j.freq, device: j.device, moment: j.moment, hands: j.hands, eyes: j.eyes, noise: j.noise, momentBudget: j.momentBudget, budget: j.budget, fold: j.fold, home: j.home, homeOk: j.homeOk, trigger: j.trigger?.kind || '/', now: j.now, noPath: j.noPath, none: j.noPath, results: {} };
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -950,6 +954,7 @@ try {
         row.firstAttempt = row.results;
         row.results = {};
       }
+      if (j.prep === fx.foldedStaff) await p.ev(`localStorage.removeItem('akkoord.ed.lanes')`);
       if (j.prep === fx.waitingPhone) await p.ev(`localStorage.removeItem('akkoord.reclaim')`);
       stalled.refresh();
       report.journeys.push(row);

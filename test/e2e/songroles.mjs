@@ -59,6 +59,7 @@ try{
   const add=async label=>{
     await a.click(sel('add'));
     await a.type(path+'[name=label]',label);
+    check((await a.text(path+'.srExtra summary')).includes('instrument'), 'the optional fields name the instrument before opening');
     await a.click(path+'.srExtra summary');
     await a.type(path+'select[name=instrument]','zang'); // the one list (J57): a word, chosen
     await a.type(path+'[name=cue]','Tweede refrein');

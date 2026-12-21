@@ -5,7 +5,7 @@
 // on weighted tiles (tiling.ts) under a day ribbon. Below them stay Afronden
 // and Wat heb ik gemist?. Opening the page marks nothing read.
 import { bindDemo, demoButton } from './demo.ts';
-import { $, api, app, esc, full, toast, band, mascot, load, store } from './core.ts';
+import { $, api, app, esc, full, toast, band, mascot, load, store, owner, type Me } from './core.ts';
 import { tourOffer } from './tour.ts';
 import { t as tr, tn, locale, lang } from './i18n.ts';
 import { wrapUp } from './sessies.ts';
@@ -254,14 +254,17 @@ function widgetTile(w: Widget, s: Start, attrs: string): string {
     case 'todo': return L('jdTodo', tr('firstday.todo'), todoGroups(d.rows as Todo[], band()));
     case 'account': return L('jdAccount', tr('firstday.forYou'), [{ rows: d.rows as Todo[] }]);
     case 'chat': {
-      const rows = (d.rows ?? []) as Todo[], ch = d.channel as Start['channel'], [p, p2] = (d.previews ?? []) as Chat[];
-      const n = rows.reduce((k, r) => k + (+(/^\d+/.exec(r.title)?.[0] ?? 0)), 0) + (ch?.count ?? 0);
-      const channel = ch?.count ? row({ icon: 'chat', title: tr('firstday.fans') + ' · ' + tn('firstday.news', ch.count), hint: s.bands.length > 1 ? ch.band : '', href: ch.href, data: { channel: ch.slug } }) : '';
+      const rows = (d.rows ?? []) as Todo[], [p,p2] = (d.previews ?? []) as Chat[];
+      const sender = (x: Chat) => [x.by, x.title, s.bands.length > 1 && x.band].filter(Boolean).join(' · ');
+      const fans = (d.fans ?? []) as Chat[];
+      const links = [...rows.map(todoRow), ...fans.map(ch => row({ icon:'chat', title:tr('firstday.fans') + ' · ' + tn('firstday.news', ch.unread),
+        hint:s.bands.length>1 ? ch.band : '', href:ch.href, data:{channel:ch.slug} }))];
+      const extra = links.length > 4 ? `<details><summary>${tr('firstday.showAll')} · ${links.length}</summary>${links.slice(3).join('')}</details>` : '';
       return T({
-        id: 'jdChat', title: p ? `${p.title}${s.bands.length > 1 ? ' · ' + p.band : ''}` : tr('firstday.channel'), value: p?.by || (n ? tn('firstday.news', n) : tr('firstday.channel')),
-        extra: (p?.line ? `<p class="tquote">“${esc(p.line)}”</p>` : '') + `<div class="trows">${rows.map(todoRow).join('')}${channel}</div>`,
-        back: p2?.line ? { q: `${p2.title}${p2.by ? ' · ' + p2.by : ''}`, v: '“' + p2.line + '”' } : undefined,
-        // Who wrote to me: the tile shows what is new, the inbox (its home, UX §4ad) everything.
+        id: 'jdChat', title: tr('firstday.whoWrote'), value: tn('firstday.news', d.count),
+        extra: (p ? `<p class="tquote"><b>${esc(sender(p))}</b>${p.line ? ' · “' + esc(p.line) + '”' : ''}</p>` : '') +
+          `<div class="trows">${links.slice(0,extra ? 3 : links.length).join('')}${extra}</div>`,
+        back: p2?.line ? { q: sender(p2), v: '“' + p2.line + '”' } : undefined,
         more: { href: '/overleg/inbox', label: tr('firstday.talk') },
       });
     }
@@ -462,6 +465,25 @@ async function offline(root: HTMLElement, active: () => boolean) {
 
 /** Only read personal data while the signed-in person has this view open.
  * Opening the start page must not mark the planner, messages or notices seen. */
+// A pending membership may be approved in a different tab. Keep just a
+// one-shot marker for that seat, never the band's text or draft in storage.
+const welcomeKey = (seat: string) => 'akkoord.newBandMember.' + seat;
+export function markBandWelcome(me: Me) {
+  if (me.workspace?.id && me.id && (!me.tier || ['lid','invaller','wacht'].includes(me.tier)))
+    store(welcomeKey(me.workspace.id + '.' + me.id), true);
+}
+function showAgreement(root: HTMLElement, body: string) {
+  const box = document.createElement('section');
+  box.id = 'jdAgreement';
+  box.className = 'jcard';
+  box.innerHTML = `<h3>${esc(tr('welcome.rules'))}</h3>
+    <div tabindex="0">${esc(body)}</div>
+    <div class="row"><a href="/band/leden#afspraken">${esc(tr('welcome.find'))}</a>
+    <button class="sm">${esc(tr('welcome.close'))}</button></div>`;
+  box.querySelector('button')!.onclick = () => box.remove();
+  root.querySelector('.tkop')!.after(box);
+}
+
 export async function showToday() {
   style();
   const turn = ++render, root = $('vToday'), who = app.me?.id;
@@ -469,7 +491,12 @@ export async function showToday() {
   if (!app.me) { root.innerHTML = empty(tr('firstday.signin')); return }
   const active = () => turn === render && who === app.me?.id && root.classList.contains('active');
   if (!root.querySelector('.jdwrap')) root.innerHTML = `<div class="jdwrap">${empty(tr('common.loading'))}</div>`;
-  const r = await api<Start>('GET', '/api/me/start', undefined, true);
+  const key = welcomeKey(owner());
+  const pending = full() && load(key, false);
+  const [r, rules] = await Promise.all([
+    api<Start>('GET', '/api/me/start', undefined, true),
+    pending ? api<{ current?: { body:string } }>('GET', '/api/afspraken', undefined, true) : null,
+  ]);
   if (!active()) return;
   if (!r.ok) {
     if (r.status === 0 || !navigator.onLine) { await offline(root, active); return }
@@ -477,7 +504,14 @@ export async function showToday() {
     return;
   }
   const focus = document.activeElement?.closest('#vToday') ? (document.activeElement as HTMLElement).id : '';
+  // A live refresh while reading must keep the same panel and scroll position.
+  const current = root.querySelector('#jdAgreement');
   draw(root, r.j);
+  if (current && full()) root.querySelector('.tkop')!.after(current);
+  else if (rules?.ok && full() && key === welcomeKey(owner()) && load(key, false)) {
+    localStorage.removeItem(key);
+    if (rules.j.current?.body) showAgreement(root, rules.j.current.body);
+  }
   if (focus) document.getElementById(focus)?.focus();
   bind(root, r.j, active);
   flips(root, active);

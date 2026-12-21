@@ -876,8 +876,8 @@ export function initEditor(h: EditorHooks) {
   ],'Toevoegen');
   $('edMore').onclick=()=>menu($('edMore'),[
     {label:'Volgen',icon:'link',on:follow,run:()=>$('edFollow').click()},
-    {label:'Partijen',icon:'layers',sub:partItems()},
     {label:'Hulp',icon:'info',run:()=>$('edHelp').click()},
+    '-', {label:'Partijen'}, ...partItems(),
   ],'Meer tekstgereedschap');
   $('edFold').onclick=()=>menu($('edFold'),partItems(),'Partijen');
   $('edSec').onchange = e => { const s = e.target as HTMLSelectElement; if (s.value === '@coll') hooks.fromCollectie?.(); else if (s.value) insertSection(s.value); s.value = '' };

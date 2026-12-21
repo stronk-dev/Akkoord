@@ -1,7 +1,7 @@
 // Home Screen installation belongs to this browser. Downloading band data
 // and enabling notifications remain separate choices in the installed app.
 import { t } from './i18n.ts';
-import { $, app, full, load, on, store } from './core.ts';
+import { formDialog, $, app, full, load, on, store } from './core.ts';
 import { icon } from './icons.ts';
 
 interface InstallPrompt extends Event {
@@ -33,7 +33,7 @@ function hideTip() {
 }
 
 function instructions() {
-  const d = document.createElement('dialog');
+  const { dialog: d, show: showForm } = formDialog('ask');
   d.className = 'dlg';
   d.setAttribute('aria-labelledby', 'installTitle');
   d.innerHTML = `<form method="dialog">
@@ -51,7 +51,7 @@ function instructions() {
   </form>`;
   d.onclose = () => d.remove();
   document.body.append(d);
-  d.showModal();
+  showForm();
 }
 
 async function install() {

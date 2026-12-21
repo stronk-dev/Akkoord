@@ -2133,6 +2133,8 @@ body:is([data-tier=aanhang],[data-tier=wacht],[data-tier=oud-lid],[data-tier=gee
 #talkIndex{display:grid;align-content:start;gap:12px}
 #talkIndex input{width:100%;min-width:0}#talkIndex button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #rXshare select,#rXshare input{display:block;width:100%;max-width:100%;margin-block:5px 12px}
+#jdAgreement h3{margin:0}#jdAgreement>div[tabindex]{white-space:pre-wrap;max-width:76ch;max-height:min(28dvh,14rem);overflow:auto}
+#jdAgreement .row{justify-content:space-between}#jdAgreement :is(a,button){min-height:44px;display:inline-flex;align-items:center}
 #vToday{overflow:auto;width:100%;align-items:flex-start}.jdwrap{margin-block:0!important}
 #vReh .rhead a,#inspB .ragslot a{color:var(--accent-text)}
 #vReh .jlinks .btn{font-size:13px}
@@ -2189,6 +2191,10 @@ body.insp-dock #inspShade{display:none}
 dialog.dlg[data-overlay][open]{display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;padding:0;overflow-wrap:anywhere;inset:var(--safe-y) var(--safe-r) var(--safe-end) var(--safe-l);width:min(var(--ov-width,440px),calc(var(--safe-w) - 24px))}
 dialog[data-overlay=panel][open]{--ov-width:500px;margin:12px 0 12px auto;height:calc(var(--safe-h) - 24px);border-radius:16px 0 0 16px}
 dialog[data-overlay=page][open]{--ov-width:1080px;height:calc(var(--safe-h) - 24px)}
+/* These panels have their own split or scrolling body. */
+dialog.dlg[data-overlay][open]:is(.bulk,.pdfsplit,.gigsheet,#bulkSources,#tussendoor,.knip,.ndSheet,#parts,#crewDialog,#audioClick){overflow:auto;--ov-width:760px;padding:0 12px 12px}
+dialog.dlg[data-overlay][open].pdfsplit{--ov-width:96vw}
+dialog.dlg[data-overlay][open]:is(#relDlg,#rTrack,#rReview,.rec-decision,.plrange){--ov-width:680px}
 dialog[data-overlay]>.ovBody,dialog[data-overlay]>form{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:16px;scroll-padding-bottom:72px}
 dialog[data-overlay]>form{grid-template-columns:minmax(0,1fr);padding-bottom:0}
 dialog[data-overlay]>.ovBody{flex:1}

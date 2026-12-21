@@ -18,7 +18,7 @@ import {mountChannelLive} from './scenelive.ts';
 // the page. Bandprofiel (3) opens the fields in place, Bewaren (4) saves them.
 // Laten weten opens the same audience choice as the planner.
 
-import { api, copy, owner, esc, toast, app, emit, clientId, bp, may } from './core.ts';
+import { formDialog, api, copy, owner, esc, toast, app, emit, clientId, bp, may } from './core.ts';
 import { gigSheet } from './gigannounce.ts';
 import { icon } from './icons.ts';
 import { regionOptions, regionName, loadRegions } from './regions.ts';
@@ -581,7 +581,7 @@ export async function markTake(id: number, to: PageMark, name = ''): Promise<boo
 export function askPublic(name = ''): Promise<boolean> {
   const back = document.activeElement as HTMLElement | null;
   return new Promise(resolve => {
-    const d = document.createElement('dialog');
+    const { dialog: d, show: showForm } = formDialog('ask');
     d.className = 'dlg'; d.id = 'bpAsk'; d.setAttribute('aria-labelledby', 'bpAskT');
     d.innerHTML = `<form method="dialog"><h2 id="bpAskT">${icon('globe')}<span>${name ? `${esc(name)} openbaar maken` : 'Openbaar maken'}</span></h2>
       <p>${icon('warn')} <b>Openbaar</b> betekent: iedereen met de link kan deze take afspelen, ook zonder account. Gezongen woorden zijn te horen. Je kunt het altijd weer uitzetten.</p>
@@ -597,7 +597,7 @@ export function askPublic(name = ''): Promise<boolean> {
       end(true);
     };
     d.onclose = () => end(false);
-    d.showModal();
+    showForm();
     d.querySelector<HTMLInputElement>('#bpOwn')!.focus();
   });
 }
@@ -606,7 +606,7 @@ export function askPublic(name = ''): Promise<boolean> {
 export function pickTake(on: number[]): Promise<boolean> {
   const back = document.activeElement as HTMLElement | null;
   return new Promise(resolve => {
-    const d = document.createElement('dialog');
+    const { dialog: d, show: showForm } = formDialog('ask');
     d.className = 'dlg bppick'; d.id = 'bpPick'; d.setAttribute('aria-labelledby', 'bpPickT');
     d.innerHTML = `<form method="dialog"><h2 id="bpPickT">${icon('plus')}<span>Take kiezen</span></h2>
       <label class="dlgf"><span>Zoeken op naam, liedje of datum</span><input id="bpPickQ" type="search" maxlength="200" autocomplete="off" placeholder="bv. Lantaarn of december"></label>
@@ -638,7 +638,7 @@ export function pickTake(on: number[]): Promise<boolean> {
     d.querySelector('form')!.onsubmit = e => e.preventDefault();
     d.onclose = () => end(false);
     d.addEventListener('pointerdown', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) end(false) } });
-    d.showModal();
+    showForm();
     q.focus();
     void search();
   });

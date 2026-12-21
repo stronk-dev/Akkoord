@@ -165,6 +165,35 @@ test('a practice list, setlist, key, gig and recording keep their musical meanin
   assert.equal(cat('de')['chart.key'], 'Tonart');
 });
 
+test('band navigation and conversation links use their glossary names in context', () => {
+  const names: Record<string, string[]> = {
+    'Pot': ['bandtab.pot', 'landing.bs6H', 'landing.gCap'],
+    'Gids': ['firstguide.browse'],
+    'Alle gesprekken': ['talk.inbox', 'firstday.talk'],
+    'Contactverzoeken': ['talk.contactRequests'],
+    'Ruimtes': ['talk.spaces'],
+    'Spullen': ['bandtab.spullen'],
+    'Podiumplan': ['bandtab.podium'],
+    'Bandpagina': ['bandtab.bandpagina'],
+    'Uitgaven': ['firstchannel.releases'],
+    'Gesprekken': ['talk.directs'],
+  };
+  for (const l of shipped) {
+    const glossary: Dict = JSON.parse(readFileSync(new URL('glossary/' + l + '.json', root), 'utf8'));
+    const c = cat(l);
+    for (const [term, keys] of Object.entries(names)) {
+      for (const key of keys) {
+        assert.equal(nl[key], term);
+        assert.equal(c[key], glossary[term], l + ' ' + key);
+      }
+    }
+    for (const key of ['firstsub.pair','firstcard.contactSent','coffee.sent']) {
+      assert.ok(c[key].includes(c['rail.overleg'] + ' → ' + c['talk.directs']), l + ' ' + key);
+    }
+  }
+  assert.equal(cat('en')['bandtab.pot'], 'Band fund');
+});
+
 test('calendar links use the same name as the rail and keep the original route', () => {
   for (const l of LANGS) {
     const c = cat(l);

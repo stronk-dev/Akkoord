@@ -6,7 +6,7 @@
 // this device until the caller uploads it. The stream stops when the dialog
 // closes, however it closes.
 
-import { esc } from './core.ts';
+import { formDialog, esc } from './core.ts';
 import { icon } from './icons.ts';
 
 /** A touch device (phone, iPad): the camera app through a capture input, not a webcam window. */
@@ -40,7 +40,7 @@ const NO_CAM: Record<string, string> = {
 function webcam(o: { facing: 'user' | 'environment'; title: string; done: (f: File) => unknown; pick: () => void }) {
   if (!document.getElementById('camCss')) document.head.append(Object.assign(document.createElement('style'), { id: 'camCss', textContent: CAMERA_CSS }));
   const back = document.activeElement as HTMLElement | null;
-  const d = document.createElement('dialog');
+  const { dialog: d, show: showForm } = formDialog('ask');
   d.className = 'dlg camdlg'; d.id = 'camDlg';
   d.setAttribute('aria-labelledby', 'camDlgT');
   const mirror = o.facing === 'user';
@@ -92,7 +92,7 @@ function webcam(o: { facing: 'user' | 'environment'; title: string; done: (f: Fi
     g.drawImage(video, (w - s) / 2, (h - s) / 2, s, s, 0, 0, s, s);
     canvas.toBlob(b => { if (!b || done) return; shot = b; live(false) }, 'image/jpeg', 0.92);
   };
-  d.showModal();
+  showForm();
   btn('cancel').focus();
   if (!navigator.mediaDevices?.getUserMedia) { fail('Deze browser kan de camera hier niet gebruiken. Kies een foto.'); return }
   navigator.mediaDevices.getUserMedia({ video: { facingMode: o.facing, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false }).then(s => {

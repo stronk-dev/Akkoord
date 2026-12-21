@@ -19,7 +19,7 @@ import { previewHtml } from './preview.ts';
 //     other lid); the person's own devices can undo it for 30 days.
 //   - The oud-lid's page (/afscheid): the afscheidsmap, the afspraken and, of
 //     a resting band, the Kroniek and Wekken.
-import { $, esc, api, app, toast, arm, inspector, closeInspector, nav, bp, emit, may } from './core.ts';
+import { formDialog, $, esc, api, app, toast, arm, inspector, closeInspector, nav, bp, emit, may } from './core.ts';
 import { icon } from './icons.ts';
 import { instSelect, instValue, instStyle, wireInst, OTHER } from './instpick.ts';
 import { sparkBars, monthName } from './minibars.ts';
@@ -178,7 +178,7 @@ async function askMemoriam(member: number, name: string) {
 
 /** The dialog before asking: what In memoriam does, and the way back. */
 export function memoriamDialog(m: { id: number; name: string }) {
-  const d = document.createElement('dialog');
+  const { dialog: d, show: showForm } = formDialog('ask');
   d.className = 'dlg'; d.id = 'memDlg'; d.setAttribute('aria-labelledby', 'memH');
   d.innerHTML = `<form method="dialog"><h2 id="memH">${icon('heart')}<span>${esc(m.name)} in memoriam</span></h2>
     <p>Voor als ${esc(m.name)} is overleden.</p>
@@ -196,7 +196,7 @@ export function memoriamDialog(m: { id: number; name: string }) {
   f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = end;
   d.onclose = () => d.remove();
   f.onsubmit = e => { e.preventDefault(); end(); askMemoriam(m.id, m.name) };
-  d.showModal();
+  showForm();
 }
 
 // ---------- Leerlijst ----------

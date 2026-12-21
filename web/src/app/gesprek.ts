@@ -6,7 +6,7 @@ import { t as tx } from './i18n.ts';
 // contact request), the prikbord (Kennismaken, Ook interesse) and samen
 // spelen (Contact opnemen). The server does the rest (store.openPair).
 
-import { api, esc, nav, toast, uid } from './core.ts';
+import { formDialog, api, esc, nav, toast, uid } from './core.ts';
 import { icon } from './icons.ts';
 
 export type PairMode = 'pair' | 'bands';
@@ -52,7 +52,7 @@ export function choosePair(o: { title: string; other: string; mine: string; thei
   css();
   const back = document.activeElement as HTMLElement | null;
   return new Promise(resolve => {
-    const d = document.createElement('dialog');
+    const { dialog: d, show: showForm } = formDialog('ask');
     const id = 'dlg' + uid();
     d.className = 'dlg pairdlg'; d.setAttribute('aria-labelledby', id);
     d.innerHTML = `<form method="dialog"><h2 id="${id}">${icon('chat')}<span>${esc(o.title)}</span></h2>
@@ -66,7 +66,7 @@ export function choosePair(o: { title: string; other: string; mine: string; thei
     f.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => end(null);
     f.onsubmit = e => { e.preventDefault(); end(pairOf(f)) };
     d.onclose = () => end(null);
-    d.showModal();
+    showForm();
     f.querySelector<HTMLInputElement>('.pairpick input:checked')!.focus();
   });
 }

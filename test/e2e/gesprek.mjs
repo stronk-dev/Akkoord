@@ -142,7 +142,9 @@ try {
   await A.ev(`document.querySelector('.cvf').requestSubmit()`);
   check(await A.until(`return [...document.querySelectorAll('.cvl li')].some(li=>li.textContent.includes('DI-box'))`), 'Anna writes Bas');
   await B.go('/vandaag');
-  check(await B.until(`return [...document.querySelectorAll('[data-kind=gesprek]')].some(r=>r.textContent.includes('Gesprek met Anna · Wolven'))`, 10000), 'Bas (a band member): Vandaag → Voor jou has the Gesprek', await B.ev(`return document.querySelector('.view.active')?.textContent.slice(0,600)`));
+  check(await B.until(`return document.querySelector('#jdChat')?.textContent.includes('Wie schreef me')&&
+    [...document.querySelectorAll('#jdChat [data-kind=gesprek]')].some(r=>r.textContent.includes('Gesprek met Anna · Wolven')&&r.href.endsWith('/overleg/${dm}'))&&
+    !document.querySelector('#vToday :is(#jdTodo,#jdAccount,#jdDecide) [data-kind=gesprek]')`, 10000), 'Bas (a band member): Vandaag → Wie schreef me has the Gesprek only once', await B.ev(`return document.querySelector('.view.active')?.textContent.slice(0,600)`));
   await B.ev(`document.getElementById('noticeBtn')?.click()`);
   check(await B.until(`return [...document.querySelectorAll('#inspB .ntl li')].some(li=>/Anna\\s*· Wolven stuurde je een bericht/.test(li.textContent))`), 'Bas: the bell says "Anna · Wolven stuurde je een bericht"', await B.ev(`return document.getElementById('inspB')?.textContent.slice(0,400)`));
   await shots(B, 'bandmate-bell');

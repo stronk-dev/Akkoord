@@ -296,6 +296,14 @@ try {
         ${own('[data-nav=oefenen]')} === ${JSON.stringify(c['rail.oefenen'])}`),
         `${lang}: ${area} keeps calendar and practice labels and fits at 390`,
         await P.ev(`return [location.pathname, document.querySelector('.view.active')?.id, document.documentElement.scrollWidth]`));
+      if (area === 'talk') {
+        check(await P.until(`const h=document.querySelector('#vTalk.active .tkmain h2'), input=document.querySelector('#talkIndex input[type=search]');
+          if(!input||!h||h.textContent!==${JSON.stringify(c['talk.inbox'])}||h.scrollWidth>h.clientWidth+1)return false;
+          const style=getComputedStyle(input), ctx=document.createElement('canvas').getContext('2d');
+          ctx.font=style.fontSize+' '+style.fontFamily;
+          return input.placeholder===${JSON.stringify(c['talk.searchPh'])} && ctx.measureText(input.placeholder).width+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)<=input.clientWidth+1`),
+          `${lang}: All conversations has room for the translated title and search hint`);
+      }
       if (area === 'scene' && lang === 'fr') {
         check(await P.until(`const w=document.querySelector('#scWelcome'), s=document.querySelector('#scWeek');
           return w?.innerText.includes(${JSON.stringify(c['firstscene.show'])}) && w.querySelector('summary')?.innerText.includes('Période d’essai') &&
@@ -313,6 +321,7 @@ try {
     }
   }
 
+  for (const lang of ['en','de','fr']) await localizedSections(members[lang],lang,'band');
   await firstDay(A, members.fr);
   // ---------- the band's song is untouched ----------
   check(await revs() === before.revs && (await call(A, 'GET', `/api/songs/${song.id}`)).j?.body === before.body, 'the song: same text, no new revision', { revs: await revs() });
@@ -453,4 +462,36 @@ async function measure(page, lang, name, selector) {
   check(strings.length > 0, `${lang}: ${name} at 390, ${left.length} candidate Dutch snippets in ${strings.length} labels`);
   evidence[lang][name] = { selector, count: left.length, left, fields };
   if (SHOTS) writeFileSync(`${SHOTS}/i18n-remainders.json`, JSON.stringify(evidence, null, 2));
+}
+
+// Read the actual phone rows and desktop tabs, including the last tab at
+// intermediate widths where it can be half hidden outside the page.
+async function localizedSections(p,lang,section) {
+  const c=cat(lang), band=section==='band', root=band?'b':'ik', view=band?'#vBand':'#vIk';
+  for(const [w,h] of [[390,844],[800,900],[1440,900]]) {
+    const phone=w===390, bar='#'+root+(phone?'Secs':'Tabs'), last=bar+' a[data-tab=instellingen]';
+    const name=c[band&&phone?'bandtab.instellingen':'menu.settings'];
+    await p.size(w,h);
+    await p.go('/'+section);
+    const ready=await p.until(`const el=document.querySelector('${last}');
+      return el?.offsetWidth>0 && (el.querySelector('b')||el).textContent.trim()===${JSON.stringify(name)}`);
+    check(ready,`${lang} ${w}: ${section} ends with ${name}`);
+    const shape=await p.ev(`await document.fonts.ready;
+      const n=document.querySelector('${bar}'), links=[...n.querySelectorAll('a[data-tab]')].filter(a=>a.offsetWidth);
+      const b=n.getBoundingClientRect();
+      const clipped=links.filter(a=>{const r=a.getBoundingClientRect(), l=a.querySelector('b')||a;
+        return r.left<Math.max(b.left,0)-1 || r.right>Math.min(innerWidth,b.right)+1 || l.scrollWidth>l.clientWidth+1 || r.bottom>b.bottom+1;
+      }).map(a=>a.dataset.tab);
+      return {clipped,width:n.clientWidth,natural:n.scrollWidth,last:links.at(-1)?.dataset.tab,mask:getComputedStyle(n).maskImage}`);
+    check(shape?.last==='instellingen' && !shape.clipped.length && shape.natural<=shape.width+1 && shape.mask==='none',
+      `${lang} ${w}: every ${section} label is visible without horizontal scrolling or fading`,shape);
+    if(band) check(await p.ev(`const a=document.querySelector('${bar} a[data-tab=pot]');return (a?.querySelector('b')||a)?.textContent.trim()===${JSON.stringify(c['bandtab.pot'])}`),`${lang} ${w}: the fund uses the glossary name`);
+    check(await p.until(`const a=document.querySelector('${last}');a.scrollIntoView({block:'center',behavior:'instant'});
+      const r=a.getBoundingClientRect();return a.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))`),`${lang} ${w}: last ${section} tab is reachable`);
+    await p.click(last);
+    check(await p.until(`const page=document.querySelector('${view}.active'), pane=page?.querySelector('${band?'#bSet':'#ikSet'}');
+      return pane?.offsetWidth>0 && page.scrollWidth<=page.clientWidth+1 && pane.scrollWidth<=pane.clientWidth+1`),
+      `${lang} ${w}: last ${section} tab opens its settings without clipping`);
+    await shot(p,`${lang}-${section}-settings-${w}`);
+  }
 }

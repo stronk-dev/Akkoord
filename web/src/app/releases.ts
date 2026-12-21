@@ -13,7 +13,7 @@
 // for the band's lids only, never who (numbers.go).
 
 import { releaseURL, forgetTravel } from './travel.ts';
-import { $, api, esc, toast, arm, bp, may, owner } from './core.ts';
+import { formDialog, $, api, esc, toast, arm, bp, may, owner } from './core.ts';
 import { answerCredit, bindChannel, readDetails, releaseInfo, shareRelease, suggestions, type Credit, type ExternalLink } from './releaseinfo.ts';
 import { icon } from './icons.ts';
 import { releaseWave, bindDiscussion, discussionHtml } from './releasecomments.ts';
@@ -180,7 +180,7 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
   if (who !== owner()) return null;
   const own = rel ? !!rel.own_work : !!take.own_work;
   return new Promise(resolve => {
-    const d = document.createElement('dialog');
+    const { dialog: d, show: showForm } = formDialog('ask');
     d.className = 'dlg'; d.id = 'relDlg'; d.setAttribute('aria-labelledby', 'relDlgT');
     const aud = rel?.chosen ?? (person ? 'scene' : 'aanhang'), cover = rel?.cover ?? 'none';
     d.innerHTML = `<form method="dialog" novalidate><h2 id="relDlgT">${icon('send')}<span>${rel ? 'Uitgave bewerken' : `${esc(take.name)} uitbrengen`}</span></h2>
@@ -339,7 +339,7 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
       end(saved);
       if (!rel) shareRelease(saved);
     };
-    d.showModal();
+    showForm();
     el('title').focus();
   });
 }
