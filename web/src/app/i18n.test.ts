@@ -128,6 +128,32 @@ test('product names follow the glossary of each language; Akkoord and chord name
   for (const l of shipped) assert.ok(cat(l)['login.invalid'].includes('K7QM-3XPA'));
 });
 
+test('the personal tabs, account settings and Spotify request use their glossary names', () => {
+  const keys: Record<string, string[]> = {
+    'Wie betaalde wat': ['ik.tabWbw'],
+    Muzikantkaart: ['ik.tabCard', 'firstday.musician'],
+    'Mijn opnames': ['ov.own'],
+    'Weergave en muziek': ['set.gWeergave'],
+    'Luisteren en diensten': ['set.gLuisteren'],
+    Ingrijpend: ['set.gIngrijpend'],
+    'Een plek voor Spotify vragen': ['slot.title'],
+    'Vertaling verbeteren': ['lang.improve', 'lang.improveH'],
+  };
+  for (const l of shipped) {
+    const glossary: Dict = JSON.parse(readFileSync(new URL('glossary/' + l + '.json', root), 'utf8'));
+    const c = cat(l);
+    for (const [term, messages] of Object.entries(keys)) {
+      assert.ok(glossary[term], `${l}: glossary entry for ${term}`);
+      for (const key of messages) {
+        assert.equal(nl[key], term);
+        assert.equal(c[key], glossary[term], `${l}: ${key}`);
+      }
+    }
+    assert.ok(c['landing.a1'].includes(c['bandset.plan']), `${l}: the plan label matches the FAQ`);
+    assert.equal(c['landing.title'].replace(/<\/?em>/g, ''), c['landing.docTitle']);
+  }
+});
+
 test('a practice list, setlist, key, gig and recording keep their musical meaning across screens', () => {
   const names: Record<string, string[]> = {
     Werklijst: ['learn.list', 'songs.work', 'firstday.worklist'],
