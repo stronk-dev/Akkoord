@@ -58,6 +58,7 @@ type Alert struct {
 	Kind  string `json:"kind"`  // the device setting it falls under: talk | mededeling | requests | events | wbw | reminders | volgen | beheer
 	Title string `json:"title"` // the band, or Akkoord
 	Body  string `json:"body"`
+	Lang  string `json:"lang"` // language of the alert for screen readers
 	Path  string `json:"path"` // in-app path, with /b/{band} for a band notice
 	Tag   string `json:"tag"`  // one notification per notice (a tab and a push replace each other)
 }
@@ -82,7 +83,7 @@ func clip(s string, n int) string {
 func alertOf(n store.BandNotice) *Alert { return noticeNL.alertOf(n) }
 
 func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
-	a := &Alert{Title: "Akkoord"}
+	a := &Alert{Title: "Akkoord", Lang: noticeCodes[l]}
 	if n.Home != "" {
 		a.Title = n.Home
 	}
@@ -667,7 +668,9 @@ func (p *pusher) broadcast(ctx context.Context, accts []int64, makeAlert func(no
 		if err != nil {
 			continue
 		}
-		a := makeAlert(p.s.noticeLanguage(ctx, acct))
+		l := p.s.noticeLanguage(ctx, acct)
+		a := makeAlert(l)
+		a.Lang = noticeCodes[l]
 		for _, sub := range subs {
 			if p.s.streams.sessionOpen(string(sub.Session)) {
 				continue

@@ -82,7 +82,7 @@ func TestNoticeLanguagesPush(t *testing.T) {
 		}
 		var ns []alertNotice
 		want(t, c.do("GET", "/api/notices", nil, &ns), 200)
-		if len(ns) != 1 || ns[0].Alert == nil || *ns[0].Alert != a || a.Body != expected || a.Title != "De club" {
+		if len(ns) != 1 || ns[0].Alert == nil || *ns[0].Alert != a || a.Lang != []string{"en", "de", "fr", "nl", "nl", "nl"}[i] || a.Body != expected || a.Title != "De club" {
 			t.Errorf("recipient %d: push %+v vs %d notices", i, a, len(ns))
 		}
 	}
