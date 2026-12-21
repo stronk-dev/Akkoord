@@ -70,7 +70,8 @@ musician (2.7); low-tech members (2.23) through print and offline.
 | 6. Terugluisteren | any | A recording of the rehearsal or gig; takes go back to step 3. | Sessies, Opnames |
 
 **Measured by.** Kiezen: `lid-propose`, `lid-react-listen`, `lid-vote`, `lid-topic`, `lid-songs-state`,
-`drummer-status`. Uitzoeken: `lid-addsong`, `lid-import-chordlist`, `lid-editsong`, `lid-tab-new`, `lid-part-lane`, `lid-zangregel-na-partij`,
+`drummer-status`. Uitzoeken: `lid-addsong`, `lid-import-chordlist`, `lid-editsong`, `lid-tab-new`, `lid-part-lane`,
+`lid-bas-onder-regel`, `lid-tab-plakken`, `lid-fret-op-telefoon`, `lid-blazers-raster`, `lid-zangregel-na-partij`,
 `lid-chordsize`, `lid-screenmargin`, `lid-hidesolos`, `lid-kant`, `lid-section`, `lid-section-work`, `lid-section-note`, `lid-repeat-section`, `lid-aanvullen`, `lid-aanvullen-tool`,
 `lid-aanvullen-bron`, `lid-aanvullen-tab`, `lid-aanvullen-import`, `lid-meetikken`, `lid-sources`, `lid-source-pick`,
 `lid-history`, `lid-transpose`, `lid-versiering`, `lid-pen-ink`, `leider-fix-chord`, `leider-fix-line`. Oefenen: `lid-practise`, `lid-playalong`, `lid-vorige-keer`,
@@ -6617,20 +6618,18 @@ Domain 1, step 2 (Uitzoeken). Who: a lid who plays guitar or bass (PERSONAS
 §2.2), working out a song from the band's take. Full rules in AANVULLEN.md
 §7.4 and §7.5.
 
-**A staff for a riff (`lid-aanvullen-tab`, rare).** The sheet has the riff's
-chord row (`| E5 | G5 A5 | E5 | D5 C5 |`) but no staff. In Bewerken the
-Gereedschap palette has a fifth tool, *Tab invoegen* (key B, the Tab icon):
-pick it, tap the chord row on the sheet or in the text, and P32's tab editor
-opens on a staff with one measure per bar and the chords above their
-measures. *Klaar* puts the strings under the row as one undoable edit. The
-options line offers *Leeg*, *Uit de grepen* (the band's grips as columns) and
-*Plakken*. A tap on an existing staff opens it to edit. No new chrome: the
-palette and the tab editor already exist.
+**A staff for a riff (`lid-aanvullen-tab`, rare).** The editor’s *+ Tab*
+(B outside a text field) and *Tab hieronder* in the chart’s line and section
+menus open the same card. The chosen line supplies its bars. *Uit de grepen*
+prefills the band's grips, and *Klaar* writes one undoable change.
+The assignment and player’s instrument supply the part and strings. A
+non-string instrument such as alto sax gets a note grid. On a phone the
+measures scroll horizontally while the number pad stays in reach.
 
-| Width | From the song page | From `/` |
-|---|---|---|
-| 1440 | Bewerken, Tab invoegen, the row, Klaar: 4 | 6 |
-| 390 | Bewerken (in the row since U93), Tab invoegen, the row, Klaar: 4 | 6 |
+Pasting in the song previews the conversion before autosave. Text between
+systems stays outside the parts. Pasting in the card opens its text view.
+Tap a staff in the editor for the full grid or a fret on the chart for a
+one-note correction without entering editing mode.
 
 **Words or chords from elsewhere (`lid-aanvullen-import`, monthly).**
 *Liedacties → Tekst importeren* opens Bewerken with the Aanvullen proposal,

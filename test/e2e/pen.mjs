@@ -96,7 +96,7 @@ try {
   // 4. A pen long press on a header: the same section panel, as with a finger.
   pt = await at(header('Refrein'), 10);
   await penHold(pt.x, pt.y);
-  check(await p.until(`const b=document.querySelector('#secBar:not([hidden])');return b&&!document.querySelector('.ctx')&&b.querySelector('.sb-n')?.textContent==='Refrein'&&b.querySelectorAll('.sb-tile').length===3`),'a pen hold opens the same reading panel as a tap');
+  check(await p.until(`const b=document.querySelector('#secBar:not([hidden])');return b&&!document.querySelector('.ctx')&&b.querySelector('.sb-n')?.textContent==='Refrein'&&b.querySelectorAll('.sb-tile').length===4&&b.textContent.includes('Tab hieronder')`),'a pen hold opens the same reading panel as a tap');
   await sleep(150);
   await outside();
   if (!(await p.ev(`return document.getElementById('secBar').hidden`))) await esc();
