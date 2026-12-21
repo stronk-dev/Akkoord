@@ -10,10 +10,25 @@
 // of the band who plays it said "kan" (they take it over) or a substitute
 // was found for it (Invaller zoeken). Compleet: every part is played.
 import { effective, isStale, type Answer, type Coverage, type QMember } from './quorum.ts';
-import { meets as instMeets, partWord } from '../music/instruments.ts';
+import { meets as instMeets, partWord, familyOf } from '../music/instruments.ts';
 
-export interface Slot { role: string; member?: number }
-export type SlotStateName = 'speelt' | 'over' | 'invaller' | 'misschien' | 'wacht' | 'open';
+export interface Slot { role: string; member?: number; lead?: boolean; own_part?: boolean }
+export const vocal = (role: string) => familyOf(role) === 'vocals';
+export const optionalVoice = (s:Slot) => vocal(s.role) && s.own_part === false;
+export const slotLabel = (s:Slot) => optionalVoice(s) ? 'backing' : s.role || 'speelt mee';
+
+/** A player owns one row, main part first. Separate open parts follow. */
+export function groupByMember<T extends Slot>(slots: readonly T[]): {member:number; slots:T[]}[] {
+  const people = new Map<number,T[]>(), open:{member:number; slots:T[]}[] = [];
+  for (const s of slots) {
+    if (!s.member) { open.push({member:0,slots:[s]}); continue }
+    const parts = people.get(s.member) ?? [];
+    if (s.lead) parts.unshift(s); else parts.push(s);
+    people.set(s.member,parts);
+  }
+  return [...Array.from(people, ([member,slots]) => ({member,slots})),...open];
+}
+export type SlotStateName = 'speelt' | 'over' | 'invaller' | 'misschien' | 'wacht' | 'open' | 'optioneel';
 export interface SlotState extends Slot { state: SlotStateName; by?: number; sub?: string }
 /** A possible player: usual roles, and tier 'invaller' for a stand-in. */
 export type LMember = QMember & { tier?: string };
@@ -35,7 +50,7 @@ export function meets(role: string, inst: string): boolean {
 export function resolveLineup(slots: Slot[], players: LMember[], answerOf: (id: number) => Answer | undefined, subs: string[] = []) {
   const used = new Set<number>(), known = new Set(players.map(p => p.id));
   // A player who left the band leaves their part open.
-  slots = slots.map(s => s.member && !known.has(s.member) ? { role: s.role } : s);
+  slots = slots.map(s => s.member && !known.has(s.member) ? { ...s, member:undefined } : s);
   const out: SlotState[] = slots.map(s => {
     if (s.member && answerOf(s.member) === 'kan') { used.add(s.member); return { ...s, state: 'speelt', by: s.member } }
     return { ...s, state: 'open' };
@@ -43,6 +58,7 @@ export function resolveLineup(slots: Slot[], players: LMember[], answerOf: (id: 
   const free = [...subs];
   for (const x of out) {
     if (x.state !== 'open') continue;
+    if (optionalVoice(x)) { x.state='optioneel'; continue }
     const p = players.find(p => !used.has(p.id) && answerOf(p.id) === 'kan' && p.roles.some(r => meets(x.role, r)));
     if (p) { used.add(p.id); x.state = 'over'; x.by = p.id; continue }
     const j = free.findIndex(i => meets(x.role, i));
@@ -51,7 +67,7 @@ export function resolveLineup(slots: Slot[], players: LMember[], answerOf: (id: 
     if (a === 'misschien') x.state = 'misschien';
     else if (!a) x.state = 'wacht';
   }
-  const unplayed = out.filter(x => !PLAYED.has(x.state));
+  const unplayed = out.filter(x => x.state !== 'optioneel' && !PLAYED.has(x.state));
   const maybe = (x: SlotState) => x.state === 'misschien' || players.some(p => !used.has(p.id) && answerOf(p.id) === 'misschien' && p.roles.some(r => meets(x.role, r)));
   return {
     slots: out,
@@ -94,18 +110,18 @@ export function lineupCoverage(members: LMember[], answerOf: (id: number) => Ans
     covered: r.slots.filter(x => PLAYED.has(x.state)).map(x => partName(x, members)),
     missing: r.missing, maybeCovers: r.maybeCovers, by, slots: r.slots,
     // quorum.ts's names: whose part is not played yet, and whose part a stand-in plays.
-    absent: r.slots.filter(x => !PLAYED.has(x.state) && x.member).map(x => members.find(m => m.id === x.member)).filter((m): m is LMember => !!m),
-    replaced: r.slots.filter(x => (x.state === 'over' || x.state === 'invaller') && x.member).map(x => members.find(m => m.id === x.member)).filter((m): m is LMember => !!m),
+    absent: members.filter(m => r.slots.some(x => x.member === m.id && x.state !== 'optioneel' && !PLAYED.has(x.state))),
+    replaced: members.filter(m => r.slots.some(x => x.member === m.id && (x.state === 'over' || x.state === 'invaller'))),
   };
 }
 
 /** A line-up as the editor saves it: trimmed, without empty parts. */
 export function cleanSlots(slots: Slot[]): Slot[] {
-  return slots.map(s => ({ role: s.role.trim(), ...(s.member ? { member: s.member } : {}) })).filter(s => s.role || s.member);
+  return slots.map(s => ({ ...(s.lead ? {lead:true} : {}), ...(s.own_part !== undefined ? {own_part:s.own_part} : {}), role: s.role.trim(), ...(s.member ? { member: s.member } : {}) })).filter(s => s.role || s.member);
 }
 /** Same parts and players in the same order? */
 export function sameLineup(a: Slot[], b: Slot[]) {
-  return a.length === b.length && a.every((s, i) => norm(s.role) === norm(b[i].role) && (s.member ?? 0) === (b[i].member ?? 0));
+  return a.length === b.length && a.every((s, i) => norm(s.role) === norm(b[i].role) && !!s.lead === !!b[i].lead && optionalVoice(s) === optionalVoice(b[i]) && (s.member ?? 0) === (b[i].member ?? 0));
 }
 /** A suggested standing line-up: every lid on each usual role (the server's automatic one). */
 export function autoLineup(members: LMember[]): Slot[] {
@@ -198,7 +214,7 @@ export function lineupScore(plan: ScorePlan, today: string) {
     }
     const cells = lineup.map(s => take(s, true));
     lineup.forEach((s,i) => { cells[i] ??= take(s, false) });
-    return { event, cells, complete: result.complete, missing: result.missing };
+    return { event, cells, resolved:result.slots, complete: result.complete, missing: result.missing };
   });
   const gaps = lineup.map((slot,i) => ({ slot, count: bars.filter(b => b.cells[i]?.state === 'open').length }))
     .filter(g => g.count >= 2).sort((a,b) => b.count-a.count);

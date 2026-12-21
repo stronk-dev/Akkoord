@@ -856,6 +856,7 @@ const NOTICE_TEXT: Record<string, (n: Notice) => string> = {
       : `<b>${esc(n.subject)} is invaller tot en met ${d}</b>, daarna ${next}. Verlengen kan onder Leden.`;
   },
   // Songs on your Leerlijst (store/transitions.go): who, how many, for which gig. Never a title.
+  roles: n => `<b>${esc(n.by || 'Een bandlid')}</b> heeft je rollen aangepast. Bekijk je bezetting.`,
   leerlijst: n => `<b>${n.by ? esc(n.by) + ' zette' : 'Er staan'} ${n.count === 1 ? '1 liedje' : `${n.count ?? 0} liedjes`} op je leerlijst</b>${n.day ? ` voor het optreden van ${esc(new Date(n.day + 'T12:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'long' }))}` : ''}`,
   // Band opheffen (bandclose.ts): to each lid who has not answered yet.
   opheffen: n => `<b>Opheffen van de band voorgesteld</b>${n.by ? ` door ${esc(n.by)}` : ''}: ga je akkoord? Elk lid moet akkoord zijn.`,
@@ -930,7 +931,7 @@ NOTICE_TEXT['scene-server'] = n => {
   }
   return '<b>Beheer</b>: de server vraagt iets van je';
 };
-const NOTICE_ICON: Record<string, string> = { 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', leerlijst: 'list' };
+const NOTICE_ICON: Record<string, string> = { 'scene-server': 'key', reminder: 'bell', crew: 'users', 'scene-inval': 'users', 'scene-rsvp': 'calendar', 'scene-event': 'calendar', 'scene-request': 'users', 'scene-digest': 'star', 'scene-wbw': 'euro', 'scene-prikbord': 'flag', 'scene-samen': 'note', 'scene-release': 'send', 'scene-post': 'chat', mention: 'chat', mededeling: 'megaphone', reply: 'reply', dm: 'chat', event: 'calendar', share: 'share', connect: 'globe', space: 'space', takes: 'wave', judge: 'check', comment: 'chat', approval: 'users', aanvraag: 'users', plan: 'layers', invaller: 'calendar', release: 'send', opheffen: 'leave', plein: 'globe', roles: 'users', leerlijst: 'list' };
 
 function drawBell() {
   const b = document.getElementById('noticeBtn');

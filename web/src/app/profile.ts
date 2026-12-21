@@ -77,13 +77,13 @@ function draw() {
 }
 function fillRoles(me: MeT) {
   if (!document.getElementById('prRoles')) return;
-  const all = [...new Set([...SUGGESTED_ROLES,...(me.roles??[]),...bandRoles])];
+  const all = [...new Set([...SUGGESTED_ROLES,"tweede stem",...(me.roles??[]),...bandRoles])];
   const main=me.usual??roles();
-  const options=[['off','Niet'],['sometimes','Soms'],['usual','Vast']];
+  const options=[['off','Niet'],['sometimes',t('set.rolesSome')],['usual','Vast']];
   $('prRoles').innerHTML =
     all.map((r,i)=>{
       const state=main.includes(r)?'usual':roles().includes(r)?'sometimes':'off';
-      return `<div class="prRole" data-role-state="${state}"><span id="prLabel${i}">${roleIcon(r)}${esc(r)}</span>
+      return `<div class="prRole" data-role-state="${state}"><span id="prLabel${i}">${roleIcon(r)}${esc(r==='zang'?'Zang (eigen partij)':r==='tweede stem'?'Backing (zingt mee)':r)}</span>
         <div class="seg" role="group" aria-labelledby="prLabel${i}">${options.map(([value,text])=>`<button type="button" class="sm ${value===state?'on':''}" data-choice="${value}" data-instrument="${esc(r)}" ${value==='usual'?`data-prole="${esc(r)}"`:''} aria-pressed="${value===state}">${text}</button>`).join('')}</div></div>`;
     }).join('');
 }

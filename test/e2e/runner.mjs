@@ -68,7 +68,7 @@ const JOBS = {
   recfind:         { est: 12,  setup: c => [c.newBand('Trio'), c.direct(1), c.db] },
   // The afspraak page (K47): two members of one band.
   afspraak:        { est: 20, setup: c => [c.newBand('Afspraakband'), c.direct(1)] },
-  bezetting:       { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1)] },
+  bezetting:       { est: 25, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1), c.direct(1), c.direct(1)] },
   invaldatum:      { est: 30, setup: c => [c.newBand('De Wolven'), c.direct(1), c.direct(1)] },
   compleet:       { est: 10,  setup: c => [c.newBand('Kwartet'), c.direct(1), c.direct(1), c.direct(1), c.db] },
   objectpage:     { est: 30, server: ['-ffmpeg', 'none', '-ffprobe', 'none'], setup: c => [c.newBand('De Demoband'), c.bin, c.db] },

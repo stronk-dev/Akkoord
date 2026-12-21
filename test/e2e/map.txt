@@ -1380,6 +1380,7 @@ web/src/app/destinations.ts              afspraak
 web/src/app/threads.ts                   afspraak
 internal/server/server.go                afspraak
 # The line-up per date (K47 step 2): band_lineup and event_lineup, Compleet and the role slots read it.
+internal/db/migrations/0158_person_roles.sql bezetting band afspraak invaller profile reach
 internal/db/migrations/0136_event_lineup.sql bezetting availability invaller moments afspraak
 internal/store/eventlineup.go            bezetting availability invaller moments afspraak band
 internal/store/eventlineup_test.go       NONE
@@ -1387,7 +1388,7 @@ internal/server/eventlineup_test.go      NONE
 internal/db/eventlineup_test.go          NONE
 web/src/app/lineuppure.ts                bezetting availability invaller afspraak reach
 web/src/app/lineuppure.test.ts           NONE
-web/src/app/lineupedit.ts                bezetting
+web/src/app/lineupedit.ts                bezetting band afspraak reach
 test/e2e/bezetting.mjs                   SELF
 web/src/app/bandoverzicht.ts             bezetting
 # J49: a part's role is chosen from the band's role vocabulary (members, songs' Bezetting, common parts).
