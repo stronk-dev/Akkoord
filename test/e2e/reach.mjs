@@ -472,13 +472,16 @@ async function fixture() {
   const cafe = (await must(people.Noor, 'GET', '/api/pleinen')).pleinen.find(p => p.kind === 'cafe');
   const cafePost = await must(people.Noor, 'POST', `/api/pleinen/${cafe.id}/topics`, { title: 'Samen naar een jamsessie?', text: 'Wie gaat er mee deze week?' });
   const cafeUnread = () => { sql(`DELETE FROM account_reads WHERE account_id=${jules} AND conversation_id=${cafePost.id}`) };
+  // A daily visitor has already joined this plein. The general conversation
+  // is in Alle gesprekken as well as under Scene → Pleinen.
+  await resume('Jules');
+  await must(people.Jules, 'POST', `/api/pleinen/${pl.id}/join`, { on: true });
   await must(people.Finn, 'POST', `/api/convs/${pl.conv}/messages`, { text: 'Wie heeft er zaterdag een PA te leen?' }); // something said in the plein (lid-plein)
   // What waits for Noor (the operator's moments): a founder's band request and a member's report.
   sql(`INSERT INTO band_requests(status_hash,name,band_name,region,instruments_json,note,age16_at,created_at,expires_at) VALUES(randomblob(16),'Robin','','utrecht','["basgitaar"]','Ik speel bas en zoek een groep in de buurt.',unixepoch(),unixepoch(),unixepoch()+14*86400)`);
   // The report wakes the server's check, which puts both in Noor's bell (opsnotices.go).
   sql(`INSERT INTO band_requests(status_hash, name, band_name, note, created_at, expires_at) VALUES (randomblob(16), 'Lotte', 'De Nieuwe', 'Ik speel bas en wil een band beginnen.', unixepoch(), unixepoch()+14*86400)`);
   await park('Finn');
-  await resume('Jules');
   await must(people.Jules, 'POST', '/api/reports', { kind: 'member', id: +id('Kees'), category: 'spam', note: 'Reclame in Algemeen' });
   // Marit mediates (the admin's switch in Beheer → Mensen).
   sql(`UPDATE accounts SET mediator_at=unixepoch() WHERE id=${acct('Marit')}`);
