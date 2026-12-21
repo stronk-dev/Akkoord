@@ -582,11 +582,11 @@ export const JOURNEYS = c => {
     // ("tik op een sectiekop" on a phone; it said "rechtsklik" before). The header's panel has
     // the Werklijst tile: the goal, and tapping it is the act (counted, not performed).
     J('lid-section-work', 'lid', 'weekly', 'phone', 'Put one section of a song on my werklijst (U88)', { moment: 'one-hand', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 1, home: 'Song → the sheet: tap the section header → Werklijst', act: true,
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), T('^Refrein', { sel: '#pages .ak-sh' })], goal: { t: '^Werklijst', in: '#secBar', sel: 'button' },
+      prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), T('^Refrein', { sel: '#pages .ak-sh' })], goal: { t: '^Werklijst', in: '#secBar', sel: 'button' },
       trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [T('^Refrein', { sel: '#pages .ak-sh' })] } }),
     J('lid-section-note', 'lid', 'weekly', 'phone', 'Find my own reminder and edit it while practising the chorus', {
       moment: 'glance', hands: 'one', eyes: 'screen', noise: 'quiet', momentBudget: 2, home: 'Song → section → Werklijst → my note',
-      steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), T('^Refrein', { sel: '#pages .ak-sh' }), tap('#secBar .sb-tile:has(.sb-private)')],
+      prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), T('^Refrein', { sel: '#pages .ak-sh' }), tap('#secBar .sb-tile:has(.sb-private)')],
       trigger: { kind: 'the open song at home', path: `/liedjes/${c.ids.zomerregen}`, steps: [T('^Refrein', { sel: '#pages .ak-sh' }), tap('#secBar .sb-tile:has(.sb-private)')] },
       goal: '#prBar:not([hidden]):has(#prBarAdd:enabled) #prBarNote:not(:placeholder-shown)' }),
     J('leider-gegevens','leider','monthly','desk','Correct the key and title without transposing the song',{
@@ -900,9 +900,9 @@ export const JOURNEYS = c => {
     // tap the chord on the sheet, open Versieringen, tick one. It is saved with the song text.
     // A guitarist at home, working out the song with the instrument in hand: tap the chord on
     // the sheet, its versieringen are listed beside the diagram; the tick is the act (UX §4am).
-    J('lid-versiering', 'lid', 'monthly', 'desk', 'Mark one or two versieringen (hammer-on/pull-off notes) on a chord in the song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → tap the chord → tick a versiering', act: true,
-      prep: c.sheetShown, steps: [...songs, T('Zomerregen', { sel: '[data-k]' }), tap('#pages .ak-c[data-c="Am7"]')], goal: '#inspB .orn [data-o]',
-      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zomerregen}`, steps: [tap('#pages .ak-c[data-c="Am7"]')] } }),
+    J('lid-versiering', 'lid', 'monthly', 'desk', 'Mark one or two versieringen (hammer-on/pull-off notes) on a chord in the song', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Song → tap the chord → Andere greep kiezen → tick a versiering', act: true,
+      prep: c.sheetShown, steps: [...songs, T('Zes snaren', { sel: '[data-k]' }), tap('#pages:has([data-showparts]) .ak-c[data-c="D"]'), tap('#chordLook button')], goal: '#inspB .orn [data-o]',
+      trigger: { kind: 'the song page (already open)', path: `/liedjes/${c.ids.zessnaren}`, steps: [tap('#pages:has([data-showparts]) .ak-c[data-c="D"]'), tap('#chordLook button')] } }),
     J('lid-musician', 'lid', 'monthly', 'desk', 'Find a musician in the Gids and see their level', { moment: 'desk', hands: 'both', eyes: 'screen', noise: 'quiet', momentBudget: 4, home: 'Scene → Gids → Muzikanten → their page (U65)',
       steps: [nav('scene'), tap('#scTabs [data-tab=gids]'), tap('#mkList a.mkname')], goal: '#vScene:has(#scGuide [data-tab=muzikanten][aria-current=page]) #mpPage' }),
     J('lid-card-instrument', 'lid', 'rare', 'phone', 'Reuse a fixed band instrument on my card without publishing', {
