@@ -8,6 +8,7 @@
 // Pure logic lives in threads.ts.
 
 import { $, esc, api, app, owner, toast, arm, inspector, closeInspector, on, nav, may } from './core.ts';
+import { proposeChange, canPropose } from './changeproposal.ts';
 import { reminderButton, sendReminder } from './reminders.ts';
 import { icon } from './icons.ts';
 import { shownVersion, versionList } from './versions.ts';
@@ -135,7 +136,7 @@ function rowHtml(t: Thread, withSong: boolean, buttons = false) {
   const poll = !t.decision && st && !t.recording ? pollHtml(t, buttons) : '';
   return `<li${poll ? ' class="tkpl"' : ''}><button class="tkrow${t.unread ? ' unread' : ''}" data-open="${t.id}">
     <span class="tki">${icon(t.decision?'users':kindIcon(t.kind, !!t.recording))}</span>
-    <span class="tkm"><b>${t.decision?'Bezetting · ':t.kind !== 'topic' ? `<span class="small">${t.kind === 'add' ? 'Suggestie' : 'Eruit'}:</span> ` : ''}${esc(t.title)}</b>${t.version_name ? ` <span class="vertag" title="Over de versie ${esc(t.version_name)}">${icon('branch')}${esc(t.version_name)}</span>` : ''}
+    <span class="tkm"><b>${t.decision?(t.decision.change?'Voorstel · ':'Bezetting · '):t.kind !== 'topic' ? `<span class="small">${t.kind === 'add' ? 'Suggestie' : 'Eruit'}:</span> ` : ''}${esc(t.title)}</b>${t.version_name ? ` <span class="vertag" title="Over de versie ${esc(t.version_name)}">${icon('branch')}${esc(t.version_name)}</span>` : ''}
       ${tally || where.length ? `<span class="small">${[tally, ...where].filter(Boolean).join(' · ')}</span>` : ''}
       ${t.last_body ? `<span class="small tklast">${esc(t.last_by || '?')}: ${esc(t.last_body)}</span>` : ''}</span>
     <span class="small tkago">${esc(ago(Date.now() - t.last_at))}${t.messages ? ` · ${t.messages}` : ''}</span>
@@ -145,11 +146,11 @@ function rowHtml(t: Thread, withSong: boolean, buttons = false) {
 
 function newButtons(song: SongDoc | null) {
   const b = [`<button class="sm pri" data-new="topic">${icon('plus')} Nieuw onderwerp</button>`];
-  // One Kiezen route (kiezen.ts): the same Voorstellen form as in Liedjes. A song stops
-  // with its status chip (Niet meer), not with a vote; from Niet meer it can be proposed again.
+  // Kiezen still owns adding (or bringing back) a song.
   const nietMeer = song?.status === 'nietmeer';
   if (may('beheer') && (!song || nietMeer)) b.push(`<button class="sm" data-new="add" data-tip="${song ? 'Weer op Suggestie: de band luistert en kiest opnieuw' : 'Een nummer voorstellen: de band luistert en kiest'}">${icon('bulb')} ${song ? 'Opnieuw voorstellen' : 'Liedje voorstellen'}</button>`);
   if(may('beheer')&&!nietMeer)b.push(`<button class="sm" data-new="part">${icon('users')} Bezetting voorstellen</button>`);
+  if(canPropose()&&!nietMeer)b.push(`<button class="sm" data-new="change">${icon('calendar')} Voorstel met deadline</button>`);
   return `<div class="row tknewrow">${b.join('')}</div>`;
 }
 
@@ -205,12 +206,13 @@ function threadHtml(p: Extract<Pane, { kind: 'thread' }>) {
   const an = anchors(t);
   return `<div class="tk tkthread">
     ${p.back ? `<button class="sm tkback" data-a="back">${icon('back')} ${esc(p.song?.title || 'Terug')}</button>` : ''}
-    <div class="small tkkind">${t.decision?icon('users')+' Bezetting · alleen leden':icon(kindIcon(t.kind))+' '+KIND_LABEL[t.kind]}</div>
+    <div class="small tkkind">${t.decision?icon('users')+(t.decision.change?' Voorstel · alleen leden':' Bezetting · alleen leden'):icon(kindIcon(t.kind))+' '+KIND_LABEL[t.kind]}</div>
     ${t.decision?`<h3 class="tkh">${esc(t.title)}</h3>`:renaming ? `<form class="tkren row"><input name="title" maxlength="120" required value="${esc(t.title)}" aria-label="Onderwerp"><button class="sm pri">Opslaan</button><button type="button" class="sm" data-a="noren">Annuleren</button></form>`
       : `<h3 class="tkh">${esc(t.title)} <button class="sm" data-a="rename" aria-label="Onderwerp wijzigen" data-tip="Onderwerp wijzigen (mag iedereen)">${icon('pencil')}</button></h3>`}
     ${an.length ? `<div class="chips">${an.map(a => a.href ? `<a class="rsec" href="${esc(a.href)}">${esc(a.label)}</a>` : `<span class="rsec">${esc(a.label)}</span>`).join('')}</div>` : ''}
     <p class="small">Gestart door ${esc(t.creator || '?')}, ${esc(ago(Date.now() - t.created_at))}</p>
-    ${t.decision?decisionHtml(t):t.kind !== 'topic' ? proposalHtml(t) : ''}
+    ${t.decision?decisionHtml(t,waitingHtml(t)+(t.waiting?.some(v=>v.member!==me)?reminderButton(t.id,true):'')):t.kind !== 'topic' ? proposalHtml(t) :
+      canPropose()&&(t.scope==='band'||t.scope==='internal')&&!t.recording&&!t.song_archived?`<button class="sm" data-new="change">${icon('calendar')} Voorstel met deadline</button>`:''}
     <div class="tkconv"></div>
     ${mineOnly ? `<div class="row"><span class="sp"></span><button class="sm" data-a="tdel">Onderwerp verwijderen</button></div>` : ''}
   </div>`;
@@ -331,10 +333,12 @@ export async function discuss(kind: 'event' | 'setlist', id: number, label: stri
   box.innerHTML = `<section class="tk"><h3>${esc(label)}</h3>
     <p class="small">Overleg met de band</p>
     <ul class="tkl">${result.j.map(t => rowHtml(t, false)).join('')}</ul>
-    <button class="pri" data-topic>${icon('plus')} Nieuw onderwerp</button></section>`;
+    <button class="pri" data-topic>${icon('plus')} Nieuw onderwerp</button>
+    ${kind==='setlist'&&canPropose()?`<button data-new="change">${icon('calendar')} Voorstel met deadline</button>`:''}</section>`;
   box.onclick = e => {
     const b = (e.target as Element).closest<HTMLElement>('button');
     if (!b) return;
+    if (b.dataset.new==='change') void proposeChange({setlist:id});
     if (b.dataset.open) void openThread(+b.dataset.open);
     if (b.hasAttribute('data-topic')) void openNew('topic', null, null, {value:(kind === 'event' ? 'e' : 'l') + id, label});
   };
@@ -373,6 +377,7 @@ async function onClick(e: MouseEvent) {
   const open = t.closest<HTMLElement>('[data-open]');
   if (open) { openThread(+open.dataset.open!, p.kind === 'song' ? p.song.id : null); return }
   const nw = t.closest<HTMLElement>('[data-new]');
+  if (nw?.dataset.new==='change') return proposeChange(p.kind==='song'?{song:p.song.id}:p.kind==='thread'?p.thread:{});
   if (nw && p.kind === 'song' && nw.dataset.new === 'add') { void proposeSong({ song: p.song.id, title: p.song.title, artist: p.song.artist }); return }
   if (nw && p.kind === 'song') { openNew(nw.dataset.new as Kind, p.song, p.song.id); return }
   const rs = t.closest<HTMLElement>('[data-restore]');
@@ -399,10 +404,10 @@ async function onClick(e: MouseEvent) {
       if(pane?.kind!=='thread'||pane.thread.id!==th.id)return;
       if(res.ok){
         pane.thread=res.j;draw(true);reloadBand();refreshCounts();
-        if(res.j.decision?.state==='stale')toast('Niet toegepast. Controleer de huidige bezetting.');
+        if(res.j.decision?.state==='stale')toast(th.decision?.change?'Niet toegepast. Bekijk de huidige versie.':'Niet toegepast. Controleer de huidige bezetting.');
         return;
       }
-      toast(res.j?.error==='stale'?'De bezetting is intussen gewijzigd. De nieuwere afspraak blijft staan.':res.status===409?'Het voorstel is intussen veranderd.':'Dit lukte niet. Controleer je verbinding.',5000);
+      toast(res.j?.error==='stale'?(th.decision?.change?'Intussen gewijzigd. De nieuwere versie blijft staan.':'De bezetting is intussen gewijzigd. De nieuwere afspraak blijft staan.'):res.status===409?'Het voorstel is intussen veranderd.':'Dit lukte niet. Controleer je verbinding.',5000);
       if(res.status===409)await openThread(th.id,p.back);
     };
     if(action==='undo'||action==='withdraw')arm(control,action==='undo'?'Echt terugdraaien?':'Echt intrekken?',send);
@@ -490,7 +495,7 @@ async function castVote(t: Thread, choice: Choice) {
   const i = bandThreads.findIndex(x => x.id === nt.id);
   if (i >= 0) { bandThreads[i] = { ...nt, unread: bandThreads[i].unread }; drawBand() } // the list follows at once
   if (!r.ok) toast('Dit voorstel is al afgesloten.');
-  else if(nt.decision?.state==='applied')toast('Iedereen akkoord. Bezetting bijgewerkt.',3500,'nod');
+  else if(nt.decision?.state==='applied')toast(nt.decision.change?'Iedereen akkoord. Voorstel toegepast.':'Iedereen akkoord. Bezetting bijgewerkt.',3500,'nod');
   else if (state(nt) === 'accepted' && state(t) !== 'accepted') toast('Aangenomen. Iemand kan het nu uitvoeren.', 6000, 'nod');
   else if (!(pane?.kind === 'thread' && pane.thread.id === t.id)) toast(`Gestemd: ${CHOICES.find(c => c[0] === choice)?.[1] ?? choice}.`, 2500, 'nod');
   if(pane?.kind==='thread' && pane.thread.id===t.id){
@@ -549,6 +554,7 @@ export async function bandTalk(el: HTMLElement) {
       if (rt?.recording) { nav(`/opnames/${rt.recording}`); return }
       if (open) { openThread(+open.dataset.open!); return }
       const nw = t.closest<HTMLElement>('[data-new]');
+      if (nw?.dataset.new === 'change') { void proposeChange(); return }
       if (nw?.dataset.new === 'add') { void proposeSong(); return }
       if (nw) { openNew(nw.dataset.new as Kind, null, null); return }
       const f = t.closest<HTMLElement>('[data-filter]');
@@ -605,7 +611,7 @@ export function initOverleg() {
     }
     if(bandEl?.isConnected)void reloadBand();
   });
-  on('me', () => { counts = {}; pane = null; picks = null; refreshCounts() });
+  on('me', () => { document.querySelector<HTMLDialogElement>('.tkChange[open]')?.close(); counts = {}; pane = null; picks = null; refreshCounts() });
   setInterval(() => { if (!document.hidden) refreshCounts() }, 60000);
   addEventListener('visibilitychange', () => { if (!document.hidden) refreshCounts() });
   refreshCounts();

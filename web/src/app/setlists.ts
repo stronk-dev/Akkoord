@@ -2,6 +2,7 @@ import { openSpotifyPlaylist } from './spotify.ts';
 import { showGone, isGone } from './gone.ts';
 import { shareCard } from './spaceshare.ts';
 import { roleSummary } from './songroles.ts';
+import { canPropose, proposeChange } from './changeproposal.ts';
 import { discuss } from './overleg.ts';
 import { batch } from './batch.ts';
 import { objectHead, dropObjectHead, proxyItem } from './objectpage.ts';
@@ -319,7 +320,7 @@ function drawMain() {
         </div>
       </div>
       <div id="lOptions" ${optionsOpen ? '' : 'hidden'}>
-        ${app.me ? `<button data-a="discuss">${icon('chat')} Overleg</button><button data-a="space">${icon('space')} Met andere band delen…</button>` : ''}
+        ${app.me ? `<button data-a="discuss">${icon('chat')} Overleg</button>${canPropose()&&c.id?`<button data-a="proposal">${icon('calendar')} Voorstel met deadline</button>`:''}<button data-a="space">${icon('space')} Met andere band delen…</button>` : ''}
         ${logNow ? '' : logButton}
         ${app.me && full() && count ? `<button data-a="sources" data-tip="Zoekt voor alle liedjes op deze setlijst de ontbrekende Spotify, Deezer en MusicBrainz, liedje voor liedje. Je kijkt alles na voor er iets bewaard wordt.">${icon('link')} Bronnen aanvullen</button>` : ''}
         ${app.me && may('beheer') && c.id ? `<button data-a="lesbrief" data-tip="Voor de leerlingen en ouders van je lesband, zonder account: tijden, plaats, akkoorden per instrument en je oefenopnames. Nooit songteksten of namen.">${icon('link')} Lesbrief…</button>` : ''}
@@ -382,6 +383,7 @@ function sheetItems(): CtxItem[] {
   group('Spelen', [px('played', 'check', 'Gespeeld')]);
   group('Voorbereiden', [px('train', 'repeat', 'Oefenen'), px('sources', 'link', 'Bronnen aanvullen')]);
   group('Aanpassen', [
+    px('proposal','calendar','Voorstel met deadline'),
     { label: 'Volgorde aanpassen', icon: 'move', hint: 'Slepen, weghalen, pauzes', on: arrange, run: () => setArrange(!arrange) },
     { label: 'Liedje toevoegen', icon: 'plus', run: () => { setArrange(true); const a = $<HTMLInputElement>('lAdd'); a.scrollIntoView({ block: 'center' }); a.focus() } },
     { label: 'Pauze toevoegen', icon: 'pause', run: () => { setArrange(true); document.querySelector<HTMLElement>('#lMain [data-a=brk]')?.click() } },
@@ -672,6 +674,7 @@ function bind() {
       case 'play': { ++listenRequest; const es = await entries(); const before=es.findIndex(x=>x.kind==='song' && x.occurrence===`${c.id}:${c.rev}:${i}`); if(before<0){toast('Deze versie is niet beschikbaar.');break} playSet(es, before, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
       case 'playall': { ++listenRequest; const es = await entries(); if (!es.length) toast('Nog geen liedjes op deze setlijst.'); else playSet(es, 0, undefined, !dirty && !conflict && es.length === c.items.length ? c : undefined); break }
       case 'space': void shareCard(b,'setlist',c.id,c.name); break;
+      case 'proposal': void proposeChange({setlist:c.id}); break;
       case 'discuss': void discuss('setlist', c.id, c.name || 'Setlijst'); break;
       case 'played': {
         const id = Number(new URLSearchParams(location.search).get('event'));

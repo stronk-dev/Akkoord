@@ -444,6 +444,10 @@ func (s *Store) convs(ctx context.Context, m Member, f ConvFilter) ([]Conv, erro
 			d.Review = record.Revision + 1
 			d.Method, d.DecidedBy, d.DecidedAt = record.Method, record.DecidedBy, record.DecidedAt
 			d.Volunteers = record.Volunteers
+			if record.Change != nil {
+				d.Change = &record.Change.Summary
+				d.pick = record.Change.Pick
+			}
 			c.Decision = &d
 			if changed && c.Unread == 0 {
 				c.Unread = 1
@@ -567,6 +571,11 @@ func (s *Store) addVotes(ctx context.Context, m Member, cs []Conv) error {
 		}
 		vr.Close()
 		if d := c.Decision; d != nil {
+			if d.Change != nil && d.Change.Kind == "reference" {
+				if name, err := d.pick.check(ctx, s.DB, m.Workspace.ID, c.Song); err == nil {
+					d.Change.After, d.Change.Recording, d.Change.Chapter, d.Change.Start = name, d.pick.Recording, d.pick.Chapter, d.pick.Start
+				}
+			}
 			if names == nil {
 				members, err := s.Members(ctx, m.Workspace.ID)
 				if err != nil {
@@ -593,9 +602,9 @@ func (s *Store) addVotes(ctx context.Context, m Member, cs []Conv) error {
 					}
 				}
 			}
-			continue
+		} else {
+			c.Result = ProposalResult(cnt["ja"], cnt["nee"], cnt["neutraal"], n)
 		}
-		c.Result = ProposalResult(cnt["ja"], cnt["nee"], cnt["neutraal"], n)
 		if c.ClosedAt == 0 {
 			// Who has not voted yet: the band's lids, as everyone who reads the
 			// proposal already sees their names on the votes.

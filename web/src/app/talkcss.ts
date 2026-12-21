@@ -127,6 +127,11 @@ dialog.dlg.rTool[open]{display:flex;flex-direction:column}
 .tkDecision details[open] .tkPart,.tkResolve .tkReply{margin-top:8px}
 .tkWas{color:var(--mut)}
 .tkResult{border-top:1px solid var(--line);padding-top:10px}
+.tkDelta,.tkChange label,.tkChange [data-fields]{display:grid;gap:6px;overflow-wrap:anywhere}
+.tkChange [data-fields]{gap:12px}
+.tkChange :is(input,select,button){min-height:44px;max-width:100%}
+.tkChange :is(input,select){width:100%;font-size:16px}
+.tkChange [role=alert]{color:var(--warn)}
 .tkConfirm{overflow-wrap:anywhere}
 .tkConfirm .dlga{display:flex;flex-wrap:wrap;gap:8px}
 .tkConfirm button,.tkOffer button{min-height:44px}

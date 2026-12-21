@@ -957,6 +957,9 @@ web/src/song/paper.ts             layout
 web/src/app/sheetdrag.ts          layout
 
 # Deadline decisions in Overleg and Bezetting
+internal/store/change.go         consent kiezen songs judge review
+web/src/app/changeproposal.ts    consent kiezen songs judge review reach
+internal/db/migrations/0162_change_decisions.sql consent
 internal/server/decision.go      consent
 internal/store/decision.go       consent
 internal/store/songroles.go      consent

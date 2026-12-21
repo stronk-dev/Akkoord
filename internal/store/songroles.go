@@ -509,7 +509,7 @@ func (s *Store) editRoles(ctx context.Context, m Member, t SongRoleTarget, q *Ro
 			r = p.resolve(t)
 		}
 		if p.tier[m.ID] == TierLid {
-			err := tx.QueryRowContext(ctx, `SELECT id FROM conversations WHERE workspace_id=? AND song_id=? AND version_id IS nullif(?,0) AND setlist_id IS nullif(?,0) AND event_id IS nullif(?,0) AND decision_state='pending' ORDER BY id DESC LIMIT 1`, m.Workspace.ID, t.Song, t.Version, t.Set, t.Event).Scan(&r.DecisionID)
+			err := tx.QueryRowContext(ctx, `SELECT id FROM conversations WHERE workspace_id=? AND song_id=? AND version_id IS nullif(?,0) AND setlist_id IS nullif(?,0) AND event_id IS nullif(?,0) AND decision_kind IS NULL AND decision_state='pending' ORDER BY id DESC LIMIT 1`, m.Workspace.ID, t.Song, t.Version, t.Set, t.Event).Scan(&r.DecisionID)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}

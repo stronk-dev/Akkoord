@@ -169,5 +169,85 @@ try{
  await seen(a,root+'[data-role=add]');
  await a.click(root+'[data-role=add]');
  check(await seen(a,root+'[name=mode][value=later]:checked'),'starting in Overleg defaults to proposing');
+ // Each change starts at its real entry, uses the same resolution
+ // controls and checks the actual object both before and after undo.
+ const source='Title: Ochtendlicht\nKey: C\nTempo: 94\n\n[Intro]\nC    G\nla la\n';
+ const chart=await call(b,'POST','/api/songs',{body:source});
+ const set=await call(b,'POST','/api/setlists',{name:'De haven',items:[{song:chart.id,transpose:2},{break:true}]});
+ const subject=await call(b,'POST','/api/threads',{kind:'topic',song:chart.id,title:'Ons slot'});
+ const form='.tkChange[open] ', fields=form+'[data-fields] ';
+ const songNow=()=>call(b,'GET','/api/songs/'+chart.id);
+ const listNow=()=>call(b,'GET','/api/setlists/'+set.id);
+ const refs=()=>call(b,'GET','/api/recordings/refs?song='+chart.id);
+ await b.size(1440,900);
+ // A tiny original WAV and one explicitly shared chapter.
+ const clip=await b.ev(`const n=24000,u=new Uint8Array(44+n*2),v=new DataView(u.buffer);
+   const tag=(i,s)=>[...s].forEach((c,j)=>u[i+j]=c.charCodeAt(0));
+   tag(0,'RIFF');v.setUint32(4,u.length-8,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);
+   v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);
+   v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,u.length-44,true);
+   for(let i=0;i<n;i++)v.setInt16(44+2*i,5000*Math.sin(i/6),true);
+   const headers={'X-Akkoord':'1','Content-Type':'application/json'};
+   const rec=await (await fetch('/api/recordings',{method:'POST',headers,body:JSON.stringify({name:'Concert',day:'2026-04-04',size:u.length,type:'audio/wav'})})).json();
+   const path='/api/recordings/'+rec.id;
+   await fetch(path+'/chunk?offset=0',{method:'PUT',headers:{'X-Akkoord':'1'},body:u});
+   return (await fetch(path+'/complete',{method:'POST',headers})).json()`);
+ await call(b,'PUT','/api/recordings/'+clip.id,{name:'Concert',day:'2026-04-04',state:'published',duration:3,rev:clip.rev,chapters:[{start:0.5,end:2.5,title:'Eerste',song:chart.id}]});
+ await call(b,'POST','/api/recordings/'+clip.id+'/share',{band:true});
+ for(const kind of ['key','tempo','ending','reference','setlist','stop']){
+   const isSet=kind==='setlist';
+   await b.size(1440,900);
+   if(isSet){
+     await b.go('/setlijsten/'+set.id);
+     await seen(b,'#lMain [data-a=options]');
+     await b.click('#lMain [data-a=options]');
+     await b.click('#lOptions [data-a=proposal]');
+     await seen(b,fields+'[name=to]');
+     await b.type(fields+'[name=to]','2');
+   }else{
+     if(kind==='ending')await b.go('/overleg/onderwerpen?onderwerp='+subject.id);
+     else {
+       await b.go('/liedjes/'+chart.id);
+       await seen(b,'#sTalk:not([hidden])');
+       await b.click('#sTalk');
+     }
+     await seen(b,'#inspB [data-new=change]');
+     await b.click('#inspB [data-new=change]');
+     await seen(b,form+'[name=kind]');
+     await b.type(form+'[name=kind]',kind);
+     const input={key:['steps','-2'],tempo:['bpm','116'],ending:['ending','Stop op vier'],reference:['take','0']}[kind];
+     if(input){
+       const sel=fields+'[name='+input[0]+']';
+       check(await seen(b,sel),kind+' editor ready',await b.text(form+'[data-fields]'));
+       await b.type(sel,input[1]);
+     }
+   }
+   if(kind==='key'||isSet)await shot(b,'.tkChange[open]','change-'+kind);
+   check(await b.ev(`const f=document.querySelector('.tkChange[open] form');return f.checkValidity()&&!f.querySelector('[type=submit]').disabled`),kind+' valid proposal and future deadline');
+   await b.click(form+'[type=submit]');
+   check(await seen(b,panel+'[data-state=pending] .tkDelta'),kind+' opens an internal proposal',await b.ev(`return document.querySelector('.tkChange [role=alert]')?.textContent`));
+   if(kind==='key'){
+     check((await songNow()).body===source&&await seen(b,panel+' .tkwait'),'nothing applied yet and missing replies visible');
+     await b.click(panel+' [data-remind]');
+     check(await b.until(`return document.querySelector('.tkDecision [data-remind]')?.textContent.includes('herinnerd')`),'manual reminder acknowledged');
+   }
+   if(kind==='reference')check(await seen(b,panel+' a[href*="?t=0.5"]'),'exact proposed chapter can be heard');
+   await b.click(panel+' .tkResolve summary');
+   await b.click(panel+' [data-decision=apply]');
+   await seen(b,'.tkConfirm[open]');
+   await b.click('.tkConfirm[open] [value=confirm]');
+   check(await seen(b,panel+'[data-state=applied]'),kind+' applied');
+   const d=await songNow();
+   if(kind==='key')check(d.body.includes('Key: Bb')&&d.body.includes('Bb   F'), 'key and chords change together');
+   if(kind==='tempo')check(d.body.includes('Tempo: 116'),'tempo on chart');
+   if(kind==='ending')check(d.body.includes('Notes: Einde: Stop op vier')&&(await call(b,'GET','/api/threads/'+subject.id)).thread.title==='Ons slot','ending becomes a note, original topic stays intact');
+   if(kind==='reference')check((await refs())[0]?.recording===clip.id,'reference in Opnames');
+   if(isSet)check((await listNow()).items[1]?.transpose===2,'item moved with set-only settings');
+   if(kind==='stop')check(d.status==='nietmeer','stopped song stays in repertoire history');
+   await twice(b,'undo');
+   check(await seen(b,panel+'[data-state=undone]'),kind+' undone');
+   const restored=await songNow();
+   check(restored.body===source&&restored.status===chart.status&&!(await refs()).length&&(await listNow()).items[0]?.transpose===2,kind+' restored in place');
+ }
  finish();
 }catch(e){finish(e)}

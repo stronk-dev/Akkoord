@@ -10,14 +10,19 @@ export type Result = 'open' | 'aangenomen' | 'verworpen';
 export interface Vote { member: number; name: string; choice: Choice }
 /** A lid who has not voted yet on an open proposal (the server's list). */
 export interface Voter { member: number; name: string }
+export interface Change {
+  kind:'key'|'tempo'|'ending'|'stop'|'reference'|'setlist';
+  before:string; after:string; recording?:number; chapter?:string; start?:number;
+}
 export interface Decision {
+  change?:Change;
   target:Target; deadline:number; state:'pending'|'applied'|'blocked'|'stale'|'withdrawn'|'undone';
   review?:number; volunteers?:number[]; method?:'apply'|'reject'|'unanimous'|'deadline'; decided_by?:number; decided_at?:number;
   before?:SongPart; after:SongPart; names:Record<number,string>; muted:boolean;
 }
 export interface Thread {
   decision?:Decision;
-  id: number; kind: Kind; title: string;
+  id: number; kind: Kind; title: string; scope?: string;
   song?: number; song_title?: string; song_status?: string; song_archived?: boolean; section?: string;
   version?: number; version_name?: string; // the song version it is about (DESIGN §4b)
   setlist?: number; setlist_name?: string; event?: number; event_day?: string; event_kind?: string; item?: string;
@@ -123,7 +128,7 @@ export function decisionLabel(t:Thread,now=Date.now()) {
   const d=t.decision;
   if(!d)return '';
   if(d.state==='blocked'&&d.method==='reject')return 'Afgewezen';
-  if(d.state!=='pending')return {applied:'Bezetting bijgewerkt',blocked:'Gestopt na bezwaar',withdrawn:'Ingetrokken',undone:'Teruggedraaid',stale:'Niet toegepast'}[d.state];
+  if(d.state!=='pending')return {applied:d.change?'Voorstel toegepast':'Bezetting bijgewerkt',blocked:'Gestopt na bezwaar',withdrawn:'Ingetrokken',undone:'Teruggedraaid',stale:'Niet toegepast'}[d.state];
   if(now>=d.deadline)return 'Wacht op de uitslag';
   return t.votes?.some(v=>v.choice==='nee')?'Bezwaar · in overleg':'Bezwaar mogelijk';
 }
