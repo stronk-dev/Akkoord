@@ -409,7 +409,14 @@ func (s *server) adminPolicies(w http.ResponseWriter, r *http.Request) {
 	out := []map[string]any{}
 	for _, k := range store.Policies {
 		text, at := s.st.PolicyText(r.Context(), k)
-		out = append(out, map[string]any{"key": k, "title": policyTitles[k], "text": text, "updated": at, "template": policyTemplate(k)})
+		row := map[string]any{"key": k, "title": policyTitles[k], "text": text, "updated": at, "template": policyTemplate(k)}
+		if k == "privacy" {
+			modules := s.privacyModules(r.Context())
+			row["template"] = renderModules(privacyTemplate, modules)
+			row["differences"] = policyDifferences(text, modules)
+			row["destinations"] = s.policyDestinations(r.Context())
+		}
+		out = append(out, row)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

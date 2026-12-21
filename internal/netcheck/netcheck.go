@@ -168,6 +168,16 @@ var Hosts = []Host{
 	{"web.push.apple.com", "push", "Safari en iOS", "push"},
 }
 
+// Destinations also lists subscription-specific names. Wildcards are
+// documentation only and never passed to ProbeAll.
+func Destinations() []Host {
+	return append(append([]Host{}, Hosts...),
+		Host{"push.services.mozilla.com", "push", "Firefox", "push"},
+		Host{"*.push.services.mozilla.com", "push", "Firefox", "push"},
+		Host{"*.push.apple.com", "push", "Safari en iOS", "push"},
+		Host{"*.notify.windows.com", "push", "Windows", "push"})
+}
+
 // Result is one probe's outcome.
 type Result struct {
 	Host

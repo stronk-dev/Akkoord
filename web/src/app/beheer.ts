@@ -47,7 +47,20 @@ interface Plein { id: number; title: string; kind: string; about?: string; audie
 interface History extends ModEntry { category:string; plein?:number; snapshot?:string }
 
 interface Problem { id: number; name: string; note: string; route: string; version: string; browser: string; screen?: string; errors?: string; created: number; done?: number; done_by?: string }
-interface Policy { key: string; title: string; text: string; updated: number; template: string }
+interface Policy { key: string; title: string; text: string; updated: number; template: string; differences?:string[]; destinations?:{host:string;label:string;enabled:boolean}[] }
+
+function privacyChecks(p:Policy) {
+  if (!p.destinations) return '';
+  const count=p.destinations.filter(d=>d.enabled).length;
+  return `${p.differences?.length ? `<section data-policy-diff><h4>Controleer je privacytekst</h4>
+    <ul>${p.differences.map(d=>`<li>${esc(d)}</li>`).join('')}</ul>
+    <details><summary>Vergelijk met het huidige sjabloon</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(p.template)}</pre></details>
+    <p class="small">Je eigen tekst blijft staan totdat je zelf een wijziging opslaat.</p></section>`:''}
+    <details data-policy-hosts><summary>Uitgaande verbindingen · ${count} actief</summary>
+      <p class="small">Deze instellingen bepalen welke diensten de server kan gebruiken. Deze lijst start geen verbindingstest. Spelers in de browser en eigen opslag staan hier los van.</p>
+      <ul style="overflow-wrap:anywhere">${p.destinations.map(d=>`<li>${esc(d.label)} · <code>${esc(d.host)}</code> · ${d.enabled?'aan':'uit'}</li>`).join('')}</ul>
+    </details>`;
+}
 interface Disk { total?:number; path?: string; bytes: number; free?: number }
 interface Health extends StemInfo { version: string; go: string; started: number; uptime: number; db: Disk; recordings: Disk; media: Disk; ffmpeg: boolean; open_problems: number;
   bands: { id: number; name: string; recordings: number; media: number }[]; backup: { configured: boolean; machine?: string; at?: number; age?: number; stale?: boolean; missing?: boolean; stale_after: number } }
@@ -1347,6 +1360,7 @@ async function drawPolicies(body: HTMLElement, savedForm?: HTMLFormElement) {
     <p class="small">Deze pagina's zijn voor iedereen te lezen, ook zonder in te loggen, en staan onder het inlogvak. Ze beginnen als sjabloon dat past bij wat Akkoord echt bewaart. Vul de stukken tussen <code>[[ ]]</code> in (wie je bent, waar de server staat, hoe lang back-ups blijven) en pas de rest aan. Opmaak: <code>## kop</code>, <code>- punt</code>, <code>1. punt</code>, <code>**vet**</code>, een lege regel tussen alinea's. Geen juridisch advies.</p></section>
     ${r.j.map(p => `<form class="admcard" data-policy="${p.key}"><h3>${esc(p.title)} <a class="small" href="/${p.key}" target="_blank" rel="noopener">/${p.key}</a>
         <span class="admpill${p.updated ? '' : ' warn'}">${p.updated ? 'laatst gewijzigd ' + day(p.updated) : 'nog het sjabloon'}</span></h3>
+      ${privacyChecks(p)}
       <textarea name="text" rows="14" maxlength="30000" aria-label="Tekst van ${esc(p.title)}">${esc(p.text || p.template)}</textarea>
       <div class="admrow"><button class="pri sm">Opslaan</button>${p.updated ? '<button type="button" class="sm" data-reset>Terug naar het sjabloon</button>' : ''}</div></form>`).join('')}`;
   target.querySelectorAll<HTMLFormElement>('[data-policy]').forEach(f => {
