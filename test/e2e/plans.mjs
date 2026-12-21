@@ -129,6 +129,23 @@ try {
   check(await B.until(`return !!${bellItem('Jullie plan loopt nog tot en met')}`), 'bell: the reminder is listed');
   await shot(B, 'plan-reminder-bell');
 
+  // The operator inserts a tier below Plus while the period is running.
+  cli('plan','-key','studio','-label','Studio');
+  await A.go('/beheer?tab=plannen');
+  const studio='form[data-plan="studio"]';
+  check(await A.until(`return !!document.querySelector('${studio} input[name=rank]')&&document.querySelector('#admBasis input[name=rank]').disabled`),'the floor stays fixed');
+  await A.ev(`const f=document.querySelector('${studio}');f.elements.rank.value='5';f.requestSubmit()`);
+  check(await A.until(`return document.querySelector('${studio}').nextElementSibling?.dataset.plan==='plus'`),'saved rank moves Studio just below Plus');
+  for(const [w,h] of [[390,844],[1440,900]]){
+    await A.size(w,h);await B.size(w,h);
+    await A.go('/beheer?tab=bands&band=1');
+    await B.go('/band/instellingen#plan');
+    const due=await A.until(`return document.querySelector('[data-plan-next]')?.textContent.match(/Vanaf .+? terug naar Studio/)?.[0]`);
+    check(due&&await B.until(`return ${panel}?.querySelector('[data-period]')?.textContent.includes(${JSON.stringify(due)})`),w+' operator and band see the same effective date and lower plan');
+  }
+  const revision=sql("SELECT rev FROM plans WHERE key='studio'");
+  check((await call(A,'DELETE','/api/admin/plans/studio?rev='+revision)).status<300,'remove the unused intermediate plan before expiry');
+
   // ---- an end date past the grace days: back to Basis, nothing locked ----
   await A.go('/beheer?tab=bands&band=1');
   await A.until(`return !!document.querySelector('#admUntil')`);

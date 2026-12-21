@@ -1,4 +1,11 @@
 {
+  "plans.rank": "Volgorde",
+  "plans.order": "Na de respijtperiode gaat de band één plan omlaag. Basis is het laagste plan. Bij gelijke volgorde telt de plancode.",
+  "plans.back": "Vanaf {date} gaat de band terug naar {plan}, tenzij de beheerder het plan verlengt.",
+  "plans.ends": "Dit plan loopt tot en met {date}.",
+  "plans.expired": "Het plan liep tot en met {date}. Alles werkt nog.",
+  "plans.stays": "Wat jullie al hebben, kunnen jullie blijven afspelen en downloaden.",
+  "plans.grace": "Het plan is afgelopen. Na de respijtperiode gaat de band terug naar {plan}. Kijk bij Band → Instellingen → Plan en gebruik.",
   "livefeed.until": "tot {date}",
   "livefeed.followed": "Wie je volgt",
   "livefeed.followedLive": "Nu live bij wie je volgt",

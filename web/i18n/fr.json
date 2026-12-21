@@ -1,4 +1,11 @@
 {
+  "plans.rank": "Ordre",
+  "plans.order": "Après le délai de grâce, le groupe passe à la formule juste en dessous. La formule de base est la plus basse. Le code départage les ex æquo.",
+  "plans.back": "À partir du {date}, le groupe repasse à la formule {plan}, sauf si l’administration renouvelle la formule.",
+  "plans.ends": "Cette formule est valable jusqu’au {date} inclus.",
+  "plans.expired": "La formule a pris fin le {date}. Tout fonctionne encore.",
+  "plans.stays": "Vous pouvez toujours écouter et télécharger tout ce que vous avez déjà.",
+  "plans.grace": "La formule a expiré. Après le délai de grâce, le groupe repasse à la formule {plan}. Voir Groupe → Réglages → Formule et utilisation.",
   "livefeed.until": "jusqu’au {date}",
   "livefeed.followed": "Tes abonnements",
   "livefeed.followedLive": "En direct dans tes abonnements",

@@ -1,4 +1,11 @@
 {
+  "plans.rank": "Order",
+  "plans.order": "After the grace period the band moves down one plan. The base plan is the lowest. Ties are sorted by plan code.",
+  "plans.back": "From {date}, the band returns to {plan} unless the admin renews the plan.",
+  "plans.ends": "This plan runs through {date}.",
+  "plans.expired": "The plan ended on {date}. Everything still works.",
+  "plans.stays": "You can still play and download everything you already have.",
+  "plans.grace": "The plan has expired. After the grace period, the band returns to {plan}. See Band → Settings → Plan and usage.",
   "livefeed.until": "until {date}",
   "livefeed.followed": "Following",
   "livefeed.followedLive": "Live now from people you follow",
