@@ -204,10 +204,14 @@ try {
   await A.go('/overleg/inbox');
   const waiting = '#inboxChords [data-waiting]';
   check(await A.until(`return document.querySelector('${waiting}')?.textContent.includes('Vlinder')`), 'a missing vote opens the proposal summary');
+  check(await A.ev(`return !document.querySelector('#talkIndex [data-group=Stemmen]')&&
+    [...document.querySelectorAll('#talkIndex .tkix')].some(a=>a.textContent.includes('Vlinder'))`), 'the proposal remains a conversation without a voting inbox filter');
   await A.click('#inboxChords [data-show-votes]');
-  check(await A.until(`return document.querySelector('#talkIndex [data-group=Stemmen][aria-pressed=true]') &&
-    document.querySelector('#inboxChords').hidden && document.querySelector('#talkIndex .tkix')?.textContent.includes('Vlinder')`), 'the heading filters the inbox to open votes');
-  await A.click('#talkIndex [data-group=Alles]');
+  check(await A.until(`return location.pathname.endsWith('/overleg/onderwerpen')&&
+    !!document.querySelector('#bTalk [data-filter=voorstellen].on')&&[...document.querySelectorAll('#bTalk .tkpl')].some(l=>l.textContent.includes('Vlinder')&&l.querySelector('[data-vote]'))`),
+    'the strip heading opens the topic list with voting actions');
+  await A.ev('history.back()');
+  check(await A.until(`return !!document.querySelector('${waiting}')?.offsetWidth`),'Back returns to the inbox with its proposal link');
   await A.click(waiting);
   check(await A.until(`return document.querySelector('#inspB [data-vote=ja]')`), 'a suspended chord opens the voting thread');
   // In the list (U56 #12): a tally bar with words and counts, the faces of who

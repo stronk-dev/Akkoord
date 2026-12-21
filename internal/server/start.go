@@ -191,7 +191,8 @@ type startOut struct {
 
 	missedHere int              // Gemist in the tab's band
 	proposals  []loopProposal   // the band's open proposals (startBand → startLoop)
-	chats      []startChat      // unread channels, for the Kanaal preview
+	chatRows   []startTodo      // direct and channel links, separate from tasks and their count
+	chats      []startChat      // unread senders and message counts before channel folding
 	attention  bool             // the server needs its admin now
 	ready      *store.Readiness // the band's readiness for Next[0] (a gig within a week)
 }
@@ -493,6 +494,7 @@ func (o *startOut) merge(p *startOut) {
 	o.Missed = append(o.Missed, p.Missed...)
 	o.Loops = append(o.Loops, p.Loops...)
 	o.missedHere += p.missedHere
+	o.chatRows = append(o.chatRows, p.chatRows...)
 	o.chats = append(o.chats, p.chats...)
 	o.attention = o.attention || p.attention
 }
@@ -688,20 +690,24 @@ func (s *server) startAccount(r *http.Request, acct string, bands, waiting []sto
 			}
 		}
 	}
-	// Gesprekken (one-on-one) with unread messages: the person's own, so one
-	// row in Voor jou whatever band is open, also without a band (K50: a
-	// private message is always told).
+	// One private conversation per account, including outside a band. The
+	// message tile has the preview. Te doen counts only outstanding work.
 	var talks []struct {
 		ID       int64  `json:"id"`
 		Unread   int    `json:"unread"`
 		Other    string `json:"other"`
+		LastAt   int64  `json:"last_at"`
 		Archived int64  `json:"archived_at"`
 		LastBody string `json:"last_body"`
 	}
 	if s.sub(r, acct, "/api/gesprekken", &talks) == http.StatusOK {
 		for _, c := range talks {
 			if c.Unread > 0 && c.Archived == 0 {
-				todo(startTodo{Kind: "gesprek", Icon: "chat", Title: "Gesprek met " + c.Other + " · " + fmt.Sprint(c.Unread) + " nieuw", Hint: firstLine(c.LastBody), Href: fmt.Sprintf("/overleg/%d", c.ID)})
+				href := fmt.Sprintf("/overleg/%d", c.ID)
+				out.chatRows = append(out.chatRows, startTodo{Kind: "gesprek", Icon: "chat", Href: href,
+					Title:   "Gesprek met " + c.Other + " · " + fmt.Sprint(c.Unread) + " nieuw",
+					Details: &startDetails{Name: c.Other, N: c.Unread}})
+				out.chats = append(out.chats, startChat{Title: c.Other, Line: firstLine(c.LastBody), Unread: c.Unread, At: c.LastAt, Href: href})
 			}
 		}
 	}
@@ -999,8 +1005,9 @@ func (s *server) startBand(r *http.Request, b store.MyBand, out *startOut, now t
 	}
 	s.sub(r, b.Slug, "/api/talk/muted", &talk)
 	if !talk.Muted && s.sub(r, b.Slug, "/api/convs?kind=channel", &chans) == http.StatusOK {
-		for _, t := range chatTodos(chans) {
-			add(t)
+		for _, t := range chatRows(chans) {
+			t.Group, t.Band = b.Slug, b.Name
+			out.chatRows = append(out.chatRows, t)
 		}
 		for _, c := range chans {
 			if c.Kind == "channel" && c.Archived == 0 && c.Unread > 0 && !c.Muted {
@@ -1096,11 +1103,11 @@ type startChan struct {
 	Muted    bool   `json:"muted"`
 }
 
-// chatTodos: one Te doen row per channel with unread messages, the latest
+// chatRows: one message row per channel with unread messages, the latest
 // activity first, at most three (UX §4ad, U50: "3 nieuwe berichten in
 // Algemeen"). More channels than that fold into one row to the unread inbox.
 // A row opens the channel, which scrolls to its first unread message.
-func chatTodos(cs []startChan) []startTodo {
+func chatRows(cs []startChan) []startTodo {
 	var un []startChan
 	for _, c := range cs {
 		if c.Kind == "channel" && c.Archived == 0 && c.Unread > 0 && !c.Muted {
@@ -1111,10 +1118,10 @@ func chatTodos(cs []startChan) []startTodo {
 	var out []startTodo
 	for i, c := range un {
 		if i == 2 && len(un) > 3 {
-			out = append(out, startTodo{Kind: "chat", Icon: "chat", Title: plural(len(un)-2, "ander kanaal", "andere kanalen") + " met nieuwe berichten", Hint: "Overleg", Href: "/overleg/inbox?groep=Ongelezen"})
+			out = append(out, startTodo{Kind: "chat", Icon: "chat", Details: &startDetails{N: len(un) - 2}, Title: plural(len(un)-2, "ander kanaal", "andere kanalen") + " met nieuwe berichten", Hint: "Overleg", Href: "/overleg/inbox?groep=Ongelezen"})
 			break
 		}
-		out = append(out, startTodo{Kind: "chat", Icon: "chat", Title: plural(c.Unread, "nieuw bericht", "nieuwe berichten") + " in " + c.Title, Hint: "Overleg", Href: fmt.Sprintf("/overleg/%d", c.ID)})
+		out = append(out, startTodo{Kind: "chat", Icon: "chat", Details: &startDetails{N: c.Unread, Name: c.Title}, Title: plural(c.Unread, "nieuw bericht", "nieuwe berichten") + " in " + c.Title, Hint: "Overleg", Href: fmt.Sprintf("/overleg/%d", c.ID)})
 	}
 	return out
 }
