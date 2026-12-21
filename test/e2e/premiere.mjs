@@ -6,7 +6,7 @@ import { MAKE_WAV } from './listenshots.mjs';
 
 import { clip } from './video-standalone.mjs';
 
-const [BASE, HOST, EARLY, LATE, DB, BIN] = process.argv.slice(2);
+const [BASE, HOST, EARLY, LATE, DB, BIN, FAN] = process.argv.slice(2);
 const sql = q => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q]);
 const headers = `{'X-Akkoord':'1','Content-Type':'application/json'}`;
 const position = `Number(document.querySelector('#relPage ak-preview[data-current] input')?.value)`;
@@ -19,6 +19,11 @@ try {
   await a.join(HOST, 'Mira');
   await b.join(EARLY, 'Roos');
   await c.join(LATE, 'Kim');
+  const fan=await page(BASE);
+  await fan.join(FAN,'Tess');
+  const fanID=await fan.ev(`return (await (await fetch('/api/me')).json()).id`);
+  check(await a.ev(`return (await fetch('/api/members/${fanID}/tier',{method:'PUT',headers:${headers},body:JSON.stringify({tier:'aanhang'})})).ok`),'a listener joins the band audience');
+  await a.send('Page.bringToFront');
   await a.size(1440,900);
   await b.size(390,844);
   await c.size(1440,900);
@@ -41,7 +46,6 @@ try {
   await a.go('/opnames/'+take);
   await a.until(visible('#rMain [data-step=release]:not([disabled])'));
   await a.click('#rMain [data-step=release]');
-  await a.click('#ladAsk [data-lad=ok]');
   await a.until(visible('#relDlg [name=schedule]'));
   await a.click('#relDlg [name=schedule]');
   await a.click('#relDlg [name=premiere]');
@@ -57,6 +61,13 @@ try {
       document.querySelector('#rReleased')?.textContent.includes('Ingepland') &&
       document.querySelector('#rMain .lad-step.here')?.dataset.step==='band'`), 'scheduling preserves the existing take audience and shows the reservation');
   const url='/api/releases/'+plan.id;
+  const fanSource=async early=>{
+    await fan.go('/vandaag');
+    check(await fan.until(visible('#noticeBtn')) && await fan.ev(`const r=await fetch('/api/recordings');
+      return (!r.ok||!(await r.json()).some(x=>x.id===${take})) && !(await fetch('/api/recordings/${take}')).ok &&
+        !document.querySelector('a[href$="/opnames/${take}"]') && (await fetch('${url}/audio')).ok===${!early}`),early?'no early audio or new take for fans':'the fan gets only the released audio');
+  };
+  await fanSource(true);
   check(await b.ev(`return (await fetch('${url}')).status===404&&(await fetch('${url}/chat')).status===404`),'no early access to release or chat');
   sql(`UPDATE releases SET release_at=(unixepoch()+5)*1000 WHERE id=${Number(plan.id)}`);
   await a.go(plan.page);
@@ -64,6 +75,7 @@ try {
   check(await a.until(visible(join),15000), 'the owner sees the premiere open without reloading');
   await a.click(join);
   check(await a.until(`return ${position}>0`), 'first viewer joins');
+  await fanSource(false);
   await b.send('Page.bringToFront');
   await b.go('/vandaag');
   await b.until(visible('#noticeBtn'));

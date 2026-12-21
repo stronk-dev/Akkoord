@@ -77,8 +77,6 @@ try {
   await A.go(`/opnames/${take.id}`);
   await A.until(`return document.querySelector('#rMain [data-step=release]:not([disabled])')`, 10000);
   await A.click('#rMain [data-step=release]');
-  await A.until(`return document.getElementById('ladAsk')?.open`);
-  await A.click('#ladAsk [data-lad=ok]');
   await A.until(`return document.getElementById('relDlg')?.open`);
   check(await A.ev(`const f=document.querySelector('#relDlg form');return f.querySelector('[name=aud][value=public]').disabled&&f.down.disabled&&/openbare bandpagina/.test(document.getElementById('relPublicNote').textContent)`),
     'Iedereen and Downloaden wait for Eigen werk; the form says where it goes');

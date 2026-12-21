@@ -224,7 +224,7 @@ export async function releaseDialog(take: TakeRef, rel?: Release, covers = true,
         <span class="small">${t('publish.comments')}</span></label>
       ${rel ? '' : `<label class="check"><input type="checkbox" name="announce" checked> <span>${t('publish.announce')}<span class="small">${person ? uiText('uiOpnames.jeVolgersKrijgenEenMelding') : t('publish.announceBand')}</span></span></label>`}
       ${take.newCard ? `<p>${t('publish.newCard', { name: '<b>'+esc(take.newCard)+'</b>' })}</p>` : ''}
-      ${!person && !video && !rel ? `<p class="small">${t('publish.also')}</p>` : ''}
+      ${!person && !video && !rel ? `<p class="small">${t('publish.separate')}</p>` : ''}
       <div class="dlga"><button type="button" data-rel="no">${uiText('firstsub.cancel')}</button><button class="pri" id="relSave">${take.newCard ? uiText('uiOpnames.kaartAanzettenEnUitbrengen') : rel ? uiText('firstcard.save') : t('publish.action')}</button></div></form>`;
     document.body.append(d);
     const f = d.querySelector('form')!;

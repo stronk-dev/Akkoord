@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stronk-dev/akkoord/internal/store"
 )
@@ -75,6 +76,35 @@ func (f *releaseFixture) release(body map[string]any) (int, map[string]any) {
 func relID(v map[string]any) string {
 	n, _ := v["id"].(float64)
 	return itoa(int64(n))
+}
+
+func TestReleasePreservesTakeAudience(t *testing.T) {
+	f := newReleaseFixture(t)
+	path := "/api/recordings/" + itoa(f.take)
+	check := func(action string, shared bool) {
+		t.Helper()
+		var v recView
+		want(t, f.a.do("GET", path, nil, &v), 200)
+		if v.ForAanhang != shared || v.Hub || v.BandPage != "" {
+			t.Fatalf("%s changed the recording audience: %v, %v, %q", action, v.ForAanhang, v.Hub, v.BandPage)
+		}
+	}
+	for _, scheduled := range []bool{false, true} {
+		opts := map[string]any{"recording": f.take, "audience": "aanhang"}
+		if scheduled {
+			want(t, f.a.do("PUT", path+"/aanhang", map[string]bool{"on": true}, nil), 200)
+			opts["release_at"] = time.Now().Add(24 * time.Hour).UnixMilli()
+		}
+		check("before release", scheduled)
+		code, rel := f.release(opts)
+		want(t, code, 201)
+		check("create or schedule", scheduled)
+		release := "/api/band/releases/" + relID(rel)
+		want(t, f.a.do("PUT", release, map[string]string{"title": "Herfst"}, nil), 200)
+		check("edit", scheduled)
+		want(t, f.a.do("PUT", release, map[string]string{"state": "withdrawn"}, nil), 200)
+		check("withdraw", scheduled)
+	}
 }
 
 // Who sees what (DESIGN §7.0.5): lids, invallers and aanhang of the band see

@@ -571,12 +571,12 @@ export function initBandPage(el: HTMLElement) {
 export type PageMark = '' | 'bands' | 'public';
 
 /** Puts a published take on the band page, makes it Openbaar (after askPublic) or takes it off. */
-export async function markTake(id: number, to: PageMark, name = '', announce = true): Promise<boolean> {
+export async function markTake(id: number, to: PageMark, name = ''): Promise<boolean> {
   if (to === 'public' && !await askPublic(name)) return false;
   const body = to === 'public' ? { pinned: true, public: true, own_work: true } : to === 'bands' ? { pinned: true, public: false } : { pinned: false, public: false };
   const r = await api('PUT', `/api/band/page/takes/${id}`, body);
   if (!r.ok) { toast(r.status === 403 ? uiText('uiBand.alleenLedenPassenDeBandpagina') : uiText('firstday.failedAction'), 4000, 'shake'); return false }
-  if (announce) toast(to === 'public' ? uiText('uiBand.openbaarUitzettenKanAltijd') : to === 'bands' ? uiText('uiBand.opDeBandpaginaVoorIngelogde') : uiText('uiBand.vanDeBandpaginaGehaaldEen'), 4000, to ? 'nod' : undefined);
+  toast(to === 'public' ? uiText('uiBand.openbaarUitzettenKanAltijd') : to === 'bands' ? uiText('uiBand.opDeBandpaginaVoorIngelogde') : uiText('uiBand.vanDeBandpaginaGehaaldEen'), 4000, to ? 'nod' : undefined);
   return true;
 }
 
