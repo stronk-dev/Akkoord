@@ -343,7 +343,7 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		add("takes", uCalm, 99, out.NewTakes)
 	}
 	// Coaching (DESIGN §10.2 "Coach"): every band the person coaches in one
-	// tile, with what is new and its next date. News is theirs to read.
+	// tile, with what is new and its next date.
 	coached := map[string]bool{}
 	if len(out.Coach) > 0 {
 		d, news := 99, false
@@ -358,10 +358,9 @@ func composeWidgets(out *startOut, f startFacts) []startWidget {
 		if news && u > uWaits {
 			u = uWaits
 		}
-		i := add("coach", u, d, map[string]any{"rows": out.Coach})
-		if news {
-			mine(i)
-		}
+		// The coached bands are the coach's own work: the tile is theirs even
+		// without news, so a band's loop never pushes it below the fold.
+		mine(add("coach", u, d, map[string]any{"rows": out.Coach}))
 	}
 	if playing {
 		var others []startMissed

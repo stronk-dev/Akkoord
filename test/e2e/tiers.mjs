@@ -478,7 +478,7 @@ try {
   // Vera books the shared rehearsal room for her own rehearsal; the band name,
   // the band's calendar link and the room's rent and shares stay with the lids.
   const me = (await call(V, 'GET', '/api/me')).j;
-  check(JSON.stringify(me.may) === '["muziek","oefenruimte"]', 'rule: /api/me tells the invaller muziek and oefenruimte', me.may);
+  check(JSON.stringify(me.may) === '["muziek","stemmen","geld","bezetting","oefenruimte"]', 'rule: /api/me tells the invaller muziek, stemmen, geld, bezetting and oefenruimte', me.may);
   const room = (await call(A, 'POST', '/api/rooms', { name: 'De Kelder', rent: 30000 })).j;
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await V.size(w, h);
