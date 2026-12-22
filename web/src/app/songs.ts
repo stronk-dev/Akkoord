@@ -2656,6 +2656,10 @@ function assignHere(id: number) {
 /** Tekst importeren (AANVULLEN.md A11): the editor's proposal with the words' card; the whole importer is one tap from there. */
 function importLyrics() { if (app.me && !viewing) { closeInspector(); void fillStart({}, undefined, undefined, 'lyrics') } else startImport(true) }
 // One page menu at both widths. An action in the header does not recur here.
+// Deel dit nummer on a phone (bandsession.ts): the phone's song header has no Samen button
+// while no session runs, so the action heads the song's ⋯ sheet there.
+let shareItem: (() => CtxItem | undefined) | undefined;
+export const offerShare = (f: () => CtxItem | undefined) => { shareItem = f };
 function pageActions(): CtxItem[] {
   const c = cur;
   if (!c) return [];
@@ -2752,6 +2756,8 @@ function pageActions(): CtxItem[] {
     items.push(...g.acts.map(item));
     if (g.more.length) items.push({ label: uiText('firstday.more'), icon: 'dots', sub: g.more.map(item) });
   }
+  const share = phone && id ? shareItem?.() : undefined;
+  if (share) items.unshift({ label: tr('object.together') }, share, '-');
   return items;
 }
 
@@ -3953,6 +3959,24 @@ async function keepAwake() {
     const lock = await navigator.wakeLock?.request('screen');
     if ($('stage').hidden || (wake && !wake.released)) await lock?.release(); else wake = lock;
   } catch { /* optional */ }
+}
+/** Deel dit nummer (bandsession.ts): the song Podium shows now, and whether it is part of an open set. */
+export function stageChoice(){
+  if($('stage').hidden)return;
+  const e=curEntry();
+  if(e?.kind==='song'&&e.id)return {id:e.id,version:e.version,title:e.title,set:!!queue};
+  // Podium opened from the sheet shows that sheet without an entry of its own.
+  const sheet=queue?undefined:sheetSelection();
+  return sheet?{...sheet,title:song.title,set:false}:undefined;
+}
+/** Deel dit nummer, received on Podium: go to that song in the open set as a turn of one's own would; false when the set does not have it. */
+export const stageHasSong=(id:number,version?:number)=>!$('stage').hidden&&!!queue&&queue.some(e=>e.kind==='song'&&e.id===id&&(e.version??0)===(version??0));
+export function stageToSong(id:number,version?:number){
+  if(!queue||$('stage').hidden)return false;
+  const i=queue.findIndex(e=>e.kind==='song'&&e.id===id&&(e.version??0)===(version??0));
+  if(i<0)return false;
+  if(i!==qi)stageSong(i-qi);
+  return true;
 }
 export const openStage=()=>void stageOpen();
 export const closeStage=()=>stageClose();

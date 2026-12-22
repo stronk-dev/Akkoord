@@ -710,7 +710,11 @@ func (s *server) livePost(w http.ResponseWriter, r *http.Request) {
 		var kind struct {
 			Kind string `json:"kind"`
 		}
-		if json.Unmarshal(in.Data, &kind) == nil && kind.Kind == "ink-look" {
+		if json.Unmarshal(in.Data, &kind) == nil && kind.Kind == "song-share" {
+			s.relaySongChoice(w, r, m, client, in.Data) // Deel dit nummer: checked, and answered with who it reached
+			return
+		}
+		if kind.Kind == "ink-look" {
 			var cue inkLook
 			if json.Unmarshal(in.Data, &cue) != nil || cue.Unit == nil || *cue.Unit < 0 || *cue.Unit > 9999 || cue.Song <= 0 {
 				writeErr(w, 400, "ink cue")
