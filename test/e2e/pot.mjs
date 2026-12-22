@@ -164,6 +164,65 @@ try {
   // Eva (lid) sees the same; nothing for another band.
   await openPot(E);
   check((await bal(E, eva)).includes('krijgt nog € 60,80'), 'Eva sees her balance');
+
+  // ---------- Verrekenen (E52): one running balance, the fewest transfers, Betaald by who receives ----------
+  // Bas only plays this gig: an invaller. After the gig Eva paid € 24 of pizza for Sanne, Bas and herself
+  // (Ik → Wie betaalde wat, no evening): the band's own outing counts in the same balance as the gage.
+  check((await call(S, 'PUT', `/api/members/${bas}/tier`, { tier: 'invaller' })).status < 300, 'verrekenen setup: Bas is an invaller');
+  const pizza = await call(E, 'POST', '/api/wbw/expenses', { description: 'Pizza na het optreden', amount: 2400, payer: eva, mode: 'weights', parts: [sanne, eva, bas].map(member => ({ member, weight: 2 })) });
+  check(pizza.status === 201, 'verrekenen setup: Eva paid the pizza', pizza);
+  await openPot(S);
+  check(await S.until(`return document.querySelector('#potBal li[data-m="${eva}"]')?.textContent.includes('krijgt nog € 76,80')`), 'one balance: Eva gets her € 60,80 share and € 16,00 of the pizza', await bal(S, eva));
+  check((await bal(S, sanne)).includes('€ 129,60') && (await bal(S, bas)).includes('krijgt nog € 52,80'), 'one balance: Sanne holds € 129,60, Bas gets € 52,80', [await bal(S, sanne), await bal(S, bas)]);
+  check(await S.until(`return !!document.querySelector('#potSettle #potSettleGo')`), 'Verrekenen: one button on the Pot');
+  for (const [w, h] of [[390, 844], [1440, 900]]) {
+    await S.size(w, h);
+    await S.click('#potSettle [data-p=stgo]');
+    const sug = await S.until(`const l=[...document.querySelectorAll('#potSuggest li')].map(x=>x.textContent.replace(/\\s+/g,' ').trim());return l.length&&l`);
+    check(JSON.stringify(sug) === JSON.stringify(['Jij maakt € 76,80 over aan Eva', 'Jij maakt € 52,80 over aan Bas']), `Verrekenen at ${w}: the fewest transfers, in words`, sug);
+    check(await S.ev(`const c=document.getElementById('potSettle');return c.scrollWidth<=c.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1&&!c.querySelector('a[href^="http"]')&&!/iban|tikkie|betaalverzoek/i.test(c.textContent)&&!!c.querySelector('[data-p=stsend]')&&!!c.querySelector('[data-p=strun]')`), `Verrekenen at ${w}: fits, send or let it run on, no payment link`);
+    if (process.env.E2E_SHOTS) { await S.ev(`document.getElementById('potSettle').scrollIntoView({block:'center'})`); await sleep(250); await S.shot(`${process.env.E2E_SHOTS}/e52-verrekenen-${w}.png`) }
+    await S.click('#potSettle [data-p=strun]');
+    check(await S.until(`return !document.querySelector('#potSuggest')&&!!document.querySelector('#potSettleGo')&&!document.querySelector('#potOpen')`), `Laat doorlopen at ${w}: nothing is sent, the balance runs on`);
+  }
+  check((await call(S, 'GET', `/api/pot?year=${YEAR}`)).j.money.open.length === 0, 'Laat doorlopen: no transfer was stored');
+  await S.click('#potSettle [data-p=stgo]');
+  await S.click('#potSettle [data-p=stsend]');
+  const sent = await S.until(`const l=[...document.querySelectorAll('#potOpen li')].map(x=>x.textContent.replace(/\\s+/g,' ').trim());return l.length===2&&l`);
+  check(sent && sent[0].includes('Jij maakt € 76,80 over aan Eva') && sent[0].includes('wacht tot Eva Betaald zet'), 'sent: each transfer waits for its receiver', sent);
+  check(await S.ev(`return !document.querySelector('#potOpen [data-p=stpaid]')`), 'sent: Sanne, who pays, cannot mark it Betaald');
+  check((await bal(S, eva)).includes('krijgt nog € 76,80'), 'sent: a transfer does not count before Betaald');
+  // Eva receives: Betaald, and she is square.
+  await openPot(E);
+  check(await E.until(`return document.querySelector('#potOpen li')?.textContent.includes('Sanne maakt € 76,80 aan je over')&&!!document.querySelector('#potOpen [data-p=stpaid]')`), 'Eva: her transfer with Betaald');
+  if (process.env.E2E_SHOTS) { await E.ev(`document.getElementById('potSettle').scrollIntoView({block:'center'})`); await sleep(250); await E.shot(`${process.env.E2E_SHOTS}/e52-betaald-1440.png`) }
+  await E.click('#potOpen [data-p=stpaid]');
+  check(await E.until(`return !document.querySelector('#potBal li[data-m="${eva}"]')&&[...document.querySelectorAll('#potOpen li')].length===1`), 'Eva: Betaald, she is square; Bas\'s transfer still waits');
+  // Bas, the invaller, on his phone: only his own line, from Sanne, and his own Betaald.
+  // His bell, push and mail line: the band and a fixed line, no amount; a tap opens the band's Pot.
+  const sentNotice = ((await call(B, 'GET', '/api/notices')).j ?? []).find(n => n.kind === 'scene-wbw' && n.what === 'verrekenen');
+  check(sentNotice?.alert?.kind === 'wbw' && sentNotice.alert.title === 'Verrekenen' && sentNotice.alert.body === 'De Wolven verrekent: er staat een overboeking met jou klaar' && /^\/b\/[^/]+\/band\/pot$/.test(sentNotice.alert.path) && !/€|\d/.test(sentNotice.alert.body), 'Bas: a bell notice that a transfer is coming, its own push and mail line without the amount, to the Pot', sentNotice);
+  await B.size(390, 844);
+  await B.go('/ik');
+  await B.click('#noticeBtn');
+  check(await B.until(`return !!document.querySelector('.ntl [data-n="${sentNotice?.id}"]')`), 'Bas: the Verrekenen notice is in his bell');
+  await B.click(`.ntl [data-n="${sentNotice?.id}"]`);
+  check(await B.until(`return location.pathname.endsWith('/band/pot')&&!!document.querySelector('#potOpen li')`, 15000), 'Bas: a tap on the notice opens the Pot with his transfer', await B.ev(`return location.pathname`));
+  const bv = await B.until(`const l=[...document.querySelectorAll('#potOpen li')];return l.length&&{n:l.length,t:l[0].textContent.replace(/\\s+/g,' '),pay:!!l[0].querySelector('[data-p=stpaid]'),del:!!document.querySelector('#potSettle [data-p=stdel]'),go:!!document.querySelector('#potSettleGo')}`);
+  check(bv && bv.n === 1 && bv.t.includes('Sanne maakt € 52,80 aan je over') && bv.pay && !bv.del && !bv.go, 'Bas (invaller): only his own transfer, Betaald, nothing else', bv);
+  if (process.env.E2E_SHOTS) { await B.ev(`document.getElementById('potSettle').scrollIntoView({block:'center'})`); await sleep(250); await B.shot(`${process.env.E2E_SHOTS}/e52-invaller-390.png`) }
+  await B.click('#potOpen [data-p=stpaid]');
+  check(await B.until(`return !document.querySelector('#potOpen')&&!document.querySelector('#potBal li[data-m="${bas}"]')`), 'Bas: Betaald, square');
+  const paidNotice = ((await call(S, 'GET', '/api/notices')).j ?? []).find(n => n.kind === 'scene-wbw' && n.what === 'betaald');
+  check(paidNotice?.alert?.body === 'De Wolven zette je overboeking op Betaald' && /^\/b\/[^/]+\/band\/pot$/.test(paidNotice.alert.path), 'Sanne: a Betaald notice with its own push and mail line, to the Pot', paidNotice);
+  await openPot(S);
+  check(await S.until(`return !document.querySelector('#potBal li[data-m]:not([data-m="0"])')&&!document.querySelector('#potSettleGo')&&document.querySelectorAll('#potSettle .potpaid li').length===2`), 'everyone square: no Verrekenen, two transfers under Eerder betaald');
+  check(!(await call(B, 'POST', '/api/pot/verrekenen', { transfers: [] })).status.toString().startsWith('2'), 'an invaller cannot send transfers');
+  // In Ik → Wie betaalde wat the pizza counts in De Wolven, not between Eva and Sanne.
+  await E.go('/ik/wiebetaaldwat');
+  check(await E.until(`return [...document.querySelectorAll('#wbwList .wbwx')].some(x=>x.textContent.includes('Pizza na het optreden')&&x.querySelector('[data-inband]')?.textContent.includes('De Wolven'))`, 10000), 'Ik → Wie betaalde wat: the pizza counts in De Wolven');
+  check(await E.ev(`return !document.querySelector('#wbwPeople li[data-m="${sanne}"]')`), 'Ik → Wie betaalde wat: no second balance with Sanne');
+  await S.size(1440, 900);
   // Done with Jan, Eva and Bas: their tabs go, so their live streams don't hold the browser's connections to the server.
   for (const p of [J, E, B]) await p.closeTab();
   const kp = (await call(K, 'GET', `/api/pot?year=${YEAR}`)).j;

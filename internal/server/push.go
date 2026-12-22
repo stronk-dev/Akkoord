@@ -335,6 +335,14 @@ func (l noticeLanguage) alertOf(n store.BandNotice) *Alert {
 		// Never the expense's description: no user-written text goes through
 		// a push service (band leader, 16 Dec 2026). The app shows it.
 		a.Body = n.Band + " " + what
+		if n.What == "verrekenen" || n.What == "betaald" {
+			// Verrekenen (DESIGN §10.6): the band and a fixed line, never the
+			// amount, a name or a note; it opens that band's Pot.
+			a.Title, a.Body, a.Path = l.line("settle"), n.Band+" "+l.line("settle."+n.What), "/band/pot"
+			if n.HomeSlug != "" {
+				a.Path = "/b/" + n.HomeSlug + a.Path
+			}
+		}
 	case "scene-prikbord":
 		// Saved-search matches are quiet: a bell notice, never a push
 		// (SOCIAL §8, Decision 4). The rest falls under "requests". Never the

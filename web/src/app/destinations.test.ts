@@ -30,6 +30,9 @@ test('pick the exact destination before switching bands', () => {
   assert.equal(noticePath({kind:'event',day:'2027-01-02'}), '/planner/2027-01?dag=2027-01-02');
   assert.equal(noticePath({kind:'event',day:'2027-01-02',event:5}), '/afspraak/5');
   assert.equal(noticePath({kind:'scene-wbw',expense:4}), '/ik/wiebetaaldwat?uitgave=4');
+  // Verrekenen opens the band's Pot (the bell switches to that band first).
+  assert.equal(noticePath({kind:'scene-wbw',what:'verrekenen'}), '/band/pot');
+  assert.equal(noticePath({kind:'scene-wbw',what:'betaald'}), '/band/pot');
   // The server calls its admins: each notice opens the place that answers it, as the push does (opsAlert).
   assert.equal(noticePath({kind:'scene-server',what:'requests',count:2}), '/beheer?tab=toelaten&view=aanvragen&category=open&focus=admReqs');
   assert.equal(noticePath({kind:'scene-server',what:'spotify'}), '/beheer?tab=inrichten&view=spotify&focus=admSpotify');
