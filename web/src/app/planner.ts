@@ -946,7 +946,7 @@ async function loadSetlists() {
 async function loadLearn() {
   learn = null;
   if (!app.me || (!may('beheer') && tier() !== 'invaller')) return;
-  const r = await api<Learn>('GET', '/api/leerlijst', undefined, true); // 404: no list
+  const r = await api<Learn | null>('GET', '/api/leerlijst', undefined, true); // null: no list
   if (r.ok) learn = r.j;
 }
 

@@ -1366,7 +1366,7 @@ function fillRetry(current: Doc) {
 let rowExtra: { takes: Map<number, number>; learn: Map<number, boolean> } | null = null;
 async function loadRowExtra() {
   const [takes, l] = await Promise.all([songTakeCounts(), api<{ items?: { song: number; done: boolean }[] }>('GET', '/api/leerlijst', undefined, true)]);
-  rowExtra = { takes, learn: new Map((l.ok ? l.j.items ?? [] : []).map(i => [i.song, i.done])) };
+  rowExtra = { takes, learn: new Map((l.ok ? l.j?.items ?? [] : []).map(i => [i.song, i.done])) };
   drawMeta();
 }
 /** Late data (played log, takes, leerlijst) updates the rows' quiet lines in place, so a row's menu stays open. */

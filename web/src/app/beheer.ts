@@ -2001,13 +2001,21 @@ async function drawAdmBtn(refresh = false) {
   b.setAttribute('aria-current', location.pathname.replace(/^\/b\/[^/]+/, '').startsWith('/beheer') ? 'page' : 'false');
   if (!on_) { sequence++; ov=null; document.getElementById('admWrap')?.replaceChildren(); return }
   const panel = refresh && $('vAdmin')?.classList.contains('active') ? document.getElementById('admBody') : null;
-  const r = await api<Overview>('GET', '/api/admin', undefined, true);
-  if (r.ok && panel?.isConnected && ov && $('vAdmin').classList.contains('active')) {
-    ov = r.j;
-    updateNavigation();
-    if (!editingPanel(panel)) drawTab();
+  let n = 0;
+  // An open Beheer (signed in afresh) refreshes from the overview; every
+  // other page reads only the count, which needs no fresh sign-in.
+  if (panel && ov) {
+    const r = await api<Overview>('GET', '/api/admin', undefined, true);
+    if (r.ok && panel.isConnected && $('vAdmin').classList.contains('active')) {
+      ov = r.j;
+      updateNavigation();
+      if (!editingPanel(panel)) drawTab();
+    }
+    n = r.ok ? attentionCount(r.j) : 0;
+  } else {
+    const r = await api<{ count: number }>('GET', '/api/admin/badge', undefined, true);
+    n = r.ok ? r.j.count : 0;
   }
-  const n = r.ok ? attentionCount(r.j) : 0;
   b.querySelector('.nb')?.remove();
   if (n) b.insertAdjacentHTML('beforeend', `<span class="nb" aria-hidden="true">${n > 99 ? '99+' : n}</span>`);
   b.setAttribute('aria-label', n ? `${uiText('uiBeheer.beheer')} ${n} ${n === 1 ? uiText('uiBeheer.dingWacht') : 'dingen wachten'}` : uiText('firstday.admin'));

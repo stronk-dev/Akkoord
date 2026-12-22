@@ -381,7 +381,7 @@ async function learnBadge() {
   const b = $('learnBadge');
   if (!['lid', 'invaller'].includes(tier())) { b.hidden = true; return }
   const r = await api<{ items?: { done: boolean }[] }>('GET', '/api/leerlijst', undefined, true);
-  const n = r.ok ? (r.j.items ?? []).filter(i => !i.done).length : 0;
+  const n = r.ok ? (r.j?.items ?? []).filter(i => !i.done).length : 0; // null: no list
   b.hidden = !n; b.textContent = String(n);
 }
 

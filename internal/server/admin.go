@@ -63,7 +63,7 @@ var adminRoutes = []string{
 	"POST /api/admin/catalogue/location", "POST /api/admin/catalogue/check", "POST /api/admin/catalogue/remove-local", "POST /api/admin/catalogue/retry", // cataloguework.go
 	"GET /api/admin/song-lookup", "PUT /api/admin/song-lookup", "POST /api/admin/network-check", // netcheck.go
 	"GET /api/admin/bands/{id}", "GET /api/admin/moderation",
-	"GET /api/admin", "PUT /api/admin/pauses/{what}", "PUT /api/admin/access", "PUT /api/admin/numbers",
+	"GET /api/admin", "GET /api/admin/badge", "PUT /api/admin/pauses/{what}", "PUT /api/admin/access", "PUT /api/admin/numbers",
 	"GET /api/admin/requests", "POST /api/admin/requests/{id}", "GET /api/admin/bands", "PUT /api/admin/bands/{id}",
 	"PUT /api/admin/plans/{key}", "DELETE /api/admin/plans/{key}", "GET /api/admin/accounts",
 	"GET /api/admin/plan-requests", "POST /api/admin/plan-requests/{id}", "PUT /api/admin/plan-defaults", // plans.go "PUT /api/admin/accounts/{id}/admin",
@@ -153,6 +153,7 @@ func (s *server) adminRoutes(mux *http.ServeMux, limits *attempts) {
 	for p, f := range h {
 		mux.Handle(p, s.adminOnly(f))
 	}
+	mux.Handle("GET /api/admin/badge", s.adminGate(s.adminBadge, false)) // on every page: no fresh sign-in
 	mux.Handle("POST /api/account/admin-claim", s.auth(limits.limit(s.adminClaim)))
 	mux.Handle("POST /api/account/admin-offer", s.auth(s.adminOffer))
 }
@@ -187,13 +188,18 @@ func (s *server) adminPage(w http.ResponseWriter, r *http.Request) {
 // An admin in no band skips the band gate (auth refuses an account in no
 // band everything but Ik): the request runs as the account, with no member
 // and no band, and still needs the fresh sign-in. Band routes keep refusing it.
-func (s *server) adminOnly(h http.HandlerFunc) http.Handler {
+func (s *server) adminOnly(h http.HandlerFunc) http.Handler { return s.adminGate(h, true) }
+
+// adminGate is adminOnly; fresh=false skips the fresh sign-in, only for the
+// header badge's count (adminBadge), which says no more than the admin's
+// own notices.
+func (s *server) adminGate(h http.HandlerFunc, fresh bool) http.Handler {
 	gate := func(w http.ResponseWriter, r *http.Request) {
 		if !s.st.IsAdmin(r.Context(), member(r).Account) { // revoked meanwhile
 			http.NotFound(w, r)
 			return
 		}
-		if !s.st.FreshStrict(r.Context(), member(r).Account, sessionToken(r)) {
+		if fresh && !s.st.FreshStrict(r.Context(), member(r).Account, sessionToken(r)) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "confirm it is you first", "reauth": true})
 			return
 		}
@@ -281,6 +287,26 @@ func (s *server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		"ceilings": map[string]any{"parts": s.parts != nil, "parts_online": s.partsAvailable(), "video": s.videoRuns(), "media": s.media != nil, "alignment": s.alignRuns(), "live": s.liveReady(), "max_recording_mb": s.recMax >> 20, "max_media_mb": s.mediaMax >> 20, "media_quota_mb": s.mediaQuota >> 20},
 		"badges":   store.BuiltinBadges, "badge_icons": store.BadgeIcons, "me": member(r).Account, "admins": len(s.st.Admins(r.Context())),
 		"shutdown": s.st.ShutdownPlan(r.Context())}) // the nudge and a planned stop on Overzicht (shutdown.go)
+}
+
+// adminBadge: the number on the header's Beheer button, the sum of what
+// Overzicht's "Vraagt de server iets van mij?" lists (admindashboard.ts
+// tasks): queues by their count, each condition as one. Only the count; the
+// overview behind it needs a fresh sign-in.
+func (s *server) adminBadge(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	c, err := s.st.AdminCounts(ctx)
+	if err != nil {
+		serverErr(w, err)
+		return
+	}
+	n := c.Requests + c.Reports + c.Held + c.Problems + c.Failed + s.st.OpenPlanRequests(ctx)
+	b := s.backupTruth(ctx).need()
+	if b == "stale" || b == "none" {
+		n++
+	}
+	n += len(s.offlineMachines(ctx)) + len(s.fullDisks(ctx))
+	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 }
 
 func (s *server) adminPause(w http.ResponseWriter, r *http.Request) {

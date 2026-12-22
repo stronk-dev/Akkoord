@@ -6,6 +6,11 @@ What bands see in the app is not listed here.
 
 ## Onuitgebracht
 
+- `GET /api/leerlijst` answers 200 with `null` when the member has no list
+  (was 404 `no list`). New `GET /api/admin/badge` `{count}` for the header's
+  Beheer count: admins only (404 otherwise), without the fresh sign-in the
+  full `GET /api/admin` overview still needs.
+
 - A browser's GET for an address no route serves (one that asks for
   `text/html`, outside `/api/`) now answers 404 with the app shell instead of
   Go's plain "404 page not found", so the app shows its not-found page with a
