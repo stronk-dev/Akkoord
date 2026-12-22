@@ -190,6 +190,12 @@ func (s *Store) Song(ctx context.Context, workspaceID, id int64) (SongDoc, error
 		return d, err
 	}
 	d.SongInfo = si
+	// The band's labels (E87) are the song's; a version row has none of its own.
+	if si.VersionOf == 0 {
+		if d.Tags, err = s.tagsOf(ctx, si.ID); err != nil {
+			return d, err
+		}
+	}
 	if si.VoicingRef != nil {
 		if sh, err := s.Sheet(ctx, workspaceID, *si.VoicingRef); err == nil {
 			d.Sheet = &sh

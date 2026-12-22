@@ -99,6 +99,14 @@ func TestSongListFactsAndTags(t *testing.T) {
 		t.Fatalf("labels in the list, same revision: %+v", f)
 	}
 
+	// The single-song read carries them too (an open song replaces its list row).
+	if d, err := s.Song(ctx, ws, fast.ID); err != nil || !reflect.DeepEqual(d.Tags, []string{"jaren 80", "Vloervuller"}) {
+		t.Fatalf("Song(): %v %q", err, d.Tags)
+	}
+	if d, err := s.SaveSong(ctx, ws, slow.ID, songByID(t, list, slow.ID).Rev, 1, "Titel: Slaapliedje\nBPM: 70\n", false); err != nil || !reflect.DeepEqual(d.Tags, []string{"rustig", "Vloervuller"}) {
+		t.Fatalf("SaveSong(): %v %q", err, d.Tags)
+	}
+
 	// Limits: an empty label, a label too long, too many labels.
 	if _, err := s.SetSongTags(ctx, ws, fast.ID, []string{"een label dat echt veel te lang is"}); !errors.Is(err, ErrTag) {
 		t.Fatal("too long", err)

@@ -82,6 +82,25 @@ func (s *Store) withTags(ctx context.Context, ws int64, list []SongInfo) error {
 	return nil
 }
 
+// tagsOf: one song's labels, sorted.
+func (s *Store) tagsOf(ctx context.Context, id int64) ([]string, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT tag FROM song_tags WHERE song_id = ?`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var t string
+		if err := rows.Scan(&t); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	sortTags(out)
+	return out, rows.Err()
+}
+
 // bandSpelling: the spelling the band already uses for this label, else
 // the one typed (so "VLOERVULLER" joins "Vloervuller").
 func bandSpelling(ctx context.Context, tx *sql.Tx, ws int64, tag string) (string, error) {
