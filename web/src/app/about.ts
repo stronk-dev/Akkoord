@@ -282,7 +282,7 @@ export function initAbout() {
 
 // ---------- /beheer → Over deze server ----------
 type Adm = <T = any>(method: string, path: string, body?: unknown) => Promise<ApiRes<T>>;
-interface AdminAbout { about: { operator_name: string; operator_contact: string; support_mode: '' | 'hidden' | 'custom'; support_links: Link[]; shutdown_terms: string }; default_support: Link[]; default_shutdown: string; notice: Broadcast | null }
+interface AdminAbout { about: { operator_name: string; operator_contact: string; support_mode: '' | 'hidden' | 'custom'; support_links: Link[]; shutdown_terms: string }; default_support: Link[]; default_shutdown: string; notice: Broadcast | null; house?: { name: string; intro: string } }
 
 const localInput = (unix: number) => { const d = new Date(unix * 1000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16) };
 
@@ -292,6 +292,7 @@ export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiR
   if (!body.isConnected) return;
   if (!r.ok) { body.innerHTML = `<section><p>${uiText('firstday.load')}</p></section>`; return }
   const { about: a, default_support: defs, default_shutdown: defText, notice } = r.j;
+  const house = r.j.house ?? { name: '', intro: '' };
   const links = [...a.support_links, { label: '', url: '' }, { label: '', url: '' }].slice(0, Math.max(2, a.support_links.length));
   body.innerHTML = `<div class="admabout">
     <form class="admcard form" id="admNotice"><h3>${icon('bell')} ${uiText('uiLanding.mededeling')}</h3>
@@ -302,6 +303,12 @@ export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiR
       </div>
       <div class="admrow"><button class="pri sm" id="admNoticeSave">${uiText('firstmovie.confirm')}</button><button type="button" class="sm" id="admNoticeClear"${notice ? '' : ' disabled'}>${uiText('firstbook.remove')}</button>
         <span class="small" role="status">${notice ? uiText('uiLanding.nuZichtbaar') : uiText('uiLanding.erStaatNuNiets')}</span></div>
+    </form>
+    <form class="admcard form" id="admHouse"><h3>${icon('globe')} ${uiText('uiLanding.huisH')}</h3>
+      <p class="small">${uiText('uiLanding.huisP')}</p>
+      <div class="field"><label class="small" for="admHouseName">${uiText('uiLanding.huisNaam')}</label><input id="admHouseName" name="name" maxlength="60" value="${esc(house.name)}" placeholder="${uiAttribute('uiLanding.huisNaamPh')}"></div>
+      <div class="field"><label class="small" for="admHouseIntro">${uiText('uiLanding.huisIntro')}</label><textarea id="admHouseIntro" name="intro" maxlength="300" rows="3" placeholder="${uiAttribute('uiLanding.huisIntroPh')}">${esc(house.intro)}</textarea></div>
+      <div class="actions"><button class="pri sm" id="admHouseSave">${uiText('firstday.save')}</button><a href="/uitagenda" target="_blank" rel="noopener" class="small" id="admHouseAgenda">${uiText('uiLanding.huisBekijken')}</a><a href="/scene" target="_blank" rel="noopener" class="small" id="admHouseScene">${uiText('uiLanding.huisScene')}</a></div>
     </form>
     <form class="admcard form" id="admAbout"><h3>${icon('info')} ${uiText('uiLanding.overDezeServer')}</h3>
       <p class="small">${labelText('runband.about')}</p>
@@ -324,7 +331,12 @@ export async function drawServerTab(body: HTMLElement, adm: Adm, saved: (r: ApiR
       <textarea id="admShutdown" name="shutdown_terms" maxlength="3000" aria-label="${uiAttribute('uiLanding.alsHetStopt')}">${esc(a.shutdown_terms)}</textarea>
       <div class="actions"><button class="pri sm" id="admAboutSave">${uiText('firstday.save')}</button><button type="button" class="sm" id="admShutdownReset">${uiText('uiLanding.standaardtekstTerugzetten')}</button><a href="/over" class="small">${uiText('uiLanding.overAkkoordBekijken')}</a></div>
     </form></div>`;
-  const nf = $<HTMLFormElement>('admNotice'), af = $<HTMLFormElement>('admAbout');
+  const nf = $<HTMLFormElement>('admNotice'), af = $<HTMLFormElement>('admAbout'), hf = $<HTMLFormElement>('admHouse');
+  hf.onsubmit = async e => {
+    e.preventDefault();
+    const name = $<HTMLInputElement>('admHouseName').value.trim(), intro = $<HTMLTextAreaElement>('admHouseIntro').value.trim();
+    saved(await adm('PUT', '/api/admin/public-house', { name, intro }), name ? uiText('uiLanding.huisSaved', { name }) : uiText('uiLanding.huisCleared'));
+  };
   const sendNotice = async (message: string, until: number) => {
     if (saved(await adm('PUT', '/api/admin/notice', { message, until }), message ? 'De mededeling staat erop.' : 'De mededeling is weg.')) {
       if (!message) for (const i of nf.querySelectorAll('input')) i.value = '';

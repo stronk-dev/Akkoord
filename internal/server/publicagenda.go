@@ -174,6 +174,8 @@ type uitView struct {
 	Months                                    []uitMonth
 	Chips                                     []uitChip
 	Fonts                                     template.CSS // the self-hosted fonts, content-hashed (as the app)
+	Site                                      string       // og:site_name: the place's name, else Akkoord
+	Door                                      publicDoor   // the place's name, intro and the other public pages (publichouse.go)
 }
 
 func (s *server) agendaPage(w http.ResponseWriter, r *http.Request) {
@@ -238,10 +240,18 @@ func (s *server) agendaPage(w http.ResponseWriter, r *http.Request) {
 	v.Webcal = "webcal://" + strings.TrimPrefix(strings.TrimPrefix(base, "https://"), "http://") + "/uitagenda.ics" + q
 	v.RSS = base + "/uitagenda.rss" + q
 	v.Image = base + "/brand/akkoord-logo-512.png"
-	v.Title = "Uitagenda"
+	v.Door = s.publicDoor(r, "agenda")
+	v.Title, v.Site = "Uitagenda", "Akkoord"
 	where := "van bands op deze Akkoord-server"
+	if v.Door.House != "" {
+		v.Title, v.Site = "Uitagenda van "+v.Door.House, v.Door.House
+		where = "van bands op " + v.Door.House
+	}
 	if v.Region != "" {
-		v.Title = "Uitagenda " + v.Region
+		if v.Door.House != "" {
+			v.Title += " ·"
+		}
+		v.Title += " " + v.Region
 		where = "in " + v.Region
 	}
 	switch n {
@@ -487,7 +497,7 @@ var agendaTmpl = template.Must(template.New("a").Parse(`<!DOCTYPE html>
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="{{.Desc}}">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Akkoord">
+<meta property="og:site_name" content="{{.Site}}">
 <meta property="og:locale" content="nl_NL">
 <meta property="og:title" content="{{.Title}}">
 <meta property="og:description" content="{{.Desc}}">
@@ -556,6 +566,8 @@ main.wrap{display:grid;gap:22px;padding-top:22px;padding-bottom:40px}
 footer.wrap{display:flex;gap:12px;align-items:center;color:var(--mut);font-size:14px;padding-bottom:36px}
 footer img{width:40px;height:40px;flex:none}
 footer a{font-weight:600}
+footer .door{display:inline-flex;flex-wrap:wrap;gap:4px 14px}
+footer .house{font-weight:700;color:var(--ink)}
 @media(max-width:600px){
 .wrap{padding:0 14px}
 .top .wrap{grid-template-columns:40px minmax(0,1fr) auto;grid-template-areas:"logo title login" "text text text";column-gap:12px;row-gap:10px;padding-top:18px;padding-bottom:20px}
@@ -574,7 +586,7 @@ footer a{font-weight:600}
 <body>
 <header class="top"><div class="wrap"><img src="/brand/akkoord-logo.svg" alt="Akkoord"><h1>{{.Title}}</h1>
 <a class="login" href="/" id="login">Muzikant? Log in</a>
-<p>Optredens, open jams en open repetities van bands en organisatoren op deze server. Kom kijken, luisteren of meespelen. <a href="/avond?via=uitagenda" id="avond">Live muziek op je eigen avond? Vraag een avond aan</a></p></div></header>
+<p>{{if .Door.Intro}}<span id="houseIntro">{{.Door.Intro}}</span>{{else}}Optredens, open jams en open repetities van bands en organisatoren op deze server. Kom kijken, luisteren of meespelen.{{end}} <a href="/avond?via=uitagenda" id="avond">Live muziek op je eigen avond? Vraag een avond aan</a></p></div></header>
 <main class="wrap">
 {{if gt (len .Chips) 1}}<nav class="chips" id="regions" aria-label="Regio"><span class="lbl">Regio</span>{{range .Chips}}<a href="/uitagenda{{if .ID}}?regio={{.ID}}{{end}}"{{if .On}} aria-current="page"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
 {{range .Months}}<section class="month"><h2>{{.Label}}</h2>
@@ -594,12 +606,15 @@ footer a{font-weight:600}
 <p class="small">Voeg deze link toe als agenda-abonnement{{if .Region}} (alleen {{.Region}}){{end}}. Nieuwe, verschoven en afgelaste evenementen komen dan vanzelf binnen. Google Agenda: <i>Andere agenda's → Via URL</i>. Apple Agenda: <i>Archief → Nieuw agenda-abonnement</i>.</p>
 <code class="feed" id="feedUrl">{{.ICSHost}}<wbr>/uitagenda.ics{{.Query}}</code>
 <div class="acts"><a class="btn" href="{{.Webcal}}" id="webcal">Abonneren</a><a class="btn ghost" href="/uitagenda.ics{{.Query}}" id="icsFeed">iCal-feed</a><a class="btn ghost" href="/uitagenda.rss{{.Query}}" id="rssFeed">RSS-feed</a></div></section>
+{{if .Door.Listen}}<section class="sub" id="listen"><h2>Luisteren</h2>
+<p class="small">Nieuw eigen werk van bands en muzikanten {{if .Door.House}}op {{.Door.House}}{{else}}op deze server{{end}}: demo's, live-opnames en releases, zonder account.</p>
+<div class="acts"><a class="btn ghost" href="/luisteren" id="toListen">Naar Luisteren</a></div></section>{{end}}
 <section class="sub"><h2>Meedoen op Akkoord</h2>
 <div class="acts"><a class="btn" href="/aanvragen?muzikant=1">Ik ben muzikant · Erbij vragen</a><a class="btn ghost" href="/aanvragen">Ik heb een band · Band aanvragen</a></div></section>
 </main>
-<footer class="wrap"><img src="/brand/akkoord-logo.svg" alt=""><span>Een uitagenda op Akkoord. Het adres zie je pas als je bent aangemeld. <a href="/privacy">Privacy</a></span></footer>
+<footer class="wrap"><img src="/brand/akkoord-logo.svg" alt=""><span>Een uitagenda op Akkoord. Het adres zie je pas als je bent aangemeld. <span class="door">{{template "door" .Door}}<a href="/privacy">Privacy</a></span></span></footer>
 </body></html>
-`))
+` + doorTmpl))
 
 // adminPublicAgenda {on}: the public agenda for the whole server (Beheer → Mededeling en server).
 func (s *server) adminPublicAgenda(w http.ResponseWriter, r *http.Request) {

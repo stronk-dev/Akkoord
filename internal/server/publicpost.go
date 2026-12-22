@@ -122,6 +122,7 @@ func msDay(ms int64) string { return time.UnixMilli(ms).Format("2006-01-02") }
 type pubPostView struct {
 	Band, Slug, Author, Date, Body, Initials, URL, Image, Desc, Feed, Melden, Release, ReleaseTitle string
 	Edited, Logo, Indexable                                                                         bool
+	Door                                                                                            publicDoor // the public overviews (publichouse.go)
 }
 
 func (s *server) pubPostPage(w http.ResponseWriter, r *http.Request) {
@@ -166,6 +167,7 @@ func (s *server) pubPostPage(w http.ResponseWriter, r *http.Request) {
 	if !v.Indexable {
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 	}
+	v.Door = s.publicDoor(r, "")
 	if err := pubPostTmpl.Execute(w, v); err != nil {
 		serverErr(w, err)
 	}
@@ -210,6 +212,6 @@ var pubPostTmpl = template.Must(template.New("b").Parse(`<!DOCTYPE html>
 {{if .Release}}<p class="rel"><a class="btn pri" id="release" href="{{.Release}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4v16l13-8z"/></svg>Luister naar {{.ReleaseTitle}}</a></p>{{end}}
 <p class="note">Reageren kan in Akkoord, voor wie een account heeft.</p>
 </article>
-<footer class="foot"><a href="/p/{{.Slug}}" id="more">Meer van {{.Band}}</a><a href="{{.Feed}}" id="feed">Volgen in je RSS-lezer</a><a href="{{.Melden}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
+<footer class="foot"><a href="/p/{{.Slug}}" id="more">Meer van {{.Band}}</a>{{template "door" .Door}}<a href="{{.Feed}}" id="feed">Volgen in je RSS-lezer</a><a href="{{.Melden}}" id="melden" rel="nofollow">Melden</a><a href="/privacy">Privacy</a><a href="/" id="login">Muzikant? Log in</a></footer>
 </main></body></html>
-`))
+` + doorTmpl))

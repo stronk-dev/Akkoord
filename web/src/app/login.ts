@@ -97,7 +97,10 @@ const shareHash = () => /^#(ak2|AK1)/.test(decodeURIComponent(location.hash));
 /** Signed out at `/`: the landing page (landing.ts); the dialog only when asked for. */
 export const landing = () => !app.me && here() === '/' && !shareHash();
 /** Signed out on a band page: skeletons behind the Inloggen dialog. */
-export const gated = () => !app.me && here() !== '/' && !OPEN.test(here()) && !shareHash();
+/** Signed out on the Scene or one of its tabs: the place's public door (scenedoor.ts), no dialog.
+ *  An event (/scene/{id}) keeps the dialog: the night page's "I have an account" signs in there. */
+export const sceneDoor = () => !app.me && /^\/scene(\/[a-z-]+)?\/?$/.test(here());
+export const gated = () => !app.me && here() !== '/' && !OPEN.test(here()) && !shareHash() && !sceneDoor();
 /** The landing page's "Ik heb een uitnodiging" (or Ik → Inloggen) asked for the dialog. */
 let asked = false;
 const onInvitation = () => /^\/i\//.test(here()) && !!document.getElementById('inbLogin');
