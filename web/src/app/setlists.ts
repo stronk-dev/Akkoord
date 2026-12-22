@@ -1,5 +1,5 @@
 import { t as msg, tn, locale } from './i18n.ts';
-import { openSpotifyPlaylist } from './spotify.ts';
+import { openSpotifyPlaylist, sharedPlaylistsHtml, fillShared } from './spotify.ts';
 import { showGone, isGone } from './gone.ts';
 import { shareCard } from './spaceshare.ts';
 import { setSongPath, setPracticePath } from './afspraakpure.ts';

@@ -237,6 +237,11 @@ try {
         await A.click('dialog.spdlg [data-sp-band]');
         check(await A.until(`const t=document.querySelector('dialog.spdlg [data-sp-shared]')?.textContent||'';return t.includes('Op de setlijst voor de band')&&!!document.querySelector('dialog.spdlg [data-sp-unshare]')`, 8000), `${w} made: shared on the set, with Niet meer delen`, await text(A, 'dialog.spdlg'));
         check(await fits(A, 'dialog.spdlg'), `${w} made: the shared sheet fits`);
+        // Delen: the OS share sheet gets the playlist's name and its own link.
+        await A.ev(`window.__shared=[];Object.defineProperty(navigator,'share',{configurable:true,value:async d=>{window.__shared.push(d)}})`);
+        await A.click('dialog.spdlg [data-sp-delen]');
+        const sent = await A.until(`return window.__shared[0]`);
+        check(sent?.url === href && sent.title.includes('Optreden De Kroon') && !/la la/.test(JSON.stringify(sent)), `${w} made: Delen hands the playlist name and link to the share sheet`, sent);
       }
       if (shots) await A.shot(`${shots}/spotify-${step}-${w}.png`);
       await A.click('dialog.spdlg [data-sp-close]');

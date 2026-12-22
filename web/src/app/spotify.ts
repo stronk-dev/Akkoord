@@ -269,8 +269,9 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
   d.onclose = end;
   // Deel met de band and Delen (E42): once a playlist exists.
   let url = made?.url ?? '', shared = !!made?.shared;
-  const box = d.querySelector<HTMLElement>('[data-sp-sharebox]')!;
+  const box = d.querySelector<HTMLElement>('[data-sp-sharebox]');
   const drawShare = (note = '') => {
+    if (!box) return;
     if (!url) { box.innerHTML = ''; return }
     box.innerHTML = `${kind === 'setlist' ? shared
       ? `<p class="small spband" data-sp-shared>${icon('check')} <span>${esc(t('spShare.shared'))}</span> <button type="button" class="sm" data-sp-unshare>${esc(t('spShare.unshare'))}</button></p>`
@@ -279,7 +280,7 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
       ${note ? `<p class="small" role="status">${esc(note)}</p>` : ''}`;
   };
   drawShare();
-  box.addEventListener('click', async e => {
+  box?.addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!b) return;
     if (b.hasAttribute('data-sp-delen')) { await shareLink(p.name, url); return }
@@ -292,7 +293,7 @@ export async function openSpotifyPlaylist(kind: 'setlist' | 'werklijst', id = 0)
     shared = want;
     forgetShared(id);
     drawShare();
-    box.querySelector<HTMLElement>(want ? '[data-sp-unshare]' : '[data-sp-band]')?.focus();
+    box?.querySelector<HTMLElement>(want ? '[data-sp-unshare]' : '[data-sp-band]')?.focus();
     const page = document.getElementById('lSpotify');
     if (page) fillShared(page, id);
   });
@@ -383,4 +384,4 @@ export function fillShared(box: HTMLElement | null, set: number) {
 
 const spotifyCSS = `.spcard{display:grid;gap:8px}.spcard p{margin:0}.spwhy{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:8px;background:var(--card);border-left:3px solid var(--warn)}.spwhy svg{flex:none;margin-top:2px}.spcard .row{align-items:center;gap:10px;flex-wrap:wrap}
 .spshare summary{cursor:pointer}.spband{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}.spband svg{flex:none}
-#lSpotify:empty{display:none}.spbandrow{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap;margin:4px 0}.spbandrow a{display:inline-flex;gap:4px;align-items:center;font-weight:600;min-height:32px}.spbandrow [data-sp-stale]{color:var(--warn)}.spdlg .spmissing{margin:4px 0;padding-left:20px}.spdlg form{overflow-wrap:anywhere}`;
+#lSpotify:empty{display:none}.spbandrow{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap;margin:4px 0}.spbandrow a{display:inline-flex;gap:4px;align-items:center;font-weight:600;min-height:32px}.spbandrow [data-sp-stale]{font-style:italic}.spdlg .spmissing{margin:4px 0;padding-left:20px}.spdlg form{overflow-wrap:anywhere}`;
