@@ -21,7 +21,7 @@ async function at(path, selector) {
   const state = await p.ev('return location.pathname+location.search');
   // On a miss, say what the pointer hit and how the address changed.
   check(ok, `${width}: ${path} renders ${selector}`, state);
-  if (!ok) for (const line of await p.ev('return (window.__trail||[]).slice(-24)').catch(() => [])) console.log('Error: trail ' + line);
+  if (!ok) for (const line of await p.ev('return (window.__trail||[]).slice(-30)').catch(() => [])) console.log('Error: trail ' + line);
   if (!ok) throw Error(`Expected ${path}, got ${state}`);
 }
 async function leave() {
@@ -38,7 +38,11 @@ async function open(name) {
 // A trail of pointer events and address changes, for the failure detail.
 await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const t=window.__trail=[],at=()=>Math.round(performance.now());
   const d=e=>e instanceof Element?e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(e.dataset?.agseg?'[agseg='+e.dataset.agseg+']':'')+(e.isConnected?'':'(detached)'):String(e);
-  for(const k of ['mousedown','mouseup','click'])addEventListener(k,e=>t.push(at()+' '+k+' '+d(e.target)+(k==='click'&&e.defaultPrevented?' prevented':'')),true);
+  let down=null;
+  for(const k of ['mousedown','mouseup','click'])addEventListener(k,e=>{if(k==='mousedown')down=e.target;
+    t.push(at()+' '+k+' '+d(e.target)+(k==='click'&&e.defaultPrevented?' prevented':'')+(k==='mouseup'?' down:'+d(down)+(down===e.target?' same':' other'):''))},true);
+  new MutationObserver(ms=>{for(const m of ms){const r=[...m.removedNodes].filter(n=>n.nodeType===1).map(d);if(r.length)t.push(at()+' removed '+r.join(',')+' from '+d(m.target))}})
+    .observe(document,{childList:true,subtree:true});
   for(const k of ['pushState','replaceState']){const f=history[k];history[k]=function(...a){t.push(at()+' '+k+' '+a[2]);return f.apply(this,a)}}
   addEventListener('popstate',()=>t.push(at()+' popstate '+location.pathname));})()` });
 try {
