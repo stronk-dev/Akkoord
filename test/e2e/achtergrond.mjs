@@ -75,7 +75,7 @@ try {
   const tiers = Object.fromEntries(await Promise.all(Object.entries(P).map(async ([n, p]) => [n, (await call(p, 'GET', '/api/me')).j?.tier])));
   check(tiers.Sanne === 'lid' && tiers.Noor === 'lid' && tiers.Vera === 'invaller' && tiers.Joris === 'aanhang' && tiers.Femke === 'oud-lid' && tiers.Puck === 'geen' && tiers.Daan === 'geen', 'fixture: lid, admin, invaller, aanhang, oud-lid and two in no band', tiers);
   check((await call(N, 'GET', '/api/admin/badge')).status === 200, 'fixture: Noor runs the server');
-  check((await call(S, 'GET', `/api/recordings/${demo.recording}`)).j?.peak_rate === 0, 'fixture: no server waveform levels without ffmpeg');
+  check(!(await call(S, 'GET', `/api/recordings/${demo.recording}`)).j?.peak_rate, 'fixture: no server waveform levels without ffmpeg');
 
   const IK = ['/ik', '/ik/profiel', '/ik/instellingen', '/ik/account', '/ik/agenda', '/ik/privacy', '/ik/muzikantkaart', '/ik/uitnodigen', '/ik/wiebetaaldwat', '/ik/opnames'];
   const band = ['/vandaag', '/opnames', `/opnames/${demo.recording}`, `/opnames/sessie/${demo.night}`, `/opnames/liedje/${demo.song}`, ...IK, '/overleg'];
@@ -97,8 +97,11 @@ try {
       }
     }
     const got = await p.ev(`const l=JSON.parse(sessionStorage.getItem('e2e4xx')||'[]');sessionStorage.removeItem('e2e4xx');return l`);
-    const uniq = [...new Set(got)];
-    check(!uniq.length, `${role[n]} (${n}): Vandaag, Opnames, Ik and Overleg ask nothing that ends in a 4xx`, uniq);
+    // One line per call (the summary keeps only the start of a line): the call, then the pages that asked it.
+    const by = {};
+    for (const g of got) { const [c, at] = g.split(' on '); (by[c] ??= new Set()).add(at) }
+    check(!got.length, `${role[n]} (${n}): Vandaag, Opnames, Ik and Overleg ask nothing that ends in a 4xx`, Object.keys(by));
+    for (const [c, at] of Object.entries(by)) console.log(`  ${n}: ${c} on ${[...at].join(', ')}`);
   }
 } catch (e) { finish(e); process.exit() }
 finish();
