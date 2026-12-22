@@ -244,7 +244,7 @@ export async function showSceneView() {
   const v = $('vScene');
   document.title = tx('rail.scene') + ' · Akkoord';
   if (!app.me) { v.innerHTML = `<div class="scpage"><p>${uiText('copy.sceneLogin')}</p></div>`; return }
-  if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><div class="rsSceneHead"><nav class="tabs" id="scTabs" aria-label="${esc(tx('rail.scene'))}">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(tx(label))}</a>`).join('')}</nav>${may('beheer')||musician()||homeOnly()?`<button type="button" class="pri" data-release-start>${icon('send')} ${uiText('rs.start')}</button>`:''}</div><section class="tkmain" id="scMain"></section></div>`;
+  if (!v.querySelector('#scMain')) v.innerHTML = `<div class="scpage"><div class="rsSceneHead"><nav class="tabs" id="scTabs" aria-label="${esc(tx('rail.scene'))}">${TABS.map(([k, href, ic, label]) => `<a href="${href}" data-tab="${k}">${icon(ic)} ${esc(tx(label))}</a>`).join('')}</nav>${may('beheer')||musician()||homeOnly()?`<button type="button" class="pri" data-release-start>${icon('send')}<span class="rsLbl"> ${uiText('rs.start')}</span></button>`:''}</div><section class="tkmain" id="scMain"></section></div>`;
   const r = parse(here());
   if (!allowed(r.kind)) { go(homeOnly() ? '/scene/prikbord' : '/scene'); return }
   const launch=v.querySelector<HTMLButtonElement>('[data-release-start]');
