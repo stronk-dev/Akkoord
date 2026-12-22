@@ -117,8 +117,8 @@ try {
   await next(a);
   await step(a, 'plannen', 4, 4, 5, 390);
   check(await ringAround(a, '#vAfspraak [data-b=agenda]') && await a.until(`const t=document.querySelector('#vAfspraak [data-b=agenda]')?.innerText||'';return t.includes('Nachtbus')&&t.includes('Fietsen')`) &&
-    await a.until(`return (document.querySelector('#vAfspraak [data-b=needs]')?.innerText||'').toLowerCase().includes('basversterker')`),
-    '390 8.4: the Repetitieplan holds Nachtbus and Fietsen, Wat we nodig hebben the bass amplifier', await a.ev(`const n=document.querySelector('#vAfspraak [data-b=needs]');return [!!n,n?.getClientRects().length,(n?.textContent||'').replace(/\\s+/g,' ').slice(0,220)]`));
+    await a.until(`return (document.querySelector('#vAfspraak [data-b=needs] .ndLines')?.textContent||'').toLowerCase().includes('basversterker')`),
+    '390 8.4: the Repetitieplan holds Nachtbus and Fietsen, Wat we nodig hebben the bass amplifier', await a.ev(`const n=document.querySelector('#vAfspraak [data-b=needs]');return [n?.querySelector('.ndLines')?.outerHTML.slice(0,300),(n?.textContent||'').replace(/\\s+/g,' ').slice(100,400)]`));
   await next(a);
   await step(a, 'plannen', 5, 5, 5, 390);
   check(await ringAround(a, '[data-tour~=meerdere-dagen]'), '390 8.5: the ring is around Meerdere dagen');
@@ -218,7 +218,7 @@ try {
   const reh = await post('/api/planner/events', { day: inDays(5), part: 'avond', kind: 'repetitie', start: '20:00', place: 'Oefenhok Noord', state: 'voorstel' });
   const gig = await post('/api/planner/events', { day: inDays(12), part: 'avond', kind: 'optreden', start: '21:00', place: 'De Kelder', state: 'bevestigd', details: { load_in: '18:00', soundcheck: '19:15' } });
   const meB = (await server(b, '/api/me')).id;
-  await post('/api/pot/entries', { kind: 'kosten', day: inDays(0), description: 'Zaalhuur', holder: 0, event: reh.id, category: 'zaalhuur', amount: 5000, split: 'equal', shares: [{ member: meB }] });
+  await post('/api/pot/entries', { kind: 'kosten', day: inDays(0), description: 'Zaalhuur', holder: meB, event: reh.id, category: 'zaalhuur', amount: 5000, split: 'equal', shares: [{ member: meB }] });
   await post('/api/gear', { action: 'add', item: 0, base: 0, loan: 0, name: 'Zangmicrofoon', band: true });
   check(!!reh.id && !!gig.id, 'the full band has a rehearsal and a gig of its own', [reh, gig]);
   muts = []; foreign = [];
@@ -251,7 +251,8 @@ try {
   await b.size(390, 844);
   await open(b, 'geld');
   await step(b, 'geld', 0, 1, 2, 390);
-  check(await b.until(`return (document.querySelector('#vBand')?.innerText||'').includes('Zaalhuur')`) && await vb(b) === 0, '390 10.1: the band’s own pot, no example');
+  check(await b.until(`return (document.querySelector('#vBand')?.innerText||'').includes('Zaalhuur')`) && await vb(b) === 0, '390 10.1: the band’s own pot, no example',
+    await b.ev(`return [document.querySelectorAll('.vbchip').length,!!document.getElementById('vbStrip'),(document.querySelector('#vBand')?.innerText||'').replace(/\\s+/g,' ').slice(0,300)]`));
   await next(b);
   await step(b, 'geld', 1, 2, 2, 390);
   await next(b);
@@ -261,9 +262,10 @@ try {
   // ---- 9 Het optreden at 390: the band’s own gig ----
   await open(b, 'optreden');
   await step(b, 'optreden', 0, 1, 5, 390);
-  check(await b.until(`return location.pathname.endsWith('/afspraak/${gig.id}')&&(document.querySelector('#vAfspraak [data-b=draaiboek]')?.innerText||'').includes('19:15')`) && await vb(b) === 0, '390 9.1: the Draaiboek of the band’s own gig');
+  check(await b.until(`return location.pathname.endsWith('/afspraak/${gig.id}')&&(document.querySelector('#vAfspraak [data-b=draaiboek]')?.textContent||'').includes('19:15')`) && await vb(b) === 0, '390 9.1: the Draaiboek of the band’s own gig',
+    await b.ev(`return [location.pathname,document.querySelectorAll('.vbchip').length,!!document.getElementById('vbStrip'),(document.querySelector('#vAfspraak [data-b=draaiboek]')?.textContent||'').replace(/\\s+/g,' ').slice(0,300)]`));
   for (const [i, n] of [[1, 2], [2, 3], [3, 4], [4, 5]]) { await next(b); await step(b, 'optreden', i, n, 5, 390) }
-  check(await vb(b) === 0, '390 9.2–9.5 on real data, no example');
+  check(await vb(b) === 0, '390 9.2–9.5 on real data, no example', await b.ev(`return [location.pathname,[...document.querySelectorAll('.vbchip')].map(c=>c.parentElement?.textContent.slice(0,60)),!!document.getElementById('vbStrip')]`));
   silent('full band, 9');
   await click(b, '#appTour [data-later]').catch(() => b.ev(`document.querySelector('#appTour .tourStrip [data-later],#appTour [data-later]')?.click()`));
   check(await b.until(`return !document.querySelector('#appTour')`), 'Later verder leaves the chapter');
