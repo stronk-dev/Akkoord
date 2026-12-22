@@ -9561,7 +9561,7 @@ ${n0t()}${a0t()}${l0t()}${y0t()}${$0t()}${x0t()}${j0t()}${L0t()}${S0t()}${M0t()}
       <div class="field-pair" id="scWhen"><label class="field">${n("setlist.date")} <input name="day" type="date" required${a.id?"":` min="${p(a.day)}"`} value="${p(a.day)}"></label>
         <label class="field">${n("firstday.part")} <select name="part">${["middag","avond"].map(o=>`<option value="${o}"${a.part===o?" selected":""}>${p(Ufe[o]??o)}</option>`).join("")}</select></label>
         <label class="field">${n("firstday.starts")} <input name="start" type="time" value="${p(a.start)}"></label></div>
-      <p class="small">${n("uiScene.verschuifJeDeDatumOf")}</p>
+      ${a.id?`<p class="small">${n("uiScene.verschuifJeDeDatumOf")}</p>`:""}
       <div class="field-pair">
         <label class="field"><span>${n("firstday.type")}</span><select name="kind">${Object.entries(gJ).filter(([o])=>t?o==="jam":a.band||o!=="gig").map(([o,l])=>`<option value="${o}"${a.kind===o?" selected":""}>${l}</option>`).join("")}</select></label>
         <label class="field"><span>${n("firstsub.region")}</span><select name="region"${a.band?"":" required"}>${jl(a.region)}</select></label>

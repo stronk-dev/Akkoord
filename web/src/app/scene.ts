@@ -686,7 +686,7 @@ function hostHtml(p: HostPage, vaste?: Vaste) {
       <div class="field-pair" id="scWhen"><label class="field">${uiText('setlist.date')} <input name="day" type="date" required${e.id ? '' : ` min="${esc(e.day)}"`} value="${esc(e.day)}"></label>
         <label class="field">${uiText('firstday.part')} <select name="part">${(['middag', 'avond'] as const).map(x => `<option value="${x}"${e.part === x ? ' selected' : ''}>${esc(PART_NL[x] ?? x)}</option>`).join('')}</select></label>
         <label class="field">${uiText('firstday.starts')} <input name="start" type="time" value="${esc(e.start)}"></label></div>
-      <p class="small">${uiText('uiScene.verschuifJeDeDatumOf')}</p>
+      ${e.id ? `<p class="small">${uiText('uiScene.verschuifJeDeDatumOf')}</p>` : ''}
       <div class="field-pair">
         <label class="field"><span>${uiText('firstday.type')}</span><select name="kind">${Object.entries(KIND_NL).filter(([k]) => vaste ? k === 'jam' : e.band || k !== 'gig').map(([k, l]) => `<option value="${k}"${e.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="field"><span>${uiText('firstsub.region')}</span><select name="region"${e.band ? '' : ' required'}>${regionOptions(e.region)}</select></label>
