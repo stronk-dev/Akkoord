@@ -2516,6 +2516,8 @@ dialog[data-overlay] .pd-map button,.ovFoot button{white-space:normal}
   /* Text links that name a row's song, plein or day grow their hit area without moving the line. */
   html body :is(#vReh .rtitle a,.plcard .grow>a,a.small,p.small>a,.rdaytakes a,#vAfspraak .afset a,.rl-when>a){padding-block:14px;margin-block:-14px;display:inline-block}
   html body #vReh .rtitle a{min-width:44px}
+  /* Links a page hides on purpose stay hidden (the session's own back inside the evening view). */
+  html body :is(#vRec:has(.rnight>.objhead) #rBack,.rnight #rnHead,.rnight .sessBack,.rnight .sessUpload,.rnight .maanh){display:none}
   /* Comments on a recording: the lane is 44 px and so is each marker; the avatar keeps its size. */
   html body .rcl{height:44px}
   html body .rcl .rcm{top:0;height:44px;width:44px}

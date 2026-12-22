@@ -138,7 +138,7 @@ audio{display:block;width:100%;min-width:0;height:44px}
  .foot{font-size:13px;column-gap:12px}
  .rel a{display:inline-flex;align-items:center;min-height:44px}
 }
-`+langCSS+``+langCSS+`</style></head>
+`+langCSS+`</style></head>
 <body>
 <header class="poster"><div class="wrap hero">
 <div class="copy">
