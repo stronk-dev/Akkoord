@@ -378,7 +378,7 @@ plein moderator for escalation (2.17), providers (2.22).
 - **7.1 Opzetten** · `adm-setup`, `beheer-eerste-dag`, `beheer-backup-map`
 - **7.2 Toelaten** · `adm-admission`, `adm-requests`, `adm-request`, `adm-recover`, `adm-chain`,
   `adm-plan`, `adm-mediator`, `adm-call-request`, `nabestaand-often`
-- **7.3 Bewaken** · `adm-attention`, `adm-frameworks`, `adm-spotify`, `adm-no-band`, `adm-health`,
+- **7.3 Bewaken** · `adm-attention`, `adm-find`, `adm-frameworks`, `adm-spotify`, `adm-no-band`, `adm-health`,
   `adm-backup`, `adm-machines`, `adm-machine-folders`, `adm-video-placement`, `adm-video-delivery`,
   `adm-move-review`, `adm-storage`, `adm-failed-jobs`, `lid-report`, `adm-call-backup`, `adm-call-disk`,
   `adm-call-machine`, `machine-first`
@@ -419,8 +419,10 @@ member (2.23), the non-Dutch speaker (2.24), next of kin (2.25).
 
 **Optional first visit.** A new member or the founder of a new band can
 start *Rondleiding* from the heading of *Begin hier*. The tour uses the
-active band's actual controls. It points at search in Liedjes, Meespelen
-on a visible song, the new-set button and today's date in the calendar.
+active band's actual controls and follows the loop: search in Liedjes,
+Meespelen on a visible song, the Werklijst in Oefenen, the new-set button,
+today's date in the calendar and Toevoegen in Opnames (E57). The last
+step says where the tour is again.
 An empty library starts at Liedje toevoegen and skips the playback step.
 Nothing plays, no song or set is created and there is no permission prompt.
 Each step offers *Overslaan*. Finishing or skipping returns to the original
@@ -1064,7 +1066,10 @@ and also browsable on its own.
   newest Wat is nieuw entry (the same `akkoord.nieuw` mark as the *Nieuw in
   Akkoord* card, §4k; never on a first visit) a small dot sits on the picture
   and on the menu item; opening `/nieuw` clears it. Everything else personal is
-  the Ik rail item; *Beheer* is only the header lock (`#admBtn`). Signed out:
+  the Ik rail item. For an admin *Beheer* has a labelled row after
+  *Instellingen* (E57, 22 Dec 2026: the lock alone said nothing), with the
+  lock's count as a badge and "N dingen wachten op je", or "Deze server:
+  aanvragen, meldingen, back-ups"; the header lock (`#admBtn`) stays. Signed out:
   *Inloggen*, *Instellingen*, *Herstelcode gebruiken*, then *Over Akkoord* and
   *Privacy en huisregels*.
 - **Ik page** (`/ik`): one page with tabs, in this order: *Profiel* (`/ik`),
@@ -4382,6 +4387,14 @@ opened once.
   The listening row steps aside while Gemist already names that
   recording. Without roles, Gemist's empty line becomes *Zo staat de band
   ervoor*: songs and Klaar, the next gig's setlist, the last recording.
+- *A band that is still nearly empty* (E57): a lid who did not start the
+  band, in a band with fewer than five songs, also gets *Zet er een liedje
+  in* ("Nu 2 liedjes · plakken, een bestand of opzoeken", to Liedjes) and
+  *Stel een liedje voor* (the Voorstellen form, Kiezen, `/liedjes?voorstel=1`),
+  after the rows with a date. Both go once the band has five songs or this
+  lid put one in or proposed one (a first revision by them). An invaller is
+  not asked to fill the library. Nobody keeps this up: it is derived from the
+  band's songs.
 - A newcomer gets *Bewaar je herstelcode* in *Begin hier* alongside
   the first week's tasks. *Inloggen zonder dit apparaat* stays in *Voor jou*.
   For founders and established members both account tasks stay in *Voor jou*.
@@ -4662,7 +4675,7 @@ under the subheading *Beslissen*, at the top for every lid. No separate role is 
 | **Two bands, mixed tiers** (lid in De Wolven, aanhang of Koperkapel) | What is on in both? | One page. *Straks* merges both: Koperkapel's gigs as aanhang events, De Wolven's as commitments. *Te doen* groups per band, each with that band's tier rules. *Oefenen* and *Gemist* only for De Wolven. *Nieuw om te horen* for Koperkapel | anything of Koperkapel that an aanhang may not see |
 | **Bemiddelaar** (account role) | Which requests wait for me? Which bands answered? | A *Bemiddeling* tile above the Kop: open requests, answers in, the next evening. It opens `/bemiddeling`. Then their own band page as above | the requests' details (they live on `/bemiddeling`) |
 | **Organiser** | — | No start page: an organiser has no account. Their status page is the request's status code (PERSONAS §2.12) | — |
-| **Server admin** | Does the server need me? | One line above everything when Beheer has attention items: "Beheer · 2 bandaanvragen · 1 melding ›". It opens Beheer → Overzicht. Then their own page | any detail of the items; the line is absent at zero |
+| **Server admin** | Does the server need me? | One line above everything when Beheer has attention items: "Beheer · 2 bandaanvragen · 1 melding ›". It opens Beheer → Overzicht. On a quiet day the tile stays, calm, below what waits: "Niets wacht op je · naar Beheer ›" (E57: the lock alone says nothing). Then their own page | any detail of the items |
 
 **The rail item stays "Vandaag" for everyone.** The page answers one
 question for every role: what matters now. The content differs, the
@@ -5262,9 +5275,12 @@ may see. All three are `no-store` and mark nothing read.
   blocks per band tier and account role.
   - `shape`: `full`, `aanhang`, `home` (no band, oud-lid) or `mixed`.
     *Wacht* without another band keeps its waiting page.
-  - `roles[]`: `{role: 'admin'|'mediator', text, href}`. The admin's line
-    reuses the attention counts of Beheer → Overzicht. The mediator's
-    reuses the Bemiddeling queue counts.
+  - `roles[]`: `{role: 'admin'|'mediator', text, href, counts?, calm?}`. The admin's line
+    reuses the attention counts of Beheer → Overzicht and is always there
+    for an admin (E57): `counts` per kind (requests, musicians, plans,
+    held, reports, problems, server) for the client's language, `calm` when
+    nothing waits ("Niets wacht op je · naar Beheer"). The mediator's
+    reuses the Bemiddeling queue counts, only above zero.
   - `summary {text, kind}`.
   - `next[]`: up to 3 commitments across bands, the shape of
     `/api/me/agenda`.

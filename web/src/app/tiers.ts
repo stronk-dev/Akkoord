@@ -340,12 +340,12 @@ export async function showAgenda() {
 /** The waiting screen: in the band, but a second lid has not approved yet. */
 export async function showWait() {
   document.title = t('wait.docTitle');
-  if (tier() === 'geen') { // signed in, in no band: Ik, and how to get back
+  if (tier() === 'geen') { // signed in, in no band: Vandaag, Ik, and how to get back
     $('waitWrap').innerHTML = `<akkoord-mascot follow></akkoord-mascot>
       <h2 id="waitTitle" data-none>${t('wait.noneTitle')}</h2>
       <p>${t('wait.noneBody')}</p>
       <p class="small" id="waitBack">${t('wait.noneBack')}</p>
-      <p><a class="btn pri" href="/ik" id="waitIk">${uiText('rail.ik')}</a></p>`;
+      <p><a class="btn pri" href="/" id="waitHome">${uiText('rail.vandaag')}</a> <a class="btn" href="/ik" id="waitIk">${uiText('rail.ik')}</a></p>`;
     return;
   }
   const r = await api<{ tier: Tier; asker?: string; via?: string }[]>('GET', '/api/approvals');

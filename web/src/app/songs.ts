@@ -4736,9 +4736,10 @@ export async function showSongs(id: number | null, following?:()=>boolean) {
   const stq = q0.searchParams.get('status');
   if (stq && STATUSES.some(([k]) => k === stq)) { view.filter = stq; saveView(); q0.searchParams.delete('status'); history.replaceState(null, '', q0) }
   // A link shared from another app (manifest share_target): the Voorstellen form, filled in.
-  if (q0.searchParams.has('vtitle') || q0.searchParams.has('vtext') || q0.searchParams.has('vurl')) {
+  // ?voorstel=1 (Begin hier's Stel een liedje voor, E57): the same form, empty.
+  if (q0.searchParams.has('vtitle') || q0.searchParams.has('vtext') || q0.searchParams.has('vurl') || q0.searchParams.has('voorstel')) {
     const pre = fromShare({ title: q0.searchParams.get('vtitle'), text: q0.searchParams.get('vtext'), url: q0.searchParams.get('vurl') });
-    for (const k of ['vtitle', 'vtext', 'vurl']) q0.searchParams.delete(k);
+    for (const k of ['vtitle', 'vtext', 'vurl', 'voorstel']) q0.searchParams.delete(k);
     history.replaceState(null, '', q0);
     if (app.me) setTimeout(() => void proposeSong(pre), 0);
   }

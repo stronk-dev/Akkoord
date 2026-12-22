@@ -1,5 +1,5 @@
 import { serverProblem } from './serverproblem.ts';
-import { locale, t as uiText, uiAttribute, uiTable } from './i18n.ts';
+import { locale, t as uiText, tn, uiAttribute, uiTable } from './i18n.ts';
 // Operator views. The server verifies both admin rights and a fresh credential.
 // Never fetch band content to explain access or account state here.
 import { sectionHome } from './sectionlinks.ts';
@@ -2022,7 +2022,8 @@ async function drawAdmBtn(refresh = false) {
   const n = r.ok ? attentionCount(r.j) : 0;
   b.querySelector('.nb')?.remove();
   if (n) b.insertAdjacentHTML('beforeend', `<span class="nb" aria-hidden="true">${n > 99 ? '99+' : n}</span>`);
-  b.setAttribute('aria-label', n ? `${uiText('uiBeheer.beheer')} ${n} ${n === 1 ? uiText('uiBeheer.dingWacht') : 'dingen wachten'}` : uiText('firstday.admin'));
+  b.setAttribute('aria-label', n ? `${uiText('firstday.admin')}: ${tn('menu.adminWaiting', n)}` : uiText('firstday.admin'));
+  b.dataset.waiting = String(n);
 }
 export function initBeheer() {
   style();

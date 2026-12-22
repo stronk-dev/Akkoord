@@ -138,7 +138,7 @@ const CSS = `
 .tkctx{color:var(--mut);font-size:14px}
 .tksum{margin:4px 0 0;font-size:16px}
 .troles{display:grid;gap:0}
-.troles .trow{padding:10px 0}
+.troles .trow{padding:10px 0;min-height:44px;box-sizing:border-box}
 .tgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .tile{display:grid;align-content:start;gap:6px;min-width:0;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:14px}
 .tile.wide{grid-column:span 2}

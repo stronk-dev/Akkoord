@@ -1595,6 +1595,9 @@ export const JOURNEYS = c => {
       home: 'Beheer → Overzicht → Basis → Back-up instellen → Map gebruiken', act: true,
       steps: [tap('#admBtn'), tap('#admSetup [data-journey=basis] [data-item="Back-up"] [data-item-action]')],
       alts: [[tap('#admBtn'), ...admTab('bewaken')]], goal: '#admBackup [data-folder-form] [data-folder-use]' }),
+    // E57: Beheer by name on a phone, not only the lock icon: the avatar menu row, or Vandaag's tile that stays on a quiet day.
+    J('adm-find', 'admin', 'weekly', 'phone', 'Where is Beheer? (the lock says nothing)', { moment: 'glance', hands: 'one', eyes: 'glance', noise: 'quiet', momentBudget: 2, home: 'Avatar menu → Beheer; Vandaag → Beheer tile',
+      steps: [...who, menu('Beheer')], alts: [[nav('vandaag'), tap('#wBeheer [data-role=admin]')]], goal: '#admAttention h3' }),
     J('adm-admission', 'admin', 'rare', 'phone', 'Suspicious invitations are spreading. Find the pause control before investigating the queue', {
       moment:'glance', hands:'one', eyes:'glance', noise:'quiet', momentBudget:3, home:'Beheer → Toelaten → Pauzes',
       steps:[tap('#admBtn'), ...admTab('toelaten'), tap('[data-jump=admPauses]')], goal:'#admPauses [data-pause=invites] [name=on]' }),

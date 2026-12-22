@@ -42,3 +42,32 @@ test('a stand-in sees the same rehearsal in the selected language across Today, 
   assert.equal(row.details.state, 'voorstel');
   assert.equal(row.href, '/planner?event=34');
 });
+
+test('a newcomer in a nearly empty band and an admin with nothing waiting read their rows in their language (E57)', async () => {
+  const { roleText } = await import('./firstday.ts');
+  for (const lang of ['en','de','fr','nl'] as const) {
+    const cat: Dict = JSON.parse(readFileSync(new URL(`../../i18n/${lang}.json`, import.meta.url), 'utf8'));
+    useLanguage(lang, cat);
+    const add = { group:'b', band:'De Demoband', icon:'note', kind:'begin_add', details:{ n:2 }, href:'/liedjes', title:'Zet er een liedje in', hint:'Nu 2 liedjes · plakken, een bestand of opzoeken' };
+    const propose = { ...add, kind:'begin_propose', details:undefined, href:'/liedjes?voorstel=1', title:'Stel een liedje voor', hint:'De band luistert en kiest samen' };
+    const calm = { role:'admin' as const, text:'Niets wacht op je · naar Beheer', href:'/beheer', calm:true };
+    const busy = { role:'admin' as const, text:'Beheer · 1 bandaanvraag · 2 problemen', href:'/beheer', counts:{ requests:1, problems:2 } };
+    assert.equal(todoText(add).title, cat['firstday.addTitle']);
+    assert.equal(todoText(add).hint, tn('firstday.addHintN', 2));
+    assert.equal(todoText({ ...add, details:{ n:0 } }).hint, lang === 'nl' ? add.hint : cat['firstday.addHint']);
+    assert.equal(todoText(propose).title, cat['firstday.proposeTitle']);
+    assert.equal(todoText(propose).hint, cat['firstday.proposeHint']);
+    assert.equal(roleText(calm), cat['firstday.adminCalm']);
+    assert.equal(roleText(busy), lang === 'nl' ? busy.text : [cat['firstday.admin'], tn('firstday.adminWaits.requests', 1), tn('firstday.adminWaits.problems', 2)].join(' · '));
+  }
+});
+
+test('no message names a place that is gone (E57): Sessies, "only Ik" for someone in no band', () => {
+  for (const lang of ['nl','en','de','fr'] as const) {
+    const cat: Dict = JSON.parse(readFileSync(new URL(`../../i18n/${lang}.json`, import.meta.url), 'utf8'));
+    const word = { nl:'Sessies', en:'Sessions', de:'Sessions', fr:'Sessions' }[lang];
+    for (const k of ['uiAgenda.nogNietGespeeldLegDe', 'uiBand.sessiesOfSceneEenNotitie']) assert.ok(!cat[k].includes(word), `${lang} ${k}: ${cat[k]}`);
+    assert.ok(cat['wait.noneBody'].includes('href="/"') && cat['wait.noneBody'].includes('href="/ik"'), `${lang} wait.noneBody names Vandaag and Ik`);
+    for (const k of ['rail.ikTip', 'menu.ikHint']) assert.ok(cat[k].includes(cat['ik.tabWbw'].toLowerCase()) || cat[k].includes(cat['ik.tabWbw']), `${lang} ${k} names Wie betaalde wat: ${cat[k]}`);
+  }
+});
